@@ -1,0 +1,21 @@
+commit b57c362667e2436645e29066c9d91fd716a2e58b
+Author:     lyingbug <xiayula2014@gmail.com>
+AuthorDate: Tue Sep 22 22:48:43 2026 +0800
+Commit:     GitHub <noreply@github.com>
+CommitDate: Tue Sep 22 22:48:43 2026 +0800
+
+    fix(chat): show full date for older message timestamps (#3576)
+
+diff --git a/frontend/src/views/chat/components/usermsg.vue b/frontend/src/views/chat/components/usermsg.vue
+index 20bd70666..98ab579ad 100644
+--- a/frontend/src/views/chat/components/usermsg.vue
++++ b/frontend/src/views/chat/components/usermsg.vue
+@@ -45,7 +45,7 @@
+         </div>
+         <div v-if="timestamp || content || canFork || canRewind" class="user_msg_meta">
+             <time v-if="timestamp" class="user_msg_time" :datetime="timestamp.datetime" :title="fullTimestamp">
+-                {{ timestamp.time }}
++                {{ timestamp.kind === 'today' ? timestamp.time : fullTimestamp }}
+             </time>
+             <div v-if="content || canFork || canRewind" class="user_msg_actions">
+                 <t-tooltip v-if="content" :content="t('agent.copy')">

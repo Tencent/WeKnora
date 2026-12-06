@@ -1,0 +1,1474 @@
+{
+  "source_sha": "bb8431d9c906371b325e2e71038877036375663b",
+  "upstream_final_sha": "71c32af9273482e0dad013d0e3bea2f4d719516c",
+  "assigned": 90,
+  "new_reviewed": 41,
+  "pending": 49,
+  "previous_972_modified": false,
+  "records": [
+    {
+      "index": 1,
+      "commit": "2d6b84cb23ce6eac25b420773429194d7faf8520",
+      "subject": "feat(session): show owner badge for API sessions in sidebar",
+      "diff": "diffs/01-2d6b84cb23ce6eac25b420773429194d7faf8520.diff",
+      "diff_sha256": "f421f83486ca322640e2555075bca74d4ea3d975a751d20ce206b6cda1277fd2",
+      "diff_lines": 114,
+      "status": "REVIEWED",
+      "actual_full_diff_read": true,
+      "historical_presence_evidence_not_semantic_proof": "ANCESTRY",
+      "group": "session-ui",
+      "final_paths": [
+        "frontend/src/components/SessionSidebarRow.vue",
+        "frontend/src/components/menu.vue"
+      ],
+      "evidence_ranges": [
+        "frontend/src/components/SessionSidebarRow.vue"
+      ]
+    },
+    {
+      "index": 2,
+      "commit": "d5cb842580d461050cce1f0ce684a1fe6667b352",
+      "subject": "feat(agent): unify sandbox tools and drop host preloaded skills (#3033)",
+      "diff": "diffs/02-d5cb842580d461050cce1f0ce684a1fe6667b352.diff",
+      "diff_sha256": "693e2f9f7addc541ba076cb46cecdb43682da8c514f8d93a39e1f9b6ec504a75",
+      "diff_lines": 14794,
+      "status": "PENDING",
+      "actual_full_diff_read": false,
+      "historical_presence_evidence_not_semantic_proof": "ANCESTRY",
+      "remaining": "Full commit diff and final caller/security/dependency chain not exhaustively read; raw diff capture is not semantic completion. Do not add to reviewed count. Priority security/sandbox/resource-access review must include every changed handler/tool/repository/test path; partial inspection is insufficient."
+    },
+    {
+      "index": 3,
+      "commit": "816bb3c982355ef95c1f7a06040b78189eb16e40",
+      "subject": "feat(session): show in-progress status in the sidebar",
+      "diff": "diffs/03-816bb3c982355ef95c1f7a06040b78189eb16e40.diff",
+      "diff_sha256": "3c82191a0e4277ea9d99f0ea73187b34099e091fd139bfdf52eba927552cb3c2",
+      "diff_lines": 732,
+      "status": "PENDING",
+      "actual_full_diff_read": false,
+      "historical_presence_evidence_not_semantic_proof": "ANCESTRY",
+      "remaining": "Full commit diff and final caller/security/dependency chain not exhaustively read; raw diff capture is not semantic completion. Do not add to reviewed count."
+    },
+    {
+      "index": 4,
+      "commit": "3d3bb7f6d1acca8caa84bb73b189fe46c30967a9",
+      "subject": "fix(system): keep one-time create-user passwords and copy full account details (#3039)",
+      "diff": "diffs/04-3d3bb7f6d1acca8caa84bb73b189fe46c30967a9.diff",
+      "diff_sha256": "26be4cfb07d8cae8bbdc0765697046530289b96640ee6cc9ecae837ca3aaf67d",
+      "diff_lines": 1909,
+      "status": "PENDING",
+      "actual_full_diff_read": false,
+      "historical_presence_evidence_not_semantic_proof": "ANCESTRY",
+      "remaining": "Full commit diff and final caller/security/dependency chain not exhaustively read; raw diff capture is not semantic completion. Do not add to reviewed count."
+    },
+    {
+      "index": 5,
+      "commit": "316db899d8249db10b4292557dfc1cc71bc6f5bb",
+      "subject": "fix(security): reject traversal in local prefixes, task IDs, and wiki sort",
+      "diff": "diffs/05-316db899d8249db10b4292557dfc1cc71bc6f5bb.diff",
+      "diff_sha256": "82e68c1145cf9dc6958423a53d6f71156d6384d03098def9edca37d612cb8212",
+      "diff_lines": 377,
+      "status": "REVIEWED",
+      "actual_full_diff_read": true,
+      "historical_presence_evidence_not_semantic_proof": "ANCESTRY",
+      "group": "security-paths",
+      "final_paths": [
+        "internal/utils/security.go",
+        "internal/utils/taskid.go",
+        "internal/application/service/file/factory.go",
+        "internal/application/service/storagebackend.go",
+        "internal/application/service/knowledge_faq_import.go",
+        "internal/application/repository/wiki_page.go"
+      ],
+      "evidence_ranges": [
+        "internal/utils/security.go",
+        "internal/utils/taskid.go",
+        "internal/application/service/file/factory.go",
+        "internal/application/service/storagebackend.go",
+        "internal/application/service/knowledge_faq_import.go",
+        "internal/application/repository/wiki_page.go"
+      ]
+    },
+    {
+      "index": 6,
+      "commit": "7d5c13ba8e63da52986411dc7bd05e4ffe4b189d",
+      "subject": "fix(organization): 修正成员权限说明中编辑角色的共享知识库权限",
+      "diff": "diffs/06-7d5c13ba8e63da52986411dc7bd05e4ffe4b189d.diff",
+      "diff_sha256": "2e9e330fa35598e830381f0401ed9271cb68b964c5b8fe0e816942117baee7e1",
+      "diff_lines": 49,
+      "status": "REVIEWED",
+      "actual_full_diff_read": true,
+      "historical_presence_evidence_not_semantic_proof": "ANCESTRY",
+      "group": "share-ui",
+      "final_paths": [
+        "frontend/src/views/organization/OrganizationEditorModal.vue",
+        "frontend/src/views/organization/OrganizationSettingsModal.vue",
+        "internal/application/service/kbshare.go"
+      ],
+      "evidence_ranges": [
+        "internal/application/service/kbshare.go"
+      ]
+    },
+    {
+      "index": 7,
+      "commit": "6f5a9c8c3124453cd713693631696c3b64911dde",
+      "subject": "feat(frontend): expose HTTP status on API responses via $httpStatus",
+      "diff": "diffs/07-6f5a9c8c3124453cd713693631696c3b64911dde.diff",
+      "diff_sha256": "da30d35246e1e6980c07a54f13b5b49d1977dfb212ce481f00a855cddab89b02",
+      "diff_lines": 170,
+      "status": "REVIEWED",
+      "actual_full_diff_read": true,
+      "historical_presence_evidence_not_semantic_proof": "ANCESTRY",
+      "group": "account-http",
+      "final_paths": [
+        "frontend/src/utils/request.ts",
+        "frontend/src/api/system/index.ts"
+      ],
+      "evidence_ranges": [
+        "frontend/src/utils/request.ts",
+        "frontend/src/api/system/index.ts"
+      ]
+    },
+    {
+      "index": 8,
+      "commit": "fee252e936e6081046bff3f4619fea63aad62b22",
+      "subject": "refactor(system): extract reset-password popup into ResetPasswordDialog (#3047)",
+      "diff": "diffs/08-fee252e936e6081046bff3f4619fea63aad62b22.diff",
+      "diff_sha256": "f8118a3f17e3c07954e3daa51070fe9a68f9287317f8fb2193e41558eff873b9",
+      "diff_lines": 566,
+      "status": "PENDING",
+      "actual_full_diff_read": false,
+      "historical_presence_evidence_not_semantic_proof": "ANCESTRY",
+      "remaining": "Full commit diff and final caller/security/dependency chain not exhaustively read; raw diff capture is not semantic completion. Do not add to reviewed count."
+    },
+    {
+      "index": 9,
+      "commit": "01377b686c7fa320acb162531c1fbcd786e8da6c",
+      "subject": "fix: persist cleared IM knowledge bases",
+      "diff": "diffs/09-01377b686c7fa320acb162531c1fbcd786e8da6c.diff",
+      "diff_sha256": "36c2ddb0d8ba06fbb85b85359aeb399e74dff6563639709a20a2f8eb494cdd27",
+      "diff_lines": 70,
+      "status": "REVIEWED",
+      "actual_full_diff_read": true,
+      "historical_presence_evidence_not_semantic_proof": "ANCESTRY",
+      "group": "im-clear",
+      "final_paths": [
+        "frontend/src/components/IMChannelPanel.vue",
+        "frontend/src/utils/optionalString.ts",
+        "internal/handler/im.go"
+      ],
+      "evidence_ranges": [
+        "frontend/src/components/IMChannelPanel.vue",
+        "frontend/src/utils/optionalString.ts",
+        "internal/handler/im.go"
+      ]
+    },
+    {
+      "index": 10,
+      "commit": "02c1759044fbc906914dfdaf63d26ed94aaadf0c",
+      "subject": "fix(knowledge): confirm document deletion before reporting success",
+      "diff": "diffs/10-02c1759044fbc906914dfdaf63d26ed94aaadf0c.diff",
+      "diff_sha256": "d44d42610d74d504bc0d93aed93d23e5e24d1ac9ffa06a9d7b1601588b0090f3",
+      "diff_lines": 496,
+      "status": "PENDING",
+      "actual_full_diff_read": false,
+      "historical_presence_evidence_not_semantic_proof": "ANCESTRY",
+      "remaining": "Full commit diff and final caller/security/dependency chain not exhaustively read; raw diff capture is not semantic completion. Do not add to reviewed count."
+    },
+    {
+      "index": 11,
+      "commit": "5be8d13fc6252d5f1b0a653625b56cf2a046de68",
+      "subject": "feat(integrations): add CLI setup page (#3081)",
+      "diff": "diffs/11-5be8d13fc6252d5f1b0a653625b56cf2a046de68.diff",
+      "diff_sha256": "e0f946b8ab8e63fc5e40af07303b8013f50e75245d589ce937ba3f0c9f5f2ea8",
+      "diff_lines": 479,
+      "status": "PENDING",
+      "actual_full_diff_read": false,
+      "historical_presence_evidence_not_semantic_proof": "ANCESTRY",
+      "remaining": "Full commit diff and final caller/security/dependency chain not exhaustively read; raw diff capture is not semantic completion. Do not add to reviewed count."
+    },
+    {
+      "index": 12,
+      "commit": "384fbcf7ede8568d5038d2edbd6de1fd7fb02ec6",
+      "subject": "fix(frontend): project create-user HTTP status onto a 'created' flag",
+      "diff": "diffs/12-384fbcf7ede8568d5038d2edbd6de1fd7fb02ec6.diff",
+      "diff_sha256": "3f58b50d3d4a90e3074e192459bddf83d985e347917d11a057ee36901507383c",
+      "diff_lines": 145,
+      "status": "REVIEWED",
+      "actual_full_diff_read": true,
+      "historical_presence_evidence_not_semantic_proof": "ANCESTRY",
+      "group": "account-http",
+      "final_paths": [
+        "frontend/src/api/system/index.ts",
+        "frontend/src/views/system/createUserDialogState.ts",
+        "frontend/src/utils/request.ts"
+      ],
+      "evidence_ranges": [
+        "frontend/src/api/system/index.ts",
+        "frontend/src/views/system/createUserDialogState.ts",
+        "frontend/src/utils/request.ts"
+      ]
+    },
+    {
+      "index": 13,
+      "commit": "6a55860431629ad84c77802e5fd8b93f524a86a8",
+      "subject": "feat(ui): multi-stage Docker frontend build (no host npm) (#3074)",
+      "diff": "diffs/13-6a55860431629ad84c77802e5fd8b93f524a86a8.diff",
+      "diff_sha256": "f8554c60c03095be542392afcb97ec2576db7cd24779950a97365a04fa70506a",
+      "diff_lines": 414,
+      "status": "PENDING",
+      "actual_full_diff_read": false,
+      "historical_presence_evidence_not_semantic_proof": "ANCESTRY",
+      "remaining": "Full commit diff and final caller/security/dependency chain not exhaustively read; raw diff capture is not semantic completion. Do not add to reviewed count."
+    },
+    {
+      "index": 14,
+      "commit": "061df8efdc25f7dde2e95a5d14f03efb8d5d8db5",
+      "subject": "feat(datasource): persist source created time; Feishu uses content edit time for source_updated_at (#3083)",
+      "diff": "diffs/14-061df8efdc25f7dde2e95a5d14f03efb8d5d8db5.diff",
+      "diff_sha256": "90e75f8460e1a5a91564f8c3cf746737a08f12280d1709f59bb4c99c44c15baf",
+      "diff_lines": 346,
+      "status": "PENDING",
+      "actual_full_diff_read": false,
+      "historical_presence_evidence_not_semantic_proof": "ANCESTRY",
+      "remaining": "Full commit diff and final caller/security/dependency chain not exhaustively read; raw diff capture is not semantic completion. Do not add to reviewed count."
+    },
+    {
+      "index": 15,
+      "commit": "bd6c4a9b96c3a3c2bcba738269e5a891db302454",
+      "subject": "fix(frontend): recover the chat stream from an expired access token (#3028)",
+      "diff": "diffs/15-bd6c4a9b96c3a3c2bcba738269e5a891db302454.diff",
+      "diff_sha256": "bb7a393e2d474172053598b2ba0e67a963b4019d92ddad49f4bd434cd47d0251",
+      "diff_lines": 692,
+      "status": "PENDING",
+      "actual_full_diff_read": false,
+      "historical_presence_evidence_not_semantic_proof": "ANCESTRY",
+      "remaining": "Full commit diff and final caller/security/dependency chain not exhaustively read; raw diff capture is not semantic completion. Do not add to reviewed count."
+    },
+    {
+      "index": 16,
+      "commit": "ef9cbf456d042de4c442674e5b940dd93d15a2d2",
+      "subject": "docs: update website guides and improve writing style (#3095)",
+      "diff": "diffs/16-ef9cbf456d042de4c442674e5b940dd93d15a2d2.diff",
+      "diff_sha256": "3ffcc6af055ccd6d31bfe125d7e2ddf608f1a7cb94ed1488c3028892cf9a241e",
+      "diff_lines": 10801,
+      "status": "PENDING",
+      "actual_full_diff_read": false,
+      "historical_presence_evidence_not_semantic_proof": "ANCESTRY",
+      "remaining": "Full commit diff and final caller/security/dependency chain not exhaustively read; raw diff capture is not semantic completion. Do not add to reviewed count."
+    },
+    {
+      "index": 17,
+      "commit": "a57e97c4e1f85147b7499332ddae00600e498b3e",
+      "subject": "fix(frontend): keep agent editor dependency loading alive for contributors",
+      "diff": "diffs/17-a57e97c4e1f85147b7499332ddae00600e498b3e.diff",
+      "diff_sha256": "4528bc9427019bd4435c74191144f09dd74ed0f77f44f6749543aab37e5bc1ab",
+      "diff_lines": 108,
+      "status": "REVIEWED",
+      "actual_full_diff_read": true,
+      "historical_presence_evidence_not_semantic_proof": "ANCESTRY",
+      "group": "editor-resources",
+      "final_paths": [
+        "frontend/src/stores/editorResources.ts",
+        "frontend/src/stores/storageEngineAccess.ts",
+        "frontend/src/utils/request.ts"
+      ],
+      "evidence_ranges": [
+        "frontend/src/stores/editorResources.ts",
+        "frontend/src/stores/storageEngineAccess.ts",
+        "frontend/src/utils/request.ts"
+      ]
+    },
+    {
+      "index": 18,
+      "commit": "3d81b977f12f7c19bb560d2118a7651f7fa00ba8",
+      "subject": "refactor(resource-access): unify scoped authorization and transfer recovery (#3097)",
+      "diff": "diffs/18-3d81b977f12f7c19bb560d2118a7651f7fa00ba8.diff",
+      "diff_sha256": "c04f9a3512e996ffc7c82a62bdd5f231bd3be60c2921375cf0bd82c1b9544e07",
+      "diff_lines": 20626,
+      "status": "PENDING",
+      "actual_full_diff_read": false,
+      "historical_presence_evidence_not_semantic_proof": "ANCESTRY",
+      "remaining": "Full commit diff and final caller/security/dependency chain not exhaustively read; raw diff capture is not semantic completion. Do not add to reviewed count. Priority security/sandbox/resource-access review must include every changed handler/tool/repository/test path; partial inspection is insufficient."
+    },
+    {
+      "index": 19,
+      "commit": "e0ee15807c1388f84d1f91fa0516319ff3137c1c",
+      "subject": "fix(embed): add missing conversationTime and referencesDrawer i18n keys for all locales",
+      "diff": "diffs/19-e0ee15807c1388f84d1f91fa0516319ff3137c1c.diff",
+      "diff_sha256": "51a5b3445aafb04633993729a43fc34b9833212640f51b4bc591237fb8f92866",
+      "diff_lines": 421,
+      "status": "PENDING",
+      "actual_full_diff_read": false,
+      "historical_presence_evidence_not_semantic_proof": "ANCESTRY",
+      "remaining": "Full commit diff and final caller/security/dependency chain not exhaustively read; raw diff capture is not semantic completion. Do not add to reviewed count."
+    },
+    {
+      "index": 20,
+      "commit": "79f6d4e269cedb9b1787b990d062f3ed1f955930",
+      "subject": "fix(chat): prevent pending steer messages from jittering during streaming",
+      "diff": "diffs/20-79f6d4e269cedb9b1787b990d062f3ed1f955930.diff",
+      "diff_sha256": "9ec262f0ed4c3e9bab7aa276f7fd39234e7c9a8053c19ae7c0de2c91645103c2",
+      "diff_lines": 174,
+      "status": "REVIEWED",
+      "actual_full_diff_read": true,
+      "historical_presence_evidence_not_semantic_proof": "ANCESTRY",
+      "group": "chat-scroll",
+      "final_paths": [
+        "frontend/src/composables/useStickyBottomOnResize.ts",
+        "frontend/src/composables/useEmbedChatSession.ts",
+        "frontend/src/views/chat/index.vue"
+      ],
+      "evidence_ranges": [
+        "frontend/src/composables/useStickyBottomOnResize.ts",
+        "frontend/src/composables/useEmbedChatSession.ts",
+        "frontend/src/views/chat/index.vue"
+      ]
+    },
+    {
+      "index": 21,
+      "commit": "1c16db3d26b658f99a533bed97f2a495ce571351",
+      "subject": "fix(preview): improve keyboard scrolling and fullscreen controls",
+      "diff": "diffs/21-1c16db3d26b658f99a533bed97f2a495ce571351.diff",
+      "diff_sha256": "e18f501c23a882970b5b154ffa318a480f97e98747d221ad9fec63349af7a406",
+      "diff_lines": 781,
+      "status": "PENDING",
+      "actual_full_diff_read": false,
+      "historical_presence_evidence_not_semantic_proof": "ANCESTRY",
+      "remaining": "Full commit diff and final caller/security/dependency chain not exhaustively read; raw diff capture is not semantic completion. Do not add to reviewed count."
+    },
+    {
+      "index": 22,
+      "commit": "80c7b2f2bd36db31dc81edfdcabc86d7b5cd9987",
+      "subject": "fix(preview): support storage in sandboxed HTML artifacts",
+      "diff": "diffs/22-80c7b2f2bd36db31dc81edfdcabc86d7b5cd9987.diff",
+      "diff_sha256": "a68677333b669fdd1c87fc4a0c59546f5053769bbd485b2b5a9932db9a5ec12e",
+      "diff_lines": 225,
+      "status": "REVIEWED",
+      "actual_full_diff_read": true,
+      "historical_presence_evidence_not_semantic_proof": "ANCESTRY",
+      "group": "preview",
+      "final_paths": [
+        "frontend/src/utils/htmlPreview.ts",
+        "frontend/src/components/document-preview.vue"
+      ],
+      "evidence_ranges": [
+        "frontend/src/utils/htmlPreview.ts",
+        "frontend/src/components/document-preview.vue"
+      ]
+    },
+    {
+      "index": 23,
+      "commit": "eeaaa7f64cd27ef7b5ab64d44479b8ae71929819",
+      "subject": "fix(preview): repair PptxGenJS slide masters so previews render",
+      "diff": "diffs/23-eeaaa7f64cd27ef7b5ab64d44479b8ae71929819.diff",
+      "diff_sha256": "4e7112adf1578f703faa5995b1ca1b8244015fd7c67228afb8178627fa5fe511",
+      "diff_lines": 263,
+      "status": "REVIEWED",
+      "actual_full_diff_read": true,
+      "historical_presence_evidence_not_semantic_proof": "ANCESTRY",
+      "group": "preview",
+      "final_paths": [
+        "frontend/src/utils/pptxPreview.ts",
+        "frontend/src/components/document-preview.vue",
+        "frontend/package.json"
+      ],
+      "evidence_ranges": [
+        "frontend/src/utils/pptxPreview.ts",
+        "frontend/src/components/document-preview.vue"
+      ]
+    },
+    {
+      "index": 24,
+      "commit": "fd7fa6a7d407c3fbc6dfb31ea05d9a361373dcdf",
+      "subject": "fix(memory): preserve extraction progress and atomic memory updates (#3224)",
+      "diff": "diffs/24-fd7fa6a7d407c3fbc6dfb31ea05d9a361373dcdf.diff",
+      "diff_sha256": "a667dbd7d97773f3ef24451e88d10eeba5c492860328ec1aa419628ab2867498",
+      "diff_lines": 2799,
+      "status": "PENDING",
+      "actual_full_diff_read": false,
+      "historical_presence_evidence_not_semantic_proof": "ANCESTRY",
+      "remaining": "Full commit diff and final caller/security/dependency chain not exhaustively read; raw diff capture is not semantic completion. Do not add to reviewed count."
+    },
+    {
+      "index": 25,
+      "commit": "935b456c3c75429ad0804ad06bb9d97ce0341245",
+      "subject": "fix(skills): isolate skill drops from global file uploads",
+      "diff": "diffs/25-935b456c3c75429ad0804ad06bb9d97ce0341245.diff",
+      "diff_sha256": "bfbf9d61388c415b144852a40477a74966adc8a644983797d0a0fce0296787e5",
+      "diff_lines": 231,
+      "status": "REVIEWED",
+      "actual_full_diff_read": true,
+      "historical_presence_evidence_not_semantic_proof": "ANCESTRY",
+      "group": "upload-ui",
+      "final_paths": [
+        "frontend/src/views/platform/index.vue"
+      ],
+      "evidence_ranges": [
+        "frontend/src/views/platform/index.vue"
+      ]
+    },
+    {
+      "index": 26,
+      "commit": "5d3114fc9e571bd1540b8c7aa8e497db8cb65654",
+      "subject": "feat(datasource): add DingTalk Docs integration with safe sync and localization (#2313)",
+      "diff": "diffs/26-5d3114fc9e571bd1540b8c7aa8e497db8cb65654.diff",
+      "diff_sha256": "d1f35f7aa3d29154389f26e62bf6103dce3871d91f3d024bdc3c8fa2aa536822",
+      "diff_lines": 4006,
+      "status": "PENDING",
+      "actual_full_diff_read": false,
+      "historical_presence_evidence_not_semantic_proof": "ANCESTRY",
+      "remaining": "Full commit diff and final caller/security/dependency chain not exhaustively read; raw diff capture is not semantic completion. Do not add to reviewed count."
+    },
+    {
+      "index": 27,
+      "commit": "a84f86689265b3264dd208910bf553268f05dd51",
+      "subject": "fix(i18n): add missing MCP OAuth locale keys",
+      "diff": "diffs/27-a84f86689265b3264dd208910bf553268f05dd51.diff",
+      "diff_sha256": "f08cab0ab77d7698d9c8816e55c77566bdf19c26077e28682b07bf95feeaae02",
+      "diff_lines": 181,
+      "status": "PENDING",
+      "actual_full_diff_read": false,
+      "historical_presence_evidence_not_semantic_proof": "ANCESTRY",
+      "remaining": "Full commit diff and final caller/security/dependency chain not exhaustively read; raw diff capture is not semantic completion. Do not add to reviewed count."
+    },
+    {
+      "index": 28,
+      "commit": "9d67a0eb4d8375e32cd7b936f479cfc09d2394db",
+      "subject": "fix: clean up wiki data when deleting knowledge base (#3109)",
+      "diff": "diffs/28-9d67a0eb4d8375e32cd7b936f479cfc09d2394db.diff",
+      "diff_sha256": "3167cecd6fb9fc8309341ca6589c72d5436f46e494c4c7215c4a3c5152e75899",
+      "diff_lines": 643,
+      "status": "PENDING",
+      "actual_full_diff_read": false,
+      "historical_presence_evidence_not_semantic_proof": "ANCESTRY",
+      "remaining": "Full commit diff and final caller/security/dependency chain not exhaustively read; raw diff capture is not semantic completion. Do not add to reviewed count."
+    },
+    {
+      "index": 29,
+      "commit": "42aceb17fba067aab7987a7a150f1da5024c4dfd",
+      "subject": "fix(ui): distinguish file types and enlarge chat resource chips",
+      "diff": "diffs/29-42aceb17fba067aab7987a7a150f1da5024c4dfd.diff",
+      "diff_sha256": "b2937305ec314e8d9cc7e34a91c23fae5ef30618eddea83c5b3fa5eeaae2c1ab",
+      "diff_lines": 237,
+      "status": "REVIEWED",
+      "actual_full_diff_read": true,
+      "historical_presence_evidence_not_semantic_proof": "ANCESTRY",
+      "group": "ui-revert-chain",
+      "final_paths": [
+        "frontend/src/components/Input-field.vue",
+        "frontend/src/views/knowledge/components/DocumentCardView.vue",
+        "frontend/src/views/knowledge/components/DocumentListView.vue"
+      ],
+      "evidence_ranges": [
+        "frontend/src/components/Input-field.vue"
+      ]
+    },
+    {
+      "index": 30,
+      "commit": "6f98ff80c3185679cc16f834faf42fc662770e68",
+      "subject": "Revert \"fix(ui): distinguish file types and enlarge chat resource chips\"",
+      "diff": "diffs/30-6f98ff80c3185679cc16f834faf42fc662770e68.diff",
+      "diff_sha256": "2a3323434db1057155a72093da6852d89bfc4bdafdb2f22a0f2e0211f8759531",
+      "diff_lines": 239,
+      "status": "REVIEWED",
+      "actual_full_diff_read": true,
+      "historical_presence_evidence_not_semantic_proof": "ANCESTRY",
+      "group": "ui-revert-chain",
+      "final_paths": [
+        "frontend/src/components/Input-field.vue",
+        "frontend/src/views/knowledge/components/DocumentCardView.vue",
+        "frontend/src/views/knowledge/components/DocumentListView.vue"
+      ],
+      "evidence_ranges": [
+        "frontend/src/components/Input-field.vue"
+      ]
+    },
+    {
+      "index": 31,
+      "commit": "06e802247661709eeaa2e0a9f09ca281b49cfb9b",
+      "subject": "feat(website): add product homepage and unified docs deployment (#3297)",
+      "diff": "diffs/31-06e802247661709eeaa2e0a9f09ca281b49cfb9b.diff",
+      "diff_sha256": "bd5bdb4e3d223ceb4f901cf8a952b0be00eca97ca0d062d32fe6dec5b5bfed8d",
+      "diff_lines": 11681,
+      "status": "PENDING",
+      "actual_full_diff_read": false,
+      "historical_presence_evidence_not_semantic_proof": "ANCESTRY",
+      "remaining": "Full commit diff and final caller/security/dependency chain not exhaustively read; raw diff capture is not semantic completion. Do not add to reviewed count."
+    },
+    {
+      "index": 32,
+      "commit": "01f0700b356b36c36be4c3110fc9932e9ce6a8df",
+      "subject": "feat(datasource): add Confluence sync (#3287)",
+      "diff": "diffs/32-01f0700b356b36c36be4c3110fc9932e9ce6a8df.diff",
+      "diff_sha256": "62c81f3a5cc9168b53e7f638ce548226f0a28a67daafbbba93d36294cb44b975",
+      "diff_lines": 2669,
+      "status": "PENDING",
+      "actual_full_diff_read": false,
+      "historical_presence_evidence_not_semantic_proof": "ANCESTRY",
+      "remaining": "Full commit diff and final caller/security/dependency chain not exhaustively read; raw diff capture is not semantic completion. Do not add to reviewed count."
+    },
+    {
+      "index": 33,
+      "commit": "a7d35452972fd51ae6813852f4bfa73e2d41a110",
+      "subject": "feat(knowledge): add batch file downloads (#3300)",
+      "diff": "diffs/33-a7d35452972fd51ae6813852f4bfa73e2d41a110.diff",
+      "diff_sha256": "d778e7a572c40b026f9e4f9d3c42d97fb4cca091dbf00281199fc9e3bb8fbdef",
+      "diff_lines": 1885,
+      "status": "PENDING",
+      "actual_full_diff_read": false,
+      "historical_presence_evidence_not_semantic_proof": "ANCESTRY",
+      "remaining": "Full commit diff and final caller/security/dependency chain not exhaustively read; raw diff capture is not semantic completion. Do not add to reviewed count."
+    },
+    {
+      "index": 34,
+      "commit": "b3d3851ca175d74c9adefd0719c44e92f6a0124a",
+      "subject": "fix(chat): refine fork feedback and user message actions",
+      "diff": "diffs/34-b3d3851ca175d74c9adefd0719c44e92f6a0124a.diff",
+      "diff_sha256": "ec7b51c8ba9b672794ee4cd49c5e8b69a9e273d244f973a4b700f3b8eb77f38c",
+      "diff_lines": 275,
+      "status": "PENDING",
+      "actual_full_diff_read": false,
+      "historical_presence_evidence_not_semantic_proof": "ANCESTRY",
+      "remaining": "Full commit diff and final caller/security/dependency chain not exhaustively read; raw diff capture is not semantic completion. Do not add to reviewed count."
+    },
+    {
+      "index": 35,
+      "commit": "d645334d08e3fc6f99823347ad391927ccdc1bba",
+      "subject": "refactor(frontend): share citation popover lifecycle",
+      "diff": "diffs/35-d645334d08e3fc6f99823347ad391927ccdc1bba.diff",
+      "diff_sha256": "9038651c7e069a4e10de11191d0df42992f27c1133a0a5fdc6cca2ef08fdff3e",
+      "diff_lines": 1129,
+      "status": "PENDING",
+      "actual_full_diff_read": false,
+      "historical_presence_evidence_not_semantic_proof": "ANCESTRY",
+      "remaining": "Full commit diff and final caller/security/dependency chain not exhaustively read; raw diff capture is not semantic completion. Do not add to reviewed count."
+    },
+    {
+      "index": 36,
+      "commit": "38be45c9d1c331ff27256fc078e75b3bacfe2410",
+      "subject": "refactor: remove unused private Go helpers",
+      "diff": "diffs/36-38be45c9d1c331ff27256fc078e75b3bacfe2410.diff",
+      "diff_sha256": "e4e486974fb55242dbf97ad259eb192e1c7a1cbe7327abc8af4a0ccdbff01f42",
+      "diff_lines": 534,
+      "status": "PENDING",
+      "actual_full_diff_read": false,
+      "historical_presence_evidence_not_semantic_proof": "ANCESTRY",
+      "remaining": "Full commit diff and final caller/security/dependency chain not exhaustively read; raw diff capture is not semantic completion. Do not add to reviewed count."
+    },
+    {
+      "index": 37,
+      "commit": "182f67bd86c08840c91670f38290903c42d8348f",
+      "subject": "refactor(modelcontext): consolidate source_refs parsing, fixed data_analysis table, and identifier leak report (#3372)",
+      "diff": "diffs/37-182f67bd86c08840c91670f38290903c42d8348f.diff",
+      "diff_sha256": "1bb54e6003f94242d61299343f7bcf56ce0e2af1db9535ac808a2db44b79529a",
+      "diff_lines": 2254,
+      "status": "PENDING",
+      "actual_full_diff_read": false,
+      "historical_presence_evidence_not_semantic_proof": "ANCESTRY",
+      "remaining": "Full commit diff and final caller/security/dependency chain not exhaustively read; raw diff capture is not semantic completion. Do not add to reviewed count."
+    },
+    {
+      "index": 38,
+      "commit": "76a19f14c4aec6450421cc3f1256771c4214ff9f",
+      "subject": "feat(mcp): add built-in MCP server with per-workspace endpoints (#3371)",
+      "diff": "diffs/38-76a19f14c4aec6450421cc3f1256771c4214ff9f.diff",
+      "diff_sha256": "cf1c6d547690ee8f80227d38e1e372b2a28e206e5a6daed8f2d477fdafe277e6",
+      "diff_lines": 9215,
+      "status": "PENDING",
+      "actual_full_diff_read": false,
+      "historical_presence_evidence_not_semantic_proof": "ANCESTRY",
+      "remaining": "Full commit diff and final caller/security/dependency chain not exhaustively read; raw diff capture is not semantic completion. Do not add to reviewed count."
+    },
+    {
+      "index": 39,
+      "commit": "8b1a64004d4a19fa288c60453ce40839905e0f10",
+      "subject": "feat(mcp): show the endpoint token as the drawer's second step",
+      "diff": "diffs/39-8b1a64004d4a19fa288c60453ce40839905e0f10.diff",
+      "diff_sha256": "8273ee27d24f0be28c70719e62f3482a0f9de63abb3493f0445dc24911015cea",
+      "diff_lines": 659,
+      "status": "PENDING",
+      "actual_full_diff_read": false,
+      "historical_presence_evidence_not_semantic_proof": "ANCESTRY",
+      "remaining": "Full commit diff and final caller/security/dependency chain not exhaustively read; raw diff capture is not semantic completion. Do not add to reviewed count."
+    },
+    {
+      "index": 40,
+      "commit": "b4aa5bbe8db01fcff7d20620702d9c82e00ed28d",
+      "subject": "refactor(frontend): style consistency pass — shared shells, tokens, unified confirmations (#3376)",
+      "diff": "diffs/40-b4aa5bbe8db01fcff7d20620702d9c82e00ed28d.diff",
+      "diff_sha256": "f3b0bcc4ae4107fe891ee54a85022059530921b8e39a9b799a34b983548cbf2a",
+      "diff_lines": 41644,
+      "status": "PENDING",
+      "actual_full_diff_read": false,
+      "historical_presence_evidence_not_semantic_proof": "ANCESTRY",
+      "remaining": "Full commit diff and final caller/security/dependency chain not exhaustively read; raw diff capture is not semantic completion. Do not add to reviewed count."
+    },
+    {
+      "index": 41,
+      "commit": "92e7c0ab37bb553df950b91680f162127c8d1282",
+      "subject": "refactor(agent): consolidate knowledge retrieval tools into search_knowledge, read_document, list_documents (#3381)",
+      "diff": "diffs/41-92e7c0ab37bb553df950b91680f162127c8d1282.diff",
+      "diff_sha256": "163c6a5b5ff24c409077bf4577581a0104f126c11fedd4c57099a5cd42928d70",
+      "diff_lines": 12508,
+      "status": "PENDING",
+      "actual_full_diff_read": false,
+      "historical_presence_evidence_not_semantic_proof": "ANCESTRY",
+      "remaining": "Full commit diff and final caller/security/dependency chain not exhaustively read; raw diff capture is not semantic completion. Do not add to reviewed count."
+    },
+    {
+      "index": 42,
+      "commit": "a8aa19f721f4121e0ff68fa4355e67ff3a567c3b",
+      "subject": "fix(frontend): scale upload timeout with payload size",
+      "diff": "diffs/42-a8aa19f721f4121e0ff68fa4355e67ff3a567c3b.diff",
+      "diff_sha256": "97483ad27fe87ce3b057eaa130c583e5abaf7956363bb86c4060da173418017d",
+      "diff_lines": 235,
+      "status": "REVIEWED",
+      "actual_full_diff_read": true,
+      "historical_presence_evidence_not_semantic_proof": "ANCESTRY",
+      "group": "upload-ui",
+      "final_paths": [
+        "frontend/src/utils/request.ts",
+        "frontend/src/utils/requestTimeouts.ts",
+        "frontend/src/utils/requestError.ts"
+      ],
+      "evidence_ranges": [
+        "frontend/src/utils/request.ts",
+        "frontend/src/utils/requestTimeouts.ts",
+        "frontend/src/utils/requestError.ts"
+      ]
+    },
+    {
+      "index": 43,
+      "commit": "a9c85fd17ed1f227b2fef7454e63408f05111963",
+      "subject": "fix(frontend): keep pipeline offsets within chart bounds",
+      "diff": "diffs/43-a9c85fd17ed1f227b2fef7454e63408f05111963.diff",
+      "diff_sha256": "f33779a56ef99bb8396ce046232e76589f26359a39ff197b0062d2c1879384e9",
+      "diff_lines": 45,
+      "status": "REVIEWED",
+      "actual_full_diff_read": true,
+      "historical_presence_evidence_not_semantic_proof": "ANCESTRY",
+      "group": "timeline-ui",
+      "final_paths": [
+        "frontend/src/components/knowledge-processing-timeline.vue"
+      ],
+      "evidence_ranges": [
+        "frontend/src/components/knowledge-processing-timeline.vue"
+      ]
+    },
+    {
+      "index": 44,
+      "commit": "9d508c1c7a6a1f155189bd47e1f23a616735e67f",
+      "subject": "feat(frontend): show overall progress for knowledge file uploads (#3399)",
+      "diff": "diffs/44-9d508c1c7a6a1f155189bd47e1f23a616735e67f.diff",
+      "diff_sha256": "5e2963a1484ba7aac9fd951c0168793a451c2da768bb21fccdbc4b9378c66321",
+      "diff_lines": 3724,
+      "status": "PENDING",
+      "actual_full_diff_read": false,
+      "historical_presence_evidence_not_semantic_proof": "ANCESTRY",
+      "remaining": "Full commit diff and final caller/security/dependency chain not exhaustively read; raw diff capture is not semantic completion. Do not add to reviewed count."
+    },
+    {
+      "index": 45,
+      "commit": "aaec920a9cf9c633f2affa276ab735d01f6886b8",
+      "subject": "feat(audit): 知识库活动记录对 API Key 操作额外显示 Key 名称 (#3405)",
+      "diff": "diffs/45-aaec920a9cf9c633f2affa276ab735d01f6886b8.diff",
+      "diff_sha256": "5f1cce17bcf436118884c5233af5e83e80636149a6307fcfc7001ba26f520475",
+      "diff_lines": 624,
+      "status": "PENDING",
+      "actual_full_diff_read": false,
+      "historical_presence_evidence_not_semantic_proof": "ANCESTRY",
+      "remaining": "Full commit diff and final caller/security/dependency chain not exhaustively read; raw diff capture is not semantic completion. Do not add to reviewed count."
+    },
+    {
+      "index": 46,
+      "commit": "2a40cc37c016776a9399301ab57a8fbc33264829",
+      "subject": "fix(migrations): renumber the context checkpoint migration to 000105",
+      "diff": "diffs/46-2a40cc37c016776a9399301ab57a8fbc33264829.diff",
+      "diff_sha256": "e39dbc7ef8fb6c50bb62a5402967265921eacdbf5d6f583ae03c9e79d1eb9340",
+      "diff_lines": 116,
+      "status": "REVIEWED",
+      "actual_full_diff_read": true,
+      "historical_presence_evidence_not_semantic_proof": "ANCESTRY",
+      "group": "migrations",
+      "final_paths": [
+        "migrations/migration-map.json",
+        "migrations/versioned/003013_message_context_checkpoint.up.sql",
+        "migrations/versioned/003013_message_context_checkpoint.down.sql",
+        "migrations/sqlite/003011_message_context_checkpoint.up.sql",
+        "internal/database/migration_versions_test.go"
+      ],
+      "evidence_ranges": [
+        "migrations/migration-map.json",
+        "migrations/versioned/003013_message_context_checkpoint.up.sql",
+        "migrations/versioned/003013_message_context_checkpoint.down.sql",
+        "migrations/sqlite/003011_message_context_checkpoint.up.sql",
+        "internal/database/migration_versions_test.go"
+      ]
+    },
+    {
+      "index": 47,
+      "commit": "db8e7611be7614e9cf625bea3146ab16a73d58bb",
+      "subject": "fix(security): close cross-workspace access paths in shared spaces (#3408)",
+      "diff": "diffs/47-db8e7611be7614e9cf625bea3146ab16a73d58bb.diff",
+      "diff_sha256": "c7ac6238e46fa6bc5be05f38ef8c026d9af3cd62e21aaf88227f7d53256ab3ee",
+      "diff_lines": 3453,
+      "status": "PENDING",
+      "actual_full_diff_read": false,
+      "historical_presence_evidence_not_semantic_proof": "ANCESTRY",
+      "remaining": "Full commit diff and final caller/security/dependency chain not exhaustively read; raw diff capture is not semantic completion. Do not add to reviewed count. Priority security/sandbox/resource-access review must include every changed handler/tool/repository/test path; partial inspection is insufficient."
+    },
+    {
+      "index": 48,
+      "commit": "b82fd6c0f9939e8497fa7474999dd1bde5d0d88d",
+      "subject": "fix(security): close the low-severity shared-space findings (#3416)",
+      "diff": "diffs/48-b82fd6c0f9939e8497fa7474999dd1bde5d0d88d.diff",
+      "diff_sha256": "ee62c7acbeb7b45fec9fad75bf6c42bff58bae2e2f189740d47f2289d9f592bc",
+      "diff_lines": 1841,
+      "status": "PENDING",
+      "actual_full_diff_read": false,
+      "historical_presence_evidence_not_semantic_proof": "ANCESTRY",
+      "remaining": "Full commit diff and final caller/security/dependency chain not exhaustively read; raw diff capture is not semantic completion. Do not add to reviewed count. Priority security/sandbox/resource-access review must include every changed handler/tool/repository/test path; partial inspection is insufficient."
+    },
+    {
+      "index": 49,
+      "commit": "3017145102a7a463b02c9eb4b2a5519ccebbb1ae",
+      "subject": "fix(frontend): stop seeding new answer events with prior-round text (#3386)",
+      "diff": "diffs/49-3017145102a7a463b02c9eb4b2a5519ccebbb1ae.diff",
+      "diff_sha256": "dfe90bad2c9faba1044d8be1886b80e0eb7005443a5b403add71f0a47fc6e09b",
+      "diff_lines": 126,
+      "status": "REVIEWED",
+      "actual_full_diff_read": true,
+      "historical_presence_evidence_not_semantic_proof": "ANCESTRY",
+      "group": "chat-stream",
+      "final_paths": [
+        "frontend/src/composables/useChatStreamHandler.ts"
+      ],
+      "evidence_ranges": [
+        "frontend/src/composables/useChatStreamHandler.ts"
+      ]
+    },
+    {
+      "index": 50,
+      "commit": "a163bab32f75b19d5b769a4d3795c539b032b089",
+      "subject": "feat(knowledge): rework the parse timeline panel's layout and failure card",
+      "diff": "diffs/50-a163bab32f75b19d5b769a4d3795c539b032b089.diff",
+      "diff_sha256": "77152b2e2defd37c9a59bfd75dd049e54be7b28c5a378542de162f89206ee97d",
+      "diff_lines": 1374,
+      "status": "PENDING",
+      "actual_full_diff_read": false,
+      "historical_presence_evidence_not_semantic_proof": "ANCESTRY",
+      "remaining": "Full commit diff and final caller/security/dependency chain not exhaustively read; raw diff capture is not semantic completion. Do not add to reviewed count."
+    },
+    {
+      "index": 51,
+      "commit": "a62a51e6b0225ebd3edd1b6d56c1ea80efa54ba1",
+      "subject": "docs(db): stop claiming MySQL is a supported DB_DRIVER",
+      "diff": "diffs/51-a62a51e6b0225ebd3edd1b6d56c1ea80efa54ba1.diff",
+      "diff_sha256": "33fdb7f59ef1f13f165c28e5cc693c2eb9651d601fa9552ea22cc6a79668206e",
+      "diff_lines": 88,
+      "status": "REVIEWED",
+      "actual_full_diff_read": true,
+      "historical_presence_evidence_not_semantic_proof": "ANCESTRY",
+      "group": "database-docs",
+      "final_paths": [
+        ".env.example",
+        "migrations/mysql/README.md",
+        "website-docs/06-development/02-database-schema.md",
+        "internal/container/container.go"
+      ],
+      "evidence_ranges": [
+        "internal/container/container.go"
+      ]
+    },
+    {
+      "index": 52,
+      "commit": "7fa6f028fcea9e08720db1f565ec4911ea0e7aa6",
+      "subject": "feat(chat): rework the saved-answer Markdown editor (#3467)",
+      "diff": "diffs/52-7fa6f028fcea9e08720db1f565ec4911ea0e7aa6.diff",
+      "diff_sha256": "af9dc43a4c2a265356a677d6c7acfb12376728569820331c68cf967b86a17782",
+      "diff_lines": 2421,
+      "status": "PENDING",
+      "actual_full_diff_read": false,
+      "historical_presence_evidence_not_semantic_proof": "ANCESTRY",
+      "remaining": "Full commit diff and final caller/security/dependency chain not exhaustively read; raw diff capture is not semantic completion. Do not add to reviewed count."
+    },
+    {
+      "index": 53,
+      "commit": "13d0b9f94a7e92971e22925d6d51a6ac7030ec81",
+      "subject": "fix(queue): order ClaimBatch by fail_count so retries cannot starve new work (#3444)",
+      "diff": "diffs/53-13d0b9f94a7e92971e22925d6d51a6ac7030ec81.diff",
+      "diff_sha256": "bd31dbaaa9592c3b2ad456b16ad7266311db9656e188f9a38e742abee1dcb7e4",
+      "diff_lines": 351,
+      "status": "REVIEWED",
+      "actual_full_diff_read": true,
+      "historical_presence_evidence_not_semantic_proof": "ANCESTRY",
+      "group": "wiki-queue",
+      "final_paths": [
+        "internal/application/repository/task_queue.go",
+        "internal/application/service/wiki_ingest.go"
+      ],
+      "evidence_ranges": [
+        "internal/application/repository/task_queue.go",
+        "internal/application/service/wiki_ingest.go"
+      ]
+    },
+    {
+      "index": 54,
+      "commit": "07e6e2984a497d93d77f1dd6610e7c8ff46b1162",
+      "subject": "fix(knowledge): hide mutation controls on read-only shared knowledge bases (#3103)",
+      "diff": "diffs/54-07e6e2984a497d93d77f1dd6610e7c8ff46b1162.diff",
+      "diff_sha256": "2414f7a1cf93bba73ce300bf75571a98c51f41947edd4e1ae8ba121414e03038",
+      "diff_lines": 193,
+      "status": "REVIEWED",
+      "actual_full_diff_read": true,
+      "historical_presence_evidence_not_semantic_proof": "ANCESTRY",
+      "group": "share-ui",
+      "final_paths": [
+        "frontend/src/utils/kbPermission.ts",
+        "frontend/src/views/knowledge/KnowledgeBase.vue",
+        "frontend/src/views/knowledge/KnowledgeBaseList.vue"
+      ],
+      "evidence_ranges": [
+        "frontend/src/utils/kbPermission.ts",
+        "frontend/src/views/knowledge/KnowledgeBase.vue",
+        "frontend/src/views/knowledge/KnowledgeBaseList.vue"
+      ]
+    },
+    {
+      "index": 55,
+      "commit": "58260d192c406374b565ebbd21fd4dfb49ade543",
+      "subject": "fix(upload): accept XMind files before parser engine discovery",
+      "diff": "diffs/55-58260d192c406374b565ebbd21fd4dfb49ade543.diff",
+      "diff_sha256": "536d57885dd302a2c0b6509ab31196f7c79ec24da58cf4c4a8be94cba56d674c",
+      "diff_lines": 86,
+      "status": "REVIEWED",
+      "actual_full_diff_read": true,
+      "historical_presence_evidence_not_semantic_proof": "ANCESTRY",
+      "group": "upload-ui",
+      "final_paths": [
+        "frontend/src/components/AttachmentUpload.vue",
+        "frontend/src/utils/fileTypeVerification.ts",
+        "internal/application/service/temporary_document.go"
+      ],
+      "evidence_ranges": [
+        "frontend/src/components/AttachmentUpload.vue",
+        "frontend/src/utils/fileTypeVerification.ts",
+        "internal/application/service/temporary_document.go"
+      ]
+    },
+    {
+      "index": 56,
+      "commit": "733fdd69a6515fb518919629eea5bda5a226c227",
+      "subject": "fix(mcp): proxy server endpoints through frontend gateways",
+      "diff": "diffs/56-733fdd69a6515fb518919629eea5bda5a226c227.diff",
+      "diff_sha256": "a9035c297795a0c6b69e7e7e014ff1240d663227281940ac5f88e49dbeb77961",
+      "diff_lines": 299,
+      "status": "REVIEWED",
+      "actual_full_diff_read": true,
+      "historical_presence_evidence_not_semantic_proof": "ANCESTRY",
+      "group": "mcp-proxy",
+      "final_paths": [
+        "frontend/nginx.conf",
+        "frontend/nginx-api-proxy.conf",
+        "frontend/vite.config.ts",
+        ".github/workflows/frontend.yml"
+      ],
+      "evidence_ranges": [
+        "frontend/nginx.conf",
+        "frontend/nginx-api-proxy.conf",
+        "frontend/vite.config.ts"
+      ]
+    },
+    {
+      "index": 57,
+      "commit": "af3ac25bc1370c6cbfdef92917cd6d713bdfa527",
+      "subject": "fix(wiki): release documents a stranded wiki queue holds in finalizing",
+      "diff": "diffs/57-af3ac25bc1370c6cbfdef92917cd6d713bdfa527.diff",
+      "diff_sha256": "6ecbaa713f56626103ec63f7c69ba6cd219dd10c47190faea10fe2363b00b5e7",
+      "diff_lines": 328,
+      "status": "REVIEWED",
+      "actual_full_diff_read": true,
+      "historical_presence_evidence_not_semantic_proof": "ANCESTRY",
+      "group": "wiki-queue",
+      "final_paths": [
+        "internal/application/repository/task_queue.go",
+        "internal/application/repository/knowledge.go",
+        "internal/application/service/wiki_ingest.go",
+        "internal/application/service/wiki_ingest_batch.go",
+        "internal/application/service/knowledge_housekeeping.go"
+      ],
+      "evidence_ranges": [
+        "internal/application/repository/task_queue.go",
+        "internal/application/repository/knowledge.go",
+        "internal/application/service/wiki_ingest.go",
+        "internal/application/service/wiki_ingest_batch.go",
+        "internal/application/service/knowledge_housekeeping.go"
+      ]
+    },
+    {
+      "index": 58,
+      "commit": "d951cb78d1329085f877dd256869b45a36aa6b7f",
+      "subject": "fix(knowledge): stop pipeline errors from stranding rows in processing",
+      "diff": "diffs/58-d951cb78d1329085f877dd256869b45a36aa6b7f.diff",
+      "diff_sha256": "80efa01093fe7ac21b3c297eea8fb1da72123c8ca2d275f24019ead497abfd92",
+      "diff_lines": 517,
+      "status": "REVIEWED",
+      "actual_full_diff_read": true,
+      "historical_presence_evidence_not_semantic_proof": "ANCESTRY",
+      "group": "pipeline-errors",
+      "final_paths": [
+        "internal/application/service/knowledge.go",
+        "internal/application/service/knowledge_post_process.go",
+        "internal/application/service/knowledge_process.go",
+        "internal/middleware/asynqdl/recover.go",
+        "internal/router/task.go",
+        "internal/router/sync_task_executor.go"
+      ],
+      "evidence_ranges": [
+        "internal/application/service/knowledge.go",
+        "internal/application/service/knowledge_post_process.go",
+        "internal/application/service/knowledge_process.go",
+        "internal/middleware/asynqdl/recover.go",
+        "internal/router/task.go",
+        "internal/router/sync_task_executor.go"
+      ]
+    },
+    {
+      "index": 59,
+      "commit": "0a99a2850baaef2b2f1cf3c114815202b6db1914",
+      "subject": "fix(knowledge): address review of the stuck-processing fixes",
+      "diff": "diffs/59-0a99a2850baaef2b2f1cf3c114815202b6db1914.diff",
+      "diff_sha256": "7b11803a5a93226ab82f97a04f71e2c2988bafab07fac5626f3d9a4b992cabe3",
+      "diff_lines": 1055,
+      "status": "PENDING",
+      "actual_full_diff_read": false,
+      "historical_presence_evidence_not_semantic_proof": "ANCESTRY",
+      "remaining": "Full commit diff and final caller/security/dependency chain not exhaustively read; raw diff capture is not semantic completion. Do not add to reviewed count. Final code was consulted for #3444/#3557 predecessors only; this distinct commit must still receive its own full-diff review."
+    },
+    {
+      "index": 60,
+      "commit": "6afb6ca9d541a5ad630895d8f20b40d3b3ca5518",
+      "subject": "feat(knowledge): flag documents that stop making progress (#3557)",
+      "diff": "diffs/60-6afb6ca9d541a5ad630895d8f20b40d3b3ca5518.diff",
+      "diff_sha256": "410b417bdc115c11f7b6b8606cc55ca9e14a256f6dd0e01181ab2451447a19b8",
+      "diff_lines": 2144,
+      "status": "PENDING",
+      "actual_full_diff_read": false,
+      "historical_presence_evidence_not_semantic_proof": "ANCESTRY",
+      "remaining": "Full commit diff and final caller/security/dependency chain not exhaustively read; raw diff capture is not semantic completion. Do not add to reviewed count. Final code was consulted for #3444/#3557 predecessors only; this distinct commit must still receive its own full-diff review."
+    },
+    {
+      "index": 61,
+      "commit": "b57c362667e2436645e29066c9d91fd716a2e58b",
+      "subject": "fix(chat): show full date for older message timestamps (#3576)",
+      "diff": "diffs/61-b57c362667e2436645e29066c9d91fd716a2e58b.diff",
+      "diff_sha256": "54649536783bdd70d252fb976ca95fde96ab781e0e2c604cea41b2f86cf965c2",
+      "diff_lines": 21,
+      "status": "REVIEWED",
+      "actual_full_diff_read": true,
+      "historical_presence_evidence_not_semantic_proof": "ANCESTRY",
+      "group": "chat-time",
+      "final_paths": [
+        "frontend/src/views/chat/components/usermsg.vue"
+      ],
+      "evidence_ranges": [
+        "frontend/src/views/chat/components/usermsg.vue"
+      ]
+    },
+    {
+      "index": 62,
+      "commit": "d69df50b7a879b067707cab50a504069192fef40",
+      "subject": "fix(chat): align knowledge citation hover with outline cards",
+      "diff": "diffs/62-d69df50b7a879b067707cab50a504069192fef40.diff",
+      "diff_sha256": "077785e5d2791b406e9dfcb28ba77e46576ed0be55a958af3adca77889374b29",
+      "diff_lines": 65,
+      "status": "REVIEWED",
+      "actual_full_diff_read": true,
+      "historical_presence_evidence_not_semantic_proof": "ANCESTRY",
+      "group": "citation-ui",
+      "final_paths": [
+        "frontend/src/components/ChatCitationFloat.vue",
+        "frontend/src/components/css/chat-citations.less"
+      ],
+      "evidence_ranges": [
+        "frontend/src/components/ChatCitationFloat.vue",
+        "frontend/src/components/css/chat-citations.less"
+      ]
+    },
+    {
+      "index": 63,
+      "commit": "fbf9f54b6a1102c50b48b3437c93ffbe57f6ccf1",
+      "subject": "fix(chat): prevent overscroll bounce from moving composer",
+      "diff": "diffs/63-fbf9f54b6a1102c50b48b3437c93ffbe57f6ccf1.diff",
+      "diff_sha256": "059e69fac7808fb70aea55c61efbcfea77d82b4ec628e7374b678c2f5bf09e2d",
+      "diff_lines": 23,
+      "status": "REVIEWED",
+      "actual_full_diff_read": true,
+      "historical_presence_evidence_not_semantic_proof": "ANCESTRY",
+      "group": "chat-scroll",
+      "final_paths": [
+        "frontend/src/views/chat/index.vue",
+        "frontend/src/composables/useChatQuestionMinimap.ts"
+      ],
+      "evidence_ranges": [
+        "frontend/src/views/chat/index.vue",
+        "frontend/src/composables/useChatQuestionMinimap.ts"
+      ]
+    },
+    {
+      "index": 64,
+      "commit": "63ef76dd8096109582855e9cbeed1763f961aaf2",
+      "subject": "docs: 迁移有效文档至 website-docs 并清理旧文档 (#3580)",
+      "diff": "diffs/64-63ef76dd8096109582855e9cbeed1763f961aaf2.diff",
+      "diff_sha256": "ce15fe539ef89dcdc98dc20c6375dfd27f8dbf0d00f032399c01fa5ebe973c3c",
+      "diff_lines": 24205,
+      "status": "PENDING",
+      "actual_full_diff_read": false,
+      "historical_presence_evidence_not_semantic_proof": "ANCESTRY",
+      "remaining": "Full commit diff and final caller/security/dependency chain not exhaustively read; raw diff capture is not semantic completion. Do not add to reviewed count."
+    },
+    {
+      "index": 65,
+      "commit": "4afda18ec1ae3a166ab75cbb9b0c270f155929d0",
+      "subject": "fix(chat): keep composer fixed while messages overscroll",
+      "diff": "diffs/65-4afda18ec1ae3a166ab75cbb9b0c270f155929d0.diff",
+      "diff_sha256": "71c8a2edf55c779194326401cc4c26be344563738d49fdc95a8c3fdac38ed561",
+      "diff_lines": 150,
+      "status": "REVIEWED",
+      "actual_full_diff_read": true,
+      "historical_presence_evidence_not_semantic_proof": "ANCESTRY",
+      "group": "chat-scroll",
+      "final_paths": [
+        "frontend/src/views/chat/index.vue",
+        "frontend/src/composables/useChatQuestionMinimap.ts",
+        "frontend/src/composables/useStickyBottomOnResize.ts"
+      ],
+      "evidence_ranges": [
+        "frontend/src/views/chat/index.vue",
+        "frontend/src/composables/useChatQuestionMinimap.ts",
+        "frontend/src/composables/useStickyBottomOnResize.ts"
+      ]
+    },
+    {
+      "index": 66,
+      "commit": "4a026fc89668b50deed399dcafd4c94eb991e1a3",
+      "subject": "fix(docs): update remaining references to migrated documentation",
+      "diff": "diffs/66-4a026fc89668b50deed399dcafd4c94eb991e1a3.diff",
+      "diff_sha256": "851e4c43bf6dd65dccac1fb10eef8000b1292d4f07d9759314e2bc8a59eebb6c",
+      "diff_lines": 104,
+      "status": "PENDING",
+      "actual_full_diff_read": false,
+      "historical_presence_evidence_not_semantic_proof": "ANCESTRY",
+      "remaining": "Full commit diff and final caller/security/dependency chain not exhaustively read; raw diff capture is not semantic completion. Do not add to reviewed count."
+    },
+    {
+      "index": 67,
+      "commit": "be46eabaf2eca2d5548d3afd5db562ef322d5575",
+      "subject": "docs: sync website-docs, homepage and changelog for v0.8.2 (#3632)",
+      "diff": "diffs/67-be46eabaf2eca2d5548d3afd5db562ef322d5575.diff",
+      "diff_sha256": "4f32fc6768950c28bce61aeb30426e67e45b7ed66c7d87d3dbe2455916b37c7a",
+      "diff_lines": 7926,
+      "status": "PENDING",
+      "actual_full_diff_read": false,
+      "historical_presence_evidence_not_semantic_proof": "ANCESTRY",
+      "remaining": "Full commit diff and final caller/security/dependency chain not exhaustively read; raw diff capture is not semantic completion. Do not add to reviewed count."
+    },
+    {
+      "index": 68,
+      "commit": "5468e7c191ac6a2eb2b587d7e8b95f59f70cb08a",
+      "subject": "chore: bump version to 0.8.2",
+      "diff": "diffs/68-5468e7c191ac6a2eb2b587d7e8b95f59f70cb08a.diff",
+      "diff_sha256": "85a291cde74e57cb55b072ed0cc67c854026c53f185f90059efebc82b1fc2c4c",
+      "diff_lines": 254,
+      "status": "REVIEWED",
+      "actual_full_diff_read": true,
+      "historical_presence_evidence_not_semantic_proof": "ANCESTRY",
+      "group": "release-metadata",
+      "final_paths": [
+        "VERSION",
+        "frontend/package.json",
+        "frontend/package-lock.json",
+        "website-docs/package.json",
+        "website-docs/package-lock.json",
+        "helm/Chart.yaml"
+      ],
+      "evidence_ranges": []
+    },
+    {
+      "index": 69,
+      "commit": "cee697920e0aebf067b57cf9612aa330863b17c3",
+      "subject": "fix(website-docs): serve everything but the homepage from /docs/",
+      "diff": "diffs/69-cee697920e0aebf067b57cf9612aa330863b17c3.diff",
+      "diff_sha256": "d358ea2018a2ba070e34dfbef0cf33cf468a2a0651ff6edb7e127ec68d60cc20",
+      "diff_lines": 1036,
+      "status": "PENDING",
+      "actual_full_diff_read": false,
+      "historical_presence_evidence_not_semantic_proof": "ANCESTRY",
+      "remaining": "Full commit diff and final caller/security/dependency chain not exhaustively read; raw diff capture is not semantic completion. Do not add to reviewed count."
+    },
+    {
+      "index": 70,
+      "commit": "eebc1d86436e9cd7b9f6d24c1f973527f318853f",
+      "subject": "fix(ui): restore inner padding on form popups (#3673)",
+      "diff": "diffs/70-eebc1d86436e9cd7b9f6d24c1f973527f318853f.diff",
+      "diff_sha256": "62eb1d0d5a8216ee7ecc067b6a19f77c3e5237617156f1bfc6bc09b33fedcf76",
+      "diff_lines": 105,
+      "status": "REVIEWED",
+      "actual_full_diff_read": true,
+      "historical_presence_evidence_not_semantic_proof": "ANCESTRY",
+      "group": "form-ui",
+      "final_paths": [
+        "frontend/src/assets/theme/tdesign-overrides.less",
+        "frontend/src/views/settings/TenantMembers.vue",
+        "frontend/src/views/settings/UserProfile.vue",
+        "frontend/src/views/system/CreateUserDialog.vue",
+        "frontend/src/views/system/ResetPasswordDialog.vue"
+      ],
+      "evidence_ranges": [
+        "frontend/src/assets/theme/tdesign-overrides.less"
+      ]
+    },
+    {
+      "index": 71,
+      "commit": "44a1df60460fc06fba9eed9022d57164605a487c",
+      "subject": "docs(readme): website-matched design for all four READMEs (#3679)",
+      "diff": "diffs/71-44a1df60460fc06fba9eed9022d57164605a487c.diff",
+      "diff_sha256": "8bac28cff98d96b043de5391b2e673ff1168edccb86f4cf3069250c55307223e",
+      "diff_lines": 5845,
+      "status": "PENDING",
+      "actual_full_diff_read": false,
+      "historical_presence_evidence_not_semantic_proof": "ANCESTRY",
+      "remaining": "Full commit diff and final caller/security/dependency chain not exhaustively read; raw diff capture is not semantic completion. Do not add to reviewed count."
+    },
+    {
+      "index": 72,
+      "commit": "04adc132726d93c9247898af79ad8f3b542df4f0",
+      "subject": "fix(retrieval): fix recall correctness, score scales, cost and agent tools (#3687)",
+      "diff": "diffs/72-04adc132726d93c9247898af79ad8f3b542df4f0.diff",
+      "diff_sha256": "44b032d897ad32c6c71e15702f334ae123f5cc25e493ffd0c393cbf4da885180",
+      "diff_lines": 7376,
+      "status": "PENDING",
+      "actual_full_diff_read": false,
+      "historical_presence_evidence_not_semantic_proof": "ANCESTRY",
+      "remaining": "Full commit diff and final caller/security/dependency chain not exhaustively read; raw diff capture is not semantic completion. Do not add to reviewed count."
+    },
+    {
+      "index": 73,
+      "commit": "ebbcf96fabb651c091c3ee2272d802b80c100c4e",
+      "subject": "feat(gallery): rework the gallery toolbar, header tabs and image viewer",
+      "diff": "diffs/73-ebbcf96fabb651c091c3ee2272d802b80c100c4e.diff",
+      "diff_sha256": "d609da9457bd3e172e0a339c4044ba4bd2e9c8eced160dc8bbc3d3373e5ca565",
+      "diff_lines": 3755,
+      "status": "PENDING",
+      "actual_full_diff_read": false,
+      "historical_presence_evidence_not_semantic_proof": "ANCESTRY",
+      "remaining": "Full commit diff and final caller/security/dependency chain not exhaustively read; raw diff capture is not semantic completion. Do not add to reviewed count."
+    },
+    {
+      "index": 74,
+      "commit": "ab115c0944b6e7f3c5d976970b67cb6070f6db1b",
+      "subject": "fix(knowledge): stop parses from getting stuck in processing or finalizing (#3696)",
+      "diff": "diffs/74-ab115c0944b6e7f3c5d976970b67cb6070f6db1b.diff",
+      "diff_sha256": "1ac4c13d4bba245bce0283eb9cd78dc1e28212217a5cf8b6d7b89490fe086668",
+      "diff_lines": 3686,
+      "status": "PENDING",
+      "actual_full_diff_read": false,
+      "historical_presence_evidence_not_semantic_proof": "ANCESTRY",
+      "remaining": "Full commit diff and final caller/security/dependency chain not exhaustively read; raw diff capture is not semantic completion. Do not add to reviewed count. Final code was consulted for #3444/#3557 predecessors only; this distinct commit must still receive its own full-diff review."
+    },
+    {
+      "index": 75,
+      "commit": "5614c04d88f2c28620a6bd3e16fc1093b9c54539",
+      "subject": "fix(feishu): stop Wiki pagination on repeated page tokens (#3645)",
+      "diff": "diffs/75-5614c04d88f2c28620a6bd3e16fc1093b9c54539.diff",
+      "diff_sha256": "cc43b61825914886a93350b2eac92b3564361f528b5d7317bf190b62927bb8c2",
+      "diff_lines": 141,
+      "status": "REVIEWED",
+      "actual_full_diff_read": true,
+      "historical_presence_evidence_not_semantic_proof": "ANCESTRY",
+      "group": "feishu-pagination",
+      "final_paths": [
+        "internal/datasource/connector/feishu/core/client.go",
+        "internal/datasource/connector/feishu/wiki/connector.go"
+      ],
+      "evidence_ranges": [
+        "internal/datasource/connector/feishu/core/client.go"
+      ]
+    },
+    {
+      "index": 76,
+      "commit": "508048aee9739e4d034ab530d6a25603a6d9042d",
+      "subject": "fix(frontend): mount the settings modal only once on /platform/settings",
+      "diff": "diffs/76-508048aee9739e4d034ab530d6a25603a6d9042d.diff",
+      "diff_sha256": "ca4deb8814b3c683aa70ded54aa0c4ee9e234e1c4c9957bf69489930128f6a9e",
+      "diff_lines": 78,
+      "status": "REVIEWED",
+      "actual_full_diff_read": true,
+      "historical_presence_evidence_not_semantic_proof": "ANCESTRY",
+      "group": "settings-lifecycle",
+      "final_paths": [
+        "frontend/src/router/index.ts",
+        "frontend/src/views/platform/index.vue"
+      ],
+      "evidence_ranges": [
+        "frontend/src/router/index.ts",
+        "frontend/src/views/platform/index.vue"
+      ]
+    },
+    {
+      "index": 77,
+      "commit": "c7601b2d2aaf298939b5ce775970c3005044d74a",
+      "subject": "feat(wiki): 增加跨知识库 Wiki 搜索 POST /wiki-search (#3535)",
+      "diff": "diffs/77-c7601b2d2aaf298939b5ce775970c3005044d74a.diff",
+      "diff_sha256": "0b6f5f8afae2cb457162080497e7d2a28fa3df81331857c3eec994d8ed42e926",
+      "diff_lines": 1514,
+      "status": "PENDING",
+      "actual_full_diff_read": false,
+      "historical_presence_evidence_not_semantic_proof": "ANCESTRY",
+      "remaining": "Full commit diff and final caller/security/dependency chain not exhaustively read; raw diff capture is not semantic completion. Do not add to reviewed count."
+    },
+    {
+      "index": 78,
+      "commit": "47773b5bd1fc33ecbe96d11824d4aa4b97ae2438",
+      "subject": "fix(frontend): initialize chat citation popover after botmsg props",
+      "diff": "diffs/78-47773b5bd1fc33ecbe96d11824d4aa4b97ae2438.diff",
+      "diff_sha256": "cb2a040ad4c12359cd043d98d3333d1794c1c2b33a5f76cdf41742ef82938040",
+      "diff_lines": 150,
+      "status": "REVIEWED",
+      "actual_full_diff_read": true,
+      "historical_presence_evidence_not_semantic_proof": "ANCESTRY",
+      "group": "citation-ui",
+      "final_paths": [
+        "frontend/src/views/chat/components/botmsg.vue",
+        "frontend/src/composables/useCitationPopover.ts",
+        "frontend/src/composables/useChatCitationPopover.ts"
+      ],
+      "evidence_ranges": [
+        "frontend/src/views/chat/components/botmsg.vue",
+        "frontend/src/composables/useCitationPopover.ts"
+      ]
+    },
+    {
+      "index": 79,
+      "commit": "ff49f9491d6b73de5adea18f061a7d04073cbd44",
+      "subject": "feat(plugin): Host API with a key-value store, and document parsers from plugins (#3721)",
+      "diff": "diffs/79-ff49f9491d6b73de5adea18f061a7d04073cbd44.diff",
+      "diff_sha256": "b57ceb0d00a3b80b53267b10d45fd5c91b2a951c4094d581140529bf43771e81",
+      "diff_lines": 2607,
+      "status": "PENDING",
+      "actual_full_diff_read": false,
+      "historical_presence_evidence_not_semantic_proof": "ANCESTRY",
+      "remaining": "Full commit diff and final caller/security/dependency chain not exhaustively read; raw diff capture is not semantic completion. Do not add to reviewed count."
+    },
+    {
+      "index": 80,
+      "commit": "728007ada9df5461d1f70aca64ec358718b891bd",
+      "subject": "feat(plugin): remote runtime, Python SDK and python host plugins (P2 batch 3) (#3724)",
+      "diff": "diffs/80-728007ada9df5461d1f70aca64ec358718b891bd.diff",
+      "diff_sha256": "e4a8a529677fa6c4d401c6aea70e0fe8883b3db21b88891474fb28ad2c14740d",
+      "diff_lines": 4992,
+      "status": "PENDING",
+      "actual_full_diff_read": false,
+      "historical_presence_evidence_not_semantic_proof": "ANCESTRY",
+      "remaining": "Full commit diff and final caller/security/dependency chain not exhaustively read; raw diff capture is not semantic completion. Do not add to reviewed count."
+    },
+    {
+      "index": 81,
+      "commit": "996696057f7ec229fd1930188955283042f0c852",
+      "subject": "feat(plugin): sandboxed plugin pages and the @weknora/plugin-ui bridge (P2 batch 5) (#3727)",
+      "diff": "diffs/81-996696057f7ec229fd1930188955283042f0c852.diff",
+      "diff_sha256": "3e4cbf542701522dfb42c4c3419e04c5f4559dde9ac0879359630a16cd8b369c",
+      "diff_lines": 3453,
+      "status": "PENDING",
+      "actual_full_diff_read": false,
+      "historical_presence_evidence_not_semantic_proof": "ANCESTRY",
+      "remaining": "Full commit diff and final caller/security/dependency chain not exhaustively read; raw diff capture is not semantic completion. Do not add to reviewed count."
+    },
+    {
+      "index": 82,
+      "commit": "cf502ba46a629598db393d747be05da3df682c18",
+      "subject": "feat(plugin): event delivery and webhooks for plugins (P2 batch 6) (#3728)",
+      "diff": "diffs/82-cf502ba46a629598db393d747be05da3df682c18.diff",
+      "diff_sha256": "147d2d8f7f6bdc42bc0cae753a5767a6bd2f6644a409cb450fd0df657fa80091",
+      "diff_lines": 3116,
+      "status": "PENDING",
+      "actual_full_diff_read": false,
+      "historical_presence_evidence_not_semantic_proof": "ANCESTRY",
+      "remaining": "Full commit diff and final caller/security/dependency chain not exhaustively read; raw diff capture is not semantic completion. Do not add to reviewed count."
+    },
+    {
+      "index": 83,
+      "commit": "4df7ccbb4f650082331452a92b52854f8922da2a",
+      "subject": "fix(chat): drop stale minimap-target class binding",
+      "diff": "diffs/83-4df7ccbb4f650082331452a92b52854f8922da2a.diff",
+      "diff_sha256": "db7b843136d8700577cc3551a0a8fe0106bf6c05284265e66f9cbf0fbace60e5",
+      "diff_lines": 28,
+      "status": "REVIEWED",
+      "actual_full_diff_read": true,
+      "historical_presence_evidence_not_semantic_proof": "ANCESTRY",
+      "group": "chat-scroll",
+      "final_paths": [
+        "frontend/src/views/chat/index.vue"
+      ],
+      "evidence_ranges": [
+        "frontend/src/views/chat/index.vue"
+      ]
+    },
+    {
+      "index": 84,
+      "commit": "a570dffcfa51ad92a5c66a8260ceaaa831567dc0",
+      "subject": "test(wiki): 表格夹具改用合成数据",
+      "diff": "diffs/84-a570dffcfa51ad92a5c66a8260ceaaa831567dc0.diff",
+      "diff_sha256": "e7e192966ee6b732b9b12ba4212eae207c96c7a38b9868863afaf619a8139135",
+      "diff_lines": 120,
+      "status": "REVIEWED",
+      "actual_full_diff_read": true,
+      "historical_presence_evidence_not_semantic_proof": "ANCESTRY",
+      "group": "wiki-fixtures",
+      "final_paths": [
+        "internal/application/service/wiki_page_rewrite_continuation_test.go"
+      ],
+      "evidence_ranges": []
+    },
+    {
+      "index": 85,
+      "commit": "157fb4d3c1763c47fdda88aa4133b37439bbc54a",
+      "subject": "fix(frontend): label host-sandbox skill secret cards like the sandbox cards",
+      "diff": "diffs/85-157fb4d3c1763c47fdda88aa4133b37439bbc54a.diff",
+      "diff_sha256": "31d4ca7be146b95a227ecc0dab25dcbf15282fc6dbfb5ad5801c553d425169a0",
+      "diff_lines": 69,
+      "status": "REVIEWED",
+      "actual_full_diff_read": true,
+      "historical_presence_evidence_not_semantic_proof": "ANCESTRY",
+      "group": "env-ui",
+      "final_paths": [
+        "frontend/src/views/settings/EnvVarSettings.vue",
+        "frontend/src/views/settings/envVarState.ts"
+      ],
+      "evidence_ranges": [
+        "frontend/src/views/settings/EnvVarSettings.vue",
+        "frontend/src/views/settings/envVarState.ts"
+      ]
+    },
+    {
+      "index": 86,
+      "commit": "ec0ca46334556e5b49a981e9cf26189e162eca31",
+      "subject": "fix(server): run ResourceCleaner on signal shutdown instead of racing Fatalf exit (#3804)",
+      "diff": "diffs/86-ec0ca46334556e5b49a981e9cf26189e162eca31.diff",
+      "diff_sha256": "ad06e35d23891d3c4041a7aaa4b148a44ec8afbef795c937b67899a41ad586e5",
+      "diff_lines": 872,
+      "status": "REVIEWED",
+      "actual_full_diff_read": true,
+      "historical_presence_evidence_not_semantic_proof": "ANCESTRY",
+      "group": "shutdown",
+      "final_paths": [
+        "cmd/server/main.go",
+        "cmd/desktop/main.go",
+        "cmd/desktop/app.go",
+        "internal/container/cleanup.go",
+        "internal/container/container.go",
+        "internal/runtime/shutdown.go"
+      ],
+      "evidence_ranges": [
+        "cmd/server/main.go",
+        "cmd/desktop/main.go",
+        "cmd/desktop/app.go",
+        "internal/container/cleanup.go",
+        "internal/container/container.go",
+        "internal/runtime/shutdown.go"
+      ]
+    },
+    {
+      "index": 87,
+      "commit": "f46c9905677b36a454aa6669a2619f9eecf9fd23",
+      "subject": "fix(embed): 开启 Host context 后点击追问建议不再返回 400",
+      "diff": "diffs/87-f46c9905677b36a454aa6669a2619f9eecf9fd23.diff",
+      "diff_sha256": "326b273ec1a4fafe6fa3a01fd88d12dc7ee763936d8242fc97bf377cdfe58a29",
+      "diff_lines": 209,
+      "status": "REVIEWED",
+      "actual_full_diff_read": true,
+      "historical_presence_evidence_not_semantic_proof": "ANCESTRY",
+      "group": "embed-attribution",
+      "final_paths": [
+        "internal/application/service/message_suggestion.go",
+        "frontend/src/views/embed/EmbedChatCore.vue",
+        "frontend/src/composables/useEmbedChatSession.ts",
+        "frontend/src/utils/embedContext.ts"
+      ],
+      "evidence_ranges": [
+        "internal/application/service/message_suggestion.go",
+        "frontend/src/views/embed/EmbedChatCore.vue",
+        "frontend/src/composables/useEmbedChatSession.ts",
+        "frontend/src/utils/embedContext.ts"
+      ]
+    },
+    {
+      "index": 88,
+      "commit": "75d2c1b58343b2872051a24b78185298fb8b88f3",
+      "subject": "fix(frontend): normalize style guard paths",
+      "diff": "diffs/88-75d2c1b58343b2872051a24b78185298fb8b88f3.diff",
+      "diff_sha256": "1c9d668464e7c554a0a8202737d0e33498f6bf7219ded4648ebf742886355158",
+      "diff_lines": 21,
+      "status": "REVIEWED",
+      "actual_full_diff_read": true,
+      "historical_presence_evidence_not_semantic_proof": "ANCESTRY",
+      "group": "ci-static",
+      "final_paths": [
+        "frontend/src/assets/theme/styleGuard.test.mjs"
+      ],
+      "evidence_ranges": [
+        "frontend/src/assets/theme/styleGuard.test.mjs"
+      ]
+    },
+    {
+      "index": 89,
+      "commit": "5225edc0f746ae68e15dc4bd6fde9343efde1142",
+      "subject": "feat(auth): 新增仅限邀请注册档位 (#3900)",
+      "diff": "diffs/89-5225edc0f746ae68e15dc4bd6fde9343efde1142.diff",
+      "diff_sha256": "ac6eaef8badb161171a21ab679b75854231a7983502962b472ef8985d0c93c48",
+      "diff_lines": 820,
+      "status": "REVIEWED",
+      "actual_full_diff_read": true,
+      "historical_presence_evidence_not_semantic_proof": "ANCESTRY",
+      "group": "auth-registration",
+      "final_paths": [
+        "internal/handler/auth.go",
+        "internal/handler/auth_register_by_invite.go",
+        "internal/application/service/tenant_invitation.go",
+        "internal/application/service/system_setting.go",
+        "internal/config/config.go",
+        "frontend/src/views/auth/Login.vue",
+        "frontend/src/views/auth/registrationPolicy.ts",
+        "frontend/src/api/auth/index.ts"
+      ],
+      "evidence_ranges": [
+        "internal/handler/auth.go",
+        "internal/handler/auth_register_by_invite.go",
+        "internal/application/service/tenant_invitation.go",
+        "internal/application/service/system_setting.go",
+        "internal/config/config.go",
+        "frontend/src/views/auth/registrationPolicy.ts",
+        "frontend/src/api/auth/index.ts"
+      ]
+    },
+    {
+      "index": 90,
+      "commit": "4746d97d8410d204c7b635a75759016a1581891e",
+      "subject": "fix(ci): pin DocReader tests to Ubuntu 24.04 (#5536)",
+      "diff": "diffs/90-4746d97d8410d204c7b635a75759016a1581891e.diff",
+      "diff_sha256": "089aae44b5b649c29807b38a14bcdfaba9aec2d38a8e47d3d184b218bbf492b2",
+      "diff_lines": 21,
+      "status": "REVIEWED",
+      "actual_full_diff_read": true,
+      "historical_presence_evidence_not_semantic_proof": "PATCH_ID",
+      "group": "ci-static",
+      "final_paths": [
+        ".github/workflows/docreader.yml"
+      ],
+      "evidence_ranges": [
+        ".github/workflows/docreader.yml"
+      ]
+    }
+  ]
+}
