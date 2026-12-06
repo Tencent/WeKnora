@@ -1,0 +1,10 @@
+{
+  "phase": "PASS_BRANCH_ONLY_COMPLETE_LEDGER_AND_SOURCE_BINDINGS",
+  "prior1160_unchanged": true,
+  "new_reviewed": 3,
+  "reviewed_total": 1163,
+  "pending": 79,
+  "batch2_pending": 18,
+  "production_sha": "fefa6157039d22cc9e4eb0e5d3624c2ef07908eb",
+  "production_changed": false
+}
