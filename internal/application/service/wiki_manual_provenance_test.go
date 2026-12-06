@@ -14,6 +14,7 @@ import (
 
 func TestWikiManualProvenance(t *testing.T) {
 	testWikiManualProvenance(t, fixture.New)
+	testWikiLegacyManualAttestation(t, fixture.New)
 }
 
 func TestWikiManualProvenancePostgres(t *testing.T) {
@@ -21,6 +22,54 @@ func TestWikiManualProvenancePostgres(t *testing.T) {
 		t.Skip("requires isolated migrated PostgreSQL")
 	}
 	testWikiManualProvenance(t, wikiPendingRegenerationFixture)
+	testWikiLegacyManualAttestation(t, wikiPendingRegenerationFixture)
+}
+
+func testWikiLegacyManualAttestation(t *testing.T, newFixture func(*testing.T) *fixture.Fixture) {
+	t.Helper()
+	for _, origin := range []string{"manual-v1", "manual-v3", "generated", "pruned"} {
+		t.Run("legacy-"+origin, func(t *testing.T) {
+			f := newFixture(t)
+			f.PreparePublished(t)
+			r := repository.NewWikiPageRepository(f.DB)
+			writer := &wikiPageService{repo: r}
+			author := types.WithWikiEditSource(context.WithValue(fixture.Web("A", 1), types.UserIDContextKey, "A"), types.WikiEditSourceUser)
+			creation := author
+			if origin == "generated" {
+				creation = context.Background()
+			}
+			page, err := writer.CreatePage(creation, &types.WikiPage{ID: "legacy-manual", TenantID: 1,
+				KnowledgeBaseID: "public-two", Slug: "concept/legacy", Title: "Legacy page",
+				Content: "Original legacy version", PageType: types.WikiPageTypeConcept})
+			require.NoError(t, err)
+			if origin != "manual-v1" {
+				for _, body := range []string{"Second version", "Third version"} {
+					page.Content = body
+					_, err = writer.UpdatePage(author, page)
+					require.NoError(t, err)
+				}
+			}
+			require.NoError(t, f.DB.Exec("DELETE FROM wiki_mcp_provenance WHERE page_id=?", page.ID).Error)
+			if origin == "pruned" {
+				require.NoError(t, f.DB.Exec("DELETE FROM wiki_page_revisions WHERE page_id=? AND version=1", page.ID).Error)
+			}
+			s := publishedServiceM7(t, f)
+			ctx := fixture.Key("A", 1, 1, true)
+			_, err = s.PersonalWiki(ctx, "wiki_read_page", "", "public-two", page.Slug, 1, 0)
+			require.Error(t, err, "a read cannot adopt an unsealed historical page")
+			page.Content = "Explicit new human save of complete page"
+			_, err = writer.UpdatePage(author, page)
+			require.NoError(t, err)
+			result, err := s.PersonalWiki(ctx, "wiki_read_page", "", "public-two", page.Slug, 1, 0)
+			if origin == "manual-v1" || origin == "manual-v3" {
+				require.NoError(t, err)
+				require.Equal(t, page.Version, result.Pages[0].Provenance.Version)
+				require.Equal(t, "manual", result.Pages[0].Provenance.Kind)
+			} else {
+				require.Error(t, err, "generated origin or missing history cannot be silently attested")
+			}
+		})
+	}
 }
 
 func testWikiManualProvenance(t *testing.T, newFixture func(*testing.T) *fixture.Fixture) {

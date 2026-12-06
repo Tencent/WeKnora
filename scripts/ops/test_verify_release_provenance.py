@@ -65,6 +65,36 @@ class ReleaseProvenanceTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "source SHA missing"):
             self.check(app=broken)
 
+    def test_frozen_candidate_survives_new_main_without_chasing_features(self):
+        git(self.repo, "commit", "--allow-empty", "-m", "unrelated feature")
+        observed_main = git(self.repo, "rev-parse", "HEAD")
+        receipt = verify(self.repo, self.app, self.front, self.app_id, self.front_id,
+                         observed_main, expected_candidate=self.main)
+        self.assertEqual(receipt["paired_source_sha"], self.main)
+        self.assertTrue(receipt["images"]["app"]["in_main_history"])
+        self.assertFalse(receipt["images"]["app"]["contains_main"])
+
+    def test_frozen_candidate_rejects_unmerged_source_and_other_images(self):
+        git(self.repo, "checkout", "-b", "unmerged")
+        git(self.repo, "commit", "--allow-empty", "-m", "unreviewed")
+        unmerged = git(self.repo, "rev-parse", "HEAD")
+        git(self.repo, "checkout", "main")
+        app, front = copy.deepcopy(self.app), copy.deepcopy(self.front)
+        for item in [app, front]:
+            item["Config"]["Labels"]["org.opencontainers.image.revision"] = unmerged
+        with self.assertRaisesRegex(ValueError, "not in current main history"):
+            verify(self.repo, app, front, self.app_id, self.front_id, self.main,
+                   expected_candidate=unmerged)
+        with self.assertRaisesRegex(ValueError, "differs from frozen candidate"):
+            verify(self.repo, app, front, self.app_id, self.front_id, self.main,
+                   expected_candidate=self.main)
+
+    def test_frozen_candidate_still_rejects_stale_remote_main(self):
+        git(self.repo, "commit", "--allow-empty", "-m", "new main")
+        with self.assertRaisesRegex(ValueError, "remote main changed"):
+            verify(self.repo, self.app, self.front, self.app_id, self.front_id, self.main,
+                   expected_candidate=self.main)
+
 
 if __name__ == "__main__":
     unittest.main()

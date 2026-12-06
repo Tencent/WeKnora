@@ -60,11 +60,14 @@ func sealWikiManualMutation(db *gorm.DB, ctx context.Context, before, page *type
 		var seal WikiMCPProvenance
 		if err := db.Where("page_id=?", before.ID).Take(&seal).Error; err != nil {
 			if errors.Is(err, gorm.ErrRecordNotFound) {
-				return nil
+				trusted, err := attestLegacyManualOrigin(db, before)
+				if err != nil || !trusted {
+					return err
+				}
+			} else {
+				return err
 			}
-			return err
-		}
-		if verifyWikiManualSeal(before, &seal) != nil {
+		} else if verifyWikiManualSeal(before, &seal) != nil {
 			return nil
 		}
 	} else if page.Version != 1 || types.WikiEditSourceFromContext(ctx) != types.WikiEditSourceUser {
@@ -79,6 +82,23 @@ func sealWikiManualMutation(db *gorm.DB, ctx context.Context, before, page *type
 		PageSHA256: wikiPageDigest(page), DependencySHA256: wikiDigest(values), SourceVersions: string(encoded)}
 	return db.Clauses(clause.OnConflict{Columns: []clause.Column{{Name: "page_id"}},
 		DoUpdates: clause.AssignmentColumns([]string{"tenant_id", "knowledge_base_id", "page_sha256", "dependency_sha256", "source_versions"})}).Create(&seal).Error
+}
+
+// An authenticated save may attest an old human-authored lineage only when
+// its complete server-recorded history survives back to version one. A human
+// edit of generated content has a pipeline revision and fails this check;
+// missing/pruned history cannot be inferred. Reads never run this operation.
+func attestLegacyManualOrigin(db *gorm.DB, page *types.WikiPage) (bool, error) {
+	if page.Version < 1 || page.Version > 5000 || page.LastEditorID == "" ||
+		page.LastEditSource != types.WikiEditSourceUser || len(page.SourceRefs) != 0 || len(page.ChunkRefs) != 0 {
+		return false, nil
+	}
+	var history struct{ Total, Trusted int64 }
+	err := db.Table("wiki_page_revisions").Select("count(*) AS total, COALESCE(sum(CASE WHEN edit_source IN (?,?) AND editor_id<>'' THEN 1 ELSE 0 END),0) AS trusted",
+		types.WikiEditSourceUser, types.WikiEditSourceRevert).
+		Where("page_id=? AND tenant_id=? AND knowledge_base_id=? AND version>=1 AND version<?", page.ID, page.TenantID, page.KnowledgeBaseID, page.Version).
+		Scan(&history).Error
+	return err == nil && history.Total == int64(page.Version-1) && history.Trusted == history.Total, err
 }
 
 func wikiManualReadProof(db *gorm.DB, page *types.WikiPage) (*wikiGenerationProof, error) {
