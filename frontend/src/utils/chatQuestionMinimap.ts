@@ -211,7 +211,7 @@ export function mapQuestionTicks(
   const minY = Math.min(QUESTION_TICK_INSET_PX, trackHeight / 2)
   const maxY = Math.max(minY, trackHeight - minY)
   const available = maxY - minY
-  const span = preferredSpan <= trackHeight ? preferredSpan : available
+  const span = Math.min(preferredSpan, available)
   const start = (trackHeight - span) / 2
 
   return items.map((item, index) => {
