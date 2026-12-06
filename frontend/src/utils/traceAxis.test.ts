@@ -75,3 +75,8 @@ test('tick count stays bounded and labelled in one unit', () => {
     assert.equal(units.size, 1, `${total}: mixed units ${[...units].join(' / ')}`)
   }
 })
+
+test('quarter-second ticks show the actual position on a seconds axis', () => {
+  const ticks = buildAxisTicks(computeTraceAxis(1234))
+  assert.deepEqual(ticks.map(tick => tick.label), ['0s', '0.25s', '0.5s', '0.75s', '1s', '1.25s'])
+})
