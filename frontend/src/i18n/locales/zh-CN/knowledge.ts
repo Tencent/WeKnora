@@ -1100,6 +1100,19 @@ export default {
     }
   },
   manualEditor: {
+    history: {
+      open: "历史版本",
+      title: "全文修订记录",
+      from: "原版本",
+      to: "新版本",
+      diff: "差异",
+      source: "正文快照",
+      empty: "暂无已保存的修订记录。",
+      retention: "记录站内 Markdown 的完整正文与标题；旧文档从首次修订起保留基线。不自动清理历史，原附件可能已不可用。",
+      loadMore: "加载更早版本",
+      error: "历史版本加载失败，请重试。",
+      unknownEditor: "修改人未知",
+    },
     assistant: {
       button: '助手',
       tooltip: '让助手帮你写',

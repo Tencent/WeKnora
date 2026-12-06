@@ -1,0 +1,1 @@
+DROP TABLE manual_knowledge_revisions;

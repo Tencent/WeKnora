@@ -53,6 +53,13 @@ func (r *documentKnowledgeSpy) UpdateKnowledge(ctx context.Context, k *types.Kno
 	return r.KnowledgeRepository.UpdateKnowledge(ctx, k)
 }
 
+func (r *documentKnowledgeSpy) SaveManualKnowledgeRevision(
+	ctx context.Context, k *types.Knowledge, expected int,
+) error {
+	r.writes++
+	return r.KnowledgeRepository.SaveManualKnowledgeRevision(ctx, k, expected)
+}
+
 func (r *documentKnowledgeSpy) SetKnowledgeTags(ctx context.Context, id string, tags []string) error {
 	r.writes++
 	return r.KnowledgeRepository.SetKnowledgeTags(ctx, id, tags)
@@ -189,6 +196,7 @@ func newDocumentWriteFixture(t *testing.T) *documentWriteFixture {
 		t,
 		db.AutoMigrate(
 			&types.Knowledge{},
+			&types.ManualKnowledgeRevision{},
 			&types.Chunk{},
 			&types.KnowledgeTag{},
 			&types.KnowledgeTagRelation{},
@@ -298,6 +306,9 @@ func (f *documentWriteFixture) requireNoWrites(t *testing.T) {
 
 func TestDocumentAndChunkWritesRequireOperationGrant(t *testing.T) {
 	f := newDocumentWriteFixture(t)
+	manual := &types.Knowledge{}
+	require.NoError(t, manual.SetManualMetadata(types.NewManualKnowledgeMetadata("original", "draft", 1)))
+	require.NoError(t, f.db.Model(&types.Knowledge{}).Where("id = ?", "doc").Update("metadata", manual.Metadata).Error)
 	ctx := types.WithExecutionTenant(
 		types.WithCaller(context.Background(), types.Caller{TenantID: 7, Role: types.TenantRoleAdmin}),
 		7,
@@ -570,6 +581,9 @@ func TestChunkBatchWriteAllowsOnlyStoredOwnership(t *testing.T) {
 
 func TestDocumentWriteTaskAndAPIKeyScopesStayNarrow(t *testing.T) {
 	f := newDocumentWriteFixture(t)
+	manual := &types.Knowledge{}
+	require.NoError(t, manual.SetManualMetadata(types.NewManualKnowledgeMetadata("original", "draft", 1)))
+	require.NoError(t, f.db.Model(&types.Knowledge{}).Where("id = ?", "doc").Update("metadata", manual.Metadata).Error)
 	ctx, err := access.WithKBTaskWrite(context.Background(), f.kbs.values["kb"], 7)
 	require.NoError(t, err)
 	require.NoError(t, f.svc.UpdateKnowledge(ctx, &types.Knowledge{ID: "doc", Title: "worker edit"}))

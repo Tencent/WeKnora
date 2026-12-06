@@ -847,7 +847,7 @@ func (s *knowledgeService) CreateKnowledgeFromManual(ctx context.Context,
 		}
 	}
 
-	if err := s.repo.CreateKnowledge(ctx, knowledge); err != nil {
+	if err := s.repo.SaveManualKnowledgeRevision(ctx, knowledge, 0); err != nil {
 		logger.Errorf(ctx, "Failed to create manual knowledge record: %v", err)
 		return nil, err
 	}
@@ -1078,12 +1078,15 @@ func (s *knowledgeService) UpdateManualKnowledge(ctx context.Context,
 	}
 	tenantID := existing.TenantID
 
-	var version int
-	if meta, err := existing.ManualMetadata(); err == nil && meta != nil {
-		version = meta.Version + 1
-	} else {
-		version = 1
+	previous, err := existing.ManualMetadata()
+	if err != nil || previous == nil {
+		return nil, werrors.NewBadRequestError("invalid manual source metadata")
 	}
+	expectedVersion := previous.Version
+	if payload.BaseVersion != nil && *payload.BaseVersion != expectedVersion {
+		return nil, werrors.NewConflictError("Document changed; reload before saving")
+	}
+	version := expectedVersion + 1
 
 	meta := types.NewManualKnowledgeMetadata(cleanContent, status, version)
 	if err := existing.SetManualMetadata(meta); err != nil {
@@ -1109,7 +1112,7 @@ func (s *knowledgeService) UpdateManualKnowledge(ctx context.Context,
 		existing.Description = ""
 		existing.ProcessedAt = nil
 
-		if err := s.repo.UpdateKnowledge(ctx, existing); err != nil {
+		if err := s.saveManualRevision(ctx, existing, expectedVersion); err != nil {
 			logger.Errorf(ctx, "Failed to persist manual draft: %v", err)
 			return nil, err
 		}
@@ -1130,7 +1133,7 @@ func (s *knowledgeService) UpdateManualKnowledge(ctx context.Context,
 		return nil, err
 	}
 
-	if err := s.repo.UpdateKnowledge(ctx, existing); err != nil {
+	if err := s.saveManualRevision(ctx, existing, expectedVersion); err != nil {
 		logger.Errorf(ctx, "Failed to persist manual knowledge before indexing: %v", err)
 		return nil, err
 	}

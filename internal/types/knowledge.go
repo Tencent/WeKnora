@@ -327,6 +327,8 @@ type ManualKnowledgeMetadata struct {
 
 // ManualKnowledgePayload represents the payload for manual knowledge operations.
 type ManualKnowledgePayload struct {
+	// BaseVersion detects edits made since the editor loaded this source.
+	BaseVersion *int `json:"base_version,omitempty"`
 	// Document title.
 	Title string `json:"title" extensions:"x-agent"`
 	// Markdown content. The assistant may send a full document; the API limit

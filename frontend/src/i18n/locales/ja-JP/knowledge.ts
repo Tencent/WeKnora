@@ -595,6 +595,19 @@ export default {
     }
   },
   manualEditor: {
+    history: {
+      open: "履歴",
+      title: "全文の改訂履歴",
+      from: "変更前",
+      to: "変更後",
+      diff: "差分",
+      source: "本文スナップショット",
+      empty: "保存された改訂はありません。",
+      retention: "Markdown の全文とタイトルを保存します。既存文書は初回編集時から記録します。履歴は自動削除されません。過去の添付ファイルは利用できない場合があります。",
+      loadMore: "以前の版を読み込む",
+      error: "履歴を読み込めませんでした。再試行してください。",
+      unknownEditor: "編集者不明",
+    },
     assistant: {
       button: 'アシスタント',
       tooltip: 'アシスタントに書いてもらう',

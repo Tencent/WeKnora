@@ -168,3 +168,14 @@ test('a current detail error is still reported', async t => {
   assert.deepEqual(p.messages, ['manualEditor.error.fetchDetailFailed'])
   assert.equal(p.vm.contentLoading, false)
 })
+
+test('editing sends the loaded source version so a concurrent save can be rejected', async t => {
+  const p = setup(t, { getKnowledgeDetails: async (id: string) => {
+    const response = detail(id)
+    return { data: { ...response.data, metadata: { ...response.data.metadata, version: 7 } } }
+  } })
+  await p.open('a')
+  p.vm.form.content = 'Edited content'
+  await p.vm.handleSave('draft')
+  assert.equal(p.writes[0].payload.base_version, 7)
+})
