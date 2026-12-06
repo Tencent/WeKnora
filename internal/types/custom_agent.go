@@ -98,6 +98,8 @@ const (
 
 // CustomAgent represents a configurable AI agent (similar to GPTs)
 type CustomAgent struct {
+	// UseAccess is managed separately from the ordinary agent configuration.
+	UseAccess *AgentUseAccess `json:"-" yaml:"-" gorm:"serializer:json;type:json;<-:update"`
 	// Unique identifier of the agent (composite primary key with TenantID)
 	// For built-in agents, this is 'builtin-quick-answer' or 'builtin-smart-reasoning'
 	// For custom agents, this is a UUID

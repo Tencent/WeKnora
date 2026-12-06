@@ -4,6 +4,28 @@
 
 <Screenshot src="/screenshots/assistant-permissions.png" caption="写入前核对目标文档和待修改字段，再决定是否批准" />
 
+## 谁可以使用某个智能体
+
+空间 Admin/Owner 可为内置或自定义智能体设置使用名单。例如，将多轮推理智能体仅开放给研究组的指定成员，其他成员继续使用快速问答。使用权限在执行权限之前检查。
+
+```http
+PUT /api/v1/agents/{id}/use-access
+Authorization: Bearer <空间管理员令牌>
+Content-Type: application/json
+
+{"mode":"restricted","user_ids":["11111111-1111-4111-8111-111111111111"],"roles":[]}
+```
+
+`GET` 同一路径读取策略。管理员也可使用 full-access API key；仅有 `chat`、`read_agents` 或 `manage_agents` capability 的 key 不能管理名单。名单管理不受 RBAC 审计模式影响。
+
+- 未配置或 `{"mode":"workspace"}` 保持原有行为。
+- `restricted` 按用户 UUID 或 `viewer`/`contributor` 角色放行。空间管理员及 full-access key 始终可以管理和使用。
+- 未授权成员看不到该智能体，也不能通过 ID、建议问题接口或新一轮对话使用它；未传 ID 的旧版快速问答请求也会检查默认智能体。
+- 名单不授予编辑智能体、技能或 MCP 工具的权限。普通配置保存不会重置名单。
+- 成员角色授权仅适用于已登录的空间用户。Embed、IM 和 scoped API key 等机器身份不能凭合成 `viewer` 身份获得受限智能体访问权；对外渠道应绑定允许对外使用的智能体。现有跨空间组织共享单独授权。
+
+策略在下一次读取或发起对话时生效，不中止已经运行的任务。本阶段只提供 Agent 使用名单 API；用户组、Skill/MCP 权限矩阵及渠道级名单另行实现。
+
 ## 三种执行权限 {#levels}
 
 | 权限 | 可以直接执行 | 写入与高影响操作 |
