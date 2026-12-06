@@ -325,6 +325,17 @@ class MHTMLParser(BaseParser):
             return ""
         return filename
 
+    @staticmethod
+    def _render_markdown(soup: BeautifulSoup) -> str:
+        from markdownify import markdownify
+
+        # In a table cell or heading, markdownify emits only alt text unless
+        # the image's immediate parent (which can be a nested tag) is listed.
+        image_parents = sorted({img.parent.name for img in soup.find_all("img")})
+        return markdownify(
+            str(soup), heading_style="ATX", keep_inline_images_in=image_parents
+        )
+
     def html_to_markdown(
         self,
         html_content: str,
@@ -342,8 +353,6 @@ class MHTMLParser(BaseParser):
             return f"```html\n{html_content[:50000]}\n```"
 
         try:
-            from markdownify import markdownify as md
-
             soup = BeautifulSoup(html_content, "lxml")
             for tag in soup(["script", "style", "noscript", "iframe"]):
                 tag.decompose()
@@ -355,13 +364,7 @@ class MHTMLParser(BaseParser):
             text_fallback = soup.get_text(separator="\n", strip=True)
             self._escape_table_cell_pipes(soup)
             self._move_table_footer_rows_after_body(soup)
-            # markdownify writes only the alt text of an image in a table cell
-            # or a heading unless the image's parent tag is listed, which
-            # drops the image from the document
-            image_parents = sorted({img.parent.name for img in soup.find_all("img")})
-            markdown_text = md(
-                str(soup), heading_style="ATX", keep_inline_images_in=image_parents
-            )
+            markdown_text = self._render_markdown(soup)
             result = self._normalize_markdown(markdown_text)
             if not result and text_fallback:
                 logger.warning("Markdown empty, falling back to text extraction")
