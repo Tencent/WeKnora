@@ -83,6 +83,12 @@ func main() {
 		systemSettingSvc interfaces.SystemSettingService,
 		modelCatalogSvc *service.ModelCatalogService,
 	) error {
+		stopMetrics, err := startMetricsServer(os.Getenv("WEKNORA_METRICS_ADDR"))
+		if err != nil {
+			return err
+		}
+		defer stopMetrics()
+
 		// Create HTTP server
 		server := &http.Server{
 			Handler: router,
@@ -133,6 +139,7 @@ func main() {
 				server.Close()
 			}
 
+			stopMetrics()
 			logger.Info(context.Background(), "Cleaning up resources...")
 			// Fresh context sized from the reserved slice of ShutdownTimeout.
 			// Drain must not hand cleanup an already-expired context, and the
