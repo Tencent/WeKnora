@@ -18,7 +18,9 @@ function detail(id: string) {
   return { data: { id, knowledge_base_id: 'kb', title: `Title ${id}`, parse_status: 'draft',
     metadata: { content: `Content ${id}`, status: 'draft', updated_at: `Time ${id}` }, tags: [{ id: `tag-${id}` }] } }
 }
-function setup(t: TestContext, api: Record<string, unknown> = {}, ensure = async () => {}) {
+function setup(t: TestContext, api: Record<string, unknown> = {}, ensure = async () => {}, resources = {
+  own: [{ id: 'kb', name: 'Documents', type: 'document' }], shared: [] as any[],
+}) {
   const f = fixture(t)
   pinia.setActivePinia(pinia.createPinia())
   const { useUIStore } = f.evaluate(readFileSync(new URL('../stores/ui.ts', import.meta.url), 'utf8'), {
@@ -42,9 +44,9 @@ function setup(t: TestContext, api: Record<string, unknown> = {}, ensure = async
       ...api,
     },
     '@/stores/uploadConfirm': { useUploadConfirmStore: () => ({}) },
-    '@/stores/organization': { useOrganizationStore: () => ({ sharedKnowledgeBases: [] }) },
+    '@/stores/organization': { useOrganizationStore: () => ({ sharedKnowledgeBases: resources.shared }) },
     '@/stores/chatResources': { useChatResourcesStore: () => ({
-      ensureKnowledgeBases: ensure, rawKnowledgeBases: [{ id: 'kb', name: 'Documents', type: 'document' }],
+      ensureKnowledgeBases: ensure, rawKnowledgeBases: resources.own,
     }) },
     '@/utils/security': { sanitizeHTML: (s: string) => s, safeMarkdownToHTML: (s: string) => s, hydrateProtectedFileImages: async () => {} },
     '@/utils/markdownEditing': markdownEditing,
@@ -56,6 +58,56 @@ function setup(t: TestContext, api: Record<string, unknown> = {}, ensure = async
   async function hide() { ui.closeManualEditor(); await flush() }
   return { ...page, ui, messages, writes, open, hide }
 }
+
+test('chat citations prefer an eligible document KB rather than the first unrelated KB', async t => {
+  const p = setup(t, {}, async () => {}, { own: [
+    { id: 'other', name: 'Other', type: 'document' },
+    { id: 'cited', name: 'Cited', type: 'document' },
+  ], shared: [] })
+  p.ui.openManualEditor({ preferredKbIds: ['cited'], content: 'Answer' })
+  await flush()
+  assert.equal(p.vm.form.kbId, 'cited')
+})
+
+test('chat preference never inserts a viewer-only, FAQ or unknown KB', async t => {
+  const p = setup(t, {}, async () => {}, { own: [
+    { id: 'other', name: 'Other', type: 'document' },
+    { id: 'faq', name: 'FAQ', type: 'faq' },
+  ], shared: [
+    { permission: 'viewer', knowledge_base: { id: 'view', name: 'View', type: 'document' } },
+    { permission: 'editor', knowledge_base: { id: 'shared', name: 'Shared', type: 'document' } },
+  ] })
+  p.ui.openManualEditor({ preferredKbIds: ['view', 'faq', 'missing', 'shared'] })
+  await flush()
+  assert.equal(p.vm.form.kbId, 'shared')
+  assert.deepEqual(Array.from(p.vm.kbOptions, (row: any) => row.value), ['other', 'shared'])
+})
+
+test('chat preference cannot create a selection when no writable document KB exists', async t => {
+  const p = setup(t, {}, async () => {}, { own: [], shared: [
+    { permission: 'viewer', knowledge_base: { id: 'view', name: 'View', type: 'document' } },
+  ] })
+  p.ui.openManualEditor({ preferredKbIds: ['view'] })
+  await flush()
+  assert.equal(p.vm.form.kbId, '')
+  assert.deepEqual(Array.from(p.vm.kbOptions), [])
+})
+
+test('closing a cited chat draft clears its preference before the next ordinary draft', async t => {
+  const p = setup(t, {}, async () => {}, { own: [
+    { id: 'other', name: 'Other', type: 'document' },
+    { id: 'cited', name: 'Cited', type: 'document' },
+  ], shared: [] })
+  p.ui.openManualEditor({ preferredKbIds: ['cited'] })
+  await flush()
+  assert.equal(p.vm.form.kbId, 'cited')
+  assert.deepEqual(Array.from(p.ui.manualEditorPreferredKbIds), ['cited'])
+  await p.hide()
+  assert.deepEqual(Array.from(p.ui.manualEditorPreferredKbIds ?? []), [])
+  p.ui.openManualEditor()
+  await flush()
+  assert.equal(p.vm.form.kbId, 'other')
+})
 
 test('a late document response cannot replace the current document then save its content to the wrong ID', async t => {
   const old = deferred()
