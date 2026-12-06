@@ -41,9 +41,9 @@ func verifyWikiManualSeal(page *types.WikiPage, seal *WikiMCPProvenance) error {
 	return nil
 }
 
-// Only a new authenticated human-authored page starts a manual lineage. Later
-// writes must extend its exact previous sealed version inside the page lock.
-// Editing a generated/unsealed page cannot retroactively bless its origins.
+// A new authenticated human-authored page starts a manual lineage. Later
+// writes extend its exact previous seal or attest a complete legacy human
+// history inside the page lock. Generated origins cannot be relabeled.
 func sealWikiManualMutation(db *gorm.DB, ctx context.Context, before, page *types.WikiPage) error {
 	if types.WikiEditSourceFromContext(ctx) != types.WikiEditSourceUser &&
 		types.WikiEditSourceFromContext(ctx) != types.WikiEditSourceRevert {

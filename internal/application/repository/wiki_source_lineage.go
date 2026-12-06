@@ -49,6 +49,7 @@ func (s *PersonalWikiStore) VerifiedPageLineage(
 			return nil, err
 		}
 		lineage.Kind, lineage.Version = "manual", page.Version
+		lineage.RevisionSHA256 = wikiManualVersion(page)
 		lineage.Reference = fmt.Sprintf("knowhub:tenant:%d:kb:%s:wiki:%s:version:%d", tenant, kb, page.ID, page.Version)
 		return lineage, nil
 	}
