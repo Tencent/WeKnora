@@ -568,6 +568,9 @@ type ImageMultimodalPayload struct {
 	// parent's image set. Used as the subspan name suffix
 	// ("multimodal.image[3]") so the timeline preserves order.
 	ImageIndex int `json:"image_index,omitempty"`
+	// CounterBatch identifies the fan-out that owns the image counter.
+	// Empty preserves compatibility with tasks queued before batch fencing.
+	CounterBatch string `json:"counter_batch,omitempty"`
 	// ImageAttrsEnabled selects which image pipeline the task runs — see
 	// PipelineModeFor and the PipelineMode constants. True is the
 	// attribute-observed pipeline: the describe round also observes image
