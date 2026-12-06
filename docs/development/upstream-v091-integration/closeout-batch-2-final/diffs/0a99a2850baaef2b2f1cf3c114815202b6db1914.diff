@@ -1,0 +1,1055 @@
+commit 0a99a2850baaef2b2f1cf3c114815202b6db1914
+Author:     wizardchen <wizardchen@tencent.com>
+AuthorDate: Tue Sep 22 20:25:31 2026 +0800
+Commit:     lyingbug <xiayula2014@gmail.com>
+CommitDate: Tue Sep 22 20:33:18 2026 +0800
+
+    fix(knowledge): address review of the stuck-processing fixes
+    
+    - Abort check: a read failure now stops the pipeline instead of carrying
+      on. Continuing let a later full-row Save overwrite a cancel or delete
+      it never saw. processChunks now returns an error, and the handlers
+      return it, so asynq retries an unknown state instead of acking it.
+    - Resolve the vector store before deleting the old chunks, and retry
+      when the lookup itself failed. A failed persist or an interrupted
+      context no longer acks with the row still in flight.
+    - Drain and release the wiki slots in one transaction, so a failed
+      release rolls the delete back for the retry. Skip any document that
+      still has a fresh claim in the lane: its live batch releases it.
+    - Re-armed and restart-recovered wiki triggers carry the language the
+      ops were queued with, rather than the server default.
+
+diff --git a/internal/application/repository/knowledge.go b/internal/application/repository/knowledge.go
+index 4b29c5520..735d8ed03 100644
+--- a/internal/application/repository/knowledge.go
++++ b/internal/application/repository/knowledge.go
+@@ -634,19 +634,42 @@ func (r *knowledgeRepository) UpdateActiveDeletingKnowledgeColumns(
+ func (r *knowledgeRepository) FinalizeSubtask(
+ 	ctx context.Context, id string,
+ ) (int, bool, error) {
++	promoted, err := finalizeSubtask(r.db.WithContext(ctx), id)
++	if err != nil {
++		return 0, false, err
++	}
++
++	// 3) Best-effort re-read of the new count for diagnostics/return value
++	//    only. This read may be replica-stale and is intentionally NOT used
++	//    to decide whether to promote (see finalizeSubtask). A read failure here does
++	//    not affect correctness, so we don't propagate it as an error.
++	var snap struct {
++		PendingSubtasksCount int `gorm:"column:pending_subtasks_count"`
++	}
++	if err := r.db.WithContext(ctx).Model(&types.Knowledge{}).
++		Select("pending_subtasks_count").
++		Where("id = ?", id).Take(&snap).Error; err != nil {
++		return 0, promoted, nil
++	}
++	return snap.PendingSubtasksCount, promoted, nil
++}
++
++// finalizeSubtask releases one finalizing slot on db, which may be a
++// transaction: decrement, then promote when the counter reaches zero.
++func finalizeSubtask(db *gorm.DB, id string) (bool, error) {
+ 	now := time.Now()
+ 	// 1) Atomic decrement, clamped at zero. The `pending_subtasks_count > 0`
+ 	//    guard is purely a safety net for accounting bugs — under normal
+ 	//    operation each subtask handler decrements at most once per task,
+ 	//    so the counter cannot go negative.
+-	res := r.db.WithContext(ctx).Model(&types.Knowledge{}).
++	res := db.Model(&types.Knowledge{}).
+ 		Where("id = ? AND pending_subtasks_count > 0", id).
+ 		Updates(map[string]interface{}{
+ 			"pending_subtasks_count": gorm.Expr("pending_subtasks_count - 1"),
+ 			"updated_at":             now,
+ 		})
+ 	if res.Error != nil {
+-		return 0, false, res.Error
++		return false, res.Error
+ 	}
+ 
+ 	// 2) Guarded promote. EVERY caller unconditionally attempts this after
+@@ -661,7 +684,7 @@ func (r *knowledgeRepository) FinalizeSubtask(
+ 	//    the single authoritative, atomic check on the live row: only the
+ 	//    caller whose decrement actually brought the counter to zero matches,
+ 	//    and cancel/delete cannot be clobbered by a late promote.
+-	promoteRes := r.db.WithContext(ctx).Model(&types.Knowledge{}).
++	promoteRes := db.Model(&types.Knowledge{}).
+ 		Where("id = ? AND parse_status = ? AND pending_subtasks_count = 0",
+ 			id, types.ParseStatusFinalizing).
+ 		Updates(map[string]interface{}{
+@@ -671,23 +694,10 @@ func (r *knowledgeRepository) FinalizeSubtask(
+ 			"updated_at":    now,
+ 		})
+ 	if promoteRes.Error != nil {
+-		return 0, false, promoteRes.Error
++		return false, promoteRes.Error
+ 	}
+ 	promoted := promoteRes.RowsAffected > 0
+-
+-	// 3) Best-effort re-read of the new count for diagnostics/return value
+-	//    only. This read may be replica-stale and is intentionally NOT used
+-	//    to decide whether to promote (see above). A read failure here does
+-	//    not affect correctness, so we don't propagate it as an error.
+-	var snap struct {
+-		PendingSubtasksCount int `gorm:"column:pending_subtasks_count"`
+-	}
+-	if err := r.db.WithContext(ctx).Model(&types.Knowledge{}).
+-		Select("pending_subtasks_count").
+-		Where("id = ?", id).Take(&snap).Error; err != nil {
+-		return 0, promoted, nil
+-	}
+-	return snap.PendingSubtasksCount, promoted, nil
++	return promoted, nil
+ }
+ 
+ // SetFinalizing atomically transitions a row from 'processing' to
+diff --git a/internal/application/repository/task_queue.go b/internal/application/repository/task_queue.go
+index c09ee8378..1823732cd 100644
+--- a/internal/application/repository/task_queue.go
++++ b/internal/application/repository/task_queue.go
+@@ -366,33 +366,50 @@ func (r *taskPendingOpsRepository) DeleteByScope(ctx context.Context, scope, sco
+ 		Delete(&types.TaskPendingOp{}).Error
+ }
+ 
+-// DrainUnclaimed deletes the lane's op rows that no live batch holds and
+-// returns the distinct dedup keys removed. One DELETE ... RETURNING keeps a
+-// row claimed mid-drain out of both the delete and the result.
+-func (r *taskPendingOpsRepository) DrainUnclaimed(
++// DrainUnclaimedAndRelease deletes the lane's op rows for documents no live
++// batch holds and releases each such document's finalizing slot, in one
++// transaction: a failed release rolls the delete back so a retry finds the
++// rows again. A document with any freshly claimed row in the lane (whatever
++// its op) is skipped whole, matching ClaimBatch's per-key claim, since the
++// live batch will release it. Returns the released dedup keys.
++func (r *taskPendingOpsRepository) DrainUnclaimedAndRelease(
+ 	ctx context.Context, taskType, scope, scopeID, op string, staleBefore time.Time,
+ ) ([]string, error) {
+ 	if taskType == "" || scope == "" || scopeID == "" || op == "" {
+ 		return nil, errors.New("task pending ops: task_type, scope, scope_id and op are required")
+ 	}
+-	var removed []string
+-	if err := r.db.WithContext(ctx).Raw(
+-		`DELETE FROM task_pending_ops
+-		WHERE task_type = ? AND scope = ? AND scope_id = ? AND op = ?
+-			AND (claimed_at IS NULL OR claimed_at < ?)
+-		RETURNING dedup_key`,
+-		taskType, scope, scopeID, op, staleBefore,
+-	).Scan(&removed).Error; err != nil {
+-		return nil, err
+-	}
+-	keys := make([]string, 0, len(removed))
+-	seen := make(map[string]struct{}, len(removed))
+-	for _, key := range removed {
+-		if _, ok := seen[key]; ok || key == "" {
+-			continue
++	var keys []string
++	err := r.db.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
++		var removed []string
++		if err := tx.Raw(
++			`DELETE FROM task_pending_ops
++			WHERE task_type = ? AND scope = ? AND scope_id = ? AND op = ?
++				AND (claimed_at IS NULL OR claimed_at < ?)
++				AND dedup_key NOT IN (
++					SELECT dedup_key FROM task_pending_ops
++					WHERE task_type = ? AND scope = ? AND scope_id = ? AND claimed_at >= ?
++				)
++			RETURNING dedup_key`,
++			taskType, scope, scopeID, op, staleBefore,
++			taskType, scope, scopeID, staleBefore,
++		).Scan(&removed).Error; err != nil {
++			return err
++		}
++		seen := make(map[string]struct{}, len(removed))
++		for _, key := range removed {
++			if _, ok := seen[key]; ok || key == "" {
++				continue
++			}
++			seen[key] = struct{}{}
++			if _, err := finalizeSubtask(tx, key); err != nil {
++				return fmt.Errorf("release finalizing slot for %s: %w", key, err)
++			}
++			keys = append(keys, key)
+ 		}
+-		seen[key] = struct{}{}
+-		keys = append(keys, key)
++		return nil
++	})
++	if err != nil {
++		return nil, err
+ 	}
+ 	return keys, nil
+ }
+diff --git a/internal/application/repository/task_queue_test.go b/internal/application/repository/task_queue_test.go
+index 65434f1a5..87d9bf18f 100644
+--- a/internal/application/repository/task_queue_test.go
++++ b/internal/application/repository/task_queue_test.go
+@@ -69,6 +69,8 @@ CREATE TABLE IF NOT EXISTS knowledges (
+     knowledge_base_id      VARCHAR(64) NOT NULL,
+     parse_status           VARCHAR(32) NOT NULL,
+     pending_subtasks_count INTEGER NOT NULL DEFAULT 0,
++    error_message          TEXT,
++    processed_at           DATETIME,
+     updated_at             DATETIME,
+     deleted_at             DATETIME
+ );
+@@ -920,39 +922,97 @@ func TestTaskDeadLetter_DeleteByID_IsIdempotent(t *testing.T) {
+ 	assert.Len(t, rows, 0)
+ }
+ 
+-// DrainUnclaimed removes only the lane's matching op rows that no live batch
+-// holds, and reports each document once even when it has several rows.
+-func TestTaskPendingOps_DrainUnclaimedSparesLiveClaimsAndOtherOps(t *testing.T) {
++func setupDrainTest(t *testing.T) (*gorm.DB, interfaces.TaskPendingOpsRepository, interfaces.TaskPendingOpsDrainer) {
++	t.Helper()
+ 	db := setupTaskQueueTestDB(t)
++	require.NoError(t, db.Exec(taskQueueKnowledgeTestDDL).Error)
+ 	repo := NewTaskPendingOpsRepository(db)
+ 	drainer, ok := repo.(interfaces.TaskPendingOpsDrainer)
+ 	require.True(t, ok)
++	return db, repo, drainer
++}
++
++func insertFinalizingKnowledge(t *testing.T, db *gorm.DB, id string, pending int) {
++	t.Helper()
++	require.NoError(t, db.Exec(
++		`INSERT INTO knowledges (id, tenant_id, knowledge_base_id, parse_status, pending_subtasks_count)
++		 VALUES (?, 1, 'kb-1', ?, ?)`, id, types.ParseStatusFinalizing, pending,
++	).Error)
++}
++
++func wikiLane(scopeID, op, dedup string) *types.TaskPendingOp {
++	return makePendingOp(types.TypeWikiIngest, types.TaskScopeKnowledgeBase, scopeID, op, dedup, []byte(`{}`))
++}
++
++// Draining releases each drained document's slot once, and leaves alone any
++// document a live batch holds, even through an unclaimed row of its own.
++func TestTaskPendingOps_DrainUnclaimedAndReleaseSparesLiveDocuments(t *testing.T) {
++	db, repo, drainer := setupDrainTest(t)
+ 	ctx := context.Background()
+-	lane := func(scopeID, op, dedup string) *types.TaskPendingOp {
+-		return makePendingOp(types.TypeWikiIngest, types.TaskScopeKnowledgeBase, scopeID, op, dedup, []byte(`{}`))
+-	}
+ 	for _, op := range []*types.TaskPendingOp{
+-		lane("kb-1", "ingest", "k-unclaimed"),
+-		lane("kb-1", "ingest", "k-unclaimed"),
+-		lane("kb-1", "ingest", "k-stale"),
+-		lane("kb-1", "ingest", "k-live"),
+-		lane("kb-1", "retract", "k-retract"),
+-		lane("kb-2", "ingest", "k-other-kb"),
++		wikiLane("kb-1", "ingest", "k-unclaimed"),
++		wikiLane("kb-1", "ingest", "k-unclaimed"),
++		wikiLane("kb-1", "ingest", "k-stale"),
++		wikiLane("kb-1", "ingest", "k-live"),
++		wikiLane("kb-1", "ingest", "k-live"), // enqueued after the live claim
++		wikiLane("kb-1", "retract", "k-retract-live"),
++		wikiLane("kb-1", "ingest", "k-retract-live"),
++		wikiLane("kb-1", "retract", "k-retract"),
++		wikiLane("kb-2", "ingest", "k-other-kb"),
+ 	} {
+ 		require.NoError(t, repo.Enqueue(ctx, op))
+ 	}
+ 	staleBefore := time.Now().Add(-time.Hour)
+-	require.NoError(t, db.Model(&types.TaskPendingOp{}).Where("dedup_key = ?", "k-stale").
+-		Update("claimed_at", staleBefore.Add(-time.Minute)).Error)
+-	require.NoError(t, db.Model(&types.TaskPendingOp{}).Where("dedup_key = ?", "k-live").
+-		Update("claimed_at", time.Now()).Error)
+-
+-	keys, err := drainer.DrainUnclaimed(ctx, types.TypeWikiIngest, types.TaskScopeKnowledgeBase, "kb-1",
++	claim := func(where string, at time.Time) {
++		require.NoError(t, db.Exec(`UPDATE task_pending_ops SET claimed_at = ? WHERE `+where, at).Error)
++	}
++	claim(`dedup_key = 'k-stale'`, staleBefore.Add(-time.Minute))
++	claim(`id = (SELECT MIN(id) FROM task_pending_ops WHERE dedup_key = 'k-live')`, time.Now())
++	claim(`dedup_key = 'k-retract-live' AND op = 'retract'`, time.Now())
++	insertFinalizingKnowledge(t, db, "k-unclaimed", 1)
++	insertFinalizingKnowledge(t, db, "k-stale", 2)
++	insertFinalizingKnowledge(t, db, "k-live", 1)
++	insertFinalizingKnowledge(t, db, "k-retract-live", 1)
++
++	keys, err := drainer.DrainUnclaimedAndRelease(ctx, types.TypeWikiIngest, types.TaskScopeKnowledgeBase, "kb-1",
+ 		"ingest", staleBefore)
+ 
+ 	require.NoError(t, err)
+ 	assert.ElementsMatch(t, []string{"k-unclaimed", "k-stale"}, keys)
+ 	var left []string
+ 	require.NoError(t, db.Model(&types.TaskPendingOp{}).Order("dedup_key").Pluck("dedup_key", &left).Error)
+-	assert.Equal(t, []string{"k-live", "k-other-kb", "k-retract"}, left)
++	assert.Equal(t, []string{"k-live", "k-live", "k-other-kb", "k-retract", "k-retract-live", "k-retract-live"}, left)
++
++	type row struct {
++		ID                   string
++		ParseStatus          string
++		PendingSubtasksCount int
++	}
++	var rows []row
++	require.NoError(t, db.Raw(
++		`SELECT id, parse_status, pending_subtasks_count FROM knowledges ORDER BY id`,
++	).Scan(&rows).Error)
++	assert.Equal(t, []row{
++		{ID: "k-live", ParseStatus: types.ParseStatusFinalizing, PendingSubtasksCount: 1},
++		{ID: "k-retract-live", ParseStatus: types.ParseStatusFinalizing, PendingSubtasksCount: 1},
++		{ID: "k-stale", ParseStatus: types.ParseStatusFinalizing, PendingSubtasksCount: 1},
++		{ID: "k-unclaimed", ParseStatus: types.ParseStatusCompleted, PendingSubtasksCount: 0},
++	}, rows)
++}
++
++// A failed release rolls the delete back, so the retry still finds the ops.
++func TestTaskPendingOps_DrainUnclaimedAndReleaseRollsBackOnReleaseFailure(t *testing.T) {
++	db, repo, drainer := setupDrainTest(t)
++	ctx := context.Background()
++	require.NoError(t, repo.Enqueue(ctx, wikiLane("kb-1", "ingest", "k-1")))
++	require.NoError(t, db.Exec(`DROP TABLE knowledges`).Error)
++
++	keys, err := drainer.DrainUnclaimedAndRelease(ctx, types.TypeWikiIngest, types.TaskScopeKnowledgeBase, "kb-1",
++		"ingest", time.Now().Add(-time.Hour))
++
++	require.Error(t, err)
++	assert.Empty(t, keys)
++	var count int64
++	require.NoError(t, db.Model(&types.TaskPendingOp{}).Count(&count).Error)
++	assert.Equal(t, int64(1), count)
+ }
+diff --git a/internal/application/service/knowledge.go b/internal/application/service/knowledge.go
+index aa51000f9..daaa7e18a 100644
+--- a/internal/application/service/knowledge.go
++++ b/internal/application/service/knowledge.go
+@@ -397,9 +397,27 @@ func (s *knowledgeService) isKnowledgeDeleting(ctx context.Context, tenantID uin
+ 	return knowledge.ParseStatus == types.ParseStatusDeleting
+ }
+ 
+-// abortStatusInterrupted is the pseudo-status isKnowledgeAborted reports
+-// when the worker's own context is done: bail out, but clean up nothing.
+-const abortStatusInterrupted = "interrupted"
++// Pseudo-statuses isKnowledgeAborted reports when it could not learn the
++// row's state: the worker's context is done, or the read failed. The caller
++// must stop without cleaning up or writing its in-memory row back (a full-row
++// Save would clobber a cancel it never saw), and hand abortRetryErr to asynq.
++const (
++	abortStatusInterrupted = "interrupted"
++	abortStatusUnreadable  = "unreadable"
++)
++
++// abortRetryErr is what a pipeline step returns after bailing on status:
++// nil for a settled abort (cancelled / deleting), an error for an unknown
++// state so the task is retried instead of acked with the row in flight.
++func abortRetryErr(ctx context.Context, knowledgeID, status string) error {
++	switch status {
++	case abortStatusInterrupted:
++		return fmt.Errorf("knowledge %s: interrupted: %w", knowledgeID, context.Cause(ctx))
++	case abortStatusUnreadable:
++		return fmt.Errorf("knowledge %s: abort check could not read the row", knowledgeID)
++	}
++	return nil
++}
+ 
+ // isKnowledgeAborted returns (true, status) when the knowledge has been
+ // marked as deleting OR cancelled so async pipeline workers should bail
+@@ -408,9 +426,9 @@ const abortStatusInterrupted = "interrupted"
+ // cancelled → keep partially written data per user expectation.
+ //
+ // Only a row that is really gone reads as deleting. A transient read error
+-// must not: callers would wipe a live document's chunks and index and leave
+-// it stuck in processing, so the check reports "not aborted" and lets the
+-// pipeline's next write surface a real outage.
++// must not — callers would wipe a live document's chunks and index — nor may
++// it read as "not aborted", or the caller's later full-row Save could
++// overwrite a cancel it failed to see. It reports abortStatusUnreadable.
+ func (s *knowledgeService) isKnowledgeAborted(
+ 	ctx context.Context, tenantID uint64, knowledgeID string,
+ ) (bool, string) {
+@@ -421,8 +439,8 @@ func (s *knowledgeService) isKnowledgeAborted(
+ 	case err != nil && ctx.Err() != nil:
+ 		return true, abortStatusInterrupted
+ 	case err != nil:
+-		logger.Warnf(ctx, "Failed to check knowledge abort status for %s (continuing): %v", knowledgeID, err)
+-		return false, ""
++		logger.Warnf(ctx, "Failed to check knowledge abort status for %s: %v", knowledgeID, err)
++		return true, abortStatusUnreadable
+ 	}
+ 	switch knowledge.ParseStatus {
+ 	case types.ParseStatusDeleting, types.ParseStatusCancelled:
+diff --git a/internal/application/service/knowledge_create.go b/internal/application/service/knowledge_create.go
+index 3203ed60e..8e2f29569 100644
+--- a/internal/application/service/knowledge_create.go
++++ b/internal/application/service/knowledge_create.go
+@@ -1279,10 +1279,10 @@ func (s *knowledgeService) bindStoredImages(
+ 
+ func (s *knowledgeService) triggerManualProcessing(ctx context.Context,
+ 	kb *types.KnowledgeBase, knowledge *types.Knowledge, content string, doSync bool,
+-) {
++) error {
+ 	clean := strings.TrimSpace(content)
+ 	if clean == "" {
+-		return
++		return nil
+ 	}
+ 
+ 	// Resolve embedded data:base64 images and remote http(s) images → storage, replace URLs.
+@@ -1378,10 +1378,14 @@ func (s *knowledgeService) triggerManualProcessing(ctx context.Context,
+ 	}
+ 
+ 	if doSync {
+-		s.processChunks(ctx, kb, knowledge, parsed, opts)
+-		return
++		return s.processChunks(ctx, kb, knowledge, parsed, opts)
+ 	}
+ 
+ 	newCtx := logger.CloneContext(ctx)
+-	go s.processChunks(newCtx, kb, knowledge, parsed, opts)
++	go func() {
++		if err := s.processChunks(newCtx, kb, knowledge, parsed, opts); err != nil {
++			logger.Warnf(newCtx, "manual processing for knowledge %s: %v", knowledge.ID, err)
++		}
++	}()
++	return nil
+ }
+diff --git a/internal/application/service/knowledge_housekeeping.go b/internal/application/service/knowledge_housekeeping.go
+index 2bc255619..5a86acf0d 100644
+--- a/internal/application/service/knowledge_housekeeping.go
++++ b/internal/application/service/knowledge_housekeeping.go
+@@ -437,7 +437,11 @@ func (h *HousekeepingService) rearmWikiTriggers(
+ 		if _, recent := h.wikiKicks[k.KnowledgeBaseID]; recent {
+ 			continue
+ 		}
+-		if err := enqueueWikiIngestTrigger(ctx, h.task, k.TenantID, k.KnowledgeBaseID); err != nil {
++		triggerCtx := ctx
++		if lang := WikiPendingLanguage(ctx, h.db, k.TenantID, k.KnowledgeBaseID); lang != "" {
++			triggerCtx = context.WithValue(ctx, types.LanguageContextKey, lang)
++		}
++		if err := enqueueWikiIngestTrigger(triggerCtx, h.task, k.TenantID, k.KnowledgeBaseID); err != nil {
+ 			logger.Warnf(ctx, "[Housekeeping] re-arm wiki trigger for KB %s failed: %v", k.KnowledgeBaseID, err)
+ 			continue
+ 		}
+diff --git a/internal/application/service/knowledge_post_process_wiki_enqueue_test.go b/internal/application/service/knowledge_post_process_wiki_enqueue_test.go
+index 582e3370e..88da5e3f8 100644
+--- a/internal/application/service/knowledge_post_process_wiki_enqueue_test.go
++++ b/internal/application/service/knowledge_post_process_wiki_enqueue_test.go
+@@ -18,7 +18,6 @@ type wikiEnqueueFailureKnowledgeRepo struct {
+ 	knowledge        *types.Knowledge
+ 	expectedSubtasks int
+ 	setFinalizingErr error
+-	finalized        []string
+ }
+ 
+ func (r *wikiEnqueueFailureKnowledgeRepo) GetKnowledgeByIDOnly(
+@@ -42,10 +41,9 @@ func (r *wikiEnqueueFailureKnowledgeRepo) SetFinalizing(
+ }
+ 
+ func (r *wikiEnqueueFailureKnowledgeRepo) FinalizeSubtask(
+-	_ context.Context,
+-	knowledgeID string,
++	context.Context,
++	string,
+ ) (int, bool, error) {
+-	r.finalized = append(r.finalized, knowledgeID)
+ 	return 0, false, nil
+ }
+ 
+diff --git a/internal/application/service/knowledge_process.go b/internal/application/service/knowledge_process.go
+index 45fc88ff8..9cf4ad1b7 100644
+--- a/internal/application/service/knowledge_process.go
++++ b/internal/application/service/knowledge_process.go
+@@ -189,7 +189,9 @@ func (s *knowledgeService) processDocumentFromPassage(ctx context.Context,
+ 			opts.QuestionCount = 3
+ 		}
+ 	}
+-	s.processChunks(ctx, kb, knowledge, chunks, opts)
++	if err := s.processChunks(ctx, kb, knowledge, chunks, opts); err != nil {
++		logger.Warnf(ctx, "process passages for knowledge %s: %v", knowledge.ID, err)
++	}
+ }
+ 
+ // ProcessChunksOptions contains options for processing chunks
+@@ -263,16 +265,19 @@ func markKnowledgeProcessing(knowledge *types.Knowledge, now time.Time) {
+ // replacement and mark the replacement's live attempt failed.
+ func (s *knowledgeService) failKnowledgeOnEmbeddingModel(
+ 	ctx context.Context, kb *types.KnowledgeBase, knowledge *types.Knowledge, cause error,
+-) {
+-	s.failKnowledgeAtEmbedding(ctx, kb, knowledge, werrors.ErrCodeEmbeddingProviderFail,
++) error {
++	return s.failKnowledgeAtEmbedding(ctx, kb, knowledge, werrors.ErrCodeEmbeddingProviderFail,
+ 		"failed to get embedding model", cause)
+ }
+ 
+ // failKnowledgeAtEmbedding records cause as this attempt's terminal state at
+-// the embedding stage; see failKnowledgeOnEmbeddingModel for the guards.
++// the embedding stage; see failKnowledgeOnEmbeddingModel for the guards. It
++// returns nil once the attempt is settled (failure recorded, or the row was
++// cancelled / deleted / replaced) and an error when nothing could be
++// recorded, so the task is retried instead of acked with the row in flight.
+ func (s *knowledgeService) failKnowledgeAtEmbedding(
+ 	ctx context.Context, kb *types.KnowledgeBase, knowledge *types.Knowledge, code, what string, cause error,
+-) {
++) error {
+ 	// A cancelled or expired context means the run was interrupted — the user
+ 	// cancelled (asynq CancelProcessing cancels the handler context), the
+ 	// worker was preempted, the process is shutting down. The model itself is
+@@ -284,12 +289,12 @@ func (s *knowledgeService) failKnowledgeAtEmbedding(
+ 		logger.Infof(ctx,
+ 			"%s interrupted for %s (%v); leaving parse status untouched",
+ 			what, knowledge.ID, cause)
+-		return
++		return fmt.Errorf("%s: %w", what, cause)
+ 	}
+ 	if aborted, status := s.isKnowledgeAborted(ctx, knowledge.TenantID, knowledge.ID); aborted {
+ 		logger.Infof(ctx,
+ 			"Knowledge aborted (%s), not recording %q: %s", status, what, knowledge.ID)
+-		return
++		return abortRetryErr(ctx, knowledge.ID, status)
+ 	}
+ 
+ 	knowledge.ParseStatus = types.ParseStatusFailed
+@@ -297,6 +302,7 @@ func (s *knowledgeService) failKnowledgeAtEmbedding(
+ 	knowledge.UpdatedAt = time.Now()
+ 	if err := s.updateKnowledgeUnlessSourceReplaced(ctx, knowledge); err != nil {
+ 		logger.Errorf(ctx, "failed to persist %q for %s: %v", what, knowledge.ID, err)
++		return fmt.Errorf("persist %s: %w", what, err)
+ 	}
+ 	s.beginStage(ctx, knowledge.ID, types.StageEmbedding, types.JSONMap{
+ 		"model_id": kb.EmbeddingModelID,
+@@ -305,6 +311,7 @@ func (s *knowledgeService) failKnowledgeAtEmbedding(
+ 	// error_detail is withheld from non-admin responses — so carry the same
+ 	// text the document list shows rather than a fixed generic string.
+ 	s.failStage(ctx, knowledge.ID, types.StageEmbedding, code, knowledge.ErrorMessage, cause)
++	return nil
+ }
+ 
+ // buildSplitterConfigFromChunking normalizes effective chunking settings with
+@@ -334,7 +341,7 @@ func buildParentChildConfigs(cc types.ChunkingConfig, base chunker.SplitterConfi
+ func (s *knowledgeService) processChunks(ctx context.Context,
+ 	kb *types.KnowledgeBase, knowledge *types.Knowledge, chunks []types.ParsedChunk,
+ 	opts ...ProcessChunksOptions,
+-) {
++) error {
+ 	// Get options
+ 	var options ProcessChunksOptions
+ 	if len(opts) > 0 {
+@@ -363,11 +370,11 @@ func (s *knowledgeService) processChunks(ctx context.Context,
+ 	// up yet so the branch is purely "stop early".
+ 	if aborted, status := s.isKnowledgeAborted(ctx, knowledge.TenantID, knowledge.ID); aborted {
+ 		logger.Infof(ctx, "Knowledge aborted (%s), skipping chunk processing: %s", status, knowledge.ID)
+-		return
++		return abortRetryErr(ctx, knowledge.ID, status)
+ 	}
+ 	if s.isKnowledgeSourceReplaced(ctx, knowledge) {
+ 		logger.Infof(ctx, "Knowledge source replaced, skipping chunk processing: %s", knowledge.ID)
+-		return
++		return nil
+ 	}
+ 
+ 	// Get embedding model for vectorization — only needed when vector/keyword indexing is enabled
+@@ -377,24 +384,38 @@ func (s *knowledgeService) processChunks(ctx context.Context,
+ 		embeddingModel, err = s.modelService.GetEmbeddingModel(ctx, kb.EmbeddingModelID)
+ 		if err != nil {
+ 			// Terminal for this attempt, and it has to be recorded as such.
+-			// A KB that indexes vectors cannot proceed without an embedder,
+-			// and processChunks reports nothing to its callers — returning
+-			// silently leaves parse_status on "processing" with no task left
+-			// to move it, so the row hangs until the housekeeping sweep fails
+-			// it an hour later with a generic "stuck in processing" message.
+-			// Failing here names the real cause instead: a model row that was
++			// A KB that indexes vectors cannot proceed without an embedder;
++			// returning without a status leaves parse_status on "processing",
++			// so the row hangs until the housekeeping sweep fails it hours
++			// later with a generic "stuck in processing" message. Failing
++			// here names the real cause instead: a model row that was
+ 			// deleted or deactivated, or a configuration the embedder factory
+ 			// refuses. (Credential and connectivity problems surface later, on
+ 			// the first BatchIndex round-trip — resolving a model only reads
+ 			// the row and constructs a client.)
+ 			logger.GetLogger(ctx).WithField("error", err).Errorf("processChunks get embedding model failed")
+-			s.failKnowledgeOnEmbeddingModel(ctx, kb, knowledge, err)
+-			return
++			return s.failKnowledgeOnEmbeddingModel(ctx, kb, knowledge, err)
+ 		}
+ 	} else {
+ 		logger.Infof(ctx, "Vector/keyword indexing disabled for KB %s, skipping embedding model", kb.ID)
+ 	}
+ 
++	// Resolve the vector store before deleting anything: failing after the
++	// cleanup below would leave the document with neither old nor new chunks.
++	tenantInfo := ctx.Value(types.TenantInfoContextKey).(*types.Tenant)
++	retrieveEngine, err := retriever.CreateRetrieveEngineForKB(
++		ctx, s.retrieveEngine, s.ownership, tenantInfo.ID, kb.VectorStoreID)
++	if err != nil && embeddingModel != nil {
++		// Indexing below dereferences the engine; a nil one would panic.
++		logger.Errorf(ctx, "processChunks resolve vector store for KB %s failed: %v", kb.ID, err)
++		if errors.Is(err, retriever.ErrVectorStoreUnavailable) {
++			// The lookup failed, not the store: retry rather than fail.
++			return fmt.Errorf("resolve vector store: %w", err)
++		}
++		return s.failKnowledgeAtEmbedding(ctx, kb, knowledge, werrors.ErrCodeVectorStoreWriteFailed,
++			"failed to resolve vector store", err)
++	}
++
+ 	// 幂等性处理：清理旧的chunks和索引数据，避免重复数据
+ 	logger.Infof(ctx, "Cleaning up existing chunks and index data for knowledge: %s", knowledge.ID)
+ 
+@@ -405,16 +426,6 @@ func (s *knowledgeService) processChunks(ctx context.Context,
+ 	}
+ 
+ 	// 删除旧的索引数据 — only when vector/keyword indexing is enabled
+-	tenantInfo := ctx.Value(types.TenantInfoContextKey).(*types.Tenant)
+-	retrieveEngine, err := retriever.CreateRetrieveEngineForKB(
+-		ctx, s.retrieveEngine, s.ownership, tenantInfo.ID, kb.VectorStoreID)
+-	if err != nil && embeddingModel != nil {
+-		// Indexing below dereferences the engine; a nil one would panic.
+-		logger.Errorf(ctx, "processChunks resolve vector store for KB %s failed: %v", kb.ID, err)
+-		s.failKnowledgeAtEmbedding(ctx, kb, knowledge, werrors.ErrCodeVectorStoreWriteFailed,
+-			"failed to resolve vector store", err)
+-		return
+-	}
+ 	if embeddingModel != nil {
+ 		if err := retrieveEngine.DeleteByKnowledgeIDList(ctx, []string{knowledge.ID}, embeddingModel.GetDimensions(), knowledge.Type); err != nil {
+ 			logger.Warnf(ctx, "Failed to delete existing index data (may not exist): %v", err)
+@@ -597,11 +608,11 @@ func (s *knowledgeService) processChunks(ctx context.Context,
+ 	// Nothing has been persisted yet, so both branches just bail.
+ 	if aborted, status := s.isKnowledgeAborted(ctx, knowledge.TenantID, knowledge.ID); aborted {
+ 		logger.Infof(ctx, "Knowledge aborted (%s), skipping chunk write: %s", status, knowledge.ID)
+-		return
++		return abortRetryErr(ctx, knowledge.ID, status)
+ 	}
+ 	if s.isKnowledgeSourceReplaced(ctx, knowledge) {
+ 		logger.Infof(ctx, "Knowledge source replaced, skipping chunk write: %s", knowledge.ID)
+-		return
++		return nil
+ 	}
+ 
+ 	// Save chunks to database — ALWAYS, regardless of indexing strategy.
+@@ -617,7 +628,7 @@ func (s *knowledgeService) processChunks(ctx context.Context,
+ 		s.repo.UpdateKnowledge(ctx, knowledge)
+ 		s.failStage(ctx, knowledge.ID, types.StageChunking,
+ 			werrors.ErrCodeChunkingFailed, "create chunks failed", err)
+-		return
++		return nil
+ 	}
+ 	totalChunkChars := 0
+ 	for _, c := range insertChunks {
+@@ -672,7 +683,7 @@ func (s *knowledgeService) processChunks(ctx context.Context,
+ 				knowledge.ErrorMessage = err.Error()
+ 				knowledge.UpdatedAt = time.Now()
+ 				s.repo.UpdateKnowledge(ctx, knowledge)
+-				return
++				return nil
+ 			}
+ 			// Check if there's enough storage quota available
+ 			if tenantInfo.StorageUsed+totalStorageSize > tenantInfo.StorageQuota {
+@@ -680,7 +691,7 @@ func (s *knowledgeService) processChunks(ctx context.Context,
+ 				knowledge.ErrorMessage = "存储空间不足"
+ 				knowledge.UpdatedAt = time.Now()
+ 				s.repo.UpdateKnowledge(ctx, knowledge)
+-				return
++				return nil
+ 			}
+ 		}
+ 
+@@ -689,7 +700,7 @@ func (s *knowledgeService) processChunks(ctx context.Context,
+ 		// cancelled → user wants to keep what was already persisted, just stop.
+ 		if s.isKnowledgeSourceReplaced(ctx, knowledge) {
+ 			logger.Infof(ctx, "Knowledge source replaced, skipping indexing: %s", knowledge.ID)
+-			return
++			return nil
+ 		}
+ 		if aborted, status := s.isKnowledgeAborted(ctx, knowledge.TenantID, knowledge.ID); aborted {
+ 			logger.Infof(ctx, "Knowledge aborted (%s) before indexing: %s", status, knowledge.ID)
+@@ -698,7 +709,7 @@ func (s *knowledgeService) processChunks(ctx context.Context,
+ 					logger.Warnf(ctx, "Failed to cleanup chunks after deletion detected: %v", err)
+ 				}
+ 			}
+-			return
++			return abortRetryErr(ctx, knowledge.ID, status)
+ 		}
+ 
+ 		err = retrieveEngine.BatchIndex(ctx, embeddingModel, indexInfoList)
+@@ -727,7 +738,7 @@ func (s *knowledgeService) processChunks(ctx context.Context,
+ 			}
+ 			s.failStage(ctx, knowledge.ID, types.StageEmbedding,
+ 				code, "batch index failed", err)
+-			return
++			return nil
+ 		}
+ 		logger.GetLogger(ctx).Infof("processChunks batch index successfully, with %d index", len(indexInfoList))
+ 		s.endStage(ctx, knowledge.ID, types.StageEmbedding, types.JSONMap{
+@@ -741,7 +752,7 @@ func (s *knowledgeService) processChunks(ctx context.Context,
+ 		// and downstream stages skip via the entry guards.
+ 		if s.isKnowledgeSourceReplaced(ctx, knowledge) {
+ 			logger.Infof(ctx, "Knowledge source replaced, skipping completion: %s", knowledge.ID)
+-			return
++			return nil
+ 		}
+ 		if aborted, status := s.isKnowledgeAborted(ctx, knowledge.TenantID, knowledge.ID); aborted {
+ 			logger.Infof(ctx, "Knowledge aborted (%s) after indexing: %s", status, knowledge.ID)
+@@ -753,7 +764,7 @@ func (s *knowledgeService) processChunks(ctx context.Context,
+ 					logger.Warnf(ctx, "Failed to cleanup index after deletion detected: %v", err)
+ 				}
+ 			}
+-			return
++			return abortRetryErr(ctx, knowledge.ID, status)
+ 		}
+ 	} else {
+ 		logger.Infof(ctx, "Vector/keyword indexing disabled for KB %s, skipping BatchIndex", kb.ID)
+@@ -799,6 +810,7 @@ func (s *knowledgeService) processChunks(ctx context.Context,
+ 		logger.GetLogger(ctx).WithField("error", err).Errorf("processChunks update tenant storage used failed")
+ 	}
+ 	logger.GetLogger(ctx).Infof("processChunks successfully")
++	return nil
+ }
+ 
+ // defaultMaxInputChars is the default maximum characters used as input for
+@@ -3351,7 +3363,7 @@ func (s *knowledgeService) ProcessManualUpdate(ctx context.Context, t *asynq.Tas
+ 	// note in ProcessDocument for the cancel race this guards.
+ 	if aborted, status := s.isKnowledgeAborted(ctx, knowledge.TenantID, knowledge.ID); aborted {
+ 		logger.Infof(ctx, "ProcessManualUpdate: knowledge aborted (%s), skipping: %s", status, knowledge.ID)
+-		return nil
++		return abortRetryErr(ctx, knowledge.ID, status)
+ 	}
+ 	// Update status to processing
+ 	markKnowledgeProcessing(knowledge, time.Now())
+@@ -3387,8 +3399,7 @@ func (s *knowledgeService) ProcessManualUpdate(ctx context.Context, t *asynq.Tas
+ 	}
+ 
+ 	// Run manual processing (image resolution + chunking + embedding) synchronously within the worker
+-	s.triggerManualProcessing(ctx, kb, knowledge, payload.Content, true)
+-	return nil
++	return s.triggerManualProcessing(ctx, kb, knowledge, payload.Content, true)
+ }
+ 
+ // ProcessDocument handles Asynq document processing tasks
+@@ -3501,7 +3512,7 @@ func (s *knowledgeService) ProcessDocument(ctx context.Context, t *asynq.Task) e
+ 	// and downstream checkpoints would treat the run as live).
+ 	if aborted, status := s.isKnowledgeAborted(ctx, knowledge.TenantID, knowledge.ID); aborted {
+ 		logger.Infof(ctx, "Knowledge aborted (%s) before marking processing: %s", status, knowledge.ID)
+-		return nil
++		return abortRetryErr(ctx, knowledge.ID, status)
+ 	}
+ 	if payload.FilePath != "" && knowledge.FilePath != "" && payload.FilePath != knowledge.FilePath {
+ 		logger.Infof(ctx, "Document source replaced, skipping stale process task: %s", payload.KnowledgeID)
+@@ -3678,8 +3689,7 @@ func (s *knowledgeService) ProcessDocument(ctx context.Context, t *asynq.Task) e
+ 			EnableQuestionGeneration: payload.EnableQuestionGeneration,
+ 			QuestionCount:            payload.QuestionCount,
+ 		}
+-		s.processChunks(ctx, kb, knowledge, passageChunks, passageOpts)
+-		return nil
++		return s.processChunks(ctx, kb, knowledge, passageChunks, passageOpts)
+ 	} else {
+ 		// File import
+ 		convertResult, err = s.convert(ctx, payload, kb, knowledge, eff, isLastRetry)
+@@ -3850,9 +3860,7 @@ func (s *knowledgeService) ProcessDocument(ctx context.Context, t *asynq.Task) e
+ 	}
+ 
+ 	// Step 4: Process chunks (vectorize + index + enqueue async tasks)
+-	s.processChunks(ctx, kb, knowledge, chunks, processOpts)
+-
+-	return nil
++	return s.processChunks(ctx, kb, knowledge, chunks, processOpts)
+ }
+ 
+ // sanitizeReadResult protects every text field that can cross from a parser
+diff --git a/internal/application/service/knowledge_stuck_processing_test.go b/internal/application/service/knowledge_stuck_processing_test.go
+index 0928a66d3..d439a01e1 100644
+--- a/internal/application/service/knowledge_stuck_processing_test.go
++++ b/internal/application/service/knowledge_stuck_processing_test.go
+@@ -39,7 +39,7 @@ type wikiUnavailablePendingRepo struct {
+ 	drained   []string
+ }
+ 
+-func (r *wikiUnavailablePendingRepo) DrainUnclaimed(
++func (r *wikiUnavailablePendingRepo) DrainUnclaimedAndRelease(
+ 	_ context.Context, taskType, scope, scopeID, op string, _ time.Time,
+ ) ([]string, error) {
+ 	r.drained = append(r.drained, taskType+"|"+scope+"|"+scopeID+"|"+op)
+@@ -81,23 +81,35 @@ func TestWikiIngestReleasesDocumentsWhenWikiUnavailable(t *testing.T) {
+ 	for _, test := range tests {
+ 		t.Run(test.name, func(t *testing.T) {
+ 			pending := &wikiUnavailablePendingRepo{drainKeys: []string{"k-1", "k-2"}}
+-			knowledgeRepo := &wikiEnqueueFailureKnowledgeRepo{}
+ 			svc := &wikiIngestService{
+-				kbService:     &wikiGuardKBService{kb: test.kb},
+-				modelService:  &wikiUnavailableModelService{err: test.modelErr},
+-				pendingRepo:   pending,
+-				knowledgeRepo: knowledgeRepo,
++				kbService:    &wikiGuardKBService{kb: test.kb},
++				modelService: &wikiUnavailableModelService{err: test.modelErr},
++				pendingRepo:  pending,
+ 			}
+ 
+ 			err := svc.ProcessWikiIngest(context.Background(), asynq.NewTask(types.TypeWikiIngest, payload))
+ 
+ 			require.NoError(t, err)
+ 			assert.Equal(t, []string{wikiTaskType + "|" + wikiTaskScope + "|kb-1|" + WikiOpIngest}, pending.drained)
+-			assert.Equal(t, []string{"k-1", "k-2"}, knowledgeRepo.finalized)
+ 		})
+ 	}
+ }
+ 
++// A drain that fails (and so rolled back) is retried, not acked.
++func TestWikiIngestRetriesWhenReleaseFails(t *testing.T) {
++	payload, err := json.Marshal(WikiIngestPayload{TenantID: 7, KnowledgeBaseID: "kb-1"})
++	require.NoError(t, err)
++	releaseErr := errors.New("postgres unavailable")
++	svc := &wikiIngestService{
++		kbService:   &wikiGuardKBService{kb: &types.KnowledgeBase{ID: "kb-1"}},
++		pendingRepo: &wikiUnavailablePendingRepo{drainErr: releaseErr},
++	}
++
++	err = svc.ProcessWikiIngest(context.Background(), asynq.NewTask(types.TypeWikiIngest, payload))
++
++	require.ErrorIs(t, err, releaseErr)
++}
++
+ // A transient model lookup failure keeps the ops and retries as before.
+ func TestWikiIngestKeepsOpsOnTransientModelError(t *testing.T) {
+ 	payload, err := json.Marshal(WikiIngestPayload{TenantID: 7, KnowledgeBaseID: "kb-1"})
+@@ -148,7 +160,8 @@ func TestIsKnowledgeAbortedDistinguishesMissingFromUnreadable(t *testing.T) {
+ 		},
+ 		{
+ 			name: "transient read error", ctx: context.Background(),
+-			repo: &abortCheckRepo{err: errors.New("connection reset")},
++			repo:        &abortCheckRepo{err: errors.New("connection reset")},
++			wantAborted: true, wantStatus: abortStatusUnreadable,
+ 		},
+ 		{
+ 			name: "worker context done", ctx: cancelled,
+@@ -177,7 +190,8 @@ func TestIsKnowledgeAbortedDistinguishesMissingFromUnreadable(t *testing.T) {
+ }
+ 
+ // Rows held only by a durable wiki op get their KB's trigger re-armed, once
+-// per KB and at most once per threshold.
++// per KB and at most once per threshold, in the language the ops were
++// queued with rather than the server default.
+ func TestHousekeepingRearmsWikiTriggerForDurablyHeldRows(t *testing.T) {
+ 	db := setupHousekeepingDB(t)
+ 	queue := &wikiGuardTaskQueue{}
+@@ -189,7 +203,12 @@ func TestHousekeepingRearmsWikiTriggerForDurablyHeldRows(t *testing.T) {
+ 			`INSERT INTO knowledges (id, tenant_id, knowledge_base_id, parse_status, updated_at)
+ 			 VALUES (?, 7, 'kb-1', ?, ?)`, id, types.ParseStatusFinalizing, stale,
+ 		).Error)
+-		insertWikiPendingOp(t, db, "kb-1", id)
++		require.NoError(t, db.Exec(
++			`INSERT INTO task_pending_ops (tenant_id, task_type, scope, scope_id, op, dedup_key, payload)
++			 VALUES (7, ?, ?, 'kb-1', ?, ?, ?)`,
++			wikiTaskType, wikiTaskScope, WikiOpIngest, id,
++			`{"op":"ingest","knowledge_id":"`+id+`","language":"en-US"}`,
++		).Error)
+ 	}
+ 
+ 	svc.runSweep(context.Background())
+@@ -201,7 +220,108 @@ func TestHousekeepingRearmsWikiTriggerForDurablyHeldRows(t *testing.T) {
+ 	require.NoError(t, json.Unmarshal(queue.tasks[0].Payload(), &payload))
+ 	assert.Equal(t, uint64(7), payload.TenantID)
+ 	assert.Equal(t, "kb-1", payload.KnowledgeBaseID)
++	assert.Equal(t, "en-US", payload.Language)
+ 	var status string
+ 	require.NoError(t, db.Raw(`SELECT parse_status FROM knowledges WHERE id = 'k-1'`).Scan(&status).Error)
+ 	assert.Equal(t, types.ParseStatusFinalizing, status)
+ }
++
++type pipelineReadFailRepo struct {
++	interfaces.KnowledgeRepository
++	err     error
++	updates int
++}
++
++func (r *pipelineReadFailRepo) GetKnowledgeByID(context.Context, uint64, string) (*types.Knowledge, error) {
++	return nil, r.err
++}
++
++func (r *pipelineReadFailRepo) UpdateKnowledge(context.Context, *types.Knowledge) error {
++	r.updates++
++	return nil
++}
++
++// A row the abort check cannot read must stop the pipeline without writing
++// the in-memory row back (that Save would clobber an unseen cancel), and the
++// task must be retried rather than acked. chunkRepo is nil on purpose: going
++// on past the check would panic.
++func TestProcessChunksRetriesWhenAbortCheckCannotRead(t *testing.T) {
++	repo := &pipelineReadFailRepo{err: errors.New("connection reset")}
++	svc := &knowledgeService{repo: repo}
++	knowledge := &types.Knowledge{ID: "k-1", TenantID: 1, ParseStatus: types.ParseStatusProcessing}
++
++	err := svc.processChunks(context.Background(), &types.KnowledgeBase{ID: "kb-1"}, knowledge,
++		[]types.ParsedChunk{{Content: "body"}})
++
++	require.Error(t, err)
++	assert.Zero(t, repo.updates)
++}
++
++type vectorStoreOwnership struct {
++	owned bool
++	err   error
++}
++
++func (o vectorStoreOwnership) StoreOwnedBy(context.Context, string, uint64) (bool, error) {
++	return o.owned, o.err
++}
++
++type deleteCountingChunkRepo struct {
++	interfaces.ChunkRepository
++	deletes int
++}
++
++func (r *deleteCountingChunkRepo) DeleteChunksByKnowledgeID(context.Context, uint64, string) error {
++	r.deletes++
++	return nil
++}
++
++// The vector store is resolved before the old chunks are deleted: a store
++// that is gone fails the attempt with the document's data intact, and an
++// interrupted lookup is retried with nothing written.
++func TestProcessChunksResolvesVectorStoreBeforeDeletingChunks(t *testing.T) {
++	storeID := "store-1"
++	kb := &types.KnowledgeBase{
++		ID: "kb-1", TenantID: 1, EmbeddingModelID: "embedding-1", VectorStoreID: &storeID,
++		IndexingStrategy: types.IndexingStrategy{VectorEnabled: true},
++	}
++	tests := []struct {
++		name       string
++		ownership  vectorStoreOwnership
++		wantErr    bool
++		wantStatus string
++	}{
++		{name: "store gone", ownership: vectorStoreOwnership{owned: false}, wantStatus: types.ParseStatusFailed},
++		{name: "lookup interrupted", ownership: vectorStoreOwnership{err: context.Canceled}, wantErr: true},
++		{name: "lookup failed", ownership: vectorStoreOwnership{err: errors.New("connection reset")}, wantErr: true},
++	}
++	for _, test := range tests {
++		t.Run(test.name, func(t *testing.T) {
++			knowledge := &types.Knowledge{
++				ID: "k-1", TenantID: 1, KnowledgeBaseID: "kb-1", ParseStatus: types.ParseStatusProcessing,
++			}
++			repo := &embedFailureKnowledgeRepo{knowledge: knowledge}
++			chunks := &deleteCountingChunkRepo{}
++			svc := &knowledgeService{
++				repo:         repo,
++				chunkRepo:    chunks,
++				modelService: parentChildModelService{embedder: parentChildEmbedder{}},
++				ownership:    test.ownership,
++			}
++			ctx := context.WithValue(context.Background(), types.TenantInfoContextKey, &types.Tenant{ID: 1})
++
++			err := svc.processChunks(ctx, kb, knowledge, []types.ParsedChunk{{Content: "body"}})
++
++			assert.Zero(t, chunks.deletes, "existing chunks must survive an unresolvable vector store")
++			if test.wantErr {
++				require.Error(t, err)
++				assert.Empty(t, repo.updates)
++				return
++			}
++			require.NoError(t, err)
++			require.Len(t, repo.updates, 1)
++			assert.Equal(t, test.wantStatus, repo.updates[0].ParseStatus)
++			assert.Contains(t, repo.updates[0].ErrorMessage, "failed to resolve vector store")
++		})
++	}
++}
+diff --git a/internal/application/service/wiki_ingest.go b/internal/application/service/wiki_ingest.go
+index 482df5371..da081a5ae 100644
+--- a/internal/application/service/wiki_ingest.go
++++ b/internal/application/service/wiki_ingest.go
+@@ -24,6 +24,7 @@ import (
+ 	"github.com/hibiken/asynq"
+ 	"github.com/redis/go-redis/v9"
+ 	"golang.org/x/sync/singleflight"
++	"gorm.io/gorm"
+ )
+ 
+ // ErrWikiIngestConcurrent is returned by the wiki ingest handler in Lite mode
+@@ -532,6 +533,31 @@ func EnqueueWikiIngest(
+ 	return true, nil
+ }
+ 
++// WikiPendingLanguage returns the language recorded on the KB's newest queued
++// wiki ingest op, or "" if none. A trigger re-armed without a request context
++// must carry it: batch-level taxonomy planning reads the trigger's language,
++// and would otherwise fall back to the server default.
++func WikiPendingLanguage(ctx context.Context, db *gorm.DB, tenantID uint64, kbID string) string {
++	if db == nil || kbID == "" {
++		return ""
++	}
++	// Plucked as text: SQLite returns the column as a string, which does not
++	// scan into json.RawMessage.
++	var payloads []string
++	if err := db.WithContext(ctx).Model(&types.TaskPendingOp{}).
++		Where("tenant_id = ? AND task_type = ? AND scope = ? AND scope_id = ? AND op = ?",
++			tenantID, wikiTaskType, wikiTaskScope, kbID, WikiOpIngest).
++		Order("id DESC").Limit(1).
++		Pluck("payload", &payloads).Error; err != nil || len(payloads) == 0 {
++		return ""
++	}
++	var op WikiPendingOp
++	if err := json.Unmarshal([]byte(payloads[0]), &op); err != nil {
++		return ""
++	}
++	return op.Language
++}
++
+ func newWikiIngestPendingOp(
+ 	ctx context.Context,
+ 	tenantID uint64,
+@@ -696,8 +722,9 @@ func (s *wikiIngestService) clearDeletedKnowledgeBasePendingOps(ctx context.Cont
+ 
+ // releaseIngestForUnavailableWiki drops the KB's queued ingest ops when the
+ // wiki cannot run for a reason retries will not fix, and releases each
+-// document's wiki slot so it leaves "finalizing". Retract ops stay queued for
+-// when the wiki is usable again. Rows held by a live batch are left to it.
++// document's wiki slot in the same transaction so it leaves "finalizing".
++// Retract ops stay queued for when the wiki is usable again. Documents a live
++// batch holds are left to it.
+ func (s *wikiIngestService) releaseIngestForUnavailableWiki(ctx context.Context, kbID, reason string) error {
+ 	drainer, ok := s.pendingRepo.(interfaces.TaskPendingOpsDrainer)
+ 	if !ok {
+@@ -705,14 +732,11 @@ func (s *wikiIngestService) releaseIngestForUnavailableWiki(ctx context.Context,
+ 	}
+ 	cleanupCtx, cancel := wikiIngestCleanupContext(ctx)
+ 	defer cancel()
+-	knowledgeIDs, err := drainer.DrainUnclaimed(cleanupCtx, wikiTaskType, wikiTaskScope, kbID,
++	knowledgeIDs, err := drainer.DrainUnclaimedAndRelease(cleanupCtx, wikiTaskType, wikiTaskScope, kbID,
+ 		WikiOpIngest, time.Now().Add(-wikiClaimStaleAfter))
+ 	if err != nil {
+ 		return fmt.Errorf("wiki ingest: KB %s unavailable (%s), drain pending ingest: %w", kbID, reason, err)
+ 	}
+-	for _, knowledgeID := range knowledgeIDs {
+-		s.finalizeWikiSubtask(ctx, knowledgeID)
+-	}
+ 	logger.Warnf(ctx, "wiki ingest: KB %s unavailable (%s), dropped pending ingest for %d document(s)",
+ 		kbID, reason, len(knowledgeIDs))
+ 	return nil
+diff --git a/internal/container/recover_pending_wiki_tasks.go b/internal/container/recover_pending_wiki_tasks.go
+index f72d994a6..1867e055e 100644
+--- a/internal/container/recover_pending_wiki_tasks.go
++++ b/internal/container/recover_pending_wiki_tasks.go
+@@ -72,9 +72,12 @@ func recoverPendingWikiTasks(db *gorm.DB, task interfaces.TaskEnqueuer) {
+ 		if scope.ScopeID == "" {
+ 			continue
+ 		}
++		// The batch plans its taxonomy in the trigger's language; take it
++		// from the queued ops rather than defaulting to the server's.
+ 		payload, err := json.Marshal(service.WikiIngestPayload{
+ 			TenantID:        scope.TenantID,
+ 			KnowledgeBaseID: scope.ScopeID,
++			Language:        service.WikiPendingLanguage(ctx, db, scope.TenantID, scope.ScopeID),
+ 		})
+ 		if err != nil {
+ 			logger.Warnf(ctx, "[WikiRecovery] marshal trigger for KB %s failed: %v", scope.ScopeID, err)
+diff --git a/internal/types/interfaces/task_queue.go b/internal/types/interfaces/task_queue.go
+index 1d953e2cf..c2fae3f0c 100644
+--- a/internal/types/interfaces/task_queue.go
++++ b/internal/types/interfaces/task_queue.go
+@@ -96,11 +96,12 @@ type TaskPendingOpsScopeCleaner interface {
+ }
+ 
+ // TaskPendingOpsDrainer is an optional extension for consumers that must give
+-// up on a queue lane: DrainUnclaimed deletes the lane's rows for op that no
+-// live batch holds (unclaimed, or claimed before staleBefore) and returns the
+-// distinct dedup keys it removed so the caller can release what they owned.
++// up on a queue lane. DrainUnclaimedAndRelease deletes the lane's op rows for
++// documents no live batch holds (no row claimed at or after staleBefore) and
++// releases one finalizing slot per such document, atomically; it returns the
++// released dedup keys.
+ type TaskPendingOpsDrainer interface {
+-	DrainUnclaimed(
++	DrainUnclaimedAndRelease(
+ 		ctx context.Context, taskType, scope, scopeID, op string, staleBefore time.Time,
+ 	) ([]string, error)
+ }

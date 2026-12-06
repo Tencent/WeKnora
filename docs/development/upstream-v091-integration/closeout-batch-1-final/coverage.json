@@ -1,0 +1,152 @@
+{
+  "source": "bb8431d9c906371b325e2e71038877036375663b",
+  "records": [
+    {
+      "index": 6,
+      "commit": "df7d871af08d1c85723108a8c8b3989e67b5a9ad",
+      "diff": "diffs/df7d871af08d1c85723108a8c8b3989e67b5a9ad.diff",
+      "diff_lines": 465,
+      "diff_sha256": "78013d0242e202d9bfec464b71cb13202723d17487f3a16d6873b997c4aff59c",
+      "changed_paths": [
+        "config/prompt_templates/agent_system_prompt.yaml",
+        "config/prompt_templates/fallback.yaml",
+        "config/prompt_templates/rewrite.yaml",
+        "config/prompt_templates/system_prompt.yaml",
+        "frontend/src/i18n/embed.ts",
+        "frontend/src/i18n/locales/ja-JP.ts"
+      ],
+      "read_ranges": [
+        "diff:1..235",
+        "diff:236..465"
+      ]
+    },
+    {
+      "index": 22,
+      "commit": "081851c6b8802225ae968ba67d8de444e258c67b",
+      "diff": "diffs/081851c6b8802225ae968ba67d8de444e258c67b.diff",
+      "diff_lines": 727,
+      "diff_sha256": "fb313dc3a3ba351e684bd99434598c9d03ca1a1ed70f49a9fa2543e9118c7284",
+      "changed_paths": [
+        "docs/browser-skill-integration.md",
+        "frontend/src/i18n/locales/en-US.ts",
+        "frontend/src/i18n/locales/zh-CN.ts",
+        "frontend/src/views/chat/components/BrowserTaskPreview.vue",
+        "internal/agent/act.go",
+        "internal/agent/const.go",
+        "internal/agent/const_test.go",
+        "internal/agent/tools/browserskill_prompt.go",
+        "internal/agent/tools/browserskill_result.go",
+        "internal/agent/tools/browserskill_result_test.go",
+        "internal/browserskill/cluster.go",
+        "internal/browserskill/extension_test.go",
+        "internal/browserskill/human.go",
+        "internal/browserskill/human_test.go",
+        "internal/browserskill/manager.go",
+        "internal/browserskill/shared_test.go",
+        "scripts/test_browserskill_extension.mjs"
+      ],
+      "read_ranges": [
+        "diff:1..245",
+        "diff:246..490",
+        "diff:491..727"
+      ]
+    },
+    {
+      "index": 27,
+      "commit": "462999ec3f5c1467ef0ccf5cf8c422393f40a0e6",
+      "diff": "diffs/462999ec3f5c1467ef0ccf5cf8c422393f40a0e6.diff",
+      "diff_lines": 652,
+      "diff_sha256": "f554033137d31f9f96a1216feb5caa4ab24b6d7c8906e90f195f5a240b1ef825",
+      "changed_paths": [
+        "docs/browser-skill-integration.md",
+        "frontend/scripts/verify-browser-preview-pip.mjs",
+        "frontend/src/composables/useDocumentPictureInPicture.test.ts",
+        "frontend/src/composables/useDocumentPictureInPicture.ts",
+        "frontend/src/i18n/locales/en-US.ts",
+        "frontend/src/i18n/locales/ja-JP.ts",
+        "frontend/src/i18n/locales/ko-KR.ts",
+        "frontend/src/i18n/locales/ru-RU.ts",
+        "frontend/src/i18n/locales/zh-CN.ts",
+        "frontend/src/views/chat/components/BrowserTaskPreview.vue"
+      ],
+      "read_ranges": [
+        "diff:1..230",
+        "diff:231..460",
+        "diff:461..652",
+        "diff:554..618 re-read untruncated"
+      ]
+    },
+    {
+      "index": 51,
+      "commit": "56d075e213da57e6194d392907717e0eb7fe1f5b",
+      "diff": "diffs/56d075e213da57e6194d392907717e0eb7fe1f5b.diff",
+      "diff_lines": 1727,
+      "diff_sha256": "32c2a0302f79584b0c587df7a699f098d7da82f7a2fd68afb67c580a8806b137",
+      "changed_paths": [
+        "internal/application/service/agent_service.go",
+        "internal/application/service/artifact_collector.go",
+        "internal/application/service/fork_snapshot_reaper.go",
+        "internal/application/service/pinned_session_sandbox.go",
+        "internal/application/service/pinned_session_sandbox_test.go",
+        "internal/application/service/sandbox_desktop_service.go",
+        "internal/application/service/sandbox_terminal_service.go",
+        "internal/application/service/sandbox_terminal_service_test.go",
+        "internal/application/service/session.go",
+        "internal/application/service/session_fork.go",
+        "internal/application/service/session_sandbox_entry_test.go",
+        "internal/application/service/session_sandbox_pin.go",
+        "internal/application/service/session_sandbox_pin_test.go",
+        "internal/application/service/shared_agent_sandbox_tenant_test.go",
+        "internal/application/service/tenant_skill_effective.go",
+        "internal/application/service/tenant_skill_effective_test.go",
+        "internal/database/migration_sqlite_versioned_schema_test.go",
+        "internal/handler/session/resolve_agent_test.go",
+        "internal/handler/session/sandbox_desktop_ws.go",
+        "internal/handler/session/sandbox_desktop_ws_test.go",
+        "internal/handler/session/sandbox_terminal_ws.go",
+        "internal/types/session.go",
+        "migrations/sqlite/000027_session_sandbox_config_tenant.down.sql",
+        "migrations/sqlite/000027_session_sandbox_config_tenant.up.sql",
+        "migrations/versioned/000108_session_sandbox_config_tenant.down.sql",
+        "migrations/versioned/000108_session_sandbox_config_tenant.up.sql"
+      ],
+      "read_ranges": [
+        "diff:1..245",
+        "diff:246..490",
+        "diff:491..735",
+        "diff:736..980",
+        "diff:981..1225",
+        "diff:1226..1470",
+        "diff:1471..1727"
+      ]
+    },
+    {
+      "index": 64,
+      "commit": "1fa915d712288902da7841dc8ff355a56e37a013",
+      "diff": "diffs/1fa915d712288902da7841dc8ff355a56e37a013.diff",
+      "diff_lines": 593,
+      "diff_sha256": "66c21be48b3277b847081790a38b7ff5529e1ab086194883f12fde038b13937c",
+      "changed_paths": [
+        ".env.example",
+        "docker/Dockerfile.app",
+        "frontend/src/i18n/locales/en-US.ts",
+        "frontend/src/i18n/locales/ja-JP.ts",
+        "frontend/src/i18n/locales/ko-KR.ts",
+        "frontend/src/i18n/locales/ru-RU.ts",
+        "frontend/src/i18n/locales/zh-CN.ts",
+        "frontend/src/views/settings/BrowserConnectionSettings.vue",
+        "internal/agent/tools/browserskill_prompt.go",
+        "scripts/browserskill-release.json",
+        "scripts/browserskill.md",
+        "scripts/build_browserskill.sh",
+        "scripts/test_browserskill_extension.mjs",
+        "website-docs/05-clients/09-local-browser.md"
+      ],
+      "read_ranges": [
+        "diff:1..210",
+        "diff:211..420",
+        "diff:421..593"
+      ]
+    }
+  ]
+}

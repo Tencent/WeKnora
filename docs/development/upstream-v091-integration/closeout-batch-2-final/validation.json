@@ -1,0 +1,23 @@
+{
+  "source_sha": "bb8431d9c906371b325e2e71038877036375663b",
+  "new_completed": 9,
+  "remaining": 29,
+  "prior_formal41_not_recounted": true,
+  "prior_native11_not_recounted": true,
+  "inherited_six_reverified": [
+    "02c1759044fbc906914dfdaf63d26ed94aaadf0c",
+    "061df8efdc25f7dde2e95a5d14f03efb8d5d8db5",
+    "5be8d13fc6252d5f1b0a653625b56cf2a046de68",
+    "6a55860431629ad84c77802e5fd8b93f524a86a8",
+    "a84f86689265b3264dd208910bf553268f05dd51",
+    "aaec920a9cf9c633f2affa276ab735d01f6886b8"
+  ],
+  "decisions": {
+    "ALREADY_PRESENT": 5,
+    "BETTER_LOCAL": 1,
+    "PARTIAL": 3
+  },
+  "source_bindings": "PASS",
+  "runtime": "NOT_RUN",
+  "original_workspace_modified": false
+}

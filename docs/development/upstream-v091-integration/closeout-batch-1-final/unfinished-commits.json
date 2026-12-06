@@ -1,0 +1,317 @@
+[
+  {
+    "index": 3,
+    "commit": "524deeaad53397eee7adb59a90e7cff94ed97ebe",
+    "subject": "feat(sandbox): run sandboxed execs as root by default (#3067)",
+    "reason": "Full original diff and final implementation/caller/security review not yet completed. No coverage inferred from path overlap, ancestry, hashes or other commits.",
+    "diff_lines": 1983,
+    "diff": "diffs/524deeaad53397eee7adb59a90e7cff94ed97ebe.diff",
+    "review_status": "PENDING_UNTIL_EXPLICIT_SEMANTIC_NOTE"
+  },
+  {
+    "index": 4,
+    "commit": "6f0ed94a47c587a98ff363ca3f5f3042ae8f4bd6",
+    "subject": "feat(i18n): add Japanese (ja-JP) locale support (#3080)",
+    "reason": "Full original diff and final implementation/caller/security review not yet completed. No coverage inferred from path overlap, ancestry, hashes or other commits.",
+    "diff_lines": 8227,
+    "diff": "diffs/6f0ed94a47c587a98ff363ca3f5f3042ae8f4bd6.diff",
+    "review_status": "PENDING_UNTIL_EXPLICIT_SEMANTIC_NOTE"
+  },
+  {
+    "index": 5,
+    "commit": "071a87d5f767cf9223f417745cd72cd0d7ce51f0",
+    "subject": "fix(i18n): proofread ja-JP locale strings",
+    "reason": "Full original diff and final implementation/caller/security review not yet completed. No coverage inferred from path overlap, ancestry, hashes or other commits.",
+    "diff_lines": 2598,
+    "diff": "diffs/071a87d5f767cf9223f417745cd72cd0d7ce51f0.diff",
+    "review_status": "PENDING_UNTIL_EXPLICIT_SEMANTIC_NOTE"
+  },
+  {
+    "index": 7,
+    "commit": "277d6ee851c1891d00c0c6596669d16e443bcde1",
+    "subject": "feat(sandbox): add an interactive terminal and files tab beside chat (#3110)",
+    "reason": "Full original diff and final implementation/caller/security review not yet completed. No coverage inferred from path overlap, ancestry, hashes or other commits.",
+    "diff_lines": 6998,
+    "diff": "diffs/277d6ee851c1891d00c0c6596669d16e443bcde1.diff",
+    "review_status": "PENDING_UNTIL_EXPLICIT_SEMANTIC_NOTE"
+  },
+  {
+    "index": 10,
+    "commit": "fbaff900a09b2543c291fb0545ecfaf361bfaafc",
+    "subject": "feat(chat): append messages to a running agent turn (#3123)",
+    "reason": "Full original diff and final implementation/caller/security review not yet completed. No coverage inferred from path overlap, ancestry, hashes or other commits.",
+    "diff_lines": 6942,
+    "diff": "diffs/fbaff900a09b2543c291fb0545ecfaf361bfaafc.diff",
+    "review_status": "PENDING_UNTIL_EXPLICIT_SEMANTIC_NOTE"
+  },
+  {
+    "index": 11,
+    "commit": "3ab6d3940d1564f4db69d011941041e366370de7",
+    "subject": "feat(sandbox): unify the interactive PTY prompt and reconnect running sandboxes (#3128)",
+    "reason": "Full original diff and final implementation/caller/security review not yet completed. No coverage inferred from path overlap, ancestry, hashes or other commits.",
+    "diff_lines": 1302,
+    "diff": "diffs/3ab6d3940d1564f4db69d011941041e366370de7.diff",
+    "review_status": "PENDING_UNTIL_EXPLICIT_SEMANTIC_NOTE"
+  },
+  {
+    "index": 12,
+    "commit": "5cf093706ebecdfe8bc4eca80886e80c01805289",
+    "subject": "fix(chat): preserve steering continuity and composer focus",
+    "reason": "Full original diff and final implementation/caller/security review not yet completed. No coverage inferred from path overlap, ancestry, hashes or other commits.",
+    "diff_lines": 3087,
+    "diff": "diffs/5cf093706ebecdfe8bc4eca80886e80c01805289.diff",
+    "review_status": "PENDING_UNTIL_EXPLICIT_SEMANTIC_NOTE"
+  },
+  {
+    "index": 13,
+    "commit": "0f3ffbe4924dd001dab9a1460110d1b0518ee3d8",
+    "subject": "fix(chat): refine sandbox artifact panel interactions",
+    "reason": "Full original diff and final implementation/caller/security review not yet completed. No coverage inferred from path overlap, ancestry, hashes or other commits.",
+    "diff_lines": 924,
+    "diff": "diffs/0f3ffbe4924dd001dab9a1460110d1b0518ee3d8.diff",
+    "review_status": "PENDING_UNTIL_EXPLICIT_SEMANTIC_NOTE"
+  },
+  {
+    "index": 15,
+    "commit": "a826a1f12c47f219780fc056ceec695e8866187a",
+    "subject": "fix(skills): verify runtime prerequisites and support installer steering",
+    "reason": "Full original diff and final implementation/caller/security review not yet completed. No coverage inferred from path overlap, ancestry, hashes or other commits.",
+    "diff_lines": 1888,
+    "diff": "diffs/a826a1f12c47f219780fc056ceec695e8866187a.diff",
+    "review_status": "PENDING_UNTIL_EXPLICIT_SEMANTIC_NOTE"
+  },
+  {
+    "index": 18,
+    "commit": "01205b3d56c1f007457c76be223f7aad568d9593",
+    "subject": "feat(sandbox): add safe live file management to session sandboxes (#3181)",
+    "reason": "Full original diff and final implementation/caller/security review not yet completed. No coverage inferred from path overlap, ancestry, hashes or other commits.",
+    "diff_lines": 5058,
+    "diff": "diffs/01205b3d56c1f007457c76be223f7aad568d9593.diff",
+    "review_status": "PENDING_UNTIL_EXPLICIT_SEMANTIC_NOTE"
+  },
+  {
+    "index": 19,
+    "commit": "72581cb462611341c3fa3f1a75762d76bc56600c",
+    "subject": "Revert \"feat(sandbox): add safe live file management to session sandboxes (#3…\"",
+    "reason": "Full original diff and final implementation/caller/security review not yet completed. No coverage inferred from path overlap, ancestry, hashes or other commits.",
+    "diff_lines": 5058,
+    "diff": "diffs/72581cb462611341c3fa3f1a75762d76bc56600c.diff",
+    "review_status": "PENDING_UNTIL_EXPLICIT_SEMANTIC_NOTE"
+  },
+  {
+    "index": 21,
+    "commit": "7e53c3167164d68cfb6c2e897ddd3e755b4b5a45",
+    "subject": "feat(browser): connect local Chrome with task controls and display modes (#3180)",
+    "reason": "Full original diff and final implementation/caller/security review not yet completed. No coverage inferred from path overlap, ancestry, hashes or other commits.",
+    "diff_lines": 11810,
+    "diff": "diffs/7e53c3167164d68cfb6c2e897ddd3e755b4b5a45.diff",
+    "review_status": "PENDING_UNTIL_EXPLICIT_SEMANTIC_NOTE"
+  },
+  {
+    "index": 23,
+    "commit": "3910cfb1172bc5c170d9f888fe223a43246490d4",
+    "subject": "fix(browser): complete task cancellation, screenshots, and result display (#3206)",
+    "reason": "Full original diff and final implementation/caller/security review not yet completed. No coverage inferred from path overlap, ancestry, hashes or other commits.",
+    "diff_lines": 1677,
+    "diff": "diffs/3910cfb1172bc5c170d9f888fe223a43246490d4.diff",
+    "review_status": "PENDING_UNTIL_EXPLICIT_SEMANTIC_NOTE"
+  },
+  {
+    "index": 29,
+    "commit": "6ccc5cedf11d43b05e0ff9a1e385e4aedf8d6818",
+    "subject": "feat(sandbox): add a graphical desktop to session sandboxes (#3245)",
+    "reason": "Full original diff and final implementation/caller/security review not yet completed. No coverage inferred from path overlap, ancestry, hashes or other commits.",
+    "diff_lines": 9133,
+    "diff": "diffs/6ccc5cedf11d43b05e0ff9a1e385e4aedf8d6818.diff",
+    "review_status": "PENDING_UNTIL_EXPLICIT_SEMANTIC_NOTE"
+  },
+  {
+    "index": 33,
+    "commit": "84c9871d16f9c0f58bbb757a977521e0f10ee406",
+    "subject": "fix(browser): align BrowserSkill 0.3.0 and repair task lifecycle",
+    "reason": "Full original diff and final implementation/caller/security review not yet completed. No coverage inferred from path overlap, ancestry, hashes or other commits.",
+    "diff_lines": 7834,
+    "diff": "diffs/84c9871d16f9c0f58bbb757a977521e0f10ee406.diff",
+    "review_status": "PENDING_UNTIL_EXPLICIT_SEMANTIC_NOTE"
+  },
+  {
+    "index": 35,
+    "commit": "1c43934e530d0d791a3104242dab4dc5f90025d9",
+    "subject": "perf(sandbox): reduce redundant remote calls",
+    "reason": "Full original diff and final implementation/caller/security review not yet completed. No coverage inferred from path overlap, ancestry, hashes or other commits.",
+    "diff_lines": 1400,
+    "diff": "diffs/1c43934e530d0d791a3104242dab4dc5f90025d9.diff",
+    "review_status": "PENDING_UNTIL_EXPLICIT_SEMANTIC_NOTE"
+  },
+  {
+    "index": 38,
+    "commit": "68e6c03dc44e7faa2f807f70384ea5fc5534b0d7",
+    "subject": "fix(skills): upgrade outdated sandbox skills without rolling back the catalog or taking them offline (#3406)",
+    "reason": "Full original diff and final implementation/caller/security review not yet completed. No coverage inferred from path overlap, ancestry, hashes or other commits.",
+    "diff_lines": 2785,
+    "diff": "diffs/68e6c03dc44e7faa2f807f70384ea5fc5534b0d7.diff",
+    "review_status": "PENDING_UNTIL_EXPLICIT_SEMANTIC_NOTE"
+  },
+  {
+    "index": 39,
+    "commit": "03d9d66a1ff90022a5855f0e00df216a915bf9b6",
+    "subject": "feat(agent): size agent history by the window and calibrate token estimates (#3413)",
+    "reason": "Full original diff and final implementation/caller/security review not yet completed. No coverage inferred from path overlap, ancestry, hashes or other commits.",
+    "diff_lines": 3493,
+    "diff": "diffs/03d9d66a1ff90022a5855f0e00df216a915bf9b6.diff",
+    "review_status": "PENDING_UNTIL_EXPLICIT_SEMANTIC_NOTE"
+  },
+  {
+    "index": 40,
+    "commit": "2a6a9c251734d12bf65bf17d8f3412689ebed4e1",
+    "subject": "fix(ui): 优化知识库文档交互与对话布局 (#3420)",
+    "reason": "Full original diff and final implementation/caller/security review not yet completed. No coverage inferred from path overlap, ancestry, hashes or other commits.",
+    "diff_lines": 6876,
+    "diff": "diffs/2a6a9c251734d12bf65bf17d8f3412689ebed4e1.diff",
+    "review_status": "PENDING_UNTIL_EXPLICIT_SEMANTIC_NOTE"
+  },
+  {
+    "index": 41,
+    "commit": "a46a3c5996785fd7d3713a650e21d02ed7517710",
+    "subject": "fix(ui): 优化对话布局、导航与产物和引用展示 (#3427)",
+    "reason": "Full original diff and final implementation/caller/security review not yet completed. No coverage inferred from path overlap, ancestry, hashes or other commits.",
+    "diff_lines": 2938,
+    "diff": "diffs/a46a3c5996785fd7d3713a650e21d02ed7517710.diff",
+    "review_status": "PENDING_UNTIL_EXPLICIT_SEMANTIC_NOTE"
+  },
+  {
+    "index": 42,
+    "commit": "e986579731c576f1c1894f2b330d0d6513fa7e7b",
+    "subject": "refactor(ui): 清理资源列表废弃组件和无效样式",
+    "reason": "Full original diff and final implementation/caller/security review not yet completed. No coverage inferred from path overlap, ancestry, hashes or other commits.",
+    "diff_lines": 2007,
+    "diff": "diffs/e986579731c576f1c1894f2b330d0d6513fa7e7b.diff",
+    "review_status": "PENDING_UNTIL_EXPLICIT_SEMANTIC_NOTE"
+  },
+  {
+    "index": 44,
+    "commit": "640e356e3117aa9f9fad982294fd8ee45c36edb8",
+    "subject": "fix(browser): rebase BrowserSkill patches and use native session lifecycle",
+    "reason": "Full original diff and final implementation/caller/security review not yet completed. No coverage inferred from path overlap, ancestry, hashes or other commits.",
+    "diff_lines": 1925,
+    "diff": "diffs/640e356e3117aa9f9fad982294fd8ee45c36edb8.diff",
+    "review_status": "PENDING_UNTIL_EXPLICIT_SEMANTIC_NOTE"
+  },
+  {
+    "index": 46,
+    "commit": "9e0c28fbc93f4b3abf982a0050a1cd5372cba72a",
+    "subject": "feat(artifacts): let users delete generated files (#3447)",
+    "reason": "Full original diff and final implementation/caller/security review not yet completed. No coverage inferred from path overlap, ancestry, hashes or other commits.",
+    "diff_lines": 3500,
+    "diff": "diffs/9e0c28fbc93f4b3abf982a0050a1cd5372cba72a.diff",
+    "review_status": "PENDING_UNTIL_EXPLICIT_SEMANTIC_NOTE"
+  },
+  {
+    "index": 48,
+    "commit": "d4b9fd0c72e3ac0d0cb831300ac378d45d988284",
+    "subject": "feat(session): in-place rewind with workspace checkpoint reset (#3469)",
+    "reason": "Full original diff and final implementation/caller/security review not yet completed. No coverage inferred from path overlap, ancestry, hashes or other commits.",
+    "diff_lines": 6055,
+    "diff": "diffs/d4b9fd0c72e3ac0d0cb831300ac378d45d988284.diff",
+    "review_status": "PENDING_UNTIL_EXPLICIT_SEMANTIC_NOTE"
+  },
+  {
+    "index": 50,
+    "commit": "7d688cb8d360f51ca68e918f4769ff1a20e9202d",
+    "subject": "feat(localsandbox): add host OS sandbox core and macOS Seatbelt backend (#3472)",
+    "reason": "Full original diff and final implementation/caller/security review not yet completed. No coverage inferred from path overlap, ancestry, hashes or other commits.",
+    "diff_lines": 5391,
+    "diff": "diffs/7d688cb8d360f51ca68e918f4769ff1a20e9202d.diff",
+    "review_status": "PENDING_UNTIL_EXPLICIT_SEMANTIC_NOTE"
+  },
+  {
+    "index": 55,
+    "commit": "22cbcdfa5789b33dbb8d47532c21b24da2fdf5aa",
+    "subject": "feat(sandbox): run unpinned Lite sessions on the host OS sandbox (#3549)",
+    "reason": "Full original diff and final implementation/caller/security review not yet completed. No coverage inferred from path overlap, ancestry, hashes or other commits.",
+    "diff_lines": 8073,
+    "diff": "diffs/22cbcdfa5789b33dbb8d47532c21b24da2fdf5aa.diff",
+    "review_status": "PENDING_UNTIL_EXPLICIT_SEMANTIC_NOTE"
+  },
+  {
+    "index": 56,
+    "commit": "a89a5a2c43dec80df19ee79dc9412122048afe71",
+    "subject": "fix(browser): use unmodified BrowserSkill upstream and remove downstream patches (#3563)",
+    "reason": "Full original diff and final implementation/caller/security review not yet completed. No coverage inferred from path overlap, ancestry, hashes or other commits.",
+    "diff_lines": 3093,
+    "diff": "diffs/a89a5a2c43dec80df19ee79dc9412122048afe71.diff",
+    "review_status": "PENDING_UNTIL_EXPLICIT_SEMANTIC_NOTE"
+  },
+  {
+    "index": 61,
+    "commit": "fd016df98c23f220511bd195abc7f0f6485e8f57",
+    "subject": "feat(toolbox): introduce toolbox feature with skills, MCP, and browser connection management",
+    "reason": "Full original diff and final implementation/caller/security review not yet completed. No coverage inferred from path overlap, ancestry, hashes or other commits.",
+    "diff_lines": 1786,
+    "diff": "diffs/fd016df98c23f220511bd195abc7f0f6485e8f57.diff",
+    "review_status": "PENDING_UNTIL_EXPLICIT_SEMANTIC_NOTE"
+  },
+  {
+    "index": 67,
+    "commit": "e2433b1293fa350d972902cd3676a1aa9a9c9aac",
+    "subject": "feat(lite): install and run skills on the host (#3661)",
+    "reason": "Full original diff and final implementation/caller/security review not yet completed. No coverage inferred from path overlap, ancestry, hashes or other commits.",
+    "diff_lines": 6688,
+    "diff": "diffs/e2433b1293fa350d972902cd3676a1aa9a9c9aac.diff",
+    "review_status": "PENDING_UNTIL_EXPLICIT_SEMANTIC_NOTE"
+  },
+  {
+    "index": 68,
+    "commit": "68fe9599cdb853eb1205499d44ed176613f875df",
+    "subject": "feat(gallery): add an image gallery tab with schema-driven filters (#3694)",
+    "reason": "Full original diff and final implementation/caller/security review not yet completed. No coverage inferred from path overlap, ancestry, hashes or other commits.",
+    "diff_lines": 8924,
+    "diff": "diffs/68fe9599cdb853eb1205499d44ed176613f875df.diff",
+    "review_status": "PENDING_UNTIL_EXPLICIT_SEMANTIC_NOTE"
+  },
+  {
+    "index": 73,
+    "commit": "a829d7cc9cc3ac96c3cd1bbd6210203966c97d56",
+    "subject": "feat(plugin): agent tools served by plugins, with result views (P2 batch 8) (#3733)",
+    "reason": "Full original diff and final implementation/caller/security review not yet completed. No coverage inferred from path overlap, ancestry, hashes or other commits.",
+    "diff_lines": 3308,
+    "diff": "diffs/a829d7cc9cc3ac96c3cd1bbd6210203966c97d56.diff",
+    "review_status": "PENDING_UNTIL_EXPLICIT_SEMANTIC_NOTE"
+  },
+  {
+    "index": 79,
+    "commit": "e18cf138a3e96edbb2cc3e706ceb89ae40e24e21",
+    "subject": "fix: remove GPL converter and bundle third-party license sources",
+    "reason": "Full original diff and final implementation/caller/security review not yet completed. No coverage inferred from path overlap, ancestry, hashes or other commits.",
+    "diff_lines": 6163,
+    "diff": "diffs/e18cf138a3e96edbb2cc3e706ceb89ae40e24e21.diff",
+    "review_status": "PENDING_UNTIL_EXPLICIT_SEMANTIC_NOTE"
+  },
+  {
+    "index": 82,
+    "commit": "9f57bbe4da2ed0591115bad878b43387424ae5b0",
+    "subject": "docs: date the v0.8.2 release and describe it in the READMEs",
+    "reason": "Full original diff and final implementation/caller/security review not yet completed. No coverage inferred from path overlap, ancestry, hashes or other commits.",
+    "diff_lines": 357,
+    "diff": "diffs/9f57bbe4da2ed0591115bad878b43387424ae5b0.diff",
+    "review_status": "PENDING_UNTIL_EXPLICIT_SEMANTIC_NOTE"
+  },
+  {
+    "index": 84,
+    "commit": "5d00985f720440f88c88ccdf8f65232175d885d5",
+    "subject": "docs: restructure the English and Chinese READMEs",
+    "reason": "Full original diff and final implementation/caller/security review not yet completed. No coverage inferred from path overlap, ancestry, hashes or other commits.",
+    "diff_lines": 1225,
+    "diff": "diffs/5d00985f720440f88c88ccdf8f65232175d885d5.diff",
+    "review_status": "PENDING_UNTIL_EXPLICIT_SEMANTIC_NOTE"
+  },
+  {
+    "index": 87,
+    "commit": "e896270c418c01d230c9c6d11f05d0148677892a",
+    "subject": "docs(readme): surface agent tools in the overview and condense feature tables (#3688)",
+    "reason": "Full original diff and final implementation/caller/security review not yet completed. No coverage inferred from path overlap, ancestry, hashes or other commits.",
+    "diff_lines": 1384,
+    "diff": "diffs/e896270c418c01d230c9c6d11f05d0148677892a.diff",
+    "review_status": "PENDING_UNTIL_EXPLICIT_SEMANTIC_NOTE"
+  }
+]

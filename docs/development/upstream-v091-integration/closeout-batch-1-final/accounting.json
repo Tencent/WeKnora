@@ -1,0 +1,11 @@
+{
+  "prior50_untouched": true,
+  "new_completed": 5,
+  "remaining_of40": 35,
+  "cumulative_batch": 55,
+  "decisions": {
+    "ALREADY_PRESENT": 5
+  },
+  "no_runtime_tests": true,
+  "no_servers": true
+}

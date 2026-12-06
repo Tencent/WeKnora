@@ -1,0 +1,554 @@
+{
+  "commits": {
+    "df7d871af08d1c85723108a8c8b3989e67b5a9ad": {
+      "decision": "ALREADY_PRESENT",
+      "module": "japanese-proofreading-chain",
+      "difference": "Read all 465 lines of the six-file original patch in two bounded ranges. Restores natural waiting/progress expressions in admin and embedded Japanese text, removes redundant wording, clarifies negative examples and shared-space actions, and restores selected prompt-template descriptions. All changed lines are labels/descriptions; keys, interpolation variables and executable prompt content are unchanged.",
+      "dependency_review": "Frozen Japanese bundle retains tagSearchPlaceholder=タグ名で絞り込み, preparingAnswer=回答を準備しています…, shared-scope withdrawal wording and groupWikiIssue=Wikiレビュー; embedded bundle retains natural progress strings and template metadata retains the progressive RAG/rewrite descriptions. Active i18n index imports ja-JP, TDesign App locale maps ja_JP, supported deployment/default/embed choices still enumerate it. Prior 6f0ed94a adds the locale and 071a87d5 proofreads it; this narrow follow-up does not independently certify those larger commits or their entire dictionary.",
+      "risk": "Source-only label/metadata review. No language UI rendering, locale-key test, model request or authorization test ran. Japanese text about permission actions does not itself enforce authorization. Human native-speaker editorial acceptance remains distinct.",
+      "reviewed_local_sha": "bb8431d9c906371b325e2e71038877036375663b",
+      "upstream_final_sha": "71c32af9273482e0dad013d0e3bea2f4d719516c",
+      "semantic_review": "REVIEWED",
+      "reviewed_upstream_paths": [
+        "config/prompt_templates/agent_system_prompt.yaml",
+        "config/prompt_templates/fallback.yaml",
+        "config/prompt_templates/rewrite.yaml",
+        "config/prompt_templates/system_prompt.yaml",
+        "frontend/src/i18n/embed.ts",
+        "frontend/src/i18n/locales/ja-JP.ts"
+      ],
+      "local_blobs": {
+        "config/prompt_templates/agent_system_prompt.yaml": "5c50314506218d5bbba8ca1b0a7770afe0a25a65",
+        "config/prompt_templates/rewrite.yaml": "b5f79dd75922bd2eea8a2950b983f5ab8bb08b70",
+        "frontend/src/App.vue": "f8151ff023f593551ebecbf9ebb2cae76434d633",
+        "frontend/src/i18n/embed.ts": "276e4222c2cc16db4080da5f1d3c9a79a184ea5a",
+        "frontend/src/i18n/index.ts": "da377fb00e92c6b57ad82bfb44aea609d7bc4fd1",
+        "frontend/src/i18n/locales/ja-JP.ts": "e1ab36981a5d7ad38096bbcab46c55df0473f188",
+        "frontend/src/i18n/resolveDefaultLocale.ts": "c6b98f8ad7d15656eb6e49872957b6c2e0fa90c0"
+      },
+      "upstream_final_blobs": {
+        "config/prompt_templates/agent_system_prompt.yaml": "da61b05b0c67568066630d7d26af73e35883d7a1",
+        "config/prompt_templates/fallback.yaml": "30f3ec8686d04f87700a933a2e47faf84956ade8",
+        "config/prompt_templates/rewrite.yaml": "b5f79dd75922bd2eea8a2950b983f5ab8bb08b70",
+        "config/prompt_templates/system_prompt.yaml": "a58739fc8c432da80a2e0d9fe6d67c1b63522917",
+        "frontend/src/i18n/embed.ts": "849c491e445009291b2c0f751bf9d48eea7a9269",
+        "frontend/src/i18n/locales/ja-JP.ts": "7681860cc8f6a8a69cd527cbf15016ed6823015e"
+      },
+      "evidence_document": "closeout-final-batch-1/module-report.md",
+      "validation": "SOURCE_SEMANTIC_ONLY;TESTS_NOT_RUN;BUSINESS_NOT_RUN;PRODUCTION_NOT_RUN",
+      "validation_evidence": [
+        "closeout-final-batch-1/diffs/df7d871af08d1c85723108a8c8b3989e67b5a9ad.diff",
+        "closeout-final-batch-1/coverage.json"
+      ],
+      "source_references": [
+        "frontend/src/i18n/locales/ja-JP.ts:646",
+        "frontend/src/i18n/locales/ja-JP.ts:3983",
+        "frontend/src/i18n/locales/ja-JP.ts:5912",
+        "frontend/src/i18n/locales/ja-JP.ts:6589",
+        "frontend/src/i18n/embed.ts:700",
+        "frontend/src/i18n/index.ts:6",
+        "frontend/src/i18n/resolveDefaultLocale.ts:1",
+        "frontend/src/App.vue:29",
+        "config/prompt_templates/agent_system_prompt.yaml:41",
+        "config/prompt_templates/rewrite.yaml:190"
+      ],
+      "source_evidence": [
+        {
+          "path": "config/prompt_templates/agent_system_prompt.yaml",
+          "covered_changed_paths": [
+            "config/prompt_templates/agent_system_prompt.yaml",
+            "config/prompt_templates/fallback.yaml",
+            "config/prompt_templates/rewrite.yaml",
+            "config/prompt_templates/system_prompt.yaml",
+            "frontend/src/i18n/embed.ts",
+            "frontend/src/i18n/locales/ja-JP.ts"
+          ],
+          "functions": [],
+          "non_function_evidence": "Complete original patch and module/caller chain recorded explicitly; no invented symbol coverage. Frozen Japanese bundle retains tagSearchPlaceholder=タグ名で絞り込み, preparingAnswer=回答を準備しています…, shared-scope withdrawal wording and groupWikiIssue=Wikiレビュー; embedded bundle retains natural progress strings and template metadata retains the progressive RAG/rewrite descriptions. Active i18n index imports ja-JP, TDesign App locale maps ja_JP, supported deployment/default/embed choices still enumerate it. Prior 6f0ed94a adds the locale and 071a87d5 proofreads it; this narrow follow-up does not independently certify those larger commits or their entire dictionary.",
+          "upstream_final_behavior": "Read all 465 lines of the six-file original patch in two bounded ranges. Restores natural waiting/progress expressions in admin and embedded Japanese text, removes redundant wording, clarifies negative examples and shared-space actions, and restores selected prompt-template descriptions. All changed lines are labels/descriptions; keys, interpolation variables and executable prompt content are unchanged.",
+          "local_behavior": "Read all 465 lines of the six-file original patch in two bounded ranges. Restores natural waiting/progress expressions in admin and embedded Japanese text, removes redundant wording, clarifies negative examples and shared-space actions, and restores selected prompt-template descriptions. All changed lines are labels/descriptions; keys, interpolation variables and executable prompt content are unchanged."
+        }
+      ],
+      "read_ranges": [
+        "diff:1..235",
+        "diff:236..465"
+      ],
+      "repair_chain": [
+        "6f0ed94a47c587a98ff363ca3f5f3042ae8f4bd6",
+        "071a87d5f767cf9223f417745cd72cd0d7ce51f0",
+        "df7d871af08d1c85723108a8c8b3989e67b5a9ad"
+      ],
+      "diff_sha256": "78013d0242e202d9bfec464b71cb13202723d17487f3a16d6873b997c4aff59c"
+    },
+    "081851c6b8802225ae968ba67d8de444e258c67b": {
+      "decision": "ALREADY_PRESENT",
+      "module": "browser-human-handoff-resume",
+      "difference": "Read all 727 lines of the seventeen-file original diff, including real-extension fixture instructions and all human/shared task tests. Human-only request_help/tab_borrow receives a five-minute wait plus fifteen-second transport allowance. Help prompt is rendered as text, timed-out/canceled/disabled help pauses the task, gateway consumes window interrupts once, and resume keeps the original task instead of automatically replaying an interrupted action.",
+      "dependency_review": "Frozen agent tool timeout still parses local_browser method and propagates HumanStepTimeout; human.go and both signed cluster RPC directions share the budget. Manager.Call serializes automation, rechecks exact selected target, connection/expiry, paused/stopping/epoch after gate acquisition, ignores model-supplied session/browser IDs and tracks cancellable calls. Later final code strengthens human semantics by dropping completion_criteria and passing tab_borrow its actual confirmation_timeout_ms field. observe handles only a matching device task ID; pauseTask increments epoch and cancels in-flight calls. Request_help succeeds without pause only for continued/completed; recovery hints distinguish connected-paused from offline and explicitly reject replay. Handler's session path requires GetOwnedSession, and scope derives authenticated tenant/user. Final UI uses interpolated help text/aria-live handoff rather than raw HTML and preserves browser-controlled approval for tab borrowing.",
+      "risk": "Source review only. No extension, human confirmation, cluster RPC, browser permission or timeout/race test was executed. BrowserSkill external behavior remains outside repository-source proof. Observe-before-action/replay avoidance in prompt is guidance; server pause/epoch fences are the enforceable boundary. This does not certify the much larger initial local-browser integration or every native permission method.",
+      "reviewed_local_sha": "bb8431d9c906371b325e2e71038877036375663b",
+      "upstream_final_sha": "71c32af9273482e0dad013d0e3bea2f4d719516c",
+      "semantic_review": "REVIEWED",
+      "reviewed_upstream_paths": [
+        "docs/browser-skill-integration.md",
+        "frontend/src/i18n/locales/en-US.ts",
+        "frontend/src/i18n/locales/zh-CN.ts",
+        "frontend/src/views/chat/components/BrowserTaskPreview.vue",
+        "internal/agent/act.go",
+        "internal/agent/const.go",
+        "internal/agent/const_test.go",
+        "internal/agent/tools/browserskill_prompt.go",
+        "internal/agent/tools/browserskill_result.go",
+        "internal/agent/tools/browserskill_result_test.go",
+        "internal/browserskill/cluster.go",
+        "internal/browserskill/extension_test.go",
+        "internal/browserskill/human.go",
+        "internal/browserskill/human_test.go",
+        "internal/browserskill/manager.go",
+        "internal/browserskill/shared_test.go",
+        "scripts/test_browserskill_extension.mjs"
+      ],
+      "local_blobs": {
+        "frontend/src/views/chat/components/BrowserTaskPreview.vue": "1a60144c96f270decee382d3237b7456fa8d812c",
+        "internal/agent/const.go": "fb6104df1c635f90910271cf0970d2b3615d347f",
+        "internal/agent/tools/browserskill_result.go": "6894a0e12dd28ec1ce9a209162ef051bc6095793",
+        "internal/browserskill/cluster.go": "a87c41c7f3b33bd2a8709420ef2c998bd2246d7b",
+        "internal/browserskill/human.go": "5bab12fa2ebdf3a3ea988585b090707b56882375",
+        "internal/browserskill/manager.go": "0d5fd272fa1d1b0fe4ddf300a52d40354573315b",
+        "internal/handler/session/browserskill.go": "95371d4bc5238e81e840dda512d17dba09961e44"
+      },
+      "upstream_final_blobs": {
+        "docs/browser-skill-integration.md": null,
+        "frontend/src/i18n/locales/en-US.ts": "b0a2d26ed926d85294b63c222ee6fecce531076f",
+        "frontend/src/i18n/locales/zh-CN.ts": "6f96b53f68d6d4dffdf95faa3ab0d649b6f08ecf",
+        "frontend/src/views/chat/components/BrowserTaskPreview.vue": "1a60144c96f270decee382d3237b7456fa8d812c",
+        "internal/agent/act.go": "fad85324c61fe3ccf98d5703f5fe23d1cabbcb2e",
+        "internal/agent/const.go": "9a64ae0a4710c1b1da97368a87feefd3b97eace0",
+        "internal/agent/const_test.go": "dc7a107c584b43eb7cdd2b43852aad4ec8d84610",
+        "internal/agent/tools/browserskill_prompt.go": "21eaf31c002d964d6e4434002220e479115f82b7",
+        "internal/agent/tools/browserskill_result.go": "55239d4d85b9af356df236e2578dc0c30923e452",
+        "internal/agent/tools/browserskill_result_test.go": "34e1f85771a19de793ebf1ce988a93cc4b3ede21",
+        "internal/browserskill/cluster.go": "a87c41c7f3b33bd2a8709420ef2c998bd2246d7b",
+        "internal/browserskill/extension_test.go": "6e5f94190c173c308fe99edd6be5e0c8caa721b2",
+        "internal/browserskill/human.go": "5bab12fa2ebdf3a3ea988585b090707b56882375",
+        "internal/browserskill/human_test.go": "a6f0191904f827e3183d0e6ca29bccd07e321319",
+        "internal/browserskill/manager.go": "35aadc74ea26d886f3613f6b9efa889177daa8fb",
+        "internal/browserskill/shared_test.go": "61d4d6ce686d44e55ebca79331c0266f31369988",
+        "scripts/test_browserskill_extension.mjs": "ed841a1d39cd888becf5a8e6fe6d12dd72c89d6a"
+      },
+      "evidence_document": "closeout-final-batch-1/module-report.md",
+      "validation": "SOURCE_SEMANTIC_ONLY;TESTS_NOT_RUN;BUSINESS_NOT_RUN;PRODUCTION_NOT_RUN",
+      "validation_evidence": [
+        "closeout-final-batch-1/diffs/081851c6b8802225ae968ba67d8de444e258c67b.diff",
+        "closeout-final-batch-1/coverage.json"
+      ],
+      "source_references": [
+        "internal/agent/const.go:84",
+        "internal/browserskill/human.go:9",
+        "internal/browserskill/cluster.go:123",
+        "internal/browserskill/manager.go:634",
+        "internal/browserskill/manager.go:667",
+        "internal/browserskill/manager.go:852",
+        "internal/browserskill/manager.go:931",
+        "internal/browserskill/manager.go:973",
+        "internal/browserskill/manager.go:1052",
+        "internal/browserskill/manager.go:1070",
+        "internal/agent/tools/browserskill_result.go:57",
+        "internal/handler/session/browserskill.go:127",
+        "internal/handler/session/browserskill.go:140",
+        "frontend/src/views/chat/components/BrowserTaskPreview.vue:19"
+      ],
+      "source_evidence": [
+        {
+          "path": "docs/browser-skill-integration.md",
+          "covered_changed_paths": [
+            "docs/browser-skill-integration.md",
+            "frontend/src/i18n/locales/en-US.ts",
+            "frontend/src/i18n/locales/zh-CN.ts",
+            "frontend/src/views/chat/components/BrowserTaskPreview.vue",
+            "internal/agent/act.go",
+            "internal/agent/const.go",
+            "internal/agent/const_test.go",
+            "internal/agent/tools/browserskill_prompt.go",
+            "internal/agent/tools/browserskill_result.go",
+            "internal/agent/tools/browserskill_result_test.go",
+            "internal/browserskill/cluster.go",
+            "internal/browserskill/extension_test.go",
+            "internal/browserskill/human.go",
+            "internal/browserskill/human_test.go",
+            "internal/browserskill/manager.go",
+            "internal/browserskill/shared_test.go",
+            "scripts/test_browserskill_extension.mjs"
+          ],
+          "functions": [],
+          "non_function_evidence": "Complete original patch and module/caller chain recorded explicitly; no invented symbol coverage. Frozen agent tool timeout still parses local_browser method and propagates HumanStepTimeout; human.go and both signed cluster RPC directions share the budget. Manager.Call serializes automation, rechecks exact selected target, connection/expiry, paused/stopping/epoch after gate acquisition, ignores model-supplied session/browser IDs and tracks cancellable calls. Later final code strengthens human semantics by dropping completion_criteria and passing tab_borrow its actual confirmation_timeout_ms field. observe handles only a matching device task ID; pauseTask increments epoch and cancels in-flight calls. Request_help succeeds without pause only for continued/completed; recovery hints distinguish connected-paused from offline and explicitly reject replay. Handler's session path requires GetOwnedSession, and scope derives authenticated tenant/user. Final UI uses interpolated help text/aria-live handoff rather than raw HTML and preserves browser-controlled approval for tab borrowing.",
+          "upstream_final_behavior": "Read all 727 lines of the seventeen-file original diff, including real-extension fixture instructions and all human/shared task tests. Human-only request_help/tab_borrow receives a five-minute wait plus fifteen-second transport allowance. Help prompt is rendered as text, timed-out/canceled/disabled help pauses the task, gateway consumes window interrupts once, and resume keeps the original task instead of automatically replaying an interrupted action.",
+          "local_behavior": "Read all 727 lines of the seventeen-file original diff, including real-extension fixture instructions and all human/shared task tests. Human-only request_help/tab_borrow receives a five-minute wait plus fifteen-second transport allowance. Help prompt is rendered as text, timed-out/canceled/disabled help pauses the task, gateway consumes window interrupts once, and resume keeps the original task instead of automatically replaying an interrupted action."
+        }
+      ],
+      "read_ranges": [
+        "diff:1..245",
+        "diff:246..490",
+        "diff:491..727"
+      ],
+      "repair_chain": [
+        "7e53c3167164d68cfb6c2e897ddd3e755b4b5a45",
+        "081851c6b8802225ae968ba67d8de444e258c67b",
+        "3910cfb1172bc5c170d9f888fe223a43246490d4"
+      ],
+      "diff_sha256": "fb313dc3a3ba351e684bd99434598c9d03ca1a1ed70f49a9fa2543e9118c7284"
+    },
+    "462999ec3f5c1467ef0ccf5cf8c422393f40a0e6": {
+      "decision": "ALREADY_PRESENT",
+      "module": "browser-preview-picture-in-picture",
+      "difference": "Read all 652 original diff lines across ten files, including the entire 170-line opt-in real-window fixture and 142-line Vue composable tests. A single preview tree Teleports into Document Picture-in-Picture, copying styles/theme and using the same task controls; closing PiP returns it to the page without ending the browser task. Secure top-level feature detection and rejected-open fallback preserve the in-page preview.",
+      "dependency_review": "Frozen useDocumentPictureInPicture retains single-flight open, generation/disposed/selection checks for late windows, pagehide identity check, theme observer teardown and close-on-unmount/selection loss. BrowserTaskPreview creates PiP from its current selected state, disables dragging while teleported, catches opening errors, and keeps background polling active only when PiP exists; timers are scheduled and canceled in the correct window. Preview frames are accepted only as png/jpeg data images with alive/revision fencing. Controls still call the same authenticated session endpoint. Parent chat keys BrowserTaskPreview by session_id, making a conversation switch unmount the old window. Settings navigation changed later from drawer open to toolbox route while retaining PiP close first.",
+      "risk": "No browser, PiP window, UI rendering or fixture test ran. Hidden-tab support in the supplied fixture partly forces document.hidden, so its source is not proof every browser keeps background polling timely. Style copying may fail and fall back if browser APIs reject; it copies application CSS/theme, not credentials or a grant. PiP does not run independently after its opener closes and adds no new backend access authority.",
+      "reviewed_local_sha": "bb8431d9c906371b325e2e71038877036375663b",
+      "upstream_final_sha": "71c32af9273482e0dad013d0e3bea2f4d719516c",
+      "semantic_review": "REVIEWED",
+      "reviewed_upstream_paths": [
+        "docs/browser-skill-integration.md",
+        "frontend/scripts/verify-browser-preview-pip.mjs",
+        "frontend/src/composables/useDocumentPictureInPicture.test.ts",
+        "frontend/src/composables/useDocumentPictureInPicture.ts",
+        "frontend/src/i18n/locales/en-US.ts",
+        "frontend/src/i18n/locales/ja-JP.ts",
+        "frontend/src/i18n/locales/ko-KR.ts",
+        "frontend/src/i18n/locales/ru-RU.ts",
+        "frontend/src/i18n/locales/zh-CN.ts",
+        "frontend/src/views/chat/components/BrowserTaskPreview.vue"
+      ],
+      "local_blobs": {
+        "frontend/src/composables/useDocumentPictureInPicture.ts": "5103b60e732d4e01521006af07159638b3a21cd1",
+        "frontend/src/composables/useFloatingPreviewDrag.ts": "14fba1c1d97c585477ccaa35f3e845c63146d135",
+        "frontend/src/views/chat/components/BrowserTaskPreview.vue": "1a60144c96f270decee382d3237b7456fa8d812c",
+        "frontend/src/views/chat/index.vue": "75092a92dfcb29c2d0bf9fc8cf4159f7f883ef90"
+      },
+      "upstream_final_blobs": {
+        "docs/browser-skill-integration.md": null,
+        "frontend/scripts/verify-browser-preview-pip.mjs": "53b93c59b3dc4973ec1f3c397cb130ded6b33692",
+        "frontend/src/composables/useDocumentPictureInPicture.test.ts": "c05472c42b33c339912e5df62495871d089db503",
+        "frontend/src/composables/useDocumentPictureInPicture.ts": "5103b60e732d4e01521006af07159638b3a21cd1",
+        "frontend/src/i18n/locales/en-US.ts": "b0a2d26ed926d85294b63c222ee6fecce531076f",
+        "frontend/src/i18n/locales/ja-JP.ts": "7681860cc8f6a8a69cd527cbf15016ed6823015e",
+        "frontend/src/i18n/locales/ko-KR.ts": "50e6b20c948011209b4811292d1bcc7cda8bad09",
+        "frontend/src/i18n/locales/ru-RU.ts": "38d5b031682ae0b20db76337c9f5ee9ce1335876",
+        "frontend/src/i18n/locales/zh-CN.ts": "6f96b53f68d6d4dffdf95faa3ab0d649b6f08ecf",
+        "frontend/src/views/chat/components/BrowserTaskPreview.vue": "1a60144c96f270decee382d3237b7456fa8d812c"
+      },
+      "evidence_document": "closeout-final-batch-1/module-report.md",
+      "validation": "SOURCE_SEMANTIC_ONLY;TESTS_NOT_RUN;BUSINESS_NOT_RUN;PRODUCTION_NOT_RUN",
+      "validation_evidence": [
+        "closeout-final-batch-1/diffs/462999ec3f5c1467ef0ccf5cf8c422393f40a0e6.diff",
+        "closeout-final-batch-1/coverage.json"
+      ],
+      "source_references": [
+        "frontend/src/composables/useDocumentPictureInPicture.ts:8",
+        "frontend/src/composables/useDocumentPictureInPicture.ts:19",
+        "frontend/src/composables/useDocumentPictureInPicture.ts:31",
+        "frontend/src/composables/useDocumentPictureInPicture.ts:63",
+        "frontend/src/composables/useDocumentPictureInPicture.ts:69",
+        "frontend/src/views/chat/components/BrowserTaskPreview.vue:89",
+        "frontend/src/views/chat/components/BrowserTaskPreview.vue:111",
+        "frontend/src/views/chat/components/BrowserTaskPreview.vue:118",
+        "frontend/src/views/chat/components/BrowserTaskPreview.vue:140",
+        "frontend/src/views/chat/index.vue:177",
+        "frontend/src/composables/useFloatingPreviewDrag.ts:61"
+      ],
+      "source_evidence": [
+        {
+          "path": "docs/browser-skill-integration.md",
+          "covered_changed_paths": [
+            "docs/browser-skill-integration.md",
+            "frontend/scripts/verify-browser-preview-pip.mjs",
+            "frontend/src/composables/useDocumentPictureInPicture.test.ts",
+            "frontend/src/composables/useDocumentPictureInPicture.ts",
+            "frontend/src/i18n/locales/en-US.ts",
+            "frontend/src/i18n/locales/ja-JP.ts",
+            "frontend/src/i18n/locales/ko-KR.ts",
+            "frontend/src/i18n/locales/ru-RU.ts",
+            "frontend/src/i18n/locales/zh-CN.ts",
+            "frontend/src/views/chat/components/BrowserTaskPreview.vue"
+          ],
+          "functions": [],
+          "non_function_evidence": "Complete original patch and module/caller chain recorded explicitly; no invented symbol coverage. Frozen useDocumentPictureInPicture retains single-flight open, generation/disposed/selection checks for late windows, pagehide identity check, theme observer teardown and close-on-unmount/selection loss. BrowserTaskPreview creates PiP from its current selected state, disables dragging while teleported, catches opening errors, and keeps background polling active only when PiP exists; timers are scheduled and canceled in the correct window. Preview frames are accepted only as png/jpeg data images with alive/revision fencing. Controls still call the same authenticated session endpoint. Parent chat keys BrowserTaskPreview by session_id, making a conversation switch unmount the old window. Settings navigation changed later from drawer open to toolbox route while retaining PiP close first.",
+          "upstream_final_behavior": "Read all 652 original diff lines across ten files, including the entire 170-line opt-in real-window fixture and 142-line Vue composable tests. A single preview tree Teleports into Document Picture-in-Picture, copying styles/theme and using the same task controls; closing PiP returns it to the page without ending the browser task. Secure top-level feature detection and rejected-open fallback preserve the in-page preview.",
+          "local_behavior": "Read all 652 original diff lines across ten files, including the entire 170-line opt-in real-window fixture and 142-line Vue composable tests. A single preview tree Teleports into Document Picture-in-Picture, copying styles/theme and using the same task controls; closing PiP returns it to the page without ending the browser task. Secure top-level feature detection and rejected-open fallback preserve the in-page preview."
+        }
+      ],
+      "read_ranges": [
+        "diff:1..230",
+        "diff:231..460",
+        "diff:461..652",
+        "diff:554..618 re-read untruncated"
+      ],
+      "repair_chain": [
+        "462999ec3f5c1467ef0ccf5cf8c422393f40a0e6"
+      ],
+      "diff_sha256": "f554033137d31f9f96a1216feb5caa4ab24b6d7c8906e90f195f5a240b1ef825"
+    },
+    "56d075e213da57e6194d392907717e0eb7fe1f5b": {
+      "decision": "ALREADY_PRESENT",
+      "module": "shared-agent-pinned-sandbox-owner",
+      "difference": "Read all 1727 lines of the original twenty-six-path patch, including every test and four migration files. Carries SandboxPin(ConfigID,TenantID) as a single persistent address through chat, terminal/desktop attach/provision, artifact lookup, teardown, fork state and snapshot reaping. Zero owner falls back for old rows; config identity and owner claim are written together, concurrent first writers adopt the winning pair, and failed/disabled/default resolution cannot attest a legacy owner.",
+      "dependency_review": "Frozen SessionSandboxPinner retains typed Read/Pin/Clear, conditional first-writer update and nonzero named-backend proof before recordOwner; later Lite host paths deliberately return zero pin and do not turn a web empty config into host execution. Named config resolution rejects missing tenant/config instead of substituting a default. terminalProvisionPin uses resolveAgent: own agent first unless explicit source selector, then GetSharedAgentForTenant using current role; a denied explicit shared selector does not fall back to an identically named own agent. Terminal/desktop ticket endpoints call GetOwnedSession and bind user/tenant/session/token; persisted pins guide backend lookup rather than substitute these owner checks. Artifact and teardown use pin.TenantOr, fork copies owner and leases use SandboxConfigOwner. Final migrations were renumbered PostgreSQL108 to3016 and SQLite27 to3014; PostgreSQL backfill joins actual live config row rather than recent message and SQLite adds only the column.",
+      "risk": "Source-only review. No PostgreSQL/SQLite migration, remote sandbox, billing, terminal/WebSocket, race or revoked-share runtime test ran. Legacy owner recording is best effort and its low-level row operations rely on trusted internal callers having performed session ownership checks. Pins are location hints, not proof that a sandbox still exists or that every subsequent external operation remains authorized; full sandbox lifecycle/revocation is outside this narrow owner-address fix.",
+      "reviewed_local_sha": "bb8431d9c906371b325e2e71038877036375663b",
+      "upstream_final_sha": "71c32af9273482e0dad013d0e3bea2f4d719516c",
+      "semantic_review": "REVIEWED",
+      "reviewed_upstream_paths": [
+        "internal/application/service/agent_service.go",
+        "internal/application/service/artifact_collector.go",
+        "internal/application/service/fork_snapshot_reaper.go",
+        "internal/application/service/pinned_session_sandbox.go",
+        "internal/application/service/pinned_session_sandbox_test.go",
+        "internal/application/service/sandbox_desktop_service.go",
+        "internal/application/service/sandbox_terminal_service.go",
+        "internal/application/service/sandbox_terminal_service_test.go",
+        "internal/application/service/session.go",
+        "internal/application/service/session_fork.go",
+        "internal/application/service/session_sandbox_entry_test.go",
+        "internal/application/service/session_sandbox_pin.go",
+        "internal/application/service/session_sandbox_pin_test.go",
+        "internal/application/service/shared_agent_sandbox_tenant_test.go",
+        "internal/application/service/tenant_skill_effective.go",
+        "internal/application/service/tenant_skill_effective_test.go",
+        "internal/database/migration_sqlite_versioned_schema_test.go",
+        "internal/handler/session/resolve_agent_test.go",
+        "internal/handler/session/sandbox_desktop_ws.go",
+        "internal/handler/session/sandbox_desktop_ws_test.go",
+        "internal/handler/session/sandbox_terminal_ws.go",
+        "internal/types/session.go",
+        "migrations/sqlite/000027_session_sandbox_config_tenant.down.sql",
+        "migrations/sqlite/000027_session_sandbox_config_tenant.up.sql",
+        "migrations/versioned/000108_session_sandbox_config_tenant.down.sql",
+        "migrations/versioned/000108_session_sandbox_config_tenant.up.sql"
+      ],
+      "local_blobs": {
+        "internal/application/service/artifact_collector.go": "765f3ecf8e7a47236acb4ee49c5ec1548385676c",
+        "internal/application/service/fork_snapshot_reaper.go": "ce394fc22329b9ba52cefaf20d0e1acd02f61697",
+        "internal/application/service/pinned_session_sandbox.go": "eb3a807f788e0b81dd8cb87c98895fda52d537c3",
+        "internal/application/service/session.go": "6e4c1886e3b69ab20b1fa99b59fcf3364f5e0df8",
+        "internal/application/service/session_fork.go": "b92ac4287e6cd578f040d089260a0daae1feae8a",
+        "internal/application/service/session_sandbox_pin.go": "969597191f2afad368e2e725b8e6a68a79136d0f",
+        "internal/application/service/tenant_sandbox_resolve.go": "a6e4cc3ea0b400274864e83589ac8ad66416aa3c",
+        "internal/application/service/tenant_skill_effective.go": "267cba7b80995e8de759e00daf2cd81fbc9f3495",
+        "internal/handler/session/qa.go": "8ccd3353c44367c75af4fa76202fe7deb1852c1b",
+        "internal/handler/session/sandbox_desktop_ws.go": "72af0b00534e8edce47ab03dfc4882b84b074d1c",
+        "internal/handler/session/sandbox_terminal_ws.go": "a3458890f238526a7432f74679d77945dc557d23",
+        "internal/types/session.go": "5fa85fb4f183a7bdc75c91c0aaee08459e8bfcf6",
+        "migrations/sqlite/003014_session_sandbox_config_tenant.up.sql": "b9da0bb3d06f684a1612ad483c2ebe4ae0801f52",
+        "migrations/versioned/003016_session_sandbox_config_tenant.up.sql": "a95ce36fd62d3a11b2ba4847d742097306e45bd2"
+      },
+      "upstream_final_blobs": {
+        "internal/application/service/agent_service.go": "1680c917a5bed872140b0c12ef2381a5e250292a",
+        "internal/application/service/artifact_collector.go": "765f3ecf8e7a47236acb4ee49c5ec1548385676c",
+        "internal/application/service/fork_snapshot_reaper.go": "ce394fc22329b9ba52cefaf20d0e1acd02f61697",
+        "internal/application/service/pinned_session_sandbox.go": "af03a4a126bbd3d5a4ad7619e641caa11a83941d",
+        "internal/application/service/pinned_session_sandbox_test.go": "920ef0f20ae4631dbb4fa8fe562dd3a5c272140b",
+        "internal/application/service/sandbox_desktop_service.go": "3d0a4d1c0896982d8cf44bf8ca71601540e23298",
+        "internal/application/service/sandbox_terminal_service.go": "27cae4d63ccda64f240a162e3100cecc75307995",
+        "internal/application/service/sandbox_terminal_service_test.go": "f2f20a026e7515d616a766ad4369760bfe54f841",
+        "internal/application/service/session.go": "bb13665c5579f5c85b09682f80f39f43c239185a",
+        "internal/application/service/session_fork.go": "a2c385213ae37aa5dac635d873e72baf554863f1",
+        "internal/application/service/session_sandbox_entry_test.go": "ff369cdfeb9a267dc5849728843d813c689b7119",
+        "internal/application/service/session_sandbox_pin.go": "80cb3b44fd834f477cbdc7d097fe36e79335eda5",
+        "internal/application/service/session_sandbox_pin_test.go": "22e89346692609c58e4a6931f79750e56331f95b",
+        "internal/application/service/shared_agent_sandbox_tenant_test.go": "e9571983573c6dc5eb3942d2d9f7fcbf80330d62",
+        "internal/application/service/tenant_skill_effective.go": "399ddaa6109e30aca7f6553166e2587ce8cb4f7a",
+        "internal/application/service/tenant_skill_effective_test.go": "db968355ee639b80667a7be502403e12334b4d61",
+        "internal/database/migration_sqlite_versioned_schema_test.go": "921a4b3149e955420cebbd8f3b59443baa0b7d41",
+        "internal/handler/session/resolve_agent_test.go": "6f01006a3a8f00de2680075b18096762062beb27",
+        "internal/handler/session/sandbox_desktop_ws.go": "6b467f7a5bd4b62ccd5726e54020ed91d6d60362",
+        "internal/handler/session/sandbox_desktop_ws_test.go": "e4ae33772990814bcc3cedfc935c54c6c8b4387c",
+        "internal/handler/session/sandbox_terminal_ws.go": "8bd7b212018a6bca045192f73e4dfdc46fc40238",
+        "internal/types/session.go": "ff906d78c4ad3461c0e3cf50e9f77935cde57cac",
+        "migrations/sqlite/000027_session_sandbox_config_tenant.down.sql": "2c7d9c492008400926923e2953ab51090a0d3c21",
+        "migrations/sqlite/000027_session_sandbox_config_tenant.up.sql": "b9da0bb3d06f684a1612ad483c2ebe4ae0801f52",
+        "migrations/versioned/000108_session_sandbox_config_tenant.down.sql": "8ca9382dd49a5c789f01dcf8ed4e282c57a8e416",
+        "migrations/versioned/000108_session_sandbox_config_tenant.up.sql": "a95ce36fd62d3a11b2ba4847d742097306e45bd2"
+      },
+      "evidence_document": "closeout-final-batch-1/module-report.md",
+      "validation": "SOURCE_SEMANTIC_ONLY;TESTS_NOT_RUN;BUSINESS_NOT_RUN;PRODUCTION_NOT_RUN",
+      "validation_evidence": [
+        "closeout-final-batch-1/diffs/56d075e213da57e6194d392907717e0eb7fe1f5b.diff",
+        "closeout-final-batch-1/coverage.json"
+      ],
+      "source_references": [
+        "internal/application/service/session_sandbox_pin.go:97",
+        "internal/application/service/session_sandbox_pin.go:143",
+        "internal/application/service/session_sandbox_pin.go:200",
+        "internal/application/service/session_sandbox_pin.go:222",
+        "internal/application/service/tenant_sandbox_resolve.go:162",
+        "internal/application/service/pinned_session_sandbox.go:59",
+        "internal/application/service/artifact_collector.go:187",
+        "internal/application/service/session.go:270",
+        "internal/application/service/session.go:746",
+        "internal/application/service/session_fork.go:267",
+        "internal/application/service/fork_snapshot_reaper.go:213",
+        "internal/application/service/tenant_skill_effective.go:57",
+        "internal/handler/session/qa.go:612",
+        "internal/handler/session/sandbox_terminal_ws.go:275",
+        "internal/handler/session/sandbox_terminal_ws.go:348",
+        "internal/handler/session/sandbox_desktop_ws.go:98",
+        "internal/types/session.go:192",
+        "migrations/versioned/003016_session_sandbox_config_tenant.up.sql:1",
+        "migrations/sqlite/003014_session_sandbox_config_tenant.up.sql:1"
+      ],
+      "source_evidence": [
+        {
+          "path": "internal/application/service/agent_service.go",
+          "covered_changed_paths": [
+            "internal/application/service/agent_service.go",
+            "internal/application/service/artifact_collector.go",
+            "internal/application/service/fork_snapshot_reaper.go",
+            "internal/application/service/pinned_session_sandbox.go",
+            "internal/application/service/pinned_session_sandbox_test.go",
+            "internal/application/service/sandbox_desktop_service.go",
+            "internal/application/service/sandbox_terminal_service.go",
+            "internal/application/service/sandbox_terminal_service_test.go",
+            "internal/application/service/session.go",
+            "internal/application/service/session_fork.go",
+            "internal/application/service/session_sandbox_entry_test.go",
+            "internal/application/service/session_sandbox_pin.go",
+            "internal/application/service/session_sandbox_pin_test.go",
+            "internal/application/service/shared_agent_sandbox_tenant_test.go",
+            "internal/application/service/tenant_skill_effective.go",
+            "internal/application/service/tenant_skill_effective_test.go",
+            "internal/database/migration_sqlite_versioned_schema_test.go",
+            "internal/handler/session/resolve_agent_test.go",
+            "internal/handler/session/sandbox_desktop_ws.go",
+            "internal/handler/session/sandbox_desktop_ws_test.go",
+            "internal/handler/session/sandbox_terminal_ws.go",
+            "internal/types/session.go",
+            "migrations/sqlite/000027_session_sandbox_config_tenant.down.sql",
+            "migrations/sqlite/000027_session_sandbox_config_tenant.up.sql",
+            "migrations/versioned/000108_session_sandbox_config_tenant.down.sql",
+            "migrations/versioned/000108_session_sandbox_config_tenant.up.sql"
+          ],
+          "functions": [],
+          "non_function_evidence": "Complete original patch and module/caller chain recorded explicitly; no invented symbol coverage. Frozen SessionSandboxPinner retains typed Read/Pin/Clear, conditional first-writer update and nonzero named-backend proof before recordOwner; later Lite host paths deliberately return zero pin and do not turn a web empty config into host execution. Named config resolution rejects missing tenant/config instead of substituting a default. terminalProvisionPin uses resolveAgent: own agent first unless explicit source selector, then GetSharedAgentForTenant using current role; a denied explicit shared selector does not fall back to an identically named own agent. Terminal/desktop ticket endpoints call GetOwnedSession and bind user/tenant/session/token; persisted pins guide backend lookup rather than substitute these owner checks. Artifact and teardown use pin.TenantOr, fork copies owner and leases use SandboxConfigOwner. Final migrations were renumbered PostgreSQL108 to3016 and SQLite27 to3014; PostgreSQL backfill joins actual live config row rather than recent message and SQLite adds only the column.",
+          "upstream_final_behavior": "Read all 1727 lines of the original twenty-six-path patch, including every test and four migration files. Carries SandboxPin(ConfigID,TenantID) as a single persistent address through chat, terminal/desktop attach/provision, artifact lookup, teardown, fork state and snapshot reaping. Zero owner falls back for old rows; config identity and owner claim are written together, concurrent first writers adopt the winning pair, and failed/disabled/default resolution cannot attest a legacy owner.",
+          "local_behavior": "Read all 1727 lines of the original twenty-six-path patch, including every test and four migration files. Carries SandboxPin(ConfigID,TenantID) as a single persistent address through chat, terminal/desktop attach/provision, artifact lookup, teardown, fork state and snapshot reaping. Zero owner falls back for old rows; config identity and owner claim are written together, concurrent first writers adopt the winning pair, and failed/disabled/default resolution cannot attest a legacy owner."
+        }
+      ],
+      "read_ranges": [
+        "diff:1..245",
+        "diff:246..490",
+        "diff:491..735",
+        "diff:736..980",
+        "diff:981..1225",
+        "diff:1226..1470",
+        "diff:1471..1727"
+      ],
+      "repair_chain": [
+        "56d075e213da57e6194d392907717e0eb7fe1f5b"
+      ],
+      "diff_sha256": "32c2a0302f79584b0c587df7a699f098d7da82f7a2fd68afb67c580a8806b137"
+    },
+    "1fa915d712288902da7841dc8ff355a56e37a013": {
+      "decision": "ALREADY_PRESENT",
+      "module": "browser-release-version-chain",
+      "difference": "Read the complete 593-line, fourteen-path original patch in three bounded ranges. Moves the extension and daemon together to official pinned 0.3.1 source, updates Docker/default paths, adds Chrome/Edge store links and five-language install/version guidance, and renders an outdated-extension warning only for a connected device reporting a lower version.",
+      "dependency_review": "Frozen BrowserConnectionSettings retains MIN_EXTENSION_VERSION, store allowlisted constant URLs with noopener noreferrer, numeric three-part version comparison and connected-state warning. Its refresh uses authenticated request utilities, AbortController/alive/revision guards and applies the connection store; labels confer no device authority. build_browserskill.sh independently reads extension/daemon pins, requires them equal, checks target matches host, builds extension from frozen pnpm lock and daemon from locked Cargo source, copies upstream license and atomically replaces daemon binary. Frozen release JSON pins both to da6bf4eed2dd7256567e152df8c903c87f6598c3. This source audit accepts the version wiring, not remote store/extension implementation claims.",
+      "risk": "No extension download/build, browser pairing, store verification or network request occurred. Version comparison is advisory UI rather than a server authorization gate and is not strict semver validation. The actual external source at the pinned commit was not audited here. Earlier downstream patch removal and initial browser task features remain distinct pending records.",
+      "reviewed_local_sha": "bb8431d9c906371b325e2e71038877036375663b",
+      "upstream_final_sha": "71c32af9273482e0dad013d0e3bea2f4d719516c",
+      "semantic_review": "REVIEWED",
+      "reviewed_upstream_paths": [
+        ".env.example",
+        "docker/Dockerfile.app",
+        "frontend/src/i18n/locales/en-US.ts",
+        "frontend/src/i18n/locales/ja-JP.ts",
+        "frontend/src/i18n/locales/ko-KR.ts",
+        "frontend/src/i18n/locales/ru-RU.ts",
+        "frontend/src/i18n/locales/zh-CN.ts",
+        "frontend/src/views/settings/BrowserConnectionSettings.vue",
+        "internal/agent/tools/browserskill_prompt.go",
+        "scripts/browserskill-release.json",
+        "scripts/browserskill.md",
+        "scripts/build_browserskill.sh",
+        "scripts/test_browserskill_extension.mjs",
+        "website-docs/05-clients/09-local-browser.md"
+      ],
+      "local_blobs": {
+        "docker/Dockerfile.app": "21a272928b5e1365ea6a22567cbba0b4320bd21c",
+        "frontend/src/views/settings/BrowserConnectionSettings.vue": "b18348662959723b592077e2a6f7ba6574d26d0d",
+        "internal/agent/tools/browserskill_prompt.go": "ee4ae8768ab5c6c7e4d67467ec32824b6dde97c1",
+        "scripts/browserskill-release.json": "dd2566715f4215a208f08c09740b3c84a0d4c3c7",
+        "scripts/build_browserskill.sh": "69f751d6e06486df4eb03397f46f7d225f4a6c30"
+      },
+      "upstream_final_blobs": {
+        ".env.example": "6f24324d1aea3ffc87ac8d2c248876b602d27b13",
+        "docker/Dockerfile.app": "117f4f63f9c16f7dce011dae1d663b268806f389",
+        "frontend/src/i18n/locales/en-US.ts": "b0a2d26ed926d85294b63c222ee6fecce531076f",
+        "frontend/src/i18n/locales/ja-JP.ts": "7681860cc8f6a8a69cd527cbf15016ed6823015e",
+        "frontend/src/i18n/locales/ko-KR.ts": "50e6b20c948011209b4811292d1bcc7cda8bad09",
+        "frontend/src/i18n/locales/ru-RU.ts": "38d5b031682ae0b20db76337c9f5ee9ce1335876",
+        "frontend/src/i18n/locales/zh-CN.ts": "6f96b53f68d6d4dffdf95faa3ab0d649b6f08ecf",
+        "frontend/src/views/settings/BrowserConnectionSettings.vue": "693a83a582dfd99a8e8f8eb39b360dc6a561f465",
+        "internal/agent/tools/browserskill_prompt.go": "21eaf31c002d964d6e4434002220e479115f82b7",
+        "scripts/browserskill-release.json": "9012f805ef9b373f53f0994383aee371ca686421",
+        "scripts/browserskill.md": "76ff22f3c5a80fc7faf13ef9c58d022bbde3de70",
+        "scripts/build_browserskill.sh": "2560c3ea9229c422c17a9774161328892b1d335f",
+        "scripts/test_browserskill_extension.mjs": "ed841a1d39cd888becf5a8e6fe6d12dd72c89d6a",
+        "website-docs/05-clients/09-local-browser.md": "14f54dab4bd87051ff32fc3c741ae515c9c9c283"
+      },
+      "evidence_document": "closeout-final-batch-1/module-report.md",
+      "validation": "SOURCE_SEMANTIC_ONLY;TESTS_NOT_RUN;BUSINESS_NOT_RUN;PRODUCTION_NOT_RUN",
+      "validation_evidence": [
+        "closeout-final-batch-1/diffs/1fa915d712288902da7841dc8ff355a56e37a013.diff",
+        "closeout-final-batch-1/coverage.json"
+      ],
+      "source_references": [
+        "frontend/src/views/settings/BrowserConnectionSettings.vue:184",
+        "frontend/src/views/settings/BrowserConnectionSettings.vue:190",
+        "frontend/src/views/settings/BrowserConnectionSettings.vue:225",
+        "scripts/build_browserskill.sh:14",
+        "scripts/build_browserskill.sh:30",
+        "scripts/build_browserskill.sh:40",
+        "scripts/build_browserskill.sh:61",
+        "scripts/browserskill-release.json:1",
+        "docker/Dockerfile.app:95",
+        "internal/agent/tools/browserskill_prompt.go:22"
+      ],
+      "source_evidence": [
+        {
+          "path": ".env.example",
+          "covered_changed_paths": [
+            ".env.example",
+            "docker/Dockerfile.app",
+            "frontend/src/i18n/locales/en-US.ts",
+            "frontend/src/i18n/locales/ja-JP.ts",
+            "frontend/src/i18n/locales/ko-KR.ts",
+            "frontend/src/i18n/locales/ru-RU.ts",
+            "frontend/src/i18n/locales/zh-CN.ts",
+            "frontend/src/views/settings/BrowserConnectionSettings.vue",
+            "internal/agent/tools/browserskill_prompt.go",
+            "scripts/browserskill-release.json",
+            "scripts/browserskill.md",
+            "scripts/build_browserskill.sh",
+            "scripts/test_browserskill_extension.mjs",
+            "website-docs/05-clients/09-local-browser.md"
+          ],
+          "functions": [],
+          "non_function_evidence": "Complete original patch and module/caller chain recorded explicitly; no invented symbol coverage. Frozen BrowserConnectionSettings retains MIN_EXTENSION_VERSION, store allowlisted constant URLs with noopener noreferrer, numeric three-part version comparison and connected-state warning. Its refresh uses authenticated request utilities, AbortController/alive/revision guards and applies the connection store; labels confer no device authority. build_browserskill.sh independently reads extension/daemon pins, requires them equal, checks target matches host, builds extension from frozen pnpm lock and daemon from locked Cargo source, copies upstream license and atomically replaces daemon binary. Frozen release JSON pins both to da6bf4eed2dd7256567e152df8c903c87f6598c3. This source audit accepts the version wiring, not remote store/extension implementation claims.",
+          "upstream_final_behavior": "Read the complete 593-line, fourteen-path original patch in three bounded ranges. Moves the extension and daemon together to official pinned 0.3.1 source, updates Docker/default paths, adds Chrome/Edge store links and five-language install/version guidance, and renders an outdated-extension warning only for a connected device reporting a lower version.",
+          "local_behavior": "Read the complete 593-line, fourteen-path original patch in three bounded ranges. Moves the extension and daemon together to official pinned 0.3.1 source, updates Docker/default paths, adds Chrome/Edge store links and five-language install/version guidance, and renders an outdated-extension warning only for a connected device reporting a lower version."
+        }
+      ],
+      "read_ranges": [
+        "diff:1..210",
+        "diff:211..420",
+        "diff:421..593"
+      ],
+      "repair_chain": [
+        "640e356e3117aa9f9fad982294fd8ee45c36edb8",
+        "a89a5a2c43dec80df19ee79dc9412122048afe71",
+        "1fa915d712288902da7841dc8ff355a56e37a013"
+      ],
+      "diff_sha256": "66c21be48b3277b847081790a38b7ff5529e1ab086194883f12fde038b13937c"
+    }
+  }
+}

@@ -1,0 +1,36 @@
+[
+  {
+    "commit": "061df8efdc25f7dde2e95a5d14f03efb8d5d8db5",
+    "id": "B2F-CREATED-TIME",
+    "priority": "normal",
+    "gap": "Preserve trusted nonzero FetchedItem.CreatedAt as source_created_at through the active legacy Feishu staging/replay path without replacing source fencing or inventing unknown timestamps.",
+    "evidence": [
+      "internal/application/service/datasource_service.go:1963",
+      "internal/application/service/feishu_legacy_staging.go:637"
+    ],
+    "runtime": "NOT_RUN"
+  },
+  {
+    "commit": "6afb6ca9d541a5ad630895d8f20b40d3b3ca5518",
+    "id": "B2F-STALE-RECOVERY-FENCE",
+    "priority": "high",
+    "gap": "Treat unknown span-heartbeat reads as unknown; fence ordinary stalled recovery and span closure to the observed content/attempt/updated_at so a concurrent progress or restart cannot be overwritten. Do not rewrite personal/Feishu protected source recovery or replay unknown model requests.",
+    "evidence": [
+      "internal/application/service/knowledge_housekeeping.go:470",
+      "internal/application/service/knowledge_housekeeping.go:534",
+      "internal/application/service/knowledge_housekeeping.go:710"
+    ],
+    "runtime": "NOT_RUN"
+  },
+  {
+    "commit": "0a99a2850baaef2b2f1cf3c114815202b6db1914",
+    "id": "B2F-ORDINARY-FAILURE-PERSIST",
+    "priority": "high",
+    "gap": "Propagate failures to persist ordinary chunk/index terminal error state; preserve settled cancellation/deletion and exact/personal source protocols, with no retry of an unknown physical model call.",
+    "evidence": [
+      "internal/application/service/knowledge_process.go:725",
+      "internal/application/service/knowledge_process.go:855"
+    ],
+    "runtime": "NOT_RUN"
+  }
+]
