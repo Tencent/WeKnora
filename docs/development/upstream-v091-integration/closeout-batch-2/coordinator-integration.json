@@ -1,0 +1,14 @@
+{
+  "result": "PASS",
+  "checks": [
+    "41 exact delivered commits",
+    "no overlap with 972",
+    "frozen local bindings",
+    "evidence paths",
+    "90 raw diff checksums",
+    "972 records unchanged"
+  ],
+  "reviewed": 1013,
+  "pending": 229,
+  "scope": "Source evidence integration only; not runtime acceptance, production release, or old-chain revalidation."
+}
