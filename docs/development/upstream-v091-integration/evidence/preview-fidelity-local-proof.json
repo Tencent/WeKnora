@@ -1,0 +1,48 @@
+{
+  "baseline": "889dbb7d93a2bfa3c2d9879c66397b8816a3cd40",
+  "source": "THREE_REVIEWED_V091_FINAL_BLOBS",
+  "upstream_commits": [
+    "865cc97fb07e95e566db37b00ade9a024032954d",
+    "8678c468b69768e849c9787cd8134ce8293a0fdb",
+    "8ed3676f11da9032b64f0eedebe9d793d581c998"
+  ],
+  "node": "v22.22.1",
+  "results": {
+    "baseline": {
+      "tests": 24,
+      "passed": 14,
+      "failed": 10,
+      "skipped": 0,
+      "failed_names": [
+        "csv preview preserves gbk Chinese text and table columns",
+        "tsv preview preserves gbk Chinese text and table columns",
+        "tab preview preserves gbk Chinese text and table columns",
+        "isValidUTF8 rejects invalid scalar encodings so GBK CSV can fall back",
+        "isValidUTF8 only tolerates valid incomplete prefixes when requested",
+        "JSON preview preserves numeric literals instead of rounding or replacing them",
+        "JSON preview formats nested containers without rewriting string contents",
+        "JSON preview preserves top-level values and leaves invalid JSON unchanged",
+        "sniffPreview distinguishes images and audio in ISO base media files",
+        "sniffPreview checks compatible image brands when the major brand is generic"
+      ],
+      "tap_sha256": "f4dc0337cfe93c7e3d64bbef0093de58f4714d78f809e958c02485b7f81419f5",
+      "stderr_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "exit_code": 1
+    },
+    "candidate": {
+      "tests": 24,
+      "passed": 24,
+      "failed": 0,
+      "skipped": 0,
+      "failed_names": [],
+      "tap_sha256": "cd0633518784402ca36396998f446555ae1f072e7da0fed1a6156bdb96349dbe",
+      "stderr_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "exit_code": 0
+    }
+  },
+  "subject_decoder_vue_and_sheetjs": "REAL",
+  "unused_network_and_sanitizer_adapters": "STUBBED_OUTSIDE_ENCODING_TEST_SCOPE",
+  "qualification": "LOCAL_NATIVE_REGRESSION_NOT_REAL_BROWSER_OR_BUSINESS_EVALUATION",
+  "deployment": "NOT_RUN",
+  "production": "NOT_RUN"
+}
