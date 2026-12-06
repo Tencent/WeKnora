@@ -58,6 +58,13 @@ func (s *knowledgeService) createKnowledgeFromFile(ctx context.Context,
 
 	logger.Infof(ctx, "Knowledge base ID: %s, file: %s", kbID, fileName)
 
+	// The file_name column is varchar(255); a longer name used to fail the
+	// insert and surface as a 500 carrying the driver's message.
+	if n, tooLong := types.NameTooLong(fileName); tooLong {
+		return nil, werrors.NewBadRequestError(fmt.Sprintf(
+			"文件名长度为 %d 个字符，最多 %d 个", n, types.MaxNameRunes))
+	}
+
 	if IsVideoType(getFileType(fileName)) {
 		logger.Error(ctx, "Video file upload is not supported")
 		return nil, werrors.NewBadRequestError("暂不支持上传视频文件")
@@ -338,6 +345,15 @@ func (s *knowledgeService) createKnowledgeFromURL(ctx context.Context,
 ) (*types.Knowledge, error) {
 	logger.Info(ctx, "Start creating knowledge from URL")
 	logger.Infof(ctx, "Knowledge base ID: %s, URL: %s", kbID, rawURL)
+
+	// A caller-supplied name or title over 255 characters fails the insert on
+	// the varchar(255) columns; report the field instead of the driver error.
+	for field, value := range map[string]string{"文件名": fileName, "标题": title} {
+		if n, tooLong := types.NameTooLong(value); tooLong {
+			return nil, werrors.NewBadRequestError(fmt.Sprintf(
+				"%s长度为 %d 个字符，最多 %d 个", field, n, types.MaxNameRunes))
+		}
+	}
 
 	// Route to file_url logic when the URL points to a downloadable file
 	if isFileURL(rawURL, fileName, fileType) {
@@ -785,6 +801,10 @@ func (s *knowledgeService) CreateKnowledgeFromManual(ctx context.Context,
 	safeTitle, ok := secutils.ValidateInput(payload.Title)
 	if !ok {
 		return nil, werrors.NewValidationError("标题包含非法字符或超出长度限制")
+	}
+	if n, tooLong := types.NameTooLong(safeTitle); tooLong {
+		return nil, werrors.NewValidationError(fmt.Sprintf(
+			"标题为 %d 个字符，最多 %d 个", n, types.MaxNameRunes))
 	}
 
 	status := strings.ToLower(strings.TrimSpace(payload.Status))
