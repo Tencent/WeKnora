@@ -71,8 +71,8 @@ resolved knowledge base. KB resolution follows the standard 4-level chain:
 --kb flag > WEKNORA_KB_ID env > .weknora/project.yaml > error. The --kb
 flag accepts either a KB UUID (passed through) or a name (resolved via list).
 
-Default sort is updated_at desc so the most recent uploads surface first;
-backend storage order is not guaranteed and varies between deployments.`,
+Documents are listed by most recent update first. On older servers that
+ignore sort_by, only the fetched documents can be sorted by update time.`,
 		Example: `  weknora doc list                                                  # uses project link / env
   weknora doc list --kb a32a63ff-fb36-4874-bcaa-30f48570a694        # explicit UUID
   weknora doc list --kb my-kb                                       # resolved by name
@@ -159,6 +159,7 @@ func runList(ctx context.Context, opts *ListOptions, fopts *cmdutil.FormatOption
 		return err
 	}
 	filter := sdk.KnowledgeListFilter{
+		SortBy:      "updated_at",
 		FolderPath:  opts.FolderPath,
 		ParseStatus: opts.Status,
 		Keyword:     opts.Keyword,
@@ -215,10 +216,8 @@ func runList(ctx context.Context, opts *ListOptions, fopts *cmdutil.FormatOption
 	if items == nil {
 		items = []sdk.Knowledge{} // ensure JSON [] not null
 	}
-	// Default sort: updated_at desc. Server return order is not guaranteed,
-	// so client-side sort makes output deterministic regardless of backend
-	// storage choices. Mirrors `weknora kb list`.
-	sort.Slice(items, func(i, j int) bool {
+	// Older servers may ignore sort_by. Keep the server's tie order.
+	sort.SliceStable(items, func(i, j int) bool {
 		return items[i].UpdatedAt.After(items[j].UpdatedAt)
 	})
 	// --limit applies after sort so users get the top-N most-recent items
