@@ -4,6 +4,7 @@
 package openaicompletions
 
 import (
+	"bytes"
 	"encoding/json"
 	"fmt"
 	"strings"
@@ -444,7 +445,9 @@ func (c *Client) finalizeBody(body map[string]any, opts *api.Options) (map[strin
 		return nil, err
 	}
 	var payload map[string]any
-	if err := json.Unmarshal(data, &payload); err != nil {
+	decoder := json.NewDecoder(bytes.NewReader(data))
+	decoder.UseNumber() // Preserve tool schema bounds and enums when adding cache markers.
+	if err := decoder.Decode(&payload); err != nil {
 		return nil, err
 	}
 	api.ApplyCacheControlBreakpoints(payload, marker)
