@@ -33,17 +33,58 @@
             size="small"
             variant="text"
             class="tag-manage-create-btn"
-            :disabled="creatingTag"
+            :disabled="creatingTag || batchCreating"
             :aria-label="$t('knowledgeBase.tagCreateAction')"
             @click="startCreateTag"
           >
             <template #icon><t-icon name="add" size="16px" /></template>
           </t-button>
         </t-tooltip>
+        <t-tooltip :content="$t('knowledgeBase.tagBatchCreateAction')" placement="top">
+          <t-button
+            size="small"
+            variant="text"
+            class="tag-manage-create-btn"
+            :disabled="creatingTag || batchCreating"
+            :aria-label="$t('knowledgeBase.tagBatchCreateAction')"
+            @click="startBatchCreateTags"
+          >
+            <template #icon><t-icon name="queue" size="16px" /></template>
+          </t-button>
+        </t-tooltip>
+      </div>
+
+      <div v-if="batchCreating" class="tag-batch-panel">
+        <t-textarea
+          ref="batchTagInputRef"
+          v-model="batchTagNames"
+          :placeholder="$t('knowledgeBase.tagBatchPlaceholder')"
+          :autosize="{ minRows: 3, maxRows: 6 }"
+          :maxlength="2000"
+        />
+        <p class="tag-batch-hint">{{ $t('knowledgeBase.tagBatchHint') }}</p>
+        <div class="tag-batch-actions">
+          <t-button
+            size="small"
+            variant="outline"
+            :disabled="batchCreatingLoading"
+            @click="cancelBatchCreateTags"
+          >
+            {{ $t('common.cancel') }}
+          </t-button>
+          <t-button
+            size="small"
+            theme="primary"
+            :loading="batchCreatingLoading"
+            @click="submitBatchCreateTags"
+          >
+            {{ $t('knowledgeBase.tagBatchCreateSubmit') }}
+          </t-button>
+        </div>
       </div>
 
       <t-loading :loading="loading && !tags.length" size="small" class="tag-manage-loading">
-        <div v-if="!loading && !tags.length && !creatingTag" class="tag-manage-empty">
+        <div v-if="!loading && !tags.length && !creatingTag && !batchCreating" class="tag-manage-empty">
           <t-empty :description="$t('knowledgeBase.tagEmptyResult')" />
         </div>
 
@@ -226,6 +267,9 @@ type TagRow = {
 };
 
 type TagInputInstance = ComponentPublicInstance<{ focus: () => void; select: () => void }>;
+// Textarea only needs `focus`; keeping the type narrow avoids coupling to
+// whatever else the component happens to expose.
+type FocusableInstance = ComponentPublicInstance<{ focus: () => void }>;
 
 const TAG_PAGE_SIZE = 50;
 const TAG_SEARCH_DEBOUNCE_MS = 300;
@@ -265,12 +309,20 @@ let requestEpoch = 0;
 let resettingSearch = false;
 let createEpoch = 0;
 let editEpoch = 0;
+let batchEpoch = 0;
 const deleteRefreshTimers = new Set<ReturnType<typeof setTimeout>>();
 
 const creatingTag = ref(false);
 const creatingTagLoading = ref(false);
 const newTagName = ref('');
 const newTagInputRef = ref<TagInputInstance | null>(null);
+
+// Batch create: paste/enter several names at once to seed a whole tag set
+// for a knowledge base before any document is uploaded.
+const batchCreating = ref(false);
+const batchCreatingLoading = ref(false);
+const batchTagNames = ref('');
+const batchTagInputRef = ref<FocusableInstance | null>(null);
 
 const editingTagId = ref<string | null>(null);
 const editingTagName = ref('');
@@ -441,6 +493,90 @@ const submitCreateTag = async () => {
   }
 };
 
+// Split a free-form blob into unique, trimmed tag names. Accepts newlines,
+// Chinese/English commas, enumeration commas and semicolons as separators so
+// users can paste a prepared list in whatever shape they have.
+const parseBatchTagNames = (raw: string): string[] => {
+  const seen = new Set<string>();
+  const names: string[] = [];
+  raw
+    .split(/[\n\r,，、;；]+/)
+    .map((part) => part.trim())
+    .forEach((name) => {
+      if (!name || seen.has(name)) return;
+      seen.add(name);
+      names.push(name);
+    });
+  return names;
+};
+
+const startBatchCreateTags = () => {
+  if (!isCurrentDrawer(drawerEpoch) || creatingTag.value || batchCreating.value) return;
+  cancelCreateTag();
+  cancelEditTag();
+  batchCreating.value = true;
+  batchTagNames.value = '';
+  const drawer = drawerEpoch;
+  const form = ++batchEpoch;
+  nextTick(() => {
+    if (!isCurrentDrawer(drawer) || batchEpoch !== form || !batchCreating.value) return;
+    batchTagInputRef.value?.focus?.();
+  });
+};
+
+const cancelBatchCreateTags = () => {
+  batchEpoch += 1;
+  batchCreating.value = false;
+  batchCreatingLoading.value = false;
+  batchTagNames.value = '';
+};
+
+const submitBatchCreateTags = async () => {
+  if (!isCurrentDrawer(drawerEpoch) || !batchCreating.value || batchCreatingLoading.value) return;
+  const names = parseBatchTagNames(batchTagNames.value);
+  if (!names.length) {
+    MessagePlugin.warning(t('knowledgeBase.tagNameRequired'));
+    return;
+  }
+  const kbId = props.kbId;
+  const context = contextEpoch;
+  const drawer = drawerEpoch;
+  const operation = ++batchEpoch;
+  const isCurrent = () => isCurrentDrawer(drawer) && batchEpoch === operation;
+  batchCreatingLoading.value = true;
+  let created = 0;
+  const failed: string[] = [];
+  try {
+    for (const name of names) {
+      try {
+        await createKnowledgeBaseTag(kbId, { name });
+        created += 1;
+      } catch {
+        // Usually a 409 duplicate name — keep it for retry instead of
+        // aborting the names that have not been submitted yet.
+        failed.push(name);
+      }
+    }
+    if (!isCurrentContext(context)) return;
+    if (created > 0) refreshAfterTagChange(context);
+    if (!isCurrent()) return;
+    if (created > 0 && !failed.length) {
+      MessagePlugin.success(t('knowledgeBase.tagBatchCreateSuccess', { count: created }));
+      cancelBatchCreateTags();
+    } else if (created > 0) {
+      MessagePlugin.warning(
+        t('knowledgeBase.tagBatchCreatePartial', { created, failed: failed.length }),
+      );
+      // Keep only the failed names so the user can fix and retry.
+      batchTagNames.value = failed.join('\n');
+    } else {
+      MessagePlugin.error(t('knowledgeBase.tagBatchCreateFailed'));
+    }
+  } finally {
+    if (isCurrent()) batchCreatingLoading.value = false;
+  }
+};
+
 const startEditTag = (tag: TagRow) => {
   if (!isCurrentDrawer(drawerEpoch)) return;
   cancelCreateTag();
@@ -528,6 +664,7 @@ watch(
     resetTagList();
     cancelCreateTag();
     cancelEditTag();
+    cancelBatchCreateTags();
     resettingSearch = true;
     searchQuery.value = '';
     resettingSearch = false;
@@ -627,6 +764,27 @@ onBeforeUnmount(() => {
   &:disabled {
     opacity: 0.45;
   }
+}
+
+.tag-batch-panel {
+  margin-top: 10px;
+  padding: 12px;
+  border-radius: var(--app-radius-sm);
+  background: var(--td-bg-color-secondarycontainer);
+}
+
+.tag-batch-hint {
+  margin: 8px 0 0;
+  color: var(--td-text-color-placeholder);
+  font-size: var(--app-text-xs);
+  line-height: 1.6;
+}
+
+.tag-batch-actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: 8px;
+  margin-top: 10px;
 }
 
 .tag-manage-loading {
