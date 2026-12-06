@@ -44,7 +44,7 @@ docker-compose 的 `neo4j` 服务预装 APOC：`NEO4JLABS_PLUGINS=["apoc"]`（�
 
 限制要说清楚：没有跨语句事务，节点写成功而边写失败时会留下没有边的节点；两个抽取任务同时改同一条边的 `kinds`，后写会覆盖先写。哈希撞车会把两个实体合成一个节点。没有全文或向量索引。Helm chart 没有加 HydraDB，部署时自己提供 URI 和 token。
 
-Compose 用 `docker compose --profile hydradb up -d`（不包含在 `full` 里，避免和 Neo4j 一起起来）。宿主机 Bolt 默认映射到 `127.0.0.1:7688`。数据卷是 `hydradb-data`。token 文件默认 `./.hydradb/auth-token`，容器里的进程是 uid 10001，这个文件要让它能读：
+Compose 用 `docker compose --profile hydradb up -d`（不包含在 `full` 里，避免和 Neo4j 一起起来）。宿主机 Bolt 默认映射到 `127.0.0.1:7688`。数据卷是 `hydradb-data`。镜像里的进程是 uid 10001，命名卷新建时属 root，所以 profile 里有一个 `hydradb-init` 先把卷 `chown` 给 10001；不做这一步时节点只提供只读探测，`/readyz` 一直是 503。token 文件默认 `./.hydradb/auth-token`，同样要让 10001 能读：
 
 ```bash
 mkdir -p .hydradb

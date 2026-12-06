@@ -93,8 +93,9 @@ func initHydraDBClient() (neo4j.Driver, error) {
 			err = verifyHydraDBGraph(ctx, driver, graph)
 		}
 		if err == nil {
+			logger.Infof(ctx, "Connected to HydraDB graph %s at %s", graph, uri)
 			if attempt > 1 {
-				logger.Infof(ctx, "Successfully connected to HydraDB graph %s after %d attempts", graph, attempt)
+				logger.Infof(ctx, "Successfully connected to HydraDB after %d attempts", attempt)
 			}
 			return driver, nil
 		}

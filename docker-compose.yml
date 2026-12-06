@@ -750,10 +750,25 @@ services:
       - full
 
   # 可选图谱引擎。不加入 full，避免和 Neo4j 同时占用图数据库。
-  # token 文件需要 uid 10001 可读，见 website-docs/03-features/09-knowledge-graph.md。
+  # 镜像以 uid 10001 运行。命名卷默认属 root，先改所有者，否则 /readyz 一直是 503。
+  # token 文件也要给 10001 读，见 website-docs/03-features/09-knowledge-graph.md。
+  hydradb-init:
+    image: busybox:1.36
+    container_name: WeKnora-hydradb-init
+    user: "0:0"
+    command: ["chown", "-R", "10001:10001", "/data"]
+    volumes:
+      - hydradb-data:/data
+    restart: "no"
+    profiles:
+      - hydradb
+
   hydradb:
     image: ghcr.io/hydra-db/hydradb:latest
     container_name: WeKnora-hydradb
+    depends_on:
+      hydradb-init:
+        condition: service_completed_successfully
     ports:
       - "127.0.0.1:${HYDRADB_BOLT_PORT:-7688}:7687"
       - "127.0.0.1:${HYDRADB_HTTP_PORT:-8443}:8443"
