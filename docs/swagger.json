@@ -8619,8 +8619,14 @@
                     },
                     {
                         "type": "string",
-                        "description": "元数据JSON",
+                        "description": "导入元数据 JSON 对象（值为字符串）",
                         "name": "metadata",
+                        "in": "formData"
+                    },
+                    {
+                        "type": "string",
+                        "description": "自定义元数据 JSON 对象",
+                        "name": "custom_metadata",
                         "in": "formData"
                     },
                     {
