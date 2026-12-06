@@ -10,7 +10,6 @@ import (
 
 func TestKBReadAccessPersistsAndSurvivesStaleSettingsSave(t *testing.T) {
 	db := setupKBTestDB(t)
-	require.NoError(t, db.Exec("ALTER TABLE knowledge_bases ADD COLUMN read_access JSON").Error)
 	repo := NewKnowledgeBaseRepository(db)
 	ctx := context.Background()
 	kb := &types.KnowledgeBase{ID: "kb", TenantID: 7, Name: "IT", EmbeddingModelID: "embed", SummaryModelID: "chat"}
