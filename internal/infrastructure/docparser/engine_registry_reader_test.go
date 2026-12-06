@@ -122,7 +122,14 @@ func TestNewReaderRoutesXlsxToMinerU(t *testing.T) {
 	if err != nil {
 		t.Fatalf("NewReader: %v", err)
 	}
-	if _, ok := reader.(*MinerUReader); !ok {
-		t.Fatalf("reader = %T, want *MinerUReader", reader)
+	gated, ok := reader.(*gatedParseReader)
+	if !ok {
+		t.Fatalf("reader = %T, want *gatedParseReader", reader)
+	}
+	if gated.engine != MinerUEngineName {
+		t.Fatalf("gate engine = %q, want %q", gated.engine, MinerUEngineName)
+	}
+	if _, ok := gated.inner.(*MinerUReader); !ok {
+		t.Fatalf("inner reader = %T, want *MinerUReader", gated.inner)
 	}
 }
