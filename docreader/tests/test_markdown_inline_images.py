@@ -1,4 +1,4 @@
-"""Inline Markdown examples must not become extracted image resources."""
+"""Literal Markdown examples must not become extracted image resources."""
 
 import base64
 import unittest
@@ -16,6 +16,35 @@ IMAGE = f"![example](data:image/png;base64,{PNG_B64})"
 class MarkdownInlineImageTests(unittest.TestCase):
     def parse(self, text):
         return Parser().parse_file("example.md", "md", text.encode())
+
+    def test_indented_code_preserves_literal_images(self):
+        real = IMAGE.replace("[example]", "[real]")
+        cases = (
+            ("four spaces", "", f"    {IMAGE}", ""),
+            ("tab", "", f"\t{IMAGE}", ""),
+            ("space and tab", "", f" \t{IMAGE}", ""),
+            ("ordinary image", "", "", real),
+            ("adjacent image", "", f"    {IMAGE}\n\n", real),
+            ("code across blank lines", "", f"    {IMAGE}\n\n\t{IMAGE}\n", real),
+            ("after a heading", "# Heading\n", f"    {IMAGE}\n", real),
+            ("after a setext heading", "Heading\n===\n", f"    {IMAGE}\n", real),
+            ("quoted code", "", f">     {IMAGE}\n", f"> {real}"),
+            ("list code", "1.  Item\n\n", f"        {IMAGE}\n\n", f"    {real}"),
+            ("list continuation", "1.  Item\n\n", "", f"    {real}"),
+            ("list continuation after fence", "- Item\n  ~~~\n  ~~~\n", "", f"    {real}"),
+            ("paragraph continuation", "Paragraph\n", "", f"    {real}"),
+        )
+        for label, prefix, code, image in cases:
+            with self.subTest(case=label):
+                raw = prefix + code + image
+                doc = Parser().parse_file("example.md", "md", raw.encode(), "builtin")
+                self.assertEqual(len(doc.images), int(bool(image)))
+                if image:
+                    path, payload = next(iter(doc.images.items()))
+                    self.assertRegex(path, r"^images/[\w-]+\.png$")
+                    self.assertEqual(payload, PNG_B64)
+                    image = image.replace(real, f"![real]({path})")
+                self.assertEqual(doc.content, prefix + code + image)
 
     def test_literal_examples_survive_public_file_parser(self):
         for code in (
