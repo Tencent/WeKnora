@@ -14,8 +14,9 @@ import (
 )
 
 type catalogStub struct {
-	resource *types.StoredResource
-	ref      string
+	resource  *types.StoredResource
+	ref       string
+	grantTTLs []time.Duration
 }
 
 func (c *catalogStub) Register(
@@ -62,7 +63,8 @@ func (c *catalogStub) ListReferencesByOwner(context.Context, string, ...string) 
 	return nil, nil
 }
 
-func (c *catalogStub) CreateAccessGrant(context.Context, string, time.Duration) (string, error) {
+func (c *catalogStub) CreateAccessGrant(_ context.Context, _ string, ttl time.Duration) (string, error) {
+	c.grantTTLs = append(c.grantTTLs, ttl)
 	return "GrantTokenAbCdEfGhIjKl", nil
 }
 
@@ -109,6 +111,7 @@ func TestResourceCatalogFileServiceReturnsReferenceAndResolvesReads(t *testing.T
 }
 
 func TestResourceCatalogFileServiceReturnsShortExternalGrantURL(t *testing.T) {
+	t.Setenv("WEKNORA_RESOURCE_GRANT_TTL", "")
 	t.Setenv("APP_EXTERNAL_URL", "https://weknora.example.com/")
 	inner := &physicalFileStub{savedPath: "local://7/exports/a.png"}
 	catalog := &catalogStub{}
@@ -119,4 +122,42 @@ func TestResourceCatalogFileServiceReturnsShortExternalGrantURL(t *testing.T) {
 	externalURL, err := svc.GetFileURL(context.Background(), ref)
 	require.NoError(t, err)
 	require.Equal(t, "https://weknora.example.com/r/GrantTokenAbCdEfGhIjKl", externalURL)
+}
+
+func TestResourceCatalogFileServiceExternalGrantTTL(t *testing.T) {
+	t.Setenv("APP_EXTERNAL_URL", "https://weknora.example.com/")
+	ctx := context.Background()
+	inner := &physicalFileStub{savedPath: "local://7/exports/a.png"}
+	catalog := &catalogStub{}
+	svc := NewResourceCatalogFileService(inner, catalog)
+	ref, err := svc.SaveBytes(ctx, []byte("image"), 7, "a.png", false)
+	require.NoError(t, err)
+
+	for _, tc := range []struct {
+		name  string
+		value string
+		want  time.Duration
+	}{
+		{name: "default", want: 2 * time.Hour},
+		{name: "seven_days", value: "168h", want: 168 * time.Hour},
+		{name: "mixed_units", value: "1h30m", want: 90 * time.Minute},
+		{name: "malformed", value: "7d"},
+		{name: "zero", value: "0s"},
+		{name: "negative", value: "-1h"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Setenv("WEKNORA_RESOURCE_GRANT_TTL", tc.value)
+			before := len(catalog.grantTTLs)
+			url, err := svc.GetFileURL(ctx, ref)
+			if tc.want == 0 {
+				require.ErrorContains(t, err, "WEKNORA_RESOURCE_GRANT_TTL")
+				require.Empty(t, url)
+				require.Len(t, catalog.grantTTLs, before)
+				return
+			}
+			require.NoError(t, err)
+			require.Equal(t, "https://weknora.example.com/r/GrantTokenAbCdEfGhIjKl", url)
+			require.Equal(t, []time.Duration{tc.want}, catalog.grantTTLs[before:])
+		})
+	}
 }
