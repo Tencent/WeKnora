@@ -728,13 +728,6 @@ func (s *sessionService) KnowledgeQAByEvent(ctx context.Context,
 			retrievalStart = stageStart
 			retrievalProgress = chatpipeline.BeginRetrievalProgress(stageCtx, chatManage)
 		}
-		// Emit references before answer streaming so the SSE client receives
-		// them while the connection is still open. Previously references were
-		// emitted after the pipeline returned — by then the `complete` event had
-		// already closed the stream, so the frontend only saw citations on refresh.
-		if eventType == types.CHAT_COMPLETION_STREAM {
-			emitKnowledgeReferencesEvent(ctx, chatManage)
-		}
 		err := s.eventManager.Trigger(stageCtx, eventType, chatManage)
 		if understandProgress != nil && eventType == types.QUERY_UNDERSTAND {
 			chatpipeline.EndQueryUnderstandProgress(stageCtx, chatManage, understandProgress, understandStart, err)
@@ -1363,28 +1356,6 @@ func (s *sessionService) consumeFallbackStream(
 		}
 		logger.Warnf(ctx, "Fallback stream closed without completion, emitting final event with fixed response")
 		s.emitFallbackAnswer(ctx, chatManage, chatManage.FallbackResponse)
-	}
-}
-
-// emitKnowledgeReferencesEvent streams retrieved chunks to the client as a
-// `references` SSE event. These references drive the retrieval-results UI and
-// remain available even when inline citations in the model answer are disabled.
-// Must run before CHAT_COMPLETION_STREAM so the event arrives while the
-// connection is still open (complete closes the stream).
-func emitKnowledgeReferencesEvent(ctx context.Context, chatManage *types.ChatManage) {
-	if chatManage == nil || chatManage.EventBus == nil || len(chatManage.MergeResult) == 0 {
-		return
-	}
-	logger.Infof(ctx, "Emitting references event with %d results (pre-answer)", len(chatManage.MergeResult))
-	if err := chatManage.EventBus.Emit(ctx, types.Event{
-		ID:        generateEventID("references"),
-		Type:      types.EventType(event.EventAgentReferences),
-		SessionID: chatManage.SessionID,
-		Data: event.AgentReferencesData{
-			References: chatManage.MergeResult,
-		},
-	}); err != nil {
-		logger.Errorf(ctx, "Failed to emit references event: %v", err)
 	}
 }
 

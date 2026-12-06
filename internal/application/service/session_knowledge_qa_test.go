@@ -2,8 +2,11 @@ package service
 
 import (
 	"context"
+	"strings"
 	"testing"
+	"time"
 
+	chatpipeline "github.com/Tencent/WeKnora/internal/application/service/chat_pipeline"
 	"github.com/Tencent/WeKnora/internal/event"
 	"github.com/Tencent/WeKnora/internal/models/asr"
 	"github.com/Tencent/WeKnora/internal/models/chat"
@@ -17,6 +20,7 @@ import (
 
 type captureChatModel struct {
 	lastMessages []chat.Message
+	chunks       []types.StreamResponse
 }
 
 func (m *captureChatModel) Chat(
@@ -34,11 +38,13 @@ func (m *captureChatModel) ChatStream(
 ) (<-chan types.StreamResponse, error) {
 	m.lastMessages = append([]chat.Message(nil), messages...)
 
-	ch := make(chan types.StreamResponse, 1)
-	ch <- types.StreamResponse{
-		ResponseType: types.ResponseTypeAnswer,
-		Content:      "ok",
-		Done:         true,
+	chunks := m.chunks
+	if len(chunks) == 0 {
+		chunks = []types.StreamResponse{{ResponseType: types.ResponseTypeAnswer, Content: "ok", Done: true}}
+	}
+	ch := make(chan types.StreamResponse, len(chunks))
+	for _, chunk := range chunks {
+		ch <- chunk
 	}
 	close(ch)
 	return ch, nil
@@ -47,38 +53,93 @@ func (m *captureChatModel) ChatStream(
 func (m *captureChatModel) GetModelName() string { return "capture" }
 func (m *captureChatModel) GetModelID() string   { return "capture" }
 
+type fixtureKnowledgeSearch struct{ result *types.SearchResult }
+
+func (p fixtureKnowledgeSearch) ActivationEvents() []types.EventType {
+	return []types.EventType{types.CHUNK_SEARCH_PARALLEL}
+}
+
+func (p fixtureKnowledgeSearch) OnEvent(_ context.Context, _ types.EventType, cm *types.ChatManage, next func() *chatpipeline.PluginError) *chatpipeline.PluginError {
+	cm.SearchResult = []*types.SearchResult{p.result}
+	return next()
+}
+
+func TestKnowledgeQAReferencesFollowAnswer(t *testing.T) {
+	const prompt = "只根据检索材料回答；材料不足时说明原因。"
+	for _, tc := range []struct {
+		name, first, last, finish string
+		citations, wantReferences bool
+	}{
+		{name: "refusal", first: "抱歉，当前提供的检索", last: "材料中没有涉及设备六系统的内容。建议查阅设备维护手册。", finish: "stop", citations: true},
+		{name: "english refusal", first: "The provided materials do not ", last: "answer the question.", finish: "stop", citations: true},
+		{name: "no inline citation", first: "抛料率", last: "上限为 1%。", finish: "stop", citations: true, wantReferences: true},
+		{name: "citations disabled", first: "抛料率上限为 1%。", finish: "stop", wantReferences: true},
+		{name: "partial answer", first: "当前提供的检索材料中没有涉及设备六系统。", last: "不过，材料明确规定抛料率上限为 1%。", finish: "stop", wantReferences: true},
+		{name: "truncated answer", first: "当前提供的检索材料中没有涉及设备六系统。", finish: "length", wantReferences: true},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			ctx, svc, models := sharedChatFixture()
+			model := &captureChatModel{chunks: []types.StreamResponse{
+				{ResponseType: types.ResponseTypeThinking, Content: "当前提供的检索材料中没有涉及设备六系统。"},
+				{ResponseType: types.ResponseTypeAnswer, Content: tc.first},
+				{ResponseType: types.ResponseTypeAnswer, Content: tc.last, Done: true, FinishReason: tc.finish},
+			}}
+			models.chatModel = model
+			result := &types.SearchResult{
+				ID: "chunk-1", KnowledgeID: "doc", KnowledgeBaseID: "shared", KnowledgeTitle: "抛料率指标", Content: "抛料率上限为 1%。",
+			}
+			svc.eventManager = chatpipeline.NewEventManager()
+			svc.eventManager.Register(fixtureKnowledgeSearch{result})
+			chatpipeline.NewPluginMerge(svc.eventManager, nil, nil)
+			chatpipeline.NewPluginIntoChatMessage(svc.eventManager, nil, nil)
+			chatpipeline.NewPluginChatCompletionStream(svc.eventManager, models)
+
+			bus := event.NewEventBus()
+			var refs []*types.SearchResult
+			bus.On(event.EventAgentReferences, func(_ context.Context, evt event.Event) error {
+				refs = append(refs, evt.Data.(event.AgentReferencesData).References.([]*types.SearchResult)...)
+				return nil
+			})
+			var answer strings.Builder
+			done := make(chan string, 1)
+			bus.On(event.EventAgentFinalAnswer, func(_ context.Context, evt event.Event) error {
+				data := evt.Data.(event.AgentFinalAnswerData)
+				answer.WriteString(data.Content)
+				if data.Done {
+					done <- answer.String()
+				}
+				return nil
+			})
+			require.NoError(t, svc.KnowledgeQA(ctx, &types.QARequest{
+				Session: &types.Session{ID: "session-b", TenantID: 2}, TurnLeaseHeld: true,
+				Query: "设备六系统包括哪些？",
+				CustomAgent: &types.CustomAgent{ID: "equipment", TenantID: 2, Config: types.CustomAgentConfig{
+					AgentMode: types.AgentModeQuickAnswer, ModelID: "caller-model", KnowledgeBases: []string{"shared"},
+					SystemPrompt: prompt, CitationEnabled: &tc.citations,
+				}},
+			}, bus))
+			select {
+			case text := <-done:
+				require.Equal(t, tc.first+tc.last, text)
+			case <-time.After(3 * time.Second):
+				t.Fatal("answer stream did not finish")
+			}
+			require.Contains(t, model.lastMessages[0].Content, prompt)
+			require.Contains(t, model.lastMessages[len(model.lastMessages)-1].Content, result.Content)
+			if tc.wantReferences {
+				require.Len(t, refs, 1, "references must be delivered before the answer closes")
+				require.Equal(t, result.ID, refs[0].ID)
+			} else {
+				require.Empty(t, refs, "an explicit refusal must not emit unrelated references")
+			}
+		})
+	}
+}
+
 type stubModelService struct {
 	chatModel       chat.Chat
 	modelsByID      map[string]*types.Model
 	availableModels []*types.Model
-}
-
-func TestEmitKnowledgeReferencesEventIgnoresCitationOutputSetting(t *testing.T) {
-	bus := event.NewEventBus()
-	var emitted []event.Event
-	bus.On(event.EventAgentReferences, func(_ context.Context, evt event.Event) error {
-		emitted = append(emitted, evt)
-		return nil
-	})
-	disabled := false
-	result := &types.SearchResult{ID: "chunk-1", KnowledgeTitle: "Doc"}
-	cm := &types.ChatManage{
-		PipelineRequest: types.PipelineRequest{CitationEnabled: &disabled},
-		PipelineState: types.PipelineState{
-			MergeResult: []*types.SearchResult{result},
-		},
-		PipelineContext: types.PipelineContext{EventBus: bus.AsEventBusInterface()},
-	}
-
-	emitKnowledgeReferencesEvent(context.Background(), cm)
-	require.Len(t, emitted, 1)
-	require.Equal(t, event.EventAgentReferences, emitted[0].Type)
-	require.Equal(t, []*types.SearchResult{result}, emitted[0].Data.(event.AgentReferencesData).References)
-
-	enabled := true
-	cm.CitationEnabled = &enabled
-	emitKnowledgeReferencesEvent(context.Background(), cm)
-	require.Len(t, emitted, 2)
 }
 
 func (s *stubModelService) CreateModel(context.Context, *types.Model) error {
