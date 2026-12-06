@@ -2,9 +2,9 @@
 
 知识图谱在文档入库时提取实体与关系，并在问答时沿关联关系检索更多相关片段。它可与向量和关键词检索共同使用，为回答补充关系上下文。
 
-该功能适用于人物、组织、产品或条款之间关系较多的资料。启用后会增加入库阶段的模型调用，并需要部署 Neo4j。
+该功能适用于人物、组织、产品或条款之间关系较多的资料。启用后会增加入库阶段的模型调用，并需要一个图数据库。
 
-图谱存储使用 Neo4j，并依赖 APOC 插件。
+默认引擎是 Neo4j，写入和删除依赖 APOC。`GRAPH_DATABASE_ENGINE=hydradb` 时改用 HydraDB，不需要 APOC。不设置这个变量时，Neo4j 的连接和查询与原来一样。
 
 ## 开启配置
 
@@ -21,9 +21,39 @@
 | `NEO4J_USERNAME` | string | `neo4j` | 用户名 |
 | `NEO4J_PASSWORD` | string | `password` | 密码 |
 
-`initNeo4jClient` 启动时最多重试 30 次（间隔 2s）建立并验证连接；未启用时返回 `nil` driver，此时原有构建、删除及内部 `SearchNode` 路径降级为 no-op（日志 `NOT SUPPORT RETRIEVE GRAPH`）。独立公共查询接口则明确返回 503，不把未配置后端伪装成“没有匹配”。`GET /system` 信息接口通过 `getGraphDatabaseEngine()` 报告 `"Neo4j"` 或 `"Not Enabled"`（`internal/handler/system.go`）。
+`initNeo4jClient` 启动时最多重试 30 次（间隔 2s）建立并验证连接；未启用时返回 `nil` driver，此时原有构建、删除及内部 `SearchNode` 路径降级为 no-op（日志 `NOT SUPPORT RETRIEVE GRAPH`）。独立公共查询接口则明确返回 503，不把未配置后端伪装成“没有匹配”。`GET /system` 在驱动已连接时报告 `"Neo4j"`；`GRAPH_DATABASE_ENGINE=hydradb` 且驱动已连接时报告 `"HydraDB"`；驱动为空时报告 `"Not Enabled"`（`internal/handler/system.go`）。
 
 docker-compose 的 `neo4j` 服务预装 APOC：`NEO4JLABS_PLUGINS=["apoc"]`（图谱写入依赖 `apoc.merge.node` / `apoc.merge.relationship`，删除依赖 `apoc.periodic.iterate`）。
+
+### HydraDB {#_hydradb}
+
+`GRAPH_DATABASE_ENGINE` 用来选引擎，不取代 `NEO4J_ENABLE`。值为空或 `neo4j` 时仍走上面的 Neo4j 配置。值为 `hydradb` 且 `NEO4J_ENABLE=true` 时，容器改为连接 HydraDB，并注册 `internal/application/repository/retriever/hydradb` 里的仓库。Neo4j 仓库代码不改。这时不再读取 `NEO4J_URI`、`NEO4J_USERNAME`、`NEO4J_PASSWORD`。
+
+| 名称 | 默认 | 说明 |
+|------|------|------|
+| `GRAPH_DATABASE_ENGINE` | 空（等同 `neo4j`） | `neo4j` 或 `hydradb`。其它值启动失败 |
+| `HYDRADB_URI` | 无 | Bolt 地址，例如 compose 里的 `bolt://hydradb:7687`，或宿主机上的 `bolt://127.0.0.1:7688`。Go 代码不填默认地址 |
+| `HYDRADB_TOKEN` | 无 | Bolt 密码。用户名固定为 `hydradb`：HydraDB 不校验用户名，只校验 token。Go 代码不填默认 token |
+| `HYDRADB_GRAPH` | `default` | Bolt 的 `database`，也就是图 id |
+
+连接同样最多重试 30 次、间隔 2 秒：先 `VerifyConnectivity`，再对配置的图做一次自动提交的读，确认图 id 可用。HydraDB 不支持显式 Bolt 事务，所以读写都是 `session.Run`。
+
+节点 id 由知识库、文档和实体名哈希成一个小于 2^63 的非负整数。一批最多 1024 行：`UNWIND $rows AS row MERGE (n {id: row.id}) SET n:Entity, ...`。chunk id 和属性列表在 HydraDB 里只能存标量，因此写成 JSON 字符串；chunk 列表在进程里求并集后再写回。已有节点的属性列表保持第一次写入的值。关系固定为有向的 `RELATED`，语义类型放在 `kinds` 里。同一对节点之间重复抽取不会多出一条边。删除按最多 1024 个 id 一批 `DETACH DELETE`，每一批单独提交。
+
+名字检索不能用 `CONTAINS`。实现按命名空间分页读出节点，在进程里做大小写敏感的子串过滤，再按整数 id 展开一跳邻居。`SearchNode` 仍然跳过没有关系的实体，精确名字优先，种子最多 200、行最多 2000。公共 `SearchGraph` 的字段长度和 `candidate_seeds` / `candidate_relations` 与 Neo4j 适配器对齐。
+
+限制要说清楚：没有跨语句事务，节点写成功而边写失败时会留下没有边的节点；两个抽取任务同时改同一条边的 `kinds`，后写会覆盖先写。哈希撞车会把两个实体合成一个节点。没有全文或向量索引。Helm chart 没有加 HydraDB，部署时自己提供 URI 和 token。
+
+Compose 用 `docker compose --profile hydradb up -d`（不包含在 `full` 里，避免和 Neo4j 一起起来）。宿主机 Bolt 默认映射到 `127.0.0.1:7688`。数据卷是 `hydradb-data`。镜像里的进程是 uid 10001，命名卷新建时属 root，所以 profile 里有一个 `hydradb-init` 先把卷 `chown` 给 10001；不做这一步时节点只提供只读探测，`/readyz` 一直是 503。token 文件默认 `./.hydradb/auth-token`，同样要让 10001 能读：
+
+```bash
+mkdir -p .hydradb
+openssl rand -hex 16 > .hydradb/auth-token
+chmod 600 .hydradb/auth-token
+sudo chown 10001:10001 .hydradb/auth-token
+```
+
+应用侧再设 `NEO4J_ENABLE=true`、`GRAPH_DATABASE_ENGINE=hydradb`、`HYDRADB_URI` 和 `HYDRADB_TOKEN`。开发模式（`docker-compose.dev.yml`）同样有 `hydradb` profile，本机进程用 `bolt://127.0.0.1:7688`。
 
 ### 知识库级开关：IndexingStrategy + ExtractConfig {#_2-知识库级开关-indexingstrategy-extractconfig}
 

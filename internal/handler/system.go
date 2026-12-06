@@ -336,7 +336,7 @@ func (h *SystemHandler) GetSystemInfo(c *gin.Context) {
 	// Get vector store engine from config or RETRIEVE_DRIVER
 	vectorStoreEngine := h.getVectorStoreEngine()
 
-	// Get graph database engine from NEO4J_ENABLE
+	// Graph engine follows NEO4J_ENABLE plus GRAPH_DATABASE_ENGINE.
 	graphDatabaseEngine := h.getGraphDatabaseEngine()
 
 	// Get MinIO enabled status
@@ -703,10 +703,14 @@ func (h *SystemHandler) getVectorStoreEngine() string {
 	return strings.Join(vectorEngines, ", ")
 }
 
-// getGraphDatabaseEngine returns the graph database engine name
+// getGraphDatabaseEngine returns the graph database engine name.
+// An unset GRAPH_DATABASE_ENGINE still reports Neo4j when the driver is connected.
 func (h *SystemHandler) getGraphDatabaseEngine() string {
 	if h.neo4jDriver == nil {
 		return "Not Enabled"
+	}
+	if strings.EqualFold(strings.TrimSpace(os.Getenv("GRAPH_DATABASE_ENGINE")), "hydradb") {
+		return "HydraDB"
 	}
 	return "Neo4j"
 }
