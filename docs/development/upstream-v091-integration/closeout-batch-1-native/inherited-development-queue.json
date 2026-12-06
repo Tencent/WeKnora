@@ -1,0 +1,23 @@
+{
+  "source_sha": "bb8431d9c906371b325e2e71038877036375663b",
+  "items": [
+    {
+      "id": "Q1",
+      "source_commit": "1e36e071ec156d98a970b497f1a228516200e60e",
+      "decision": "PARTIAL",
+      "priority": "high",
+      "title": "Recheck MCP enable policy after approval/OAuth waits before transport CallTool",
+      "source_sha": "bb8431d9c906371b325e2e71038877036375663b",
+      "evidence": [
+        "internal/agent/tools/mcp_tool.go:148",
+        "internal/agent/tools/mcp_tool.go:182",
+        "internal/agent/tools/mcp_tool.go:265",
+        "internal/agent/tools/mcp_tool.go:284"
+      ],
+      "trigger": "Tool enabled at entry; administrator disables it while user approval or OAuth is pending; wait succeeds and call proceeds using original policy check.",
+      "expected": "Fresh tenant/service/tool enabled decision immediately before external execution; policy read failure fails closed; cancellation and approved argument replacement preserved.",
+      "future_validation": "Deterministic gate test disabling while approval waits; OAuth reconnection revocation case; assert transport CallTool was not invoked; preserve normal enabled path and parent cancellation.",
+      "implementation_status": "NOT_STARTED; audit only, no production modifications"
+    }
+  ]
+}

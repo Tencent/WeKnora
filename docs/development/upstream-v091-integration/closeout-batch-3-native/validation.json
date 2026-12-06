@@ -1,0 +1,9 @@
+{
+  "source_pin": "PASS",
+  "assignment_partition": "PASS",
+  "original_diff_hashes_and_changed_path_sets": "PASS",
+  "new_final_anchor_resolution": "PASS",
+  "runtime": "NOT_RUN",
+  "source_files_modified": false,
+  "formal_matrix_modified": false
+}

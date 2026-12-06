@@ -1,0 +1,21 @@
+commit d3ed78313faf5d852f2a94615c78655736df9fdb
+Author:     yushangcan <2551520580@qq.com>
+AuthorDate: Tue Sep 15 23:50:38 2026 +0800
+Commit:     lyingbug <xiayula2014@gmail.com>
+CommitDate: Sat Sep 19 21:56:10 2026 +0800
+
+    fix(compose): target configured database in dev healthcheck
+
+diff --git a/docker-compose.dev.yml b/docker-compose.dev.yml
+index 9c8ac0fb5..a93731ab1 100644
+--- a/docker-compose.dev.yml
++++ b/docker-compose.dev.yml
+@@ -15,7 +15,7 @@ services:
+     networks:
+       - WeKnora-network-dev
+     healthcheck:
+-      test: ["CMD-SHELL", "pg_isready -U ${DB_USER}"]
++      test: ["CMD-SHELL", "pg_isready -U ${DB_USER} -d ${DB_NAME}"]
+       interval: 10s
+       timeout: 10s
+       retries: 3

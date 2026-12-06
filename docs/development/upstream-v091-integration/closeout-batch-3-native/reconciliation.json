@@ -1,0 +1,26 @@
+{
+  "source_sha": "bb8431d9c906371b325e2e71038877036375663b",
+  "assignment": 90,
+  "old_handoff": 49,
+  "old_materialized_fragment": 53,
+  "inherited_notes": 58,
+  "original_unrendered_notes": [
+    "fbad5b37",
+    "02734d74",
+    "9aa63c86",
+    "b60351f8",
+    "7c4b5f1b"
+  ],
+  "unrendered_notes_excluded": [],
+  "inherited_materialized_records_retained": 53,
+  "new_complete_continuations": 7,
+  "eligible_total": 60,
+  "unfinished": 30,
+  "decisions": {
+    "ALREADY_PRESENT": 56,
+    "PARTIAL": 4
+  },
+  "runtime": "NOT_RUN",
+  "formal_matrix_modified": false,
+  "note": "Inherited 53 source reviews retain their authorship. They are not 53 new reviews by this continuation agent. Unrendered notes are excluded until complete original diff and final source verification by this continuation."
+}

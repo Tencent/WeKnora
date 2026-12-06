@@ -1,0 +1,32 @@
+{
+  "index": 48,
+  "decision": "ALREADY_PRESENT",
+  "difference": "Complete1841-line actual diff read in1..650/651..1300/1301..1841, including all tests, type/interface updates and docs. Final code retains every targeted hardening: anonymous embed target/model/question-origin stripping; KB-bound Wiki issue updates; representative-free direct organization invitation and own-workspace-only roster email; COS bucket/region and KS3 own-bucket checks; receiver shared-agent prompt/creator redaction; shared-agent parser override suppression; document-ID suggestion authorization; same-workspace IM agent/file-KB binding; organization KB API-key listing filters; fail-closed cross-workspace guard independent of EnableRBAC; transactional membership limit.",
+  "dependency_review": "Read final changed production functions and callers. Wiki route retains owner/admin+KB-write, service passes KB ID and repository predicates issue ID+KB, with404 on no match. RequireKBAccess checks key allowlist before access.ResolveKB, pins caller and only rewrites execution tenant after a valid grant. access.ResolveKB additionally rejects mismatched private owner. Shared suggestion execution uses WithExecutionTenant, which captures original caller before rewriting; document helper caps50 lookups and checks KBPermissions before questions. Embed payload is overwritten before dispatch, preserving suggestion_attribution but not caller's KB/docs/tags/mentions/skills/model/question-origin. Three shared-agent listing paths apply receiverAgentView without mutating question-suggestion owner config. Temporary upload first enforces session ownership, resolves actual shared source, clears user engine override, then chooses agent rules. IM create/update call SetChannelKnowledgeBaseID and create validates agent ownership; allowlist and tenant predicates precede binding assignment. Ordinary shared-KB listing is locally strengthened to reject nil KB projections for restricted keys. Org direct add clears representative, while self-join/request-approved representatives remain recorded; insert lock/count/create is shared by direct, invite-code and request approval paths. COS/KS3 read/delete/URL/copy use constrained object key resolution and SafeObjectKey; later local object I/O adds deadlines/context-aware APIs.",
+  "risk": "SOURCE_REVIEW_ONLY, no DB/race/browser/API/MCP/model invocation. Presence of these fixes is not a whole-product authorization certification. COS legacy/malformed path fallback and credentials-free config conditions remain outside the targeted canonical-path tests; no new broad guarantee is inferred. Member limit parameter is obtained by service before repository transaction, though insert count is inside the locked transaction. Already-issued external capability/presigned URL revocation is documented as expiry-based, not fixed by this commit. Full neighboring #3408/resource-access revisions still require their own reviews.",
+  "ranges": {
+    "internal/handler/embed_channel.go": [[590,612],[687,744]],
+    "internal/application/repository/organization.go": [[117,164]],
+    "internal/application/service/organization.go": [[122,140],[354,392],[516,542],[732,752]],
+    "internal/handler/organization.go": [[404,436],[1194,1200],[1286,1310],[1350,1388],[1744,1766],[1990,2073]],
+    "internal/application/service/agent_share.go": [[74,106],[329,352],[397,415],[462,483]],
+    "internal/application/service/custom_agent.go": [[576,589],[1125,1160]],
+    "internal/application/service/message_suggestion.go": [[374,385],[440,488]],
+    "internal/types/caller.go": [[1,43]],
+    "internal/handler/session/temporary_document.go": [[20,109]],
+    "internal/handler/session/qa.go": [[612,669]],
+    "internal/handler/im.go": [[89,115],[249,273]],
+    "internal/im/service.go": [[3268,3312]],
+    "internal/middleware/kb_access.go": [[183,243],[269,291]],
+    "internal/application/access/knowledgebase.go": [[95,172]],
+    "internal/application/repository/wiki_page.go": [[1568,1591]],
+    "internal/application/service/wiki_page.go": [[1634,1640]],
+    "internal/handler/wiki_page.go": [[1005,1048]],
+    "internal/agent/tools/wiki_update_issue.go": [[44,87]],
+    "internal/application/service/file/cos.go": [[131,236],[283,304]],
+    "internal/application/service/file/ks3.go": [[160,186],[242,318],[327,348]],
+    "internal/application/access/context.go": [[79,96]],
+    "internal/router/routes_knowledge.go": [[495,509]],
+    "internal/router/routes_agent.go": [[114,130],[303,320]]
+  }
+}

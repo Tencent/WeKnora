@@ -1,0 +1,76 @@
+commit 8619bdf3c5149acc8ca51263e4d485f97da39211
+Author:     wizardchen <wizardchen@tencent.com>
+AuthorDate: Thu Sep 24 21:23:16 2026 +0800
+Commit:     lyingbug <xiayula2014@gmail.com>
+CommitDate: Fri Sep 25 14:10:57 2026 +0800
+
+    docs(readme): swap in the new intro video
+    
+    Point all four READMEs at the new 1:52 intro video rendered from
+    misc/intro-video, and update the captions: it has no narration and
+    uses English on-screen text.
+
+diff --git a/README.md b/README.md
+index eaf9310e7..4c97affaf 100644
+--- a/README.md
++++ b/README.md
+@@ -42,9 +42,9 @@
+ 
+ [WeKnora](https://weknora.weixin.qq.com) is an open-source, LLM-powered knowledge framework for enterprise document understanding, semantic retrieval and reasoning. It brings a team's documents together so they can be searched, reasoned over and kept up to date.
+ 
+-https://github.com/user-attachments/assets/19b28ce2-a62f-4f54-b289-c983576259bc
++https://github.com/user-attachments/assets/5722b10d-d04d-49ed-a6cc-635a8c77d91f
+ 
+-<p align="center"><sub>2:25 · 1080p · English narration and captions</sub></p>
++<p align="center"><sub>1:52 · 1080p · No narration, English on-screen text</sub></p>
+ 
+ Use RAG to look things up, the agent for multi-step tasks, and the wiki to organize knowledge. All three work on the same knowledge bases.
+ 
+diff --git a/README_CN.md b/README_CN.md
+index 5ddd455ff..d8ecc25f4 100644
+--- a/README_CN.md
++++ b/README_CN.md
+@@ -42,9 +42,9 @@
+ 
+ **[WeKnora（维娜拉）](https://weknora.weixin.qq.com)** 是一款开源的、基于大语言模型（LLM）的知识管理框架，面向企业级文档理解、语义检索与智能推理场景。它把团队分散的文档汇集起来，用于检索、推理，并随资料更新持续维护。
+ 
+-https://github.com/user-attachments/assets/2819598d-3140-4623-814a-8162a22b653c
++https://github.com/user-attachments/assets/5722b10d-d04d-49ed-a6cc-635a8c77d91f
+ 
+-<p align="center"><sub>2 分 25 秒 · 1080p · 英文旁白，中英字幕</sub></p>
++<p align="center"><sub>1 分 52 秒 · 1080p · 无旁白，英文画面文字</sub></p>
+ 
+ 查询资料用 RAG，处理多步任务用 Agent，整理知识用 Wiki。三种能力共享同一知识库。
+ 
+diff --git a/README_JA.md b/README_JA.md
+index 7705ba24e..48135dc0b 100644
+--- a/README_JA.md
++++ b/README_JA.md
+@@ -42,9 +42,9 @@
+ 
+ **[WeKnora（ウィーノラ）](https://weknora.weixin.qq.com)** は、大規模言語モデル（LLM）をベースとしたオープンソースのナレッジフレームワークで、エンタープライズ向けの文書理解、セマンティック検索、推論に対応します。チームに散在する文書を集約し、検索・推論に使えるようにし、資料の更新に合わせて維持します。
+ 
+-https://github.com/user-attachments/assets/19b28ce2-a62f-4f54-b289-c983576259bc
++https://github.com/user-attachments/assets/5722b10d-d04d-49ed-a6cc-635a8c77d91f
+ 
+-<p align="center"><sub>2 分 25 秒 · 1080p · 英語ナレーション・英語字幕</sub></p>
++<p align="center"><sub>1 分 52 秒 · 1080p · ナレーションなし・英語の画面テキスト</sub></p>
+ 
+ 資料の検索には RAG、マルチステップのタスクには Agent、ナレッジの整理には Wiki。3 つの機能は同じナレッジベースを共有します。
+ 
+diff --git a/README_KO.md b/README_KO.md
+index 02e99d8cc..dab7cc717 100644
+--- a/README_KO.md
++++ b/README_KO.md
+@@ -42,9 +42,9 @@
+ 
+ [**WeKnora**](https://weknora.weixin.qq.com)는 엔터프라이즈 문서 이해, 시맨틱 검색, 추론을 위한 오픈소스 LLM 기반 지식 프레임워크입니다. 팀에 흩어진 문서를 한데 모아 검색하고 추론에 활용할 수 있게 하며, 자료가 바뀌면 함께 갱신합니다.
+ 
+-https://github.com/user-attachments/assets/19b28ce2-a62f-4f54-b289-c983576259bc
++https://github.com/user-attachments/assets/5722b10d-d04d-49ed-a6cc-635a8c77d91f
+ 
+-<p align="center"><sub>2분 25초 · 1080p · 영어 내레이션 및 자막</sub></p>
++<p align="center"><sub>1분 52초 · 1080p · 내레이션 없음, 영어 화면 텍스트</sub></p>
+ 
+ 자료 조회는 RAG, 다단계 작업은 Agent, 지식 정리는 Wiki로 합니다. 세 기능은 같은 지식베이스를 공유합니다.
+ 

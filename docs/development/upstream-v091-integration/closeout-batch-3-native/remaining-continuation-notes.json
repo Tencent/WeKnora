@@ -1,0 +1,33 @@
+[
+  {
+    "prefix": "62f7da5e",
+    "module": "agent-history-compaction-checkpoints",
+    "decision": "ALREADY_PRESENT",
+    "behavior": "Read complete 24-path original patch: engine checkpoint sink, compaction preparation and summary separation, column-scoped repository persistence/query, tagged history replay, serialized type, four PostgreSQL/SQLite migration files, interface adjustments, all engine/repository/service/compactor tests, asynchronous skill-install fixture correction and agent documentation. A checkpoint stores only a summary ending at a completed stored-turn boundary, excluding a split turn prefix. The original patch refuses degraded archive persistence, treats writes as best effort and loads the newest summary before subsequent complete turns. The long commit message also describes later token-window behavior; the actual original patch still uses the history-turn cap, which was distinguished from final source.",
+    "final": "Frozen implementation retains session/assistant/soft-delete scoped checkpoint writes and newest-row queries, reports zero-row writes as errors, keeps checkpoint JSON internal to API responses and engine TurnID off protocol JSON. Active multi-turn AgentQA attaches a sink bound to its authorized session. Fork history shallow-copies checkpoint content into newly identified owned-session messages, while deletion removes the stored turn from default-scoped reads. Final history loading pages backward by composite cursor, bounds 5000 rows, prices actual retained/redacted replay with measured token scale, keeps contiguous latest complete turns and excludes incomplete page-boundary turns. Final compaction checks cancellation before checkpoint production, carries previous summary/file operations forward and records omitted history explicitly. A deliberate successor change now persists a bounded raw archive marked Degraded to avoid repeating a failed summarization every later turn; it is not misreported as original degraded-summary refusal. Migration files were renumbered to versioned003013 and sqlite003011 with migration-map entries.",
+    "anchors": [
+      "internal/agent/checkpoint.go:saveContextCheckpoint",
+      "internal/agent/compaction/prepare.go:storedTurnEndingAt",
+      "internal/agent/compaction/prepare.go:checkpoint",
+      "internal/agent/compaction/compactor.go:Compact",
+      "internal/application/repository/message.go:UpdateMessageContextCheckpoint",
+      "internal/application/repository/message.go:GetLatestContextCheckpoint",
+      "internal/application/repository/message.go:UpdateMessage",
+      "internal/application/service/agent_history.go:LoadAgentHistory",
+      "internal/application/service/agent_history.go:turnsAfterCheckpoint",
+      "internal/application/service/agent_history.go:messageCheckpointSink",
+      "internal/application/service/session_agent_qa.go:SetContextCheckpointSink",
+      "internal/application/service/session_fork.go:copyMessagesInto",
+      "internal/handler/session/qa.go:GetOwnedSession",
+      "internal/types/context_checkpoint.go:ContextCheckpoint",
+      "migrations/versioned/003013_message_context_checkpoint.up.sql",
+      "migrations/versioned/003013_message_context_checkpoint.down.sql",
+      "migrations/sqlite/003011_message_context_checkpoint.up.sql",
+      "migrations/sqlite/003011_message_context_checkpoint.down.sql",
+      "migrations/migration-map.json"
+    ],
+    "migration_review": "Original adds nullable JSONB PostgreSQL/TEXT SQLite messages.context_checkpoint; down drops that optimization column and loses saved summaries, not original messages. Frozen renumbering is versioned003013/sqlite003011. No migration applied, and upgrade/rollback execution is NOT_RUN by this source audit.",
+    "risk": "SOURCE_ONLY; PostgreSQL/SQLite/race/model and browser execution NOT_RUN. Checkpoint summaries are lossy model-generated conversation memory, not authoritative refreshed KB evidence. Window/row limits can drop older turns after a checkpoint and source logs that gap; no unlimited history guarantee. Ordinary nil checkpoint stale-row updates preserve a stored value through GORM zero-value omission, while general stale nonnil full-row writes are not a proven CAS guarantee. This review neither claims a measured reduction in model cost nor counts the successor history changes as separately reviewed commits.",
+    "chain": []
+  }
+]

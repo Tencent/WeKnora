@@ -1,0 +1,42 @@
+commit 591f1c0e4fb70a9ece1d807b19c6fa0c24e6b102
+Author:     Zhengxu (Joshua) Jin <33077399+Jinzhengxu@users.noreply.github.com>
+AuthorDate: Fri Sep 25 18:48:20 2026 +0800
+Commit:     GitHub <noreply@github.com>
+CommitDate: Fri Sep 25 18:48:20 2026 +0800
+
+    docs: drop references to source files that no longer exist (#3631)
+    
+    - 07-agent: the retrieved-image output requirement and
+      internal/agent/image_requirement.go were removed in #3193; the
+      Observe step no longer appends that message.
+    - 15-evaluation: internal/handler/dataset.go never existed; dataset
+      loading lives in internal/application/service/dataset.go.
+    - 03-document-parsing: the proto generation script is
+      docreader/scripts/generate_proto.sh (see docker/Dockerfile.docreader).
+
+diff --git a/website-docs/03-features/03-document-parsing.md b/website-docs/03-features/03-document-parsing.md
+index d2f7ec3be..1ea2752d6 100644
+--- a/website-docs/03-features/03-document-parsing.md
++++ b/website-docs/03-features/03-document-parsing.md
+@@ -414,7 +414,7 @@ gRPC 响应中不再返回 chunks（`ReadResponse` 没有 chunk 字段）；`Exc
+ 
+ #### 镜像与系统依赖（docker/Dockerfile.docreader） {#_7-1-镜像与系统依赖-docker-dockerfile-docreader}
+ 
+-基础镜像 `python:3.10.18-bookworm`，双阶段构建（builder 用 `uv sync --locked` 装依赖 + `scripts/generate_proto.sh` 生成 pb 代码；runner 拷贝 venv），`EXPOSE 50051`，`CMD ["uv", "run", "-m", "docreader.main"]`。运行阶段系统依赖：
++基础镜像 `python:3.10.18-bookworm`，双阶段构建（builder 用 `uv sync --locked` 装依赖 + `docreader/scripts/generate_proto.sh` 生成 pb 代码；runner 拷贝 venv），`EXPOSE 50051`，`CMD ["uv", "run", "-m", "docreader.main"]`。运行阶段系统依赖：
+ 
+ - **LibreOffice**（doc→docx、ppt→pptx、异常表格→xlsx 转换）+ 一串 X/字体库（libxinerama1、libfontconfig1、libcairo2、libcups2 等）；
+ - **antiword**（.doc 纯文本兜底）；
+diff --git a/website-docs/03-features/07-agent.md b/website-docs/03-features/07-agent.md
+index 047ac642f..ec9c78038 100644
+--- a/website-docs/03-features/07-agent.md
++++ b/website-docs/03-features/07-agent.md
+@@ -347,7 +347,7 @@ if !state.IsComplete && ctx.Err() == nil {
+ - 单个工具执行超时 `defaultToolExecTimeout = 60s`；`shell_exec` 为 `shellExecToolTimeout = 10m5s`（略长于命令自身 600s 上限，以便返回结构化超时结果），`local_browser` 的人工接管步骤使用单独的等待时长；`ToolExecContext` 中额外携带不带该超时的 `ApprovalCtx`，供 MCP 人工审批/OAuth 等合法长等待使用；
+ - 发射 `EventAgentToolCall`（含中文 display name 的 hint，如 `搜索网页("...")`）、`EventAgentToolResult`、`EventAgentTool` 事件。工具执行失败同样以 `tool_result` 发给客户端（`success: false` 与 `error`），不再作为 `error` 事件，智能体会根据错误继续处理。
+ 
+-**④ Observe（观察）**：`appendToolResults`（`internal/agent/observe.go`）按 OpenAI 协议把本轮追加进消息数组：一条带 `tool_calls` 的 assistant 消息 + 每个结果一条 `role:"tool"` 消息（内容经 `modelContext.ModelToolResultForTool` 别名化）。若本轮任一成功的工具结果里含 Markdown 图片，还会向 system 消息追加一次 `## Retrieved Image Output Requirement` 要求（`internal/agent/image_requirement.go`），强制最终答案原样携带相关图片。随后 `state.CurrentRound++` 进入下一轮。
++**④ Observe（观察）**：`appendToolResults`（`internal/agent/observe.go`）按 OpenAI 协议把本轮追加进消息数组：一条带 `tool_calls` 的 assistant 消息 + 每个结果一条 `role:"tool"` 消息（内容经 `modelContext.ModelToolResultForTool` 别名化）。随后 `state.CurrentRound++` 进入下一轮。
+ 
+ #### 终止条件汇总与最大迭代 {#_2-3-终止条件汇总与最大迭代}
+ 

@@ -1,0 +1,26 @@
+commit 8783a993efd52479e266cbb32883d9a4dc1b530f
+Author:     wizardchen <wizardchen@tencent.com>
+AuthorDate: Tue Sep 22 19:47:33 2026 +0800
+Commit:     lyingbug <xiayula2014@gmail.com>
+CommitDate: Tue Sep 22 19:48:38 2026 +0800
+
+    fix(helm): point the MinIO image at quay.io
+    
+    Follow-up to 3a8ce97c2, which moved the compose files to
+    quay.io/minio/minio because MinIO no longer publishes to Docker Hub.
+    Keep helm/values.yaml in step so the default does not name a repository
+    that can no longer be pulled.
+
+diff --git a/helm/values.yaml b/helm/values.yaml
+index 3d2c43999..e558ac213 100644
+--- a/helm/values.yaml
++++ b/helm/values.yaml
+@@ -429,7 +429,7 @@ minio:
+   # -- Enable MinIO
+   enabled: false
+   image:
+-    repository: minio/minio
++    repository: quay.io/minio/minio
+     tag: latest
+   # -- Root user
+   rootUser: minioadmin

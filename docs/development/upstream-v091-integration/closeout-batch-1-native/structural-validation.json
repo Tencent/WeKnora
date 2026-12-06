@@ -1,0 +1,14 @@
+{
+  "status": "PASS",
+  "source": "bb8431d9c906371b325e2e71038877036375663b",
+  "completed": 50,
+  "pending": 40,
+  "explicit_notes_only": true,
+  "cross_batch_overlap": [],
+  "pinned_source_reference_checks": 410,
+  "reference_checks_are_not_semantic_completion": true,
+  "tests_run": false,
+  "production_changes": false,
+  "corrected_inherited_note": "85: final README condensed by 87; exact Seatbelt wording no longer present",
+  "historical35_repeated_as_new": false
+}

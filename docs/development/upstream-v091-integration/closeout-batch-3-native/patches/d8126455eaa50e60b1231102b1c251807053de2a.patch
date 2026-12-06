@@ -1,0 +1,44 @@
+commit d8126455eaa50e60b1231102b1c251807053de2a
+Author:     jacentsao <caojiaxing91@gmail.com>
+AuthorDate: Tue Sep 15 09:00:11 2026 +0800
+Commit:     lyingbug <xiayula2014@gmail.com>
+CommitDate: Tue Sep 15 17:56:25 2026 +0800
+
+    fix(knowledge): allow XMind files in knowledge imports
+
+diff --git a/internal/application/service/knowledge_util.go b/internal/application/service/knowledge_util.go
+index 7cd6673b7..c3da26e70 100644
+--- a/internal/application/service/knowledge_util.go
++++ b/internal/application/service/knowledge_util.go
+@@ -30,7 +30,8 @@ const unknownFileType = "unknown"
+ var supportedImportFileExtensions = map[string]struct{}{
+ 	"pdf": {}, "txt": {}, "docx": {}, "doc": {}, "epub": {},
+ 	"html": {}, "htm": {}, "mhtml": {}, "md": {}, "markdown": {},
+-	"png": {}, "jpg": {}, "jpeg": {}, "gif": {},
++	"xmind": {},
++	"png":   {}, "jpg": {}, "jpeg": {}, "gif": {},
+ 	"csv": {}, "xlsx": {}, "xls": {}, "pptx": {}, "ppt": {}, "json": {},
+ 	"mp3": {}, "wav": {}, "m4a": {}, "flac": {}, "ogg": {},
+ }
+diff --git a/internal/application/service/knowledge_util_filetype_test.go b/internal/application/service/knowledge_util_filetype_test.go
+index a902409f8..5ab482a30 100644
+--- a/internal/application/service/knowledge_util_filetype_test.go
++++ b/internal/application/service/knowledge_util_filetype_test.go
+@@ -11,6 +11,8 @@ func TestIsValidFileTypeHTML(t *testing.T) {
+ 		{name: "html", filename: "index.html", want: true},
+ 		{name: "uppercase html", filename: "INDEX.HTML", want: true},
+ 		{name: "htm", filename: "legacy.htm", want: true},
++		{name: "xmind", filename: "architecture.xmind", want: true},
++		{name: "uppercase xmind", filename: "ARCHITECTURE.XMIND", want: true},
+ 		{name: "unsupported", filename: "payload.exe", want: false},
+ 	}
+ 
+@@ -36,6 +38,8 @@ func TestIsSupportedImportExtension(t *testing.T) {
+ 		{name: "uppercase", ext: "XLSX", want: true},
+ 		{name: "surrounding space", ext: " xlsx ", want: true},
+ 		{name: "pdf", ext: "pdf", want: true},
++		{name: "xmind", ext: "xmind", want: true},
++		{name: "uppercase xmind", ext: "XMIND", want: true},
+ 		{name: "unsupported", ext: "exe", want: false},
+ 		{name: "video", ext: "mp4", want: false},
+ 		{name: "empty", ext: "", want: false},

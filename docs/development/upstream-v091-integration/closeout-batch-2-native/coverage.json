@@ -1,0 +1,205 @@
+{
+  "source_sha": "bb8431d9c906371b325e2e71038877036375663b",
+  "new_native_completed": 11,
+  "records": [
+    {
+      "index": 28,
+      "commit": "9d67a0eb4d8375e32cd7b936f479cfc09d2394db",
+      "full_actual_diff_read": true,
+      "diff_lines": 643,
+      "diff_sha256": "723f1e81955778d8d63b20536a379faf6955fed29a411f98982689b2c53c3b62",
+      "final_paths": [
+        "internal/application/service/knowledgebase.go",
+        "internal/application/repository/wiki_page.go",
+        "internal/types/interfaces/wiki_page.go",
+        "internal/container/container.go"
+      ],
+      "decision": "ALREADY_PRESENT"
+    },
+    {
+      "index": 77,
+      "commit": "c7601b2d2aaf298939b5ce775970c3005044d74a",
+      "full_actual_diff_read": true,
+      "diff_lines": 1514,
+      "diff_sha256": "7fc302d86f19be7df2e6f83758f6dc8ead1051f7a7cf2f14386d8c5b629eee90",
+      "final_paths": [
+        "internal/application/service/wiki_page.go",
+        "internal/handler/wiki_page.go",
+        "internal/application/repository/wiki_page.go",
+        "internal/application/access/kb_search.go",
+        "internal/application/access/context.go",
+        "internal/application/access/kb_shares.go",
+        "internal/application/repository/wiki_published_snapshot.go",
+        "internal/router/routes_knowledge.go",
+        "internal/searchutil/snippet.go",
+        "internal/application/service/knowledgebase.go"
+      ],
+      "decision": "ALREADY_PRESENT"
+    },
+    {
+      "index": 19,
+      "commit": "e0ee15807c1388f84d1f91fa0516319ff3137c1c",
+      "full_actual_diff_read": true,
+      "diff_lines": 421,
+      "diff_sha256": "1c542e5d1f11cea754b5814856a2fa5a5ecafc732fc8d646f728e6535a0b0fe0",
+      "final_paths": [
+        "frontend/src/i18n/embed.ts",
+        "frontend/src/i18n/locales/embed/index.ts",
+        "frontend/src/components/chat/MessageTimestamp.vue",
+        "frontend/src/components/ChatReferencesDrawer.vue"
+      ],
+      "decision": "ALREADY_PRESENT"
+    },
+    {
+      "index": 34,
+      "commit": "b3d3851ca175d74c9adefd0719c44e92f6a0124a",
+      "full_actual_diff_read": true,
+      "diff_lines": 275,
+      "diff_sha256": "a76b55e8ff1b1a35656187705563556c018f811931f5a0741f021d3882db28ae",
+      "final_paths": [
+        "frontend/src/components/menu.vue",
+        "frontend/src/views/chat/components/usermsg.vue",
+        "frontend/src/views/chat/components/botmsg.vue",
+        "frontend/src/views/chat/index.vue",
+        "frontend/src/utils/messageTimestamp.ts",
+        "frontend/src/utils/clipboard.ts"
+      ],
+      "decision": "PARTIAL"
+    },
+    {
+      "index": 15,
+      "commit": "bd6c4a9b96c3a3c2bcba738269e5a891db302454",
+      "full_actual_diff_read": true,
+      "diff_lines": 692,
+      "diff_sha256": "994acf4d5cab59f1524df9c1d3c24e2def8994e8852eaeab298b6643a9593305",
+      "final_paths": [
+        "frontend/src/utils/authRefresh.ts",
+        "frontend/src/api/chat/streame.ts",
+        "frontend/src/utils/request.ts",
+        "frontend/src/api/auth/index.ts",
+        "frontend/src/utils/authRedirect.ts",
+        "frontend/src/stores/portalEvents.ts"
+      ],
+      "decision": "BETTER_LOCAL"
+    },
+    {
+      "index": 48,
+      "commit": "b82fd6c0f9939e8497fa7474999dd1bde5d0d88d",
+      "full_actual_diff_read": true,
+      "diff_lines": 1841,
+      "diff_sha256": "f68c35c3563591772dd4718f634e87157a608e44230c5696e2dbb3216fb3ec99",
+      "final_paths": [
+        "internal/handler/embed_channel.go",
+        "internal/application/repository/organization.go",
+        "internal/application/service/organization.go",
+        "internal/handler/organization.go",
+        "internal/application/service/agent_share.go",
+        "internal/application/service/custom_agent.go",
+        "internal/application/service/message_suggestion.go",
+        "internal/types/caller.go",
+        "internal/handler/session/temporary_document.go",
+        "internal/handler/session/qa.go",
+        "internal/handler/im.go",
+        "internal/im/service.go",
+        "internal/middleware/kb_access.go",
+        "internal/application/access/knowledgebase.go",
+        "internal/application/repository/wiki_page.go",
+        "internal/application/service/wiki_page.go",
+        "internal/handler/wiki_page.go",
+        "internal/agent/tools/wiki_update_issue.go",
+        "internal/application/service/file/cos.go",
+        "internal/application/service/file/ks3.go",
+        "internal/application/access/context.go",
+        "internal/router/routes_knowledge.go",
+        "internal/router/routes_agent.go"
+      ],
+      "decision": "ALREADY_PRESENT"
+    },
+    {
+      "index": 21,
+      "commit": "1c16db3d26b658f99a533bed97f2a495ce571351",
+      "full_actual_diff_read": true,
+      "diff_lines": 781,
+      "diff_sha256": "73aabea9a74e0d874a1e3a997989dfe3e5e763becda83a09eb3fd5861f2756c4",
+      "final_paths": [
+        "frontend/src/components/document-preview.vue",
+        "frontend/src/components/document-preview.fullscreen.test.mjs",
+        "frontend/src/components/ChatAttachmentPreviewDrawer.vue",
+        "frontend/src/components/ChatReferenceSourceView.vue",
+        "frontend/src/components/source-preview/PdfSourceViewer.vue"
+      ],
+      "decision": "ALREADY_PRESENT"
+    },
+    {
+      "index": 66,
+      "commit": "4a026fc89668b50deed399dcafd4c94eb991e1a3",
+      "full_actual_diff_read": true,
+      "diff_lines": 104,
+      "diff_sha256": "06ce730928d4745a111e839a15f4e6867bed6e439131b4819b98e0aa9a1a00ce",
+      "final_paths": [
+        "CHANGELOG.md",
+        "docker-compose.yml",
+        "frontend/src/components/UserMenu.vue",
+        "website-docs/02-architecture/05-async-tasks.md",
+        "website-docs/06-development/01-dev-guide.md",
+        "website-docs/06-development/04-sandbox-deployment.md"
+      ],
+      "decision": "BETTER_LOCAL"
+    },
+    {
+      "index": 3,
+      "commit": "816bb3c982355ef95c1f7a06040b78189eb16e40",
+      "full_actual_diff_read": true,
+      "diff_lines": 732,
+      "diff_sha256": "862d9aac1173fe17c93e7bc8bb41438f097bcbeec49bd9bd2df11b8b7646e883",
+      "final_paths": [
+        "frontend/src/stores/sessionActivityState.ts",
+        "frontend/src/stores/sessionActivity.ts",
+        "frontend/src/components/SessionSidebarRow.vue",
+        "frontend/src/components/menu.vue",
+        "frontend/src/views/chat/index.vue",
+        "frontend/src/api/chat/index.ts",
+        "internal/handler/message.go",
+        "internal/application/service/message.go"
+      ],
+      "decision": "BETTER_LOCAL"
+    },
+    {
+      "index": 39,
+      "commit": "8b1a64004d4a19fa288c60453ce40839905e0f10",
+      "full_actual_diff_read": true,
+      "diff_lines": 659,
+      "diff_sha256": "89845a757662e5f63c31f4ad8f2da6a5b3a05291b7fa0006ffd32429d02ce540",
+      "final_paths": [
+        "frontend/src/views/integrations/McpServerIntegrationSettings.vue",
+        "frontend/src/views/integrations/mcpServerIntegration.ts",
+        "frontend/src/api/mcp-endpoint.ts",
+        "frontend/src/components/settings/SettingDrawer.vue",
+        "frontend/src/i18n/locales/zh-CN.ts",
+        "frontend/src/i18n/locales/en-US.ts",
+        "frontend/src/i18n/locales/ja-JP.ts",
+        "frontend/src/i18n/locales/ko-KR.ts",
+        "frontend/src/i18n/locales/ru-RU.ts"
+      ],
+      "decision": "ALREADY_PRESENT"
+    },
+    {
+      "index": 8,
+      "commit": "fee252e936e6081046bff3f4619fea63aad62b22",
+      "full_actual_diff_read": true,
+      "diff_lines": 566,
+      "diff_sha256": "75b5c019d6628c6882cd14c2118e3e235b6a9d3f27c416e671c219cc3c8c043e",
+      "final_paths": [
+        "frontend/src/views/system/ResetPasswordDialog.vue",
+        "frontend/src/views/system/UserManagement.vue",
+        "frontend/src/views/system/SystemSettings.vue",
+        "frontend/src/api/system/index.ts",
+        "frontend/src/utils/passwordPolicy.ts",
+        "internal/router/routes_auth_tenant.go",
+        "internal/handler/system.go",
+        "frontend/src/views/system/CreateUserDialog.vue"
+      ],
+      "decision": "BETTER_LOCAL"
+    }
+  ]
+}

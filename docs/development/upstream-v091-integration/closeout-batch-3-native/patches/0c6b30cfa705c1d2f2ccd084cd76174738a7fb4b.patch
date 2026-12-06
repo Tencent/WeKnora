@@ -1,0 +1,24 @@
+commit 0c6b30cfa705c1d2f2ccd084cd76174738a7fb4b
+Author:     dajiaohuang <dajiaohuang@users.noreply.github.com>
+AuthorDate: Tue Sep 29 15:58:45 2026 +0800
+Commit:     lyingbug <xiayula2014@gmail.com>
+CommitDate: Tue Sep 29 17:19:25 2026 +0800
+
+    fix(docs): spawn nested npm through Node on Windows
+
+diff --git a/website-docs/scripts/build-site.mjs b/website-docs/scripts/build-site.mjs
+index 73734fb95..d81caee74 100644
+--- a/website-docs/scripts/build-site.mjs
++++ b/website-docs/scripts/build-site.mjs
+@@ -4,7 +4,10 @@ import { resolve, dirname } from 'node:path';
+ import { fileURLToPath } from 'node:url';
+ const root = resolve(dirname(fileURLToPath(import.meta.url)), '..');
+ function run(dir, script) {
+-  const result = spawnSync('npm', ['run', script], { cwd: resolve(root, dir), stdio: 'inherit' });
++  const npmCLI = process.env.npm_execpath;
++  if (!npmCLI) throw new Error('Run the site build through npm so npm_execpath is available.');
++  const result = spawnSync(process.execPath, [npmCLI, 'run', script], { cwd: resolve(root, dir), stdio: 'inherit' });
++  if (result.error) throw new Error(`Could not run npm ${script}: ${result.error.message}`);
+   if (result.status !== 0) process.exit(result.status || 1);
+ }
+ for (const dir of ['homepage', '.']) {

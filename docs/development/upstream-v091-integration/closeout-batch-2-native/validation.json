@@ -1,0 +1,11 @@
+{
+  "source_sha": "bb8431d9c906371b325e2e71038877036375663b",
+  "native_completed": 11,
+  "original_formal_completed_untouched": 41,
+  "inherited_six_not_independently_recounted": 6,
+  "pending_after_union": 32,
+  "original_workspace_mutations": false,
+  "source_diff_identity": "PASS;NOT_SEMANTIC_DECISION_BASIS",
+  "server_or_model_calls": false,
+  "tests": "NOT_RUN"
+}

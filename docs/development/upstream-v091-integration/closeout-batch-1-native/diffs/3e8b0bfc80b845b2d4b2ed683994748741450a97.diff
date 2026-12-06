@@ -1,0 +1,60 @@
+commit 3e8b0bfc80b845b2d4b2ed683994748741450a97
+Author:     wizardchen <wizardchen@tencent.com>
+AuthorDate: Thu Sep 24 13:19:39 2026 +0800
+Commit:     lyingbug <xiayula2014@gmail.com>
+CommitDate: Thu Sep 24 14:18:55 2026 +0800
+
+    docs: describe the Lite host sandbox workspace choices accurately in the READMEs
+
+diff --git a/README.md b/README.md
+index f5abd2e5a..8b9ce408e 100644
+--- a/README.md
++++ b/README.md
+@@ -128,7 +128,7 @@ Fully modular pipeline from document parsing, vectorization, and retrieval to LL
+ | Intelligent Reasoning | ReACT progressive multi-step reasoning, autonomously orchestrating knowledge retrieval, MCP tools, skill sandboxes, the local browser, and web search |
+ | Quick Q&A | RAG-based Q&A over knowledge bases for fast and accurate answers |
+ | Wiki Mode | Agent-driven auto-generation of structured, interlinked markdown Wiki pages from raw documents; in-browser manual editing, page revision history, line-level diff and one-click rollback |
+-| Skill Catalog & Sandbox | Workspace skill catalog (ClawHub / SkillHub / git / zip) installed onto session-persistent Docker / E2B / Cube sandboxes; `shell_exec`, file tools, artifacts, per-config network policy; Local host-process backend removed; an interactive terminal and a browser-based graphical desktop beside the chat; the macOS desktop app runs sessions in an OS sandbox (Seatbelt) bound to a project folder |
++| Skill Catalog & Sandbox | Workspace skill catalog (ClawHub / SkillHub / git / zip) installed onto session-persistent Docker / E2B / Cube sandboxes; `shell_exec`, file tools, artifacts, per-config network policy; Local host-process backend removed; an interactive terminal and a browser-based graphical desktop beside the chat; the macOS desktop app runs sessions without a pinned sandbox in an OS sandbox (Seatbelt), bound to a chosen project folder or a dated temporary workspace |
+ | Local Browser | Agents drive the user's own Chrome / Edge through the open-source BrowserSkill extension in a dedicated task window (open pages, click, fill forms, read content), with a live preview, pause / resume / end, and hand-off to the user for logins and CAPTCHAs |
+ | Conversation Control | Append requirements to a running turn, fork a conversation from any earlier question, rewind in place (resetting the sandbox workspace to the matching checkpoint), and choose reasoning effort per session |
+ | Artifacts Library | A sidebar page listing every generated file across conversations, with type filters, search, date grouping and version history |
+diff --git a/README_CN.md b/README_CN.md
+index e85db7674..40ce52aa7 100644
+--- a/README_CN.md
++++ b/README_CN.md
+@@ -127,7 +127,7 @@ https://github.com/user-attachments/assets/2819598d-3140-4623-814a-8162a22b653c
+ | 智能推理 | ReACT 渐进式多步推理，自主编排知识检索、MCP 工具、技能沙箱、本地浏览器与网络搜索 |
+ | 快速问答 | 基于知识库的 RAG 问答，快速准确地回答问题 |
+ | Wiki 模式 | Agent 驱动从原始文档中自动生成并维护结构化、相互链接的 Markdown Wiki 知识页面；支持浏览器内人工编辑、页面版本历史、行级 diff 与一键回滚 |
+-| 技能目录与沙箱 | 空间技能目录（ClawHub / SkillHub / git / zip）安装到会话级 Docker / E2B / Cube 沙箱；`shell_exec`、文件工具、产物收集、按配置网络策略；已移除 Local 宿主机进程后端；对话旁提供交互终端与浏览器内图形桌面；macOS 桌面版在绑定项目文件夹的系统沙箱（Seatbelt）中运行会话 |
++| 技能目录与沙箱 | 空间技能目录（ClawHub / SkillHub / git / zip）安装到会话级 Docker / E2B / Cube 沙箱；`shell_exec`、文件工具、产物收集、按配置网络策略；已移除 Local 宿主机进程后端；对话旁提供交互终端与浏览器内图形桌面；macOS 桌面版把未固定沙箱的会话放在系统沙箱（Seatbelt）中运行，可绑定所选项目文件夹或使用按日期创建的临时工作区 |
+ | 本地浏览器 | 智能体通过开源 BrowserSkill 扩展在独立任务窗口中操作用户自己的 Chrome / Edge（打开页面、点击、填表、读取内容），支持实时预览、暂停 / 继续 / 结束，登录与验证码交由用户处理 |
+ | 对话控制 | 运行中追加要求、从任意历史问题分叉对话、原地回滚（沙箱工作区同步还原到对应检查点），按会话选择思考强度 |
+ | 产物库 | 侧边栏集中列出所有对话生成的文件，支持类型筛选、搜索、按日期分组与版本历史 |
+diff --git a/README_JA.md b/README_JA.md
+index 0c06f63e7..aff7c1919 100644
+--- a/README_JA.md
++++ b/README_JA.md
+@@ -124,7 +124,7 @@ Feishu、Confluence、DingTalk Docs、GitLab、Tencent IMA、Notion、Yuqueな
+ | インテリジェント推論 | ReACT プログレッシブ・マルチステップ推論、ナレッジ検索・MCP ツール・スキルサンドボックス・ローカルブラウザ・Web 検索を自律的にオーケストレーション |
+ | クイック Q&A | ナレッジベースベースの RAG Q&A、迅速かつ正確な回答 |
+ | Wiki モード | Agent主導で生のドキュメントから構造化された相互リンク済みMarkdown Wikiページを自動生成・保守；ブラウザ内手動編集、ページのバージョン履歴、行単位差分とワンクリックロールバック |
+-| スキルカタログとサンドボックス | ワークスペースのスキルカタログ（ClawHub / SkillHub / git / zip）をセッション永続の Docker / E2B / Cube サンドボックスへインストール；`shell_exec`、ファイルツール、成果物、設定単位のネットワークポリシー；Local ホストプロセスバックエンドは削除；チャット横のインタラクティブターミナルとブラウザ内グラフィカルデスクトップ；macOS デスクトップ版はプロジェクトフォルダーに紐づく OS サンドボックス（Seatbelt）でセッションを実行 |
++| スキルカタログとサンドボックス | ワークスペースのスキルカタログ（ClawHub / SkillHub / git / zip）をセッション永続の Docker / E2B / Cube サンドボックスへインストール；`shell_exec`、ファイルツール、成果物、設定単位のネットワークポリシー；Local ホストプロセスバックエンドは削除；チャット横のインタラクティブターミナルとブラウザ内グラフィカルデスクトップ；macOS デスクトップ版は固定サンドボックスのないセッションを OS サンドボックス（Seatbelt）で実行し、選択したプロジェクトフォルダーまたは日付付きの一時ワークスペースに紐づけ |
+ | ローカルブラウザ | オープンソースの BrowserSkill 拡張機能を通じて、エージェントが専用のタスクウィンドウでユーザー自身の Chrome / Edge を操作（ページを開く、クリック、フォーム入力、内容の読み取り）；ライブプレビュー、一時停止 / 再開 / 終了、ログインや CAPTCHA はユーザーに引き継ぎ |
+ | 会話コントロール | 実行中のターンへの要件追加、過去の任意の質問からの会話分岐、その場での巻き戻し（サンドボックスのワークスペースも対応するチェックポイントに復元）、セッション単位の推論強度選択 |
+ | 成果物ライブラリ | 全会話で生成されたファイルをサイドバーで一覧表示、種類フィルター・検索・日付グループ・バージョン履歴に対応 |
+diff --git a/README_KO.md b/README_KO.md
+index 30578e1bf..e3b1ef43c 100644
+--- a/README_KO.md
++++ b/README_KO.md
+@@ -133,7 +133,7 @@ Feishu, Confluence, DingTalk Docs, GitLab, Tencent IMA, Notion, Yuque 등 외부
+ | 지능형 추론 | ReACT 점진적 멀티스텝 추론, 지식 검색·MCP 도구·스킬 샌드박스·로컬 브라우저·웹 검색을 자율 오케스트레이션 |
+ | 빠른 Q&A | 지식베이스 기반 RAG Q&A, 빠르고 정확한 답변 |
+ | Wiki 모드 | Agent가 주도하여 원본 문서에서 구조화된 마크다운 Wiki 페이지를 자동 생성 및 유지 관리; 브라우저 내 수동 편집, 페이지 버전 이력, 라인 단위 diff 및 원클릭 롤백 |
+-| 스킬 카탈로그와 샌드박스 | 워크스페이스 스킬 카탈로그(ClawHub / SkillHub / git / zip)를 세션 지속 Docker / E2B / Cube 샌드박스에 설치; `shell_exec`, 파일 도구, 산출물, 설정 단위 네트워크 정책; Local 호스트 프로세스 백엔드 제거; 채팅 옆 대화형 터미널과 브라우저 기반 그래픽 데스크톱; macOS 데스크톱 앱은 프로젝트 폴더에 묶인 OS 샌드박스(Seatbelt)에서 세션 실행 |
++| 스킬 카탈로그와 샌드박스 | 워크스페이스 스킬 카탈로그(ClawHub / SkillHub / git / zip)를 세션 지속 Docker / E2B / Cube 샌드박스에 설치; `shell_exec`, 파일 도구, 산출물, 설정 단위 네트워크 정책; Local 호스트 프로세스 백엔드 제거; 채팅 옆 대화형 터미널과 브라우저 기반 그래픽 데스크톱; macOS 데스크톱 앱은 고정 샌드박스가 없는 세션을 OS 샌드박스(Seatbelt)에서 실행하며, 선택한 프로젝트 폴더 또는 날짜별 임시 작업 공간에 연결 |
+ | 로컬 브라우저 | 오픈소스 BrowserSkill 확장 프로그램을 통해 에이전트가 전용 작업 창에서 사용자 자신의 Chrome / Edge를 조작(페이지 열기, 클릭, 양식 입력, 내용 읽기); 실시간 미리보기, 일시정지 / 재개 / 종료, 로그인과 CAPTCHA는 사용자에게 인계 |
+ | 대화 제어 | 실행 중인 턴에 요구 사항 추가, 이전 질문에서 대화 분기, 제자리 되감기(샌드박스 작업 공간도 해당 체크포인트로 복원), 세션별 추론 강도 선택 |
+ | 산출물 라이브러리 | 모든 대화에서 생성된 파일을 사이드바에서 한눈에 보기, 유형 필터·검색·날짜별 그룹·버전 이력 지원 |

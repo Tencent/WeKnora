@@ -1,0 +1,56 @@
+commit 0cb1e57fae586908ca8d005459eb82acf54ca015
+Author:     dvd233 <111864431+dvd233@users.noreply.github.com>
+AuthorDate: Fri Sep 25 18:51:54 2026 +0800
+Commit:     GitHub <noreply@github.com>
+CommitDate: Fri Sep 25 18:51:54 2026 +0800
+
+    fix(container): propagate host project lookup errors (#3611)
+
+diff --git a/internal/container/host_project_lookup.go b/internal/container/host_project_lookup.go
+index db4bc46ec..8c1a2128b 100644
+--- a/internal/container/host_project_lookup.go
++++ b/internal/container/host_project_lookup.go
+@@ -4,6 +4,7 @@ package container
+ 
+ import (
+ 	"context"
++	"errors"
+ 	"strings"
+ 
+ 	"gorm.io/gorm"
+@@ -37,7 +38,10 @@ func (l *hostProjectLookupImpl) ProjectDirForSession(ctx context.Context, sessio
+ 		Where("id = ?", sessionID).
+ 		First(&sess).Error
+ 	if err != nil {
+-		return "", false, nil
++		if errors.Is(err, gorm.ErrRecordNotFound) {
++			return "", false, nil
++		}
++		return "", false, err
+ 	}
+ 	raw := strings.TrimSpace(sess.HostWorkspaceDir)
+ 	if raw == "" {
+diff --git a/internal/container/host_project_lookup_test.go b/internal/container/host_project_lookup_test.go
+index ee9a4565c..528cf4df2 100644
+--- a/internal/container/host_project_lookup_test.go
++++ b/internal/container/host_project_lookup_test.go
+@@ -83,3 +83,19 @@ func TestProjectLookupReturnsFalseForUnknownSession(t *testing.T) {
+ 	require.False(t, ok)
+ 	require.Empty(t, dir)
+ }
++
++func TestProjectLookupPropagatesDatabaseErrors(t *testing.T) {
++	db := hostProjectLookupTestDB(t)
++	projectDir := t.TempDir()
++	insertHostSession(t, db, "sess-1", projectDir)
++
++	ctx, cancel := context.WithCancel(context.Background())
++	cancel()
++	lookup := newHostProjectLookup(db, func() []string {
++		return []string{projectDir}
++	})
++	dir, ok, err := lookup.ProjectDirForSession(ctx, "sess-1")
++	require.ErrorIs(t, err, context.Canceled)
++	require.False(t, ok)
++	require.Empty(t, dir)
++}

@@ -1,0 +1,20 @@
+commit 2c5f90b78e2c44cd16d1ae2d8f7cf7eb98b1ec40
+Author:     younggglcy <younggglcy@gmail.com>
+AuthorDate: Sun Sep 20 20:28:20 2026 +0800
+Commit:     lyingbug <xiayula2014@gmail.com>
+CommitDate: Mon Sep 21 13:16:19 2026 +0800
+
+    chore: remove empty root package-lock.json
+
+diff --git a/package-lock.json b/package-lock.json
+deleted file mode 100644
+index c75d517ad..000000000
+--- a/package-lock.json
++++ /dev/null
+@@ -1,6 +0,0 @@
+-{
+-  "name": "WeKnora",
+-  "lockfileVersion": 3,
+-  "requires": true,
+-  "packages": {}
+-}

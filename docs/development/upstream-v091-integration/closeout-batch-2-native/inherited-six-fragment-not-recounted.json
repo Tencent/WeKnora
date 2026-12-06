@@ -1,0 +1,231 @@
+{
+  "schema_version": 1,
+  "commits": {
+    "a84f86689265b3264dd208910bf553268f05dd51": {
+      "decision": "ALREADY_PRESENT",
+      "semantic_review": "REVIEWED",
+      "reviewed_local_sha": "bb8431d9c906371b325e2e71038877036375663b",
+      "upstream_final_sha": "71c32af9273482e0dad013d0e3bea2f4d719516c",
+      "reviewed_upstream_paths": [
+        "frontend/src/i18n/locales/en-US.ts",
+        "frontend/src/i18n/locales/ja-JP.ts",
+        "frontend/src/i18n/locales/ko-KR.ts",
+        "frontend/src/i18n/locales/ru-RU.ts",
+        "frontend/src/i18n/locales/zh-CN.ts"
+      ],
+      "local_blobs": {
+        "frontend/src/i18n/locales/zh-CN.ts": "6bbe236fe6d03aef1e87dd32c2d30a18f2464e32",
+        "frontend/src/i18n/locales/en-US.ts": "5d845a32e93ed332c48324e5bc72b6e78d16a858",
+        "frontend/src/i18n/locales/ja-JP.ts": "e1ab36981a5d7ad38096bbcab46c55df0473f188",
+        "frontend/src/i18n/locales/ko-KR.ts": "abac3b4d50d0ed4a3bfc0be02ae5f9b577daea0f",
+        "frontend/src/i18n/locales/ru-RU.ts": "ac9c3662d4611518115e2292a6e6a6f726a4a874",
+        "frontend/src/views/settings/components/McpServiceDialog.vue": "2e33c08d0499802ba0ba99437ec267bb9ebee90e"
+      },
+      "evidence_document": "closeout-batch-2/modules/continuation-27.md",
+      "difference": "Read complete 181-line actual diff: adds seven OAuth labels and four outcome toasts in zh-CN/en-US/ja-JP/ko-KR/ru-RU, and replaces the leftover English refreshable message in Korean/Russian. All keys remain in frozen source and final McpServiceDialog references them in OAuth fields, status tags, authorization and revocation results.",
+      "dependency_review": "Final caller is frontend/src/views/settings/components/McpServiceDialog.vue (moved from earlier location). Its startAuthorize polls authorization-attempt status, handleAuthorize saves before starting, and revoke updates state only after API success. This commit changes only localized strings, with no changes to credential scope, backend authorization or refresh semantics; unrelated MCP endpoint implementation is not covered.",
+      "risk": "Presence of translated labels does not validate OAuth security, provider behavior, or translation quality in a live browser. Those acceptances remain NOT_RUN.",
+      "validation": "SOURCE_REVIEW_ONLY;TESTS_NOT_RUN;BUSINESS_NOT_RUN;PRODUCTION_NOT_RUN",
+      "validation_evidence": [
+        "closeout-batch-2/continuation-progress.json",
+        "closeout-batch-2/diffs/27-a84f86689265b3264dd208910bf553268f05dd51.diff"
+      ]
+    },
+    "5be8d13fc6252d5f1b0a653625b56cf2a046de68": {
+      "decision": "ALREADY_PRESENT",
+      "semantic_review": "REVIEWED",
+      "reviewed_local_sha": "bb8431d9c906371b325e2e71038877036375663b",
+      "upstream_final_sha": "71c32af9273482e0dad013d0e3bea2f4d719516c",
+      "reviewed_upstream_paths": [
+        "frontend/src/config/integrations.ts",
+        "frontend/src/config/settingsRoute.test.ts",
+        "frontend/src/i18n/locales/en-US.ts",
+        "frontend/src/i18n/locales/ko-KR.ts",
+        "frontend/src/i18n/locales/ru-RU.ts",
+        "frontend/src/i18n/locales/zh-CN.ts",
+        "frontend/src/views/integrations/CliIntegrationLanding.vue",
+        "frontend/src/views/integrations/IntegrationSettingsSection.vue",
+        "frontend/src/views/integrations/cliIntegration.test.ts",
+        "frontend/src/views/integrations/cliIntegration.ts",
+        "frontend/src/views/settings/Settings.vue",
+        "frontend/src/views/settings/settingsNavigation.test.ts"
+      ],
+      "local_blobs": {
+        "frontend/src/config/integrations.ts": "29f4c4b4cbf52de3c2f571f31f9899a24c539102",
+        "frontend/src/config/settingsRoute.ts": "a12f746501fe4fa30d6a166b41171db4da8c2504",
+        "frontend/src/views/integrations/CliIntegrationLanding.vue": "c94a9a44ed1ef428f06a820a78f6c13ae6116af3",
+        "frontend/src/views/integrations/cliIntegration.ts": "2b1aef4e9e25ff6ec4955f8602cfb43e1a152d3b",
+        "frontend/src/views/integrations/IntegrationSettingsSection.vue": "1251b92a1e3d58c0a1a021f22d04dac27661dabf",
+        "frontend/src/views/settings/Settings.vue": "65267a701c07aed2f820f4c445b45426fd3b55e4",
+        "frontend/src/composables/useApiBaseUrlDisplay.ts": "3eb76f1b0b9926534edec982f4d9782d13941dbd",
+        "frontend/src/utils/clipboard.ts": "82972f86eb13185424a734508e7c8875d23623ee"
+      },
+      "evidence_document": "closeout-batch-2/modules/continuation-11.md",
+      "difference": "Read complete 479-line actual diff including locale additions and tests: CLI integration tab joins registered tabs, preview items and settings navigation; landing page displays install/connect/verify and stdio MCP examples with copy controls. Frozen Settings still derives integration groups from registry, now alongside additional MCP entries, and IntegrationSettingsSection renders CliIntegrationLanding for cli.",
+      "dependency_review": "buildCLIConnectCommand accepts HTTP(S), resolves relative URLs, preserves proxy prefix, removes trailing api/v1, and POSIX-quotes host including embedded apostrophes; unresolved desktop URLs use an explicit placeholder. useApiBaseUrlDisplay supplies configured or Wails API base, computed steps update when bindings arrive. copyWithToast reports actual clipboard success/failure and does not execute commands. Navigation keeps existing role/capability filters; the informational CLI tab adds no API authority. Tests cover prefixes, Wails, literal shell metacharacters and sidebar visibility. Only frontend integration was reviewed; CLI implementation is outside this commit.",
+      "risk": "Examples and docs still point to Tencent upstream, so this is source-presence rather than enterprise CLI distribution acceptance. No command, clone, build, login, external website fetch or model call was executed. Windows uses explanatory macOS/Linux instructions, not native PowerShell commands.",
+      "validation": "SOURCE_REVIEW_ONLY;TESTS_NOT_RUN;BUSINESS_NOT_RUN;PRODUCTION_NOT_RUN",
+      "validation_evidence": [
+        "closeout-batch-2/continuation-progress.json",
+        "closeout-batch-2/diffs/11-5be8d13fc6252d5f1b0a653625b56cf2a046de68.diff"
+      ]
+    },
+    "02c1759044fbc906914dfdaf63d26ed94aaadf0c": {
+      "decision": "ALREADY_PRESENT",
+      "semantic_review": "REVIEWED",
+      "reviewed_local_sha": "bb8431d9c906371b325e2e71038877036375663b",
+      "upstream_final_sha": "71c32af9273482e0dad013d0e3bea2f4d719516c",
+      "reviewed_upstream_paths": [
+        "frontend/src/hooks/useKnowledgeBase.ts",
+        "frontend/src/i18n/locales/en-US.ts",
+        "frontend/src/i18n/locales/ko-KR.ts",
+        "frontend/src/i18n/locales/ru-RU.ts",
+        "frontend/src/i18n/locales/zh-CN.ts",
+        "frontend/src/utils/knowledgeDeletion.test.ts",
+        "frontend/src/utils/knowledgeDeletion.ts",
+        "frontend/src/views/knowledge/KnowledgeBase.vue",
+        "internal/application/repository/knowledge_list_filter_test.go"
+      ],
+      "local_blobs": {
+        "frontend/src/utils/knowledgeDeletion.ts": "a3ef553976d1b889dfbee037fbf8c98021005c94",
+        "frontend/src/views/knowledge/KnowledgeBase.vue": "f291ec33dc4d8c0c831cf15d5b2aaf5d06a8af1c",
+        "frontend/src/api/knowledge-base/index.ts": "4fb5ca991a37de6dfcbc3e90485537b82aa4ee53",
+        "internal/handler/knowledge.go": "ad6e06ca48c5947886ce57aadd679e6db7250e5a",
+        "internal/application/service/knowledge.go": "3ebbd7c9491c2f4c1ade220874708b372069a28b",
+        "internal/application/repository/knowledge.go": "6c66ffa005b5a83871aa202b342ed370233ca82d",
+        "internal/router/routes_knowledge.go": "84b8d3176a3e07043e406438e4ef2fbb2ca14778"
+      },
+      "evidence_document": "closeout-batch-2/modules/continuation-10.md",
+      "difference": "Complete 496-line diff read: removes immediate delete-success hook and consolidates single/batch deletion into request-submitted plus exact-ID polling. Final helper checks every requested ID in chunks of 50, accepts successful null/empty data, propagates invalid payload/query failures, distinguishes observed deleting-to-failed from preexisting failure, and returns pending after 30 attempts rather than false success.",
+      "dependency_review": "Final KnowledgeBase.vue:2213..2289 captures KB and generation, aborts observation after navigation/unmount, and suppresses stale notices. API adds kb_id to /knowledge/batch. Router requires Viewer; handler validates explicit KB access, executes in effective tenant, intersects agent/API-key KB scope, and filters returned rows. Repository GetKnowledgeBatch includes deleting rows and filters tenant plus IDs, with normal GORM soft-delete exclusion; service has additional exact/document-ACL metadata paths. Tests pin hidden deleting rows until soft deletion and 200-ID chunking. UI success is absence from authorized metadata query, not proof of physical object/index erasure or immutable visibility during polling.",
+      "risk": "A scoped batch endpoint can omit inaccessible rows; this change is conditional observation of visible document removal, not an authoritative deletion receipt. No destructive operation or backend test was run. Adjacent bulk-download guards/portal invalidation remain intact.",
+      "validation": "SOURCE_REVIEW_ONLY;TESTS_NOT_RUN;BUSINESS_NOT_RUN;PRODUCTION_NOT_RUN",
+      "validation_evidence": [
+        "closeout-batch-2/continuation-progress.json",
+        "closeout-batch-2/diffs/10-02c1759044fbc906914dfdaf63d26ed94aaadf0c.diff"
+      ]
+    },
+    "6a55860431629ad84c77802e5fd8b93f524a86a8": {
+      "decision": "BETTER_LOCAL",
+      "semantic_review": "REVIEWED",
+      "reviewed_local_sha": "bb8431d9c906371b325e2e71038877036375663b",
+      "upstream_final_sha": "71c32af9273482e0dad013d0e3bea2f4d719516c",
+      "reviewed_upstream_paths": [
+        ".env.example",
+        ".github/workflows/docker-image.yml",
+        ".github/workflows/frontend.yml",
+        "Makefile",
+        "docker-compose.yml",
+        "frontend/.dockerignore",
+        "frontend/Dockerfile",
+        "scripts/build_frontend_dist.sh",
+        "scripts/build_images.sh",
+        "scripts/start_all.sh",
+        "website-docs/01-getting-started/02-installation.md",
+        "website-docs/02-architecture/01-overview.md",
+        "website-docs/05-clients/01-frontend.md",
+        "website-docs/06-development/01-dev-guide.md"
+      ],
+      "local_blobs": {
+        "frontend/Dockerfile": "aa33a4a7a4bac8425f7075c9b4b72a823b884ada",
+        "frontend/.dockerignore": "3a1cbdc24d02a7a9a2eed559d0ad9443a46cf01e",
+        "frontend/package.json": "0cc5c82c85c7878d077f6d71c6544e8c2adff810",
+        "frontend/package-lock.json": "32f6d86f4da02cf05d97f1958f08a5a8a6bcb9a4",
+        "docker-compose.yml": "9ae60d3e2ccf3c255de24ccc11289d09f5798996",
+        "Makefile": "2f4540683b40290f475f71a2dbd8282b70bb97a8",
+        "scripts/build_images.sh": "f500b61bdf1b5347d00e67427d3cfb83f2ef231b",
+        "scripts/start_all.sh": "c9edb9f602ac61d9701e440f67748e19b5c05d0b",
+        ".github/workflows/docker-image.yml": "55d36a15363142080827b172a419e8805bc9ccf1",
+        ".github/workflows/frontend.yml": "ffe03713ea63bc231207219d8b14c486b729afad"
+      },
+      "evidence_document": "closeout-batch-2/modules/continuation-13.md",
+      "difference": "Complete 414-line diff read: frontend Docker assets now build in digest-pinned Node on BUILDPLATFORM and copy only dist into digest-pinned Nginx runtime. Dependency layer precedes commit ARG, uses npm ci with optional registry and configured heap; .dockerignore excludes host dist/dependencies/env. Final SheetJS uses a remote integrity-pinned tarball instead of removed local packages copy.",
+      "dependency_review": "Compose passes commit/registry/heap build args; Makefile and build_images no longer require host dist; start_all injects version into Compose with explicit override preserved. frontend CI performs image build, release UI job targets amd64/arm64 and retains layer cache. Frozen release job additionally requires KnowHub publication opt-in. Final Dockerfile adds registry-host replacement, excludes QA fixtures/tests from context, and preserves shared Nginx runtime files. Host build_frontend_dist remains for Lite/desktop. These are inspected source paths, not executed build/deploy commands.",
+      "risk": "No Docker build or image pull run; pinned image and dependency integrity do not prove network availability, cross-architecture runtime compatibility, or byte-reproducible assets. Commit display is metadata and explicit Compose build without injected arg can still show unknown.",
+      "validation": "SOURCE_REVIEW_ONLY;TESTS_NOT_RUN;BUSINESS_NOT_RUN;PRODUCTION_NOT_RUN",
+      "validation_evidence": [
+        "closeout-batch-2/continuation-progress.json",
+        "closeout-batch-2/diffs/13-6a55860431629ad84c77802e5fd8b93f524a86a8.diff"
+      ]
+    },
+    "aaec920a9cf9c633f2affa276ab735d01f6886b8": {
+      "decision": "ALREADY_PRESENT",
+      "semantic_review": "REVIEWED",
+      "reviewed_local_sha": "bb8431d9c906371b325e2e71038877036375663b",
+      "upstream_final_sha": "71c32af9273482e0dad013d0e3bea2f4d719516c",
+      "reviewed_upstream_paths": [
+        "frontend/src/i18n/locales/en-US.ts",
+        "frontend/src/i18n/locales/ja-JP.ts",
+        "frontend/src/i18n/locales/ko-KR.ts",
+        "frontend/src/i18n/locales/ru-RU.ts",
+        "frontend/src/i18n/locales/zh-CN.ts",
+        "frontend/src/views/knowledge/settings/KnowledgeBaseActivitySettings.vue",
+        "internal/application/service/kb_activity.go",
+        "internal/application/service/kb_activity_test.go",
+        "internal/middleware/auth.go",
+        "internal/types/const.go",
+        "internal/types/context_clone.go",
+        "internal/types/context_helpers.go",
+        "internal/types/task_initiator_test.go",
+        "internal/types/tenant_api_key.go",
+        "website-docs/03-features/02-knowledge-base.md",
+        "website-docs/03-features/16-observability.md",
+        "website-docs/04-api/02-api-tenant.md"
+      ],
+      "local_blobs": {
+        "internal/application/service/kb_activity.go": "883ace9caae9d3d74ff79c2660f0d596b87926cf",
+        "internal/types/context_helpers.go": "2f8d5f0be333a6b262b202b38921ef620b4bb157",
+        "internal/types/context_clone.go": "28b719e4cb80f4b7ba46a1e14d42d723d788d8b7",
+        "internal/types/tenant_api_key.go": "35bcf8c16eb4ad3c887aabc8b5d1ead6acccf40e",
+        "internal/middleware/auth.go": "b9de9306212c0b4b623f7d02ee4cd08bf3527322",
+        "internal/router/routes_knowledge.go": "84b8d3176a3e07043e406438e4ef2fbb2ca14778",
+        "internal/handler/audit_log.go": "3f8a656b31d62cbb21439481310b3a6667a96846",
+        "frontend/src/views/knowledge/settings/KnowledgeBaseActivitySettings.vue": "d8b87a95144c4422e10a3c6628a11e2c841c29f6"
+      },
+      "evidence_document": "closeout-batch-2/modules/continuation-45.md",
+      "difference": "Read complete 624-line diff including five locale bundles, UI second-line actor presentation, audit/task metadata, authentication scope name projection and tests. Final recordKBActivity records API key ID/name from audit identity or request scope without overwriting explicit supplied details; person remains separate, and UI trims name, exposes ID in details and escapes interpolation.",
+      "dependency_review": "Final TaskInitiatorFromContext snapshots key display identity while skipping synthetic human actors; Apply restores AuditAPIKey rather than TenantAPIKeyScope. Context clone retains audit identity independently of restrictions; Normalize preserves scope name. Middleware reads server key.Name into both platform/tenant key scope. FAQ import serializes Initiator and async delete/clone/process handlers apply it. Activity route retains OwnedKBOrAdmin plus KBAccessRead; handler additionally rejects nonowner workspace and noncreator/nonadmin. Display identity is not a scope/capability grant. Read tests cover scope source, initiator without scope, JWT omission and human plus key.",
+      "risk": "Snapshot is historical key name, not a live credential lookup or key secret; record is best-effort and explicit details can override display fields. This audit does not certify all callers or prove immutable audit receipts. No live API or user-facing browser was used.",
+      "validation": "SOURCE_REVIEW_ONLY;TESTS_NOT_RUN;BUSINESS_NOT_RUN;PRODUCTION_NOT_RUN",
+      "validation_evidence": [
+        "closeout-batch-2/continuation-progress.json",
+        "closeout-batch-2/diffs/45-aaec920a9cf9c633f2affa276ab735d01f6886b8.diff"
+      ]
+    },
+    "061df8efdc25f7dde2e95a5d14f03efb8d5d8db5": {
+      "decision": "PARTIAL",
+      "semantic_review": "REVIEWED",
+      "reviewed_local_sha": "bb8431d9c906371b325e2e71038877036375663b",
+      "upstream_final_sha": "71c32af9273482e0dad013d0e3bea2f4d719516c",
+      "reviewed_upstream_paths": [
+        "internal/application/service/datasource_service.go",
+        "internal/application/service/datasource_service_test.go",
+        "internal/datasource/connector/feishu/core/shared.go",
+        "internal/datasource/connector/feishu/drive/connector.go",
+        "internal/datasource/connector/feishu/wiki/connector.go",
+        "internal/datasource/connector/feishu/wiki/connector_test.go",
+        "internal/datasource/connector/gitlab/connector.go",
+        "internal/types/datasource.go"
+      ],
+      "local_blobs": {
+        "internal/types/datasource.go": "af4c9671e16b75daf987df8ee4085409faf1b308",
+        "internal/application/service/datasource_service.go": "80181f28a2fe4614f2c0d4ee64d9db52c78fb1c2",
+        "internal/datasource/connector/feishu/core/shared.go": "767fe663c33e852c26eb72816e8d629f8e0fa8ce",
+        "internal/datasource/connector/feishu/wiki/connector.go": "fb08d8b809bd7bcdc96ad739a35620a4b7d1dfe4",
+        "internal/datasource/connector/feishu/drive/connector.go": "52eb1f6800a51a9df5904577fe76ec0614af0622",
+        "internal/datasource/connector/gitlab/connector.go": "0a71e7a99d0cd465928ffa974b4b5c0cbf22ae43",
+        "internal/application/service/feishu_legacy_staging.go": "33628ef5e3d517cf72211497ccffbcca2aeb6a3a",
+        "internal/application/service/feishu_datasource_replay.go": "87fe417d5411dbec46d4f0edc77bb049eb271db2"
+      },
+      "evidence_document": "closeout-batch-2/modules/continuation-14.md",
+      "difference": "Read full 346-line diff: FetchedItem gains CreatedAt; ordinary ingestion formats nonzero creation/update timestamps in UTC RFC3339; Feishu Wiki chooses valid obj timestamps before node fallbacks, Drive propagates created time, shared docx blocks/attachments/images/export preserve it. GitLab file fetch leaves unknown UpdatedAt unset rather than assigning fetch time. Final helpers retain these semantics.",
+      "dependency_review": "Final DataSourceService.ingestItem now routes safe legacy Wiki/Drive through StageFeishuLegacyItem before the ordinary metadata construction. Stage -> stageFeishuLegacyItem validates source/KB/storage and builds candidate metadata by copying item.Metadata, assigning source_updated_at as RFC3339Nano, but never maps item.CreatedAt to source_created_at. Connector base metadata does not supply that field. Replay of an existing identical Feishu source returns after reconciliation before ordinary metadata persistence. Therefore ordinary ingestion presence does not establish source-creation metadata on all current Feishu paths. Preserve staging/source fencing rather than replacing it with old delete/create.",
+      "risk": "Concrete source-level metadata coverage gap, not a production observation. Timestamp metadata is not an ACL, authoritative revision proof or change-detection security token. Unknown times should remain absent; connector metadata overwrites ordinary generated keys, so it is trusted connector data rather than client proof. No sync, source read, parser/model call or migration run.",
+      "validation": "SOURCE_REVIEW_ONLY;TESTS_NOT_RUN;BUSINESS_NOT_RUN;PRODUCTION_NOT_RUN",
+      "validation_evidence": [
+        "closeout-batch-2/continuation-progress.json",
+        "closeout-batch-2/diffs/14-061df8efdc25f7dde2e95a5d14f03efb8d5d8db5.diff"
+      ]
+    }
+  }
+}

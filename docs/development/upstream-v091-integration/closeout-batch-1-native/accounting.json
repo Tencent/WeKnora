@@ -1,0 +1,29 @@
+{
+  "source_sha": "bb8431d9c906371b325e2e71038877036375663b",
+  "historical_inventory_baseline": "221065525c6b3f67de36816db59d1f97eaf30b7a",
+  "upstream_final_sha": "71c32af9273482e0dad013d0e3bea2f4d719516c",
+  "assigned": 90,
+  "completed": 50,
+  "pending": 40,
+  "inherited_completed": 35,
+  "continuation_new_completed": 15,
+  "decisions": {
+    "ALREADY_PRESENT": 46,
+    "PARTIAL": 3,
+    "BETTER_LOCAL": 1
+  },
+  "full_batch_complete": false,
+  "historical_original853_queue_changed": false,
+  "historical_review_count_unchanged_by_this_artifact": 972,
+  "cross_batch_mutual_exclusion": [
+    {
+      "batch": 2,
+      "overlap": []
+    },
+    {
+      "batch": 3,
+      "overlap": []
+    }
+  ],
+  "validation": "Readonly source audit. No test server, model, build, runtime, DB or deployment operations."
+}
