@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"maps"
+	"math"
 	"net/http"
 	"regexp"
 	"slices"
@@ -1113,26 +1114,18 @@ func getVectorFields() []graphql.Field {
 // parseGraphQLResponse parses the GraphQL response for vector embeddings or keyword search results.
 func parseGraphQLResponse(items []interface{}, collectionName string, matchType types.MatchType) []*types.IndexWithScore {
 	var results []*types.IndexWithScore
-	var additionalName string
-	if matchType == types.MatchTypeEmbedding {
-		additionalName = "certainty"
-	} else {
-		additionalName = "score"
-	}
 	for _, item := range items {
 		obj := item.(map[string]interface{})
 		additional := obj["_additional"].(map[string]interface{})
 
 		pointID := additional["id"].(string)
 		score := 0.0
-		if s, ok := additional[additionalName].(float64); ok {
-			if matchType == types.MatchTypeKeywords {
-				score = 1.0
-			} else {
-				// certainty = (1 + cos) / 2; report cosine similarity so
-				// scores compare with the other engines and thresholds.
-				score = 2*s - 1
-			}
+		if matchType == types.MatchTypeKeywords {
+			score = parseBM25Score(additional["score"])
+		} else if certainty, ok := additional["certainty"].(float64); ok {
+			// certainty = (1 + cos) / 2; report cosine similarity so
+			// scores compare with the other engines and thresholds.
+			score = 2*certainty - 1
 		}
 
 		getString := func(key string) string {
@@ -1158,12 +1151,31 @@ func parseGraphQLResponse(items []interface{}, collectionName string, matchType 
 				KnowledgeBaseID: getString(fieldKnowledgeBaseID),
 				TagID:           getString(fieldTagID),
 			},
-			float64(score),
+			score,
 		}
 
 		results = append(results, fromWeaviateVectorEmbedding(pointID, embedding, matchType))
 	}
 	return results
+}
+
+func parseBM25Score(raw any) float64 {
+	var score float64
+	switch value := raw.(type) {
+	case float64:
+		score = value
+	case string:
+		// Weaviate exposes the numeric BM25 score as a GraphQL string.
+		parsed, err := strconv.ParseFloat(value, 64)
+		if err != nil {
+			return 0
+		}
+		score = parsed
+	}
+	if math.IsNaN(score) || math.IsInf(score, 0) {
+		return 0
+	}
+	return score
 }
 
 // Ref: https://github.com/weaviate/weaviate/blob/b4aec91c6fe464df50e9fa1e2d643322fbb85679/entities/vectorindex/hnsw/config.go#L27
