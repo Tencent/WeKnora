@@ -1,5 +1,10 @@
 # 企业知识质量评测基线
 
+## Batch183 actual release checkpoint
+
+Batch183: same controlled file original SHA fixed, one reparse, persisted locator chunks0/1 ->1/1 and API/MCP exact source intervals/type verified. This is original-file traceability regression, not business answer accuracy. Nine completed evaluation results and needs_review histories survived a6da18d9 test restart. Seven business sources passed24 fresh authorization/version checks; no new reviewed business A/B ran. Real original XLSX download401 under current Personal Key authentication is BLOCKED; generated questions/155 projected passages are not owner-reviewed300. Test-tenant physical ledger remained0 calls with NULL token sums; no invoice/cost-improvement claim. [Actual evidence](183-source-locator-release-checkpoint.md).
+
+
 ## Actual5cb0ed1d test deployment, 2026-12-06
 
 APP/Worker/Frontend/DocReader unified on5cb0ed1d; schema3061 clean. Actual browser, existing viewer, Codex, draft MCP, parser RPC fixtures and retained evaluation/Wiki histories passed. One keyword-only uploaded file completed, fields/search/read passed and the test tenant physical-call ledger stayed0. Original source locator persistence FAILED in PostgreSQL/API/MCP;#527 fixes the dropped field handoff, with separate Markdown-format mapping still unresolved. Production, original business files, full identity regression, causal business A/B and real model-cost improvement remain NOT_RUN. [Evidence, intermittent-I/O pause and limits](179-candidate-deployment-and-database-upgrade-gap.md).

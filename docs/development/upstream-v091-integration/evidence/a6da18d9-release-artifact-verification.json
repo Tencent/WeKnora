@@ -1,0 +1,46 @@
+{
+  "source": "a6da18d90417dd0d3768ab97fcf20e2f8e560193",
+  "native_workflow": 47600406035,
+  "native_material_status": "PASS_LOCAL_ARTIFACT_VERIFICATION_ONLY",
+  "images": [
+    {
+      "component": "app",
+      "source_sha": "a6da18d90417dd0d3768ab97fcf20e2f8e560193",
+      "archive_sha256": "2bb3e0486c6d4f5447a683ef2c7763bf7aec631960c9d15eb2ae905b87173d86",
+      "archive_bytes": 665523528,
+      "image_id": "sha256:fb9d5ebdbf5ace430ff1c05163c4efc53df638f89b9c15781e9e1ea701e0b0c0",
+      "rootfs_layer_diff_ids_verified": 15
+    },
+    {
+      "component": "frontend",
+      "source_sha": "a6da18d90417dd0d3768ab97fcf20e2f8e560193",
+      "archive_sha256": "3892c5a1dc0883664880f8314134ce4b6e58b09f2ab073f83e93dd3632f3c6ab",
+      "archive_bytes": 35891892,
+      "image_id": "sha256:2b352f60c15ef1482f3af1c483092a98a7dcc4bd14f9ca25d078eebe26e0c5b7",
+      "rootfs_layer_diff_ids_verified": 14
+    },
+    {
+      "component": "docreader",
+      "source_sha": "a6da18d90417dd0d3768ab97fcf20e2f8e560193",
+      "archive_sha256": "9b75944964898b289267f4e0bb8dfa119b9c7c5e9d4557f331b9f707106bbaac",
+      "archive_bytes": 1694011977,
+      "image_id": "sha256:6fd05e86e989698e6b722b0e7364563f9e24e7e762f9fe9d58944e139032c136",
+      "rootfs_layer_diff_ids_verified": 18
+    }
+  ],
+  "image_workflows": [
+    47600412796,
+    47600419046
+  ],
+  "structured_parser_tests": {
+    "total_cases": 67,
+    "passed": 65,
+    "skipped": 2,
+    "summary": "OK",
+    "log_sha256": "565b433a99d5f4327d77f3c3b87d3cb73b3a5c0174d80f967ab00157ff03dfb9"
+  },
+  "actual_binary_vcs_verified": "a6da18d90417dd0d3768ab97fcf20e2f8e560193",
+  "test_deployment": "NOT_RUN",
+  "business_acceptance": "NOT_RUN",
+  "production": "NOT_RUN"
+}

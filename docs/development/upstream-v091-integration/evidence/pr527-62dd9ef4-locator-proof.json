@@ -1,0 +1,30 @@
+{
+  "head": "62dd9ef4248746ff98ca4deec74cc33ec485fb89",
+  "run": 47597552126,
+  "artifact": 15966076439,
+  "archive_sha256": "79977f45e5875fb97ec0187a332e937683896f876edb7a5b7645b11b05a97d06",
+  "artifact_checkout_sha": "ca56bd3d1601bc389f3f4bc3f6ff0a117b6864de",
+  "runtime_test_workflow_blobs_equal_reviewed_head": true,
+  "baseline_failed_scenarios": [
+    "TestProcessChunksPreservesOriginalSourceLocators/docx/flat",
+    "TestProcessChunksPreservesOriginalSourceLocators/docx/parent-child",
+    "TestProcessChunksPreservesOriginalSourceLocators/pdf/flat",
+    "TestProcessChunksPreservesOriginalSourceLocators/pdf/parent-child",
+    "TestProcessChunksPreservesOriginalSourceLocators/sheet/flat",
+    "TestProcessChunksPreservesOriginalSourceLocators/sheet/parent-child",
+    "TestProcessChunksPreservesOriginalSourceLocators/text/flat",
+    "TestProcessChunksPreservesOriginalSourceLocators/text/parent-child"
+  ],
+  "candidate_race_repetitions": 3,
+  "candidate_test_pass_events": 108,
+  "file_sha256": {
+    "baseline.jsonl": "2781ff2b9d58b35b7ad625ffd933cbd195fa285952b97e6ae75e7070303b1fd4",
+    "baseline.stderr": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+    "candidate.jsonl": "06236f1f1ad29705c3f85c1b3b729c123233b4f5e1264d81f9a5fb5baddf021a",
+    "candidate.stderr": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+    "source.txt": "18ad73317a2bb13ec27968419ad34cefd5265e443d74131726f1ce3470ce0ed6"
+  },
+  "qualification": "NATIVE_SOURCE_LOCATOR_HANDOFF_PASS_NOT_LIVE_ACCEPTANCE",
+  "test_deployment": "NOT_RUN",
+  "production": "NOT_RUN"
+}

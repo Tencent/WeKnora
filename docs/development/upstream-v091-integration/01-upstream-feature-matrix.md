@@ -1,13 +1,13 @@
 # Upstream full commit coverage
 
-967 REVIEWED /1242, remaining275; original853 remaining0. One complete ParadeDB original-purpose review records the broken local runner and missing final upgrade chain; prior966 records unchanged. [Batch179](179-candidate-deployment-and-database-upgrade-gap.md).
+972 REVIEWED /1242, remaining270; original853 remaining0. Five complete original-purpose reviews confirm existing audit drawer, legacy Office fallback, UTF8 folder cap, noncreating KB guide and login spacing. Prior967 records unchanged. [Batch183](183-source-locator-release-checkpoint.md).
 
 | Commit | Interval | Original presence | Semantic review | Decision | Domain | PR | Subject |
 |---|---|---|---|---|---|---|---|
 | 2d6b84cb23ce | v0.8.0..v0.8.2 | ANCESTRY | PENDING | ALREADY_PRESENT | frontend |  | feat(session): show owner badge for API sessions in sidebar |
 | 5b057af4674a | v0.8.0..v0.8.2 | ANCESTRY | PENDING | ALREADY_PRESENT | assistant-runtime |  | fix(agent): web_fetch 兼容 LLM 双重序列化的 items 参数 |
 | 7c4b5f1bfef7 | v0.8.0..v0.8.2 | ANCESTRY | PENDING | ALREADY_PRESENT | other |  | feat(miniprogram): add zh/en i18n, tab icons, and base library compatibility |
-| 2834e6dcf61c | v0.8.0..v0.8.2 | ANCESTRY | PENDING | ALREADY_PRESENT | frontend | 3001 | fix: widen audit log drawer (#3001) |
+| 2834e6dcf61c | v0.8.0..v0.8.2 | ANCESTRY | REVIEWED | ALREADY_PRESENT | frontend | 3001 | fix: widen audit log drawer (#3001) |
 | d5cb842580d4 | v0.8.0..v0.8.2 | ANCESTRY | PENDING | ALREADY_PRESENT | wiki | 3033 | feat(agent): unify sandbox tools and drop host preloaded skills (#3033) |
 | e847114d19b5 | v0.8.0..v0.8.2 | ANCESTRY | REVIEWED | ALREADY_PRESENT | datasource |  | fix(feishu): preserve images embedded in post messages |
 | df7e84eb302b | v0.8.0..v0.8.2 | ANCESTRY | REVIEWED | ALREADY_PRESENT | other |  | fix(message): log why chat history indexing was skipped |
@@ -18,20 +18,20 @@
 | 316db899d824 | v0.8.0..v0.8.2 | ANCESTRY | PENDING | ALREADY_PRESENT | wiki |  | fix(security): reject traversal in local prefixes, task IDs, and wiki sort |
 | b037e2626071 | v0.8.0..v0.8.2 | ANCESTRY | REVIEWED | ALREADY_PRESENT | retrieval | 3064 | fix(chat): keep OCR/caption text of scanned-page image hits in merge (#3064) |
 | 4fb0b0871957 | v0.8.0..v0.8.2 | ANCESTRY | REVIEWED | BETTER_LOCAL | models | 3063 | fix(initialization): pass stored ExtraConfig to model connection test |
-| 801005f736b5 | v0.8.0..v0.8.2 | ANCESTRY | PENDING | ALREADY_PRESENT | other |  | fix(knowledge): keep long non-ASCII folder names valid UTF-8 |
+| 801005f736b5 | v0.8.0..v0.8.2 | ANCESTRY | REVIEWED | ALREADY_PRESENT | other |  | fix(knowledge): keep long non-ASCII folder names valid UTF-8 |
 | 160c806b946a | v0.8.0..v0.8.2 | ANCESTRY | REVIEWED | ALREADY_PRESENT | datasource |  | feat(datasource): keep the source document's last-modified time through ingestion |
-| 84f234564154 | v0.8.0..v0.8.2 | ANCESTRY | PENDING | ALREADY_PRESENT | frontend |  | fix(frontend): finish knowledge base tour without creating a knowledge base |
+| 84f234564154 | v0.8.0..v0.8.2 | ANCESTRY | REVIEWED | ALREADY_PRESENT | frontend |  | fix(frontend): finish knowledge base tour without creating a knowledge base |
 | 524deeaad533 | v0.8.0..v0.8.2 | ANCESTRY | PENDING | ALREADY_PRESENT | assistant-runtime | 3067 | feat(sandbox): run sandboxed execs as root by default (#3067) |
 | 7d5c13ba8e63 | v0.8.0..v0.8.2 | ANCESTRY | PENDING | ALREADY_PRESENT | frontend |  | fix(organization): 修正成员权限说明中编辑角色的共享知识库权限 |
 | 6f5a9c8c3124 | v0.8.0..v0.8.2 | ANCESTRY | PENDING | ALREADY_PRESENT | frontend |  | feat(frontend): expose HTTP status on API responses via $httpStatus |
 | fee252e936e6 | v0.8.0..v0.8.2 | ANCESTRY | PENDING | ALREADY_PRESENT | frontend | 3047 | refactor(system): extract reset-password popup into ResetPasswordDialog (#3047) |
 | 91a24fc37657 | v0.8.0..v0.8.2 | ANCESTRY | REVIEWED | ALREADY_PRESENT | retrieval | 2997 | fix: sanitize qdrant string payloads (#2997) |
 | 01377b686c7f | v0.8.0..v0.8.2 | ANCESTRY | PENDING | ALREADY_PRESENT | frontend |  | fix: persist cleared IM knowledge bases |
-| 25a930b9a092 | v0.8.0..v0.8.2 | ANCESTRY | PENDING | ALREADY_PRESENT | frontend |  | fix(preview): stop routing legacy .doc/.ppt to the OOXML previewers |
+| 25a930b9a092 | v0.8.0..v0.8.2 | ANCESTRY | REVIEWED | ALREADY_PRESENT | frontend |  | fix(preview): stop routing legacy .doc/.ppt to the OOXML previewers |
 | f7cc5969e3bf | v0.8.0..v0.8.2 | ANCESTRY | REVIEWED | ALREADY_PRESENT | other |  | feat(mcp): add manual knowledge update tool |
 | 2544fedcd356 | v0.8.0..v0.8.2 | ANCESTRY | REVIEWED | ALREADY_PRESENT | retrieval |  | fix: report embedding dimension mismatches |
 | 25fcbb9401ec | v0.8.0..v0.8.2 | ANCESTRY | REVIEWED | BETTER_LOCAL | wiki |  | fix(wiki): treat rate-limit-shaped 403 responses as transient |
-| 5fa50711e27a | v0.8.0..v0.8.2 | ANCESTRY | PENDING | ALREADY_PRESENT | frontend |  | fix(ui): prevent invite registration form header overlap |
+| 5fa50711e27a | v0.8.0..v0.8.2 | ANCESTRY | REVIEWED | ALREADY_PRESENT | frontend |  | fix(ui): prevent invite registration form header overlap |
 | 86136b25e3eb | v0.8.0..v0.8.2 | ANCESTRY | REVIEWED | ALREADY_PRESENT | other | 3069 | fix(session): serve org-shared KB images through the message file proxy (#3069) |
 | 02c1759044fb | v0.8.0..v0.8.2 | ANCESTRY | PENDING | ALREADY_PRESENT | frontend |  | fix(knowledge): confirm document deletion before reporting success |
 | 5f98eaadaa35 | v0.8.0..v0.8.2 | ANCESTRY | REVIEWED | ALREADY_PRESENT | frontend |  | fix(preview): lazy-load markdown images without dropping data URIs |

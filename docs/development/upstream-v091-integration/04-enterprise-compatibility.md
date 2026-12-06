@@ -1,5 +1,10 @@
 # 企业兼容性验收约束
 
+## Batch183 actual release checkpoint
+
+2026-12-06 batch183: a6da18d9 is actually deployed only to the sole eight-container test environment. Existing Viewer403/isolated-KB404, retained evaluation/unknown results and manual Wiki versions/backlinks passed. One controlled original file now preserves source hash/ranges/type through actual API/MCP. No user/key/role, MySQL, PostgreSQL image or volume changes. Full SID/OA and portal public/private acceptance NOT_RUN; manual Wiki MCP prior proof gap remains unresolved. Current Personal Key succeeds for source MCP reads but original-file download API401 blocks business attachment fidelity; do not bypass with SSH original-file reads. [Actual evidence](183-source-locator-release-checkpoint.md).
+
+
 ## Batch167 source checkpoint
 
 952 REVIEWED / full1242 pending290; original853 pending0. This batch adds13 first independent original-purpose reviews,23 original changed-path instances; all13 decisions are ALREADY_PRESENT for those original purposes. Existing939 records remain unchanged. Frozen source is f3b569df, final v0.9.1 is71c32af; primary files also match publication main7b265643, but this does not claim fresh review of all dependencies or existing records. Follow-up compaction/history/graph/table gaps remain explicitly queued. [Batch and limits](167-retrieval-model-source-review.md), [per-commit source evidence](evidence/batch167-source-coverage.json). Source-only; runtime/business/deployment PASS is not implied.

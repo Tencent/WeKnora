@@ -20,8 +20,8 @@
     "PATCH_ID": 2
   },
   "semantic_counts": {
-    "PENDING": 275,
-    "REVIEWED": 967
+    "PENDING": 270,
+    "REVIEWED": 972
   },
   "notice": "Exhaustive commit inventory is not completed semantic feature review.",
   "path_fix_chains": {
@@ -16395,7 +16395,7 @@
       "equivalent_local_commits": [],
       "presence_evidence": "ANCESTRY",
       "decision": "ALREADY_PRESENT",
-      "semantic_review": "PENDING",
+      "semantic_review": "REVIEWED",
       "paths": [
         "frontend/src/views/settings/TenantMembers.vue"
       ],
@@ -16411,7 +16411,116 @@
       "validation": "NOT_RUN",
       "same_path_chain": [
         "frontend/src/views/settings/TenantMembers.vue"
-      ]
+      ],
+      "semantic_evidence": {
+        "decision": "ALREADY_PRESENT",
+        "upstream_prs": [
+          3001
+        ],
+        "reviewed_local_sha": "221065525c6b3f67de36816db59d1f97eaf30b7a",
+        "upstream_final_sha": "71c32af9273482e0dad013d0e3bea2f4d719516c",
+        "original_parent_sha": "7c4b5f1bfef709ca27c5d36d252f498786659543",
+        "original_commit_paths": [
+          "frontend/src/views/settings/TenantMembers.vue"
+        ],
+        "original_parent_blobs": {
+          "frontend/src/views/settings/TenantMembers.vue": "57407d79f40fd84792316ad37a65b3bc0277e6cf"
+        },
+        "original_blobs": {
+          "frontend/src/views/settings/TenantMembers.vue": "19cc4ecbdf8a4f1a7dea689ad0d147d70d1568f3"
+        },
+        "local_blobs": {
+          "frontend/src/views/settings/TenantMembers.vue": "a952890ebe1d71721d9e7fe47bc82828b2bccd1e"
+        },
+        "upstream_final_blobs": {
+          "frontend/src/views/settings/TenantMembers.vue": "052190febe5d47d8047a17a54b88d752d55ef94b"
+        },
+        "source_evidence": [
+          {
+            "path": "frontend/src/views/settings/TenantMembers.vue",
+            "covered_changed_paths": [
+              "frontend/src/views/settings/TenantMembers.vue"
+            ],
+            "functions": [],
+            "non_function_evidence": "Read all15 original changed lines, actual baseline/current/final drawer bindings and role predicate, complete resize clamp/load/persist handlers in SettingDrawer, and existing router Admin guard.",
+            "original_parent_blob": "57407d79f40fd84792316ad37a65b3bc0277e6cf",
+            "original_blob": "19cc4ecbdf8a4f1a7dea689ad0d147d70d1568f3",
+            "local_blob": "a952890ebe1d71721d9e7fe47bc82828b2bccd1e",
+            "upstream_final_blob": "052190febe5d47d8047a17a54b88d752d55ef94b",
+            "local_behavior": "Resizable1120px audit drawer with720/1600 bounds, persisted per-consumer width, viewport cap and flex min-height already exists. Owner/admin/all-tenant UI predicate and lazy-load guard remain; the backend route independently requires g.Admin().",
+            "upstream_final_behavior": "Final drawer parameters and body layout match the reviewed purpose. Other TenantMembers feature changes are outside this small patch; do not overwrite enterprise tenant/user handling with the entire final component.",
+            "source_note_sha256": "94f07ee65ff2f0b2838c07f3ec4c304dc84857588fc87beec188dbc29392811f"
+          }
+        ],
+        "difference": "Resizable1120px audit drawer with720/1600 bounds, persisted per-consumer width, viewport cap and flex min-height already exists. Owner/admin/all-tenant UI predicate and lazy-load guard remain; the backend route independently requires g.Admin(). Final drawer parameters and body layout match the reviewed purpose. Other TenantMembers feature changes are outside this small patch; do not overwrite enterprise tenant/user handling with the entire final component.",
+        "dependency_review": "Existing components and guards reused. No new migration, configuration or model call. frontend/src/components/settings/SettingDrawer.vue, internal/router/routes_auth_tenant.go",
+        "risk": "No new UI interaction executed; browser resizing and role permutations NOT_RUN. Source visibility predicate is not an authorization acceptance.",
+        "validation": "SOURCE_ONLY_RUNTIME_NOT_RUN; CI_AND_DEPLOYMENT_ARE_SEPARATELY_RECORDED",
+        "whole_file_comparison": "Read all15 original changed lines, actual baseline/current/final drawer bindings and role predicate, complete resize clamp/load/persist handlers in SettingDrawer, and existing router Admin guard.",
+        "configuration_migration_review": "Complete original patch has no SQL migration or runtime configuration change.",
+        "dependency_bindings": {
+          "frontend/src/components/settings/SettingDrawer.vue": {
+            "221065525c6b3f67de36816db59d1f97eaf30b7a": "828b08ee8f06cda1b2087c089a9db4557e1d6d4b",
+            "71c32af9273482e0dad013d0e3bea2f4d719516c": "32a973fb5d429e3d000d6534b2ccbfba28a4d85e"
+          },
+          "internal/router/routes_auth_tenant.go": {
+            "221065525c6b3f67de36816db59d1f97eaf30b7a": "1053c48212735a4ec87bf4b593ff8ea39d808f48",
+            "71c32af9273482e0dad013d0e3bea2f4d719516c": "204ce745b19f488990014341f8a82809b793cdc5"
+          }
+        },
+        "complete_source_note": {
+          "commit": "2834e6dcf61ce5d1f221f4bbb312e90ff0c2ebe8",
+          "decision": "ALREADY_PRESENT",
+          "parent": "7c4b5f1bfef709ca27c5d36d252f498786659543",
+          "local": "221065525c6b3f67de36816db59d1f97eaf30b7a",
+          "final": "71c32af9273482e0dad013d0e3bea2f4d719516c",
+          "original_paths": [
+            "frontend/src/views/settings/TenantMembers.vue"
+          ],
+          "source_scope": "Read all15 original changed lines, actual baseline/current/final drawer bindings and role predicate, complete resize clamp/load/persist handlers in SettingDrawer, and existing router Admin guard.",
+          "behavior": "Resizable1120px audit drawer with720/1600 bounds, persisted per-consumer width, viewport cap and flex min-height already exists. Owner/admin/all-tenant UI predicate and lazy-load guard remain; the backend route independently requires g.Admin().",
+          "differences": "Final drawer parameters and body layout match the reviewed purpose. Other TenantMembers feature changes are outside this small patch; do not overwrite enterprise tenant/user handling with the entire final component.",
+          "dependencies": "Existing components and guards reused. No new migration, configuration or model call. frontend/src/components/settings/SettingDrawer.vue, internal/router/routes_auth_tenant.go",
+          "risk": "No new UI interaction executed; browser resizing and role permutations NOT_RUN. Source visibility predicate is not an authorization acceptance.",
+          "tests_source": "No new UI interaction executed; browser resizing and role permutations NOT_RUN. Source visibility predicate is not an authorization acceptance.",
+          "configuration_migrations": "Complete original patch has no SQL migration or runtime configuration change.",
+          "runtime": "NOT_RUN",
+          "reconfirmed_current_main": "9462e10c70d05773916d94c51f546abc07752f97",
+          "maps": {
+            "parent": {
+              "frontend/src/views/settings/TenantMembers.vue": "57407d79f40fd84792316ad37a65b3bc0277e6cf"
+            },
+            "original": {
+              "frontend/src/views/settings/TenantMembers.vue": "19cc4ecbdf8a4f1a7dea689ad0d147d70d1568f3"
+            },
+            "local": {
+              "frontend/src/views/settings/TenantMembers.vue": "a952890ebe1d71721d9e7fe47bc82828b2bccd1e"
+            },
+            "final": {
+              "frontend/src/views/settings/TenantMembers.vue": "052190febe5d47d8047a17a54b88d752d55ef94b"
+            }
+          },
+          "dependency_maps": {
+            "frontend/src/components/settings/SettingDrawer.vue": {
+              "221065525c6b3f67de36816db59d1f97eaf30b7a": "828b08ee8f06cda1b2087c089a9db4557e1d6d4b",
+              "71c32af9273482e0dad013d0e3bea2f4d719516c": "32a973fb5d429e3d000d6534b2ccbfba28a4d85e"
+            },
+            "internal/router/routes_auth_tenant.go": {
+              "221065525c6b3f67de36816db59d1f97eaf30b7a": "1053c48212735a4ec87bf4b593ff8ea39d808f48",
+              "71c32af9273482e0dad013d0e3bea2f4d719516c": "204ce745b19f488990014341f8a82809b793cdc5"
+            }
+          },
+          "original_patch_sha256": "bd9a9d04ff0377ee8730aea0083e3e30a7156906a291923be3bbb065d5095606"
+        },
+        "baseline_reconfirmation": "All original changed-path blobs equal frozen inventory baseline despite differing contextual commit SHAs.",
+        "evidence_document": "183-source-locator-release-checkpoint.md",
+        "canonical_original_patch_sha256": "bd9a9d04ff0377ee8730aea0083e3e30a7156906a291923be3bbb065d5095606",
+        "status": "REVIEWED_SOURCE_ONLY",
+        "independent_new_semantic_review_count": 1,
+        "first_public_original_coverage_count": 1,
+        "recovered_private_review_count": 0
+      },
+      "changed_review_paths": []
     },
     {
       "commit": "d5cb842580d461050cce1f0ce684a1fe6667b352",
@@ -18789,7 +18898,7 @@
       "equivalent_local_commits": [],
       "presence_evidence": "ANCESTRY",
       "decision": "ALREADY_PRESENT",
-      "semantic_review": "PENDING",
+      "semantic_review": "REVIEWED",
       "paths": [
         "internal/types/knowledge_folder.go",
         "internal/types/knowledge_folder_test.go"
@@ -18811,7 +18920,126 @@
       "validation": "NOT_RUN",
       "same_path_chain": [
         "internal/types/knowledge_folder.go"
-      ]
+      ],
+      "semantic_evidence": {
+        "decision": "ALREADY_PRESENT",
+        "upstream_prs": [],
+        "reviewed_local_sha": "221065525c6b3f67de36816db59d1f97eaf30b7a",
+        "upstream_final_sha": "71c32af9273482e0dad013d0e3bea2f4d719516c",
+        "original_parent_sha": "4fb0b0871957f4f19937929b437982832d304576",
+        "original_commit_paths": [
+          "internal/types/knowledge_folder.go",
+          "internal/types/knowledge_folder_test.go"
+        ],
+        "original_parent_blobs": {
+          "internal/types/knowledge_folder.go": "3d314db7af1b529d98e9c84cd2f22e02a7ad8dd9",
+          "internal/types/knowledge_folder_test.go": "f45ee62a7b737391cba48f43c5a6241e0ac76e90"
+        },
+        "original_blobs": {
+          "internal/types/knowledge_folder.go": "c1968917a5c29148ac7317fb68292bab425b27ab",
+          "internal/types/knowledge_folder_test.go": "55275750900b472ddd721ac33767b0f543bbd3ca"
+        },
+        "local_blobs": {
+          "internal/types/knowledge_folder.go": "1a71b1cb17bc4c6e98f68f65a2345eb40f59ee8b",
+          "internal/types/knowledge_folder_test.go": "55275750900b472ddd721ac33767b0f543bbd3ca"
+        },
+        "upstream_final_blobs": {
+          "internal/types/knowledge_folder.go": "dd263637dbe32641e4fbd3e5b834d4f858605041",
+          "internal/types/knowledge_folder_test.go": "55275750900b472ddd721ac33767b0f543bbd3ca"
+        },
+        "source_evidence": [
+          {
+            "path": "internal/types/knowledge_folder.go",
+            "covered_changed_paths": [
+              "internal/types/knowledge_folder.go"
+            ],
+            "functions": [
+              "NormalizeKnowledgeFolderPath"
+            ],
+            "non_function_evidence": "Read complete original normalizer/test patch and complete baseline/current/final NormalizeKnowledgeFolderPath, UTF8 regression function, constants and adjacent enterprise explicit-folder API types.",
+            "original_parent_blob": "3d314db7af1b529d98e9c84cd2f22e02a7ad8dd9",
+            "original_blob": "c1968917a5c29148ac7317fb68292bab425b27ab",
+            "local_blob": "1a71b1cb17bc4c6e98f68f65a2345eb40f59ee8b",
+            "upstream_final_blob": "dd263637dbe32641e4fbd3e5b834d4f858605041",
+            "local_behavior": "For a segment longer than128 bytes, back off to a UTF8 rune start before slicing; retain byte cap, suffix-only truncation and idempotence. Tests cover60 Chinese characters and ASCII127 followed by accented e. Depth16 and whole path1024 caps retained.",
+            "upstream_final_behavior": "Normalizer and original UTF8 test behavior equal final. Local explicit empty-folder persistence and BuildKnowledgeFolderChildPath validation are additional enterprise behavior, retained without replacing the file. This is ALREADY_PRESENT for the specific UTF8 defect, not a new folder implementation.",
+            "source_note_sha256": "fa25f714038b8da8021c6134184f9a4a53d506c970d16526e7d69fd0cda0a1b2"
+          },
+          {
+            "path": "internal/types/knowledge_folder_test.go",
+            "covered_changed_paths": [
+              "internal/types/knowledge_folder_test.go"
+            ],
+            "functions": [
+              "TestNormalizeKnowledgeFolderPathCapsDepthAndLength",
+              "TestNormalizeKnowledgeFolderPathKeepsSegmentsValidUTF8"
+            ],
+            "non_function_evidence": "Read complete original normalizer/test patch and complete baseline/current/final NormalizeKnowledgeFolderPath, UTF8 regression function, constants and adjacent enterprise explicit-folder API types.",
+            "original_parent_blob": "f45ee62a7b737391cba48f43c5a6241e0ac76e90",
+            "original_blob": "55275750900b472ddd721ac33767b0f543bbd3ca",
+            "local_blob": "55275750900b472ddd721ac33767b0f543bbd3ca",
+            "upstream_final_blob": "55275750900b472ddd721ac33767b0f543bbd3ca",
+            "local_behavior": "For a segment longer than128 bytes, back off to a UTF8 rune start before slicing; retain byte cap, suffix-only truncation and idempotence. Tests cover60 Chinese characters and ASCII127 followed by accented e. Depth16 and whole path1024 caps retained.",
+            "upstream_final_behavior": "Normalizer and original UTF8 test behavior equal final. Local explicit empty-folder persistence and BuildKnowledgeFolderChildPath validation are additional enterprise behavior, retained without replacing the file. This is ALREADY_PRESENT for the specific UTF8 defect, not a new folder implementation.",
+            "source_note_sha256": "fa25f714038b8da8021c6134184f9a4a53d506c970d16526e7d69fd0cda0a1b2"
+          }
+        ],
+        "difference": "For a segment longer than128 bytes, back off to a UTF8 rune start before slicing; retain byte cap, suffix-only truncation and idempotence. Tests cover60 Chinese characters and ASCII127 followed by accented e. Depth16 and whole path1024 caps retained. Normalizer and original UTF8 test behavior equal final. Local explicit empty-folder persistence and BuildKnowledgeFolderChildPath validation are additional enterprise behavior, retained without replacing the file. This is ALREADY_PRESENT for the specific UTF8 defect, not a new folder implementation.",
+        "dependency_review": "Existing components and guards reused. No new migration, configuration or model call. ",
+        "risk": "Windows native types test linking failed with __stack_chk_fail before tests ran; preserve FAIL/build limitation. No new Linux execution or folder UI acceptance for this review, runtime NOT_RUN.",
+        "validation": "SOURCE_ONLY_RUNTIME_NOT_RUN; CI_AND_DEPLOYMENT_ARE_SEPARATELY_RECORDED",
+        "whole_file_comparison": "Read complete original normalizer/test patch and complete baseline/current/final NormalizeKnowledgeFolderPath, UTF8 regression function, constants and adjacent enterprise explicit-folder API types.",
+        "configuration_migration_review": "Complete original patch has no SQL migration or runtime configuration change.",
+        "dependency_bindings": {},
+        "complete_source_note": {
+          "commit": "801005f736b5e76c514588f3ac9abe5212ebb219",
+          "decision": "ALREADY_PRESENT",
+          "parent": "4fb0b0871957f4f19937929b437982832d304576",
+          "local": "221065525c6b3f67de36816db59d1f97eaf30b7a",
+          "final": "71c32af9273482e0dad013d0e3bea2f4d719516c",
+          "original_paths": [
+            "internal/types/knowledge_folder.go",
+            "internal/types/knowledge_folder_test.go"
+          ],
+          "source_scope": "Read complete original normalizer/test patch and complete baseline/current/final NormalizeKnowledgeFolderPath, UTF8 regression function, constants and adjacent enterprise explicit-folder API types.",
+          "behavior": "For a segment longer than128 bytes, back off to a UTF8 rune start before slicing; retain byte cap, suffix-only truncation and idempotence. Tests cover60 Chinese characters and ASCII127 followed by accented e. Depth16 and whole path1024 caps retained.",
+          "differences": "Normalizer and original UTF8 test behavior equal final. Local explicit empty-folder persistence and BuildKnowledgeFolderChildPath validation are additional enterprise behavior, retained without replacing the file. This is ALREADY_PRESENT for the specific UTF8 defect, not a new folder implementation.",
+          "dependencies": "Existing components and guards reused. No new migration, configuration or model call. ",
+          "risk": "Windows native types test linking failed with __stack_chk_fail before tests ran; preserve FAIL/build limitation. No new Linux execution or folder UI acceptance for this review, runtime NOT_RUN.",
+          "tests_source": "Windows native types test linking failed with __stack_chk_fail before tests ran; preserve FAIL/build limitation. No new Linux execution or folder UI acceptance for this review, runtime NOT_RUN.",
+          "configuration_migrations": "Complete original patch has no SQL migration or runtime configuration change.",
+          "runtime": "NOT_RUN",
+          "reconfirmed_current_main": "9462e10c70d05773916d94c51f546abc07752f97",
+          "maps": {
+            "parent": {
+              "internal/types/knowledge_folder.go": "3d314db7af1b529d98e9c84cd2f22e02a7ad8dd9",
+              "internal/types/knowledge_folder_test.go": "f45ee62a7b737391cba48f43c5a6241e0ac76e90"
+            },
+            "original": {
+              "internal/types/knowledge_folder.go": "c1968917a5c29148ac7317fb68292bab425b27ab",
+              "internal/types/knowledge_folder_test.go": "55275750900b472ddd721ac33767b0f543bbd3ca"
+            },
+            "local": {
+              "internal/types/knowledge_folder.go": "1a71b1cb17bc4c6e98f68f65a2345eb40f59ee8b",
+              "internal/types/knowledge_folder_test.go": "55275750900b472ddd721ac33767b0f543bbd3ca"
+            },
+            "final": {
+              "internal/types/knowledge_folder.go": "dd263637dbe32641e4fbd3e5b834d4f858605041",
+              "internal/types/knowledge_folder_test.go": "55275750900b472ddd721ac33767b0f543bbd3ca"
+            }
+          },
+          "dependency_maps": {},
+          "original_patch_sha256": "6c08cacd4fccb142fb989c2462de7b39fa4fd6307dc423dede29effab64ee07d"
+        },
+        "baseline_reconfirmation": "All original changed-path blobs equal frozen inventory baseline despite differing contextual commit SHAs.",
+        "evidence_document": "183-source-locator-release-checkpoint.md",
+        "canonical_original_patch_sha256": "6c08cacd4fccb142fb989c2462de7b39fa4fd6307dc423dede29effab64ee07d",
+        "status": "REVIEWED_SOURCE_ONLY",
+        "independent_new_semantic_review_count": 1,
+        "first_public_original_coverage_count": 1,
+        "recovered_private_review_count": 0
+      },
+      "changed_review_paths": []
     },
     {
       "commit": "160c806b946a4dc3c628c2db7a7f80777cb456d2",
@@ -19002,7 +19230,7 @@
       "equivalent_local_commits": [],
       "presence_evidence": "ANCESTRY",
       "decision": "ALREADY_PRESENT",
-      "semantic_review": "PENDING",
+      "semantic_review": "REVIEWED",
       "paths": [
         "frontend/src/components/KbCreateContextualGuide.vue",
         "frontend/src/i18n/locales/en-US.ts",
@@ -19031,7 +19259,238 @@
         "frontend/src/i18n/locales/ko-KR.ts",
         "frontend/src/i18n/locales/ru-RU.ts",
         "frontend/src/i18n/locales/zh-CN.ts"
-      ]
+      ],
+      "semantic_evidence": {
+        "decision": "ALREADY_PRESENT",
+        "upstream_prs": [],
+        "reviewed_local_sha": "221065525c6b3f67de36816db59d1f97eaf30b7a",
+        "upstream_final_sha": "71c32af9273482e0dad013d0e3bea2f4d719516c",
+        "original_parent_sha": "160c806b946a4dc3c628c2db7a7f80777cb456d2",
+        "original_commit_paths": [
+          "frontend/src/components/KbCreateContextualGuide.vue",
+          "frontend/src/i18n/locales/en-US.ts",
+          "frontend/src/i18n/locales/ko-KR.ts",
+          "frontend/src/i18n/locales/ru-RU.ts",
+          "frontend/src/i18n/locales/zh-CN.ts"
+        ],
+        "original_parent_blobs": {
+          "frontend/src/components/KbCreateContextualGuide.vue": "88ace311d3a755263f50f055275a38ef664ac5ff",
+          "frontend/src/i18n/locales/en-US.ts": "8f7e80a652f782fe00a5037d3662dc060ad4fc73",
+          "frontend/src/i18n/locales/ko-KR.ts": "8f07d874057d1579a4b5d89c7db6ccab01815438",
+          "frontend/src/i18n/locales/ru-RU.ts": "58a6b0acca583fa1c965362d7a4a2f870c623652",
+          "frontend/src/i18n/locales/zh-CN.ts": "518ff2fc956a70d50cf94381a96b2600411d98e2"
+        },
+        "original_blobs": {
+          "frontend/src/components/KbCreateContextualGuide.vue": "13ab609f4d0e5219866f8c3f221e8fa78a5e0af7",
+          "frontend/src/i18n/locales/en-US.ts": "ef6c89fbf8307190ed0fc9c56cb76de9932f4667",
+          "frontend/src/i18n/locales/ko-KR.ts": "9f1b1091da2c93fe9677610d44451d39d2aacd37",
+          "frontend/src/i18n/locales/ru-RU.ts": "4f96f8931f0c31d0833f16296d9c98f0c2e03276",
+          "frontend/src/i18n/locales/zh-CN.ts": "ea656b08769105bc5d8ce26d2abf096316173194"
+        },
+        "local_blobs": {
+          "frontend/src/components/KbCreateContextualGuide.vue": "13ab609f4d0e5219866f8c3f221e8fa78a5e0af7",
+          "frontend/src/i18n/locales/en-US.ts": "5d845a32e93ed332c48324e5bc72b6e78d16a858",
+          "frontend/src/i18n/locales/ko-KR.ts": "abac3b4d50d0ed4a3bfc0be02ae5f9b577daea0f",
+          "frontend/src/i18n/locales/ru-RU.ts": "ac9c3662d4611518115e2292a6e6a6f726a4a874",
+          "frontend/src/i18n/locales/zh-CN.ts": "6bbe236fe6d03aef1e87dd32c2d30a18f2464e32"
+        },
+        "upstream_final_blobs": {
+          "frontend/src/components/KbCreateContextualGuide.vue": "13ab609f4d0e5219866f8c3f221e8fa78a5e0af7",
+          "frontend/src/i18n/locales/en-US.ts": "b0a2d26ed926d85294b63c222ee6fecce531076f",
+          "frontend/src/i18n/locales/ko-KR.ts": "50e6b20c948011209b4811292d1bcc7cda8bad09",
+          "frontend/src/i18n/locales/ru-RU.ts": "38d5b031682ae0b20db76337c9f5ee9ce1335876",
+          "frontend/src/i18n/locales/zh-CN.ts": "6f96b53f68d6d4dffdf95faa3ab0d649b6f08ecf"
+        },
+        "source_evidence": [
+          {
+            "path": "frontend/src/components/KbCreateContextualGuide.vue",
+            "covered_changed_paths": [
+              "frontend/src/components/KbCreateContextualGuide.vue"
+            ],
+            "functions": [],
+            "non_function_evidence": "Read complete original five-file patch, all four changed localized instructions, actual submit step/onFinish callback and SpotlightGuide finish/close handlers. Follow final locale imports into common.ts for all four languages.",
+            "original_parent_blob": "88ace311d3a755263f50f055275a38ef664ac5ff",
+            "original_blob": "13ab609f4d0e5219866f8c3f221e8fa78a5e0af7",
+            "local_blob": "13ab609f4d0e5219866f8c3f221e8fa78a5e0af7",
+            "upstream_final_blob": "13ab609f4d0e5219866f8c3f221e8fa78a5e0af7",
+            "local_behavior": "Submit step no longer requires interaction with Create. Guide finish only marks kbCreate guide done, emits finish/closes the overlay, and does not click Create or POST a KB. Four localized descriptions explicitly permit finishing without creation.",
+            "upstream_final_behavior": "Component purpose unchanged at final; locale contents moved into language/common.ts and are imported/re-exported by the original locale modules. Missing inline locale text is relocation, not a missing feature. Existing enterprise default model inheritance remains unaffected.",
+            "source_note_sha256": "e47fa43ba613002bc3623ae7624864c899afed72db1b7de0efc5c276b54212c6"
+          },
+          {
+            "path": "frontend/src/i18n/locales/en-US.ts",
+            "covered_changed_paths": [
+              "frontend/src/i18n/locales/en-US.ts"
+            ],
+            "functions": [],
+            "non_function_evidence": "Read complete original five-file patch, all four changed localized instructions, actual submit step/onFinish callback and SpotlightGuide finish/close handlers. Follow final locale imports into common.ts for all four languages.",
+            "original_parent_blob": "8f7e80a652f782fe00a5037d3662dc060ad4fc73",
+            "original_blob": "ef6c89fbf8307190ed0fc9c56cb76de9932f4667",
+            "local_blob": "5d845a32e93ed332c48324e5bc72b6e78d16a858",
+            "upstream_final_blob": "b0a2d26ed926d85294b63c222ee6fecce531076f",
+            "local_behavior": "Submit step no longer requires interaction with Create. Guide finish only marks kbCreate guide done, emits finish/closes the overlay, and does not click Create or POST a KB. Four localized descriptions explicitly permit finishing without creation.",
+            "upstream_final_behavior": "Component purpose unchanged at final; locale contents moved into language/common.ts and are imported/re-exported by the original locale modules. Missing inline locale text is relocation, not a missing feature. Existing enterprise default model inheritance remains unaffected.",
+            "source_note_sha256": "e47fa43ba613002bc3623ae7624864c899afed72db1b7de0efc5c276b54212c6"
+          },
+          {
+            "path": "frontend/src/i18n/locales/ko-KR.ts",
+            "covered_changed_paths": [
+              "frontend/src/i18n/locales/ko-KR.ts"
+            ],
+            "functions": [],
+            "non_function_evidence": "Read complete original five-file patch, all four changed localized instructions, actual submit step/onFinish callback and SpotlightGuide finish/close handlers. Follow final locale imports into common.ts for all four languages.",
+            "original_parent_blob": "8f07d874057d1579a4b5d89c7db6ccab01815438",
+            "original_blob": "9f1b1091da2c93fe9677610d44451d39d2aacd37",
+            "local_blob": "abac3b4d50d0ed4a3bfc0be02ae5f9b577daea0f",
+            "upstream_final_blob": "50e6b20c948011209b4811292d1bcc7cda8bad09",
+            "local_behavior": "Submit step no longer requires interaction with Create. Guide finish only marks kbCreate guide done, emits finish/closes the overlay, and does not click Create or POST a KB. Four localized descriptions explicitly permit finishing without creation.",
+            "upstream_final_behavior": "Component purpose unchanged at final; locale contents moved into language/common.ts and are imported/re-exported by the original locale modules. Missing inline locale text is relocation, not a missing feature. Existing enterprise default model inheritance remains unaffected.",
+            "source_note_sha256": "e47fa43ba613002bc3623ae7624864c899afed72db1b7de0efc5c276b54212c6"
+          },
+          {
+            "path": "frontend/src/i18n/locales/ru-RU.ts",
+            "covered_changed_paths": [
+              "frontend/src/i18n/locales/ru-RU.ts"
+            ],
+            "functions": [],
+            "non_function_evidence": "Read complete original five-file patch, all four changed localized instructions, actual submit step/onFinish callback and SpotlightGuide finish/close handlers. Follow final locale imports into common.ts for all four languages.",
+            "original_parent_blob": "58a6b0acca583fa1c965362d7a4a2f870c623652",
+            "original_blob": "4f96f8931f0c31d0833f16296d9c98f0c2e03276",
+            "local_blob": "ac9c3662d4611518115e2292a6e6a6f726a4a874",
+            "upstream_final_blob": "38d5b031682ae0b20db76337c9f5ee9ce1335876",
+            "local_behavior": "Submit step no longer requires interaction with Create. Guide finish only marks kbCreate guide done, emits finish/closes the overlay, and does not click Create or POST a KB. Four localized descriptions explicitly permit finishing without creation.",
+            "upstream_final_behavior": "Component purpose unchanged at final; locale contents moved into language/common.ts and are imported/re-exported by the original locale modules. Missing inline locale text is relocation, not a missing feature. Existing enterprise default model inheritance remains unaffected.",
+            "source_note_sha256": "e47fa43ba613002bc3623ae7624864c899afed72db1b7de0efc5c276b54212c6"
+          },
+          {
+            "path": "frontend/src/i18n/locales/zh-CN.ts",
+            "covered_changed_paths": [
+              "frontend/src/i18n/locales/zh-CN.ts"
+            ],
+            "functions": [],
+            "non_function_evidence": "Read complete original five-file patch, all four changed localized instructions, actual submit step/onFinish callback and SpotlightGuide finish/close handlers. Follow final locale imports into common.ts for all four languages.",
+            "original_parent_blob": "518ff2fc956a70d50cf94381a96b2600411d98e2",
+            "original_blob": "ea656b08769105bc5d8ce26d2abf096316173194",
+            "local_blob": "6bbe236fe6d03aef1e87dd32c2d30a18f2464e32",
+            "upstream_final_blob": "6f96b53f68d6d4dffdf95faa3ab0d649b6f08ecf",
+            "local_behavior": "Submit step no longer requires interaction with Create. Guide finish only marks kbCreate guide done, emits finish/closes the overlay, and does not click Create or POST a KB. Four localized descriptions explicitly permit finishing without creation.",
+            "upstream_final_behavior": "Component purpose unchanged at final; locale contents moved into language/common.ts and are imported/re-exported by the original locale modules. Missing inline locale text is relocation, not a missing feature. Existing enterprise default model inheritance remains unaffected.",
+            "source_note_sha256": "e47fa43ba613002bc3623ae7624864c899afed72db1b7de0efc5c276b54212c6"
+          }
+        ],
+        "difference": "Submit step no longer requires interaction with Create. Guide finish only marks kbCreate guide done, emits finish/closes the overlay, and does not click Create or POST a KB. Four localized descriptions explicitly permit finishing without creation. Component purpose unchanged at final; locale contents moved into language/common.ts and are imported/re-exported by the original locale modules. Missing inline locale text is relocation, not a missing feature. Existing enterprise default model inheritance remains unaffected.",
+        "dependency_review": "Existing components and guards reused. No new migration, configuration or model call. frontend/src/components/SpotlightGuide.vue, frontend/src/i18n/locales/en-US/common.ts, frontend/src/i18n/locales/ko-KR/common.ts, frontend/src/i18n/locales/ru-RU/common.ts, frontend/src/i18n/locales/zh-CN/common.ts",
+        "risk": "No browser tour execution or create-request observation performed. Existing unrelated assistant guide actions are not covered; runtime NOT_RUN.",
+        "validation": "SOURCE_ONLY_RUNTIME_NOT_RUN; CI_AND_DEPLOYMENT_ARE_SEPARATELY_RECORDED",
+        "whole_file_comparison": "Read complete original five-file patch, all four changed localized instructions, actual submit step/onFinish callback and SpotlightGuide finish/close handlers. Follow final locale imports into common.ts for all four languages.",
+        "configuration_migration_review": "Complete original patch has no SQL migration or runtime configuration change.",
+        "dependency_bindings": {
+          "frontend/src/components/SpotlightGuide.vue": {
+            "221065525c6b3f67de36816db59d1f97eaf30b7a": "55c9301612945b2a169785d542218c39654123ca",
+            "71c32af9273482e0dad013d0e3bea2f4d719516c": "55c9301612945b2a169785d542218c39654123ca"
+          },
+          "frontend/src/i18n/locales/en-US/common.ts": {
+            "221065525c6b3f67de36816db59d1f97eaf30b7a": null,
+            "71c32af9273482e0dad013d0e3bea2f4d719516c": "aca43086091557ad28906e5ab0a240570760dd90"
+          },
+          "frontend/src/i18n/locales/ko-KR/common.ts": {
+            "221065525c6b3f67de36816db59d1f97eaf30b7a": null,
+            "71c32af9273482e0dad013d0e3bea2f4d719516c": "277e4f7ce67dfb56b027390bbe1875ba8b0387c0"
+          },
+          "frontend/src/i18n/locales/ru-RU/common.ts": {
+            "221065525c6b3f67de36816db59d1f97eaf30b7a": null,
+            "71c32af9273482e0dad013d0e3bea2f4d719516c": "5b6db06b955ad2a90fcb82bddcceb2557593e917"
+          },
+          "frontend/src/i18n/locales/zh-CN/common.ts": {
+            "221065525c6b3f67de36816db59d1f97eaf30b7a": null,
+            "71c32af9273482e0dad013d0e3bea2f4d719516c": "ea242bdb9deb6dc7a5e89fcf7ac319fc6cfcee6d"
+          }
+        },
+        "complete_source_note": {
+          "commit": "84f234564154fc474482b6825f84a5cacacb1c74",
+          "decision": "ALREADY_PRESENT",
+          "parent": "160c806b946a4dc3c628c2db7a7f80777cb456d2",
+          "local": "221065525c6b3f67de36816db59d1f97eaf30b7a",
+          "final": "71c32af9273482e0dad013d0e3bea2f4d719516c",
+          "original_paths": [
+            "frontend/src/components/KbCreateContextualGuide.vue",
+            "frontend/src/i18n/locales/en-US.ts",
+            "frontend/src/i18n/locales/ko-KR.ts",
+            "frontend/src/i18n/locales/ru-RU.ts",
+            "frontend/src/i18n/locales/zh-CN.ts"
+          ],
+          "source_scope": "Read complete original five-file patch, all four changed localized instructions, actual submit step/onFinish callback and SpotlightGuide finish/close handlers. Follow final locale imports into common.ts for all four languages.",
+          "behavior": "Submit step no longer requires interaction with Create. Guide finish only marks kbCreate guide done, emits finish/closes the overlay, and does not click Create or POST a KB. Four localized descriptions explicitly permit finishing without creation.",
+          "differences": "Component purpose unchanged at final; locale contents moved into language/common.ts and are imported/re-exported by the original locale modules. Missing inline locale text is relocation, not a missing feature. Existing enterprise default model inheritance remains unaffected.",
+          "dependencies": "Existing components and guards reused. No new migration, configuration or model call. frontend/src/components/SpotlightGuide.vue, frontend/src/i18n/locales/en-US/common.ts, frontend/src/i18n/locales/ko-KR/common.ts, frontend/src/i18n/locales/ru-RU/common.ts, frontend/src/i18n/locales/zh-CN/common.ts",
+          "risk": "No browser tour execution or create-request observation performed. Existing unrelated assistant guide actions are not covered; runtime NOT_RUN.",
+          "tests_source": "No browser tour execution or create-request observation performed. Existing unrelated assistant guide actions are not covered; runtime NOT_RUN.",
+          "configuration_migrations": "Complete original patch has no SQL migration or runtime configuration change.",
+          "runtime": "NOT_RUN",
+          "reconfirmed_current_main": "9462e10c70d05773916d94c51f546abc07752f97",
+          "maps": {
+            "parent": {
+              "frontend/src/components/KbCreateContextualGuide.vue": "88ace311d3a755263f50f055275a38ef664ac5ff",
+              "frontend/src/i18n/locales/en-US.ts": "8f7e80a652f782fe00a5037d3662dc060ad4fc73",
+              "frontend/src/i18n/locales/ko-KR.ts": "8f07d874057d1579a4b5d89c7db6ccab01815438",
+              "frontend/src/i18n/locales/ru-RU.ts": "58a6b0acca583fa1c965362d7a4a2f870c623652",
+              "frontend/src/i18n/locales/zh-CN.ts": "518ff2fc956a70d50cf94381a96b2600411d98e2"
+            },
+            "original": {
+              "frontend/src/components/KbCreateContextualGuide.vue": "13ab609f4d0e5219866f8c3f221e8fa78a5e0af7",
+              "frontend/src/i18n/locales/en-US.ts": "ef6c89fbf8307190ed0fc9c56cb76de9932f4667",
+              "frontend/src/i18n/locales/ko-KR.ts": "9f1b1091da2c93fe9677610d44451d39d2aacd37",
+              "frontend/src/i18n/locales/ru-RU.ts": "4f96f8931f0c31d0833f16296d9c98f0c2e03276",
+              "frontend/src/i18n/locales/zh-CN.ts": "ea656b08769105bc5d8ce26d2abf096316173194"
+            },
+            "local": {
+              "frontend/src/components/KbCreateContextualGuide.vue": "13ab609f4d0e5219866f8c3f221e8fa78a5e0af7",
+              "frontend/src/i18n/locales/en-US.ts": "5d845a32e93ed332c48324e5bc72b6e78d16a858",
+              "frontend/src/i18n/locales/ko-KR.ts": "abac3b4d50d0ed4a3bfc0be02ae5f9b577daea0f",
+              "frontend/src/i18n/locales/ru-RU.ts": "ac9c3662d4611518115e2292a6e6a6f726a4a874",
+              "frontend/src/i18n/locales/zh-CN.ts": "6bbe236fe6d03aef1e87dd32c2d30a18f2464e32"
+            },
+            "final": {
+              "frontend/src/components/KbCreateContextualGuide.vue": "13ab609f4d0e5219866f8c3f221e8fa78a5e0af7",
+              "frontend/src/i18n/locales/en-US.ts": "b0a2d26ed926d85294b63c222ee6fecce531076f",
+              "frontend/src/i18n/locales/ko-KR.ts": "50e6b20c948011209b4811292d1bcc7cda8bad09",
+              "frontend/src/i18n/locales/ru-RU.ts": "38d5b031682ae0b20db76337c9f5ee9ce1335876",
+              "frontend/src/i18n/locales/zh-CN.ts": "6f96b53f68d6d4dffdf95faa3ab0d649b6f08ecf"
+            }
+          },
+          "dependency_maps": {
+            "frontend/src/components/SpotlightGuide.vue": {
+              "221065525c6b3f67de36816db59d1f97eaf30b7a": "55c9301612945b2a169785d542218c39654123ca",
+              "71c32af9273482e0dad013d0e3bea2f4d719516c": "55c9301612945b2a169785d542218c39654123ca"
+            },
+            "frontend/src/i18n/locales/en-US/common.ts": {
+              "221065525c6b3f67de36816db59d1f97eaf30b7a": null,
+              "71c32af9273482e0dad013d0e3bea2f4d719516c": "aca43086091557ad28906e5ab0a240570760dd90"
+            },
+            "frontend/src/i18n/locales/ko-KR/common.ts": {
+              "221065525c6b3f67de36816db59d1f97eaf30b7a": null,
+              "71c32af9273482e0dad013d0e3bea2f4d719516c": "277e4f7ce67dfb56b027390bbe1875ba8b0387c0"
+            },
+            "frontend/src/i18n/locales/ru-RU/common.ts": {
+              "221065525c6b3f67de36816db59d1f97eaf30b7a": null,
+              "71c32af9273482e0dad013d0e3bea2f4d719516c": "5b6db06b955ad2a90fcb82bddcceb2557593e917"
+            },
+            "frontend/src/i18n/locales/zh-CN/common.ts": {
+              "221065525c6b3f67de36816db59d1f97eaf30b7a": null,
+              "71c32af9273482e0dad013d0e3bea2f4d719516c": "ea242bdb9deb6dc7a5e89fcf7ac319fc6cfcee6d"
+            }
+          },
+          "original_patch_sha256": "71a2f37a90359e682e5a1016bb634f43e6853ee39cedf0fd4e374efbc89ae10d"
+        },
+        "baseline_reconfirmation": "All original changed-path blobs equal frozen inventory baseline despite differing contextual commit SHAs.",
+        "evidence_document": "183-source-locator-release-checkpoint.md",
+        "canonical_original_patch_sha256": "71a2f37a90359e682e5a1016bb634f43e6853ee39cedf0fd4e374efbc89ae10d",
+        "status": "REVIEWED_SOURCE_ONLY",
+        "independent_new_semantic_review_count": 1,
+        "first_public_original_coverage_count": 1,
+        "recovered_private_review_count": 0
+      },
+      "changed_review_paths": []
     },
     {
       "commit": "524deeaad53397eee7adb59a90e7cff94ed97ebe",
@@ -19731,7 +20190,7 @@
       "equivalent_local_commits": [],
       "presence_evidence": "ANCESTRY",
       "decision": "ALREADY_PRESENT",
-      "semantic_review": "PENDING",
+      "semantic_review": "REVIEWED",
       "paths": [
         "frontend/src/utils/filePreview.test.ts",
         "frontend/src/utils/filePreview.ts"
@@ -19752,7 +20211,131 @@
       "same_path_chain": [
         "frontend/src/utils/filePreview.test.ts",
         "frontend/src/utils/filePreview.ts"
-      ]
+      ],
+      "semantic_evidence": {
+        "decision": "ALREADY_PRESENT",
+        "upstream_prs": [],
+        "reviewed_local_sha": "221065525c6b3f67de36816db59d1f97eaf30b7a",
+        "upstream_final_sha": "71c32af9273482e0dad013d0e3bea2f4d719516c",
+        "original_parent_sha": "01377b686c7fa320acb162531c1fbcd786e8da6c",
+        "original_commit_paths": [
+          "frontend/src/utils/filePreview.test.ts",
+          "frontend/src/utils/filePreview.ts"
+        ],
+        "original_parent_blobs": {
+          "frontend/src/utils/filePreview.test.ts": "0e7bf43e7fad733c28bdbcb9c524ceed6577629d",
+          "frontend/src/utils/filePreview.ts": "77e62d06f9926345c422ed247b73f5d1cb820ed6"
+        },
+        "original_blobs": {
+          "frontend/src/utils/filePreview.test.ts": "723b192dd89e14c9776154cc7eb41d54413f06c3",
+          "frontend/src/utils/filePreview.ts": "b451c525f03b1d5e292ecd3eadf56b67289d0138"
+        },
+        "local_blobs": {
+          "frontend/src/utils/filePreview.test.ts": "723b192dd89e14c9776154cc7eb41d54413f06c3",
+          "frontend/src/utils/filePreview.ts": "065c833ff17aabeee38a279b2e2f9869ff809b13"
+        },
+        "upstream_final_blobs": {
+          "frontend/src/utils/filePreview.test.ts": "0e684d7ec6fd8d4c853882f84edea7221d7559b4",
+          "frontend/src/utils/filePreview.ts": "d759455545112809b5d9dfa36938f493a36fb513"
+        },
+        "source_evidence": [
+          {
+            "path": "frontend/src/utils/filePreview.test.ts",
+            "covered_changed_paths": [
+              "frontend/src/utils/filePreview.test.ts"
+            ],
+            "functions": [],
+            "non_function_evidence": "Read complete original helper/test patch, current registration, actual component unsupported/sniff branches, and existing legacy expectations. Current helper/test blobs equal final after independently merged#530.",
+            "original_parent_blob": "0e7bf43e7fad733c28bdbcb9c524ceed6577629d",
+            "original_blob": "723b192dd89e14c9776154cc7eb41d54413f06c3",
+            "local_blob": "723b192dd89e14c9776154cc7eb41d54413f06c3",
+            "upstream_final_blob": "0e684d7ec6fd8d4c853882f84edea7221d7559b4",
+            "local_behavior": "Only OOXML docx/pptx use their ZIP renderers; legacy doc/ppt resolve unsupported while xls retains SheetJS. Actual component sniffs bytes before unsupported fallback and exposes existing host download flow; this patch does not add a legacy Office conversion engine.",
+            "upstream_final_behavior": "Original legacy mapping and tests already present at frozen baseline. Later final JSON/UTF8/ftyp fixes are separately reviewed and implemented by#530; do not count them as new reviews here or claim all original citation#3700 changes are audited.",
+            "source_note_sha256": "d2c6d3cd2380c665dc9dcdb21905faba31df56a1f4bde25d0af44da84a6f24eb"
+          },
+          {
+            "path": "frontend/src/utils/filePreview.ts",
+            "covered_changed_paths": [
+              "frontend/src/utils/filePreview.ts"
+            ],
+            "functions": [],
+            "non_function_evidence": "Read complete original helper/test patch, current registration, actual component unsupported/sniff branches, and existing legacy expectations. Current helper/test blobs equal final after independently merged#530.",
+            "original_parent_blob": "77e62d06f9926345c422ed247b73f5d1cb820ed6",
+            "original_blob": "b451c525f03b1d5e292ecd3eadf56b67289d0138",
+            "local_blob": "065c833ff17aabeee38a279b2e2f9869ff809b13",
+            "upstream_final_blob": "d759455545112809b5d9dfa36938f493a36fb513",
+            "local_behavior": "Only OOXML docx/pptx use their ZIP renderers; legacy doc/ppt resolve unsupported while xls retains SheetJS. Actual component sniffs bytes before unsupported fallback and exposes existing host download flow; this patch does not add a legacy Office conversion engine.",
+            "upstream_final_behavior": "Original legacy mapping and tests already present at frozen baseline. Later final JSON/UTF8/ftyp fixes are separately reviewed and implemented by#530; do not count them as new reviews here or claim all original citation#3700 changes are audited.",
+            "source_note_sha256": "d2c6d3cd2380c665dc9dcdb21905faba31df56a1f4bde25d0af44da84a6f24eb"
+          }
+        ],
+        "difference": "Only OOXML docx/pptx use their ZIP renderers; legacy doc/ppt resolve unsupported while xls retains SheetJS. Actual component sniffs bytes before unsupported fallback and exposes existing host download flow; this patch does not add a legacy Office conversion engine. Original legacy mapping and tests already present at frozen baseline. Later final JSON/UTF8/ftyp fixes are separately reviewed and implemented by#530; do not count them as new reviews here or claim all original citation#3700 changes are audited.",
+        "dependency_review": "Existing components and guards reused. No new migration, configuration or model call. frontend/src/components/document-preview.vue",
+        "risk": "Existing24-case candidate suite includes legacy mapping and passed, but actual legacy binary files/browser/download behavior NOT_RUN. Preserve Office encryption/IRM backend rejection.",
+        "validation": "SOURCE_ONLY_RUNTIME_NOT_RUN; CI_AND_DEPLOYMENT_ARE_SEPARATELY_RECORDED",
+        "whole_file_comparison": "Read complete original helper/test patch, current registration, actual component unsupported/sniff branches, and existing legacy expectations. Current helper/test blobs equal final after independently merged#530.",
+        "configuration_migration_review": "Complete original patch has no SQL migration or runtime configuration change.",
+        "dependency_bindings": {
+          "frontend/src/components/document-preview.vue": {
+            "221065525c6b3f67de36816db59d1f97eaf30b7a": "bc81b0d30cf9540057a70ff407cabbd5bb08b798",
+            "71c32af9273482e0dad013d0e3bea2f4d719516c": "088e6ff07be57bb7036d19de9cdb82f05bfa49de"
+          }
+        },
+        "complete_source_note": {
+          "commit": "25a930b9a09251cc2f057176c4c2acab64351c0f",
+          "decision": "ALREADY_PRESENT",
+          "parent": "01377b686c7fa320acb162531c1fbcd786e8da6c",
+          "local": "221065525c6b3f67de36816db59d1f97eaf30b7a",
+          "final": "71c32af9273482e0dad013d0e3bea2f4d719516c",
+          "original_paths": [
+            "frontend/src/utils/filePreview.test.ts",
+            "frontend/src/utils/filePreview.ts"
+          ],
+          "source_scope": "Read complete original helper/test patch, current registration, actual component unsupported/sniff branches, and existing legacy expectations. Current helper/test blobs equal final after independently merged#530.",
+          "behavior": "Only OOXML docx/pptx use their ZIP renderers; legacy doc/ppt resolve unsupported while xls retains SheetJS. Actual component sniffs bytes before unsupported fallback and exposes existing host download flow; this patch does not add a legacy Office conversion engine.",
+          "differences": "Original legacy mapping and tests already present at frozen baseline. Later final JSON/UTF8/ftyp fixes are separately reviewed and implemented by#530; do not count them as new reviews here or claim all original citation#3700 changes are audited.",
+          "dependencies": "Existing components and guards reused. No new migration, configuration or model call. frontend/src/components/document-preview.vue",
+          "risk": "Existing24-case candidate suite includes legacy mapping and passed, but actual legacy binary files/browser/download behavior NOT_RUN. Preserve Office encryption/IRM backend rejection.",
+          "tests_source": "Existing24-case candidate suite includes legacy mapping and passed, but actual legacy binary files/browser/download behavior NOT_RUN. Preserve Office encryption/IRM backend rejection.",
+          "configuration_migrations": "Complete original patch has no SQL migration or runtime configuration change.",
+          "runtime": "NOT_RUN",
+          "reconfirmed_current_main": "9462e10c70d05773916d94c51f546abc07752f97",
+          "maps": {
+            "parent": {
+              "frontend/src/utils/filePreview.test.ts": "0e7bf43e7fad733c28bdbcb9c524ceed6577629d",
+              "frontend/src/utils/filePreview.ts": "77e62d06f9926345c422ed247b73f5d1cb820ed6"
+            },
+            "original": {
+              "frontend/src/utils/filePreview.test.ts": "723b192dd89e14c9776154cc7eb41d54413f06c3",
+              "frontend/src/utils/filePreview.ts": "b451c525f03b1d5e292ecd3eadf56b67289d0138"
+            },
+            "local": {
+              "frontend/src/utils/filePreview.test.ts": "723b192dd89e14c9776154cc7eb41d54413f06c3",
+              "frontend/src/utils/filePreview.ts": "065c833ff17aabeee38a279b2e2f9869ff809b13"
+            },
+            "final": {
+              "frontend/src/utils/filePreview.test.ts": "0e684d7ec6fd8d4c853882f84edea7221d7559b4",
+              "frontend/src/utils/filePreview.ts": "d759455545112809b5d9dfa36938f493a36fb513"
+            }
+          },
+          "dependency_maps": {
+            "frontend/src/components/document-preview.vue": {
+              "221065525c6b3f67de36816db59d1f97eaf30b7a": "bc81b0d30cf9540057a70ff407cabbd5bb08b798",
+              "71c32af9273482e0dad013d0e3bea2f4d719516c": "088e6ff07be57bb7036d19de9cdb82f05bfa49de"
+            }
+          },
+          "original_patch_sha256": "6c1b7caaac054d0023441e9e99fd5c5504e78f91aa4e64f33807992796e25ecf"
+        },
+        "baseline_reconfirmation": "All original changed-path blobs equal frozen inventory baseline despite differing contextual commit SHAs.",
+        "evidence_document": "183-source-locator-release-checkpoint.md",
+        "canonical_original_patch_sha256": "6c1b7caaac054d0023441e9e99fd5c5504e78f91aa4e64f33807992796e25ecf",
+        "status": "REVIEWED_SOURCE_ONLY",
+        "independent_new_semantic_review_count": 1,
+        "first_public_original_coverage_count": 1,
+        "recovered_private_review_count": 0
+      },
+      "changed_review_paths": []
     },
     {
       "commit": "f7cc5969e3bf355307f616331f98c1307bb73ef0",
@@ -20327,7 +20910,7 @@
       "equivalent_local_commits": [],
       "presence_evidence": "ANCESTRY",
       "decision": "ALREADY_PRESENT",
-      "semantic_review": "PENDING",
+      "semantic_review": "REVIEWED",
       "paths": [
         "frontend/src/views/auth/Login.vue"
       ],
@@ -20343,7 +20926,96 @@
       "validation": "NOT_RUN",
       "same_path_chain": [
         "frontend/src/views/auth/Login.vue"
-      ]
+      ],
+      "semantic_evidence": {
+        "decision": "ALREADY_PRESENT",
+        "upstream_prs": [],
+        "reviewed_local_sha": "221065525c6b3f67de36816db59d1f97eaf30b7a",
+        "upstream_final_sha": "71c32af9273482e0dad013d0e3bea2f4d719516c",
+        "original_parent_sha": "25fcbb9401ec1ecb79212d9374f44ba6240c2295",
+        "original_commit_paths": [
+          "frontend/src/views/auth/Login.vue"
+        ],
+        "original_parent_blobs": {
+          "frontend/src/views/auth/Login.vue": "c88ae7a28fc32c55824155fe36e2d0c50ce42526"
+        },
+        "original_blobs": {
+          "frontend/src/views/auth/Login.vue": "3c43d2a13aae964fc064e07291955410d11ce4a9"
+        },
+        "local_blobs": {
+          "frontend/src/views/auth/Login.vue": "a35ca5ec095bf47c508d4e9411163ee35e54f505"
+        },
+        "upstream_final_blobs": {
+          "frontend/src/views/auth/Login.vue": "f534a4f56cc1c384c31460c30c42beb2bc8c859d"
+        },
+        "source_evidence": [
+          {
+            "path": "frontend/src/views/auth/Login.vue",
+            "covered_changed_paths": [
+              "frontend/src/views/auth/Login.vue"
+            ],
+            "functions": [],
+            "non_function_evidence": "Read complete original3-line patch, baseline/current/final desktop form CSS and all768/480 responsive overrides, plus unchanged confirm-password Enter binding.",
+            "original_parent_blob": "c88ae7a28fc32c55824155fe36e2d0c50ce42526",
+            "original_blob": "3c43d2a13aae964fc064e07291955410d11ce4a9",
+            "local_blob": "a35ca5ec095bf47c508d4e9411163ee35e54f505",
+            "upstream_final_blob": "f534a4f56cc1c384c31460c30c42beb2bc8c859d",
+            "local_behavior": "Desktop form top padding112px already avoids header overlap in invitation/login layout. Confirm-password handler change is line wrapping only; registration handler/autocomplete/loading binding unchanged. Mobile padding remains24/20px.",
+            "upstream_final_behavior": "Final preserves the112px fix; later mobile order difference is outside original purpose and is not silently imported. No SID/OA/login policy change is needed.",
+            "source_note_sha256": "b3977d7963b3264b4c3ac65553faac18c7566630c7b6e648bb3ffb6d1d9139c9"
+          }
+        ],
+        "difference": "Desktop form top padding112px already avoids header overlap in invitation/login layout. Confirm-password handler change is line wrapping only; registration handler/autocomplete/loading binding unchanged. Mobile padding remains24/20px. Final preserves the112px fix; later mobile order difference is outside original purpose and is not silently imported. No SID/OA/login policy change is needed.",
+        "dependency_review": "Existing components and guards reused. No new migration, configuration or model call. ",
+        "risk": "Actual invitation screenshots and viewport interaction NOT_RUN; source CSS equality does not establish visual acceptance or SID/OA authentication acceptance.",
+        "validation": "SOURCE_ONLY_RUNTIME_NOT_RUN; CI_AND_DEPLOYMENT_ARE_SEPARATELY_RECORDED",
+        "whole_file_comparison": "Read complete original3-line patch, baseline/current/final desktop form CSS and all768/480 responsive overrides, plus unchanged confirm-password Enter binding.",
+        "configuration_migration_review": "Complete original patch has no SQL migration or runtime configuration change.",
+        "dependency_bindings": {},
+        "complete_source_note": {
+          "commit": "5fa50711e27a378d93427e44984384bcee30d40b",
+          "decision": "ALREADY_PRESENT",
+          "parent": "25fcbb9401ec1ecb79212d9374f44ba6240c2295",
+          "local": "221065525c6b3f67de36816db59d1f97eaf30b7a",
+          "final": "71c32af9273482e0dad013d0e3bea2f4d719516c",
+          "original_paths": [
+            "frontend/src/views/auth/Login.vue"
+          ],
+          "source_scope": "Read complete original3-line patch, baseline/current/final desktop form CSS and all768/480 responsive overrides, plus unchanged confirm-password Enter binding.",
+          "behavior": "Desktop form top padding112px already avoids header overlap in invitation/login layout. Confirm-password handler change is line wrapping only; registration handler/autocomplete/loading binding unchanged. Mobile padding remains24/20px.",
+          "differences": "Final preserves the112px fix; later mobile order difference is outside original purpose and is not silently imported. No SID/OA/login policy change is needed.",
+          "dependencies": "Existing components and guards reused. No new migration, configuration or model call. ",
+          "risk": "Actual invitation screenshots and viewport interaction NOT_RUN; source CSS equality does not establish visual acceptance or SID/OA authentication acceptance.",
+          "tests_source": "Actual invitation screenshots and viewport interaction NOT_RUN; source CSS equality does not establish visual acceptance or SID/OA authentication acceptance.",
+          "configuration_migrations": "Complete original patch has no SQL migration or runtime configuration change.",
+          "runtime": "NOT_RUN",
+          "reconfirmed_current_main": "9462e10c70d05773916d94c51f546abc07752f97",
+          "maps": {
+            "parent": {
+              "frontend/src/views/auth/Login.vue": "c88ae7a28fc32c55824155fe36e2d0c50ce42526"
+            },
+            "original": {
+              "frontend/src/views/auth/Login.vue": "3c43d2a13aae964fc064e07291955410d11ce4a9"
+            },
+            "local": {
+              "frontend/src/views/auth/Login.vue": "a35ca5ec095bf47c508d4e9411163ee35e54f505"
+            },
+            "final": {
+              "frontend/src/views/auth/Login.vue": "f534a4f56cc1c384c31460c30c42beb2bc8c859d"
+            }
+          },
+          "dependency_maps": {},
+          "original_patch_sha256": "9204ad7c5ff3a701e25686e5148a02c73a87994d7af0550e1221f160f8e16c4e"
+        },
+        "baseline_reconfirmation": "All original changed-path blobs equal frozen inventory baseline despite differing contextual commit SHAs.",
+        "evidence_document": "183-source-locator-release-checkpoint.md",
+        "canonical_original_patch_sha256": "9204ad7c5ff3a701e25686e5148a02c73a87994d7af0550e1221f160f8e16c4e",
+        "status": "REVIEWED_SOURCE_ONLY",
+        "independent_new_semantic_review_count": 1,
+        "first_public_original_coverage_count": 1,
+        "recovered_private_review_count": 0
+      },
+      "changed_review_paths": []
     },
     {
       "commit": "86136b25e3eb5a905f769870d7216dfdf3abd955",
