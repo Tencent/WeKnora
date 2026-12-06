@@ -1,0 +1,80 @@
+{
+  "head": "b4fc8fc546dfc285d0a4cd70eeb88a862ea1ba98",
+  "run": 47584086339,
+  "artifact": 15959203268,
+  "archive_sha256": "8b900665e56282f7562abf8de78fc3ef3b08a4ebf65cccd13ddf646f996ad4d1",
+  "qualification": "FINAL_HEAD_BEHAVIOR_PASS_APPLICABLE_CI_PENDING",
+  "files": {
+    "baseline.jsonl": {
+      "sha256": "f75df3cceaadeb3e0e706697b433d6988910f7d2a76a38d2b613e6c7aefd5df7",
+      "failed": [
+        "TestPostprocessRetryCompletionRootContract/remaining_retry",
+        "TestPostprocessRetryCompletionRootContract",
+        "TestPostprocessRetryWikiTriggerRootContract",
+        "TestPostprocessRetryHandoffRootContract",
+        null
+      ],
+      "skipped": [],
+      "root_passes": {},
+      "test_pass_events": 4
+    },
+    "candidate.jsonl": {
+      "sha256": "56667951fd5aa31ad41d4634702e41605b51a4a33c8d436c7b0d7c490f9c842f",
+      "failed": [],
+      "skipped": [],
+      "root_passes": {
+        "TestKnowledgePostProcessSkipsSupersededAttempt": 3,
+        "TestKnowledgePostProcessRunsCurrentAttempt": 3,
+        "TestKnowledgePostProcessGraphEnqueueSelection": 3,
+        "TestKnowledgePostProcessOptionalSummary": 3,
+        "TestKnowledgePostProcessWithoutSummaryCompletionFailure": 3,
+        "TestKnowledgePostProcessAtomicallySeedsWikiSlot": 3,
+        "TestKnowledgePostProcessRetriesWikiTriggerWithoutDoubleAccounting": 3,
+        "TestPostProcessRejectsMovedKnowledgeBeforeWikiOrSpanWrites": 3,
+        "TestPostprocessRetryCompletionRootContract": 3,
+        "TestPostprocessRetryWikiTriggerRootContract": 3,
+        "TestPostprocessRetryHandoffRootContract": 3,
+        "TestSpanTracker_FailSpanRetryable_KeepsRootOpenWhileRetriesRemain": 3,
+        "TestSpanTracker_FailSpanRetryable_ClosesRootOnTheLastRetry": 3,
+        "TestSpanTracker_FailSpan_ClosesRootWithUnusedRetries": 3,
+        "TestSpanTracker_OpenAttempt_AllocatesFreshNumbers": 3,
+        "TestSpanTracker_FailSpan_CascadesDownstream": 3,
+        "TestSpanTracker_LookupStage_FindsAcrossProcesses": 3,
+        "TestSpanTracker_BeginSubSpan_LongWikiPageName": 3,
+        "TestSpanTracker_LookupSpanByName_FitsLongName": 3,
+        "TestSpanTracker_BeginSubSpan_HangsUnderParent": 3,
+        "TestSpanTracker_BeginStage_ReentryIsIdempotent": 3,
+        "TestSpanTracker_FailSpan_CascadesDependentSubspans": 3,
+        "TestKnowledgePostProcessShortfallReleaseContinuesPastFailure": 3,
+        "TestKnowledgePostProcessTaskOptionsUseDedicatedQueue": 3
+      },
+      "test_pass_events": 147
+    }
+  },
+  "test_deployment": "NOT_RUN",
+  "production": "NOT_RUN",
+  "artifact_checkout_sha": "e3a83b1477a91b8d58ce0cf52f762e93111fe8a4",
+  "runtime_and_workflow_blobs_equal_reviewed_head": true,
+  "checkout_documentation_differences": [
+    "docs/development/upstream-v091-integration/01-upstream-feature-matrix.md",
+    "docs/development/upstream-v091-integration/02-current-main-gap-analysis.md",
+    "docs/development/upstream-v091-integration/03-integration-roadmap.md",
+    "docs/development/upstream-v091-integration/07-progress-tracker.md",
+    "docs/development/upstream-v091-integration/173-model-reconcile-retention.md",
+    "docs/development/upstream-v091-integration/175-ordinary-document-index-strategy.md",
+    "docs/development/upstream-v091-integration/176-source-and-release-readiness.md",
+    "docs/development/upstream-v091-integration/commit-inventory.json",
+    "docs/development/upstream-v091-integration/evidence/batch176-deployment-admission.json",
+    "docs/development/upstream-v091-integration/evidence/batch176-source-coverage.json",
+    "docs/development/upstream-v091-integration/evidence/bde87019-local-manifest-preparation.json",
+    "docs/development/upstream-v091-integration/evidence/bde87019-release-image-verification.json",
+    "docs/development/upstream-v091-integration/evidence/bde87019-release-material-verification.json",
+    "docs/development/upstream-v091-integration/evidence/pr-521-acceptance.json",
+    "docs/development/upstream-v091-integration/evidence/pr-521-model-retention-race.json",
+    "docs/development/upstream-v091-integration/evidence/pr-523-acceptance.json",
+    "docs/development/upstream-v091-integration/evidence/pr-523-document-index-race.json",
+    "docs/development/upstream-v091-integration/evidence/test-host-mysql-io-metadata-20261205T182548Z.json",
+    "docs/development/upstream-v091-integration/semantic-reviews.json"
+  ],
+  "initial_lint_failure": "FAIL_RETAINED_35f08719_14_LONG_LINES_FIXED_WITHOUT_RELAXING_ASSERTIONS"
+}

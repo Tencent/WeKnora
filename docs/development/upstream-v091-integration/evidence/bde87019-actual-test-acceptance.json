@@ -1,0 +1,246 @@
+{
+  "qualification": "BOUNDED_ACTUAL_TEST_ACCEPTANCE_NOT_BUSINESS_QUALITY_OR_PRODUCTION",
+  "source": "bde8701926707bf6c4618ff2d226d5ada0c7afc9",
+  "observations": {
+    "browser-material": {
+      "status": "PASS_ACTUAL_RELOADED_UI_AND_SERVED_CLOUD_BYTES",
+      "utc": "2026-12-06T00:08:21.427073+00:00",
+      "source": "bde8701926707bf6c4618ff2d226d5ada0c7afc9",
+      "served_material": [
+        {
+          "path": "/index.html",
+          "sha256": "c1f1bbbec1c3a0b50ef351085ada7752afddc884ccf691ec9e8a2b2b22450c87",
+          "actual_served_equals_cloud": true
+        },
+        {
+          "path": "/assets/index-BS2ePoXq.js",
+          "sha256": "07a77fc1ccc76c8a5b7476c37cd02bb74025ae1b77d50a640b5ef3ff44e7e6d2",
+          "actual_served_equals_cloud": true
+        }
+      ],
+      "browser": {
+        "checks": [
+          {
+            "path": "/api/v1/auth/me",
+            "status": 200
+          },
+          {
+            "path": "/api/v1/evaluation/datasets",
+            "status": 200
+          },
+          {
+            "path": "/api/v1/evaluation/runs",
+            "status": 200
+          }
+        ],
+        "evaluation_heading": true,
+        "path": "/platform/evaluations",
+        "private_text_output": false
+      },
+      "business_effect": "NOT_EVALUATED",
+      "production": "NOT_RUN",
+      "private_receipt_sha256": "a56e8f7aa56118ba9abe0295a9b30e827e1fb15be26944f58d2db5c21dd611b1"
+    },
+    "codex-acceptance": {
+      "status": "PASS",
+      "utc": "2026-12-06T00:10:12.124638+00:00",
+      "source": "bde8701926707bf6c4618ff2d226d5ada0c7afc9",
+      "client": "ACTUAL_CODEX_CLI",
+      "exit_code": 0,
+      "timed_out": false,
+      "mcp_events": [
+        {
+          "event": "item.started",
+          "server": "knowhub_acceptance",
+          "tool": "list_knowledge_bases",
+          "status": "in_progress"
+        },
+        {
+          "event": "item.completed",
+          "server": "knowhub_acceptance",
+          "tool": "list_knowledge_bases",
+          "status": "completed"
+        }
+      ],
+      "backend_model_calls_requested": 0,
+      "codex_inference": "ONE_BOUNDED_ACCEPTANCE_INVOCATION_NOT_ENTERPRISE_BILLING_MEASUREMENT",
+      "business_retrieval_quality": "NOT_RUN",
+      "production": "NOT_RUN",
+      "private_receipt_sha256": "a9bb59edfedf6a41911a6a971eb6643922d99a8e1be324f2e3d4744a3fb5b56a"
+    },
+    "authenticated-viewer-boundary-v2": {
+      "status": "PASS",
+      "utc": "2026-12-06T00:08:10.916894+00:00",
+      "source": "bde8701926707bf6c4618ff2d226d5ada0c7afc9",
+      "roles": [
+        "viewer"
+      ],
+      "ordinary_evaluation_kb_http": 404,
+      "checks": [
+        {
+          "http": 403
+        },
+        {
+          "http": 403
+        },
+        {
+          "http": 403
+        }
+      ],
+      "scope": "EXISTING_VIEWER_READ_ONLY_DIAGNOSTICS_AND_RETAINED_KB",
+      "existing_user_role_changes": 0,
+      "private_receipt_sha256": "fcce24b46d17946a273fac31ea8aba3ad35480003c58d12bbd4a56928f72fced"
+    },
+    "docreader-rpc-fixture": {
+      "status": "PASS",
+      "utc": "2026-12-06T00:12:18.632727+00:00",
+      "source": "bde8701926707bf6c4618ff2d226d5ada0c7afc9",
+      "transport": "ACTUAL_RUNNING_DOCREADER_READ_RPC",
+      "cases": [
+        {
+          "mode": "row-aware",
+          "checks": {
+            "leading_zero": true,
+            "date": true,
+            "displayed_percent": true,
+            "technical_punctuation": true,
+            "source_ranges_valid": true
+          },
+          "chunking_policy": 0,
+          "parser_chunk_count": 0,
+          "segment_count": 1,
+          "protected_segment_chunk_count": 1,
+          "source_block_count": 1
+        },
+        {
+          "mode": "auto",
+          "checks": {
+            "leading_zero": true,
+            "date": true,
+            "displayed_percent": true,
+            "technical_punctuation": true,
+            "source_ranges_valid": true
+          },
+          "chunking_policy": 0,
+          "parser_chunk_count": 0,
+          "segment_count": 1,
+          "protected_segment_chunk_count": 1,
+          "source_block_count": 1
+        },
+        {
+          "mode": "legacy",
+          "checks": {
+            "leading_zero": true,
+            "date": true,
+            "displayed_percent": true,
+            "technical_punctuation": true,
+            "source_ranges_valid": true
+          },
+          "chunking_policy": 0,
+          "parser_chunk_count": 0,
+          "segment_count": 0,
+          "protected_segment_chunk_count": 0,
+          "source_block_count": 1
+        }
+      ],
+      "fixture_only": true,
+      "business_file_fidelity": "NOT_RUN",
+      "model_calls_requested": 0,
+      "index_writes": 0,
+      "private_receipt_sha256": "cf3f07124f73f9fe8839f90a96a632be2ab30b8885d6cc1f585cd0ea531d8271"
+    },
+    "docreader-multi-format-rpc": {
+      "status": "PASS",
+      "utc": "2026-12-06T00:12:36.067536+00:00",
+      "source": "bde8701926707bf6c4618ff2d226d5ada0c7afc9",
+      "transport": "ACTUAL_RUNNING_DOCREADER_READ_RPC",
+      "cases": [
+        {
+          "format": "docx",
+          "nested_fields_and_order": "PASS",
+          "numeric_identifiers": "PASS",
+          "source_blocks": 0
+        },
+        {
+          "format": "markdown",
+          "table_fields_code_fence": "PASS",
+          "source_blocks": 0
+        },
+        {
+          "format": "pdf",
+          "two_original_page_locators": "PASS",
+          "numeric_fidelity": "PASS",
+          "source_blocks": 2
+        },
+        {
+          "format": "png",
+          "original_image_bytes": "PASS",
+          "ocr_recognition": "NOT_RUN",
+          "reason": "OCR is a separate governed model pipeline; raw image transfer does not prove recognition"
+        }
+      ],
+      "fixture_only": true,
+      "original_business_file_fidelity": "NOT_RUN",
+      "model_calls_requested": 0,
+      "index_writes": 0,
+      "private_receipt_sha256": "279aef76061d6da13f518c93ef055c3eb685bddca87430cf8ffa271430a985c8"
+    },
+    "runtime-system-version": {
+      "status": "PASS_ACTUAL_SERVED_COMPILED_COMMIT",
+      "utc": "2026-12-06T00:19:05.014313+00:00",
+      "version": "0.8.0-knowhub-folders-bde870192",
+      "commit_id": "bde8701926707bf6c4618ff2d226d5ada0c7afc9",
+      "build_time": "2026-12-05T17:36:03Z",
+      "go_version": "1.26.8",
+      "db_version": "3061",
+      "started_at": "2026-12-06T00:05:34Z",
+      "private_receipt_sha256": "51bd46190fb0adb4b91dd96a9c6ab6b2bed723340971c0da97a963932fb5bbb7"
+    },
+    "evaluation-retention-after": {
+      "status": "PASS",
+      "utc": "2026-12-06T00:07:39.488952+00:00",
+      "source": "bde8701926707bf6c4618ff2d226d5ada0c7afc9",
+      "provider_replay": false,
+      "service_actions": false,
+      "private_receipt_sha256": "32f4d3d469855d320638e0263b410b3ee4635900823993812357ab31b3c58b55"
+    },
+    "manual-wiki-acceptance": {
+      "source": "bde8701926707bf6c4618ff2d226d5ada0c7afc9",
+      "status": "PASS_ACTUAL_MANUAL_WIKI_API",
+      "phase": "COMPLETE",
+      "model_calls_requested": 0,
+      "document_parses": 0,
+      "vector_index_requests": 0,
+      "pages_deleted": 0,
+      "history_deletions": 0,
+      "queue_clear_operations": 0,
+      "production": "NOT_RUN",
+      "business_wiki_quality": "NOT_RUN",
+      "automatic_wiki_generation": "NOT_RUN",
+      "private_receipt_sha256": "1b983f60a800c045ac899fe4e96e209f25a57f6a8b293edda3b05fe7ab39b64b"
+    },
+    "manual-wiki-mcp-read": {
+      "source": "bde8701926707bf6c4618ff2d226d5ada0c7afc9",
+      "utc": "2026-12-06T00:39:41.556411+00:00",
+      "status": "FAIL_FUNCTIONAL_EXPECTATION_OR_SCOPE",
+      "search_success": true,
+      "returned_rows": 0,
+      "search_contains_manual_slug": false,
+      "read_success": false,
+      "read_has_original_table_values": false,
+      "response_key_shapes": {
+        "wiki_search": [
+          "pages",
+          "status",
+          "truncated",
+          "warning"
+        ],
+        "wiki_read_page": "NoneType"
+      },
+      "model_calls_requested": 0,
+      "writes": 0,
+      "production": "NOT_RUN",
+      "private_receipt_sha256": "21b2ee77fca6ccf92ee841497f9a9a224ac951b62c68634d3ab6e91cfda39033"
+    }
+  }
+}

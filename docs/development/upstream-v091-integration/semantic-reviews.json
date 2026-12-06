@@ -421405,6 +421405,1078 @@
       "independent_new_semantic_review_count": 1,
       "first_public_original_coverage_count": 1,
       "recovered_private_review_count": 0
+    },
+    "105c177b80070c95486bc6613b4a3bab0d91c74c": {
+      "decision": "PARTIAL",
+      "upstream_prs": [],
+      "reviewed_local_sha": "221065525c6b3f67de36816db59d1f97eaf30b7a",
+      "upstream_final_sha": "71c32af9273482e0dad013d0e3bea2f4d719516c",
+      "original_parent_sha": "ac4dd59712b652cbb5630979944808c13db767c3",
+      "original_commit_paths": [
+        "frontend/src/components/knowledge-processing-timeline.vue",
+        "frontend/src/i18n/locales/en-US.ts",
+        "frontend/src/i18n/locales/ja-JP.ts",
+        "frontend/src/i18n/locales/ko-KR.ts",
+        "frontend/src/i18n/locales/ru-RU.ts",
+        "frontend/src/i18n/locales/zh-CN.ts",
+        "frontend/src/types/knowledgeProcess.ts",
+        "frontend/src/views/knowledge/components/UploadConfirmDialog.vue",
+        "internal/application/repository/knowledge.go",
+        "internal/application/repository/knowledge_finalize_test.go",
+        "internal/application/service/knowledge_batch_reparse_test.go",
+        "internal/application/service/knowledge_create_test.go",
+        "internal/application/service/knowledge_post_process.go",
+        "internal/application/service/knowledge_post_process_summary_test.go",
+        "internal/application/service/knowledge_process_config.go",
+        "internal/application/service/knowledge_process_config_test.go",
+        "internal/types/interfaces/knowledge.go",
+        "internal/types/knowledge_process.go"
+      ],
+      "original_parent_blobs": {
+        "frontend/src/components/knowledge-processing-timeline.vue": "8776bc0e64432e37e1d641262d0e522c486d0b3e",
+        "frontend/src/i18n/locales/en-US.ts": "c30ec61b3d9ba0fb7a38fbc19f7903202ca077d3",
+        "frontend/src/i18n/locales/ja-JP.ts": "e6e9099548f6e00051def72342ed0c27d9b38192",
+        "frontend/src/i18n/locales/ko-KR.ts": "f545c0ba7ef8f8bab3ae8b8c452a0284244f699e",
+        "frontend/src/i18n/locales/ru-RU.ts": "6145ae28c44596209726e86b43e75fdf4090472a",
+        "frontend/src/i18n/locales/zh-CN.ts": "ad2435e86a222fc160d5dd3e0c6d65e91bf1713a",
+        "frontend/src/types/knowledgeProcess.ts": "d1544a7ed7a342b1e1a63905989b85ab14a4134e",
+        "frontend/src/views/knowledge/components/UploadConfirmDialog.vue": "266734f13bb623594a580b9a464aec1b2792cd4e",
+        "internal/application/repository/knowledge.go": "a69a8121e672799382e9fc6e1fbac755b38e2889",
+        "internal/application/repository/knowledge_finalize_test.go": "501ea8a6a0d9774e2bec958c47d5a84b48b480f7",
+        "internal/application/service/knowledge_batch_reparse_test.go": "c4efc0082e0610ff1647921488ecffa194b53be4",
+        "internal/application/service/knowledge_create_test.go": "856b6cec33015c09fe8a2c3aae577376057ed91e",
+        "internal/application/service/knowledge_post_process.go": "48599eff52b882b63511352ace0b9d3815b18c54",
+        "internal/application/service/knowledge_post_process_summary_test.go": null,
+        "internal/application/service/knowledge_process_config.go": "c65dab3397af0e1a6af152a182bdb220cdbe5c09",
+        "internal/application/service/knowledge_process_config_test.go": "b72330d227fe01dab896dbcc458ec769a97a85ff",
+        "internal/types/interfaces/knowledge.go": "27c01a3ae53e97b36449bf28b682d6f298393512",
+        "internal/types/knowledge_process.go": "31f71520827d0e867c58bc2b123362366949c03b"
+      },
+      "original_blobs": {
+        "frontend/src/components/knowledge-processing-timeline.vue": "30e6f4d36131afff8100a5b0ade92ac55c28bc18",
+        "frontend/src/i18n/locales/en-US.ts": "bd5e8af3f1aaf3f1784fc8b33d6fc2e58dd54039",
+        "frontend/src/i18n/locales/ja-JP.ts": "7a1016fe9e7ebeb7a05f75b6f92133a1d9db2d65",
+        "frontend/src/i18n/locales/ko-KR.ts": "8491d686bb7a87ee603dc5c1ca1f625ff1c66efc",
+        "frontend/src/i18n/locales/ru-RU.ts": "78f8ae5b8694da5e7d84c629d1561c73ced447f8",
+        "frontend/src/i18n/locales/zh-CN.ts": "72f188fa4d8deeee99553eb6ac1201569f8cb49e",
+        "frontend/src/types/knowledgeProcess.ts": "386528e9ace0ec3709ab1046b29dce2d209520d2",
+        "frontend/src/views/knowledge/components/UploadConfirmDialog.vue": "497899e58ac53dd7c0b5fd679b245deedc3446da",
+        "internal/application/repository/knowledge.go": "12aa3f4e8b0766c53643581db9ae2755d6dcf232",
+        "internal/application/repository/knowledge_finalize_test.go": "8de026372cedea26e8033b7f4490d63e3fd82fd8",
+        "internal/application/service/knowledge_batch_reparse_test.go": "2255153ce9c9d7ac081491c3f23b0324932a35e6",
+        "internal/application/service/knowledge_create_test.go": "8dda1b42c2e27c836961b479874c985c7014a97d",
+        "internal/application/service/knowledge_post_process.go": "e1d7b8d42fd0728b8baf3d08f1e390cd15e5060b",
+        "internal/application/service/knowledge_post_process_summary_test.go": "1c1e65dfc10d07e1f8edf11d4e6d2a5dc37e67d9",
+        "internal/application/service/knowledge_process_config.go": "b50fa815ca79899f185e16546c35e2d290b6cf56",
+        "internal/application/service/knowledge_process_config_test.go": "24f664461111bfac0cdefb1bc6a0da42940100c0",
+        "internal/types/interfaces/knowledge.go": "87c87ffbf6a61234c0b45eb855599ce4a932ee3d",
+        "internal/types/knowledge_process.go": "7dbbde93f344ad32215f0e7542b6066711416dca"
+      },
+      "local_blobs": {
+        "frontend/src/components/knowledge-processing-timeline.vue": "358d94791a4298a3e7a203edad57f6ac42f6fcc7",
+        "frontend/src/i18n/locales/en-US.ts": "5d845a32e93ed332c48324e5bc72b6e78d16a858",
+        "frontend/src/i18n/locales/ja-JP.ts": "e1ab36981a5d7ad38096bbcab46c55df0473f188",
+        "frontend/src/i18n/locales/ko-KR.ts": "abac3b4d50d0ed4a3bfc0be02ae5f9b577daea0f",
+        "frontend/src/i18n/locales/ru-RU.ts": "ac9c3662d4611518115e2292a6e6a6f726a4a874",
+        "frontend/src/i18n/locales/zh-CN.ts": "6bbe236fe6d03aef1e87dd32c2d30a18f2464e32",
+        "frontend/src/types/knowledgeProcess.ts": "2f699420212c200b2854602e641f7605a0dda47f",
+        "frontend/src/views/knowledge/components/UploadConfirmDialog.vue": "053d8254e34a9e6a0bd7884ce97215d3c347b39b",
+        "internal/application/repository/knowledge.go": "6c66ffa005b5a83871aa202b342ed370233ca82d",
+        "internal/application/repository/knowledge_finalize_test.go": "f4e195c10c99259d6baadba610466bca1f19564f",
+        "internal/application/service/knowledge_batch_reparse_test.go": "cb0bee57233783f8964adeb51b1053642fc0e23c",
+        "internal/application/service/knowledge_create_test.go": "6f5126d22eb34c77f3f4350a59c43285d62e4878",
+        "internal/application/service/knowledge_post_process.go": "8e6366c7055d3cec74b81815515a1e3c53782c3d",
+        "internal/application/service/knowledge_post_process_summary_test.go": "1c1e65dfc10d07e1f8edf11d4e6d2a5dc37e67d9",
+        "internal/application/service/knowledge_process_config.go": "7044fe315fd6f744d7bb08d75520a1ebdfb55631",
+        "internal/application/service/knowledge_process_config_test.go": "f1aec7d0871e9c0462fed2fbd21b8e2e0b96ce22",
+        "internal/types/interfaces/knowledge.go": "3956d1d40257a7a53a111038cb25200f52b878ee",
+        "internal/types/knowledge_process.go": "99936c0da6898f3e390e15627a30c57dfbd85f3f"
+      },
+      "upstream_final_blobs": {
+        "frontend/src/components/knowledge-processing-timeline.vue": "f1d1a60460b30b2535f768ef3baaed9f42ce3bd9",
+        "frontend/src/i18n/locales/en-US.ts": "b0a2d26ed926d85294b63c222ee6fecce531076f",
+        "frontend/src/i18n/locales/ja-JP.ts": "7681860cc8f6a8a69cd527cbf15016ed6823015e",
+        "frontend/src/i18n/locales/ko-KR.ts": "50e6b20c948011209b4811292d1bcc7cda8bad09",
+        "frontend/src/i18n/locales/ru-RU.ts": "38d5b031682ae0b20db76337c9f5ee9ce1335876",
+        "frontend/src/i18n/locales/zh-CN.ts": "6f96b53f68d6d4dffdf95faa3ab0d649b6f08ecf",
+        "frontend/src/types/knowledgeProcess.ts": "2f45fcebe8752dec12cc9b1bfcb1dd162449888e",
+        "frontend/src/views/knowledge/components/UploadConfirmDialog.vue": "15853de14a0cd831759d70f67e0b7ed9bc139d17",
+        "internal/application/repository/knowledge.go": "0c137d74d43703fe5563ffee767faf0d730df1a6",
+        "internal/application/repository/knowledge_finalize_test.go": "c80d7d0586e143bf8ac5d9f6ffbb5d8dd7fe28f5",
+        "internal/application/service/knowledge_batch_reparse_test.go": "2255153ce9c9d7ac081491c3f23b0324932a35e6",
+        "internal/application/service/knowledge_create_test.go": "937a63754ce0e96c2ee4c152d59157cf4e0d283d",
+        "internal/application/service/knowledge_post_process.go": "0f22f35a5a0639e27d382dd53915f4dbba36e1f6",
+        "internal/application/service/knowledge_post_process_summary_test.go": "586e24f48f2412ebf13ea6ffecb2570bf2cb5220",
+        "internal/application/service/knowledge_process_config.go": "7825e59c655d3a0db9c97ee32ea8a1c057bb4f83",
+        "internal/application/service/knowledge_process_config_test.go": "731f882fcd3cfb9d1a2a14334b9e87237220b31c",
+        "internal/types/interfaces/knowledge.go": "7c4755a8d68cecf0ae897e0310c2efdc747e7173",
+        "internal/types/knowledge_process.go": "3ee54ae9aee0dc1b87c05946c5d0b0b0750b03dc"
+      },
+      "source_evidence": [
+        {
+          "path": "frontend/src/components/knowledge-processing-timeline.vue",
+          "covered_changed_paths": [
+            "frontend/src/components/knowledge-processing-timeline.vue"
+          ],
+          "functions": [],
+          "non_function_evidence": "All18 original changed-path patches read, including full178-line post-process fixture,44-line repository state fixture,48-line reparse fixture,24-line config fixture, upload persistence assertions, five locale additions and actual UI build/apply override seams. Actual current post-process fan-out/zero-subtask/conditional completion/auto-tag flow, repository completion body and metadata read/write/reparse propagation inspected. Final summary-test follow-up diff and corresponding manual-only/retry-aware call sites read. Broader final image-pipeline and general parser changes are not included in this narrow review.",
+          "original_parent_blob": "8776bc0e64432e37e1d641262d0e522c486d0b3e",
+          "original_blob": "30e6f4d36131afff8100a5b0ade92ac55c28bc18",
+          "local_blob": "358d94791a4298a3e7a203edad57f6ac42f6fcc7",
+          "upstream_final_blob": "f1d1a60460b30b2535f768ef3baaed9f42ce3bd9",
+          "local_behavior": "Original summary switch is present: omitted defaults true, explicit false persists in metadata and through reparse; frontend uses null checks so false is retained and timeline displays it. Summary suppression does not suppress independently enabled question/graph/Wiki work. Zero expected enrichment conditionally completes only processing/non-soft-deleted rows, clears pending/error/summary state and is idempotent. Failed completion returns an error before auto-tag enqueue; concurrent state change skips automatic tagging. Auto-tags are best effort after successful handoff and may still call a model independently of summaries.",
+          "upstream_final_behavior": "Original optional-summary purpose is already present and all18 path blobs are unchanged between frozen audit baseline and main e95567aa. Final upstream additionally gates Wiki on IsWikiAutoGenerateEnabled and uses FailSpanRetryable when zero-subtask completion fails. Local still gates on WikiEnabled and uses FailSpan, so the final behavior chain is PARTIAL rather than claiming complete parity. Existing source review already classifies #4707 and #4357 as ADAPT; these are linked development gaps, not newly counted original commits. Preserve local row-aware parser overrides and existing governance instead of replacing files.",
+          "source_note_sha256": "3147371495d2926ce80e75eb97c66bf275b79681ade91dc1c3e568d736faee6b"
+        },
+        {
+          "path": "frontend/src/i18n/locales/en-US.ts",
+          "covered_changed_paths": [
+            "frontend/src/i18n/locales/en-US.ts"
+          ],
+          "functions": [],
+          "non_function_evidence": "All18 original changed-path patches read, including full178-line post-process fixture,44-line repository state fixture,48-line reparse fixture,24-line config fixture, upload persistence assertions, five locale additions and actual UI build/apply override seams. Actual current post-process fan-out/zero-subtask/conditional completion/auto-tag flow, repository completion body and metadata read/write/reparse propagation inspected. Final summary-test follow-up diff and corresponding manual-only/retry-aware call sites read. Broader final image-pipeline and general parser changes are not included in this narrow review.",
+          "original_parent_blob": "c30ec61b3d9ba0fb7a38fbc19f7903202ca077d3",
+          "original_blob": "bd5e8af3f1aaf3f1784fc8b33d6fc2e58dd54039",
+          "local_blob": "5d845a32e93ed332c48324e5bc72b6e78d16a858",
+          "upstream_final_blob": "b0a2d26ed926d85294b63c222ee6fecce531076f",
+          "local_behavior": "Original summary switch is present: omitted defaults true, explicit false persists in metadata and through reparse; frontend uses null checks so false is retained and timeline displays it. Summary suppression does not suppress independently enabled question/graph/Wiki work. Zero expected enrichment conditionally completes only processing/non-soft-deleted rows, clears pending/error/summary state and is idempotent. Failed completion returns an error before auto-tag enqueue; concurrent state change skips automatic tagging. Auto-tags are best effort after successful handoff and may still call a model independently of summaries.",
+          "upstream_final_behavior": "Original optional-summary purpose is already present and all18 path blobs are unchanged between frozen audit baseline and main e95567aa. Final upstream additionally gates Wiki on IsWikiAutoGenerateEnabled and uses FailSpanRetryable when zero-subtask completion fails. Local still gates on WikiEnabled and uses FailSpan, so the final behavior chain is PARTIAL rather than claiming complete parity. Existing source review already classifies #4707 and #4357 as ADAPT; these are linked development gaps, not newly counted original commits. Preserve local row-aware parser overrides and existing governance instead of replacing files.",
+          "source_note_sha256": "3147371495d2926ce80e75eb97c66bf275b79681ade91dc1c3e568d736faee6b"
+        },
+        {
+          "path": "frontend/src/i18n/locales/ja-JP.ts",
+          "covered_changed_paths": [
+            "frontend/src/i18n/locales/ja-JP.ts"
+          ],
+          "functions": [],
+          "non_function_evidence": "All18 original changed-path patches read, including full178-line post-process fixture,44-line repository state fixture,48-line reparse fixture,24-line config fixture, upload persistence assertions, five locale additions and actual UI build/apply override seams. Actual current post-process fan-out/zero-subtask/conditional completion/auto-tag flow, repository completion body and metadata read/write/reparse propagation inspected. Final summary-test follow-up diff and corresponding manual-only/retry-aware call sites read. Broader final image-pipeline and general parser changes are not included in this narrow review.",
+          "original_parent_blob": "e6e9099548f6e00051def72342ed0c27d9b38192",
+          "original_blob": "7a1016fe9e7ebeb7a05f75b6f92133a1d9db2d65",
+          "local_blob": "e1ab36981a5d7ad38096bbcab46c55df0473f188",
+          "upstream_final_blob": "7681860cc8f6a8a69cd527cbf15016ed6823015e",
+          "local_behavior": "Original summary switch is present: omitted defaults true, explicit false persists in metadata and through reparse; frontend uses null checks so false is retained and timeline displays it. Summary suppression does not suppress independently enabled question/graph/Wiki work. Zero expected enrichment conditionally completes only processing/non-soft-deleted rows, clears pending/error/summary state and is idempotent. Failed completion returns an error before auto-tag enqueue; concurrent state change skips automatic tagging. Auto-tags are best effort after successful handoff and may still call a model independently of summaries.",
+          "upstream_final_behavior": "Original optional-summary purpose is already present and all18 path blobs are unchanged between frozen audit baseline and main e95567aa. Final upstream additionally gates Wiki on IsWikiAutoGenerateEnabled and uses FailSpanRetryable when zero-subtask completion fails. Local still gates on WikiEnabled and uses FailSpan, so the final behavior chain is PARTIAL rather than claiming complete parity. Existing source review already classifies #4707 and #4357 as ADAPT; these are linked development gaps, not newly counted original commits. Preserve local row-aware parser overrides and existing governance instead of replacing files.",
+          "source_note_sha256": "3147371495d2926ce80e75eb97c66bf275b79681ade91dc1c3e568d736faee6b"
+        },
+        {
+          "path": "frontend/src/i18n/locales/ko-KR.ts",
+          "covered_changed_paths": [
+            "frontend/src/i18n/locales/ko-KR.ts"
+          ],
+          "functions": [],
+          "non_function_evidence": "All18 original changed-path patches read, including full178-line post-process fixture,44-line repository state fixture,48-line reparse fixture,24-line config fixture, upload persistence assertions, five locale additions and actual UI build/apply override seams. Actual current post-process fan-out/zero-subtask/conditional completion/auto-tag flow, repository completion body and metadata read/write/reparse propagation inspected. Final summary-test follow-up diff and corresponding manual-only/retry-aware call sites read. Broader final image-pipeline and general parser changes are not included in this narrow review.",
+          "original_parent_blob": "f545c0ba7ef8f8bab3ae8b8c452a0284244f699e",
+          "original_blob": "8491d686bb7a87ee603dc5c1ca1f625ff1c66efc",
+          "local_blob": "abac3b4d50d0ed4a3bfc0be02ae5f9b577daea0f",
+          "upstream_final_blob": "50e6b20c948011209b4811292d1bcc7cda8bad09",
+          "local_behavior": "Original summary switch is present: omitted defaults true, explicit false persists in metadata and through reparse; frontend uses null checks so false is retained and timeline displays it. Summary suppression does not suppress independently enabled question/graph/Wiki work. Zero expected enrichment conditionally completes only processing/non-soft-deleted rows, clears pending/error/summary state and is idempotent. Failed completion returns an error before auto-tag enqueue; concurrent state change skips automatic tagging. Auto-tags are best effort after successful handoff and may still call a model independently of summaries.",
+          "upstream_final_behavior": "Original optional-summary purpose is already present and all18 path blobs are unchanged between frozen audit baseline and main e95567aa. Final upstream additionally gates Wiki on IsWikiAutoGenerateEnabled and uses FailSpanRetryable when zero-subtask completion fails. Local still gates on WikiEnabled and uses FailSpan, so the final behavior chain is PARTIAL rather than claiming complete parity. Existing source review already classifies #4707 and #4357 as ADAPT; these are linked development gaps, not newly counted original commits. Preserve local row-aware parser overrides and existing governance instead of replacing files.",
+          "source_note_sha256": "3147371495d2926ce80e75eb97c66bf275b79681ade91dc1c3e568d736faee6b"
+        },
+        {
+          "path": "frontend/src/i18n/locales/ru-RU.ts",
+          "covered_changed_paths": [
+            "frontend/src/i18n/locales/ru-RU.ts"
+          ],
+          "functions": [],
+          "non_function_evidence": "All18 original changed-path patches read, including full178-line post-process fixture,44-line repository state fixture,48-line reparse fixture,24-line config fixture, upload persistence assertions, five locale additions and actual UI build/apply override seams. Actual current post-process fan-out/zero-subtask/conditional completion/auto-tag flow, repository completion body and metadata read/write/reparse propagation inspected. Final summary-test follow-up diff and corresponding manual-only/retry-aware call sites read. Broader final image-pipeline and general parser changes are not included in this narrow review.",
+          "original_parent_blob": "6145ae28c44596209726e86b43e75fdf4090472a",
+          "original_blob": "78f8ae5b8694da5e7d84c629d1561c73ced447f8",
+          "local_blob": "ac9c3662d4611518115e2292a6e6a6f726a4a874",
+          "upstream_final_blob": "38d5b031682ae0b20db76337c9f5ee9ce1335876",
+          "local_behavior": "Original summary switch is present: omitted defaults true, explicit false persists in metadata and through reparse; frontend uses null checks so false is retained and timeline displays it. Summary suppression does not suppress independently enabled question/graph/Wiki work. Zero expected enrichment conditionally completes only processing/non-soft-deleted rows, clears pending/error/summary state and is idempotent. Failed completion returns an error before auto-tag enqueue; concurrent state change skips automatic tagging. Auto-tags are best effort after successful handoff and may still call a model independently of summaries.",
+          "upstream_final_behavior": "Original optional-summary purpose is already present and all18 path blobs are unchanged between frozen audit baseline and main e95567aa. Final upstream additionally gates Wiki on IsWikiAutoGenerateEnabled and uses FailSpanRetryable when zero-subtask completion fails. Local still gates on WikiEnabled and uses FailSpan, so the final behavior chain is PARTIAL rather than claiming complete parity. Existing source review already classifies #4707 and #4357 as ADAPT; these are linked development gaps, not newly counted original commits. Preserve local row-aware parser overrides and existing governance instead of replacing files.",
+          "source_note_sha256": "3147371495d2926ce80e75eb97c66bf275b79681ade91dc1c3e568d736faee6b"
+        },
+        {
+          "path": "frontend/src/i18n/locales/zh-CN.ts",
+          "covered_changed_paths": [
+            "frontend/src/i18n/locales/zh-CN.ts"
+          ],
+          "functions": [],
+          "non_function_evidence": "All18 original changed-path patches read, including full178-line post-process fixture,44-line repository state fixture,48-line reparse fixture,24-line config fixture, upload persistence assertions, five locale additions and actual UI build/apply override seams. Actual current post-process fan-out/zero-subtask/conditional completion/auto-tag flow, repository completion body and metadata read/write/reparse propagation inspected. Final summary-test follow-up diff and corresponding manual-only/retry-aware call sites read. Broader final image-pipeline and general parser changes are not included in this narrow review.",
+          "original_parent_blob": "ad2435e86a222fc160d5dd3e0c6d65e91bf1713a",
+          "original_blob": "72f188fa4d8deeee99553eb6ac1201569f8cb49e",
+          "local_blob": "6bbe236fe6d03aef1e87dd32c2d30a18f2464e32",
+          "upstream_final_blob": "6f96b53f68d6d4dffdf95faa3ab0d649b6f08ecf",
+          "local_behavior": "Original summary switch is present: omitted defaults true, explicit false persists in metadata and through reparse; frontend uses null checks so false is retained and timeline displays it. Summary suppression does not suppress independently enabled question/graph/Wiki work. Zero expected enrichment conditionally completes only processing/non-soft-deleted rows, clears pending/error/summary state and is idempotent. Failed completion returns an error before auto-tag enqueue; concurrent state change skips automatic tagging. Auto-tags are best effort after successful handoff and may still call a model independently of summaries.",
+          "upstream_final_behavior": "Original optional-summary purpose is already present and all18 path blobs are unchanged between frozen audit baseline and main e95567aa. Final upstream additionally gates Wiki on IsWikiAutoGenerateEnabled and uses FailSpanRetryable when zero-subtask completion fails. Local still gates on WikiEnabled and uses FailSpan, so the final behavior chain is PARTIAL rather than claiming complete parity. Existing source review already classifies #4707 and #4357 as ADAPT; these are linked development gaps, not newly counted original commits. Preserve local row-aware parser overrides and existing governance instead of replacing files.",
+          "source_note_sha256": "3147371495d2926ce80e75eb97c66bf275b79681ade91dc1c3e568d736faee6b"
+        },
+        {
+          "path": "frontend/src/types/knowledgeProcess.ts",
+          "covered_changed_paths": [
+            "frontend/src/types/knowledgeProcess.ts"
+          ],
+          "functions": [],
+          "non_function_evidence": "All18 original changed-path patches read, including full178-line post-process fixture,44-line repository state fixture,48-line reparse fixture,24-line config fixture, upload persistence assertions, five locale additions and actual UI build/apply override seams. Actual current post-process fan-out/zero-subtask/conditional completion/auto-tag flow, repository completion body and metadata read/write/reparse propagation inspected. Final summary-test follow-up diff and corresponding manual-only/retry-aware call sites read. Broader final image-pipeline and general parser changes are not included in this narrow review.",
+          "original_parent_blob": "d1544a7ed7a342b1e1a63905989b85ab14a4134e",
+          "original_blob": "386528e9ace0ec3709ab1046b29dce2d209520d2",
+          "local_blob": "2f699420212c200b2854602e641f7605a0dda47f",
+          "upstream_final_blob": "2f45fcebe8752dec12cc9b1bfcb1dd162449888e",
+          "local_behavior": "Original summary switch is present: omitted defaults true, explicit false persists in metadata and through reparse; frontend uses null checks so false is retained and timeline displays it. Summary suppression does not suppress independently enabled question/graph/Wiki work. Zero expected enrichment conditionally completes only processing/non-soft-deleted rows, clears pending/error/summary state and is idempotent. Failed completion returns an error before auto-tag enqueue; concurrent state change skips automatic tagging. Auto-tags are best effort after successful handoff and may still call a model independently of summaries.",
+          "upstream_final_behavior": "Original optional-summary purpose is already present and all18 path blobs are unchanged between frozen audit baseline and main e95567aa. Final upstream additionally gates Wiki on IsWikiAutoGenerateEnabled and uses FailSpanRetryable when zero-subtask completion fails. Local still gates on WikiEnabled and uses FailSpan, so the final behavior chain is PARTIAL rather than claiming complete parity. Existing source review already classifies #4707 and #4357 as ADAPT; these are linked development gaps, not newly counted original commits. Preserve local row-aware parser overrides and existing governance instead of replacing files.",
+          "source_note_sha256": "3147371495d2926ce80e75eb97c66bf275b79681ade91dc1c3e568d736faee6b"
+        },
+        {
+          "path": "frontend/src/views/knowledge/components/UploadConfirmDialog.vue",
+          "covered_changed_paths": [
+            "frontend/src/views/knowledge/components/UploadConfirmDialog.vue"
+          ],
+          "functions": [],
+          "non_function_evidence": "All18 original changed-path patches read, including full178-line post-process fixture,44-line repository state fixture,48-line reparse fixture,24-line config fixture, upload persistence assertions, five locale additions and actual UI build/apply override seams. Actual current post-process fan-out/zero-subtask/conditional completion/auto-tag flow, repository completion body and metadata read/write/reparse propagation inspected. Final summary-test follow-up diff and corresponding manual-only/retry-aware call sites read. Broader final image-pipeline and general parser changes are not included in this narrow review.",
+          "original_parent_blob": "266734f13bb623594a580b9a464aec1b2792cd4e",
+          "original_blob": "497899e58ac53dd7c0b5fd679b245deedc3446da",
+          "local_blob": "053d8254e34a9e6a0bd7884ce97215d3c347b39b",
+          "upstream_final_blob": "15853de14a0cd831759d70f67e0b7ed9bc139d17",
+          "local_behavior": "Original summary switch is present: omitted defaults true, explicit false persists in metadata and through reparse; frontend uses null checks so false is retained and timeline displays it. Summary suppression does not suppress independently enabled question/graph/Wiki work. Zero expected enrichment conditionally completes only processing/non-soft-deleted rows, clears pending/error/summary state and is idempotent. Failed completion returns an error before auto-tag enqueue; concurrent state change skips automatic tagging. Auto-tags are best effort after successful handoff and may still call a model independently of summaries.",
+          "upstream_final_behavior": "Original optional-summary purpose is already present and all18 path blobs are unchanged between frozen audit baseline and main e95567aa. Final upstream additionally gates Wiki on IsWikiAutoGenerateEnabled and uses FailSpanRetryable when zero-subtask completion fails. Local still gates on WikiEnabled and uses FailSpan, so the final behavior chain is PARTIAL rather than claiming complete parity. Existing source review already classifies #4707 and #4357 as ADAPT; these are linked development gaps, not newly counted original commits. Preserve local row-aware parser overrides and existing governance instead of replacing files.",
+          "source_note_sha256": "3147371495d2926ce80e75eb97c66bf275b79681ade91dc1c3e568d736faee6b"
+        },
+        {
+          "path": "internal/application/repository/knowledge.go",
+          "covered_changed_paths": [
+            "internal/application/repository/knowledge.go"
+          ],
+          "functions": [
+            "CompleteProcessingWithoutSubtasks",
+            "SetFinalizing"
+          ],
+          "non_function_evidence": "All18 original changed-path patches read, including full178-line post-process fixture,44-line repository state fixture,48-line reparse fixture,24-line config fixture, upload persistence assertions, five locale additions and actual UI build/apply override seams. Actual current post-process fan-out/zero-subtask/conditional completion/auto-tag flow, repository completion body and metadata read/write/reparse propagation inspected. Final summary-test follow-up diff and corresponding manual-only/retry-aware call sites read. Broader final image-pipeline and general parser changes are not included in this narrow review.",
+          "original_parent_blob": "a69a8121e672799382e9fc6e1fbac755b38e2889",
+          "original_blob": "12aa3f4e8b0766c53643581db9ae2755d6dcf232",
+          "local_blob": "6c66ffa005b5a83871aa202b342ed370233ca82d",
+          "upstream_final_blob": "0c137d74d43703fe5563ffee767faf0d730df1a6",
+          "local_behavior": "Original summary switch is present: omitted defaults true, explicit false persists in metadata and through reparse; frontend uses null checks so false is retained and timeline displays it. Summary suppression does not suppress independently enabled question/graph/Wiki work. Zero expected enrichment conditionally completes only processing/non-soft-deleted rows, clears pending/error/summary state and is idempotent. Failed completion returns an error before auto-tag enqueue; concurrent state change skips automatic tagging. Auto-tags are best effort after successful handoff and may still call a model independently of summaries.",
+          "upstream_final_behavior": "Original optional-summary purpose is already present and all18 path blobs are unchanged between frozen audit baseline and main e95567aa. Final upstream additionally gates Wiki on IsWikiAutoGenerateEnabled and uses FailSpanRetryable when zero-subtask completion fails. Local still gates on WikiEnabled and uses FailSpan, so the final behavior chain is PARTIAL rather than claiming complete parity. Existing source review already classifies #4707 and #4357 as ADAPT; these are linked development gaps, not newly counted original commits. Preserve local row-aware parser overrides and existing governance instead of replacing files.",
+          "source_note_sha256": "3147371495d2926ce80e75eb97c66bf275b79681ade91dc1c3e568d736faee6b"
+        },
+        {
+          "path": "internal/application/repository/knowledge_finalize_test.go",
+          "covered_changed_paths": [
+            "internal/application/repository/knowledge_finalize_test.go"
+          ],
+          "functions": [
+            "TestCompleteProcessingWithoutSubtasks",
+            "TestUpdateActiveDeletingKnowledgeColumns_GuardsStateAndSoftDelete"
+          ],
+          "non_function_evidence": "All18 original changed-path patches read, including full178-line post-process fixture,44-line repository state fixture,48-line reparse fixture,24-line config fixture, upload persistence assertions, five locale additions and actual UI build/apply override seams. Actual current post-process fan-out/zero-subtask/conditional completion/auto-tag flow, repository completion body and metadata read/write/reparse propagation inspected. Final summary-test follow-up diff and corresponding manual-only/retry-aware call sites read. Broader final image-pipeline and general parser changes are not included in this narrow review.",
+          "original_parent_blob": "501ea8a6a0d9774e2bec958c47d5a84b48b480f7",
+          "original_blob": "8de026372cedea26e8033b7f4490d63e3fd82fd8",
+          "local_blob": "f4e195c10c99259d6baadba610466bca1f19564f",
+          "upstream_final_blob": "c80d7d0586e143bf8ac5d9f6ffbb5d8dd7fe28f5",
+          "local_behavior": "Original summary switch is present: omitted defaults true, explicit false persists in metadata and through reparse; frontend uses null checks so false is retained and timeline displays it. Summary suppression does not suppress independently enabled question/graph/Wiki work. Zero expected enrichment conditionally completes only processing/non-soft-deleted rows, clears pending/error/summary state and is idempotent. Failed completion returns an error before auto-tag enqueue; concurrent state change skips automatic tagging. Auto-tags are best effort after successful handoff and may still call a model independently of summaries.",
+          "upstream_final_behavior": "Original optional-summary purpose is already present and all18 path blobs are unchanged between frozen audit baseline and main e95567aa. Final upstream additionally gates Wiki on IsWikiAutoGenerateEnabled and uses FailSpanRetryable when zero-subtask completion fails. Local still gates on WikiEnabled and uses FailSpan, so the final behavior chain is PARTIAL rather than claiming complete parity. Existing source review already classifies #4707 and #4357 as ADAPT; these are linked development gaps, not newly counted original commits. Preserve local row-aware parser overrides and existing governance instead of replacing files.",
+          "source_note_sha256": "3147371495d2926ce80e75eb97c66bf275b79681ade91dc1c3e568d736faee6b"
+        },
+        {
+          "path": "internal/application/service/knowledge_batch_reparse_test.go",
+          "covered_changed_paths": [
+            "internal/application/service/knowledge_batch_reparse_test.go"
+          ],
+          "functions": [
+            "TestReparseKnowledgePreservesOrChangesSummaryChoice",
+            "TestRunKnowledgeListReparseSubmissionsSucceeds"
+          ],
+          "non_function_evidence": "All18 original changed-path patches read, including full178-line post-process fixture,44-line repository state fixture,48-line reparse fixture,24-line config fixture, upload persistence assertions, five locale additions and actual UI build/apply override seams. Actual current post-process fan-out/zero-subtask/conditional completion/auto-tag flow, repository completion body and metadata read/write/reparse propagation inspected. Final summary-test follow-up diff and corresponding manual-only/retry-aware call sites read. Broader final image-pipeline and general parser changes are not included in this narrow review.",
+          "original_parent_blob": "c4efc0082e0610ff1647921488ecffa194b53be4",
+          "original_blob": "2255153ce9c9d7ac081491c3f23b0324932a35e6",
+          "local_blob": "cb0bee57233783f8964adeb51b1053642fc0e23c",
+          "upstream_final_blob": "2255153ce9c9d7ac081491c3f23b0324932a35e6",
+          "local_behavior": "Original summary switch is present: omitted defaults true, explicit false persists in metadata and through reparse; frontend uses null checks so false is retained and timeline displays it. Summary suppression does not suppress independently enabled question/graph/Wiki work. Zero expected enrichment conditionally completes only processing/non-soft-deleted rows, clears pending/error/summary state and is idempotent. Failed completion returns an error before auto-tag enqueue; concurrent state change skips automatic tagging. Auto-tags are best effort after successful handoff and may still call a model independently of summaries.",
+          "upstream_final_behavior": "Original optional-summary purpose is already present and all18 path blobs are unchanged between frozen audit baseline and main e95567aa. Final upstream additionally gates Wiki on IsWikiAutoGenerateEnabled and uses FailSpanRetryable when zero-subtask completion fails. Local still gates on WikiEnabled and uses FailSpan, so the final behavior chain is PARTIAL rather than claiming complete parity. Existing source review already classifies #4707 and #4357 as ADAPT; these are linked development gaps, not newly counted original commits. Preserve local row-aware parser overrides and existing governance instead of replacing files.",
+          "source_note_sha256": "3147371495d2926ce80e75eb97c66bf275b79681ade91dc1c3e568d736faee6b"
+        },
+        {
+          "path": "internal/application/service/knowledge_create_test.go",
+          "covered_changed_paths": [
+            "internal/application/service/knowledge_create_test.go"
+          ],
+          "functions": [
+            "TestCreateKnowledgeFromFile_PersistsProcessOverrides"
+          ],
+          "non_function_evidence": "All18 original changed-path patches read, including full178-line post-process fixture,44-line repository state fixture,48-line reparse fixture,24-line config fixture, upload persistence assertions, five locale additions and actual UI build/apply override seams. Actual current post-process fan-out/zero-subtask/conditional completion/auto-tag flow, repository completion body and metadata read/write/reparse propagation inspected. Final summary-test follow-up diff and corresponding manual-only/retry-aware call sites read. Broader final image-pipeline and general parser changes are not included in this narrow review.",
+          "original_parent_blob": "856b6cec33015c09fe8a2c3aae577376057ed91e",
+          "original_blob": "8dda1b42c2e27c836961b479874c985c7014a97d",
+          "local_blob": "6f5126d22eb34c77f3f4350a59c43285d62e4878",
+          "upstream_final_blob": "937a63754ce0e96c2ee4c152d59157cf4e0d283d",
+          "local_behavior": "Original summary switch is present: omitted defaults true, explicit false persists in metadata and through reparse; frontend uses null checks so false is retained and timeline displays it. Summary suppression does not suppress independently enabled question/graph/Wiki work. Zero expected enrichment conditionally completes only processing/non-soft-deleted rows, clears pending/error/summary state and is idempotent. Failed completion returns an error before auto-tag enqueue; concurrent state change skips automatic tagging. Auto-tags are best effort after successful handoff and may still call a model independently of summaries.",
+          "upstream_final_behavior": "Original optional-summary purpose is already present and all18 path blobs are unchanged between frozen audit baseline and main e95567aa. Final upstream additionally gates Wiki on IsWikiAutoGenerateEnabled and uses FailSpanRetryable when zero-subtask completion fails. Local still gates on WikiEnabled and uses FailSpan, so the final behavior chain is PARTIAL rather than claiming complete parity. Existing source review already classifies #4707 and #4357 as ADAPT; these are linked development gaps, not newly counted original commits. Preserve local row-aware parser overrides and existing governance instead of replacing files.",
+          "source_note_sha256": "3147371495d2926ce80e75eb97c66bf275b79681ade91dc1c3e568d736faee6b"
+        },
+        {
+          "path": "internal/application/service/knowledge_post_process.go",
+          "covered_changed_paths": [
+            "internal/application/service/knowledge_post_process.go"
+          ],
+          "functions": [
+            "Handle"
+          ],
+          "non_function_evidence": "All18 original changed-path patches read, including full178-line post-process fixture,44-line repository state fixture,48-line reparse fixture,24-line config fixture, upload persistence assertions, five locale additions and actual UI build/apply override seams. Actual current post-process fan-out/zero-subtask/conditional completion/auto-tag flow, repository completion body and metadata read/write/reparse propagation inspected. Final summary-test follow-up diff and corresponding manual-only/retry-aware call sites read. Broader final image-pipeline and general parser changes are not included in this narrow review.",
+          "original_parent_blob": "48599eff52b882b63511352ace0b9d3815b18c54",
+          "original_blob": "e1d7b8d42fd0728b8baf3d08f1e390cd15e5060b",
+          "local_blob": "8e6366c7055d3cec74b81815515a1e3c53782c3d",
+          "upstream_final_blob": "0f22f35a5a0639e27d382dd53915f4dbba36e1f6",
+          "local_behavior": "Original summary switch is present: omitted defaults true, explicit false persists in metadata and through reparse; frontend uses null checks so false is retained and timeline displays it. Summary suppression does not suppress independently enabled question/graph/Wiki work. Zero expected enrichment conditionally completes only processing/non-soft-deleted rows, clears pending/error/summary state and is idempotent. Failed completion returns an error before auto-tag enqueue; concurrent state change skips automatic tagging. Auto-tags are best effort after successful handoff and may still call a model independently of summaries.",
+          "upstream_final_behavior": "Original optional-summary purpose is already present and all18 path blobs are unchanged between frozen audit baseline and main e95567aa. Final upstream additionally gates Wiki on IsWikiAutoGenerateEnabled and uses FailSpanRetryable when zero-subtask completion fails. Local still gates on WikiEnabled and uses FailSpan, so the final behavior chain is PARTIAL rather than claiming complete parity. Existing source review already classifies #4707 and #4357 as ADAPT; these are linked development gaps, not newly counted original commits. Preserve local row-aware parser overrides and existing governance instead of replacing files.",
+          "source_note_sha256": "3147371495d2926ce80e75eb97c66bf275b79681ade91dc1c3e568d736faee6b"
+        },
+        {
+          "path": "internal/application/service/knowledge_post_process_summary_test.go",
+          "covered_changed_paths": [
+            "internal/application/service/knowledge_post_process_summary_test.go"
+          ],
+          "functions": [
+            "CompleteProcessingWithoutSubtasks",
+            "TestKnowledgePostProcessOptionalSummary",
+            "TestKnowledgePostProcessWithoutSummaryCompletionFailure",
+            "UpdateKnowledgeColumn"
+          ],
+          "non_function_evidence": "All18 original changed-path patches read, including full178-line post-process fixture,44-line repository state fixture,48-line reparse fixture,24-line config fixture, upload persistence assertions, five locale additions and actual UI build/apply override seams. Actual current post-process fan-out/zero-subtask/conditional completion/auto-tag flow, repository completion body and metadata read/write/reparse propagation inspected. Final summary-test follow-up diff and corresponding manual-only/retry-aware call sites read. Broader final image-pipeline and general parser changes are not included in this narrow review.",
+          "original_parent_blob": null,
+          "original_blob": "1c1e65dfc10d07e1f8edf11d4e6d2a5dc37e67d9",
+          "local_blob": "1c1e65dfc10d07e1f8edf11d4e6d2a5dc37e67d9",
+          "upstream_final_blob": "586e24f48f2412ebf13ea6ffecb2570bf2cb5220",
+          "local_behavior": "Original summary switch is present: omitted defaults true, explicit false persists in metadata and through reparse; frontend uses null checks so false is retained and timeline displays it. Summary suppression does not suppress independently enabled question/graph/Wiki work. Zero expected enrichment conditionally completes only processing/non-soft-deleted rows, clears pending/error/summary state and is idempotent. Failed completion returns an error before auto-tag enqueue; concurrent state change skips automatic tagging. Auto-tags are best effort after successful handoff and may still call a model independently of summaries.",
+          "upstream_final_behavior": "Original optional-summary purpose is already present and all18 path blobs are unchanged between frozen audit baseline and main e95567aa. Final upstream additionally gates Wiki on IsWikiAutoGenerateEnabled and uses FailSpanRetryable when zero-subtask completion fails. Local still gates on WikiEnabled and uses FailSpan, so the final behavior chain is PARTIAL rather than claiming complete parity. Existing source review already classifies #4707 and #4357 as ADAPT; these are linked development gaps, not newly counted original commits. Preserve local row-aware parser overrides and existing governance instead of replacing files.",
+          "source_note_sha256": "3147371495d2926ce80e75eb97c66bf275b79681ade91dc1c3e568d736faee6b"
+        },
+        {
+          "path": "internal/application/service/knowledge_process_config.go",
+          "covered_changed_paths": [
+            "internal/application/service/knowledge_process_config.go"
+          ],
+          "functions": [
+            "ResolveProcessConfig"
+          ],
+          "non_function_evidence": "All18 original changed-path patches read, including full178-line post-process fixture,44-line repository state fixture,48-line reparse fixture,24-line config fixture, upload persistence assertions, five locale additions and actual UI build/apply override seams. Actual current post-process fan-out/zero-subtask/conditional completion/auto-tag flow, repository completion body and metadata read/write/reparse propagation inspected. Final summary-test follow-up diff and corresponding manual-only/retry-aware call sites read. Broader final image-pipeline and general parser changes are not included in this narrow review.",
+          "original_parent_blob": "c65dab3397af0e1a6af152a182bdb220cdbe5c09",
+          "original_blob": "b50fa815ca79899f185e16546c35e2d290b6cf56",
+          "local_blob": "7044fe315fd6f744d7bb08d75520a1ebdfb55631",
+          "upstream_final_blob": "7825e59c655d3a0db9c97ee32ea8a1c057bb4f83",
+          "local_behavior": "Original summary switch is present: omitted defaults true, explicit false persists in metadata and through reparse; frontend uses null checks so false is retained and timeline displays it. Summary suppression does not suppress independently enabled question/graph/Wiki work. Zero expected enrichment conditionally completes only processing/non-soft-deleted rows, clears pending/error/summary state and is idempotent. Failed completion returns an error before auto-tag enqueue; concurrent state change skips automatic tagging. Auto-tags are best effort after successful handoff and may still call a model independently of summaries.",
+          "upstream_final_behavior": "Original optional-summary purpose is already present and all18 path blobs are unchanged between frozen audit baseline and main e95567aa. Final upstream additionally gates Wiki on IsWikiAutoGenerateEnabled and uses FailSpanRetryable when zero-subtask completion fails. Local still gates on WikiEnabled and uses FailSpan, so the final behavior chain is PARTIAL rather than claiming complete parity. Existing source review already classifies #4707 and #4357 as ADAPT; these are linked development gaps, not newly counted original commits. Preserve local row-aware parser overrides and existing governance instead of replacing files.",
+          "source_note_sha256": "3147371495d2926ce80e75eb97c66bf275b79681ade91dc1c3e568d736faee6b"
+        },
+        {
+          "path": "internal/application/service/knowledge_process_config_test.go",
+          "covered_changed_paths": [
+            "internal/application/service/knowledge_process_config_test.go"
+          ],
+          "functions": [
+            "TestBuildParentChildConfigs_PropagatesStrategy",
+            "TestResolveProcessConfig_SummaryEnabled"
+          ],
+          "non_function_evidence": "All18 original changed-path patches read, including full178-line post-process fixture,44-line repository state fixture,48-line reparse fixture,24-line config fixture, upload persistence assertions, five locale additions and actual UI build/apply override seams. Actual current post-process fan-out/zero-subtask/conditional completion/auto-tag flow, repository completion body and metadata read/write/reparse propagation inspected. Final summary-test follow-up diff and corresponding manual-only/retry-aware call sites read. Broader final image-pipeline and general parser changes are not included in this narrow review.",
+          "original_parent_blob": "b72330d227fe01dab896dbcc458ec769a97a85ff",
+          "original_blob": "24f664461111bfac0cdefb1bc6a0da42940100c0",
+          "local_blob": "f1aec7d0871e9c0462fed2fbd21b8e2e0b96ce22",
+          "upstream_final_blob": "731f882fcd3cfb9d1a2a14334b9e87237220b31c",
+          "local_behavior": "Original summary switch is present: omitted defaults true, explicit false persists in metadata and through reparse; frontend uses null checks so false is retained and timeline displays it. Summary suppression does not suppress independently enabled question/graph/Wiki work. Zero expected enrichment conditionally completes only processing/non-soft-deleted rows, clears pending/error/summary state and is idempotent. Failed completion returns an error before auto-tag enqueue; concurrent state change skips automatic tagging. Auto-tags are best effort after successful handoff and may still call a model independently of summaries.",
+          "upstream_final_behavior": "Original optional-summary purpose is already present and all18 path blobs are unchanged between frozen audit baseline and main e95567aa. Final upstream additionally gates Wiki on IsWikiAutoGenerateEnabled and uses FailSpanRetryable when zero-subtask completion fails. Local still gates on WikiEnabled and uses FailSpan, so the final behavior chain is PARTIAL rather than claiming complete parity. Existing source review already classifies #4707 and #4357 as ADAPT; these are linked development gaps, not newly counted original commits. Preserve local row-aware parser overrides and existing governance instead of replacing files.",
+          "source_note_sha256": "3147371495d2926ce80e75eb97c66bf275b79681ade91dc1c3e568d736faee6b"
+        },
+        {
+          "path": "internal/types/interfaces/knowledge.go",
+          "covered_changed_paths": [
+            "internal/types/interfaces/knowledge.go"
+          ],
+          "functions": [],
+          "non_function_evidence": "All18 original changed-path patches read, including full178-line post-process fixture,44-line repository state fixture,48-line reparse fixture,24-line config fixture, upload persistence assertions, five locale additions and actual UI build/apply override seams. Actual current post-process fan-out/zero-subtask/conditional completion/auto-tag flow, repository completion body and metadata read/write/reparse propagation inspected. Final summary-test follow-up diff and corresponding manual-only/retry-aware call sites read. Broader final image-pipeline and general parser changes are not included in this narrow review.",
+          "original_parent_blob": "27c01a3ae53e97b36449bf28b682d6f298393512",
+          "original_blob": "87c87ffbf6a61234c0b45eb855599ce4a932ee3d",
+          "local_blob": "3956d1d40257a7a53a111038cb25200f52b878ee",
+          "upstream_final_blob": "7c4755a8d68cecf0ae897e0310c2efdc747e7173",
+          "local_behavior": "Original summary switch is present: omitted defaults true, explicit false persists in metadata and through reparse; frontend uses null checks so false is retained and timeline displays it. Summary suppression does not suppress independently enabled question/graph/Wiki work. Zero expected enrichment conditionally completes only processing/non-soft-deleted rows, clears pending/error/summary state and is idempotent. Failed completion returns an error before auto-tag enqueue; concurrent state change skips automatic tagging. Auto-tags are best effort after successful handoff and may still call a model independently of summaries.",
+          "upstream_final_behavior": "Original optional-summary purpose is already present and all18 path blobs are unchanged between frozen audit baseline and main e95567aa. Final upstream additionally gates Wiki on IsWikiAutoGenerateEnabled and uses FailSpanRetryable when zero-subtask completion fails. Local still gates on WikiEnabled and uses FailSpan, so the final behavior chain is PARTIAL rather than claiming complete parity. Existing source review already classifies #4707 and #4357 as ADAPT; these are linked development gaps, not newly counted original commits. Preserve local row-aware parser overrides and existing governance instead of replacing files.",
+          "source_note_sha256": "3147371495d2926ce80e75eb97c66bf275b79681ade91dc1c3e568d736faee6b"
+        },
+        {
+          "path": "internal/types/knowledge_process.go",
+          "covered_changed_paths": [
+            "internal/types/knowledge_process.go"
+          ],
+          "functions": [],
+          "non_function_evidence": "All18 original changed-path patches read, including full178-line post-process fixture,44-line repository state fixture,48-line reparse fixture,24-line config fixture, upload persistence assertions, five locale additions and actual UI build/apply override seams. Actual current post-process fan-out/zero-subtask/conditional completion/auto-tag flow, repository completion body and metadata read/write/reparse propagation inspected. Final summary-test follow-up diff and corresponding manual-only/retry-aware call sites read. Broader final image-pipeline and general parser changes are not included in this narrow review.",
+          "original_parent_blob": "31f71520827d0e867c58bc2b123362366949c03b",
+          "original_blob": "7dbbde93f344ad32215f0e7542b6066711416dca",
+          "local_blob": "99936c0da6898f3e390e15627a30c57dfbd85f3f",
+          "upstream_final_blob": "3ee54ae9aee0dc1b87c05946c5d0b0b0750b03dc",
+          "local_behavior": "Original summary switch is present: omitted defaults true, explicit false persists in metadata and through reparse; frontend uses null checks so false is retained and timeline displays it. Summary suppression does not suppress independently enabled question/graph/Wiki work. Zero expected enrichment conditionally completes only processing/non-soft-deleted rows, clears pending/error/summary state and is idempotent. Failed completion returns an error before auto-tag enqueue; concurrent state change skips automatic tagging. Auto-tags are best effort after successful handoff and may still call a model independently of summaries.",
+          "upstream_final_behavior": "Original optional-summary purpose is already present and all18 path blobs are unchanged between frozen audit baseline and main e95567aa. Final upstream additionally gates Wiki on IsWikiAutoGenerateEnabled and uses FailSpanRetryable when zero-subtask completion fails. Local still gates on WikiEnabled and uses FailSpan, so the final behavior chain is PARTIAL rather than claiming complete parity. Existing source review already classifies #4707 and #4357 as ADAPT; these are linked development gaps, not newly counted original commits. Preserve local row-aware parser overrides and existing governance instead of replacing files.",
+          "source_note_sha256": "3147371495d2926ce80e75eb97c66bf275b79681ade91dc1c3e568d736faee6b"
+        }
+      ],
+      "difference": "Original summary switch is present: omitted defaults true, explicit false persists in metadata and through reparse; frontend uses null checks so false is retained and timeline displays it. Summary suppression does not suppress independently enabled question/graph/Wiki work. Zero expected enrichment conditionally completes only processing/non-soft-deleted rows, clears pending/error/summary state and is idempotent. Failed completion returns an error before auto-tag enqueue; concurrent state change skips automatic tagging. Auto-tags are best effort after successful handoff and may still call a model independently of summaries. Original optional-summary purpose is already present and all18 path blobs are unchanged between frozen audit baseline and main e95567aa. Final upstream additionally gates Wiki on IsWikiAutoGenerateEnabled and uses FailSpanRetryable when zero-subtask completion fails. Local still gates on WikiEnabled and uses FailSpan, so the final behavior chain is PARTIAL rather than claiming complete parity. Existing source review already classifies #4707 and #4357 as ADAPT; these are linked development gaps, not newly counted original commits. Preserve local row-aware parser overrides and existing governance instead of replacing files.",
+      "dependency_review": "ResolveProcessConfig/ApplyKnowledgeProcessOverrides and Knowledge.ProcessOverrides/SetProcessOverrides preserve pointer-bool metadata; reparse retains stored overrides when nil, validates explicit replacements before queue reset and uses existing write/owner checks. Current post-process validates payload chunk tenant/KB/document binding and uses existing atomic Wiki pending-op/finalizing handoff; preserve task claims, source proofs, attempts and physical-call ledger. Summary-off is not a global zero-cost flag. CompleteProcessingWithoutSubtasks has no new SQL migration; it reuses existing columns and GORM soft-delete scope.",
+      "risk": "Conditional completion protects parse state and soft deletion but takes only document ID and processing status; it does not alone prove attempt-level fencing across a concurrent replacement. Service ownership/attempt/source guards remain necessary. Default summary on intentionally preserves historical cost behavior; question/graph/Wiki/tagging can still incur costs when summary is off. Native source fixtures are not production accounting or actual original-file acceptance. No historical reparse/index rebuild, task deletion or provider request.",
+      "validation": "SOURCE_ONLY_RUNTIME_NOT_RUN; CI_AND_DEPLOYMENT_ARE_SEPARATELY_RECORDED",
+      "whole_file_comparison": "All18 original changed-path patches read, including full178-line post-process fixture,44-line repository state fixture,48-line reparse fixture,24-line config fixture, upload persistence assertions, five locale additions and actual UI build/apply override seams. Actual current post-process fan-out/zero-subtask/conditional completion/auto-tag flow, repository completion body and metadata read/write/reparse propagation inspected. Final summary-test follow-up diff and corresponding manual-only/retry-aware call sites read. Broader final image-pipeline and general parser changes are not included in this narrow review.",
+      "configuration_migration_review": "Adds optional metadata JSON summary_enabled and frontend upload option with legacy default true; no migration/schema/config-file changes. Model selection, parser/chunker and enterprise auth defaults are preserved.",
+      "dependency_bindings": {
+        "internal/types/knowledge.go": {
+          "221065525c6b3f67de36816db59d1f97eaf30b7a": "ca1e419a2cbadb48b882eca0f2949a4917817109",
+          "71c32af9273482e0dad013d0e3bea2f4d719516c": "c62a1c9e25ad46c1dff8011da49164a11ccffa80"
+        },
+        "internal/application/service/knowledge_process.go": {
+          "221065525c6b3f67de36816db59d1f97eaf30b7a": "7ab1387a0ace00441689b84903de6b56e7e8d661",
+          "71c32af9273482e0dad013d0e3bea2f4d719516c": "c57b082d5266043247a5db9afe6cfa01600d7f0a"
+        },
+        "internal/application/service/knowledge_span_tracker.go": {
+          "221065525c6b3f67de36816db59d1f97eaf30b7a": "8aef1c05b5ed28c93669c3857e6c7a2ed147778a",
+          "71c32af9273482e0dad013d0e3bea2f4d719516c": "4eac571080b86b870240993c8ef8e10bb21bd843"
+        },
+        "internal/types/knowledgebase.go": {
+          "221065525c6b3f67de36816db59d1f97eaf30b7a": "fcba91408ef890042f844e2a45aeddbe4d91aee7",
+          "71c32af9273482e0dad013d0e3bea2f4d719516c": "761672c454cf70b32e5843013230b62913649720"
+        }
+      },
+      "complete_source_note": {
+        "commit": "105c177b80070c95486bc6613b4a3bab0d91c74c",
+        "subject": "Optional document summary with independent enrichment and conditional completion",
+        "decision": "PARTIAL",
+        "local": "221065525c6b3f67de36816db59d1f97eaf30b7a",
+        "final": "71c32af9273482e0dad013d0e3bea2f4d719516c",
+        "parent": "ac4dd59712b652cbb5630979944808c13db767c3",
+        "original_paths": [
+          "frontend/src/components/knowledge-processing-timeline.vue",
+          "frontend/src/i18n/locales/en-US.ts",
+          "frontend/src/i18n/locales/ja-JP.ts",
+          "frontend/src/i18n/locales/ko-KR.ts",
+          "frontend/src/i18n/locales/ru-RU.ts",
+          "frontend/src/i18n/locales/zh-CN.ts",
+          "frontend/src/types/knowledgeProcess.ts",
+          "frontend/src/views/knowledge/components/UploadConfirmDialog.vue",
+          "internal/application/repository/knowledge.go",
+          "internal/application/repository/knowledge_finalize_test.go",
+          "internal/application/service/knowledge_batch_reparse_test.go",
+          "internal/application/service/knowledge_create_test.go",
+          "internal/application/service/knowledge_post_process.go",
+          "internal/application/service/knowledge_post_process_summary_test.go",
+          "internal/application/service/knowledge_process_config.go",
+          "internal/application/service/knowledge_process_config_test.go",
+          "internal/types/interfaces/knowledge.go",
+          "internal/types/knowledge_process.go"
+        ],
+        "source_scope": "All18 original changed-path patches read, including full178-line post-process fixture,44-line repository state fixture,48-line reparse fixture,24-line config fixture, upload persistence assertions, five locale additions and actual UI build/apply override seams. Actual current post-process fan-out/zero-subtask/conditional completion/auto-tag flow, repository completion body and metadata read/write/reparse propagation inspected. Final summary-test follow-up diff and corresponding manual-only/retry-aware call sites read. Broader final image-pipeline and general parser changes are not included in this narrow review.",
+        "behavior": "Original summary switch is present: omitted defaults true, explicit false persists in metadata and through reparse; frontend uses null checks so false is retained and timeline displays it. Summary suppression does not suppress independently enabled question/graph/Wiki work. Zero expected enrichment conditionally completes only processing/non-soft-deleted rows, clears pending/error/summary state and is idempotent. Failed completion returns an error before auto-tag enqueue; concurrent state change skips automatic tagging. Auto-tags are best effort after successful handoff and may still call a model independently of summaries.",
+        "dependencies": "ResolveProcessConfig/ApplyKnowledgeProcessOverrides and Knowledge.ProcessOverrides/SetProcessOverrides preserve pointer-bool metadata; reparse retains stored overrides when nil, validates explicit replacements before queue reset and uses existing write/owner checks. Current post-process validates payload chunk tenant/KB/document binding and uses existing atomic Wiki pending-op/finalizing handoff; preserve task claims, source proofs, attempts and physical-call ledger. Summary-off is not a global zero-cost flag. CompleteProcessingWithoutSubtasks has no new SQL migration; it reuses existing columns and GORM soft-delete scope.",
+        "tests_source": "Full original native summary fixture is byte-identical locally: legacy/default/explicit enabled/disabled plus independent question/graph/Wiki cases, retryable database completion and cancellation skipping auto-tag. Read six repository state/deleted cases with retained values and duplicate completion, reparse reuse/off/on, upload metadata persistence, config pointer states. Final native diff adds manual-only Wiki preserving questions and root-span remaining running before a successful retry. This review executes no new runtime tests.",
+        "differences": "Original optional-summary purpose is already present and all18 path blobs are unchanged between frozen audit baseline and main e95567aa. Final upstream additionally gates Wiki on IsWikiAutoGenerateEnabled and uses FailSpanRetryable when zero-subtask completion fails. Local still gates on WikiEnabled and uses FailSpan, so the final behavior chain is PARTIAL rather than claiming complete parity. Existing source review already classifies #4707 and #4357 as ADAPT; these are linked development gaps, not newly counted original commits. Preserve local row-aware parser overrides and existing governance instead of replacing files.",
+        "final_chain_gap": "#4707 af6acd4efce30ed68a1d6e6a43fddd2531de4e44 manual-only Wiki gating and #4357 f5cfa0ff5fa87c45f59d4176f4ac8bb922bd5dd8 retry-aware span state remain unimplemented here; both are already separately reviewed ADAPT. This note does not certify their full final implementations or develop them.",
+        "risk": "Conditional completion protects parse state and soft deletion but takes only document ID and processing status; it does not alone prove attempt-level fencing across a concurrent replacement. Service ownership/attempt/source guards remain necessary. Default summary on intentionally preserves historical cost behavior; question/graph/Wiki/tagging can still incur costs when summary is off. Native source fixtures are not production accounting or actual original-file acceptance. No historical reparse/index rebuild, task deletion or provider request.",
+        "configuration_migrations": "Adds optional metadata JSON summary_enabled and frontend upload option with legacy default true; no migration/schema/config-file changes. Model selection, parser/chunker and enterprise auth defaults are preserved.",
+        "runtime": "NOT_RUN",
+        "public_count_addition": 0,
+        "maps": {
+          "parent": {
+            "frontend/src/components/knowledge-processing-timeline.vue": "8776bc0e64432e37e1d641262d0e522c486d0b3e",
+            "frontend/src/i18n/locales/en-US.ts": "c30ec61b3d9ba0fb7a38fbc19f7903202ca077d3",
+            "frontend/src/i18n/locales/ja-JP.ts": "e6e9099548f6e00051def72342ed0c27d9b38192",
+            "frontend/src/i18n/locales/ko-KR.ts": "f545c0ba7ef8f8bab3ae8b8c452a0284244f699e",
+            "frontend/src/i18n/locales/ru-RU.ts": "6145ae28c44596209726e86b43e75fdf4090472a",
+            "frontend/src/i18n/locales/zh-CN.ts": "ad2435e86a222fc160d5dd3e0c6d65e91bf1713a",
+            "frontend/src/types/knowledgeProcess.ts": "d1544a7ed7a342b1e1a63905989b85ab14a4134e",
+            "frontend/src/views/knowledge/components/UploadConfirmDialog.vue": "266734f13bb623594a580b9a464aec1b2792cd4e",
+            "internal/application/repository/knowledge.go": "a69a8121e672799382e9fc6e1fbac755b38e2889",
+            "internal/application/repository/knowledge_finalize_test.go": "501ea8a6a0d9774e2bec958c47d5a84b48b480f7",
+            "internal/application/service/knowledge_batch_reparse_test.go": "c4efc0082e0610ff1647921488ecffa194b53be4",
+            "internal/application/service/knowledge_create_test.go": "856b6cec33015c09fe8a2c3aae577376057ed91e",
+            "internal/application/service/knowledge_post_process.go": "48599eff52b882b63511352ace0b9d3815b18c54",
+            "internal/application/service/knowledge_post_process_summary_test.go": null,
+            "internal/application/service/knowledge_process_config.go": "c65dab3397af0e1a6af152a182bdb220cdbe5c09",
+            "internal/application/service/knowledge_process_config_test.go": "b72330d227fe01dab896dbcc458ec769a97a85ff",
+            "internal/types/interfaces/knowledge.go": "27c01a3ae53e97b36449bf28b682d6f298393512",
+            "internal/types/knowledge_process.go": "31f71520827d0e867c58bc2b123362366949c03b"
+          },
+          "original": {
+            "frontend/src/components/knowledge-processing-timeline.vue": "30e6f4d36131afff8100a5b0ade92ac55c28bc18",
+            "frontend/src/i18n/locales/en-US.ts": "bd5e8af3f1aaf3f1784fc8b33d6fc2e58dd54039",
+            "frontend/src/i18n/locales/ja-JP.ts": "7a1016fe9e7ebeb7a05f75b6f92133a1d9db2d65",
+            "frontend/src/i18n/locales/ko-KR.ts": "8491d686bb7a87ee603dc5c1ca1f625ff1c66efc",
+            "frontend/src/i18n/locales/ru-RU.ts": "78f8ae5b8694da5e7d84c629d1561c73ced447f8",
+            "frontend/src/i18n/locales/zh-CN.ts": "72f188fa4d8deeee99553eb6ac1201569f8cb49e",
+            "frontend/src/types/knowledgeProcess.ts": "386528e9ace0ec3709ab1046b29dce2d209520d2",
+            "frontend/src/views/knowledge/components/UploadConfirmDialog.vue": "497899e58ac53dd7c0b5fd679b245deedc3446da",
+            "internal/application/repository/knowledge.go": "12aa3f4e8b0766c53643581db9ae2755d6dcf232",
+            "internal/application/repository/knowledge_finalize_test.go": "8de026372cedea26e8033b7f4490d63e3fd82fd8",
+            "internal/application/service/knowledge_batch_reparse_test.go": "2255153ce9c9d7ac081491c3f23b0324932a35e6",
+            "internal/application/service/knowledge_create_test.go": "8dda1b42c2e27c836961b479874c985c7014a97d",
+            "internal/application/service/knowledge_post_process.go": "e1d7b8d42fd0728b8baf3d08f1e390cd15e5060b",
+            "internal/application/service/knowledge_post_process_summary_test.go": "1c1e65dfc10d07e1f8edf11d4e6d2a5dc37e67d9",
+            "internal/application/service/knowledge_process_config.go": "b50fa815ca79899f185e16546c35e2d290b6cf56",
+            "internal/application/service/knowledge_process_config_test.go": "24f664461111bfac0cdefb1bc6a0da42940100c0",
+            "internal/types/interfaces/knowledge.go": "87c87ffbf6a61234c0b45eb855599ce4a932ee3d",
+            "internal/types/knowledge_process.go": "7dbbde93f344ad32215f0e7542b6066711416dca"
+          },
+          "local": {
+            "frontend/src/components/knowledge-processing-timeline.vue": "358d94791a4298a3e7a203edad57f6ac42f6fcc7",
+            "frontend/src/i18n/locales/en-US.ts": "5d845a32e93ed332c48324e5bc72b6e78d16a858",
+            "frontend/src/i18n/locales/ja-JP.ts": "e1ab36981a5d7ad38096bbcab46c55df0473f188",
+            "frontend/src/i18n/locales/ko-KR.ts": "abac3b4d50d0ed4a3bfc0be02ae5f9b577daea0f",
+            "frontend/src/i18n/locales/ru-RU.ts": "ac9c3662d4611518115e2292a6e6a6f726a4a874",
+            "frontend/src/i18n/locales/zh-CN.ts": "6bbe236fe6d03aef1e87dd32c2d30a18f2464e32",
+            "frontend/src/types/knowledgeProcess.ts": "2f699420212c200b2854602e641f7605a0dda47f",
+            "frontend/src/views/knowledge/components/UploadConfirmDialog.vue": "053d8254e34a9e6a0bd7884ce97215d3c347b39b",
+            "internal/application/repository/knowledge.go": "6c66ffa005b5a83871aa202b342ed370233ca82d",
+            "internal/application/repository/knowledge_finalize_test.go": "f4e195c10c99259d6baadba610466bca1f19564f",
+            "internal/application/service/knowledge_batch_reparse_test.go": "cb0bee57233783f8964adeb51b1053642fc0e23c",
+            "internal/application/service/knowledge_create_test.go": "6f5126d22eb34c77f3f4350a59c43285d62e4878",
+            "internal/application/service/knowledge_post_process.go": "8e6366c7055d3cec74b81815515a1e3c53782c3d",
+            "internal/application/service/knowledge_post_process_summary_test.go": "1c1e65dfc10d07e1f8edf11d4e6d2a5dc37e67d9",
+            "internal/application/service/knowledge_process_config.go": "7044fe315fd6f744d7bb08d75520a1ebdfb55631",
+            "internal/application/service/knowledge_process_config_test.go": "f1aec7d0871e9c0462fed2fbd21b8e2e0b96ce22",
+            "internal/types/interfaces/knowledge.go": "3956d1d40257a7a53a111038cb25200f52b878ee",
+            "internal/types/knowledge_process.go": "99936c0da6898f3e390e15627a30c57dfbd85f3f"
+          },
+          "final": {
+            "frontend/src/components/knowledge-processing-timeline.vue": "f1d1a60460b30b2535f768ef3baaed9f42ce3bd9",
+            "frontend/src/i18n/locales/en-US.ts": "b0a2d26ed926d85294b63c222ee6fecce531076f",
+            "frontend/src/i18n/locales/ja-JP.ts": "7681860cc8f6a8a69cd527cbf15016ed6823015e",
+            "frontend/src/i18n/locales/ko-KR.ts": "50e6b20c948011209b4811292d1bcc7cda8bad09",
+            "frontend/src/i18n/locales/ru-RU.ts": "38d5b031682ae0b20db76337c9f5ee9ce1335876",
+            "frontend/src/i18n/locales/zh-CN.ts": "6f96b53f68d6d4dffdf95faa3ab0d649b6f08ecf",
+            "frontend/src/types/knowledgeProcess.ts": "2f45fcebe8752dec12cc9b1bfcb1dd162449888e",
+            "frontend/src/views/knowledge/components/UploadConfirmDialog.vue": "15853de14a0cd831759d70f67e0b7ed9bc139d17",
+            "internal/application/repository/knowledge.go": "0c137d74d43703fe5563ffee767faf0d730df1a6",
+            "internal/application/repository/knowledge_finalize_test.go": "c80d7d0586e143bf8ac5d9f6ffbb5d8dd7fe28f5",
+            "internal/application/service/knowledge_batch_reparse_test.go": "2255153ce9c9d7ac081491c3f23b0324932a35e6",
+            "internal/application/service/knowledge_create_test.go": "937a63754ce0e96c2ee4c152d59157cf4e0d283d",
+            "internal/application/service/knowledge_post_process.go": "0f22f35a5a0639e27d382dd53915f4dbba36e1f6",
+            "internal/application/service/knowledge_post_process_summary_test.go": "586e24f48f2412ebf13ea6ffecb2570bf2cb5220",
+            "internal/application/service/knowledge_process_config.go": "7825e59c655d3a0db9c97ee32ea8a1c057bb4f83",
+            "internal/application/service/knowledge_process_config_test.go": "731f882fcd3cfb9d1a2a14334b9e87237220b31c",
+            "internal/types/interfaces/knowledge.go": "7c4755a8d68cecf0ae897e0310c2efdc747e7173",
+            "internal/types/knowledge_process.go": "3ee54ae9aee0dc1b87c05946c5d0b0b0750b03dc"
+          }
+        },
+        "original_patch_sha256": "87e83c0026434e65807577cbd1a1a2ca2b7d7a966d6819a033ebfcac922ab2f9",
+        "dependency_maps": {
+          "internal/types/knowledge.go": {
+            "221065525c6b3f67de36816db59d1f97eaf30b7a": "ca1e419a2cbadb48b882eca0f2949a4917817109",
+            "71c32af9273482e0dad013d0e3bea2f4d719516c": "c62a1c9e25ad46c1dff8011da49164a11ccffa80"
+          },
+          "internal/application/service/knowledge_process.go": {
+            "221065525c6b3f67de36816db59d1f97eaf30b7a": "7ab1387a0ace00441689b84903de6b56e7e8d661",
+            "71c32af9273482e0dad013d0e3bea2f4d719516c": "c57b082d5266043247a5db9afe6cfa01600d7f0a"
+          },
+          "internal/application/service/knowledge_span_tracker.go": {
+            "221065525c6b3f67de36816db59d1f97eaf30b7a": "8aef1c05b5ed28c93669c3857e6c7a2ed147778a",
+            "71c32af9273482e0dad013d0e3bea2f4d719516c": "4eac571080b86b870240993c8ef8e10bb21bd843"
+          },
+          "internal/types/knowledgebase.go": {
+            "221065525c6b3f67de36816db59d1f97eaf30b7a": "fcba91408ef890042f844e2a45aeddbe4d91aee7",
+            "71c32af9273482e0dad013d0e3bea2f4d719516c": "761672c454cf70b32e5843013230b62913649720"
+          }
+        }
+      },
+      "baseline_reconfirmation": "All original changed-path blobs equal frozen inventory baseline despite differing contextual commit SHAs.",
+      "evidence_document": "178-test-deployment-and-source-closure.md",
+      "canonical_original_patch_sha256": "87e83c0026434e65807577cbd1a1a2ca2b7d7a966d6819a033ebfcac922ab2f9",
+      "status": "REVIEWED_SOURCE_ONLY",
+      "independent_new_semantic_review_count": 1,
+      "first_public_original_coverage_count": 1,
+      "recovered_private_review_count": 0
+    },
+    "9842e51d40a54ca2dbb61153f3fb587da1265b7a": {
+      "decision": "ALREADY_PRESENT",
+      "upstream_prs": [
+        3830
+      ],
+      "reviewed_local_sha": "221065525c6b3f67de36816db59d1f97eaf30b7a",
+      "upstream_final_sha": "71c32af9273482e0dad013d0e3bea2f4d719516c",
+      "original_parent_sha": "0c6b30cfa705c1d2f2ccd084cd76174738a7fb4b",
+      "original_commit_paths": [
+        "frontend/src/api/model/index.ts",
+        "frontend/src/utils/modelCopyName.test.ts",
+        "frontend/src/utils/modelCopyName.ts",
+        "frontend/src/views/settings/ModelSettings.vue",
+        "internal/application/service/model.go",
+        "internal/application/service/model_copy_test.go",
+        "internal/application/service/session_knowledge_qa_test.go",
+        "internal/application/service/tenant_skill_install_test.go",
+        "internal/handler/model.go",
+        "internal/handler/model_copy_test.go",
+        "internal/models/api/endpoint_test.go",
+        "internal/router/router_api_key_capabilities_test.go",
+        "internal/router/routes_infra.go",
+        "internal/types/interfaces/model.go",
+        "internal/types/model.go"
+      ],
+      "original_parent_blobs": {
+        "frontend/src/api/model/index.ts": "24cb5930321808e05660d9ec05269404213ab4aa",
+        "frontend/src/utils/modelCopyName.test.ts": null,
+        "frontend/src/utils/modelCopyName.ts": null,
+        "frontend/src/views/settings/ModelSettings.vue": "7219e7dc7703c3d1519298821656b64b4adeb810",
+        "internal/application/service/model.go": "8d842c66403840f3df49bf7f633776bfb8df5b37",
+        "internal/application/service/model_copy_test.go": null,
+        "internal/application/service/session_knowledge_qa_test.go": "4519d3e02e7e934f44cab9161be73d010bdf94dd",
+        "internal/application/service/tenant_skill_install_test.go": "879bd7411dfb4ef4d0f96ad75065a3ced8b23268",
+        "internal/handler/model.go": "778546f5cc07fe1eb8423e59b2389604bee3f7fb",
+        "internal/handler/model_copy_test.go": null,
+        "internal/models/api/endpoint_test.go": "284380b6b2168e9698e5ed4dbc89e5164ed2115f",
+        "internal/router/router_api_key_capabilities_test.go": "9c77eb5d7f67972c57fc4f8f04818d8d09520daf",
+        "internal/router/routes_infra.go": "4156bf5077d978f0076978c4c5e1f1ad2996fb12",
+        "internal/types/interfaces/model.go": "b29f27563423ee6ff85358f704f515b7affcf15d",
+        "internal/types/model.go": "69fb38b86b59a04f2032bd927dff0c9f2ba0e67c"
+      },
+      "original_blobs": {
+        "frontend/src/api/model/index.ts": "97c4687b5d6643fceed905b0b2eab1dbfe3c9bf2",
+        "frontend/src/utils/modelCopyName.test.ts": "52337ac8758038dfbcea073fe34ee745d1a23a0b",
+        "frontend/src/utils/modelCopyName.ts": "234db0297933a4b46132b083b62d1e2e504bc78a",
+        "frontend/src/views/settings/ModelSettings.vue": "9efa208245e6d5207ac5ec335e1cd9e9b3c18d34",
+        "internal/application/service/model.go": "302f49ee9c79de3b569957d7e1743b86c2872ed7",
+        "internal/application/service/model_copy_test.go": "c61e3dab5ed8dcf7e4c5790e3a65ac014c8a5bae",
+        "internal/application/service/session_knowledge_qa_test.go": "682350711213087f76a8491f81c5ea614c2210f1",
+        "internal/application/service/tenant_skill_install_test.go": "abb56309921bb5a49c41002e3926202e50b0a5ca",
+        "internal/handler/model.go": "94319b2cdc46a949b52671a10a1b926340e9a0ed",
+        "internal/handler/model_copy_test.go": "81eadb4e81a5ee0522a48d4e70c0693b5f98ece5",
+        "internal/models/api/endpoint_test.go": "b59a63ca887d537dc96fac1ca1632520dc4fb048",
+        "internal/router/router_api_key_capabilities_test.go": "73dd49b0d20609cba71b063148e67804ea3f5ed3",
+        "internal/router/routes_infra.go": "36fd2a11fff771b7f2684da6562e58149a116646",
+        "internal/types/interfaces/model.go": "9590841961420576f28cc5217edd9340018b2681",
+        "internal/types/model.go": "633cbf285a0ea97867e782273664c6745526d6da"
+      },
+      "local_blobs": {
+        "frontend/src/api/model/index.ts": "ab884b06c3bd675dadb075cbdb1ddafee5fad71b",
+        "frontend/src/utils/modelCopyName.test.ts": "52337ac8758038dfbcea073fe34ee745d1a23a0b",
+        "frontend/src/utils/modelCopyName.ts": "234db0297933a4b46132b083b62d1e2e504bc78a",
+        "frontend/src/views/settings/ModelSettings.vue": "5793f4e59538472fa8c3768d5e31e95a9bc1a7ba",
+        "internal/application/service/model.go": "cee5a9956ee020c093c691a2700c087a0b8802f2",
+        "internal/application/service/model_copy_test.go": "1380a3306323561e04225a8bda54c792bc5abc40",
+        "internal/application/service/session_knowledge_qa_test.go": "1c096f008429c132f17e6d0ec93d9830d51cef97",
+        "internal/application/service/tenant_skill_install_test.go": "7c1d462bbf65219257c8784ede2243325f58d472",
+        "internal/handler/model.go": "cd72d77f4dbe5fe08819e655b5581e9963c2aa72",
+        "internal/handler/model_copy_test.go": "fce7f3a1a5fa96c327819410fd8dcb9fee8bf9b9",
+        "internal/models/api/endpoint_test.go": "b59a63ca887d537dc96fac1ca1632520dc4fb048",
+        "internal/router/router_api_key_capabilities_test.go": "8bffdb06affa2d94e8583e24dded984c6783c441",
+        "internal/router/routes_infra.go": "5afca10deffcaadf5dc04ebe857cb1a9a072f438",
+        "internal/types/interfaces/model.go": "bf93ea982a8507b11c41e720a0ae52ad47ecd416",
+        "internal/types/model.go": "06d26ec032ff51358633fe0a7363d3cdcd55ed8f"
+      },
+      "upstream_final_blobs": {
+        "frontend/src/api/model/index.ts": "1247730690524642c5b873cf7a11411261599380",
+        "frontend/src/utils/modelCopyName.test.ts": "52337ac8758038dfbcea073fe34ee745d1a23a0b",
+        "frontend/src/utils/modelCopyName.ts": "234db0297933a4b46132b083b62d1e2e504bc78a",
+        "frontend/src/views/settings/ModelSettings.vue": "9a86177f6e46d35ba7d8954c3216893fd526e4f6",
+        "internal/application/service/model.go": "563c1a782ff1eec4f4bad2727050dc8c8044832b",
+        "internal/application/service/model_copy_test.go": "c61e3dab5ed8dcf7e4c5790e3a65ac014c8a5bae",
+        "internal/application/service/session_knowledge_qa_test.go": "682350711213087f76a8491f81c5ea614c2210f1",
+        "internal/application/service/tenant_skill_install_test.go": "a5bd51db235f5cc40357f3e235da0cae92793f42",
+        "internal/handler/model.go": "47c5951b76fd89ef3dc938d705d259e6ba6b7ca5",
+        "internal/handler/model_copy_test.go": "81eadb4e81a5ee0522a48d4e70c0693b5f98ece5",
+        "internal/models/api/endpoint_test.go": "ea73710bbb49fca210adb7700a68eed8a3b7b96b",
+        "internal/router/router_api_key_capabilities_test.go": "49beb80950eb129083603d30a90b26e5d76ab362",
+        "internal/router/routes_infra.go": "10f38ef729f8dd1ead228dc2237794c586015d04",
+        "internal/types/interfaces/model.go": "9590841961420576f28cc5217edd9340018b2681",
+        "internal/types/model.go": "97e98afdc33a8f2ef2beba827ff6713fcc498839"
+      },
+      "source_evidence": [
+        {
+          "path": "frontend/src/api/model/index.ts",
+          "covered_changed_paths": [
+            "frontend/src/api/model/index.ts"
+          ],
+          "functions": [],
+          "non_function_evidence": "All15 original changed-path patches read; current complete CopyModel/cloneModelParameters/downloadModelAsync, full155-line service native fixture and69-line handler response fixture,47-line frontend naming helper/42-line native test and actual menu/copy serialization reviewed. Actual tenant repository GetByID, model response DTO redaction/capability resolution and router Admin/API-key policy seams read. Final CopyModel function byte-identical original/local/final; full name helper/native frontend fixture blobs identical. Broader model catalog/provider configuration changes are not implied covered.",
+          "original_parent_blob": "24cb5930321808e05660d9ec05269404213ab4aa",
+          "original_blob": "97c4687b5d6643fceed905b0b2eab1dbfe3c9bf2",
+          "local_blob": "ab884b06c3bd675dadb075cbdb1ddafee5fad71b",
+          "upstream_final_blob": "1247730690524642c5b873cf7a11411261599380",
+          "local_behavior": "Frontend appends copy suffix to a bounded Unicode display label rather than the upstream model name, preserves fallback name labels, avoids occupied labels and suppresses overlapping local UI copy actions. API sends only display_name. Server fetches the stored source, rejects builtin/missing/invalid/overlong names, deep-copies parameters while preserving source.Name and type/source/description, and does not inherit default/builtin flags. Remote or active-local configuration copies do not pull models; non-active local copies follow existing asynchronous download logic.",
+          "upstream_final_behavior": "Original behavior already present with identical CopyModel body through final v0.9.1. Local surrounding model settings add enterprise defaults/catalog and DTO policy; do not overwrite them. Original interface-stub changes and endpoint-test unused-argument correction are compatibility-only, not additional features. Fourteen original path blobs remain equal between frozen baseline and main5cb0ed1d; the complete remaining two-line routes_infra diff imports middleware and adds RequireEvaluationAdmin to evaluation routes, leaving CopyModel policy/route unchanged. Preserve that independent evaluation authorization strengthening. No new copy endpoint or model configuration is required.",
+          "source_note_sha256": "dbc94aabf152f09ff1afa4cc4269759d7a2e34c0034924fa04cbb1e6010a6e48"
+        },
+        {
+          "path": "frontend/src/utils/modelCopyName.test.ts",
+          "covered_changed_paths": [
+            "frontend/src/utils/modelCopyName.test.ts"
+          ],
+          "functions": [],
+          "non_function_evidence": "All15 original changed-path patches read; current complete CopyModel/cloneModelParameters/downloadModelAsync, full155-line service native fixture and69-line handler response fixture,47-line frontend naming helper/42-line native test and actual menu/copy serialization reviewed. Actual tenant repository GetByID, model response DTO redaction/capability resolution and router Admin/API-key policy seams read. Final CopyModel function byte-identical original/local/final; full name helper/native frontend fixture blobs identical. Broader model catalog/provider configuration changes are not implied covered.",
+          "original_parent_blob": null,
+          "original_blob": "52337ac8758038dfbcea073fe34ee745d1a23a0b",
+          "local_blob": "52337ac8758038dfbcea073fe34ee745d1a23a0b",
+          "upstream_final_blob": "52337ac8758038dfbcea073fe34ee745d1a23a0b",
+          "local_behavior": "Frontend appends copy suffix to a bounded Unicode display label rather than the upstream model name, preserves fallback name labels, avoids occupied labels and suppresses overlapping local UI copy actions. API sends only display_name. Server fetches the stored source, rejects builtin/missing/invalid/overlong names, deep-copies parameters while preserving source.Name and type/source/description, and does not inherit default/builtin flags. Remote or active-local configuration copies do not pull models; non-active local copies follow existing asynchronous download logic.",
+          "upstream_final_behavior": "Original behavior already present with identical CopyModel body through final v0.9.1. Local surrounding model settings add enterprise defaults/catalog and DTO policy; do not overwrite them. Original interface-stub changes and endpoint-test unused-argument correction are compatibility-only, not additional features. Fourteen original path blobs remain equal between frozen baseline and main5cb0ed1d; the complete remaining two-line routes_infra diff imports middleware and adds RequireEvaluationAdmin to evaluation routes, leaving CopyModel policy/route unchanged. Preserve that independent evaluation authorization strengthening. No new copy endpoint or model configuration is required.",
+          "source_note_sha256": "dbc94aabf152f09ff1afa4cc4269759d7a2e34c0034924fa04cbb1e6010a6e48"
+        },
+        {
+          "path": "frontend/src/utils/modelCopyName.ts",
+          "covered_changed_paths": [
+            "frontend/src/utils/modelCopyName.ts"
+          ],
+          "functions": [],
+          "non_function_evidence": "All15 original changed-path patches read; current complete CopyModel/cloneModelParameters/downloadModelAsync, full155-line service native fixture and69-line handler response fixture,47-line frontend naming helper/42-line native test and actual menu/copy serialization reviewed. Actual tenant repository GetByID, model response DTO redaction/capability resolution and router Admin/API-key policy seams read. Final CopyModel function byte-identical original/local/final; full name helper/native frontend fixture blobs identical. Broader model catalog/provider configuration changes are not implied covered.",
+          "original_parent_blob": null,
+          "original_blob": "234db0297933a4b46132b083b62d1e2e504bc78a",
+          "local_blob": "234db0297933a4b46132b083b62d1e2e504bc78a",
+          "upstream_final_blob": "234db0297933a4b46132b083b62d1e2e504bc78a",
+          "local_behavior": "Frontend appends copy suffix to a bounded Unicode display label rather than the upstream model name, preserves fallback name labels, avoids occupied labels and suppresses overlapping local UI copy actions. API sends only display_name. Server fetches the stored source, rejects builtin/missing/invalid/overlong names, deep-copies parameters while preserving source.Name and type/source/description, and does not inherit default/builtin flags. Remote or active-local configuration copies do not pull models; non-active local copies follow existing asynchronous download logic.",
+          "upstream_final_behavior": "Original behavior already present with identical CopyModel body through final v0.9.1. Local surrounding model settings add enterprise defaults/catalog and DTO policy; do not overwrite them. Original interface-stub changes and endpoint-test unused-argument correction are compatibility-only, not additional features. Fourteen original path blobs remain equal between frozen baseline and main5cb0ed1d; the complete remaining two-line routes_infra diff imports middleware and adds RequireEvaluationAdmin to evaluation routes, leaving CopyModel policy/route unchanged. Preserve that independent evaluation authorization strengthening. No new copy endpoint or model configuration is required.",
+          "source_note_sha256": "dbc94aabf152f09ff1afa4cc4269759d7a2e34c0034924fa04cbb1e6010a6e48"
+        },
+        {
+          "path": "frontend/src/views/settings/ModelSettings.vue",
+          "covered_changed_paths": [
+            "frontend/src/views/settings/ModelSettings.vue"
+          ],
+          "functions": [],
+          "non_function_evidence": "All15 original changed-path patches read; current complete CopyModel/cloneModelParameters/downloadModelAsync, full155-line service native fixture and69-line handler response fixture,47-line frontend naming helper/42-line native test and actual menu/copy serialization reviewed. Actual tenant repository GetByID, model response DTO redaction/capability resolution and router Admin/API-key policy seams read. Final CopyModel function byte-identical original/local/final; full name helper/native frontend fixture blobs identical. Broader model catalog/provider configuration changes are not implied covered.",
+          "original_parent_blob": "7219e7dc7703c3d1519298821656b64b4adeb810",
+          "original_blob": "9efa208245e6d5207ac5ec335e1cd9e9b3c18d34",
+          "local_blob": "5793f4e59538472fa8c3768d5e31e95a9bc1a7ba",
+          "upstream_final_blob": "9a86177f6e46d35ba7d8954c3216893fd526e4f6",
+          "local_behavior": "Frontend appends copy suffix to a bounded Unicode display label rather than the upstream model name, preserves fallback name labels, avoids occupied labels and suppresses overlapping local UI copy actions. API sends only display_name. Server fetches the stored source, rejects builtin/missing/invalid/overlong names, deep-copies parameters while preserving source.Name and type/source/description, and does not inherit default/builtin flags. Remote or active-local configuration copies do not pull models; non-active local copies follow existing asynchronous download logic.",
+          "upstream_final_behavior": "Original behavior already present with identical CopyModel body through final v0.9.1. Local surrounding model settings add enterprise defaults/catalog and DTO policy; do not overwrite them. Original interface-stub changes and endpoint-test unused-argument correction are compatibility-only, not additional features. Fourteen original path blobs remain equal between frozen baseline and main5cb0ed1d; the complete remaining two-line routes_infra diff imports middleware and adds RequireEvaluationAdmin to evaluation routes, leaving CopyModel policy/route unchanged. Preserve that independent evaluation authorization strengthening. No new copy endpoint or model configuration is required.",
+          "source_note_sha256": "dbc94aabf152f09ff1afa4cc4269759d7a2e34c0034924fa04cbb1e6010a6e48"
+        },
+        {
+          "path": "internal/application/service/model.go",
+          "covered_changed_paths": [
+            "internal/application/service/model.go"
+          ],
+          "functions": [
+            "CopyModel",
+            "CreateModel",
+            "cloneModelParameters",
+            "downloadModelAsync"
+          ],
+          "non_function_evidence": "All15 original changed-path patches read; current complete CopyModel/cloneModelParameters/downloadModelAsync, full155-line service native fixture and69-line handler response fixture,47-line frontend naming helper/42-line native test and actual menu/copy serialization reviewed. Actual tenant repository GetByID, model response DTO redaction/capability resolution and router Admin/API-key policy seams read. Final CopyModel function byte-identical original/local/final; full name helper/native frontend fixture blobs identical. Broader model catalog/provider configuration changes are not implied covered.",
+          "original_parent_blob": "8d842c66403840f3df49bf7f633776bfb8df5b37",
+          "original_blob": "302f49ee9c79de3b569957d7e1743b86c2872ed7",
+          "local_blob": "cee5a9956ee020c093c691a2700c087a0b8802f2",
+          "upstream_final_blob": "563c1a782ff1eec4f4bad2727050dc8c8044832b",
+          "local_behavior": "Frontend appends copy suffix to a bounded Unicode display label rather than the upstream model name, preserves fallback name labels, avoids occupied labels and suppresses overlapping local UI copy actions. API sends only display_name. Server fetches the stored source, rejects builtin/missing/invalid/overlong names, deep-copies parameters while preserving source.Name and type/source/description, and does not inherit default/builtin flags. Remote or active-local configuration copies do not pull models; non-active local copies follow existing asynchronous download logic.",
+          "upstream_final_behavior": "Original behavior already present with identical CopyModel body through final v0.9.1. Local surrounding model settings add enterprise defaults/catalog and DTO policy; do not overwrite them. Original interface-stub changes and endpoint-test unused-argument correction are compatibility-only, not additional features. Fourteen original path blobs remain equal between frozen baseline and main5cb0ed1d; the complete remaining two-line routes_infra diff imports middleware and adds RequireEvaluationAdmin to evaluation routes, leaving CopyModel policy/route unchanged. Preserve that independent evaluation authorization strengthening. No new copy endpoint or model configuration is required.",
+          "source_note_sha256": "dbc94aabf152f09ff1afa4cc4269759d7a2e34c0034924fa04cbb1e6010a6e48"
+        },
+        {
+          "path": "internal/application/service/model_copy_test.go",
+          "covered_changed_paths": [
+            "internal/application/service/model_copy_test.go"
+          ],
+          "functions": [
+            "ClearDefaultByType",
+            "Create",
+            "Delete",
+            "GetByID",
+            "List",
+            "TestCopyModel_ActiveLocalModelSkipsDownload",
+            "TestCopyModel_CopiesCredentialsAndKeepsName",
+            "TestCopyModel_RejectsBuiltinMissingAndOverlongDisplayName",
+            "Update"
+          ],
+          "non_function_evidence": "All15 original changed-path patches read; current complete CopyModel/cloneModelParameters/downloadModelAsync, full155-line service native fixture and69-line handler response fixture,47-line frontend naming helper/42-line native test and actual menu/copy serialization reviewed. Actual tenant repository GetByID, model response DTO redaction/capability resolution and router Admin/API-key policy seams read. Final CopyModel function byte-identical original/local/final; full name helper/native frontend fixture blobs identical. Broader model catalog/provider configuration changes are not implied covered.",
+          "original_parent_blob": null,
+          "original_blob": "c61e3dab5ed8dcf7e4c5790e3a65ac014c8a5bae",
+          "local_blob": "1380a3306323561e04225a8bda54c792bc5abc40",
+          "upstream_final_blob": "c61e3dab5ed8dcf7e4c5790e3a65ac014c8a5bae",
+          "local_behavior": "Frontend appends copy suffix to a bounded Unicode display label rather than the upstream model name, preserves fallback name labels, avoids occupied labels and suppresses overlapping local UI copy actions. API sends only display_name. Server fetches the stored source, rejects builtin/missing/invalid/overlong names, deep-copies parameters while preserving source.Name and type/source/description, and does not inherit default/builtin flags. Remote or active-local configuration copies do not pull models; non-active local copies follow existing asynchronous download logic.",
+          "upstream_final_behavior": "Original behavior already present with identical CopyModel body through final v0.9.1. Local surrounding model settings add enterprise defaults/catalog and DTO policy; do not overwrite them. Original interface-stub changes and endpoint-test unused-argument correction are compatibility-only, not additional features. Fourteen original path blobs remain equal between frozen baseline and main5cb0ed1d; the complete remaining two-line routes_infra diff imports middleware and adds RequireEvaluationAdmin to evaluation routes, leaving CopyModel policy/route unchanged. Preserve that independent evaluation authorization strengthening. No new copy endpoint or model configuration is required.",
+          "source_note_sha256": "dbc94aabf152f09ff1afa4cc4269759d7a2e34c0034924fa04cbb1e6010a6e48"
+        },
+        {
+          "path": "internal/application/service/session_knowledge_qa_test.go",
+          "covered_changed_paths": [
+            "internal/application/service/session_knowledge_qa_test.go"
+          ],
+          "functions": [
+            "CopyModel",
+            "CreateModel"
+          ],
+          "non_function_evidence": "All15 original changed-path patches read; current complete CopyModel/cloneModelParameters/downloadModelAsync, full155-line service native fixture and69-line handler response fixture,47-line frontend naming helper/42-line native test and actual menu/copy serialization reviewed. Actual tenant repository GetByID, model response DTO redaction/capability resolution and router Admin/API-key policy seams read. Final CopyModel function byte-identical original/local/final; full name helper/native frontend fixture blobs identical. Broader model catalog/provider configuration changes are not implied covered.",
+          "original_parent_blob": "4519d3e02e7e934f44cab9161be73d010bdf94dd",
+          "original_blob": "682350711213087f76a8491f81c5ea614c2210f1",
+          "local_blob": "1c096f008429c132f17e6d0ec93d9830d51cef97",
+          "upstream_final_blob": "682350711213087f76a8491f81c5ea614c2210f1",
+          "local_behavior": "Frontend appends copy suffix to a bounded Unicode display label rather than the upstream model name, preserves fallback name labels, avoids occupied labels and suppresses overlapping local UI copy actions. API sends only display_name. Server fetches the stored source, rejects builtin/missing/invalid/overlong names, deep-copies parameters while preserving source.Name and type/source/description, and does not inherit default/builtin flags. Remote or active-local configuration copies do not pull models; non-active local copies follow existing asynchronous download logic.",
+          "upstream_final_behavior": "Original behavior already present with identical CopyModel body through final v0.9.1. Local surrounding model settings add enterprise defaults/catalog and DTO policy; do not overwrite them. Original interface-stub changes and endpoint-test unused-argument correction are compatibility-only, not additional features. Fourteen original path blobs remain equal between frozen baseline and main5cb0ed1d; the complete remaining two-line routes_infra diff imports middleware and adds RequireEvaluationAdmin to evaluation routes, leaving CopyModel policy/route unchanged. Preserve that independent evaluation authorization strengthening. No new copy endpoint or model configuration is required.",
+          "source_note_sha256": "dbc94aabf152f09ff1afa4cc4269759d7a2e34c0034924fa04cbb1e6010a6e48"
+        },
+        {
+          "path": "internal/application/service/tenant_skill_install_test.go",
+          "covered_changed_paths": [
+            "internal/application/service/tenant_skill_install_test.go"
+          ],
+          "functions": [
+            "CopyModel",
+            "CreateModel"
+          ],
+          "non_function_evidence": "All15 original changed-path patches read; current complete CopyModel/cloneModelParameters/downloadModelAsync, full155-line service native fixture and69-line handler response fixture,47-line frontend naming helper/42-line native test and actual menu/copy serialization reviewed. Actual tenant repository GetByID, model response DTO redaction/capability resolution and router Admin/API-key policy seams read. Final CopyModel function byte-identical original/local/final; full name helper/native frontend fixture blobs identical. Broader model catalog/provider configuration changes are not implied covered.",
+          "original_parent_blob": "879bd7411dfb4ef4d0f96ad75065a3ced8b23268",
+          "original_blob": "abb56309921bb5a49c41002e3926202e50b0a5ca",
+          "local_blob": "7c1d462bbf65219257c8784ede2243325f58d472",
+          "upstream_final_blob": "a5bd51db235f5cc40357f3e235da0cae92793f42",
+          "local_behavior": "Frontend appends copy suffix to a bounded Unicode display label rather than the upstream model name, preserves fallback name labels, avoids occupied labels and suppresses overlapping local UI copy actions. API sends only display_name. Server fetches the stored source, rejects builtin/missing/invalid/overlong names, deep-copies parameters while preserving source.Name and type/source/description, and does not inherit default/builtin flags. Remote or active-local configuration copies do not pull models; non-active local copies follow existing asynchronous download logic.",
+          "upstream_final_behavior": "Original behavior already present with identical CopyModel body through final v0.9.1. Local surrounding model settings add enterprise defaults/catalog and DTO policy; do not overwrite them. Original interface-stub changes and endpoint-test unused-argument correction are compatibility-only, not additional features. Fourteen original path blobs remain equal between frozen baseline and main5cb0ed1d; the complete remaining two-line routes_infra diff imports middleware and adds RequireEvaluationAdmin to evaluation routes, leaving CopyModel policy/route unchanged. Preserve that independent evaluation authorization strengthening. No new copy endpoint or model configuration is required.",
+          "source_note_sha256": "dbc94aabf152f09ff1afa4cc4269759d7a2e34c0034924fa04cbb1e6010a6e48"
+        },
+        {
+          "path": "internal/handler/model.go",
+          "covered_changed_paths": [
+            "internal/handler/model.go"
+          ],
+          "functions": [
+            "CopyModel",
+            "CreateModel"
+          ],
+          "non_function_evidence": "All15 original changed-path patches read; current complete CopyModel/cloneModelParameters/downloadModelAsync, full155-line service native fixture and69-line handler response fixture,47-line frontend naming helper/42-line native test and actual menu/copy serialization reviewed. Actual tenant repository GetByID, model response DTO redaction/capability resolution and router Admin/API-key policy seams read. Final CopyModel function byte-identical original/local/final; full name helper/native frontend fixture blobs identical. Broader model catalog/provider configuration changes are not implied covered.",
+          "original_parent_blob": "778546f5cc07fe1eb8423e59b2389604bee3f7fb",
+          "original_blob": "94319b2cdc46a949b52671a10a1b926340e9a0ed",
+          "local_blob": "cd72d77f4dbe5fe08819e655b5581e9963c2aa72",
+          "upstream_final_blob": "47c5951b76fd89ef3dc938d705d259e6ba6b7ca5",
+          "local_behavior": "Frontend appends copy suffix to a bounded Unicode display label rather than the upstream model name, preserves fallback name labels, avoids occupied labels and suppresses overlapping local UI copy actions. API sends only display_name. Server fetches the stored source, rejects builtin/missing/invalid/overlong names, deep-copies parameters while preserving source.Name and type/source/description, and does not inherit default/builtin flags. Remote or active-local configuration copies do not pull models; non-active local copies follow existing asynchronous download logic.",
+          "upstream_final_behavior": "Original behavior already present with identical CopyModel body through final v0.9.1. Local surrounding model settings add enterprise defaults/catalog and DTO policy; do not overwrite them. Original interface-stub changes and endpoint-test unused-argument correction are compatibility-only, not additional features. Fourteen original path blobs remain equal between frozen baseline and main5cb0ed1d; the complete remaining two-line routes_infra diff imports middleware and adds RequireEvaluationAdmin to evaluation routes, leaving CopyModel policy/route unchanged. Preserve that independent evaluation authorization strengthening. No new copy endpoint or model configuration is required.",
+          "source_note_sha256": "dbc94aabf152f09ff1afa4cc4269759d7a2e34c0034924fa04cbb1e6010a6e48"
+        },
+        {
+          "path": "internal/handler/model_copy_test.go",
+          "covered_changed_paths": [
+            "internal/handler/model_copy_test.go"
+          ],
+          "functions": [
+            "CopyModel",
+            "TestCopyModelResponseOmitsCredentials"
+          ],
+          "non_function_evidence": "All15 original changed-path patches read; current complete CopyModel/cloneModelParameters/downloadModelAsync, full155-line service native fixture and69-line handler response fixture,47-line frontend naming helper/42-line native test and actual menu/copy serialization reviewed. Actual tenant repository GetByID, model response DTO redaction/capability resolution and router Admin/API-key policy seams read. Final CopyModel function byte-identical original/local/final; full name helper/native frontend fixture blobs identical. Broader model catalog/provider configuration changes are not implied covered.",
+          "original_parent_blob": null,
+          "original_blob": "81eadb4e81a5ee0522a48d4e70c0693b5f98ece5",
+          "local_blob": "fce7f3a1a5fa96c327819410fd8dcb9fee8bf9b9",
+          "upstream_final_blob": "81eadb4e81a5ee0522a48d4e70c0693b5f98ece5",
+          "local_behavior": "Frontend appends copy suffix to a bounded Unicode display label rather than the upstream model name, preserves fallback name labels, avoids occupied labels and suppresses overlapping local UI copy actions. API sends only display_name. Server fetches the stored source, rejects builtin/missing/invalid/overlong names, deep-copies parameters while preserving source.Name and type/source/description, and does not inherit default/builtin flags. Remote or active-local configuration copies do not pull models; non-active local copies follow existing asynchronous download logic.",
+          "upstream_final_behavior": "Original behavior already present with identical CopyModel body through final v0.9.1. Local surrounding model settings add enterprise defaults/catalog and DTO policy; do not overwrite them. Original interface-stub changes and endpoint-test unused-argument correction are compatibility-only, not additional features. Fourteen original path blobs remain equal between frozen baseline and main5cb0ed1d; the complete remaining two-line routes_infra diff imports middleware and adds RequireEvaluationAdmin to evaluation routes, leaving CopyModel policy/route unchanged. Preserve that independent evaluation authorization strengthening. No new copy endpoint or model configuration is required.",
+          "source_note_sha256": "dbc94aabf152f09ff1afa4cc4269759d7a2e34c0034924fa04cbb1e6010a6e48"
+        },
+        {
+          "path": "internal/models/api/endpoint_test.go",
+          "covered_changed_paths": [
+            "internal/models/api/endpoint_test.go"
+          ],
+          "functions": [
+            "TestDoKeepsHeadersOnHTTPError"
+          ],
+          "non_function_evidence": "All15 original changed-path patches read; current complete CopyModel/cloneModelParameters/downloadModelAsync, full155-line service native fixture and69-line handler response fixture,47-line frontend naming helper/42-line native test and actual menu/copy serialization reviewed. Actual tenant repository GetByID, model response DTO redaction/capability resolution and router Admin/API-key policy seams read. Final CopyModel function byte-identical original/local/final; full name helper/native frontend fixture blobs identical. Broader model catalog/provider configuration changes are not implied covered.",
+          "original_parent_blob": "284380b6b2168e9698e5ed4dbc89e5164ed2115f",
+          "original_blob": "b59a63ca887d537dc96fac1ca1632520dc4fb048",
+          "local_blob": "b59a63ca887d537dc96fac1ca1632520dc4fb048",
+          "upstream_final_blob": "ea73710bbb49fca210adb7700a68eed8a3b7b96b",
+          "local_behavior": "Frontend appends copy suffix to a bounded Unicode display label rather than the upstream model name, preserves fallback name labels, avoids occupied labels and suppresses overlapping local UI copy actions. API sends only display_name. Server fetches the stored source, rejects builtin/missing/invalid/overlong names, deep-copies parameters while preserving source.Name and type/source/description, and does not inherit default/builtin flags. Remote or active-local configuration copies do not pull models; non-active local copies follow existing asynchronous download logic.",
+          "upstream_final_behavior": "Original behavior already present with identical CopyModel body through final v0.9.1. Local surrounding model settings add enterprise defaults/catalog and DTO policy; do not overwrite them. Original interface-stub changes and endpoint-test unused-argument correction are compatibility-only, not additional features. Fourteen original path blobs remain equal between frozen baseline and main5cb0ed1d; the complete remaining two-line routes_infra diff imports middleware and adds RequireEvaluationAdmin to evaluation routes, leaving CopyModel policy/route unchanged. Preserve that independent evaluation authorization strengthening. No new copy endpoint or model configuration is required.",
+          "source_note_sha256": "dbc94aabf152f09ff1afa4cc4269759d7a2e34c0034924fa04cbb1e6010a6e48"
+        },
+        {
+          "path": "internal/router/router_api_key_capabilities_test.go",
+          "covered_changed_paths": [
+            "internal/router/router_api_key_capabilities_test.go"
+          ],
+          "functions": [
+            "TestTenantInfrastructureRoutesDeclareSpecificCapabilities"
+          ],
+          "non_function_evidence": "All15 original changed-path patches read; current complete CopyModel/cloneModelParameters/downloadModelAsync, full155-line service native fixture and69-line handler response fixture,47-line frontend naming helper/42-line native test and actual menu/copy serialization reviewed. Actual tenant repository GetByID, model response DTO redaction/capability resolution and router Admin/API-key policy seams read. Final CopyModel function byte-identical original/local/final; full name helper/native frontend fixture blobs identical. Broader model catalog/provider configuration changes are not implied covered.",
+          "original_parent_blob": "9c77eb5d7f67972c57fc4f8f04818d8d09520daf",
+          "original_blob": "73dd49b0d20609cba71b063148e67804ea3f5ed3",
+          "local_blob": "8bffdb06affa2d94e8583e24dded984c6783c441",
+          "upstream_final_blob": "49beb80950eb129083603d30a90b26e5d76ab362",
+          "local_behavior": "Frontend appends copy suffix to a bounded Unicode display label rather than the upstream model name, preserves fallback name labels, avoids occupied labels and suppresses overlapping local UI copy actions. API sends only display_name. Server fetches the stored source, rejects builtin/missing/invalid/overlong names, deep-copies parameters while preserving source.Name and type/source/description, and does not inherit default/builtin flags. Remote or active-local configuration copies do not pull models; non-active local copies follow existing asynchronous download logic.",
+          "upstream_final_behavior": "Original behavior already present with identical CopyModel body through final v0.9.1. Local surrounding model settings add enterprise defaults/catalog and DTO policy; do not overwrite them. Original interface-stub changes and endpoint-test unused-argument correction are compatibility-only, not additional features. Fourteen original path blobs remain equal between frozen baseline and main5cb0ed1d; the complete remaining two-line routes_infra diff imports middleware and adds RequireEvaluationAdmin to evaluation routes, leaving CopyModel policy/route unchanged. Preserve that independent evaluation authorization strengthening. No new copy endpoint or model configuration is required.",
+          "source_note_sha256": "dbc94aabf152f09ff1afa4cc4269759d7a2e34c0034924fa04cbb1e6010a6e48"
+        },
+        {
+          "path": "internal/router/routes_infra.go",
+          "covered_changed_paths": [
+            "internal/router/routes_infra.go"
+          ],
+          "functions": [
+            "RegisterModelRoutes"
+          ],
+          "non_function_evidence": "All15 original changed-path patches read; current complete CopyModel/cloneModelParameters/downloadModelAsync, full155-line service native fixture and69-line handler response fixture,47-line frontend naming helper/42-line native test and actual menu/copy serialization reviewed. Actual tenant repository GetByID, model response DTO redaction/capability resolution and router Admin/API-key policy seams read. Final CopyModel function byte-identical original/local/final; full name helper/native frontend fixture blobs identical. Broader model catalog/provider configuration changes are not implied covered.",
+          "original_parent_blob": "4156bf5077d978f0076978c4c5e1f1ad2996fb12",
+          "original_blob": "36fd2a11fff771b7f2684da6562e58149a116646",
+          "local_blob": "5afca10deffcaadf5dc04ebe857cb1a9a072f438",
+          "upstream_final_blob": "10f38ef729f8dd1ead228dc2237794c586015d04",
+          "local_behavior": "Frontend appends copy suffix to a bounded Unicode display label rather than the upstream model name, preserves fallback name labels, avoids occupied labels and suppresses overlapping local UI copy actions. API sends only display_name. Server fetches the stored source, rejects builtin/missing/invalid/overlong names, deep-copies parameters while preserving source.Name and type/source/description, and does not inherit default/builtin flags. Remote or active-local configuration copies do not pull models; non-active local copies follow existing asynchronous download logic.",
+          "upstream_final_behavior": "Original behavior already present with identical CopyModel body through final v0.9.1. Local surrounding model settings add enterprise defaults/catalog and DTO policy; do not overwrite them. Original interface-stub changes and endpoint-test unused-argument correction are compatibility-only, not additional features. Fourteen original path blobs remain equal between frozen baseline and main5cb0ed1d; the complete remaining two-line routes_infra diff imports middleware and adds RequireEvaluationAdmin to evaluation routes, leaving CopyModel policy/route unchanged. Preserve that independent evaluation authorization strengthening. No new copy endpoint or model configuration is required.",
+          "source_note_sha256": "dbc94aabf152f09ff1afa4cc4269759d7a2e34c0034924fa04cbb1e6010a6e48"
+        },
+        {
+          "path": "internal/types/interfaces/model.go",
+          "covered_changed_paths": [
+            "internal/types/interfaces/model.go"
+          ],
+          "functions": [],
+          "non_function_evidence": "All15 original changed-path patches read; current complete CopyModel/cloneModelParameters/downloadModelAsync, full155-line service native fixture and69-line handler response fixture,47-line frontend naming helper/42-line native test and actual menu/copy serialization reviewed. Actual tenant repository GetByID, model response DTO redaction/capability resolution and router Admin/API-key policy seams read. Final CopyModel function byte-identical original/local/final; full name helper/native frontend fixture blobs identical. Broader model catalog/provider configuration changes are not implied covered.",
+          "original_parent_blob": "b29f27563423ee6ff85358f704f515b7affcf15d",
+          "original_blob": "9590841961420576f28cc5217edd9340018b2681",
+          "local_blob": "bf93ea982a8507b11c41e720a0ae52ad47ecd416",
+          "upstream_final_blob": "9590841961420576f28cc5217edd9340018b2681",
+          "local_behavior": "Frontend appends copy suffix to a bounded Unicode display label rather than the upstream model name, preserves fallback name labels, avoids occupied labels and suppresses overlapping local UI copy actions. API sends only display_name. Server fetches the stored source, rejects builtin/missing/invalid/overlong names, deep-copies parameters while preserving source.Name and type/source/description, and does not inherit default/builtin flags. Remote or active-local configuration copies do not pull models; non-active local copies follow existing asynchronous download logic.",
+          "upstream_final_behavior": "Original behavior already present with identical CopyModel body through final v0.9.1. Local surrounding model settings add enterprise defaults/catalog and DTO policy; do not overwrite them. Original interface-stub changes and endpoint-test unused-argument correction are compatibility-only, not additional features. Fourteen original path blobs remain equal between frozen baseline and main5cb0ed1d; the complete remaining two-line routes_infra diff imports middleware and adds RequireEvaluationAdmin to evaluation routes, leaving CopyModel policy/route unchanged. Preserve that independent evaluation authorization strengthening. No new copy endpoint or model configuration is required.",
+          "source_note_sha256": "dbc94aabf152f09ff1afa4cc4269759d7a2e34c0034924fa04cbb1e6010a6e48"
+        },
+        {
+          "path": "internal/types/model.go",
+          "covered_changed_paths": [
+            "internal/types/model.go"
+          ],
+          "functions": [],
+          "non_function_evidence": "All15 original changed-path patches read; current complete CopyModel/cloneModelParameters/downloadModelAsync, full155-line service native fixture and69-line handler response fixture,47-line frontend naming helper/42-line native test and actual menu/copy serialization reviewed. Actual tenant repository GetByID, model response DTO redaction/capability resolution and router Admin/API-key policy seams read. Final CopyModel function byte-identical original/local/final; full name helper/native frontend fixture blobs identical. Broader model catalog/provider configuration changes are not implied covered.",
+          "original_parent_blob": "69fb38b86b59a04f2032bd927dff0c9f2ba0e67c",
+          "original_blob": "633cbf285a0ea97867e782273664c6745526d6da",
+          "local_blob": "06d26ec032ff51358633fe0a7363d3cdcd55ed8f",
+          "upstream_final_blob": "97e98afdc33a8f2ef2beba827ff6713fcc498839",
+          "local_behavior": "Frontend appends copy suffix to a bounded Unicode display label rather than the upstream model name, preserves fallback name labels, avoids occupied labels and suppresses overlapping local UI copy actions. API sends only display_name. Server fetches the stored source, rejects builtin/missing/invalid/overlong names, deep-copies parameters while preserving source.Name and type/source/description, and does not inherit default/builtin flags. Remote or active-local configuration copies do not pull models; non-active local copies follow existing asynchronous download logic.",
+          "upstream_final_behavior": "Original behavior already present with identical CopyModel body through final v0.9.1. Local surrounding model settings add enterprise defaults/catalog and DTO policy; do not overwrite them. Original interface-stub changes and endpoint-test unused-argument correction are compatibility-only, not additional features. Fourteen original path blobs remain equal between frozen baseline and main5cb0ed1d; the complete remaining two-line routes_infra diff imports middleware and adds RequireEvaluationAdmin to evaluation routes, leaving CopyModel policy/route unchanged. Preserve that independent evaluation authorization strengthening. No new copy endpoint or model configuration is required.",
+          "source_note_sha256": "dbc94aabf152f09ff1afa4cc4269759d7a2e34c0034924fa04cbb1e6010a6e48"
+        }
+      ],
+      "difference": "Frontend appends copy suffix to a bounded Unicode display label rather than the upstream model name, preserves fallback name labels, avoids occupied labels and suppresses overlapping local UI copy actions. API sends only display_name. Server fetches the stored source, rejects builtin/missing/invalid/overlong names, deep-copies parameters while preserving source.Name and type/source/description, and does not inherit default/builtin flags. Remote or active-local configuration copies do not pull models; non-active local copies follow existing asynchronous download logic. Original behavior already present with identical CopyModel body through final v0.9.1. Local surrounding model settings add enterprise defaults/catalog and DTO policy; do not overwrite them. Original interface-stub changes and endpoint-test unused-argument correction are compatibility-only, not additional features. Fourteen original path blobs remain equal between frozen baseline and main5cb0ed1d; the complete remaining two-line routes_infra diff imports middleware and adds RequireEvaluationAdmin to evaluation routes, leaving CopyModel policy/route unchanged. Preserve that independent evaluation authorization strengthening. No new copy endpoint or model configuration is required.",
+      "dependency_review": "Repository reads id AND (tenant_id=context tenant OR is_builtin), with soft-delete scope; CopyModel rejects builtin rows before credential cloning. Copy route requires existing Admin role and full-access/manage-model API-key authority. Response uses existing NewModelResponse instead of serializing stored credentials: API key/app secret become configured metadata and all registered vendor secret-extra keys are removed without mutating stored maps. Capability resolution uses preserved provider/name/spec. Enterprise system defaults and space inheritance are unchanged.",
+      "risk": "Native service repository fake does not enforce tenant filtering; actual repository predicate and route policies were independently inspected but live cross-space mutation acceptance remains NOT_RUN. Credential redaction covers declared fields/vendor-secret keys, not a blanket guarantee for arbitrary unknown extra config or authorized admin custom headers. Copying inactive local models can start network/disk-intensive pulls; that branch was not executed by reviewed active-local fixture. UI label uniqueness is not a server-side multi-client uniqueness transaction. No real credential copy, model pull or provider call was performed.",
+      "validation": "SOURCE_ONLY_RUNTIME_NOT_RUN; CI_AND_DEPLOYMENT_ARE_SEPARATELY_RECORDED",
+      "whole_file_comparison": "All15 original changed-path patches read; current complete CopyModel/cloneModelParameters/downloadModelAsync, full155-line service native fixture and69-line handler response fixture,47-line frontend naming helper/42-line native test and actual menu/copy serialization reviewed. Actual tenant repository GetByID, model response DTO redaction/capability resolution and router Admin/API-key policy seams read. Final CopyModel function byte-identical original/local/final; full name helper/native frontend fixture blobs identical. Broader model catalog/provider configuration changes are not implied covered.",
+      "configuration_migration_review": "No migration/config file in original changed paths; display-name limit255 matches existing model schema declaration. Existing model provider identifiers, default inheritance, managed-model lifecycle and permission policies remain intact.",
+      "dependency_bindings": {
+        "internal/application/repository/model.go": {
+          "221065525c6b3f67de36816db59d1f97eaf30b7a": "ca6b7f716e30b5e78c175a3781fd20f99fdf3aab",
+          "71c32af9273482e0dad013d0e3bea2f4d719516c": "336eab69f7ccc87476d9f44eec55b2a6e9be6767"
+        },
+        "internal/handler/dto/model.go": {
+          "221065525c6b3f67de36816db59d1f97eaf30b7a": "7b4f38f50a95772d2a9e7c707b9bc46c207994f0",
+          "71c32af9273482e0dad013d0e3bea2f4d719516c": "0a6d3571f62af03a94db21ee9d016f05e56f9e8b"
+        },
+        "internal/router/rbac.go": {
+          "221065525c6b3f67de36816db59d1f97eaf30b7a": "2c3ce346d35f78c4f42ba2a1d81babaadcf60cbf",
+          "71c32af9273482e0dad013d0e3bea2f4d719516c": "d23b21ad5b04620245a872307f2f27a91893d820"
+        }
+      },
+      "complete_source_note": {
+        "commit": "9842e51d40a54ca2dbb61153f3fb587da1265b7a",
+        "subject": "Server-side model copy retains provider identifier and stored credentials (#3830)",
+        "decision": "ALREADY_PRESENT",
+        "parent": "0c6b30cfa705c1d2f2ccd084cd76174738a7fb4b",
+        "local": "221065525c6b3f67de36816db59d1f97eaf30b7a",
+        "final": "71c32af9273482e0dad013d0e3bea2f4d719516c",
+        "original_paths": [
+          "frontend/src/api/model/index.ts",
+          "frontend/src/utils/modelCopyName.test.ts",
+          "frontend/src/utils/modelCopyName.ts",
+          "frontend/src/views/settings/ModelSettings.vue",
+          "internal/application/service/model.go",
+          "internal/application/service/model_copy_test.go",
+          "internal/application/service/session_knowledge_qa_test.go",
+          "internal/application/service/tenant_skill_install_test.go",
+          "internal/handler/model.go",
+          "internal/handler/model_copy_test.go",
+          "internal/models/api/endpoint_test.go",
+          "internal/router/router_api_key_capabilities_test.go",
+          "internal/router/routes_infra.go",
+          "internal/types/interfaces/model.go",
+          "internal/types/model.go"
+        ],
+        "source_scope": "All15 original changed-path patches read; current complete CopyModel/cloneModelParameters/downloadModelAsync, full155-line service native fixture and69-line handler response fixture,47-line frontend naming helper/42-line native test and actual menu/copy serialization reviewed. Actual tenant repository GetByID, model response DTO redaction/capability resolution and router Admin/API-key policy seams read. Final CopyModel function byte-identical original/local/final; full name helper/native frontend fixture blobs identical. Broader model catalog/provider configuration changes are not implied covered.",
+        "behavior": "Frontend appends copy suffix to a bounded Unicode display label rather than the upstream model name, preserves fallback name labels, avoids occupied labels and suppresses overlapping local UI copy actions. API sends only display_name. Server fetches the stored source, rejects builtin/missing/invalid/overlong names, deep-copies parameters while preserving source.Name and type/source/description, and does not inherit default/builtin flags. Remote or active-local configuration copies do not pull models; non-active local copies follow existing asynchronous download logic.",
+        "dependencies": "Repository reads id AND (tenant_id=context tenant OR is_builtin), with soft-delete scope; CopyModel rejects builtin rows before credential cloning. Copy route requires existing Admin role and full-access/manage-model API-key authority. Response uses existing NewModelResponse instead of serializing stored credentials: API key/app secret become configured metadata and all registered vendor secret-extra keys are removed without mutating stored maps. Capability resolution uses preserved provider/name/spec. Enterprise system defaults and space inheritance are unchanged.",
+        "tests_source": "Read native service assertions for stored API/app/vendor credentials, provider name, display-name sanitization, deep-copy isolation of ExtraConfig/Spec.Compat, nondefault clone, active-local no-download and builtin/missing/blank/255-character validation. Read complete handler201 credential-omission fixture, router manage-model capability entry and frontend uniqueness/fallback/length tests. Local native diffs only adapt GetBuiltinByID stub and NewModelHandler constructor; behavior assertions are retained. No new runtime execution in this source review.",
+        "differences": "Original behavior already present with identical CopyModel body through final v0.9.1. Local surrounding model settings add enterprise defaults/catalog and DTO policy; do not overwrite them. Original interface-stub changes and endpoint-test unused-argument correction are compatibility-only, not additional features. Fourteen original path blobs remain equal between frozen baseline and main5cb0ed1d; the complete remaining two-line routes_infra diff imports middleware and adds RequireEvaluationAdmin to evaluation routes, leaving CopyModel policy/route unchanged. Preserve that independent evaluation authorization strengthening. No new copy endpoint or model configuration is required.",
+        "risk": "Native service repository fake does not enforce tenant filtering; actual repository predicate and route policies were independently inspected but live cross-space mutation acceptance remains NOT_RUN. Credential redaction covers declared fields/vendor-secret keys, not a blanket guarantee for arbitrary unknown extra config or authorized admin custom headers. Copying inactive local models can start network/disk-intensive pulls; that branch was not executed by reviewed active-local fixture. UI label uniqueness is not a server-side multi-client uniqueness transaction. No real credential copy, model pull or provider call was performed.",
+        "configuration_migrations": "No migration/config file in original changed paths; display-name limit255 matches existing model schema declaration. Existing model provider identifiers, default inheritance, managed-model lifecycle and permission policies remain intact.",
+        "runtime": "NOT_RUN",
+        "public_count_addition": 0,
+        "maps": {
+          "parent": {
+            "frontend/src/api/model/index.ts": "24cb5930321808e05660d9ec05269404213ab4aa",
+            "frontend/src/utils/modelCopyName.test.ts": null,
+            "frontend/src/utils/modelCopyName.ts": null,
+            "frontend/src/views/settings/ModelSettings.vue": "7219e7dc7703c3d1519298821656b64b4adeb810",
+            "internal/application/service/model.go": "8d842c66403840f3df49bf7f633776bfb8df5b37",
+            "internal/application/service/model_copy_test.go": null,
+            "internal/application/service/session_knowledge_qa_test.go": "4519d3e02e7e934f44cab9161be73d010bdf94dd",
+            "internal/application/service/tenant_skill_install_test.go": "879bd7411dfb4ef4d0f96ad75065a3ced8b23268",
+            "internal/handler/model.go": "778546f5cc07fe1eb8423e59b2389604bee3f7fb",
+            "internal/handler/model_copy_test.go": null,
+            "internal/models/api/endpoint_test.go": "284380b6b2168e9698e5ed4dbc89e5164ed2115f",
+            "internal/router/router_api_key_capabilities_test.go": "9c77eb5d7f67972c57fc4f8f04818d8d09520daf",
+            "internal/router/routes_infra.go": "4156bf5077d978f0076978c4c5e1f1ad2996fb12",
+            "internal/types/interfaces/model.go": "b29f27563423ee6ff85358f704f515b7affcf15d",
+            "internal/types/model.go": "69fb38b86b59a04f2032bd927dff0c9f2ba0e67c"
+          },
+          "original": {
+            "frontend/src/api/model/index.ts": "97c4687b5d6643fceed905b0b2eab1dbfe3c9bf2",
+            "frontend/src/utils/modelCopyName.test.ts": "52337ac8758038dfbcea073fe34ee745d1a23a0b",
+            "frontend/src/utils/modelCopyName.ts": "234db0297933a4b46132b083b62d1e2e504bc78a",
+            "frontend/src/views/settings/ModelSettings.vue": "9efa208245e6d5207ac5ec335e1cd9e9b3c18d34",
+            "internal/application/service/model.go": "302f49ee9c79de3b569957d7e1743b86c2872ed7",
+            "internal/application/service/model_copy_test.go": "c61e3dab5ed8dcf7e4c5790e3a65ac014c8a5bae",
+            "internal/application/service/session_knowledge_qa_test.go": "682350711213087f76a8491f81c5ea614c2210f1",
+            "internal/application/service/tenant_skill_install_test.go": "abb56309921bb5a49c41002e3926202e50b0a5ca",
+            "internal/handler/model.go": "94319b2cdc46a949b52671a10a1b926340e9a0ed",
+            "internal/handler/model_copy_test.go": "81eadb4e81a5ee0522a48d4e70c0693b5f98ece5",
+            "internal/models/api/endpoint_test.go": "b59a63ca887d537dc96fac1ca1632520dc4fb048",
+            "internal/router/router_api_key_capabilities_test.go": "73dd49b0d20609cba71b063148e67804ea3f5ed3",
+            "internal/router/routes_infra.go": "36fd2a11fff771b7f2684da6562e58149a116646",
+            "internal/types/interfaces/model.go": "9590841961420576f28cc5217edd9340018b2681",
+            "internal/types/model.go": "633cbf285a0ea97867e782273664c6745526d6da"
+          },
+          "local": {
+            "frontend/src/api/model/index.ts": "ab884b06c3bd675dadb075cbdb1ddafee5fad71b",
+            "frontend/src/utils/modelCopyName.test.ts": "52337ac8758038dfbcea073fe34ee745d1a23a0b",
+            "frontend/src/utils/modelCopyName.ts": "234db0297933a4b46132b083b62d1e2e504bc78a",
+            "frontend/src/views/settings/ModelSettings.vue": "5793f4e59538472fa8c3768d5e31e95a9bc1a7ba",
+            "internal/application/service/model.go": "cee5a9956ee020c093c691a2700c087a0b8802f2",
+            "internal/application/service/model_copy_test.go": "1380a3306323561e04225a8bda54c792bc5abc40",
+            "internal/application/service/session_knowledge_qa_test.go": "1c096f008429c132f17e6d0ec93d9830d51cef97",
+            "internal/application/service/tenant_skill_install_test.go": "7c1d462bbf65219257c8784ede2243325f58d472",
+            "internal/handler/model.go": "cd72d77f4dbe5fe08819e655b5581e9963c2aa72",
+            "internal/handler/model_copy_test.go": "fce7f3a1a5fa96c327819410fd8dcb9fee8bf9b9",
+            "internal/models/api/endpoint_test.go": "b59a63ca887d537dc96fac1ca1632520dc4fb048",
+            "internal/router/router_api_key_capabilities_test.go": "8bffdb06affa2d94e8583e24dded984c6783c441",
+            "internal/router/routes_infra.go": "5afca10deffcaadf5dc04ebe857cb1a9a072f438",
+            "internal/types/interfaces/model.go": "bf93ea982a8507b11c41e720a0ae52ad47ecd416",
+            "internal/types/model.go": "06d26ec032ff51358633fe0a7363d3cdcd55ed8f"
+          },
+          "final": {
+            "frontend/src/api/model/index.ts": "1247730690524642c5b873cf7a11411261599380",
+            "frontend/src/utils/modelCopyName.test.ts": "52337ac8758038dfbcea073fe34ee745d1a23a0b",
+            "frontend/src/utils/modelCopyName.ts": "234db0297933a4b46132b083b62d1e2e504bc78a",
+            "frontend/src/views/settings/ModelSettings.vue": "9a86177f6e46d35ba7d8954c3216893fd526e4f6",
+            "internal/application/service/model.go": "563c1a782ff1eec4f4bad2727050dc8c8044832b",
+            "internal/application/service/model_copy_test.go": "c61e3dab5ed8dcf7e4c5790e3a65ac014c8a5bae",
+            "internal/application/service/session_knowledge_qa_test.go": "682350711213087f76a8491f81c5ea614c2210f1",
+            "internal/application/service/tenant_skill_install_test.go": "a5bd51db235f5cc40357f3e235da0cae92793f42",
+            "internal/handler/model.go": "47c5951b76fd89ef3dc938d705d259e6ba6b7ca5",
+            "internal/handler/model_copy_test.go": "81eadb4e81a5ee0522a48d4e70c0693b5f98ece5",
+            "internal/models/api/endpoint_test.go": "ea73710bbb49fca210adb7700a68eed8a3b7b96b",
+            "internal/router/router_api_key_capabilities_test.go": "49beb80950eb129083603d30a90b26e5d76ab362",
+            "internal/router/routes_infra.go": "10f38ef729f8dd1ead228dc2237794c586015d04",
+            "internal/types/interfaces/model.go": "9590841961420576f28cc5217edd9340018b2681",
+            "internal/types/model.go": "97e98afdc33a8f2ef2beba827ff6713fcc498839"
+          }
+        },
+        "original_patch_sha256": "85a02fbfcd33fe45cfe5a15be1c2c57931d4079e20a38827c0375abd59e449f1",
+        "dependency_maps": {
+          "internal/application/repository/model.go": {
+            "221065525c6b3f67de36816db59d1f97eaf30b7a": "ca6b7f716e30b5e78c175a3781fd20f99fdf3aab",
+            "71c32af9273482e0dad013d0e3bea2f4d719516c": "336eab69f7ccc87476d9f44eec55b2a6e9be6767"
+          },
+          "internal/handler/dto/model.go": {
+            "221065525c6b3f67de36816db59d1f97eaf30b7a": "7b4f38f50a95772d2a9e7c707b9bc46c207994f0",
+            "71c32af9273482e0dad013d0e3bea2f4d719516c": "0a6d3571f62af03a94db21ee9d016f05e56f9e8b"
+          },
+          "internal/router/rbac.go": {
+            "221065525c6b3f67de36816db59d1f97eaf30b7a": "2c3ce346d35f78c4f42ba2a1d81babaadcf60cbf",
+            "71c32af9273482e0dad013d0e3bea2f4d719516c": "d23b21ad5b04620245a872307f2f27a91893d820"
+          }
+        }
+      },
+      "baseline_reconfirmation": "All original changed-path blobs equal frozen inventory baseline despite differing contextual commit SHAs.",
+      "evidence_document": "178-test-deployment-and-source-closure.md",
+      "canonical_original_patch_sha256": "85a02fbfcd33fe45cfe5a15be1c2c57931d4079e20a38827c0375abd59e449f1",
+      "status": "REVIEWED_SOURCE_ONLY",
+      "independent_new_semantic_review_count": 1,
+      "first_public_original_coverage_count": 1,
+      "recovered_private_review_count": 0
     }
   }
 }

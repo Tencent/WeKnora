@@ -1,5 +1,10 @@
 # 发布与回滚
 
+## Actual test deployment checkpoint, 2026-12-06
+
+Test APP/Worker/Frontend/DocReader are unified onbde87019; schema3061 clean. Browser, Codex, viewer boundary, controlled parser RPCs, retained evaluation and manual Wiki API passed. Manual Wiki MCP FAILED despite KB authorization and remains an explicit provenance gap. Next frozen5cb0ed1d cloud artifacts are verified and bounded transfer is in progress, not deployed. Source inventory966/1242,276 pending. Controlled business A/B, full original-file/identity acceptance, real model cost and production remain NOT_RUN. [Evidence and limits](178-test-deployment-and-source-closure.md).
+
+
 ## Current running source13d6f019
 
 The sole eight-container test environment now runs **13d6f01915d398b007589166619a4be2a2ae28a5**, including merged #515. APP/Worker/Frontend/DocReader sources are uniform; APP/Worker/DocReader healthy and actual served Frontend bytes match cloud artifacts. Schema3061 remains clean with no new migration. PostgreSQL/Redis/entry identities, configurations, business data and valid rollback images are retained. Actual browser, Codex MCP read, Viewer boundaries, completed/unknown evaluation retention, existing draft exclusion and bounded parser fixtures were revalidated on this cohort. DOCX/Markdown locators, OCR recognition, original business-file fidelity, real provider usage/billing and controlled business A/B remain incomplete. Production is NOT_RUN.

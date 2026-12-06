@@ -1,5 +1,10 @@
 # 企业知识质量评测基线
 
+## Actual test deployment checkpoint, 2026-12-06
+
+Test APP/Worker/Frontend/DocReader are unified onbde87019; schema3061 clean. Browser, Codex, viewer boundary, controlled parser RPCs, retained evaluation and manual Wiki API passed. Manual Wiki MCP FAILED despite KB authorization and remains an explicit provenance gap. Next frozen5cb0ed1d cloud artifacts are verified and bounded transfer is in progress, not deployed. Source inventory966/1242,276 pending. Controlled business A/B, full original-file/identity acceptance, real model cost and production remain NOT_RUN. [Evidence and limits](178-test-deployment-and-source-closure.md).
+
+
 ## Actual13d6 nine-question cutoff diagnostic
 
 One new authorized BM25 Top10 task succeeded9/9 with all155 fixed passages. All155 corpus bindings and90 actual ranked-body bindings were independently verified. Scoring the same saved list at its first5/all10 entries gives macro Passage ID Recall85.93%/91.48%, Precision35.56%/21.11%, first-relevant MRR0.9444/0.9444; complete-evidence questions stay7/9. One case improves2/6 to5/6, another remains2/5. This is one-list cutoff analysis, not two engine executions or controlled software-version A/B; no platform TopK change is made. Backend model requests0 by design; answer/citation accuracy and physical-cost comparison NOT_RUN. Business-owner question review remains PENDING. [Actual per-question evidence, resource admission and limits](174-authorized-top10-evidence-diagnostic.md).
