@@ -127,7 +127,7 @@ func (r *wikiPageRepository) guardedWikiWrite(
 			if err := sealWikiMCPMutation(tx, ctx, &saved); err != nil {
 				return err
 			}
-			if err := sealWikiManualMutation(tx, ctx, &manualBefore, &saved); err != nil {
+			if err := sealWikiManualMutation(ctx, tx, &manualBefore, &saved); err != nil {
 				return err
 			}
 			if err := sealWikiRecoveryPage(ctx, tx, &saved); err != nil {

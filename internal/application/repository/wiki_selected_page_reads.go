@@ -64,7 +64,9 @@ func wikiPageReadProof(db *gorm.DB, kb string, page *types.WikiPage) (*wikiGener
 	defer perftrace.Measure(db.Statement.Context, perftrace.WikiSourceProof)()
 	if page != nil {
 		var seal WikiMCPProvenance
-		if err := db.Where("page_id=? AND tenant_id=? AND knowledge_base_id=?", page.ID, page.TenantID, kb).Take(&seal).Error; err != nil {
+		err := db.Where("page_id=? AND tenant_id=? AND knowledge_base_id=?",
+			page.ID, page.TenantID, kb).Take(&seal).Error
+		if err != nil {
 			return nil, err
 		}
 		if isWikiManualSeal(&seal) {

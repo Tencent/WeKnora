@@ -33,14 +33,18 @@ func testWikiLegacyManualAttestation(t *testing.T, newFixture func(*testing.T) *
 			f.PreparePublished(t)
 			r := repository.NewWikiPageRepository(f.DB)
 			writer := &wikiPageService{repo: r}
-			author := types.WithWikiEditSource(context.WithValue(fixture.Web("A", 1), types.UserIDContextKey, "A"), types.WikiEditSourceUser)
+			author := types.WithWikiEditSource(
+				context.WithValue(fixture.Web("A", 1), types.UserIDContextKey, "A"), types.WikiEditSourceUser,
+			)
 			creation := author
 			if origin == "generated" {
 				creation = context.Background()
 			}
-			page, err := writer.CreatePage(creation, &types.WikiPage{ID: "legacy-manual", TenantID: 1,
+			page, err := writer.CreatePage(creation, &types.WikiPage{
+				ID: "legacy-manual", TenantID: 1,
 				KnowledgeBaseID: "public-two", Slug: "concept/legacy", Title: "Legacy page",
-				Content: "Original legacy version", PageType: types.WikiPageTypeConcept})
+				Content: "Original legacy version", PageType: types.WikiPageTypeConcept,
+			})
 			require.NoError(t, err)
 			if origin != "manual-v1" {
 				for _, body := range []string{"Second version", "Third version"} {
@@ -51,7 +55,9 @@ func testWikiLegacyManualAttestation(t *testing.T, newFixture func(*testing.T) *
 			}
 			require.NoError(t, f.DB.Exec("DELETE FROM wiki_mcp_provenance WHERE page_id=?", page.ID).Error)
 			if origin == "pruned" {
-				require.NoError(t, f.DB.Exec("DELETE FROM wiki_page_revisions WHERE page_id=? AND version=1", page.ID).Error)
+				require.NoError(t,
+					f.DB.Exec("DELETE FROM wiki_page_revisions WHERE page_id=? AND version=1", page.ID).Error,
+				)
 			}
 			s := publishedServiceM7(t, f)
 			ctx := fixture.Key("A", 1, 1, true)
@@ -74,16 +80,23 @@ func testWikiLegacyManualAttestation(t *testing.T, newFixture func(*testing.T) *
 
 func testWikiManualProvenance(t *testing.T, newFixture func(*testing.T) *fixture.Fixture) {
 	t.Helper()
-	for _, change := range []string{"none", "edit", "raw-body", "raw-version", "draft", "delete", "key-revoke", "member-revoke", "portal-revoke", "cross-space", "unsealed", "generated-unsealed", "backlink"} {
+	for _, change := range []string{
+		"none", "edit", "raw-body", "raw-version", "draft", "delete", "key-revoke", "member-revoke",
+		"portal-revoke", "cross-space", "unsealed", "generated-unsealed", "backlink",
+	} {
 		t.Run(change, func(t *testing.T) {
 			f := newFixture(t)
 			f.PreparePublished(t)
 			r := repository.NewWikiPageRepository(f.DB)
 			writer := &wikiPageService{repo: r}
-			author := types.WithWikiEditSource(context.WithValue(fixture.Web("A", 1), types.UserIDContextKey, "A"), types.WikiEditSourceUser)
-			page, err := writer.CreatePage(author, &types.WikiPage{ID: "manual-provenance", TenantID: 1,
+			author := types.WithWikiEditSource(
+				context.WithValue(fixture.Web("A", 1), types.UserIDContextKey, "A"), types.WikiEditSourceUser,
+			)
+			page, err := writer.CreatePage(author, &types.WikiPage{
+				ID: "manual-provenance", TenantID: 1,
 				KnowledgeBaseID: "public-two", Slug: "concept/manual", Title: "Manual authored page",
-				Content: "Human source with exact version", PageType: types.WikiPageTypeConcept})
+				Content: "Human source with exact version", PageType: types.WikiPageTypeConcept,
+			})
 			require.NoError(t, err)
 			s := publishedServiceM7(t, f)
 			ctx := fixture.Key("A", 1, 1, true)
@@ -131,18 +144,27 @@ func testWikiManualProvenance(t *testing.T, newFixture func(*testing.T) *fixture
 			case "delete":
 				require.NoError(t, f.DB.Delete(page).Error)
 			case "key-revoke":
-				require.NoError(t, f.DB.Exec("UPDATE tenant_api_keys SET revoked_at=CURRENT_TIMESTAMP WHERE id=1").Error)
+				require.NoError(t,
+					f.DB.Exec("UPDATE tenant_api_keys SET revoked_at=CURRENT_TIMESTAMP WHERE id=1").Error,
+				)
 			case "member-revoke":
-				require.NoError(t, f.DB.Exec("UPDATE tenant_members SET status='inactive' WHERE user_id='A' AND tenant_id=1").Error)
+				require.NoError(t,
+					f.DB.Exec("UPDATE tenant_members SET status='inactive' WHERE user_id='A' AND tenant_id=1").Error,
+				)
 			case "portal-revoke":
 				require.NoError(t, f.DB.Exec("UPDATE tenant_portal_configs SET status='draft' WHERE tenant_id=1").Error)
 				ctx = fixture.Key("B", 2, 2, true)
 			case "cross-space":
-				require.NoError(t, f.DB.Exec("UPDATE wiki_pages SET knowledge_base_id='private-kb',tenant_id=2 WHERE id=?", page.ID).Error)
+				require.NoError(t,
+					f.DB.Exec("UPDATE wiki_pages SET knowledge_base_id='private-kb',tenant_id=2 WHERE id=?",
+						page.ID).Error,
+				)
 			case "unsealed", "generated-unsealed":
 				require.NoError(t, f.DB.Exec("DELETE FROM wiki_mcp_provenance WHERE page_id=?", page.ID).Error)
 				if change == "generated-unsealed" {
-					require.NoError(t, f.DB.Exec("UPDATE wiki_pages SET last_edit_source='pipeline' WHERE id=?", page.ID).Error)
+					require.NoError(t,
+						f.DB.Exec("UPDATE wiki_pages SET last_edit_source='pipeline' WHERE id=?", page.ID).Error,
+					)
 				}
 			case "backlink":
 				backlinks := r.(interface {
@@ -156,7 +178,9 @@ func testWikiManualProvenance(t *testing.T, newFixture func(*testing.T) *fixture
 				require.Len(t, after.Pages, 1)
 				if change == "edit" {
 					require.Equal(t, 2, after.Pages[0].Provenance.Version)
-					require.NotEqual(t, before.Pages[0].Provenance.RevisionSHA256, after.Pages[0].Provenance.RevisionSHA256)
+					require.NotEqual(t,
+						before.Pages[0].Provenance.RevisionSHA256, after.Pages[0].Provenance.RevisionSHA256,
+					)
 				}
 			} else {
 				require.Error(t, err)

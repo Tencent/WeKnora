@@ -127,7 +127,7 @@ func (r *wikiPageRepository) Create(ctx context.Context, page *types.WikiPage) (
 			if err := sealWikiMCPMutation(tx, ctx, &saved); err != nil {
 				return err
 			}
-			if err := sealWikiManualMutation(tx, ctx, nil, &saved); err != nil {
+			if err := sealWikiManualMutation(ctx, tx, nil, &saved); err != nil {
 				return err
 			}
 			if err := sealWikiRecoveryPage(ctx, tx, &saved); err != nil {

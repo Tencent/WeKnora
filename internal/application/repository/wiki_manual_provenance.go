@@ -16,7 +16,9 @@ import (
 const wikiManualProofKey = "knowhub:manual-page:v1"
 
 func wikiManualVersion(page *types.WikiPage) string {
-	return wikiDigest([]any{wikiManualProofKey, wikiPageDigest(page), page.Version, page.LastEditSource, page.LastEditorID})
+	return wikiDigest([]any{
+		wikiManualProofKey, wikiPageDigest(page), page.Version, page.LastEditSource, page.LastEditorID,
+	})
 }
 
 func isWikiManualSeal(seal *WikiMCPProvenance) bool {
@@ -44,7 +46,7 @@ func verifyWikiManualSeal(page *types.WikiPage, seal *WikiMCPProvenance) error {
 // A new authenticated human-authored page starts a manual lineage. Later
 // writes extend its exact previous seal or attest a complete legacy human
 // history inside the page lock. Generated origins cannot be relabeled.
-func sealWikiManualMutation(db *gorm.DB, ctx context.Context, before, page *types.WikiPage) error {
+func sealWikiManualMutation(ctx context.Context, db *gorm.DB, before, page *types.WikiPage) error {
 	if types.WikiEditSourceFromContext(ctx) != types.WikiEditSourceUser &&
 		types.WikiEditSourceFromContext(ctx) != types.WikiEditSourceRevert {
 		return nil
@@ -78,10 +80,16 @@ func sealWikiManualMutation(db *gorm.DB, ctx context.Context, before, page *type
 	if err != nil {
 		return err
 	}
-	seal := WikiMCPProvenance{PageID: page.ID, TenantID: page.TenantID, KnowledgeBaseID: page.KnowledgeBaseID,
-		PageSHA256: wikiPageDigest(page), DependencySHA256: wikiDigest(values), SourceVersions: string(encoded)}
-	return db.Clauses(clause.OnConflict{Columns: []clause.Column{{Name: "page_id"}},
-		DoUpdates: clause.AssignmentColumns([]string{"tenant_id", "knowledge_base_id", "page_sha256", "dependency_sha256", "source_versions"})}).Create(&seal).Error
+	seal := WikiMCPProvenance{
+		PageID: page.ID, TenantID: page.TenantID, KnowledgeBaseID: page.KnowledgeBaseID,
+		PageSHA256: wikiPageDigest(page), DependencySHA256: wikiDigest(values), SourceVersions: string(encoded),
+	}
+	return db.Clauses(clause.OnConflict{
+		Columns: []clause.Column{{Name: "page_id"}},
+		DoUpdates: clause.AssignmentColumns([]string{
+			"tenant_id", "knowledge_base_id", "page_sha256", "dependency_sha256", "source_versions",
+		}),
+	}).Create(&seal).Error
 }
 
 // An authenticated save may attest an old human-authored lineage only when
@@ -94,9 +102,11 @@ func attestLegacyManualOrigin(db *gorm.DB, page *types.WikiPage) (bool, error) {
 		return false, nil
 	}
 	var history struct{ Total, Trusted int64 }
-	err := db.Table("wiki_page_revisions").Select("count(*) AS total, COALESCE(sum(CASE WHEN edit_source IN (?,?) AND editor_id<>'' THEN 1 ELSE 0 END),0) AS trusted",
+	err := db.Table("wiki_page_revisions").Select("count(*) AS total, "+
+		"COALESCE(sum(CASE WHEN edit_source IN (?,?) AND editor_id<>'' THEN 1 ELSE 0 END),0) AS trusted",
 		types.WikiEditSourceUser, types.WikiEditSourceRevert).
-		Where("page_id=? AND tenant_id=? AND knowledge_base_id=? AND version>=1 AND version<?", page.ID, page.TenantID, page.KnowledgeBaseID, page.Version).
+		Where("page_id=? AND tenant_id=? AND knowledge_base_id=? AND version>=1 AND version<?",
+			page.ID, page.TenantID, page.KnowledgeBaseID, page.Version).
 		Scan(&history).Error
 	return err == nil && history.Total == int64(page.Version-1) && history.Trusted == history.Total, err
 }
@@ -109,7 +119,8 @@ func wikiManualReadProof(db *gorm.DB, page *types.WikiPage) (*wikiGenerationProo
 		return nil, err
 	}
 	var count int64
-	err := db.Table("knowledge_bases kb").Joins("JOIN tenants t ON t.id=kb.tenant_id AND t.deleted_at IS NULL AND t.status='active'").
+	err := db.Table("knowledge_bases kb").
+		Joins("JOIN tenants t ON t.id=kb.tenant_id AND t.deleted_at IS NULL AND t.status='active'").
 		Where("kb.id=? AND kb.tenant_id=? AND kb.deleted_at IS NULL AND kb.type='document' AND kb.is_temporary=false",
 			page.KnowledgeBaseID, page.TenantID).Count(&count).Error
 	if err != nil {
