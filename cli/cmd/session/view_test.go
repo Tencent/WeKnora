@@ -4,6 +4,10 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"fmt"
+	"net/http"
+	"net/http/httptest"
+	"strconv"
 	"strings"
 	"testing"
 	"time"
@@ -179,4 +183,49 @@ func TestView_NoFull_DoesNotCallLoadMessages(t *testing.T) {
 	require.NoError(t, runView(context.Background(), &ViewOptions{}, &cmdutil.FormatOptions{Mode: cmdutil.FormatJSON}, svc, "s_abc"))
 	assert.False(t, svc.loadCall.called, "LoadMessages must not be called without --full")
 	assert.NotContains(t, out.String(), `"messages":`)
+}
+
+func TestView_FullReadsBeyondServerPageLimit(t *testing.T) {
+	out, _ := iostreams.SetForTest(t)
+	base := time.Date(2026, 5, 10, 0, 0, 0, 0, time.UTC)
+	var history []sdk.Message
+	for i := range 260 {
+		history = append(history, sdk.Message{
+			ID: fmt.Sprintf("m%d", i), CreatedAt: base.Add(time.Duration(i) * time.Millisecond),
+		})
+	}
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Content-Type", "application/json")
+		if r.URL.Path == "/api/v1/sessions/s_abc" {
+			session := sdk.SessionResponse{Success: true, Data: sdk.Session{ID: "s_abc"}}
+			assert.NoError(t, json.NewEncoder(w).Encode(session))
+			return
+		}
+		assert.Equal(t, "/api/v1/messages/s_abc/load", r.URL.Path)
+		query := r.URL.Query()
+		limit, err := strconv.Atoi(query.Get("limit"))
+		assert.NoError(t, err)
+		end := len(history)
+		if raw := query.Get("before_time"); raw != "" {
+			before, err := time.Parse(time.RFC3339Nano, raw)
+			assert.NoError(t, err)
+			end = int(before.Sub(base) / time.Millisecond)
+		}
+		page := history[max(0, end-min(limit, 200)):end]
+		assert.NoError(t, json.NewEncoder(w).Encode(sdk.MessageListResponse{Success: true, Data: page}))
+	}))
+	defer server.Close()
+
+	require.NoError(t, runView(context.Background(), &ViewOptions{Full: true, Limit: 250},
+		&cmdutil.FormatOptions{Mode: cmdutil.FormatJSON}, sdk.NewClient(server.URL), "s_abc"))
+	var envelope struct {
+		Data struct {
+			Messages []sdk.Message
+		}
+	}
+	require.NoError(t, json.Unmarshal(out.Bytes(), &envelope))
+	require.Equal(t, 250, len(envelope.Data.Messages))
+	for i, message := range envelope.Data.Messages {
+		assert.Equal(t, history[i+10].ID, message.ID)
+	}
 }
