@@ -1,0 +1,35 @@
+{
+  "phase": "READ_ONLY_AGGREGATE_SHARED_SKILL_CONFIGURATION",
+  "utc": "2026-12-06T14:22:17.257376+00:00",
+  "source": "fefa6157039d22cc9e4eb0e5d3624c2ef07908eb",
+  "postgres": {
+    "status": "OBSERVED_WITH_PER_QUERY_STATUS",
+    "transport": "existing PG container Unix socket only",
+    "queries": {
+      "shared_skill_scope": {
+        "status": "OBSERVED",
+        "aggregate": [
+          {
+            "effective_agent_shares": 0,
+            "declared_sandbox_skill_shares": 0
+          }
+        ]
+      },
+      "postrelease_sync_by_connector": {
+        "status": "OBSERVED",
+        "aggregate": [
+          {
+            "confluence_success": 0,
+            "confluence_failed": 0,
+            "feishu_family_success": 20,
+            "feishu_family_failed": 1,
+            "other_status_count": 0
+          }
+        ]
+      }
+    }
+  },
+  "credential_values_read": false,
+  "model_or_sandbox_execution": false,
+  "scope_or_configuration_changed": false
+}
