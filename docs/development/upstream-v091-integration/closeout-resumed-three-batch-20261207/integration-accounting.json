@@ -1,0 +1,10 @@
+{
+  "phase": "PASS_BRANCH_ONLY_COMPLETE_LEDGER_AND_SOURCE_BINDINGS",
+  "prior1163_unchanged": true,
+  "new_source_reviews": 16,
+  "branch_reviewed": 1179,
+  "branch_pending": 63,
+  "worker_weekly_limit": "OBSERVED;PROCESS_LIVENESS_IS_NOT_ACTIVE_REVIEW",
+  "production_sha": "fefa6157039d22cc9e4eb0e5d3624c2ef07908eb",
+  "production_changed": false
+}

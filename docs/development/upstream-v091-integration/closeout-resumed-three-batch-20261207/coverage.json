@@ -1,0 +1,162 @@
+[
+  {
+    "commit": "524deeaad53397eee7adb59a90e7cff94ed97ebe",
+    "batch": 1,
+    "original_changed_paths": 39,
+    "worker_original_patch_sha256": "ab7c2061a5f6d62bbb7667df84423c2f5958e84af62b501ca35a4afedbec6e9b",
+    "canonical_patch_sha256": "50aefdc88a1a82dd963bbeb1e92404d7a81cb436b9d1483d0b83a36cf1889172",
+    "worker_original_path": "E:\\AIData\\Codex\\knowhub-closeout-final\\batch-1\\diffs\\524deeaad53397eee7adb59a90e7cff94ed97ebe.diff",
+    "semantic_review": "COMPLETE_SOURCE_ONLY",
+    "decision": "ALREADY_PRESENT"
+  },
+  {
+    "commit": "3ab6d3940d1564f4db69d011941041e366370de7",
+    "batch": 1,
+    "original_changed_paths": 25,
+    "worker_original_patch_sha256": "c1da3c6a3001a29a55ab547fc5896810f9f877366afb161f8cddc1816a7f5403",
+    "canonical_patch_sha256": "67c425a20b2619f6f77ab25f1c47084780cf704305b5fa6dd2eef02f9841d3d4",
+    "worker_original_path": "E:\\AIData\\Codex\\knowhub-closeout-final\\batch-1\\diffs\\3ab6d3940d1564f4db69d011941041e366370de7.diff",
+    "semantic_review": "COMPLETE_SOURCE_ONLY",
+    "decision": "ALREADY_PRESENT"
+  },
+  {
+    "commit": "0f3ffbe4924dd001dab9a1460110d1b0518ee3d8",
+    "batch": 1,
+    "original_changed_paths": 13,
+    "worker_original_patch_sha256": "5f8a552f8edc15a27e5d21542728b136da50392fef67549c6851ff237e60a0ac",
+    "canonical_patch_sha256": "da9ea03676f58f545798f93e1b7c54d89fc01d0761f434b6ec0d7088095d8a1f",
+    "worker_original_path": "E:\\AIData\\Codex\\knowhub-closeout-final\\batch-1\\diffs\\0f3ffbe4924dd001dab9a1460110d1b0518ee3d8.diff",
+    "semantic_review": "COMPLETE_SOURCE_ONLY",
+    "decision": "ALREADY_PRESENT"
+  },
+  {
+    "commit": "a826a1f12c47f219780fc056ceec695e8866187a",
+    "batch": 1,
+    "original_changed_paths": 27,
+    "worker_original_patch_sha256": "f6d0058675377e63e7419c4830045c14cc9e3f68f7b59f7c7d81b02519713346",
+    "canonical_patch_sha256": "da94a2a5c799dea62bedef1251111e0120856e740a206f4db8600f87e3fe97df",
+    "worker_original_path": "E:\\AIData\\Codex\\knowhub-closeout-final\\batch-1\\diffs\\a826a1f12c47f219780fc056ceec695e8866187a.diff",
+    "semantic_review": "COMPLETE_SOURCE_ONLY",
+    "decision": "ALREADY_PRESENT"
+  },
+  {
+    "commit": "1c43934e530d0d791a3104242dab4dc5f90025d9",
+    "batch": 1,
+    "original_changed_paths": 21,
+    "worker_original_patch_sha256": "61ba38a053085b3bb5754385fb66b032ecd1aac49757d098fba6d5705d55789b",
+    "canonical_patch_sha256": "79e1edb4154c2dfdf21e93e0b033dd7ce649bcf493efeae8afb421d8c10ead92",
+    "worker_original_path": "E:\\AIData\\Codex\\knowhub-closeout-final\\batch-1\\diffs\\1c43934e530d0d791a3104242dab4dc5f90025d9.diff",
+    "semantic_review": "COMPLETE_SOURCE_ONLY",
+    "decision": "ALREADY_PRESENT"
+  },
+  {
+    "commit": "728007ada9df5461d1f70aca64ec358718b891bd",
+    "batch": 2,
+    "original_changed_paths": 52,
+    "worker_original_patch_sha256": "e4a8a529677fa6c4d401c6aea70e0fe8883b3db21b88891474fb28ad2c14740d",
+    "canonical_patch_sha256": "ebd9a47f493bfabeb31ae9a956d5255a9e7e770361fea4a5115a87638f6128ed",
+    "worker_original_path": "E:\\AIData\\orca\\WeKnora\\kh-closeout-audit-2\\docs\\development\\upstream-v091-integration\\closeout-batch-2\\diffs\\80-728007ada9df5461d1f70aca64ec358718b891bd.diff",
+    "semantic_review": "COMPLETE_SOURCE_ONLY",
+    "decision": "REJECT"
+  },
+  {
+    "commit": "996696057f7ec229fd1930188955283042f0c852",
+    "batch": 2,
+    "original_changed_paths": 60,
+    "worker_original_patch_sha256": "3e4cbf542701522dfb42c4c3419e04c5f4559dde9ac0879359630a16cd8b369c",
+    "canonical_patch_sha256": "a9fec78a5849c33260949c15074b2c57d11765c1e37453fb0b4de0f5a7092342",
+    "worker_original_path": "E:\\AIData\\orca\\WeKnora\\kh-closeout-audit-2\\docs\\development\\upstream-v091-integration\\closeout-batch-2\\diffs\\81-996696057f7ec229fd1930188955283042f0c852.diff",
+    "semantic_review": "COMPLETE_SOURCE_ONLY",
+    "decision": "REJECT"
+  },
+  {
+    "commit": "cf502ba46a629598db393d747be05da3df682c18",
+    "batch": 2,
+    "original_changed_paths": 56,
+    "worker_original_patch_sha256": "147d2d8f7f6bdc42bc0cae753a5767a6bd2f6644a409cb450fd0df657fa80091",
+    "canonical_patch_sha256": "3f635065f95149770f5935c406a8909de9b124769b6249a2a5aa5c2a1bb389cf",
+    "worker_original_path": "E:\\AIData\\orca\\WeKnora\\kh-closeout-audit-2\\docs\\development\\upstream-v091-integration\\closeout-batch-2\\diffs\\82-cf502ba46a629598db393d747be05da3df682c18.diff",
+    "semantic_review": "COMPLETE_SOURCE_ONLY",
+    "decision": "REJECT"
+  },
+  {
+    "commit": "ff49f9491d6b73de5adea18f061a7d04073cbd44",
+    "batch": 2,
+    "original_changed_paths": 44,
+    "worker_original_patch_sha256": "b57ceb0d00a3b80b53267b10d45fd5c91b2a951c4094d581140529bf43771e81",
+    "canonical_patch_sha256": "26f3366b1dd8e83f399de92fa8eb3680abf1dde5f8e7469b4881eec45fbdf4c6",
+    "worker_original_path": "E:\\AIData\\orca\\WeKnora\\kh-closeout-audit-2\\docs\\development\\upstream-v091-integration\\closeout-batch-2\\diffs\\79-ff49f9491d6b73de5adea18f061a7d04073cbd44.diff",
+    "semantic_review": "COMPLETE_SOURCE_ONLY",
+    "decision": "REJECT"
+  },
+  {
+    "commit": "cee697920e0aebf067b57cf9612aa330863b17c3",
+    "batch": 2,
+    "original_changed_paths": 105,
+    "worker_original_patch_sha256": "d358ea2018a2ba070e34dfbef0cf33cf468a2a0651ff6edb7e127ec68d60cc20",
+    "canonical_patch_sha256": "14557d22ff17b3d9e8642b230c5c40b342e40860c101e611bc6d6ac9a08a4284",
+    "worker_original_path": "E:\\AIData\\orca\\WeKnora\\kh-closeout-audit-2\\docs\\development\\upstream-v091-integration\\closeout-batch-2\\diffs\\69-cee697920e0aebf067b57cf9612aa330863b17c3.diff",
+    "semantic_review": "COMPLETE_SOURCE_ONLY",
+    "decision": "ALREADY_PRESENT"
+  },
+  {
+    "commit": "9d508c1c7a6a1f155189bd47e1f23a616735e67f",
+    "batch": 2,
+    "original_changed_paths": 21,
+    "worker_original_patch_sha256": "5e2963a1484ba7aac9fd951c0168793a451c2da768bb21fccdbc4b9378c66321",
+    "canonical_patch_sha256": "8eaf675bdbb01059002fca281fd2dd0679e2fe48e8d624ff8cf159ab10974f06",
+    "worker_original_path": "E:\\AIData\\orca\\WeKnora\\kh-closeout-audit-2\\docs\\development\\upstream-v091-integration\\closeout-batch-2\\diffs\\44-9d508c1c7a6a1f155189bd47e1f23a616735e67f.diff",
+    "semantic_review": "COMPLETE_SOURCE_ONLY",
+    "decision": "BETTER_LOCAL"
+  },
+  {
+    "commit": "7e82ee33dcefc398ca455775700bdf8730054aa5",
+    "batch": 3,
+    "original_changed_paths": 8,
+    "worker_original_patch_sha256": "67f92f166db80ee30b95f4c1d5cd2dfd837631c052bcc470ebad09f513903ebf",
+    "canonical_patch_sha256": "67f92f166db80ee30b95f4c1d5cd2dfd837631c052bcc470ebad09f513903ebf",
+    "worker_original_path": "E:\\AIData\\orca\\WeKnora\\kh-closeout-audit-3\\docs\\development\\upstream-v091-integration\\closeout-batch-3\\patches\\7e82ee33dcefc398ca455775700bdf8730054aa5.patch",
+    "semantic_review": "COMPLETE_SOURCE_ONLY",
+    "decision": "ALREADY_PRESENT"
+  },
+  {
+    "commit": "eec236b27f9613d264be3a52b74c8f0322aca20c",
+    "batch": 3,
+    "original_changed_paths": 16,
+    "worker_original_patch_sha256": "40871f597c3501e5f78425285b226b83d1c3334240642dbb94d02ea9a103147d",
+    "canonical_patch_sha256": "40871f597c3501e5f78425285b226b83d1c3334240642dbb94d02ea9a103147d",
+    "worker_original_path": "E:\\AIData\\orca\\WeKnora\\kh-closeout-audit-3\\docs\\development\\upstream-v091-integration\\closeout-batch-3\\patches\\eec236b27f9613d264be3a52b74c8f0322aca20c.patch",
+    "semantic_review": "COMPLETE_SOURCE_ONLY",
+    "decision": "ALREADY_PRESENT"
+  },
+  {
+    "commit": "bfa7f0ed696765791dacc24e8a6e9a21dac0c620",
+    "batch": 3,
+    "original_changed_paths": 19,
+    "worker_original_patch_sha256": "30b49d0ddf0f2507b48e3b51a7ef396ddbb29a13d1d0ca505575966fd10208d1",
+    "canonical_patch_sha256": "30b49d0ddf0f2507b48e3b51a7ef396ddbb29a13d1d0ca505575966fd10208d1",
+    "worker_original_path": "E:\\AIData\\orca\\WeKnora\\kh-closeout-audit-3\\docs\\development\\upstream-v091-integration\\closeout-batch-3\\patches\\bfa7f0ed696765791dacc24e8a6e9a21dac0c620.patch",
+    "semantic_review": "COMPLETE_SOURCE_ONLY",
+    "decision": "BETTER_LOCAL"
+  },
+  {
+    "commit": "da4ef68d9d5327dfd236299d882f092943a1a165",
+    "batch": 3,
+    "original_changed_paths": 27,
+    "worker_original_patch_sha256": "c551607c09d03ae6c2b8ae16c0d07948b94ae66be87c983759a7b20a1b9995cb",
+    "canonical_patch_sha256": "c551607c09d03ae6c2b8ae16c0d07948b94ae66be87c983759a7b20a1b9995cb",
+    "worker_original_path": "E:\\AIData\\orca\\WeKnora\\kh-closeout-audit-3\\docs\\development\\upstream-v091-integration\\closeout-batch-3\\patches\\da4ef68d9d5327dfd236299d882f092943a1a165.patch",
+    "semantic_review": "COMPLETE_SOURCE_ONLY",
+    "decision": "REJECT"
+  },
+  {
+    "commit": "967ed097062c61723045ae103b665982728dc572",
+    "batch": 3,
+    "original_changed_paths": 38,
+    "worker_original_patch_sha256": "c60b6454bc7644f9e6f6cc3f1b92330230f9a14c468cf0c2337244f32ace2db2",
+    "canonical_patch_sha256": "c60b6454bc7644f9e6f6cc3f1b92330230f9a14c468cf0c2337244f32ace2db2",
+    "worker_original_path": "E:\\AIData\\orca\\WeKnora\\kh-closeout-audit-3\\docs\\development\\upstream-v091-integration\\closeout-batch-3\\patches\\967ed097062c61723045ae103b665982728dc572.patch",
+    "semantic_review": "COMPLETE_SOURCE_ONLY",
+    "decision": "PARTIAL"
+  }
+]
