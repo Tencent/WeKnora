@@ -172,6 +172,13 @@ test('mapQuestionTicks ignores message offsets and keeps equal gaps', () => {
   assert.equal((ticks[0].yPx + ticks[1].yPx) / 2, 100)
 })
 
+test('mapQuestionTicks retains rail insets at the compression boundary', () => {
+  const items = Array.from({ length: 46 }, (_, i) => ({ id: `message-${i}` }))
+  const ticks = mapQuestionTicks(items, 360)
+  assert.equal(ticks[0].yPx, QUESTION_TICK_INSET_PX)
+  assert.equal(ticks.at(-1)?.yPx, 360 - QUESTION_TICK_INSET_PX)
+})
+
 test('mapQuestionTicks still fits many ticks inside a short rail', () => {
   const ticks = mapQuestionTicks(
     [
