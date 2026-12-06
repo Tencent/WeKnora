@@ -1,0 +1,51 @@
+[
+  {
+    "commit": "db8e7611be7614e9cf625bea3146ab16a73d58bb",
+    "original_patch_sha256": "d2c31008bd4af7fa206849831f081f5cd24005fe2e064d0f303f1906e3f2d9b9",
+    "changed_paths": 61,
+    "completed": true,
+    "reviewed_functions": [
+      "checkAgentKBScopeShareable",
+      "canShareAnyKB",
+      "canManageShare",
+      "kbWritableIDs",
+      "withoutWikiWriteTools",
+      "requireKeyCoversEndpoint",
+      "kbSettingsAccess",
+      "kbStorageBindingChanged",
+      "canUpdateTenantModels",
+      "resolveAgent",
+      "sessionTenantInfoContext",
+      "resolveBuiltinWikiFixerTenantScope",
+      "MarshalJSON",
+      "resolveChatModelForOwner",
+      "ShareAgent",
+      "checkSharedAgentKBScope"
+    ]
+  },
+  {
+    "commit": "182f67bd86c08840c91670f38290903c42d8348f",
+    "original_patch_sha256": "09735747ca1987acbe7384bfc5d9e57ad1625f4b6e55729662afc4f5b804504f",
+    "changed_paths": 34,
+    "completed": true,
+    "reviewed_functions": [
+      "ParseWikiSourceRef",
+      "FormatWikiSourceRef",
+      "WikiSourceRefMatchesKnowledge",
+      "resolveWikiSourceDocuments",
+      "wikiSourceRefs",
+      "wikiSourceKnowledgeIDs",
+      "wikiKnowledgeBasesForSourceDocuments",
+      "validateDataAnalysisSQL",
+      "executeSingleQuery",
+      "runDataAnalysis",
+      "parseDataAnalysisPlan",
+      "LeakedIdentifiers",
+      "appendLeak",
+      "knowsDurable",
+      "SummarizeLeaks",
+      "removeSourceRef",
+      "pagePassesWikiScope"
+    ]
+  }
+]

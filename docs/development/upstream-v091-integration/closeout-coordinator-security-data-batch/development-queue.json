@@ -1,0 +1,20 @@
+[
+  {
+    "id": "COORD-SHARED-SKILL-SECRET-ISOLATION",
+    "priority": "high",
+    "gap": "Assess enterprise policy for sharing agents with source-workspace skill environment secrets. Keep existing permissions and warnings; require explicit scoped secret isolation or restrict broad sharing rather than treating the warning as isolation. This is independent of the already-deployed manual Wiki proof fix.",
+    "commits": [
+      "db8e7611be7614e9cf625bea3146ab16a73d58bb"
+    ],
+    "runtime": "NOT_RUN"
+  },
+  {
+    "id": "COORD-DATA-ANALYSIS-FINAL-REPAIR-CHAIN",
+    "priority": "high",
+    "gap": "Reconcile with existing development records for f6119ae5f/a8c291c6f/8d895eda9/336f84c3b/aef5191d3/5dd53effa/fea856ee7/60dbbc80b before implementing: token-aware column reconciliation, actual-load tracking, bounded cancellation cleanup/materialization, exact authorized owner storage, Excel sheet/header fidelity, and explicit answer failure state. Reuse existing implementations where present; retain enterprise physical-call accounting and authorization. This record does not authorize reprocessing production documents.",
+    "commits": [
+      "182f67bd86c08840c91670f38290903c42d8348f"
+    ],
+    "runtime": "NOT_RUN"
+  }
+]
