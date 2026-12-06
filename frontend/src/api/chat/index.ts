@@ -1,4 +1,6 @@
 import { get, post, put, del, postChat, getDown, postUpload } from "../../utils/request";
+import { downloadEmbedArtifact, listEmbedMessageArtifacts } from "../embed";
+import { getDefaultProtectedFileAccess } from "../../utils/protectedFileAccess";
 
 export type SessionKind = '' | 'assistant';
 
@@ -165,9 +167,32 @@ export interface ArtifactMeta {
   deleted_at?: string;
 }
 
+// Embed visitors authenticate with a publish token plus a signed session
+// handle instead of a WeKnora Bearer token. When the app registered that
+// plane, artifact traffic must stay on the channel-scoped routes.
+function embedArtifactContext() {
+  const access = getDefaultProtectedFileAccess();
+  if (access.mode !== "embed") return null;
+  if (!access.channelId || !access.token || !access.sessionId || !access.sessionSig) {
+    return null;
+  }
+  return access;
+}
+
 // listMessageArtifacts returns the artifacts attached to a single assistant
 // message. Used by the drawer opened from the message action toolbar.
 export async function listMessageArtifacts(session_id: string, message_id: string) {
+  const embed = embedArtifactContext();
+  if (embed) {
+    return listEmbedMessageArtifacts(
+      embed.channelId,
+      embed.token,
+      embed.sessionId as string,
+      embed.sessionSig as string,
+      embed.visitorId || "",
+      message_id,
+    );
+  }
   return get(
     `/api/v1/sessions/${session_id}/messages/${message_id}/artifacts`,
   );
@@ -190,6 +215,18 @@ export async function downloadArtifact(
   message_id: string,
   index: number,
 ): Promise<Blob> {
+  const embed = embedArtifactContext();
+  if (embed) {
+    return downloadEmbedArtifact(
+      embed.channelId,
+      embed.token,
+      embed.sessionId as string,
+      embed.sessionSig as string,
+      embed.visitorId || "",
+      message_id,
+      index,
+    );
+  }
   return getDown(
     `/api/v1/sessions/${session_id}/messages/${message_id}/artifacts/${index}/download`,
   );
