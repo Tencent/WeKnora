@@ -1,0 +1,8 @@
+{
+  "phase": "PASS_EXACT_RELEASE_BACKUP_GATE",
+  "backup_gate": "VERIFIED_CONFIG_ROLES_ACL_TLS_AUTHENTICATED_DATA_AND_FOUR_IMAGE_ARCHIVE",
+  "config_files": 66,
+  "rollback_archive_bytes": 6679025152,
+  "rollback_archive_sha256": "0170bf0d0fd052d4105adcfe9af4164151123dff0c680df5a7ad916d1394353e",
+  "production_changed": false
+}

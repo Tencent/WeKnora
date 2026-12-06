@@ -1,0 +1,11 @@
+{
+  "phase": "LOCAL_SOURCE_PROBE_NOT_EXECUTED_WINDOWS_CGO_LINK_LIMITATION",
+  "frozen_source": "fefa6157039d22cc9e4eb0e5d3624c2ef07908eb",
+  "probe_source_sha256": "7b75b3ad4cf4e43dd44dbf70cd20f4b08fb5411eb9df42e2db2a739c32831031",
+  "runtime_reader_test": "NOT_RUN",
+  "business_originals_replayed": false,
+  "server_builds": 0,
+  "model_calls": 0,
+  "temporary_workspace_source_removed": true,
+  "errors_retained_privately": true
+}

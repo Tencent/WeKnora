@@ -1,0 +1,95 @@
+{
+  "phase": "ACTUAL_ORIGINAL_TO_CANDIDATE_PARSER_COMPARISON",
+  "source": "fefa6157039d22cc9e4eb0e5d3624c2ef07908eb",
+  "documents": [
+    {
+      "identity_sha256": "2c9c45997856b63c0491311420911f639f3456cf77f43695e5148cb5c119bfb5",
+      "type": "docx",
+      "original_sha256": "1dc422c917d212a558d0fbfa2b861a3088ec07a77e419349fccdf57f1874dcd2",
+      "parser_error": false,
+      "markdown_characters": 7838,
+      "source_blocks": 0,
+      "parsed_segments": 0,
+      "parsed_chunks": 0,
+      "locator_types": [],
+      "nonempty_paragraph_text": {
+        "total": 118,
+        "found_in_markdown": 110,
+        "found_in_visible_markdown_text": 116
+      },
+      "nonempty_cell_text": {
+        "total": 4,
+        "found_in_markdown": 4,
+        "found_in_visible_markdown_text": 4
+      },
+      "business_acceptance": "PARTIAL_PARSER_RPC_ONLY_NO_UPLOAD_DB_WEB_MCP_CHAIN"
+    },
+    {
+      "identity_sha256": "3afdab054c5f8d0728492d0a404b8b973a87961595145b53ae126fa895384b8d",
+      "type": "docx",
+      "original_sha256": "3a779386b1eda34c2df06fa5d554ec457d3fa9ff8ec9e90499b4b3b06b2ddb5d",
+      "parser_error": false,
+      "markdown_characters": 992,
+      "source_blocks": 0,
+      "parsed_segments": 0,
+      "parsed_chunks": 0,
+      "locator_types": [],
+      "nonempty_paragraph_text": {
+        "total": 12,
+        "found_in_markdown": 12,
+        "found_in_visible_markdown_text": 12
+      },
+      "nonempty_cell_text": {
+        "total": 0,
+        "found_in_markdown": 0,
+        "found_in_visible_markdown_text": 0
+      },
+      "business_acceptance": "PARTIAL_PARSER_RPC_ONLY_NO_UPLOAD_DB_WEB_MCP_CHAIN"
+    },
+    {
+      "identity_sha256": "e34854d41b91f71db04cca1c2b0d4d455177490eab60d4c82c9e468f9318e06f",
+      "type": "pdf",
+      "original_sha256": "2340132dff8856b7e534eee29cf274b562452df8199d3ae88209a4227e155ab1",
+      "parser_error": false,
+      "markdown_characters": 11494,
+      "source_blocks": 172,
+      "parsed_segments": 0,
+      "parsed_chunks": 0,
+      "locator_types": [
+        "pdf"
+      ],
+      "native_pages": 10,
+      "pages_with_local_text": 10,
+      "source_lines_at_least_8_nonspace_characters": {
+        "total": 192,
+        "found_in_markdown": 119
+      },
+      "locator_pages_present": 10,
+      "business_acceptance": "PARTIAL_PARSER_RPC_ONLY_NO_UPLOAD_DB_WEB_MCP_CHAIN"
+    },
+    {
+      "identity_sha256": "35452428312cf308590aed965adad04daa3a1d6765e02287edbe0b4bcdeaec0f",
+      "type": "pdf",
+      "original_sha256": "748c9a2b0df17588c4bd911d5be0dc3dfc0ea625105221ef5cdb0621627a3a40",
+      "parser_error": false,
+      "markdown_characters": 27059,
+      "source_blocks": 343,
+      "parsed_segments": 0,
+      "parsed_chunks": 0,
+      "locator_types": [
+        "pdf"
+      ],
+      "native_pages": 37,
+      "pages_with_local_text": 37,
+      "source_lines_at_least_8_nonspace_characters": {
+        "total": 747,
+        "found_in_markdown": 736
+      },
+      "locator_pages_present": 37,
+      "business_acceptance": "PARTIAL_PARSER_RPC_ONLY_NO_UPLOAD_DB_WEB_MCP_CHAIN"
+    }
+  ],
+  "model_calls": 0,
+  "raw_content_output": false,
+  "overall": "PARTIAL_REAL_BUSINESS_CHAIN_NOT_COMPLETE"
+}

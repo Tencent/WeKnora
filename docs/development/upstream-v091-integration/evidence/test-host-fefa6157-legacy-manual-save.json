@@ -1,0 +1,12 @@
+{
+  "phase": "PASS_EXPLICIT_LEGACY_MANUAL_EDIT_ATTESTED",
+  "source": "fefa6157039d22cc9e4eb0e5d3624c2ef07908eb",
+  "model_calls_requested": 0,
+  "history_deleted": false,
+  "before_version": 1,
+  "after_version": 2,
+  "previous_version_preserved": true,
+  "pages_returned": 1,
+  "protected_values_preserved": true,
+  "utc": "2026-12-06T12:03:20.871658+00:00"
+}

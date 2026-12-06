@@ -1,0 +1,27 @@
+{
+  "phase": "PRODUCTION_DEPLOYED_CORE_RUNTIME_WEB_API_CODEX_ACCEPTED",
+  "source": "fefa6157039d22cc9e4eb0e5d3624c2ef07908eb",
+  "schema": {
+    "version": 3061,
+    "dirty": false
+  },
+  "utc": "2026-12-06T13:34:42.820444+00:00",
+  "components": [
+    "app",
+    "frontend",
+    "docreader",
+    "mcp"
+  ],
+  "queue_pauses_resumed": 13,
+  "database_downgraded": false,
+  "rollback_images_preserved": true,
+  "sso": "ACTUAL_PRODUCTION_SID_REDIRECT_PASSED_USER_LOGIN_CALLBACK_PENDING",
+  "business_fidelity": "PARTIAL",
+  "answer_quality_ab": "PARTIAL_SOURCE_DERIVED_NINE_BM25_ONLY",
+  "source_reviews": {
+    "reviewed": 1152,
+    "total": 1242,
+    "pending": 90,
+    "workers": "PROVIDER_USAGE_LIMIT_UNTIL_2026-12-06T16:51:41Z"
+  }
+}

@@ -1,0 +1,164 @@
+{
+  "isolated-data-constraint-restore-validation.json": {
+    "phase": "PASS_AUTHENTICATED_ISOLATED_DATA_AND_CONSTRAINT_RESTORE",
+    "database": "knowhub_closeout_recovery_3055_20261206",
+    "database_schema": {
+      "version": 3055,
+      "dirty": false
+    },
+    "aes_gcm_authentication": "PASS",
+    "full_database_restore": "INCOMPLETE_SEARCH_INDEXES_EXPLICITLY_DEFERRED",
+    "data_and_integrity_constraints": "PASS",
+    "deferred_nonunique_search_indexes": 15,
+    "original_pg_restore_exit_code": 1,
+    "postdata_recovery_exit_code": 0,
+    "original_failure_and_timeout_retained": true,
+    "business_data_imports": 1,
+    "counts": {
+      "users": 225,
+      "knowledge_bases": 196,
+      "knowledges": 10424,
+      "chunks": 7153288
+    },
+    "postdata_sql_sha256": "fdb633cf3a3abf47c0588416e3a77121001779261717a253ef0fb3622f9a884c",
+    "plaintext_sha256": "cf4ed7d51ff599122bb29834287fa6b6ae5ba77995aefcd0d1a1a2a1475e1794",
+    "encrypted_sha256": "3251d3f7d283c2c33dd6810304a5e5605873f797e4adf0d9e5608c7f1a3397ad",
+    "production_changed": false
+  },
+  "postdata-recovery-v4-status.json": {
+    "phase": "PASS_SINGLE_DATA_IMPORT_ALL_INTEGRITY_POSTDATA_RECOVERED",
+    "pid": 1994126,
+    "production_changed": false,
+    "business_data_reimported": false,
+    "whole_environment_created": false,
+    "admission": {
+      "status": "ADMITTED",
+      "action": "start",
+      "snapshot": {
+        "observed_utc": "2026-12-06T12:40:19.506716+00:00",
+        "available_memory": 21813227520,
+        "swap_total": 8589930496,
+        "swap_free": 8456761344,
+        "available_disk": 307137167360,
+        "cpu_count": 16,
+        "load1": 1.21,
+        "io_full_avg10": 0.29,
+        "memory_full_avg10": 0.0,
+        "docker_available": true,
+        "memory_limit": true,
+        "swap_limit": true,
+        "active_task_containers": 0
+      },
+      "planned_disk_bytes": 8589934592,
+      "peak_memory_bytes": 2147483648
+    },
+    "counts_before": {
+      "users": 225,
+      "knowledge_bases": 196,
+      "knowledges": 10424,
+      "chunks": 7153288
+    },
+    "prior_completed_indexes_verified": 1,
+    "tail_sha256": "edb16f71d22e515f50e1d7dd83df096925aad90068cac6dc855b247c32a4b54d",
+    "failed_index": "embeddings_embedding_idx_1024",
+    "parallel_maintenance_workers": 0,
+    "deferred_nonunique_search_indexes": 15,
+    "full_search_index_restore": "INCOMPLETE_NOT_CLAIMED",
+    "counts_after": {
+      "users": 225,
+      "knowledge_bases": 196,
+      "knowledges": 10424,
+      "chunks": 7153288
+    },
+    "result": {
+      "schema": 3055,
+      "dirty": false,
+      "failed_index_present": false,
+      "invalid_public_indexes": 0
+    },
+    "original_pg_restore_exit_code": 1,
+    "postdata_recovery_exit_code": 0,
+    "finished_utc": "2026-12-06T12:51:05.944722+00:00"
+  },
+  "restored-database-migration-v5-status.json": {
+    "phase": "PASS_BACKUP_DATA_CONSTRAINT_RESTORE_AND_3055_TO_3061_MIGRATION",
+    "source": "fefa6157039d22cc9e4eb0e5d3624c2ef07908eb",
+    "production_changed": false,
+    "app_connected": false,
+    "pid": 1994126,
+    "started_utc": "2026-12-06T12:51:05.953067+00:00",
+    "admission": {
+      "status": "ADMITTED",
+      "action": "start",
+      "snapshot": {
+        "observed_utc": "2026-12-06T12:51:26.329770+00:00",
+        "available_memory": 21807157248,
+        "swap_total": 8589930496,
+        "swap_free": 8455450624,
+        "available_disk": 304843456512,
+        "cpu_count": 16,
+        "load1": 1.33,
+        "io_full_avg10": 4.99,
+        "memory_full_avg10": 0.02,
+        "docker_available": true,
+        "memory_limit": true,
+        "swap_limit": true,
+        "active_task_containers": 0
+      },
+      "planned_disk_bytes": 8589934592,
+      "peak_memory_bytes": 2147483648
+    },
+    "deferred_nonunique_search_indexes": 15,
+    "full_search_index_restore": "INCOMPLETE_NOT_CLAIMED",
+    "counts_before": {
+      "users": 225,
+      "knowledge_bases": 196,
+      "knowledges": 10424,
+      "chunks": 7153288
+    },
+    "migrations": [
+      {
+        "version": 3056,
+        "sha256": "1bdf448394dfffccd9981990d0df2c61cdf51cd49b22199b666992832f66412b",
+        "status": "PASS"
+      },
+      {
+        "version": 3057,
+        "sha256": "61e8477b636c3720aef2a05f57423707a5349c3bdb47b89c5b64f8366086e109",
+        "status": "PASS"
+      },
+      {
+        "version": 3058,
+        "sha256": "8b8610a9ac185cc27ebcf41b7c499e003b8e974bbad1eeb498de5be8293f6a58",
+        "status": "PASS"
+      },
+      {
+        "version": 3059,
+        "sha256": "8d393eeea781b791bc3003cc7460c9dfdf05549123fd03d1ee201ce120e397f4",
+        "status": "PASS"
+      },
+      {
+        "version": 3060,
+        "sha256": "b62c1c9e4f547872b30fdb3fda73cc47ae1d6549e16d3a72202144a334e2e667",
+        "status": "PASS"
+      },
+      {
+        "version": 3061,
+        "sha256": "2a93fd27a2db99d41ca95cbdb42974fb6105667519870cf8d235571b1bbef3b4",
+        "status": "PASS"
+      }
+    ],
+    "counts_after": {
+      "users": 225,
+      "knowledge_bases": 196,
+      "knowledges": 10424,
+      "chunks": 7153288
+    },
+    "schema": {
+      "version": 3061,
+      "dirty": false
+    },
+    "retained_schema_rollback": "BOUNDED_OLD_BINARY_SYNTHETIC_SCHEMA_SMOKE_SEPARATELY_PASSED;NO_DOWN_MIGRATION",
+    "finished_utc": "2026-12-06T12:52:19.926901+00:00"
+  }
+}

@@ -1,0 +1,46 @@
+{
+  "source": "fefa6157039d22cc9e4eb0e5d3624c2ef07908eb",
+  "schema": "3061",
+  "source_proof": "ACTUAL_FOUR_RUNTIME_IMAGES_AND_COMPLETED_MIGRATION_JOURNAL",
+  "utc": "2026-12-06T13:30:18.556351+00:00",
+  "checks": [
+    {
+      "path": "/api/v1/system/info",
+      "tenantless_http": 409,
+      "code": "TENANT_REQUIRED"
+    },
+    {
+      "path": "/api/v1/auth/me",
+      "authenticated_http": 200
+    },
+    {
+      "path": "/api/v1/portal/stages",
+      "authenticated_http": 200
+    },
+    {
+      "path": "/api/v1/portal/my-spaces",
+      "authenticated_http": 200
+    },
+    {
+      "path": "/api/v1/portal/spaces",
+      "authenticated_http": 200
+    },
+    {
+      "path": "/api/v1/portal/my-spaces",
+      "anonymous_http": 401
+    },
+    {
+      "path": "/api/v1/auth/oidc/config",
+      "http": 200,
+      "enabled": true
+    },
+    {
+      "path": "/api/v1/knowledge-bases",
+      "tenantless_http": 409,
+      "code": "TENANT_REQUIRED"
+    }
+  ],
+  "sso_full_login": "NOT_RUN_LOCAL_QA_ONLY",
+  "production_mutations": false,
+  "phase": "PASS_ACTUAL_RUNTIME_AND_TENANTLESS_API_PORTAL_BOUNDARIES"
+}

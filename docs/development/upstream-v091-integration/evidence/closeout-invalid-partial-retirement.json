@@ -1,0 +1,11 @@
+{
+  "phase": "VERIFIED_INVALID_TASK_PARTIAL_RETIRED",
+  "invalid_reason": "pg_restore full stream failed after dump timeout; never a usable backup",
+  "bytes": 29552574464,
+  "sha256": "d79727cf5739dc990eaa6e1f9892eee3d77da260eb8d19bbf176e7c73b6c98cb",
+  "valid_backups_removed": false,
+  "rollback_images_removed": false,
+  "mysql_operations": false,
+  "replacement": "full encrypted offhost dump independently authenticated and pg_restore parsed",
+  "utc": "2026-12-06T12:05:45.668459+00:00"
+}

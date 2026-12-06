@@ -1,0 +1,10 @@
+{
+  "candidate_sha": "fefa6157039d22cc9e4eb0e5d3624c2ef07908eb",
+  "frozen_utc": "2026-12-06T07:50:20.494876+00:00",
+  "source_main_commit": true,
+  "necessary_fix_pr": 532,
+  "previous_base": "bb8431d9c906371b325e2e71038877036375663b",
+  "production_released": false,
+  "only_necessary_release_fixes_may_change_candidate": true,
+  "independent_audit_not_blocking": true
+}

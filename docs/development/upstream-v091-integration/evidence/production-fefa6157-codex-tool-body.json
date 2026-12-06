@@ -1,0 +1,8 @@
+{
+  "phase": "PASS_ACTUAL_PRODUCTION_CODEX_TOOL_BODY",
+  "source": "fefa6157039d22cc9e4eb0e5d3624c2ef07908eb",
+  "tool": "list_knowledge_bases",
+  "nonempty_records": 82,
+  "tool_is_error": false,
+  "raw_content_output": false
+}

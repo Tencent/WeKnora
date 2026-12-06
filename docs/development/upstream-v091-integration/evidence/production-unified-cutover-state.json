@@ -1,0 +1,14 @@
+{
+  "drain-and-cutover-controller-status.json": {
+    "phase": "WAITING_FOR_EXISTING_TASKS_TO_DRAIN",
+    "pid": 747581,
+    "source": "fefa6157039d22cc9e4eb0e5d3624c2ef07908eb",
+    "tasks_cancelled": false,
+    "tasks_deleted": false,
+    "models_replayed": false,
+    "started_utc": "2026-12-06T12:58:05.738497+00:00",
+    "active_tasks": 4,
+    "recent_unfinished_physical_calls": 8,
+    "observed_utc": "2026-12-06T13:01:58.860540+00:00"
+  }
+}

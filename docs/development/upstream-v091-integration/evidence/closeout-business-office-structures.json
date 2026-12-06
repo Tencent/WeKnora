@@ -1,0 +1,61 @@
+{
+  "status": "LOCAL_ORIGINAL_STRUCTURE_INVENTORY",
+  "files": [
+    {
+      "type": "docx",
+      "identity_sha256": "2c9c45997856b63c0491311420911f639f3456cf77f43695e5148cb5c119bfb5",
+      "bytes": 37678,
+      "sha256": "1dc422c917d212a558d0fbfa2b861a3088ec07a77e419349fccdf57f1874dcd2",
+      "paragraphs": 146,
+      "tables": 1,
+      "nested_tables": 0,
+      "table_rows": 6,
+      "table_cells": 24,
+      "image_files": 0,
+      "heading_paragraphs": 0,
+      "source_text_nodes": 541,
+      "source_text_sha256": "d6a3e7948f7362266b3c877c4555095500ce19d26bb22de992b94a52ad66c83f"
+    },
+    {
+      "type": "docx",
+      "identity_sha256": "3afdab054c5f8d0728492d0a404b8b973a87961595145b53ae126fa895384b8d",
+      "bytes": 16346,
+      "sha256": "3a779386b1eda34c2df06fa5d554ec457d3fa9ff8ec9e90499b4b3b06b2ddb5d",
+      "paragraphs": 13,
+      "tables": 0,
+      "nested_tables": 0,
+      "table_rows": 0,
+      "table_cells": 0,
+      "image_files": 0,
+      "heading_paragraphs": 0,
+      "source_text_nodes": 125,
+      "source_text_sha256": "826d41cc119283212e6ffad7c4940a9c30f646ff58f13f29f789477845f97f49"
+    },
+    {
+      "type": "pdf",
+      "identity_sha256": "e34854d41b91f71db04cca1c2b0d4d455177490eab60d4c82c9e468f9318e06f",
+      "bytes": 1257539,
+      "sha256": "2340132dff8856b7e534eee29cf274b562452df8199d3ae88209a4227e155ab1",
+      "local_pdf_reader": "PyPDF2",
+      "pages": 10,
+      "pages_with_text": 10,
+      "text_characters": 7781,
+      "source_text_sha256": "51857c781d75be98ccf4f754456df90e6904057f5a4d460b821b1ff7d62f151b"
+    },
+    {
+      "type": "pdf",
+      "identity_sha256": "35452428312cf308590aed965adad04daa3a1d6765e02287edbe0b4bcdeaec0f",
+      "bytes": 1284669,
+      "sha256": "748c9a2b0df17588c4bd911d5be0dc3dfc0ea625105221ef5cdb0621627a3a40",
+      "local_pdf_reader": "PyPDF2",
+      "pages": 37,
+      "pages_with_text": 37,
+      "text_characters": 27609,
+      "source_text_sha256": "9e2073c286c82d64cc62475116d9bcf354c6f3565995296016fff7e6156796d0"
+    }
+  ],
+  "business_fidelity": "NOT_YET_ACCEPTED",
+  "test_server_calls": 0,
+  "model_calls": 0,
+  "raw_content_output": false
+}

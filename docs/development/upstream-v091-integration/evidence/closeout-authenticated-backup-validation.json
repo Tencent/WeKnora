@@ -1,0 +1,16 @@
+{
+  "phase": "PASS_AUTHENTICATED_FULL_ARCHIVE_PARSED",
+  "pid": 1899511,
+  "database_restore": false,
+  "new_containers": false,
+  "services_changed": false,
+  "plaintext_written_to_disk": false,
+  "started_utc": "2026-12-06T10:46:46.991629+00:00",
+  "plaintext_bytes_checked": 33930389091,
+  "aes_gcm_authentication": "PASS",
+  "archive_parser_exit_code": 0,
+  "plaintext_sha256": "cf4ed7d51ff599122bb29834287fa6b6ae5ba77995aefcd0d1a1a2a1475e1794",
+  "encrypted_sha256": "3251d3f7d283c2c33dd6810304a5e5605873f797e4adf0d9e5608c7f1a3397ad",
+  "full_database_restore": "NOT_RUN",
+  "finished_utc": "2026-12-06T10:56:15.585618+00:00"
+}

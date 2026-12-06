@@ -1,0 +1,30 @@
+{
+  "phase": "encrypted_backup_received_source_digest_match",
+  "production_services_changed": false,
+  "production_database_mutations": false,
+  "new_containers": false,
+  "target_is_encrypted_backup_not_knowledge_import": true,
+  "key_storage": "CURRENT_USER_DPAPI",
+  "target_private_path": "/mnt/sata0/knowhub-feishu-v2-builds/upstream-v091-production-backup-20261206/production3055.pgdump.aesgcm",
+  "started_utc": "2026-12-06T08:38:03.085444+00:00",
+  "encrypted_bytes_received": 33930389127,
+  "last_progress_utc": "2026-12-06T09:27:41.987803+00:00",
+  "source_receipt": {
+    "phase": "encrypted_source_stream_complete",
+    "source": "dfcc585b0a3f647f958bc27b9ae4cc29322bb1de",
+    "services_changed": false,
+    "started_utc": "2026-12-06T08:38:04.979673+00:00",
+    "plaintext_bytes": 33930389091,
+    "encrypted_bytes": 33930389127,
+    "plaintext_sha256": "cf4ed7d51ff599122bb29834287fa6b6ae5ba77995aefcd0d1a1a2a1475e1794",
+    "encrypted_sha256": "3251d3f7d283c2c33dd6810304a5e5605873f797e4adf0d9e5608c7f1a3397ad",
+    "schema_after": {
+      "schema": 3055,
+      "dirty": false
+    },
+    "finished_utc": "2026-12-06T09:27:57.204564+00:00"
+  },
+  "encrypted_sha256": "3251d3f7d283c2c33dd6810304a5e5605873f797e4adf0d9e5608c7f1a3397ad",
+  "authenticated_decryption_and_archive_validation": "NOT_RUN",
+  "finished_utc": "2026-12-06T09:27:57.534272+00:00"
+}

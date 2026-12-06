@@ -1,0 +1,22 @@
+{
+  "phase": "PASS_ACTUAL_PRODUCTION_CODEX_SEARCH_READ_TOOL_BODIES",
+  "source": "fefa6157039d22cc9e4eb0e5d3624c2ef07908eb",
+  "tools": [
+    {
+      "tool": "search_knowledge",
+      "structured_body_parsed": true,
+      "nonempty_record_lists": 3,
+      "largest_record_list": 81,
+      "tool_is_error": false
+    },
+    {
+      "tool": "read_document",
+      "structured_body_parsed": true,
+      "nonempty_record_lists": 1,
+      "largest_record_list": 8,
+      "tool_is_error": false
+    }
+  ],
+  "answer_accuracy": "NOT_EVALUATED",
+  "raw_content_output": false
+}

@@ -1,0 +1,15 @@
+{
+  "source": "fefa6157039d22cc9e4eb0e5d3624c2ef07908eb",
+  "status": "PASS_REAL_MANUAL_WIKI_RENDERING",
+  "utc": "2026-12-06T10:52:19.443953+00:00",
+  "browser": {
+    "edit_control": false,
+    "leading_zero": true,
+    "manual_heading": true,
+    "percentage": true,
+    "private_content_output": false,
+    "table_cells": 6,
+    "wiki_rendered": true
+  },
+  "mutations": false
+}

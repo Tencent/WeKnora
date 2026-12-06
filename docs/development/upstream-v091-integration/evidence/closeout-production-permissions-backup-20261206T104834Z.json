@@ -1,0 +1,17 @@
+{
+  "phase": "permissions_config_backup_complete",
+  "production_services_changed": false,
+  "credentials_output": false,
+  "roles": {
+    "bytes": 1754,
+    "sha256": "61a08d4911b1c906f749cb9e30ed3f9e5f8f8534b220d2ef31e9abf17a5dcb3c"
+  },
+  "schema_with_ownership_and_acl": {
+    "bytes": 1071808,
+    "sha256": "ba6ce180664207a77005d833f10c7c06f5ddc4c3ebd8db2cf5c2074e4b410405"
+  },
+  "mounted_configuration_files": 2,
+  "mounted_configuration_bytes": 5502,
+  "tls_archive_sha256": "21e1671995e5d22cd2d7c39a425160c30b2abde9682c502cba1430d757afb637",
+  "utc": "2026-12-06T10:48:35.525630+00:00"
+}

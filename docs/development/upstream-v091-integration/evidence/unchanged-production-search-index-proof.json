@@ -1,0 +1,9 @@
+{
+  "phase": "PASS_UNCHANGED_PRODUCTION_NONUNIQUE_SEARCH_INDEX_DEFINITIONS",
+  "count": 15,
+  "valid_in_production": true,
+  "unique_indexes_deferred": 0,
+  "definitions_match_authenticated_backup": true,
+  "production_changed": false,
+  "utc": "2026-12-06T12:38:52.516831+00:00"
+}

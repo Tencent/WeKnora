@@ -1,0 +1,133 @@
+{
+  "source": "fefa6157039d22cc9e4eb0e5d3624c2ef07908eb",
+  "phase": "COMPLETE",
+  "checks": [
+    {
+      "method": "GET",
+      "request_path_sha256": "3f1a39bff324bb4fc9022dd97b4e3c4d21b3bb06096beae9babe7cb4e5dbd032",
+      "http": 200,
+      "expected": 200
+    },
+    {
+      "method": "POST",
+      "request_path_sha256": "46a9f78e3bee60abdf01d5426fe8d924b226e62dfc2b42b63f3ba1a59c9746d7",
+      "http": 201,
+      "expected": 201
+    },
+    {
+      "tool": "wiki_search",
+      "page_count": 2,
+      "status": "complete",
+      "is_error": false,
+      "http": null
+    },
+    {
+      "tool": "wiki_read_page",
+      "page_count": 1,
+      "status": "complete",
+      "is_error": false,
+      "http": null
+    },
+    {
+      "tool": "wiki_read_page",
+      "page_count": 0,
+      "status": null,
+      "is_error": false,
+      "http": 403
+    },
+    {
+      "method": "POST",
+      "request_path_sha256": "14406baf70e1a5dd99897176ad592185ec8be57c0242192a997025c937b60ff9",
+      "http": 201,
+      "expected": 201
+    },
+    {
+      "tool": "wiki_read_page",
+      "page_count": 1,
+      "status": "complete",
+      "is_error": false,
+      "http": null
+    },
+    {
+      "method": "DELETE",
+      "request_path_sha256": "dee8ece27cb605560d0248dae4eb822fb388f180333f786ccb65e423206b9015",
+      "http": 204,
+      "expected": 204
+    },
+    {
+      "tool": "wiki_read_page",
+      "page_count": 0,
+      "status": null,
+      "is_error": true,
+      "http": null
+    },
+    {
+      "method": "PATCH",
+      "request_path_sha256": "2f856ae6d3940b6a61708db8a6a01840644563c42577ebdaa6750f8164562870",
+      "http": 200,
+      "expected": 200
+    },
+    {
+      "tool": "wiki_read_page",
+      "page_count": 0,
+      "status": null,
+      "is_error": false,
+      "http": 403
+    },
+    {
+      "tool": "wiki_search",
+      "page_count": 0,
+      "status": null,
+      "is_error": false,
+      "http": 403
+    },
+    {
+      "method": "DELETE",
+      "request_path_sha256": "2f856ae6d3940b6a61708db8a6a01840644563c42577ebdaa6750f8164562870",
+      "http": 200,
+      "expected": 200
+    },
+    {
+      "tool": "wiki_read_page",
+      "page_count": 0,
+      "status": null,
+      "is_error": false,
+      "http": 401
+    },
+    {
+      "method": "GET",
+      "request_path_sha256": "a008eb0dae003f19c32e33b0be0fea42320b13d8a80c7a21f024a5f6b1e8dbda",
+      "http": 200,
+      "expected": 200
+    },
+    {
+      "method": "GET",
+      "request_path_sha256": "b2e90129ec0a28a616c80692b5e3c32eddb897ef9b053539657b64b282a9ecb3",
+      "http": 200,
+      "expected": 200
+    },
+    {
+      "method": "GET",
+      "request_path_sha256": "682df40b369bfd3604cc45acfdbde391a805638873477b2e2ced6703921e6925",
+      "http": 200,
+      "expected": 200
+    }
+  ],
+  "model_calls_requested": 0,
+  "existing_keys_changed": false,
+  "production_changed": false,
+  "search_and_manual_read": "PASS",
+  "out_of_scope_kb": "PASS_DENIED",
+  "soft_deleted_page": "PASS_DENIED",
+  "live_scope_withdrawal": "PASS_DENIED_EXISTING_SESSION",
+  "revoked_key": "PASS_DENIED",
+  "status": "PASS_BOUNDED_REAL_HTTP_MCP_AUTHORITY",
+  "manual_history_versions_preserved": [
+    1,
+    2,
+    3
+  ],
+  "cross_tenant_membership_withdrawal": "NOT_RUN",
+  "generated_source_revocation": "CI_ONLY_NOT_LIVE",
+  "utc": "2026-12-06T10:50:12.316631+00:00"
+}

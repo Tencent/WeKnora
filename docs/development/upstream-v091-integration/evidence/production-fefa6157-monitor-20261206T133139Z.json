@@ -1,0 +1,497 @@
+{
+  "phase": "READ_ONLY_FROZEN_PRODUCTION_POST_RELEASE_MONITOR",
+  "source": "fefa6157039d22cc9e4eb0e5d3624c2ef07908eb",
+  "utc": "2026-12-06T13:31:37.441514+00:00",
+  "redis": {
+    "address_configured": true,
+    "db": 0,
+    "username_configured": false,
+    "password_configured": true,
+    "tls": false,
+    "tls_server_name_configured": false,
+    "tls_insecure_skip_verify": false,
+    "status": "OBSERVED",
+    "fixed_queues": {
+      "default": {
+        "active": 0,
+        "pending": 0,
+        "scheduled": 0,
+        "retry": 0
+      },
+      "chat_attachment": {
+        "active": 0,
+        "pending": 0,
+        "scheduled": 0,
+        "retry": 0
+      },
+      "postprocess": {
+        "active": 0,
+        "pending": 0,
+        "scheduled": 0,
+        "retry": 0
+      },
+      "summary": {
+        "active": 0,
+        "pending": 0,
+        "scheduled": 0,
+        "retry": 0
+      },
+      "multimodal": {
+        "active": 0,
+        "pending": 0,
+        "scheduled": 0,
+        "retry": 0
+      },
+      "graph": {
+        "active": 0,
+        "pending": 0,
+        "scheduled": 0,
+        "retry": 0
+      },
+      "question": {
+        "active": 0,
+        "pending": 0,
+        "scheduled": 0,
+        "retry": 0
+      },
+      "sync": {
+        "active": 0,
+        "pending": 0,
+        "scheduled": 0,
+        "retry": 0
+      },
+      "general_sync": {
+        "active": 0,
+        "pending": 0,
+        "scheduled": 0,
+        "retry": 0
+      },
+      "approved_sync": {
+        "active": 0,
+        "pending": 0,
+        "scheduled": 0,
+        "retry": 7
+      },
+      "low": {
+        "active": 0,
+        "pending": 0,
+        "scheduled": 0,
+        "retry": 0
+      },
+      "wiki": {
+        "active": 4,
+        "pending": 3,
+        "scheduled": 1,
+        "retry": 1
+      },
+      "memory": {
+        "active": 0,
+        "pending": 0,
+        "scheduled": 0,
+        "retry": 0
+      }
+    },
+    "extra_queue_count": 0,
+    "extra_queue_counts": [],
+    "total": {
+      "active": 4,
+      "pending": 3,
+      "scheduled": 1,
+      "retry": 8
+    },
+    "coverage": "fixed13 plus bounded queue-name catalog; no task payload reads"
+  },
+  "postgres": {
+    "status": "OBSERVED_WITH_PER_QUERY_STATUS",
+    "transport": "existing PG container Unix socket only",
+    "queries": {
+      "physical_calls": {
+        "status": "OBSERVED",
+        "aggregate": [
+          {
+            "outcome": "http_error",
+            "unfinished": false,
+            "body_complete": true,
+            "usage_incomplete": true,
+            "calls": 20455
+          },
+          {
+            "outcome": "http_success",
+            "unfinished": false,
+            "body_complete": true,
+            "usage_incomplete": false,
+            "calls": 478160
+          },
+          {
+            "outcome": "outcome_unknown",
+            "unfinished": true,
+            "body_complete": false,
+            "usage_incomplete": true,
+            "calls": 6
+          },
+          {
+            "outcome": "transport_failed",
+            "unfinished": false,
+            "body_complete": false,
+            "usage_incomplete": true,
+            "calls": 372
+          }
+        ]
+      },
+      "task_pending_ops": {
+        "status": "OBSERVED",
+        "aggregate": [
+          {
+            "task_type": "OTHER",
+            "scope": "OTHER",
+            "pending": 904,
+            "claimed": 0
+          },
+          {
+            "task_type": "OTHER",
+            "scope": "OTHER",
+            "pending": 1,
+            "claimed": 0
+          },
+          {
+            "task_type": "OTHER",
+            "scope": "OTHER",
+            "pending": 29,
+            "claimed": 0
+          },
+          {
+            "task_type": "OTHER",
+            "scope": "OTHER",
+            "pending": 2,
+            "claimed": 0
+          },
+          {
+            "task_type": "OTHER",
+            "scope": "OTHER",
+            "pending": 23,
+            "claimed": 0
+          },
+          {
+            "task_type": "OTHER",
+            "scope": "OTHER",
+            "pending": 6,
+            "claimed": 0
+          },
+          {
+            "task_type": "OTHER",
+            "scope": "OTHER",
+            "pending": 2,
+            "claimed": 0
+          },
+          {
+            "task_type": "OTHER",
+            "scope": "OTHER",
+            "pending": 321,
+            "claimed": 0
+          },
+          {
+            "task_type": "OTHER",
+            "scope": "OTHER",
+            "pending": 3,
+            "claimed": 0
+          },
+          {
+            "task_type": "OTHER",
+            "scope": "OTHER",
+            "pending": 41,
+            "claimed": 0
+          },
+          {
+            "task_type": "OTHER",
+            "scope": "OTHER",
+            "pending": 8,
+            "claimed": 0
+          },
+          {
+            "task_type": "OTHER",
+            "scope": "OTHER",
+            "pending": 851,
+            "claimed": 0
+          },
+          {
+            "task_type": "OTHER",
+            "scope": "knowledge_base",
+            "pending": 1418,
+            "claimed": 0
+          },
+          {
+            "task_type": "OTHER",
+            "scope": "OTHER",
+            "pending": 1220,
+            "claimed": 0
+          },
+          {
+            "task_type": "OTHER",
+            "scope": "OTHER",
+            "pending": 1,
+            "claimed": 0
+          },
+          {
+            "task_type": "OTHER",
+            "scope": "OTHER",
+            "pending": 125,
+            "claimed": 0
+          },
+          {
+            "task_type": "wiki:ingest",
+            "scope": "knowledge_base",
+            "pending": 1225,
+            "claimed": 18
+          },
+          {
+            "task_type": "wiki:ingest",
+            "scope": "OTHER",
+            "pending": 29,
+            "claimed": 0
+          },
+          {
+            "task_type": "wiki:ingest",
+            "scope": "OTHER",
+            "pending": 1981,
+            "claimed": 0
+          },
+          {
+            "task_type": "wiki:ingest",
+            "scope": "OTHER",
+            "pending": 1,
+            "claimed": 0
+          },
+          {
+            "task_type": "OTHER",
+            "scope": "OTHER",
+            "pending": 12,
+            "claimed": 0
+          },
+          {
+            "task_type": "OTHER",
+            "scope": "OTHER",
+            "pending": 2,
+            "claimed": 0
+          },
+          {
+            "task_type": "OTHER",
+            "scope": "OTHER",
+            "pending": 6,
+            "claimed": 0
+          },
+          {
+            "task_type": "OTHER",
+            "scope": "OTHER",
+            "pending": 20,
+            "claimed": 0
+          },
+          {
+            "task_type": "OTHER",
+            "scope": "OTHER",
+            "pending": 38,
+            "claimed": 0
+          }
+        ]
+      },
+      "wiki_generation_checkpoints": {
+        "status": "OBSERVED",
+        "aggregate": [
+          {
+            "state": "failed",
+            "checkpoints": 1217
+          },
+          {
+            "state": "generated",
+            "checkpoints": 76
+          },
+          {
+            "state": "generating",
+            "checkpoints": 140
+          },
+          {
+            "state": "OTHER",
+            "checkpoints": 236091
+          },
+          {
+            "state": "persistence_pending",
+            "checkpoints": 16
+          }
+        ]
+      },
+      "feishu_personal_attempts": {
+        "status": "OBSERVED",
+        "aggregate": [
+          {
+            "status": "OTHER",
+            "attempts": 121,
+            "live_leases": 0,
+            "owned": 0
+          },
+          {
+            "status": "OTHER",
+            "attempts": 5,
+            "live_leases": 0,
+            "owned": 0
+          },
+          {
+            "status": "OTHER",
+            "attempts": 64,
+            "live_leases": 0,
+            "owned": 0
+          },
+          {
+            "status": "OTHER",
+            "attempts": 307,
+            "live_leases": 0,
+            "owned": 0
+          },
+          {
+            "status": "processing",
+            "attempts": 1,
+            "live_leases": 0,
+            "owned": 1
+          }
+        ]
+      },
+      "sync_logs": {
+        "status": "OBSERVED",
+        "aggregate": [
+          {
+            "status": "canceled",
+            "execution_claimed": false,
+            "logs": 979
+          },
+          {
+            "status": "failed",
+            "execution_claimed": false,
+            "logs": 1485
+          },
+          {
+            "status": "OTHER",
+            "execution_claimed": false,
+            "logs": 905
+          },
+          {
+            "status": "running",
+            "execution_claimed": false,
+            "logs": 7
+          },
+          {
+            "status": "success",
+            "execution_claimed": false,
+            "logs": 21094
+          }
+        ]
+      },
+      "wiki_claims": {
+        "status": "OBSERVED",
+        "aggregate": [
+          {
+            "fresh_claims": 18,
+            "stale_claims": 0
+          }
+        ]
+      },
+      "schema_health": {
+        "status": "OBSERVED",
+        "aggregate": [
+          {
+            "version": 3061,
+            "dirty": false
+          }
+        ]
+      },
+      "recent_sync": {
+        "status": "OBSERVED",
+        "aggregate": [
+          {
+            "status": "running",
+            "count": 7
+          },
+          {
+            "status": "success",
+            "count": 2
+          }
+        ]
+      },
+      "recent_physical": {
+        "status": "OBSERVED",
+        "aggregate": [
+          {
+            "outcome": "outcome_unknown",
+            "count": 7,
+            "unfinished": 7
+          }
+        ]
+      },
+      "recent_knowledge": {
+        "status": "OBSERVED",
+        "aggregate": []
+      },
+      "physical_window": {
+        "status": "OBSERVED",
+        "aggregate": [
+          {
+            "unfinished_total": 7,
+            "unfinished_in_release_window": 7,
+            "started_in_release_window": 7,
+            "completed_in_release_window": 0
+          }
+        ]
+      }
+    }
+  },
+  "services": [
+    {
+      "name": "/WeKnora-frontend",
+      "running": true,
+      "health": null,
+      "restarts": 0,
+      "oom": false
+    },
+    {
+      "name": "/WeKnora-app",
+      "running": true,
+      "health": "healthy",
+      "restarts": 0,
+      "oom": false
+    },
+    {
+      "name": "/WeKnora-mcp",
+      "running": true,
+      "health": null,
+      "restarts": 0,
+      "oom": false
+    },
+    {
+      "name": "/WeKnora-docreader",
+      "running": true,
+      "health": "healthy",
+      "restarts": 0,
+      "oom": false
+    },
+    {
+      "name": "/WeKnora-postgres",
+      "running": true,
+      "health": "healthy",
+      "restarts": 0,
+      "oom": false
+    },
+    {
+      "name": "/WeKnora-redis",
+      "running": true,
+      "health": null,
+      "restarts": 0,
+      "oom": false
+    },
+    {
+      "name": "/WeKnora-neo4j",
+      "running": true,
+      "health": null,
+      "restarts": 0,
+      "oom": false
+    }
+  ],
+  "available_memory": 13775331328,
+  "io_full_avg10": 1.23
+}

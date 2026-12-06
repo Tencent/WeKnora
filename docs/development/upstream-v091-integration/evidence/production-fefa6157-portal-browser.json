@@ -1,0 +1,11 @@
+{
+  "phase": "ACTUAL_PRODUCTION_PORTAL_BROWSER_OBSERVATION",
+  "source": "fefa6157039d22cc9e4eb0e5d3624c2ef07908eb",
+  "browser_result": {
+    "result": "{\"path\":\"/portal\",\"title\":\"CSBU\u7814\u53d1\u77e5\u8bc6\u5e93\",\"map\":true,\"publicKnowledge\":true,\"appMounted\":true}",
+    "origin": "http://10.51.134.114/portal",
+    "browserPageId": "67b8b5eb-4012-45d5-a0bb-6d2927d1e906",
+    "checkedUrl": "http://10.51.134.114/portal"
+  },
+  "sso_full_login": false
+}

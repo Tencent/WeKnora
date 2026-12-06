@@ -1,0 +1,7 @@
+{
+  "phase": "PASS_OWN_PAUSE_TOKEN_JOURNAL_RECONCILED",
+  "own_tokens_verified": 13,
+  "other_operator_pauses_removed": false,
+  "queues_resumed": false,
+  "tasks_deleted": false
+}
