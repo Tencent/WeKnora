@@ -1,0 +1,110 @@
+{
+  "utc": "2026-12-06T10:51:02.928752+00:00",
+  "read_only": true,
+  "services": [
+    {
+      "name": "/WeKnora-frontend",
+      "id": "c6c70204a6bd01b739d90c6a3f1ef56a2ee9ae6bc6d2f1c0fd29f3713df3cba1",
+      "image_id": "sha256:bd5aa2039e2e42d82a91ee86d7b70e2772d35d4df618b3abfa1172da7fdbb663",
+      "revision": "dfcc585b0a3f647f958bc27b9ae4cc29322bb1de",
+      "running": true,
+      "health": null,
+      "oom": false,
+      "restarts": 0,
+      "memory_limit": 0,
+      "memory_swap": 0
+    },
+    {
+      "name": "/WeKnora-app",
+      "id": "18ddf58963d214c9c56118315d36877af9013b1fe40e9172e80ec3fd1cfa83ba",
+      "image_id": "sha256:4df065003e1de16df56c0cd599eac531b4d8dee877378715682f4d982741afa6",
+      "revision": "dfcc585b0a3f647f958bc27b9ae4cc29322bb1de",
+      "running": true,
+      "health": "healthy",
+      "oom": false,
+      "restarts": 0,
+      "memory_limit": 0,
+      "memory_swap": 0
+    },
+    {
+      "name": "/WeKnora-docreader",
+      "id": "6fb0c51c2cb449836f83ec45f3401c455336ace531ea7b1fa178fcd41b73afd7",
+      "image_id": "sha256:bc3fbb6736ec0cc04fb20ac574318879505e4000f2ecaca16d0aad07eaeb9b98",
+      "revision": "6047feab2f09db44eea25425b9138973416d340e",
+      "running": true,
+      "health": "healthy",
+      "oom": false,
+      "restarts": 2,
+      "memory_limit": 0,
+      "memory_swap": 0
+    },
+    {
+      "name": "/WeKnora-postgres",
+      "id": "7416676321c1ab142d3e8d6e0f511de9fcdc1a581e07d7da22a82a8be939165c",
+      "image_id": "sha256:6396bfd53a97f6c1aad50af05aad4a65b06bb7c07602b42a8b33b5d51cf83ab1",
+      "revision": null,
+      "running": true,
+      "health": "healthy",
+      "oom": false,
+      "restarts": 0,
+      "memory_limit": 0,
+      "memory_swap": 0
+    },
+    {
+      "name": "/WeKnora-mcp",
+      "id": "98d539aaea28c070d66a80f5c3503151575894985f8ecf589e43b79287aeba2b",
+      "image_id": "sha256:14de96093a80c84863f73cb273a7982cc99a40989560f7d8432450a831a338b9",
+      "revision": "854f3b956ae3600e12a3ffd2fc40d4fe624ced74",
+      "running": true,
+      "health": null,
+      "oom": false,
+      "restarts": 0,
+      "memory_limit": 0,
+      "memory_swap": 0
+    },
+    {
+      "name": "/WeKnora-redis",
+      "id": "223a2c96d9cebc0e0addd1ecf12e07592194fe0a04c6b812707058e94d09f303",
+      "image_id": "sha256:0d6b984b7dbeae6cab3c9bc4ac774972c823e63ecbc6936377774fc6ca1f1e65",
+      "revision": null,
+      "running": true,
+      "health": null,
+      "oom": false,
+      "restarts": 0,
+      "memory_limit": 0,
+      "memory_swap": 0
+    },
+    {
+      "name": "/WeKnora-neo4j",
+      "id": "ab20e8ae9e236b9f02564610bd10ef58583f41cc605f89f94e7cc72ba2402b74",
+      "image_id": "sha256:cb832bb915967ce41039b502ae429c20aca1b4d174c33645ccb7a08011f25760",
+      "revision": null,
+      "running": true,
+      "health": null,
+      "oom": false,
+      "restarts": 0,
+      "memory_limit": 0,
+      "memory_swap": 0
+    }
+  ],
+  "disk_free": {
+    "/": 13482160128,
+    "/mnt/sata0": 26251419648
+  },
+  "load": [
+    3.94091796875,
+    5.634765625,
+    6.2109375
+  ],
+  "cpu_count": 8,
+  "pressure": {
+    "io": "some avg10=0.16 avg60=0.31 avg300=0.43 total=51991450890\nfull avg10=0.08 avg60=0.11 avg300=0.13 total=44774044321\n",
+    "memory": "some avg10=0.00 avg60=0.00 avg300=0.00 total=2950402216\nfull avg10=0.00 avg60=0.00 avg300=0.00 total=2411663575\n",
+    "cpu": "some avg10=12.45 avg60=11.47 avg300=14.20 total=203466917904\nfull avg10=0.00 avg60=0.00 avg300=0.00 total=0\n"
+  },
+  "schema": {
+    "version": 3055,
+    "dirty": false,
+    "active_queries": 5
+  }
+}

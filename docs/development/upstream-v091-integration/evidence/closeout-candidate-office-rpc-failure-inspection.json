@@ -1,0 +1,12 @@
+{
+  "phase": "READ_ONLY_ORIGINAL_RPC_SERVER_METADATA",
+  "request_markers_seen": [
+    true,
+    true,
+    false,
+    false
+  ],
+  "error_class_counts": {},
+  "models_or_db_changes": 0,
+  "raw_logs_output": false
+}

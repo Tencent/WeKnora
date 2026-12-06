@@ -1,0 +1,31 @@
+{
+  "source": "fefa6157039d22cc9e4eb0e5d3624c2ef07908eb",
+  "status": "PASS_REAL_CODEX_TOOL_RESULTS_VALIDATED",
+  "checks": [
+    {
+      "tool": "wiki_search",
+      "status": "completed",
+      "error": null,
+      "result_keys": [
+        "content",
+        "structured_content"
+      ],
+      "is_error": false,
+      "page_count": 2,
+      "table_values": null
+    },
+    {
+      "tool": "wiki_read_page",
+      "status": "completed",
+      "error": null,
+      "result_keys": [
+        "content",
+        "structured_content"
+      ],
+      "is_error": false,
+      "page_count": 1,
+      "table_values": true
+    }
+  ],
+  "raw_content_output": false
+}

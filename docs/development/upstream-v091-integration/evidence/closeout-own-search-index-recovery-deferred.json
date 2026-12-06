@@ -1,0 +1,8 @@
+{
+  "phase": "OWN_UNCOMMITTED_ISOLATED_POSTDATA_TRANSACTION_CANCELLED",
+  "reason": "Separate authenticated data/integrity migration validation from unchanged nonunique search-index rebuild; no full-index restore claim",
+  "business_data_reimported": false,
+  "production_changed": false,
+  "server_killed": false,
+  "utc": "2026-12-06T12:39:09.252261+00:00"
+}

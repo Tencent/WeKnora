@@ -1,0 +1,118 @@
+{
+  "source": "fefa6157039d22cc9e4eb0e5d3624c2ef07908eb",
+  "scope": "NEW_EMPTY_TEST_KB_TWO_MANUAL_PAGES_ONLY",
+  "knowledge_base_id": "a564ee69-ca67-528a-9e29-7b56a21acd5c",
+  "phase": "COMPLETE",
+  "status": "PASS_ACTUAL_MANUAL_WIKI_API",
+  "requests": [
+    {
+      "method": "POST",
+      "path": "/api/v1/knowledge-bases",
+      "http": 201,
+      "expected_http": 201
+    },
+    {
+      "method": "POST",
+      "path": "/api/v1/knowledgebase/a564ee69-ca67-528a-9e29-7b56a21acd5c/wiki/pages",
+      "http": 201,
+      "expected_http": 201
+    },
+    {
+      "method": "POST",
+      "path": "/api/v1/knowledgebase/a564ee69-ca67-528a-9e29-7b56a21acd5c/wiki/pages",
+      "http": 201,
+      "expected_http": 201
+    },
+    {
+      "method": "GET",
+      "path": "/api/v1/knowledgebase/a564ee69-ca67-528a-9e29-7b56a21acd5c/wiki/pages/concept/controlled-release-target",
+      "http": 200,
+      "expected_http": 200
+    },
+    {
+      "method": "PUT",
+      "path": "/api/v1/knowledgebase/a564ee69-ca67-528a-9e29-7b56a21acd5c/wiki/pages/concept/controlled-release-source",
+      "http": 200,
+      "expected_http": 200
+    },
+    {
+      "method": "GET",
+      "path": "/api/v1/knowledgebase/a564ee69-ca67-528a-9e29-7b56a21acd5c/wiki/pages/concept/controlled-release-target",
+      "http": 200,
+      "expected_http": 200
+    },
+    {
+      "method": "GET",
+      "path": "/api/v1/knowledgebase/a564ee69-ca67-528a-9e29-7b56a21acd5c/wiki/revisions/concept/controlled-release-source?version=1",
+      "http": 200,
+      "expected_http": 200
+    },
+    {
+      "method": "PUT",
+      "path": "/api/v1/knowledgebase/a564ee69-ca67-528a-9e29-7b56a21acd5c/wiki/pages/concept/controlled-release-source",
+      "http": 409,
+      "expected_http": 409
+    },
+    {
+      "method": "GET",
+      "path": "/api/v1/knowledgebase/a564ee69-ca67-528a-9e29-7b56a21acd5c/wiki/pages/concept/controlled-release-source",
+      "http": 200,
+      "expected_http": 200
+    },
+    {
+      "method": "POST",
+      "path": "/api/v1/knowledgebase/a564ee69-ca67-528a-9e29-7b56a21acd5c/wiki/revert",
+      "http": 200,
+      "expected_http": 200
+    },
+    {
+      "method": "GET",
+      "path": "/api/v1/knowledgebase/a564ee69-ca67-528a-9e29-7b56a21acd5c/wiki/revisions/concept/controlled-release-source?version=2",
+      "http": 200,
+      "expected_http": 200
+    },
+    {
+      "method": "GET",
+      "path": "/api/v1/knowledgebase/a564ee69-ca67-528a-9e29-7b56a21acd5c/wiki/pages/concept/controlled-release-target",
+      "http": 200,
+      "expected_http": 200
+    },
+    {
+      "method": "PUT",
+      "path": "/api/v1/knowledgebase/a564ee69-ca67-528a-9e29-7b56a21acd5c/wiki/pages/concept/controlled-release-source",
+      "http": 403,
+      "expected_http": 403
+    },
+    {
+      "method": "GET",
+      "path": "/api/v1/knowledgebase/a564ee69-ca67-528a-9e29-7b56a21acd5c/wiki/pages/concept/controlled-release-source",
+      "http": 200,
+      "expected_http": 200
+    }
+  ],
+  "model_calls_requested": 0,
+  "document_parses": 0,
+  "vector_index_requests": 0,
+  "pages_deleted": 0,
+  "history_deletions": 0,
+  "queue_clear_operations": 0,
+  "production": "NOT_RUN",
+  "business_wiki_quality": "NOT_RUN",
+  "automatic_wiki_generation": "NOT_RUN",
+  "new_kb_created": true,
+  "utc": "2026-12-06T10:47:34.395886+00:00",
+  "pages_created": 2,
+  "original_content_sha256": "2c4e8cbf3cd17d24bbf44b7162f83e3e3db3c6baad9bad3b9ca603dd8b554b9e",
+  "edited_content_sha256": "7303f94e44da4ea5c78c429578ad2111fd88b45720b9d9037aa0968edb307cf5",
+  "revisions_preserved": [
+    1,
+    2,
+    3
+  ],
+  "stale_edit_http": 409,
+  "viewer_edit_http": 403,
+  "backlinks_add_remove_restore": "PASS_WITHOUT_TARGET_CONTENT_VERSION_BUMP",
+  "exact_table_values_retained": true,
+  "automatic_generation_requests": 0,
+  "source_document_changes": 0
+}

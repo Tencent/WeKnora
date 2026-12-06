@@ -1,0 +1,31 @@
+{
+  "source": "fefa6157039d22cc9e4eb0e5d3624c2ef07908eb",
+  "utc": "2026-12-06T12:07:00.755656+00:00",
+  "result": {
+    "checks": [
+      {
+        "all_literals_preserved": true,
+        "name": "json-number-literals",
+        "rendered": true,
+        "table_cells": 0
+      },
+      {
+        "all_literals_preserved": true,
+        "name": "gbk-csv",
+        "rendered": true,
+        "table_cells": 4
+      },
+      {
+        "all_literals_preserved": true,
+        "name": "utf8-bom-csv",
+        "rendered": true,
+        "table_cells": 4
+      }
+    ],
+    "model_calls": 0,
+    "private_content_output": false,
+    "scope": "ACTUAL_SERVED_VUE_COMPONENT_BROWSER_CONTROLLED_BYTES_NOT_BUSINESS_END_TO_END",
+    "server_uploads": 0
+  },
+  "status": "PASS"
+}

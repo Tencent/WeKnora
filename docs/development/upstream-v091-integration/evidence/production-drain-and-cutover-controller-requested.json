@@ -1,0 +1,7 @@
+{
+  "phase": "GUARDED_DRAIN_CONTROLLER_REQUESTED_ONCE",
+  "pid": 747581,
+  "source_sha256": "a958e3973f3f674fc80167cd2e404e025c555ea0b3b607c769dd71a3a0854ee0",
+  "only_deploys_after_two_fresh_zero_active_samples": true,
+  "force_cancels_or_task_deletes": false
+}

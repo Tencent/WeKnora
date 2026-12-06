@@ -1,0 +1,23 @@
+{
+  "utc": "2026-12-06T11:40:24.537309+00:00",
+  "scope": "EXISTING_QA_AUTH_AND_PUBLIC_PROVIDER_AVAILABILITY_ONLY",
+  "production_permissions_changed": false,
+  "sso_login": "NOT_RUN",
+  "portal_business_permissions": "NOT_RUN",
+  "oidc_config": {
+    "http": 200,
+    "enabled": true,
+    "unavailable": null,
+    "success": true
+  },
+  "existing_qa_login_http": 200,
+  "me_http": 200,
+  "identity": {
+    "active": true,
+    "system_admin": false,
+    "email_present": true,
+    "real_name_present": false,
+    "roles": []
+  },
+  "status": "OBSERVED_BOUNDED_BASELINE_NOT_FULL_IDENTITY_ACCEPTANCE"
+}

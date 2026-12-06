@@ -1,0 +1,71 @@
+{
+  "action": "status",
+  "queues": [
+    {
+      "name": "default",
+      "paused": false,
+      "active": 0
+    },
+    {
+      "name": "chat_attachment",
+      "paused": false,
+      "active": 0
+    },
+    {
+      "name": "postprocess",
+      "paused": false,
+      "active": 0
+    },
+    {
+      "name": "summary",
+      "paused": false,
+      "active": 0
+    },
+    {
+      "name": "multimodal",
+      "paused": false,
+      "active": 0
+    },
+    {
+      "name": "graph",
+      "paused": false,
+      "active": 0
+    },
+    {
+      "name": "question",
+      "paused": false,
+      "active": 0
+    },
+    {
+      "name": "sync",
+      "paused": false,
+      "active": 0
+    },
+    {
+      "name": "general_sync",
+      "paused": false,
+      "active": 0
+    },
+    {
+      "name": "approved_sync",
+      "paused": false,
+      "active": 0
+    },
+    {
+      "name": "low",
+      "paused": false,
+      "active": 0
+    },
+    {
+      "name": "wiki",
+      "paused": false,
+      "active": 3
+    },
+    {
+      "name": "memory",
+      "paused": false,
+      "active": 0
+    }
+  ],
+  "read_only": true
+}

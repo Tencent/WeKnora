@@ -1,0 +1,13 @@
+{
+  "version": "0.8.0-knowhub-folders-fefa61570",
+  "edition": "standard",
+  "commit_id": "fefa6157039d22cc9e4eb0e5d3624c2ef07908eb",
+  "build_time": "2026-12-06T07:50:57Z",
+  "go_version": "1.26.8",
+  "db_version": "3061",
+  "started_at": "2026-12-06T10:43:15Z",
+  "status": "PASS_ACTUAL_SERVED_COMPILED_COMMIT",
+  "utc": "2026-12-06T10:44:33.844922+00:00",
+  "credential_output": false,
+  "provider_requests": 0
+}

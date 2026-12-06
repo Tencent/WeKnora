@@ -1,0 +1,48 @@
+{
+  "phase": "PASS_ALL_FOUR_EXACT_SOURCE_IMAGES_LOADED",
+  "source": "fefa6157039d22cc9e4eb0e5d3624c2ef07908eb",
+  "images": [
+    {
+      "component": "app",
+      "runtime_image_id": "sha256:09d550c681f15ee623e9ff587634f407bd116d52d78c3a78fa1c1f7c2860012a",
+      "cloud_config_image_id": "sha256:24c7fa3d3a33d407a0a77c956382d05725a5bc5c50b74b9834233b17936f498e",
+      "rootfs_layers": 15,
+      "nondefault_config_equal": true,
+      "daemon_default_empty_fields_normalized": true,
+      "services_changed": false,
+      "reloaded": false
+    },
+    {
+      "component": "frontend",
+      "runtime_image_id": "sha256:cac246121333d0537b3add2379442868aa1baf6cfd058938ada0d2c28db79d3d",
+      "cloud_config_image_id": "sha256:fa4c7c74910b881b7be9d7c55bf64c7f7925f149301e9b3a2e049de56981ccab",
+      "rootfs_layers": 14,
+      "nondefault_config_equal": true,
+      "daemon_default_empty_fields_normalized": true,
+      "services_changed": false,
+      "reloaded": false
+    },
+    {
+      "component": "docreader",
+      "runtime_image_id": "sha256:16bbe9ae17c23ea34d9d28789b087bdff242a01f52cdcb41f0106b5af2c8e14a",
+      "cloud_config_image_id": "sha256:5b6db249e20d14caa00f87b594799dc7db2bcd778e60e237517d1da64fd9c46e",
+      "rootfs_layers": 18,
+      "nondefault_config_equal": true,
+      "daemon_default_empty_fields_normalized": true,
+      "services_changed": false,
+      "reloaded": false
+    },
+    {
+      "component": "mcp",
+      "runtime_image_id": "sha256:0d010bd74706069e81579995a493c078ccb14df3b8613a963f0ca49a6fd0b962",
+      "cloud_config_image_id": "sha256:9170c59bfc73eb44bf3c8da6a19be6afc95842179f5b58c1e39435a8386d2eba",
+      "rootfs_layers": 9,
+      "nondefault_config_equal": true,
+      "daemon_default_empty_fields_normalized": true,
+      "services_changed": false,
+      "reloaded": false
+    }
+  ],
+  "utc": "2026-12-06T12:00:09.115556+00:00",
+  "services_changed": false
+}

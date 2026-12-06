@@ -1,0 +1,73 @@
+{
+  "phase": "EXACT_RUNTIME_OVERLAYS_PREPARED_NO_CUTOVER",
+  "source": "fefa6157039d22cc9e4eb0e5d3624c2ef07908eb",
+  "services_changed": false,
+  "schema_migration": "NOT_RUN",
+  "components": [
+    {
+      "service": "app",
+      "baseline_container_id": "18ddf58963d214c9c56118315d36877af9013b1fe40e9172e80ec3fd1cfa83ba",
+      "receipts": {
+        "candidate": {
+          "image": "sha256:09d550c681f15ee623e9ff587634f407bd116d52d78c3a78fa1c1f7c2860012a",
+          "overlay_sha256": "ba153949f3d3a33e4f08f167e90787ba5e155e359e308652c3754f2de0135d04"
+        },
+        "rollback": {
+          "image": "sha256:4df065003e1de16df56c0cd599eac531b4d8dee877378715682f4d982741afa6",
+          "overlay_sha256": "0840d7b2b54e415079e348776411d5109ebec10857f97e814c2752a2512e93ad"
+        }
+      },
+      "new_environment_keys": [],
+      "migration_policy": "manual; retain schema on app rollback"
+    },
+    {
+      "service": "frontend",
+      "baseline_container_id": "c6c70204a6bd01b739d90c6a3f1ef56a2ee9ae6bc6d2f1c0fd29f3713df3cba1",
+      "receipts": {
+        "candidate": {
+          "image": "sha256:cac246121333d0537b3add2379442868aa1baf6cfd058938ada0d2c28db79d3d",
+          "overlay_sha256": "7b20cc77275dcddcd00b44b89892a03eeb1bd72c19c65ce73cf4a4e0bdf2738f"
+        },
+        "rollback": {
+          "image": "sha256:bd5aa2039e2e42d82a91ee86d7b70e2772d35d4df618b3abfa1172da7fdbb663",
+          "overlay_sha256": "7291d3f8df3b2ee472d73b52c2300435ffc5681fbf5e8c9bbad6e9c059ce147b"
+        }
+      },
+      "new_environment_keys": [],
+      "migration_policy": null
+    },
+    {
+      "service": "docreader",
+      "baseline_container_id": "6fb0c51c2cb449836f83ec45f3401c455336ace531ea7b1fa178fcd41b73afd7",
+      "receipts": {
+        "candidate": {
+          "image": "sha256:16bbe9ae17c23ea34d9d28789b087bdff242a01f52cdcb41f0106b5af2c8e14a",
+          "overlay_sha256": "ca8c4d0b1b573addf8aa86b032e6ad88eaefbf53379fc97f5599a4edc4850e2c"
+        },
+        "rollback": {
+          "image": "sha256:bc3fbb6736ec0cc04fb20ac574318879505e4000f2ecaca16d0aad07eaeb9b98",
+          "overlay_sha256": "262bf613b08d327c8d2e68b4963fa37216a20cb566f44bd92d25c13c802e65bc"
+        }
+      },
+      "new_environment_keys": [],
+      "migration_policy": null
+    },
+    {
+      "service": "mcp",
+      "baseline_container_id": "98d539aaea28c070d66a80f5c3503151575894985f8ecf589e43b79287aeba2b",
+      "receipts": {
+        "candidate": {
+          "image": "sha256:0d010bd74706069e81579995a493c078ccb14df3b8613a963f0ca49a6fd0b962",
+          "overlay_sha256": "933ae0d4538abcb7588ffaf1ce57202c418a0487ef5907525f656d0065ef9901"
+        },
+        "rollback": {
+          "image": "sha256:14de96093a80c84863f73cb273a7982cc99a40989560f7d8432450a831a338b9",
+          "overlay_sha256": "5adb41c608ae5f28dd3de4e474be86db3f5275e1eb5d7fc75050547da1a92597"
+        }
+      },
+      "new_environment_keys": [],
+      "migration_policy": null
+    }
+  ],
+  "utc": "2026-12-06T12:09:14.878942+00:00"
+}

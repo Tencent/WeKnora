@@ -1,0 +1,38 @@
+{
+  "status": "PRIVATE_LIVE_COMPOSE_NORMALIZED_NO_SERVICE_ACTION",
+  "services_changed": false,
+  "database_migrations": false,
+  "source": "fefa6157039d22cc9e4eb0e5d3624c2ef07908eb",
+  "components": [
+    {
+      "service": "app",
+      "live_container_id": "18ddf58963d214c9c56118315d36877af9013b1fe40e9172e80ec3fd1cfa83ba",
+      "source_config_files": 29,
+      "environment_matches": true,
+      "private_manifest_sha256": "0e2681c9dd5293a32859658443474e100af9d6e24e060dc0e5d6df53419be1cb"
+    },
+    {
+      "service": "frontend",
+      "live_container_id": "c6c70204a6bd01b739d90c6a3f1ef56a2ee9ae6bc6d2f1c0fd29f3713df3cba1",
+      "source_config_files": 18,
+      "environment_matches": true,
+      "private_manifest_sha256": "38dbe1c2252f0f13ade674c27e897cf90982f53d249e6b73fa9fcedd14b6e2c4"
+    },
+    {
+      "service": "docreader",
+      "live_container_id": "6fb0c51c2cb449836f83ec45f3401c455336ace531ea7b1fa178fcd41b73afd7",
+      "source_config_files": 14,
+      "environment_matches": true,
+      "private_manifest_sha256": "52009dae8dce15e0ba1608d0f5fa0afd1a9b313908fd9d2e4143e59aef52e15b"
+    },
+    {
+      "service": "mcp",
+      "live_container_id": "98d539aaea28c070d66a80f5c3503151575894985f8ecf589e43b79287aeba2b",
+      "source_config_files": 2,
+      "environment_matches": true,
+      "private_manifest_sha256": "557616a250ade943aee440bd4511c56c00ab05d6ae06fdebeb3853e9abcc4b72"
+    }
+  ],
+  "production_worker_topology": "background workers run within existing APP; no additional production container introduced",
+  "utc": "2026-12-06T11:56:05.821817+00:00"
+}

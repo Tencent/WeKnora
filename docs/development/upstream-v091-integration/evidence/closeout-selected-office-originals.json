@@ -1,0 +1,39 @@
+{
+  "status": "BOUNDED_CAPTURE_FINISHED",
+  "rows": [
+    {
+      "type": "docx",
+      "identity_sha256": "2c9c45997856b63c0491311420911f639f3456cf77f43695e5148cb5c119bfb5",
+      "status": "COMPLETE_AUTHORIZED_ORIGINAL",
+      "bytes": 37678,
+      "sha256": "1dc422c917d212a558d0fbfa2b861a3088ec07a77e419349fccdf57f1874dcd2"
+    },
+    {
+      "type": "docx",
+      "identity_sha256": "3afdab054c5f8d0728492d0a404b8b973a87961595145b53ae126fa895384b8d",
+      "status": "COMPLETE_AUTHORIZED_ORIGINAL",
+      "bytes": 16346,
+      "sha256": "3a779386b1eda34c2df06fa5d554ec457d3fa9ff8ec9e90499b4b3b06b2ddb5d"
+    },
+    {
+      "type": "pdf",
+      "identity_sha256": "e34854d41b91f71db04cca1c2b0d4d455177490eab60d4c82c9e468f9318e06f",
+      "status": "COMPLETE_AUTHORIZED_ORIGINAL",
+      "bytes": 1257539,
+      "sha256": "2340132dff8856b7e534eee29cf274b562452df8199d3ae88209a4227e155ab1"
+    },
+    {
+      "type": "pdf",
+      "identity_sha256": "35452428312cf308590aed965adad04daa3a1d6765e02287edbe0b4bcdeaec0f",
+      "status": "COMPLETE_AUTHORIZED_ORIGINAL",
+      "bytes": 1284669,
+      "sha256": "748c9a2b0df17588c4bd911d5be0dc3dfc0ea625105221ef5cdb0621627a3a40"
+    }
+  ],
+  "mcp_calls": 10,
+  "model_calls": 0,
+  "production_mutations": false,
+  "utc": "2026-12-06T12:15:46.001811+00:00",
+  "storage": "DPAPI_ONLY",
+  "business_fidelity": "NOT_YET_ACCEPTED"
+}

@@ -1,0 +1,78 @@
+{
+  "pr": 534,
+  "exact_head": "6d659f05d5baf91081ce33905b4444a76f4468d3",
+  "scoped_paths": [
+    ".github/workflows/frozen-mcp-release-material.yml"
+  ],
+  "required_checks": [
+    "Audit document change scope",
+    "Frozen upstream source evidence",
+    "Personal MCP authenticated concurrency and SSE isolation",
+    "Portal contracts, RBAC, race, and branding",
+    "PostgreSQL fresh and existing KnowHub upgrade governance",
+    "accounting",
+    "material"
+  ],
+  "checks": [
+    {
+      "name": "verify",
+      "status": "COMPLETED",
+      "conclusion": "SKIPPED"
+    },
+    {
+      "name": "material",
+      "status": "COMPLETED",
+      "conclusion": "SUCCESS"
+    },
+    {
+      "name": "accounting",
+      "status": "COMPLETED",
+      "conclusion": "SUCCESS"
+    },
+    {
+      "name": "Audit document change scope",
+      "status": "COMPLETED",
+      "conclusion": "SUCCESS"
+    },
+    {
+      "name": "postgres",
+      "status": "COMPLETED",
+      "conclusion": "SKIPPED"
+    },
+    {
+      "name": "Personal MCP authenticated concurrency and SSE isolation",
+      "status": "COMPLETED",
+      "conclusion": "SUCCESS"
+    },
+    {
+      "name": "Frozen upstream source evidence",
+      "status": "COMPLETED",
+      "conclusion": "SUCCESS"
+    },
+    {
+      "name": "Complete resilience race (${{ matrix.repetition }})",
+      "status": "COMPLETED",
+      "conclusion": "SKIPPED"
+    },
+    {
+      "name": "Portal contracts, RBAC, race, and branding",
+      "status": "COMPLETED",
+      "conclusion": "SUCCESS"
+    },
+    {
+      "name": "PostgreSQL fresh and existing KnowHub upgrade governance",
+      "status": "COMPLETED",
+      "conclusion": "SUCCESS"
+    },
+    {
+      "name": "M1 Linux backend and MCP compatibility",
+      "status": "IN_PROGRESS",
+      "conclusion": ""
+    }
+  ],
+  "pending_unchanged_backend_checks": [
+    "M1 Linux backend and MCP compatibility"
+  ],
+  "protection_bypass": false,
+  "production_candidate_unchanged": true
+}

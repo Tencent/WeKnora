@@ -1,0 +1,42 @@
+{
+  "utc": "2026-12-06T07:31:08.887498+00:00",
+  "read_only": true,
+  "policy": {
+    "strategy": "oauth2_code_userinfo",
+    "lifecycle": "time_limited",
+    "approval_present": true,
+    "expires_at": "2026-11-29T06:00:00+08:00",
+    "auto_migrate": "false",
+    "restart_allowed": true
+  },
+  "database": {
+    "database_bytes": 66897008307,
+    "schema": 3055,
+    "dirty": false,
+    "models": 36,
+    "processing_documents": 5,
+    "running_syncs": 0,
+    "active_queries": 4
+  },
+  "memory": {
+    "MemAvailable": 12014764032,
+    "SwapTotal": 4106219520,
+    "SwapFree": 2052374528
+  },
+  "load": [
+    5.90869140625,
+    6.84326171875,
+    6.54931640625
+  ],
+  "cpus": 8,
+  "disk_free": {
+    "/": 13482496000,
+    "/mnt/sata0": 56014143488
+  },
+  "io_pressure": "some avg10=0.13 avg60=0.17 avg300=0.20 total=51818924484\nfull avg10=0.05 avg60=0.05 avg300=0.04 total=44667689579\n",
+  "container_ids": {
+    "app": "18ddf58963d214c9c56118315d36877af9013b1fe40e9172e80ec3fd1cfa83ba",
+    "postgres": "7416676321c1ab142d3e8d6e0f511de9fcdc1a581e07d7da22a82a8be939165c"
+  },
+  "services_changed": false
+}

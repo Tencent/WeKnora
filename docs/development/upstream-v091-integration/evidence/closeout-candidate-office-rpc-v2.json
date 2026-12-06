@@ -1,0 +1,11 @@
+{
+  "phase": "ACTUAL_CANDIDATE_OFFICE_RPC_RETAINED",
+  "source": "fefa6157039d22cc9e4eb0e5d3624c2ef07908eb",
+  "documents_requested": 4,
+  "responses_retained": 4,
+  "response_errors": 0,
+  "backend_model_calls": 0,
+  "db_or_index_writes": 0,
+  "raw_content_output": false,
+  "utc": "2026-12-06T12:57:08.963956+00:00"
+}

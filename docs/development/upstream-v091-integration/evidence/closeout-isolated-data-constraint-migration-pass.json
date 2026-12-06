@@ -1,0 +1,81 @@
+{
+  "phase": "PASS_BACKUP_DATA_CONSTRAINT_RESTORE_AND_3055_TO_3061_MIGRATION",
+  "source": "fefa6157039d22cc9e4eb0e5d3624c2ef07908eb",
+  "production_changed": false,
+  "app_connected": false,
+  "pid": 1994126,
+  "started_utc": "2026-12-06T12:51:05.953067+00:00",
+  "admission": {
+    "status": "ADMITTED",
+    "action": "start",
+    "snapshot": {
+      "observed_utc": "2026-12-06T12:51:26.329770+00:00",
+      "available_memory": 21807157248,
+      "swap_total": 8589930496,
+      "swap_free": 8455450624,
+      "available_disk": 304843456512,
+      "cpu_count": 16,
+      "load1": 1.33,
+      "io_full_avg10": 4.99,
+      "memory_full_avg10": 0.02,
+      "docker_available": true,
+      "memory_limit": true,
+      "swap_limit": true,
+      "active_task_containers": 0
+    },
+    "planned_disk_bytes": 8589934592,
+    "peak_memory_bytes": 2147483648
+  },
+  "deferred_nonunique_search_indexes": 15,
+  "full_search_index_restore": "INCOMPLETE_NOT_CLAIMED",
+  "counts_before": {
+    "users": 225,
+    "knowledge_bases": 196,
+    "knowledges": 10424,
+    "chunks": 7153288
+  },
+  "migrations": [
+    {
+      "version": 3056,
+      "sha256": "1bdf448394dfffccd9981990d0df2c61cdf51cd49b22199b666992832f66412b",
+      "status": "PASS"
+    },
+    {
+      "version": 3057,
+      "sha256": "61e8477b636c3720aef2a05f57423707a5349c3bdb47b89c5b64f8366086e109",
+      "status": "PASS"
+    },
+    {
+      "version": 3058,
+      "sha256": "8b8610a9ac185cc27ebcf41b7c499e003b8e974bbad1eeb498de5be8293f6a58",
+      "status": "PASS"
+    },
+    {
+      "version": 3059,
+      "sha256": "8d393eeea781b791bc3003cc7460c9dfdf05549123fd03d1ee201ce120e397f4",
+      "status": "PASS"
+    },
+    {
+      "version": 3060,
+      "sha256": "b62c1c9e4f547872b30fdb3fda73cc47ae1d6549e16d3a72202144a334e2e667",
+      "status": "PASS"
+    },
+    {
+      "version": 3061,
+      "sha256": "2a93fd27a2db99d41ca95cbdb42974fb6105667519870cf8d235571b1bbef3b4",
+      "status": "PASS"
+    }
+  ],
+  "counts_after": {
+    "users": 225,
+    "knowledge_bases": 196,
+    "knowledges": 10424,
+    "chunks": 7153288
+  },
+  "schema": {
+    "version": 3061,
+    "dirty": false
+  },
+  "retained_schema_rollback": "BOUNDED_OLD_BINARY_SYNTHETIC_SCHEMA_SMOKE_SEPARATELY_PASSED;NO_DOWN_MIGRATION",
+  "finished_utc": "2026-12-06T12:52:19.926901+00:00"
+}

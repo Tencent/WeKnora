@@ -1,0 +1,20 @@
+{
+  "source": "fefa6157039d22cc9e4eb0e5d3624c2ef07908eb",
+  "utc": "2026-12-06T10:53:11.995563+00:00",
+  "status": "PASS_EXISTING_DRAFT_RETAINED_AND_EXCLUDED",
+  "tool_count": 14,
+  "processing_status": "draft",
+  "checks": [
+    {
+      "tool": "search_knowledge",
+      "returned_count": 0
+    },
+    {
+      "tool": "grep_chunks",
+      "returned_count": 0
+    }
+  ],
+  "writes": 0,
+  "model_calls_requested": 0,
+  "business_quality": "NOT_RUN"
+}

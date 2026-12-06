@@ -1,0 +1,74 @@
+{
+  "phase": "schema_migration_pass",
+  "schema_only": true,
+  "business_data_copied": false,
+  "new_containers": false,
+  "production_changed": false,
+  "admission": {
+    "status": "ADMITTED",
+    "action": "start",
+    "snapshot": {
+      "observed_utc": "2026-12-06T07:39:04.681019+00:00",
+      "available_memory": 21834665984,
+      "swap_total": 8589930496,
+      "swap_free": 8503947264,
+      "available_disk": 401334607872,
+      "cpu_count": 16,
+      "load1": 0.15,
+      "io_full_avg10": 0.18,
+      "memory_full_avg10": 0.0,
+      "docker_available": true,
+      "memory_limit": true,
+      "swap_limit": true,
+      "active_task_containers": 0
+    },
+    "planned_disk_bytes": 4294967296,
+    "peak_memory_bytes": 2147483648
+  },
+  "migrations": [
+    {
+      "version": 3056,
+      "sha256": "1bdf448394dfffccd9981990d0df2c61cdf51cd49b22199b666992832f66412b",
+      "result": "PASS"
+    },
+    {
+      "version": 3057,
+      "sha256": "61e8477b636c3720aef2a05f57423707a5349c3bdb47b89c5b64f8366086e109",
+      "result": "PASS"
+    },
+    {
+      "version": 3058,
+      "sha256": "8b8610a9ac185cc27ebcf41b7c499e003b8e974bbad1eeb498de5be8293f6a58",
+      "result": "PASS"
+    },
+    {
+      "version": 3059,
+      "sha256": "8d393eeea781b791bc3003cc7460c9dfdf05549123fd03d1ee201ce120e397f4",
+      "result": "PASS"
+    },
+    {
+      "version": 3060,
+      "sha256": "b62c1c9e4f547872b30fdb3fda73cc47ae1d6549e16d3a72202144a334e2e667",
+      "result": "PASS"
+    },
+    {
+      "version": 3061,
+      "sha256": "2a93fd27a2db99d41ca95cbdb42974fb6105667519870cf8d235571b1bbef3b4",
+      "result": "PASS"
+    }
+  ],
+  "database": "knowhub_closeout_migration_3055_20261206",
+  "result": {
+    "schema": 3061,
+    "dirty": false,
+    "old_tenant_preserved": true,
+    "old_user_preserved": true,
+    "profiles_table": true,
+    "evaluation_table": true,
+    "oauth_tz_columns": 5
+  },
+  "finished_utc": "2026-12-06T07:39:12.497933+00:00",
+  "retained_schema_rollback_runtime": "NOT_RUN",
+  "production_backup_restore": "NOT_RUN",
+  "existing_container_identities_unchanged": true
+}

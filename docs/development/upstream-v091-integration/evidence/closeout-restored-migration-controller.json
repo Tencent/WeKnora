@@ -1,0 +1,7 @@
+{
+  "phase": "RESTORED_MIGRATION_CONTROLLER_REQUESTED_ONCE",
+  "pid": 1959359,
+  "source_sha256": "4d7a78f0f83e07ecddf1c6cb596cf2463685d3d83339cf050aa74d7ff72901a2",
+  "production_changed": false,
+  "only_runs_after_authenticated_restore_pass": true
+}

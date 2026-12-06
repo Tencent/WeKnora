@@ -1,0 +1,39 @@
+{
+  "source": "fefa6157039d22cc9e4eb0e5d3624c2ef07908eb",
+  "status": "PASS_ACTUAL_RELOADED_UI_AND_SERVED_CLOUD_BYTES",
+  "utc": "2026-12-06T10:45:08.173800+00:00",
+  "served_material": [
+    {
+      "path": "/assets/index-KzgZSiGF.js",
+      "sha256": "092a7a6b3d41b10eff4094aecac9087e0b8ae54e56a54b7b7f978c388b4e24e7",
+      "actual_served_equals_cloud": true
+    },
+    {
+      "path": "/index.html",
+      "sha256": "ec69449a5c3da4f01eb1b193e9fa463b21fe5e81ba12c4b26eaa5d07e88a3d07",
+      "actual_served_equals_cloud": true
+    }
+  ],
+  "browser": {
+    "checks": [
+      {
+        "path": "/api/v1/auth/me",
+        "status": 200
+      },
+      {
+        "path": "/api/v1/evaluation/datasets",
+        "status": 200
+      },
+      {
+        "path": "/api/v1/evaluation/runs",
+        "status": 200
+      }
+    ],
+    "evaluation_heading": true,
+    "path": "/platform/evaluations",
+    "private_text_output": false
+  },
+  "private_text_or_credentials_output": false,
+  "business_effect": "NOT_EVALUATED",
+  "production": "NOT_RUN"
+}

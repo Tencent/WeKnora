@@ -1,0 +1,163 @@
+{
+  "pr": 536,
+  "exact_head": "6238df2d25bb957ad9671059fcf0b4906c18d37f",
+  "scoped_paths": [
+    "docs/development/upstream-v091-integration/01-upstream-feature-matrix.md",
+    "docs/development/upstream-v091-integration/186-delivered-source-reviews.md",
+    "docs/development/upstream-v091-integration/closeout-batch-1-final/accounting.json",
+    "docs/development/upstream-v091-integration/closeout-batch-1-final/assemble.py",
+    "docs/development/upstream-v091-integration/closeout-batch-1-final/assignment.json",
+    "docs/development/upstream-v091-integration/closeout-batch-1-final/collect.py",
+    "docs/development/upstream-v091-integration/closeout-batch-1-final/completed-commits.json",
+    "docs/development/upstream-v091-integration/closeout-batch-1-final/coordinator-normalized-fragment.json",
+    "docs/development/upstream-v091-integration/closeout-batch-1-final/coverage.json",
+    "docs/development/upstream-v091-integration/closeout-batch-1-final/diffs/01205b3d56c1f007457c76be223f7aad568d9593.diff",
+    "docs/development/upstream-v091-integration/closeout-batch-1-final/diffs/03d9d66a1ff90022a5855f0e00df216a915bf9b6.diff",
+    "docs/development/upstream-v091-integration/closeout-batch-1-final/diffs/071a87d5f767cf9223f417745cd72cd0d7ce51f0.diff",
+    "docs/development/upstream-v091-integration/closeout-batch-1-final/diffs/081851c6b8802225ae968ba67d8de444e258c67b.diff",
+    "docs/development/upstream-v091-integration/closeout-batch-1-final/diffs/0f3ffbe4924dd001dab9a1460110d1b0518ee3d8.diff",
+    "docs/development/upstream-v091-integration/closeout-batch-1-final/diffs/1c43934e530d0d791a3104242dab4dc5f90025d9.diff",
+    "docs/development/upstream-v091-integration/closeout-batch-1-final/diffs/1fa915d712288902da7841dc8ff355a56e37a013.diff",
+    "docs/development/upstream-v091-integration/closeout-batch-1-final/diffs/22cbcdfa5789b33dbb8d47532c21b24da2fdf5aa.diff",
+    "docs/development/upstream-v091-integration/closeout-batch-1-final/diffs/277d6ee851c1891d00c0c6596669d16e443bcde1.diff",
+    "docs/development/upstream-v091-integration/closeout-batch-1-final/diffs/2a6a9c251734d12bf65bf17d8f3412689ebed4e1.diff",
+    "docs/development/upstream-v091-integration/closeout-batch-1-final/diffs/3910cfb1172bc5c170d9f888fe223a43246490d4.diff",
+    "docs/development/upstream-v091-integration/closeout-batch-1-final/diffs/3ab6d3940d1564f4db69d011941041e366370de7.diff",
+    "docs/development/upstream-v091-integration/closeout-batch-1-final/diffs/462999ec3f5c1467ef0ccf5cf8c422393f40a0e6.diff",
+    "docs/development/upstream-v091-integration/closeout-batch-1-final/diffs/524deeaad53397eee7adb59a90e7cff94ed97ebe.diff",
+    "docs/development/upstream-v091-integration/closeout-batch-1-final/diffs/56d075e213da57e6194d392907717e0eb7fe1f5b.diff",
+    "docs/development/upstream-v091-integration/closeout-batch-1-final/diffs/5cf093706ebecdfe8bc4eca80886e80c01805289.diff",
+    "docs/development/upstream-v091-integration/closeout-batch-1-final/diffs/5d00985f720440f88c88ccdf8f65232175d885d5.diff",
+    "docs/development/upstream-v091-integration/closeout-batch-1-final/diffs/640e356e3117aa9f9fad982294fd8ee45c36edb8.diff",
+    "docs/development/upstream-v091-integration/closeout-batch-1-final/diffs/68e6c03dc44e7faa2f807f70384ea5fc5534b0d7.diff",
+    "docs/development/upstream-v091-integration/closeout-batch-1-final/diffs/68fe9599cdb853eb1205499d44ed176613f875df.diff",
+    "docs/development/upstream-v091-integration/closeout-batch-1-final/diffs/6ccc5cedf11d43b05e0ff9a1e385e4aedf8d6818.diff",
+    "docs/development/upstream-v091-integration/closeout-batch-1-final/diffs/6f0ed94a47c587a98ff363ca3f5f3042ae8f4bd6.diff",
+    "docs/development/upstream-v091-integration/closeout-batch-1-final/diffs/72581cb462611341c3fa3f1a75762d76bc56600c.diff",
+    "docs/development/upstream-v091-integration/closeout-batch-1-final/diffs/7d688cb8d360f51ca68e918f4769ff1a20e9202d.diff",
+    "docs/development/upstream-v091-integration/closeout-batch-1-final/diffs/7e53c3167164d68cfb6c2e897ddd3e755b4b5a45.diff",
+    "docs/development/upstream-v091-integration/closeout-batch-1-final/diffs/84c9871d16f9c0f58bbb757a977521e0f10ee406.diff",
+    "docs/development/upstream-v091-integration/closeout-batch-1-final/diffs/9e0c28fbc93f4b3abf982a0050a1cd5372cba72a.diff",
+    "docs/development/upstream-v091-integration/closeout-batch-1-final/diffs/9f57bbe4da2ed0591115bad878b43387424ae5b0.diff",
+    "docs/development/upstream-v091-integration/closeout-batch-1-final/diffs/a46a3c5996785fd7d3713a650e21d02ed7517710.diff",
+    "docs/development/upstream-v091-integration/closeout-batch-1-final/diffs/a826a1f12c47f219780fc056ceec695e8866187a.diff",
+    "docs/development/upstream-v091-integration/closeout-batch-1-final/diffs/a829d7cc9cc3ac96c3cd1bbd6210203966c97d56.diff",
+    "docs/development/upstream-v091-integration/closeout-batch-1-final/diffs/a89a5a2c43dec80df19ee79dc9412122048afe71.diff",
+    "docs/development/upstream-v091-integration/closeout-batch-1-final/diffs/d4b9fd0c72e3ac0d0cb831300ac378d45d988284.diff",
+    "docs/development/upstream-v091-integration/closeout-batch-1-final/diffs/df7d871af08d1c85723108a8c8b3989e67b5a9ad.diff",
+    "docs/development/upstream-v091-integration/closeout-batch-1-final/diffs/e18cf138a3e96edbb2cc3e706ceb89ae40e24e21.diff",
+    "docs/development/upstream-v091-integration/closeout-batch-1-final/diffs/e2433b1293fa350d972902cd3676a1aa9a9c9aac.diff",
+    "docs/development/upstream-v091-integration/closeout-batch-1-final/diffs/e896270c418c01d230c9c6d11f05d0148677892a.diff",
+    "docs/development/upstream-v091-integration/closeout-batch-1-final/diffs/e986579731c576f1c1894f2b330d0d6513fa7e7b.diff",
+    "docs/development/upstream-v091-integration/closeout-batch-1-final/diffs/fbaff900a09b2543c291fb0545ecfaf361bfaafc.diff",
+    "docs/development/upstream-v091-integration/closeout-batch-1-final/diffs/fd016df98c23f220511bd195abc7f0f6485e8f57.diff",
+    "docs/development/upstream-v091-integration/closeout-batch-1-final/module-report.md",
+    "docs/development/upstream-v091-integration/closeout-batch-1-final/notes.json",
+    "docs/development/upstream-v091-integration/closeout-batch-1-final/semantic-review-fragment.json",
+    "docs/development/upstream-v091-integration/closeout-batch-1-final/unfinished-commits.json",
+    "docs/development/upstream-v091-integration/closeout-batch-2-final/add-abort-retry-review.py",
+    "docs/development/upstream-v091-integration/closeout-batch-2-final/add-private-helper-review.py",
+    "docs/development/upstream-v091-integration/closeout-batch-2-final/add-stall-review.py",
+    "docs/development/upstream-v091-integration/closeout-batch-2-final/build_final_evidence.py",
+    "docs/development/upstream-v091-integration/closeout-batch-2-final/completed-commits.json",
+    "docs/development/upstream-v091-integration/closeout-batch-2-final/conclusions.json",
+    "docs/development/upstream-v091-integration/closeout-batch-2-final/coordinator-normalized-fragment.json",
+    "docs/development/upstream-v091-integration/closeout-batch-2-final/coverage.json",
+    "docs/development/upstream-v091-integration/closeout-batch-2-final/development-queue.json",
+    "docs/development/upstream-v091-integration/closeout-batch-2-final/diffs/02c1759044fbc906914dfdaf63d26ed94aaadf0c.diff",
+    "docs/development/upstream-v091-integration/closeout-batch-2-final/diffs/061df8efdc25f7dde2e95a5d14f03efb8d5d8db5.diff",
+    "docs/development/upstream-v091-integration/closeout-batch-2-final/diffs/0a99a2850baaef2b2f1cf3c114815202b6db1914.diff",
+    "docs/development/upstream-v091-integration/closeout-batch-2-final/diffs/38be45c9d1c331ff27256fc078e75b3bacfe2410.diff",
+    "docs/development/upstream-v091-integration/closeout-batch-2-final/diffs/5be8d13fc6252d5f1b0a653625b56cf2a046de68.diff",
+    "docs/development/upstream-v091-integration/closeout-batch-2-final/diffs/6a55860431629ad84c77802e5fd8b93f524a86a8.diff",
+    "docs/development/upstream-v091-integration/closeout-batch-2-final/diffs/6afb6ca9d541a5ad630895d8f20b40d3b3ca5518.diff",
+    "docs/development/upstream-v091-integration/closeout-batch-2-final/diffs/a84f86689265b3264dd208910bf553268f05dd51.diff",
+    "docs/development/upstream-v091-integration/closeout-batch-2-final/diffs/aaec920a9cf9c633f2affa276ab735d01f6886b8.diff",
+    "docs/development/upstream-v091-integration/closeout-batch-2-final/module-report.md",
+    "docs/development/upstream-v091-integration/closeout-batch-2-final/seed_verified_six.py",
+    "docs/development/upstream-v091-integration/closeout-batch-2-final/semantic-review-fragment.json",
+    "docs/development/upstream-v091-integration/closeout-batch-2-final/unfinished-commits.json",
+    "docs/development/upstream-v091-integration/closeout-batch-2-final/validation.json",
+    "docs/development/upstream-v091-integration/closeout-batch-3-final/build_evidence.py",
+    "docs/development/upstream-v091-integration/closeout-batch-3-final/completed-commits.json",
+    "docs/development/upstream-v091-integration/closeout-batch-3-final/coordinator-normalized-fragment.json",
+    "docs/development/upstream-v091-integration/closeout-batch-3-final/coverage.json",
+    "docs/development/upstream-v091-integration/closeout-batch-3-final/development-queue.json",
+    "docs/development/upstream-v091-integration/closeout-batch-3-final/module-report.md",
+    "docs/development/upstream-v091-integration/closeout-batch-3-final/notes.json",
+    "docs/development/upstream-v091-integration/closeout-batch-3-final/patches/4f5d475c3eebe47d7c0e921799bfdb8337f6a024.patch",
+    "docs/development/upstream-v091-integration/closeout-batch-3-final/patches/5780cb0a71b114f57fc66f5683b9149cd672ab4c.patch",
+    "docs/development/upstream-v091-integration/closeout-batch-3-final/patches/62f7da5eea3c52fd1887bdb0ef114562ce924a98.patch",
+    "docs/development/upstream-v091-integration/closeout-batch-3-final/patches/745a22d066cab0dc555372a7510c017c5ddb9c6a.patch",
+    "docs/development/upstream-v091-integration/closeout-batch-3-final/semantic-review-fragment.json",
+    "docs/development/upstream-v091-integration/closeout-batch-3-final/unfinished-commits.json",
+    "docs/development/upstream-v091-integration/closeout-batch-3-final/validation.json",
+    "docs/development/upstream-v091-integration/closeout-last-delivered-integration.json",
+    "docs/development/upstream-v091-integration/commit-inventory.json",
+    "docs/development/upstream-v091-integration/semantic-reviews.json"
+  ],
+  "required_checks": [
+    "Audit document change scope",
+    "Frozen upstream source evidence"
+  ],
+  "checks": [
+    {
+      "name": "accounting",
+      "status": "IN_PROGRESS",
+      "conclusion": ""
+    },
+    {
+      "name": "verify",
+      "status": "COMPLETED",
+      "conclusion": "SKIPPED"
+    },
+    {
+      "name": "Audit document change scope",
+      "status": "COMPLETED",
+      "conclusion": "SUCCESS"
+    },
+    {
+      "name": "Personal MCP authenticated concurrency and SSE isolation",
+      "status": "IN_PROGRESS",
+      "conclusion": ""
+    },
+    {
+      "name": "postgres",
+      "status": "COMPLETED",
+      "conclusion": "SKIPPED"
+    },
+    {
+      "name": "Frozen upstream source evidence",
+      "status": "COMPLETED",
+      "conclusion": "SUCCESS"
+    },
+    {
+      "name": "Portal contracts, RBAC, race, and branding",
+      "status": "IN_PROGRESS",
+      "conclusion": ""
+    },
+    {
+      "name": "Complete resilience race (${{ matrix.repetition }})",
+      "status": "COMPLETED",
+      "conclusion": "SKIPPED"
+    },
+    {
+      "name": "PostgreSQL fresh and existing KnowHub upgrade governance",
+      "status": "COMPLETED",
+      "conclusion": "SUCCESS"
+    },
+    {
+      "name": "M1 Linux backend and MCP compatibility",
+      "status": "IN_PROGRESS",
+      "conclusion": ""
+    }
+  ],
+  "pending_unchanged_backend_checks": [
+    "accounting",
+    "Personal MCP authenticated concurrency and SSE isolation",
+    "Portal contracts, RBAC, race, and branding",
+    "M1 Linux backend and MCP compatibility"
+  ],
+  "protection_bypass": false,
+  "production_candidate_unchanged": true
+}

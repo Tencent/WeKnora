@@ -1,0 +1,43 @@
+{
+  "phase": "old_application_retained_schema_smoke_pass",
+  "source_sha": "dfcc585b0a3f647f958bc27b9ae4cc29322bb1de",
+  "schema": 3061,
+  "production_changed": false,
+  "whole_environment_created": false,
+  "model_calls_requested": false,
+  "admission": {
+    "status": "ADMITTED",
+    "action": "start",
+    "snapshot": {
+      "observed_utc": "2026-12-06T07:43:53.531991+00:00",
+      "available_memory": 21761351680,
+      "swap_total": 8589930496,
+      "swap_free": 8506044416,
+      "available_disk": 401295400960,
+      "cpu_count": 16,
+      "load1": 0.22,
+      "io_full_avg10": 0.0,
+      "memory_full_avg10": 0.0,
+      "docker_available": true,
+      "memory_limit": true,
+      "swap_limit": true,
+      "active_task_containers": 0
+    },
+    "planned_disk_bytes": 2147483648,
+    "peak_memory_bytes": 2147483648
+  },
+  "binary_sha256": "cdb485f98840eac7bff518d4ffb1b03391e157d7014b910992eae46a7ebc38c0",
+  "exact_production_binary_match": true,
+  "old_application_health_http_200": true,
+  "retained_data": {
+    "schema": 3061,
+    "dirty": false,
+    "dataset_preserved": true,
+    "profile_preserved": true,
+    "old_user_preserved": true
+  },
+  "isolated_exit_code": 0,
+  "isolated_oom": false,
+  "isolated_container_removed": true,
+  "finished_utc": "2026-12-06T07:44:08.051146+00:00"
+}
