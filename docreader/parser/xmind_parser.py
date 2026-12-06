@@ -64,7 +64,10 @@ def _topic_from_json(value: object) -> _Topic | None:
 
 
 def _parse_json_sheets(payload: bytes) -> list[_Sheet]:
-    values = json.loads(payload)
+    try:
+        values = json.loads(payload)
+    except (json.JSONDecodeError, UnicodeDecodeError) as exc:
+        raise ValueError("invalid XMind content.json") from exc
     if not isinstance(values, list):
         raise ValueError("invalid XMind content.json: expected a sheet list")
 
@@ -237,10 +240,10 @@ class XMindParser(BaseParser):
         if content_format == "json":
             try:
                 sheets = _parse_json_sheets(payload)
-            except (json.JSONDecodeError, UnicodeDecodeError) as exc:
+            except ValueError:
                 fallback = _read_content_entry(content, ("xml",))
                 if fallback is None:
-                    raise ValueError("invalid XMind content.json") from exc
+                    raise
                 content_format, payload = fallback
                 sheets = _parse_xml_sheets(payload)
         else:
