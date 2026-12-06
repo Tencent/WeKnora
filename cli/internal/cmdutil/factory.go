@@ -247,6 +247,11 @@ func buildClientFromEnv(f *Factory) (client *sdk.Client, handled bool, err error
 			"WEKNORA_TOKEN / WEKNORA_API_KEY is set but no host is available").
 			WithHint("set WEKNORA_HOST (e.g. https://kb.example.com) or configure a profile host")
 	}
+	// Same rule as --host: a WEKNORA_HOST or profile value that carries the API
+	// base would make every request address /api/v1/api/v1/...
+	if err := CheckHostIsNotAPIBase("WEKNORA_HOST", host); err != nil {
+		return nil, true, err
+	}
 	if token != "" {
 		return sdk.NewClient(host, sdk.WithBearerToken(token)), true, nil
 	}
