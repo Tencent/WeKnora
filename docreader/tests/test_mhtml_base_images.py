@@ -37,6 +37,36 @@ def _archive(head: str, src: str, locations: list[str]) -> bytes:
 
 
 class MHTMLBaseImageTests(unittest.TestCase):
+    def test_exact_image_location_wins_over_a_decoded_alias(self):
+        separate = "https://example.test/pages/chart.gif?series=rain&unit=mm"
+        combined = "https://example.test/pages/chart.gif?series=rain%26unit=mm"
+        for locations, expected in [
+            ([separate, combined], _OTHER_IMAGE),
+            ([combined, separate], _IMAGE),
+        ]:
+            with self.subTest(locations=locations):
+                document = Parser().parse_file(
+                    "charts.mhtml",
+                    "mhtml",
+                    _archive("", "chart.gif?series=rain&amp;unit=mm", locations),
+                )
+                self.assertEqual(len(document.images), 2)
+                path = next(
+                    name
+                    for name, data in document.images.items()
+                    if base64.b64decode(data) == expected
+                )
+                self.assertIn(f"![Diagram]({path})", document.content)
+
+    def test_decoded_image_location_still_matches_when_unambiguous(self):
+        document = Parser().parse_file(
+            "charts.mhtml",
+            "mhtml",
+            _archive("", "café.gif", ["https://example.test/pages/caf%C3%A9.gif"]),
+        )
+        path = next(iter(document.images))
+        self.assertIn(f"![Diagram]({path})", document.content)
+
     def test_html_base_selects_the_correct_archived_image(self):
         for head, expected_url in [
             (
