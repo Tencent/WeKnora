@@ -23,6 +23,18 @@ The 300-question evaluation target and independent Harness do not block this rel
 
 ## Evidence and operation journal
 
+### Coordinator continuation after worker provider errors
+
+PR #532 remains OPEN and unmerged. Coordinator pushed `e5fb0eba2` to correct the 18 reported lint findings (gofumpt, line length, context-first signature and both callers). The exact-head lint run `47619339487` passed. Local release-provenance tests ran 8 cases and passed. This does not establish product acceptance.
+
+Exact-head Wiki regression `47619339377` FAILED: `TestWikiManualProvenance` SQLite read cases returned `kb_access: forbidden` before mutation assertions, typically after about 15 seconds per case. Real PostgreSQL exact-file proof/race `47619339441` passed, but does not override this failure. Investigate `wikiManualReadProof -> CheckPortalWikiAuthority -> target.Revalidate` while `RevalidatePages` owns a transaction and the SQLite fixture pool has one connection. Connection starvation is a source-backed hypothesis, not a confirmed fix. Preserve current authority revalidation and generated-document proof. Do not merge, deploy, remove assertions, or widen access to bypass this failure.
+
+The production schema window was read in full: migrations 3056/3057 add persisted evaluation material/receipts and deliberately retain them in down scripts; 3058 adds enterprise profiles/audits/failure records and its down scripts DELETE those tables; 3059 widens actor identity and deliberately retains schema on rollback; 3060 seeds content-clock baselines and adds three triggers, with destructive clock-table down scripts; 3061 changes five OAuth columns using explicit UTC semantics and has an operator-controlled UTC down conversion. No down script has been executed. An application rollback must retain new business/evaluation/profile data; generic `down 6` is unsuitable. Existing cloud governance covers 3000 -> 3061 and fresh-schema convergence, not a demonstrated production-3055 backup restore or old-application rollback.
+
+No production backup, isolated production restore/migration/rollback exercise, candidate service switch, #530 actual browser acceptance or manual-Wiki real Codex acceptance has been completed by this continuation. Candidate stays at frozen base `bb8431d9`, pending necessary fixes merged to main. Worker provider usage/routing failures have interrupted independent work; latest notifications say automatic continuation is not scheduled. Do not report workers as running solely because a Dispatch is open.
+
+Audit evidence integration is independent: coordinator branch `suoak/kh-closeout-coordination` commit `cc1755eb9` appends the formally delivered 41 batch-2 reviews after frozen bindings, evidence paths, raw-diff checksums, disjointness and unchanged prior-972 validation. Local consolidated count is 1013/1242, 229 pending; this branch is not merged into main. Third-batch 49-item provisional fragment and first-batch notes remain excluded pending proper delivery/review. No audit completion is a production release gate.
+
 Started 2026-12-06 in `kh-closeout-release`. Persistent evidence will be linked here as checks complete. Candidate remains frozen while necessary source fixes are prepared.
 
 - [Test resource admission at 06:15 UTC](evidence/closeout-test-admission-20261206T061549Z.json): eight containers, 20.34 GiB available RAM, 374.63 GiB data-disk free, IO full avg10 0.45, MySQL 3306 reachable, existing admission allows stage/start. No service/config/MySQL mutations.
