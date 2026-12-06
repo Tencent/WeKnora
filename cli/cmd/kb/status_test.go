@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"strings"
 	"testing"
@@ -123,6 +124,47 @@ func TestChunkCountDiagnostics(t *testing.T) {
 		}
 		if !strings.Contains(out.String(), tc.want) {
 			t.Errorf("%s: got %q, want %q", tc.kind, out.String(), tc.want)
+		}
+	}
+}
+
+func TestKBHealthReportsInterruptedProbe(t *testing.T) {
+	for _, command := range []struct {
+		name string
+		run  func(context.Context, error) error
+	}{
+		{"status", func(ctx context.Context, err error) error {
+			_, failure := runStatus(ctx, &fakeStatusSvc{getErr: err}, "kb_x")
+			return failure
+		}},
+		{"check", func(ctx context.Context, err error) error {
+			_, failure := runCheck(ctx, &fakeCheckSvc{getErr: err}, "kb_x")
+			return failure
+		}},
+		{"check during document count", func(ctx context.Context, err error) error {
+			svc := &fakeCheckSvc{kb: &sdk.KnowledgeBase{ID: "kb_x"}, listErr: err}
+			_, failure := runCheck(ctx, svc, "kb_x")
+			return failure
+		}},
+	} {
+		for _, interruption := range []struct {
+			cause error
+			code  cmdutil.ErrorCode
+		}{
+			{context.Canceled, cmdutil.CodeOperationCancelled},
+			{context.DeadlineExceeded, cmdutil.CodeOperationTimeout},
+		} {
+			t.Run(command.name+"/"+string(interruption.code), func(t *testing.T) {
+				failure := command.run(context.Background(), fmt.Errorf("request interrupted: %w", interruption.cause))
+				var typed *cmdutil.Error
+				if !errors.As(failure, &typed) {
+					t.Fatalf("got %v, want typed error %s", failure, interruption.code)
+				}
+				if typed.Code != interruption.code || !errors.Is(failure, interruption.cause) {
+					t.Errorf("got %v with code %s, want %s wrapping %v",
+						failure, typed.Code, interruption.code, interruption.cause)
+				}
+			})
 		}
 	}
 }
