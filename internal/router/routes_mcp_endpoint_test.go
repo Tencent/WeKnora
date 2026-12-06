@@ -97,12 +97,24 @@ func (*protocolWikiService) GetPageBySlug(ctx context.Context, id, slug string) 
 }
 
 func TestPublishedMCPRouteProtocolAndAuthorization(t *testing.T) {
+	for _, tc := range []struct {
+		name          string
+		knowledgeOnly bool
+	}{{"full", false}, {"knowledge only", true}} {
+		t.Run(tc.name, func(t *testing.T) {
+			checkPublishedMCP(t, &config.Config{KnowledgeOnly: tc.knowledgeOnly, Tenant: &config.TenantConfig{}})
+		})
+	}
+}
+
+func checkPublishedMCP(t *testing.T, cfg *config.Config) {
+	t.Helper()
 	gin.SetMode(gin.TestMode)
 	t.Setenv("LOCAL_STORAGE_BASE_DIR", t.TempDir())
 	srv := mcpserver.NewServer(&protocolKBService{}, nil, nil, &protocolWikiService{}, nil, nil, nil, nil,
-		nil, nil, nil, nil, nil, nil, nil, nil)
+		nil, nil, nil, cfg, nil, nil, nil, nil)
 	r := NewRouter(RouterParams{
-		Config: &config.Config{Tenant: &config.TenantConfig{}}, SystemHandler: &handler.SystemHandler{},
+		Config: cfg, SystemHandler: &handler.SystemHandler{},
 		MCPServer: srv, MCPEndpointService: &protocolEndpointService{}, TenantService: &protocolTenantService{},
 	})
 	for _, version := range []string{"2025-11-25", "2026-07-28"} {
@@ -276,7 +288,7 @@ func TestMCPEndpointRoutesDeclareValidAPIKeyPolicies(t *testing.T) {
 	engine := gin.New()
 	v1 := engine.Group("/api/v1")
 	g := &rbacGuards{}
-	RegisterMCPEndpointRoutes(v1, handler.NewMCPEndpointHandler(nil), g)
+	RegisterMCPEndpointRoutes(v1, handler.NewMCPEndpointHandler(nil, nil), g)
 	g.assertAPIKeyPoliciesMatchRoutes(engine)
 
 	routes := map[string]bool{}
@@ -322,7 +334,7 @@ func TestMCPServerRoutesAreMountedAndReported(t *testing.T) {
 	}
 
 	params := RouterParams{
-		MCPEndpointHandler: handler.NewMCPEndpointHandler(nil),
+		MCPEndpointHandler: handler.NewMCPEndpointHandler(nil, nil),
 		MCPEndpointService: &stubMCPEndpointServiceForRoutes{},
 		MCPServer:          srv,
 	}
