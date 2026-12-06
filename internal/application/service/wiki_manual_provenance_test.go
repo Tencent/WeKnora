@@ -10,11 +10,13 @@ import (
 	fixture "github.com/Tencent/WeKnora/internal/testutil/documentaccess"
 	"github.com/Tencent/WeKnora/internal/types"
 	"github.com/stretchr/testify/require"
+	"gorm.io/gorm"
 )
 
 func TestWikiManualProvenance(t *testing.T) {
 	testWikiManualProvenance(t, fixture.New)
 	testWikiLegacyManualAttestation(t, fixture.New)
+	testWikiManualAuthorityBoundary(t, fixture.New)
 }
 
 func TestWikiManualProvenancePostgres(t *testing.T) {
@@ -23,6 +25,56 @@ func TestWikiManualProvenancePostgres(t *testing.T) {
 	}
 	testWikiManualProvenance(t, wikiPendingRegenerationFixture)
 	testWikiLegacyManualAttestation(t, wikiPendingRegenerationFixture)
+	testWikiManualAuthorityBoundary(t, wikiPendingRegenerationFixture)
+}
+
+func testWikiManualAuthorityBoundary(t *testing.T, newFixture func(*testing.T) *fixture.Fixture) {
+	t.Helper()
+	for _, phase := range []string{"candidates", "output"} {
+		t.Run("authority-during-"+phase, func(t *testing.T) {
+			f := newFixture(t)
+			f.PreparePublished(t)
+			writer := &wikiPageService{repo: repository.NewWikiPageRepository(f.DB)}
+			author := types.WithWikiEditSource(
+				context.WithValue(fixture.Web("A", 1), types.UserIDContextKey, "A"), types.WikiEditSourceUser,
+			)
+			_, err := writer.CreatePage(author, &types.WikiPage{
+				ID: "boundary-page", TenantID: 1, KnowledgeBaseID: "public-two", Slug: "concept/boundary",
+				Title: "Boundary", Content: "Human authored source", PageType: types.WikiPageTypeConcept,
+			})
+			require.NoError(t, err)
+			service := publishedServiceM7(t, f)
+			ctx := fixture.Key("A", 1, 1, true)
+			targets, err := service.Resolve(ctx, []string{"public-two"})
+			require.NoError(t, err)
+			require.Len(t, targets, 1)
+			ctx, err = access.PortalWikiContext(ctx, targets[0])
+			require.NoError(t, err)
+			store := &repository.PersonalWikiStore{DB: f.DB}
+			pages, _, err := store.VerifiedPages(ctx, 1, "public-two", targets[0].DocumentIDs())
+			require.NoError(t, err)
+			require.Len(t, pages, 1)
+			mutated := false
+			// The policy changes on the same transaction connection after the
+			// canonical page query. A post-transaction live check must reject it.
+			require.NoError(t, f.DB.Callback().Query().After("gorm:query").Register("manual_authority_revoke",
+				func(tx *gorm.DB) {
+					if mutated || tx.Statement.Table != "wiki_pages" {
+						return
+					}
+					mutated = true
+					tx.AddError(tx.Exec("UPDATE tenant_api_keys SET revoked_at=CURRENT_TIMESTAMP WHERE id=1").Error)
+				}))
+			if phase == "candidates" {
+				result, _, err := store.VerifiedPages(ctx, 1, "public-two", targets[0].DocumentIDs())
+				require.Error(t, err)
+				require.Empty(t, result, "no candidate body survives authority withdrawal during the transaction")
+			} else {
+				require.Error(t, store.RevalidatePages(ctx, 1, "public-two", targets[0].DocumentIDs(), pages))
+			}
+			require.True(t, mutated)
+		})
+	}
 }
 
 func testWikiLegacyManualAttestation(t *testing.T, newFixture func(*testing.T) *fixture.Fixture) {
