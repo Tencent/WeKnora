@@ -1,0 +1,55 @@
+{
+  "status": "OBSERVED_REAL_BUSINESS_XLSX_NOT_FULL_ACCEPTANCE",
+  "source": "a6da18d90417dd0d3768ab97fcf20e2f8e560193",
+  "original_sha256": "097fbdb7bf61175c9031d0d8a4886368c77cc0c4710c7b86cd68de636e16031f",
+  "original_bytes": 9980,
+  "source_cells": 28,
+  "source_rows": 9,
+  "source_sheets": 1,
+  "source_cell_types": {
+    "s": 28
+  },
+  "source_formula_count": 0,
+  "results": [
+    {
+      "mode": "row-aware",
+      "status": "EXPECTED_UNSAFE_HEADER_REFUSAL",
+      "error_sha256": "b5feaf09e63027cd970680ffdfc1f4abde5499ec1a927bb62adb2463361f27ff"
+    },
+    {
+      "mode": "auto",
+      "status": "PASS_CELL_VALUE_COVERAGE",
+      "source_cells": 28,
+      "source_values_retained": 28,
+      "sheet_row_bound_cells": 27,
+      "column_label_pairs_checked": 3,
+      "column_label_pairs_matching": 3,
+      "source_blocks": 8,
+      "protected_chunks": 0,
+      "segment_policies": [
+        "CHUNKING_POLICY_DEFAULT"
+      ],
+      "private_missing_cell_identity_hashes": []
+    },
+    {
+      "mode": "legacy",
+      "status": "PASS_CELL_VALUE_COVERAGE",
+      "source_cells": 28,
+      "source_values_retained": 28,
+      "sheet_row_bound_cells": 27,
+      "column_label_pairs_checked": 3,
+      "column_label_pairs_matching": 3,
+      "source_blocks": 8,
+      "protected_chunks": 0,
+      "segment_policies": [],
+      "private_missing_cell_identity_hashes": []
+    }
+  ],
+  "private_source_values_output": false,
+  "model_calls_requested": 0,
+  "index_or_kb_writes": 0,
+  "production_mutations": 0,
+  "numeric_date_percent_typed_cells": "NOT_PRESENT_IN_THIS_ORIGINAL_DO_NOT_INFER_COVERAGE",
+  "business_answer_accuracy": "NOT_RUN",
+  "complete_business300": "NOT_RUN"
+}

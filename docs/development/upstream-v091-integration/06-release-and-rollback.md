@@ -1,5 +1,10 @@
 # 发布与回滚
 
+## Batch183 actual release checkpoint
+
+Batch183 actual test release: frozen a6da18d9 (APP/Worker same verified image, Frontend and DocReader same full source) completed2026-12-06T05:06:48Z. Schema3061 clean; no migration delta vs5cb0ed1d. Rollback5cb images/configs retained; dirty recovery and rollback migrations disabled. Runtime IDs, image hashes, safe manifest hashes, zero-exit graceful stops and unchanged PG/Redis/entries are in evidence/a6da18d9-runtime-cohort.json. IO pressure blocked frontend preflight and post-DocReader load; no completed load replay, and no old service stopped until fresh admission plus two idle observations. Actual controlled acceptance passed; ordinary original-download access now works with supported X-API-Key and tenant headers after initial wrong-header401. Original attachment acceptance is PARTIAL (one real XLSX,28/28 text-cell values,27/28 row bindings), reviewed business quality A/B and production deployment remain NOT_RUN. #530/9462e10c stays outside this frozen test cohort. [Actual evidence](183-source-locator-release-checkpoint.md).
+
+
 ## Actual5cb0ed1d test deployment, 2026-12-06
 
 APP/Worker/Frontend/DocReader unified on5cb0ed1d; schema3061 clean. Actual browser, existing viewer, Codex, draft MCP, parser RPC fixtures and retained evaluation/Wiki histories passed. One keyword-only uploaded file completed, fields/search/read passed and the test tenant physical-call ledger stayed0. Original source locator persistence FAILED in PostgreSQL/API/MCP;#527 fixes the dropped field handoff, with separate Markdown-format mapping still unresolved. Production, original business files, full identity regression, causal business A/B and real model-cost improvement remain NOT_RUN. [Evidence, intermittent-I/O pause and limits](179-candidate-deployment-and-database-upgrade-gap.md).

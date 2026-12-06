@@ -1,0 +1,453 @@
+{
+  "source": "a6da18d90417dd0d3768ab97fcf20e2f8e560193",
+  "qualification": "ACTUAL_TEST_DEPLOYMENT_AND_CONTROLLED_ORIGINAL_FILE_NOT_FULL_BUSINESS_ACCEPTANCE",
+  "observations": {
+    "runtime-system-version": {
+      "version": "0.8.0-knowhub-folders-a6da18d90",
+      "edition": "standard",
+      "commit_id": "a6da18d90417dd0d3768ab97fcf20e2f8e560193",
+      "build_time": "2026-12-06T02:52:35Z",
+      "go_version": "1.26.8",
+      "db_version": "3061",
+      "started_at": "2026-12-06T05:05:29Z",
+      "status": "PASS_ACTUAL_SERVED_COMPILED_COMMIT",
+      "utc": "2026-12-06T05:07:02.573529+00:00",
+      "credential_output": false,
+      "provider_requests": 0,
+      "private_receipt_sha256": "d3d65f63a1a297b2b93284aac2c1590dedcc4a2cab263f545f7fcaf32dc0b548"
+    },
+    "post-switch-schema-proof": {
+      "version": 3061,
+      "dirty": false,
+      "knowledge_content_clocks": true,
+      "knowledge_base_content_clocks": true,
+      "clock_trigger_count": 3,
+      "oauth_tz_column_count": 5,
+      "status": "PASS",
+      "source": "a6da18d90417dd0d3768ab97fcf20e2f8e560193",
+      "utc": "2026-12-06T05:07:04.522328+00:00",
+      "mysql_operations": false,
+      "private_receipt_sha256": "eb0d6cb276a41ea7d92aff1b485ff87765c78c9c05dc86a7ec04923a900290c1"
+    },
+    "browser-material": {
+      "source": "a6da18d90417dd0d3768ab97fcf20e2f8e560193",
+      "status": "PASS_ACTUAL_RELOADED_UI_AND_SERVED_CLOUD_BYTES",
+      "utc": "2026-12-06T05:07:18.182425+00:00",
+      "served_material": [
+        {
+          "path": "/index.html",
+          "sha256": "01d4557de6a664e863ca13092daa7ee41bcd76b4af07ab4e435e886cdfcc8b69",
+          "actual_served_equals_cloud": true
+        },
+        {
+          "path": "/assets/index-CAnxDZiJ.js",
+          "sha256": "65cd7854f6540c0b7bf0c138a980ae1c00471dc21f18732217495182bea10f89",
+          "actual_served_equals_cloud": true
+        }
+      ],
+      "browser": {
+        "checks": [
+          {
+            "path": "/api/v1/auth/me",
+            "status": 200
+          },
+          {
+            "path": "/api/v1/evaluation/datasets",
+            "status": 200
+          },
+          {
+            "path": "/api/v1/evaluation/runs",
+            "status": 200
+          }
+        ],
+        "evaluation_heading": true,
+        "path": "/platform/evaluations",
+        "private_text_output": false
+      },
+      "private_text_or_credentials_output": false,
+      "business_effect": "NOT_EVALUATED",
+      "production": "NOT_RUN",
+      "private_receipt_sha256": "eb98d06cbaa7d2619b5b0f7da0de46f756ab18307040d7b711209e1e263712da"
+    },
+    "authenticated-viewer-boundary-v2": {
+      "source": "a6da18d90417dd0d3768ab97fcf20e2f8e560193",
+      "status": "PASS",
+      "utc": "2026-12-06T05:08:22.143946+00:00",
+      "roles": [
+        "viewer"
+      ],
+      "ordinary_evaluation_kb_http": 404,
+      "checks": [
+        {
+          "http": 403
+        },
+        {
+          "http": 403
+        },
+        {
+          "http": 403
+        }
+      ],
+      "scope": "EXISTING_VIEWER_READ_ONLY_DIAGNOSTICS_AND_RETAINED_KB",
+      "existing_user_role_changes": 0,
+      "production_permission_changes": 0,
+      "unknown_run_replayed": false,
+      "credentials_output": false,
+      "private_receipt_sha256": "396e480c92c0e76cda260dfdb7477abe7f633703de053291ec967b640b8c57ef"
+    },
+    "codex-acceptance": {
+      "utc": "2026-12-06T05:12:29.460636+00:00",
+      "source": "a6da18d90417dd0d3768ab97fcf20e2f8e560193",
+      "client": "ACTUAL_CODEX_CLI",
+      "exit_code": 0,
+      "timed_out": false,
+      "mcp_events": [
+        {
+          "event": "item.started",
+          "server": "knowhub_acceptance",
+          "tool": "list_knowledge_bases",
+          "status": "in_progress"
+        },
+        {
+          "event": "item.completed",
+          "server": "knowhub_acceptance",
+          "tool": "list_knowledge_bases",
+          "status": "completed"
+        }
+      ],
+      "status": "PASS",
+      "credential_and_full_client_trace_storage": "DPAPI_ONLY",
+      "raw_trace_file": "knowhub-a6da18d9-codex-acceptance-20261206T051229Z.dpapi",
+      "backend_model_calls_requested": 0,
+      "codex_inference": "ONE_BOUNDED_ACCEPTANCE_INVOCATION_NOT_ENTERPRISE_BILLING_MEASUREMENT",
+      "business_retrieval_quality": "NOT_RUN",
+      "production": "NOT_RUN",
+      "private_receipt_sha256": "1655a829027725a3dd5469bb34c3fce4d307d49aeef032fa1fb8cd0e1e815f6d"
+    },
+    "mcp-draft-retention": {
+      "source": "a6da18d90417dd0d3768ab97fcf20e2f8e560193",
+      "utc": "2026-12-06T05:08:22.595990+00:00",
+      "status": "PASS_EXISTING_DRAFT_RETAINED_AND_EXCLUDED",
+      "tool_count": 14,
+      "processing_status": "draft",
+      "checks": [
+        {
+          "tool": "search_knowledge",
+          "returned_count": 0
+        },
+        {
+          "tool": "grep_chunks",
+          "returned_count": 0
+        }
+      ],
+      "writes": 0,
+      "model_calls_requested": 0,
+      "business_quality": "NOT_RUN",
+      "private_receipt_sha256": "ad0988cd4fc6d6074c908fac4b07eff3f402d5fb13f298b56c179499884bad4c"
+    },
+    "docreader-rpc-fixture": {
+      "status": "PASS",
+      "transport": "ACTUAL_RUNNING_DOCREADER_READ_RPC",
+      "cases": [
+        {
+          "mode": "row-aware",
+          "checks": {
+            "leading_zero": true,
+            "date": true,
+            "displayed_percent": true,
+            "technical_punctuation": true,
+            "source_ranges_valid": true
+          },
+          "chunking_policy": 0,
+          "parser_chunk_count": 0,
+          "segment_count": 1,
+          "protected_segment_chunk_count": 1,
+          "source_block_count": 1
+        },
+        {
+          "mode": "auto",
+          "checks": {
+            "leading_zero": true,
+            "date": true,
+            "displayed_percent": true,
+            "technical_punctuation": true,
+            "source_ranges_valid": true
+          },
+          "chunking_policy": 0,
+          "parser_chunk_count": 0,
+          "segment_count": 1,
+          "protected_segment_chunk_count": 1,
+          "source_block_count": 1
+        },
+        {
+          "mode": "legacy",
+          "checks": {
+            "leading_zero": true,
+            "date": true,
+            "displayed_percent": true,
+            "technical_punctuation": true,
+            "source_ranges_valid": true
+          },
+          "chunking_policy": 0,
+          "parser_chunk_count": 0,
+          "segment_count": 0,
+          "protected_segment_chunk_count": 0,
+          "source_block_count": 1
+        }
+      ],
+      "input_bytes": 4962,
+      "fixture_only": true,
+      "business_file_fidelity": "NOT_RUN",
+      "model_calls_requested": 0,
+      "index_writes": 0,
+      "utc": "2026-12-06T05:11:24.120299+00:00",
+      "source": "a6da18d90417dd0d3768ab97fcf20e2f8e560193",
+      "private_receipt_sha256": "81159259d8fb5230b366d586ea594baca4320830a9aea1bb7280e5cf9d02d553"
+    },
+    "docreader-multi-format-rpc": {
+      "status": "PASS",
+      "transport": "ACTUAL_RUNNING_DOCREADER_READ_RPC",
+      "fixture_only": true,
+      "cases": [
+        {
+          "format": "docx",
+          "nested_fields_and_order": "PASS",
+          "numeric_identifiers": "PASS",
+          "source_blocks": 0
+        },
+        {
+          "format": "markdown",
+          "table_fields_code_fence": "PASS",
+          "source_blocks": 0
+        },
+        {
+          "format": "pdf",
+          "two_original_page_locators": "PASS",
+          "numeric_fidelity": "PASS",
+          "source_blocks": 2
+        },
+        {
+          "format": "png",
+          "original_image_bytes": "PASS",
+          "ocr_recognition": "NOT_RUN",
+          "reason": "OCR is a separate governed model pipeline; raw image transfer does not prove recognition"
+        }
+      ],
+      "model_calls_requested": 0,
+      "index_writes": 0,
+      "original_business_file_fidelity": "NOT_RUN",
+      "utc": "2026-12-06T05:11:36.361168+00:00",
+      "source": "a6da18d90417dd0d3768ab97fcf20e2f8e560193",
+      "private_receipt_sha256": "54caf216ebecec2c71f0a55c2176cca8f2e36227ce782592e93f1c77b3395f87"
+    },
+    "evaluation-retention-after": {
+      "phase": "after",
+      "utc": "2026-12-06T05:07:02.645625+00:00",
+      "runs": {
+        "completed": {
+          "state": "succeeded",
+          "finished": 9,
+          "steps_started": 10,
+          "items": "2009c4e2394e5f540f1e5a17bf4554029f6cd168e033214a68b1626d51c8f5f9",
+          "invocations": [
+            "aac1347f-15b4-4459-a8b2-ff55054d5d78",
+            "c2ce4810-9d1d-48a6-93a3-1bc708372129",
+            "379297c9-47f2-4c66-b64e-b7cb6cf15f0d",
+            "c55783d6-8bd3-4428-8687-b2b158aa98b2",
+            "b81c9f29-2e8c-409c-85cb-f7d949966bbc",
+            "05e29714-4dd1-4384-9f90-d2b0bd06c94f",
+            "0f3a5df6-cac8-4d77-81e1-d439446eaf70",
+            "0076af5b-bbb8-468c-b660-cd68cae4fac7",
+            "bdd6b965-b880-474d-a1d9-8c854d3f6f72",
+            "101143db-d15b-4574-a5ed-9a1df14ab310"
+          ]
+        },
+        "unknown": {
+          "state": "needs_review",
+          "finished": 0,
+          "steps_started": 1,
+          "items": "f1608972f21d6814879f4c4feea6727c06d958aff71a6e2ff7defe980d42929e",
+          "invocations": [
+            "b357b1a3-53e8-484d-b368-8ba1478770b6"
+          ]
+        }
+      },
+      "service_actions": false,
+      "provider_replay": false,
+      "status": "PASS",
+      "source": "a6da18d90417dd0d3768ab97fcf20e2f8e560193",
+      "private_receipt_sha256": "3e0791c5c237c875fde126ee509552aeaf3490d22cdeb1fe4fbb454c8ee81c0c"
+    },
+    "manual-wiki-retention-after": {
+      "phase": "after",
+      "utc": "2026-12-06T05:07:03.018886+00:00",
+      "pages": [
+        {
+          "path": "/pages/concept/controlled-release-source",
+          "version": 3,
+          "body_sha256": "2c4e8cbf3cd17d24bbf44b7162f83e3e3db3c6baad9bad3b9ca603dd8b554b9e",
+          "title_sha256": "dfe8a7765240b2fea3f8d6899742d1ba1c9ce0240601377afe8b708ed2f535f6",
+          "in_links": null
+        },
+        {
+          "path": "/pages/concept/controlled-release-target",
+          "version": 1,
+          "body_sha256": "7d61807e6d29f628c676bc2448488be72e6f53a464c476169ab4e551467506b8",
+          "title_sha256": "be82984d0aa899da99d403d84d9b72b0bb2336e32c8cd5807ff520568bf430d4",
+          "in_links": [
+            "concept/controlled-release-source"
+          ]
+        },
+        {
+          "path": "/revisions/concept/controlled-release-source?version=1",
+          "version": 1,
+          "body_sha256": "2c4e8cbf3cd17d24bbf44b7162f83e3e3db3c6baad9bad3b9ca603dd8b554b9e",
+          "title_sha256": "dfe8a7765240b2fea3f8d6899742d1ba1c9ce0240601377afe8b708ed2f535f6",
+          "in_links": []
+        },
+        {
+          "path": "/revisions/concept/controlled-release-source?version=2",
+          "version": 2,
+          "body_sha256": "7303f94e44da4ea5c78c429578ad2111fd88b45720b9d9037aa0968edb307cf5",
+          "title_sha256": "dfe8a7765240b2fea3f8d6899742d1ba1c9ce0240601377afe8b708ed2f535f6",
+          "in_links": []
+        }
+      ],
+      "requests": 4,
+      "writes": 0,
+      "model_calls_requested": 0,
+      "status": "PASS_EXACT_MANUAL_BODIES_VERSIONS_AND_BACKLINKS_RETAINED",
+      "private_receipt_sha256": "b39610a5654df4987345cccf47a9df84a9ea7389ea3bd04387f2013cc3556c83"
+    },
+    "existing-file-source-acceptance": {
+      "source": "a6da18d90417dd0d3768ab97fcf20e2f8e560193",
+      "original_source": "5cb0ed1dec736dc539ec08da9d600f749b93da5b",
+      "scope": "ONE_EXISTING_CONTROLLED_MARKDOWN_FILE",
+      "input_sha256": "06699988a11266152daa65f8b4788589e6dd34ddc17b9132b717f78fc674495f",
+      "status": "PASS_ACTUAL_EXISTING_FILE_REPARSE_AND_EXACT_LOCATORS",
+      "model_calls_requested": 0,
+      "business_document_acceptance": "NOT_RUN",
+      "production": "NOT_RUN",
+      "requested_utc": "2026-12-06T05:08:01.140272+00:00",
+      "http": 200,
+      "chunk_count": 1,
+      "locator_count": 1,
+      "utc": "2026-12-06T05:10:58.340116+00:00",
+      "source_hash_bound": true,
+      "original_ranges_verified": true,
+      "values_preserved": true,
+      "locator_types": [
+        "text"
+      ],
+      "writes": 0,
+      "reparse_requests": 0,
+      "verification_scope": "READONLY_AFTER_THE_SINGLE_RECORDED_REPARSE",
+      "prior_verifier": "FAIL_INITIAL_DISPLAY_BOM_COMPARISON_PRESERVED_NO_REPARSE_REPLAY",
+      "quote_policy": "EXISTING_DISPLAY_WHITESPACE_AND_INITIAL_BOM_TRIM_ONLY_ORIGINAL_RUNE_OFFSETS_UNCHANGED",
+      "bom_display_quotes": 1,
+      "reparse_journal_sha256": "7528979861f75514330403b1a278fe547ea8ef91de9541e2de5908eb48319bc9",
+      "private_receipt_sha256": "9b00c792db86e044483d994806a41947637bbc86d2d1a28d61b273bb1fb76ec6"
+    },
+    "file-mcp-locators": {
+      "source": "a6da18d90417dd0d3768ab97fcf20e2f8e560193",
+      "utc": "2026-12-06T05:10:58.968765+00:00",
+      "status": "PASS_ACTUAL_MCP_FIELDS_AND_LOCATORS",
+      "scope": "ONE_CONTROLLED_FILE_SEARCH_AND_READ_ONLY",
+      "field_checks": {
+        "ReleaseLocator5cb001": true,
+        "00123": true,
+        "12.50%": true,
+        "NTOS_01::read();": true,
+        "a.b/c-d": true
+      },
+      "locator_arrays": 1,
+      "actual_locators": 1,
+      "all_locators_match_original_ranges": true,
+      "search_locator_count": 1,
+      "search_locators_revision_bound": true,
+      "read_chunk_types": [
+        "text"
+      ],
+      "search_chunk_types": [
+        "text"
+      ],
+      "search_has_document_id": true,
+      "raw_response_sha256": "02e9f9eacdb49068f4088bff555a2ac43e9e521db789a54386a6447021402635",
+      "raw_response_storage": "DPAPI_ONLY",
+      "model_calls_requested": 0,
+      "writes": 0,
+      "business_accuracy": "NOT_RUN",
+      "private_receipt_sha256": "7206a4372f647f997d69e3901993f3fe8737ac3b585c3fba6ad0d3fb61bcfd17"
+    },
+    "file-physical-ledger-final-after": {
+      "utc": "2026-12-06T05:11:54.909010+00:00",
+      "tenant": 10031,
+      "ledger": {
+        "calls": 0,
+        "unknown": 0,
+        "input_tokens": null,
+        "output_tokens": null,
+        "usage_unknown": 0
+      },
+      "mysql_operations": false,
+      "writes": 0,
+      "phase": "after",
+      "source": "a6da18d90417dd0d3768ab97fcf20e2f8e560193",
+      "unchanged": true,
+      "status": "PASS_NO_ADDITIONAL_LEDGER_CALLS_OR_USAGE",
+      "private_receipt_sha256": "913252964bcefb4c0374d28d023b60019aa52e05a0ffea87bc96576f235c93ac"
+    },
+    "same-original-markdown-rpc": {
+      "parsed_runes": 157,
+      "parsed_sha256": "06699988a11266152daa65f8b4788589e6dd34ddc17b9132b717f78fc674495f",
+      "original_equal": true,
+      "newline_only_equal": false,
+      "without_bom_newline_equal": false,
+      "source_blocks": 0,
+      "original_fields_retained": true,
+      "parsed_cr": 9,
+      "parsed_lf": 9,
+      "model_calls_requested": 0,
+      "writes": 0
+    },
+    "postgres-source-locator-count": {
+      "utc": "2026-12-06T05:08:48.139280+00:00",
+      "tenant": 10031,
+      "mysql_operations": false,
+      "writes": 0,
+      "locator_persistence": {
+        "chunks": 1,
+        "with_source_locators": 1,
+        "text_chunks": 1
+      },
+      "status": "OBSERVED"
+    }
+  },
+  "controlled_file_before_after": {
+    "same_original_file_sha256": "06699988a11266152daa65f8b4788589e6dd34ddc17b9132b717f78fc674495f",
+    "baseline_source": "5cb0ed1dec736dc539ec08da9d600f749b93da5b",
+    "baseline_chunks": 1,
+    "baseline_chunks_with_locators": 0,
+    "candidate_chunks": 1,
+    "candidate_chunks_with_locators": 1,
+    "reparse_requests": 1,
+    "new_upload_requests": 0,
+    "historical_bulk_reparse": false
+  },
+  "initial_failures_preserved": {
+    "viewer_preflight": "FAIL_STALE_RESOURCE_RECEIPT_BEFORE_AUTH_REQUEST; fresh cohort receipt and current admin fixture used for actual checks",
+    "file_verifier": "FAIL_INITIAL_BOM_DISPLAY_COMPARISON; original operation journal retained; subsequent verification GET-only, no second reparse",
+    "display_contract": "Existing frontend sourceQuoteText.trim and one actual Node import confirmed initial BOM/display whitespace policy; raw RPC bytes and original rune ranges checked independently",
+    "business_xlsx_first_rpc": "FAIL_CHILD_ASSERTION_FROM_ALL_MODES_SUCCESS_ASSUMPTION; first child raw error not retained and not independently diagnosed. Separate bounded three-mode read recorded explicit unsafe-header refusal and actual auto/legacy results; no model calls or KB/index writes."
+  },
+  "manual_wiki_mcp": "KNOWN_PREVIOUS_FAILURE_UNRESOLVED_NOT_ACCEPTED_BY_HISTORY_RETENTION",
+  "full_sid_oa_and_portal_acceptance": "NOT_RUN",
+  "original_enterprise_files": "PARTIAL_ONE_AUTHORIZED_REAL_XLSX_TEXT_CELL_COVERAGE_28_OF_28_ROW_BOUND_27_OF_28_NOT_FULL_TABLE_OR_PIPELINE_ACCEPTANCE",
+  "causal_reviewed_business_AB": "NOT_RUN",
+  "answer_or_citation_accuracy": "NOT_RUN",
+  "enterprise_provider_invoice_or_cost_improvement": "NOT_MEASURED",
+  "harness": "WAIVED_BY_USER",
+  "production_deployment": "NOT_RUN",
+  "business_original_authentication": "Initial wrong Bearer header401 preserved; supported X-API-Key plus authorized X-Tenant-ID returned206. Access blocker resolved, no permission changes.",
+  "business_original_cell_fidelity_evidence": "business-original-xlsx-cell-fidelity-20261206.json"
+}

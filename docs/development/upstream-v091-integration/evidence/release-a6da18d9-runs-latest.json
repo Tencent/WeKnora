@@ -1,0 +1,23 @@
+[
+  {
+    "run": 47600406035,
+    "name": "Upstream v091 pinned release material",
+    "status": "completed",
+    "conclusion": "success",
+    "artifact_count": 3
+  },
+  {
+    "run": 47600412796,
+    "name": "Knowledge folder release candidate images",
+    "status": "completed",
+    "conclusion": "success",
+    "artifact_count": 2
+  },
+  {
+    "run": 47600419046,
+    "name": "Feishu isolated structured DocReader image",
+    "status": "completed",
+    "conclusion": "success",
+    "artifact_count": 2
+  }
+]

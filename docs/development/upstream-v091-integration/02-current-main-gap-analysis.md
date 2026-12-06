@@ -1,5 +1,10 @@
 # 当前 main 差异与已核实缺陷
 
+## Batch183 source checkpoint
+
+972 REVIEWED /1242, remaining270; original853 remaining0. Five complete original-purpose reviews confirm existing audit drawer, legacy Office fallback, UTF8 folder cap, noncreating KB guide and login spacing. Prior967 records unchanged. [Batch183](183-source-locator-release-checkpoint.md).
+
+
 ## Batch179 checkpoint
 
 967 REVIEWED /1242, remaining275; original853 remaining0. One complete ParadeDB original-purpose review records the broken local runner and missing final upgrade chain; prior966 records unchanged. [Batch179](179-candidate-deployment-and-database-upgrade-gap.md).

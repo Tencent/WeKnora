@@ -1,0 +1,12 @@
+{
+  "receipt_created_utc_from_filename": "2026-12-06T04:52:32Z",
+  "status": "PASS",
+  "scope": "FRESH_AUTHORIZATION_AND_FROZEN_DOCUMENT_VERSION_CHECK_NOT_NEW_CORPUS_CAPTURE",
+  "authorized_documents": 7,
+  "requests": 24,
+  "production_source": "dfcc585b0a3f647f958bc27b9ae4cc29322bb1de",
+  "business_AB": "NOT_RUN",
+  "bodies_or_credentials_logged": false,
+  "production_writes": 0,
+  "private_receipt_sha256": "7a3023eb8f166f9ee8be4cdeefe75799cc54999cf79221afdb5b902e9f9c8813"
+}

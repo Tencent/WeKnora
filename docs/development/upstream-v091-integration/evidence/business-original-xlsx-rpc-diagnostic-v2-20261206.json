@@ -1,0 +1,13 @@
+{
+  "status": "PARSED_NOT_YET_FIDELITY_VALIDATED",
+  "source": "a6da18d90417dd0d3768ab97fcf20e2f8e560193",
+  "original_sha256": "097fbdb7bf61175c9031d0d8a4886368c77cc0c4710c7b86cd68de636e16031f",
+  "production_writes": 0,
+  "kb_or_index_writes": 0,
+  "model_calls_requested": 0,
+  "utc": "2026-12-06T05:32:21.737715+00:00",
+  "actual_rpc_count": 3,
+  "private_response_sha256": "4036be15e1c682e86377f05bab4712201188007030dc9b67207cddfc9378b61e",
+  "raw_storage": "DPAPI_ONLY",
+  "business_fidelity": "NOT_YET_VALIDATED"
+}

@@ -1,5 +1,14 @@
 # 专项进度与交付台账
 
+## Batch183 source checkpoint
+
+972 REVIEWED /1242, remaining270; original853 remaining0. Five complete original-purpose reviews confirm existing audit drawer, legacy Office fallback, UTF8 folder cap, noncreating KB guide and login spacing. Prior967 records unchanged. [Batch183](183-source-locator-release-checkpoint.md).
+
+
+## Batch183 actual test deployment
+
+APP/Worker/Frontend/DocReader unified on a6da18d9; schema3061 clean and prior evaluation/Wiki histories retained. Actual browser, Viewer boundary, Codex/MCP and controlled parser RPC passed. Same controlled file: persisted locator chunks0/1 to1/1, exact raw Markdown bytes retained, API/MCP source hash/ranges/type verified after ONE reparse; no extra physical-call ledger records. Initial stale-resource and display-BOM verifier failures retained, followed only by correct read-only checks. #530 merged9462e10c, not deployed. Initial ordinary-API Bearer401 was a verifier header error: supported X-API-Key/authorized tenant returned206, access blocker resolved. One real XLSX now checked:28/28 text-cell values found,27/28 matched source row ranges,3/3 applicable label pairs; forced row-aware conservatively refused unsafe header. PARTIAL original-file acceptance, no numeric/date style coverage or KB/index writes. Reviewed business A/B, full SID/OA/portal and production remain NOT_RUN. [Evidence and limits](183-source-locator-release-checkpoint.md).
+
 ## Actual5cb0ed1d test deployment, 2026-12-06
 
 APP/Worker/Frontend/DocReader unified on5cb0ed1d; schema3061 clean. Actual browser, existing viewer, Codex, draft MCP, parser RPC fixtures and retained evaluation/Wiki histories passed. One keyword-only uploaded file completed, fields/search/read passed and the test tenant physical-call ledger stayed0. Original source locator persistence FAILED in PostgreSQL/API/MCP;#527 fixes the dropped field handoff, with separate Markdown-format mapping still unresolved. Production, original business files, full identity regression, causal business A/B and real model-cost improvement remain NOT_RUN. [Evidence, intermittent-I/O pause and limits](179-candidate-deployment-and-database-upgrade-gap.md).

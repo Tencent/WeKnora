@@ -1,0 +1,35 @@
+{
+  "head": "fc13e939a46dcde8da16e8a217abe877bc511098",
+  "run": 47598446665,
+  "artifact": 15965417877,
+  "archive_sha256": "9588f2db936412a9f33cb7d625a36063599888b84c00c68dc0c40b0f14171505",
+  "artifact_checkout_sha": "dc9891d3f8926ea886e7c04652fe53137deed1f3",
+  "runtime_test_workflow_blobs_equal_reviewed_head": true,
+  "baseline_failed_assertions": [
+    "docreader.tests.test_markdown_original_source.MarkdownOriginalSourceTest.test_original_mode_does_not_mutate_the_conversion_pipeline",
+    "docreader.tests.test_markdown_original_source.MarkdownOriginalSourceTest.test_original_preserves_empty_escaped_cells_and_literal_fences",
+    "docreader.tests.test_markdown_original_source.MarkdownOriginalSourceTest.test_uploaded_table_is_verbatim_with_bom_crlf_and_technical_fields (config={'file_name': 'original.md'})",
+    "docreader.tests.test_markdown_original_source.MarkdownOriginalSourceTest.test_uploaded_table_is_verbatim_with_bom_crlf_and_technical_fields (config={'file_name': 'original.MD'})",
+    "docreader.tests.test_markdown_original_source.MarkdownOriginalSourceTest.test_uploaded_table_is_verbatim_with_bom_crlf_and_technical_fields (config={'file_type': 'md'})",
+    "docreader.tests.test_markdown_original_source.MarkdownOriginalSourceTest.test_uploaded_table_is_verbatim_with_bom_crlf_and_technical_fields (config={'file_type': '.markdown'})"
+  ],
+  "candidate_tests_each_repetition": 30,
+  "candidate_repetitions": 3,
+  "real_unary_and_stream_registry_tests": 2,
+  "dependency_source": "UNCHANGED_LOCKED_DOCREADER_PYTHON31018",
+  "file_sha256": {
+    "candidate-3.json": "a2e44527cd4d0453445d94a099664fccebf94b2d2526750e5f1b24a1144a58fc",
+    "candidate-3.log": "5c0012a8f076ac857f3e0e7410e3c90b23f10524e7e0847108353a0698f199f0",
+    "candidate-1.log": "5c0012a8f076ac857f3e0e7410e3c90b23f10524e7e0847108353a0698f199f0",
+    "dispatch.log": "fe008aab760eb03ccac7578e2b84665b1b50b0d7f855b17a0c7a8d039435b658",
+    "candidate-2.json": "a2e44527cd4d0453445d94a099664fccebf94b2d2526750e5f1b24a1144a58fc",
+    "candidate-2.log": "aebbd9f1bceeba6e24fc67518d26db0aacda80ee3cb4c8bd0d6948b3e5ae1489",
+    "candidate-1.json": "a2e44527cd4d0453445d94a099664fccebf94b2d2526750e5f1b24a1144a58fc",
+    "baseline.log": "150f9bb17eb7b8dd88834655dc0408d9947a389eb26df967a74a9cc7679e0934",
+    "source.txt": "ab0ff8242509f3608d814fba3dcbf08eab0f3ac83f7c078c8d528de025fe94d9",
+    "baseline.json": "8b33e8e354ef838440d99e660ea0a949fe5fa5f37d5a0ccaa27f5416e458f1ff"
+  },
+  "qualification": "NATIVE_PARSER_AND_REAL_REGISTRY_PASS_NOT_DEPLOYED_RPC_ACCEPTANCE",
+  "test_deployment": "NOT_RUN",
+  "production": "NOT_RUN"
+}

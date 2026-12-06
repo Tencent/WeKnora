@@ -1,0 +1,18 @@
+{
+  "inspection_utc": "2026-12-06T04:51:43.552361+00:00",
+  "initial_frontend_preflight": "BLOCKED_HIGH_IO_OR_MEMORY_PRESSURE_BEFORE_DOCKER_LOAD",
+  "initial_frontend_image_or_load_receipt_existed": false,
+  "initial_app_image_loaded_verified": true,
+  "services_before_retry": {
+    "frontend": "5cb0ed1dec736dc539ec08da9d600f749b93da5b",
+    "worker2": "5cb0ed1dec736dc539ec08da9d600f749b93da5b",
+    "app": "5cb0ed1dec736dc539ec08da9d600f749b93da5b",
+    "docreader": "5cb0ed1dec736dc539ec08da9d600f749b93da5b"
+  },
+  "running_container_count": 8,
+  "later_frontend_load": "IMAGE_LOADED_VERIFIED_SERVICES_UNCHANGED",
+  "service_switch_at_this_checkpoint": false,
+  "policy": "Fresh resource admission and read-only outcome inspection preceded first actual frontend load; no replay of completed APP load.",
+  "later_frontend_image_id": "sha256:2b352f60c15ef1482f3af1c483092a98a7dcc4bd14f9ca25d078eebe26e0c5b7",
+  "later_frontend_verified_layers": 14
+}

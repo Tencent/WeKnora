@@ -1,0 +1,13 @@
+{
+  "http": 401,
+  "error_body_sha256": "2780ee93afe30cd936735fafd2eb6f4c7077c391ce214c26dac9b732f52a72b2",
+  "original_contents_output": false,
+  "requests": 1,
+  "production_writes": 0,
+  "model_calls_requested": 0,
+  "source_authorization": "EXISTING_PERSONAL_KEY_NORMAL_DOWNLOAD_API_NO_SSH_FILE_ACCESS",
+  "utc": "2026-12-06T05:15:52.328598+00:00",
+  "document_identity_sha256": "560a226117b680702768fdf01ee15a41ed3d1bf17f784f72e8801d3ef5fc302d",
+  "file_type": "xlsx",
+  "status": "BLOCKED_ORIGINAL_SOURCE_API_ACCESS"
+}

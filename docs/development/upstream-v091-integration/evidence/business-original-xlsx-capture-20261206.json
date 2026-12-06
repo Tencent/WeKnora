@@ -1,0 +1,16 @@
+{
+  "utc": "2026-12-06T05:25:57.418657+00:00",
+  "status": "PASS",
+  "document_identity_sha256": "560a226117b680702768fdf01ee15a41ed3d1bf17f784f72e8801d3ef5fc302d",
+  "requests": 6,
+  "production_mutations": 0,
+  "model_calls_requested": 0,
+  "business_fidelity": "NOT_RUN",
+  "storage": "DPAPI_ONLY",
+  "original_contents_output": false,
+  "original_bytes": 9980,
+  "original_sha256": "097fbdb7bf61175c9031d0d8a4886368c77cc0c4710c7b86cd68de636e16031f",
+  "source_sha": "dfcc585b0a3f647f958bc27b9ae4cc29322bb1de",
+  "download_http": 206,
+  "authorization_and_version_before_after": "UNCHANGED"
+}
