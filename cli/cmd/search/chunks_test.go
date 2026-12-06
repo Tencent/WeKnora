@@ -228,6 +228,31 @@ func TestRunSearch_NoVectorPassedThrough(t *testing.T) {
 	assert.False(t, got.DisableKeywordsMatch)
 }
 
+func TestNewCmdChunks_RejectsNonFiniteThresholdsBeforeClient(t *testing.T) {
+	for _, flag := range []string{"--vector-threshold", "--keyword-threshold"} {
+		for _, value := range []string{"NaN", "+Inf", "-Inf"} {
+			t.Run(flag+"="+value, func(t *testing.T) {
+				iostreams.SetForTest(t)
+				called := false
+				cmd := NewCmdChunks(&cmdutil.Factory{
+					Client: func() (*sdk.Client, error) {
+						called = true
+						return nil, errors.New("client unavailable")
+					},
+				})
+				cmd.SetArgs([]string{"search term", "--kb", "kb1", flag + "=" + value})
+				cmd.SilenceErrors, cmd.SilenceUsage = true, true
+				err := cmd.Execute()
+				var typed *cmdutil.Error
+				require.ErrorAs(t, err, &typed)
+				assert.Equal(t, cmdutil.CodeInputInvalidArgument, typed.Code)
+				assert.Contains(t, typed.Message, flag)
+				assert.False(t, called)
+			})
+		}
+	}
+}
+
 func TestRunSearch_NoKeywordPassedThrough(t *testing.T) {
 	iostreams.SetForTest(t)
 	var got *sdk.SearchParams
