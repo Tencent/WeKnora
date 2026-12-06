@@ -5,6 +5,7 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"net/url"
 	"strings"
 	"time"
 
@@ -209,7 +210,7 @@ func (c *Connector) walk(
 		if err := ctx.Err(); err != nil {
 			return nil, nil, err
 		}
-		data, err := cli.fetchFeed(ctx, feedURL)
+		data, feedBase, err := cli.fetchWithURL(ctx, feedURL, maxFeedSize, true)
 		if err != nil {
 			logger.Warnf(ctx, "[RSS] sync: fetch %s failed: %v", feedURL, err)
 			feedErrors = append(feedErrors, fmt.Sprintf("%s: %v", feedURL, err))
@@ -236,6 +237,7 @@ func (c *Connector) walk(
 		}
 
 		var kept, skipped int
+		hasXMLBase := bytes.Contains(data, []byte("xml:base"))
 		for _, item := range feed.Items {
 			if item == nil {
 				continue
@@ -264,7 +266,15 @@ func (c *Connector) walk(
 				}
 			}
 
-			resolved := c.resolveItem(ctx, cli, feed, item, feedURL, itemID, feedContent)
+			// Without xml:base, relative links use the final retrieval URL. If
+			// an explicit base was not resolved by the parser, preserve the old
+			// fallback rather than fetching against a potentially wrong base.
+			// Keep the raw item identity and feed signal unchanged for cursors.
+			article := *item
+			if link, err := url.Parse(item.Link); err == nil && item.Link != "" && !link.IsAbs() && !hasXMLBase {
+				article.Link = feedBase.ResolveReference(link).String()
+			}
+			resolved := c.resolveItem(ctx, cli, feed, &article, feedURL, itemID, feedContent)
 			if err := ctx.Err(); err != nil {
 				return nil, nil, err
 			}
