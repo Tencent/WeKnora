@@ -109,6 +109,16 @@ export function formatReferenceSnippet(text: string | undefined): string {
   return value
 }
 
+// Sentence separators, so a question's keywords reach the highlighter as
+// separate words: "增值税，税率是多少？" becomes "增值税 税率是多少" instead
+// of one punctuation-laden token that never matches. Word-internal
+// punctuation (+, -, /, &) is kept, so "C++" still matches literally.
+const highlightQuerySeparators = /[\s,;:.!?()[\]{}"'，。、；：？！·…—（）【】《》「」『』]+/g
+
+export function normalizeHighlightQuery(query: string | undefined): string {
+  return String(query || '').replace(highlightQuerySeparators, ' ').trim()
+}
+
 function isWebReference(item: KnowledgeReferenceLike): boolean {
   return item.chunk_type === 'web_search'
 }

@@ -85,6 +85,7 @@ async function fixture(options: { kbId?: string; unsupported?: boolean; missingK
         }
         if (name === './GlobalCommandPalette/useSearch') return { useCmdkSearch: () => search }
         if (name === './GlobalCommandPalette/useHighlight') return { highlightText: (text: string) => text }
+        if (name === '@/components/GlobalCommandPalette/useHighlight') return { highlightText: (text: string) => text }
         if (name === './GlobalCommandPalette/useStartChat') return { useStartChat: () => ({ startChat: (...args: unknown[]) => chats.push(args) }) }
         if (name === './GlobalCommandPalette/commands') return { buildCommands: () => [], filterCommands: () => [] }
         if (name === './GlobalCommandPalette/ResultItem.vue') return ResultItem
