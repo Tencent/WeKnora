@@ -101,6 +101,10 @@ func sealWikiManualMutation(
 }
 
 func readWikiManualSeal(db *gorm.DB, page *types.WikiPage) (*WikiMCPProvenance, error) {
+	if page.LastEditorID == "" || len(page.SourceRefs) != 0 || len(page.ChunkRefs) != 0 ||
+		(page.LastEditSource != types.WikiEditSourceUser && page.LastEditSource != types.WikiEditSourceRevert) {
+		return nil, nil
+	}
 	var seal WikiMCPProvenance
 	err := db.Where("page_id=?", page.ID).Take(&seal).Error
 	if errors.Is(err, gorm.ErrRecordNotFound) {
