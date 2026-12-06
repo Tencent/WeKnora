@@ -855,12 +855,24 @@ type CreateManualKnowledgeRequest struct {
 	Content string   `json:"content"`
 	TagID   string   `json:"tag_id,omitempty"`
 	Channel string   `json:"channel,omitempty"`
+	// Status is "draft" (the server default) or "publish". A published entry
+	// is queued for parsing and becomes searchable; a draft stays out of search
+	// until it is published. Omitted keeps the server's draft default.
+	Status string `json:"status,omitempty"`
+	// ProcessConfig overrides the knowledge base's parse settings for this entry.
+	ProcessConfig *KnowledgeProcessOverrides `json:"process_config,omitempty"`
 }
 
 // UpdateManualKnowledgeRequest contains the parameters for updating a manual Markdown knowledge entry.
 type UpdateManualKnowledgeRequest struct {
 	Title   string `json:"title,omitempty"`
 	Content string `json:"content,omitempty"`
+	// Status publishes a draft ("publish"), re-queuing parsing, or keeps it out
+	// of search ("draft"). The server requires the full Content on an update.
+	Status string `json:"status,omitempty"`
+	// ProcessConfig overrides the knowledge base's parse settings when the
+	// update publishes the entry.
+	ProcessConfig *KnowledgeProcessOverrides `json:"process_config,omitempty"`
 }
 
 // BatchUpdateKnowledgeTagsRequest sets tags on documents.
