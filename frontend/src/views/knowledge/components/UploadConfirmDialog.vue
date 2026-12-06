@@ -1525,7 +1525,11 @@ watch(
     destinationPickerVisible.value = false
     initFromKbInfo(props.kbInfo)
     if (props.mode === 'reparse') {
+      const kbMultimodalEnabled = uiState.value.multimodalConfig.enabled
       applyOverridesToState(props.reparsePreview?.processOverrides)
+      if (!kbMultimodalEnabled) {
+        uiState.value.multimodalConfig.enabled = false
+      }
     }
     activeSection.value = getDefaultSection()
     chunkingMoreOpen.value = false
