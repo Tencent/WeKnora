@@ -92,6 +92,7 @@ func TestConvertEventIgnoresGroupMessageThatMentionsDifferentBot(t *testing.T) {
 }
 
 func TestConvertEventResolvesMentions(t *testing.T) {
+	t.Setenv("FEISHU_IGNORE_MENTION_ALL", "false")
 	tests := []struct {
 		name     string
 		chatType string
@@ -212,5 +213,35 @@ func TestConvertPostEventKeepsTextOnlyPostsAsText(t *testing.T) {
 	}
 	if got.FileKey != "" {
 		t.Fatalf("FileKey = %q, want empty", got.FileKey)
+	}
+}
+
+func TestGroupBroadcastDoesNotEnterChat(t *testing.T) {
+	t.Setenv("FEISHU_IGNORE_MENTION_ALL", "")
+	for _, content := range []string{
+		`{"text":"@//_all/ @_user_1 hello"}`,
+		`{"content":[[{"tag":"at","user_id":"all"},{"tag":"text","text":"hello"}]]}`,
+	} {
+		kind := "text"
+		if content[2] == 'c' {
+			kind = "post"
+		}
+		event := &larkim.P2MessageReceiveV1{Event: &larkim.P2MessageReceiveV1Data{
+			Message: &larkim.EventMessage{
+				MessageType: stringPtr(kind), ChatType: stringPtr("group"),
+				Content: &content, Mentions: []*larkim.MentionEvent{{
+					Key:           stringPtr("@_user_1"),
+					MentionedType: stringPtr("bot"), Id: &larkim.UserId{OpenId: stringPtr("ou_bot")},
+				}},
+			},
+		}}
+		if got := convertEvent(RegionFeishu, "ou_bot", event); got != nil {
+			t.Fatalf("broadcast reached chat: %+v", got)
+		}
+		t.Setenv("FEISHU_IGNORE_MENTION_ALL", "false")
+		if got := convertEvent(RegionFeishu, "ou_bot", event); got == nil {
+			t.Fatal("explicit broadcast opt-out was ignored")
+		}
+		t.Setenv("FEISHU_IGNORE_MENTION_ALL", "")
 	}
 }
