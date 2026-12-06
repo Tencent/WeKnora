@@ -1,0 +1,21 @@
+commit 75d2c1b58343b2872051a24b78185298fb8b88f3
+Author:     dajiaohuang <dajiaohuang@users.noreply.github.com>
+AuthorDate: Tue Sep 29 16:04:47 2026 +0800
+Commit:     lyingbug <xiayula2014@gmail.com>
+CommitDate: Tue Sep 29 17:16:54 2026 +0800
+
+    fix(frontend): normalize style guard paths
+
+diff --git a/frontend/src/assets/theme/styleGuard.test.mjs b/frontend/src/assets/theme/styleGuard.test.mjs
+index 7814b474e..a11db3f69 100644
+--- a/frontend/src/assets/theme/styleGuard.test.mjs
++++ b/frontend/src/assets/theme/styleGuard.test.mjs
+@@ -97,7 +97,7 @@ function countMatches(rule) {
+   let total = 0
+   for (const dir of SCAN_DIRS) {
+     for (const file of walk(join(SRC_ROOT, dir))) {
+-      const rel = relative(SRC_ROOT, file)
++      const rel = relative(SRC_ROOT, file).replaceAll('\\', '/')
+       if (EXEMPT_FILES.has(rel)) continue
+       const text = readFileSync(file, 'utf8')
+       const n = (text.match(rule.pattern) ?? []).length

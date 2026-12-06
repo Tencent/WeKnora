@@ -1,0 +1,49 @@
+commit 7d5c13ba8e63da52986411dc7bd05e4ffe4b189d
+Author:     Lathan <2109236440@qq.com>
+AuthorDate: Mon Sep 7 11:55:22 2026 +0800
+Commit:     lyingbug <xiayula2014@gmail.com>
+CommitDate: Mon Sep 7 13:07:26 2026 +0800
+
+    fix(organization): 修正成员权限说明中编辑角色的共享知识库权限
+    
+    权限说明弹窗将编辑(editor)角色的「共享知识库到共享空间」标记为不可用,
+    与后端行为不符:ShareKnowledgeBase 仅要求共享人的组织角色为 editor+
+    (kbshare.go: HasPermission(types.OrgRoleEditor),admin=3/editor=2/viewer=1),
+    智能体共享同理(agent_share.go),且前端无角色级拦截,编辑实际可共享。
+    将两个弹窗(权限卡与紧凑矩阵)中编辑角色该条目改为可用,与代码保持一致。
+
+diff --git a/frontend/src/views/organization/OrganizationEditorModal.vue b/frontend/src/views/organization/OrganizationEditorModal.vue
+index 1925f066e..8f9850569 100644
+--- a/frontend/src/views/organization/OrganizationEditorModal.vue
++++ b/frontend/src/views/organization/OrganizationEditorModal.vue
+@@ -108,7 +108,7 @@
+                             <li><t-icon name="check" class="check-icon" />{{ $t('organization.editor.editorPerm1') }}</li>
+                             <li><t-icon name="check" class="check-icon" />{{ $t('organization.editor.editorPerm2') }}</li>
+                             <li><t-icon name="check" class="check-icon" />{{ $t('organization.editor.useSharedAgentsPerm') }}</li>
+-                            <li><t-icon name="close" class="close-icon" />{{ $t('organization.editor.shareKBPerm') }}</li>
++                            <li><t-icon name="check" class="check-icon" />{{ $t('organization.editor.shareKBPerm') }}</li>
+                             <li><t-icon name="close" class="close-icon" />{{ $t('organization.editor.editorPerm3') }}</li>
+                           </ul>
+                         </div>
+diff --git a/frontend/src/views/organization/OrganizationSettingsModal.vue b/frontend/src/views/organization/OrganizationSettingsModal.vue
+index 02aabdca9..55de3bf69 100644
+--- a/frontend/src/views/organization/OrganizationSettingsModal.vue
++++ b/frontend/src/views/organization/OrganizationSettingsModal.vue
+@@ -265,7 +265,7 @@
+                         <li><t-icon name="check" class="check-icon" />{{ $t('organization.editor.editorPerm1') }}</li>
+                         <li><t-icon name="check" class="check-icon" />{{ $t('organization.editor.editorPerm2') }}</li>
+                         <li><t-icon name="check" class="check-icon" />{{ $t('organization.editor.useSharedAgentsPerm') }}</li>
+-                        <li><t-icon name="close" class="close-icon" />{{ $t('organization.editor.shareKBPerm') }}</li>
++                        <li><t-icon name="check" class="check-icon" />{{ $t('organization.editor.shareKBPerm') }}</li>
+                         <li><t-icon name="close" class="close-icon" />{{ $t('organization.editor.editorPerm3') }}</li>
+                       </ul>
+                     </div>
+@@ -1098,7 +1098,7 @@ const orgRoleMatrix: Record<OrgRole, OrgRolePerm[]> = {
+     { key: 'viewerPerm1', has: true },
+     { key: 'editorPerm1', has: true },
+     { key: 'useSharedAgentsPerm', has: true },
+-    { key: 'shareKBPerm', has: false },
++    { key: 'shareKBPerm', has: true },
+     { key: 'adminPerm1', has: false },
+   ],
+   viewer: [

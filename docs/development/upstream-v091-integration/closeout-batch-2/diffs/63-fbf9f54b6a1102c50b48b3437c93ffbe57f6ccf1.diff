@@ -1,0 +1,23 @@
+commit fbf9f54b6a1102c50b48b3437c93ffbe57f6ccf1
+Author:     wizardchen <wizardchen@tencent.com>
+AuthorDate: Tue Sep 22 23:06:36 2026 +0800
+Commit:     lyingbug <xiayula2014@gmail.com>
+CommitDate: Tue Sep 22 23:11:51 2026 +0800
+
+    fix(chat): prevent overscroll bounce from moving composer
+
+diff --git a/frontend/src/views/chat/index.vue b/frontend/src/views/chat/index.vue
+index ae961679f..9fdadd4a0 100644
+--- a/frontend/src/views/chat/index.vue
++++ b/frontend/src/views/chat/index.vue
+@@ -1886,7 +1886,9 @@ onBeforeRouteUpdate((to, from, next) => {
+     padding: 8px 0 0;
+     box-sizing: border-box;
+     overflow-y: auto;
+-    overscroll-behavior-y: contain;
++    // Disable boundary bounce as well as scroll chaining: the sticky composer
++    // shares this viewport and otherwise moves with its rubber-band animation.
++    overscroll-behavior-y: none;
+     scroll-padding-bottom: var(--chat-composer-height, 0px);
+     scrollbar-gutter: stable;
+     scrollbar-width: thin;

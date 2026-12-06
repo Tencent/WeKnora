@@ -1,0 +1,28 @@
+commit 4df7ccbb4f650082331452a92b52854f8922da2a
+Author:     wizardchen <wizardchen@tencent.com>
+AuthorDate: Sat Sep 26 18:45:28 2026 +0800
+Commit:     lyingbug <xiayula2014@gmail.com>
+CommitDate: Sat Sep 26 19:07:54 2026 +0800
+
+    fix(chat): drop stale minimap-target class binding
+    
+    The question-outline flash (minimapTargetId, its timer and CSS) was
+    removed in #3427, but #3469 brought back the :class binding on user
+    message rows. Vue then warned that minimapTargetId was accessed during
+    render on every render. data-message-id stays: the minimap uses it to
+    find jump targets.
+
+diff --git a/frontend/src/views/chat/index.vue b/frontend/src/views/chat/index.vue
+index fe5557876..75092a92d 100644
+--- a/frontend/src/views/chat/index.vue
++++ b/frontend/src/views/chat/index.vue
+@@ -108,8 +108,7 @@
+                                 :value="session.created_at" />
+ 
+                             <div v-if="session.role == 'user'" class="message-row"
+-                                :data-message-id="session.id || undefined"
+-                                :class="{ 'is-minimap-target': session.id && session.id === minimapTargetId }">
++                                :data-message-id="session.id || undefined">
+                                 <usermsg :content="session.content" :mentioned_items="session.mentioned_items"
+                                     :images="session.images" :attachments="session.attachments" :embeddedMode="embeddedMode"
+                                     :session-id="session_id"

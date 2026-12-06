@@ -32,12 +32,29 @@ def changed_paths(ref):
     return set(git_records("diff-tree", "--root", "--no-commit-id", "--name-only", "-r", "-z", ref))
 
 
+def local_review_trees(inventory, reviews):
+    """Keep historical bindings while validating explicitly pinned later batches."""
+    baseline = inventory["baseline"]
+    assert re.fullmatch(r"[0-9a-f]{40}", baseline)
+    pins = inventory.get("review_source_pins", {})
+    assert isinstance(pins, dict)
+    trees = {baseline: source_tree(baseline)}
+    for sha, pin in pins.items():
+        assert sha in reviews and re.fullmatch(r"[0-9a-f]{40}", pin)
+        assert reviews[sha]["reviewed_local_sha"] == pin
+        if pin not in trees:
+            # An unrelated or unmerged source must not certify main's evidence.
+            subprocess.run(["git", "merge-base", "--is-ancestor", pin, "HEAD"], cwd=ROOT, check=True)
+            trees[pin] = source_tree(pin)
+    return {sha: trees[pins.get(sha, baseline)] for sha in reviews}
+
+
 def main():
     inventory = json.loads((DOCS / "commit-inventory.json").read_text(encoding="utf8"))
     reviews = json.loads((DOCS / "semantic-reviews.json").read_text(encoding="utf8"))["commits"]
     baseline = inventory["baseline"]
     assert re.fullmatch(r"[0-9a-f]{40}", baseline)
-    tree = source_tree(baseline)
+    review_trees = local_review_trees(inventory, reviews)
     upstream_tree = source_tree(inventory["tags"]["v0.9.1"])
     rows = {r["commit"]: r for r in inventory["commits"]}
     assert len(rows) == len(inventory["commits"]) == 1242
@@ -51,6 +68,7 @@ def main():
         assert review["upstream_final_sha"] == inventory["tags"]["v0.9.1"]
         for path, blob in review.get("upstream_final_blobs", {}).items():
             assert upstream_tree.get(path) == blob, (sha, path, "upstream final blob differs")
+        tree = review_trees[sha]
         changed = [p for p, blob in review["local_blobs"].items() if tree.get(p) != blob]
         assert row["changed_review_paths"] == changed
         assert row["semantic_review"] == ("STALE" if changed else "REVIEWED")

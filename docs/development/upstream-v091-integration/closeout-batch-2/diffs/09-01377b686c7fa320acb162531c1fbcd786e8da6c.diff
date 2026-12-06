@@ -1,0 +1,70 @@
+commit 01377b686c7fa320acb162531c1fbcd786e8da6c
+Author:     linhongyu510 <linhongyu510@gmail.com>
+AuthorDate: Sun Sep 6 02:08:35 2026 +0800
+Commit:     lyingbug <xiayula2014@gmail.com>
+CommitDate: Mon Sep 7 14:24:41 2026 +0800
+
+    fix: persist cleared IM knowledge bases
+
+diff --git a/frontend/src/components/IMChannelPanel.vue b/frontend/src/components/IMChannelPanel.vue
+index 67fb6dcd4..cc8584bc4 100644
+--- a/frontend/src/components/IMChannelPanel.vue
++++ b/frontend/src/components/IMChannelPanel.vue
+@@ -585,6 +585,7 @@ import { ref, onMounted, watch, onUnmounted, computed } from 'vue';
+ import { useI18n } from 'vue-i18n';
+ import { MessagePlugin } from 'tdesign-vue-next';
+ import { copyWithToast } from '@/utils/clipboard';
++import { normalizeOptionalString } from '@/utils/optionalString';
+ import {
+   listIMChannels, createIMChannel, updateIMChannel, deleteIMChannel, toggleIMChannel,
+   getWeChatQRCode, pollWeChatQRCodeStatus, listAllIMChannels, listAgents,
+@@ -1037,7 +1038,7 @@ async function handleSave() {
+         mode: formData.value.mode,
+         output_mode: formData.value.output_mode,
+         session_mode: formData.value.session_mode,
+-        knowledge_base_id: formData.value.knowledge_base_id,
++        knowledge_base_id: normalizeOptionalString(formData.value.knowledge_base_id),
+         credentials: formData.value.credentials,
+         enabled: editingEnabled.value,
+         ...(formData.value.target_agent_id ? { agent_id: formData.value.target_agent_id } : {}),
+@@ -1055,7 +1056,7 @@ async function handleSave() {
+         mode: formData.value.mode,
+         output_mode: formData.value.output_mode,
+         session_mode: formData.value.session_mode,
+-        knowledge_base_id: formData.value.knowledge_base_id,
++        knowledge_base_id: normalizeOptionalString(formData.value.knowledge_base_id),
+         credentials: formData.value.credentials,
+       });
+       MessagePlugin.success(t('common.createSuccess'));
+diff --git a/frontend/src/utils/optionalString.test.ts b/frontend/src/utils/optionalString.test.ts
+new file mode 100644
+index 000000000..9e79274a9
+--- /dev/null
++++ b/frontend/src/utils/optionalString.test.ts
+@@ -0,0 +1,17 @@
++import assert from 'node:assert/strict'
++import test from 'node:test'
++
++import { normalizeOptionalString } from './optionalString'
++
++test('preserves a selected optional string', () => {
++  assert.equal(normalizeOptionalString('kb-1'), 'kb-1')
++})
++
++test('serializes cleared optional strings as an explicit empty value', () => {
++  assert.equal(normalizeOptionalString(undefined), '')
++  assert.equal(normalizeOptionalString(null), '')
++  assert.equal(
++    JSON.stringify({ knowledge_base_id: normalizeOptionalString(undefined) }),
++    '{"knowledge_base_id":""}',
++  )
++})
+diff --git a/frontend/src/utils/optionalString.ts b/frontend/src/utils/optionalString.ts
+new file mode 100644
+index 000000000..56a4669ef
+--- /dev/null
++++ b/frontend/src/utils/optionalString.ts
+@@ -0,0 +1,3 @@
++export function normalizeOptionalString(value: string | null | undefined): string {
++  return value ?? '';
++}

@@ -1,0 +1,44 @@
+{
+  "schema_version": 1,
+  "source_sha": "bb8431d9c906371b325e2e71038877036375663b",
+  "implemented": false,
+  "items": [
+    {
+      "id": "closeout-2-upload-xmind",
+      "commit": "58260d192c406374b565ebbd21fd4dfb49ade543",
+      "decision": "PARTIAL",
+      "priority": "P2",
+      "problem": "AttachmentUpload's static supportedTypes has no .xmind; its accept filter and includes(ext) preflight reject XMind before discovery or when discovery fails, while backend temporary-document and legacy fallback tables retain it.",
+      "evidence": [
+        "frontend/src/components/AttachmentUpload.vue:51",
+        "frontend/src/components/AttachmentUpload.vue:113",
+        "frontend/src/components/AttachmentUpload.vue:275",
+        "internal/application/service/temporary_document.go:90",
+        "frontend/src/utils/fileTypeVerification.ts:10"
+      ],
+      "adaptation": "Resolve intended chat attachment fallback policy against actual parser support, then restore the narrowly authorized XMind path or explicitly explain its unavailable state; preserve fail-closed semantics for an explicitly empty discovered KB capability list.",
+      "acceptance": "Exercise AttachmentUpload before discovery, discovery failure, successful discovery with/without XMind, uppercase extension, backend routing and unsupported executable rejection; a helper-only whitelist test is insufficient.",
+      "status": "QUEUED_NOT_IMPLEMENTED",
+      "blocking_audit": false
+    },
+    {
+      "id": "closeout-2-shutdown-total-budget",
+      "commit": "ec0ca46334556e5b49a981e9cf26189e162eca31",
+      "decision": "PARTIAL",
+      "priority": "P1",
+      "problem": "The listener/Fatalf race is fixed, but ShutdownTimeout is described as a total grace budget while Cleanup synchronously calls every no-argument hook, ignores context until the end, and applies five-second timeouts independently to some hooks.",
+      "evidence": [
+        "internal/container/cleanup.go:17",
+        "internal/container/cleanup.go:110",
+        "internal/container/cleanup.go:118",
+        "cmd/server/main.go:102",
+        "cmd/server/main.go:127",
+        "internal/runtime/shutdown.go:17"
+      ],
+      "adaptation": "Design a cooperative total shutdown deadline and explicit outcome accounting for unfinished hooks, preserving BrowserSkill then FeishuSyncSafety priority and fencing semantics; do not silently skip private-source fencing or claim hook completion merely because a wrapper timed out.",
+      "acceptance": "Use controlled hooks and a fake/cooperative clock to cover expired drain, several slow hooks, a noncooperative hook, duplicate signals, desktop shutdown completion and preservation of required process/fencing cleanup; no production server or model API is needed for candidate unit coverage.",
+      "status": "QUEUED_NOT_IMPLEMENTED",
+      "blocking_audit": false
+    }
+  ]
+}
