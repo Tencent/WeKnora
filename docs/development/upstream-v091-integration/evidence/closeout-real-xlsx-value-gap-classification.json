@@ -1,0 +1,181 @@
+{
+  "phase": "LOCAL_RETAINED_REAL_XLSX_GAP_CLASSIFICATION",
+  "captured_parser_source": "a6da18d90417dd0d3768ab97fcf20e2f8e560193",
+  "documents": [
+    {
+      "identity_sha256": "73e8637a434df7ed16796dc4ed422cf46e90503479975dd09ca5f2e08139f55c",
+      "original_sha256": "584b60541b730e4dc95a00ecc416b9fd3af45ae9ddb1995c47013eff90ccb875",
+      "features": {
+        "date_style_numeric_cells": 0,
+        "percent_style_numeric_cells": 0,
+        "zero_prefixed_string_cells": 0,
+        "string_image_function_cells": 0
+      },
+      "raw_text_coverage_gaps": 0,
+      "gap_classes": {},
+      "gaps": []
+    },
+    {
+      "identity_sha256": "2d4ecb10c10f01272c59fff90bf552a4fd536f3f3c6d9189e258fd82765839d2",
+      "original_sha256": "a4a3076bbe3b68300e8d08562ac8302b49750fa628f40d77f2c7c506960292d6",
+      "features": {
+        "date_style_numeric_cells": 2,
+        "percent_style_numeric_cells": 0,
+        "zero_prefixed_string_cells": 0,
+        "string_image_function_cells": 0,
+        "formula_cells": 100,
+        "formula_with_cached_value": 0,
+        "image_formula_cells": 0
+      },
+      "raw_text_coverage_gaps": 9,
+      "gap_classes": {
+        "HEADER_WITH_NO_POPULATED_DATA_CELL_BELOW;KEY_VALUE_RENDER_GAP": 5,
+        "EXCEL_SERIAL_DATE_RENDERED_AS_DATE;CELL_IDENTITY_NOT_VERIFIED": 2,
+        "MERGED_NON_ANCHOR_VALUE;VISIBLE_ANCHOR_SEMANTICS_NOT_VERIFIED": 2
+      },
+      "gaps": [
+        {
+          "cell_identity_sha256": "eee9eca09f6bfa4f3dc6e1b75ff56f7f862d58c29b8fae3ab605b8219687eed7",
+          "type": "s",
+          "source_characters": 14,
+          "source_embedded_newlines": 0,
+          "first_source_row": true,
+          "source_row": 1,
+          "source_column": 1,
+          "has_formula": false,
+          "date_style": false,
+          "merged_non_anchor": false,
+          "hidden_source_row": false,
+          "hidden_source_sheet": false,
+          "category": "HEADER_WITH_NO_POPULATED_DATA_CELL_BELOW;KEY_VALUE_RENDER_GAP"
+        },
+        {
+          "cell_identity_sha256": "17f14cc206d668e0bf3583ac096177ecaeec8c1436d8b81c490d84bb7899f0d7",
+          "type": "s",
+          "source_characters": 4,
+          "source_embedded_newlines": 0,
+          "first_source_row": true,
+          "source_row": 1,
+          "source_column": 10,
+          "has_formula": false,
+          "date_style": false,
+          "merged_non_anchor": false,
+          "hidden_source_row": false,
+          "hidden_source_sheet": false,
+          "category": "HEADER_WITH_NO_POPULATED_DATA_CELL_BELOW;KEY_VALUE_RENDER_GAP"
+        },
+        {
+          "cell_identity_sha256": "0301ec4cc2171d156c02c0280164d5cbba03083f554aacc71dbabe95c46c5ad2",
+          "type": "s",
+          "source_characters": 4,
+          "source_embedded_newlines": 0,
+          "first_source_row": true,
+          "source_row": 1,
+          "source_column": 16,
+          "has_formula": false,
+          "date_style": false,
+          "merged_non_anchor": false,
+          "hidden_source_row": false,
+          "hidden_source_sheet": false,
+          "category": "HEADER_WITH_NO_POPULATED_DATA_CELL_BELOW;KEY_VALUE_RENDER_GAP"
+        },
+        {
+          "cell_identity_sha256": "a0fbc911ab2c71c4fa137506cfeb7b3d21eadbc4b7e3418a56a3cdf16d87e7a8",
+          "type": "s",
+          "source_characters": 6,
+          "source_embedded_newlines": 0,
+          "first_source_row": true,
+          "source_row": 1,
+          "source_column": 17,
+          "has_formula": false,
+          "date_style": false,
+          "merged_non_anchor": false,
+          "hidden_source_row": false,
+          "hidden_source_sheet": false,
+          "category": "HEADER_WITH_NO_POPULATED_DATA_CELL_BELOW;KEY_VALUE_RENDER_GAP"
+        },
+        {
+          "cell_identity_sha256": "8def990e380310938c010f72d6abfa2ddb37f2673bfa3d45159d622ca067ca8b",
+          "type": "s",
+          "source_characters": 4,
+          "source_embedded_newlines": 0,
+          "first_source_row": true,
+          "source_row": 1,
+          "source_column": 20,
+          "has_formula": false,
+          "date_style": false,
+          "merged_non_anchor": false,
+          "hidden_source_row": false,
+          "hidden_source_sheet": false,
+          "category": "HEADER_WITH_NO_POPULATED_DATA_CELL_BELOW;KEY_VALUE_RENDER_GAP"
+        },
+        {
+          "cell_identity_sha256": "7690066ebaac002fc224c2dd85eb8be05a874f3394f377f33631005a592753b7",
+          "type": "n",
+          "source_characters": 5,
+          "source_embedded_newlines": 0,
+          "first_source_row": false,
+          "source_row": 8,
+          "source_column": 6,
+          "has_formula": false,
+          "date_style": true,
+          "merged_non_anchor": false,
+          "hidden_source_row": false,
+          "hidden_source_sheet": false,
+          "category": "EXCEL_SERIAL_DATE_RENDERED_AS_DATE;CELL_IDENTITY_NOT_VERIFIED"
+        },
+        {
+          "cell_identity_sha256": "7fff94c91917f21f4c8c96dde00d85fec06ec5c9d8a2a552d72d8f26a1ae62a2",
+          "type": "s",
+          "source_characters": 4,
+          "source_embedded_newlines": 0,
+          "first_source_row": false,
+          "source_row": 12,
+          "source_column": 8,
+          "has_formula": false,
+          "date_style": false,
+          "merged_non_anchor": true,
+          "hidden_source_row": false,
+          "hidden_source_sheet": false,
+          "category": "MERGED_NON_ANCHOR_VALUE;VISIBLE_ANCHOR_SEMANTICS_NOT_VERIFIED"
+        },
+        {
+          "cell_identity_sha256": "666a51ce058792d645a47dbdda353435826264218f52d3b056a6a88836f46868",
+          "type": "s",
+          "source_characters": 6,
+          "source_embedded_newlines": 0,
+          "first_source_row": false,
+          "source_row": 12,
+          "source_column": 9,
+          "has_formula": false,
+          "date_style": false,
+          "merged_non_anchor": true,
+          "hidden_source_row": false,
+          "hidden_source_sheet": false,
+          "category": "MERGED_NON_ANCHOR_VALUE;VISIBLE_ANCHOR_SEMANTICS_NOT_VERIFIED"
+        },
+        {
+          "cell_identity_sha256": "32ba9afced168b3d16746b5d43031ac2e30247d43c59175d3f671eaa6fa0e663",
+          "type": "n",
+          "source_characters": 5,
+          "source_embedded_newlines": 0,
+          "first_source_row": false,
+          "source_row": 13,
+          "source_column": 6,
+          "has_formula": false,
+          "date_style": true,
+          "merged_non_anchor": false,
+          "hidden_source_row": false,
+          "hidden_source_sheet": false,
+          "category": "EXCEL_SERIAL_DATE_RENDERED_AS_DATE;CELL_IDENTITY_NOT_VERIFIED"
+        }
+      ]
+    }
+  ],
+  "raw_business_text_or_titles_output": false,
+  "server_calls": 0,
+  "model_calls": 0,
+  "db_or_index_writes": 0,
+  "full_chain_acceptance": "PARTIAL_NOT_PROMOTED",
+  "image_or_merged_header_semantics": "NOT_VERIFIED"
+}

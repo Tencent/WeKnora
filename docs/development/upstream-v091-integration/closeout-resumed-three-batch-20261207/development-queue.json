@@ -1,0 +1,36 @@
+[
+  {
+    "id": "batch1-runtime-report-notes",
+    "decision": "ADAPT",
+    "origin_review_commit": "a826a1f12c47f219780fc056ceec695e8866187a",
+    "upstream_fix_commit": "4356f8c16dcd5cae85652e9afebf63dc280334fc",
+    "priority": "P2",
+    "paths": [
+      "internal/application/service/tenant_skill_runtime_verify.go",
+      "internal/application/service/tenant_skill_verify.go",
+      "internal/application/service/tenant_skill_runtime_verify_test.go"
+    ],
+    "need": "Fixed local unmarshals commands/blockers only and returns error, silently dropping final-upstream nonblocking notes. Add the optional notes field, bounded/trimmed note processing and ([]string,error) result, then append runtime notes to parse notes on success and failure while preserving every existing blocker and command-validation rule.",
+    "evidence": [
+      "60bbce:internal/application/service/tenant_skill_runtime_verify.go:42",
+      "60bbce:internal/application/service/tenant_skill_verify.go:97",
+      "71c32af:internal/application/service/tenant_skill_runtime_verify.go:46",
+      "71c32af:internal/application/service/tenant_skill_verify.go:96"
+    ],
+    "validation_needed": "Focused source/unit checks for optional notes, notes with blockers, malformed/over-limit reports and unchanged blocker/missing-command refusal. No implementation or runtime execution is authorized by this audit queue.",
+    "status": "IMPLEMENTATION_NOT_STARTED",
+    "review_completion_blocking": false,
+    "deduplication_note": "4356f8c1 is outside this exact pending list; coordinator should reconcile with any previously accepted review/development item for that commit. This is not a new completion claim.",
+    "worker_batch": 1
+  },
+  {
+    "id": "B3-R01",
+    "commit": "967ed097062c61723045ae103b665982728dc572",
+    "decision": "ADAPT",
+    "priority": "high",
+    "status": "IMPLEMENTATION_NOT_STARTED",
+    "gap": "Per-type catalog edit/restore deletes fields from case-insensitive global model_overrides[id], changing sibling types with the same ID. Preserve sibling effective metadata before deleting/replacing shared overrides; cover chat+embedding same-ID restore and partial edits. Do not mutate configured model credentials or indexes.",
+    "evidence": "closeout-resumed-three-batch-20261207/worker-3/model-catalog-note.json",
+    "reconciliation": "Worker narrative recorded B3-R01 but its development-queue.json was stale/empty; coordinator materializes the existing finding without inventing a new completion."
+  }
+]

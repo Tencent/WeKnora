@@ -1,0 +1,88 @@
+{
+  "phase": "READ_ONLY_POST_RELEASE_MODEL_OUTCOME_CATEGORIES",
+  "utc": "2026-12-06T23:17:20.573933+00:00",
+  "postgres": {
+    "status": "OBSERVED_WITH_PER_QUERY_STATUS",
+    "transport": "existing PG container Unix socket only",
+    "queries": {
+      "model_outcomes": {
+        "status": "OBSERVED",
+        "aggregate": [
+          {
+            "outcome": "http_success",
+            "timeout": null,
+            "canceled": null,
+            "rate_limited": false,
+            "provider_server_error": false,
+            "recent": true,
+            "calls": 831,
+            "unfinished": 0
+          },
+          {
+            "outcome": "http_error",
+            "timeout": false,
+            "canceled": false,
+            "rate_limited": false,
+            "provider_server_error": true,
+            "recent": false,
+            "calls": 1,
+            "unfinished": 0
+          },
+          {
+            "outcome": "outcome_unknown",
+            "timeout": null,
+            "canceled": null,
+            "rate_limited": null,
+            "provider_server_error": null,
+            "recent": true,
+            "calls": 1,
+            "unfinished": 1
+          },
+          {
+            "outcome": "http_error",
+            "timeout": false,
+            "canceled": false,
+            "rate_limited": false,
+            "provider_server_error": false,
+            "recent": false,
+            "calls": 6,
+            "unfinished": 0
+          },
+          {
+            "outcome": "transport_failed",
+            "timeout": true,
+            "canceled": false,
+            "rate_limited": null,
+            "provider_server_error": null,
+            "recent": false,
+            "calls": 54,
+            "unfinished": 0
+          },
+          {
+            "outcome": "http_success",
+            "timeout": null,
+            "canceled": null,
+            "rate_limited": false,
+            "provider_server_error": false,
+            "recent": false,
+            "calls": 34643,
+            "unfinished": 0
+          }
+        ]
+      },
+      "physical_window": {
+        "status": "OBSERVED",
+        "aggregate": [
+          {
+            "unfinished_total": 2,
+            "unfinished_in_release_window": 2,
+            "started_in_release_window": 35537,
+            "completed_in_release_window": 35535
+          }
+        ]
+      }
+    }
+  },
+  "raw_model_or_business_content": false,
+  "retry_or_mutation": false
+}

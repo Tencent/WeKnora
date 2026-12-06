@@ -1,7 +1,7 @@
 {
   "phase": "POST_RELEASE_FROZEN_PRODUCTION_HEALTH_SUMMARY",
   "source": "fefa6157039d22cc9e4eb0e5d3624c2ef07908eb",
-  "observed_utc": "2026-12-06T13:55:09.919806+00:00",
+  "observed_utc": "2026-12-06T23:15:49.471958+00:00",
   "schema": {
     "version": 3061,
     "dirty": false
@@ -60,26 +60,31 @@
   "queues": {
     "active": 3,
     "pending": 0,
-    "scheduled": 2,
-    "retry": 1
+    "scheduled": 3,
+    "retry": 0
   },
   "recent_physical": {
     "status": "OBSERVED",
     "aggregate": [
       {
-        "outcome": "http_error",
-        "count": 5,
+        "outcome": "transport_failed",
+        "count": 54,
         "unfinished": 0
       },
       {
-        "outcome": "http_success",
-        "count": 926,
+        "outcome": "http_error",
+        "count": 7,
         "unfinished": 0
       },
       {
         "outcome": "outcome_unknown",
-        "count": 8,
-        "unfinished": 8
+        "count": 2,
+        "unfinished": 2
+      },
+      {
+        "outcome": "http_success",
+        "count": 35456,
+        "unfinished": 0
       }
     ]
   },
@@ -92,8 +97,8 @@
       }
     ]
   },
-  "available_memory": 13808029696,
-  "io_full_avg10": 0.51,
+  "available_memory": 14032912384,
+  "io_full_avg10": 0.27,
   "oa_full_login": "USER_DEFERRED_NOT_PASSED",
   "forced_retries_or_data_changes": false
 }

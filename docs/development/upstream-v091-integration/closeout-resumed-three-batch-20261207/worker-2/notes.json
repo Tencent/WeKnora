@@ -1,0 +1,309 @@
+{
+  "728007ada9df5461d1f70aca64ec358718b891bd": {
+    "decision": "REJECT",
+    "local_paths": [
+      "internal/plugin/remote/remote.go",
+      "internal/plugin/host/process.go",
+      "internal/plugin/install/install.go",
+      "internal/plugin/reconcile/reconcile.go",
+      "internal/handler/plugin_admin.go",
+      "internal/application/repository/plugin.go",
+      "internal/types/plugin.go",
+      "internal/router/routes_plugin.go",
+      "internal/container/plugin_runtime.go",
+      "pluginsdk/python/src/weknora_plugin/plugin.py",
+      "pluginsdk/python/src/weknora_plugin/protocol.py",
+      "pluginsdk/python/src/weknora_plugin/host.py",
+      "migrations/versioned/000118_plugin_remote.up.sql",
+      "migrations/sqlite/000037_plugin_remote.up.sql",
+      "frontend/src/views/system/PluginManagement.vue",
+      "internal/router/router.go",
+      "internal/container/container.go",
+      "internal/infrastructure/docparser/engine_registry.go"
+    ],
+    "difference": "Read the complete 4992-line remote runtime/Python SDK introduction, including notebook parser/example tests, UI one-time secret/URL flows and five locales, repository upsert coverage, host process support, installer/reconciler/remote health tests, both SQL dialect migrations, Go-Python conformance and all SDK source/tests. Original code adds remote signed HTTP runtimes and interpreter-hosted plugins. The explicit 6c83d7ab479212c136094182a68ac6e238ea370c revert removes these along with the parent plugin framework; fixed local 60bbce and final upstream 71c32af have none of the introduced runtime, SDK or remote-secret schema. Reject restoration of the withdrawn subsystem into enterprise source; do not queue missing plugin implementation as a defect.",
+    "dependency_review": "Remote installation requires an HTTP(S) URL with no userinfo/query/fragment, SSRF validation, a random 32-byte signing secret sealed with AES-GCM and stored with a hidden JSON field. The one-time plaintext is stripped before the UI caches the installed row and cleared when its dialog closes. Upgrades keep URL/secret when omitted; explicit URL changes/rotation save before reconcile, and digest+target fingerprint forces a reload with 30-second exponential backoff capped at 10 minutes. Remote Manager uses an SSRF-safe client with same-origin redirects, verifies health plus exact id/version/contributions before swapping endpoint, checks every 15 seconds and refuses clients while unhealthy. Calls are signed over timestamp+body with five-minute skew; signature does not bind HTTP path/method or supply a replay nonce. Host Python launches through an explicit interpreter -s -u, vendor/package PYTHONPATH and a newly constructed environment; Windows uses authenticated loopback TCP, otherwise a private Unix socket. Handshake must match network, socket or loopback and startup validates served manifest. A separate process and proxy environment are not an OS security sandbox against malicious plugin code. Python handles unary errors, incremental chunked streams/checkpoints, Host KV calls and graceful drain; _Handler reads caller Content-Length before auth without its own body bound, and call deadlines are exposed cooperatively rather than enforced on Python threads. Notebook conversion treats code as fenced text, never executes cells, accepts embedded charts and optionally truncates text outputs. Its parsing does not deeply validate all JSON cell shapes. SystemAdmin routes gate install/URL/rotation. PostgreSQL 118 and SQLite 37 add remote_url/remote_secret to plugins; final source removed both migration pairs, so nothing is migrated by this audit.",
+    "independent_reverification": "Original patch read in contiguous 1-540, 541-1080, 1081-1620, 1621-2160, 2161-2700, 2701-3240, 3241-3780, 3781-4320, 4321-4860 and 4861-4992 ranges without truncation. Read pre-revert final route guards and shared Go signature implementation. Successor da4ef68d9 separates local/off-node client selection and narrows reconciler runtimes/accept predicates; 01222aac8 applies and releases process resource limits; 99669605 fixes older Python fractional timestamp parsing and Windows workflow shell; event/page successors extend SDK. Read scoped successor diffs and exact revert migration deletions. Remote Manager/installer otherwise retain the original behavior before deletion. Both final refs lack internal/plugin/pluginsdk and plugin_remote migrations; fixed local runtime grep finds no remote_secret, WEKNORA_PLUGIN_PYTHON, WEKNORA_PLUGIN_SECRET, pluginremote or PluginAdminHandler. Previously inspected pinned router/container/native parser selector confirm no surviving plugin dispatch path. This per-commit review is distinct from the other three plugin records.",
+    "coverage_relation": {
+      "group": "plugin-introductions-and-explicit-revert",
+      "role": "remote runtime and Python SDK introduction",
+      "depends_on": [
+        "ff49f9491d6b73de5adea18f061a7d04073cbd44"
+      ],
+      "upstream_successors": [
+        "da4ef68d9d5327dfd236299d882f092943a1a165",
+        "01222aac8e884f9a14db531072c6074f059beb4a",
+        "996696057f7ec229fd1930188955283042f0c852"
+      ],
+      "superseded_by": "6c83d7ab479212c136094182a68ac6e238ea370c"
+    },
+    "source_references": [
+      "728007ad:internal/plugin/install/install.go:304",
+      "728007ad:internal/plugin/remote/remote.go:55",
+      "728007ad:internal/plugin/host/process.go:217",
+      "728007ad:internal/plugin/reconcile/reconcile.go:220",
+      "728007ad:pluginsdk/python/src/weknora_plugin/plugin.py:455",
+      "728007ad:pluginsdk/python/src/weknora_plugin/protocol.py:124",
+      "728007ad:migrations/versioned/000118_plugin_remote.up.sql:4",
+      "6c83d7ab4^:internal/router/routes_plugin.go:54",
+      "60bbce:internal/router/router.go:232",
+      "60bbce:internal/container/container.go:172"
+    ],
+    "risk": "Rejected-enterprise restoration, not runtime equivalence or full security acceptance. Claimed immediate rotation/uninstall must account for reconciliation delay, existing in-flight clients and possible partial apply failure. Five-minute timestamp signing permits replay within its skew window; no durable anti-replay guarantee was found. Remote configuration/transport restrictions and Python resource limits were inspected only. No package, Python plugin, conformance process, server, network call, model, SQL or deployment was executed.",
+    "review_origin": "Independent complete original diff, successor and final-source review bound to fixed 60bbce."
+  },
+  "996696057f7ec229fd1930188955283042f0c852": {
+    "decision": "REJECT",
+    "local_paths": [
+      "frontend/src/extensions/pluginFrame/PluginFrame.vue",
+      "frontend/src/extensions/pluginFrame/bridgeHost.ts",
+      "frontend/src/stores/pluginPages.ts",
+      "frontend/src/api/plugin.ts",
+      "internal/handler/plugin_ui.go",
+      "internal/plugin/activate/ui.go",
+      "packages/plugin-ui/index.js",
+      "internal/router/routes_plugin.go",
+      "frontend/src/views/toolbox/Toolbox.vue",
+      "frontend/src/views/knowledge/KnowledgeBase.vue",
+      "frontend/src/views/settings/Settings.vue",
+      "frontend/src/stores/auth.ts",
+      "internal/router/router.go",
+      "internal/container/container.go"
+    ],
+    "difference": "Read all 3453 original patch lines, including links example/package/tests, every locale, opaque iframe component, both bridge implementations, host tests, settings/KB/toolbox mounting, Go handler/activation, manifest/package validation and both SDK/OpenAPI updates. The runtime introduces pages/settings sections/KB tabs and an app-mediated request bridge, then is explicitly removed by 6c83d7ab479212c136094182a68ac6e238ea370c. Neither final upstream 71c32af nor fixed local 60bbce retains the plugin frame/store, static asset route or backend relay. Reject restoring this withdrawn plugin page subsystem; native toolbox/settings/gallery are retained separately and are not asserted equivalent to arbitrary plugin pages.",
+    "dependency_review": "The iframe has allow-scripts/forms/popups but no allow-same-origin, with no-referrer. Asset serving is public, version-bound and confined to cleaned ui/ package paths via SafeJoinUnderBase plus regular-file check; CSP blocks connect/form/base and allows package scripts/styles/images with CORS wildcard for opaque-origin modules. This is not a promise of zero outbound effects: popups can escape and permitted self resource loads still occur. The bridge checks event.source against the exact frame (and parent on the page side), protocol tag and request shape, limits requests with a 30 burst/10 per second bucket, truncates toast/confirm text and caps resize at 20000. App navigation accepts leading / but rejects // and backslash; plugin API paths are relayed to the plugin's UI endpoint, never interpreted as arbitrary host HTTP URLs. The authenticated backend resolves the actual mount, checks current tenant contribution enablement and minRole (settings defaults admin; pages/tabs viewer), and derives role from context. It does not independently authorize a KB id embedded in a plugin-owned path; sample links uses workspace role and plugin/tenant KV partition. UI requests are limited to 1 MiB; status/body remain an inner protocol response. PluginPages uses an invalidatable tenant cache, settings registration and route fallback; auth clears it on logout. Its raw frame handshake has no connect timeout/retry and hello is outside the request rate bucket; these old-code limitations are recorded, not repaired. The Python fraction parser change pads/truncates Go timestamps to six digits for older Python. No new SQL migration exists here; storage depends on the now-reverted Host KV framework.",
+    "independent_reverification": "Read the original patch in contiguous 1-440, 441-900, 901-1360, 1361-1820, 1821-2280, 2281-2740, 2741-3200 and 3201-3453 ranges without truncation. Read successor a829d7cc9 scoped frame/page/activation changes: FramePage permits tool result views and mount lookup adds mcpServers with declared tool pages; all are later removed. Read revert route removal (with the Host API chain), auth invalidation reversal and settings/toolbox mounting reversal. Pinned local toolbox contains only registered native skills/MCP/browser sections with role/capability filtering, KB tab union is documents/wiki/graph/gallery, and auth invalidates native resource caches. Both final refs have no PluginFrame, pluginPages, plugin-ui/assets, NewPluginUIHandler or syncPluginSettingsSections matches in runtime source. Missing original paths have explicit null blob bindings rather than invented replacements.",
+    "coverage_relation": {
+      "group": "plugin-introductions-and-explicit-revert",
+      "role": "sandboxed pages and bridge introduction",
+      "depends_on": [
+        "ff49f9491d6b73de5adea18f061a7d04073cbd44",
+        "728007ada9df5461d1f70aca64ec358718b891bd"
+      ],
+      "upstream_successors": [
+        "a829d7cc9cc3ac96c3cd1bbd6210203966c97d56"
+      ],
+      "superseded_by": "6c83d7ab479212c136094182a68ac6e238ea370c"
+    },
+    "source_references": [
+      "99669605:frontend/src/extensions/pluginFrame/PluginFrame.vue:9",
+      "99669605:frontend/src/extensions/pluginFrame/bridgeHost.ts:163",
+      "99669605:internal/handler/plugin_ui.go:121",
+      "99669605:internal/plugin/activate/ui.go:63",
+      "99669605:internal/router/routes_plugin.go:30",
+      "99669605:packages/plugin-ui/index.js:83",
+      "a829d7cc9:internal/plugin/activate/ui.go:102",
+      "60bbce:frontend/src/views/toolbox/Toolbox.vue:111",
+      "60bbce:frontend/src/stores/auth.ts:20",
+      "60bbce:frontend/src/views/knowledge/KnowledgeBase.vue:validTabs"
+    ],
+    "risk": "Source-only rejected-enterprise integration disposition; browser sandbox behavior, CSP compatibility, role/config modes and symlink/race containment were not tested. Public package HTML has CSP but no explicit CSP sandbox directive; opaque origin relies on the embedding iframe, so direct navigation needs separate threat review if ever restored. Mount role checks do not certify every plugin's own CRUD/KB authorization. Nothing was rendered, installed or called; no builds, servers, models or deployments.",
+    "review_origin": "Independent complete original diff and final-chain inspection at fixed local 60bbce."
+  },
+  "cf502ba46a629598db393d747be05da3df682c18": {
+    "decision": "REJECT",
+    "local_paths": [
+      "internal/plugin/events/events.go",
+      "internal/plugin/events/knowledge.go",
+      "internal/plugin/webhook/webhook.go",
+      "internal/plugin/tenancy/tenancy.go",
+      "internal/handler/plugin_webhook.go",
+      "internal/router/routes_plugin.go",
+      "frontend/src/views/settings/PluginCenter.vue",
+      "frontend/src/api/plugin.ts",
+      "pluginsdk/events.go",
+      "internal/application/service/knowledge_delete.go",
+      "internal/handler/session/qa.go",
+      "internal/container/container.go",
+      "internal/router/router.go",
+      "internal/router/task.go",
+      "internal/router/sync_task.go",
+      "internal/types/task.go"
+    ],
+    "difference": "Read the entire 3116-line event/webhook patch: activity Python plugin and packaging/UI/tests, all five locales, secret-URL administration, webhook handler, event dispatcher/repository decorator, Go/Python SDK/OpenAPI and task wiring. It is explicitly reverted by 6c83d7ab479212c136094182a68ac6e238ea370c with no later restoration through final upstream 71c32af. Fixed local 60bbce likewise has no plugin webhook route, plugin event task, repository wrapper or page. Reject enterprise restoration of this superseded subsystem; existing audit/history features are separate behaviors, not equivalence to plugin delivery.",
+    "dependency_review": "The original webhook URL binds plugin/hook/tenant with a truncated 128-bit HMAC from a domain-separated cluster secret; it is stable and has no expiration or per-hook rotation. Receive precedes global user Auth, derives the tenant only from the verified token, checks a currently loaded host/remote contribution and fails closed on tenant enablement errors, then applies per-node token rate limiting and a 1 MiB body cap. Cookies are removed but other headers reach the plugin; sender signature verification remains plugin-owned. Return status/content type/body come from the plugin, with invalid status defaulted to 200 and retryable invocation failures mapped to 503. Admin plus full-access API-key guards protect URL listing. Dispatcher checks subscription and enablement both on enqueue and delivery; maintenance tasks have 10 retries/two-minute attempts and stable delivery IDs, while permanent protocol refusal is dropped. Publishing is best effort after persistence, not a transactional outbox: queue failure can lose an event; separate pre-read/update transitions can race. Chat publishes question and answer text at workspace subscription scope, not per-document ACL or user consent. Activity's KV feed dedupe is a non-atomic read/modify/write limited to its last 100 entries, so concurrent updates/deliveries are not proven exactly once. None of this runtime/persistence exists on final pins; the direct knowledge repository and normal task handlers remain.",
+    "independent_reverification": "Complete original cache read in contiguous ranges 1-520, 521-1040, 1041-1560, 1561-2080, 2081-2600, 2601-3116, with no truncated patch ranges. Read 6c83d7ab4 removal hunks for chat completion, deletion activity and both Asynq/Lite task registration and type constants. Read pinned local completeAssistantMessage: message persistence errors return before history indexing/memory/follow-ups; no plugin publication remains. Read final local deletion activity loop and task registrations and direct repository container provider. Both final refs have no PluginEvents, plugin:event, plugin-callbacks or WatchKnowledge matches in runtime source. git log of event/webhook/handler paths after introduction has only the explicit revert. No new SQL migration is introduced by this commit; its queued event/Host KV dependencies were removed with the earlier plugin framework.",
+    "coverage_relation": {
+      "group": "plugin-introductions-and-explicit-revert",
+      "role": "event delivery and webhook introduction",
+      "depends_on": [
+        "ff49f9491d6b73de5adea18f061a7d04073cbd44",
+        "728007ada9df5461d1f70aca64ec358718b891bd",
+        "996696057f7ec229fd1930188955283042f0c852"
+      ],
+      "superseded_by": "6c83d7ab479212c136094182a68ac6e238ea370c"
+    },
+    "source_references": [
+      "cf502ba4:internal/plugin/events/events.go:91",
+      "cf502ba4:internal/plugin/events/knowledge.go:60",
+      "cf502ba4:internal/plugin/webhook/webhook.go:62",
+      "cf502ba4:internal/handler/plugin_webhook.go:89",
+      "cf502ba4:internal/router/routes_plugin.go:38",
+      "cf502ba4:examples/plugins/activity/main.py:45",
+      "60bbce:internal/container/container.go:172",
+      "60bbce:internal/handler/session/qa.go:completeAssistantMessage",
+      "60bbce:internal/application/service/knowledge_delete.go:executeKnowledgeDelete",
+      "6c83d7ab4:internal/router/task.go"
+    ],
+    "risk": "Source audit only; no queue, SDK, Python package, webhook, business data or server was run. Upstream's at-least-once wording is bounded by successful enqueue, retry limits and non-atomic publication; it is not an exactly-once or guaranteed durable business receipt. No claim is made about plugin permission safety or any live schema. Any future restoration needs a fresh data disclosure, sender verification, response isolation and durable event design review.",
+    "review_origin": "Independent complete original patch and final-chain review; rejected-enterprise restoration."
+  },
+  "ff49f9491d6b73de5adea18f061a7d04073cbd44": {
+    "decision": "REJECT",
+    "local_paths": [
+      "internal/plugin/hostapi/token.go",
+      "internal/plugin/hostapi/http.go",
+      "internal/plugin/hostapi/kv.go",
+      "internal/plugin/activate/parsers.go",
+      "internal/application/repository/plugin_kv.go",
+      "pluginsdk/parser.go",
+      "migrations/versioned/000117_plugin_kv.up.sql",
+      "migrations/sqlite/000036_plugin_kv.up.sql",
+      "internal/infrastructure/docparser/engine_registry.go",
+      "internal/application/service/knowledge_util.go",
+      "internal/application/service/knowledge_process.go",
+      "internal/handler/system.go",
+      "internal/router/router.go",
+      "internal/container/container.go",
+      "frontend/src/views/settings/ParserEngineSettings.vue",
+      "frontend/src/views/knowledge/settings/KBParserSettings.vue"
+    ],
+    "difference": "Read the complete original 2607-line patch, including every example/test, Go Host API, SQL/SQLite migrations, SDK/OpenAPI and UI change. It adds HS256 five-minute plugin/tenant/scope tokens, plugin+tenant+key KV persistence, dynamic qualified parser engines and localized plugin engine names. This feature was then explicitly removed upstream by 6c83d7ab479212c136094182a68ac6e238ea370c; both final upstream 71c32af and fixed local 60bbce contain no plugin host API, parser activator, KV repository/table migration or SDK. Reject restoration of this reverted subsystem into the enterprise source; absence is intentional final-chain behavior, not an equivalent implementation claim.",
+    "dependency_review": "The original Host API mounts before user Auth and verifies its own HS256 audience, expiry, plugin subject and nonzero tenant, then requires kv. Repository operations bind plugin_id plus tenant_id, upsert on their composite key and hide expired rows; list escapes LIKE wildcards and pages by key. Input validates printable UTF-8 keys, JSON values, byte limits and nonnegative TTL. Initial quota check is count-then-put, not an atomic hard limit, and the example parsed counter is read/modify/write best effort. Parser activation rolls back partial registrations, blocks builtin name shadowing and rejects removed qualified engines instead of remote fallback. Parser calls pass only plugin config, not other parser override credentials; retryable errors propagate while permanent protocol failures become ReadResult.Error. Host tokens are capabilities for the plugin/tenant, not end-user document scopes or immediate uninstall revocation. Later 728007ada adds explicit remote public Host API addressing, da4ef68d9 selects local loopback versus off-node public address, and later forms/events extend envelopes; all are ultimately removed by the same revert. In fixed local, NewReader selects builtin/simple/remote docreader; supportedImportFileExtensions is a static allowlist; ListParserEngines merges native plus docreader metadata without plugin filtering; normal authenticated parser configuration remains. Router and container registration ranges confirm no plugin route/provider survives. No plugin migration is present to apply, remap or roll back.",
+    "independent_reverification": "Original cached diff read sequentially at 1-470, 471-940, 941-1410, 1411-1880, 1881-2350 and 2351-2607. Read the explicit upstream revert description and scoped removal hunks for import allowlist, registry, system listing, router and container. Read pre-revert final Invoker envelope/Call and parser adapter; final registry and current callers were inspected at pinned local and upstream. git grep on both pins finds none of PluginHostAPI, PluginKV, PluginFileTypes, weknora-host-api or the public Host API URL variable in runtime paths. Tree membership and null blob bindings corroborate the semantic removal; they are not the sole basis. The other three assigned plugin commits remain independently pending until their own full patches are read.",
+    "coverage_relation": {
+      "group": "plugin-introductions-and-explicit-revert",
+      "role": "Host API/KV and parser introduction",
+      "superseded_by": "6c83d7ab479212c136094182a68ac6e238ea370c",
+      "related_pending": [
+        "728007ada9df5461d1f70aca64ec358718b891bd",
+        "996696057f7ec229fd1930188955283042f0c852",
+        "cf502ba46a629598db393d747be05da3df682c18"
+      ],
+      "upstream_successors": [
+        "728007ada9df5461d1f70aca64ec358718b891bd",
+        "da4ef68d9d5327dfd236299d882f092943a1a165",
+        "01222aac8e884f9a14db531072c6074f059beb4a",
+        "6c83d7ab479212c136094182a68ac6e238ea370c"
+      ]
+    },
+    "source_references": [
+      "ff49f949:internal/plugin/hostapi/token.go:72",
+      "ff49f949:internal/plugin/hostapi/http.go:42",
+      "ff49f949:internal/plugin/hostapi/kv.go:69",
+      "ff49f949:internal/application/repository/plugin_kv.go:31",
+      "ff49f949:internal/plugin/activate/parsers.go:125",
+      "60bbce:internal/infrastructure/docparser/engine_registry.go:67",
+      "60bbce:internal/application/service/knowledge_util.go:54",
+      "60bbce:internal/handler/system.go:407",
+      "60bbce:internal/router/router.go:232",
+      "6c83d7ab4:internal/infrastructure/docparser/engine_registry.go"
+    ],
+    "risk": "REJECT is a source integration disposition for an explicitly upstream-reverted subsystem, not an assertion that the old implementation was fully secure or that any production database never ran its migrations. The revert's deployment statement is upstream narrative only. Restoring it would require new authorization, process/network, quota concurrency and migration review. No feature was installed, executed or tested; no SQL, server, model, business data or deployment action occurred.",
+    "review_origin": "Independent complete patch plus final-chain review on fixed 60bbce; rejected-enterprise conclusion."
+  },
+  "cee697920e0aebf067b57cf9612aa330863b17c3": {
+    "decision": "ALREADY_PRESENT",
+    "local_paths": [
+      "website-docs/scripts/build-site.mjs",
+      "website-docs/scripts/check-site.mjs",
+      "website-docs/scripts/site-files.mjs",
+      "website-docs/shared/header.ts",
+      "website-docs/homepage/next.config.ts",
+      "website-docs/homepage/app/brand-logo.tsx",
+      "website-docs/homepage/app/brands.tsx",
+      "website-docs/homepage/app/layout.tsx",
+      "website-docs/homepage/app/page.tsx",
+      "website-docs/homepage/app/interactive.tsx",
+      "website-docs/homepage/app/product-gallery.tsx",
+      "website-docs/homepage/scripts/audit-content.mjs",
+      "website-docs/.vitepress/theme/SiteHeader.vue",
+      "website-docs/deploy/nginx.conf",
+      "website-docs/Dockerfile",
+      "website-docs/package.json"
+    ],
+    "difference": "The patch makes the static site usable behind a gateway forwarding exact / plus /docs/: Next assetPrefix, all image consumers and the docs masthead share homeAssets=/docs/_home; homepage brand links become plain anchors so navigation needs no root RSC endpoint; favicon is reused from /docs/favicon.ico. build-site relocates _next into docs/_home, removes other root exports and overlays VitePress output under docs before auditing. All of these behaviors are present at fixed local 60bbce. There are 43 exact asset/license relocations and one removed duplicate favicon, separately checked against the changed consumers; no behavior conclusion is based on patch IDs.",
+    "dependency_review": "Read the original nonasset patch and its complete path/rename relation, including README/brand documentation, lint exception, content audit and Docker/browser expectation changes. Read final local build-site/check-site/site-files, Next config, shared header, image/brand consumers, layout and masthead. Build errors throw or exit before replacing static-site; check-site checks allowed root entries, same-origin link existence and logo target. site-files rejects malformed decoding, NUL, backslash and lexical path escape before probing file/html/index variants. Nginx serves /docs with a relative 308 to /docs/, try_files under /docs/, no API authority. No credential or tenant persistence is introduced; persistence is generated static files and existing theme storage. Next images are unoptimized, so assets stay local rather than requiring an image optimizer endpoint. Static asset SVGs were parsed: no script, foreignObject, image, anchor, event attribute or href was found in the 19 relocated SVGs. Artwork geometry was not used as behavioral evidence.",
+    "independent_reverification": "Original cache: 69-cee697920e0aebf067b57cf9612aa330863b17c3.diff (1036 no-renames lines). Recovered truncated consumer ranges via explicit 241-360 read; read build/check/test/header and content-audit changes independently with git show. git diff-tree -M100% enumerated all 43 relocations, including original/new asset paths and retained licenses; parsed the relocated SVG contents for active references. Final upstream 71c32af retains the routing contract; later 6c23dac3b adds a models page html alias, 187b5f1ab expands navigation, c73c06b4b/ec25f57e5 update release content, and check-site later verifies fragments and image dimensions. Those additions do not invalidate this bounded routing fix and are not claimed complete here. The initial homepage and broad docs refresh commits remain separately pending.",
+    "coverage_relation": {
+      "group": "website-homepage-routing-chain",
+      "role": "gateway asset-path repair",
+      "related_pending": [
+        "06e802247661709eeaa2e0a9f09ca281b49cfb9b",
+        "be46eabaf2eca2d5548d3afd5db562ef322d5575"
+      ],
+      "upstream_successors": [
+        "6c23dac3b",
+        "187b5f1ab",
+        "c73c06b4b",
+        "ec25f57e5"
+      ]
+    },
+    "source_references": [
+      "website-docs/shared/header.ts:12",
+      "website-docs/homepage/next.config.ts:9",
+      "website-docs/scripts/build-site.mjs:23",
+      "website-docs/scripts/check-site.mjs:37",
+      "website-docs/scripts/site-files.mjs:3",
+      "website-docs/.vitepress/theme/SiteHeader.vue:32",
+      "website-docs/deploy/nginx.conf:22"
+    ],
+    "risk": "Source review only. The checker covers selected HTML attributes, not arbitrary runtime JavaScript/CSS requests, srcset or every browser behavior; external URLs are skipped. No build, browser, Docker, HTTP server, live gateway or external link was run. Presence of upstream promotional text and site assets is not enterprise branding acceptance. No API, authorization or model behavior is certified by this static site fix.",
+    "review_origin": "Independent resumed audit on fixed 60bbce; no inherited completion counted."
+  },
+  "9d508c1c7a6a1f155189bd47e1f23a616735e67f": {
+    "decision": "ALREADY_PRESENT",
+    "local_paths": [
+      "frontend/src/components/upload-tasks/ProgressRing.vue",
+      "frontend/src/components/upload-tasks/UploadTaskRow.vue",
+      "frontend/src/components/upload-tasks/UploadTasksPanel.vue",
+      "frontend/src/stores/uploadQueue.ts",
+      "frontend/src/stores/uploadTasks.ts",
+      "frontend/src/stores/uploadTasksCore.ts",
+      "frontend/src/stores/uploadTasksState.ts",
+      "frontend/src/stores/uploadVerification.ts",
+      "frontend/src/api/knowledge-base/index.ts",
+      "frontend/src/utils/request.ts",
+      "frontend/src/utils/requestTimeouts.ts",
+      "frontend/src/App.vue",
+      "frontend/src/views/platform/index.vue",
+      "frontend/src/views/knowledge/KnowledgeBase.vue",
+      "frontend/src/views/knowledge/KnowledgeBaseList.vue",
+      "internal/router/routes_knowledge.go",
+      "internal/handler/knowledge.go",
+      "internal/application/service/knowledge_create.go"
+    ],
+    "difference": "Better-local. The complete original 3724-line patch introduces the global memory-only three-transfer upload queue, byte/parse phases, accessible floating panel, per-file cancel/retry, three-miss deletion inference, owner identity reset, bounded refresh frequency and folder/tag/process snapshots, and removes obsolete per-list progress and hook upload entry points. Final upstream retains this behavior with 86767d77 status request concurrency=4 and 450b6ed1 assistant dock positioning. Fixed local retains the same transfer=3, 3-second polls, chunk=40, four polling workers and refresh=2 seconds/final=150ms. Local additionally retains successful history (20 clean batches plus all issue batches), collapses instead of dismissing work, keeps preflight skipped/cancelled rows, splits upload/parse failure and saving counts, reparses existing rows, exposes request diagnostics, and verifies uncertain saves by exact content and upload correlation metadata before any resend. The logged-in global App mount/Teleport replaces the original platform-only mount. These are concrete superior local lifecycle/error paths, not a claim of byte equivalence.",
+    "dependency_review": "Read the pure state rules, full queue, dependency-injected core, all original tests and five locale additions/deletions, row/panel script/template/styles, obsolete hook/list removals, API signal forwarding and every KnowledgeBase enqueue/refresh change. Successful response creates an uploaded item with knowledge ID/parse status; finalizing is searchable but remains polled; transfer retries do not retry parse failures. Same KB+size jobs serialize to make an earlier row visible to hash dedup; this is a browser scheduling aid, not a server atomic uniqueness guarantee. Abort only applies before body progress reaches saving; fully-sent server work can finish after owner clear but local generation suppresses old-owner notifications. Primitive user ID/tenant watch preserves /auth/me refreshes and clears on actual owner changes; local also cancels refresh timers. The queue is not persisted across browser reload. API FormData sends snapshotted folder name, tag IDs and process overrides plus stable cryptorandom upload ID in ordinary metadata. Request interceptor binds bearer token and selected tenant; postUpload scales timeout with bytes with a five-minute floor. Server upload route requires ingest key capability plus OwnedKBOrAdmin and KBAccessWrite; handler validates KB permission/admin-or-editor and execution tenant, body/file size MAX_FILE_SIZE_MB default100, metadata/process JSON and JSON content. Service repeats content-create authorization, validates type/storage/office encryption, computes file hash, checks duplicate within tenant/KB, enforces quota, sanitizes folder/name, saves blob before DB row, sets tags then enqueues processing. Tag error after row creation is possible; enqueue error returns saved row with failed parsing rather than pretending file vanished. Polling passes kb_id; batch handler requires authenticated effective tenant, document output context/ACL when enabled, filters requested KB and API key scope, or checks shared KB access in legacy mode. Exact-content verification pages permission-checked list results, checks folder/name/size then downloads via Contributor+write-guarded route and compares bytes in 1MiB chunks; metadata distinguishes this request from old same-content duplicate. Reparse uses existing guarded reparse route. No new migration or service config is introduced by the original UI patch.",
+    "independent_reverification": "Original diff read completely in contiguous saved checkpoint 1-1020 and resumed1021-1540,1541-2080,2081-2610,2611-3150,3151-3724. Read all original-to-final-upstream scoped changes and the successor polling test (static only). Read pinned local queue lines1-461, core1-129, store1-80, verification helper, request interceptors/upload timeout, API upload wrapper, upload caller and refresh handler, route guards, upload handler326-478, batch handler2059-2186 and service create30-458. Original-to-local UI/state changes were inspected and truncated queue output was recovered by the complete numbered file reads. Local repair chain533067e1,c6894380,62c224f6 preserves independent behavior beyond upstream. No build, test, server, SQL, file upload, model or network request executed.",
+    "coverage_relation": {
+      "group": "global-upload-progress-and-lifecycle",
+      "role": "initial complete queue/panel introduction",
+      "upstream_successors": [
+        "86767d77e91b55c6012a7f22d991ea8517e3e96a",
+        "450b6ed1b781c36983c53d9d564ffe65a863b3e8"
+      ],
+      "local_repairs": [
+        "533067e15763b90e23ce918ff2d052e601c1df5f",
+        "c6894380fe6d848aaae84610e82b6fe4f67b0fba",
+        "62c224f6e460db2b077719769507e44005cb68a4"
+      ]
+    },
+    "source_references": [
+      "9d508c1:frontend/src/stores/uploadQueue.ts:116",
+      "71c32af:frontend/src/stores/uploadQueue.ts:314",
+      "60bbce:frontend/src/stores/uploadQueue.ts:154",
+      "60bbce:frontend/src/stores/uploadQueue.ts:245",
+      "60bbce:frontend/src/stores/uploadQueue.ts:327",
+      "60bbce:frontend/src/stores/uploadTasks.ts:38",
+      "60bbce:frontend/src/stores/uploadTasksCore.ts:110",
+      "60bbce:frontend/src/App.vue:316",
+      "60bbce:internal/router/routes_knowledge.go:126",
+      "60bbce:internal/handler/knowledge.go:326",
+      "60bbce:internal/handler/knowledge.go:2059",
+      "60bbce:internal/application/service/knowledge_create.go:315"
+    ],
+    "risk": "Source coverage accepts better-local behavior, not proof of all runtime interleavings. Three absent successful responses infer deletion (revoked visibility can resemble deletion); four workers bound each poll, not necessarily overlapping manually invoked polls. Same-size scheduling is not cross-tab/process deduplication. Original and local progress callbacks gate transfer state, while attempt fencing gates result writes; a late old-attempt progress callback could distort a retry display. Uncertain-result content verification can be slow across paginated same-name candidates and preserves uncertainty on missing rows/errors. In-memory retry payloads/history disappear on reload. Existing service quota/dedup/tag persistence races are not newly resolved by this UI review.",
+    "review_origin": "Independent complete original diff, final fix-chain and pinned local semantic review."
+  }
+}
