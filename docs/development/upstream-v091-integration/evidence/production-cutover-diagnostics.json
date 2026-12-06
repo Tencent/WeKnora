@@ -1,0 +1,186 @@
+{
+  "drain-and-cutover-controller-status.json": {
+    "phase": "DRAIN_PASSED_GUARDED_CUTOVER_REQUESTED",
+    "pid": 747581,
+    "source": "fefa6157039d22cc9e4eb0e5d3624c2ef07908eb",
+    "tasks_cancelled": false,
+    "tasks_deleted": false,
+    "models_replayed": false,
+    "started_utc": "2026-12-06T12:58:05.738497+00:00",
+    "active_tasks": 1,
+    "recent_unfinished_physical_calls": 7,
+    "observed_utc": "2026-12-06T13:25:16.520600+00:00",
+    "cutover": {
+      "phase": "UNIFIED_CUTOVER_REQUESTED_ONCE",
+      "pid": 763778,
+      "source_sha256": "1b4ceb1e466a9f9a98dd5b3e8fa9bb18de78ec2eca78bd54450decdbc01d75b7",
+      "utc": "2026-12-06T13:25:37.599487+00:00"
+    },
+    "process_exists": false
+  },
+  "unified-cutover-status.json": {
+    "source": "fefa6157039d22cc9e4eb0e5d3624c2ef07908eb",
+    "phase": "CANDIDATE_RUNNING_PENDING_AUTHENTICATED_BUSINESS_ACCEPTANCE",
+    "pid": 763778,
+    "started_utc": "2026-12-06T13:25:37.671389+00:00",
+    "actions": [
+      {
+        "service": "app",
+        "kind": "rollback",
+        "action": [
+          "stop",
+          "--timeout",
+          "90"
+        ],
+        "utc": "2026-12-06T13:26:11.156637+00:00"
+      },
+      {
+        "service": "docreader",
+        "kind": "candidate",
+        "action": [
+          "up",
+          "-d",
+          "--no-deps",
+          "--pull",
+          "never",
+          "--force-recreate"
+        ],
+        "utc": "2026-12-06T13:26:59.251757+00:00"
+      },
+      {
+        "service": "mcp",
+        "kind": "candidate",
+        "action": [
+          "up",
+          "-d",
+          "--no-deps",
+          "--pull",
+          "never",
+          "--force-recreate"
+        ],
+        "utc": "2026-12-06T13:27:18.707647+00:00"
+      },
+      {
+        "service": "app",
+        "kind": "candidate",
+        "action": [
+          "up",
+          "-d",
+          "--no-deps",
+          "--pull",
+          "never",
+          "--force-recreate"
+        ],
+        "utc": "2026-12-06T13:27:45.978486+00:00"
+      },
+      {
+        "service": "frontend",
+        "kind": "candidate",
+        "action": [
+          "up",
+          "-d",
+          "--no-deps",
+          "--pull",
+          "never",
+          "--force-recreate"
+        ],
+        "utc": "2026-12-06T13:28:18.592450+00:00"
+      }
+    ],
+    "migration_completed": true,
+    "backup_gate": "VERIFIED_CONFIG_ROLES_ACL_TLS_AUTHENTICATED_DATA_AND_FOUR_IMAGE_ARCHIVE",
+    "migrations": [
+      {
+        "version": 3056,
+        "sha256": "1bdf448394dfffccd9981990d0df2c61cdf51cd49b22199b666992832f66412b",
+        "status": "PASS"
+      },
+      {
+        "version": 3057,
+        "sha256": "61e8477b636c3720aef2a05f57423707a5349c3bdb47b89c5b64f8366086e109",
+        "status": "PASS"
+      },
+      {
+        "version": 3058,
+        "sha256": "8b8610a9ac185cc27ebcf41b7c499e003b8e974bbad1eeb498de5be8293f6a58",
+        "status": "PASS"
+      },
+      {
+        "version": 3059,
+        "sha256": "8d393eeea781b791bc3003cc7460c9dfdf05549123fd03d1ee201ce120e397f4",
+        "status": "PASS"
+      },
+      {
+        "version": 3060,
+        "sha256": "b62c1c9e4f547872b30fdb3fda73cc47ae1d6549e16d3a72202144a334e2e667",
+        "status": "PASS"
+      },
+      {
+        "version": 3061,
+        "sha256": "2a93fd27a2db99d41ca95cbdb42974fb6105667519870cf8d235571b1bbef3b4",
+        "status": "PASS"
+      }
+    ],
+    "runtime": {
+      "docreader": {
+        "id": "e0695b15ae5a05516fc032942e52a31e09637cde15bafbd85d67f01fb47e7ed9",
+        "image": "sha256:16bbe9ae17c23ea34d9d28789b087bdff242a01f52cdcb41f0106b5af2c8e14a",
+        "running": true,
+        "health": "healthy"
+      },
+      "mcp": {
+        "id": "1882a28fa516423321028a8444686377cefc9f57c5867e243c15f6781ccae9e3",
+        "image": "sha256:0d010bd74706069e81579995a493c078ccb14df3b8613a963f0ca49a6fd0b962",
+        "running": true,
+        "health": null
+      },
+      "app": {
+        "id": "cc6d55d8a84e2783dc3e8fd7cbdbc570ec6d5a341acbb52fa0435a6966f5dda8",
+        "image": "sha256:09d550c681f15ee623e9ff587634f407bd116d52d78c3a78fa1c1f7c2860012a",
+        "running": true,
+        "health": "healthy"
+      },
+      "frontend": {
+        "id": "8ec08e74af771d3a85a39229faa0a840302a3a1688955ada0afe75d6938c3a71",
+        "image": "sha256:cac246121333d0537b3add2379442868aa1baf6cfd058938ada0d2c28db79d3d",
+        "running": true,
+        "health": null
+      }
+    },
+    "process_exists": false
+  },
+  "runtime": [
+    {
+      "name": "/WeKnora-app",
+      "id": "cc6d55d8a84e2783dc3e8fd7cbdbc570ec6d5a341acbb52fa0435a6966f5dda8",
+      "image": "sha256:09d550c681f15ee623e9ff587634f407bd116d52d78c3a78fa1c1f7c2860012a",
+      "running": true,
+      "health": "healthy",
+      "revision": "fefa6157039d22cc9e4eb0e5d3624c2ef07908eb"
+    },
+    {
+      "name": "/WeKnora-frontend",
+      "id": "8ec08e74af771d3a85a39229faa0a840302a3a1688955ada0afe75d6938c3a71",
+      "image": "sha256:cac246121333d0537b3add2379442868aa1baf6cfd058938ada0d2c28db79d3d",
+      "running": true,
+      "health": null,
+      "revision": "fefa6157039d22cc9e4eb0e5d3624c2ef07908eb"
+    },
+    {
+      "name": "/WeKnora-docreader",
+      "id": "e0695b15ae5a05516fc032942e52a31e09637cde15bafbd85d67f01fb47e7ed9",
+      "image": "sha256:16bbe9ae17c23ea34d9d28789b087bdff242a01f52cdcb41f0106b5af2c8e14a",
+      "running": true,
+      "health": "healthy",
+      "revision": "fefa6157039d22cc9e4eb0e5d3624c2ef07908eb"
+    },
+    {
+      "name": "/WeKnora-mcp",
+      "id": "1882a28fa516423321028a8444686377cefc9f57c5867e243c15f6781ccae9e3",
+      "image": "sha256:0d010bd74706069e81579995a493c078ccb14df3b8613a963f0ca49a6fd0b962",
+      "running": true,
+      "health": null,
+      "revision": "fefa6157039d22cc9e4eb0e5d3624c2ef07908eb"
+    }
+  ]
+}
