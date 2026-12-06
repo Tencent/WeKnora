@@ -1,0 +1,19 @@
+{
+  "scope": "New findings only; existing inherited queue remains separate",
+  "items": [
+    {
+      "id": "B3F-JIRA",
+      "priority": "independent",
+      "problem": "Jira example and required plugin foundation were upstream-reverted and are absent in final source.",
+      "proposal": "Evaluate a bounded enterprise datasource adapter on the current builtin Connector/StreamHandler boundary; do not bring back unreviewed plugin host/OAuth infrastructure solely for the sample.",
+      "acceptance": [
+        "Trusted persisted OAuth/token identity and revocation plus egress policy",
+        "Full/incremental resume, deletion and partial failure safety",
+        "ADF structure, comments, permission withdrawal and attachment-scope expectations"
+      ],
+      "commits": [
+        "4f5d475c3eebe47d7c0e921799bfdb8337f6a024"
+      ]
+    }
+  ]
+}

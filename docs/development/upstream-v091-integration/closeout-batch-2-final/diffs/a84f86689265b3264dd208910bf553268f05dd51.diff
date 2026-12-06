@@ -1,0 +1,181 @@
+commit a84f86689265b3264dd208910bf553268f05dd51
+Author:     zhao0335 <3797723137@qq.com>
+AuthorDate: Sat Sep 12 03:58:36 2026 +0800
+Commit:     lyingbug <xiayula2014@gmail.com>
+CommitDate: Mon Sep 14 20:50:48 2026 +0800
+
+    fix(i18n): add missing MCP OAuth locale keys
+    
+    McpServiceDialog.vue already calls t() for OAuth form labels and toasts,
+    but those keys were never added to the locale bundles. Non-Chinese UIs
+    fell back to the hardcoded Chinese defaults (Scopes, Authorization Status,
+    Unauthorized, Authorize, Re-authorize, Revoke, and related toasts).
+    
+    Add the missing mcpServiceDialog OAuth keys and OAuth toast messages for
+    zh-CN, en-US, ja-JP, ko-KR, and ru-RU so the Authentication section
+    localizes with the rest of the settings UI.
+    
+    Fixes #3182
+
+diff --git a/frontend/src/i18n/locales/en-US.ts b/frontend/src/i18n/locales/en-US.ts
+index b7a02e2cb..87cc0a17b 100755
+--- a/frontend/src/i18n/locales/en-US.ts
++++ b/frontend/src/i18n/locales/en-US.ts
+@@ -5167,7 +5167,14 @@ export default {
+     authTypeNone: 'None / Custom Header',
+     authTypeApiKey: 'API Key / Token',
+     authTypeOAuth: 'OAuth 2.0 (authorize on first connect)',
++    oauthScopes: 'Scopes (optional, space-separated)',
++    oauthAuthorization: 'Authorization Status',
++    oauthAuthorized: 'Authorized',
+     oauthRefreshable: 'Token expired; it will refresh automatically on next use',
++    oauthUnauthorized: 'Unauthorized',
++    oauthAuthorize: 'Authorize',
++    oauthReauthorize: 'Re-authorize',
++    oauthRevoke: 'Revoke',
+     oauthAuthorizeHint: 'Clicking "Authorize" saves the current config first, then starts authorization (each user authorizes individually).',
+     apiKeyHeader: 'Header Name',
+     apiKeyHeaderDesc: 'Defaults to X-API-Key. For Bearer, set Authorization and put "Bearer <token>" in the value below; for raw-token services use Authorization with the raw token.',
+@@ -5188,7 +5195,11 @@ export default {
+       updated: 'MCP service updated',
+       createFailed: 'Failed to create MCP service',
+       updateFailed: 'Failed to update MCP service',
+-      oauthRequired: 'This server requires OAuth. Switched to OAuth 2.0 — save, then click "Authorize".'
++      oauthRequired: 'This server requires OAuth. Switched to OAuth 2.0 — save, then click "Authorize".',
++      authorized: 'Authorization succeeded',
++      authorizeFailed: 'Failed to start authorization',
++      revoked: 'Authorization revoked',
++      revokeFailed: 'Failed to revoke authorization'
+     },
+     customHeaders: {
+       label: 'Custom Headers (optional)',
+diff --git a/frontend/src/i18n/locales/ja-JP.ts b/frontend/src/i18n/locales/ja-JP.ts
+index a3bbdbd96..f6a4cc532 100644
+--- a/frontend/src/i18n/locales/ja-JP.ts
++++ b/frontend/src/i18n/locales/ja-JP.ts
+@@ -5167,7 +5167,14 @@ export default {
+     authTypeNone: 'なし／カスタムヘッダー',
+     authTypeApiKey: 'APIキー／トークン',
+     authTypeOAuth: 'OAuth 2.0（初回接続時に認可）',
++    oauthScopes: 'スコープ（任意、スペース区切り）',
++    oauthAuthorization: '認可状態',
++    oauthAuthorized: '認可済み',
+     oauthRefreshable: 'トークンの有効期限が切れています。次回利用時に自動的に更新されます',
++    oauthUnauthorized: '未認可',
++    oauthAuthorize: '認可',
++    oauthReauthorize: '再認可',
++    oauthRevoke: '認可を取り消す',
+     oauthAuthorizeHint: '「認可」をクリックすると現在の設定を保存してから認可を開始します（ユーザごとに個別に認可します）。',
+     apiKeyHeader: 'ヘッダー名',
+     apiKeyHeaderDesc: '未入力の場合はX-API-Keyが使われます。Bearerの場合はAuthorizationを指定し、下の値に「Bearer <token>」を入力してください。生トークンを使うサービスではAuthorizationに生トークンを設定します。',
+@@ -5188,7 +5195,11 @@ export default {
+       updated: 'MCPサービスを更新しました',
+       createFailed: 'MCPサービスの作成に失敗しました',
+       updateFailed: 'MCPサービスの更新に失敗しました',
+-      oauthRequired: 'このサーバはOAuthが必要です。OAuth 2.0に切り替えました。保存してから「認可」をクリックしてください。'
++      oauthRequired: 'このサーバはOAuthが必要です。OAuth 2.0に切り替えました。保存してから「認可」をクリックしてください。',
++      authorized: '認可が完了しました',
++      authorizeFailed: '認可の開始に失敗しました',
++      revoked: '認可を取り消しました',
++      revokeFailed: '認可の取り消しに失敗しました'
+     },
+     customHeaders: {
+       label: 'カスタムヘッダー（任意）',
+diff --git a/frontend/src/i18n/locales/ko-KR.ts b/frontend/src/i18n/locales/ko-KR.ts
+index a6c27a29b..e310b6197 100755
+--- a/frontend/src/i18n/locales/ko-KR.ts
++++ b/frontend/src/i18n/locales/ko-KR.ts
+@@ -2113,7 +2113,14 @@ export default {
+     authTypeNone: '없음 / 사용자 정의 헤더',
+     authTypeApiKey: 'API Key / Token',
+     authTypeOAuth: 'OAuth 2.0(최초 연결 시 인증)',
+-    oauthRefreshable: 'Token expired; it will refresh automatically on next use',
++    oauthScopes: '스코프(선택, 공백으로 구분)',
++    oauthAuthorization: '인증 상태',
++    oauthAuthorized: '인증됨',
++    oauthRefreshable: '토큰이 만료되었습니다. 다음 사용 시 자동으로 갱신됩니다',
++    oauthUnauthorized: '미인증',
++    oauthAuthorize: '인증하기',
++    oauthReauthorize: '재인증',
++    oauthRevoke: '인증 해제',
+     oauthAuthorizeHint: '「인증하기」를 클릭하면 현재 설정을 먼저 자동 저장한 후 인증을 시작합니다(사용자별 개별 인증).',
+     apiKeyHeader: '요청 헤더 이름',
+     apiKeyHeaderDesc: '비워 두면 기본값은 X-API-Key입니다. Bearer 방식은 Authorization을 입력하고 아래 비밀 값에 "Bearer <token>"을 작성하세요. 원시 토큰이 필요하면 Authorization에 토큰을 그대로 입력합니다.',
+@@ -2152,7 +2159,11 @@ export default {
+       updated: 'MCP 서비스가 업데이트되었습니다',
+       createFailed: 'MCP 서비스 생성 실패',
+       updateFailed: 'MCP 서비스 업데이트 실패',
+-      oauthRequired: '이 서비스는 OAuth 인증이 필요하여 OAuth 2.0으로 자동 전환했습니다. 저장 후 「인증하기」를 클릭하세요.'
++      oauthRequired: '이 서비스는 OAuth 인증이 필요하여 OAuth 2.0으로 자동 전환했습니다. 저장 후 「인증하기」를 클릭하세요.',
++      authorized: '인증이 완료되었습니다',
++      authorizeFailed: '인증을 시작하지 못했습니다',
++      revoked: '인증이 해제되었습니다',
++      revokeFailed: '인증 해제에 실패했습니다'
+     },
+     rules: {
+       nameRequired: '서비스 이름을 입력해주세요',
+diff --git a/frontend/src/i18n/locales/ru-RU.ts b/frontend/src/i18n/locales/ru-RU.ts
+index 9ff388a00..e13ec971a 100755
+--- a/frontend/src/i18n/locales/ru-RU.ts
++++ b/frontend/src/i18n/locales/ru-RU.ts
+@@ -2113,7 +2113,14 @@ export default {
+     authTypeNone: 'Нет / Свой заголовок',
+     authTypeApiKey: 'API Key / Token',
+     authTypeOAuth: 'OAuth 2.0 (авторизация при первом подключении)',
+-    oauthRefreshable: 'Token expired; it will refresh automatically on next use',
++    oauthScopes: 'Области (необязательно, через пробел)',
++    oauthAuthorization: 'Статус авторизации',
++    oauthAuthorized: 'Авторизовано',
++    oauthRefreshable: 'Срок действия токена истёк; он будет автоматически обновлён при следующем использовании',
++    oauthUnauthorized: 'Не авторизовано',
++    oauthAuthorize: 'Авторизоваться',
++    oauthReauthorize: 'Авторизовать повторно',
++    oauthRevoke: 'Отозвать авторизацию',
+     oauthAuthorizeHint: 'Нажатие «Авторизоваться» сначала сохранит текущую конфигурацию, затем запустит авторизацию (каждый пользователь авторизуется отдельно).',
+     apiKeyHeader: 'Имя заголовка',
+     apiKeyHeaderDesc: 'По умолчанию X-API-Key. Для Bearer укажите Authorization и впишите "Bearer <token>" в значение ниже; для «сырого» токена используйте Authorization и сам токен.',
+@@ -2152,7 +2159,11 @@ export default {
+       updated: 'Сервис MCP обновлён',
+       createFailed: 'Не удалось создать сервис MCP',
+       updateFailed: 'Не удалось обновить сервис MCP',
+-      oauthRequired: 'Сервис требует OAuth. Переключено на OAuth 2.0 — сохраните и нажмите «Авторизоваться».'
++      oauthRequired: 'Сервис требует OAuth. Переключено на OAuth 2.0 — сохраните и нажмите «Авторизоваться».',
++      authorized: 'Авторизация выполнена',
++      authorizeFailed: 'Не удалось начать авторизацию',
++      revoked: 'Авторизация отозвана',
++      revokeFailed: 'Не удалось отозвать авторизацию'
+     },
+     rules: {
+       nameRequired: 'Введите название сервиса',
+diff --git a/frontend/src/i18n/locales/zh-CN.ts b/frontend/src/i18n/locales/zh-CN.ts
+index ae7cafe37..487dc1a98 100755
+--- a/frontend/src/i18n/locales/zh-CN.ts
++++ b/frontend/src/i18n/locales/zh-CN.ts
+@@ -2115,7 +2115,14 @@ export default {
+     authTypeNone: '无 / 自定义 Header',
+     authTypeApiKey: 'API Key / Token',
+     authTypeOAuth: 'OAuth 2.0（首次连接授权）',
++    oauthScopes: 'Scopes（可选，空格分隔）',
++    oauthAuthorization: '授权状态',
++    oauthAuthorized: '已授权',
+     oauthRefreshable: 'Token 已过期，将在下次使用时自动刷新',
++    oauthUnauthorized: '未授权',
++    oauthAuthorize: '去授权',
++    oauthReauthorize: '重新授权',
++    oauthRevoke: '撤销授权',
+     oauthAuthorizeHint: '点击「去授权」会先自动保存当前配置，再发起授权（每个用户独立授权）。',
+     apiKeyHeader: '请求头名称',
+     apiKeyHeaderDesc: '留空默认 X-API-Key。Bearer 方式请填 Authorization，并在下方密钥值中写 “Bearer <token>”；需要裸 token 时填 Authorization 并直接填入 token。',
+@@ -2154,7 +2161,11 @@ export default {
+       updated: 'MCP 服务已更新',
+       createFailed: '创建 MCP 服务失败',
+       updateFailed: '更新 MCP 服务失败',
+-      oauthRequired: '该服务需要 OAuth 授权，已自动切换为 OAuth 2.0，请保存后点击「去授权」。'
++      oauthRequired: '该服务需要 OAuth 授权，已自动切换为 OAuth 2.0，请保存后点击「去授权」。',
++      authorized: '授权成功',
++      authorizeFailed: '发起授权失败',
++      revoked: '已撤销授权',
++      revokeFailed: '撤销失败'
+     },
+     rules: {
+       nameRequired: '请输入服务名称',

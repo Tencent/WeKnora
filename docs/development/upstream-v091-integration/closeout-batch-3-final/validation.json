@@ -1,0 +1,14 @@
+{
+  "status": "PASS",
+  "checks": [
+    "exact30 partition",
+    "prior60 disjoint",
+    "full original diff provenance",
+    "final source anchor resolution",
+    "explicit semantic notes"
+  ],
+  "new_completed": 4,
+  "remaining": 26,
+  "runtime": "NOT_RUN",
+  "production": "NOT_RUN"
+}

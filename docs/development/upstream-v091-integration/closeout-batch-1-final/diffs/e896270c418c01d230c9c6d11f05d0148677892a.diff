@@ -1,0 +1,1384 @@
+diff --git a/README.md b/README.md
+index 3e481029a..eaf9310e7 100644
+--- a/README.md
++++ b/README.md
+@@ -50,9 +50,11 @@ Use RAG to look things up, the agent for multi-step tasks, and the wiki to organ
+ 
+ <picture>
+   <source media="(prefers-color-scheme: dark)" srcset="./docs/images/readme/capabilities-en-dark.svg">
+-  <img src="./docs/images/readme/capabilities-en-light.svg" alt="01 RAG: answers you can check, with hybrid search, multimodal parsing and citations. 02 Agent: tasks done with knowledge and tools, with multi-step reasoning, tool calling, skills and memory. 03 Wiki: documents organized into a wiki, with a knowledge graph and rollback." width="100%">
++  <img src="./docs/images/readme/capabilities-en-light.svg" alt="01 RAG: answers you can check, with hybrid search, multimodal parsing and citations. 02 Agent: tasks done with knowledge and tools, with multi-step reasoning, skills and sandbox, the local browser, MCP tools and memory. 03 Wiki: documents organized into a wiki, with a knowledge graph and rollback." width="100%">
+ </picture>
+ 
++**The agent's toolbox.** Skills installed from ClawHub / SkillHub / Git / ZIP run in session-persistent Docker / E2B / Cube sandboxes, with an interactive terminal and graphical desktop beside the chat. Through the BrowserSkill extension the agent operates the user's own Chrome or Edge, and external MCP services (OAuth included) can be connected and enabled tool by tool.
++
+ Beyond the three modes:
+ 
+ - **Memory and curation**: cross-session long-term memory keeps the profile, preferences and facts a user has confirmed. Folder uploads keep their directory tree, and retrieval chunks can be edited, diffed and rolled back.
+@@ -168,14 +170,6 @@ All options, hardware requirements and deployment topologies: [Installation guid
+ 
+ Agents can operate the browser on your computer, knowledge bases can be published to other AI tools over MCP, and a running conversation can be steered, forked or rewound.
+ 
+-<table>
+-  <tr>
+-    <td width="33%" valign="top"><img src="./website-docs/homepage/public/docs/_home/product/local-browser-task.png" alt="A smart-reasoning chat driving the connected Chrome through BrowserSkill, with the in-chat task preview and pause and end controls" width="100%"><br/><b>Operate the browser on your computer</b></td>
+-    <td width="33%" valign="top"><img src="./website-docs/homepage/public/docs/_home/product/mcp-server-endpoint.png" alt="Connection details of an MCP endpoint, with its address and mcpServers configuration for Cursor and Claude Desktop" width="100%"><br/><b>Publish knowledge bases to other AI tools</b></td>
+-    <td width="33%" valign="top"><img src="./website-docs/homepage/public/docs/_home/product/chat-steer-queue.png" alt="Follow-up requirements queued above the input box while an answer is being generated" width="100%"><br/><b>Adjust a conversation while it runs</b></td>
+-  </tr>
+-</table>
+-
+ - **[Local Browser (BrowserSkill)](https://weknora.weixin.qq.com/docs/07-releases/v0.8.2#local-browser)**: agents drive the user's own Chrome / Edge through the open-source BrowserSkill extension, with a live task preview, pause / resume and hand-off for logins and CAPTCHAs.
+ - **[Built-in MCP Server](https://weknora.weixin.qq.com/docs/07-releases/v0.8.2#mcp-server)**: per-workspace `/mcp/<endpoint_id>` endpoints over Streamable HTTP, each with its own token, knowledge-base scope, rate limit and tool groups. The Python `mcp-server/` is deprecated.
+ - **[Conversation control](https://weknora.weixin.qq.com/docs/07-releases/v0.8.2#conversation-control)**: append requirements to a running turn, fork from any earlier question, rewind in place with sandbox checkpoints, and pick reasoning effort per session. Generated files are collected in a new artifacts library.
+@@ -201,9 +195,9 @@ Agents can operate the browser on your computer, knowledge bases can be publishe
+ 
+ <br/>
+ 
+-- **v0.7.2** — Launched the **official product documentation site** (VitePress; six sections, ~50 pages covering ~360 API endpoints and ~150 environment variables, with standalone Docker/Nginx deployment, quickstart sample data and a local MCP demo); **knowledge base folder tree** (upload paths stored as first-class data, browse/rename/re-file documents like a file manager); **chunk editing with revision history** (edit retrieval chunks in the UI, per-version diff and rollback, automatic reindexing, plus custom document metadata); **Wiki page revision history** (snapshots + line-level diff + one-click rollback + in-browser manual editing); **directly loadable file URLs** via `resource_urls=public` / `RESOURCE_URL_MODE` (third-party apps render images and files without a second authenticated proxy call); **Feishu Drive data source** and docx sync through the blocks API; batch document tagging; **MCP Server 1.1.x** (migrated to the mcp 2.x high-level API, official PyPI package `tencent-weknora-mcp`, new `create_knowledge_from_text` and `list_shared_knowledge_bases` for 29 tools total); AWS S3 default credential chain (IAM Role / IRSA); local HTML upload parsing; QQBot markdown replies; new PR CI checks for app / frontend / docreader / mcp-server. Plus large-scale router and `modelcontext` refactors, rerank and chunking quality work, and broad stability fixes.
+-- **v0.7.1** — New **Yunzhijia (云之家) IM integration** (WebSocket + image messages + markdown replies); **Volcengine rerank** provider (with request batching) and **Zhipu AI web search** provider; **platform-scoped API keys** for control-plane automation (tenant management, system settings, runtime queues, audit logs); **per-KB activity audit trail**; FAQ management enhancements (filtering, tagging, export, import tracking); **Langfuse OTLP/OTel tracing** migration with W3C traceparent propagation; chat header actions with one-click **Markdown export** and wiki tool results in the references drawer; prompt-cache observability; session channel governance (admin-scoped IM/embed/API sessions); resilient Feishu large-wiki sync; and removal of the legacy Neo4j conversation-memory dependency. Plus broad slug-integrity, SSRF-transport, and state-sync hardening.
+-- **v0.7.0** — Fine-grained **scoped API keys & principal model** (capability-level grants + per-KB restriction + API integration playground); **runtime task-queue observability dashboard & worker-pool governance** (per-stage pools + per-model concurrency governors + failed-task inspection/retry); **multi-instance storage backends** (multiple storage instances per workspace, per-KB binding, default instance); **session-scoped temporary attachments** (async image/doc parsing + combined limits); question & follow-up suggestions; stable resource registry with LLM-context alias compaction; `@Skill / @MCP` mentions with scoped agent runtime; mid-conversation MCP OAuth; QQBot & Lark (Feishu International) IM integration; Redis TLS; Requesty model provider + Keenable web search; tenantless provisioning & gated self-service workspaces; admin password reset; knowledge base duplicate flow; `weknora` CLI v0.10. Plus broad security hardening (SSRF, secret redaction, SQL validation, IDOR).
++- **v0.7.2** — Product documentation site; knowledge base folder tree; chunk editing with revision history; wiki page revisions; directly loadable file URLs (`resource_urls=public`); Feishu Drive data source; batch tagging; MCP Server 1.1 (29 tools); AWS S3 default credential chain.
++- **v0.7.1** — Yunzhijia IM; Volcengine rerank; Zhipu AI web search; platform-scoped API keys; per-KB activity audit; FAQ filtering, tagging and export; Langfuse OTLP tracing; one-click Markdown export.
++- **v0.7.0** — Scoped API keys and principal model; task-queue dashboard and worker-pool governance; multiple storage instances per workspace; temporary chat attachments; `@Skill / @MCP` mentions; mid-conversation MCP OAuth; QQBot and Lark IM; Redis TLS; `weknora` CLI v0.10.
+ - **v0.6.3** — Website embed widget & Integrations Center (secure-mode token exchange + rate limits); chat experience overhaul (citation popovers, RAG pipeline progress, streaming markdown); document multi-tag & batch reparse; Wiki folders & hierarchy navigation; RSS data source; MCP OAuth2; EPUB / MHTML parsing; agent model-readiness checks; model test debugger; session source filter; workspace deletion UI.
+ - **v0.6.2** — Per-upload process configuration with upload-confirm dialog; document reparse with `process_config`; `weknora` CLI v0.9 (bundled Agent Skills, `session stop`, auth/profile harmonization); KB marquee multi-select; HNSW index for 1024-dim pgvector embeddings; chat resources store refactor; Langfuse-only tracing (Jaeger removed).
+ - **v0.6.1** — Document parsing trace timeline (Langfuse-style span tree with stage-by-stage progress + stop-parse); OpenSearch vector store driver; declarative built-in models via YAML; system admin & consolidated platform settings + audit log; new-user onboarding guide; settings UI redesign; `weknora` CLI v0.7 / v0.8 (agent-first wire contract, NDJSON, `--dry-run`); OpenDataLoader + PaddleOCR-VL parsers; MCP server multi-transport (stdio / SSE / HTTP); per-model thinking-mode config; Tencent LKEAP rerank + native Gemini embeddings + MiniMax-M3.
+@@ -305,87 +299,41 @@ A modular pipeline from document parsing, vectorization and retrieval to LLM inf
+ 
+ ## Features
+ 
+-### Intelligent Conversation
+-
+-<sub>Docs: [Agent](https://weknora.weixin.qq.com/docs/03-features/07-agent) · [Wiki](https://weknora.weixin.qq.com/docs/03-features/14-wiki) · [Skills & sandbox](https://weknora.weixin.qq.com/docs/03-features/22-skills-sandbox) · [Memory](https://weknora.weixin.qq.com/docs/03-features/23-memory) · [Chat experience](https://weknora.weixin.qq.com/docs/03-features/18-chat-experience)</sub>
+-
+-| Capability | Details |
+-|------------|---------|
+-| Intelligent Reasoning | ReACT progressive multi-step reasoning, autonomously orchestrating knowledge retrieval, MCP tools, skill sandboxes, the local browser, and web search |
+-| Quick Q&A | RAG-based Q&A over knowledge bases for fast and accurate answers |
+-| Wiki Mode | Agent-driven auto-generation of structured, interlinked Markdown Wiki pages from raw documents; in-browser manual editing, page revision history, line-level diff and one-click rollback |
+-| Skill Catalog & Sandbox | Workspace skill catalog (ClawHub / SkillHub / git / zip) installed onto session-persistent Docker / E2B / Cube sandboxes · `shell_exec`, file tools, artifacts, per-config network policy · interactive terminal and browser-based graphical desktop beside the chat · the macOS desktop app runs sessions without a pinned sandbox in an OS sandbox (Seatbelt), bound to a chosen project folder or a dated temporary workspace · Local host-process backend removed |
+-| Local Browser | Agents drive the user's own Chrome / Edge through the open-source BrowserSkill extension in a dedicated task window (open pages, click, fill forms, read content), with a live preview, pause / resume / end, and hand-off to the user for logins and CAPTCHAs |
+-| Conversation Control | Append requirements to a running turn, fork a conversation from any earlier question, rewind in place (resetting the sandbox workspace to the matching checkpoint), and choose reasoning effort per session |
+-| Artifacts Library | A sidebar page listing every generated file across conversations, with type filters, search, date grouping and version history |
+-| Long-term Memory | Cross-session memory (profile / preference / fact / task / interest) with auto-extract, user confirm, and on-demand `search_memory` |
+-| Tool Calling | Built-in tools, MCP tools (incl. OAuth2 remote services, mid-conversation OAuth), web search · `@Skill / @MCP` mentions scope the agent runtime per turn · MCP tools are discovered and called on demand and can be enabled per tool |
+-| Conversation Strategy | Online Prompt editing, retrieval threshold tuning, multi-turn context awareness, per-agent citation output toggle |
+-| Suggested Questions | Auto-generated question suggestions and after-answer follow-ups based on knowledge base content |
+-| Temporary Attachments | Session-scoped image / document uploads with async parsing for one-off Q&A, with a combined image + attachment limit |
+-| Citations & RAG Progress | Inline citation popovers and a references drawer (web / KB source distinction), shared markdown rendering, and stage-by-stage RAG pipeline progress in chat |
+-| Session Management | Filter and group sidebar sessions by source (Web / IM / Embed), with inline session-title rename |
+-
+-### Knowledge Management
+-
+-<sub>Docs: [Knowledge bases](https://weknora.weixin.qq.com/docs/03-features/02-knowledge-base) · [Parsing](https://weknora.weixin.qq.com/docs/03-features/03-document-parsing) · [Chunking](https://weknora.weixin.qq.com/docs/03-features/04-chunking) · [Retrieval](https://weknora.weixin.qq.com/docs/03-features/05-retrieval-engines) · [Knowledge graph](https://weknora.weixin.qq.com/docs/03-features/09-knowledge-graph) · [Data sources](https://weknora.weixin.qq.com/docs/03-features/10-datasource)</sub>
+-
+-| Capability | Details |
+-|------------|---------|
+-| Knowledge Base Types | FAQ / Document / Wiki with folder import, URL import, multi-tag management, and online entry |
+-| Folder Tree | Folder uploads keep their original directory structure, with a sidebar tree for browsing, folder rename, and re-filing documents into another folder |
+-| Chunk Editing & Revisions | Edit retrieval chunks directly in the UI with per-version snapshots, diff and one-click rollback, and automatic reindexing after an edit · generated questions can be added, edited, deleted and regenerated · custom document metadata |
+-| Per-Upload Process Config | Override parser, chunking, multimodal (VLM / ASR), graph extraction, and question generation per upload batch via the upload-confirm dialog or `process_config` API; reparse with new settings |
+-| Batch Reparse | Re-queue parsing for multiple documents at once with optional per-batch `process_config` |
+-| Data Source Import | Auto-sync from Feishu wiki / Feishu Drive / Lark / Confluence / GitLab / Tencent IMA / Notion / Yuque / DingTalk Docs / RSS feeds (more coming soon); incremental and full sync |
+-| Document Formats | PDF / Word / Txt / Markdown / HTML / EPUB / MHTML / Images / CSV / Excel / PPT / JSON / XMind |
+-| Auto-Tagging | After parse, pick matching tags from the knowledge base's existing set without creating tags or overwriting manual ones |
+-| Retrieval Strategies | BM25 sparse / Dense retrieval / GraphRAG / parent-child chunking / HNSW-accelerated pgvector (1024-dim) / multi-dimensional indexing |
+-| Knowledge Graph | Turns documents into a graph of relationships between passages, giving indexing and retrieval structured support for more relevant, broader results (requires Neo4j: start the `neo4j` profile and set `NEO4J_ENABLE=true`) |
+-| Batch Selection & Tagging | Marquee drag-select multiple documents in the KB list for batch reparse and batch tagging (common tags pre-selected) |
+-| E2E Testing | Full-pipeline visualization with recall hit rate, BLEU / ROUGE metric evaluation |
+-
+-### Integrations & Extensions
+-
+-<sub>Docs: [Models](https://weknora.weixin.qq.com/docs/03-features/06-models) · [MCP](https://weknora.weixin.qq.com/docs/03-features/08-mcp) · [Web search](https://weknora.weixin.qq.com/docs/03-features/11-web-search) · [IM](https://weknora.weixin.qq.com/docs/03-features/12-im-integration) · [Embed](https://weknora.weixin.qq.com/docs/03-features/13-embed-channel) · [Storage](https://weknora.weixin.qq.com/docs/03-features/19-storage-backends)</sub>
+-
+-| Capability | Details |
+-|------------|---------|
+-| LLMs | OpenAI / Azure OpenAI / Anthropic (Claude) / DeepSeek / Qwen (Alibaba Cloud) / Zhipu / Hunyuan / Doubao (Volcengine) / Gemini / MiniMax / NVIDIA / Novita AI / SiliconFlow / OpenRouter / Requesty / LiteLLM / Ollama |
++| Area | Highlights |
++|------|------------|
++| [Q&A and agent](https://weknora.weixin.qq.com/docs/03-features/07-agent) | Quick Q&A answers from knowledge bases with citations; smart reasoning runs a ReAct agent over knowledge bases, web search, MCP tools, skills and the local browser. Steer, fork or rewind a running conversation, and keep [long-term memory](https://weknora.weixin.qq.com/docs/03-features/23-memory) across sessions |
++| [Wiki](https://weknora.weixin.qq.com/docs/03-features/14-wiki) | Agent-generated, interlinked wiki pages with a knowledge graph; in-browser editing, revision diff and rollback |
++| [Skills and sandbox](https://weknora.weixin.qq.com/docs/03-features/22-skills-sandbox) | Skill catalog installed from ClawHub / SkillHub / Git / ZIP; session-persistent Docker / E2B / Cube sandboxes with network policy; terminal and graphical desktop beside the chat |
++| [Knowledge bases](https://weknora.weixin.qq.com/docs/03-features/02-knowledge-base) | FAQ, document and wiki bases; folder tree; chunk editing with revisions; per-upload parsing, chunking and multimodal settings; auto-tagging |
++| [Retrieval](https://weknora.weixin.qq.com/docs/03-features/05-retrieval-engines) | Keyword + vector hybrid search, rerank, parent-child chunking and GraphRAG ([Neo4j](https://weknora.weixin.qq.com/docs/03-features/09-knowledge-graph)); end-to-end evaluation with recall and BLEU / ROUGE |
++| [Access and security](https://weknora.weixin.qq.com/docs/03-features/01-tenant-auth) | Workspace RBAC with four roles and an audit log; scoped API keys; OIDC; AES-256-GCM credential encryption; SSRF-safe outbound requests with a whitelist-only mode |
++| [Operations](https://weknora.weixin.qq.com/docs/03-features/16-observability) | Langfuse tracing for agent steps, tokens and pipelines; document parsing timeline; task-queue dashboard with worker pools; automatic migrations on upgrade |
++
++### Supported backends
++
++| Component | Options |
++|-----------|---------|
++| [LLMs](https://weknora.weixin.qq.com/docs/03-features/06-models) | 27 built-in vendors, including OpenAI / Azure OpenAI / Anthropic / DeepSeek / Qwen / Zhipu / Hunyuan / Doubao / Gemini / MiniMax / NVIDIA / SiliconFlow / OpenRouter / LiteLLM / Ollama |
+ | Embeddings | Ollama / BGE / GTE / Zhipu / OpenAI-compatible APIs |
+-| Vector DBs | PostgreSQL (pgvector) / Elasticsearch / OpenSearch / Milvus / Weaviate / Qdrant / Apache Doris / Tencent VectorDB |
+-| Object Storage | Local / Tencent Cloud COS / MinIO / AWS S3 (IAM Role / IRSA default credential chain) / Volcengine TOS / Alibaba Cloud OSS / Kingsoft Cloud KS3 / Huawei Cloud OBS · **multiple storage instances per workspace** with per-KB binding and a default instance |
+-| IM Channels | WeCom / Feishu / Lark (Feishu International) / QQBot / Slack / Telegram / DingTalk / Mattermost / WeChat / Yunzhijia |
+-| Website Embed | Publish agents via embed widget with domain allowlists, rate limits, and secure-mode token exchange |
+-| Web Search | DuckDuckGo / Bing / Google / Tavily / Baidu / Ollama / SearXNG / Keenable / Zhipu AI / Exa / Metaso / Bocha / Serply |
+-| API Integration | Scoped API keys (capability-level grants + per-KB restriction + throttled last-used tracking) with an API integration playground · MCP OAuth and embed sessions isolated per principal · `resource_urls=public` returns directly loadable file/image URLs, removing the second authenticated proxy call |
+-| MCP Server | Built in: publish per-workspace endpoints at `/mcp/<endpoint_id>` (Streamable HTTP), each with its own token, knowledge-base scope, rate limit and tool groups (retrieval, `ask`, Wiki, opt-in write tools); the Python `tencent-weknora-mcp` package is deprecated |
+-
+-### Platform
+-
+-<sub>Docs: [Tenants & auth](https://weknora.weixin.qq.com/docs/03-features/01-tenant-auth) · [Observability](https://weknora.weixin.qq.com/docs/03-features/16-observability) · [Platform admin](https://weknora.weixin.qq.com/docs/03-features/20-platform-admin) · [Async tasks](https://weknora.weixin.qq.com/docs/02-architecture/05-async-tasks)</sub>
+-
+-| Capability | Details |
+-|------------|---------|
+-| Deployment | Local / Docker / Kubernetes (Helm) with private and offline support |
+-| UI | Web UI / RESTful API / CLI (`weknora`) / Chrome Extension / Website Embed Widget / WeChat Mini Program · UI in Chinese / English / Japanese / Korean / Russian |
+-| Access Control | Workspace RBAC with 4-tier role matrix (Owner / Admin / Contributor / Viewer), per-KB resource ownership, per-workspace audit log, invite-only workspaces, tenantless provisioning & gated self-service workspace creation, admin password reset (session revocation), cross-workspace superuser, scoped API keys |
+-| Security | AES-256-GCM at-rest encryption for API keys and MCP / data-source credentials with graceful key rotation · gRPC TLS + Token between app and docreader · Redis TLS · SSRF-safe HTTP client (data sources, URL import, redirect chains) · secret redaction in responses · skill sandbox isolation (Docker opt-in / E2B / Cube) with per-config network policy · OIDC ID-token JWKS verification · optional complex-password policy · whitelist-only outbound mode (`SSRF_DNS_WHITELIST_ONLY`) |
+-| Observability | Integrated Langfuse (sole tracing backend) for ReAct loops, token tracking, tool calls, and pipeline tracing · built-in Langfuse-style document parsing trace timeline with stage-by-stage progress · system-admin runtime task-queue dashboard (queue depth, per-model concurrency, failed-task inspection & manual retry) |
+-| Task Management | MQ async tasks with per-stage worker-pool governance (core / post-process / enrichment / maintenance + elastic shared pool, plus an independent Wiki pool) and per-model background concurrency governors · automatic database migration on version upgrade |
+-| Model Management | Centralized config, declarative built-in models via YAML, per-knowledge-base model selection, per-model thinking-mode and embedding-dimension overrides, interactive model test debugger, multi-workspace built-in model sharing, WeKnora Cloud hosted models and parsing · a generated model catalog fills context window, max output, reasoning levels and vision support, with a resolved-call preview and per-model protocol override |
++| Vector databases | PostgreSQL (pgvector) / Elasticsearch / OpenSearch / Milvus / Weaviate / Qdrant / Apache Doris / Tencent VectorDB |
++| [Object storage](https://weknora.weixin.qq.com/docs/03-features/19-storage-backends) | Local / Tencent Cloud COS / MinIO / AWS S3 / Volcengine TOS / Alibaba Cloud OSS / Kingsoft Cloud KS3 / Huawei Cloud OBS |
++| [Document formats](https://weknora.weixin.qq.com/docs/03-features/03-document-parsing) | PDF / Word / PPT / Excel / CSV / TXT / Markdown / HTML / EPUB / MHTML / JSON / XMind / images |
++| [Data sources](https://weknora.weixin.qq.com/docs/03-features/10-datasource) | Feishu wiki / Feishu Drive / Lark / Confluence / GitLab / Tencent IMA / Notion / Yuque / DingTalk Docs / RSS |
++| [IM channels](https://weknora.weixin.qq.com/docs/03-features/12-im-integration) | WeCom / Feishu / Lark / QQBot / Slack / Telegram / DingTalk / Mattermost / WeChat / Yunzhijia |
++| [Web search](https://weknora.weixin.qq.com/docs/03-features/11-web-search) | DuckDuckGo / Bing / Google / Tavily / Baidu / Ollama / SearXNG / Keenable / Zhipu AI / Exa / Metaso / Bocha / Serply |
++| Deployment | Docker Compose / Kubernetes (Helm) / Lite single binary / desktop app; offline and private-cloud installs; UI in Chinese, English, Japanese, Korean and Russian |
+ 
+ ## Clients and Integrations
+ 
+ | | Client | What it does |
+ |:-:|--------|--------------|
+ | <img src="./docs/images/readme/icons/terminal.svg" width="22" height="22" alt=""> | [**CLI `weknora`**](./cli/README.md) | Agent-first command line for the full API, with a curated MCP tool surface and bundled Agent Skills |
+-| <img src="./docs/images/readme/icons/plug.svg" width="22" height="22" alt=""> | [**Built-in MCP Server**](https://weknora.weixin.qq.com/docs/03-features/08-mcp) | Publishes knowledge bases to Cursor, Claude and other MCP clients |
++| <img src="./docs/images/readme/icons/plug.svg" width="22" height="22" alt=""> | [**Built-in MCP Server**](https://weknora.weixin.qq.com/docs/03-features/08-mcp) | Publishes knowledge bases to Cursor, Claude and other MCP clients over Streamable HTTP; the Python [`mcp-server/`](./mcp-server/MCP_CONFIG.md) is deprecated |
+ | <img src="./website-docs/homepage/public/docs/_home/brands/browserskill.png" width="22" height="22" alt=""> | [**Local Browser (BrowserSkill)**](https://weknora.weixin.qq.com/docs/05-clients/09-local-browser) | Lets agents operate the user's own Chrome / Edge |
+ | <img src="./website-docs/homepage/public/docs/_home/brands/chrome.svg" width="22" height="22" alt=""> | [**Chrome Extension**](https://chromewebstore.google.com/detail/jpemjbopikggjlmikmclgbmkhhopjdgd) | Select text, images, or entire pages in the browser and save them as knowledge entries with one click, without copy-paste or file upload |
+ | <img src="./docs/images/readme/icons/phone.svg" width="22" height="22" alt=""> | [**WeChat Mini Program**](./miniprogram/README.md) | Lightweight mobile client: configure API access, select knowledge bases, import URLs, and ask knowledge chat from WeChat |
+ | <img src="./docs/images/readme/icons/skills.svg" width="22" height="22" alt=""> | [**ClawHub Skill**](https://clawhub.ai/lyingbug/weknora) | A WeKnora skill on ClawHub for document import, hybrid search and knowledge management via the REST API |
+-| <img src="./website-docs/homepage/public/docs/_home/brands/deepseek-color.svg" width="22" height="22" alt=""> | [**DeepSeek Harness plugin**](https://www.npmjs.com/package/@wxg-prc-cpg/dsh-weknora) | Gives `dsh` coding agents read-only access to your documents |
++| <img src="./website-docs/homepage/public/docs/_home/brands/deepseek-color.svg" width="22" height="22" alt=""> | [**DeepSeek Harness plugin**](https://www.npmjs.com/package/@wxg-prc-cpg/dsh-weknora) | Gives `dsh` coding agents four read-only tools: search, read document, ask and list knowledge bases |
+ | <img src="./docs/images/readme/icons/code.svg" width="22" height="22" alt=""> | [**Website Embed Widget**](https://weknora.weixin.qq.com/docs/03-features/13-embed-channel) | Publishes agents on external sites |
+ | <img src="./docs/images/readme/icons/braces.svg" width="22" height="22" alt=""> | [**Go SDK**](https://weknora.weixin.qq.com/docs/05-clients/03-go-sdk) | CRUD for knowledge bases, documents and sessions, plus SSE streaming Q&A |
+ | <img src="./website-docs/homepage/public/docs/_home/brands/wechat-dialog.png" width="22" height="22" alt=""> | [**WeChat Dialog Open Platform**](https://chatbot.weixin.qq.com) | Hosted Q&A built on WeKnora: upload knowledge and publish a Q&A service in WeChat without writing code |
+@@ -405,50 +353,6 @@ weknora chat "summarise the design doc"
+ 
+ For headless / CI use, set `WEKNORA_API_KEY` + `WEKNORA_HOST` and skip `auth login`; no credentials are written to disk. See [`cli/README.md`](./cli/README.md) for install + 5-minute quickstart and [`cli/AGENTS.md`](./cli/AGENTS.md) for the operational contract AI agents rely on.
+ 
+-### MCP Server
+-
+-WeKnora has a built-in MCP Server: create an endpoint under **Settings → Publish & Integrations → MCP Server** and connect clients over Streamable HTTP at `/mcp/<endpoint_id>`. See the [MCP guide](https://weknora.weixin.qq.com/docs/03-features/08-mcp). The standalone Python server in [`mcp-server/`](./mcp-server/MCP_CONFIG.md) is deprecated and kept only for existing deployments.
+-
+-<details>
+-<summary><b>ClawHub Skill</b></summary>
+-
+-<br/>
+-
+-[**WeKnora ClawHub Skill**](https://clawhub.ai/lyingbug/weknora) is a WeKnora skill published on the ClawHub platform. Once installed, it enables document import (file / URL / Markdown), hybrid search (vector + keyword) across knowledge bases, and knowledge entry management — all through the WeKnora REST API.
+-
+-- **Document Import**: Upload files, import web pages, or write Markdown knowledge via the agent
+-- **Hybrid Search**: Search within or across knowledge bases with vector + keyword retrieval
+-- **Knowledge Management**: List, browse, edit, and delete knowledge entries programmatically
+-
+-</details>
+-
+-<details>
+-<summary><b>DeepSeek Harness Plugin</b></summary>
+-
+-<br/>
+-
+-[**`@wxg-prc-cpg/dsh-weknora`**](https://www.npmjs.com/package/@wxg-prc-cpg/dsh-weknora) is the official [DeepSeek Harness](https://github.com/deepseek-ai/deepseek-harness) (`dsh`) plugin ([docs](./packages/dsh-weknora/README.md)). The harness ships no retrieval, embedding or knowledge-base capability of its own, so the plugin gives a coding agent your documents: `dsh plugin --profile web add @wxg-prc-cpg/dsh-weknora`, point it at a deployment, and four read-only tools appear in the agent's tool set.
+-
+-- **`weknora_search`**: hybrid retrieval returning source passages verbatim, each with a reusable `knowledge_id`
+-- **`weknora_read_document`**: one document's passages reassembled in order, with paging
+-- **`weknora_ask`**: WeKnora's own composed answer with citations, over the RAG or the ReAct pipeline
+-- **`weknora_list_knowledge_bases`**: knowledge base names and ids, so the agent can scope its own search
+-
+-</details>
+-
+-<details>
+-<summary><b>WeChat Dialog Open Platform</b></summary>
+-
+-<br/>
+-
+-The [WeChat Dialog Open Platform](https://chatbot.weixin.qq.com) is built on WeKnora and offers it as a hosted service:
+-
+-- **Zero-code deployment**: upload knowledge and publish a Q&A service in the WeChat ecosystem.
+-- **Question management**: group frequent questions by category, with data tools that keep answers accurate and easy to maintain.
+-- **WeChat integration**: connect Q&A to Official Accounts, Mini Programs and other WeChat scenarios.
+-
+-</details>
+-
+ ## Documentation
+ 
+ The full product documentation lives at **[weknora.weixin.qq.com/docs](https://weknora.weixin.qq.com/docs/)** (in Chinese), organized as Getting Started → Architecture → Features → API → Clients → Development and covering ~360 API endpoints and ~150 environment variables.
+diff --git a/README_CN.md b/README_CN.md
+index 3d8d59901..5ddd455ff 100644
+--- a/README_CN.md
++++ b/README_CN.md
+@@ -50,9 +50,11 @@ https://github.com/user-attachments/assets/2819598d-3140-4623-814a-8162a22b653c
+ 
+ <picture>
+   <source media="(prefers-color-scheme: dark)" srcset="./docs/images/readme/capabilities-cn-dark.svg">
+-  <img src="./docs/images/readme/capabilities-cn-light.svg" alt="01 RAG：回答有据可查，混合检索、多模态解析、原文引用。02 Agent：用知识和工具完成任务，多步推理、工具调用、技能执行、长期记忆。03 Wiki：把文档整理成 Wiki，自动组织、知识图谱、版本回滚。" width="100%">
++  <img src="./docs/images/readme/capabilities-cn-light.svg" alt="01 RAG：回答有据可查，混合检索、多模态解析、原文引用。02 Agent：用知识和工具完成任务，多步推理、技能与沙箱、本机浏览器、MCP 工具、长期记忆。03 Wiki：把文档整理成 Wiki，自动组织、知识图谱、版本回滚。" width="100%">
+ </picture>
+ 
++**Agent 的工具箱。** 技能可从 ClawHub / SkillHub / Git / ZIP 安装，在会话级持久的 Docker / E2B / Cube 沙箱中运行，对话旁可打开交互式终端与图形桌面。借助 BrowserSkill 扩展，Agent 可以操作用户自己的 Chrome / Edge；外部 MCP 服务（支持 OAuth）可以接入，并按工具逐个启用。
++
+ 除此之外：
+ 
+ - **记忆与知识整理**：跨会话长期记忆保存用户确认过的个人信息、偏好与事实；文件夹上传保留原始目录结构；检索分块可以编辑、比对与回滚。
+@@ -168,14 +170,6 @@ docker compose up -d    # 用新镜像重建容器
+ 
+ 智能体可以操作你电脑上的浏览器，知识库可以通过 MCP 接入其他 AI 工具，进行中的对话可以补充要求、分叉或回滚。
+ 
+-<table>
+-  <tr>
+-    <td width="33%" valign="top"><img src="./website-docs/homepage/public/docs/_home/product/local-browser-task.png" alt="智能推理对话正在操作本机浏览器，对话中显示任务预览与暂停、继续、结束控制" width="100%"><br/><b>操作你电脑上的浏览器</b></td>
+-    <td width="33%" valign="top"><img src="./website-docs/homepage/public/docs/_home/product/mcp-server-endpoint.png" alt="MCP 端点的连接信息，包含端点地址与 Cursor、Claude Desktop 的 mcpServers 配置" width="100%"><br/><b>把知识库发布给其他 AI 工具</b></td>
+-    <td width="33%" valign="top"><img src="./website-docs/homepage/public/docs/_home/product/chat-steer-queue.png" alt="回答生成期间，输入框上方排队等待的补充要求" width="100%"><br/><b>随时调整进行中的对话</b></td>
+-  </tr>
+-</table>
+-
+ - **[本地浏览器（BrowserSkill）](https://weknora.weixin.qq.com/docs/07-releases/v0.8.2#local-browser)**：智能体通过开源 BrowserSkill 扩展操作用户自己的 Chrome / Edge，支持实时任务预览、暂停 / 继续，登录和验证码交给用户处理。
+ - **[内置 MCP Server](https://weknora.weixin.qq.com/docs/07-releases/v0.8.2#mcp-server)**：按空间发布 `/mcp/<endpoint_id>` 端点，Streamable HTTP，每个端点独立令牌、知识库范围、限流与工具分组；Python 版 `mcp-server/` 已弃用。
+ - **[对话控制](https://weknora.weixin.qq.com/docs/07-releases/v0.8.2#conversation-control)**：运行中追加要求、从任意历史问题分叉、原地回滚并还原沙箱检查点、按会话选择思考强度；生成的文件统一收在新增的产物库中。
+@@ -201,9 +195,9 @@ docker compose up -d    # 用新镜像重建容器
+ 
+ <br/>
+ 
+-- **v0.7.2** —— 上线**官方产品文档站**（VitePress，六大板块约 50 篇，覆盖约 360 个 API 端点与约 150 个环境变量，含独立 Docker/Nginx 部署、快速上手样例数据与本地 MCP demo）；**知识库文件夹树**（文件夹路径独立入库，可像文件管理器一样浏览、重命名与重新归档）；**分块编辑与版本历史**（可视化编辑检索分块、逐版本 diff 与回滚、自动重建索引、文档自定义元数据）；**Wiki 页面版本历史**（快照 + 行级 diff + 一键回滚 + 浏览器内手动编辑）；**API 文件直链模式** `resource_urls=public` / `RESOURCE_URL_MODE`（第三方 App 无需二次调用鉴权代理即可加载图片与文件）；**飞书云盘数据源**与 docx blocks 逐类型下钻同步；文档批量打标签；**MCP Server 1.1.x**（迁移到 mcp 2.x 高级 API，官方 PyPI 包 `tencent-weknora-mcp`，新增 `create_knowledge_from_text` 与 `list_shared_knowledge_bases`，共 29 个工具）；AWS S3 默认凭据链（IAM Role / IRSA）；本地 HTML 上传解析；QQBot Markdown 回复；新增 app / frontend / docreader / mcp-server 的 PR CI 检查。另有 router 与 modelcontext 大规模重构、重排与分块质量优化，以及大量稳定性修复。
+-- **v0.7.1** —— 新增**云之家 IM 集成**（WebSocket + 图片消息 + Markdown 回复）；**火山引擎 Rerank** 供应商（自动分批请求）与**智谱 AI 网络搜索**供应商；**平台级 API Key**，用于控制面自动化（空间管理、系统设置、运行时队列、审计日志）；**按知识库的活动审计追踪**；FAQ 管理增强（筛选、打标签、导出、导入结果追踪）；**Langfuse OTLP/OTel 追踪**迁移，支持 W3C traceparent 跨服务传播；对话头部操作栏，支持一键 **Markdown 导出**，并在引用抽屉中展示 Wiki 工具结果；Prompt 缓存可观测性；会话渠道治理（IM/嵌入/API 会话按管理员范围隔离）；飞书大型 Wiki 同步韧性增强；移除旧版 Neo4j 会话记忆依赖。另有大范围的 slug 完整性、SSRF 传输与状态同步加固。
+-- **v0.7.0** —— 细粒度**权限范围 API Key 与 Principal 模型**（能力级授权 + 按 KB 限制 + API 集成调试台）；**运行时任务队列可观测面板与 Worker 池治理**（分阶段独立池 + 按模型并发治理 + 失败任务排查/重试）；**多实例存储后端**（每空间多存储实例、按 KB 绑定、默认实例）；**会话级临时附件**（图片/文档异步解析 + 合并限额）；推荐问题与追问；稳定资源注册表与 LLM 上下文别名压缩；`@Skill / @MCP` 提及范围化 Agent 运行时；会话内 MCP OAuth 授权；QQBot 与 Lark（飞书国际版）IM 集成；Redis TLS；Requesty 模型厂商 + Keenable 网络搜索；无空间预置与受控自助创建工作区；管理员密码重置；知识库复制流程；`weknora` CLI v0.10。同时完成大范围安全加固（SSRF、密钥脱敏、SQL 校验、越权）。
++- **v0.7.2** —— 产品文档站；知识库文件夹树；分块编辑与版本历史；Wiki 页面版本历史；可直接加载的文件链接（`resource_urls=public`）；飞书云盘数据源；批量打标签；MCP Server 1.1（29 个工具）；AWS S3 默认凭据链。
++- **v0.7.1** —— 云之家 IM；火山引擎重排序；智谱 AI 网络搜索；平台级 API Key；知识库活动审计；FAQ 筛选、打标签与导出；Langfuse OTLP 追踪；一键导出 Markdown。
++- **v0.7.0** —— 权限范围 API Key 与 Principal 模型；任务队列面板与 Worker 池治理；每空间多实例存储；对话临时附件；`@Skill / @MCP` 提及；会话内 MCP OAuth；QQBot 与 Lark IM；Redis TLS；`weknora` CLI v0.10。
+ - **v0.6.3** —— 网站嵌入 Widget 与发布集成中心（安全模式 Token 交换 + 限流）；对话体验全面革新（引用浮层、RAG 流水线进度、流式 Markdown）；文档多标签与批量重新解析；Wiki 文件夹与层级导航；RSS 数据源；MCP OAuth2；EPUB / MHTML 解析；Agent 模型就绪校验；模型调试器；会话来源筛选；工作区删除 UI。
+ - **v0.6.2** —— 按批次解析配置（`process_config`）+ 上传确认对话框；文档重新解析（reparse）支持覆盖配置；`weknora` CLI v0.9（内置 Agent Skills、`session stop`、auth/profile 统一）；知识库框选多选；pgvector 1024 维 HNSW 索引；对话资源 Store 重构；仅保留 Langfuse 追踪（移除 Jaeger）。
+ - **v0.6.1** —— 文档解析追踪时间线（Langfuse 风格 Span 树，逐阶段进度展示 + 解析中止）；OpenSearch 向量库驱动；YAML 声明式内置模型配置；系统管理员与统一平台设置 + 审计日志；新用户引导；设置页 UI 重构；`weknora` CLI v0.7 / v0.8（Agent 优先线协议、NDJSON、`--dry-run`）；OpenDataLoader 与 PaddleOCR-VL 解析引擎；MCP Server 多传输（stdio / SSE / HTTP）；按模型的思考模式配置；腾讯云 LKEAP 重排 + 原生 Gemini Embedding + MiniMax-M3。
+@@ -305,87 +299,41 @@ docker compose up -d    # 用新镜像重建容器
+ 
+ ## 功能概览
+ 
+-### 智能对话
+-
+-<sub>文档：[Agent](https://weknora.weixin.qq.com/docs/03-features/07-agent) · [Wiki](https://weknora.weixin.qq.com/docs/03-features/14-wiki) · [技能与沙箱](https://weknora.weixin.qq.com/docs/03-features/22-skills-sandbox) · [长期记忆](https://weknora.weixin.qq.com/docs/03-features/23-memory) · [对话体验](https://weknora.weixin.qq.com/docs/03-features/18-chat-experience)</sub>
+-
+-| 能力 | 详情 |
+-|------|------|
+-| 智能推理 | ReACT 渐进式多步推理，自主编排知识检索、MCP 工具、技能沙箱、本地浏览器与网络搜索 |
+-| 快速问答 | 基于知识库的 RAG 问答，快速准确地回答问题 |
+-| Wiki 模式 | Agent 驱动从原始文档中自动生成并维护结构化、相互链接的 Markdown Wiki 知识页面；支持浏览器内人工编辑、页面版本历史、行级 diff 与一键回滚 |
+-| 技能目录与沙箱 | 空间技能目录（ClawHub / SkillHub / git / zip）安装到会话级 Docker / E2B / Cube 沙箱 · `shell_exec`、文件工具、产物收集、按配置网络策略 · 对话旁提供交互终端与浏览器内图形桌面 · macOS 桌面版把未固定沙箱的会话放在系统沙箱（Seatbelt）中运行，可绑定所选项目文件夹或使用按日期创建的临时工作区 · 已移除 Local 宿主机进程后端 |
+-| 本地浏览器 | 智能体通过开源 BrowserSkill 扩展在独立任务窗口中操作用户自己的 Chrome / Edge（打开页面、点击、填表、读取内容），支持实时预览、暂停 / 继续 / 结束，登录与验证码交由用户处理 |
+-| 对话控制 | 运行中追加要求、从任意历史问题分叉对话、原地回滚（沙箱工作区同步还原到对应检查点），按会话选择思考强度 |
+-| 产物库 | 侧边栏集中列出所有对话生成的文件，支持类型筛选、搜索、按日期分组与版本历史 |
+-| 长期记忆 | 跨会话记忆（profile / preference / fact / task / interest），支持自动抽取、用户确认与按需 `search_memory` |
+-| 工具调用 | 内置工具、MCP 工具（含 OAuth2 远程服务、会话内 OAuth 授权）、网络搜索 · 支持 `@Skill / @MCP` 提及以按轮次范围化 Agent 运行时 · MCP 工具按需发现与调用，可逐个启用或停用 |
+-| 对话策略 | 在线 Prompt 编辑、检索阈值调节、多轮上下文感知、按 Agent 引用输出开关 |
+-| 推荐问题 | 基于知识库内容自动生成推荐问题与答后追问 |
+-| 临时附件 | 会话级临时上传图片 / 文档，异步解析后用于一次性问答，支持图片与附件合并限额 |
+-| 引用与 RAG 进度 | 对话内引用浮层与引用抽屉（区分网络 / 知识库来源）、统一 Markdown 渲染、RAG 流水线分阶段进度展示 |
+-| 会话管理 | 侧边栏按来源（Web / IM / 嵌入）筛选与分组会话，支持会话标题内联重命名 |
+-
+-### 知识管理
+-
+-<sub>文档：[知识库](https://weknora.weixin.qq.com/docs/03-features/02-knowledge-base) · [文档解析](https://weknora.weixin.qq.com/docs/03-features/03-document-parsing) · [分块](https://weknora.weixin.qq.com/docs/03-features/04-chunking) · [检索引擎](https://weknora.weixin.qq.com/docs/03-features/05-retrieval-engines) · [知识图谱](https://weknora.weixin.qq.com/docs/03-features/09-knowledge-graph) · [数据源](https://weknora.weixin.qq.com/docs/03-features/10-datasource)</sub>
+-
+-| 能力 | 详情 |
++| 领域 | 要点 |
+ |------|------|
+-| 知识库类型 | FAQ / 文档 / Wiki，支持文件夹导入、URL 导入、多标签管理、在线录入 |
+-| 文件夹树 | 文件夹上传保留原始目录结构，侧栏树形浏览、重命名文件夹、把文档重新归档到其他文件夹 |
+-| 分块编辑与版本历史 | 在界面直接编辑检索分块，保留逐版本快照，支持 diff 与一键回滚，编辑后自动重建索引 · 生成问题可增删改与重新生成 · 支持文档自定义元数据 |
+-| 按批次解析配置 | 上传确认对话框或 `process_config` API 覆盖解析引擎、分块、多模态（VLM / ASR）、图谱抽取与问题生成；支持 reparse 时调整配置 |
+-| 批量重新解析 | 一次为多篇文档重新排队解析，可携带批次级 `process_config` |
+-| 数据源导入 | 飞书知识库 / 飞书云盘 / Lark / Confluence / GitLab / 腾讯 IMA / Notion / 语雀 / 钉钉文档 / RSS 订阅自动同步（更多数据源开发中），支持增量与全量同步 |
+-| 文档格式 | PDF / Word / Txt / Markdown / HTML / EPUB / MHTML / 图片 / CSV / Excel / PPT / JSON / XMind |
+-| 自动打标签 | 解析完成后从知识库已有标签中选择匹配项增量关联，不创建新标签、不覆盖人工标签 |
+-| 检索策略 | BM25 稀疏召回 / Dense 稠密召回 / GraphRAG 图谱增强 / 父子分块 / pgvector HNSW 加速（1024 维）/ 多维度索引 |
+-| 文档知识图谱 | 将文档转化为知识图谱，展示不同段落之间的关联关系，为索引和检索提供结构化支撑，提升检索结果的相关性和广度（需部署 Neo4j：启用 `neo4j` profile 并设置 `NEO4J_ENABLE=true`） |
+-| 批量选择与打标签 | 知识库文档列表支持框选（marquee）多选，可批量重新解析、批量打标签（自动预选公共标签） |
+-| 端到端测试 | 检索+生成全链路可视化，评估召回命中率、BLEU / ROUGE 等指标 |
+-
+-### 集成与扩展
+-
+-<sub>文档：[模型](https://weknora.weixin.qq.com/docs/03-features/06-models) · [MCP](https://weknora.weixin.qq.com/docs/03-features/08-mcp) · [网络搜索](https://weknora.weixin.qq.com/docs/03-features/11-web-search) · [IM 集成](https://weknora.weixin.qq.com/docs/03-features/12-im-integration) · [网站嵌入](https://weknora.weixin.qq.com/docs/03-features/13-embed-channel) · [存储后端](https://weknora.weixin.qq.com/docs/03-features/19-storage-backends)</sub>
+-
+-| 能力 | 详情 |
+-|------|------|
+-| 模型厂商 | OpenAI / Azure OpenAI / Anthropic（Claude）/ DeepSeek / Qwen（阿里云）/ 智谱 / 混元 / 豆包（火山引擎）/ Gemini / MiniMax / NVIDIA / Novita AI / SiliconFlow / OpenRouter / Requesty / LiteLLM / Ollama |
+-| 向量数据库 | PostgreSQL (pgvector) / Elasticsearch / OpenSearch / Milvus / Weaviate / Qdrant / Apache Doris / 腾讯云 VectorDB |
++| [问答与 Agent](https://weknora.weixin.qq.com/docs/03-features/07-agent) | 快速问答基于知识库作答并附来源引用；智能推理由 ReAct Agent 编排知识库、网络搜索、MCP 工具、技能与本机浏览器。进行中的对话可以补充要求、分叉或回滚，并支持跨会话的[长期记忆](https://weknora.weixin.qq.com/docs/03-features/23-memory) |
++| [Wiki](https://weknora.weixin.qq.com/docs/03-features/14-wiki) | Agent 生成相互链接的 Wiki 页面与知识图谱；支持浏览器内编辑、版本 diff 与回滚 |
++| [技能与沙箱](https://weknora.weixin.qq.com/docs/03-features/22-skills-sandbox) | 技能目录支持从 ClawHub / SkillHub / Git / ZIP 安装；会话级持久的 Docker / E2B / Cube 沙箱，按配置设置网络策略；对话旁提供交互式终端与图形桌面 |
++| [知识库](https://weknora.weixin.qq.com/docs/03-features/02-knowledge-base) | FAQ、文档、Wiki 三类知识库；文件夹树；分块编辑与版本历史；按批次设置解析、分块与多模态；自动打标签 |
++| [检索](https://weknora.weixin.qq.com/docs/03-features/05-retrieval-engines) | 关键词 + 向量混合检索、重排序、父子分块与 GraphRAG（[Neo4j](https://weknora.weixin.qq.com/docs/03-features/09-knowledge-graph)）；端到端评测召回命中率与 BLEU / ROUGE |
++| [权限与安全](https://weknora.weixin.qq.com/docs/03-features/01-tenant-auth) | 空间 RBAC 四级角色与审计日志；权限范围 API Key；OIDC；凭据 AES-256-GCM 加密；防 SSRF 的出站请求与仅白名单出站模式 |
++| [运维](https://weknora.weixin.qq.com/docs/03-features/16-observability) | Langfuse 追踪 Agent 步骤、Token 用量与任务流水线；文档解析时间线；带 Worker 池的任务队列面板；版本升级自动迁移数据库 |
++
++### 支持的组件
++
++| 组件 | 可选项 |
++|------|--------|
++| [模型厂商](https://weknora.weixin.qq.com/docs/03-features/06-models) | 内置 27 家，包括 OpenAI / Azure OpenAI / Anthropic / DeepSeek / Qwen（阿里云）/ 智谱 / 混元 / 豆包（火山引擎）/ Gemini / MiniMax / NVIDIA / SiliconFlow / OpenRouter / LiteLLM / Ollama |
+ | Embedding | Ollama / BGE / GTE / 智谱 / OpenAI 兼容接口 |
+-| 对象存储 | 本地 / 腾讯云 COS / 火山引擎 TOS / MinIO / AWS S3（支持 IAM Role / IRSA 默认凭据链）/ 阿里云 OSS / 金山云 KS3 / 华为云 OBS · 支持**每空间多实例存储后端**，不同知识库可绑定不同实例并设置默认实例 |
+-| IM 集成 | 企业微信 / 飞书 / Lark（飞书国际版）/ QQBot / Slack / Telegram / 钉钉 / Mattermost / 微信 / 云之家 |
+-| 网站嵌入 | 通过嵌入 Widget 发布智能体，支持域名白名单、限流与安全模式 Token 交换 |
+-| 网络搜索 | DuckDuckGo / Bing / Google / Tavily / Baidu / Ollama / SearXNG / Keenable / 智谱 AI / Exa / Metaso / 博查 / Serply |
+-| API 集成 | 权限范围 API Key（能力级授权 + 按 KB 限制 + 节流的 last_used 追踪）与 API 集成调试台 · MCP OAuth 与嵌入会话按 Principal 隔离 · `resource_urls=public` 直接返回可加载的文件/图片直链，免去二次鉴权代理调用 |
+-| MCP Server | 内置：按空间发布 `/mcp/<endpoint_id>` 端点（Streamable HTTP），每个端点独立令牌、知识库范围、限流与工具分组（检索、`ask`、Wiki、需手动开启的写入工具）；Python 包 `tencent-weknora-mcp` 已弃用 |
+-
+-### 平台能力
+-
+-<sub>文档：[多租户与认证](https://weknora.weixin.qq.com/docs/03-features/01-tenant-auth) · [可观测性](https://weknora.weixin.qq.com/docs/03-features/16-observability) · [平台管理](https://weknora.weixin.qq.com/docs/03-features/20-platform-admin) · [异步任务](https://weknora.weixin.qq.com/docs/02-architecture/05-async-tasks)</sub>
+-
+-| 能力 | 详情 |
+-|------|------|
+-| 部署 | 本地 / Docker / Kubernetes (Helm)，支持私有化离线部署 |
+-| 界面 | Web UI / RESTful API / 命令行（`weknora`）/ Chrome Extension / 网站嵌入 Widget / 微信小程序 · 界面支持中文 / 英文 / 日文 / 韩文 / 俄文 |
+-| 权限控制 | 空间 RBAC 四级角色矩阵（Owner / Admin / Contributor / Viewer），按知识库的资源归属，每空间审计日志，invite-only 准入，无空间预置与受控自助创建工作区，管理员密码重置（会话吊销），跨空间超级管理员，权限范围 API Key |
+-| 安全 | API Key 与 MCP / 数据源凭据 AES-256-GCM 静态加密、支持平滑密钥轮换 · app ↔ docreader gRPC TLS + Token · Redis TLS · 防 SSRF HTTP 客户端（覆盖数据源、URL 导入、重定向链等）· 密钥响应脱敏 · 技能沙箱隔离（Docker 需开启 / E2B / Cube）与按配置网络策略 · OIDC ID Token JWKS 验签 · 可选复杂密码策略 · 仅白名单出站模式（`SSRF_DNS_WHITELIST_ONLY`） |
+-| 可观测性 | 集成 Langfuse（唯一追踪后端）以追踪 ReAct 循环、Token 消耗、工具调用和任务流水线 · 内置 Langfuse 风格的文档解析追踪时间线，逐阶段展示解析进度 · 系统管理员运行时任务队列面板（队列深度、按模型并发、失败任务排查与手动重试） |
+-| 任务管理 | MQ 异步任务，分阶段独立 Worker 池治理（core / 后处理 / enrichment / maintenance + 弹性共享池，Wiki 独立池）与按模型后台并发治理 · 版本升级自动数据库迁移 |
+-| 模型管理 | 集中配置，YAML 声明式内置模型配置，知识库级别模型选择，按模型思考模式与 Embedding 维度覆盖，交互式模型调试器，多空间共享内置模型，WeKnora Cloud 托管模型与文档解析 · 模型目录自动补全上下文窗口、最大输出、思考档位与视觉能力，提供实际调用预览与按模型协议覆盖 |
++| 向量数据库 | PostgreSQL (pgvector) / Elasticsearch / OpenSearch / Milvus / Weaviate / Qdrant / Apache Doris / 腾讯云 VectorDB |
++| [对象存储](https://weknora.weixin.qq.com/docs/03-features/19-storage-backends) | 本地 / 腾讯云 COS / MinIO / AWS S3 / 火山引擎 TOS / 阿里云 OSS / 金山云 KS3 / 华为云 OBS |
++| [文档格式](https://weknora.weixin.qq.com/docs/03-features/03-document-parsing) | PDF / Word / PPT / Excel / CSV / TXT / Markdown / HTML / EPUB / MHTML / JSON / XMind / 图片 |
++| [数据源](https://weknora.weixin.qq.com/docs/03-features/10-datasource) | 飞书知识库 / 飞书云盘 / Lark / Confluence / GitLab / 腾讯 IMA / Notion / 语雀 / 钉钉文档 / RSS |
++| [IM 渠道](https://weknora.weixin.qq.com/docs/03-features/12-im-integration) | 企业微信 / 飞书 / Lark / QQBot / Slack / Telegram / 钉钉 / Mattermost / 微信 / 云之家 |
++| [网络搜索](https://weknora.weixin.qq.com/docs/03-features/11-web-search) | DuckDuckGo / Bing / Google / Tavily / Baidu / Ollama / SearXNG / Keenable / 智谱 AI / Exa / Metaso / 博查 / Serply |
++| 部署 | Docker Compose / Kubernetes (Helm) / Lite 单二进制 / 桌面版；支持离线与私有云部署；界面支持中文、英文、日文、韩文、俄文 |
+ 
+ ## 客户端与生态
+ 
+ | | 客户端 | 用途 |
+ |:-:|--------|------|
+ | <img src="./docs/images/readme/icons/terminal.svg" width="22" height="22" alt=""> | [**命令行 `weknora`**](./cli/README.md) | Agent 优先的命令行，覆盖完整 API，附带精选 MCP 工具面与内置 Agent Skills |
+-| <img src="./docs/images/readme/icons/plug.svg" width="22" height="22" alt=""> | [**内置 MCP Server**](https://weknora.weixin.qq.com/docs/03-features/08-mcp) | 把知识库开放给 Cursor、Claude 等 MCP 客户端 |
++| <img src="./docs/images/readme/icons/plug.svg" width="22" height="22" alt=""> | [**内置 MCP Server**](https://weknora.weixin.qq.com/docs/03-features/08-mcp) | 通过 Streamable HTTP 把知识库开放给 Cursor、Claude 等 MCP 客户端；[`mcp-server/`](./mcp-server/MCP_CONFIG.md) 下的 Python 服务已弃用 |
+ | <img src="./website-docs/homepage/public/docs/_home/brands/browserskill.png" width="22" height="22" alt=""> | [**本地浏览器（BrowserSkill）**](https://weknora.weixin.qq.com/docs/05-clients/09-local-browser) | 让智能体操作用户自己的 Chrome / Edge |
+ | <img src="./website-docs/homepage/public/docs/_home/brands/chrome.svg" width="22" height="22" alt=""> | [**Chrome 插件**](https://chromewebstore.google.com/detail/jpemjbopikggjlmikmclgbmkhhopjdgd) | 在浏览器中选中文本、图片或整个页面，一键保存为知识条目，无需复制粘贴或手动上传文件 |
+ | <img src="./docs/images/readme/icons/phone.svg" width="22" height="22" alt=""> | [**微信小程序**](./miniprogram/README.md) | 轻量移动端：配置 WeKnora API、选择知识库、导入 URL，并在微信内向知识库提问 |
+ | <img src="./docs/images/readme/icons/skills.svg" width="22" height="22" alt=""> | [**ClawHub Skill**](https://clawhub.ai/lyingbug/weknora) | 发布在 ClawHub 上的 WeKnora 技能，通过 REST API 导入文档、混合检索与管理知识条目 |
+-| <img src="./website-docs/homepage/public/docs/_home/brands/deepseek-color.svg" width="22" height="22" alt=""> | [**DeepSeek Harness 插件**](https://www.npmjs.com/package/@wxg-prc-cpg/dsh-weknora) | 让 `dsh` 编码 Agent 只读访问你的文档 |
++| <img src="./website-docs/homepage/public/docs/_home/brands/deepseek-color.svg" width="22" height="22" alt=""> | [**DeepSeek Harness 插件**](https://www.npmjs.com/package/@wxg-prc-cpg/dsh-weknora) | 为 `dsh` 编码 Agent 提供四个只读工具：检索、读取文档、提问、列出知识库 |
+ | <img src="./docs/images/readme/icons/code.svg" width="22" height="22" alt=""> | [**网站嵌入 Widget**](https://weknora.weixin.qq.com/docs/03-features/13-embed-channel) | 将智能体发布到外部站点 |
+ | <img src="./docs/images/readme/icons/braces.svg" width="22" height="22" alt=""> | [**Go SDK**](https://weknora.weixin.qq.com/docs/05-clients/03-go-sdk) | 知识库、文档、会话等资源的 CRUD 与 SSE 流式问答 |
+ | <img src="./website-docs/homepage/public/docs/_home/brands/wechat-dialog.png" width="22" height="22" alt=""> | [**微信对话开放平台**](https://chatbot.weixin.qq.com) | 基于 WeKnora 的托管问答平台，上传知识即可在微信内发布问答服务，无需写代码 |
+@@ -405,50 +353,6 @@ weknora chat "总结一下设计文档"
+ 
+ 在无界面 / CI 场景下，设置 `WEKNORA_API_KEY` 与 `WEKNORA_HOST` 即可跳过 `auth login`，不会有凭据写入磁盘。安装与 5 分钟上手见 [`cli/README.md`](./cli/README.md)，AI Agent 依赖的操作约定见 [`cli/AGENTS.md`](./cli/AGENTS.md)。
+ 
+-### MCP Server
+-
+-WeKnora 已内置 MCP Server：在「**设置 → 发布集成 → MCP Server**」新建端点，客户端通过 Streamable HTTP 连接 `/mcp/<endpoint_id>` 即可，详见 [MCP 文档](https://weknora.weixin.qq.com/docs/03-features/08-mcp)。[`mcp-server/`](./mcp-server/MCP_CONFIG.md) 下的独立 Python 服务已弃用，仅为兼容旧部署保留。
+-
+-<details>
+-<summary><b>ClawHub Skill</b></summary>
+-
+-<br/>
+-
+-[**WeKnora ClawHub Skill**](https://clawhub.ai/lyingbug/weknora) 是 WeKnora 发布在 ClawHub 平台上的技能。安装后，可通过 WeKnora REST API 上传文档（文件 / URL / Markdown）、执行混合检索（向量 + 关键词）以及管理知识条目。
+-
+-- **文档导入**：通过 Agent 上传文件、导入网页或写入 Markdown 知识
+-- **混合检索**：在单个或多个知识库中进行向量 + 关键词混合搜索
+-- **知识管理**：以编程方式浏览、编辑和删除知识条目
+-
+-</details>
+-
+-<details>
+-<summary><b>DeepSeek Harness 插件</b></summary>
+-
+-<br/>
+-
+-[**`@wxg-prc-cpg/dsh-weknora`**](https://www.npmjs.com/package/@wxg-prc-cpg/dsh-weknora) 是官方的 [DeepSeek Harness](https://github.com/deepseek-ai/deepseek-harness)（`dsh`）插件（[说明](./packages/dsh-weknora/README_CN.md)）。harness 自身不带任何检索、向量或知识库能力，这个插件把你的文档接进编码 Agent：`dsh plugin --profile web add @wxg-prc-cpg/dsh-weknora`，指向一个部署，Agent 的工具集里就会出现四个只读工具。
+-
+-- **`weknora_search`**：混合检索，返回原文片段，每条都带可复用的 `knowledge_id`
+-- **`weknora_read_document`**：把单个文档的分块按序拼回正文，支持翻页
+-- **`weknora_ask`**：WeKnora 自己带引用的成稿答案，走 RAG 或 ReAct 流水线
+-- **`weknora_list_knowledge_bases`**：知识库名称与 id，便于 Agent 自己缩小检索范围
+-
+-</details>
+-
+-<details>
+-<summary><b>微信对话开放平台</b></summary>
+-
+-<br/>
+-
+-[微信对话开放平台](https://chatbot.weixin.qq.com)以 WeKnora 为核心技术框架，以托管服务的形式提供：
+-
+-- **零代码部署**：上传知识即可在微信生态中发布问答服务。
+-- **问题管理**：高频问题按类别独立管理，配套数据工具，便于保持回答准确、易于维护。
+-- **微信场景接入**：问答能力可接入公众号、小程序等微信场景。
+-
+-</details>
+-
+ ## 文档
+ 
+ 完整产品文档见 **[weknora.weixin.qq.com/docs](https://weknora.weixin.qq.com/docs/)**，按「入门 → 架构 → 功能 → API → 客户端 → 开发」六个板块组织，覆盖约 360 个 API 端点、约 150 个环境变量与 9 大扩展点。
+diff --git a/README_JA.md b/README_JA.md
+index 9f54cd47c..7705ba24e 100644
+--- a/README_JA.md
++++ b/README_JA.md
+@@ -50,9 +50,11 @@ https://github.com/user-attachments/assets/19b28ce2-a62f-4f54-b289-c983576259bc
+ 
+ <picture>
+   <source media="(prefers-color-scheme: dark)" srcset="./docs/images/readme/capabilities-ja-dark.svg">
+-  <img src="./docs/images/readme/capabilities-ja-light.svg" alt="01 RAG：根拠のある回答。ハイブリッド検索、マルチモーダル解析、原文引用。02 Agent：知識とツールでタスクを完了。マルチステップ推論、ツール呼び出し、スキル実行、長期メモリ。03 Wiki：ドキュメントを Wiki に整理。自動整理、ナレッジグラフ、ロールバック。" width="100%">
++  <img src="./docs/images/readme/capabilities-ja-light.svg" alt="01 RAG：根拠のある回答。ハイブリッド検索、マルチモーダル解析、原文引用。02 Agent：知識とツールでタスクを完了。マルチステップ推論、サンドボックス、ローカルブラウザ、MCP ツール、長期メモリ。03 Wiki：ドキュメントを Wiki に整理。自動整理、ナレッジグラフ、ロールバック。" width="100%">
+ </picture>
+ 
++**Agent のツールボックス。** ClawHub / SkillHub / Git / ZIP からインストールしたスキルは、セッション単位で永続する Docker / E2B / Cube サンドボックスで動作し、チャットの横でインタラクティブターミナルとグラフィカルデスクトップを開けます。BrowserSkill 拡張機能を通じて Agent はユーザー自身の Chrome / Edge を操作でき、外部 MCP サービス（OAuth 対応）を接続してツールごとに有効化できます。
++
+ そのほか：
+ 
+ - **メモリとナレッジ整理**：クロスセッション長期メモリが、ユーザーが確認したプロフィール・好み・事実を保持します。フォルダーアップロードは元のディレクトリ構造を保ち、検索チャンクは編集・差分比較・ロールバックできます。
+@@ -168,14 +170,6 @@ docker compose up -d    # 新しいイメージでコンテナを再作成
+ 
+ エージェントがあなたのコンピューターのブラウザを操作できるようになり、ナレッジベースを MCP で他の AI ツールに公開でき、実行中の会話に要件を追加したり分岐・巻き戻ししたりできます。
+ 
+-<table>
+-  <tr>
+-    <td width="33%" valign="top"><img src="./website-docs/homepage/public/docs/_home/product/local-browser-task.png" alt="スマート推論の会話がローカルブラウザを操作し、会話内にタスクプレビューと一時停止・再開・終了の操作を表示" width="100%"><br/><b>コンピューターのブラウザを操作</b></td>
+-    <td width="33%" valign="top"><img src="./website-docs/homepage/public/docs/_home/product/mcp-server-endpoint.png" alt="MCP エンドポイントの接続情報。エンドポイントのアドレスと Cursor、Claude Desktop 用の mcpServers 設定" width="100%"><br/><b>ナレッジベースを他の AI ツールに公開</b></td>
+-    <td width="33%" valign="top"><img src="./website-docs/homepage/public/docs/_home/product/chat-steer-queue.png" alt="回答の生成中、入力欄の上に並んだ追加の要件" width="100%"><br/><b>進行中の会話をいつでも調整</b></td>
+-  </tr>
+-</table>
+-
+ - **[ローカルブラウザ（BrowserSkill）](https://weknora.weixin.qq.com/docs/07-releases/v0.8.2#local-browser)**：オープンソースの BrowserSkill 拡張機能を通じて、エージェントがユーザー自身の Chrome / Edge を操作します。ライブのタスクプレビュー、一時停止 / 再開に対応し、ログインや CAPTCHA はユーザーに引き継ぎます。
+ - **[組み込み MCP Server](https://weknora.weixin.qq.com/docs/07-releases/v0.8.2#mcp-server)**：ワークスペース単位の `/mcp/<endpoint_id>` エンドポイント（Streamable HTTP）。エンドポイントごとにトークン・ナレッジベース範囲・レート制限・ツールグループを設定します。Python 版 `mcp-server/` は非推奨です。
+ - **[会話コントロール](https://weknora.weixin.qq.com/docs/07-releases/v0.8.2#conversation-control)**：実行中のターンへの要件追加、過去の任意の質問からの分岐、サンドボックスのチェックポイントと連動したその場での巻き戻し、セッション単位の推論強度。生成ファイルは新しい成果物ライブラリにまとまります。
+@@ -201,9 +195,9 @@ docker compose up -d    # 新しいイメージでコンテナを再作成
+ 
+ <br/>
+ 
+-- **v0.7.2** — **公式製品ドキュメントサイト**を公開（VitePress、6 セクション約 50 ページで約 360 の API エンドポイントと約 150 の環境変数を網羅、独立した Docker/Nginx デプロイ・クイックスタート用サンプルデータ・ローカル MCP デモを同梱）；**ナレッジベースのフォルダーツリー**（アップロードパスを独立したデータとして保存し、ファイルマネージャーのように参照・リネーム・再配置）；**チャンク編集とバージョン履歴**（UI で検索チャンクを編集、バージョン単位の差分とロールバック、編集後のインデックス自動再構築、ドキュメントのカスタムメタデータ）；**Wiki ページのバージョン履歴**（スナップショット + 行単位差分 + ワンクリックロールバック + ブラウザ内手動編集）；**ファイル直リンクモード** `resource_urls=public` / `RESOURCE_URL_MODE`（サードパーティアプリが認証プロキシへの二次リクエストなしで画像とファイルを表示）；**Feishu クラウドドライブデータソース**と docx の blocks API 同期；ドキュメントの一括タグ付け；**MCP Server 1.1.x**（mcp 2.x の高レベル API へ移行、公式 PyPI パッケージ `tencent-weknora-mcp`、`create_knowledge_from_text` と `list_shared_knowledge_bases` を追加し計 29 ツール）；AWS S3 デフォルト資格情報チェーン（IAM Role / IRSA）；ローカル HTML アップロード解析；QQBot の Markdown 返信；app / frontend / docreader / mcp-server の PR CI チェック追加。加えて router と `modelcontext` の大規模リファクタリング、リランクとチャンキングの品質改善、広範な安定性修正。
+-- **v0.7.1** — 新しい**Yunzhijia（云之家）IM 連携**（WebSocket + 画像メッセージ + Markdown 返信）；**Volcengine Rerank** プロバイダー（リクエストの自動分割）と **Zhipu AI Web 検索**プロバイダー；コントロールプレーン自動化向けの**プラットフォームスコープ API キー**（テナント管理、システム設定、ランタイムキュー、監査ログ）；**KB 単位のアクティビティ監査証跡**；FAQ 管理の強化（フィルタリング、タグ付け、エクスポート、インポート結果追跡）；**Langfuse OTLP/OTel トレーシング**への移行と W3C traceparent 伝播；チャットヘッダーアクションによるワンクリック **Markdown エクスポート**、参照ドロワーへの Wiki ツール結果表示；プロンプトキャッシュ可観測性；セッションチャネルガバナンス（IM/埋め込み/API セッションを管理者スコープで分離）；Feishu 大規模 Wiki 同期の堅牢化；レガシー Neo4j 会話メモリ依存の削除。加えて広範な slug 整合性・SSRF トランスポート・状態同期の強化。
+-- **v0.7.0** — きめ細かい**スコープ付き API キーと Principal モデル**（能力単位の付与 + KB 単位の制限 + API 連携プレイグラウンド）；**ランタイムタスクキュー可観測ダッシュボードと Worker プール統治**（ステージ別プール + モデル別並行度ガバナー + 失敗タスクの調査/再試行）；**マルチインスタンスストレージバックエンド**（ワークスペースごとに複数のストレージインスタンス、KB 単位のバインド、デフォルトインスタンス）；**セッションスコープの一時添付**（画像/ドキュメントの非同期解析 + 合算上限）；推奨質問とフォローアップ；安定リソースレジストリと LLM コンテキストのエイリアス圧縮；`@Skill / @MCP` メンションによるスコープ化 Agent ランタイム；会話中の MCP OAuth；QQBot と Lark（Feishu 国際版）IM 連携；Redis TLS；Requesty モデルプロバイダー + Keenable Web 検索；テナントレスプロビジョニングと制御されたセルフサービスワークスペース；管理者パスワードリセット；ナレッジベース複製フロー；`weknora` CLI v0.10。加えて大規模なセキュリティ強化（SSRF、シークレットのマスキング、SQL 検証、IDOR）。
++- **v0.7.2** — 製品ドキュメントサイト、ナレッジベースのフォルダーツリー、チャンク編集とバージョン履歴、Wiki ページのバージョン履歴、直接読み込めるファイル URL（`resource_urls=public`）、Feishu クラウドドライブのデータソース、一括タグ付け、MCP Server 1.1（29 ツール）、AWS S3 のデフォルト資格情報チェーン。
++- **v0.7.1** — Yunzhijia IM、Volcengine リランク、Zhipu AI Web 検索、プラットフォームスコープの API キー、KB 単位のアクティビティ監査、FAQ のフィルター・タグ付け・エクスポート、Langfuse OTLP トレーシング、ワンクリック Markdown エクスポート。
++- **v0.7.0** — スコープ付き API キーと Principal モデル、タスクキューダッシュボードと Worker プール統治、ワークスペースごとの複数ストレージインスタンス、会話の一時添付、`@Skill / @MCP` メンション、会話中の MCP OAuth、QQBot と Lark IM、Redis TLS、`weknora` CLI v0.10。
+ - **v0.6.3** — ウェブサイト埋め込み Widget と統合センター（セキュアモード Token 交換 + レート制限）；チャット体験の全面刷新（引用ポップオーバー、RAG パイプライン進捗、ストリーミング Markdown）；ドキュメント複数タグと一括 reparse；Wiki フォルダーと階層ナビゲーション；RSS データソース；MCP OAuth2；EPUB / MHTML 解析；Agent モデル準備状態チェック；モデルデバッガー；セッションソースフィルター；ワークスペース削除 UI。
+ - **v0.6.2** — アップロード単位の解析設定（`process_config`）+ アップロード確認ダイアログ；reparse 時の設定上書き；`weknora` CLI v0.9（同梱 Agent Skills、`session stop`、auth/profile 統合）；KB マーキー複数選択；pgvector 1024 次元 HNSW インデックス；チャットリソース Store 刷新；Langfuse のみのトレーシング（Jaeger 削除）。
+ - **v0.6.1** — ドキュメント解析トレースタイムライン（Langfuse 風の Span ツリー、ステージごとの進捗表示 + 解析中止）；OpenSearch ベクター DB ドライバー；YAML 宣言型ビルトインモデル設定；システム管理者と統合プラットフォーム設定 + 監査ログ；新規ユーザーオンボーディングガイド；設定 UI 刷新；`weknora` CLI v0.7 / v0.8（Agent ファースト ワイヤープロトコル、NDJSON、`--dry-run`）；OpenDataLoader と PaddleOCR-VL 解析エンジン；MCP サーバーのマルチトランスポート（stdio / SSE / HTTP）；モデル単位の思考モード設定；Tencent LKEAP リランク + ネイティブ Gemini Embedding + MiniMax-M3。
+@@ -305,87 +299,41 @@ docker compose up -d    # 新しいイメージでコンテナを再作成
+ 
+ ## 機能概要
+ 
+-### インテリジェント対話
+-
+-<sub>ドキュメント（中国語）：[Agent](https://weknora.weixin.qq.com/docs/03-features/07-agent) · [Wiki](https://weknora.weixin.qq.com/docs/03-features/14-wiki) · [スキルとサンドボックス](https://weknora.weixin.qq.com/docs/03-features/22-skills-sandbox) · [長期メモリ](https://weknora.weixin.qq.com/docs/03-features/23-memory) · [チャット体験](https://weknora.weixin.qq.com/docs/03-features/18-chat-experience)</sub>
+-
+-| 機能 | 詳細 |
+-|------|------|
+-| インテリジェント推論 | ReACT プログレッシブ・マルチステップ推論、ナレッジ検索・MCP ツール・スキルサンドボックス・ローカルブラウザ・Web 検索を自律的にオーケストレーション |
+-| クイック Q&A | ナレッジベースベースの RAG Q&A、迅速かつ正確な回答 |
+-| Wiki モード | Agent主導で生のドキュメントから構造化された相互リンク済みMarkdown Wikiページを自動生成・保守；ブラウザ内手動編集、ページのバージョン履歴、行単位差分とワンクリックロールバック |
+-| スキルカタログとサンドボックス | ワークスペースのスキルカタログ（ClawHub / SkillHub / git / zip）をセッション永続の Docker / E2B / Cube サンドボックスへインストール；`shell_exec`、ファイルツール、成果物、設定単位のネットワークポリシー；Local ホストプロセスバックエンドは削除；チャット横のインタラクティブターミナルとブラウザ内グラフィカルデスクトップ；macOS デスクトップ版は固定サンドボックスのないセッションを OS サンドボックス（Seatbelt）で実行し、選択したプロジェクトフォルダーまたは日付付きの一時ワークスペースに紐づけ |
+-| ローカルブラウザ | オープンソースの BrowserSkill 拡張機能を通じて、エージェントが専用のタスクウィンドウでユーザー自身の Chrome / Edge を操作（ページを開く、クリック、フォーム入力、内容の読み取り）；ライブプレビュー、一時停止 / 再開 / 終了、ログインや CAPTCHA はユーザーに引き継ぎ |
+-| 会話コントロール | 実行中のターンへの要件追加、過去の任意の質問からの会話分岐、その場での巻き戻し（サンドボックスのワークスペースも対応するチェックポイントに復元）、セッション単位の推論強度選択 |
+-| 成果物ライブラリ | 全会話で生成されたファイルをサイドバーで一覧表示、種類フィルター・検索・日付グループ・バージョン履歴に対応 |
+-| 長期メモリ | クロスセッションメモリ（profile / preference / fact / task / interest）。自動抽出、ユーザー確認、オンデマンド `search_memory` |
+-| ツール呼び出し | 組み込みツール、MCP ツール（OAuth2 リモートサービス・会話中 OAuth 含む）、Web 検索；`@Skill / @MCP` メンションでターン単位に Agent ランタイムを範囲化；MCP ツールは必要に応じて検出・呼び出しされ、ツール単位で有効 / 無効を切り替え可能 |
+-| 対話戦略 | オンライン Prompt 編集、検索閾値チューニング、マルチターン文脈認識、Agent 単位の引用出力トグル |
+-| 推奨質問 | ナレッジベースの内容に基づく質問の自動生成と回答後のフォローアップ |
+-| 一時添付 | セッションスコープで画像 / ドキュメントをアップロードし、非同期解析して一回限りの Q&A に使用（画像 + 添付の合算上限） |
+-| 引用と RAG 進捗 | インライン引用ポップオーバーと引用ドロワー（Web / KB ソースの区別）、統一 Markdown レンダリング、RAG パイプラインの段階別進捗表示 |
+-| セッション管理 | サイドバーでソース別（Web / IM / 埋め込み）にセッションをフィルター・グループ化、セッションタイトルのインラインリネーム対応 |
+-
+-### ナレッジ管理
+-
+-<sub>ドキュメント（中国語）：[ナレッジベース](https://weknora.weixin.qq.com/docs/03-features/02-knowledge-base) · [文書解析](https://weknora.weixin.qq.com/docs/03-features/03-document-parsing) · [チャンキング](https://weknora.weixin.qq.com/docs/03-features/04-chunking) · [検索エンジン](https://weknora.weixin.qq.com/docs/03-features/05-retrieval-engines) · [ナレッジグラフ](https://weknora.weixin.qq.com/docs/03-features/09-knowledge-graph) · [データソース](https://weknora.weixin.qq.com/docs/03-features/10-datasource)</sub>
+-
+-| 機能 | 詳細 |
+-|------|------|
+-| ナレッジベースタイプ | FAQ / ドキュメント / Wiki、フォルダーインポート・URL インポート・複数タグ管理・オンライン入力 |
+-| フォルダーツリー | フォルダーアップロード時の元のディレクトリ構造を保持し、サイドバーのツリーで参照、フォルダーのリネーム、ドキュメントの別フォルダーへの再配置に対応 |
+-| チャンク編集とバージョン | UI から検索チャンクを直接編集、バージョン単位のスナップショット・差分・ワンクリックロールバック、編集後のインデックス自動再構築；生成質問の追加・編集・削除・再生成；ドキュメントのカスタムメタデータ対応 |
+-| アップロード単位の解析設定 | アップロード確認ダイアログまたは `process_config` API でパーサー・チャンキング・マルチモーダル（VLM / ASR）・グラフ抽出・質問生成をバッチ単位で上書き；reparse 時も設定変更可能 |
+-| 一括 reparse | 複数ドキュメントの解析を一度に再キュー、バッチ単位の `process_config` 対応 |
+-| データソースインポート | Feishu ナレッジベース / Feishu クラウドドライブ / Lark / Confluence / GitLab / Tencent IMA / Notion / Yuque / DingTalk Docs / RSS フィードの自動同期（他のデータソースも開発中）、増分・全量同期対応 |
+-| 文書フォーマット | PDF / Word / Txt / Markdown / HTML / EPUB / MHTML / 画像 / CSV / Excel / PPT / JSON / XMind |
+-| 自動タグ付け | 解析後、ナレッジベース既存タグから一致するものを増分付与（新規タグ作成や手動タグの上書きはしない） |
+-| 検索戦略 | BM25 疎検索 / Dense 密検索 / GraphRAG グラフ強化 / 親子チャンキング / pgvector HNSW 加速（1024 次元）/ 多次元インデックス |
+-| ナレッジグラフ | 文書を段落間の関連を示すナレッジグラフに変換し、インデックスと検索に構造化サポートを提供して検索結果の関連性と幅を向上（Neo4j が必要：`neo4j` profile を起動し `NEO4J_ENABLE=true` を設定） |
+-| 一括選択とタグ付け | KB リストでマーキー（ドラッグ）複数選択し、一括 reparse と一括タグ付け（共通タグを自動プリセット）を実行 |
+-| E2E テスト | 検索+生成の全パイプライン可視化、リコール的中率・BLEU / ROUGE 指標評価 |
+-
+-### 連携と拡張
+-
+-<sub>ドキュメント（中国語）：[モデル](https://weknora.weixin.qq.com/docs/03-features/06-models) · [MCP](https://weknora.weixin.qq.com/docs/03-features/08-mcp) · [Web 検索](https://weknora.weixin.qq.com/docs/03-features/11-web-search) · [IM 連携](https://weknora.weixin.qq.com/docs/03-features/12-im-integration) · [ウェブ埋め込み](https://weknora.weixin.qq.com/docs/03-features/13-embed-channel) · [ストレージ](https://weknora.weixin.qq.com/docs/03-features/19-storage-backends)</sub>
+-
+-| 機能 | 詳細 |
+-|------|------|
+-| 大規模モデル | OpenAI / Azure OpenAI / Anthropic (Claude) / DeepSeek / Qwen (Alibaba Cloud) / Zhipu / Hunyuan / Doubao (Volcengine) / Gemini / MiniMax / NVIDIA / Novita AI / SiliconFlow / OpenRouter / Requesty / LiteLLM / Ollama |
++| 領域 | 主な機能 |
++|------|----------|
++| [Q&A と Agent](https://weknora.weixin.qq.com/docs/03-features/07-agent) | クイック Q&A はナレッジベースから出典付きで回答し、スマート推論では ReAct エージェントがナレッジベース、Web 検索、MCP ツール、スキル、ローカルブラウザを組み合わせます。実行中の会話への要件追加・分岐・巻き戻しと、セッションをまたぐ[長期メモリ](https://weknora.weixin.qq.com/docs/03-features/23-memory)に対応 |
++| [Wiki](https://weknora.weixin.qq.com/docs/03-features/14-wiki) | エージェントが相互リンクされた Wiki ページとナレッジグラフを生成。ブラウザ内編集、バージョン差分とロールバック |
++| [スキルとサンドボックス](https://weknora.weixin.qq.com/docs/03-features/22-skills-sandbox) | ClawHub / SkillHub / Git / ZIP からインストールするスキルカタログ。セッション単位で永続する Docker / E2B / Cube サンドボックスと設定単位のネットワークポリシー。チャットの横にインタラクティブターミナルとグラフィカルデスクトップ |
++| [ナレッジベース](https://weknora.weixin.qq.com/docs/03-features/02-knowledge-base) | FAQ・ドキュメント・Wiki の 3 種類。フォルダーツリー、チャンク編集とバージョン履歴、アップロード単位の解析・チャンキング・マルチモーダル設定、自動タグ付け |
++| [検索](https://weknora.weixin.qq.com/docs/03-features/05-retrieval-engines) | キーワード + ベクトルのハイブリッド検索、リランク、親子チャンキング、GraphRAG（[Neo4j](https://weknora.weixin.qq.com/docs/03-features/09-knowledge-graph)）。リコール的中率と BLEU / ROUGE によるエンドツーエンド評価 |
++| [権限とセキュリティ](https://weknora.weixin.qq.com/docs/03-features/01-tenant-auth) | 4 階層ロールと監査ログを備えたワークスペース RBAC、スコープ付き API キー、OIDC、AES-256-GCM による資格情報の暗号化、SSRF 対策済みの外部通信とホワイトリスト限定モード |
++| [運用](https://weknora.weixin.qq.com/docs/03-features/16-observability) | Langfuse による Agent ステップ・トークン消費・パイプラインのトレーシング、ドキュメント解析タイムライン、Worker プール付きのタスクキューダッシュボード、バージョンアップ時の自動 DB マイグレーション |
++
++### 対応バックエンド
++
++| コンポーネント | 選択肢 |
++|----------------|--------|
++| [大規模モデル](https://weknora.weixin.qq.com/docs/03-features/06-models) | 27 の組み込みベンダー。OpenAI / Azure OpenAI / Anthropic / DeepSeek / Qwen（Alibaba Cloud）/ Zhipu / Hunyuan / Doubao（Volcengine）/ Gemini / MiniMax / NVIDIA / SiliconFlow / OpenRouter / LiteLLM / Ollama など |
+ | Embedding | Ollama / BGE / GTE / Zhipu / OpenAI 互換 API |
+ | ベクトル DB | PostgreSQL (pgvector) / Elasticsearch / OpenSearch / Milvus / Weaviate / Qdrant / Apache Doris / Tencent VectorDB |
+-| オブジェクトストレージ | ローカル / Tencent Cloud COS / MinIO / AWS S3（IAM Role / IRSA のデフォルト資格情報チェーン対応）/ 火山引擎 TOS / Alibaba Cloud OSS / 金山雲 KS3 / 華為雲 OBS；**ワークスペースごとに複数のストレージインスタンス**、KB 単位のバインドとデフォルトインスタンス |
+-| IM 統合 | WeChat Work / Feishu / Lark（Feishu 国際版）/ QQBot / Slack / Telegram / DingTalk / Mattermost / WeChat / Yunzhijia |
+-| ウェブ埋め込み | 埋め込み Widget でエージェントを公開、ドメイン許可リスト・レート制限・セキュアモード Token 交換 |
+-| Web 検索 | DuckDuckGo / Bing / Google / Tavily / Baidu / Ollama / SearXNG / Keenable / Zhipu AI / Exa / Metaso / Bocha / Serply |
+-| API 連携 | スコープ付き API キー（能力単位の付与 + KB 単位の制限 + 節流付き last_used 追跡）と API 連携プレイグラウンド；MCP OAuth と埋め込みセッションを Principal 単位で分離；`resource_urls=public` で直接読み込み可能なファイル / 画像 URL を返却し、認証プロキシへの二次リクエストを不要に |
+-| MCP Server | 組み込み：ワークスペース単位で `/mcp/<endpoint_id>` エンドポイントを公開（Streamable HTTP）、エンドポイントごとにトークン・ナレッジベース範囲・レート制限・ツールグループ（検索、`ask`、Wiki、明示的に有効化する書き込みツール）を設定；Python パッケージ `tencent-weknora-mcp` は非推奨 |
+-
+-### プラットフォーム
+-
+-<sub>ドキュメント（中国語）：[テナントと認証](https://weknora.weixin.qq.com/docs/03-features/01-tenant-auth) · [可観測性](https://weknora.weixin.qq.com/docs/03-features/16-observability) · [プラットフォーム管理](https://weknora.weixin.qq.com/docs/03-features/20-platform-admin) · [非同期タスク](https://weknora.weixin.qq.com/docs/02-architecture/05-async-tasks)</sub>
+-
+-| 機能 | 詳細 |
+-|------|------|
+-| デプロイ | ローカル / Docker / Kubernetes (Helm)、プライベート化・オフラインデプロイ対応 |
+-| UI | Web UI / RESTful API / CLI (`weknora`) / Chrome Extension / ウェブ埋め込み Widget / WeChat ミニプログラム；UI は中国語 / 英語 / 日本語 / 韓国語 / ロシア語に対応 |
+-| 権限制御 | ワークスペース RBAC の 4 階層ロールマトリクス（Owner / Admin / Contributor / Viewer）、KB 単位のリソース所有、ワークスペースごとの監査ログ、招待制ワークスペース、テナントレスプロビジョニングと制御されたセルフサービスワークスペース作成、管理者パスワードリセット（セッション失効）、ワークスペース横断のスーパーユーザー、スコープ付き API キー |
+-| セキュリティ | API キーと MCP / データソース資格情報の AES-256-GCM 保存時暗号化（段階的なキーローテーション対応）；app と docreader 間の gRPC TLS + Token；Redis TLS；SSRF 対策 HTTP クライアント（データソース、URL インポート、リダイレクトチェーン）；レスポンス中のシークレットのマスキング；スキルサンドボックスの分離（Docker はオプトイン / E2B / Cube）と設定単位のネットワークポリシー；OIDC ID トークンの JWKS 検証；任意の複雑パスワードポリシー；ホワイトリスト限定の外部通信モード（`SSRF_DNS_WHITELIST_ONLY`） |
+-| 可観測性 | Langfuse（唯一のトレーシングバックエンド）で ReAct ループ・トークン消費・ツール呼び出し・パイプライン追跡；Langfuse 風のドキュメント解析トレースタイムラインを内蔵し、ステージごとの進捗を表示；システム管理者向けランタイムタスクキューダッシュボード（キュー深度・モデル別並行度・失敗タスクの調査と手動再試行） |
+-| タスク管理 | MQ 非同期タスク、ステージ別 Worker プール統治（core / 後処理 / enrichment / maintenance + 弾性共有プール、Wiki は独立プール）とモデル別バックグラウンド並行度ガバナー；バージョンアップ時の DB 自動マイグレーション |
+-| モデル管理 | 集中設定、YAML 宣言型ビルトインモデル設定、ナレッジベース単位のモデル選択、モデル単位の思考モード・Embedding 次元上書き、インタラクティブモデルデバッガー、マルチテナント組み込みモデル共有、WeKnora Cloud ホスティングモデルとドキュメント解析；モデルカタログがコンテキストウィンドウ・最大出力・推論レベル・ビジョン対応を自動補完し、実際の呼び出し内容のプレビューとモデル単位のプロトコル上書きに対応 |
++| [オブジェクトストレージ](https://weknora.weixin.qq.com/docs/03-features/19-storage-backends) | ローカル / Tencent Cloud COS / MinIO / AWS S3 / 火山引擎 TOS / Alibaba Cloud OSS / 金山雲 KS3 / 華為雲 OBS |
++| [文書フォーマット](https://weknora.weixin.qq.com/docs/03-features/03-document-parsing) | PDF / Word / PPT / Excel / CSV / TXT / Markdown / HTML / EPUB / MHTML / JSON / XMind / 画像 |
++| [データソース](https://weknora.weixin.qq.com/docs/03-features/10-datasource) | Feishu ナレッジベース / Feishu クラウドドライブ / Lark / Confluence / GitLab / Tencent IMA / Notion / Yuque / DingTalk Docs / RSS |
++| [IM 統合](https://weknora.weixin.qq.com/docs/03-features/12-im-integration) | WeChat Work / Feishu / Lark / QQBot / Slack / Telegram / DingTalk / Mattermost / WeChat / Yunzhijia |
++| [Web 検索](https://weknora.weixin.qq.com/docs/03-features/11-web-search) | DuckDuckGo / Bing / Google / Tavily / Baidu / Ollama / SearXNG / Keenable / Zhipu AI / Exa / Metaso / Bocha / Serply |
++| デプロイ | Docker Compose / Kubernetes (Helm) / Lite シングルバイナリ / デスクトップアプリ。オフライン・プライベートクラウドに対応。UI は中国語 / 英語 / 日本語 / 韓国語 / ロシア語 |
+ 
+ ## クライアントとエコシステム
+ 
+ | | クライアント | 用途 |
+ |:-:|------------|------|
+ | <img src="./docs/images/readme/icons/terminal.svg" width="22" height="22" alt=""> | [**CLI `weknora`**](./cli/README.md) | Agent ファーストのコマンドライン。API 全体を扱え、厳選した MCP ツールと同梱の Agent Skills を提供 |
+-| <img src="./docs/images/readme/icons/plug.svg" width="22" height="22" alt=""> | [**組み込み MCP Server**](https://weknora.weixin.qq.com/docs/03-features/08-mcp) | ナレッジベースを Cursor、Claude などの MCP クライアントに公開 |
++| <img src="./docs/images/readme/icons/plug.svg" width="22" height="22" alt=""> | [**組み込み MCP Server**](https://weknora.weixin.qq.com/docs/03-features/08-mcp) | Streamable HTTP でナレッジベースを Cursor、Claude などの MCP クライアントに公開。[`mcp-server/`](./mcp-server/MCP_CONFIG.md) の Python サーバーは非推奨 |
+ | <img src="./website-docs/homepage/public/docs/_home/brands/browserskill.png" width="22" height="22" alt=""> | [**ローカルブラウザ（BrowserSkill）**](https://weknora.weixin.qq.com/docs/05-clients/09-local-browser) | エージェントがユーザー自身の Chrome / Edge を操作 |
+ | <img src="./website-docs/homepage/public/docs/_home/brands/chrome.svg" width="22" height="22" alt=""> | [**Chrome 拡張機能**](https://chromewebstore.google.com/detail/jpemjbopikggjlmikmclgbmkhhopjdgd) | テキスト、画像、ページ全体を選択してワンクリックでナレッジエントリとして保存。コピペやファイルアップロードは不要 |
+ | <img src="./docs/images/readme/icons/phone.svg" width="22" height="22" alt=""> | [**WeChat ミニプログラム**](./miniprogram/README.md) | 軽量なモバイルクライアント。API の設定、ナレッジベースの選択、URL のインポート、WeChat からのナレッジ Q&A |
+ | <img src="./docs/images/readme/icons/skills.svg" width="22" height="22" alt=""> | [**ClawHub Skill**](https://clawhub.ai/lyingbug/weknora) | ClawHub で公開された WeKnora スキル。REST API でドキュメントのインポート、ハイブリッド検索、ナレッジ管理 |
+-| <img src="./website-docs/homepage/public/docs/_home/brands/deepseek-color.svg" width="22" height="22" alt=""> | [**DeepSeek Harness プラグイン**](https://www.npmjs.com/package/@wxg-prc-cpg/dsh-weknora) | `dsh` のコーディングエージェントにドキュメントへの読み取り専用アクセスを提供 |
++| <img src="./website-docs/homepage/public/docs/_home/brands/deepseek-color.svg" width="22" height="22" alt=""> | [**DeepSeek Harness プラグイン**](https://www.npmjs.com/package/@wxg-prc-cpg/dsh-weknora) | `dsh` のコーディングエージェントに 4 つの読み取り専用ツール（検索、ドキュメント読み取り、質問、ナレッジベース一覧）を提供 |
+ | <img src="./docs/images/readme/icons/code.svg" width="22" height="22" alt=""> | [**ウェブ埋め込み Widget**](https://weknora.weixin.qq.com/docs/03-features/13-embed-channel) | エージェントを外部サイトに公開 |
+ | <img src="./docs/images/readme/icons/braces.svg" width="22" height="22" alt=""> | [**Go SDK**](https://weknora.weixin.qq.com/docs/05-clients/03-go-sdk) | ナレッジベース・ドキュメント・セッションなどの CRUD と SSE ストリーミング Q&A |
+ | <img src="./website-docs/homepage/public/docs/_home/brands/wechat-dialog.png" width="22" height="22" alt=""> | [**WeChat 対話オープンプラットフォーム**](https://chatbot.weixin.qq.com) | WeKnora をベースにしたホスティング型 Q&A。ナレッジをアップロードするだけで WeChat 内に Q&A サービスを公開 |
+@@ -405,50 +353,6 @@ weknora chat "設計ドキュメントを要約して"
+ 
+ ヘッドレス / CI 環境では `WEKNORA_API_KEY` と `WEKNORA_HOST` を設定すれば `auth login` は不要で、資格情報はディスクに書き込まれません。インストールと 5 分間のクイックスタートは [`cli/README.md`](./cli/README.md)、AI エージェントが依存する運用上の約束は [`cli/AGENTS.md`](./cli/AGENTS.md) を参照してください。
+ 
+-### MCP Server
+-
+-WeKnora には MCP Server が組み込まれています。「**設定 → 公開と連携 → MCP Server**」でエンドポイントを作成し、クライアントから Streamable HTTP で `/mcp/<endpoint_id>` に接続してください。詳細は [MCP ドキュメント](https://weknora.weixin.qq.com/docs/03-features/08-mcp)（中国語）を参照。[`mcp-server/`](./mcp-server/MCP_CONFIG.md) のスタンドアロン Python サーバーは非推奨で、既存デプロイとの互換のためにのみ残されています。
+-
+-<details>
+-<summary><b>ClawHub Skill</b></summary>
+-
+-<br/>
+-
+-[**WeKnora ClawHub Skill**](https://clawhub.ai/lyingbug/weknora)はClawHubプラットフォームで公開されたWeKnoraスキルです。インストール後、WeKnora REST APIを通じてドキュメントのアップロード（ファイル / URL / Markdown）、ハイブリッド検索（ベクトル + キーワード）、ナレッジエントリの管理が可能になります。
+-
+-- **ドキュメントインポート**：エージェント経由でファイルアップロード、Webページインポート、Markdownナレッジの作成
+-- **ハイブリッド検索**：単一または複数のナレッジベースをベクトル + キーワードで横断検索
+-- **ナレッジ管理**：プログラムによるナレッジエントリの閲覧、編集、削除
+-
+-</details>
+-
+-<details>
+-<summary><b>DeepSeek Harness プラグイン</b></summary>
+-
+-<br/>
+-
+-[**`@wxg-prc-cpg/dsh-weknora`**](https://www.npmjs.com/package/@wxg-prc-cpg/dsh-weknora) は公式の [DeepSeek Harness](https://github.com/deepseek-ai/deepseek-harness)（`dsh`）プラグインです（[ドキュメント](./packages/dsh-weknora/README.md)）。harness 自体は検索・埋め込み・ナレッジベースの機能を持たないため、このプラグインがコーディングエージェントに自社ドキュメントを与えます。`dsh plugin --profile web add @wxg-prc-cpg/dsh-weknora` でインストールしてデプロイ先を指定すると、4 つの読み取り専用ツールがエージェントのツールセットに現れます。
+-
+-- **`weknora_search`**：ハイブリッド検索。原文のパッセージをそのまま返し、各件に再利用可能な `knowledge_id` が付く
+-- **`weknora_read_document`**：1 つのドキュメントのチャンクを順番に再構成、ページング対応
+-- **`weknora_ask`**：WeKnora 自身が引用付きで作成した回答（RAG または ReAct パイプライン）
+-- **`weknora_list_knowledge_bases`**：ナレッジベースの名前と id。エージェントが自分で検索範囲を絞れる
+-
+-</details>
+-
+-<details>
+-<summary><b>WeChat 対話オープンプラットフォーム</b></summary>
+-
+-<br/>
+-
+-[WeChat 対話オープンプラットフォーム](https://chatbot.weixin.qq.com)は WeKnora をコア技術フレームワークとし、ホスティング型のサービスとして提供されています：
+-
+-- **ノーコードデプロイ**：ナレッジをアップロードするだけで、WeChat エコシステム内に Q&A サービスを公開できます。
+-- **質問管理**：よくある質問をカテゴリ別に管理でき、データツールで回答を正確かつ保守しやすく保てます。
+-- **WeChat シナリオへの接続**：Q&A を公式アカウント、ミニプログラムなどの WeChat シナリオに接続できます。
+-
+-</details>
+-
+ ## ドキュメント
+ 
+ 製品ドキュメントは **[weknora.weixin.qq.com/docs](https://weknora.weixin.qq.com/docs/)**（中国語）にあります。「入門 → アーキテクチャ → 機能 → API → クライアント → 開発」の 6 セクションで構成され、約 360 の API エンドポイント、約 150 の環境変数、9 つの拡張ポイントを網羅しています。
+diff --git a/README_KO.md b/README_KO.md
+index 6e92463f6..02e99d8cc 100644
+--- a/README_KO.md
++++ b/README_KO.md
+@@ -50,9 +50,11 @@ https://github.com/user-attachments/assets/19b28ce2-a62f-4f54-b289-c983576259bc
+ 
+ <picture>
+   <source media="(prefers-color-scheme: dark)" srcset="./docs/images/readme/capabilities-ko-dark.svg">
+-  <img src="./docs/images/readme/capabilities-ko-light.svg" alt="01 RAG: 근거 있는 답변. 하이브리드 검색, 멀티모달 파싱, 원문 인용. 02 Agent: 지식과 도구로 작업 완료. 다단계 추론, 도구 호출, 스킬 실행, 장기 메모리. 03 Wiki: 문서를 Wiki로 정리. 자동 정리, 지식 그래프, 버전 롤백." width="100%">
++  <img src="./docs/images/readme/capabilities-ko-light.svg" alt="01 RAG: 근거 있는 답변. 하이브리드 검색, 멀티모달 파싱, 원문 인용. 02 Agent: 지식과 도구로 작업 완료. 다단계 추론, 스킬과 샌드박스, 로컬 브라우저, MCP 도구, 장기 메모리. 03 Wiki: 문서를 Wiki로 정리. 자동 정리, 지식 그래프, 버전 롤백." width="100%">
+ </picture>
+ 
++**Agent 도구 상자.** ClawHub / SkillHub / Git / ZIP에서 설치한 스킬은 세션 단위로 유지되는 Docker / E2B / Cube 샌드박스에서 실행되며, 채팅 옆에서 대화형 터미널과 그래픽 데스크톱을 열 수 있습니다. BrowserSkill 확장 프로그램으로 Agent가 사용자의 Chrome / Edge를 직접 조작하고, 외부 MCP 서비스(OAuth 지원)를 연결해 도구별로 활성화할 수 있습니다.
++
+ 그 밖에:
+ 
+ - **메모리와 지식 정리**: 크로스 세션 장기 메모리가 사용자가 확인한 프로필, 선호, 사실을 보관합니다. 폴더 업로드는 원래 디렉터리 구조를 유지하고, 검색 청크는 편집·비교·롤백할 수 있습니다.
+@@ -178,14 +180,6 @@ docker compose up -d    # 새 이미지로 컨테이너 재생성
+ 
+ 에이전트가 사용자 컴퓨터의 브라우저를 조작할 수 있고, 지식베이스를 MCP로 다른 AI 도구에 공개할 수 있으며, 진행 중인 대화에 요구 사항을 추가하거나 분기·되감기할 수 있습니다.
+ 
+-<table>
+-  <tr>
+-    <td width="33%" valign="top"><img src="./website-docs/homepage/public/docs/_home/product/local-browser-task.png" alt="스마트 추론 대화가 로컬 브라우저를 조작하며, 대화 안에 작업 미리보기와 일시정지·재개·종료 컨트롤을 표시" width="100%"><br/><b>사용자 컴퓨터의 브라우저 조작</b></td>
+-    <td width="33%" valign="top"><img src="./website-docs/homepage/public/docs/_home/product/mcp-server-endpoint.png" alt="MCP 엔드포인트 연결 정보. 엔드포인트 주소와 Cursor, Claude Desktop용 mcpServers 설정" width="100%"><br/><b>지식베이스를 다른 AI 도구에 공개</b></td>
+-    <td width="33%" valign="top"><img src="./website-docs/homepage/public/docs/_home/product/chat-steer-queue.png" alt="답변 생성 중 입력창 위에 대기 중인 추가 요구 사항" width="100%"><br/><b>진행 중인 대화를 언제든 조정</b></td>
+-  </tr>
+-</table>
+-
+ - **[로컬 브라우저(BrowserSkill)](https://weknora.weixin.qq.com/docs/07-releases/v0.8.2#local-browser)**: 오픈소스 BrowserSkill 확장 프로그램을 통해 에이전트가 사용자 자신의 Chrome / Edge를 조작합니다. 실시간 작업 미리보기, 일시정지 / 재개를 지원하며 로그인과 CAPTCHA는 사용자에게 인계합니다.
+ - **[내장 MCP Server](https://weknora.weixin.qq.com/docs/07-releases/v0.8.2#mcp-server)**: 워크스페이스별 `/mcp/<endpoint_id>` 엔드포인트(Streamable HTTP). 엔드포인트마다 별도 토큰·지식베이스 범위·요청 제한·도구 그룹을 둡니다. Python 버전 `mcp-server/`는 지원 중단되었습니다.
+ - **[대화 제어](https://weknora.weixin.qq.com/docs/07-releases/v0.8.2#conversation-control)**: 실행 중인 턴에 요구 사항 추가, 이전 질문에서 대화 분기, 샌드박스 체크포인트와 함께 제자리 되감기, 세션별 추론 강도. 생성된 파일은 새 산출물 라이브러리에 모입니다.
+@@ -211,9 +205,9 @@ docker compose up -d    # 새 이미지로 컨테이너 재생성
+ 
+ <br/>
+ 
+-- **v0.7.2** — **공식 제품 문서 사이트** 공개(VitePress, 6개 섹션 약 50편으로 약 360개 API 엔드포인트와 약 150개 환경 변수를 다루며, 독립 Docker/Nginx 배포·빠른 시작 샘플 데이터·로컬 MCP 데모 포함); **지식베이스 폴더 트리**(업로드 경로를 독립 데이터로 저장하여 파일 관리자처럼 탐색·이름 변경·문서 재배치); **청크 편집 및 버전 이력**(UI에서 검색 청크 직접 편집, 버전별 diff와 롤백, 편집 후 인덱스 자동 재구축, 문서 커스텀 메타데이터); **Wiki 페이지 버전 이력**(스냅샷 + 라인 단위 diff + 원클릭 롤백 + 브라우저 내 수동 편집); **파일 직접 링크 모드** `resource_urls=public` / `RESOURCE_URL_MODE`(서드파티 앱이 인증 프록시를 다시 호출하지 않고 이미지와 파일을 렌더링); **Feishu 클라우드 드라이브 데이터 소스** 및 docx blocks API 동기화; 문서 일괄 태깅; **MCP Server 1.1.x**(mcp 2.x 고수준 API로 마이그레이션, 공식 PyPI 패키지 `tencent-weknora-mcp`, `create_knowledge_from_text`와 `list_shared_knowledge_bases` 추가로 총 29개 도구); AWS S3 기본 자격 증명 체인(IAM Role / IRSA); 로컬 HTML 업로드 파싱; QQBot Markdown 응답; app / frontend / docreader / mcp-server PR CI 검사 추가. 또한 router와 `modelcontext` 대규모 리팩터링, 리랭크·청킹 품질 개선 및 광범위한 안정성 수정.
+-- **v0.7.1** — 새로운 **Yunzhijia(云之家) IM 통합**(WebSocket + 이미지 메시지 + Markdown 응답); **Volcengine Rerank** 제공자(요청 자동 분할)와 **Zhipu AI 웹 검색** 제공자; 컨트롤 플레인 자동화를 위한 **플랫폼 범위 API 키**(테넌트 관리, 시스템 설정, 런타임 큐, 감사 로그); **KB 단위 활동 감사 추적**; FAQ 관리 강화(필터링, 태깅, 내보내기, 가져오기 결과 추적); **Langfuse OTLP/OTel 트레이싱** 마이그레이션 및 W3C traceparent 전파; 채팅 헤더 액션을 통한 원클릭 **Markdown 내보내기** 및 참조 드로어의 Wiki 도구 결과 표시; 프롬프트 캐시 가시성; 세션 채널 거버넌스(IM/임베드/API 세션을 관리자 범위로 분리); Feishu 대규모 Wiki 동기화 견고화; 레거시 Neo4j 대화 메모리 의존성 제거. 또한 광범위한 slug 무결성, SSRF 전송, 상태 동기화 강화.
+-- **v0.7.0** — 세분화된 **범위 지정 API 키 및 Principal 모델**(능력 단위 권한 + KB 단위 제한 + API 통합 플레이그라운드); **런타임 작업 큐 가시성 대시보드 및 Worker 풀 거버넌스**(단계별 풀 + 모델별 동시성 거버너 + 실패 작업 조사/재시도); **다중 인스턴스 스토리지 백엔드**(워크스페이스당 여러 스토리지 인스턴스, KB 단위 바인딩, 기본 인스턴스); **세션 범위 임시 첨부**(이미지/문서 비동기 파싱 + 통합 한도); 추천 질문 및 후속 질문; 안정적인 리소스 레지스트리 및 LLM 컨텍스트 별칭 압축; `@Skill / @MCP` 멘션 기반 범위 지정 Agent 런타임; 대화 중 MCP OAuth; QQBot 및 Lark(Feishu 국제판) IM 통합; Redis TLS; Requesty 모델 제공자 + Keenable 웹 검색; 테넌트리스 프로비저닝 및 제어된 셀프서비스 워크스페이스; 관리자 비밀번호 재설정; 지식 베이스 복제 플로우; `weknora` CLI v0.10. 또한 대규모 보안 강화(SSRF, 비밀 마스킹, SQL 검증, IDOR).
++- **v0.7.2** — 제품 문서 사이트, 지식베이스 폴더 트리, 청크 편집 및 버전 이력, Wiki 페이지 버전 이력, 바로 로드 가능한 파일 URL(`resource_urls=public`), Feishu 클라우드 드라이브 데이터 소스, 일괄 태깅, MCP Server 1.1(도구 29개), AWS S3 기본 자격 증명 체인.
++- **v0.7.1** — Yunzhijia IM, Volcengine 리랭크, Zhipu AI 웹 검색, 플랫폼 범위 API 키, KB 단위 활동 감사, FAQ 필터·태깅·내보내기, Langfuse OTLP 추적, 원클릭 Markdown 내보내기.
++- **v0.7.0** — 범위 지정 API 키와 Principal 모델, 작업 큐 대시보드와 Worker 풀 거버넌스, 워크스페이스당 여러 스토리지 인스턴스, 대화 임시 첨부, `@Skill / @MCP` 멘션, 대화 중 MCP OAuth, QQBot과 Lark IM, Redis TLS, `weknora` CLI v0.10.
+ - **v0.6.3** — 웹사이트 임베드 Widget 및 통합 센터(보안 모드 Token 교환 + 속도 제한); 채팅 경험 전면 개편(인용 팝오버, RAG 파이프라인 진행, 스트리밍 Markdown); 문서 다중 태그 및 일괄 reparse; Wiki 폴더 및 계층 탐색; RSS 데이터 소스; MCP OAuth2; EPUB / MHTML 파싱; Agent 모델 준비 상태 검사; 모델 디버거; 세션 소스 필터; 워크스페이스 삭제 UI.
+ - **v0.6.2** — 업로드 단위 파싱 설정(`process_config`) + 업로드 확인 대화상자; reparse 시 설정 덮어쓰기; `weknora` CLI v0.9(번들 Agent Skills, `session stop`, auth/profile 통합); KB 마키 선택 다중 선택; pgvector 1024차원 HNSW 인덱스; 채팅 리소스 Store 리팩터; Langfuse 단일 추적(Jaeger 제거).
+ - **v0.6.1** — 문서 파싱 추적 타임라인(Langfuse 스타일 Span 트리, 단계별 진행 표시 + 파싱 중단); OpenSearch 벡터 저장소 드라이버; YAML 선언형 내장 모델 구성; 시스템 관리자와 통합 플랫폼 설정 + 감사 로그; 신규 사용자 온보딩 가이드; 설정 UI 리디자인; `weknora` CLI v0.7 / v0.8(Agent 우선 와이어 프로토콜, NDJSON, `--dry-run`); OpenDataLoader 및 PaddleOCR-VL 파싱 엔진; MCP 서버 멀티 트랜스포트(stdio / SSE / HTTP); 모델별 사고 모드 설정; Tencent LKEAP 리랭크 + 네이티브 Gemini 임베딩 + MiniMax-M3.
+@@ -315,87 +309,41 @@ docker compose up -d    # 새 이미지로 컨테이너 재생성
+ 
+ ## 기능 개요
+ 
+-### 지능형 대화
+-
+-<sub>문서(중국어): [Agent](https://weknora.weixin.qq.com/docs/03-features/07-agent) · [Wiki](https://weknora.weixin.qq.com/docs/03-features/14-wiki) · [스킬과 샌드박스](https://weknora.weixin.qq.com/docs/03-features/22-skills-sandbox) · [장기 메모리](https://weknora.weixin.qq.com/docs/03-features/23-memory) · [채팅 경험](https://weknora.weixin.qq.com/docs/03-features/18-chat-experience)</sub>
+-
+-| 기능 | 상세 |
+-|------|------|
+-| 지능형 추론 | ReACT 점진적 멀티스텝 추론, 지식 검색·MCP 도구·스킬 샌드박스·로컬 브라우저·웹 검색을 자율 오케스트레이션 |
+-| 빠른 Q&A | 지식베이스 기반 RAG Q&A, 빠르고 정확한 답변 |
+-| Wiki 모드 | Agent가 주도하여 원본 문서에서 구조화된 마크다운 Wiki 페이지를 자동 생성 및 유지 관리; 브라우저 내 수동 편집, 페이지 버전 이력, 라인 단위 diff 및 원클릭 롤백 |
+-| 스킬 카탈로그와 샌드박스 | 워크스페이스 스킬 카탈로그(ClawHub / SkillHub / git / zip)를 세션 지속 Docker / E2B / Cube 샌드박스에 설치; `shell_exec`, 파일 도구, 산출물, 설정 단위 네트워크 정책; Local 호스트 프로세스 백엔드 제거; 채팅 옆 대화형 터미널과 브라우저 기반 그래픽 데스크톱; macOS 데스크톱 앱은 고정 샌드박스가 없는 세션을 OS 샌드박스(Seatbelt)에서 실행하며, 선택한 프로젝트 폴더 또는 날짜별 임시 작업 공간에 연결 |
+-| 로컬 브라우저 | 오픈소스 BrowserSkill 확장 프로그램을 통해 에이전트가 전용 작업 창에서 사용자 자신의 Chrome / Edge를 조작(페이지 열기, 클릭, 양식 입력, 내용 읽기); 실시간 미리보기, 일시정지 / 재개 / 종료, 로그인과 CAPTCHA는 사용자에게 인계 |
+-| 대화 제어 | 실행 중인 턴에 요구 사항 추가, 이전 질문에서 대화 분기, 제자리 되감기(샌드박스 작업 공간도 해당 체크포인트로 복원), 세션별 추론 강도 선택 |
+-| 산출물 라이브러리 | 모든 대화에서 생성된 파일을 사이드바에서 한눈에 보기, 유형 필터·검색·날짜별 그룹·버전 이력 지원 |
+-| 장기 메모리 | 크로스 세션 메모리(profile / preference / fact / task / interest), 자동 추출, 사용자 확인, 온디맨드 `search_memory` |
+-| 도구 호출 | 내장 도구, MCP 도구(OAuth2 원격 서비스·대화 중 OAuth 포함), 웹 검색; `@Skill / @MCP` 멘션으로 턴 단위 Agent 런타임 범위 지정; MCP 도구는 필요할 때 탐색·호출되며 도구별로 켜고 끌 수 있음 |
+-| 대화 전략 | 온라인 프롬프트 편집, 검색 임계값 조정, 멀티턴 문맥 인식, Agent별 인용 출력 토글 |
+-| 추천 질문 | 지식베이스 콘텐츠 기반 질문 자동 생성 및 답변 후 후속 질문 |
+-| 임시 첨부 | 세션 범위로 이미지 / 문서를 업로드하고 비동기 파싱하여 일회성 Q&A에 사용(이미지 + 첨부 통합 한도) |
+-| 인용 및 RAG 진행 | 인라인 인용 팝오버 및 인용 드로어(웹 / KB 소스 구분), 통합 Markdown 렌더링, RAG 파이프라인 단계별 진행 표시 |
+-| 세션 관리 | 사이드바에서 소스별(Web / IM / 임베드) 세션 필터 및 그룹화, 세션 제목 인라인 이름 변경 지원 |
+-
+-### 지식 관리
+-
+-<sub>문서(중국어): [지식베이스](https://weknora.weixin.qq.com/docs/03-features/02-knowledge-base) · [문서 파싱](https://weknora.weixin.qq.com/docs/03-features/03-document-parsing) · [청킹](https://weknora.weixin.qq.com/docs/03-features/04-chunking) · [검색 엔진](https://weknora.weixin.qq.com/docs/03-features/05-retrieval-engines) · [지식 그래프](https://weknora.weixin.qq.com/docs/03-features/09-knowledge-graph) · [데이터 소스](https://weknora.weixin.qq.com/docs/03-features/10-datasource)</sub>
+-
+-| 기능 | 상세 |
+-|------|------|
+-| 지식베이스 타입 | FAQ / 문서 / Wiki, 폴더 임포트·URL 임포트·다중 태그 관리·온라인 입력 |
+-| 폴더 트리 | 폴더 업로드 시 원본 디렉터리 구조를 유지하고, 사이드바 트리 탐색·폴더 이름 변경·문서를 다른 폴더로 재배치 지원 |
+-| 청크 편집 및 버전 | UI에서 검색 청크를 직접 편집하고 버전별 스냅샷·diff·원클릭 롤백, 편집 후 인덱스 자동 재구축; 생성 질문 추가·수정·삭제·재생성; 문서 커스텀 메타데이터 지원 |
+-| 업로드 단위 파싱 설정 | 업로드 확인 대화상자 또는 `process_config` API로 파서·청킹·멀티모달(VLM / ASR)·그래프 추출·질문 생성을 배치 단위로 덮어쓰기; reparse 시 설정 변경 지원 |
+-| 일괄 reparse | 여러 문서의 파싱을 한 번에 재큐잉, 배치 단위 `process_config` 지원 |
+-| 데이터 소스 임포트 | Feishu 지식베이스 / Feishu 클라우드 드라이브 / Lark / Confluence / GitLab / Tencent IMA / Notion / Yuque / DingTalk Docs / RSS 피드 자동 동기화(추가 데이터 소스 개발 중), 증분·전체 동기화 지원 |
+-| 문서 포맷 | PDF / Word / Txt / Markdown / HTML / EPUB / MHTML / 이미지 / CSV / Excel / PPT / JSON / XMind |
+-| 자동 태깅 | 파싱 후 지식베이스 기존 태그에서 일치 항목을 증분 연결(새 태그 생성·수동 태그 덮어쓰기 없음) |
+-| 검색 전략 | BM25 희소 / Dense 밀집 / GraphRAG 그래프 강화 / 부모-자식 청킹 / pgvector HNSW 가속(1024차원) / 다차원 인덱싱 |
+-| 지식 그래프 | 문서를 단락 간 관계를 보여 주는 지식 그래프로 변환해 인덱싱과 검색에 구조화된 지원을 제공하고, 검색 결과의 관련성과 폭을 향상(Neo4j 필요: `neo4j` profile 실행 및 `NEO4J_ENABLE=true` 설정) |
+-| 일괄 선택 및 태깅 | KB 목록에서 마키(드래그) 다중 선택으로 일괄 reparse 및 일괄 태깅(공통 태그 자동 선택) |
+-| E2E 테스트 | 전체 파이프라인 시각화, 리콜 적중률·BLEU / ROUGE 지표 평가 |
+-
+-### 연동 및 확장
+-
+-<sub>문서(중국어): [모델](https://weknora.weixin.qq.com/docs/03-features/06-models) · [MCP](https://weknora.weixin.qq.com/docs/03-features/08-mcp) · [웹 검색](https://weknora.weixin.qq.com/docs/03-features/11-web-search) · [IM 통합](https://weknora.weixin.qq.com/docs/03-features/12-im-integration) · [웹사이트 임베드](https://weknora.weixin.qq.com/docs/03-features/13-embed-channel) · [스토리지](https://weknora.weixin.qq.com/docs/03-features/19-storage-backends)</sub>
+-
+-| 기능 | 상세 |
+-|------|------|
+-| LLM | OpenAI / Azure OpenAI / Anthropic (Claude) / DeepSeek / Qwen (Alibaba Cloud) / Zhipu / Hunyuan / Doubao (Volcengine) / Gemini / MiniMax / NVIDIA / Novita AI / SiliconFlow / OpenRouter / Requesty / LiteLLM / Ollama |
++| 영역 | 주요 기능 |
++|------|-----------|
++| [Q&A와 Agent](https://weknora.weixin.qq.com/docs/03-features/07-agent) | 빠른 Q&A는 지식베이스에서 출처와 함께 답하고, 스마트 추론에서는 ReAct 에이전트가 지식베이스, 웹 검색, MCP 도구, 스킬, 로컬 브라우저를 조합합니다. 실행 중인 대화에 요구 사항 추가·분기·되감기, 세션을 넘는 [장기 메모리](https://weknora.weixin.qq.com/docs/03-features/23-memory) 지원 |
++| [Wiki](https://weknora.weixin.qq.com/docs/03-features/14-wiki) | 에이전트가 상호 연결된 Wiki 페이지와 지식 그래프를 생성. 브라우저 내 편집, 버전 diff 및 롤백 |
++| [스킬과 샌드박스](https://weknora.weixin.qq.com/docs/03-features/22-skills-sandbox) | ClawHub / SkillHub / Git / ZIP에서 설치하는 스킬 카탈로그. 세션 단위로 유지되는 Docker / E2B / Cube 샌드박스와 설정 단위 네트워크 정책. 채팅 옆 대화형 터미널과 그래픽 데스크톱 |
++| [지식베이스](https://weknora.weixin.qq.com/docs/03-features/02-knowledge-base) | FAQ·문서·Wiki 세 가지 유형. 폴더 트리, 청크 편집 및 버전 이력, 업로드 단위 파싱·청킹·멀티모달 설정, 자동 태깅 |
++| [검색](https://weknora.weixin.qq.com/docs/03-features/05-retrieval-engines) | 키워드 + 벡터 하이브리드 검색, 리랭크, 부모-자식 청킹, GraphRAG([Neo4j](https://weknora.weixin.qq.com/docs/03-features/09-knowledge-graph)). 리콜 적중률과 BLEU / ROUGE 기반 엔드투엔드 평가 |
++| [권한과 보안](https://weknora.weixin.qq.com/docs/03-features/01-tenant-auth) | 4단계 역할과 감사 로그를 갖춘 워크스페이스 RBAC, 범위 지정 API 키, OIDC, AES-256-GCM 자격 증명 암호화, SSRF 방지 아웃바운드 요청과 화이트리스트 전용 모드 |
++| [운영](https://weknora.weixin.qq.com/docs/03-features/16-observability) | Langfuse로 Agent 단계·토큰 사용량·파이프라인 추적, 문서 파싱 타임라인, Worker 풀을 갖춘 작업 큐 대시보드, 버전 업그레이드 시 자동 DB 마이그레이션 |
++
++### 지원 백엔드
++
++| 구성 요소 | 선택지 |
++|-----------|--------|
++| [LLM](https://weknora.weixin.qq.com/docs/03-features/06-models) | 27개 내장 벤더. OpenAI / Azure OpenAI / Anthropic / DeepSeek / Qwen (Alibaba Cloud) / Zhipu / Hunyuan / Doubao (Volcengine) / Gemini / MiniMax / NVIDIA / SiliconFlow / OpenRouter / LiteLLM / Ollama 등 |
+ | Embedding | Ollama / BGE / GTE / Zhipu / OpenAI 호환 API |
+ | 벡터 DB | PostgreSQL (pgvector) / Elasticsearch / OpenSearch / Milvus / Weaviate / Qdrant / Apache Doris / Tencent VectorDB |
+-| 오브젝트 스토리지 | 로컬 / Tencent Cloud COS / MinIO / AWS S3(IAM Role / IRSA 기본 자격 증명 체인 지원) / Volcengine TOS / Alibaba Cloud OSS / Kingsoft Cloud KS3 / Huawei Cloud OBS; **워크스페이스당 여러 스토리지 인스턴스**, KB 단위 바인딩 및 기본 인스턴스 |
+-| IM 통합 | WeChat Work / Feishu / Lark(Feishu 국제판) / QQBot / Slack / Telegram / DingTalk / Mattermost / WeChat / Yunzhijia |
+-| 웹사이트 임베드 | 임베드 Widget으로 에이전트 게시, 도메인 허용 목록·속도 제한·보안 모드 Token 교환 |
+-| 웹 검색 | DuckDuckGo / Bing / Google / Tavily / Baidu / Ollama / SearXNG / Keenable / Zhipu AI / Exa / Metaso / Bocha / Serply |
+-| API 통합 | 범위 지정 API 키(능력 단위 권한 + KB 단위 제한 + 스로틀링된 last_used 추적)와 API 통합 플레이그라운드; MCP OAuth 및 임베드 세션을 Principal 단위로 격리; `resource_urls=public`으로 바로 로드 가능한 파일 / 이미지 URL을 반환하여 인증 프록시 재호출 제거 |
+-| MCP Server | 내장: 워크스페이스별 `/mcp/<endpoint_id>` 엔드포인트 게시(Streamable HTTP), 엔드포인트마다 별도 토큰·지식베이스 범위·요청 제한·도구 그룹(검색, `ask`, Wiki, 명시적으로 켜는 쓰기 도구); Python 패키지 `tencent-weknora-mcp`는 지원 중단 |
+-
+-### 플랫폼
+-
+-<sub>문서(중국어): [테넌트와 인증](https://weknora.weixin.qq.com/docs/03-features/01-tenant-auth) · [관측 가능성](https://weknora.weixin.qq.com/docs/03-features/16-observability) · [플랫폼 관리](https://weknora.weixin.qq.com/docs/03-features/20-platform-admin) · [비동기 작업](https://weknora.weixin.qq.com/docs/02-architecture/05-async-tasks)</sub>
+-
+-| 기능 | 상세 |
+-|------|------|
+-| 배포 | 로컬 / Docker / Kubernetes (Helm), 프라이빗/오프라인 배포 지원 |
+-| UI | Web UI / RESTful API / CLI (`weknora`) / Chrome Extension / 웹사이트 임베드 Widget / WeChat 미니 프로그램; UI는 중국어 / 영어 / 일본어 / 한국어 / 러시아어 지원 |
+-| 접근 제어 | 워크스페이스 RBAC 4단계 역할 매트릭스(Owner / Admin / Contributor / Viewer), KB 단위 리소스 소유권, 워크스페이스별 감사 로그, 초대제 워크스페이스, 테넌트 없는 프로비저닝과 제어된 셀프서비스 워크스페이스 생성, 관리자 비밀번호 재설정(세션 폐기), 워크스페이스 간 슈퍼유저, 범위 지정 API 키 |
+-| 보안 | API 키와 MCP / 데이터 소스 자격 증명의 AES-256-GCM 저장 시 암호화(점진적 키 교체 지원); app과 docreader 간 gRPC TLS + Token; Redis TLS; SSRF 방지 HTTP 클라이언트(데이터 소스, URL 임포트, 리디렉션 체인); 응답 내 시크릿 마스킹; 스킬 샌드박스 격리(Docker 옵트인 / E2B / Cube)와 설정 단위 네트워크 정책; OIDC ID 토큰 JWKS 검증; 선택적 복잡 비밀번호 정책; 화이트리스트 전용 외부 통신 모드(`SSRF_DNS_WHITELIST_ONLY`) |
+-| 관측 가능성 | Langfuse(단일 추적 백엔드)로 ReAct 루프·토큰 소비·도구 호출·파이프라인 추적; Langfuse 스타일의 문서 파싱 추적 타임라인 내장으로 단계별 진행 표시; 시스템 관리자용 런타임 작업 큐 대시보드(큐 깊이·모델별 동시성·실패 작업 조사 및 수동 재시도) |
+-| 작업 관리 | MQ 비동기 작업, 단계별 Worker 풀 거버넌스(core / 후처리 / enrichment / maintenance + 탄력적 공유 풀, Wiki 독립 풀)와 모델별 백그라운드 동시성 거버너; 버전 업그레이드 시 자동 DB 마이그레이션 |
+-| 모델 관리 | 중앙 설정, YAML 선언형 내장 모델 구성, 지식베이스별 모델 선택, 모델별 사고 모드·Embedding 차원 덮어쓰기, 대화형 모델 디버거, 멀티테넌트 내장 모델 공유, WeKnora Cloud 호스팅 모델 및 문서 파싱; 모델 카탈로그가 컨텍스트 윈도우·최대 출력·추론 단계·비전 지원을 자동으로 채우고, 실제 호출 미리보기와 모델별 프로토콜 덮어쓰기 지원 |
++| [오브젝트 스토리지](https://weknora.weixin.qq.com/docs/03-features/19-storage-backends) | 로컬 / Tencent Cloud COS / MinIO / AWS S3 / Volcengine TOS / Alibaba Cloud OSS / Kingsoft Cloud KS3 / Huawei Cloud OBS |
++| [문서 포맷](https://weknora.weixin.qq.com/docs/03-features/03-document-parsing) | PDF / Word / PPT / Excel / CSV / TXT / Markdown / HTML / EPUB / MHTML / JSON / XMind / 이미지 |
++| [데이터 소스](https://weknora.weixin.qq.com/docs/03-features/10-datasource) | Feishu 지식베이스 / Feishu 클라우드 드라이브 / Lark / Confluence / GitLab / Tencent IMA / Notion / Yuque / DingTalk Docs / RSS |
++| [IM 통합](https://weknora.weixin.qq.com/docs/03-features/12-im-integration) | WeChat Work / Feishu / Lark / QQBot / Slack / Telegram / DingTalk / Mattermost / WeChat / Yunzhijia |
++| [웹 검색](https://weknora.weixin.qq.com/docs/03-features/11-web-search) | DuckDuckGo / Bing / Google / Tavily / Baidu / Ollama / SearXNG / Keenable / Zhipu AI / Exa / Metaso / Bocha / Serply |
++| 배포 | Docker Compose / Kubernetes (Helm) / Lite 단일 바이너리 / 데스크톱 앱. 오프라인·프라이빗 클라우드 배포 지원. UI는 중국어 / 영어 / 일본어 / 한국어 / 러시아어 지원 |
+ 
+ ## 클라이언트와 생태계
+ 
+ | | 클라이언트 | 용도 |
+ |:-:|----------|------|
+ | <img src="./docs/images/readme/icons/terminal.svg" width="22" height="22" alt=""> | [**CLI `weknora`**](./cli/README.md) | Agent 우선 명령줄 도구. 전체 API를 다루며 엄선한 MCP 도구와 내장 Agent Skills 제공 |
+-| <img src="./docs/images/readme/icons/plug.svg" width="22" height="22" alt=""> | [**내장 MCP Server**](https://weknora.weixin.qq.com/docs/03-features/08-mcp) | 지식베이스를 Cursor, Claude 등 MCP 클라이언트에 공개 |
++| <img src="./docs/images/readme/icons/plug.svg" width="22" height="22" alt=""> | [**내장 MCP Server**](https://weknora.weixin.qq.com/docs/03-features/08-mcp) | Streamable HTTP로 지식베이스를 Cursor, Claude 등 MCP 클라이언트에 공개. [`mcp-server/`](./mcp-server/MCP_CONFIG.md)의 Python 서버는 지원 중단 |
+ | <img src="./website-docs/homepage/public/docs/_home/brands/browserskill.png" width="22" height="22" alt=""> | [**로컬 브라우저(BrowserSkill)**](https://weknora.weixin.qq.com/docs/05-clients/09-local-browser) | 에이전트가 사용자 자신의 Chrome / Edge를 조작 |
+ | <img src="./website-docs/homepage/public/docs/_home/brands/chrome.svg" width="22" height="22" alt=""> | [**Chrome 확장 프로그램**](https://chromewebstore.google.com/detail/jpemjbopikggjlmikmclgbmkhhopjdgd) | 텍스트, 이미지 또는 전체 페이지를 선택해 원클릭으로 지식 항목으로 저장. 복사/붙여넣기나 파일 업로드 불필요 |
+ | <img src="./docs/images/readme/icons/phone.svg" width="22" height="22" alt=""> | [**WeChat 미니 프로그램**](./miniprogram/README.md) | 경량 모바일 클라이언트. API 설정, 지식베이스 선택, URL 임포트, WeChat에서 지식 Q&A |
+ | <img src="./docs/images/readme/icons/skills.svg" width="22" height="22" alt=""> | [**ClawHub Skill**](https://clawhub.ai/lyingbug/weknora) | ClawHub에 게시된 WeKnora 스킬. REST API로 문서 임포트, 하이브리드 검색, 지식 관리 |
+-| <img src="./website-docs/homepage/public/docs/_home/brands/deepseek-color.svg" width="22" height="22" alt=""> | [**DeepSeek Harness 플러그인**](https://www.npmjs.com/package/@wxg-prc-cpg/dsh-weknora) | `dsh` 코딩 에이전트에 문서 읽기 전용 접근 제공 |
++| <img src="./website-docs/homepage/public/docs/_home/brands/deepseek-color.svg" width="22" height="22" alt=""> | [**DeepSeek Harness 플러그인**](https://www.npmjs.com/package/@wxg-prc-cpg/dsh-weknora) | `dsh` 코딩 에이전트에 읽기 전용 도구 4개(검색, 문서 읽기, 질문, 지식베이스 목록) 제공 |
+ | <img src="./docs/images/readme/icons/code.svg" width="22" height="22" alt=""> | [**웹사이트 임베드 Widget**](https://weknora.weixin.qq.com/docs/03-features/13-embed-channel) | 에이전트를 외부 사이트에 게시 |
+ | <img src="./docs/images/readme/icons/braces.svg" width="22" height="22" alt=""> | [**Go SDK**](https://weknora.weixin.qq.com/docs/05-clients/03-go-sdk) | 지식베이스·문서·세션 등의 CRUD와 SSE 스트리밍 Q&A |
+ | <img src="./website-docs/homepage/public/docs/_home/brands/wechat-dialog.png" width="22" height="22" alt=""> | [**WeChat 대화 오픈 플랫폼**](https://chatbot.weixin.qq.com) | WeKnora 기반 호스팅 Q&A. 지식을 업로드하면 코드 없이 WeChat에 Q&A 서비스 게시 |
+@@ -415,50 +363,6 @@ weknora chat "설계 문서를 요약해 줘"
+ 
+ 헤드리스 / CI 환경에서는 `WEKNORA_API_KEY`와 `WEKNORA_HOST`를 설정하면 `auth login` 없이 사용할 수 있으며, 자격 증명이 디스크에 기록되지 않습니다. 설치와 5분 빠른 시작은 [`cli/README.md`](./cli/README.md), AI 에이전트가 의존하는 운영 규약은 [`cli/AGENTS.md`](./cli/AGENTS.md)를 참고하세요.
+ 
+-### MCP Server
+-
+-WeKnora에는 MCP Server가 내장되어 있습니다. 「**설정 → 게시 및 통합 → MCP 서버**」에서 엔드포인트를 만들고, 클라이언트에서 Streamable HTTP로 `/mcp/<endpoint_id>`에 연결하세요. 자세한 내용은 [MCP 문서](https://weknora.weixin.qq.com/docs/03-features/08-mcp)(중국어)를 참고하세요. [`mcp-server/`](./mcp-server/MCP_CONFIG.md)의 독립 Python 서버는 지원 중단되었으며 기존 배포와의 호환을 위해서만 남아 있습니다.
+-
+-<details>
+-<summary><b>ClawHub Skill</b></summary>
+-
+-<br/>
+-
+-[**WeKnora ClawHub Skill**](https://clawhub.ai/lyingbug/weknora)은 ClawHub 플랫폼에 게시된 WeKnora 스킬입니다. 설치 후 WeKnora REST API를 통해 문서 업로드(파일 / URL / Markdown), 하이브리드 검색(벡터 + 키워드), 지식 항목 관리가 가능합니다.
+-
+-- **문서 임포트**: 에이전트를 통한 파일 업로드, 웹페이지 임포트, Markdown 지식 작성
+-- **하이브리드 검색**: 단일 또는 다중 지식베이스에서 벡터 + 키워드 통합 검색
+-- **지식 관리**: 프로그래밍 방식으로 지식 항목 조회, 편집, 삭제
+-
+-</details>
+-
+-<details>
+-<summary><b>DeepSeek Harness 플러그인</b></summary>
+-
+-<br/>
+-
+-[**`@wxg-prc-cpg/dsh-weknora`**](https://www.npmjs.com/package/@wxg-prc-cpg/dsh-weknora)는 공식 [DeepSeek Harness](https://github.com/deepseek-ai/deepseek-harness)(`dsh`) 플러그인입니다([문서](./packages/dsh-weknora/README.md)). harness 자체에는 검색·임베딩·지식베이스 기능이 없으므로, 이 플러그인이 코딩 에이전트에 사내 문서를 제공합니다. `dsh plugin --profile web add @wxg-prc-cpg/dsh-weknora`로 설치하고 배포 주소를 지정하면 네 개의 읽기 전용 도구가 에이전트 도구 목록에 나타납니다.
+-
+-- **`weknora_search`**: 하이브리드 검색. 원문 구절을 그대로 반환하며 각 항목에 재사용 가능한 `knowledge_id` 포함
+-- **`weknora_read_document`**: 한 문서의 청크를 순서대로 재조합, 페이징 지원
+-- **`weknora_ask`**: WeKnora가 직접 작성한 인용 포함 답변(RAG 또는 ReAct 파이프라인)
+-- **`weknora_list_knowledge_bases`**: 지식베이스 이름과 id로 에이전트가 검색 범위를 스스로 좁힘
+-
+-</details>
+-
+-<details>
+-<summary><b>WeChat 대화 오픈 플랫폼</b></summary>
+-
+-<br/>
+-
+-[WeChat 대화 오픈 플랫폼](https://chatbot.weixin.qq.com)은 WeKnora를 핵심 기술 프레임워크로 삼아 호스팅 서비스 형태로 제공됩니다.
+-
+-- **노코드 배포**: 지식을 업로드하면 WeChat 생태계에 Q&A 서비스를 게시할 수 있습니다.
+-- **질문 관리**: 자주 묻는 질문을 카테고리별로 관리하고, 데이터 도구로 답변을 정확하고 관리하기 쉽게 유지합니다.
+-- **WeChat 시나리오 연결**: Q&A를 공식계정, 미니프로그램 등 WeChat 시나리오에 연결할 수 있습니다.
+-
+-</details>
+-
+ ## 문서
+ 
+ 제품 문서는 **[weknora.weixin.qq.com/docs](https://weknora.weixin.qq.com/docs/)**(중국어)에 있습니다. 「입문 → 아키텍처 → 기능 → API → 클라이언트 → 개발」 6개 섹션으로 구성되며, 약 360개 API 엔드포인트, 약 150개 환경 변수, 9개 확장 지점을 다룹니다.
+diff --git a/docs/images/readme/capabilities-cn-dark.svg b/docs/images/readme/capabilities-cn-dark.svg
+index ef854c59a..169b6d7be 100644
+--- a/docs/images/readme/capabilities-cn-dark.svg
++++ b/docs/images/readme/capabilities-cn-dark.svg
+@@ -19,16 +19,18 @@
+ <text x="582.6666666666666" y="152" font-family="Inter, -apple-system, BlinkMacSystemFont, 'Segoe UI', 'PingFang SC', 'Hiragino Sans GB', 'Noto Sans CJK SC', 'Microsoft YaHei', sans-serif" font-size="33" font-weight="600" fill="#e6ecf5">用知识和工具完成任务</text>
+ <text x="582.6666666666666" y="200" font-family="Inter, -apple-system, BlinkMacSystemFont, 'Segoe UI', 'PingFang SC', 'Hiragino Sans GB', 'Noto Sans CJK SC', 'Microsoft YaHei', sans-serif" font-size="24" fill="#a9b6c9">智能体根据任务检索知识库、搜索网页、</text>
+ <text x="582.6666666666666" y="240" font-family="Inter, -apple-system, BlinkMacSystemFont, 'Segoe UI', 'PingFang SC', 'Hiragino Sans GB', 'Noto Sans CJK SC', 'Microsoft YaHei', sans-serif" font-size="24" fill="#a9b6c9">调用 MCP 工具与技能，在沙箱中处理文</text>
+-<text x="582.6666666666666" y="280" font-family="Inter, -apple-system, BlinkMacSystemFont, 'Segoe UI', 'PingFang SC', 'Hiragino Sans GB', 'Noto Sans CJK SC', 'Microsoft YaHei', sans-serif" font-size="24" fill="#a9b6c9">件、运行脚本，并可跨会话记住你确认过</text>
+-<text x="582.6666666666666" y="320" font-family="Inter, -apple-system, BlinkMacSystemFont, 'Segoe UI', 'PingFang SC', 'Hiragino Sans GB', 'Noto Sans CJK SC', 'Microsoft YaHei', sans-serif" font-size="24" fill="#a9b6c9">的偏好。</text>
++<text x="582.6666666666666" y="280" font-family="Inter, -apple-system, BlinkMacSystemFont, 'Segoe UI', 'PingFang SC', 'Hiragino Sans GB', 'Noto Sans CJK SC', 'Microsoft YaHei', sans-serif" font-size="24" fill="#a9b6c9">件、运行脚本，还能操作你电脑上的浏览</text>
++<text x="582.6666666666666" y="320" font-family="Inter, -apple-system, BlinkMacSystemFont, 'Segoe UI', 'PingFang SC', 'Hiragino Sans GB', 'Noto Sans CJK SC', 'Microsoft YaHei', sans-serif" font-size="24" fill="#a9b6c9">器，并跨会话记住你确认过的偏好。</text>
+ <rect x="582.6666666666666" y="386" width="112.0" height="38" rx="7" fill="#161f30" stroke="#685638" stroke-width="1.5"/>
+ <text x="598.6666666666666" y="412" font-family="Inter, -apple-system, BlinkMacSystemFont, 'Segoe UI', 'PingFang SC', 'Hiragino Sans GB', 'Noto Sans CJK SC', 'Microsoft YaHei', sans-serif" font-size="20" fill="#e8c176">多步推理</text>
+-<rect x="704.6666666666666" y="386" width="112.0" height="38" rx="7" fill="#161f30" stroke="#685638" stroke-width="1.5"/>
+-<text x="720.6666666666666" y="412" font-family="Inter, -apple-system, BlinkMacSystemFont, 'Segoe UI', 'PingFang SC', 'Hiragino Sans GB', 'Noto Sans CJK SC', 'Microsoft YaHei', sans-serif" font-size="20" fill="#e8c176">工具调用</text>
+-<rect x="826.6666666666666" y="386" width="112.0" height="38" rx="7" fill="#161f30" stroke="#685638" stroke-width="1.5"/>
+-<text x="842.6666666666666" y="412" font-family="Inter, -apple-system, BlinkMacSystemFont, 'Segoe UI', 'PingFang SC', 'Hiragino Sans GB', 'Noto Sans CJK SC', 'Microsoft YaHei', sans-serif" font-size="20" fill="#e8c176">技能执行</text>
+-<rect x="582.6666666666666" y="436" width="112.0" height="38" rx="7" fill="#161f30" stroke="#685638" stroke-width="1.5"/>
+-<text x="598.6666666666666" y="462" font-family="Inter, -apple-system, BlinkMacSystemFont, 'Segoe UI', 'PingFang SC', 'Hiragino Sans GB', 'Noto Sans CJK SC', 'Microsoft YaHei', sans-serif" font-size="20" fill="#e8c176">长期记忆</text>
++<rect x="704.6666666666666" y="386" width="132.0" height="38" rx="7" fill="#161f30" stroke="#685638" stroke-width="1.5"/>
++<text x="720.6666666666666" y="412" font-family="Inter, -apple-system, BlinkMacSystemFont, 'Segoe UI', 'PingFang SC', 'Hiragino Sans GB', 'Noto Sans CJK SC', 'Microsoft YaHei', sans-serif" font-size="20" fill="#e8c176">技能与沙箱</text>
++<rect x="846.6666666666666" y="386" width="132.0" height="38" rx="7" fill="#161f30" stroke="#685638" stroke-width="1.5"/>
++<text x="862.6666666666666" y="412" font-family="Inter, -apple-system, BlinkMacSystemFont, 'Segoe UI', 'PingFang SC', 'Hiragino Sans GB', 'Noto Sans CJK SC', 'Microsoft YaHei', sans-serif" font-size="20" fill="#e8c176">本机浏览器</text>
++<rect x="582.6666666666666" y="436" width="122.0" height="38" rx="7" fill="#161f30" stroke="#685638" stroke-width="1.5"/>
++<text x="598.6666666666666" y="462" font-family="Inter, -apple-system, BlinkMacSystemFont, 'Segoe UI', 'PingFang SC', 'Hiragino Sans GB', 'Noto Sans CJK SC', 'Microsoft YaHei', sans-serif" font-size="20" fill="#e8c176">MCP 工具</text>
++<rect x="714.6666666666666" y="436" width="112.0" height="38" rx="7" fill="#161f30" stroke="#685638" stroke-width="1.5"/>
++<text x="730.6666666666666" y="462" font-family="Inter, -apple-system, BlinkMacSystemFont, 'Segoe UI', 'PingFang SC', 'Hiragino Sans GB', 'Noto Sans CJK SC', 'Microsoft YaHei', sans-serif" font-size="20" fill="#e8c176">长期记忆</text>
+ <rect x="1086.3333333333333" y="1" width="512.6666666666666" height="518" rx="18" fill="#101a2b" stroke="rgba(190,208,232,.14)" stroke-width="2"/>
+ <rect x="1125.3333333333333" y="40" width="56" height="56" rx="12" fill="#1a2436"/>
+ <g transform="translate(1137.3333333333333 52) scale(1.3333333333333333)" fill="none" stroke="#d9a94f" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M12 6C9 3 5 3 2 4v15c4-1 7 0 10 2 3-2 6-3 10-2V4c-3-1-7-1-10 2v15"/><path d="M5 8h3m-3 4h3m8-4h3m-3 4h3"/></g>
+diff --git a/docs/images/readme/capabilities-cn-light.svg b/docs/images/readme/capabilities-cn-light.svg
+index 1be7c6bdf..d2fb9a7ea 100644
+--- a/docs/images/readme/capabilities-cn-light.svg
++++ b/docs/images/readme/capabilities-cn-light.svg
+@@ -19,16 +19,18 @@
+ <text x="582.6666666666666" y="152" font-family="Inter, -apple-system, BlinkMacSystemFont, 'Segoe UI', 'PingFang SC', 'Hiragino Sans GB', 'Noto Sans CJK SC', 'Microsoft YaHei', sans-serif" font-size="33" font-weight="600" fill="#101f38">用知识和工具完成任务</text>
+ <text x="582.6666666666666" y="200" font-family="Inter, -apple-system, BlinkMacSystemFont, 'Segoe UI', 'PingFang SC', 'Hiragino Sans GB', 'Noto Sans CJK SC', 'Microsoft YaHei', sans-serif" font-size="24" fill="#40536f">智能体根据任务检索知识库、搜索网页、</text>
+ <text x="582.6666666666666" y="240" font-family="Inter, -apple-system, BlinkMacSystemFont, 'Segoe UI', 'PingFang SC', 'Hiragino Sans GB', 'Noto Sans CJK SC', 'Microsoft YaHei', sans-serif" font-size="24" fill="#40536f">调用 MCP 工具与技能，在沙箱中处理文</text>
+-<text x="582.6666666666666" y="280" font-family="Inter, -apple-system, BlinkMacSystemFont, 'Segoe UI', 'PingFang SC', 'Hiragino Sans GB', 'Noto Sans CJK SC', 'Microsoft YaHei', sans-serif" font-size="24" fill="#40536f">件、运行脚本，并可跨会话记住你确认过</text>
+-<text x="582.6666666666666" y="320" font-family="Inter, -apple-system, BlinkMacSystemFont, 'Segoe UI', 'PingFang SC', 'Hiragino Sans GB', 'Noto Sans CJK SC', 'Microsoft YaHei', sans-serif" font-size="24" fill="#40536f">的偏好。</text>
++<text x="582.6666666666666" y="280" font-family="Inter, -apple-system, BlinkMacSystemFont, 'Segoe UI', 'PingFang SC', 'Hiragino Sans GB', 'Noto Sans CJK SC', 'Microsoft YaHei', sans-serif" font-size="24" fill="#40536f">件、运行脚本，还能操作你电脑上的浏览</text>
++<text x="582.6666666666666" y="320" font-family="Inter, -apple-system, BlinkMacSystemFont, 'Segoe UI', 'PingFang SC', 'Hiragino Sans GB', 'Noto Sans CJK SC', 'Microsoft YaHei', sans-serif" font-size="24" fill="#40536f">器，并跨会话记住你确认过的偏好。</text>
+ <rect x="582.6666666666666" y="386" width="112.0" height="38" rx="7" fill="#faf6ee" stroke="#dfd1b9" stroke-width="1.5"/>
+ <text x="598.6666666666666" y="412" font-family="Inter, -apple-system, BlinkMacSystemFont, 'Segoe UI', 'PingFang SC', 'Hiragino Sans GB', 'Noto Sans CJK SC', 'Microsoft YaHei', sans-serif" font-size="20" fill="#886025">多步推理</text>
+-<rect x="704.6666666666666" y="386" width="112.0" height="38" rx="7" fill="#faf6ee" stroke="#dfd1b9" stroke-width="1.5"/>
+-<text x="720.6666666666666" y="412" font-family="Inter, -apple-system, BlinkMacSystemFont, 'Segoe UI', 'PingFang SC', 'Hiragino Sans GB', 'Noto Sans CJK SC', 'Microsoft YaHei', sans-serif" font-size="20" fill="#886025">工具调用</text>
+-<rect x="826.6666666666666" y="386" width="112.0" height="38" rx="7" fill="#faf6ee" stroke="#dfd1b9" stroke-width="1.5"/>
+-<text x="842.6666666666666" y="412" font-family="Inter, -apple-system, BlinkMacSystemFont, 'Segoe UI', 'PingFang SC', 'Hiragino Sans GB', 'Noto Sans CJK SC', 'Microsoft YaHei', sans-serif" font-size="20" fill="#886025">技能执行</text>
+-<rect x="582.6666666666666" y="436" width="112.0" height="38" rx="7" fill="#faf6ee" stroke="#dfd1b9" stroke-width="1.5"/>
+-<text x="598.6666666666666" y="462" font-family="Inter, -apple-system, BlinkMacSystemFont, 'Segoe UI', 'PingFang SC', 'Hiragino Sans GB', 'Noto Sans CJK SC', 'Microsoft YaHei', sans-serif" font-size="20" fill="#886025">长期记忆</text>
++<rect x="704.6666666666666" y="386" width="132.0" height="38" rx="7" fill="#faf6ee" stroke="#dfd1b9" stroke-width="1.5"/>
++<text x="720.6666666666666" y="412" font-family="Inter, -apple-system, BlinkMacSystemFont, 'Segoe UI', 'PingFang SC', 'Hiragino Sans GB', 'Noto Sans CJK SC', 'Microsoft YaHei', sans-serif" font-size="20" fill="#886025">技能与沙箱</text>
++<rect x="846.6666666666666" y="386" width="132.0" height="38" rx="7" fill="#faf6ee" stroke="#dfd1b9" stroke-width="1.5"/>
++<text x="862.6666666666666" y="412" font-family="Inter, -apple-system, BlinkMacSystemFont, 'Segoe UI', 'PingFang SC', 'Hiragino Sans GB', 'Noto Sans CJK SC', 'Microsoft YaHei', sans-serif" font-size="20" fill="#886025">本机浏览器</text>
++<rect x="582.6666666666666" y="436" width="122.0" height="38" rx="7" fill="#faf6ee" stroke="#dfd1b9" stroke-width="1.5"/>
++<text x="598.6666666666666" y="462" font-family="Inter, -apple-system, BlinkMacSystemFont, 'Segoe UI', 'PingFang SC', 'Hiragino Sans GB', 'Noto Sans CJK SC', 'Microsoft YaHei', sans-serif" font-size="20" fill="#886025">MCP 工具</text>
++<rect x="714.6666666666666" y="436" width="112.0" height="38" rx="7" fill="#faf6ee" stroke="#dfd1b9" stroke-width="1.5"/>
++<text x="730.6666666666666" y="462" font-family="Inter, -apple-system, BlinkMacSystemFont, 'Segoe UI', 'PingFang SC', 'Hiragino Sans GB', 'Noto Sans CJK SC', 'Microsoft YaHei', sans-serif" font-size="20" fill="#886025">长期记忆</text>
+ <rect x="1086.3333333333333" y="1" width="512.6666666666666" height="518" rx="18" fill="#ffffff" stroke="rgba(16,31,56,.12)" stroke-width="2"/>
+ <rect x="1125.3333333333333" y="40" width="56" height="56" rx="12" fill="#f6f1e7"/>
+ <g transform="translate(1137.3333333333333 52) scale(1.3333333333333333)" fill="none" stroke="#b8863b" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M12 6C9 3 5 3 2 4v15c4-1 7 0 10 2 3-2 6-3 10-2V4c-3-1-7-1-10 2v15"/><path d="M5 8h3m-3 4h3m8-4h3m-3 4h3"/></g>
+diff --git a/docs/images/readme/capabilities-en-dark.svg b/docs/images/readme/capabilities-en-dark.svg
+index bfebf739d..f5a2430e1 100644
+--- a/docs/images/readme/capabilities-en-dark.svg
++++ b/docs/images/readme/capabilities-en-dark.svg
+@@ -1,5 +1,5 @@
+-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1600 604" width="1600" height="604" role="img">
+-<rect x="1.0" y="1" width="512.6666666666666" height="602" rx="18" fill="#101a2b" stroke="rgba(190,208,232,.14)" stroke-width="2"/>
++<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1600 644" width="1600" height="644" role="img">
++<rect x="1.0" y="1" width="512.6666666666666" height="642" rx="18" fill="#101a2b" stroke="rgba(190,208,232,.14)" stroke-width="2"/>
+ <rect x="40.0" y="40" width="56" height="56" rx="12" fill="#1a2436"/>
+ <g transform="translate(52.0 52) scale(1.3333333333333333)" fill="none" stroke="#d9a94f" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><circle cx="10.5" cy="10.5" r="6.5"/><path d="m16 16 5 5M8 8h5M8 11h3"/></g>
+ <text x="474.66666666666663" y="74" text-anchor="end" font-family="'JetBrains Mono', SFMono-Regular, 'SF Mono', Menlo, Consolas, 'Liberation Mono', monospace" font-size="19" letter-spacing="2" fill="#d9a94f">01 / RAG</text>
+@@ -8,13 +8,13 @@
+ <text x="40.0" y="240" font-family="Inter, -apple-system, BlinkMacSystemFont, 'Segoe UI', 'PingFang SC', 'Hiragino Sans GB', 'Noto Sans CJK SC', 'Microsoft YaHei', sans-serif" font-size="24" fill="#a9b6c9">relevant material. Every answer cites its</text>
+ <text x="40.0" y="280" font-family="Inter, -apple-system, BlinkMacSystemFont, 'Segoe UI', 'PingFang SC', 'Hiragino Sans GB', 'Noto Sans CJK SC', 'Microsoft YaHei', sans-serif" font-size="24" fill="#a9b6c9">sources, and you can open the original</text>
+ <text x="40.0" y="320" font-family="Inter, -apple-system, BlinkMacSystemFont, 'Segoe UI', 'PingFang SC', 'Hiragino Sans GB', 'Noto Sans CJK SC', 'Microsoft YaHei', sans-serif" font-size="24" fill="#a9b6c9">to verify.</text>
+-<rect x="40.0" y="470" width="155.60000000000002" height="38" rx="7" fill="#161f30" stroke="#685638" stroke-width="1.5"/>
+-<text x="56.0" y="496" font-family="Inter, -apple-system, BlinkMacSystemFont, 'Segoe UI', 'PingFang SC', 'Hiragino Sans GB', 'Noto Sans CJK SC', 'Microsoft YaHei', sans-serif" font-size="20" fill="#e8c176">Hybrid search</text>
+-<rect x="205.60000000000002" y="470" width="200.2" height="38" rx="7" fill="#161f30" stroke="#685638" stroke-width="1.5"/>
+-<text x="221.60000000000002" y="496" font-family="Inter, -apple-system, BlinkMacSystemFont, 'Segoe UI', 'PingFang SC', 'Hiragino Sans GB', 'Noto Sans CJK SC', 'Microsoft YaHei', sans-serif" font-size="20" fill="#e8c176">Multimodal parsing</text>
+-<rect x="40.0" y="520" width="110.0" height="38" rx="7" fill="#161f30" stroke="#685638" stroke-width="1.5"/>
+-<text x="56.0" y="546" font-family="Inter, -apple-system, BlinkMacSystemFont, 'Segoe UI', 'PingFang SC', 'Hiragino Sans GB', 'Noto Sans CJK SC', 'Microsoft YaHei', sans-serif" font-size="20" fill="#e8c176">Citations</text>
+-<rect x="543.6666666666666" y="1" width="512.6666666666666" height="602" rx="18" fill="#101a2b" stroke="rgba(190,208,232,.14)" stroke-width="2"/>
++<rect x="40.0" y="510" width="155.60000000000002" height="38" rx="7" fill="#161f30" stroke="#685638" stroke-width="1.5"/>
++<text x="56.0" y="536" font-family="Inter, -apple-system, BlinkMacSystemFont, 'Segoe UI', 'PingFang SC', 'Hiragino Sans GB', 'Noto Sans CJK SC', 'Microsoft YaHei', sans-serif" font-size="20" fill="#e8c176">Hybrid search</text>
++<rect x="205.60000000000002" y="510" width="200.2" height="38" rx="7" fill="#161f30" stroke="#685638" stroke-width="1.5"/>
++<text x="221.60000000000002" y="536" font-family="Inter, -apple-system, BlinkMacSystemFont, 'Segoe UI', 'PingFang SC', 'Hiragino Sans GB', 'Noto Sans CJK SC', 'Microsoft YaHei', sans-serif" font-size="20" fill="#e8c176">Multimodal parsing</text>
++<rect x="40.0" y="560" width="110.0" height="38" rx="7" fill="#161f30" stroke="#685638" stroke-width="1.5"/>
++<text x="56.0" y="586" font-family="Inter, -apple-system, BlinkMacSystemFont, 'Segoe UI', 'PingFang SC', 'Hiragino Sans GB', 'Noto Sans CJK SC', 'Microsoft YaHei', sans-serif" font-size="20" fill="#e8c176">Citations</text>
++<rect x="543.6666666666666" y="1" width="512.6666666666666" height="642" rx="18" fill="#101a2b" stroke="rgba(190,208,232,.14)" stroke-width="2"/>
+ <rect x="582.6666666666666" y="40" width="56" height="56" rx="12" fill="#1a2436"/>
+ <g transform="translate(594.6666666666666 52) scale(1.3333333333333333)" fill="none" stroke="#d9a94f" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><rect x="5" y="7" width="14" height="13" rx="3"/><path d="M12 3v4M2 11v5m20-5v5M9 12v1m6-1v1m-6 4h6"/><circle cx="12" cy="2.5" r=".5"/></g>
+ <text x="1017.3333333333333" y="74" text-anchor="end" font-family="'JetBrains Mono', SFMono-Regular, 'SF Mono', Menlo, Consolas, 'Liberation Mono', monospace" font-size="19" letter-spacing="2" fill="#d9a94f">02 / AGENT</text>
+@@ -23,17 +23,20 @@
+ <text x="582.6666666666666" y="244" font-family="Inter, -apple-system, BlinkMacSystemFont, 'Segoe UI', 'PingFang SC', 'Hiragino Sans GB', 'Noto Sans CJK SC', 'Microsoft YaHei', sans-serif" font-size="24" fill="#a9b6c9">The agent searches knowledge bases</text>
+ <text x="582.6666666666666" y="284" font-family="Inter, -apple-system, BlinkMacSystemFont, 'Segoe UI', 'PingFang SC', 'Hiragino Sans GB', 'Noto Sans CJK SC', 'Microsoft YaHei', sans-serif" font-size="24" fill="#a9b6c9">and the web, calls MCP tools and skills,</text>
+ <text x="582.6666666666666" y="324" font-family="Inter, -apple-system, BlinkMacSystemFont, 'Segoe UI', 'PingFang SC', 'Hiragino Sans GB', 'Noto Sans CJK SC', 'Microsoft YaHei', sans-serif" font-size="24" fill="#a9b6c9">handles files and scripts in a sandbox,</text>
+-<text x="582.6666666666666" y="364" font-family="Inter, -apple-system, BlinkMacSystemFont, 'Segoe UI', 'PingFang SC', 'Hiragino Sans GB', 'Noto Sans CJK SC', 'Microsoft YaHei', sans-serif" font-size="24" fill="#a9b6c9">and remembers preferences you have</text>
+-<text x="582.6666666666666" y="404" font-family="Inter, -apple-system, BlinkMacSystemFont, 'Segoe UI', 'PingFang SC', 'Hiragino Sans GB', 'Noto Sans CJK SC', 'Microsoft YaHei', sans-serif" font-size="24" fill="#a9b6c9">confirmed.</text>
+-<rect x="582.6666666666666" y="470" width="118.8" height="38" rx="7" fill="#161f30" stroke="#685638" stroke-width="1.5"/>
+-<text x="598.6666666666666" y="496" font-family="Inter, -apple-system, BlinkMacSystemFont, 'Segoe UI', 'PingFang SC', 'Hiragino Sans GB', 'Noto Sans CJK SC', 'Microsoft YaHei', sans-serif" font-size="20" fill="#e8c176">Multi-step</text>
+-<rect x="711.4666666666667" y="470" width="133.40000000000003" height="38" rx="7" fill="#161f30" stroke="#685638" stroke-width="1.5"/>
+-<text x="727.4666666666667" y="496" font-family="Inter, -apple-system, BlinkMacSystemFont, 'Segoe UI', 'PingFang SC', 'Hiragino Sans GB', 'Noto Sans CJK SC', 'Microsoft YaHei', sans-serif" font-size="20" fill="#e8c176">Tool calling</text>
+-<rect x="854.8666666666668" y="470" width="78.6" height="38" rx="7" fill="#161f30" stroke="#685638" stroke-width="1.5"/>
+-<text x="870.8666666666668" y="496" font-family="Inter, -apple-system, BlinkMacSystemFont, 'Segoe UI', 'PingFang SC', 'Hiragino Sans GB', 'Noto Sans CJK SC', 'Microsoft YaHei', sans-serif" font-size="20" fill="#e8c176">Skills</text>
+-<rect x="582.6666666666666" y="520" width="104.19999999999999" height="38" rx="7" fill="#161f30" stroke="#685638" stroke-width="1.5"/>
+-<text x="598.6666666666666" y="546" font-family="Inter, -apple-system, BlinkMacSystemFont, 'Segoe UI', 'PingFang SC', 'Hiragino Sans GB', 'Noto Sans CJK SC', 'Microsoft YaHei', sans-serif" font-size="20" fill="#e8c176">Memory</text>
+-<rect x="1086.3333333333333" y="1" width="512.6666666666666" height="602" rx="18" fill="#101a2b" stroke="rgba(190,208,232,.14)" stroke-width="2"/>
++<text x="582.6666666666666" y="364" font-family="Inter, -apple-system, BlinkMacSystemFont, 'Segoe UI', 'PingFang SC', 'Hiragino Sans GB', 'Noto Sans CJK SC', 'Microsoft YaHei', sans-serif" font-size="24" fill="#a9b6c9">operates the browser on your computer,</text>
++<text x="582.6666666666666" y="404" font-family="Inter, -apple-system, BlinkMacSystemFont, 'Segoe UI', 'PingFang SC', 'Hiragino Sans GB', 'Noto Sans CJK SC', 'Microsoft YaHei', sans-serif" font-size="24" fill="#a9b6c9">and remembers preferences you have</text>
++<text x="582.6666666666666" y="444" font-family="Inter, -apple-system, BlinkMacSystemFont, 'Segoe UI', 'PingFang SC', 'Hiragino Sans GB', 'Noto Sans CJK SC', 'Microsoft YaHei', sans-serif" font-size="24" fill="#a9b6c9">confirmed.</text>
++<rect x="582.6666666666666" y="510" width="118.8" height="38" rx="7" fill="#161f30" stroke="#685638" stroke-width="1.5"/>
++<text x="598.6666666666666" y="536" font-family="Inter, -apple-system, BlinkMacSystemFont, 'Segoe UI', 'PingFang SC', 'Hiragino Sans GB', 'Noto Sans CJK SC', 'Microsoft YaHei', sans-serif" font-size="20" fill="#e8c176">Multi-step</text>
++<rect x="711.4666666666667" y="510" width="179.2" height="38" rx="7" fill="#161f30" stroke="#685638" stroke-width="1.5"/>
++<text x="727.4666666666667" y="536" font-family="Inter, -apple-system, BlinkMacSystemFont, 'Segoe UI', 'PingFang SC', 'Hiragino Sans GB', 'Noto Sans CJK SC', 'Microsoft YaHei', sans-serif" font-size="20" fill="#e8c176">Skills &amp; sandbox</text>
++<rect x="582.6666666666666" y="560" width="156.8" height="38" rx="7" fill="#161f30" stroke="#685638" stroke-width="1.5"/>
++<text x="598.6666666666666" y="586" font-family="Inter, -apple-system, BlinkMacSystemFont, 'Segoe UI', 'PingFang SC', 'Hiragino Sans GB', 'Noto Sans CJK SC', 'Microsoft YaHei', sans-serif" font-size="20" fill="#e8c176">Local browser</text>
++<rect x="749.4666666666667" y="560" width="124.4" height="38" rx="7" fill="#161f30" stroke="#685638" stroke-width="1.5"/>
++<text x="765.4666666666667" y="586" font-family="Inter, -apple-system, BlinkMacSystemFont, 'Segoe UI', 'PingFang SC', 'Hiragino Sans GB', 'Noto Sans CJK SC', 'Microsoft YaHei', sans-serif" font-size="20" fill="#e8c176">MCP tools</text>
++<rect x="883.8666666666667" y="560" width="104.19999999999999" height="38" rx="7" fill="#161f30" stroke="#685638" stroke-width="1.5"/>
++<text x="899.8666666666667" y="586" font-family="Inter, -apple-system, BlinkMacSystemFont, 'Segoe UI', 'PingFang SC', 'Hiragino Sans GB', 'Noto Sans CJK SC', 'Microsoft YaHei', sans-serif" font-size="20" fill="#e8c176">Memory</text>
++<rect x="1086.3333333333333" y="1" width="512.6666666666666" height="642" rx="18" fill="#101a2b" stroke="rgba(190,208,232,.14)" stroke-width="2"/>
+ <rect x="1125.3333333333333" y="40" width="56" height="56" rx="12" fill="#1a2436"/>
+ <g transform="translate(1137.3333333333333 52) scale(1.3333333333333333)" fill="none" stroke="#d9a94f" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M12 6C9 3 5 3 2 4v15c4-1 7 0 10 2 3-2 6-3 10-2V4c-3-1-7-1-10 2v15"/><path d="M5 8h3m-3 4h3m8-4h3m-3 4h3"/></g>
+ <text x="1560.0" y="74" text-anchor="end" font-family="'JetBrains Mono', SFMono-Regular, 'SF Mono', Menlo, Consolas, 'Liberation Mono', monospace" font-size="19" letter-spacing="2" fill="#d9a94f">03 / WIKI</text>
+@@ -43,10 +46,10 @@
+ <text x="1125.3333333333333" y="284" font-family="Inter, -apple-system, BlinkMacSystemFont, 'Segoe UI', 'PingFang SC', 'Hiragino Sans GB', 'Noto Sans CJK SC', 'Microsoft YaHei', sans-serif" font-size="24" fill="#a9b6c9">knowledge graph from raw documents,</text>
+ <text x="1125.3333333333333" y="324" font-family="Inter, -apple-system, BlinkMacSystemFont, 'Segoe UI', 'PingFang SC', 'Hiragino Sans GB', 'Noto Sans CJK SC', 'Microsoft YaHei', sans-serif" font-size="24" fill="#a9b6c9">with browsing, editing and version</text>
+ <text x="1125.3333333333333" y="364" font-family="Inter, -apple-system, BlinkMacSystemFont, 'Segoe UI', 'PingFang SC', 'Hiragino Sans GB', 'Noto Sans CJK SC', 'Microsoft YaHei', sans-serif" font-size="24" fill="#a9b6c9">rollback.</text>
+-<rect x="1125.3333333333333" y="470" width="168.20000000000002" height="38" rx="7" fill="#161f30" stroke="#685638" stroke-width="1.5"/>
+-<text x="1141.3333333333333" y="496" font-family="Inter, -apple-system, BlinkMacSystemFont, 'Segoe UI', 'PingFang SC', 'Hiragino Sans GB', 'Noto Sans CJK SC', 'Microsoft YaHei', sans-serif" font-size="20" fill="#e8c176">Auto-organized</text>
+-<rect x="1303.5333333333333" y="470" width="188.39999999999998" height="38" rx="7" fill="#161f30" stroke="#685638" stroke-width="1.5"/>
+-<text x="1319.5333333333333" y="496" font-family="Inter, -apple-system, BlinkMacSystemFont, 'Segoe UI', 'PingFang SC', 'Hiragino Sans GB', 'Noto Sans CJK SC', 'Microsoft YaHei', sans-serif" font-size="20" fill="#e8c176">Knowledge graph</text>
+-<rect x="1125.3333333333333" y="520" width="108.80000000000001" height="38" rx="7" fill="#161f30" stroke="#685638" stroke-width="1.5"/>
+-<text x="1141.3333333333333" y="546" font-family="Inter, -apple-system, BlinkMacSystemFont, 'Segoe UI', 'PingFang SC', 'Hiragino Sans GB', 'Noto Sans CJK SC', 'Microsoft YaHei', sans-serif" font-size="20" fill="#e8c176">Rollback</text>
++<rect x="1125.3333333333333" y="510" width="168.20000000000002" height="38" rx="7" fill="#161f30" stroke="#685638" stroke-width="1.5"/>
++<text x="1141.3333333333333" y="536" font-family="Inter, -apple-system, BlinkMacSystemFont, 'Segoe UI', 'PingFang SC', 'Hiragino Sans GB', 'Noto Sans CJK SC', 'Microsoft YaHei', sans-serif" font-size="20" fill="#e8c176">Auto-organized</text>
++<rect x="1303.5333333333333" y="510" width="188.39999999999998" height="38" rx="7" fill="#161f30" stroke="#685638" stroke-width="1.5"/>
++<text x="1319.5333333333333" y="536" font-family="Inter, -apple-system, BlinkMacSystemFont, 'Segoe UI', 'PingFang SC', 'Hiragino Sans GB', 'Noto Sans CJK SC', 'Microsoft YaHei', sans-serif" font-size="20" fill="#e8c176">Knowledge graph</text>
++<rect x="1125.3333333333333" y="560" width="108.80000000000001" height="38" rx="7" fill="#161f30" stroke="#685638" stroke-width="1.5"/>
++<text x="1141.3333333333333" y="586" font-family="Inter, -apple-system, BlinkMacSystemFont, 'Segoe UI', 'PingFang SC', 'Hiragino Sans GB', 'Noto Sans CJK SC', 'Microsoft YaHei', sans-serif" font-size="20" fill="#e8c176">Rollback</text>
+ </svg>
+\ No newline at end of file
+diff --git a/docs/images/readme/capabilities-en-light.svg b/docs/images/readme/capabilities-en-light.svg
+index a101acb68..6583a8f1e 100644
+--- a/docs/images/readme/capabilities-en-light.svg
++++ b/docs/images/readme/capabilities-en-light.svg
+@@ -1,5 +1,5 @@
+-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1600 604" width="1600" height="604" role="img">
+-<rect x="1.0" y="1" width="512.6666666666666" height="602" rx="18" fill="#ffffff" stroke="rgba(16,31,56,.12)" stroke-width="2"/>
++<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1600 644" width="1600" height="644" role="img">
++<rect x="1.0" y="1" width="512.6666666666666" height="642" rx="18" fill="#ffffff" stroke="rgba(16,31,56,.12)" stroke-width="2"/>
+ <rect x="40.0" y="40" width="56" height="56" rx="12" fill="#f6f1e7"/>
+ <g transform="translate(52.0 52) scale(1.3333333333333333)" fill="none" stroke="#b8863b" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><circle cx="10.5" cy="10.5" r="6.5"/><path d="m16 16 5 5M8 8h5M8 11h3"/></g>
+ <text x="474.66666666666663" y="74" text-anchor="end" font-family="'JetBrains Mono', SFMono-Regular, 'SF Mono', Menlo, Consolas, 'Liberation Mono', monospace" font-size="19" letter-spacing="2" fill="#b8863b">01 / RAG</text>
+@@ -8,13 +8,13 @@
+ <text x="40.0" y="240" font-family="Inter, -apple-system, BlinkMacSystemFont, 'Segoe UI', 'PingFang SC', 'Hiragino Sans GB', 'Noto Sans CJK SC', 'Microsoft YaHei', sans-serif" font-size="24" fill="#40536f">relevant material. Every answer cites its</text>
+ <text x="40.0" y="280" font-family="Inter, -apple-system, BlinkMacSystemFont, 'Segoe UI', 'PingFang SC', 'Hiragino Sans GB', 'Noto Sans CJK SC', 'Microsoft YaHei', sans-serif" font-size="24" fill="#40536f">sources, and you can open the original</text>
+ <text x="40.0" y="320" font-family="Inter, -apple-system, BlinkMacSystemFont, 'Segoe UI', 'PingFang SC', 'Hiragino Sans GB', 'Noto Sans CJK SC', 'Microsoft YaHei', sans-serif" font-size="24" fill="#40536f">to verify.</text>
+-<rect x="40.0" y="470" width="155.60000000000002" height="38" rx="7" fill="#faf6ee" stroke="#dfd1b9" stroke-width="1.5"/>
+-<text x="56.0" y="496" font-family="Inter, -apple-system, BlinkMacSystemFont, 'Segoe UI', 'PingFang SC', 'Hiragino Sans GB', 'Noto Sans CJK SC', 'Microsoft YaHei', sans-serif" font-size="20" fill="#886025">Hybrid search</text>
+-<rect x="205.60000000000002" y="470" width="200.2" height="38" rx="7" fill="#faf6ee" stroke="#dfd1b9" stroke-width="1.5"/>
+-<text x="221.60000000000002" y="496" font-family="Inter, -apple-system, BlinkMacSystemFont, 'Segoe UI', 'PingFang SC', 'Hiragino Sans GB', 'Noto Sans CJK SC', 'Microsoft YaHei', sans-serif" font-size="20" fill="#886025">Multimodal parsing</text>
+-<rect x="40.0" y="520" width="110.0" height="38" rx="7" fill="#faf6ee" stroke="#dfd1b9" stroke-width="1.5"/>
+-<text x="56.0" y="546" font-family="Inter, -apple-system, BlinkMacSystemFont, 'Segoe UI', 'PingFang SC', 'Hiragino Sans GB', 'Noto Sans CJK SC', 'Microsoft YaHei', sans-serif" font-size="20" fill="#886025">Citations</text>
+-<rect x="543.6666666666666" y="1" width="512.6666666666666" height="602" rx="18" fill="#ffffff" stroke="rgba(16,31,56,.12)" stroke-width="2"/>
++<rect x="40.0" y="510" width="155.60000000000002" height="38" rx="7" fill="#faf6ee" stroke="#dfd1b9" stroke-width="1.5"/>
++<text x="56.0" y="536" font-family="Inter, -apple-system, BlinkMacSystemFont, 'Segoe UI', 'PingFang SC', 'Hiragino Sans GB', 'Noto Sans CJK SC', 'Microsoft YaHei', sans-serif" font-size="20" fill="#886025">Hybrid search</text>
++<rect x="205.60000000000002" y="510" width="200.2" height="38" rx="7" fill="#faf6ee" stroke="#dfd1b9" stroke-width="1.5"/>
++<text x="221.60000000000002" y="536" font-family="Inter, -apple-system, BlinkMacSystemFont, 'Segoe UI', 'PingFang SC', 'Hiragino Sans GB', 'Noto Sans CJK SC', 'Microsoft YaHei', sans-serif" font-size="20" fill="#886025">Multimodal parsing</text>
++<rect x="40.0" y="560" width="110.0" height="38" rx="7" fill="#faf6ee" stroke="#dfd1b9" stroke-width="1.5"/>
++<text x="56.0" y="586" font-family="Inter, -apple-system, BlinkMacSystemFont, 'Segoe UI', 'PingFang SC', 'Hiragino Sans GB', 'Noto Sans CJK SC', 'Microsoft YaHei', sans-serif" font-size="20" fill="#886025">Citations</text>
++<rect x="543.6666666666666" y="1" width="512.6666666666666" height="642" rx="18" fill="#ffffff" stroke="rgba(16,31,56,.12)" stroke-width="2"/>
+ <rect x="582.6666666666666" y="40" width="56" height="56" rx="12" fill="#f6f1e7"/>
+ <g transform="translate(594.6666666666666 52) scale(1.3333333333333333)" fill="none" stroke="#b8863b" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><rect x="5" y="7" width="14" height="13" rx="3"/><path d="M12 3v4M2 11v5m20-5v5M9 12v1m6-1v1m-6 4h6"/><circle cx="12" cy="2.5" r=".5"/></g>
+ <text x="1017.3333333333333" y="74" text-anchor="end" font-family="'JetBrains Mono', SFMono-Regular, 'SF Mono', Menlo, Consolas, 'Liberation Mono', monospace" font-size="19" letter-spacing="2" fill="#b8863b">02 / AGENT</text>
+@@ -23,17 +23,20 @@
+ <text x="582.6666666666666" y="244" font-family="Inter, -apple-system, BlinkMacSystemFont, 'Segoe UI', 'PingFang SC', 'Hiragino Sans GB', 'Noto Sans CJK SC', 'Microsoft YaHei', sans-serif" font-size="24" fill="#40536f">The agent searches knowledge bases</text>
+ <text x="582.6666666666666" y="284" font-family="Inter, -apple-system, BlinkMacSystemFont, 'Segoe UI', 'PingFang SC', 'Hiragino Sans GB', 'Noto Sans CJK SC', 'Microsoft YaHei', sans-serif" font-size="24" fill="#40536f">and the web, calls MCP tools and skills,</text>
+ <text x="582.6666666666666" y="324" font-family="Inter, -apple-system, BlinkMacSystemFont, 'Segoe UI', 'PingFang SC', 'Hiragino Sans GB', 'Noto Sans CJK SC', 'Microsoft YaHei', sans-serif" font-size="24" fill="#40536f">handles files and scripts in a sandbox,</text>
+-<text x="582.6666666666666" y="364" font-family="Inter, -apple-system, BlinkMacSystemFont, 'Segoe UI', 'PingFang SC', 'Hiragino Sans GB', 'Noto Sans CJK SC', 'Microsoft YaHei', sans-serif" font-size="24" fill="#40536f">and remembers preferences you have</text>
+-<text x="582.6666666666666" y="404" font-family="Inter, -apple-system, BlinkMacSystemFont, 'Segoe UI', 'PingFang SC', 'Hiragino Sans GB', 'Noto Sans CJK SC', 'Microsoft YaHei', sans-serif" font-size="24" fill="#40536f">confirmed.</text>
+-<rect x="582.6666666666666" y="470" width="118.8" height="38" rx="7" fill="#faf6ee" stroke="#dfd1b9" stroke-width="1.5"/>
+-<text x="598.6666666666666" y="496" font-family="Inter, -apple-system, BlinkMacSystemFont, 'Segoe UI', 'PingFang SC', 'Hiragino Sans GB', 'Noto Sans CJK SC', 'Microsoft YaHei', sans-serif" font-size="20" fill="#886025">Multi-step</text>
+-<rect x="711.4666666666667" y="470" width="133.40000000000003" height="38" rx="7" fill="#faf6ee" stroke="#dfd1b9" stroke-width="1.5"/>
+-<text x="727.4666666666667" y="496" font-family="Inter, -apple-system, BlinkMacSystemFont, 'Segoe UI', 'PingFang SC', 'Hiragino Sans GB', 'Noto Sans CJK SC', 'Microsoft YaHei', sans-serif" font-size="20" fill="#886025">Tool calling</text>
+-<rect x="854.8666666666668" y="470" width="78.6" height="38" rx="7" fill="#faf6ee" stroke="#dfd1b9" stroke-width="1.5"/>
+-<text x="870.8666666666668" y="496" font-family="Inter, -apple-system, BlinkMacSystemFont, 'Segoe UI', 'PingFang SC', 'Hiragino Sans GB', 'Noto Sans CJK SC', 'Microsoft YaHei', sans-serif" font-size="20" fill="#886025">Skills</text>
+-<rect x="582.6666666666666" y="520" width="104.19999999999999" height="38" rx="7" fill="#faf6ee" stroke="#dfd1b9" stroke-width="1.5"/>
+-<text x="598.6666666666666" y="546" font-family="Inter, -apple-system, BlinkMacSystemFont, 'Segoe UI', 'PingFang SC', 'Hiragino Sans GB', 'Noto Sans CJK SC', 'Microsoft YaHei', sans-serif" font-size="20" fill="#886025">Memory</text>
+-<rect x="1086.3333333333333" y="1" width="512.6666666666666" height="602" rx="18" fill="#ffffff" stroke="rgba(16,31,56,.12)" stroke-width="2"/>
++<text x="582.6666666666666" y="364" font-family="Inter, -apple-system, BlinkMacSystemFont, 'Segoe UI', 'PingFang SC', 'Hiragino Sans GB', 'Noto Sans CJK SC', 'Microsoft YaHei', sans-serif" font-size="24" fill="#40536f">operates the browser on your computer,</text>
++<text x="582.6666666666666" y="404" font-family="Inter, -apple-system, BlinkMacSystemFont, 'Segoe UI', 'PingFang SC', 'Hiragino Sans GB', 'Noto Sans CJK SC', 'Microsoft YaHei', sans-serif" font-size="24" fill="#40536f">and remembers preferences you have</text>
++<text x="582.6666666666666" y="444" font-family="Inter, -apple-system, BlinkMacSystemFont, 'Segoe UI', 'PingFang SC', 'Hiragino Sans GB', 'Noto Sans CJK SC', 'Microsoft YaHei', sans-serif" font-size="24" fill="#40536f">confirmed.</text>
++<rect x="582.6666666666666" y="510" width="118.8" height="38" rx="7" fill="#faf6ee" stroke="#dfd1b9" stroke-width="1.5"/>
++<text x="598.6666666666666" y="536" font-family="Inter, -apple-system, BlinkMacSystemFont, 'Segoe UI', 'PingFang SC', 'Hiragino Sans GB', 'Noto Sans CJK SC', 'Microsoft YaHei', sans-serif" font-size="20" fill="#886025">Multi-step</text>
++<rect x="711.4666666666667" y="510" width="179.2" height="38" rx="7" fill="#faf6ee" stroke="#dfd1b9" stroke-width="1.5"/>
++<text x="727.4666666666667" y="536" font-family="Inter, -apple-system, BlinkMacSystemFont, 'Segoe UI', 'PingFang SC', 'Hiragino Sans GB', 'Noto Sans CJK SC', 'Microsoft YaHei', sans-serif" font-size="20" fill="#886025">Skills &amp; sandbox</text>
++<rect x="582.6666666666666" y="560" width="156.8" height="38" rx="7" fill="#faf6ee" stroke="#dfd1b9" stroke-width="1.5"/>
++<text x="598.6666666666666" y="586" font-family="Inter, -apple-system, BlinkMacSystemFont, 'Segoe UI', 'PingFang SC', 'Hiragino Sans GB', 'Noto Sans CJK SC', 'Microsoft YaHei', sans-serif" font-size="20" fill="#886025">Local browser</text>
++<rect x="749.4666666666667" y="560" width="124.4" height="38" rx="7" fill="#faf6ee" stroke="#dfd1b9" stroke-width="1.5"/>
++<text x="765.4666666666667" y="586" font-family="Inter, -apple-system, BlinkMacSystemFont, 'Segoe UI', 'PingFang SC', 'Hiragino Sans GB', 'Noto Sans CJK SC', 'Microsoft YaHei', sans-serif" font-size="20" fill="#886025">MCP tools</text>
++<rect x="883.8666666666667" y="560" width="104.19999999999999" height="38" rx="7" fill="#faf6ee" stroke="#dfd1b9" stroke-width="1.5"/>
++<text x="899.8666666666667" y="586" font-family="Inter, -apple-system, BlinkMacSystemFont, 'Segoe UI', 'PingFang SC', 'Hiragino Sans GB', 'Noto Sans CJK SC', 'Microsoft YaHei', sans-serif" font-size="20" fill="#886025">Memory</text>
++<rect x="1086.3333333333333" y="1" width="512.6666666666666" height="642" rx="18" fill="#ffffff" stroke="rgba(16,31,56,.12)" stroke-width="2"/>
+ <rect x="1125.3333333333333" y="40" width="56" height="56" rx="12" fill="#f6f1e7"/>
+ <g transform="translate(1137.3333333333333 52) scale(1.3333333333333333)" fill="none" stroke="#b8863b" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M12 6C9 3 5 3 2 4v15c4-1 7 0 10 2 3-2 6-3 10-2V4c-3-1-7-1-10 2v15"/><path d="M5 8h3m-3 4h3m8-4h3m-3 4h3"/></g>
+ <text x="1560.0" y="74" text-anchor="end" font-family="'JetBrains Mono', SFMono-Regular, 'SF Mono', Menlo, Consolas, 'Liberation Mono', monospace" font-size="19" letter-spacing="2" fill="#b8863b">03 / WIKI</text>
+@@ -43,10 +46,10 @@
+ <text x="1125.3333333333333" y="284" font-family="Inter, -apple-system, BlinkMacSystemFont, 'Segoe UI', 'PingFang SC', 'Hiragino Sans GB', 'Noto Sans CJK SC', 'Microsoft YaHei', sans-serif" font-size="24" fill="#40536f">knowledge graph from raw documents,</text>
+ <text x="1125.3333333333333" y="324" font-family="Inter, -apple-system, BlinkMacSystemFont, 'Segoe UI', 'PingFang SC', 'Hiragino Sans GB', 'Noto Sans CJK SC', 'Microsoft YaHei', sans-serif" font-size="24" fill="#40536f">with browsing, editing and version</text>
+ <text x="1125.3333333333333" y="364" font-family="Inter, -apple-system, BlinkMacSystemFont, 'Segoe UI', 'PingFang SC', 'Hiragino Sans GB', 'Noto Sans CJK SC', 'Microsoft YaHei', sans-serif" font-size="24" fill="#40536f">rollback.</text>
+-<rect x="1125.3333333333333" y="470" width="168.20000000000002" height="38" rx="7" fill="#faf6ee" stroke="#dfd1b9" stroke-width="1.5"/>
+-<text x="1141.3333333333333" y="496" font-family="Inter, -apple-system, BlinkMacSystemFont, 'Segoe UI', 'PingFang SC', 'Hiragino Sans GB', 'Noto Sans CJK SC', 'Microsoft YaHei', sans-serif" font-size="20" fill="#886025">Auto-organized</text>
+-<rect x="1303.5333333333333" y="470" width="188.39999999999998" height="38" rx="7" fill="#faf6ee" stroke="#dfd1b9" stroke-width="1.5"/>
+-<text x="1319.5333333333333" y="496" font-family="Inter, -apple-system, BlinkMacSystemFont, 'Segoe UI', 'PingFang SC', 'Hiragino Sans GB', 'Noto Sans CJK SC', 'Microsoft YaHei', sans-serif" font-size="20" fill="#886025">Knowledge graph</text>
+-<rect x="1125.3333333333333" y="520" width="108.80000000000001" height="38" rx="7" fill="#faf6ee" stroke="#dfd1b9" stroke-width="1.5"/>
+-<text x="1141.3333333333333" y="546" font-family="Inter, -apple-system, BlinkMacSystemFont, 'Segoe UI', 'PingFang SC', 'Hiragino Sans GB', 'Noto Sans CJK SC', 'Microsoft YaHei', sans-serif" font-size="20" fill="#886025">Rollback</text>
++<rect x="1125.3333333333333" y="510" width="168.20000000000002" height="38" rx="7" fill="#faf6ee" stroke="#dfd1b9" stroke-width="1.5"/>
++<text x="1141.3333333333333" y="536" font-family="Inter, -apple-system, BlinkMacSystemFont, 'Segoe UI', 'PingFang SC', 'Hiragino Sans GB', 'Noto Sans CJK SC', 'Microsoft YaHei', sans-serif" font-size="20" fill="#886025">Auto-organized</text>
++<rect x="1303.5333333333333" y="510" width="188.39999999999998" height="38" rx="7" fill="#faf6ee" stroke="#dfd1b9" stroke-width="1.5"/>
++<text x="1319.5333333333333" y="536" font-family="Inter, -apple-system, BlinkMacSystemFont, 'Segoe UI', 'PingFang SC', 'Hiragino Sans GB', 'Noto Sans CJK SC', 'Microsoft YaHei', sans-serif" font-size="20" fill="#886025">Knowledge graph</text>
++<rect x="1125.3333333333333" y="560" width="108.80000000000001" height="38" rx="7" fill="#faf6ee" stroke="#dfd1b9" stroke-width="1.5"/>
++<text x="1141.3333333333333" y="586" font-family="Inter, -apple-system, BlinkMacSystemFont, 'Segoe UI', 'PingFang SC', 'Hiragino Sans GB', 'Noto Sans CJK SC', 'Microsoft YaHei', sans-serif" font-size="20" fill="#886025">Rollback</text>
+ </svg>
+\ No newline at end of file
+diff --git a/docs/images/readme/capabilities-ja-dark.svg b/docs/images/readme/capabilities-ja-dark.svg
+index 0a6c7d0a0..5c79e3b6d 100644
+--- a/docs/images/readme/capabilities-ja-dark.svg
++++ b/docs/images/readme/capabilities-ja-dark.svg
+@@ -1,5 +1,5 @@
+-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1600 600" width="1600" height="600" role="img">
+-<rect x="1.0" y="1" width="512.6666666666666" height="598" rx="18" fill="#101a2b" stroke="rgba(190,208,232,.14)" stroke-width="2"/>
++<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1600 650" width="1600" height="650" role="img">
++<rect x="1.0" y="1" width="512.6666666666666" height="648" rx="18" fill="#101a2b" stroke="rgba(190,208,232,.14)" stroke-width="2"/>
+ <rect x="40.0" y="40" width="56" height="56" rx="12" fill="#1a2436"/>
+ <g transform="translate(52.0 52) scale(1.3333333333333333)" fill="none" stroke="#d9a94f" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><circle cx="10.5" cy="10.5" r="6.5"/><path d="m16 16 5 5M8 8h5M8 11h3"/></g>
+ <text x="474.66666666666663" y="74" text-anchor="end" font-family="'JetBrains Mono', SFMono-Regular, 'SF Mono', Menlo, Consolas, 'Liberation Mono', monospace" font-size="19" letter-spacing="2" fill="#d9a94f">01 / RAG</text>
+@@ -14,26 +14,28 @@
+ <text x="258.0" y="492" font-family="Inter, -apple-system, BlinkMacSystemFont, 'Segoe UI', 'Hiragino Sans', 'Hiragino Kaku Gothic ProN', 'Yu Gothic', Meiryo, 'Noto Sans CJK JP', sans-serif" font-size="20" fill="#e8c176">マルチモーダル解析</text>
+ <rect x="40.0" y="516" width="112.0" height="38" rx="7" fill="#161f30" stroke="#685638" stroke-width="1.5"/>
+ <text x="56.0" y="542" font-family="Inter, -apple-system, BlinkMacSystemFont, 'Segoe UI', 'Hiragino Sans', 'Hiragino Kaku Gothic ProN', 'Yu Gothic', Meiryo, 'Noto Sans CJK JP', sans-serif" font-size="20" fill="#e8c176">原文引用</text>
+-<rect x="543.6666666666666" y="1" width="512.6666666666666" height="598" rx="18" fill="#101a2b" stroke="rgba(190,208,232,.14)" stroke-width="2"/>
++<rect x="543.6666666666666" y="1" width="512.6666666666666" height="648" rx="18" fill="#101a2b" stroke="rgba(190,208,232,.14)" stroke-width="2"/>
+ <rect x="582.6666666666666" y="40" width="56" height="56" rx="12" fill="#1a2436"/>
+ <g transform="translate(594.6666666666666 52) scale(1.3333333333333333)" fill="none" stroke="#d9a94f" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><rect x="5" y="7" width="14" height="13" rx="3"/><path d="M12 3v4M2 11v5m20-5v5M9 12v1m6-1v1m-6 4h6"/><circle cx="12" cy="2.5" r=".5"/></g>
+ <text x="1017.3333333333333" y="74" text-anchor="end" font-family="'JetBrains Mono', SFMono-Regular, 'SF Mono', Menlo, Consolas, 'Liberation Mono', monospace" font-size="19" letter-spacing="2" fill="#d9a94f">02 / AGENT</text>
+ <text x="582.6666666666666" y="152" font-family="Inter, -apple-system, BlinkMacSystemFont, 'Segoe UI', 'Hiragino Sans', 'Hiragino Kaku Gothic ProN', 'Yu Gothic', Meiryo, 'Noto Sans CJK JP', sans-serif" font-size="33" font-weight="600" fill="#e6ecf5">知識とツールでタスクを完了</text>
+-<text x="582.6666666666666" y="200" font-family="Inter, -apple-system, BlinkMacSystemFont, 'Segoe UI', 'Hiragino Sans', 'Hiragino Kaku Gothic ProN', 'Yu Gothic', Meiryo, 'Noto Sans CJK JP', sans-serif" font-size="24" fill="#a9b6c9">エージェントがタスクに応じてナレッジ</text>
+-<text x="582.6666666666666" y="240" font-family="Inter, -apple-system, BlinkMacSystemFont, 'Segoe UI', 'Hiragino Sans', 'Hiragino Kaku Gothic ProN', 'Yu Gothic', Meiryo, 'Noto Sans CJK JP', sans-serif" font-size="24" fill="#a9b6c9">ベースや Web を検索し、MCP ツール</text>
+-<text x="582.6666666666666" y="280" font-family="Inter, -apple-system, BlinkMacSystemFont, 'Segoe UI', 'Hiragino Sans', 'Hiragino Kaku Gothic ProN', 'Yu Gothic', Meiryo, 'Noto Sans CJK JP', sans-serif" font-size="24" fill="#a9b6c9">やスキルを呼び出し、サンドボックスで</text>
+-<text x="582.6666666666666" y="320" font-family="Inter, -apple-system, BlinkMacSystemFont, 'Segoe UI', 'Hiragino Sans', 'Hiragino Kaku Gothic ProN', 'Yu Gothic', Meiryo, 'Noto Sans CJK JP', sans-serif" font-size="24" fill="#a9b6c9">ファイル処理やスクリプト実行を行いま</text>
+-<text x="582.6666666666666" y="360" font-family="Inter, -apple-system, BlinkMacSystemFont, 'Segoe UI', 'Hiragino Sans', 'Hiragino Kaku Gothic ProN', 'Yu Gothic', Meiryo, 'Noto Sans CJK JP', sans-serif" font-size="24" fill="#a9b6c9">す。確認済みの好みはセッションをまた</text>
+-<text x="582.6666666666666" y="400" font-family="Inter, -apple-system, BlinkMacSystemFont, 'Segoe UI', 'Hiragino Sans', 'Hiragino Kaku Gothic ProN', 'Yu Gothic', Meiryo, 'Noto Sans CJK JP', sans-serif" font-size="24" fill="#a9b6c9">いで記憶します。</text>
++<text x="582.6666666666666" y="200" font-family="Inter, -apple-system, BlinkMacSystemFont, 'Segoe UI', 'Hiragino Sans', 'Hiragino Kaku Gothic ProN', 'Yu Gothic', Meiryo, 'Noto Sans CJK JP', sans-serif" font-size="24" fill="#a9b6c9">エージェントがナレッジベースや Web</text>
++<text x="582.6666666666666" y="240" font-family="Inter, -apple-system, BlinkMacSystemFont, 'Segoe UI', 'Hiragino Sans', 'Hiragino Kaku Gothic ProN', 'Yu Gothic', Meiryo, 'Noto Sans CJK JP', sans-serif" font-size="24" fill="#a9b6c9">を検索し、MCP ツールやスキルを呼び</text>
++<text x="582.6666666666666" y="280" font-family="Inter, -apple-system, BlinkMacSystemFont, 'Segoe UI', 'Hiragino Sans', 'Hiragino Kaku Gothic ProN', 'Yu Gothic', Meiryo, 'Noto Sans CJK JP', sans-serif" font-size="24" fill="#a9b6c9">出し、サンドボックスでファイル処理や</text>
++<text x="582.6666666666666" y="320" font-family="Inter, -apple-system, BlinkMacSystemFont, 'Segoe UI', 'Hiragino Sans', 'Hiragino Kaku Gothic ProN', 'Yu Gothic', Meiryo, 'Noto Sans CJK JP', sans-serif" font-size="24" fill="#a9b6c9">スクリプト実行を行い、お使いのパソコ</text>
++<text x="582.6666666666666" y="360" font-family="Inter, -apple-system, BlinkMacSystemFont, 'Segoe UI', 'Hiragino Sans', 'Hiragino Kaku Gothic ProN', 'Yu Gothic', Meiryo, 'Noto Sans CJK JP', sans-serif" font-size="24" fill="#a9b6c9">ンのブラウザも操作します。確認済みの</text>
++<text x="582.6666666666666" y="400" font-family="Inter, -apple-system, BlinkMacSystemFont, 'Segoe UI', 'Hiragino Sans', 'Hiragino Kaku Gothic ProN', 'Yu Gothic', Meiryo, 'Noto Sans CJK JP', sans-serif" font-size="24" fill="#a9b6c9">好みはセッションをまたいで記憶します。</text>
+ <rect x="582.6666666666666" y="466" width="212.0" height="38" rx="7" fill="#161f30" stroke="#685638" stroke-width="1.5"/>
+ <text x="598.6666666666666" y="492" font-family="Inter, -apple-system, BlinkMacSystemFont, 'Segoe UI', 'Hiragino Sans', 'Hiragino Kaku Gothic ProN', 'Yu Gothic', Meiryo, 'Noto Sans CJK JP', sans-serif" font-size="20" fill="#e8c176">マルチステップ推論</text>
+ <rect x="804.6666666666666" y="466" width="172.0" height="38" rx="7" fill="#161f30" stroke="#685638" stroke-width="1.5"/>
+-<text x="820.6666666666666" y="492" font-family="Inter, -apple-system, BlinkMacSystemFont, 'Segoe UI', 'Hiragino Sans', 'Hiragino Kaku Gothic ProN', 'Yu Gothic', Meiryo, 'Noto Sans CJK JP', sans-serif" font-size="20" fill="#e8c176">ツール呼び出し</text>
+-<rect x="582.6666666666666" y="516" width="132.0" height="38" rx="7" fill="#161f30" stroke="#685638" stroke-width="1.5"/>
+-<text x="598.6666666666666" y="542" font-family="Inter, -apple-system, BlinkMacSystemFont, 'Segoe UI', 'Hiragino Sans', 'Hiragino Kaku Gothic ProN', 'Yu Gothic', Meiryo, 'Noto Sans CJK JP', sans-serif" font-size="20" fill="#e8c176">スキル実行</text>
+-<rect x="724.6666666666666" y="516" width="132.0" height="38" rx="7" fill="#161f30" stroke="#685638" stroke-width="1.5"/>
+-<text x="740.6666666666666" y="542" font-family="Inter, -apple-system, BlinkMacSystemFont, 'Segoe UI', 'Hiragino Sans', 'Hiragino Kaku Gothic ProN', 'Yu Gothic', Meiryo, 'Noto Sans CJK JP', sans-serif" font-size="20" fill="#e8c176">長期メモリ</text>
+-<rect x="1086.3333333333333" y="1" width="512.6666666666666" height="598" rx="18" fill="#101a2b" stroke="rgba(190,208,232,.14)" stroke-width="2"/>
++<text x="820.6666666666666" y="492" font-family="Inter, -apple-system, BlinkMacSystemFont, 'Segoe UI', 'Hiragino Sans', 'Hiragino Kaku Gothic ProN', 'Yu Gothic', Meiryo, 'Noto Sans CJK JP', sans-serif" font-size="20" fill="#e8c176">サンドボックス</text>
++<rect x="582.6666666666666" y="516" width="192.0" height="38" rx="7" fill="#161f30" stroke="#685638" stroke-width="1.5"/>
++<text x="598.6666666666666" y="542" font-family="Inter, -apple-system, BlinkMacSystemFont, 'Segoe UI', 'Hiragino Sans', 'Hiragino Kaku Gothic ProN', 'Yu Gothic', Meiryo, 'Noto Sans CJK JP', sans-serif" font-size="20" fill="#e8c176">ローカルブラウザ</text>
++<rect x="784.6666666666666" y="516" width="142.0" height="38" rx="7" fill="#161f30" stroke="#685638" stroke-width="1.5"/>
++<text x="800.6666666666666" y="542" font-family="Inter, -apple-system, BlinkMacSystemFont, 'Segoe UI', 'Hiragino Sans', 'Hiragino Kaku Gothic ProN', 'Yu Gothic', Meiryo, 'Noto Sans CJK JP', sans-serif" font-size="20" fill="#e8c176">MCP ツール</text>
++<rect x="582.6666666666666" y="566" width="132.0" height="38" rx="7" fill="#161f30" stroke="#685638" stroke-width="1.5"/>
++<text x="598.6666666666666" y="592" font-family="Inter, -apple-system, BlinkMacSystemFont, 'Segoe UI', 'Hiragino Sans', 'Hiragino Kaku Gothic ProN', 'Yu Gothic', Meiryo, 'Noto Sans CJK JP', sans-serif" font-size="20" fill="#e8c176">長期メモリ</text>
++<rect x="1086.3333333333333" y="1" width="512.6666666666666" height="648" rx="18" fill="#101a2b" stroke="rgba(190,208,232,.14)" stroke-width="2"/>
+ <rect x="1125.3333333333333" y="40" width="56" height="56" rx="12" fill="#1a2436"/>
+ <g transform="translate(1137.3333333333333 52) scale(1.3333333333333333)" fill="none" stroke="#d9a94f" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M12 6C9 3 5 3 2 4v15c4-1 7 0 10 2 3-2 6-3 10-2V4c-3-1-7-1-10 2v15"/><path d="M5 8h3m-3 4h3m8-4h3m-3 4h3"/></g>
+ <text x="1560.0" y="74" text-anchor="end" font-family="'JetBrains Mono', SFMono-Regular, 'SF Mono', Menlo, Consolas, 'Liberation Mono', monospace" font-size="19" letter-spacing="2" fill="#d9a94f">03 / WIKI</text>
+diff --git a/docs/images/readme/capabilities-ja-light.svg b/docs/images/readme/capabilities-ja-light.svg
+index 139a4bdaf..26ee06367 100644
+--- a/docs/images/readme/capabilities-ja-light.svg
++++ b/docs/images/readme/capabilities-ja-light.svg
+@@ -1,5 +1,5 @@
+-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1600 600" width="1600" height="600" role="img">
+-<rect x="1.0" y="1" width="512.6666666666666" height="598" rx="18" fill="#ffffff" stroke="rgba(16,31,56,.12)" stroke-width="2"/>
++<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1600 650" width="1600" height="650" role="img">
++<rect x="1.0" y="1" width="512.6666666666666" height="648" rx="18" fill="#ffffff" stroke="rgba(16,31,56,.12)" stroke-width="2"/>
+ <rect x="40.0" y="40" width="56" height="56" rx="12" fill="#f6f1e7"/>
+ <g transform="translate(52.0 52) scale(1.3333333333333333)" fill="none" stroke="#b8863b" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><circle cx="10.5" cy="10.5" r="6.5"/><path d="m16 16 5 5M8 8h5M8 11h3"/></g>
+ <text x="474.66666666666663" y="74" text-anchor="end" font-family="'JetBrains Mono', SFMono-Regular, 'SF Mono', Menlo, Consolas, 'Liberation Mono', monospace" font-size="19" letter-spacing="2" fill="#b8863b">01 / RAG</text>
+@@ -14,26 +14,28 @@
+ <text x="258.0" y="492" font-family="Inter, -apple-system, BlinkMacSystemFont, 'Segoe UI', 'Hiragino Sans', 'Hiragino Kaku Gothic ProN', 'Yu Gothic', Meiryo, 'Noto Sans CJK JP', sans-serif" font-size="20" fill="#886025">マルチモーダル解析</text>
+ <rect x="40.0" y="516" width="112.0" height="38" rx="7" fill="#faf6ee" stroke="#dfd1b9" stroke-width="1.5"/>
+ <text x="56.0" y="542" font-family="Inter, -apple-system, BlinkMacSystemFont, 'Segoe UI', 'Hiragino Sans', 'Hiragino Kaku Gothic ProN', 'Yu Gothic', Meiryo, 'Noto Sans CJK JP', sans-serif" font-size="20" fill="#886025">原文引用</text>
+-<rect x="543.6666666666666" y="1" width="512.6666666666666" height="598" rx="18" fill="#ffffff" stroke="rgba(16,31,56,.12)" stroke-width="2"/>
++<rect x="543.6666666666666" y="1" width="512.6666666666666" height="648" rx="18" fill="#ffffff" stroke="rgba(16,31,56,.12)" stroke-width="2"/>
+ <rect x="582.6666666666666" y="40" width="56" height="56" rx="12" fill="#f6f1e7"/>
+ <g transform="translate(594.6666666666666 52) scale(1.3333333333333333)" fill="none" stroke="#b8863b" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><rect x="5" y="7" width="14" height="13" rx="3"/><path d="M12 3v4M2 11v5m20-5v5M9 12v1m6-1v1m-6 4h6"/><circle cx="12" cy="2.5" r=".5"/></g>
+ <text x="1017.3333333333333" y="74" text-anchor="end" font-family="'JetBrains Mono', SFMono-Regular, 'SF Mono', Menlo, Consolas, 'Liberation Mono', monospace" font-size="19" letter-spacing="2" fill="#b8863b">02 / AGENT</text>
+ <text x="582.6666666666666" y="152" font-family="Inter, -apple-system, BlinkMacSystemFont, 'Segoe UI', 'Hiragino Sans', 'Hiragino Kaku Gothic ProN', 'Yu Gothic', Meiryo, 'Noto Sans CJK JP', sans-serif" font-size="33" font-weight="600" fill="#101f38">知識とツールでタスクを完了</text>
+-<text x="582.6666666666666" y="200" font-family="Inter, -apple-system, BlinkMacSystemFont, 'Segoe UI', 'Hiragino Sans', 'Hiragino Kaku Gothic ProN', 'Yu Gothic', Meiryo, 'Noto Sans CJK JP', sans-serif" font-size="24" fill="#40536f">エージェントがタスクに応じてナレッジ</text>
+-<text x="582.6666666666666" y="240" font-family="Inter, -apple-system, BlinkMacSystemFont, 'Segoe UI', 'Hiragino Sans', 'Hiragino Kaku Gothic ProN', 'Yu Gothic', Meiryo, 'Noto Sans CJK JP', sans-serif" font-size="24" fill="#40536f">ベースや Web を検索し、MCP ツール</text>
+-<text x="582.6666666666666" y="280" font-family="Inter, -apple-system, BlinkMacSystemFont, 'Segoe UI', 'Hiragino Sans', 'Hiragino Kaku Gothic ProN', 'Yu Gothic', Meiryo, 'Noto Sans CJK JP', sans-serif" font-size="24" fill="#40536f">やスキルを呼び出し、サンドボックスで</text>
+-<text x="582.6666666666666" y="320" font-family="Inter, -apple-system, BlinkMacSystemFont, 'Segoe UI', 'Hiragino Sans', 'Hiragino Kaku Gothic ProN', 'Yu Gothic', Meiryo, 'Noto Sans CJK JP', sans-serif" font-size="24" fill="#40536f">ファイル処理やスクリプト実行を行いま</text>
+-<text x="582.6666666666666" y="360" font-family="Inter, -apple-system, BlinkMacSystemFont, 'Segoe UI', 'Hiragino Sans', 'Hiragino Kaku Gothic ProN', 'Yu Gothic', Meiryo, 'Noto Sans CJK JP', sans-serif" font-size="24" fill="#40536f">す。確認済みの好みはセッションをまた</text>
+-<text x="582.6666666666666" y="400" font-family="Inter, -apple-system, BlinkMacSystemFont, 'Segoe UI', 'Hiragino Sans', 'Hiragino Kaku Gothic ProN', 'Yu Gothic', Meiryo, 'Noto Sans CJK JP', sans-serif" font-size="24" fill="#40536f">いで記憶します。</text>
++<text x="582.6666666666666" y="200" font-family="Inter, -apple-system, BlinkMacSystemFont, 'Segoe UI', 'Hiragino Sans', 'Hiragino Kaku Gothic ProN', 'Yu Gothic', Meiryo, 'Noto Sans CJK JP', sans-serif" font-size="24" fill="#40536f">エージェントがナレッジベースや Web</text>
++<text x="582.6666666666666" y="240" font-family="Inter, -apple-system, BlinkMacSystemFont, 'Segoe UI', 'Hiragino Sans', 'Hiragino Kaku Gothic ProN', 'Yu Gothic', Meiryo, 'Noto Sans CJK JP', sans-serif" font-size="24" fill="#40536f">を検索し、MCP ツールやスキルを呼び</text>
++<text x="582.6666666666666" y="280" font-family="Inter, -apple-system, BlinkMacSystemFont, 'Segoe UI', 'Hiragino Sans', 'Hiragino Kaku Gothic ProN', 'Yu Gothic', Meiryo, 'Noto Sans CJK JP', sans-serif" font-size="24" fill="#40536f">出し、サンドボックスでファイル処理や</text>
++<text x="582.6666666666666" y="320" font-family="Inter, -apple-system, BlinkMacSystemFont, 'Segoe UI', 'Hiragino Sans', 'Hiragino Kaku Gothic ProN', 'Yu Gothic', Meiryo, 'Noto Sans CJK JP', sans-serif" font-size="24" fill="#40536f">スクリプト実行を行い、お使いのパソコ</text>
++<text x="582.6666666666666" y="360" font-family="Inter, -apple-system, BlinkMacSystemFont, 'Segoe UI', 'Hiragino Sans', 'Hiragino Kaku Gothic ProN', 'Yu Gothic', Meiryo, 'Noto Sans CJK JP', sans-serif" font-size="24" fill="#40536f">ンのブラウザも操作します。確認済みの</text>
++<text x="582.6666666666666" y="400" font-family="Inter, -apple-system, BlinkMacSystemFont, 'Segoe UI', 'Hiragino Sans', 'Hiragino Kaku Gothic ProN', 'Yu Gothic', Meiryo, 'Noto Sans CJK JP', sans-serif" font-size="24" fill="#40536f">好みはセッションをまたいで記憶します。</text>
+ <rect x="582.6666666666666" y="466" width="212.0" height="38" rx="7" fill="#faf6ee" stroke="#dfd1b9" stroke-width="1.5"/>
+ <text x="598.6666666666666" y="492" font-family="Inter, -apple-system, BlinkMacSystemFont, 'Segoe UI', 'Hiragino Sans', 'Hiragino Kaku Gothic ProN', 'Yu Gothic', Meiryo, 'Noto Sans CJK JP', sans-serif" font-size="20" fill="#886025">マルチステップ推論</text>
+ <rect x="804.6666666666666" y="466" width="172.0" height="38" rx="7" fill="#faf6ee" stroke="#dfd1b9" stroke-width="1.5"/>
+-<text x="820.6666666666666" y="492" font-family="Inter, -apple-system, BlinkMacSystemFont, 'Segoe UI', 'Hiragino Sans', 'Hiragino Kaku Gothic ProN', 'Yu Gothic', Meiryo, 'Noto Sans CJK JP', sans-serif" font-size="20" fill="#886025">ツール呼び出し</text>
+-<rect x="582.6666666666666" y="516" width="132.0" height="38" rx="7" fill="#faf6ee" stroke="#dfd1b9" stroke-width="1.5"/>
+-<text x="598.6666666666666" y="542" font-family="Inter, -apple-system, BlinkMacSystemFont, 'Segoe UI', 'Hiragino Sans', 'Hiragino Kaku Gothic ProN', 'Yu Gothic', Meiryo, 'Noto Sans CJK JP', sans-serif" font-size="20" fill="#886025">スキル実行</text>
+-<rect x="724.6666666666666" y="516" width="132.0" height="38" rx="7" fill="#faf6ee" stroke="#dfd1b9" stroke-width="1.5"/>
+-<text x="740.6666666666666" y="542" font-family="Inter, -apple-system, BlinkMacSystemFont, 'Segoe UI', 'Hiragino Sans', 'Hiragino Kaku Gothic ProN', 'Yu Gothic', Meiryo, 'Noto Sans CJK JP', sans-serif" font-size="20" fill="#886025">長期メモリ</text>
+-<rect x="1086.3333333333333" y="1" width="512.6666666666666" height="598" rx="18" fill="#ffffff" stroke="rgba(16,31,56,.12)" stroke-width="2"/>
++<text x="820.6666666666666" y="492" font-family="Inter, -apple-system, BlinkMacSystemFont, 'Segoe UI', 'Hiragino Sans', 'Hiragino Kaku Gothic ProN', 'Yu Gothic', Meiryo, 'Noto Sans CJK JP', sans-serif" font-size="20" fill="#886025">サンドボックス</text>
++<rect x="582.6666666666666" y="516" width="192.0" height="38" rx="7" fill="#faf6ee" stroke="#dfd1b9" stroke-width="1.5"/>
++<text x="598.6666666666666" y="542" font-family="Inter, -apple-system, BlinkMacSystemFont, 'Segoe UI', 'Hiragino Sans', 'Hiragino Kaku Gothic ProN', 'Yu Gothic', Meiryo, 'Noto Sans CJK JP', sans-serif" font-size="20" fill="#886025">ローカルブラウザ</text>
++<rect x="784.6666666666666" y="516" width="142.0" height="38" rx="7" fill="#faf6ee" stroke="#dfd1b9" stroke-width="1.5"/>
++<text x="800.6666666666666" y="542" font-family="Inter, -apple-system, BlinkMacSystemFont, 'Segoe UI', 'Hiragino Sans', 'Hiragino Kaku Gothic ProN', 'Yu Gothic', Meiryo, 'Noto Sans CJK JP', sans-serif" font-size="20" fill="#886025">MCP ツール</text>
++<rect x="582.6666666666666" y="566" width="132.0" height="38" rx="7" fill="#faf6ee" stroke="#dfd1b9" stroke-width="1.5"/>
++<text x="598.6666666666666" y="592" font-family="Inter, -apple-system, BlinkMacSystemFont, 'Segoe UI', 'Hiragino Sans', 'Hiragino Kaku Gothic ProN', 'Yu Gothic', Meiryo, 'Noto Sans CJK JP', sans-serif" font-size="20" fill="#886025">長期メモリ</text>
++<rect x="1086.3333333333333" y="1" width="512.6666666666666" height="648" rx="18" fill="#ffffff" stroke="rgba(16,31,56,.12)" stroke-width="2"/>
+ <rect x="1125.3333333333333" y="40" width="56" height="56" rx="12" fill="#f6f1e7"/>
+ <g transform="translate(1137.3333333333333 52) scale(1.3333333333333333)" fill="none" stroke="#b8863b" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M12 6C9 3 5 3 2 4v15c4-1 7 0 10 2 3-2 6-3 10-2V4c-3-1-7-1-10 2v15"/><path d="M5 8h3m-3 4h3m8-4h3m-3 4h3"/></g>
+ <text x="1560.0" y="74" text-anchor="end" font-family="'JetBrains Mono', SFMono-Regular, 'SF Mono', Menlo, Consolas, 'Liberation Mono', monospace" font-size="19" letter-spacing="2" fill="#b8863b">03 / WIKI</text>
+diff --git a/docs/images/readme/capabilities-ko-dark.svg b/docs/images/readme/capabilities-ko-dark.svg
+index 2a25fa41e..5e7c68c28 100644
+--- a/docs/images/readme/capabilities-ko-dark.svg
++++ b/docs/images/readme/capabilities-ko-dark.svg
+@@ -1,5 +1,5 @@
+-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1600 560" width="1600" height="560" role="img">
+-<rect x="1.0" y="1" width="512.6666666666666" height="558" rx="18" fill="#101a2b" stroke="rgba(190,208,232,.14)" stroke-width="2"/>
++<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1600 600" width="1600" height="600" role="img">
++<rect x="1.0" y="1" width="512.6666666666666" height="598" rx="18" fill="#101a2b" stroke="rgba(190,208,232,.14)" stroke-width="2"/>
+ <rect x="40.0" y="40" width="56" height="56" rx="12" fill="#1a2436"/>
+ <g transform="translate(52.0 52) scale(1.3333333333333333)" fill="none" stroke="#d9a94f" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><circle cx="10.5" cy="10.5" r="6.5"/><path d="m16 16 5 5M8 8h5M8 11h3"/></g>
+ <text x="474.66666666666663" y="74" text-anchor="end" font-family="'JetBrains Mono', SFMono-Regular, 'SF Mono', Menlo, Consolas, 'Liberation Mono', monospace" font-size="19" letter-spacing="2" fill="#d9a94f">01 / RAG</text>
+@@ -7,13 +7,13 @@
+ <text x="40.0" y="200" font-family="Inter, -apple-system, BlinkMacSystemFont, 'Segoe UI', 'Apple SD Gothic Neo', 'Malgun Gothic', 'Noto Sans CJK KR', sans-serif" font-size="24" fill="#a9b6c9">시맨틱 검색과 키워드 검색으로 관련 자료를</text>
+ <text x="40.0" y="240" font-family="Inter, -apple-system, BlinkMacSystemFont, 'Segoe UI', 'Apple SD Gothic Neo', 'Malgun Gothic', 'Noto Sans CJK KR', sans-serif" font-size="24" fill="#a9b6c9">찾고, 답변에 출처를 표시합니다. 원문을</text>
+ <text x="40.0" y="280" font-family="Inter, -apple-system, BlinkMacSystemFont, 'Segoe UI', 'Apple SD Gothic Neo', 'Malgun Gothic', 'Noto Sans CJK KR', sans-serif" font-size="24" fill="#a9b6c9">열어 확인할 수 있습니다.</text>
+-<rect x="40.0" y="426" width="163.6" height="38" rx="7" fill="#161f30" stroke="#685638" stroke-width="1.5"/>
+-<text x="56.0" y="452" font-family="Inter, -apple-system, BlinkMacSystemFont, 'Segoe UI', 'Apple SD Gothic Neo', 'Malgun Gothic', 'Noto Sans CJK KR', sans-serif" font-size="20" fill="#e8c176">하이브리드 검색</text>
+-<rect x="213.6" y="426" width="145.6" height="38" rx="7" fill="#161f30" stroke="#685638" stroke-width="1.5"/>
+-<text x="229.6" y="452" font-family="Inter, -apple-system, BlinkMacSystemFont, 'Segoe UI', 'Apple SD Gothic Neo', 'Malgun Gothic', 'Noto Sans CJK KR', sans-serif" font-size="20" fill="#e8c176">멀티모달 파싱</text>
+-<rect x="40.0" y="476" width="109.6" height="38" rx="7" fill="#161f30" stroke="#685638" stroke-width="1.5"/>
+-<text x="56.0" y="502" font-family="Inter, -apple-system, BlinkMacSystemFont, 'Segoe UI', 'Apple SD Gothic Neo', 'Malgun Gothic', 'Noto Sans CJK KR', sans-serif" font-size="20" fill="#e8c176">원문 인용</text>
+-<rect x="543.6666666666666" y="1" width="512.6666666666666" height="558" rx="18" fill="#101a2b" stroke="rgba(190,208,232,.14)" stroke-width="2"/>
++<rect x="40.0" y="466" width="163.6" height="38" rx="7" fill="#161f30" stroke="#685638" stroke-width="1.5"/>
++<text x="56.0" y="492" font-family="Inter, -apple-system, BlinkMacSystemFont, 'Segoe UI', 'Apple SD Gothic Neo', 'Malgun Gothic', 'Noto Sans CJK KR', sans-serif" font-size="20" fill="#e8c176">하이브리드 검색</text>
++<rect x="213.6" y="466" width="145.6" height="38" rx="7" fill="#161f30" stroke="#685638" stroke-width="1.5"/>
++<text x="229.6" y="492" font-family="Inter, -apple-system, BlinkMacSystemFont, 'Segoe UI', 'Apple SD Gothic Neo', 'Malgun Gothic', 'Noto Sans CJK KR', sans-serif" font-size="20" fill="#e8c176">멀티모달 파싱</text>
++<rect x="40.0" y="516" width="109.6" height="38" rx="7" fill="#161f30" stroke="#685638" stroke-width="1.5"/>
++<text x="56.0" y="542" font-family="Inter, -apple-system, BlinkMacSystemFont, 'Segoe UI', 'Apple SD Gothic Neo', 'Malgun Gothic', 'Noto Sans CJK KR', sans-serif" font-size="20" fill="#e8c176">원문 인용</text>
++<rect x="543.6666666666666" y="1" width="512.6666666666666" height="598" rx="18" fill="#101a2b" stroke="rgba(190,208,232,.14)" stroke-width="2"/>
+ <rect x="582.6666666666666" y="40" width="56" height="56" rx="12" fill="#1a2436"/>
+ <g transform="translate(594.6666666666666 52) scale(1.3333333333333333)" fill="none" stroke="#d9a94f" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><rect x="5" y="7" width="14" height="13" rx="3"/><path d="M12 3v4M2 11v5m20-5v5M9 12v1m6-1v1m-6 4h6"/><circle cx="12" cy="2.5" r=".5"/></g>
+ <text x="1017.3333333333333" y="74" text-anchor="end" font-family="'JetBrains Mono', SFMono-Regular, 'SF Mono', Menlo, Consolas, 'Liberation Mono', monospace" font-size="19" letter-spacing="2" fill="#d9a94f">02 / AGENT</text>
+@@ -21,17 +21,20 @@
+ <text x="582.6666666666666" y="200" font-family="Inter, -apple-system, BlinkMacSystemFont, 'Segoe UI', 'Apple SD Gothic Neo', 'Malgun Gothic', 'Noto Sans CJK KR', sans-serif" font-size="24" fill="#a9b6c9">에이전트가 작업에 맞춰 지식베이스와 웹을</text>
+ <text x="582.6666666666666" y="240" font-family="Inter, -apple-system, BlinkMacSystemFont, 'Segoe UI', 'Apple SD Gothic Neo', 'Malgun Gothic', 'Noto Sans CJK KR', sans-serif" font-size="24" fill="#a9b6c9">검색하고 MCP 도구와 스킬을 호출하며,</text>
+ <text x="582.6666666666666" y="280" font-family="Inter, -apple-system, BlinkMacSystemFont, 'Segoe UI', 'Apple SD Gothic Neo', 'Malgun Gothic', 'Noto Sans CJK KR', sans-serif" font-size="24" fill="#a9b6c9">샌드박스에서 파일을 처리하고 스크립트를</text>
+-<text x="582.6666666666666" y="320" font-family="Inter, -apple-system, BlinkMacSystemFont, 'Segoe UI', 'Apple SD Gothic Neo', 'Malgun Gothic', 'Noto Sans CJK KR', sans-serif" font-size="24" fill="#a9b6c9">실행합니다. 확인한 선호는 세션을 넘어</text>
+-<text x="582.6666666666666" y="360" font-family="Inter, -apple-system, BlinkMacSystemFont, 'Segoe UI', 'Apple SD Gothic Neo', 'Malgun Gothic', 'Noto Sans CJK KR', sans-serif" font-size="24" fill="#a9b6c9">기억합니다.</text>
+-<rect x="582.6666666666666" y="426" width="127.6" height="38" rx="7" fill="#161f30" stroke="#685638" stroke-width="1.5"/>
+-<text x="598.6666666666666" y="452" font-family="Inter, -apple-system, BlinkMacSystemFont, 'Segoe UI', 'Apple SD Gothic Neo', 'Malgun Gothic', 'Noto Sans CJK KR', sans-serif" font-size="20" fill="#e8c176">다단계 추론</text>
+-<rect x="720.2666666666667" y="426" width="109.6" height="38" rx="7" fill="#161f30" stroke="#685638" stroke-width="1.5"/>
+-<text x="736.2666666666667" y="452" font-family="Inter, -apple-system, BlinkMacSystemFont, 'Segoe UI', 'Apple SD Gothic Neo', 'Malgun Gothic', 'Noto Sans CJK KR', sans-serif" font-size="20" fill="#e8c176">도구 호출</text>
+-<rect x="839.8666666666667" y="426" width="109.6" height="38" rx="7" fill="#161f30" stroke="#685638" stroke-width="1.5"/>
+-<text x="855.8666666666667" y="452" font-family="Inter, -apple-system, BlinkMacSystemFont, 'Segoe UI', 'Apple SD Gothic Neo', 'Malgun Gothic', 'Noto Sans CJK KR', sans-serif" font-size="20" fill="#e8c176">스킬 실행</text>
+-<rect x="582.6666666666666" y="476" width="127.6" height="38" rx="7" fill="#161f30" stroke="#685638" stroke-width="1.5"/>
+-<text x="598.6666666666666" y="502" font-family="Inter, -apple-system, BlinkMacSystemFont, 'Segoe UI', 'Apple SD Gothic Neo', 'Malgun Gothic', 'Noto Sans CJK KR', sans-serif" font-size="20" fill="#e8c176">장기 메모리</text>
+-<rect x="1086.3333333333333" y="1" width="512.6666666666666" height="558" rx="18" fill="#101a2b" stroke="rgba(190,208,232,.14)" stroke-width="2"/>
++<text x="582.6666666666666" y="320" font-family="Inter, -apple-system, BlinkMacSystemFont, 'Segoe UI', 'Apple SD Gothic Neo', 'Malgun Gothic', 'Noto Sans CJK KR', sans-serif" font-size="24" fill="#a9b6c9">실행하고, 사용자 컴퓨터의 브라우저도</text>
++<text x="582.6666666666666" y="360" font-family="Inter, -apple-system, BlinkMacSystemFont, 'Segoe UI', 'Apple SD Gothic Neo', 'Malgun Gothic', 'Noto Sans CJK KR', sans-serif" font-size="24" fill="#a9b6c9">조작합니다. 확인한 선호는 세션을 넘어</text>
++<text x="582.6666666666666" y="400" font-family="Inter, -apple-system, BlinkMacSystemFont, 'Segoe UI', 'Apple SD Gothic Neo', 'Malgun Gothic', 'Noto Sans CJK KR', sans-serif" font-size="24" fill="#a9b6c9">기억합니다.</text>
++<rect x="582.6666666666666" y="466" width="127.6" height="38" rx="7" fill="#161f30" stroke="#685638" stroke-width="1.5"/>
++<text x="598.6666666666666" y="492" font-family="Inter, -apple-system, BlinkMacSystemFont, 'Segoe UI', 'Apple SD Gothic Neo', 'Malgun Gothic', 'Noto Sans CJK KR', sans-serif" font-size="20" fill="#e8c176">다단계 추론</text>
++<rect x="720.2666666666667" y="466" width="163.6" height="38" rx="7" fill="#161f30" stroke="#685638" stroke-width="1.5"/>
++<text x="736.2666666666667" y="492" font-family="Inter, -apple-system, BlinkMacSystemFont, 'Segoe UI', 'Apple SD Gothic Neo', 'Malgun Gothic', 'Noto Sans CJK KR', sans-serif" font-size="20" fill="#e8c176">스킬과 샌드박스</text>
++<rect x="582.6666666666666" y="516" width="145.6" height="38" rx="7" fill="#161f30" stroke="#685638" stroke-width="1.5"/>
++<text x="598.6666666666666" y="542" font-family="Inter, -apple-system, BlinkMacSystemFont, 'Segoe UI', 'Apple SD Gothic Neo', 'Malgun Gothic', 'Noto Sans CJK KR', sans-serif" font-size="20" fill="#e8c176">로컬 브라우저</text>
++<rect x="738.2666666666667" y="516" width="118.0" height="38" rx="7" fill="#161f30" stroke="#685638" stroke-width="1.5"/>
++<text x="754.2666666666667" y="542" font-family="Inter, -apple-system, BlinkMacSystemFont, 'Segoe UI', 'Apple SD Gothic Neo', 'Malgun Gothic', 'Noto Sans CJK KR', sans-serif" font-size="20" fill="#e8c176">MCP 도구</text>
++<rect x="866.2666666666667" y="516" width="127.6" height="38" rx="7" fill="#161f30" stroke="#685638" stroke-width="1.5"/>
++<text x="882.2666666666667" y="542" font-family="Inter, -apple-system, BlinkMacSystemFont, 'Segoe UI', 'Apple SD Gothic Neo', 'Malgun Gothic', 'Noto Sans CJK KR', sans-serif" font-size="20" fill="#e8c176">장기 메모리</text>
++<rect x="1086.3333333333333" y="1" width="512.6666666666666" height="598" rx="18" fill="#101a2b" stroke="rgba(190,208,232,.14)" stroke-width="2"/>
+ <rect x="1125.3333333333333" y="40" width="56" height="56" rx="12" fill="#1a2436"/>
+ <g transform="translate(1137.3333333333333 52) scale(1.3333333333333333)" fill="none" stroke="#d9a94f" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M12 6C9 3 5 3 2 4v15c4-1 7 0 10 2 3-2 6-3 10-2V4c-3-1-7-1-10 2v15"/><path d="M5 8h3m-3 4h3m8-4h3m-3 4h3"/></g>
+ <text x="1560.0" y="74" text-anchor="end" font-family="'JetBrains Mono', SFMono-Regular, 'SF Mono', Menlo, Consolas, 'Liberation Mono', monospace" font-size="19" letter-spacing="2" fill="#d9a94f">03 / WIKI</text>
+@@ -39,10 +42,10 @@
+ <text x="1125.3333333333333" y="200" font-family="Inter, -apple-system, BlinkMacSystemFont, 'Segoe UI', 'Apple SD Gothic Neo', 'Malgun Gothic', 'Noto Sans CJK KR', sans-serif" font-size="24" fill="#a9b6c9">원본 문서에서 상호 연결된 Wiki 페이지와</text>
+ <text x="1125.3333333333333" y="240" font-family="Inter, -apple-system, BlinkMacSystemFont, 'Segoe UI', 'Apple SD Gothic Neo', 'Malgun Gothic', 'Noto Sans CJK KR', sans-serif" font-size="24" fill="#a9b6c9">지식 그래프를 생성하고, 탐색·편집·버전</text>
+ <text x="1125.3333333333333" y="280" font-family="Inter, -apple-system, BlinkMacSystemFont, 'Segoe UI', 'Apple SD Gothic Neo', 'Malgun Gothic', 'Noto Sans CJK KR', sans-serif" font-size="24" fill="#a9b6c9">롤백을 지원합니다.</text>
+-<rect x="1125.3333333333333" y="426" width="109.6" height="38" rx="7" fill="#161f30" stroke="#685638" stroke-width="1.5"/>
+-<text x="1141.3333333333333" y="452" font-family="Inter, -apple-system, BlinkMacSystemFont, 'Segoe UI', 'Apple SD Gothic Neo', 'Malgun Gothic', 'Noto Sans CJK KR', sans-serif" font-size="20" fill="#e8c176">자동 정리</text>
+-<rect x="1244.9333333333332" y="426" width="127.6" height="38" rx="7" fill="#161f30" stroke="#685638" stroke-width="1.5"/>
+-<text x="1260.9333333333332" y="452" font-family="Inter, -apple-system, BlinkMacSystemFont, 'Segoe UI', 'Apple SD Gothic Neo', 'Malgun Gothic', 'Noto Sans CJK KR', sans-serif" font-size="20" fill="#e8c176">지식 그래프</text>
+-<rect x="1382.533333333333" y="426" width="109.6" height="38" rx="7" fill="#161f30" stroke="#685638" stroke-width="1.5"/>
+-<text x="1398.533333333333" y="452" font-family="Inter, -apple-system, BlinkMacSystemFont, 'Segoe UI', 'Apple SD Gothic Neo', 'Malgun Gothic', 'Noto Sans CJK KR', sans-serif" font-size="20" fill="#e8c176">버전 롤백</text>
++<rect x="1125.3333333333333" y="466" width="109.6" height="38" rx="7" fill="#161f30" stroke="#685638" stroke-width="1.5"/>
++<text x="1141.3333333333333" y="492" font-family="Inter, -apple-system, BlinkMacSystemFont, 'Segoe UI', 'Apple SD Gothic Neo', 'Malgun Gothic', 'Noto Sans CJK KR', sans-serif" font-size="20" fill="#e8c176">자동 정리</text>
++<rect x="1244.9333333333332" y="466" width="127.6" height="38" rx="7" fill="#161f30" stroke="#685638" stroke-width="1.5"/>
++<text x="1260.9333333333332" y="492" font-family="Inter, -apple-system, BlinkMacSystemFont, 'Segoe UI', 'Apple SD Gothic Neo', 'Malgun Gothic', 'Noto Sans CJK KR', sans-serif" font-size="20" fill="#e8c176">지식 그래프</text>
++<rect x="1382.533333333333" y="466" width="109.6" height="38" rx="7" fill="#161f30" stroke="#685638" stroke-width="1.5"/>
++<text x="1398.533333333333" y="492" font-family="Inter, -apple-system, BlinkMacSystemFont, 'Segoe UI', 'Apple SD Gothic Neo', 'Malgun Gothic', 'Noto Sans CJK KR', sans-serif" font-size="20" fill="#e8c176">버전 롤백</text>
+ </svg>
+\ No newline at end of file
+diff --git a/docs/images/readme/capabilities-ko-light.svg b/docs/images/readme/capabilities-ko-light.svg
+index 67405c148..323a6cec2 100644
+--- a/docs/images/readme/capabilities-ko-light.svg
++++ b/docs/images/readme/capabilities-ko-light.svg
+@@ -1,5 +1,5 @@
+-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1600 560" width="1600" height="560" role="img">
+-<rect x="1.0" y="1" width="512.6666666666666" height="558" rx="18" fill="#ffffff" stroke="rgba(16,31,56,.12)" stroke-width="2"/>
++<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1600 600" width="1600" height="600" role="img">
++<rect x="1.0" y="1" width="512.6666666666666" height="598" rx="18" fill="#ffffff" stroke="rgba(16,31,56,.12)" stroke-width="2"/>
+ <rect x="40.0" y="40" width="56" height="56" rx="12" fill="#f6f1e7"/>
+ <g transform="translate(52.0 52) scale(1.3333333333333333)" fill="none" stroke="#b8863b" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><circle cx="10.5" cy="10.5" r="6.5"/><path d="m16 16 5 5M8 8h5M8 11h3"/></g>
+ <text x="474.66666666666663" y="74" text-anchor="end" font-family="'JetBrains Mono', SFMono-Regular, 'SF Mono', Menlo, Consolas, 'Liberation Mono', monospace" font-size="19" letter-spacing="2" fill="#b8863b">01 / RAG</text>
+@@ -7,13 +7,13 @@
+ <text x="40.0" y="200" font-family="Inter, -apple-system, BlinkMacSystemFont, 'Segoe UI', 'Apple SD Gothic Neo', 'Malgun Gothic', 'Noto Sans CJK KR', sans-serif" font-size="24" fill="#40536f">시맨틱 검색과 키워드 검색으로 관련 자료를</text>
+ <text x="40.0" y="240" font-family="Inter, -apple-system, BlinkMacSystemFont, 'Segoe UI', 'Apple SD Gothic Neo', 'Malgun Gothic', 'Noto Sans CJK KR', sans-serif" font-size="24" fill="#40536f">찾고, 답변에 출처를 표시합니다. 원문을</text>
+ <text x="40.0" y="280" font-family="Inter, -apple-system, BlinkMacSystemFont, 'Segoe UI', 'Apple SD Gothic Neo', 'Malgun Gothic', 'Noto Sans CJK KR', sans-serif" font-size="24" fill="#40536f">열어 확인할 수 있습니다.</text>
+-<rect x="40.0" y="426" width="163.6" height="38" rx="7" fill="#faf6ee" stroke="#dfd1b9" stroke-width="1.5"/>
+-<text x="56.0" y="452" font-family="Inter, -apple-system, BlinkMacSystemFont, 'Segoe UI', 'Apple SD Gothic Neo', 'Malgun Gothic', 'Noto Sans CJK KR', sans-serif" font-size="20" fill="#886025">하이브리드 검색</text>
+-<rect x="213.6" y="426" width="145.6" height="38" rx="7" fill="#faf6ee" stroke="#dfd1b9" stroke-width="1.5"/>
+-<text x="229.6" y="452" font-family="Inter, -apple-system, BlinkMacSystemFont, 'Segoe UI', 'Apple SD Gothic Neo', 'Malgun Gothic', 'Noto Sans CJK KR', sans-serif" font-size="20" fill="#886025">멀티모달 파싱</text>
+-<rect x="40.0" y="476" width="109.6" height="38" rx="7" fill="#faf6ee" stroke="#dfd1b9" stroke-width="1.5"/>
+-<text x="56.0" y="502" font-family="Inter, -apple-system, BlinkMacSystemFont, 'Segoe UI', 'Apple SD Gothic Neo', 'Malgun Gothic', 'Noto Sans CJK KR', sans-serif" font-size="20" fill="#886025">원문 인용</text>
+-<rect x="543.6666666666666" y="1" width="512.6666666666666" height="558" rx="18" fill="#ffffff" stroke="rgba(16,31,56,.12)" stroke-width="2"/>
++<rect x="40.0" y="466" width="163.6" height="38" rx="7" fill="#faf6ee" stroke="#dfd1b9" stroke-width="1.5"/>
++<text x="56.0" y="492" font-family="Inter, -apple-system, BlinkMacSystemFont, 'Segoe UI', 'Apple SD Gothic Neo', 'Malgun Gothic', 'Noto Sans CJK KR', sans-serif" font-size="20" fill="#886025">하이브리드 검색</text>
++<rect x="213.6" y="466" width="145.6" height="38" rx="7" fill="#faf6ee" stroke="#dfd1b9" stroke-width="1.5"/>
++<text x="229.6" y="492" font-family="Inter, -apple-system, BlinkMacSystemFont, 'Segoe UI', 'Apple SD Gothic Neo', 'Malgun Gothic', 'Noto Sans CJK KR', sans-serif" font-size="20" fill="#886025">멀티모달 파싱</text>
++<rect x="40.0" y="516" width="109.6" height="38" rx="7" fill="#faf6ee" stroke="#dfd1b9" stroke-width="1.5"/>
++<text x="56.0" y="542" font-family="Inter, -apple-system, BlinkMacSystemFont, 'Segoe UI', 'Apple SD Gothic Neo', 'Malgun Gothic', 'Noto Sans CJK KR', sans-serif" font-size="20" fill="#886025">원문 인용</text>
++<rect x="543.6666666666666" y="1" width="512.6666666666666" height="598" rx="18" fill="#ffffff" stroke="rgba(16,31,56,.12)" stroke-width="2"/>
+ <rect x="582.6666666666666" y="40" width="56" height="56" rx="12" fill="#f6f1e7"/>
+ <g transform="translate(594.6666666666666 52) scale(1.3333333333333333)" fill="none" stroke="#b8863b" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><rect x="5" y="7" width="14" height="13" rx="3"/><path d="M12 3v4M2 11v5m20-5v5M9 12v1m6-1v1m-6 4h6"/><circle cx="12" cy="2.5" r=".5"/></g>
+ <text x="1017.3333333333333" y="74" text-anchor="end" font-family="'JetBrains Mono', SFMono-Regular, 'SF Mono', Menlo, Consolas, 'Liberation Mono', monospace" font-size="19" letter-spacing="2" fill="#b8863b">02 / AGENT</text>
+@@ -21,17 +21,20 @@
+ <text x="582.6666666666666" y="200" font-family="Inter, -apple-system, BlinkMacSystemFont, 'Segoe UI', 'Apple SD Gothic Neo', 'Malgun Gothic', 'Noto Sans CJK KR', sans-serif" font-size="24" fill="#40536f">에이전트가 작업에 맞춰 지식베이스와 웹을</text>
+ <text x="582.6666666666666" y="240" font-family="Inter, -apple-system, BlinkMacSystemFont, 'Segoe UI', 'Apple SD Gothic Neo', 'Malgun Gothic', 'Noto Sans CJK KR', sans-serif" font-size="24" fill="#40536f">검색하고 MCP 도구와 스킬을 호출하며,</text>
+ <text x="582.6666666666666" y="280" font-family="Inter, -apple-system, BlinkMacSystemFont, 'Segoe UI', 'Apple SD Gothic Neo', 'Malgun Gothic', 'Noto Sans CJK KR', sans-serif" font-size="24" fill="#40536f">샌드박스에서 파일을 처리하고 스크립트를</text>
+-<text x="582.6666666666666" y="320" font-family="Inter, -apple-system, BlinkMacSystemFont, 'Segoe UI', 'Apple SD Gothic Neo', 'Malgun Gothic', 'Noto Sans CJK KR', sans-serif" font-size="24" fill="#40536f">실행합니다. 확인한 선호는 세션을 넘어</text>
+-<text x="582.6666666666666" y="360" font-family="Inter, -apple-system, BlinkMacSystemFont, 'Segoe UI', 'Apple SD Gothic Neo', 'Malgun Gothic', 'Noto Sans CJK KR', sans-serif" font-size="24" fill="#40536f">기억합니다.</text>
+-<rect x="582.6666666666666" y="426" width="127.6" height="38" rx="7" fill="#faf6ee" stroke="#dfd1b9" stroke-width="1.5"/>
+-<text x="598.6666666666666" y="452" font-family="Inter, -apple-system, BlinkMacSystemFont, 'Segoe UI', 'Apple SD Gothic Neo', 'Malgun Gothic', 'Noto Sans CJK KR', sans-serif" font-size="20" fill="#886025">다단계 추론</text>
+-<rect x="720.2666666666667" y="426" width="109.6" height="38" rx="7" fill="#faf6ee" stroke="#dfd1b9" stroke-width="1.5"/>
+-<text x="736.2666666666667" y="452" font-family="Inter, -apple-system, BlinkMacSystemFont, 'Segoe UI', 'Apple SD Gothic Neo', 'Malgun Gothic', 'Noto Sans CJK KR', sans-serif" font-size="20" fill="#886025">도구 호출</text>
+-<rect x="839.8666666666667" y="426" width="109.6" height="38" rx="7" fill="#faf6ee" stroke="#dfd1b9" stroke-width="1.5"/>
+-<text x="855.8666666666667" y="452" font-family="Inter, -apple-system, BlinkMacSystemFont, 'Segoe UI', 'Apple SD Gothic Neo', 'Malgun Gothic', 'Noto Sans CJK KR', sans-serif" font-size="20" fill="#886025">스킬 실행</text>
+-<rect x="582.6666666666666" y="476" width="127.6" height="38" rx="7" fill="#faf6ee" stroke="#dfd1b9" stroke-width="1.5"/>
+-<text x="598.6666666666666" y="502" font-family="Inter, -apple-system, BlinkMacSystemFont, 'Segoe UI', 'Apple SD Gothic Neo', 'Malgun Gothic', 'Noto Sans CJK KR', sans-serif" font-size="20" fill="#886025">장기 메모리</text>
+-<rect x="1086.3333333333333" y="1" width="512.6666666666666" height="558" rx="18" fill="#ffffff" stroke="rgba(16,31,56,.12)" stroke-width="2"/>
++<text x="582.6666666666666" y="320" font-family="Inter, -apple-system, BlinkMacSystemFont, 'Segoe UI', 'Apple SD Gothic Neo', 'Malgun Gothic', 'Noto Sans CJK KR', sans-serif" font-size="24" fill="#40536f">실행하고, 사용자 컴퓨터의 브라우저도</text>
++<text x="582.6666666666666" y="360" font-family="Inter, -apple-system, BlinkMacSystemFont, 'Segoe UI', 'Apple SD Gothic Neo', 'Malgun Gothic', 'Noto Sans CJK KR', sans-serif" font-size="24" fill="#40536f">조작합니다. 확인한 선호는 세션을 넘어</text>
++<text x="582.6666666666666" y="400" font-family="Inter, -apple-system, BlinkMacSystemFont, 'Segoe UI', 'Apple SD Gothic Neo', 'Malgun Gothic', 'Noto Sans CJK KR', sans-serif" font-size="24" fill="#40536f">기억합니다.</text>
++<rect x="582.6666666666666" y="466" width="127.6" height="38" rx="7" fill="#faf6ee" stroke="#dfd1b9" stroke-width="1.5"/>
++<text x="598.6666666666666" y="492" font-family="Inter, -apple-system, BlinkMacSystemFont, 'Segoe UI', 'Apple SD Gothic Neo', 'Malgun Gothic', 'Noto Sans CJK KR', sans-serif" font-size="20" fill="#886025">다단계 추론</text>
++<rect x="720.2666666666667" y="466" width="163.6" height="38" rx="7" fill="#faf6ee" stroke="#dfd1b9" stroke-width="1.5"/>
++<text x="736.2666666666667" y="492" font-family="Inter, -apple-system, BlinkMacSystemFont, 'Segoe UI', 'Apple SD Gothic Neo', 'Malgun Gothic', 'Noto Sans CJK KR', sans-serif" font-size="20" fill="#886025">스킬과 샌드박스</text>
++<rect x="582.6666666666666" y="516" width="145.6" height="38" rx="7" fill="#faf6ee" stroke="#dfd1b9" stroke-width="1.5"/>
++<text x="598.6666666666666" y="542" font-family="Inter, -apple-system, BlinkMacSystemFont, 'Segoe UI', 'Apple SD Gothic Neo', 'Malgun Gothic', 'Noto Sans CJK KR', sans-serif" font-size="20" fill="#886025">로컬 브라우저</text>
++<rect x="738.2666666666667" y="516" width="118.0" height="38" rx="7" fill="#faf6ee" stroke="#dfd1b9" stroke-width="1.5"/>
++<text x="754.2666666666667" y="542" font-family="Inter, -apple-system, BlinkMacSystemFont, 'Segoe UI', 'Apple SD Gothic Neo', 'Malgun Gothic', 'Noto Sans CJK KR', sans-serif" font-size="20" fill="#886025">MCP 도구</text>
++<rect x="866.2666666666667" y="516" width="127.6" height="38" rx="7" fill="#faf6ee" stroke="#dfd1b9" stroke-width="1.5"/>
++<text x="882.2666666666667" y="542" font-family="Inter, -apple-system, BlinkMacSystemFont, 'Segoe UI', 'Apple SD Gothic Neo', 'Malgun Gothic', 'Noto Sans CJK KR', sans-serif" font-size="20" fill="#886025">장기 메모리</text>
++<rect x="1086.3333333333333" y="1" width="512.6666666666666" height="598" rx="18" fill="#ffffff" stroke="rgba(16,31,56,.12)" stroke-width="2"/>
+ <rect x="1125.3333333333333" y="40" width="56" height="56" rx="12" fill="#f6f1e7"/>
+ <g transform="translate(1137.3333333333333 52) scale(1.3333333333333333)" fill="none" stroke="#b8863b" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M12 6C9 3 5 3 2 4v15c4-1 7 0 10 2 3-2 6-3 10-2V4c-3-1-7-1-10 2v15"/><path d="M5 8h3m-3 4h3m8-4h3m-3 4h3"/></g>
+ <text x="1560.0" y="74" text-anchor="end" font-family="'JetBrains Mono', SFMono-Regular, 'SF Mono', Menlo, Consolas, 'Liberation Mono', monospace" font-size="19" letter-spacing="2" fill="#b8863b">03 / WIKI</text>
+@@ -39,10 +42,10 @@
+ <text x="1125.3333333333333" y="200" font-family="Inter, -apple-system, BlinkMacSystemFont, 'Segoe UI', 'Apple SD Gothic Neo', 'Malgun Gothic', 'Noto Sans CJK KR', sans-serif" font-size="24" fill="#40536f">원본 문서에서 상호 연결된 Wiki 페이지와</text>
+ <text x="1125.3333333333333" y="240" font-family="Inter, -apple-system, BlinkMacSystemFont, 'Segoe UI', 'Apple SD Gothic Neo', 'Malgun Gothic', 'Noto Sans CJK KR', sans-serif" font-size="24" fill="#40536f">지식 그래프를 생성하고, 탐색·편집·버전</text>
+ <text x="1125.3333333333333" y="280" font-family="Inter, -apple-system, BlinkMacSystemFont, 'Segoe UI', 'Apple SD Gothic Neo', 'Malgun Gothic', 'Noto Sans CJK KR', sans-serif" font-size="24" fill="#40536f">롤백을 지원합니다.</text>
+-<rect x="1125.3333333333333" y="426" width="109.6" height="38" rx="7" fill="#faf6ee" stroke="#dfd1b9" stroke-width="1.5"/>
+-<text x="1141.3333333333333" y="452" font-family="Inter, -apple-system, BlinkMacSystemFont, 'Segoe UI', 'Apple SD Gothic Neo', 'Malgun Gothic', 'Noto Sans CJK KR', sans-serif" font-size="20" fill="#886025">자동 정리</text>
+-<rect x="1244.9333333333332" y="426" width="127.6" height="38" rx="7" fill="#faf6ee" stroke="#dfd1b9" stroke-width="1.5"/>
+-<text x="1260.9333333333332" y="452" font-family="Inter, -apple-system, BlinkMacSystemFont, 'Segoe UI', 'Apple SD Gothic Neo', 'Malgun Gothic', 'Noto Sans CJK KR', sans-serif" font-size="20" fill="#886025">지식 그래프</text>
+-<rect x="1382.533333333333" y="426" width="109.6" height="38" rx="7" fill="#faf6ee" stroke="#dfd1b9" stroke-width="1.5"/>
+-<text x="1398.533333333333" y="452" font-family="Inter, -apple-system, BlinkMacSystemFont, 'Segoe UI', 'Apple SD Gothic Neo', 'Malgun Gothic', 'Noto Sans CJK KR', sans-serif" font-size="20" fill="#886025">버전 롤백</text>
++<rect x="1125.3333333333333" y="466" width="109.6" height="38" rx="7" fill="#faf6ee" stroke="#dfd1b9" stroke-width="1.5"/>
++<text x="1141.3333333333333" y="492" font-family="Inter, -apple-system, BlinkMacSystemFont, 'Segoe UI', 'Apple SD Gothic Neo', 'Malgun Gothic', 'Noto Sans CJK KR', sans-serif" font-size="20" fill="#886025">자동 정리</text>
++<rect x="1244.9333333333332" y="466" width="127.6" height="38" rx="7" fill="#faf6ee" stroke="#dfd1b9" stroke-width="1.5"/>
++<text x="1260.9333333333332" y="492" font-family="Inter, -apple-system, BlinkMacSystemFont, 'Segoe UI', 'Apple SD Gothic Neo', 'Malgun Gothic', 'Noto Sans CJK KR', sans-serif" font-size="20" fill="#886025">지식 그래프</text>
++<rect x="1382.533333333333" y="466" width="109.6" height="38" rx="7" fill="#faf6ee" stroke="#dfd1b9" stroke-width="1.5"/>
++<text x="1398.533333333333" y="492" font-family="Inter, -apple-system, BlinkMacSystemFont, 'Segoe UI', 'Apple SD Gothic Neo', 'Malgun Gothic', 'Noto Sans CJK KR', sans-serif" font-size="20" fill="#886025">버전 롤백</text>
+ </svg>
+\ No newline at end of file
+diff --git a/docs/images/readme/src/generate.py b/docs/images/readme/src/generate.py
+index 4aeac4a5b..a77fa0df7 100644
+--- a/docs/images/readme/src/generate.py
++++ b/docs/images/readme/src/generate.py
+@@ -148,7 +148,7 @@ COPY = {
+         trust=[("github", "腾讯开源 · MIT License"), ("server", "支持私有化部署"), ("model", "自由选择模型与存储")],
+         cards=[
+             ("search", "01 / RAG", "回答有据可查", "结合语义与关键词检索查找相关资料，回答附带来源引用，可打开原文核对。", ["混合检索", "多模态解析", "原文引用"]),
+-            ("agent", "02 / AGENT", "用知识和工具完成任务", "智能体根据任务检索知识库、搜索网页、调用 MCP 工具与技能，在沙箱中处理文件、运行脚本，并可跨会话记住你确认过的偏好。", ["多步推理", "工具调用", "技能执行", "长期记忆"]),
++            ("agent", "02 / AGENT", "用知识和工具完成任务", "智能体根据任务检索知识库、搜索网页、调用 MCP 工具与技能，在沙箱中处理文件、运行脚本，还能操作你电脑上的浏览器，并跨会话记住你确认过的偏好。", ["多步推理", "技能与沙箱", "本机浏览器", "MCP 工具", "长期记忆"]),
+             ("wiki", "03 / WIKI", "把文档整理成 Wiki", "从原始文档生成相互链接的 Wiki 页面与知识图谱，支持浏览、编辑和版本回滚。", ["自动组织", "知识图谱", "版本回滚"]),
+         ],
+     ),
+@@ -160,7 +160,7 @@ COPY = {
+         trust=[("github", "Tencent Open Source · MIT License"), ("server", "Self-hosted deployment"), ("model", "Your choice of models and storage")],
+         cards=[
+             ("search", "01 / RAG", "Answers you can check", "Semantic and keyword search find the relevant material. Every answer cites its sources, and you can open the original to verify.", ["Hybrid search", "Multimodal parsing", "Citations"]),
+-            ("agent", "02 / AGENT", "Tasks done with knowledge and tools", "The agent searches knowledge bases and the web, calls MCP tools and skills, handles files and scripts in a sandbox, and remembers preferences you have confirmed.", ["Multi-step", "Tool calling", "Skills", "Memory"]),
++            ("agent", "02 / AGENT", "Tasks done with knowledge and tools", "The agent searches knowledge bases and the web, calls MCP tools and skills, handles files and scripts in a sandbox, operates the browser on your computer, and remembers preferences you have confirmed.", ["Multi-step", "Skills & sandbox", "Local browser", "MCP tools", "Memory"]),
+             ("wiki", "03 / WIKI", "Documents organized into a wiki", "Builds interlinked wiki pages and a knowledge graph from raw documents, with browsing, editing and version rollback.", ["Auto-organized", "Knowledge graph", "Rollback"]),
+         ],
+     ),
+@@ -172,7 +172,7 @@ COPY = {
+         trust=[("github", "Tencent オープンソース · MIT License"), ("server", "プライベートデプロイ対応"), ("model", "モデルとストレージを自由に選択")],
+         cards=[
+             ("search", "01 / RAG", "根拠のある回答", "セマンティック検索とキーワード検索を組み合わせて関連資料を探し、回答には出典が付きます。原文を開いて確認できます。", ["ハイブリッド検索", "マルチモーダル解析", "原文引用"]),
+-            ("agent", "02 / AGENT", "知識とツールでタスクを完了", "エージェントがタスクに応じてナレッジベースや Web を検索し、MCP ツールやスキルを呼び出し、サンドボックスでファイル処理やスクリプト実行を行います。確認済みの好みはセッションをまたいで記憶します。", ["マルチステップ推論", "ツール呼び出し", "スキル実行", "長期メモリ"]),
++            ("agent", "02 / AGENT", "知識とツールでタスクを完了", "エージェントがナレッジベースや Web を検索し、MCP ツールやスキルを呼び出し、サンドボックスでファイル処理やスクリプト実行を行い、お使いのパソコンのブラウザも操作します。確認済みの好みはセッションをまたいで記憶します。", ["マルチステップ推論", "サンドボックス", "ローカルブラウザ", "MCP ツール", "長期メモリ"]),
+             ("wiki", "03 / WIKI", "ドキュメントを Wiki に整理", "原文書から相互リンクされた Wiki ページとナレッジグラフを生成し、閲覧・編集・バージョンのロールバックに対応します。", ["自動整理", "ナレッジグラフ", "ロールバック"]),
+         ],
+     ),
+@@ -184,7 +184,7 @@ COPY = {
+         trust=[("github", "Tencent 오픈소스 · MIT License"), ("server", "프라이빗 배포 지원"), ("model", "모델과 스토리지 자유 선택")],
+         cards=[
+             ("search", "01 / RAG", "근거 있는 답변", "시맨틱 검색과 키워드 검색으로 관련 자료를 찾고, 답변에 출처를 표시합니다. 원문을 열어 확인할 수 있습니다.", ["하이브리드 검색", "멀티모달 파싱", "원문 인용"]),
+-            ("agent", "02 / AGENT", "지식과 도구로 작업 완료", "에이전트가 작업에 맞춰 지식베이스와 웹을 검색하고 MCP 도구와 스킬을 호출하며, 샌드박스에서 파일을 처리하고 스크립트를 실행합니다. 확인한 선호는 세션을 넘어 기억합니다.", ["다단계 추론", "도구 호출", "스킬 실행", "장기 메모리"]),
++            ("agent", "02 / AGENT", "지식과 도구로 작업 완료", "에이전트가 작업에 맞춰 지식베이스와 웹을 검색하고 MCP 도구와 스킬을 호출하며, 샌드박스에서 파일을 처리하고 스크립트를 실행하고, 사용자 컴퓨터의 브라우저도 조작합니다. 확인한 선호는 세션을 넘어 기억합니다.", ["다단계 추론", "스킬과 샌드박스", "로컬 브라우저", "MCP 도구", "장기 메모리"]),
+             ("wiki", "03 / WIKI", "문서를 Wiki로 정리", "원본 문서에서 상호 연결된 Wiki 페이지와 지식 그래프를 생성하고, 탐색·편집·버전 롤백을 지원합니다.", ["자동 정리", "지식 그래프", "버전 롤백"]),
+         ],
+     ),
+diff --git a/website-docs/homepage/app/page.tsx b/website-docs/homepage/app/page.tsx
+index 0915db961..e179258b3 100644
+--- a/website-docs/homepage/app/page.tsx
++++ b/website-docs/homepage/app/page.tsx
+@@ -14,7 +14,7 @@ const docs = "/docs/";
+ const guide = (path: string) => `${docs}${path}.html`;
+ const modes = [
+   { number: "01", icon: "search", label: "RAG", title: "回答有据可查", description: "结合语义与关键词检索查找相关资料，回答附带来源引用，可打开原文核对。", tags: ["混合检索", "多模态解析", "原文引用"], link: "03-features/05-retrieval-engines" },
+-  { number: "02", icon: "agent", label: "Agent", title: "用知识和工具完成任务", description: "智能体根据任务检索知识库、搜索网页、调用 MCP 工具与技能，在沙箱中处理文件、运行脚本，并可跨会话记住你确认过的偏好。", tags: ["多步推理", "工具调用", "技能执行", "长期记忆"], link: "03-features/07-agent" },
++  { number: "02", icon: "agent", label: "Agent", title: "用知识和工具完成任务", description: "智能体根据任务检索知识库、搜索网页、调用 MCP 工具与技能，在沙箱中处理文件、运行脚本，还能操作你电脑上的浏览器，并跨会话记住你确认过的偏好。", tags: ["多步推理", "技能与沙箱", "本机浏览器", "MCP 工具", "长期记忆"], link: "03-features/07-agent" },
+   { number: "03", icon: "wiki", label: "Wiki", title: "把文档整理成 Wiki", description: "从原始文档生成相互链接的 Wiki 页面与知识图谱，支持浏览、编辑和版本回滚。", tags: ["自动组织", "知识图谱", "版本回滚"], link: "03-features/14-wiki" },
+ ];
+ const releaseExtras = ["Confluence / 钉钉文档数据源", "27 家模型厂商目录", "博查 / Serply 联网搜索", "日语界面", "仅白名单出站"];

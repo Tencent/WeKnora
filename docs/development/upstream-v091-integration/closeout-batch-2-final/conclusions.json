@@ -1,0 +1,231 @@
+{
+  "a84f86689265b3264dd208910bf553268f05dd51": {
+    "reverification": "Independently read all original 181 lines across all five locales; final locale keys and relocated McpServiceDialog 198-232/611-695 reviewed. Seven labels plus authorize/revoke outcomes resolve through the same namespace. startAuthorize uses an explicit server authorizationAttempt and per-service polling; handleAuthorize awaits saveConnection; revoke only resets the UI after success. No claim that the locale change fixes OAuth security.",
+    "references": [
+      "frontend/src/views/settings/components/McpServiceDialog.vue:198",
+      "frontend/src/views/settings/components/McpServiceDialog.vue:631",
+      "frontend/src/views/settings/components/McpServiceDialog.vue:679",
+      "frontend/src/i18n/locales/en-US.ts:5758",
+      "frontend/src/i18n/locales/ja-JP.ts:5657",
+      "frontend/src/i18n/locales/ko-KR.ts:2380",
+      "frontend/src/i18n/locales/ru-RU.ts:2380",
+      "frontend/src/i18n/locales/zh-CN.ts:2453"
+    ],
+    "decision": "ALREADY_PRESENT"
+  },
+  "5be8d13fc6252d5f1b0a653625b56cf2a046de68": {
+    "reverification": "Independently read the complete 479-line original diff, including every locale, CLI source, route/navigation tests and layout caller. Final CLI is registered beside later mcpserver, sidebar derives entries from the same registry, settings route aliases stay recognized. cliIntegration.ts preserves a reverse-proxy prefix, removes only trailing /api/v1, accepts http(s), falls back for unavailable desktop origin and POSIX-quotes apostrophes. Read actual generated command string: the source contains one newline escape, not literal backslash-backslash-n. Landing copies command text; it does not execute it.",
+    "references": [
+      "frontend/src/config/integrations.ts:9",
+      "frontend/src/config/settingsRoute.ts:43",
+      "frontend/src/views/integrations/cliIntegration.ts:2",
+      "frontend/src/views/integrations/CliIntegrationLanding.vue:80",
+      "frontend/src/views/settings/Settings.vue:357",
+      "frontend/src/views/settings/Settings.vue:428",
+      "frontend/src/views/integrations/IntegrationSettingsSection.vue"
+    ],
+    "decision": "ALREADY_PRESENT"
+  },
+  "02c1759044fbc906914dfdaf63d26ed94aaadf0c": {
+    "reverification": "Independently read all 496 original lines, including deletion-observer tests and exact-ID tenant repository regression. Final waitForKnowledgeDeletion checks every 50-ID batch with explicit success/null-or-array validation, requires absence of all requested IDs, distinguishes timeout, seen-deleting-to-failed and navigation cancellation. The one/batch callers both use deleteKnowledgeDocuments with a generation fence and captured target KB; final additionally gates batchDownloading and invalidates Portal assets only after confirmed completion. Repository GetKnowledgeBatch retains tenant predicate and soft-delete filtering. This is observation, not an atomic operation receipt.",
+    "references": [
+      "frontend/src/utils/knowledgeDeletion.ts:16",
+      "frontend/src/views/knowledge/KnowledgeBase.vue:1607",
+      "frontend/src/views/knowledge/KnowledgeBase.vue:2213",
+      "frontend/src/views/knowledge/KnowledgeBase.vue:2220",
+      "frontend/src/views/knowledge/KnowledgeBase.vue:2286",
+      "internal/application/repository/knowledge.go:449",
+      "internal/application/repository/knowledge_list_filter_test.go:72"
+    ],
+    "decision": "ALREADY_PRESENT"
+  },
+  "6a55860431629ad84c77802e5fd8b93f524a86a8": {
+    "reverification": "Independently read all 414 original lines: Dockerfile, Dockerignore, workflow, Makefile, start/build scripts and all changed website explanations. Final Dockerfile still builds npm/Vite inside digest-pinned Node on BUILDPLATFORM and copies into pinned nginx; source commit ARG remains after npm ci. Final no longer copies packages before npm ci because the later lock uses remote SheetJS plus integrity; NPM_REPLACE_REGISTRY_HOST is an additional supported mirror setting. Existing Docker workflow and Makefile inject frontend commit. No host build was run and no image reproducibility or old-kernel compatibility was experimentally recertified.",
+    "references": [
+      "frontend/Dockerfile:29",
+      "frontend/Dockerfile:43",
+      "frontend/Dockerfile:55",
+      ".github/workflows/docker-image.yml",
+      "Makefile:132",
+      "scripts/start_all.sh:62",
+      "scripts/build_images.sh:186",
+      "frontend/.dockerignore"
+    ],
+    "decision": "BETTER_LOCAL"
+  },
+  "aaec920a9cf9c633f2affa276ab735d01f6886b8": {
+    "reverification": "Independently read all 624 original lines, including all five locales, middleware/context/scope changes, task-initiator tests, audit tests and documentation. Final kbActivityAPIKey prioritizes audit identity then restricted request scope; recordKBActivity never replaces caller-supplied details. TaskInitiator snapshots human plus display Key ID/name but Apply restores AuditAPIKey only, never TenantAPIKeyScope. Final clone allowlist keeps display identity; Normalize keeps name. UI renders interpolated separate key line. Read activity route OwnedKBOrAdmin plus KBAccessRead, and handler current KB creator/admin checks. A historical display name is not credential authority.",
+    "references": [
+      "internal/application/service/kb_activity.go:43",
+      "internal/application/service/kb_activity.go:132",
+      "internal/types/context_helpers.go:106",
+      "internal/types/context_helpers.go:147",
+      "internal/types/context_helpers.go:173",
+      "internal/types/context_clone.go",
+      "internal/types/tenant_api_key.go",
+      "internal/middleware/auth.go:583",
+      "internal/middleware/auth.go:671",
+      "frontend/src/views/knowledge/settings/KnowledgeBaseActivitySettings.vue:163",
+      "internal/router/routes_knowledge.go:403",
+      "internal/handler/audit_log.go:127"
+    ],
+    "decision": "ALREADY_PRESENT"
+  },
+  "061df8efdc25f7dde2e95a5d14f03efb8d5d8db5": {
+    "decision": "PARTIAL",
+    "reverification": "Independently read complete 346-line original diff and final ordinary ingest, Feishu shared blocks/attachment/image/export, Wiki/Drive timestamps and GitLab return value. Final ingestItem routes legacy-safe Feishu items into StageFeishuLegacyItem before ordinary RFC3339 metadata construction. Final staging copies item.Metadata and sets source_updated_at with RFC3339Nano but does not map item.CreatedAt. Current connectors provide CreatedAt in the FetchedItem field, not in Metadata. This confirms inherited source_created_at coverage gap rather than promoting ordinary-ingest presence to all active paths.",
+    "references": [
+      "internal/types/datasource.go",
+      "internal/application/service/datasource_service.go:1963",
+      "internal/application/service/datasource_service.go:2007",
+      "internal/application/service/feishu_legacy_staging.go:158",
+      "internal/application/service/feishu_legacy_staging.go:637",
+      "internal/datasource/connector/feishu/wiki/connector.go:457",
+      "internal/datasource/connector/feishu/wiki/connector.go:589",
+      "internal/datasource/connector/feishu/drive/connector.go:494",
+      "internal/datasource/connector/gitlab/connector.go:403"
+    ],
+    "development": {
+      "id": "B2F-CREATED-TIME",
+      "priority": "normal",
+      "gap": "Preserve trusted nonzero FetchedItem.CreatedAt as source_created_at through the active legacy Feishu staging/replay path without replacing source fencing or inventing unknown timestamps.",
+      "evidence": [
+        "internal/application/service/datasource_service.go:1963",
+        "internal/application/service/feishu_legacy_staging.go:637"
+      ],
+      "runtime": "NOT_RUN"
+    }
+  },
+  "6afb6ca9d541a5ad630895d8f20b40d3b3ca5518": {
+    "decision": "PARTIAL",
+    "difference": "The complete original 2144-line/27-path feature diff was read, including all five locales, Vue list/card/timeline styles and poller changes, LastActivity SQL aggregate parsing, housekeeping stage/subspan diagnosis and closure, shared queued-ID scan, handler verdicts and every new/changed regression. Final source retains last_activity_at, the 20-minute hint, 15-second backoff, explicit queued/stalled verdicts, TASK_STALLED preference and stage fallback. Later execution-aware UI additionally suppresses stall hints for blocked/retrying state and distinguishes live leases from polling.",
+    "dependency_review": "KnowledgeHandler attaches activity only after current scoped knowledge selection. LastActivity aggregates span writes for those selected IDs, spans endpoint uses its authorized attempt rows, stallVerdicts delegates to HousekeepingService.QueuedWork; durable Wiki IDs combine with one mutex-protected 60-second queue snapshot. Redis list errors propagate and are not cached. Final stage diagnostics use the latest attempt, bounded parent walk, innermost running subspan fallback, ordered stage names, duration and best-effort cancellation. UI makes no automatic stop request; stop retains existing owner/write gates. The much larger later parse-finalization change ab115c09 is referenced only for successor behavior and remains independently pending.",
+    "risk": "Source-only implementation audit, no race/Redis/PG/browser acceptance. Two concrete remaining safety limits: span heartbeat query failure still returns all candidates as stuck, and recoverStalled UPDATE predicates ID and in-flight status without snapshot updated_at/attempt fencing. Progress or a reparse between selection and update can therefore be failed by a stale decision; error-to-unknown queue behavior does not cure this separate heartbeat/CAS gap. A 60-second queue snapshot is a bounded stale hint, not a durable execution receipt. Preserve current source-ownership protections when adapting recovery.",
+    "reverification": "Read original patch in disjoint line windows 1-670,671-1395,1396-2144 with no unobserved omitted production/test path. Re-read final knowledge_housekeeping.go 470-576/591-747/827-882, handler stallVerdicts and attachLastActivity, repository LastActivity and ParseAggregateTime, task inspector full QueuedKnowledgeIDs, frontend stall helpers, plus active caller gate. Hashes and ancestry are supplementary bindings only.",
+    "references": [
+      "frontend/src/utils/knowledgeProcessingStall.ts:19",
+      "frontend/src/utils/knowledgeProcessingStall.ts:36",
+      "frontend/src/components/knowledge-processing-timeline.vue",
+      "frontend/src/views/knowledge/components/DocumentCardView.vue",
+      "frontend/src/views/knowledge/components/DocumentListView.vue",
+      "internal/application/repository/knowledge_span_repo.go:284",
+      "internal/application/service/knowledge_housekeeping.go:470",
+      "internal/application/service/knowledge_housekeeping.go:534",
+      "internal/application/service/knowledge_housekeeping.go:591",
+      "internal/application/service/knowledge_housekeeping.go:710",
+      "internal/application/service/knowledge_housekeeping.go:827",
+      "internal/application/service/knowledge_housekeeping.go:858",
+      "internal/handler/knowledge.go:59",
+      "internal/handler/knowledge.go:2236",
+      "internal/router/task_inspector.go:213"
+    ],
+    "local_paths": [
+      "frontend/src/utils/knowledgeProcessingStall.ts",
+      "frontend/src/components/knowledge-processing-timeline.vue",
+      "frontend/src/views/knowledge/KnowledgeBase.vue",
+      "frontend/src/views/knowledge/components/DocumentCardView.vue",
+      "frontend/src/views/knowledge/components/DocumentListView.vue",
+      "internal/application/repository/knowledge_span_repo.go",
+      "internal/application/service/knowledge_housekeeping.go",
+      "internal/handler/knowledge.go",
+      "internal/router/task_inspector.go",
+      "internal/types/interfaces/task_inspector.go",
+      "internal/types/knowledge.go",
+      "internal/errors/parse_error_codes.go"
+    ],
+    "development": {
+      "id": "B2F-STALE-RECOVERY-FENCE",
+      "priority": "high",
+      "gap": "Treat unknown span-heartbeat reads as unknown; fence ordinary stalled recovery and span closure to the observed content/attempt/updated_at so a concurrent progress or restart cannot be overwritten. Do not rewrite personal/Feishu protected source recovery or replay unknown model requests.",
+      "evidence": [
+        "internal/application/service/knowledge_housekeeping.go:470",
+        "internal/application/service/knowledge_housekeeping.go:534",
+        "internal/application/service/knowledge_housekeeping.go:710"
+      ],
+      "runtime": "NOT_RUN"
+    }
+  },
+  "0a99a2850baaef2b2f1cf3c114815202b6db1914": {
+    "decision": "PARTIAL",
+    "difference": "Complete original 1055-line/12-path follow-up diff read, including DB transaction/finalizing changes, transient status/read and store-order regressions, all processChunks error-return rewrites, manual/document callers, Wiki drain and restart-language paths. Final source retains unknown-read abortRetryErr propagation, store resolution before old chunk cleanup, scoped Wiki deletion plus finalizing release inside one transaction, whole live sibling-key exclusion, and language restoration. Later source adds parse-attempt and personal/exact-protocol preservation guards; those do not require reimporting earlier destructive cleanup.",
+    "dependency_review": "isKnowledgeAborted distinguishes gone/cancelled/deleting from interruption/unreadable and abortRetryErr returns an error only for unknown outcomes. ProcessDocument and ProcessManualUpdate return processChunks/triggerManualProcessing errors; detached manual creation logs them. failKnowledgeAtEmbedding propagates failed settlement writes rather than acknowledging unknown terminal state. DrainUnclaimedAndRelease calls finalizeSubtask(tx) after DELETE RETURNING; any error rolls the delete back, and the promote is a guarded primary write, not a read-replica decision. Current repository also rejects PersonalExactReceiptScope. WikiPendingLanguage reads the newest tenant/KB-scoped ingest op; housekeeping and startup use it to construct triggers.",
+    "risk": "Runtime, PG/race and queue acceptance NOT_RUN. A remaining ordinary-pipeline gap is explicit: the writeChunks/CreateChunks failure and ordinary BatchIndex failure paths still ignore repo.UpdateKnowledge errors and return nil. A simultaneous failure to persist the terminal failure can acknowledge the task with the row left in flight. Thus the abort/store-lookup and Wiki transactional fixes exist, but a blanket claim that every failure-persistence path now retries is unsupported. This does not imply replaying any unknown physical model invocation or changing protected/exact source protocols.",
+    "reverification": "Read original windows 1-560 and561-1055 in full, then final knowledge.go 470-535, knowledge_process.go 297-333/368-489/700-745/855-925 and the exact handler return statements, repository finalizing function and whole drain transaction, language helper and startup caller. Inherited original batch source notes were not used as a completion substitute.",
+    "references": [
+      "internal/application/service/knowledge.go:483",
+      "internal/application/service/knowledge.go:503",
+      "internal/application/service/knowledge_process.go:297",
+      "internal/application/service/knowledge_process.go:368",
+      "internal/application/service/knowledge_process.go:461",
+      "internal/application/service/knowledge_process.go:725",
+      "internal/application/service/knowledge_process.go:855",
+      "internal/application/service/knowledge_process.go:3953",
+      "internal/application/service/knowledge_process.go:4714",
+      "internal/application/repository/task_queue.go:454",
+      "internal/application/repository/knowledge.go:804",
+      "internal/application/service/wiki_ingest.go:564",
+      "internal/application/service/wiki_ingest.go:815",
+      "internal/container/recover_pending_wiki_tasks.go:100"
+    ],
+    "local_paths": [
+      "internal/application/service/knowledge.go",
+      "internal/application/service/knowledge_process.go",
+      "internal/application/service/knowledge_create.go",
+      "internal/application/service/knowledge_housekeeping.go",
+      "internal/application/service/wiki_ingest.go",
+      "internal/application/repository/task_queue.go",
+      "internal/application/repository/knowledge.go",
+      "internal/container/recover_pending_wiki_tasks.go",
+      "internal/types/interfaces/task_queue.go"
+    ],
+    "development": {
+      "id": "B2F-ORDINARY-FAILURE-PERSIST",
+      "priority": "high",
+      "gap": "Propagate failures to persist ordinary chunk/index terminal error state; preserve settled cancellation/deletion and exact/personal source protocols, with no retry of an unknown physical model call.",
+      "evidence": [
+        "internal/application/service/knowledge_process.go:725",
+        "internal/application/service/knowledge_process.go:855"
+      ],
+      "runtime": "NOT_RUN"
+    }
+  },
+  "38be45c9d1c331ff27256fc078e75b3bacfe2410": {
+    "decision": "ALREADY_PRESENT",
+    "difference": "Read all 534 original diff lines across 19 paths, including developer audit prose and changed website guidance. Removes eighteen unexported unused helpers and stale imports, while retaining active same-named helpers in different packages. Final source has the removals. The source cleanup does not introduce a replacement feature or authorize broad future slimming.",
+    "dependency_review": "Original removed wrappers only forwarded to active functions or had no actual consumer. Final TodoWrite Execute decodes typed TodoWriteInput directly and formats typed PlanStep data; no map getStringField/getStringArrayField dependency is needed. Weaviate still sends the raw query through WithQuery, while Qdrant retains its own live tokenizeQuery and caller. Milvus still uses parameter-name/value construction. Chunking callers use buildSplitterConfigFromChunking->NormalizeSplitterConfig; tenant skill fetch directly returns normalizeFetchedSkill; gateway pool directly uses newGatewayDataTransportWithPolicy with the configured policy. Final SQL validation retains its active recursive protobuf traversal/predicate rewriting rather than the unused alias-map helper. Download MIME safety remains at the storage/read boundary; deleting an uncalled MIME wrapper is not a loosening of its policy.",
+    "risk": "No Go compile/test/AST sweep was executed in this continuation, and upstream historical test totals quoted in its audit are not reused as our validation. Search confirms scoped removed symbols have no current Go call sites (Qdrant same-name tokenizeQuery deliberately retained), but absence alone is not the semantic proof: the full removal patch and surviving active consumers were inspected. No runtime authorization, upload, gateway or JSON-quality certification follows from dead-code deletion.",
+    "reverification": "Read full original patch, searched all current internal Go references to every removed symbol, then read final TodoWrite typed entry, Weaviate query site, Milvus parameter path, chunk-config callers, normalizeFetchedSkill caller, active SQL traversal and guarded gateway data transport. No file hashes were used as the only equivalence basis.",
+    "references": [
+      "internal/agent/tools/todo_write.go:151",
+      "internal/application/repository/retriever/weaviate/repository.go:661",
+      "internal/application/repository/retriever/qdrant/repository.go:766",
+      "internal/application/repository/retriever/qdrant/repository.go:1113",
+      "internal/application/repository/retriever/milvus/filter.go:208",
+      "internal/application/service/knowledge_process.go:343",
+      "internal/application/service/tenant_skill_source.go:145",
+      "internal/sandbox/gateway_transport.go:148",
+      "internal/sandbox/gateway_transport.go:159",
+      "internal/utils/inject.go:978",
+      "internal/infrastructure/docparser/json_converter.go"
+    ],
+    "local_paths": [
+      "internal/agent/prompts.go",
+      "internal/agent/tools/todo_write.go",
+      "internal/agent/tools/sandbox_ls.go",
+      "internal/application/repository/retriever/weaviate/repository.go",
+      "internal/application/repository/retriever/milvus/filter.go",
+      "internal/application/service/knowledge_process.go",
+      "internal/application/service/tenant_skill_source.go",
+      "internal/application/service/wiki_ingest_dedup.go",
+      "internal/handler/knowledge.go",
+      "internal/handler/session/helpers.go",
+      "internal/im/service.go",
+      "internal/im/wechat/crypto.go",
+      "internal/infrastructure/chunker/splitter.go",
+      "internal/infrastructure/chunker/strategy.go",
+      "internal/infrastructure/docparser/json_converter.go",
+      "internal/sandbox/gateway_transport.go",
+      "internal/utils/inject.go"
+    ]
+  }
+}
