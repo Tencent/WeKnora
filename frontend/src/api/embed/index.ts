@@ -468,15 +468,18 @@ export async function getEmbedMessageList(
   limit: number,
   beforeTime?: string,
   sig?: string,
+  cursor?: string,
 ) {
   const params = new URLSearchParams({ limit: String(limit) })
-  if (beforeTime) {
+  if (cursor) {
+    params.set('cursor', cursor)
+  } else if (beforeTime) {
     params.set('before_time', beforeTime)
   }
   const headers: Record<string, string> = { Authorization: `Embed ${token}` }
   // Signed session handle — sent as a header so it never lands in URL/access logs.
   if (sig) headers['X-Embed-Session'] = sig
-  return get<{ success: boolean; data: unknown[] }>(
+  return get<{ success: boolean; data: unknown[]; next_cursor?: string }>(
     `/api/v1/embed/${channelId}/messages/${sessionId}/load?${params.toString()}`,
     { headers },
   )

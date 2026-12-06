@@ -6,6 +6,7 @@ import {
   onMounted,
   onUnmounted,
   provide,
+  toRaw,
   type Ref,
 } from 'vue'
 import { useStream } from '@/api/chat/streame'
@@ -19,7 +20,7 @@ import {
 import { embedToast } from '@/utils/embedToast'
 import { buildQueryWithHostContext, stripHostContextFromQuery } from '@/utils/embedContext'
 import { fileToDataURI } from '@/utils/embedFile'
-import { historyHasMoreAfterAttempt } from '@/utils/historyPagination'
+import { advanceMessageHistoryPosition, createMessageHistoryPosition, captureHistorySnapshot, replaceHistorySnapshot, dedupeHistoryMessages } from '@/utils/historyPagination'
 import { useI18n } from 'vue-i18n'
 import { useChatStreamHandler, isPromptCard } from '@/composables/useChatStreamHandler'
 import { resumeSuspendedRunKey } from '@/utils/suspendedRun'
@@ -42,7 +43,7 @@ export function useEmbedChatSession(options: {
   onMessagesLoaded?: (messages: Record<string, unknown>[]) => void
 }) {
   const { t } = useI18n()
-  const { onChunk, error, startStream, stopStream } = useStream()
+  const { onChunk, error, isStreaming, startStream, stopStream } = useStream()
 
   const isAgentStreamSession = () =>
     !!(options.agentId && options.agentId !== 'builtin-quick-answer')
@@ -63,6 +64,17 @@ export function useEmbedChatSession(options: {
   const historyLoadingMore = ref(false)
   const hasMoreHistory = ref(true)
   const created_at = ref('')
+  let historyPosition = createMessageHistoryPosition()
+  let historyLoadVersion = 0
+  let historyRequestVersion = 0
+  let pendingHistorySnapshot: Set<Record<string, unknown>> | undefined
+  let applyHistoryOrder: (() => void) | undefined
+  const liveHistoryMessages = new WeakSet<Record<string, unknown>>()
+  const retainLiveHistoryMessage = (message: Record<string, unknown> | undefined) => {
+    if (!message) return
+    pendingHistorySnapshot?.delete(toRaw(message))
+    liveHistoryMessages.add(toRaw(message))
+  }
   const fullContent = ref('')
   let pendingSuggestionAttribution: { suggestion_set_id: string; question_id: string } | null = null
   const scrollContainer = ref<HTMLElement | null>(null)
@@ -137,8 +149,25 @@ export function useEmbedChatSession(options: {
     isAgentStreamSession,
     scrollToBottom,
     onReplyComplete: notifyEmbedReceived,
-    onTurnComplete: options.onTurnComplete,
-    onAfterMsgList: () => options.onMessagesLoaded?.(messagesList),
+    onTurnComplete: (message) => {
+      retainLiveHistoryMessage(message)
+      options.onTurnComplete?.(message)
+    },
+    onMessageCreated: retainLiveHistoryMessage,
+    onMessageUpdated: retainLiveHistoryMessage,
+    onAgentAnswerDone: retainLiveHistoryMessage,
+    onAgentChunkBound: retainLiveHistoryMessage,
+    onAgentQuery: (_data, message) => {
+      retainLiveHistoryMessage(message)
+      retainLiveHistoryMessage([...messagesList].reverse().find(row => row.role === 'user'))
+      dedupeHistoryMessages(messagesList, liveHistoryMessages)
+    },
+    onAfterMsgList: () => {
+      const apply = applyHistoryOrder
+      applyHistoryOrder = undefined
+      apply?.()
+      return options.onMessagesLoaded?.(messagesList)
+    },
     onError: embedToast,
     isFirstEnter,
     scrollContainer,
@@ -188,57 +217,69 @@ export function useEmbedChatSession(options: {
     isScrollType = false,
     scrollHeight?: number,
   ) => {
-    if (isScrollType) {
-      if (historyLoadingMore.value || !hasMoreHistory.value) return
-      historyLoadingMore.value = true
-    }
-
-    getEmbedMessageList(
+    const version = historyLoadVersion
+    const isCurrentSession = () => version === historyLoadVersion && data.session_id === options.sessionId.value
+    if (!isCurrentSession()) return
+    if (isScrollType && (historyLoadingMore.value || !hasMoreHistory.value)) return
+    const requestVersion = ++historyRequestVersion
+    const isCurrent = () => isCurrentSession() && requestVersion === historyRequestVersion
+    historyLoadingMore.value = true
+    const snapshot = isScrollType ? undefined : captureHistorySnapshot(
+      messagesList, isStreaming?.value ? { assistantId: currentAssistantMessageId.value } : undefined,
+    )
+    if (snapshot) pendingHistorySnapshot = snapshot
+    const previous = isScrollType ? historyPosition : createMessageHistoryPosition()
+    return getEmbedMessageList(
       options.channelId,
       options.token.value,
       data.session_id,
       data.limit,
-      data.created_at || undefined,
+      previous.beforeTime || undefined,
       options.sessionSig.value,
+      previous.cursor,
     )
       .then(async (res) => {
+        if (!isCurrent()) return
         const batch = res?.data as Record<string, unknown>[] | undefined
-        if (!batch?.length) {
-          // No (more) server history. Crucially this also covers the initial
-          // load of a brand-new session: leaving hasMoreHistory true here would
-          // let a later scroll-to-top re-fetch with an empty cursor (= "latest"),
-          // pulling back the just-sent messages and duplicating them.
-          hasMoreHistory.value = historyHasMoreAfterAttempt(hasMoreHistory.value, {
-            status: 'loaded',
-            itemCount: 0,
-            pageSize: limit.value,
-            cursorAdvanced: false,
-          })
+        if (!Array.isArray(batch)) throw new Error('Invalid session history page')
+        const next = advanceMessageHistoryPosition(previous, res, batch, data.limit)
+        if (!next.cursorAdvanced) {
+          hasMoreHistory.value = false
           return
         }
-        const nextCursor = String(batch[0].created_at)
-        const cursorAdvanced = !(isScrollType && created_at.value && nextCursor === created_at.value)
-        hasMoreHistory.value = historyHasMoreAfterAttempt(hasMoreHistory.value, {
-          status: 'loaded',
-          itemCount: batch.length,
-          pageSize: limit.value,
-          cursorAdvanced,
-        })
-        if (!cursorAdvanced) {
-          return
+        let prepend = isScrollType
+        if (snapshot) {
+          const retained = replaceHistorySnapshot(messagesList, snapshot)
+          for (const message of retained) liveHistoryMessages.add(toRaw(message))
+          prepend = retained.length > 0
+          if (pendingHistorySnapshot === snapshot) pendingHistorySnapshot = undefined
         }
-        created_at.value = nextCursor
-        await handleMsgList(batch, isScrollType, scrollHeight)
+        historyPosition = next.position
+        created_at.value = historyPosition.beforeTime
+        hasMoreHistory.value = next.hasMore
+        historyLoading.value = false
+        historyLoadingMore.value = false
+        if (batch.length) {
+          const apply = () => {
+            if (isCurrent()) dedupeHistoryMessages(messagesList, liveHistoryMessages, batch)
+          }
+          if (snapshot && prepend) applyHistoryOrder = apply
+          let handled
+          try {
+            handled = handleMsgList(batch, prepend, scrollHeight)
+          } finally {
+            if (applyHistoryOrder === apply) applyHistoryOrder = undefined
+          }
+          await handled
+        }
       })
       .catch((err) => {
+        if (!isCurrent()) return
         console.error('Failed to load messages:', err)
-        if (isScrollType) {
-          hasMoreHistory.value = historyHasMoreAfterAttempt(hasMoreHistory.value, {
-            status: 'failed',
-          })
-        }
       })
       .finally(() => {
+        if (pendingHistorySnapshot === snapshot) pendingHistorySnapshot = undefined
+        if (!isCurrent()) return
         historyLoading.value = false
         historyLoadingMore.value = false
       })
@@ -361,6 +402,8 @@ export function useEmbedChatSession(options: {
   }
   const followResumedRun = (pendingId: string) => {
     const sid = options.sessionId.value
+    const version = historyLoadVersion
+    const isCurrent = () => version === historyLoadVersion && options.sessionId.value === sid
     const message = messagesList.find((m) => m.role === 'assistant' && ((m.agentEventStream as Record<string, unknown>[] | undefined) || []).some(
       (e) => isPromptCard(e) && e.pending_id === pendingId,
     ))
@@ -371,17 +414,19 @@ export function useEmbedChatSession(options: {
     stopResumePoll()
     const deadline = Date.now() + 30 * 60 * 1000
     const poll = async () => {
-      if (options.sessionId.value !== sid) return
+      if (!isCurrent()) return
       try {
         const res = await getEmbedMessageList(
           options.channelId, options.token.value, sid, limit.value, undefined, options.sessionSig.value,
         )
+        if (!isCurrent()) return
         const latest = (res?.data as Record<string, unknown>[] | undefined)?.find((m) => m.id === messageId)
         if (!latest || latest.is_completed || latest.run_state === 'awaiting_input' || Date.now() > deadline) {
-          resetAndLoad(sid)
+          resetAndLoad(sid, true)
           return
         }
       } catch (err) {
+        if (!isCurrent()) return
         console.error('Failed to poll resumed run:', err)
       }
       resumePoll = setTimeout(poll, 2000)
@@ -410,13 +455,21 @@ export function useEmbedChatSession(options: {
     processStreamChunk(data)
   })
 
-  const resetAndLoad = (sid: string) => {
+  const resetAndLoad = (sid: string, preserveHistory = false) => {
+    historyLoadVersion += 1
+    pendingHistorySnapshot = undefined
+    applyHistoryOrder = undefined
     stopResumePoll()
-    messagesList.splice(0)
+    // A same-session refresh keeps its successful frontier until the new page
+    // validates, so a failed replacement can still retry that older history.
+    if (!preserveHistory) {
+      historyPosition = createMessageHistoryPosition()
+      messagesList.splice(0)
+      hasMoreHistory.value = true
+      created_at.value = ''
+    }
     historyLoading.value = true
     historyLoadingMore.value = false
-    hasMoreHistory.value = true
-    created_at.value = ''
     loading.value = false
     isReplying.value = false
     currentAssistantMessageId.value = ''
@@ -442,6 +495,7 @@ export function useEmbedChatSession(options: {
   })
 
   onUnmounted(() => {
+    historyLoadVersion += 1
     stopResumePoll()
     stopStream()
     fullContent.value = ''

@@ -15328,7 +15328,15 @@
                     {
                         "type": "string",
                         "x-agent": true,
-                        "description": "在此时间之前的消息（RFC3339Nano格式）",
+                        "x-agent-max-bytes": "1024",
+                        "description": "上一页的 next_cursor；不可与 before_time 同时使用",
+                        "name": "cursor",
+                        "in": "query"
+                    },
+                    {
+                        "type": "string",
+                        "x-agent": true,
+                        "description": "旧版时间定位（严格早于 RFC3339Nano）；后续使用 next_cursor",
                         "name": "before_time",
                         "in": "query"
                     },
@@ -15346,28 +15354,19 @@
                 ],
                 "responses": {
                     "200": {
-                        "description": "消息列表",
+                        "description": "消息列表及 next_cursor（空字符串表示结束）",
                         "schema": {
-                            "allOf": [
-                                {
-                                    "$ref": "#/definitions/internal_handler.DataResponse"
-                                },
-                                {
-                                    "type": "object",
-                                    "properties": {
-                                        "data": {
-                                            "type": "array",
-                                            "items": {
-                                                "$ref": "#/definitions/github_com_Tencent_WeKnora_internal_types.Message"
-                                            }
-                                        }
-                                    }
-                                }
-                            ]
+                            "$ref": "#/definitions/internal_handler.MessageHistoryResponse"
                         }
                     },
                     "400": {
-                        "description": "请求参数错误",
+                        "description": "请求参数错误或游标无效",
+                        "schema": {
+                            "$ref": "#/definitions/github_com_Tencent_WeKnora_internal_errors.AppError"
+                        }
+                    },
+                    "404": {
+                        "description": "会话不存在或不可读取",
                         "schema": {
                             "$ref": "#/definitions/github_com_Tencent_WeKnora_internal_errors.AppError"
                         }
@@ -15385,7 +15384,7 @@
                     "id": "message.list",
                     "risk": "read"
                 },
-                "x-agent-hint": "The latest messages of one of the user's conversations, oldest first. For earlier ones, pass the created_at of the first message as before_time."
+                "x-agent-hint": "The latest messages of one of the user's conversations, oldest first. Continue with next_cursor until it is empty; before_time is legacy time positioning only."
             }
         },
         "/messages/{session_id}/{id}": {
@@ -41726,6 +41725,25 @@
                 "success": {
                     "type": "boolean",
                     "example": false
+                }
+            }
+        },
+        "internal_handler.MessageHistoryResponse": {
+            "type": "object",
+            "properties": {
+                "data": {
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/github_com_Tencent_WeKnora_internal_types.Message"
+                    }
+                },
+                "next_cursor": {
+                    "type": "string",
+                    "x-agent": true,
+                    "x-agent-response": true
+                },
+                "success": {
+                    "type": "boolean"
                 }
             }
         },

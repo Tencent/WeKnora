@@ -321,9 +321,9 @@ curl -N -X POST $BASE/api/v1/embed/ec-1/agent-chat/s-1 \
 
 ### GET /api/v1/embed/:channel_id/messages/:session_id/load
 
-用途：加载访客会话消息（委托 `LoadMessages`，查询参数 `limit/before_time`）。需 `X-Embed-Session`。
+用途：加载访客会话消息（委托 `LoadMessages`，查询参数 `limit/cursor/before_time`）。需 `X-Embed-Session`。`cursor` 与 `before_time` 互斥，时间参数仍是严格小于筛选；使用返回的游标继续时不再传时间参数。
 
-响应：200 `{"success":true,"data":[Message]}`
+响应：200 `{"success":true,"data":[Message],"next_cursor":"..."}`。每页从旧到新排列，原样回传非空 `next_cursor` 以获取更早历史；空字符串表示结束。分页规则与[会话消息接口](02-api-chat.md)一致。
 
 ```bash
 curl "$BASE/api/v1/embed/ec-1/messages/s-1/load?limit=20" \

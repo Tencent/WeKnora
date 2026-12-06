@@ -3,6 +3,7 @@ package operations
 import (
 	"encoding/json"
 	"net/http"
+	"net/url"
 	"strings"
 	"testing"
 
@@ -65,7 +66,7 @@ func TestBuiltinMessageList(t *testing.T) {
 	op, ok := Builtin().Get("message.list")
 	require.True(t, ok)
 	assert.Equal(t, RiskRead, op.Risk)
-	assert.ElementsMatch(t, []string{"session_id", "limit", "before_time"}, paramNames(op))
+	assert.ElementsMatch(t, []string{"session_id", "limit", "before_time", "cursor"}, paramNames(op))
 	limit, _ := op.Param("limit")
 	assert.Equal(t, 20, limit.Maximum)
 	_, err := op.Build(map[string]json.RawMessage{
@@ -90,6 +91,56 @@ func TestBuiltinMessageList(t *testing.T) {
 	assert.Equal(t, "m1", rows[0]["message_id"])
 	assert.Equal(t, "assistant", rows[0]["role"])
 	assert.LessOrEqual(t, len([]rune(rows[0]["content"].(string))), 1501)
+}
+
+func TestBuiltinMessageListPreservesHistoryContinuation(t *testing.T) {
+	op, ok := Builtin().Get("message.list")
+	require.True(t, ok)
+	cursorParam, ok := op.Param("cursor")
+	require.True(t, ok)
+	assert.Equal(t, 1024, cursorParam.MaxBytes)
+	for _, cursor := range []string{"opaque+/=?&", strings.Repeat("a", 1024)} {
+		raw, err := json.Marshal(cursor)
+		require.NoError(t, err)
+		call, err := op.Build(map[string]json.RawMessage{
+			"session_id": json.RawMessage(`"s1"`), "cursor": raw,
+		})
+		require.NoError(t, err)
+		parsed, err := url.Parse(call.URI())
+		require.NoError(t, err)
+		assert.Equal(t, cursor, parsed.Query().Get("cursor"))
+		assert.False(t, parsed.Query().Has("before_time"))
+	}
+	oversized, err := json.Marshal(strings.Repeat("a", 1025))
+	require.NoError(t, err)
+	_, err = op.Build(map[string]json.RawMessage{
+		"session_id": json.RawMessage(`"s1"`), "cursor": oversized,
+	})
+	assert.Error(t, err)
+	_, err = op.Build(map[string]json.RawMessage{
+		"session_id": json.RawMessage(`"s1"`), "limit": json.RawMessage(`21`),
+	})
+	require.Error(t, err, "agent history pages remain bounded to 20")
+
+	for _, cursor := range []string{"opaque-next", ""} {
+		t.Run("cursor="+cursor, func(t *testing.T) {
+			body, err := json.Marshal(map[string]any{
+				"success": true, "data": []any{map[string]any{
+					"id": "m1", "role": "user", "content": "question", "tenant_id": 7,
+				}}, "next_cursor": cursor,
+			})
+			require.NoError(t, err)
+			projected, err := op.Project(body)
+			require.NoError(t, err)
+			value, present := projected.Meta["next_cursor"]
+			assert.True(t, present, "an explicit empty cursor is still authoritative EOF")
+			assert.Equal(t, cursor, value)
+			assert.False(t, projected.Truncated)
+			rows, err := json.Marshal(projected.Data)
+			require.NoError(t, err)
+			assert.JSONEq(t, `[{"message_id":"m1","role":"user","content":"question"}]`, string(rows))
+		})
+	}
 }
 
 func TestBuiltinMessageSearch(t *testing.T) {
