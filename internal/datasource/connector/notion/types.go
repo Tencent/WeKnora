@@ -252,15 +252,18 @@ func (f *notionFile) GetFileUploadID() string {
 // --- Cursor ---
 
 // notionCursor tracks state for incremental sync.
-// Only PageEditTimes is used for diffing; LastSyncTime lives on types.SyncCursor.
+// The identity version upgrades unchanged legacy pages once; LastSyncTime
+// lives on types.SyncCursor.
 type notionCursor struct {
-	PageEditTimes map[string]time.Time `json:"page_edit_times"` // page_id → last_edited_time
+	AttachmentIdentityVersion int                  `json:"attachment_identity_version"`
+	PageEditTimes             map[string]time.Time `json:"page_edit_times"` // page_id → last_edited_time
 }
 
 // --- Attachment ---
 
 // attachment represents a file to be downloaded from a Notion page.
 type attachment struct {
+	BlockID  string // Stable source identity; filenames and download grants may change.
 	URL      string // Notion S3 signed URL (expires in 1 hour)
 	FileName string
 	Type     string // "image" | "file" | "pdf" | "video" | "audio"

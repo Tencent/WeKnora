@@ -8,6 +8,29 @@ import (
 	"github.com/stretchr/testify/assert"
 )
 
+func TestFetchedItemMigrationPlanIsNotConnectorWireInput(t *testing.T) {
+	item := FetchedItem{
+		ExternalID: "page#file#block",
+		IdentityMigration: &DataSourceIdentityMigration{
+			PreviousKnowledgeID: "legacy-row",
+			PreviousExternalID:  "page:file.pdf",
+		},
+	}
+	data, err := json.Marshal(item)
+	assert.NoError(t, err)
+	assert.NotContains(t, string(data), "legacy-row")
+	assert.NotContains(t, string(data), "IdentityMigration")
+
+	var decoded FetchedItem
+	wire := `{"external_id":"page#file#block",` +
+		`"IdentityMigration":{"PreviousKnowledgeID":"legacy-row"},` +
+		`"identity_migration":{"PreviousKnowledgeID":"legacy-row"}}`
+	err = json.Unmarshal([]byte(wire), &decoded)
+	assert.NoError(t, err)
+	assert.Equal(t, item.ExternalID, decoded.ExternalID)
+	assert.Nil(t, decoded.IdentityMigration, "a wire payload cannot authorize a legacy identity transition")
+}
+
 func TestDataSourceConfig_ToJSON_EncryptsStringCredentials(t *testing.T) {
 	withAESKey(t, testAESKey32)
 	cfg := &DataSourceConfig{

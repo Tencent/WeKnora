@@ -17,21 +17,57 @@ func (r *knowledgeRepository) ReplaceKnowledge(
 		before.TenantID != after.TenantID || before.KnowledgeBaseID != after.KnowledgeBaseID {
 		return fmt.Errorf("invalid knowledge replacement")
 	}
-	return r.db.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
-		// The primary-key lookup locks only the source row. Comparing the snapshot
-		// prevents a second sync from replacing a row another writer has retired
-		// or changed while this sync was preparing its replacement.
-		result := tx.Where("id = ? AND tenant_id = ? AND knowledge_base_id = ? AND updated_at = ?",
-			before.ID, before.TenantID, before.KnowledgeBaseID, before.UpdatedAt).
-			Delete(&types.Knowledge{})
-		if result.Error != nil {
-			return result.Error
+	metadata, canonical, err := notionCanonicalMetadata(after)
+	if err != nil {
+		return err
+	}
+	_, wasCanonical, err := notionCanonicalMetadata(before)
+	if err != nil || (wasCanonical && !canonical) {
+		return fmt.Errorf("invalid Notion attachment replacement")
+	}
+	if canonical {
+		old := before.GetMetadata()
+		if old["external_id"] != metadata["external_id"] {
+			assignment := metadata[types.MetaKeyNotionIdentityAssignment]
+			if !validNotionLegacySnapshot(before, metadata[types.MetaKeyNotionPageID], metadata["datasource_id"]) ||
+				metadata[types.MetaKeyLegacyExternalID] != old["external_id"] ||
+				metadata[types.MetaKeyNotionAttachmentSnapshotComplete] != "true" ||
+				(assignment != "payload_match" && assignment != "filename_fallback") {
+				return fmt.Errorf("invalid Notion attachment migration")
+			}
+		} else if !wasCanonical || old["datasource_id"] != metadata["datasource_id"] ||
+			old[types.MetaKeyNotionPageID] != metadata[types.MetaKeyNotionPageID] ||
+			old[types.MetaKeyNotionBlockID] != metadata[types.MetaKeyNotionBlockID] {
+			return fmt.Errorf("notion attachment identity changed")
 		}
-		if result.RowsAffected != 1 {
-			return fmt.Errorf("knowledge changed during replacement: %s", before.ID)
+	}
+	return r.db.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
+		if canonical {
+			if err := lockNotionKnowledgeScope(tx, after, metadata["datasource_id"]); err != nil {
+				return err
+			}
+			if err := checkNotionCanonicalAvailable(tx, after, before.ID); err != nil {
+				return err
+			}
+			if err := notionSnapshotDelete(tx, before); err != nil {
+				return err
+			}
+		} else {
+			// The primary-key lookup locks only the source row. Comparing the snapshot
+			// prevents a second sync from replacing a row another writer has retired
+			// or changed while this sync was preparing its replacement.
+			result := tx.Where("id = ? AND tenant_id = ? AND knowledge_base_id = ? AND updated_at = ?",
+				before.ID, before.TenantID, before.KnowledgeBaseID, before.UpdatedAt).
+				Delete(&types.Knowledge{})
+			if result.Error != nil {
+				return result.Error
+			}
+			if result.RowsAffected != 1 {
+				return fmt.Errorf("knowledge changed during replacement: %s", before.ID)
+			}
 		}
 		repo := &knowledgeRepository{db: tx}
-		if err := repo.CreateKnowledge(ctx, after); err != nil {
+		if err := repo.createKnowledge(ctx, after); err != nil {
 			return err
 		}
 		if len(tagIDs) > 0 {
