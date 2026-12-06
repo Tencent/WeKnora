@@ -27,6 +27,7 @@ package service
 import (
 	"context"
 	"crypto/sha256"
+	"errors"
 	"fmt"
 	"strings"
 	"sync"
@@ -36,6 +37,7 @@ import (
 	"github.com/Tencent/WeKnora/internal/logger"
 	"github.com/Tencent/WeKnora/internal/types"
 	"github.com/google/uuid"
+	"github.com/hibiken/asynq"
 	"gorm.io/gorm"
 )
 
@@ -112,6 +114,10 @@ type SpanTracker interface {
 	// descendants. errorDetail (a Go error) is recorded verbatim in
 	// error_detail (truncated to 8 KB) for admin views.
 	FailSpan(ctx context.Context, span *Span, errorCode, errorMessage string, errorDetail error)
+
+	// FailSpanRetryable is for errors returned to the task runner. Only a
+	// remaining retry keeps the root open; acknowledged failures use FailSpan.
+	FailSpanRetryable(ctx context.Context, span *Span, errorCode, errorMessage string, errorDetail error)
 
 	// SkipSpan marks an intentionally not-run span (e.g. multimodal
 	// on a text-only document). Distinct from cancelled — skipped is
@@ -476,6 +482,20 @@ func (t *spanTracker) EndSpan(ctx context.Context, span *Span, output types.JSON
 }
 
 func (t *spanTracker) FailSpan(ctx context.Context, span *Span, errorCode, errorMessage string, errorDetail error) {
+	t.failSpan(ctx, span, errorCode, errorMessage, errorDetail, false)
+}
+
+func (t *spanTracker) FailSpanRetryable(
+	ctx context.Context, span *Span, errorCode, errorMessage string, errorDetail error,
+) {
+	terminal := errors.Is(errorDetail, asynq.SkipRetry) || errors.Is(errorDetail, asynq.RevokeTask)
+	willRetry := !terminal && attemptStillHasRetry(ctx)
+	t.failSpan(ctx, span, errorCode, errorMessage, errorDetail, willRetry)
+}
+
+func (t *spanTracker) failSpan(
+	ctx context.Context, span *Span, errorCode, errorMessage string, errorDetail error, willRetry bool,
+) {
 	if span == nil {
 		return
 	}
@@ -523,13 +543,12 @@ func (t *spanTracker) FailSpan(ctx context.Context, span *Span, errorCode, error
 	// in StageDependencies (those are siblings, not descendants).
 	if span.Kind == types.SpanKindStage {
 		t.cascadeDependentStages(ctx, span, reason)
-		// Any failure in a MAIN pipeline stage means the attempt is
-		// done — the parse cannot succeed past this point. Close the
-		// root span as failed so the UI doesn't show "进行中" forever.
+		// Only explicitly returned retryable errors with remaining budget
+		// leave the root open. Acknowledged/permanent failures remain final.
 		// Optional downstream stages (summary/question/wiki/graph) do
 		// not poison the attempt: they can fail without invalidating
 		// the parsed document.
-		if isMainPipelineStage(span.Name) {
+		if isMainPipelineStage(span.Name) && !willRetry {
 			t.FinalizeAttempt(ctx, span.KnowledgeID, span.Attempt,
 				types.SpanStatusFailed, nil, errorCode, errorMessage)
 		}
@@ -708,10 +727,24 @@ func contains(haystack []string, needle string) bool {
 	return false
 }
 
+// attemptStillHasRetry reuses the existing Lite or Asynq runner counters.
+// It describes available budget, not whether an error will actually be retried.
+func attemptStillHasRetry(ctx context.Context) bool {
+	if retried, limit, ok := types.TaskRetryMetadataFromContext(ctx); ok {
+		return retried < limit
+	}
+	retried, ok := asynq.GetRetryCount(ctx)
+	if !ok {
+		return false
+	}
+	limit, ok := asynq.GetMaxRetry(ctx)
+	return ok && retried < limit
+}
+
 // isMainPipelineStage reports whether stage is one of the 5 mandatory
 // pipeline stages (docreader / chunking / embedding / multimodal /
-// postprocess). A failure in any of these terminally invalidates the
-// attempt and must close the root as failed. Optional downstream stages
+// postprocess). A terminal failure in any of these must close the root.
+// Optional downstream stages
 // added later (summary, question, wiki, graph) do NOT match — those
 // can fail individually without poisoning the parse result.
 func isMainPipelineStage(name string) bool {
@@ -864,16 +897,19 @@ func (noopSpanTracker) LatestAttempt(_ context.Context, _ string) int { return 0
 func (noopSpanTracker) BeginStage(_ context.Context, _ string, _ int, _ string, _ types.JSONMap) *Span {
 	return nil
 }
+
 func (noopSpanTracker) BeginSubSpan(_ context.Context, _ *Span, _, _ string, _ types.JSONMap) *Span {
 	return nil
 }
-func (noopSpanTracker) EndSpan(_ context.Context, _ *Span, _ types.JSONMap)            {}
-func (noopSpanTracker) FailSpan(_ context.Context, _ *Span, _, _ string, _ error)      {}
-func (noopSpanTracker) SkipSpan(_ context.Context, _ *Span, _ string)                  {}
-func (noopSpanTracker) LookupStage(_ context.Context, _ string, _ int, _ string) *Span { return nil }
+func (noopSpanTracker) EndSpan(_ context.Context, _ *Span, _ types.JSONMap)                {}
+func (noopSpanTracker) FailSpan(_ context.Context, _ *Span, _, _ string, _ error)          {}
+func (noopSpanTracker) FailSpanRetryable(_ context.Context, _ *Span, _, _ string, _ error) {}
+func (noopSpanTracker) SkipSpan(_ context.Context, _ *Span, _ string)                      {}
+func (noopSpanTracker) LookupStage(_ context.Context, _ string, _ int, _ string) *Span     { return nil }
 func (noopSpanTracker) LookupSpanByName(_ context.Context, _ string, _ int, _ string) *Span {
 	return nil
 }
+
 func (noopSpanTracker) FinalizeAttempt(_ context.Context, _ string, _ int, _ string, _ types.JSONMap, _, _ string) {
 }
 func (noopSpanTracker) AbortAttempt(_ context.Context, _ string, _ int, _, _, _ string) {}

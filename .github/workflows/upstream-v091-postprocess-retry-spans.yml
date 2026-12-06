@@ -1,0 +1,67 @@
+name: Upstream v091 postprocess retry spans
+on:
+  workflow_dispatch:
+  pull_request:
+    paths:
+      - internal/application/service/knowledge_span*.go
+      - internal/application/service/knowledge_post_process*.go
+      - internal/application/service/knowledge_postprocess_retry_contract_test.go
+      - .github/workflows/upstream-v091-postprocess-retry-spans.yml
+permissions:
+  contents: read
+concurrency:
+  group: postprocess-retry-spans-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  actual-postprocess-before-after-race:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    env:
+      GOMAXPROCS: '4'
+      GOTOOLCHAIN: local
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          fetch-depth: 0
+      - uses: actions/setup-go@v6
+        with:
+          go-version: '1.26.8'
+          cache: true
+      - name: Native prerequisites
+        run: sudo apt-get update && sudo apt-get install -y build-essential libsqlite3-dev
+      - name: Reproduce premature persisted roots on frozen main
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p postprocess-retry-evidence
+          baseline="$RUNNER_TEMP/postprocess-retry-baseline"
+          git worktree add --detach "$baseline" e95567aa258f3bc836f9779b66257cabc4077207
+          cp internal/application/service/knowledge_postprocess_retry_contract_test.go "$baseline/internal/application/service/"
+          cp internal/application/service/knowledge_span_root_contract_test.go "$baseline/internal/application/service/"
+          set +e
+          (cd "$baseline" && go test -json -p 2 -count=1 -timeout=4m ./internal/application/service -run '^TestPostprocessRetry') > postprocess-retry-evidence/baseline.jsonl 2> postprocess-retry-evidence/baseline.stderr
+          code=$?
+          set -e
+          test "$code" -ne 0
+          python3 - <<'PY'
+          import json
+          from pathlib import Path
+          events=[json.loads(line) for line in Path('postprocess-retry-evidence/baseline.jsonl').read_text().splitlines()]
+          failed={e.get('Test') for e in events if e.get('Action')=='fail'}
+          required={'TestPostprocessRetryCompletionRootContract/remaining_retry',
+                    'TestPostprocessRetryWikiTriggerRootContract',
+                    'TestPostprocessRetryHandoffRootContract'}
+          assert required <= failed, failed
+          assert not any(e.get('Action') in ('skip','build-fail') for e in events)
+          PY
+      - name: Verify persistent root state, terminal policy and existing Wiki ownership
+        shell: bash
+        run: |
+          set -euo pipefail
+          go test -json -race -p 2 -count=3 -timeout=7m ./internal/application/service -run '^Test(PostprocessRetry|SpanTracker_|KnowledgePostProcess|PostProcessRejectsMovedKnowledgeBeforeWikiOrSpanWrites)' > postprocess-retry-evidence/candidate.jsonl 2> postprocess-retry-evidence/candidate.stderr
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with:
+          name: postprocess-retry-spans-${{ github.sha }}
+          path: postprocess-retry-evidence/
+          if-no-files-found: error
