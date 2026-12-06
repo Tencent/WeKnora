@@ -58,7 +58,7 @@ export interface EmbedVisitorSessionItem {
   updated_at: string
 }
 
-export type EmbedLocaleTag = 'zh-CN' | 'zh-TW' | 'en-US' | 'ko-KR' | 'ja-JP' | 'ru-RU' | ''
+export type EmbedLocaleTag = 'zh-CN' | 'zh-TW' | 'en-US' | 'ko-KR' | 'ja-JP' | 'ru-RU' | 'vi-VN' | ''
 
 export interface EmbedChannelStats {
   session_count: number
