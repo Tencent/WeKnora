@@ -603,7 +603,11 @@ func (h *MCPServiceHandler) DeleteMCPService(c *gin.Context) {
 
 	if err := h.mcpServiceService.DeleteMCPService(ctx, tenantID, serviceID); err != nil {
 		logger.ErrorWithFields(ctx, err, map[string]interface{}{"service_id": secutils.SanitizeForLog(serviceID)})
-		c.Error(errors.NewInternalServerError("Failed to delete MCP service: " + err.Error()))
+		if stderrors.Is(err, types.ErrMCPServiceNotFound) {
+			_ = c.Error(errors.NewNotFoundError("MCP service not found"))
+			return
+		}
+		_ = c.Error(errors.NewInternalServerError("Failed to delete MCP service"))
 		return
 	}
 
@@ -689,7 +693,11 @@ func (h *MCPServiceHandler) GetMCPServiceTools(c *gin.Context) {
 	tools, err := h.mcpServiceService.GetMCPServiceTools(ctx, tenantID, serviceID)
 	if err != nil {
 		logger.ErrorWithFields(ctx, err, map[string]interface{}{"service_id": secutils.SanitizeForLog(serviceID)})
-		c.Error(errors.NewInternalServerError("Failed to get MCP service tools: " + err.Error()))
+		if stderrors.Is(err, types.ErrMCPServiceNotFound) {
+			_ = c.Error(errors.NewNotFoundError("MCP service not found"))
+			return
+		}
+		_ = c.Error(errors.NewInternalServerError("Failed to get MCP service tools"))
 		return
 	}
 
@@ -725,7 +733,11 @@ func (h *MCPServiceHandler) GetMCPServiceResources(c *gin.Context) {
 	resources, err := h.mcpServiceService.GetMCPServiceResources(ctx, tenantID, serviceID)
 	if err != nil {
 		logger.ErrorWithFields(ctx, err, map[string]interface{}{"service_id": secutils.SanitizeForLog(serviceID)})
-		c.Error(errors.NewInternalServerError("Failed to get MCP service resources: " + err.Error()))
+		if stderrors.Is(err, types.ErrMCPServiceNotFound) {
+			_ = c.Error(errors.NewNotFoundError("MCP service not found"))
+			return
+		}
+		_ = c.Error(errors.NewInternalServerError("Failed to get MCP service resources"))
 		return
 	}
 
