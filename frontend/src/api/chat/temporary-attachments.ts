@@ -29,6 +29,7 @@ export function uploadTemporaryAttachment(
   agentSourceTenantId?: string,
   parserEngine?: string,
   onProgress?: (percent: number) => void,
+  traceparent?: string,
 ): Promise<AttachmentResponse> {
   const form = new FormData();
   form.append('file', file);
@@ -41,6 +42,7 @@ export function uploadTemporaryAttachment(
     (event) => {
       if (event.total) onProgress?.(Math.round((event.loaded * 100) / event.total));
     },
+    traceparent ? { headers: { traceparent } } : undefined,
   );
 }
 

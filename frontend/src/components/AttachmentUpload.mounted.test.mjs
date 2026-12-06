@@ -6,6 +6,7 @@ import test from 'node:test'
 import { compileScript, parse } from '@vue/compiler-sfc'
 import ts from 'typescript'
 import { createRenderer, h, nextTick, reactive } from 'vue'
+import { createAttachmentTraceparent } from '../api/chat/attachment-tracing.ts'
 
 const require = createRequire(import.meta.url)
 const { descriptor } = parse(readFileSync(process.env.ATTACHMENT_SFC || new URL('./AttachmentUpload.vue', import.meta.url), 'utf8'))
@@ -29,8 +30,9 @@ async function fixture() {
       if (name === 'tdesign-vue-next') return { MessagePlugin: { warning() {} } }
       if (name === '@/utils') return { MAX_FILE_SIZE_MB: 20 }
       if (name === '@/stores/editorResources') return { useEditorResourcesStore: () => ({ parserEngines: [], ensureParserEngines: async () => {} }) }
+      if (name === '@/api/chat/attachment-tracing') return { createAttachmentTraceparent }
       if (name === '@/api/chat/temporary-attachments') return {
-        uploadTemporaryAttachment: (id, file, agent, tenant, parser, progress) => { const req = { ...deferred(), id, file, progress }; uploads.push(req); return req.promise },
+        uploadTemporaryAttachment: (id, file, agent, tenant, parser, progress, traceparent) => { const req = { ...deferred(), id, file, progress, traceparent }; uploads.push(req); return req.promise },
         getTemporaryAttachment: (id, document) => { const req = { ...deferred(), id, document }; polls.push(req); return req.promise },
         deleteTemporaryAttachment: async (...args) => { deletes.push(args) },
       }
@@ -44,6 +46,18 @@ async function fixture() {
   app.mount({}); await flush()
   return { props, uploads, polls, deletes, changes, timers, get instance() { return instance }, dispose: () => app.unmount() }
 }
+
+test('uploads in one draft share a traceparent until the composer clears', async t => {
+  const f = await fixture(); t.after(f.dispose)
+  await f.instance.addFiles([{ name: 'one.csv', size: 12 }, { name: 'two.csv', size: 12 }])
+  const traceparent = f.uploads[0].traceparent
+  assert.match(traceparent, /^00-[0-9a-f]{32}-[0-9a-f]{16}-01$/)
+  assert.equal(f.uploads[1].traceparent, traceparent)
+  assert.equal(f.changes.at(-1)[1].traceparent, traceparent)
+  f.instance.clear()
+  await f.instance.addFiles([{ name: 'three.csv', size: 12 }])
+  assert.notEqual(f.uploads[2].traceparent, traceparent)
+})
 
 test('mounted upload in A is cleaned up from A after composer changes to B', async t => {
   const f = await fixture(); t.after(f.dispose)
