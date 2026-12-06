@@ -26,8 +26,18 @@ const MESSAGE_FILE_PROXY_PATH_RE = /^\/api\/v1\/sessions\/[^/]+\/messages\/[^/]+
 export type ProtectedFileAccessContext =
   /** 登录态用户：Bearer + 选中租户。 */
   | { mode: 'tenant' }
-  /** 嵌入访客：只持有 Embed token，无 Bearer、无租户上下文。 */
-  | { mode: 'embed'; channelId: string; token: string }
+  /**
+   * 嵌入访客：只持有 Embed token，无 Bearer、无租户上下文。
+   * 会话签名只在访问该会话的产物时使用；图片代理不需要它。
+   */
+  | {
+    mode: 'embed'
+    channelId: string
+    token: string
+    sessionId?: string
+    sessionSig?: string
+    visitorId?: string
+  }
   /** 知识库作用域：登录态用户读取共享库中归属其他租户的对象。 */
   | { mode: 'knowledgeBase'; kbId: string }
   /** 消息作用域：登录态用户读取共享智能体回复中的源空间资源。 */
