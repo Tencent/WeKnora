@@ -96,6 +96,55 @@ func TestAutomaticInterestRenamePreservesProvenance(t *testing.T) {
 	require.Equal(t, "message-2", stored.SourceMessageID)
 }
 
+// A manual edit made while the model is deciding must win: the merge is
+// based on a snapshot the user has already corrected, so superseding it
+// would silently undo their correction (Tencent/WeKnora#4991).
+func TestAuditPublicConsolidationPreservesConcurrentManualEdit(t *testing.T) {
+	svc, tenantRepo, models := newConsolidationHarness(t)
+	ctx := enabledCtx(t, tenantRepo, 1, "alice")
+	scope := scopeFor(t, ctx)
+	_, err := svc.repo.EnsureSubject(ctx, scope)
+	require.NoError(t, err)
+	seedSimilarPreferences(t, svc, ctx, scope)
+
+	items, _, err := svc.repo.ListItems(ctx, scope, types.MemoryStatusActive, 10, 0)
+	require.NoError(t, err)
+	require.Len(t, items, 2)
+	var editedID string
+	for _, item := range items {
+		if item.Content == "回答直接给结论不用铺垫" {
+			editedID = item.ID
+		}
+	}
+	require.NotEmpty(t, editedID, "the second seeded preference must be findable")
+
+	edited := false
+	models.onChat = func() {
+		if edited {
+			return
+		}
+		edited = true
+		_, err := svc.UpdateItem(ctx, editedID, "回答先讲推理过程再给结论", 3)
+		require.NoError(t, err)
+	}
+
+	result, err := svc.ConsolidateNow(ctx)
+	require.NoError(t, err)
+	require.True(t, edited, "the edit must have run while the model call was in flight")
+	require.Equal(t, 0, result.Merged)
+	require.Equal(t, types.MemoryConsolidationSkipConcurrentEdit, result.Skipped)
+
+	stored, err := svc.repo.GetItem(ctx, scope, editedID)
+	require.NoError(t, err)
+	require.Equal(t, types.MemoryStatusActive, stored.Status)
+	require.Equal(t, "回答先讲推理过程再给结论", stored.Content,
+		"the manual correction survives the review")
+
+	_, total, err := svc.ListItems(ctx, types.MemoryStatusActive, 10, 0)
+	require.NoError(t, err)
+	require.Equal(t, int64(2), total, "no replacement was written and nothing was superseded")
+}
+
 func TestConsolidateNowMergesNearDuplicatesWithoutWaiting(t *testing.T) {
 	svc, tenantRepo, _ := newConsolidationHarness(t)
 	ctx := enabledCtx(t, tenantRepo, 1, "alice")
