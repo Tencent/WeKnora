@@ -5,6 +5,9 @@ package types
 // Sources are the page's recorded generation references, never the full input
 // closure used to fence generation. Missing chunk attribution stays explicit.
 type WikiPageLineage struct {
+	Kind           string                  `json:"kind,omitempty"`
+	Version        int                     `json:"version,omitempty"`
+	Reference      string                  `json:"reference,omitempty"`
 	PageID         string                  `json:"page_id"`
 	RevisionSHA256 string                  `json:"revision_sha256"`
 	Status         string                  `json:"status"`

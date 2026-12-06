@@ -39,7 +39,7 @@ def image_identity(snapshot, expected_id):
     }
 
 
-def verify(repo, app, frontend, app_id, frontend_id, expected_main, remote="origin"):
+def verify(repo, app, frontend, app_id, frontend_id, expected_main, remote="origin", expected_candidate=None):
     if not re.fullmatch(r"[0-9a-f]{40}", expected_main):
         raise ValueError("full expected main SHA required")
     # A stale origin/main tracking ref is insufficient for production release.
@@ -53,21 +53,31 @@ def verify(repo, app, frontend, app_id, frontend_id, expected_main, remote="orig
     }
     if identities["app"]["source_sha"] != identities["frontend"]["source_sha"]:
         raise ValueError("APP and Frontend must use the same validated source SHA")
+    if expected_candidate is not None:
+        if not re.fullmatch(r"[0-9a-f]{40}", expected_candidate):
+            raise ValueError("full frozen candidate SHA required")
+        if identities["app"]["source_sha"] != expected_candidate:
+            raise ValueError("image source differs from frozen candidate")
     for identity in identities.values():
         source = identity["source_sha"]
         if git(repo, "rev-parse", "--verify", source + "^{commit}") != source:
             raise ValueError("image source commit is not available")
+        # Frozen mode proves the exact candidate was merged into the observed
+        # main. It never follows newer features or admits an unmerged descendant.
+        ancestor, descendant = (source, expected_main) if expected_candidate else (expected_main, source)
         result = subprocess.run(
-            ["git", "-C", str(repo), "merge-base", "--is-ancestor", expected_main, source],
+            ["git", "-C", str(repo), "merge-base", "--is-ancestor", ancestor, descendant],
             capture_output=True,
         )
         if result.returncode != 0:
-            raise ValueError("image omits current main history")
-        identity["contains_main"] = True
+            raise ValueError("frozen candidate is not in current main history" if expected_candidate else "image omits current main history")
+        identity["contains_main"] = not expected_candidate or source == expected_main
+        identity["in_main_history"] = bool(expected_candidate)
     return {
         "version": 1,
         "checked_at": datetime.datetime.now(datetime.timezone.utc).isoformat(),
         "main_sha": expected_main,
+        "frozen_candidate_sha": expected_candidate,
         "paired_source_sha": identities["app"]["source_sha"],
         "images": identities,
         "authentication_exported": False,
@@ -84,6 +94,7 @@ def main():
     parser.add_argument("--expected-app-image-id", required=True)
     parser.add_argument("--expected-frontend-image-id", required=True)
     parser.add_argument("--expected-main-sha", required=True)
+    parser.add_argument("--expected-candidate-sha", help="Exact frozen merged source; does not require following newer main features")
     parser.add_argument("--main-remote", default="origin")
     parser.add_argument("--output", type=Path, required=True)
     args = parser.parse_args()
@@ -95,6 +106,7 @@ def main():
         args.expected_frontend_image_id,
         args.expected_main_sha,
         args.main_remote,
+        args.expected_candidate_sha,
     )
     # An old successful receipt must not be silently replaced after a failure.
     with args.output.open("x", encoding="utf-8") as output:

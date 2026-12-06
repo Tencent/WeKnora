@@ -92,6 +92,14 @@ func (r *wikiPageRepository) guardedWikiWrite(
 	}()
 	return withWikiMCPProofWrite(ctx, func() error {
 		return withWikiDependencies(r.db.WithContext(ctx), page, mutatesBody, func(tx *gorm.DB) error {
+			var manualBefore types.WikiPage
+			if err := tx.Where("id=?", page.ID).Take(&manualBefore).Error; err != nil {
+				return err
+			}
+			manualSeal, err := readWikiManualSeal(tx, &manualBefore)
+			if err != nil {
+				return err
+			}
 			var recoveryBefore *types.WikiPage
 			if wikiRecoveryPostprocessActive(ctx) {
 				recoveryBefore = &types.WikiPage{}
@@ -109,7 +117,6 @@ func (r *wikiPageRepository) guardedWikiWrite(
 				return err
 			}
 			var saved types.WikiPage
-			var err error
 			if preservingGeneration(ctx) != nil {
 				// The row has just changed inside this fenced transaction. Read
 				// it only for sealing; its previous seal cannot validate new bytes.
@@ -121,6 +128,9 @@ func (r *wikiPageRepository) guardedWikiWrite(
 				return err
 			}
 			if err := sealWikiMCPMutation(tx, ctx, &saved); err != nil {
+				return err
+			}
+			if err := sealWikiManualMutation(ctx, tx, &manualBefore, &saved, manualSeal); err != nil {
 				return err
 			}
 			if err := sealWikiRecoveryPage(ctx, tx, &saved); err != nil {

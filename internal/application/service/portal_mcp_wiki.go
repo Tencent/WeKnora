@@ -29,6 +29,11 @@ type portalWikiCandidate struct {
 func (s *PortalMCPKnowledge) wikiCandidatePages(
 	ctx context.Context, target *access.PortalKBTarget, operation, query, slug string, limit, offset int,
 ) ([]*types.WikiPage, bool, error) {
+	var err error
+	ctx, err = access.PortalWikiContext(ctx, target)
+	if err != nil {
+		return nil, false, err
+	}
 	d := target.Descriptor()
 	if search, ok := s.Wiki.(interface {
 		VerifiedSearchPages(context.Context, uint64, string, []string, string) ([]*types.WikiPage, bool, error)
@@ -165,8 +170,12 @@ func (s *PortalMCPKnowledge) PersonalWiki(
 			result.Status = "partial"
 			result.Truncated = true
 		}
+		pageCtx, err := access.PortalWikiContext(ctx, target)
+		if err != nil {
+			return nil, err
+		}
 		visibleLinks, linkedPages, linksPartial, err := s.visibleWikiLinks(
-			ctx, target, pages, operation == "wiki_read_page",
+			pageCtx, target, pages, operation == "wiki_read_page",
 		)
 		if err != nil {
 			return nil, err
@@ -214,7 +223,7 @@ func (s *PortalMCPKnowledge) PersonalWiki(
 						*types.WikiPageLineage, error,
 					)
 				}); ok {
-					row.Provenance, err = reader.VerifiedPageLineage(ctx, d.TenantID, d.ID,
+					row.Provenance, err = reader.VerifiedPageLineage(pageCtx, d.TenantID, d.ID,
 						target.DocumentIDs(), page)
 					if err != nil {
 						return nil, err
@@ -295,7 +304,11 @@ func (s *PortalMCPKnowledge) PersonalWiki(
 	}
 	for _, set := range readSets {
 		d := set.target.Descriptor()
-		if e = s.Wiki.RevalidatePages(ctx, d.TenantID, d.ID, set.target.DocumentIDs(), set.pages); e != nil {
+		pageCtx, err := access.PortalWikiContext(ctx, set.target)
+		if err != nil {
+			return nil, err
+		}
+		if e = s.Wiki.RevalidatePages(pageCtx, d.TenantID, d.ID, set.target.DocumentIDs(), set.pages); e != nil {
 			return nil, e
 		}
 	}

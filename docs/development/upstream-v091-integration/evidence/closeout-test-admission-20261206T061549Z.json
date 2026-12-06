@@ -1,0 +1,716 @@
+{
+  "observed_utc": "2026-12-06T06:15:49.434191+00:00",
+  "scope": "BOUNDED_UNPRIVILEGED_READONLY_NO_SQL_NO_CHANGES",
+  "cpu_count": 16,
+  "samples": [
+    {
+      "monotonic": 152687.565341108,
+      "utc": "2026-12-06T06:15:39.422829+00:00",
+      "cpu": [
+        2349119,
+        3224,
+        632572,
+        236805316,
+        3939516,
+        0,
+        153125,
+        0
+      ],
+      "load": [
+        0.18,
+        0.25,
+        0.32
+      ],
+      "memory": {
+        "MemTotal": 33627512832,
+        "MemAvailable": 21824102400,
+        "SwapTotal": 8589930496,
+        "SwapFree": 8504471552
+      },
+      "pressure": {
+        "io": {
+          "some": {
+            "avg10": 0.36,
+            "avg60": 0.07,
+            "avg300": 0.34,
+            "total": 14366765183.0
+          },
+          "full": {
+            "avg10": 0.36,
+            "avg60": 0.07,
+            "avg300": 0.34,
+            "total": 14306678492.0
+          }
+        },
+        "memory": {
+          "some": {
+            "avg10": 0.0,
+            "avg60": 0.0,
+            "avg300": 0.0,
+            "total": 17408210.0
+          },
+          "full": {
+            "avg10": 0.0,
+            "avg60": 0.0,
+            "avg300": 0.0,
+            "total": 10105625.0
+          }
+        },
+        "cpu": {
+          "some": {
+            "avg10": 0.0,
+            "avg60": 0.0,
+            "avg300": 0.0,
+            "total": 14808110.0
+          }
+        }
+      },
+      "disks": {
+        "sda": [
+          133414,
+          13742,
+          10480180,
+          781475,
+          1137324,
+          1205297,
+          172126578,
+          36326847,
+          0,
+          2903912,
+          35492608
+        ],
+        "sdb": [
+          8519656,
+          122459,
+          1276051868,
+          29908819,
+          15922295,
+          7513213,
+          744950960,
+          85373356,
+          0,
+          33443132,
+          98271924
+        ],
+        "dm-0": [
+          145317,
+          0,
+          10444418,
+          930440,
+          2073733,
+          0,
+          172126232,
+          14432912,
+          0,
+          2846536,
+          15363352
+        ],
+        "dm-1": [
+          8642668,
+          0,
+          1276045426,
+          30847088,
+          22969056,
+          0,
+          744950960,
+          112814748,
+          0,
+          33336212,
+          143661836
+        ]
+      }
+    },
+    {
+      "monotonic": 152692.571387558,
+      "utc": "2026-12-06T06:15:44.428875+00:00",
+      "cpu": [
+        2349141,
+        3224,
+        632584,
+        236813268,
+        3939529,
+        0,
+        153130,
+        0
+      ],
+      "load": [
+        0.16,
+        0.24,
+        0.32
+      ],
+      "memory": {
+        "MemTotal": 33627512832,
+        "MemAvailable": 21828460544,
+        "SwapTotal": 8589930496,
+        "SwapFree": 8504471552
+      },
+      "pressure": {
+        "io": {
+          "some": {
+            "avg10": 0.68,
+            "avg60": 0.18,
+            "avg300": 0.36,
+            "total": 14366784835.0
+          },
+          "full": {
+            "avg10": 0.68,
+            "avg60": 0.18,
+            "avg300": 0.36,
+            "total": 14306698086.0
+          }
+        },
+        "memory": {
+          "some": {
+            "avg10": 0.0,
+            "avg60": 0.0,
+            "avg300": 0.0,
+            "total": 17408210.0
+          },
+          "full": {
+            "avg10": 0.0,
+            "avg60": 0.0,
+            "avg300": 0.0,
+            "total": 10105625.0
+          }
+        },
+        "cpu": {
+          "some": {
+            "avg10": 0.0,
+            "avg60": 0.0,
+            "avg300": 0.0,
+            "total": 14808784.0
+          }
+        }
+      },
+      "disks": {
+        "sda": [
+          133414,
+          13742,
+          10480180,
+          781475,
+          1137559,
+          1205338,
+          172129146,
+          36328905,
+          0,
+          2904008,
+          35494296
+        ],
+        "sdb": [
+          8519656,
+          122459,
+          1276051868,
+          29908819,
+          15922541,
+          7513326,
+          744955400,
+          85373469,
+          0,
+          33443320,
+          98271924
+        ],
+        "dm-0": [
+          145317,
+          0,
+          10444418,
+          930440,
+          2074009,
+          0,
+          172128800,
+          14434932,
+          0,
+          2846632,
+          15365372
+        ],
+        "dm-1": [
+          8642668,
+          0,
+          1276045426,
+          30847088,
+          22969419,
+          0,
+          744955400,
+          112814972,
+          0,
+          33336400,
+          143662060
+        ]
+      }
+    },
+    {
+      "monotonic": 152697.576704093,
+      "utc": "2026-12-06T06:15:49.434191+00:00",
+      "cpu": [
+        2349203,
+        3224,
+        632604,
+        236821175,
+        3939536,
+        0,
+        153139,
+        0
+      ],
+      "load": [
+        0.23,
+        0.26,
+        0.32
+      ],
+      "memory": {
+        "MemTotal": 33627512832,
+        "MemAvailable": 21835030528,
+        "SwapTotal": 8589930496,
+        "SwapFree": 8504471552
+      },
+      "pressure": {
+        "io": {
+          "some": {
+            "avg10": 0.45,
+            "avg60": 0.17,
+            "avg300": 0.35,
+            "total": 14366796499.0
+          },
+          "full": {
+            "avg10": 0.45,
+            "avg60": 0.17,
+            "avg300": 0.35,
+            "total": 14306709673.0
+          }
+        },
+        "memory": {
+          "some": {
+            "avg10": 0.0,
+            "avg60": 0.0,
+            "avg300": 0.0,
+            "total": 17408210.0
+          },
+          "full": {
+            "avg10": 0.0,
+            "avg60": 0.0,
+            "avg300": 0.0,
+            "total": 10105625.0
+          }
+        },
+        "cpu": {
+          "some": {
+            "avg10": 0.0,
+            "avg60": 0.0,
+            "avg300": 0.0,
+            "total": 14808948.0
+          }
+        }
+      },
+      "disks": {
+        "sda": [
+          133414,
+          13742,
+          10480180,
+          781475,
+          1137574,
+          1205381,
+          172129626,
+          36328912,
+          0,
+          2904040,
+          35494296
+        ],
+        "sdb": [
+          8519656,
+          122459,
+          1276051868,
+          29908819,
+          15922756,
+          7513450,
+          744959664,
+          85373573,
+          0,
+          33443472,
+          98271924
+        ],
+        "dm-0": [
+          145317,
+          0,
+          10444418,
+          930440,
+          2074067,
+          0,
+          172129280,
+          14434960,
+          0,
+          2846664,
+          15365400
+        ],
+        "dm-1": [
+          8642668,
+          0,
+          1276045426,
+          30847088,
+          22969761,
+          0,
+          744959680,
+          112815124,
+          1,
+          33336552,
+          143662212
+        ]
+      }
+    }
+  ],
+  "intervals": [
+    {
+      "seconds": 5.01,
+      "io_wait_percent": 0.16,
+      "busy_cpu_percent": 0.49,
+      "devices": {
+        "sda": {
+          "read_iops": 0.0,
+          "write_iops": 46.94,
+          "read_mib_s": 0.0,
+          "write_mib_s": 0.25,
+          "read_await_ms": null,
+          "write_await_ms": 8.76,
+          "io_busy_percent": 1.92,
+          "in_flight": 0
+        },
+        "sdb": {
+          "read_iops": 0.0,
+          "write_iops": 49.14,
+          "read_mib_s": 0.0,
+          "write_mib_s": 0.433,
+          "read_await_ms": null,
+          "write_await_ms": 0.46,
+          "io_busy_percent": 3.76,
+          "in_flight": 0
+        },
+        "dm-0": {
+          "read_iops": 0.0,
+          "write_iops": 55.13,
+          "read_mib_s": 0.0,
+          "write_mib_s": 0.25,
+          "read_await_ms": null,
+          "write_await_ms": 7.32,
+          "io_busy_percent": 1.92,
+          "in_flight": 0
+        },
+        "dm-1": {
+          "read_iops": 0.0,
+          "write_iops": 72.51,
+          "read_mib_s": 0.0,
+          "write_mib_s": 0.433,
+          "read_await_ms": null,
+          "write_await_ms": 0.62,
+          "io_busy_percent": 3.76,
+          "in_flight": 0
+        }
+      }
+    },
+    {
+      "seconds": 5.01,
+      "io_wait_percent": 0.09,
+      "busy_cpu_percent": 1.14,
+      "devices": {
+        "sda": {
+          "read_iops": 0.0,
+          "write_iops": 3.0,
+          "read_mib_s": 0.0,
+          "write_mib_s": 0.047,
+          "read_await_ms": null,
+          "write_await_ms": 0.47,
+          "io_busy_percent": 0.64,
+          "in_flight": 0
+        },
+        "sdb": {
+          "read_iops": 0.0,
+          "write_iops": 42.95,
+          "read_mib_s": 0.0,
+          "write_mib_s": 0.416,
+          "read_await_ms": null,
+          "write_await_ms": 0.48,
+          "io_busy_percent": 3.04,
+          "in_flight": 0
+        },
+        "dm-0": {
+          "read_iops": 0.0,
+          "write_iops": 11.59,
+          "read_mib_s": 0.0,
+          "write_mib_s": 0.047,
+          "read_await_ms": null,
+          "write_await_ms": 0.48,
+          "io_busy_percent": 0.64,
+          "in_flight": 0
+        },
+        "dm-1": {
+          "read_iops": 0.0,
+          "write_iops": 68.33,
+          "read_mib_s": 0.0,
+          "write_mib_s": 0.418,
+          "read_await_ms": null,
+          "write_await_ms": 0.44,
+          "io_busy_percent": 3.04,
+          "in_flight": 1
+        }
+      }
+    }
+  ],
+  "mysql_service": {
+    "status": 0,
+    "stdout": "MainPID=1515\nActiveState=active\nSubState=running\n",
+    "stderr": ""
+  },
+  "port_3306_listening": true,
+  "mysql_processes_before": [
+    {
+      "pid": 1515,
+      "name": "mysqld",
+      "state": "S",
+      "elapsed_seconds": 152550.3,
+      "cpu_ticks": 1212765,
+      "force_recovery_argument": false,
+      "recovery_reference": false,
+      "io_read": "PERMISSION_OR_EXIT"
+    }
+  ],
+  "mysql_processes_after": [
+    {
+      "pid": 1515,
+      "name": "mysqld",
+      "state": "S",
+      "elapsed_seconds": 152561.3,
+      "cpu_ticks": 1212771,
+      "force_recovery_argument": false,
+      "recovery_reference": false,
+      "io_read": "PERMISSION_OR_EXIT"
+    }
+  ],
+  "available_disk_bytes": {
+    "/": 274614517760,
+    "/mnt/sata0": 402252234752
+  },
+  "block_devices": {
+    "status": 0,
+    "stdout": "{\n   \"blockdevices\": [\n      {\"name\":\"loop0\", \"type\":\"loop\", \"size\":\"63.8M\", \"mountpoint\":\"/snap/core20/2769\"},\n      {\"name\":\"loop1\", \"type\":\"loop\", \"size\":\"66.8M\", \"mountpoint\":\"/snap/core24/1643\"},\n      {\"name\":\"loop2\", \"type\":\"loop\", \"size\":\"50.1M\", \"mountpoint\":\"/snap/snapd/27710\"},\n      {\"name\":\"loop3\", \"type\":\"loop\", \"size\":\"92.2M\", \"mountpoint\":\"/snap/lxd/40364\"},\n      {\"name\":\"loop4\", \"type\":\"loop\", \"size\":\"59.1M\", \"mountpoint\":\"/snap/go/11262\"},\n      {\"name\":\"loop5\", \"type\":\"loop\", \"size\":\"63.8M\", \"mountpoint\":\"/snap/core20/2866\"},\n      {\"name\":\"loop6\", \"type\":\"loop\", \"size\":\"92.2M\", \"mountpoint\":\"/snap/lxd/40526\"},\n      {\"name\":\"loop7\", \"type\":\"loop\", \"size\":\"50.1M\", \"mountpoint\":\"/snap/snapd/27591\"},\n      {\"name\":\"sda\", \"type\":\"disk\", \"size\":\"500G\", \"mountpoint\":null,\n         \"children\": [\n            {\"name\":\"sda1\", \"type\":\"part\", \"size\":\"1.1G\", \"mountpoint\":\"/boot/efi\"},\n            {\"name\":\"sda2\", \"type\":\"part\", \"size\":\"1.5G\", \"mountpoint\":\"/boot\"},\n            {\"name\":\"sda3\", \"type\":\"part\", \"size\":\"497.5G\", \"mountpoint\":null,\n               \"children\": [\n                  {\"name\":\"ubuntu--vg-ubuntu--lv\", \"type\":\"lvm\", \"size\":\"497.5G\", \"mountpoint\":\"/\"}\n               ]\n            }\n         ]\n      },\n      {\"name\":\"sdb\", \"type\":\"disk\", \"size\":\"3.2T\", \"mountpoint\":null,\n         \"children\": [\n            {\"name\":\"sdb1\", \"type\":\"part\", \"size\":\"3.2T\", \"mountpoint\":null,\n               \"children\": [\n                  {\"name\":\"data--vg-data--lov0\", \"type\":\"lvm\", \"size\":\"3.2T\", \"mountpoint\":\"/mnt/sata0\"}\n               ]\n            }\n         ]\n      }\n   ]\n}\n",
+    "stderr": ""
+  },
+  "docker_capabilities": {
+    "status": 0,
+    "caps": {
+      "memory": true,
+      "swap": true
+    }
+  },
+  "containers": [
+    {
+      "ID": "086f899dfdc4",
+      "Names": "knowhub-feishu-v2-d6e99d894d3a-frontend-1",
+      "Image": "2b352f60c15e",
+      "State": "running",
+      "Status": "Up About an hour",
+      "Ports": "127.0.0.1:28481->80/tcp"
+    },
+    {
+      "ID": "0f456fe9c459",
+      "Names": "knowhub-feishu-v2-d6e99d894d3a-worker2-1",
+      "Image": "fb9d5ebdbf5a",
+      "State": "running",
+      "Status": "Up About an hour (healthy)",
+      "Ports": "8080/tcp"
+    },
+    {
+      "ID": "3a3bc10a9269",
+      "Names": "knowhub-feishu-v2-d6e99d894d3a-app-1",
+      "Image": "fb9d5ebdbf5a",
+      "State": "running",
+      "Status": "Up About an hour (healthy)",
+      "Ports": "127.0.0.1:28480->8080/tcp"
+    },
+    {
+      "ID": "faf25ca921e5",
+      "Names": "knowhub-feishu-v2-d6e99d894d3a-docreader-1",
+      "Image": "6fd05e86e989",
+      "State": "running",
+      "Status": "Up About an hour (healthy)",
+      "Ports": "50051/tcp"
+    },
+    {
+      "ID": "583d837845e6",
+      "Names": "knowhub-feishu-v2-d6e99d894d3a-redis-1",
+      "Image": "426f6fb54a1b",
+      "State": "running",
+      "Status": "Up 42 hours",
+      "Ports": "6379/tcp"
+    },
+    {
+      "ID": "c78dc14c4750",
+      "Names": "knowhub-feishu-v2-d6e99d894d3a-entry-1",
+      "Image": "8e69814e4e46",
+      "State": "running",
+      "Status": "Up 42 hours",
+      "Ports": "172.30.232.42:80->80/tcp, 172.30.232.42:8080->8080/tcp"
+    },
+    {
+      "ID": "911afa0b5e70",
+      "Names": "knowhub-feishu-v2-d6e99d894d3a-entry-preview-1",
+      "Image": "8e69814e4e46",
+      "State": "running",
+      "Status": "Up 42 hours",
+      "Ports": "127.0.0.1:28580->80/tcp, 127.0.0.1:28581->8080/tcp"
+    },
+    {
+      "ID": "a28745cef55e",
+      "Names": "knowhub-feishu-v2-d6e99d894d3a-postgres-1",
+      "Image": "d6fb8f50e25e",
+      "State": "running",
+      "Status": "Up 42 hours (healthy)",
+      "Ports": "5432/tcp"
+    }
+  ],
+  "selected_container_metadata": [
+    {
+      "name": "/knowhub-feishu-v2-d6e99d894d3a-frontend-1",
+      "image": "sha256:2b352f60c15ef1482f3af1c483092a98a7dcc4bd14f9ca25d078eebe26e0c5b7",
+      "state": "running",
+      "health": null,
+      "revision": "a6da18d90417dd0d3768ab97fcf20e2f8e560193",
+      "project": "knowhub-feishu-v2-d6e99d894d3a",
+      "service": "frontend",
+      "working_dir": "/mnt/sata0/knowhub-feishu-v2-builds/upstream-v091-releases/a6da18d90417dd0d3768ab97fcf20e2f8e560193/manifests-safe-migration-4db42a0dbd96a02b5394438b",
+      "config_files": "/mnt/sata0/knowhub-feishu-v2-builds/upstream-v091-releases/a6da18d90417dd0d3768ab97fcf20e2f8e560193/manifests-safe-migration-4db42a0dbd96a02b5394438b/candidate-compose.private.json",
+      "task": "",
+      "memory_limit": 268435456
+    },
+    {
+      "name": "/knowhub-feishu-v2-d6e99d894d3a-worker2-1",
+      "image": "sha256:fb9d5ebdbf5ace430ff1c05163c4efc53df638f89b9c15781e9e1ea701e0b0c0",
+      "state": "running",
+      "health": "healthy",
+      "revision": "a6da18d90417dd0d3768ab97fcf20e2f8e560193",
+      "project": "knowhub-feishu-v2-d6e99d894d3a",
+      "service": "worker2",
+      "working_dir": "/mnt/sata0/knowhub-feishu-v2-builds/upstream-v091-releases/a6da18d90417dd0d3768ab97fcf20e2f8e560193/manifests-safe-migration-4db42a0dbd96a02b5394438b",
+      "config_files": "/mnt/sata0/knowhub-feishu-v2-builds/upstream-v091-releases/a6da18d90417dd0d3768ab97fcf20e2f8e560193/manifests-safe-migration-4db42a0dbd96a02b5394438b/candidate-compose.private.json",
+      "task": "",
+      "memory_limit": 3221225472
+    },
+    {
+      "name": "/knowhub-feishu-v2-d6e99d894d3a-app-1",
+      "image": "sha256:fb9d5ebdbf5ace430ff1c05163c4efc53df638f89b9c15781e9e1ea701e0b0c0",
+      "state": "running",
+      "health": "healthy",
+      "revision": "a6da18d90417dd0d3768ab97fcf20e2f8e560193",
+      "project": "knowhub-feishu-v2-d6e99d894d3a",
+      "service": "app",
+      "working_dir": "/mnt/sata0/knowhub-feishu-v2-builds/upstream-v091-releases/a6da18d90417dd0d3768ab97fcf20e2f8e560193/manifests-safe-migration-4db42a0dbd96a02b5394438b",
+      "config_files": "/mnt/sata0/knowhub-feishu-v2-builds/upstream-v091-releases/a6da18d90417dd0d3768ab97fcf20e2f8e560193/manifests-safe-migration-4db42a0dbd96a02b5394438b/candidate-compose.private.json",
+      "task": "",
+      "memory_limit": 3221225472
+    },
+    {
+      "name": "/knowhub-feishu-v2-d6e99d894d3a-docreader-1",
+      "image": "sha256:6fd05e86e989698e6b722b0e7364563f9e24e7e762f9fe9d58944e139032c136",
+      "state": "running",
+      "health": "healthy",
+      "revision": "a6da18d90417dd0d3768ab97fcf20e2f8e560193",
+      "project": "knowhub-feishu-v2-d6e99d894d3a",
+      "service": "docreader",
+      "working_dir": "/mnt/sata0/knowhub-feishu-v2-builds/upstream-v091-releases/a6da18d90417dd0d3768ab97fcf20e2f8e560193/manifests-safe-migration-4db42a0dbd96a02b5394438b",
+      "config_files": "/mnt/sata0/knowhub-feishu-v2-builds/upstream-v091-releases/a6da18d90417dd0d3768ab97fcf20e2f8e560193/manifests-safe-migration-4db42a0dbd96a02b5394438b/candidate-compose.private.json",
+      "task": "",
+      "memory_limit": 2147483648
+    },
+    {
+      "name": "/knowhub-feishu-v2-d6e99d894d3a-redis-1",
+      "image": "sha256:426f6fb54a1b82a2254bce70e5f4a72d15c14ecd3cc70d799465b956e7a32548",
+      "state": "running",
+      "health": null,
+      "revision": "",
+      "project": "knowhub-feishu-v2-d6e99d894d3a",
+      "service": "redis",
+      "working_dir": "/mnt/sata0/knowhub-feishu-v2-builds/d6e99d894d3a-457bd103/isolated-site",
+      "config_files": "/mnt/sata0/knowhub-feishu-v2-builds/d6e99d894d3a-457bd103/isolated-site/compose.json",
+      "task": "",
+      "memory_limit": 536870912
+    },
+    {
+      "name": "/knowhub-feishu-v2-d6e99d894d3a-entry-1",
+      "image": "sha256:8e69814e4e4675b190e312b03a513f5ca1de396b519af8f96e4472751ed00b51",
+      "state": "running",
+      "health": null,
+      "revision": "1444b404b2cc71605cac59e29579160056e1fd32",
+      "project": "knowhub-feishu-v2-d6e99d894d3a",
+      "service": "entry",
+      "working_dir": "/mnt/sata0/knowhub-feishu-v2-builds/d6e99d894d3a-457bd103/isolated-site",
+      "config_files": "/mnt/sata0/knowhub-feishu-v2-builds/d6e99d894d3a-457bd103/isolated-site/compose.json",
+      "task": "",
+      "memory_limit": 134217728
+    },
+    {
+      "name": "/knowhub-feishu-v2-d6e99d894d3a-entry-preview-1",
+      "image": "sha256:8e69814e4e4675b190e312b03a513f5ca1de396b519af8f96e4472751ed00b51",
+      "state": "running",
+      "health": null,
+      "revision": "1444b404b2cc71605cac59e29579160056e1fd32",
+      "project": "knowhub-feishu-v2-d6e99d894d3a",
+      "service": "entry-preview",
+      "working_dir": "/mnt/sata0/knowhub-feishu-v2-builds/d6e99d894d3a-457bd103/isolated-site",
+      "config_files": "/mnt/sata0/knowhub-feishu-v2-builds/d6e99d894d3a-457bd103/isolated-site/compose.json",
+      "task": "",
+      "memory_limit": 134217728
+    },
+    {
+      "name": "/knowhub-feishu-v2-d6e99d894d3a-postgres-1",
+      "image": "sha256:d6fb8f50e25ea880d20e3acad6862931f97cb23abf4efa9c6256d2e112ed8de4",
+      "state": "running",
+      "health": "healthy",
+      "revision": "",
+      "project": "knowhub-feishu-v2-d6e99d894d3a",
+      "service": "postgres",
+      "working_dir": "/mnt/sata0/knowhub-feishu-v2-builds/d6e99d894d3a-457bd103/isolated-site",
+      "config_files": "/mnt/sata0/knowhub-feishu-v2-builds/d6e99d894d3a-457bd103/isolated-site/compose.json",
+      "task": "",
+      "memory_limit": 2147483648
+    }
+  ],
+  "app_health": [
+    {
+      "port": 28480,
+      "path": "/health",
+      "http_status": 200,
+      "app_health_json_ok": true
+    },
+    {
+      "port": 28481,
+      "path": "/health",
+      "http_status": 200,
+      "app_health_json_ok": false
+    },
+    {
+      "port": 28580,
+      "path": "/health",
+      "http_status": 200,
+      "app_health_json_ok": false
+    },
+    {
+      "port": 28581,
+      "path": "/health",
+      "http_status": 200,
+      "app_health_json_ok": true
+    }
+  ],
+  "admission_snapshot": {
+    "available_memory": 21835030528,
+    "swap_total": 8589930496,
+    "swap_free": 8504471552,
+    "available_disk": 402252234752,
+    "cpu_count": 16,
+    "load1": 0.23,
+    "io_full_avg10": 0.45,
+    "memory_full_avg10": 0.0,
+    "docker_available": true,
+    "memory_limit": true,
+    "swap_limit": true,
+    "active_task_containers": 0
+  },
+  "existing_admission": {
+    "stage": [],
+    "start": []
+  }
+}

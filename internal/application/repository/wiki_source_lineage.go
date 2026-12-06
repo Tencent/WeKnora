@@ -44,6 +44,16 @@ func (s *PersonalWikiStore) VerifiedPageLineage(
 		Take(&seal).Error; err != nil {
 		return nil, err
 	}
+	if isWikiManualSeal(&seal) {
+		if err := verifyWikiManualSeal(page, &seal); err != nil {
+			return nil, err
+		}
+		lineage.Kind, lineage.Version = "manual", page.Version
+		lineage.RevisionSHA256 = wikiManualVersion(page)
+		lineage.Reference = fmt.Sprintf("knowhub:tenant:%d:kb:%s:wiki:%s:version:%d", tenant, kb, page.ID, page.Version)
+		return lineage, nil
+	}
+	lineage.Kind = "generated"
 	var versions map[string]string
 	if seal.PageSHA256 != lineage.RevisionSHA256 || json.Unmarshal([]byte(seal.SourceVersions), &versions) != nil ||
 		wikiDigest(versions) != seal.DependencySHA256 {
