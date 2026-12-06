@@ -16,5 +16,14 @@
       "182f67bd86c08840c91670f38290903c42d8348f"
     ],
     "runtime": "NOT_RUN"
+  },
+  {
+    "id": "COORD-CONFLUENCE-FINAL-CHAIN",
+    "priority": "high",
+    "gap": "Reconcile final PAT, attachment cursor/ownership/deletion and per-item failure isolation with existing queues before development. Preserve managed system-account origin/secret restrictions, bounded picker behavior, table protection, retained failed-page ownership, current sync governance and source ACL. Validate through controlled fixtures and authorized representative attachments without a mass mirror refresh.",
+    "commits": [
+      "01f0700b356b36c36be4c3110fc9932e9ce6a8df"
+    ],
+    "runtime": "NOT_RUN"
   }
 ]

@@ -24,10 +24,6 @@
     "subject": "feat(website): add product homepage and unified docs deployment (#3297)"
   },
   {
-    "commit": "01f0700b356b36c36be4c3110fc9932e9ce6a8df",
-    "subject": "feat(datasource): add Confluence sync (#3287)"
-  },
-  {
     "commit": "76a19f14c4aec6450421cc3f1256771c4214ff9f",
     "subject": "feat(mcp): add built-in MCP server with per-workspace endpoints (#3371)"
   },
