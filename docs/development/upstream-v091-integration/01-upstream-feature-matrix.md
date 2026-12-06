@@ -1,6 +1,6 @@
 # Upstream full commit coverage
 
-964 REVIEWED /1242, remaining278; original853 remaining0. Four original-purpose reviews add explicit final-chain and enterprise limits, with prior960 records unchanged. [Batch176](176-source-and-release-readiness.md).
+966 REVIEWED /1242, remaining276; original853 remaining0. Two original-purpose reviews add explicit final-chain and enterprise limits, with prior964 records unchanged. [Batch178](178-test-deployment-and-source-closure.md).
 
 | Commit | Interval | Original presence | Semantic review | Decision | Domain | PR | Subject |
 |---|---|---|---|---|---|---|---|
@@ -148,7 +148,7 @@
 | fa56b5b9322f | v0.8.0..v0.8.2 | ANCESTRY | PENDING | ALREADY_PRESENT | retrieval |  | fix(docker): upgrade ParadeDB for CPUs without AVX2 |
 | 1c43934e530d | v0.8.0..v0.8.2 | ANCESTRY | PENDING | ALREADY_PRESENT | assistant-runtime |  | perf(sandbox): reduce redundant remote calls |
 | ac4dd59712b6 | v0.8.0..v0.8.2 | ANCESTRY | PENDING | ALREADY_PRESENT | other |  | test(mcp): stabilize concurrent policy updates on SQLite |
-| 105c177b8007 | v0.8.0..v0.8.2 | ANCESTRY | PENDING | ALREADY_PRESENT | frontend |  | feat(knowledge): make document summary generation optional |
+| 105c177b8007 | v0.8.0..v0.8.2 | ANCESTRY | REVIEWED | PARTIAL | frontend |  | feat(knowledge): make document summary generation optional |
 | 2514e42420a6 | v0.8.0..v0.8.2 | ANCESTRY | PENDING | ALREADY_PRESENT | other |  | docs: remove unsupported Homebrew installation guidance |
 | 68d99d7d2111 | v0.8.0..v0.8.2 | ANCESTRY | REVIEWED | ALREADY_PRESENT | schema | 3369 | perf(chunk): speed up chunk ingestion and batch updates (#3369) |
 | 182f67bd86c0 | v0.8.0..v0.8.2 | ANCESTRY | PENDING | ALREADY_PRESENT | wiki | 3372 | refactor(modelcontext): consolidate source_refs parsing, fixed data_analysis table, and identifier leak report (#3372) |
@@ -382,7 +382,7 @@
 | f46c9905677b | v0.8.2..v0.8.3 | ANCESTRY | PENDING | ALREADY_PRESENT | frontend |  | fix(embed): 开启 Host context 后点击追问建议不再返回 400 |
 | 75d2c1b58343 | v0.8.2..v0.8.3 | ANCESTRY | PENDING | ALREADY_PRESENT | frontend |  | fix(frontend): normalize style guard paths |
 | 0c6b30cfa705 | v0.8.2..v0.8.3 | ANCESTRY | PENDING | ALREADY_PRESENT | other |  | fix(docs): spawn nested npm through Node on Windows |
-| 9842e51d40a5 | v0.8.2..v0.8.3 | ANCESTRY | PENDING | ALREADY_PRESENT | models | 3830 | fix(frontend): 修复复制模型时模型名称被改写的问题 (#3830) |
+| 9842e51d40a5 | v0.8.2..v0.8.3 | ANCESTRY | REVIEWED | ALREADY_PRESENT | models | 3830 | fix(frontend): 修复复制模型时模型名称被改写的问题 (#3830) |
 | 5225edc0f746 | v0.8.2..v0.8.3 | ANCESTRY | PENDING | ALREADY_PRESENT | frontend | 3900 | feat(auth): 新增仅限邀请注册档位 (#3900) |
 | 176aa0d02b30 | v0.8.2..v0.8.3 | ANCESTRY | PENDING | ALREADY_PRESENT | assistant-runtime |  | fix(sandbox): build real arm64 sandbox images and ship arm64 Cube variants |
 | dba9127558c3 | v0.8.2..v0.8.3 | ANCESTRY | REVIEWED | ALREADY_PRESENT | models |  | docs(api): 补充模型复制接口说明 |

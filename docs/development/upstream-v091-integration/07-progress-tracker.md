@@ -1,5 +1,15 @@
 # 专项进度与交付台账
 
+## Actual test deployment checkpoint, 2026-12-06
+
+Test APP/Worker/Frontend/DocReader are unified onbde87019; schema3061 clean. Browser, Codex, viewer boundary, controlled parser RPCs, retained evaluation and manual Wiki API passed. Manual Wiki MCP FAILED despite KB authorization and remains an explicit provenance gap. Next frozen5cb0ed1d cloud artifacts are verified and bounded transfer is in progress, not deployed. Source inventory966/1242,276 pending. Controlled business A/B, full original-file/identity acceptance, real model cost and production remain NOT_RUN. [Evidence and limits](178-test-deployment-and-source-closure.md).
+
+
+## Batch178 checkpoint
+
+966 REVIEWED /1242, remaining276; original853 remaining0. Two original-purpose reviews add explicit final-chain and enterprise limits, with prior964 records unchanged. [Batch178](178-test-deployment-and-source-closure.md).
+
+
 ## Batch176 checkpoint
 
 964 REVIEWED /1242, remaining278; original853 remaining0. Four original-purpose reviews add explicit final-chain and enterprise limits, with prior960 records unchanged. [Batch176](176-source-and-release-readiness.md).

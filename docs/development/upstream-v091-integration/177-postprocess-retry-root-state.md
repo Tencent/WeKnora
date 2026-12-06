@@ -1,5 +1,10 @@
 # Postprocess retries and persisted progress roots
 
+## Final CI and merge checkpoint
+
+#525 merged as9f2f3189. Final headb4fc8fc5 has23 SUCCESS/3 SKIPPED checks. Dedicated workflow47584086339 reproduces three baseline failure groups and records147 passing candidate test events with race x3, zero failures/skips. Runtime/workflow blobs match the final head despite documentation-only merge-ref differences. [Merge receipt](evidence/pr-525-acceptance.json), [native evidence](evidence/pr-525-postprocess-retry-race.json). Earlier lint failures below are retained as historical evidence. Test deployment and production of this change remain NOT_RUN; current bde87019 and frozen5cb0ed1d predate#525.
+
+
 Source review of optional summaries confirms the original toggle is present. Its final upstream chain also contains#4357 (f5cfa0ff5) retry-aware span failure, already classified ADAPT in132. Current postprocessing returns retryable completion, atomic Wiki handoff and Wiki-trigger errors to the runner but records them with terminal FailSpan. FinalizeAttempt preserves terminal roots, so a successful same-attempt retry can leave the UI root failed while the document/enrichment flow succeeded.
 
 The candidate reuses the existing SpanTracker, types.TaskRetryMetadataFromContext and Asynq counters. An explicit FailSpanRetryable records the stage failure/cascade while retaining the root only when a retry remains. Existing FailSpan remains terminal even with unused budget. Wrapped SkipRetry/RevokeTask stay terminal. Only the three postprocess branches that actually return errors switch to the retry-aware method; ordinary embedding settlement, file/reader handling and physical-call retries are unchanged.

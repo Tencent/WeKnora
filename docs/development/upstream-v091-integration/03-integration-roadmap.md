@@ -1,5 +1,10 @@
 # 分专项执行路线
 
+## Batch178 checkpoint
+
+966 REVIEWED /1242, remaining276; original853 remaining0. Two original-purpose reviews add explicit final-chain and enterprise limits, with prior964 records unchanged. [Batch178](178-test-deployment-and-source-closure.md).
+
+
 ## Batch176 checkpoint
 
 964 REVIEWED /1242, remaining278; original853 remaining0. Four original-purpose reviews add explicit final-chain and enterprise limits, with prior960 records unchanged. [Batch176](176-source-and-release-readiness.md).
