@@ -1,0 +1,239 @@
+[
+  {
+    "commit": "d645334d08e3fc6f99823347ad391927ccdc1bba",
+    "original_patch_sha256": "2b75e3297dad0ca3faba25c9b210cc65223c2cc550e1c6b5acab4d46bfe3da33",
+    "changed_paths": 6,
+    "source_locations": {
+      "frontend/src/composables/useCitationPopover.ts": {
+        "let requestVersion": [
+          52
+        ],
+        "const reset": [
+          61
+        ],
+        "const openKb": [
+          98
+        ],
+        "const openDrawerForCitation": [
+          175
+        ],
+        "const rebind": [
+          229
+        ],
+        "watch(options.getCacheScope": [
+          245
+        ]
+      },
+      "frontend/src/composables/useChatCitationPopover.ts": {
+        "getCacheScope": [
+          23
+        ],
+        "fetchChunk": [
+          28
+        ]
+      },
+      "frontend/src/composables/useEmbedCitationPopover.ts": {
+        "getCacheScope": [
+          19
+        ],
+        "fetchChunk": [
+          20
+        ]
+      },
+      "frontend/src/views/embed/EmbedBotMessage.vue": {
+        "scheduleClose: scheduleCitationClose": [
+          131
+        ]
+      }
+    },
+    "completed": true
+  },
+  {
+    "commit": "a163bab32f75b19d5b769a4d3795c539b032b089",
+    "original_patch_sha256": "96f70ba887b580f33fbdc062d6f4f01aece9aa8b6bd934cb66e455db36c0864e",
+    "changed_paths": 8,
+    "source_locations": {
+      "frontend/src/components/knowledge-processing-timeline.vue": {
+        "let fetchInFlight": [
+          162
+        ],
+        "async function fetchSpans": [
+          369
+        ],
+        "function ensureAttemptStatuses": [
+          446
+        ],
+        "const hasLiveWorker": [
+          268
+        ],
+        "const timeAxis": [
+          752
+        ],
+        "function autoSelectSpan": [
+          995
+        ],
+        "const errorHeadline": [
+          1275
+        ],
+        "const headStats": [
+          1334
+        ]
+      },
+      "frontend/src/utils/traceAxis.ts": {
+        "export function niceAxisStep": [
+          29
+        ],
+        "export function computeTraceAxis": [
+          37
+        ],
+        "export function buildAxisTicks": [
+          68
+        ]
+      },
+      "internal/router/routes_knowledge.go": {
+        "handler.GetKnowledgeSpans": [
+          178,
+          180
+        ],
+        "handler.ReparseKnowledge": [
+          205
+        ],
+        "handler.CancelKnowledgeParse": [
+          210
+        ]
+      }
+    },
+    "completed": true
+  },
+  {
+    "commit": "3d3bb7f6d1acca8caa84bb73b189fe46c30967a9",
+    "original_patch_sha256": "0e22377bd75c33e56a2a110080346e4329ce768d0f3720466ea0b6e97dfe79af",
+    "changed_paths": 15,
+    "source_locations": {
+      "frontend/src/views/system/createUserDialogState.ts": {
+        "export function resolveCreateUserView": [
+          24
+        ],
+        "export function applyCreateUserResponse": [
+          47
+        ],
+        "export function shouldAcceptCreateUserSubmit": [
+          76
+        ],
+        "export function captureLockedEscape": [
+          80
+        ],
+        "export function formatCreateUserCredentials": [
+          91
+        ]
+      },
+      "frontend/src/api/system/index.ts": {
+        "export interface CreateSystemUserResult": [
+          421
+        ],
+        "export async function createSystemUser": [
+          435
+        ]
+      },
+      "frontend/src/utils/request.ts": {
+        "function withHttpStatus": [
+          46
+        ],
+        "return withHttpStatus(data, status)": [
+          139
+        ]
+      },
+      "frontend/src/views/system/CreateUserDialog.vue": {
+        "const locked": [
+          148
+        ],
+        "function onVisibleChange": [
+          194
+        ],
+        "function onWindowEscCapture": [
+          199
+        ],
+        "async function submit": [
+          229
+        ],
+        "async function copyAccountDetails": [
+          273
+        ]
+      },
+      "internal/application/service/user.go": {
+        "func (s *userService) AdminCreateUser": [
+          966
+        ],
+        "func (s *userService) adminCreateUserOnDuplicate": [
+          1034
+        ]
+      },
+      "internal/router/routes_auth_tenant.go": {
+        "adminRoutes :=": [
+          385
+        ],
+        "handler.CreateSystemUser": [
+          403
+        ]
+      }
+    },
+    "completed": true
+  },
+  {
+    "commit": "a7d35452972fd51ae6813852f4bfa73e2d41a110",
+    "original_patch_sha256": "a6bde75518222bebdd99d8655819b5b083a553716498a73c3f06d84e4270a9a0",
+    "changed_paths": 27,
+    "source_locations": {
+      "internal/handler/knowledge_download.go": {
+        "func (h *KnowledgeHandler) BatchDownloadKnowledge": [
+          59
+        ],
+        "func writeKnowledgeDownloadArchive": [
+          196
+        ],
+        "func uniqueKnowledgeDownloadZipPath": [
+          266
+        ],
+        "func sanitizeDownloadFolderPath": [
+          307
+        ]
+      },
+      "internal/application/service/knowledge.go": {
+        "func (s *knowledgeService) GetKnowledgeFile": [
+          869
+        ],
+        "func (s *knowledgeService) GetKnowledgeBatch": [
+          976,
+          999
+        ]
+      },
+      "internal/handler/kb_access.go": {
+        "func resolveHandlerKBAccessFor": [
+          34
+        ]
+      },
+      "internal/router/routes_knowledge.go": {
+        "handler.BatchDownloadKnowledge": [
+          131
+        ]
+      },
+      "frontend/src/views/knowledge/KnowledgeBase.vue": {
+        "const canDownloadKnowledge": [
+          394
+        ],
+        "const handleBatchDownload": [
+          506
+        ]
+      },
+      "client/knowledge.go": {
+        "func (c *Client) DownloadKnowledgeFiles": [
+          564
+        ],
+        "func (c *Client) OpenKnowledgeFilesArchive": [
+          592
+        ]
+      }
+    },
+    "completed": true
+  }
+]

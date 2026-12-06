@@ -1,0 +1,10 @@
+{
+  "phase": "USER_EXPLICITLY_DEFERRED_FULL_PRODUCTION_OA_LOGIN_ACCEPTANCE",
+  "source": "fefa6157039d22cc9e4eb0e5d3624c2ef07908eb",
+  "user_instruction": "Temporarily skip complete OA login acceptance",
+  "production_deployment": "COMPLETED",
+  "sid_redirect": "PASS_REAL_PRODUCTION_BROWSER",
+  "full_login_callback_identity_profile": "DEFERRED_NOT_PASSED",
+  "test_callback_required": false,
+  "utc": "2026-12-06T13:37:36.071756+00:00"
+}

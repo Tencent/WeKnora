@@ -1,0 +1,50 @@
+[
+  {
+    "id": "COORD-CITATION-TRANSIENT-AND-DRAWER",
+    "priority": "normal",
+    "commits": [
+      "d645334d08e3fc6f99823347ad391927ccdc1bba"
+    ],
+    "successor": "cbdcebabf48c5ee2d6868b370326aa8341703f62",
+    "gap": "Adapt scoped in-flight deduplication, retry cooldown/explicit click and reset before opening references; keep embed API separation, current authorization and original-source anchors. Review client-cache permission-withdrawal semantics separately.",
+    "runtime": "NOT_RUN"
+  },
+  {
+    "id": "COORD-TRACE-DOCUMENT-GENERATION",
+    "priority": "high",
+    "commits": [
+      "a163bab32f75b19d5b769a4d3795c539b032b089"
+    ],
+    "successor": "55eea4b67aa065e63e0392707b10933cc12e340f",
+    "gap": "Bind spans/details/attempt requests to document generation and attempt identity; bypass old overlap gate on navigation; discard late A-B-A/unmount callbacks. Preserve local live-worker lease and personal Feishu retry restriction.",
+    "runtime": "NOT_RUN"
+  },
+  {
+    "id": "COORD-TRACE-CHILD-INCLUSIVE-DURATION",
+    "priority": "normal",
+    "commits": [
+      "a163bab32f75b19d5b769a4d3795c539b032b089"
+    ],
+    "successor": "ca96726889bfc885fb12086c389dd25daaa1fb4d",
+    "gap": "Adapt postprocess duration display from child spans without advancing clocks from stale status or inventing elapsed execution.",
+    "runtime": "NOT_RUN"
+  },
+  {
+    "id": "COORD-BATCH-DOWNLOAD-DOCUMENT-ACL",
+    "priority": "high",
+    "gap": "Integrate batch file export with an existing exact, operation-scoped document authorization receipt or equivalent approved file-read path; preserve Contributor+Editor, API-key capability/scope, all-items validation and fail-closed behavior. Cover allowed/denied/revoked/shared/deleted cases without general file-read bypass.",
+    "commits": [
+      "a7d35452972fd51ae6813852f4bfa73e2d41a110"
+    ],
+    "runtime": "NOT_RUN"
+  },
+  {
+    "id": "COORD-SDK-BATCH-DOWNLOAD-DESTINATION",
+    "priority": "normal",
+    "gap": "Evaluate atomic temporary destination replacement and cleanup on final close failure before promising preservation of an existing destination or cleanup on every error.",
+    "commits": [
+      "a7d35452972fd51ae6813852f4bfa73e2d41a110"
+    ],
+    "runtime": "NOT_RUN"
+  }
+]

@@ -1,0 +1,657 @@
+{
+  "schema_version": 1,
+  "source_sha": "9193250bd024f9d1af7bd720165042d4f794fd7c",
+  "commits": {
+    "d645334d08e3fc6f99823347ad391927ccdc1bba": {
+      "decision": "ALREADY_PRESENT",
+      "module": "shared-citation-popover-lifecycle",
+      "difference": "Reviewed the complete six-file original patch, including both removed duplicate implementations, shared core, real-composable fixture and all 15 behavior cases, caller timer replacement and documentation. Both chat and standalone embed delegate to one state/timer/root-binding implementation. Mouse delays are 80/40 ms, close delay 120 ms; boundRoot detaches the previous node, same-node streaming rebind is inert, and requestVersion/disposed/current-scope guards prevent late responses after root/scope/target changes. Chat resolves aliases on hover; embed deliberately uses raw hover IDs but resolves drawer IDs. Standalone embed always uses its embed endpoint even with an empty token. Source coverage supports the initial refactor already present, not a complete final-v091 citation feature claim.",
+      "dependency_review": "Read current wrappers, shared core, cache and drawer provider plus chat/embed callers. Main additionally passes original-source anchor/openSource/title/KB metadata only for chat (1bf717/9114 chain); embed keeps the reference list. Chat cache scope is session/default or channel+token; embed scope is channel+token. The per-module cache has no TTL. Final upstream cbdcebabf48c5ee2d6868b370326aa8341703f62 adds scoped in-flight sharing, retryable errors/cooldown/explicit-click retry, and reset before opening the references drawer; these successor changes are absent locally and separately queued. Their source evidence is retained without marking those separate commits reviewed.",
+      "risk": "Source-only review. Permanent negative caching can suppress recovery after transient HTTP errors; pending hover/load can still display a popup after opening the drawer because local openDrawerForCitation does not reset. The session/default client cache is not an authorization proof and successful cached content is not revalidated by this refactor after permission withdrawal. Backend authority remains mandatory. No browser, model, runtime or production test was rerun for this source audit.",
+      "semantic_review": "REVIEWED",
+      "reviewed_local_sha": "9193250bd024f9d1af7bd720165042d4f794fd7c",
+      "upstream_final_sha": "71c32af9273482e0dad013d0e3bea2f4d719516c",
+      "validation": "SOURCE_ONLY;TESTS_NOT_RUN;RUNTIME_NOT_RUN;PRODUCTION_NOT_RUN",
+      "reviewed_upstream_paths": [
+        "docs/code-slimming-audit.md",
+        "frontend/src/composables/useChatCitationPopover.ts",
+        "frontend/src/composables/useCitationPopover.test.ts",
+        "frontend/src/composables/useCitationPopover.ts",
+        "frontend/src/composables/useEmbedCitationPopover.ts",
+        "frontend/src/views/embed/EmbedBotMessage.vue"
+      ],
+      "local_blobs": {
+        "docs/code-slimming-audit.md": null,
+        "frontend/src/composables/useChatCitationPopover.ts": "92ebcc3f179e5607dc6500d22aed89cf605a4341",
+        "frontend/src/composables/useCitationPopover.test.ts": "5c5d6c5f496f48d4443a73f6fc9353a79717095e",
+        "frontend/src/composables/useCitationPopover.ts": "5af2404e8a864a691590fdbc746738c83f9c8b3a",
+        "frontend/src/composables/useEmbedCitationPopover.ts": "4bc76530dd115ad8cc1f5a6558918fe93dd634e3",
+        "frontend/src/views/embed/EmbedBotMessage.vue": "379b19ff6f790920b9d597fb7809dc2909e5fa26",
+        "frontend/src/utils/citationChunkCache.ts": "1a847d6016a917cf25882fb020d818e928c48b4c",
+        "frontend/src/composables/useChatReferencesDrawer.ts": "3fcba700b8cc659c7fa49280c1ce5d367bbb89dc",
+        "frontend/src/utils/citationAnchor.ts": "b6a9d6cdd5eb1b1cfa4e4f4394c7782f37ab6f33",
+        "frontend/src/utils/referenceSources.ts": "4aee2ded8c732ffa4647b4d06a34c4f9486880f2",
+        "frontend/src/views/chat/components/AgentStreamDisplay.vue": "c3aac903aa0312800a0fcd022b5798b49e51ba0e",
+        "frontend/src/views/chat/components/botmsg.vue": "7a3b70e37f6dac88229ca3e3a17fc5403cd8268d"
+      },
+      "upstream_final_blobs": {
+        "docs/code-slimming-audit.md": null,
+        "frontend/src/composables/useChatCitationPopover.ts": "92ebcc3f179e5607dc6500d22aed89cf605a4341",
+        "frontend/src/composables/useCitationPopover.test.ts": "e6a32af2418385f2f1efdd084362fc19ce6ff05b",
+        "frontend/src/composables/useCitationPopover.ts": "a6daf3888550eafd5721173255cadc0620108013",
+        "frontend/src/composables/useEmbedCitationPopover.ts": "4bc76530dd115ad8cc1f5a6558918fe93dd634e3",
+        "frontend/src/views/embed/EmbedBotMessage.vue": "379b19ff6f790920b9d597fb7809dc2909e5fa26",
+        "frontend/src/utils/citationChunkCache.ts": "eedf54006f07093f81fae5129b491feac5a21b10",
+        "frontend/src/composables/useChatReferencesDrawer.ts": "3fcba700b8cc659c7fa49280c1ce5d367bbb89dc",
+        "frontend/src/utils/citationAnchor.ts": "b6a9d6cdd5eb1b1cfa4e4f4394c7782f37ab6f33",
+        "frontend/src/utils/referenceSources.ts": "311ce4230c6d68214993dbdcecdf2e33f301af2c",
+        "frontend/src/views/chat/components/AgentStreamDisplay.vue": "c9497db8d675dbf182c1d6777f6db6cfe4122c93",
+        "frontend/src/views/chat/components/botmsg.vue": "5ee1ba6ac4ab0d5cd048ee8ce8f9e53390d1ee4c"
+      },
+      "source_locations": {
+        "frontend/src/composables/useCitationPopover.ts": {
+          "let requestVersion": [
+            52
+          ],
+          "const reset": [
+            61
+          ],
+          "const openKb": [
+            98
+          ],
+          "const openDrawerForCitation": [
+            175
+          ],
+          "const rebind": [
+            229
+          ],
+          "watch(options.getCacheScope": [
+            245
+          ]
+        },
+        "frontend/src/composables/useChatCitationPopover.ts": {
+          "getCacheScope": [
+            23
+          ],
+          "fetchChunk": [
+            28
+          ]
+        },
+        "frontend/src/composables/useEmbedCitationPopover.ts": {
+          "getCacheScope": [
+            19
+          ],
+          "fetchChunk": [
+            20
+          ]
+        },
+        "frontend/src/views/embed/EmbedBotMessage.vue": {
+          "scheduleClose: scheduleCitationClose": [
+            131
+          ]
+        }
+      },
+      "evidence_document": "closeout-coordinator-ui-batch/README.md",
+      "validation_evidence": [
+        "closeout-coordinator-ui-batch/coverage.json",
+        "closeout-coordinator-ui-batch/diffs/d645334d08e3fc6f99823347ad391927ccdc1bba.diff"
+      ],
+      "source_evidence": [
+        {
+          "covered_changed_paths": [
+            "docs/code-slimming-audit.md",
+            "frontend/src/composables/useChatCitationPopover.ts",
+            "frontend/src/composables/useCitationPopover.test.ts",
+            "frontend/src/composables/useCitationPopover.ts",
+            "frontend/src/composables/useEmbedCitationPopover.ts",
+            "frontend/src/views/embed/EmbedBotMessage.vue"
+          ],
+          "functions": [
+            "useCitationPopover",
+            "useChatCitationPopover",
+            "useEmbedCitationPopover",
+            "openKb",
+            "reset",
+            "rebind",
+            "openDrawerForCitation"
+          ],
+          "non_function_evidence": "Complete original templates/styles/locales/API documentation and anonymous fixture tests were read, together with the changed functions; exact original patches and changed-file counts retained in diffs/coverage.json.",
+          "upstream_final_behavior": "Read current wrappers, shared core, cache and drawer provider plus chat/embed callers. Main additionally passes original-source anchor/openSource/title/KB metadata only for chat (1bf717/9114 chain); embed keeps the reference list. Chat cache scope is session/default or channel+token; embed scope is channel+token. The per-module cache has no TTL. Final upstream cbdcebabf48c5ee2d6868b370326aa8341703f62 adds scoped in-flight sharing, retryable errors/cooldown/explicit-click retry, and reset before opening the references drawer; these successor changes are absent locally and separately queued. Their source evidence is retained without marking those separate commits reviewed.",
+          "local_behavior": "Reviewed the complete six-file original patch, including both removed duplicate implementations, shared core, real-composable fixture and all 15 behavior cases, caller timer replacement and documentation. Both chat and standalone embed delegate to one state/timer/root-binding implementation. Mouse delays are 80/40 ms, close delay 120 ms; boundRoot detaches the previous node, same-node streaming rebind is inert, and requestVersion/disposed/current-scope guards prevent late responses after root/scope/target changes. Chat resolves aliases on hover; embed deliberately uses raw hover IDs but resolves drawer IDs. Standalone embed always uses its embed endpoint even with an empty token. Source coverage supports the initial refactor already present, not a complete final-v091 citation feature claim."
+        }
+      ]
+    },
+    "a163bab32f75b19d5b769a4d3795c539b032b089": {
+      "decision": "ALREADY_PRESENT",
+      "module": "processing-trace-layout-axis-and-errors",
+      "difference": "Reviewed all eight original changed files: complete timeline script/template/style diff, five locale deltas, the 83-line axis implementation and all 77 test lines. The panel retains a one-shot auto-selection of failed span/root, suppresses reopening after explicit close, resets selection for new document/attempt/retry, shows terminal synthesized pending placeholders as not-run, and presents message/stage/error-code/copy/retry separately. The ruler, cursor, bars and descendant wrappers all use the same rounded axis maximum. Intervals follow 1/2/2.5/5 times powers of ten; invalid durations yield an empty axis, labels share units and minute rounding carries correctly. These original semantics are present locally.",
+      "dependency_review": "Read active fetchSpans, attempt metadata fetch, API registration and read/write route guards. Current local code improves worker liveness: observation/polling does not itself earn LIVE; actual execution lease controls ticking, and personal Feishu content refuses generic retry. Viewer spans reads and owned-KB/write reparse/cancel routes remain enforced independently of UI. Final upstream 55eea4b67aa065e63e0392707b10933cc12e340f additionally binds requests to document generation/request identity, resets the overlap gate and guards spans/details/attempt callbacks across A-B-A and unmount. Main still has one global fetchInFlight and unguarded late callbacks. ca96726889bfc885fb12086c389dd25daaa1fb4d also displays async postprocess child-inclusive elapsed time; this successor presentation is absent locally. Preserve stronger local live-lease semantics when adapting either follow-up.",
+      "risk": "Source-only, no visual acceptance or real retry mutation. A document switch while fetchInFlight is true can skip the next request and accept the old response under the new title; late callbacks can corrupt attempt/status/config presentation. The original layout does not fix backend stalled-task state, make retry safe after an unknown physical call or authorize a Viewer to reparse. Original rounded-axis tests were read, not executed by this audit.",
+      "semantic_review": "REVIEWED",
+      "reviewed_local_sha": "9193250bd024f9d1af7bd720165042d4f794fd7c",
+      "upstream_final_sha": "71c32af9273482e0dad013d0e3bea2f4d719516c",
+      "validation": "SOURCE_ONLY;TESTS_NOT_RUN;RUNTIME_NOT_RUN;PRODUCTION_NOT_RUN",
+      "reviewed_upstream_paths": [
+        "frontend/src/components/knowledge-processing-timeline.vue",
+        "frontend/src/i18n/locales/en-US.ts",
+        "frontend/src/i18n/locales/ja-JP.ts",
+        "frontend/src/i18n/locales/ko-KR.ts",
+        "frontend/src/i18n/locales/ru-RU.ts",
+        "frontend/src/i18n/locales/zh-CN.ts",
+        "frontend/src/utils/traceAxis.test.ts",
+        "frontend/src/utils/traceAxis.ts"
+      ],
+      "local_blobs": {
+        "frontend/src/components/knowledge-processing-timeline.vue": "358d94791a4298a3e7a203edad57f6ac42f6fcc7",
+        "frontend/src/i18n/locales/en-US.ts": "5d845a32e93ed332c48324e5bc72b6e78d16a858",
+        "frontend/src/i18n/locales/ja-JP.ts": "e1ab36981a5d7ad38096bbcab46c55df0473f188",
+        "frontend/src/i18n/locales/ko-KR.ts": "abac3b4d50d0ed4a3bfc0be02ae5f9b577daea0f",
+        "frontend/src/i18n/locales/ru-RU.ts": "ac9c3662d4611518115e2292a6e6a6f726a4a874",
+        "frontend/src/i18n/locales/zh-CN.ts": "6bbe236fe6d03aef1e87dd32c2d30a18f2464e32",
+        "frontend/src/utils/traceAxis.test.ts": "a10ee8d686f640a280afb55647c457ad895542cf",
+        "frontend/src/utils/traceAxis.ts": "6ad1d5d39591bc50ba8526a92e962f230c6c2c8f",
+        "frontend/src/api/knowledge-base/index.ts": "4fb5ca991a37de6dfcbc3e90485537b82aa4ee53",
+        "frontend/src/utils/knowledgeProcessingStatus.ts": "1ddf07e3bd03ef37edc0a5e61e59e948975ba35b",
+        "frontend/src/utils/knowledgeProcessingStall.ts": "ada1dc3b882384251e92131df7dffe5da985cbf1",
+        "frontend/src/utils/knowledgeTrace.ts": "c394a4c0456c32f0f6e86eb8e28167e68756b022",
+        "internal/router/routes_knowledge.go": "84b8d3176a3e07043e406438e4ef2fbb2ca14778",
+        "internal/handler/knowledge.go": "ad6e06ca48c5947886ce57aadd679e6db7250e5a"
+      },
+      "upstream_final_blobs": {
+        "frontend/src/components/knowledge-processing-timeline.vue": "f1d1a60460b30b2535f768ef3baaed9f42ce3bd9",
+        "frontend/src/i18n/locales/en-US.ts": "b0a2d26ed926d85294b63c222ee6fecce531076f",
+        "frontend/src/i18n/locales/ja-JP.ts": "7681860cc8f6a8a69cd527cbf15016ed6823015e",
+        "frontend/src/i18n/locales/ko-KR.ts": "50e6b20c948011209b4811292d1bcc7cda8bad09",
+        "frontend/src/i18n/locales/ru-RU.ts": "38d5b031682ae0b20db76337c9f5ee9ce1335876",
+        "frontend/src/i18n/locales/zh-CN.ts": "6f96b53f68d6d4dffdf95faa3ab0d649b6f08ecf",
+        "frontend/src/utils/traceAxis.test.ts": "a10ee8d686f640a280afb55647c457ad895542cf",
+        "frontend/src/utils/traceAxis.ts": "6ad1d5d39591bc50ba8526a92e962f230c6c2c8f",
+        "frontend/src/api/knowledge-base/index.ts": "7bb109ab9271c285d7902cf0ae4067880d44a791",
+        "frontend/src/utils/knowledgeProcessingStatus.ts": "1ddf07e3bd03ef37edc0a5e61e59e948975ba35b",
+        "frontend/src/utils/knowledgeProcessingStall.ts": "c4c154573a041909a1895144c33c94b7d76cdb77",
+        "frontend/src/utils/knowledgeTrace.ts": "ac495ef00c30b0f9c3a28d13eb69c3710872a24c",
+        "internal/router/routes_knowledge.go": "b750bdd87114fb4dd207073c10ab5f2b4acc1581",
+        "internal/handler/knowledge.go": "77f2fd98ba5f1f6e8bb6ca398c671f98e932b962"
+      },
+      "source_locations": {
+        "frontend/src/components/knowledge-processing-timeline.vue": {
+          "let fetchInFlight": [
+            162
+          ],
+          "async function fetchSpans": [
+            369
+          ],
+          "function ensureAttemptStatuses": [
+            446
+          ],
+          "const hasLiveWorker": [
+            268
+          ],
+          "const timeAxis": [
+            752
+          ],
+          "function autoSelectSpan": [
+            995
+          ],
+          "const errorHeadline": [
+            1275
+          ],
+          "const headStats": [
+            1334
+          ]
+        },
+        "frontend/src/utils/traceAxis.ts": {
+          "export function niceAxisStep": [
+            29
+          ],
+          "export function computeTraceAxis": [
+            37
+          ],
+          "export function buildAxisTicks": [
+            68
+          ]
+        },
+        "internal/router/routes_knowledge.go": {
+          "handler.GetKnowledgeSpans": [
+            178,
+            180
+          ],
+          "handler.ReparseKnowledge": [
+            205
+          ],
+          "handler.CancelKnowledgeParse": [
+            210
+          ]
+        }
+      },
+      "evidence_document": "closeout-coordinator-ui-batch/README.md",
+      "validation_evidence": [
+        "closeout-coordinator-ui-batch/coverage.json",
+        "closeout-coordinator-ui-batch/diffs/a163bab32f75b19d5b769a4d3795c539b032b089.diff"
+      ],
+      "source_evidence": [
+        {
+          "covered_changed_paths": [
+            "frontend/src/components/knowledge-processing-timeline.vue",
+            "frontend/src/i18n/locales/en-US.ts",
+            "frontend/src/i18n/locales/ja-JP.ts",
+            "frontend/src/i18n/locales/ko-KR.ts",
+            "frontend/src/i18n/locales/ru-RU.ts",
+            "frontend/src/i18n/locales/zh-CN.ts",
+            "frontend/src/utils/traceAxis.test.ts",
+            "frontend/src/utils/traceAxis.ts"
+          ],
+          "functions": [
+            "fetchSpans",
+            "ensureAttemptStatuses",
+            "autoSelectSpan",
+            "closeDetail",
+            "niceAxisStep",
+            "computeTraceAxis",
+            "buildAxisTicks"
+          ],
+          "non_function_evidence": "Complete original templates/styles/locales/API documentation and anonymous fixture tests were read, together with the changed functions; exact original patches and changed-file counts retained in diffs/coverage.json.",
+          "upstream_final_behavior": "Read active fetchSpans, attempt metadata fetch, API registration and read/write route guards. Current local code improves worker liveness: observation/polling does not itself earn LIVE; actual execution lease controls ticking, and personal Feishu content refuses generic retry. Viewer spans reads and owned-KB/write reparse/cancel routes remain enforced independently of UI. Final upstream 55eea4b67aa065e63e0392707b10933cc12e340f additionally binds requests to document generation/request identity, resets the overlap gate and guards spans/details/attempt callbacks across A-B-A and unmount. Main still has one global fetchInFlight and unguarded late callbacks. ca96726889bfc885fb12086c389dd25daaa1fb4d also displays async postprocess child-inclusive elapsed time; this successor presentation is absent locally. Preserve stronger local live-lease semantics when adapting either follow-up.",
+          "local_behavior": "Reviewed all eight original changed files: complete timeline script/template/style diff, five locale deltas, the 83-line axis implementation and all 77 test lines. The panel retains a one-shot auto-selection of failed span/root, suppresses reopening after explicit close, resets selection for new document/attempt/retry, shows terminal synthesized pending placeholders as not-run, and presents message/stage/error-code/copy/retry separately. The ruler, cursor, bars and descendant wrappers all use the same rounded axis maximum. Intervals follow 1/2/2.5/5 times powers of ten; invalid durations yield an empty axis, labels share units and minute rounding carries correctly. These original semantics are present locally."
+        }
+      ]
+    },
+    "3d3bb7f6d1acca8caa84bb73b189fe46c30967a9": {
+      "decision": "BETTER_LOCAL",
+      "module": "one-time-create-user-reveal",
+      "difference": "Reviewed the complete fifteen-file original patch: both popup components and style refactor, pure reveal helpers and tests, four locale changes, API type, handler/test and three generated API documents. A minted password wins over subsequent response shapes, reveal remains mounted until acknowledgment, submit is gated before asynchronous validation, locked Escape is captured before the settings parent, and clipboard formatting includes username/email/password. The original backend idempotent=true body flag compensates for lost HTTP status. Local implementation instead preserves status in the shared transport and projects created=(status==201), leaving the existing response contract unchanged; this is an equivalent, more direct typed distinction rather than a missing body field.",
+      "dependency_review": "Read withHttpStatus definition and successful interceptor call, createSystemUser status projection, resolve/apply helpers, active mounted dialog, UserManagement caller and backend AdminCreateUser duplicate/generation path. Non-enumerable immutable $httpStatus does not leak through spreads or JSON; created is a local API result property. The route group enforces SystemAdmin. The service generates only when Password is nil, policy-checks provided bytes, creates through Register, returns plaintext once only for a genuinely new auto-generated user, and matches both username/email on duplicate. Exact duplicate returns HTTP200 without a new password; mismatched identity returns409. Main moved create/reset actions into platform user management, keeps the locked reveal state and refreshes rows on created without treating a duplicate as a new password. Final upstream retains the local typed created helper; broader current enterprise fields/CAS guards are deliberately not removed.",
+      "risk": "Source-only; no production account creation, password reset, clipboard secret or admin permission mutation. Sequential idempotency does not prove concurrent create atomicity: the service explicitly documents that two simultaneous creates can race and return500 for one caller. Reveal is memory-only, not a guarantee across browser navigation/reload; audit contents omit passwords. Never blindly reintroduce the upstream body flag while the active transport/status helper already distinguishes200/201.",
+      "semantic_review": "REVIEWED",
+      "reviewed_local_sha": "9193250bd024f9d1af7bd720165042d4f794fd7c",
+      "upstream_final_sha": "71c32af9273482e0dad013d0e3bea2f4d719516c",
+      "validation": "SOURCE_ONLY;TESTS_NOT_RUN;RUNTIME_NOT_RUN;PRODUCTION_NOT_RUN",
+      "reviewed_upstream_paths": [
+        "docs/docs.go",
+        "docs/swagger.json",
+        "docs/swagger.yaml",
+        "frontend/src/api/system/index.ts",
+        "frontend/src/i18n/locales/en-US.ts",
+        "frontend/src/i18n/locales/ko-KR.ts",
+        "frontend/src/i18n/locales/ru-RU.ts",
+        "frontend/src/i18n/locales/zh-CN.ts",
+        "frontend/src/views/system/CreateUserDialog.vue",
+        "frontend/src/views/system/SystemSettings.vue",
+        "frontend/src/views/system/createUserDialogState.test.ts",
+        "frontend/src/views/system/createUserDialogState.ts",
+        "frontend/src/views/system/systemAdminDialog.less",
+        "internal/handler/system.go",
+        "internal/handler/system_user_create_test.go"
+      ],
+      "local_blobs": {
+        "docs/docs.go": "274cae15b0911ef6a5edf1e1e30f9f01496ab2ae",
+        "docs/swagger.json": "0bdd913ba4e575770f1483a277c6fbcaf5c96d9b",
+        "docs/swagger.yaml": "d85263f9e24aba405b1c730b81d012c16171aeb8",
+        "frontend/src/api/system/index.ts": "12609a071f7ca1c5f47971545a06523a471c8004",
+        "frontend/src/i18n/locales/en-US.ts": "5d845a32e93ed332c48324e5bc72b6e78d16a858",
+        "frontend/src/i18n/locales/ko-KR.ts": "abac3b4d50d0ed4a3bfc0be02ae5f9b577daea0f",
+        "frontend/src/i18n/locales/ru-RU.ts": "ac9c3662d4611518115e2292a6e6a6f726a4a874",
+        "frontend/src/i18n/locales/zh-CN.ts": "6bbe236fe6d03aef1e87dd32c2d30a18f2464e32",
+        "frontend/src/views/system/CreateUserDialog.vue": "f8adc7e48fffa80538c8eb4cbd1ce34d5eda3aa8",
+        "frontend/src/views/system/SystemSettings.vue": "d38f403ce28b221dda8d43fc3dcded98737e579d",
+        "frontend/src/views/system/createUserDialogState.test.ts": "43595cf62df4e3a76d8133ac989e9f29ac849eaf",
+        "frontend/src/views/system/createUserDialogState.ts": "6c9e4fb8a9cf79d68e10d1749339f6b7549efd54",
+        "frontend/src/views/system/systemAdminDialog.less": "aa8d911f336238ff6b0016dbc3d07aab60315763",
+        "internal/handler/system.go": "79685b90a47130bc961ba4abf6e2b0fa175fb700",
+        "internal/handler/system_user_create_test.go": "4b9af3cbf1632c33593e792c95d5c66fb8f0770d",
+        "frontend/src/utils/request.ts": "bfe45245954daa034469b9c75f67fad226ba8a8d",
+        "frontend/src/views/system/UserManagement.vue": "78160c5119333e077e9551e1432edff78ef8e7f2",
+        "frontend/src/views/system/UserManagement.test.ts": "5495a47e56bc41b6d92174d17a12c7056559b466",
+        "internal/application/service/user.go": "ac85cb5c3bf7dd1340e5cdac5dc547a09517bbe3",
+        "internal/router/routes_auth_tenant.go": "1053c48212735a4ec87bf4b593ff8ea39d808f48"
+      },
+      "upstream_final_blobs": {
+        "docs/docs.go": "893b2bad14f1c7d79a44cf6096eea9f429a687e5",
+        "docs/swagger.json": "ec26587b786a3d364972f77c1de3b9935e722716",
+        "docs/swagger.yaml": "fd29e2aa77ecd52abdad133290dc00fe868d2b69",
+        "frontend/src/api/system/index.ts": "c3a16d2a190ca4f829f23321e5f1a0d324e68e8d",
+        "frontend/src/i18n/locales/en-US.ts": "b0a2d26ed926d85294b63c222ee6fecce531076f",
+        "frontend/src/i18n/locales/ko-KR.ts": "50e6b20c948011209b4811292d1bcc7cda8bad09",
+        "frontend/src/i18n/locales/ru-RU.ts": "38d5b031682ae0b20db76337c9f5ee9ce1335876",
+        "frontend/src/i18n/locales/zh-CN.ts": "6f96b53f68d6d4dffdf95faa3ab0d649b6f08ecf",
+        "frontend/src/views/system/CreateUserDialog.vue": "f8adc7e48fffa80538c8eb4cbd1ce34d5eda3aa8",
+        "frontend/src/views/system/SystemSettings.vue": "ca6171d61735b4fda14ca16bbcf1aa1fd1020f70",
+        "frontend/src/views/system/createUserDialogState.test.ts": "43595cf62df4e3a76d8133ac989e9f29ac849eaf",
+        "frontend/src/views/system/createUserDialogState.ts": "6c9e4fb8a9cf79d68e10d1749339f6b7549efd54",
+        "frontend/src/views/system/systemAdminDialog.less": "aa8d911f336238ff6b0016dbc3d07aab60315763",
+        "internal/handler/system.go": "e2d73686268da0a6e3131f92f7e2f326c73d6bb3",
+        "internal/handler/system_user_create_test.go": "4b9af3cbf1632c33593e792c95d5c66fb8f0770d",
+        "frontend/src/utils/request.ts": "06493827ad3fcaa8b8522d2e3060d6435ef9c00e",
+        "frontend/src/views/system/UserManagement.vue": "175aa0b285d2db0d4462867b77712cb9a3a14645",
+        "frontend/src/views/system/UserManagement.test.ts": "5495a47e56bc41b6d92174d17a12c7056559b466",
+        "internal/application/service/user.go": "eaa86a77d05171fdad9e4fe8d5fc80ba0ae2485a",
+        "internal/router/routes_auth_tenant.go": "204ce745b19f488990014341f8a82809b793cdc5"
+      },
+      "source_locations": {
+        "frontend/src/views/system/createUserDialogState.ts": {
+          "export function resolveCreateUserView": [
+            24
+          ],
+          "export function applyCreateUserResponse": [
+            47
+          ],
+          "export function shouldAcceptCreateUserSubmit": [
+            76
+          ],
+          "export function captureLockedEscape": [
+            80
+          ],
+          "export function formatCreateUserCredentials": [
+            91
+          ]
+        },
+        "frontend/src/api/system/index.ts": {
+          "export interface CreateSystemUserResult": [
+            421
+          ],
+          "export async function createSystemUser": [
+            435
+          ]
+        },
+        "frontend/src/utils/request.ts": {
+          "function withHttpStatus": [
+            46
+          ],
+          "return withHttpStatus(data, status)": [
+            139
+          ]
+        },
+        "frontend/src/views/system/CreateUserDialog.vue": {
+          "const locked": [
+            148
+          ],
+          "function onVisibleChange": [
+            194
+          ],
+          "function onWindowEscCapture": [
+            199
+          ],
+          "async function submit": [
+            229
+          ],
+          "async function copyAccountDetails": [
+            273
+          ]
+        },
+        "internal/application/service/user.go": {
+          "func (s *userService) AdminCreateUser": [
+            966
+          ],
+          "func (s *userService) adminCreateUserOnDuplicate": [
+            1034
+          ]
+        },
+        "internal/router/routes_auth_tenant.go": {
+          "adminRoutes :=": [
+            385
+          ],
+          "handler.CreateSystemUser": [
+            403
+          ]
+        }
+      },
+      "evidence_document": "closeout-coordinator-ui-batch/README.md",
+      "validation_evidence": [
+        "closeout-coordinator-ui-batch/coverage.json",
+        "closeout-coordinator-ui-batch/diffs/3d3bb7f6d1acca8caa84bb73b189fe46c30967a9.diff"
+      ],
+      "source_evidence": [
+        {
+          "covered_changed_paths": [
+            "docs/docs.go",
+            "docs/swagger.json",
+            "docs/swagger.yaml",
+            "frontend/src/api/system/index.ts",
+            "frontend/src/i18n/locales/en-US.ts",
+            "frontend/src/i18n/locales/ko-KR.ts",
+            "frontend/src/i18n/locales/ru-RU.ts",
+            "frontend/src/i18n/locales/zh-CN.ts",
+            "frontend/src/views/system/CreateUserDialog.vue",
+            "frontend/src/views/system/SystemSettings.vue",
+            "frontend/src/views/system/createUserDialogState.test.ts",
+            "frontend/src/views/system/createUserDialogState.ts",
+            "frontend/src/views/system/systemAdminDialog.less",
+            "internal/handler/system.go",
+            "internal/handler/system_user_create_test.go"
+          ],
+          "functions": [
+            "resolveCreateUserView",
+            "applyCreateUserResponse",
+            "shouldAcceptCreateUserSubmit",
+            "captureLockedEscape",
+            "formatCreateUserCredentials",
+            "createSystemUser",
+            "withHttpStatus",
+            "AdminCreateUser",
+            "CreateSystemUser"
+          ],
+          "non_function_evidence": "Complete original templates/styles/locales/API documentation and anonymous fixture tests were read, together with the changed functions; exact original patches and changed-file counts retained in diffs/coverage.json.",
+          "upstream_final_behavior": "Read withHttpStatus definition and successful interceptor call, createSystemUser status projection, resolve/apply helpers, active mounted dialog, UserManagement caller and backend AdminCreateUser duplicate/generation path. Non-enumerable immutable $httpStatus does not leak through spreads or JSON; created is a local API result property. The route group enforces SystemAdmin. The service generates only when Password is nil, policy-checks provided bytes, creates through Register, returns plaintext once only for a genuinely new auto-generated user, and matches both username/email on duplicate. Exact duplicate returns HTTP200 without a new password; mismatched identity returns409. Main moved create/reset actions into platform user management, keeps the locked reveal state and refreshes rows on created without treating a duplicate as a new password. Final upstream retains the local typed created helper; broader current enterprise fields/CAS guards are deliberately not removed.",
+          "local_behavior": "Reviewed the complete fifteen-file original patch: both popup components and style refactor, pure reveal helpers and tests, four locale changes, API type, handler/test and three generated API documents. A minted password wins over subsequent response shapes, reveal remains mounted until acknowledgment, submit is gated before asynchronous validation, locked Escape is captured before the settings parent, and clipboard formatting includes username/email/password. The original backend idempotent=true body flag compensates for lost HTTP status. Local implementation instead preserves status in the shared transport and projects created=(status==201), leaving the existing response contract unchanged; this is an equivalent, more direct typed distinction rather than a missing body field."
+        }
+      ]
+    },
+    "a7d35452972fd51ae6813852f4bfa73e2d41a110": {
+      "decision": "PARTIAL",
+      "module": "bounded-original-file-batch-download",
+      "difference": "Read all 27 changed paths in the original patch, including complete 361-line archive handler and 393-line handler tests, frontend selection/download/error handling, five locales, SDK methods and README examples, three generated API documents, user API guide and route/capability tests. Existing main retains the original bounded ZIP implementation: 64 KiB body, 1-200 IDs, trim/dedup, same effective tenant and KB validation for every item before any open, skip nonmanual items without originals, four process-local slots, temporary complete ZIP before serving, Store method, actual 512 MiB read limit plus one detection byte, per-read cancellation, stream close and temp cleanup. Folder traversal/control/reserved Windows names and case-insensitive collisions are sanitized. This supports original batch download semantics in the legacy file-read mode, not universal availability under enterprise document ACL.",
+      "dependency_review": "Original archive handler is unchanged in final upstream and frozen main, but current service dependencies differ materially. resolveHandlerKBAccessFor rechecks the caller and resource grant, API-key KB scope, and Editor permission; the route additionally requires Contributor and retrieve/full API-key capability. GetKnowledgeBatch uses authorized document batches when document ACL is enabled. GetKnowledgeFile first accepts only an exact public-file receipt; if DocumentACLReadEnabled remains true it returns access.ErrForbidden instead of opening arbitrary stored files. The batch handler does not issue that exact receipt, so ordinary ACL-enabled batch requests fail closed and are wrapped as a read failure rather than safely exporting authorized files. UI still checks Contributor plus effective Editor/Admin/owner, uses authenticated Blob POST, aborts on navigation/unmount, and revokes the object URL after 60 seconds. SDK uses the authenticated streaming client with context/explicit timeout; copy errors remove partial destination. Local unrelated delete/source-reparse collaboration guards must remain intact.",
+      "risk": "SOURCE_ONLY; no download, model, DB mutation or runtime tests were performed for this audit. Enterprise document ACL adapter needs independent development and positive/negative live acceptance; do not bypass GetKnowledgeFile's denial. Local capability slots are per process, not a global deployment quota. A read blocked inside the underlying storage call cannot be interrupted solely by the wrapper's pre-read context check. SDK os.Create can overwrite an existing destination, and a final out.Close error does not remove the partial file despite the broad SDK comment. UI regex tests do not prove browser authorization. No mass production export is authorized by this review.",
+      "reviewed_local_sha": "9193250bd024f9d1af7bd720165042d4f794fd7c",
+      "upstream_final_sha": "71c32af9273482e0dad013d0e3bea2f4d719516c",
+      "semantic_review": "REVIEWED",
+      "validation": "SOURCE_ONLY;TESTS_NOT_RUN;RUNTIME_NOT_RUN;PRODUCTION_NOT_RUN",
+      "reviewed_upstream_paths": [
+        "client/README.md",
+        "client/README_EN.md",
+        "client/knowledge.go",
+        "docs/api/knowledge.md",
+        "docs/docs.go",
+        "docs/swagger.json",
+        "docs/swagger.yaml",
+        "frontend/src/api/knowledge-base/index.ts",
+        "frontend/src/i18n/locales/en-US.ts",
+        "frontend/src/i18n/locales/ja-JP.ts",
+        "frontend/src/i18n/locales/ko-KR.ts",
+        "frontend/src/i18n/locales/ru-RU.ts",
+        "frontend/src/i18n/locales/zh-CN.ts",
+        "frontend/src/utils/request.ts",
+        "frontend/src/views/knowledge/KnowledgeBase.vue",
+        "frontend/src/views/knowledge/components/DocumentActionMenu.vue",
+        "frontend/src/views/knowledge/components/DocumentBatchBar.vue",
+        "frontend/src/views/knowledge/components/DocumentBatchDownload.test.ts",
+        "frontend/src/views/knowledge/components/DocumentCardView.vue",
+        "frontend/src/views/knowledge/components/DocumentListView.vue",
+        "frontend/src/views/knowledge/knowledgeDownloadFileName.test.ts",
+        "frontend/src/views/knowledge/knowledgeDownloadFileName.ts",
+        "internal/handler/knowledge_download.go",
+        "internal/handler/knowledge_download_test.go",
+        "internal/router/router_api_key_capabilities_test.go",
+        "internal/router/router_knowledge_download_test.go",
+        "internal/router/routes_knowledge.go"
+      ],
+      "local_blobs": {
+        "client/README.md": "60033141b0bd684893973170f98cfb4e5d8372d9",
+        "client/README_EN.md": "1c3231c72fdca7044e4b95e350689f6ce53d717f",
+        "client/knowledge.go": "7ddd7b17d480dff8bbd205fe239ae9858f598bc5",
+        "docs/api/knowledge.md": null,
+        "docs/docs.go": "274cae15b0911ef6a5edf1e1e30f9f01496ab2ae",
+        "docs/swagger.json": "0bdd913ba4e575770f1483a277c6fbcaf5c96d9b",
+        "docs/swagger.yaml": "d85263f9e24aba405b1c730b81d012c16171aeb8",
+        "frontend/src/api/knowledge-base/index.ts": "4fb5ca991a37de6dfcbc3e90485537b82aa4ee53",
+        "frontend/src/i18n/locales/en-US.ts": "5d845a32e93ed332c48324e5bc72b6e78d16a858",
+        "frontend/src/i18n/locales/ja-JP.ts": "e1ab36981a5d7ad38096bbcab46c55df0473f188",
+        "frontend/src/i18n/locales/ko-KR.ts": "abac3b4d50d0ed4a3bfc0be02ae5f9b577daea0f",
+        "frontend/src/i18n/locales/ru-RU.ts": "ac9c3662d4611518115e2292a6e6a6f726a4a874",
+        "frontend/src/i18n/locales/zh-CN.ts": "6bbe236fe6d03aef1e87dd32c2d30a18f2464e32",
+        "frontend/src/utils/request.ts": "bfe45245954daa034469b9c75f67fad226ba8a8d",
+        "frontend/src/views/knowledge/KnowledgeBase.vue": "f291ec33dc4d8c0c831cf15d5b2aaf5d06a8af1c",
+        "frontend/src/views/knowledge/components/DocumentActionMenu.vue": "5ec5ee3282eacdbf61ed2af3bfcc40349324254e",
+        "frontend/src/views/knowledge/components/DocumentBatchBar.vue": "eeb672a26cc28e49e382a6c6f3aa4e439890f483",
+        "frontend/src/views/knowledge/components/DocumentBatchDownload.test.ts": "c5079ef53b018bc7a25de00fd8292c8bee922992",
+        "frontend/src/views/knowledge/components/DocumentCardView.vue": "6e2ed3c60b728cdfa809a995ac5093a7a7f0fc71",
+        "frontend/src/views/knowledge/components/DocumentListView.vue": "bac6f55a98c6948511f8f0b5a23d43e59cc708e7",
+        "frontend/src/views/knowledge/knowledgeDownloadFileName.test.ts": "3db49140f1a3b7c50284ca7f55dbd3f7e212dcbf",
+        "frontend/src/views/knowledge/knowledgeDownloadFileName.ts": "74e991efda815f4fe97c5bf043babdf8ff3f1eea",
+        "internal/handler/knowledge_download.go": "cf9ad0cd3a5952f71cefb629487c1753aa4d715b",
+        "internal/handler/knowledge_download_test.go": "9e834d44ddd1efb7e8d1b4dbe6ceca900447fc75",
+        "internal/router/router_api_key_capabilities_test.go": "8bffdb06affa2d94e8583e24dded984c6783c441",
+        "internal/router/router_knowledge_download_test.go": "678ff83285ce0580a7c40e26bab9a4e29a179f40",
+        "internal/router/routes_knowledge.go": "84b8d3176a3e07043e406438e4ef2fbb2ca14778",
+        "internal/handler/kb_access.go": "033e72170378e4c8a87995538cf3a31052c75281",
+        "internal/application/service/knowledge.go": "3ebbd7c9491c2f4c1ade220874708b372069a28b",
+        "internal/router/rbac.go": "83c0f2b8f62fa1416e5e40a6c80e73a21204ee46",
+        "client/client.go": "02d8182b6cdba9b6995ae426bb25ca322d7424c0"
+      },
+      "upstream_final_blobs": {
+        "client/README.md": "60033141b0bd684893973170f98cfb4e5d8372d9",
+        "client/README_EN.md": "285830a70c5767499a03a5b2eb46473b6b5aaae1",
+        "client/knowledge.go": "581e050a62c4f9cac3e508509d5a6dcafed943d7",
+        "docs/api/knowledge.md": null,
+        "docs/docs.go": "893b2bad14f1c7d79a44cf6096eea9f429a687e5",
+        "docs/swagger.json": "ec26587b786a3d364972f77c1de3b9935e722716",
+        "docs/swagger.yaml": "fd29e2aa77ecd52abdad133290dc00fe868d2b69",
+        "frontend/src/api/knowledge-base/index.ts": "7bb109ab9271c285d7902cf0ae4067880d44a791",
+        "frontend/src/i18n/locales/en-US.ts": "b0a2d26ed926d85294b63c222ee6fecce531076f",
+        "frontend/src/i18n/locales/ja-JP.ts": "7681860cc8f6a8a69cd527cbf15016ed6823015e",
+        "frontend/src/i18n/locales/ko-KR.ts": "50e6b20c948011209b4811292d1bcc7cda8bad09",
+        "frontend/src/i18n/locales/ru-RU.ts": "38d5b031682ae0b20db76337c9f5ee9ce1335876",
+        "frontend/src/i18n/locales/zh-CN.ts": "6f96b53f68d6d4dffdf95faa3ab0d649b6f08ecf",
+        "frontend/src/utils/request.ts": "06493827ad3fcaa8b8522d2e3060d6435ef9c00e",
+        "frontend/src/views/knowledge/KnowledgeBase.vue": "11fdcbb6b2bb63470ee27dbd5a947ecec75d4232",
+        "frontend/src/views/knowledge/components/DocumentActionMenu.vue": "30d492e533c2df5072b2a479f167c44424d7ac02",
+        "frontend/src/views/knowledge/components/DocumentBatchBar.vue": "3f41e78a6baee9029cdc7926559584a94b48253a",
+        "frontend/src/views/knowledge/components/DocumentBatchDownload.test.ts": "fe13a87b6d7605b2bba4d85e5e7fb3198d5ffe96",
+        "frontend/src/views/knowledge/components/DocumentCardView.vue": "da4e6476518bf6a3791d9c3f5e0e20b9fa6db185",
+        "frontend/src/views/knowledge/components/DocumentListView.vue": "e51a3059d9a417eb5b91f4d60743641f238b75d9",
+        "frontend/src/views/knowledge/knowledgeDownloadFileName.test.ts": "3db49140f1a3b7c50284ca7f55dbd3f7e212dcbf",
+        "frontend/src/views/knowledge/knowledgeDownloadFileName.ts": "74e991efda815f4fe97c5bf043babdf8ff3f1eea",
+        "internal/handler/knowledge_download.go": "cf9ad0cd3a5952f71cefb629487c1753aa4d715b",
+        "internal/handler/knowledge_download_test.go": "9e834d44ddd1efb7e8d1b4dbe6ceca900447fc75",
+        "internal/router/router_api_key_capabilities_test.go": "49beb80950eb129083603d30a90b26e5d76ab362",
+        "internal/router/router_knowledge_download_test.go": "678ff83285ce0580a7c40e26bab9a4e29a179f40",
+        "internal/router/routes_knowledge.go": "b750bdd87114fb4dd207073c10ab5f2b4acc1581",
+        "internal/handler/kb_access.go": "6cc1a4e1fb1138b6c2c7e1860ade3c4107dbaf13",
+        "internal/application/service/knowledge.go": "69c8b7beaaa454e806470b3ecceb49eba97bf87b",
+        "internal/router/rbac.go": "d23b21ad5b04620245a872307f2f27a91893d820",
+        "client/client.go": "de6b08a2157e6839a1e81b40fdd0182e7a1e51d8"
+      },
+      "source_locations": {
+        "internal/handler/knowledge_download.go": {
+          "func (h *KnowledgeHandler) BatchDownloadKnowledge": [
+            59
+          ],
+          "func writeKnowledgeDownloadArchive": [
+            196
+          ],
+          "func uniqueKnowledgeDownloadZipPath": [
+            266
+          ],
+          "func sanitizeDownloadFolderPath": [
+            307
+          ]
+        },
+        "internal/application/service/knowledge.go": {
+          "func (s *knowledgeService) GetKnowledgeFile": [
+            869
+          ],
+          "func (s *knowledgeService) GetKnowledgeBatch": [
+            976,
+            999
+          ]
+        },
+        "internal/handler/kb_access.go": {
+          "func resolveHandlerKBAccessFor": [
+            34
+          ]
+        },
+        "internal/router/routes_knowledge.go": {
+          "handler.BatchDownloadKnowledge": [
+            131
+          ]
+        },
+        "frontend/src/views/knowledge/KnowledgeBase.vue": {
+          "const canDownloadKnowledge": [
+            394
+          ],
+          "const handleBatchDownload": [
+            506
+          ]
+        },
+        "client/knowledge.go": {
+          "func (c *Client) DownloadKnowledgeFiles": [
+            564
+          ],
+          "func (c *Client) OpenKnowledgeFilesArchive": [
+            592
+          ]
+        }
+      },
+      "evidence_document": "closeout-coordinator-ui-batch/README.md",
+      "validation_evidence": [
+        "closeout-coordinator-ui-batch/coverage.json",
+        "closeout-coordinator-ui-batch/diffs/a7d35452972fd51ae6813852f4bfa73e2d41a110.diff"
+      ],
+      "source_evidence": [
+        {
+          "covered_changed_paths": [
+            "client/README.md",
+            "client/README_EN.md",
+            "client/knowledge.go",
+            "docs/api/knowledge.md",
+            "docs/docs.go",
+            "docs/swagger.json",
+            "docs/swagger.yaml",
+            "frontend/src/api/knowledge-base/index.ts",
+            "frontend/src/i18n/locales/en-US.ts",
+            "frontend/src/i18n/locales/ja-JP.ts",
+            "frontend/src/i18n/locales/ko-KR.ts",
+            "frontend/src/i18n/locales/ru-RU.ts",
+            "frontend/src/i18n/locales/zh-CN.ts",
+            "frontend/src/utils/request.ts",
+            "frontend/src/views/knowledge/KnowledgeBase.vue",
+            "frontend/src/views/knowledge/components/DocumentActionMenu.vue",
+            "frontend/src/views/knowledge/components/DocumentBatchBar.vue",
+            "frontend/src/views/knowledge/components/DocumentBatchDownload.test.ts",
+            "frontend/src/views/knowledge/components/DocumentCardView.vue",
+            "frontend/src/views/knowledge/components/DocumentListView.vue",
+            "frontend/src/views/knowledge/knowledgeDownloadFileName.test.ts",
+            "frontend/src/views/knowledge/knowledgeDownloadFileName.ts",
+            "internal/handler/knowledge_download.go",
+            "internal/handler/knowledge_download_test.go",
+            "internal/router/router_api_key_capabilities_test.go",
+            "internal/router/router_knowledge_download_test.go",
+            "internal/router/routes_knowledge.go"
+          ],
+          "functions": [
+            "BatchDownloadKnowledge",
+            "writeKnowledgeDownloadArchive",
+            "uniqueKnowledgeDownloadIDs",
+            "uniqueKnowledgeDownloadZipPath",
+            "sanitizeDownloadFileName",
+            "sanitizeDownloadFolderPath",
+            "shortenDownloadName",
+            "escapeWindowsReservedName",
+            "mapKnowledgeDownloadError",
+            "handleBatchDownload",
+            "isBatchDownloadableKnowledge",
+            "DownloadKnowledgeFiles",
+            "OpenKnowledgeFilesArchive",
+            "GetKnowledgeFile",
+            "GetKnowledgeBatch",
+            "resolveHandlerKBAccessFor",
+            "KBAccessWrite"
+          ],
+          "non_function_evidence": "Read all original templates, locale deltas, generated API schemas, documentation, assertions and SDK samples. Original full patch retained verbatim.",
+          "upstream_final_behavior": "Original archive handler is unchanged in final upstream and frozen main, but current service dependencies differ materially. resolveHandlerKBAccessFor rechecks the caller and resource grant, API-key KB scope, and Editor permission; the route additionally requires Contributor and retrieve/full API-key capability. GetKnowledgeBatch uses authorized document batches when document ACL is enabled. GetKnowledgeFile first accepts only an exact public-file receipt; if DocumentACLReadEnabled remains true it returns access.ErrForbidden instead of opening arbitrary stored files. The batch handler does not issue that exact receipt, so ordinary ACL-enabled batch requests fail closed and are wrapped as a read failure rather than safely exporting authorized files. UI still checks Contributor plus effective Editor/Admin/owner, uses authenticated Blob POST, aborts on navigation/unmount, and revokes the object URL after 60 seconds. SDK uses the authenticated streaming client with context/explicit timeout; copy errors remove partial destination. Local unrelated delete/source-reparse collaboration guards must remain intact.",
+          "local_behavior": "Read all 27 changed paths in the original patch, including complete 361-line archive handler and 393-line handler tests, frontend selection/download/error handling, five locales, SDK methods and README examples, three generated API documents, user API guide and route/capability tests. Existing main retains the original bounded ZIP implementation: 64 KiB body, 1-200 IDs, trim/dedup, same effective tenant and KB validation for every item before any open, skip nonmanual items without originals, four process-local slots, temporary complete ZIP before serving, Store method, actual 512 MiB read limit plus one detection byte, per-read cancellation, stream close and temp cleanup. Folder traversal/control/reserved Windows names and case-insensitive collisions are sanitized. This supports original batch download semantics in the legacy file-read mode, not universal availability under enterprise document ACL."
+        }
+      ]
+    }
+  }
+}

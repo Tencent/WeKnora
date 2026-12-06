@@ -1,0 +1,48 @@
+{
+  "phase": "LOCAL_REAL_DOCX_TEXT_GAP_DIAGNOSTIC",
+  "source": "fefa6157039d22cc9e4eb0e5d3624c2ef07908eb",
+  "documents": [
+    {
+      "identity_sha256": "2c9c45997856b63c0491311420911f639f3456cf77f43695e5148cb5c119bfb5",
+      "gaps": [
+        {
+          "paragraph_ordinal": 139,
+          "source_text_sha256": "51e6b691d2e76cdab04207d1d4aedd3a1bf409e71e7f5a8540491f051279c4f0",
+          "source_characters": 7,
+          "matches_after_unicode_and_entity_normalization": false,
+          "all_characters_present_in_source_order": true,
+          "source_identifiers_or_phrases": 1,
+          "identifiers_or_phrases_present": 1,
+          "best_line_similarity_not_accuracy": 0.833333,
+          "inline_hyperlinks": 0,
+          "inline_controls": 0,
+          "drawing_nodes": 0,
+          "field_nodes": 0,
+          "text_nodes": 3
+        },
+        {
+          "paragraph_ordinal": 140,
+          "source_text_sha256": "25255d1be723a481cd4675dd034f79fe1feb42d89762280eef2264121bb5c66a",
+          "source_characters": 7,
+          "matches_after_unicode_and_entity_normalization": false,
+          "all_characters_present_in_source_order": true,
+          "source_identifiers_or_phrases": 1,
+          "identifiers_or_phrases_present": 1,
+          "best_line_similarity_not_accuracy": 0.833333,
+          "inline_hyperlinks": 0,
+          "inline_controls": 0,
+          "drawing_nodes": 0,
+          "field_nodes": 0,
+          "text_nodes": 3
+        }
+      ]
+    },
+    {
+      "identity_sha256": "3afdab054c5f8d0728492d0a404b8b973a87961595145b53ae126fa895384b8d",
+      "gaps": []
+    }
+  ],
+  "raw_business_text_output": false,
+  "server_or_model_calls": 0,
+  "full_fidelity_acceptance": "PARTIAL_NOT_PROMOTED"
+}

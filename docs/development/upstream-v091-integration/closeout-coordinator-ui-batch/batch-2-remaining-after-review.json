@@ -1,0 +1,102 @@
+[
+  {
+    "commit": "d5cb842580d461050cce1f0ce684a1fe6667b352",
+    "subject": "feat(agent): unify sandbox tools and drop host preloaded skills (#3033)"
+  },
+  {
+    "commit": "ef9cbf456d042de4c442674e5b940dd93d15a2d2",
+    "subject": "docs: update website guides and improve writing style (#3095)"
+  },
+  {
+    "commit": "3d81b977f12f7c19bb560d2118a7651f7fa00ba8",
+    "subject": "refactor(resource-access): unify scoped authorization and transfer recovery (#3097)"
+  },
+  {
+    "commit": "fd7fa6a7d407c3fbc6dfb31ea05d9a361373dcdf",
+    "subject": "fix(memory): preserve extraction progress and atomic memory updates (#3224)"
+  },
+  {
+    "commit": "5d3114fc9e571bd1540b8c7aa8e497db8cb65654",
+    "subject": "feat(datasource): add DingTalk Docs integration with safe sync and localization (#2313)"
+  },
+  {
+    "commit": "06e802247661709eeaa2e0a9f09ca281b49cfb9b",
+    "subject": "feat(website): add product homepage and unified docs deployment (#3297)"
+  },
+  {
+    "commit": "01f0700b356b36c36be4c3110fc9932e9ce6a8df",
+    "subject": "feat(datasource): add Confluence sync (#3287)"
+  },
+  {
+    "commit": "182f67bd86c08840c91670f38290903c42d8348f",
+    "subject": "refactor(modelcontext): consolidate source_refs parsing, fixed data_analysis table, and identifier leak report (#3372)"
+  },
+  {
+    "commit": "76a19f14c4aec6450421cc3f1256771c4214ff9f",
+    "subject": "feat(mcp): add built-in MCP server with per-workspace endpoints (#3371)"
+  },
+  {
+    "commit": "b4aa5bbe8db01fcff7d20620702d9c82e00ed28d",
+    "subject": "refactor(frontend): style consistency pass — shared shells, tokens, unified confirmations (#3376)"
+  },
+  {
+    "commit": "92e7c0ab37bb553df950b91680f162127c8d1282",
+    "subject": "refactor(agent): consolidate knowledge retrieval tools into search_knowledge, read_document, list_documents (#3381)"
+  },
+  {
+    "commit": "9d508c1c7a6a1f155189bd47e1f23a616735e67f",
+    "subject": "feat(frontend): show overall progress for knowledge file uploads (#3399)"
+  },
+  {
+    "commit": "db8e7611be7614e9cf625bea3146ab16a73d58bb",
+    "subject": "fix(security): close cross-workspace access paths in shared spaces (#3408)"
+  },
+  {
+    "commit": "7fa6f028fcea9e08720db1f565ec4911ea0e7aa6",
+    "subject": "feat(chat): rework the saved-answer Markdown editor (#3467)"
+  },
+  {
+    "commit": "63ef76dd8096109582855e9cbeed1763f961aaf2",
+    "subject": "docs: 迁移有效文档至 website-docs 并清理旧文档 (#3580)"
+  },
+  {
+    "commit": "be46eabaf2eca2d5548d3afd5db562ef322d5575",
+    "subject": "docs: sync website-docs, homepage and changelog for v0.8.2 (#3632)"
+  },
+  {
+    "commit": "cee697920e0aebf067b57cf9612aa330863b17c3",
+    "subject": "fix(website-docs): serve everything but the homepage from /docs/"
+  },
+  {
+    "commit": "44a1df60460fc06fba9eed9022d57164605a487c",
+    "subject": "docs(readme): website-matched design for all four READMEs (#3679)"
+  },
+  {
+    "commit": "04adc132726d93c9247898af79ad8f3b542df4f0",
+    "subject": "fix(retrieval): fix recall correctness, score scales, cost and agent tools (#3687)"
+  },
+  {
+    "commit": "ebbcf96fabb651c091c3ee2272d802b80c100c4e",
+    "subject": "feat(gallery): rework the gallery toolbar, header tabs and image viewer"
+  },
+  {
+    "commit": "ab115c0944b6e7f3c5d976970b67cb6070f6db1b",
+    "subject": "fix(knowledge): stop parses from getting stuck in processing or finalizing (#3696)"
+  },
+  {
+    "commit": "ff49f9491d6b73de5adea18f061a7d04073cbd44",
+    "subject": "feat(plugin): Host API with a key-value store, and document parsers from plugins (#3721)"
+  },
+  {
+    "commit": "728007ada9df5461d1f70aca64ec358718b891bd",
+    "subject": "feat(plugin): remote runtime, Python SDK and python host plugins (P2 batch 3) (#3724)"
+  },
+  {
+    "commit": "996696057f7ec229fd1930188955283042f0c852",
+    "subject": "feat(plugin): sandboxed plugin pages and the @weknora/plugin-ui bridge (P2 batch 5) (#3727)"
+  },
+  {
+    "commit": "cf502ba46a629598db393d747be05da3df682c18",
+    "subject": "feat(plugin): event delivery and webhooks for plugins (P2 batch 6) (#3728)"
+  }
+]
