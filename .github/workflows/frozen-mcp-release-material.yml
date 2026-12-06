@@ -1,0 +1,69 @@
+name: Frozen Python MCP release material
+
+on:
+  workflow_dispatch:
+    inputs:
+      source_sha:
+        description: Full main ancestor to build; artifacts only, never deployment
+        required: true
+        type: string
+  pull_request:
+    paths:
+      - .github/workflows/frozen-mcp-release-material.yml
+
+permissions:
+  contents: read
+
+concurrency:
+  group: frozen-mcp-material-${{ inputs.source_sha || github.event.pull_request.head.sha }}
+  cancel-in-progress: false
+
+jobs:
+  material:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    env:
+      SOURCE_SHA: ${{ inputs.source_sha || github.event.pull_request.head.sha }}
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          ref: ${{ inputs.source_sha || github.event.pull_request.head.sha }}
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Bind immutable source
+        shell: bash
+        run: |
+          set -euo pipefail
+          [[ "$SOURCE_SHA" =~ ^[a-f0-9]{40}$ ]]
+          test "$(git rev-parse HEAD)" = "$SOURCE_SHA"
+          if [ '${{ github.event_name }}' = workflow_dispatch ]; then
+            git merge-base --is-ancestor "$SOURCE_SHA" origin/main
+          fi
+          test -z "$(git status --porcelain)"
+          mkdir -p /tmp/mcp-release-material
+          printf '%s\n' "$SOURCE_SHA" > /tmp/mcp-release-material/source-sha.txt
+          git ls-files mcp-server | xargs sha256sum > /tmp/mcp-release-material/source-files.sha256
+      - name: Build and test without deployment credentials
+        shell: bash
+        run: |
+          set -euo pipefail
+          image="knowhub-frozen-release/mcp:${SOURCE_SHA:0:9}"
+          docker build --platform linux/amd64 \
+            --label "org.opencontainers.image.revision=$SOURCE_SHA" \
+            --label org.opencontainers.image.source=https://github.com/suoak/WeKnora \
+            -f mcp-server/Dockerfile -t "$image" mcp-server
+          docker run --rm --network none --entrypoint python "$image" \
+            -m unittest discover -s /app -p 'test_*.py' -v \
+            > /tmp/mcp-release-material/tests.txt 2>&1
+          test "$(docker image inspect --format '{{ index .Config.Labels "org.opencontainers.image.revision" }}' "$image")" = "$SOURCE_SHA"
+          docker image inspect "$image" > /tmp/mcp-release-material/image-inspect.json
+          docker save "$image" | gzip -1 > /tmp/mcp-release-material/mcp.tar.gz
+          cd /tmp/mcp-release-material
+          sha256sum mcp.tar.gz > archive-sha256.txt
+      - uses: actions/upload-artifact@v6
+        if: always()
+        with:
+          name: frozen-mcp-release-${{ env.SOURCE_SHA }}
+          path: /tmp/mcp-release-material
+          compression-level: 0
+          retention-days: 30
