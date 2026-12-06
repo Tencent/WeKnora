@@ -1,0 +1,366 @@
+{
+  "schema_version": 1,
+  "batch": 179,
+  "inventory_baseline_preserved": "221065525c6b3f67de36816db59d1f97eaf30b7a",
+  "counts": {
+    "before": 966,
+    "new_source_reviews": 1,
+    "after": 967,
+    "full_pending": 275,
+    "original853_pending": 0
+  },
+  "existing_records_modified": 0,
+  "four_ref_bindings_checked": 40,
+  "new_records": {
+    "fa56b5b9322f039a3d4c2fb29f23a8119e63f705": {
+      "decision": "PARTIAL",
+      "upstream_prs": [],
+      "reviewed_local_sha": "221065525c6b3f67de36816db59d1f97eaf30b7a",
+      "upstream_final_sha": "71c32af9273482e0dad013d0e3bea2f4d719516c",
+      "original_parent_sha": "559ad532ae584fd4f2575f16f802deea04939630",
+      "original_commit_paths": [
+        "docker-compose.dev.yml",
+        "docker-compose.yml",
+        "docs/paradedb-upgrade.md",
+        "migrations/versioned/000099_pg_search_0226.down.sql",
+        "migrations/versioned/000099_pg_search_0226.up.sql",
+        "scripts/test_paradedb_upgrade.py",
+        "website-docs/01-getting-started/02-installation.md",
+        "website-docs/02-architecture/01-overview.md",
+        "website-docs/06-development/01-dev-guide.md",
+        "website-docs/06-development/02-database-schema.md"
+      ],
+      "original_parent_blobs": {
+        "docker-compose.dev.yml": "d6e264dd83dbc6c3b98bcb39797baa63b6f4f388",
+        "docker-compose.yml": "09691cd7613c2e9b8780b53bee64b391599ff981",
+        "docs/paradedb-upgrade.md": null,
+        "migrations/versioned/000099_pg_search_0226.down.sql": null,
+        "migrations/versioned/000099_pg_search_0226.up.sql": null,
+        "scripts/test_paradedb_upgrade.py": null,
+        "website-docs/01-getting-started/02-installation.md": "35dbf59182e776200692319b42fad8dde283c834",
+        "website-docs/02-architecture/01-overview.md": "a0124d4c8b1b5abb0e959bd141f5526dacd802fa",
+        "website-docs/06-development/01-dev-guide.md": "4782faf2249d298f18b9fec63048761de5ed7dfd",
+        "website-docs/06-development/02-database-schema.md": "c57007720a9eea49c5a52e9e2076f5a3f67a4fb5"
+      },
+      "original_blobs": {
+        "docker-compose.dev.yml": "9c8ac0fb56e2ca27e6a7f0ef5e2db9a7e24770f1",
+        "docker-compose.yml": "35fd3cbddacfe98b609b6014134a96127ba1a0b9",
+        "docs/paradedb-upgrade.md": "0a4cac2577fd29fdcc9ea15b484615a58f63800a",
+        "migrations/versioned/000099_pg_search_0226.down.sql": "689c5068dbd723a60bdad02b51cb56f1d7a18c32",
+        "migrations/versioned/000099_pg_search_0226.up.sql": "c1a257d2a328d0fe2a03712febe57e3ef6dc958a",
+        "scripts/test_paradedb_upgrade.py": "5aa020e37861718685d76421e40c1bebe4fabfa9",
+        "website-docs/01-getting-started/02-installation.md": "638ce9f3ebb671e868818c01b7b3ef9334726292",
+        "website-docs/02-architecture/01-overview.md": "753b4434974d64515a03d408fd4000c15d38ae65",
+        "website-docs/06-development/01-dev-guide.md": "fea4742a0debf8ea7af0dd7524030992e2eb020b",
+        "website-docs/06-development/02-database-schema.md": "9bdd5c60f61ecfc1d3cd9a20c5c79a530262d9f4"
+      },
+      "local_blobs": {
+        "docker-compose.dev.yml": "10143846796226ba51adb496ecef98c1eea3c0c3",
+        "docker-compose.yml": "9ae60d3e2ccf3c255de24ccc11289d09f5798996",
+        "docs/paradedb-upgrade.md": null,
+        "migrations/versioned/000099_pg_search_0226.down.sql": null,
+        "migrations/versioned/000099_pg_search_0226.up.sql": null,
+        "scripts/test_paradedb_upgrade.py": "5aa020e37861718685d76421e40c1bebe4fabfa9",
+        "website-docs/01-getting-started/02-installation.md": "d2a2588a27a351d82cfae91d134ecaa58e42f1db",
+        "website-docs/02-architecture/01-overview.md": "d37691ad0f6ee26f23f0c575f0533ce31eb869e8",
+        "website-docs/06-development/01-dev-guide.md": "296f3beff4bf8be678bf748faabc416be0ef4e2e",
+        "website-docs/06-development/02-database-schema.md": "415532f4c5016cfa00437ff7ce5b85b29f93052f"
+      },
+      "upstream_final_blobs": {
+        "docker-compose.dev.yml": "2f8c440f0336eedd9ded153b34aa5d7923663509",
+        "docker-compose.yml": "0272fca02a27b3f5dcbbded972cad48eb3478a6c",
+        "docs/paradedb-upgrade.md": null,
+        "migrations/versioned/000099_pg_search_0226.down.sql": "689c5068dbd723a60bdad02b51cb56f1d7a18c32",
+        "migrations/versioned/000099_pg_search_0226.up.sql": "7c3a26f4c6cbaf05e2dcc88761c8ec0a6f9cc6ee",
+        "scripts/test_paradedb_upgrade.py": "ca2748fa0bf64011155b7ab258d0bbf970b7c568",
+        "website-docs/01-getting-started/02-installation.md": "b45ee3820aa80474e40632fd8225671fe573c086",
+        "website-docs/02-architecture/01-overview.md": "c43aa582d5e2d42b769dfe96094a4d5bb8055bce",
+        "website-docs/06-development/01-dev-guide.md": "7b1fd5805f1db252e1de17cc77700c7ffcf57002",
+        "website-docs/06-development/02-database-schema.md": "bb035ee427b324ea86eb16080587b7b82ff65ed8"
+      },
+      "source_evidence": [
+        {
+          "path": "docker-compose.dev.yml",
+          "covered_changed_paths": [
+            "docker-compose.dev.yml"
+          ],
+          "functions": [],
+          "non_function_evidence": "Read all10 original changed-path patches, complete214-line native Docker verification script and119-line original upgrade guide. Read complete current script (identical original blob), remapped003007 up/down SQL, current migrated guide, original Compose four image replacements and all website documentation patches. Read final script diff/target constants/main/migrate, final099 SQL and complete115 SQL, final migrated guide and follow-up#4120 rationale. External release links are historical source assertions, not independently verified vendor guarantees.",
+          "original_parent_blob": "d6e264dd83dbc6c3b98bcb39797baa63b6f4f388",
+          "original_blob": "9c8ac0fb56e2ca27e6a7f0ef5e2db9a7e24770f1",
+          "local_blob": "10143846796226ba51adb496ecef98c1eea3c0c3",
+          "upstream_final_blob": "2f8c440f0336eedd9ded153b34aa5d7923663509",
+          "local_behavior": "Original0.22.2 to0.22.6 Compose image change exists in both prod/dev and langfuse-db-init. The conditional SQL was semantically remapped to003007 without overwriting a local migration number: respects skip_embedding, only eligible installed patch versions, target package availability, absent/newer extensions unchanged, down no-op. Website guide moved from docs to website-docs. However the unchanged verification script still selects baseline numbers<99 and an absent000099 path. It therefore does not verify the enterprise migration chain and is not ready to execute as advertised.",
+          "upstream_final_behavior": "Final#4120 3c36cb19a2bb4214835cf8e5d520d4aa64ac8f23 moves to0.25.11-pg17, conditionally upgrades pg_search and vector catalogs, skips old0226 migration on newer packages, adds a target-selectable runner and handles CONCURRENTLY outside transaction. Local remains0.22.6 and lacks02511 migration. Final guide requires image/catalog consistency before extension function calls and backup-based rollback because newer WAL cannot be replayed by the old image. This is an explicit final-chain gap; original CPU fix presence does not establish crash-recovery/HNSW fixes are merged.",
+          "source_note_sha256": "930bc9a106422868f3f407f37efa60082deeb04037538c048ecc420ec03cd732"
+        },
+        {
+          "path": "docker-compose.yml",
+          "covered_changed_paths": [
+            "docker-compose.yml"
+          ],
+          "functions": [],
+          "non_function_evidence": "Read all10 original changed-path patches, complete214-line native Docker verification script and119-line original upgrade guide. Read complete current script (identical original blob), remapped003007 up/down SQL, current migrated guide, original Compose four image replacements and all website documentation patches. Read final script diff/target constants/main/migrate, final099 SQL and complete115 SQL, final migrated guide and follow-up#4120 rationale. External release links are historical source assertions, not independently verified vendor guarantees.",
+          "original_parent_blob": "09691cd7613c2e9b8780b53bee64b391599ff981",
+          "original_blob": "35fd3cbddacfe98b609b6014134a96127ba1a0b9",
+          "local_blob": "9ae60d3e2ccf3c255de24ccc11289d09f5798996",
+          "upstream_final_blob": "0272fca02a27b3f5dcbbded972cad48eb3478a6c",
+          "local_behavior": "Original0.22.2 to0.22.6 Compose image change exists in both prod/dev and langfuse-db-init. The conditional SQL was semantically remapped to003007 without overwriting a local migration number: respects skip_embedding, only eligible installed patch versions, target package availability, absent/newer extensions unchanged, down no-op. Website guide moved from docs to website-docs. However the unchanged verification script still selects baseline numbers<99 and an absent000099 path. It therefore does not verify the enterprise migration chain and is not ready to execute as advertised.",
+          "upstream_final_behavior": "Final#4120 3c36cb19a2bb4214835cf8e5d520d4aa64ac8f23 moves to0.25.11-pg17, conditionally upgrades pg_search and vector catalogs, skips old0226 migration on newer packages, adds a target-selectable runner and handles CONCURRENTLY outside transaction. Local remains0.22.6 and lacks02511 migration. Final guide requires image/catalog consistency before extension function calls and backup-based rollback because newer WAL cannot be replayed by the old image. This is an explicit final-chain gap; original CPU fix presence does not establish crash-recovery/HNSW fixes are merged.",
+          "source_note_sha256": "930bc9a106422868f3f407f37efa60082deeb04037538c048ecc420ec03cd732"
+        },
+        {
+          "path": "docs/paradedb-upgrade.md",
+          "covered_changed_paths": [
+            "docs/paradedb-upgrade.md"
+          ],
+          "functions": [],
+          "non_function_evidence": "Read all10 original changed-path patches, complete214-line native Docker verification script and119-line original upgrade guide. Read complete current script (identical original blob), remapped003007 up/down SQL, current migrated guide, original Compose four image replacements and all website documentation patches. Read final script diff/target constants/main/migrate, final099 SQL and complete115 SQL, final migrated guide and follow-up#4120 rationale. External release links are historical source assertions, not independently verified vendor guarantees.",
+          "original_parent_blob": null,
+          "original_blob": "0a4cac2577fd29fdcc9ea15b484615a58f63800a",
+          "local_blob": null,
+          "upstream_final_blob": null,
+          "local_behavior": "Original0.22.2 to0.22.6 Compose image change exists in both prod/dev and langfuse-db-init. The conditional SQL was semantically remapped to003007 without overwriting a local migration number: respects skip_embedding, only eligible installed patch versions, target package availability, absent/newer extensions unchanged, down no-op. Website guide moved from docs to website-docs. However the unchanged verification script still selects baseline numbers<99 and an absent000099 path. It therefore does not verify the enterprise migration chain and is not ready to execute as advertised.",
+          "upstream_final_behavior": "Final#4120 3c36cb19a2bb4214835cf8e5d520d4aa64ac8f23 moves to0.25.11-pg17, conditionally upgrades pg_search and vector catalogs, skips old0226 migration on newer packages, adds a target-selectable runner and handles CONCURRENTLY outside transaction. Local remains0.22.6 and lacks02511 migration. Final guide requires image/catalog consistency before extension function calls and backup-based rollback because newer WAL cannot be replayed by the old image. This is an explicit final-chain gap; original CPU fix presence does not establish crash-recovery/HNSW fixes are merged.",
+          "source_note_sha256": "930bc9a106422868f3f407f37efa60082deeb04037538c048ecc420ec03cd732"
+        },
+        {
+          "path": "migrations/versioned/000099_pg_search_0226.down.sql",
+          "covered_changed_paths": [
+            "migrations/versioned/000099_pg_search_0226.down.sql"
+          ],
+          "functions": [],
+          "non_function_evidence": "Read all10 original changed-path patches, complete214-line native Docker verification script and119-line original upgrade guide. Read complete current script (identical original blob), remapped003007 up/down SQL, current migrated guide, original Compose four image replacements and all website documentation patches. Read final script diff/target constants/main/migrate, final099 SQL and complete115 SQL, final migrated guide and follow-up#4120 rationale. External release links are historical source assertions, not independently verified vendor guarantees.",
+          "original_parent_blob": null,
+          "original_blob": "689c5068dbd723a60bdad02b51cb56f1d7a18c32",
+          "local_blob": null,
+          "upstream_final_blob": "689c5068dbd723a60bdad02b51cb56f1d7a18c32",
+          "local_behavior": "Original0.22.2 to0.22.6 Compose image change exists in both prod/dev and langfuse-db-init. The conditional SQL was semantically remapped to003007 without overwriting a local migration number: respects skip_embedding, only eligible installed patch versions, target package availability, absent/newer extensions unchanged, down no-op. Website guide moved from docs to website-docs. However the unchanged verification script still selects baseline numbers<99 and an absent000099 path. It therefore does not verify the enterprise migration chain and is not ready to execute as advertised.",
+          "upstream_final_behavior": "Final#4120 3c36cb19a2bb4214835cf8e5d520d4aa64ac8f23 moves to0.25.11-pg17, conditionally upgrades pg_search and vector catalogs, skips old0226 migration on newer packages, adds a target-selectable runner and handles CONCURRENTLY outside transaction. Local remains0.22.6 and lacks02511 migration. Final guide requires image/catalog consistency before extension function calls and backup-based rollback because newer WAL cannot be replayed by the old image. This is an explicit final-chain gap; original CPU fix presence does not establish crash-recovery/HNSW fixes are merged.",
+          "source_note_sha256": "930bc9a106422868f3f407f37efa60082deeb04037538c048ecc420ec03cd732"
+        },
+        {
+          "path": "migrations/versioned/000099_pg_search_0226.up.sql",
+          "covered_changed_paths": [
+            "migrations/versioned/000099_pg_search_0226.up.sql"
+          ],
+          "functions": [],
+          "non_function_evidence": "Read all10 original changed-path patches, complete214-line native Docker verification script and119-line original upgrade guide. Read complete current script (identical original blob), remapped003007 up/down SQL, current migrated guide, original Compose four image replacements and all website documentation patches. Read final script diff/target constants/main/migrate, final099 SQL and complete115 SQL, final migrated guide and follow-up#4120 rationale. External release links are historical source assertions, not independently verified vendor guarantees.",
+          "original_parent_blob": null,
+          "original_blob": "c1a257d2a328d0fe2a03712febe57e3ef6dc958a",
+          "local_blob": null,
+          "upstream_final_blob": "7c3a26f4c6cbaf05e2dcc88761c8ec0a6f9cc6ee",
+          "local_behavior": "Original0.22.2 to0.22.6 Compose image change exists in both prod/dev and langfuse-db-init. The conditional SQL was semantically remapped to003007 without overwriting a local migration number: respects skip_embedding, only eligible installed patch versions, target package availability, absent/newer extensions unchanged, down no-op. Website guide moved from docs to website-docs. However the unchanged verification script still selects baseline numbers<99 and an absent000099 path. It therefore does not verify the enterprise migration chain and is not ready to execute as advertised.",
+          "upstream_final_behavior": "Final#4120 3c36cb19a2bb4214835cf8e5d520d4aa64ac8f23 moves to0.25.11-pg17, conditionally upgrades pg_search and vector catalogs, skips old0226 migration on newer packages, adds a target-selectable runner and handles CONCURRENTLY outside transaction. Local remains0.22.6 and lacks02511 migration. Final guide requires image/catalog consistency before extension function calls and backup-based rollback because newer WAL cannot be replayed by the old image. This is an explicit final-chain gap; original CPU fix presence does not establish crash-recovery/HNSW fixes are merged.",
+          "source_note_sha256": "930bc9a106422868f3f407f37efa60082deeb04037538c048ecc420ec03cd732"
+        },
+        {
+          "path": "scripts/test_paradedb_upgrade.py",
+          "covered_changed_paths": [
+            "scripts/test_paradedb_upgrade.py"
+          ],
+          "functions": [],
+          "non_function_evidence": "Read all10 original changed-path patches, complete214-line native Docker verification script and119-line original upgrade guide. Read complete current script (identical original blob), remapped003007 up/down SQL, current migrated guide, original Compose four image replacements and all website documentation patches. Read final script diff/target constants/main/migrate, final099 SQL and complete115 SQL, final migrated guide and follow-up#4120 rationale. External release links are historical source assertions, not independently verified vendor guarantees.",
+          "original_parent_blob": null,
+          "original_blob": "5aa020e37861718685d76421e40c1bebe4fabfa9",
+          "local_blob": "5aa020e37861718685d76421e40c1bebe4fabfa9",
+          "upstream_final_blob": "ca2748fa0bf64011155b7ab258d0bbf970b7c568",
+          "local_behavior": "Original0.22.2 to0.22.6 Compose image change exists in both prod/dev and langfuse-db-init. The conditional SQL was semantically remapped to003007 without overwriting a local migration number: respects skip_embedding, only eligible installed patch versions, target package availability, absent/newer extensions unchanged, down no-op. Website guide moved from docs to website-docs. However the unchanged verification script still selects baseline numbers<99 and an absent000099 path. It therefore does not verify the enterprise migration chain and is not ready to execute as advertised.",
+          "upstream_final_behavior": "Final#4120 3c36cb19a2bb4214835cf8e5d520d4aa64ac8f23 moves to0.25.11-pg17, conditionally upgrades pg_search and vector catalogs, skips old0226 migration on newer packages, adds a target-selectable runner and handles CONCURRENTLY outside transaction. Local remains0.22.6 and lacks02511 migration. Final guide requires image/catalog consistency before extension function calls and backup-based rollback because newer WAL cannot be replayed by the old image. This is an explicit final-chain gap; original CPU fix presence does not establish crash-recovery/HNSW fixes are merged.",
+          "source_note_sha256": "930bc9a106422868f3f407f37efa60082deeb04037538c048ecc420ec03cd732"
+        },
+        {
+          "path": "website-docs/01-getting-started/02-installation.md",
+          "covered_changed_paths": [
+            "website-docs/01-getting-started/02-installation.md"
+          ],
+          "functions": [],
+          "non_function_evidence": "Read all10 original changed-path patches, complete214-line native Docker verification script and119-line original upgrade guide. Read complete current script (identical original blob), remapped003007 up/down SQL, current migrated guide, original Compose four image replacements and all website documentation patches. Read final script diff/target constants/main/migrate, final099 SQL and complete115 SQL, final migrated guide and follow-up#4120 rationale. External release links are historical source assertions, not independently verified vendor guarantees.",
+          "original_parent_blob": "35dbf59182e776200692319b42fad8dde283c834",
+          "original_blob": "638ce9f3ebb671e868818c01b7b3ef9334726292",
+          "local_blob": "d2a2588a27a351d82cfae91d134ecaa58e42f1db",
+          "upstream_final_blob": "b45ee3820aa80474e40632fd8225671fe573c086",
+          "local_behavior": "Original0.22.2 to0.22.6 Compose image change exists in both prod/dev and langfuse-db-init. The conditional SQL was semantically remapped to003007 without overwriting a local migration number: respects skip_embedding, only eligible installed patch versions, target package availability, absent/newer extensions unchanged, down no-op. Website guide moved from docs to website-docs. However the unchanged verification script still selects baseline numbers<99 and an absent000099 path. It therefore does not verify the enterprise migration chain and is not ready to execute as advertised.",
+          "upstream_final_behavior": "Final#4120 3c36cb19a2bb4214835cf8e5d520d4aa64ac8f23 moves to0.25.11-pg17, conditionally upgrades pg_search and vector catalogs, skips old0226 migration on newer packages, adds a target-selectable runner and handles CONCURRENTLY outside transaction. Local remains0.22.6 and lacks02511 migration. Final guide requires image/catalog consistency before extension function calls and backup-based rollback because newer WAL cannot be replayed by the old image. This is an explicit final-chain gap; original CPU fix presence does not establish crash-recovery/HNSW fixes are merged.",
+          "source_note_sha256": "930bc9a106422868f3f407f37efa60082deeb04037538c048ecc420ec03cd732"
+        },
+        {
+          "path": "website-docs/02-architecture/01-overview.md",
+          "covered_changed_paths": [
+            "website-docs/02-architecture/01-overview.md"
+          ],
+          "functions": [],
+          "non_function_evidence": "Read all10 original changed-path patches, complete214-line native Docker verification script and119-line original upgrade guide. Read complete current script (identical original blob), remapped003007 up/down SQL, current migrated guide, original Compose four image replacements and all website documentation patches. Read final script diff/target constants/main/migrate, final099 SQL and complete115 SQL, final migrated guide and follow-up#4120 rationale. External release links are historical source assertions, not independently verified vendor guarantees.",
+          "original_parent_blob": "a0124d4c8b1b5abb0e959bd141f5526dacd802fa",
+          "original_blob": "753b4434974d64515a03d408fd4000c15d38ae65",
+          "local_blob": "d37691ad0f6ee26f23f0c575f0533ce31eb869e8",
+          "upstream_final_blob": "c43aa582d5e2d42b769dfe96094a4d5bb8055bce",
+          "local_behavior": "Original0.22.2 to0.22.6 Compose image change exists in both prod/dev and langfuse-db-init. The conditional SQL was semantically remapped to003007 without overwriting a local migration number: respects skip_embedding, only eligible installed patch versions, target package availability, absent/newer extensions unchanged, down no-op. Website guide moved from docs to website-docs. However the unchanged verification script still selects baseline numbers<99 and an absent000099 path. It therefore does not verify the enterprise migration chain and is not ready to execute as advertised.",
+          "upstream_final_behavior": "Final#4120 3c36cb19a2bb4214835cf8e5d520d4aa64ac8f23 moves to0.25.11-pg17, conditionally upgrades pg_search and vector catalogs, skips old0226 migration on newer packages, adds a target-selectable runner and handles CONCURRENTLY outside transaction. Local remains0.22.6 and lacks02511 migration. Final guide requires image/catalog consistency before extension function calls and backup-based rollback because newer WAL cannot be replayed by the old image. This is an explicit final-chain gap; original CPU fix presence does not establish crash-recovery/HNSW fixes are merged.",
+          "source_note_sha256": "930bc9a106422868f3f407f37efa60082deeb04037538c048ecc420ec03cd732"
+        },
+        {
+          "path": "website-docs/06-development/01-dev-guide.md",
+          "covered_changed_paths": [
+            "website-docs/06-development/01-dev-guide.md"
+          ],
+          "functions": [],
+          "non_function_evidence": "Read all10 original changed-path patches, complete214-line native Docker verification script and119-line original upgrade guide. Read complete current script (identical original blob), remapped003007 up/down SQL, current migrated guide, original Compose four image replacements and all website documentation patches. Read final script diff/target constants/main/migrate, final099 SQL and complete115 SQL, final migrated guide and follow-up#4120 rationale. External release links are historical source assertions, not independently verified vendor guarantees.",
+          "original_parent_blob": "4782faf2249d298f18b9fec63048761de5ed7dfd",
+          "original_blob": "fea4742a0debf8ea7af0dd7524030992e2eb020b",
+          "local_blob": "296f3beff4bf8be678bf748faabc416be0ef4e2e",
+          "upstream_final_blob": "7b1fd5805f1db252e1de17cc77700c7ffcf57002",
+          "local_behavior": "Original0.22.2 to0.22.6 Compose image change exists in both prod/dev and langfuse-db-init. The conditional SQL was semantically remapped to003007 without overwriting a local migration number: respects skip_embedding, only eligible installed patch versions, target package availability, absent/newer extensions unchanged, down no-op. Website guide moved from docs to website-docs. However the unchanged verification script still selects baseline numbers<99 and an absent000099 path. It therefore does not verify the enterprise migration chain and is not ready to execute as advertised.",
+          "upstream_final_behavior": "Final#4120 3c36cb19a2bb4214835cf8e5d520d4aa64ac8f23 moves to0.25.11-pg17, conditionally upgrades pg_search and vector catalogs, skips old0226 migration on newer packages, adds a target-selectable runner and handles CONCURRENTLY outside transaction. Local remains0.22.6 and lacks02511 migration. Final guide requires image/catalog consistency before extension function calls and backup-based rollback because newer WAL cannot be replayed by the old image. This is an explicit final-chain gap; original CPU fix presence does not establish crash-recovery/HNSW fixes are merged.",
+          "source_note_sha256": "930bc9a106422868f3f407f37efa60082deeb04037538c048ecc420ec03cd732"
+        },
+        {
+          "path": "website-docs/06-development/02-database-schema.md",
+          "covered_changed_paths": [
+            "website-docs/06-development/02-database-schema.md"
+          ],
+          "functions": [],
+          "non_function_evidence": "Read all10 original changed-path patches, complete214-line native Docker verification script and119-line original upgrade guide. Read complete current script (identical original blob), remapped003007 up/down SQL, current migrated guide, original Compose four image replacements and all website documentation patches. Read final script diff/target constants/main/migrate, final099 SQL and complete115 SQL, final migrated guide and follow-up#4120 rationale. External release links are historical source assertions, not independently verified vendor guarantees.",
+          "original_parent_blob": "c57007720a9eea49c5a52e9e2076f5a3f67a4fb5",
+          "original_blob": "9bdd5c60f61ecfc1d3cd9a20c5c79a530262d9f4",
+          "local_blob": "415532f4c5016cfa00437ff7ce5b85b29f93052f",
+          "upstream_final_blob": "bb035ee427b324ea86eb16080587b7b82ff65ed8",
+          "local_behavior": "Original0.22.2 to0.22.6 Compose image change exists in both prod/dev and langfuse-db-init. The conditional SQL was semantically remapped to003007 without overwriting a local migration number: respects skip_embedding, only eligible installed patch versions, target package availability, absent/newer extensions unchanged, down no-op. Website guide moved from docs to website-docs. However the unchanged verification script still selects baseline numbers<99 and an absent000099 path. It therefore does not verify the enterprise migration chain and is not ready to execute as advertised.",
+          "upstream_final_behavior": "Final#4120 3c36cb19a2bb4214835cf8e5d520d4aa64ac8f23 moves to0.25.11-pg17, conditionally upgrades pg_search and vector catalogs, skips old0226 migration on newer packages, adds a target-selectable runner and handles CONCURRENTLY outside transaction. Local remains0.22.6 and lacks02511 migration. Final guide requires image/catalog consistency before extension function calls and backup-based rollback because newer WAL cannot be replayed by the old image. This is an explicit final-chain gap; original CPU fix presence does not establish crash-recovery/HNSW fixes are merged.",
+          "source_note_sha256": "930bc9a106422868f3f407f37efa60082deeb04037538c048ecc420ec03cd732"
+        }
+      ],
+      "difference": "Original0.22.2 to0.22.6 Compose image change exists in both prod/dev and langfuse-db-init. The conditional SQL was semantically remapped to003007 without overwriting a local migration number: respects skip_embedding, only eligible installed patch versions, target package availability, absent/newer extensions unchanged, down no-op. Website guide moved from docs to website-docs. However the unchanged verification script still selects baseline numbers<99 and an absent000099 path. It therefore does not verify the enterprise migration chain and is not ready to execute as advertised. Final#4120 3c36cb19a2bb4214835cf8e5d520d4aa64ac8f23 moves to0.25.11-pg17, conditionally upgrades pg_search and vector catalogs, skips old0226 migration on newer packages, adds a target-selectable runner and handles CONCURRENTLY outside transaction. Local remains0.22.6 and lacks02511 migration. Final guide requires image/catalog consistency before extension function calls and backup-based rollback because newer WAL cannot be replayed by the old image. This is an explicit final-chain gap; original CPU fix presence does not establish crash-recovery/HNSW fixes are merged.",
+      "dependency_review": "Compose postgres and langfuse init must use a compatible same PostgreSQL major. Existing migrations cannot be renumbered or rerun blindly; applied003007 remains historical, new upgrade migration requires separate semantic integration. The legacy runner starts a unique no-network container and owned volume, applies old migrations, seeds720 embeddings across798/1024/3584, snapshots schema/rows/sequences/index identities and104 retrieval comparisons, exercises forced HNSW/BM25 plans, dump/restart/writes/fresh DB, then removes only its own resources. Baseline<99 excludes enterprise003xxx schema; missing-path/config preflight must precede any Docker mutation in a repaired runner. No execution on the shared test host is authorized for this disposable-runner workflow.",
+      "risk": "Database image/catalog upgrades have independent rollback/WAL and extension compatibility risk. Do not replace the running test PostgreSQL or production DB as part of current APP/Worker/UI/DocReader release. Never call newer extension functions against an older catalog to probe compatibility. No claimed runtime upgrade, backup restore or actual non-AVX2 hardware acceptance. Legacy runner includes TRUNCATE and force removal only for its task-owned synthetic database/container; must never target shared containers/volumes. Final SQL regex also deserves version-order review before adapting because release-line regex is not a general semantic version comparison.",
+      "validation": "SOURCE_ONLY_RUNTIME_NOT_RUN; CI_AND_DEPLOYMENT_ARE_SEPARATELY_RECORDED",
+      "whole_file_comparison": "Read all10 original changed-path patches, complete214-line native Docker verification script and119-line original upgrade guide. Read complete current script (identical original blob), remapped003007 up/down SQL, current migrated guide, original Compose four image replacements and all website documentation patches. Read final script diff/target constants/main/migrate, final099 SQL and complete115 SQL, final migrated guide and follow-up#4120 rationale. External release links are historical source assertions, not independently verified vendor guarantees.",
+      "configuration_migration_review": "Original099 up/down bytes exactly equal local003007 up/down; original paths absent locally by intentional migration remap. Newer final115 and099 package guard are missing locally. Keep current schemas, production data and rollback images; evaluate02511 as an independent tested DB upgrade batch.",
+      "dependency_bindings": {
+        "migrations/versioned/003007_pg_search_0226.up.sql": {
+          "221065525c6b3f67de36816db59d1f97eaf30b7a": "c1a257d2a328d0fe2a03712febe57e3ef6dc958a",
+          "71c32af9273482e0dad013d0e3bea2f4d719516c": null
+        },
+        "migrations/versioned/003007_pg_search_0226.down.sql": {
+          "221065525c6b3f67de36816db59d1f97eaf30b7a": "689c5068dbd723a60bdad02b51cb56f1d7a18c32",
+          "71c32af9273482e0dad013d0e3bea2f4d719516c": null
+        },
+        "migrations/versioned/000115_pg_search_02511.up.sql": {
+          "221065525c6b3f67de36816db59d1f97eaf30b7a": null,
+          "71c32af9273482e0dad013d0e3bea2f4d719516c": "12ea9ce4310ee94dbb39e0418af0eb9ce337afbb"
+        },
+        "website-docs/01-getting-started/06-paradedb-upgrade.md": {
+          "221065525c6b3f67de36816db59d1f97eaf30b7a": "53741552ac52c0a514a8de5d4f77dff2c6cfa4cc",
+          "71c32af9273482e0dad013d0e3bea2f4d719516c": "320e7e6a6a1970bbf9d0e1c918e563e2186ed187"
+        }
+      },
+      "complete_source_note": {
+        "commit": "fa56b5b9322f039a3d4c2fb29f23a8119e63f705",
+        "subject": "ParadeDB non-AVX2 patch upgrade and isolated upgrade verification",
+        "decision": "PARTIAL",
+        "parent": "559ad532ae584fd4f2575f16f802deea04939630",
+        "local": "221065525c6b3f67de36816db59d1f97eaf30b7a",
+        "final": "71c32af9273482e0dad013d0e3bea2f4d719516c",
+        "original_paths": [
+          "docker-compose.dev.yml",
+          "docker-compose.yml",
+          "docs/paradedb-upgrade.md",
+          "migrations/versioned/000099_pg_search_0226.down.sql",
+          "migrations/versioned/000099_pg_search_0226.up.sql",
+          "scripts/test_paradedb_upgrade.py",
+          "website-docs/01-getting-started/02-installation.md",
+          "website-docs/02-architecture/01-overview.md",
+          "website-docs/06-development/01-dev-guide.md",
+          "website-docs/06-development/02-database-schema.md"
+        ],
+        "source_scope": "Read all10 original changed-path patches, complete214-line native Docker verification script and119-line original upgrade guide. Read complete current script (identical original blob), remapped003007 up/down SQL, current migrated guide, original Compose four image replacements and all website documentation patches. Read final script diff/target constants/main/migrate, final099 SQL and complete115 SQL, final migrated guide and follow-up#4120 rationale. External release links are historical source assertions, not independently verified vendor guarantees.",
+        "behavior": "Original0.22.2 to0.22.6 Compose image change exists in both prod/dev and langfuse-db-init. The conditional SQL was semantically remapped to003007 without overwriting a local migration number: respects skip_embedding, only eligible installed patch versions, target package availability, absent/newer extensions unchanged, down no-op. Website guide moved from docs to website-docs. However the unchanged verification script still selects baseline numbers<99 and an absent000099 path. It therefore does not verify the enterprise migration chain and is not ready to execute as advertised.",
+        "differences": "Final#4120 3c36cb19a2bb4214835cf8e5d520d4aa64ac8f23 moves to0.25.11-pg17, conditionally upgrades pg_search and vector catalogs, skips old0226 migration on newer packages, adds a target-selectable runner and handles CONCURRENTLY outside transaction. Local remains0.22.6 and lacks02511 migration. Final guide requires image/catalog consistency before extension function calls and backup-based rollback because newer WAL cannot be replayed by the old image. This is an explicit final-chain gap; original CPU fix presence does not establish crash-recovery/HNSW fixes are merged.",
+        "dependencies": "Compose postgres and langfuse init must use a compatible same PostgreSQL major. Existing migrations cannot be renumbered or rerun blindly; applied003007 remains historical, new upgrade migration requires separate semantic integration. The legacy runner starts a unique no-network container and owned volume, applies old migrations, seeds720 embeddings across798/1024/3584, snapshots schema/rows/sequences/index identities and104 retrieval comparisons, exercises forced HNSW/BM25 plans, dump/restart/writes/fresh DB, then removes only its own resources. Baseline<99 excludes enterprise003xxx schema; missing-path/config preflight must precede any Docker mutation in a repaired runner. No execution on the shared test host is authorized for this disposable-runner workflow.",
+        "tests_source": "Read seed(), snapshot(), sql(), quote(), docker(), start(), migrate(), check_writes(), main() completely. Equal-score BM25 ID tie-breaker, enabled NULL/false controls, KB/document/tag predicates, dimensions and threshold/ef_search inspected. Historical upstream guide records ARM64/QEMU evidence but no local run occurred. Native script sources and migration equality alone are not PostgreSQL upgrade acceptance, retrieval quality A/B or CPU compatibility proof.",
+        "risk": "Database image/catalog upgrades have independent rollback/WAL and extension compatibility risk. Do not replace the running test PostgreSQL or production DB as part of current APP/Worker/UI/DocReader release. Never call newer extension functions against an older catalog to probe compatibility. No claimed runtime upgrade, backup restore or actual non-AVX2 hardware acceptance. Legacy runner includes TRUNCATE and force removal only for its task-owned synthetic database/container; must never target shared containers/volumes. Final SQL regex also deserves version-order review before adapting because release-line regex is not a general semantic version comparison.",
+        "configuration_migrations": "Original099 up/down bytes exactly equal local003007 up/down; original paths absent locally by intentional migration remap. Newer final115 and099 package guard are missing locally. Keep current schemas, production data and rollback images; evaluate02511 as an independent tested DB upgrade batch.",
+        "runtime": "NOT_RUN",
+        "public_count_addition": 0,
+        "maps": {
+          "parent": {
+            "docker-compose.dev.yml": "d6e264dd83dbc6c3b98bcb39797baa63b6f4f388",
+            "docker-compose.yml": "09691cd7613c2e9b8780b53bee64b391599ff981",
+            "docs/paradedb-upgrade.md": null,
+            "migrations/versioned/000099_pg_search_0226.down.sql": null,
+            "migrations/versioned/000099_pg_search_0226.up.sql": null,
+            "scripts/test_paradedb_upgrade.py": null,
+            "website-docs/01-getting-started/02-installation.md": "35dbf59182e776200692319b42fad8dde283c834",
+            "website-docs/02-architecture/01-overview.md": "a0124d4c8b1b5abb0e959bd141f5526dacd802fa",
+            "website-docs/06-development/01-dev-guide.md": "4782faf2249d298f18b9fec63048761de5ed7dfd",
+            "website-docs/06-development/02-database-schema.md": "c57007720a9eea49c5a52e9e2076f5a3f67a4fb5"
+          },
+          "original": {
+            "docker-compose.dev.yml": "9c8ac0fb56e2ca27e6a7f0ef5e2db9a7e24770f1",
+            "docker-compose.yml": "35fd3cbddacfe98b609b6014134a96127ba1a0b9",
+            "docs/paradedb-upgrade.md": "0a4cac2577fd29fdcc9ea15b484615a58f63800a",
+            "migrations/versioned/000099_pg_search_0226.down.sql": "689c5068dbd723a60bdad02b51cb56f1d7a18c32",
+            "migrations/versioned/000099_pg_search_0226.up.sql": "c1a257d2a328d0fe2a03712febe57e3ef6dc958a",
+            "scripts/test_paradedb_upgrade.py": "5aa020e37861718685d76421e40c1bebe4fabfa9",
+            "website-docs/01-getting-started/02-installation.md": "638ce9f3ebb671e868818c01b7b3ef9334726292",
+            "website-docs/02-architecture/01-overview.md": "753b4434974d64515a03d408fd4000c15d38ae65",
+            "website-docs/06-development/01-dev-guide.md": "fea4742a0debf8ea7af0dd7524030992e2eb020b",
+            "website-docs/06-development/02-database-schema.md": "9bdd5c60f61ecfc1d3cd9a20c5c79a530262d9f4"
+          },
+          "local": {
+            "docker-compose.dev.yml": "10143846796226ba51adb496ecef98c1eea3c0c3",
+            "docker-compose.yml": "9ae60d3e2ccf3c255de24ccc11289d09f5798996",
+            "docs/paradedb-upgrade.md": null,
+            "migrations/versioned/000099_pg_search_0226.down.sql": null,
+            "migrations/versioned/000099_pg_search_0226.up.sql": null,
+            "scripts/test_paradedb_upgrade.py": "5aa020e37861718685d76421e40c1bebe4fabfa9",
+            "website-docs/01-getting-started/02-installation.md": "d2a2588a27a351d82cfae91d134ecaa58e42f1db",
+            "website-docs/02-architecture/01-overview.md": "d37691ad0f6ee26f23f0c575f0533ce31eb869e8",
+            "website-docs/06-development/01-dev-guide.md": "296f3beff4bf8be678bf748faabc416be0ef4e2e",
+            "website-docs/06-development/02-database-schema.md": "415532f4c5016cfa00437ff7ce5b85b29f93052f"
+          },
+          "final": {
+            "docker-compose.dev.yml": "2f8c440f0336eedd9ded153b34aa5d7923663509",
+            "docker-compose.yml": "0272fca02a27b3f5dcbbded972cad48eb3478a6c",
+            "docs/paradedb-upgrade.md": null,
+            "migrations/versioned/000099_pg_search_0226.down.sql": "689c5068dbd723a60bdad02b51cb56f1d7a18c32",
+            "migrations/versioned/000099_pg_search_0226.up.sql": "7c3a26f4c6cbaf05e2dcc88761c8ec0a6f9cc6ee",
+            "scripts/test_paradedb_upgrade.py": "ca2748fa0bf64011155b7ab258d0bbf970b7c568",
+            "website-docs/01-getting-started/02-installation.md": "b45ee3820aa80474e40632fd8225671fe573c086",
+            "website-docs/02-architecture/01-overview.md": "c43aa582d5e2d42b769dfe96094a4d5bb8055bce",
+            "website-docs/06-development/01-dev-guide.md": "7b1fd5805f1db252e1de17cc77700c7ffcf57002",
+            "website-docs/06-development/02-database-schema.md": "bb035ee427b324ea86eb16080587b7b82ff65ed8"
+          }
+        },
+        "original_patch_sha256": "3d9e590e7b5012dda05a4feac59fbe40eeb08067463d55117628ada7943401ec",
+        "dependency_maps": {
+          "migrations/versioned/003007_pg_search_0226.up.sql": {
+            "221065525c6b3f67de36816db59d1f97eaf30b7a": "c1a257d2a328d0fe2a03712febe57e3ef6dc958a",
+            "71c32af9273482e0dad013d0e3bea2f4d719516c": null
+          },
+          "migrations/versioned/003007_pg_search_0226.down.sql": {
+            "221065525c6b3f67de36816db59d1f97eaf30b7a": "689c5068dbd723a60bdad02b51cb56f1d7a18c32",
+            "71c32af9273482e0dad013d0e3bea2f4d719516c": null
+          },
+          "migrations/versioned/000115_pg_search_02511.up.sql": {
+            "221065525c6b3f67de36816db59d1f97eaf30b7a": null,
+            "71c32af9273482e0dad013d0e3bea2f4d719516c": "12ea9ce4310ee94dbb39e0418af0eb9ce337afbb"
+          },
+          "website-docs/01-getting-started/06-paradedb-upgrade.md": {
+            "221065525c6b3f67de36816db59d1f97eaf30b7a": "53741552ac52c0a514a8de5d4f77dff2c6cfa4cc",
+            "71c32af9273482e0dad013d0e3bea2f4d719516c": "320e7e6a6a1970bbf9d0e1c918e563e2186ed187"
+          }
+        }
+      },
+      "baseline_reconfirmation": "All original changed-path blobs equal frozen inventory baseline despite differing contextual commit SHAs.",
+      "evidence_document": "179-candidate-deployment-and-database-upgrade-gap.md",
+      "canonical_original_patch_sha256": "3d9e590e7b5012dda05a4feac59fbe40eeb08067463d55117628ada7943401ec",
+      "status": "REVIEWED_SOURCE_ONLY",
+      "independent_new_semantic_review_count": 1,
+      "first_public_original_coverage_count": 1,
+      "recovered_private_review_count": 0
+    }
+  },
+  "business_acceptance": "NOT_RUN",
+  "new_enterprise_features_implemented_by_source_review": 0
+}

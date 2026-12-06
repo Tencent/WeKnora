@@ -1,6 +1,6 @@
 # Upstream full commit coverage
 
-966 REVIEWED /1242, remaining276; original853 remaining0. Two original-purpose reviews add explicit final-chain and enterprise limits, with prior964 records unchanged. [Batch178](178-test-deployment-and-source-closure.md).
+967 REVIEWED /1242, remaining275; original853 remaining0. One complete ParadeDB original-purpose review records the broken local runner and missing final upgrade chain; prior966 records unchanged. [Batch179](179-candidate-deployment-and-database-upgrade-gap.md).
 
 | Commit | Interval | Original presence | Semantic review | Decision | Domain | PR | Subject |
 |---|---|---|---|---|---|---|---|
@@ -145,7 +145,7 @@
 | 5780cb0a71b1 | v0.8.0..v0.8.2 | ANCESTRY | PENDING | ALREADY_PRESENT | models | 3356 | fix(sandbox): separate file access from artifact publishing (#3356) |
 | 820a14dafa0e | v0.8.0..v0.8.2 | ANCESTRY | REVIEWED | ALREADY_PRESENT | datasource |  | refactor(datasource): share connector filename sanitization |
 | 559ad532ae58 | v0.8.0..v0.8.2 | ANCESTRY | REVIEWED | ALREADY_PRESENT | frontend |  | refactor(frontend): consolidate knowledge tag filters and remove stale styles |
-| fa56b5b9322f | v0.8.0..v0.8.2 | ANCESTRY | PENDING | ALREADY_PRESENT | retrieval |  | fix(docker): upgrade ParadeDB for CPUs without AVX2 |
+| fa56b5b9322f | v0.8.0..v0.8.2 | ANCESTRY | REVIEWED | PARTIAL | retrieval |  | fix(docker): upgrade ParadeDB for CPUs without AVX2 |
 | 1c43934e530d | v0.8.0..v0.8.2 | ANCESTRY | PENDING | ALREADY_PRESENT | assistant-runtime |  | perf(sandbox): reduce redundant remote calls |
 | ac4dd59712b6 | v0.8.0..v0.8.2 | ANCESTRY | PENDING | ALREADY_PRESENT | other |  | test(mcp): stabilize concurrent policy updates on SQLite |
 | 105c177b8007 | v0.8.0..v0.8.2 | ANCESTRY | REVIEWED | PARTIAL | frontend |  | feat(knowledge): make document summary generation optional |
