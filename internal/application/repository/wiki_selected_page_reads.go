@@ -62,6 +62,18 @@ type wikiLocalPublishedReadKey struct{}
 // than against unrelated current documents. Citations cannot reduce this set.
 func wikiPageReadProof(db *gorm.DB, kb string, page *types.WikiPage) (*wikiGenerationProof, error) {
 	defer perftrace.Measure(db.Statement.Context, perftrace.WikiSourceProof)()
+	if page != nil {
+		var seal WikiMCPProvenance
+		if err := db.Where("page_id=? AND tenant_id=? AND knowledge_base_id=?", page.ID, page.TenantID, kb).Take(&seal).Error; err != nil {
+			return nil, err
+		}
+		if isWikiManualSeal(&seal) {
+			if err := verifyWikiManualSeal(page, &seal); err != nil {
+				return nil, err
+			}
+			return wikiManualReadProof(db, page)
+		}
+	}
 	local := types.LocalSourceContentRead(db.Statement.Context)
 	if !local && !WikiDocumentSelectionForKB(kb) {
 		return wikiReadDependencies(db, kb)

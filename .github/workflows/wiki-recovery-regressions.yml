@@ -83,6 +83,12 @@ jobs:
           -run '^(TestWikiRebuildLinksPostgres|TestWikiIncrementalBacklinksPostgres|TestWikiHistoryPostgres|TestWikiClaimAsynqShutdownPostgres|TestWikiSearchFindsLiteralMatchBeyondCandidateWindowPostgres|TestWikiPreservingIdenticalPendingDeliveriesPostgres|TestWikiReadSelectedProofSessionPostgres|TestWikiCandidateFanoutPostgres|TestWikiPreservingFinishTimezonePostgres|TestWikiNoWikiTerminalPostgres|TestAgentSharedWikiPostgres|TestWikiTableGuardPostgres)$'
       - name: Retain native Wiki scope, routing and partial-result regressions
         run: go test -race -count=1 -timeout=3m ./internal/agent/tools -run 'TestWikiSearch|TestWikiRead|TestWikiReplace'
+      - name: Verify authenticated manual Wiki provenance on real PostgreSQL
+        env:
+          WIKI_HISTORY_POSTGRES_DSN: postgres://postgres:synthetic-wiki-only@127.0.0.1:5432/wiki_regression?sslmode=disable
+        run: >-
+          go test -race -count=3 -timeout=8m ./internal/application/service
+          -run '^TestWikiManualProvenancePostgres$'
       - name: Build operator regeneration command
         run: |
           mkdir -p operator-artifacts

@@ -554,7 +554,6 @@ func verifyWikiProof(
 	allowed map[string]bool,
 ) error {
 	if page == nil || page.DeletedAt.Valid || page.KnowledgeBaseID != p.KB || page.TenantID != p.Tenant ||
-		(len(page.SourceRefs) == 0 && page.PageType != types.WikiPageTypeIndex) ||
 		published && page.Status != types.WikiPageStatusPublished {
 		return ErrWikiMCPUnverified
 	}
@@ -566,6 +565,15 @@ func verifyWikiProof(
 		}
 		return e
 	}
+	if isWikiManualSeal(&seal) {
+		if _, err := wikiManualReadProof(db, page); err != nil {
+			return err
+		}
+		return verifyWikiManualSeal(page, &seal)
+	}
+	if len(page.SourceRefs) == 0 && page.PageType != types.WikiPageTypeIndex {
+		return ErrWikiMCPUnverified
+	}
 	return verifyWikiSeal(page, p, &seal, allowed, true)
 }
 
@@ -573,6 +581,9 @@ func verifyWikiProof(
 func verifyWikiSeal(
 	page *types.WikiPage, p *wikiGenerationProof, seal *WikiMCPProvenance, allowed map[string]bool, current bool,
 ) error {
+	if isWikiManualSeal(seal) {
+		return verifyWikiManualSeal(page, seal)
+	}
 	if seal.PageSHA256 != wikiPageDigest(page) {
 		return ErrWikiMCPUnverified
 	}
@@ -616,13 +627,8 @@ func (s *PersonalWikiStore) RevalidatePages(
 		allowed[id] = true
 	}
 	return s.DB.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
-		proof, e := wikiPageReadProof(tx, kb, nil)
-		if e != nil {
-			return e
-		}
-		if proof.Tenant != tenant {
-			return ErrWikiMCPUnverified
-		}
+		var proof *wikiGenerationProof
+		var e error
 		for _, previous := range read {
 			if previous == nil {
 				return ErrWikiMCPUnverified
@@ -640,11 +646,9 @@ func (s *PersonalWikiStore) RevalidatePages(
 			if wikiPageDigest(&current) != wikiPageDigest(previous) {
 				return ErrWikiMCPUnverified
 			}
-			if types.LocalSourceContentRead(ctx) || WikiDocumentSelectionForKB(kb) {
-				proof, e = wikiPageReadProof(tx, kb, &current)
-				if e != nil {
-					return e
-				}
+			proof, e = wikiPageReadProof(tx, kb, &current)
+			if e != nil {
+				return e
 			}
 			if e = verifyWikiProof(tx, &current, proof, true, allowed); e != nil {
 				return e
@@ -856,25 +860,17 @@ func (s *PersonalWikiStore) verifiedPagesMatching(
 		if len(pages) == 0 {
 			return nil
 		}
-		p, e := wikiPageReadProof(tx, kb, nil)
-		if e != nil {
-			return e
-		}
-		if p.Tenant != tenant {
-			return ErrWikiMCPUnverified
-		}
+		var p *wikiGenerationProof
 		for _, page := range pages {
-			if types.LocalSourceContentRead(ctx) || WikiDocumentSelectionForKB(kb) {
-				p, e = wikiPageReadProof(tx, kb, page)
-				if e != nil {
-					if errors.Is(e, ErrWikiMCPUnverified) || errors.Is(e, ErrWikiMCPInputsChanged) ||
-						errors.Is(e, types.ErrLegacySourceRestricted) ||
-						errors.Is(e, gorm.ErrRecordNotFound) {
-						partial = true
-						continue
-					}
-					return e
+			p, e = wikiPageReadProof(tx, kb, page)
+			if e != nil {
+				if errors.Is(e, ErrWikiMCPUnverified) || errors.Is(e, ErrWikiMCPInputsChanged) ||
+					errors.Is(e, types.ErrLegacySourceRestricted) ||
+					errors.Is(e, gorm.ErrRecordNotFound) {
+					partial = true
+					continue
 				}
+				return e
 			}
 			if e = verifyWikiProof(tx, page, p, true, allowed); e != nil {
 				if errors.Is(e, ErrWikiMCPUnverified) {
