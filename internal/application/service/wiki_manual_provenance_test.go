@@ -63,7 +63,7 @@ func testWikiManualAuthorityBoundary(t *testing.T, newFixture func(*testing.T) *
 						return
 					}
 					mutated = true
-					tx.AddError(tx.Exec("UPDATE tenant_api_keys SET revoked_at=CURRENT_TIMESTAMP WHERE id=1").Error)
+					_ = tx.AddError(tx.Exec("UPDATE tenant_api_keys SET revoked_at=CURRENT_TIMESTAMP WHERE id=1").Error)
 				}))
 			if phase == "candidates" {
 				result, _, err := store.VerifiedPages(ctx, 1, "public-two", targets[0].DocumentIDs())
