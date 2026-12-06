@@ -50,6 +50,7 @@ def main():
     ledger["commits"].update(additions)
     assert all(ledger["commits"][c] == value for c, value in original.items())
     inventory["semantic_counts"] = dict(collections.Counter(r["semantic_review"] for r in rows.values()))
+    inventory["review_source_pins"] = {commit: PIN for commit in additions}
     inventory["closeout_incremental_reviews"] = {
         "source_sha": PIN,
         "new_reviewed": 41,

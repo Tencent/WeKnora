@@ -10,5 +10,7 @@
   ],
   "reviewed": 1013,
   "pending": 229,
-  "scope": "Source evidence integration only; not runtime acceptance, production release, or old-chain revalidation."
+  "scope": "Source evidence integration only; not runtime acceptance, production release, or old-chain revalidation.",
+  "initial_ci_failure": "Frozen-source validator compared new bb8431d9 bindings with the preserved historical 22106552 inventory baseline",
+  "correction": "41 explicit per-commit review_source_pins; historical baseline and 972 records retained; real Git mixed-pin, stale-history and unmerged-source checks pass"
 }
