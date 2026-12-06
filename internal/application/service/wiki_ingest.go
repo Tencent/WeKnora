@@ -875,7 +875,8 @@ func (s *wikiIngestService) enqueueFinalize(
 	}
 	// Allow larger batches more time, but never detach unbounded work.
 	budget := max(30*time.Second, min(5*time.Minute, time.Duration((len(rows)-1)/100+1)*5*time.Second))
-	enqueueCtx, cancel := context.WithTimeout(context.WithoutCancel(ctx), budget)
+	// Keep the independent cleanup budget without outliving generation ownership.
+	enqueueCtx, cancel := wikilock.Detached(ctx, budget)
 	defer cancel()
 	accepted := false
 	if batch, ok := s.pendingRepo.(interfaces.TaskPendingOpsKnowledgeBaseBatchGuard); ok {

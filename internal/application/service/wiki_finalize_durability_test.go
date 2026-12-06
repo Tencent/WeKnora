@@ -9,6 +9,7 @@ import (
 	"time"
 
 	apprepo "github.com/Tencent/WeKnora/internal/application/repository"
+	"github.com/Tencent/WeKnora/internal/common/redislock"
 	"github.com/Tencent/WeKnora/internal/models/chat"
 	"github.com/Tencent/WeKnora/internal/types"
 	"github.com/Tencent/WeKnora/internal/types/interfaces"
@@ -89,6 +90,42 @@ func TestWikiFinalizeMissingRepositoryPreservesFailure(t *testing.T) {
 	require.ErrorContains(t, err, "durable repository unavailable")
 	require.True(t, postErrors.hasFailure(), "retain first-add failure accounting")
 	require.Empty(t, queue.tasks, "no trigger without durable convergence work")
+}
+
+type finalizeLeaseLossRepo struct {
+	interfaces.TaskPendingOpsRepository
+	server *miniredis.Miniredis
+}
+
+func (r *finalizeLeaseLossRepo) EnqueueBatchIfKnowledgeBaseActive(
+	ctx context.Context, _ []*types.TaskPendingOp,
+) (bool, error) {
+	r.server.Del("finalize-owner-test")
+	select {
+	case <-ctx.Done():
+		return false, ctx.Err()
+	case <-time.After(time.Second):
+		return false, errors.New("finalize context ignored lost generation ownership")
+	}
+}
+
+func TestWikiFinalizeIndependentBudgetStillHonorsLostLease(t *testing.T) {
+	server := miniredis.RunT(t)
+	client := redis.NewClient(&redis.Options{Addr: server.Addr()})
+	t.Cleanup(func() { require.NoError(t, client.Close()) })
+	queue := &wikiGuardTaskQueue{}
+	svc := &wikiIngestService{pendingRepo: &finalizeLeaseLossRepo{server: server}, task: queue}
+	var enqueueErr error
+	err := redislock.WithRenewableLock(context.Background(), client, "finalize-owner-test",
+		time.Second, 10*time.Millisecond, func(locked context.Context) error {
+			_, enqueueErr = svc.enqueueFinalize(locked,
+				WikiIngestPayload{TenantID: 7, KnowledgeBaseID: "kb-1"},
+				[]string{"entity/a"}, nil, nil, nil)
+			return enqueueErr
+		})
+	require.ErrorIs(t, err, redislock.ErrLockOwnershipLost)
+	require.ErrorIs(t, enqueueErr, context.Canceled)
+	require.Empty(t, queue.tasks)
 }
 
 func TestHousekeepingRearmsFinalizeForCompletedDocuments(t *testing.T) {
