@@ -1,0 +1,72 @@
+{
+  "source": "5cb0ed1dec736dc539ec08da9d600f749b93da5b",
+  "switch_completed_utc": "2026-12-06T02:04:14.576390+00:00",
+  "services": {
+    "frontend": {
+      "id": "f9746345b7f09c5e1315e9350bad41fef680c492805dc30155b92920c901c042",
+      "image_id": "sha256:8dfeb5e2019239804315d55c1ab31421301715d720a296bd822e4eddb2ce2799",
+      "running": true,
+      "health": "UNREPORTED",
+      "exit_code": 0,
+      "oom_killed": false,
+      "revision": "5cb0ed1dec736dc539ec08da9d600f749b93da5b",
+      "memory": 268435456,
+      "memory_swap": 268435456
+    },
+    "worker2": {
+      "id": "3ef18cf422b12b06f3a5ce511e285ad76dac4109dc44e95d96eb2b359359ca68",
+      "image_id": "sha256:0d42f62d97039610d55cf6457eaa286ce9d9ba3ef8182789e24a4700a1fbdf27",
+      "running": true,
+      "health": "healthy",
+      "exit_code": 0,
+      "oom_killed": false,
+      "revision": "5cb0ed1dec736dc539ec08da9d600f749b93da5b",
+      "memory": 3221225472,
+      "memory_swap": 3221225472
+    },
+    "app": {
+      "id": "aa1331c5f3a3bc6aa7c38662737d8e1a58bb5b7e205b1430ed28da66a2c945ea",
+      "image_id": "sha256:0d42f62d97039610d55cf6457eaa286ce9d9ba3ef8182789e24a4700a1fbdf27",
+      "running": true,
+      "health": "healthy",
+      "exit_code": 0,
+      "oom_killed": false,
+      "revision": "5cb0ed1dec736dc539ec08da9d600f749b93da5b",
+      "memory": 3221225472,
+      "memory_swap": 3221225472
+    },
+    "docreader": {
+      "id": "0b964b5956dd6c862f959a84f0ff9934016e7813efe4c8aa4dda9688d7533008",
+      "image_id": "sha256:e38799c7b6b6e61cf52852a96f5c584bc3b7fa3f1976e7cab37759dd97733263",
+      "running": true,
+      "health": "healthy",
+      "exit_code": 0,
+      "oom_killed": false,
+      "revision": "5cb0ed1dec736dc539ec08da9d600f749b93da5b",
+      "memory": 2147483648,
+      "memory_swap": 2147483648
+    }
+  },
+  "unchanged_services": {
+    "redis": {
+      "container_id": "583d837845e6ef4fde8d44618c85d5e41edb6f95a9005946749fe15c174fa7ea",
+      "image_id": "sha256:426f6fb54a1b82a2254bce70e5f4a72d15c14ecd3cc70d799465b956e7a32548"
+    },
+    "entry": {
+      "container_id": "c78dc14c4750659cd4b096222676cb03f6ffad07eda9cfc972eea3ad478a66be",
+      "image_id": "sha256:8e69814e4e4675b190e312b03a513f5ca1de396b519af8f96e4472751ed00b51"
+    },
+    "entry-preview": {
+      "container_id": "911afa0b5e7028ead1bef5a82378358401f738ce516b11c5629a56c1590b28b1",
+      "image_id": "sha256:8e69814e4e4675b190e312b03a513f5ca1de396b519af8f96e4472751ed00b51"
+    },
+    "postgres": {
+      "container_id": "a28745cef55ed901626c3711b2fdf0a1cdfe56ff6dd0c6dfb1aca9c3d9670028",
+      "image_id": "sha256:d6fb8f50e25ea880d20e3acad6862931f97cb23abf4efa9c6256d2e112ed8de4"
+    }
+  },
+  "mysql_operations": false,
+  "queue_or_data_deletion": false,
+  "existing_environment_count": 1,
+  "production": "NOT_RUN"
+}

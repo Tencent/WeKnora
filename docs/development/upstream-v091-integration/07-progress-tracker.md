@@ -1,5 +1,15 @@
 # 专项进度与交付台账
 
+## Actual5cb0ed1d test deployment, 2026-12-06
+
+APP/Worker/Frontend/DocReader unified on5cb0ed1d; schema3061 clean. Actual browser, existing viewer, Codex, draft MCP, parser RPC fixtures and retained evaluation/Wiki histories passed. One keyword-only uploaded file completed, fields/search/read passed and the test tenant physical-call ledger stayed0. Original source locator persistence FAILED in PostgreSQL/API/MCP;#527 fixes the dropped field handoff, with separate Markdown-format mapping still unresolved. Production, original business files, full identity regression, causal business A/B and real model-cost improvement remain NOT_RUN. [Evidence, intermittent-I/O pause and limits](179-candidate-deployment-and-database-upgrade-gap.md).
+
+
+## Batch179 checkpoint
+
+967 REVIEWED /1242, remaining275; original853 remaining0. One complete ParadeDB original-purpose review records the broken local runner and missing final upgrade chain; prior966 records unchanged. [Batch179](179-candidate-deployment-and-database-upgrade-gap.md).
+
+
 ## Actual test deployment checkpoint, 2026-12-06
 
 Test APP/Worker/Frontend/DocReader are unified onbde87019; schema3061 clean. Browser, Codex, viewer boundary, controlled parser RPCs, retained evaluation and manual Wiki API passed. Manual Wiki MCP FAILED despite KB authorization and remains an explicit provenance gap. Next frozen5cb0ed1d cloud artifacts are verified and bounded transfer is in progress, not deployed. Source inventory966/1242,276 pending. Controlled business A/B, full original-file/identity acceptance, real model cost and production remain NOT_RUN. [Evidence and limits](178-test-deployment-and-source-closure.md).

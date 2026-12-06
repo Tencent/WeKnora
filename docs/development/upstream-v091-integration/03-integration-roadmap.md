@@ -1,5 +1,10 @@
 # 分专项执行路线
 
+## Batch179 checkpoint
+
+967 REVIEWED /1242, remaining275; original853 remaining0. One complete ParadeDB original-purpose review records the broken local runner and missing final upgrade chain; prior966 records unchanged. [Batch179](179-candidate-deployment-and-database-upgrade-gap.md).
+
+
 ## Batch178 checkpoint
 
 966 REVIEWED /1242, remaining276; original853 remaining0. Two original-purpose reviews add explicit final-chain and enterprise limits, with prior964 records unchanged. [Batch178](178-test-deployment-and-source-closure.md).
