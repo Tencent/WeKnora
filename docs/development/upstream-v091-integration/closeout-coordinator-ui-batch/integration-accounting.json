@@ -1,0 +1,16 @@
+{
+  "phase": "COORDINATOR_THREE_COMPLETE_SOURCE_REVIEWS_INTEGRATED_BRANCH_ONLY",
+  "reviewed_local_sha": "9193250bd024f9d1af7bd720165042d4f794fd7c",
+  "original_records_unchanged": 1152,
+  "new_reviewed": 3,
+  "reviewed_total": 1155,
+  "pending": 87,
+  "decisions": {
+    "ALREADY_PRESENT": 2,
+    "BETTER_LOCAL": 1
+  },
+  "original_unresolved_remaining": 0,
+  "validation": "SOURCE_BLOBS_AND_FULL_1242_LEDGER_VALIDATOR_PASSED_BEFORE_ADDING_EQUIVALENT_EXPLICIT_SOURCE_EVIDENCE;CI_REVALIDATES_FINAL_HEAD",
+  "production_candidate": "fefa6157039d22cc9e4eb0e5d3624c2ef07908eb",
+  "production_changed": false
+}
