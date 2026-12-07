@@ -114,3 +114,41 @@ func TestRunQuery(t *testing.T) {
 	require.True(t, strings.HasPrefix(q, "<previous_run_result>\n"))
 	require.True(t, strings.HasSuffix(q, "…\n</previous_run_result>\n\ngo"))
 }
+
+func TestOnceRejectsNonexistentLocalTimes(t *testing.T) {
+	for _, tc := range []struct {
+		name     string
+		at       string
+		timezone string
+	}{
+		{"DST gap", "2027-03-14 02:30", "America/New_York"},
+		{"half-hour DST gap", "2027-10-03T02:15:00", "Australia/Lord_Howe"},
+		{"skipped calendar day", "2011-12-30 12:00", "Pacific/Apia"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			_, err := Parse(types.AutomationTrigger{
+				Type: types.AutomationTriggerOnce, At: tc.at, Timezone: tc.timezone,
+			})
+			require.ErrorIs(t, err, ErrInvalidTrigger)
+			require.ErrorContains(t, err, "does not exist")
+		})
+	}
+}
+
+func TestOncePreservesValidTimesAroundDST(t *testing.T) {
+	for _, tc := range []struct{ at, want string }{
+		{"2027-03-14 01:59:59.123", "2027-03-14T06:59:59.123Z"},
+		{"2027-03-14T03:00", "2027-03-14T07:00:00Z"},
+		{"2027-03-14T02:30:00-05:00", "2027-03-14T07:30:00Z"},
+		{"2027-11-07T01:30:00-04:00", "2027-11-07T05:30:00Z"},
+		{"2027-11-07T01:30:00-05:00", "2027-11-07T06:30:00Z"},
+	} {
+		t.Run(tc.at, func(t *testing.T) {
+			s, err := Parse(types.AutomationTrigger{
+				Type: types.AutomationTriggerOnce, At: tc.at, Timezone: "America/New_York",
+			})
+			require.NoError(t, err)
+			require.Equal(t, tc.want, s.Trigger().At)
+		})
+	}
+}
