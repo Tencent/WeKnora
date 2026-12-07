@@ -532,6 +532,7 @@ export default {
       queued: '已将 {count} 份文档加入 Wiki 构建队列'
     },
     wikiBrowser: {
+      configuredSynonyms: '同义词',
       editBtn: '编辑',
       historyBtn: '历史',
       historyTitle: '版本历史 · {title}',
@@ -824,6 +825,18 @@ export default {
       synthesisModelLabel: 'Wiki 合成模型',
       synthesisModelPlaceholder: '选择用于 Wiki 生成的 LLM 模型',
       synthesisModelTip: '不设置时将回退使用摘要模型',
+      synonymsLabel: '同义词表',
+      synonymsTip: '导入 CSV（最多 4 MiB），每行填写一个标准名称和一个别名，表头为 canonical,alias 或 标准名称,别名。保存后替换当前词表。',
+      importSynonyms: '导入 CSV',
+      synonymCount: '{groups} 个标准名称，{aliases} 个别名',
+      synonymCsvSize: 'CSV 文件大小须在 4 MiB 以内。',
+      synonymCsvErrors: {
+        header: '请使用 canonical,alias 或 标准名称,别名 作为表头。',
+        empty: '请填写至少一条别名。',
+        row: '请检查第 {row} 行，每条记录应包含两个单行名称，每个名称 1 至 512 字。',
+        conflict: '第 {row} 行的名称已用于其他词条，或标准名称与别名相同。',
+        read: '无法读取文件。请使用 UTF-8 编码的 CSV 文件。',
+      },
       autoGenerateLabel: '自动生成 Wiki 页面',
       autoGenerateTip: '关闭后仍可浏览和手工维护 Wiki 页面，但文档处理不会自动调用 LLM 生成或更新页面',
       extractionGranularityLabel: '提取粒度',

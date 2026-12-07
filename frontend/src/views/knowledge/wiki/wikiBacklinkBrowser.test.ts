@@ -12,7 +12,7 @@ const require = createRequire(import.meta.url)
 const filename = fileURLToPath(new URL('./WikiBrowser.vue', import.meta.url))
 const { descriptor } = parse(readFileSync(filename, 'utf8'), { filename })
 const script = compileScript(descriptor, { id: 'wiki-backlink-browser-test' }).content
-  .replace('__expose();', '')
+  .replace(/__expose\([^\n]*\);/, '')
   .replace('return __returned__', '__expose(__returned__); return __returned__')
 const compiled = ts.transpileModule(script, {
   compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022 },

@@ -20,6 +20,7 @@ export interface WikiPage {
   content: string;
   summary: string;
   aliases: string[];
+  configured_synonyms?: string[];
   parent_slug?: string;
   category_path?: string[];
   wiki_path?: string;

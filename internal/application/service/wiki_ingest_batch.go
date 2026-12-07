@@ -245,6 +245,7 @@ func (s *wikiIngestService) newWikiBatchContext(
 		maxPagesPerIngest = wikiConfig.MaxPagesPerIngest
 	}
 	return &WikiBatchContext{
+		synonymTitles:     wikiConfig.WikiSynonymTitles(),
 		MaxPagesPerIngest: maxPagesPerIngest,
 		SlugTitle: func(ctx context.Context, slug string) string {
 			m := resolveSlugs(ctx, []string{slug})
@@ -1850,8 +1851,13 @@ func (s *wikiIngestService) mapOneDocument(
 	// citations simply keep their Description+Details fallback).
 	var uncited int
 	extractedEntities, extractedConcepts, uncited = mergeCitationsIntoItems(extractedEntities, extractedConcepts, citations, newSlugs)
+	entityNames := applyWikiSynonymTitles(extractedEntities, batchCtx.synonymTitles)
+	conceptNames := applyWikiSynonymTitles(extractedConcepts, batchCtx.synonymTitles)
 	extractedEntities, extractedConcepts = s.reclaimExtractedIdentities(
 		ctx, payload.KnowledgeBaseID, extractedEntities, extractedConcepts, batchCtx,
+	)
+	summaryContent = remapWikiSynonymLinks(
+		summaryContent, entityNames, conceptNames, extractedEntities, extractedConcepts,
 	)
 
 	// Rebuild slugItems so stale entries (for slugs that did not survive the

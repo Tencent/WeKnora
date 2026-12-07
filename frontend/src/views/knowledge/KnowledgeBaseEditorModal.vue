@@ -151,6 +151,20 @@
               </div>
             </div>
 
+            <div v-if="!isFAQ && formData.indexingStrategy.wikiEnabled" class="form-item">
+              <span class="form-label">{{ $t('knowledgeEditor.wiki.synonymsLabel') }}</span>
+              <p class="form-tip">{{ $t('knowledgeEditor.wiki.synonymsTip') }}</p>
+              <input ref="synonymFileInput" type="file" accept=".csv,text/csv" hidden @change="importSynonymCsv" />
+              <t-button size="small" variant="outline" :loading="importingSynonyms" :disabled="saving"
+                @click="synonymFileInput?.click()">
+                {{ $t('knowledgeEditor.wiki.importSynonyms') }}
+              </t-button>
+              <p v-if="synonymImportError" class="wiki-synonym-error" role="alert">{{ synonymImportError }}</p>
+              <p class="form-tip">{{ $t('knowledgeEditor.wiki.synonymCount', {
+                groups: wikiSynonyms.length, aliases: wikiSynonymCount
+              }) }}</p>
+            </div>
+
             <div class="form-item" data-guide="kb-create-name">
               <label class="form-label required">{{ $t('knowledgeEditor.basic.nameLabel') }}</label>
               <t-input
@@ -604,7 +618,7 @@
           {{ $t('common.cancel') }}
         </t-button>
         <t-button theme="primary" data-guide="kb-create-submit" @click="handleSubmit" :loading="saving"
-          :disabled="loading">
+          :disabled="loading || importingSynonyms">
           {{ saveButtonLabel }}
         </t-button>
       </template>
@@ -616,12 +630,13 @@
 </template>
 
 <script setup lang="ts">
-import { ref, computed, watch, onMounted, onBeforeUnmount } from 'vue'
+import { ref, shallowRef, computed, watch, onMounted, onBeforeUnmount } from 'vue'
 import KbCreateContextualGuide from '@/components/KbCreateContextualGuide.vue'
 import { KB_EDITOR_FOCUS_SECTION_EVENT, markContextualGuideDone } from '@/config/contextualGuides'
 import { MessagePlugin, DialogPlugin } from 'tdesign-vue-next'
 import { useModalShell } from '@/composables/useModalShell'
 import SettingsModalShell from '@/components/SettingsModalShell.vue'
+import { parseWikiSynonymCsv, wikiSynonymCsvMaxBytes } from './wiki/wikiSynonymCsv'
 import {
   createKnowledgeBase,
   getKnowledgeBaseById,
@@ -635,6 +650,7 @@ import {
   type ImageActionsConfig,
   type ImageAttrSchema,
   type KnowledgeBaseProfile,
+  type WikiSynonymGroup,
 } from '@/api/knowledge-base'
 import {
   buildImageProcessingConfig,
@@ -1119,6 +1135,7 @@ const loadKBData = async (
 
     // 设置表单数据
     const kbType = (kb.type as 'document' | 'faq') || 'document'
+    wikiSynonyms.value = kb.wiki_config?.synonyms ?? []
     formData.value = {
       type: kbType,
       name: kb.name || '',
@@ -1547,7 +1564,47 @@ const validateForm = (): boolean => {
   return true
 }
 
-// 构建提交数据
+const wikiSynonyms = shallowRef<WikiSynonymGroup[]>([])
+const wikiSynonymsDirty = ref(false)
+const synonymFileInput = ref<HTMLInputElement>()
+const importingSynonyms = ref(false)
+const synonymImportError = ref('')
+const wikiSynonymCount = computed(() =>
+  wikiSynonyms.value.reduce((count, group) => count + group.aliases.length, 0)
+)
+
+async function importSynonymCsv(event: Event) {
+  const input = event.target as HTMLInputElement
+  const file = input.files?.[0]
+  input.value = ''
+  if (!file) return
+  const generation = kbEditorLoadGeneration
+  synonymImportError.value = ''
+  if (file.size > wikiSynonymCsvMaxBytes) {
+    synonymImportError.value = t('knowledgeEditor.wiki.synonymCsvSize')
+    return
+  }
+  importingSynonyms.value = true
+  try {
+    const bytes = await file.arrayBuffer()
+    if (generation !== kbEditorLoadGeneration) return
+    const result = parseWikiSynonymCsv(new TextDecoder('utf-8', { fatal: true }).decode(bytes))
+    if ('error' in result) {
+      synonymImportError.value = t('knowledgeEditor.wiki.synonymCsvErrors.' + result.error,
+        'row' in result ? { row: result.row } : {})
+      return
+    }
+    wikiSynonyms.value = result.groups
+    wikiSynonymsDirty.value = true
+  } catch {
+    if (generation === kbEditorLoadGeneration) {
+      synonymImportError.value = t('knowledgeEditor.wiki.synonymCsvErrors.read')
+    }
+  } finally {
+    if (generation === kbEditorLoadGeneration) importingSynonyms.value = false
+  }
+}
+
 const buildSubmitData = () => {
   if (!formData.value) return null
 
@@ -1682,6 +1739,7 @@ const buildSubmitData = () => {
   // wiki_config only holds wiki-specific tunables.
   if (formData.value.type !== 'faq') {
     data.wiki_config = {
+      ...(wikiSynonymsDirty.value ? { synonyms: wikiSynonyms.value } : {}),
       auto_generate: formData.value.wikiConfig?.autoGenerate ?? true,
       synthesis_model_id: formData.value.modelConfig?.wikiSynthesisModelId || '',
       max_pages_per_ingest: formData.value.wikiConfig?.maxPagesPerIngest || 0,
@@ -1786,15 +1844,8 @@ const doSubmit = async () => {
           question_index_mode: formData.value.faqConfig.questionIndexMode || 'separate'
         }
       }
-      if (formData.value.wikiConfig && formData.value.type !== 'faq') {
-        updateConfig.wiki_config = {
-          auto_generate: formData.value.wikiConfig.autoGenerate ?? true,
-          synthesis_model_id: formData.value.modelConfig?.wikiSynthesisModelId || '',
-          max_pages_per_ingest: formData.value.wikiConfig.maxPagesPerIngest || 0,
-          extraction_granularity: formData.value.wikiConfig.extractionGranularity || 'standard',
-          content_instructions: formData.value.wikiConfig.contentInstructions || '',
-          extraction_instructions: formData.value.wikiConfig.extractionInstructions || '',
-        }
+      if (data.wiki_config) {
+        updateConfig.wiki_config = data.wiki_config
       }
       if (formData.value.type !== 'faq') {
         updateConfig.auto_tag_config = data.auto_tag_config
@@ -1930,6 +1981,10 @@ const resetState = () => {
   savedKbId.value = null
   currentSection.value = 'basic'
   formData.value = null
+  wikiSynonyms.value = []
+  wikiSynonymsDirty.value = false
+  synonymImportError.value = ''
+  importingSynonyms.value = false
   hasFiles.value = false
   initialStorageProvider.value = ''
   tenantDefaultStorageProvider.value = 'local'
@@ -1953,7 +2008,7 @@ const handleClose = () => {
 const modalShell = useModalShell({
   visible: () => props.visible,
   close: handleClose,
-  snapshot: () => formData.value,
+  snapshot: () => ({ form: formData.value, wikiSynonymsDirty: wikiSynonymsDirty.value }),
 })
 
 // 监听弹窗打开/关闭
@@ -2592,5 +2647,8 @@ watch(() => chatResources.allModels, (list) => {
       color: var(--td-text-color-secondary);
     }
   }
+}
+.wiki-synonym-error {
+  color: var(--td-error-color);
 }
 </style>

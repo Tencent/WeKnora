@@ -127,6 +127,25 @@ func (s *knowledgeBaseService) GetRepository() interfaces.KnowledgeBaseRepositor
 	return s.repo
 }
 
+// applyWikiSynonyms preserves the dictionary for callers updating other Wiki settings.
+func applyWikiSynonyms(proposed, current *types.WikiConfig) error {
+	if proposed == nil {
+		return nil
+	}
+	if proposed.Synonyms == nil {
+		if current != nil {
+			proposed.Synonyms = current.Synonyms
+		}
+		return nil
+	}
+	groups, err := types.NormalizeWikiSynonyms(*proposed.Synonyms)
+	if err != nil {
+		return apperrors.NewBadRequestError(err.Error())
+	}
+	proposed.Synonyms = &groups
+	return nil
+}
+
 // CreateKnowledgeBase creates a new knowledge base.
 //
 // When VectorStoreID is set, the binding is validated against the caller's
@@ -153,6 +172,9 @@ func (s *knowledgeBaseService) CreateKnowledgeBase(ctx context.Context,
 	// re-attribute.
 	if uid, ok := types.UserIDFromContext(ctx); ok && !types.IsSyntheticUserID(uid) {
 		kb.CreatorID = uid
+	}
+	if err := applyWikiSynonyms(kb.WikiConfig, nil); err != nil {
+		return nil, err
 	}
 	kb.EnsureDefaults()
 	applyTenantDefaultStorageProvider(ctx, kb)
@@ -644,6 +666,9 @@ func (s *knowledgeBaseService) UpdateKnowledgeBase(ctx context.Context,
 			kb.FAQConfig = config.FAQConfig
 		}
 		if config.WikiConfig != nil {
+			if err := applyWikiSynonyms(config.WikiConfig, kb.WikiConfig); err != nil {
+				return nil, err
+			}
 			kb.WikiConfig = config.WikiConfig
 		}
 		if config.AutoTagConfig != nil {

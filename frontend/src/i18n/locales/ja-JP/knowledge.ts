@@ -977,6 +977,18 @@ export default {
       synthesisModelLabel: 'Wiki生成モデル',
       synthesisModelPlaceholder: 'Wiki生成に使用するLLMモデルを選択',
       synthesisModelTip: '未設定の場合は要約モデルが使用されます',
+      synonymsLabel: '同義語リスト',
+      synonymsTip: '4 MiB 以下の CSV をインポートします。ヘッダーは canonical,alias とし、1 行に別名を 1 件入力します。保存すると現在の辞書が置き換わります。',
+      importSynonyms: 'CSV をインポート',
+      synonymCount: '正式名称 {groups} 件、別名 {aliases} 件',
+      synonymCsvSize: 'CSV ファイルは 4 MiB 以下にしてください。',
+      synonymCsvErrors: {
+        header: 'CSV のヘッダーに canonical,alias を使用してください。',
+        empty: 'CSV に別名を 1 件以上入力してください。',
+        row: '{row} 行目を確認してください。各行に 1〜512 文字の名前を 2 件入力してください。',
+        conflict: '{row} 行目の名前が別のグループで使用されているか、2 つの名前が同じです。',
+        read: 'ファイルを読み込めません。UTF-8 の CSV ファイルを使用してください。',
+      },
       autoGenerateLabel: 'Wikiページを自動生成',
       autoGenerateTip: '無効にしてもWikiページの閲覧と手動編集は利用できますが、ドキュメント処理でLLMによるページの生成や更新は行われません',
       extractionGranularityLabel: '抽出の粒度',
@@ -1040,6 +1052,7 @@ export default {
       queued: 'Queued {count} documents for Wiki construction'
     },
     wikiBrowser: {
+      configuredSynonyms: '同義語',
       editBtn: '編集',
       historyBtn: '履歴',
       historyTitle: '改訂履歴 · {title}',
