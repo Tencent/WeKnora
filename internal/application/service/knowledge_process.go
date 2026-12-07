@@ -3632,6 +3632,38 @@ func (s *knowledgeService) dequeueKnowledgeTasks(ctx context.Context, knowledgeI
 	}
 }
 
+// dequeueKnowledgeTasksForIDs discards queued work for many documents at once.
+//
+// The per-document method rescans every queue on each call, so walking a batch
+// through it costs one full scan per document — the cost that turns a large
+// delete into a timeout. When the backend offers the set-based capability this
+// takes a single pass; otherwise it falls back to the per-document loop, which
+// is correct but slow (Lite mode and light-weight inspectors take that path).
+func (s *knowledgeService) dequeueKnowledgeTasksForIDs(ctx context.Context, knowledgeIDs []string) {
+	if s.taskInspector == nil || len(knowledgeIDs) == 0 {
+		return
+	}
+	if len(knowledgeIDs) == 1 {
+		s.dequeueKnowledgeTasks(ctx, knowledgeIDs[0])
+		return
+	}
+	canceller, ok := s.taskInspector.(interfaces.KnowledgeTaskSetCanceller)
+	if !ok {
+		for _, knowledgeID := range knowledgeIDs {
+			s.dequeueKnowledgeTasks(ctx, knowledgeID)
+		}
+		return
+	}
+	targets := make(map[string]struct{}, len(knowledgeIDs))
+	for _, knowledgeID := range knowledgeIDs {
+		targets[knowledgeID] = struct{}{}
+	}
+	if _, _, err := canceller.CancelTasksForKnowledgeIDs(ctx, targets); err != nil {
+		logger.Warnf(ctx, "delete: batch dequeue best-effort failed for %d knowledge entries: %v",
+			len(targets), err)
+	}
+}
+
 func (s *knowledgeService) updateChunkVector(ctx context.Context, kbID string, chunks []*types.Chunk) error {
 	// Get embedding model from knowledge base
 	sourceKB, err := s.kbService.GetKnowledgeBaseByID(ctx, kbID)

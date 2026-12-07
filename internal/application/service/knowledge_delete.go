@@ -672,11 +672,7 @@ func (s *knowledgeService) executeKnowledgeDelete(plan *knowledgeDeletePlan, sin
 
 	// Best-effort dequeue of downstream tasks for in-flight entries.
 	// Workers also check deletion state; this avoids waking them unnecessarily.
-	// The loop is per-knowledge because
-	// the inspector only filters by knowledge_id, not by ID set.
-	for _, kid := range inFlightIDs {
-		s.dequeueKnowledgeTasks(ctx, kid)
-	}
+	s.dequeueKnowledgeTasksForIDs(ctx, inFlightIDs)
 
 	// Image claims belong to rows that survived the claim; a row another delete
 	// already removed must not have its images released here.

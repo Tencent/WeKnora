@@ -123,6 +123,27 @@ func (a *asynqTaskInspector) CancelTasksForKnowledge(
 	return deleted, cancelled, nil
 }
 
+// CancelTasksForKnowledgeIDs cancels work for a whole set of documents in a
+// single queue pass. A batch delete that walked the set through
+// CancelTasksForKnowledge would rescan every queue once per document, which is
+// exactly the cost that made cancelling a large backlog time out.
+func (a *asynqTaskInspector) CancelTasksForKnowledgeIDs(
+	ctx context.Context, knowledgeIDs map[string]struct{},
+) (int, int, error) {
+	if a == nil || a.inspector == nil || len(knowledgeIDs) == 0 {
+		return 0, 0, nil
+	}
+	deleted, cancelled := a.cancelMatchingTasks(ctx, func(taskType string, payload []byte) bool {
+		return matchesKnowledgeSet(taskType, payload, knowledgeIDs)
+	})
+
+	logger.Infof(ctx,
+		"[TaskInspector] knowledge_set size=%d cancel summary: deleted_from_queue=%d active_cancel_signaled=%d",
+		len(knowledgeIDs), deleted, cancelled,
+	)
+	return deleted, cancelled, nil
+}
+
 // CancelTasksForKnowledgeBase removes tasks that still reference a knowledge
 // base (or one of its knowledges) after the knowledge base has been deleted.
 // The kb:delete task is deliberately excluded because it performs the durable
@@ -1077,14 +1098,37 @@ func (a *asynqTaskInspector) queueStateHasMatch(
 // matchesKnowledge returns true when the task type is one we cancel
 // AND its payload references the target knowledge ID.
 func matchesKnowledge(taskType string, payload []byte, knowledgeID string) bool {
-	if _, ok := taskTypesForKnowledgeCancel[taskType]; !ok {
+	taskKnowledgeID, ok := matchableKnowledgeID(taskType, payload)
+	return ok && taskKnowledgeID == knowledgeID
+}
+
+// matchesKnowledgeSet is the batch form of matchesKnowledge: one queue pass can
+// answer for a whole set of documents instead of rescanning per document.
+func matchesKnowledgeSet(taskType string, payload []byte, knowledgeIDs map[string]struct{}) bool {
+	taskKnowledgeID, ok := matchableKnowledgeID(taskType, payload)
+	if !ok {
 		return false
+	}
+	_, wanted := knowledgeIDs[taskKnowledgeID]
+	return wanted
+}
+
+// matchableKnowledgeID reports the singular knowledge_id a task carries, when
+// that task type is cancelable per knowledge. Plural knowledge_ids payloads are
+// deliberately not read: batch tasks (the delete task among them) carry them,
+// and matching those would make a cancel operation cancel itself.
+func matchableKnowledgeID(taskType string, payload []byte) (string, bool) {
+	if _, ok := taskTypesForKnowledgeCancel[taskType]; !ok {
+		return "", false
 	}
 	var probe knowledgeIDProbe
 	if err := json.Unmarshal(payload, &probe); err != nil {
-		return false
+		return "", false
 	}
-	return probe.KnowledgeID == knowledgeID
+	if probe.KnowledgeID == "" {
+		return "", false
+	}
+	return probe.KnowledgeID, true
 }
 
 // matchesKnowledgeBase identifies work made obsolete by deleting a knowledge
