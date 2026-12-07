@@ -865,25 +865,8 @@ func (a *asynqTaskInspector) cancelMatchingTasks(ctx context.Context, matcher ta
 		}
 	}
 
-	// Snapshot all matching active IDs before publishing cancellation. If we
-	// mutate the active set while paging, exited workers shift later pages and
-	// can make us skip an entire page.
-	activeTasks := make([]queueTask, 0)
-	for _, queue := range queuesScanned {
-		for _, state := range a.cancellableTaskStates() {
-			if !state.active {
-				continue
-			}
-			for _, task := range a.snapshotQueueStateMatches(ctx, queue, state, matcher) {
-				if err := a.inspector.CancelProcessing(task.ID); err != nil {
-					logger.Warnf(ctx, "[TaskInspector] cancel active type=%s id=%s: %v", task.Type, task.ID, err)
-					continue
-				}
-				cancelled++
-				activeTasks = append(activeTasks, queueTask{queue: queue, id: task.ID})
-			}
-		}
-	}
+	activeTasks := a.signalActiveMatches(ctx, matcher)
+	cancelled += len(activeTasks)
 	deleted += a.deleteCancelledTransitions(ctx, activeTasks)
 
 	// Catch tasks that entered pending/scheduled/retry while cancellation was
@@ -906,6 +889,52 @@ func (a *asynqTaskInspector) cancelMatchingTasks(ctx context.Context, matcher ta
 type queueTask struct {
 	queue string
 	id    string
+}
+
+// signalActiveMatches publishes cancellation to every matching active task and
+// returns the records it signalled.
+//
+// The active set is snapshotted before publishing: mutating it while paging
+// shifts the pages under us, because exited workers leave the list, and an
+// entire page can be skipped.
+func (a *asynqTaskInspector) signalActiveMatches(ctx context.Context, matcher taskMatcher) []queueTask {
+	signalled := make([]queueTask, 0)
+	for _, queue := range queuesScanned {
+		for _, state := range a.cancellableTaskStates() {
+			if !state.active {
+				continue
+			}
+			for _, task := range a.snapshotQueueStateMatches(ctx, queue, state, matcher) {
+				if err := a.inspector.CancelProcessing(task.ID); err != nil {
+					logger.Warnf(ctx, "[TaskInspector] cancel active type=%s id=%s: %v", task.Type, task.ID, err)
+					continue
+				}
+				signalled = append(signalled, queueTask{queue: queue, id: task.ID})
+			}
+		}
+	}
+	return signalled
+}
+
+// CancelActiveTasksForKnowledge is the cheap half of CancelTasksForKnowledge: it
+// stops the workers running this knowledge's tasks and leaves every queued
+// record alone. The cancel API calls it on the request path, where a walk over
+// all queue states per cancel is what timed out.
+func (a *asynqTaskInspector) CancelActiveTasksForKnowledge(
+	ctx context.Context, knowledgeID string,
+) (int, error) {
+	if a == nil || a.inspector == nil || knowledgeID == "" {
+		return 0, nil
+	}
+	signalled := a.signalActiveMatches(ctx, func(taskType string, payload []byte) bool {
+		return matchesKnowledge(taskType, payload, knowledgeID)
+	})
+	if len(signalled) > 0 {
+		logger.Infof(ctx,
+			"[TaskInspector] knowledge=%s active_cancel_signaled=%d", knowledgeID, len(signalled),
+		)
+	}
+	return len(signalled), nil
 }
 
 // snapshotQueueStateMatches returns a read-only snapshot before its caller
@@ -1145,6 +1174,12 @@ func matchesKnowledgeBase(
 	// These cleanup tasks carry snapshots specifically so they can still run
 	// after the KB row has been soft-deleted. Removing them leaks resources.
 	if taskType == types.TypeKBDelete || taskType == types.TypeIndexDelete {
+		return false
+	}
+	// The cancel cleanup task is scoped to the knowledge base it drains, so a
+	// KB delete would otherwise match it on knowledge_base_id and delete it
+	// before it removes the cancelled documents' queue records.
+	if taskType == types.TypeKnowledgeTaskCleanup {
 		return false
 	}
 	var probe runtimeTaskPayloadProbe

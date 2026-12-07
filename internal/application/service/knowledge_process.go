@@ -3522,11 +3522,15 @@ func resetKnowledgeForReparse(knowledge *types.Knowledge, kb *types.KnowledgeBas
 //     existing ReparseKnowledge API, which overwrites status back to pending.
 //   - Any in-flight worker reads the new status at its next checkpoint and
 //     bails (see processChunks / ProcessDocument / downstream handlers).
-//   - The asynq inspector (if available) dequeues pending / scheduled / retry
-//     tasks for this knowledge_id across all queues used by the pipeline
-//     and signals active workers to stop. Lite mode (no Redis) skips the
-//     dequeue step — the checkpoint-based abort is the only stop signal there.
-//   - Idempotent: re-calling on an already-cancelled row is a no-op.
+//   - The request path only signals the workers that are running this
+//     knowledge right now, and schedules a knowledge:task_cleanup task that
+//     drops the queued records afterwards. It deliberately does not walk the
+//     queues itself: one full sweep per cancel is the cost that timed out on a
+//     large backlog, and it buys nothing the entry guards do not already
+//     provide. Lite mode (no Redis) has no queue, so only the row flag and the
+//     checkpoint-based abort apply there.
+//   - Idempotent: re-calling on an already-cancelled row rewrites nothing but
+//     still signals and re-schedules the cleanup.
 //
 // Errors:
 //   - ParseStatusCompleted / ParseStatusFailed: the parse has already finished.
@@ -3546,9 +3550,10 @@ func (s *knowledgeService) CancelKnowledgeParse(
 
 	switch existing.ParseStatus {
 	case types.ParseStatusCancelled:
-		// Idempotent — still attempt the dequeue in case earlier calls
+		// Idempotent — still signal/queue the cleanup in case an earlier call
 		// raced an enqueue, but skip the row update / span close path.
-		s.dequeueKnowledgeTasks(ctx, knowledgeID)
+		s.signalActiveCancellation(ctx, knowledgeID)
+		s.enqueueKnowledgeTaskCleanup(ctx, existing.TenantID, existing.KnowledgeBaseID)
 		return existing, nil
 	case types.ParseStatusCompleted, types.ParseStatusFailed:
 		return nil, werrors.NewBadRequestError("解析已结束，无法取消")
@@ -3566,20 +3571,25 @@ func (s *knowledgeService) CancelKnowledgeParse(
 	}
 
 	// Flip the row to cancelled and zero the enrichment counter in one
-	// update so a late subtask FinalizeSubtask call can't race-promote
-	// the row back to completed. Persisted partial data is left in
-	// place — the user can reuse it on the next reparse attempt.
+	// conditional update so a late subtask FinalizeSubtask call can't
+	// race-promote the row back to completed, and so a delete that claimed the
+	// row in the meantime is not overwritten (it would drop out of the delete
+	// sweep, which only recognises 'deleting'). Persisted partial data is left
+	// in place — the user can reuse it on the next reparse attempt.
 	now := time.Now()
-	if err := s.repo.UpdateKnowledgeColumns(ctx, existing.ID, map[string]interface{}{
-		"parse_status":           types.ParseStatusCancelled,
+	claimed, err := s.repo.MarkKnowledgeCancelled(ctx, tenantID, existing.ID, map[string]interface{}{
 		"error_message":          "用户已取消解析",
 		"pending_subtasks_count": 0,
 		// The summary task is dequeued (or will bail) with the rest.
 		"summary_status": summaryStatusClosedExpr(types.SummaryStatusNone),
 		"updated_at":     now,
-	}); err != nil {
+	})
+	if err != nil {
 		logger.Errorf(ctx, "CancelKnowledgeParse: failed to mark knowledge cancelled: %v", err)
 		return nil, err
+	}
+	if !claimed {
+		return s.resolveCancelRace(ctx, tenantID, knowledgeID)
 	}
 	existing.ParseStatus = types.ParseStatusCancelled
 	existing.ErrorMessage = "用户已取消解析"
@@ -3603,11 +3613,14 @@ func (s *knowledgeService) CancelKnowledgeParse(
 			"USER_CANCELLED", "用户已取消解析", "用户已取消解析")
 	}
 
-	// Best-effort dequeue. Failures here don't block the cancel — the
-	// downstream tasks will still self-abort at their entry guards.
-	s.dequeueKnowledgeTasks(ctx, knowledgeID)
+	// Stop the workers running this knowledge now, and leave the queued records
+	// to the cleanup task. Both are best-effort and neither can fail the
+	// cancel: a queued task that still runs re-reads the cancelled status at
+	// its entry guard and exits immediately.
+	s.signalActiveCancellation(ctx, knowledgeID)
+	s.enqueueKnowledgeTaskCleanup(ctx, tenantID, existing.KnowledgeBaseID)
 	// Wiki ingest lives in its own per-KB pending queue (task_pending_ops)
-	// rather than asynq, so dequeueKnowledgeTasks above can't see it.
+	// rather than asynq, so the queue cleanup above can't see it.
 	// Mirror the deletion path's scrub so a cancelled knowledge doesn't
 	// get picked up by the next 30s batch and burn a wiki LLM call on a
 	// doc the user already abandoned. The in-flight worker would skip it
@@ -3618,6 +3631,40 @@ func (s *knowledgeService) CancelKnowledgeParse(
 		"knowledge", existing.ID, types.AuditOutcomeCanceled,
 		map[string]any{"title": existing.Title, "type": existing.Type})
 	return existing, nil
+}
+
+// resolveCancelRace settles a cancel whose conditional update missed, meaning
+// the row left the in-flight statuses between the read and the write.
+//
+// Only a re-read can tell the cases apart: another cancel may have landed (which
+// keeps the idempotent contract alive), or a delete may have claimed the row
+// (which this call must not touch), or a reparse may have moved it back into
+// flight (in which case nothing was cancelled and saying so is the honest
+// answer).
+func (s *knowledgeService) resolveCancelRace(
+	ctx context.Context, tenantID uint64, knowledgeID string,
+) (*types.Knowledge, error) {
+	current, err := s.repo.GetKnowledgeByID(ctx, tenantID, knowledgeID)
+	if err != nil {
+		logger.Errorf(ctx, "CancelKnowledgeParse: re-read after a lost update failed: %v", err)
+		return nil, err
+	}
+	if current == nil {
+		return nil, werrors.NewNotFoundError("knowledge not found")
+	}
+	switch current.ParseStatus {
+	case types.ParseStatusCancelled:
+		s.signalActiveCancellation(ctx, knowledgeID)
+		s.enqueueKnowledgeTaskCleanup(ctx, current.TenantID, current.KnowledgeBaseID)
+		return current, nil
+	case types.ParseStatusDeleting:
+		return nil, werrors.NewBadRequestError("知识正在删除中，无法取消解析")
+	case types.ParseStatusCompleted, types.ParseStatusFailed:
+		return nil, werrors.NewBadRequestError("解析已结束，无法取消")
+	}
+	logger.Warnf(ctx, "CancelKnowledgeParse: %s moved back to %q during the update, nothing cancelled",
+		knowledgeID, current.ParseStatus)
+	return nil, werrors.NewBadRequestError("解析状态已变化，请重试")
 }
 
 // dequeueKnowledgeTasks asks the task inspector to remove any queued

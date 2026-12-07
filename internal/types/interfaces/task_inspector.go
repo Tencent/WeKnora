@@ -130,6 +130,25 @@ type KnowledgeBaseTaskCanceller interface {
 	) (deleted int, cancelled int, err error)
 }
 
+// KnowledgeActiveTaskCanceller is the optional capability the cancel API needs
+// on its synchronous path: it stops the workers that are running this
+// knowledge's tasks right now and touches no queued record.
+//
+// It is separate from TaskInspector because CancelTasksForKnowledge also drains
+// pending / scheduled / retry tasks, and that walk over every queue state is
+// what made cancelling a large backlog time out. Leftover queued records are the
+// asynchronous cleanup task's job (types.TypeKnowledgeTaskCleanup); a worker
+// that picks one up re-reads the cancelled status at its entry guard and exits.
+// Backends with no queue (Lite mode) and light test doubles simply do not
+// implement this interface, and the cancel path degrades to the row-level flag.
+type KnowledgeActiveTaskCanceller interface {
+	// CancelActiveTasksForKnowledge sends CancelProcessing to every active task
+	// whose payload references knowledgeID, returning how many were signalled.
+	// Only the active set is inspected, which is bounded by worker concurrency,
+	// so the call stays in the millisecond range regardless of queue depth.
+	CancelActiveTasksForKnowledge(ctx context.Context, knowledgeID string) (cancelled int, err error)
+}
+
 // RuntimeTaskInspector is the optional operator surface implemented by queue
 // backends that retain inspectable task state. It is separate from
 // TaskInspector so Lite mode and light-weight tests do not need to implement

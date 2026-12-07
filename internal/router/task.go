@@ -295,6 +295,10 @@ func RunAsynqServer(params AsynqTaskParams) *asynq.ServeMux {
 	mux.HandleFunc(types.TypeKnowledgeListReparse, params.KnowledgeService.ProcessKnowledgeListReparse)
 	mux.HandleFunc(types.TypeKnowledgeListReembed, params.KnowledgeService.ProcessKnowledgeListReembed)
 
+	// Register the cancel cleanup handler: the asynchronous half of the cancel
+	// API, which drops the queue records cancelled documents left behind.
+	mux.HandleFunc(types.TypeKnowledgeTaskCleanup, params.KnowledgeService.ProcessKnowledgeTaskCleanup)
+
 	// Register index delete handler
 	mux.HandleFunc(types.TypeIndexDelete, params.TagService.ProcessIndexDelete)
 

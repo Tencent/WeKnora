@@ -83,6 +83,7 @@ var queueDefinitions = []QueueDefinition{
 	{Name: QueueMaintenance, Pool: WorkerPoolMaintenance, Weight: 1, TaskTypes: []string{
 		TypeFAQImport, TypeKBClone, TypeIndexDelete, TypeKBDelete,
 		TypeKnowledgeListDelete, TypeKnowledgeListReparse, TypeKnowledgeListReembed, TypeKnowledgeMove,
+		TypeKnowledgeTaskCleanup,
 	}},
 	{Name: QueueWiki, Pool: WorkerPoolWiki, Weight: 1, TaskTypes: []string{TypeWikiIngest, TypeWikiFinalize}},
 }
@@ -267,6 +268,7 @@ const (
 	TypeKnowledgeListReparse     = "knowledge:list_reparse"     // 批量重解析知识任务
 	TypeKnowledgeListReembed     = "knowledge:list_reembed"     // re-embed stored chunks of a knowledge list
 	TypeKnowledgeMove            = "knowledge:move"             // 知识移动任务
+	TypeKnowledgeTaskCleanup     = "knowledge:task_cleanup"     // 取消解析后异步清掉队列里的残留任务
 	TypeDataTableSummary         = "datatable:summary"          // 表格摘要任务
 	TypeImageMultimodal          = "image:multimodal"           // 图片多模态处理任务（OCR + VLM Caption）
 	TypeKnowledgePostProcess     = "knowledge:post_process"     // 知识后处理任务（统一调度）
@@ -502,6 +504,25 @@ type KnowledgeListReembedPayload struct {
 	TenantID        uint64        `json:"tenant_id"`
 	KnowledgeIDs    []string      `json:"knowledge_ids"`
 	Initiator       TaskInitiator `json:"initiator,omitempty"`
+}
+
+// KnowledgeTaskCleanupPayload is the payload of TypeKnowledgeTaskCleanup, the
+// asynchronous follow-up of a cancel: the cancel API only flips the row and
+// signals running workers, and this task walks the knowledge base afterwards to
+// drop the queue records the cancelled documents left behind.
+//
+// It deliberately carries no tracing context: asynq derives the Unique lock key
+// from the task type plus the payload, so a per-request trace id would make
+// every cancel of the same knowledge base unique and defeat the deduplication.
+type KnowledgeTaskCleanupPayload struct {
+	TenantID        uint64 `json:"tenant_id"`
+	KnowledgeBaseID string `json:"knowledge_base_id"`
+	// Cursor is the last knowledge ID an earlier run already handled: the run
+	// resumes with the cancelled rows ordered after it. Empty starts from the
+	// beginning of the knowledge base. A continuation run changes the payload,
+	// which is exactly why the enqueue also pins a deterministic task ID — see
+	// knowledgeTaskCleanupTaskID.
+	Cursor string `json:"cursor,omitempty"`
 }
 
 // Modes of POST /knowledge-bases/{id}/rebuild-index.

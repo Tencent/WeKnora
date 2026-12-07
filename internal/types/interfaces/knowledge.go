@@ -228,6 +228,10 @@ type KnowledgeService interface {
 	ProcessKnowledgeListReparse(ctx context.Context, t *asynq.Task) error
 	// ProcessKnowledgeListReembed handles Asynq knowledge list re-embed tasks
 	ProcessKnowledgeListReembed(ctx context.Context, t *asynq.Task) error
+	// ProcessKnowledgeTaskCleanup handles Asynq knowledge task cleanup tasks:
+	// the asynchronous half of the cancel API, which removes the queue records
+	// left behind by cancelled documents.
+	ProcessKnowledgeTaskCleanup(ctx context.Context, t *asynq.Task) error
 	// GetKBCloneProgress retrieves the progress of a knowledge base clone task
 	GetKBCloneProgress(ctx context.Context, taskID string) (*types.KBCloneProgress, error)
 	// SaveKBCloneProgress saves the progress of a knowledge base clone task
@@ -278,6 +282,29 @@ type KnowledgeRepository interface {
 	// finishing subtask rewrites it during the enrichment fan-out.
 	// A false result means the snapshot is stale and the caller must re-read.
 	MarkKnowledgeDeleting(ctx context.Context, before *types.Knowledge, errMsg string) (bool, error)
+
+	// MarkKnowledgeCancelled moves a row to parse_status = 'cancelled' only
+	// while it is still in an in-flight parse status (pending / processing /
+	// finalizing). values carries the columns written together with the status;
+	// parse_status itself is owned by this method.
+	//
+	// 'cancelled', 'completed', 'failed' and 'deleting' are deliberately
+	// excluded. Overwriting 'deleting' with 'cancelled' would hide the row from
+	// the delete sweep, which only recognises 'deleting', and the delete task
+	// that owns the row would never settle it — a zombie row. A false result
+	// means the caller's read is stale and it must re-read before deciding.
+	MarkKnowledgeCancelled(
+		ctx context.Context, tenantID uint64, id string, values map[string]interface{},
+	) (bool, error)
+
+	// ListCancelledKnowledgeIDsAfter pages through the cancelled rows of one
+	// knowledge base in ascending ID order, returning the first `limit` IDs
+	// strictly after afterID (pass "" to start). It gives the cleanup task a
+	// resumable cursor that cannot skip or repeat rows the way a queue page
+	// cursor could.
+	ListCancelledKnowledgeIDsAfter(
+		ctx context.Context, tenantID uint64, kbID, afterID string, limit int,
+	) ([]string, error)
 
 	// UpdateKnowledgeBatch updates knowledge items in batch
 	UpdateKnowledgeBatch(ctx context.Context, knowledgeList []*types.Knowledge) error

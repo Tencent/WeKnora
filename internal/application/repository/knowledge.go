@@ -946,6 +946,70 @@ func (r *knowledgeRepository) MarkKnowledgeDeleting(
 	return res.RowsAffected > 0, nil
 }
 
+// inFlightParseStatuses are the parse states that may still own queued or
+// running work for a knowledge. 'deleting' is deliberately absent: it belongs
+// to the delete path, whose sweep only recognises that status.
+var inFlightParseStatuses = []string{
+	types.ParseStatusPending,
+	types.ParseStatusProcessing,
+	types.ParseStatusFinalizing,
+}
+
+// MarkKnowledgeCancelled moves a row to 'cancelled' under a compare-and-set on
+// the current parse status. Callers must not write the status blindly: the row
+// may have moved on to 'deleting' between their read and this write, and
+// overwriting that would strand it outside the delete sweep.
+func (r *knowledgeRepository) MarkKnowledgeCancelled(
+	ctx context.Context, tenantID uint64, id string, values map[string]interface{},
+) (bool, error) {
+	if tenantID == 0 || id == "" {
+		return false, nil
+	}
+	updates := make(map[string]interface{}, len(values)+1)
+	for column, value := range values {
+		if column == "parse_status" {
+			// The target status is this method's contract, not a caller choice.
+			continue
+		}
+		updates[column] = value
+	}
+	if message, ok := updates["error_message"].(string); ok {
+		updates["error_message"] = common.CleanInvalidUTF8(message)
+	}
+	updates["parse_status"] = types.ParseStatusCancelled
+
+	res := r.db.WithContext(ctx).Model(&types.Knowledge{}).
+		Where("id = ? AND tenant_id = ? AND parse_status IN ?", id, tenantID, inFlightParseStatuses).
+		Updates(updates)
+	if res.Error != nil {
+		return false, res.Error
+	}
+	return res.RowsAffected > 0, nil
+}
+
+// ListCancelledKnowledgeIDsAfter pages through one knowledge base's cancelled
+// rows in ascending primary-key order. The cleanup task resumes with the last
+// ID it saw, so a run that stopped on its size cap neither skips rows nor
+// depends on a queue position that shifts while it works.
+func (r *knowledgeRepository) ListCancelledKnowledgeIDsAfter(
+	ctx context.Context, tenantID uint64, kbID, afterID string, limit int,
+) ([]string, error) {
+	if tenantID == 0 || kbID == "" || limit <= 0 {
+		return nil, nil
+	}
+	query := r.db.WithContext(ctx).Model(&types.Knowledge{}).
+		Where("tenant_id = ? AND knowledge_base_id = ? AND parse_status = ?",
+			tenantID, kbID, types.ParseStatusCancelled)
+	if afterID != "" {
+		query = query.Where("id > ?", afterID)
+	}
+	ids := make([]string, 0, limit)
+	if err := query.Order("id").Limit(limit).Pluck("id", &ids).Error; err != nil {
+		return nil, err
+	}
+	return ids, nil
+}
+
 // SetFinalizing atomically transitions a row from 'processing' to
 // 'finalizing' and seeds pending_subtasks_count. Used by
 // KnowledgePostProcess.Handle as the single durable handoff between
