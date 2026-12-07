@@ -12,6 +12,7 @@ import (
 	"github.com/Tencent/WeKnora/internal/application/repository"
 	"github.com/Tencent/WeKnora/internal/types"
 	"github.com/Tencent/WeKnora/internal/types/interfaces"
+	"github.com/hibiken/asynq"
 	"github.com/stretchr/testify/require"
 	"gorm.io/gorm"
 )
@@ -172,4 +173,29 @@ func testOrdinaryURLMetadata(t *testing.T, withTimes bool) {
 		require.NotContains(t, urlKS.metadata, "source_updated_at")
 		require.NotContains(t, urlKS.metadata, "source_created_at")
 	}
+}
+
+func TestOrdinarySinkUnknownProcessingNeverReplays(t *testing.T) {
+	f := newSinkRegressionFixture(t, "sqlite")
+	f.old(t)
+	_, err := f.svc.ingestItem(f.ctx, f.ds, sinkItem(), nil)
+	require.NoError(t, err)
+	receipt := sinkReceipt(t, f)
+	repo := f.ks.repo.(interfaces.KnowledgeDispatchRepository)
+	op, err := repo.GetKnowledgeDispatch(f.ctx, 7, receipt.KnowledgeID)
+	require.NoError(t, err)
+	var intent types.KnowledgeDispatch
+	require.NoError(t, json.Unmarshal(op.Payload, &intent))
+	require.NoError(t, repo.SetKnowledgeDispatchState(f.ctx, op.ID, "processing"))
+	payload, err := json.Marshal(intent.Task)
+	require.NoError(t, err)
+	// Nil model/parser/chunk services make any physical replay fail this test.
+	worker := &knowledgeService{repo: f.ks.repo}
+	require.NoError(t, worker.processDurableDocument(f.ctx, asynq.NewTask(types.TypeDocumentProcess, payload), intent.Task))
+	current, err := repo.GetKnowledgeDispatch(f.ctx, 7, receipt.KnowledgeID)
+	require.NoError(t, err)
+	require.Equal(t, "attention", current.Op)
+	require.Error(t, worker.processDurableDocument(f.ctx, asynq.NewTask(types.TypeDocumentProcess, payload), intent.Task))
+	_, err = f.ks.repo.GetKnowledgeByID(f.ctx, 7, "accepted-old")
+	require.NoError(t, err)
 }

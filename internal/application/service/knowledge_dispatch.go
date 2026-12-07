@@ -524,6 +524,13 @@ func (s *knowledgeService) processDurableDocument(
 		if k.ParseStatus == types.ParseStatusCompleted || k.ParseStatus == types.ParseStatusFinalizing {
 			return repo.SetKnowledgeDispatchState(ctx, op.ID, "completed")
 		}
+		ordinarySink := k.GetMetadata()["sink_protocol"] == "ordinary-v1"
+		if ordinarySink && op.Op == "processing" {
+			// A previous worker crossed the processing boundary and left no
+			// confirmed outcome. A source cursor retry is not permission to
+			// issue another physical model request.
+			return repo.SetKnowledgeDispatchState(ctx, op.ID, "attention")
+		}
 		// Never use a dispatch replay as permission to wipe partially indexed data.
 		chunks, err := s.chunkRepo.ListAllChunksByKnowledgeID(ctx, k.TenantID, k.ID)
 		if err != nil {
@@ -540,6 +547,13 @@ func (s *knowledgeService) processDurableDocument(
 		}
 		ctx = context.WithValue(ctx, knowledgeDispatchContextKey{}, op)
 		err = s.processDocument(ctx, task)
+		if ordinarySink && (err != nil || ctx.Err() != nil) {
+			// A lost response is not a proved failure-before-model. Preserve
+			// the old accepted document and require explicit reconciliation.
+			saveCtx, cancel := context.WithTimeout(context.WithoutCancel(ctx), 5*time.Second)
+			defer cancel()
+			return errors.Join(err, ctx.Err(), repo.SetKnowledgeDispatchState(saveCtx, op.ID, "attention"))
+		}
 		if ctx.Err() != nil {
 			return errors.Join(err, ctx.Err())
 		}
