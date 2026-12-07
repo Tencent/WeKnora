@@ -54,7 +54,7 @@ services:
       - "${APP_PORT:-8080}:8080"
     volumes:
       - data-files:/data/files
-      - docreader-tmp:/tmp/docreader:ro
+      - docreader-auth:/run/docreader-auth:ro
       - ./config/config.yaml:/app/config/config.yaml
       # Docker 沙箱默认关闭（见 WEKNORA_SANDBOX_DOCKER_ENABLED）。需要本机 daemon 时
       # 同时设 true 并挂载实际 socket——这等同宿主机 root，仅私有化单机。
@@ -106,6 +106,7 @@ services:
       - WEKNORA_LANGUAGE=${WEKNORA_LANGUAGE:-}
       # Docker 沙箱默认关闭：本机 docker.sock 等同宿主机 root。
       # 系统管理员也可在「设置 → 系统设置」打开（立即生效）。未落库时读本变量。
+      - WEKNORA_SANDBOX_ALLOW_PRIVATE_ENDPOINTS=${WEKNORA_SANDBOX_ALLOW_PRIVATE_ENDPOINTS:-false}
       - WEKNORA_SANDBOX_DOCKER_ENABLED=${WEKNORA_SANDBOX_DOCKER_ENABLED:-false}
       # 出站拨号超时（Go duration，默认 5s）：模型、连接器等外部端点在此时间内连不上即失败。留空使用默认值。
       - WEKNORA_OUTBOUND_DIAL_TIMEOUT=${WEKNORA_OUTBOUND_DIAL_TIMEOUT:-}
@@ -206,6 +207,7 @@ services:
       - TENCENT_VECTORDB_COLLECTION=${TENCENT_VECTORDB_COLLECTION:-}
       - TENCENT_VECTORDB_REPLICA_NUMBER=${TENCENT_VECTORDB_REPLICA_NUMBER:-}
       # Docreader 解析调优
+      - DOCREADER_BUNDLED_TOKEN_FILE=/run/docreader-auth/token
       - DOCREADER_ADDR=${DOCREADER_ADDR:-docreader:50051}
       - DOCREADER_TRANSPORT=${DOCREADER_TRANSPORT:-grpc}
       # docreader gRPC TLS / 认证（客户端侧）
@@ -388,6 +390,7 @@ services:
       - WEKNORA_ASYNQ_MAINTENANCE_CONCURRENCY=${WEKNORA_ASYNQ_MAINTENANCE_CONCURRENCY:-4}
       - WEKNORA_ASYNQ_SHARED_CONCURRENCY=${WEKNORA_ASYNQ_SHARED_CONCURRENCY:-6}
       - WEKNORA_WIKI_ASYNQ_CONCURRENCY=${WEKNORA_WIKI_ASYNQ_CONCURRENCY:-8}
+      - WEKNORA_WIKI_REWRITE_MAX_INPUT_BYTES=${WEKNORA_WIKI_REWRITE_MAX_INPUT_BYTES:-0}
       - WEKNORA_MODEL_MAX_CONCURRENCY=${WEKNORA_MODEL_MAX_CONCURRENCY:-32}
       - APK_MIRROR_ARG=${APK_MIRROR_ARG:-}
       - WEKNORA_BOOTSTRAP_SYSTEM_ADMIN_EMAIL=${WEKNORA_BOOTSTRAP_SYSTEM_ADMIN_EMAIL:-}
@@ -418,6 +421,7 @@ services:
         condition: service_healthy
     networks:
       - WeKnora-network
+      - docreader-network
     restart: unless-stopped
     extra_hosts:
       - "host.docker.internal:host-gateway"
@@ -450,20 +454,24 @@ services:
         - VERSION_ARG=${DOCREADER_VERSION:-unknown}
         - COMMIT_ID_ARG=${DOCREADER_COMMIT_ID:-unknown}
     container_name: WeKnora-docreader
-    # docreader gRPC ships without auth/TLS and is only consumed by the app
-    # container over the WeKnora-network (DOCREADER_ADDR defaults to
-    # docreader:50051), so we don't publish 50051 to the host. `expose` keeps
-    # the port reachable inside the compose network for documentation only.
-    # If you need to call docreader from outside the host (e.g. for debugging),
-    # add a `ports:` entry locally, preferably bound to 127.0.0.1.
+    depends_on:
+      docreader-auth-init:
+        condition: service_completed_successfully
+    volumes:
+      - docreader-auth:/run/docreader-auth:ro
+    # Only the app needs this authenticated service. Do not publish its port.
     expose:
       - "50051"
-    volumes:
-      - docreader-tmp:/tmp/docreader
+    read_only: true
+    cap_drop: [ALL]
+    security_opt: [no-new-privileges:true]
+    tmpfs:
+      - /tmp:rw,nosuid,nodev,size=1g,mode=1777
     environment:
       # ========== 基础 ==========
       - TZ=${TZ:-Asia/Shanghai}
       - LOG_LEVEL=${LOG_LEVEL:-}
+      - DOCREADER_TOKEN_FILE=/run/docreader-auth/token
       - DOCREADER_IMAGE_OUTPUT_DIR=/tmp/docreader
       - MAX_FILE_SIZE_MB=${MAX_FILE_SIZE_MB:-}
       # docreader 对外 HTTP 抓取的 SSRF 白名单（逗号分隔；与 app 共用同名变量）
@@ -570,10 +578,21 @@ services:
       retries: 3
       start_period: 60s
     networks:
-      - WeKnora-network
+      - docreader-network
     restart: unless-stopped
     extra_hosts:
       - "host.docker.internal:host-gateway"
+
+  # The parser and app only ever mount this credential read-only.
+  docreader-auth-init:
+    image: wechatopenai/weknora-docreader:${WEKNORA_VERSION:-latest}
+    entrypoint: ["/app/.venv/bin/python", "-I", "-S", "/app/docreader/init_token.py"]
+    network_mode: none
+    read_only: true
+    cap_drop: [ALL]
+    security_opt: [no-new-privileges:true]
+    volumes:
+      - docreader-auth:/run/docreader-auth
 
   # OpenDataLoader hybrid backend (optional). Default --no-ocr (no EasyOCR/libGL).
   # Local build only — not published to Docker Hub; use --profile odl-hybrid --build.
@@ -590,7 +609,7 @@ services:
     environment:
       - ODL_HYBRID_EXTRA_ARGS=${ODL_HYBRID_EXTRA_ARGS:---no-ocr}
     networks:
-      - WeKnora-network
+      - docreader-network
     restart: unless-stopped
 
   # 修改的PostgreSQL配置
@@ -1104,13 +1123,15 @@ services:
       - full
 
 networks:
+  docreader-network:
+    driver: bridge
   WeKnora-network:
     driver: bridge
 
 volumes:
+  docreader-auth:
   postgres-data:
   data-files:
-  docreader-tmp:
   minio_data:
   neo4j-data:
   qdrant_data:

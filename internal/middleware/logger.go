@@ -197,7 +197,10 @@ func skipsBodyLogging(path string) bool {
 	return strings.HasPrefix(path, "/api/v1/local-browser/") ||
 		path == "/api/v1/me/browser" || strings.HasSuffix(path, "/local-browser") ||
 		strings.HasPrefix(path, "/api/v1/agent/secure-forms/") ||
-		path == "/api/v1/me/credential-vault" || strings.HasPrefix(path, "/api/v1/me/credential-vault/")
+		path == "/api/v1/me/credential-vault" || strings.HasPrefix(path, "/api/v1/me/credential-vault/") ||
+		path == "/api/v1/im-channels" || strings.HasPrefix(path, "/api/v1/im-channels/") ||
+		(strings.HasPrefix(path, "/api/v1/agents/") && strings.HasSuffix(path, "/im-channels")) ||
+		strings.HasPrefix(path, "/api/v1/wechat/")
 }
 
 // Logger middleware logs request details with request ID, input and output

@@ -1,11 +1,9 @@
 import base64
 import io
-import os
 import re
-import tempfile
+import shutil
 import unittest
 import zipfile
-from pathlib import Path
 from unittest.mock import patch
 
 from lxml import etree
@@ -115,7 +113,7 @@ class TestPptxMediaAssociation(unittest.TestCase):
         data = rewrite_archive(deck([RED, BLUE]), corrupt_first=True)
         # A missing converter is a supported deployment condition. The bad
         # PNG still exercises Pillow's actual decode failure.
-        with patch.object(pptx_media, "_find_convert", return_value=None):
+        with patch.object(pptx_media, "_rasterize_vector", side_effect=AssertionError):
             markdown, images = fallback(data)
         self.assertEqual(image_colors(markdown, images), [None, BLUE])
 
@@ -279,15 +277,7 @@ class TestPptxMediaBrokenPictureRelationships(unittest.TestCase):
 
 
 class TestPptxMediaRealFallback(unittest.TestCase):
-    def test_discovers_imagemagick_without_the_legacy_convert_command(self):
-        with tempfile.TemporaryDirectory() as directory:
-            executable = Path(directory, "magick.exe" if os.name == "nt" else "magick")
-            executable.touch()
-            executable.chmod(0o755)
-            with patch.dict(os.environ, {"PATH": directory}):
-                self.assertEqual(Path(pptx_media._find_convert()), executable)
-
-    @unittest.skipUnless(pptx_media._find_convert(), "ImageMagick is not installed")
+    @unittest.skipUnless(shutil.which("rsvg-convert"), "librsvg is not installed")
     def test_svg_fallback_preserves_picture_order(self):
         # SVG is valid Office media, but Pillow cannot identify it. That makes
         # pinned MarkItDown 0.1.3 naturally enter the actual fallback path.
@@ -323,7 +313,28 @@ class TestPptxMediaRealFallback(unittest.TestCase):
         self.assertEqual(image_colors(document.content, document.images), [RED, BLUE])
 
 
+class TestPptxWmfConverter(unittest.TestCase):
+    def test_wmf_uses_magick_or_legacy_convert(self):
+        for tool in ("magick", "convert"):
+            with self.subTest(tool=tool), patch.object(
+                shutil, "which", side_effect={tool: tool}.get
+            ), patch.object(
+                pptx_media.SandboxExecutor, "execute_in_sandbox", return_value=(b"", b"", 1)
+            ) as execute:
+                pptx_media.rasterize_media_bytes("picture.wmf", b"\x01\x00\x09\x00")
+                execute.assert_called_once()
+                cmd = execute.call_args.args[0]
+                self.assertEqual(cmd[0], tool)
+                self.assertTrue(cmd[1].startswith("WMF:"))
+                self.assertTrue(cmd[2].startswith("PNG:"))
+
+
 class TestPptxRasterTransparency(unittest.TestCase):
+    def test_unknown_and_mislabeled_media_never_reach_native_converter(self):
+        with patch.object(pptx_media.SandboxExecutor, "execute_in_sandbox", side_effect=AssertionError):
+            for ext in (".bin", ".wmf", ".png", ".emf", ".ps"):
+                self.assertIsNone(pptx_media.rasterize_media_bytes("image" + ext, b"plain text"))
+
     def assert_png_pixels_preserved(self, image, image_format="PNG"):
         source = io.BytesIO()
         image.save(source, format=image_format)
@@ -333,7 +344,7 @@ class TestPptxRasterTransparency(unittest.TestCase):
             size = original.size
         suffix = ".jpg" if image_format == "JPEG" else ".png"
         with patch.object(
-            pptx_media, "_rasterize_with_imagemagick", side_effect=AssertionError
+            pptx_media, "_rasterize_vector", side_effect=AssertionError
         ):
             result = pptx_media.rasterize_media_bytes("picture" + suffix, raw)
         self.assertIsNotNone(result)

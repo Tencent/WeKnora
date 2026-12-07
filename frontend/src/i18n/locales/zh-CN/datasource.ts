@@ -67,6 +67,7 @@ export default {
     descriptionPlaceholder: '请输入服务描述',
     transportType: '传输类型',
     serviceUrl: '服务 URL',
+    endpointChangeWarning: '更换地址或传输方式会清除已保存的密钥、令牌和请求头。保存后请重新填写。已有 OAuth 授权的服务请新建。',
     serviceUrlPlaceholder: 'https://example.com/mcp',
     enableService: '启用服务',
     authConfig: '认证配置',

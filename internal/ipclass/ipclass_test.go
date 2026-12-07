@@ -48,12 +48,15 @@ func TestClassify(t *testing.T) {
 		{"NAT64 local-use /48", "64:ff9b:1::a9fe:a9fe", Translated},
 		{"NAT64 metadata", "64:ff9b::a9fe:a9fe", Translated},
 		{"IPv4-compatible metadata", "::169.254.169.254", Translated},
+		{"IPv4-translated metadata", "::ffff:0:169.254.169.254", Translated},
+		{"IPv4-translated private payload", "::ffff:0:10.0.0.1", Translated},
 		{"6to4 private payload", "2002:c0a8:0101::1", Translated},
 		{"Teredo", "2001:0000:4136:e378:8000:63bf:3fff:fdd2", Translated},
 
 		// A translation prefix wrapping a public address is public: the
 		// payload decides, not the wrapper.
 		{"6to4 public payload", "2002:0808:0808::1", Public},
+		{"IPv4-translated public payload", "::ffff:0:8.8.8.8", Public},
 		{"NAT64 public payload", "64:ff9b::0808:0808", Public},
 
 		// fec0::/10 is the gap that motivated sharing this classifier:
