@@ -589,6 +589,8 @@ export default {
       DOCREADER_PARSE_FAILED_SUGGESTION: 'ファイル形式を確認し、管理者に今回の DocReader ログの確認を依頼してください。',
       TASK_STALLED: '進捗がないため自動停止しました',
       TASK_STALLED_SUGGESTION: 'しきい値を超えても進捗がなく、キューにも対応するタスクがないため失敗としてマークされました。「再試行」を押してください。繰り返し発生する場合は、この段階が依存するサービス（文書解析、モデル、ベクトルストア）を確認してください。',
+      STORAGE_QUOTA_EXCEEDED: 'ストレージ容量が不足しています',
+      STORAGE_QUOTA_EXCEEDED_SUGGESTION: '文書の解析自体は成功しましたが、インデックスの書き込みがワークスペースのストレージ容量を超えるため、何も保存されていません。不要な文書を削除して空き容量を確保するか、管理者に容量の上限引き上げを依頼してから再試行してください。',
       UNKNOWN_SUGGESTION: '詳細はアプリケーションログを確認してください。'
     }
   },
@@ -1008,6 +1010,34 @@ export default {
       rebuildConfirmBody: 'インデックス戦略が変更されました。既存の{count}件のドキュメントを再処理しますか？時間がかかる場合があります。',
       rebuildSuccess: '{count}件のドキュメントの再構築タスクを登録しました',
       rebuildSkip: '再構築は後からデータソース画面で手動で実行できます'
+    },
+    wikiRecovery: {
+      partial: '一部完了',
+      pages: '完了 {done}/{total} ページ',
+      progress: '文書の再試行 {retries} 回 · ページの再試行 {pageRetries} 回',
+      usage: 'モデル呼び出し {calls} 回 · {reported} 回の報告で計 {tokens} トークン',
+      accounting: '共有リクエストは各文書に表示されます。インデックス更新を含まないため、合計は請求額の算出には使えません。',
+      failureDetails: '失敗の詳細',
+      selectPage: 'Select failed documents on this page',
+      documents: 'Document Wiki results',
+      description: 'Source ingestion and Wiki construction have separate results. Retry Wiki reuses existing chunks, indexes and pages.',
+      refresh: 'Refresh',
+      retrySelected: 'Retry selected ({count})',
+      sourceStatus: 'Source ingestion',
+      relatedPages: 'Related Wiki pages',
+      retry: 'Retry Wiki',
+      empty: 'No matching documents',
+      noPages: 'No associated Wiki pages',
+      failed: 'Wiki failed',
+      all: 'All documents',
+      pending: 'Queued',
+      running: 'Building',
+      completed: 'Completed',
+      skipped: 'Skipped',
+      not_started: 'Not started',
+      loadFailed: 'Could not load Wiki results',
+      retryFailed: 'Could not retry Wiki',
+      queued: 'Queued {count} documents for Wiki construction'
     },
     wikiBrowser: {
       editBtn: '編集',

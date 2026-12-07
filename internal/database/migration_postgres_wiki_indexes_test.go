@@ -60,7 +60,7 @@ func TestPostgresMigrationDropsUnusedWikiIndexes(t *testing.T) {
 		require.NoError(t, sourceErr)
 		require.NoError(t, databaseErr)
 	})
-	const previousVersion = 137
+	const previousVersion = 142
 	require.NoError(t, m.Force(previousVersion))
 
 	checkIndexes := func(unusedPresent bool) {
@@ -78,11 +78,11 @@ func TestPostgresMigrationDropsUnusedWikiIndexes(t *testing.T) {
 		}
 	}
 	checkIndexes(true)
-	// A checkout before the fix has no next migration. Check the actual
-	// indexes in that case too, so the regression fails on schema state.
-	if err := m.Steps(1); !os.IsNotExist(err) {
-		require.NoError(t, err)
-	}
+	require.NoError(t, m.Steps(1))
+	version, dirty, err := m.Version()
+	require.NoError(t, err)
+	require.EqualValues(t, previousVersion+1, version)
+	require.False(t, dirty)
 	checkIndexes(false)
 	require.NoError(t, m.Migrate(previousVersion))
 	checkIndexes(true)

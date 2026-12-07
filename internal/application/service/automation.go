@@ -118,6 +118,12 @@ func NewAutomationService(
 	return s
 }
 
+// nowUTC returns the service clock in UTC so persisted timestamps and SQLite
+// text comparisons share a single canonical representation.
+func (s *AutomationService) nowUTC() time.Time {
+	return s.now().UTC()
+}
+
 // Configure overrides the defaults with cfg's non-zero fields.
 func (s *AutomationService) Configure(cfg AutomationConfig) {
 	d := DefaultAutomationConfig
@@ -453,7 +459,7 @@ var automationEditable = []string{
 func (s *AutomationService) save(ctx context.Context, a *types.Automation) error {
 	read := a.Version
 	a.Version++
-	a.UpdatedAt = s.now()
+	a.UpdatedAt = s.nowUTC()
 	res := s.db.WithContext(ctx).Model(a).Where("version = ?", read).Select(automationEditable).Updates(a)
 	if res.Error != nil {
 		return res.Error
@@ -588,7 +594,7 @@ func (s *AutomationService) RunNow(ctx context.Context, id string) (*types.Autom
 		return nil, apperrors.NewConflictError("a run of this automation is already queued or in progress")
 	}
 	run := &types.AutomationRun{
-		AutomationID: a.ID, TenantID: a.TenantID, ScheduledAt: s.now().UTC().Truncate(time.Millisecond),
+		AutomationID: a.ID, TenantID: a.TenantID, ScheduledAt: s.nowUTC().Truncate(time.Millisecond),
 		TriggerKind: types.AutomationRunManual, Status: types.AutomationRunQueued,
 	}
 	if err := s.db.WithContext(ctx).Create(run).Error; err != nil {
