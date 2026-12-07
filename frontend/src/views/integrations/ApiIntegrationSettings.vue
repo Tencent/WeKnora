@@ -123,7 +123,7 @@
                   <tbody>
                     <tr v-for="key in apiKeys" :key="key.id">
                       <td>
-                        <span class="api-key-name">{{ key.name }}</span>
+                        <span class="api-key-name" :title="key.name">{{ key.name }}</span>
                       </td>
                       <td>
                         <code class="api-key-fingerprint">{{ formatKeyMaskedValue(key) }}</code>
@@ -148,7 +148,10 @@
                         </div>
                       </td>
                       <td>
-                        <span class="api-key-knowledge-scope">
+                        <span
+                          class="api-key-knowledge-scope"
+                          :title="formatKeyKnowledgeScope(key.knowledge_base_ids)"
+                        >
                           {{ formatKeyKnowledgeScope(key.knowledge_base_ids) }}
                         </span>
                       </td>
