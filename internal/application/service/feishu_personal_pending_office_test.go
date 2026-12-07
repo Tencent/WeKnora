@@ -162,7 +162,7 @@ func TestPendingOfficeLegacyStreamNamesPreserveControlPrefix(t *testing.T) {
 		{"ObjInfo", 3, "\x03ObjInfo"},
 		{"Package", 'P', "Package"},
 		{"Ole", 'O', "Ole"},
-		{"Ole", 5, "Ole"},
+		{"Ole", 5, "\x05Ole"},
 	} {
 		require.Equal(t, test.want, exactLegacyStreamName(&mscfb.File{Name: test.name, Initial: test.initial}))
 	}

@@ -13,6 +13,7 @@ import (
 	"path"
 	"sort"
 	"strings"
+	"unicode"
 
 	"github.com/Tencent/WeKnora/internal/infrastructure/docparser"
 	"github.com/Tencent/WeKnora/internal/infrastructure/docparser/anydoc"
@@ -273,7 +274,7 @@ func exactLegacyWorkbookPackages(data []byte) (map[string][]byte, error) {
 // and exposes it separately as Initial. Reconstruct the actual stream name
 // before classifying it; a plain "Ole" stream must not impersonate \x01Ole.
 func exactLegacyStreamName(file *mscfb.File) string {
-	if file.Initial == 1 || file.Initial == 3 {
+	if !unicode.IsPrint(rune(file.Initial)) {
 		return string(rune(file.Initial)) + file.Name
 	}
 	return file.Name
