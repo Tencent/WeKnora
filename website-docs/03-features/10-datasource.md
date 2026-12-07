@@ -150,6 +150,8 @@
 {"credentials":{"base_url":"https://gitlab.example.com","access_token":"<token>"},"settings":{"projects":[{"project_id":"123","ref":"main","paths":["docs"]}]}}
 ```
 
+`config.settings.export_contract` 可选，指向仓库内的导表工具 XML（`project_id`、`ref`、`path`）。该文件按数据源附件读取，不进入知识导入管道；其 commit SHA 变化时本轮强制全量同步，已同步的配置表工作簿按新契约重建。未配置时使用内置契约。
+
 #### Seafile（`connector/seafile/`）
 
 1. 获取 Seafile 账号的用户 API Token，确认该账号对目标资料库有读取权限。

@@ -110,6 +110,8 @@ GitLab 工作簿进入后处理时，文档标签决定是否生成 Wiki 和知�
 5. 契约内容摘要写入知识元数据 `config_contract_revision`，与 `EmbeddingModelID` 同样参与「未变化」判定：**契约换版必须重新入库未改动的已同步工作簿**。
 6. 契约未覆盖的工作簿保持原「首行非空行 + 首段连续块」启发式，不写 revision。
 
+**远端契约通道（2026-12-04 实施于 dev）**：数据源可配置 `settings.export_contract = {project_id, ref?, path}`，复用该数据源的 GitLab 凭据，`path` 指向导表工具 XML。同步开始时经 `datasource.ContractSource.FetchContract` 直取文件内容，revision 取该文件最后一次提交的 commit SHA；与数据源 `settings.export_contract_revision` 比对，变化则强制本轮全量同步，成功后由 `commitExportContractRevision` 经 `PatchSyncSettings` 落新值。取不到或解析失败回退内置契约并告警，revision 留空——瞬时故障不会被误判为「契约被删除」。契约不进知识导入管道（`.xml` 不在可导入后缀内），只有配置表工作簿消费它。
+
 
 ## PK-008 图谱抽取的模型绑定与输出预算（2026-12-04）
 
