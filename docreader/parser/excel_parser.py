@@ -243,6 +243,9 @@ class ExcelParser(BaseParser):
                             "end": end,
                             "locator": {
                                 "type": "sheet",
+                                # This block is emitted from this physical row,
+                                # not inferred later by matching repeated text.
+                                "mapping": "exact",
                                 "sheet": str(excel_sheet_name),
                                 "row_start": excel_row_number,
                                 "row_end": excel_row_number,

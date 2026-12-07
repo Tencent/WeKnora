@@ -4381,6 +4381,9 @@ func (s *knowledgeService) processDocument(ctx context.Context, t *asynq.Task) e
 		}
 	}
 
+	// Semantic materialization normalizes each span and changes rune offsets.
+	// Preserve the parser's coordinate system before either materializer runs.
+	parsedMarkdown, sourceBlocks := snapshotParserSource(convertResult, knowledge.FileHash)
 	parserSegments, segmented, parserChunkErr := materializeParserDefinedSegments(
 		convertResult, eff.ChunkingConfig.ParserSemanticChunkMaxChars,
 	)
@@ -4470,6 +4473,8 @@ func (s *knowledgeService) processDocument(ctx context.Context, t *asynq.Task) e
 		convertResult.SourceBlocks = timeBlocks
 		convertResult.IsAudio = false
 		convertResult.AudioData = nil
+		// Transcription replaces the source text and supplies its own timed blocks.
+		parsedMarkdown, sourceBlocks = snapshotParserSource(convertResult, knowledge.FileHash)
 	}
 
 	// Normalize inline HTML tables from any parser engine (MinerU, builtin,
@@ -4488,15 +4493,6 @@ func (s *knowledgeService) processDocument(ctx context.Context, t *asynq.Task) e
 				werrors.ErrCodeDocReaderParseFailed, officeguard.DRMMessage, err)
 			_, failure := s.recordKnowledgeParseFailure(ctx, knowledge, err, isLastRetry)
 			return failure
-		}
-	}
-	var parsedMarkdown string
-	var sourceBlocks []types.SourceBlock
-	if convertResult != nil {
-		parsedMarkdown = convertResult.MarkdownContent
-		sourceBlocks = convertResult.SourceBlocks
-		for i := range sourceBlocks {
-			sourceBlocks[i].Locator.SourceHash = knowledge.FileHash
 		}
 	}
 	sanitizeReadResult(convertResult)
@@ -4675,20 +4671,18 @@ func (s *knowledgeService) processDocument(ctx context.Context, t *asynq.Task) e
 		chunks = make([]types.ParsedChunk, len(pcResult.Children))
 		for i, c := range pcResult.Children {
 			chunks[i] = types.ParsedChunk{
-				Content:        c.Content,
-				ContextHeader:  c.ContextHeader,
-				Seq:            c.Seq,
-				Start:          c.Start,
-				End:            c.End,
-				ParentIndex:    c.ParentIndex,
-				SourceLocators: sourceIndex.Locators(c.Start, c.End),
+				Content:       c.Content,
+				ContextHeader: c.ContextHeader,
+				Seq:           c.Seq,
+				Start:         c.Start,
+				End:           c.End,
+				ParentIndex:   c.ParentIndex,
 			}
 		}
 		parentChunks := make([]types.ParsedParentChunk, len(pcResult.Parents))
 		for i, p := range pcResult.Parents {
 			parentChunks[i] = types.ParsedParentChunk{
 				Content: p.Content, Seq: p.Seq, Start: p.Start, End: p.End,
-				SourceLocators: sourceIndex.Locators(p.Start, p.End),
 			}
 		}
 		processOpts.ParentChunks = parentChunks
@@ -4699,15 +4693,24 @@ func (s *knowledgeService) processDocument(ctx context.Context, t *asynq.Task) e
 		chunks = make([]types.ParsedChunk, len(splitChunks))
 		for i, c := range splitChunks {
 			chunks[i] = types.ParsedChunk{
-				Content:        c.Content,
-				ContextHeader:  c.ContextHeader,
-				Seq:            c.Seq,
-				Start:          c.Start,
-				End:            c.End,
-				SourceLocators: sourceIndex.Locators(c.Start, c.End),
+				Content:       c.Content,
+				ContextHeader: c.ContextHeader,
+				Seq:           c.Seq,
+				Start:         c.Start,
+				End:           c.End,
 			}
 		}
 		logger.Infof(ctx, "Split document into %d chunks for knowledge %s", len(chunks), knowledge.ID)
+	}
+
+	// All chunking policies cross the same source handoff, including preserved
+	// parser rows and the parent/child chunks of default-policy segments.
+	for i := range chunks {
+		chunks[i].SourceLocators = sourceIndex.Locators(chunks[i].Start, chunks[i].End)
+	}
+	for i := range processOpts.ParentChunks {
+		parent := &processOpts.ParentChunks[i]
+		parent.SourceLocators = sourceIndex.Locators(parent.Start, parent.End)
 	}
 
 	// Step 4: Process chunks (vectorize + index + enqueue async tasks)
