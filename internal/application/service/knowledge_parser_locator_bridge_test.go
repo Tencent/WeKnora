@@ -87,7 +87,9 @@ func TestProcessDocumentParserSourceLocatorBridge(t *testing.T) {
 			require.NoError(t, err)
 			require.NoError(t, svc.ProcessDocument(context.Background(), asynq.NewTask(types.TypeDocumentProcess, body)))
 			require.Equal(t, 1, reader.reads)
-			require.Equal(t, types.ParseStatusCompleted, knowledge.ParseStatus)
+			// The normal pipeline enqueues post-processing; this fixture does not
+			// consume that separate task or claim whole-document completion.
+			require.Equal(t, types.ParseStatusProcessing, knowledge.ParseStatus)
 			require.Zero(t, model.calls.Load())
 			require.NotEmpty(t, chunks.created)
 			parents := 0
