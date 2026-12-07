@@ -53,7 +53,7 @@ exactly to guard against unintended deletes.`
 
 const agentDeleteExample = `  weknora agent delete ag_abc           # interactive confirm
   weknora agent delete ag_abc -y        # no prompt
-  weknora agent delete ag_abc -y --format json # bare {id, deleted:true} JSON`
+  weknora agent delete ag_abc -y --format json # envelope.data = {id, deleted:true}`
 
 // NewCmdDelete builds `weknora agent delete <agent-id>`.
 func NewCmdDelete(f *cmdutil.Factory) *cobra.Command {
