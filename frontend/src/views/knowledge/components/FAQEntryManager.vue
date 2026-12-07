@@ -1951,6 +1951,9 @@ const parseCSVFile = async (file: File): Promise<FAQEntryPayload[]> => {
       },
       complete: (results) => {
         try {
+          if (results.errors.length > 0) {
+            throw new Error(`CSV parse failed: ${results.errors[0].message}`)
+          }
           const payloads: FAQEntryPayload[] = []
           results.data.forEach((row: any) => {
             const record: Record<string, string> = {}
