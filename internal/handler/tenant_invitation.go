@@ -3,20 +3,19 @@ package handler
 import (
 	"context"
 	"errors"
+	"fmt"
 	"net/http"
 	"strconv"
 	"strings"
 
 	"github.com/gin-gonic/gin"
 
-	apprepo "github.com/Tencent/WeKnora/internal/application/repository"
 	"github.com/Tencent/WeKnora/internal/application/service"
 	"github.com/Tencent/WeKnora/internal/config"
 	apperrors "github.com/Tencent/WeKnora/internal/errors"
 	"github.com/Tencent/WeKnora/internal/logger"
 	"github.com/Tencent/WeKnora/internal/types"
 	"github.com/Tencent/WeKnora/internal/types/interfaces"
-	secutils "github.com/Tencent/WeKnora/internal/utils"
 )
 
 // TenantInvitationHandler exposes the tenant-scoped CRUD on the
@@ -30,6 +29,7 @@ type TenantInvitationHandler struct {
 	tenantService     interfaces.TenantService
 	memberService     interfaces.TenantMemberService
 	systemSettingSvc  interfaces.SystemSettingService
+	candidateService  interfaces.InvitationCandidateService
 	configInfo        *config.Config
 }
 
@@ -44,6 +44,7 @@ func NewTenantInvitationHandler(
 	tenantService interfaces.TenantService,
 	memberService interfaces.TenantMemberService,
 	systemSettingSvc interfaces.SystemSettingService,
+	candidateService interfaces.InvitationCandidateService,
 	configInfo *config.Config,
 ) *TenantInvitationHandler {
 	return &TenantInvitationHandler{
@@ -52,6 +53,7 @@ func NewTenantInvitationHandler(
 		tenantService:     tenantService,
 		memberService:     memberService,
 		systemSettingSvc:  systemSettingSvc,
+		candidateService:  candidateService,
 		configInfo:        configInfo,
 	}
 }
@@ -60,8 +62,13 @@ func NewTenantInvitationHandler(
 // Email is the user-facing identifier; the handler resolves it to a
 // User row before delegating to the service. The optional Message is
 // surfaced in the invitee's inbox.
+//
+// Exactly one of Email (legacy) or UserID (picker) must be supplied. UserID
+// is re-validated server-side (must exist and be active) — the client
+// never gets to assert eligibility.
 type createInvitationRequest struct {
-	Email   string           `json:"email" binding:"required,email"`
+	Email   string           `json:"email" binding:"omitempty,email"`
+	UserID  string           `json:"user_id"`
 	Role    types.TenantRole `json:"role" binding:"required"`
 	Message string           `json:"message"`
 }
@@ -279,16 +286,8 @@ func (h *TenantInvitationHandler) CreateInvitation(c *gin.Context) {
 		return
 	}
 
-	user, err := h.userService.GetUserByEmail(ctx, strings.TrimSpace(req.Email))
-	if err != nil {
-		if errors.Is(err, apprepo.ErrUserNotFound) {
-			c.Error(apperrors.NewNotFoundError(
-				"user with this email is not registered; ask them to sign up first"))
-			return
-		}
-		logger.Errorf(ctx, "GetUserByEmail failed: email=%s err=%v",
-			secutils.SanitizeForLog(req.Email), err)
-		c.Error(apperrors.NewInternalServerError("failed to look up user").WithDetails(err.Error()))
+	user, ok := h.resolveInvitee(c, ctx, req)
+	if !ok {
 		return
 	}
 
@@ -357,10 +356,38 @@ func (h *TenantInvitationHandler) autoAcceptInvitationAndRespond(
 	role types.TenantRole,
 	invitedBy *string,
 ) {
-	member, err := h.memberService.AddMember(ctx, user.ID, tenantID, role, invitedBy)
+	member, err := h.joinAutoAccepted(ctx, user, tenantID, role, invitedBy)
+	if errors.Is(err, errDefaultTenantUpdate) {
+		logger.Errorf(ctx,
+			"auto_accept: member added but default tenant update failed: user=%s tenant=%d err=%v",
+			user.ID, tenantID, err)
+		c.Error(apperrors.NewInternalServerError(
+			"member added but default workspace update failed").WithDetails(err.Error()))
+		return
+	}
 	if err != nil {
 		writeAddMemberError(c, ctx, user, tenantID, err)
 		return
+	}
+	writeAddMemberSuccess(c, user, member)
+}
+
+// joinAutoAccepted is the shared auto-accept core used by the single and the
+// batch invite paths: AddMember, reconcile any stale pending invitation row,
+// and adopt the tenant as the invitee's home tenant when they are tenantless.
+// A membership failure returns (nil, err) with nothing written; an error
+// wrapping errDefaultTenantUpdate means the member WAS added (member is
+// non-nil) but the default-workspace update failed.
+func (h *TenantInvitationHandler) joinAutoAccepted(
+	ctx context.Context,
+	user *types.User,
+	tenantID uint64,
+	role types.TenantRole,
+	invitedBy *string,
+) (*types.TenantMember, error) {
+	member, addErr := h.memberService.AddMember(ctx, user.ID, tenantID, role, invitedBy)
+	if addErr != nil {
+		return nil, addErr
 	}
 	if h.invitationService != nil {
 		if markErr := h.invitationService.MarkPendingAcceptedIfExists(ctx, tenantID, user.ID); markErr != nil {
@@ -372,16 +399,14 @@ func (h *TenantInvitationHandler) autoAcceptInvitationAndRespond(
 	if user.TenantID == 0 {
 		user.TenantID = tenantID
 		if updateErr := h.userService.UpdateUser(ctx, user); updateErr != nil {
-			logger.Errorf(ctx,
-				"auto_accept: member added but default tenant update failed: user=%s tenant=%d err=%v",
-				user.ID, tenantID, updateErr)
-			c.Error(apperrors.NewInternalServerError(
-				"member added but default workspace update failed").WithDetails(updateErr.Error()))
-			return
+			return member, fmt.Errorf("%w: %v", errDefaultTenantUpdate, updateErr)
 		}
 	}
-	writeAddMemberSuccess(c, user, member)
+	return member, nil
 }
+
+// errDefaultTenantUpdate marks the post-AddMember default-workspace failure.
+var errDefaultTenantUpdate = errors.New("default workspace update failed")
 
 // RevokeInvitation godoc
 // @Summary      撤销待接受邀请

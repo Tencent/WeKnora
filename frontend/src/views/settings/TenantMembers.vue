@@ -204,46 +204,64 @@
                 <template #prefix-icon><t-icon name="search" /></template>
               </t-input>
             </div>
-            <t-popup v-if="canManage" v-model="invitePopupVisible" trigger="click" placement="bottom-end"
+            <t-popup v-if="canManage" v-model="invitePopupVisible" trigger="click" placement="left-end"
               destroy-on-close overlay-class-name="wk-popover wk-popover--form member-invite-popup-overlay">
               <t-button theme="primary" variant="outline" shape="square" size="small" class="members-list-add-btn"
                 :title="$t('tenantMember.add.button')" :aria-label="$t('tenantMember.add.button')">
                 <template #icon><t-icon name="user-add" /></template>
               </t-button>
               <template #content>
-                <div class="member-invite-popup-inner" @click.stop>
-                  <div class="member-invite-popup-title">
-                    {{
-                      addDialogStep === 'form'
-                        ? $t('tenantMember.add.dialogTitle')
-                        : $t('tenantInvitation.confirmInviteTitle')
-                    }}
+                <div class="member-invite-popup-inner"
+                  :class="{ 'member-invite-popup-inner--picker': addDialogStep === 'form' }" @click.stop>
+                  <div class="member-invite-popup-title">{{ addDialogTitle }}</div>
+                  <div v-if="addDialogStep === 'form'" class="member-invite-form">
+                    <TenantMemberPicker v-model="selectedCandidates" :tenant-id="activeTenantId" />
+                    <t-form :data="addForm" :label-width="80" class="member-invite-role-form">
+                      <t-form-item :label="$t('tenantMember.add.roleLabel')" name="role">
+                        <t-select v-model="addForm.role" :options="roleOptions" :popup-props="roleSelectPopupProps" />
+                      </t-form-item>
+                    </t-form>
                   </div>
-                  <t-form v-if="addDialogStep === 'form'" ref="addFormRef" :data="addForm" :rules="addFormRules"
-                    :label-width="80" class="member-invite-form">
-                    <t-form-item :label="$t('tenantMember.add.emailLabel')" name="email">
-                      <t-input v-model="addForm.email" :placeholder="$t('tenantMember.add.emailPlaceholder')"
-                        clearable />
-                    </t-form-item>
-                    <t-form-item :label="$t('tenantMember.add.roleLabel')" name="role">
-                      <t-select v-model="addForm.role" :options="roleOptions" :popup-props="roleSelectPopupProps" />
-                    </t-form-item>
-                  </t-form>
-                  <div v-else class="invite-confirm-body">
-                    {{ $t('tenantInvitation.confirmInviteBody', {
-                      email: addConfirmEmail,
+                  <div v-else-if="addDialogStep === 'confirm'" class="invite-confirm-body">
+                    {{ $t('tenantInvitation.confirmInviteBatchBody', {
+                      count: selectedCandidates.length,
                       role: addConfirmRoleLabel,
                     }) }}
+                  </div>
+                  <div v-else class="invite-batch-result" data-testid="invite-batch-result">
+                    <p class="invite-confirm-body">
+                      {{ $t('tenantMember.picker.resultSummary', {
+                        ok: batchSummary.succeeded,
+                        dup: batchSummary.duplicate,
+                        failed: batchSummary.failed,
+                      }) }}
+                    </p>
+                    <ul class="invite-batch-result__list">
+                      <li v-for="r in batchResults" :key="r.user_id" class="invite-batch-result__row"
+                        :data-testid="`batch-result-${r.user_id}`">
+                        <span class="invite-batch-result__name" :title="r.message || candidateName(r.user_id)">
+                          {{ candidateName(r.user_id) }}
+                        </span>
+                        <t-tag size="small" variant="light" :theme="batchStatusTheme(r.status)">
+                          {{ $t('tenantMember.picker.batchStatus.' + r.status) }}
+                        </t-tag>
+                      </li>
+                    </ul>
                   </div>
                   <div class="invite-popup-footer">
                     <t-button v-if="addDialogStep === 'form'" variant="outline" :disabled="adding"
                       @click="invitePopupVisible = false">
                       {{ $t('common.cancel') }}
                     </t-button>
-                    <t-button v-else variant="outline" :disabled="adding" @click="goBackToForm">
+                    <t-button v-else-if="addDialogStep === 'confirm'" variant="outline" :disabled="adding"
+                      @click="goBackToForm">
                       {{ $t('common.back') }}
                     </t-button>
-                    <t-button theme="primary" :loading="adding" @click="submitAdd">
+                    <t-button v-else variant="outline" :disabled="adding" @click="invitePopupVisible = false">
+                      {{ $t('common.close') }}
+                    </t-button>
+                    <t-button v-if="addDialogStep !== 'result' || retryableResultIds.length" theme="primary"
+                      :loading="adding" data-testid="invite-submit" @click="submitAdd">
                       {{ dialogConfirmLabel }}
                     </t-button>
                   </div>
@@ -526,6 +544,7 @@ import { useI18n } from 'vue-i18n'
 import { MessagePlugin } from 'tdesign-vue-next'
 import SettingDrawer from '@/components/settings/SettingDrawer.vue'
 import AccessRequestsPanel from '@/components/portal/AccessRequestsPanel.vue'
+import TenantMemberPicker from '@/components/tenant/TenantMemberPicker.vue'
 import { copyWithToast } from '@/utils/clipboard'
 import { useAuthStore } from '@/stores/auth'
 import { AUDIT_ACTION_I18N_ROOTS } from '@/i18n/auditActionRegistry'
@@ -540,10 +559,14 @@ import {
 } from '@/api/tenant/members'
 import {
   listTenantInvitations,
-  createInvitation,
+  createInvitationsBatch,
   createInviteLink,
   revokeInvitation,
   type TenantInvitation,
+  type InvitationBatchResult,
+  type InvitationBatchStatus,
+  type InvitationBatchSummary,
+  type InvitationCandidate,
 } from '@/api/tenant/invitations'
 import { docsUrl } from '@/utils/docsUrl'
 import {
@@ -585,8 +608,11 @@ const creatingShareLink = ref(false)
 const shareLinkResult = ref<TenantInvitation | null>(null)
 // Two-step invite inside the popup: 'form' renders the email/role inputs;
 // 'confirm' swaps the body for an in-place summary; primary CTA toggles label.
-const addDialogStep = ref<'form' | 'confirm'>('form')
-const addFormRef = ref<any>(null)
+// 'result' shows per-person outcomes of a batch (with retry for failures).
+const addDialogStep = ref<'form' | 'confirm' | 'result'>('form')
+/** People chosen in the picker (kept across pages and searches). */
+const selectedCandidates = ref<InvitationCandidate[]>([])
+const batchResults = ref<InvitationBatchResult[]>([])
 const searchQuery = ref('')
 /** 已应用到服务端筛选的检索词（相对输入框防抖） */
 const memberSearchQ = ref('')
@@ -649,8 +675,7 @@ let auditScrollObserver: IntersectionObserver | null = null
 // inviting a fresh member with viewer is too restrictive for the
 // expected "let them collaborate on KBs" use case, and admin/owner
 // should be a deliberate promote step after the user accepts.
-const addForm = reactive<{ email: string; role: TenantRole }>({
-  email: '',
+const addForm = reactive<{ role: TenantRole }>({
   role: 'contributor',
 })
 
@@ -765,14 +790,6 @@ function memberSecondary(row: { username?: string; email?: string }) {
   const mail = row.email?.trim()
   if (name && mail) return mail
   return ''
-}
-
-const addFormRules = {
-  email: [
-    { required: true, message: t('tenantMember.errors.emailRequired'), trigger: 'blur' },
-    { email: true, message: t('tenantMember.errors.emailFormat'), trigger: 'blur' },
-  ],
-  role: [{ required: true, message: t('tenantMember.errors.roleRequired'), trigger: 'change' }],
 }
 
 // Pretty role tag colour: Owner stands out, Admin is warning, the rest
@@ -1262,7 +1279,8 @@ onUnmounted(() => detachAuditInfiniteScroll())
 
 watch(invitePopupVisible, (open) => {
   if (!open) return
-  addForm.email = ''
+  selectedCandidates.value = []
+  batchResults.value = []
   addForm.role = 'contributor'
   addDialogStep.value = 'form'
 })
@@ -1308,28 +1326,67 @@ async function submitShareLink() {
   }
 }
 
-// Live display strings for the in-place confirm step. Recomputed
-// every time the user goes Back, tweaks the form, and re-advances —
-// the summary always mirrors the current form state.
-const addConfirmEmail = computed(() => addForm.email.trim())
+// Live display strings for the in-place confirm step.
 const addConfirmRoleLabel = computed(() => t('tenantMember.role.' + addForm.role))
+const addDialogTitle = computed(() => {
+  if (addDialogStep.value === 'form') return t('tenantMember.add.dialogTitle')
+  if (addDialogStep.value === 'confirm') return t('tenantInvitation.confirmInviteTitle')
+  return t('tenantMember.picker.resultTitle')
+})
 
-// submitAdd is wired to the popup footer primary CTA. On step='form' it
-// validates and swaps to summary; on step='confirm' it fires the API.
-// With auto-accept the action is a direct add, so we skip the invitation
-// confirm step entirely and fire the API right after validation.
+const batchSummary = computed<InvitationBatchSummary>(() => {
+  const summary: InvitationBatchSummary = { total: batchResults.value.length, succeeded: 0, duplicate: 0, failed: 0 }
+  for (const r of batchResults.value) {
+    if (r.status === 'invited' || r.status === 'added') summary.succeeded++
+    else if (r.status === 'already_member' || r.status === 'already_invited') summary.duplicate++
+    else summary.failed++
+  }
+  return summary
+})
+/** Failed rows that may succeed on a re-submit (duplicates are never re-sent). */
+const retryableResultIds = computed(() =>
+  batchResults.value.filter((r) => r.retryable).map((r) => r.user_id),
+)
+
+function candidateName(userId: string): string {
+  const c = selectedCandidates.value.find((x) => x.user_id === userId)
+  return c ? c.name?.trim() || c.username : userId
+}
+function batchStatusTheme(status: InvitationBatchStatus): 'success' | 'warning' | 'danger' | 'default' {
+  switch (status) {
+    case 'invited':
+    case 'added':
+      return 'success'
+    case 'already_member':
+    case 'already_invited':
+      return 'warning'
+    default:
+      return 'danger'
+  }
+}
+
+// submitAdd is wired to the popup footer primary CTA. form -> validates the
+// selection and swaps to the summary (or sends straight away with
+// auto-accept, where the action is a direct add); confirm -> fires the batch
+// API; result -> re-submits only the retryable failures.
 async function submitAdd() {
   if (addDialogStep.value === 'form') {
-    const valid = await addFormRef.value?.validate?.()
-    if (valid !== true) return
+    if (!selectedCandidates.value.length) {
+      MessagePlugin.warning(t('tenantMember.picker.selectAtLeastOne'))
+      return
+    }
     if (authStore.autoAcceptInvitation) {
-      await sendInvitation(addForm.email.trim(), addForm.role)
+      await sendBatch(selectedCandidates.value.map((c) => c.user_id))
       return
     }
     addDialogStep.value = 'confirm'
     return
   }
-  await sendInvitation(addForm.email.trim(), addForm.role)
+  if (addDialogStep.value === 'result') {
+    await sendBatch([...retryableResultIds.value])
+    return
+  }
+  await sendBatch(selectedCandidates.value.map((c) => c.user_id))
 }
 
 // goBackToForm un-advances from confirm to form inside the popup.
@@ -1338,50 +1395,49 @@ function goBackToForm() {
 }
 
 // dialogConfirmLabel: "Send" on the confirm step, or when auto-accept makes
-// the form step a direct add; otherwise "Send invitation".
-const dialogConfirmLabel = computed(() =>
-  addDialogStep.value === 'confirm' || authStore.autoAcceptInvitation
+// the form step a direct add; "Retry failed" on the result step.
+const dialogConfirmLabel = computed(() => {
+  if (addDialogStep.value === 'result') return t('tenantMember.picker.retryFailed')
+  return addDialogStep.value === 'confirm' || authStore.autoAcceptInvitation
     ? t('tenantInvitation.confirmSend')
-    : t('tenantInvitation.inviteSubmit'),
-)
+    : t('tenantInvitation.inviteSubmit')
+})
 
-// sendInvitation actually fires the create-invitation API call.
-async function sendInvitation(email: string, role: TenantRole) {
+// sendBatch fires the batch invitation API for userIds and merges the
+// per-person outcome. Only when everything was invited/added does the popup
+// close; any duplicate/failure keeps it open on the result step.
+async function sendBatch(userIds: string[]) {
+  if (!userIds.length) return
   adding.value = true
   try {
-    const resp = await createInvitation(activeTenantId.value, { email, role })
-    if (resp.success) {
-      // auto-accept returns a member (user_id) instead of an invitation (id)
-      const autoJoined = !!resp.data && 'user_id' in resp.data
+    const resp = await createInvitationsBatch(activeTenantId.value, {
+      user_ids: userIds,
+      role: addForm.role,
+    })
+    if (!resp.success || !resp.data) {
+      MessagePlugin.error(resp.message || t('tenantInvitation.errors.generic'))
+      return
+    }
+    const byId = new Map(batchResults.value.map((r) => [r.user_id, r] as const))
+    for (const r of resp.data.results) byId.set(r.user_id, r)
+    batchResults.value = [...byId.values()]
+
+    // Refresh both lists: joined members (auto-accept) and pending invites.
+    invitationsPage.value = 1
+    await Promise.all([loadInvitations(), resp.data.auto_accept ? loadMembers() : Promise.resolve()])
+
+    const allOk = batchResults.value.every((r) => r.status === 'invited' || r.status === 'added')
+    if (allOk) {
       invitePopupVisible.value = false
-      if (autoJoined) {
-        // The invitee is already a member — refresh the roster so they
-        // appear immediately. No toast: the new row is the feedback.
-        await loadMembers()
-      } else {
-        invitationsPage.value = 1
-        await loadInvitations()
-        MessagePlugin.success(t('tenantInvitation.inviteSuccess'))
+      if (!resp.data.auto_accept) {
+        MessagePlugin.success(t('tenantMember.picker.batchSuccess', { count: batchResults.value.length }))
       }
     } else {
-      MessagePlugin.error(resp.message || t('tenantInvitation.errors.generic'))
+      addDialogStep.value = 'result'
     }
   } catch (err: any) {
     const status = err?.status
-    if (status === 404) {
-      MessagePlugin.error(t('tenantMember.errors.userNotFound'))
-    } else if (status === 409) {
-      // Server returns the same 409 for both "already a member" and
-      // "already a pending invite". The message body discriminates,
-      // but for the toast we show both possibilities folded into one
-      // helpful line.
-      MessagePlugin.error(
-        err?.message ||
-        `${t('tenantInvitation.errors.alreadyMember')} / ${t(
-          'tenantInvitation.errors.pendingExists',
-        )}`,
-      )
-    } else if (status === 400) {
+    if (status === 400) {
       MessagePlugin.error(err?.message || t('tenantMember.errors.invalidRole'))
     } else {
       MessagePlugin.error(err?.message || t('tenantInvitation.errors.generic'))
@@ -1957,6 +2013,38 @@ watch(
 /* Invite popup: confirm copy + footer actions (anchored beside +). */
 .member-invite-popup-inner {
   max-width: 100%;
+
+  &--picker {
+    width: min(460px, calc(100vw - 48px));
+  }
+}
+
+.member-invite-role-form {
+  margin-top: 12px;
+}
+
+.invite-batch-result__list {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  max-height: 240px;
+  overflow-y: auto;
+}
+
+.invite-batch-result__row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 6px 0;
+  border-bottom: 1px solid var(--td-component-stroke);
+}
+
+.invite-batch-result__name {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
 .member-invite-popup-title {
@@ -2458,6 +2546,10 @@ watch(
 .member-invite-popup-overlay {
   z-index: 3050 !important;
 
+  .t-popup__content {
+    max-height: calc(100vh - 32px);
+    overflow-y: auto;
+  }
 }
 
 :root[theme-mode='dark'] .member-invite-popup-overlay .t-popup__content {

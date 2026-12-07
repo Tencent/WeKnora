@@ -190,6 +190,24 @@ func RegisterTenantRoutes(
 					g.Owner(),
 					invitationHandler.CreateInvitation,
 				)
+				// Member picker directory + batch invite. Deliberately NOT
+				// declared through apiKeyRoute: the /api/v1 API-key gate
+				// denies undeclared routes by default, so tenant API keys and
+				// Personal MCP Keys can never browse the user directory or
+				// bulk-invite. DenyAPIKeyPrincipal is belt-and-braces. Owner
+				// only; PathTenantMatch (group level) blocks cross-tenant.
+				tenantByID.GET(
+					"/invitation-candidates",
+					middleware.DenyAPIKeyPrincipal(),
+					g.Owner(),
+					invitationHandler.ListInvitationCandidates,
+				)
+				tenantByID.POST(
+					"/invitations/batch",
+					middleware.DenyAPIKeyPrincipal(),
+					g.Owner(),
+					invitationHandler.CreateInvitationsBatch,
+				)
 				g.apiKeyRoute(
 					tenantByID,
 					http.MethodDelete,

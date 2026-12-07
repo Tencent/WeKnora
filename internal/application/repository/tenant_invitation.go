@@ -3,6 +3,7 @@ package repository
 import (
 	"context"
 	"errors"
+	"strings"
 	"time"
 
 	"github.com/Tencent/WeKnora/internal/types"
@@ -66,8 +67,33 @@ func (r *tenantInvitationRepository) Create(
 				return ErrPendingInvitationExists
 			}
 		}
-		return tx.Create(inv).Error
+		if err := tx.Create(inv).Error; err != nil {
+			// Two concurrent invites for the same (tenant, invitee) can both
+			// pass the probe above; the partial unique index then rejects
+			// the loser. Report it as the same conflict sentinel so callers
+			// (single and batch invite) never surface a raw constraint error.
+			if inv.InviteeUserID != "" && isUniqueViolation(err) {
+				return ErrPendingInvitationExists
+			}
+			return err
+		}
+		return nil
 	})
+}
+
+// isUniqueViolation reports a unique-constraint failure on PostgreSQL
+// (SQLSTATE 23505 / "duplicate key") or SQLite ("UNIQUE constraint failed").
+func isUniqueViolation(err error) bool {
+	if err == nil {
+		return false
+	}
+	if errors.Is(err, gorm.ErrDuplicatedKey) {
+		return true
+	}
+	msg := strings.ToLower(err.Error())
+	return strings.Contains(msg, "duplicate key") ||
+		strings.Contains(msg, "unique constraint") ||
+		strings.Contains(msg, "23505")
 }
 
 // GetByID returns the invitation row (regardless of status) or
