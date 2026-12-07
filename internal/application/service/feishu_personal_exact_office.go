@@ -3,6 +3,7 @@ package service
 import (
 	"archive/zip"
 	"bytes"
+	"context"
 	"crypto/sha256"
 	"encoding/binary"
 	"encoding/hex"
@@ -18,7 +19,10 @@ import (
 	"github.com/richardlehane/mscfb"
 )
 
-const exactOfficeRelNS = "http://schemas.openxmlformats.org/officeDocument/2006/relationships"
+const (
+	exactOfficeRelNS = "http://schemas.openxmlformats.org/officeDocument/2006/relationships"
+	exactWordNS      = "http://schemas.openxmlformats.org/wordprocessingml/2006/main"
+)
 
 func checkExactOfficeDependencies(data []byte, format string) error {
 	switch format {
@@ -45,7 +49,7 @@ func checkExactTemplateUses(z *zip.Reader, ids map[string]bool) error {
 		if err != nil {
 			return errPersonalExactDocument
 		}
-		defer r.Close()
+		defer func() { _ = r.Close() }()
 		d := xml.NewDecoder(io.LimitReader(r, (8<<20)+1))
 		depth := 0
 		for {
@@ -61,14 +65,15 @@ func checkExactTemplateUses(z *zip.Reader, ids map[string]bool) error {
 				return errPersonalExactDocument
 			case xml.StartElement:
 				depth++
-				if depth == 1 && n.Name != (xml.Name{Space: "http://schemas.openxmlformats.org/wordprocessingml/2006/main", Local: "settings"}) {
+				if depth == 1 && n.Name != (xml.Name{Space: exactWordNS, Local: "settings"}) {
 					return errPersonalExactDocument
 				}
 				for _, a := range n.Attr {
 					if a.Name.Space != exactOfficeRelNS || !ids[a.Value] {
 						continue
 					}
-					if depth != 2 || n.Name != (xml.Name{Space: "http://schemas.openxmlformats.org/wordprocessingml/2006/main", Local: "attachedTemplate"}) || a.Name.Local != "id" || seen[a.Value] {
+					if depth != 2 || n.Name != (xml.Name{Space: exactWordNS, Local: "attachedTemplate"}) ||
+						a.Name.Local != "id" || seen[a.Value] {
 						return errPersonalExactDocument
 					}
 					seen[a.Value] = true
@@ -101,7 +106,14 @@ func checkExactPPTXDependencies(data []byte) error {
 			}
 			continue
 		}
-		if parts[n] || n == "" || path.Clean(n) != n || strings.ContainsAny(n, "\\:\x00") || strings.HasPrefix(n, "/") || strings.HasPrefix(n, "../") || f.UncompressedSize64 > 64<<20 || expanded > (128<<20)-f.UncompressedSize64 || strings.Contains(n, "/embeddings/") || strings.Contains(n, "/activex/") || strings.HasSuffix(n, "vbaproject.bin") {
+		if parts[n] || n == "" || path.Clean(n) != n || strings.ContainsAny(n, "\\:\x00") ||
+			strings.HasPrefix(n, "/") ||
+			strings.HasPrefix(n, "../") ||
+			f.UncompressedSize64 > 64<<20 ||
+			expanded > (128<<20)-f.UncompressedSize64 ||
+			strings.Contains(n, "/embeddings/") ||
+			strings.Contains(n, "/activex/") ||
+			strings.HasSuffix(n, "vbaproject.bin") {
 			return errPersonalExactDocument
 		}
 		expanded += f.UncompressedSize64
@@ -111,7 +123,10 @@ func checkExactPPTXDependencies(data []byte) error {
 		return errPersonalExactDocument
 	}
 	allowed := map[string]bool{}
-	for _, kind := range strings.Fields("officeDocument theme notesMaster slide viewProps notesSlide presProps slideMaster image slideLayout tableStyles handoutMaster") {
+	for _, kind := range strings.Fields("officeDocument theme notesMaster slide viewProps notesSlide " +
+		"presProps slideMaster " +
+
+		"image slideLayout tableStyles handoutMaster") {
 		allowed[exactOfficeRelNS+"/"+kind] = true
 	}
 	allowed["http://schemas.openxmlformats.org/package/2006/relationships/metadata/core-properties"] = true
@@ -139,7 +154,10 @@ func checkExactPPTXDependencies(data []byte) error {
 		}
 		ids := map[string]bool{}
 		for _, rel := range rels.Rows {
-			if rel.ID == "" || ids[rel.ID] || !allowed[rel.Type] || rel.Mode != "" && rel.Mode != "Internal" || rel.Target == "" || strings.ContainsAny(rel.Target, "\\:\x00?#%") || strings.HasPrefix(rel.Target, "//") {
+			if rel.ID == "" || ids[rel.ID] || !allowed[rel.Type] || rel.Mode != "" && rel.Mode != "Internal" ||
+				rel.Target == "" ||
+				strings.ContainsAny(rel.Target, "\\:\x00?#%") ||
+				strings.HasPrefix(rel.Target, "//") {
 				return errPersonalExactDocument
 			}
 			ids[rel.ID] = true
@@ -164,7 +182,8 @@ func checkExactDOCDependencies(data []byte) error {
 }
 
 func exactLegacyWorkbookPackages(data []byte) (map[string][]byte, error) {
-	if len(data) < 512 || len(data) > 32<<20 || !bytes.HasPrefix(data, []byte{0xd0, 0xcf, 0x11, 0xe0, 0xa1, 0xb1, 0x1a, 0xe1}) {
+	if len(data) < 512 || len(data) > 32<<20 ||
+		!bytes.HasPrefix(data, []byte{0xd0, 0xcf, 0x11, 0xe0, 0xa1, 0xb1, 0x1a, 0xe1}) {
 		return nil, errPersonalExactDocument
 	}
 	shift := binary.LittleEndian.Uint16(data[30:32])
@@ -172,6 +191,9 @@ func exactLegacyWorkbookPackages(data []byte) (map[string][]byte, error) {
 		return nil, errPersonalExactDocument
 	}
 	sectors := len(data)/(1<<shift) - 1
+	if sectors < 0 {
+		return nil, errPersonalExactDocument
+	}
 	for _, off := range []int{40, 44, 64, 72} {
 		if uint64(binary.LittleEndian.Uint32(data[off:off+4])) > uint64(sectors) {
 			return nil, errPersonalExactDocument
@@ -216,7 +238,7 @@ func exactLegacyWorkbookPackages(data []byte) (map[string][]byte, error) {
 				if e != nil || int64(len(body)) != f.Size {
 					return nil, errPersonalExactDocument
 				}
-				if _, e = exactWorkbookParts(body); e != nil {
+				if _, e = exactWorkbookPartsForFormat(body, true); e != nil {
 					return nil, e
 				}
 				packages[object] = body
@@ -256,13 +278,39 @@ func prepareExactLegacyWorkbooks(data []byte) ([]exactEmbeddedWorkbook, error) {
 	sort.Strings(names)
 	var result []exactEmbeddedWorkbook
 	for i, n := range names {
-		w, e := parseExactEmbeddedWorkbook(fmt.Sprintf("legacy/embedded-%d.xlsx", i+1), packages[n], i+1)
+		w, e := parseExactLegacyWorkbook(packages[n], i+1)
 		if e != nil {
 			return nil, e
 		}
 		result = append(result, *w)
 	}
 	return result, nil
+}
+
+func parseExactLegacyWorkbook(data []byte, ordinal int) (*exactEmbeddedWorkbook, error) {
+	w, err := parseExactStandaloneWorkbook(context.Background(), fmt.Sprintf("legacy/embedded-%d.xlsx", ordinal), data)
+	if err != nil {
+		return nil, err
+	}
+	for i := range w.Assets {
+		old := w.Assets[i].Name
+		name := fmt.Sprintf("embedded-workbook-%d-%s", ordinal, old)
+		w.Assets[i].Name = name
+		for j := range w.Sections {
+			w.Sections[j].markdown = strings.ReplaceAll(
+				w.Sections[j].markdown,
+				anydoc.ImageDir+old,
+				anydoc.ImageDir+name,
+			)
+		}
+	}
+	var text strings.Builder
+	for _, s := range w.Sections {
+		text.WriteString(s.markdown)
+	}
+	sum := sha256.Sum256([]byte(text.String()))
+	w.NativeMarkdownSHA256 = hex.EncodeToString(sum[:])
+	return w, nil
 }
 
 func replaceExactLegacyWorkbookPlaceholders(parsed *anydoc.Result, workbooks []exactEmbeddedWorkbook) error {

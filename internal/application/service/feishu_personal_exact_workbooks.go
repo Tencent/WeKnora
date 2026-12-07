@@ -249,7 +249,7 @@ func exactWorkbookPartsForFormat(data []byte, standalone bool) (result map[strin
 			}
 			continue
 		}
-		allowed := name == "[content_types].xml" || name == "_rels/.rels" ||
+		allowed := exactPrinterSettingsPart(name) || name == "[content_types].xml" || name == "_rels/.rels" ||
 			name == "docprops/core.xml" || name == "docprops/app.xml" ||
 			name == "xl/workbook.xml" || name == "xl/_rels/workbook.xml.rels" ||
 			name == "xl/sharedstrings.xml" || name == "xl/styles.xml" || name == "xl/metadata.xml" ||
@@ -282,6 +282,9 @@ func exactWorkbookPartsForFormat(data []byte, standalone bool) (result map[strin
 		body, readErr := io.ReadAll(io.LimitReader(r, (8<<20)+1))
 		_ = r.Close()
 		if readErr != nil || uint64(len(body)) != entry.UncompressedSize64 {
+			return nil, errExactWorkbookUnsupported
+		}
+		if exactPrinterSettingsPart(name) && !validExactPrinterSettings(body) {
 			return nil, errExactWorkbookUnsupported
 		}
 		parts[name] = body

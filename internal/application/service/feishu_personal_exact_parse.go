@@ -77,11 +77,12 @@ func (p *PersonalRecovery) parseExactPersonalDocument(
 		return p.parseExactPersonalXLSX(ctx, fresh)
 	}
 	var workbooks []exactEmbeddedWorkbook
-	if format == "docx" {
+	switch format {
+	case "docx":
 		workbooks, err = prepareExactEmbeddedWorkbooks(fresh.file)
-	} else if format == "doc" {
+	case "doc":
 		workbooks, err = prepareExactLegacyWorkbooks(fresh.file)
-	} else {
+	default:
 		err = checkExactOfficeDependencies(fresh.file, format)
 	}
 	if err != nil {

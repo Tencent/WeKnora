@@ -91,7 +91,14 @@ func TestPendingOfficeRetainedProbe(t *testing.T) {
 			}
 			require.NotEmpty(t, strings.TrimSpace(markdown))
 			digest := sha256.Sum256([]byte(markdown))
-			t.Logf("retained_probe id=%s format=%s text_bytes=%d assets=%d output_sha256=%x", in.ID, format, len(markdown), assets, digest)
+			t.Logf(
+				"retained_probe id=%s format=%s text_bytes=%d assets=%d output_sha256=%x",
+				in.ID,
+				format,
+				len(markdown),
+				assets,
+				digest,
+			)
 		})
 	}
 }

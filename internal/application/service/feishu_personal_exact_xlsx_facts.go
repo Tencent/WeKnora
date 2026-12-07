@@ -102,7 +102,7 @@ func standaloneXMLFacts(body []byte, schema map[string]string, worksheet bool) (
 					continue
 				}
 				validRelationship := attr.Name.Local == "id" && strings.Contains(
-					" sheet drawing legacyDrawing picture hyperlink chart ", " "+token.Name.Local+" ") ||
+					" sheet drawing legacyDrawing picture hyperlink chart pageSetup ", " "+token.Name.Local+" ") ||
 					!worksheet && token.Name.Local == "blip" && attr.Name.Local == "embed"
 				if attr.Name.Space == exactWorkbookRelNamespace && !validRelationship {
 					return "", errExactWorkbookUnsupported
@@ -166,7 +166,7 @@ func standaloneWorkbookFacts(
 	if err != nil {
 		return nil, fmt.Errorf("workbook_facts: %w", err)
 	}
-	notes[sheets[0].Part] = book + extensions
+	notes[sheets[0].Part] = book + extensions + exactPrinterSettingsFacts(parts)
 	threaded, err := standaloneThreadFacts(parts, sheets)
 	if err != nil {
 		return nil, fmt.Errorf("thread_facts: %w", err)

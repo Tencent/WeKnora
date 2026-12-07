@@ -241,7 +241,8 @@ func (p *PersonalRecovery) checkExactPersonalSource(
 	mark("file_registration")
 	var file types.StoredResource
 	if err = p.service.db.WithContext(ctx).Where(
-		"handle=? AND tenant_id=? AND provider='local' AND state='active' AND deleted_at IS NULL",
+		"handle=? AND tenant_id=? AND provider='local' AND state='active' AND deleted_at IS "+
+			"NULL",
 		handle, a.CallerTenantID).First(&file).Error; err != nil {
 		return nil, err
 	}
@@ -331,7 +332,8 @@ EXISTS(SELECT 1 FROM data_sources WHERE tenant_id=? AND type IN ('feishu','feish
 			return nil, fmt.Errorf("%w: %w", errPersonalExactDependencies, dependencyErr)
 		}
 	}
-	if preflight && (exactPersonalFileFormat(manifest.Name) == "doc" || exactPersonalFileFormat(manifest.Name) == "pptx") {
+	if preflight &&
+		(exactPersonalFileFormat(manifest.Name) == "doc" || exactPersonalFileFormat(manifest.Name) == "pptx") {
 		mark("office_dependency_preflight")
 		if dependencyErr := checkExactOfficeDependencies(data, exactPersonalFileFormat(manifest.Name)); dependencyErr != nil {
 			return nil, fmt.Errorf("%w: %w", errPersonalExactDependencies, dependencyErr)
