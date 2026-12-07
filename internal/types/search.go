@@ -182,6 +182,11 @@ type SearchResult struct {
 	ParentChunkID string `json:"parent_chunk_id"`
 	// 图片信息 (JSON 格式)
 	ImageInfo string `json:"image_info"`
+	// EvidenceHandles records storage references that citation sources of this
+	// result expose to the model even though merge scoping kept them out of
+	// Content and ImageInfo. The message-scoped file proxy reads them as
+	// retrieval evidence; prompts and UI do not consume them.
+	EvidenceHandles []string `json:"evidence_handles,omitempty" gorm:"-"`
 
 	// Knowledge file name
 	// Used for file type knowledge, contains the original file name
@@ -197,6 +202,11 @@ type SearchResult struct {
 
 	// ChunkMetadata stores chunk-level metadata (e.g., generated questions)
 	ChunkMetadata JSON `json:"chunk_metadata,omitempty"`
+	// SkipGeneratedQuestions keeps generated questions out of the rerank
+	// passage. Search sets it when the knowledge base's question generation
+	// switch is off, including bases that were turned off before the index
+	// rows were disabled.
+	SkipGeneratedQuestions bool `json:"-" gorm:"-"`
 	// ContextHeader is the chunk's heading breadcrumb, part of what was
 	// embedded (Chunk.EmbeddingContent) but not of Content. Internal only.
 	ContextHeader string `json:"-"`
@@ -235,6 +245,15 @@ type SearchResult struct {
 	// never serialized.
 	ContentRewritten bool `json:"-"`
 }
+
+const (
+	// MetadataKeptBy marks a hit retained for a reason other than its rerank
+	// score. A later top-k cut must not drop it.
+	MetadataKeptBy = "kept_by"
+	// KeptByUnjudgedImage is an image hit whose passage had no text the
+	// reranker could score.
+	KeptByUnjudgedImage = "unjudged_image"
+)
 
 // SearchParams represents the search parameters
 type SearchParams struct {

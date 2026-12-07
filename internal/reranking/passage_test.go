@@ -29,6 +29,28 @@ func TestGetEnrichedPassageKeepsQuestionsFromEarlierRevision(t *testing.T) {
 	}
 }
 
+func TestEnrichedPassageSkipsGeneratedQuestionsWhenSwitchIsOff(t *testing.T) {
+	metadata, err := json.Marshal(types.DocumentChunkMetadata{
+		GeneratedQuestions: []types.GeneratedQuestion{{
+			ID: "q", Question: "historical generated question",
+		}},
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	passage := EnrichedPassage(context.Background(), &types.SearchResult{
+		Content:                "chunk body",
+		ChunkMetadata:          types.JSON(metadata),
+		SkipGeneratedQuestions: true,
+	})
+	if strings.Contains(passage, "historical generated question") {
+		t.Fatalf("disabled question generation still entered the passage: %q", passage)
+	}
+	if !strings.Contains(passage, "chunk body") {
+		t.Fatalf("chunk body missing: %q", passage)
+	}
+}
+
 func TestGetEnrichedPassageKeepsCodeAndMathCandidates(t *testing.T) {
 	tests := []struct {
 		name    string

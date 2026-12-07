@@ -275,6 +275,7 @@ func (s *knowledgeBaseService) rerankCandidatesWithParentSlots(
 		options.TopK = 0
 		options.DiversifyParents = true
 	}
+	s.markSkipGeneratedQuestions(ctx, candidates)
 	res := reranking.Rerank(ctx, model, query, candidates, options)
 	modelSource := diag.ModelSource
 	*diag = res.Diagnostics

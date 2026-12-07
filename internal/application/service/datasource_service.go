@@ -1159,6 +1159,10 @@ func (s *DataSourceService) processSyncAttempt(ctx context.Context, task *asynq.
 	// Auto-tag: find or create a tag for this data source so synced items are easily identifiable
 	autoTagIDs := s.resolveAutoTagIDs(ctx, ds)
 
+	// An oversized DingTalk upload cannot shrink by replaying this task. Count
+	// those failures separately so they stay visible without failing the run,
+	// which would cool down later scheduled syncs.
+	nonBlockingOversized := 0
 	for _, item := range items {
 		if err := s.checkSyncExecution(ctx); err != nil {
 			return err
@@ -1167,10 +1171,13 @@ func (s *DataSourceService) processSyncAttempt(ctx context.Context, task *asynq.
 		if err := s.applyFetchedItem(withKBActivitySuppressed(ctx), ds, &item, autoTagIDs, result); err != nil {
 			return s.recordUnacceptedSync(ctx, ds, syncLog, result, err, wasPaused)
 		}
+		if oversizedDingTalkDownload(&item) {
+			nonBlockingOversized++
+		}
 	}
 
 	resultJSON, _ := result.ToJSON()
-	if err := allFetchedItemsFailedError(result); err != nil {
+	if err := allFetchedItemsFailedError(result); err != nil && nonBlockingOversized != result.Failed {
 		logger.Errorf(ctx, "data source sync failed while processing fetched items: %v", err)
 		if temporary := temporarySyncItemFailure(result); temporary != nil {
 			return s.recordUnacceptedSync(ctx, ds, syncLog, result, errors.Join(err, temporary), wasPaused)
@@ -1855,6 +1862,14 @@ func (s *DataSourceService) updateSyncRunResult(
 			"deferred": result.Deferred, "unchanged": result.Unchanged, "unsupported": result.Unsupported,
 		})
 	return nil
+}
+
+// oversizedDingTalkDownload reports a file the connector already refused
+// because it exceeds the download cap. The item carries no body, so ingest
+// counts it as a failure, but the size will not change on retry.
+func oversizedDingTalkDownload(item *types.FetchedItem) bool {
+	return item != nil && len(item.Content) == 0 && item.URL == "" &&
+		item.Metadata["error_reason_code"] == "dingtalk_document_too_large"
 }
 
 func allFetchedItemsFailedError(result *types.SyncResult) error {
