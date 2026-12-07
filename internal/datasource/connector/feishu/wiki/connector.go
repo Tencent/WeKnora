@@ -315,12 +315,12 @@ func (o *wikiOps) spaceDirPrefix(ctx context.Context, client *core.Client, space
 func (o *wikiOps) List(ctx context.Context, client *core.Client, resourceID string) ([]core.WikiNode, error, error) {
 	spaceID, nodeToken := parseWikiResourceID(resourceID)
 	nodes, err := client.ListWikiNodesWithShortcuts(ctx, spaceID, nodeToken)
+	var partial *core.PartialWikiNodeListError
 	if err != nil {
 		if nodeToken != "" && errors.Is(err, datasource.ErrResourceNotFound) {
 			logger.Warnf(ctx, "[Feishu] selected wiki node %s has been deleted, skipping: %v", resourceID, err)
 			return nil, &core.SelectedResourceDeletedError{Token: nodeToken, Cause: err}, nil
 		}
-		var partial *core.PartialWikiNodeListError
 		if !errors.As(err, &partial) {
 			// Total listing failure: nothing usable — abort the sync.
 			return nodes, nil, err
@@ -328,11 +328,11 @@ func (o *wikiOps) List(ctx context.Context, client *core.Client, resourceID stri
 		// Partial listing: nodes are still usable; the failed sub-trees are
 		// surfaced via ListFailureItems, and the sync continues.
 	}
-	// On a partial listing the original's descendants may be missing even
-	// when the original node itself is present. Keep the accessible shortcut.
-	if err == nil {
-		nodes = filterShortcutSubtrees(nodes)
+	var failures []core.WikiNodeListFailure
+	if partial != nil {
+		failures = partial.Failures
 	}
+	nodes = filterShortcutSubtrees(nodes, failures...)
 	o.prepareDirPaths(nodes, o.spaceDirPrefix(ctx, client, spaceID))
 	if err != nil {
 		return nodes, err, nil
