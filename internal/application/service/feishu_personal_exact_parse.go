@@ -76,18 +76,30 @@ func (p *PersonalRecovery) parseExactPersonalDocument(
 	if format == "xlsx" {
 		return p.parseExactPersonalXLSX(ctx, fresh)
 	}
-	workbooks, err := prepareExactEmbeddedWorkbooks(fresh.file)
+	var workbooks []exactEmbeddedWorkbook
+	if format == "docx" {
+		workbooks, err = prepareExactEmbeddedWorkbooks(fresh.file)
+	} else if format == "doc" {
+		workbooks, err = prepareExactLegacyWorkbooks(fresh.file)
+	} else {
+		err = checkExactOfficeDependencies(fresh.file, format)
+	}
 	if err != nil {
 		return nil, fmt.Errorf("exact_document_dependencies_unverified: %w", err)
 	}
-	parsed, err := anydoc.Convert(fresh.file, anydoc.Options{Format: "docx", WithAssets: true})
+	parsed, err := anydoc.Convert(fresh.file, anydoc.Options{Format: format, WithAssets: true})
 	if err != nil {
 		return nil, err
 	}
 	if parsed == nil || parsed.AssetsError != nil {
 		return nil, fmt.Errorf("exact_document_parser_assets_unverified: %w", errPersonalExactDocument)
 	}
-	if err = replaceExactWorkbookPlaceholders(parsed, workbooks); err != nil {
+	if format == "doc" {
+		err = replaceExactLegacyWorkbookPlaceholders(parsed, workbooks)
+	} else {
+		err = replaceExactWorkbookPlaceholders(parsed, workbooks)
+	}
+	if err != nil {
 		return nil, err
 	}
 	var segments []types.ParserDefinedSegment

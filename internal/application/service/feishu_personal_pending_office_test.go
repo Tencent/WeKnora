@@ -1,0 +1,102 @@
+package service
+
+import (
+	"archive/zip"
+	"bytes"
+	"context"
+	"strings"
+	"testing"
+
+	"github.com/stretchr/testify/require"
+)
+
+func pendingOfficeZip(t *testing.T, parts map[string]string) []byte {
+	t.Helper()
+	var b bytes.Buffer
+	z := zip.NewWriter(&b)
+	for name, body := range parts {
+		f, err := z.Create(name)
+		require.NoError(t, err)
+		_, err = f.Write([]byte(body))
+		require.NoError(t, err)
+	}
+	require.NoError(t, z.Close())
+	return b.Bytes()
+}
+
+func pendingOfficeTemplateParts(target string) map[string]string {
+	return map[string]string{
+		"[Content_Types].xml":          `<Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Default Extension="xml" ContentType="application/xml"/><Override PartName="/word/document.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.document.main+xml"/></Types>`,
+		"_rels/.rels":                  `<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="` + exactOfficeRelNS + `/officeDocument" Target="word/document.xml"/></Relationships>`,
+		"word/document.xml":            `<w:document xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"><w:body><w:p><w:r><w:t>Retained local document text.</w:t></w:r></w:p></w:body></w:document>`,
+		"word/_rels/document.xml.rels": `<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="` + exactOfficeRelNS + `/settings" Target="settings.xml"/></Relationships>`,
+		"word/settings.xml":            `<w:settings xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main" xmlns:r="` + exactOfficeRelNS + `"><w:attachedTemplate r:id="rId1"/></w:settings>`,
+		"word/_rels/settings.xml.rels": `<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="` + exactOfficeRelNS + `/attachedTemplate" TargetMode="External" Target="` + target + `"/></Relationships>`,
+	}
+}
+
+func TestPendingOfficeTemplateRoleIsBounded(t *testing.T) {
+	for _, target := range []string{"https://example.invalid/template.dotx", "file:///unavailable/template.dotx", `\\server\templates\a.dotx`} {
+		parts := pendingOfficeTemplateParts(target)
+		require.NoError(t, checkExactDOCXDependencies(pendingOfficeZip(t, parts)))
+		parts["word/settings.xml"] = strings.Replace(parts["word/settings.xml"], "attachedTemplate", "drawing", 1)
+		require.Error(t, checkExactDOCXDependencies(pendingOfficeZip(t, parts)))
+	}
+	for _, edit := range []func(map[string]string){
+		func(p map[string]string) {
+			p["word/_rels/settings.xml.rels"] = strings.Replace(p["word/_rels/settings.xml.rels"], "/attachedTemplate", "/image", 1)
+		},
+		func(p map[string]string) { delete(p, "word/settings.xml") },
+		func(p map[string]string) { p["word/_rels/document.xml.rels"] = p["word/_rels/settings.xml.rels"] },
+	} {
+		parts := pendingOfficeTemplateParts("https://example.invalid/a")
+		edit(parts)
+		require.Error(t, checkExactDOCXDependencies(pendingOfficeZip(t, parts)))
+	}
+}
+
+func TestPendingOfficeWPSExtensionsPreserveFacts(t *testing.T) {
+	data := standaloneTestWorkbook(t, func(p map[string][]byte) {
+		p["customXml/"] = nil
+		p["xl/customStorage/"] = nil
+		p["xl/customStorage/customStorage.xml"] = []byte(`<customStorage xmlns="` + standaloneWPSNS + `"><book><sheets>retained-extension-marker</sheets></book></customStorage>`)
+		appendStandaloneTestXML(p, "xl/_rels/workbook.xml.rels", "</Relationships>", `<Relationship Id="wps" Type="`+standaloneWPSRelNS+`customStorage" Target="customStorage/customStorage.xml"/>`)
+		appendStandaloneTestXML(p, "[Content_Types].xml", "</Types>", `<Override PartName="/xl/customStorage/customStorage.xml" ContentType="application/vnd.wps-officedocument.customStorage+xml"/>`)
+	})
+	w, err := parseExactStandaloneWorkbook(context.Background(), "wps.xlsx", data)
+	require.NoError(t, err)
+	var text strings.Builder
+	for _, s := range w.Sections {
+		text.WriteString(s.markdown)
+	}
+	require.Contains(t, text.String(), "retained-extension-marker")
+	require.Contains(t, text.String(), "hidden value")
+	for _, body := range []string{`<unknown xmlns="` + standaloneWPSNS + `"/>`, `<!DOCTYPE x [<!ENTITY e SYSTEM "file:///private">]><customStorage xmlns="` + standaloneWPSNS + `">&e;</customStorage>`} {
+		_, err := standaloneExtensionFacts(map[string][]byte{"xl/customstorage/customstorage.xml": []byte(body)})
+		require.Error(t, err)
+	}
+}
+
+func TestPendingOfficePPTXExternalAndEmbeddedStayClosed(t *testing.T) {
+	parts := map[string]string{"[Content_Types].xml": "<Types/>", "ppt/presentation.xml": "<presentation/>", "ppt/slides/slide1.xml": "<slide/>", "ppt/_rels/presentation.xml.rels": `<Relationships><Relationship Id="s1" Type="` + exactOfficeRelNS + `/slide" Target="slides/slide1.xml"/></Relationships>`}
+	require.NoError(t, checkExactPPTXDependencies(pendingOfficeZip(t, parts)))
+	parts["ppt/_rels/presentation.xml.rels"] = `<Relationships><Relationship Id="x" Type="` + exactOfficeRelNS + `/image" TargetMode="External" Target="https://example.invalid/image"/></Relationships>`
+	require.Error(t, checkExactPPTXDependencies(pendingOfficeZip(t, parts)))
+	delete(parts, "ppt/_rels/presentation.xml.rels")
+	parts["ppt/embeddings/object.bin"] = "not granted"
+	require.Error(t, checkExactPPTXDependencies(pendingOfficeZip(t, parts)))
+}
+
+func TestPendingOfficeLegacyAdmissionRequiresDeploymentGate(t *testing.T) {
+	t.Setenv("FEISHU_PERSONAL_EXACT_LEGACY_OFFICE", "")
+	for _, fmt := range []string{"doc", "pptx"} {
+		require.False(t, exactPersonalFormatEnabled(fmt))
+	}
+	t.Setenv("FEISHU_PERSONAL_EXACT_LEGACY_OFFICE", "1")
+	for _, fmt := range []string{"doc", "pptx"} {
+		require.True(t, exactPersonalFormatEnabled(fmt))
+		require.Equal(t, fmt, exactPersonalFileFormat("source."+fmt))
+	}
+	require.False(t, exactPersonalFormatEnabled("ppt"))
+	require.Error(t, checkExactDOCDependencies([]byte("unverified")))
+}

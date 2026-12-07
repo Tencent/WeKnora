@@ -45,6 +45,9 @@ func TestPersonalRecoveryPreflightReasonIsVisibleWithoutBody(t *testing.T) {
 	require.True(t, rows[0].MetadataOnly)
 	require.Equal(t, types.ParseStatusPending, rows[0].ParseStatus)
 	require.Contains(t, rows[0].ErrorMessage, "无需重复导入")
+	require.NotNil(t, rows[0].Execution)
+	require.Equal(t, "blocked", rows[0].Execution.State)
+	require.Equal(t, "document_format_unsupported", rows[0].Execution.Reason)
 	require.Empty(t, rows[0].Title)
 	require.Empty(t, rows[0].Description)
 	require.NoError(t, f.db.Table("feishu_personal_attempts").Where("id=?", attempt.ID).

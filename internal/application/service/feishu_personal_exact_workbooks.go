@@ -239,6 +239,16 @@ func exactWorkbookPartsForFormat(data []byte, standalone bool) (result map[strin
 	stage = "parts"
 	for _, entry := range z.File {
 		name := strings.ToLower(entry.Name)
+		// WPS writes explicit empty directory records. They carry no source
+		// payload; validate their path without treating them as workbook parts.
+		if standalone && entry.FileInfo().IsDir() {
+			if entry.UncompressedSize64 != 0 || strings.ContainsAny(name, "\\:\x00") ||
+				strings.HasPrefix(name, "/") || strings.HasPrefix(name, "../") ||
+				path.Clean(name) != strings.TrimSuffix(name, "/") {
+				return nil, errExactWorkbookUnsupported
+			}
+			continue
+		}
 		allowed := name == "[content_types].xml" || name == "_rels/.rels" ||
 			name == "docprops/core.xml" || name == "docprops/app.xml" ||
 			name == "xl/workbook.xml" || name == "xl/_rels/workbook.xml.rels" ||
@@ -254,7 +264,7 @@ func exactWorkbookPartsForFormat(data []byte, standalone bool) (result map[strin
 			strings.HasPrefix(name, "xl/media/") && (strings.HasSuffix(name, ".png") ||
 				strings.HasSuffix(name, ".jpeg") || strings.HasSuffix(name, ".jpg"))
 		if standalone {
-			allowed = allowed || name == "xl/calcchain.xml" ||
+			allowed = allowed || standaloneExtensionPart(name) || name == "xl/calcchain.xml" ||
 				path.Dir(name) == "xl/charts" && strings.HasSuffix(name, ".xml") ||
 				path.Dir(name) == "xl/persons" && strings.HasSuffix(name, ".xml") ||
 				path.Dir(name) == "xl/threadedcomments" && strings.HasSuffix(name, ".xml")

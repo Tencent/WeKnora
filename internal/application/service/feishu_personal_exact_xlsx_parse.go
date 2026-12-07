@@ -6,6 +6,7 @@ import (
 	"encoding/hex"
 	"encoding/json"
 	"fmt"
+	"os"
 	"path/filepath"
 	"strings"
 	"unicode/utf8"
@@ -20,13 +21,18 @@ func exactPersonalFileFormat(filename string) string {
 		return "docx"
 	case ".xlsx":
 		return "xlsx"
+	case ".doc":
+		return "doc"
+	case ".pptx":
+		return "pptx"
 	default:
 		return ""
 	}
 }
 
 func exactPersonalFormatEnabled(format string) bool {
-	return format == "docx" || format == "xlsx" && repository.PersonalExactStandaloneXLSXEnabled()
+	return format == "docx" || format == "xlsx" && repository.PersonalExactStandaloneXLSXEnabled() ||
+		(format == "doc" || format == "pptx") && os.Getenv("FEISHU_PERSONAL_EXACT_LEGACY_OFFICE") == "1"
 }
 
 func (p *PersonalRecovery) parseExactPersonalXLSX(

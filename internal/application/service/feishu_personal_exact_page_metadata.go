@@ -89,6 +89,7 @@ AND ((u.can_access_all_tenants AND u.tenant_id<>t.id AND ?='admin' AND ?) OR EXI
 		ParseStatus, SummaryStatus, EnableStatus, Channel         string
 		ExecutionError                                            string
 		PreflightError                                            string
+		AttemptStatus                                             string
 		Failure                                                   types.JSON
 		TenantID                                                  uint64
 		FileSize                                                  int64
@@ -102,6 +103,7 @@ AND ((u.can_access_all_tenants AND u.tenant_id<>t.id AND ?='admin' AND ?) OR EXI
 k.id,k.tenant_id,k.knowledge_base_id,k.file_name,k.file_type,k.type,k.folder_path,
 k.file_size,k.parse_status,k.summary_status,k.enable_status,k.channel,k.created_at,k.updated_at,
 k.metadata->'parse_failure_v1' AS failure,
+a.status AS attempt_status,
 CASE WHEN a.status='needs_attention' AND a.owner_nonce='' AND a.lease_until IS NULL
  THEN a.last_error_category ELSE '' END AS execution_error,
 CASE WHEN a.status='index_pending' AND a.owner_nonce='' AND a.lease_until IS NULL
@@ -141,6 +143,26 @@ CASE WHEN a.status='index_pending' AND a.owner_nonce='' AND a.lease_until IS NUL
 		}
 		if row.ErrorMessage == "" {
 			row.ErrorMessage = personalPreflightPublicMessage(e.PreflightError)
+		}
+		if e.ParseStatus == types.ParseStatusPending && e.AttemptStatus == "index_pending" {
+			reason := ""
+			switch e.PreflightError {
+			case "embedded_dependency_unsupported":
+				reason = "document_format_unsupported"
+			case "authorization_revalidation_failed":
+				reason = "source_authorization_required"
+			case "source_verification_required":
+				reason = "source_verification_required"
+			case "preflight_transient":
+				row.Execution = &types.KnowledgeExecutionState{State: "retrying", Reason: "temporary_failure"}
+			}
+			if e.PreflightError == "" && !exactPersonalFormatEnabled(exactPersonalFileFormat(e.FileName)) {
+				reason = "document_format_unsupported"
+				row.ErrorMessage = personalPreflightPublicMessage("embedded_dependency_unsupported")
+			}
+			if reason != "" {
+				row.Execution = &types.KnowledgeExecutionState{State: "blocked", Reason: reason}
+			}
 		}
 		if failure := catalogEncryptedFailure(e.Failure, e.ParseStatus); failure != nil {
 			if err := row.SetParseFailure(failure); err != nil {

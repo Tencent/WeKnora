@@ -110,6 +110,7 @@ func standaloneXMLFacts(body []byte, schema map[string]string, worksheet bool) (
 				if attr.Name.Space != "" && attr.Name.Space != exactWorkbookRelNamespace &&
 					attr.Name.Space != "http://www.w3.org/XML/1998/namespace" &&
 					attr.Name.Space != "http://schemas.openxmlformats.org/markup-compatibility/2006" &&
+					schema[attr.Name.Space] == "" &&
 					!strings.HasPrefix(attr.Name.Space, "http://schemas.microsoft.com/office/spreadsheetml/") {
 					return "", fmt.Errorf("standalone_xml_attribute_%s: %w",
 						attr.Name.Local, errExactWorkbookUnsupported)
@@ -151,6 +152,10 @@ func standaloneWorkbookFacts(
 	parts map[string][]byte, sheets []standaloneWorkbookSheet, file *excelize.File,
 ) (map[string]string, error) {
 	notes := map[string]string{}
+	extensions, extensionErr := standaloneExtensionFacts(parts)
+	if extensionErr != nil {
+		return nil, extensionErr
+	}
 	bookSchema := map[string]string{
 		standaloneMainNS: "workbook fileVersion workbookPr bookViews workbookView sheets sheet definedNames " +
 			"definedName calcPr extLst ext",
@@ -161,7 +166,7 @@ func standaloneWorkbookFacts(
 	if err != nil {
 		return nil, fmt.Errorf("workbook_facts: %w", err)
 	}
-	notes[sheets[0].Part] = book
+	notes[sheets[0].Part] = book + extensions
 	threaded, err := standaloneThreadFacts(parts, sheets)
 	if err != nil {
 		return nil, fmt.Errorf("thread_facts: %w", err)

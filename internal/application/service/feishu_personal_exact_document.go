@@ -234,8 +234,8 @@ func (p *PersonalRecovery) checkExactPersonalSource(
 		k.FileSize != manifest.Size || k.FileName != manifest.Name {
 		return nil, errPersonalExactDocument
 	}
-	if exactPersonalFileFormat(manifest.Name) == "xlsx" &&
-		strings.TrimPrefix(strings.ToLower(k.FileType), ".") != "xlsx" {
+	if exactPersonalFileFormat(manifest.Name) != "" &&
+		strings.TrimPrefix(strings.ToLower(k.FileType), ".") != exactPersonalFileFormat(manifest.Name) {
 		return nil, errPersonalExactDocument
 	}
 	mark("file_registration")
@@ -325,9 +325,15 @@ EXISTS(SELECT 1 FROM data_sources WHERE tenant_id=? AND type IN ('feishu','feish
 		if _, dependencyErr := parseExactStandaloneWorkbook(ctx, manifest.Name, data); dependencyErr != nil {
 			return nil, fmt.Errorf("%w: %w", errPersonalExactDependencies, dependencyErr)
 		}
-	} else if preflight && exactPersonalFileFormat(manifest.Name) != "xlsx" && exactEmbeddedWorkbooksEnabled() {
+	} else if preflight && exactPersonalFileFormat(manifest.Name) == "docx" && exactEmbeddedWorkbooksEnabled() {
 		mark("embedded_dependency_preflight")
 		if _, dependencyErr := prepareExactEmbeddedWorkbooks(data); dependencyErr != nil {
+			return nil, fmt.Errorf("%w: %w", errPersonalExactDependencies, dependencyErr)
+		}
+	}
+	if preflight && (exactPersonalFileFormat(manifest.Name) == "doc" || exactPersonalFileFormat(manifest.Name) == "pptx") {
+		mark("office_dependency_preflight")
+		if dependencyErr := checkExactOfficeDependencies(data, exactPersonalFileFormat(manifest.Name)); dependencyErr != nil {
 			return nil, fmt.Errorf("%w: %w", errPersonalExactDependencies, dependencyErr)
 		}
 	}

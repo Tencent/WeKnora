@@ -1,0 +1,80 @@
+name: Pending Office recovery release
+on:
+  push:
+    branches: [fix/pending-office-recovery-20261207]
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: pending-office-${{ github.sha }}
+  cancel-in-progress: false
+jobs:
+  backend:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 70
+    services:
+      postgres:
+        image: paradedb/paradedb:v0.22.2-pg17
+        env:
+          POSTGRES_USER: postgres
+          POSTGRES_PASSWORD: disposable-pending-office-only
+          POSTGRES_DB: pending_office_test
+        ports: ['5432:5432']
+        options: >-
+          --health-cmd "pg_isready -U postgres -d pending_office_test"
+          --health-interval 5s --health-timeout 5s --health-retries 20
+    steps:
+      - uses: actions/checkout@v6
+      - uses: actions/cache@v4
+        with:
+          path: |
+            .pending-cache/cargo
+            .pending-cache/gomod
+            .pending-cache/gobuild
+            third_party/anydoc-go/target
+            third_party/anydoc-go/patched-anydoc
+          key: pending-office-bookworm-v1-${{ hashFiles('go.sum', 'third_party/anydoc-go/Cargo.lock', 'third_party/anydoc-go/src/**', 'scripts/build-anydoc-lib.sh') }}
+      - name: Bookworm native parser, regression and release binaries
+        run: |
+          mkdir -p evidence artifacts .pending-cache/{cargo,gomod,gobuild}
+          git diff --check
+          git rev-parse HEAD | tee evidence/source-sha.txt
+          docker run --name pending-office-build --network host --cpus 2 --memory 7g \
+            -v "$PWD:/src" -w /src \
+            -e SOURCE_SHA="${{ github.sha }}" \
+            -e SYNC_EXECUTION_POSTGRES_DSN='postgres://postgres:disposable-pending-office-only@localhost:5432/pending_office_test?sslmode=disable' \
+            -e FEISHU_LEGACY_TEST_DSN='postgres://postgres:disposable-pending-office-only@localhost:5432/pending_office_test?sslmode=disable' \
+            -e REQUIRE_SYNC_EXECUTION_POSTGRES=1 \
+            -e GOMAXPROCS=2 -e GOFLAGS=-p=2 \
+            -e GOMODCACHE=/src/.pending-cache/gomod -e GOCACHE=/src/.pending-cache/gobuild \
+            -e CARGO_HOME=/src/.pending-cache/cargo -e RUSTUP_HOME=/tmp/rustup \
+            golang:1.26-bookworm bash scripts/ci/pending_office_validate.sh
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with:
+          name: pending-office-backend-${{ github.sha }}
+          path: |
+            evidence
+            artifacts
+          retention-days: 14
+  frontend:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v6
+      - uses: actions/setup-node@v6
+        with:
+          node-version: '24'
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
+      - working-directory: frontend
+        run: |
+          npm ci --ignore-scripts --no-audit --no-fund
+          npx tsx --test src/utils/knowledgeExecutionLabel.test.ts src/utils/knowledgeProcessingStall.test.ts
+          npm run type-check
+          VITE_FRONTEND_COMMIT="${GITHUB_SHA:0:8}" npm run build
+          tar -czf ../pending-office-frontend.tar.gz -C dist .
+      - uses: actions/upload-artifact@v7
+        with:
+          name: pending-office-frontend-${{ github.sha }}
+          path: pending-office-frontend.tar.gz

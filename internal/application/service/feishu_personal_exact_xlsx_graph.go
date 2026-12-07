@@ -40,7 +40,7 @@ func validateStandaloneWorkbookGraph(parts map[string][]byte) error {
 		}
 		roles := map[string]bool{}
 		for _, rel := range rels {
-			if owner == "" || owner == "xl/workbook.xml" && rel.Type != exactWorkbookRelNamespace+"/worksheet" {
+			if owner == "" || owner == "xl/workbook.xml" && rel.Type != exactWorkbookRelNamespace+"/worksheet" && rel.Type != exactWorkbookRelNamespace+"/customXml" {
 				if roles[rel.Type] {
 					return errExactWorkbookUnsupported
 				}
@@ -120,6 +120,9 @@ func standaloneUnusedDynamicMetadata(parts map[string][]byte) bool {
 }
 
 func standaloneRelationTargetAllowed(owner, kind, target string) bool {
+	if standaloneExtensionRelation(owner, kind, target) {
+		return true
+	}
 	switch kind {
 	case exactWorkbookRelNamespace + "/officeDocument":
 		return owner == "" && target == "xl/workbook.xml"
@@ -159,6 +162,11 @@ func standaloneRelationTargetAllowed(owner, kind, target string) bool {
 }
 
 func standaloneRelationAllowed(owner, kind string) bool {
+	if owner == "" && kind == exactWorkbookRelNamespace+"/custom-properties" ||
+		owner == "xl/workbook.xml" && (kind == exactWorkbookRelNamespace+"/customXml" || kind == standaloneWPSRelNS+"woinfos" || kind == standaloneWPSRelNS+"customStorage") ||
+		path.Dir(owner) == "customxml" && kind == exactWorkbookRelNamespace+"/customXmlProps" {
+		return true
+	}
 	if owner == "" {
 		return kind == exactWorkbookRelNamespace+"/officeDocument" ||
 			kind == exactWorkbookRelNamespace+"/extended-properties" ||
@@ -265,6 +273,9 @@ func standaloneContentTypes(parts map[string][]byte) error {
 	defaults, overrides := map[string]string{}, map[string]string{}
 	allowed := map[string]bool{}
 	for _, kind := range strings.Fields("application/xml image/png image/jpeg image/gif image/tiff " +
+		"application/vnd.openxmlformats-officedocument.custom-properties+xml " +
+		"application/vnd.openxmlformats-officedocument.customxmlproperties+xml " +
+		"application/vnd.wps-officedocument.customstorage+xml application/vnd.wps-officedocument.woinfos+xml " +
 		"application/vnd.openxmlformats-package.relationships+xml " +
 		"application/vnd.openxmlformats-package.core-properties+xml " +
 		"application/vnd.openxmlformats-officedocument.extended-properties+xml " +
