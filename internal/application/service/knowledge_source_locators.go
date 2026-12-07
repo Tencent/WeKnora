@@ -80,6 +80,19 @@ func transcriptWithSegments(result *asr.TranscriptionResult) (string, []types.So
 	return sb.String(), blocks
 }
 
+// snapshotParserSource keeps the text that owns the parser's rune coordinates.
+// Copy blocks so binding the revision never mutates a shared parser result.
+func snapshotParserSource(result *types.ReadResult, sourceHash string) (string, []types.SourceBlock) {
+	if result == nil {
+		return "", nil
+	}
+	blocks := append([]types.SourceBlock(nil), result.SourceBlocks...)
+	for i := range blocks {
+		blocks[i].Locator.SourceHash = sourceHash
+	}
+	return result.MarkdownContent, blocks
+}
+
 // buildSourceIndex re-aims the parser's source blocks at the markdown the
 // chunker will split, and places every stored image in the original file.
 // parsed is the markdown the blocks were recorded against.

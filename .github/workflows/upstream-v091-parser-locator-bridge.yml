@@ -1,0 +1,96 @@
+name: Upstream v091 parser source locator bridge
+on:
+  workflow_dispatch:
+  pull_request:
+    paths:
+      - internal/application/service/knowledge_process.go
+      - internal/application/service/knowledge_source_locators.go
+      - internal/application/service/knowledge_parser_locator_bridge_test.go
+      - docreader/parser/excel_parser.py
+      - docreader/tests/test_excel_parser.py
+      - .github/workflows/upstream-v091-parser-locator-bridge.yml
+permissions:
+  contents: read
+concurrency:
+  group: parser-locator-bridge-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  parser-locator-task-race:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    env:
+      GOMAXPROCS: '4'
+      GOTOOLCHAIN: local
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          fetch-depth: 0
+      - uses: actions/setup-go@v6
+        with:
+          go-version: '1.26.8'
+          cache: true
+      - run: sudo apt-get update && sudo apt-get install -y build-essential libsqlite3-dev
+      - name: Reproduce omitted semantic source handoff on frozen main
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p parser-locator-evidence
+          baseline="$RUNNER_TEMP/parser-locator-baseline"
+          git worktree add --detach "$baseline" da6de457279fb6ee8f24d5664562b390480351b3
+          cp internal/application/service/knowledge_parser_locator_bridge_test.go "$baseline/internal/application/service/"
+          set +e
+          (cd "$baseline" && go test -json -p 2 -count=1 -timeout=4m ./internal/application/service -run '^TestProcessDocumentParserSourceLocatorBridge$') > parser-locator-evidence/baseline.jsonl 2> parser-locator-evidence/baseline.stderr
+          code=$?
+          set -e
+          test "$code" -ne 0
+          python3 - <<'PY'
+          import json
+          from pathlib import Path
+          rows=[json.loads(line) for line in Path('parser-locator-evidence/baseline.jsonl').read_text().splitlines()]
+          expected={'TestProcessDocumentParserSourceLocatorBridge/'+mode for mode in ('preserved','mixed-flat','mixed-parent-child','legacy')}
+          failed={r['Test'] for r in rows if r.get('Action')=='fail' and '/' in r.get('Test','')}
+          assert failed==expected,failed
+          assert any(r.get('Action')=='pass' and r.get('Test')=='TestProcessDocumentParserSourceLocatorBridge/no-blocks' for r in rows)
+          assert not any(r.get('Action') in ('skip','build-fail') for r in rows)
+          PY
+      - name: Verify actual task and locator guards repeatedly with race detection
+        shell: bash
+        run: |
+          set -euo pipefail
+          go test -json -race -p 2 -count=3 -timeout=7m ./internal/application/service -run '^Test(ProcessDocumentParserSourceLocatorBridge|ProcessChunksPreservesOriginalSourceLocators|MaterializeParserDefined|ParserControlled|AttachStructureBlocks|BuildSourceIndex|TranscriptWithSegments|OrdinaryDocumentKeywordIndexScope)' > parser-locator-evidence/candidate.jsonl 2> parser-locator-evidence/candidate.stderr
+          go test -json -race -p 2 -count=3 -timeout=5m ./internal/sourceloc > parser-locator-evidence/guards.jsonl 2> parser-locator-evidence/guards.stderr
+          git rev-parse HEAD > parser-locator-evidence/source.txt
+          python3 - <<'PY'
+          import json
+          from pathlib import Path
+          rows=[json.loads(line) for line in Path('parser-locator-evidence/candidate.jsonl').read_text().splitlines()]
+          assert not any(r.get('Action') in ('skip','fail','build-fail') for r in rows)
+          for mode in ('preserved','mixed-flat','mixed-parent-child','legacy','no-blocks'):
+              name='TestProcessDocumentParserSourceLocatorBridge/'+mode
+              assert sum(r.get('Action')=='pass' and r.get('Test')==name for r in rows)==3,name
+          PY
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with:
+          name: parser-locator-bridge-${{ github.sha }}
+          path: parser-locator-evidence/
+          if-no-files-found: error
+  builtin-sheet-producer:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          fetch-depth: 0
+      - uses: actions/setup-python@v6
+        with:
+          python-version: '3.10.18'
+      - uses: astral-sh/setup-uv@v4
+        with:
+          enable-cache: true
+          cache-dependency-glob: docreader/uv.lock
+      - run: uv sync --project docreader --locked --no-dev --python 3.10.18
+      - name: Native workbook row provenance and semantic parser regressions
+        run: |
+          set -euo pipefail
+          docreader/.venv/bin/python -m unittest -v docreader.tests.test_excel_parser docreader.tests.test_parser_defined_chunks docreader.tests.test_stream_wire_compatibility

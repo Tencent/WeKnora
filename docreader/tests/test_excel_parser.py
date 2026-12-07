@@ -1019,3 +1019,7 @@ class ExcelSourceBlocksTest(unittest.TestCase):
         self.assertEqual(
             doc.content[first["start"]:first["end"]], "__column_B: 螺栓\n"
         )
+        for block in doc.source_blocks:
+            self.assertEqual(block["locator"].get("mapping"), "exact")
+            self.assertEqual(block["locator"]["row_start"], block["locator"]["row_end"])
+            self.assertTrue(doc.content[block["start"]:block["end"]].strip())
