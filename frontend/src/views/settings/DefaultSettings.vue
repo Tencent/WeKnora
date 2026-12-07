@@ -72,7 +72,7 @@
 </template>
 
 <script setup lang="ts">
-import { computed, onMounted, reactive, ref } from 'vue'
+import { computed, onBeforeUnmount, onMounted, reactive, ref, watch } from 'vue'
 import { MessagePlugin } from 'tdesign-vue-next'
 import { useI18n } from 'vue-i18n'
 import ModelSelector from '@/components/ModelSelector.vue'
@@ -187,26 +187,41 @@ const loadSettings = async () => {
   }
 }
 
+let modelSave: AbortController | undefined
+const cancelModelSave = () => modelSave?.abort()
+watch(() => authStore.effectiveTenantId, cancelModelSave, { flush: 'sync' })
+onBeforeUnmount(cancelModelSave)
+
 const onModelChange = async (field: ModelField, id: string) => {
-  if (!canEdit.value || !settingsLoaded.value || saving.value || settings[field] === (id || '')) return
-  const previous = settings[field]
-  settings[field] = id || ''
+  const selected = id || ''
+  if (!canEdit.value || !settingsLoaded.value || saving.value || settings[field] === selected) return
+  modelSave = new AbortController()
+  const { signal } = modelSave
   saving.value = true
   try {
-    await updateTenantDefaultSettings({ ...settings })
+    // PUT replaces the whole record. Only change the selected slot against
+    // the latest saved defaults, not the snapshot from when this page opened.
+    const latest = await getTenantDefaultSettings(signal)
+    if (signal.aborted) return
+    if (!latest.data) throw new Error('Default settings response is missing data')
+    const next = { ...latest.data, [field]: selected }
+    await updateTenantDefaultSettings(next, signal)
+    if (signal.aborted) return
+    Object.assign(settings, next)
     // Refresh every picker. A failed refresh must not undo an already saved choice.
     await chatResources.ensureModels(true).catch((error) => {
       console.error('Failed to refresh models after saving defaults:', error)
     })
-    MessagePlugin.success(t('defaultSettings.toasts.saveSuccess'))
+    if (!signal.aborted) MessagePlugin.success(t('defaultSettings.toasts.saveSuccess'))
   } catch (error: any) {
-    settings[field] = previous
-    MessagePlugin.error(t('defaultSettings.toasts.saveFailed', { message: error?.message || '' }))
+    if (!signal.aborted) {
+      MessagePlugin.error(t('defaultSettings.toasts.saveFailed', { message: error?.message || '' }))
+    }
   } finally {
+    modelSave = undefined
     saving.value = false
   }
 }
-
 const webSearchSupported = computed(() => deploymentCapabilities.isSupported('settings.websearch'))
 const webSearchProviders = computed(() => chatResources.webSearchProviders)
 const webSearchLoading = ref(false)
