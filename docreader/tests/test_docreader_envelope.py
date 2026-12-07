@@ -125,6 +125,10 @@ class DocReaderEnvelopeStartupTest(unittest.TestCase):
         def create_server(pool, **kwargs):
             nonlocal port
             pools.append(pool)
+            self.assertIn(
+                ("grpc.experimental.tcp_max_read_buffer_size", 4 * 1024 * 1024),
+                kwargs["options"],
+            )
             server = real_server(pool, **kwargs)
             bind = server.add_insecure_port
 
