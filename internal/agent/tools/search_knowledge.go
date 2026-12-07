@@ -3,6 +3,7 @@ package tools
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"math"
 	"regexp"
@@ -31,6 +32,11 @@ const (
 	searchKnowledgeDefaultLimit = 10
 	searchKnowledgeMaxLimit     = 30
 )
+
+// errSearchPanicked reports a retrieval adapter that panicked. The barrier
+// logs the stack and the knowledge base is reported as failed, exactly like a
+// search that returned an error; the panic value itself is never surfaced.
+var errSearchPanicked = errors.New("knowledge base search failed with an internal error")
 
 var searchKnowledgeTool = BaseTool{
 	name: ToolSearchKnowledge,
@@ -247,7 +253,7 @@ func (t *SearchKnowledgeTool) Execute(ctx context.Context, args json.RawMessage)
 		return &types.ToolResult{Success: false, Output: msg, Error: msg}, nil
 	}
 
-	deduplicated := t.deduplicateResults(allResults)
+	deduplicated := t.deduplicateResultsForRerank(allResults)
 
 	ranked := deduplicated
 	rerankRejected := 0
@@ -263,6 +269,9 @@ func (t *SearchKnowledgeTool) Execute(ctx context.Context, args json.RawMessage)
 		}
 	}
 
+	// Image hits the reranker could not score skip parent-slot collapse, MMR
+	// and the caller's limit, then follow the ranked results.
+	ranked, keptOutside := splitKeptOutsideTopK(ranked)
 	// Literal grep retains every matching chunk. Semantic/hybrid search shares
 	// the webpage's parent slots, before MMR and the caller's result limit.
 	if mode != SearchModeKeyword && t.patternFilter == nil {
@@ -282,16 +291,14 @@ func (t *SearchKnowledgeTool) Execute(ctx context.Context, args json.RawMessage)
 		return final[i].KnowledgeID < final[j].KnowledgeID
 	})
 	if t.patternFilter != nil {
-		matched := final[:0]
-		for _, r := range final {
-			if t.patternFilter.MatchString(t.getEnrichedPassage(ctx, r.SearchResult)) {
-				matched = append(matched, r)
-			}
-		}
-		final = matched
+		final = t.matchingPattern(ctx, final)
+		keptOutside = t.matchingPattern(ctx, keptOutside)
 	}
 	if len(final) > limit {
 		final = final[:limit]
+	}
+	if len(keptOutside) > 0 {
+		final = t.deduplicateResults(append(final, keptOutside...))
 	}
 
 	// Enrich image info for search results (lazy-loaded from child image chunks)
@@ -338,19 +345,56 @@ func (t *SearchKnowledgeTool) formatWithinBudget(
 	query, mode string,
 ) (*types.ToolResult, int) {
 	budget := OutputBudget(ctx) * 4 / 5
-	kept := results
-	result := t.formatOutput(ctx, kept, kbIDs, query, mode)
-	for len(kept) > 1 {
-		size := utf8.RuneCountInString(result.Output)
-		if size <= budget {
-			break
-		}
-		// Shrink in proportion to the overshoot, at least one row per round.
-		n := min(len(kept)-1, max(1, len(kept)*budget/size))
-		kept = kept[:n]
-		result = t.formatOutput(ctx, kept, kbIDs, query, mode)
+	result := t.formatOutput(ctx, results, kbIDs, query, mode)
+	if len(results) <= 1 || utf8.RuneCountInString(result.Output) <= budget {
+		return result, 0
 	}
-	return result, len(results) - len(kept)
+
+	// Each added row increases the rendered size. Search for the longest
+	// ranked prefix that fits, keeping the first row even if it is oversized.
+	best := 1
+	result = t.formatOutput(ctx, results[:best], kbIDs, query, mode)
+	for low, high := 2, len(results)-1; low <= high; {
+		mid := low + (high-low)/2
+		candidate := t.formatOutput(ctx, results[:mid], kbIDs, query, mode)
+		if utf8.RuneCountInString(candidate.Output) <= budget {
+			best, result = mid, candidate
+			low = mid + 1
+		} else {
+			high = mid - 1
+		}
+	}
+	return result, len(results) - best
+}
+
+// splitKeptOutsideTopK separates hits the reranker could not score from the
+// ranked ones. Each group keeps its input order.
+func splitKeptOutsideTopK(results []*searchResultWithMeta) (ranked, kept []*searchResultWithMeta) {
+	for _, r := range results {
+		if r != nil && r.SearchResult != nil && r.Metadata != nil && r.Metadata[types.MetadataKeptBy] != "" {
+			kept = append(kept, r)
+		} else {
+			ranked = append(ranked, r)
+		}
+	}
+	return ranked, kept
+}
+
+// matchingPattern keeps the results whose text matches patternFilter.
+func (t *SearchKnowledgeTool) matchingPattern(
+	ctx context.Context, results []*searchResultWithMeta,
+) []*searchResultWithMeta {
+	if t.patternFilter == nil {
+		return results
+	}
+	matched := results[:0]
+	for _, r := range results {
+		if r != nil && r.SearchResult != nil &&
+			t.patternFilter.MatchString(t.getEnrichedPassage(ctx, r.SearchResult)) {
+			matched = append(matched, r)
+		}
+	}
+	return matched
 }
 
 // emptySearchStatement describes an empty result, including any mode
@@ -596,6 +640,18 @@ func (t *SearchKnowledgeTool) concurrentSearchByTargets(
 		wg.Add(1)
 		go func(modelKey string, targets []*types.SearchTarget) {
 			defer wg.Done()
+			// The embedding adapter runs here, before any target is searched: a
+			// panic from it is contained and every target still pending in the
+			// group is reported as failed instead of ending the process.
+			defer RecoverGoroutine(ctx, "search knowledge embedding group", func() {
+				ids := make([]string, 0, len(targets))
+				for _, st := range targets {
+					if st != nil {
+						ids = append(ids, st.KnowledgeBaseID)
+					}
+				}
+				fail(ids, errSearchPanicked)
+			})
 
 			needsEmbedding := false
 			for _, st := range targets {
@@ -660,6 +716,9 @@ func (t *SearchKnowledgeTool) concurrentSearchByTargets(
 				innerWg.Add(1)
 				go func(usedMode string, fullKBIDs []string) {
 					defer innerWg.Done()
+					defer RecoverGoroutine(ctx, "search knowledge combined retrieval", func() {
+						fail(fullKBIDs, errSearchPanicked)
+					})
 					attempt()
 					kbResults, err := t.knowledgeBaseService.HybridSearch(ctx, fullKBIDs[0], types.SearchParams{
 						QueryText:            query,
@@ -693,6 +752,9 @@ func (t *SearchKnowledgeTool) concurrentSearchByTargets(
 				innerWg.Add(1)
 				go func() {
 					defer innerWg.Done()
+					defer RecoverGoroutine(ctx, "search knowledge retrieval", func() {
+						fail([]string{st.KnowledgeBaseID}, errSearchPanicked)
+					})
 					attempt()
 					usedMode, _ := groupModeFor(st.KnowledgeBaseID)
 					stVectorThreshold, stKeywordThreshold := st.RecallThresholds(vectorThreshold, keywordThreshold)
@@ -760,6 +822,16 @@ func (t *SearchKnowledgeTool) rerankResults(
 	if orderOnly {
 		threshold = math.Inf(-1)
 	}
+	if t.knowledgeBaseService != nil {
+		if ids := types.SearchResultKnowledgeBaseIDs(rows); len(ids) > 0 {
+			kbs, err := t.knowledgeBaseService.GetKnowledgeBasesByIDsOnly(ctx, ids)
+			if err != nil {
+				logger.Warnf(ctx, "[Tool][SearchKnowledge] Failed to read question generation config: %v", err)
+			} else {
+				types.ApplySkipGeneratedQuestions(rows, types.QuestionGenerationOffIDs(kbs))
+			}
+		}
+	}
 	res := reranking.Rerank(ctx, t.rerankModel, query, rows, reranking.Options{
 		Threshold:        threshold,
 		FallbackMinScore: reranking.FallbackMinScore(t.searchTargets.HasRecallThresholdOverride()),
@@ -814,6 +886,19 @@ func (t *SearchKnowledgeTool) rerankThreshold() float64 {
 // image and FAQ chunks all carry chunk_index 0, so it collapsed every image
 // chunk of a document, and the document's first text chunk, into one row.
 func (t *SearchKnowledgeTool) deduplicateResults(results []*searchResultWithMeta) []*searchResultWithMeta {
+	return t.deduplicateResultsWithImageCandidates(results, false)
+}
+
+// deduplicateResultsForRerank keeps distinct image hits even when their
+// captions match. Exact chunk-ID duplicates are still dropped. Text copies
+// collapse only after rerank, once each image has been judged on its own.
+func (t *SearchKnowledgeTool) deduplicateResultsForRerank(results []*searchResultWithMeta) []*searchResultWithMeta {
+	return t.deduplicateResultsWithImageCandidates(results, true)
+}
+
+func (t *SearchKnowledgeTool) deduplicateResultsWithImageCandidates(
+	results []*searchResultWithMeta, beforeRerank bool,
+) []*searchResultWithMeta {
 	seen := make(map[string]bool)
 	contentSig := make(map[string]bool)
 	uniqueResults := make([]*searchResultWithMeta, 0, len(results))
@@ -843,6 +928,11 @@ func (t *SearchKnowledgeTool) deduplicateResults(results []*searchResultWithMeta
 			continue
 		}
 		sig := searchutil.BuildContentSignature(r.Content)
+		if beforeRerank && isImageEvidenceChunk(r.SearchResult) {
+			// Exact chunk-ID dedup above still applies. Distinct image hits
+			// must not collapse even when their captions are identical.
+			sig = ""
+		}
 		if sig != "" {
 			if contentSig[sig] {
 				continue
@@ -855,6 +945,21 @@ func (t *SearchKnowledgeTool) deduplicateResults(results []*searchResultWithMeta
 		uniqueResults = append(uniqueResults, r)
 	}
 	return uniqueResults
+}
+
+// isImageEvidenceChunk reports an OCR or caption chunk. Two of them can share
+// a caption and still be different pictures, so content-signature dedup must
+// not merge them before rerank.
+func isImageEvidenceChunk(r *types.SearchResult) bool {
+	if r == nil {
+		return false
+	}
+	switch r.ChunkType {
+	case string(types.ChunkTypeImageOCR), string(types.ChunkTypeImageCaption):
+		return true
+	default:
+		return false
+	}
 }
 
 // writeKnowledgeMetadataHeader emits document-scoped metadata once per

@@ -120,12 +120,21 @@ func Rerank(
 		keep = topParentDiverseByScore(results, opts.MaxCandidates)
 	}
 	candidateIdx := make([]int, 0, len(results))
+	var unjudged []*types.SearchResult
+	var unjudgedIdx []int
 	for i, r := range results {
 		if r == nil || (keep != nil && !keep[i]) {
 			continue
 		}
 		passage := ModelPassage(ctx, r)
 		if strings.TrimSpace(passage) == "" {
+			// An image with no caption or OCR gives the reranker nothing to
+			// score. Keep a bounded number of those hits instead of dropping
+			// evidence the model cannot judge.
+			if unjudgeableImageHit(r) {
+				unjudged = append(unjudged, r)
+				unjudgedIdx = append(unjudgedIdx, i)
+			}
 			continue
 		}
 		candidateIdx = append(candidateIdx, i)
@@ -135,6 +144,7 @@ func Rerank(
 	res.Diagnostics.CandidateCount = len(res.Candidates)
 	if len(res.Candidates) == 0 {
 		res.Diagnostics.Outcome = types.RerankOutcomeNoCandidates
+		appendUnjudgedImageHits(res, unjudged, unjudgedIdx)
 		return res
 	}
 	fitPassages(ctx, res.Passages, rerank.MaxPassageRunes(model, query))
@@ -208,11 +218,58 @@ func Rerank(
 		res.Results = append(res.Results, res.Scored[p])
 		res.Indices = append(res.Indices, sortedIdx[p])
 	}
+	appendUnjudgedImageHits(res, unjudged, unjudgedIdx)
 	res.Diagnostics.ResultCount = len(res.Results)
 
 	logger.Infof(ctx, "[Rerank] %d candidates -> %d results, outcome=%s threshold=%.3f effective=%.3f top=%.4f",
 		len(res.Candidates), len(res.Results), outcome, opts.Threshold, effective, res.Diagnostics.TopScore)
 	return res
+}
+
+const maxUnjudgedImageHits = 2
+
+func unjudgeableImageHit(r *types.SearchResult) bool {
+	if r == nil {
+		return false
+	}
+	switch r.ChunkType {
+	case string(types.ChunkTypeImageOCR), string(types.ChunkTypeImageCaption):
+		return true
+	default:
+		info := strings.TrimSpace(r.ImageInfo)
+		return info != "" && info != "[]" && info != "null"
+	}
+}
+
+// appendUnjudgedImageHits keeps the strongest image hits that had no text
+// passage, after the ranked results and outside a later top-k cut.
+func appendUnjudgedImageHits(res *Result, hits []*types.SearchResult, indices []int) {
+	if res == nil || len(hits) == 0 {
+		return
+	}
+	order := make([]int, len(hits))
+	for i := range order {
+		order[i] = i
+	}
+	sort.SliceStable(order, func(a, b int) bool {
+		return hits[order[a]].Score > hits[order[b]].Score
+	})
+	if len(order) > maxUnjudgedImageHits {
+		order = order[:maxUnjudgedImageHits]
+	}
+	for _, i := range order {
+		kept := hits[i]
+		copied := *kept
+		if kept.Metadata != nil {
+			copied.Metadata = maps.Clone(kept.Metadata)
+		} else {
+			copied.Metadata = map[string]string{}
+		}
+		copied.Metadata[types.MetadataKeptBy] = types.KeptByUnjudgedImage
+		res.Results = append(res.Results, &copied)
+		res.Indices = append(res.Indices, indices[i])
+	}
+	res.Diagnostics.ResultCount = len(res.Results)
 }
 
 // topParentDiverseByScore reserves model input slots for distinct parents.

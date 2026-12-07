@@ -96,6 +96,25 @@ func TestCheckOwnershipOrRoleResolvesCreator(t *testing.T) {
 	}
 }
 
+func TestCheckOwnershipOrRoleDeniesCreatorBelowContributor(t *testing.T) {
+	decision, err := CheckOwnershipOrRole(
+		OwnershipRequest{UserID: "user", Role: types.TenantRoleViewer, Enforce: true},
+		types.TenantRoleContributor,
+		func() (string, error) { return "user", nil },
+	)
+	require.ErrorIs(t, err, ErrOwnershipForbidden)
+	require.Equal(t, "user", decision.CreatorID)
+	require.False(t, decision.LookupFailed)
+
+	// Not-found stays not-found even when the caller is below the floor.
+	_, err = CheckOwnershipOrRole(
+		OwnershipRequest{UserID: "user", Role: types.TenantRoleViewer, Enforce: true},
+		types.TenantRoleContributor,
+		func() (string, error) { return "", ErrResourceNotFound },
+	)
+	require.ErrorIs(t, err, ErrResourceNotFound)
+}
+
 func TestCheckOwnershipOrRoleMissingLookupFailsClosed(t *testing.T) {
 	decision, err := CheckOwnershipOrRole(OwnershipRequest{Enforce: true}, types.TenantRoleAdmin, nil)
 	require.Error(t, err)
