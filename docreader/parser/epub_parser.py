@@ -307,7 +307,7 @@ class EPUBParser(BaseParser):
     ) -> str:
         try:
             from bs4 import Comment
-            from markdownify import markdownify as md
+            from docreader.parser.html_markdown import markdownify as md
 
             soup = BeautifulSoup(html_content, "lxml")
             for element in soup(["script", "style"]):

@@ -342,7 +342,7 @@ class MHTMLParser(BaseParser):
             return f"```html\n{html_content[:50000]}\n```"
 
         try:
-            from markdownify import markdownify as md
+            from docreader.parser.html_markdown import markdownify as md
 
             soup = BeautifulSoup(html_content, "lxml")
             for tag in soup(["script", "style", "noscript", "iframe"]):

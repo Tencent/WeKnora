@@ -37,6 +37,17 @@ def _parse_uploaded_html(name: str, *, main_content: bool) -> str:
 
 
 class HTMLParserTest(unittest.TestCase):
+    def test_literal_fences_stay_inside_the_preformatted_example(self):
+        example = "Before\n```\n# Sample heading\n\n\n````\nAfter"
+        html = f"<pre><code>{example}</code></pre><p>Outside</p><pre>plain</pre>"
+        document = HTMLParser(file_name="guide.html", file_type="html").parse(
+            html.encode()
+        )
+        self.assertEqual(
+            document.content,
+            f"`````\n{example}\n`````\n\nOutside\n\n```\nplain\n```",
+        )
+
     def test_parse_static_html_fixture_into_markdown(self):
         content = (REPO_ROOT / "docreader" / "testdata" / "test.html").read_bytes()
 
