@@ -1,5 +1,7 @@
 #!/usr/bin/env bash
 set -euo pipefail
+trap 'for p in .pending-cache third_party/anydoc-go/target third_party/anydoc-go/patched-anydoc; do if [ -d "$p" ]; then chmod -R a+rX "$p"; fi; done' EXIT
+export CARGO_BUILD_JOBS=2
 export DEBIAN_FRONTEND=noninteractive
 apt-get update -qq
 apt-get install -y --no-install-recommends build-essential libsqlite3-dev ca-certificates curl git pkg-config >evidence/build-packages.txt
@@ -15,7 +17,7 @@ go test -tags anydoc,sqlite_fts5 ./internal/application/service ./internal/appli
 go test -race -tags anydoc,sqlite_fts5 ./internal/application/service \
   -run 'TestPendingOffice|TestPersonalRecoveryPreflight|TestPersonalRecoveryExactExecution' \
   -count=1 -timeout=12m -v 2>&1 | tee evidence/race.log
-go test -c -tags anydoc,sqlite_fts5 -o artifacts/pending-office-tests ./internal/application/service
+go test -c -ldflags='-w -s' -tags anydoc,sqlite_fts5 -o artifacts/pending-office-tests ./internal/application/service
 COMMIT_ID="${SOURCE_SHA:0:8}" BUILD_TIME="$(date -u +%FT%TZ)" GO_VERSION="$(go version)" make build-prod GO_BUILD_TAGS=anydoc
 mv WeKnora artifacts/WeKnora
 go version -m artifacts/WeKnora >evidence/build-info.txt

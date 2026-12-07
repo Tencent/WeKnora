@@ -186,3 +186,33 @@ func TestPendingOfficeLegacyWorkbookPreservesAllSheetsAndPrintMetadata(t *testin
 	binary.LittleEndian.PutUint16(bad[70:72], 1)
 	require.False(t, validExactPrinterSettings(bad))
 }
+
+func TestPendingOfficeWPSDeletedWorksheetRelationshipIsNotLiveContent(t *testing.T) {
+	data := standaloneTestWorkbook(t, func(p map[string][]byte) {
+		appendStandaloneTestXML(p, "xl/_rels/workbook.xml.rels", "</Relationships>",
+			`<Relationship Id="deleted" Type="`+exactOfficeRelNS+
+				`/worksheet" Target="worksheets/deleted.xml"/>`)
+	})
+	w, err := parseExactStandaloneWorkbook(context.Background(), "wps.xlsx", data)
+	require.NoError(t, err)
+	var text strings.Builder
+	for _, s := range w.Sections {
+		text.WriteString(s.markdown)
+	}
+	require.Contains(t, text.String(), "Unused worksheet relationship deleted")
+	require.Contains(t, text.String(), "hidden value")
+	for _, present := range []bool{false, true} {
+		bad := standaloneTestWorkbook(t, func(p map[string][]byte) {
+			if !present {
+				delete(p, "xl/worksheets/sheet2.xml")
+				return
+			}
+			p["xl/worksheets/deleted.xml"] = p["xl/worksheets/sheet2.xml"]
+			appendStandaloneTestXML(p, "xl/_rels/workbook.xml.rels", "</Relationships>",
+				`<Relationship Id="deleted" Type="`+exactOfficeRelNS+
+					`/worksheet" Target="worksheets/deleted.xml"/>`)
+		})
+		_, err := parseExactStandaloneWorkbook(context.Background(), "bad.xlsx", bad)
+		require.Error(t, err)
+	}
+}

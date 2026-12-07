@@ -40,6 +40,9 @@ func validateStandaloneWorkbookGraph(parts map[string][]byte) error {
 		}
 		roles := map[string]bool{}
 		for _, rel := range rels {
+			if owner == "xl/workbook.xml" && standaloneUnusedWorksheetRelation(parts, rel) {
+				continue
+			}
 			if owner == "" ||
 				owner == "xl/workbook.xml" && rel.Type != exactWorkbookRelNamespace+"/worksheet" &&
 					rel.Type != exactWorkbookRelNamespace+"/customXml" {

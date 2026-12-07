@@ -79,6 +79,9 @@ func standaloneWorkbookSheets(
 	}
 	byID := map[string]string{}
 	for _, rel := range rels {
+		if standaloneUnusedWorksheetRelation(parts, rel) {
+			continue
+		}
 		if rel.Type == exactWorkbookRelNamespace+"/worksheet" {
 			byID[rel.ID] = standaloneRelationshipTarget("xl/workbook.xml", rel)
 		}

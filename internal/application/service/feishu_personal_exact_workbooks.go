@@ -364,6 +364,12 @@ func exactWorkbookPartsForFormat(data []byte, standalone bool) (result map[strin
 				base = "."
 			}
 			resolved := strings.ToLower(path.Clean(path.Join(base, strings.TrimPrefix(target, "/"))))
+			if standalone && name == "xl/_rels/workbook.xml.rels" &&
+				standaloneUnusedWorksheetRelation(parts, standaloneWorkbookRelation{
+					ID: a["Id"], Type: a["Type"], Target: target, Mode: a["TargetMode"],
+				}) {
+				continue
+			}
 			if strings.HasPrefix(resolved, "../") || parts[resolved] == nil {
 				return nil, errExactWorkbookUnsupported
 			}

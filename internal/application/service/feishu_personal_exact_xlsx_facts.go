@@ -152,6 +152,10 @@ func standaloneWorkbookFacts(
 	parts map[string][]byte, sheets []standaloneWorkbookSheet, file *excelize.File,
 ) (map[string]string, error) {
 	notes := map[string]string{}
+	unusedSheets, unusedErr := standaloneUnusedWorksheetFacts(parts)
+	if unusedErr != nil {
+		return nil, unusedErr
+	}
 	extensions, extensionErr := standaloneExtensionFacts(parts)
 	if extensionErr != nil {
 		return nil, extensionErr
@@ -166,7 +170,7 @@ func standaloneWorkbookFacts(
 	if err != nil {
 		return nil, fmt.Errorf("workbook_facts: %w", err)
 	}
-	notes[sheets[0].Part] = book + extensions + exactPrinterSettingsFacts(parts)
+	notes[sheets[0].Part] = book + extensions + exactPrinterSettingsFacts(parts) + unusedSheets
 	threaded, err := standaloneThreadFacts(parts, sheets)
 	if err != nil {
 		return nil, fmt.Errorf("thread_facts: %w", err)
