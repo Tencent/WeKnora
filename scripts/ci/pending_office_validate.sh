@@ -18,8 +18,10 @@ go test -race -tags anydoc,sqlite_fts5 ./internal/application/service \
   -run 'TestPendingOffice|TestPersonalRecoveryPreflight|TestPersonalRecoveryExactExecution' \
   -count=1 -timeout=12m -v 2>&1 | tee evidence/race.log
 go test -c -ldflags='-w -s' -tags anydoc,sqlite_fts5 -o artifacts/pending-office-tests ./internal/application/service
-COMMIT_ID="${SOURCE_SHA:0:8}" BUILD_TIME="$(date -u +%FT%TZ)" GO_VERSION="$(go version)" make build-prod GO_BUILD_TAGS=anydoc
+[[ "$SOURCE_SHA" =~ ^[0-9a-f]{40}$ ]]
+COMMIT_ID="$SOURCE_SHA" BUILD_TIME="$(date -u +%FT%TZ)" GO_VERSION="$(go version)" make build-prod GO_BUILD_TAGS=anydoc
 mv WeKnora artifacts/WeKnora
 go version -m artifacts/WeKnora >evidence/build-info.txt
+grep -F "handler.CommitID=$SOURCE_SHA" evidence/build-info.txt >/dev/null
 sha256sum artifacts/* >evidence/binaries.sha256
 cp evidence/source-sha.txt artifacts/source-sha.txt
