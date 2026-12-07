@@ -1263,19 +1263,35 @@ func (s *knowledgeBaseService) ProcessKBDelete(ctx context.Context, t *asynq.Tas
 			}
 		}
 
-		// Delete all knowledge entries from database
+		// Delete all knowledge entries from database. The reporting variant says
+		// which rows this attempt actually removed: a document removed by a
+		// concurrent single-document delete is not ours, and subtracting its size
+		// again would under-report tenant usage all the way to zero (negative
+		// budgets are clamped in repository/tenant.go).
 		logger.Infof(ctx, "Deleting knowledge entries from database")
-		if err := s.kgRepo.DeleteKnowledgeList(ctx, tenantID, knowledgeIDs); err != nil {
-			logger.ErrorWithFields(ctx, err, map[string]interface{}{
+		ownedIDs, delErr := s.kgRepo.DeleteKnowledgeListReporting(ctx, tenantID, knowledgeIDs)
+		if delErr != nil {
+			logger.ErrorWithFields(ctx, delErr, map[string]interface{}{
 				"knowledge_base_id": kbID,
 			})
-			return err
+			return delErr
+		}
+		if len(ownedIDs) < len(knowledgeIDs) {
+			logger.Infof(ctx, "KB delete removed %d of %d knowledge rows; the rest were removed elsewhere",
+				len(ownedIDs), len(knowledgeIDs))
 		}
 
-		// Adjust tenant storage after DB rows are removed so retries never
-		// subtract the same documents twice.
+		// Adjust tenant storage only for the rows this attempt removed, so a
+		// retry or a concurrent delete never subtracts the same documents twice.
+		owned := make(map[string]struct{}, len(ownedIDs))
+		for _, id := range ownedIDs {
+			owned[id] = struct{}{}
+		}
 		storageAdjust := int64(0)
 		for _, knowledge := range knowledgeList {
+			if _, ok := owned[knowledge.ID]; !ok {
+				continue
+			}
 			storageAdjust -= knowledge.StorageSize
 		}
 		if storageAdjust != 0 && s.tenantRepo != nil {

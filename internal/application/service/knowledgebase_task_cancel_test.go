@@ -220,6 +220,14 @@ func (populatedKBKnowledgeRepo) DeleteKnowledgeList(context.Context, uint64, []s
 	return nil
 }
 
+// DeleteKnowledgeListReporting reports every requested row as removed: these
+// stubs model a knowledge base whose documents are all still live.
+func (populatedKBKnowledgeRepo) DeleteKnowledgeListReporting(
+	_ context.Context, _ uint64, ids []string,
+) ([]string, error) {
+	return ids, nil
+}
+
 type kbCleanupChunkRepo struct {
 	interfaces.ChunkRepository
 }
@@ -326,6 +334,27 @@ type kbDeleteTrackingKnowledgeRepo struct {
 func (r *kbDeleteTrackingKnowledgeRepo) DeleteKnowledgeList(context.Context, uint64, []string) error {
 	r.deleteCalls++
 	return nil
+}
+
+func (r *kbDeleteTrackingKnowledgeRepo) DeleteKnowledgeListReporting(
+	_ context.Context, _ uint64, ids []string,
+) ([]string, error) {
+	r.deleteCalls++
+	return ids, nil
+}
+
+// kbDeletePartialKnowledgeRepo reports only the rows listed in owned as removed,
+// standing in for a document a concurrent delete already took.
+type kbDeletePartialKnowledgeRepo struct {
+	kbDeleteTrackingKnowledgeRepo
+	owned []string
+}
+
+func (r *kbDeletePartialKnowledgeRepo) DeleteKnowledgeListReporting(
+	_ context.Context, _ uint64, _ []string,
+) ([]string, error) {
+	r.deleteCalls++
+	return r.owned, nil
 }
 
 func TestProcessKBDeleteEngineResolutionFailureRetries(t *testing.T) {

@@ -416,6 +416,47 @@ func TestProcessKBDeleteRetriesOnStorageErrorWithoutLeakingOrDoubleQuota(t *test
 	assert.Equal(t, []int64{-500}, tenantRepo.adjustCalls)
 }
 
+// TestProcessKBDeleteChargesOnlyTheRowsItRemoved pins the knowledge-base side of
+// the storage arbitration: when a document was already removed by a concurrent
+// delete, deducting its size again would under-report tenant usage.
+func TestProcessKBDeleteChargesOnlyTheRowsItRemoved(t *testing.T) {
+	const (
+		tenantID = uint64(21)
+		kbID     = "kb-partial"
+	)
+	ctx := context.Background()
+	catalog, _ := newResourceCatalogForTest(t)
+	tenantRepo := &kbDeleteTenantRepoStub{
+		tenants: map[uint64]*types.Tenant{tenantID: {ID: tenantID}},
+	}
+	kgRepo := &kbDeletePartialKnowledgeRepo{
+		kbDeleteTrackingKnowledgeRepo: kbDeleteTrackingKnowledgeRepo{
+			populatedKBKnowledgeRepo: populatedKBKnowledgeRepo{items: []*types.Knowledge{
+				{ID: "kn-own", KnowledgeBaseID: kbID, EmbeddingModelID: "m1", StorageSize: 200},
+				{ID: "kn-taken", KnowledgeBaseID: kbID, EmbeddingModelID: "m1", StorageSize: 300},
+			}},
+		},
+		// The concurrent delete already took kn-taken.
+		owned: []string{"kn-own"},
+	}
+	svc := &knowledgeBaseService{
+		kgRepo:          kgRepo,
+		chunkRepo:       &kbDeleteStatefulChunkRepo{},
+		modelService:    kbCleanupModelService{},
+		tenantRepo:      tenantRepo,
+		fileSvc:         panicOnDeleteFileService{},
+		resourceCatalog: catalog,
+	}
+
+	rawPayload, err := json.Marshal(types.KBDeletePayload{TenantID: tenantID, KnowledgeBaseID: kbID})
+	require.NoError(t, err)
+
+	require.NoError(t, svc.ProcessKBDelete(ctx, asynq.NewTask(types.TypeKBDelete, rawPayload)))
+	assert.Equal(t, 1, kgRepo.deleteCalls)
+	assert.Equal(t, []int64{-200}, tenantRepo.adjustCalls,
+		"only the row this attempt removed may be deducted from tenant storage")
+}
+
 func TestProcessKBDeleteFailsRetryablyWhenBoundBackendUnavailable(t *testing.T) {
 	const (
 		tenantID = uint64(11)
