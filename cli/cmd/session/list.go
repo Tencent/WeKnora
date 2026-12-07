@@ -3,6 +3,7 @@ package sessioncmd
 import (
 	"context"
 	"fmt"
+	"math"
 	"strconv"
 	"strings"
 	"text/tabwriter"
@@ -202,8 +203,13 @@ func parseSinceDuration(s string) (time.Duration, error) {
 	var err error
 	if rest, ok := strings.CutSuffix(raw, "d"); ok {
 		num, perr := strconv.ParseFloat(rest, 64)
-		if perr != nil {
-			err = perr
+		// strconv.ParseFloat accepts "Inf"/"Infinity"/"NaN", which convert to
+		// a saturated duration (or an architecture-dependent value) and would
+		// otherwise pass the d > 0 guard below. Reject them explicitly so a
+		// non-finite --since fails as input.invalid_argument, not a ~292-year
+		// "no filtering" window.
+		if perr != nil || math.IsNaN(num) || math.IsInf(num, 0) {
+			err = fmt.Errorf("invalid day count %q", rest)
 		} else {
 			d = time.Duration(num * float64(24*time.Hour))
 		}

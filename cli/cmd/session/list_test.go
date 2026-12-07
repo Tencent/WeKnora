@@ -195,6 +195,19 @@ func TestList_RejectsInvalidSinceBeforeClient(t *testing.T) {
 	assert.False(t, clientCalled)
 }
 
+func TestList_SinceFilter_RejectsNonFinite(t *testing.T) {
+	_, _ = iostreams.SetForTest(t)
+	for _, v := range []string{"NaNd", "Infd", "Infinityd", "-Infd"} {
+		err := runList(context.Background(),
+			&ListOptions{PageSize: 30, Since: v, Limit: 30}, &cmdutil.FormatOptions{Mode: cmdutil.FormatText},
+			&fakeListService{items: []sdk.Session{}, total: 0})
+		require.Error(t, err, "--since=%q should reject", v)
+		var typed *cmdutil.Error
+		require.ErrorAs(t, err, &typed)
+		assert.Equal(t, cmdutil.CodeInputInvalidArgument, typed.Code)
+	}
+}
+
 func TestList_SinceFilter_RejectsNonPositive(t *testing.T) {
 	_, _ = iostreams.SetForTest(t)
 	for _, v := range []string{"0d", "0h", "-1h"} {
