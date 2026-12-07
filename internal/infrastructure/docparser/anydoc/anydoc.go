@@ -135,15 +135,18 @@ func markResourceLimit(err error) error {
 // linked in.
 var supportedExtensions = map[string]string{
 	"doc":  "doc",
+	"wps":  "doc",
 	"docx": "docx",
 	"docm": "docx",
 	"odt":  "odt",
 	"rtf":  "rtf",
 	"ppt":  "ppt",
+	"dps":  "ppt",
 	"pptx": "pptx",
 	"pptm": "pptx",
 	"odp":  "odp",
 	"xls":  "xlsx",
+	"et":   "xlsx",
 	"xlsx": "xlsx",
 	"xlsm": "xlsx",
 	"ods":  "ods",

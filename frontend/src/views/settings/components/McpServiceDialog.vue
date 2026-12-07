@@ -131,6 +131,11 @@
         <div class="form-item">
           <label class="form-label required">{{ t('mcpServiceDialog.serviceUrl') }}</label>
           <t-input v-model="formData.url" :placeholder="t('mcpServiceDialog.serviceUrlPlaceholder')" />
+          <t-alert
+            v-if="currentService?.id && (currentService.url !== formData.url.trim() || currentService.transport_type !== formData.transport_type)"
+            theme="warning"
+            :message="t('mcpServiceDialog.endpointChangeWarning')"
+          />
         </div>
 
         <!-- 自定义请求头：附加到每次 MCP 请求的 HTTP header（与模型管理同款交互） -->

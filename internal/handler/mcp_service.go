@@ -168,8 +168,8 @@ type MCPServiceAuthUpdateRequest struct {
 func (h *MCPServiceHandler) CreateMCPService(c *gin.Context) {
 	ctx := c.Request.Context()
 
-	service := types.MCPService{Enabled: true}
-	if err := c.ShouldBindJSON(&service); err != nil {
+	input := types.MCPService{Enabled: true}
+	if err := c.ShouldBindJSON(&input); err != nil {
 		logger.Error(ctx, "Failed to parse MCP service request", err)
 		c.Error(errors.NewBadRequestError(err.Error()))
 		return
@@ -181,7 +181,15 @@ func (h *MCPServiceHandler) CreateMCPService(c *gin.Context) {
 		c.Error(errors.NewBadRequestError("Workspace ID cannot be empty"))
 		return
 	}
-	service.TenantID = tenantID
+	// Only copy workspace-editable fields. Ownership, builtin status, IDs
+	// and lifecycle fields must never come from the request.
+	service := types.MCPService{
+		TenantID: tenantID, Name: input.Name, Description: input.Description,
+		UsageInstructions: input.UsageInstructions, Enabled: input.Enabled,
+		TransportType: input.TransportType, URL: input.URL, Headers: input.Headers,
+		AuthConfig: input.AuthConfig, AdvancedConfig: input.AdvancedConfig,
+		StdioConfig: input.StdioConfig, EnvVars: input.EnvVars,
+	}
 
 	// SSRF validation for MCP service URL
 	if service.URL != nil && *service.URL != "" {
@@ -199,7 +207,7 @@ func (h *MCPServiceHandler) CreateMCPService(c *gin.Context) {
 
 	if err := h.mcpServiceService.CreateMCPService(ctx, &service); err != nil {
 		logger.ErrorWithFields(ctx, err, map[string]interface{}{"service_name": secutils.SanitizeForLog(service.Name)})
-		c.Error(errors.NewInternalServerError("Failed to create MCP service: " + err.Error()))
+		_ = c.Error(errors.NewInternalServerError("Failed to create MCP service"))
 		return
 	}
 
@@ -543,14 +551,11 @@ func (h *MCPServiceHandler) UpdateMCPService(c *gin.Context) {
 		c.Error(errors.NewBadRequestError(err.Error()))
 		return
 	}
-	if _, fromAssistant := types.AuditAgentActionFromContext(ctx); fromAssistant {
-		if err := h.guardAssistantEndpointMove(ctx, tenantID, &service, updateFields); err != nil {
-			_ = c.Error(err)
+	if err := h.mcpServiceService.UpdateMCPService(ctx, &service, updateFields); err != nil {
+		if stderrors.Is(err, types.ErrMCPOAuthEndpointMove) {
+			_ = c.Error(errors.NewBadRequestError(err.Error()))
 			return
 		}
-	}
-
-	if err := h.mcpServiceService.UpdateMCPService(ctx, &service, updateFields); err != nil {
 		logger.ErrorWithFields(ctx, err, map[string]interface{}{"service_id": secutils.SanitizeForLog(serviceID)})
 		c.Error(errors.NewInternalServerError("Failed to update MCP service: " + err.Error()))
 		return
@@ -569,36 +574,6 @@ func (h *MCPServiceHandler) UpdateMCPService(c *gin.Context) {
 		"success": true,
 		"data":    h.mcpServiceResponses(ctx, tenantID, []*types.MCPService{stored})[0],
 	})
-}
-
-// guardAssistantEndpointMove keeps saved secrets with the address they were
-// issued for when the assistant moves a service. The assistant never sees
-// them, but a URL it was talked into would receive them on the next call, so
-// the move drops the API key, token and custom headers. An OAuth service is
-// refused outright: every user's sign-in would follow it to the new server.
-func (h *MCPServiceHandler) guardAssistantEndpointMove(
-	ctx context.Context, tenantID uint64, update *types.MCPService, updateFields map[string]bool,
-) error {
-	if update.URL == nil && update.TransportType == "" {
-		return nil
-	}
-	existing, err := h.mcpServiceService.GetMCPServiceByID(ctx, tenantID, update.ID)
-	if err != nil || existing == nil {
-		return errors.NewNotFoundError("MCP service not found")
-	}
-	moved := update.TransportType != "" && update.TransportType != existing.TransportType
-	if update.URL != nil && (existing.URL == nil || *existing.URL != *update.URL) {
-		moved = true
-	}
-	if !moved {
-		return nil
-	}
-	if existing.AuthConfig != nil && existing.AuthConfig.AuthType == types.MCPAuthOAuth {
-		return errors.NewBadRequestError("This MCP service signs in with OAuth, so its address cannot be " +
-			"changed for the user: everyone's sign-in would follow it. Ask the user to change it in the MCP settings.")
-	}
-	updateFields[types.MCPUpdateDropSecrets] = true
-	return nil
 }
 
 // DeleteMCPService godoc

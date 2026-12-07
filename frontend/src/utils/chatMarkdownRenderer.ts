@@ -535,7 +535,7 @@ export function renderChatMarkdown(rawMarkdown: unknown, options: RenderChatMark
   const { content: markdownWithPlaceholders, htmlSnippets } =
     extractCitationHtmlPlaceholders(preparedMarkdown, options.knowledgeReferences)
   const escapedMarkdown = options.escapeMarkdown(markdownWithPlaceholders)
-  const html = chatMarked.parse(markdownWithPlaceholders, {
+  const html = chatMarked.parse(escapedMarkdown, {
     renderer: options.renderer,
     breaks: true,
     async: false,

@@ -28,6 +28,7 @@ dependencies = [
     "playwright>=1.55.0",
     "protobuf>=6.33.5",
     "pydantic>=2.13.4",
+    "pdfminer-six>=20251230",
     "pypdf>=6.13.3",
     "pypdfium2>=5.8.0",
     "python-docx>=1.2.0",

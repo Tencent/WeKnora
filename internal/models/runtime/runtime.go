@@ -9,6 +9,7 @@ import (
 	"strings"
 
 	"github.com/Tencent/WeKnora/internal/models"
+	"github.com/Tencent/WeKnora/internal/models/api"
 	"github.com/Tencent/WeKnora/internal/models/providers"
 )
 
@@ -44,6 +45,11 @@ func validateDefinition(v *Provider) error {
 		}
 	}
 	for _, entry := range v.Models() {
+		for protocol := range entry.AlternateCompat {
+			if !protocol.Known() || protocol == api.APIOllama {
+				return fmt.Errorf("model %s: unsupported alternate compat protocol %q", entry.ID, protocol)
+			}
+		}
 		name := entry.ID
 		if name == "" {
 			name = strings.ReplaceAll(entry.Match, "*", "snapshot")
