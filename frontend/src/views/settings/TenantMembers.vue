@@ -204,8 +204,9 @@
                 <template #prefix-icon><t-icon name="search" /></template>
               </t-input>
             </div>
-            <t-popup v-if="canManage" v-model="invitePopupVisible" trigger="click" placement="bottom-end"
-              destroy-on-close overlay-class-name="wk-popover wk-popover--form member-invite-popup-overlay">
+            <t-popup v-if="canManage" v-model="invitePopupVisible" trigger="click" placement="bottom-right"
+              :popper-options="invitePopupPopperOptions" destroy-on-close
+              overlay-class-name="wk-popover wk-popover--form member-invite-popup-overlay">
               <t-button theme="primary" variant="outline" shape="square" size="small" class="members-list-add-btn"
                 :title="$t('tenantMember.add.button')" :aria-label="$t('tenantMember.add.button')">
                 <template #icon><t-icon name="user-add" /></template>
@@ -271,8 +272,9 @@
             <!-- Share-link generator. Sits next to the invite-by-email
                  popup so the two flows live side-by-side: "I know who"
                  (email input) vs "I don't" (one link, group chat). -->
-            <t-popup v-if="canManage" v-model="shareLinkPopupVisible" trigger="click" placement="bottom-end"
-              destroy-on-close overlay-class-name="wk-popover wk-popover--form member-invite-popup-overlay">
+            <t-popup v-if="canManage" v-model="shareLinkPopupVisible" trigger="click" placement="bottom-right"
+              :popper-options="invitePopupPopperOptions" destroy-on-close
+              overlay-class-name="wk-popover wk-popover--form member-invite-popup-overlay">
               <t-button theme="default" variant="outline" shape="square" size="small" class="members-list-add-btn"
                 :title="$t('tenantInvitation.shareLink.button')"
                 :aria-label="$t('tenantInvitation.shareLink.button')">
@@ -721,6 +723,29 @@ const roleOptions = computed(() => [
 const roleSelectPopupProps = {
   zIndex: 6200,
   overlayClassName: 'tenant-members-role-select-popup',
+}
+
+/** 保持邀请/链接弹出框始终在浏览器可视区域内（兼容 1280x720 居中按钮及 390x844 窄屏），避免跨轴翻折震荡。 */
+const invitePopupPopperOptions = {
+  modifiers: [
+    {
+      name: 'flip',
+      options: {
+        fallbackPlacements: ['top-end', 'bottom-end'],
+        padding: 8,
+        rootBoundary: 'viewport',
+      },
+    },
+    {
+      name: 'preventOverflow',
+      options: {
+        altAxis: true,
+        tether: false,
+        padding: 8,
+        rootBoundary: 'viewport',
+      },
+    },
+  ],
 }
 
 // Static role-permissions matrix. The keys reference i18n strings under
@@ -2543,12 +2568,12 @@ watch(
 }
 
 /* t-popup 挂到 body，需全局样式；z-index 需高于设置全屏遮罩（2000）。 */
-.member-invite-popup-overlay {
+.wk-popover.wk-popover--form.member-invite-popup-overlay {
   z-index: 3050 !important;
 
   .t-popup__content {
-    max-width: calc(100vw - 16px);
-    max-height: calc(100vh - 32px);
+    max-width: min(460px, calc(100vw - 16px));
+    max-height: calc(100vh - 24px);
     overflow-y: auto;
   }
 }

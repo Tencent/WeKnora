@@ -136,24 +136,49 @@ try {
   await expect(page.getByTestId('picker-selected')).toContainText('已选择 2 人')
   await page.screenshot({ path: path.join(evidence, '02-picker-crosspage-search.png'), fullPage: true })
 
-  // 4. Multi-viewport popup boundary check (1280x720 & 390x844) before submitting.
-  await page.setViewportSize({ width: 1280, height: 720 })
-  await checkPopupWithinViewport(page, 'laptop-1280x720')
-  await page.screenshot({ path: path.join(evidence, '06-popup-1280x720.png'), fullPage: true })
-
-  await page.setViewportSize({ width: 390, height: 844 })
-  await checkPopupWithinViewport(page, 'mobile-390x844')
-  await page.screenshot({ path: path.join(evidence, '07-popup-390x844.png'), fullPage: true })
-
-  await page.setViewportSize({ width: 1440, height: 900 })
-
-  // 5. Submit batch invite (confirm -> clean batch closes popup, shows toast, updates pending table).
+  // 4. Submit batch invite (confirm -> clean batch closes popup, shows toast, updates pending table).
   await page.getByTestId('invite-submit').click()
   await page.getByTestId('invite-submit').click()
   await expect(page.locator('.t-message')).toContainText('已发出 2 条邀请')
+  await expect(picker).toBeHidden()
   await expect(page.locator('.invite-fixture__workspace')).toContainText('zhangwei@corp.test')
   await expect(page.locator('.invite-fixture__workspace')).toContainText('limin@corp.test')
   await page.screenshot({ path: path.join(evidence, '03-batch-invite-pending-table.png'), fullPage: true })
+
+  // 5. Multi-viewport popup boundary check (1280x720 & 390x844) with trigger pushed to mid-screen,
+  //    mirroring real Settings modal when pending invitations sit above the + trigger.
+  await page.evaluate(() => {
+    const ws = document.querySelector('.invite-fixture__workspace')
+    if (ws instanceof HTMLElement) ws.style.marginTop = '260px'
+  })
+  const openPickerBtn = page.getByRole('button', { name: '邀请成员' })
+  await page.setViewportSize({ width: 1280, height: 720 })
+  await page.waitForTimeout(350)
+  await openPickerBtn.scrollIntoViewIfNeeded()
+  await openPickerBtn.click()
+  await expect(picker).toBeVisible()
+  await page.waitForTimeout(200)
+  await checkPopupWithinViewport(page, 'laptop-1280x720-mid')
+  await page.screenshot({ path: path.join(evidence, '06-popup-1280x720.png'), fullPage: true })
+  await page.locator('.invite-popup-footer .t-button:visible').first().click()
+  await expect(picker).toBeHidden()
+
+  await page.setViewportSize({ width: 390, height: 844 })
+  await page.waitForTimeout(350)
+  await openPickerBtn.scrollIntoViewIfNeeded()
+  await openPickerBtn.click()
+  await expect(picker).toBeVisible()
+  await page.waitForTimeout(200)
+  await checkPopupWithinViewport(page, 'mobile-390x844-mid')
+  await page.screenshot({ path: path.join(evidence, '07-popup-390x844.png'), fullPage: true })
+  await page.locator('.invite-popup-footer .t-button:visible').first().click()
+  await expect(picker).toBeHidden()
+
+  await page.evaluate(() => {
+    const ws = document.querySelector('.invite-fixture__workspace')
+    if (ws instanceof HTMLElement) ws.style.marginTop = ''
+  })
+  await page.setViewportSize({ width: 1440, height: 900 })
 
   // 6. Switch to invited user ("zhangwei@corp.test"), accept pending invite via real inbox UI.
   await page.getByTestId('switch-account-btn').click()

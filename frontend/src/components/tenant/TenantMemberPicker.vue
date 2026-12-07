@@ -261,7 +261,7 @@ defineExpose({ reload: load })
 
 .tenant-member-picker__list {
   min-height: 120px;
-  max-height: min(240px, 34vh);
+  max-height: min(220px, 30vh);
   overflow-y: auto;
   border: 1px solid var(--td-component-stroke);
   border-radius: var(--td-radius-default);
