@@ -9,6 +9,7 @@ import (
 
 	apprepo "github.com/Tencent/WeKnora/internal/application/repository"
 	"github.com/Tencent/WeKnora/internal/application/service/retriever"
+	"github.com/Tencent/WeKnora/internal/common"
 	apperrors "github.com/Tencent/WeKnora/internal/errors"
 	"github.com/Tencent/WeKnora/internal/logger"
 	"github.com/Tencent/WeKnora/internal/types"
@@ -199,7 +200,11 @@ func (s *knowledgeService) DeleteKnowledge(ctx context.Context, id string) error
 	if err != nil {
 		return err
 	}
-	return s.executeKnowledgeDelete(plan, true)
+	if err := s.executeKnowledgeDelete(plan, true); err != nil {
+		s.settleFailedDelete(ctx, plan, err)
+		return err
+	}
+	return nil
 }
 
 // cleanupWikiOnKnowledgeDelete handles wiki pages when a source document is deleted.
@@ -501,11 +506,92 @@ func shouldDequeueParseTasks(status string) bool {
 
 // DeleteKnowledgeList deletes a knowledge entry and all related resources
 func (s *knowledgeService) DeleteKnowledgeList(ctx context.Context, ids []string) error {
+	return s.deleteKnowledgeList(ctx, ids, true)
+}
+
+// maxDeleteErrorMessageBytes caps the failure reason stored on a knowledge row.
+// It matches the cap the dead-letter callback applies, so the same failure reads
+// the same however it is reported.
+const maxDeleteErrorMessageBytes = 1024
+
+// deleteKnowledgeList runs a batch delete.
+//
+// settleOnFailure controls who owns a failure. Synchronous callers (datasource
+// replacement, message history cleanup, temporary KB teardown) pass true and
+// get the failure recorded on the rows they already claimed. Queued deletes pass
+// false: asynq still has retries, and the dead-letter callback
+// (router.markKnowledgeListDeleteFailed) settles the rows with the real error
+// once those run out. Settling a queued delete early would abort its retry,
+// because the next attempt's claim would find a status that is no longer
+// deleting and fail with SkipRetry.
+func (s *knowledgeService) deleteKnowledgeList(
+	ctx context.Context,
+	ids []string,
+	settleOnFailure bool,
+) error {
 	plan, err := s.planKnowledgeDelete(ctx, ids)
 	if err != nil {
 		return err
 	}
-	return s.executeKnowledgeDelete(plan, false)
+	if err := s.executeKnowledgeDelete(plan, false); err != nil {
+		if settleOnFailure {
+			s.settleFailedDelete(ctx, plan, err)
+		}
+		return err
+	}
+	return nil
+}
+
+// settleFailedDelete records a failed delete on the rows it already claimed.
+//
+// A claimed row sits in the transient deleting state, which is invisible to
+// normal queries. Left alone it stays there until housekeeping rewrites it after
+// max(1h, DocumentProcessTimeout) + 10m with a generic "recovered by
+// housekeeping" message, so the user watches a document stuck mid-delete and
+// never learns the cause.
+//
+// Rows another delete already removed are skipped by the repository's
+// compare-and-set: they are no longer active and no longer deleting.
+func (s *knowledgeService) settleFailedDelete(
+	ctx context.Context,
+	plan *knowledgeDeletePlan,
+	cause error,
+) {
+	if plan == nil || cause == nil || inAsyncTaskContext(ctx) {
+		return
+	}
+	message := common.TruncateUTF8Bytes("delete failed: "+cause.Error(), maxDeleteErrorMessageBytes)
+	for _, knowledge := range plan.knowledge {
+		if knowledge == nil {
+			continue
+		}
+		updated, err := s.repo.UpdateActiveDeletingKnowledgeColumns(
+			plan.ctx,
+			knowledge.TenantID,
+			knowledge.KnowledgeBaseID,
+			knowledge.ID,
+			map[string]interface{}{
+				"parse_status":  types.ParseStatusFailed,
+				"error_message": message,
+			},
+		)
+		if err != nil {
+			logger.Warnf(ctx, "delete failure: failed to mark knowledge %s as failed: %v", knowledge.ID, err)
+			continue
+		}
+		if updated {
+			logger.Infof(ctx, "delete failure recorded on knowledge %s", knowledge.ID)
+		}
+	}
+}
+
+// inAsyncTaskContext reports whether ctx belongs to a queued task handler.
+//
+// asynq stamps the task ID onto the handler context and nowhere else, so an
+// empty value means the call came straight from a request or a startup path.
+func inAsyncTaskContext(ctx context.Context) bool {
+	taskID, ok := asynq.GetTaskID(ctx)
+	return ok && taskID != ""
 }
 
 func (s *knowledgeService) executeKnowledgeDelete(plan *knowledgeDeletePlan, single bool) error {
@@ -987,7 +1073,9 @@ func (s *knowledgeService) ProcessKnowledgeListDelete(ctx context.Context, t *as
 		bindings[id] = kbID
 	}
 	ctx = withKnowledgeCleanup(ctx, payload.TenantID, bindings)
-	if err := s.DeleteKnowledgeList(ctx, ids); err != nil {
+	// asynq owns this failure: it retries, and the dead-letter callback settles
+	// the rows with the real error once retries run out.
+	if err := s.deleteKnowledgeList(ctx, ids, false); err != nil {
 		var appErr *apperrors.AppError
 		if errors.As(err, &appErr) && (appErr.HTTPCode == 403 || appErr.HTTPCode == 400 || appErr.HTTPCode == 409) {
 			return fmt.Errorf("invalid delete task scope: %v: %w", err, asynq.SkipRetry)
