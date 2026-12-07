@@ -41,7 +41,14 @@ class MHTMLCharsetTests(unittest.TestCase):
                 document = MHTMLParser().parse(archive_html(html.encode(encoding)))
                 self.assertEqual("中文内容", document.content)
 
-    def test_explicit_mime_charset_keeps_precedence(self):
+    def test_bom_overrides_conflicting_mime_charset(self):
+        html = "<html><body><p>Café 中文</p></body></html>"
+        for encoding in ("utf-8-sig", "utf-16"):
+            with self.subTest(encoding=encoding):
+                archive = archive_html(html.encode(encoding), charset="windows-1252")
+                self.assertEqual("Café 中文", MHTMLParser().parse(archive).content)
+
+    def test_mime_charset_takes_precedence_over_meta_without_bom(self):
         html = '<html><head><meta charset="utf-8"></head><body><p>Café</p></body></html>'
         document = MHTMLParser().parse(archive_html(html.encode("windows-1252"), "windows-1252"))
         self.assertEqual("Café", document.content)
