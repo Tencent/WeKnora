@@ -46,6 +46,10 @@ func (r documentKBRepo) GetKnowledgeBaseByID(ctx context.Context, id string) (*t
 type documentKnowledgeSpy struct {
 	interfaces.KnowledgeRepository
 	writes int
+	// beforeReporting runs inside DeleteKnowledgeListReporting, right before the
+	// rows are soft-deleted: it stands in for a concurrent delete that wins the
+	// same document between our claim and our terminal write.
+	beforeReporting func()
 }
 
 func (r *documentKnowledgeSpy) UpdateKnowledge(ctx context.Context, k *types.Knowledge) error {
@@ -61,6 +65,16 @@ func (r *documentKnowledgeSpy) SetKnowledgeTags(ctx context.Context, id string, 
 func (r *documentKnowledgeSpy) DeleteKnowledgeList(ctx context.Context, tenant uint64, ids []string) error {
 	r.writes++
 	return r.KnowledgeRepository.DeleteKnowledgeList(ctx, tenant, ids)
+}
+
+func (r *documentKnowledgeSpy) DeleteKnowledgeListReporting(
+	ctx context.Context, tenant uint64, ids []string,
+) ([]string, error) {
+	r.writes++
+	if r.beforeReporting != nil {
+		r.beforeReporting()
+	}
+	return r.KnowledgeRepository.DeleteKnowledgeListReporting(ctx, tenant, ids)
 }
 
 type documentChunkSpy struct {
@@ -624,7 +638,14 @@ func TestDeleteCheckpointRejectsChangedOrDeletedDocument(t *testing.T) {
 			} else {
 				require.NoError(t, f.db.Where("id = ?", "doc").Delete(&types.Knowledge{}).Error)
 			}
-			require.Error(t, f.svc.executeKnowledgeDelete(plan, true))
+			if action == "moved" {
+				require.Error(t, f.svc.executeKnowledgeDelete(plan, true))
+			} else {
+				// Deleting is idempotent (AC4): a row that a concurrent delete
+				// already removed reports success and produces no side effects.
+				// It is a success, not a suppressed error.
+				require.NoError(t, f.svc.executeKnowledgeDelete(plan, true))
+			}
 			require.Zero(t, f.graph.calls)
 			require.Zero(t, f.chunkRepo.writes)
 			require.Empty(t, f.files.deleted)
@@ -638,6 +659,44 @@ func TestDeleteCheckpointRejectsChangedOrDeletedDocument(t *testing.T) {
 			}
 		})
 	}
+}
+
+// TestConcurrentDeleteDoesNotDoubleChargeStorage pins the storage arbitration:
+// when another delete removes the document between our claim and our terminal
+// soft delete, this flow owns nothing and must not deduct storage again. The
+// second subtest is the control: the same code path does charge when it is the
+// delete that actually removes the row, so the empty assertion above cannot pass
+// vacuously.
+func TestConcurrentDeleteDoesNotDoubleChargeStorage(t *testing.T) {
+	t.Run("loses the row", func(t *testing.T) {
+		f := newDocumentWriteFixture(t)
+		plan, err := f.svc.planKnowledgeDelete(f.ctx, []string{"doc"})
+		require.NoError(t, err)
+
+		// A concurrent delete claims the row first, so our claim snapshot is stale.
+		require.NoError(t, f.db.Model(&types.Knowledge{}).Where("id = ?", "doc").
+			Update("parse_status", types.ParseStatusDeleting).Error)
+		// It also finishes the soft delete before our terminal write runs.
+		f.repo.beforeReporting = func() {
+			require.NoError(t, f.db.Where("id = ?", "doc").Delete(&types.Knowledge{}).Error)
+		}
+
+		require.NoError(t, f.svc.executeKnowledgeDelete(plan, true))
+		require.Empty(t, f.tenants.adjustments,
+			"a delete that lost the row to a concurrent delete must not deduct storage")
+		_, err = f.repo.GetKnowledgeByID(f.ctx, 7, "doc")
+		require.Error(t, err)
+	})
+
+	t.Run("owns the row", func(t *testing.T) {
+		f := newDocumentWriteFixture(t)
+		plan, err := f.svc.planKnowledgeDelete(f.ctx, []string{"doc"})
+		require.NoError(t, err)
+
+		require.NoError(t, f.svc.executeKnowledgeDelete(plan, true))
+		require.Equal(t, []int64{-5}, f.tenants.adjustments,
+			"the delete that removes the row deducts its storage exactly once")
+	})
 }
 
 func TestDocumentWritesRejectMoveInProgress(t *testing.T) {

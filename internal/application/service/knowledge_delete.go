@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"strings"
 
+	apprepo "github.com/Tencent/WeKnora/internal/application/repository"
 	"github.com/Tencent/WeKnora/internal/application/service/retriever"
 	apperrors "github.com/Tencent/WeKnora/internal/errors"
 	"github.com/Tencent/WeKnora/internal/logger"
@@ -487,6 +488,17 @@ func buildKnowledgeVectorDeleteGroups(
 	return groups
 }
 
+// deleteClaimMessage is recorded while a row is claimed for deletion so a
+// stranded 'deleting' row explains itself if the delete fails midway.
+const deleteClaimMessage = "deleting"
+
+// shouldDequeueParseTasks reports whether a delete claim needs to sweep queued
+// parse tasks: every in-flight parse status owns queued work, including the
+// finalizing fan-out window where most subtasks are enqueued.
+func shouldDequeueParseTasks(status string) bool {
+	return isInFlightParseStatus(status)
+}
+
 // DeleteKnowledgeList deletes a knowledge entry and all related resources
 func (s *knowledgeService) DeleteKnowledgeList(ctx context.Context, ids []string) error {
 	plan, err := s.planKnowledgeDelete(ctx, ids)
@@ -505,23 +517,70 @@ func (s *knowledgeService) executeKnowledgeDelete(plan *knowledgeDeletePlan, sin
 	tenantInfo, _ := types.TenantInfoFromContext(ctx)
 
 	// Mark all as deleting first to prevent async task conflicts.
+	// The claim is a compare-and-set on the snapshot taken while planning: a
+	// snapshot that went stale (a finishing enrich subtask rewrote updated_at,
+	// or a concurrent delete already claimed the row) must not overwrite
+	// whatever the row has become, so it is re-read once and classified.
 	// Remember which entries still had queued / in-flight downstream tasks
-	// so we can dequeue them in one pass after marking.
+	// so we can dequeue them in one pass after a successful claim.
 	var inFlightIDs []string
+	remaining := make(map[string]struct{}, len(knowledgeList))
 	for _, knowledge := range knowledgeList {
 		prev := knowledge.ParseStatus
 		before := *knowledge
-		knowledge.ParseStatus = types.ParseStatusDeleting
 		if !plan.rowsDeleted {
-			if err := s.repo.UpdateKnowledgeForTransfer(ctx, &before, knowledge); err != nil {
+			claimed, err := s.repo.MarkKnowledgeDeleting(ctx, &before, deleteClaimMessage)
+			if err != nil {
 				logger.GetLogger(ctx).WithField("error", err).WithField("knowledge_id", knowledge.ID).
-					Errorf("DeleteKnowledgeList failed to mark as deleting")
+					Errorf("DeleteKnowledgeList failed to claim knowledge for deletion")
 				return err
 			}
+			if !claimed {
+				// Stale snapshot: re-read once and classify the current row.
+				current, rerr := s.repo.GetKnowledgeByIDOnly(ctx, before.ID)
+				switch {
+				case errors.Is(rerr, apprepo.ErrKnowledgeNotFound) || (rerr == nil && current == nil):
+					// Already gone: idempotent success. The row is dropped from
+					// the plan so nothing below touches a document that another
+					// delete already removed.
+					logger.Infof(ctx, "knowledge %s already deleted, skipping", before.ID)
+					continue
+				case rerr != nil:
+					return fmt.Errorf("reread knowledge %s for delete claim: %w", before.ID, rerr)
+				case current.KnowledgeBaseID != before.KnowledgeBaseID:
+					return fmt.Errorf("knowledge %s moved to another knowledge base: %w",
+						before.ID, asynq.SkipRetry)
+				case current.ParseStatus != types.ParseStatusDeleting:
+					return fmt.Errorf("knowledge %s changed to %s while claiming for deletion: %w",
+						before.ID, current.ParseStatus, asynq.SkipRetry)
+				}
+				// Already deleting: another delete owns the row, treat as claimed.
+			}
 		}
-		if prev == types.ParseStatusPending || prev == types.ParseStatusProcessing {
+		knowledge.ParseStatus = types.ParseStatusDeleting
+		remaining[knowledge.ID] = struct{}{}
+		if shouldDequeueParseTasks(prev) {
 			inFlightIDs = append(inFlightIDs, knowledge.ID)
 		}
+	}
+	if len(remaining) == 0 {
+		logger.Infof(ctx, "All %d knowledge entries were already deleted", len(plan.ids))
+		return nil
+	}
+	if len(remaining) != len(knowledgeList) {
+		keptIDs := make([]string, 0, len(remaining))
+		for _, id := range ids {
+			if _, ok := remaining[id]; ok {
+				keptIDs = append(keptIDs, id)
+			}
+		}
+		keptKnowledge := make([]*types.Knowledge, 0, len(remaining))
+		for _, knowledge := range knowledgeList {
+			if _, ok := remaining[knowledge.ID]; ok {
+				keptKnowledge = append(keptKnowledge, knowledge)
+			}
+		}
+		ids, knowledgeList = keptIDs, keptKnowledge
 	}
 	logger.Infof(ctx, "Marked %d knowledge entries as deleting", len(knowledgeList))
 
@@ -533,7 +592,14 @@ func (s *knowledgeService) executeKnowledgeDelete(plan *knowledgeDeletePlan, sin
 		s.dequeueKnowledgeTasks(ctx, kid)
 	}
 
-	chunkImageInfos := plan.imageInfo
+	// Image claims belong to rows that survived the claim; a row another delete
+	// already removed must not have its images released here.
+	chunkImageInfos := make([]interfaces.ChunkImageInfo, 0, len(plan.imageInfo))
+	for _, ci := range plan.imageInfo {
+		if _, ok := remaining[ci.KnowledgeID]; ok {
+			chunkImageInfos = append(chunkImageInfos, ci)
+		}
+	}
 	knowledgeToKB := make(map[string]string)
 	for _, k := range knowledgeList {
 		knowledgeToKB[k.ID] = k.KnowledgeBaseID
@@ -641,10 +707,30 @@ func (s *knowledgeService) executeKnowledgeDelete(plan *knowledgeDeletePlan, sin
 	// gone avoids "file missing but row present" zombies that break reparse /
 	// re-delete when an earlier cleanup step failed (issue #2192). A failure below
 	// only orphans storage.
+	//
+	// The soft delete also arbitrates the side effects below: it is the only
+	// point where two concurrent deletes of the same document are ordered, so a
+	// delete that arrives second must learn it owns none of these rows instead of
+	// deducting storage and writing an audit record a second time.
+	ownedIDs := ids
 	if !plan.rowsDeleted {
-		if err := s.repo.DeleteKnowledgeList(ctx, tenantInfo.ID, ids); err != nil {
+		reported, err := s.repo.DeleteKnowledgeListReporting(ctx, tenantInfo.ID, ids)
+		if err != nil {
 			return err
 		}
+		ownedIDs = reported
+	}
+	owned := make(map[string]struct{}, len(ownedIDs))
+	for _, id := range ownedIDs {
+		owned[id] = struct{}{}
+	}
+	if len(owned) == 0 {
+		logger.Infof(ctx, "DeleteKnowledge: all %d rows were already removed by a concurrent delete", len(ids))
+		return nil
+	}
+	if len(owned) != len(ids) {
+		logger.Warnf(ctx, "DeleteKnowledge: %d of %d rows were already removed by a concurrent delete",
+			len(ids)-len(owned), len(ids))
 	}
 
 	kbPathResolvers := make(map[string]func(string) interfaces.FileService, len(knowledgeBases))
@@ -657,6 +743,11 @@ func (s *knowledgeService) executeKnowledgeDelete(plan *knowledgeDeletePlan, sin
 	sourcePathKB := make(map[string]string)
 	var sourcePaths []string
 	for _, knowledge := range knowledgeList {
+		// Storage is deducted only for rows this call removed; a concurrent
+		// delete that already accounted for them must not be counted twice.
+		if _, ok := owned[knowledge.ID]; !ok {
+			continue
+		}
 		storageAdjust -= knowledge.StorageSize
 		p := strings.TrimSpace(knowledge.FilePath)
 		if p == "" {
@@ -707,6 +798,11 @@ func (s *knowledgeService) executeKnowledgeDelete(plan *knowledgeDeletePlan, sin
 	byKB := make(map[string][]*types.Knowledge)
 	for i := range knowledgeList {
 		knowledge := knowledgeList[i]
+		// Audit only the rows this call removed: a concurrent delete already
+		// recorded them, and a second entry would misreport the operation.
+		if _, ok := owned[knowledge.ID]; !ok {
+			continue
+		}
 		byKB[knowledge.KnowledgeBaseID] = append(byKB[knowledge.KnowledgeBaseID], knowledge)
 	}
 	for kbID, knowledges := range byKB {

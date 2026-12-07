@@ -271,10 +271,23 @@ type KnowledgeRepository interface {
 	// and its storage delta in one transaction, without inserting missing rows.
 	UpdateKnowledgeForTransfer(ctx context.Context, before, after *types.Knowledge) error
 
+	// MarkKnowledgeDeleting claims a knowledge row for deletion by moving it to
+	// parse_status = 'deleting' under a compare-and-set on the caller's snapshot.
+	// Identity columns (tenant_id, knowledge_base_id) and the current parse_status
+	// must still match; updated_at is deliberately not compared because every
+	// finishing subtask rewrites it during the enrichment fan-out.
+	// A false result means the snapshot is stale and the caller must re-read.
+	MarkKnowledgeDeleting(ctx context.Context, before *types.Knowledge, errMsg string) (bool, error)
+
 	// UpdateKnowledgeBatch updates knowledge items in batch
 	UpdateKnowledgeBatch(ctx context.Context, knowledgeList []*types.Knowledge) error
 	DeleteKnowledge(ctx context.Context, tenantID uint64, id string) error
 	DeleteKnowledgeList(ctx context.Context, tenantID uint64, ids []string) error
+	// DeleteKnowledgeListReporting is DeleteKnowledgeList for callers that must
+	// arbitrate their side effects. It soft-deletes the rows that are still live
+	// and returns only the IDs this call actually removed, so a concurrent delete
+	// of the same document learns that it owns none of them.
+	DeleteKnowledgeListReporting(ctx context.Context, tenantID uint64, ids []string) ([]string, error)
 	GetKnowledgeBatch(ctx context.Context, tenantID uint64, ids []string) ([]*types.Knowledge, error)
 	// GetKnowledgeBatchByIDOnly returns knowledge by IDs without tenant filter
 	// (for shared-KB resolution; callers check permissions on every row).

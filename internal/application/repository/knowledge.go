@@ -389,6 +389,54 @@ func (r *knowledgeRepository) DeleteKnowledgeList(ctx context.Context, tenantID 
 	return r.db.WithContext(ctx).Where("tenant_id = ? AND id in ?", tenantID, ids).Delete(&types.Knowledge{}).Error
 }
 
+// DeleteKnowledgeListReporting soft-deletes every row that is still live and
+// reports which IDs this call removed. The terminal soft delete is the only
+// place where two concurrent deletes of the same document can be ordered, so
+// callers use this result to decide whether they own the side effects (storage
+// accounting, audit records) that follow.
+//
+// The soft-delete scope already excludes rows another delete removed, so the
+// common case writes every requested row in one statement and needs no second
+// query. Only when the affected count says another delete won some of them does
+// the stamp decide which rows this call really removed.
+func (r *knowledgeRepository) DeleteKnowledgeListReporting(
+	ctx context.Context, tenantID uint64, ids []string,
+) ([]string, error) {
+	if len(ids) == 0 {
+		return nil, nil
+	}
+	var live []string
+	if err := r.db.WithContext(ctx).Model(&types.Knowledge{}).
+		Where("tenant_id = ? AND id in ?", tenantID, ids).
+		Pluck("id", &live).Error; err != nil {
+		return nil, err
+	}
+	if len(live) == 0 {
+		return nil, nil
+	}
+	// deleted_at doubles as the ownership mark: one statement stamps the same
+	// timestamp on every row it removes, so a row a concurrent delete removed
+	// between the read above and this write never carries the stamp and cannot be
+	// mistaken for ours.
+	stamp := time.Now()
+	res := r.db.WithContext(ctx).Model(&types.Knowledge{}).
+		Where("tenant_id = ? AND id in ?", tenantID, live).
+		Update("deleted_at", stamp)
+	if res.Error != nil {
+		return nil, res.Error
+	}
+	if int(res.RowsAffected) == len(live) {
+		return live, nil
+	}
+	var owned []string
+	if err := r.db.WithContext(ctx).Unscoped().Model(&types.Knowledge{}).
+		Where("tenant_id = ? AND id in ? AND deleted_at = ?", tenantID, live, stamp).
+		Pluck("id", &owned).Error; err != nil {
+		return nil, err
+	}
+	return owned, nil
+}
+
 // GetKnowledgeBatch gets knowledge in batch
 func (r *knowledgeRepository) GetKnowledgeBatch(
 	ctx context.Context, tenantID uint64, ids []string,
@@ -768,6 +816,30 @@ func finalizeSubtask(db *gorm.DB, id string) (bool, error) {
 	}
 	promoted := promoteRes.RowsAffected > 0
 	return promoted, nil
+}
+
+// MarkKnowledgeDeleting moves a row to 'deleting' when the caller's snapshot
+// still matches. Rows already in 'deleting' are intentionally claimable again:
+// such a row is a delete that failed midway, and refusing it would leave the
+// user with a fake success until housekeeping rewrites it to 'failed'.
+func (r *knowledgeRepository) MarkKnowledgeDeleting(
+	ctx context.Context, before *types.Knowledge, errMsg string,
+) (bool, error) {
+	if before == nil || before.ID == "" {
+		return false, nil
+	}
+	res := r.db.WithContext(ctx).Model(&types.Knowledge{}).
+		Where("id = ? AND tenant_id = ? AND knowledge_base_id = ? AND parse_status = ?",
+			before.ID, before.TenantID, before.KnowledgeBaseID, before.ParseStatus).
+		Updates(map[string]interface{}{
+			"parse_status":  types.ParseStatusDeleting,
+			"error_message": errMsg,
+			"updated_at":    time.Now(),
+		})
+	if res.Error != nil {
+		return false, res.Error
+	}
+	return res.RowsAffected > 0, nil
 }
 
 // SetFinalizing atomically transitions a row from 'processing' to
