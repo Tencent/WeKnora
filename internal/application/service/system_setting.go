@@ -307,6 +307,18 @@ var registry = map[string]settingSpec{
 			"Wiki 生成以合成大模型调用为主，独立并发预算可避免上传高峰期被解析任务饿死，" +
 			"同时不会因 Wiki 洪峰拖慢用户面解析。修改后需重启服务进程方可生效。",
 	},
+	// asynq.default_max_retry is read on every enqueue by the defaulting
+	// wrappers (router.retryDefaultingEnqueuer and SyncTaskExecutor), so an
+	// edit applies without a restart. 0 is legal here — unlike the pool
+	// concurrency keys, which require >= 1 in validateRegistryEntry.
+	"asynq.default_max_retry": {
+		Type:     "int",
+		EnvName:  "WEKNORA_TASK_DEFAULT_MAX_RETRY",
+		Default:  int64(types.DefaultTaskMaxRetry),
+		Category: "worker",
+		Description: "未显式指定重试次数的任务使用的默认重试次数（优先级：本设置 > 环境变量 > 25）。" +
+			"设为 0 表示不重试：任务首次失败即归档进死信，关联知识被置为失败。修改后立即生效，无需重启。",
+	},
 	// model.max_concurrency is the DEFAULT per-model cap on concurrent
 	// background (ingestion/enrichment) LLM/embedding/VLM calls, keyed by
 	// model ID and shared across replicas. Read at every gated call via the

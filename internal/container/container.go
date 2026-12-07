@@ -520,7 +520,11 @@ func BuildContainer(container *dig.Container) *dig.Container {
 	logger.Debugf(ctx, "[Container] Registering task enqueuer...")
 	redisAvailable := os.Getenv("REDIS_ADDR") != ""
 	if redisAvailable {
-		must(container.Provide(router.NewAsyncqClient, dig.As(new(interfaces.TaskEnqueuer))))
+		must(container.Provide(router.NewAsyncqClient))
+		// Business code gets the defaulting wrapper rather than the raw client:
+		// asynq's 25 retries is a compile-time constant, so a deployment-level
+		// default can only be injected at enqueue time.
+		must(container.Provide(router.NewRetryDefaultingEnqueuer))
 		// Dedicated pools guarantee capacity for each stage. The shared pool
 		// additionally subscribes to core/enrichment queues to provide elastic
 		// borrowing while post-process and maintenance remain hard-isolated.
@@ -540,8 +544,17 @@ func BuildContainer(container *dig.Container) *dig.Container {
 		must(container.Invoke(registerModelConcurrencyLimiter))
 	} else {
 		syncExec := router.NewSyncTaskExecutor()
-		must(container.Provide(func() interfaces.TaskEnqueuer { return syncExec }))
-		must(container.Provide(func() *router.SyncTaskExecutor { return syncExec }))
+		// The resolver is installed on the executor itself, so both the
+		// TaskEnqueuer view and the *SyncTaskExecutor view read the same
+		// defaulting source as the Redis path: Lite retry counts, and the retry
+		// metadata handlers see, match standard mode.
+		must(container.Provide(func(svc interfaces.SystemSettingService) *router.SyncTaskExecutor {
+			syncExec.WithMaxRetryResolver(func(context.Context) int {
+				return router.ResolveDefaultTaskMaxRetry(svc)
+			})
+			return syncExec
+		}))
+		must(container.Provide(func(exec *router.SyncTaskExecutor) interfaces.TaskEnqueuer { return exec }))
 		// Lite mode: no Redis means no asynq inspector. SyncTaskExecutor
 		// dispatches inline goroutines that the checkpoint-based abort
 		// already handles.

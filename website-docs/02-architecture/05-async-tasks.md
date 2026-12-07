@@ -208,6 +208,29 @@ func asynqRetryDelayFunc(n int, e error, t *asynq.Task) time.Duration {
 
 原因：孤儿锁 TTL ≤ 60s，固定 15s 重试几乎必然成功；指数退避反而会让崩溃重启后的 KB 卡 7–10 分钟。
 
+### 默认重试次数（可配置） {#_4-5-默认重试次数}
+
+重试**次数**（不是退避间隔）的默认值是部署级配置，只作用于**未显式指定** `MaxRetry` 的任务：
+
+| 来源 | 键 | 说明 |
+|---|---|---|
+| 系统设置 | `asynq.default_max_retry` | 运行时可改，立即生效，无需重启 |
+| 环境变量 | `WEKNORA_TASK_DEFAULT_MAX_RETRY` | 部署期配置 |
+| 内置默认 | `25` | 与 asynq 自身默认一致 |
+
+优先级为「系统设置 > 环境变量 > 25」。合法值 `>= 0`；负值、非数字、空串回落 25。
+
+**显式优先**：任务无论在 `asynq.NewTask(...)` 还是 `Enqueue(...)` 里带了 `asynq.MaxRetry(n)`，就严格按调用方的值执行，默认值不参与合并。注入点有两处，行为一致：
+
+- 标准模式：`internal/router/retry_default.go` 的 `retryDefaultingEnqueuer` 包住 `*asynq.Client`；
+- Lite 模式：`SyncTaskExecutor.WithMaxRetryResolver` 把解析结果交给 `resolveSyncTaskOptions`。
+
+判定「调用方是否已显式指定」需要读 asynq 未导出字段里的任务级选项（反射，先例见 `sync_task.go` 的 `asynqTaskOptions`）。**读不到时按「已指定」处理（fail-open）**：asynq 升级若改了字段名，宁可保留 asynq 的 25，也不能把所有显式值改写成本次配置。
+
+**`0` 的真实语义**：任务只执行一次，首次失败即归档进死信——`asynqdl` 写一行 `task_dead_letters`，`OnDeadLetter` 回调把关联知识置为 `failed`（见[失败重试与死信处理](#_7-失败重试与死信处理)）。它不只是"不重试"，而是"没有任何自动重试兜底"，设 0 前需确认该失败可接受。
+
+配置在每次入队时实时读取，因此修改系统设置对本进程的后续任务立即生效。
+
 ## 任务生命周期状态机 {#_5-任务生命周期状态机}
 
 asynq 侧的运行时状态（`internal/router/task_inspector.go` 中 `runtimeTaskState` 映射为 `types.RuntimeTaskState`）：`pending`、`active`、`scheduled`、`retry`、`archived`、`completed`。业务侧知识行的 `parse_status`（`internal/types/knowledge.go`）：`pending` → `processing` → `finalizing` → `completed`，以及 `failed` / `deleting` / `cancelled`。

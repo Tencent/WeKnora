@@ -8,6 +8,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/Tencent/WeKnora/internal/types"
 	"github.com/hibiken/asynq"
 	"github.com/stretchr/testify/require"
 )
@@ -27,7 +28,7 @@ func TestAsynqTaskOptionsReadsNewTaskOptions(t *testing.T) {
 
 func TestResolveSyncTaskOptions(t *testing.T) {
 	t.Run("defaults", func(t *testing.T) {
-		got := resolveSyncTaskOptions(asynq.NewTask("test:defaults", nil), nil)
+		got := resolveSyncTaskOptions(asynq.NewTask("test:defaults", nil), nil, types.DefaultTaskMaxRetry)
 		require.Equal(t, 25, got.maxRetry)
 		require.Zero(t, got.timeout)
 		require.True(t, got.deadline.IsZero())
@@ -38,7 +39,7 @@ func TestResolveSyncTaskOptions(t *testing.T) {
 		deadline := time.Now().Add(time.Hour)
 		task := asynq.NewTask("test:newtask", nil,
 			asynq.MaxRetry(2), asynq.Timeout(90*time.Second), asynq.Deadline(deadline), asynq.ProcessIn(time.Second))
-		got := resolveSyncTaskOptions(task, nil)
+		got := resolveSyncTaskOptions(task, nil, types.DefaultTaskMaxRetry)
 		require.Equal(t, 2, got.maxRetry)
 		require.Equal(t, 90*time.Second, got.timeout)
 		require.True(t, got.deadline.Equal(deadline))
@@ -47,29 +48,36 @@ func TestResolveSyncTaskOptions(t *testing.T) {
 
 	t.Run("Enqueue options override NewTask", func(t *testing.T) {
 		task := asynq.NewTask("test:override", nil, asynq.MaxRetry(5), asynq.Timeout(time.Minute))
-		got := resolveSyncTaskOptions(task, []asynq.Option{asynq.MaxRetry(1), asynq.Timeout(time.Hour)})
+		got := resolveSyncTaskOptions(task, []asynq.Option{asynq.MaxRetry(1), asynq.Timeout(time.Hour)}, types.DefaultTaskMaxRetry)
 		require.Equal(t, 1, got.maxRetry)
 		require.Equal(t, time.Hour, got.timeout)
 	})
 
 	t.Run("explicit zero and negative MaxRetry", func(t *testing.T) {
-		require.Equal(t, 0, resolveSyncTaskOptions(asynq.NewTask("t", nil, asynq.MaxRetry(0)), nil).maxRetry)
-		negative := resolveSyncTaskOptions(asynq.NewTask("t", nil), []asynq.Option{asynq.MaxRetry(-3)})
+		require.Equal(t, 0, resolveSyncTaskOptions(asynq.NewTask("t", nil, asynq.MaxRetry(0)), nil, types.DefaultTaskMaxRetry).maxRetry)
+		negative := resolveSyncTaskOptions(asynq.NewTask("t", nil), []asynq.Option{asynq.MaxRetry(-3)}, types.DefaultTaskMaxRetry)
 		require.Equal(t, 0, negative.maxRetry)
 	})
 
 	t.Run("ProcessAt converts to a delay", func(t *testing.T) {
 		at := asynq.ProcessAt(time.Now().Add(time.Hour))
-		got := resolveSyncTaskOptions(asynq.NewTask("t", nil), []asynq.Option{at})
+		got := resolveSyncTaskOptions(asynq.NewTask("t", nil), []asynq.Option{at}, types.DefaultTaskMaxRetry)
 		require.Greater(t, got.delay, 59*time.Minute)
 		require.LessOrEqual(t, got.delay, time.Hour)
 	})
 
 	t.Run("does not mutate NewTask options", func(t *testing.T) {
 		task := asynq.NewTask("t", nil, asynq.MaxRetry(4))
-		_ = resolveSyncTaskOptions(task, []asynq.Option{asynq.MaxRetry(1)})
+		_ = resolveSyncTaskOptions(task, []asynq.Option{asynq.MaxRetry(1)}, types.DefaultTaskMaxRetry)
 		require.Len(t, asynqTaskOptions(task), 1)
-		require.Equal(t, 4, resolveSyncTaskOptions(task, nil).maxRetry)
+		require.Equal(t, 4, resolveSyncTaskOptions(task, nil, types.DefaultTaskMaxRetry).maxRetry)
+	})
+
+	t.Run("resolved default applies only when unset", func(t *testing.T) {
+		require.Equal(t, 0, resolveSyncTaskOptions(asynq.NewTask("t", nil), nil, 0).maxRetry)
+		require.Equal(t, 7, resolveSyncTaskOptions(asynq.NewTask("t", nil), nil, 7).maxRetry)
+		require.Equal(t, 3, resolveSyncTaskOptions(asynq.NewTask("t", nil, asynq.MaxRetry(3)), nil, 7).maxRetry)
+		require.Equal(t, 0, resolveSyncTaskOptions(asynq.NewTask("t", nil, asynq.MaxRetry(0)), nil, 7).maxRetry)
 	})
 }
 

@@ -29,6 +29,11 @@ type SyncTaskExecutor struct {
 	// task exhausts its retries, so a document whose task gave up is marked
 	// failed instead of spinning until the housekeeping sweep.
 	onFinalFailure func(context.Context, *asynq.Task, error)
+	// resolveMaxRetry supplies the deployment-level default retry count for
+	// tasks that carry no MaxRetry of their own. Nil means the asynq default;
+	// the resolver is consulted per Enqueue so a runtime setting change takes
+	// effect without a restart.
+	resolveMaxRetry func(context.Context) int
 }
 
 func NewSyncTaskExecutor() *SyncTaskExecutor {
@@ -52,6 +57,15 @@ func (e *SyncTaskExecutor) SetFinalFailureHook(fn func(context.Context, *asynq.T
 	e.onFinalFailure = fn
 }
 
+// WithMaxRetryResolver installs the source of the deployment-level default
+// retry count, mirroring the retryDefaultingEnqueuer used with Redis so Lite
+// and standard mode agree on how many times an unspecified task runs.
+func (e *SyncTaskExecutor) WithMaxRetryResolver(fn func(context.Context) int) {
+	e.mu.Lock()
+	defer e.mu.Unlock()
+	e.resolveMaxRetry = fn
+}
+
 // syncTaskOptions is the subset of asynq options the executor honours.
 type syncTaskOptions struct {
 	taskID   string
@@ -64,12 +78,14 @@ type syncTaskOptions struct {
 
 // resolveSyncTaskOptions merges the options given to asynq.NewTask with the
 // ones given to Enqueue, the latter winning, as asynq.Client does.
+// defaultMaxRetry is used only when neither source carries a MaxRetry; it is
+// passed in rather than read here so this stays a pure function.
 //
 // Unlike asynq, a task with neither Timeout nor Deadline gets no default
 // timeout: Lite has always run those unbounded (large imports on a laptop),
 // and the document pipeline sets its own timeouts explicitly.
-func resolveSyncTaskOptions(task *asynq.Task, opts []asynq.Option) syncTaskOptions {
-	resolved := syncTaskOptions{maxRetry: 25, queue: "default"} // asynq default
+func resolveSyncTaskOptions(task *asynq.Task, opts []asynq.Option, defaultMaxRetry int) syncTaskOptions {
+	resolved := syncTaskOptions{maxRetry: defaultMaxRetry, queue: "default"}
 	all := append(append([]asynq.Option{}, asynqTaskOptions(task)...), opts...)
 	for _, opt := range all {
 		switch opt.Type() {
@@ -112,14 +128,23 @@ func resolveSyncTaskOptions(task *asynq.Task, opts []asynq.Option) syncTaskOptio
 // callers put MaxRetry / Timeout on NewTask. TestAsynqTaskOptionsReadsNewTaskOptions
 // breaks if an asynq upgrade renames the field.
 func asynqTaskOptions(task *asynq.Task) []asynq.Option {
+	opts, _ := readAsynqTaskOptions(task)
+	return opts
+}
+
+// readAsynqTaskOptions returns the options attached to task and whether the
+// field could be read at all. Callers that must tell "no options" from "cannot
+// read the options" need the boolean: the retry defaulting refuses to inject
+// when the options are unreadable. A nil task counts as unreadable.
+func readAsynqTaskOptions(task *asynq.Task) ([]asynq.Option, bool) {
 	if task == nil {
-		return nil
+		return nil, false
 	}
 	field := reflect.ValueOf(task).Elem().FieldByName("opts")
 	if !field.IsValid() || field.Type() != reflect.TypeOf([]asynq.Option(nil)) {
-		return nil
+		return nil, false
 	}
-	return *(*[]asynq.Option)(unsafe.Pointer(field.UnsafeAddr()))
+	return *(*[]asynq.Option)(unsafe.Pointer(field.UnsafeAddr())), true
 }
 
 // attemptContext bounds one attempt the way asynq does: by the task's
@@ -146,13 +171,20 @@ func (e *SyncTaskExecutor) Enqueue(task *asynq.Task, opts ...asynq.Option) (*asy
 	e.mu.RLock()
 	handler, ok := e.handlers[task.Type()]
 	onFinalFailure := e.onFinalFailure
+	resolveMaxRetry := e.resolveMaxRetry
 	e.mu.RUnlock()
 
 	if !ok {
 		return nil, fmt.Errorf("sync task executor: no handler registered for type %q", task.Type())
 	}
 
-	options := resolveSyncTaskOptions(task, opts)
+	defaultMaxRetry := types.DefaultTaskMaxRetry
+	if resolveMaxRetry != nil {
+		// The executor has no caller context to inherit; the resolver only
+		// reads a setting, so a background context is enough.
+		defaultMaxRetry = resolveMaxRetry(context.Background())
+	}
+	options := resolveSyncTaskOptions(task, opts, defaultMaxRetry)
 	maxRetry := options.maxRetry
 
 	taskID := uuid.New().String()

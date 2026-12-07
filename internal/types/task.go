@@ -184,6 +184,29 @@ func ResolveWorkerPoolConcurrency(read func(key, env string, fallback int) int) 
 	return allocation
 }
 
+// DefaultTaskMaxRetry is the fallback retry count for tasks that do not choose
+// one. It mirrors asynq's own built-in default, so an unconfigured deployment
+// keeps its previous behaviour.
+const DefaultTaskMaxRetry = 25
+
+// ResolveDefaultTaskMaxRetry resolves the deployment-level default retry count
+// for asynq tasks that do not carry an explicit MaxRetry.
+//
+// It deliberately does NOT reuse ResolveWorkerPoolConcurrency's positive
+// clamp: 0 is a legal retry count (run once, archive on the first failure),
+// while that clamp rewrites anything below 1 to the fallback and would turn a
+// deliberate "no retry" into 25 retries. Only negative values fall back here.
+func ResolveDefaultTaskMaxRetry(read func(key, env string, fallback int) int) int {
+	if read == nil {
+		return DefaultTaskMaxRetry
+	}
+	value := read("asynq.default_max_retry", "WEKNORA_TASK_DEFAULT_MAX_RETRY", DefaultTaskMaxRetry)
+	if value < 0 {
+		return DefaultTaskMaxRetry
+	}
+	return value
+}
+
 func (c WorkerPoolConcurrency) UpstreamTotal() int {
 	return c.Core + c.PostProcess + c.Enrichment + c.Maintenance + c.Shared
 }
