@@ -334,7 +334,8 @@ export default {
           enrichment_concurrency: '요약, 이미지, 그래프 및 질문 생성의 프로세스별 보장 동시성입니다. 공유 탄력 풀도 사용할 수 있습니다. 최소 1, 서비스 재시작이 필요합니다.',
           maintenance_concurrency: '동기화, 일괄 작업 및 정리의 프로세스별 동시성으로 사용자 파이프라인과 격리됩니다. 최소 1, 서비스 재시작이 필요합니다.',
           shared_concurrency: '핵심 파싱과 콘텐츠 보강이 적체에 따라 공유하는 프로세스별 탄력 동시성입니다. 최소 1, 서비스 재시작이 필요합니다.',
-          wiki_concurrency: '상위 작업과 분리된 전용 Wiki 워커 풀의 프로세스별 동시성입니다. 최소값은 1이며 적용하려면 서비스를 재시작해야 합니다.'
+          wiki_concurrency: '상위 작업과 분리된 전용 Wiki 워커 풀의 프로세스별 동시성입니다. 최소값은 1이며 적용하려면 서비스를 재시작해야 합니다.',
+          default_max_retry: '재시도 횟수를 직접 지정하지 않은 작업에 적용되는 기본 재시도 횟수입니다. 0 이상이 유효하며 비어 있거나 음수 또는 숫자가 아니면 25로 돌아갑니다. 0은 재시도하지 않음을 뜻하며 작업은 첫 실패 시 데드레터로 보관되고 관련 지식은 실패로 표시됩니다. asynq.MaxRetry(n)을 명시한 작업에는 영향을 주지 않습니다. 우선순위는 이 설정, WEKNORA_TASK_DEFAULT_MAX_RETRY, 25 순입니다. 큐에 넣을 때마다 읽으므로 변경 사항은 재시작 없이 적용됩니다.'
         },
         tenant: {
           max_owned_per_user: '슈퍼유저가 아닌 사용자가 셀프 서비스로 소유할 수 있는 최대 워크스페이스 수입니다. 워크스페이스 생성 시마다 읽으며 저장 즉시 적용됩니다. 0은 내장 기본값 10을 사용하고, 음수는 제한을 완전히 해제합니다(공개 배포에는 권장하지 않음).',
@@ -366,7 +367,8 @@ export default {
           enrichment_concurrency: '콘텐츠 보강 보장 동시성',
           maintenance_concurrency: '유지 관리 동시성',
           shared_concurrency: '공유 탄력 동시성',
-          wiki_concurrency: 'Wiki 워커 동시성'
+          wiki_concurrency: 'Wiki 워커 동시성',
+          default_max_retry: '기본 작업 재시도 횟수'
         },
         tenant: {
           max_owned_per_user: '사용자당 최대 워크스페이스 수',

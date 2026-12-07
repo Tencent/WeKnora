@@ -334,7 +334,8 @@ export default {
           enrichment_concurrency: '摘要、圖片、圖譜與問題生成的每實例保底併發，可額外借用共享彈性池；修改後需重啟。',
           maintenance_concurrency: '資料源同步、批處理和清理任務的每實例併發，與使用者面流水線硬隔離；修改後需重啟。',
           shared_concurrency: '核心解析與內容富化共同使用的每實例彈性併發，由有積壓的一側自動借用；修改後需重啟。',
-          wiki_concurrency: '每個服務實例的 Wiki 專用 Worker 併發數，與上遊任務池相互隔離。最小值為 1；修改後需重啟服務行程方可生效。'
+          wiki_concurrency: '每個服務實例的 Wiki 專用 Worker 併發數，與上遊任務池相互隔離。最小值為 1；修改後需重啟服務行程方可生效。',
+          default_max_retry: '未顯式指定重試次數的任務所使用的預設重試次數。合法值為 0 或正數；留空、負數或非數字回落到 25。0 表示不重試：任務首次失敗即歸檔進死信，關聯知識被置為失敗。顯式傳了 asynq.MaxRetry(n) 的任務不受影響。優先級：本設定 > WEKNORA_TASK_DEFAULT_MAX_RETRY > 25；每次入隊即時讀取，修改後無需重啟。'
         },
         tenant: {
           max_owned_per_user: '每個非超管使用者透過自助建立可擁有的最大空間數。每次建立空間時實時讀取，修改後立即生效。0 表示使用內建預設值 10；負數表示完全關閉限制（不建議在公開部署使用）。',
@@ -366,7 +367,8 @@ export default {
           enrichment_concurrency: '內容富化保底併發數',
           maintenance_concurrency: '維護與同步併發數',
           shared_concurrency: '共享彈性併發數',
-          wiki_concurrency: 'Wiki Worker 併發數'
+          wiki_concurrency: 'Wiki Worker 併發數',
+          default_max_retry: '預設任務重試次數'
         },
         tenant: {
           max_owned_per_user: '每使用者最大空間數',
