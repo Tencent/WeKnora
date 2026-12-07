@@ -30,6 +30,9 @@ func exactPersonalFileFormat(filename string) string {
 	}
 }
 
+// Decoder capability is not source admission. DOC/PPTX additionally require
+// an explicit knowledge ID in the existing deployment-owned recovery list;
+// automatic admission remains limited to DOCX and standalone XLSX.
 func exactPersonalFormatEnabled(format string) bool {
 	return format == "docx" || format == "xlsx" && repository.PersonalExactStandaloneXLSXEnabled() ||
 		(format == "doc" || format == "pptx") && os.Getenv("FEISHU_PERSONAL_EXACT_LEGACY_OFFICE") == "1"

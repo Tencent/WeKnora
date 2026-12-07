@@ -90,7 +90,8 @@ func TestPendingOfficeWPSExtensionsPreserveFacts(t *testing.T) {
 			p,
 			"xl/_rels/workbook.xml.rels",
 			"</Relationships>",
-			`<Relationship Id="wps" Type="`+standaloneWPSRelNS+`customStorage" Target="customStorage/customStorage.xml"/>`,
+			`<Relationship Id="wps" Type="`+standaloneWPSRelNS+
+				`customStorage" Target="customStorage/customStorage.xml"/>`,
 		)
 		appendStandaloneTestXML(
 			p,
@@ -152,11 +153,13 @@ func TestPendingOfficeLegacyAdmissionRequiresDeploymentGate(t *testing.T) {
 func TestPendingOfficeLegacyWorkbookPreservesAllSheetsAndPrintMetadata(t *testing.T) {
 	data := standaloneTestWorkbook(t, func(p map[string][]byte) {
 		printer := make([]byte, 220)
+		appendStandaloneTestXML(p, "xl/workbook.xml", "</workbook>", `<oleSize ref="A1:J100"/>`)
 		binary.LittleEndian.PutUint16(printer[68:70], 220)
 		p["xl/printerSettings/printerSettings1.bin"] = printer
 		p["xl/worksheets/_rels/sheet1.xml.rels"] = []byte(
 			`<Relationships xmlns="` + pendingOfficePackageRelNS + `">` +
-				`<Relationship Id="printer" Type="` + exactOfficeRelNS + `/printerSettings" Target="../printerSettings/` +
+				`<Relationship Id="printer" Type="` + exactOfficeRelNS +
+				`/printerSettings" Target="../printerSettings/` +
 				`printerSettings1.bin"/></Relationships>`,
 		)
 		appendStandaloneTestXML(
@@ -177,6 +180,7 @@ func TestPendingOfficeLegacyWorkbookPreservesAllSheetsAndPrintMetadata(t *testin
 	require.Contains(t, text.String(), "hidden value")
 	require.Contains(t, text.String(), "Empty")
 	require.Contains(t, text.String(), "Saved print configuration")
+	require.Contains(t, text.String(), "oleSize")
 	require.NotEmpty(t, w.NativeMarkdownSHA256)
 	for _, n := range []int{0, 71, 221, 65537} {
 		require.False(t, validExactPrinterSettings(make([]byte, n)))
@@ -192,6 +196,9 @@ func TestPendingOfficeWPSDeletedWorksheetRelationshipIsNotLiveContent(t *testing
 		appendStandaloneTestXML(p, "xl/_rels/workbook.xml.rels", "</Relationships>",
 			`<Relationship Id="deleted" Type="`+exactOfficeRelNS+
 				`/worksheet" Target="worksheets/deleted.xml"/>`)
+		appendStandaloneTestXML(p, "[Content_Types].xml", "</Types>",
+			`<Override PartName="/xl/worksheets/deleted.xml" ContentType="application/vnd.openxmlformats-`+
+				`officedocument.spreadsheetml.worksheet+xml"/>`)
 	})
 	w, err := parseExactStandaloneWorkbook(context.Background(), "wps.xlsx", data)
 	require.NoError(t, err)

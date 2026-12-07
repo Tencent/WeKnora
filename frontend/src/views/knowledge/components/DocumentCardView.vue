@@ -516,7 +516,7 @@ const handleAction = (action: 'download' | 'edit' | 'view-trace' | 'reparse' | '
         </div>
         <div v-else-if="isParseInFlight(item.parse_status)" class="card-analyze card-analyze-trace"
           :class="shownStall(item.stall_state, item.stalled_minutes, item.execution)">
-          <t-icon :name="shownStall(item.stall_state, item.stalled_minutes, item.execution) ? 'time' : 'loading'"
+          <t-icon :name="knowledgeExecutionLabel(item.execution) || shownStall(item.stall_state, item.stalled_minutes, item.execution) ? 'time' : 'loading'"
             class="card-analyze-loading"></t-icon>
           <span
             class="card-analyze-txt card-analyze-trace-link"

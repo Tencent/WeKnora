@@ -263,6 +263,9 @@ func exactLegacyWorkbookPackages(data []byte) (map[string][]byte, error) {
 	if len(objects) != len(packages) {
 		return nil, errPersonalExactDocument
 	}
+	if err := checkExactWorkbookExpansionBudget(packages); err != nil {
+		return nil, err
+	}
 	return packages, nil
 }
 

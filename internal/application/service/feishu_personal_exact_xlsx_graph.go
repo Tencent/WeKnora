@@ -342,7 +342,10 @@ func standaloneContentTypes(parts map[string][]byte) error {
 			defaults[ext] = kind
 		case "Override":
 			name := strings.ToLower(strings.TrimPrefix(row.Part, "/"))
-			if name == "" || path.Clean(name) != name || parts[name] == nil ||
+			unusedWorksheet := parts[name] == nil &&
+				kind == "application/vnd.openxmlformats-officedocument.spreadsheetml.worksheet+xml" &&
+				standaloneUnusedWorksheetTarget(parts, name)
+			if name == "" || path.Clean(name) != name || (parts[name] == nil && !unusedWorksheet) ||
 				overrides[name] != "" || row.Extension != "" {
 				return errExactWorkbookUnsupported
 			}

@@ -52,3 +52,17 @@ func standaloneUnusedWorksheetFacts(parts map[string][]byte) (string, error) {
 	}
 	return out.String(), nil
 }
+
+func standaloneUnusedWorksheetTarget(parts map[string][]byte, target string) bool {
+	rels, err := standaloneWorkbookRelations(parts, "xl/workbook.xml")
+	if err != nil {
+		return false
+	}
+	for _, rel := range rels {
+		if standaloneRelationshipTarget("xl/workbook.xml", rel) == target &&
+			standaloneUnusedWorksheetRelation(parts, rel) {
+			return true
+		}
+	}
+	return false
+}

@@ -162,7 +162,7 @@ func standaloneWorkbookFacts(
 	}
 	bookSchema := map[string]string{
 		standaloneMainNS: "workbook fileVersion workbookPr bookViews workbookView sheets sheet definedNames " +
-			"definedName calcPr extLst ext",
+			"definedName calcPr extLst ext oleSize",
 		"http://schemas.microsoft.com/office/spreadsheetml/2010/11/main":      "workbookPr",
 		"http://schemas.microsoft.com/office/spreadsheetml/2018/calcfeatures": "calcFeatures feature",
 	}
