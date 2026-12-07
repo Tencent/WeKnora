@@ -8,6 +8,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/richardlehane/mscfb"
 	"github.com/stretchr/testify/require"
 )
 
@@ -148,6 +149,23 @@ func TestPendingOfficeLegacyAdmissionRequiresDeploymentGate(t *testing.T) {
 	}
 	require.False(t, exactPersonalFormatEnabled("ppt"))
 	require.Error(t, checkExactDOCDependencies([]byte("unverified")))
+}
+
+func TestPendingOfficeLegacyStreamNamesPreserveControlPrefix(t *testing.T) {
+	for _, test := range []struct {
+		name    string
+		initial uint16
+		want    string
+	}{
+		{"Ole", 1, "\x01Ole"},
+		{"CompObj", 1, "\x01CompObj"},
+		{"ObjInfo", 3, "\x03ObjInfo"},
+		{"Package", 'P', "Package"},
+		{"Ole", 'O', "Ole"},
+		{"Ole", 5, "Ole"},
+	} {
+		require.Equal(t, test.want, exactLegacyStreamName(&mscfb.File{Name: test.name, Initial: test.initial}))
+	}
 }
 
 func TestPendingOfficeLegacyWorkbookPreservesAllSheetsAndPrintMetadata(t *testing.T) {

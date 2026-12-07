@@ -229,7 +229,7 @@ func exactLegacyWorkbookPackages(data []byte) (map[string][]byte, error) {
 			}
 			object := f.Path[1]
 			objects[object] = true
-			switch f.Name {
+			switch exactLegacyStreamName(f) {
 			case "Package":
 				if f.Size <= 0 || f.Size > 8<<20 || len(packages) >= 16 || packages[object] != nil {
 					return nil, errPersonalExactDocument
@@ -267,6 +267,16 @@ func exactLegacyWorkbookPackages(data []byte) (map[string][]byte, error) {
 		return nil, err
 	}
 	return packages, nil
+}
+
+// mscfb removes one non-printable leading UTF-16 code unit from File.Name
+// and exposes it separately as Initial. Reconstruct the actual stream name
+// before classifying it; a plain "Ole" stream must not impersonate \x01Ole.
+func exactLegacyStreamName(file *mscfb.File) string {
+	if file.Initial == 1 || file.Initial == 3 {
+		return string(rune(file.Initial)) + file.Name
+	}
+	return file.Name
 }
 
 func prepareExactLegacyWorkbooks(data []byte) ([]exactEmbeddedWorkbook, error) {
