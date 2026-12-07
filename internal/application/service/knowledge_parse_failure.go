@@ -35,6 +35,9 @@ func classifyKnowledgeParseFailure(err error) (code, action string, permanent bo
 	if errors.Is(err, docparser.ErrCSVMarkdownTooLarge) {
 		return "parser_resource_limit", "split_document", true
 	}
+	if errors.Is(err, docparser.ErrCSVEncoding) {
+		return "file_encoding_unsupported", "check_file_format", true
+	}
 	if officeguard.IsEncryptedError(err) {
 		return "encrypted_file", "provide_unencrypted_copy", true
 	}
