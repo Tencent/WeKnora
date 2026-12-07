@@ -333,6 +333,7 @@ WeMM 的模板已经包含所需特殊 token，保留 vLLM 的 `add_special_toke
 | Hugging Face TEI | `huggingface_tei` | | | ✓ | | |
 | Pinecone | `pinecone` | | | ✓ | | |
 | Cohere | `cohere` | | | ✓ | | |
+| AssetFeed | `assetfeed` | | ✓ | ✓ | | |
 
 表中的「视觉」指可在视觉模型类型下选择该厂商；对话模型本身是否接受图片，以模型目录和「支持视觉/多模态」开关为准。WeKnora 云服务需先在设置中保存云服务凭证，模型名称可选 `chat`、`embedding`、`rerank`、`vlm`。
 
@@ -388,6 +389,22 @@ Runcrate 是提供 OpenAI 兼容推理 API 的 GPU 云，默认地址为 `https:
 
 思考强度通过 `reasoning_effort` 发送，关闭思考时发送 `none`；GLM-5.3、GLM-5.3 Flash、
 Qwen3.8 Flash 和 gpt-oss 120B 的思考无法关闭，目录中不提供「关闭」档位。
+
+### AssetFeed
+
+AssetFeed 提供 OpenAI 兼容的 `assetfeed/assetfeed-embed-v1` 向量模型和 Cohere 兼容的
+`assetfeed/assetfeed-rerank-v1` 重排模型。两者默认地址均为
+`https://api.assetfeed.com/api/v1/models`，使用 `Authorization: Bearer <API key>`。
+向量请求分别发送 `input_type: "document"` 和 `input_type: "query"`，每批最多 64 条；
+可用维度为 1024、512、256。重排请求每批最多 100 篇文档，并返回 `relevance_score`。
+
+在「设置 → 模型」选择 AssetFeed，填入模型 ID 和 API Key。API key 可在
+[AssetFeed API keys](https://assetfeed.com/api-keys) 创建。两种 API 的请求格式见
+[Embedding API](https://assetfeed.com/models/embeddings/api) 和
+[Reranker API](https://assetfeed.com/models/reranker/api)。
+
+使用前请核对 AssetFeed 当前的数据保留与训练政策。#6191 的报告提到，免费额度请求可能
+被保留并用于训练；不要向服务发送受限数据，除非部署方已确认适用条款。
 
 ## 设置空间默认模型 {#workspace-defaults}
 
