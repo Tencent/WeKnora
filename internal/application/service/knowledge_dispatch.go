@@ -512,7 +512,9 @@ func (s *knowledgeService) processDurableDocument(
 		if err != nil {
 			return err
 		}
-		if k.FileHash != intent.Revision || (payload.FilePath != "" && k.FilePath != payload.FilePath) ||
+		ordinaryURL := k.GetMetadata()["sink_protocol"] == "ordinary-v1" &&
+			(payload.URL != "" || payload.FileURL != "")
+		if k.FileHash != intent.Revision || (!ordinaryURL && k.FilePath != payload.FilePath) ||
 			(payload.URL != "" && payload.URL != k.Source) || (payload.FileURL != "" && payload.FileURL != k.Source) ||
 			k.ParseStatus == types.ParseStatusCancelled ||
 			k.ParseStatus == types.ParseStatusDeleting ||
