@@ -39,10 +39,11 @@ func TestPersonalReparsePreservesProtocolAndOutputs(t *testing.T) {
 func TestPersonalReparseEmbeddedDependencyPreflightIsReadOnly(t *testing.T) {
 	f, owner, intent := pendingExactFixture(t)
 	t.Setenv("FEISHU_PERSONAL_EXACT_EMBEDDED_XLSX", "1")
+	// Bind the PDF fixture bytes as a DOCX candidate so this test actually
+	// enters embedded-package dependency preflight. An ordinary PDF does not
+	// have DOCX dependencies and cannot establish this rejection contract.
+	renameExactProtocolFixture(t, f, owner, &intent, "invalid-package.docx", "docx")
 	before := exactPendingSnapshot(t, f, owner.ID)
-	// This fixture's proved file is a PDF, not a closed DOCX/XLSX package.
-	// An unsupported dependency cannot acquire a claim just because the
-	// source/file authorization itself is valid.
 	ready, err := f.p.firstCreateDispatchable(context.Background(), intent)
 	require.Error(t, err)
 	require.False(t, ready)
