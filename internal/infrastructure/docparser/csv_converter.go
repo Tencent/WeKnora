@@ -8,6 +8,10 @@ import (
 	"fmt"
 	"io"
 	"strings"
+	"unicode/utf8"
+
+	"golang.org/x/text/encoding/simplifiedchinese"
+	"golang.org/x/text/transform"
 )
 
 // Match upstream's 64 MiB Markdown-entry budget without importing its unrelated
@@ -18,6 +22,15 @@ const maxCSVMarkdownBytes = 64 << 20
 // Callers should report the failure without retrying the same document.
 var ErrCSVMarkdownTooLarge = errors.New("CSV conversion exceeds maximum Markdown size")
 
+// ErrCSVEncoding rejects unsupported or malformed input instead of persisting
+// replacement characters. Without an encoding declaration, prefer valid UTF-8
+// and otherwise accept GBK only when its decoder reports no replacement runes.
+var ErrCSVEncoding = errors.New("CSV must contain valid UTF-8 or GBK text")
+
+// Escape backslashes before pipes and preserve quoted multiline cells inside
+// their original table rows.
+var csvCellReplacer = strings.NewReplacer(`\`, `\\`, "|", `\|`, "\r\n", "<br />", "\n", "<br />", "\r", "<br />")
+
 func csvToMarkdown(data []byte) (string, error) {
 	return csvToMarkdownContext(context.Background(), data, maxCSVMarkdownBytes)
 }
@@ -26,10 +39,19 @@ func csvToMarkdownContext(ctx context.Context, data []byte, limit int) (string, 
 	if err := ctx.Err(); err != nil {
 		return "", err
 	}
-	// Excel's "CSV UTF-8" export starts with a byte order mark.
+	// A declared Unicode encoding must never fall back to a legacy decoder.
+	if bytes.HasPrefix(data, []byte{0xff, 0xfe}) || bytes.HasPrefix(data, []byte{0xfe, 0xff}) ||
+		bytes.HasPrefix(data, []byte{0x00, 0x00, 0xfe, 0xff}) {
+		return "", ErrCSVEncoding
+	}
+	utf8BOM := bytes.HasPrefix(data, []byte("\xef\xbb\xbf"))
 	data = bytes.TrimPrefix(data, []byte("\xef\xbb\xbf"))
+	gbk := !utf8.Valid(data)
+	if utf8BOM && gbk {
+		return "", ErrCSVEncoding
+	}
 	rows, width, contentBytes := 0, 0, 0
-	reader := newCSVReader(ctx, data)
+	reader := newCSVReader(ctx, data, gbk)
 	for {
 		if err := ctx.Err(); err != nil {
 			return "", err
@@ -44,6 +66,12 @@ func csvToMarkdownContext(ctx context.Context, data []byte, limit int) (string, 
 		rows++
 		width = max(width, len(record))
 		for _, cell := range record {
+			// The GBK decoder replaces undefined and incomplete byte sequences
+			// with U+FFFD without returning an error. GBK cannot encode that
+			// character, so any occurrence here is a decoding failure.
+			if gbk && strings.ContainsRune(cell, utf8.RuneError) {
+				return "", ErrCSVEncoding
+			}
 			size, err := csvEscapedSize(ctx, cell, limit-contentBytes)
 			if errors.Is(err, ErrCSVMarkdownTooLarge) {
 				return "", csvSizeError(limit)
@@ -73,7 +101,7 @@ func csvToMarkdownContext(ctx context.Context, data []byte, limit int) (string, 
 	// entire output has passed preflight; rejected inputs allocate no table.
 	var out strings.Builder
 	out.Grow(size)
-	reader = newCSVReader(ctx, data)
+	reader = newCSVReader(ctx, data, gbk)
 	for row := 0; row < rows; row++ {
 		if err := ctx.Err(); err != nil {
 			return "", err
@@ -172,8 +200,14 @@ func csvEscapedSize(ctx context.Context, cell string, remaining int) (int, error
 	return size, nil
 }
 
-func newCSVReader(ctx context.Context, data []byte) *csv.Reader {
-	reader := csv.NewReader(csvContextReader{ctx: ctx, reader: bytes.NewReader(data)})
+func newCSVReader(ctx context.Context, data []byte, gbk bool) *csv.Reader {
+	var input io.Reader = csvContextReader{ctx: ctx, reader: bytes.NewReader(data)}
+	if gbk {
+		// Stream both passes; a legacy upload must not allocate an unbounded
+		// intermediate UTF-8 copy before the Markdown budget is checked.
+		input = transform.NewReader(input, simplifiedchinese.GBK.NewDecoder())
+	}
+	reader := csv.NewReader(input)
 	reader.LazyQuotes = true
 	reader.TrimLeadingSpace = true
 	reader.FieldsPerRecord = -1

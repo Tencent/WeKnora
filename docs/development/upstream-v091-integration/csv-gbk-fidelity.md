@@ -1,0 +1,13 @@
+# CSV GBK fidelity follow-up
+
+The `019b117a7` production acceptance retained a real failure: the controlled GBK CSV preserved four ASCII-oriented checks but lost Chinese text. The builtin Go CSV converter passed raw bytes directly to `encoding/csv`, so successful parsing did not establish valid Unicode.
+
+The converter now prefers valid UTF-8, strips a UTF-8 BOM, and otherwise streams GBK decoding through both CSV passes. It rejects malformed GBK instead of persisting decoder replacement characters. A UTF-8 BOM with invalid UTF-8, and UTF-16/UTF-32 BOMs, fail explicitly; these formats are not claimed supported. This fallback supports UTF-8 and GBK, not arbitrary encoding detection. Source bytes are unchanged. The existing Markdown budget counts decoded UTF-8 output, and cancellation, multiline rows, escaping and ragged-row limits remain in force.
+
+Encoding failures use the existing durable terminal-failure policy: retain the original, persist failed state, and stop deterministic retries only after the save succeeds. Unknown/transient parser failures retain their existing retry policy.
+
+Focused converter tests pass locally, including equality of UTF-8/GBK Chinese headers and values, identifiers, leading zeroes, percentages, multiline content and escaping; malformed/declaration-conflicting input; decoded-output budgets; and streaming cancellation. Full package validation requires CGO: disabling it cannot compile the existing `pg_query` dependency. The CSV cloud gate reproduces actual GBK corruption on the frozen deployed converter before testing the candidate and native terminal-state contracts. Runtime ingestion, PostgreSQL, web/MCP acceptance and any subsequent deployment must be recorded separately; source tests alone do not repair old corrupted chunks or establish production acceptance.
+
+The previous 300-case repository-document draft is unchanged and remains unreviewed. The user has no separate question set or reviewer. Further business evaluation must use independently frozen authorized source material and evidence identities, disclose generated-question selection and review limitations, and distinguish source-verifiable retrieval measurements from answer quality. Rephrasing duplicate questions, synthetic development-document results, or model judgment cannot silently become 300 reviewed business cases.
+
+The required native parser audit also reported newly published `RUSTSEC-2026-0649` and `RUSTSEC-2026-0650` against the retained `serde_json` 1.0.151 dependency. Cargo resolved the targeted patched version 1.0.157; only that package version and checksum changed in the native lockfile. The gate remains enabled and must validate the updated archive before release.

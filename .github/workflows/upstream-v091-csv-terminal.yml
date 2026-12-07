@@ -3,6 +3,9 @@ on:
   workflow_dispatch:
   pull_request:
     paths:
+      - internal/infrastructure/docparser/csv*.go
+      - internal/infrastructure/docparser/builtin_converter.go
+      - internal/application/service/csv_encoding_failure_test.go
       - internal/application/service/csv_terminal_failure_test.go
       - internal/application/service/knowledge_parse_failure*.go
       - internal/application/service/temporary_document.go
@@ -39,10 +42,55 @@ jobs:
         with:
           go-version: '1.26.8'
           cache: true
+      - name: Reproduce GBK loss on the previously deployed converter
+        run: |
+          set -euo pipefail
+          mkdir -p csv-terminal-evidence "$RUNNER_TEMP/csv-gbk-baseline"
+          python3 - <<'PY'
+          import os,re,subprocess
+          from pathlib import Path
+          target=Path(os.environ['RUNNER_TEMP'])/'csv-gbk-baseline'
+          baseline='019b117a7a91e8fa9c841be3f7c55c57de7f842e'
+          for name in ['go.mod','go.sum']:
+              (target/name).write_bytes(Path(name).read_bytes())
+          path='internal/infrastructure/docparser/'
+          old=subprocess.check_output(['git','show',baseline+':'+path+'csv_converter.go'])
+          (target/'csv_converter.go').write_bytes(old)
+          builtin=subprocess.check_output(['git','show',baseline+':'+path+'builtin_converter.go']).decode()
+          escape=re.findall(r'(?m)^var csvCellReplacer = .+$',builtin)
+          assert len(escape)==1
+          (target/'csv_escapes.go').write_text('package docparser\nimport "strings"\n'+escape[0]+'\n')
+          test=Path(path+'csv_encoding_test.go').read_text().split('func TestCSVUTF8PriorityAndDeclaredEncoding')[0]
+          test=test.replace('\t"context"\n','')
+          (target/'csv_encoding_test.go').write_text(test)
+          PY
+          set +e
+          (cd "$RUNNER_TEMP/csv-gbk-baseline" && go test -json -count=1 \
+            csv_converter.go csv_escapes.go csv_encoding_test.go \
+            -run '^TestCSVGBKMatchesUTF8WithoutChangingValues$') \
+            > csv-terminal-evidence/gbk-baseline.jsonl 2> csv-terminal-evidence/gbk-baseline.stderr
+          result=$?
+          set -e
+          test "$result" -ne 0
+          python3 - <<'PY'
+          import json
+          from pathlib import Path
+          events=[json.loads(x) for x in Path('csv-terminal-evidence/gbk-baseline.jsonl').read_text().splitlines()]
+          assert not any(e.get('Action') in {'build-fail','skip'} for e in events)
+          assert any(e.get('Action')=='fail' and e.get('Test')=='TestCSVGBKMatchesUTF8WithoutChangingValues' for e in events)
+          assert 'GBK conversion changed values or original bytes' in ''.join(e.get('Output','') for e in events)
+          PY
+      - name: CSV encoding fidelity, decoded budgets and cancellation
+        run: |
+          go test -json -race -count=1 ./internal/infrastructure/docparser \
+            -run '^TestCSV' > csv-terminal-evidence/gbk-candidate.jsonl
+          go test -json -race -count=1 ./internal/application/service \
+            -run '^TestCSVEncodingFailurePersistsBeforeStoppingRetries$' \
+            > csv-terminal-evidence/encoding-terminal-candidate.jsonl
       - name: Unchanged terminal-state contracts on accepted pre-fix source
         run: |
           set -euo pipefail
-          mkdir csv-terminal-evidence
+          mkdir -p csv-terminal-evidence
           baseline="$RUNNER_TEMP/csv-terminal-baseline"
           git worktree add --detach "$baseline" 5e809bc2b50b38ac8df00945501fbb6b52e62099
           cp internal/application/service/csv_terminal_failure_test.go "$baseline/internal/application/service/"
