@@ -596,8 +596,8 @@ func (s *sessionService) DeleteSession(ctx context.Context, id string) (deleteEr
 	// soft session delete would (a) diverge from message semantics, (b) make
 	// any future "restore soft-deleted session" flow silently broken, and (c)
 	// leave 404s in the download endpoint if the message row is ever surfaced
-	// again. A dedicated GC job or explicit hard-delete API is the right
-	// place to reclaim storage — not this soft-delete path.
+	// again. Deleted Embed sessions are reclaimed separately by the storage
+	// collector; ordinary session deletion keeps its existing retention policy.
 
 	// Cleanup temporary KB stored in Redis for this session
 	if err := s.webSearchStateRepo.DeleteWebSearchTempKBState(ctx, id); err != nil {

@@ -3,6 +3,7 @@ package service
 import (
 	"context"
 	"encoding/json"
+	stderrors "errors"
 	"fmt"
 	"io"
 	"os"
@@ -277,11 +278,16 @@ func (s *temporaryDocumentService) Delete(ctx context.Context, tenantID uint64, 
 	for _, ref := range temporaryDocumentImageRefs(document.ImageRefs) {
 		refs[ref.URL] = struct{}{}
 	}
+	var cleanupErrors []error
 	for ref := range refs {
 		if err := s.releaseResource(ctx, document.ID, ref); err != nil {
+			cleanupErrors = append(cleanupErrors, err)
 			logger.Warnf(ctx, "keeping attachment resource after cleanup failure: document_id=%s err=%v",
 				document.ID, err)
 		}
+	}
+	if err := stderrors.Join(cleanupErrors...); err != nil {
+		return err
 	}
 	return s.repo.DeleteScoped(ctx, tenantID, sessionID, documentID)
 }
@@ -295,6 +301,9 @@ func (s *temporaryDocumentService) releaseResource(ctx context.Context, document
 	}
 	if s.resourceCatalog != nil {
 		remaining, err := s.resourceCatalog.Release(ctx, ref, types.ResourceOwnerTemporaryDocument, documentID)
+		if stderrors.Is(err, ErrResourceNotFound) {
+			return nil
+		}
 		if err != nil {
 			return fmt.Errorf("release attachment resource: %w", err)
 		}
@@ -302,7 +311,14 @@ func (s *temporaryDocumentService) releaseResource(ctx context.Context, document
 			return nil
 		}
 	}
-	return s.fileService.DeleteFile(ctx, ref)
+	err := s.fileService.DeleteFile(ctx, ref)
+	if stderrors.Is(err, os.ErrNotExist) {
+		if _, ok := types.ParseResourcePath(ref); ok && s.resourceCatalog != nil {
+			return s.resourceCatalog.MarkDeleted(ctx, ref)
+		}
+		return nil
+	}
+	return err
 }
 
 func temporaryDocumentImageRefs(raw types.JSON) []types.TemporaryDocumentImage {

@@ -39,3 +39,23 @@ func (r *messageRepository) ListDeletedEmbedArtifacts(
 	err = query.Order("message_id ASC, position ASC").Limit(limit).Find(&rows).Error
 	return rows, err
 }
+
+func (r *messageRepository) ListDeletedEmbedSessions(
+	ctx context.Context, afterID string, limit int,
+) ([]*types.Session, error) {
+	var sessions []*types.Session
+	// Completed objects leave the active catalog, so old, already-collected
+	// sessions cannot consume every subsequent batch's processing budget.
+	pending := r.db.Table("message_artifacts ma").Select("1").
+		Joins("JOIN resources resource ON resource.handle = SUBSTR(ma.url, ?)", len(types.ResourceScheme)+1).
+		Where("ma.session_id = sessions.id AND resource.tenant_id = sessions.tenant_id").
+		Where("ma.url LIKE ? AND resource.state = ? AND resource.deleted_at IS NULL",
+			types.ResourceScheme+"%", types.ResourceStateActive)
+	err := r.db.WithContext(ctx).Unscoped().Model(&types.Session{}).
+		Select("id, tenant_id").Where("deleted_at IS NOT NULL AND id > ?", afterID).
+		Where("owner_auth_source = ? OR (owner_auth_source = '' AND SUBSTR(description, 1, ?) = ?)",
+			types.AuthSourceEmbed, len(types.EmbedSessionMarkerPrefix), types.EmbedSessionMarkerPrefix).
+		Where("EXISTS (?)", pending).
+		Order("id ASC").Limit(limit).Find(&sessions).Error
+	return sessions, err
+}

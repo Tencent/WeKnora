@@ -58,3 +58,32 @@ func TestCleanupExpiredStopsBatchAfterDeleteFailure(t *testing.T) {
 	require.ErrorIs(t, err, deleteErr)
 	require.Equal(t, 1, repo.listCalls)
 }
+
+type retryCleanupRepo struct {
+	cleanupFailureRepo
+	deleted bool
+}
+
+func (r *retryCleanupRepo) DeleteScoped(context.Context, uint64, string, string) error {
+	r.deleted = true
+	return nil
+}
+
+type retryCleanupFiles struct {
+	interfaces.FileService
+	err error
+}
+
+func (f *retryCleanupFiles) DeleteFile(context.Context, string) error { return f.err }
+func TestTemporaryDocumentStorageFailureKeepsRetryRecord(t *testing.T) {
+	repo := &retryCleanupRepo{cleanupFailureRepo: cleanupFailureRepo{documents: []*types.TemporaryDocument{
+		{ID: "doc", TenantID: 7, SessionID: "s", ResourceRef: "local://upload"},
+	}}}
+	files := &retryCleanupFiles{err: errors.New("storage unavailable")}
+	svc := &temporaryDocumentService{repo: repo, fileService: files}
+	require.Error(t, svc.Delete(t.Context(), 7, "s", "doc"))
+	require.False(t, repo.deleted)
+	files.err = nil
+	require.NoError(t, svc.Delete(t.Context(), 7, "s", "doc"))
+	require.True(t, repo.deleted)
+}

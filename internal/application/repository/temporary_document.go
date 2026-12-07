@@ -82,7 +82,15 @@ func (r *temporaryDocumentRepository) expiredQuery(ctx context.Context, before t
 	// including forks whose document row still belongs to the original session.
 	// Filter before LIMIT so retained uploads cannot starve the cleanup queue.
 	query := r.db.WithContext(ctx).Model(&types.TemporaryDocument{}).
-		Where("expires_at <= ?", before).Order("expires_at ASC").Limit(limit)
+		Where("expires_at <= ? OR (status IN ? AND "+
+			"(temporary_documents.tenant_id, temporary_documents.session_id) IN (?))", before,
+			[]string{types.TemporaryDocumentStatusReady, types.TemporaryDocumentStatusFailed},
+			r.db.Unscoped().Table("sessions owner_session").Select("tenant_id, id").
+				Where("owner_session.deleted_at IS NOT NULL").
+				Where("owner_session.owner_auth_source = ? OR (owner_session.owner_auth_source = '' AND "+
+					"SUBSTR(owner_session.description, 1, ?) = ?)",
+					types.AuthSourceEmbed, len(types.EmbedSessionMarkerPrefix), types.EmbedSessionMarkerPrefix),
+		).Order("expires_at ASC").Limit(limit)
 	if r.db.Name() == "sqlite" {
 		// SQLite cannot index JSON array membership. Materialize the live
 		// tenant/document keys once, rather than expanding every message again

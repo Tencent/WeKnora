@@ -92,61 +92,10 @@ func (h *Handler) PurgeDeletedSessionArtifacts(c *gin.Context) {
 	c.JSON(http.StatusOK, gin.H{"success": true, "data": data})
 }
 
-// purgeArtifactBlob keeps legacy paths and resources whose ownership cannot be
-// verified. Physical reclamation requires both the artifact-row and catalog
-// guards; neither alone covers forks and knowledge-base attachments.
 func (h *Handler) purgeArtifactBlob(
 	ctx context.Context, tenantID uint64, candidate types.ArtifactPurgeCandidate,
 ) string {
-	if _, ok := types.ParseResourcePath(candidate.URL); !ok || h.resourceCatalog == nil {
-		return "retained"
-	}
-	path, resource, err := h.resourceCatalog.ResolvePath(ctx, candidate.URL)
-	if err != nil && !stderrors.Is(err, service.ErrResourceNotFound) {
-		logger.Warnf(ctx, "artifact cleanup: catalog lookup failed: %v", err)
-		return "failed"
-	}
-	if err != nil || resource == nil || resource.TenantID != tenantID {
-		// This also covers resources a previous pass already removed. Never
-		// guess a provider path or delete under an unverified tenant.
-		logger.Warnf(ctx, "artifact cleanup: unresolved resource retained: %v", err)
-		return "retained"
-	}
-	if candidate.CanDelete {
-		aliases := []string{path}
-		if resource.StorageBackendID != "" {
-			aliases = append(aliases, types.BuildStorageBackendPath(resource.StorageBackendID, path))
-		}
-		if h.messageService == nil {
-			return "failed"
-		}
-		live, err := h.messageService.HasLiveArtifactReferences(ctx, aliases...)
-		if err != nil {
-			logger.Warnf(ctx, "artifact cleanup: legacy reference check failed: %v", err)
-			return "failed"
-		}
-		candidate.CanDelete = !live
-	}
-	remaining := int64(-1)
-	for _, messageID := range candidate.MessageIDs {
-		remaining, err = h.resourceCatalog.Release(ctx, candidate.URL, types.ResourceOwnerMessage, messageID)
-		if err != nil {
-			logger.Warnf(ctx, "artifact cleanup: binding release failed: %v", err)
-			return "failed"
-		}
-	}
-	if remaining != 0 || !candidate.CanDelete {
-		return "retained"
-	}
-	fileService, blobCtx, ok := h.resolveArtifactFileService(
-		ctx, tenantID, path, resource.StorageBackendID, "artifact cleanup",
-	)
-	if !ok {
-		return "failed"
-	}
-	if err := fileService.DeleteFile(blobCtx, candidate.URL); err != nil {
-		logger.Warnf(ctx, "artifact cleanup: storage delete failed: %v", err)
-		return "failed"
-	}
-	return "removed"
+	cleaner := service.NewDeletedEmbedStorageCleaner(nil, h.messageService,
+		h.resourceCatalog, h.fileService, h.tenantService, h.storageResolver)
+	return cleaner.PurgeArtifactBlob(ctx, tenantID, candidate)
 }
