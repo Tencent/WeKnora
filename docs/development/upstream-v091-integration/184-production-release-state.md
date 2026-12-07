@@ -1,10 +1,26 @@
 # Production release state
 
+## 2026-12-07 final stable cohort
+
+Production now runs **`019b117a7a91e8fa9c841be3f7c55c57de7f842e`** across APP, Frontend, DocReader and MCP. This frozen main ancestor includes the final five-item adaptation PR #555 and necessary invitation viewport repair #558. The earlier `7cd54a976` candidate was superseded only for that three-file frontend correction. APP's actual binary hash and the served frontend bundle match independently verified cloud payloads. Docker's omission of empty/default image metadata is recorded separately from unchanged rootfs layers and effective runtime settings.
+
+The existing eight-container test environment passed the four-component cohort and compiled-payload checks. The existing production PostgreSQL/Redis/Neo4j identities and all business data were retained; Schema **3061 clean**, no new migration, restore, broad reparse or reindex. Release-owned queue pauses were applied without deleting tasks, existing work drained naturally, four components were replaced serially, and only the thirteen owned pauses were resumed after production acceptance. Effective configurations and baseline rollback images remain protected. Current formal source inventory is **REVIEWED 1242 / PENDING 0**; historical source-review pins and original adoption dispositions were not rewritten.
+
+Actual acceptance includes all four tenant roles, demoted-creator write denial, manual Wiki search/read/history, live membership withdrawal in the same MCP session and revoked-key denial. Real Codex passed five staging tool calls and production listing/Hybrid search/original reading; actual tool bodies were parsed. Production Portal/API, its existing tenantless QA boundaries, the exact served bundle, and 8443 pinned-TLS authenticated retrieval/anonymous denial/generic API write refusal passed. OA login reuses the user's 2026-12-07 confirmation; no new automated employee-profile or callback proof is invented.
+
+One retained authorized XLSX completed actual ingestion, persisted chunks, PostgreSQL/API locator equality, web original preview, keyword search and MCP/Codex reading. Its 28/28 text values and 27/28 row/quote bindings remain **PARTIAL**, not answer accuracy. Four API-visible text chunks have exact hash-bound sheet locators; two additional parent rows lack locators and are not claimed covered. JSON large-integer/decimal/exponent literals and UTF-8 CSV controls passed the ingestion/chunk chain. GBK CSV Chinese text **failed**: the UTF-8-only conversion path is unchanged from the previous production source, and new GBK support is excluded from accepted capabilities.
+
+The fixed nine-question/155-passage run retains all source identities. BM25 matches the retained fefa baseline configuration except engine revision; Hybrid and real external Rerank executed. The server fixed Embedding to its test builtin model, so these are bounded retrieval observations, not full production-model Hybrid/RAG attribution. The retained chat configuration was rejected by the normal private-network SSRF gate; no bypass was made. Business-owner question review, answer/citation accuracy, full 300-case evaluation and broader original-file fidelity remain incomplete. No 100% answer-accuracy, full-format fidelity or latency/cost improvement claim is made.
+
+Full current evidence, build/run identities, actual runtime image mapping, scope and limits: [production acceptance](evidence/production-019b117a7-acceptance.json).
+
+## Previous dated release checkpoint
+
 Candidate: **`fefa6157039d22cc9e4eb0e5d3624c2ef07908eb`**, frozen main merge of necessary manual-Wiki fix #532. The previous base was `bb8431d9c906371b325e2e71038877036375663b`. Later unrelated main changes do not change this release.
 
 Production release: **DEPLOYED** at 13:25-13:30 UTC (21:25-21:30 Asia/Shanghai), all four existing APP/Frontend/DocReader/MCP components run frozen `fefa6157039d22cc9e4eb0e5d3624c2ef07908eb`; Schema 3061 clean. Seven existing production services are running, APP/DocReader/PostgreSQL healthy, zero restarts/OOM at the post-release observation. All thirteen release-owned queue pauses were resumed. Real Portal browser/API, Codex knowledge-base listing, Hybrid search and original reading passed; actual SID redirect passed. On 2026-12-07 the user confirmed OA login was verified: **USER_VERIFIED_PASSED**. This supersedes the earlier deferral and is user acceptance, not a new automated callback/profile assertion.
 
-## Current gates
+## Gates at the previous checkpoint
 
 - 2026-12-07: user-confirmed production OA login is **USER_VERIFIED_PASSED**; earlier chronological records below retain their original deferred status. Do not require a test callback or repeat the user's login. Main `da6de457279fb6ee8f24d5664562b390480351b3` contains PR547: **1179/1242 formal source reviews, 63 pending**, with 16 additions merged and all previous records retained. Two additional source-location family reviews are complete privately and await the next grouped registration; do not include them in the formal count. Production remains frozen `fefa6157`; the two source-location fixes proceed separately.
 
