@@ -4,6 +4,7 @@ import (
 	"context"
 
 	"github.com/Tencent/WeKnora/internal/types"
+	"github.com/Tencent/WeKnora/internal/types/interfaces"
 )
 
 // Plugin defines the interface for chat pipeline plugins
@@ -26,6 +27,20 @@ type EventManager struct {
 	listeners map[types.EventType][]Plugin
 	// Map of event types to handler functions
 	handlers map[types.EventType]func(context.Context, types.EventType, *types.ChatManage) *PluginError
+	// knowledgeBaseService is optional. It is installed before rerank so the
+	// rerank plugin can skip generated questions without changing the
+	// constructor the evaluation baseline still compiles against.
+	knowledgeBaseService interfaces.KnowledgeBaseService
+}
+
+// InstallRerankKnowledgeBases records the knowledge-base service used by the
+// rerank plugin. The constructor stays two arguments so a test copied onto an
+// older baseline still builds.
+func InstallRerankKnowledgeBases(eventManager *EventManager, kb interfaces.KnowledgeBaseService) {
+	if eventManager == nil {
+		return
+	}
+	eventManager.knowledgeBaseService = kb
 }
 
 // NewEventManager creates and initializes a new EventManager

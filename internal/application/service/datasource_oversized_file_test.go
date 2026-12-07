@@ -22,18 +22,29 @@ type oversizedFileConnector struct {
 }
 
 func (oversizedFileConnector) Type() string { return oversizedFileConnectorType }
+
 func (oversizedFileConnector) Validate(context.Context, *types.DataSourceConfig) error {
 	return nil
 }
-func (oversizedFileConnector) ListResources(context.Context, *types.DataSourceConfig, string) ([]types.Resource, error) {
+
+func (oversizedFileConnector) ListResources(
+	context.Context, *types.DataSourceConfig, string,
+) ([]types.Resource, error) {
 	return nil, nil
 }
-func (oversizedFileConnector) ResolveResourceAncestors(context.Context, *types.DataSourceConfig, []string) ([]string, error) {
+
+func (oversizedFileConnector) ResolveResourceAncestors(
+	context.Context, *types.DataSourceConfig, []string,
+) ([]string, error) {
 	return nil, nil
 }
-func (c oversizedFileConnector) FetchAll(context.Context, *types.DataSourceConfig, []string) ([]types.FetchedItem, error) {
+
+func (c oversizedFileConnector) FetchAll(
+	context.Context, *types.DataSourceConfig, []string,
+) ([]types.FetchedItem, error) {
 	return c.items, c.err
 }
+
 func (c oversizedFileConnector) FetchIncremental(
 	context.Context, *types.DataSourceConfig, *types.SyncCursor,
 ) ([]types.FetchedItem, *types.SyncCursor, error) {
@@ -41,10 +52,12 @@ func (c oversizedFileConnector) FetchIncremental(
 }
 
 func TestProcessSyncOversizedDingTalkFileDoesNotFailTheSchedule(t *testing.T) {
+	reason := "DingTalk file exceeds the 64 MiB download limit; skipped for this sync. " +
+		"Compress or split the file."
 	oversized := types.FetchedItem{Title: "large.pptx", Metadata: map[string]string{
 		"error":             "document exceeds the download limit",
 		"error_reason_code": "dingtalk_document_too_large",
-		"error_reason":      "DingTalk file exceeds the 64 MiB download limit; skipped for this sync. Compress or split the file.",
+		"error_reason":      reason,
 	}}
 	healthy := types.FetchedItem{
 		ExternalID: "healthy", Title: "healthy", FileName: "healthy.md", Content: []byte("ok"),

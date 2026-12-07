@@ -22,9 +22,13 @@ func TestRerankKeepsImageHitItCannotJudge(t *testing.T) {
 		ID: "pic", ChunkType: string(types.ChunkTypeImageCaption), Content: "", Score: 0.9,
 		ImageInfo: `[{"url":"resource://AbCdEfGhIjKlMnOpQrStUv"}]`,
 	}
-	res := Rerank(context.Background(), keepAllReranker{}, "show the diagram", []*types.SearchResult{text, image}, Options{
-		Threshold: 0.2,
-	})
+	res := Rerank(
+		context.Background(),
+		keepAllReranker{},
+		"show the diagram",
+		[]*types.SearchResult{text, image},
+		Options{Threshold: 0.2},
+	)
 	if len(res.Results) != 1 || res.Results[0].ID != "pic" {
 		ids := make([]string, 0, len(res.Results))
 		for _, row := range res.Results {

@@ -20,8 +20,11 @@ type PluginRerank struct {
 func NewPluginRerank(
 	eventManager *EventManager,
 	modelService interfaces.ModelService,
-	kbService interfaces.KnowledgeBaseService,
 ) *PluginRerank {
+	var kbService interfaces.KnowledgeBaseService
+	if eventManager != nil {
+		kbService = eventManager.knowledgeBaseService
+	}
 	res := &PluginRerank{
 		modelService: modelService,
 		kbService:    kbService,

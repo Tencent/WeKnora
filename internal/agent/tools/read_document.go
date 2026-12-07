@@ -28,8 +28,9 @@ var readDocumentTool = BaseTool{
 	description: "Read a document from the knowledge bases in scope: its metadata plus chunks in document order.\n" +
 		"id is a dN document handle (reads a page of chunks starting at offset) or a cN chunk handle (reads that " +
 		"chunk; set context to include neighbouring chunks on each side).\n" +
-		"query finds passages inside the document: matching chunks come back with up to one chunk of context on each " +
-		"side when it fits the output budget. By default query is case-insensitive and split on whitespace: a chunk matches when it contains " +
+		"query finds passages inside the document: matching chunks come back with up to one chunk of context " +
+		"on each side when it fits the output budget. By default query is case-insensitive and split on " +
+		"whitespace: a chunk matches when it contains " +
 		"every word, in any order. Set regex=true to match query as one POSIX regular expression instead. " +
 		"When a query result is truncated, repeat it with offset=next_offset to get the following matches.\n" +
 		"Page through long documents with offset and limit: offset counts chunks in reading order from 0 and is " +

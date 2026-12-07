@@ -41,7 +41,7 @@ func (s *evaluationRerankProbeSession) KnowledgeQAByEvent(
 		cm.SearchResult = nil
 	}
 	if s.nativeFallback {
-		plugin := chatpipeline.NewPluginRerank(chatpipeline.NewEventManager(), evaluationUnavailableRerank{}, nil)
+		plugin := chatpipeline.NewPluginRerank(chatpipeline.NewEventManager(), evaluationUnavailableRerank{})
 		if err := plugin.OnEvent(
 			ctx, types.CHUNK_RERANK, cm, func() *chatpipeline.PluginError { return nil },
 		); err != nil {
