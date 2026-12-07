@@ -1,0 +1,226 @@
+[
+  {
+    "index": 0,
+    "path": "frontend/src/assets/img/toolbox-green.svg",
+    "lines": 12,
+    "original_patch_read": true,
+    "final_chain_review": "REVIEWED_IN_TOOLBOX_FUNCTIONAL_SCOPE",
+    "patch_sha256": "6ea092dd674c564c15368cf9dbfaa53ffcf82d8c6d2e84557f51c394516537b5"
+  },
+  {
+    "index": 1,
+    "path": "frontend/src/assets/img/toolbox.svg",
+    "lines": 12,
+    "original_patch_read": true,
+    "final_chain_review": "REVIEWED_IN_TOOLBOX_FUNCTIONAL_SCOPE",
+    "patch_sha256": "276864bc181cb7ed245581fa965807f990b4844e2a882097042e0a1a7d5ec47b"
+  },
+  {
+    "index": 2,
+    "path": "frontend/src/components/Input-field.browser.test.mjs",
+    "lines": 13,
+    "original_patch_read": true,
+    "final_chain_review": "REVIEWED_IN_TOOLBOX_FUNCTIONAL_SCOPE",
+    "patch_sha256": "3291263773c0000c72dc0e587bc9a74d88a37566dcc38709aad04214393725b7"
+  },
+  {
+    "index": 3,
+    "path": "frontend/src/components/Input-field.vue",
+    "lines": 21,
+    "original_patch_read": true,
+    "final_chain_review": "REVIEWED_IN_TOOLBOX_FUNCTIONAL_SCOPE",
+    "patch_sha256": "6ebe30fc99344ab249426a63464a61a9e634e9a58dfa057a37fdde70b7d380db"
+  },
+  {
+    "index": 4,
+    "path": "frontend/src/components/UserMenu.vue",
+    "lines": 37,
+    "original_patch_read": true,
+    "final_chain_review": "REVIEWED_IN_TOOLBOX_FUNCTIONAL_SCOPE",
+    "patch_sha256": "4d13945e01ca13cd32ff42e3970a78b9c41724374ecdec6abeef6ca9e1a9c179"
+  },
+  {
+    "index": 5,
+    "path": "frontend/src/components/icons/ResourceIcon.vue",
+    "lines": 28,
+    "original_patch_read": true,
+    "final_chain_review": "REVIEWED_IN_TOOLBOX_FUNCTIONAL_SCOPE",
+    "patch_sha256": "061c00824a2044d4653dcbbfa98c20f26bc109d444d1113f6e156094056c2b63"
+  },
+  {
+    "index": 6,
+    "path": "frontend/src/components/menu.vue",
+    "lines": 176,
+    "original_patch_read": true,
+    "final_chain_review": "REVIEWED_IN_TOOLBOX_FUNCTIONAL_SCOPE",
+    "patch_sha256": "313abcd3f01c6af7d61af43a60a900e3913d49e7b1a3f1bc07ac31e155bd0753"
+  },
+  {
+    "index": 7,
+    "path": "frontend/src/composables/useModalShell.ts",
+    "lines": 32,
+    "original_patch_read": true,
+    "final_chain_review": "REVIEWED_IN_TOOLBOX_FUNCTIONAL_SCOPE",
+    "patch_sha256": "d1df594d046b9eb09d81f31feaf2fcba9accdf63e2562bb7f645540e12a33945"
+  },
+  {
+    "index": 8,
+    "path": "frontend/src/config/settingsAccess.test.ts",
+    "lines": 14,
+    "original_patch_read": true,
+    "final_chain_review": "REVIEWED_IN_TOOLBOX_FUNCTIONAL_SCOPE",
+    "patch_sha256": "008a85d372fc49759ee0eace0fe87bbcb45a2c155c61c3454f2a159e07a84537"
+  },
+  {
+    "index": 9,
+    "path": "frontend/src/config/settingsAccess.ts",
+    "lines": 12,
+    "original_patch_read": true,
+    "final_chain_review": "REVIEWED_IN_TOOLBOX_FUNCTIONAL_SCOPE",
+    "patch_sha256": "ca328988c71f7a083e993f31cb27a9b73d04561b87ec315558a134d738a18c3f"
+  },
+  {
+    "index": 10,
+    "path": "frontend/src/config/toolbox.test.ts",
+    "lines": 106,
+    "original_patch_read": true,
+    "final_chain_review": "REVIEWED_IN_TOOLBOX_FUNCTIONAL_SCOPE",
+    "patch_sha256": "6dd01792b03471a13595e9b8dad160b4e2f773136b21d493611e3b7f2e648aaf"
+  },
+  {
+    "index": 11,
+    "path": "frontend/src/config/toolbox.ts",
+    "lines": 60,
+    "original_patch_read": true,
+    "final_chain_review": "REVIEWED_IN_TOOLBOX_FUNCTIONAL_SCOPE",
+    "patch_sha256": "8e7175e663d6b68a2becc97710ee68ecdb253855549a62f2742938a9e7a1b0f0"
+  },
+  {
+    "index": 12,
+    "path": "frontend/src/i18n/locales/en-US.ts",
+    "lines": 45,
+    "original_patch_read": true,
+    "final_chain_review": "REVIEWED_IN_TOOLBOX_FUNCTIONAL_SCOPE",
+    "patch_sha256": "d150fc4806d540f8299ba001ced504b50766270b8167c2e49352122bea8956b9"
+  },
+  {
+    "index": 13,
+    "path": "frontend/src/i18n/locales/ja-JP.ts",
+    "lines": 45,
+    "original_patch_read": true,
+    "final_chain_review": "REVIEWED_IN_TOOLBOX_FUNCTIONAL_SCOPE",
+    "patch_sha256": "3cdf2004541d43d0eebeaba95ce5f989914883824ecafe43906d9576b59d01fc"
+  },
+  {
+    "index": 14,
+    "path": "frontend/src/i18n/locales/ko-KR.ts",
+    "lines": 45,
+    "original_patch_read": true,
+    "final_chain_review": "REVIEWED_IN_TOOLBOX_FUNCTIONAL_SCOPE",
+    "patch_sha256": "1b5d961b297f74c75be83e0572c544860df7f98feb3f18b29632183990a69246"
+  },
+  {
+    "index": 15,
+    "path": "frontend/src/i18n/locales/ru-RU.ts",
+    "lines": 45,
+    "original_patch_read": true,
+    "final_chain_review": "REVIEWED_IN_TOOLBOX_FUNCTIONAL_SCOPE",
+    "patch_sha256": "17d2c359fd47fd86fab531d69e401d527d6f9d5cfe87ce49b2a3716079cba853"
+  },
+  {
+    "index": 16,
+    "path": "frontend/src/i18n/locales/zh-CN.ts",
+    "lines": 45,
+    "original_patch_read": true,
+    "final_chain_review": "REVIEWED_IN_TOOLBOX_FUNCTIONAL_SCOPE",
+    "patch_sha256": "3e5d9ecd4b375c5efdd8bc0ac6fc66799b08505b5f5d90bebadf05961b7db23e"
+  },
+  {
+    "index": 17,
+    "path": "frontend/src/router/index.ts",
+    "lines": 39,
+    "original_patch_read": true,
+    "final_chain_review": "REVIEWED_IN_TOOLBOX_FUNCTIONAL_SCOPE",
+    "patch_sha256": "407f85dc64624be03cba3181cfabb28c47f3bb665e29a097fc5c3bcfbc5d1ef4"
+  },
+  {
+    "index": 18,
+    "path": "frontend/src/stores/menu.ts",
+    "lines": 12,
+    "original_patch_read": true,
+    "final_chain_review": "REVIEWED_IN_TOOLBOX_FUNCTIONAL_SCOPE",
+    "patch_sha256": "d20505eeaca12de5822862408a593ae9c2b5a398598a174fdb89f983a9d3cc38"
+  },
+  {
+    "index": 19,
+    "path": "frontend/src/views/agent/AgentEditorModal.vue",
+    "lines": 23,
+    "original_patch_read": true,
+    "final_chain_review": "REVIEWED_IN_TOOLBOX_FUNCTIONAL_SCOPE",
+    "patch_sha256": "08e3eb59cbe150b8297b813fb7238961a524f5c3136a41f4ed4966fd0f298b9a"
+  },
+  {
+    "index": 20,
+    "path": "frontend/src/views/chat/components/BrowserTaskPreview.browser.test.mjs",
+    "lines": 19,
+    "original_patch_read": true,
+    "final_chain_review": "REVIEWED_IN_TOOLBOX_FUNCTIONAL_SCOPE",
+    "patch_sha256": "100f40cfe59d5d4da218333c86f99d6ffcf45c2cc8da9fc15cf897b606e8b9f5"
+  },
+  {
+    "index": 21,
+    "path": "frontend/src/views/chat/components/BrowserTaskPreview.vue",
+    "lines": 30,
+    "original_patch_read": true,
+    "final_chain_review": "REVIEWED_IN_TOOLBOX_FUNCTIONAL_SCOPE",
+    "patch_sha256": "52c12f319bc5726c64d8529515ca064385dda202b79cae3a14df80979f8ddc00"
+  },
+  {
+    "index": 22,
+    "path": "frontend/src/views/settings/BrowserConnectionSettings.vue",
+    "lines": 261,
+    "original_patch_read": true,
+    "final_chain_review": "REVIEWED_IN_TOOLBOX_FUNCTIONAL_SCOPE",
+    "patch_sha256": "3f5c3976545e5b4f83fef5094295f328c071a4278d1aa601b340918552e000de"
+  },
+  {
+    "index": 23,
+    "path": "frontend/src/views/settings/McpSettings.vue",
+    "lines": 29,
+    "original_patch_read": true,
+    "final_chain_review": "REVIEWED_IN_TOOLBOX_FUNCTIONAL_SCOPE",
+    "patch_sha256": "49c009d415de9fa516ffa691cf3cb708490d0c76e1681ad48c4e74461fef1eed"
+  },
+  {
+    "index": 24,
+    "path": "frontend/src/views/settings/Settings.vue",
+    "lines": 172,
+    "original_patch_read": true,
+    "final_chain_review": "REVIEWED_IN_TOOLBOX_FUNCTIONAL_SCOPE",
+    "patch_sha256": "ec59b0240d0f986e601fc51a96371ba69b85f8ed591f8feb890a8eabc00ef163"
+  },
+  {
+    "index": 25,
+    "path": "frontend/src/views/settings/SkillSettings.vue",
+    "lines": 29,
+    "original_patch_read": true,
+    "final_chain_review": "REVIEWED_IN_TOOLBOX_FUNCTIONAL_SCOPE",
+    "patch_sha256": "87dc6eb78626d60bf2b751c25df00146a2b0ef0f1c983d1eca0fe04bad3f73e0"
+  },
+  {
+    "index": 26,
+    "path": "frontend/src/views/settings/components/McpServiceDialog.vue",
+    "lines": 76,
+    "original_patch_read": true,
+    "final_chain_review": "REVIEWED_IN_TOOLBOX_FUNCTIONAL_SCOPE",
+    "patch_sha256": "f97f856c96cb8905ef6fade454f0b6069e9e6c8100201b09da650535abb3e6f7"
+  },
+  {
+    "index": 27,
+    "path": "frontend/src/views/toolbox/Toolbox.vue",
+    "lines": 348,
+    "original_patch_read": true,
+    "final_chain_review": "REVIEWED_IN_TOOLBOX_FUNCTIONAL_SCOPE",
+    "patch_sha256": "b977399b933a41c99c7bef658fdf0412c93a58930ca96689cf2e3931148c94dd"
+  }
+]

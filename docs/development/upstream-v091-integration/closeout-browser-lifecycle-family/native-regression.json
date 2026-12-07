@@ -1,0 +1,10 @@
+{
+  "pure_navigation_url_race_pass_events": 6,
+  "repetitions": 3,
+  "failed": 0,
+  "shared_daemon_skip_events": 27,
+  "skip_reason": "BROWSERSKILL_TEST_BINARY not configured",
+  "node_tests_passed": 15,
+  "node_skipped": 0,
+  "real_browser_extension": false
+}

@@ -1,0 +1,274 @@
+[
+  {
+    "index": 0,
+    "path": "docs/browser-skill-integration.md",
+    "lines": 17,
+    "original_patch_read": true,
+    "final_chain_review": "REVIEWED_IN_ORIGINAL_LIFECYCLE_SCREENSHOT_RESULT_SCOPE",
+    "patch_sha256": "440238cf72557a3ac878347a9135648216ec9f54423aab5aca80ec49b264a6b7"
+  },
+  {
+    "index": 1,
+    "path": "frontend/src/i18n/locales/en-US.ts",
+    "lines": 16,
+    "original_patch_read": true,
+    "final_chain_review": "REVIEWED_IN_ORIGINAL_LIFECYCLE_SCREENSHOT_RESULT_SCOPE",
+    "patch_sha256": "468b9018611af825143c3dcef31a28a787f95ea7fae1025df9675a9a76157d21"
+  },
+  {
+    "index": 2,
+    "path": "frontend/src/i18n/locales/ja-JP.ts",
+    "lines": 16,
+    "original_patch_read": true,
+    "final_chain_review": "REVIEWED_IN_ORIGINAL_LIFECYCLE_SCREENSHOT_RESULT_SCOPE",
+    "patch_sha256": "888ead4482d0ccf21c6b2e68a277cb0f9f6ff302b5fd25b4e0f38930c5084dd7"
+  },
+  {
+    "index": 3,
+    "path": "frontend/src/i18n/locales/ko-KR.ts",
+    "lines": 16,
+    "original_patch_read": true,
+    "final_chain_review": "REVIEWED_IN_ORIGINAL_LIFECYCLE_SCREENSHOT_RESULT_SCOPE",
+    "patch_sha256": "3ca1726578e00f8352a64a530d7ecc7cdee922d06c765ab4a763d0f7bca9a434"
+  },
+  {
+    "index": 4,
+    "path": "frontend/src/i18n/locales/ru-RU.ts",
+    "lines": 16,
+    "original_patch_read": true,
+    "final_chain_review": "REVIEWED_IN_ORIGINAL_LIFECYCLE_SCREENSHOT_RESULT_SCOPE",
+    "patch_sha256": "7dd69af0e418786f73994d5f9c8e3d642ff45db96ca89599473975da735be72e"
+  },
+  {
+    "index": 5,
+    "path": "frontend/src/i18n/locales/zh-CN.ts",
+    "lines": 16,
+    "original_patch_read": true,
+    "final_chain_review": "REVIEWED_IN_ORIGINAL_LIFECYCLE_SCREENSHOT_RESULT_SCOPE",
+    "patch_sha256": "45f00e72f0d2777f540611a54fc140949f0ee210a6d5e6bafe2b1e3bf6b75da5"
+  },
+  {
+    "index": 6,
+    "path": "frontend/src/utils/browserToolDisplay.test.ts",
+    "lines": 56,
+    "original_patch_read": true,
+    "final_chain_review": "REVIEWED_IN_ORIGINAL_LIFECYCLE_SCREENSHOT_RESULT_SCOPE",
+    "patch_sha256": "6ac4f3bcfa22bc1f61930c610ceea9ddc5920b6a54def1f1868413aa9605d826"
+  },
+  {
+    "index": 7,
+    "path": "frontend/src/utils/browserToolDisplay.ts",
+    "lines": 105,
+    "original_patch_read": true,
+    "final_chain_review": "REVIEWED_IN_ORIGINAL_LIFECYCLE_SCREENSHOT_RESULT_SCOPE",
+    "patch_sha256": "19c6cecabe478e9d0e99665f68695d0ad32c69deee7bad22f9bf90e945d1366c"
+  },
+  {
+    "index": 8,
+    "path": "frontend/src/views/chat/components/BrowserTaskPreview.vue",
+    "lines": 57,
+    "original_patch_read": true,
+    "final_chain_review": "REVIEWED_IN_ORIGINAL_LIFECYCLE_SCREENSHOT_RESULT_SCOPE",
+    "patch_sha256": "a5c92e3d52d12243d20e45cea36b03e160d56936a12b4cbdda079af036fe2dbe"
+  },
+  {
+    "index": 9,
+    "path": "frontend/src/views/chat/components/BrowserToolDetails.test.ts",
+    "lines": 23,
+    "original_patch_read": true,
+    "final_chain_review": "REVIEWED_IN_ORIGINAL_LIFECYCLE_SCREENSHOT_RESULT_SCOPE",
+    "patch_sha256": "fb08a518910f5d5c083c5eb7ab40503ea12d128efcc1754b0486edf1251fea7c"
+  },
+  {
+    "index": 10,
+    "path": "frontend/src/views/chat/components/BrowserToolDetails.vue",
+    "lines": 33,
+    "original_patch_read": true,
+    "final_chain_review": "REVIEWED_IN_ORIGINAL_LIFECYCLE_SCREENSHOT_RESULT_SCOPE",
+    "patch_sha256": "9aa998fef0898cc30e8b44199daa74213d481daf37315b71195f6bb7b03ea1c0"
+  },
+  {
+    "index": 11,
+    "path": "internal/agent/engine.go",
+    "lines": 23,
+    "original_patch_read": true,
+    "final_chain_review": "REVIEWED_IN_ORIGINAL_LIFECYCLE_SCREENSHOT_RESULT_SCOPE",
+    "patch_sha256": "9cf205a4ee55fd8998342ce66403215c2c62f0a852b59e31862833b12f848bb0"
+  },
+  {
+    "index": 12,
+    "path": "internal/agent/tool_images.go",
+    "lines": 54,
+    "original_patch_read": true,
+    "final_chain_review": "REVIEWED_IN_ORIGINAL_LIFECYCLE_SCREENSHOT_RESULT_SCOPE",
+    "patch_sha256": "a4423920930211f52eda695bbd07d8efe04ef678fc5d251c2f282cd427cfd609"
+  },
+  {
+    "index": 13,
+    "path": "internal/agent/tool_images_test.go",
+    "lines": 61,
+    "original_patch_read": true,
+    "final_chain_review": "REVIEWED_IN_ORIGINAL_LIFECYCLE_SCREENSHOT_RESULT_SCOPE",
+    "patch_sha256": "d21a770806a949a97c28735c86b0071b6545af27845a884250f65486ea123557"
+  },
+  {
+    "index": 14,
+    "path": "internal/agent/tools/browserskill_image.go",
+    "lines": 59,
+    "original_patch_read": true,
+    "final_chain_review": "REVIEWED_IN_ORIGINAL_LIFECYCLE_SCREENSHOT_RESULT_SCOPE",
+    "patch_sha256": "4edbed4a90ab3a78ca89dac87f4c087b7ad809300af677c2452abc36581b2ea2"
+  },
+  {
+    "index": 15,
+    "path": "internal/agent/tools/browserskill_image_test.go",
+    "lines": 42,
+    "original_patch_read": true,
+    "final_chain_review": "REVIEWED_IN_ORIGINAL_LIFECYCLE_SCREENSHOT_RESULT_SCOPE",
+    "patch_sha256": "ea943f0e73c25c80a84a89cf386703944c30a99b7d0b60d5a9e8a0ab114a834e"
+  },
+  {
+    "index": 16,
+    "path": "internal/agent/tools/browserskill_prompt.go",
+    "lines": 14,
+    "original_patch_read": true,
+    "final_chain_review": "REVIEWED_IN_ORIGINAL_LIFECYCLE_SCREENSHOT_RESULT_SCOPE",
+    "patch_sha256": "40bde0c79bd2ba26facaa7f43981d0a53903278a8235fa939cc4fc15300e6733"
+  },
+  {
+    "index": 17,
+    "path": "internal/agent/tools/browserskill_result.go",
+    "lines": 26,
+    "original_patch_read": true,
+    "final_chain_review": "REVIEWED_IN_ORIGINAL_LIFECYCLE_SCREENSHOT_RESULT_SCOPE",
+    "patch_sha256": "2772458d1320ea33048fdbfa6c9d2ee2306e15cb6a3bc0b821d41f9258f2d4a9"
+  },
+  {
+    "index": 18,
+    "path": "internal/agent/tools/browserskill_result_test.go",
+    "lines": 24,
+    "original_patch_read": true,
+    "final_chain_review": "REVIEWED_IN_ORIGINAL_LIFECYCLE_SCREENSHOT_RESULT_SCOPE",
+    "patch_sha256": "ea2025fdec2b2c8cbe5186dd5be852fd1d52f074a40e6ac7181e61ba79c31e62"
+  },
+  {
+    "index": 19,
+    "path": "internal/agent/tools/browserskill_schema.go",
+    "lines": 29,
+    "original_patch_read": true,
+    "final_chain_review": "REVIEWED_IN_ORIGINAL_LIFECYCLE_SCREENSHOT_RESULT_SCOPE",
+    "patch_sha256": "3d0e6cc863a4c62a2aa61808c7ead213ebd99a2f878bf261ad050b10ac2445b2"
+  },
+  {
+    "index": 20,
+    "path": "internal/agent/tools/browserskill_schema_test.go",
+    "lines": 14,
+    "original_patch_read": true,
+    "final_chain_review": "REVIEWED_IN_ORIGINAL_LIFECYCLE_SCREENSHOT_RESULT_SCOPE",
+    "patch_sha256": "40241943ccbde459d86aa570898ff1f44e11ff1fdaf565472f5468e21a487755"
+  },
+  {
+    "index": 21,
+    "path": "internal/agent/tools/persist.go",
+    "lines": 15,
+    "original_patch_read": true,
+    "final_chain_review": "REVIEWED_IN_ORIGINAL_LIFECYCLE_SCREENSHOT_RESULT_SCOPE",
+    "patch_sha256": "c2e846aef6792282b2a22a446fbdacbea900cfcccf89d51e91425d5b94584904"
+  },
+  {
+    "index": 22,
+    "path": "internal/agent/tools/persist_test.go",
+    "lines": 29,
+    "original_patch_read": true,
+    "final_chain_review": "REVIEWED_IN_ORIGINAL_LIFECYCLE_SCREENSHOT_RESULT_SCOPE",
+    "patch_sha256": "33d35f15443febed28c48026cdcab54add6b28f1f3a1aa03b503d58a01fc41f2"
+  },
+  {
+    "index": 23,
+    "path": "internal/application/service/agent_service.go",
+    "lines": 27,
+    "original_patch_read": true,
+    "final_chain_review": "REVIEWED_IN_ORIGINAL_LIFECYCLE_SCREENSHOT_RESULT_SCOPE",
+    "patch_sha256": "7328efa31b2e72303e3bd11a164a3acc1fb4a52756c9eb4ec2b5dd63d66ab727"
+  },
+  {
+    "index": 24,
+    "path": "internal/application/service/session_agent_qa.go",
+    "lines": 12,
+    "original_patch_read": true,
+    "final_chain_review": "REVIEWED_IN_ORIGINAL_LIFECYCLE_SCREENSHOT_RESULT_SCOPE",
+    "patch_sha256": "becc9a1188dfdacd74858f6f95ec929baa32b34da766f81787ea271201cedf20"
+  },
+  {
+    "index": 25,
+    "path": "internal/browserskill/extension_test.go",
+    "lines": 107,
+    "original_patch_read": true,
+    "final_chain_review": "REVIEWED_IN_ORIGINAL_LIFECYCLE_SCREENSHOT_RESULT_SCOPE",
+    "patch_sha256": "64e360cd69e3a502dff1942c4b4cbe2b4540808a58cc0a6ba254d848649a7fd1"
+  },
+  {
+    "index": 26,
+    "path": "internal/browserskill/manager.go",
+    "lines": 301,
+    "original_patch_read": true,
+    "final_chain_review": "REVIEWED_IN_ORIGINAL_LIFECYCLE_SCREENSHOT_RESULT_SCOPE",
+    "patch_sha256": "39f686539c6db39c43c045c742ef65414938284e2e2dce6fa656496695b76f30"
+  },
+  {
+    "index": 27,
+    "path": "internal/browserskill/result.go",
+    "lines": 37,
+    "original_patch_read": true,
+    "final_chain_review": "REVIEWED_IN_ORIGINAL_LIFECYCLE_SCREENSHOT_RESULT_SCOPE",
+    "patch_sha256": "6625894a4e8fa02eb4377a4b8ce878ac924cf300832d67bfad34e8c64c8a3e8a"
+  },
+  {
+    "index": 28,
+    "path": "internal/browserskill/result_test.go",
+    "lines": 31,
+    "original_patch_read": true,
+    "final_chain_review": "REVIEWED_IN_ORIGINAL_LIFECYCLE_SCREENSHOT_RESULT_SCOPE",
+    "patch_sha256": "49839808b76f0b53975e492c7df04c88e8c986c36fcf61f78aa5aa071db76fda"
+  },
+  {
+    "index": 29,
+    "path": "internal/browserskill/shared_test.go",
+    "lines": 143,
+    "original_patch_read": true,
+    "final_chain_review": "REVIEWED_IN_ORIGINAL_LIFECYCLE_SCREENSHOT_RESULT_SCOPE",
+    "patch_sha256": "d9818b95062d260bf4f06d8218bdfb4db206acc323d50bcc2c5d97740d5595ba"
+  },
+  {
+    "index": 30,
+    "path": "internal/browserskill/stop.go",
+    "lines": 95,
+    "original_patch_read": true,
+    "final_chain_review": "REVIEWED_IN_ORIGINAL_LIFECYCLE_SCREENSHOT_RESULT_SCOPE",
+    "patch_sha256": "c54504abbdca616e25c5b09067bffbdb488788b712210d1d49f1c62c371640b6"
+  },
+  {
+    "index": 31,
+    "path": "internal/browserskill/stop_test.go",
+    "lines": 111,
+    "original_patch_read": true,
+    "final_chain_review": "REVIEWED_IN_ORIGINAL_LIFECYCLE_SCREENSHOT_RESULT_SCOPE",
+    "patch_sha256": "8ed3ab539c14f12ff35324e383839404f3c5a39e954e81ed7627104a0af0ed12"
+  },
+  {
+    "index": 32,
+    "path": "internal/types/agent.go",
+    "lines": 16,
+    "original_patch_read": true,
+    "final_chain_review": "REVIEWED_IN_ORIGINAL_LIFECYCLE_SCREENSHOT_RESULT_SCOPE",
+    "patch_sha256": "8dc701ad040583374f6e127c65d95978f780fb5d51e5ecdf50016ee6c0b50740"
+  },
+  {
+    "index": 33,
+    "path": "scripts/test_browserskill_extension.mjs",
+    "lines": 36,
+    "original_patch_read": true,
+    "final_chain_review": "REVIEWED_IN_ORIGINAL_LIFECYCLE_SCREENSHOT_RESULT_SCOPE",
+    "patch_sha256": "7dff725308ab3b3e4827d26a39708baa03d0fc7ac161b95c6ae92ab15b906beb"
+  }
+]

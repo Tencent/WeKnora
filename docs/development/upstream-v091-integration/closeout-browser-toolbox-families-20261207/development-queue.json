@@ -1,0 +1,11 @@
+[
+  {
+    "id": "RESOURCE-LIST-RESIDUAL-DEAD-CODE",
+    "commit": "e986579731c576f1c1894f2b330d0d6513fa7e7b",
+    "priority": "LOW_INDEPENDENT_MAINTENANCE",
+    "status": "QUEUED_NOT_RELEASE_BLOCKING",
+    "evidence": "KnowledgeBaseList.vue: unused showShareGroupHeaders computed false and obsolete constant-true commentary; remaining legacy style candidates need dynamic/global usage check. AgentList.formatDate is active at three updated_at templates and must be retained.",
+    "required_change": "Remove confirmed unused declaration/comments; audit CSS candidates before removal, preserving active enterprise list/time/share behavior. Batch with related maintenance.",
+    "validation": "Targeted list merge/search/sort regressions and normal frontend checks; UI rendering only when appearance changes."
+  }
+]

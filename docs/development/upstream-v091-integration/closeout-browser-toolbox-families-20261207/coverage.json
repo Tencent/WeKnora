@@ -1,0 +1,34 @@
+[
+  {
+    "commit": "fd016df98c23f220511bd195abc7f0f6485e8f57",
+    "decision": "ALREADY_PRESENT",
+    "original_changed_paths": 28,
+    "canonical_patch_sha256": "46d41be5ccd1d15626824c1171c83adc385d414ae02e1482351a0ff4c0c31e38",
+    "evidence_document": "closeout-toolbox-family/final-module-conclusions.md",
+    "classification_basis": "Original semantic and scoped final caller/dependency review; digests bind artifacts only."
+  },
+  {
+    "commit": "3910cfb1172bc5c170d9f888fe223a43246490d4",
+    "decision": "ALREADY_PRESENT",
+    "original_changed_paths": 34,
+    "canonical_patch_sha256": "d9f54faa573616121628df980d530d88bc4f0ce8e83896d8f9b686cc2e25e2f8",
+    "evidence_document": "closeout-browser-lifecycle-family/final-module-conclusions.md",
+    "classification_basis": "Original semantic and scoped final caller/dependency review; digests bind artifacts only."
+  },
+  {
+    "commit": "e986579731c576f1c1894f2b330d0d6513fa7e7b",
+    "decision": "PARTIAL",
+    "original_changed_paths": 7,
+    "canonical_patch_sha256": "253a88f712a33ad56f7c928a5e95ec3312face2525882449468f6633928ddf35",
+    "evidence_document": "closeout-resource-list-cleanup-family/final-module-conclusions.md",
+    "classification_basis": "Original semantic and scoped final caller/dependency review; digests bind artifacts only."
+  },
+  {
+    "commit": "640e356e3117aa9f9fad982294fd8ee45c36edb8",
+    "decision": "ALREADY_PRESENT",
+    "original_changed_paths": 17,
+    "canonical_patch_sha256": "5e262b0565c3117b7f4965cff7c164e94cdc3325c422a8e985a5905a007b0f9a",
+    "evidence_document": "closeout-browser-native-lifecycle-family/final-module-conclusions.md",
+    "classification_basis": "Original semantic and scoped final caller/dependency review; digests bind artifacts only."
+  }
+]

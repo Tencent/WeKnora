@@ -1,0 +1,58 @@
+[
+  {
+    "index": 0,
+    "path": "frontend/src/components/ListSpaceSidebar.vue",
+    "lines": 556,
+    "original_patch_read": true,
+    "final_chain_review": "ORIGINAL_RESOURCE_LIST_CLEANUP_AND_ACTIVE_ENTERPRISE_CALLERS_REVIEWED",
+    "patch_sha256": "7f79e6f13f0ede5e074a40de88c60bb20fbd9d072dc38885e3f5e098700e4b4e"
+  },
+  {
+    "index": 1,
+    "path": "frontend/src/components/ShareKnowledgeBaseDialog.vue",
+    "lines": 494,
+    "original_patch_read": true,
+    "final_chain_review": "ORIGINAL_RESOURCE_LIST_CLEANUP_AND_ACTIVE_ENTERPRISE_CALLERS_REVIEWED",
+    "patch_sha256": "0c7ca12e7324a837bce64952a13b63c37415fc7947166ac047d322f7061093fa"
+  },
+  {
+    "index": 2,
+    "path": "frontend/src/components/css/resource-card.less",
+    "lines": 28,
+    "original_patch_read": true,
+    "final_chain_review": "ORIGINAL_RESOURCE_LIST_CLEANUP_AND_ACTIVE_ENTERPRISE_CALLERS_REVIEWED",
+    "patch_sha256": "5e6e772c697e6c4acbac0fb5e9628040c7fd1ff6f01d0ba1e45537adbbb2ad18"
+  },
+  {
+    "index": 3,
+    "path": "frontend/src/views/agent/AgentList.vue",
+    "lines": 363,
+    "original_patch_read": true,
+    "final_chain_review": "ORIGINAL_RESOURCE_LIST_CLEANUP_AND_ACTIVE_ENTERPRISE_CALLERS_REVIEWED",
+    "patch_sha256": "aea47c6aeef63916b65329de8b563081ab1d7fc9412280c84a39668d359bb7b6"
+  },
+  {
+    "index": 4,
+    "path": "frontend/src/views/knowledge/KnowledgeBaseList.vue",
+    "lines": 366,
+    "original_patch_read": true,
+    "final_chain_review": "ORIGINAL_RESOURCE_LIST_CLEANUP_AND_ACTIVE_ENTERPRISE_CALLERS_REVIEWED",
+    "patch_sha256": "e201f133f8e7f5d4ce1b909d3378b3296034cbe15d4f9ec60b75562325b69af0"
+  },
+  {
+    "index": 5,
+    "path": "frontend/src/views/organization/OrganizationList.vue",
+    "lines": 188,
+    "original_patch_read": true,
+    "final_chain_review": "ORIGINAL_RESOURCE_LIST_CLEANUP_AND_ACTIVE_ENTERPRISE_CALLERS_REVIEWED",
+    "patch_sha256": "27f10d6103e8c5bbc448b7cdb0678a4a91f0b9b2b3ac897ec8d4a5538878035b"
+  },
+  {
+    "index": 6,
+    "path": "frontend/src/views/organization/OrganizationSettingsModal.vue",
+    "lines": 12,
+    "original_patch_read": true,
+    "final_chain_review": "ORIGINAL_RESOURCE_LIST_CLEANUP_AND_ACTIVE_ENTERPRISE_CALLERS_REVIEWED",
+    "patch_sha256": "a2c7e504f74c46c4f7dea19f5a37a5436e1278afbdab46582385b3afe065f28d"
+  }
+]
