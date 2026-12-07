@@ -100,39 +100,42 @@ func TestProcessSyncOversizedDingTalkFileDoesNotFailTheSchedule(t *testing.T) {
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
-			h := newSyncDeletionHarness(t, false, "ds-oversized", "log-oversized",
-				&deletionLookupKnowledgeRepo{}, &sweepFakeKS{repo: &deletionLookupKnowledgeRepo{}})
-			h.ds.Type = oversizedFileConnectorType
-			h.ds.SyncMode = types.SyncModeIncremental
-			old, err := (&types.SyncCursor{ConnectorCursor: map[string]interface{}{"revision": "old"}}).ToJSON()
-			require.NoError(t, err)
-			h.ds.LastSyncCursor = old
+			f := newSinkRegressionFixture(t, "sqlite")
+			f.ds.Type = oversizedFileConnectorType
+			f.ds.Config = types.JSON(`{"type":"test-oversized-dingtalk-file"}`)
+			require.NoError(t, f.db.Save(f.ds).Error)
+			f.svc.kbService = &processSyncKBService{kb: &types.KnowledgeBase{ID: f.ds.KnowledgeBaseID, TenantID: 7}}
+			old := f.ds.LastSyncCursor
+
 			registry := datasource.NewConnectorRegistry()
 			require.NoError(t, registry.Register(oversizedFileConnector{
 				items: tc.items, cursor: next, err: &datasource.PartialFetchError{},
 			}))
-			h.svc.connectorRegistry = registry
+			f.svc.connectorRegistry = registry
 
 			payload, err := json.Marshal(types.DataSourceSyncPayload{
-				DataSourceID: h.ds.ID, TenantID: h.ds.TenantID, SyncLogID: h.syncLogID,
+				DataSourceID: f.ds.ID, TenantID: f.ds.TenantID, SyncLogID: "sink-run",
 			})
 			require.NoError(t, err)
-			err = h.svc.ProcessSync(context.Background(), asynq.NewTask(types.TypeDataSourceSync, payload))
-			log := h.syncLogRepo.logs[h.syncLogID]
+			err = f.svc.processSyncAttempt(f.ctx, asynq.NewTask(types.TypeDataSourceSync, payload))
+			log, readErr := f.svc.syncLogRepo.FindByID(f.ctx, "sink-run")
+			require.NoError(t, readErr)
+			stored, readErr := f.svc.dsRepo.FindByID(f.ctx, f.ds.ID)
+			require.NoError(t, readErr)
 			require.NotNil(t, log)
 			if tc.wantErr {
 				require.Error(t, err)
 				require.Equal(t, tc.wantStatus, log.Status)
-				require.Equal(t, tc.wantState, h.ds.Status)
-				require.JSONEq(t, string(old), string(h.ds.LastSyncCursor))
+				require.Equal(t, tc.wantState, stored.Status)
+				require.JSONEq(t, string(old), string(stored.LastSyncCursor))
 				return
 			}
 			require.NoError(t, err)
 			require.Equal(t, tc.wantStatus, log.Status)
-			require.Equal(t, tc.wantState, h.ds.Status)
+			require.Equal(t, tc.wantState, stored.Status)
 			require.Equal(t, tc.wantCreate, log.ItemsCreated)
 			require.Positive(t, log.ItemsFailed)
-			require.JSONEq(t, string(nextJSON), string(h.ds.LastSyncCursor))
+			require.JSONEq(t, string(nextJSON), string(stored.LastSyncCursor))
 			result, parseErr := log.ParseResult()
 			require.NoError(t, parseErr)
 			require.NotEmpty(t, result.Errors)

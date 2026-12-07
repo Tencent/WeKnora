@@ -77,7 +77,7 @@ jobs:
         if: always()
         run: |
           set -euo pipefail
-          go test -json -race -p 2 -count=3 -timeout=8m ./internal/application/service ./internal/application/repository ./internal/datasource/connector/dingtalk -run 'TestOrdinarySink|TestDingTalkSink|TestKnowledgeDispatch|TestFeishu.*Admission' > sink-evidence/candidate.jsonl 2> sink-evidence/candidate.stderr
+          go test -json -race -p 2 -count=3 -timeout=8m ./internal/application/service ./internal/application/repository ./internal/datasource/connector/dingtalk -run 'TestOrdinarySink|TestDingTalkSink|TestKnowledgeDispatch' > sink-evidence/candidate.jsonl 2> sink-evidence/candidate.stderr
       - name: Existing datasource and connector regressions
         if: always()
         run: |

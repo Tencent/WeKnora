@@ -19,14 +19,18 @@ import (
 
 // This capability is server-owned. Connector metadata cannot opt an upload
 // into deterministic admission or change its tenant/source identity.
-type ordinaryFileAdmissionKey struct{}
-type ordinarySinkAdmission struct {
-	ID       string
-	Metadata map[string]string
-}
+type (
+	ordinaryFileAdmissionKey struct{}
+	ordinarySinkAdmission    struct {
+		ID       string
+		Metadata map[string]string
+	}
+)
 
-var errOrdinarySinkPending = errors.New("source candidate is not yet completed; cursor retained")
-var errOrdinarySinkAttention = errors.New("source candidate requires attention; automatic model replay refused")
+var (
+	errOrdinarySinkPending   = errors.New("source candidate is not yet completed; cursor retained")
+	errOrdinarySinkAttention = errors.New("source candidate requires attention; automatic model replay refused")
+)
 
 func ordinarySyncSource(ds *types.DataSource) bool {
 	return ds != nil && !types.FeishuConnectorType(ds.Type)
@@ -34,9 +38,11 @@ func ordinarySyncSource(ds *types.DataSource) bool {
 
 func ordinaryCandidateID(ds *types.DataSource, item *types.FetchedItem) string {
 	hash := sha256.Sum256(item.Content)
-	identity, _ := json.Marshal([]string{"ordinary-sync-v1", fmt.Sprint(ds.TenantID),
+	identity, _ := json.Marshal([]string{
+		"ordinary-sync-v1", fmt.Sprint(ds.TenantID),
 		ds.KnowledgeBaseID, ds.ID, item.ExternalID, item.FileName, item.URL,
-		item.UpdatedAt.UTC().Format(time.RFC3339Nano), hex.EncodeToString(hash[:])})
+		item.UpdatedAt.UTC().Format(time.RFC3339Nano), hex.EncodeToString(hash[:]),
+	})
 	return uuid.NewSHA1(uuid.NameSpaceURL, identity).String()
 }
 
@@ -44,7 +50,8 @@ func ordinaryCandidateID(ds *types.DataSource, item *types.FetchedItem) string {
 // together. Accepted work owns its continuation independently of the fetch
 // cursor. Sync retries never publish another model task for the same revision.
 func (s *DataSourceService) ingestOrdinaryItem(ctx context.Context, ds *types.DataSource,
-	item *types.FetchedItem, tags []string) (updated bool, err error) {
+	item *types.FetchedItem, tags []string,
+) (updated bool, err error) {
 	if item.ExternalID == "" || (len(item.Content) == 0 && item.URL == "") {
 		return false, errors.New("ordinary source requires content or URL and a stable external identity")
 	}
@@ -58,8 +65,10 @@ func (s *DataSourceService) ingestOrdinaryItem(ctx context.Context, ds *types.Da
 		return false, errors.New("ordinary source receipt repository unavailable")
 	}
 	id := ordinaryCandidateID(ds, item)
-	requested := &types.OrdinarySinkReceipt{TenantID: ds.TenantID, KnowledgeBaseID: ds.KnowledgeBaseID,
-		DataSourceID: ds.ID, ExternalID: item.ExternalID, KnowledgeID: id}
+	requested := &types.OrdinarySinkReceipt{
+		TenantID: ds.TenantID, KnowledgeBaseID: ds.KnowledgeBaseID,
+		DataSourceID: ds.ID, ExternalID: item.ExternalID, KnowledgeID: id,
+	}
 	err = dispatch.WithKnowledgeDispatchLock(ctx, ordinarySourceLock(requested), func(ctx context.Context) error {
 		if err := s.checkSyncExecution(ctx); err != nil {
 			return err
@@ -95,9 +104,21 @@ func (s *DataSourceService) ingestOrdinaryItem(ctx context.Context, ds *types.Da
 			metadata["sink_external_id"] = item.ExternalID
 			metadata["sink_protocol"] = "ordinary-v1"
 			metadata["sink_previous_id"] = receipt.PreviousID
-			metadata["source_updated_at"] = item.UpdatedAt.UTC().Format(time.RFC3339Nano)
+			delete(metadata, "source_updated_at")
+			delete(metadata, "source_created_at")
+			if !item.UpdatedAt.IsZero() {
+				metadata["source_updated_at"] = item.UpdatedAt.UTC().Format(time.RFC3339Nano)
+			}
+			if !item.CreatedAt.IsZero() {
+				metadata["source_created_at"] = item.CreatedAt.UTC().Format(time.RFC3339Nano)
+			}
 			metadata["source_resource_id"] = item.SourceResourceID
-			scoped := context.WithValue(ctx, ordinaryFileAdmissionKey{}, ordinarySinkAdmission{ID: id, Metadata: metadata})
+			scoped := context.WithValue(ctx,
+				ordinaryFileAdmissionKey{},
+				ordinarySinkAdmission{
+					ID:       id,
+					Metadata: metadata,
+				})
 			if len(item.Content) > 0 {
 				fh, fileErr := bytesToFileHeader(item.Content, item.FileName)
 				if fileErr != nil {
@@ -124,7 +145,9 @@ func (s *DataSourceService) ingestOrdinaryItem(ctx context.Context, ds *types.Da
 		meta := candidate.GetMetadata()
 		if candidate.TenantID != ds.TenantID || candidate.KnowledgeBaseID != ds.KnowledgeBaseID ||
 			meta["datasource_id"] != ds.ID || meta["sink_external_id"] != item.ExternalID ||
-			meta["sink_previous_id"] != receipt.PreviousID || meta["sink_protocol"] != "ordinary-v1" || candidate.DeletedAt.Valid {
+			meta["sink_previous_id"] != receipt.PreviousID ||
+			meta["sink_protocol"] != "ordinary-v1" ||
+			candidate.DeletedAt.Valid {
 			return errOrdinarySinkAttention
 		}
 		op, err := dispatch.GetKnowledgeDispatch(ctx, ds.TenantID, id)
@@ -159,7 +182,8 @@ func ordinarySourceLock(receipt *types.OrdinarySinkReceipt) string {
 // Called under the per-source-document lock. No source cursor or expired
 // execution authorizes this cleanup: the exact accepted receipt does.
 func finishOrdinarySink(ctx context.Context, svc interfaces.KnowledgeService,
-	store interfaces.OrdinarySinkRepository, receipt *types.OrdinarySinkReceipt) error {
+	store interfaces.OrdinarySinkRepository, receipt *types.OrdinarySinkReceipt,
+) error {
 	if err := store.CheckOrdinarySink(ctx, receipt); err != nil {
 		return err
 	}
@@ -172,7 +196,9 @@ func finishOrdinarySink(ctx context.Context, svc interfaces.KnowledgeService,
 	}
 	meta := candidate.GetMetadata()
 	if candidate.KnowledgeBaseID != receipt.KnowledgeBaseID || meta["datasource_id"] != receipt.DataSourceID ||
-		meta["sink_external_id"] != receipt.ExternalID || meta["sink_previous_id"] != receipt.PreviousID || meta["sink_protocol"] != "ordinary-v1" {
+		meta["sink_external_id"] != receipt.ExternalID ||
+		meta["sink_previous_id"] != receipt.PreviousID ||
+		meta["sink_protocol"] != "ordinary-v1" {
 		return errOrdinarySinkAttention
 	}
 	if receipt.PreviousID != "" {
@@ -229,11 +255,17 @@ func (s *knowledgeService) recoverOrdinarySinks(ctx context.Context) error {
 				continue
 			}
 			scoped := types.WithExecutionTenant(ctx, receipt.TenantID)
-			err := dispatch.WithKnowledgeDispatchLock(scoped, ordinarySourceLock(&receipt), func(ctx context.Context) error {
-				return finishOrdinarySink(ctx, s, store, &receipt)
-			})
+			err := dispatch.WithKnowledgeDispatchLock(scoped,
+				ordinarySourceLock(&receipt),
+				func(ctx context.Context) error {
+					return finishOrdinarySink(ctx, s, store, &receipt)
+				})
 			if err != nil {
-				logger.Warnf(ctx, "ordinary source continuation pending source=%s knowledge=%s: %v", receipt.DataSourceID, receipt.KnowledgeID, err)
+				logger.Warnf(ctx,
+					"ordinary source continuation pending source=%s knowledge=%s: %v",
+					receipt.DataSourceID,
+					receipt.KnowledgeID,
+					err)
 				failures = append(failures, err)
 			}
 		}
@@ -243,22 +275,26 @@ func (s *knowledgeService) recoverOrdinarySinks(ctx context.Context) error {
 
 // Drain the persisted exact target before discovering another version. This
 // also cancels an unpromoted candidate when the source disappears mid-parse.
-func (s *DataSourceService) deleteOrdinaryItem(ctx context.Context, ds *types.DataSource, item *types.FetchedItem) error {
+func (s *DataSourceService) deleteOrdinaryItem(
+	ctx context.Context,
+	ds *types.DataSource,
+	item *types.FetchedItem,
+) (deleted bool, err error) {
 	repo := s.knowledgeService.GetRepository()
 	journal, ok := repo.(interface {
 		OrdinaryDeletionTarget(context.Context, *types.DataSource, string) (*types.Knowledge, error)
 		CompleteOrdinaryDeletion(context.Context, *types.DataSource, string, string) error
 	})
 	if !ok {
-		return errors.New("ordinary deletion journal unavailable")
+		return false, errors.New("ordinary deletion journal unavailable")
 	}
 	dispatch, ok := repo.(interfaces.KnowledgeDispatchRepository)
 	if !ok {
-		return errors.New("ordinary source lock unavailable")
+		return false, errors.New("ordinary source lock unavailable")
 	}
 	lockID := feishuAdmissionID(ds.TenantID, ds.KnowledgeBaseID,
 		map[string]string{"datasource_id": ds.ID, "external_id": item.ExternalID}, "", "")
-	return dispatch.WithKnowledgeDispatchLock(ctx, "ordinary-source-"+lockID, func(ctx context.Context) error {
+	err = dispatch.WithKnowledgeDispatchLock(ctx, "ordinary-source-"+lockID, func(ctx context.Context) error {
 		for range 64 {
 			if err := s.checkSyncExecution(ctx); err != nil {
 				return err
@@ -284,9 +320,11 @@ func (s *DataSourceService) deleteOrdinaryItem(ctx context.Context, ds *types.Da
 			if err := journal.CompleteOrdinaryDeletion(ctx, ds, item.ExternalID, target.ID); err != nil {
 				return err
 			}
+			deleted = true
 		}
 		return errors.New("ordinary source deletion continuation required")
 	})
+	return deleted, err
 }
 
 func applyOrdinaryAdmission(ctx context.Context, knowledge *types.Knowledge) {

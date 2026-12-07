@@ -37,9 +37,11 @@ func (s *sinkFixtureKS) DeleteKnowledge(ctx context.Context, id string) error {
 	}
 	return s.repo.DeleteKnowledge(ctx, 7, id)
 }
+
 func (s *sinkFixtureKS) CreateKnowledgeFromFile(ctx context.Context, kb string, _ *multipart.FileHeader,
 	metadata map[string]string, _ *bool, filename string, _ []string, channel string,
-	_ *types.KnowledgeProcessOverrides) (*types.Knowledge, error) {
+	_ *types.KnowledgeProcessOverrides,
+) (*types.Knowledge, error) {
 	s.creates++
 	if s.failCreate || metadata["external_id"] == "bad" || metadata["sink_external_id"] == "bad" {
 		return nil, errors.New("fixture write unavailable")
@@ -49,15 +51,20 @@ func (s *sinkFixtureKS) CreateKnowledgeFromFile(ctx context.Context, kb string, 
 		id = strings.TrimPrefix(metadata["external_id"], "ordinary-candidate:")
 	}
 	raw, _ := json.Marshal(metadata)
-	k := &types.Knowledge{ID: id, TenantID: 7, KnowledgeBaseID: kb, Channel: channel,
+	k := &types.Knowledge{
+		ID: id, TenantID: 7, KnowledgeBaseID: kb, Channel: channel,
 		Type: "file", FileName: filename, FilePath: "fixture/" + id, FileHash: "fixture-" + filename,
-		ParseStatus: types.ParseStatusPending, Metadata: types.JSON(raw)}
+		ParseStatus: types.ParseStatusPending, Metadata: types.JSON(raw),
+	}
 	intent := types.KnowledgeDispatch{PayloadVersion: 1, Revision: k.FileHash, Task: types.DocumentProcessPayload{
 		TenantID: k.TenantID, KnowledgeBaseID: kb, KnowledgeID: id, FilePath: k.FilePath,
-		FileName: filename, DispatchID: "document-" + id, Attempt: 1}}
+		FileName: filename, DispatchID: "document-" + id, Attempt: 1,
+	}}
 	payload, _ := json.Marshal(intent)
-	op := &types.TaskPendingOp{TenantID: 7, TaskType: types.TypeDocumentProcess, Scope: types.KnowledgeDispatchScope,
-		ScopeID: id, DedupKey: "document-" + id, Op: "pending", Payload: payload, EnqueuedAt: time.Now().UTC()}
+	op := &types.TaskPendingOp{
+		TenantID: 7, TaskType: types.TypeDocumentProcess, Scope: types.KnowledgeDispatchScope,
+		ScopeID: id, DedupKey: "document-" + id, Op: "pending", Payload: payload, EnqueuedAt: time.Now().UTC(),
+	}
 	err := s.repo.(interfaces.KnowledgeDispatchRepository).AcceptKnowledgeDispatch(ctx, k, op)
 	if err == nil && s.afterCommit {
 		return nil, errors.New("fixture unknown commit response")
@@ -77,21 +84,28 @@ func newSinkRegressionFixture(t *testing.T, dialect string) *sinkRegressionFixtu
 	t.Helper()
 	db := syncdb.Open(t, dialect)
 	require.NoError(t, db.AutoMigrate(&types.Knowledge{}, &types.TaskPendingOp{}))
-	ds := &types.DataSource{ID: "sink-source", TenantID: 7, KnowledgeBaseID: "sink-kb", Type: "sink-fixture",
+	ds := &types.DataSource{
+		ID: "sink-source", TenantID: 7, KnowledgeBaseID: "sink-kb", Type: "sink-fixture",
 		Status: types.DataSourceStatusActive, SyncDeletions: true, SyncMode: types.SyncModeIncremental,
-		Config: types.JSON(`{"type":"sink-fixture"}`), LastSyncCursor: types.JSON(`{"connector_cursor":{"revision":"old"}}`)}
+		Config: types.JSON(`{"type":"sink-fixture"}`), LastSyncCursor: types.JSON(`{"connector_cursor":{"revision":"old"}}`),
+	}
 	require.NoError(t, db.Create(ds).Error)
-	run := &types.SyncLog{ID: "sink-run", DataSourceID: ds.ID, TenantID: 7, Status: types.SyncLogStatusRunning,
-		ExecutionGeneration: 1, ExecutionClaimed: true, StartedAt: time.Now().UTC()}
+	run := &types.SyncLog{
+		ID: "sink-run", DataSourceID: ds.ID, TenantID: 7, Status: types.SyncLogStatusRunning,
+		ExecutionGeneration: 1, ExecutionClaimed: true, StartedAt: time.Now().UTC(),
+	}
 	require.NoError(t, db.Create(run).Error)
 	repo := repository.NewKnowledgeRepository(db)
 	ks := &sinkFixtureKS{repo: repo}
-	svc := &DataSourceService{knowledgeService: ks, dsRepo: repository.NewDataSourceRepository(db), syncLogRepo: repository.NewSyncLogRepository(db),
-		tenantRepo: &processSyncTenantRepo{tenant: &types.Tenant{ID: 7}}, tagService: &processSyncTagService{}}
+	svc := &DataSourceService{
+		knowledgeService: ks, dsRepo: repository.NewDataSourceRepository(db), syncLogRepo: repository.NewSyncLogRepository(db),
+		tenantRepo: &processSyncTenantRepo{tenant: &types.Tenant{ID: 7}}, tagService: &processSyncTagService{},
+	}
 	ctx := types.WithSyncExecution(context.Background(), types.SyncExecution{DataSourceID: ds.ID, SyncLogID: run.ID, TenantID: 7, Generation: 1})
 	ctx = types.WithExecutionTenant(ctx, 7)
 	return &sinkRegressionFixture{db: db, ds: ds, svc: svc, ks: ks, ctx: ctx}
 }
+
 func (f *sinkRegressionFixture) old(t *testing.T) *types.Knowledge {
 	t.Helper()
 	raw, _ := json.Marshal(map[string]string{"datasource_id": f.ds.ID, "external_id": "doc", "source_resource_id": "resource"})
@@ -118,7 +132,7 @@ func TestOrdinarySinkRegression(t *testing.T) {
 				f.old(t)
 				require.NoError(t, f.db.Callback().Query().Before("gorm:query").Register("fixture_lookup_failure", func(tx *gorm.DB) {
 					if tx.Statement.Table == "knowledges" {
-						tx.AddError(errors.New("fixture lookup outcome unknown"))
+						_ = tx.AddError(errors.New("fixture lookup outcome unknown"))
 					}
 				}))
 				_, err := f.svc.ingestItem(f.ctx, f.ds, &types.FetchedItem{ExternalID: "doc", FileName: "doc.md", Content: []byte("new body")}, nil)

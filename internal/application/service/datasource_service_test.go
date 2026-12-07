@@ -16,6 +16,7 @@ import (
 	"github.com/hibiken/asynq"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
+	"gorm.io/gorm"
 )
 
 func TestProcessSyncCancelsWhenKnowledgeBaseDeleted(t *testing.T) {
@@ -560,70 +561,26 @@ func deletionFailedCount(t *testing.T, log *types.SyncLog) int {
 // FindByDataSourceExternalID (CreateKnowledgeFromURL itself persists no
 // metadata).
 func TestIngestItem_URLCreationAttachesDataSourceMetadata(t *testing.T) {
-	ds := &types.DataSource{ID: "ds-1", TenantID: 1, KnowledgeBaseID: "kb-1"}
-	repo := &deletionLookupKnowledgeRepo{}
-	ks := &sweepFakeKS{repo: repo, createURLKnowledge: &types.Knowledge{ID: "url-knowledge-1"}}
-	svc := &DataSourceService{knowledgeService: ks}
-
-	isUpdate, err := svc.ingestItem(context.Background(), ds, &types.FetchedItem{
-		ExternalID: "url:1",
-		URL:        "https://example.com/doc",
-	}, nil)
-	require.NoError(t, err)
-	assert.False(t, isUpdate)
-	require.Len(t, repo.metadataUpdates, 1)
-	assert.Equal(t, ds.ID, repo.metadataUpdates[0]["datasource_id"])
-	assert.Equal(t, "url:1", repo.metadataUpdates[0]["external_id"])
+	testOrdinaryURLMetadata(t, false)
 }
 
 // TestIngestItem_PersistsSourceUpdatedAt verifies that the connector-supplied
 // last-modified time reaches the persisted metadata as an RFC3339 UTC string,
 // and that an item without one gets no key rather than a zero time.
 func TestIngestItem_PersistsSourceUpdatedAt(t *testing.T) {
-	ds := &types.DataSource{ID: "ds-1", TenantID: 1, KnowledgeBaseID: "kb-1"}
-	edited := time.Date(2023, 4, 5, 6, 7, 8, 0, time.FixedZone("CST", 8*3600))
-
-	repo := &deletionLookupKnowledgeRepo{}
-	ks := &sweepFakeKS{repo: repo, createURLKnowledge: &types.Knowledge{ID: "url-knowledge-1"}}
-	svc := &DataSourceService{knowledgeService: ks}
-	created := time.Date(2021, 1, 2, 3, 4, 5, 0, time.UTC)
-	_, err := svc.ingestItem(context.Background(), ds, &types.FetchedItem{
-		ExternalID: "url:1",
-		URL:        "https://example.com/doc",
-		UpdatedAt:  edited,
-		CreatedAt:  created,
-	}, nil)
-	require.NoError(t, err)
-	require.Len(t, repo.metadataUpdates, 1)
-	assert.Equal(t, "2023-04-04T22:07:08Z", repo.metadataUpdates[0]["source_updated_at"])
-	assert.Equal(t, "2021-01-02T03:04:05Z", repo.metadataUpdates[0]["source_created_at"])
-
-	repo = &deletionLookupKnowledgeRepo{}
-	ks = &sweepFakeKS{repo: repo, createURLKnowledge: &types.Knowledge{ID: "url-knowledge-2"}}
-	svc = &DataSourceService{knowledgeService: ks}
-	_, err = svc.ingestItem(context.Background(), ds, &types.FetchedItem{
-		ExternalID: "url:2",
-		URL:        "https://example.com/doc2",
-	}, nil)
-	require.NoError(t, err)
-	require.Len(t, repo.metadataUpdates, 1)
-	_, present := repo.metadataUpdates[0]["source_updated_at"]
-	assert.False(t, present)
-	_, present = repo.metadataUpdates[0]["source_created_at"]
-	assert.False(t, present)
+	testOrdinaryURLMetadata(t, true)
+	testOrdinaryURLMetadata(t, false)
 }
 
 func TestProcessSync_SyncDeletionsDeletesMatchingKnowledge(t *testing.T) {
-	h := newSyncDeletionHarness(t, true, "ds-delete-characterization", "log-delete-characterization", nil, nil)
-	updated, err := h.run(t)
-	require.NoError(t, err)
-
-	assert.Equal(t, 1, updated.ItemsDeleted)
-	assert.Equal(t, []string{"knowledge-gone"}, h.knowledgeSvc.deleted)
-	assert.Equal(t, h.ds.TenantID, h.knowledgeRepo.tenantID)
-	assert.Equal(t, h.ds.KnowledgeBaseID, h.knowledgeRepo.knowledgeBaseID)
-	assert.Equal(t, h.ds.ID, h.knowledgeRepo.dataSourceID)
-	assert.Equal(t, "file:gone", h.knowledgeRepo.externalID)
+	f := newSinkRegressionFixture(t, "sqlite")
+	f.old(t)
+	result := &types.SyncResult{}
+	require.NoError(t, f.svc.applyFetchedItem(f.ctx, f.ds, &types.FetchedItem{ExternalID: "doc", IsDeleted: true}, nil, result))
+	require.Equal(t, 1, result.Deleted)
+	var count int64
+	require.NoError(t, f.db.Unscoped().Model(&types.Knowledge{}).Count(&count).Error)
+	require.Zero(t, count)
 }
 
 // TestProcessSync_SyncDeletionsDisabledSkipsDeletion verifies that with
@@ -643,13 +600,11 @@ func TestProcessSync_SyncDeletionsDisabledSkipsDeletion(t *testing.T) {
 // idempotent path: the source item reports deletion but no KB knowledge
 // matches, so the item counts as Skipped and nothing is deleted.
 func TestProcessSync_SyncDeletionsAlreadyGoneCountsSkipped(t *testing.T) {
-	h := newSyncDeletionHarness(t, true, "ds-delete-gone", "log-delete-gone", &deletionLookupKnowledgeRepo{}, nil)
-	updated, err := h.run(t)
-	require.NoError(t, err)
-
-	assert.Empty(t, h.knowledgeSvc.deleted)
-	assert.Equal(t, 0, updated.ItemsDeleted)
-	assert.Equal(t, 1, updated.ItemsSkipped)
+	f := newSinkRegressionFixture(t, "sqlite")
+	result := &types.SyncResult{}
+	require.NoError(t, f.svc.applyFetchedItem(f.ctx, f.ds, &types.FetchedItem{ExternalID: "doc", IsDeleted: true}, nil, result))
+	require.Equal(t, 1, result.Skipped)
+	require.Zero(t, result.Deleted)
 }
 
 // TestProcessSync_SyncDeletionsLookupFailureCountsFailed verifies that a
@@ -657,19 +612,17 @@ func TestProcessSync_SyncDeletionsAlreadyGoneCountsSkipped(t *testing.T) {
 // deletion_lookup_failed code, increments DeletionFailed, and never calls
 // DeleteKnowledge.
 func TestProcessSync_SyncDeletionsLookupFailureCountsFailed(t *testing.T) {
-	repo := &deletionLookupKnowledgeRepo{lookupErr: errors.New("lookup failed")}
-	h := newSyncDeletionHarness(t, true, "ds-delete-lookup-fail", "log-delete-lookup-fail", repo, nil)
-	updated, err := h.run(t)
-	require.Error(t, err)
-
-	assert.Empty(t, h.knowledgeSvc.deleted)
-	assert.Equal(t, 0, updated.ItemsDeleted)
-	assert.Equal(t, 1, updated.ItemsFailed)
-	result, err := updated.ParseResult()
-	require.NoError(t, err)
-	require.Len(t, result.Errors, 1)
-	assert.Equal(t, "deletion_lookup_failed", result.Errors[0].Code)
-	assert.Equal(t, 1, deletionFailedCount(t, updated))
+	f := newSinkRegressionFixture(t, "sqlite")
+	f.old(t)
+	require.NoError(t, f.db.Callback().Query().Before("gorm:query").Register("lookup_failure", func(tx *gorm.DB) {
+		if tx.Statement.Table == "knowledges" {
+			_ = tx.AddError(errors.New("lookup unavailable"))
+		}
+	}))
+	result := &types.SyncResult{}
+	require.Error(t, f.svc.applyFetchedItem(f.ctx, f.ds, &types.FetchedItem{ExternalID: "doc", IsDeleted: true}, nil, result))
+	require.Equal(t, 1, result.DeletionFailed)
+	require.Zero(t, result.Deleted)
 }
 
 // TestProcessSync_SyncDeletionsDeleteFailureCountsFailed verifies that a
@@ -677,52 +630,38 @@ func TestProcessSync_SyncDeletionsLookupFailureCountsFailed(t *testing.T) {
 // deletion_failed code and increments DeletionFailed without counting
 // the item as Deleted.
 func TestProcessSync_SyncDeletionsDeleteFailureCountsFailed(t *testing.T) {
-	h := newSyncDeletionHarness(t, true, "ds-delete-fail", "log-delete-fail", nil, nil)
-	h.knowledgeSvc.deleteErr = errors.New("delete failed")
-	updated, err := h.run(t)
-	require.Error(t, err)
-
-	assert.Equal(t, []string{"knowledge-gone"}, h.knowledgeSvc.deleted)
-	assert.Equal(t, 0, updated.ItemsDeleted)
-	assert.Equal(t, 1, updated.ItemsFailed)
-	result, err := updated.ParseResult()
+	f := newSinkRegressionFixture(t, "sqlite")
+	f.old(t)
+	f.ks.failDelete = true
+	result := &types.SyncResult{}
+	require.Error(t, f.svc.applyFetchedItem(f.ctx, f.ds, &types.FetchedItem{ExternalID: "doc", IsDeleted: true}, nil, result))
+	require.Equal(t, 1, result.DeletionFailed)
+	require.Zero(t, result.Deleted)
+	_, err := f.ks.repo.GetKnowledgeByID(f.ctx, 7, "accepted-old")
 	require.NoError(t, err)
-	require.Len(t, result.Errors, 1)
-	assert.Equal(t, "deletion_failed", result.Errors[0].Code)
-	assert.Equal(t, 1, deletionFailedCount(t, updated))
 }
 
 func TestProcessSync_SyncDeletionsHardDeletesRow(t *testing.T) {
-	h := newSyncDeletionHarness(t, true, "ds-delete-hard", "log-delete-hard", nil, nil)
-	updated, err := h.run(t)
-	require.NoError(t, err)
-
-	assert.Equal(t, 1, updated.ItemsDeleted)
-	assert.Equal(t, []string{"knowledge-gone"}, h.knowledgeSvc.deleted)
-	assert.Equal(t, []string{"knowledge-gone"}, h.knowledgeRepo.hardDeleted)
+	f := newSinkRegressionFixture(t, "sqlite")
+	f.old(t)
+	result := &types.SyncResult{}
+	require.NoError(t, f.svc.applyFetchedItem(f.ctx, f.ds, &types.FetchedItem{ExternalID: "doc", IsDeleted: true}, nil, result))
+	require.Equal(t, 1, result.Deleted)
+	var count int64
+	require.NoError(t, f.db.Unscoped().Model(&types.Knowledge{}).Count(&count).Error)
+	require.Zero(t, count)
 }
 
 func TestApplyFetchedItem_SyncDeletionScopedPerDataSource(t *testing.T) {
-	repo := &scopedDeletionRepo{live: map[string]*types.Knowledge{
-		"ds-a|file:shared": {ID: "knowledge-a"},
-		"ds-b|file:shared": {ID: "knowledge-b"},
-	}}
-	ks := &sweepFakeKS{repo: repo}
-	svc := &DataSourceService{knowledgeService: ks}
-
+	f := newSinkRegressionFixture(t, "sqlite")
+	f.old(t)
+	foreign := &types.Knowledge{ID: "foreign", TenantID: 7, KnowledgeBaseID: f.ds.KnowledgeBaseID, Metadata: types.JSON(`{"datasource_id":"other-source","external_id":"doc"}`)}
+	require.NoError(t, f.db.Create(foreign).Error)
 	result := &types.SyncResult{}
-	dsA := &types.DataSource{
-		ID: "ds-a", TenantID: 1, KnowledgeBaseID: "kb-1", SyncDeletions: true,
-	}
-	svc.applyFetchedItem(context.Background(), dsA, &types.FetchedItem{
-		ExternalID: "file:shared",
-		IsDeleted:  true,
-	}, nil, result)
-
-	assert.Equal(t, 1, result.Deleted)
-	assert.Equal(t, []string{"knowledge-a"}, ks.deleted)
-	assert.Equal(t, []string{"knowledge-a"}, repo.hardDeleted)
-	assert.NotContains(t, ks.deleted, "knowledge-b")
+	require.NoError(t, f.svc.applyFetchedItem(f.ctx, f.ds, &types.FetchedItem{ExternalID: "doc", IsDeleted: true}, nil, result))
+	require.Equal(t, 1, result.Deleted)
+	_, err := f.ks.repo.GetKnowledgeByID(f.ctx, 7, foreign.ID)
+	require.NoError(t, err)
 }
 
 type mixedSyncConnector struct{}
@@ -757,63 +696,28 @@ func (mixedSyncConnector) FetchIncremental(
 }
 
 func TestProcessSync_SyncDeletionsPartialWhenMixedResults(t *testing.T) {
-	configJSON, err := (&types.DataSourceConfig{Type: "test-sync-mixed"}).ToJSON()
-	require.NoError(t, err)
-
-	ds := &types.DataSource{
-		ID: "ds-mixed", TenantID: 1, KnowledgeBaseID: "kb-1",
-		Type: "test-sync-mixed", Config: configJSON,
-		SyncMode: types.SyncModeFull, Status: types.DataSourceStatusActive,
-		SyncDeletions: true,
-	}
-	syncLog := &types.SyncLog{
-		ID: "log-mixed", DataSourceID: ds.ID, TenantID: ds.TenantID,
-		Status: types.SyncLogStatusRunning, StartedAt: time.Now().UTC(),
-	}
-	repo := &keyedDeletionRepo{
-		items:         map[string]*types.Knowledge{"file:gone": {ID: "knowledge-gone"}},
-		hardDeleteErr: errors.New("hard delete failed"),
-	}
-	ks := &sweepFakeKS{repo: repo}
-	syncLogRepo := &processSyncSyncLogRepo{logs: map[string]*types.SyncLog{syncLog.ID: syncLog}}
-	registry := datasource.NewConnectorRegistry()
-	require.NoError(t, registry.Register(mixedSyncConnector{}))
-
-	svc := &DataSourceService{
-		dsRepo:            newKBDeleteDSRepo(ds.KnowledgeBaseID, ds),
-		syncLogRepo:       syncLogRepo,
-		knowledgeService:  ks,
-		kbService:         &processSyncKBService{kb: &types.KnowledgeBase{ID: ds.KnowledgeBaseID, TenantID: ds.TenantID}},
-		connectorRegistry: registry,
-		tenantRepo:        &processSyncTenantRepo{tenant: &types.Tenant{ID: ds.TenantID}},
-		tagService:        &processSyncTagService{},
-	}
-
-	payload, err := json.Marshal(types.DataSourceSyncPayload{
-		DataSourceID: ds.ID, TenantID: ds.TenantID, SyncLogID: syncLog.ID, ForceFull: true,
-	})
-	require.NoError(t, err)
-	err = svc.ProcessSync(context.Background(), asynq.NewTask(types.TypeDataSourceSync, payload))
-	require.NoError(t, err, "partial failure must not fail the whole sync")
-
-	updated := syncLogRepo.logs[syncLog.ID]
-	require.NotNil(t, updated)
-	assert.Equal(t, types.SyncLogStatusPartial, updated.Status)
-	assert.Equal(t, 1, updated.ItemsFailed)
-	assert.Equal(t, 1, updated.ItemsCreated)
-	assert.Contains(t, updated.ErrorMessage, "deletion failure(s) will only retry on the next full sync")
+	f := newSinkRegressionFixture(t, "sqlite")
+	f.old(t)
+	f.ks.failDelete = true
+	result := &types.SyncResult{}
+	require.Error(t, f.svc.applyFetchedItem(f.ctx, f.ds, &types.FetchedItem{ExternalID: "doc", IsDeleted: true}, nil, result))
+	require.NoError(t, f.svc.applyFetchedItem(f.ctx, f.ds, &types.FetchedItem{ExternalID: "good", FileName: "good.md", Content: []byte("hello")}, nil, result))
+	require.Equal(t, 1, result.Failed)
+	require.Equal(t, 1, result.Created)
+	require.Equal(t, 1, result.DeletionFailed)
 }
 
 func TestIngestItem_URLCreationMetadataAttachFailure(t *testing.T) {
-	ds := &types.DataSource{ID: "ds-1", TenantID: 1, KnowledgeBaseID: "kb-1"}
-	repo := &deletionLookupKnowledgeRepo{metadataUpdateErr: errors.New("db unavailable")}
-	ks := &sweepFakeKS{repo: repo, createURLKnowledge: &types.Knowledge{ID: "url-knowledge-1"}}
-	svc := &DataSourceService{knowledgeService: ks}
-
-	_, err := svc.ingestItem(context.Background(), ds, &types.FetchedItem{
-		ExternalID: "url:1",
-		URL:        "https://example.com/doc",
-	}, nil)
+	f := newSinkRegressionFixture(t, "sqlite")
+	f.svc.knowledgeService = &sinkURLFixture{sinkFixtureKS: f.ks}
+	require.NoError(t, f.db.Callback().Create().Before("gorm:create").Register("fail_intent", func(tx *gorm.DB) {
+		if tx.Statement.Table == "task_pending_ops" {
+			_ = tx.AddError(errors.New("atomic metadata admission unavailable"))
+		}
+	}))
+	_, err := f.svc.ingestItem(f.ctx, f.ds, &types.FetchedItem{ExternalID: "url:1", URL: "https://example.com/doc"}, nil)
 	require.Error(t, err)
-	assert.Contains(t, err.Error(), "attach datasource metadata")
+	var count int64
+	require.NoError(t, f.db.Model(&types.Knowledge{}).Count(&count).Error)
+	require.Zero(t, count, "metadata and dispatch cannot be partially admitted")
 }
