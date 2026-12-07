@@ -796,6 +796,18 @@ func (r *knowledgeRepository) UpdateActiveDeletingKnowledgeColumns(
 	if tenantID == 0 || kbID == "" || len(values) == 0 {
 		return false, nil
 	}
+	// error_message is arbitrary failure text (a model API body, a docreader
+	// error). PostgreSQL rejects invalid UTF-8 outright, so sanitising here is
+	// what keeps the settle write from failing and stranding the row in
+	// deleting. Same treatment as UpdateKnowledgeColumns.
+	if value, ok := values["error_message"]; ok {
+		switch v := value.(type) {
+		case string:
+			values["error_message"] = common.CleanInvalidUTF8(v)
+		case []byte:
+			values["error_message"] = common.CleanInvalidUTF8(string(v))
+		}
+	}
 	result := r.db.WithContext(ctx).
 		Model(&types.Knowledge{}).
 		Where("tenant_id = ? AND knowledge_base_id = ? AND id = ? AND parse_status = ?",

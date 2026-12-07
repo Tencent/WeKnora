@@ -3,6 +3,7 @@ package service
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"testing"
 
@@ -155,9 +156,9 @@ type recordedEnqueue struct {
 }
 
 // dedupingTaskEnqueuer behaves like asynq for the options the cleanup uses: a
-// task ID is reserved while the record lives in the queue, and a second enqueue
-// of the same ID is a conflict. It also records whether the enqueue asked for
-// the Unique lock, which is what collapses concurrent cancels.
+// Unique lock keyed on the task type and payload is held while the record lives,
+// and a second enqueue carrying the same key is rejected as a duplicate. The
+// cleanup pins no task ID on purpose, so that lock is the only deduplication.
 type dedupingTaskEnqueuer struct {
 	reserved map[string]struct{}
 	calls    []recordedEnqueue
@@ -181,15 +182,30 @@ func (e *dedupingTaskEnqueuer) Enqueue(
 	if e.reserved == nil {
 		e.reserved = make(map[string]struct{})
 	}
-	if _, exists := e.reserved[call.taskID]; exists {
-		call.err = asynq.ErrTaskIDConflict
-		e.calls = append(e.calls, call)
-		return nil, call.err
+	// asynq derives the Unique lock from the task type plus the payload, so the
+	// fake keys on the same pair.
+	lockKey := task.Type() + ":" + string(task.Payload())
+	if call.unique {
+		if _, exists := e.reserved[lockKey]; exists {
+			call.err = asynq.ErrDuplicateTask
+			e.calls = append(e.calls, call)
+			return nil, call.err
+		}
+		e.reserved[lockKey] = struct{}{}
 	}
-	e.reserved[call.taskID] = struct{}{}
 	e.calls = append(e.calls, call)
 	e.accepted = append(e.accepted, call)
 	return &asynq.TaskInfo{ID: call.taskID, Queue: call.queue, Type: task.Type()}, nil
+}
+
+// failingTaskEnqueuer rejects every enqueue, standing in for an unreachable
+// queue backend.
+type failingTaskEnqueuer struct {
+	err error
+}
+
+func (e *failingTaskEnqueuer) Enqueue(*asynq.Task, ...asynq.Option) (*asynq.TaskInfo, error) {
+	return nil, e.err
 }
 
 func seedCancellableKnowledge(t *testing.T, db *gorm.DB, id string, status string) {
@@ -231,7 +247,8 @@ func TestCancelParseSignalsActiveWithoutQueueSweep(t *testing.T) {
 	assert.Equal(t, 1, inspector.activeSignals)
 	assert.Equal(t, []string{"k-1"}, inspector.activeKnowledgeIDs)
 	require.Len(t, enqueuer.accepted, 1)
-	assert.Equal(t, knowledgeTaskCleanupTaskID(1, "kb-1"), enqueuer.accepted[0].taskID)
+	assert.Empty(t, enqueuer.accepted[0].taskID,
+		"the cleanup must not pin a task ID: an archived record would hold it for ninety days")
 	assert.Equal(t, types.QueueMaintenance, enqueuer.accepted[0].queue)
 	assert.True(t, enqueuer.accepted[0].unique, "cleanup enqueue must ask for the Unique lock")
 
@@ -266,7 +283,8 @@ func TestCancelParseEnqueuesTaskCleanupOnce(t *testing.T) {
 	require.NoError(t, err, "a deduplicated enqueue must not fail the cancel")
 	require.Len(t, enqueuer.calls, 2)
 	require.Len(t, enqueuer.accepted, 1, "the queue must hold exactly one cleanup task")
-	assert.Equal(t, knowledgeTaskCleanupTaskID(1, "kb-1"), enqueuer.calls[1].taskID)
+	assert.ErrorIs(t, enqueuer.calls[1].err, asynq.ErrDuplicateTask,
+		"the second cancel must be answered by the Unique lock, not by a pinned task ID")
 	assert.Equal(t, 2, inspector.activeSignals)
 }
 
@@ -346,7 +364,7 @@ func TestKnowledgeTaskCleanupResumesFromCursor(t *testing.T) {
 	assert.Len(t, inspector.swept[0], knowledgeTaskCleanupBatchSize)
 	cursor := ids[knowledgeTaskCleanupBatchSize-1]
 	require.Len(t, enqueuer.accepted, 1)
-	assert.Equal(t, knowledgeTaskCleanupContinuationTaskID(1, "kb-1", cursor), enqueuer.accepted[0].taskID)
+	assert.Empty(t, enqueuer.accepted[0].taskID)
 	assert.False(t, enqueuer.accepted[0].unique,
 		"a continuation must not take the Unique lock its predecessor may still hold")
 
@@ -358,6 +376,32 @@ func TestKnowledgeTaskCleanupResumesFromCursor(t *testing.T) {
 	require.Len(t, inspector.swept, 2)
 	assert.Equal(t, []string{ids[knowledgeTaskCleanupBatchSize]}, inspector.swept[1])
 	assert.Len(t, enqueuer.calls, 1, "the last page must not schedule another run")
+}
+
+// A continuation that cannot be queued must fail the run. Returning success
+// would retire it: the rows past the batch cap would never be swept and nothing
+// would retry, which is how a large backlog silently keeps its tail forever.
+func TestKnowledgeTaskCleanupContinuationEnqueueFailureIsRetried(t *testing.T) {
+	db := setupKnowledgeSharedAccessDB(t)
+	rows := make([]*types.Knowledge, 0, knowledgeTaskCleanupBatchSize+1)
+	for i := 0; i <= knowledgeTaskCleanupBatchSize; i++ {
+		rows = append(rows, &types.Knowledge{
+			ID: fmt.Sprintf("k-%04d", i), TenantID: 1, KnowledgeBaseID: "kb-1",
+			ParseStatus: types.ParseStatusCancelled,
+		})
+	}
+	require.NoError(t, db.CreateInBatches(rows, 200).Error)
+	svc := &knowledgeService{
+		repo:          repository.NewKnowledgeRepository(db),
+		taskInspector: &sweepRecordingInspector{},
+		task:          &failingTaskEnqueuer{err: errors.New("redis unavailable")},
+	}
+
+	err := svc.ProcessKnowledgeTaskCleanup(context.Background(),
+		cleanupTask(t, types.KnowledgeTaskCleanupPayload{TenantID: 1, KnowledgeBaseID: "kb-1"}))
+
+	require.ErrorContains(t, err, "redis unavailable",
+		"a dropped continuation must surface so asynq retries the run")
 }
 
 // racingCancelRepo claims the row for deletion between the caller's read and its

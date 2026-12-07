@@ -519,9 +519,8 @@ type KnowledgeTaskCleanupPayload struct {
 	KnowledgeBaseID string `json:"knowledge_base_id"`
 	// Cursor is the last knowledge ID an earlier run already handled: the run
 	// resumes with the cancelled rows ordered after it. Empty starts from the
-	// beginning of the knowledge base. A continuation run changes the payload,
-	// which is exactly why the enqueue also pins a deterministic task ID — see
-	// knowledgeTaskCleanupTaskID.
+	// beginning of the knowledge base. A continuation changes the payload, so it
+	// escapes the Unique lock on purpose: it is different work, not a duplicate.
 	Cursor string `json:"cursor,omitempty"`
 }
 

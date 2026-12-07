@@ -32,32 +32,11 @@ const (
 	// one cleanup run.
 	knowledgeTaskCleanupUniqueTTL = 10 * time.Minute
 	// knowledgeTaskCleanupMaxRetry keeps a failing cleanup from repeating an
-	// expensive queue scan for asynq's default 25 attempts. The work is
-	// best-effort and the next cancel re-schedules it.
+	// expensive queue scan for asynq's default 25 attempts. A lost run costs
+	// nothing permanent: no record ID is pinned, so the next cancel of the same
+	// knowledge base queues a fresh sweep.
 	knowledgeTaskCleanupMaxRetry = 3
 )
-
-// knowledgeTaskCleanupTaskID is the deterministic task ID that pins all cleanup
-// of one knowledge base to a single queue record. It carries no cursor, so it
-// stays the same however many times the same knowledge base is cancelled.
-//
-// asynq.Unique alone cannot provide this: its lock key is derived from the task
-// type and payload, and a resuming run changes the payload (the cursor), so it
-// would escape the deduplication. The fixed ID keeps the record identity stable
-// while Unique rejects a concurrent enqueue before it reaches the queue.
-func knowledgeTaskCleanupTaskID(tenantID uint64, knowledgeBaseID string) string {
-	return fmt.Sprintf("knowledge-task-cleanup:%d:%s", tenantID, knowledgeBaseID)
-}
-
-// knowledgeTaskCleanupContinuationTaskID is the task ID of a run that resumes
-// after cursor.
-//
-// A continuation cannot reuse knowledgeTaskCleanupTaskID: asynq reserves that ID
-// for as long as the current run is active, so the enqueue would come back as a
-// conflict and the remaining backlog would be dropped.
-func knowledgeTaskCleanupContinuationTaskID(tenantID uint64, knowledgeBaseID, cursor string) string {
-	return fmt.Sprintf("knowledge-task-cleanup:%d:%s:after:%s", tenantID, knowledgeBaseID, cursor)
-}
 
 // ProcessKnowledgeTaskCleanup drains the queue records left behind by the
 // cancelled documents of one knowledge base.
@@ -103,8 +82,12 @@ func (s *knowledgeService) ProcessKnowledgeTaskCleanup(ctx context.Context, t *a
 	if len(ids) < knowledgeTaskCleanupBatchSize {
 		return nil
 	}
-	s.enqueueKnowledgeTaskCleanupContinuation(ctx, payload.TenantID, payload.KnowledgeBaseID, cursor)
-	return nil
+	// Handing the rest over is part of this run: if the continuation cannot be
+	// queued, the rows past the cap would never be swept and returning nil would
+	// retire the run as a success. Re-sweeping the rows this run already handled
+	// is idempotent, so letting asynq retry is the cheaper mistake.
+	return s.enqueueKnowledgeTaskCleanupContinuation(
+		ctx, payload.TenantID, payload.KnowledgeBaseID, cursor)
 }
 
 // signalActiveCancellation stops the workers currently running this knowledge's
@@ -131,17 +114,17 @@ func (s *knowledgeService) signalActiveCancellation(ctx context.Context, knowled
 func (s *knowledgeService) enqueueKnowledgeTaskCleanup(
 	ctx context.Context, tenantID uint64, knowledgeBaseID string,
 ) {
-	s.enqueueKnowledgeTaskCleanupRun(ctx, tenantID, knowledgeBaseID, "",
-		knowledgeTaskCleanupTaskID(tenantID, knowledgeBaseID), true)
+	// The cancel itself already succeeded, so a queue error here must not fail the
+	// request; the next cancel of this knowledge base re-schedules the sweep.
+	_ = s.enqueueKnowledgeTaskCleanupRun(ctx, tenantID, knowledgeBaseID, "", true)
 }
 
 // enqueueKnowledgeTaskCleanupContinuation schedules the next bounded run of a
 // cleanup that did not finish its knowledge base, starting after cursor.
 func (s *knowledgeService) enqueueKnowledgeTaskCleanupContinuation(
 	ctx context.Context, tenantID uint64, knowledgeBaseID, cursor string,
-) {
-	s.enqueueKnowledgeTaskCleanupRun(ctx, tenantID, knowledgeBaseID, cursor,
-		knowledgeTaskCleanupContinuationTaskID(tenantID, knowledgeBaseID, cursor), false)
+) error {
+	return s.enqueueKnowledgeTaskCleanupRun(ctx, tenantID, knowledgeBaseID, cursor, false)
 }
 
 // enqueueKnowledgeTaskCleanupRun enqueues one cleanup run. unique adds the
@@ -149,14 +132,14 @@ func (s *knowledgeService) enqueueKnowledgeTaskCleanupContinuation(
 // continuation skips it because the cursor already makes its payload unique and
 // a stale lock would silently drop the hand-off.
 //
-// Every failure is logged and swallowed: the documents are already cancelled,
-// and the cleanup only removes queue records whose workers exit at their entry
-// guard anyway. A duplicate answer is the deduplication working, not an error.
+// A duplicate answer is the deduplication working, not an error; everything
+// else is returned so a caller that still owes work (the continuation) lets
+// asynq retry instead of dropping the remainder of the backlog.
 func (s *knowledgeService) enqueueKnowledgeTaskCleanupRun(
-	ctx context.Context, tenantID uint64, knowledgeBaseID, cursor, taskID string, unique bool,
-) {
+	ctx context.Context, tenantID uint64, knowledgeBaseID, cursor string, unique bool,
+) error {
 	if s.task == nil || tenantID == 0 || knowledgeBaseID == "" {
-		return
+		return nil
 	}
 	body, err := json.Marshal(types.KnowledgeTaskCleanupPayload{
 		TenantID:        tenantID,
@@ -166,21 +149,26 @@ func (s *knowledgeService) enqueueKnowledgeTaskCleanupRun(
 	if err != nil {
 		logger.Warnf(ctx, "CancelKnowledgeParse: marshal cleanup payload for knowledge base %s: %v",
 			knowledgeBaseID, err)
-		return
+		return fmt.Errorf("marshal knowledge task cleanup payload for knowledge base %s: %w",
+			knowledgeBaseID, err)
 	}
 	options := []asynq.Option{
-		asynq.TaskID(taskID),
 		asynq.Queue(types.QueueMaintenance),
 		asynq.MaxRetry(knowledgeTaskCleanupMaxRetry),
 	}
 	if unique {
 		options = append(options, asynq.Unique(knowledgeTaskCleanupUniqueTTL))
 	}
-	if _, err := s.task.Enqueue(asynq.NewTask(types.TypeKnowledgeTaskCleanup, body), options...); err != nil {
-		if errors.Is(err, asynq.ErrDuplicateTask) || errors.Is(err, asynq.ErrTaskIDConflict) {
-			return
-		}
-		logger.Warnf(ctx, "CancelKnowledgeParse: enqueue cleanup for knowledge base %s: %v",
-			knowledgeBaseID, err)
+	// Deliberately no asynq.TaskID: asynq keeps an archived task under its own
+	// key for the ninety-day archive retention, so a recorded ID that once
+	// failed terminally would reject every later enqueue of this knowledge base
+	// with ErrTaskIDConflict long after the run ended. Unique already collapses
+	// concurrent enqueues, and a duplicate sweep is harmless anyway.
+	_, err = s.task.Enqueue(asynq.NewTask(types.TypeKnowledgeTaskCleanup, body), options...)
+	if err == nil || errors.Is(err, asynq.ErrDuplicateTask) {
+		return nil
 	}
+	logger.Warnf(ctx, "CancelKnowledgeParse: enqueue cleanup for knowledge base %s: %v",
+		knowledgeBaseID, err)
+	return fmt.Errorf("enqueue knowledge task cleanup for knowledge base %s: %w", knowledgeBaseID, err)
 }

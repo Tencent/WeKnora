@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"strings"
+	"time"
 
 	apprepo "github.com/Tencent/WeKnora/internal/application/repository"
 	"github.com/Tencent/WeKnora/internal/application/service/retriever"
@@ -514,6 +515,10 @@ func (s *knowledgeService) DeleteKnowledgeList(ctx context.Context, ids []string
 // the same however it is reported.
 const maxDeleteErrorMessageBytes = 1024
 
+// deleteSettleTimeout bounds the detached write that records a failed delete,
+// so a database that stopped answering cannot pin a worker indefinitely.
+const deleteSettleTimeout = 30 * time.Second
+
 // deleteKnowledgeList runs a batch delete.
 //
 // Every failure settles the rows this call already claimed, whoever the caller
@@ -556,12 +561,20 @@ func (s *knowledgeService) settleFailedDelete(
 	}
 	message := common.TruncateUTF8Bytes("delete failed: "+deleteFailureReason(cause),
 		maxDeleteErrorMessageBytes)
+	// The cause is very often this call's own context: an asynq task that ran
+	// out of its Timeout, or a client that hung up mid-request. Settling on
+	// plan.ctx would then fail with "context canceled" and leave the row in
+	// deleting — exactly the zombie this function exists to prevent. Write on a
+	// context detached from that cancellation, bounded so a dead database cannot
+	// hold the worker.
+	settleCtx, cancel := context.WithTimeout(context.WithoutCancel(ctx), deleteSettleTimeout)
+	defer cancel()
 	for _, knowledge := range plan.knowledge {
 		if knowledge == nil {
 			continue
 		}
 		updated, err := s.repo.UpdateActiveDeletingKnowledgeColumns(
-			plan.ctx,
+			settleCtx,
 			knowledge.TenantID,
 			knowledge.KnowledgeBaseID,
 			knowledge.ID,

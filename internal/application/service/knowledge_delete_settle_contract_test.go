@@ -1,6 +1,7 @@
 package service
 
 import (
+	"context"
 	"errors"
 	"testing"
 
@@ -8,6 +9,32 @@ import (
 	"github.com/hibiken/asynq"
 	"github.com/stretchr/testify/require"
 )
+
+// The settle write must survive the very context that caused the failure. An
+// asynq task that ran out of its Timeout, or a client that hung up, leaves the
+// delete's own context cancelled; writing the failure through it would fail and
+// strand the row in deleting — the zombie this whole path exists to prevent.
+func TestFailedDeleteSettlesEvenWhenItsContextIsCancelled(t *testing.T) {
+	f := newDocumentWriteFixture(t)
+	require.NoError(t, f.db.Model(&types.Knowledge{}).Where("id = ?", "doc").
+		Update("parse_status", types.ParseStatusDeleting).Error)
+
+	planCtx, cancel := context.WithCancel(f.ctx)
+	plan := &knowledgeDeletePlan{
+		ctx:       planCtx,
+		ids:       []string{"doc"},
+		knowledge: []*types.Knowledge{{ID: "doc", TenantID: 7, KnowledgeBaseID: "kb"}},
+	}
+	cancel()
+
+	f.svc.settleFailedDelete(f.ctx, plan, errors.New("graph unavailable"))
+
+	row, err := f.repo.GetKnowledgeByID(f.ctx, 7, "doc")
+	require.NoError(t, err)
+	require.Equal(t, types.ParseStatusFailed, row.ParseStatus,
+		"settling on the cancelled context would leave the row in deleting")
+	require.Contains(t, row.ErrorMessage, "delete failed: graph unavailable")
+}
 
 // A failed delete must never leave a claimed row hidden in the transient
 // "deleting" state: that state is invisible to normal queries, and nothing
