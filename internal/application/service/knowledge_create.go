@@ -196,7 +196,8 @@ func (s *knowledgeService) CreateKnowledgeFromFile(
 		return nil, err
 	}
 	_, personalUpload := ctx.Value(personalFileAdmissionKey{}).(personalFileAdmission)
-	if exists && !personalUpload {
+	_, ordinaryUpload := ctx.Value(ordinaryFileAdmissionKey{}).(ordinarySinkAdmission)
+	if exists && !personalUpload && !ordinaryUpload {
 		if isFeishuAdmissionSource(channel) {
 			if err := s.ResumeKnowledgeDispatch(ctx, existingKnowledge); err != nil {
 				return existingKnowledge, err
@@ -296,6 +297,9 @@ func (s *knowledgeService) CreateKnowledgeFromFile(
 		knowledge.ID = feishuAdmissionID(tenantID, kbID, metadata, hash, safeFilename)
 	}
 
+	if admission, ok := ctx.Value(ordinaryFileAdmissionKey{}).(ordinarySinkAdmission); ok {
+		knowledge.ID = admission.ID
+	}
 	if admission, ok := ctx.Value(personalFileAdmissionKey{}).(personalFileAdmission); ok {
 		knowledge.ID = admission.ID
 	}
@@ -308,7 +312,7 @@ func (s *knowledgeService) CreateKnowledgeFromFile(
 		return nil, err
 	}
 	knowledge.FilePath = filePath
-	if isFeishuAdmissionSource(channel) {
+	if isFeishuAdmissionSource(channel) || ordinaryUpload {
 		return s.acceptFeishuKnowledgeDispatch(ctx, knowledge, fileSvc, tagIDs)
 	}
 
@@ -515,6 +519,11 @@ func (s *knowledgeService) CreateKnowledgeFromURL(
 		return nil, err
 	}
 
+	if _, ordinary := ctx.Value(ordinaryFileAdmissionKey{}).(ordinarySinkAdmission); ordinary {
+		if err := access.RequireKBContentCreate(ctx, kb); err != nil {
+			return nil, err
+		}
+	}
 	if err := s.checkStorageEngineConfigured(ctx, kb); err != nil {
 		return nil, err
 	}
@@ -550,7 +559,8 @@ func (s *knowledgeService) CreateKnowledgeFromURL(
 		logger.Errorf(ctx, "Failed to check knowledge existence: %v", err)
 		return nil, err
 	}
-	if exists {
+	_, ordinaryUpload := ctx.Value(ordinaryFileAdmissionKey{}).(ordinarySinkAdmission)
+	if exists && !ordinaryUpload {
 		logger.Infof(ctx, "URL already exists: %s", url)
 		// Update creation time for existing knowledge
 		existingKnowledge.CreatedAt = time.Now()
@@ -602,6 +612,10 @@ func (s *knowledgeService) CreateKnowledgeFromURL(
 		return nil, err
 	}
 
+	if ordinaryUpload {
+		applyOrdinaryAdmission(ctx, knowledge)
+		return s.acceptFeishuKnowledgeDispatch(ctx, knowledge, nil, tagIDs)
+	}
 	if err := s.repo.CreateKnowledge(ctx, knowledge); err != nil {
 		logger.Errorf(ctx, "Failed to create knowledge record: %v", err)
 		return nil, err
@@ -740,6 +754,11 @@ func (s *knowledgeService) createKnowledgeFromFileURL(
 		return nil, werrors.NewBadRequestError("FAQ 知识库不支持文件上传，请使用 FAQ 导入功能")
 	}
 
+	if _, ordinary := ctx.Value(ordinaryFileAdmissionKey{}).(ordinarySinkAdmission); ordinary {
+		if err := access.RequireKBContentCreate(ctx, kb); err != nil {
+			return nil, err
+		}
+	}
 	if err := s.checkStorageEngineConfigured(ctx, kb); err != nil {
 		return nil, err
 	}
@@ -805,7 +824,8 @@ func (s *knowledgeService) createKnowledgeFromFileURL(
 		logger.Errorf(ctx, "Failed to check knowledge existence: %v", err)
 		return nil, err
 	}
-	if exists {
+	_, ordinaryUpload := ctx.Value(ordinaryFileAdmissionKey{}).(ordinarySinkAdmission)
+	if exists && !ordinaryUpload {
 		logger.Infof(ctx, "File URL already exists: %s", fileURL)
 		existingKnowledge.CreatedAt = time.Now()
 		existingKnowledge.UpdatedAt = time.Now()
@@ -856,6 +876,10 @@ func (s *knowledgeService) createKnowledgeFromFileURL(
 		}
 	}
 
+	if ordinaryUpload {
+		applyOrdinaryAdmission(ctx, knowledge)
+		return s.acceptFeishuKnowledgeDispatch(ctx, knowledge, nil, tagIDs)
+	}
 	if err := s.repo.CreateKnowledge(ctx, knowledge); err != nil {
 		logger.Errorf(ctx, "Failed to create knowledge record: %v", err)
 		return nil, err

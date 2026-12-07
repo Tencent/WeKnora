@@ -57,7 +57,7 @@ func (s *knowledgeService) acceptFeishuKnowledgeDispatch(
 		}
 		var admission *types.KnowledgeDispatchAdmissionError
 		definitelyNotCommitted := errors.As(err, &admission) && !admission.CommitUnknown
-		if definitelyNotCommitted &&
+		if fileSvc != nil && definitelyNotCommitted &&
 			(errors.Is(readErr, repository.ErrKnowledgeNotFound) || (readErr == nil && current == nil)) {
 			_ = fileSvc.DeleteFile(readCtx, k.FilePath)
 		}
@@ -107,6 +107,14 @@ func (s *knowledgeService) dispatchIntent(
 		QuestionCount:            eff.QuestionGenerationConfig.QuestionCount,
 		Language:                 types.LanguageFromContextOrDefault(ctx),
 		Attempt:                  attempt,
+	}
+	if k.GetMetadata()["sink_protocol"] == "ordinary-v1" {
+		switch k.Type {
+		case "url":
+			task.URL = k.Source
+		case "file_url":
+			task.FileURL = k.Source
+		}
 	}
 	var metadata map[string]string
 	_ = json.Unmarshal(k.Metadata, &metadata)
@@ -389,6 +397,9 @@ func (s *knowledgeService) RecoverKnowledgeDispatches(ctx context.Context) (resu
 	bounded, cancel := context.WithTimeout(ctx, 5*time.Second)
 	ordinaryErr := s.recoverOrdinaryEmbeddings(bounded)
 	cancel()
+	sinkCtx, sinkCancel := context.WithTimeout(ctx, 5*time.Second)
+	ordinaryErr = errors.Join(ordinaryErr, s.recoverOrdinarySinks(sinkCtx))
+	sinkCancel()
 	defer func() { result = errors.Join(result, ordinaryErr) }()
 	// Publish already committed intents before maintenance of unrelated imports
 	// can consume the scan deadline. Each personal intent still performs its own
@@ -501,7 +512,8 @@ func (s *knowledgeService) processDurableDocument(
 		if err != nil {
 			return err
 		}
-		if k.FileHash != intent.Revision || k.FilePath != payload.FilePath ||
+		if k.FileHash != intent.Revision || (payload.FilePath != "" && k.FilePath != payload.FilePath) ||
+			(payload.URL != "" && payload.URL != k.Source) || (payload.FileURL != "" && payload.FileURL != k.Source) ||
 			k.ParseStatus == types.ParseStatusCancelled ||
 			k.ParseStatus == types.ParseStatusDeleting ||
 			attemptSuperseded(ctx, s.tracker(), k.ID, payload.Attempt) {

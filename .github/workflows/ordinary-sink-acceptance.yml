@@ -1,0 +1,89 @@
+name: Ordinary source sink acceptance
+on:
+  push:
+    branches: [fix/dingtalk-sink-acceptance]
+  pull_request:
+    paths:
+      - internal/application/service/datasource*.go
+      - internal/application/service/knowledge_create.go
+      - internal/application/service/knowledge_dispatch.go
+      - internal/application/repository/datasource_sink.go
+      - internal/application/repository/knowledge_dispatch.go
+      - internal/datasource/connector/dingtalk/**
+      - internal/types/ordinary_sink.go
+      - internal/types/interfaces/ordinary_sink.go
+      - .github/workflows/ordinary-sink-acceptance.yml
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: ordinary-sink-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  bounded-native:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    env:
+      GOMAXPROCS: '2'
+      SYNC_EXECUTION_POSTGRES_DSN: postgres://postgres:postgres@localhost:5432/sink_fixture?sslmode=disable
+      REQUIRE_SYNC_EXECUTION_POSTGRES: '1'
+    services:
+      postgres:
+        image: postgres:17
+        env:
+          POSTGRES_USER: postgres
+          POSTGRES_PASSWORD: postgres
+          POSTGRES_DB: sink_fixture
+        ports: ['5432:5432']
+        options: >-
+          --health-cmd "pg_isready -U postgres -d sink_fixture"
+          --health-interval 5s --health-timeout 5s --health-retries 12
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          fetch-depth: 0
+      - uses: actions/setup-go@v6
+        with:
+          go-version: '1.26.8'
+          cache: true
+      - name: Record source and formatting
+        run: |
+          mkdir -p sink-evidence
+          git rev-parse HEAD > sink-evidence/source.txt
+          git diff --check
+          test -z "$(gofmt -l internal/application/service/datasource_sink*.go internal/application/repository/datasource_sink.go internal/types/ordinary_sink.go internal/types/interfaces/ordinary_sink.go)"
+      - name: Reproduce the three baseline failures on real repositories
+        run: |
+          set -euo pipefail
+          baseline="$RUNNER_TEMP/sink-baseline"
+          git worktree add --detach "$baseline" 5a666bb407a944be02c949bd3918b853f36ef269
+          cp internal/application/service/datasource_sink_regression_test.go "$baseline/internal/application/service/"
+          set +e
+          (cd "$baseline" && go test -json -p 2 -count=1 -timeout=5m ./internal/application/service -run '^TestOrdinarySinkRegression$') > sink-evidence/baseline.jsonl 2> sink-evidence/baseline.stderr
+          result=$?
+          set -e
+          test "$result" -ne 0
+          python3 - <<'PY'
+          import json
+          from pathlib import Path
+          events=[json.loads(x) for x in Path('sink-evidence/baseline.jsonl').read_text().splitlines()]
+          assert not any(e.get('Action') in {'build-fail','skip'} for e in events)
+          for dialect in ['sqlite','postgres']:
+              for case in ['replacement_write_failure','unknown_lookup','mixed_batch_cursor']:
+                  name=f'TestOrdinarySinkRegression/{dialect}/{case}'
+                  assert any(e.get('Action')=='fail' and e.get('Test')==name for e in events),name
+          PY
+      - name: Candidate repository, restart and concurrency fixtures
+        if: always()
+        run: |
+          set -euo pipefail
+          go test -json -race -p 2 -count=3 -timeout=8m ./internal/application/service ./internal/application/repository ./internal/datasource/connector/dingtalk -run 'TestOrdinarySink|TestDingTalkSink|TestKnowledgeDispatch|TestFeishu.*Admission' > sink-evidence/candidate.jsonl 2> sink-evidence/candidate.stderr
+      - name: Existing datasource and connector regressions
+        if: always()
+        run: |
+          go test -json -p 2 -count=1 -timeout=8m ./internal/application/service ./internal/datasource/connector/dingtalk -run 'TestProcessSync|TestIngestItem|TestApplyFetchedItem|TestStream|TestDingTalk|TestFetch|TestSync' > sink-evidence/regressions.jsonl 2> sink-evidence/regressions.stderr
+      - uses: actions/upload-artifact@v6
+        if: always()
+        with:
+          name: ordinary-sink-${{ github.sha }}
+          path: sink-evidence/
