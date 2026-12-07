@@ -1,0 +1,65 @@
+[
+  {
+    "id": "CITATION-PARSER-SEMANTIC-LOCATOR-BRIDGE",
+    "status": "SOURCE_CONFIRMED_RUNTIME_REPRODUCTION_PENDING",
+    "reviewed_local_sha": "ea24ac9526c37f3449d69ea336cc2393c4c7329f",
+    "affected_upstream_commits": [
+      "1bf717a54d4413e0e5cfe5e2b7ff008489b97c04",
+      "9114e4e4f905be71976a77c684d3f92731e6f9a6"
+    ],
+    "source_evidence": [
+      "internal/application/service/knowledge_process.go:4384 materializes parser segments/chunks before the parsedMarkdown/sourceBlocks snapshot at4493",
+      "internal/application/service/knowledge_process.go:4595 builds sourceIndex, but segmented/parserDefined branches at4630/4666 do not query it; only generic parent/child and flat branches assign sourceIndex.Locators",
+      "internal/application/service/parser_defined_chunks.go:224 splitMaterializedParserSegments propagates preserved chunks or creates default children/parents without SourceLocators",
+      "internal/application/service/parser_defined_chunks.go:297 materializeParserDefinedChunks constructs chunks with content/seq/start/end/metadata and no SourceLocators",
+      "internal/application/service/knowledge_process.go:606/648 correctly persists any supplied ParsedChunk/ParsedParentChunk SourceLocators, so the earlier write-boundary fix is retained but cannot create missing positions"
+    ],
+    "required_adaptation": "Capture source blocks against the actual raw parser text before any semantic materialization, preserve exact rune coordinate alignment through canonicalization and checked image substitutions, then attach verified locators to all materialized child/parent branches without changing preserved row boundaries or parser metadata.",
+    "required_validation": [
+      "Reproduce with actual materialization/split and processChunks callers, not only a supplied-locator repository fixture",
+      "Cover preserve_parser_chunks, mixed parser segments with default flat and parent-child splitting, BOM/CRLF/Unicode, exact source hash/identity, missing/changed/duplicate evidence rejection",
+      "Retain exact Personal publication/document access proof, protected Office policy and no model-call replay",
+      "Use representative existing-authorized XLSX fixture to verify parser output -> Chunk -> DB -> web/MCP under the same candidate artifact"
+    ],
+    "production_changed": false,
+    "global_reparse_authorized": false
+  },
+  {
+    "id": "CITATION-BUILTIN-SHEET-MAPPING-STATUS",
+    "status": "SOURCE_CONFIRMED_RUNTIME_REPRODUCTION_PENDING",
+    "reviewed_local_sha": "ea24ac9526c37f3449d69ea336cc2393c4c7329f",
+    "source_evidence": [
+      "docreader/parser/excel_parser.py:240 creates exact physical row SourceBlocks without a mapping field",
+      "internal/infrastructure/docparser/source_blocks.go decodeSourceBlock preserves the transport locator rather than inventing Mapping",
+      "internal/sourceloc/remap.go RemapBlocks returns input blocks unchanged when oldText==newText",
+      "frontend/src/components/document-preview.vue locateExcel requires mapping===exact and !partial for structural row selection"
+    ],
+    "required_adaptation": "Verify the builtin parser's physical row/range contract and explicitly mark its own trusted produced blocks exact; never upgrade arbitrary legacy/parser locators solely because their type is sheet. Confirm behavior when unchanged content takes the RemapBlocks fast path.",
+    "acceptance_boundary": "Existing global text and row-bound search checks do not establish this browser structural-selection branch.",
+    "production_changed": false
+  },
+  {
+    "id": "RERANK-VOLCENGINE-SDK-UNKNOWN-REPLAY",
+    "status": "SOURCE_AND_LOOPBACK_RACE_REPRODUCED_DEVELOPMENT_PENDING",
+    "reviewed_local_sha": "da6de457279fb6ee8f24d5664562b390480351b3",
+    "affected_upstream_commits": [
+      "d6c7665cb581908ebdd236b3b53596b97a63464e"
+    ],
+    "source_evidence": [
+      "internal/models/api/volcengineknowledge/client.go: knowledge.WithMaxRetries(1)",
+      "vikingdb-go-sdk@v0.0.11/knowledge/client.go transport.do passes retries to vectorutils.Retry",
+      "vikingdb-go-sdk@v0.0.11/vector/utils/retry.go loops attempt <= maxRetries",
+      "vector/utils/http.go wraps send/read failure as retryable503/500",
+      "internal/models/rerank/protocol.go outer limiter wraps inner call, not SDK retry"
+    ],
+    "actual_probe": "unknown-outcome-replay-probe.go.txt; private rerank-sdk-unknown-replay-probe.jsonl; two accepted requests from one call",
+    "required_adaptation": "Disable opaque SDK retries for governed calls or place each physical attempt behind its own durable admission/outcome guard; never automatically replay an unknown physical outcome. Preserve successful signed SDK routing and existing default instruction/limit behavior.",
+    "required_validation": [
+      "first accepted request loses reply -> exactly one physical call and retained unknown outcome",
+      "per-batch admission/race and SDK timeout/cancellation coverage",
+      "explicit non-retry of provider rejection and source/credential isolation"
+    ],
+    "production_changed": false,
+    "blocks_priority_locator_fix": false
+  }
+]

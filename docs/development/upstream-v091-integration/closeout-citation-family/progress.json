@@ -1,0 +1,17 @@
+{
+  "commits": [
+    "1bf717a54d4413e0e5cfe5e2b7ff008489b97c04",
+    "9114e4e4f905be71976a77c684d3f92731e6f9a6"
+  ],
+  "reviewed_local_sha": "ea24ac9526c37f3449d69ea336cc2393c4c7329f",
+  "upstream_final_sha": "71c32af9273482e0dad013d0e3bea2f4d719516c",
+  "phase": "SEMANTIC_REVIEW_COMPLETE_PARTIAL_WAITING_FOR_LARGER_GROUPED_LEDGER_BATCH",
+  "completed_commits": 2,
+  "formal_ledger_integrated": false,
+  "production_changed": false,
+  "original_patch_paths_read": {
+    "1bf717a5": 86,
+    "9114e4e4": 73
+  },
+  "formal_ledger_added": 0
+}

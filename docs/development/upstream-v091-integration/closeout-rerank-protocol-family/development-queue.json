@@ -1,0 +1,26 @@
+[
+  {
+    "id": "RERANK-VOLCENGINE-SDK-UNKNOWN-REPLAY",
+    "status": "SOURCE_AND_LOOPBACK_RACE_REPRODUCED_DEVELOPMENT_PENDING",
+    "reviewed_local_sha": "da6de457279fb6ee8f24d5664562b390480351b3",
+    "affected_upstream_commits": [
+      "d6c7665cb581908ebdd236b3b53596b97a63464e"
+    ],
+    "source_evidence": [
+      "internal/models/api/volcengineknowledge/client.go: knowledge.WithMaxRetries(1)",
+      "vikingdb-go-sdk@v0.0.11/knowledge/client.go transport.do passes retries to vectorutils.Retry",
+      "vikingdb-go-sdk@v0.0.11/vector/utils/retry.go loops attempt <= maxRetries",
+      "vector/utils/http.go wraps send/read failure as retryable503/500",
+      "internal/models/rerank/protocol.go outer limiter wraps inner call, not SDK retry"
+    ],
+    "actual_probe": "unknown-outcome-replay-probe.go.txt; private rerank-sdk-unknown-replay-probe.jsonl; two accepted requests from one call",
+    "required_adaptation": "Disable opaque SDK retries for governed calls or place each physical attempt behind its own durable admission/outcome guard; never automatically replay an unknown physical outcome. Preserve successful signed SDK routing and existing default instruction/limit behavior.",
+    "required_validation": [
+      "first accepted request loses reply -> exactly one physical call and retained unknown outcome",
+      "per-batch admission/race and SDK timeout/cancellation coverage",
+      "explicit non-retry of provider rejection and source/credential isolation"
+    ],
+    "production_changed": false,
+    "blocks_priority_locator_fix": false
+  }
+]

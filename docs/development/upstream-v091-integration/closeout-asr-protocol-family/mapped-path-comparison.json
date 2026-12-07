@@ -1,0 +1,426 @@
+[
+  {
+    "original": "Makefile",
+    "final_present": true,
+    "local_mapped": "Makefile",
+    "local_present": true,
+    "identical_mapped_source": false,
+    "comparison_use": "Path/blob identity binds evidence; classification follows inspected function behavior, merged catalog entries and actual caller/wire regression."
+  },
+  {
+    "original": "go.mod",
+    "final_present": true,
+    "local_mapped": "go.mod",
+    "local_present": true,
+    "identical_mapped_source": false,
+    "comparison_use": "Path/blob identity binds evidence; classification follows inspected function behavior, merged catalog entries and actual caller/wire regression."
+  },
+  {
+    "original": "go.sum",
+    "final_present": true,
+    "local_mapped": "go.sum",
+    "local_present": true,
+    "identical_mapped_source": false,
+    "comparison_use": "Path/blob identity binds evidence; classification follows inspected function behavior, merged catalog entries and actual caller/wire regression."
+  },
+  {
+    "original": "internal/application/service/knowledge_process.go",
+    "final_present": true,
+    "local_mapped": "internal/application/service/knowledge_process.go",
+    "local_present": true,
+    "identical_mapped_source": false,
+    "comparison_use": "Path/blob identity binds evidence; classification follows inspected function behavior, merged catalog entries and actual caller/wire regression."
+  },
+  {
+    "original": "internal/handler/model.go",
+    "final_present": true,
+    "local_mapped": "internal/handler/model.go",
+    "local_present": true,
+    "identical_mapped_source": false,
+    "comparison_use": "Path/blob identity binds evidence; classification follows inspected function behavior, merged catalog entries and actual caller/wire regression."
+  },
+  {
+    "original": "internal/models/api/endpoint.go",
+    "final_present": true,
+    "local_mapped": "internal/models/api/endpoint.go",
+    "local_present": true,
+    "identical_mapped_source": false,
+    "comparison_use": "Path/blob identity binds evidence; classification follows inspected function behavior, merged catalog entries and actual caller/wire regression."
+  },
+  {
+    "original": "internal/models/api/multipart.go",
+    "final_present": true,
+    "local_mapped": "internal/models/api/multipart.go",
+    "local_present": true,
+    "identical_mapped_source": true,
+    "comparison_use": "Path/blob identity binds evidence; classification follows inspected function behavior, merged catalog entries and actual caller/wire regression."
+  },
+  {
+    "original": "internal/models/api/openaichataudio/client.go",
+    "final_present": true,
+    "local_mapped": "internal/models/api/openaichataudio/client.go",
+    "local_present": true,
+    "identical_mapped_source": true,
+    "comparison_use": "Path/blob identity binds evidence; classification follows inspected function behavior, merged catalog entries and actual caller/wire regression."
+  },
+  {
+    "original": "internal/models/api/openaichataudio/golden_test.go",
+    "final_present": true,
+    "local_mapped": "internal/models/api/openaichataudio/golden_test.go",
+    "local_present": true,
+    "identical_mapped_source": true,
+    "comparison_use": "Path/blob identity binds evidence; classification follows inspected function behavior, merged catalog entries and actual caller/wire regression."
+  },
+  {
+    "original": "internal/models/api/openaitranscriptions/client.go",
+    "final_present": true,
+    "local_mapped": "internal/models/api/openaitranscriptions/client.go",
+    "local_present": true,
+    "identical_mapped_source": true,
+    "comparison_use": "Path/blob identity binds evidence; classification follows inspected function behavior, merged catalog entries and actual caller/wire regression."
+  },
+  {
+    "original": "internal/models/api/openaitranscriptions/golden_test.go",
+    "final_present": true,
+    "local_mapped": "internal/models/api/openaitranscriptions/golden_test.go",
+    "local_present": true,
+    "identical_mapped_source": true,
+    "comparison_use": "Path/blob identity binds evidence; classification follows inspected function behavior, merged catalog entries and actual caller/wire regression."
+  },
+  {
+    "original": "internal/models/api/retry.go",
+    "final_present": true,
+    "local_mapped": "internal/models/api/retry.go",
+    "local_present": true,
+    "identical_mapped_source": false,
+    "comparison_use": "Path/blob identity binds evidence; classification follows inspected function behavior, merged catalog entries and actual caller/wire regression."
+  },
+  {
+    "original": "internal/models/api/retry_test.go",
+    "final_present": true,
+    "local_mapped": "internal/models/api/retry_test.go",
+    "local_present": true,
+    "identical_mapped_source": false,
+    "comparison_use": "Path/blob identity binds evidence; classification follows inspected function behavior, merged catalog entries and actual caller/wire regression."
+  },
+  {
+    "original": "internal/models/api/transcriptions.go",
+    "final_present": true,
+    "local_mapped": "internal/models/api/transcriptions.go",
+    "local_present": true,
+    "identical_mapped_source": true,
+    "comparison_use": "Path/blob identity binds evidence; classification follows inspected function behavior, merged catalog entries and actual caller/wire regression."
+  },
+  {
+    "original": "internal/models/asr/asr.go",
+    "final_present": true,
+    "local_mapped": "internal/models/asr/asr.go",
+    "local_present": true,
+    "identical_mapped_source": true,
+    "comparison_use": "Path/blob identity binds evidence; classification follows inspected function behavior, merged catalog entries and actual caller/wire regression."
+  },
+  {
+    "original": "internal/models/asr/config_from_model_test.go",
+    "final_present": true,
+    "local_mapped": "internal/models/asr/config_from_model_test.go",
+    "local_present": true,
+    "identical_mapped_source": true,
+    "comparison_use": "Path/blob identity binds evidence; classification follows inspected function behavior, merged catalog entries and actual caller/wire regression."
+  },
+  {
+    "original": "internal/models/asr/langfuse_wrapper.go",
+    "final_present": true,
+    "local_mapped": "internal/models/asr/langfuse_wrapper.go",
+    "local_present": true,
+    "identical_mapped_source": true,
+    "comparison_use": "Path/blob identity binds evidence; classification follows inspected function behavior, merged catalog entries and actual caller/wire regression."
+  },
+  {
+    "original": "internal/models/asr/openai.go",
+    "final_present": false,
+    "local_mapped": "internal/models/asr/openai.go",
+    "local_present": false,
+    "identical_mapped_source": false,
+    "comparison_use": "Path/blob identity binds evidence; classification follows inspected function behavior, merged catalog entries and actual caller/wire regression."
+  },
+  {
+    "original": "internal/models/asr/protocol.go",
+    "final_present": true,
+    "local_mapped": "internal/models/asr/protocol.go",
+    "local_present": true,
+    "identical_mapped_source": true,
+    "comparison_use": "Path/blob identity binds evidence; classification follows inspected function behavior, merged catalog entries and actual caller/wire regression."
+  },
+  {
+    "original": "internal/models/asr/transport_security_test.go",
+    "final_present": false,
+    "local_mapped": "internal/models/asr/transport_security_test.go",
+    "local_present": false,
+    "identical_mapped_source": false,
+    "comparison_use": "Path/blob identity binds evidence; classification follows inspected function behavior, merged catalog entries and actual caller/wire regression."
+  },
+  {
+    "original": "internal/models/asr/wire_test.go",
+    "final_present": true,
+    "local_mapped": "internal/models/asr/wire_test.go",
+    "local_present": true,
+    "identical_mapped_source": true,
+    "comparison_use": "Path/blob identity binds evidence; classification follows inspected function behavior, merged catalog entries and actual caller/wire regression."
+  },
+  {
+    "original": "internal/models/catalog/compat.go",
+    "final_present": false,
+    "local_mapped": "internal/models/providers/compat.go",
+    "local_present": true,
+    "identical_mapped_source": false,
+    "comparison_use": "Path/blob identity binds evidence; classification follows inspected function behavior, merged catalog entries and actual caller/wire regression."
+  },
+  {
+    "original": "internal/models/catalog/registry.go",
+    "final_present": false,
+    "local_mapped": "internal/models/runtime/registry.go",
+    "local_present": true,
+    "identical_mapped_source": false,
+    "comparison_use": "Path/blob identity binds evidence; classification follows inspected function behavior, merged catalog entries and actual caller/wire regression."
+  },
+  {
+    "original": "internal/models/catalog/resolve.go",
+    "final_present": false,
+    "local_mapped": "internal/models/runtime/resolve.go",
+    "local_present": true,
+    "identical_mapped_source": false,
+    "comparison_use": "Path/blob identity binds evidence; classification follows inspected function behavior, merged catalog entries and actual caller/wire regression."
+  },
+  {
+    "original": "internal/models/catalog/transcriptions.go",
+    "final_present": false,
+    "local_mapped": "internal/models/api/transcriptions_settings.go",
+    "local_present": true,
+    "identical_mapped_source": false,
+    "comparison_use": "Path/blob identity binds evidence; classification follows inspected function behavior, merged catalog entries and actual caller/wire regression."
+  },
+  {
+    "original": "internal/models/catalog/types.go",
+    "final_present": false,
+    "local_mapped": "internal/models/providers/definition.go",
+    "local_present": true,
+    "identical_mapped_source": false,
+    "comparison_use": "Path/blob identity binds evidence; classification follows inspected function behavior, merged catalog entries and actual caller/wire regression."
+  },
+  {
+    "original": "internal/models/catalog/validate.go",
+    "final_present": false,
+    "local_mapped": "internal/models/runtime/validate.go",
+    "local_present": true,
+    "identical_mapped_source": false,
+    "comparison_use": "Path/blob identity binds evidence; classification follows inspected function behavior, merged catalog entries and actual caller/wire regression."
+  },
+  {
+    "original": "internal/models/catalog/validate_test.go",
+    "final_present": false,
+    "local_mapped": "internal/models/runtime/validate_test.go",
+    "local_present": true,
+    "identical_mapped_source": false,
+    "comparison_use": "Path/blob identity binds evidence; classification follows inspected function behavior, merged catalog entries and actual caller/wire regression."
+  },
+  {
+    "original": "internal/models/vendors/aliyun/models.json",
+    "final_present": false,
+    "local_mapped": "internal/models/catalog/data/models.generated.json",
+    "local_present": true,
+    "identical_mapped_source": false,
+    "comparison_use": "Path/blob identity binds evidence; classification follows inspected function behavior, merged catalog entries and actual caller/wire regression."
+  },
+  {
+    "original": "internal/models/vendors/aliyun/vendor.go",
+    "final_present": false,
+    "local_mapped": "internal/models/providers/aliyun.go",
+    "local_present": true,
+    "identical_mapped_source": false,
+    "comparison_use": "Path/blob identity binds evidence; classification follows inspected function behavior, merged catalog entries and actual caller/wire regression."
+  },
+  {
+    "original": "internal/models/vendors/azure_openai/vendor.go",
+    "final_present": false,
+    "local_mapped": "internal/models/providers/azure_openai.go",
+    "local_present": true,
+    "identical_mapped_source": false,
+    "comparison_use": "Path/blob identity binds evidence; classification follows inspected function behavior, merged catalog entries and actual caller/wire regression."
+  },
+  {
+    "original": "internal/models/vendors/generic/vendor.go",
+    "final_present": false,
+    "local_mapped": "internal/models/providers/generic.go",
+    "local_present": true,
+    "identical_mapped_source": false,
+    "comparison_use": "Path/blob identity binds evidence; classification follows inspected function behavior, merged catalog entries and actual caller/wire regression."
+  },
+  {
+    "original": "internal/models/vendors/gpustack/vendor.go",
+    "final_present": false,
+    "local_mapped": "internal/models/providers/gpustack.go",
+    "local_present": true,
+    "identical_mapped_source": false,
+    "comparison_use": "Path/blob identity binds evidence; classification follows inspected function behavior, merged catalog entries and actual caller/wire regression."
+  },
+  {
+    "original": "internal/models/vendors/litellm/vendor.go",
+    "final_present": false,
+    "local_mapped": "internal/models/providers/litellm.go",
+    "local_present": true,
+    "identical_mapped_source": false,
+    "comparison_use": "Path/blob identity binds evidence; classification follows inspected function behavior, merged catalog entries and actual caller/wire regression."
+  },
+  {
+    "original": "internal/models/vendors/mimo/models.json",
+    "final_present": false,
+    "local_mapped": "internal/models/catalog/data/models.generated.json",
+    "local_present": true,
+    "identical_mapped_source": false,
+    "comparison_use": "Path/blob identity binds evidence; classification follows inspected function behavior, merged catalog entries and actual caller/wire regression."
+  },
+  {
+    "original": "internal/models/vendors/mimo/vendor.go",
+    "final_present": false,
+    "local_mapped": "internal/models/providers/mimo.go",
+    "local_present": true,
+    "identical_mapped_source": false,
+    "comparison_use": "Path/blob identity binds evidence; classification follows inspected function behavior, merged catalog entries and actual caller/wire regression."
+  },
+  {
+    "original": "internal/models/vendors/minimax/models.json",
+    "final_present": false,
+    "local_mapped": "internal/models/catalog/data/models.generated.json",
+    "local_present": true,
+    "identical_mapped_source": false,
+    "comparison_use": "Path/blob identity binds evidence; classification follows inspected function behavior, merged catalog entries and actual caller/wire regression."
+  },
+  {
+    "original": "internal/models/vendors/minimax/vendor.go",
+    "final_present": false,
+    "local_mapped": "internal/models/providers/minimax.go",
+    "local_present": true,
+    "identical_mapped_source": false,
+    "comparison_use": "Path/blob identity binds evidence; classification follows inspected function behavior, merged catalog entries and actual caller/wire regression."
+  },
+  {
+    "original": "internal/models/vendors/openai/models.json",
+    "final_present": false,
+    "local_mapped": "internal/models/catalog/data/models.generated.json",
+    "local_present": true,
+    "identical_mapped_source": false,
+    "comparison_use": "Path/blob identity binds evidence; classification follows inspected function behavior, merged catalog entries and actual caller/wire regression."
+  },
+  {
+    "original": "internal/models/vendors/openai/vendor.go",
+    "final_present": false,
+    "local_mapped": "internal/models/providers/openai.go",
+    "local_present": true,
+    "identical_mapped_source": false,
+    "comparison_use": "Path/blob identity binds evidence; classification follows inspected function behavior, merged catalog entries and actual caller/wire regression."
+  },
+  {
+    "original": "internal/models/vendors/openrouter/models.json",
+    "final_present": false,
+    "local_mapped": "internal/models/catalog/data/models.generated.json",
+    "local_present": true,
+    "identical_mapped_source": false,
+    "comparison_use": "Path/blob identity binds evidence; classification follows inspected function behavior, merged catalog entries and actual caller/wire regression."
+  },
+  {
+    "original": "internal/models/vendors/openrouter/vendor.go",
+    "final_present": false,
+    "local_mapped": "internal/models/providers/openrouter.go",
+    "local_present": true,
+    "identical_mapped_source": false,
+    "comparison_use": "Path/blob identity binds evidence; classification follows inspected function behavior, merged catalog entries and actual caller/wire regression."
+  },
+  {
+    "original": "internal/models/vendors/requesty/models.json",
+    "final_present": false,
+    "local_mapped": "internal/models/catalog/data/models.generated.json",
+    "local_present": true,
+    "identical_mapped_source": false,
+    "comparison_use": "Path/blob identity binds evidence; classification follows inspected function behavior, merged catalog entries and actual caller/wire regression."
+  },
+  {
+    "original": "internal/models/vendors/requesty/vendor.go",
+    "final_present": false,
+    "local_mapped": "internal/models/providers/requesty.go",
+    "local_present": true,
+    "identical_mapped_source": false,
+    "comparison_use": "Path/blob identity binds evidence; classification follows inspected function behavior, merged catalog entries and actual caller/wire regression."
+  },
+  {
+    "original": "internal/models/vendors/siliconflow/models.json",
+    "final_present": false,
+    "local_mapped": "internal/models/catalog/data/models.generated.json",
+    "local_present": true,
+    "identical_mapped_source": false,
+    "comparison_use": "Path/blob identity binds evidence; classification follows inspected function behavior, merged catalog entries and actual caller/wire regression."
+  },
+  {
+    "original": "internal/models/vendors/siliconflow/vendor.go",
+    "final_present": false,
+    "local_mapped": "internal/models/providers/siliconflow.go",
+    "local_present": true,
+    "identical_mapped_source": false,
+    "comparison_use": "Path/blob identity binds evidence; classification follows inspected function behavior, merged catalog entries and actual caller/wire regression."
+  },
+  {
+    "original": "internal/models/vendors/vendors_test.go",
+    "final_present": false,
+    "local_mapped": "internal/models/providers/providers_test.go",
+    "local_present": true,
+    "identical_mapped_source": false,
+    "comparison_use": "Path/blob identity binds evidence; classification follows inspected function behavior, merged catalog entries and actual caller/wire regression."
+  },
+  {
+    "original": "internal/models/vendors/zhipu/models.json",
+    "final_present": false,
+    "local_mapped": "internal/models/catalog/data/models.generated.json",
+    "local_present": true,
+    "identical_mapped_source": false,
+    "comparison_use": "Path/blob identity binds evidence; classification follows inspected function behavior, merged catalog entries and actual caller/wire regression."
+  },
+  {
+    "original": "internal/models/vendors/zhipu/vendor.go",
+    "final_present": false,
+    "local_mapped": "internal/models/providers/zhipu.go",
+    "local_present": true,
+    "identical_mapped_source": false,
+    "comparison_use": "Path/blob identity binds evidence; classification follows inspected function behavior, merged catalog entries and actual caller/wire regression."
+  },
+  {
+    "original": "internal/utils/extraheaders.go",
+    "final_present": true,
+    "local_mapped": "internal/utils/extraheaders.go",
+    "local_present": true,
+    "identical_mapped_source": true,
+    "comparison_use": "Path/blob identity binds evidence; classification follows inspected function behavior, merged catalog entries and actual caller/wire regression."
+  },
+  {
+    "original": "internal/utils/extraheaders_test.go",
+    "final_present": true,
+    "local_mapped": "internal/utils/extraheaders_test.go",
+    "local_present": true,
+    "identical_mapped_source": true,
+    "comparison_use": "Path/blob identity binds evidence; classification follows inspected function behavior, merged catalog entries and actual caller/wire regression."
+  },
+  {
+    "original": "website-docs/02-architecture/01-overview.md",
+    "final_present": true,
+    "local_mapped": "website-docs/02-architecture/01-overview.md",
+    "local_present": true,
+    "identical_mapped_source": false,
+    "comparison_use": "Path/blob identity binds evidence; classification follows inspected function behavior, merged catalog entries and actual caller/wire regression."
+  },
+  {
+    "original": "website-docs/03-features/06-models.md",
+    "final_present": true,
+    "local_mapped": "website-docs/03-features/06-models.md",
+    "local_present": true,
+    "identical_mapped_source": false,
+    "comparison_use": "Path/blob identity binds evidence; classification follows inspected function behavior, merged catalog entries and actual caller/wire regression."
+  }
+]

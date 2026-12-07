@@ -1,0 +1,8 @@
+{
+  "four_packages_passed": true,
+  "tests_including_subtests": 160,
+  "race": true,
+  "repetitions": 1,
+  "external_provider_calls": false,
+  "unknown_outcome_probe": "One full request accepted by synthetic loopback provider then response lost; current SDK sends second request. Assertion accepted==2 passes; demonstrates a defect, not desired acceptance."
+}

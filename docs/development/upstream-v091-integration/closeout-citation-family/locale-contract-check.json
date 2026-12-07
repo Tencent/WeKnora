@@ -1,0 +1,52 @@
+[
+  {
+    "commit": "1bf717a5",
+    "path": "frontend/src/i18n/locales/en-US.ts",
+    "added_keys_present": 9
+  },
+  {
+    "commit": "1bf717a5",
+    "path": "frontend/src/i18n/locales/ja-JP.ts",
+    "added_keys_present": 9
+  },
+  {
+    "commit": "1bf717a5",
+    "path": "frontend/src/i18n/locales/ko-KR.ts",
+    "added_keys_present": 9
+  },
+  {
+    "commit": "1bf717a5",
+    "path": "frontend/src/i18n/locales/ru-RU.ts",
+    "added_keys_present": 9
+  },
+  {
+    "commit": "1bf717a5",
+    "path": "frontend/src/i18n/locales/zh-CN.ts",
+    "added_keys_present": 9
+  },
+  {
+    "commit": "9114e4e4",
+    "path": "frontend/src/i18n/locales/en-US.ts",
+    "added_keys_present": 13
+  },
+  {
+    "commit": "9114e4e4",
+    "path": "frontend/src/i18n/locales/ja-JP.ts",
+    "added_keys_present": 13
+  },
+  {
+    "commit": "9114e4e4",
+    "path": "frontend/src/i18n/locales/ko-KR.ts",
+    "added_keys_present": 13
+  },
+  {
+    "commit": "9114e4e4",
+    "path": "frontend/src/i18n/locales/ru-RU.ts",
+    "added_keys_present": 13
+  },
+  {
+    "commit": "9114e4e4",
+    "path": "frontend/src/i18n/locales/zh-CN.ts",
+    "added_keys_present": 13
+  }
+]

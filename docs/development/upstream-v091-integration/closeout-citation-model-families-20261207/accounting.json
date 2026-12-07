@@ -1,0 +1,13 @@
+{
+  "prior_reviews_unchanged": 1179,
+  "new_complete_reviews": 4,
+  "original_changed_path_entries": 269,
+  "branch_reviewed": 1183,
+  "branch_pending": 59,
+  "count_as_main_only_after_merge": true,
+  "production_changed": false,
+  "production_sha": "fefa6157039d22cc9e4eb0e5d3624c2ef07908eb",
+  "oa": "USER_VERIFIED_PASSED",
+  "new_functional_fix_pr": 548,
+  "workers_provider_limited": true
+}

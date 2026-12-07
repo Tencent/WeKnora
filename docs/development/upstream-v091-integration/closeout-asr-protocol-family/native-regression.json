@@ -1,0 +1,12 @@
+{
+  "packages": [
+    "github.com/Tencent/WeKnora/internal/models/api/openaichataudio",
+    "github.com/Tencent/WeKnora/internal/models/api/openaitranscriptions",
+    "github.com/Tencent/WeKnora/internal/models/asr"
+  ],
+  "passed_tests_including_subtests": 66,
+  "race": true,
+  "repetitions": 1,
+  "external_model_calls": false,
+  "scope": "Loopback httptest protocol/catalog behavior, not live ASR business accuracy"
+}

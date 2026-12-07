@@ -1,0 +1,458 @@
+[
+  {
+    "index": 0,
+    "path": "frontend/src/api/initialization/index.ts",
+    "lines": 20,
+    "original_patch_read": true,
+    "final_chain_review": "REVIEWED_IN_RERANK_FEATURE_SCOPE",
+    "patch_sha256": "694a33759393e74884349258498eb1b61f78ac71f9f9d1a16be5fd49b970bd8b"
+  },
+  {
+    "index": 1,
+    "path": "frontend/src/components/ModelEditorDialog.vue",
+    "lines": 65,
+    "original_patch_read": true,
+    "final_chain_review": "REVIEWED_IN_RERANK_FEATURE_SCOPE",
+    "patch_sha256": "e25297785e36fd509cb8405c9d81749ad661d39585c440accbd34560a0859869"
+  },
+  {
+    "index": 2,
+    "path": "frontend/src/components/modelEditorFlow.test.ts",
+    "lines": 71,
+    "original_patch_read": true,
+    "final_chain_review": "REVIEWED_IN_RERANK_FEATURE_SCOPE",
+    "patch_sha256": "5657b470a058cb1937238a929dcef480ab00da542bb8058bdaee23ec65db0806"
+  },
+  {
+    "index": 3,
+    "path": "frontend/src/stores/modelProvidersState.test.ts",
+    "lines": 51,
+    "original_patch_read": true,
+    "final_chain_review": "REVIEWED_IN_RERANK_FEATURE_SCOPE",
+    "patch_sha256": "80d65a618037fdc9de3d8a9664e9ebd22ba93faddedfaed7036d88dd88b18426"
+  },
+  {
+    "index": 4,
+    "path": "frontend/src/stores/modelProvidersState.ts",
+    "lines": 28,
+    "original_patch_read": true,
+    "final_chain_review": "REVIEWED_IN_RERANK_FEATURE_SCOPE",
+    "patch_sha256": "95b1fe08fd9ea466330eb08560cce997a82e577db34a7be56b06b938d47d7cce"
+  },
+  {
+    "index": 5,
+    "path": "internal/models/api/batch.go",
+    "lines": 85,
+    "original_patch_read": true,
+    "final_chain_review": "REVIEWED_IN_RERANK_FEATURE_SCOPE",
+    "patch_sha256": "4666c0adc345fec0d843fec353ccb3feaccea6cbd1175d8c05df21cb6c2cb9f5"
+  },
+  {
+    "index": 6,
+    "path": "internal/models/api/batch_test.go",
+    "lines": 80,
+    "original_patch_read": true,
+    "final_chain_review": "REVIEWED_IN_RERANK_FEATURE_SCOPE",
+    "patch_sha256": "63e45570e37ac34c520948430a591e7683bf49473db6fd2df3e5b2a8717e8ace"
+  },
+  {
+    "index": 7,
+    "path": "internal/models/api/cohererank/client.go",
+    "lines": 173,
+    "original_patch_read": true,
+    "final_chain_review": "REVIEWED_IN_RERANK_FEATURE_SCOPE",
+    "patch_sha256": "22f3b6363780e099fad425d85437e5be3cfd1b16700fe77c4591835609567668"
+  },
+  {
+    "index": 8,
+    "path": "internal/models/api/cohererank/golden_test.go",
+    "lines": 209,
+    "original_patch_read": true,
+    "final_chain_review": "REVIEWED_IN_RERANK_FEATURE_SCOPE",
+    "patch_sha256": "005ad9e9749c4521b47bdc886a060134f3f4f6798f7be7ab21c2ab522ccf74c0"
+  },
+  {
+    "index": 9,
+    "path": "internal/models/api/dashscoperank/client.go",
+    "lines": 122,
+    "original_patch_read": true,
+    "final_chain_review": "REVIEWED_IN_RERANK_FEATURE_SCOPE",
+    "patch_sha256": "c97b895d936425284c1e98cc81126e95a2319ccc7475cc47f2ca80fa5e16a0f2"
+  },
+  {
+    "index": 10,
+    "path": "internal/models/api/dashscoperank/golden_test.go",
+    "lines": 122,
+    "original_patch_read": true,
+    "final_chain_review": "REVIEWED_IN_RERANK_FEATURE_SCOPE",
+    "patch_sha256": "89a4e6b465f56de225e1cc385e2e915bac1a9fd897d1349b3e48fda6affe469c"
+  },
+  {
+    "index": 11,
+    "path": "internal/models/api/endpoint.go",
+    "lines": 45,
+    "original_patch_read": true,
+    "final_chain_review": "REVIEWED_IN_RERANK_FEATURE_SCOPE",
+    "patch_sha256": "3e8db4f26e22b6869e22ebd6c7d6e7d328ed1607dcf5d69a7f59d8f21dd12f87"
+  },
+  {
+    "index": 12,
+    "path": "internal/models/api/nimrerank/client.go",
+    "lines": 112,
+    "original_patch_read": true,
+    "final_chain_review": "REVIEWED_IN_RERANK_FEATURE_SCOPE",
+    "patch_sha256": "a89b22084bedebc27bc53a72bbdf6dbed542bdce7e2fe45338bcd59cce7e7a8d"
+  },
+  {
+    "index": 13,
+    "path": "internal/models/api/nimrerank/golden_test.go",
+    "lines": 134,
+    "original_patch_read": true,
+    "final_chain_review": "REVIEWED_IN_RERANK_FEATURE_SCOPE",
+    "patch_sha256": "08e32f269c745633c5e3e121eb61cb9100e194d4ef22634d6089e4efdb1afd41"
+  },
+  {
+    "index": 14,
+    "path": "internal/models/api/rerank.go",
+    "lines": 89,
+    "original_patch_read": true,
+    "final_chain_review": "REVIEWED_IN_RERANK_FEATURE_SCOPE",
+    "patch_sha256": "f4286d70c5b60578a8a07543f9cfb5a6ff10aef2e03e50b8b65ba072765e0d17"
+  },
+  {
+    "index": 15,
+    "path": "internal/models/catalog/compat.go",
+    "lines": 14,
+    "original_patch_read": true,
+    "final_chain_review": "REVIEWED_IN_RERANK_FEATURE_SCOPE",
+    "patch_sha256": "f89f2de06af6a59929bfc89d7dfc779342b006e294bb0c552422d345477850e2"
+  },
+  {
+    "index": 16,
+    "path": "internal/models/catalog/legacy_rows_test.go",
+    "lines": 20,
+    "original_patch_read": true,
+    "final_chain_review": "REVIEWED_IN_RERANK_FEATURE_SCOPE",
+    "patch_sha256": "af84a3a3f25e6f3b84403406648de00b6fbb064cc2dbbd175349ce8bd281de34"
+  },
+  {
+    "index": 17,
+    "path": "internal/models/catalog/registry.go",
+    "lines": 14,
+    "original_patch_read": true,
+    "final_chain_review": "REVIEWED_IN_RERANK_FEATURE_SCOPE",
+    "patch_sha256": "ea3ec39803150ce4735d09f09aff647961871cd18daa92916ec1611ca0f96808"
+  },
+  {
+    "index": 18,
+    "path": "internal/models/catalog/rerank.go",
+    "lines": 98,
+    "original_patch_read": true,
+    "final_chain_review": "REVIEWED_IN_RERANK_FEATURE_SCOPE",
+    "patch_sha256": "309ba76033e1c0cc492a9d99e5e9518dbb8e747a2aea877bc25a111554e17ac3"
+  },
+  {
+    "index": 19,
+    "path": "internal/models/catalog/resolve.go",
+    "lines": 138,
+    "original_patch_read": true,
+    "final_chain_review": "REVIEWED_IN_RERANK_FEATURE_SCOPE",
+    "patch_sha256": "a0a84994aedeb1e03a01f2d95af3534917db424d15ea22955b4f0376f76fd221"
+  },
+  {
+    "index": 20,
+    "path": "internal/models/catalog/types.go",
+    "lines": 74,
+    "original_patch_read": true,
+    "final_chain_review": "REVIEWED_IN_RERANK_FEATURE_SCOPE",
+    "patch_sha256": "60a80c2968f87a29ecaa3773ecaca96f183ce5967920367046c7f5d376dfb28f"
+  },
+  {
+    "index": 21,
+    "path": "internal/models/parity/parity_test.go",
+    "lines": 26,
+    "original_patch_read": true,
+    "final_chain_review": "REVIEWED_IN_RERANK_FEATURE_SCOPE",
+    "patch_sha256": "ff497963c4d9469794ab4830c6458a6e6e3988883e4fae26a4ed4ad2ddba6ef8"
+  },
+  {
+    "index": 22,
+    "path": "internal/models/parity/rerank_test.go",
+    "lines": 528,
+    "original_patch_read": true,
+    "final_chain_review": "REVIEWED_IN_RERANK_FEATURE_SCOPE",
+    "patch_sha256": "f2225f438c57d649c66bde11fdf60f404ede62d75ee6764cee3b0319f8fab721"
+  },
+  {
+    "index": 23,
+    "path": "internal/models/rerank/aliyun_reranker.go",
+    "lines": 178,
+    "original_patch_read": true,
+    "final_chain_review": "REVIEWED_IN_RERANK_FEATURE_SCOPE",
+    "patch_sha256": "3b2d8382b185f91d19ecb25b2f747c64c26aadc0abd07bb51b4406c13ff398dd"
+  },
+  {
+    "index": 24,
+    "path": "internal/models/rerank/jina_reranker.go",
+    "lines": 134,
+    "original_patch_read": true,
+    "final_chain_review": "REVIEWED_IN_RERANK_FEATURE_SCOPE",
+    "patch_sha256": "5cc29d10409a027b54af0860d27708a18e08409e9cd467f7cdc3546c21440f5d"
+  },
+  {
+    "index": 25,
+    "path": "internal/models/rerank/lkeap_reranker.go",
+    "lines": 184,
+    "original_patch_read": true,
+    "final_chain_review": "REVIEWED_IN_RERANK_FEATURE_SCOPE",
+    "patch_sha256": "404ed473e999466d09368a49a29132849b0ee24543b61b36272d793001379159"
+  },
+  {
+    "index": 26,
+    "path": "internal/models/rerank/lkeap_reranker_test.go",
+    "lines": 184,
+    "original_patch_read": true,
+    "final_chain_review": "REVIEWED_IN_RERANK_FEATURE_SCOPE",
+    "patch_sha256": "357034704e396dd552e0fde71a223f0374af4577acff88748dce6e120473f5e9"
+  },
+  {
+    "index": 27,
+    "path": "internal/models/rerank/nvidia_reranker.go",
+    "lines": 162,
+    "original_patch_read": true,
+    "final_chain_review": "REVIEWED_IN_RERANK_FEATURE_SCOPE",
+    "patch_sha256": "2e61b269aabca7a88ac59a294ef0f11da16d6bedb14b7df83ec4d3209eee0039"
+  },
+  {
+    "index": 28,
+    "path": "internal/models/rerank/nvidia_reranker_test.go",
+    "lines": 55,
+    "original_patch_read": true,
+    "final_chain_review": "REVIEWED_IN_RERANK_FEATURE_SCOPE",
+    "patch_sha256": "15486a3d942664bc05087567e3e834372faf1d9ba1bb4906b260cf40f1bd5817"
+  },
+  {
+    "index": 29,
+    "path": "internal/models/rerank/protocol.go",
+    "lines": 148,
+    "original_patch_read": true,
+    "final_chain_review": "REVIEWED_IN_RERANK_FEATURE_SCOPE",
+    "patch_sha256": "9858178dcbad37fb76c557f5e01cbb4d270da3a0e21d97a8fb29091c9b2ce01d"
+  },
+  {
+    "index": 30,
+    "path": "internal/models/rerank/protocol_test.go",
+    "lines": 193,
+    "original_patch_read": true,
+    "final_chain_review": "REVIEWED_IN_RERANK_FEATURE_SCOPE",
+    "patch_sha256": "dc67b06618b0e34a5135727ff478830bbb31ecea83f8036261b0bb2c09807447"
+  },
+  {
+    "index": 31,
+    "path": "internal/models/rerank/remote_api.go",
+    "lines": 159,
+    "original_patch_read": true,
+    "final_chain_review": "REVIEWED_IN_RERANK_FEATURE_SCOPE",
+    "patch_sha256": "57eeb41b223c3277edffbff47123afaac2de9001297c55402bcd8652507c7144"
+  },
+  {
+    "index": 32,
+    "path": "internal/models/rerank/remote_api_test.go",
+    "lines": 163,
+    "original_patch_read": true,
+    "final_chain_review": "REVIEWED_IN_RERANK_FEATURE_SCOPE",
+    "patch_sha256": "ce40b14b0274064ad7064480b6e928b85e3c3ffc287f9b311b2f60dff36295b8"
+  },
+  {
+    "index": 33,
+    "path": "internal/models/rerank/reranker.go",
+    "lines": 164,
+    "original_patch_read": true,
+    "final_chain_review": "REVIEWED_IN_RERANK_FEATURE_SCOPE",
+    "patch_sha256": "45754af9e301cdc52b9a219ffd9d153831f9d0385903de1154bc02d6ffd81d39"
+  },
+  {
+    "index": 34,
+    "path": "internal/models/rerank/sdk_clients_test.go",
+    "lines": 158,
+    "original_patch_read": true,
+    "final_chain_review": "REVIEWED_IN_RERANK_FEATURE_SCOPE",
+    "patch_sha256": "ef5a5ec8dbead51d7557d8b540c967305ca2778b214cdf36a59b35269e67f077"
+  },
+  {
+    "index": 35,
+    "path": "internal/models/rerank/transport_security_test.go",
+    "lines": 44,
+    "original_patch_read": true,
+    "final_chain_review": "REVIEWED_IN_RERANK_FEATURE_SCOPE",
+    "patch_sha256": "c96be3b7f088d391aaf9caeac02dd623ee6bf0c457ed889e44870a71e8e8a931"
+  },
+  {
+    "index": 36,
+    "path": "internal/models/rerank/volcengine_reranker.go",
+    "lines": 182,
+    "original_patch_read": true,
+    "final_chain_review": "REVIEWED_IN_RERANK_FEATURE_SCOPE",
+    "patch_sha256": "7c06810a2fd8b621830a86e198bc2be9518832c55c6580c05b3e862e7dcafc91"
+  },
+  {
+    "index": 37,
+    "path": "internal/models/rerank/volcengine_reranker_test.go",
+    "lines": 184,
+    "original_patch_read": true,
+    "final_chain_review": "REVIEWED_IN_RERANK_FEATURE_SCOPE",
+    "patch_sha256": "7a31c2e3475bef4542d8aeab70fe13eae0e70579c903efb47569771fba9fb399"
+  },
+  {
+    "index": 38,
+    "path": "internal/models/rerank/weknoracloud.go",
+    "lines": 140,
+    "original_patch_read": true,
+    "final_chain_review": "REVIEWED_IN_RERANK_FEATURE_SCOPE",
+    "patch_sha256": "a1beddf91f3aa21c0ba55245627940b68bd82ebf55c3d7173ee4c46fbab666ba"
+  },
+  {
+    "index": 39,
+    "path": "internal/models/rerank/zhipu_reranker.go",
+    "lines": 159,
+    "original_patch_read": true,
+    "final_chain_review": "REVIEWED_IN_RERANK_FEATURE_SCOPE",
+    "patch_sha256": "7337dfb180315235cf19ccf52909cf5b917cd99046bc18926a7ea49c196797d7"
+  },
+  {
+    "index": 40,
+    "path": "internal/models/vendors/aliyun/models.json",
+    "lines": 13,
+    "original_patch_read": true,
+    "final_chain_review": "REVIEWED_IN_RERANK_FEATURE_SCOPE",
+    "patch_sha256": "9d6bd416bbaa26ea1616e0ca36fcafdce4f9f8b064e81c1a8108611a04926b08"
+  },
+  {
+    "index": 41,
+    "path": "internal/models/vendors/aliyun/vendor.go",
+    "lines": 53,
+    "original_patch_read": true,
+    "final_chain_review": "REVIEWED_IN_RERANK_FEATURE_SCOPE",
+    "patch_sha256": "dde20547b6f205123aba85a5a0a30c4df2dc4a2f4fe35323ad07360d45d0029c"
+  },
+  {
+    "index": 42,
+    "path": "internal/models/vendors/azure_openai/vendor.go",
+    "lines": 14,
+    "original_patch_read": true,
+    "final_chain_review": "REVIEWED_IN_RERANK_FEATURE_SCOPE",
+    "patch_sha256": "88b2ab99d4c0e4e58eba6eb4b48e924b1e499bd679c191e0ba4231f4371fec80"
+  },
+  {
+    "index": 43,
+    "path": "internal/models/vendors/generic/vendor.go",
+    "lines": 54,
+    "original_patch_read": true,
+    "final_chain_review": "REVIEWED_IN_RERANK_FEATURE_SCOPE",
+    "patch_sha256": "c1fc948d2d16601e4e22b96c94079fc72c6012dd9b8af6ae23d4128fc970c672"
+  },
+  {
+    "index": 44,
+    "path": "internal/models/vendors/gpustack/vendor.go",
+    "lines": 60,
+    "original_patch_read": true,
+    "final_chain_review": "REVIEWED_IN_RERANK_FEATURE_SCOPE",
+    "patch_sha256": "454ec469cd7a9b40940a79a9db913a6a237bfbdfc521b16f33b3e4477aeca3da"
+  },
+  {
+    "index": 45,
+    "path": "internal/models/vendors/jina/vendor.go",
+    "lines": 19,
+    "original_patch_read": true,
+    "final_chain_review": "REVIEWED_IN_RERANK_FEATURE_SCOPE",
+    "patch_sha256": "eb4a5584d0f1d9cb702fdd8b8e64adfdccf4d04803ada12d0559cbc077da4b3d"
+  },
+  {
+    "index": 46,
+    "path": "internal/models/vendors/litellm/vendor.go",
+    "lines": 56,
+    "original_patch_read": true,
+    "final_chain_review": "REVIEWED_IN_RERANK_FEATURE_SCOPE",
+    "patch_sha256": "6cdd0424066a2c3865dc5a6507ecd9511523b19d4b890e6d25ff9882991ee0cc"
+  },
+  {
+    "index": 47,
+    "path": "internal/models/vendors/lkeap/vendor.go",
+    "lines": 38,
+    "original_patch_read": true,
+    "final_chain_review": "REVIEWED_IN_RERANK_FEATURE_SCOPE",
+    "patch_sha256": "a868d050354647039492094b6dcc59a838a0f7dae21803eb509cfe7c23efe227"
+  },
+  {
+    "index": 48,
+    "path": "internal/models/vendors/novita/vendor.go",
+    "lines": 35,
+    "original_patch_read": true,
+    "final_chain_review": "REVIEWED_IN_RERANK_FEATURE_SCOPE",
+    "patch_sha256": "7c96ed0a20ecbf16eb7323bd5428339c524ff1568a0c1ff982e4749db2cc2e47"
+  },
+  {
+    "index": 49,
+    "path": "internal/models/vendors/nvidia/vendor.go",
+    "lines": 22,
+    "original_patch_read": true,
+    "final_chain_review": "REVIEWED_IN_RERANK_FEATURE_SCOPE",
+    "patch_sha256": "5d843f1417e8ba5f6e40678cc13324ef12f6745d0cf49cc15b259f4da0c0d47f"
+  },
+  {
+    "index": 50,
+    "path": "internal/models/vendors/openrouter/models.json",
+    "lines": 13,
+    "original_patch_read": true,
+    "final_chain_review": "REVIEWED_IN_RERANK_FEATURE_SCOPE",
+    "patch_sha256": "03db263b2bc35c7d577c57e555fed661c71826175b412f5e4410da9f4f0ae510"
+  },
+  {
+    "index": 51,
+    "path": "internal/models/vendors/openrouter/vendor.go",
+    "lines": 18,
+    "original_patch_read": true,
+    "final_chain_review": "REVIEWED_IN_RERANK_FEATURE_SCOPE",
+    "patch_sha256": "71853489de9dfffd86b081fec58c31bc8d3826b6771c18c5b1b4e50f52b2cdc1"
+  },
+  {
+    "index": 52,
+    "path": "internal/models/vendors/qianfan/vendor.go",
+    "lines": 18,
+    "original_patch_read": true,
+    "final_chain_review": "REVIEWED_IN_RERANK_FEATURE_SCOPE",
+    "patch_sha256": "8e0b43c5e40b7f2becb47cd03b9ad956a7210c1781aac9c516e2607356062fe8"
+  },
+  {
+    "index": 53,
+    "path": "internal/models/vendors/vendors_test.go",
+    "lines": 21,
+    "original_patch_read": true,
+    "final_chain_review": "REVIEWED_IN_RERANK_FEATURE_SCOPE",
+    "patch_sha256": "67719821b8d372c0c50460640fcda1123761a5103a2f26de1428adda9e3696e8"
+  },
+  {
+    "index": 54,
+    "path": "internal/models/vendors/volcengine/vendor.go",
+    "lines": 38,
+    "original_patch_read": true,
+    "final_chain_review": "REVIEWED_IN_RERANK_FEATURE_SCOPE",
+    "patch_sha256": "a147c42b837dc5c92dd852f84671ad72a2ce70c8ed70cd0374a772982b39a23f"
+  },
+  {
+    "index": 55,
+    "path": "internal/models/vendors/weknoracloud/vendor.go",
+    "lines": 18,
+    "original_patch_read": true,
+    "final_chain_review": "REVIEWED_IN_RERANK_FEATURE_SCOPE",
+    "patch_sha256": "f605dee6138b6223a28a28fe76895cf82c359c2f70d3bd4ee2e4bccde3309ac9"
+  },
+  {
+    "index": 56,
+    "path": "internal/models/vendors/zhipu/vendor.go",
+    "lines": 19,
+    "original_patch_read": true,
+    "final_chain_review": "REVIEWED_IN_RERANK_FEATURE_SCOPE",
+    "patch_sha256": "098dac651269012e2e0b839bf565531a2bcb2b351001961b6b20163654b6f808"
+  }
+]

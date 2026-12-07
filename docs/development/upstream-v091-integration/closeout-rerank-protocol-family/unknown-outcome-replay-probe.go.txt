@@ -1,0 +1,39 @@
+package volcengineknowledge
+
+import (
+	"context"
+	"io"
+	"net/http"
+	"net/http/httptest"
+	"sync/atomic"
+	"testing"
+
+	"github.com/stretchr/testify/require"
+)
+
+func TestCloseoutSourceAuditUnknownOutcomeReplay(t *testing.T) {
+	var accepted atomic.Int32
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		_, err := io.ReadAll(r.Body)
+		require.NoError(t, err)
+		if accepted.Add(1) == 1 {
+			// The provider accepted the whole physical request, but its reply
+			// is lost. The outcome of that first call is unknown to the client.
+			conn, _, err := w.(http.Hijacker).Hijack()
+			require.NoError(t, err)
+			_ = conn.Close()
+			return
+		}
+		w.Header().Set("Content-Type", "application/json")
+		_, _ = w.Write([]byte(`{"code":0,"data":{"scores":[0.8]}}`))
+	}))
+	defer server.Close()
+	client, err := New(Config{
+		AccessKey: "synthetic-access", SecretKey: "synthetic-secret",
+		BaseURL: server.URL, Model: "synthetic-rerank", Client: server.Client(),
+	})
+	require.NoError(t, err)
+	_, err = client.Rerank(context.Background(), "synthetic query", []string{"synthetic passage"})
+	require.NoError(t, err)
+	require.EqualValues(t, 2, accepted.Load(), "current SDK repeats an accepted request with unknown outcome")
+}
