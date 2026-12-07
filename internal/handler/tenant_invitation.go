@@ -286,7 +286,7 @@ func (h *TenantInvitationHandler) CreateInvitation(c *gin.Context) {
 		return
 	}
 
-	user, ok := h.resolveInvitee(c, ctx, req)
+	user, ok := h.resolveInvitee(ctx, c, req)
 	if !ok {
 		return
 	}
@@ -361,7 +361,7 @@ func (h *TenantInvitationHandler) autoAcceptInvitationAndRespond(
 		logger.Errorf(ctx,
 			"auto_accept: member added but default tenant update failed: user=%s tenant=%d err=%v",
 			user.ID, tenantID, err)
-		c.Error(apperrors.NewInternalServerError(
+		_ = c.Error(apperrors.NewInternalServerError(
 			"member added but default workspace update failed").WithDetails(err.Error()))
 		return
 	}

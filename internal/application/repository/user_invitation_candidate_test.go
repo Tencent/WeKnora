@@ -164,44 +164,60 @@ func TestListInvitationCandidates_EmptySearchPagingAndFilters(t *testing.T) {
 	require.False(t, page2[1].Pending)
 
 	// 2. Chinese name (XM & RJXM) search.
-	rows, total, err := r.ListInvitationCandidates(ctx, types.InvitationCandidateQuery{TenantID: 10, Keyword: "张伟", Limit: 10})
+	rows, total, err := r.ListInvitationCandidates(
+		ctx, types.InvitationCandidateQuery{TenantID: 10, Keyword: "张伟", Limit: 10},
+	)
 	require.NoError(t, err)
 	require.EqualValues(t, 1, total)
 	require.Equal(t, "u-1", rows[0].UserID)
 
-	rows, total, err = r.ListInvitationCandidates(ctx, types.InvitationCandidateQuery{TenantID: 10, Keyword: "minli", Limit: 10})
+	rows, total, err = r.ListInvitationCandidates(
+		ctx, types.InvitationCandidateQuery{TenantID: 10, Keyword: "minli", Limit: 10},
+	)
 	require.NoError(t, err)
 	require.EqualValues(t, 1, total)
 	require.Equal(t, "u-2", rows[0].UserID)
 
 	// 3. Employee no & OA account & case-insensitive partial email search.
-	rows, total, err = r.ListInvitationCandidates(ctx, types.InvitationCandidateQuery{TenantID: 10, Keyword: "gh0088", Limit: 10})
+	rows, total, err = r.ListInvitationCandidates(
+		ctx, types.InvitationCandidateQuery{TenantID: 10, Keyword: "gh0088", Limit: 10},
+	)
 	require.NoError(t, err)
 	require.EqualValues(t, 1, total)
 	require.Equal(t, "u-1", rows[0].UserID)
 
-	rows, total, err = r.ListInvitationCandidates(ctx, types.InvitationCandidateQuery{TenantID: 10, Keyword: "en9021", Limit: 10})
+	rows, total, err = r.ListInvitationCandidates(
+		ctx, types.InvitationCandidateQuery{TenantID: 10, Keyword: "en9021", Limit: 10},
+	)
 	require.NoError(t, err)
 	require.EqualValues(t, 1, total)
 	require.Equal(t, "u-2", rows[0].UserID)
 
-	rows, total, err = r.ListInvitationCandidates(ctx, types.InvitationCandidateQuery{TenantID: 10, Keyword: "ALICE.TEAM", Limit: 10})
+	rows, total, err = r.ListInvitationCandidates(
+		ctx, types.InvitationCandidateQuery{TenantID: 10, Keyword: "ALICE.TEAM", Limit: 10},
+	)
 	require.NoError(t, err)
 	require.EqualValues(t, 1, total)
 	require.Equal(t, "u-1", rows[0].UserID)
 
 	// 4. LIKE special characters '%' and '_' are escaped literally.
-	rows, total, err = r.ListInvitationCandidates(ctx, types.InvitationCandidateQuery{TenantID: 10, Keyword: "100%", Limit: 10})
+	rows, total, err = r.ListInvitationCandidates(
+		ctx, types.InvitationCandidateQuery{TenantID: 10, Keyword: "100%", Limit: 10},
+	)
 	require.NoError(t, err)
 	require.EqualValues(t, 1, total)
 	require.Equal(t, "u-3", rows[0].UserID)
 
-	rows, total, err = r.ListInvitationCandidates(ctx, types.InvitationCandidateQuery{TenantID: 10, Keyword: "bob_oa", Limit: 10})
+	rows, total, err = r.ListInvitationCandidates(
+		ctx, types.InvitationCandidateQuery{TenantID: 10, Keyword: "bob_oa", Limit: 10},
+	)
 	require.NoError(t, err)
 	require.EqualValues(t, 1, total)
 	require.Equal(t, "u-2", rows[0].UserID)
 
-	rows, total, err = r.ListInvitationCandidates(ctx, types.InvitationCandidateQuery{TenantID: 10, Keyword: "%", Limit: 10})
+	rows, total, err = r.ListInvitationCandidates(
+		ctx, types.InvitationCandidateQuery{TenantID: 10, Keyword: "%", Limit: 10},
+	)
 	require.NoError(t, err)
 	require.EqualValues(t, 1, total) // only charlie_100%@corp.test, NOT all rows
 	require.Equal(t, "u-3", rows[0].UserID)
@@ -232,10 +248,10 @@ func TestTenantInvitationRepository_ConcurrentCreateMapsConflict(t *testing.T) {
 
 	okCount, conflictCount := 0, 0
 	for _, err := range errs {
-		switch {
-		case err == nil:
+		switch err {
+		case nil:
 			okCount++
-		case err == ErrPendingInvitationExists:
+		case ErrPendingInvitationExists:
 			conflictCount++
 		default:
 			t.Fatalf("unexpected error from concurrent Create: %v", err)

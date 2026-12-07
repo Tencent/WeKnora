@@ -21,7 +21,9 @@ import (
 )
 
 type stubCandidateService struct {
-	listFn func(ctx context.Context, tenantID uint64, keyword string, page, pageSize int) ([]types.InvitationCandidate, int64, error)
+	listFn func(
+		ctx context.Context, tenantID uint64, keyword string, page, pageSize int,
+	) ([]types.InvitationCandidate, int64, error)
 }
 
 func (s *stubCandidateService) List(
@@ -119,13 +121,22 @@ func TestListInvitationCandidates_HandlerContract(t *testing.T) {
 	var gotPage, gotSize int
 	h := &TenantInvitationHandler{
 		candidateService: &stubCandidateService{
-			listFn: func(_ context.Context, tenantID uint64, keyword string, page, pageSize int) ([]types.InvitationCandidate, int64, error) {
+			listFn: func(
+				_ context.Context, tenantID uint64, keyword string, page, pageSize int,
+			) ([]types.InvitationCandidate, int64, error) {
 				gotTenant, gotKeyword, gotPage, gotSize = tenantID, keyword, page, pageSize
 				if keyword == strings.Repeat("a", 129) {
 					return nil, 0, service.ErrInvitationCandidateKeywordTooLong
 				}
 				return []types.InvitationCandidate{
-					{UserID: "u-2", Name: "李四", Username: "lisi", EmployeeNo: "002", Email: "lisi@corp.test", Status: types.InvitationCandidateStatusAvailable},
+					{
+						UserID:     "u-2",
+						Name:       "李四",
+						Username:   "lisi",
+						EmployeeNo: "002",
+						Email:      "lisi@corp.test",
+						Status:     types.InvitationCandidateStatusAvailable,
+					},
 				}, 1, nil
 			},
 		},
@@ -230,27 +241,21 @@ func TestCreateInvitationsBatch_MixedOutcomesRetryAndAutoAccept(t *testing.T) {
 	}
 	r := newCandidateTestRouter(h)
 
-	postBatch := func(ids []string) (int, struct {
+	type batchPayload struct {
 		Success bool `json:"success"`
 		Data    struct {
 			Results    []types.InvitationBatchResult `json:"results"`
 			Summary    types.InvitationBatchSummary  `json:"summary"`
 			AutoAccept bool                          `json:"auto_accept"`
 		} `json:"data"`
-	}) {
+	}
+	postBatch := func(ids []string) (int, batchPayload) {
 		raw, _ := json.Marshal(map[string]any{"user_ids": ids, "role": "contributor"})
 		req := httptest.NewRequest(http.MethodPost, "/tenants/7/invitations/batch", bytes.NewReader(raw))
 		req.Header.Set("Content-Type", "application/json")
 		w := httptest.NewRecorder()
 		r.ServeHTTP(w, req)
-		var out struct {
-			Success bool `json:"success"`
-			Data    struct {
-				Results    []types.InvitationBatchResult `json:"results"`
-				Summary    types.InvitationBatchSummary  `json:"summary"`
-				AutoAccept bool                          `json:"auto_accept"`
-			} `json:"data"`
-		}
+		var out batchPayload
 		_ = json.Unmarshal(w.Body.Bytes(), &out)
 		return w.Code, out
 	}
@@ -351,7 +356,11 @@ func TestCreateInvitationsBatch_ConcurrentSameUserOnlySucceedsOnce(t *testing.T)
 		wg.Add(1)
 		go func(idx int) {
 			defer wg.Done()
-			req := httptest.NewRequest(http.MethodPost, "/tenants/7/invitations/batch", bytes.NewBufferString(`{"user_ids":["u-race"],"role":"contributor"}`))
+			req := httptest.NewRequest(
+				http.MethodPost,
+				"/tenants/7/invitations/batch",
+				bytes.NewBufferString(`{"user_ids":["u-race"],"role":"contributor"}`),
+			)
 			req.Header.Set("Content-Type", "application/json")
 			w := httptest.NewRecorder()
 			r.ServeHTTP(w, req)

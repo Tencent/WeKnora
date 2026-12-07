@@ -68,7 +68,8 @@ func TestInvitationCandidateService_PaginationAndKeywordGuards(t *testing.T) {
 
 	// Overlong keyword (> 128 runes) rejected cleanly.
 	tooLong := strings.Repeat("张", InvitationCandidateMaxKeywordRunes+1)
-	if _, _, err := svc.List(context.Background(), 7, tooLong, 1, 20); !errors.Is(err, ErrInvitationCandidateKeywordTooLong) {
+	_, _, err = svc.List(context.Background(), 7, tooLong, 1, 20)
+	if !errors.Is(err, ErrInvitationCandidateKeywordTooLong) {
 		t.Fatalf("expected ErrInvitationCandidateKeywordTooLong, got %v", err)
 	}
 }

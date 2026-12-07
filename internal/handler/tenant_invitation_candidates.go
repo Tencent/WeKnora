@@ -17,10 +17,11 @@ import (
 )
 
 // maxInvitationBatchSize bounds one batch invitation request.
-const maxInvitationBatchSize = 100
-
-const autoAcceptInvitationSettingKey = "tenant.auto_accept_invitation"
-const autoAcceptInvitationSettingEnv = "WEKNORA_TENANT_AUTO_ACCEPT_INVITATION"
+const (
+	maxInvitationBatchSize         = 100
+	autoAcceptInvitationSettingKey = "tenant.auto_accept_invitation"
+	autoAcceptInvitationSettingEnv = "WEKNORA_TENANT_AUTO_ACCEPT_INVITATION"
+)
 
 // autoAcceptEnabled reads tenant.auto_accept_invitation with its existing
 // semantics (default false). It never writes the setting.
@@ -44,30 +45,30 @@ func inviterFromContext(ctx context.Context) *string {
 // user_id path re-validates server-side that the account exists and is active.
 // On failure it records the error on the gin context and returns ok=false.
 func (h *TenantInvitationHandler) resolveInvitee(
-	c *gin.Context, ctx context.Context, req createInvitationRequest,
+	ctx context.Context, c *gin.Context, req createInvitationRequest,
 ) (*types.User, bool) {
 	email := strings.TrimSpace(req.Email)
 	userID := strings.TrimSpace(req.UserID)
 	switch {
 	case email == "" && userID == "":
-		c.Error(apperrors.NewValidationError("email or user_id is required"))
+		_ = c.Error(apperrors.NewValidationError("email or user_id is required"))
 		return nil, false
 	case email != "" && userID != "":
-		c.Error(apperrors.NewValidationError("provide either email or user_id, not both"))
+		_ = c.Error(apperrors.NewValidationError("provide either email or user_id, not both"))
 		return nil, false
 	case userID != "":
 		user, err := h.userService.GetUserByID(ctx, userID)
 		if err != nil && !errors.Is(err, apprepo.ErrUserNotFound) {
 			logger.Errorf(ctx, "GetUserByID failed: user=%s err=%v", secutils.SanitizeForLog(userID), err)
-			c.Error(apperrors.NewInternalServerError("failed to look up user").WithDetails(err.Error()))
+			_ = c.Error(apperrors.NewInternalServerError("failed to look up user").WithDetails(err.Error()))
 			return nil, false
 		}
 		if err != nil || user == nil {
-			c.Error(apperrors.NewNotFoundError("user not found"))
+			_ = c.Error(apperrors.NewNotFoundError("user not found"))
 			return nil, false
 		}
 		if !user.IsActive {
-			c.Error(apperrors.NewValidationError("user account is not available for invitation"))
+			_ = c.Error(apperrors.NewValidationError("user account is not available for invitation"))
 			return nil, false
 		}
 		return user, true
@@ -76,13 +77,13 @@ func (h *TenantInvitationHandler) resolveInvitee(
 	user, err := h.userService.GetUserByEmail(ctx, email)
 	if err != nil {
 		if errors.Is(err, apprepo.ErrUserNotFound) {
-			c.Error(apperrors.NewNotFoundError(
+			_ = c.Error(apperrors.NewNotFoundError(
 				"user with this email is not registered; ask them to sign up first"))
 			return nil, false
 		}
 		logger.Errorf(ctx, "GetUserByEmail failed: email=%s err=%v",
 			secutils.SanitizeForLog(req.Email), err)
-		c.Error(apperrors.NewInternalServerError("failed to look up user").WithDetails(err.Error()))
+		_ = c.Error(apperrors.NewInternalServerError("failed to look up user").WithDetails(err.Error()))
 		return nil, false
 	}
 	return user, true
@@ -90,7 +91,7 @@ func (h *TenantInvitationHandler) resolveInvitee(
 
 // ListInvitationCandidates godoc
 // @Summary      列出可邀请的已注册用户
-// @Description  Owner 在人员选择器中分页浏览/搜索已注册且启用的账号（姓名、OA 账号、工号、邮箱，大小写不敏感）。默认排除当前空间已有成员；待接受邀请的账号带 status=pending 且不可再次邀请。仅 JWT 会话可访问，API Key / 个人 MCP Key 一律拒绝。
+// @Description  Owner 分页浏览/搜索已注册且启用的账号（姓名、OA 账号、工号、邮箱），排除已有成员，待接受标记 pending；仅限 JWT 会话。
 // @Tags         空间邀请
 // @Produce      json
 // @Param        id         path   string  true   "空间 ID"
@@ -107,7 +108,7 @@ func (h *TenantInvitationHandler) ListInvitationCandidates(c *gin.Context) {
 		return
 	}
 	if h.candidateService == nil {
-		c.Error(apperrors.NewInternalServerError("invitation candidate directory unavailable"))
+		_ = c.Error(apperrors.NewInternalServerError("invitation candidate directory unavailable"))
 		return
 	}
 	page, pageSize, ok := parseListPagination(c)
@@ -122,11 +123,11 @@ func (h *TenantInvitationHandler) ListInvitationCandidates(c *gin.Context) {
 	candidates, total, err := h.candidateService.List(ctx, tenantID, q, page, pageSize)
 	if err != nil {
 		if errors.Is(err, service.ErrInvitationCandidateKeywordTooLong) {
-			c.Error(apperrors.NewValidationError("q must be at most 128 characters"))
+			_ = c.Error(apperrors.NewValidationError("q must be at most 128 characters"))
 			return
 		}
 		logger.Errorf(ctx, "ListInvitationCandidates failed: tenant=%d err=%v", tenantID, err)
-		c.Error(apperrors.NewInternalServerError("failed to list invitation candidates").WithDetails(err.Error()))
+		_ = c.Error(apperrors.NewInternalServerError("failed to list invitation candidates").WithDetails(err.Error()))
 		return
 	}
 	// The directory exposes personal data: never cache it in shared proxies.
@@ -170,7 +171,7 @@ func normalizeBatchUserIDs(in []string) []string {
 
 // CreateInvitationsBatch godoc
 // @Summary      批量邀请已注册用户
-// @Description  Owner 用同一角色批量邀请多个已注册用户（user_ids）。逐人返回 invited/added/already_member/already_invited/not_found/ineligible/failed；整体始终 200，失败项可只重提失败人员重试（重复提交不会产生重复邀请）。开启 tenant.auto_accept_invitation 时逐人直接加入（status=added）。
+// @Description  Owner 用同一角色批量邀请多个已注册用户（user_ids），逐人返回邀请/加入/重复/失败状态与可重试标记；兼容 auto_accept 开关。
 // @Tags         空间邀请
 // @Accept       json
 // @Produce      json
@@ -187,27 +188,27 @@ func (h *TenantInvitationHandler) CreateInvitationsBatch(c *gin.Context) {
 	}
 	var req createInvitationsBatchRequest
 	if err := c.ShouldBindJSON(&req); err != nil {
-		c.Error(apperrors.NewValidationError("invalid request body").WithDetails(err.Error()))
+		_ = c.Error(apperrors.NewValidationError("invalid request body").WithDetails(err.Error()))
 		return
 	}
 	if !req.Role.IsValid() {
-		c.Error(apperrors.NewValidationError("role must be one of owner/admin/contributor/viewer"))
+		_ = c.Error(apperrors.NewValidationError("role must be one of owner/admin/contributor/viewer"))
 		return
 	}
 	ids := normalizeBatchUserIDs(req.UserIDs)
 	if len(ids) == 0 {
-		c.Error(apperrors.NewValidationError("user_ids must contain at least one user id"))
+		_ = c.Error(apperrors.NewValidationError("user_ids must contain at least one user id"))
 		return
 	}
 	if len(ids) > maxInvitationBatchSize {
-		c.Error(apperrors.NewValidationError("too many users in one batch; maximum is 100"))
+		_ = c.Error(apperrors.NewValidationError("too many users in one batch; maximum is 100"))
 		return
 	}
 
 	autoAccept := h.autoAcceptEnabled(ctx)
 	if autoAccept && h.memberService == nil {
 		logger.Errorf(ctx, "auto_accept_invitation enabled but memberService is nil; tenant=%d", tenantID)
-		c.Error(apperrors.NewInternalServerError("failed to add member"))
+		_ = c.Error(apperrors.NewInternalServerError("failed to add member"))
 		return
 	}
 	invitedBy := inviterFromContext(ctx)
@@ -273,7 +274,8 @@ func (h *TenantInvitationHandler) inviteOneUser(
 		case errors.Is(joinErr, errDefaultTenantUpdate):
 			// The membership exists; only the home-workspace default failed.
 			// Reporting success keeps retries from producing a duplicate.
-			logger.Errorf(ctx, "batch auto_accept: member added but default tenant update failed: user=%s tenant=%d err=%v",
+			logger.Errorf(ctx,
+				"batch auto_accept: member added but default tenant update failed: user=%s tenant=%d err=%v",
 				user.ID, tenantID, joinErr)
 			res.Status = types.InvitationBatchStatusAdded
 			res.Message = "added; default workspace update failed"
