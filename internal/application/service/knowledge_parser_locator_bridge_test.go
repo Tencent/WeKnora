@@ -61,8 +61,9 @@ func TestProcessDocumentParserSourceLocatorBridge(t *testing.T) {
 			if mode == "mixed-flat" || mode == "mixed-parent-child" {
 				result.ParsedSegments = []types.ParserDefinedSegment{
 					{
-						Seq: 0, Start: 0, End: n, ChunkingPolicy: types.ChunkingPolicyPreserveParserChunks,
-						ParsedChunks: []types.ParserChunkSpan{{Seq: 0, Start: 0, End: n}},
+						Seq: 0, Start: 0, End: n,
+						ChunkingPolicy: types.ChunkingPolicyPreserveParserChunks,
+						ParsedChunks:   []types.ParserChunkSpan{{Seq: 0, Start: 0, End: n}},
 					},
 					{Seq: 1, Start: n, End: end, ChunkingPolicy: types.ChunkingPolicyDefault},
 				}
@@ -72,7 +73,9 @@ func TestProcessDocumentParserSourceLocatorBridge(t *testing.T) {
 				result = preserveResult([]string{"ID: 甲🙂\n金额: 00123\n", "第二行: 乙🚀\n百分比: 12.50%\n"})
 				result.SourceBlocks = []types.SourceBlock{{
 					Start: 0, End: utf8.RuneCountInString(result.MarkdownContent),
-					Locator: types.SourceLocator{Type: types.SourceLocatorSheet, Sheet: "明细", RowStart: 3, RowEnd: 5},
+					Locator: types.SourceLocator{
+						Type: types.SourceLocatorSheet, Sheet: "明细", RowStart: 3, RowEnd: 5,
+					},
 				}}
 			}
 			if mode == "no-blocks" {
@@ -83,22 +86,31 @@ func TestProcessDocumentParserSourceLocatorBridge(t *testing.T) {
 			engine := retriever.NewKVHybridRetrieveEngine(storage, types.PostgresRetrieverEngineType)
 			tenant := &types.Tenant{ID: 1, RetrieverEngines: types.RetrieverEngines{
 				Engines: []types.RetrieverEngineParams{
-					{RetrieverEngineType: types.PostgresRetrieverEngineType, RetrieverType: types.KeywordsRetrieverType},
+					{
+						RetrieverEngineType: types.PostgresRetrieverEngineType,
+						RetrieverType:       types.KeywordsRetrieverType,
+					},
 				},
 			}}
 			knowledge := &types.Knowledge{
 				ID: "doc", TenantID: 1, KnowledgeBaseID: "kb", FileHash: "original-file-hash",
-				FileName: "rows.md", FileType: "md", FilePath: "stored/rows.md", ParseStatus: types.ParseStatusPending,
+				FileName: "rows.md", FileType: "md", FilePath: "stored/rows.md",
+				ParseStatus: types.ParseStatusPending,
 			}
 			no := false
-			require.NoError(t, knowledge.SetProcessOverrides(&types.KnowledgeProcessOverrides{SummaryEnabled: &no}))
+			overrides := &types.KnowledgeProcessOverrides{SummaryEnabled: &no}
+			require.NoError(t, knowledge.SetProcessOverrides(overrides))
 			kb := &types.KnowledgeBase{
 				ID: "kb", TenantID: 1, Type: types.KnowledgeBaseTypeDocument,
-				EmbeddingModelID: "model", IndexingStrategy: types.IndexingStrategy{KeywordEnabled: true},
+				EmbeddingModelID: "model",
+				IndexingStrategy: types.IndexingStrategy{KeywordEnabled: true},
 				ChunkingConfig: types.ChunkingConfig{
 					ChunkSize: 1024, ParserSemanticChunkMaxChars: 7500,
-					EnableParentChild: mode == "mixed-parent-child", ParentChunkSize: 1024, ChildChunkSize: 512,
-					ParserEngineRules: []types.ParserEngineRule{{FileTypes: []string{"md"}, Engine: "locator-fixture"}},
+					EnableParentChild: mode == "mixed-parent-child",
+					ParentChunkSize:   1024, ChildChunkSize: 512,
+					ParserEngineRules: []types.ParserEngineRule{
+						{FileTypes: []string{"md"}, Engine: "locator-fixture"},
+					},
 				},
 			}
 			chunks := &evaluationScopeChunks{}
@@ -107,13 +119,16 @@ func TestProcessDocumentParserSourceLocatorBridge(t *testing.T) {
 				modelService:   parentChildModelService{embedder: model},
 				retrieveEngine: evaluationScopeRegistry{parentChildRetrieveRegistry{engine: engine}},
 				ownership:      evaluationScopeOwnership{}, graphEngine: parentChildGraphRepo{},
-				task:       parentChildTaskEnqueuer{},
-				tenantRepo: locatorBridgeTenant{tenant: tenant}, tenantService: &stubTenantServiceForModelDelete{},
-				kbService: dispatchActualKB{kb: kb}, fileSvc: &dispatchActualFile{}, documentReader: reader,
+				task:          parentChildTaskEnqueuer{},
+				tenantRepo:    locatorBridgeTenant{tenant: tenant},
+				tenantService: &stubTenantServiceForModelDelete{},
+				kbService:     dispatchActualKB{kb: kb}, fileSvc: &dispatchActualFile{},
+				documentReader: reader,
 			}
 			body, err := json.Marshal(types.DocumentProcessPayload{
 				TenantID: 1, KnowledgeBaseID: "kb", KnowledgeID: "doc",
-				FileName: knowledge.FileName, FileType: knowledge.FileType, FilePath: knowledge.FilePath,
+				FileName: knowledge.FileName, FileType: knowledge.FileType,
+				FilePath: knowledge.FilePath,
 			})
 			require.NoError(t, err)
 			task := asynq.NewTask(types.TypeDocumentProcess, body)
