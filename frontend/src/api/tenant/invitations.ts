@@ -71,9 +71,114 @@ function buildTenantInvitationsQuery(options: ListTenantInvitationsParams): stri
 }
 
 export interface CreateInvitationRequest {
-  email: string
+  // Exactly one of email (legacy) or user_id (member picker) is required.
+  email?: string
+  user_id?: string
   role: TenantRole
   message?: string
+}
+
+// ---- invitation candidates (member picker) -----------------------------
+
+export type InvitationCandidateStatus = 'available' | 'pending'
+
+// InvitationCandidate mirrors internal/types.InvitationCandidate: identity
+// fields only. `username` is the OA account for OA-provisioned users.
+export interface InvitationCandidate {
+  user_id: string
+  name?: string
+  company_name?: string
+  username: string
+  employee_no?: string
+  email: string
+  department?: string
+  status: InvitationCandidateStatus
+}
+
+export interface ListInvitationCandidatesParams {
+  q?: string
+  page?: number
+  page_size?: number
+}
+
+export interface ListInvitationCandidatesResponse {
+  success: boolean
+  data?: {
+    candidates: InvitationCandidate[]
+    total: number
+    page: number
+    page_size: number
+  }
+  message?: string
+}
+
+export type InvitationBatchStatus =
+  | 'invited'
+  | 'added'
+  | 'already_member'
+  | 'already_invited'
+  | 'not_found'
+  | 'ineligible'
+  | 'failed'
+
+export interface InvitationBatchResult {
+  user_id: string
+  status: InvitationBatchStatus
+  retryable: boolean
+  message?: string
+  invitation_id?: number
+}
+
+export interface InvitationBatchSummary {
+  total: number
+  succeeded: number
+  duplicate: number
+  failed: number
+}
+
+export interface BatchInvitationResponse {
+  success: boolean
+  data?: {
+    results: InvitationBatchResult[]
+    summary: InvitationBatchSummary
+    auto_accept: boolean
+  }
+  message?: string
+}
+
+/**
+ * Browse / search registered, active accounts that can be invited to this
+ * workspace (empty `q` lists everyone, paged). Owner-only; API keys denied.
+ * Backend: GET /api/v1/tenants/:id/invitation-candidates.
+ */
+export async function listInvitationCandidates(
+  tenantId: number,
+  params: ListInvitationCandidatesParams = {},
+): Promise<ListInvitationCandidatesResponse> {
+  const u = new URLSearchParams()
+  const q = (params.q ?? '').trim()
+  if (q) u.set('q', q)
+  if (params.page != null && params.page > 0) u.set('page', String(params.page))
+  if (params.page_size != null && params.page_size > 0) u.set('page_size', String(params.page_size))
+  const qs = u.toString()
+  return (await get(
+    `/api/v1/tenants/${tenantId}/invitation-candidates${qs ? `?${qs}` : ''}`,
+  )) as unknown as ListInvitationCandidatesResponse
+}
+
+/**
+ * Invite several registered users with one role. Always 200 on a processed
+ * batch; inspect per-user `results`. Re-submit only `retryable` failures.
+ * Backend: POST /api/v1/tenants/:id/invitations/batch (Owner+).
+ */
+export async function createInvitationsBatch(
+  tenantId: number,
+  body: { user_ids: string[]; role: TenantRole; message?: string },
+): Promise<BatchInvitationResponse> {
+  return (await post(
+    `/api/v1/tenants/${tenantId}/invitations/batch`,
+    body,
+  )) as unknown as BatchInvitationResponse
 }
 
 export interface CreateInvitationResponse {

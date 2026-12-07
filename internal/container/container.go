@@ -177,6 +177,15 @@ func BuildContainer(container *dig.Container) *dig.Container {
 	must(container.Provide(repository.NewMessageSuggestionRepository))
 	must(container.Provide(repository.NewModelRepository))
 	must(container.Provide(repository.NewUserRepository))
+	// The user repository also implements the Owner-facing invitation
+	// candidate directory query (no extra storage).
+	must(container.Provide(func(r interfaces.UserRepository) interfaces.InvitationCandidateRepository {
+		candidates, ok := r.(interfaces.InvitationCandidateRepository)
+		if !ok {
+			panic("user repository does not implement InvitationCandidateRepository")
+		}
+		return candidates
+	}))
 	must(container.Provide(repository.NewAuthTokenRepository))
 	must(container.Provide(repository.NewSystemSettingRepository))
 	must(container.Provide(repository.NewModelCatalogRepository))
@@ -238,6 +247,7 @@ func BuildContainer(container *dig.Container) *dig.Container {
 	must(container.Provide(service.NewTenantAPIKeyService))
 	must(container.Provide(service.NewTenantMemberService))
 	must(container.Provide(service.NewTenantInvitationService))
+	must(container.Provide(service.NewInvitationCandidateService))
 	must(container.Provide(service.NewConfiguredPortalService))
 	must(container.Provide(service.NewAuditLogService))
 	must(container.Provide(service.NewAuditLogRetentionRunner))
