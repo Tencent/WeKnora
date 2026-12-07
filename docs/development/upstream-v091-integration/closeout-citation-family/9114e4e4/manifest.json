@@ -1,0 +1,513 @@
+[
+  {
+    "index": 0,
+    "path": "docker/Dockerfile.docreader",
+    "original_patch_lines": 16,
+    "original_patch_read": true,
+    "final_chain_review": "REVIEWED_IN_FEATURE_MODULE_SCOPE"
+  },
+  {
+    "index": 1,
+    "path": "docreader/container_entrypoint.py",
+    "original_patch_lines": 55,
+    "original_patch_read": true,
+    "final_chain_review": "REVIEWED_IN_FEATURE_MODULE_SCOPE"
+  },
+  {
+    "index": 2,
+    "path": "docreader/parser/pdf_parser.py",
+    "original_patch_lines": 67,
+    "original_patch_read": true,
+    "final_chain_review": "REVIEWED_IN_FEATURE_MODULE_SCOPE"
+  },
+  {
+    "index": 3,
+    "path": "docreader/parser/source_locator.py",
+    "original_patch_lines": 183,
+    "original_patch_read": true,
+    "final_chain_review": "REVIEWED_IN_FEATURE_MODULE_SCOPE"
+  },
+  {
+    "index": 4,
+    "path": "docreader/tests/generate_source_location_browser_fixtures.py",
+    "original_patch_lines": 47,
+    "original_patch_read": true,
+    "final_chain_review": "REVIEWED_IN_FEATURE_MODULE_SCOPE"
+  },
+  {
+    "index": 5,
+    "path": "docreader/tests/test_container_entrypoint.py",
+    "original_patch_lines": 70,
+    "original_patch_read": true,
+    "final_chain_review": "REVIEWED_IN_FEATURE_MODULE_SCOPE"
+  },
+  {
+    "index": 6,
+    "path": "docreader/tests/test_source_locator.py",
+    "original_patch_lines": 55,
+    "original_patch_read": true,
+    "final_chain_review": "REVIEWED_IN_FEATURE_MODULE_SCOPE"
+  },
+  {
+    "index": 7,
+    "path": "docreader/tests/test_source_locator_pdf.py",
+    "original_patch_lines": 84,
+    "original_patch_read": true,
+    "final_chain_review": "REVIEWED_IN_FEATURE_MODULE_SCOPE"
+  },
+  {
+    "index": 8,
+    "path": "frontend/src/components/ChatReferenceSourceView.vue",
+    "original_patch_lines": 207,
+    "original_patch_read": true,
+    "final_chain_review": "REVIEWED_IN_FEATURE_MODULE_SCOPE"
+  },
+  {
+    "index": 9,
+    "path": "frontend/src/components/ChatReferencesDrawer.vue",
+    "original_patch_lines": 95,
+    "original_patch_read": true,
+    "final_chain_review": "REVIEWED_IN_FEATURE_MODULE_SCOPE"
+  },
+  {
+    "index": 10,
+    "path": "frontend/src/components/document-preview.vue",
+    "original_patch_lines": 389,
+    "original_patch_read": true,
+    "final_chain_review": "REVIEWED_IN_FEATURE_MODULE_SCOPE"
+  },
+  {
+    "index": 11,
+    "path": "frontend/src/components/knowledge-processing-timeline.vue",
+    "original_patch_lines": 31,
+    "original_patch_read": true,
+    "final_chain_review": "REVIEWED_IN_FEATURE_MODULE_SCOPE"
+  },
+  {
+    "index": 12,
+    "path": "frontend/src/components/source-preview/PdfSourceViewer.vue",
+    "original_patch_lines": 262,
+    "original_patch_read": true,
+    "final_chain_review": "REVIEWED_IN_FEATURE_MODULE_SCOPE"
+  },
+  {
+    "index": 13,
+    "path": "frontend/src/components/source-preview/pdfjsLoader.ts",
+    "original_patch_lines": 28,
+    "original_patch_read": true,
+    "final_chain_review": "REVIEWED_IN_FEATURE_MODULE_SCOPE"
+  },
+  {
+    "index": 14,
+    "path": "frontend/src/composables/useCitationPopover.ts",
+    "original_patch_lines": 31,
+    "original_patch_read": true,
+    "final_chain_review": "REVIEWED_IN_FEATURE_MODULE_SCOPE"
+  },
+  {
+    "index": 15,
+    "path": "frontend/src/i18n/locales/en-US.ts",
+    "original_patch_lines": 31,
+    "original_patch_read": true,
+    "final_chain_review": "REVIEWED_IN_FEATURE_MODULE_SCOPE"
+  },
+  {
+    "index": 16,
+    "path": "frontend/src/i18n/locales/ja-JP.ts",
+    "original_patch_lines": 31,
+    "original_patch_read": true,
+    "final_chain_review": "REVIEWED_IN_FEATURE_MODULE_SCOPE"
+  },
+  {
+    "index": 17,
+    "path": "frontend/src/i18n/locales/ko-KR.ts",
+    "original_patch_lines": 31,
+    "original_patch_read": true,
+    "final_chain_review": "REVIEWED_IN_FEATURE_MODULE_SCOPE"
+  },
+  {
+    "index": 18,
+    "path": "frontend/src/i18n/locales/ru-RU.ts",
+    "original_patch_lines": 31,
+    "original_patch_read": true,
+    "final_chain_review": "REVIEWED_IN_FEATURE_MODULE_SCOPE"
+  },
+  {
+    "index": 19,
+    "path": "frontend/src/i18n/locales/zh-CN.ts",
+    "original_patch_lines": 31,
+    "original_patch_read": true,
+    "final_chain_review": "REVIEWED_IN_FEATURE_MODULE_SCOPE"
+  },
+  {
+    "index": 20,
+    "path": "frontend/src/utils/citationAnchor.ts",
+    "original_patch_lines": 39,
+    "original_patch_read": true,
+    "final_chain_review": "REVIEWED_IN_FEATURE_MODULE_SCOPE"
+  },
+  {
+    "index": 21,
+    "path": "frontend/src/utils/citationMarkdown.ts",
+    "original_patch_lines": 14,
+    "original_patch_read": true,
+    "final_chain_review": "REVIEWED_IN_FEATURE_MODULE_SCOPE"
+  },
+  {
+    "index": 22,
+    "path": "frontend/src/utils/fragmentedSource.test.ts",
+    "original_patch_lines": 83,
+    "original_patch_read": true,
+    "final_chain_review": "REVIEWED_IN_FEATURE_MODULE_SCOPE"
+  },
+  {
+    "index": 23,
+    "path": "frontend/src/utils/fragmentedSource.ts",
+    "original_patch_lines": 80,
+    "original_patch_read": true,
+    "final_chain_review": "REVIEWED_IN_FEATURE_MODULE_SCOPE"
+  },
+  {
+    "index": 24,
+    "path": "frontend/src/utils/knowledgeProcessingStatus.test.mjs",
+    "original_patch_lines": 21,
+    "original_patch_read": true,
+    "final_chain_review": "REVIEWED_IN_FEATURE_MODULE_SCOPE"
+  },
+  {
+    "index": 25,
+    "path": "frontend/src/utils/knowledgeProcessingStatus.ts",
+    "original_patch_lines": 16,
+    "original_patch_read": true,
+    "final_chain_review": "REVIEWED_IN_FEATURE_MODULE_SCOPE"
+  },
+  {
+    "index": 26,
+    "path": "frontend/src/utils/markdownSourceLocate.ts",
+    "original_patch_lines": 66,
+    "original_patch_read": true,
+    "final_chain_review": "REVIEWED_IN_FEATURE_MODULE_SCOPE"
+  },
+  {
+    "index": 27,
+    "path": "frontend/src/utils/pdfSourceLocate.test.ts",
+    "original_patch_lines": 154,
+    "original_patch_read": true,
+    "final_chain_review": "REVIEWED_IN_FEATURE_MODULE_SCOPE"
+  },
+  {
+    "index": 28,
+    "path": "frontend/src/utils/pdfSourceLocate.ts",
+    "original_patch_lines": 132,
+    "original_patch_read": true,
+    "final_chain_review": "REVIEWED_IN_FEATURE_MODULE_SCOPE"
+  },
+  {
+    "index": 29,
+    "path": "frontend/src/utils/referenceSources.ts",
+    "original_patch_lines": 27,
+    "original_patch_read": true,
+    "final_chain_review": "REVIEWED_IN_FEATURE_MODULE_SCOPE"
+  },
+  {
+    "index": 30,
+    "path": "frontend/src/utils/sourceEvidence.test.ts",
+    "original_patch_lines": 28,
+    "original_patch_read": true,
+    "final_chain_review": "REVIEWED_IN_FEATURE_MODULE_SCOPE"
+  },
+  {
+    "index": 31,
+    "path": "frontend/src/utils/sourceImage.ts",
+    "original_patch_lines": 23,
+    "original_patch_read": true,
+    "final_chain_review": "REVIEWED_IN_FEATURE_MODULE_SCOPE"
+  },
+  {
+    "index": 32,
+    "path": "frontend/src/utils/sourceLocator.test.ts",
+    "original_patch_lines": 82,
+    "original_patch_read": true,
+    "final_chain_review": "REVIEWED_IN_FEATURE_MODULE_SCOPE"
+  },
+  {
+    "index": 33,
+    "path": "frontend/src/utils/sourceLocator.ts",
+    "original_patch_lines": 356,
+    "original_patch_read": true,
+    "final_chain_review": "REVIEWED_IN_FEATURE_MODULE_SCOPE"
+  },
+  {
+    "index": 34,
+    "path": "frontend/src/utils/sourceLocatorDom.ts",
+    "original_patch_lines": 26,
+    "original_patch_read": true,
+    "final_chain_review": "REVIEWED_IN_FEATURE_MODULE_SCOPE"
+  },
+  {
+    "index": 35,
+    "path": "frontend/src/utils/tableSource.test.ts",
+    "original_patch_lines": 72,
+    "original_patch_read": true,
+    "final_chain_review": "REVIEWED_IN_FEATURE_MODULE_SCOPE"
+  },
+  {
+    "index": 36,
+    "path": "frontend/src/utils/tableSource.ts",
+    "original_patch_lines": 144,
+    "original_patch_read": true,
+    "final_chain_review": "REVIEWED_IN_FEATURE_MODULE_SCOPE"
+  },
+  {
+    "index": 37,
+    "path": "frontend/src/views/chat/components/AgentStreamDisplay.vue",
+    "original_patch_lines": 49,
+    "original_patch_read": true,
+    "final_chain_review": "REVIEWED_IN_FEATURE_MODULE_SCOPE"
+  },
+  {
+    "index": 38,
+    "path": "frontend/tests/source-locate/Harness.vue",
+    "original_patch_lines": 289,
+    "original_patch_read": true,
+    "final_chain_review": "REVIEWED_IN_FEATURE_MODULE_SCOPE"
+  },
+  {
+    "index": 39,
+    "path": "frontend/tests/source-locate/README.md",
+    "original_patch_lines": 66,
+    "original_patch_read": true,
+    "final_chain_review": "REVIEWED_IN_FEATURE_MODULE_SCOPE"
+  },
+  {
+    "index": 40,
+    "path": "frontend/tests/source-locate/index.html",
+    "original_patch_lines": 9,
+    "original_patch_read": true,
+    "final_chain_review": "REVIEWED_IN_FEATURE_MODULE_SCOPE"
+  },
+  {
+    "index": 41,
+    "path": "frontend/tests/source-locate/local/.gitignore",
+    "original_patch_lines": 8,
+    "original_patch_read": true,
+    "final_chain_review": "REVIEWED_IN_FEATURE_MODULE_SCOPE"
+  },
+  {
+    "index": 42,
+    "path": "frontend/tests/source-locate/main.ts",
+    "original_patch_lines": 15,
+    "original_patch_read": true,
+    "final_chain_review": "REVIEWED_IN_FEATURE_MODULE_SCOPE"
+  },
+  {
+    "index": 43,
+    "path": "frontend/tests/source-locate/officeFixtures.ts",
+    "original_patch_lines": 42,
+    "original_patch_read": true,
+    "final_chain_review": "REVIEWED_IN_FEATURE_MODULE_SCOPE"
+  },
+  {
+    "index": 44,
+    "path": "frontend/tests/source-locate/parsedFixtures.json",
+    "original_patch_lines": 98,
+    "original_patch_read": true,
+    "final_chain_review": "REVIEWED_IN_FEATURE_MODULE_SCOPE"
+  },
+  {
+    "index": 45,
+    "path": "frontend/tests/source-locate/pdfFixture.ts",
+    "original_patch_lines": 26,
+    "original_patch_read": true,
+    "final_chain_review": "REVIEWED_IN_FEATURE_MODULE_SCOPE"
+  },
+  {
+    "index": 46,
+    "path": "internal/application/repository/chunk.go",
+    "original_patch_lines": 12,
+    "original_patch_read": true,
+    "final_chain_review": "REVIEWED_IN_FEATURE_MODULE_SCOPE"
+  },
+  {
+    "index": 47,
+    "path": "internal/application/repository/chunk_revision_test.go",
+    "original_patch_lines": 48,
+    "original_patch_read": true,
+    "final_chain_review": "REVIEWED_IN_FEATURE_MODULE_SCOPE"
+  },
+  {
+    "index": 48,
+    "path": "internal/application/service/chat_pipeline/citation_sources.go",
+    "original_patch_lines": 198,
+    "original_patch_read": true,
+    "final_chain_review": "REVIEWED_IN_FEATURE_MODULE_SCOPE"
+  },
+  {
+    "index": 49,
+    "path": "internal/application/service/chat_pipeline/citation_sources_test.go",
+    "original_patch_lines": 144,
+    "original_patch_read": true,
+    "final_chain_review": "REVIEWED_IN_FEATURE_MODULE_SCOPE"
+  },
+  {
+    "index": 50,
+    "path": "internal/application/service/chat_pipeline/merge.go",
+    "original_patch_lines": 12,
+    "original_patch_read": true,
+    "final_chain_review": "REVIEWED_IN_FEATURE_MODULE_SCOPE"
+  },
+  {
+    "index": 51,
+    "path": "internal/application/service/chat_pipeline/references.go",
+    "original_patch_lines": 23,
+    "original_patch_read": true,
+    "final_chain_review": "REVIEWED_IN_FEATURE_MODULE_SCOPE"
+  },
+  {
+    "index": 52,
+    "path": "internal/application/service/chunk.go",
+    "original_patch_lines": 23,
+    "original_patch_read": true,
+    "final_chain_review": "REVIEWED_IN_FEATURE_MODULE_SCOPE"
+  },
+  {
+    "index": 53,
+    "path": "internal/application/service/chunk_edit_parent_test.go",
+    "original_patch_lines": 42,
+    "original_patch_read": true,
+    "final_chain_review": "REVIEWED_IN_FEATURE_MODULE_SCOPE"
+  },
+  {
+    "index": 54,
+    "path": "internal/application/service/docreader_failure.go",
+    "original_patch_lines": 36,
+    "original_patch_read": true,
+    "final_chain_review": "REVIEWED_IN_FEATURE_MODULE_SCOPE"
+  },
+  {
+    "index": 55,
+    "path": "internal/application/service/docreader_failure_test.go",
+    "original_patch_lines": 58,
+    "original_patch_read": true,
+    "final_chain_review": "REVIEWED_IN_FEATURE_MODULE_SCOPE"
+  },
+  {
+    "index": 56,
+    "path": "internal/application/service/image_chunk_owner.go",
+    "original_patch_lines": 30,
+    "original_patch_read": true,
+    "final_chain_review": "REVIEWED_IN_FEATURE_MODULE_SCOPE"
+  },
+  {
+    "index": 57,
+    "path": "internal/application/service/image_chunk_owner_test.go",
+    "original_patch_lines": 47,
+    "original_patch_read": true,
+    "final_chain_review": "REVIEWED_IN_FEATURE_MODULE_SCOPE"
+  },
+  {
+    "index": 58,
+    "path": "internal/application/service/image_multimodal.go",
+    "original_patch_lines": 27,
+    "original_patch_read": true,
+    "final_chain_review": "REVIEWED_IN_FEATURE_MODULE_SCOPE"
+  },
+  {
+    "index": 59,
+    "path": "internal/application/service/image_multimodal_attrs_test.go",
+    "original_patch_lines": 83,
+    "original_patch_read": true,
+    "final_chain_review": "REVIEWED_IN_FEATURE_MODULE_SCOPE"
+  },
+  {
+    "index": 60,
+    "path": "internal/application/service/knowledge_process.go",
+    "original_patch_lines": 54,
+    "original_patch_read": true,
+    "final_chain_review": "REVIEWED_IN_FEATURE_MODULE_SCOPE"
+  },
+  {
+    "index": 61,
+    "path": "internal/infrastructure/docparser/grpc_parser.go",
+    "original_patch_lines": 13,
+    "original_patch_read": true,
+    "final_chain_review": "REVIEWED_IN_FEATURE_MODULE_SCOPE"
+  },
+  {
+    "index": 62,
+    "path": "internal/infrastructure/docparser/mineru_layout.go",
+    "original_patch_lines": 232,
+    "original_patch_read": true,
+    "final_chain_review": "REVIEWED_IN_FEATURE_MODULE_SCOPE"
+  },
+  {
+    "index": 63,
+    "path": "internal/infrastructure/docparser/mineru_layout_precision_test.go",
+    "original_patch_lines": 178,
+    "original_patch_read": true,
+    "final_chain_review": "REVIEWED_IN_FEATURE_MODULE_SCOPE"
+  },
+  {
+    "index": 64,
+    "path": "internal/modelcontext/citations.go",
+    "original_patch_lines": 16,
+    "original_patch_read": true,
+    "final_chain_review": "REVIEWED_IN_FEATURE_MODULE_SCOPE"
+  },
+  {
+    "index": 65,
+    "path": "internal/sourceloc/align.go",
+    "original_patch_lines": 325,
+    "original_patch_read": true,
+    "final_chain_review": "REVIEWED_IN_FEATURE_MODULE_SCOPE"
+  },
+  {
+    "index": 66,
+    "path": "internal/sourceloc/assign.go",
+    "original_patch_lines": 127,
+    "original_patch_read": true,
+    "final_chain_review": "REVIEWED_IN_FEATURE_MODULE_SCOPE"
+  },
+  {
+    "index": 67,
+    "path": "internal/sourceloc/precision_test.go",
+    "original_patch_lines": 183,
+    "original_patch_read": true,
+    "final_chain_review": "REVIEWED_IN_FEATURE_MODULE_SCOPE"
+  },
+  {
+    "index": 68,
+    "path": "internal/sourceloc/remap.go",
+    "original_patch_lines": 40,
+    "original_patch_read": true,
+    "final_chain_review": "REVIEWED_IN_FEATURE_MODULE_SCOPE"
+  },
+  {
+    "index": 69,
+    "path": "internal/sourceloc/text.go",
+    "original_patch_lines": 13,
+    "original_patch_read": true,
+    "final_chain_review": "REVIEWED_IN_FEATURE_MODULE_SCOPE"
+  },
+  {
+    "index": 70,
+    "path": "internal/types/chunk.go",
+    "original_patch_lines": 13,
+    "original_patch_read": true,
+    "final_chain_review": "REVIEWED_IN_FEATURE_MODULE_SCOPE"
+  },
+  {
+    "index": 71,
+    "path": "internal/types/search.go",
+    "original_patch_lines": 13,
+    "original_patch_read": true,
+    "final_chain_review": "REVIEWED_IN_FEATURE_MODULE_SCOPE"
+  },
+  {
+    "index": 72,
+    "path": "internal/types/source_locator.go",
+    "original_patch_lines": 38,
+    "original_patch_read": true,
+    "final_chain_review": "REVIEWED_IN_FEATURE_MODULE_SCOPE"
+  }
+]

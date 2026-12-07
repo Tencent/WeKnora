@@ -1,0 +1,426 @@
+[
+  {
+    "index": 0,
+    "path": "Makefile",
+    "lines": 13,
+    "original_patch_read": true,
+    "final_chain_review": "REVIEWED_IN_ASR_FEATURE_SCOPE",
+    "patch_sha256": "e68dbfde283b85fbbf4d0d542c8f92cb5e4840289e37a88359bd70296182d39f"
+  },
+  {
+    "index": 1,
+    "path": "go.mod",
+    "lines": 12,
+    "original_patch_read": true,
+    "final_chain_review": "REVIEWED_IN_ASR_FEATURE_SCOPE",
+    "patch_sha256": "b313021ba7dbab70c77d8289d1ff63980e05bf3dae584c0765dd6f22d9e0f983"
+  },
+  {
+    "index": 2,
+    "path": "go.sum",
+    "lines": 13,
+    "original_patch_read": true,
+    "final_chain_review": "REVIEWED_IN_ASR_FEATURE_SCOPE",
+    "patch_sha256": "8d72c94c405c0c5556233043ace080a6c6e9735f21d93868a83f0d9d674088d3"
+  },
+  {
+    "index": 3,
+    "path": "internal/application/service/knowledge_process.go",
+    "lines": 24,
+    "original_patch_read": true,
+    "final_chain_review": "REVIEWED_IN_ASR_FEATURE_SCOPE",
+    "patch_sha256": "018ddeaa77f47d232cb7ddf850bd0e46b0407732264bbe27315dfa803b738ac9"
+  },
+  {
+    "index": 4,
+    "path": "internal/handler/model.go",
+    "lines": 14,
+    "original_patch_read": true,
+    "final_chain_review": "REVIEWED_IN_ASR_FEATURE_SCOPE",
+    "patch_sha256": "59631aae5cc41170b018f85cf341abc1c302e5974b9a479e4f86c961548ac1c0"
+  },
+  {
+    "index": 5,
+    "path": "internal/models/api/endpoint.go",
+    "lines": 96,
+    "original_patch_read": true,
+    "final_chain_review": "REVIEWED_IN_ASR_FEATURE_SCOPE",
+    "patch_sha256": "afbd9b3e4fe9229c70ec05b1a2f08f6e08be47a889629de1b8611612485eb3ec"
+  },
+  {
+    "index": 6,
+    "path": "internal/models/api/multipart.go",
+    "lines": 82,
+    "original_patch_read": true,
+    "final_chain_review": "REVIEWED_IN_ASR_FEATURE_SCOPE",
+    "patch_sha256": "2c6dc94cb9a4623c7dd54bcb1ab9279732b1ba2b0116224cdd7844be06f33e35"
+  },
+  {
+    "index": 7,
+    "path": "internal/models/api/openaichataudio/client.go",
+    "lines": 158,
+    "original_patch_read": true,
+    "final_chain_review": "REVIEWED_IN_ASR_FEATURE_SCOPE",
+    "patch_sha256": "fa4cdc2641feec23db165ab07a9dcd60a8bc6b4c8ad34ae9d96c72a69cf9d2b4"
+  },
+  {
+    "index": 8,
+    "path": "internal/models/api/openaichataudio/golden_test.go",
+    "lines": 168,
+    "original_patch_read": true,
+    "final_chain_review": "REVIEWED_IN_ASR_FEATURE_SCOPE",
+    "patch_sha256": "4c068af78f2cfe6cff7360118f585b947208083491e174f64542d811438a6042"
+  },
+  {
+    "index": 9,
+    "path": "internal/models/api/openaitranscriptions/client.go",
+    "lines": 137,
+    "original_patch_read": true,
+    "final_chain_review": "REVIEWED_IN_ASR_FEATURE_SCOPE",
+    "patch_sha256": "e1bb5adef6a77db342b93dd9acda1d6e617607eaab2686a6f9b1b692c4aa0c93"
+  },
+  {
+    "index": 10,
+    "path": "internal/models/api/openaitranscriptions/golden_test.go",
+    "lines": 225,
+    "original_patch_read": true,
+    "final_chain_review": "REVIEWED_IN_ASR_FEATURE_SCOPE",
+    "patch_sha256": "728b9f2e8278123f0f245268f1f1a19d8095c0911ed640a0a5f6b880edaf3cbb"
+  },
+  {
+    "index": 11,
+    "path": "internal/models/api/retry.go",
+    "lines": 47,
+    "original_patch_read": true,
+    "final_chain_review": "REVIEWED_IN_ASR_FEATURE_SCOPE",
+    "patch_sha256": "d37128195d2b9401f0ac30ee88efc130fb931129c39de0b3f1c0267a7990d53d"
+  },
+  {
+    "index": 12,
+    "path": "internal/models/api/retry_test.go",
+    "lines": 85,
+    "original_patch_read": true,
+    "final_chain_review": "REVIEWED_IN_ASR_FEATURE_SCOPE",
+    "patch_sha256": "bcf35728f1a9e58bfbf42f161d9ef2b0e374d13c9c5f7502ab7179d8e9546950"
+  },
+  {
+    "index": 13,
+    "path": "internal/models/api/transcriptions.go",
+    "lines": 62,
+    "original_patch_read": true,
+    "final_chain_review": "REVIEWED_IN_ASR_FEATURE_SCOPE",
+    "patch_sha256": "3100e1575c83c7343cb335a28cb7e1e0e153a2dff2a036d9ced80f3d8371c25b"
+  },
+  {
+    "index": 14,
+    "path": "internal/models/asr/asr.go",
+    "lines": 69,
+    "original_patch_read": true,
+    "final_chain_review": "REVIEWED_IN_ASR_FEATURE_SCOPE",
+    "patch_sha256": "f6bd122267139c768e4252119e6b3d43911dd422ba5ae717581826b6405a6016"
+  },
+  {
+    "index": 15,
+    "path": "internal/models/asr/config_from_model_test.go",
+    "lines": 25,
+    "original_patch_read": true,
+    "final_chain_review": "REVIEWED_IN_ASR_FEATURE_SCOPE",
+    "patch_sha256": "a77aa0e3a6f8f189914fb59a012da517e9f78350df0c5133741e45abebbea3df"
+  },
+  {
+    "index": 16,
+    "path": "internal/models/asr/langfuse_wrapper.go",
+    "lines": 29,
+    "original_patch_read": true,
+    "final_chain_review": "REVIEWED_IN_ASR_FEATURE_SCOPE",
+    "patch_sha256": "42705702b54576a4057a820d9558bba20d8e5765d52eaed885d3e56b2df901af"
+  },
+  {
+    "index": 17,
+    "path": "internal/models/asr/openai.go",
+    "lines": 156,
+    "original_patch_read": true,
+    "final_chain_review": "REVIEWED_IN_ASR_FEATURE_SCOPE",
+    "patch_sha256": "2422e1167fd50fa208863be8296aba95f0a7be9f161113b3b12e3bae11764b8e"
+  },
+  {
+    "index": 18,
+    "path": "internal/models/asr/protocol.go",
+    "lines": 189,
+    "original_patch_read": true,
+    "final_chain_review": "REVIEWED_IN_ASR_FEATURE_SCOPE",
+    "patch_sha256": "1031c2af318cee340aa75d00966f48a472486b30dffe5feb2bc67b18a7f478bc"
+  },
+  {
+    "index": 19,
+    "path": "internal/models/asr/transport_security_test.go",
+    "lines": 32,
+    "original_patch_read": true,
+    "final_chain_review": "REVIEWED_IN_ASR_FEATURE_SCOPE",
+    "patch_sha256": "b27396c1439b78cdd16027140e2e404e916538e3f68ac6cb96dfea8e4928c2a0"
+  },
+  {
+    "index": 20,
+    "path": "internal/models/asr/wire_test.go",
+    "lines": 362,
+    "original_patch_read": true,
+    "final_chain_review": "REVIEWED_IN_ASR_FEATURE_SCOPE",
+    "patch_sha256": "797e3bdf836e0c82090c6b9de7ca0f272946786b254c366720e87924c9365ce7"
+  },
+  {
+    "index": 21,
+    "path": "internal/models/catalog/compat.go",
+    "lines": 13,
+    "original_patch_read": true,
+    "final_chain_review": "REVIEWED_IN_ASR_FEATURE_SCOPE",
+    "patch_sha256": "b9c08074b0e3ced12ba92fd065ef0f860bc33e7e271346c63e8c716acab82936"
+  },
+  {
+    "index": 22,
+    "path": "internal/models/catalog/registry.go",
+    "lines": 14,
+    "original_patch_read": true,
+    "final_chain_review": "REVIEWED_IN_ASR_FEATURE_SCOPE",
+    "patch_sha256": "c0e76fdd163c2713a0b480b616d7bbb179b41fb840b1508c2018b6a49d37e35f"
+  },
+  {
+    "index": 23,
+    "path": "internal/models/catalog/resolve.go",
+    "lines": 89,
+    "original_patch_read": true,
+    "final_chain_review": "REVIEWED_IN_ASR_FEATURE_SCOPE",
+    "patch_sha256": "d2f7b4033e89addd3b58a3db4b8f9a51e5410dce2facc934ff69f42b16070d44"
+  },
+  {
+    "index": 24,
+    "path": "internal/models/catalog/transcriptions.go",
+    "lines": 76,
+    "original_patch_read": true,
+    "final_chain_review": "REVIEWED_IN_ASR_FEATURE_SCOPE",
+    "patch_sha256": "b16b3583365f97bc406485bbce6e698c1edad3fd4c499871d30dc7200ef08301"
+  },
+  {
+    "index": 25,
+    "path": "internal/models/catalog/types.go",
+    "lines": 14,
+    "original_patch_read": true,
+    "final_chain_review": "REVIEWED_IN_ASR_FEATURE_SCOPE",
+    "patch_sha256": "1f6c25378ac8b98933ec96b6b9c0be65ffb5b2316dd27e5b96cdec1cc99bb35c"
+  },
+  {
+    "index": 26,
+    "path": "internal/models/catalog/validate.go",
+    "lines": 28,
+    "original_patch_read": true,
+    "final_chain_review": "REVIEWED_IN_ASR_FEATURE_SCOPE",
+    "patch_sha256": "a5fef0afbfe41364b1b42b534a9d18870489ab9efc00679275bfe96262899b4b"
+  },
+  {
+    "index": 27,
+    "path": "internal/models/catalog/validate_test.go",
+    "lines": 24,
+    "original_patch_read": true,
+    "final_chain_review": "REVIEWED_IN_ASR_FEATURE_SCOPE",
+    "patch_sha256": "760581f60d3f194ce48c4b9b27a533f5994f019c3de9fb5a926e464768a1eeff"
+  },
+  {
+    "index": 28,
+    "path": "internal/models/vendors/aliyun/models.json",
+    "lines": 14,
+    "original_patch_read": true,
+    "final_chain_review": "REVIEWED_IN_ASR_FEATURE_SCOPE",
+    "patch_sha256": "761dbb8604df1d9dcb92c461a8461b70942eac83239d9094148d5bee4177b045"
+  },
+  {
+    "index": 29,
+    "path": "internal/models/vendors/aliyun/vendor.go",
+    "lines": 26,
+    "original_patch_read": true,
+    "final_chain_review": "REVIEWED_IN_ASR_FEATURE_SCOPE",
+    "patch_sha256": "fdfea0436497c9274e70093ff17222bb53dbbd5fb746dde8936aabee0e369fc8"
+  },
+  {
+    "index": 30,
+    "path": "internal/models/vendors/azure_openai/vendor.go",
+    "lines": 29,
+    "original_patch_read": true,
+    "final_chain_review": "REVIEWED_IN_ASR_FEATURE_SCOPE",
+    "patch_sha256": "a84fef5e5069f019ccc390860a17f82d131f05f2df8bdae2d31734d8da3d6ef6"
+  },
+  {
+    "index": 31,
+    "path": "internal/models/vendors/generic/vendor.go",
+    "lines": 22,
+    "original_patch_read": true,
+    "final_chain_review": "REVIEWED_IN_ASR_FEATURE_SCOPE",
+    "patch_sha256": "bd59745cfcebe51f7da523054d9b43c682db6d67b959f21cc539928c57bbc923"
+  },
+  {
+    "index": 32,
+    "path": "internal/models/vendors/gpustack/vendor.go",
+    "lines": 22,
+    "original_patch_read": true,
+    "final_chain_review": "REVIEWED_IN_ASR_FEATURE_SCOPE",
+    "patch_sha256": "8463285e02083af31470772bbb4f9fc878d9469ad5bbcc6253c032319d9619dd"
+  },
+  {
+    "index": 33,
+    "path": "internal/models/vendors/litellm/vendor.go",
+    "lines": 22,
+    "original_patch_read": true,
+    "final_chain_review": "REVIEWED_IN_ASR_FEATURE_SCOPE",
+    "patch_sha256": "21531dccba3306a5f4701b0897943f6d031d4328a2289c8cd0ffab25352067e2"
+  },
+  {
+    "index": 34,
+    "path": "internal/models/vendors/mimo/models.json",
+    "lines": 13,
+    "original_patch_read": true,
+    "final_chain_review": "REVIEWED_IN_ASR_FEATURE_SCOPE",
+    "patch_sha256": "8a8b0d143c720965555d6a537b8227926d9a005f9bd6267d4d13f3e999118a25"
+  },
+  {
+    "index": 35,
+    "path": "internal/models/vendors/mimo/vendor.go",
+    "lines": 27,
+    "original_patch_read": true,
+    "final_chain_review": "REVIEWED_IN_ASR_FEATURE_SCOPE",
+    "patch_sha256": "2b89d053c476b2afee67afb195a2cebe02308af7fbb98c5f251834744921d40f"
+  },
+  {
+    "index": 36,
+    "path": "internal/models/vendors/minimax/models.json",
+    "lines": 13,
+    "original_patch_read": true,
+    "final_chain_review": "REVIEWED_IN_ASR_FEATURE_SCOPE",
+    "patch_sha256": "6bc2c159649ce637092b332b09238bd664c5168d78e80344eb580e4c192a6d0b"
+  },
+  {
+    "index": 37,
+    "path": "internal/models/vendors/minimax/vendor.go",
+    "lines": 28,
+    "original_patch_read": true,
+    "final_chain_review": "REVIEWED_IN_ASR_FEATURE_SCOPE",
+    "patch_sha256": "8c54c28a0cc09c0161ea26a870c424ec7b1b72815890db00cb7b7efbde06d54a"
+  },
+  {
+    "index": 38,
+    "path": "internal/models/vendors/openai/models.json",
+    "lines": 15,
+    "original_patch_read": true,
+    "final_chain_review": "REVIEWED_IN_ASR_FEATURE_SCOPE",
+    "patch_sha256": "9a7db57088ce7065cab9647359aafe0ca333c27d241870874854ed085ffb830e"
+  },
+  {
+    "index": 39,
+    "path": "internal/models/vendors/openai/vendor.go",
+    "lines": 24,
+    "original_patch_read": true,
+    "final_chain_review": "REVIEWED_IN_ASR_FEATURE_SCOPE",
+    "patch_sha256": "9c1c2db0a144956282ef36d613b76ec33eaf8b1019791b4c451e553e40a84b67"
+  },
+  {
+    "index": 40,
+    "path": "internal/models/vendors/openrouter/models.json",
+    "lines": 13,
+    "original_patch_read": true,
+    "final_chain_review": "REVIEWED_IN_ASR_FEATURE_SCOPE",
+    "patch_sha256": "d58e9a9970324be0a94c0fb7a9754b29f1419ccf57d2e8d30987977152a46907"
+  },
+  {
+    "index": 41,
+    "path": "internal/models/vendors/openrouter/vendor.go",
+    "lines": 23,
+    "original_patch_read": true,
+    "final_chain_review": "REVIEWED_IN_ASR_FEATURE_SCOPE",
+    "patch_sha256": "c4a835457a5553d5e12fe3db90130fae90d8255bdc864b97619ff0cfd50fb66c"
+  },
+  {
+    "index": 42,
+    "path": "internal/models/vendors/requesty/models.json",
+    "lines": 15,
+    "original_patch_read": true,
+    "final_chain_review": "REVIEWED_IN_ASR_FEATURE_SCOPE",
+    "patch_sha256": "0f5e6d9b1ec876017bdb6ba808dabc3460a3410a63f317ae00c96fd5b6d09cb5"
+  },
+  {
+    "index": 43,
+    "path": "internal/models/vendors/requesty/vendor.go",
+    "lines": 24,
+    "original_patch_read": true,
+    "final_chain_review": "REVIEWED_IN_ASR_FEATURE_SCOPE",
+    "patch_sha256": "beb54911666041ad9ba26e72a19c2824f552084add4c5171e33feafe260a3cdc"
+  },
+  {
+    "index": 44,
+    "path": "internal/models/vendors/siliconflow/models.json",
+    "lines": 13,
+    "original_patch_read": true,
+    "final_chain_review": "REVIEWED_IN_ASR_FEATURE_SCOPE",
+    "patch_sha256": "cbc5d5f823ae88fc89976164ef5ababb77c59cc0b6312b8340ac8d5c16c36541"
+  },
+  {
+    "index": 45,
+    "path": "internal/models/vendors/siliconflow/vendor.go",
+    "lines": 17,
+    "original_patch_read": true,
+    "final_chain_review": "REVIEWED_IN_ASR_FEATURE_SCOPE",
+    "patch_sha256": "09a1e5b8764f11c529e8eec79902769b379818e9785dd19c1043b41d4cda043e"
+  },
+  {
+    "index": 46,
+    "path": "internal/models/vendors/vendors_test.go",
+    "lines": 14,
+    "original_patch_read": true,
+    "final_chain_review": "REVIEWED_IN_ASR_FEATURE_SCOPE",
+    "patch_sha256": "b156611c59a7137367cd0351d44044b74a3e5742846b621c427e654c6b64241b"
+  },
+  {
+    "index": 47,
+    "path": "internal/models/vendors/zhipu/models.json",
+    "lines": 13,
+    "original_patch_read": true,
+    "final_chain_review": "REVIEWED_IN_ASR_FEATURE_SCOPE",
+    "patch_sha256": "33da08717b7f8928bf8c3c0cc1bcdd38feb7d62d314e466f40781ce15f7f9b14"
+  },
+  {
+    "index": 48,
+    "path": "internal/models/vendors/zhipu/vendor.go",
+    "lines": 24,
+    "original_patch_read": true,
+    "final_chain_review": "REVIEWED_IN_ASR_FEATURE_SCOPE",
+    "patch_sha256": "09ca259559d4a3ec126a7b4a916f67274e9d8e11097a32889e173f2f4246706c"
+  },
+  {
+    "index": 49,
+    "path": "internal/utils/extraheaders.go",
+    "lines": 49,
+    "original_patch_read": true,
+    "final_chain_review": "REVIEWED_IN_ASR_FEATURE_SCOPE",
+    "patch_sha256": "257b8db8c237c61701a63c68b19ff55e72c10c8fe16fb8cbe51311e280ec1086"
+  },
+  {
+    "index": 50,
+    "path": "internal/utils/extraheaders_test.go",
+    "lines": 63,
+    "original_patch_read": true,
+    "final_chain_review": "REVIEWED_IN_ASR_FEATURE_SCOPE",
+    "patch_sha256": "cb7b72a9d99224be49dcb71d5969e15f14397828878e6f31a840b84977aedf42"
+  },
+  {
+    "index": 51,
+    "path": "website-docs/02-architecture/01-overview.md",
+    "lines": 13,
+    "original_patch_read": true,
+    "final_chain_review": "REVIEWED_IN_ASR_FEATURE_SCOPE",
+    "patch_sha256": "35657c1f30505487388850c5d9341fc9508ed5a55cab761d1578b033a51769a7"
+  },
+  {
+    "index": 52,
+    "path": "website-docs/03-features/06-models.md",
+    "lines": 54,
+    "original_patch_read": true,
+    "final_chain_review": "REVIEWED_IN_ASR_FEATURE_SCOPE",
+    "patch_sha256": "e634b6e011ff80adac223e8ddae26544f5d4f416e97cae3db618fdea6f03ee8d"
+  }
+]

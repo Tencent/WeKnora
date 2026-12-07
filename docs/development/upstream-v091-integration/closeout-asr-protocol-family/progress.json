@@ -1,0 +1,9 @@
+{
+  "commit": "4a9aa06274e69f8a12a809210a67f833323c90be",
+  "reviewed_local_sha": "da6de457279fb6ee8f24d5664562b390480351b3",
+  "upstream_final_sha": "71c32af9273482e0dad013d0e3bea2f4d719516c",
+  "status": "SOURCE_REVIEW_COMPLETE_AWAITING_GROUPED_REGISTRATION",
+  "completed": 1,
+  "original_changed_paths": 53,
+  "formal_added": 0
+}

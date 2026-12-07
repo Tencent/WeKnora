@@ -1,0 +1,34 @@
+[
+  {
+    "commit": "1bf717a54d4413e0e5cfe5e2b7ff008489b97c04",
+    "decision": "PARTIAL",
+    "original_changed_paths": 86,
+    "canonical_patch_sha256": "e0876c7b3a33f75a63298141297aea8ee2e9633229e0053412e5fff4e3d58271",
+    "evidence_document": "closeout-citation-family/final-module-conclusions.md",
+    "classification_basis": "Full original semantic and feature-scoped final caller/protocol/authority review; hashes bind artifacts only."
+  },
+  {
+    "commit": "9114e4e4f905be71976a77c684d3f92731e6f9a6",
+    "decision": "PARTIAL",
+    "original_changed_paths": 73,
+    "canonical_patch_sha256": "fbbd8a2f023282181751cceb27a7ff9e5f2e199243daab29d82965441c8f96b3",
+    "evidence_document": "closeout-citation-family/final-module-conclusions.md",
+    "classification_basis": "Full original semantic and feature-scoped final caller/protocol/authority review; hashes bind artifacts only."
+  },
+  {
+    "commit": "4a9aa06274e69f8a12a809210a67f833323c90be",
+    "decision": "ALREADY_PRESENT",
+    "original_changed_paths": 53,
+    "canonical_patch_sha256": "81236bd70f0a4b0904f510a61d41b9f8b37efef55fa3c02372b24b4e871a5763",
+    "evidence_document": "closeout-asr-protocol-family/final-module-conclusions.md",
+    "classification_basis": "Full original semantic and feature-scoped final caller/protocol/authority review; hashes bind artifacts only."
+  },
+  {
+    "commit": "d6c7665cb581908ebdd236b3b53596b97a63464e",
+    "decision": "PARTIAL",
+    "original_changed_paths": 57,
+    "canonical_patch_sha256": "def1de0bce6952fedfe1f9c2279df68beb6a003a110790697f92e83b77fdc906",
+    "evidence_document": "closeout-rerank-protocol-family/final-module-conclusions.md",
+    "classification_basis": "Full original semantic and feature-scoped final caller/protocol/authority review; hashes bind artifacts only."
+  }
+]
