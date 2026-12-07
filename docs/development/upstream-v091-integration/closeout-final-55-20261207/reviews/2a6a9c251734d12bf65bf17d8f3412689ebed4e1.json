@@ -1,0 +1,18 @@
+{
+  "commit": "2a6a9c251734d12bf65bf17d8f3412689ebed4e1",
+  "subject": "fix(ui): 优化知识库文档交互与对话布局 (#3420)",
+  "decision": "ALREADY_PRESENT",
+  "domain": "knowledge-ui",
+  "module": "document-browse-and-chat-chrome",
+  "upstream_prs": ["3420"],
+  "semantic_review": "REVIEWED",
+  "reviewed_local_sha": "a8d75dac923b55b5425335dcaae607f266ad26db",
+  "upstream_final_sha": "71c32af9273482e0dad013d0e3bea2f4d719516c",
+  "difference": "Commit #3420 replaces the document tag dialog and the shared useKnowledgeTagSelection composable with KnowledgeTagPicker plus KnowledgeTagPopover. The picker pages listKnowledgeTags, creates, renames, and deletes by seq_id. A tag with knowledge_count or chunk_count cannot be deleted, and deleteKnowledgeBaseTag is called without force so associated content is not cascaded. Confirm on a document calls updateKnowledgeTagBatch for that knowledge id only; an open draft is not overwritten by a parent refresh, cancel does not save, and a failed save keeps the popup. Batch tagging uses the same picker and refuses confirm or close while the picker is busy or the parent save is in flight. Document filters (type, parse status, source, updated range, tags) move into one popup; selected tag ids stay visible even when the loaded page changes; deleting a tag drops it from the filter immediately instead of an 800ms reload. Child-folder cards leave the grid and list; the folder tree is the only folder navigation, its collapsed key becomes weknora.kbDirectorySidebarCollapsed, the root label is the knowledge-base name, and the row shows the direct document count with a tooltip of direct plus recursive totals. Default view mode flips to list unless localStorage says grid. Batch manage is offered only in grid. The chat header stops floating and docks in a 40px top bar with the sandbox toggle; the composer gains compact mode outside embed; the scroll-to-bottom control anchors to the input. FAQ recommended handlers that were already commented out of the template are deleted. The added docs/assets/knowledge-tag-popover.png is a screenshot of that picker (search-or-create, checkboxes, cancel/confirm). Local a8d75dac still has KnowledgeTagPicker, KnowledgeTagPopover, filterTagOptions, clearDocumentFilters, onTagCatalogChanged, the list default, kbDirectorySidebarCollapsed, chat-topbar, and InputField compact=!embeddedMode. TagEditDialog and useKnowledgeTagSelection are gone. Upstream final later shows row.totalCount in the folder tree (e6dc60be3 / #4428) and further shrinks tag editing (d25fed4ba / #4765); those are later commits. This commit's picker, filter popup, list-default browse, and docked chat chrome are already on local main.",
+  "dependency_review": "Tag writes stay on the existing knowledge-base tag APIs: list, create, update, delete by seq_id, and updateKnowledgeTagBatch. No migration. The document page stops mounting KbTagManageDrawer and TagEditDialog; the drawer file itself is not deleted by this commit. Card and list views emit tags-changed instead of tag-edit. Folder recursion is unchanged: folder_recursive stays tied to isFiltering. Chat still opens the sandbox panel from the same button, only relocated into the top bar. Dead createNewSession on the knowledge page is removed and was not wired in the template.",
+  "risk": "SOURCE_ONLY. Did not run the tag picker, popover, or batch-dialog tests. Later upstream folder-count and tag-density changes are not this commit. The screenshot was viewed; it documents the popover and adds no runtime behavior.",
+  "validation": "SOURCE_ONLY",
+  "paths_read": 44,
+  "paths_total": 44,
+  "development_queue_items": []
+}

@@ -1,0 +1,68 @@
+[
+  {
+    "commit": "3d81b977f12f7c19bb560d2118a7651f7fa00ba8",
+    "decision": "ADAPT",
+    "title": "Adapt ownership floor and citation evidence handles without dropping private-owner fences",
+    "priority": "high",
+    "gap": "Deny CheckOwnershipOrRole to creators below Contributor, including resources they created before demotion, and keep not-found distinct from forbidden. Match citation resource handles in EvidenceHandles by exact canonical path. Do not remove PrivateOwnerID checks on ResolveKB, RequireKBWrite, transfer, or source writes.",
+    "evidence": [
+      "internal/application/access/ownership.go:39",
+      "internal/application/access/message_files.go",
+      "internal/application/access/knowledgebase.go:104"
+    ],
+    "runtime": "NOT_RUN",
+    "adopted": false
+  },
+  {
+    "commit": "5d3114fc9e571bd1540b8c7aa8e497db8cb65654",
+    "decision": "ADAPT",
+    "title": "Adapt DingTalk validation and optional upload or folder sync",
+    "priority": "high",
+    "gap": "Validate only the selected DingTalk scope when one exists; do not fail the whole source because one workspace cannot be listed or one document cannot be read; walk nested folders under a probe and listing budget and keep an inconclusive walk inconclusive. Keep deletion reconciliation, millisecond revisions, unknown-block reporting, and credential redaction. Add default-off include_uploaded_files (bounded docx/pptx/xlsx/pdf download that does not abort the schedule) and default-off preserve_folder_structure that does not relocate existing documents.",
+    "evidence": [
+      "internal/datasource/connector/dingtalk/connector.go:104",
+      "internal/datasource/connector/dingtalk/connector.go:343"
+    ],
+    "runtime": "NOT_RUN",
+    "adopted": false
+  },
+  {
+    "commit": "76a19f14c4aec6450421cc3f1256771c4214ff9f",
+    "decision": "ADAPT",
+    "title": "Adapt built-in MCP scope checks and ask errors without dropping Personal MCP",
+    "priority": "high",
+    "gap": "On the workspace MCP endpoint, reject a supplied malformed or blank knowledge_base_ids instead of widening to the endpoint allowlist; count endpoint names in characters; return ask runErr after a partial answer; advertise read-only endpoint tools as non-destructive. Keep Personal MCP isolation, usage attribution, and bearer-token storage.",
+    "evidence": [
+      "internal/mcpserver/tools_retrieve.go:142",
+      "internal/mcpserver/tools_ask.go:404",
+      "internal/application/service/mcp_endpoint.go"
+    ],
+    "runtime": "NOT_RUN",
+    "adopted": false
+  },
+  {
+    "commit": "92e7c0ab37bb553df950b91680f162127c8d1282",
+    "decision": "ADAPT",
+    "title": "Adapt retrieval-tool budgets and embedding isolation without dropping parent slots",
+    "priority": "high",
+    "gap": "Group multi-KB embeddings by model name, endpoint, and configured dimension. Contain search goroutine panics and report those knowledge bases as failed. Budget search and read_document on XML-escaped rendered size, keep the longest fitting ranked prefix, and budget FAQ and context rows. Do not collapse distinct image evidence before rerank, keep image hits the reranker cannot judge, and skip generated questions when the switch is off. Attach canonical resource_references from read_document. Keep parent-slot aggregation, DiversifyParentCandidates, ExactPublishedReadContext, dN/cN/bN handles, and source locators.",
+    "evidence": [
+      "internal/agent/tools/search_knowledge.go",
+      "internal/agent/tools/read_document.go"
+    ],
+    "runtime": "NOT_RUN",
+    "adopted": false
+  },
+  {
+    "commit": "d5cb842580d461050cce1f0ce684a1fe6667b352",
+    "decision": "PARTIAL",
+    "title": "Make shell stream truncation emit valid UTF-8",
+    "priority": "normal",
+    "gap": "Pass truncateShellStream head and tail cuts through strings.ToValidUTF8 before they reach the model. Do not add host-approval, desktop sandbox, or Seatbelt behavior.",
+    "evidence": [
+      "internal/agent/tools/shell_exec.go:1138"
+    ],
+    "runtime": "NOT_RUN",
+    "adopted": false
+  }
+]

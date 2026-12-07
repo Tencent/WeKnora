@@ -1,0 +1,18 @@
+{
+  "commit": "68e6c03dc44e7faa2f807f70384ea5fc5534b0d7",
+  "subject": "fix(skills): upgrade outdated sandbox skills without rolling back the catalog or taking them offline (#3406)",
+  "decision": "ALREADY_PRESENT",
+  "domain": "assistant-runtime",
+  "module": "tenant-skills",
+  "upstream_prs": ["3406"],
+  "semantic_review": "REVIEWED",
+  "reviewed_local_sha": "a8d75dac923b55b5425335dcaae607f266ad26db",
+  "upstream_final_sha": "71c32af9273482e0dad013d0e3bea2f4d719516c",
+  "difference": "Commit #3406 stops retries and catalog installs from rewriting the workspace skill definition. skillArchiveOrigin distinguishes an upload or source pull (new definition) from stored bytes. storedArchiveKeepsItsPin keeps a v1 pin when the catalog has moved to v2 and the row still names those bytes, and returns conflict when the bytes match neither. catalogForArchive reuses an existing definition instead of upserting and bumping updated_at. Served JSON records the last ready version (version, description, instructions, digest, bundle ref, snapshot). ServedView is what the agent, member env acceptance, and mentions see while status is installing or failed; a successful install clears it and releases the retired archive. The served bundle counts as a reader in installReadsBundle so a catalog re-register cannot delete v1 while v2 installs. The reaper's reapStuckUpgrade restores the served version if the pointer never moved, marks ready if a newer snapshot landed, and leaves the row alone when the image chain cannot be read. Env declarations are stored only after the pointer moves and the row is ready at the new digest. Catalog and sandbox list responses include version and served. UI skillUpgrade.ts (identical blob on local and upstream final) offers upgrade, not retry, when a ready or failed install digest differs, and says the previous version still runs. Settings, sandbox drawer, and admin-only agent editor call installSkillCatalog; busy upgrades are not pruned from selected skills. Migration adds tenant_skills.served JSONB. Local a8d75dac still has ServedView, the pin/conflict rules, reaper restore, post-pointer env store, and the same upgrade helpers wired in SkillSettings.vue, SandboxSkillsPanel.vue, and AgentEditorModal.vue. The served column SQL matches under migrations/versioned/003012_skill_served_version. Upstream final adds later behavior on nearby files: Builtin desktop skills returned even when the skill image is inactive, maintenance-session placement, skills.sh 404 copy, rune-safe error truncation, InstalledOn, and x-agent annotations. Those are not this commit. Local renamed the test helper deletedBundles to deletedBundleRefs; the upgrade assertions are the same.",
+  "dependency_review": "InstallSkill and InstallSkillFromSource pass skillArchiveUploaded. ReinstallSkill and InstallCatalogToConfigs pass skillArchiveStored. effectiveTenantSkills and skillAcceptsUserEnvs read ServedView, so a chat turn keeps the previous version while an upgrade runs or fails. Release and removal reclaim both the row BundleRef and Served.BundleRef, and only when no remaining install reads them. Catalog listing is the admin console contract the UI upgrade buttons use. Repository UpdateSkill persists the served column. No new public auth bypass; agent-editor upgrade stays behind canInstallSkills. Migration is additive JSONB with IF NOT EXISTS.",
+  "risk": "SOURCE_ONLY. Did not run tenant_skill_served_test or catalog tests. Later upstream skill-source and desktop-builtin changes are outside this commit and were not treated as missing upgrade behavior.",
+  "validation": "SOURCE_ONLY",
+  "paths_read": 30,
+  "paths_total": 30,
+  "development_queue_items": []
+}

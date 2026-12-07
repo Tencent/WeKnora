@@ -1,0 +1,18 @@
+{
+  "commit": "6db8fdd60172449839f128928a2303f652a253b2",
+  "subject": "feat(artifacts): artifacts library page backed by a message_artifacts table (#3384)",
+  "decision": "ALREADY_PRESENT",
+  "domain": "artifacts",
+  "module": "artifact-library",
+  "upstream_prs": ["#3384"],
+  "semantic_review": "REVIEWED",
+  "reviewed_local_sha": "a8d75dac923b55b5425335dcaae607f266ad26db",
+  "upstream_final_sha": "71c32af9273482e0dad013d0e3bea2f4d719516c",
+  "difference": "#3384 moves message artifacts out of the messages.artifacts JSON blob into a message_artifacts table, one row per file. Message.Artifacts becomes gorm:\"-\" so a partial message update cannot wipe files, and a nil artifact slice does not replace stored rows; a non-nil slice does. ListArtifactLibrary serves the sidebar library. Scope matches the web session list: tenant match, the caller's sessions plus legacy rows with an empty owner, webSessionPredicate (no IM channel row, no embed marker, no API-key owner), and skill-maintenance sessions excluded. Soft-deleted messages are hidden. Versions collapse on (session, source_path); an empty source_path stands alone. ROW_NUMBER keeps the latest row (created_at, message created_at, position) and DENSE_RANK over URL supplies version_count, so a later answer that re-cites the same URL is not a new version. The storage URL is json:\"-\" and is not returned; the client gets a handle and downloads through the existing session/message/index route. Page size defaults to 20 and artifactLibraryMaxPageSize caps it at 100. Keyword search escapes LIKE metacharacters. The commit's migrations are PostgreSQL 000103 and SQLite 000023. Local renumbers them to versioned 003011 and sqlite 003010, including the wk_try_bigint tenant column. Both pins still implement ListArtifactLibrary with that web predicate, the same version window, the hidden URL, and the page cap of 100. Both later hide ma.deleted_at (upstream 000107, local 003015). Upstream final also adds s.kind='' because it has SessionKind; local has no SessionKind type, so that extra predicate is a later upstream filter, not a hole in #3384. Later artifact_library_test and session_kind tests are not queued against this commit. Local already has the table, the web-only library, and the version collapse.",
+  "dependency_review": "Callers are artifact collect and replace on message create/update, GET /api/v1/artifacts, and the existing per-message download route. Auth is the web-session predicate plus tenant id; IM, embed, and API sessions stay out even when user_id is null. Persistence is message_artifacts keyed by message_id and position. The JSON column is no longer the source of truth. Download still uses session_id, message_id, and index rather than a raw storage URL.",
+  "risk": "SOURCE_ONLY. Repository tests in the commit were read, not run. The later session-kind filter was not treated as missing behavior of this commit.",
+  "validation": "SOURCE_ONLY",
+  "paths_read": 39,
+  "paths_total": 39,
+  "development_queue_items": []
+}

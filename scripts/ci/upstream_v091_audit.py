@@ -7,7 +7,9 @@ import subprocess
 
 ROOT = Path(__file__).resolve().parents[2]
 DOCS = ROOT / "docs/development/upstream-v091-integration"
-ALLOWED = {"ALREADY_PRESENT", "BETTER_LOCAL", "PARTIAL", "MERGE", "ADAPT", "DEFER", "REJECT"}
+# NOT_APPLICABLE is a reviewed conclusion, not a missing one: the commit was
+# reverted before both pins, or it is enterprise-unsuitable and not a port.
+ALLOWED = {"ALREADY_PRESENT", "BETTER_LOCAL", "PARTIAL", "MERGE", "ADAPT", "DEFER", "REJECT", "NOT_APPLICABLE"}
 
 
 def git(*args):

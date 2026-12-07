@@ -1,0 +1,8 @@
+frontend/src/i18n/locales/en-US.ts
+frontend/src/i18n/locales/ja-JP.ts
+frontend/src/i18n/locales/ko-KR.ts
+frontend/src/i18n/locales/ru-RU.ts
+frontend/src/i18n/locales/zh-CN.ts
+frontend/src/views/knowledge/KnowledgeBase.vue
+frontend/src/views/knowledge/gallery/GalleryViewer.vue
+frontend/src/views/knowledge/gallery/ImageGallery.vue

@@ -1,0 +1,18 @@
+{
+  "commit": "01222aac8e884f9a14db531072c6074f059beb4a",
+  "subject": "feat(plugin): dynamic form options, OAuth connections and resource limits (P2 batch 7) (#3729)",
+  "decision": "NOT_APPLICABLE",
+  "domain": "plugin",
+  "module": "plugin-forms-oauth",
+  "upstream_prs": ["3729"],
+  "semantic_review": "REVIEWED",
+  "reviewed_local_sha": "a8d75dac923b55b5425335dcaae607f266ad26db",
+  "upstream_final_sha": "71c32af9273482e0dad013d0e3bea2f4d719516c",
+  "difference": "Extends config schema with x-options (name matching ^[a-z0-9][a-z0-9_-]{0,63}$, dependsOn, search) on strings or arrays of strings, and x-oauth on non-secret strings. x-oauth requires authorizeUrl and tokenUrl to be https or http://localhost, plus clientId; optional clientSecret, PKCE, and extra authorize params. A stored value must be oauth: plus a UUID or validation fails. POST /plugins/:id/options calls the plugin /v1/options/{name} with the form's current values, filling *** and empty secrets from stored system config, tenant config, connector credentials, or the web-search api_key. System scope requires a system admin; tenant and instance scopes require the plugin enabled in the workspace. Host and remote plugins only. Plugin errors invalid_config, unauthorized, and bad_request return 400 with the plugin message; other failures are 502. OAuth Start builds an authorization-code URL (AccessTypeOffline, optional S256 PKCE) from ${system.*} client credentials and stores the verifier server-side for 10 minutes (Redis weknora:plugin_oauth_state or memory). Callback /api/v1/plugin-oauth/callback is unauthenticated, single-use GetDel, Cache-Control no-store, Referrer-Policy no-referrer, and postMessages weknora-plugin-oauth only to the stored origin. Tokens are AES-GCM sealed in plugin_oauth_connections. AccessToken refreshes within one minute of expiry, keeps a missing refresh token, and if UpdateToken loses the compare-and-swap it re-reads the winner. Invoker walks system, tenant, and instance config and replaces oauth: refs with access tokens, or empty string when the connection is gone, so the plugin sees unauthorized rather than the reference. Linux applyLimits sets RLIMIT_DATA and, when WEKNORA_PLUGIN_CGROUP is a delegated cgroup v2, memory.max and cpu.max (period 100000us); failures are logged and the plugin still runs. Other OSes no-op. WEKNORA_PLUGIN_MEMORY_DEFAULT fills an empty memory declaration; a declared limit wins. ParseCPU accepts 500m, 0.5, and 2; ParseMemory accepts Ki/Mi/Gi/Ti and K/M/G/T. Migrations sqlite 000038 and versioned 000119 create plugin_oauth_connections. APP_EXTERNAL_URL, else Origin, else X-Forwarded-* builds the redirect. Follow-up 6c83d7ab drops the table and the handlers. Upstream 71c32af9 reused versioned 000119 for agent_prompts and sqlite 000038 for tenant_assistant_config. Neither pin has x-oauth, plugin form options, or the cgroup limiter. Do not queue them.",
+  "dependency_review": "Callers are SchemaForm options and OAuth widgets, PluginFormsHandler, and the host process supervisor. Auth is SystemAdmin for system-scoped options, workspace plugin-enabled for tenant and instance, and no login on the OAuth callback (the random state is the capability). Persistence is plugin_oauth_connections (sealed token, index on plugin_id and tenant_id). The callback HTML escapes state through the template so a crafted state cannot break out of the script.",
+  "risk": "SOURCE_ONLY. OAuth and options tests were read, not run. The Linux cgroup path needs a delegated cgroup that neither pin configures, because the host is gone.",
+  "validation": "SOURCE_ONLY",
+  "paths_read": 66,
+  "paths_total": 66,
+  "development_queue_items": []
+}

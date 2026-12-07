@@ -72,7 +72,7 @@ def apply_semantic_reviews(rows, local_tree):
             row["validation"] = "NOT_RUN"
             row["dependency_review"] = "PENDING: inspect same-path successor chain and caller contracts"
             row["risk"] = "pending semantic/security/migration review"
-    allowed = {"ALREADY_PRESENT", "BETTER_LOCAL", "PARTIAL", "MERGE", "ADAPT", "DEFER", "REJECT"}
+    allowed = {"ALREADY_PRESENT", "BETTER_LOCAL", "PARTIAL", "MERGE", "ADAPT", "DEFER", "REJECT", "NOT_APPLICABLE"}
     for commit, review in reviews["commits"].items():
         if commit not in indexed or review["decision"] not in allowed:
             raise ValueError("invalid semantic review commit or decision: " + commit)

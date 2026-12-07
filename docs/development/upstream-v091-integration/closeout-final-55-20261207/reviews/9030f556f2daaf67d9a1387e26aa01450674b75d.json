@@ -1,0 +1,18 @@
+{
+  "commit": "9030f556f2daaf67d9a1387e26aa01450674b75d",
+  "subject": "refactor(embedding): move the wire formats into protocol packages, and correct the vendor facts (#3500)",
+  "decision": "ALREADY_PRESENT",
+  "domain": "models",
+  "module": "embedding-protocols",
+  "upstream_prs": ["3500"],
+  "semantic_review": "REVIEWED",
+  "reviewed_local_sha": "a8d75dac923b55b5425335dcaae607f266ad26db",
+  "upstream_final_sha": "71c32af9273482e0dad013d0e3bea2f4d719516c",
+  "difference": "The commit deletes the hand-written Aliyun, Azure, Gemini, Jina, NVIDIA, OpenAI, Volcengine, WeKnora Cloud, and Zhipu embedders and routes remote embedding through catalog.Resolve plus four protocol clients: openai-embeddings, dashscope-embeddings, ark-embeddings, and google-embeddings. newRemoteEmbedder applies vendor auth, endpoint, and headers (vendor headers first), sends dimensions only when the row opts in and the vendor names a field, and splits batches at the documented ceiling. Queries are marked with types.WithEmbedQuery at the knowledge-base and memory search callers; NVIDIA then sends input_type query versus passage. PostJSONWithRetry retries transport failures only (default three retries, 1s/2s/4s, cap 10s) and cannot return a nil response with a nil error (#3484). Non-2xx is not retried. PlaceEmbeddings honours index, treats a missing index as positional, and errors on a gap or a duplicate. extra_config.api stays a chat selector; embedding protocol overrides live in compat.api. Catalog lookup is typed so a chat glob cannot attach chat compat to an embedding row. Vendor facts stop sending truncate_prompt_tokens except on generic and gpustack (unset keeps 511), move Gemini width into embedContentConfig.outputDimensionality, route Aliyun text versus multimodal from the host, send retired doubao-embedding text models to /api/v3/embeddings instead of the fused multimodal API, and keep Azure empty api_version on /openai/v1/embeddings. Task, taskType, OpenRouter input_type, Ark instructions, and DashScope text_type/instruct are deliberately not sent (#1401). Both a8d75dac and 71c32af9 still dispatch those four protocols, keep typed Catalog.FindModel, WithEmbedQuery, PlaceEmbeddings, the 511 vLLM default, Gemini outputDimensionality, the Volcengine text-versus-multimodal paths, and DefaultRetryPolicy MaxRetries 3 with non-2xx not retried. Later shared code classifies retries as TransportError rather than the original HTTPError check, and upstream final also adds protocolEmbedder.BatchEmbedImages; those are follow-ups, not missing behavior of this commit. Local later adds WithoutTransportRetries so a caller that already owns the admission can set the inner budget to zero; the default policy remains three transport retries. This embedding retry is not the Volcengine knowledge SDK rerank retry moved by e179f444 and later set to WithMaxRetries(0) on local by #551. Do not queue that rerank change against this commit.",
+  "dependency_review": "Callers are knowledgebase_search.GetQueryEmbedding and resolveQueryEmbedding, memory vector search, and embedding.NewEmbedder for remote sources. Auth is the vendor AuthFunc; signed vendors still require AppID and AppSecret before a request is sent. No migration. ValidateRow now resolves embedding and rerank rows and still skips ASR. Credentials stay out of the catalog; custom headers cannot replace vendor headers.",
+  "risk": "SOURCE_ONLY. The commit tests and both pins' wire tests were read, not run. Image embedding and the caller-owned retry guard are later than this commit.",
+  "validation": "SOURCE_ONLY",
+  "paths_read": 81,
+  "paths_total": 81,
+  "development_queue_items": []
+}

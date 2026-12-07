@@ -1,0 +1,18 @@
+{
+  "commit": "72581cb462611341c3fa3f1a75762d76bc56600c",
+  "subject": "Revert \"feat(sandbox): add safe live file management to session sandboxes (#3181)\"",
+  "decision": "ALREADY_PRESENT",
+  "domain": "assistant-runtime",
+  "module": "sandbox-live-files",
+  "upstream_prs": ["3181"],
+  "semantic_review": "REVIEWED",
+  "reviewed_local_sha": "a8d75dac923b55b5425335dcaae607f266ad26db",
+  "upstream_final_sha": "71c32af9273482e0dad013d0e3bea2f4d719516c",
+  "difference": "This commit's parent is 01205b3d56c1f007457c76be223f7aad568d9593 and its message says it reverts that commit. The tree of 72581 equals the tree of 01205's parent (d8c985e5ab80012379ae0445d0fb5794de176619); git diff between that parent and 72581 is empty. Name-status is the exact inverse: the 13 added live-files files are deleted and the 20 modified files are restored, including the Desktop placeholder tab, the session routes, the SDK helpers, the Python O_NOFOLLOW helper, and the swag output. That restoration also drops the incidental steer and MCP description lines that the 01205 swag regeneration had inserted. No later commit through 71c32af9 touches session_live_files.go, sandbox_live_files.go, SandboxFilesPanel.vue, or client/session_sandbox_files.go. Local a8d75dac matches the post-revert product: no SessionLiveFile manager, no /sandbox/files routes, and no Files tab of this design. The generated-artifacts panel and list_sandbox_files tool view remain, and they are not this revert's subject. The revert's own behavior, absence of the withdrawn live-files API, is already what local main ships.",
+  "dependency_review": "Removes the session-route registrations, the conversation API-key capability entries, the dig provider, and the handler dependency. No migration was introduced by 01205, so none is reversed. Callers of SessionFileStore are unchanged because the live-files capability was a separate interface. Auth returns to the pre-01205 session surface.",
+  "risk": "SOURCE_ONLY. Tree equality was checked with git rev-parse and an empty git diff against 01205's parent; the deleted content is the 01205 diff already read. Did not replay the revert commit. Later assignment commits (desktop, host sandbox, artifact delete) are separate and are not treated as a reintroduction of this API.",
+  "validation": "SOURCE_ONLY",
+  "paths_read": 33,
+  "paths_total": 33,
+  "development_queue_items": []
+}

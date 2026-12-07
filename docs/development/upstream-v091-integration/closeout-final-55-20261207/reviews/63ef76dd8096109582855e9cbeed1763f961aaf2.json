@@ -1,0 +1,18 @@
+{
+  "commit": "63ef76dd8096109582855e9cbeed1763f961aaf2",
+  "subject": "docs: 迁移有效文档至 website-docs 并清理旧文档 (#3580)",
+  "decision": "ALREADY_PRESENT",
+  "domain": "docs",
+  "module": "website-docs",
+  "upstream_prs": ["#3580"],
+  "semantic_review": "REVIEWED",
+  "reviewed_local_sha": "a8d75dac923b55b5425335dcaae607f266ad26db",
+  "upstream_final_sha": "71c32af9273482e0dad013d0e3bea2f4d719516c",
+  "difference": "The commit moves maintained documentation into website-docs and deletes the legacy docs and docs/wiki copies (QA, RBAC, OIDC, MCP, knowledge graph, datasource, and the rest of the 142-path list). Code touch points are comment and link updates: container.go's Langfuse comment now points at website-docs/03-features/16-observability.md, plus nginx, system API, settings views, helm notes, and compose references. docs/QA.md is absent at a8d75dac; docs/README.md remains as the pointer. No runtime behavior was moved. The cleanup is already in local history.",
+  "dependency_review": "The container.go hunk is a comment only. Frontend and helm edits retarget documentation links. No auth, persistence, or migration change.",
+  "risk": "SOURCE_ONLY. Deleted legacy prose was confirmed by path absence, not by re-reading every removed paragraph. Link targets were not fetched from a running docs site.",
+  "validation": "SOURCE_ONLY",
+  "paths_read": 142,
+  "paths_total": 142,
+  "development_queue_items": []
+}

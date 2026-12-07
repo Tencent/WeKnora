@@ -1,0 +1,18 @@
+{
+  "commit": "e2433b1293fa350d972902cd3676a1aa9a9c9aac",
+  "subject": "feat(lite): install and run skills on the host (#3661)",
+  "decision": "ALREADY_PRESENT",
+  "domain": "assistant-runtime",
+  "module": "host-skill-install",
+  "upstream_prs": ["3661"],
+  "semantic_review": "REVIEWED",
+  "reviewed_local_sha": "a8d75dac923b55b5425335dcaae607f266ad26db",
+  "upstream_final_sha": "71c32af9273482e0dad013d0e3bea2f4d719516c",
+  "difference": "Commit #3661 makes Lite install and run skills on the desktop instead of a remote image. Skills live under ~/.weknora/skills: a serving symlink per name, immutable .versions/<name>-n directories (venvs keep absolute paths), .locks, and a .next- link renamed into place. Activate returns the previous target; a failed ready-write restores that link, or Remove on a first install, and the version dir is discarded only if activation did not stick. Sweep deletes orphans and stale .next- links, keeps versions at or below the live one, and skips a skill another process holds. Unix flock is per skill; non-unix Lock is a no-op. The install sandbox binds one maintenance session to one version directory, is not a chat SessionCapabilityProvider, redirects uv/pip/npm caches into that dir, and BuildInstall refuses any dir that is not a strict child of the skills root. Chat auto mode opens the network and drops /tmp from private roots; Seatbelt allows /tmp and /private/tmp writes only when the policy already has a writable root. Ask mode, still unshipped, stays network-denied with no writable roots. The host process refuses installer-planted symlinks before clearing .weknora/cache or reading requirements.json. Existing HMAC or AES stays the signer and is never copied into signing.key; a placeholder JWT secret becomes a separate jwt.key. Uploads move to ~/.weknora/data/files unless an absolute custom dir is set. Lite ignores named remote pins and configs (terminal, desktop, agent save), lists sandbox configs empty while still accepting the script kill switch, and keys env capture on the reserved target id host. Web requireSkillTarget 404s that id. Local a8d75dac still has runHostInstall, noSymlinkPath, the skill tree, BuildInstall, RunWithPolicy, ensureDesktopJWTSecret, and liteHidden; tenant_skill_host.go and signing_key.go match upstream final. Later upstream ships ModeAsk as the default with the same writable workspace and network as auto, plus jobs-root denial, git-dir protection, and file grants. Those are later commits, not missing host-install behavior.",
+  "dependency_review": "No migration. Skill rows and user env stay keyed by sandbox_config_id=host rather than a sandbox_configs row. Disk state is ~/.weknora/skills plus jwt.key and ~/.weknora/data/files. requireSkillTarget and visibleConfigID reject a remote config id on Lite and reject host on the standard edition. settings.sandbox.remote is false when HostSandbox.Desktop; skills and env pages stay visible only if sandbox is not explicitly off and either remote or host is supported. The desktop build tag still isolates the host manager; this commit does not wire it into the web stub.",
+  "risk": "SOURCE_ONLY. Did not run host install, skilltree, seatbelt, or desktop signing tests. Later ask-mode shipping and git/jobs grants are outside this commit.",
+  "validation": "SOURCE_ONLY",
+  "paths_read": 100,
+  "paths_total": 100,
+  "development_queue_items": []
+}

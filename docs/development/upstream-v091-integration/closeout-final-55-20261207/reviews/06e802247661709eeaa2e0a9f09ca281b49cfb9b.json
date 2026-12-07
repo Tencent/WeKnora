@@ -1,0 +1,18 @@
+{
+  "commit": "06e802247661709eeaa2e0a9f09ca281b49cfb9b",
+  "subject": "feat(website): add product homepage and unified docs deployment (#3297)",
+  "decision": "ALREADY_PRESENT",
+  "domain": "docs",
+  "module": "website",
+  "upstream_prs": ["#3297"],
+  "semantic_review": "REVIEWED",
+  "reviewed_local_sha": "a8d75dac923b55b5425335dcaae607f266ad26db",
+  "upstream_final_sha": "71c32af9273482e0dad013d0e3bea2f4d719516c",
+  "difference": "The commit adds the product homepage under website-docs/homepage and a multi-stage Docker docs site, and adjusts the docs sidebar so the active item is revealed and highlighted. Non-site paths are README.md and the then-current docs/QA.md pointer. Local a8d75dac still has website-docs/Dockerfile and website-docs/homepage/app/page.tsx. The homepage still describes upstream WeKnora, including local-browser and sandbox-desktop shots that later commits added on top of this site. Those consumer surfaces are already present as documentation assets and are not an enterprise feature to extend. No separate docs-deployment behavior is missing.",
+  "dependency_review": "The site is a static docs deployment. It does not authenticate product APIs or migrate the application database. Sidebar highlighting is VitePress theme behavior.",
+  "risk": "SOURCE_ONLY. The Docker docs image was not built. Homepage marketing copy was not treated as a product requirement.",
+  "validation": "SOURCE_ONLY",
+  "paths_read": 87,
+  "paths_total": 87,
+  "development_queue_items": []
+}

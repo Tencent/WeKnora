@@ -1,0 +1,30 @@
+{
+  "commit": "3d81b977f12f7c19bb560d2118a7651f7fa00ba8",
+  "subject": "refactor(resource-access): unify scoped authorization and transfer recovery (#3097)",
+  "decision": "ADAPT",
+  "domain": "access",
+  "module": "resource-access",
+  "upstream_prs": ["#3097"],
+  "semantic_review": "REVIEWED",
+  "reviewed_local_sha": "a8d75dac923b55b5425335dcaae607f266ad26db",
+  "upstream_final_sha": "71c32af9273482e0dad013d0e3bea2f4d719516c",
+  "difference": "The commit introduces internal/application/access and routes knowledge, chunk, KB, session, tag, datasource, and handler mutations through ResolveKB, RequireKBWrite, CheckOwnershipOrRole, explicit file bindings, and WithKBTransfer/RequireKBTransfer. Transfer grants are caller, operation, and resource-pair specific; clone destination cannot turn an empty id into an ambient write; reuse_vectors and clone require a shared store; moves also require the same storage instance. Callers in the 158-path diff were rewired onto those gates rather than given a second policy. Local a8d75dac still has those gates and then adds PrivateOwnerID fences on ResolveKB, RequireKBWrite, WithKBTransfer, content creation, and source writes, plus portal and document ACL files upstream final does not have. That private-owner isolation must stay. Upstream final tightens the same gates after bccb4b15: 450b6ed1b adds CreatorRoleFloor so a creator below Contributor cannot mutate, including resources created before demotion, while a missing resource stays not-found; local CheckOwnershipOrRole still allows any matching creator id. 024ca39bb matches citation image handles in SearchResult.EvidenceHandles by exact canonical path inside searchResultHasResourceHandle; local message_files.go has no EvidenceHandles match. Do not import the assistant side panel.",
+  "dependency_review": "ResolveKB still checks tenant API-key knowledge-base scope after the local private-owner check. RequireKBWrite still requires the ingest capability for non-full-access keys. KB transfer grants are stored on the context and consumed by RequireKBTransfer and CloneDestination. Message-file authorization is the gate for citation resource handles; EvidenceHandles is the upstream place for handles removed from text fields. Persistence and migrations are unchanged by the role-floor and evidence-handle deltas. Local portal ACL is a separate authority and is not replaced by this adaptation.",
+  "risk": "SOURCE_ONLY. The original caller rewires were reviewed as the access contract they install, not by re-transcribing every mechanical call site. Role-floor and EvidenceHandles gaps were read from the local-versus-upstream access diff. No permission matrix was executed.",
+  "validation": "SOURCE_ONLY",
+  "paths_read": 158,
+  "paths_total": 158,
+  "development_queue_items": [
+    {
+      "title": "Adapt ownership floor and citation evidence handles without dropping private-owner fences",
+      "priority": "high",
+      "gap": "Deny CheckOwnershipOrRole to creators below Contributor, including resources they created before demotion, and keep not-found distinct from forbidden. Match citation resource handles in EvidenceHandles by exact canonical path. Do not remove PrivateOwnerID checks on ResolveKB, RequireKBWrite, transfer, or source writes.",
+      "evidence": [
+        "internal/application/access/ownership.go:39",
+        "internal/application/access/message_files.go",
+        "internal/application/access/knowledgebase.go:104"
+      ],
+      "runtime": "NOT_RUN"
+    }
+  ]
+}

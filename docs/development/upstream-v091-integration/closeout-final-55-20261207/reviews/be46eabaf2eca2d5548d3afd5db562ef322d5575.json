@@ -1,0 +1,18 @@
+{
+  "commit": "be46eabaf2eca2d5548d3afd5db562ef322d5575",
+  "subject": "docs: sync website-docs, homepage and changelog for v0.8.2 (#3632)",
+  "decision": "ALREADY_PRESENT",
+  "domain": "docs",
+  "module": "website-docs",
+  "upstream_prs": ["#3632"],
+  "semantic_review": "REVIEWED",
+  "reviewed_local_sha": "a8d75dac923b55b5425335dcaae607f266ad26db",
+  "upstream_final_sha": "71c32af9273482e0dad013d0e3bea2f4d719516c",
+  "difference": "The commit syncs website-docs, the homepage, changelog, and screenshots with the v0.8.2 product surface: built-in MCP endpoints, Confluence and DingTalk, model catalog notes, chat steer, artifacts, and also consumer local-browser, Chrome extension, and sandbox desktop/terminal shots. Small accompanying edits touch model example JSON, ModelEditorDialog, and five locale bundles. The commit is an ancestor of a8d75dac, and website-docs/homepage/app/page.tsx still contains those sections. Consumer browser and desktop screenshots are documentation of upstream product surfaces already in the tree; they are not a behavior to port again. No application rule from the small model-editor hunk is missing relative to this commit.",
+  "dependency_review": "Docs, changelog, and example model config. The model editor hunk is release-note UI copy sitting on the existing model API. No new auth, persistence, or migration.",
+  "risk": "SOURCE_ONLY. Screenshot binaries were not opened. Consumer browser and desktop documentation was not treated as an enterprise requirement.",
+  "validation": "SOURCE_ONLY",
+  "paths_read": 127,
+  "paths_total": 127,
+  "development_queue_items": []
+}

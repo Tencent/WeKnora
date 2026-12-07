@@ -1,0 +1,18 @@
+{
+  "commit": "d7ccd5ba517cc3968e6d5000a2ab0f4b51ef1dda",
+  "subject": "fix: align client sessions and integration request handling (#3305)",
+  "decision": "ALREADY_PRESENT",
+  "domain": "client-im",
+  "module": "session-signing-im",
+  "upstream_prs": ["#3305"],
+  "semantic_review": "REVIEWED",
+  "reviewed_local_sha": "a8d75dac923b55b5425335dcaae607f266ad26db",
+  "upstream_final_sha": "71c32af9273482e0dad013d0e3bea2f4d719516c",
+  "difference": "#3305 separates desktop signing from content encryption and closes several client and IM trust gaps. SYSTEM_SIGNING_KEY is independent, falls back to SYSTEM_AES_KEY, and rejects the known examples weknora-system-aes-key-32bytes!! and your-32-byte-long-encryption-key! plus keys shorter than 16 bytes. Desktop ensureDesktopSigningKey writes an owner-only signing.key under UserConfigDir/WeKnora Lite and does not replace the AES key; Windows skips the 0o077 permission check. Embed session HMAC v2 is the string embed-session:v2|publishToken|channelID|sessionID keyed by SystemHMACKey; an empty key refuses CreateEmbedSession with 503 and rejects a forged public token. Lite auto-setup requires X-WeKnora-Desktop-Token, compared in constant time with the per-process Wails token; web deployments leave the token empty and return 401. JWT setup ignores the defaults weknora-jwt-secret and CHANGE-ME-jwt-secret. DingTalk HTTP callbacks are disabled: channel security requires websocket, the adapter VerifyCallback fails closed, and the factory rejects a webhook mode. Webhook secrets are required for Feishu, Slack, Telegram, Yunzhijia, and Mattermost. QQ stays on the gateway. Slack downloads only https files.slack.com or slack.com/files-pri/ on port 443 with no userinfo, before the SDK, and the Slack HTTP client is SSRF-safe. DingTalk session webhooks must be exactly https://oapi.dingtalk.com/robot/sendBySession. Organization invite SearchTenantsForInvite accepts only an exact numeric workspace ID via ParseUint. Client chat history walks SQL messages and strips special turn tokens, including the zero-width start_of_turn marker. Migrations in the commit flip dingtalk webhook rows to websocket (PG 000096 / SQLite 000017) and the down migrations are SELECT 1. Both a8d75dac and 71c32af9 still have embed-session:v2, walkSQLMessages, SYSTEM_SIGNING_KEY, the dingtalk websocket gate in channel_security.go, and ParseUint at SearchTenantsForInvite (organization.go around line 1939). Upstream's DingTalk adapter later wraps a response-body read error; that is polish on the same webhook check, not a missing control. Local already has this commit's signing, embed, desktop-token, IM, and invite-search behavior.",
+  "dependency_review": "Callers are desktop startup, embed session create, JWT setup, IM channel factory and callback routes, Slack and DingTalk outbound clients, the organization invite handler, and the client history walker. Auth is the signing key, HMAC, constant-time desktop token, and existing tenant membership before invite search. Persistence is the dingtalk mode update plus webhook secret validation; no new secret is logged. Down migrations do not restore webhook mode.",
+  "risk": "SOURCE_ONLY. Tests in the commit were read, not run. Live DingTalk, Slack, and desktop-token deployments were not exercised.",
+  "validation": "SOURCE_ONLY",
+  "paths_read": 91,
+  "paths_total": 91,
+  "development_queue_items": []
+}

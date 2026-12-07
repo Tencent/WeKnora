@@ -1,0 +1,18 @@
+{
+  "commit": "ef9cbf456d042de4c442674e5b940dd93d15a2d2",
+  "subject": "docs: update website guides and improve writing style (#3095)",
+  "decision": "ALREADY_PRESENT",
+  "domain": "docs",
+  "module": "website-docs",
+  "upstream_prs": ["#3095"],
+  "semantic_review": "REVIEWED",
+  "reviewed_local_sha": "a8d75dac923b55b5425335dcaae607f266ad26db",
+  "upstream_final_sha": "71c32af9273482e0dad013d0e3bea2f4d719516c",
+  "difference": "The commit rewrites website-docs guides to match the product of that date and tightens structure and wording across the 62 documentation paths. It does not change runtime authorization, persistence, or migrations. The commit is an ancestor of a8d75dac. Later documentation commits, including the v0.8.2 sync, supersede individual sentences. Local still has website-docs. No product behavior from this prose pass is missing, and the later consumer-browser pages are not introduced here.",
+  "dependency_review": "Documentation only. No callers, auth, persistence, or migrations.",
+  "risk": "SOURCE_ONLY. Prose equivalence with upstream final was not claimed; the guide pass itself is already in local history and was not reverted.",
+  "validation": "SOURCE_ONLY",
+  "paths_read": 62,
+  "paths_total": 62,
+  "development_queue_items": []
+}

@@ -1,0 +1,18 @@
+{
+  "commit": "73462de222d6ca0b2db65bfacb37b66f839c7740",
+  "subject": "feat(mcp)!: streamline setup and use short routing handles",
+  "decision": "ALREADY_PRESENT",
+  "domain": "agent-mcp",
+  "module": "mcp-routing-handles",
+  "upstream_prs": [],
+  "difference": "The commit gives the model request-local msN/mtN handles for MCP routing and tightens usage-instruction editing. EncodeTools copies tool definitions, rewrites discover_mcp_tools server_id enums and description rows and call_mcp_tool tool_ref to handles, and compacts only quoted server_id pairs inside MCP service description prefixes. input_schema, call_mcp_tool.arguments, and dynamic MCP arguments/results stay opaque. Replay of an existing msN/mtN does not allocate another alias. Decode runs before auth, validation, execution, persistence, and UI; unknown envelope handles fail closed and external tool arguments do not. StreamDecoder and ProtocolPrompt learn msN/mtN. RefreshMCPTools keeps call_mcp_tool deferred until a full MCPRegisteredTool is published. An explicit usage_instructions update must be nonblank after trim and at most 16000 runes; omitting the field preserves the stored text. EffectiveUsageInstructions falls back to legacy description. POST /api/v1/mcp-services/:id/usage-instructions/generate is Admin+, does not connect, execute, or persist, requires a non-stale saved catalog, whitelists name/server metadata and enabled tool name/description, caps excerpts and 100 tools, rejects zero enabled tools, uses the default active KnowledgeQA model otherwise the first active one, temperature 0.2, max tokens 512, thinking off, and rejects empty, over-500-rune, or length-truncated output. The settings cards use explicit edit/delete, togglingIds, and usage preview; generate fills the dialog and does not save until the user saves; whitespace-only instructions are not sent. Both a8d75dac and 71c32af9 still have EncodeTools, encodeMCPRoutingText, EffectiveUsageInstructions, the 16000 gate, the Admin generate route, the 65000ms frontend timeout, and deferred call_mcp_tool until a registered tool is published. ja-JP strings in this commit are product copy for the same flow, not a reason to drop it. Later exposure-snapshot and schema-invalidation work is not part of this commit.",
+  "dependency_review": "EncodeTools is the model-facing projection used before the agent model call; the executor registry keeps durable UUID enums. GenerateMCPUsageInstructions depends on ModelService, MCPMetadataService.GetMCPMetadata, and MCP tool-approval ListByService. The route is Admin and covered by the API-key capability test for manage_mcp_services. No new migration. OAuth principal errors from GetMCPMetadata map to 401. Credentials and headers are not serialized into the generation prompt.",
+  "risk": "SOURCE_ONLY. Handle round-trip and generation tests were read, not run. Frontend card behavior was reviewed from the Vue diff and its unit tests.",
+  "paths_read": 34,
+  "paths_total": 34,
+  "semantic_review": "REVIEWED",
+  "reviewed_local_sha": "a8d75dac923b55b5425335dcaae607f266ad26db",
+  "upstream_final_sha": "71c32af9273482e0dad013d0e3bea2f4d719516c",
+  "validation": "SOURCE_ONLY",
+  "development_queue_items": []
+}

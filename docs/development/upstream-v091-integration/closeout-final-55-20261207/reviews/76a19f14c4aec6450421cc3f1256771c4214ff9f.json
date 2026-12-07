@@ -1,0 +1,30 @@
+{
+  "commit": "76a19f14c4aec6450421cc3f1256771c4214ff9f",
+  "subject": "feat(mcp): add built-in MCP server with per-workspace endpoints (#3371)",
+  "decision": "ADAPT",
+  "domain": "mcp",
+  "module": "mcpserver",
+  "upstream_prs": ["#3371"],
+  "semantic_review": "REVIEWED",
+  "reviewed_local_sha": "a8d75dac923b55b5425335dcaae607f266ad26db",
+  "upstream_final_sha": "71c32af9273482e0dad013d0e3bea2f4d719516c",
+  "difference": "The commit adds a stateless Streamable HTTP MCP server at /mcp/:endpoint_id, registered before global Auth. MCPEndpointAuth accepts only Authorization: Bearer mcp_… (no query token), stores SHA-256, compares the endpoint id in constant time, rejects disabled endpoints and inactive tenants, and installs a viewer principal plus a non-full-access TenantAPIKeyScope derived from the tool allowlist (retrieve/chat/wiki/ingest). Management routes are Viewer reads and Admin mutations with manage_channels. Tools are filtered on tools/list and rechecked on tools/call with a per-endpoint rate limit. Knowledge scope is re-authorized with access.ResolveKB; shared bases run under the owner tenant; ask cannot choose an agent and falls back to quick answer; writes go through scopedKBContext and RequireKBWrite. Default tools are non-destructive. The settings UI shows the token once and builds HTTP, Claude Code, and mcp-remote snippets. Local a8d75dac still has this surface and then adds Personal MCP isolation, usage attribution, and bounded personal reads that upstream final does not have. Upstream final, after bccb4b15, still changes the same workspace endpoint functions: c8f1a66df rejects a supplied but malformed knowledge_base_ids instead of GetStringSlice returning empty and selectKnowledgeBases widening to every allowed base (local tools_ask.go, tools_retrieve.go, tools_wiki.go, and personal.go still widen); 515fae60a counts endpoint names in runes; 1025118c1 returns runQA's runErr after a partial answer (local tools_ask.go still returns nil once text exists); dccb1d6d2 clears destructiveHint/openWorldHint on read-only tools; a804f8eef adds WEKNORA_MCP_ASK_TIMEOUT and progress notifications; 7438142cf and 8ddb245d1 add document-scoped knowledge_ids and the clarified read_document query contract. Those later behaviors are absent. Do not replace Personal MCP or adopt a blind mcp-go v0.52.0 to v1.1.1 bump for 03e2c47ae.",
+  "dependency_review": "Authenticate looks up token_hash, then constant-time id match. Create/Update validate knowledge bases with access.ResolveKB for the caller tenant and agents with MCPEndpointAgentAllowed. Migrations 000102/sqlite 000022 create mcp_endpoints with a partial unique index on token_hash. Handler tokens are returned only on create and rotate. guardTool enforces HasTool and the rate limiter before handlers. scopedKBContext swaps execution tenant and TenantInfo to the KB owner for shared bases. Local Personal MCP reuses GetStringSlice and therefore inherits the same selector-widening hole. No new auth bypass was introduced by the original commit; the remaining hole is malformed selectors on the original selectKnowledgeBases contract.",
+  "risk": "SOURCE_ONLY. Selector widening, rune name length, swallowed ask errors, and read-only tool annotations were compared as source, not executed. Document-scoped search and the 2026-07-28 client protocol were not treated as required adaptations. Personal MCP behavior was not re-certified.",
+  "validation": "SOURCE_ONLY",
+  "paths_read": 53,
+  "paths_total": 53,
+  "development_queue_items": [
+    {
+      "title": "Adapt built-in MCP scope checks and ask errors without dropping Personal MCP",
+      "priority": "high",
+      "gap": "On the workspace MCP endpoint, reject a supplied malformed or blank knowledge_base_ids instead of widening to the endpoint allowlist; count endpoint names in characters; return ask runErr after a partial answer; advertise read-only endpoint tools as non-destructive. Keep Personal MCP isolation, usage attribution, and bearer-token storage.",
+      "evidence": [
+        "internal/mcpserver/tools_retrieve.go:142",
+        "internal/mcpserver/tools_ask.go:404",
+        "internal/application/service/mcp_endpoint.go"
+      ],
+      "runtime": "NOT_RUN"
+    }
+  ]
+}

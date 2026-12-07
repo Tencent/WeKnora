@@ -1,0 +1,18 @@
+{
+  "commit": "5d00985f720440f88c88ccdf8f65232175d885d5",
+  "subject": "docs: restructure the English and Chinese READMEs",
+  "decision": "ALREADY_PRESENT",
+  "domain": "docs",
+  "module": "readme-structure",
+  "upstream_prs": [],
+  "semantic_review": "REVIEWED",
+  "reviewed_local_sha": "a8d75dac923b55b5425335dcaae607f266ad26db",
+  "upstream_final_sha": "71c32af9273482e0dad013d0e3bea2f4d719516c",
+  "difference": "This commit restructures README.md and README_CN.md only. Quick Start moves to the second screen. The one-paragraph overview becomes three capability cards (RAG, ReAct Agent with BrowserSkill, Wiki) plus themed highlight bullets. v0.8.2 and v0.8.0 notes are grouped by topic with links into the release notes; v0.7.2 and earlier stay in a collapsible block, unchanged at this commit. Feature tables keep every row and gain per-group links to weknora.weixin.qq.com/docs. Chrome, mini program, ClawHub, DeepSeek Harness, CLI, and MCP sections collapse into one clients table, with CLI and MCP Server still expanded and the rest in details blocks. Nav anchors are fixed, an other-ways-to-deploy table covers Helm, Lite, and desktop, and the two languages are realigned (CLI section in Chinese, knowledge graph and Tencent COS in English, current docs-site preview command). Local a8d75dac still has that shape: Quick Start, capability cards, a dated v0.8.2 section, public-docs links, and a clients table, plus a KnowHub banner above the retained body. e896270c later condenses the long feature tables and moves the agent toolbox under the cards; that later condensation is already on local and is not missing work from this commit. Upstream final keeps the same structure and updates the badge to v0.9.1.",
+  "dependency_review": "Documentation only. No runtime callers. Links move from in-repo website-docs paths to the public docs site. The CLI and built-in MCP sections stay expanded so operators still see the install and endpoint steps.",
+  "risk": "SOURCE_ONLY. Did not render the README. The KnowHub lead is a local product banner, not a rejection of this restructure.",
+  "validation": "SOURCE_ONLY",
+  "paths_read": 2,
+  "paths_total": 2,
+  "development_queue_items": []
+}

@@ -1,0 +1,29 @@
+{
+  "commit": "5d3114fc9e571bd1540b8c7aa8e497db8cb65654",
+  "subject": "feat(datasource): add DingTalk Docs integration with safe sync and localization (#2313)",
+  "decision": "ADAPT",
+  "domain": "datasource",
+  "module": "dingtalk",
+  "upstream_prs": ["#2313"],
+  "semantic_review": "REVIEWED",
+  "reviewed_local_sha": "a8d75dac923b55b5425335dcaae607f266ad26db",
+  "upstream_final_sha": "71c32af9273482e0dad013d0e3bea2f4d719516c",
+  "difference": "The commit adds the DingTalk Docs connector: credentialed client with token refresh, pagination-token cycle rejection, redacted transport and API errors, oversized response rejection, workspace/folder/document resource ids, nested fetch, incremental sync that retries failures, does not infer deletions from an incomplete tree, and reconciles deletions only after every selected scope recovers. Node revisions prefer millisecond timestamps. Markdown rendering keeps official block variants, reports unknown blocks, and does not turn attachment names into links. Local a8d75dac still has that connector and its sync-safety tests; no local commit after bccb4b15 changes internal/datasource/connector/dingtalk except a merge. Local Validate still lists every workspace, fails the whole check when one workspace list or one root documentBlocks call fails, samples only root children, and returns success after the first workspace. Upstream final fixes that contract in bcbd65a45, d92728d88, and 57f8a65fe: a selection is validated without scanning the whole tenant, one unreadable workspace does not fail the source, nested folders are walked under a listing and probe budget, and an inconclusive walk is not treated as a successful probe. e849eaad5 adds preserve_folder_structure default off without relocating existing documents. 8319d59dd adds include_uploaded_files default off for docx/pptx/xlsx/pdf, with bounded downloads and signature retry. b5550eff9 keeps the scheduled sync running after an oversized uploaded file. Local has none of those symbols. Do not replace local datasource_service Feishu paths; adapt the connector.",
+  "dependency_review": "The connector is registered from the container and selected in DataSourceEditorDialog. Sync cursors and deletion reconciliation stay inside the connector; FetchAllFromCursor and FetchIncremental still set reconcileDeletions. Validate is the credential and operator-access gate used before save. Uploaded-file and folder-path switches are settings on the data source, default off upstream, so enabling them must not rewrite historical file names or abort unrelated documents. No migration is added by the original commit.",
+  "risk": "SOURCE_ONLY. Local Validate was read from a8d75dac connector.go. Upstream folder-path and upload tests were identified from symbols and commit subjects, not executed against DingTalk. Oversized-file scheduling behavior was not replayed.",
+  "validation": "SOURCE_ONLY",
+  "paths_read": 28,
+  "paths_total": 28,
+  "development_queue_items": [
+    {
+      "title": "Adapt DingTalk validation and optional upload or folder sync",
+      "priority": "high",
+      "gap": "Validate only the selected DingTalk scope when one exists; do not fail the whole source because one workspace cannot be listed or one document cannot be read; walk nested folders under a probe and listing budget and keep an inconclusive walk inconclusive. Keep deletion reconciliation, millisecond revisions, unknown-block reporting, and credential redaction. Add default-off include_uploaded_files (bounded docx/pptx/xlsx/pdf download that does not abort the schedule) and default-off preserve_folder_structure that does not relocate existing documents.",
+      "evidence": [
+        "internal/datasource/connector/dingtalk/connector.go:104",
+        "internal/datasource/connector/dingtalk/connector.go:343"
+      ],
+      "runtime": "NOT_RUN"
+    }
+  ]
+}

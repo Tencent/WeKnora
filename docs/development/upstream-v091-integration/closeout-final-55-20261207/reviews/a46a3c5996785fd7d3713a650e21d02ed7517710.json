@@ -1,0 +1,18 @@
+{
+  "commit": "a46a3c5996785fd7d3713a650e21d02ed7517710",
+  "subject": "fix(ui): 优化对话布局、导航与产物和引用展示 (#3427)",
+  "decision": "ALREADY_PRESENT",
+  "domain": "chat-ui",
+  "module": "composer-outline-sidebar",
+  "upstream_prs": ["3427"],
+  "semantic_review": "REVIEWED",
+  "reviewed_local_sha": "a8d75dac923b55b5425335dcaae607f266ad26db",
+  "upstream_final_sha": "71c32af9273482e0dad013d0e3bea2f4d719516c",
+  "difference": "Commit #3427 makes the composer sticky inside one scroll viewport. chat_scroll_content holds messages and chat_composer; composer height is measured with ResizeObserver and written to --chat-composer-height. scroll-padding-bottom uses that height so the question outline does not treat text under the composer as visible. useStickyBottomOnResize observes both the scroll container and its first child, so a taller composer keeps the live edge without pulling a user who scrolled up. The outline groups a user turn with every following assistant segment (collectOutlineMessages / groupOutlineBounds), shows from one overflowing turn when the left gutter is at least 44px, delays open 120ms and close 180ms, jumps with Enter/Space/Home/End, and drops the 1.2s minimap flash. PanelResizeHandle is shared: pointer capture, CSS-zoom scale, keyboard arrows of 20px. The sidebar stores sidebar_width, clamps 220-280, collapses below 180, and restores the last expanded width. Sandbox width uses the same handle and subtracts the drag delta from the width at pointer-down, including when the references panel shifts the layout. The header menu keeps rename, copy markdown, and delete; pin, copy id, copy link, open-in-new-window, and clear-messages leave the header (the sidebar row still pins, clears, and deletes). Title changes on the same session animate unless prefers-reduced-motion. The composer placeholder is always input.placeholder. Document references use ArtifactFileIcon and knowledge_filename. Local a8d75dac still has the sticky composer, groupOutlineBounds, QUESTION_MINIMAP_MIN_GUTTER_PX, PanelResizeHandle, resizeSidebar, useSessionTitleMotion, and the reduced header menu. Upstream final keeps that contract and later adds a scrollbar-gutter measurement on the same chat thread. That measurement is a later commit, not a gap in this one.",
+  "dependency_review": "Sidebar width is localStorage only (sidebar_width, sidebar_collapsed). No migration and no API change. Header delete still calls removeSession; clearSession and setSessionPinned stay on the sidebar row. Outline visibility reads DOM anchors and computed scroll-padding-bottom; it does not change message persistence. Reference fileName is a display field from the existing knowledge reference payload.",
+  "risk": "SOURCE_ONLY. Did not run minimap, sticky-bottom, or sidebar width tests. Later chat-thread gutter measurement is outside this commit.",
+  "validation": "SOURCE_ONLY",
+  "paths_read": 31,
+  "paths_total": 31,
+  "development_queue_items": []
+}

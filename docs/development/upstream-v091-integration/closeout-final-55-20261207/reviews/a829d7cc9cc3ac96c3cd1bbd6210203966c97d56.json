@@ -1,0 +1,18 @@
+{
+  "commit": "a829d7cc9cc3ac96c3cd1bbd6210203966c97d56",
+  "subject": "feat(plugin): agent tools served by plugins, with result views (P2 batch 8) (#3733)",
+  "decision": "NOT_APPLICABLE",
+  "domain": "plugins",
+  "module": "plugin-mcp-tools",
+  "upstream_prs": ["3733"],
+  "semantic_review": "REVIEWED",
+  "reviewed_local_sha": "a8d75dac923b55b5425335dcaae607f266ad26db",
+  "upstream_final_sha": "71c32af9273482e0dad013d0e3bea2f4d719516c",
+  "difference": "Commit #3733 lets a plugin serve MCP tools from its own process and tell the chat how to render the structured result. An mcpServers contribution with no URL is transport MCPTransportPlugin: the MCP client sends JSON-RPC through the plugin invoker, with the service's tenant forced onto the context, and notifications are dropped because the server is stateless. Stdio stays disabled. Structured content is copied onto the tool result. If the service declares a toolViews entry and the JSON is at most 256KiB, the transcript is tagged display_type plugin_tool_view with the plugin id, version, server and tool; the model still sees the text. Views are table, cards, kv, markdown, json, or an html page under ui/. Field paths must be dotted identifiers. The chat links only http(s) URLs (javascript: is dropped) and does not run plugin frontend code for the generic views. The Jira example moves search onto that in-process server, with a tenant schema that is OAuth or an API token whose site URL must match https://*.atlassian.net. Local a8d75dac and upstream final 71c32af9 both reject this. 6c83d7ab479212c136094182a68ac6e238ea370c (revert: take the plugin system back out of main, about ten minutes after this commit) is an ancestor of both pins. Neither tree has internal/plugin, pluginsdk, examples/plugins, plugin_tool_view, or MCPTransportPlugin. Restoring plugin-served tools is not a local gap.",
+  "dependency_review": "Depends on the plugin host, tenancy config, and MCP manager that 6c83d7ab removed with it. No migration of its own. Tool views are not stored; they are manifest data attached to the in-memory MCP service. A page view must name an html file that checkReferences requires inside the package. Workspace enablement still gates which tenants see the server.",
+  "risk": "SOURCE_ONLY. The revert diff itself is not this assignment. Absence of the plugin tree on both pins was checked with git ls-tree and git grep.",
+  "validation": "SOURCE_ONLY",
+  "paths_read": 56,
+  "paths_total": 56,
+  "development_queue_items": []
+}
