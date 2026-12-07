@@ -221,6 +221,36 @@ func TestWorkWaitTimesOut(t *testing.T) {
 	require.Empty(t, marks.seen)
 }
 
+func TestWorkWaitTimeoutMatchesFinalResults(t *testing.T) {
+	for _, tt := range []struct {
+		mode         string
+		wantTimedOut bool
+	}{
+		{mode: "any", wantTimedOut: false},
+		{mode: "all", wantTimedOut: true},
+	} {
+		t.Run(tt.mode, func(t *testing.T) {
+			h := &fakeWorkHandler{
+				detailed: map[string]string{"sj_1": interfaces.WorkStateSucceeded},
+			}
+			marks := &recordingMarks{}
+			tool, sleeps := newTestWorkWait(h, marks, nil)
+			raw := json.RawMessage(fmt.Sprintf(`{"work_ids":["sj_1","sj_2"],"wait_sec":1,"mode":%q}`, tt.mode))
+
+			res, err := tool.Execute(t.Context(), raw)
+
+			require.NoError(t, err)
+			require.True(t, res.Success)
+			require.Equal(t, 1, *sleeps)
+			view := decodeWork(t, res.Output)
+			require.Equal(t, interfaces.WorkStateSucceeded, view.Items[0].State)
+			require.Equal(t, interfaces.WorkStateRunning, view.Items[1].State)
+			require.Equal(t, []string{"sj_1"}, marks.seen)
+			require.Equal(t, tt.wantTimedOut, view.TimedOut)
+		})
+	}
+}
+
 func TestWorkWaitReturnsEarlyWhenTheUserTypes(t *testing.T) {
 	h := &fakeWorkHandler{}
 	tool, sleeps := newTestWorkWait(h, &recordingMarks{}, func(context.Context) bool { return true })
