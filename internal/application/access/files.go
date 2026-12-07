@@ -279,16 +279,31 @@ func AuthorizeMessageFile(ctx context.Context, message *types.Message, reference
 	if resource != nil {
 		owner = resource.TenantID
 	}
+	if kbShares.Bindings == nil {
+		kbShares.Bindings, _ = catalog.(interfaces.KBResourceLookup)
+	}
+	kbAuthorized := false
+	// Historical documents reference exported images by provider path instead
+	// of a resource:// handle. Resolve the owning tenant from the validated
+	// exports path and authorize it through the same live org-share evidence as
+	// a catalog handle; the answer text alone remains insufficient.
+	if resource == nil {
+		if pathOwner := secutils.ParseTenantIDFromStoragePath(file.Path); pathOwner != 0 &&
+			pathOwner != owner && secutils.ValidateKBScopedStoragePath(file.Path, pathOwner) == nil {
+			if kbShares.referenceAccessibleViaSharedKB(
+				ctx, message, file.Path, pathOwner, caller.TenantID, caller.Role,
+			) {
+				owner = pathOwner
+				kbAuthorized = true
+			}
+		}
+	}
 	if owner == 0 {
 		return FileAccess{}, ErrForbidden
 	}
 	if message.Role == "user" && owner != caller.TenantID {
 		return FileAccess{}, ErrForbidden
 	}
-	if kbShares.Bindings == nil {
-		kbShares.Bindings, _ = catalog.(interfaces.KBResourceLookup)
-	}
-	kbAuthorized := false
 	if resource != nil && message.AgentTenantID != 0 && message.AgentTenantID != owner {
 		kbAuthorized = kbShares.resourceAccessibleViaSharedKB(ctx, message, resource, caller.TenantID, caller.Role)
 		if !kbAuthorized {
