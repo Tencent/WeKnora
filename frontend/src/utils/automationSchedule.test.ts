@@ -71,6 +71,14 @@ test('describeTrigger names the schedule', () => {
     describeTrigger({ type: 'cron', expr: '*/10 9-17 * * *' }, t, 'en-US'),
     'automation.schedule.describe.custom{"expr":"*/10 9-17 * * *"}',
   )
+
+  // 00:45 to 01:00 is only 15 minutes, and 20:00 to midnight is only four hours.
+  for (const expr of ['*/45 * * * *', '0 */5 * * *']) {
+    assert.equal(
+      describeTrigger({ type: 'cron', expr }, t, 'en-US'),
+      `automation.schedule.describe.custom${JSON.stringify({ expr })}`,
+    )
+  }
 })
 
 test('only disabled one-shot schedules with no future occurrence have ended', () => {
