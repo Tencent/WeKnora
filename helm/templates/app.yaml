@@ -129,6 +129,13 @@ spec:
             - name: LOCAL_STORAGE_BASE_DIR
               value: {{ .Values.app.env.LOCAL_STORAGE_BASE_DIR | quote }}
             # Document reader
+            {{- if .Values.docreader.enabled }}
+            - name: GRPC_AUTH_TOKEN
+              valueFrom:
+                secretKeyRef:
+                  name: {{ include "weknora.secretName" . }}
+                  key: GRPC_AUTH_TOKEN
+            {{- end }}
             - name: DOCREADER_ADDR
               value: {{ printf "%s:50051" (include "weknora.serviceName" (dict "component" "docreader" "context" .)) | quote }}
             # Processing

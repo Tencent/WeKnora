@@ -100,6 +100,7 @@ export default {
     descriptionPlaceholder: 'サービスの説明を入力してください',
     transportType: 'トランスポート種別',
     serviceUrl: 'サービスURL',
+    endpointChangeWarning: 'URL または通信方式を変更すると、保存済みのキー、トークン、リクエストヘッダーが削除されます。保存後に再入力してください。OAuth 認可がある場合は新しいサービスを作成してください。',
     serviceUrlPlaceholder: 'https://example.com/mcp',
     enableService: 'サービスを有効化',
     authConfig: '認証',

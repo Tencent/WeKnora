@@ -2,6 +2,10 @@
 
 DocReader 是 WeKnora 项目中负责文档解析和处理的 gRPC 服务。它支持多种文档格式的读取、OCR 识别、多模态处理等功能。
 
+## 文档归档限制
+
+- ZIP 文件最多 8192 项，中央目录最多 4 MiB，单项解压最多 64 MiB，总计最多 256 MiB。仅支持存储和 Deflate，拒绝分卷和 ZIP64 目录。原生转换结果最多 128 MiB。大文件可拆分后重试。
+
 ## Docker Compose 环境变量配置
 
 在 `docker-compose.yml` 文件中，docreader 服务配置了以下环境变量：
@@ -219,6 +223,10 @@ docreader:
     - MAX_FILE_SIZE_MB=50
 ```
 
+## 原生格式转换
+
+- Linux 上的原生 Office 转换依赖 libseccomp，禁止进程及子进程创建互联网套接字。隔离失败时不会退回无保护的原生转换。旧版 Office 转换要求识别到对应容器，改扩展名的 HTML、纯文本等文件请按实际格式上传。macOS 使用 sandbox-exec，其他平台请使用 Linux 容器。PPT 内嵌位图使用 Pillow，SVG 使用 librsvg，WMF 使用受限 ImageMagick。未知格式和 EMF 预览可能被跳过。
+
 ## 常见问题
 
 ### 1. DocReader 服务无法启动？
@@ -261,3 +269,12 @@ docker logs WeKnora-docreader
 - 容器名称：WeKnora-docreader
 - 网络：WeKnora-network
 - 重启策略：unless-stopped
+
+
+## 认证与部署
+
+- 主 Compose 需要同步更新 app、DocReader 和 Compose 文件。初始化容器在独立卷中生成随机令牌。两个服务只读挂载该卷，客户端只向默认的 `docreader:50051` 发送自动生成的令牌。显式设置的 `GRPC_AUTH_TOKEN` 优先。迁移时可先为新旧两端配置相同的随机令牌。
+- 自定义地址和开发环境请在两端设置相同的强随机令牌，或配置双向 TLS。开发端口默认仅绑定本机。只有隔离开发环境才可显式设置 `DOCREADER_ALLOW_UNAUTHENTICATED=true`。普通 TLS 只验证服务器身份。跨主机使用 TLS，并限制可访问 gRPC 的客户端。健康检查免令牌，启用 TLS 后需同步配置探针证书。
+- 生产容器使用 UID 10001、只读根目录和 1 GiB 临时文件系统。挂载的证书、模型和字体需允许该用户读取。按并发量核对临时空间和内存。图片通过 RPC 返回，原共享临时卷可在确认无旧客户端使用后另行清理。
+- 多租户部署仍应限制解析服务的网络出口、附件来源和同步权限。共用解析进程和临时目录不能提供租户级隔离。高敏感工作区应使用独立实例。
+- 生产 Compose 将解析器放在独立网络中，只有 app、DocReader 和可选的混合解析服务接入。此前通过主网络访问其他服务的自定义解析配置需检查连通性。网络分离不限制公网出口或宿主机映射端口。Helm 使用共享 Secret，升级步骤见 Helm 文档。

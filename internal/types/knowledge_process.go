@@ -33,7 +33,7 @@ type KnowledgeProcessOverrides struct {
 	ExtractConfig *ExtractConfig      `json:"extract_config,omitempty"`
 	// ParserEngineOverrides passes key-value configuration to docreader parsers
 	// (e.g. pdf_force_scanned=true). Merged with workspace-level overrides in the
-	// parse pipeline; per-upload values take priority on conflict.
+	// parse pipeline. Only document processing options are accepted here.
 	ParserEngineOverrides map[string]string `json:"parser_engine_overrides,omitempty"`
 }
 
