@@ -28,8 +28,9 @@ func TestCredentialMetadataResponses(t *testing.T) {
 						if req.Method != http.MethodGet || req.URL.Path != path {
 							t.Fatalf("unexpected request: %s %s", req.Method, req.URL.Path)
 						}
-						return &http.Response{StatusCode: http.StatusOK,
-							Body: io.NopCloser(strings.NewReader(`{"success":true,"data":` + data + `}`)),
+						return &http.Response{
+							StatusCode: http.StatusOK,
+							Body:       io.NopCloser(strings.NewReader(`{"success":true,"data":` + data + `}`)),
 						}, nil
 					})
 					c := NewClient("https://example.test", WithTransport(transport))
