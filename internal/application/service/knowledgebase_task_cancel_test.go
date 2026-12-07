@@ -206,6 +206,27 @@ func TestProcessKBDeleteRepeatsQueueCleanup(t *testing.T) {
 type populatedKBKnowledgeRepo struct {
 	interfaces.KnowledgeRepository
 	items []*types.Knowledge
+	// charge observes the storage the delete asked the repository to deduct. The
+	// real repository does it inside the soft-delete transaction; the stub cannot,
+	// so it reports the delta it would have charged.
+	charge func(int64)
+}
+
+// chargeOwnedStorage sums the sizes of the rows listed in owned and reports the
+// negative delta, mirroring the repository contract.
+func (r populatedKBKnowledgeRepo) chargeOwnedStorage(owned []string) int64 {
+	delta := int64(0)
+	for _, item := range r.items {
+		for _, id := range owned {
+			if item.ID == id {
+				delta -= item.StorageSize
+			}
+		}
+	}
+	if delta != 0 && r.charge != nil {
+		r.charge(delta)
+	}
+	return delta
 }
 
 func (r populatedKBKnowledgeRepo) ListKnowledgeByKnowledgeBaseID(
@@ -226,6 +247,12 @@ func (populatedKBKnowledgeRepo) DeleteKnowledgeListReporting(
 	_ context.Context, _ uint64, ids []string,
 ) ([]string, error) {
 	return ids, nil
+}
+
+func (r populatedKBKnowledgeRepo) DeleteKnowledgeListReportingAndChargeStorage(
+	_ context.Context, _ uint64, ids []string,
+) ([]string, int64, error) {
+	return ids, r.chargeOwnedStorage(ids), nil
 }
 
 type kbCleanupChunkRepo struct {
@@ -343,6 +370,13 @@ func (r *kbDeleteTrackingKnowledgeRepo) DeleteKnowledgeListReporting(
 	return ids, nil
 }
 
+func (r *kbDeleteTrackingKnowledgeRepo) DeleteKnowledgeListReportingAndChargeStorage(
+	ctx context.Context, tenantID uint64, ids []string,
+) ([]string, int64, error) {
+	r.deleteCalls++
+	return r.populatedKBKnowledgeRepo.DeleteKnowledgeListReportingAndChargeStorage(ctx, tenantID, ids)
+}
+
 // kbDeletePartialKnowledgeRepo reports only the rows listed in owned as removed,
 // standing in for a document a concurrent delete already took.
 type kbDeletePartialKnowledgeRepo struct {
@@ -355,6 +389,13 @@ func (r *kbDeletePartialKnowledgeRepo) DeleteKnowledgeListReporting(
 ) ([]string, error) {
 	r.deleteCalls++
 	return r.owned, nil
+}
+
+func (r *kbDeletePartialKnowledgeRepo) DeleteKnowledgeListReportingAndChargeStorage(
+	_ context.Context, _ uint64, _ []string,
+) ([]string, int64, error) {
+	r.deleteCalls++
+	return r.owned, r.chargeOwnedStorage(r.owned), nil
 }
 
 func TestProcessKBDeleteEngineResolutionFailureRetries(t *testing.T) {

@@ -796,7 +796,11 @@ func (s *knowledgeService) executeKnowledgeDelete(plan *knowledgeDeletePlan, sin
 	// deducting storage and writing an audit record a second time.
 	ownedIDs := ids
 	if !plan.rowsDeleted {
-		reported, err := s.repo.DeleteKnowledgeListReporting(ctx, tenantInfo.ID, ids)
+		// The soft delete and the tenant's storage deduction commit together, so a
+		// document is either gone and uncharged, or still present and still
+		// counted. Deducting in a separate statement left the tenant over-reporting
+		// usage whenever that statement failed, with no path to recover.
+		reported, _, err := s.repo.DeleteKnowledgeListReportingAndChargeStorage(ctx, tenantInfo.ID, ids)
 		if err != nil {
 			return err
 		}
@@ -873,9 +877,14 @@ func (s *knowledgeService) executeKnowledgeDelete(plan *knowledgeDeletePlan, sin
 			urls,
 		)
 	}
-	// TenantInfo can be shared by concurrent cleanup branches; update only storage accounting in the repository.
-	if err := s.tenantRepo.AdjustStorageUsed(ctx, tenantInfo.ID, storageAdjust); err != nil {
-		logger.GetLogger(ctx).WithField("error", err).Errorf("DeleteKnowledge update tenant storage used failed")
+	// Storage for the rows this call removed was already charged in the same
+	// transaction as their soft delete. The replacement path is the one exception:
+	// its soft delete committed inside the replacement workflow before this cleanup
+	// started, so the deduction cannot join it and stays a separate statement.
+	if plan.rowsDeleted {
+		if err := s.tenantRepo.AdjustStorageUsed(ctx, tenantInfo.ID, storageAdjust); err != nil {
+			logger.GetLogger(ctx).WithField("error", err).Errorf("DeleteKnowledge update tenant storage used failed")
+		}
 	}
 	byKB := make(map[string][]*types.Knowledge)
 	for i := range knowledgeList {

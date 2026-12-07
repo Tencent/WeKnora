@@ -8,9 +8,11 @@ import (
 	"time"
 
 	"github.com/Tencent/WeKnora/internal/common"
+	"github.com/Tencent/WeKnora/internal/logger"
 	"github.com/Tencent/WeKnora/internal/types"
 	"github.com/Tencent/WeKnora/internal/types/interfaces"
 	"gorm.io/gorm"
+	"gorm.io/gorm/clause"
 )
 
 var ErrKnowledgeNotFound = errors.New("knowledge not found")
@@ -435,6 +437,108 @@ func (r *knowledgeRepository) DeleteKnowledgeListReporting(
 		return nil, err
 	}
 	return owned, nil
+}
+
+// DeleteKnowledgeListReportingAndChargeStorage is DeleteKnowledgeListReporting
+// with the tenant's storage deduction folded into the same transaction.
+//
+// The two writes must commit together. Split apart, the rows are already gone by
+// the time the deduction runs, so a failed deduction can only be logged and the
+// tenant keeps counting capacity it no longer holds — forever, because nothing
+// re-derives storage_used from the rows. Committing them as a pair makes the
+// outcome binary: either the rows disappear and the tenant is charged, or
+// nothing changes and the caller can retry.
+//
+// Writing tenants from here is deliberate. Atomicity is the requirement, and a
+// one-table repository boundary cannot express it; sharing a transaction across
+// two repositories would push gorm handles into the service layer, which is the
+// worse trade.
+//
+// The delta is computed from the rows themselves rather than from a caller's
+// in-memory copy, so a row whose size changed after the caller's snapshot is
+// still charged what it actually occupied.
+func (r *knowledgeRepository) DeleteKnowledgeListReportingAndChargeStorage(
+	ctx context.Context, tenantID uint64, ids []string,
+) ([]string, int64, error) {
+	if len(ids) == 0 {
+		return nil, 0, nil
+	}
+	var owned []string
+	var charged int64
+	err := r.db.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
+		var live []string
+		if err := tx.Model(&types.Knowledge{}).
+			Where("tenant_id = ? AND id in ?", tenantID, ids).
+			Pluck("id", &live).Error; err != nil {
+			return err
+		}
+		if len(live) == 0 {
+			return nil
+		}
+		// deleted_at doubles as the ownership mark: one statement stamps the same
+		// timestamp on every row it removes, so a row a concurrent delete removed
+		// in between never carries the stamp and cannot be mistaken for ours.
+		stamp := time.Now()
+		res := tx.Model(&types.Knowledge{}).
+			Where("tenant_id = ? AND id in ?", tenantID, live).
+			Update("deleted_at", stamp)
+		if res.Error != nil {
+			return res.Error
+		}
+		owned = live
+		if int(res.RowsAffected) != len(live) {
+			owned = nil
+			if err := tx.Unscoped().Model(&types.Knowledge{}).
+				Where("tenant_id = ? AND id in ? AND deleted_at = ?", tenantID, live, stamp).
+				Pluck("id", &owned).Error; err != nil {
+				return err
+			}
+		}
+		if len(owned) == 0 {
+			return nil
+		}
+		// Unscoped: the rows were just soft-deleted and the default scope would
+		// hide them.
+		var sizes []int64
+		if err := tx.Unscoped().Model(&types.Knowledge{}).
+			Where("id in ?", owned).
+			Pluck("storage_size", &sizes).Error; err != nil {
+			return err
+		}
+		for _, size := range sizes {
+			charged -= size
+		}
+		if charged == 0 {
+			return nil
+		}
+		return chargeTenantStorageInTx(ctx, tx, tenantID, charged)
+	})
+	if err != nil {
+		return nil, 0, err
+	}
+	return owned, charged, nil
+}
+
+// chargeTenantStorageInTx applies delta to the tenant's storage counter inside
+// the caller's transaction, clamping at zero.
+//
+// The row is locked because the counter is a read-modify-write: two deletes in
+// the same tenant committing concurrently would otherwise lose an update. The
+// clamp mirrors AdjustStorageUsed — a negative counter means some earlier
+// accounting already drifted and must not be allowed to grow.
+func chargeTenantStorageInTx(ctx context.Context, tx *gorm.DB, tenantID uint64, delta int64) error {
+	var tenant types.Tenant
+	if err := tx.Clauses(clause.Locking{Strength: "UPDATE"}).First(&tenant, tenantID).Error; err != nil {
+		return err
+	}
+	tenant.StorageUsed += delta
+	if tenant.StorageUsed < 0 {
+		logger.Errorf(ctx, "tenant storage used is negative %d: %d", tenant.ID, tenant.StorageUsed)
+		tenant.StorageUsed = 0
+	}
+	return tx.Model(&types.Tenant{}).
+		Where("id = ?", tenant.ID).
+		Update("storage_used", tenant.StorageUsed).Error
 }
 
 // GetKnowledgeBatch gets knowledge in batch

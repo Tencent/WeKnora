@@ -1263,13 +1263,18 @@ func (s *knowledgeBaseService) ProcessKBDelete(ctx context.Context, t *asynq.Tas
 			}
 		}
 
-		// Delete all knowledge entries from database. The reporting variant says
-		// which rows this attempt actually removed: a document removed by a
-		// concurrent single-document delete is not ours, and subtracting its size
-		// again would under-report tenant usage all the way to zero (negative
-		// budgets are clamped in repository/tenant.go).
+		// Delete all knowledge entries from database.
 		logger.Infof(ctx, "Deleting knowledge entries from database")
-		ownedIDs, delErr := s.kgRepo.DeleteKnowledgeListReporting(ctx, tenantID, knowledgeIDs)
+		// The soft delete and the tenant's storage deduction commit together: a
+		// document is either gone and uncharged, or still present and still
+		// counted. Deducting afterwards left the tenant over-reporting usage
+		// whenever that one statement failed, with no path to recover.
+		//
+		// Only the rows this attempt removed are charged: a document a concurrent
+		// delete already took was charged there, and charging it twice would
+		// under-report tenant usage all the way to zero.
+		ownedIDs, storageAdjust, delErr := s.kgRepo.DeleteKnowledgeListReportingAndChargeStorage(
+			ctx, tenantID, knowledgeIDs)
 		if delErr != nil {
 			logger.ErrorWithFields(ctx, delErr, map[string]interface{}{
 				"knowledge_base_id": kbID,
@@ -1280,24 +1285,8 @@ func (s *knowledgeBaseService) ProcessKBDelete(ctx context.Context, t *asynq.Tas
 			logger.Infof(ctx, "KB delete removed %d of %d knowledge rows; the rest were removed elsewhere",
 				len(ownedIDs), len(knowledgeIDs))
 		}
-
-		// Adjust tenant storage only for the rows this attempt removed, so a
-		// retry or a concurrent delete never subtracts the same documents twice.
-		owned := make(map[string]struct{}, len(ownedIDs))
-		for _, id := range ownedIDs {
-			owned[id] = struct{}{}
-		}
-		storageAdjust := int64(0)
-		for _, knowledge := range knowledgeList {
-			if _, ok := owned[knowledge.ID]; !ok {
-				continue
-			}
-			storageAdjust -= knowledge.StorageSize
-		}
-		if storageAdjust != 0 && s.tenantRepo != nil {
-			if err := s.tenantRepo.AdjustStorageUsed(ctx, tenantID, storageAdjust); err != nil {
-				logger.Warnf(ctx, "Failed to adjust tenant storage: %v", err)
-			}
+		if storageAdjust != 0 {
+			logger.Infof(ctx, "KB delete charged tenant %d bytes of storage", storageAdjust)
 		}
 	}
 

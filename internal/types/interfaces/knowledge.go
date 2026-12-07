@@ -288,6 +288,16 @@ type KnowledgeRepository interface {
 	// and returns only the IDs this call actually removed, so a concurrent delete
 	// of the same document learns that it owns none of them.
 	DeleteKnowledgeListReporting(ctx context.Context, tenantID uint64, ids []string) ([]string, error)
+	// DeleteKnowledgeListReportingAndChargeStorage is DeleteKnowledgeListReporting
+	// with the tenant's storage deduction committed in the same transaction.
+	//
+	// The pair has to be atomic: once the rows are gone nothing can re-derive
+	// storage_used from them, so a deduction that fails afterwards is
+	// unrecoverable. It returns the IDs this call removed and the (negative)
+	// delta it charged, which is zero when none of the rows still carried a size.
+	DeleteKnowledgeListReportingAndChargeStorage(
+		ctx context.Context, tenantID uint64, ids []string,
+	) ([]string, int64, error)
 	GetKnowledgeBatch(ctx context.Context, tenantID uint64, ids []string) ([]*types.Knowledge, error)
 	// GetKnowledgeBatchByIDOnly returns knowledge by IDs without tenant filter
 	// (for shared-KB resolution; callers check permissions on every row).
