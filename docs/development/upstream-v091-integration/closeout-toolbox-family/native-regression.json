@@ -1,0 +1,8 @@
+{
+  "kind": "Node existing config/settings-access regressions",
+  "tests": 10,
+  "passed": 10,
+  "failed": 0,
+  "skipped": 0,
+  "browser_actions_or_external_calls": false
+}

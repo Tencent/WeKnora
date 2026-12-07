@@ -1,0 +1,138 @@
+[
+  {
+    "index": 0,
+    "path": "docs/browser-skill-integration.md",
+    "lines": 59,
+    "original_patch_read": true,
+    "final_chain_review": "NATIVE_LIFECYCLE_AND_SUPERSEDING_PINNED_EXTERNAL_IMPLEMENTATION_REVIEWED_IN_FEATURE_SCOPE",
+    "patch_sha256": "98e2fdfde0c84ae19dbdeecbe2e035dd684e5fb32dd15db0b81b4c9b9209400a"
+  },
+  {
+    "index": 1,
+    "path": "docs/browser-skill-production.md",
+    "lines": 13,
+    "original_patch_read": true,
+    "final_chain_review": "NATIVE_LIFECYCLE_AND_SUPERSEDING_PINNED_EXTERNAL_IMPLEMENTATION_REVIEWED_IN_FEATURE_SCOPE",
+    "patch_sha256": "d15ef7c0e7e8a6310da7b807a9fe4ae4540b381f41532cf7a1704080b3d94ce1"
+  },
+  {
+    "index": 2,
+    "path": "internal/browserskill/cluster.go",
+    "lines": 20,
+    "original_patch_read": true,
+    "final_chain_review": "NATIVE_LIFECYCLE_AND_SUPERSEDING_PINNED_EXTERNAL_IMPLEMENTATION_REVIEWED_IN_FEATURE_SCOPE",
+    "patch_sha256": "d229fcaffcaf891f092d463c22d047448ea053f9b3fe12df7edcc0a9c216dc80"
+  },
+  {
+    "index": 3,
+    "path": "internal/browserskill/cluster_test.go",
+    "lines": 13,
+    "original_patch_read": true,
+    "final_chain_review": "NATIVE_LIFECYCLE_AND_SUPERSEDING_PINNED_EXTERNAL_IMPLEMENTATION_REVIEWED_IN_FEATURE_SCOPE",
+    "patch_sha256": "d998666210ef2c8f71da6bfe1f2994f2c13362a8e799d0970b4b420a0860c1ce"
+  },
+  {
+    "index": 4,
+    "path": "internal/browserskill/extension_test.go",
+    "lines": 40,
+    "original_patch_read": true,
+    "final_chain_review": "NATIVE_LIFECYCLE_AND_SUPERSEDING_PINNED_EXTERNAL_IMPLEMENTATION_REVIEWED_IN_FEATURE_SCOPE",
+    "patch_sha256": "00992d5bd89417a0e9e60f9bdd12ab0aac4cdf680b599daf2513c566231b79a9"
+  },
+  {
+    "index": 5,
+    "path": "internal/browserskill/focus.go",
+    "lines": 82,
+    "original_patch_read": true,
+    "final_chain_review": "NATIVE_LIFECYCLE_AND_SUPERSEDING_PINNED_EXTERNAL_IMPLEMENTATION_REVIEWED_IN_FEATURE_SCOPE",
+    "patch_sha256": "a9928405167fefe6e25d57c7c9f057c49c1834cdb25349f132130c62c77187d9"
+  },
+  {
+    "index": 6,
+    "path": "internal/browserskill/manager.go",
+    "lines": 40,
+    "original_patch_read": true,
+    "final_chain_review": "NATIVE_LIFECYCLE_AND_SUPERSEDING_PINNED_EXTERNAL_IMPLEMENTATION_REVIEWED_IN_FEATURE_SCOPE",
+    "patch_sha256": "e5671cd4c8cbd7f42a0781f70f6fdd94b116adbd277b2d5f8c4f0bdb064769ba"
+  },
+  {
+    "index": 7,
+    "path": "internal/browserskill/shared_test.go",
+    "lines": 93,
+    "original_patch_read": true,
+    "final_chain_review": "NATIVE_LIFECYCLE_AND_SUPERSEDING_PINNED_EXTERNAL_IMPLEMENTATION_REVIEWED_IN_FEATURE_SCOPE",
+    "patch_sha256": "39c56d3335dd77844360bc9012ae61d32c5d93ba81932668455e4e2325899c8d"
+  },
+  {
+    "index": 8,
+    "path": "patches/browserskill/01-browser-read-reliability.patch",
+    "lines": 359,
+    "original_patch_read": true,
+    "final_chain_review": "NATIVE_LIFECYCLE_AND_SUPERSEDING_PINNED_EXTERNAL_IMPLEMENTATION_REVIEWED_IN_FEATURE_SCOPE",
+    "patch_sha256": "069a40ae958f842794ad19e5c093c508a8938fd43b41869a63669b13a6ed27b6"
+  },
+  {
+    "index": 9,
+    "path": "patches/browserskill/02-gateway-task-controls.patch",
+    "lines": 618,
+    "original_patch_read": true,
+    "final_chain_review": "NATIVE_LIFECYCLE_AND_SUPERSEDING_PINNED_EXTERNAL_IMPLEMENTATION_REVIEWED_IN_FEATURE_SCOPE",
+    "patch_sha256": "5343c8733fc8f315ff8f27a7e05c4c346063853034d260d6961737d786d0fbe9"
+  },
+  {
+    "index": 10,
+    "path": "patches/browserskill/03-vom-render-performance.patch",
+    "lines": 108,
+    "original_patch_read": true,
+    "final_chain_review": "NATIVE_LIFECYCLE_AND_SUPERSEDING_PINNED_EXTERNAL_IMPLEMENTATION_REVIEWED_IN_FEATURE_SCOPE",
+    "patch_sha256": "e418d141b58cd14f744fff2d0992695b5044bc5c99c56b9a731c85e9d4b7676c"
+  },
+  {
+    "index": 11,
+    "path": "patches/browserskill/04-task-popup-ownership.patch",
+    "lines": 120,
+    "original_patch_read": true,
+    "final_chain_review": "NATIVE_LIFECYCLE_AND_SUPERSEDING_PINNED_EXTERNAL_IMPLEMENTATION_REVIEWED_IN_FEATURE_SCOPE",
+    "patch_sha256": "21fc63dbb4a09ed007c6f26f483f5180a1d136ad5d0504167b79f45a9e62e391"
+  },
+  {
+    "index": 12,
+    "path": "patches/browserskill/06-navigation-lifecycle.patch",
+    "lines": 162,
+    "original_patch_read": true,
+    "final_chain_review": "NATIVE_LIFECYCLE_AND_SUPERSEDING_PINNED_EXTERNAL_IMPLEMENTATION_REVIEWED_IN_FEATURE_SCOPE",
+    "patch_sha256": "364385c900aff2038803b2434d918a9c2bfce0830368414ce51f2b9449329fc7"
+  },
+  {
+    "index": 13,
+    "path": "patches/browserskill/06-navigation-response-deadline.patch",
+    "lines": 54,
+    "original_patch_read": true,
+    "final_chain_review": "NATIVE_LIFECYCLE_AND_SUPERSEDING_PINNED_EXTERNAL_IMPLEMENTATION_REVIEWED_IN_FEATURE_SCOPE",
+    "patch_sha256": "de77078330fbd785a5744c4d771fe42d0664bb713ff0f6f9ffc0bcdbaad54e38"
+  },
+  {
+    "index": 14,
+    "path": "patches/browserskill/README.md",
+    "lines": 111,
+    "original_patch_read": true,
+    "final_chain_review": "NATIVE_LIFECYCLE_AND_SUPERSEDING_PINNED_EXTERNAL_IMPLEMENTATION_REVIEWED_IN_FEATURE_SCOPE",
+    "patch_sha256": "badd80ed1ec7d61e1e53e43de9bfac4aeb792f479a17b46e34f4c6944e759cfe"
+  },
+  {
+    "index": 15,
+    "path": "scripts/browserskill-release.json",
+    "lines": 18,
+    "original_patch_read": true,
+    "final_chain_review": "NATIVE_LIFECYCLE_AND_SUPERSEDING_PINNED_EXTERNAL_IMPLEMENTATION_REVIEWED_IN_FEATURE_SCOPE",
+    "patch_sha256": "7236381ed91764506f92f9e068547b785ef014541b1f4c4826e00573d8c936bc"
+  },
+  {
+    "index": 16,
+    "path": "scripts/build_browserskill.sh",
+    "lines": 15,
+    "original_patch_read": true,
+    "final_chain_review": "NATIVE_LIFECYCLE_AND_SUPERSEDING_PINNED_EXTERNAL_IMPLEMENTATION_REVIEWED_IN_FEATURE_SCOPE",
+    "patch_sha256": "73ca13015ecfa74b40d7162f0f635ec5ad3dd57dac2493cbfbef56285ca97184"
+  }
+]

@@ -1,0 +1,10 @@
+{
+  "commit": "640e356e3117aa9f9fad982294fd8ee45c36edb8",
+  "reviewed_local_sha": "da6de457279fb6ee8f24d5664562b390480351b3",
+  "upstream_final_sha": "71c32af9273482e0dad013d0e3bea2f4d719516c",
+  "status": "SOURCE_REVIEW_COMPLETE_AWAITING_NEXT_GROUPED_BATCH_AFTER_PR549",
+  "completed": 1,
+  "original_paths_read": 17,
+  "original_paths_pending": 0,
+  "formal_added": 0
+}

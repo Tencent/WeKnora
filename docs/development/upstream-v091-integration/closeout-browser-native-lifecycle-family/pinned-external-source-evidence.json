@@ -1,0 +1,200 @@
+[
+  {
+    "repository": "Tencent/BrowserSkill",
+    "pin": "da6bf4eed2dd7256567e152df8c903c87f6598c3",
+    "path": "apps/extension/src/lib/task-preview.ts",
+    "review_scope": "full file",
+    "sha256": "8c9135ae020d2e667a2d8ca6e4a424b4c4afdbe04d02f9126b63829dfffa6c21",
+    "url": "https://github.com/Tencent/BrowserSkill/blob/da6bf4eed2dd7256567e152df8c903c87f6598c3/apps/extension/src/lib/task-preview.ts",
+    "not_claimed": "Whole unrelated external file, compiled binary or runtime acceptance"
+  },
+  {
+    "repository": "Tencent/BrowserSkill",
+    "pin": "da6bf4eed2dd7256567e152df8c903c87f6598c3",
+    "path": "apps/extension/src/session-manager/ui-activity.ts",
+    "review_scope": "full file",
+    "sha256": "e45eaa8066639166e273076618dc48ccb6ded1820cb5c32246653213567a293f",
+    "url": "https://github.com/Tencent/BrowserSkill/blob/da6bf4eed2dd7256567e152df8c903c87f6598c3/apps/extension/src/session-manager/ui-activity.ts",
+    "not_claimed": "Whole unrelated external file, compiled binary or runtime acceptance"
+  },
+  {
+    "repository": "Tencent/BrowserSkill",
+    "pin": "da6bf4eed2dd7256567e152df8c903c87f6598c3",
+    "path": "apps/extension/src/lib/ui-channel.ts",
+    "review_scope": "full file",
+    "sha256": "e7ab7831cdc084c122cee8fa0cff3c39b5b46d33235efb5c8d2f8d67634717ec",
+    "url": "https://github.com/Tencent/BrowserSkill/blob/da6bf4eed2dd7256567e152df8c903c87f6598c3/apps/extension/src/lib/ui-channel.ts",
+    "not_claimed": "Whole unrelated external file, compiled binary or runtime acceptance"
+  },
+  {
+    "repository": "Tencent/BrowserSkill",
+    "pin": "da6bf4eed2dd7256567e152df8c903c87f6598c3",
+    "path": "apps/extension/src/browser-driver/background-execution.ts",
+    "review_scope": "full file plus final pinned delta",
+    "sha256": "08c673b501f0ac40c3843fe637abdb76e2077719080c8faf9fb1fadee5200c8a",
+    "url": "https://github.com/Tencent/BrowserSkill/blob/da6bf4eed2dd7256567e152df8c903c87f6598c3/apps/extension/src/browser-driver/background-execution.ts",
+    "not_claimed": "Whole unrelated external file, compiled binary or runtime acceptance"
+  },
+  {
+    "repository": "Tencent/BrowserSkill",
+    "pin": "da6bf4eed2dd7256567e152df8c903c87f6598c3",
+    "path": "apps/extension/src/browser-driver/command-deadline.ts",
+    "review_scope": "full file plus final pinned delta",
+    "sha256": "61d5540dd0bf1001ffd981d1ca1c84c7357123a6a31d2d40a60d928102c73474",
+    "url": "https://github.com/Tencent/BrowserSkill/blob/da6bf4eed2dd7256567e152df8c903c87f6598c3/apps/extension/src/browser-driver/command-deadline.ts",
+    "not_claimed": "Whole unrelated external file, compiled binary or runtime acceptance"
+  },
+  {
+    "repository": "Tencent/BrowserSkill",
+    "pin": "da6bf4eed2dd7256567e152df8c903c87f6598c3",
+    "path": "apps/extension/src/browser-driver/chromium-cdp.ts",
+    "review_scope": "acquireBackgroundExecution, releaseSessionTab, read gate and frame-discovery call sites",
+    "sha256": "c92efd08787cb8240d939beb9d91b49d8175634a4c6165fd5acb2c2118162f7f",
+    "url": "https://github.com/Tencent/BrowserSkill/blob/da6bf4eed2dd7256567e152df8c903c87f6598c3/apps/extension/src/browser-driver/chromium-cdp.ts",
+    "not_claimed": "Whole unrelated external file, compiled binary or runtime acceptance"
+  },
+  {
+    "repository": "Tencent/BrowserSkill",
+    "pin": "da6bf4eed2dd7256567e152df8c903c87f6598c3",
+    "path": "apps/extension/src/tools/session.ts",
+    "review_scope": "handleSessionStop/stopSession return-failure, cancellation, ref-clear/detach and cleanup entry",
+    "sha256": "35f65b35ebf7e3d480098ecf7cfbf93855352ebf2ee1766a65998a3b4a81135f",
+    "url": "https://github.com/Tencent/BrowserSkill/blob/da6bf4eed2dd7256567e152df8c903c87f6598c3/apps/extension/src/tools/session.ts",
+    "not_claimed": "Whole unrelated external file, compiled binary or runtime acceptance"
+  },
+  {
+    "repository": "Tencent/BrowserSkill",
+    "pin": "da6bf4eed2dd7256567e152df8c903c87f6598c3",
+    "path": "apps/extension/src/tools/navigation-document.ts",
+    "review_scope": "full file",
+    "sha256": "5d09b5d5aa1e49fd3187529d2cdd13cb36b13ad1e7bb598cef3721b1eda98e16",
+    "url": "https://github.com/Tencent/BrowserSkill/blob/da6bf4eed2dd7256567e152df8c903c87f6598c3/apps/extension/src/tools/navigation-document.ts",
+    "not_claimed": "Whole unrelated external file, compiled binary or runtime acceptance"
+  },
+  {
+    "repository": "Tencent/BrowserSkill",
+    "pin": "da6bf4eed2dd7256567e152df8c903c87f6598c3",
+    "path": "apps/extension/src/tools/navigation.ts",
+    "review_scope": "original frame/loader lifecycle and retired-document/reconciliation scope",
+    "sha256": "55b3b30a37ac89f054dbb6d0277cbfe988dabda111c39753e7732b80821228c6",
+    "url": "https://github.com/Tencent/BrowserSkill/blob/da6bf4eed2dd7256567e152df8c903c87f6598c3/apps/extension/src/tools/navigation.ts",
+    "not_claimed": "Whole unrelated external file, compiled binary or runtime acceptance"
+  },
+  {
+    "repository": "Tencent/BrowserSkill",
+    "pin": "da6bf4eed2dd7256567e152df8c903c87f6598c3",
+    "path": "crates/bsk-cli/src/daemon/ipc.rs",
+    "review_scope": "tool_dispatch_transport_timeout",
+    "sha256": "77af314b13d8b02676d3f3b1440b446e3a5189c3a782fca409928517d8522c80",
+    "url": "https://github.com/Tencent/BrowserSkill/blob/da6bf4eed2dd7256567e152df8c903c87f6598c3/crates/bsk-cli/src/daemon/ipc.rs",
+    "not_claimed": "Whole unrelated external file, compiled binary or runtime acceptance"
+  },
+  {
+    "repository": "Tencent/BrowserSkill",
+    "pin": "da6bf4eed2dd7256567e152df8c903c87f6598c3",
+    "path": "packages/vom/src/render.ts",
+    "review_scope": "collectSameContainerContext and render-state cache initialization",
+    "sha256": "358eccea438a3701d2589630eece495b230545a29f6fab3e5ad7ee931d311c87",
+    "url": "https://github.com/Tencent/BrowserSkill/blob/da6bf4eed2dd7256567e152df8c903c87f6598c3/packages/vom/src/render.ts",
+    "not_claimed": "Whole unrelated external file, compiled binary or runtime acceptance"
+  },
+  {
+    "repository": "Tencent/BrowserSkill",
+    "pin": "b8f2d4f0fa35c8c7c866229e1cf3b3329ae39de5",
+    "path": "apps/extension/src/lib/task-preview.ts",
+    "review_scope": "full file",
+    "sha256": "8c9135ae020d2e667a2d8ca6e4a424b4c4afdbe04d02f9126b63829dfffa6c21",
+    "url": "https://github.com/Tencent/BrowserSkill/blob/b8f2d4f0fa35c8c7c866229e1cf3b3329ae39de5/apps/extension/src/lib/task-preview.ts",
+    "not_claimed": "Whole unrelated external file, compiled binary or runtime acceptance"
+  },
+  {
+    "repository": "Tencent/BrowserSkill",
+    "pin": "b8f2d4f0fa35c8c7c866229e1cf3b3329ae39de5",
+    "path": "apps/extension/src/session-manager/ui-activity.ts",
+    "review_scope": "full file",
+    "sha256": "e45eaa8066639166e273076618dc48ccb6ded1820cb5c32246653213567a293f",
+    "url": "https://github.com/Tencent/BrowserSkill/blob/b8f2d4f0fa35c8c7c866229e1cf3b3329ae39de5/apps/extension/src/session-manager/ui-activity.ts",
+    "not_claimed": "Whole unrelated external file, compiled binary or runtime acceptance"
+  },
+  {
+    "repository": "Tencent/BrowserSkill",
+    "pin": "b8f2d4f0fa35c8c7c866229e1cf3b3329ae39de5",
+    "path": "apps/extension/src/lib/ui-channel.ts",
+    "review_scope": "full file",
+    "sha256": "e7ab7831cdc084c122cee8fa0cff3c39b5b46d33235efb5c8d2f8d67634717ec",
+    "url": "https://github.com/Tencent/BrowserSkill/blob/b8f2d4f0fa35c8c7c866229e1cf3b3329ae39de5/apps/extension/src/lib/ui-channel.ts",
+    "not_claimed": "Whole unrelated external file, compiled binary or runtime acceptance"
+  },
+  {
+    "repository": "Tencent/BrowserSkill",
+    "pin": "b8f2d4f0fa35c8c7c866229e1cf3b3329ae39de5",
+    "path": "apps/extension/src/browser-driver/background-execution.ts",
+    "review_scope": "full file plus final pinned delta",
+    "sha256": "8c17815ef1067837fa8a290fd5a2d506b064388e546b60f61ee1357c4c6ed791",
+    "url": "https://github.com/Tencent/BrowserSkill/blob/b8f2d4f0fa35c8c7c866229e1cf3b3329ae39de5/apps/extension/src/browser-driver/background-execution.ts",
+    "not_claimed": "Whole unrelated external file, compiled binary or runtime acceptance"
+  },
+  {
+    "repository": "Tencent/BrowserSkill",
+    "pin": "b8f2d4f0fa35c8c7c866229e1cf3b3329ae39de5",
+    "path": "apps/extension/src/browser-driver/command-deadline.ts",
+    "review_scope": "full file plus final pinned delta",
+    "sha256": "8e27253706b04cd9d517f285ff5e0a7d9a300c685938d9c6aa9a669692b702fe",
+    "url": "https://github.com/Tencent/BrowserSkill/blob/b8f2d4f0fa35c8c7c866229e1cf3b3329ae39de5/apps/extension/src/browser-driver/command-deadline.ts",
+    "not_claimed": "Whole unrelated external file, compiled binary or runtime acceptance"
+  },
+  {
+    "repository": "Tencent/BrowserSkill",
+    "pin": "b8f2d4f0fa35c8c7c866229e1cf3b3329ae39de5",
+    "path": "apps/extension/src/browser-driver/chromium-cdp.ts",
+    "review_scope": "acquireBackgroundExecution, releaseSessionTab, read gate and frame-discovery call sites",
+    "sha256": "fbf9b7fcbc4d9b2c8887cdb227becb0cc9cf3f58615e98f3b3871058cce44410",
+    "url": "https://github.com/Tencent/BrowserSkill/blob/b8f2d4f0fa35c8c7c866229e1cf3b3329ae39de5/apps/extension/src/browser-driver/chromium-cdp.ts",
+    "not_claimed": "Whole unrelated external file, compiled binary or runtime acceptance"
+  },
+  {
+    "repository": "Tencent/BrowserSkill",
+    "pin": "b8f2d4f0fa35c8c7c866229e1cf3b3329ae39de5",
+    "path": "apps/extension/src/tools/session.ts",
+    "review_scope": "handleSessionStop/stopSession return-failure, cancellation, ref-clear/detach and cleanup entry",
+    "sha256": "39ee2e6bf4aa0e5a0515be08415058542968d9d458b12dd2c6018431f8d22487",
+    "url": "https://github.com/Tencent/BrowserSkill/blob/b8f2d4f0fa35c8c7c866229e1cf3b3329ae39de5/apps/extension/src/tools/session.ts",
+    "not_claimed": "Whole unrelated external file, compiled binary or runtime acceptance"
+  },
+  {
+    "repository": "Tencent/BrowserSkill",
+    "pin": "b8f2d4f0fa35c8c7c866229e1cf3b3329ae39de5",
+    "path": "apps/extension/src/tools/navigation-document.ts",
+    "review_scope": "full file",
+    "sha256": "47ebfae288f7c16e821fa6e44a3d55b8a124c8201864e68c538061755eab9f8a",
+    "url": "https://github.com/Tencent/BrowserSkill/blob/b8f2d4f0fa35c8c7c866229e1cf3b3329ae39de5/apps/extension/src/tools/navigation-document.ts",
+    "not_claimed": "Whole unrelated external file, compiled binary or runtime acceptance"
+  },
+  {
+    "repository": "Tencent/BrowserSkill",
+    "pin": "b8f2d4f0fa35c8c7c866229e1cf3b3329ae39de5",
+    "path": "apps/extension/src/tools/navigation.ts",
+    "review_scope": "original frame/loader lifecycle and retired-document/reconciliation scope",
+    "sha256": "d5c0dc4b4eb068903cb715d2bccb6da2c7384ee69cd777c13c5fbda88f16e953",
+    "url": "https://github.com/Tencent/BrowserSkill/blob/b8f2d4f0fa35c8c7c866229e1cf3b3329ae39de5/apps/extension/src/tools/navigation.ts",
+    "not_claimed": "Whole unrelated external file, compiled binary or runtime acceptance"
+  },
+  {
+    "repository": "Tencent/BrowserSkill",
+    "pin": "b8f2d4f0fa35c8c7c866229e1cf3b3329ae39de5",
+    "path": "crates/bsk-cli/src/daemon/ipc.rs",
+    "review_scope": "tool_dispatch_transport_timeout",
+    "sha256": "a2408c8ccd0358519282ffce276ab41cc506587d35271e8bfb4d19df37e325fe",
+    "url": "https://github.com/Tencent/BrowserSkill/blob/b8f2d4f0fa35c8c7c866229e1cf3b3329ae39de5/crates/bsk-cli/src/daemon/ipc.rs",
+    "not_claimed": "Whole unrelated external file, compiled binary or runtime acceptance"
+  },
+  {
+    "repository": "Tencent/BrowserSkill",
+    "pin": "b8f2d4f0fa35c8c7c866229e1cf3b3329ae39de5",
+    "path": "packages/vom/src/render.ts",
+    "review_scope": "collectSameContainerContext and render-state cache initialization",
+    "sha256": "16aeddfda09f29d64cdc750fc72a4fea18c589f6108d876d892eb3e08fd517f7",
+    "url": "https://github.com/Tencent/BrowserSkill/blob/b8f2d4f0fa35c8c7c866229e1cf3b3329ae39de5/packages/vom/src/render.ts",
+    "not_claimed": "Whole unrelated external file, compiled binary or runtime acceptance"
+  }
+]
