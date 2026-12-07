@@ -241,15 +241,25 @@ def _epub_with_encoded_chapter(encoding: str, *, missing_navigation: bool) -> by
 class EPUBParserTest(unittest.TestCase):
     def test_table_cell_keeps_its_archived_illustration(self):
         book = _minimal_epub_bytes(
-            "<table><tr><th>Part</th><th>Diagram</th></tr><tr><td>Hinge</td>"
-            '<td><p><img src="../images/pic.png" alt=""></p></td></tr></table>'
+            "<table><thead><tr><th>Part</th><th>Diagram</th></tr></thead>"
+            "<tfoot><tr><td>Total</td><td>1</td></tr></tfoot>"
+            "<tbody><tr><td>Hinge</td>"
+            '<td><p><img src="../images/pic.png" alt=""></p></td></tr></tbody></table>'
         )
         parser = EPUBParser(file_name="parts.epub", file_type="epub")
         for read in (parser.parse, parser._parse_epub_fallback):
             with self.subTest(reader=read.__name__):
                 document = read(book)
                 (image_path,) = document.images
-                self.assertIn(f"| Hinge | ![]({image_path}) |", document.content)
+                rows = [
+                    line for line in document.content.splitlines() if line.startswith("|")
+                ]
+                self.assertEqual(rows, [
+                    "| Part | Diagram |",
+                    "| --- | --- |",
+                    f"| Hinge | ![]({image_path}) |",
+                    "| Total | 1 |",
+                ])
 
     def test_zip_fallback_keeps_chapters_with_mixed_case_extensions(self):
         for extension in (".XHTML", ".XhTmL", ".HTML", ".HtMl", ".HTM", ".HtM"):
