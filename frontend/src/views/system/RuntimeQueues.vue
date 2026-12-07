@@ -245,14 +245,11 @@
               <span v-else class="rq-number">0</span>
             </template>
             <template #completed="{ row }">
-              <t-button
-                v-if="row.completed > 0"
-                variant="text"
-                size="small"
-                class="rq-task-count rq-task-count--completed"
-                @click="openRuntimeTasks(row, 'completed')"
-              >{{ row.completed }}<t-icon name="chevron-right" /></t-button>
-              <span v-else class="rq-number">0</span>
+              <!-- QueueStat.completed is the count of tasks currently sitting in the
+                   completed state, which is always 0 because completed tasks are
+                   evicted immediately. Show the daily processed counter instead so
+                   the column reflects real throughput. See issue #6743. -->
+              <span class="rq-number">{{ row.processed }}</span>
             </template>
             <template #latency_ms="{ row }">
               <span class="rq-latency">{{ formatLatency(row.latency_ms) }}</span>
