@@ -2,6 +2,7 @@ package repository
 
 import (
 	"context"
+	"errors"
 	"os"
 	"sync"
 	"testing"
@@ -225,6 +226,12 @@ func TestListInvitationCandidates_EmptySearchPagingAndFilters(t *testing.T) {
 
 func TestTenantInvitationRepository_ConcurrentCreateMapsConflict(t *testing.T) {
 	_, db := candidateTestDB(t)
+	sqlDB, err := db.DB()
+	require.NoError(t, err)
+	// SQLite immediately returns SQLITE_BUSY (bypassing busy_timeout) when two
+	// DEFERRED transactions try to upgrade from read to write concurrently.
+	// Serializing connections at the pool lets all goroutines execute cleanly.
+	sqlDB.SetMaxOpenConns(1)
 	repo := NewTenantInvitationRepository(db)
 	ctx := context.Background()
 
@@ -259,4 +266,10 @@ func TestTenantInvitationRepository_ConcurrentCreateMapsConflict(t *testing.T) {
 	}
 	require.Equal(t, 1, okCount)
 	require.Equal(t, workers-1, conflictCount)
+
+	// Verify unique-violation error classifier on PostgreSQL & SQLite errors.
+	require.True(t, isUniqueViolation(gorm.ErrDuplicatedKey))
+	require.True(t, isUniqueViolation(errors.New("UNIQUE constraint failed: tenant_invitations")))
+	require.True(t, isUniqueViolation(errors.New("ERROR: duplicate key value violates unique constraint (23505)")))
+	require.False(t, isUniqueViolation(errors.New("connection reset")))
 }
