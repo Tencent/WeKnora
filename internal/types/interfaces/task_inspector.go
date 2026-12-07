@@ -95,14 +95,17 @@ type TaskInspector interface {
 // implement this interface, and callers fall back to the per-document method.
 type KnowledgeTaskSetCanceller interface {
 	// CancelTasksForKnowledgeIDs removes pending/scheduled/retry tasks for any
-	// of the given knowledge IDs in a single queue pass, and signals matching
-	// active workers to stop. An empty set is a no-op.
+	// of the given knowledge IDs in one call (rather than one call per document)
+	// and signals matching active workers to stop. It still walks the queue
+	// states more than once — draining queued work, snapshotting active work,
+	// then sweeping what cancellation pushed back into retry — but that cost is
+	// paid once for the whole batch. An empty set is a no-op.
 	//
 	// Matching is deliberately identical to CancelTasksForKnowledge: the task
-	// type must be in the per-knowledge whitelist and the payload's singular
-	// knowledge_id must be in the set. Plural knowledge_ids payload fields are
-	// not matched — the delete task itself carries that field, so matching it
-	// would make a delete cancel itself.
+	// type must be in the per-knowledge whitelist, and then the payload's
+	// singular knowledge_id must be in the set. Two independent guards keep a
+	// delete from cancelling itself: its task type is not whitelisted, and its
+	// payload uses the plural knowledge_ids field, which is never read here.
 	CancelTasksForKnowledgeIDs(
 		ctx context.Context,
 		knowledgeIDs map[string]struct{},

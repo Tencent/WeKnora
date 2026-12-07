@@ -504,7 +504,12 @@ func TestDeleteTaskRetriesAfterPartialCleanupAndAlreadyDeletedRows(t *testing.T)
 	require.NotErrorIs(t, err, asynq.SkipRetry)
 	row, err := f.repo.GetKnowledgeByID(f.ctx, 7, "doc")
 	require.NoError(t, err)
-	require.Equal(t, types.ParseStatusDeleting, row.ParseStatus)
+	// The failure is recorded on the claimed row immediately, so the user sees a
+	// real reason instead of a document hidden in "deleting" for over an hour.
+	// That settlement must not abort the retry below: the retry re-reads the row
+	// (now "failed") as its snapshot and claims it again.
+	require.Equal(t, types.ParseStatusFailed, row.ParseStatus)
+	require.Contains(t, row.ErrorMessage, "delete failed: graph unavailable")
 	require.Empty(t, f.files.deleted)
 	require.Empty(t, f.tenants.adjustments)
 	f.graph.err = nil

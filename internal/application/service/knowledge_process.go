@@ -3636,9 +3636,10 @@ func (s *knowledgeService) dequeueKnowledgeTasks(ctx context.Context, knowledgeI
 //
 // The per-document method rescans every queue on each call, so walking a batch
 // through it costs one full scan per document — the cost that turns a large
-// delete into a timeout. When the backend offers the set-based capability this
-// takes a single pass; otherwise it falls back to the per-document loop, which
-// is correct but slow (Lite mode and light-weight inspectors take that path).
+// delete into a timeout. When the backend offers the set-based capability the
+// batch is handled by one call instead of N; otherwise it falls back to the
+// per-document loop, which is correct but slow (Lite mode and light-weight
+// inspectors take that path).
 func (s *knowledgeService) dequeueKnowledgeTasksForIDs(ctx context.Context, knowledgeIDs []string) {
 	if s.taskInspector == nil || len(knowledgeIDs) == 0 {
 		return

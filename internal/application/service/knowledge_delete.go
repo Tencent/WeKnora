@@ -506,7 +506,7 @@ func shouldDequeueParseTasks(status string) bool {
 
 // DeleteKnowledgeList deletes a knowledge entry and all related resources
 func (s *knowledgeService) DeleteKnowledgeList(ctx context.Context, ids []string) error {
-	return s.deleteKnowledgeList(ctx, ids, true)
+	return s.deleteKnowledgeList(ctx, ids)
 }
 
 // maxDeleteErrorMessageBytes caps the failure reason stored on a knowledge row.
@@ -516,27 +516,20 @@ const maxDeleteErrorMessageBytes = 1024
 
 // deleteKnowledgeList runs a batch delete.
 //
-// settleOnFailure controls who owns a failure. Synchronous callers (datasource
-// replacement, message history cleanup, temporary KB teardown) pass true and
-// get the failure recorded on the rows they already claimed. Queued deletes pass
-// false: asynq still has retries, and the dead-letter callback
-// (router.markKnowledgeListDeleteFailed) settles the rows with the real error
-// once those run out. Settling a queued delete early would abort its retry,
-// because the next attempt's claim would find a status that is no longer
-// deleting and fail with SkipRetry.
-func (s *knowledgeService) deleteKnowledgeList(
-	ctx context.Context,
-	ids []string,
-	settleOnFailure bool,
-) error {
+// Every failure settles the rows this call already claimed, whoever the caller
+// is. Settling cannot abort a retry: the next attempt re-reads those rows (now
+// "failed") into a fresh snapshot and claims them again, and a claim matches
+// whatever status the snapshot carries. Without the settlement a failed delete
+// would leave its claimed rows invisible in "deleting" until housekeeping
+// rewrites them over an hour later with a generic message, and queued deletes
+// would rely on a dead-letter callback that never runs for terminal errors.
+func (s *knowledgeService) deleteKnowledgeList(ctx context.Context, ids []string) error {
 	plan, err := s.planKnowledgeDelete(ctx, ids)
 	if err != nil {
 		return err
 	}
 	if err := s.executeKnowledgeDelete(plan, false); err != nil {
-		if settleOnFailure {
-			s.settleFailedDelete(ctx, plan, err)
-		}
+		s.settleFailedDelete(ctx, plan, err)
 		return err
 	}
 	return nil
@@ -550,17 +543,19 @@ func (s *knowledgeService) deleteKnowledgeList(
 // housekeeping" message, so the user watches a document stuck mid-delete and
 // never learns the cause.
 //
-// Rows another delete already removed are skipped by the repository's
-// compare-and-set: they are no longer active and no longer deleting.
+// Rows another delete already removed, or another delete is currently working
+// on, are skipped by the repository's compare-and-set: it only touches rows that
+// are still active and still "deleting".
 func (s *knowledgeService) settleFailedDelete(
 	ctx context.Context,
 	plan *knowledgeDeletePlan,
 	cause error,
 ) {
-	if plan == nil || cause == nil || inAsyncTaskContext(ctx) {
+	if plan == nil || cause == nil {
 		return
 	}
-	message := common.TruncateUTF8Bytes("delete failed: "+cause.Error(), maxDeleteErrorMessageBytes)
+	message := common.TruncateUTF8Bytes("delete failed: "+deleteFailureReason(cause),
+		maxDeleteErrorMessageBytes)
 	for _, knowledge := range plan.knowledge {
 		if knowledge == nil {
 			continue
@@ -585,13 +580,11 @@ func (s *knowledgeService) settleFailedDelete(
 	}
 }
 
-// inAsyncTaskContext reports whether ctx belongs to a queued task handler.
-//
-// asynq stamps the task ID onto the handler context and nowhere else, so an
-// empty value means the call came straight from a request or a startup path.
-func inAsyncTaskContext(ctx context.Context) bool {
-	taskID, ok := asynq.GetTaskID(ctx)
-	return ok && taskID != ""
+// deleteFailureReason renders a cause for the user-facing error_message column,
+// dropping queue-control sentinels: "skip retry after task error" describes how
+// the queue treats the task, not why the delete failed.
+func deleteFailureReason(cause error) string {
+	return strings.TrimSuffix(cause.Error(), ": "+asynq.SkipRetry.Error())
 }
 
 func (s *knowledgeService) executeKnowledgeDelete(plan *knowledgeDeletePlan, single bool) error {
@@ -637,8 +630,15 @@ func (s *knowledgeService) executeKnowledgeDelete(plan *knowledgeDeletePlan, sin
 					return fmt.Errorf("knowledge %s moved to another knowledge base: %w",
 						before.ID, asynq.SkipRetry)
 				case current.ParseStatus != types.ParseStatusDeleting:
-					return fmt.Errorf("knowledge %s changed to %s while claiming for deletion: %w",
-						before.ID, current.ParseStatus, asynq.SkipRetry)
+					// The row is still here and the user still wants it gone: its
+					// snapshot only went stale because parsing moved it on
+					// (processing -> finalizing, or a finalize/complete handoff).
+					// Retry instead of giving up. The next attempt re-reads this row
+					// as its snapshot, claims it, and finishes the whole batch;
+					// returning a terminal error here would strand every row claimed
+					// before this point, with no retry left to finish them.
+					return fmt.Errorf("knowledge %s changed to %s while claiming for deletion",
+						before.ID, current.ParseStatus)
 				}
 				// Already deleting: another delete owns the row, treat as claimed.
 			}
@@ -1069,9 +1069,10 @@ func (s *knowledgeService) ProcessKnowledgeListDelete(ctx context.Context, t *as
 		bindings[id] = kbID
 	}
 	ctx = withKnowledgeCleanup(ctx, payload.TenantID, bindings)
-	// asynq owns this failure: it retries, and the dead-letter callback settles
-	// the rows with the real error once retries run out.
-	if err := s.deleteKnowledgeList(ctx, ids, false); err != nil {
+	// A failure here still settles the rows this attempt claimed (see
+	// deleteKnowledgeList): the dead-letter callback never runs for a terminal
+	// error, and the housekeeping sweep would only report it an hour later.
+	if err := s.deleteKnowledgeList(ctx, ids); err != nil {
 		var appErr *apperrors.AppError
 		if errors.As(err, &appErr) && (appErr.HTTPCode == 403 || appErr.HTTPCode == 400 || appErr.HTTPCode == 409) {
 			return fmt.Errorf("invalid delete task scope: %v: %w", err, asynq.SkipRetry)
