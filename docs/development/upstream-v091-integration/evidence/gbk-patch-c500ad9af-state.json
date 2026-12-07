@@ -1,0 +1,660 @@
+{
+  "status": "BLOCKED_RESOURCE_ADMISSION",
+  "utc": "2026-12-07T21:30:50.376842+00:00",
+  "candidate": {
+    "source": "c500ad9af0cf006d576e8da17db84421f997a191",
+    "pr": 561,
+    "pr_head": "f3a797e4ad53641a3a688676ec03872c09c011cc",
+    "frozen_utc": "2026-12-07T21:11:36.403820+00:00",
+    "production_actual_source": "019b117a7a91e8fa9c841be3f7c55c57de7f842e",
+    "scope": "GBK CSV and targeted serde_json security fix; no later unrelated main",
+    "production_deployed": false
+  },
+  "source_provenance": {
+    "candidate": "c500ad9af0cf006d576e8da17db84421f997a191",
+    "tested_head": "f3a797e4ad53641a3a688676ec03872c09c011cc",
+    "candidate_tree": "66ca6e78d2ba69695e4698908ced63b35fdf2b0b",
+    "tested_head_tree": "66ca6e78d2ba69695e4698908ced63b35fdf2b0b",
+    "baseline": "5a666bb407a944be02c949bd3918b853f36ef269",
+    "changed_blobs": [
+      {
+        "path": ".github/workflows/upstream-v091-csv-terminal.yml",
+        "git_blob": "e2ae8458f3525234fb1e27f63d90bc8cbeea82c5"
+      },
+      {
+        "path": "docs/development/upstream-v091-integration/csv-gbk-fidelity.md",
+        "git_blob": "083d6b76d88665e5b84d623548241527873f8e79"
+      },
+      {
+        "path": "go.mod",
+        "git_blob": "69cb16fce4035053f8ed8ce575cd77681d0948ac"
+      },
+      {
+        "path": "internal/application/service/csv_encoding_failure_test.go",
+        "git_blob": "1e5c1d740bd2ba2aadae9206e22c54e8f0fa8d92"
+      },
+      {
+        "path": "internal/application/service/feishu_personal_exact_reparse_test.go",
+        "git_blob": "e245107187506ab5ae6b6575e4becb09460e4844"
+      },
+      {
+        "path": "internal/application/service/knowledge_parse_failure.go",
+        "git_blob": "29cfc6f85c4605de4e694ad3d1ab60eeed7302c4"
+      },
+      {
+        "path": "internal/infrastructure/docparser/builtin_converter.go",
+        "git_blob": "b2db18a69b68de454bdc86f153ac46337a72e26b"
+      },
+      {
+        "path": "internal/infrastructure/docparser/csv_converter.go",
+        "git_blob": "8caed2c7aea6e5294d21c079d8ade7ba7176cc43"
+      },
+      {
+        "path": "internal/infrastructure/docparser/csv_encoding_test.go",
+        "git_blob": "8be42461ff3844b6b78557479bee142e1547dc0f"
+      },
+      {
+        "path": "third_party/anydoc-go/Cargo.lock",
+        "git_blob": "09bc262bf3a4c55603a007915014a8bae8538a33"
+      }
+    ],
+    "lock_change": "serde_json version/checksum only; 1.0.151 to 1.0.157",
+    "migration_paths_changed": false
+  },
+  "source_checks": [
+    {
+      "workflow": "Datasource Sync Execution Gate",
+      "name": "verify",
+      "conclusion": "SKIPPED",
+      "url": "https://github.com/suoak/WeKnora/actions/runs/47860060044/job/146771428452"
+    },
+    {
+      "workflow": "Anydoc",
+      "name": "anydoc parser engine",
+      "conclusion": "SUCCESS",
+      "url": "https://github.com/suoak/WeKnora/actions/runs/47860060009/job/146771422260"
+    },
+    {
+      "workflow": "App",
+      "name": "Format, vet, test, and build",
+      "conclusion": "SUCCESS",
+      "url": "https://github.com/suoak/WeKnora/actions/runs/47860059855/job/146771823586"
+    },
+    {
+      "workflow": "DocReader",
+      "name": "Python tests and Go client tests",
+      "conclusion": "SUCCESS",
+      "url": "https://github.com/suoak/WeKnora/actions/runs/47860060154/job/146771422572"
+    },
+    {
+      "workflow": "Enterprise profiles",
+      "name": "profiles",
+      "conclusion": "SUCCESS",
+      "url": "https://github.com/suoak/WeKnora/actions/runs/47860060059/job/146771421836"
+    },
+    {
+      "workflow": "Feishu Automatic Recovery Gate",
+      "name": "Feishu bounded recovery and PostgreSQL publication",
+      "conclusion": "SUCCESS",
+      "url": "https://github.com/suoak/WeKnora/actions/runs/47860060082/job/146771422940"
+    },
+    {
+      "workflow": "Feishu Derived Writeback",
+      "name": "postgres-and-sqlite",
+      "conclusion": "SUCCESS",
+      "url": "https://github.com/suoak/WeKnora/actions/runs/47860060084/job/146771423313"
+    },
+    {
+      "workflow": "Feishu Personal Retry",
+      "name": "consent-and-resume",
+      "conclusion": "SUCCESS",
+      "url": "https://github.com/suoak/WeKnora/actions/runs/47860059981/job/146771422284"
+    },
+    {
+      "workflow": "Feishu first staging recovery",
+      "name": "first-import",
+      "conclusion": "SUCCESS",
+      "url": "https://github.com/suoak/WeKnora/actions/runs/47860059919/job/146771423648"
+    },
+    {
+      "workflow": "Go Lint",
+      "name": "detect lint modules",
+      "conclusion": "SUCCESS",
+      "url": "https://github.com/suoak/WeKnora/actions/runs/47860060062/job/146771423110"
+    },
+    {
+      "workflow": "Knowledge experience and unified search",
+      "name": "frontend",
+      "conclusion": "SUCCESS",
+      "url": "https://github.com/suoak/WeKnora/actions/runs/47860060008/job/146771423461"
+    },
+    {
+      "workflow": "Knowledge finalizer attempt ownership",
+      "name": "attempt-owner-postgres-and-race",
+      "conclusion": "SUCCESS",
+      "url": "https://github.com/suoak/WeKnora/actions/runs/47860060029/job/146771421808"
+    },
+    {
+      "workflow": "MCP usage accounting",
+      "name": "accounting",
+      "conclusion": "SUCCESS",
+      "url": "https://github.com/suoak/WeKnora/actions/runs/47860060027/job/146771421683"
+    },
+    {
+      "workflow": "Persistent knowledge folders",
+      "name": "persistence-and-browser",
+      "conclusion": "SUCCESS",
+      "url": "https://github.com/suoak/WeKnora/actions/runs/47860060235/job/146771424007"
+    },
+    {
+      "workflow": "Personal Document Deletion Gate",
+      "name": "Personal document deletion and lease regression",
+      "conclusion": "SUCCESS",
+      "url": "https://github.com/suoak/WeKnora/actions/runs/47860060070/job/146771423120"
+    },
+    {
+      "workflow": "Personal Exact File Recovery",
+      "name": "postgres-proof-and-race",
+      "conclusion": "SUCCESS",
+      "url": "https://github.com/suoak/WeKnora/actions/runs/47860059920/job/146771422536"
+    },
+    {
+      "workflow": "Platform user management",
+      "name": "security",
+      "conclusion": "SUCCESS",
+      "url": "https://github.com/suoak/WeKnora/actions/runs/47860059827/job/146771422460"
+    },
+    {
+      "workflow": "Portal Final Gate",
+      "name": "Audit document change scope",
+      "conclusion": "SUCCESS",
+      "url": "https://github.com/suoak/WeKnora/actions/runs/47860059839/job/146771608779"
+    },
+    {
+      "workflow": "Upstream v091 CSV terminal failure retention",
+      "name": "csv-terminal-postgres-and-race",
+      "conclusion": "SUCCESS",
+      "url": "https://github.com/suoak/WeKnora/actions/runs/47860059993/job/146771422648"
+    },
+    {
+      "workflow": "Upstream v091 JSON numeric fidelity",
+      "name": "json-fidelity-before-after",
+      "conclusion": "SUCCESS",
+      "url": "https://github.com/suoak/WeKnora/actions/runs/47860059884/job/146771421861"
+    },
+    {
+      "workflow": "Datasource Sync Execution Gate",
+      "name": "postgres",
+      "conclusion": "SKIPPED",
+      "url": "https://github.com/suoak/WeKnora/actions/runs/47860060044/job/146771510391"
+    },
+    {
+      "workflow": "App",
+      "name": "Docker image and production startup smoke",
+      "conclusion": "SUCCESS",
+      "url": "https://github.com/suoak/WeKnora/actions/runs/47860059855/job/146782862618"
+    },
+    {
+      "workflow": "DocReader",
+      "name": "Docker image (docreader, no push)",
+      "conclusion": "SUCCESS",
+      "url": "https://github.com/suoak/WeKnora/actions/runs/47860060154/job/146773144576"
+    },
+    {
+      "workflow": "Go Lint",
+      "name": "golangci-lint (.)",
+      "conclusion": "SUCCESS",
+      "url": "https://github.com/suoak/WeKnora/actions/runs/47860060062/job/146771672241"
+    },
+    {
+      "workflow": "Knowledge experience and unified search",
+      "name": "backend",
+      "conclusion": "SUCCESS",
+      "url": "https://github.com/suoak/WeKnora/actions/runs/47860060008/job/146771422779"
+    },
+    {
+      "workflow": "MCP usage accounting",
+      "name": "Personal MCP authenticated concurrency and SSE isolation",
+      "conclusion": "SUCCESS",
+      "url": "https://github.com/suoak/WeKnora/actions/runs/47860060027/job/146771422215"
+    },
+    {
+      "workflow": "Platform user management",
+      "name": "browser",
+      "conclusion": "SUCCESS",
+      "url": "https://github.com/suoak/WeKnora/actions/runs/47860059827/job/146771421714"
+    },
+    {
+      "workflow": "Portal Final Gate",
+      "name": "Frozen upstream source evidence",
+      "conclusion": "SUCCESS",
+      "url": "https://github.com/suoak/WeKnora/actions/runs/47860059839/job/146771608590"
+    },
+    {
+      "workflow": "DocReader",
+      "name": "Docker image (odl-hybrid, no push)",
+      "conclusion": "SUCCESS",
+      "url": "https://github.com/suoak/WeKnora/actions/runs/47860060154/job/146773144795"
+    },
+    {
+      "workflow": "Datasource Sync Execution Gate",
+      "name": "Complete resilience race (${{ matrix.repetition }})",
+      "conclusion": "SKIPPED",
+      "url": "https://github.com/suoak/WeKnora/actions/runs/47860060044/job/146771427073"
+    },
+    {
+      "workflow": "Knowledge experience and unified search",
+      "name": "content-clock-postgres",
+      "conclusion": "SUCCESS",
+      "url": "https://github.com/suoak/WeKnora/actions/runs/47860060008/job/146771423493"
+    },
+    {
+      "workflow": "Portal Final Gate",
+      "name": "Portal contracts, RBAC, race, and branding",
+      "conclusion": "SUCCESS",
+      "url": "https://github.com/suoak/WeKnora/actions/runs/47860059839/job/146771608091"
+    },
+    {
+      "workflow": "Portal Final Gate",
+      "name": "PostgreSQL fresh and existing KnowHub upgrade governance",
+      "conclusion": "SUCCESS",
+      "url": "https://github.com/suoak/WeKnora/actions/runs/47860059839/job/146771608743"
+    },
+    {
+      "workflow": "Portal Final Gate",
+      "name": "M1 Linux backend and MCP compatibility",
+      "conclusion": "SUCCESS",
+      "url": "https://github.com/suoak/WeKnora/actions/runs/47860059839/job/146773347040"
+    }
+  ],
+  "cloud_runs": [
+    {
+      "workflow": "knowledge-folder-images.yml",
+      "phase": "ACCEPTED",
+      "url": "https://github.com/suoak/WeKnora/actions/runs/47920073251",
+      "conclusion": "success",
+      "databaseId": 47920073251,
+      "headSha": "c500ad9af0cf006d576e8da17db84421f997a191",
+      "status": "completed"
+    },
+    {
+      "workflow": "feishu-docreader-isolated.yml",
+      "phase": "ACCEPTED",
+      "url": "https://github.com/suoak/WeKnora/actions/runs/47920084693",
+      "conclusion": "success",
+      "databaseId": 47920084693,
+      "headSha": "c500ad9af0cf006d576e8da17db84421f997a191",
+      "status": "completed"
+    },
+    {
+      "workflow": "frozen-mcp-release-material.yml",
+      "phase": "ACCEPTED",
+      "url": "https://github.com/suoak/WeKnora/actions/runs/47920096100",
+      "conclusion": "success",
+      "databaseId": 47920096100,
+      "headSha": "c500ad9af0cf006d576e8da17db84421f997a191",
+      "status": "completed"
+    }
+  ],
+  "images": [
+    {
+      "component": "app",
+      "source_sha": "c500ad9af0cf006d576e8da17db84421f997a191",
+      "archive_sha256": "119dee23c35a3489521d1e89602e77aeecfe000a66f30a7302278a2a66663130",
+      "archive_bytes": 665738035,
+      "recipe_sha256": "ef9d1f5fe275edecd2bef3f9172b77a8a05b72f9f98e89afaa251ea02793637a",
+      "image_id": "sha256:e4b64df3842e5eb0317bd36fb473a483763c2fbb5d7adcd81f4c52441fd606b2",
+      "qualification": "INDEPENDENT_ARCHIVE_CONFIG_LAYER_AND_PAYLOAD_VERIFICATION",
+      "test_deployment": "NOT_RUN",
+      "live_acceptance": "NOT_RUN",
+      "production": "NOT_RUN",
+      "rootfs_layer_diff_ids_verified": 15,
+      "binary_sha256": "f1c13c7ab4161424ced5ea19ce7f51b7347d207fd816ee1565309e1be4262b03",
+      "go_version": "1.26.8",
+      "anydoc": true,
+      "actual_binary_full_commit": "c500ad9af0cf006d576e8da17db84421f997a191",
+      "migrations_verified": 459
+    },
+    {
+      "component": "frontend",
+      "source_sha": "c500ad9af0cf006d576e8da17db84421f997a191",
+      "archive_sha256": "43c0e6b0ac0299449b94d2fcf025c8f94c4d714f0f80a0ea034d79ff39834960",
+      "archive_bytes": 35906143,
+      "recipe_sha256": "bd3cad2608c8c870fe9b80584ce82615e1fd726cc968d96225c76ae8f4c3b22e",
+      "image_id": "sha256:97f11b3ae86f8b91ab1c02f40ddd3ca590aa792f660b5b27823edcd099182767",
+      "qualification": "INDEPENDENT_ARCHIVE_CONFIG_LAYER_AND_PAYLOAD_VERIFICATION",
+      "test_deployment": "NOT_RUN",
+      "live_acceptance": "NOT_RUN",
+      "production": "NOT_RUN",
+      "rootfs_layer_diff_ids_verified": 14,
+      "actual_embedded_revision": "c500ad9",
+      "source_locators_ui_present": true
+    },
+    {
+      "component": "docreader",
+      "source_sha": "c500ad9af0cf006d576e8da17db84421f997a191",
+      "archive_sha256": "f7e241836cb45869552d8f6aa061c1703a26d5cb8765109f43c5e64ccbc20b31",
+      "archive_bytes": 1694007120,
+      "recipe_sha256": "5aa2d34d9701f005a4f5b6c8ebd842ffbf254649e3554c90939847b6fd2add49",
+      "image_id": "sha256:896cbdfe8aac122451042cae9bb6f2fed71d554ec0473cbe21f5b9c9907dfebb",
+      "qualification": "INDEPENDENT_ARCHIVE_CONFIG_LAYER_AND_PAYLOAD_VERIFICATION",
+      "test_deployment": "NOT_RUN",
+      "live_acceptance": "NOT_RUN",
+      "production": "NOT_RUN",
+      "rootfs_layer_diff_ids_verified": 18,
+      "installed_python_package_versions": {
+        "grpcio-1.80.0.dist-info": {
+          "Name": "grpcio",
+          "Version": "1.80.0"
+        },
+        "grpcio_tools-1.80.0.dist-info": {
+          "Name": "grpcio-tools",
+          "Version": "1.80.0"
+        },
+        "openpyxl-3.1.5.dist-info": {
+          "Name": "openpyxl",
+          "Version": "3.1.5"
+        },
+        "pandas-2.3.3.dist-info": {
+          "Name": "pandas",
+          "Version": "2.3.3"
+        },
+        "playwright-1.55.0.dist-info": {
+          "Name": "playwright",
+          "Version": "1.55.0"
+        },
+        "protobuf-6.33.6.dist-info": {
+          "Name": "protobuf",
+          "Version": "6.33.6"
+        }
+      },
+      "runtime_source_files_checked_against_git": 59,
+      "excel_parser_sha256_verified": "1b53bac8cbabd95d8cd46634b897221b245bbddb3addcbdea2eec05df0d75e27"
+    },
+    {
+      "component": "mcp",
+      "status": "PASS_CONFIG_LAYERS_AND_EXACT_SOURCE_FILES",
+      "source": "c500ad9af0cf006d576e8da17db84421f997a191",
+      "image_id": "sha256:2e5788ac01d1b1046eeb8cad5176c725b3837bbd5fc30f9a6b4b38b8e72b40fd",
+      "size": 182514363,
+      "tags": [
+        "knowhub-frozen-release/mcp:c500ad9af"
+      ],
+      "layers": [
+        "sha256:54ae9782e24f4abba5eebc5cc388f983b590abb011b69f20e0e592240bb7a698",
+        "sha256:87580868fddd35ea220200fd8291dc6fad807c2e7d6c40fa57a40b8baf227210",
+        "sha256:091c101662453e73d920ee66262c81c9d836f405b278a5d8d310490f89bd9244",
+        "sha256:7d3798b9daa6a3964ae34738ee9b899d0c086fcb4f6538efd2a874187ae33423",
+        "sha256:7a66e4755e0abb81a667c01c03e2844bde83a245148daeee71df5bbe93144eac",
+        "sha256:d16953726ad668a212ba8a37cc845190312662e88981f68b96f920536fc66fee",
+        "sha256:7a5e617f4e539dda60bcfd70d292f706ba32bac55a326a0cfea5c411cb2ec71a",
+        "sha256:1df091268e3777e51918fe91e92c3d29c57af03c3d963bb446f4be764a1a7770",
+        "sha256:8f8e3228cca9778437db0f414e8d3201b3591986f55a2315fccef5dbf1306c71"
+      ],
+      "checked_sources": [
+        {
+          "path": "mcp-server/weknora_mcp_server.py",
+          "sha256": "ed43ec9ce1297f12f3b808af700ee16759f34e1f3a26f89cb24fac895cdcc87b"
+        },
+        {
+          "path": "mcp-server/usage_outbox.py",
+          "sha256": "e0ef8e690073b1f111b09d193f3bfbb678f2e5227f9757477b0851a383ffca32"
+        },
+        {
+          "path": "mcp-server/upload_paths.py",
+          "sha256": "544fdae797dde5f3b2d524654b90bc1260c4bc4efa9135b14de253754b57c905"
+        },
+        {
+          "path": "mcp-server/main.py",
+          "sha256": "e47b6ac904859b6a1ed30edec5d2d97505e6489a2e4ecdce82af6c9bfa4abe01"
+        },
+        {
+          "path": "mcp-server/run_server.py",
+          "sha256": "4d4504dfa6c749e48734a53e802119f6f28b3b6c9083254263dcfceff9285904"
+        },
+        {
+          "path": "mcp-server/pyproject.toml",
+          "sha256": "bc036d61da7d531bb1ac21245ced7de235793c960ade4f1b2eadb82fc46c93a0"
+        },
+        {
+          "path": "mcp-server/requirements.txt",
+          "sha256": "af4e5b3aa5536fbfe0ec5d02778d380c928a10b3bf8fff09dd5bd353f34751a2"
+        }
+      ],
+      "cloud_tests": "PASS",
+      "production": "NOT_RUN",
+      "archive_sha256": "d2ec47efb0baf15ba8ac0f070a52429709c21166ddd8f80d67ff9affc2fbcd1a",
+      "archive_bytes": 72986951,
+      "rootfs_layer_diff_ids_verified": 9
+    }
+  ],
+  "artifact_downloads": [
+    {
+      "id": 16105935199,
+      "name": "knowledge-folder-release-frontend-c500ad9af0cf006d576e8da17db84421f997a191",
+      "run": 47920073251,
+      "source": "c500ad9af0cf006d576e8da17db84421f997a191",
+      "zip_sha256": "1fe0934e36bbf52271e7be7a255508e4e8dbb6129a88883401fbb5b4f9b6688b",
+      "zip_path": "E:\\AIData\\Codex\\knowhub-gbk-business-20261207\\unified-c500ad9af\\knowledge-folder-release-frontend-c500ad9af0cf006d576e8da17db84421f997a191.zip",
+      "extraction_path": "E:\\AIData\\Codex\\knowhub-gbk-business-20261207\\unified-c500ad9af\\knowledge-folder-release-frontend-c500ad9af0cf006d576e8da17db84421f997a191",
+      "bytes": 35912136
+    },
+    {
+      "id": 16104407866,
+      "name": "frozen-mcp-release-c500ad9af0cf006d576e8da17db84421f997a191",
+      "run": 47920096100,
+      "source": "c500ad9af0cf006d576e8da17db84421f997a191",
+      "zip_sha256": "283bdd86f19b8e57e92d94fe15c04285e086b502e4f3696287022a8ad9b99b24",
+      "zip_path": "E:\\AIData\\Codex\\knowhub-gbk-business-20261207\\unified-c500ad9af\\frozen-mcp-release-c500ad9af0cf006d576e8da17db84421f997a191.zip",
+      "extraction_path": "E:\\AIData\\Codex\\knowhub-gbk-business-20261207\\unified-c500ad9af\\frozen-mcp-release-c500ad9af0cf006d576e8da17db84421f997a191",
+      "bytes": 73005279
+    },
+    {
+      "id": 16105247456,
+      "name": "feishu-structured-docreader-c500ad9af0cf006d576e8da17db84421f997a191",
+      "run": 47920084693,
+      "source": "c500ad9af0cf006d576e8da17db84421f997a191",
+      "zip_sha256": "ef3c421c7a8f022474a0a06d018289722ef6dc403901c5517e04e484f8d4e710",
+      "zip_path": "E:\\AIData\\Codex\\knowhub-gbk-business-20261207\\unified-c500ad9af\\feishu-structured-docreader-c500ad9af0cf006d576e8da17db84421f997a191.zip",
+      "extraction_path": "E:\\AIData\\Codex\\knowhub-gbk-business-20261207\\unified-c500ad9af\\feishu-structured-docreader-c500ad9af0cf006d576e8da17db84421f997a191",
+      "bytes": 1694017092
+    },
+    {
+      "id": 16104178602,
+      "name": "knowledge-folder-release-app-c500ad9af0cf006d576e8da17db84421f997a191",
+      "run": 47920073251,
+      "source": "c500ad9af0cf006d576e8da17db84421f997a191",
+      "zip_sha256": "b2bc8fff446f1f4811cf194cb35b1488b8f5de2b9f5f067a5fc813627f91cd69",
+      "zip_path": "E:\\AIData\\Codex\\knowhub-gbk-business-20261207\\unified-c500ad9af\\knowledge-folder-release-app-c500ad9af0cf006d576e8da17db84421f997a191.zip",
+      "extraction_path": "E:\\AIData\\Codex\\knowhub-gbk-business-20261207\\unified-c500ad9af\\knowledge-folder-release-app-c500ad9af0cf006d576e8da17db84421f997a191",
+      "bytes": 665744034
+    }
+  ],
+  "retained_csv_originals": {
+    "utc": "2026-12-07T16:18:29.517059+00:00",
+    "production_source": "019b117a7a91e8fa9c841be3f7c55c57de7f842e",
+    "read_only": true,
+    "cases": [
+      {
+        "case": "csv-utf8",
+        "original_bytes": 75,
+        "original_sha256": "e05f50442ec901b2a0ccb4e7ab16990a7371ad3cef6ccdd07e674085273b5682",
+        "download_matches_previous_fixture": true,
+        "prior_parse_status": "completed",
+        "prior_file_hash_bound": true
+      },
+      {
+        "case": "csv-gbk",
+        "original_bytes": 64,
+        "original_sha256": "8071dfe12560b582f1eb2c9202af59e51f2fed72c5d4d5bcf21ab38ba84bb5db",
+        "download_matches_previous_fixture": true,
+        "prior_parse_status": "completed",
+        "prior_file_hash_bound": true
+      }
+    ]
+  },
+  "resource_samples": [
+    {
+      "utc": "2026-12-07T21:12:17.686073+00:00",
+      "io_full_avg10": 38.0,
+      "load1": 1.54,
+      "available_memory": 21883129856,
+      "swap_total": 8589930496,
+      "swap_free": 8483749888,
+      "available_disk": 255864098816,
+      "admission": {
+        "stage": [
+          "host IO or memory stall pressure is high"
+        ],
+        "start": [
+          "host IO or memory stall pressure is high"
+        ]
+      },
+      "disk_busy_percent": [
+        97.45,
+        96.72
+      ],
+      "mysql_active": true,
+      "mysql_port_listening": true,
+      "container_count": 8
+    },
+    {
+      "utc": "2026-12-07T21:15:26.059958+00:00",
+      "io_full_avg10": 44.85,
+      "load1": 1.23,
+      "available_memory": 21854818304,
+      "swap_total": 8589930496,
+      "swap_free": 8479293440,
+      "available_disk": 255863078912,
+      "admission": {
+        "stage": [
+          "host IO or memory stall pressure is high"
+        ],
+        "start": [
+          "host IO or memory stall pressure is high"
+        ]
+      },
+      "disk_busy_percent": [
+        98.03,
+        97.88
+      ],
+      "mysql_active": true,
+      "mysql_port_listening": true,
+      "container_count": 8
+    },
+    {
+      "utc": "2026-12-07T21:17:26.227761+00:00",
+      "io_full_avg10": 50.79,
+      "load1": 1.61,
+      "available_memory": 21862920192,
+      "swap_total": 8589930496,
+      "swap_free": 8477720576,
+      "available_disk": 255862788096,
+      "admission": {
+        "stage": [
+          "host IO or memory stall pressure is high"
+        ],
+        "start": [
+          "host IO or memory stall pressure is high"
+        ]
+      },
+      "disk_busy_percent": [
+        99.94,
+        98.6
+      ],
+      "mysql_active": true,
+      "mysql_port_listening": true,
+      "container_count": 8
+    },
+    {
+      "utc": "2026-12-07T21:20:02.109686+00:00",
+      "io_full_avg10": 73.77,
+      "load1": 1.26,
+      "available_memory": 21864751104,
+      "swap_total": 8589930496,
+      "swap_free": 8477458432,
+      "available_disk": 255862390784,
+      "admission": {
+        "stage": [
+          "host IO or memory stall pressure is high"
+        ],
+        "start": [
+          "host IO or memory stall pressure is high"
+        ]
+      },
+      "disk_busy_percent": [
+        98.52,
+        99.16
+      ],
+      "mysql_active": true,
+      "mysql_port_listening": true,
+      "container_count": 8
+    },
+    {
+      "utc": "2026-12-07T21:26:11.379160+00:00",
+      "io_full_avg10": 65.73,
+      "load1": 1.11,
+      "available_memory": 21882834944,
+      "swap_total": 8589930496,
+      "swap_free": 8476934144,
+      "available_disk": 255857324032,
+      "admission": {
+        "stage": [
+          "host IO or memory stall pressure is high"
+        ],
+        "start": [
+          "host IO or memory stall pressure is high"
+        ]
+      },
+      "disk_busy_percent": [
+        98.38,
+        97.56
+      ],
+      "mysql_active": true,
+      "mysql_port_listening": true,
+      "container_count": 8
+    }
+  ],
+  "io_attribution": {
+    "status": "NO_EXISTING_NONINTERACTIVE_SUDO_OR_PROBE_FAILED",
+    "exit_code": 1,
+    "attribution": "UNKNOWN",
+    "no_permission_request": true,
+    "no_fallback_or_service_changes": true,
+    "utc": "2026-12-07T21:21:50.952756+00:00"
+  },
+  "completed_candidate_runtime_acceptance": [],
+  "candidate_runtime_steps_not_executed": [
+    "artifact transfer/staging or docker load on either server",
+    "queue pause/drain/resume",
+    "service replacement or restart",
+    "retained CSV fixture reparse",
+    "new extended or malformed CSV upload",
+    "candidate API chunks/PostgreSQL/MCP/Codex/web original-preview acceptance",
+    "production backup/config/rollback admission and candidate cutover"
+  ],
+  "production_actual_sha": "019b117a7a91e8fa9c841be3f7c55c57de7f842e",
+  "production_runtime_evidence": "closeout-production-runtime-20261207T212121Z.json",
+  "schema": {
+    "version": 3061,
+    "dirty": false,
+    "active_queries": 2
+  },
+  "production_service_count": 7,
+  "production_all_running": true,
+  "production_restarts": 0,
+  "production_oom": false,
+  "source_review_counts_unchanged": true,
+  "preserved_unknown_calls": "No evaluation task, source call or physical unknown outcome was replayed or deleted",
+  "resume_directory": "E:\\AIData\\Codex\\knowhub-gbk-business-20261207",
+  "unified_tools_directory": "E:\\AIData\\Codex\\knowhub-gbk-business-20261207\\unified-c500ad9af",
+  "continuation": "Inspect journals; run existing readmission once. Only when admission recovers, verify source/backup/config/rollback gates, stage/load already-qualified artifacts once, replace the existing test services after owned-token queue fence and natural drain, then run csv-runtime-acceptance.py and csv-postgres-proof.py with actual browser/Codex checks before assessing production release. No merge, cloud rebuild or local artifact redownload is needed.",
+  "prepared_script_sha256": {
+    "csv-runtime-acceptance.py": "695bf94d877635864c4ef83e4546226bf082e50f2c9406d92dfa70c8125f545e",
+    "csv-postgres-proof.py": "8b0d1ec38d240bbaef283673dfe26d424c9ba48d7fcba10d51eaeadb470a8f6a",
+    "prepare-unified-tools.py": "07fbb38f6bba02a450bc99ec94ea7438f19d442845af5371291b5215b61b6b6f",
+    "freeze-and-dispatch.py": "6f1a5c38d19b87748f660e38a62dc6102ac7b924bdd6c3f86b3d0c16b05133b0"
+  },
+  "test_runtime_evidence": "closeout-test-runtime-20261207T212652Z.json",
+  "test_services_running": 8
+}

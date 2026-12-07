@@ -1,0 +1,497 @@
+{
+  "status": "MEASURED_BUSINESS_ACCEPTANCE_PROGRESS_WITH_RETAINED_LIMITS",
+  "observation_source": "019b117a7a91e8fa9c841be3f7c55c57de7f842e",
+  "created_utc": "2026-12-07T21:14:38.412393+00:00",
+  "gbk_code": {
+    "pr": 561,
+    "main_source": "c500ad9af0cf006d576e8da17db84421f997a191",
+    "code_gate": "31_SUCCESS_3_SKIPPED_AT_PR_HEAD",
+    "runtime_acceptance": "OWNED_BY_EXISTING_EXECUTION_WORKER_NOT_CLAIMED_BY_THIS_REPORT"
+  },
+  "business300": {
+    "freeze": {
+      "phase": "FROZEN_300_DISTINCT_SOURCE_DERIVED_FACT_LOOKUPS_NOT_BUSINESS_ADJUDICATED",
+      "question_count": 300,
+      "distinct_question_texts": 300,
+      "original_pilot_questions_reused": 9,
+      "non_case_source_definitions": 24,
+      "test_case_fact_questions": 267,
+      "distinct_test_cases_selected": 97,
+      "correlated_questions_per_test_case_disclosed": true,
+      "candidate_test_cases": 97,
+      "candidate_test_case_facts": 291,
+      "source_documents": 7,
+      "passages": 155,
+      "distractors_retained": true,
+      "questions_sha256": "b43424d6f561ff774f68d63c28d2cae69ea13ca17d1009196781bf25a902cb1d",
+      "corpus_sha256": "fbc271cb1453326ebd6ddb881ccf85ade5183b720198d6866dcc9f5ccfa198eb",
+      "review": "SOURCE_VERIFIED_BUSINESS_REVIEW_UNAVAILABLE_USER_CONFIRMED",
+      "question_selection_saw_retrieval_results": false,
+      "generation_model_used_for_questions": false,
+      "historical_user_questions": 0,
+      "answer_accuracy": "NOT_EVALUATED",
+      "original_file_fidelity": "SEPARATE_PARTIAL_ACCEPTANCE",
+      "utc": "2026-12-07T15:38:35.025972+00:00",
+      "version": "v2",
+      "admission_rejected_v1_questions_replaced": 10,
+      "all_corpus_records_preserved": true,
+      "legacy_duplicate_gate_retained": true,
+      "parent_freeze": "business300-freeze.json",
+      "selection_used_retrieval_results": false
+    },
+    "current_source_authority": {
+      "phase": "PASS_ALL_SEVEN_AUTHORIZED_SOURCES_AND_155_CHUNK_HASHES",
+      "source": "019b117a7a91e8fa9c841be3f7c55c57de7f842e",
+      "documents": [
+        {
+          "source_identity_sha256": "b54188541ab4ff5989a788ecdfb9ba3a61f525938926b19987c4c46b1d0d3a9b",
+          "chunks": 4,
+          "authorized_before_and_after": true,
+          "all_chunk_content_hashes_equal": true
+        },
+        {
+          "source_identity_sha256": "68d6768600c64a25050fa29cec0e872d2de361d57dee85c667caa6089a1e64c3",
+          "chunks": 4,
+          "authorized_before_and_after": true,
+          "all_chunk_content_hashes_equal": true
+        },
+        {
+          "source_identity_sha256": "f70ed53c540e7af4ddb711feb12654f56e9023008b02cdf6ebd54f1caf2e9ee7",
+          "chunks": 6,
+          "authorized_before_and_after": true,
+          "all_chunk_content_hashes_equal": true
+        },
+        {
+          "source_identity_sha256": "560a226117b680702768fdf01ee15a41ed3d1bf17f784f72e8801d3ef5fc302d",
+          "chunks": 6,
+          "authorized_before_and_after": true,
+          "all_chunk_content_hashes_equal": true
+        },
+        {
+          "source_identity_sha256": "da910884eb539088c610ddf22885a686fd28947bfc7cb48ea537a91a7ebf9c2a",
+          "chunks": 5,
+          "authorized_before_and_after": true,
+          "all_chunk_content_hashes_equal": true
+        },
+        {
+          "source_identity_sha256": "73e8637a434df7ed16796dc4ed422cf46e90503479975dd09ca5f2e08139f55c",
+          "chunks": 20,
+          "authorized_before_and_after": true,
+          "all_chunk_content_hashes_equal": true
+        },
+        {
+          "source_identity_sha256": "2d4ecb10c10f01272c59fff90bf552a4fd536f3f3c6d9189e258fd82765839d2",
+          "chunks": 110,
+          "authorized_before_and_after": true,
+          "all_chunk_content_hashes_equal": true
+        }
+      ],
+      "model_calls_requested": 0,
+      "production_mutations": false,
+      "requests": 24
+    },
+    "bm25": {
+      "questions": 300,
+      "mean_recall": 0.9891111111111112,
+      "mean_precision": 0.20733333333333334,
+      "mrr": 0.9080555555555555,
+      "complete_evidence_questions": 294,
+      "latency_median_ms": 124.0,
+      "latency_p95_ms": 160,
+      "indexed_passage_identities_verified": 155,
+      "ranked_stored_chunk_bindings_verified": 1500,
+      "generation_executed": false,
+      "strata": {
+        "original_pilot": {
+          "questions": 9,
+          "mean_recall": 0.8592592592592593,
+          "mean_precision": 0.35555555555555557,
+          "mrr": 0.9444444444444444,
+          "complete_evidence_questions": 7,
+          "latency_median_ms": 223,
+          "latency_p95_ms": 337
+        },
+        "source_definition": {
+          "questions": 24,
+          "mean_recall": 0.9166666666666666,
+          "mean_precision": 0.23333333333333334,
+          "mrr": 0.7673611111111112,
+          "complete_evidence_questions": 20,
+          "latency_median_ms": 118.0,
+          "latency_p95_ms": 131
+        },
+        "test_case_fact": {
+          "questions": 267,
+          "mean_recall": 1.0,
+          "mean_precision": 0.2,
+          "mrr": 0.9194756554307116,
+          "complete_evidence_questions": 267,
+          "latency_median_ms": 125,
+          "latency_p95_ms": 141
+        }
+      },
+      "group_balanced": {
+        "groups": 130,
+        "mean_recall": 0.9748717948717949,
+        "mrr": 0.8967948717948718
+      }
+    },
+    "hybrid_and_rerank_disjoint_queries": {
+      "source": "019b117a7a91e8fa9c841be3f7c55c57de7f842e",
+      "phase": "DISJOINT_QUERY_COVERAGE_NO_UNKNOWN_REPLAYS",
+      "total_frozen_questions": 300,
+      "modes": {
+        "hybrid": {
+          "completed": 298,
+          "unknown_preserved": [
+            22,
+            23
+          ],
+          "not_started": 0,
+          "all_300_passed": false,
+          "mean_recall_completed_only": 0.9700223713646532,
+          "mean_precision_completed_only": 0.20335570469798658,
+          "mrr_completed_only": 0.8403803131991051,
+          "complete_evidence_completed_only": 287,
+          "unknown_and_unstarted_not_counted_as_success": true,
+          "verified_ranked_bindings": 1490
+        },
+        "rerank": {
+          "completed": 298,
+          "unknown_preserved": [
+            33,
+            34
+          ],
+          "not_started": 0,
+          "all_300_passed": false,
+          "mean_recall_completed_only": 0.9700223713646532,
+          "mean_precision_completed_only": 0.2075503355704698,
+          "mrr_completed_only": 0.9672818791946308,
+          "complete_evidence_completed_only": 287,
+          "unknown_and_unstarted_not_counted_as_success": true,
+          "verified_ranked_bindings": 1475
+        }
+      },
+      "answer_accuracy": "NOT_EVALUATED",
+      "business_review": "UNAVAILABLE_USER_CONFIRMED",
+      "same_corpus_reindexed_for_disjoint_runs": true,
+      "software_improvement_claimed": false
+    },
+    "prior_admission_refusal": {
+      "phase": "KNOWN_PREFLIGHT_AMBIGUOUS_LEGACY_STANDARD_EVIDENCE",
+      "duplicate_corpus_texts": 3,
+      "affected_question_indices": [
+        10,
+        15,
+        19,
+        23,
+        27,
+        31,
+        34,
+        36,
+        38,
+        40
+      ],
+      "count": 10,
+      "corpus_records_removed": 0,
+      "physical_calls_replayed": false
+    },
+    "v1_record_retained": true,
+    "all_155_passages_retained": true,
+    "unknown_invocations_replayed": false,
+    "question_selection_uses_retrieval_results": false,
+    "production_mutations": false,
+    "answer_accuracy": "NOT_EVALUATED",
+    "citation_accuracy": "NOT_EVALUATED",
+    "business_review": "UNAVAILABLE_USER_CONFIRMED",
+    "rag": "NOT_RUN_RETAINED_CHAT_PRIVATE_ENDPOINT_REFUSED_BY_NORMAL_SSRF_POLICY"
+  },
+  "original_attachments": {
+    "authorized_downloads": {
+      "production_mutations": false,
+      "model_calls_requested": 0,
+      "files": [
+        {
+          "format": "docx",
+          "http": 200,
+          "original_bytes": 23566371,
+          "original_sha256": "87625e5db658264b97e46387cc5f499d6fb6aff77a7c80bf9a9e7113d0735bbd",
+          "phase": "AUTHORIZED_ORIGINAL_RETAINED_ENCRYPTED"
+        },
+        {
+          "format": "pdf",
+          "http": 200,
+          "original_bytes": 2453711,
+          "original_sha256": "b9692cdc71c377cc0cdb7ee68212e6841d5db7a375c43c8ba1cd96bb3146bbcb",
+          "phase": "AUTHORIZED_ORIGINAL_RETAINED_ENCRYPTED"
+        }
+      ]
+    },
+    "independent_source_oracles": {
+      "phase": "INDEPENDENT_ORIGINAL_ORACLES_PREPARED",
+      "files": [
+        {
+          "format": "docx",
+          "original_sha256": "87625e5db658264b97e46387cc5f499d6fb6aff77a7c80bf9a9e7113d0735bbd",
+          "structure": {
+            "paragraphs": 385,
+            "tables": 30,
+            "tables_containing_nested_tables": 2,
+            "embedded_images": 85,
+            "headings": 51
+          },
+          "source_text_samples": 12,
+          "oracle": "INDEPENDENT_XML_OR_PYPDF_SOURCE_EXTRACTION",
+          "source_identity_bound": true
+        },
+        {
+          "format": "pdf",
+          "original_sha256": "b9692cdc71c377cc0cdb7ee68212e6841d5db7a375c43c8ba1cd96bb3146bbcb",
+          "structure": {
+            "pages": 24,
+            "pages_with_native_text": 24,
+            "pages_without_native_text": 0
+          },
+          "source_text_samples": 12,
+          "oracle": "INDEPENDENT_XML_OR_PYPDF_SOURCE_EXTRACTION",
+          "source_identity_bound": true
+        }
+      ]
+    },
+    "parsed_text_and_structure": {
+      "source": "019b117a7a91e8fa9c841be3f7c55c57de7f842e",
+      "files": [
+        {
+          "format": "docx",
+          "source_sha256": "87625e5db658264b97e46387cc5f499d6fb6aff77a7c80bf9a9e7113d0735bbd",
+          "chunks": 25,
+          "locators": 160,
+          "source_hash_bound_locators": 160,
+          "locator_kinds": {
+            "docx": 160
+          },
+          "source_paragraphs_ge8": 184,
+          "paragraph_texts_retained": 176,
+          "source_nonempty_table_cells": 43,
+          "table_cell_contiguous_texts_retained": 24,
+          "table_cells_all_paragraphs_present": 39,
+          "nested_table_cell_texts": 2,
+          "nested_cell_contiguous_texts_retained": 0,
+          "nested_cells_all_paragraphs_present": 1,
+          "nested_structure_identity": "NOT_GRADED",
+          "image_semantics": "NOT_GRADED",
+          "status": "PARTIAL_TEXT_AND_LOCATOR_OBSERVATION_NOT_FULL_FORMAT_FIDELITY"
+        },
+        {
+          "format": "pdf",
+          "source_sha256": "b9692cdc71c377cc0cdb7ee68212e6841d5db7a375c43c8ba1cd96bb3146bbcb",
+          "chunks": 46,
+          "locators": 300,
+          "source_hash_bound_locators": 300,
+          "locator_kinds": {
+            "pdf": 300
+          },
+          "pages": 24,
+          "pages_with_any_retained_text": 23,
+          "source_lines": 314,
+          "retained_lines": 313,
+          "per_page_counts": [
+            {
+              "page": 1,
+              "lines": 2,
+              "retained_lines": 2
+            },
+            {
+              "page": 2,
+              "lines": 11,
+              "retained_lines": 11
+            },
+            {
+              "page": 3,
+              "lines": 20,
+              "retained_lines": 20
+            },
+            {
+              "page": 4,
+              "lines": 20,
+              "retained_lines": 20
+            },
+            {
+              "page": 5,
+              "lines": 28,
+              "retained_lines": 28
+            },
+            {
+              "page": 6,
+              "lines": 22,
+              "retained_lines": 22
+            },
+            {
+              "page": 7,
+              "lines": 17,
+              "retained_lines": 17
+            },
+            {
+              "page": 8,
+              "lines": 12,
+              "retained_lines": 12
+            },
+            {
+              "page": 9,
+              "lines": 23,
+              "retained_lines": 23
+            },
+            {
+              "page": 10,
+              "lines": 18,
+              "retained_lines": 18
+            },
+            {
+              "page": 11,
+              "lines": 13,
+              "retained_lines": 13
+            },
+            {
+              "page": 12,
+              "lines": 8,
+              "retained_lines": 8
+            },
+            {
+              "page": 13,
+              "lines": 24,
+              "retained_lines": 24
+            },
+            {
+              "page": 14,
+              "lines": 4,
+              "retained_lines": 4
+            },
+            {
+              "page": 15,
+              "lines": 12,
+              "retained_lines": 12
+            },
+            {
+              "page": 16,
+              "lines": 14,
+              "retained_lines": 13
+            },
+            {
+              "page": 17,
+              "lines": 15,
+              "retained_lines": 15
+            },
+            {
+              "page": 18,
+              "lines": 18,
+              "retained_lines": 18
+            },
+            {
+              "page": 19,
+              "lines": 21,
+              "retained_lines": 21
+            },
+            {
+              "page": 20,
+              "lines": 5,
+              "retained_lines": 5
+            },
+            {
+              "page": 21,
+              "lines": 0,
+              "retained_lines": 0
+            },
+            {
+              "page": 22,
+              "lines": 1,
+              "retained_lines": 1
+            },
+            {
+              "page": 23,
+              "lines": 4,
+              "retained_lines": 4
+            },
+            {
+              "page": 24,
+              "lines": 2,
+              "retained_lines": 2
+            }
+          ],
+          "scan_ocr": "NOT_APPLICABLE_NATIVE_TEXT_SOURCE",
+          "cross_page_table_semantics": "NOT_GRADED",
+          "status": "PARTIAL_TEXT_AND_LOCATOR_OBSERVATION_NOT_FULL_FORMAT_FIDELITY"
+        }
+      ],
+      "production_mutations": false
+    },
+    "postgres": {
+      "docx": {
+        "status": "PASS_ACTUAL_POSTGRES_LOCATORS_EQUAL_API",
+        "persisted_chunks": 30,
+        "api_chunks": 25,
+        "additional_persisted_chunks": 5,
+        "api_ids_missing_in_db": 0,
+        "shared_locator_hash_mismatches": 0,
+        "all_persisted_chunks_have_locators": true,
+        "read_only": true,
+        "source": "019b117a7a91e8fa9c841be3f7c55c57de7f842e"
+      },
+      "pdf": {
+        "status": "PASS_ACTUAL_POSTGRES_LOCATORS_EQUAL_API",
+        "persisted_chunks": 56,
+        "api_chunks": 46,
+        "additional_persisted_chunks": 10,
+        "api_ids_missing_in_db": 0,
+        "shared_locator_hash_mismatches": 0,
+        "all_persisted_chunks_have_locators": true,
+        "read_only": true,
+        "source": "019b117a7a91e8fa9c841be3f7c55c57de7f842e"
+      }
+    },
+    "mcp": {
+      "source": "019b117a7a91e8fa9c841be3f7c55c57de7f842e",
+      "files": [
+        {
+          "format": "docx",
+          "phase": "PASS_ACTUAL_MCP_IDENTITIES_AND_HASH_BOUND_SOURCE_COORDINATES",
+          "api_chunks": 25,
+          "mcp_chunks": 25,
+          "source_sample_checks_passed": 12,
+          "source_sample_checks_total": 12,
+          "safe_link_free_projection_changes_canonical_text": true,
+          "locators_projected_with_explicit_partial": 0,
+          "full_canonical_text_or_quote_equality_claimed": false,
+          "source_file_hash_bound": true,
+          "read_requests": 4,
+          "raw_business_text_output": false
+        },
+        {
+          "format": "pdf",
+          "phase": "PASS_ACTUAL_MCP_IDENTITIES_AND_HASH_BOUND_SOURCE_COORDINATES",
+          "api_chunks": 46,
+          "mcp_chunks": 46,
+          "source_sample_checks_passed": 11,
+          "source_sample_checks_total": 12,
+          "safe_link_free_projection_changes_canonical_text": true,
+          "locators_projected_with_explicit_partial": 2,
+          "full_canonical_text_or_quote_equality_claimed": false,
+          "source_file_hash_bound": true,
+          "read_requests": 6,
+          "raw_business_text_output": false
+        }
+      ],
+      "model_calls_requested": 0,
+      "utc": "2026-12-07T16:04:14.341133+00:00"
+    }
+  },
+  "limits": [
+    "The 300 source-derived fact questions are not 300 independent historical user needs. 267 queries cover different fields of 97 test cases; grouping is disclosed.",
+    "Hybrid and Rerank completed-only scores exclude two preserved unknown questions each. Neither has a 300/300 successful execution claim.",
+    "Disjoint runs recreate the same immutable isolated corpus; this is not same-live-index software A/B attribution.",
+    "Source IDs, canonical stored-body digests and full authorized corpus are verified. Retrieved text hits alone are not answer/citation correctness.",
+    "DOCX retains unmatched paragraph and table-cell observations. Nested table structure and image semantics remain PARTIAL.",
+    "PDF native-text line matching is 313/314 for eligible lines; page 21 has no eligible line at the >=10 normalized-character threshold. This does not mean that page has no native text.",
+    "MCP deliberately projects links and images. PDF two locator quotes are projected and marked partial; canonical quote equality is not claimed.",
+    "Production remains the previous accepted release until the exclusive release worker supplies new runtime and deployment evidence."
+  ]
+}

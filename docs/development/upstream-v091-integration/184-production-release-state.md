@@ -1,5 +1,15 @@
 # Production release state
 
+## 2026-12-08 GBK patch: main merged, runtime blocked by test-host IO
+
+Production still runs **`019b117a7a91e8fa9c841be3f7c55c57de7f842e`** across APP, Frontend, DocReader and MCP. A fresh [21:21 UTC read-only observation](evidence/closeout-production-runtime-20261207T212121Z.json) confirms Schema **3061 clean**, all seven services running and zero restarts/OOM. This checkpoint does not deploy new GBK support or supersede the accepted production baseline below.
+
+GBK defect PR #561 merged after its exact head `f3a797e4` finished **31 SUCCESS / 3 SKIPPED** checks. The patch candidate is frozen at main **`c500ad9af0cf006d576e8da17db84421f997a191`**; its Git tree equals the tested head. The three single-dispatch cloud workflows build all four components from this source. Independent archive/config/layer/compiled-payload evidence and the complete unfinished-step list are retained in the [GBK patch state](evidence/gbk-patch-c500ad9af-state.json).
+
+Actual candidate CSV acceptance and release are **BLOCKED_RESOURCE_ADMISSION**: repeated existing test-host checks failed on IO PSI, most recently full avg10 **65.73** at 21:26 UTC, after an observed peak above 70. The existing eight-container test environment remains intact. No candidate image transfer/load, queue pause, service switch, CSV reparse/upload, migration, restore or production data mutation has started. Prepared scripts and source CI are not runtime passes. Same-original UTF-8/GBK hashes were rechecked read-only; actual parsing, persisted chunk/PostgreSQL, browser original preview, MCP/Codex and malformed-byte runtime checks await admission recovery. [CSV scope and minimal continuation](csv-gbk-fidelity.md) preserve the no-replay and production protection gates.
+
+Separate [300-question and original-file baseline observations](business300-and-originals-progress.md) retain all unknown outcomes and format/answer-quality limits. They were executed on `019b117a7`, not the new GBK candidate. Source-review registration remains **1242 REVIEWED / 0 PENDING** without recounting prior workers.
+
 ## 2026-12-07 final stable cohort
 
 Production now runs **`019b117a7a91e8fa9c841be3f7c55c57de7f842e`** across APP, Frontend, DocReader and MCP. This frozen main ancestor includes the final five-item adaptation PR #555 and necessary invitation viewport repair #558. The earlier `7cd54a976` candidate was superseded only for that three-file frontend correction. APP's actual binary hash and the served frontend bundle match independently verified cloud payloads. Docker's omission of empty/default image metadata is recorded separately from unchanged rootfs layers and effective runtime settings.

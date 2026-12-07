@@ -1,0 +1,122 @@
+{
+  "utc": "2026-12-07T21:26:51.194966+00:00",
+  "read_only": true,
+  "services": [
+    {
+      "name": "/knowhub-feishu-v2-d6e99d894d3a-docreader-1",
+      "id": "8942c1c3f81a3be5f5ce11b7df1f63c7aae5549a3c658986f195a43122774a2c",
+      "image_id": "sha256:5909a3088a665b52ec095e2de5b90bf8e90fd7626f52cfebb311a51caa91c592",
+      "revision": "019b117a7a91e8fa9c841be3f7c55c57de7f842e",
+      "running": true,
+      "health": "healthy",
+      "oom": false,
+      "restarts": 0,
+      "memory_limit": 2147483648,
+      "memory_swap": 2147483648
+    },
+    {
+      "name": "/knowhub-feishu-v2-d6e99d894d3a-worker2-1",
+      "id": "a1a90b2204dc00eccf4d534de18f48ca1cb0dcb08fc3b450d524db04b483b02a",
+      "image_id": "sha256:2fbb183f0a054bb73390984924966ca2eb6850eae67f069a1474cd1e0a567ca3",
+      "revision": "019b117a7a91e8fa9c841be3f7c55c57de7f842e",
+      "running": true,
+      "health": "healthy",
+      "oom": false,
+      "restarts": 0,
+      "memory_limit": 3221225472,
+      "memory_swap": 3221225472
+    },
+    {
+      "name": "/knowhub-feishu-v2-d6e99d894d3a-frontend-1",
+      "id": "2bd1ec82430ec4de829f51c926bf08a404d57ac0d50c32bd85e4bf84bf9daf69",
+      "image_id": "sha256:3bcae4500d97c15448b0c7f01a9948ffeef7788f3f0d4158b316aba0f3316976",
+      "revision": "019b117a7a91e8fa9c841be3f7c55c57de7f842e",
+      "running": true,
+      "health": null,
+      "oom": false,
+      "restarts": 0,
+      "memory_limit": 268435456,
+      "memory_swap": 268435456
+    },
+    {
+      "name": "/knowhub-feishu-v2-d6e99d894d3a-app-1",
+      "id": "c1966f0f8bfc0f9fa60825ce4a30a5ac64c45be78897e3057fd835ce8141c246",
+      "image_id": "sha256:2fbb183f0a054bb73390984924966ca2eb6850eae67f069a1474cd1e0a567ca3",
+      "revision": "019b117a7a91e8fa9c841be3f7c55c57de7f842e",
+      "running": true,
+      "health": "healthy",
+      "oom": false,
+      "restarts": 0,
+      "memory_limit": 3221225472,
+      "memory_swap": 3221225472
+    },
+    {
+      "name": "/knowhub-feishu-v2-d6e99d894d3a-redis-1",
+      "id": "583d837845e6ef4fde8d44618c85d5e41edb6f95a9005946749fe15c174fa7ea",
+      "image_id": "sha256:426f6fb54a1b82a2254bce70e5f4a72d15c14ecd3cc70d799465b956e7a32548",
+      "revision": null,
+      "running": true,
+      "health": null,
+      "oom": false,
+      "restarts": 0,
+      "memory_limit": 536870912,
+      "memory_swap": -1
+    },
+    {
+      "name": "/knowhub-feishu-v2-d6e99d894d3a-entry-1",
+      "id": "c78dc14c4750659cd4b096222676cb03f6ffad07eda9cfc972eea3ad478a66be",
+      "image_id": "sha256:8e69814e4e4675b190e312b03a513f5ca1de396b519af8f96e4472751ed00b51",
+      "revision": "1444b404b2cc71605cac59e29579160056e1fd32",
+      "running": true,
+      "health": null,
+      "oom": false,
+      "restarts": 0,
+      "memory_limit": 134217728,
+      "memory_swap": -1
+    },
+    {
+      "name": "/knowhub-feishu-v2-d6e99d894d3a-entry-preview-1",
+      "id": "911afa0b5e7028ead1bef5a82378358401f738ce516b11c5629a56c1590b28b1",
+      "image_id": "sha256:8e69814e4e4675b190e312b03a513f5ca1de396b519af8f96e4472751ed00b51",
+      "revision": "1444b404b2cc71605cac59e29579160056e1fd32",
+      "running": true,
+      "health": null,
+      "oom": false,
+      "restarts": 0,
+      "memory_limit": 134217728,
+      "memory_swap": -1
+    },
+    {
+      "name": "/knowhub-feishu-v2-d6e99d894d3a-postgres-1",
+      "id": "a28745cef55ed901626c3711b2fdf0a1cdfe56ff6dd0c6dfb1aca9c3d9670028",
+      "image_id": "sha256:d6fb8f50e25ea880d20e3acad6862931f97cb23abf4efa9c6256d2e112ed8de4",
+      "revision": null,
+      "running": true,
+      "health": "healthy",
+      "oom": false,
+      "restarts": 0,
+      "memory_limit": 2147483648,
+      "memory_swap": -1
+    }
+  ],
+  "disk_free": {
+    "/": 274770853888,
+    "/mnt/sata0": 255857225728
+  },
+  "load": [
+    1.05,
+    1.21,
+    1.28
+  ],
+  "cpu_count": 16,
+  "pressure": {
+    "io": "some avg10=53.05 avg60=63.28 avg300=62.34 total=5930320072\nfull avg10=52.86 avg60=63.07 avg300=62.13 total=5908223438\n",
+    "memory": "some avg10=0.00 avg60=0.00 avg300=0.00 total=5459248\nfull avg10=0.00 avg60=0.00 avg300=0.00 total=1548709\n",
+    "cpu": "some avg10=0.00 avg60=0.00 avg300=0.00 total=5756224\n"
+  },
+  "schema": {
+    "version": 3061,
+    "dirty": false,
+    "active_queries": 1
+  }
+}
