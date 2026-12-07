@@ -68,7 +68,10 @@ func New(config Config) (api.Reranker, error) {
 		knowledge.WithRegion(region),
 		knowledge.WithTimeout(30*time.Second),
 		knowledge.WithHTTPClient(config.Client),
-		knowledge.WithMaxRetries(1),
+		// The SDK counts retries after the first request. A lost reply may
+		// already have consumed model capacity; leave retry admission to the
+		// caller instead of repeating a physical call inside the SDK.
+		knowledge.WithMaxRetries(0),
 	)
 	if err != nil {
 		return nil, fmt.Errorf("create Volcengine rerank client: %w", err)
