@@ -44,8 +44,9 @@ func TestUpdateAPIPrincipalSecretIntent(t *testing.T) {
 				if _, ok := body["ClearHMACSecret"]; ok {
 					t.Error("client-only option leaked onto wire")
 				}
-				return &http.Response{StatusCode: http.StatusOK,
-					Body: io.NopCloser(strings.NewReader(`{"success":true,"data":{"mode":"tenant"}}`)),
+				return &http.Response{
+					StatusCode: http.StatusOK,
+					Body:       io.NopCloser(strings.NewReader(`{"success":true,"data":{"mode":"tenant"}}`)),
 				}, nil
 			})
 			c := NewClient("https://example.test", WithTransport(transport))
