@@ -239,7 +239,17 @@ func exactWorkbookPartsForFormat(data []byte, standalone bool) (result map[strin
 	stage = "parts"
 	for _, entry := range z.File {
 		name := strings.ToLower(entry.Name)
-		allowed := name == "[content_types].xml" || name == "_rels/.rels" ||
+		// WPS writes explicit empty directory records. They carry no source
+		// payload; validate their path without treating them as workbook parts.
+		if standalone && entry.FileInfo().IsDir() {
+			if entry.UncompressedSize64 != 0 || strings.ContainsAny(name, "\\:\x00") ||
+				strings.HasPrefix(name, "/") || strings.HasPrefix(name, "../") ||
+				path.Clean(name) != strings.TrimSuffix(name, "/") {
+				return nil, errExactWorkbookUnsupported
+			}
+			continue
+		}
+		allowed := exactPrinterSettingsPart(name) || name == "[content_types].xml" || name == "_rels/.rels" ||
 			name == "docprops/core.xml" || name == "docprops/app.xml" ||
 			name == "xl/workbook.xml" || name == "xl/_rels/workbook.xml.rels" ||
 			name == "xl/sharedstrings.xml" || name == "xl/styles.xml" || name == "xl/metadata.xml" ||
@@ -254,7 +264,7 @@ func exactWorkbookPartsForFormat(data []byte, standalone bool) (result map[strin
 			strings.HasPrefix(name, "xl/media/") && (strings.HasSuffix(name, ".png") ||
 				strings.HasSuffix(name, ".jpeg") || strings.HasSuffix(name, ".jpg"))
 		if standalone {
-			allowed = allowed || name == "xl/calcchain.xml" ||
+			allowed = allowed || standaloneExtensionPart(name) || name == "xl/calcchain.xml" ||
 				path.Dir(name) == "xl/charts" && strings.HasSuffix(name, ".xml") ||
 				path.Dir(name) == "xl/persons" && strings.HasSuffix(name, ".xml") ||
 				path.Dir(name) == "xl/threadedcomments" && strings.HasSuffix(name, ".xml")
@@ -272,6 +282,9 @@ func exactWorkbookPartsForFormat(data []byte, standalone bool) (result map[strin
 		body, readErr := io.ReadAll(io.LimitReader(r, (8<<20)+1))
 		_ = r.Close()
 		if readErr != nil || uint64(len(body)) != entry.UncompressedSize64 {
+			return nil, errExactWorkbookUnsupported
+		}
+		if exactPrinterSettingsPart(name) && !validExactPrinterSettings(body) {
 			return nil, errExactWorkbookUnsupported
 		}
 		parts[name] = body
@@ -351,6 +364,12 @@ func exactWorkbookPartsForFormat(data []byte, standalone bool) (result map[strin
 				base = "."
 			}
 			resolved := strings.ToLower(path.Clean(path.Join(base, strings.TrimPrefix(target, "/"))))
+			if standalone && name == "xl/_rels/workbook.xml.rels" &&
+				standaloneUnusedWorksheetRelation(parts, standaloneWorkbookRelation{
+					ID: a["Id"], Type: a["Type"], Target: target, Mode: a["TargetMode"],
+				}) {
+				continue
+			}
 			if strings.HasPrefix(resolved, "../") || parts[resolved] == nil {
 				return nil, errExactWorkbookUnsupported
 			}

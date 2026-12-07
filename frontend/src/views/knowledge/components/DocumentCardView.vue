@@ -14,6 +14,7 @@ import KnowledgeParseFailureNotice from '@/components/knowledge-parse-failure-no
 import { knowledgeSubmitterName, type KnowledgeSubmitterItem } from '@/utils/knowledgeSubmitter';
 import { sourceReparseFailureAction, type SourceDocumentReparseStatus } from '../sourceReparse';
 import { shownStall } from '@/utils/knowledgeProcessingStall';
+import { knowledgeExecutionLabel } from '@/utils/knowledgeExecutionLabel';
 import AuthorizedDocumentSummary from './AuthorizedDocumentSummary.vue';
 import { personalDocumentSourceLabel } from '@/i18n/personalDocumentPresentation';
 
@@ -44,6 +45,7 @@ interface KnowledgeCard extends KnowledgeSubmitterItem {
   tags?: Array<{ id: string; name: string; color?: string }>;
   stalled_minutes?: number;
   stall_state?: string;
+  execution?: import('@/utils/knowledgeProcessingStall').ProcessingExecution;
   source?: string;
   created_at?: string;
   file_size?: number | string;
@@ -134,6 +136,8 @@ const isTraceMenuVisible = (item: KnowledgeCard): boolean => {
 };
 
 const inFlightCardStatusText = (item: KnowledgeCard): string => {
+  const blockedLabel = knowledgeExecutionLabel(item.execution);
+  if (item.parse_status === 'pending' && blockedLabel) return t(blockedLabel);
   if (item.parse_status === 'pending') return t('knowledgeBase.statusPending');
   if (item.parse_status === 'finalizing') {
     if (item.summary_status === 'pending' || item.summary_status === 'processing') {
@@ -511,15 +515,15 @@ const handleAction = (action: 'download' | 'edit' | 'view-trace' | 'reparse' | '
           </span>
         </div>
         <div v-else-if="isParseInFlight(item.parse_status)" class="card-analyze card-analyze-trace"
-          :class="shownStall(item.stall_state, item.stalled_minutes)">
-          <t-icon :name="shownStall(item.stall_state, item.stalled_minutes) ? 'time' : 'loading'"
+          :class="shownStall(item.stall_state, item.stalled_minutes, item.execution)">
+          <t-icon :name="knowledgeExecutionLabel(item.execution) || shownStall(item.stall_state, item.stalled_minutes, item.execution) ? 'time' : 'loading'"
             class="card-analyze-loading"></t-icon>
           <span
             class="card-analyze-txt card-analyze-trace-link"
             role="button"
             tabindex="0"
-            :title="shownStall(item.stall_state, item.stalled_minutes)
-              ? $t(shownStall(item.stall_state, item.stalled_minutes) === 'queued'
+            :title="shownStall(item.stall_state, item.stalled_minutes, item.execution)
+              ? $t(shownStall(item.stall_state, item.stalled_minutes, item.execution) === 'queued'
                 ? 'knowledgeBase.queuedHint' : 'knowledgeBase.stalledHint', { minutes: item.stalled_minutes })
               : $t('knowledgeStages.viewTrace')"
             @click.stop="handleAction('view-trace', item)"

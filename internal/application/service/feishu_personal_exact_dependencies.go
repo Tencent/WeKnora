@@ -31,6 +31,7 @@ func checkExactDOCXGraph(data []byte, packages map[string][]byte) error {
 	var embeddedBytes uint64
 	packageReferences := map[string]int{}
 	literalHyperlinks := map[string]bool{}
+	templates := map[string]bool{}
 	for _, entry := range archive.File {
 		name := strings.ToLower(entry.Name)
 		if name == "" || name == "." || name == ".." || strings.HasPrefix(name, "../") ||
@@ -94,6 +95,19 @@ func checkExactDOCXGraph(data []byte, packages map[string][]byte) error {
 				}
 				relationshipIDs[relationship.ID] = true
 			}
+			// Word's attached template is editor metadata. The pinned converter
+			// reads the saved document styles and never loads this target. Bind
+			// the exception to settings.xml and its exact reference role; it
+			// cannot authorize an external image, object, or alternate chunk.
+			if relationship.Mode == "External" && relationship.Type ==
+				"http://schemas.openxmlformats.org/officeDocument/2006/relationships/attachedTemplate" {
+				if name != "word/_rels/settings.xml.rels" || relationship.ID == "" ||
+					relationship.Target == "" || len(relationship.Target) > 8192 {
+					return errPersonalExactDocument
+				}
+				templates[relationship.ID] = true
+				continue
+			}
 			// A hyperlink is source-file text, not authority to fetch its target.
 			// The pinned native conversion is tested to preserve both label and
 			// URL without opening a connection. Media/packages remain fail-closed.
@@ -137,6 +151,9 @@ func checkExactDOCXGraph(data []byte, packages map[string][]byte) error {
 		}
 	}
 	if err := checkExactLiteralHyperlinkUses(archive, literalHyperlinks); err != nil {
+		return err
+	}
+	if err := checkExactTemplateUses(archive, templates); err != nil {
 		return err
 	}
 	if len(packageReferences) != len(packages) {

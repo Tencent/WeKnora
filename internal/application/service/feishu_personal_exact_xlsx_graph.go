@@ -40,7 +40,12 @@ func validateStandaloneWorkbookGraph(parts map[string][]byte) error {
 		}
 		roles := map[string]bool{}
 		for _, rel := range rels {
-			if owner == "" || owner == "xl/workbook.xml" && rel.Type != exactWorkbookRelNamespace+"/worksheet" {
+			if owner == "xl/workbook.xml" && standaloneUnusedWorksheetRelation(parts, rel) {
+				continue
+			}
+			if owner == "" ||
+				owner == "xl/workbook.xml" && rel.Type != exactWorkbookRelNamespace+"/worksheet" &&
+					rel.Type != exactWorkbookRelNamespace+"/customXml" {
 				if roles[rel.Type] {
 					return errExactWorkbookUnsupported
 				}
@@ -120,6 +125,9 @@ func standaloneUnusedDynamicMetadata(parts map[string][]byte) bool {
 }
 
 func standaloneRelationTargetAllowed(owner, kind, target string) bool {
+	if standaloneExtensionRelation(owner, kind, target) {
+		return true
+	}
 	switch kind {
 	case exactWorkbookRelNamespace + "/officeDocument":
 		return owner == "" && target == "xl/workbook.xml"
@@ -159,6 +167,16 @@ func standaloneRelationTargetAllowed(owner, kind, target string) bool {
 }
 
 func standaloneRelationAllowed(owner, kind string) bool {
+	if path.Dir(owner) == "xl/worksheets" && kind == exactWorkbookRelNamespace+"/printerSettings" {
+		return true
+	}
+	if owner == "" && kind == exactWorkbookRelNamespace+"/custom-properties" ||
+		owner == "xl/workbook.xml" &&
+			(kind == exactWorkbookRelNamespace+"/customXml" || kind == standaloneWPSRelNS+
+				"woinfos" || kind == standaloneWPSRelNS+"customStorage") ||
+		path.Dir(owner) == "customxml" && kind == exactWorkbookRelNamespace+"/customXmlProps" {
+		return true
+	}
 	if owner == "" {
 		return kind == exactWorkbookRelNamespace+"/officeDocument" ||
 			kind == exactWorkbookRelNamespace+"/extended-properties" ||
@@ -264,22 +282,25 @@ func standaloneContentTypes(parts map[string][]byte) error {
 	}
 	defaults, overrides := map[string]string{}, map[string]string{}
 	allowed := map[string]bool{}
-	for _, kind := range strings.Fields("application/xml image/png image/jpeg image/gif image/tiff " +
-		"application/vnd.openxmlformats-package.relationships+xml " +
-		"application/vnd.openxmlformats-package.core-properties+xml " +
-		"application/vnd.openxmlformats-officedocument.extended-properties+xml " +
-		"application/vnd.openxmlformats-officedocument.theme+xml " +
-		"application/vnd.openxmlformats-officedocument.drawing+xml " +
-		"application/vnd.openxmlformats-officedocument.drawingml.chart+xml " +
-		"application/vnd.openxmlformats-officedocument.vmldrawing " +
-		"application/vnd.ms-excel.person+xml application/vnd.ms-excel.threadedcomments+xml " +
-		"application/vnd.openxmlformats-officedocument.spreadsheetml.sheet.main+xml " +
-		"application/vnd.openxmlformats-officedocument.spreadsheetml.worksheet+xml " +
-		"application/vnd.openxmlformats-officedocument.spreadsheetml.styles+xml " +
-		"application/vnd.openxmlformats-officedocument.spreadsheetml.sharedstrings+xml " +
-		"application/vnd.openxmlformats-officedocument.spreadsheetml.comments+xml " +
-		"application/vnd.openxmlformats-officedocument.spreadsheetml.calcchain+xml " +
-		"application/vnd.openxmlformats-officedocument.spreadsheetml.sheetmetadata+xml") {
+	for _, kind := range strings.Fields("application/xml image/png image/jpeg image/gif image/tiff application/" +
+		"vnd.openxmlformats-officedocument.spreadsheetml.printersettings application/" +
+		"vnd.openxmlformats-officedocument.custom-properties+xml application/" +
+		"vnd.openxmlformats-officedocument.customxmlproperties+xml application/vnd.wps-" +
+		"officedocument.customstorage+xml application/vnd.wps-officedocument.woinfos+xml " +
+		"application/vnd.openxmlformats-package.relationships+xml application/" +
+		"vnd.openxmlformats-package.core-properties+xml application/vnd.openxmlformats-" +
+		"officedocument.extended-properties+xml application/vnd.openxmlformats-" +
+		"officedocument.theme+xml application/vnd.openxmlformats-officedocument.drawing+xml " +
+		"application/vnd.openxmlformats-officedocument.drawingml.chart+xml application/" +
+		"vnd.openxmlformats-officedocument.vmldrawing application/vnd.ms-excel.person+xml " +
+		"application/vnd.ms-excel.threadedcomments+xml application/vnd.openxmlformats-" +
+		"officedocument.spreadsheetml.sheet.main+xml application/vnd.openxmlformats-" +
+		"officedocument.spreadsheetml.worksheet+xml application/vnd.openxmlformats-" +
+		"officedocument.spreadsheetml.styles+xml application/vnd.openxmlformats-" +
+		"officedocument.spreadsheetml.sharedstrings+xml application/vnd.openxmlformats-" +
+		"officedocument.spreadsheetml.comments+xml application/vnd.openxmlformats-" +
+		"officedocument.spreadsheetml.calcchain+xml application/vnd.openxmlformats-" +
+		"officedocument.spreadsheetml.sheetmetadata+xml") {
 		allowed[kind] = true
 	}
 	for _, row := range types.Rows {
@@ -321,7 +342,10 @@ func standaloneContentTypes(parts map[string][]byte) error {
 			defaults[ext] = kind
 		case "Override":
 			name := strings.ToLower(strings.TrimPrefix(row.Part, "/"))
-			if name == "" || path.Clean(name) != name || parts[name] == nil ||
+			unusedWorksheet := parts[name] == nil &&
+				kind == "application/vnd.openxmlformats-officedocument.spreadsheetml.worksheet+xml" &&
+				standaloneUnusedWorksheetTarget(parts, name)
+			if name == "" || path.Clean(name) != name || (parts[name] == nil && !unusedWorksheet) ||
 				overrides[name] != "" || row.Extension != "" {
 				return errExactWorkbookUnsupported
 			}

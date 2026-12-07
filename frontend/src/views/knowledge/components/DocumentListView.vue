@@ -8,6 +8,7 @@ import DocumentFileIcon from './DocumentFileIcon.vue';
 import DocumentActionMenu from './DocumentActionMenu.vue';
 import FolderPickerMenu, { type FolderOption } from './FolderPickerMenu.vue';
 import { shownStall } from '@/utils/knowledgeProcessingStall';
+import { knowledgeExecutionLabel } from '@/utils/knowledgeExecutionLabel';
 import { conciseProcessingError } from '@/utils/knowledgeProcessingPresentation';
 import KnowledgeParseFailureNotice from '@/components/knowledge-parse-failure-notice.vue';
 import { knowledgeSubmitterName, type KnowledgeSubmitterItem } from '@/utils/knowledgeSubmitter';
@@ -38,6 +39,7 @@ interface KnowledgeItem extends KnowledgeSubmitterItem {
   isMore?: boolean;
   stalled_minutes?: number;
   stall_state?: string;
+  execution?: import('@/utils/knowledgeProcessingStall').ProcessingExecution;
 }
 
 const props = defineProps<{
@@ -130,6 +132,9 @@ interface StatusInfo {
   hint?: string;
 }
 const computeStatus = (item: KnowledgeItem): StatusInfo => {
+  if (item.parse_status === 'pending' && knowledgeExecutionLabel(item.execution)) {
+    return { label: t(knowledgeExecutionLabel(item.execution)!), theme: 'warning', icon: 'time', hint: item.error_message };
+  }
   if (item.parse_status === 'pending') {
     return { label: t('knowledgeBase.statusPending'), theme: 'primary', icon: 'time' };
   }

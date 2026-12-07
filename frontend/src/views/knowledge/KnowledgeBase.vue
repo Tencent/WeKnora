@@ -1482,6 +1482,7 @@ type KnowledgeCard = {
   stalled_minutes?: number;
   // Server verdict on a quiet row: 'queued' (backlogged) or 'stalled'.
   stall_state?: string;
+  execution?: import('@/utils/knowledgeProcessingStall').ProcessingExecution;
 };
 // needsStatusPolling decides whether a card row is still "in flight"
 // enough that the doc list should keep refreshing it. Keep in sync with
@@ -1532,6 +1533,8 @@ const updateStatus = (analyzeList: KnowledgeCard[], delay = 1500) => {
           card.source_document_reparse = item.source_document_reparse;
           card.last_activity_at = item.last_activity_at;
           card.stall_state = item.stall_state;
+          card.execution = item.execution;
+          card.error_message = item.error_message;
           card.stalled_minutes = stalledMinutes({ parse_status: parseStatus, last_activity_at: item.last_activity_at });
 
           if (cardList.value[index].parse_status !== parseStatus ||

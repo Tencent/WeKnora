@@ -270,7 +270,7 @@ func (c *exactPersonalConsumer) convert(
 		MarkdownContent: parsed.markdown,
 		ParsedSegments:  parsed.segments,
 		Metadata: map[string]string{
-			"parser": "anydoc", "anydoc_version": parsed.parserVersion, "source_format": "docx",
+			"parser": "anydoc", "anydoc_version": parsed.parserVersion, "source_format": format,
 		},
 	}
 	if format == "xlsx" {
