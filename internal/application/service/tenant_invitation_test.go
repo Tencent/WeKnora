@@ -272,6 +272,37 @@ func TestInvitationService_Create_DedupsPending(t *testing.T) {
 	}
 }
 
+func TestInvitationService_Create_SweepsExpiredBeforeReinvite(t *testing.T) {
+	invRepo := newFakeInvitationRepo()
+	memberSvc, _ := newServiceWithRepo()
+	now := time.Date(2026, 12, 1, 10, 0, 0, 0, time.UTC)
+	svc := &tenantInvitationService{
+		repo:      invRepo,
+		memberSvc: memberSvc,
+		now:       func() time.Time { return now },
+	}
+	ctx := context.Background()
+
+	first, err := svc.Create(ctx, 1, "u-bob", types.TenantRoleViewer, nil, "")
+	if err != nil {
+		t.Fatalf("first invite: %v", err)
+	}
+
+	// Advance past 7d TTL and invoke Create directly without any List* sweep.
+	now = now.Add(8 * 24 * time.Hour)
+	second, err := svc.Create(ctx, 1, "u-bob", types.TenantRoleAdmin, nil, "retry")
+	if err != nil {
+		t.Fatalf("expected direct reinvite after expiry to succeed, got %v", err)
+	}
+	if second.ID == first.ID || second.Status != types.TenantInvitationStatusPending {
+		t.Fatalf("unexpected second invitation: %+v", second)
+	}
+	oldRow, err := invRepo.GetByID(ctx, first.ID)
+	if err != nil || oldRow == nil || oldRow.Status != types.TenantInvitationStatusExpired {
+		t.Fatalf("expected first row to be swept to expired, got %+v (err=%v)", oldRow, err)
+	}
+}
+
 func TestInvitationService_Accept_OnlyByInvitee(t *testing.T) {
 	svc, _, _ := newInvitationSvc()
 	ctx := context.Background()

@@ -204,7 +204,7 @@
                 <template #prefix-icon><t-icon name="search" /></template>
               </t-input>
             </div>
-            <t-popup v-if="canManage" v-model="invitePopupVisible" trigger="click" placement="left-end"
+            <t-popup v-if="canManage" v-model="invitePopupVisible" trigger="click" placement="bottom-end"
               destroy-on-close overlay-class-name="wk-popover wk-popover--form member-invite-popup-overlay">
               <t-button theme="primary" variant="outline" shape="square" size="small" class="members-list-add-btn"
                 :title="$t('tenantMember.add.button')" :aria-label="$t('tenantMember.add.button')">
@@ -2015,7 +2015,7 @@ watch(
   max-width: 100%;
 
   &--picker {
-    width: min(460px, calc(100vw - 48px));
+    width: min(460px, calc(100vw - 56px));
   }
 }
 
@@ -2547,6 +2547,7 @@ watch(
   z-index: 3050 !important;
 
   .t-popup__content {
+    max-width: calc(100vw - 16px);
     max-height: calc(100vh - 32px);
     overflow-y: auto;
   }

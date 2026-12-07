@@ -1,0 +1,108 @@
+name: Tenant member picker PostgreSQL & full-stack verification
+
+on:
+  pull_request:
+    paths:
+      - 'internal/**/tenant_invitation*'
+      - 'internal/**/user_invitation*'
+      - 'internal/router/**'
+      - 'frontend/src/components/tenant/**'
+      - 'frontend/src/views/settings/TenantMembers.vue'
+      - 'frontend/src/api/tenant/**'
+      - 'frontend/tests/tenant-members/**'
+      - '.github/workflows/tenant-invitation-candidates-pg.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: tenant-invitation-pg-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  postgres-accuracy-and-explain:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    services:
+      postgres:
+        image: paradedb/paradedb:v0.22.2-pg17
+        env:
+          POSTGRES_USER: postgres
+          POSTGRES_PASSWORD: pg-invite-fixture
+          POSTGRES_DB: invite_candidates_test
+        ports: ['5432:5432']
+        options: >-
+          --health-cmd "pg_isready -U postgres -d invite_candidates_test"
+          --health-interval 5s --health-timeout 5s --health-retries 20
+    env:
+      CGO_ENABLED: '1'
+      WEKNORA_REPOSITORY_TEST_POSTGRES_DSN: postgres://postgres:pg-invite-fixture@localhost:5432/invite_candidates_test?sslmode=disable
+      SOURCEID_TEST_POSTGRES_DSN: postgres://postgres:pg-invite-fixture@localhost:5432/invite_candidates_test?sslmode=disable
+      INVITE_CANDIDATE_PG_EVIDENCE: ${{ github.workspace }}/evidence/pg-explain-benchmark.json
+    steps:
+      - uses: actions/checkout@v6
+      - uses: actions/setup-go@v6
+        with:
+          go-version: '1.26.11'
+          cache: true
+      - name: Run PostgreSQL repository accuracy, expired reinvite & EXPLAIN benchmark
+        run: |
+          mkdir -p evidence
+          set -o pipefail
+          go test -race -v -count=1 ./internal/application/repository -run 'TestListInvitationCandidates|TestTenantInvitationRepository|TestInvitationCandidatesPostgres' 2>&1 | tee evidence/pg-repo.log
+      - name: Run service and handler invitation candidate race suites
+        run: |
+          set -o pipefail
+          go test -race -count=1 ./internal/application/service -run 'TestInvitationService|TestInvitationCandidateService'
+          go test -race -count=1 ./internal/handler -run 'TestListInvitationCandidates|TestCreateInvitationsBatch|TestCreateInvitation'
+      - uses: actions/upload-artifact@v6
+        if: always()
+        with:
+          name: invite-candidates-pg-explain-${{ github.sha }}
+          path: evidence/
+
+  fullstack-postgres-browser:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    services:
+      postgres:
+        image: paradedb/paradedb:v0.22.2-pg17
+        env:
+          POSTGRES_USER: postgres
+          POSTGRES_PASSWORD: pg-invite-fixture
+          POSTGRES_DB: invite_fullstack_test
+        ports: ['5432:5432']
+        options: >-
+          --health-cmd "pg_isready -U postgres -d invite_fullstack_test"
+          --health-interval 5s --health-timeout 5s --health-retries 20
+    env:
+      CGO_ENABLED: '1'
+      INVITE_FULLSTACK_POSTGRES_DSN: postgres://postgres:pg-invite-fixture@localhost:5432/invite_fullstack_test?sslmode=disable
+      INVITE_BROWSER_E2E: '1'
+    steps:
+      - uses: actions/checkout@v6
+      - uses: actions/setup-go@v6
+        with:
+          go-version: '1.26.11'
+          cache: true
+      - uses: actions/setup-node@v6
+        with:
+          node-version: '22'
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
+      - name: Install frontend deps and CJK browser fonts
+        run: |
+          cd frontend
+          npm ci --ignore-scripts --no-audit --no-fund
+          npx playwright install --with-deps chromium
+          sudo apt-get update -qq && sudo apt-get install -y fonts-noto-cjk
+      - name: Run real Go HTTP + PostgreSQL + Vite + Playwright E2E
+        run: |
+          set -o pipefail
+          go test -race -v -count=1 ./internal/router -run 'TestInvitationCandidatesAndBatchInvite|TestTenantInvitationCandidatesFullStackHTTPAndBrowser' -timeout=10m
+      - uses: actions/upload-artifact@v6
+        if: always()
+        with:
+          name: invite-candidates-fullstack-screenshots-${{ github.sha }}
+          path: frontend/tests/tenant-members/evidence/

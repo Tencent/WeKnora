@@ -165,6 +165,10 @@ func (s *tenantInvitationService) Create(
 		return nil, ErrAlreadyMember
 	}
 
+	// Transition any overdue pending invitations before inserting so a direct
+	// re-invite succeeds even when no list endpoint has triggered a lazy sweep.
+	s.sweep(ctx)
+
 	now := s.now()
 	inv := &types.TenantInvitation{
 		TenantID:      tenantID,
@@ -518,6 +522,10 @@ func (s *tenantInvitationService) CreateShareLink(
 	if err != nil {
 		return nil, "", err
 	}
+	// Transition any overdue pending invitations before inserting so a direct
+	// re-invite succeeds even when no list endpoint has triggered a lazy sweep.
+	s.sweep(ctx)
+
 	now := s.now()
 	inv := &types.TenantInvitation{
 		TenantID:      tenantID,

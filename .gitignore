@@ -54,6 +54,7 @@ Claude.md
 # 本地测试脚本
 configure-ollama.sh
 fix-docker.sh
+frontend/tests/tenant-members/evidence/
 
 # WeChat Mini Program local/private configuration
 miniprogram/project.private.config.json

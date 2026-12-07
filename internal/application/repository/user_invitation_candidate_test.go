@@ -273,3 +273,48 @@ func TestTenantInvitationRepository_ConcurrentCreateMapsConflict(t *testing.T) {
 	require.True(t, isUniqueViolation(errors.New("ERROR: duplicate key value violates unique constraint (23505)")))
 	require.False(t, isUniqueViolation(errors.New("connection reset")))
 }
+
+func TestListInvitationCandidates_IgnoresExpiredAndDeletedPendingRows(t *testing.T) {
+	r, db := candidateTestDB(t)
+	ctx := context.Background()
+
+	seedCandidateUser(t, db, "u-exp", "exp_user", "exp@corp.test", true, false)
+	seedCandidateUser(t, db, "u-del-inv", "del_inv_user", "delinv@corp.test", true, false)
+	seedCandidateUser(t, db, "u-live", "live_user", "live@corp.test", true, false)
+
+	require.NoError(t, db.Create(&types.TenantInvitation{
+		TenantID:      10,
+		InviteeUserID: "u-exp",
+		Role:          types.TenantRoleViewer,
+		Status:        types.TenantInvitationStatusPending,
+		ExpiresAt:     time.Now().UTC().Add(-time.Hour),
+	}).Error)
+	delInv := &types.TenantInvitation{
+		TenantID:      10,
+		InviteeUserID: "u-del-inv",
+		Role:          types.TenantRoleViewer,
+		Status:        types.TenantInvitationStatusPending,
+		ExpiresAt:     time.Now().UTC().Add(24 * time.Hour),
+	}
+	require.NoError(t, db.Create(delInv).Error)
+	require.NoError(t, db.Delete(delInv).Error)
+	require.NoError(t, db.Create(&types.TenantInvitation{
+		TenantID:      10,
+		InviteeUserID: "u-live",
+		Role:          types.TenantRoleViewer,
+		Status:        types.TenantInvitationStatusPending,
+		ExpiresAt:     time.Now().UTC().Add(24 * time.Hour),
+	}).Error)
+
+	rows, total, err := r.ListInvitationCandidates(ctx, types.InvitationCandidateQuery{TenantID: 10, Limit: 20})
+	require.NoError(t, err)
+	require.EqualValues(t, 3, total)
+
+	pendingByID := map[string]bool{}
+	for _, row := range rows {
+		pendingByID[row.UserID] = row.Pending
+	}
+	require.False(t, pendingByID["u-exp"])
+	require.False(t, pendingByID["u-del-inv"])
+	require.True(t, pendingByID["u-live"])
+}

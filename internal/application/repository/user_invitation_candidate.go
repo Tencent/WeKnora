@@ -3,6 +3,7 @@ package repository
 import (
 	"context"
 	"strings"
+	"time"
 
 	"github.com/Tencent/WeKnora/internal/types"
 	"github.com/Tencent/WeKnora/internal/types/interfaces"
@@ -82,8 +83,9 @@ func (r *userRepository) ListInvitationCandidates(
      WHERE s.user_id = u.id ORDER BY s.employee_no ASC LIMIT 1),
    '') AS employee_no,
  CASE WHEN EXISTS (SELECT 1 FROM tenant_invitations ti
-   WHERE ti.tenant_id = ? AND ti.invitee_user_id = u.id AND ti.status = ?)
-   THEN 1 ELSE 0 END AS pending`, q.TenantID, types.TenantInvitationStatusPending).
+   WHERE ti.tenant_id = ? AND ti.invitee_user_id = u.id AND ti.status = ?
+     AND ti.deleted_at IS NULL AND (ti.expires_at IS NULL OR ti.expires_at > ?))
+   THEN 1 ELSE 0 END AS pending`, q.TenantID, types.TenantInvitationStatusPending, time.Now().UTC()).
 		Order("u.username ASC, u.id ASC").
 		Offset(offset).Limit(limit).
 		Scan(&rows).Error
