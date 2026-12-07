@@ -1931,7 +1931,15 @@ const parseJSONFile = async (file: File): Promise<FAQEntryPayload[]> => {
 }
 
 const parseCSVFile = async (file: File): Promise<FAQEntryPayload[]> => {
-  const text = await file.text()
+  const bytes = await file.arrayBuffer()
+  let text: string
+  try {
+    text = new TextDecoder('utf-8', { fatal: true }).decode(bytes)
+  } catch {
+    // Excel's legacy Chinese CSV export uses GBK. Match document preview's
+    // UTF-8-first policy instead of importing replacement characters.
+    text = new TextDecoder('gbk').decode(bytes)
+  }
 
   // 使用 papaparse 解析 CSV，自动处理引号、转义、分隔符等
   return new Promise((resolve, reject) => {
