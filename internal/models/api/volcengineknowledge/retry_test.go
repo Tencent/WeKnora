@@ -37,7 +37,7 @@ func TestRerankDoesNotReplayAcceptedRequests(t *testing.T) {
 					t.Error(err)
 					return
 				}
-				defer conn.Close()
+				defer func() { _ = conn.Close() }()
 				if failure == "truncated_reply" {
 					_, err = buffer.WriteString("HTTP/1.1 200 OK\r\nContent-Length: 100\r\n\r\n{")
 					if err == nil {
