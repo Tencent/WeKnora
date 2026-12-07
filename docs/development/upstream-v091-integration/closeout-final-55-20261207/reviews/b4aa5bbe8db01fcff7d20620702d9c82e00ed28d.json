@@ -1,0 +1,18 @@
+{
+  "commit": "b4aa5bbe8db01fcff7d20620702d9c82e00ed28d",
+  "subject": "refactor(frontend): style consistency pass — shared shells, tokens, unified confirmations (#3376)",
+  "decision": "ALREADY_PRESENT",
+  "domain": "frontend",
+  "module": "style",
+  "upstream_prs": ["#3376"],
+  "semantic_review": "REVIEWED",
+  "reviewed_local_sha": "a8d75dac923b55b5425335dcaae607f266ad26db",
+  "upstream_final_sha": "71c32af9273482e0dad013d0e3bea2f4d719516c",
+  "difference": "The commit is a frontend style pass across 217 paths: theme.css aliases the mono font to the user code font, brand tints use color-mix against --td-brand-color, dead --td-* fallbacks are removed, TencentSans and unreferenced menu styles are dropped, shared wiki-graph drawer styles are imported by both chat and WikiBrowser, chat root no longer forces a 20px font, list-page create buttons use the theme primary button, and confirmations move onto shared shells. It does not change API authorization or persistence. The commit is an ancestor of a8d75dac. Later local and upstream UI edits restyle individual pages; that does not remove the token and shell consolidation, and there is no enterprise behavior to re-merge.",
+  "dependency_review": "Presentation only. Shared drawer CSS is imported by existing chat and wiki callers. No auth, persistence, or migration change.",
+  "risk": "SOURCE_ONLY. Pixel parity with upstream final was not claimed. No browser pass was run.",
+  "validation": "SOURCE_ONLY",
+  "paths_read": 217,
+  "paths_total": 217,
+  "development_queue_items": []
+}

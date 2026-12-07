@@ -1,0 +1,18 @@
+{
+  "commit": "6f0ed94a47c587a98ff363ca3f5f3042ae8f4bd6",
+  "subject": "feat(i18n): add Japanese (ja-JP) locale support (#3080)",
+  "decision": "ALREADY_PRESENT",
+  "domain": "product-ui",
+  "module": "i18n-ja-jp",
+  "upstream_prs": ["3080"],
+  "semantic_review": "REVIEWED",
+  "reviewed_local_sha": "a8d75dac923b55b5425335dcaae607f266ad26db",
+  "upstream_final_sha": "71c32af9273482e0dad013d0e3bea2f4d719516c",
+  "difference": "This commit adds a complete ja-JP UI locale and registers it everywhere the supported-locale list is enumerated. frontend/src/i18n/locales/ja-JP.ts is a new export-default bundle (menu through platform API keys, including the CLI integration keys added so the locale key audit stays green). Prompt content is unchanged; only ja-JP name and description blocks are added on all prompt templates and on the five agent-type presets. embed.ts gains a ja-JP message block, SUPPORTED_LOCALES includes ja-JP, and normalizeEmbedLocale maps any ja* tag to ja-JP. Registration also covers i18n/index.ts, localeKeyAudit bundles and LOCALE_ORDER, TDesign ja_JP in App.vue, the login picker, General Settings, the embed default-locale options, EmbedLocaleTag, backend supportedEmbedLocales, the frontend docker entrypoint whitelist, .env.example, public/config.js, weknora-widget.js, language.jaJP on en-US/zh-CN/ko-KR/ru-RU, the workspace-terminology test (forbid テナント), the knowledge dialog locale tests, and the three website-docs locale lists. Katakana convention in this commit drops the trailing long-vowel mark (サーバ/ユーザ/フォルダ). Local a8d75dac still imports ja-JP in i18n/index.ts, lists it in resolveDefaultLocale and embed SUPPORTED_LOCALES, maps ja* to ja-JP, offers it in Login.vue and GeneralSettings.vue, and whitelists it in docker-entrypoint.sh, .env.example, and config.js. The same bundle exists on upstream final. The immediate proofread is the next assignment commit 071a87d5 and is not queued here. Later copy edits are follow-ups, not missing registration.",
+  "dependency_review": "No migration and no new auth scope. Embed channel default_locale accepts ja-JP beside zh-CN, en-US, ko-KR, and ru-RU. DEFAULT_LOCALE is still a whitelist so an unexpected env value cannot be injected into config.js. Prompt template bodies are not translated; only picker labels are. The widget setLocale comment and website docs list the same tag. Tests only add ja-JP to locale enumerations and forbid the tenant loanword.",
+  "risk": "SOURCE_ONLY. Did not run the locale key audit or the workspace terminology test. Individual string quality is the next commit's job. Both pins still ship the locale, so dropping ja-JP would be a product choice, not a missing port of this commit.",
+  "validation": "SOURCE_ONLY",
+  "paths_read": 35,
+  "paths_total": 35,
+  "development_queue_items": []
+}

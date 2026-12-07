@@ -1,0 +1,18 @@
+{
+  "commit": "e896270c418c01d230c9c6d11f05d0148677892a",
+  "subject": "docs(readme): surface agent tools in the overview and condense feature tables (#3688)",
+  "decision": "ALREADY_PRESENT",
+  "domain": "docs",
+  "module": "readme",
+  "upstream_prs": ["3688"],
+  "semantic_review": "REVIEWED",
+  "reviewed_local_sha": "a8d75dac923b55b5425335dcaae607f266ad26db",
+  "upstream_final_sha": "71c32af9273482e0dad013d0e3bea2f4d719516c",
+  "difference": "Commit #3688 is documentation only. All four READMEs put a short toolbox paragraph under the capability cards, before Beyond the three modes: skills from ClawHub / SkillHub / Git / ZIP run in session-persistent Docker / E2B / Cube sandboxes with a terminal and graphical desktop, BrowserSkill drives the user's Chrome or Edge, and external MCP services (OAuth included) are enabled tool by tool. The same paragraph is translated (Agent 的工具箱 / Agent のツールボックス / Agent 도구 상자). The v0.8.2 three-screenshot row (local-browser-task.png, mcp-server-endpoint.png, chat-steer-queue.png) is removed; the three bullet links stay. v0.7.x notes become one line each. The four ~42-row feature tables, the MCP Server subsection, and the three client detail blocks are replaced by a seven-row Highlights table (Q&A and agent, Wiki, Skills and sandbox, Knowledge bases, Retrieval, Access and security, Operations; CN header 领域 | 要点) plus a Supported backends table that keeps the compatibility lists (27 LLM vendors, embeddings, vector DBs, object storage, document formats, data sources, IM, web search, deployment). The clients table remains; the MCP row says Streamable HTTP and that Python mcp-server/ is deprecated. Capability SVGs and generate.py COPY retag the Agent card: EN Multi-step / Skills & sandbox / Local browser / MCP tools / Memory, CN 多步推理 / 技能与沙箱 / 本机浏览器 / MCP 工具 / 长期记忆, JA サンドボックス / ローカルブラウザ / MCP ツール / 長期メモリ, KO 스킬과 샌드박스 / 로컬 브라우저 / MCP 도구 / 장기 메모리, and the body says the agent operates the browser on the user's computer. The Chinese homepage modes[1] card copies that same description and those five tags. The condensed skill row no longer names macOS Seatbelt; neither pin's README put that sentence back. At a8d75dac the eight SVGs and generate.py are the same blobs as this commit and as 71c32af. website-docs/homepage/app/page.tsx is the same blob as this commit, including modes[1]. The four READMEs still contain the toolbox paragraph, the seven-row table, Supported backends / 支持的后端, and no screenshot row. Local README drift is branding only: EN and CN replace the WeKnora hero with the KnowHub banner, and all four languages point the product video at a 1:52 silent cut. Upstream final later adds v0.8.3/v0.9.0/v0.9.1 release notes, Seafile, 31 vendors, ParadeDB, and SearchApi, and rewrites the homepage Agent card (附件按需读取, sandbox-browser handoff). Those are later docs, not gaps in this condensation. The toolbox paragraph and the seven-row table remain at both pins.",
+  "dependency_review": "No runtime caller, auth, persistence, or migration. generate.py is the source of the capability-card strings; the committed SVGs match that COPY. The homepage Agent card is a separate Chinese copy of the same sentence and tags. README tables only link to existing docs.",
+  "risk": "SOURCE_ONLY. Did not render the SVGs or the homepage. SVG text was read as XML. The dropped screenshot row referenced existing PNGs; this commit adds no binary.",
+  "validation": "SOURCE_ONLY",
+  "paths_read": 14,
+  "paths_total": 14,
+  "development_queue_items": []
+}

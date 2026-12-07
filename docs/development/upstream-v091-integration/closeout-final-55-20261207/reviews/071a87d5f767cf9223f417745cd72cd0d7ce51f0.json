@@ -1,0 +1,18 @@
+{
+  "commit": "071a87d5f767cf9223f417745cd72cd0d7ce51f0",
+  "subject": "fix(i18n): proofread ja-JP locale strings",
+  "decision": "ALREADY_PRESENT",
+  "domain": "product-ui",
+  "module": "i18n-ja-jp",
+  "upstream_prs": [],
+  "semantic_review": "REVIEWED",
+  "reviewed_local_sha": "a8d75dac923b55b5425335dcaae607f266ad26db",
+  "upstream_final_sha": "71c32af9273482e0dad013d0e3bea2f4d719516c",
+  "difference": "Follow-up to #3080. This commit only proofreads Japanese copy. It does not add keys, routes, or prompt bodies. Organization contexts say 共有スペース instead of bare スペース, and remove-from-space actions no longer read as deleting the member, agent, or knowledge base. Built-in models are described as visible to every workspace, not usable by them. Terminology is aligned: リライト, ボット, ナレッジベース, リランク, ログイン, コントロールプレーン, API-key 権限, Agentic RAG left in English, セルフホスト, ヘッダー and リンター with the long-vowel mark. Particles and status chips are corrected (JWTに署名, 〜済み, 〜中..., 未提供 becomes なし, error toasts drop the trailing ！). The same wording lands on agent-preset and prompt-template labels and on the embed ja-JP block. Local a8d75dac still has 共有スペース, リライト, and コントロールプレーン in ja-JP.ts and the rewrite-template labels. Upstream final keeps the locale and later copy edits; those later edits are not this proofread. No product behavior is missing from this commit.",
+  "dependency_review": "No callers, auth, persistence, or migrations. Prompt template content is untouched; only ja-JP name and description strings change. Embed messages stay inside the existing ja-JP block registered by #3080.",
+  "risk": "SOURCE_ONLY. Did not run the locale key audit. Later translation drift after this proofread is out of scope for this commit.",
+  "validation": "SOURCE_ONLY",
+  "paths_read": 8,
+  "paths_total": 8,
+  "development_queue_items": []
+}

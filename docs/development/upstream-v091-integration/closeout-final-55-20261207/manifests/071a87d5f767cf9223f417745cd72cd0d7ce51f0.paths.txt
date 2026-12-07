@@ -1,0 +1,8 @@
+config/agent_type_presets.yaml
+config/prompt_templates/agent_system_prompt.yaml
+config/prompt_templates/fallback.yaml
+config/prompt_templates/intent_prompts.yaml
+config/prompt_templates/rewrite.yaml
+config/prompt_templates/system_prompt.yaml
+frontend/src/i18n/embed.ts
+frontend/src/i18n/locales/ja-JP.ts

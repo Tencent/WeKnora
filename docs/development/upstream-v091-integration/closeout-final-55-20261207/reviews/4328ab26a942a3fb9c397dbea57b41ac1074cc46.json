@@ -1,0 +1,18 @@
+{
+  "commit": "4328ab26a942a3fb9c397dbea57b41ac1074cc46",
+  "subject": "feat(plugin): code plugins — extension protocol, Go SDK, plugin host, web search and data source adapters (#3720)",
+  "decision": "NOT_APPLICABLE",
+  "domain": "plugin",
+  "module": "code-plugins",
+  "upstream_prs": ["3720"],
+  "semantic_review": "REVIEWED",
+  "reviewed_local_sha": "a8d75dac923b55b5425335dcaae607f266ad26db",
+  "upstream_final_sha": "71c32af9273482e0dad013d0e3bea2f4d719516c",
+  "difference": "Adds pluginsdk protocol v1 and an embedded host that runs runtime.host kind=binary children. The child environment is built from scratch (socket, unix network, bearer token, plugin id/version, HOME/TMPDIR on the socket dir, HTTP(S)_PROXY to an egress proxy, NO_PROXY empty) and copies only PATH, LANG, LC_ALL, TZ, SYSTEMROOT, and WINDIR, so DB and AES secrets never cross. Handshake is the stdout line WEKNORA_PLUGIN|protocol|unix|address; the host refuses a different socket, a failed health check, an id/version/apiVersion mismatch, or a non-declarative contribution the process does not serve. Ready is set before Activate returns so callers can route immediately. Health is every 15s with a 5s timeout; three failures or a crash restart with backoff from 1s to 1m. Linux children get their own process group and Pdeathsig SIGKILL; other Unix gets Setpgid; Windows Kill is the stop signal, with a 10s grace then Kill. The egress proxy allows exact hosts and a single leading wildcard and refuses the parent of a wildcard (the host test expects api.allowed.test and x.wild.test 200, wild.test and evil.test 403) and tunnels HTTPS only after the policy check. Connectors register as qualified IDs at priority 1000+order, AuthType plugin, and cannot RegisterPlugin over a builtin. instanceSchema fields with x-group settings and no x-secret become Settings; the rest are credentials. remoteConnector implements FullStreamingConnector: FetchStream is incremental when a cursor exists and full otherwise; FetchFullStream always refetches; items default to text/markdown; checkpoints and a final cursor map onto SyncCursor. Web-search providers keep api_key as the only secret and move other string fields under extra_config; any other secret or non-string field fails activation. SearchWithFilters passes Region and Freshness and surfaces the plugin error instead of dropping the filter. Invoker.Envelope fills tenant, user, locale, request id, deadline, decrypted system config, and tenant config. callError shows the plugin message, and prefixes unavailable with the plugin id, while errors.As still reaches *pluginapi.Error (invalid_config, unauthorized, not_found, rate_limited, unavailable, bad_request, internal). The RSS example plugin is a reference binary, not a product connector. Follow-up 6c83d7ab deletes pluginsdk and internal/plugin/host. Neither pin has those trees. Upstream did not reintroduce them between the revert and 71c32af9. Do not queue the host, protocol, or remote connector and search adapters.",
+  "dependency_review": "Callers are the reconciler host activator (must run before connector and web-search activators), datasource ConnectorRegistry, and the web-search Registry. Auth is the per-process bearer token plus the egress allow-list. No new migration in this commit. Child processes are node-local; a call does not leave the node.",
+  "risk": "SOURCE_ONLY. Host and protocol tests were read, not run. Later PRs add resource limits, remote/Python, and a standalone host; those are removed by the same revert and are not this commit's surviving behavior.",
+  "validation": "SOURCE_ONLY",
+  "paths_read": 88,
+  "paths_total": 88,
+  "development_queue_items": []
+}

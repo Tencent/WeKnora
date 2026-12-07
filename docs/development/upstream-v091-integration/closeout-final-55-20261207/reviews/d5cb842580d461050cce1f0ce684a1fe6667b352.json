@@ -1,0 +1,28 @@
+{
+  "commit": "d5cb842580d461050cce1f0ce684a1fe6667b352",
+  "subject": "feat(agent): unify sandbox tools and drop host preloaded skills (#3033)",
+  "decision": "PARTIAL",
+  "domain": "agent",
+  "module": "sandbox-tools",
+  "upstream_prs": ["#3033"],
+  "semantic_review": "REVIEWED",
+  "reviewed_local_sha": "a8d75dac923b55b5425335dcaae607f266ad26db",
+  "upstream_final_sha": "71c32af9273482e0dad013d0e3bea2f4d719516c",
+  "difference": "The commit unifies workspace and skill reads on read_file, runs installed or staged skills through shell_exec(skill_name), removes the host skills/preloaded tree, and keeps generated-file previews stable across re-renders. The markdown sanitizer no longer assumes classList when detecting download cards. Local a8d75dac still has read_file, shell_exec, the execute_skill_script retirement hint, and no skills/preloaded tree. Upstream final's later sandbox work (session desktops, Lite host approvals, secure-form, async shell, container rebind) is not this commit and must not be imported as host-desktop or Seatbelt behavior. The same truncateShellStream function this unification uses still cuts on byte offsets locally. Upstream 3b5965be1 and 9e54a69e6 pass those cuts through strings.ToValidUTF8 so a split multi-byte character is not sent to the model. Local shell_exec.go:1138 writes s[:head] and the tail without ToValidUTF8.",
+  "dependency_review": "shell_exec remains the skill execution path; read_file remains the workspace and skill reader. Truncation limits are byte budgets (stdout, stderr, visible output, error text) and the marker is included in the budget. HostApprovals on the upstream tool is a later Lite host-sandbox path and is out of scope. No migration. Preview stability is a frontend re-render concern already in the ancestor commit.",
+  "risk": "SOURCE_ONLY. Only the truncation UTF-8 gap was confirmed as missing from the unified shell tool. Later sandbox product features were not reviewed as part of this decision and were not certified.",
+  "validation": "SOURCE_ONLY",
+  "paths_read": 164,
+  "paths_total": 164,
+  "development_queue_items": [
+    {
+      "title": "Make shell stream truncation emit valid UTF-8",
+      "priority": "normal",
+      "gap": "Pass truncateShellStream head and tail cuts through strings.ToValidUTF8 before they reach the model. Do not add host-approval, desktop sandbox, or Seatbelt behavior.",
+      "evidence": [
+        "internal/agent/tools/shell_exec.go:1138"
+      ],
+      "runtime": "NOT_RUN"
+    }
+  ]
+}

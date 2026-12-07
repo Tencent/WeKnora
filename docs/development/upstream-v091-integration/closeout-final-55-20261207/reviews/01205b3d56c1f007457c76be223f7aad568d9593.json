@@ -1,0 +1,18 @@
+{
+  "commit": "01205b3d56c1f007457c76be223f7aad568d9593",
+  "subject": "feat(sandbox): add safe live file management to session sandboxes (#3181)",
+  "decision": "NOT_APPLICABLE",
+  "domain": "assistant-runtime",
+  "module": "sandbox-live-files",
+  "upstream_prs": ["3181"],
+  "semantic_review": "REVIEWED",
+  "reviewed_local_sha": "a8d75dac923b55b5425335dcaae607f266ad26db",
+  "upstream_final_sha": "71c32af9273482e0dad013d0e3bea2f4d719516c",
+  "difference": "This commit adds a browser Files tab for the session sandbox's /workspace/output root: list, download, upload, rename, and delete. It does not reuse SessionFileStore, because a lexical prefix check cannot stop intermediate symlink traversal. SessionBoundManager runs a fixed python3 helper (JSON on stdin, not a user shell) that opens the output root with O_DIRECTORY|O_NOFOLLOW and walks with dirfd plus O_NOFOLLOW. Symlinks, FIFOs, sockets, special nodes, and hardlinks (nlink != 1) are rejected. Upload uses an exclusive temp file and link() without overwrite. Rename uses renameat2 with RENAME_NOREPLACE. Delete validates the tree first (depth 64, 8192 entries) and fails closed. Listings cap at 1024. Transfers cap at 16 MiB. Paths must be relative POSIX components; empty path lists the root only. Peek of the bound sandbox happens before Connect, so a paused or missing binding returns 409 and does not resume or re-bill Docker/E2B/Cube. The service is lookup-only on the pinned config and never provisions. Reads authorize with GetSession; upload, rename, and delete use GetOwnedSession. Downloads set private/no-store, nosniff, and an attachment disposition. Unsafe errors are mapped to a fixed 400 string. The side panel replaces the Desktop placeholder with Files (Artifacts, Terminal, Files). The Go client, session API docs, and swag output gain the five routes. The same swag regeneration also writes previously missing steer routes and AgentStep fields plus a one-line MCP catalog description; those are generated-doc drift, not new steer behavior. Eight minutes later, assignment commit 72581cb462611341c3fa3f1a75762d76bc56600c reverts this commit. Its tree equals 01205's parent tree d8c985e5ab80012379ae0445d0fb5794de176619, so upstream final never kept SessionLiveFileManager or /sessions/:id/sandbox/files. git log from this commit to 71c32af9 on those paths is only the revert. Local a8d75dac has no SessionLiveFile, tabFiles, or sandbox/files route in internal, frontend, or client. Local still has the generated-artifacts panel and the list_sandbox_files tool renderer; those are not this no-follow output-root manager. Reintroducing the withdrawn API is not a local gap against upstream final.",
+  "dependency_review": "Routes sit on the authenticated session group and are added to the conversation API-key capability list. No migration. DI adds SandboxLiveFilesService and a handler field. The browser never supplies a provider handle. The helper runs as DefaultSandboxExecUser with a 45s timeout and WorkDir SessionOutputRoot. Capability is advertised only when the remote client supports filesystem enumeration; other managers return ErrLiveFilesUnsupported. Tenant mismatch on the binding returns ErrNoLiveSessionSandbox before any helper exec.",
+  "risk": "SOURCE_ONLY. Did not run the Docker integration or the paused-sandbox Connect test. The revert is a separate assignment commit and is not queued here. Incidental swagger steer/MCP lines are documentation drift from swag, not missing product behavior.",
+  "validation": "SOURCE_ONLY",
+  "paths_read": 33,
+  "paths_total": 33,
+  "development_queue_items": []
+}

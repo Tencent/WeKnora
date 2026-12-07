@@ -1,0 +1,18 @@
+{
+  "commit": "694f0413ddc395a93673ebef629b5dcabea5af90",
+  "subject": "refactor(agent): discover and invoke MCP tools on demand",
+  "decision": "ALREADY_PRESENT",
+  "domain": "agent-mcp",
+  "module": "mcp-on-demand-catalog",
+  "upstream_prs": [],
+  "difference": "The commit stops registering every MCP tool at engine startup. It installs discover_mcp_tools and call_mcp_tool only, connects on first list/search/describe, and keeps the catalog scoped to one engine, tenant, principal, and OAuth principal. Listing defaults to 20 and caps at 50; cursors bind the visible rows; refresh=true is list_tools without a cursor and does not fall back to a failed snapshot. describe returns the raw input schema, hard-capped at 256Ki characters, and call_mcp_tool accepts only a tool_ref hashed from service id, raw tool name, and schema. listRawTools reads tools/list through the authenticated transport instead of the SDK typed schema, rejects repeated cursors, and refuses partial publication above 100 pages, 2000 tools, or a 256KiB schema. jsonschema/v6 validates the full schema with UseLoader(nil); approval-modified arguments are revalidated and replace the old object. EnabledTools batches policy reads. ToolCall.Name/Args stay the model proxy call; ToolCall.Target and ExecutionName/ExecutionArgs drive UI and traces. History compaction replaces discover_mcp_tools output instead of truncating a schema. Model context marks both bridge tools opaque. The frontend shows the resolved target and does not merge a proxy envelope with target arguments. Both a8d75dac and 71c32af9 still have this contract: the same page/tool/schema ceilings, UseLoader(nil), GetModelFunctionDefinitions, ExecutionName, resolvedMcpTarget, and opaqueOutput. Upstream final later adds protocol-version metadata and headers plus tool annotations on the raw list path, and 73462de2 adds msN/mtN routing; those are follow-ups, not missing behavior of this commit. Local keeps the original raw-list bounds and the same discovery, auth, and replay split. Do not queue later MCP features against this commit.",
+  "dependency_review": "Callers are AgentEngine.runToolCall, buildToolsForLLM, registerMCPTools, RegisterMCPTools, and the chat stream handler. Auth stays on the existing MCP manager, OAuth retry, and approval gate; directory checks re-read tenant/principal and do not cache policy decisions. No migration. Credentials are not serialized into model context. Deferred registration hides full MCP schemas from the initial model request while execution still goes through registry.execute.",
+  "risk": "SOURCE_ONLY. Tests in the commit were read, not run. Later handle rewriting and persisted catalogs are separate commits.",
+  "paths_read": 29,
+  "paths_total": 29,
+  "semantic_review": "REVIEWED",
+  "reviewed_local_sha": "a8d75dac923b55b5425335dcaae607f266ad26db",
+  "upstream_final_sha": "71c32af9273482e0dad013d0e3bea2f4d719516c",
+  "validation": "SOURCE_ONLY",
+  "development_queue_items": []
+}

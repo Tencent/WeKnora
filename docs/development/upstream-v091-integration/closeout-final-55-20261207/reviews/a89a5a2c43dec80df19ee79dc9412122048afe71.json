@@ -1,0 +1,18 @@
+{
+  "commit": "a89a5a2c43dec80df19ee79dc9412122048afe71",
+  "subject": "fix(browser): use unmodified BrowserSkill upstream and remove downstream patches (#3563)",
+  "decision": "ALREADY_PRESENT",
+  "domain": "assistant-runtime",
+  "module": "local-browser",
+  "upstream_prs": ["3563"],
+  "semantic_review": "REVIEWED",
+  "reviewed_local_sha": "a8d75dac923b55b5425335dcaae607f266ad26db",
+  "upstream_final_sha": "71c32af9273482e0dad013d0e3bea2f4d719516c",
+  "difference": "This commit deletes every file under patches/browserskill and stops the Docker and host build from applying them. Both ends are pinned to upstream main 3da449e9ff2a1f25adc7170fb41d5ed7a82d84d5, still version 0.3.0, after upstream PRs 291, 296, 297, and 318. The published CLI 0.3.0 binary and store ZIP are explicitly not substitutes. Preview and focus call official ui.task_preview and ui.task_focus. unknown_method still means the extension lacks that channel. Last-tab lifecycle moves to the host: before tool.tab_close, preserveAgentWindow lists scope=agent and, when the target is the only tab, creates an agent-owned about:blank via tool.tab_create. If the close fails while the target still exists, releasePlaceholder closes that blank within 5 seconds. Popup ownership follows upstream: same-window click/key targets are observed and kept at session stop; an unowned tab already in the Agent Window cannot be borrowed in place and must be moved to a regular window. Borrow confirmation needs an HTTP(S) page in a regular window (confirmation_ui_unavailable). renderer_read_timeout tells the model not to repeat snapshot/observe until the read settles or the debugger detaches. Settings copy says Agent Window, not tab group, and adds a Chrome Web Store link plus an unpacked-install guide while still offering the server-built ZIP. Local a8d75dac has no patches directory, still calls ui.task_preview, still has preserveAgentWindow and the borrow/read-timeout hints, and scripts/browserskill.md still says the build applies no downstream patches. The pin moved from 3da449e9 to da6bf4eed2dd7256567e152df8c903c87f6598c3 at version 0.3.1. That later source bump is not a missing unmodified-upstream behavior.",
+  "dependency_review": "No route or schema migration. FinishTurn's idle fallback still treats unknown_method as a missing UI channel. The companion ZIP remains the one Docker copies; the store link is an extra download, not a replacement for the pinned build. tab_close now does an extra tab_list and sometimes tab_create before the close. Shared-agent and pairing auth are unchanged.",
+  "risk": "SOURCE_ONLY. Did not run TestRealExtension. Locale mirrors of the en-US Agent Window and install strings, the extension test, and the playwright script follow the same borrow and last-tab contract.",
+  "validation": "SOURCE_ONLY",
+  "paths_read": 25,
+  "paths_total": 25,
+  "development_queue_items": []
+}

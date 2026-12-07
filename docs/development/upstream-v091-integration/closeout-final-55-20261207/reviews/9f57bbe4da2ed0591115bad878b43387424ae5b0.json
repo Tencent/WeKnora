@@ -1,0 +1,18 @@
+{
+  "commit": "9f57bbe4da2ed0591115bad878b43387424ae5b0",
+  "subject": "docs: date the v0.8.2 release and describe it in the READMEs",
+  "decision": "ALREADY_PRESENT",
+  "domain": "docs",
+  "module": "readme-v082",
+  "upstream_prs": [],
+  "semantic_review": "REVIEWED",
+  "reviewed_local_sha": "a8d75dac923b55b5425335dcaae607f266ad26db",
+  "upstream_final_sha": "71c32af9273482e0dad013d0e3bea2f4d719516c",
+  "difference": "This commit moves the CHANGELOG and website-docs v0.8.2 date from 2026-09-23 to 2026-09-24 and writes the same release into all four READMEs: a Latest Updates bullet and feature-table rows for local BrowserSkill, the built-in MCP Server (Python mcp-server deprecated), conversation control, the artifacts library, the sandbox terminal and graphical desktop, the macOS Lite host sandbox, the 27-vendor model catalog, search_knowledge / read_document / list_documents, Confluence and DingTalk Docs, Bocha and Serply, Japanese UI, whitelist-only outbound, and the breaking notes that DingTalk is Stream-only and sandbox commands run as root. Local a8d75dac still dates v0.8.2 to 2026-09-24 and keeps that feature list, regrouped under a v0.8.2 heading with doc links. The KnowHub (知汇) banner is a local lead in front of the retained upstream README; it does not delete the v0.8.2 description. Upstream final badges v0.9.1 and adds later release notes, but still points older deployments at the v0.8.2 upgrade notes. Later README restructures (5d00985f, e896270c) are follow-ups, not missing text from this commit.",
+  "dependency_review": "Documentation only. No API, auth, persistence, or migration. The MCP section now points at the built-in server and marks the Python package deprecated; that is prose, not a code removal.",
+  "risk": "SOURCE_ONLY. Local still badges release-v0.8.2 while upstream final badges v0.9.1. That version-badge difference is later release documentation, not a missing port of this commit's 2026-09-24 v0.8.2 write-up.",
+  "validation": "SOURCE_ONLY",
+  "paths_read": 6,
+  "paths_total": 6,
+  "development_queue_items": []
+}

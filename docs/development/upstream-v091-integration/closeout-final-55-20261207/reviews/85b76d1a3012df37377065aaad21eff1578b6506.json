@@ -1,0 +1,20 @@
+{
+  "commit": "85b76d1a3012df37377065aaad21eff1578b6506",
+  "subject": "feat(mcp)!: persist tool catalogs and add guided configuration (#3118)",
+  "decision": "ALREADY_PRESENT",
+  "domain": "agent-mcp",
+  "module": "mcp-metadata-persistence",
+  "upstream_prs": [
+    "3118"
+  ],
+  "difference": "The commit adds a principal-scoped mcp_metadata snapshot and a two-step MCP settings flow. The table key is (tenant_id, service_id, principal). Non-OAuth rows use an empty principal and are tenant-shared; OAuth rows use the authorizing StorageID and never fall back to another user. MCPConfigFingerprint covers transport, URL, headers, auth, stdio, and env; documentation edits do not invalidate it; secrets are digested, not returned. Save is an upsert that refuses an older synced_at. A serialized snapshot above 8MiB or with empty/duplicate tool names is rejected. GET /metadata is Viewer+ and does not connect upstream; null means never synced; stale snapshots stay readable but are not loaded for execution. POST /metadata/refresh is routed Viewer+ so an OAuth user can persist after chat authorization, while mayWriteSharedMCPMetadata requires Admin, system admin, or an MCP-capable API key for static auth. Failures return a generic error. usage_instructions is local and is not overwritten by refresh. PrepareMCPTools preloads saved directories with at most 8 workers, a 1s grace, and a 30s timeout, and does not open OAuth during preload. list_tools refresh=true re-lists upstream. Describe returns function_name, server instructions, and human usage text, and only described or historically used tools are published as mcp_* functions. @MCP mentions pin priority and no longer narrow MCPServices. The Anthropic adapter sends tools and tool_use, concatenates partial_json, and does not execute an incomplete streamed call. Settings auto-fetch a missing directory and treat an unsynced service as incomplete. Both pins still implement Get/Refresh/Persist, the admin/OAuth gate, the 8MiB cap, fingerprint stale checks, PrepareMCPTools, and mention priority. Local stores the same SQL as upstream 000092 but numbered 000094; up and down text match. Upstream final later adds preload panic recovery, MCPExposureSnapshot/RestoreMCPExposure, server identity and listedAt on persist, and InvalidateToolSchemas. Those are follow-ups after this commit, not missing #3118 behavior. One sentence in the commit docs says runtime refresh only rereads the snapshot; the code and the earlier section of the same doc re-list upstream on refresh=true, and both pins follow the code.",
+  "dependency_review": "Agent creation calls PrepareMCPTools after registerMCPTools and injects MCPMetadataIO Get/Put. Routes stay on the MCP service group: GET metadata Viewer, POST refresh Viewer plus the static-auth handler gate. Persistence is mcp_metadata plus mcp_services.usage_instructions. Tool enablement remains mcp_tool_approvals and is not overwritten by sync. List responses attach tool_count/stale/synced_at without embedding tools JSON. Fingerprint is not returned to the frontend.",
+  "risk": "SOURCE_ONLY. Migration number differs (local 000094 vs upstream 000092) with identical SQL. Binary wizard screenshots were inspected as added images with no textual behavior. Generated swagger mirrors the handler contract. Tests were not executed.",
+  "paths_read": 78,
+  "paths_total": 78,
+  "semantic_review": "REVIEWED",
+  "reviewed_local_sha": "a8d75dac923b55b5425335dcaae607f266ad26db",
+  "upstream_final_sha": "71c32af9273482e0dad013d0e3bea2f4d719516c",
+  "validation": "SOURCE_ONLY",
+  "development_queue_items": []
+}

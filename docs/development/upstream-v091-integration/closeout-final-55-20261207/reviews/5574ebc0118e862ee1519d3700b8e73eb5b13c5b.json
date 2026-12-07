@@ -1,0 +1,18 @@
+{
+  "commit": "5574ebc0118e862ee1519d3700b8e73eb5b13c5b",
+  "subject": "feat(knowledge): derive knowledge base descriptions from document profiles (#3370)",
+  "decision": "ALREADY_PRESENT",
+  "domain": "knowledge",
+  "module": "kb-generated-profile",
+  "upstream_prs": ["#3370"],
+  "semantic_review": "REVIEWED",
+  "reviewed_local_sha": "a8d75dac923b55b5425335dcaae607f266ad26db",
+  "upstream_final_sha": "71c32af9273482e0dad013d0e3bea2f4d719516c",
+  "difference": "#3370 adds a generated knowledge-base profile beside the handwritten description and does not overwrite that description. Document rows gain a profile (gist, topics, type, typical questions). Knowledge bases gain profile_config and generated_profile. Only document knowledge bases participate; FAQ is unchanged. Auto refresh is off by default. Document add, delete, and summary update enqueue a debounced refresh: knowledgeBaseProfileDebounce is 30s and the asynq task id is kb-profile:<kb id>:<time bucket>, so a burst collapses. GenerateKnowledgeBaseProfile aggregates parsed document profiles, skips the model when the aggregate hash is unchanged, and records status ready, empty (no parsed documents, no model call), or failed (previous text kept, error stored). The summary input cap is defaultMaxInputChars = 1024*8 and defaultSummaryMaxTokens = 1024, with the existing model fallback. The agent runtime directory renders both <description> and <generated_profile> so the model can choose among bound knowledge bases; the profile is descriptive data, not extra tool permission. The settings page shows gist, topics, and typical questions and can adopt the gist as the handwritten description. The commit's migrations are PostgreSQL 000101 and SQLite 000021. Local renumbers them to versioned 003009 and sqlite 003008 with the same generated_profile and profile columns. At both a8d75dac and 71c32af9 the debounce constant is still 30s and defaultMaxInputChars is still 1024*8, and GenerateKnowledgeBaseProfile still lives on KnowledgeBaseProfileService. Later profile or summary-prompt edits are follow-ups, not missing #3370 behavior. Local already derives and stores the profile without replacing the user description.",
+  "dependency_review": "Callers are the knowledge processing pipeline, the manual POST profile/generate handler, asynq, and BuildSystemPromptSections runtime context. Auth matches knowledge-base update (creator or admin with KB write, API key manage_kbs or full). Persistence is knowledges.profile and knowledge_bases.profile_config plus generated_profile. A failed generation does not clear the last good profile or the handwritten description. No tool grant is implied by the profile text.",
+  "risk": "SOURCE_ONLY. Profile generation tests were read, not run. Model output quality was not evaluated.",
+  "validation": "SOURCE_ONLY",
+  "paths_read": 67,
+  "paths_total": 67,
+  "development_queue_items": []
+}

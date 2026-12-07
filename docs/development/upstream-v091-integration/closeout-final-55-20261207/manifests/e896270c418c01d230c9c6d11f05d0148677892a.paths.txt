@@ -1,0 +1,14 @@
+README.md
+README_CN.md
+README_JA.md
+README_KO.md
+docs/images/readme/capabilities-cn-dark.svg
+docs/images/readme/capabilities-cn-light.svg
+docs/images/readme/capabilities-en-dark.svg
+docs/images/readme/capabilities-en-light.svg
+docs/images/readme/capabilities-ja-dark.svg
+docs/images/readme/capabilities-ja-light.svg
+docs/images/readme/capabilities-ko-dark.svg
+docs/images/readme/capabilities-ko-light.svg
+docs/images/readme/src/generate.py
+website-docs/homepage/app/page.tsx

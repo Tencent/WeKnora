@@ -1,0 +1,6 @@
+CHANGELOG.md
+README.md
+README_CN.md
+README_JA.md
+README_KO.md
+website-docs/07-releases/v0.8.2.md

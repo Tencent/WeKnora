@@ -1,0 +1,18 @@
+{
+  "commit": "9e0c28fbc93f4b3abf982a0050a1cd5372cba72a",
+  "subject": "feat(artifacts): let users delete generated files (#3447)",
+  "decision": "ALREADY_PRESENT",
+  "domain": "assistant-runtime",
+  "module": "message-artifacts",
+  "upstream_prs": ["3447"],
+  "semantic_review": "REVIEWED",
+  "reviewed_local_sha": "a8d75dac923b55b5425335dcaae607f266ad26db",
+  "upstream_final_sha": "71c32af9273482e0dad013d0e3bea2f4d719516c",
+  "difference": "This commit lets a session owner delete a generated file without shifting later download indexes. message_artifacts gains deleted_at (versioned 000107, sqlite 000026). SoftDeleteSessionArtifacts tombstones in one transaction and returns only the rows this call claimed, so a concurrent delete does not reclaim the same object twice. Position stays stable. The URL stays on the tombstone so a failed blob delete can be retried. ArtifactCollector remembers the tombstone and does not re-attach an unchanged sandbox file; a regenerated file with a new hash comes back. Listings, FindSessionArtifact, and the library hide tombstones. Download access treats a deleted artifact as gone even if the answer text still names it, but one live row sharing the URL keeps the file servable. DeleteSessionArtifact requires the caller to own the session (sessionRepo.Get with the lookup user). Shared-agent read access still allows download and does not allow delete. A missing, foreign, or already-deleted row is one 404. all_versions defaults false on DELETE /sessions/:id/messages/:message_id/artifacts/:index (the in-chat list is one row per version) and true on DELETE /artifacts (the library row is the file). An empty source path deletes only the addressed row. Reclaim runs after the tombstone. CountLiveArtifactsByURL spans sessions so a fork copy or a raw provider path is not deleted out from under another row. A failed count keeps the blob. Reclaim itself is best-effort and does not fail the user-visible delete. Local a8d75dac still has DeleteSessionArtifact, reclaimableBlobs, rememberDeleted, both routes, and the same SQL under migrations/sqlite/003013 and migrations/versioned/003015 (logical id message_artifacts_deleted_at). The chat client still passes all_versions only for the library.",
+  "dependency_review": "Authenticated session and artifact groups. Owner lookup is the existing session repository, not the shared-agent download path. Storage reclaim uses the handler file service after the message service returns. Catalog binding count is not the only guard; live-row URL count covers forks. No change to agent tool registration. Migrations add the column and partial indexes where deleted_at is null.",
+  "risk": "SOURCE_ONLY. Did not run the repository or collector tests. Frontend i18n mirrors and CSS were part of the path union; the delete contract is the Go service, routes, collector, and the all_versions client.",
+  "validation": "SOURCE_ONLY",
+  "paths_read": 43,
+  "paths_total": 43,
+  "development_queue_items": []
+}

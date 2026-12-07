@@ -1,0 +1,18 @@
+{
+  "commit": "5cf093706ebecdfe8bc4eca80886e80c01805289",
+  "subject": "fix(chat): preserve steering continuity and composer focus",
+  "decision": "ALREADY_PRESENT",
+  "domain": "assistant-runtime",
+  "module": "chat-steering",
+  "upstream_prs": [],
+  "semantic_review": "REVIEWED",
+  "reviewed_local_sha": "a8d75dac923b55b5425335dcaae607f266ad26db",
+  "upstream_final_sha": "71c32af9273482e0dad013d0e3bea2f4d719516c",
+  "difference": "This commit keeps a steered agent on the same task. Model input wraps guidance in steer_message plus continue_task; the system prompt gains steering_guidance, including custom prompts. Accepted rows are recorded as PendingSteerMessages and stamped onto the next AgentStep as UserMessagesBefore, with IntermediateAnswer on a loop-end draft, so history replay uses those IDs instead of timestamps when any boundary exists. Empty-response retry puts the pending IDs back. Completion emits a boundary step if a stop arrives after delivery and before the next response. POST /steer accepts a client UUID and expected_assistant_message_id: same id and text is idempotent, a different live run is 409, and a consumed id on the expected run returns already_injected instead of new_run. Redis and memory appends dedupe by id. The composer uses one Stop/Send control, Enter queues after, Cmd/Alt+Enter injects, focus is restored with preventScroll and blur happens before unmount, injects preview in the transcript, failures retry with the same id, and the outline highlights every user and assistant row intersecting the viewport. Wiki drawer mounts only when open so it does not steal focus. Local a8d75dac still has SteerMessageContent, UserMessagesBefore, IntermediateAnswer, steerGuidance, steerAppendUnique, expected_assistant_message_id, chatSubmitShortcut, previewSteerMessage, and focusComposerOnMount. docs/chat-steering.md and the two preview PNGs are absent on both pins. Upstream final later changes the same steer functions (persist-failure ordering in 932b750b2, negative offsets in 9a762d95a, approval-resume baselines in resetSteerTurnForReplay). Those are later commits. This commit's continuity and focus behavior is already on local main.",
+  "dependency_review": "SteerMessage now treats the client UUID as the durable event id and checks the expected assistant before queueing. AppendSteerEvents dedupes so a retried POST cannot double-insert; a consumed event stays consumed. History buildTurnBodyMessages prefers UserMessagesBefore and wraps replayed steer text with SteerMessageContent while the stored user row stays plain. The frontend sends expected_assistant_message_id and steer_id, previews injects, and filters the overlay to delivery=after. No migration and no new auth scope. MCP catalog copy in this commit only tightens discovery wording (do not infer tool names). The question minimap now includes assistant rows.",
+  "risk": "SOURCE_ONLY. Did not run steer, shortcut, or minimap tests. The steering design note and preview images are gone on both pins. Later persist-order and offset fixes are not part of this commit and are not on local.",
+  "validation": "SOURCE_ONLY",
+  "paths_read": 45,
+  "paths_total": 45,
+  "development_queue_items": []
+}

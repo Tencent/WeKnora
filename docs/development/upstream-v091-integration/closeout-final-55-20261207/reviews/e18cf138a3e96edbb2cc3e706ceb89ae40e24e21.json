@@ -1,0 +1,18 @@
+{
+  "commit": "e18cf138a3e96edbb2cc3e706ceb89ae40e24e21",
+  "subject": "fix: remove GPL converter and bundle third-party license sources",
+  "decision": "ALREADY_PRESENT",
+  "domain": "compliance",
+  "module": "faq-textconv",
+  "upstream_prs": [],
+  "semantic_review": "REVIEWED",
+  "reviewed_local_sha": "a8d75dac923b55b5425335dcaae607f266ad26db",
+  "upstream_final_sha": "71c32af9273482e0dad013d0e3bea2f4d719516c",
+  "difference": "This commit drops github.com/longbridgeapp/opencc and its GPL cedar-go / liuzl/da graph. FAQ toSimplified now calls textconv.ToSimplified, which embeds the Apache-2.0 TSPhrases.txt then TSCharacters.txt from opencc v0.3.13. Each dictionary keeps the first alternative only. Conversion is longest match, at most 10 runes, phrases before characters. The historical corpus test pins digest f3afa240ee7460932bbef67207d23302c5d9722b70c1f706ce071d2f35bfbcc0 over 13177 inputs. simplified.go and simplified_test.go are byte-identical at a8d75dac and at 71c32af9. go.mod/go.sum on the local pin have no opencc or cedar-go. The same commit adds THIRD_PARTY_NOTICES, the OpenCC Apache text, MPL texts for mysql v1.10.0 and go-m1cpu v0.1.6, a Wails MIT notice, and an NSIS template that installs that bundle. check-license-bundle.sh fails if those modules return, requires the notice files, pins the two MPL versions to go.mod, and checks source checksums. CI, the app image, package-lite and the macOS bundle call it. Local and upstream final still do that. Later commit 2bc1261b8 stops vendoring the two zip archives in git and checks licenses/sources/modules.tsv when packaging, downloading the same module versions and rejecting a bad checksum. mysql v1.10.0 and go-m1cpu v0.1.6 remain the pinned versions. That later packaging change is not a missing FAQ conversion or a missing notice gate.",
+  "dependency_review": "FAQ normalization is the only runtime caller. No migration. Redistribution copies LICENSE, THIRD_PARTY_NOTICES and licenses/ into the image /app, the lite archive, macOS Contents/Resources, and the Windows installer directory. The Windows release job refuses a bare exe when the NSIS installer is missing, because the installer is what carries the notices. Dictionary bytes are build inputs; the SHA-256 table in data/README.md is the provenance pin.",
+  "risk": "SOURCE_ONLY. The corpus test was not executed. All 4113 TSCharacters lines and 277 TSPhrases lines in the diff are non-empty and tab-separated; they were not translated one by one. MPL and Apache bodies after the notice headers are the standard license texts. Binary source zips in this commit are git binary blobs identified by SHA256SUMS (mysql dc93f5770556406e82bf750a980d2316f882a19d883a3689eadb820708c2b651, go-m1cpu 0ceab2ec73ef7d1291bd7663dd39203ee7037ee9dccb6fc3381ad819bd8550d1).",
+  "validation": "SOURCE_ONLY",
+  "paths_read": 25,
+  "paths_total": 25,
+  "development_queue_items": []
+}

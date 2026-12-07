@@ -1,0 +1,29 @@
+{
+  "commit": "92e7c0ab37bb553df950b91680f162127c8d1282",
+  "subject": "refactor(agent): consolidate knowledge retrieval tools into search_knowledge, read_document, list_documents (#3381)",
+  "decision": "ADAPT",
+  "domain": "agent",
+  "module": "retrieval-tools",
+  "upstream_prs": ["#3381"],
+  "semantic_review": "REVIEWED",
+  "reviewed_local_sha": "a8d75dac923b55b5425335dcaae607f266ad26db",
+  "upstream_final_sha": "71c32af9273482e0dad013d0e3bea2f4d719516c",
+  "difference": "The commit replaces knowledge_search and the unindexed grep_chunks scan with search_knowledge (hybrid, semantic, or keyword through the retrieval index), replaces list_knowledge_chunks, get_document_info, and wiki_read_source_doc with read_document (dN or cN, exact offset, query or regex, neighbour context, next_offset), and adds list_documents. NormalizeAllowedTools rewrites stored allowlists with no data migration; retired calls return a replacement hint. Rerank, MMR, and de-duplication stay; the zero-result CRITICAL block and retrieval_statistics tips go away. Local a8d75dac still has that surface and short dN/cN/bN handles. After bccb4b15, local deliberately keeps parent-slot aggregation, DiversifyParentCandidates, ExactPublishedReadContext, and source locator fields (8f2c08a30 and the published-knowledge read fence). Upstream final removes those and instead adds behaviors local lacks: 8c188986a groups embeddings by configured dimension as well as name and endpoint; e394c7ade contains search-goroutine panics; 7866cbce8 keeps the longest ranked prefix that fits the rendered budget; 4208950fd and 1d16a1a01 budget read_document on XML-escaped text, FAQ answers, and context rows; 65f88f412 and the image-evidence dedup keep distinct image hits through rerank and retain hits the reranker cannot judge; 6e91b671e skips generated questions when the switch is off; 27abfe5db attaches canonical resource_references, chunk ids, and knowledge_base_id from read_document; 2fac6381f keeps chunk_type. A wholesale replace would drop the local parent-slot and published-read protections. ask_user, secure-form, and doc:// handle renames in the same final diff are later editor/sandbox work and are not part of this adaptation.",
+  "dependency_review": "search_knowledge calls KnowledgeBaseService.HybridSearch with per-target tenants, then rerank and MMR. read_document authorizes the document or chunk against search targets before chunk reads; local additionally calls ExactPublishedReadContext. list_documents pages one knowledge base. The built-in MCP server calls the same search tool. Embedding grouping is inside concurrentSearchByTargets, so mixed dimensions share one query embedding on local. No migration. Parent-slot flags are search parameters local still sends and upstream final stopped sending.",
+  "risk": "SOURCE_ONLY. The local-versus-upstream tool diff was read in full. Retrieval quality, image attachment, and published-read interaction were not executed. Adapting the upstream budget must not remove parent slots or the published receipt.",
+  "validation": "SOURCE_ONLY",
+  "paths_read": 90,
+  "paths_total": 90,
+  "development_queue_items": [
+    {
+      "title": "Adapt retrieval-tool budgets and embedding isolation without dropping parent slots",
+      "priority": "high",
+      "gap": "Group multi-KB embeddings by model name, endpoint, and configured dimension. Contain search goroutine panics and report those knowledge bases as failed. Budget search and read_document on XML-escaped rendered size, keep the longest fitting ranked prefix, and budget FAQ and context rows. Do not collapse distinct image evidence before rerank, keep image hits the reranker cannot judge, and skip generated questions when the switch is off. Attach canonical resource_references from read_document. Keep parent-slot aggregation, DiversifyParentCandidates, ExactPublishedReadContext, dN/cN/bN handles, and source locators.",
+      "evidence": [
+        "internal/agent/tools/search_knowledge.go",
+        "internal/agent/tools/read_document.go"
+      ],
+      "runtime": "NOT_RUN"
+    }
+  ]
+}

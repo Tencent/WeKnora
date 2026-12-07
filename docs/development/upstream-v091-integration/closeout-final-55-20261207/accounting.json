@@ -1,0 +1,419 @@
+{
+  "status": "SOURCE_CONCLUSIONS_REGISTERED_NOT_RUNTIME_ACCEPTED",
+  "new_reviews": 55,
+  "prior_reviewed_unchanged": 1187,
+  "semantic_counts": {
+    "REVIEWED": 1242
+  },
+  "decisions": {
+    "NOT_APPLICABLE": 7,
+    "ALREADY_PRESENT": 42,
+    "ADAPT": 4,
+    "BETTER_LOCAL": 1,
+    "PARTIAL": 1
+  },
+  "development_queue": [
+    {
+      "commit": "3d81b977f12f7c19bb560d2118a7651f7fa00ba8",
+      "decision": "ADAPT",
+      "title": "Adapt ownership floor and citation evidence handles without dropping private-owner fences",
+      "priority": "high",
+      "gap": "Deny CheckOwnershipOrRole to creators below Contributor, including resources they created before demotion, and keep not-found distinct from forbidden. Match citation resource handles in EvidenceHandles by exact canonical path. Do not remove PrivateOwnerID checks on ResolveKB, RequireKBWrite, transfer, or source writes.",
+      "evidence": [
+        "internal/application/access/ownership.go:39",
+        "internal/application/access/message_files.go",
+        "internal/application/access/knowledgebase.go:104"
+      ],
+      "runtime": "NOT_RUN",
+      "adopted": false
+    },
+    {
+      "commit": "5d3114fc9e571bd1540b8c7aa8e497db8cb65654",
+      "decision": "ADAPT",
+      "title": "Adapt DingTalk validation and optional upload or folder sync",
+      "priority": "high",
+      "gap": "Validate only the selected DingTalk scope when one exists; do not fail the whole source because one workspace cannot be listed or one document cannot be read; walk nested folders under a probe and listing budget and keep an inconclusive walk inconclusive. Keep deletion reconciliation, millisecond revisions, unknown-block reporting, and credential redaction. Add default-off include_uploaded_files (bounded docx/pptx/xlsx/pdf download that does not abort the schedule) and default-off preserve_folder_structure that does not relocate existing documents.",
+      "evidence": [
+        "internal/datasource/connector/dingtalk/connector.go:104",
+        "internal/datasource/connector/dingtalk/connector.go:343"
+      ],
+      "runtime": "NOT_RUN",
+      "adopted": false
+    },
+    {
+      "commit": "76a19f14c4aec6450421cc3f1256771c4214ff9f",
+      "decision": "ADAPT",
+      "title": "Adapt built-in MCP scope checks and ask errors without dropping Personal MCP",
+      "priority": "high",
+      "gap": "On the workspace MCP endpoint, reject a supplied malformed or blank knowledge_base_ids instead of widening to the endpoint allowlist; count endpoint names in characters; return ask runErr after a partial answer; advertise read-only endpoint tools as non-destructive. Keep Personal MCP isolation, usage attribution, and bearer-token storage.",
+      "evidence": [
+        "internal/mcpserver/tools_retrieve.go:142",
+        "internal/mcpserver/tools_ask.go:404",
+        "internal/application/service/mcp_endpoint.go"
+      ],
+      "runtime": "NOT_RUN",
+      "adopted": false
+    },
+    {
+      "commit": "92e7c0ab37bb553df950b91680f162127c8d1282",
+      "decision": "ADAPT",
+      "title": "Adapt retrieval-tool budgets and embedding isolation without dropping parent slots",
+      "priority": "high",
+      "gap": "Group multi-KB embeddings by model name, endpoint, and configured dimension. Contain search goroutine panics and report those knowledge bases as failed. Budget search and read_document on XML-escaped rendered size, keep the longest fitting ranked prefix, and budget FAQ and context rows. Do not collapse distinct image evidence before rerank, keep image hits the reranker cannot judge, and skip generated questions when the switch is off. Attach canonical resource_references from read_document. Keep parent-slot aggregation, DiversifyParentCandidates, ExactPublishedReadContext, dN/cN/bN handles, and source locators.",
+      "evidence": [
+        "internal/agent/tools/search_knowledge.go",
+        "internal/agent/tools/read_document.go"
+      ],
+      "runtime": "NOT_RUN",
+      "adopted": false
+    },
+    {
+      "commit": "d5cb842580d461050cce1f0ce684a1fe6667b352",
+      "decision": "PARTIAL",
+      "title": "Make shell stream truncation emit valid UTF-8",
+      "priority": "normal",
+      "gap": "Pass truncateShellStream head and tail cuts through strings.ToValidUTF8 before they reach the model. Do not add host-approval, desktop sandbox, or Seatbelt behavior.",
+      "evidence": [
+        "internal/agent/tools/shell_exec.go:1138"
+      ],
+      "runtime": "NOT_RUN",
+      "adopted": false
+    }
+  ],
+  "diffs": [
+    {
+      "commit": "01205b3d56c1f007457c76be223f7aad568d9593",
+      "bytes": 210376,
+      "stored": true,
+      "sha256": "f7b17a39587a51481045a30244e8844df64d23264638f18ae87e1f4bd8f332cb"
+    },
+    {
+      "commit": "03d9d66a1ff90022a5855f0e00df216a915bf9b6",
+      "bytes": 166660,
+      "stored": true,
+      "sha256": "f80013e3f4b11b55474c861bca3c32ed0c29aef5af94c97635f355b1bf1bb2dc"
+    },
+    {
+      "commit": "071a87d5f767cf9223f417745cd72cd0d7ce51f0",
+      "bytes": 207072,
+      "stored": true,
+      "sha256": "eaf3133ba45c9976efe4ad30e7bd4311245d87d9f56873c817def0d299fffc1b"
+    },
+    {
+      "commit": "22cbcdfa5789b33dbb8d47532c21b24da2fdf5aa",
+      "bytes": 311379,
+      "stored": true,
+      "sha256": "a4f03c147620b47afaeef9356a402d4aaa4dfc99c8faa7b061f82b2dfaffb617"
+    },
+    {
+      "commit": "277d6ee851c1891d00c0c6596669d16e443bcde1",
+      "bytes": 253677,
+      "stored": true,
+      "sha256": "518adee5541b273bbe511f85f9ac9fed609d0b25210dc2f5a9c874d9a3f91063"
+    },
+    {
+      "commit": "2a6a9c251734d12bf65bf17d8f3412689ebed4e1",
+      "bytes": 267229,
+      "stored": true,
+      "sha256": "be9d37d7f93f3b1494469d5bb16fcd2a6311591f8e5e56c73722e36fb2c919e8"
+    },
+    {
+      "commit": "5cf093706ebecdfe8bc4eca80886e80c01805289",
+      "bytes": 142845,
+      "stored": true,
+      "sha256": "be261fb0907996b7f2583c833c1ee428422877a404b7040192ab131f88c87c17"
+    },
+    {
+      "commit": "5d00985f720440f88c88ccdf8f65232175d885d5",
+      "bytes": 125332,
+      "stored": true,
+      "sha256": "fbaa9c437dba13d4e8829254053ace17e8dc211811c5d8ce3d714c3e717cfa43"
+    },
+    {
+      "commit": "68e6c03dc44e7faa2f807f70384ea5fc5534b0d7",
+      "bytes": 127175,
+      "stored": true,
+      "sha256": "199e051405ded5f2acf6f09fcb688d7fef754b69d417201a3a41d08e12a3bd79"
+    },
+    {
+      "commit": "68fe9599cdb853eb1205499d44ed176613f875df",
+      "bytes": 378270,
+      "stored": true,
+      "sha256": "5c2d4cbb6baa2b8ac93068f3de3e16a2fd8379a193101a06b0652ce17313b98d"
+    },
+    {
+      "commit": "6ccc5cedf11d43b05e0ff9a1e385e4aedf8d6818",
+      "bytes": 391732,
+      "stored": true,
+      "sha256": "aa47de6ff78d3c2236bd99e05f67fed8c5ee903b1be988d3bbd1bcae2bab1e8e"
+    },
+    {
+      "commit": "6f0ed94a47c587a98ff363ca3f5f3042ae8f4bd6",
+      "bytes": 522321,
+      "stored": true,
+      "sha256": "437152a5ddafd2271143fe2d715febce0d809a6a0f93cee9d87f3e35f57a5390"
+    },
+    {
+      "commit": "72581cb462611341c3fa3f1a75762d76bc56600c",
+      "bytes": 210424,
+      "stored": true,
+      "sha256": "41686a7720b677c7846312dba82cf1929ceba378080efa13abe37b3a2ddd3c7d"
+    },
+    {
+      "commit": "7d688cb8d360f51ca68e918f4769ff1a20e9202d",
+      "bytes": 178068,
+      "stored": true,
+      "sha256": "0f5706107e42b9c7c57c7c6d3b25c68797bcc448c44cd2029e2acd4e48055a5a"
+    },
+    {
+      "commit": "7e53c3167164d68cfb6c2e897ddd3e755b4b5a45",
+      "bytes": 500014,
+      "stored": true,
+      "sha256": "702157af1306dda684b1929aa4b8aa610cafb27480a426c992e63d18d081f5ab"
+    },
+    {
+      "commit": "84c9871d16f9c0f58bbb757a977521e0f10ee406",
+      "bytes": 374624,
+      "stored": true,
+      "sha256": "b33cfb92daebd036f8af1ac91a66f29d36f5f486c8da70978c8ff86636838091"
+    },
+    {
+      "commit": "9e0c28fbc93f4b3abf982a0050a1cd5372cba72a",
+      "bytes": 151614,
+      "stored": true,
+      "sha256": "abedd8eabb38c7eeb4e0f307b2151f87f1b31e7cf1ad096bf786baa8f625a024"
+    },
+    {
+      "commit": "9f57bbe4da2ed0591115bad878b43387424ae5b0",
+      "bytes": 84990,
+      "stored": true,
+      "sha256": "b5ee8213a6125e82e9dcc67b2a77b37c6babb47bd555e37951e9e143ccc73852"
+    },
+    {
+      "commit": "a46a3c5996785fd7d3713a650e21d02ed7517710",
+      "bytes": 121530,
+      "stored": true,
+      "sha256": "123d117a18cdd2df5fa4069a4ea7c7dc5ce8e4b841836a37b89489d7b0e617a8"
+    },
+    {
+      "commit": "a829d7cc9cc3ac96c3cd1bbd6210203966c97d56",
+      "bytes": 127482,
+      "stored": true,
+      "sha256": "e348078bf2172a12252feeacdc0af05dc403eb0306b1d05d5bd1ed589dd84525"
+    },
+    {
+      "commit": "a89a5a2c43dec80df19ee79dc9412122048afe71",
+      "bytes": 153476,
+      "stored": true,
+      "sha256": "b159519531769b912979199e87d1060a14384c11a27cae904f5ca22dbfc11fd5"
+    },
+    {
+      "commit": "d4b9fd0c72e3ac0d0cb831300ac378d45d988284",
+      "bytes": 237265,
+      "stored": true,
+      "sha256": "19f75a6542b319f282df3ff55374a00dc5fd3a242bae17a20f080fe4479d16ae"
+    },
+    {
+      "commit": "e18cf138a3e96edbb2cc3e706ceb89ae40e24e21",
+      "bytes": 125640,
+      "stored": true,
+      "sha256": "d0c907d128f1e78336ce59a4af755548d9cc4dee597258823ad66476ea7121e6"
+    },
+    {
+      "commit": "e2433b1293fa350d972902cd3676a1aa9a9c9aac",
+      "bytes": 292124,
+      "stored": true,
+      "sha256": "4752b3ca201916e46b6153881f19f1964371bb2e33aa71cab88f7958b351e17f"
+    },
+    {
+      "commit": "e896270c418c01d230c9c6d11f05d0148677892a",
+      "bytes": 226133,
+      "stored": true,
+      "sha256": "ac5629f4485d8b0c689c0ab2feaef6be3995217646ebea2fa471f03a3667c0ec"
+    },
+    {
+      "commit": "fbaff900a09b2543c291fb0545ecfaf361bfaafc",
+      "bytes": 270912,
+      "stored": true,
+      "sha256": "80050103329c1e136fedb36b732acc244486106eb4f4b722317724f8980bc3ec"
+    },
+    {
+      "commit": "06e802247661709eeaa2e0a9f09ca281b49cfb9b",
+      "bytes": 487719,
+      "stored": true,
+      "sha256": "c32964b6b0fb6c35d922eb7e1521866d08a7359202fd73cf653aaa8f69f70243"
+    },
+    {
+      "commit": "3d81b977f12f7c19bb560d2118a7651f7fa00ba8",
+      "bytes": 781674,
+      "stored": true,
+      "sha256": "c183171b5a6b0f5a303a56d999d21488c1ffe8604a2362567982ba713dcaa9f7"
+    },
+    {
+      "commit": "44a1df60460fc06fba9eed9022d57164605a487c",
+      "bytes": 1144890,
+      "stored": true,
+      "sha256": "fcad13b85164f0829e27f621d5142cace82dfac57d317e44e326645b848b9010"
+    },
+    {
+      "commit": "5d3114fc9e571bd1540b8c7aa8e497db8cb65654",
+      "bytes": 166531,
+      "stored": true,
+      "sha256": "37ebf4bb28de80ca8bc42be6a11a633a45a2ead0a1fa559a3ebaae7c65f70f15"
+    },
+    {
+      "commit": "63ef76dd8096109582855e9cbeed1763f961aaf2",
+      "bytes": 1162056,
+      "stored": true,
+      "sha256": "bb6123e053047964219e292ce7864a3821258f2eaedfc82a76a06fcfd5677c12"
+    },
+    {
+      "commit": "76a19f14c4aec6450421cc3f1256771c4214ff9f",
+      "bytes": 366040,
+      "stored": true,
+      "sha256": "db5e164651282090141011872466d3eab28cfafcea35515e064d91419c45eee1"
+    },
+    {
+      "commit": "92e7c0ab37bb553df950b91680f162127c8d1282",
+      "bytes": 469905,
+      "stored": true,
+      "sha256": "74da2e299824d9754c29692acde24f65af5eba1ba294a406703bd57972c6b0d9"
+    },
+    {
+      "commit": "b4aa5bbe8db01fcff7d20620702d9c82e00ed28d",
+      "bytes": 1423064,
+      "stored": true,
+      "sha256": "313d3401b621325f0aad1d7d92a709f3806e172d6d66171f42c966e33cedce7a"
+    },
+    {
+      "commit": "be46eabaf2eca2d5548d3afd5db562ef322d5575",
+      "bytes": 788264,
+      "stored": true,
+      "sha256": "910e46dc7d550e22159c5bba168f522031b0e67858470faf783c003997e282e4"
+    },
+    {
+      "commit": "d5cb842580d461050cce1f0ce684a1fe6667b352",
+      "bytes": 607371,
+      "stored": true,
+      "sha256": "2144aac2948856f5a4b897136060cb31ca18056f9b738989fcf6cfb8b8ffb385"
+    },
+    {
+      "commit": "ebbcf96fabb651c091c3ee2272d802b80c100c4e",
+      "bytes": 130496,
+      "stored": true,
+      "sha256": "4951ed4aa4dfbb43a4223ef5eaefb32a3ad72116defffc48cf6398a286d8d59a"
+    },
+    {
+      "commit": "ef9cbf456d042de4c442674e5b940dd93d15a2d2",
+      "bytes": 825058,
+      "stored": true,
+      "sha256": "5fa96b8c343dd0a65d9a25725e6e10717433d3387c63137809571a2bf9fc98d4"
+    },
+    {
+      "commit": "01222aac8e884f9a14db531072c6074f059beb4a",
+      "bytes": 143737,
+      "stored": true,
+      "sha256": "7a849fbcc8d7378aff7fce76a3a8f448752eb5bb0638726e6d54a61f76b14167"
+    },
+    {
+      "commit": "42e61639819d934fea837d3849c7d0a8020c9cb9",
+      "bytes": 388066,
+      "stored": true,
+      "sha256": "6b1ca679581cb4c8748e30795f297be8fa90e56c791272fab3a5e41e1556a9d6"
+    },
+    {
+      "commit": "4328ab26a942a3fb9c397dbea57b41ac1074cc46",
+      "bytes": 279249,
+      "stored": true,
+      "sha256": "25273112cf5cc4dfb691a45b87cd10001a86de3ddb0dafcce689d4d0ce8acb20"
+    },
+    {
+      "commit": "5574ebc0118e862ee1519d3700b8e73eb5b13c5b",
+      "bytes": 200787,
+      "stored": true,
+      "sha256": "eabccbd89d6edffd20897334d6da4ffc0e5c11d62c59bacf5e096f6672b32382"
+    },
+    {
+      "commit": "647848f3954dae34473b8a8d0e0eef5e0fb3a58e",
+      "bytes": 174912,
+      "stored": true,
+      "sha256": "f3f8b0b38d119a5550d6aa94569408152e502f417d6fae181074edac27fd756b"
+    },
+    {
+      "commit": "694f0413ddc395a93673ebef629b5dcabea5af90",
+      "bytes": 132313,
+      "stored": true,
+      "sha256": "140d7dfcd0277e5d08a4e7c0ad721c6155cb1ea104dc1f08e32c03edd0abc342"
+    },
+    {
+      "commit": "6c83d7ab479212c136094182a68ac6e238ea370c",
+      "bytes": 1733090,
+      "stored": true,
+      "sha256": "7553013ce7bc71cf39dd3151d23eb40bdc51a19be1e7237c147b64346b0196bb"
+    },
+    {
+      "commit": "6db8fdd60172449839f128928a2303f652a253b2",
+      "bytes": 125706,
+      "stored": true,
+      "sha256": "2cc253593e90e04351faab10127c83bf56c96ae3e0a7684b2c84985c76b6608c"
+    },
+    {
+      "commit": "73462de222d6ca0b2db65bfacb37b66f839c7740",
+      "bytes": 133305,
+      "stored": true,
+      "sha256": "9b18430cced0bb5bb473966703cee9eae0080e3e8427b6dcda1aa07863205748"
+    },
+    {
+      "commit": "7a98a8e3de5a9aa85c8f1fa6b02772986cb435d0",
+      "bytes": 338584,
+      "stored": true,
+      "sha256": "3bda26729a4a02e3c351fef01812511a18029febb7035827297b25d7a1e2c10e"
+    },
+    {
+      "commit": "85b76d1a3012df37377065aaad21eff1578b6506",
+      "bytes": 348663,
+      "stored": true,
+      "sha256": "95be68cb6df48a8b4fce9f0b72a71700346dfc098b5ed7b9cdeeb0487cc1b87f"
+    },
+    {
+      "commit": "9030f556f2daaf67d9a1387e26aa01450674b75d",
+      "bytes": 282281,
+      "stored": true,
+      "sha256": "4fc71850920df9ab481e8ebdcf994b730914ad8b7242e2666e2f01201819c101"
+    },
+    {
+      "commit": "c40a9dd1940f85d85a59787bd532eb0f290cb176",
+      "bytes": 1499056,
+      "stored": true,
+      "sha256": "48d7a497a623299ff28746b9b5e46b9a3251a0c78bb2d0f32b90774f79502366"
+    },
+    {
+      "commit": "c91a8d11f8eaa1370970355019a001a36e993117",
+      "bytes": 478809,
+      "stored": true,
+      "sha256": "a97c5395792773e7d7260a3ee96c63979eefd4f256724fc317996dd9fce205ca"
+    },
+    {
+      "commit": "d7ccd5ba517cc3968e6d5000a2ab0f4b51ef1dda",
+      "bytes": 147985,
+      "stored": true,
+      "sha256": "30736434b131609cf70e0256b06573a5176d9ee26461e0e240071cd312c88c5d"
+    },
+    {
+      "commit": "e179f4444592929f9e95be98713883d6c14a7677",
+      "bytes": 1021069,
+      "stored": true,
+      "sha256": "d0cf0992d89f505638840c2fb9dfdeef54131f9bbeddfb6858c0a83659a8ecdf"
+    },
+    {
+      "commit": "ed63e35cc7d49856c562b9f519534cba6d6b9ee8",
+      "bytes": 311905,
+      "stored": true,
+      "sha256": "ba95fe9266b5533697b31100bb106b48ecf0469fe5dc9facea80e5f5b226f0ea"
+    }
+  ],
+  "tests": "NOT_RUN",
+  "production": "UNCHANGED",
+  "reviewed_local_sha": "a8d75dac923b55b5425335dcaae607f266ad26db",
+  "upstream_final_sha": "71c32af9273482e0dad013d0e3bea2f4d719516c"
+}

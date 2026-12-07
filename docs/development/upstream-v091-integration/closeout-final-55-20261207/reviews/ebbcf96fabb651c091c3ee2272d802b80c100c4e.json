@@ -1,0 +1,18 @@
+{
+  "commit": "ebbcf96fabb651c091c3ee2272d802b80c100c4e",
+  "subject": "feat(gallery): rework the gallery toolbar, header tabs and image viewer",
+  "decision": "ALREADY_PRESENT",
+  "domain": "frontend",
+  "module": "gallery",
+  "upstream_prs": [],
+  "semantic_review": "REVIEWED",
+  "reviewed_local_sha": "a8d75dac923b55b5425335dcaae607f266ad26db",
+  "upstream_final_sha": "71c32af9273482e0dad013d0e3bea2f4d719516c",
+  "difference": "The commit renames the knowledge-base view to a segmented 画廊 control, reshapes the gallery toolbar to match the documents tab (search, filter popup, sort popup, per-value 不限/隐藏/始终显示, search-field checkboxes), and moves the viewer into GalleryViewer.vue. The viewer fixes a keyboard listener that never fired, pages prev/next across pages, and adds wheel and double-click zoom, pan, rotation, download, open-source, caption/OCR copy, and a filmstrip. Local a8d75dac GalleryViewer.vue still binds window keydown, wheel, and the open-source button. Later upstream gallery files (source picker, evidence editor) are not this commit. The toolbar and lightbox rework is already present; remaining visual drift is cosmetic and is not a product gap.",
+  "dependency_review": "UI over the existing gallery list and knowledge-base header. No new API, auth, persistence, or migration. Open-source emits the current knowledge id to the existing parent handler.",
+  "risk": "SOURCE_ONLY. Keyboard, wheel, and open-source presence were checked in source. Cross-page paging was not exercised in a browser. Upstream final gallery additions beyond this commit were not imported.",
+  "validation": "SOURCE_ONLY",
+  "paths_read": 8,
+  "paths_total": 8,
+  "development_queue_items": []
+}

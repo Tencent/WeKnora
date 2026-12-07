@@ -1,0 +1,18 @@
+{
+  "commit": "647848f3954dae34473b8a8d0e0eef5e0fb3a58e",
+  "subject": "fix(agent): improve web search and persistent page reading (#3086)",
+  "decision": "ALREADY_PRESENT",
+  "domain": "agent-web",
+  "module": "web-search-fetch",
+  "upstream_prs": ["#3086"],
+  "semantic_review": "REVIEWED",
+  "reviewed_local_sha": "a8d75dac923b55b5425335dcaae607f266ad26db",
+  "upstream_final_sha": "71c32af9273482e0dad013d0e3bea2f4d719516c",
+  "difference": "#3086 stops asking an LLM to summarize web_fetch. The tool returns markdown or text with a rune offset and limit (default and max 8000, batch at most 8, shared output budget, next_offset). An 8-entry in-memory snapshot cache makes continuation read the same page; snapshot_expired is retryable and must not splice a newly fetched page into an old offset. storePage uses context.WithoutCancel with a 60s budget. GitHub blob HTML is rewritten only for the exact github.com host. content=true fetches the first 3 hits in parallel (5000 chars, 15s). Brave sends the API key, does not force country=US, forwards country and freshness only when set, uses CheckRedirect=ErrUseLastResponse so the token is not redirected, and caps the body at 4MiB. Unknown providers fail through FilteredWebSearchProvider instead of dropping filters. Agent search sets CompressionMethod=none. Results are HTTP(S)-only and deduped. Saved pages are web:// records bound to the assistant message (tenant, owner, session, web_page relation, 8MiB); auth runs before the storage read, and a storage failure keeps the content with storage_error. read_file line_offset continues an oversized line inside the 2000-line/50KiB page. Model context marks the output untrusted and keeps full_output_path plus continuation. Runtime WebSearchEnabled overrides a stale tool allowlist. Failed fetches are excluded from references. The pipeline fetcher stays 15s, 100KiB, HTTP-only, plain text. At a8d75dac, webPageCacheLimit is still 8, snapshot_expired and line_offset remain, and web_search.go:167 still sets CompressionMethod=none; FilteredWebSearchProvider is still in the service and the interface. At 71c32af9 the cache of 8 and snapshot_expired remain, but FilteredWebSearchProvider is gone and CompressionMethod is no longer assigned in web_search.go. Upstream later adds a batch straggler budget aimed at slow DeepSeek reads, plus SearchApi, shared-budget, source-reference, and count-limit follow-ups. Those are later commits, not missing #3086 behavior. Local still implements this commit's fetch, cache, provider-filter, and saved-page contract.",
+  "dependency_review": "Callers are the agent web_search and web_fetch tools, the web-search service provider filter, read_file for web:// pages, and the chat reference builder. Persistence is the assistant-message web_page relation plus object storage; a storage error does not drop already fetched text. No new migration in this commit. Auth is the existing session owner check before storage reads. The pipeline HTTP fetcher is intentionally left on its smaller plain-text budget.",
+  "risk": "SOURCE_ONLY. Commit tests were read, not run. Later provider and budget commits were not queued against this one.",
+  "validation": "SOURCE_ONLY",
+  "paths_read": 49,
+  "paths_total": 49,
+  "development_queue_items": []
+}
