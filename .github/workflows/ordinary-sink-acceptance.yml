@@ -1,7 +1,5 @@
 name: Ordinary source sink acceptance
 on:
-  push:
-    branches: [fix/dingtalk-sink-acceptance]
   pull_request:
     paths:
       - internal/application/service/datasource*.go
@@ -74,12 +72,12 @@ jobs:
                   assert any(e.get('Action')=='fail' and e.get('Test')==name for e in events),name
           PY
       - name: Candidate repository, restart and concurrency fixtures
-        if: always()
+        if: ${{ !cancelled() }}
         run: |
           set -euo pipefail
           go test -json -race -p 2 -count=3 -timeout=8m ./internal/application/service ./internal/application/repository ./internal/datasource/connector/dingtalk -run 'TestOrdinarySink|TestDingTalkSink|TestKnowledgeDispatch' > sink-evidence/candidate.jsonl 2> sink-evidence/candidate.stderr
       - name: Existing datasource and connector regressions
-        if: always()
+        if: ${{ !cancelled() }}
         run: |
           go test -json -p 2 -count=1 -timeout=8m ./internal/application/service ./internal/datasource/connector/dingtalk -run 'TestProcessSync|TestIngestItem|TestApplyFetchedItem|TestStream|TestDingTalk|TestFetch|TestSync' > sink-evidence/regressions.jsonl 2> sink-evidence/regressions.stderr
       - uses: actions/upload-artifact@v6

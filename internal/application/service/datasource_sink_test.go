@@ -199,3 +199,26 @@ func TestOrdinarySinkUnknownProcessingNeverReplays(t *testing.T) {
 	_, err = f.ks.repo.GetKnowledgeByID(f.ctx, 7, "accepted-old")
 	require.NoError(t, err)
 }
+
+func TestOrdinarySinkDeletionUnknownAcknowledgement(t *testing.T) {
+	f := newSinkRegressionFixture(t, "sqlite")
+	_, err := f.svc.ingestItem(f.ctx, f.ds, sinkItem(), nil)
+	require.NoError(t, err)
+	receipt := sinkReceipt(t, f)
+	store := sinkStore(f)
+	target, err := store.OrdinaryDeletionTarget(f.ctx, f.ds, "doc")
+	require.NoError(t, err)
+	require.Equal(t, receipt.KnowledgeID, target.ID)
+	// Hard deletion committed; its success response/receipt update was lost.
+	require.NoError(t, f.ks.repo.HardDeleteKnowledge(f.ctx, 7, target.ID))
+	target, err = store.OrdinaryDeletionTarget(f.ctx, f.ds, "doc")
+	require.NoError(t, err)
+	require.Nil(t, target)
+	ops, err := store.ListOrdinarySinks(f.ctx, 0, 10)
+	require.NoError(t, err)
+	require.Empty(t, ops, "completed deletion cannot leave a phantom accepted continuation")
+	changed := sinkItem()
+	changed.Content = []byte("new body after deletion")
+	_, err = f.svc.ingestItem(f.ctx, f.ds, changed, nil)
+	require.NoError(t, err)
+}

@@ -27,10 +27,7 @@ type (
 	}
 )
 
-var (
-	errOrdinarySinkPending   = errors.New("source candidate is not yet completed; cursor retained")
-	errOrdinarySinkAttention = errors.New("source candidate requires attention; automatic model replay refused")
-)
+var errOrdinarySinkAttention = errors.New("source candidate requires attention; automatic model replay refused")
 
 func ordinarySyncSource(ds *types.DataSource) bool {
 	return ds != nil && !types.FeishuConnectorType(ds.Type)
@@ -52,6 +49,9 @@ func ordinaryCandidateID(ds *types.DataSource, item *types.FetchedItem) string {
 func (s *DataSourceService) ingestOrdinaryItem(ctx context.Context, ds *types.DataSource,
 	item *types.FetchedItem, tags []string,
 ) (updated bool, err error) {
+	if item.ReplacesSubtree {
+		return false, errors.New("ordinary source subtree replacement requires durable child reconciliation")
+	}
 	if item.ExternalID == "" || (len(item.Content) == 0 && item.URL == "") {
 		return false, errors.New("ordinary source requires content or URL and a stable external identity")
 	}
@@ -140,7 +140,7 @@ func (s *DataSourceService) ingestOrdinaryItem(ctx context.Context, ds *types.Da
 			}
 		}
 		if candidate == nil {
-			return errOrdinarySinkPending
+			return errOrdinarySinkAttention
 		}
 		meta := candidate.GetMetadata()
 		if candidate.TenantID != ds.TenantID || candidate.KnowledgeBaseID != ds.KnowledgeBaseID ||

@@ -316,6 +316,9 @@ func (r *knowledgeRepository) OrdinaryDeletionTarget(
 				if err := tx.Model(&op).UpdateColumn("op", "completed").Error; err != nil {
 					return err
 				}
+				if err := markOrdinarySinkDeleted(tx, ds, external, receipt.Knowledge); err != nil {
+					return err
+				}
 			} else {
 				if err != nil {
 					return err
@@ -391,28 +394,7 @@ func (r *knowledgeRepository) CompleteOrdinaryDeletion(
 		if err := tx.Model(&op).UpdateColumn("op", "completed").Error; err != nil {
 			return err
 		}
-		sink := &types.OrdinarySinkReceipt{
-			TenantID:        ds.TenantID,
-			KnowledgeBaseID: ds.KnowledgeBaseID,
-			DataSourceID:    ds.ID,
-			ExternalID:      external,
-		}
-		var owner types.TaskPendingOp
-		readErr := sinkReceiptQuery(tx, sink).First(&owner).Error
-		if errors.Is(readErr, gorm.ErrRecordNotFound) {
-			return nil
-		}
-		if readErr != nil {
-			return readErr
-		}
-		var accepted types.OrdinarySinkReceipt
-		if err := json.Unmarshal(owner.Payload, &accepted); err != nil {
-			return err
-		}
-		if accepted.KnowledgeID == id {
-			return tx.Model(&owner).UpdateColumn("op", "deleted").Error
-		}
-		return nil
+		return markOrdinarySinkDeleted(tx, ds, external, id)
 	})
 }
 
@@ -443,4 +425,29 @@ func (r *knowledgeRepository) ListSourceSinkOwners(
 		}
 	}
 	return owners, nil
+}
+
+func markOrdinarySinkDeleted(tx *gorm.DB, ds *types.DataSource, external, id string) error {
+	sink := &types.OrdinarySinkReceipt{
+		TenantID:        ds.TenantID,
+		KnowledgeBaseID: ds.KnowledgeBaseID,
+		DataSourceID:    ds.ID,
+		ExternalID:      external,
+	}
+	var owner types.TaskPendingOp
+	readErr := sinkReceiptQuery(tx, sink).First(&owner).Error
+	if errors.Is(readErr, gorm.ErrRecordNotFound) {
+		return nil
+	}
+	if readErr != nil {
+		return readErr
+	}
+	var accepted types.OrdinarySinkReceipt
+	if err := json.Unmarshal(owner.Payload, &accepted); err != nil {
+		return err
+	}
+	if accepted.KnowledgeID == id {
+		return tx.Model(&owner).UpdateColumn("op", "deleted").Error
+	}
+	return nil
 }
