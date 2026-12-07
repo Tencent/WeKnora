@@ -94,3 +94,34 @@ func TestTransferAPICapabilitiesRemainSeparate(t *testing.T) {
 		)
 	}
 }
+
+func TestValidateKBTransferCompatibilityAllowsCrossStorageCloneButBlocksMove(t *testing.T) {
+	backendA := "backend-a"
+	backendB := "backend-b"
+	source := &types.KnowledgeBase{
+		ID:                    "kb-src",
+		TenantID:              1,
+		Type:                  types.KnowledgeBaseTypeDocument,
+		EmbeddingModelID:      "emb-1",
+		StorageBackendID:      &backendA,
+		StorageProviderConfig: &types.StorageProviderConfig{Provider: "s3"},
+	}
+	target := &types.KnowledgeBase{
+		ID:                    "kb-dst",
+		TenantID:              1,
+		Type:                  types.KnowledgeBaseTypeDocument,
+		EmbeddingModelID:      "emb-1",
+		StorageBackendID:      &backendB,
+		StorageProviderConfig: &types.StorageProviderConfig{Provider: "cos"},
+	}
+
+	require.NoError(t, ValidateKBTransferCompatibility(source, target, KBTransferClone, "", nil))
+	require.ErrorContains(t,
+		ValidateKBTransferCompatibility(source, target, KBTransferMove, "reuse_vectors", nil),
+		"different storage instances",
+	)
+	require.ErrorContains(t,
+		ValidateKBTransferCompatibility(source, target, KBTransferMove, "reparse", nil),
+		"different storage instances",
+	)
+}

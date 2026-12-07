@@ -44,7 +44,8 @@ func TestMCPServiceCreateEnabledDefaultAndExplicitValues(t *testing.T) {
 			})
 			h := &MCPServiceHandler{mcpServiceService: service}
 			router.POST("/mcp-services", h.CreateMCPService)
-			body := `{"name":"Service","transport_type":"sse"` + tc.field + `}`
+			body := `{"name":"Service","transport_type":"sse","tenant_id":99,"is_builtin":true,
+            "id":"client-id","deleted_at":"2026-01-01T00:00:00Z","auth_config":{"client_id":"client"}` + tc.field + `}`
 			request := httptest.NewRequest(http.MethodPost, "/mcp-services", strings.NewReader(body))
 			request.Header.Set("Content-Type", "application/json")
 			w := httptest.NewRecorder()
@@ -52,6 +53,11 @@ func TestMCPServiceCreateEnabledDefaultAndExplicitValues(t *testing.T) {
 			require.Equal(t, http.StatusOK, w.Code, w.Body.String())
 			require.NotNil(t, service.created)
 			require.Equal(t, tc.enabled, service.created.Enabled)
+			require.Equal(t, uint64(7), service.created.TenantID)
+			require.False(t, service.created.IsBuiltin)
+			require.Empty(t, service.created.ID)
+			require.False(t, service.created.DeletedAt.Valid)
+			require.Equal(t, "client", service.created.AuthConfig.ClientID)
 		})
 	}
 }

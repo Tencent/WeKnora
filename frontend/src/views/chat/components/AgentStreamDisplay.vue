@@ -1014,10 +1014,16 @@ const formatMCPToolName = (rawName: string): string => {
 const UUID_RE = /[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}/gi;
 const ID_LABEL_RE = /\b(knowledge_base_id|knowledge_id|chunk_id|knowledge_base_ids)\s*[:=]\s*/gi;
 
+const TOOL_NAME_ENTRIES = Object.entries(TOOL_NAME_KEYS);
+
 const sanitizeForDisplay = (text: string): string => {
   if (!text) return text;
   let result = text;
-  for (const [name, i18nKey] of Object.entries(TOOL_NAME_KEYS)) {
+  // This runs on every streamed frame, and `replaceAll` is a no-op when the
+  // name is absent — so only pay for the i18n lookup on names that occur. Plain
+  // prose mentions none of the 60+ tool names and skips every translation.
+  for (const [name, i18nKey] of TOOL_NAME_ENTRIES) {
+    if (!result.includes(name)) continue;
     result = result.replaceAll(name, i18n.global.t(i18nKey));
   }
   // Format any remaining mcp_ tool names inline
@@ -1066,6 +1072,7 @@ const wikiDrawerVisible = ref(false);
 const wikiDrawerPage = ref<WikiPage | null>(null);
 const wikiDrawerBodyRef = ref<HTMLElement | null>(null);
 const currentWikiKbId = ref<string>('');
+let wikiDrawerRequestId = 0;
 
 function getTypeTheme(type: string): string {
   const map: Record<string, string> = {
@@ -1109,21 +1116,36 @@ const wikiDrawerContent = computed(() => {
   return sanitizeMarkdownHTML(wrapChatMarkdownTables(html));
 });
 
-watch(wikiDrawerContent, async () => {
-  await nextTick();
-  if (wikiDrawerBodyRef.value) {
-    await hydrateProtectedFileImages(wikiDrawerBodyRef.value, protectedFileAccess.value);
-  }
-});
+const resolveWikiDrawerFileAccess = (): ProtectedFileAccessContext | undefined => {
+  const kbId = currentWikiKbId.value.trim();
+  if (kbId) return { mode: 'knowledgeBase', kbId };
+  return protectedFileAccess.value;
+};
+
+watch(
+  [wikiDrawerVisible, wikiDrawerContent, wikiDrawerBodyRef, currentWikiKbId],
+  async ([visible]) => {
+    if (!visible) return;
+    await nextTick();
+    if (wikiDrawerBodyRef.value) {
+      await hydrateProtectedFileImages(wikiDrawerBodyRef.value, resolveWikiDrawerFileAccess());
+    }
+  },
+  { flush: 'post' },
+);
 
 const openWikiDrawer = async (kbId: string, slug: string) => {
   if (!kbId || !slug) return;
+  const requestId = ++wikiDrawerRequestId;
   try {
-    currentWikiKbId.value = kbId;
     const res = await getWikiPage(kbId, slug);
-    wikiDrawerPage.value = (res as any).data || res as any;
+    if (requestId !== wikiDrawerRequestId) return;
+    const page = (res as any).data || (res as any);
+    currentWikiKbId.value = String(page?.knowledge_base_id || kbId).trim();
+    wikiDrawerPage.value = page;
     wikiDrawerVisible.value = true;
   } catch (e) {
+    if (requestId !== wikiDrawerRequestId) return;
     console.error(`Failed to load page ${slug}:`, e);
     MessagePlugin.warning(t('agentStream.citation.loadFailed'));
   }
@@ -1251,7 +1273,7 @@ const emit = defineEmits<{
 
 const canFork = computed(() => props.canFork === true && !props.embeddedMode)
 const canRewind = computed(() => props.canRewind === true && !props.embeddedMode)
-const forkTooltip = '从这条回答继续分叉'
+const forkTooltip = computed(() => t('chat.branchFromReply'))
 const rewindTooltip = computed(() => t('chat.rewind.tooltip'))
 const emitFork = () => {
   const messageId = persistedAssistantId(props.session) || String(props.session?.id || '')
@@ -3680,8 +3702,11 @@ const handleAddToKnowledge = (answerEvent: any) => {
 
   &.markdown-content {
     // Compact thinking-panel Markdown is intentionally not the chat answer body.
-    // Answer Markdown typography belongs to chat-markdown.less.
+    // Answer Markdown typography belongs to chat-markdown.less. Images still need
+    // the shared size caps: thinking renders model-authored Markdown through the
+    // same pipeline, and a native-size <img> would blow out the step panel.
     .chat-citation-pills();
+    .chat-markdown-images();
   }
 }
 
@@ -4298,6 +4323,9 @@ const handleAddToKnowledge = (answerEvent: any) => {
     line-height: 1.6;
     overflow-wrap: anywhere;
     user-select: text;
+    // Same rationale as .thinking-detail-content: bare <img> from model
+    // Markdown must not escape the inline reasoning row.
+    .chat-markdown-images();
 
     :deep(.thinking-inline-markdown > :first-child) {
       margin-top: 0;

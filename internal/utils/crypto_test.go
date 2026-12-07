@@ -42,6 +42,22 @@ func TestEncryptAESGCM(t *testing.T) {
 	})
 }
 
+func TestEncryptAESGCMAlways(t *testing.T) {
+	key := []byte(testAESKey)
+
+	inner, err := EncryptAESGCM("victim-secret", key)
+	require.NoError(t, err)
+
+	wrapped, err := EncryptAESGCMAlways(inner, key)
+	require.NoError(t, err)
+	assert.True(t, strings.HasPrefix(wrapped, EncPrefix))
+	assert.NotEqual(t, inner, wrapped, "must encrypt even when input starts with enc:v1:")
+
+	unwrapped, err := DecryptAESGCM(wrapped, key)
+	require.NoError(t, err)
+	assert.Equal(t, inner, unwrapped, "single decrypt must return literal caller string, not inner secret")
+}
+
 func TestDecryptAESGCM(t *testing.T) {
 	key := []byte(testAESKey)
 
