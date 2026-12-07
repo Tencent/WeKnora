@@ -9,6 +9,7 @@ import (
 	"time"
 
 	"github.com/Tencent/WeKnora/internal/application/access"
+	"github.com/Tencent/WeKnora/internal/application/repository"
 	"github.com/Tencent/WeKnora/internal/infrastructure/docparser"
 	"github.com/Tencent/WeKnora/internal/logger"
 	"github.com/Tencent/WeKnora/internal/tracing/langfuse"
@@ -96,6 +97,12 @@ func (s *KnowledgePostProcessService) Handle(ctx context.Context, task *asynq.Ta
 	// 1. Fetch Knowledge and KB
 	knowledge, err := s.knowledgeRepo.GetKnowledgeByIDOnly(ctx, payload.KnowledgeID)
 	if err != nil {
+		// The document was deleted after this task was queued; no retry can
+		// bring it back, so the task ends as done instead of exhausting retries.
+		if errors.Is(err, repository.ErrKnowledgeNotFound) {
+			logger.Infof(ctx, "[KnowledgePostProcess] Knowledge %s not found, aborting.", payload.KnowledgeID)
+			return nil
+		}
 		return fmt.Errorf("get knowledge %s: %w", payload.KnowledgeID, err)
 	}
 	if knowledge == nil {
@@ -110,8 +117,19 @@ func (s *KnowledgePostProcessService) Handle(ctx context.Context, task *asynq.Ta
 		return err
 	}
 	kb, err := s.kbService.GetKnowledgeBaseByIDOnly(ctx, payload.KnowledgeBaseID)
-	if err != nil || kb == nil {
+	if err != nil {
+		// A deleted knowledge base is as terminal as a deleted document.
+		if errors.Is(err, repository.ErrKnowledgeBaseNotFound) {
+			logger.Infof(ctx, "[KnowledgePostProcess] Knowledge base %s not found, aborting.", payload.KnowledgeBaseID)
+			return nil
+		}
 		return fmt.Errorf("get knowledge base %s: %w", payload.KnowledgeBaseID, err)
+	}
+	// A repository may report a missing row as (nil, nil); return before the
+	// validation below so a nil row is not dereferenced.
+	if kb == nil {
+		logger.Infof(ctx, "[KnowledgePostProcess] Knowledge base %s not found, aborting.", payload.KnowledgeBaseID)
+		return nil
 	}
 
 	if kb.ID != payload.KnowledgeBaseID || kb.TenantID != payload.TenantID {

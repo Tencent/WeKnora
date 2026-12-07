@@ -286,7 +286,21 @@ func (s *ChunkExtractService) Handle(ctx context.Context, t *asynq.Task) error {
 	// expensive enrichment fan-out in the pipeline. Skipping on cancel
 	// is the whole point of the finalizing-state machinery above.
 	if p.KnowledgeID != "" && s.knowledgeRepo != nil {
-		if k, kerr := s.knowledgeRepo.GetKnowledgeByIDOnly(ctx, p.KnowledgeID); kerr == nil && k != nil {
+		k, kerr := s.knowledgeRepo.GetKnowledgeByIDOnly(ctx, p.KnowledgeID)
+		if kerr != nil {
+			// A deleted parent leaves every remaining chunk unreachable, so a
+			// retry can only fail the same way: finish the task instead.
+			if errors.Is(kerr, repository.ErrKnowledgeNotFound) {
+				logger.Infof(ctx, "graph extract: knowledge %s not found, skipping chunk %s",
+					p.KnowledgeID, p.ChunkID)
+				graphOut["skipped"] = "knowledge_not_found"
+				return nil
+			}
+			logger.Errorf(ctx, "failed to get knowledge %s: %v", p.KnowledgeID, kerr)
+			handleErr = fmt.Errorf("get knowledge %s: %w", p.KnowledgeID, kerr)
+			return handleErr
+		}
+		if k != nil {
 			switch k.ParseStatus {
 			case types.ParseStatusCancelled, types.ParseStatusDeleting:
 				logger.Infof(ctx, "graph extract: knowledge %s aborted (%s), skipping chunk %s",

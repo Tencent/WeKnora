@@ -339,6 +339,13 @@ func (s *knowledgeService) saveFAQImportResultToDatabase(ctx context.Context,
 	tenantID := ctx.Value(types.TenantIDContextKey).(uint64)
 	knowledge, err := s.repo.GetKnowledgeByID(ctx, tenantID, payload.KnowledgeID)
 	if err != nil {
+		// The document was deleted mid-import: its statistics row has nowhere to
+		// go, so keep the import outcome best-effort instead of retrying it.
+		if errors.Is(err, repository.ErrKnowledgeNotFound) {
+			logger.Infof(ctx, "FAQ import statistics skipped: knowledge %s no longer exists",
+				secutils.SanitizeForLog(payload.KnowledgeID))
+			return nil
+		}
 		return fmt.Errorf("failed to get FAQ knowledge: %w", err)
 	}
 
@@ -1169,6 +1176,10 @@ func (s *knowledgeService) calculateReplaceOperations(ctx context.Context,
 		// 从 knowledgeID 获取 kbID
 		knowledge, err := s.repo.GetKnowledgeByID(ctx, tenantID, knowledgeID)
 		if err != nil {
+			// The FAQ document was deleted mid-import; no retry can restore it.
+			if errors.Is(err, repository.ErrKnowledgeNotFound) {
+				return nil, nil, 0, fmt.Errorf("%w: FAQ task document no longer exists", asynq.SkipRetry)
+			}
 			return nil, nil, 0, fmt.Errorf("failed to get knowledge: %w", err)
 		}
 		if knowledge != nil {
