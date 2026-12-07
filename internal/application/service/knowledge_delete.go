@@ -800,6 +800,10 @@ func (s *knowledgeService) executeKnowledgeDelete(plan *knowledgeDeletePlan, sin
 		// document is either gone and uncharged, or still present and still
 		// counted. Deducting in a separate statement left the tenant over-reporting
 		// usage whenever that statement failed, with no path to recover.
+		//
+		// The replacement path sets rowsDeleted because ReplaceKnowledge already
+		// retired the row, and that transaction charged the same deduction: any
+		// charge left here would deduct a replaced document twice.
 		reported, _, err := s.repo.DeleteKnowledgeListReportingAndChargeStorage(ctx, tenantInfo.ID, ids)
 		if err != nil {
 			return err
@@ -824,17 +828,15 @@ func (s *knowledgeService) executeKnowledgeDelete(plan *knowledgeDeletePlan, sin
 		kbPathResolvers[kbID] = s.newPathFileServiceResolver(ctx, kb, kbFileServices[kbID])
 	}
 
-	storageAdjust := int64(0)
 	sourceOwnersByPath := make(map[string][]string)
 	sourcePathKB := make(map[string]string)
 	var sourcePaths []string
 	for _, knowledge := range knowledgeList {
-		// Storage is deducted only for rows this call removed; a concurrent
-		// delete that already accounted for them must not be counted twice.
+		// Only rows this call removed still own their source files; a concurrent
+		// delete that released them first must not release them twice.
 		if _, ok := owned[knowledge.ID]; !ok {
 			continue
 		}
-		storageAdjust -= knowledge.StorageSize
 		p := strings.TrimSpace(knowledge.FilePath)
 		if p == "" {
 			continue
@@ -876,15 +878,6 @@ func (s *knowledgeService) executeKnowledgeDelete(plan *knowledgeDeletePlan, sin
 			knowledgeResourceOwners(s.resourceCatalog, kbKnowledgeIDs[kbID]...),
 			urls,
 		)
-	}
-	// Storage for the rows this call removed was already charged in the same
-	// transaction as their soft delete. The replacement path is the one exception:
-	// its soft delete committed inside the replacement workflow before this cleanup
-	// started, so the deduction cannot join it and stays a separate statement.
-	if plan.rowsDeleted {
-		if err := s.tenantRepo.AdjustStorageUsed(ctx, tenantInfo.ID, storageAdjust); err != nil {
-			logger.GetLogger(ctx).WithField("error", err).Errorf("DeleteKnowledge update tenant storage used failed")
-		}
 	}
 	byKB := make(map[string][]*types.Knowledge)
 	for i := range knowledgeList {

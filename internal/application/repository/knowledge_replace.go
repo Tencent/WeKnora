@@ -30,6 +30,15 @@ func (r *knowledgeRepository) ReplaceKnowledge(
 		if result.RowsAffected != 1 {
 			return fmt.Errorf("knowledge changed during replacement: %s", before.ID)
 		}
+		// The retired row's storage leaves the tenant counter inside this same
+		// transaction. Charging it afterwards could fail once the row is already
+		// retired, leaving the tenant over-reporting usage with no path to recover.
+		// The replacement's own size is charged by the parse pipeline that measures it.
+		if before.StorageSize != 0 {
+			if err := chargeTenantStorageInTx(ctx, tx, before.TenantID, -before.StorageSize); err != nil {
+				return err
+			}
+		}
 		repo := &knowledgeRepository{db: tx}
 		if err := repo.CreateKnowledge(ctx, after); err != nil {
 			return err

@@ -16,6 +16,13 @@ import (
 	"gorm.io/gorm"
 )
 
+// Storage accounting fixtures. The balance is large enough that deducting the
+// retired row cannot clamp at zero and hide a wrong delta.
+const (
+	datasourceReplacementTenantStorage  int64 = 1000
+	datasourceReplacementRetiredStorage int64 = 10
+)
+
 type datasourceReplacementChunks struct {
 	replaceFileChunks
 	deleted int
@@ -25,12 +32,6 @@ type datasourceReplacementChunks struct {
 func (c *datasourceReplacementChunks) DeleteByKnowledgeList(context.Context, uint64, []string) error {
 	c.deleted++
 	return c.err
-}
-
-type datasourceReplacementTenant struct{ interfaces.TenantRepository }
-
-func (datasourceReplacementTenant) AdjustStorageUsed(context.Context, uint64, int64) error {
-	return nil
 }
 
 type datasourceReplacementQueue struct {
@@ -65,14 +66,20 @@ func datasourceReplacementFixture(t *testing.T) (
 	sqlDB, err := db.DB()
 	require.NoError(t, err)
 	t.Cleanup(func() { require.NoError(t, sqlDB.Close()) })
-	require.NoError(t, db.AutoMigrate(&types.Knowledge{}, &types.KnowledgeTag{}, &types.KnowledgeTagRelation{}))
+	require.NoError(t, db.AutoMigrate(
+		&types.Knowledge{}, &types.KnowledgeTag{}, &types.KnowledgeTagRelation{}, &types.Tenant{}))
+	// The replacement transaction charges the retired row's size, so the tenant
+	// row that charge locks has to exist.
+	require.NoError(t, db.Create(&types.Tenant{ID: 7, StorageUsed: datasourceReplacementTenantStorage}).Error)
 	repo := repository.NewKnowledgeRepository(db)
 	h.original.Metadata = types.JSON(`{"datasource_id":"ds-1","external_id":"doc-1"}`)
 	require.NoError(t, repo.CreateKnowledge(h.ctx, &h.original))
 	h.svc.repo = repo
 	chunks := &datasourceReplacementChunks{}
 	h.svc.chunkRepo = chunks
-	h.svc.tenantRepo = datasourceReplacementTenant{}
+	// The real repository, so a charge that escaped the replacement transaction
+	// would land in the same balance the assertions read.
+	h.svc.tenantRepo = repository.NewTenantRepository(db)
 	queue := &datasourceReplacementQueue{t: t, repo: repo, oldID: h.original.ID}
 	h.svc.task = queue
 	return h, db, chunks, queue
@@ -117,10 +124,11 @@ func TestDataSourceReplacementPreservesOldResourcesOnFailure(t *testing.T) {
 func TestDataSourceReplacementCommitsBeforeEnqueueAndCleanup(t *testing.T) {
 	for _, kind := range []string{"file", "url", "file_url"} {
 		t.Run(kind, func(t *testing.T) {
-			h, _, chunks, queue := datasourceReplacementFixture(t)
+			h, db, chunks, queue := datasourceReplacementFixture(t)
 			tenant := h.ctx.Value(types.TenantInfoContextKey).(*types.Tenant)
 			tenant.StorageQuota, tenant.StorageUsed = 100, 100
-			require.NoError(t, h.svc.repo.UpdateKnowledgeColumn(h.ctx, h.original.ID, "storage_size", int64(10)))
+			require.NoError(t, h.svc.repo.UpdateKnowledgeColumn(
+				h.ctx, h.original.ID, "storage_size", datasourceReplacementRetiredStorage))
 			item := &types.FetchedItem{ExternalID: "doc-1", FileName: "doc.md"}
 			switch kind {
 			case "file":
@@ -143,6 +151,12 @@ func TestDataSourceReplacementCommitsBeforeEnqueueAndCleanup(t *testing.T) {
 			require.NotNil(t, created)
 			require.Equal(t, kind, created.Type)
 			require.NotEqual(t, h.original.ID, created.ID)
+			// The cleanup that follows a committed replacement must not charge the
+			// retired size a second time.
+			var tenantRow types.Tenant
+			require.NoError(t, db.First(&tenantRow, 7).Error)
+			require.EqualValues(t, datasourceReplacementTenantStorage-datasourceReplacementRetiredStorage,
+				tenantRow.StorageUsed, "the retired size leaves the balance once")
 		})
 	}
 }

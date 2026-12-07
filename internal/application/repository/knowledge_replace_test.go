@@ -13,6 +13,13 @@ import (
 	"gorm.io/gorm"
 )
 
+// Storage accounting fixtures. The tenant balance is large enough that
+// deducting the retired document cannot clamp at zero and hide a wrong delta.
+const (
+	replacementTenantStorage  int64 = 1000
+	replacementRetiredStorage int64 = 400
+)
+
 func replacementFixture(t *testing.T) (*gorm.DB, interfaces.KnowledgeRepository, *types.Knowledge, *types.Knowledge) {
 	t.Helper()
 	db, err := gorm.Open(sqlite.Open(filepath.Join(t.TempDir(), "replacement.db")), &gorm.Config{})
@@ -20,12 +27,16 @@ func replacementFixture(t *testing.T) (*gorm.DB, interfaces.KnowledgeRepository,
 	sqlDB, err := db.DB()
 	require.NoError(t, err)
 	t.Cleanup(func() { require.NoError(t, sqlDB.Close()) })
-	require.NoError(t, db.AutoMigrate(&types.Knowledge{}, &types.KnowledgeTagRelation{}))
+	require.NoError(t, db.AutoMigrate(&types.Knowledge{}, &types.KnowledgeTagRelation{}, &types.Tenant{}))
+	// The retired row's size is charged inside the replacement transaction, so
+	// the tenant row that charge locks has to exist.
+	require.NoError(t, db.Create(&types.Tenant{ID: 7, StorageUsed: replacementTenantStorage}).Error)
 	repo := NewKnowledgeRepository(db)
 	before := &types.Knowledge{
 		ID: "old", TenantID: 7, KnowledgeBaseID: "kb-1", Type: "file",
 		FilePath: "old.md", ParseStatus: types.ParseStatusCompleted, EnableStatus: "enabled",
-		Metadata: types.JSON(`{"datasource_id":"ds-1","external_id":"doc-1"}`),
+		StorageSize: replacementRetiredStorage,
+		Metadata:    types.JSON(`{"datasource_id":"ds-1","external_id":"doc-1"}`),
 	}
 	require.NoError(t, repo.CreateKnowledge(context.Background(), before))
 	before, err = repo.GetKnowledgeByID(context.Background(), 7, before.ID)
@@ -44,6 +55,8 @@ func TestReplaceKnowledgeRollsBackRetirementWhenInsertFails(t *testing.T) {
 
 	err := repo.ReplaceKnowledge(context.Background(), before, after, nil)
 	require.ErrorContains(t, err, "forced insert failure")
+	require.EqualValues(t, replacementTenantStorage, tenantStorageUsed(t, db, 7),
+		"the deduction rolls back together with the retirement")
 	persisted, err := repo.GetKnowledgeByID(context.Background(), 7, before.ID)
 	require.NoError(t, err)
 	require.Equal(t, "old.md", persisted.FilePath)
@@ -157,4 +170,21 @@ func TestReplaceKnowledgeTagsCommitOrRollbackWithRows(t *testing.T) {
 			}
 		})
 	}
+}
+
+func TestReplaceKnowledgeDeductsRetiredStorageFromTenant(t *testing.T) {
+	db, repo, before, after := replacementFixture(t)
+	require.NoError(t, repo.ReplaceKnowledge(context.Background(), before, after, nil))
+	require.EqualValues(t, replacementTenantStorage-replacementRetiredStorage, tenantStorageUsed(t, db, 7),
+		"the retired row's size leaves the counter in the same transaction")
+}
+
+func TestReplaceKnowledgeSkipsStorageForStaleSnapshot(t *testing.T) {
+	db, repo, before, after := replacementFixture(t)
+	require.NoError(t, repo.UpdateKnowledgeColumn(context.Background(), before.ID,
+		"updated_at", before.UpdatedAt.Add(time.Second)))
+	err := repo.ReplaceKnowledge(context.Background(), before, after, nil)
+	require.ErrorContains(t, err, "knowledge changed during replacement")
+	require.EqualValues(t, replacementTenantStorage, tenantStorageUsed(t, db, 7),
+		"a retirement that matched no row must not charge the tenant")
 }
