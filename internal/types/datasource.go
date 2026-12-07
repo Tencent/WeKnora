@@ -310,6 +310,47 @@ type Resource struct {
 // MetaKeyGitLabDocumentType carries the selected document type into ingestion.
 const MetaKeyGitLabDocumentType = "gitlab_document_type"
 
+// exportContractRevisionSetting stores the last synced export-contract
+// revision on the data source itself, so a contract change can be detected
+// before the stream starts and force a full re-ingest.
+const exportContractRevisionSetting = "export_contract_revision"
+
+// ExportContractRevision returns the export-contract revision recorded by the
+// last successful sync, or "" when no contract has been synced yet.
+func (d *DataSource) ExportContractRevision() string {
+	if d == nil {
+		return ""
+	}
+	cfg, err := d.ParseConfig()
+	if err != nil || cfg == nil {
+		return ""
+	}
+	v, _ := cfg.Settings[exportContractRevisionSetting].(string)
+	return v
+}
+
+// SetExportContractRevision records the revision on the in-memory Config blob.
+// Persistence is NOT part of UpdateSyncState (it never writes config); the sync
+// success path must commit it explicitly via PatchSyncSettings, mirroring how
+// the resync marker is cleared. Callers must have already parsed the config or
+// accept that an unreadable config yields nil Settings.
+func (d *DataSource) SetExportContractRevision(revision string) {
+	if d == nil || revision == "" {
+		return
+	}
+	cfg, err := d.ParseConfig()
+	if err != nil || cfg == nil {
+		return
+	}
+	if cfg.Settings == nil {
+		cfg.Settings = map[string]interface{}{}
+	}
+	cfg.Settings[exportContractRevisionSetting] = revision
+	if blob, err := cfg.ToJSON(); err == nil {
+		d.Config = blob
+	}
+}
+
 // MetaKeyConfigContractRevision records which export-contract revision
 // produced a managed workbook's config rows. A contract change re-ingests
 // unchanged workbooks the same way an embedding-model change does.

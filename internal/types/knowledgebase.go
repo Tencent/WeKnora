@@ -833,6 +833,13 @@ func (c *ASRConfig) Scan(value interface{}) error {
 type ExtractConfig struct {
 	// Enabled turns graph extraction on. Node and relation types are edited in the knowledge base editor.
 	Enabled bool `yaml:"enabled"   json:"enabled" extensions:"x-agent=extract_enabled"`
+	// ModelID selects a chat model for graph extraction. Empty inherits the
+	// knowledge base's summary model (the historical implicit binding).
+	ModelID string `yaml:"model_id,omitempty" json:"model_id,omitempty" extensions:"x-agent=extract_model_id"`
+	// FallbackModelIDs are tried in order when ModelID is rate limited or
+	// unavailable. Only used together with an explicit ModelID; the inherited
+	// summary binding keeps the summary fallback chain instead.
+	FallbackModelIDs []string `yaml:"fallback_model_ids,omitempty" json:"fallback_model_ids,omitempty"`
 	// Text is the extraction prompt. Required when extraction is on and no text is saved yet.
 	Text string `yaml:"text"      json:"text,omitempty" extensions:"x-agent=extract_text,x-agent-detail,x-agent-max-bytes=8000"`
 	// Tags are the entity labels extraction may use.

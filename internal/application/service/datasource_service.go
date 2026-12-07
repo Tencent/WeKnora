@@ -18,6 +18,7 @@ import (
 	"github.com/Tencent/WeKnora/internal/datasource"
 	werrors "github.com/Tencent/WeKnora/internal/errors"
 	"github.com/Tencent/WeKnora/internal/logger"
+	"github.com/Tencent/WeKnora/internal/requirementimpact"
 	"github.com/Tencent/WeKnora/internal/tracing/langfuse"
 	"github.com/Tencent/WeKnora/internal/types"
 	"github.com/Tencent/WeKnora/internal/types/interfaces"
@@ -1442,6 +1443,34 @@ func (s *DataSourceService) clearResyncMarker(ctx context.Context, ds *types.Dat
 	}
 }
 
+// commitExportContractRevision persists the revision of the contract this
+// successful run ingested with, so the next sync can detect a contract change
+// and force a full pass. UpdateSyncState never writes config, so this needs its
+// own guarded write — same re-read + PatchSyncSettings pattern as
+// clearResyncMarker, to avoid reverting concurrent user edits from a stale
+// sync-start snapshot. A failed write only logs: the next sync re-detects the
+// change and re-ingests again (idempotent), it never loses data.
+func (s *DataSourceService) commitExportContractRevision(ctx context.Context, ds *types.DataSource, revision string) {
+	if revision == "" {
+		return
+	}
+	fresh, err := s.dsRepo.FindByID(ctx, ds.ID)
+	if err != nil {
+		logger.Warnf(ctx, "failed to persist export contract revision, re-read failed: ds=%s err=%v", ds.ID, err)
+		return
+	}
+	if fresh.ExportContractRevision() == revision {
+		return
+	}
+	beforeConfig := fresh.Config
+	fresh.SetExportContractRevision(revision)
+	if err := s.dsRepo.PatchSyncSettings(ctx, fresh, beforeConfig, []string{"config"}); err != nil {
+		logger.Warnf(ctx, "failed to persist export contract revision: ds=%s err=%v", ds.ID, err)
+		return
+	}
+	ds.Config = fresh.Config
+}
+
 // maxConsecutiveIsolatedIngestFailures caps how many consecutive unexpected
 // item ingest failures an isolating streaming connector may skip before the
 // sync aborts as a systemic storage/DB outage instead of burning remote API
@@ -1606,6 +1635,29 @@ func (s *DataSourceService) processSyncStreaming(
 	autoTagIDs := s.resolveAutoTagIDs(ctx, ds)
 
 	forceFull := payload.ForceFull || ds.SyncMode == types.SyncModeFull
+
+	// The export contract (which worksheets are configuration data and what each
+	// column is called) is project data that changes independently of the
+	// workbooks. Fetch it before anything is ingested: a changed revision must
+	// re-ingest already-synced workbooks, which an incremental run would skip
+	// because their file bytes did not change.
+	var contractRevisionToCommit string
+	if contract, revision := s.resolveExportContract(ctx, sc, config); contract != nil {
+		ctx = requirementimpact.WithContract(ctx, *contract)
+		ctx = requirementimpact.WithContractRevision(ctx, revision)
+		previous := ds.ExportContractRevision()
+		if revision != "" && revision != previous {
+			if previous != "" {
+				logger.Infof(ctx, "export contract changed: %s -> %s, forcing full sync", previous, revision)
+			}
+			forceFull = true
+		}
+		// Commit the revision only after the run succeeds below. Writing it here
+		// would be persisted by the failure path too, and a retry would then see
+		// "unchanged" and skip the full re-ingest the contract change requires.
+		contractRevisionToCommit = revision
+	}
+
 	if resyncRequired(config) {
 		// One-shot legacy upgrade (design §7). The marker is cleared only
 		// after the run succeeds below; a failure keeps it so the retry
@@ -1723,6 +1775,7 @@ func (s *DataSourceService) processSyncStreaming(
 	if resyncRequired(config) {
 		s.clearResyncMarker(ctx, ds)
 	}
+	s.commitExportContractRevision(ctx, ds, contractRevisionToCommit)
 	logger.Infof(ctx, "streaming sync completed: ds=%s created=%d updated=%d deleted=%d skipped=%d failed=%d",
 		payload.DataSourceID, result.Created, result.Updated, result.Deleted, result.Skipped, result.Failed)
 	return nil

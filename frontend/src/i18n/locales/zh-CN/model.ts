@@ -384,7 +384,9 @@ export default {
         endpoint: '请求地址',
         thinkingFormat: '思考开关传参',
         thinkingLevels: '可选思考强度',
-        noThinking: '该模型不支持思考'
+        noThinking: '该模型不支持思考',
+        alwaysOnLabel: '思考不可关闭',
+        alwaysOnDesc: '该模型始终思考，无法关闭。摘要、图谱抽取等后台任务会请求关闭思考但模型不理会，思考将占用输出预算；建议为其声明最大输出 tokens，或换用可关闭思考的模型。'
       },
       advanced: {
         toggle: '高级',

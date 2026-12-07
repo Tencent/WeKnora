@@ -357,7 +357,7 @@ export default {
       title: '모델 설정',
       description: '지식베이스에 적합한 AI 모델 선택',
       llmLabel: 'LLM 대규모 언어 모델',
-      llmDesc: '요약 및 개요를 위한 대규모 언어 모델',
+      llmDesc: '요약 및 개요를 위한 대규모 언어 모델. 그래프 추출·자동 태그·질문 생성 등에서 개별 모델을 지정하지 않으면 이 모델을 공유합니다',
       llmPlaceholder: 'LLM 모델을 선택해주세요 (선택)',
       embeddingLabel: 'Embedding 임베딩 모델',
       embeddingDesc: '텍스트 벡터화를 위한 임베딩 모델',

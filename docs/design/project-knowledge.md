@@ -94,32 +94,57 @@ GitLab 工作簿进入后处理时，文档标签决定是否生成 Wiki 和知�
 
 **规则**：带「配置表」标签的 GitLab `.xlsx` 不再由 WeKnora 猜表头。页范围、列名、字段类型以项目自己的**导表契约**（导表工具 `工具配置/xx*.xml`）为唯一依据；WeKnora 只做通用执行：读 xlsx、按契约取列、算行指纹、写 `config_rows`。这是 PK-005「不把项目业务知识刻进通用层」的延续：行身份交给指纹，页范围与列名交给项目声明。
 
-**契约结构**（`ExcelConfig/files/file[@path]/sheets/sheet[@sheet_name]/columns/column`）：
-
-| 属性 | 含义 | WeKnora 用法 |
-|---|---|---|
-| `file@path` | 工作簿绝对路径（Windows 风格） | 只取 basename 匹配 |
-| `sheet@sheet_name` | 页签名 | 只发布声明的页 |
-| `column@colunm_excel_name` | Excel 第 1 行表头原文 | 按名定位列，不按位置 |
-| `column@column_json_name` | 导出字段名（camelCase） | **`values_json` 的 key**；字段清单写「英文名（中文表头）」 |
-| `column@column_json_type` | number / string | 已解析、暂不校验（避免与导表工具 `int()` 强转出现两套口径） |
-| `column@colunm_lite_ignore` | 精简包不读 | `true` 的列不发布 |
-
 **写入规则**（与导表工具 `export.py` 对齐，逐条有锚点）：
 
 1. 只发布契约声明的页；**未声明页静默跳过，不产生告警**（它们不是配置数据，导表工具也不导）。
 2. 行过滤同导表工具：首个声明列为空的行丢弃；首个整行全空之后的行截断。
 3. 完全相同的行按指纹去重（PK-005）；指纹输入改为英文列名键，因此**契约切换会让旧中文键的行全部视为删除**，这是预期的一次性重建。
+
+   **列名变化的粒度是整 Sheet，不是整库、也不是单列。** 行指纹的输入是整行 `values` map 的 key（字段名）+ 值（`rowFingerprint` 对每个 key 写入哈希）。因此：
+   - 只改某行**值**、列名不变 → 只有该行换指纹（1 删 1 增），同页其他行指纹复用；
+   - 改任意一个 `column_json_name` → 该 Sheet **每一行**的 key 集合都变 → 整页 N 删 N 增，等价于整 Sheet 重建；
+   - 不同 Sheet 之间互不影响（每个 Sheet 独立比较）。
+   回归测试：`internal/requirementimpact/fingerprint_scope_test.go`（`TestContractColumnRenameRebuildsWholeSheet` / `TestContractValueChangeOnlyTouchesThatRow`）。
+   这不是缺陷：列名是行身份的一部分，改了列名就等于换了这套行的标识体系。若将来要"改列名只影响该列"，必须先把列名从指纹输入中剥离，那会改变 PK-005 的行身份语义，需要重新裁定。
 4. 契约漂移——声明列不在第 1 行表头、声明页签在工作簿中不存在——报 `config_contract_drift` 进同步日志；其余声明页照常发布。导表工具对同样情况是 `pandas.rename` 静默跳过，WeKnora 不复制这个静默。
 5. 契约内容摘要写入知识元数据 `config_contract_revision`，与 `EmbeddingModelID` 同样参与「未变化」判定：**契约换版必须重新入库未改动的已同步工作簿**。
 6. 契约未覆盖的工作簿保持原「首行非空行 + 首段连续块」启发式，不写 revision。
 
-**生效前提（操作约束，不是代码问题）**：GitLab 增量同步只投递 `previous..head` 之间变更的文件（`connector.go` `FetchStream`），已入库工作簿在增量下到不了解析层。因此**契约首次接入或换版后，数据源必须切「全量同步」+「覆盖更新」手动跑一轮**，再把同步模式改回增量；只改代码不重灌，生产数据不会变。
 
-**实现锚点**：`internal/requirementimpact/contract.go`（`ParseExportContract` / `ReadConfigWorkbookWithContract` / `contractDigest`）、`embedded_contract.go`（`go:embed contracts/xx-261104.xml`）、`internal/application/service/gitlab_workbook.go`（`readDeclaredConfigWorkbook` / `unchangedGitLabWorkbook`）、`internal/types/datasource.go`（`MetaKeyConfigContractRevision`）。换版流程：替换 `contracts/` 下 XML → 测试 → 随镜像发布 → 全量重灌。
+## PK-008 图谱抽取的模型绑定与输出预算（2026-12-04）
 
-**实测（2026-12-04，`design` 仓库 `项目配置表/` 提交 `6ea054f8`，135 本）**：契约 513 页 / 3433 列；133 本被覆盖（`D_道具类型`、`Z_自选礼包表` 不在契约内）；发布 512 页 / 151,835 行；旧「跳过」告警 48 条归零；暴露漂移 5 页 6 条（`怪物` 赛季增伤/赛季减伤、`金字塔层数` 最大层数、`BUFF` 是否禁止被复制、`秘境任务` 整页缺失、`秘境章节` 页签名称）。对照旧启发式：652 个"成功"页中 145 页（57,227 行）本不在契约内，另 147 页静默截断 15,053 行——两者在契约路径下都不再发生。
+**图谱抽取模型可显式配置，留空沿用摘要模型；输出预算随模型声明自适应；空 few-shot 示例回退内置示例。** 背景：任务中心「图谱抽取」频发 `empty model output: finish_reason="length", completion_tokens=8192` 与 `failed to parse JSON content`。根因取证（2026-12-04）：①图谱任务隐式复用 `kb.SummaryModelID`（`knowledge_post_process.go` 扇出 → `extract.go`），UI/文档均未说明；②抽取预算硬编码 8192 且请求关闭思考，但 generic provider 默认发 `chat_template_kwargs.enable_thinking=false`，中转网关上的推理模型（实测 `lp:glm-5.3-flash`，同 chunk 7758 字 completion=8192 顶满、正文 756 字截断；`thinking-type`/`enable-thinking`/`reasoning_effort` 各写法均关不掉）不识别开关，思考吃光预算；③KB few-shot 示例为空时系统提示词不含任何 JSON 输出格式，模型输出 Markdown 散文。对照：`lp:qwen3.8-flash` 遵守开关，同 chunk 914 tokens 正常出 JSON。
 
-**未验证**：PG 端到端 `TestGitLabWorkbookDesktopSyncPG` 本机无 PostgreSQL 未跑，且其断言仍是旧业务键语义，需更新；生产全量重灌待部署后验收。
+规则：
+1. `ExtractConfig.ModelID`（+`FallbackModelIDs`，含主模型最多 10 个）显式绑定图谱模型，须为本空间启用的对话模型；留空沿用摘要模型及其备用链。校验在 KB 创建/更新与 `initialization/config` 两处入口（`validateExtractModelBinding` / `ValidateOptionalChatModel`）。
+2. 输出预算 `GraphExtractionBudget(modelMax)`：默认 8192；模型声明 `max_output_tokens` 更大时取 `min(声明值/2, 65536)`。三个调用点（chunk 任务、查询期实体插件、初始化试抽）统一走 `WithOutputBudget`。
+3. KB 示例为空壳（无文本或无抽取输出）时回退 `config.yaml` 内置示例（`builtinGraphExamples`），输出格式指令永远在场。
+4. 目录 `thinking_levels: {"off": null}` 的模型在编辑页「实际调用方式」面板显示「思考不可关闭」警示；此类模型建议声明最大输出 tokens 或换用可关闭思考的模型。
 
-**规则梳理与接入记录**：`docs/technical-docs/2026-12-04-六爻导表工具清洗规则梳理.md`。
+依据：2026-12-04 用户批准四项修复方案；实测与代码锚点见上。回归：`chat_pipeline/extract_entity_test.go`（预算/示例兜底）、`service/extract_model_binding_test.go`（显式绑定/继承/预算）、`GraphSettings.test.ts`。**生产（Windows）部署与真实设备验收未做，不得据此宣称线上闭环。**
+
+## PK-009 禅道 task 是增量需求的真源，策划文档不能代表当前版本（2026-12-04 用户裁定）
+
+**六爻的需求增量以禅道 task 为真源；GitLab「策划文档」长期无人维护，只作为背景资料，不得当作当前版本的需求依据。** 废止 2026-11-25 的旧裁定「禅道任务正文及附件不作为输入」。
+
+依据（只读实测，2026-12-04，禅道项目 2226）：
+
+| 事实 | 数值 |
+| --- | --- |
+| 策划文档更新分布（用户提供，未独立核验） | 103 份：1 个月内 9 / 2–6 个月 35 / 1 年前 59 |
+| 禅道 task | 44 个迭代、2022 条，2025-12-08 → 2026-12-02 |
+| 需求载体 | execution 下 stories 为空，task.story 全为 0——只有 task 一层 |
+| 描述格式（75 条样本） | text_only 24% / img_only 29% / text_img 35% / empty 12%；全量 1525 张内嵌图 |
+| `module` 字段 | 0/75 填充；74/75 标题带 `【模块】` 前缀 |
+| 编辑事件 | 75 条中 123 次 `desc` 编辑；`GET /tasks/{id}` 自带 `actions` + 字段级 `history` |
+
+规则：
+
+1. **需求卡字段全部由管线派生，不要求任何人补填，也不编造。** `module` 从标题 `【】` 前缀确定性解析，无前缀写 `unknown`；附件 hash 由管线在下载时计算；条款编号由管线在抽取时发号，描述编辑后重抽按精确文本匹配继承旧号、新条款发新号、消失的标 `superseded`。生成不出来的字段显式写 `unknown`。
+2. **模块前缀必须归并，不能直接当模块名。** 全量 347 个归一化前缀里 729 条属通用前缀（优化/系统/bug 等），176 个只出现 1 次；直接按前缀分模块会产生大量伪模块。
+3. **图片抽取是第一阶段必需项。** 64% 的 task 含图，没有多模态抽取就覆盖不了三分之二的需求。内嵌图可经 `/files/{id}/download` 下载。
+4. **增量不新建版本表。** 禅道 `actions` 里的 `desc` / `name` 编辑事件就是增量事件流。
+5. **取数走 `ZentaoClient`，不走 MCP 批量。** `zentao-mcp-lite` 的 `zentao_list_tasks` 对多个迭代返回 0 条，与 v2 API 不一致；MCP 根因未查。禅道 v2 API 的 base 为 `<host>/zentao/api.php/v2`。
+6. **知识库只接收经验证的产物。** 禅道 task 的解析由 agent（WB）完成；入库的是 QA 评审 + 真机执行后的测试报告与用例，不是原始 task 描述。
+
+设计文档：`docs/reference/2026-11-25-三源迭代测试影响与知识沉淀设计方案.md` §9.6–9.8。**尚未实施**。**三源 = client / wf_dhxx / design 三个 Git 仓，与禅道任务单无关（2026-12-04 用户裁定）**；禅道只是阶段二「QA 给禅道 id → WB 生成用例」的入口，task 解析由 agent 完成、不进知识库。仍待裁定：`request` 类 task 是否算需求。

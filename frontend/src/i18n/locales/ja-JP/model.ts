@@ -216,7 +216,9 @@ export default {
         endpoint: 'リクエスト先',
         thinkingFormat: '思考切替の送り方',
         thinkingLevels: '選択できる思考強度',
-        noThinking: 'このモデルは思考できません'
+        noThinking: 'このモデルは思考できません',
+        alwaysOnLabel: '思考はオフにできません',
+        alwaysOnDesc: 'このモデルは常に思考し、オフにできません。要約やグラフ抽出などのバックグラウンドタスクは思考のオフを要求しますが、モデルは無視するため、思考が出力予算を消費します。最大出力トークンを宣言するか、思考をオフにできるモデルを選んでください。'
       },
       advanced: {
         toggle: '詳細設定',

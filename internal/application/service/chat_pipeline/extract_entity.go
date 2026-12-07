@@ -6,14 +6,17 @@ import (
 	"errors"
 	"fmt"
 	"os"
+	"path/filepath"
 	"regexp"
 	"strings"
+	"sync"
 
 	"github.com/Tencent/WeKnora/internal/config"
 	"github.com/Tencent/WeKnora/internal/logger"
 	"github.com/Tencent/WeKnora/internal/models/chat"
 	"github.com/Tencent/WeKnora/internal/types"
 	"github.com/Tencent/WeKnora/internal/types/interfaces"
+	"gopkg.in/yaml.v3"
 )
 
 // PluginExtractEntity is a plugin for extracting entities from user queries
@@ -112,7 +115,7 @@ func (p *PluginExtractEntity) OnEvent(ctx context.Context,
 		Description: p.template.Description,
 		Examples:    p.template.Examples,
 	}
-	extractor := NewExtractor(model, template)
+	extractor := NewExtractor(model, template, WithOutputBudget(p.chatModelOutputBudget(ctx, chatManage)))
 	graph, err := extractor.Extract(ctx, query)
 	if err != nil {
 		logger.Errorf(ctx, "Failed to extract entities, session_id: %s, error: %v", chatManage.SessionID, err)
@@ -127,8 +130,41 @@ func (p *PluginExtractEntity) OnEvent(ctx context.Context,
 	return next()
 }
 
+// chatModelOutputBudget reads the session model's declared max output for
+// the adaptive budget. A metadata lookup failure keeps the default budget —
+// extraction must not fail because a metadata read failed.
+func (p *PluginExtractEntity) chatModelOutputBudget(ctx context.Context, chatManage *types.ChatManage) int {
+	if p.modelService == nil || chatManage.ChatModelID == "" {
+		return 0
+	}
+	m, err := p.modelService.GetModelByID(chatManage.ChatModelContext(ctx), chatManage.ChatModelID)
+	if err != nil || m == nil {
+		return 0
+	}
+	return GraphExtractionBudget(m.Parameters.MaxOutputTokens)
+}
+
 // Graph extraction can return many nodes and relations; 4096 tokens can truncate the JSON payload.
 const entityExtractionMaxTokens = 8192
+
+// graphExtractionBudgetCeiling caps the adaptive output budget so a huge
+// declared model limit cannot turn one stuck chunk into an unbounded call.
+const graphExtractionBudgetCeiling = 65536
+
+// GraphExtractionBudget scales the extraction output budget with the model's
+// declared maximum output. Reasoning models that ignore the thinking-off
+// switch spend part of the completion budget on reasoning tokens; a fixed
+// 8192 starves the JSON payload (empty content at finish_reason=length, or a
+// half-written array). modelMax<=0 (unknown) keeps the historical budget.
+func GraphExtractionBudget(modelMax int) int {
+	if modelMax <= entityExtractionMaxTokens {
+		return entityExtractionMaxTokens
+	}
+	// Half the window for reasoning, half for the payload — and never more
+	// than the model can emit in one response.
+	budget := min(modelMax/2, graphExtractionBudgetCeiling)
+	return max(budget, entityExtractionMaxTokens)
+}
 
 // ErrModelDeclined marks an LLM response that is prose rather than the
 // requested structured output — typically a refusal for chunks that carry
@@ -166,13 +202,27 @@ type Extractor struct {
 	chatOpt  *chat.ChatOptions
 }
 
+// ExtractorOption adjusts a new Extractor (output budget, …).
+type ExtractorOption func(*Extractor)
+
+// WithOutputBudget overrides the completion budget for this extractor.
+// Values below the default floor are ignored.
+func WithOutputBudget(tokens int) ExtractorOption {
+	return func(e *Extractor) {
+		if tokens > e.chatOpt.MaxTokens {
+			e.chatOpt.MaxTokens = tokens
+		}
+	}
+}
+
 // NewExtractor creates a new extractor
 func NewExtractor(
 	chatModel chat.Chat,
 	template *types.PromptTemplateStructured,
+	opts ...ExtractorOption,
 ) Extractor {
 	think := false
-	return Extractor{
+	e := Extractor{
 		chat:     chatModel,
 		formater: NewFormater(),
 		template: template,
@@ -182,6 +232,10 @@ func NewExtractor(
 			Thinking:    &think,
 		},
 	}
+	for _, opt := range opts {
+		opt(&e)
+	}
+	return e
 }
 
 // Extract extracts entities from content
@@ -281,9 +335,19 @@ func (qa *QAPromptGenerator) System(ctx context.Context) string {
 		tags, _ := json.Marshal(qa.Template.Tags)
 		promptLines = append(promptLines, fmt.Sprintf(qa.Template.Description, string(tags)))
 	}
-	if len(qa.Template.Examples) > 0 {
+	// The few-shot examples are the ONLY place the JSON output contract is
+	// spelled out. A KB whose example text/nodes were never filled in used
+	// to send a system prompt with no output format at all, and models
+	// answered with Markdown step-by-step prose that ParseGraph cannot read.
+	// Fall back to the built-in examples so the format instruction is always
+	// present; the KB's tags and custom instructions still steer content.
+	examples := qa.Template.Examples
+	if !hasUsableExample(examples) {
+		examples = builtinGraphExamples()
+	}
+	if len(examples) > 0 {
 		promptLines = append(promptLines, qa.ExamplesHeading)
-		for _, example := range qa.Template.Examples {
+		for _, example := range examples {
 			// Question
 			promptLines = append(promptLines, fmt.Sprintf("%s%s", qa.QuestionPrefix, strings.TrimSpace(example.Text)))
 
@@ -300,6 +364,56 @@ func (qa *QAPromptGenerator) System(ctx context.Context) string {
 	}
 	return strings.Join(promptLines, "\n")
 }
+
+// hasUsableExample reports whether at least one example carries both text
+// and extraction output — an empty shell example teaches no format.
+func hasUsableExample(examples []types.GraphData) bool {
+	for _, ex := range examples {
+		if strings.TrimSpace(ex.Text) != "" && (len(ex.Node) > 0 || len(ex.Relation) > 0) {
+			return true
+		}
+	}
+	return false
+}
+
+// builtinGraphExamples caches the packaged extract_graph examples. They only
+// serve as the format fallback, so a read failure degrades to the old
+// behaviour (no examples) rather than breaking extraction. The yaml is read
+// directly instead of config.LoadConfig(), which re-runs viper and reloads
+// every prompt/agent template — too heavy and too side-effectful for a
+// fallback inside the query pipeline.
+var builtinGraphExamples = sync.OnceValue(func() []types.GraphData {
+	candidates := []string{filepath.Join(config.ConfigDir(), "config.yaml")}
+	// Unit tests run with the package dir as cwd, where neither the process
+	// config dir nor ./config exists; walk up to the repository's config.
+	if wd, err := os.Getwd(); err == nil {
+		for dir := wd; ; dir = filepath.Dir(dir) {
+			candidates = append(candidates, filepath.Join(dir, "config", "config.yaml"))
+			if parent := filepath.Dir(dir); parent == dir {
+				break
+			}
+		}
+	}
+	var raw []byte
+	var err error
+	for _, path := range candidates {
+		if raw, err = os.ReadFile(path); err == nil {
+			break
+		}
+	}
+	if err != nil {
+		return nil
+	}
+	var cfg struct {
+		Extract struct {
+			ExtractGraph *types.PromptTemplateStructured `yaml:"extract_graph"`
+		} `yaml:"extract"`
+	}
+	if err := yaml.Unmarshal(raw, &cfg); err != nil || cfg.Extract.ExtractGraph == nil {
+		return nil
+	}
+	return cfg.Extract.ExtractGraph.Examples
+})
 
 // User generates a user prompt
 func (qa *QAPromptGenerator) User(ctx context.Context, question string) string {

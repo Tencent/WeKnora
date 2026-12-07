@@ -87,8 +87,9 @@ func NewChunkExtractTask(...) (bool, error) {
 `internal/application/service/extract.go`：
 
 1. 加载 chunk、知识库与文件级 `ProcessOverrides`，用 `ResolveProcessConfig` 求出生效的 `ExtractConfig`（未启用则跳过）。
-2. 组装结构化提示模板：系统协议部分来自 `config.ExtractManager.ExtractGraph`（`config/config.yaml` 的 `extract.extract_graph`，一个包含实体抽取 + 属性丰富 + 关系抽取步骤的多步指令），叠加知识库的 `custom_instructions`、`tags` 与 `ExtractConfig` 的 few-shot 示例（`Text/Nodes/Relations`）。
-3. `chatpipeline.NewExtractor(chatModel, template).Extract(ctx, chunk.Content)` 调用 Chat 模型（`temperature 0.3`、`max_tokens 8192`、关闭 thinking；输出上限足以容纳较多节点与关系，避免 JSON 被截断），由 `Formater.ParseGraph` 解析为 `types.GraphData`（`internal/types/extract_graph.go`）：
+2. **模型绑定**：`ExtractConfig.ModelID` 显式指定图谱抽取模型（可带 `FallbackModelIDs` 备用链，走 `GetChatModelWithFallback`）；留空沿用知识库的摘要模型 `SummaryModelID`（历史上的隐式共用，UI 已注明），并继承摘要模型的备用链。任务载荷中的 `model_id` 是入队时的摘要模型快照，显式绑定在执行时覆盖它。
+3. 组装结构化提示模板：系统协议部分来自 `config.ExtractManager.ExtractGraph`（`config/config.yaml` 的 `extract.extract_graph`，一个包含实体抽取 + 属性丰富 + 关系抽取步骤的多步指令），叠加知识库的 `custom_instructions`、`tags` 与 `ExtractConfig` 的 few-shot 示例（`Text/Nodes/Relations`）。**示例是唯一的输出格式契约**：知识库示例为空壳（无文本或无抽取输出）时，自动回退到 `config.yaml` 内置示例，保证 JSON 输出格式指令永远在场——否则模型会输出 Markdown 步骤散文导致解析失败。
+4. `chatpipeline.NewExtractor(chatModel, template, WithOutputBudget(...)).Extract(ctx, chunk.Content)` 调用 Chat 模型（`temperature 0.3`、关闭 thinking）。输出预算自适应：默认 8192；模型声明了更大的 `max_output_tokens` 时取 `min(声明值/2, 65536)`（`GraphExtractionBudget`）——无法关闭思考的推理模型会用思考占掉部分完成预算，固定 8192 会饿死 JSON 正文（`finish_reason=length` 空输出或半截 JSON）。解析由 `Formater.ParseGraph` 完成，输出 `types.GraphData`（`internal/types/extract_graph.go`）：
 
 ```go
 type GraphNode struct {
@@ -103,8 +104,8 @@ type GraphRelation struct {
 }
 ```
 
-4. 为每个节点回填 `node.Chunks = []string{chunk.ID}`，然后 `graphEngine.AddGraph(ctx, NameSpace{KnowledgeBase, Knowledge}, ...)` 写入 Neo4j。
-5. 全程有 SpanTracker 追踪（`postprocess.graph.chunk[i]` 子 span，记录 nodes/relations 数量与样例）。
+5. 为每个节点回填 `node.Chunks = []string{chunk.ID}`，然后 `graphEngine.AddGraph(ctx, NameSpace{KnowledgeBase, Knowledge}, ...)` 写入 Neo4j。
+6. 全程有 SpanTracker 追踪（`postprocess.graph.chunk[i]` 子 span，记录生效 model_id、nodes/relations 数量与样例）。
 
 ### 存储后端：Neo4j
 
@@ -150,7 +151,7 @@ flowchart TD
     B -->|"是"| C["selectGraphChunks 选输入<br/>逐 chunk 入队<br/>asynq QueueGraph / TypeChunkExtract<br/>(MaxRetry=3, Timeout=30m)"]
     C --> D["ChunkExtractService.Handle"]
     D --> E["组装结构化提示:<br/>ExtractManager.ExtractGraph 协议<br/>+ ExtractConfig few-shot (text/nodes/relations)<br/>+ tags + custom_instructions"]
-    E --> F["Chat 模型抽取<br/>(temp 0.3, 关闭 thinking)"]
+    E --> F["Chat 模型抽取<br/>(temp 0.3, 请求关闭 thinking,<br/>预算随模型声明自适应)"]
     F --> G["ParseGraph 解析为 GraphData<br/>(nodes: name/attributes, relations: node1/type/node2)"]
     G --> H["节点回填 chunks=[chunk.ID]"]
     H --> I["Neo4jRepository.AddGraph<br/>apoc.merge.node / apoc.merge.relationship<br/>标签 = ENTITY+kb_id : ENTITY+knowledge_id"]

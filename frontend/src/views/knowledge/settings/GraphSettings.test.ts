@@ -78,6 +78,13 @@ function fixture(t: TestContext, embedded: boolean) {
       if (name === '@/stores/editorResources') return { useEditorResourcesStore: () => store }
       if (name === '@/stores/auth') return { useAuthStore: () => ({ hasRole: () => true }) }
       if (name === '@/utils/docsUrl') return { docsUrl: () => 'https://example.com/knowledge-graph' }
+      if (name === '@/components/ModelSelector.vue') return {
+        default: vue.defineComponent({
+          name: 'ModelSelector',
+          inheritAttrs: false,
+          setup: (_props, { attrs }) => () => vue.h('model-selector', attrs),
+        }),
+      }
       if (name === 'tdesign-vue-next') return { MessagePlugin: {} }
       if (name === '@/api/initialization') return {
         extractTextRelations: () => assert.fail('Availability checks must not extract relations'),

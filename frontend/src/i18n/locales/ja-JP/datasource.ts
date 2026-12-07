@@ -386,6 +386,11 @@ export default {
       pathsHint: '同期するフォルダーまたはファイルを選択します。未選択の場合はプロジェクト全体を同期します',
       loadPaths: 'リポジトリを読み込む',
       addProject: 'プロジェクトを追加',
+      exportContract: 'エクスポート契約（XML）',
+      exportContractHint: '任意。どのワークシートが設定データで各列の名前は何かを決める、エクスポートツールの XML です。文書として取り込まず、解析の根拠としてのみ読み込みます。リビジョンが変わると設定ワークブックをすべて再取り込みします。',
+      exportContractProjectPlaceholder: 'プロジェクト ID または namespace/path',
+      exportContractPath: 'ファイルパス',
+      exportContractPathPlaceholder: '例：tools/export/config/xx.xml',
       projectRequired: 'GitLabプロジェクトを1つ以上追加してください',
     },
     nextcloud: {

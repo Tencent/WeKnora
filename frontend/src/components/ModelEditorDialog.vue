@@ -451,6 +451,10 @@
                     </template>
                     <span v-else class="form-desc form-desc--inline">{{ $t('model.editor.resolved.noThinking') }}</span>
                   </dd>
+                  <template v-if="resolvedAlwaysThinks">
+                    <dt>{{ $t('model.editor.resolved.alwaysOnLabel') }}</dt>
+                    <dd class="form-desc form-desc--warn">{{ $t('model.editor.resolved.alwaysOnDesc') }}</dd>
+                  </template>
                   <template v-if="resolved.capabilities?.context_window">
                     <dt>{{ $t('model.editor.contextWindowLabel') }}</dt>
                     <dd>{{ formatTokenCount(resolved.capabilities.context_window) }}</dd>
@@ -646,7 +650,7 @@ import {
   providerIcon,
   providerLabel,
 } from '@/stores/modelProvidersState'
-import { levelLabelKey, supportedLevels } from '@/utils/reasoningEffort'
+import { levelLabelKey, modelCannotDisableThinking, supportedLevels } from '@/utils/reasoningEffort'
 import { DEFAULT_MODEL_CONTEXT_WINDOW, formatTokenCount } from '@/utils/contextWindow'
 import { copyWithToast } from '@/utils/clipboard'
 import SettingDrawer from '@/components/settings/SettingDrawer.vue'
@@ -1061,6 +1065,10 @@ const showResolvedPanel = computed(() =>
 )
 
 const resolvedThinkingLevels = computed(() => supportedLevels(resolved.value?.capabilities))
+// 目录把 off 映射为 null 的模型（deepseek-reasoner / qwq / 部分中转推理模型）
+// 关不掉思考。后台任务（摘要/图谱抽取）会请求关闭思考但模型不理会，思考会占用
+// 输出预算——在配置时就把这一事实亮出来，而不是等任务报截断。
+const resolvedAlwaysThinks = computed(() => modelCannotDisableThinking(resolved.value?.capabilities))
 
 const runResolve = async () => {
   const revision = ++resolveRevision

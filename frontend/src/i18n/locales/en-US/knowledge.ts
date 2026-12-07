@@ -1495,7 +1495,7 @@ export default {
       title: 'Model Configuration',
       description: 'Select appropriate AI models for the knowledge base',
       llmLabel: 'LLM Model',
-      llmDesc: 'Large language model used for summarization and abstract generation (optional)',
+      llmDesc: 'LLM for summaries; also shared by graph extraction, auto-tagging, question generation and more unless they pick their own model (optional)',
       llmPlaceholder: 'Select an LLM model (optional)',
       embeddingLabel: 'Embedding Model',
       embeddingDesc: 'Embedding model used for text vectorization',

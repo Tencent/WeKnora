@@ -52,6 +52,27 @@
         </div>
       </div>
 
+      <!-- 图谱抽取模型：留空沿用知识库摘要模型（历史上的隐式共用） -->
+      <div v-if="localGraphExtract.enabled" class="setting-row vertical">
+        <div class="setting-info">
+          <label>{{ t('graphSettings.modelLabel') }}</label>
+          <p class="desc">{{ t('graphSettings.modelDescription') }}</p>
+        </div>
+        <div class="setting-control full-width">
+          <ModelSelector
+            model-type="KnowledgeQA"
+            :selected-model-id="localGraphExtract.modelId || ''"
+            :all-models="allModels"
+            clearable
+            fallback
+            :fallback-model-ids="localGraphExtract.fallbackModelIds"
+            :placeholder="t('graphSettings.modelPlaceholder')"
+            @update:selected-model-id="(value: string) => { localGraphExtract.modelId = value; handleConfigChange() }"
+            @update:fallback-model-ids="(ids: string[]) => { localGraphExtract.fallbackModelIds = ids; handleConfigChange() }"
+          />
+        </div>
+      </div>
+
       <div v-if="localGraphExtract.enabled" class="setting-row vertical">
         <div class="setting-info">
           <label>{{ t('graphSettings.customInstructionsLabel') }}</label>
@@ -337,6 +358,7 @@ import { extractTextRelations, fabriText, fabriTag, type Node, type Relation } f
 import { useEditorResourcesStore } from '@/stores/editorResources'
 import { useAuthStore } from '@/stores/auth'
 import { docsUrl } from '@/utils/docsUrl'
+import ModelSelector from '@/components/ModelSelector.vue'
 
 const { t } = useI18n()
 const authStore = useAuthStore()
@@ -353,6 +375,8 @@ interface GraphExtractConfig {
   nodes: Node[]
   relations: Relation[]
   customInstructions?: string
+  modelId?: string
+  fallbackModelIds?: string[]
 }
 
 interface Props {
@@ -370,19 +394,21 @@ const emit = defineEmits<{
   'update:graphExtract': [value: GraphExtractConfig]
 }>()
 
-const modelStatus = computed(() => ({
-  llm: {
-    available: !!props.modelId
-  }
-}))
-
 // 本地状态
 const localGraphExtract = ref<GraphExtractConfig>({
   ...props.graphExtract,
   nodes: props.graphExtract.nodes || [],
   relations: props.graphExtract.relations || [],
-  customInstructions: props.graphExtract.customInstructions || ''
+  customInstructions: props.graphExtract.customInstructions || '',
+  modelId: props.graphExtract.modelId || '',
+  fallbackModelIds: props.graphExtract.fallbackModelIds || []
 })
+
+const modelStatus = computed(() => ({
+  llm: {
+    available: !!(localGraphExtract.value.modelId || props.modelId)
+  }
+}))
 
 // 加载状态
 const tagFabring = ref(false)
@@ -403,7 +429,9 @@ watch(() => props.graphExtract, (newVal) => {
     ...newVal,
     nodes: newVal.nodes || [],
     relations: newVal.relations || [],
-    customInstructions: newVal.customInstructions || ''
+    customInstructions: newVal.customInstructions || '',
+    modelId: newVal.modelId || '',
+    fallbackModelIds: newVal.fallbackModelIds || []
   }
 }, { deep: true })
 
@@ -497,9 +525,12 @@ const handleFabriTag = async () => {
   }
 }
 
+// 生成/试抽用生效的图谱模型：显式绑定优先，留空沿用摘要模型。
+const effectiveModelId = computed(() => localGraphExtract.value.modelId || props.modelId)
+
 // 生成随机文本
 const handleFabriText = async () => {
-  if (!props.modelId) {
+  if (!effectiveModelId.value) {
     MessagePlugin.warning(t('graphSettings.completeModelConfig'))
     return
   }
@@ -508,7 +539,7 @@ const handleFabriText = async () => {
   try {
     const response = await fabriText({
       tags: localGraphExtract.value.tags,
-      model_id: props.modelId
+      model_id: effectiveModelId.value
     })
     localGraphExtract.value.text = response.text || ''
     handleTextChange()
@@ -523,7 +554,7 @@ const handleFabriText = async () => {
 
 // 提取实体关系
 const handleExtract = async () => {
-  if (!props.modelId) {
+  if (!effectiveModelId.value) {
     MessagePlugin.warning(t('graphSettings.completeModelConfig'))
     return
   }
@@ -538,7 +569,7 @@ const handleExtract = async () => {
     const response = await extractTextRelations({
       text: localGraphExtract.value.text,
       tags: localGraphExtract.value.tags,
-      model_id: props.modelId
+      model_id: effectiveModelId.value
     })
     localGraphExtract.value.nodes = response.nodes || []
     localGraphExtract.value.relations = response.relations || []

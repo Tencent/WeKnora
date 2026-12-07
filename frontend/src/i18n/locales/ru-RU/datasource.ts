@@ -641,6 +641,11 @@ export default {
       pathsHint: 'Выберите папки или файлы для синхронизации; если ничего не выбрано, синхронизируется весь проект',
       loadPaths: 'Загрузить репозиторий',
       addProject: 'Добавить проект',
+      exportContract: 'Контракт экспорта (XML)',
+      exportContractHint: 'Необязательно. XML инструмента экспорта, определяющий, какие листы являются конфигурационными данными и как называются столбцы. Читается только как основа разбора, не импортируется как документ. При смене ревизии все книги конфигурации перечитываются.',
+      exportContractProjectPlaceholder: 'ID проекта или namespace/path',
+      exportContractPath: 'Путь к файлу',
+      exportContractPathPlaceholder: 'Например: tools/export/config/xx.xml',
       projectRequired: 'Добавьте хотя бы один проект GitLab',
     },
     nextcloud: {

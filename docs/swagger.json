@@ -30278,6 +30278,18 @@
                     "type": "boolean",
                     "x-agent": "extract_enabled"
                 },
+                "fallback_model_ids": {
+                    "description": "FallbackModelIDs are tried in order when ModelID is rate limited or\nunavailable. Only used together with an explicit ModelID; the inherited\nsummary binding keeps the summary fallback chain instead.",
+                    "type": "array",
+                    "items": {
+                        "type": "string"
+                    }
+                },
+                "model_id": {
+                    "description": "ModelID selects a chat model for graph extraction. Empty inherits the\nknowledge base's summary model (the historical implicit binding).",
+                    "type": "string",
+                    "x-agent": "extract_model_id"
+                },
                 "nodes": {
                     "type": "array",
                     "items": {
@@ -40915,6 +40927,15 @@
                         },
                         "enabled": {
                             "type": "boolean"
+                        },
+                        "fallbackModelIds": {
+                            "type": "array",
+                            "items": {
+                                "type": "string"
+                            }
+                        },
+                        "modelId": {
+                            "type": "string"
                         },
                         "nodes": {
                             "type": "array",

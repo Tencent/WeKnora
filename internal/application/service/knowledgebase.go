@@ -190,6 +190,9 @@ func (s *knowledgeBaseService) CreateKnowledgeBase(ctx context.Context,
 		}
 		kb.QuestionGenerationConfig.ModelID = id
 	}
+	if err := s.validateExtractModelBinding(ctx, kb.ExtractConfig); err != nil {
+		return nil, err
+	}
 
 	logger.Infof(ctx, "Creating knowledge base, ID: %s, tenant ID: %d, name: %s", kb.ID, kb.TenantID, kb.Name)
 
@@ -655,6 +658,9 @@ func (s *knowledgeBaseService) UpdateKnowledgeBase(ctx context.Context,
 			kb.ProfileConfig = config.ProfileConfig
 		}
 		if config.ExtractConfig != nil {
+			if err := s.validateExtractModelBinding(ctx, config.ExtractConfig); err != nil {
+				return nil, err
+			}
 			kb.ExtractConfig = config.ExtractConfig
 			changedFields = append(changedFields, "extract_config")
 		}
@@ -824,6 +830,30 @@ func (s *knowledgeBaseService) rejectEmbeddingModelChange(
 	}
 	if total > 0 {
 		return apperrors.NewBadRequestError("知识库中已有文件，无法修改Embedding模型")
+	}
+	return nil
+}
+
+// validateExtractModelBinding checks the optional graph-extraction model.
+// Empty inherits the summary model and needs no check; an explicit binding
+// must be an active chat model, and its fallback chain mirrors the summary
+// chain's shape (max 10 including the primary, all chat models).
+func (s *knowledgeBaseService) validateExtractModelBinding(ctx context.Context, cfg *types.ExtractConfig) error {
+	if cfg == nil {
+		return nil
+	}
+	id, err := ValidateOptionalChatModel(ctx, s.modelService, cfg.ModelID, "extract model")
+	if err != nil {
+		return err
+	}
+	cfg.ModelID = id
+	if len(cfg.FallbackModelIDs) > 9 {
+		return apperrors.NewBadRequestError("extract fallback chain exceeds 10 models")
+	}
+	for _, fid := range cfg.FallbackModelIDs {
+		if err := s.requireModelType(ctx, fid, types.ModelTypeKnowledgeQA, "extract_fallback_model_ids"); err != nil {
+			return err
+		}
 	}
 	return nil
 }

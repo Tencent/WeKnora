@@ -1,6 +1,7 @@
 package service
 
 import (
+	"context"
 	"testing"
 
 	"github.com/Tencent/WeKnora/internal/requirementimpact"
@@ -29,11 +30,11 @@ func TestReadDeclaredConfigWorkbookRevisionIsStableAndScoped(t *testing.T) {
 	contract, err := requirementimpact.DefaultExportContract()
 	require.NoError(t, err)
 	require.Len(t, contract.Revision, 16)
-	_, rev, err := readDeclaredConfigWorkbook("x/项目配置表/G_怪物表.xlsx", nil)
+	_, rev, err := readDeclaredConfigWorkbook(context.Background(), "x/项目配置表/G_怪物表.xlsx", nil)
 	require.Error(t, err, "nil content cannot be parsed, but revision is already resolved")
 	require.Equal(t, contract.Revision, rev)
 	// A workbook the contract does not cover keeps the heuristic and reports no revision.
-	_, rev, err = readDeclaredConfigWorkbook("x/not-covered.xlsx", []byte("not xlsx"))
+	_, rev, err = readDeclaredConfigWorkbook(context.Background(), "x/not-covered.xlsx", []byte("not xlsx"))
 	require.Error(t, err)
 	require.Equal(t, "", rev)
 }

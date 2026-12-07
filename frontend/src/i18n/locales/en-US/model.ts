@@ -216,7 +216,9 @@ export default {
         endpoint: 'Request endpoint',
         thinkingFormat: 'Thinking switch sent as',
         thinkingLevels: 'Selectable effort',
-        noThinking: 'This model cannot think'
+        noThinking: 'This model cannot think',
+        alwaysOnLabel: 'Thinking cannot be disabled',
+        alwaysOnDesc: 'This model always reasons and cannot be switched off. Background tasks (summaries, graph extraction) ask it to stop thinking but it ignores the switch, so reasoning consumes the output budget. Declare its max output tokens, or pick a model whose thinking can be disabled.'
       },
       advanced: {
         toggle: 'Advanced',

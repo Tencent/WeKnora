@@ -1495,7 +1495,7 @@ export default {
       title: 'モデル設定',
       description: 'ナレッジベースに適したAIモデルを選択します',
       llmLabel: 'LLMモデル',
-      llmDesc: '要約や概要の生成に使用する大規模言語モデル（任意）',
+      llmDesc: '要約や概要の生成に使用する大規模言語モデル。グラフ抽出・自動タグ・質問生成などで個別モデルを指定しない場合もこのモデルを共有します（任意）',
       llmPlaceholder: 'LLMモデルを選択（任意）',
       embeddingLabel: '埋め込みモデル',
       embeddingDesc: 'テキストのベクトル化に使用する埋め込みモデル',

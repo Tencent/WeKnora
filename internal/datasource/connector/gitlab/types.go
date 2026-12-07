@@ -18,8 +18,19 @@ type projectSelection struct {
 	PathTypes     map[string]documentType `json:"path_types,omitempty"`
 }
 
+// contractSelection points at the export tool's declaration XML. It lives
+// beside the synced configuration workbooks but is fetched as data, not as a
+// knowledge document: the GitLab tree filter excludes .xml, so it can never be
+// selected through the normal path picker.
+type contractSelection struct {
+	ProjectID string `json:"project_id"`
+	Ref       string `json:"ref,omitempty"`
+	Path      string `json:"path"`
+}
+
 type config struct {
 	Projects []projectSelection `json:"projects"`
+	Contract *contractSelection `json:"export_contract,omitempty"`
 }
 
 func parseConfig(ds *types.DataSourceConfig) (*config, error) {
@@ -98,6 +109,27 @@ func parseConfig(ds *types.DataSourceConfig) (*config, error) {
 	}
 	if len(out.Projects) == 0 {
 		return nil, fmt.Errorf("%w: at least one project is required", datasource.ErrInvalidConfig)
+	}
+	if rawContract, ok := ds.Settings["export_contract"]; ok && rawContract != nil {
+		m, ok := rawContract.(map[string]interface{})
+		if !ok {
+			return nil, fmt.Errorf("%w: export_contract must be an object", datasource.ErrInvalidConfig)
+		}
+		id, _ := m["project_id"].(string)
+		id = strings.TrimSpace(id)
+		if id == "" {
+			return nil, fmt.Errorf("%w: export_contract.project_id is required", datasource.ErrInvalidConfig)
+		}
+		ref, _ := m["ref"].(string)
+		rawPath, _ := m["path"].(string)
+		filePath, err := normalizePath(rawPath)
+		if err != nil {
+			return nil, fmt.Errorf("%w: export_contract.path: %v", datasource.ErrInvalidConfig, err)
+		}
+		if filePath == "" {
+			return nil, fmt.Errorf("%w: export_contract.path is required", datasource.ErrInvalidConfig)
+		}
+		out.Contract = &contractSelection{ProjectID: id, Ref: strings.TrimSpace(ref), Path: filePath}
 	}
 	return out, nil
 }

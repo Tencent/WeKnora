@@ -641,6 +641,11 @@ export default {
       pathsHint: '選擇要同步的資料夾或檔案；不選擇時同步整個專案',
       loadPaths: '載入專案內容',
       addProject: '新增專案',
+      exportContract: '導表契約（XML）',
+      exportContractHint: '選填。導表工具產生的 XML，決定哪些頁籤是設定資料、每欄叫什麼。它只作為解析依據讀取，不會作為文件匯入。其版本變化時會自動重灌全部設定表工作簿。',
+      exportContractProjectPlaceholder: '專案 ID 或 namespace/path',
+      exportContractPath: '檔案路徑',
+      exportContractPathPlaceholder: '例如：tools/導表工具/工具配置/xx.xml',
       projectRequired: '請至少新增一個 GitLab 專案',
     },
     nextcloud: {

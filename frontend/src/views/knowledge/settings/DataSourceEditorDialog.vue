@@ -343,6 +343,15 @@ interface GitLabTreeNode {
   resourceId: string
 }
 const gitlabProjects = ref<GitLabProjectInput[]>([])
+// Export-contract location, kept out of the project list: the .xml is project
+// data the parser reads, not a document to import, and the GitLab tree filter
+// hides .xml so it can never be picked through the normal path tree.
+interface GitLabExportContractInput {
+  project_id: string
+  ref: string
+  path: string
+}
+const gitlabExportContract = ref<GitLabExportContractInput>({ project_id: '', ref: '', path: '' })
 
 function persistedGitLabPathTypes(project: GitLabProjectInput): Record<string, GitLabDocumentType> {
   // The selector displays requirement before any ancestor is configured. Persist
@@ -358,6 +367,16 @@ function persistedGitLabPathTypes(project: GitLabProjectInput): Record<string, G
 
 function syncGitLabProjectsToSettings() {
   if (!isGitLabConnector(form.value.type)) return
+  const contract = gitlabExportContract.value
+  if (contract.project_id.trim() && contract.path.trim()) {
+    form.value.config.settings.export_contract = {
+      project_id: contract.project_id.trim(),
+      ref: contract.ref.trim(),
+      path: contract.path.trim(),
+    }
+  } else {
+    delete form.value.config.settings.export_contract
+  }
   form.value.config.settings.projects = gitlabProjects.value
     .filter(project => project.project_id.trim())
     .map(project => ({
@@ -1146,6 +1165,12 @@ watch(visible, async (v) => {
     selectedResourceIds.value = form.value.config?.resource_ids || []
     if (isGitLabConnector(form.value.type)) {
       const savedProjects = Array.isArray(form.value.config.settings.projects) ? form.value.config.settings.projects : []
+      const savedContract = form.value.config.settings.export_contract as Record<string, unknown> | undefined
+      gitlabExportContract.value = {
+        project_id: String(savedContract?.project_id ?? ''),
+        ref: String(savedContract?.ref ?? ''),
+        path: String(savedContract?.path ?? ''),
+      }
       gitlabProjects.value = savedProjects.map((project: any) => ({
         project_id: String(project.project_id || ''),
         path_types: Object.fromEntries(Object.entries((project.path_types ?? {}) as Record<string, unknown>)
@@ -2377,6 +2402,22 @@ const drawerConfirmText = computed(() => {
             </div>
           </div>
           <t-button variant="outline" @click="addGitLabProject"><template #icon><t-icon name="add" /></template>{{ t('datasource.gitlab.addProject') }}</t-button>
+        </div>
+        <h4 class="setting-drawer__section-title">{{ t('datasource.gitlab.exportContract') }}</h4>
+        <p class="ds-resource-hint">{{ t('datasource.gitlab.exportContractHint') }}</p>
+        <div class="gitlab-project-row">
+          <label class="form-label">{{ t('datasource.gitlab.projectId') }}</label>
+          <t-input
+            v-model="gitlabExportContract.project_id"
+            :placeholder="t('datasource.gitlab.exportContractProjectPlaceholder')"
+          />
+          <label class="form-label">{{ t('datasource.gitlab.ref') }}</label>
+          <t-input v-model="gitlabExportContract.ref" :placeholder="t('datasource.gitlab.refPlaceholder')" />
+          <label class="form-label">{{ t('datasource.gitlab.exportContractPath') }}</label>
+          <t-input
+            v-model="gitlabExportContract.path"
+            :placeholder="t('datasource.gitlab.exportContractPathPlaceholder')"
+          />
         </div>
       </template>
       <template v-else>

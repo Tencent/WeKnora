@@ -33,7 +33,7 @@ func TestExtractRelationsFromTextReportsModelRefusal(t *testing.T) {
 			ExtractGraph: &types.PromptTemplateStructured{Description: "extract"},
 		},
 	}}
-	res, err := h.extractRelationsFromText(context.Background(), "目录", nil, proseReplyChat{})
+	res, err := h.extractRelationsFromText(context.Background(), "目录", nil, proseReplyChat{}, 0)
 	if err == nil {
 		t.Fatalf("expected an error for a prose refusal, got %+v", res)
 	}

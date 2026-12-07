@@ -126,7 +126,7 @@ func (s *knowledgeService) ingestGitLabWorkbook(ctx context.Context, ds *types.D
 	var err error
 	contractRevision := ""
 	if kind == "config" {
-		configs, contractRevision, err = readDeclaredConfigWorkbook(item.FileName, item.Content)
+		configs, contractRevision, err = readDeclaredConfigWorkbook(ctx, item.FileName, item.Content)
 		for _, cfg := range configs.Sheets {
 			sheets = append(sheets, workbookSheet{name: cfg.Snapshot.Table, text: cfg.Description, digest: recordDigest(cfg.Description)})
 		}
@@ -462,13 +462,27 @@ func unchangedGitLabWorkbook(previous *types.Knowledge, hash, kind, embeddingMod
 // covers the workbook, so WeKnora publishes exactly the sheets and columns the
 // client build receives. Workbooks the contract does not declare keep the
 // header heuristic; the contract is project data and is not a tenant setting.
-func readDeclaredConfigWorkbook(fileName string, content []byte) (requirementimpact.ConfigWorkbook, string, error) {
-	contract, err := requirementimpact.DefaultExportContract()
-	if err != nil {
-		return requirementimpact.ConfigWorkbook{}, "", fmt.Errorf("%w: %v", errGitLabWorkbook, err)
+func readDeclaredConfigWorkbook(ctx context.Context, fileName string, content []byte) (requirementimpact.ConfigWorkbook, string, error) {
+	// The sync run resolves one contract up front (fetched from the project's
+	// repository when settings.export_contract is set); fall back to the
+	// embedded copy so direct uploads and tests behave the same way.
+	contract, ok := requirementimpact.ContractFromContext(ctx)
+	if !ok {
+		var err error
+		contract, err = requirementimpact.DefaultExportContract()
+		if err != nil {
+			return requirementimpact.ConfigWorkbook{}, "", fmt.Errorf("%w: %v", errGitLabWorkbook, err)
+		}
 	}
 	if decl := contract.Workbook(fileName); len(decl) > 0 {
 		wb, err := requirementimpact.ReadConfigWorkbookWithContract(bytes.NewReader(content), decl)
+		// Prefer the source revision (repository commit SHA) when the contract
+		// came from the project repository: it is what the data source stores to
+		// detect a contract change, so per-workbook metadata must match it or
+		// every sync would re-ingest.
+		if revision, ok := requirementimpact.ContractRevisionFromContext(ctx); ok {
+			return wb, revision, err
+		}
 		return wb, contract.Revision, err
 	}
 	// Not covered by the contract: heuristic reader, revision "" so the

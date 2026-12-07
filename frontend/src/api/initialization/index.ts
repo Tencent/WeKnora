@@ -152,6 +152,9 @@ export interface KBModelConfigRequest {
     storageProvider?: string
     nodeExtract: {
         enabled: boolean
+        /** 图谱抽取模型；空 = 沿用知识库摘要模型 */
+        modelId?: string
+        fallbackModelIds?: string[]
         text: string
         tags: string[]
         nodes: Node[]

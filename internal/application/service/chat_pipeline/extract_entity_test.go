@@ -410,3 +410,69 @@ func TestFormater_ParseGraph_NonObjectItems(t *testing.T) {
 		})
 	}
 }
+
+// The fixed 8192 budget starved reasoning models that ignore the thinking-off
+// switch (empty content at finish_reason=length / half-written JSON). The
+// budget must scale with the model's declared output limit, stay at the
+// historical floor when unknown, and never exceed the ceiling.
+func TestGraphExtractionBudget(t *testing.T) {
+	cases := []struct {
+		modelMax, want int
+	}{
+		{0, 8192},       // unknown keeps the historical budget
+		{4096, 8192},    // below the floor: floor wins
+		{8192, 8192},    // exactly the floor
+		{16384, 8192},   // half of 16384 == floor
+		{32768, 16384},  // half for reasoning, half for payload
+		{400000, 65536}, // huge window clamped by the ceiling
+		{-5, 8192},      // nonsense degrades to the floor
+	}
+	for _, tc := range cases {
+		if got := GraphExtractionBudget(tc.modelMax); got != tc.want {
+			t.Errorf("GraphExtractionBudget(%d) = %d, want %d", tc.modelMax, got, tc.want)
+		}
+	}
+}
+
+func TestWithOutputBudgetOnlyRaises(t *testing.T) {
+	e := NewExtractor(nil, nil, WithOutputBudget(4096))
+	if e.chatOpt.MaxTokens != 8192 {
+		t.Fatalf("lower override changed budget: %d", e.chatOpt.MaxTokens)
+	}
+	e = NewExtractor(nil, nil, WithOutputBudget(32768))
+	if e.chatOpt.MaxTokens != 32768 {
+		t.Fatalf("higher override ignored: %d", e.chatOpt.MaxTokens)
+	}
+}
+
+// A KB with no usable few-shot example used to send a system prompt without
+// any output-format instruction; models answered Markdown prose. The
+// built-in examples must backfill the format contract in that case, and must
+// NOT replace a usable KB example.
+func TestQAPromptGeneratorSystemExampleFallback(t *testing.T) {
+	tmpl := &types.PromptTemplateStructured{Description: "extract entities"}
+	gen := NewQAPromptGenerator(NewFormater(), tmpl)
+	system := gen.System(context.Background())
+	if !strings.Contains(system, "# Examples") || !strings.Contains(system, "entity") {
+		t.Fatalf("empty KB examples did not fall back to built-in format examples:\n%s", system)
+	}
+
+	tmpl.Examples = []types.GraphData{{
+		Text: "自定义示例文本",
+		Node: []*types.GraphNode{{Name: "自定义实体"}},
+	}}
+	system = gen.System(context.Background())
+	if !strings.Contains(system, "自定义示例文本") {
+		t.Fatalf("usable KB example was not kept:\n%s", system)
+	}
+	if strings.Contains(system, "Romeo") {
+		t.Fatalf("built-in example leaked over a usable KB example:\n%s", system)
+	}
+
+	// An example shell with text but no extraction output teaches no format.
+	tmpl.Examples = []types.GraphData{{Text: "只有文本没有输出"}}
+	system = gen.System(context.Background())
+	if !strings.Contains(system, "Romeo") {
+		t.Fatalf("shell example did not fall back to built-in examples:\n%s", system)
+	}
+}

@@ -189,7 +189,7 @@ curl -X PUT $BASE/api/v1/knowledge-bases/kb-1 -H "Authorization: Bearer $TOKEN" 
 | `indexing_strategy` | object | 否 | 只覆盖写到的开关；至少保留一种索引 |
 | `vlm_config` / `asr_config` / `image_processing_config` | object | 否 | 多模态、语音、图片 |
 | `faq_config` / `wiki_config` / `auto_tag_config` / `profile_config` | object | 否 | 类型相关设置 |
-| `extract_config` / `question_generation_config` | object | 否 | 图谱提取、分块问题生成 |
+| `extract_config` / `question_generation_config` | object | 否 | 图谱提取、分块问题生成。`extract_config.model_id` 显式指定图谱抽取模型（须为本空间启用的对话模型），留空沿用 `summary_model_id`；`extract_config.fallback_model_ids` 为其备用链（含主模型最多 10 个） |
 
 响应：200 `{"success":true,"data":{KnowledgeBase}}`
 

@@ -641,6 +641,11 @@ export default {
       pathsHint: '동기화할 폴더 또는 파일을 선택하세요. 선택하지 않으면 전체 프로젝트를 동기화합니다',
       loadPaths: '저장소 불러오기',
       addProject: '프로젝트 추가',
+      exportContract: '내보내기 계약(XML)',
+      exportContractHint: '선택 사항. 어떤 시트가 구성 데이터이고 각 열의 이름이 무엇인지 정의하는 내보내기 도구 XML입니다. 문서로 가져오지 않고 파싱 근거로만 읽습니다. 리비전이 바뀌면 모든 구성 통합 문서를 다시 수집합니다.',
+      exportContractProjectPlaceholder: '프로젝트 ID 또는 namespace/path',
+      exportContractPath: '파일 경로',
+      exportContractPathPlaceholder: '예: tools/export/config/xx.xml',
       projectRequired: 'GitLab 프로젝트를 하나 이상 추가하세요',
     },
     nextcloud: {

@@ -57,4 +57,4 @@ python3 scripts/iteration_knowledge.py "$P" --action validate
 
 试点对照：同一批原件与修订、相同操作者权限、同一组问题，以全量解析+普通问答作对照，各跑首次导入、无变化重传、单格变更和跨源冲突。逐批记原件数/变化块数/重复解析数、各模型实际用量与费用、接收到可查耗时、答案证据与误用旧版数。先过正确性门槛（独立预期无漏项、零错版、未知项明示），再比较每次有效更新成本和每个正确答案成本；无实际账单不报节省百分比。若小改成本仍随全库规模上升，暂不扩模块，定位重解析、重索引或大上下文是哪一段。
 
-依据：提交 `1c82d00af`；`scripts/iteration_evidence.py` 的 `collect`、`scripts/iteration_pipeline.py` 的 `CAPABILITIES`；本地 `docs/reference/iteration-testing-v1/{README,TODO}.md`、`docs/reference/requirement-config-v1/README.md`；`docs/technical-docs/2026-12-01-GitLab 数据源、存储链路与页面化建议.md`。三份旧方案分别解释采集、影响与知识归档；本手册规定测试组如何串用，以及哪些环节必须补齐。
+依据：提交 `1c82d00af`；`scripts/iteration_evidence.py` 的 `collect`、`scripts/iteration_pipeline.py` 的 `CAPABILITIES`；本地 `docs/reference/iteration-testing-v1/{README,TODO}.md`、`docs/reference/requirement-config-v1/README.md`；GitLab 采集链路以 `docs/design/project-knowledge.md` PK-007 为准。旧方案分别解释采集、影响与知识归档；本手册规定测试组如何串用，以及哪些环节必须补齐。

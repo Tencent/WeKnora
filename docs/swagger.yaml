@@ -3640,6 +3640,20 @@ definitions:
           edited in the knowledge base editor.
         type: boolean
         x-agent: extract_enabled
+      fallback_model_ids:
+        description: |-
+          FallbackModelIDs are tried in order when ModelID is rate limited or
+          unavailable. Only used together with an explicit ModelID; the inherited
+          summary binding keeps the summary fallback chain instead.
+        items:
+          type: string
+        type: array
+      model_id:
+        description: |-
+          ModelID selects a chat model for graph extraction. Empty inherits the
+          knowledge base's summary model (the historical implicit binding).
+        type: string
+        x-agent: extract_model_id
       nodes:
         items:
           $ref: '#/definitions/github_com_Tencent_WeKnora_internal_types.GraphNode'
@@ -11942,6 +11956,12 @@ definitions:
             type: string
           enabled:
             type: boolean
+          fallbackModelIds:
+            items:
+              type: string
+            type: array
+          modelId:
+            type: string
           nodes:
             items:
               $ref: '#/definitions/github_com_Tencent_WeKnora_internal_types.GraphNode'

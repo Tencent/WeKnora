@@ -384,7 +384,9 @@ export default {
         endpoint: '요청 엔드포인트',
         thinkingFormat: '사고 전환 전달 방식',
         thinkingLevels: '선택 가능한 사고 강도',
-        noThinking: '이 모델은 사고를 지원하지 않습니다'
+        noThinking: '이 모델은 사고를 지원하지 않습니다',
+        alwaysOnLabel: '사고를 끌 수 없음',
+        alwaysOnDesc: '이 모델은 항상 사고하며 끌 수 없습니다. 요약, 그래프 추출 등 백그라운드 작업이 사고 중지를 요청해도 모델이 무시하므로 사고가 출력 예산을 소비합니다. 최대 출력 토큰을 선언하거나 사고를 끌 수 있는 모델을 선택하세요.'
       },
       advanced: {
         toggle: '고급',

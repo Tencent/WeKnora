@@ -15,6 +15,7 @@ import (
 	"time"
 
 	"github.com/Tencent/WeKnora/internal/application/repository"
+	"github.com/Tencent/WeKnora/internal/application/service"
 	chatpipeline "github.com/Tencent/WeKnora/internal/application/service/chat_pipeline"
 	"github.com/Tencent/WeKnora/internal/assets"
 	"github.com/Tencent/WeKnora/internal/config"
@@ -147,6 +148,8 @@ type KBModelConfigRequest struct {
 	// 知识图谱配置
 	NodeExtract struct {
 		Enabled            *bool                  `json:"enabled"`
+		ModelID            *string                `json:"modelId,omitempty"`
+		FallbackModelIDs   *[]string              `json:"fallbackModelIds,omitempty"`
 		Text               *string                `json:"text"`
 		Tags               *[]string              `json:"tags"`
 		Nodes              *[]types.GraphNode     `json:"nodes"`
@@ -440,6 +443,8 @@ func (h *InitializationHandler) UpdateKBConfig(c *gin.Context) {
 	}
 
 	if req.NodeExtract.Enabled != nil ||
+		req.NodeExtract.ModelID != nil ||
+		req.NodeExtract.FallbackModelIDs != nil ||
 		req.NodeExtract.Text != nil ||
 		req.NodeExtract.Tags != nil ||
 		req.NodeExtract.Nodes != nil ||
@@ -450,6 +455,29 @@ func (h *InitializationHandler) UpdateKBConfig(c *gin.Context) {
 		}
 		if req.NodeExtract.Enabled != nil {
 			kb.ExtractConfig.Enabled = *req.NodeExtract.Enabled
+		}
+		// 图谱模型绑定：nil = 旧客户端未传，保持原值；显式空串 = 清除绑定，回落摘要模型。
+		if req.NodeExtract.ModelID != nil {
+			id, verr := service.ValidateOptionalChatModel(ctx, h.modelService, *req.NodeExtract.ModelID, "extract model")
+			if verr != nil {
+				_ = c.Error(verr)
+				return
+			}
+			kb.ExtractConfig.ModelID = id
+		}
+		if req.NodeExtract.FallbackModelIDs != nil {
+			if len(*req.NodeExtract.FallbackModelIDs) > 9 {
+				_ = c.Error(errors.NewBadRequestError("extract fallback chain exceeds 10 models"))
+				return
+			}
+			for _, fid := range *req.NodeExtract.FallbackModelIDs {
+				m, merr := h.modelService.GetModelByID(ctx, fid)
+				if merr != nil || m == nil || m.Type != types.ModelTypeKnowledgeQA {
+					_ = c.Error(errors.NewBadRequestError("extract fallback model must be a chat model"))
+					return
+				}
+			}
+			kb.ExtractConfig.FallbackModelIDs = append([]string{}, (*req.NodeExtract.FallbackModelIDs)...)
 		}
 		if req.NodeExtract.Text != nil {
 			kb.ExtractConfig.Text = *req.NodeExtract.Text
@@ -2711,8 +2739,13 @@ func (h *InitializationHandler) ExtractTextRelations(c *gin.Context) {
 		return
 	}
 
+	// 输出预算随模型声明的最大输出放大（思考型模型会占用完成预算）。
+	budget := 0
+	if m, merr := h.modelService.GetModelByID(ctx, req.ModelID); merr == nil && m != nil {
+		budget = chatpipeline.GraphExtractionBudget(m.Parameters.MaxOutputTokens)
+	}
 	// 调用模型服务进行文本关系提取
-	result, err := h.extractRelationsFromText(ctx, req.Text, req.Tags, chatModel)
+	result, err := h.extractRelationsFromText(ctx, req.Text, req.Tags, chatModel, budget)
 	if err != nil {
 		logger.Error(ctx, "文本关系提取失败", err)
 		c.Error(errors.NewInternalServerError("文本关系提取失败: " + err.Error()))
@@ -2731,6 +2764,7 @@ func (h *InitializationHandler) extractRelationsFromText(
 	text string,
 	tags []string,
 	chatModel chat.Chat,
+	outputBudget int,
 ) (*TextRelationExtractionResponse, error) {
 	template := &types.PromptTemplateStructured{
 		Description: h.config.ExtractManager.ExtractGraph.Description,
@@ -2738,7 +2772,7 @@ func (h *InitializationHandler) extractRelationsFromText(
 		Examples:    h.config.ExtractManager.ExtractGraph.Examples,
 	}
 
-	extractor := chatpipeline.NewExtractor(chatModel, template)
+	extractor := chatpipeline.NewExtractor(chatModel, template, chatpipeline.WithOutputBudget(outputBudget))
 	graph, err := extractor.Extract(ctx, text)
 	if err != nil {
 		logger.Error(ctx, "文本关系提取失败", err)

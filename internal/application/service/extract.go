@@ -334,11 +334,22 @@ func (s *ChunkExtractService) Handle(ctx context.Context, t *asynq.Task) error {
 		return nil
 	}
 
-	chatModel, err := s.modelService.GetChatModel(ctx, p.ModelID)
+	// An explicit graph model replaces the summary binding captured at
+	// enqueue time; empty keeps p.ModelID so in-flight tasks stay valid.
+	// The explicit binding gets its own fallback chain, the inherited one
+	// gets the summary chain — matching auto-tag / profile / wiki semantics.
+	modelID, fallbackIDs := p.ModelID, kb.SummaryFallbackModelIDs
+	if id := strings.TrimSpace(extractCfg.ModelID); id != "" {
+		modelID, fallbackIDs = id, extractCfg.FallbackModelIDs
+	}
+	chatModel, err := s.modelService.GetChatModelWithFallback(ctx, modelID, fallbackIDs)
 	if err != nil {
 		logger.Errorf(ctx, "failed to get chat model: %v", err)
 		handleErr = err
 		return err
+	}
+	if gSpan != nil {
+		graphOut["model_id"] = modelID
 	}
 
 	template := &types.PromptTemplateStructured{
@@ -353,7 +364,8 @@ func (s *ChunkExtractService) Handle(ctx context.Context, t *asynq.Task) error {
 			},
 		},
 	}
-	extractor := chatpipeline.NewExtractor(chatModel, template)
+	extractor := chatpipeline.NewExtractor(chatModel, template,
+		chatpipeline.WithOutputBudget(chatpipeline.GraphExtractionBudget(s.graphModelOutputLimit(ctx, modelID))))
 	graph, err := extractor.Extract(ctx, chunk.Content)
 	if errors.Is(err, chatpipeline.ErrModelDeclined) {
 		// The model answered in prose (e.g. declined a table-of-contents
@@ -415,6 +427,17 @@ func (s *ChunkExtractService) Handle(ctx context.Context, t *asynq.Task) error {
 		graphOut["sample_relations"] = out
 	}
 	return nil
+}
+
+// graphModelOutputLimit reads the model's declared max output for the
+// adaptive extraction budget. Lookup failures degrade to 0 (default budget)
+// — the extraction itself must not fail because a metadata read failed.
+func (s *ChunkExtractService) graphModelOutputLimit(ctx context.Context, modelID string) int {
+	model, err := s.modelService.GetModelByID(ctx, modelID)
+	if err != nil || model == nil {
+		return 0
+	}
+	return modelMaxOutputTokens(model)
 }
 
 // DataTableExtractPayload represents the table extract task payload

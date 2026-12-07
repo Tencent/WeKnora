@@ -14,17 +14,26 @@ import (
 func ValidateQuestionGenerationModel(
 	ctx context.Context, models interfaces.ModelService, id string,
 ) (string, error) {
+	return ValidateOptionalChatModel(ctx, models, id, "question model")
+}
+
+// ValidateOptionalChatModel is the shared shape of the optional per-task
+// model bindings (question generation, graph extraction): empty inherits
+// the summary model; an explicit id must be an active chat model here.
+func ValidateOptionalChatModel(
+	ctx context.Context, models interfaces.ModelService, id, field string,
+) (string, error) {
 	id = strings.TrimSpace(id)
 	if id == "" {
 		return "", nil
 	}
 	if models == nil {
-		return "", werrors.NewBadRequestError("question model service is unavailable")
+		return "", werrors.NewBadRequestError(field + " service is unavailable")
 	}
 	model, err := models.GetModelByID(ctx, id)
 	if err != nil || model == nil || model.Type != types.ModelTypeKnowledgeQA ||
 		model.Status != types.ModelStatusActive {
-		return "", werrors.NewBadRequestError("question model must be an active chat model in this workspace")
+		return "", werrors.NewBadRequestError(field + " must be an active chat model in this workspace")
 	}
 	return id, nil
 }

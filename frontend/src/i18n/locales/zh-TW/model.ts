@@ -384,7 +384,9 @@ export default {
         endpoint: '請求地址',
         thinkingFormat: '思考開關傳參',
         thinkingLevels: '可選思考強度',
-        noThinking: '該模型不支援思考'
+        noThinking: '該模型不支援思考',
+        alwaysOnLabel: '思考不可關閉',
+        alwaysOnDesc: '該模型始終思考，無法關閉。摘要、圖譜擷取等後台任務會請求關閉思考但模型不理會，思考將佔用輸出預算；建議為其宣告最大輸出 tokens，或改用可關閉思考的模型。'
       },
       advanced: {
         toggle: '進階',

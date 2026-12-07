@@ -386,6 +386,11 @@ export default {
       pathsHint: 'Select folders or files to sync; leave empty to sync the whole project',
       loadPaths: 'Load repository',
       addProject: 'Add project',
+      exportContract: 'Export contract (XML)',
+      exportContractHint: 'Optional. The export tool XML that decides which worksheets are configuration data and what each column is called. It is parsed as data, not imported as a document. When its revision changes, all configuration workbooks are re-ingested.',
+      exportContractProjectPlaceholder: 'Project ID or namespace/path',
+      exportContractPath: 'File path',
+      exportContractPathPlaceholder: 'For example: tools/export/config/xx.xml',
       projectRequired: 'Add at least one GitLab project',
     },
     nextcloud: {

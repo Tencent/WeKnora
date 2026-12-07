@@ -357,7 +357,7 @@ export default {
       title: '模型設定',
       description: '為知識庫選擇合適的 AI 模型',
       llmLabel: 'LLM 大型語言模型',
-      llmDesc: '用於總結和摘要的大型語言模型',
+      llmDesc: '用於總結和摘要的大型語言模型；圖譜擷取、自動標籤、問題生成等未單獨指定模型時也共用此模型',
       llmPlaceholder: '請選擇 LLM 模型（可選）',
       embeddingLabel: 'Embedding 內嵌模型',
       embeddingDesc: '用於文字向量化的內嵌模型',

@@ -1021,6 +1021,8 @@ const initFormData = (type: 'document' | 'faq' = 'document') => {
     },
     nodeExtractConfig: {
       enabled: DEFAULT_GRAPH_ENABLED,
+      modelId: '',
+      fallbackModelIds: [] as string[],
       text: '',
       tags: [] as string[],
       nodes: [] as Array<{
@@ -1199,6 +1201,8 @@ const loadKBData = async (
       },
       nodeExtractConfig: {
         enabled: kb.extract_config?.enabled || false,
+        modelId: kb.extract_config?.model_id || '',
+        fallbackModelIds: kb.extract_config?.fallback_model_ids || [],
         text: kb.extract_config?.text || '',
         tags: kb.extract_config?.tags || [],
         nodes: (kb.extract_config?.nodes || []).map((node: any) => ({
@@ -1728,6 +1732,8 @@ const buildSubmitData = () => {
   if (formData.value.nodeExtractConfig) {
     data.extract_config = {
       enabled: !!formData.value.nodeExtractConfig.enabled,
+      model_id: formData.value.nodeExtractConfig.modelId || '',
+      fallback_model_ids: formData.value.nodeExtractConfig.fallbackModelIds || [],
       text: formData.value.nodeExtractConfig.text || '',
       tags: formData.value.nodeExtractConfig.tags || [],
       nodes: formData.value.nodeExtractConfig.nodes || [],
@@ -1871,6 +1877,8 @@ const doSubmit = async () => {
         storageProvider: data.storage_provider_config?.provider || data.storage_config?.provider || 'local',
         nodeExtract: {
           enabled: data.extract_config?.enabled || false,
+          modelId: data.extract_config?.model_id || '',
+          fallbackModelIds: data.extract_config?.fallback_model_ids || [],
           text: data.extract_config?.text || '',
           tags: data.extract_config?.tags || [],
           nodes: data.extract_config?.nodes || [],

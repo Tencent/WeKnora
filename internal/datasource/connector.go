@@ -104,6 +104,21 @@ type StreamingConnector interface {
 	) (*types.SyncCursor, error)
 }
 
+// ContractSource is an optional interface for connectors whose repository also
+// hosts a machine-readable declaration used to interpret other synced files
+// (for 六爻: the export tool's XML, which decides which worksheets are
+// configuration data and what each column is called). The contract is fetched
+// on every sync but is NOT a knowledge item: it never gets chunked, embedded or
+// listed in the knowledge base.
+//
+// FetchContract returns the file bytes and a revision that changes whenever the
+// file changes (the repository commit SHA in the GitLab implementation). An
+// empty revision means the contract is unavailable; callers then keep whatever
+// contract they already have instead of failing the sync.
+type ContractSource interface {
+	FetchContract(ctx context.Context, config *types.DataSourceConfig) (content []byte, revision string, err error)
+}
+
 // FullStreamingConnector lets a streaming connector re-fetch every item while
 // retaining the previous cursor exclusively for safe deletion reconciliation.
 type FullStreamingConnector interface {
