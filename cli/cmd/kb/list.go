@@ -152,7 +152,7 @@ func runList(ctx context.Context, opts *ListOptions, fopts *cmdutil.FormatOption
 	}
 	now := time.Now()
 	for _, kb := range items {
-		name := text.Truncate(40, kb.Name)
+		name := text.OneLine(40, kb.Name)
 		docs := text.Pluralize(int(kb.KnowledgeCount), "doc")
 		if kb.Type == "faq" {
 			docs = text.Pluralize(int(kb.ChunkCount), "FAQ")
