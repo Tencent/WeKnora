@@ -73,7 +73,7 @@ func (p *DesearchProvider) Search(
 	if err != nil {
 		return nil, fmt.Errorf("failed to execute Desearch request: %w", err)
 	}
-	defer resp.Body.Close()
+	defer func() { _ = resp.Body.Close() }()
 	if resp.StatusCode != http.StatusOK {
 		// Error bodies may contain credentials or other sensitive request details.
 		return nil, fmt.Errorf("desearch API returned status %d", resp.StatusCode)
