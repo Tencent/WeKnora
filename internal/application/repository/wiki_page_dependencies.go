@@ -101,7 +101,8 @@ func (r *wikiPageRepository) guardedWikiWrite(
 				return err
 			}
 			var publicationSeal *WikiMCPProvenance
-			if !mutatesBody && manualBefore.Status == types.WikiPageStatusDraft && page.Status == types.WikiPageStatusPublished {
+			if !mutatesBody && manualBefore.Status == types.WikiPageStatusDraft &&
+				page.Status == types.WikiPageStatusPublished {
 				if proof, ok := ctx.Value(wikiGenerationProofKey{}).(*wikiGenerationProof); ok {
 					var seal WikiMCPProvenance
 					if err := tx.Where("page_id=?", page.ID).Take(&seal).Error; err != nil {

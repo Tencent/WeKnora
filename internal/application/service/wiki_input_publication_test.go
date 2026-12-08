@@ -31,12 +31,15 @@ func testWikiInputTraceDraftPublication(t *testing.T, f *fixture.Fixture) {
 	db := types.EnableLegacyReadGuards(f.DB)
 	addWikiSelectionDocument(t, db, "unrelated-input", "web", "finalizing", "enabled")
 	repo := repository.NewWikiPageRepository(db)
-	work, _, err := repository.BeginWikiDocumentRefreshGeneration(context.Background(), repo, "public-two", "public-two-doc")
+	work, _, err := repository.BeginWikiDocumentRefreshGeneration(
+		context.Background(), repo, "public-two", "public-two-doc")
 	require.NoError(t, err)
 	produce, _ := repository.StartWikiInputTrace(repository.WikiMapInputContext(work), "public-two-doc")
-	page := &types.WikiPage{ID: "new-draft", TenantID: 1, KnowledgeBaseID: "public-two",
+	page := &types.WikiPage{
+		ID: "new-draft", TenantID: 1, KnowledgeBaseID: "public-two",
 		Slug: "concept/new-draft", Title: "Generated", Content: "verified generated content",
-		PageType: "concept", Status: "draft", Version: 1, SourceRefs: types.StringArray{"public-two-doc"}}
+		PageType: "concept", Status: "draft", Version: 1, SourceRefs: types.StringArray{"public-two-doc"},
+	}
 	require.NoError(t, repo.Create(produce, page))
 	ingest := &wikiIngestService{wikiService: &wikiPageService{repo: repo}}
 	require.NoError(t, ingest.publishDraftPages(work, "public-two", []string{page.Slug}))
@@ -55,9 +58,11 @@ func testWikiInputTraceDraftPublication(t *testing.T, f *fixture.Fixture) {
 	require.Equal(t, page.Content, readable[0].Content)
 
 	// Publication cannot use the old closure to certify changed signed fields.
-	changed := &types.WikiPage{ID: "changed-draft", TenantID: 1, KnowledgeBaseID: "public-two",
+	changed := &types.WikiPage{
+		ID: "changed-draft", TenantID: 1, KnowledgeBaseID: "public-two",
 		Slug: "concept/changed-draft", Title: "Changed", Content: "verified other draft",
-		PageType: "concept", Status: "draft", Version: 1, SourceRefs: types.StringArray{"public-two-doc"}}
+		PageType: "concept", Status: "draft", Version: 1, SourceRefs: types.StringArray{"public-two-doc"},
+	}
 	require.NoError(t, repo.Create(produce, changed))
 	current, err := repo.GetBySlug(work, "public-two", changed.Slug)
 	require.NoError(t, err)
@@ -70,6 +75,7 @@ func testWikiInputTraceDraftPublication(t *testing.T, f *fixture.Fixture) {
 	require.Empty(t, unchanged.Aliases)
 
 	// Even an unrelated changed source must still fence an in-flight producer.
-	require.NoError(t, db.Model(&types.Knowledge{}).Where("id=?", "unrelated-input").Update("title", "changed while publishing").Error)
+	require.NoError(t, db.Model(&types.Knowledge{}).Where("id=?", "unrelated-input").
+		Update("title", "changed while publishing").Error)
 	require.Error(t, ingest.publishDraftPages(work, "public-two", []string{changed.Slug}))
 }
