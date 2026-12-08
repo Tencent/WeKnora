@@ -198,6 +198,27 @@ func (e *dedupingTaskEnqueuer) Enqueue(
 	return &asynq.TaskInfo{ID: call.taskID, Queue: call.queue, Type: task.Type()}, nil
 }
 
+// payloadRecordingEnqueuer keeps the tasks it accepted and whether each one
+// carried the Unique lock, so a test can inspect what was scheduled.
+type payloadRecordingEnqueuer struct {
+	tasks  []*asynq.Task
+	unique []bool
+}
+
+func (e *payloadRecordingEnqueuer) Enqueue(
+	task *asynq.Task, opts ...asynq.Option,
+) (*asynq.TaskInfo, error) {
+	unique := false
+	for _, opt := range opts {
+		if opt.Type() == asynq.UniqueOpt {
+			unique = true
+		}
+	}
+	e.tasks = append(e.tasks, task)
+	e.unique = append(e.unique, unique)
+	return &asynq.TaskInfo{ID: "task", Type: task.Type()}, nil
+}
+
 // failingTaskEnqueuer rejects every enqueue, standing in for an unreachable
 // queue backend.
 type failingTaskEnqueuer struct {
@@ -376,6 +397,77 @@ func TestKnowledgeTaskCleanupResumesFromCursor(t *testing.T) {
 	require.Len(t, inspector.swept, 2)
 	assert.Equal(t, []string{ids[knowledgeTaskCleanupBatchSize]}, inspector.swept[1])
 	assert.Len(t, enqueuer.calls, 1, "the last page must not schedule another run")
+}
+
+// The orphan purge passes explicit IDs because the knowledge rows are already
+// gone: a status-based scan cannot find them, and there is no remainder to hand
+// over, so the run must not consult the knowledge base at all.
+func TestKnowledgeTaskCleanupSweepsExplicitIDsWithoutStatusScan(t *testing.T) {
+	db := setupKnowledgeSharedAccessDB(t)
+	// A cancelled row in the same knowledge base proves the run ignores the
+	// scan: only the explicit IDs are swept.
+	require.NoError(t, db.Create(&types.Knowledge{
+		ID: "k-cancelled", TenantID: 1, KnowledgeBaseID: "kb-1",
+		ParseStatus: types.ParseStatusCancelled,
+	}).Error)
+	inspector := &sweepRecordingInspector{}
+	svc := &knowledgeService{
+		repo:          repository.NewKnowledgeRepository(db),
+		taskInspector: inspector,
+	}
+
+	err := svc.ProcessKnowledgeTaskCleanup(context.Background(),
+		cleanupTask(t, types.KnowledgeTaskCleanupPayload{
+			TenantID: 1, KnowledgeBaseID: "kb-1",
+			KnowledgeIDs: []string{"knowledge-gone", "knowledge-also-gone"},
+		}))
+
+	require.NoError(t, err, "an explicit sweep has no remainder and must not retry")
+	require.Len(t, inspector.swept, 1, "one pass, not one per ID")
+	require.ElementsMatch(t, []string{"knowledge-gone", "knowledge-also-gone"}, inspector.swept[0])
+	require.NotContains(t, inspector.swept[0], "k-cancelled",
+		"the status scan must not run: it would sweep unrelated cancelled documents")
+}
+
+// A payload with neither a knowledge base nor IDs cannot identify any work; it
+// must be dropped instead of retried, because retrying cannot fix it.
+func TestKnowledgeTaskCleanupRejectsPayloadWithNoScope(t *testing.T) {
+	svc := &knowledgeService{taskInspector: &sweepRecordingInspector{}}
+
+	err := svc.ProcessKnowledgeTaskCleanup(context.Background(),
+		cleanupTask(t, types.KnowledgeTaskCleanupPayload{TenantID: 1}))
+
+	require.ErrorContains(t, err, "invalid knowledge task cleanup scope")
+	require.True(t, errors.Is(err, asynq.SkipRetry), "an unscoped payload is unfixable by retrying")
+}
+
+// Scheduling the sweep is what keeps the cancel request fast, so the enqueued
+// payload must carry every requested ID.
+func TestScheduleQueueSweepForKnowledgeCarriesExplicitIDs(t *testing.T) {
+	enqueuer := &payloadRecordingEnqueuer{}
+	svc := &knowledgeService{task: enqueuer}
+
+	err := svc.ScheduleQueueSweepForKnowledge(context.Background(), 7, "kb-1",
+		[]string{"knowledge-a", "knowledge-b"})
+
+	require.NoError(t, err)
+	require.Len(t, enqueuer.tasks, 1)
+	var payload types.KnowledgeTaskCleanupPayload
+	require.NoError(t, json.Unmarshal(enqueuer.tasks[0].Payload(), &payload))
+	require.Equal(t, uint64(7), payload.TenantID)
+	require.Equal(t, "kb-1", payload.KnowledgeBaseID)
+	require.Equal(t, []string{"knowledge-a", "knowledge-b"}, payload.KnowledgeIDs)
+	require.Equal(t, types.TypeKnowledgeTaskCleanup, enqueuer.tasks[0].Type())
+	require.True(t, enqueuer.unique[0], "identical purges must collapse onto one sweep")
+}
+
+// A duplicate answer means the work is already queued: it is the deduplication
+// working, not a failure the caller should report.
+func TestScheduleQueueSweepForKnowledgeTreatsDuplicateAsSuccess(t *testing.T) {
+	svc := &knowledgeService{task: &failingTaskEnqueuer{err: asynq.ErrDuplicateTask}}
+
+	require.NoError(t, svc.ScheduleQueueSweepForKnowledge(
+		context.Background(), 7, "kb-1", []string{"knowledge-a"}))
 }
 
 // A continuation that cannot be queued must fail the run. Returning success

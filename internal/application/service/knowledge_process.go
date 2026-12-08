@@ -3369,7 +3369,7 @@ func (s *knowledgeService) reparseKnowledge(
 		task := asynq.NewTask(
 			types.TypeDocumentProcess,
 			payloadBytes,
-			documentProcessTaskOptions(s.config, asynq.MaxRetry(3))...,
+			documentProcessTaskOptions(s.config)...,
 		)
 		info, err := s.task.Enqueue(task)
 		if err != nil {
@@ -3474,7 +3474,7 @@ func (s *knowledgeService) reparseKnowledge(
 		task := asynq.NewTask(
 			types.TypeDocumentProcess,
 			payloadBytes,
-			documentProcessTaskOptions(s.config, asynq.MaxRetry(3))...,
+			documentProcessTaskOptions(s.config)...,
 		)
 		info, err := s.task.Enqueue(task)
 		if err != nil {

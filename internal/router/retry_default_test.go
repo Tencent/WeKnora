@@ -31,7 +31,7 @@ func (r *recordingEnqueuer) recorded() []asynq.Option {
 	return r.lastOpts
 }
 
-func newTestDefaultingEnqueuer(maxRetry func() int) (*retryDefaultingEnqueuer, *recordingEnqueuer) {
+func newTestDefaultingEnqueuer(maxRetry func(taskType string) int) (*retryDefaultingEnqueuer, *recordingEnqueuer) {
 	next := &recordingEnqueuer{}
 	return &retryDefaultingEnqueuer{next: next, maxRetry: maxRetry}, next
 }
@@ -50,7 +50,7 @@ func maxRetryOption(opts []asynq.Option) int {
 }
 
 func TestRetryDefaultingEnqueuerInjectsDefault(t *testing.T) {
-	enqueuer, next := newTestDefaultingEnqueuer(func() int { return 7 })
+	enqueuer, next := newTestDefaultingEnqueuer(func(string) int { return 7 })
 
 	task := asynq.NewTask("test:inject", nil)
 	_, err := enqueuer.Enqueue(task)
@@ -63,7 +63,7 @@ func TestRetryDefaultingEnqueuerInjectsDefault(t *testing.T) {
 }
 
 func TestRetryDefaultingEnqueuerInjectsZero(t *testing.T) {
-	enqueuer, next := newTestDefaultingEnqueuer(func() int { return 0 })
+	enqueuer, next := newTestDefaultingEnqueuer(func(string) int { return 0 })
 
 	task := asynq.NewTask("test:inject-zero", nil)
 	_, err := enqueuer.Enqueue(task)
@@ -112,7 +112,7 @@ func TestRetryDefaultingEnqueuerKeepsExplicitMaxRetry(t *testing.T) {
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			enqueuer, next := newTestDefaultingEnqueuer(func() int { return 25 })
+			enqueuer, next := newTestDefaultingEnqueuer(func(string) int { return 25 })
 
 			_, err := enqueuer.Enqueue(tt.task, tt.opts...)
 			require.NoError(t, err)
@@ -130,7 +130,7 @@ func TestRetryDefaultingEnqueuerKeepsExplicitMaxRetry(t *testing.T) {
 }
 
 func TestRetryDefaultingEnqueuerKeepsOtherOptions(t *testing.T) {
-	enqueuer, next := newTestDefaultingEnqueuer(func() int { return 5 })
+	enqueuer, next := newTestDefaultingEnqueuer(func(string) int { return 5 })
 
 	_, err := enqueuer.Enqueue(asynq.NewTask("test:queue", nil), asynq.Queue(types.QueueSummary))
 	require.NoError(t, err)
@@ -148,7 +148,7 @@ func TestRetryDefaultingEnqueuerFailsOpenWhenOptionsUnreadable(t *testing.T) {
 	// decorator must assume the caller set its own retry count.
 	readTaskMaxRetryOptions = func(*asynq.Task) ([]asynq.Option, bool) { return nil, false }
 
-	enqueuer, next := newTestDefaultingEnqueuer(func() int { return 25 })
+	enqueuer, next := newTestDefaultingEnqueuer(func(string) int { return 25 })
 	_, err := enqueuer.Enqueue(asynq.NewTask("test:unreadable", nil, asynq.MaxRetry(3)))
 	require.NoError(t, err)
 
@@ -156,7 +156,7 @@ func TestRetryDefaultingEnqueuerFailsOpenWhenOptionsUnreadable(t *testing.T) {
 }
 
 func TestRetryDefaultingEnqueuerTreatsNilTaskAsUnreadable(t *testing.T) {
-	enqueuer, next := newTestDefaultingEnqueuer(func() int { return 25 })
+	enqueuer, next := newTestDefaultingEnqueuer(func(string) int { return 25 })
 	_, err := enqueuer.Enqueue(nil)
 	require.NoError(t, err)
 	require.Empty(t, next.recorded())
@@ -165,7 +165,7 @@ func TestRetryDefaultingEnqueuerTreatsNilTaskAsUnreadable(t *testing.T) {
 func TestRetryDefaultingEnqueuerRereadsValuePerEnqueue(t *testing.T) {
 	values := []int{5, 6}
 	calls := 0
-	enqueuer, next := newTestDefaultingEnqueuer(func() int {
+	enqueuer, next := newTestDefaultingEnqueuer(func(string) int {
 		value := values[calls]
 		calls++
 		return value
@@ -182,5 +182,36 @@ func TestRetryDefaultingEnqueuerRereadsValuePerEnqueue(t *testing.T) {
 }
 
 func TestResolveDefaultTaskMaxRetryWithoutService(t *testing.T) {
-	require.Equal(t, types.DefaultTaskMaxRetry, ResolveDefaultTaskMaxRetry(nil))
+	require.Equal(t, types.DefaultTaskMaxRetry, ResolveDefaultTaskMaxRetry(nil, "test:any"))
+}
+
+// The pipeline keeps its own lower fallback: a failed parse is not a cheap
+// message delivery, so defaulting it to 25 retries would multiply the work a
+// systemic outage causes.
+func TestResolveDefaultTaskMaxRetryUsesPipelineFallback(t *testing.T) {
+	for _, taskType := range []string{types.TypeDocumentProcess, types.TypeKnowledgePostProcess, types.TypeChunkExtract} {
+		require.Equal(t, types.PipelineTaskMaxRetry, ResolveDefaultTaskMaxRetry(nil, taskType),
+			"task type %s must fall back to the pipeline count", taskType)
+	}
+	require.Equal(t, types.DefaultTaskMaxRetry, ResolveDefaultTaskMaxRetry(nil, types.TypeKnowledgeAutoTag))
+}
+
+// The enqueuer passes each task's own type to the resolver, so a single
+// decorator can apply different fallbacks per task.
+func TestRetryDefaultingEnqueuerResolvesPerTaskType(t *testing.T) {
+	seen := make([]string, 0, 2)
+	enqueuer, next := newTestDefaultingEnqueuer(func(taskType string) int {
+		seen = append(seen, taskType)
+		return types.TaskMaxRetryFallback(taskType)
+	})
+
+	_, err := enqueuer.Enqueue(asynq.NewTask(types.TypeDocumentProcess, nil))
+	require.NoError(t, err)
+	require.Equal(t, types.PipelineTaskMaxRetry, maxRetryOption(next.recorded()))
+
+	_, err = enqueuer.Enqueue(asynq.NewTask(types.TypeKnowledgeAutoTag, nil))
+	require.NoError(t, err)
+	require.Equal(t, types.DefaultTaskMaxRetry, maxRetryOption(next.recorded()))
+
+	require.Equal(t, []string{types.TypeDocumentProcess, types.TypeKnowledgeAutoTag}, seen)
 }

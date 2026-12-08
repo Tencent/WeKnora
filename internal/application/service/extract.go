@@ -116,8 +116,10 @@ func NewChunkExtractTask(
 	if err != nil {
 		return false, err
 	}
+	// Retry count comes from the deployment setting, resolved per task type at
+	// enqueue time; a literal here would outrank it.
 	task := asynq.NewTask(types.TypeChunkExtract, payload,
-		asynq.Queue(types.QueueGraph), asynq.MaxRetry(3), asynq.Timeout(30*time.Minute))
+		asynq.Queue(types.QueueGraph), asynq.Timeout(30*time.Minute))
 	info, err := client.Enqueue(task)
 	if err != nil {
 		logger.Errorf(ctx, "failed to enqueue task: %v", err)
@@ -148,7 +150,7 @@ func NewDataTableSummaryTask(
 		return err
 	}
 	task := asynq.NewTask(types.TypeDataTableSummary, payload,
-		asynq.Queue(types.QueueSummary), asynq.MaxRetry(3), asynq.Timeout(30*time.Minute))
+		asynq.Queue(types.QueueSummary), asynq.Timeout(30*time.Minute))
 	info, err := client.Enqueue(task)
 	if err != nil {
 		logger.Errorf(ctx, "failed to enqueue data table summary task: %v", err)

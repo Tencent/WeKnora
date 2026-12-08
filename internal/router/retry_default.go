@@ -14,14 +14,14 @@ import (
 //
 // It reads per call instead of caching at startup because every key registered
 // in the system setting registry is expected to take effect at runtime.
-func ResolveDefaultTaskMaxRetry(svc interfaces.SystemSettingService) int {
+func ResolveDefaultTaskMaxRetry(svc interfaces.SystemSettingService, taskType string) int {
 	if svc == nil {
-		return types.DefaultTaskMaxRetry
+		return types.TaskMaxRetryFallback(taskType)
 	}
 	ctx := context.Background()
-	return types.ResolveDefaultTaskMaxRetry(func(key, env string, fallback int) int {
+	return types.ResolveTaskMaxRetry(func(key, env string, fallback int) int {
 		return int(svc.GetInt(ctx, key, env, int64(fallback)))
-	})
+	}, taskType)
 }
 
 // retryDefaultingEnqueuer supplies the deployment-level default retry count to
@@ -32,7 +32,7 @@ type retryDefaultingEnqueuer struct {
 	next interfaces.TaskEnqueuer
 	// maxRetry is a function so a changed setting applies to the next enqueue;
 	// a startup-time value would require a restart to take effect.
-	maxRetry func() int
+	maxRetry func(taskType string) int
 }
 
 // NewRetryDefaultingEnqueuer wraps the Redis-backed client. Business code
@@ -42,15 +42,17 @@ func NewRetryDefaultingEnqueuer(
 	next *asynq.Client, svc interfaces.SystemSettingService,
 ) interfaces.TaskEnqueuer {
 	return &retryDefaultingEnqueuer{
-		next:     next,
-		maxRetry: func() int { return ResolveDefaultTaskMaxRetry(svc) },
+		next: next,
+		// The task type is passed so the pipeline can keep its own lower
+		// fallback while everything else uses the deployment default.
+		maxRetry: func(taskType string) int { return ResolveDefaultTaskMaxRetry(svc, taskType) },
 	}
 }
 
 // Enqueue adds the default retry count only when the caller did not set one.
 func (e *retryDefaultingEnqueuer) Enqueue(task *asynq.Task, opts ...asynq.Option) (*asynq.TaskInfo, error) {
 	if !hasExplicitMaxRetry(task, opts) {
-		opts = append(opts, asynq.MaxRetry(e.maxRetry()))
+		opts = append(opts, asynq.MaxRetry(e.maxRetry(task.Type())))
 	}
 	return e.next.Enqueue(task, opts...)
 }

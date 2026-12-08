@@ -216,9 +216,11 @@ func asynqRetryDelayFunc(n int, e error, t *asynq.Task) time.Duration {
 |---|---|---|
 | 系统设置 | `asynq.default_max_retry` | 运行时可改，立即生效，无需重启 |
 | 环境变量 | `WEKNORA_TASK_DEFAULT_MAX_RETRY` | 部署期配置 |
-| 内置默认 | `25` | 与 asynq 自身默认一致 |
+| 内置默认 | 解析流水线 `3`，其余任务 `25` | 流水线兜底沿用可配置化之前的行为 |
 
-优先级为「系统设置 > 环境变量 > 25」。合法值 `>= 0`；负值、非数字、空串回落 25。
+优先级为「系统设置 > 环境变量 > 按任务类型的兜底」。合法值 `>= 0`；负值、非数字、空串回落到该类型的兜底。
+
+兜底按任务类型区分，因为一次解析失败不等于一次消息投递失败：每次重试都会重新读取文档、重建分块，而系统性故障（docreader 不可用、模型配额耗尽、父知识在处理途中被删除）在每次重试上都会以同样方式失败。流水线类型为 `document:process`、`knowledge:post_process`、`chunk:extract`、`datatable:summary`（见 `types.IsPipelineTaskType`），其余任务沿用 asynq 的 25。
 
 **显式优先**：任务无论在 `asynq.NewTask(...)` 还是 `Enqueue(...)` 里带了 `asynq.MaxRetry(n)`，就严格按调用方的值执行，默认值不参与合并。注入点有两处，行为一致：
 

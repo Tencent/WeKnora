@@ -44,7 +44,7 @@ func TestSyncTaskExecutorInjectsRetryMetadata(t *testing.T) {
 func TestSyncTaskExecutorDefaultMaxRetryZeroArchivesOnFirstFailure(t *testing.T) {
 	boom := errors.New("boom")
 	executor, calls, hook := newFailingExecutor("test:default-zero", boom)
-	executor.WithMaxRetryResolver(func(context.Context) int { return 0 })
+	executor.WithMaxRetryResolver(func(context.Context, string) int { return 0 })
 
 	task := asynq.NewTask("test:default-zero", []byte("p"))
 	_, err := executor.Enqueue(task)
@@ -80,7 +80,7 @@ func TestSyncTaskExecutorDefaultMaxRetryReachesMetadata(t *testing.T) {
 		observed <- [2]int{0, maxRetry}
 		return nil
 	})
-	executor.WithMaxRetryResolver(func(context.Context) int { return 0 })
+	executor.WithMaxRetryResolver(func(context.Context, string) int { return 0 })
 
 	if _, err := executor.Enqueue(asynq.NewTask("test:default-metadata", nil)); err != nil {
 		t.Fatalf("enqueue: %v", err)

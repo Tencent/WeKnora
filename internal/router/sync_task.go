@@ -33,7 +33,7 @@ type SyncTaskExecutor struct {
 	// tasks that carry no MaxRetry of their own. Nil means the asynq default;
 	// the resolver is consulted per Enqueue so a runtime setting change takes
 	// effect without a restart.
-	resolveMaxRetry func(context.Context) int
+	resolveMaxRetry func(context.Context, string) int
 }
 
 func NewSyncTaskExecutor() *SyncTaskExecutor {
@@ -60,7 +60,7 @@ func (e *SyncTaskExecutor) SetFinalFailureHook(fn func(context.Context, *asynq.T
 // WithMaxRetryResolver installs the source of the deployment-level default
 // retry count, mirroring the retryDefaultingEnqueuer used with Redis so Lite
 // and standard mode agree on how many times an unspecified task runs.
-func (e *SyncTaskExecutor) WithMaxRetryResolver(fn func(context.Context) int) {
+func (e *SyncTaskExecutor) WithMaxRetryResolver(fn func(context.Context, string) int) {
 	e.mu.Lock()
 	defer e.mu.Unlock()
 	e.resolveMaxRetry = fn
@@ -178,11 +178,13 @@ func (e *SyncTaskExecutor) Enqueue(task *asynq.Task, opts ...asynq.Option) (*asy
 		return nil, fmt.Errorf("sync task executor: no handler registered for type %q", task.Type())
 	}
 
-	defaultMaxRetry := types.DefaultTaskMaxRetry
+	// The fallback follows the task type, so Lite and standard mode agree on
+	// the pipeline's lower count even when no resolver is installed.
+	defaultMaxRetry := types.TaskMaxRetryFallback(task.Type())
 	if resolveMaxRetry != nil {
 		// The executor has no caller context to inherit; the resolver only
 		// reads a setting, so a background context is enough.
-		defaultMaxRetry = resolveMaxRetry(context.Background())
+		defaultMaxRetry = resolveMaxRetry(context.Background(), task.Type())
 	}
 	options := resolveSyncTaskOptions(task, opts, defaultMaxRetry)
 	maxRetry := options.maxRetry

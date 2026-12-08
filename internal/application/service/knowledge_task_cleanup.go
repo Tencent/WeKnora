@@ -53,10 +53,23 @@ func (s *knowledgeService) ProcessKnowledgeTaskCleanup(ctx context.Context, t *a
 	if err := json.Unmarshal(t.Payload(), &payload); err != nil {
 		return fmt.Errorf("unmarshal knowledge task cleanup payload: %w", err)
 	}
-	if payload.TenantID == 0 || payload.KnowledgeBaseID == "" {
+	if payload.TenantID == 0 {
+		return fmt.Errorf("invalid knowledge task cleanup tenant: %w", asynq.SkipRetry)
+	}
+	if payload.KnowledgeBaseID == "" && len(payload.KnowledgeIDs) == 0 {
 		return fmt.Errorf("invalid knowledge task cleanup scope: %w", asynq.SkipRetry)
 	}
 	ctx = types.WithExecutionTenant(ctx, payload.TenantID)
+
+	// An explicit ID list is the orphan purge: the knowledge rows are already
+	// gone, so there is nothing to scan by status and no remainder to hand over.
+	if len(payload.KnowledgeIDs) > 0 {
+		ids := payload.KnowledgeIDs
+		s.dequeueKnowledgeTasksForIDs(ctx, ids)
+		logger.Infof(ctx, "[TaskCleanup] knowledge_base=%s swept=%d explicit ids",
+			payload.KnowledgeBaseID, len(ids))
+		return nil
+	}
 
 	ids, err := s.repo.ListCancelledKnowledgeIDsAfter(
 		ctx, payload.TenantID, payload.KnowledgeBaseID, payload.Cursor, knowledgeTaskCleanupBatchSize,
@@ -117,6 +130,51 @@ func (s *knowledgeService) enqueueKnowledgeTaskCleanup(
 	// The cancel itself already succeeded, so a queue error here must not fail the
 	// request; the next cancel of this knowledge base re-schedules the sweep.
 	_ = s.enqueueKnowledgeTaskCleanupRun(ctx, tenantID, knowledgeBaseID, "", true)
+}
+
+// ScheduleQueueSweepForKnowledge asks a cleanup task to drop the queue records
+// left by arbitrary documents of one tenant. It is what the orphan purge calls
+// instead of scanning the queues inside the HTTP request: a large backlog turns
+// that scan into thousands of paginated calls, and the request has already
+// succeeded by the time the sweep is needed.
+//
+// knowledgeBaseID may be empty; knowledgeIDs must not be.
+func (s *knowledgeService) ScheduleQueueSweepForKnowledge(
+	ctx context.Context, tenantID uint64, knowledgeBaseID string, knowledgeIDs []string,
+) error {
+	if tenantID == 0 || len(knowledgeIDs) == 0 {
+		return fmt.Errorf("schedule queue sweep: tenant=%d ids=%d", tenantID, len(knowledgeIDs))
+	}
+	return s.enqueueKnowledgeSweepForIDs(ctx, tenantID, knowledgeBaseID, knowledgeIDs)
+}
+
+// enqueueKnowledgeSweepForIDs queues one cleanup run for an explicit ID list.
+// The payload makes it unique among identical purges of the same documents, and
+// a duplicate answer means the work is already queued.
+func (s *knowledgeService) enqueueKnowledgeSweepForIDs(
+	ctx context.Context, tenantID uint64, knowledgeBaseID string, knowledgeIDs []string,
+) error {
+	if s.task == nil {
+		return nil
+	}
+	body, err := json.Marshal(types.KnowledgeTaskCleanupPayload{
+		TenantID:        tenantID,
+		KnowledgeBaseID: knowledgeBaseID,
+		KnowledgeIDs:    knowledgeIDs,
+	})
+	if err != nil {
+		return fmt.Errorf("marshal knowledge queue sweep payload: %w", err)
+	}
+	options := []asynq.Option{
+		asynq.Queue(types.QueueMaintenance),
+		asynq.MaxRetry(knowledgeTaskCleanupMaxRetry),
+		asynq.Unique(knowledgeTaskCleanupUniqueTTL),
+	}
+	_, err = s.task.Enqueue(asynq.NewTask(types.TypeKnowledgeTaskCleanup, body), options...)
+	if err == nil || errors.Is(err, asynq.ErrDuplicateTask) {
+		return nil
+	}
+	return fmt.Errorf("enqueue knowledge queue sweep for %d documents: %w", len(knowledgeIDs), err)
 }
 
 // enqueueKnowledgeTaskCleanupContinuation schedules the next bounded run of a

@@ -272,7 +272,7 @@ func (s *knowledgeService) createKnowledgeFromFile(ctx context.Context,
 	task := asynq.NewTask(
 		types.TypeDocumentProcess,
 		payloadBytes,
-		documentProcessTaskOptions(s.config, asynq.MaxRetry(3))...,
+		documentProcessTaskOptions(s.config)...,
 	)
 	info, err := s.task.Enqueue(task)
 	if err != nil {
@@ -480,7 +480,7 @@ func (s *knowledgeService) createKnowledgeFromURL(ctx context.Context,
 	task := asynq.NewTask(
 		types.TypeDocumentProcess,
 		payloadBytes,
-		documentProcessTaskOptions(s.config, asynq.MaxRetry(3))...,
+		documentProcessTaskOptions(s.config)...,
 	)
 	info, err := s.task.Enqueue(task)
 	if err != nil {
@@ -1009,7 +1009,7 @@ func (s *knowledgeService) createKnowledgeFromPassageInternal(ctx context.Contex
 		task := asynq.NewTask(
 			types.TypeDocumentProcess,
 			payloadBytes,
-			documentProcessTaskOptions(s.config, asynq.MaxRetry(3))...,
+			documentProcessTaskOptions(s.config)...,
 		)
 		info, err := s.task.Enqueue(task)
 		if err != nil {

@@ -549,8 +549,8 @@ func BuildContainer(container *dig.Container) *dig.Container {
 		// defaulting source as the Redis path: Lite retry counts, and the retry
 		// metadata handlers see, match standard mode.
 		must(container.Provide(func(svc interfaces.SystemSettingService) *router.SyncTaskExecutor {
-			syncExec.WithMaxRetryResolver(func(context.Context) int {
-				return router.ResolveDefaultTaskMaxRetry(svc)
+			syncExec.WithMaxRetryResolver(func(_ context.Context, taskType string) int {
+				return router.ResolveDefaultTaskMaxRetry(svc, taskType)
 			})
 			return syncExec
 		}))

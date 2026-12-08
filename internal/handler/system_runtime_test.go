@@ -123,6 +123,24 @@ type runtimeKnowledgeCancelTest struct {
 	tenantID    uint64
 	knowledgeID string
 	err         error
+	// sweepIDs records the documents whose queue records the handler asked to
+	// be swept in the background, and sweepErr forces that call to fail.
+	sweepIDs   []string
+	sweepKB    string
+	sweepErr   error
+	sweepCalls int
+}
+
+// ScheduleQueueSweepForKnowledge records the background sweep request. The
+// handler must use this instead of scanning the queues inline.
+func (r *runtimeKnowledgeCancelTest) ScheduleQueueSweepForKnowledge(
+	ctx context.Context, tenantID uint64, knowledgeBaseID string, knowledgeIDs []string,
+) error {
+	r.sweepCalls++
+	r.tenantID = tenantID
+	r.sweepKB = knowledgeBaseID
+	r.sweepIDs = append([]string{}, knowledgeIDs...)
+	return r.sweepErr
 }
 
 func (r *runtimeKnowledgeCancelTest) CancelKnowledgeParse(
@@ -569,9 +587,61 @@ func TestRuntimeTaskCancelPurgesOrphanAfterSiblingSweep(t *testing.T) {
 	if recorder.Code != http.StatusOK {
 		t.Fatalf("status = %d, body=%s", recorder.Code, recorder.Body.String())
 	}
-	if inspector.cancelKnowledge != "knowledge-gone" || inspector.forceDeleted != "task-orphan" {
-		t.Fatalf("expected sibling sweep then force delete, got cancel=%q force=%q",
-			inspector.cancelKnowledge, inspector.forceDeleted)
+	// The sweep is handed to a background task: scanning the queues here is what
+	// made cancelling a document with a large backlog time out.
+	if inspector.cancelKnowledge != "" {
+		t.Fatalf("the request must not sweep the queues inline, swept %q", inspector.cancelKnowledge)
+	}
+	if canceller.sweepCalls != 1 || len(canceller.sweepIDs) != 1 || canceller.sweepIDs[0] != "knowledge-gone" {
+		t.Fatalf("expected one scheduled sweep for the orphaned knowledge, got %d %v",
+			canceller.sweepCalls, canceller.sweepIDs)
+	}
+	if canceller.tenantID != 42 {
+		t.Fatalf("sweep tenant = %d, want the task's tenant 42", canceller.tenantID)
+	}
+	// The clicked row is still removed synchronously, so the caller can report
+	// success knowing that record is gone.
+	if inspector.forceDeleted != "task-orphan" {
+		t.Fatalf("expected force delete, got %q", inspector.forceDeleted)
+	}
+}
+
+// Scheduling the sibling sweep is best-effort: the user asked to remove one
+// task, that row is gone, and a queue outage must not turn the request into a
+// failure.
+func TestRuntimeTaskCancelPurgesOrphanWhenSweepCannotBeScheduled(t *testing.T) {
+	gin.SetMode(gin.TestMode)
+	inspector := &runtimeTaskTestInspector{
+		tasks: []types.RuntimeTaskInfo{{
+			ID: "task-orphan", Queue: types.QueueMultimodal, Type: types.TypeImageMultimodal,
+			State: types.RuntimeTaskArchived, TenantID: 42, KnowledgeID: "knowledge-gone",
+			AllowedActions: []types.RuntimeTaskAction{types.RuntimeTaskActionCancel},
+		}},
+	}
+	canceller := &runtimeKnowledgeCancelTest{
+		err:      repository.ErrKnowledgeNotFound,
+		sweepErr: errors.New("redis unavailable"),
+	}
+	handler := &SystemHandler{taskInspector: inspector, knowledgeSvc: canceller}
+	recorder := httptest.NewRecorder()
+	ctx, _ := gin.CreateTestContext(recorder)
+	ctx.Params = gin.Params{
+		{Key: "queue", Value: types.QueueMultimodal},
+		{Key: "task_id", Value: "task-orphan"},
+		{Key: "action", Value: string(types.RuntimeTaskActionCancel)},
+	}
+	ctx.Request = httptest.NewRequest(http.MethodPost, "/cancel", nil)
+
+	handler.MutateRuntimeTask(ctx)
+
+	if recorder.Code != http.StatusOK {
+		t.Fatalf("status = %d, body=%s", recorder.Code, recorder.Body.String())
+	}
+	if canceller.sweepCalls != 1 {
+		t.Fatalf("sweep attempted %d times, want 1", canceller.sweepCalls)
+	}
+	if inspector.forceDeleted != "task-orphan" {
+		t.Fatalf("expected force delete despite the sweep failure, got %q", inspector.forceDeleted)
 	}
 }
 
