@@ -1635,22 +1635,20 @@ func initRetrieveEngineRegistry(
 	}
 
 	if slices.Contains(retrieveDriver, "opensearch") {
-		cc := &types.ConnectionConfig{
+		store := types.VectorStore{EngineType: types.OpenSearchRetrieverEngineType, ConnectionConfig: types.ConnectionConfig{
 			Addr:               os.Getenv("OPENSEARCH_ADDR"),
 			Username:           os.Getenv("OPENSEARCH_USERNAME"),
 			Password:           os.Getenv("OPENSEARCH_PASSWORD"),
 			InsecureSkipVerify: strings.EqualFold(os.Getenv("OPENSEARCH_INSECURE_SKIP_VERIFY"), "true"),
+		}}
+		build := func(ctx context.Context) (interfaces.RetrieveEngineService, error) {
+			return createOpenSearchEngine(ctx, store, auditSink)
 		}
-		client, err := openSearchRepo.NewOpenSearchClient(cc)
+		engine, err := build(context.Background())
 		if err != nil {
-			log.Errorf("Create opensearch client failed: %v", err)
-		} else if repo, err := openSearchRepo.NewRepository(
-			context.Background(), client, "", nil, openSearchRepo.WithAuditSink(auditSink),
-		); err != nil {
 			log.Errorf("Create opensearch repository failed: %v", err)
-		} else if err := registry.Register(
-			retriever.NewKVHybridRetrieveEngine(repo, types.OpenSearchRetrieverEngineType),
-		); err != nil {
+			registry.(*retriever.RetrieveEngineRegistry).RetryEnvEngineOnLookup(store.EngineType, build)
+		} else if err := registry.Register(engine); err != nil {
 			log.Errorf("Register opensearch retrieve engine failed: %v", err)
 		} else {
 			log.Infof("Register opensearch retrieve engine success")

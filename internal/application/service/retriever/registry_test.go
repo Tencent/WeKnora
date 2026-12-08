@@ -4,6 +4,7 @@ import (
 	"context"
 	"fmt"
 	"sync"
+	"sync/atomic"
 	"testing"
 
 	"github.com/Tencent/WeKnora/internal/models/embedding"
@@ -234,4 +235,39 @@ func TestRegistry_ImplementsStoreRegistry(t *testing.T) {
 	require.True(t, ok)
 
 	var _ interfaces.StoreRegistry = concreteReg
+}
+
+func TestEnvEngineRetrySharesConcurrentRecovery(t *testing.T) {
+	reg := NewRetrieveEngineRegistry(nil, nil).(*RetrieveEngineRegistry)
+	kind := types.OpenSearchRetrieverEngineType
+	var calls atomic.Int32
+	reg.RetryEnvEngineOnLookup(kind, func(context.Context) (interfaces.RetrieveEngineService, error) {
+		calls.Add(1)
+		return newMock(kind), nil
+	})
+	var wg sync.WaitGroup
+	for range 12 {
+		wg.Go(func() {
+			_, err := reg.GetRetrieveEngineService(kind)
+			assert.NoError(t, err)
+		})
+	}
+	wg.Wait()
+	require.EqualValues(t, 1, calls.Load())
+}
+
+func TestEnvEngineRetryThrottlesFailedLookups(t *testing.T) {
+	reg := NewRetrieveEngineRegistry(nil, nil).(*RetrieveEngineRegistry)
+	kind := types.OpenSearchRetrieverEngineType
+	var calls int
+	unavailable := fmt.Errorf("OpenSearch unavailable")
+	reg.RetryEnvEngineOnLookup(kind, func(context.Context) (interfaces.RetrieveEngineService, error) {
+		calls++
+		return nil, unavailable
+	})
+	for range 2 {
+		_, err := reg.GetRetrieveEngineService(kind)
+		require.ErrorIs(t, err, unavailable)
+	}
+	require.Equal(t, 1, calls)
 }

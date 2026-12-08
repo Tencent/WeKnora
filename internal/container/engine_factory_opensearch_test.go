@@ -2,8 +2,10 @@ package container
 
 import (
 	"context"
+	"fmt"
 	"net/http"
 	"net/http/httptest"
+	"sync/atomic"
 	"testing"
 
 	"gorm.io/driver/sqlite"
@@ -81,26 +83,40 @@ func TestCreateEngineServiceFromStore_OpenSearchCaseReached(t *testing.T) {
 // TestInitRetrieveEngineRegistry_OpenSearchEnvPath exercises the
 // RETRIEVE_DRIVER=opensearch env-path registration block end to end.
 func TestInitRetrieveEngineRegistry_OpenSearchEnvPath(t *testing.T) {
-	ts := httptest.NewServer(osClusterHandler("opensearch", "3.3.2", true))
-	defer ts.Close()
+	for _, offlineAtStartup := range []bool{false, true} {
+		t.Run(fmt.Sprintf("offlineAtStartup=%v", offlineAtStartup), func(t *testing.T) {
+			var healthy atomic.Bool
+			healthy.Store(!offlineAtStartup)
+			handler := osClusterHandler("opensearch", "3.3.2", true)
+			ts := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+				if !healthy.Load() {
+					http.Error(w, "temporarily offline", http.StatusServiceUnavailable)
+					return
+				}
+				handler(w, r)
+			}))
+			defer ts.Close()
 
-	// In-memory DB: the vector_stores table is absent, so loadDBStores logs
-	// and returns (non-fatal) — only the env-path block matters here.
-	db, err := gorm.Open(sqlite.Open(":memory:"), &gorm.Config{})
-	if err != nil {
-		t.Fatalf("open in-mem db: %v", err)
-	}
+			// In-memory DB: the vector_stores table is absent, so loadDBStores logs
+			// and returns (non-fatal) — only the env-path block matters here.
+			db, err := gorm.Open(sqlite.Open(":memory:"), &gorm.Config{})
+			if err != nil {
+				t.Fatalf("open in-mem db: %v", err)
+			}
 
-	t.Setenv("RETRIEVE_DRIVER", "opensearch")
-	t.Setenv("OPENSEARCH_ADDR", ts.URL)
+			t.Setenv("RETRIEVE_DRIVER", "opensearch")
+			t.Setenv("OPENSEARCH_ADDR", ts.URL)
 
-	// nil store repository and engine factory: this exercises the env-driver
-	// path, which never rebuilds a database-backed store.
-	registry, err := initRetrieveEngineRegistry(db, &config.Config{}, &fakeAuditSvc{}, nil, nil)
-	if err != nil {
-		t.Fatalf("initRetrieveEngineRegistry: %v", err)
-	}
-	if _, err := registry.GetRetrieveEngineService(types.OpenSearchRetrieverEngineType); err != nil {
-		t.Errorf("opensearch engine not registered via env path: %v", err)
+			// nil store repository and engine factory: this exercises the env-driver
+			// path, which never rebuilds a database-backed store.
+			registry, err := initRetrieveEngineRegistry(db, &config.Config{}, &fakeAuditSvc{}, nil, nil)
+			if err != nil {
+				t.Fatalf("initRetrieveEngineRegistry: %v", err)
+			}
+			healthy.Store(true)
+			if _, err := registry.GetRetrieveEngineService(types.OpenSearchRetrieverEngineType); err != nil {
+				t.Errorf("opensearch engine not registered via env path: %v", err)
+			}
+		})
 	}
 }

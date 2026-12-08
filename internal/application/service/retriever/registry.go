@@ -37,6 +37,7 @@ const rebuildCooldown = 30 * time.Second
 // Implements both interfaces.RetrieveEngineRegistry and interfaces.StoreRegistry.
 type RetrieveEngineRegistry struct {
 	byEngineType map[types.RetrieverEngineType]interfaces.RetrieveEngineService
+	envRetries   map[types.RetrieverEngineType]*envEngineRetry
 	byStoreID    map[string]interfaces.RetrieveEngineService
 	mu           sync.RWMutex
 
@@ -148,19 +149,56 @@ func (r *RetrieveEngineRegistry) Register(repo interfaces.RetrieveEngineService)
 	return nil
 }
 
-// GetRetrieveEngineService retrieves a retrieval engine service by type.
-// Only searches the byEngineType map (env stores).
-func (r *RetrieveEngineRegistry) GetRetrieveEngineService(repoType types.RetrieverEngineType) (
-	interfaces.RetrieveEngineService, error,
-) {
-	r.mu.RLock()
-	defer r.mu.RUnlock()
+type envEngineRetry struct {
+	mu         sync.Mutex
+	build      func(context.Context) (interfaces.RetrieveEngineService, error)
+	lastErr    error
+	retryAfter time.Time
+}
 
-	repo, exists := r.byEngineType[repoType]
-	if !exists {
+// RetryEnvEngineOnLookup enables on-demand recovery for a configured engine
+// whose initial construction failed.
+func (r *RetrieveEngineRegistry) RetryEnvEngineOnLookup(kind types.RetrieverEngineType, build func(context.Context) (interfaces.RetrieveEngineService, error)) {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	if r.envRetries == nil {
+		r.envRetries = make(map[types.RetrieverEngineType]*envEngineRetry)
+	}
+	r.envRetries[kind] = &envEngineRetry{build: build}
+}
+
+func (r *RetrieveEngineRegistry) GetRetrieveEngineService(repoType types.RetrieverEngineType) (interfaces.RetrieveEngineService, error) {
+	r.mu.RLock()
+	repo, retry := r.byEngineType[repoType], r.envRetries[repoType]
+	r.mu.RUnlock()
+	if repo != nil {
+		return repo, nil
+	}
+	if retry == nil {
 		return nil, fmt.Errorf("repository of type %s not found", repoType)
 	}
-
+	retry.mu.Lock()
+	defer retry.mu.Unlock()
+	r.mu.RLock()
+	repo = r.byEngineType[repoType]
+	r.mu.RUnlock()
+	if repo != nil {
+		return repo, nil
+	}
+	if time.Now().Before(retry.retryAfter) {
+		return nil, retry.lastErr
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), EngineBuildTimeout)
+	defer cancel()
+	repo, err := retry.build(ctx)
+	if err != nil {
+		retry.lastErr = err
+		retry.retryAfter = time.Now().Add(rebuildCooldown)
+		return nil, err
+	}
+	if err := r.Register(repo); err != nil {
+		return nil, err
+	}
 	return repo, nil
 }
 
