@@ -9,7 +9,9 @@ import (
 // Default-off APPs preserve their existing Wiki generation behavior. In the
 // explicitly enabled personal-MCP composition, unknown generation inputs must
 // stop before any model call; never silently fall back to an unproved context.
-func (s *wikiIngestService) personalWikiProofContext(ctx context.Context, kb string) (context.Context, error) {
+func (s *wikiIngestService) personalWikiProofContext(
+	ctx context.Context, kb string, activeInputs ...string,
+) (context.Context, error) {
 	if !s.personalWikiProofEnabled() {
 		return ctx, nil
 	}
@@ -25,7 +27,7 @@ func (s *wikiIngestService) personalWikiProofContext(ctx context.Context, kb str
 		return repository.BeginWikiPreservingGeneration(ctx, pages.repo, kb)
 	}
 	if repository.WikiDocumentSelectionForKB(kb) {
-		fresh, _, err := repository.BeginWikiDocumentRefreshGeneration(ctx, pages.repo, kb)
+		fresh, _, err := repository.BeginWikiDocumentRefreshGeneration(ctx, pages.repo, kb, activeInputs...)
 		return fresh, err
 	}
 	return pages.personalWikiGenerationContext(ctx, kb)

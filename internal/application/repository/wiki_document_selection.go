@@ -60,14 +60,16 @@ func BeginWikiDocumentGeneration(
 // BeginWikiDocumentRefreshGeneration retains published browser pages while
 // unverified rows are excluded from all generation reads. Replacement uses the
 // existing snapshot-checked revision transaction; no old text is re-certified.
+// Active batch IDs restrict prompt inputs to completed documents and this
+// batch's verified sources, without narrowing the original write fence.
 func BeginWikiDocumentRefreshGeneration(
-	ctx context.Context, repo interfaces.WikiPageRepository, kb string,
+	ctx context.Context, repo interfaces.WikiPageRepository, kb string, activeInputs ...string,
 ) (context.Context, *WikiDocumentSelection, error) {
-	return beginWikiDocumentGeneration(ctx, repo, kb, true)
+	return beginWikiDocumentGeneration(ctx, repo, kb, true, activeInputs...)
 }
 
 func beginWikiDocumentGeneration(
-	ctx context.Context, repo interfaces.WikiPageRepository, kb string, retain bool,
+	ctx context.Context, repo interfaces.WikiPageRepository, kb string, retain bool, activeInputs ...string,
 ) (context.Context, *WikiDocumentSelection, error) {
 	r, ok := repo.(*wikiPageRepository)
 	if !ok {
@@ -75,6 +77,7 @@ func beginWikiDocumentGeneration(
 	}
 	selection := &WikiDocumentSelection{Eligible: map[string]bool{}, Skipped: map[string]string{}}
 	var proof *wikiGenerationProof
+	var modelInputs map[string]bool
 	state := &wikiPreservingGeneration{readable: map[string]bool{}, stale: map[string]string{}, selected: true}
 	err := r.db.WithContext(types.WithLegacyKBAdminMetadata(ctx, kb)).Transaction(func(tx *gorm.DB) error {
 		var anchor types.KnowledgeBase
@@ -110,6 +113,23 @@ func beginWikiDocumentGeneration(
 		if err := recordWikiNoWikiSources(tx, proof); err != nil {
 			return err
 		}
+		if retain && len(activeInputs) > 0 {
+			// An unrelated finalizing document is not a prompt input. Keep the
+			// complete authority/write fence, but do not inherit a broad old
+			// page that depends on other batches' unpublished sources.
+			var completed []string
+			if err := tx.Table("knowledges").Where(
+				"knowledge_base_id=? AND tenant_id=? AND deleted_at IS NULL AND parse_status=?",
+				kb, anchor.TenantID, types.ParseStatusCompleted).Pluck("id", &completed).Error; err != nil {
+				return err
+			}
+			modelInputs = map[string]bool{}
+			for _, id := range append(completed, activeInputs...) {
+				if selection.Eligible[id] {
+					modelInputs[id] = true
+				}
+			}
+		}
 		var pages []*types.WikiPage
 		// Internal inspection only: no historical body is returned to the
 		// caller. Each page is proved below or moved out of the live namespace.
@@ -125,6 +145,17 @@ func beginWikiDocumentGeneration(
 		for _, page := range pages {
 			err := verifyWikiProof(tx, page, proof, false, nil)
 			if err == nil {
+				if modelInputs != nil {
+					if inputErr := verifyWikiProof(tx, page, proof, false, modelInputs); inputErr != nil {
+						if !errors.Is(inputErr, ErrWikiMCPUnverified) {
+							return inputErr
+						}
+						state.stale[page.Slug] = wikiDigest(page)
+						// Prompt isolation does not request regeneration of all
+						// historical contributors or alter their current pages.
+						continue
+					}
+				}
 				state.readable[page.ID] = true
 				continue
 			}
@@ -219,6 +250,9 @@ func beginWikiDocumentGeneration(
 		if target != kb || (knowledge != "" && !selection.Eligible[knowledge]) {
 			return ErrWikiMCPUnverified
 		}
+		if knowledge != "" && modelInputs != nil && !modelInputs[knowledge] {
+			return ErrWikiMCPUnverified
+		}
 		ids := selection.Eligible
 		if knowledge != "" {
 			ids = map[string]bool{knowledge: true}
@@ -233,7 +267,7 @@ func beginWikiDocumentGeneration(
 			}
 		}
 		if page != nil {
-			if err := verifyWikiProof(db, page, fresh, false, nil); err != nil {
+			if err := verifyWikiProof(db, page, fresh, false, modelInputs); err != nil {
 				return err
 			}
 		}
