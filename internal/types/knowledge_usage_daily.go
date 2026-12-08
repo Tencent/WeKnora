@@ -164,6 +164,14 @@ type KnowledgeUsageStatsResponse struct {
 	From            string `json:"from" extensions:"x-agent,x-agent-response"`
 	To              string `json:"to" extensions:"x-agent,x-agent-response"`
 
+	// TrackingSince is the earliest day this KB has a usage row for, empty when
+	// it has none yet. Callers must read it before drawing conclusions from
+	// zero_usage: a window that starts before tracking began reports documents
+	// as unused only because nobody was counting yet. This matters most right
+	// after an upgrade, when the table is new and every existing document would
+	// otherwise look dead on the first report.
+	TrackingSince string `json:"tracking_since" extensions:"x-agent,x-agent-response"`
+
 	// Top lists the most-used documents in the window, ordered by
 	// RetrieveRequests then CitedAnswers.
 	Top []KnowledgeUsageStat `json:"top" extensions:"x-agent,x-agent-response"`

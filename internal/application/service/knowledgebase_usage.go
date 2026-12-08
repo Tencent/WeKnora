@@ -21,6 +21,12 @@ import (
 // Results are grouped per owner and handed over as a whole, not one at a time:
 // RecordRetrieval dedupes by document, so passing each chunk separately would
 // turn one retrieval into as many requests as there were chunks.
+//
+// A request that fans out over several targets reaches this method once per
+// target, and the same document can match more than one. types.FirstSeenInScope
+// drops those repeats so one document counts one request per logical question
+// rather than one per sub-query; the scope is opened by the fan-out caller, so a
+// plain single-target search keeps counting every call as before.
 func (s *knowledgeBaseService) recordRetrievalUsage(
 	ctx context.Context, results []*types.SearchResult, count bool,
 ) {
@@ -32,6 +38,12 @@ func (s *knowledgeBaseService) recordRetrievalUsage(
 	seen := make(map[string]struct{}, 4)
 	for _, r := range results {
 		if r == nil || r.KnowledgeBaseID == "" {
+			continue
+		}
+		// Claim the document under this request's scope. A document already
+		// counted by an earlier sub-query is skipped here, before the owner
+		// lookup, so a repeat never reaches the recorder at all.
+		if !types.FirstSeenInScope(ctx, r.KnowledgeID) {
 			continue
 		}
 		if _, ok := seen[r.KnowledgeBaseID]; ok {

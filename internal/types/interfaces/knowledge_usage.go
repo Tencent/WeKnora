@@ -26,6 +26,10 @@ type KnowledgeUsageRepository interface {
 	) ([]*types.KnowledgeUsageStat, int, error)
 	// CountLiveKnowledge counts the documents still present in the KB.
 	CountLiveKnowledge(ctx context.Context, tenantID uint64, kbID string) (int, error)
+	// EarliestUsageDate returns the oldest stat_date recorded for the KB, or an
+	// empty string when the table holds no row for it yet. Reporting uses it to
+	// tell a caller whether the requested window predates tracking.
+	EarliestUsageDate(ctx context.Context, tenantID uint64, kbID string) (string, error)
 }
 
 // KnowledgeUsageRecorder records that a retrieval returned some documents.

@@ -13,12 +13,13 @@ import (
 
 // fakeUsageRepo captures what the service writes and serves canned reads.
 type fakeUsageRepo struct {
-	bumped []*types.KnowledgeUsageDaily
-	rows   []*types.KnowledgeUsageDaily
-	zero   []*types.KnowledgeUsageStat
-	zeroN  int
-	docN   int
-	err    error
+	bumped   []*types.KnowledgeUsageDaily
+	rows     []*types.KnowledgeUsageDaily
+	zero     []*types.KnowledgeUsageStat
+	zeroN    int
+	docN     int
+	earliest string
+	err      error
 }
 
 func (f *fakeUsageRepo) BumpKnowledgeUsage(_ context.Context, row *types.KnowledgeUsageDaily) error {
@@ -40,6 +41,10 @@ func (f *fakeUsageRepo) ListZeroUsageKnowledge(
 
 func (f *fakeUsageRepo) CountLiveKnowledge(_ context.Context, _ uint64, _ string) (int, error) {
 	return f.docN, f.err
+}
+
+func (f *fakeUsageRepo) EarliestUsageDate(_ context.Context, _ uint64, _ string) (string, error) {
+	return f.earliest, f.err
 }
 
 func newTestUsageService(repo *fakeUsageRepo, at time.Time) *KnowledgeUsageService {

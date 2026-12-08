@@ -105,6 +105,12 @@ func (r *knowledgeUsageRepository) ListKnowledgeUsage(
 // A LEFT JOIN against knowledges rather than a NOT IN subquery: the subquery
 // would have to materialise every used knowledge id per call, and the join lets
 // the planner stop after `limit` rows.
+//
+// "Live" mirrors CountKnowledgeByKnowledgeBaseID: a document is live when it is
+// not soft-deleted AND is not mid-deletion. A knowledge row in parse_status
+// 'deleting' is still present in the table, but it is on its way out and
+// reporting it as an unused live document would tell an operator to archive
+// something that is already being archived.
 func (r *knowledgeUsageRepository) ListZeroUsageKnowledge(
 	ctx context.Context, tenantID uint64, kbID, fromDate, toDate string, limit int,
 ) ([]*types.KnowledgeUsageStat, int, error) {
@@ -114,7 +120,8 @@ func (r *knowledgeUsageRepository) ListZeroUsageKnowledge(
 			ON u.knowledge_id = k.id
 			AND u.tenant_id = k.tenant_id
 			AND u.stat_date >= ? AND u.stat_date <= ?`, fromDate, toDate).
-		Where("k.knowledge_base_id = ? AND k.tenant_id = ? AND k.deleted_at IS NULL", kbID, tenantID).
+		Where("k.knowledge_base_id = ? AND k.tenant_id = ?", kbID, tenantID).
+		Where("k.deleted_at IS NULL AND k.parse_status <> ?", types.ParseStatusDeleting).
 		Where("u.id IS NULL")
 
 	var total int64
@@ -124,7 +131,9 @@ func (r *knowledgeUsageRepository) ListZeroUsageKnowledge(
 
 	var rows []*types.KnowledgeUsageStat
 	err := base.Session(&gorm.Session{}).
-		Select("k.id AS knowledge_id, k.title AS knowledge_title, k.knowledge_base_id AS knowledge_base_id").
+		Select(`k.id AS knowledge_id,
+			COALESCE(NULLIF(k.title, ''), k.file_name) AS knowledge_title,
+			k.knowledge_base_id AS knowledge_base_id`).
 		Order("k.created_at DESC").
 		Limit(limit).
 		Scan(&rows).Error
@@ -132,6 +141,10 @@ func (r *knowledgeUsageRepository) ListZeroUsageKnowledge(
 }
 
 // CountLiveKnowledge counts the documents still present in the KB.
+//
+// Same liveness rule as ListZeroUsageKnowledge: excluding 'deleting' here keeps
+// the numerator and the denominator describing the same set, so a document that
+// is mid-deletion cannot appear in zero_usage while being absent from the total.
 func (r *knowledgeUsageRepository) CountLiveKnowledge(
 	ctx context.Context, tenantID uint64, kbID string,
 ) (int, error) {
@@ -139,6 +152,30 @@ func (r *knowledgeUsageRepository) CountLiveKnowledge(
 	err := r.db.WithContext(ctx).
 		Model(&types.Knowledge{}).
 		Where("knowledge_base_id = ? AND tenant_id = ?", kbID, tenantID).
+		Where("deleted_at IS NULL AND parse_status <> ?", types.ParseStatusDeleting).
 		Count(&n).Error
 	return int(n), err
+}
+
+// EarliestUsageDate returns the oldest stat_date for the KB, or "" when the
+// table has no row for it.
+//
+// Exists so a report can say "tracking began on X" instead of silently
+// presenting an empty window as proof that nothing was ever used. An upgrade
+// starts this table empty, so without this a caller querying the default 30-day
+// window on day one sees every document under zero_usage.
+func (r *knowledgeUsageRepository) EarliestUsageDate(
+	ctx context.Context, tenantID uint64, kbID string,
+) (string, error) {
+	var rows []string
+	err := r.db.WithContext(ctx).
+		Model(&types.KnowledgeUsageDaily{}).
+		Where("tenant_id = ? AND knowledge_base_id = ?", tenantID, kbID).
+		Order("stat_date ASC").
+		Limit(1).
+		Pluck("stat_date", &rows).Error
+	if err != nil || len(rows) == 0 {
+		return "", err
+	}
+	return rows[0], nil
 }
