@@ -33,7 +33,21 @@ func EncryptAESGCM(plaintext string, key []byte) (string, error) {
 	if strings.HasPrefix(plaintext, EncPrefix) {
 		return plaintext, nil
 	}
+	return sealAESGCM(plaintext, key)
+}
 
+// EncryptAESGCMAlways encrypts plaintext with AES-256-GCM without skipping
+// strings that already start with EncPrefix. Use this in value-receiver Valuer
+// paths where the input is always caller plaintext, preventing a caller from
+// smuggling an existing ciphertext past encryption to build a decryption oracle.
+func EncryptAESGCMAlways(plaintext string, key []byte) (string, error) {
+	if plaintext == "" || key == nil {
+		return plaintext, nil
+	}
+	return sealAESGCM(plaintext, key)
+}
+
+func sealAESGCM(plaintext string, key []byte) (string, error) {
 	block, err := aes.NewCipher(key)
 	if err != nil {
 		return "", err

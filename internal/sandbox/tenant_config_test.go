@@ -343,6 +343,7 @@ func TestResolveEffectiveConfigRejectsIncompleteCube(t *testing.T) {
 }
 
 func TestResolveEffectiveConfigCopiesCubeDNSServers(t *testing.T) {
+	t.Setenv("WEKNORA_SANDBOX_ALLOW_PRIVATE_ENDPOINTS", "true")
 	got, err := ResolveEffectiveConfig(&types.TenantSandboxConfig{
 		SandboxType:           "cube",
 		AllowPrivateEndpoints: true,
@@ -359,6 +360,7 @@ func TestResolveEffectiveConfigCopiesCubeDNSServers(t *testing.T) {
 }
 
 func TestResolveEffectiveConfigRejectsInvalidCubeDNS(t *testing.T) {
+	t.Setenv("WEKNORA_SANDBOX_ALLOW_PRIVATE_ENDPOINTS", "true")
 	_, err := ResolveEffectiveConfig(&types.TenantSandboxConfig{
 		SandboxType:           "cube",
 		AllowPrivateEndpoints: true,
@@ -542,6 +544,7 @@ func TestResolveEffectiveConfigKeepsDockerBridgeEgressOpen(t *testing.T) {
 }
 
 func TestResolveEffectiveConfigRejectsPlaintextDockerTCP(t *testing.T) {
+	t.Setenv("WEKNORA_SANDBOX_ALLOW_PRIVATE_ENDPOINTS", "true")
 	_, err := ResolveEffectiveConfig(&types.TenantSandboxConfig{
 		SandboxType:           "docker",
 		AllowPrivateEndpoints: true,
@@ -558,6 +561,7 @@ func TestResolveEffectiveConfigRejectsPlaintextDockerTCP(t *testing.T) {
 // resolved value is what gets dialled — so validating only the stored string
 // would accept a config that cannot work and say so only at the first sandbox.
 func TestResolveEffectiveConfigRejectsResolvedPlaintextDockerTCP(t *testing.T) {
+	t.Setenv("WEKNORA_SANDBOX_ALLOW_PRIVATE_ENDPOINTS", "true")
 	t.Setenv("DOCKER_HOST", "tcp://10.0.0.5:2375")
 
 	_, err := ResolveEffectiveConfig(&types.TenantSandboxConfig{
@@ -927,4 +931,10 @@ func TestParseSandboxTypeAcceptsHost(t *testing.T) {
 // host carries no endpoint or credential, so a bare config is complete.
 func TestHostConfigNeedsNoProviderFields(t *testing.T) {
 	require.Empty(t, MissingRequiredFields(&Config{Type: SandboxTypeHost}))
+}
+
+func TestResolveEffectiveConfigRequiresDeploymentOptInForStoredPrivateConfig(t *testing.T) {
+	t.Setenv("WEKNORA_SANDBOX_ALLOW_PRIVATE_ENDPOINTS", "")
+	_, err := ResolveEffectiveConfig(&types.TenantSandboxConfig{AllowPrivateEndpoints: true}, globalTestConfig())
+	require.ErrorIs(t, err, ErrUnsafeOutboundURL)
 }

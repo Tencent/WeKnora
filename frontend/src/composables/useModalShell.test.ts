@@ -235,7 +235,7 @@ for (const savedRules of [[], [{ file_types: ['xlsx'], engine: 'builtin', xlsx_f
 const registryEngines = [
   {
     Name: 'builtin', Available: true,
-    FileTypes: ['docx', 'doc', 'pdf', 'md', 'markdown', 'xlsx', 'xls', 'pptx', 'ppt', 'epub',
+    FileTypes: ['docx', 'doc', 'wps', 'pdf', 'md', 'markdown', 'xlsx', 'xls', 'et', 'pptx', 'ppt', 'dps', 'epub',
       'html', 'htm', 'mhtml', 'xmind', 'jpg', 'jpeg', 'png', 'gif', 'bmp', 'tiff', 'webp',
       'mp3', 'wav', 'm4a', 'flac', 'ogg'],
   },
@@ -244,8 +244,9 @@ const registryEngines = [
     FileTypes: ['md', 'markdown', 'txt', 'csv', 'json', 'jpg', 'jpeg', 'png', 'gif', 'bmp',
       'tiff', 'webp', 'mp3', 'wav', 'm4a', 'flac', 'ogg'],
   },
-  { Name: 'anydoc', Available: true, FileTypes: ['docx', 'doc', 'xlsx', 'xls', 'pptx', 'ppt', 'pdf'] },
-  { Name: 'markitdown', Available: true, FileTypes: ['docx', 'pptx', 'ppt'] },
+  { Name: 'anydoc', Available: true, FileTypes: ['docx', 'doc', 'wps', 'xlsx', 'xls', 'et', 'pptx', 'ppt', 'dps', 'pdf'] },
+  { Name: 'markitdown', Available: true, FileTypes: ['docx', 'wps', 'pptx', 'ppt', 'dps'] },
+  { Name: 'mineru', Available: true, FileTypes: ['pdf', 'docx', 'doc', 'pptx', 'ppt', 'xlsx'] },
 ]
 
 async function mountParserSettings(engines: any[]) {
@@ -265,23 +266,61 @@ test('the default engine badge follows the backend per-type routing', async () =
     for (const group of [['md', 'markdown'], ['txt'], ['csv'], ['json'], ['jpg', 'jpeg', 'png']]) {
       assert.equal(vm.getEngineForGroup(group), 'simple', `${group} stays on the Go reader`)
     }
-    for (const group of [['docx', 'doc'], ['xlsx', 'xls'], ['pptx', 'ppt']]) {
+    for (const group of [['docx', 'doc', 'wps'], ['xlsx', 'xls', 'et'], ['pptx', 'ppt', 'dps']]) {
       assert.equal(vm.getEngineForGroup(group), 'anydoc', `${group} prefers anydoc`)
     }
     assert.equal(vm.getEngineForGroup(['mhtml']), 'builtin', 'anydoc does not claim mhtml')
   } finally { unmount() }
 })
 
-test('with anydoc unavailable only ppt/pptx leave builtin for a pinned engine', async () => {
+test('with anydoc unavailable only ppt/pptx/dps leave builtin for a pinned engine', async () => {
   const { vm, unmount } = await mountParserSettings(
     registryEngines.map(e => (e.Name === 'anydoc' ? { ...e, Available: false } : e)),
   )
   try {
     assert.equal(vm.getEngineForGroup(['pdf']), 'builtin')
-    assert.equal(vm.getEngineForGroup(['pptx', 'ppt']), 'markitdown', 'knowledgebase.go pins ppt/pptx')
-    assert.equal(vm.getEngineForGroup(['docx', 'doc']), 'builtin')
-    assert.equal(vm.getEngineForGroup(['xlsx', 'xls']), 'builtin')
+    assert.equal(vm.getEngineForGroup(['pptx', 'ppt', 'dps']), 'markitdown', 'knowledgebase.go pins ppt/pptx/dps')
+    assert.equal(vm.getEngineForGroup(['docx', 'doc', 'wps']), 'builtin')
+    assert.equal(vm.getEngineForGroup(['xlsx', 'xls', 'et']), 'builtin')
     assert.equal(vm.getEngineForGroup(['md', 'markdown']), 'simple')
+  } finally { unmount() }
+})
+
+test('selecting an engine that supports a subset of group extensions only binds supported ones', async () => {
+  let emitted: any[] = []
+  const f = fixture()
+  f.resources.parserEngines = registryEngines
+  const props = vue.reactive({
+    parserEngineRules: [],
+    'onUpdate:parserEngineRules': (rules: any[]) => { emitted = rules },
+  })
+  const { vm, unmount } = f.mount('../views/knowledge/settings/KBParserSettings.vue', props)
+  await settle()
+  try {
+    vm.handleEngineChange(['docx', 'doc', 'wps'], 'mineru')
+    const mineruRule = emitted.find(r => r.engine === 'mineru')
+    assert.deepEqual([...(mineruRule?.file_types || [])], ['docx', 'doc'])
+  } finally { unmount() }
+})
+
+test('editing another group preserves pre-existing wps rule when office group uses mineru', async () => {
+  let emitted: any[] = []
+  const f = fixture()
+  f.resources.parserEngines = registryEngines
+  const props = vue.reactive({
+    parserEngineRules: [
+      { file_types: ['docx', 'doc'], engine: 'mineru' },
+      { file_types: ['wps'], engine: 'builtin' },
+    ],
+    'onUpdate:parserEngineRules': (rules: any[]) => { emitted = rules },
+  })
+  const { vm, unmount } = f.mount('../views/knowledge/settings/KBParserSettings.vue', props)
+  await settle()
+  try {
+    vm.handleEngineChange(['pdf'], 'mineru')
+    const wpsRule = emitted.find(r => [...r.file_types].includes('wps'))
+    assert.equal(wpsRule?.engine, 'builtin')
+    assert.deepEqual([...(wpsRule?.file_types || [])], ['wps'])
   } finally { unmount() }
 })
 
