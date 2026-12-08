@@ -270,6 +270,12 @@ type KnowledgeRepository interface {
 	// UpdateKnowledgeForTransfer conditionally persists a transfer checkpoint
 	// and its storage delta in one transaction, without inserting missing rows.
 	UpdateKnowledgeForTransfer(ctx context.Context, before, after *types.Knowledge) error
+	// PublishKnowledgeIndex atomically saves indexed state and its tenant storage
+	// delta, computed from the current persisted size. A superseded attempt,
+	// replaced source, or non-processing row returns applied=false without writes.
+	PublishKnowledgeIndex(
+		ctx context.Context, knowledge *types.Knowledge, attempt int,
+	) (applied bool, storageDelta int64, err error)
 
 	// UpdateKnowledgeBatch updates knowledge items in batch
 	UpdateKnowledgeBatch(ctx context.Context, knowledgeList []*types.Knowledge) error

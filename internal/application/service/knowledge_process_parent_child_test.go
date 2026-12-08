@@ -13,7 +13,19 @@ import (
 
 type parentChildKnowledgeRepo struct {
 	interfaces.KnowledgeRepository
-	knowledge *types.Knowledge
+	knowledge      *types.Knowledge
+	publishedDelta int64
+}
+
+func (r *parentChildKnowledgeRepo) PublishKnowledgeIndex(
+	ctx context.Context, k *types.Knowledge, _ int,
+) (bool, int64, error) {
+	delta := k.StorageSize - r.knowledge.StorageSize
+	if err := r.UpdateKnowledge(ctx, k); err != nil {
+		return false, 0, err
+	}
+	r.publishedDelta += delta
+	return true, delta, nil
 }
 
 func (r *parentChildKnowledgeRepo) GetKnowledgeByID(

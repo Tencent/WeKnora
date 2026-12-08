@@ -140,6 +140,16 @@ func (r *repository) DeleteBySourceIDList(ctx context.Context, sourceIDList []st
 }
 
 func (r *repository) DeleteByKnowledgeIDList(ctx context.Context, knowledgeIDList []string, dimension int, knowledgeType string) error {
+	if len(knowledgeIDList) == 0 {
+		return nil
+	}
+	exists, err := r.client.Database(r.databaseName).ExistsCollection(ctx, r.collectionName(dimension))
+	if err != nil {
+		return fmt.Errorf("check collection before knowledge delete: %w", err)
+	}
+	if !exists {
+		return nil
+	}
 	return r.deleteByFilter(ctx, dimension, tcvectordb.In(fieldKnowledgeID, knowledgeIDList))
 }
 

@@ -361,6 +361,15 @@ func (w *weaviateRepository) DeleteByKnowledgeIDList(ctx context.Context,
 
 	collectionName := w.getCollectionName(dimension)
 	log.Infof("[Weaviate] Deleting indices by knowledge IDs from %s, count: %d", collectionName, len(knowledgeIDList))
+	// A missing class is empty cleanup, not a failed first ingestion.
+	_, err := w.client.Schema().ClassGetter().WithClassName(collectionName).Do(ctx)
+	if err != nil {
+		var clientErr *fault.WeaviateClientError
+		if errors.As(err, &clientErr) && clientErr.StatusCode == http.StatusNotFound {
+			return nil
+		}
+		return fmt.Errorf("check collection before knowledge delete: %w", err)
+	}
 
 	//define filter
 	filter := w.client.Batch().ObjectsBatchDeleter().

@@ -21,6 +21,14 @@ func (r *indexRetryKnowledgeRepo) UpdateKnowledge(_ context.Context, k *types.Kn
 	return nil
 }
 
+func (r *indexRetryKnowledgeRepo) PublishKnowledgeIndex(
+	ctx context.Context, k *types.Knowledge, _ int,
+) (bool, int64, error) {
+	delta := k.StorageSize - r.knowledge.StorageSize
+	err := r.UpdateKnowledge(ctx, k)
+	return err == nil, delta, err
+}
+
 type indexRetryChunkRepo struct {
 	parentChildChunkService
 	deletes int

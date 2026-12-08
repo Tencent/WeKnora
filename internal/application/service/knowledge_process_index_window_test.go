@@ -133,7 +133,8 @@ func TestProcessChunksBoundsIndexInputs(t *testing.T) {
 			}
 			require.ElementsMatch(t, want, engine.indexed)
 			require.Equal(t, wantStorage, knowledge.StorageSize)
-			require.Equal(t, wantStorage, tenantRepo.adjusted)
+			require.Equal(t, wantStorage, svc.repo.(*parentChildKnowledgeRepo).publishedDelta)
+			require.Zero(t, tenantRepo.adjusted, "accounting belongs to the publication transaction")
 			require.Equal(t, wantStorage+13, tenantRepo.tenant.StorageUsed)
 			require.Equal(t, "enabled", knowledge.EnableStatus)
 		})
