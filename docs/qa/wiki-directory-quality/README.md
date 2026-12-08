@@ -82,6 +82,11 @@ prompt. This input isolation does not enqueue unrelated historical contributors.
 Completed transitive inputs retain their proofs, and the full write fence still
 rejects concurrent source changes.
 
+Map's previous-slug and identity projections additionally use an intersected
+page scope, retaining the original proof guard. Broad shared-page metadata
+cannot contaminate an entire document's extraction; Reduce still reads the
+original shared page and inherits its full proof when actually merging it.
+
 Automatic folder pruning rechecks origin and retention under a row lock shared
 with generated folder materialization. A committed concurrent page write or
 human retention change prevents pruning. Explicit folder deletion continues to

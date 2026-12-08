@@ -73,6 +73,17 @@ func testWikiInputTracePendingSources(t *testing.T, f *fixture.Fixture) {
 	sharedPage, err := repo.GetBySlug(work, "public-two", shared.Slug)
 	require.NoError(t, err, "shared content keeps its complete proof and all contributors")
 	require.Equal(t, shared.Content, sharedPage.Content)
+	mapContext := repository.WikiMapInputContext(work)
+	_, err = repo.GetBySlug(mapContext, "public-two", shared.Slug)
+	require.ErrorIs(t, err, repository.ErrWikiPageNotFound,
+		"broad shared metadata must not contaminate document-wide extraction")
+	mapContext = types.WithWikiVerifiedPageSubset(mapContext, "public-two", []string{shared.ID, other.ID})
+	_, err = repo.GetBySlug(mapContext, "public-two", shared.Slug)
+	require.ErrorIs(t, err, repository.ErrWikiPageNotFound, "a subset cannot widen its existing read grant")
+	mapPages, err := repo.ListBySlugs(mapContext, "public-two", []string{shared.Slug, other.Slug})
+	require.NoError(t, err)
+	require.NotContains(t, mapPages, shared.Slug)
+	require.Contains(t, mapPages, other.Slug, "completed transitive metadata remains available")
 	_, err = types.CheckWikiVerifiedRead(db.WithContext(work), "pending-other", "public-two", nil)
 	require.NoError(t, err, "co-source collection retains the original source authority")
 	_, err = repo.GetBySlug(work, "public-two", broad.Slug)
@@ -90,7 +101,12 @@ func testWikiInputTracePendingSources(t *testing.T, f *fixture.Fixture) {
 	var after int64
 	require.NoError(t, db.Model(&types.TaskPendingOp{}).Count(&after).Error)
 	require.Equal(t, before, after, "input isolation must not enqueue unrelated regeneration")
-	current, _ := repository.StartWikiInputTrace(work, "public-two-doc")
+	current, _ := repository.StartWikiInputTrace(repository.WikiMapInputContext(work), "public-two-doc")
+	if db.Name() == "postgres" {
+		slugs, err := repo.ListSlugsBySourceRef(current, "public-two", "public-two-doc")
+		require.NoError(t, err)
+		require.NotContains(t, slugs, shared.Slug, "previous-slug prompt input must use the narrower map scope")
+	}
 	first := create(current, "concept/new-current", "public-two-doc")
 	var seal repository.WikiMCPProvenance
 	require.NoError(t, db.Where("page_id=?", first.ID).Take(&seal).Error)
@@ -105,6 +121,14 @@ func testWikiInputTracePendingSources(t *testing.T, f *fixture.Fixture) {
 	require.NoError(t, db.Where("page_id=?", combined.ID).Take(&seal).Error)
 	require.NoError(t, json.Unmarshal([]byte(seal.SourceVersions), &sources))
 	require.Len(t, sources, 2, "actual completed transitive input must remain a dependency")
+	sharedInput, _ := repository.StartWikiInputTrace(work, "public-two-doc")
+	_, err = repo.GetBySlug(sharedInput, "public-two", shared.Slug)
+	require.NoError(t, err)
+	sharedOutput := create(sharedInput, "concept/shared-reduce", "public-two-doc")
+	seal = repository.WikiMCPProvenance{}
+	require.NoError(t, db.Where("page_id=?", sharedOutput.ID).Take(&seal).Error)
+	require.NoError(t, json.Unmarshal([]byte(seal.SourceVersions), &sources))
+	require.Len(t, sources, 3, "Reduce retains the complete actual shared-page input closure")
 	activePending, _, err := repository.BeginWikiDocumentRefreshGeneration(
 		context.Background(), repo, "public-two", "pending-other")
 	require.NoError(t, err)

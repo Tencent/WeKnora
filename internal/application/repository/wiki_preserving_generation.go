@@ -16,10 +16,11 @@ import (
 )
 
 type wikiPreservingGeneration struct {
-	mu       sync.Mutex
-	selected bool // ordinary document selection, rather than full-inventory recovery
-	readable map[string]bool
-	stale    map[string]string // slug -> exact previous row snapshot; never model input
+	mu        sync.Mutex
+	selected  bool // ordinary document selection, rather than full-inventory recovery
+	readable  map[string]bool
+	mapInputs map[string]bool   // narrower prompt inputs; shared pages remain readable by Reduce
+	stale     map[string]string // slug -> exact previous row snapshot; never model input
 }
 
 func (p *wikiPreservingGeneration) pages() []string {

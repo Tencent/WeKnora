@@ -124,6 +124,7 @@ func beginWikiDocumentGeneration(
 				return err
 			}
 			modelInputs = map[string]bool{}
+			state.mapInputs = map[string]bool{}
 			for _, id := range append(completed, activeInputs...) {
 				if selection.Eligible[id] {
 					modelInputs[id] = true
@@ -145,6 +146,13 @@ func beginWikiDocumentGeneration(
 		for _, page := range pages {
 			err := verifyWikiProof(tx, page, proof, false, nil)
 			if err == nil {
+				if modelInputs != nil {
+					if mapErr := verifyWikiProof(tx, page, proof, false, modelInputs); mapErr == nil {
+						state.mapInputs[page.ID] = true
+					} else if !errors.Is(mapErr, ErrWikiMCPUnverified) {
+						return mapErr
+					}
+				}
 				if inputs := wikiPromptPageSources(page, modelInputs); inputs != nil {
 					if inputErr := verifyWikiProof(tx, page, proof, false, inputs); inputErr != nil {
 						if !errors.Is(inputErr, ErrWikiMCPUnverified) {
