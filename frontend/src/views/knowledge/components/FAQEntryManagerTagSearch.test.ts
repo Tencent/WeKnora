@@ -181,6 +181,9 @@ async function setup(t: TestContext, initialKbId = 'kb-a') {
       tagRequests[index].d.reject(new Error(message))
       await flush()
     },
+    dispatchResize() {
+      f.window.dispatchEvent(new Event('resize'))
+    },
     async tick(ms = 300) {
       t.mock.timers.tick(ms)
       await flush()
@@ -973,4 +976,82 @@ test('stale loadEntries settling with either success or error after KB switch do
   assert.equal(s.entryRequests[7].kb, 'kb-c')
   assert.equal(s.entryRequests[7].opts.page, 2)
   assert.equal(s.errors.length, 0)
+})
+
+test('old resize timer does not retry a failed page after KB switch, while the new KB resize still auto-fills', async (t) => {
+  const s = await setup(t, 'kb-a')
+  s.vm.scrollContainer = { scrollHeight: 300, clientHeight: 600 }
+  s.setHoldEntries(true)
+
+  // Trigger outer 150ms resize timer on kb-a, then immediately switch to kb-b
+  s.dispatchResize()
+  await s.switchKb('kb-b')
+  s.kbInfoRequests[1].d.resolve({ data: { id: 'kb-b', type: 'faq' } })
+  await flush()
+
+  // Settle kb-b total check and short first page (2 of 6)
+  assert.equal(s.entryRequests[0].kb, 'kb-b')
+  s.entryRequests[0].d.resolve({ data: { data: [], total: 6 } })
+  await flush()
+  assert.equal(s.entryRequests[1].kb, 'kb-b')
+  s.entryRequests[1].d.resolve({
+    data: {
+      data: [
+        { id: 201, standard_question: 'kb-b-1', answers: ['b1'] },
+        { id: 202, standard_question: 'kb-b-2', answers: ['b2'] },
+      ],
+      total: 6,
+    },
+  })
+  await flush()
+  assert.equal(s.vm.entries.length, 2)
+  assert.equal(s.vm.hasMore, true)
+
+  // Fail page 2 on kb-b with 503
+  const pB2 = s.vm.loadEntries(true)
+  assert.equal(s.entryRequests.length, 3)
+  assert.equal(s.entryRequests[2].kb, 'kb-b')
+  assert.equal(s.entryRequests[2].opts.page, 2)
+  s.entryRequests[2].d.reject(new Error('503 Service Unavailable'))
+  await pB2
+  await flush()
+
+  const kbBPage2Count = () =>
+    s.entryCalls.filter((c) => c.kb === 'kb-b' && c.opts.page === 2).length
+  assert.equal(kbBPage2Count(), 1)
+  assert.equal(s.errors.length, 1)
+  assert.equal(s.vm.loading, false)
+  assert.equal(s.vm.loadingMore, false)
+  assert.equal(s.vm.hasMore, true)
+
+  // Advancing 150ms + 350ms must NOT allow kb-a's resize timer to retry kb-b's page 2
+  await s.tick(150)
+  await s.tick(350)
+  assert.equal(kbBPage2Count(), 1)
+  assert.equal(s.errors.length, 1)
+  assert.equal(s.vm.loading, false)
+  assert.equal(s.vm.loadingMore, false)
+
+  // A new resize triggered on kb-b itself still schedules auto-fill and loads page 2
+  s.dispatchResize()
+  await s.tick(150)
+  assert.equal(kbBPage2Count(), 1)
+  await s.tick(350)
+  assert.equal(kbBPage2Count(), 2)
+  assert.equal(s.entryRequests.at(-1)?.kb, 'kb-b')
+  assert.equal(s.entryRequests.at(-1)?.opts.page, 2)
+
+  s.entryRequests.at(-1)!.d.resolve({
+    data: {
+      data: [
+        { id: 203, standard_question: 'kb-b-3', answers: ['b3'] },
+        { id: 204, standard_question: 'kb-b-4', answers: ['b4'] },
+      ],
+      total: 6,
+    },
+  })
+  await flush()
+  assert.equal(s.vm.entries.length, 4)
+  assert.equal(s.vm.loadingMore, false)
+  assert.equal(s.vm.hasMore, true)
 })

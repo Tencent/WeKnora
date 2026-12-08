@@ -1149,6 +1149,7 @@ let skipTagSearchResetOnKbSwitch = false
 let skipEntrySearchDebounceKeyword: string | null = null
 let tagSearchDebounce: number | null = null
 let autoFillTimer: number | null = null
+let resizeTimer: ReturnType<typeof setTimeout> | null = null
 const cancelTagSearchDebounce = () => {
   if (tagSearchDebounce) {
     window.clearTimeout(tagSearchDebounce)
@@ -1159,6 +1160,12 @@ const cancelAutoFillTimer = () => {
   if (autoFillTimer) {
     window.clearTimeout(autoFillTimer)
     autoFillTimer = null
+  }
+}
+const cancelResizeTimer = () => {
+  if (resizeTimer) {
+    clearTimeout(resizeTimer)
+    resizeTimer = null
   }
 }
 const FAQ_KB_MUTATED_EVENT = 'weknora:faq-kb-mutated'
@@ -2769,6 +2776,7 @@ watch(
     cancelTagSearchDebounce()
     cancelEntrySearchDebounce()
     cancelAutoFillTimer()
+    cancelResizeTimer()
     skipEntrySearchDebounceKeyword = null
     tagLoading.value = false
     tagLoadingMore.value = false
@@ -3026,22 +3034,22 @@ const arrangeCards = () => {
 }
 
 // 监听窗口大小变化（使用防抖）
-let resizeTimer: ReturnType<typeof setTimeout> | null = null
 const handleResize = () => {
-  if (resizeTimer) {
-    clearTimeout(resizeTimer)
-  }
+  cancelResizeTimer()
+  const resizeSwitchSeq = kbSwitchSeq
+  const targetKbId = props.kbId
   resizeTimer = setTimeout(() => {
+    resizeTimer = null
+    if (resizeSwitchSeq !== kbSwitchSeq || props.kbId !== targetKbId || !isActiveFaqKb()) return
     arrangeCards()
     // 窗口变大时可能需要加载更多，延迟执行确保布局完成
     cancelAutoFillTimer()
     autoFillTimer = window.setTimeout(() => {
       autoFillTimer = null
-      if (isActiveFaqKb()) {
+      if (resizeSwitchSeq === kbSwitchSeq && props.kbId === targetKbId && isActiveFaqKb()) {
         checkAndLoadMore()
       }
     }, 350)
-    resizeTimer = null
   }, 150)
 }
 
@@ -3079,9 +3087,7 @@ onUnmounted(() => {
   if (arrangeCardsTimer) {
     clearTimeout(arrangeCardsTimer)
   }
-  if (resizeTimer) {
-    clearTimeout(resizeTimer)
-  }
+  cancelResizeTimer()
 })
 
 // 切换视图时保留选择，重建布局并补齐可视区域。
