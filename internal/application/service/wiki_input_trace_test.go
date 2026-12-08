@@ -49,16 +49,17 @@ func testWikiInputTracePendingSources(t *testing.T, f *fixture.Fixture) {
 	repo := repository.NewWikiPageRepository(db)
 	legacy, _, err := repository.BeginWikiDocumentRefreshGeneration(context.Background(), repo, "public-two")
 	require.NoError(t, err)
-	create := func(ctx context.Context, slug, source string) *types.WikiPage {
+	create := func(ctx context.Context, slug string, source ...string) *types.WikiPage {
 		page := &types.WikiPage{
 			ID: slug, TenantID: 1, KnowledgeBaseID: "public-two", Slug: slug,
 			Title: slug, Content: "verified content " + slug, PageType: "concept", Status: "published",
-			Version: 1, SourceRefs: types.StringArray{source},
+			Version: 1, SourceRefs: types.StringArray(source),
 		}
 		require.NoError(t, repo.Create(ctx, page))
 		return page
 	}
 	broad := create(legacy, "concept/old-wide", "public-two-doc")
+	shared := create(legacy, "concept/shared", "public-two-doc", "pending-other")
 	completed, _ := repository.StartWikiInputTrace(legacy, "completed-other")
 	other := create(completed, "concept/completed", "completed-other")
 	pending, _ := repository.StartWikiInputTrace(legacy, "pending-other")
@@ -69,6 +70,11 @@ func testWikiInputTracePendingSources(t *testing.T, f *fixture.Fixture) {
 		context.Background(), repo, "public-two", "public-two-doc")
 	require.NoError(t, err)
 	require.True(t, selection.Eligible["pending-other"], "source authority is retained")
+	sharedPage, err := repo.GetBySlug(work, "public-two", shared.Slug)
+	require.NoError(t, err, "shared content keeps its complete proof and all contributors")
+	require.Equal(t, shared.Content, sharedPage.Content)
+	_, err = types.CheckWikiVerifiedRead(db.WithContext(work), "pending-other", "public-two", nil)
+	require.NoError(t, err, "co-source collection retains the original source authority")
 	_, err = repo.GetBySlug(work, "public-two", broad.Slug)
 	require.ErrorIs(t, err, repository.ErrWikiPageNotFound)
 	_, err = repo.GetBySlug(work, "public-two", waiting.Slug)

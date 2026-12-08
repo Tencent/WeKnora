@@ -145,8 +145,8 @@ func beginWikiDocumentGeneration(
 		for _, page := range pages {
 			err := verifyWikiProof(tx, page, proof, false, nil)
 			if err == nil {
-				if modelInputs != nil {
-					if inputErr := verifyWikiProof(tx, page, proof, false, modelInputs); inputErr != nil {
+				if inputs := wikiPromptPageSources(page, modelInputs); inputs != nil {
+					if inputErr := verifyWikiProof(tx, page, proof, false, inputs); inputErr != nil {
 						if !errors.Is(inputErr, ErrWikiMCPUnverified) {
 							return inputErr
 						}
@@ -250,9 +250,6 @@ func beginWikiDocumentGeneration(
 		if target != kb || (knowledge != "" && !selection.Eligible[knowledge]) {
 			return ErrWikiMCPUnverified
 		}
-		if knowledge != "" && modelInputs != nil && !modelInputs[knowledge] {
-			return ErrWikiMCPUnverified
-		}
 		ids := selection.Eligible
 		if knowledge != "" {
 			ids = map[string]bool{knowledge: true}
@@ -267,7 +264,7 @@ func beginWikiDocumentGeneration(
 			}
 		}
 		if page != nil {
-			if err := verifyWikiProof(db, page, fresh, false, modelInputs); err != nil {
+			if err := verifyWikiProof(db, page, fresh, false, wikiPromptPageSources(page, modelInputs)); err != nil {
 				return err
 			}
 		}
@@ -280,6 +277,24 @@ func beginWikiDocumentGeneration(
 		ctx = types.WithWikiVerifiedReadGuard(ctx, kb, guard)
 	}
 	return ctx, selection, nil
+}
+
+// Shared pages retain their full proof and co-source content. This policy
+// excludes old single-source text; it never re-certifies that text from refs.
+// Fresh source/chunk reads still use the complete existing authority guard.
+func wikiPromptPageSources(page *types.WikiPage, inputs map[string]bool) map[string]bool {
+	if inputs == nil {
+		return nil
+	}
+	first := ""
+	for _, ref := range page.SourceRefs {
+		id := types.WikiSourceKnowledgeID(ref)
+		if first != "" && id != first {
+			return nil
+		}
+		first = id
+	}
+	return inputs
 }
 
 // ParkWikiFinalizeWithoutInputs retains finalize work until eligible inputs are available.

@@ -73,9 +73,11 @@ prevents refresh admission from isolating a large set of published pages before
 replacement succeeds. Persisted output proofs use their traced closure while
 unrelated documents remain part of the in-flight conservative authority fence.
 
-Ordinary batches restrict prompt inputs to completed documents and their own
-verified source IDs. Old broad pages that also depend on another batch's
-finalizing source remain available to the browser but do not enter the new
+Ordinary batches exclude old single-source page inputs that also depend on
+another batch's finalizing source. Completed documents and the batch's own
+verified source IDs remain available. Shared pages keep their complete proofs
+and co-source contributions; source reads retain their original authority.
+Excluded old pages remain available in the browser but do not enter the new
 prompt. This input isolation does not enqueue unrelated historical contributors.
 Completed transitive inputs retain their proofs, and the full write fence still
 rejects concurrent source changes.
