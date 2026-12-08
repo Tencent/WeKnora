@@ -68,7 +68,7 @@ require (
 	github.com/volcengine/ve-tos-golang-sdk/v2 v2.9.4
 	github.com/volcengine/vikingdb-go-sdk v0.0.11
 	github.com/wailsapp/wails/v2 v2.12.0
-	github.com/weaviate/weaviate-go-client/v6 v6.0.2-0.20261130194335-830b0ab715a4
+	github.com/weaviate/weaviate-go-client/v6 v6.0.2-0.20261203141730-64c54d2718d8
 	github.com/weaviate/weaviate/grpc/generated/protocol v0.0.0-20260910114322-ea6fe86ddafd
 	github.com/xuri/excelize/v2 v2.11.0
 	github.com/yanyiwu/gojieba v1.4.7

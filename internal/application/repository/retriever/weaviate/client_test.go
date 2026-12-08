@@ -15,6 +15,7 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 	pb "github.com/weaviate/weaviate/grpc/generated/protocol/v1"
+	"google.golang.org/grpc"
 )
 
 // Weaviate counts integrations by the X-Weaviate-Client-Integration header, so
@@ -234,6 +235,20 @@ func TestNewClientRefusesAnUnreachableGRPCAddress(t *testing.T) {
 		})
 		require.ErrorIs(t, err, ErrGRPCUnavailable)
 	})
+	t.Run("another gRPC service answers there", func(t *testing.T) {
+		// A gRPC server that is up but does not serve Weaviate answers the
+		// probe with Unimplemented, as it would every search and batch.
+		other, err := net.Listen("tcp", "127.0.0.1:0")
+		require.NoError(t, err)
+		otherServer := grpc.NewServer()
+		go func() { _ = otherServer.Serve(other) }()
+		defer otherServer.Stop()
+
+		_, err = NewClient(context.Background(), ClientConfig{
+			Host: fake.restAddress, GrpcAddress: other.Addr().String(),
+		})
+		require.ErrorIs(t, err, ErrGRPCUnavailable)
+	})
 	t.Run("both answer", func(t *testing.T) {
 		client, err := NewClient(context.Background(), ClientConfig{
 			Host: fake.restAddress, GrpcAddress: fake.grpcAddress,
@@ -277,7 +292,6 @@ func TestGuardedClientEnforcesTheSSRFPolicy(t *testing.T) {
 		t.Cleanup(func() { utils.SetSSRFWhitelistFromRaw("") })
 		fake := &fakeWeaviate{}
 		fake.start(t)
-		// gRPC resolves names before dialing, so the dialer sees addresses:
 		// ::1 is loopback and not whitelisted. Anything that listens there
 		// records whether the client got through.
 		blocked, err := net.Listen("tcp", "[::1]:0")
@@ -304,6 +318,28 @@ func TestGuardedClientEnforcesTheSSRFPolicy(t *testing.T) {
 		assert.False(t, reached.Load(), "the dialer must refuse the address before connecting")
 	})
 
+	t.Run("connects to a host allowed by name", func(t *testing.T) {
+		// The whitelist names the host, not its address, so the gRPC dialer
+		// has to be handed the name: the address it resolves to is loopback
+		// and would be refused.
+		utils.SetSSRFWhitelistFromRaw("localhost")
+		t.Cleanup(func() { utils.SetSSRFWhitelistFromRaw("") })
+		fake := &fakeWeaviate{}
+		fake.start(t)
+		_, restPort, err := net.SplitHostPort(fake.restAddress)
+		require.NoError(t, err)
+		_, grpcPort, err := net.SplitHostPort(fake.grpcAddress)
+		require.NoError(t, err)
+
+		client, err := NewClient(context.Background(), ClientConfig{
+			Host:        net.JoinHostPort("localhost", restPort),
+			GrpcAddress: net.JoinHostPort("localhost", grpcPort),
+			Guarded:     true,
+		})
+		require.NoError(t, err)
+		require.NoError(t, client.Close())
+	})
+
 	t.Run("connects to an allowed address", func(t *testing.T) {
 		utils.SetSSRFWhitelistFromRaw("127.0.0.1")
 		t.Cleanup(func() { utils.SetSSRFWhitelistFromRaw("") })
@@ -314,5 +350,64 @@ func TestGuardedClientEnforcesTheSSRFPolicy(t *testing.T) {
 		})
 		require.NoError(t, err)
 		require.NoError(t, client.Close())
+	})
+}
+
+// The API key rides on REST and gRPC requests, and stays behind when a REST
+// request is redirected to another origin: a store address a user supplied
+// must not be able to hand the key to a third party.
+func TestGuardedClientKeepsTheAPIKeyFromARedirectTarget(t *testing.T) {
+	utils.SetSSRFWhitelistFromRaw("127.0.0.1")
+	t.Cleanup(func() { utils.SetSSRFWhitelistFromRaw("") })
+
+	t.Run("sends the key to the configured server", func(t *testing.T) {
+		fake := &fakeWeaviate{}
+		fake.start(t)
+		client, err := NewClient(context.Background(), ClientConfig{
+			Host: fake.restAddress, GrpcAddress: fake.grpcAddress, APIKey: " secret-key ", Guarded: true,
+		})
+		require.NoError(t, err)
+		require.NoError(t, client.Close())
+
+		fake.mu.Lock()
+		defer fake.mu.Unlock()
+		require.NotEmpty(t, fake.restHeaders)
+		for _, header := range fake.restHeaders {
+			assert.Equal(t, "Bearer secret-key", header.Get("Authorization"))
+		}
+		require.NotEmpty(t, fake.grpcHeaders)
+		for _, md := range fake.grpcHeaders {
+			assert.Equal(t, []string{"Bearer secret-key"}, md.Get("authorization"))
+		}
+	})
+
+	t.Run("does not send the key to another origin", func(t *testing.T) {
+		target := &fakeWeaviate{}
+		target.start(t)
+		var redirected atomic.Int32
+		redirecting := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			if r.Header.Get("Authorization") == "Bearer secret-key" {
+				redirected.Add(1)
+			}
+			http.Redirect(w, r, "http://"+target.restAddress+r.URL.Path, http.StatusFound)
+		}))
+		defer redirecting.Close()
+
+		client, err := NewClient(context.Background(), ClientConfig{
+			Host:        strings.TrimPrefix(redirecting.URL, "http://"),
+			GrpcAddress: target.grpcAddress,
+			APIKey:      "secret-key",
+			Guarded:     true,
+		})
+		require.NoError(t, err)
+		require.NoError(t, client.Close())
+
+		assert.Positive(t, redirected.Load(), "the configured server should have been sent the key")
+		target.mu.Lock()
+		defer target.mu.Unlock()
+		require.NotEmpty(t, target.restHeaders, "the redirect should have been followed")
+		for _, header := range target.restHeaders {
+			assert.Empty(t, header.Get("Authorization"), "the key must not follow a cross-origin redirect")
+		}
 	})
 }

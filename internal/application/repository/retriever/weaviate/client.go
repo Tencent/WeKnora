@@ -25,7 +25,13 @@ const (
 	headerIntegration = "X-Weaviate-Client-Integration"
 	integrationName   = "weknora"
 
+	headerAuthorization = "Authorization"
+
 	defaultGRPCPort = "50051"
+
+	// grpcPassthroughScheme, in front of a gRPC host, has gRPC pass the host
+	// to the dialer unresolved.
+	grpcPassthroughScheme = "passthrough:///"
 
 	// The oldest Weaviate this repository works against. Older servers accept
 	// the connection and then answer searches wrongly: 1.28, for one, does not
@@ -50,7 +56,8 @@ const (
 var ErrUnsupportedServer = errors.New("weaviate: unsupported server version")
 
 // ErrGRPCUnavailable is returned when the REST address answers but the gRPC
-// address does not, or refuses the credentials. Search, batch insert and batch
+// address does not, serves something other than Weaviate, or refuses the
+// credentials. Search, batch insert and batch
 // delete all go over gRPC, so such a client could not do its job.
 var ErrGRPCUnavailable = errors.New("weaviate: gRPC endpoint unavailable")
 
@@ -136,7 +143,8 @@ func connect(ctx context.Context, options []weaviate.Option) (*weaviate.Client, 
 // probeGRPC checks that the gRPC address answers. The SDK opens its gRPC
 // channel lazily, so without this a wrong address goes unnoticed until the
 // first search. The probe searches a collection that does not exist: a server
-// that says so has been reached and has accepted the credentials.
+// that says so has been reached, serves Weaviate's gRPC API and has accepted
+// the credentials.
 func probeGRPC(ctx context.Context, client *weaviate.Client) error {
 	ctx, cancel := context.WithTimeout(ctx, grpcProbeTimeout)
 	defer cancel()
@@ -145,7 +153,10 @@ func probeGRPC(ctx context.Context, client *weaviate.Client) error {
 		return nil
 	}
 	switch status.Code(err) {
-	case codes.Unavailable, codes.DeadlineExceeded, codes.Unauthenticated:
+	case codes.Unavailable, codes.DeadlineExceeded, codes.Unauthenticated, codes.Unimplemented:
+		// Unimplemented is a gRPC server that does not serve Weaviate, such
+		// as another application's port: it would answer every search and
+		// batch the same way.
 		return fmt.Errorf("%w: %w", ErrGRPCUnavailable, err)
 	}
 	if ctx.Err() != nil {
@@ -187,10 +198,16 @@ func clientOptions(cfg ClientConfig) ([]weaviate.Option, error) {
 		weaviate.WithHeader(http.Header{headerIntegration: {integrationHeaderValue()}}),
 	}
 	if apiKey := strings.TrimSpace(cfg.APIKey); apiKey != "" {
-		options = append(options, weaviate.WithAPIKey(apiKey))
+		// The key goes out as a plain header, which the SDK sends on REST and
+		// gRPC alike, and not through WithAPIKey. That option wraps the HTTP
+		// transport so that it sets Authorization on every request it carries,
+		// the ones that follow a redirect included, after the redirect policy
+		// has removed the header: a server could then redirect a request to
+		// another origin and be handed the key.
+		options = append(options, weaviate.WithHeader(http.Header{headerAuthorization: {"Bearer " + apiKey}}))
 	}
 	if cfg.Guarded {
-		options = append(options, guardedTransportOptions()...)
+		options = append(options, guardedTransportOptions(grpcHost)...)
 	}
 	return options, nil
 }
@@ -200,8 +217,15 @@ func clientOptions(cfg ClientConfig) ([]weaviate.Option, error) {
 // the check and the dial, and the server can redirect a REST request
 // elsewhere. The dialers check each connection and the redirect policy checks
 // each hop.
-func guardedTransportOptions() []weaviate.Option {
+func guardedTransportOptions(grpcHost string) []weaviate.Option {
 	return []weaviate.Option{
+		// gRPC resolves a host name itself by default and hands the dialer the
+		// addresses, which would hide the name from the policy: a host the
+		// whitelist allows by name would be refused for the private address it
+		// resolves to. The passthrough scheme gives the dialer the name as
+		// configured; it resolves the name, checks the answers and connects to
+		// one of them. TLS still verifies the certificate against the name.
+		weaviate.WithGRPCHost(grpcPassthroughScheme + sdkHost(grpcHost)),
 		weaviate.WithHTTPClientFunc(func(c *http.Client) {
 			*c = *utils.NewSSRFSafeHTTPClient(utils.DefaultSSRFSafeHTTPClientConfig())
 			// The SDK bounds each request with its own deadline; the default
