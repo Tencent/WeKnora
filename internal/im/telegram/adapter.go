@@ -8,10 +8,12 @@ import (
 	"fmt"
 	"io"
 	"net/http"
+	"regexp"
 	"strconv"
 	"strings"
 	"sync"
 	"time"
+	"unicode"
 	"unicode/utf16"
 
 	"github.com/gin-gonic/gin"
@@ -176,14 +178,8 @@ func parseTelegramMessage(msg *telegramMsg) *im.IncomingMessage {
 		Content:     msg.Text,
 	}
 
-	// For group messages, strip bot mention prefix (e.g., "/command@botname text" -> "text")
 	if chatType == im.ChatTypeGroup {
-		content := strings.TrimSpace(msg.Text)
-		// Remove @bot mentions
-		if idx := strings.Index(content, " "); idx > 0 && strings.Contains(content[:idx], "@") {
-			content = strings.TrimSpace(content[idx+1:])
-		}
-		incoming.Content = content
+		incoming.Content = stripGroupAddressing(msg.Text)
 	}
 
 	// Handle document
@@ -204,6 +200,28 @@ func parseTelegramMessage(msg *telegramMsg) *im.IncomingMessage {
 	}
 
 	return incoming
+}
+
+// addressedCommandRe matches a bot command with the bot's name attached, the
+// form Telegram clients send in a group: "/command@botname".
+var addressedCommandRe = regexp.MustCompile(`^(/[A-Za-z0-9_]+)@[A-Za-z0-9_]+$`)
+
+// stripGroupAddressing removes the way a group message addresses the bot and
+// keeps what was said to it: "@botname question" becomes "question" and
+// "/command@botname args" becomes "/command args".
+func stripGroupAddressing(text string) string {
+	content := strings.TrimSpace(text)
+	first, rest := content, ""
+	if idx := strings.IndexFunc(content, unicode.IsSpace); idx > 0 {
+		first, rest = content[:idx], strings.TrimSpace(content[idx:])
+	}
+	if m := addressedCommandRe.FindStringSubmatch(first); m != nil {
+		return strings.TrimSpace(m[1] + " " + rest)
+	}
+	if rest != "" && strings.Contains(first, "@") {
+		return rest
+	}
+	return content
 }
 
 // resolveChatID returns ChatID if set, otherwise falls back to UserID (for direct messages).

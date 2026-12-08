@@ -75,6 +75,37 @@ func TestParseTelegramMessage_DirectMessage(t *testing.T) {
 	}
 }
 
+// In a group, Telegram clients send a command picked from the bot's menu as
+// "/command@botname". The command has to survive; only the address goes.
+func TestParseTelegramMessage_GroupCommandAddressedToBot(t *testing.T) {
+	tests := []struct {
+		text string
+		want string
+	}{
+		{"/help@weknora_bot", "/help"},
+		{"/search@weknora_bot 报销流程", "/search 报销流程"},
+		{"/search@weknora_bot\n报销流程", "/search 报销流程"},
+		{"  /stop@weknora_bot  ", "/stop"},
+		{"/stop", "/stop"},
+		{"/search 报销流程", "/search 报销流程"},
+		{"@weknora_bot 报销流程是什么", "报销流程是什么"},
+		{"@weknora_bot\n报销流程是什么", "报销流程是什么"},
+		{"报销流程是什么", "报销流程是什么"},
+		{"报销找 @alice 还是 @bob", "报销找 @alice 还是 @bob"},
+	}
+	for _, tt := range tests {
+		incoming := parseTelegramMessage(&telegramMsg{
+			MessageID: 500,
+			From:      &telegramUser{ID: 1005, FirstName: "Erin"},
+			Chat:      telegramChat{ID: -6666, Type: "supergroup"},
+			Text:      tt.text,
+		})
+		if incoming.Content != tt.want {
+			t.Errorf("Content for %q = %q, want %q", tt.text, incoming.Content, tt.want)
+		}
+	}
+}
+
 func TestParseTelegramMessage_NilMessage(t *testing.T) {
 	incoming := parseTelegramMessage(nil)
 	if incoming != nil {
