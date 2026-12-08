@@ -2057,6 +2057,7 @@ func registerWebSearchProviders(registry *infra_web_search.Registry) {
 		{Type: "keenable", Search: infra_web_search.NewKeenableProvider},
 		{Type: "zhipu", Search: infra_web_search.NewZhipuProvider},
 		{Type: "exa", Search: infra_web_search.NewExaProvider},
+		{Type: "desearch", Search: infra_web_search.NewDesearchProvider},
 		{Type: "metaso", Search: infra_web_search.NewMetasoProvider},
 		{Type: "bocha", Search: infra_web_search.NewBochaProvider},
 	} {
