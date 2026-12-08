@@ -168,15 +168,22 @@ func TestRecordRetrievalUsageScopeIsPerRequest(t *testing.T) {
 	require.Equal(t, []string{"doc-b"}, rec.calls[1].documents,
 		"doc-a was already counted in this request; doc-b is new")
 
-	// A new request starts a new scope and counts both again.
+	// A new request starts a new scope, so the same document counts again.
+	// Counting the same call twice under two scopes is what proves the scope is
+	// per request rather than per context lineage.
 	rec.calls = nil
 	ctx2 := types.WithRetrievalScope(context.Background())
 	s.recordRetrievalUsage(ctx2, first, true)
-	s.recordRetrievalUsage(ctx2, second, true)
-	require.Len(t, rec.calls, 2)
+	s.recordRetrievalUsage(ctx2, first, true)
+	require.Len(t, rec.calls, 1,
+		"the repeat inside one request must be folded away")
 	require.Equal(t, []string{"doc-a"}, rec.calls[0].documents)
-	require.Equal(t, []string{"doc-a", "doc-b"}, rec.calls[1].documents,
-		"a second request sees doc-a again")
+
+	rec.calls = nil
+	ctx3 := types.WithRetrievalScope(context.Background())
+	s.recordRetrievalUsage(ctx3, first, true)
+	require.Len(t, rec.calls, 1, "a new request counts doc-a again")
+	require.Equal(t, []string{"doc-a"}, rec.calls[0].documents)
 }
 
 // TestRecordRetrievalUsageWithoutScopeCountsEveryCall guards the no-scope path:

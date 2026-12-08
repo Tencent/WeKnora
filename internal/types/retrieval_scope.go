@@ -44,11 +44,17 @@ func WithRetrievalScope(ctx context.Context) context.Context {
 // reports whether it is the first time.
 //
 // Returns true when there is no scope in the context, so a direct HybridSearch
-// call (a test, a single-target lookup) counts exactly as it did before.
+// call (a test, a single-target lookup) counts exactly as it did before. An
+// empty knowledgeID also returns true and is never recorded: an empty id means
+// "unknown document", and two unknown documents are not the same document, so
+// treating them as one would drop all but the first.
 //
 // Safe for concurrent use: callers fan out over goroutines that share one
 // context, and all of them record through this method.
 func FirstSeenInScope(ctx context.Context, knowledgeID string) bool {
+	if knowledgeID == "" {
+		return true
+	}
 	scope, ok := ctx.Value(retrievalScopeKey{}).(*RetrievalScope)
 	if !ok || scope == nil {
 		return true
