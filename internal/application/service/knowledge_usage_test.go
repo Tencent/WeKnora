@@ -273,3 +273,48 @@ func TestStatsReportsTrackingCoverage(t *testing.T) {
 		})
 	}
 }
+
+// TestRecordCitationsAttributesToTheKBOwner is the guard on the attribution rule
+// the whole feature rests on: a citation belongs to the workspace that owns the
+// document, not to whoever asked the question. A guest answering from a shared
+// knowledge base is consuming the owner's document, and the owner is whose
+// report has to show it — crediting the caller would file the hit under a
+// workspace that cannot even see that document.
+//
+// The resolver is also consulted once per KB, not once per document, so a KB
+// with several cited documents costs one lookup.
+func TestRecordCitationsAttributesToTheKBOwner(t *testing.T) {
+	repo := &fakeUsageRepo{}
+	svc := newTestUsageService(repo, time.Now())
+	calls := map[string]int{}
+	svc.WithKBTenantResolver(func(_ context.Context, kbID string) uint64 {
+		calls[kbID]++
+		if kbID == "shared" {
+			return 42
+		}
+		return 0
+	})
+
+	// Caller lives in workspace 7; the cited documents belong to two KBs.
+	svc.RecordCitations(context.Background(), 7, []*types.SearchResult{
+		searchResult("doc-1", "shared", "Doc One", 0.5),
+		searchResult("doc-2", "shared", "Doc Two", 0.4),
+		searchResult("doc-3", "own", "Doc Three", 0.3),
+	})
+
+	ownerOf := func(kid string) uint64 {
+		for _, row := range repo.bumped {
+			if row.KnowledgeID == kid {
+				return row.TenantID
+			}
+		}
+		t.Fatalf("no row written for %s", kid)
+		return 0
+	}
+	require.Equal(t, uint64(42), ownerOf("doc-1"), "a shared KB's citation goes to its owner")
+	require.Equal(t, uint64(42), ownerOf("doc-2"))
+	require.Equal(t, uint64(7), ownerOf("doc-3"),
+		"an unresolvable KB falls back to the caller rather than being dropped")
+	require.Equal(t, 1, calls["shared"],
+		"the resolver runs once per KB, not once per document")
+}
