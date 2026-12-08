@@ -503,6 +503,34 @@ export default {
       footer: 'Продолжите настройку, настройте совместное использование и источники данных, затем нажмите «Сохранить и закрыть».',
       followUpDesc: 'Настройте источники данных слева или опубликуйте базу в пространствах через «Управление общим доступом»'
     },
+    wikiRecovery: {
+      partial: 'Частично завершено',
+      pages: 'Готово страниц {done}/{total}',
+      progress: 'Повторов документа {retries} · Повторов страниц {pageRetries}',
+      usage: 'Вызовов модели {calls} · Токенов {tokens} по данным {reported} вызовов',
+      accounting: 'Общие запросы показаны у каждого документа. Обновление индекса не учитывается. Сумма не подходит для расчёта стоимости.',
+      failureDetails: 'Подробности ошибки',
+      selectPage: 'Select failed documents on this page',
+      documents: 'Document Wiki results',
+      description: 'Source ingestion and Wiki construction have separate results. Retry Wiki reuses existing chunks, indexes and pages.',
+      refresh: 'Refresh',
+      retrySelected: 'Retry selected ({count})',
+      sourceStatus: 'Source ingestion',
+      relatedPages: 'Related Wiki pages',
+      retry: 'Retry Wiki',
+      empty: 'No matching documents',
+      noPages: 'No associated Wiki pages',
+      failed: 'Wiki failed',
+      all: 'All documents',
+      pending: 'Queued',
+      running: 'Building',
+      completed: 'Completed',
+      skipped: 'Skipped',
+      not_started: 'Not started',
+      loadFailed: 'Could not load Wiki results',
+      retryFailed: 'Could not retry Wiki',
+      queued: 'Queued {count} documents for Wiki construction'
+    },
     wikiBrowser: {
       editBtn: 'Редактировать',
       historyBtn: 'История',
@@ -1231,6 +1259,8 @@ export default {
       DOCREADER_PARSE_FAILED_SUGGESTION: 'Проверьте формат файла и попросите администратора изучить журналы DocReader для этой попытки.',
       TASK_STALLED: 'Остановлено из-за отсутствия прогресса',
       TASK_STALLED_SUGGESTION: 'Обработка не продвигалась дольше порога, и в очереди не осталось задач, поэтому она помечена как ошибочная. Нажмите «Повторить»; если это повторяется, проверьте сервис, от которого зависит этап (разбор документов, модель или векторное хранилище).',
+      STORAGE_QUOTA_EXCEEDED: 'Превышена квота хранилища',
+      STORAGE_QUOTA_EXCEEDED_SUGGESTION: 'Документ разобран успешно, но запись индекса превысила бы квоту хранилища рабочего пространства, поэтому ничего не сохранено. Удалите ненужные документы, чтобы освободить место, или попросите администратора увеличить квоту, затем повторите попытку.',
       UNKNOWN_SUGGESTION: 'Проверьте логи приложения для подробностей.'
     },
     status: {

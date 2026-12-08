@@ -67,6 +67,7 @@ export default {
     descriptionPlaceholder: '請輸入服務描述',
     transportType: '傳輸類型',
     serviceUrl: '服務 URL',
+    endpointChangeWarning: '變更位址或傳輸方式會清除已儲存的金鑰、權杖和請求標頭。儲存後請重新填寫。已有 OAuth 授權時請建立新服務。',
     serviceUrlPlaceholder: 'https://example.com/mcp',
     enableService: '啟用服務',
     authConfig: '認證設定',

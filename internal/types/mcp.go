@@ -22,9 +22,8 @@ const (
 	MCPTransportStdio          MCPTransportType = "stdio"           // Stdio (Standard Input/Output)
 )
 
-// MCPUpdateDropSecrets is an update field-map flag that clears the service's
-// API key, token and custom headers along with the update.
-const MCPUpdateDropSecrets = "drop_secrets"
+// ErrMCPOAuthEndpointMove prevents reusing a service identity with another OAuth endpoint.
+var ErrMCPOAuthEndpointMove = errors.New("create a new MCP service to change an OAuth endpoint")
 
 // MCPService represents an MCP (Model Context Protocol) service configuration
 type MCPService struct {

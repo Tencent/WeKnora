@@ -589,6 +589,8 @@ export default {
       DOCREADER_PARSE_FAILED_SUGGESTION: 'Check the file format and ask an administrator to inspect the DocReader logs for this attempt.',
       TASK_STALLED: 'Stopped after no progress',
       TASK_STALLED_SUGGESTION: 'Processing made no progress past the time limit and had no task left in the queue, so it was marked as failed. Click Retry; if this keeps happening, check the service this stage depends on (document parsing, model, or vector store).',
+      STORAGE_QUOTA_EXCEEDED: 'Storage quota exceeded',
+      STORAGE_QUOTA_EXCEEDED_SUGGESTION: 'The document parsed fine, but writing its index would exceed your workspace storage quota, so nothing was stored. Delete documents you no longer need, or ask an administrator to raise the quota, then retry.',
       UNKNOWN_SUGGESTION: 'Check the application logs for details.'
     }
   },
@@ -1008,6 +1010,34 @@ export default {
       rebuildConfirmBody: 'Indexing strategy has changed. Re-process {count} existing documents? This may take some time.',
       rebuildSuccess: 'Rebuild task submitted for {count} documents',
       rebuildSkip: 'You can manually trigger a rebuild later from Data Sources'
+    },
+    wikiRecovery: {
+      partial: 'Partially completed',
+      pages: 'Pages completed {done}/{total}',
+      progress: 'Document retries {retries} · Page retries {pageRetries}',
+      usage: 'Model calls {calls} · Tokens {tokens} reported by {reported} calls',
+      accounting: 'Shared requests appear on each participating document. Counts exclude index refreshes and cannot be summed for billing.',
+      failureDetails: 'Failure details',
+      selectPage: 'Select failed documents on this page',
+      documents: 'Document Wiki results',
+      description: 'Source ingestion and Wiki construction have separate results. Retry Wiki reuses existing chunks, indexes and pages.',
+      refresh: 'Refresh',
+      retrySelected: 'Retry selected ({count})',
+      sourceStatus: 'Source ingestion',
+      relatedPages: 'Related Wiki pages',
+      retry: 'Retry Wiki',
+      empty: 'No matching documents',
+      noPages: 'No associated Wiki pages',
+      failed: 'Wiki failed',
+      all: 'All documents',
+      pending: 'Queued',
+      running: 'Building',
+      completed: 'Completed',
+      skipped: 'Skipped',
+      not_started: 'Not started',
+      loadFailed: 'Could not load Wiki results',
+      retryFailed: 'Could not retry Wiki',
+      queued: 'Queued {count} documents for Wiki construction'
     },
     wikiBrowser: {
       editBtn: 'Edit',

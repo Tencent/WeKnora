@@ -95,6 +95,80 @@ func ResolveKBFile(
 	return file, nil
 }
 
+// ResolveEmbedFile authorizes a file requested through the anonymous embed
+// proxy. The embed token only proves "this visitor may talk to this channel";
+// it says nothing about which stored object the visitor may read. A file is
+// therefore served only when the resource catalog binds it to a live knowledge
+// document of a KB the channel's agent can retrieve from — the same scope the
+// chunk proxy applies — and it is always executed under the resource-owning
+// tenant.
+func ResolveEmbedFile(
+	ctx context.Context,
+	tenantID uint64,
+	scope types.EmbedFileScope,
+	reference string,
+	catalog FileCatalog,
+	bindings interfaces.KBResourceLookup,
+	tenantBindings interfaces.TenantKBResourceLookup,
+) (FileAccess, error) {
+	// Refuse before touching storage: a channel that may serve nothing must
+	// not even reveal whether a reference exists.
+	if !scope.Allowed || catalog == nil {
+		return FileAccess{}, ErrForbidden
+	}
+	file, resource, err := resolveFile(ctx, catalog, reference)
+	if err != nil {
+		return FileAccess{}, err
+	}
+	// The owner is the registered resource's workspace; embed visitors never
+	// choose it. Falling back to the channel tenant would re-create the
+	// cross-object read this guard exists to stop.
+	if resource == nil || resource.TenantID == 0 || resource.TenantID != tenantID {
+		return FileAccess{}, ErrNotFound
+	}
+	// A live knowledge binding is the access decision here, so the path only
+	// has to belong to the same workspace. Unlike the KB proxy this surface
+	// also serves registered knowledge uploads (not only exports/), which is
+	// safe precisely because the binding names the document.
+	if err := secutils.ValidateStoragePathTenant(file.Path, tenantID); err != nil {
+		return FileAccess{}, ErrForbidden
+	}
+	if bindings == nil {
+		return FileAccess{}, ErrForbidden
+	}
+	if len(scope.KnowledgeBaseIDs) == 0 {
+		// Without the tenant-wide lookup the caller cannot prove a KB binding,
+		// so deny rather than fall back to "same workspace is enough".
+		if tenantBindings == nil {
+			return FileAccess{}, ErrForbidden
+		}
+		bound, err := tenantBindings.IsReferencedByTenantKnowledgeBase(ctx, tenantID, reference)
+		if err != nil {
+			return FileAccess{}, fmt.Errorf("check embed file binding: %w", err)
+		}
+		if !bound {
+			return FileAccess{}, ErrForbidden
+		}
+	} else {
+		bound := false
+		for _, kbID := range scope.KnowledgeBaseIDs {
+			ok, err := bindings.IsReferencedByKnowledgeBase(ctx, tenantID, kbID, reference)
+			if err != nil {
+				return FileAccess{}, fmt.Errorf("check embed file binding: %w", err)
+			}
+			if ok {
+				bound = true
+				break
+			}
+		}
+		if !bound {
+			return FileAccess{}, ErrForbidden
+		}
+	}
+	file.OwnerTenantID = tenantID
+	return file, nil
+}
+
 // artifactRefState says whether a reference names one of this message's
 // artifacts, and if so whether the user has deleted it.
 type artifactRefState int
