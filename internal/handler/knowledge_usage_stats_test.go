@@ -55,6 +55,8 @@ func newUsageStatsDB(t *testing.T) *gorm.DB {
 			tenant_id INTEGER NOT NULL,
 			knowledge_base_id VARCHAR(36) NOT NULL,
 			title VARCHAR(255) NOT NULL DEFAULT '',
+			file_name VARCHAR(255) NOT NULL DEFAULT '',
+			parse_status VARCHAR(32) NOT NULL DEFAULT 'completed',
 			created_at DATETIME,
 			deleted_at DATETIME
 		);
@@ -145,10 +147,11 @@ func TestParseUsageStatsQueryDefaultsToThirtyDays(t *testing.T) {
 // against a stub that could disagree with the SQL.
 func TestGetKnowledgeUsageStatsReturnsAggregates(t *testing.T) {
 	db := newUsageStatsDB(t)
-	require.NoError(t, db.Exec(`INSERT INTO knowledges VALUES
-		('doc-a','1','kb','Doc A',CURRENT_TIMESTAMP,NULL),
-		('doc-b','1','kb','Doc B',CURRENT_TIMESTAMP,NULL),
-		('doc-c','1','kb','Doc C',CURRENT_TIMESTAMP,NULL)`).Error)
+	require.NoError(t, db.Exec(`INSERT INTO knowledges
+		(id, tenant_id, knowledge_base_id, title, file_name, parse_status, created_at, deleted_at) VALUES
+		('doc-a','1','kb','Doc A','a.pdf','completed',CURRENT_TIMESTAMP,NULL),
+		('doc-b','1','kb','Doc B','b.pdf','completed',CURRENT_TIMESTAMP,NULL),
+		('doc-c','1','kb','Doc C','c.pdf','completed',CURRENT_TIMESTAMP,NULL)`).Error)
 	repo := repository.NewKnowledgeUsageRepository(db)
 	require.NoError(t, repo.BumpKnowledgeUsage(context.Background(), handlerUsageRow(1, "kb", "doc-a", 2)))
 	require.NoError(t, repo.BumpKnowledgeUsage(context.Background(), handlerUsageRow(1, "kb", "doc-b", 1)))
@@ -181,4 +184,34 @@ func TestGetKnowledgeUsageStatsRejectsForeignKB(t *testing.T) {
 	router := newUsageStatsRouter(t, db, &types.KnowledgeBase{ID: "kb", TenantID: 99})
 	w := getUsageStats(t, router, "")
 	require.Equal(t, http.StatusForbidden, w.Code, w.Body.String())
+}
+
+// TestGetKnowledgeUsageStatsSkipsDeletingAndFallsBackToFileName covers the two
+// liveness rules the report shares with the document list: a document mid-deletion
+// is not "live", and a document with no title is still identifiable.
+func TestGetKnowledgeUsageStatsSkipsDeletingAndFallsBackToFileName(t *testing.T) {
+	db := newUsageStatsDB(t)
+	require.NoError(t, db.Exec(`INSERT INTO knowledges
+		(id, tenant_id, knowledge_base_id, title, file_name, parse_status, created_at, deleted_at) VALUES
+		('doc-used','1','kb','Used','used.pdf','completed',CURRENT_TIMESTAMP,NULL),
+		('doc-dying','1','kb','Dying','dying.pdf','deleting',CURRENT_TIMESTAMP,NULL),
+		('doc-notitle','1','kb','','notitle.pdf','completed',CURRENT_TIMESTAMP,NULL)`).Error)
+	repo := repository.NewKnowledgeUsageRepository(db)
+	require.NoError(t, repo.BumpKnowledgeUsage(context.Background(), handlerUsageRow(1, "kb", "doc-used", 1)))
+
+	router := newUsageStatsRouter(t, db, nil)
+	w := getUsageStats(t, router, "")
+	require.Equal(t, http.StatusOK, w.Code, w.Body.String())
+
+	var resp struct {
+		Data types.KnowledgeUsageStatsResponse `json:"data"`
+	}
+	require.NoError(t, json.Unmarshal(w.Body.Bytes(), &resp))
+
+	require.Equal(t, 2, resp.Data.DocumentTotal,
+		"the document in parse_status 'deleting' is not live")
+	require.Len(t, resp.Data.ZeroUsage, 1)
+	require.Equal(t, "doc-notitle", resp.Data.ZeroUsage[0].KnowledgeID)
+	require.Equal(t, "notitle.pdf", resp.Data.ZeroUsage[0].KnowledgeTitle,
+		"an empty title falls back to the file name")
 }
