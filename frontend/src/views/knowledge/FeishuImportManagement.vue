@@ -62,6 +62,9 @@ function itemStatus(item:FeishuBatchItem) {
 }
 function failure(code:string) {
   if(code==='source_identity_conflict') return '该文档已有其他授权身份的导入记录，请联系管理员核对并受控处理。重新授权或重复导入不能解决此冲突，已有内容会保留。'
+  if(code==='already_imported_by_another_user') return '该飞书文档已由其他成员导入当前知识库，请查看已有知识条目；不会使用其他用户的授权重复抓取。'
+  if(code==='update_not_open') return '当前仅支持首次导入，文档更新暂未开放；已入库内容保持不变。'
+  if(code==='review_required') return '处理需要复核，原有知识和索引已保留。'
 	if(code==='source_identity_rebind_required') return '飞书授权已更新，请联系管理员更新此来源的授权绑定。'
 	if(code==='source_copy_export_denied') return '当前账号可以阅读该文档，但没有复制或导出权限。请联系文档所有者开放相应权限，无需申请编辑权限。'
 	if(code==='source_read_denied') return '当前账号没有文档阅读权限，请联系文档所有者。'

@@ -4,8 +4,11 @@ on:
     paths:
       - 'internal/application/**/feishu_personal*.go'
       - 'internal/application/service/feishu_batch*.go'
+      - 'internal/application/service/feishu_preview_v2.go'
+      - 'frontend/src/i18n/feishuPersonal.ts'
       - 'frontend/src/utils/feishuImportRecovery*'
       - 'frontend/src/views/knowledge/FeishuImportManagement.vue'
+      - 'frontend/src/views/knowledge/components/FeishuImportDialog.vue'
       - '.github/workflows/feishu-personal-retry.yml'
   push:
     branches: [main]
