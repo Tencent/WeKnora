@@ -2244,6 +2244,7 @@ function ensureBucket(type: string): PageTypeBucket {
 // per-level "load more folders" pagination anymore.
 async function loadCategoriesForType(type: string, opts: { reset?: boolean; refresh?: boolean; parentPath?: string[] } = {}) {
   const bucket = ensureBucket(type)
+  const kbId = props.knowledgeBaseId
   const parentPath = opts.parentPath || []
   const parentKey = directoryPathKey(type, parentPath)
   const isRoot = parentPath.length === 0
@@ -2266,7 +2267,8 @@ async function loadCategoriesForType(type: string, opts: { reset?: boolean; refr
   setState({ ...state, loading: true })
   if (isRoot) bucket.categoriesLoading = true
   try {
-    const res = await listWikiFolders(props.knowledgeBaseId, parentId || '', tabPageTypes(type))
+    const res = await listWikiFolders(kbId, parentId || '', tabPageTypes(type))
+    if (wikiBrowserDisposed || props.knowledgeBaseId !== kbId || pagesByType.value[type] !== bucket) return
     const body: any = (res as any).data || res
     if (!Array.isArray(body?.folders)) throw new Error('Invalid Wiki folders response')
     const folders: WikiFolderNode[] = body.folders
@@ -2300,6 +2302,7 @@ async function loadCategoriesForType(type: string, opts: { reset?: boolean; refr
       category_path: entry.path,
     } as WikiPage)))
   } catch (e) {
+    if (wikiBrowserDisposed || props.knowledgeBaseId !== kbId || pagesByType.value[type] !== bucket) return
     console.error(`Failed to load wiki folders of type ${type}:`, e)
     setState({ ...state, loading: false, error: true })
   } finally {
@@ -2967,7 +2970,7 @@ async function refreshLoadedDirectoryCounts() {
   try {
   for (const type of CONTENT_TABS) {
     const bucket = ensureBucket(type)
-    if (!bucket.categoriesInitialized) continue
+    if (!bucket.categoriesInitialized && !Object.values(bucket.categoryPages).some(state => state.error)) continue
     const loadedPaths = bucket.categoryPaths.map(entry => entry.path)
       .filter(path => bucket.categoryPages[directoryPathKey(type, path)]?.initialized)
       .sort((left, right) => left.length - right.length)
@@ -2999,9 +3002,10 @@ async function resumeStrictTableReview() {
 async function loadStats() {
   if (statsLoading || wikiBrowserDisposed) return
   statsLoading = true
+  const kbId = props.knowledgeBaseId
   try {
-    const res = await getWikiStats(props.knowledgeBaseId)
-    if (wikiBrowserDisposed) return
+    const res = await getWikiStats(kbId)
+    if (wikiBrowserDisposed || props.knowledgeBaseId !== kbId) return
     const incoming = (res as any).data || res as any
     if (!incoming?.pages_by_type || typeof incoming.pages_by_type !== 'object'
       || Array.isArray(incoming.pages_by_type)) throw new Error('Invalid Wiki statistics')
@@ -3044,6 +3048,7 @@ async function loadStats() {
       }
     }
   } catch (e) {
+    if (wikiBrowserDisposed || props.knowledgeBaseId !== kbId) return
     statsLoadError.value = true
     const message = e && typeof e === 'object' && 'message' in e ? String(e.message) : String(e)
     console.warn('Failed to refresh Wiki statistics:', message)

@@ -243,3 +243,31 @@ test('directory provenance follows the API and older servers remain unknown', as
   assert.equal(vm.pagesByType[type].categoryPaths[0].origin, 'unknown')
   assert.equal(vm.pagesByType[type].categoryPaths[0].count, 0)
 })
+
+test('a failed initial directory request can recover through the count retry', async t => {
+  let failed = true
+  const { vm } = browser(t, { listWikiFolders: async () => {
+    if (failed) throw new Error('temporary directory failure')
+    return { data: { folders: [{ id: 'folder', path: 'Recovered', page_count: 3 }] } }
+  } })
+  const type = vm.KNOWLEDGE_TAB
+  vm.activeTab = type
+  await vm.loadCategoriesForType(type)
+  assert.equal(vm.pagesByType[type].categoriesInitialized, false)
+  assert.equal(vm.directoryCountsFailed, true)
+  failed = false
+  await vm.refreshLoadedDirectoryCounts()
+  assert.equal(vm.directoryCountsFailed, false)
+  assert.equal(vm.pagesByType[type].categoryPaths[0].count, 3)
+})
+
+test('a late directory response cannot publish into a different knowledge base', async t => {
+  const response = deferred()
+  const { vm } = browser(t, { listWikiFolders: () => response.promise })
+  const type = vm.KNOWLEDGE_TAB
+  const pending = vm.loadCategoriesForType(type)
+  vm.$.props.knowledgeBaseId = 'kb-two'
+  response.resolve({ data: { folders: [{ id: 'old-folder', path: 'Old KB', page_count: 8 }] } })
+  await pending
+  assert.equal(vm.pagesByType[type].categoryPaths.length, 0)
+})
