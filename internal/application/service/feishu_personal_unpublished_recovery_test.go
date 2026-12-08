@@ -13,9 +13,9 @@ import (
 )
 
 func importPersonalV2(
+	ctx context.Context,
 	t *testing.T,
 	f *personalRecoveryFixture,
-	ctx context.Context,
 	link string,
 ) (*types.FeishuPersonalImport, error) {
 	t.Helper()
@@ -136,7 +136,7 @@ func TestFeishuV2PostgresPersonalAcquisitionReadmissionSameUserRevisionChanged(t
 
 	// Upstream Feishu document revision advances while the previous import never published.
 	f.revision.Store(2)
-	imported, err := importPersonalV2(t, f, f.ctx, "https://test.feishu.cn/file/real")
+	imported, err := importPersonalV2(f.ctx, t, f, "https://test.feishu.cn/file/real")
 	require.NoError(t, err)
 	require.Equal(t, oldAttempt.ImportID, imported.ID)
 	require.NotEqual(t, oldAttempt.ID, imported.AttemptID)
@@ -152,7 +152,7 @@ func TestFeishuV2PostgresPersonalAcquisitionReadmissionSameUserRevisionChanged(t
 
 	// Once published, a further revision change MUST still be rejected with ErrPersonalUpdateDisabled.
 	f.revision.Store(3)
-	_, err = importPersonalV2(t, f, f.ctx, "https://test.feishu.cn/file/real")
+	_, err = importPersonalV2(f.ctx, t, f, "https://test.feishu.cn/file/real")
 	require.ErrorIs(t, err, repository.ErrPersonalUpdateDisabled)
 
 	// Batch path maps ErrPersonalUpdateDisabled to update_not_open and marks non-retryable.
@@ -221,7 +221,7 @@ func TestFeishuV2PostgresPersonalAcquisitionReadmissionProtectedStates(t *testin
 			f, _, attempt := failedAcquisitionFixture(t)
 			require.NoError(t, f.db.AutoMigrate(&types.AuditLog{}))
 			tc.mutate(t, f, attempt)
-			_, err := importPersonalV2(t, f, f.userContext("B"), "https://test.feishu.cn/file/real")
+			_, err := importPersonalV2(f.userContext("B"), t, f, "https://test.feishu.cn/file/real")
 			require.ErrorIs(t, err, tc.wantErr)
 			var countB int64
 			require.NoError(t, f.db.Model(&types.FeishuPersonalImport{}).
@@ -243,7 +243,7 @@ func TestFeishuV2PostgresPersonalAcquisitionReadmissionConcurrentCrossUserTakeov
 		wg.Add(1)
 		go func(c context.Context) {
 			defer wg.Done()
-			_, err := importPersonalV2(t, f, c, "https://test.feishu.cn/file/real")
+			_, err := importPersonalV2(c, t, f, "https://test.feishu.cn/file/real")
 			results <- err
 		}(ctx)
 	}
