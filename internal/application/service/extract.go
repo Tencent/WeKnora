@@ -286,7 +286,14 @@ func (s *ChunkExtractService) Handle(ctx context.Context, t *asynq.Task) error {
 	// expensive enrichment fan-out in the pipeline. Skipping on cancel
 	// is the whole point of the finalizing-state machinery above.
 	if p.KnowledgeID != "" && s.knowledgeRepo != nil {
-		if k, kerr := s.knowledgeRepo.GetKnowledgeByIDOnly(ctx, p.KnowledgeID); kerr == nil && k != nil {
+		k, kerr := s.knowledgeRepo.GetKnowledgeByIDOnly(ctx, p.KnowledgeID)
+		if errors.Is(kerr, repository.ErrKnowledgeNotFound) {
+			logger.Infof(ctx, "graph extract: knowledge %s no longer exists, skipping chunk %s",
+				p.KnowledgeID, p.ChunkID)
+			graphOut["skipped"] = "knowledge_not_found"
+			return nil
+		}
+		if kerr == nil && k != nil {
 			switch k.ParseStatus {
 			case types.ParseStatusCancelled, types.ParseStatusDeleting:
 				logger.Infof(ctx, "graph extract: knowledge %s aborted (%s), skipping chunk %s",
@@ -298,6 +305,13 @@ func (s *ChunkExtractService) Handle(ctx context.Context, t *asynq.Task) error {
 	}
 
 	chunk, err := s.chunkRepo.GetChunkByID(ctx, p.TenantID, p.ChunkID)
+	if errors.Is(err, repository.ErrChunkNotFound) {
+		// The chunk was removed (document deleted or re-parsed); retrying
+		// cannot bring it back.
+		logger.Infof(ctx, "graph extract: chunk %s no longer exists, skipping", p.ChunkID)
+		graphOut["skipped"] = "chunk_not_found"
+		return nil
+	}
 	if err != nil {
 		logger.Errorf(ctx, "failed to get chunk: %v", err)
 		handleErr = err
