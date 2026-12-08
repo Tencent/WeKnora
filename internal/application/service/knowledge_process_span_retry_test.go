@@ -12,6 +12,7 @@ import (
 	werrors "github.com/Tencent/WeKnora/internal/errors"
 	"github.com/Tencent/WeKnora/internal/infrastructure/docparser"
 	"github.com/Tencent/WeKnora/internal/infrastructure/docparser/anydoc"
+	"github.com/Tencent/WeKnora/internal/models/asr"
 	"github.com/Tencent/WeKnora/internal/types"
 	"github.com/Tencent/WeKnora/internal/types/interfaces"
 	"github.com/stretchr/testify/require"
@@ -21,6 +22,87 @@ type spanRetryDocReader struct {
 	interfaces.DocumentReader
 	result *types.ReadResult
 	err    error
+}
+
+type spanRetryASR struct {
+	asr.ASR
+	transcribe func() (*asr.TranscriptionResult, error)
+}
+
+func (m spanRetryASR) Transcribe(context.Context, []byte, string) (*asr.TranscriptionResult, error) {
+	return m.transcribe()
+}
+
+type spanRetryASRModels struct {
+	interfaces.ModelService
+	model asr.ASR
+}
+
+func (m spanRetryASRModels) GetASRModel(context.Context, string) (asr.ASR, error) {
+	return m.model, nil
+}
+
+func TestConvertTracksDocumentStageThroughAudioTranscription(t *testing.T) {
+	for _, tc := range []struct {
+		name      string
+		provider  error
+		cancel    bool
+		wantStage string
+	}{
+		{name: "transcribed", wantStage: types.SpanStatusDone},
+		{name: "provider rejected audio", provider: errors.New("provider rejected audio"), wantStage: types.SpanStatusFailed},
+		{name: "user stopped during transcription", cancel: true, wantStage: types.SpanStatusCancelled},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			tracker, db := setupSpanTrackerTest(t)
+			ctx := types.WithTaskRetryMetadata(context.Background(), 3, 3)
+			knowledge := &types.Knowledge{
+				ID: "audio", TenantID: 1, KnowledgeBaseID: "kb", FileName: "recording.mp3", FilePath: "recording.mp3",
+				ParseStatus: types.ParseStatusProcessing,
+			}
+			_, attempt, err := tracker.OpenAttempt(ctx, knowledge.ID, "")
+			require.NoError(t, err)
+			ctx = withAttempt(ctx, attempt)
+			repo := &embedFailureKnowledgeRepo{knowledge: knowledge}
+			model := spanRetryASR{transcribe: func() (*asr.TranscriptionResult, error) {
+				stage := tracker.LookupStage(ctx, knowledge.ID, attempt, types.StageDocReader)
+				require.NotNil(t, stage)
+				require.Equal(t, types.SpanStatusRunning, stage.Status)
+				if tc.cancel {
+					cancelled := *knowledge
+					cancelled.ParseStatus = types.ParseStatusCancelled
+					repo.stored = &cancelled
+					tracker.AbortAttempt(ctx, knowledge.ID, attempt, "USER_CANCELLED", "cancelled", "cancelled")
+				}
+				return &asr.TranscriptionResult{Segments: []asr.Segment{{Start: 2, End: 3, Text: "真实转写"}}}, tc.provider
+			}}
+			svc := &knowledgeService{repo: repo, spanTracker: tracker, fileSvc: spanRetryFileService{},
+				modelService: spanRetryASRModels{model: model}, tenantService: &stubTenantServiceForModelDelete{}}
+			result, err := svc.convert(ctx, types.DocumentProcessPayload{FilePath: knowledge.FilePath,
+				FileName: knowledge.FileName, FileType: "mp3"}, &types.KnowledgeBase{ID: "kb"}, knowledge, types.EffectiveProcessConfig{
+				ASRConfig: types.ASRConfig{Enabled: true, ModelID: "asr"},
+			}, true)
+			if tc.provider != nil {
+				require.ErrorIs(t, err, tc.provider)
+				require.Nil(t, result)
+				root, _, _ := rootSpan(t, db, knowledge.ID, attempt)
+				require.Equal(t, types.SpanStatusFailed, root)
+			} else if tc.cancel {
+				require.NoError(t, err)
+				require.Nil(t, result)
+				require.Empty(t, repo.updates)
+			} else {
+				require.NoError(t, err)
+				require.NotNil(t, result)
+				require.Equal(t, "真实转写", result.MarkdownContent)
+				require.Len(t, result.SourceBlocks, 1)
+				require.EqualValues(t, 2000, result.SourceBlocks[0].Locator.StartMs)
+			}
+			stage := tracker.LookupStage(ctx, knowledge.ID, attempt, types.StageDocReader)
+			require.NotNil(t, stage)
+			require.Equal(t, tc.wantStage, stage.Status)
+		})
+	}
 }
 
 func (r *spanRetryDocReader) Read(context.Context, *types.ReadRequest) (*types.ReadResult, error) {

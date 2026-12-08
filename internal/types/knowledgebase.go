@@ -1,6 +1,7 @@
 package types
 
 import (
+	"context"
 	"database/sql/driver"
 	"encoding/json"
 	"strings"
@@ -8,6 +9,18 @@ import (
 
 	"gorm.io/gorm"
 )
+
+type uniqueKnowledgeBaseNameKey struct{}
+
+// WithUniqueKnowledgeBaseName opts a document-library write into checking
+// for a same-name library belonging to the same creator in the workspace.
+func WithUniqueKnowledgeBaseName(ctx context.Context) context.Context {
+	return context.WithValue(ctx, uniqueKnowledgeBaseNameKey{}, true)
+}
+
+func RequiresUniqueKnowledgeBaseName(ctx context.Context) bool {
+	return ctx.Value(uniqueKnowledgeBaseNameKey{}) == true
+}
 
 const storageBackendScheme = "storage://"
 
@@ -75,6 +88,8 @@ type KnowledgeBase struct {
 	// Nullable for backward compatibility with rows created before the
 	// RBAC migration backfilled the column to the workspace Owner.
 	CreatorID string `yaml:"creator_id"              json:"creator_id"              gorm:"type:varchar(36);index"`
+	// MemberSharingEnabled is managed by the sharing transaction, never a normal KB save.
+	MemberSharingEnabled bool `yaml:"-" json:"-" gorm:"->;not null;default:false"`
 	// Chunking configuration
 	ChunkingConfig ChunkingConfig `yaml:"chunking_config"         json:"chunking_config"         gorm:"type:json" extensions:"x-agent,x-agent-detail"`
 	// Image processing configuration
@@ -142,6 +157,8 @@ type KnowledgeBase struct {
 	DeletedAt gorm.DeletedAt `yaml:"deleted_at"              json:"deleted_at"              gorm:"index"`
 	// Knowledge count (not stored in database, calculated on query)
 	KnowledgeCount int64 `yaml:"knowledge_count"         json:"knowledge_count"         gorm:"-" extensions:"x-agent,x-agent-response"`
+	// ReadyKnowledgeCount counts documents whose parsing has completed.
+	ReadyKnowledgeCount *int64 `yaml:"-" json:"ready_knowledge_count,omitempty" gorm:"-"`
 	// Chunk count (not stored in database, calculated on query)
 	ChunkCount int64 `yaml:"chunk_count"             json:"chunk_count"             gorm:"-" extensions:"x-agent,x-agent-response"`
 	// IsProcessing indicates if there is a processing import task (for FAQ type knowledge bases)

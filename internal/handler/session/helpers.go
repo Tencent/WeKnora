@@ -276,22 +276,6 @@ func createAgentQueryEvent(
 }
 
 // createUserMessage creates a user message and returns the created message.
-func (h *Handler) createUserMessage(ctx context.Context, sessionID, query, requestID string, mentionedItems types.MentionedItems, images types.MessageImages, attachments types.MessageAttachments, channel string, attribution *types.SuggestionAttribution) (*types.Message, error) {
-	return h.messageService.CreateMessage(ctx, &types.Message{
-		SessionID:        sessionID,
-		Role:             "user",
-		Content:          query,
-		RequestID:        requestID,
-		CreatedAt:        time.Now(),
-		IsCompleted:      true,
-		MentionedItems:   mentionedItems,
-		Images:           images,
-		Attachments:      attachments,
-		Channel:          channel,
-		ExecutionContext: types.MessageExecutionContext{SuggestionAttribution: attribution},
-	})
-}
-
 // createAssistantMessage creates an assistant message
 func (h *Handler) createAssistantMessage(ctx context.Context, assistantMessage *types.Message) (*types.Message, error) {
 	assistantMessage.CreatedAt = time.Now()
@@ -334,6 +318,7 @@ func (h *Handler) setupStopEventHandler(
 			context.WithoutCancel(ctx),
 			types.TenantIDContextKey, sessionTenantID,
 		)
+		assistantMessage.RunState = types.MessageRunStateStopped
 		h.completeAssistantMessage(updateCtx, assistantMessage, "", "") // empty query: stopped conversations are not indexed
 		return nil
 	})
@@ -423,6 +408,7 @@ func (h *Handler) writeAgentQueryEvent(
 	userCreatedAt time.Time,
 	assistantMessage *types.Message,
 	resume *types.AgentResume,
+	req *qaRequestContext,
 ) {
 	assistantMessageID := ""
 	var assistantCreatedAt time.Time
@@ -436,6 +422,12 @@ func (h *Handler) writeAgentQueryEvent(
 	if resume != nil && resume.Prompt != nil {
 		agentQueryEvent.Data["resume_pending_id"] = resume.Prompt.ID
 		agentQueryEvent.Data["resume_tool_call_id"] = resume.Prompt.ToolCallID
+	}
+	if req != nil && req.regeneration != nil {
+		agentQueryEvent.Data["regeneration"] = map[string]interface{}{
+			"query": req.userInput, "knowledge_base_ids": req.knowledgeBaseIDs,
+			"knowledge_ids": req.knowledgeIDs, "attachments": req.attachmentMetas,
+		}
 	}
 	if err := h.streamManager.AppendEvent(ctx, sessionID, assistantMessageID, agentQueryEvent); err != nil {
 		logger.ErrorWithFields(ctx, err, map[string]interface{}{

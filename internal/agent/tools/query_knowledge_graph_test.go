@@ -63,6 +63,12 @@ func (s *stubKnowledgeBaseService) UpdateKnowledgeBase(
 	return nil, nil
 }
 
+func (s *stubKnowledgeBaseService) UpdateKnowledgeBaseFromSnapshot(
+	context.Context, *types.KnowledgeBase, string, string, *types.KnowledgeBaseConfig, *types.VLMConfig,
+) (*types.KnowledgeBase, error) {
+	return nil, nil
+}
+
 func (s *stubKnowledgeBaseService) DeleteKnowledgeBase(context.Context, string) error {
 	return nil
 }

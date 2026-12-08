@@ -69,6 +69,8 @@ func RegisterSessionRoutes(
 		sessions.GET("/:id/attachments", handler.ListTemporaryDocuments)
 		sessions.GET("/:id/attachments/:attachment_id", handler.GetTemporaryDocument)
 		sessions.GET("/:id/attachments/:attachment_id/preview", handler.PreviewTemporaryDocument)
+		sessions.GET("/:id/turns/:turn_id", handler.GetClientTurn)
+		sessions.POST("/:session_id/attachments/:attachment_id/retry", handler.RetryTemporaryDocument)
 		sessions.DELETE("/:id/attachments/:attachment_id", handler.DeleteTemporaryDocument)
 		sessions.POST("/:session_id/stop", handler.StopSession)
 		sessions.POST("/:session_id/fork", handler.ForkSession)
@@ -156,6 +158,7 @@ func RegisterChatRoutes(r *gin.RouterGroup, handler *session.Handler, g *rbacGua
 	agentChat := g.apiKeyGroup(r.Group("/agent-chat", g.Viewer()), apiKeyChat(apiKeyFullAccess()))
 	{
 		agentChat.POST("/:session_id", handler.AgentQA)
+		agentChat.POST("/:session_id/regenerate", handler.RegenerateAgentQA)
 	}
 
 	// 新增知识检索接口，不需要session_id

@@ -9,6 +9,7 @@ import (
 
 	"github.com/Tencent/WeKnora/internal/types"
 	"github.com/Tencent/WeKnora/internal/types/interfaces"
+	"github.com/stretchr/testify/require"
 )
 
 // ── interface-embedding fakes: only the methods ingestItem touches are
@@ -18,6 +19,9 @@ type sweepFakeRepo struct {
 	interfaces.KnowledgeRepository
 	prefixCalls  []string           // recorded prefix arguments
 	prefixReturn []*types.Knowledge // children to return from FindByMetadataKeyPrefix
+	prefixErr    error
+	parent       *types.Knowledge
+	hardDeleted  []string
 }
 
 func (r *sweepFakeRepo) FindByMetadataKey(ctx context.Context, tenantID uint64, kbID, key, value string) (*types.Knowledge, error) {
@@ -27,20 +31,21 @@ func (r *sweepFakeRepo) FindByMetadataKey(ctx context.Context, tenantID uint64, 
 func (r *sweepFakeRepo) FindByDataSourceExternalID(
 	_ context.Context, _ uint64, _, _, _ string,
 ) (*types.Knowledge, error) {
-	return nil, nil // no existing main item -> skip the case-1 update delete
+	return r.parent, nil
 }
 
 func (r *sweepFakeRepo) HardDeleteKnowledge(context.Context, uint64, string) error {
 	return nil
 }
 
-func (r *sweepFakeRepo) HardDeleteKnowledgeList(context.Context, uint64, []string) error {
+func (r *sweepFakeRepo) HardDeleteKnowledgeList(_ context.Context, _ uint64, ids []string) error {
+	r.hardDeleted = append(r.hardDeleted, ids...)
 	return nil
 }
 
 func (r *sweepFakeRepo) FindByMetadataKeyPrefix(ctx context.Context, tenantID uint64, kbID, key, prefix string) ([]*types.Knowledge, error) {
 	r.prefixCalls = append(r.prefixCalls, key+"|"+prefix)
-	return r.prefixReturn, nil
+	return r.prefixReturn, r.prefixErr
 }
 
 type sweepFakeKS struct {
@@ -75,7 +80,51 @@ func (k *sweepFakeKS) DeleteKnowledgeList(ctx context.Context, ids []string) err
 		k.events = append(k.events, "delete:"+id)
 		k.deleted = append(k.deleted, id)
 	}
-	return nil
+	return k.deleteErr
+}
+
+func TestDeletedSourceDocumentRemovesItsOwnChildren(t *testing.T) {
+	for _, tc := range []struct {
+		name          string
+		parent        *types.Knowledge
+		syncDeletions bool
+		lookupErr     error
+		wantIDs       []string
+		wantFailed    int
+	}{
+		{"document and attachments", &types.Knowledge{ID: "main"}, true, nil, []string{"main", "attachment", "picture"}, 0},
+		{"attachments after the document was removed separately", nil, true, nil, []string{"attachment", "picture"}, 0},
+		{"sync deletion disabled", &types.Knowledge{ID: "main"}, false, nil, nil, 0},
+		{"attachment lookup fails before deletion", &types.Knowledge{ID: "main"}, true, errors.New("database unavailable"), nil, 1},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			repo := &sweepFakeRepo{parent: tc.parent, prefixErr: tc.lookupErr, prefixReturn: []*types.Knowledge{
+				childWithExternalID("attachment", "nt-parent#file#1", "ds-1"),
+				childWithExternalID("picture", "nt-parent#image#2", "ds-1"),
+				childWithExternalID("other-source", "nt-parent#file#1", "ds-2"),
+			}}
+			ks := &sweepFakeKS{repo: repo}
+			s := &DataSourceService{knowledgeService: ks}
+			ds := &types.DataSource{ID: "ds-1", TenantID: 7, KnowledgeBaseID: "kb-1", SyncDeletions: tc.syncDeletions}
+			item := &types.FetchedItem{ExternalID: "nt-parent", IsDeleted: true, ReplacesSubtree: true}
+			result := &types.SyncResult{}
+			_, err := s.applyFetchedItem(context.Background(), ds, item, nil, result)
+			require.NoError(t, err)
+			require.ElementsMatch(t, tc.wantIDs, ks.deleted)
+			require.ElementsMatch(t, tc.wantIDs, repo.hardDeleted)
+			require.Equal(t, tc.wantFailed, result.Failed)
+			if tc.syncDeletions {
+				require.Equal(t, []string{"external_id|nt-parent#"}, repo.prefixCalls)
+			} else {
+				require.Empty(t, repo.prefixCalls)
+			}
+			if len(tc.wantIDs) > 0 {
+				require.Equal(t, 1, result.Deleted, "one removed source document is one sync item")
+			} else {
+				require.Zero(t, result.Deleted)
+			}
+		})
+	}
 }
 
 func (k *sweepFakeKS) CreateKnowledgeFromFile(

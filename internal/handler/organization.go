@@ -219,6 +219,11 @@ func (h *OrganizationHandler) buildResourceCountsByOrg(ctx context.Context, orgs
 		logger.Warnf(ctx, "buildResourceCountsByOrg ListSharedAgentsInOrganizations: %v", err)
 		return nil
 	}
+	selectedKBTenants, err := h.loadOrganizationAgentSelectedKBTenants(ctx, agentListByOrg)
+	if err != nil {
+		logger.Warnf(ctx, "buildResourceCountsByOrg loadOrganizationAgentSelectedKBTenants: %v", err)
+		return nil
+	}
 	_ = userID
 	byOrgKB := make(map[string]int)
 	tenantKBCache := make(map[uint64][]string) // cache ListKnowledgeBasesByTenantID by tenantID
@@ -231,7 +236,7 @@ func (h *OrganizationHandler) buildResourceCountsByOrg(ctx context.Context, orgs
 		}
 		count := len(directIDs)
 		for _, item := range agentListByOrg[oid] {
-			if item.Agent == nil {
+			if item == nil || item.Agent == nil {
 				continue
 			}
 			agent := item.Agent
@@ -241,11 +246,6 @@ func (h *OrganizationHandler) buildResourceCountsByOrg(ctx context.Context, orgs
 			}
 			var kbIDs []string
 			switch mode {
-			case "selected":
-				if len(agent.Config.KnowledgeBases) == 0 {
-					continue
-				}
-				kbIDs = agent.Config.KnowledgeBases
 			case "all":
 				tid := agent.TenantID
 				if _, ok := tenantKBCache[tid]; !ok {
@@ -257,7 +257,7 @@ func (h *OrganizationHandler) buildResourceCountsByOrg(ctx context.Context, orgs
 					}
 					ids := make([]string, 0, len(kbs))
 					for _, kb := range kbs {
-						if kb != nil && kb.ID != "" {
+						if kb != nil && kb.ID != "" && !kb.MemberSharingEnabled {
 							ids = append(ids, kb.ID)
 						}
 					}
@@ -265,8 +265,10 @@ func (h *OrganizationHandler) buildResourceCountsByOrg(ctx context.Context, orgs
 				}
 				kbIDs = tenantKBCache[tid]
 			default:
-				if len(agent.Config.KnowledgeBases) > 0 {
-					kbIDs = agent.Config.KnowledgeBases
+				for _, kbID := range agent.Config.KnowledgeBases {
+					if ownerTenant, ok := selectedKBTenants[kbID]; ok && ownerTenant == agent.TenantID {
+						kbIDs = append(kbIDs, kbID)
+					}
 				}
 			}
 			for _, kbID := range kbIDs {
@@ -293,6 +295,41 @@ func (h *OrganizationHandler) buildResourceCountsByOrg(ctx context.Context, orgs
 			ByOrganization map[string]int `json:"by_organization"`
 		}{ByOrganization: byOrgAgent},
 	}
+}
+
+func (h *OrganizationHandler) loadOrganizationAgentSelectedKBTenants(
+	ctx context.Context, agentsByOrg map[string][]*types.OrganizationSharedAgentItem,
+) (map[string]uint64, error) {
+	var ids []string
+	for _, agents := range agentsByOrg {
+		for _, item := range agents {
+			if item == nil || item.Agent == nil {
+				continue
+			}
+			config := item.Agent.Config
+			if config.KBSelectionMode != "all" && config.KBSelectionMode != "none" {
+				ids = append(ids, config.KnowledgeBases...)
+			}
+		}
+	}
+	ids = dedupeKnowledgeIDs(ids)
+	tenants := make(map[string]uint64, len(ids))
+	if len(ids) == 0 {
+		return tenants, nil
+	}
+
+	kbs, err := h.kbService.GetKnowledgeBasesByIDsOnly(ctx, ids)
+	if err != nil {
+		return nil, err
+	}
+	// Member libraries are reached through their direct grants. They do not
+	// count as organization resources carried by a shared agent.
+	for _, kb := range kbs {
+		if kb != nil && kb.TenantID != 0 && !kb.MemberSharingEnabled {
+			tenants[kb.ID] = kb.TenantID
+		}
+	}
+	return tenants, nil
 }
 
 // UpdateOrganization updates an organization
@@ -1669,7 +1706,7 @@ func (h *OrganizationHandler) listSpaceKnowledgeBasesInOrganization(ctx context.
 				continue
 			}
 			kb, err := h.kbService.GetKnowledgeBaseByIDOnly(ctx, kbID)
-			if err != nil || kb == nil {
+			if err != nil || kb == nil || kb.MemberSharingEnabled {
 				continue
 			}
 			if kb.TenantID != sourceTenantID {

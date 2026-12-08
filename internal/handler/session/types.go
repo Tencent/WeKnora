@@ -47,6 +47,7 @@ type ImageAttachment struct {
 
 // CreateKnowledgeQARequest defines the request structure for knowledge QA
 type CreateKnowledgeQARequest struct {
+	ClientTurnID string `json:"client_turn_id,omitempty"`
 	// Query text; may be empty only when an image or file is attached
 	Query string `json:"query"`
 	// Selected knowledge base ID for this request

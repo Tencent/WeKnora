@@ -7,6 +7,7 @@ import (
 	"net/http"
 	"os"
 	"path/filepath"
+	"slices"
 	"strconv"
 	"strings"
 
@@ -53,11 +54,7 @@ type (
 // localStorageBaseDir resolves LOCAL_STORAGE_BASE_DIR with the container
 // default.
 func localStorageBaseDir() string {
-	baseDir := strings.TrimSpace(os.Getenv("LOCAL_STORAGE_BASE_DIR"))
-	if baseDir == "" {
-		baseDir = "/data/files"
-	}
-	return baseDir
+	return secutils.LocalStorageBaseDir()
 }
 
 // localStorageAbsDir is localStorageBaseDir made absolute — the form the
@@ -138,6 +135,18 @@ func resolveFileService(
 	return filesvc.NewFileServiceFromStorageConfig(provider, tenant.StorageEngineConfig, absDir)
 }
 
+// resolveProxyStorage pins an explicitly scoped file to that instance. An
+// unavailable instance cannot fall back to a different local root.
+func resolveProxyStorage(ctx context.Context, tag string, tenant *types.Tenant, backendID, provider, baseDir string,
+	resolver interfaces.StorageBackendResolver, global interfaces.FileService,
+) (interfaces.FileService, string, bool) {
+	if backendID != "" && resolver != nil {
+		svc, resolved, err := resolveFileService(ctx, tenant, backendID, provider, baseDir, resolver)
+		return svc, resolved, err == nil && svc != nil
+	}
+	return filesvc.ResolveTenantFileServiceWithFallback(ctx, tag, tenant, backendID, provider, baseDir, resolver, global)
+}
+
 // streamStoredFile writes the shared success response of every file proxy:
 // safe content type, nosniff, disposition for non-inline types, the route's
 // cache policy, then the body (skipped for HEAD). Closes reader.
@@ -153,6 +162,130 @@ func streamStoredFile(c *gin.Context, reader io.ReadCloser, contentType string, 
 	}
 }
 
+type memberFilePolicy struct {
+	lookup   access.KBMemberPolicyLookup
+	bindings interfaces.MessageFileBindingLookup
+}
+
+func firstMemberFilePolicy(policies []memberFilePolicy) memberFilePolicy {
+	if len(policies) != 0 {
+		return policies[0]
+	}
+	return memberFilePolicy{}
+}
+
+// memberFileReferences covers provider aliases the storage driver can open.
+// The catalog keys physical bindings by the exact registered locator.
+func memberFileReferences(reference, localBaseDir string, tenant *types.Tenant) []string {
+	references := []string{reference}
+	if _, logical := types.ParseResourcePath(reference); logical {
+		return references
+	}
+	add := func(value string) {
+		if value != "" && !slices.Contains(references, value) {
+			references = append(references, value)
+		}
+	}
+	defaultBackend := ""
+	if tenant.DefaultStorageBackendID != nil {
+		defaultBackend = strings.TrimSpace(*tenant.DefaultStorageBackendID)
+	}
+	backend, providerPath, scoped := types.ParseStorageBackendPath(reference)
+	if !scoped {
+		providerPath, backend = reference, defaultBackend
+	}
+	if !scoped || backend == defaultBackend {
+		add(providerPath)
+		if backend != "" {
+			add(types.BuildStorageBackendPath(backend, providerPath))
+		}
+	}
+
+	var localRelative string
+	switch {
+	case strings.HasPrefix(providerPath, "local:"):
+		localRelative = strings.TrimLeft(strings.TrimPrefix(providerPath, "local:"), "/")
+	case filepath.IsAbs(providerPath):
+		relative, err := filepath.Rel(localBaseDir, providerPath)
+		if err == nil && relative != ".." && !strings.HasPrefix(relative, "../") {
+			localRelative = relative
+		}
+	}
+	if localRelative != "" {
+		clean := filepath.Clean(filepath.FromSlash(localRelative))
+		canonical := "local://" + filepath.ToSlash(clean)
+		add(canonical)
+		if backend != "" {
+			add(types.BuildStorageBackendPath(backend, canonical))
+		}
+		add(filepath.Join(localBaseDir, clean))
+	}
+	return references
+}
+
+// authorize checks KB origins before a raw path or an anonymous bearer
+// capability can reach the backing object.
+func (p memberFilePolicy) authorize(c *gin.Context, tenant *types.Tenant, reference, localBaseDir string,
+	allowMember bool,
+) (string, bool) {
+	if p.lookup == nil {
+		return "public, max-age=86400", true
+	}
+	deny := func() (string, bool) {
+		c.Header("Cache-Control", "private, no-store")
+		c.JSON(http.StatusForbidden, gin.H{"error": "forbidden: file path not accessible"})
+		return "", false
+	}
+	ctx := access.WithKBMemberPolicyLookup(c.Request.Context(), p.lookup)
+	if _, logical := types.ParseResourcePath(reference); logical {
+		resolver, ok := p.bindings.(access.FileCatalog)
+		if !ok {
+			return deny()
+		}
+		_, resource, err := resolver.ResolvePath(ctx, reference)
+		if err != nil || resource == nil || resource.TenantID != tenant.ID {
+			return deny()
+		}
+	}
+	bound, scoped, allowed := false, false, false
+	_, _, explicitBackend := types.ParseStorageBackendPath(reference)
+	for _, candidate := range memberFileReferences(reference, localBaseDir, tenant) {
+		origins, err := access.CheckMemberFileOrigins(ctx, nil, p.bindings, tenant.ID, candidate, "")
+		if err != nil || (origins.MemberScoped && !allowMember) {
+			return deny()
+		}
+		bound = bound || origins.KBBound
+		scoped = scoped || origins.MemberScoped
+		_, _, candidateBackend := types.ParseStorageBackendPath(candidate)
+		if candidate == reference || (!explicitBackend && !candidateBackend) {
+			allowed = allowed || origins.Allowed
+		}
+		// Old signed physical paths may carry a tenant nominated at signing
+		// time. A different owner in the path still gets checked for a live
+		// member binding, without treating the path itself as authorization.
+		if !allowMember {
+			pathTenant, _ := secutils.LocalKnowledgeOriginalAliases(candidate)
+			if pathTenant == 0 {
+				pathTenant = secutils.ParseTenantIDFromStoragePath(candidate)
+			}
+			if pathTenant != 0 && pathTenant != tenant.ID {
+				other, err := access.CheckMemberFileOrigins(ctx, nil, p.bindings, pathTenant, candidate, "")
+				if err != nil || other.MemberScoped {
+					return deny()
+				}
+			}
+		}
+	}
+	if scoped && !allowed {
+		return deny()
+	}
+	if bound {
+		// An active organization/tenant library may later enter member mode.
+		return "private, no-store", true
+	}
+	return "public, max-age=86400", true
+}
+
 // newFileServeHandler builds the file-proxy handler. It reads the tenant from
 // the request context (set by whichever auth middleware precedes it), so the
 // same handler backs both the authenticated /files route and the embed route
@@ -161,9 +294,10 @@ func streamStoredFile(c *gin.Context, reader io.ReadCloser, contentType string, 
 func newFileServeHandler(
 	globalFileService interfaces.FileService,
 	storageResolver interfaces.StorageBackendResolver,
-	resourceCatalogs ...interfaces.ResourceCatalog,
+	resourceCatalog interfaces.ResourceCatalog,
+	memberPolicy memberFilePolicy,
+	allowMember bool,
 ) gin.HandlerFunc {
-	resourceCatalog := firstResourceCatalog(resourceCatalogs)
 	absDir := localStorageAbsDir()
 	if info, err := os.Stat(absDir); err != nil || !info.IsDir() {
 		if err := os.MkdirAll(absDir, 0o755); err != nil {
@@ -182,6 +316,7 @@ func newFileServeHandler(
 			c.JSON(http.StatusUnauthorized, gin.H{"error": "unauthorized: workspace context missing"})
 			return
 		}
+		reference := filePath
 		filePath, resourceResolved, ok := resolveCatalogResource(c, resourceCatalog, filePath, tenant.ID)
 		if !ok {
 			return
@@ -200,8 +335,13 @@ func newFileServeHandler(
 			}
 		}
 
+		cacheControl, ok := memberPolicy.authorize(c, tenant, reference, absDir, allowMember)
+		if !ok {
+			return
+		}
+
 		backendID, provider := parseStorageTarget(filePath)
-		fileSvc, resolvedProvider, ok := filesvc.ResolveTenantFileServiceWithFallback(
+		fileSvc, resolvedProvider, ok := resolveProxyStorage(
 			c.Request.Context(), "/files", tenant, backendID, provider, absDir, storageResolver, globalFileService)
 		if !ok {
 			c.Status(http.StatusBadRequest)
@@ -217,7 +357,7 @@ func newFileServeHandler(
 		}
 
 		contentType, inline := secutils.SafeContentTypeByFilename(filePath)
-		streamStoredFile(c, reader, contentType, inline, "public, max-age=86400", "/files", filePath)
+		streamStoredFile(c, reader, contentType, inline, cacheControl, "/files", filePath)
 	}
 }
 
@@ -240,6 +380,7 @@ func serveFilesWithResources(
 	globalFileService interfaces.FileService,
 	storageResolver interfaces.StorageBackendResolver,
 	resourceCatalog interfaces.ResourceCatalog,
+	memberPolicies ...memberFilePolicy,
 ) {
 	logger.Infof(context.Background(), "[Router] Serving files from /files")
 	// /files sits outside the /api/v1 APIKeyGate, so it carries its own
@@ -251,7 +392,7 @@ func serveFilesWithResources(
 	r.GET(
 		"/files",
 		middleware.AllowFileServeAPIKey(),
-		newFileServeHandler(globalFileService, storageResolver, resourceCatalog),
+		newFileServeHandler(globalFileService, storageResolver, resourceCatalog, firstMemberFilePolicy(memberPolicies), true),
 	)
 }
 
@@ -306,7 +447,7 @@ func serveResourceGrants(
 			fileName = resource.PhysicalPath
 		}
 		contentType, inline := secutils.SafeContentTypeByFilename(fileName)
-		streamStoredFile(c, reader, contentType, inline, "private, max-age=300",
+		streamStoredFile(c, reader, contentType, inline, "private, no-store",
 			"resource grant (resource_id="+resource.ID+")", fileName)
 	}
 	r.GET("/r/:token", handler)
@@ -317,7 +458,7 @@ func serveResourceGrants(
 // embedded in a knowledge base's content (chunks / wiki pages). Unlike the
 // tenant-scoped /files route, this route consumes RequireKBAccess's exact KB
 // grant. The file must be owned by that KB's tenant and have a live document
-// binding or an exact reference in the KB's chunks/wiki pages. Only then does
+// binding or a verifiable original in a live document. Only then does
 // storage execute under the owner tenant.
 //
 // Route:
@@ -428,10 +569,13 @@ func serveAuthorizedFile(c *gin.Context, file access.FileAccess, tenants interfa
 		return
 	}
 	backendID, provider := parseStorageTarget(file.Path)
+	if provider == "" && secutils.IsLocalKnowledgeOriginal(file.Path, file.OwnerTenantID) {
+		provider = "local"
+	}
 	if file.StorageBackendID != "" {
 		backendID = file.StorageBackendID
 	}
-	svc, _, ok := filesvc.ResolveTenantFileServiceWithFallback(
+	svc, _, ok := resolveProxyStorage(
 		ctx,
 		tag,
 		tenant,
@@ -531,8 +675,8 @@ func serveMessageScopedFiles(
 // Without this it is otherwise impossible to tell whether a "broken image" is
 // caused by an expired signature, a stale URL cached by the platform, the
 // platform's IP being blocked, or the URL simply never reaching us.
-func servePresignedFiles(r *gin.Engine, tenantService interfaces.TenantService, storageResolver interfaces.StorageBackendResolver) {
-	handler := presignedFileHandler(tenantService, localStorageAbsDir(), storageResolver)
+func servePresignedFiles(r *gin.Engine, tenantService interfaces.TenantService, storageResolver interfaces.StorageBackendResolver, memberPolicies ...memberFilePolicy) {
+	handler := presignedFileHandlerWithPolicy(tenantService, localStorageAbsDir(), storageResolver, firstMemberFilePolicy(memberPolicies))
 	r.GET("/api/v1/files/presigned", handler)
 	r.HEAD("/api/v1/files/presigned", handler)
 }
@@ -546,6 +690,12 @@ func presignedFileHandler(tenantService interfaces.TenantService, absDir string,
 	if len(resolvers) > 0 {
 		storageResolver = resolvers[0]
 	}
+	return presignedFileHandlerWithPolicy(tenantService, absDir, storageResolver, memberFilePolicy{})
+}
+
+func presignedFileHandlerWithPolicy(tenantService interfaces.TenantService, absDir string,
+	storageResolver interfaces.StorageBackendResolver, memberPolicy memberFilePolicy,
+) gin.HandlerFunc {
 	return func(c *gin.Context) {
 		ctx := c.Request.Context()
 		clientIP := c.ClientIP()
@@ -593,6 +743,11 @@ func presignedFileHandler(tenantService interfaces.TenantService, absDir string,
 			return
 		}
 
+		cacheControl, ok := memberPolicy.authorize(c, tenant, filePath, absDir, false)
+		if !ok {
+			return
+		}
+
 		backendID, provider := parseStorageTarget(filePath)
 		fileSvc, resolvedProvider, err := resolveFileService(ctx, tenant, backendID, provider, absDir, storageResolver)
 		if err != nil {
@@ -616,7 +771,7 @@ func presignedFileHandler(tenantService interfaces.TenantService, absDir string,
 		}
 
 		contentType, inline := secutils.SafeContentTypeByFilename(filePath)
-		streamStoredFile(c, reader, contentType, inline, "public, max-age=86400", "/files/presigned")
+		streamStoredFile(c, reader, contentType, inline, cacheControl, "/files/presigned")
 	}
 }
 
@@ -638,8 +793,10 @@ func servePresignedPreview(
 	cfg *config.Config,
 	storageResolver interfaces.StorageBackendResolver,
 	resourceCatalog interfaces.ResourceCatalog,
+	memberPolicies ...memberFilePolicy,
 ) {
 	absDir := localStorageAbsDir()
+	memberPolicy := firstMemberFilePolicy(memberPolicies)
 
 	// This route is registered on the engine root, NOT the /api/v1 group,
 	// so the APIKeyGate never runs for it. RequireRole short-circuits
@@ -672,6 +829,10 @@ func servePresignedPreview(
 					c.JSON(http.StatusForbidden, gin.H{"error": "forbidden: file path not accessible"})
 					return
 				}
+			}
+
+			if _, ok := memberPolicy.authorize(c, tenant, filePath, absDir, false); !ok {
+				return
 			}
 
 			backendID, provider := parseStorageTarget(filePath)

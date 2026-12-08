@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"math"
 	"os"
 	"slices"
 	"sort"
@@ -173,7 +174,7 @@ func (s *knowledgeService) processDocumentFromPassage(ctx context.Context,
 	// Update status to processing
 	knowledge.ParseStatus = "processing"
 	knowledge.UpdatedAt = time.Now()
-	if err := s.repo.UpdateKnowledge(ctx, knowledge); err != nil {
+	if err := s.updateKnowledgeUnlessSourceReplaced(ctx, knowledge); err != nil {
 		return fmt.Errorf("update passage processing status: %w", err)
 	}
 
@@ -699,7 +700,7 @@ func (s *knowledgeService) processChunks(ctx context.Context,
 		knowledge.ParseStatus = types.ParseStatusFailed
 		knowledge.ErrorMessage = err.Error()
 		knowledge.UpdatedAt = time.Now()
-		s.repo.UpdateKnowledge(ctx, knowledge)
+		_ = s.updateKnowledgeUnlessSourceReplaced(ctx, knowledge)
 		s.failStage(ctx, knowledge.ID, types.StageChunking,
 			werrors.ErrCodeChunkingFailed, "create chunks failed", err)
 		return nil
@@ -763,7 +764,7 @@ func (s *knowledgeService) processChunks(ctx context.Context,
 				knowledge.ParseStatus = types.ParseStatusFailed
 				knowledge.ErrorMessage = err.Error()
 				knowledge.UpdatedAt = time.Now()
-				s.repo.UpdateKnowledge(ctx, knowledge)
+				_ = s.updateKnowledgeUnlessSourceReplaced(ctx, knowledge)
 				s.deleteUnindexedChunks(ctx, knowledge)
 				return nil
 			}
@@ -772,7 +773,7 @@ func (s *knowledgeService) processChunks(ctx context.Context,
 				knowledge.ParseStatus = types.ParseStatusFailed
 				knowledge.ErrorMessage = "存储空间不足"
 				knowledge.UpdatedAt = time.Now()
-				s.repo.UpdateKnowledge(ctx, knowledge)
+				_ = s.updateKnowledgeUnlessSourceReplaced(ctx, knowledge)
 				s.deleteUnindexedChunks(ctx, knowledge)
 				return nil
 			}
@@ -814,7 +815,7 @@ func (s *knowledgeService) processChunks(ctx context.Context,
 				knowledge.ParseStatus = types.ParseStatusFailed
 				knowledge.ErrorMessage = err.Error()
 				knowledge.UpdatedAt = time.Now()
-				if updateErr := s.repo.UpdateKnowledge(ctx, knowledge); updateErr != nil {
+				if updateErr := s.updateKnowledgeUnlessSourceReplaced(ctx, knowledge); updateErr != nil {
 					logger.Errorf(ctx, "Update knowledge status failed after batch index error: %v", updateErr)
 				}
 			}
@@ -910,8 +911,20 @@ func (s *knowledgeService) processChunks(ctx context.Context,
 		now,
 	)
 
-	if err := s.updateKnowledgeUnlessSourceReplaced(ctx, knowledge); err != nil {
-		logger.GetLogger(ctx).WithField("error", err).Errorf("processChunks update knowledge failed")
+	fields := map[string]interface{}{
+		"parse_status": knowledge.ParseStatus, "summary_status": knowledge.SummaryStatus,
+		"error_message": knowledge.ErrorMessage, "enable_status": knowledge.EnableStatus,
+		"storage_size": knowledge.StorageSize, "processed_at": knowledge.ProcessedAt,
+	}
+	if duration := options.Metadata["duration"]; duration != "" && IsAudioType(knowledge.FileType) {
+		fields["metadata"] = map[string]string{"duration": duration}
+	}
+	applied, err := s.patchKnowledgeProcessing(ctx, knowledge, fields)
+	if err != nil {
+		return fmt.Errorf("persist indexed knowledge state: %w", err)
+	}
+	if !applied {
+		return nil
 	}
 
 	// Enqueue multimodal tasks for images (async, non-blocking)
@@ -3347,9 +3360,6 @@ func (s *knowledgeService) CancelKnowledgeParse(
 
 	switch existing.ParseStatus {
 	case types.ParseStatusCancelled:
-		// Idempotent — still attempt the dequeue in case earlier calls
-		// raced an enqueue, but skip the row update / span close path.
-		s.dequeueKnowledgeTasks(ctx, knowledgeID)
 		return existing, nil
 	case types.ParseStatusCompleted, types.ParseStatusFailed:
 		return nil, werrors.NewBadRequestError("解析已结束，无法取消")
@@ -3360,10 +3370,7 @@ func (s *knowledgeService) CancelKnowledgeParse(
 		// where graph-extract / summary / question subtasks are still
 		// running; cancel here stops the LLM cost they would burn.
 	default:
-		// Unknown status — let it through but log. Should never happen
-		// outside test fixtures or hand-edited rows.
-		logger.Warnf(ctx, "CancelKnowledgeParse: unexpected status %q for %s, proceeding",
-			existing.ParseStatus, knowledgeID)
+		return nil, werrors.NewConflictError("资料当前状态不支持取消解析")
 	}
 
 	// Flip the row to cancelled and zero the enrichment counter in one
@@ -3371,16 +3378,28 @@ func (s *knowledgeService) CancelKnowledgeParse(
 	// the row back to completed. Persisted partial data is left in
 	// place — the user can reuse it on the next reparse attempt.
 	now := time.Now()
-	if err := s.repo.UpdateKnowledgeColumns(ctx, existing.ID, map[string]interface{}{
+	attempt := s.tracker().LatestAttempt(ctx, knowledgeID)
+	cancelled, err := s.repo.CancelActiveKnowledgeParse(ctx, existing, map[string]interface{}{
 		"parse_status":           types.ParseStatusCancelled,
 		"error_message":          "用户已取消解析",
 		"pending_subtasks_count": 0,
 		// The summary task is dequeued (or will bail) with the rest.
 		"summary_status": summaryStatusClosedExpr(types.SummaryStatusNone),
 		"updated_at":     now,
-	}); err != nil {
+	})
+	if err != nil {
 		logger.Errorf(ctx, "CancelKnowledgeParse: failed to mark knowledge cancelled: %v", err)
 		return nil, err
+	}
+	if !cancelled {
+		latest, err := s.repo.GetKnowledgeByID(ctx, tenantID, knowledgeID)
+		if err != nil {
+			return nil, err
+		}
+		if latest != nil && latest.KnowledgeBaseID == existing.KnowledgeBaseID && latest.ParseStatus == types.ParseStatusCancelled {
+			return latest, nil
+		}
+		return nil, werrors.NewConflictError("资料状态已变更，请刷新处理进度")
 	}
 	existing.ParseStatus = types.ParseStatusCancelled
 	existing.ErrorMessage = "用户已取消解析"
@@ -3399,22 +3418,18 @@ func (s *knowledgeService) CancelKnowledgeParse(
 	// because workers exit via their abort-guard without ever calling
 	// FailSpan on their own subspan. Best-effort: nil tracker / missing
 	// attempt no-ops.
-	if attempt := s.tracker().LatestAttempt(ctx, knowledgeID); attempt > 0 {
+	if attempt > 0 {
 		s.tracker().AbortAttempt(ctx, knowledgeID, attempt,
 			"USER_CANCELLED", "用户已取消解析", "用户已取消解析")
 	}
 
-	// Best-effort dequeue. Failures here don't block the cancel — the
-	// downstream tasks will still self-abort at their entry guards.
-	s.dequeueKnowledgeTasks(ctx, knowledgeID)
-	// Wiki ingest lives in its own per-KB pending queue (task_pending_ops)
-	// rather than asynq, so dequeueKnowledgeTasks above can't see it.
-	// Mirror the deletion path's scrub so a cancelled knowledge doesn't
-	// get picked up by the next 30s batch and burn a wiki LLM call on a
-	// doc the user already abandoned. The in-flight worker would skip it
-	// at isWikiKnowledgeAborted anyway, but scrubbing avoids waking the
-	// batch in the first place.
-	s.scrubWikiPendingIngest(ctx, existing.KnowledgeBaseID, knowledgeID, "cancel")
+	// Workers still self-abort if best-effort queue cleanup cannot run.
+	// Wiki ingest has a separate per-KB queue, so scrub that entry too.
+	// A reparse that has already opened a new attempt owns both queues.
+	if s.tracker().LatestAttempt(ctx, knowledgeID) == attempt {
+		s.dequeueKnowledgeTasks(ctx, knowledgeID)
+		s.scrubWikiPendingIngest(ctx, existing.KnowledgeBaseID, knowledgeID, "cancel")
+	}
 	recordKBActivity(ctx, s.audit, tenantID, existing.KnowledgeBaseID, types.AuditActionKnowledgeParseCanceled,
 		"knowledge", existing.ID, types.AuditOutcomeCanceled,
 		map[string]any{"title": existing.Title, "type": existing.Type})
@@ -3734,7 +3749,7 @@ func (s *knowledgeService) settleKnowledgeBaseReadFailure(
 	knowledge.ParseStatus = types.ParseStatusFailed
 	knowledge.ErrorMessage = fmt.Sprintf("failed to get knowledge base: %v", readErr)
 	knowledge.UpdatedAt = time.Now()
-	if err := s.repo.UpdateKnowledge(ctx, knowledge); err != nil {
+	if err := s.updateKnowledgeUnlessSourceReplaced(ctx, knowledge); err != nil {
 		// Retry: acknowledging now would leave the terminal state unwritten.
 		return fmt.Errorf("mark knowledge %s failed: %w", knowledge.ID, err)
 	}
@@ -3817,7 +3832,7 @@ func (s *knowledgeService) ProcessManualUpdate(ctx context.Context, t *asynq.Tas
 	}
 	// Update status to processing
 	markKnowledgeProcessing(knowledge, time.Now())
-	if err := s.repo.UpdateKnowledge(ctx, knowledge); err != nil {
+	if err := s.updateKnowledgeUnlessSourceReplaced(ctx, knowledge); err != nil {
 		logger.Errorf(ctx, "ProcessManualUpdate: failed to update status to processing: %v", err)
 		return fmt.Errorf("mark knowledge %s processing: %w", knowledge.ID, err)
 	}
@@ -3843,7 +3858,7 @@ func (s *knowledgeService) ProcessManualUpdate(ctx context.Context, t *asynq.Tas
 			knowledge.ParseStatus = "failed"
 			knowledge.ErrorMessage = fmt.Sprintf("failed to cleanup old resources: %v", err)
 			knowledge.UpdatedAt = time.Now()
-			s.repo.UpdateKnowledge(ctx, knowledge)
+			_ = s.updateKnowledgeUnlessSourceReplaced(ctx, knowledge)
 			return nil
 		}
 	}
@@ -3980,6 +3995,18 @@ func (s *knowledgeService) ProcessDocument(ctx context.Context, t *asynq.Task) e
 		logger.Infof(ctx, "Document source replaced, skipping stale process task: %s", payload.KnowledgeID)
 		return nil
 	}
+	if payload.FileURL != "" && knowledge.Type == "file_url" {
+		if payload.FileURL != knowledge.Source {
+			return nil
+		}
+		// Retries use the captured original even if the remote URL has changed.
+		if knowledge.FilePath != "" {
+			payload.FileURL = ""
+			payload.FilePath = knowledge.FilePath
+			payload.FileName = knowledge.FileName
+			payload.FileType = knowledge.FileType
+		}
+	}
 	if s.isKnowledgeSourceReplaced(ctx, knowledge) {
 		logger.Infof(ctx, "Document source replaced, skipping stale process task: %s", payload.KnowledgeID)
 		return nil
@@ -4015,7 +4042,7 @@ func (s *knowledgeService) ProcessDocument(ctx context.Context, t *asynq.Task) e
 		knowledge.ParseStatus = "failed"
 		knowledge.ErrorMessage = ErrImageNotParse.Error()
 		knowledge.UpdatedAt = time.Now()
-		s.repo.UpdateKnowledge(ctx, knowledge)
+		_ = s.updateKnowledgeUnlessSourceReplaced(ctx, knowledge)
 		return nil
 	}
 
@@ -4026,7 +4053,7 @@ func (s *knowledgeService) ProcessDocument(ctx context.Context, t *asynq.Task) e
 		knowledge.ParseStatus = "failed"
 		knowledge.ErrorMessage = "上传音频文件需要设置ASR语音识别模型"
 		knowledge.UpdatedAt = time.Now()
-		s.repo.UpdateKnowledge(ctx, knowledge)
+		_ = s.updateKnowledgeUnlessSourceReplaced(ctx, knowledge)
 		return nil
 	}
 
@@ -4037,7 +4064,7 @@ func (s *knowledgeService) ProcessDocument(ctx context.Context, t *asynq.Task) e
 		knowledge.ParseStatus = "failed"
 		knowledge.ErrorMessage = "暂不支持视频文件"
 		knowledge.UpdatedAt = time.Now()
-		s.repo.UpdateKnowledge(ctx, knowledge)
+		_ = s.updateKnowledgeUnlessSourceReplaced(ctx, knowledge)
 		return nil
 	}
 
@@ -4052,7 +4079,7 @@ func (s *knowledgeService) ProcessDocument(ctx context.Context, t *asynq.Task) e
 			knowledge.ParseStatus = "failed"
 			knowledge.ErrorMessage = "File URL is not allowed for security reasons"
 			knowledge.UpdatedAt = time.Now()
-			s.repo.UpdateKnowledge(ctx, knowledge)
+			_ = s.updateKnowledgeUnlessSourceReplaced(ctx, knowledge)
 			return nil
 		}
 
@@ -4065,7 +4092,7 @@ func (s *knowledgeService) ProcessDocument(ctx context.Context, t *asynq.Task) e
 				knowledge.ParseStatus = "failed"
 				knowledge.ErrorMessage = err.Error()
 				knowledge.UpdatedAt = time.Now()
-				s.repo.UpdateKnowledge(ctx, knowledge)
+				_ = s.updateKnowledgeUnlessSourceReplaced(ctx, knowledge)
 			}
 			return fmt.Errorf("failed to download file from URL: %w", err)
 		}
@@ -4075,29 +4102,38 @@ func (s *knowledgeService) ProcessDocument(ctx context.Context, t *asynq.Task) e
 			knowledge.ParseStatus = "failed"
 			knowledge.ErrorMessage = fmt.Sprintf("unsupported file type: %s", resolvedFileType)
 			knowledge.UpdatedAt = time.Now()
-			s.repo.UpdateKnowledge(ctx, knowledge)
+			_ = s.updateKnowledgeUnlessSourceReplaced(ctx, knowledge)
 			return nil
 		}
 
-		if resolvedFileName != "" && knowledge.FileName == "" {
-			knowledge.FileName = resolvedFileName
+		header, err := bytesToFileHeader(contentBytes, resolvedFileName)
+		if err != nil {
+			return fmt.Errorf("prepare downloaded original: %w", err)
 		}
-		if resolvedFileType != "" && knowledge.FileType == "" {
-			knowledge.FileType = resolvedFileType
-			s.repo.UpdateKnowledge(ctx, knowledge)
-		}
-
 		fileSvc := s.resolveFileService(ctx, kb)
-		filePath, err := fileSvc.SaveBytes(ctx, contentBytes, payload.TenantID, resolvedFileName, true)
+		filePath, err := fileSvc.SaveFile(ctx, header, payload.TenantID, knowledge.ID)
 		if err != nil {
 			if isLastRetry {
 				knowledge.ParseStatus = "failed"
 				knowledge.ErrorMessage = err.Error()
 				knowledge.UpdatedAt = time.Now()
-				s.repo.UpdateKnowledge(ctx, knowledge)
+				_ = s.updateKnowledgeUnlessSourceReplaced(ctx, knowledge)
 			}
 			return fmt.Errorf("failed to save downloaded file: %w", err)
 		}
+		applied, err := s.patchKnowledgeProcessing(ctx, knowledge, map[string]interface{}{
+			"file_path": filePath, "file_name": resolvedFileName, "file_type": resolvedFileType, "file_size": header.Size,
+		})
+		if err != nil || !applied {
+			if deleteErr := fileSvc.DeleteFile(context.WithoutCancel(ctx), filePath); deleteErr != nil {
+				logger.Warnf(ctx, "Failed to release unbound downloaded original: %v", deleteErr)
+			}
+			if err != nil {
+				return fmt.Errorf("persist downloaded original: %w", err)
+			}
+			return nil
+		}
+		knowledge.FilePath, knowledge.FileName, knowledge.FileType, knowledge.FileSize = filePath, resolvedFileName, resolvedFileType, header.Size
 
 		payload.FilePath = filePath
 		payload.FileName = resolvedFileName
@@ -4118,15 +4154,19 @@ func (s *knowledgeService) ProcessDocument(ctx context.Context, t *asynq.Task) e
 		if convertResult == nil {
 			return nil
 		}
+		if knowledge.Type == "url" && payload.URL == knowledge.Source {
+			if err := s.saveKnowledgeWebpageSnapshot(ctx, knowledge, convertResult.MarkdownContent); err != nil {
+				logger.Warnf(ctx, "Failed to store webpage preview for %s: %v", knowledge.ID, err)
+			}
+		}
 		// Update knowledge title from extracted page title if not already set
 		if knowledge.Title == "" || knowledge.Title == payload.URL {
 			if extractedTitle := convertResult.Metadata["title"]; extractedTitle != "" {
-				knowledge.Title = extractedTitle
-				knowledge.UpdatedAt = time.Now()
-				if err := s.repo.UpdateKnowledge(ctx, knowledge); err != nil {
+				applied, err := s.patchKnowledgeProcessing(ctx, knowledge, map[string]interface{}{"title": extractedTitle})
+				if err != nil {
 					logger.Warnf(ctx, "Failed to update knowledge title from extracted page title: %v", err)
-				} else {
-					logger.Infof(ctx, "Updated knowledge title to extracted page title: %s", extractedTitle)
+				} else if applied {
+					knowledge.Title = extractedTitle
 				}
 			}
 		}
@@ -4161,61 +4201,6 @@ func (s *knowledgeService) ProcessDocument(ctx context.Context, t *asynq.Task) e
 		if convertResult == nil {
 			return nil
 		}
-	}
-
-	// Step 1.5: ASR transcription for audio files
-	if convertResult != nil && convertResult.IsAudio && len(convertResult.AudioData) > 0 {
-		if !eff.ASRConfig.IsASREnabled() {
-			logger.Error(ctx, "Audio file detected but ASR is not configured")
-			knowledge.ParseStatus = "failed"
-			knowledge.ErrorMessage = "ASR model is not configured for audio transcription"
-			knowledge.UpdatedAt = time.Now()
-			s.repo.UpdateKnowledge(ctx, knowledge)
-			return nil
-		}
-
-		logger.Infof(ctx, "[ASR] Starting audio transcription for knowledge %s, audio size=%d bytes",
-			knowledge.ID, len(convertResult.AudioData))
-
-		asrModel, err := s.modelService.GetASRModel(ctx, eff.ASRConfig.ModelID)
-		if err != nil {
-			logger.Errorf(ctx, "[ASR] Failed to get ASR model: %v", err)
-			knowledge.ParseStatus = "failed"
-			knowledge.ErrorMessage = fmt.Sprintf("failed to get ASR model: %v", err)
-			knowledge.UpdatedAt = time.Now()
-			s.repo.UpdateKnowledge(ctx, knowledge)
-			return nil
-		}
-
-		// The knowledge base's language hint; the vendor declares where it
-		// goes, or that it takes none.
-		asrCtx := asr.WithLanguage(ctx, eff.ASRConfig.Language)
-		transcriptionResult, err := asrModel.Transcribe(asrCtx, convertResult.AudioData, knowledge.FileName)
-		if err != nil {
-			logger.Errorf(ctx, "[ASR] Transcription failed: %v", err)
-			if isLastRetry {
-				knowledge.ParseStatus = "failed"
-				knowledge.ErrorMessage = fmt.Sprintf("audio transcription failed: %v", err)
-				knowledge.UpdatedAt = time.Now()
-				s.repo.UpdateKnowledge(ctx, knowledge)
-			}
-			return fmt.Errorf("audio transcription failed: %w", err)
-		}
-
-		transcribedText, timeBlocks := transcriptWithSegments(transcriptionResult)
-
-		if transcribedText == "" {
-			logger.Warn(ctx, "[ASR] Transcription returned empty text")
-			transcribedText = "[No speech detected in audio file]"
-			timeBlocks = nil
-		}
-
-		logger.Infof(ctx, "[ASR] Transcription completed, text length=%d", len(transcribedText))
-		// Replace the audio placeholder with the transcribed text
-		convertResult.MarkdownContent = transcribedText
-		convertResult.SourceBlocks = timeBlocks
-		convertResult.IsAudio = false
-		convertResult.AudioData = nil
 	}
 
 	// Normalize inline HTML tables from any parser engine (MinerU, builtin,
@@ -4446,7 +4431,7 @@ func (s *knowledgeService) convert(
 		knowledge.ParseStatus = "failed"
 		knowledge.ErrorMessage = "Parser endpoint is not allowed for security reasons"
 		knowledge.UpdatedAt = time.Now()
-		s.repo.UpdateKnowledge(ctx, knowledge)
+		_ = s.updateKnowledgeUnlessSourceReplaced(ctx, knowledge)
 		s.failStage(ctx, knowledge.ID, types.StageDocReader,
 			werrors.ErrCodeDocReaderParseFailed, knowledge.ErrorMessage, err)
 		return nil, nil
@@ -4458,7 +4443,7 @@ func (s *knowledgeService) convert(
 			knowledge.ParseStatus = "failed"
 			knowledge.ErrorMessage = "URL is not allowed for security reasons"
 			knowledge.UpdatedAt = time.Now()
-			s.repo.UpdateKnowledge(ctx, knowledge)
+			_ = s.updateKnowledgeUnlessSourceReplaced(ctx, knowledge)
 			s.failStage(ctx, knowledge.ID, types.StageDocReader,
 				werrors.ErrCodeDocReaderParseFailed, "URL rejected for security reasons", err)
 			return nil, nil
@@ -4480,7 +4465,7 @@ func (s *knowledgeService) convert(
 		knowledge.ParseStatus = "failed"
 		knowledge.ErrorMessage = "Document parsing service is not configured. Please use text/paragraph import or set DOCREADER_ADDR."
 		knowledge.UpdatedAt = time.Now()
-		s.repo.UpdateKnowledge(ctx, knowledge)
+		_ = s.updateKnowledgeUnlessSourceReplaced(ctx, knowledge)
 		s.failStage(ctx, knowledge.ID, types.StageDocReader,
 			werrors.ErrCodeDocReaderUnavailable, knowledge.ErrorMessage, nil)
 		return nil, nil
@@ -4552,15 +4537,107 @@ func (s *knowledgeService) convert(
 	if !isURL {
 		attachStructureBlocks(ctx, fileType, req.FileContent, result)
 	}
+	isAudio := result.IsAudio
+	if isAudio && len(result.AudioData) > 0 {
+		result, err = s.transcribeDocumentAudio(ctx, knowledge, fileType, eff.ASRConfig, result, isLastRetry)
+		if err != nil || result == nil {
+			return nil, err
+		}
+	}
 	docOutput := types.JSONMap{
 		"text_length":  len(result.MarkdownContent),
 		"images_found": len(result.ImageRefs),
-		"is_audio":     result.IsAudio,
+		"is_audio":     isAudio,
 	}
 	if pages := result.Metadata["pages"]; pages != "" {
 		docOutput["pages"] = pages
 	}
 	s.endStage(ctx, knowledge.ID, types.StageDocReader, docOutput)
+	return result, nil
+}
+
+// transcribeDocumentAudio keeps the document-reader stage open until the audio
+// has produced the text and source locations used by the chunker.
+func (s *knowledgeService) transcribeDocumentAudio(
+	ctx context.Context,
+	knowledge *types.Knowledge,
+	fileType string,
+	config types.ASRConfig,
+	result *types.ReadResult,
+	isLastRetry bool,
+) (*types.ReadResult, error) {
+	fail := func(err error, retryable bool) (*types.ReadResult, error) {
+		if isLastRetry || !retryable {
+			knowledge.ParseStatus = types.ParseStatusFailed
+			knowledge.ErrorMessage = err.Error()
+			knowledge.UpdatedAt = time.Now()
+			if writeErr := s.updateKnowledgeUnlessSourceReplaced(ctx, knowledge); writeErr != nil {
+				return nil, writeErr
+			}
+		}
+		s.failStageWithRetry(ctx, knowledge.ID, types.StageDocReader,
+			werrors.ErrCodeDocReaderParseFailed, err.Error(), err, retryable)
+		if retryable {
+			return nil, err
+		}
+		return nil, nil
+	}
+
+	if !config.IsASREnabled() {
+		return fail(errors.New("ASR model is not configured for audio transcription"), false)
+	}
+	model, err := s.modelService.GetASRModel(ctx, config.ModelID)
+	if err != nil {
+		return fail(fmt.Errorf("failed to get ASR model: %w", err), false)
+	}
+
+	logger.Infof(ctx, "[ASR] Starting audio transcription for knowledge %s, audio size=%d bytes",
+		knowledge.ID, len(result.AudioData))
+	asrCtx := asr.WithLanguage(ctx, config.Language)
+	var transcript *asr.TranscriptionResult
+	if normalizeFileExtension(fileType) == "webm" {
+		err = asr.ValidateWebMAudio(asrCtx, result.AudioData)
+	}
+	if err == nil {
+		transcript, err = model.Transcribe(asrCtx, result.AudioData, knowledge.FileName)
+	}
+
+	if ctx.Err() != nil {
+		return nil, ctx.Err()
+	}
+	if s.currentAttemptSuperseded(ctx, knowledge.ID) || s.isKnowledgeSourceReplaced(ctx, knowledge) {
+		return nil, nil
+	}
+	if aborted, status := s.isKnowledgeAborted(ctx, knowledge.TenantID, knowledge.ID); aborted {
+		return nil, abortRetryErr(ctx, knowledge.ID, status)
+	}
+	if err != nil {
+		logger.Errorf(ctx, "[ASR] Transcription failed: %v", err)
+		if errors.Is(err, asr.ErrAudioPreparation) {
+			return fail(err, false)
+		}
+		return fail(fmt.Errorf("audio transcription failed: %w", err), true)
+	}
+
+	text, blocks := transcriptWithSegments(transcript)
+	if text == "" {
+		logger.Warn(ctx, "[ASR] Transcription returned empty text")
+		text = "[No speech detected in audio file]"
+		blocks = nil
+	}
+	logger.Infof(ctx, "[ASR] Transcription completed, text length=%d", len(text))
+	result.MarkdownContent = text
+	result.SourceBlocks = blocks
+	if transcript != nil {
+		if milliseconds := transcript.Duration * 1000; milliseconds >= 1 && milliseconds < math.MaxInt64 {
+			if result.Metadata == nil {
+				result.Metadata = make(map[string]string)
+			}
+			result.Metadata["duration"] = strconv.FormatInt(int64(math.Round(milliseconds)), 10)
+		}
+	}
+	result.IsAudio = false
+	result.AudioData = nil
 	return result, nil
 }
 

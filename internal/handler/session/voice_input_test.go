@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
+	"fmt"
 	"mime/multipart"
 	"net/http"
 	"net/http/httptest"
@@ -19,6 +20,7 @@ import (
 type voiceInputASRStub struct {
 	gotBytes []byte
 	gotName  string
+	err      error
 }
 
 func (s *voiceInputASRStub) Transcribe(
@@ -26,6 +28,9 @@ func (s *voiceInputASRStub) Transcribe(
 ) (*asr.TranscriptionResult, error) {
 	s.gotBytes = audio
 	s.gotName = fileName
+	if s.err != nil {
+		return nil, s.err
+	}
 	return &asr.TranscriptionResult{Text: "  Hello. This is a test.  ", Duration: 1.5}, nil
 }
 func (s *voiceInputASRStub) GetModelName() string { return "qwen3-asr" }
@@ -137,6 +142,24 @@ func TestTranscribeVoiceInput_TranscribesWithAgentModel(t *testing.T) {
 	require.True(t, resp.Success)
 	require.Equal(t, "Hello. This is a test.", resp.Data.Text)
 	require.Equal(t, 1.5, resp.Data.Duration)
+}
+
+func TestTranscribeVoiceInput_ReportsAudioPreparationFailure(t *testing.T) {
+	c, _ := newVoiceInputRequest(t, map[string]string{"agent_id": "agent-1"}, "voice.m4a", []byte("invalid audio"))
+	const detail = "无法解码录音，请重新录制"
+	h := &Handler{
+		customAgentService: &resolveOwnAgentStub{agent: &types.CustomAgent{
+			ID: "agent-1", TenantID: 7,
+			Config: types.CustomAgentConfig{AudioUploadEnabled: true, ASRModelID: "asr-1"},
+		}},
+		modelService: &voiceInputModelServiceStub{asr: &voiceInputASRStub{err: fmt.Errorf("%w: %s", asr.ErrAudioPreparation, detail)}},
+	}
+
+	h.TranscribeVoiceInput(c)
+
+	require.Len(t, c.Errors, 1)
+	require.Contains(t, c.Errors[0].Error(), detail)
+	require.NotContains(t, c.Errors[0].Error(), asr.ErrAudioPreparation.Error())
 }
 
 func TestVoiceLanguageHint(t *testing.T) {

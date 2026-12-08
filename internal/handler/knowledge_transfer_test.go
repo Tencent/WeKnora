@@ -7,8 +7,10 @@ import (
 	"net/http/httptest"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/Tencent/WeKnora/internal/config"
+	"github.com/Tencent/WeKnora/internal/errors"
 	"github.com/Tencent/WeKnora/internal/middleware"
 	"github.com/Tencent/WeKnora/internal/types"
 	"github.com/Tencent/WeKnora/internal/types/interfaces"
@@ -16,17 +18,32 @@ import (
 	"github.com/stretchr/testify/require"
 )
 
-type transferHandlerKnowledge struct{ interfaces.KnowledgeService }
+type transferHandlerKnowledge struct {
+	interfaces.KnowledgeService
+	document *types.Knowledge
+	progress *types.KnowledgeMoveProgress
+}
 
 func (*transferHandlerKnowledge) SaveKBCloneProgress(context.Context, *types.KBCloneProgress) error {
 	return nil
 }
 
-func (*transferHandlerKnowledge) SaveKnowledgeMoveProgress(context.Context, *types.KnowledgeMoveProgress) error {
+func (s *transferHandlerKnowledge) SaveKnowledgeMoveProgress(_ context.Context, p *types.KnowledgeMoveProgress) error {
+	s.progress = p
 	return nil
 }
 
-func (*transferHandlerKnowledge) GetKnowledgeByID(_ context.Context, id string) (*types.Knowledge, error) {
+func (s *transferHandlerKnowledge) GetKnowledgeMoveProgress(_ context.Context, id string) (*types.KnowledgeMoveProgress, error) {
+	if s.progress == nil || s.progress.TaskID != id {
+		return nil, errors.NewNotFoundError("move task not found")
+	}
+	return s.progress, nil
+}
+
+func (s *transferHandlerKnowledge) GetKnowledgeByID(_ context.Context, id string) (*types.Knowledge, error) {
+	if s.document != nil {
+		return s.document, nil
+	}
 	return &types.Knowledge{
 		ID:              id,
 		TenantID:        7,
@@ -173,4 +190,33 @@ func TestMoveAdmissionDeduplicatesIDsAndRequiresBothKBs(t *testing.T) {
 		require.NoError(t, json.Unmarshal(q.task.Payload(), &payload))
 		require.Equal(t, []string{"doc"}, payload.KnowledgeIDs)
 	}
+}
+
+func TestMoveReceiptSurvivesACompletedMoveAndRejectsStaleVersions(t *testing.T) {
+	version := time.Date(2026, 12, 2, 0, 0, 0, 0, time.UTC)
+	k := &transferHandlerKnowledge{document: &types.Knowledge{
+		ID: "doc", TenantID: 7, KnowledgeBaseID: "source", UpdatedAt: version, ParseStatus: types.ParseStatusCompleted,
+	}}
+	q := &documentDeleteEnqueuer{}
+	h := &KnowledgeHandler{cfg: transferHandlerConfig(), kbService: transferHandlerKB(), kgService: k, asynqClient: q}
+	r := transferHandlerRouter(nil)
+	r.POST("/transfer", h.MoveKnowledge)
+	body := `{"source_kb_id":"source","target_kb_id":"target","knowledge_ids":["doc"],"mode":"reuse_vectors",` +
+		`"request_id":"1796168167000-movefirst","source_version":"2026-12-02T00:00:00Z"}`
+	first := transferRequest(r, body)
+	require.Equal(t, http.StatusOK, first.Code, first.Body.String())
+	require.NotNil(t, q.task)
+
+	k.document.KnowledgeBaseID = "target"
+	k.document.UpdatedAt = version.Add(time.Second)
+	k.progress.Status = types.KBCloneStatusCompleted
+	q.task = nil
+	replay := transferRequest(r, body)
+	require.Equal(t, http.StatusOK, replay.Code, replay.Body.String())
+	require.JSONEq(t, first.Body.String(), replay.Body.String())
+	require.Nil(t, q.task)
+
+	stale := transferRequest(r, strings.Replace(body, "movefirst", "othertask", 1))
+	require.Equal(t, http.StatusConflict, stale.Code, stale.Body.String())
+	require.Nil(t, q.task)
 }

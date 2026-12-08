@@ -24,6 +24,7 @@ type GetAuthConfigResponse struct {
 	Success                bool   `json:"success" example:"true"`
 	RegistrationMode       string `json:"registration_mode"`
 	ComplexPasswordEnabled bool   `json:"complex_password_enabled"`
+	WechatMiniEnabled      bool   `json:"wechat_mini_enabled"`
 }
 
 // ValidateTokenResponse is the JSON body written by this handler.

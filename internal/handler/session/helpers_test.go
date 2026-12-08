@@ -153,7 +153,7 @@ func TestQueryEventMarksApprovalResumeGeneration(t *testing.T) {
 		recorder := &completionEventRecorder{}
 		h := &Handler{streamManager: recorder}
 		h.writeAgentQueryEvent(
-			context.Background(), "session", "user", time.Time{}, &types.Message{ID: "answer"}, resume,
+			context.Background(), "session", "user", time.Time{}, &types.Message{ID: "answer"}, resume, nil,
 		)
 		require.Len(t, recorder.events, 1)
 		data := recorder.events[0].Data

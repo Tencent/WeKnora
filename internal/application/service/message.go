@@ -9,6 +9,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/Tencent/WeKnora/internal/application/access"
 	"github.com/Tencent/WeKnora/internal/logger"
 	"github.com/Tencent/WeKnora/internal/types"
 	"github.com/Tencent/WeKnora/internal/types/interfaces"
@@ -106,6 +107,34 @@ func (s *messageService) CreateMessage(ctx context.Context, message *types.Messa
 	return createdMessage, nil
 }
 
+func (s *messageService) FindSteerUserMessage(ctx context.Context, sessionID, steerID string) (*types.Message, error) {
+	tenantID := types.MustTenantIDFromContext(ctx)
+	if _, err := loadSessionForRead(ctx, s.sessionRepo, tenantID, sessionUserIDForLookup(ctx), sessionID); err != nil {
+		return nil, err
+	}
+	return s.messageRepo.FindSteerUserMessage(ctx, sessionID, steerID)
+}
+
+func (s *messageService) CreateClientTurn(ctx context.Context, user, assistant *types.Message) error {
+	tenantID := types.MustTenantIDFromContext(ctx)
+	if _, err := s.sessionRepo.Get(ctx, tenantID, sessionUserIDForLookup(ctx), user.SessionID); err != nil {
+		return err
+	}
+	return s.messageRepo.CreateClientTurn(ctx, user, assistant)
+}
+
+func (s *messageService) FindClientTurn(ctx context.Context, sessionID, requestID string) (string, error) {
+	return s.messageRepo.FindClientTurn(ctx, sessionID, requestID)
+}
+
+func (s *messageService) RenewClientTurn(ctx context.Context, sessionID, messageID string, now, deadline time.Time) (bool, error) {
+	return s.messageRepo.RenewClientTurn(ctx, sessionID, messageID, now, deadline)
+}
+
+func (s *messageService) ExpireClientTurn(ctx context.Context, sessionID, messageID string, now time.Time) (bool, error) {
+	return s.messageRepo.ExpireClientTurn(ctx, sessionID, messageID, now)
+}
+
 // GetMessage retrieves a specific message by its ID within a session
 func (s *messageService) GetMessage(ctx context.Context, sessionID string, messageID string) (*types.Message, error) {
 	logger.Info(ctx, "Start getting message")
@@ -160,7 +189,7 @@ func (s *messageService) GetMessagesBySession(ctx context.Context,
 	}
 
 	logger.Infof(ctx, "Retrieved %d messages successfully", len(messages))
-	return s.clarifyReadArtifactVersions(ctx, sessionID, messages), nil
+	return s.projectHistoryMessages(ctx, sessionID, messages), nil
 }
 
 // GetRecentMessagesBySession retrieves the most recent messages from a session
@@ -193,7 +222,7 @@ func (s *messageService) GetRecentMessagesBySession(ctx context.Context,
 	}
 
 	logger.Infof(ctx, "Retrieved %d recent messages successfully", len(messages))
-	return s.clarifyReadArtifactVersions(ctx, sessionID, messages), nil
+	return s.projectHistoryMessages(ctx, sessionID, messages), nil
 }
 
 // GetRecentUserMessages returns a session's latest user messages, oldest first.
@@ -241,7 +270,50 @@ func (s *messageService) GetMessagesBySessionBeforeTime(ctx context.Context,
 	}
 
 	logger.Infof(ctx, "Retrieved %d messages before time successfully", len(messages))
-	return s.clarifyReadArtifactVersions(ctx, sessionID, messages), nil
+	return s.projectHistoryMessages(ctx, sessionID, messages), nil
+}
+
+func (s *messageService) projectHistoryMessages(ctx context.Context, sessionID string, messages []*types.Message) []*types.Message {
+	messages = s.clarifyReadArtifactVersions(ctx, sessionID, messages)
+	allowed := s.MemberHistoryReferenceCheck(ctx)
+	for i, msg := range messages {
+		refs := types.AgentHistoryReferences(msg)
+		if len(refs) == 0 {
+			continue
+		}
+		restricted := access.HasRestrictedMemberReferences(refs, allowed)
+		if !restricted && len(msg.KnowledgeReferences) == len(refs) {
+			continue
+		}
+		copy := *msg
+		if !restricted {
+			copy.KnowledgeReferences = refs
+			messages[i] = &copy
+			continue
+		}
+		copy.KnowledgeReferences = make(types.References, 0, len(refs))
+		for _, ref := range refs {
+			if allowed(ref) {
+				copy.KnowledgeReferences = append(copy.KnowledgeReferences, ref)
+			} else if ref != nil {
+				copy.KnowledgeReferences = append(copy.KnowledgeReferences, &types.SearchResult{
+					ID: ref.ID, KnowledgeID: ref.KnowledgeID, Unavailable: true,
+				})
+			}
+		}
+		copy.AgentSteps = nil
+		copy.HistoryRestricted = true
+		messages[i] = &copy
+	}
+	return messages
+}
+
+func (s *messageService) MemberHistoryReferenceCheck(ctx context.Context) func(*types.SearchResult) bool {
+	var documentLookup func(context.Context, string) (*types.Knowledge, error)
+	if s.knowService != nil {
+		documentLookup = s.knowService.GetKnowledgeByIDOnly
+	}
+	return access.MemberReferenceCheck(ctx, nil, documentLookup)
 }
 
 // UpdateMessage updates an existing message's content or metadata

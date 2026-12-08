@@ -18,8 +18,8 @@ type Segment struct {
 type TranscriptionResult struct {
 	Text     string    `json:"text"`
 	Segments []Segment `json:"segments,omitempty"`
-	// Duration is the audio length in seconds when the vendor reports it,
-	// which several do without segments; 0 when unknown.
+	// Duration is the audio length in seconds, reported by the vendor or
+	// measured while converting the recording; 0 when unknown.
 	Duration float64 `json:"duration,omitempty"`
 }
 

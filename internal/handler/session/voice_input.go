@@ -125,6 +125,11 @@ func (h *Handler) TranscribeVoiceInput(c *gin.Context) {
 	result, err := asrModel.Transcribe(runCtx, data, fileHeader.Filename)
 	if err != nil {
 		logger.Errorf(ctx, "voice input: transcription failed: %v", err)
+		if errors.Is(err, asr.ErrAudioPreparation) {
+			detail := strings.TrimPrefix(err.Error(), asr.ErrAudioPreparation.Error()+": ")
+			_ = c.Error(apperrors.NewBadRequestError(detail))
+			return
+		}
 		_ = c.Error(apperrors.NewServiceUnavailableError("transcription failed").WithDetails(err.Error()))
 		return
 	}

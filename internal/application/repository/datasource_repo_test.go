@@ -51,6 +51,53 @@ func TestDataSourceRepositoryUpdateSyncStateClearsErrorMessage(t *testing.T) {
 	require.NotNil(t, stored.LastSyncAt)
 }
 
+func TestDataSourceRepositoryConnectionProbePreservesLatestSettings(t *testing.T) {
+	db := setupDataSourceRepoTestDB(t)
+	repo := NewDataSourceRepository(db)
+	ctx := t.Context()
+	snapshot := &types.DataSource{
+		ID:              "ds-probe",
+		TenantID:        1,
+		KnowledgeBaseID: "kb-1",
+		Name:            "Feishu",
+		Type:            types.ConnectorTypeFeishu,
+		Status:          types.DataSourceStatusActive,
+		Config:          types.JSON(`{"type":"feishu","resource_ids":["old"]}`),
+	}
+	require.NoError(t, repo.Create(ctx, snapshot))
+	reload := func() *types.DataSource {
+		stored, err := repo.FindByID(ctx, snapshot.ID)
+		require.NoError(t, err)
+		return stored
+	}
+	require.NoError(t, repo.UpdateConnectionState(ctx, snapshot, "connection refused"))
+	assert.Equal(t, types.DataSourceStatusError, reload().Status)
+	require.NoError(t, repo.UpdateConnectionState(ctx, snapshot, ""))
+	assert.Equal(t, types.DataSourceStatusActive, reload().Status)
+
+	changes := map[string]any{
+		"status":        types.DataSourceStatusPaused,
+		"sync_schedule": "0 15 * * * *",
+	}
+	require.NoError(t, db.Model(&types.DataSource{}).Where("id = ?", snapshot.ID).Updates(changes).Error)
+	require.NoError(t, repo.UpdateConnectionState(ctx, snapshot, "connection refused"))
+	stored := reload()
+	assert.Equal(t, types.DataSourceStatusPaused, stored.Status)
+	assert.Equal(t, "0 15 * * * *", stored.SyncSchedule)
+	assert.Equal(t, "connection refused", stored.ErrorMessage)
+	require.NoError(t, repo.UpdateConnectionState(ctx, snapshot, ""))
+	stored = reload()
+	assert.Equal(t, types.DataSourceStatusPaused, stored.Status)
+	assert.Empty(t, stored.ErrorMessage)
+
+	newConfig := types.JSON(`{"type":"feishu","resource_ids":["new"]}`)
+	require.NoError(t, db.Model(&types.DataSource{}).Where("id = ?", snapshot.ID).Update("config", newConfig).Error)
+	require.ErrorIs(t, repo.UpdateConnectionState(ctx, snapshot, "stale probe"), types.ErrDataSourceSettingsConflict)
+	stored = reload()
+	assert.JSONEq(t, string(newConfig), string(stored.Config))
+	assert.Empty(t, stored.ErrorMessage)
+}
+
 func TestDataSourceRepositoryUpdatePersistsDisabledSyncDeletions(t *testing.T) {
 	db := setupDataSourceRepoTestDB(t)
 	repo := NewDataSourceRepository(db)

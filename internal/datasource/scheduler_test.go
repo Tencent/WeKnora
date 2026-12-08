@@ -57,6 +57,10 @@ func (r *fakeDataSourceRepo) UpdateSyncState(ctx context.Context, ds *types.Data
 	return r.Update(ctx, ds)
 }
 
+func (r *fakeDataSourceRepo) UpdateConnectionState(context.Context, *types.DataSource, string) error {
+	return nil
+}
+
 func (r *fakeDataSourceRepo) Delete(_ context.Context, id string) error {
 	r.mu.Lock()
 	defer r.mu.Unlock()
@@ -466,4 +470,8 @@ func TestScheduler_TriggerSync_NotFound(t *testing.T) {
 
 func (*fakeDataSourceRepo) PatchSyncSettings(context.Context, *types.DataSource, types.JSON, []string) error {
 	panic("unexpected PatchSyncSettings call")
+}
+
+func (*fakeDataSourceRepo) PatchCredentials(context.Context, *types.DataSource, string, string) error {
+	panic("unexpected PatchCredentials call")
 }

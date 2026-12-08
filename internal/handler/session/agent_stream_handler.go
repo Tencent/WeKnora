@@ -786,6 +786,13 @@ func (h *AgentStreamHandler) handleError(ctx context.Context, evt event.Event) e
 	if !ok {
 		return nil
 	}
+	if data.Stage == "agent_execution" && h.ctx.Err() == nil {
+		h.mu.Lock()
+		if h.assistantMessage != nil && h.assistantMessage.RunState == "" {
+			h.assistantMessage.RunState = types.MessageRunStateFailed
+		}
+		h.mu.Unlock()
+	}
 
 	// Build error metadata
 	metadata := map[string]interface{}{
@@ -885,7 +892,9 @@ func (h *AgentStreamHandler) handleComplete(ctx context.Context, evt event.Event
 		if suspended != nil {
 			h.assistantMessage.RunState = types.MessageRunStateAwaitingInput
 		} else {
-			h.assistantMessage.RunState = ""
+			if h.assistantMessage.RunState == types.MessageRunStateAwaitingInput {
+				h.assistantMessage.RunState = ""
+			}
 			h.assistantMessage.IsCompleted = true
 		}
 		h.assistantMessage.AgentDurationMs = data.TotalDurationMs
@@ -1134,6 +1143,18 @@ func (h *AgentStreamHandler) publishCompletion(ctx context.Context) error {
 	}
 	h.completionEvent = nil
 	return nil
+}
+
+// Keep answer chunks when a run ends before AgentComplete can commit them.
+func (h *AgentStreamHandler) keepStreamedAnswer() {
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	if h.finalAnswer != "" && (h.completionEvent == nil || h.assistantMessage.Content == "") {
+		h.assistantMessage.Content += h.finalAnswer
+		if h.completionEvent != nil {
+			h.completionEvent.Data["final_content"] = h.assistantMessage.Content
+		}
+	}
 }
 
 // Suspension reports the prompt the run ended waiting on, or nil when the

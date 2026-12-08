@@ -14,7 +14,7 @@ import (
 // recordingDSRepo captures UpdateSyncState calls so checkpoint persistence can
 // be asserted without a database.
 type recordingDSRepo struct {
-	kbDeleteDSRepo
+	*kbDeleteDSRepo
 	updated []*types.DataSource
 }
 
@@ -79,7 +79,9 @@ func TestStreamHandler_EmitClassifiesDeletedAndFailed(t *testing.T) {
 	result := &types.SyncResult{}
 	knowledgeRepo := &deletionLookupKnowledgeRepo{knowledge: &types.Knowledge{ID: "knowledge-gone"}}
 	knowledgeSvc := &sweepFakeKS{repo: knowledgeRepo}
-	h := newStreamHandler(&DataSourceService{knowledgeService: knowledgeSvc}, ds, result, &types.SyncLog{})
+	h := newStreamHandler(&DataSourceService{
+		dsRepo: newKBDeleteDSRepo(ds.KnowledgeBaseID, ds), knowledgeService: knowledgeSvc,
+	}, ds, result, &types.SyncLog{})
 
 	require.NoError(t, h.Emit(context.Background(), types.FetchedItem{ExternalID: "gone", IsDeleted: true}))
 	require.NoError(t, h.Emit(context.Background(), types.FetchedItem{
@@ -108,9 +110,9 @@ func TestStreamHandler_EmitAbortsOnCanceledContext(t *testing.T) {
 // Checkpoint persists the connector cursor onto the data source so a crash
 // after it keeps the progress made so far.
 func TestStreamHandler_CheckpointPersistsCursor(t *testing.T) {
-	dsRepo := &recordingDSRepo{}
+	ds := &types.DataSource{ID: "ds-1", KnowledgeBaseID: "kb-1"}
+	dsRepo := &recordingDSRepo{kbDeleteDSRepo: newKBDeleteDSRepo(ds.KnowledgeBaseID, ds)}
 	svc := &DataSourceService{dsRepo: dsRepo, syncLogRepo: &processSyncSyncLogRepo{logs: map[string]*types.SyncLog{}}}
-	ds := &types.DataSource{ID: "ds-1"}
 	result := &types.SyncResult{Created: 3}
 	syncLog := &types.SyncLog{ID: "log-1"}
 	h := newStreamHandler(svc, ds, result, syncLog)

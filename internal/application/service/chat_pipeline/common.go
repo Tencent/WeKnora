@@ -164,7 +164,7 @@ func loadAndProcessHistory(
 			if len(message.Attachments) > 0 {
 				h.Query += message.Attachments.BuildPrompt()
 			}
-		} else {
+		} else if !message.HistoryRestricted {
 			h.Answer = regThinkTags.ReplaceAllString(message.Content, "")
 			h.KnowledgeReferences = message.KnowledgeReferences
 		}

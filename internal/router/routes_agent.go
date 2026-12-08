@@ -8,6 +8,7 @@ import (
 	"github.com/gin-gonic/gin"
 	"github.com/redis/go-redis/v9"
 
+	"github.com/Tencent/WeKnora/internal/application/access"
 	"github.com/Tencent/WeKnora/internal/embedpolicy"
 	"github.com/Tencent/WeKnora/internal/handler"
 	"github.com/Tencent/WeKnora/internal/middleware"
@@ -241,6 +242,21 @@ func RegisterEmbedPublicRoutes(
 	storageResolver interfaces.StorageBackendResolver,
 	resourceCatalogs ...interfaces.ResourceCatalog,
 ) {
+	registerEmbedPublicRoutes(r, embedHandler, embedService, tenantService, redisClient, fileService, storageResolver,
+		firstResourceCatalog(resourceCatalogs), memberFilePolicy{})
+}
+
+func registerEmbedPublicRoutes(
+	r *gin.Engine,
+	embedHandler *handler.EmbedChannelHandler,
+	embedService interfaces.EmbedChannelService,
+	tenantService interfaces.TenantService,
+	redisClient *redis.Client,
+	fileService interfaces.FileService,
+	storageResolver interfaces.StorageBackendResolver,
+	resourceCatalog interfaces.ResourceCatalog,
+	memberPolicy memberFilePolicy,
+) {
 	if embedHandler == nil || embedService == nil {
 		return
 	}
@@ -248,6 +264,13 @@ func RegisterEmbedPublicRoutes(
 	// No token is required: framing policy must be available before JS bootstrap.
 	r.GET("/api/v1/embed-frame-policy", embedFramePolicyHandler(embedService))
 	embed := r.Group("/api/v1/embed/:channel_id", middleware.EmbedAuth(embedService, tenantService, redisClient))
+	if memberPolicy.lookup != nil {
+		embed.Use(func(c *gin.Context) {
+			ctx := access.WithKBMemberPolicyLookup(c.Request.Context(), memberPolicy.lookup)
+			c.Request = c.Request.WithContext(ctx)
+			c.Next()
+		})
+	}
 	{
 		embed.POST("/exchange", embedHandler.ExchangeEmbedSession)
 		embed.GET("/config", embedHandler.GetEmbedConfig)
@@ -271,7 +294,7 @@ func RegisterEmbedPublicRoutes(
 		// Serve images embedded in bot replies (e.g. chart exports). EmbedAuth
 		// injects the channel's tenant, and the handler enforces that the
 		// requested path belongs to that tenant.
-		embed.GET("/files", newFileServeHandler(fileService, storageResolver, resourceCatalogs...))
+		embed.GET("/files", newFileServeHandler(fileService, storageResolver, resourceCatalog, memberPolicy, false))
 	}
 }
 

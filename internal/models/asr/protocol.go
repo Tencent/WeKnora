@@ -130,20 +130,37 @@ func (a *protocolASR) Transcribe(ctx context.Context, audio []byte, fileName str
 	if len(audio) == 0 {
 		return nil, fmt.Errorf("audio bytes are empty")
 	}
-	if limit := a.settings.MaxFileBytes; limit > 0 && len(audio) > limit {
-		return nil, fmt.Errorf("%s transcription: the audio is %.1f MB; %s accepts at most %d MB per file",
-			a.modelName, float64(len(audio))/(1<<20), a.vendor, limit>>20)
-	}
 	// The server identifies the format from the extension.
 	if fileName == "" {
 		fileName = "audio.mp3"
 	}
+	var decodedDuration float64
 	if formats := a.settings.Formats; len(formats) > 0 {
-		ext := strings.TrimPrefix(strings.ToLower(filepath.Ext(fileName)), ".")
+		extension := filepath.Ext(fileName)
+		ext := strings.TrimPrefix(strings.ToLower(extension), ".")
 		if !slices.Contains(formats, ext) {
-			return nil, fmt.Errorf("%s transcription: %s accepts %s audio, not %q",
-				a.modelName, a.vendor, strings.Join(formats, "/"), fileName)
+			if !slices.Contains(formats, "wav") || audioDemuxer(ext) == "" {
+				return nil, fmt.Errorf("%s transcription: %s accepts %s audio, not %q",
+					a.modelName, a.vendor, strings.Join(formats, "/"), fileName)
+			}
+			maxWAVBytes := maxDecodedWAVSize
+			if limit := a.settings.MaxFileBytes; limit > 0 {
+				maxWAVBytes = min(maxWAVBytes, limit)
+			}
+			if limit := a.settings.MaxEncodedBytes; limit > 0 {
+				maxWAVBytes = min(maxWAVBytes, (limit-len(wavDataURIPrefix))/4*3)
+			}
+			var err error
+			audio, decodedDuration, err = transcodeWAV(ctx, audio, ext, maxWAVBytes)
+			if err != nil {
+				return nil, err
+			}
+			fileName = strings.TrimSuffix(fileName, extension) + ".wav"
 		}
+	}
+	if limit := a.settings.MaxFileBytes; limit > 0 && len(audio) > limit {
+		return nil, fmt.Errorf("%s transcription: the audio is %.1f MB; %s accepts at most %d MB per file",
+			a.modelName, float64(len(audio))/(1<<20), a.vendor, limit>>20)
 	}
 	logger.Infof(ctx, "[ASR] transcribing model=%s endpoint=%s size=%d file=%s",
 		a.modelName, a.endpoint, len(audio), fileName)
@@ -155,6 +172,9 @@ func (a *protocolASR) Transcribe(ctx context.Context, audio []byte, fileName str
 		return nil, fmt.Errorf("ASR transcription request failed: %w", err)
 	}
 	result := &TranscriptionResult{Text: out.Text, Duration: out.Duration}
+	if result.Duration == 0 {
+		result.Duration = decodedDuration
+	}
 	for _, s := range out.Segments {
 		result.Segments = append(result.Segments, Segment{Start: s.Start, End: s.End, Text: s.Text})
 	}

@@ -226,6 +226,7 @@ func (KnowledgeBaseShare) TableName() string {
 // SharedKnowledgeBaseInfo represents a shared knowledge base with additional sharing info
 type SharedKnowledgeBaseInfo struct {
 	KnowledgeBase  *KnowledgeBase `json:"knowledge_base"`
+	MemberScoped   bool           `json:"-"`
 	ShareID        string         `json:"share_id"`
 	OrganizationID string         `json:"organization_id"`
 	OrgName        string         `json:"org_name"`

@@ -39,6 +39,10 @@ func (f *fakeWikiPageTitlesService) GetPageBySlug(_ context.Context, kbID, slug 
 	return f.page, f.getErr
 }
 
+func (f *fakeWikiPageTitlesService) SourceChunksByDocument(context.Context, *types.WikiPage) (map[string]string, error) {
+	return nil, nil
+}
+
 func (f *fakeWikiPageTitlesService) ListBySlugs(
 	_ context.Context, kbID string, slugs []string,
 ) (map[string]*types.WikiPageLite, error) {

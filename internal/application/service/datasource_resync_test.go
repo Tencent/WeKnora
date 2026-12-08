@@ -67,7 +67,7 @@ func (c *resyncStreamConnector) FetchStream(
 	return &types.SyncCursor{ConnectorCursor: map[string]interface{}{"space_node_times": map[string]interface{}{}}}, nil
 }
 
-// resyncDSRepo captures Config-writing Update calls (marker clear).
+// resyncDSRepo captures config patches that clear the marker.
 type resyncDSRepo struct {
 	kbDeleteDSRepo
 	updates    int
@@ -75,7 +75,15 @@ type resyncDSRepo struct {
 	syncStates int
 }
 
-func (r *resyncDSRepo) Update(_ context.Context, ds *types.DataSource) error {
+func (r *resyncDSRepo) PatchSyncSettings(ctx context.Context, ds *types.DataSource, expected types.JSON, _ []string) error {
+	stored, err := r.FindByID(ctx, ds.ID)
+	if err != nil {
+		return err
+	}
+	if string(stored.Config) != string(expected) {
+		return types.ErrDataSourceSettingsConflict
+	}
+	stored.Config = ds.Config
 	r.updates++
 	r.configs = append(r.configs, ds.Config)
 	return nil
@@ -83,6 +91,10 @@ func (r *resyncDSRepo) Update(_ context.Context, ds *types.DataSource) error {
 
 func (r *resyncDSRepo) UpdateSyncState(_ context.Context, _ *types.DataSource) error {
 	r.syncStates++
+	return nil
+}
+
+func (r *resyncDSRepo) UpdateConnectionState(context.Context, *types.DataSource, string) error {
 	return nil
 }
 

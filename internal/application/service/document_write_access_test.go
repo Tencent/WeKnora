@@ -53,6 +53,14 @@ func (r *documentKnowledgeSpy) UpdateKnowledge(ctx context.Context, k *types.Kno
 	return r.KnowledgeRepository.UpdateKnowledge(ctx, k)
 }
 
+func (r *documentKnowledgeSpy) PatchKnowledgeIfCurrent(ctx context.Context, before *types.Knowledge, fields map[string]interface{}) (bool, error) {
+	applied, err := r.KnowledgeRepository.PatchKnowledgeIfCurrent(ctx, before, fields)
+	if applied {
+		r.writes++
+	}
+	return applied, err
+}
+
 func (r *documentKnowledgeSpy) SetKnowledgeTags(ctx context.Context, id string, tags []string) error {
 	r.writes++
 	return r.KnowledgeRepository.SetKnowledgeTags(ctx, id, tags)

@@ -92,6 +92,10 @@ func TestIMResourceAccessRechecksSharingWithCachedStorage(t *testing.T) {
 	agent := &types.CustomAgent{Config: types.CustomAgentConfig{
 		KBSelectionMode: "selected", KnowledgeBases: []string{"shared-kb"},
 	}}
+	role, shared, err := f.shares.CheckTenantKBPermission(f.context(), "shared-kb", f.tenant.ID, types.TenantRoleViewer)
+	require.NoError(t, err)
+	require.True(t, shared)
+	require.Equal(t, types.OrgRoleViewer, role)
 	resolver := s.newOutboundFileServiceResolver(f.tenant, agent, nil)
 	content := "![shared](" + f.refs[2] + ")"
 	first := cleanIMContent(f.context(), content, resolver)
@@ -99,4 +103,24 @@ func TestIMResourceAccessRechecksSharingWithCachedStorage(t *testing.T) {
 	require.NoError(t, f.db.Where("id = ?", "share").Delete(&types.KnowledgeBaseShare{}).Error)
 	require.Equal(t, content, cleanIMContent(f.context(), content, resolver),
 		"a cached storage client must not bypass a revoked share on the next stream update")
+}
+
+func TestIMResourceAccessRejectsMemberLibraryBeforeTenantShortcut(t *testing.T) {
+	f := newIMResourceStorageFixture(t)
+	s, _, _, _ := newFullOutputHarness("")
+	f.wire(s)
+	require.NoError(t, f.db.Create(&types.KnowledgeBase{ID: "member-kb", TenantID: 7, Name: "Member"}).Error)
+	update := f.db.Table("knowledge_bases").Where("id = ?", "member-kb").UpdateColumn("member_sharing_enabled", true)
+	require.NoError(t, update.Error)
+	require.EqualValues(t, 1, update.RowsAffected)
+	require.NoError(t, f.db.Create(&types.Knowledge{ID: "member-doc", TenantID: 7, KnowledgeBaseID: "member-kb"}).Error)
+	require.NoError(t, f.catalog.Bind(f.context(), f.refs[0], types.ResourceOwnerKnowledge, "member-doc", types.ResourceRelationExtractedImage))
+	physical, err := f.catalog.Resolve(f.context(), f.refs[0])
+	require.NoError(t, err)
+	_, bare, scoped := types.ParseStorageBackendPath(physical.PhysicalPath)
+	require.True(t, scoped)
+	for _, reference := range []string{f.refs[0], physical.PhysicalPath, bare} {
+		require.Error(t, s.authorizeOutboundResource(f.context(), f.tenant, nil, nil, reference))
+	}
+	require.NoError(t, s.authorizeOutboundResource(f.context(), f.tenant, nil, nil, f.refs[1]))
 }

@@ -459,6 +459,27 @@ func TestTaskPendingOps_EnqueueIfKnowledgeBaseActive(t *testing.T) {
 	require.NoError(t, db.Find(&rows).Error)
 	require.Len(t, rows, 1)
 	assert.Equal(t, "active", rows[0].DedupKey)
+
+	backfill := repo.(interfaces.TaskPendingOpsWikiBackfiller)
+	newBackfill := func(kb, doc string) *types.TaskPendingOp {
+		return makePendingOp(types.TypeWikiIngest, types.TaskScopeKnowledgeBase, kb, "ingest", doc, nil)
+	}
+	ops := []*types.TaskPendingOp{newBackfill("kb-active", "active"), newBackfill("kb-active", "older"), newBackfill("kb-active", "older")}
+	added, err := backfill.EnqueueWikiBackfill(ctx, 1, "kb-active", ops)
+	require.NoError(t, err)
+	require.Equal(t, 1, added)
+	added, err = backfill.EnqueueWikiBackfill(ctx, 1, "kb-active", ops)
+	require.NoError(t, err)
+	require.Zero(t, added)
+	_, err = backfill.EnqueueWikiBackfill(ctx, 1, "kb-deleted", []*types.TaskPendingOp{newBackfill("kb-deleted", "older")})
+	require.ErrorIs(t, err, ErrKnowledgeBaseNotFound)
+	foreign := newBackfill("kb-active", "foreign")
+	foreign.TenantID = 2
+	_, err = backfill.EnqueueWikiBackfill(ctx, 2, "kb-active", []*types.TaskPendingOp{foreign})
+	require.ErrorIs(t, err, ErrKnowledgeBaseNotFound)
+	count, err := repo.PendingCount(ctx, types.TypeWikiIngest, types.TaskScopeKnowledgeBase, "kb-active")
+	require.NoError(t, err)
+	require.EqualValues(t, 2, count)
 }
 
 // TestTaskPendingOps_IncrFailCount_ReturnsNewValueAndPersists exercises

@@ -33,14 +33,46 @@ func (r *forkAccessDocRepo) MarkReady(context.Context, uint64, string, string, t
 func (r *forkAccessDocRepo) MarkFailed(context.Context, uint64, string, string) error {
 	panic("unexpected MarkFailed")
 }
+func (r *forkAccessDocRepo) QueueRetry(context.Context, *types.TemporaryDocument, time.Time) (bool, error) {
+	panic("unexpected QueueRetry")
+}
+func (r *forkAccessDocRepo) FailRetryQueue(context.Context, *types.TemporaryDocument, time.Time, string) error {
+	panic("unexpected FailRetryQueue")
+}
 func (r *forkAccessDocRepo) DeleteScoped(context.Context, uint64, string, string) error {
 	panic("unexpected DeleteScoped")
 }
 func (r *forkAccessDocRepo) ListExpired(context.Context, time.Time, int) ([]*types.TemporaryDocument, error) {
 	panic("unexpected ListExpired")
 }
-func (r *forkAccessDocRepo) ListScoped(context.Context, uint64, string) ([]*types.TemporaryDocument, error) {
-	panic("unexpected ListScoped")
+func (r *forkAccessDocRepo) ListScoped(_ context.Context, tenantID uint64, sessionID string) ([]*types.TemporaryDocument, error) {
+	documents := []*types.TemporaryDocument{}
+	for _, document := range r.docs {
+		if document.TenantID == tenantID && document.SessionID == sessionID {
+			documents = append(documents, document)
+		}
+	}
+	return documents, nil
+}
+
+func TestListDraftsKeepsUnsentUploadsAndSkipsExpiredOrReferencedDocuments(t *testing.T) {
+	draft := parentOwnedBrief(t)
+	draft.Status = types.TemporaryDocumentStatusProcessing
+	sent := *draft
+	sent.ID = "sent"
+	expired := *draft
+	expired.ID, expired.ExpiresAt = "expired", time.Now().Add(-time.Hour)
+	other := *draft
+	other.ID, other.SessionID = "other", "another-session"
+	svc := &temporaryDocumentService{
+		repo: &forkAccessDocRepo{docs: []*types.TemporaryDocument{draft, &sent, &expired, &other}},
+		sessionAttachments: &forkAccessAttachments{bySession: map[string]types.MessageAttachments{
+			draft.SessionID: {{ID: sent.ID}},
+		}},
+	}
+	drafts, err := svc.ListDrafts(context.Background(), draft.TenantID, draft.SessionID)
+	require.NoError(t, err)
+	require.Equal(t, []*types.TemporaryDocument{draft}, drafts)
 }
 
 func (r *forkAccessDocRepo) GetByID(_ context.Context, tenantID uint64, documentID string) (*types.TemporaryDocument, error) {

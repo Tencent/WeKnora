@@ -63,6 +63,7 @@ func RegisterTenantRoutes(
 		// Current-workspace operations cannot select another tenant, including
 		// when the caller has cross-tenant privileges. JWT-only for now.
 		tenantRoutes.GET("/current", g.Viewer(), handler.GetCurrentWorkspace)
+		tenantRoutes.GET("/current/storage", g.Viewer(), handler.GetCurrentWorkspaceStorage)
 		tenantRoutes.PATCH("/current", g.Owner(), handler.UpdateCurrentWorkspace)
 		if memberHandler != nil {
 			tenantRoutes.GET("/current/members", g.Viewer(), memberHandler.ListCurrentWorkspaceMembers)
@@ -238,6 +239,13 @@ func RegisterAuthRoutes(r *gin.RouterGroup, handler *handler.AuthHandler, g *rba
 	r.POST("/auth/register-by-invite", publicAuthRL, handler.RegisterByInvite)
 	r.POST("/auth/invitations/lookup", publicAuthRL, handler.LookupInvitationByToken)
 	r.POST("/auth/login", handler.Login)
+	r.POST("/auth/wechat-mini/login", publicAuthRL, handler.WechatMiniLogin)
+	r.GET("/auth/wechat-mini/binding", handler.WechatMiniBinding)
+	r.POST("/auth/wechat-mini/binding", publicAuthRL, handler.BindWechatMini)
+	r.POST("/auth/wechat-mini/unbind", publicAuthRL, handler.UnbindWechatMini)
+	r.GET("/notifications/wechat", g.Viewer(), handler.WechatNoticesStatus)
+	r.POST("/notifications/wechat", g.Viewer(), publicAuthRL, handler.AuthorizeWechatNotices)
+	r.DELETE("/notifications/wechat", g.Viewer(), handler.RevokeWechatNotices)
 	r.POST("/auth/auto-setup", handler.AutoSetup)
 	r.GET("/auth/config", handler.GetAuthConfig)
 	r.POST("/auth/switch-tenant", handler.SwitchTenant)

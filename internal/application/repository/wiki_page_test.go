@@ -163,6 +163,50 @@ func makeCategorizedWikiPage(kbID, slug, pageType, status string, categoryPath .
 	return page
 }
 
+func TestWikiSourceRefLookupsSQLite(t *testing.T) {
+	db := setupWikiPagesTestDB(t)
+	repo := NewWikiPageRepository(db)
+	ctx := context.Background()
+	const source = `quote"slash\percent%underscore_`
+	const secondary = "another"
+
+	for _, row := range []struct {
+		base, slug, status string
+		refs               []string
+	}{
+		{"kb", "bare", types.WikiPageStatusPublished, []string{source}},
+		{"kb", "with-title", types.WikiPageStatusPublished, []string{source + "|原标题", secondary}},
+		{"kb", "longer-id", types.WikiPageStatusPublished, []string{source + "more|标题"}},
+		{"kb", "in-title", types.WikiPageStatusPublished, []string{"diff|" + source + "|标题"}},
+		{"kb", "archived", types.WikiPageStatusArchived, []string{source}},
+		{"kb", "deleted", types.WikiPageStatusPublished, []string{source}},
+		{"other-kb", "foreign", types.WikiPageStatusPublished, []string{source}},
+	} {
+		page := makeWikiPage(row.base, row.slug, types.WikiPageTypeSummary, row.status)
+		page.SourceRefs = row.refs
+		require.NoError(t, db.Create(page).Error)
+	}
+	require.NoError(t, repo.Delete(ctx, "kb", "deleted"))
+
+	want := []string{"bare", "with-title", "archived"}
+	slugs, err := repo.ListSlugsBySourceRef(ctx, "kb", source)
+	require.NoError(t, err)
+	assert.ElementsMatch(t, want, slugs)
+	pages, err := repo.ListBySourceRef(ctx, "kb", source)
+	require.NoError(t, err)
+	got := make([]string, 0, len(pages))
+	for _, page := range pages {
+		got = append(got, page.Slug)
+	}
+	assert.ElementsMatch(t, want, got)
+
+	summaries, err := repo.ListSummariesByKnowledgeIDs(ctx, "kb", []string{source, secondary, "missing", ""})
+	require.NoError(t, err)
+	require.Len(t, summaries, 2)
+	assert.Contains(t, []string{"body of bare", "body of with-title"}, summaries[source])
+	assert.Equal(t, "body of with-title", summaries[secondary])
+}
+
 // TestList_WikiPathSortReturnsCategorizedPagesFirst protects the sidebar's
 // IDE-like tree contract. Pagination happens in the repository, so the DB
 // must return pages with category_path before loose root pages; otherwise the
@@ -1028,6 +1072,39 @@ func TestSearchAcross_SQLiteLikeEscapesWildcards(t *testing.T) {
 	require.NoError(t, err)
 	require.Len(t, pages, 1)
 	assert.Equal(t, literalUnderscore.ID, pages[0].ID)
+}
+
+func TestSearchLiteral_FiltersPageTypesBeforeLimitingResults(t *testing.T) {
+	db := setupWikiPagesTestDB(t)
+	repo := NewWikiPageRepository(db)
+	ctx := context.Background()
+	const query = "显微镜校准"
+	index := makeWikiPage("kb-a", "index", types.WikiPageTypeIndex, types.WikiPageStatusPublished)
+	index.Title = query
+	entity := makeWikiPage("kb-a", "entity/calibration-lab", types.WikiPageTypeEntity, types.WikiPageStatusPublished)
+	entity.Title = query
+	concept := makeWikiPage("kb-a", "concept/calibration", types.WikiPageTypeConcept, types.WikiPageStatusPublished)
+	concept.Content = query
+	summary := makeWikiPage("kb-a", "summary/calibration", types.WikiPageTypeSummary, types.WikiPageStatusPublished)
+	summary.Summary = query
+	archived := makeWikiPage("kb-a", "concept/archived", types.WikiPageTypeConcept, types.WikiPageStatusArchived)
+	archived.Title = query
+	other := makeWikiPage("kb-b", "concept/foreign", types.WikiPageTypeConcept, types.WikiPageStatusPublished)
+	other.Title = query
+	for _, page := range []*types.WikiPage{index, entity, concept, summary, archived, other} {
+		require.NoError(t, db.Create(page).Error)
+	}
+
+	pages, err := repo.SearchLiteral(ctx, "kb-a", query, 2)
+	require.NoError(t, err)
+	require.Len(t, pages, 2)
+	assert.ElementsMatch(t, []string{entity.ID, index.ID}, []string{pages[0].ID, pages[1].ID})
+
+	pages, err = repo.SearchLiteral(ctx, "kb-a", query, 2, types.WikiPageTypeConcept, types.WikiPageTypeSummary)
+	require.NoError(t, err)
+	require.Len(t, pages, 2)
+	assert.Equal(t, summary.ID, pages[0].ID)
+	assert.Equal(t, concept.ID, pages[1].ID)
 }
 
 func TestWikiTitleTrigramsWordBoundaries(t *testing.T) {

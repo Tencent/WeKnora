@@ -3,6 +3,7 @@ package repository
 import (
 	"context"
 	"testing"
+	"time"
 
 	"github.com/Tencent/WeKnora/internal/types"
 	"github.com/google/uuid"
@@ -68,6 +69,32 @@ func TestListPaged_ExcludesDeletingByDefault(t *testing.T) {
 	assert.Equal(t, int64(1), total)
 }
 
+func TestListPaged_KeywordCanIncludeDescription(t *testing.T) {
+	db := setupKnowledgeTestDB(t)
+	repo := NewKnowledgeRepository(db)
+	ctx := context.Background()
+	const tenantID = uint64(1)
+	kbID := uuid.NewString()
+	literal := insertKnowledgeInKB(t, db, tenantID, kbID, types.ParseStatusCompleted)
+	filler := insertKnowledgeInKB(t, db, tenantID, kbID, types.ParseStatusCompleted)
+	require.NoError(t, db.Exec("UPDATE knowledges SET description = ? WHERE id = ?", "报告 MIKO_100% 已发布", literal).Error)
+	require.NoError(t, db.Exec("UPDATE knowledges SET description = ? WHERE id = ?", "报告 mikoX1009 已发布", filler).Error)
+
+	page := &types.Pagination{Page: 1, PageSize: 1}
+	filter := types.KnowledgeListFilter{Keyword: "miko_100%", ParseStatus: types.ParseStatusCompleted}
+	rows, total, err := repo.ListPagedKnowledgeByKnowledgeBaseID(ctx, tenantID, kbID, page, filter)
+	require.NoError(t, err)
+	require.Empty(t, rows)
+	require.Zero(t, total)
+
+	filter.KeywordInDescription = true
+	rows, total, err = repo.ListPagedKnowledgeByKnowledgeBaseID(ctx, tenantID, kbID, page, filter)
+	require.NoError(t, err)
+	require.Len(t, rows, 1)
+	require.Equal(t, literal, rows[0].ID)
+	require.EqualValues(t, 1, total)
+}
+
 // The deletion UI must use the exact-ID batch endpoint: a row missing from
 // the default list may only be hidden while cleanup is still in progress.
 func TestGetKnowledgeBatch_TracksDeletionUntilSoftDelete(t *testing.T) {
@@ -98,4 +125,42 @@ func TestGetKnowledgeBatch_TracksDeletionUntilSoftDelete(t *testing.T) {
 	rows, err = repo.GetKnowledgeBatch(ctx, 1, []string{id})
 	require.NoError(t, err)
 	assert.Empty(t, rows)
+}
+
+func TestListPaged_AppliesFileTypesAndCreationRangeBeforePagination(t *testing.T) {
+	db := setupKnowledgeTestDB(t)
+	repo := NewKnowledgeRepository(db).(*knowledgeRepository)
+	ctx := context.Background()
+	zone := time.FixedZone("UTC+8", 8*3600)
+	start := time.Date(2026, 12, 1, 0, 0, 0, 0, zone)
+	end := start.AddDate(0, 0, 1)
+	for _, row := range []struct {
+		id, kind, fileType, filename, title string
+		created                             time.Time
+		tenant                              int
+	}{
+		{"match-first", "file", "DOCX", "z-last.docx", "A renamed document", start, 1},
+		{"match-old", "file", "", "A file.DoC", "Z restored document", start.Add(time.Hour).UTC(), 1},
+		{"too-early", "file", "docx", "early.docx", "Earlier", start.Add(-time.Second), 1},
+		{"too-late", "file", "docx", "late.docx", "Later", end, 1},
+		{"type-wins", "file", "txt", "wrong.docx", "Other type", start, 1},
+		{"not-a-file", "manual", "", "note.docx", "Note", start, 1},
+		{"other-tenant", "file", "docx", "other.docx", "Private", start, 2},
+	} {
+		require.NoError(t, db.Exec(`INSERT INTO knowledges
+			(id, tenant_id, knowledge_base_id, type, title, file_type, file_name, parse_status, created_at, updated_at)
+			VALUES (?, ?, 'word-filter', ?, ?, ?, ?, 'completed', ?, ?)`, row.id, row.tenant,
+			row.kind, row.title, row.fileType, row.filename, row.created, end.Add(time.Hour)).Error)
+	}
+	filter := types.KnowledgeListFilter{
+		FileTypes: []string{"doc", "docx"}, CreatedFrom: start.UTC(), CreatedBefore: end.UTC(),
+		SortBy: types.KnowledgeListSortByTitle, SortOrder: types.KnowledgeListSortAscending,
+	}
+	for i, id := range []string{"match-first", "match-old"} {
+		rows, total, err := repo.ListPagedKnowledgeByKnowledgeBaseID(ctx, 1, "word-filter",
+			&types.Pagination{Page: i + 1, PageSize: 1}, filter)
+		require.NoError(t, err)
+		require.Equal(t, int64(2), total)
+		require.Equal(t, []string{id}, knowledgeIDs(rows))
+	}
 }

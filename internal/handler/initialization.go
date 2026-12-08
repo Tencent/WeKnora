@@ -515,6 +515,10 @@ func (h *InitializationHandler) UpdateKBConfig(c *gin.Context) {
 
 	// 保存更新后的知识库
 	if err := h.kbRepository.UpdateKnowledgeBase(ctx, kb); err != nil {
+		if stderrors.Is(err, repository.ErrKnowledgeBaseChanged) {
+			_ = c.Error(knowledgeBaseSaveConflict())
+			return
+		}
 		logger.Error(ctx, "Failed to update knowledge base", err)
 		c.Error(errors.NewInternalServerError("更新知识库失败: " + err.Error()))
 		return
@@ -670,6 +674,10 @@ func (h *InitializationHandler) InitializeByKB(c *gin.Context) {
 	h.applyKnowledgeBaseInitialization(kb, req, processedModels)
 
 	if err := h.kbRepository.UpdateKnowledgeBase(ctx, kb); err != nil {
+		if stderrors.Is(err, repository.ErrKnowledgeBaseChanged) {
+			_ = c.Error(knowledgeBaseSaveConflict())
+			return
+		}
 		logger.ErrorWithFields(ctx, err, map[string]interface{}{"kbId": utils.SanitizeForLog(kbIdStr)})
 		c.Error(errors.NewInternalServerError("更新知识库配置失败: " + err.Error()))
 		return

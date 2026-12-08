@@ -1082,7 +1082,22 @@ func getKnowledgeMoveProgressKey(taskID string) string {
 	return knowledgeMoveProgressKeyPrefix + taskID
 }
 
+func (s *knowledgeService) saveLiteMoveProgress(progress *types.KnowledgeMoveProgress, initial bool) {
+	id := progress.TaskID
+	snapshot := *progress
+	_, loaded := s.memMoveProgress.LoadOrStore(id, snapshot)
+	if !loaded {
+		time.AfterFunc(knowledgeMoveProgressTTL, func() { s.memMoveProgress.Delete(id) })
+	} else if !initial {
+		s.memMoveProgress.Store(id, snapshot)
+	}
+}
+
 func (s *knowledgeService) saveKnowledgeMoveProgress(ctx context.Context, progress *types.KnowledgeMoveProgress) error {
+	if s.redisClient == nil {
+		s.saveLiteMoveProgress(progress, false)
+		return nil
+	}
 	key := getKnowledgeMoveProgressKey(progress.TaskID)
 	data, err := json.Marshal(progress)
 	if err != nil {
@@ -1093,6 +1108,10 @@ func (s *knowledgeService) saveKnowledgeMoveProgress(ctx context.Context, progre
 
 // SaveKnowledgeMoveProgress saves the knowledge move progress to Redis (public method for handler use)
 func (s *knowledgeService) SaveKnowledgeMoveProgress(ctx context.Context, progress *types.KnowledgeMoveProgress) error {
+	if s.redisClient == nil {
+		s.saveLiteMoveProgress(progress, true)
+		return nil
+	}
 	data, err := json.Marshal(progress)
 	if err != nil {
 		return err
@@ -1102,6 +1121,13 @@ func (s *knowledgeService) SaveKnowledgeMoveProgress(ctx context.Context, progre
 
 // GetKnowledgeMoveProgress retrieves the progress of a knowledge move task
 func (s *knowledgeService) GetKnowledgeMoveProgress(ctx context.Context, taskID string) (*types.KnowledgeMoveProgress, error) {
+	if s.redisClient == nil {
+		if value, found := s.memMoveProgress.Load(taskID); found {
+			snapshot := value.(types.KnowledgeMoveProgress)
+			return &snapshot, nil
+		}
+		return nil, werrors.NewNotFoundError("Knowledge move task not found")
+	}
 	key := getKnowledgeMoveProgressKey(taskID)
 	data, err := s.redisClient.Get(ctx, key).Bytes()
 	if err != nil {
@@ -1519,7 +1545,6 @@ func (s *knowledgeService) enqueueMovedKnowledge(
 			return err
 		}
 	}
-	tenantID := knowledge.TenantID
 	taskID := "move-reparse:" + access.TransferTaskID(ctx) + ":" + knowledge.ID
 	// 3. Enqueue document processing task with target KB's configuration
 	if knowledge.IsManual() {
@@ -1541,51 +1566,29 @@ func (s *knowledgeService) enqueueMovedKnowledge(
 		return s.acknowledgeMovedReparse(ctx, knowledge, sourceKB, targetKB)
 	}
 
-	if knowledge.FilePath != "" {
-		enableMultimodel := targetKB.IsMultimodalEnabled()
-		enableQuestionGeneration := false
-		questionCount := 3
-		if targetKB.QuestionGenerationConfig != nil && targetKB.QuestionGenerationConfig.Enabled {
-			enableQuestionGeneration = true
-			if targetKB.QuestionGenerationConfig.QuestionCount > 0 {
-				questionCount = targetKB.QuestionGenerationConfig.QuestionCount
-			}
+	taskPayload, ok := moveReparseSource(knowledge)
+	if !ok {
+		return fmt.Errorf("knowledge %s has no stored file or source URL to reparse", knowledge.ID)
+	}
+	taskPayload.EnableMultimodel = targetKB.IsMultimodalEnabled()
+	taskPayload.QuestionCount = 3
+	if config := targetKB.QuestionGenerationConfig; config != nil && config.Enabled {
+		taskPayload.EnableQuestionGeneration = true
+		if config.QuestionCount > 0 {
+			taskPayload.QuestionCount = config.QuestionCount
 		}
-
-		lang := types.LanguageFromContextOrDefault(ctx)
-		taskPayload := types.DocumentProcessPayload{
-			TenantID:                 tenantID,
-			KnowledgeID:              knowledge.ID,
-			KnowledgeBaseID:          targetKB.ID,
-			FilePath:                 knowledge.FilePath,
-			FileName:                 knowledge.FileName,
-			FileType:                 getFileType(knowledge.FileName),
-			EnableMultimodel:         enableMultimodel,
-			EnableQuestionGeneration: enableQuestionGeneration,
-			QuestionCount:            questionCount,
-			Language:                 lang,
-		}
-
-		langfuse.InjectTracing(ctx, &taskPayload)
-		payloadBytes, err := json.Marshal(taskPayload)
-		if err != nil {
-			return fmt.Errorf("failed to marshal document process payload: %w", err)
-		}
-
-		task := asynq.NewTask(
-			types.TypeDocumentProcess,
-			payloadBytes,
-			documentProcessTaskOptions(
-				s.config,
-				asynq.MaxRetry(3),
-				asynq.TaskID(taskID),
-				asynq.Retention(7*24*time.Hour),
-			)...)
-		info, err := s.task.Enqueue(task)
-		if err != nil && !errors.Is(err, asynq.ErrTaskIDConflict) && !errors.Is(err, asynq.ErrDuplicateTask) {
-			return fmt.Errorf("failed to enqueue document process task: %w", err)
-		}
-		_ = info
+	}
+	taskPayload.Language = types.LanguageFromContextOrDefault(ctx)
+	langfuse.InjectTracing(ctx, &taskPayload)
+	payloadBytes, err := json.Marshal(taskPayload)
+	if err != nil {
+		return fmt.Errorf("failed to marshal document process payload: %w", err)
+	}
+	task := asynq.NewTask(types.TypeDocumentProcess, payloadBytes, documentProcessTaskOptions(
+		s.config, asynq.MaxRetry(3), asynq.TaskID(taskID), asynq.Retention(7*24*time.Hour),
+	)...)
+	if _, err := s.task.Enqueue(task); err != nil && !errors.Is(err, asynq.ErrTaskIDConflict) && !errors.Is(err, asynq.ErrDuplicateTask) {
+		return fmt.Errorf("failed to enqueue document process task: %w", err)
 	}
 
 	return s.acknowledgeMovedReparse(ctx, knowledge, sourceKB, targetKB)

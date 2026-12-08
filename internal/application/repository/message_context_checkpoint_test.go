@@ -7,6 +7,7 @@ import (
 
 	"github.com/Tencent/WeKnora/internal/types"
 	"github.com/stretchr/testify/require"
+	"gorm.io/gorm"
 )
 
 func TestGetLatestContextCheckpointReturnsTheNewestInTheSession(t *testing.T) {
@@ -87,6 +88,38 @@ func TestUpdateMessageKeepsAnExistingContextCheckpoint(t *testing.T) {
 	require.NoError(t, err)
 	require.NotNil(t, got)
 	require.Equal(t, "kept", got.ContextCheckpoint.Summary)
+}
+
+func TestCheckpointReferencesExcludeLaterAndOtherSessionMessages(t *testing.T) {
+	repo, db := newMessageRepositoryForForkTest(t)
+	sqlDB, err := db.DB()
+	require.NoError(t, err)
+	sqlDB.SetMaxOpenConns(1)
+	at := time.Date(2026, 11, 30, 9, 0, 0, 0, time.UTC)
+	for _, row := range []*types.Message{
+		{ID: "a", SessionID: "session", Role: "assistant", CreatedAt: at, KnowledgeReferences: types.References{&types.SearchResult{KnowledgeBaseID: "old"}}},
+		{ID: "b", SessionID: "session", Role: "assistant", CreatedAt: at},
+		{ID: "c", SessionID: "session", Role: "assistant", CreatedAt: at, KnowledgeReferences: types.References{&types.SearchResult{KnowledgeBaseID: "later"}}},
+		{ID: "d", SessionID: "other", Role: "assistant", CreatedAt: at, KnowledgeReferences: types.References{&types.SearchResult{KnowledgeBaseID: "elsewhere"}}},
+	} {
+		require.NoError(t, db.Session(&gorm.Session{SkipHooks: true}).Create(row).Error)
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), 3*time.Second)
+	defer cancel()
+	var checked []string
+	checkpoint := &types.Message{ID: "b", SessionID: "session", CreatedAt: at}
+	allowed, err := repo.CheckpointReferencesAllowed(ctx, checkpoint,
+		func(ref *types.SearchResult) bool {
+			require.NoError(t, db.WithContext(ctx).Exec("SELECT 1").Error)
+			checked = append(checked, ref.KnowledgeBaseID)
+			return true
+		})
+	require.NoError(t, err)
+	require.True(t, allowed)
+	require.Equal(t, []string{"old"}, checked)
+	allowed, err = repo.CheckpointReferencesAllowed(ctx, checkpoint, func(*types.SearchResult) bool { return false })
+	require.NoError(t, err)
+	require.False(t, allowed)
 }
 
 // Agent history pages a session backwards. Messages sharing a timestamp are

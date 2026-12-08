@@ -35,8 +35,13 @@ func (s *steerOwnedSessionStub) GetOwnedSession(_ context.Context, id string) (*
 
 type steerMessageLookupStub struct {
 	interfaces.MessageService
-	msg *types.Message
-	err error
+	msg     *types.Message
+	err     error
+	receipt *types.Message
+}
+
+func (s *steerMessageLookupStub) FindSteerUserMessage(_ context.Context, _, _ string) (*types.Message, error) {
+	return s.receipt, nil
 }
 
 func (s *steerMessageLookupStub) GetMessage(_ context.Context, _, _ string) (*types.Message, error) {
@@ -512,4 +517,24 @@ func TestSteerRetryFindsConsumedReceiptAfterRunCompleted(t *testing.T) {
 	assert.Equal(t, http.StatusOK, w.Code)
 	assert.Contains(t, w.Body.String(), "already_injected")
 	assert.NotContains(t, w.Body.String(), "new_run")
+}
+
+func TestSteerReceiptSurvivesClearedStream(t *testing.T) {
+	id := "7c2f7062-c80a-480e-ac21-c509b6210936"
+	h := &Handler{
+		sessionService: &steerOwnedSessionStub{},
+		messageService: &steerMessageLookupStub{receipt: &types.Message{ID: "persisted-user", Content: "more"}},
+		streamManager:  stream.NewMemoryStreamManager(),
+	}
+	router := newSteerLiveRunRouter(h)
+	w := httptest.NewRecorder()
+	router.ServeHTTP(w, httptest.NewRequest(http.MethodGet, "/sessions/sess-1/steer?steer_id="+id, nil))
+	require.Equal(t, http.StatusOK, w.Code, w.Body.String())
+	require.Contains(t, w.Body.String(), "already_injected")
+
+	same := postSteer(t, router, `{"query":"more","expected_assistant_message_id":"old-run","steer_id":"`+id+`"}`)
+	require.Equal(t, http.StatusOK, same.Code, same.Body.String())
+	require.Contains(t, same.Body.String(), "already_injected")
+	other := postSteer(t, router, `{"query":"different","expected_assistant_message_id":"old-run","steer_id":"`+id+`"}`)
+	require.Equal(t, http.StatusConflict, other.Code, other.Body.String())
 }

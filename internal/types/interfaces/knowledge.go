@@ -79,6 +79,8 @@ type KnowledgeService interface {
 	ListKnowledgeIDsByTagIDs(ctx context.Context, tenantID uint64, kbID string, tagIDs []string) ([]string, error)
 	// ListKnowledgeByKnowledgeBaseID lists all knowledge under a knowledge base.
 	ListKnowledgeByKnowledgeBaseID(ctx context.Context, kbID string) ([]*types.Knowledge, error)
+	// BackfillWikiIndex schedules Wiki ingestion for completed documents without changing their parsed content.
+	BackfillWikiIndex(ctx context.Context, kb *types.KnowledgeBase) (int, error)
 	// ListPagedKnowledgeByKnowledgeBaseID lists all knowledge under a knowledge base
 	// with pagination. The filter struct controls optional dimensions (tag, keyword,
 	// file type, parse status, source channel, updated time range); pass a zero
@@ -89,6 +91,10 @@ type KnowledgeService interface {
 		page *types.Pagination,
 		filter types.KnowledgeListFilter,
 	) (*types.PageResult, error)
+	// CaptureUploadKnowledgeID resolves the current user's receipt in the original base.
+	// The returned document still requires authorization against its current base.
+	CaptureUploadKnowledgeID(ctx context.Context, kbID, uploadID string) (string, error)
+	GetKnowledgeWebpageSnapshot(ctx context.Context, knowledge *types.Knowledge) (*types.KnowledgeWebpageSnapshot, error)
 	// ListKnowledgeFolderTree returns the folder hierarchy derived from the
 	// folder_path of every knowledge entry in a knowledge base, with per-folder
 	// document counts. It powers the document sidebar tree.
@@ -111,6 +117,8 @@ type KnowledgeService interface {
 	DeleteKnowledgeList(ctx context.Context, ids []string) error
 	// GetKnowledgeFile retrieves the file associated with the knowledge.
 	GetKnowledgeFile(ctx context.Context, id string) (io.ReadCloser, string, error)
+	// OpenKnowledgeOriginal streams an already-authorized knowledge snapshot.
+	OpenKnowledgeOriginal(ctx context.Context, knowledge *types.Knowledge) (io.ReadCloser, string, error)
 	// UpdateKnowledge updates knowledge information.
 	UpdateKnowledge(ctx context.Context, knowledge *types.Knowledge) error
 	// RegenerateKnowledgeSummary refreshes the document description and summary retrieval chunk.
@@ -253,6 +261,12 @@ type KnowledgeRepository interface {
 	ReplaceKnowledge(ctx context.Context, before, after *types.Knowledge, tagIDs []string) error
 
 	CreateKnowledge(ctx context.Context, knowledge *types.Knowledge) error
+	// SaveKnowledgeUploadReceipt commits the receipt with either the new document
+	// or the timestamp update for a duplicate.
+	SaveKnowledgeUploadReceipt(ctx context.Context, knowledge *types.Knowledge, userID, uploadID string, duplicate bool) error
+	CaptureUploadKnowledgeID(ctx context.Context, kbID, userID, uploadID string) (string, error)
+	SaveKnowledgeWebpageSnapshot(ctx context.Context, knowledge *types.Knowledge, snapshot *types.KnowledgeWebpageSnapshot) error
+	GetKnowledgeWebpageSnapshot(ctx context.Context, knowledge *types.Knowledge) (*types.KnowledgeWebpageSnapshot, error)
 	GetKnowledgeByID(ctx context.Context, tenantID uint64, id string) (*types.Knowledge, error)
 	// GetKnowledgeByIDOnly returns knowledge by ID without tenant filter (for permission resolution).
 	GetKnowledgeByIDOnly(ctx context.Context, id string) (*types.Knowledge, error)
@@ -268,6 +282,9 @@ type KnowledgeRepository interface {
 	// UpdateKnowledgeForTransfer conditionally persists a transfer checkpoint
 	// and its storage delta in one transaction, without inserting missing rows.
 	UpdateKnowledgeForTransfer(ctx context.Context, before, after *types.Knowledge) error
+	// PatchKnowledgeIfCurrent updates selected fields while the resource
+	// still matches the supplied snapshot. It never restores a deleted row.
+	PatchKnowledgeIfCurrent(ctx context.Context, before *types.Knowledge, fields map[string]interface{}) (bool, error)
 
 	// UpdateKnowledgeBatch updates knowledge items in batch
 	UpdateKnowledgeBatch(ctx context.Context, knowledgeList []*types.Knowledge) error
@@ -320,6 +337,9 @@ type KnowledgeRepository interface {
 	// statement so callers that flip several related fields (e.g. parse_status +
 	// error_message) cannot leave the row in a half-updated state.
 	UpdateKnowledgeColumns(ctx context.Context, id string, values map[string]interface{}) error
+	// CancelActiveKnowledgeParse updates the row only while the same document
+	// in the authorized KB still has an in-progress parse.
+	CancelActiveKnowledgeParse(ctx context.Context, knowledge *types.Knowledge, values map[string]interface{}) (bool, error)
 	// UpdateActiveDeletingKnowledgeColumns updates an active, non-deleted knowledge row
 	// only when it is still in the transient deleting state.
 	UpdateActiveDeletingKnowledgeColumns(

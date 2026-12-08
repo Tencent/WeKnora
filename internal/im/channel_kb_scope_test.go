@@ -18,6 +18,8 @@ func (channelKBLookup) GetKnowledgeBaseByIDOnly(_ context.Context, id string) (*
 	switch id {
 	case "own-kb":
 		return &types.KnowledgeBase{ID: id, TenantID: 7}, nil
+	case "member-kb":
+		return &types.KnowledgeBase{ID: id, TenantID: 7, MemberSharingEnabled: true}, nil
 	case "foreign-kb":
 		return &types.KnowledgeBase{ID: id, TenantID: 84}, nil
 	}
@@ -30,7 +32,7 @@ func TestSetChannelKnowledgeBaseIDRequiresOwnKB(t *testing.T) {
 	svc := &Service{kbService: channelKBLookup{}}
 	channel := &IMChannel{TenantID: 7, KnowledgeBaseID: "own-kb"}
 
-	for _, id := range []string{"foreign-kb", "missing-kb"} {
+	for _, id := range []string{"foreign-kb", "missing-kb", "member-kb"} {
 		require.Error(t, svc.SetChannelKnowledgeBaseID(context.Background(), channel, id), id)
 		require.Equal(t, "own-kb", channel.KnowledgeBaseID, "a rejected ID leaves the binding unchanged")
 	}

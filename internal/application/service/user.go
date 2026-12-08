@@ -230,8 +230,13 @@ func (s *userService) Register(ctx context.Context, req *types.RegisterRequest) 
 // Login authenticates a user and returns tokens
 func (s *userService) Login(ctx context.Context, req *types.LoginRequest) (*types.LoginResponse, error) {
 	logger.Info(ctx, "Start user login")
-	// Get user by email
-	user, err := s.userRepo.GetUserByEmail(ctx, req.Email)
+	email := strings.TrimSpace(req.Email)
+	user, err := s.userRepo.GetUserByEmail(ctx, email)
+	// Keep exact matches for legacy accounts. Mobile keyboards can capitalize
+	// the first character of an otherwise lowercase address.
+	if lower := strings.ToLower(email); email != lower && errors.Is(err, apprepo.ErrUserNotFound) {
+		user, err = s.userRepo.GetUserByEmail(ctx, lower)
+	}
 	if err != nil {
 		logger.Errorf(ctx, "Failed to get user by email: %v", err)
 		return &types.LoginResponse{

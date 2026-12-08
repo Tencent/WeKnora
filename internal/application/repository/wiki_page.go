@@ -4,7 +4,6 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
-	"fmt"
 	"regexp"
 	"sort"
 	"strings"
@@ -535,78 +534,38 @@ func (r *wikiPageRepository) ListByTypeLight(
 	return entries, total, nil
 }
 
+// wikiSourceRefPredicate matches both bare knowledge IDs and knowledgeID|title.
+func wikiSourceRefPredicate(dialect, knowledgeID string) (string, []any) {
+	if dialect == "sqlite" {
+		return `EXISTS (SELECT 1 FROM json_each(source_refs) AS ref
+			WHERE ref.type = 'text' AND (ref.value = ? OR instr(ref.value, ?) = 1))`,
+			[]any{knowledgeID, knowledgeID + "|"}
+	}
+
+	// Keep PostgreSQL's indexed containment and text-prefix branches.
+	needle, _ := json.Marshal([]string{knowledgeID})
+	prefix, _ := json.Marshal(knowledgeID + "|")
+	pattern := "%" + escapeLikePattern(strings.TrimSuffix(string(prefix), `"`)) + "%"
+	return "(source_refs @> ?::jsonb OR source_refs::text LIKE ?)", []any{string(needle), pattern}
+}
+
 // ListBySourceRef retrieves all wiki pages that reference a given source knowledge ID.
-// Handles both old format ("knowledgeID") and new format ("knowledgeID|title") in source_refs JSON array.
 func (r *wikiPageRepository) ListBySourceRef(ctx context.Context, kbID string, sourceKnowledgeID string) ([]*types.WikiPage, error) {
-	// Build the JSON needle safely so arbitrary IDs cannot break out of the
-	// quoted string (e.g. ids containing quotes or backslashes).
-	needle, err := json.Marshal([]string{sourceKnowledgeID})
-	if err != nil {
-		return nil, fmt.Errorf("marshal source ref needle: %w", err)
-	}
-
-	// For the "knowledgeID|title" prefix form, match against the JSON-encoded
-	// value: json.Marshal escapes special chars so the LIKE pattern is safe.
-	prefix, err := json.Marshal(sourceKnowledgeID + "|")
-	if err != nil {
-		return nil, fmt.Errorf("marshal source ref prefix: %w", err)
-	}
-	// prefix is a JSON string including the surrounding quotes; e.g. "abc|".
-	// We strip the trailing quote so LIKE can continue into the title portion.
-	prefixStr := string(prefix)
-	if len(prefixStr) >= 2 && prefixStr[len(prefixStr)-1] == '"' {
-		prefixStr = prefixStr[:len(prefixStr)-1]
-	}
-	// Escape LIKE metacharacters in the already-JSON-escaped prefix, then wrap
-	// with %…% to match anywhere in the serialized JSON array.
-	likePattern := "%" + escapeLikePattern(prefixStr) + "%"
-
+	predicate, args := wikiSourceRefPredicate(r.db.Dialector.Name(), sourceKnowledgeID)
 	var pages []*types.WikiPage
-	if err := r.db.WithContext(ctx).
-		Where("knowledge_base_id = ? AND (source_refs @> ?::jsonb OR source_refs::text LIKE ?)",
-			kbID,
-			string(needle),
-			likePattern,
-		).
-		Find(&pages).Error; err != nil {
+	if err := r.db.WithContext(ctx).Where("knowledge_base_id = ?", kbID).
+		Where(predicate, args...).Find(&pages).Error; err != nil {
 		return nil, err
 	}
 	return pages, nil
 }
 
-// ListSlugsBySourceRef returns just the slugs of pages that reference the
-// given knowledge id. Same predicate as ListBySourceRef (both forms
-// "knowledgeID" and "knowledgeID|title"), but projected down to a single
-// column so the wiki ingest pipeline doesn't have to load full rows when
-// it only needs a "before" set of slugs.
-//
-// Backed by idx_wiki_pages_source_refs (GIN jsonb_path_ops) for the
-// containment branch and idx_wiki_pages_source_refs_text for the legacy
-// text-LIKE branch — both added in migration 000041.
+// ListSlugsBySourceRef is the slug projection used when ingest compares the old and new references.
 func (r *wikiPageRepository) ListSlugsBySourceRef(ctx context.Context, kbID string, sourceKnowledgeID string) ([]string, error) {
-	needle, err := json.Marshal([]string{sourceKnowledgeID})
-	if err != nil {
-		return nil, fmt.Errorf("marshal source ref needle: %w", err)
-	}
-	prefix, err := json.Marshal(sourceKnowledgeID + "|")
-	if err != nil {
-		return nil, fmt.Errorf("marshal source ref prefix: %w", err)
-	}
-	prefixStr := string(prefix)
-	if len(prefixStr) >= 2 && prefixStr[len(prefixStr)-1] == '"' {
-		prefixStr = prefixStr[:len(prefixStr)-1]
-	}
-	likePattern := "%" + escapeLikePattern(prefixStr) + "%"
-
+	predicate, args := wikiSourceRefPredicate(r.db.Dialector.Name(), sourceKnowledgeID)
 	var slugs []string
-	if err := r.db.WithContext(ctx).
-		Model(&types.WikiPage{}).
-		Where("knowledge_base_id = ? AND (source_refs @> ?::jsonb OR source_refs::text LIKE ?)",
-			kbID,
-			string(needle),
-			likePattern,
-		).
-		Pluck("slug", &slugs).Error; err != nil {
+	if err := r.db.WithContext(ctx).Model(&types.WikiPage{}).Where("knowledge_base_id = ?", kbID).
+		Where(predicate, args...).Pluck("slug", &slugs).Error; err != nil {
 		return nil, err
 	}
 	return slugs, nil
@@ -874,10 +833,6 @@ func (r *wikiPageRepository) ListSummariesByKnowledgeIDs(
 		return nil, nil
 	}
 
-	// Build a JSONB containment-OR with one needle per knowledge id,
-	// plus a single text-LIKE OR over the legacy prefix forms. The
-	// containment branches each get their own GIN index probe; the
-	// LIKE branch falls back to the text fulltext GIN.
 	type row struct {
 		Content    string            `gorm:"column:content"`
 		SourceRefs types.StringArray `gorm:"column:source_refs"`
@@ -889,32 +844,15 @@ func (r *wikiPageRepository) ListSummariesByKnowledgeIDs(
 		Where("knowledge_base_id = ? AND page_type = ? AND status <> ?",
 			kbID, types.WikiPageTypeSummary, types.WikiPageStatusArchived)
 
-	// Build OR clauses without using overly-clever GORM tricks: assemble
-	// raw SQL fragments + args. Keeping this defensive because source_refs
-	// patterns include user-controlled knowledge ids.
-	clauses := make([]string, 0, len(kids)*2)
-	args := make([]interface{}, 0, len(kids)*2)
+	clauses := make([]string, 0, len(kids))
+	args := make([]any, 0, len(kids)*2)
 	for _, kid := range kids {
 		if kid == "" {
 			continue
 		}
-		needle, err := json.Marshal([]string{kid})
-		if err != nil {
-			return nil, fmt.Errorf("marshal kid needle: %w", err)
-		}
-		clauses = append(clauses, "source_refs @> ?::jsonb")
-		args = append(args, string(needle))
-
-		prefix, err := json.Marshal(kid + "|")
-		if err != nil {
-			return nil, fmt.Errorf("marshal kid prefix: %w", err)
-		}
-		prefixStr := string(prefix)
-		if len(prefixStr) >= 2 && prefixStr[len(prefixStr)-1] == '"' {
-			prefixStr = prefixStr[:len(prefixStr)-1]
-		}
-		clauses = append(clauses, "source_refs::text LIKE ?")
-		args = append(args, "%"+escapeLikePattern(prefixStr)+"%")
+		predicate, refArgs := wikiSourceRefPredicate(r.db.Dialector.Name(), kid)
+		clauses = append(clauses, predicate)
+		args = append(args, refArgs...)
 	}
 	if len(clauses) == 0 {
 		return nil, nil
@@ -1476,12 +1414,12 @@ func (r *wikiPageRepository) Search(
 
 // SearchLiteral preserves literal text across PostgreSQL regex and SQLite LIKE.
 func (r *wikiPageRepository) SearchLiteral(
-	ctx context.Context, kbID, query string, limit int,
+	ctx context.Context, kbID, query string, limit int, pageTypes ...string,
 ) ([]*types.WikiPage, error) {
 	if r.wikiDialect() != "sqlite" {
 		query = regexp.QuoteMeta(query)
 	}
-	return r.Search(ctx, kbID, query, limit)
+	return r.searchAcross(ctx, []string{kbID}, query, limit, pageTypes)
 }
 
 func wikiSearchPredicate(column, op string, withEscape bool) string {
@@ -1522,6 +1460,12 @@ func (r *wikiPageRepository) wikiSearchMatchOp() (op string, withEscape bool) {
 func (r *wikiPageRepository) SearchAcross(
 	ctx context.Context, kbIDs []string, query string, limit int,
 ) ([]*types.WikiPage, error) {
+	return r.searchAcross(ctx, kbIDs, query, limit, nil)
+}
+
+func (r *wikiPageRepository) searchAcross(
+	ctx context.Context, kbIDs []string, query string, limit int, pageTypes []string,
+) ([]*types.WikiPage, error) {
 	if len(kbIDs) == 0 {
 		return nil, nil
 	}
@@ -1553,14 +1497,15 @@ func (r *wikiPageRepository) SearchAcross(
 	whereArgs = append(whereArgs, kbIDs)
 	whereArgs = append(whereArgs, matchArgs...)
 
-	var pages []*types.WikiPage
-	if err := r.db.WithContext(ctx).
+	db := r.db.WithContext(ctx).
 		Select("*, "+rankExpr, matchArgs...).
 		Where("knowledge_base_id IN ? AND "+matchClause, whereArgs...).
-		Where("status != ?", "archived").
-		Order("match_rank DESC, updated_at DESC").
-		Limit(limit).
-		Find(&pages).Error; err != nil {
+		Where("status != ?", "archived")
+	if len(pageTypes) > 0 {
+		db = db.Where("page_type IN ?", pageTypes)
+	}
+	var pages []*types.WikiPage
+	if err := db.Order("match_rank DESC, updated_at DESC, id ASC").Limit(limit).Find(&pages).Error; err != nil {
 		return nil, err
 	}
 	return pages, nil

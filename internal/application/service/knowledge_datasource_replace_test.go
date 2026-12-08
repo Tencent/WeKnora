@@ -10,6 +10,7 @@ import (
 	"github.com/Tencent/WeKnora/internal/application/repository"
 	"github.com/Tencent/WeKnora/internal/types"
 	"github.com/Tencent/WeKnora/internal/types/interfaces"
+	"github.com/Tencent/WeKnora/internal/utils"
 	"github.com/hibiken/asynq"
 	"github.com/stretchr/testify/require"
 	"gorm.io/driver/sqlite"
@@ -115,6 +116,10 @@ func TestDataSourceReplacementPreservesOldResourcesOnFailure(t *testing.T) {
 }
 
 func TestDataSourceReplacementCommitsBeforeEnqueueAndCleanup(t *testing.T) {
+	// Enqueue is stubbed. Keep URL validation independent of external DNS.
+	t.Setenv("SSRF_WHITELIST", "uploads.example")
+	utils.ResetSSRFWhitelistForTest()
+	t.Cleanup(utils.ResetSSRFWhitelistForTest)
 	for _, kind := range []string{"file", "url", "file_url"} {
 		t.Run(kind, func(t *testing.T) {
 			h, _, chunks, queue := datasourceReplacementFixture(t)
@@ -126,9 +131,9 @@ func TestDataSourceReplacementCommitsBeforeEnqueueAndCleanup(t *testing.T) {
 			case "file":
 				item.Content = []byte("new content")
 			case "url":
-				item.URL, item.FileName = "https://example.com/doc", ""
+				item.URL, item.FileName = "https://uploads.example/doc", ""
 			case "file_url":
-				item.URL = "https://example.com/doc.md"
+				item.URL = "https://uploads.example/doc.md"
 			}
 			ds := &DataSourceService{knowledgeService: h.svc}
 			updated, err := ds.ingestItem(h.ctx,

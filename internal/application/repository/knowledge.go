@@ -138,11 +138,14 @@ func applyKnowledgeListFilter(query *gorm.DB, filter types.KnowledgeListFilter) 
 		// LOWER() filters in this file and with the client-side `search kb`
 		// / `search sessions` filters. Plain LIKE is case-sensitive in
 		// Postgres, which surprised callers searching with lowercase.
-		escaped := strings.ToLower(escapeLikeKeyword(filter.Keyword))
-		query = query.Where(
-			"(LOWER(file_name) LIKE ? ESCAPE ? OR LOWER(title) LIKE ? ESCAPE ?)",
-			"%"+escaped+"%", likeEscapeChar, "%"+escaped+"%", likeEscapeChar,
-		)
+		pattern := "%" + strings.ToLower(escapeLikeKeyword(filter.Keyword)) + "%"
+		match := "LOWER(file_name) LIKE ? ESCAPE ? OR LOWER(title) LIKE ? ESCAPE ?"
+		args := []interface{}{pattern, likeEscapeChar, pattern, likeEscapeChar}
+		if filter.KeywordInDescription {
+			match += " OR LOWER(description) LIKE ? ESCAPE ?"
+			args = append(args, pattern, likeEscapeChar)
+		}
+		query = query.Where("("+match+")", args...)
 	}
 	// FileType and Source share the same special-case routing onto `type` for
 	// the "manual" / "url" values, so callers can pick either control.
@@ -157,6 +160,17 @@ func applyKnowledgeListFilter(query *gorm.DB, filter types.KnowledgeListFilter) 
 		}
 	}
 	query = applyTypeOrFileType(query, filter.FileType)
+	if len(filter.FileTypes) > 0 {
+		const fileType = "LOWER(LTRIM(COALESCE(file_type, ''), '.'))"
+		args := []interface{}{"file", filter.FileTypes}
+		suffixes := make([]string, 0, len(filter.FileTypes))
+		for _, ext := range filter.FileTypes {
+			suffixes = append(suffixes, "LOWER(file_name) LIKE ? ESCAPE ?")
+			args = append(args, "%."+escapeLikeKeyword(ext), likeEscapeChar)
+		}
+		query = query.Where("type = ? AND ("+fileType+" IN ? OR ("+fileType+" = '' AND ("+
+			strings.Join(suffixes, " OR ")+")))", args...)
+	}
 	if filter.Source != "" {
 		switch filter.Source {
 		case "manual", "url":
@@ -180,6 +194,19 @@ func applyKnowledgeListFilter(query *gorm.DB, filter types.KnowledgeListFilter) 
 	}
 	if !filter.UpdatedTo.IsZero() {
 		query = query.Where("updated_at <= ?", filter.UpdatedTo)
+	}
+	if !filter.CreatedFrom.IsZero() || !filter.CreatedBefore.IsZero() {
+		column, bound := "created_at", "?"
+		if query.Dialector.Name() == "sqlite" {
+			// SQLite stores timestamps as text, including the original UTC offset.
+			column, bound = "julianday(created_at)", "julianday(?)"
+		}
+		if !filter.CreatedFrom.IsZero() {
+			query = query.Where(column+" >= "+bound, filter.CreatedFrom)
+		}
+		if !filter.CreatedBefore.IsZero() {
+			query = query.Where(column+" < "+bound, filter.CreatedBefore)
+		}
 	}
 	switch filter.FolderScope {
 	case types.FolderScopeExact:
@@ -207,8 +234,10 @@ func knowledgeListOrderClause(filter types.KnowledgeListFilter) string {
 	case types.KnowledgeListSortByUpdatedAt:
 		column = "updated_at"
 	case types.KnowledgeListSortByFileName:
-		// 与前端展示名称保持一致：文件名为空时依次使用标题和来源。
+		// 文件名为空时依次使用标题和来源。
 		column = "LOWER(COALESCE(NULLIF(file_name, ''), NULLIF(title, ''), source))"
+	case types.KnowledgeListSortByTitle:
+		column = "LOWER(COALESCE(NULLIF(title, ''), file_name, ''))"
 	}
 
 	direction := "DESC"
@@ -230,10 +259,16 @@ func (r *knowledgeRepository) ListPagedKnowledgeByKnowledgeBaseID(
 	var total int64
 
 	scope := func(q *gorm.DB) *gorm.DB {
-		return applyKnowledgeListFilter(
-			q.Where("tenant_id = ? AND knowledge_base_id = ?", tenantID, kbID),
-			filter,
-		)
+		q = q.Where("tenant_id = ? AND knowledge_base_id = ?", tenantID, kbID)
+		if filter.CaptureUploadID != "" {
+			userID := types.CaptureUploadUserID(ctx)
+			if userID == "" {
+				return q.Where("1 = 0")
+			}
+			q = q.Where("id IN (SELECT knowledge_id FROM knowledge_upload_receipts WHERE knowledge_base_id = ? AND user_id = ? AND upload_id = ?)",
+				kbID, userID, filter.CaptureUploadID)
+		}
+		return applyKnowledgeListFilter(q, filter)
 	}
 
 	if err := scope(r.db.WithContext(ctx).Model(&types.Knowledge{})).Count(&total).Error; err != nil {
@@ -366,6 +401,21 @@ func (r *knowledgeRepository) UpdateKnowledge(ctx context.Context, knowledge *ty
 	return err
 }
 
+func (r *knowledgeRepository) PatchKnowledgeIfCurrent(
+	ctx context.Context,
+	before *types.Knowledge,
+	fields map[string]interface{},
+) (bool, error) {
+	cleanKnowledgeErrorMessage(fields)
+	result := r.db.WithContext(ctx).Model(&types.Knowledge{}).
+		Where("id = ? AND tenant_id = ? AND knowledge_base_id = ? AND updated_at = ?",
+			before.ID, before.TenantID, before.KnowledgeBaseID, before.UpdatedAt).
+		Where("COALESCE(parse_status, '') = ? AND COALESCE(parse_status, '') <> ?",
+			before.ParseStatus, types.ParseStatusDeleting).
+		Updates(fields)
+	return result.RowsAffected == 1, result.Error
+}
+
 // UpdateKnowledgeBatch updates knowledge items in batch
 func (r *knowledgeRepository) UpdateKnowledgeBatch(ctx context.Context, knowledgeList []*types.Knowledge) error {
 	if len(knowledgeList) == 0 {
@@ -482,11 +532,11 @@ func (r *knowledgeRepository) CheckKnowledgeExists(
 			}
 			return true, &knowledge, nil
 		}
-	case "url":
+	case "url", "file_url":
 		// If file hash exists, prioritize exact match using hash
 		if params.FileHash != "" {
 			var knowledge types.Knowledge
-			err := query.Where("type = 'url' AND file_hash = ?", params.FileHash).First(&knowledge).Error
+			err := query.Where("type = ? AND file_hash = ?", params.Type, params.FileHash).First(&knowledge).Error
 			if err == nil && knowledge.ID != "" {
 				return true, &knowledge, nil
 			}
@@ -497,7 +547,7 @@ func (r *knowledgeRepository) CheckKnowledgeExists(
 
 		if params.URL != "" {
 			var knowledge types.Knowledge
-			err := query.Where("type = 'url' AND source = ?", params.URL).First(&knowledge).Error
+			err := query.Where("type = ? AND source = ?", params.Type, params.URL).First(&knowledge).Error
 			if err == nil && knowledge.ID != "" {
 				return true, &knowledge, nil
 			}
@@ -622,6 +672,11 @@ func (r *knowledgeRepository) UpdateKnowledgeColumns(
 	if len(values) == 0 {
 		return nil
 	}
+	cleanKnowledgeErrorMessage(values)
+	return r.db.WithContext(ctx).Model(&types.Knowledge{}).Where("id = ?", id).Updates(values).Error
+}
+
+func cleanKnowledgeErrorMessage(values map[string]interface{}) {
 	if value, ok := values["error_message"]; ok {
 		switch v := value.(type) {
 		case string:
@@ -630,7 +685,18 @@ func (r *knowledgeRepository) UpdateKnowledgeColumns(
 			values["error_message"] = common.CleanInvalidUTF8(string(v))
 		}
 	}
-	return r.db.WithContext(ctx).Model(&types.Knowledge{}).Where("id = ?", id).Updates(values).Error
+}
+
+func (r *knowledgeRepository) CancelActiveKnowledgeParse(
+	ctx context.Context,
+	knowledge *types.Knowledge,
+	values map[string]interface{},
+) (bool, error) {
+	result := r.db.WithContext(ctx).Model(&types.Knowledge{}).
+		Where("tenant_id = ? AND knowledge_base_id = ? AND id = ?", knowledge.TenantID, knowledge.KnowledgeBaseID, knowledge.ID).
+		Where("parse_status IN ?", []string{types.ParseStatusPending, types.ParseStatusProcessing, types.ParseStatusFinalizing}).
+		Updates(values)
+	return result.RowsAffected == 1, result.Error
 }
 
 // UpdateActiveDeletingKnowledgeColumns only touches rows that are still visible

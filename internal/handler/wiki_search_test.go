@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"net/http"
 	"net/http/httptest"
+	"net/url"
 	"strings"
 	"testing"
 
@@ -22,10 +23,21 @@ type fakeWikiSearchService struct {
 	pages []*types.WikiPage
 	err   error
 	got   struct {
-		kbIDs []string
-		query string
-		limit int
+		kbIDs     []string
+		query     string
+		limit     int
+		pageTypes []string
 	}
+}
+
+func (f *fakeWikiSearchService) SearchPagesLiteral(
+	_ context.Context, kbID, query string, limit int, pageTypes ...string,
+) ([]*types.WikiPage, error) {
+	f.got.kbIDs = []string{kbID}
+	f.got.query = query
+	f.got.limit = limit
+	f.got.pageTypes = pageTypes
+	return f.pages, f.err
 }
 
 func (f *fakeWikiSearchService) SearchPagesAcross(
@@ -63,6 +75,33 @@ func postWikiSearch(r *gin.Engine, body string) *httptest.ResponseRecorder {
 	w := httptest.NewRecorder()
 	r.ServeHTTP(w, req)
 	return w
+}
+
+func TestSearchPages_UsesLiteralQueryAndKeepsFullPageResponse(t *testing.T) {
+	const query = `C++ (v2) [a.b] %_\目录`
+	fake := &fakeWikiSearchService{pages: []*types.WikiPage{
+		{ID: "p1", KnowledgeBaseID: "kb-a", Content: "版本说明：" + query, SourceRefs: types.StringArray{"doc-1|手册"}},
+	}}
+	h := &WikiPageHandler{wikiService: fake, kbService: fakeWikiPageTitlesKBService{}}
+	gin.SetMode(gin.TestMode)
+	r := gin.New()
+	r.GET("/knowledgebase/:kb_id/wiki/search", h.SearchPages)
+	params := url.Values{"q": {query}, "limit": {"4"}, "types": {"concept, , summary "}}
+	w := httptest.NewRecorder()
+	r.ServeHTTP(w, httptest.NewRequest(http.MethodGet, "/knowledgebase/kb-a/wiki/search?"+params.Encode(), nil))
+
+	require.Equal(t, http.StatusOK, w.Code)
+	assert.Equal(t, []string{"kb-a"}, fake.got.kbIDs)
+	assert.Equal(t, query, fake.got.query)
+	assert.Equal(t, 4, fake.got.limit)
+	assert.Equal(t, []string{"concept", "summary"}, fake.got.pageTypes)
+	var got struct {
+		Pages []*types.WikiPage `json:"pages"`
+	}
+	require.NoError(t, json.Unmarshal(w.Body.Bytes(), &got))
+	require.Len(t, got.Pages, 1)
+	assert.Equal(t, fake.pages[0].Content, got.Pages[0].Content)
+	assert.Equal(t, fake.pages[0].SourceRefs, got.Pages[0].SourceRefs)
 }
 
 func TestSearchPagesAcross_ReturnsSuccessData(t *testing.T) {

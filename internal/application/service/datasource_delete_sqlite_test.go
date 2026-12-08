@@ -167,6 +167,92 @@ func TestDataSourceServiceDeleteSQLiteCleansUpAfterSoftDelete(t *testing.T) {
 		require.NotNil(t, log.FinishedAt)
 		assert.Equal(t, "data source deleted", log.ErrorMessage)
 	}
+	// A worker that was already fetching when deletion happened must not
+	// overwrite the cancellation with its later checkpoint or result.
+	stale := *fixture.runningLog
+	stale.Status = types.SyncLogStatusSuccess
+	require.NoError(t, fixture.syncLogRepo.Update(context.Background(), &stale))
+	require.NoError(t, fixture.syncLogRepo.UpdateResult(context.Background(), &stale))
+	stored, err := fixture.syncLogRepo.FindByID(context.Background(), stale.ID)
+	require.NoError(t, err)
+	require.Equal(t, types.SyncLogStatusCanceled, stored.Status)
+}
+
+type firstDataSourceSyncQueue struct {
+	taskID      string
+	submissions int
+}
+
+func (q *firstDataSourceSyncQueue) Enqueue(_ *asynq.Task, options ...asynq.Option) (*asynq.TaskInfo, error) {
+	for _, option := range options {
+		if option.Type() != asynq.TaskIDOpt {
+			continue
+		}
+		id := option.Value().(string)
+		if q.taskID == id {
+			return nil, asynq.ErrTaskIDConflict
+		}
+		q.taskID = id
+	}
+	q.submissions++
+	return &asynq.TaskInfo{ID: q.taskID}, nil
+}
+
+func TestDataSourceActivationReusesItsFirstSync(t *testing.T) {
+	f := newSQLiteDataSourceDeleteFixture(t)
+	ctx := context.Background()
+	draft := *f.ds
+	draft.ID = "initial-sync-source"
+	require.NoError(t, f.dsRepo.Create(ctx, &draft))
+	queue := &firstDataSourceSyncQueue{}
+	svc := &DataSourceService{dsRepo: f.dsRepo, syncLogRepo: f.syncLogRepo, taskEnqueuer: queue}
+	first, err := svc.ActivateAndSyncDataSource(ctx, &draft)
+	require.NoError(t, err)
+	require.NotNil(t, first.LatestSyncLog)
+	retry, err := svc.ActivateAndSyncDataSource(ctx, &draft)
+	require.NoError(t, err)
+	require.Equal(t, first.LatestSyncLog.ID, retry.LatestSyncLog.ID)
+	require.Equal(t, 1, queue.submissions)
+
+	finished := *first.LatestSyncLog
+	finished.Status = types.SyncLogStatusSuccess
+	require.NoError(t, f.syncLogRepo.UpdateResult(ctx, &finished))
+	// The database receipt also protects a retry after the queue removed the job.
+	queue.taskID = ""
+	replayed, err := svc.ActivateAndSyncDataSource(ctx, &draft)
+	require.NoError(t, err)
+	require.Equal(t, first.LatestSyncLog.ID, replayed.LatestSyncLog.ID)
+	require.Equal(t, types.SyncLogStatusSuccess, replayed.LatestSyncLog.Status)
+	require.Equal(t, 1, queue.submissions)
+}
+
+func TestDataSourceManualSyncRecoversTheSameReceipt(t *testing.T) {
+	f := newSQLiteDataSourceDeleteFixture(t)
+	ctx := context.WithValue(context.Background(), types.UserIDContextKey, "first-member")
+	queue := &firstDataSourceSyncQueue{}
+	svc := &DataSourceService{dsRepo: f.dsRepo, syncLogRepo: f.syncLogRepo, taskEnqueuer: queue}
+
+	first, err := svc.ManualSync(ctx, f.ds.ID, "first-request")
+	require.NoError(t, err)
+	running, err := svc.ManualSync(ctx, f.ds.ID, "first-request")
+	require.NoError(t, err)
+	require.Equal(t, first.ID, running.ID)
+	require.Equal(t, 1, queue.submissions)
+
+	first.Status = types.SyncLogStatusSuccess
+	require.NoError(t, f.syncLogRepo.UpdateResult(ctx, first))
+	queue.taskID = ""
+	completed, err := svc.ManualSync(ctx, f.ds.ID, "first-request")
+	require.NoError(t, err)
+	require.Equal(t, first.ID, completed.ID)
+	require.Equal(t, types.SyncLogStatusSuccess, completed.Status)
+	require.Equal(t, 1, queue.submissions)
+
+	other := context.WithValue(context.Background(), types.UserIDContextKey, "second-member")
+	independent, err := svc.ManualSync(other, f.ds.ID, "first-request")
+	require.NoError(t, err)
+	require.NotEqual(t, first.ID, independent.ID)
+	require.Equal(t, 2, queue.submissions)
 }
 
 func TestDataSourceServiceDeleteKeepsCleanupStateWhenSoftDeleteFails(t *testing.T) {

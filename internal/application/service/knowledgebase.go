@@ -194,6 +194,9 @@ func (s *knowledgeBaseService) CreateKnowledgeBase(ctx context.Context,
 	logger.Infof(ctx, "Creating knowledge base, ID: %s, tenant ID: %d, name: %s", kb.ID, kb.TenantID, kb.Name)
 
 	if err := s.repo.CreateKnowledgeBase(ctx, kb); err != nil {
+		if errors.Is(err, repository.ErrKnowledgeBaseNameConflict) {
+			return nil, apperrors.NewConflictError("已存在同名知识库")
+		}
 		logger.ErrorWithFields(ctx, err, map[string]interface{}{
 			"knowledge_base_id": kb.ID,
 			"tenant_id":         kb.TenantID,
@@ -394,6 +397,7 @@ func (s *knowledgeBaseService) ListKnowledgeBases(ctx context.Context) ([]*types
 		})
 		return nil, err
 	}
+	kbs = s.filterMemberListedKBs(ctx, kbs, tenantID == types.CallerFromContext(ctx).TenantID)
 
 	// Query knowledge count and chunk count for each knowledge base
 	for _, kb := range kbs {
@@ -408,6 +412,7 @@ func (s *knowledgeBaseService) ListKnowledgeBases(ctx context.Context) ([]*types
 			} else {
 				kb.KnowledgeCount = knowledgeCount
 			}
+			fillReadyKnowledgeCount(ctx, s.kgRepo, kb)
 		case types.KnowledgeBaseTypeFAQ:
 			// Get chunk count
 			chunkCount, err := s.chunkRepo.CountChunksByKnowledgeBaseID(ctx, tenantID, kb.ID)
@@ -452,6 +457,7 @@ func (s *knowledgeBaseService) ListKnowledgeBasesByTenantID(ctx context.Context,
 		})
 		return nil, err
 	}
+	kbs = s.filterMemberListedKBs(ctx, kbs, false)
 	for _, kb := range kbs {
 		kb.EnsureDefaults()
 		switch kb.Type {
@@ -459,6 +465,7 @@ func (s *knowledgeBaseService) ListKnowledgeBasesByTenantID(ctx context.Context,
 			if cnt, err := s.kgRepo.CountKnowledgeByKnowledgeBaseID(ctx, tenantID, kb.ID); err == nil {
 				kb.KnowledgeCount = cnt
 			}
+			fillReadyKnowledgeCount(ctx, s.kgRepo, kb)
 		case types.KnowledgeBaseTypeFAQ:
 			if cnt, err := s.chunkRepo.CountChunksByKnowledgeBaseID(ctx, tenantID, kb.ID); err == nil {
 				kb.ChunkCount = cnt
@@ -481,6 +488,29 @@ func (s *knowledgeBaseService) ListKnowledgeBasesByTenantID(ctx context.Context,
 	return kbs, nil
 }
 
+func (s *knowledgeBaseService) filterMemberListedKBs(ctx context.Context, kbs []*types.KnowledgeBase, personal bool) []*types.KnowledgeBase {
+	caller := types.CallerFromContext(ctx)
+	allowed := kbs[:0]
+	for _, kb := range kbs {
+		if kb == nil {
+			continue
+		}
+		if kb.MemberSharingEnabled {
+			// Main workspace lists present received private libraries only
+			// through the member-shared list. A shared agent can list a
+			// source library only if the caller was explicitly invited.
+			if personal && caller.UserID != kb.CreatorID {
+				continue
+			}
+			if _, err := access.ResolveKB(ctx, access.KBRequest{Caller: caller}, kb, types.OrgRoleViewer, s.kbShareService, nil); err != nil {
+				continue
+			}
+		}
+		allowed = append(allowed, kb)
+	}
+	return allowed
+}
+
 // FillKnowledgeBaseCounts fills KnowledgeCount, ChunkCount, IsProcessing, ProcessingCount for the given KB using kb.TenantID.
 func (s *knowledgeBaseService) FillKnowledgeBaseCounts(ctx context.Context, kb *types.KnowledgeBase) error {
 	if kb == nil {
@@ -493,6 +523,7 @@ func (s *knowledgeBaseService) FillKnowledgeBaseCounts(ctx context.Context, kb *
 		if cnt, err := s.kgRepo.CountKnowledgeByKnowledgeBaseID(ctx, tenantID, kb.ID); err == nil {
 			kb.KnowledgeCount = cnt
 		}
+		fillReadyKnowledgeCount(ctx, s.kgRepo, kb)
 	case types.KnowledgeBaseTypeFAQ:
 		if cnt, err := s.chunkRepo.CountChunksByKnowledgeBaseID(ctx, tenantID, kb.ID); err == nil {
 			kb.ChunkCount = cnt
@@ -503,6 +534,13 @@ func (s *knowledgeBaseService) FillKnowledgeBaseCounts(ctx context.Context, kb *
 		kb.ProcessingCount = processingCount
 	}
 	return nil
+}
+
+func fillReadyKnowledgeCount(ctx context.Context, repository interfaces.KnowledgeRepository, kb *types.KnowledgeBase) {
+	count, err := repository.CountKnowledgeByStatus(ctx, kb.TenantID, kb.ID, []string{types.ParseStatusCompleted})
+	if err == nil {
+		kb.ReadyKnowledgeCount = &count
+	}
 }
 
 // resolveUpdatedVLMConfig builds the VLM config an update request asks for.
@@ -612,7 +650,19 @@ func (s *knowledgeBaseService) UpdateKnowledgeBase(ctx context.Context,
 		})
 		return nil, err
 	}
+	return s.UpdateKnowledgeBaseFromSnapshot(ctx, kb, name, description, config, vlmConfig)
+}
 
+func (s *knowledgeBaseService) UpdateKnowledgeBaseFromSnapshot(ctx context.Context,
+	current *types.KnowledgeBase,
+	name string,
+	description string,
+	config *types.KnowledgeBaseConfig,
+	vlmConfig *types.VLMConfig,
+) (*types.KnowledgeBase, error) {
+	next := *current
+	kb := &next
+	id := kb.ID
 	changedFields := make([]string, 0, 3)
 	profileWasEnabled := kb.ProfileConfig.IsEnabled()
 	if kb.Name != name {
@@ -671,7 +721,9 @@ func (s *knowledgeBaseService) UpdateKnowledgeBase(ctx context.Context,
 			}
 			// Sync GraphEnabled → ExtractConfig
 			if kb.ExtractConfig != nil {
-				kb.ExtractConfig.Enabled = config.IndexingStrategy.GraphEnabled
+				extract := *kb.ExtractConfig
+				extract.Enabled = config.IndexingStrategy.GraphEnabled
+				kb.ExtractConfig = &extract
 			} else if config.IndexingStrategy.GraphEnabled {
 				kb.ExtractConfig = &types.ExtractConfig{Enabled: true}
 			}
@@ -717,10 +769,11 @@ func (s *knowledgeBaseService) UpdateKnowledgeBase(ctx context.Context,
 		}
 		if config.QuestionGenerationConfig != nil {
 			next := *config.QuestionGenerationConfig
-			next.ModelID, err = ValidateQuestionGenerationModel(ctx, s.modelService, next.ModelID)
+			modelID, err := ValidateQuestionGenerationModel(ctx, s.modelService, next.ModelID)
 			if err != nil {
 				return nil, err
 			}
+			next.ModelID = modelID
 			kb.QuestionGenerationConfig = &next
 			changedFields = append(changedFields, "question_generation_config")
 		}
@@ -737,11 +790,16 @@ func (s *knowledgeBaseService) UpdateKnowledgeBase(ctx context.Context,
 		}
 		kb.VLMConfig = next
 	}
-	kb.UpdatedAt = time.Now()
 	kb.EnsureDefaults()
 
 	logger.Info(ctx, "Saving knowledge base update")
 	if err := s.repo.UpdateKnowledgeBase(ctx, kb); err != nil {
+		if errors.Is(err, repository.ErrKnowledgeBaseNameConflict) {
+			return nil, apperrors.NewConflictError("已存在同名知识库")
+		}
+		if errors.Is(err, repository.ErrKnowledgeBaseChanged) {
+			return nil, err
+		}
 		logger.ErrorWithFields(ctx, err, map[string]interface{}{
 			"knowledge_base_id": id,
 		})
@@ -1406,7 +1464,6 @@ func (s *knowledgeBaseService) SetEmbeddingModel(ctx context.Context, id string,
 
 	// Update the knowledge base's embedding model
 	kb.EmbeddingModelID = modelID
-	kb.UpdatedAt = time.Now()
 
 	logger.Info(ctx, "Saving knowledge base embedding model update")
 	err = s.repo.UpdateKnowledgeBase(ctx, kb)
@@ -1451,6 +1508,12 @@ func (s *knowledgeBaseService) CopyKnowledgeBase(ctx context.Context,
 	if sourceKB == nil || sourceKB.ID != srcKB || sourceKB.TenantID != tenantID {
 		return nil, nil, access.ErrForbidden
 	}
+	// Recheck the persisted mode and creator when a queued copy runs.
+	// A task may have been admitted before the library enabled member sharing.
+	callerID := types.CallerFromContext(ctx).UserID
+	if !canCopyMemberKB(sourceKB, callerID) {
+		return nil, nil, access.ErrForbidden
+	}
 	sourceCopy := *sourceKB
 	sourceKB = &sourceCopy
 	sourceKB.EnsureDefaults()
@@ -1459,6 +1522,9 @@ func (s *knowledgeBaseService) CopyKnowledgeBase(ctx context.Context,
 		return nil, nil, err
 	}
 	if targetKB != nil {
+		if !canCopyMemberKB(targetKB, callerID) {
+			return nil, nil, access.ErrForbidden
+		}
 		targetCopy := *targetKB
 		targetKB = &targetCopy
 		targetKB.EnsureDefaults()
@@ -1525,6 +1591,11 @@ func (s *knowledgeBaseService) CopyKnowledgeBase(ctx context.Context,
 		}
 	}
 	return sourceKB, targetKB, nil
+}
+
+func canCopyMemberKB(kb *types.KnowledgeBase, callerID string) bool {
+	return !kb.MemberSharingEnabled ||
+		(callerID != "" && callerID == kb.CreatorID && !types.IsSyntheticUserID(callerID))
 }
 
 // DuplicateKnowledgeBase creates a new KB from the source KB's settings only.

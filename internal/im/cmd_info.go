@@ -59,35 +59,36 @@ func (c *InfoCommand) Execute(ctx context.Context, cmdCtx *CommandContext, _ []s
 	// KBSelectionMode: "all" uses every KB under the tenant (IDs list is empty),
 	// "selected" uses the explicit KnowledgeBases list, "none"/empty means disabled.
 	sb.WriteString("\n📚 **知识库**\n")
-	if cfg.KBSelectionMode == "all" {
-		kbs, err := c.kbService.ListKnowledgeBasesByTenantID(ctx, cmdCtx.TenantID)
-		if err == nil && len(kbs) > 0 {
-			for _, kb := range kbs {
-				sb.WriteString(fmt.Sprintf("  · %s\n", kb.Name))
-			}
-			sb.WriteString(fmt.Sprintf("  共 %d 个（全部启用）\n", len(kbs)))
-		} else {
-			sb.WriteString("  全部启用\n")
-		}
-	} else if len(cfg.KnowledgeBases) > 0 {
+	visibleKBs := 0
+	if c.kbService != nil && cfg.KBSelectionMode == "all" {
 		kbs, err := c.kbService.ListKnowledgeBasesByTenantID(ctx, cmdCtx.TenantID)
 		if err == nil {
-			nameMap := make(map[string]string, len(kbs))
 			for _, kb := range kbs {
-				nameMap[kb.ID] = kb.Name
-			}
-			for _, id := range cfg.KnowledgeBases {
-				label := id
-				if n, ok := nameMap[id]; ok {
-					label = n
+				if kb == nil || kb.MemberSharingEnabled {
+					continue
 				}
-				sb.WriteString(fmt.Sprintf("  · %s\n", label))
+				sb.WriteString(fmt.Sprintf("  · %s\n", kb.Name))
+				visibleKBs++
 			}
-		} else {
-			sb.WriteString(fmt.Sprintf("  已选择 %d 个\n", len(cfg.KnowledgeBases)))
 		}
+	} else if c.kbService != nil && cfg.KBSelectionMode != "none" {
+		for _, id := range cfg.KnowledgeBases {
+			kb, err := c.kbService.GetKnowledgeBaseByIDOnly(ctx, id)
+			if err != nil || kb == nil || kb.ID != id || kb.MemberSharingEnabled {
+				continue
+			}
+			label := kb.ID
+			if kb.TenantID == cmdCtx.TenantID && kb.Name != "" {
+				label = kb.Name
+			}
+			sb.WriteString(fmt.Sprintf("  · %s\n", label))
+			visibleKBs++
+		}
+	}
+	if visibleKBs > 0 {
+		sb.WriteString(fmt.Sprintf("  共 %d 个\n", visibleKBs))
 	} else {
-		sb.WriteString("  未配置\n")
+		sb.WriteString("  暂无可用知识库\n")
 	}
 
 	// ── Skills ──

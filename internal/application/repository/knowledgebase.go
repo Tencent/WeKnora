@@ -3,14 +3,18 @@ package repository
 import (
 	"context"
 	"errors"
+	"strings"
 	"time"
 
 	"github.com/Tencent/WeKnora/internal/types"
 	"github.com/Tencent/WeKnora/internal/types/interfaces"
 	"gorm.io/gorm"
+	"gorm.io/gorm/clause"
 )
 
 var ErrKnowledgeBaseNotFound = errors.New("knowledge base not found")
+var ErrKnowledgeBaseChanged = errors.New("knowledge base changed while saving")
+var ErrKnowledgeBaseNameConflict = errors.New("knowledge base name already exists")
 
 // knowledgeBaseRepository implements the KnowledgeBaseRepository interface
 type knowledgeBaseRepository struct {
@@ -24,7 +28,38 @@ func NewKnowledgeBaseRepository(db *gorm.DB) interfaces.KnowledgeBaseRepository 
 
 // CreateKnowledgeBase creates a new knowledge base
 func (r *knowledgeBaseRepository) CreateKnowledgeBase(ctx context.Context, kb *types.KnowledgeBase) error {
-	return r.db.WithContext(ctx).Create(kb).Error
+	return r.writeWithUniqueName(ctx, kb, func(db *gorm.DB) error { return db.Create(kb).Error })
+}
+
+func (r *knowledgeBaseRepository) writeWithUniqueName(
+	ctx context.Context, kb *types.KnowledgeBase, write func(*gorm.DB) error,
+) error {
+	db := r.db.WithContext(ctx)
+	if !types.RequiresUniqueKnowledgeBaseName(ctx) || kb.Type != types.KnowledgeBaseTypeDocument || kb.IsTemporary {
+		return write(db)
+	}
+	return db.Transaction(func(tx *gorm.DB) error {
+		// Serialize guarded creates and renames within the tenant across API
+		// instances. Lite uses a single SQLite connection for transactions.
+		var tenant types.Tenant
+		if err := tx.Select("id").Clauses(clause.Locking{Strength: "UPDATE"}).
+			Where("id = ?", kb.TenantID).Take(&tenant).Error; err != nil {
+			return err
+		}
+		var names []string
+		if err := tx.Model(&types.KnowledgeBase{}).
+			Where("tenant_id = ? AND type = ? AND is_temporary = ? AND id <> ?",
+				kb.TenantID, types.KnowledgeBaseTypeDocument, false, kb.ID).
+			Where("COALESCE(creator_id, '') = ?", kb.CreatorID).Pluck("name", &names).Error; err != nil {
+			return err
+		}
+		for _, name := range names {
+			if strings.TrimSpace(name) == kb.Name {
+				return ErrKnowledgeBaseNameConflict
+			}
+		}
+		return write(tx)
+	})
 }
 
 // GetKnowledgeBaseByID gets a knowledge base by id (no tenant scope; caller must enforce isolation where needed)
@@ -167,9 +202,47 @@ func (r *knowledgeBaseRepository) ListUserKBPinIDs(
 	return out, nil
 }
 
-// UpdateKnowledgeBase updates a knowledge base
+// UpdateKnowledgeBase saves settings against the timestamp read with the row.
 func (r *knowledgeBaseRepository) UpdateKnowledgeBase(ctx context.Context, kb *types.KnowledgeBase) error {
-	return r.db.WithContext(ctx).Save(kb).Error
+	next := *kb
+	err := r.writeWithUniqueName(ctx, kb, func(db *gorm.DB) error {
+		return updateKnowledgeBaseRow(db, &next)
+	})
+	if err == nil {
+		kb.UpdatedAt = next.UpdatedAt
+	}
+	return err
+}
+
+func updateKnowledgeBaseRow(db *gorm.DB, kb *types.KnowledgeBase) error {
+	next := *kb
+	next.UpdatedAt = time.Now().UTC().Truncate(time.Microsecond)
+	if !next.UpdatedAt.After(kb.UpdatedAt) {
+		next.UpdatedAt = kb.UpdatedAt.Add(time.Microsecond)
+	}
+	query := db.Model(&types.KnowledgeBase{}).
+		Where("id = ? AND tenant_id = ?", kb.ID, kb.TenantID)
+	switch {
+	case kb.UpdatedAt.IsZero():
+		query = query.Where("(updated_at IS NULL OR updated_at = ?)", kb.UpdatedAt)
+	case db.Dialector.Name() == "sqlite" && kb.UpdatedAt.Nanosecond() == 0:
+		// Older SQLite rows can have CURRENT_TIMESTAMP without a zone suffix.
+		query = query.Where("(updated_at = ? OR updated_at = ?)", kb.UpdatedAt,
+			kb.UpdatedAt.UTC().Format("2006-01-02 15:04:05"))
+	default:
+		query = query.Where("updated_at = ?", kb.UpdatedAt)
+	}
+	result := query.Select("*").
+		Omit("id", "tenant_id", "creator_id", "created_at", "deleted_at", "generated_profile").
+		Updates(&next)
+	if result.Error != nil {
+		return result.Error
+	}
+	if result.RowsAffected == 0 {
+		return ErrKnowledgeBaseChanged
+	}
+	kb.UpdatedAt = next.UpdatedAt
+	return nil
 }
 
 // UpdateKnowledgeBaseGeneratedProfile writes the generated_profile column

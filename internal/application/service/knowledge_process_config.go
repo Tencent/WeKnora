@@ -7,6 +7,7 @@ import (
 
 	werrors "github.com/Tencent/WeKnora/internal/errors"
 	"github.com/Tencent/WeKnora/internal/logger"
+	"github.com/Tencent/WeKnora/internal/models/asr"
 	"github.com/Tencent/WeKnora/internal/types"
 )
 
@@ -194,6 +195,11 @@ func resolveFileImportProcessConfig(
 		}
 	} else if err := validateDefaultFileImportRequirements(ctx, kb, eff, fileType); err != nil {
 		return eff, err
+	}
+	if normalizeFileExtension(fileType) == "webm" {
+		if err := asr.CheckWebMAudioSupport(); err != nil {
+			return eff, werrors.NewImportPrerequisiteError(err.Error())
+		}
 	}
 
 	return eff, nil

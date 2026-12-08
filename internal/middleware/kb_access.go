@@ -189,6 +189,32 @@ func RequireKBAccess(
 	agentShareService interfaces.AgentShareService,
 	cfg *config.Config,
 ) gin.HandlerFunc {
+	return requireKBAccess(resolveKBID, requiredPermission, kbService, kbShareService, agentShareService, cfg, nil)
+}
+
+// RequireDocumentKBWrite admits the member Editor grant on explicitly selected
+// document routes. Other principals still pass the existing ownership guard,
+// which must run against the original execution tenant.
+func RequireDocumentKBWrite(
+	resolveKBID KBIDResolver,
+	kbService KBLookup,
+	kbShareService interfaces.KBShareService,
+	agentShareService interfaces.AgentShareService,
+	cfg *config.Config,
+	legacyOwnership gin.HandlerFunc,
+) gin.HandlerFunc {
+	return requireKBAccess(resolveKBID, types.OrgRoleEditor, kbService, kbShareService, agentShareService, cfg, legacyOwnership)
+}
+
+func requireKBAccess(
+	resolveKBID KBIDResolver,
+	requiredPermission types.OrgMemberRole,
+	kbService KBLookup,
+	kbShareService interfaces.KBShareService,
+	agentShareService interfaces.AgentShareService,
+	cfg *config.Config,
+	documentOwnership gin.HandlerFunc,
+) gin.HandlerFunc {
 	warnOnNilConfig(cfg)
 	return func(c *gin.Context) {
 		kbID, err := resolveKBID(c)
@@ -232,11 +258,27 @@ func RequireKBAccess(
 			return
 		}
 
-		// Stash the resolution and rewrite the request to carry the
-		// effective tenant id. Handlers reading tenant from context now
-		// see the source-tenant for shared KBs (so retrieval queries
-		// hit the right embedding store) without having to know.
+		memberGrant := grant.MemberScoped && grant.Permission != types.OrgRoleAdmin
+		if memberGrant && requiredPermission != types.OrgRoleViewer && documentOwnership == nil {
+			_ = c.Error(apperrors.NewForbiddenError("Member shares do not permit this operation"))
+			c.Abort()
+			return
+		}
+
 		c.Set(KBAccessContextKey, grant)
+		if documentOwnership != nil {
+			c.Request = c.Request.WithContext(grant.WithGrant(ctx))
+			if memberGrant {
+				c.Next()
+			} else {
+				documentOwnership(c)
+			}
+			return
+		}
+
+		// Handlers that read the execution tenant from context now
+		// see the source tenant for shared KBs (so retrieval queries
+		// hit the right embedding store) without having to know.
 		newCtx := grant.Context(ctx)
 		c.Request = c.Request.WithContext(newCtx)
 		c.Next()

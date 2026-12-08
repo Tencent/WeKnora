@@ -60,14 +60,15 @@ func TestAgentStreamHandlerToolResultFailureKeepsToolResultType(t *testing.T) {
 // can still distinguish a crashed run from a failed tool call.
 func TestAgentStreamHandlerInternalErrorKeepsErrorType(t *testing.T) {
 	streams := &capturingStreamManager{}
+	message := &types.Message{}
 	h := NewAgentStreamHandler(
 		context.Background(), "sess-1", "msg-1", "req-1", 1, time.Now(),
-		&types.Message{}, streams, nil, nil, nil, nil,
+		message, streams, nil, nil, nil, nil,
 	)
 
 	err := h.handleError(context.Background(), event.Event{
 		ID: "evt-err", Type: event.EventError,
-		Data: event.ErrorData{Stage: "think", Error: "llm unavailable"},
+		Data: event.ErrorData{Stage: "agent_execution", Error: "llm unavailable"},
 	})
 	require.NoError(t, err)
 	require.Len(t, streams.events, 1)
@@ -75,6 +76,7 @@ func TestAgentStreamHandlerInternalErrorKeepsErrorType(t *testing.T) {
 	evt := streams.events[0]
 	require.Equal(t, types.ResponseTypeError, evt.Type)
 	require.True(t, evt.Done)
+	require.Equal(t, types.MessageRunStateFailed, message.RunState)
 }
 
 func TestAgentStreamHandlerForwardsOperationDataChange(t *testing.T) {

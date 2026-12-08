@@ -36,8 +36,9 @@ func (h *IMHandler) WeChatGetQRCode(c *gin.Context) {
 
 	c.JSON(http.StatusOK, gin.H{
 		"data": gin.H{
-			"qrcode_url": result.QRCodeURL,
-			"qrcode":     result.QRCode,
+			"qrcode_url":           result.QRCodeURL,
+			"qrcode":               result.QRCode,
+			"owner_only_supported": true,
 		},
 	})
 }

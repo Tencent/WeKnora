@@ -1,6 +1,7 @@
 package handler
 
 import (
+	goerrors "errors"
 	"net/http"
 
 	"github.com/Tencent/WeKnora/internal/errors"
@@ -21,38 +22,43 @@ import (
 // expose a single logical field "credentials": GET returns whether anything
 // is stored, PUT replaces the whole map, DELETE wipes it.
 type DataSourceCredentialsHandler struct {
-	service   interfaces.DataSourceService
-	kbService interfaces.KnowledgeBaseService
+	sources *DataSourceHandler
 }
 
 func NewDataSourceCredentialsHandler(
 	service interfaces.DataSourceService,
 	kbService interfaces.KnowledgeBaseService,
 ) *DataSourceCredentialsHandler {
-	return &DataSourceCredentialsHandler{service: service, kbService: kbService}
+	return &DataSourceCredentialsHandler{sources: NewDataSourceHandler(service, kbService)}
 }
 
-// ownDataSource is the same tenant-isolation check used in datasource.go,
-// duplicated here to avoid coupling the two handlers via internal helpers.
 func (h *DataSourceCredentialsHandler) ownDataSource(c *gin.Context) (*types.DataSource, bool) {
 	ctx := c.Request.Context()
-	tenantID := c.GetUint64(types.TenantIDContextKey.String())
-	if tenantID == 0 {
+	caller := types.CallerFromContext(ctx)
+	if caller.TenantID == 0 {
 		c.Error(errors.NewBadRequestError("Workspace ID cannot be empty"))
 		return nil, false
 	}
-	id := c.Param("id")
-	ds, err := h.service.GetDataSource(ctx, id)
-	if err != nil || ds == nil {
+	// A resource's execution tenant cannot authorize credential changes.
+	if executionTenant, _ := types.TenantIDFromContext(ctx); executionTenant != caller.TenantID {
+		c.Error(errors.NewForbiddenError("access denied"))
+		return nil, false
+	}
+	ds, err := h.sources.service.GetDataSource(ctx, c.Param("id"))
+	if err != nil || ds == nil || ds.TenantID != caller.TenantID {
 		c.Error(errors.NewNotFoundError("data source not found"))
 		return nil, false
 	}
-	kb, err := h.kbService.GetKnowledgeBaseByID(ctx, ds.KnowledgeBaseID)
-	if err != nil || kb == nil || kb.TenantID != tenantID {
+	_, status, _ := h.sources.getOwnedKnowledgeBase(ctx, caller.TenantID, ds.KnowledgeBaseID)
+	switch status {
+	case http.StatusOK:
+		return ds, true
+	case http.StatusForbidden:
+		c.Error(errors.NewForbiddenError("access denied"))
+	default:
 		c.Error(errors.NewNotFoundError("data source not found"))
-		return nil, false
 	}
-	return ds, true
+	return nil, false
 }
 
 type dataSourceCredentialsPutRequest struct {
@@ -69,6 +75,7 @@ type dataSourceCredentialsPutRequest struct {
 // @Param        request  body      map[string]interface{}  true  "{credentials: {字段: 值}}（必须非空）"
 // @Success      200      {object}  handler.DataResponse{data=dto.CredentialsResponse}  "写入后的凭据状态"
 // @Failure      400      {object}  errors.AppError         "请求参数错误"
+// @Failure      403      {object}  errors.AppError         "无权管理此数据源凭据"
 // @Failure      404      {object}  errors.AppError         "数据源不存在"
 // @Security     Bearer
 // @Security     ApiKeyAuth
@@ -88,7 +95,11 @@ func (h *DataSourceCredentialsHandler) Put(c *gin.Context) {
 			"credentials map must be non-empty; to remove credentials use DELETE /credentials/credentials"))
 		return
 	}
-	updated, err := h.service.UpdateDataSourceCredentials(c.Request.Context(), ds.ID, req.Credentials)
+	updated, err := h.sources.service.UpdateDataSourceCredentials(c.Request.Context(), ds.ID, req.Credentials)
+	if goerrors.Is(err, types.ErrDataSourceSettingsConflict) {
+		c.Error(errors.NewConflictError(err.Error()))
+		return
+	}
 	if err != nil {
 		logger.ErrorWithFields(c.Request.Context(), err, map[string]interface{}{
 			"data_source_id": secutils.SanitizeForLog(ds.ID),
@@ -117,6 +128,7 @@ func (h *DataSourceCredentialsHandler) Put(c *gin.Context) {
 // @Param        field  path      string  true  "字段名（credentials）"
 // @Success      204
 // @Failure      400  {object}  errors.AppError  "字段名非法"
+// @Failure      403  {object}  errors.AppError  "无权管理此数据源凭据"
 // @Failure      404  {object}  errors.AppError  "数据源不存在"
 // @Security     Bearer
 // @Security     ApiKeyAuth
@@ -131,7 +143,11 @@ func (h *DataSourceCredentialsHandler) DeleteField(c *gin.Context) {
 		c.Error(errors.NewBadRequestError("unknown credential field: " + secutils.SanitizeForLog(field)))
 		return
 	}
-	if err := h.service.ClearDataSourceCredentials(c.Request.Context(), ds.ID); err != nil {
+	if err := h.sources.service.ClearDataSourceCredentials(c.Request.Context(), ds.ID); err != nil {
+		if goerrors.Is(err, types.ErrDataSourceSettingsConflict) {
+			c.Error(errors.NewConflictError(err.Error()))
+			return
+		}
 		logger.ErrorWithFields(c.Request.Context(), err, map[string]interface{}{
 			"data_source_id": secutils.SanitizeForLog(ds.ID),
 		})

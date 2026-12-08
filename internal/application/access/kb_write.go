@@ -41,5 +41,5 @@ func WithKBTaskWrite(ctx context.Context, kb *types.KnowledgeBase, expectedTenan
 		task:       true,
 	}
 	// A worker gets exactly one scope, without inheriting another task's KBs.
-	return context.WithValue(ctx, types.KBGrantsContextKey, []kbGrant{grant}), nil
+	return withKBGrants(ctx, []kbGrant{grant}), nil
 }

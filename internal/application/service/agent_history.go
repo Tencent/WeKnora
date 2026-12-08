@@ -13,6 +13,7 @@ import (
 	"github.com/Tencent/WeKnora/internal/agent/compaction"
 	agenttoken "github.com/Tencent/WeKnora/internal/agent/token"
 	agenttools "github.com/Tencent/WeKnora/internal/agent/tools"
+	"github.com/Tencent/WeKnora/internal/application/access"
 	"github.com/Tencent/WeKnora/internal/logger"
 	"github.com/Tencent/WeKnora/internal/models/chat"
 	"github.com/Tencent/WeKnora/internal/types"
@@ -75,6 +76,7 @@ func LoadAgentHistory(
 	sessionID string,
 	tokenBudget int,
 	retainRetrievalHistory bool,
+	referenceChecks ...func(*types.SearchResult) bool,
 ) ([]chat.Message, float64, error) {
 	if tokenBudget <= 0 {
 		return []chat.Message{}, 0, nil
@@ -84,7 +86,21 @@ func LoadAgentHistory(
 		return nil, 0, fmt.Errorf("load agent history: %w", err)
 	}
 
+	var referenceAllowed func(*types.SearchResult) bool
+	if len(referenceChecks) > 0 {
+		referenceAllowed = referenceChecks[0]
+	}
 	checkpoint := loadContextCheckpoint(ctx, messageRepo, sessionID)
+	if checkpoint != nil && referenceAllowed != nil {
+		coverage, ok := messageRepo.(interface {
+			CheckpointReferencesAllowed(context.Context, *types.Message, func(*types.SearchResult) bool) (bool, error)
+		})
+		if !ok {
+			checkpoint = nil
+		} else if allowed, err := coverage.CheckpointReferencesAllowed(ctx, checkpoint, referenceAllowed); err != nil || !allowed {
+			checkpoint = nil
+		}
+	}
 	out := []chat.Message{}
 	if checkpoint != nil {
 		out = append(out, compaction.SummaryMessage(checkpoint.ContextCheckpoint.Summary))
@@ -122,6 +138,13 @@ func LoadAgentHistory(
 			replay.budget = tokenBudget - used
 		}
 		for _, msg := range page {
+			if referenceAllowed != nil && access.HasRestrictedMemberReferences(types.AgentHistoryReferences(msg), referenceAllowed) {
+				// Keep the row as an ordering/cursor boundary and omit its
+				// complete round, including stored tool output.
+				copy := *msg
+				copy.IsCompleted = false
+				msg = &copy
+			}
 			rows = append(rows, replay.track(msg))
 		}
 		reachedStart = len(page) < agentHistoryPageSize

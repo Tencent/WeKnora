@@ -729,6 +729,7 @@ func copyMessagesInto(newSessionID string, history []*types.Message) []*types.Me
 		clone := *src
 		clone.ID = uuid.New().String()
 		clone.SessionID = newSessionID
+		clone.ClientTurnLeaseUntil = nil
 		// The parent already indexed these into the chat-history knowledge
 		// base. Clearing the link stops the copy from being re-indexed, which
 		// would both duplicate retrieval hits and burn embedding quota.

@@ -9,6 +9,7 @@ import (
 	"encoding/hex"
 	"errors"
 	"fmt"
+	"slices"
 	"strings"
 	"time"
 
@@ -24,11 +25,17 @@ type resourceCatalog struct {
 	repo          interfaces.ResourceRepository
 	storage       interfaces.StorageBackendRepository
 	globalStorage *types.StorageBackend
+	grantKBLookup func(context.Context, string) (*types.KnowledgeBase, error)
 }
 
 // NewResourceCatalog creates the stable resource-reference domain service.
 func NewResourceCatalog(repo interfaces.ResourceRepository) interfaces.ResourceCatalog {
 	return &resourceCatalog{repo: repo}
+}
+
+// SetResourceGrantKBLookup wires public capability checks before serving requests.
+func (s *resourceCatalog) SetResourceGrantKBLookup(lookup func(context.Context, string) (*types.KnowledgeBase, error)) {
+	s.grantKBLookup = lookup
 }
 
 func randomResourceToken() (string, error) {
@@ -206,44 +213,207 @@ func (s *resourceCatalog) Bind(ctx context.Context, reference, ownerType, ownerI
 }
 
 func (s *resourceCatalog) IsReferencedByKnowledgeBase(
-	ctx context.Context,
-	tenantID uint64,
-	kbID, reference string,
+	ctx context.Context, tenantID uint64, kbID, reference string,
 ) (bool, error) {
-	physical, resource, err := s.ResolvePath(ctx, reference)
+	origins, err := s.GetMessageFileBindings(ctx, tenantID, reference, "")
+	return err == nil && slices.Contains(origins.KnowledgeBaseIDs, kbID), err
+}
+
+func (s *resourceCatalog) IsKnowledgeOriginalInKB(ctx context.Context, tenantID uint64, kbID, reference string) (bool, error) {
+	physical, resource, err := s.exactResourceLocation(ctx, tenantID, reference)
 	if err != nil {
 		return false, err
+	}
+	ids, err := s.exactKnowledgeOriginalOrigins(ctx, tenantID, physical, resource)
+	return slices.Contains(ids, kbID), err
+}
+
+// exactResourceLocation resolves a handle or a registered physical spelling,
+// preserving unregistered physical paths for exact original lookup.
+func (s *resourceCatalog) exactResourceLocation(
+	ctx context.Context, tenantID uint64, reference string,
+) (string, *types.StoredResource, error) {
+	physical, resource, err := s.ResolvePath(ctx, reference)
+	if err != nil {
+		return "", nil, err
 	}
 	if resource == nil {
 		resource, err = s.repo.GetByTenantLocation(ctx, tenantID, resourceLocationHash(physical))
 		if err != nil {
-			return false, err
+			return "", nil, err
 		}
 	}
-	if resource == nil || resource.TenantID != tenantID {
-		return false, nil
+	if resource != nil && (resource.TenantID != tenantID || resource.PhysicalPath != physical) {
+		return "", nil, nil
 	}
-	return s.repo.IsReferencedByKnowledgeBase(ctx, tenantID, kbID, resource.ID)
+	return physical, resource, nil
 }
 
-// GetMessageFileBindings resolves registered aliases before reading authoritative origins.
+func (s *resourceCatalog) exactKnowledgeOriginalOrigins(
+	ctx context.Context, tenantID uint64, physical string, resource *types.StoredResource,
+) ([]string, error) {
+	lookup, ok := s.repo.(interfaces.KnowledgeOriginalRepository)
+	if !ok {
+		return nil, nil
+	}
+	if backendID, _ := types.WrappedLocalOriginal(physical, tenantID); backendID != "" &&
+		resource != nil && resource.StorageBackendID != "" && resource.StorageBackendID != backendID {
+		return nil, nil
+	}
+	return lookup.FindVerifiedKnowledgeOriginalKBIDs(ctx, tenantID, physical, knowledgeOriginalReferences(physical, resource))
+}
+
+func knowledgeOriginalReferences(physical string, resource *types.StoredResource) []string {
+	references := []string{physical}
+	if resource != nil && resourceLocationHash(physical) == resource.LocationHash {
+		references = append(references, types.BuildResourcePath(resource.Handle))
+	}
+	return references
+}
+
+func (s *resourceCatalog) lookupKnowledgeOriginals(ctx context.Context, tenantID uint64, references []string) ([]string, error) {
+	lookup, ok := s.repo.(interfaces.KnowledgeOriginalRepository)
+	if !ok {
+		return nil, nil
+	}
+	return lookup.FindKnowledgeOriginalKBIDs(ctx, tenantID, references)
+}
+
+// GetMessageFileBindings merges explicit bindings with live, exact originals.
+// A registered handle without a document binding can still identify an
+// original, but only through its verified physical location or exact handle.
 func (s *resourceCatalog) GetMessageFileBindings(
 	ctx context.Context, tenantID uint64, reference, messageID string,
 ) (*types.MessageFileBindings, error) {
+	physical, resource, err := s.exactResourceLocation(ctx, tenantID, reference)
+	if err != nil {
+		return nil, err
+	}
+	bindings := &types.MessageFileBindings{}
+	if resource != nil {
+		bindings, err = s.repo.GetMessageFileBindings(ctx, tenantID, resource.ID, messageID)
+		if err != nil {
+			return nil, err
+		}
+		if bindings == nil {
+			return nil, errors.New("cannot verify resource bindings")
+		}
+	}
+	ids, err := s.exactKnowledgeOriginalOrigins(ctx, tenantID, physical, resource)
+	if err != nil {
+		return nil, err
+	}
+	for _, id := range ids {
+		if !slices.Contains(bindings.KnowledgeBaseIDs, id) {
+			bindings.KnowledgeBaseIDs = append(bindings.KnowledgeBaseIDs, id)
+		}
+	}
+	return bindings, nil
+}
+
+// GetResourceOriginKBIDs checks live document bindings for a handle or physical
+// path. Alternative storage spellings can veto public delivery, but do not
+// establish the exact binding required by the scoped file APIs.
+func (s *resourceCatalog) GetResourceOriginKBIDs(ctx context.Context, tenantID uint64, reference string) ([]string, error) {
 	physical, resource, err := s.ResolvePath(ctx, reference)
 	if err != nil {
 		return nil, err
 	}
-	if resource == nil {
-		resource, err = s.repo.GetByTenantLocation(ctx, tenantID, resourceLocationHash(physical))
+	return s.resourceOriginKBIDs(ctx, tenantID, physical, resource)
+}
+
+func (s *resourceCatalog) resourceOriginKBIDs(ctx context.Context, tenantID uint64, physical string, resource *types.StoredResource) ([]string, error) {
+	seenResources := make(map[string]bool)
+	seenKBs := make(map[string]bool)
+	var kbIDs []string
+	addKBs := func(ids []string) {
+		for _, id := range ids {
+			if !seenKBs[id] {
+				seenKBs[id] = true
+				kbIDs = append(kbIDs, id)
+			}
+		}
+	}
+	add := func(row *types.StoredResource) error {
+		if row == nil || seenResources[row.ID] {
+			return nil
+		}
+		if row.TenantID != tenantID {
+			return errors.New("resource workspace mismatch")
+		}
+		seenResources[row.ID] = true
+		origins, err := s.repo.GetMessageFileBindings(ctx, tenantID, row.ID, "")
+		if err != nil {
+			return err
+		}
+		if origins == nil {
+			return errors.New("cannot verify public resource ownership")
+		}
+		addKBs(origins.KnowledgeBaseIDs)
+		backendID, _ := types.WrappedLocalOriginal(row.PhysicalPath, tenantID)
+		if backendID != "" || secutils.IsLocalKnowledgeOriginal(row.PhysicalPath, tenantID) {
+			ids, err := s.lookupKnowledgeOriginals(ctx, tenantID, knowledgeOriginalReferences(row.PhysicalPath, row))
+			if err != nil {
+				return err
+			}
+			addKBs(ids)
+		}
+		return nil
+	}
+	if err := add(resource); err != nil {
+		return nil, err
+	}
+
+	// Both local physical spellings can open the same historical original.
+	// Also resolve registered handles at those exact locations for vetoes.
+	var paths []string
+	if owner, aliases := secutils.LocalKnowledgeOriginalAliases(physical); owner == tenantID && owner != 0 {
+		if lookup, ok := s.repo.(interfaces.KnowledgeOriginalRepository); ok && types.LocalOriginalDocumentID(aliases[0], tenantID) != "" {
+			backends, err := lookup.LocalOriginalBackendIDs(ctx, tenantID)
+			if err != nil {
+				return nil, err
+			}
+			for _, id := range backends {
+				aliases = append(aliases, types.BuildStorageBackendPath(id, aliases[0]))
+			}
+		}
+		ids, err := s.lookupKnowledgeOriginals(ctx, tenantID, aliases)
 		if err != nil {
 			return nil, err
 		}
+		addKBs(ids)
+		paths = append(paths, aliases...)
 	}
-	if resource == nil || resource.TenantID != tenantID {
-		return &types.MessageFileBindings{}, nil
+	if resource == nil && !slices.Contains(paths, physical) {
+		paths = append(paths, physical)
 	}
-	return s.repo.GetMessageFileBindings(ctx, tenantID, resource.ID, messageID)
+	if _, inner, scoped := types.ParseStorageBackendPath(physical); scoped {
+		paths = append(paths, inner)
+	} else if resource != nil && resource.StorageBackendID != "" {
+		paths = append(paths, types.BuildStorageBackendPath(resource.StorageBackendID, physical))
+	} else if s.storage != nil {
+		backends, err := s.storage.List(ctx, tenantID)
+		if err != nil {
+			return nil, err
+		}
+		provider := types.ParseProviderScheme(physical)
+		for _, backend := range backends {
+			if backend != nil && backend.Provider == provider {
+				paths = append(paths, types.BuildStorageBackendPath(backend.ID, physical))
+			}
+		}
+	}
+	slices.Sort(paths)
+	for _, path := range slices.Compact(paths) {
+		row, err := s.repo.GetByTenantLocation(ctx, tenantID, resourceLocationHash(path))
+		if err != nil {
+			return nil, err
+		}
+		if err := add(row); err != nil {
+			return nil, err
+		}
+	}
+	return kbIDs, nil
 }
 
 // Release implements interfaces.ResourceCatalog.
@@ -316,6 +486,9 @@ func (s *resourceCatalog) MarkDeleted(ctx context.Context, reference string) err
 func (s *resourceCatalog) CreateAccessGrant(ctx context.Context, reference string, ttl time.Duration) (string, error) {
 	resource, err := s.Resolve(ctx, reference)
 	if err != nil {
+		return "", err
+	}
+	if err := s.checkPublicResourceGrant(ctx, resource); err != nil {
 		return "", err
 	}
 	if ttl <= 0 {
@@ -463,5 +636,28 @@ func (s *resourceCatalog) ResolveAccessGrant(ctx context.Context, token string) 
 	if resource == nil {
 		return nil, fmt.Errorf("resource not found")
 	}
+	if err := s.checkPublicResourceGrant(ctx, resource); err != nil {
+		return nil, err
+	}
 	return resource, nil
+}
+
+func (s *resourceCatalog) checkPublicResourceGrant(ctx context.Context, resource *types.StoredResource) error {
+	kbIDs, err := s.resourceOriginKBIDs(ctx, resource.TenantID, resource.PhysicalPath, resource)
+	if err != nil {
+		return err
+	}
+	for _, kbID := range kbIDs {
+		if s.grantKBLookup == nil {
+			return errors.New("cannot verify public resource ownership")
+		}
+		kb, err := s.grantKBLookup(ctx, kbID)
+		if err != nil {
+			return err
+		}
+		if kb == nil || kb.ID != kbID || kb.TenantID != resource.TenantID || kb.MemberSharingEnabled {
+			return errors.New("knowledge base does not permit public resource grants")
+		}
+	}
+	return nil
 }

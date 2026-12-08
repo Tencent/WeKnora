@@ -1428,6 +1428,7 @@ func (e *AgentEngine) runRoundTools(
 ) bool {
 	e.beginRound(*step, response.ToolCalls)
 	suspended := e.executeToolCalls(ctx, response, step, state.CurrentRound, sessionID, assistantMessageID)
+	e.recordKnowledgeReferences(ctx, state, step.ToolCalls, sessionID)
 	e.endRound()
 	step.BackgroundSeenIDs = e.takeBackgroundSeen()
 	if suspended == nil {
@@ -1440,6 +1441,22 @@ func (e *AgentEngine) runRoundTools(
 	state.Suspended = suspended
 	state.SuspendedStep = step
 	return true
+}
+
+func (e *AgentEngine) recordKnowledgeReferences(ctx context.Context, state *types.AgentState, calls []types.ToolCall, sessionID string) {
+	previous := len(state.KnowledgeRefs)
+	state.KnowledgeRefs = types.AppendAgentKnowledgeReferences(state.KnowledgeRefs, calls)
+	if len(state.KnowledgeRefs) == previous {
+		return
+	}
+	// The event contains only newly encountered sources. The stream handler
+	// accumulates them and persists the same ordered list with the answer.
+	if err := e.eventBus.Emit(ctx, event.Event{
+		ID: generateEventID("references"), Type: event.EventAgentReferences, SessionID: sessionID,
+		Data: event.AgentReferencesData{References: state.KnowledgeRefs[previous:]},
+	}); err != nil {
+		logger.Warnf(ctx, "Failed to stream Agent knowledge references: %v", err)
+	}
 }
 
 // answersWithPageButtons reports whether a reply wrote its answer and only

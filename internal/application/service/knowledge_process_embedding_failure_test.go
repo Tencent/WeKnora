@@ -44,6 +44,10 @@ func (r *embedFailureKnowledgeRepo) UpdateKnowledge(_ context.Context, k *types.
 	return nil
 }
 
+func (r *embedFailureKnowledgeRepo) PatchKnowledgeIfCurrent(ctx context.Context, k *types.Knowledge, _ map[string]interface{}) (bool, error) {
+	return true, r.UpdateKnowledge(ctx, k)
+}
+
 type embedFailureModelService struct {
 	interfaces.ModelService
 	err error

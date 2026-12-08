@@ -13,6 +13,7 @@ import (
 	"github.com/Tencent/WeKnora/internal/application/service"
 	"github.com/Tencent/WeKnora/internal/middleware"
 	"github.com/Tencent/WeKnora/internal/types"
+	"github.com/Tencent/WeKnora/internal/types/interfaces"
 	"github.com/gin-gonic/gin"
 )
 
@@ -98,6 +99,7 @@ func (f *flowEmbedSvc) EmbedDisplayTitle(context.Context, *types.EmbedChannel) s
 }
 
 type flowTenantSvc struct {
+	interfaces.TenantService
 	tenant *types.Tenant
 }
 

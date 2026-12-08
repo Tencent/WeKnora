@@ -12,6 +12,7 @@ import (
 var (
 	ErrKBShareNotFound      = errors.New("knowledge base share not found")
 	ErrKBShareAlreadyExists = errors.New("knowledge base already shared to this organization")
+	ErrKBShareMemberScoped  = errors.New("organization shares are unavailable for member-mode knowledge bases")
 )
 
 // kbShareRepository implements KBShareRepository interface
@@ -26,17 +27,37 @@ func NewKBShareRepository(db *gorm.DB) interfaces.KBShareRepository {
 
 // Create creates a new share record
 func (r *kbShareRepository) Create(ctx context.Context, share *types.KnowledgeBaseShare) error {
-	// Check if share already exists
-	var count int64
-	r.db.WithContext(ctx).Model(&types.KnowledgeBaseShare{}).
-		Where("knowledge_base_id = ? AND organization_id = ? AND deleted_at IS NULL", share.KnowledgeBaseID, share.OrganizationID).
-		Count(&count)
+	return r.db.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
+		if err := lockLegacyKBShare(tx, share.KnowledgeBaseID); err != nil {
+			return err
+		}
+		var count int64
+		err := tx.Model(&types.KnowledgeBaseShare{}).
+			Where("knowledge_base_id = ? AND organization_id = ?", share.KnowledgeBaseID, share.OrganizationID).
+			Count(&count).Error
+		if err != nil {
+			return err
+		}
+		if count > 0 {
+			return ErrKBShareAlreadyExists
+		}
+		return tx.Create(share).Error
+	})
+}
 
-	if count > 0 {
-		return ErrKBShareAlreadyExists
+func lockLegacyKBShare(tx *gorm.DB, kbID string) error {
+	kb := tx.Model(&types.KnowledgeBase{}).Where("id = ?", kbID)
+	if err := lockMemberShareKB(kb.Session(&gorm.Session{})); err != nil {
+		return err
 	}
-
-	return r.db.WithContext(ctx).Create(share).Error
+	var state types.KnowledgeBase
+	if err := kb.Select("member_sharing_enabled").Take(&state).Error; err != nil {
+		return err
+	}
+	if state.MemberSharingEnabled {
+		return ErrKBShareMemberScoped
+	}
+	return nil
 }
 
 // GetByID gets a share record by ID
@@ -73,9 +94,14 @@ func (r *kbShareRepository) GetByKBAndOrg(ctx context.Context, kbID string, orgI
 
 // Update updates a share record
 func (r *kbShareRepository) Update(ctx context.Context, share *types.KnowledgeBaseShare) error {
-	return r.db.WithContext(ctx).Model(&types.KnowledgeBaseShare{}).
-		Where("id = ?", share.ID).
-		Updates(share).Error
+	return r.db.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
+		if err := lockLegacyKBShare(tx, share.KnowledgeBaseID); err != nil {
+			return err
+		}
+		return tx.Model(&types.KnowledgeBaseShare{}).
+			Where("id = ? AND knowledge_base_id = ?", share.ID, share.KnowledgeBaseID).
+			Updates(share).Error
+	})
 }
 
 // Delete soft deletes a share record
@@ -103,6 +129,9 @@ func (r *kbShareRepository) DeleteByOrganizationAndSourceTenant(
 		Delete(&types.KnowledgeBaseShare{}).Error
 }
 
+const kbShareLegacyKBJoin = "JOIN knowledge_bases ON knowledge_bases.id = kb_shares.knowledge_base_id " +
+	"AND knowledge_bases.deleted_at IS NULL AND NOT knowledge_bases.member_sharing_enabled"
+
 // kbShareSourceMemberJoin keeps a share effective only while its source tenant
 // is still a member of the organization. Leaving or removal deletes the
 // tenant's shares; the join also covers rows left behind by older versions.
@@ -114,9 +143,10 @@ const kbShareSourceMemberJoin = "JOIN organization_tenant_members src_member " +
 func (r *kbShareRepository) ListByKnowledgeBase(ctx context.Context, kbID string) ([]*types.KnowledgeBaseShare, error) {
 	var shares []*types.KnowledgeBaseShare
 	err := r.db.WithContext(ctx).
+		Joins(kbShareLegacyKBJoin).
 		Preload("Organization").
 		Where("knowledge_base_id = ?", kbID).
-		Order("created_at DESC").
+		Order("kb_shares.created_at DESC").
 		Find(&shares).Error
 
 	if err != nil {
@@ -130,7 +160,7 @@ func (r *kbShareRepository) ListByKnowledgeBase(ctx context.Context, kbID string
 func (r *kbShareRepository) ListByOrganization(ctx context.Context, orgID string) ([]*types.KnowledgeBaseShare, error) {
 	var shares []*types.KnowledgeBaseShare
 	err := r.db.WithContext(ctx).
-		Joins("JOIN knowledge_bases ON knowledge_bases.id = kb_shares.knowledge_base_id AND knowledge_bases.deleted_at IS NULL").
+		Joins(kbShareLegacyKBJoin).
 		Joins(kbShareSourceMemberJoin).
 		Preload("KnowledgeBase").
 		Preload("Organization").
@@ -151,7 +181,7 @@ func (r *kbShareRepository) ListByOrganizations(ctx context.Context, orgIDs []st
 	}
 	var shares []*types.KnowledgeBaseShare
 	err := r.db.WithContext(ctx).
-		Joins("JOIN knowledge_bases ON knowledge_bases.id = kb_shares.knowledge_base_id AND knowledge_bases.deleted_at IS NULL").
+		Joins(kbShareLegacyKBJoin).
 		Joins(kbShareSourceMemberJoin).
 		Preload("KnowledgeBase").
 		Preload("Organization").
@@ -171,7 +201,7 @@ func (r *kbShareRepository) ListSharedKBsForTenant(ctx context.Context, tenantID
 
 	// Get shares for organizations the tenant is a member of; exclude deleted orgs and deleted KBs.
 	err := r.db.WithContext(ctx).
-		Joins("JOIN knowledge_bases ON knowledge_bases.id = kb_shares.knowledge_base_id AND knowledge_bases.deleted_at IS NULL").
+		Joins(kbShareLegacyKBJoin).
 		Joins(kbShareSourceMemberJoin).
 		Preload("KnowledgeBase").
 		Preload("Organization").
@@ -240,7 +270,7 @@ func (r *kbShareRepository) CountByOrganizations(ctx context.Context, orgIDs []s
 	}
 	var rows []row
 	err := r.db.WithContext(ctx).Model(&types.KnowledgeBaseShare{}).
-		Joins("JOIN knowledge_bases ON knowledge_bases.id = kb_shares.knowledge_base_id AND knowledge_bases.deleted_at IS NULL").
+		Joins(kbShareLegacyKBJoin).
 		Joins(kbShareSourceMemberJoin).
 		Select("kb_shares.organization_id as organization_id, COUNT(*) as count").
 		Where("kb_shares.organization_id IN ? AND kb_shares.deleted_at IS NULL", orgIDs).

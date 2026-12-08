@@ -2,9 +2,12 @@ package handler
 
 import (
 	"context"
+	"errors"
 	"net/http"
 	"strconv"
+	"time"
 
+	"github.com/Tencent/WeKnora/internal/application/access"
 	"github.com/Tencent/WeKnora/internal/datasource"
 	"github.com/Tencent/WeKnora/internal/handler/dto"
 	"github.com/Tencent/WeKnora/internal/types"
@@ -54,6 +57,10 @@ func (h *DataSourceHandler) getOwnedKnowledgeBase(
 	if kb.TenantID != tenantID {
 		return nil, http.StatusForbidden, "access denied"
 	}
+	role, scoped, err := access.CheckMemberKB(ctx, nil, kbID, types.CallerFromContext(ctx))
+	if err != nil || ((kb.MemberSharingEnabled || scoped) && role != types.OrgRoleAdmin) {
+		return nil, http.StatusForbidden, "access denied"
+	}
 	if err := types.AuthorizeTenantAPIKeyKnowledgeBases(ctx, kbID); err != nil {
 		return nil, http.StatusForbidden, err.Error()
 	}
@@ -67,7 +74,7 @@ func (h *DataSourceHandler) getOwnedDataSource(
 	id string,
 ) (*types.DataSource, int, string) {
 	ds, err := h.service.GetDataSource(ctx, id)
-	if err != nil {
+	if err != nil || ds == nil {
 		return nil, http.StatusNotFound, "data source not found"
 	}
 
@@ -148,7 +155,17 @@ func (h *DataSourceHandler) GetDataSource(c *gin.Context) {
 		return
 	}
 
-	c.JSON(http.StatusOK, dto.NewDataSourceResponse(ds))
+	response := dto.NewDataSourceResponse(ds)
+	logs, err := h.service.GetSyncLogs(ctx, id, 1, 0)
+	if err == nil && len(logs) > 0 && logs[0] != nil {
+		// Expose progress only. Detailed connector diagnostics remain on
+		// the separately authorized sync log endpoint.
+		latest := *logs[0]
+		latest.ErrorMessage = ""
+		latest.Result = nil
+		response.LatestSyncLog = &latest
+	}
+	c.JSON(http.StatusOK, response)
 }
 
 // ListDataSources godoc
@@ -196,6 +213,7 @@ func (h *DataSourceHandler) ListDataSources(c *gin.Context) {
 // @Accept json
 // @Produce json
 // @Param id path string true "Data source ID"
+// @Param sync_now query boolean false "Activate a saved draft and submit its first sync"
 // @Param request body types.DataSource true "Updated configuration"
 // @Success 200 {object} types.DataSource
 // @Failure 400 {object} map[string]string
@@ -225,13 +243,33 @@ func (h *DataSourceHandler) UpdateDataSource(c *gin.Context) {
 	req.ID = id
 	req.TenantID = existing.TenantID
 	req.KnowledgeBaseID = existing.KnowledgeBaseID
-	ds, err := h.service.UpdateDataSource(ctx, &req)
+	var ds *types.DataSource
+	var err error
+	if c.Query("sync_now") == "true" {
+		activationCtx, cancel := context.WithTimeout(context.WithoutCancel(ctx), 30*time.Second)
+		defer cancel()
+		ds, err = h.service.ActivateAndSyncDataSource(activationCtx, &req)
+	} else {
+		ds, err = h.service.UpdateDataSource(ctx, &req)
+	}
 	if err != nil {
+		if errors.Is(err, types.ErrDataSourceSettingsConflict) {
+			c.JSON(http.StatusConflict, gin.H{"error": err.Error()})
+			return
+		}
 		c.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})
 		return
 	}
 
-	c.JSON(http.StatusOK, dto.NewDataSourceResponse(ds))
+	response := dto.NewDataSourceResponse(ds)
+	if response.LatestSyncLog != nil && c.Query("sync_now") == "true" {
+		latest := *response.LatestSyncLog
+		latest.ErrorMessage = ""
+		latest.Result = nil
+		response.LatestSyncLog = &latest
+		response.ErrorMessage = ""
+	}
+	c.JSON(http.StatusOK, response)
 }
 
 // DeleteDataSource godoc
@@ -279,6 +317,7 @@ type DataSourceStatusResponse struct {
 // @Failure 400 {object} map[string]string
 // @x-agent {"id":"data_source.test","risk":"probe","role":"admin"}
 // @x-agent-hint "Test a saved data source using its stored credentials; no credentials are accepted or returned."
+// @Failure 409 {object} map[string]string
 // @Router /datasource/{id}/validate [post]
 func (h *DataSourceHandler) ValidateConnection(c *gin.Context) {
 	ctx := c.Request.Context()
@@ -296,6 +335,10 @@ func (h *DataSourceHandler) ValidateConnection(c *gin.Context) {
 	}
 
 	if err := h.service.ValidateConnection(ctx, id); err != nil {
+		if errors.Is(err, types.ErrDataSourceSettingsConflict) {
+			c.JSON(http.StatusConflict, gin.H{"error": "data source configuration changed; reload and test the connection again"})
+			return
+		}
 		c.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})
 		return
 	}
@@ -459,7 +502,7 @@ func (h *DataSourceHandler) ManualSync(c *gin.Context) {
 		return
 	}
 
-	syncLog, err := h.service.ManualSync(ctx, id)
+	syncLog, err := h.service.ManualSync(ctx, id, c.Param("request_id"))
 	if err != nil {
 		c.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})
 		return

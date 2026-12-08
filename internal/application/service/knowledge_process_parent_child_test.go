@@ -28,6 +28,10 @@ func (r *parentChildKnowledgeRepo) UpdateKnowledge(
 	return nil
 }
 
+func (r *parentChildKnowledgeRepo) PatchKnowledgeIfCurrent(context.Context, *types.Knowledge, map[string]interface{}) (bool, error) {
+	return true, nil
+}
+
 type parentChildChunkService struct {
 	interfaces.ChunkRepository
 	created []*types.Chunk
