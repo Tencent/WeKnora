@@ -53,7 +53,7 @@ type fakeRegistry struct {
 }
 
 func (f *fakeRegistry) Register(_ interfaces.RetrieveEngineService) error { return nil }
-func (f *fakeRegistry) GetRetrieveEngineService(_ types.RetrieverEngineType) (interfaces.RetrieveEngineService, error) {
+func (f *fakeRegistry) GetRetrieveEngineService(_ context.Context, _ types.RetrieverEngineType) (interfaces.RetrieveEngineService, error) {
 	return nil, nil
 }
 func (f *fakeRegistry) GetAllRetrieveEngineServices() []interfaces.RetrieveEngineService { return nil }

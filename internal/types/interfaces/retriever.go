@@ -69,7 +69,7 @@ type RetrieveEngineRegistry interface {
 	// Register registers the retrieve engine service
 	Register(indexService RetrieveEngineService) error
 	// GetRetrieveEngineService gets the retrieve engine service
-	GetRetrieveEngineService(engineType types.RetrieverEngineType) (RetrieveEngineService, error)
+	GetRetrieveEngineService(ctx context.Context, engineType types.RetrieverEngineType) (RetrieveEngineService, error)
 	// GetAllRetrieveEngineServices gets all retrieve engine services
 	GetAllRetrieveEngineServices() []RetrieveEngineService
 

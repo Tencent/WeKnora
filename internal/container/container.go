@@ -1635,16 +1635,13 @@ func initRetrieveEngineRegistry(
 	}
 
 	if slices.Contains(retrieveDriver, "opensearch") {
-		store := types.VectorStore{EngineType: types.OpenSearchRetrieverEngineType, ConnectionConfig: types.ConnectionConfig{
-			Addr:               os.Getenv("OPENSEARCH_ADDR"),
-			Username:           os.Getenv("OPENSEARCH_USERNAME"),
-			Password:           os.Getenv("OPENSEARCH_PASSWORD"),
-			InsecureSkipVerify: strings.EqualFold(os.Getenv("OPENSEARCH_INSECURE_SKIP_VERIFY"), "true"),
-		}}
+		store := types.FindEnvVectorStore("opensearch", os.Getenv, "__env_opensearch__")
 		build := func(ctx context.Context) (interfaces.RetrieveEngineService, error) {
-			return createOpenSearchEngine(ctx, store, auditSink)
+			return createOpenSearchEngine(ctx, *store, auditSink)
 		}
-		engine, err := build(context.Background())
+		startupCtx, cancel := context.WithTimeout(context.Background(), retriever.EngineBuildTimeout)
+		engine, err := build(startupCtx)
+		cancel()
 		if err != nil {
 			log.Errorf("Create opensearch repository failed: %v", err)
 			registry.(*retriever.RetrieveEngineRegistry).RetryEnvEngineOnLookup(store.EngineType, build)

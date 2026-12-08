@@ -146,13 +146,13 @@ func (r *RetrieveEngineRegistry) Register(repo interfaces.RetrieveEngineService)
 	}
 
 	r.byEngineType[repo.EngineType()] = repo
+	delete(r.envRetries, repo.EngineType())
 	return nil
 }
 
 type envEngineRetry struct {
-	mu         sync.Mutex
+	slot       chan struct{}
 	build      func(context.Context) (interfaces.RetrieveEngineService, error)
-	lastErr    error
 	retryAfter time.Time
 }
 
@@ -164,10 +164,14 @@ func (r *RetrieveEngineRegistry) RetryEnvEngineOnLookup(kind types.RetrieverEngi
 	if r.envRetries == nil {
 		r.envRetries = make(map[types.RetrieverEngineType]*envEngineRetry)
 	}
-	r.envRetries[kind] = &envEngineRetry{build: build}
+	if build == nil {
+		delete(r.envRetries, kind)
+		return
+	}
+	r.envRetries[kind] = &envEngineRetry{build: build, slot: make(chan struct{}, 1)}
 }
 
-func (r *RetrieveEngineRegistry) GetRetrieveEngineService(repoType types.RetrieverEngineType) (interfaces.RetrieveEngineService, error) {
+func (r *RetrieveEngineRegistry) GetRetrieveEngineService(ctx context.Context, repoType types.RetrieverEngineType) (interfaces.RetrieveEngineService, error) {
 	r.mu.RLock()
 	repo, retry := r.byEngineType[repoType], r.envRetries[repoType]
 	r.mu.RUnlock()
@@ -177,8 +181,15 @@ func (r *RetrieveEngineRegistry) GetRetrieveEngineService(repoType types.Retriev
 	if retry == nil {
 		return nil, fmt.Errorf("repository of type %s not found", repoType)
 	}
-	retry.mu.Lock()
-	defer retry.mu.Unlock()
+	select {
+	case retry.slot <- struct{}{}:
+		defer func() { <-retry.slot }()
+	case <-ctx.Done():
+		return nil, ctx.Err()
+	}
+	if err := ctx.Err(); err != nil {
+		return nil, err
+	}
 	r.mu.RLock()
 	repo = r.byEngineType[repoType]
 	r.mu.RUnlock()
@@ -186,19 +197,27 @@ func (r *RetrieveEngineRegistry) GetRetrieveEngineService(repoType types.Retriev
 		return repo, nil
 	}
 	if time.Now().Before(retry.retryAfter) {
-		return nil, retry.lastErr
+		return nil, ErrVectorStoreUnavailable
 	}
-	ctx, cancel := context.WithTimeout(context.Background(), EngineBuildTimeout)
+	buildCtx, cancel := context.WithTimeout(ctx, EngineBuildTimeout)
 	defer cancel()
-	repo, err := retry.build(ctx)
-	if err != nil {
-		retry.lastErr = err
+	repo, err := retry.build(buildCtx)
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	if current := r.byEngineType[repoType]; current != nil {
+		return current, nil
+	}
+	if ctx.Err() != nil {
+		return nil, ctx.Err()
+	}
+	if err != nil || repo == nil || repo.EngineType() != repoType {
+		logger.Warnf(ctx, "Failed to recover default %s engine: %v", repoType, err)
 		retry.retryAfter = time.Now().Add(rebuildCooldown)
-		return nil, err
+		return nil, ErrVectorStoreUnavailable
 	}
-	if err := r.Register(repo); err != nil {
-		return nil, err
-	}
+	r.byEngineType[repoType] = repo
+	delete(r.envRetries, repoType)
+	logger.Infof(ctx, "Recovered default %s engine", repoType)
 	return repo, nil
 }
 

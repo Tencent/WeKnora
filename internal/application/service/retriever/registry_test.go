@@ -6,6 +6,8 @@ import (
 	"sync"
 	"sync/atomic"
 	"testing"
+	"testing/synctest"
+	"time"
 
 	"github.com/Tencent/WeKnora/internal/models/embedding"
 	"github.com/Tencent/WeKnora/internal/types"
@@ -79,13 +81,13 @@ func TestRegistry_GetRetrieveEngineService(t *testing.T) {
 	_ = reg.Register(newMock(types.PostgresRetrieverEngineType))
 
 	t.Run("found", func(t *testing.T) {
-		svc, err := reg.GetRetrieveEngineService(types.PostgresRetrieverEngineType)
+		svc, err := reg.GetRetrieveEngineService(context.Background(), types.PostgresRetrieverEngineType)
 		assert.NoError(t, err)
 		assert.NotNil(t, svc)
 	})
 
 	t.Run("not found", func(t *testing.T) {
-		_, err := reg.GetRetrieveEngineService(types.QdrantRetrieverEngineType)
+		_, err := reg.GetRetrieveEngineService(context.Background(), types.QdrantRetrieverEngineType)
 		assert.Error(t, err)
 		assert.Contains(t, err.Error(), "not found")
 	})
@@ -187,13 +189,13 @@ func TestRegistry_DualMapIsolation(t *testing.T) {
 	})
 
 	t.Run("byStoreID does not affect byEngineType lookup", func(t *testing.T) {
-		_, err := reg.GetRetrieveEngineService(types.ElasticsearchRetrieverEngineType)
+		_, err := reg.GetRetrieveEngineService(context.Background(), types.ElasticsearchRetrieverEngineType)
 		assert.Error(t, err) // ES is only in byStoreID, not byEngineType
 	})
 
 	t.Run("unregister byStoreID does not affect byEngineType", func(t *testing.T) {
 		reg.UnregisterByStoreID("store-pg")
-		svc, err := reg.GetRetrieveEngineService(types.PostgresRetrieverEngineType)
+		svc, err := reg.GetRetrieveEngineService(context.Background(), types.PostgresRetrieverEngineType)
 		assert.NoError(t, err)
 		assert.NotNil(t, svc)
 	})
@@ -238,36 +240,57 @@ func TestRegistry_ImplementsStoreRegistry(t *testing.T) {
 }
 
 func TestEnvEngineRetrySharesConcurrentRecovery(t *testing.T) {
-	reg := NewRetrieveEngineRegistry(nil, nil).(*RetrieveEngineRegistry)
-	kind := types.OpenSearchRetrieverEngineType
-	var calls atomic.Int32
-	reg.RetryEnvEngineOnLookup(kind, func(context.Context) (interfaces.RetrieveEngineService, error) {
-		calls.Add(1)
-		return newMock(kind), nil
-	})
-	var wg sync.WaitGroup
-	for range 12 {
-		wg.Go(func() {
-			_, err := reg.GetRetrieveEngineService(kind)
-			assert.NoError(t, err)
+	synctest.Test(t, func(t *testing.T) {
+		reg := NewRetrieveEngineRegistry(nil, nil).(*RetrieveEngineRegistry)
+		kind := types.OpenSearchRetrieverEngineType
+		engine := newMock(kind)
+		release := make(chan struct{})
+		var calls atomic.Int32
+		reg.RetryEnvEngineOnLookup(kind, func(context.Context) (interfaces.RetrieveEngineService, error) {
+			calls.Add(1)
+			<-release
+			return engine, nil
 		})
-	}
-	wg.Wait()
-	require.EqualValues(t, 1, calls.Load())
+		var wg sync.WaitGroup
+		for range 12 {
+			wg.Go(func() {
+				got, err := reg.GetRetrieveEngineService(context.Background(), kind)
+				assert.Same(t, engine, got)
+				assert.NoError(t, err)
+			})
+		}
+		synctest.Wait()
+		ctx, cancel := context.WithTimeout(context.Background(), time.Second)
+		_, err := reg.GetRetrieveEngineService(ctx, kind)
+		cancel()
+		assert.ErrorIs(t, err, context.DeadlineExceeded)
+		close(release)
+		wg.Wait()
+		require.EqualValues(t, 1, calls.Load())
+	})
 }
 
 func TestEnvEngineRetryThrottlesFailedLookups(t *testing.T) {
-	reg := NewRetrieveEngineRegistry(nil, nil).(*RetrieveEngineRegistry)
-	kind := types.OpenSearchRetrieverEngineType
-	var calls int
-	unavailable := fmt.Errorf("OpenSearch unavailable")
-	reg.RetryEnvEngineOnLookup(kind, func(context.Context) (interfaces.RetrieveEngineService, error) {
-		calls++
-		return nil, unavailable
+	synctest.Test(t, func(t *testing.T) {
+		reg := NewRetrieveEngineRegistry(nil, nil).(*RetrieveEngineRegistry)
+		kind := types.OpenSearchRetrieverEngineType
+		var calls int
+		unavailable := fmt.Errorf("OpenSearch unavailable")
+		reg.RetryEnvEngineOnLookup(kind, func(context.Context) (interfaces.RetrieveEngineService, error) {
+			calls++
+			if calls > 1 {
+				return newMock(kind), nil
+			}
+			return nil, unavailable
+		})
+		for range 2 {
+			_, err := reg.GetRetrieveEngineService(context.Background(), kind)
+			require.ErrorIs(t, err, ErrVectorStoreUnavailable)
+		}
+		require.Equal(t, 1, calls)
+		time.Sleep(rebuildCooldown)
+		_, err := reg.GetRetrieveEngineService(context.Background(), kind)
+		require.NoError(t, err)
+		require.Equal(t, 2, calls)
 	})
-	for range 2 {
-		_, err := reg.GetRetrieveEngineService(kind)
-		require.ErrorIs(t, err, unavailable)
-	}
-	require.Equal(t, 1, calls)
 }

@@ -87,12 +87,13 @@ func (c *CompositeRetrieveEngine) Retrieve(ctx context.Context,
 
 // NewCompositeRetrieveEngine creates a new composite retrieve engine with the given parameters
 func NewCompositeRetrieveEngine(
+	ctx context.Context,
 	registry interfaces.RetrieveEngineRegistry,
 	engineParams []types.RetrieverEngineParams,
 ) (*CompositeRetrieveEngine, error) {
 	engineInfos := make(map[types.RetrieverEngineType]*engineInfo)
 	for _, engineParam := range engineParams {
-		repo, err := registry.GetRetrieveEngineService(engineParam.RetrieverEngineType)
+		repo, err := registry.GetRetrieveEngineService(ctx, engineParam.RetrieverEngineType)
 		if err != nil {
 			return nil, err
 		}

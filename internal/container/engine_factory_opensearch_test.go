@@ -11,6 +11,7 @@ import (
 	"gorm.io/driver/sqlite"
 	"gorm.io/gorm"
 
+	"github.com/Tencent/WeKnora/internal/application/service/retriever"
 	"github.com/Tencent/WeKnora/internal/config"
 	"github.com/Tencent/WeKnora/internal/types"
 )
@@ -113,8 +114,12 @@ func TestInitRetrieveEngineRegistry_OpenSearchEnvPath(t *testing.T) {
 			if err != nil {
 				t.Fatalf("initRetrieveEngineRegistry: %v", err)
 			}
+			if offlineAtStartup && len(registry.GetAllRetrieveEngineServices()) != 0 {
+				t.Fatal("offline OpenSearch registered during startup")
+			}
 			healthy.Store(true)
-			if _, err := registry.GetRetrieveEngineService(types.OpenSearchRetrieverEngineType); err != nil {
+			ctx := context.WithValue(context.Background(), types.TenantInfoContextKey, &types.Tenant{})
+			if _, err := retriever.CreateRetrieveEngineForKB(ctx, registry, nil, 1, nil); err != nil {
 				t.Errorf("opensearch engine not registered via env path: %v", err)
 			}
 		})
