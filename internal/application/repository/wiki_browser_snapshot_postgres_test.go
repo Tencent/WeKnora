@@ -35,6 +35,10 @@ func TestWikiBrowserSnapshotPostgresStatistics(t *testing.T) {
 	require.NoError(t, err)
 	t.Cleanup(func() { _ = conn.Close() })
 	require.NoError(t, db.AutoMigrate(&types.WikiPage{}, &types.TaskPendingOp{}))
+	// Match the versioned PostgreSQL schema; AutoMigrate uses the generic JSON type.
+	require.NoError(t, db.Exec(`ALTER TABLE wiki_pages
+ ALTER COLUMN in_links TYPE jsonb USING in_links::jsonb,
+ ALTER COLUMN out_links TYPE jsonb USING out_links::jsonb`).Error)
 	ordinary := makeWikiPage("kb", "concept/ordinary", "concept", "published")
 	ordinary.OutLinks = types.StringArray{"concept/a", "concept/b"}
 	ordinary.InLinks = types.StringArray{"index/main"}
