@@ -145,6 +145,8 @@ func (r *knowledgeUsageRepository) ListZeroUsageKnowledge(
 // Same liveness rule as ListZeroUsageKnowledge: excluding 'deleting' here keeps
 // the numerator and the denominator describing the same set, so a document that
 // is mid-deletion cannot appear in zero_usage while being absent from the total.
+// deleted_at needs no explicit predicate here — Model() carries the soft-delete
+// scope, unlike the raw Table("knowledges AS k") the sibling method uses.
 func (r *knowledgeUsageRepository) CountLiveKnowledge(
 	ctx context.Context, tenantID uint64, kbID string,
 ) (int, error) {
@@ -152,7 +154,7 @@ func (r *knowledgeUsageRepository) CountLiveKnowledge(
 	err := r.db.WithContext(ctx).
 		Model(&types.Knowledge{}).
 		Where("knowledge_base_id = ? AND tenant_id = ?", kbID, tenantID).
-		Where("deleted_at IS NULL AND parse_status <> ?", types.ParseStatusDeleting).
+		Where("parse_status <> ?", types.ParseStatusDeleting).
 		Count(&n).Error
 	return int(n), err
 }
