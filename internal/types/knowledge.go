@@ -96,12 +96,17 @@ const (
 // KnowledgeListFilter aggregates optional filters for listing knowledge entries
 // under a knowledge base. Empty / zero fields mean "no filter on that dimension".
 type KnowledgeListFilter struct {
+	CaptureUploadID string // Exact upload receipt lookup for the authenticated caller.
 	// TagIDs filters by multiple tags (OR semantics: match any of the given tags).
 	TagIDs []string
 	// Keyword performs a LIKE match on file_name / title when non-empty.
 	Keyword string
+	// KeywordInDescription also matches the document description.
+	KeywordInDescription bool
 	// FileType filters by file_type, or by type for the special values "manual" / "url".
 	FileType string
+	// FileTypes matches a file with any of the given extensions.
+	FileTypes []string
 	// ParseStatus filters by parse_status when non-empty (e.g. pending, processing, completed, failed).
 	ParseStatus string
 	// Source filters by ingestion channel when non-empty (web, api, feishu, notion, wechat, ...).
@@ -112,6 +117,9 @@ type KnowledgeListFilter struct {
 	UpdatedFrom time.Time
 	// UpdatedTo, when non-zero, keeps rows with updated_at <= UpdatedTo.
 	UpdatedTo time.Time
+	// CreatedFrom and CreatedBefore bound a half-open creation time interval.
+	CreatedFrom   time.Time
+	CreatedBefore time.Time
 	// FolderPath is the folder navigated to in the sidebar tree. It is only
 	// applied when FolderScope is not FolderScopeAny, so the empty string can
 	// unambiguously mean "the knowledge base root".
@@ -135,12 +143,14 @@ const (
 	KnowledgeListSortByCreatedAt KnowledgeListSortField = "created_at"
 	// KnowledgeListSortByFileName 表示按展示文件名排序。
 	KnowledgeListSortByFileName KnowledgeListSortField = "file_name"
+	// KnowledgeListSortByTitle sorts by title, falling back to the original filename.
+	KnowledgeListSortByTitle KnowledgeListSortField = "title"
 )
 
 // Valid 返回排序字段是否属于公开接口允许的白名单。
 func (field KnowledgeListSortField) Valid() bool {
 	switch field {
-	case KnowledgeListSortByUpdatedAt, KnowledgeListSortByCreatedAt, KnowledgeListSortByFileName:
+	case KnowledgeListSortByUpdatedAt, KnowledgeListSortByCreatedAt, KnowledgeListSortByFileName, KnowledgeListSortByTitle:
 		return true
 	default:
 		return false
@@ -337,6 +347,8 @@ type ManualKnowledgePayload struct {
 	TagIDs        []string                   `json:"tag_ids"`
 	Channel       string                     `json:"channel"`
 	ProcessConfig *KnowledgeProcessOverrides `json:"process_config,omitempty"`
+	// CaptureUploadID lets a signed-in client recover the original save receipt.
+	CaptureUploadID string `json:"capture_upload_id,omitempty"`
 }
 
 // KnowledgeSearchScope defines a (tenant_id, knowledge_base_id) scope for knowledge search (e.g. own KBs + shared KBs).

@@ -47,7 +47,7 @@ func (c *SearchCommand) Execute(ctx context.Context, cmdCtx *CommandContext, arg
 	// Resolve which KBs to search, mirroring the logic in the QA pipeline's
 	// resolveKnowledgeBasesFromAgent so that /search covers the same scope.
 	var kbIDs []string
-	if cmdCtx.CustomAgent != nil {
+	if cmdCtx.CustomAgent != nil && c.kbService != nil {
 		switch cmdCtx.CustomAgent.Config.KBSelectionMode {
 		case "all":
 			allKBs, err := c.kbService.ListKnowledgeBases(ctx)
@@ -61,6 +61,9 @@ func (c *SearchCommand) Execute(ctx context.Context, cmdCtx *CommandContext, arg
 				filter := tools.DeriveKBFilterForAgent(agentMode, allowed)
 				skipped := 0
 				for _, kb := range allKBs {
+					if kb == nil || kb.MemberSharingEnabled {
+						continue
+					}
 					if !filter.IsEmpty() &&
 						!tools.KBSatisfiesAgentRequirements(kb.Capabilities(), agentMode, allowed) {
 						skipped++
@@ -76,14 +79,20 @@ func (c *SearchCommand) Execute(ctx context.Context, cmdCtx *CommandContext, arg
 			}
 		case "none":
 			// No knowledge bases configured — will return empty results.
-		case "selected":
-			kbIDs = cmdCtx.CustomAgent.Config.KnowledgeBases
 		default:
-			// Backward compatibility: fall back to configured list.
-			kbIDs = cmdCtx.CustomAgent.Config.KnowledgeBases
+			// Selected and legacy agents both use the configured IDs.
+			for _, id := range cmdCtx.CustomAgent.Config.KnowledgeBases {
+				kb, err := c.kbService.GetKnowledgeBaseByIDOnly(ctx, id)
+				if err == nil && kb != nil && kb.ID == id && !kb.MemberSharingEnabled {
+					kbIDs = append(kbIDs, id)
+				}
+			}
 		}
 	}
 
+	if len(kbIDs) == 0 {
+		return &CommandResult{Content: fmt.Sprintf("未在知识库中找到与「%s」相关的内容。", query)}, nil
+	}
 	retrieval, err := c.sessionService.SearchKnowledge(ctx, kbIDs, nil, nil, query, nil)
 	if err != nil {
 		return nil, fmt.Errorf("search knowledge: %w", err)

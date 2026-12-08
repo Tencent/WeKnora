@@ -48,6 +48,8 @@ type AuthHandler struct {
 	// fixtures — the share-link endpoints respond 503 rather than
 	// blocking the rest of the auth surface.
 	invitationSvc interfaces.TenantInvitationService
+	wechatMini    *wechatMiniAuth
+	wechatNotices *service.WechatNoticeDelivery
 }
 
 // NewAuthHandler creates a new auth handler instance with the provided services
@@ -861,10 +863,11 @@ func (h *AuthHandler) GetAuthConfig(c *gin.Context) {
 		h.configInfo,
 		h.systemSettingSvc,
 	)
-	c.JSON(http.StatusOK, gin.H{
-		"success":                  true,
-		"registration_mode":        mode,
-		"complex_password_enabled": complexPasswordEnabled,
+	c.JSON(http.StatusOK, GetAuthConfigResponse{
+		Success:                true,
+		RegistrationMode:       mode,
+		ComplexPasswordEnabled: complexPasswordEnabled,
+		WechatMiniEnabled:      h.wechatMini != nil,
 	})
 }
 

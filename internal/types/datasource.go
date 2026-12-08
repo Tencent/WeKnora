@@ -353,6 +353,8 @@ type FetchedItem struct {
 	// listed in SubtreeKeep is deleted as stale. Used by connectors that fan one
 	// source node out into a parent document plus attachment/image sub-items
 	// (e.g. Feishu docx).
+	// For a deleted source node, ingestion deletes all children together with
+	// the parent when the data source enables deletion sync.
 	//
 	// PRECONDITIONS the sweep relies on — a connector setting this MUST honour:
 	//   1. Child external_ids are built with SubtreeChildID, so they share the

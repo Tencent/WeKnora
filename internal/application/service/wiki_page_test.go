@@ -10,11 +10,40 @@ import (
 
 	"github.com/Tencent/WeKnora/internal/application/repository"
 	"github.com/Tencent/WeKnora/internal/types"
+	"github.com/Tencent/WeKnora/internal/types/interfaces"
 	"github.com/google/uuid"
 	"github.com/stretchr/testify/require"
 	"gorm.io/driver/sqlite"
 	"gorm.io/gorm"
 )
+
+type wikiSourceEvidenceRepo struct {
+	interfaces.ChunkRepository
+	rows []*types.Chunk
+}
+
+func (r wikiSourceEvidenceRepo) ListChunkEvidenceByIDOnly(context.Context, []string) ([]*types.Chunk, error) {
+	return r.rows, nil
+}
+
+func TestWikiSourceChunksByDocumentUsesOnlyLiveCitationsInThePageLibrary(t *testing.T) {
+	repo := wikiSourceEvidenceRepo{rows: []*types.Chunk{
+		{ID: "second", KnowledgeBaseID: "library", KnowledgeID: "first-doc", IsEnabled: true},
+		{ID: "foreign", KnowledgeBaseID: "other", KnowledgeID: "first-doc", IsEnabled: true},
+		{ID: "unlisted", KnowledgeBaseID: "library", KnowledgeID: "other-doc", IsEnabled: true},
+		{ID: "disabled", KnowledgeBaseID: "library", KnowledgeID: "second-doc"},
+		{ID: "first", KnowledgeBaseID: "library", KnowledgeID: "first-doc", IsEnabled: true},
+		{ID: "second-doc-chunk", KnowledgeBaseID: "library", KnowledgeID: "second-doc", IsEnabled: true},
+	}}
+	page := &types.WikiPage{
+		KnowledgeBaseID: "library",
+		SourceRefs:      types.StringArray{"first-doc|First", "second-doc|Second"},
+		ChunkRefs:       types.StringArray{"foreign", "first", "unlisted", "second", "disabled", "second-doc-chunk"},
+	}
+	got, err := (&wikiPageService{chunkRepo: repo}).SourceChunksByDocument(context.Background(), page)
+	require.NoError(t, err)
+	require.Equal(t, map[string]string{"first-doc": "first", "second-doc": "second-doc-chunk"}, got)
+}
 
 func TestPruneEmptyFolderChainsDeletesOnlyEmptyCandidateAncestors(t *testing.T) {
 	db, err := gorm.Open(sqlite.Open(fmt.Sprintf("file:%s?mode=memory&cache=shared", t.Name())), &gorm.Config{})

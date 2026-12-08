@@ -29,18 +29,26 @@ func (s baseReadKBService) GetKnowledgeBaseByID(context.Context, string) (*types
 // only when the knowledge base is actually gone.
 type baseReadKnowledgeRepo struct {
 	interfaces.KnowledgeRepository
+	current     *types.Knowledge
 	updated     *types.Knowledge
 	updateErr   error
 	updateCalls int
 }
 
-func (r *baseReadKnowledgeRepo) UpdateKnowledge(_ context.Context, knowledge *types.Knowledge) error {
+func (r *baseReadKnowledgeRepo) GetKnowledgeByID(context.Context, uint64, string) (*types.Knowledge, error) {
+	return r.current, nil
+}
+
+func (r *baseReadKnowledgeRepo) PatchKnowledgeIfCurrent(_ context.Context, knowledge *types.Knowledge, fields map[string]interface{}) (bool, error) {
 	r.updateCalls++
 	if r.updateErr != nil {
-		return r.updateErr
+		return false, r.updateErr
 	}
-	r.updated = knowledge
-	return nil
+	updated := *knowledge
+	updated.ParseStatus = fields["parse_status"].(string)
+	updated.ErrorMessage = fields["error_message"].(string)
+	r.updated = &updated
+	return true, nil
 }
 
 func TestSettleKnowledgeBaseReadFailure(t *testing.T) {
@@ -76,12 +84,15 @@ func TestSettleKnowledgeBaseReadFailure(t *testing.T) {
 		readErr := fmt.Errorf("lookup: %w", repository.ErrKnowledgeBaseNotFound)
 		svc, repo := newService(readErr, nil)
 		knowledge := newKnowledge()
+		current := *knowledge
+		repo.current = &current
 
 		require.NoError(t, svc.settleKnowledgeBaseReadFailure(
 			context.Background(), knowledge, readErr, "ProcessManualUpdate"))
 
 		require.Equal(t, 1, repo.updateCalls)
-		require.Same(t, knowledge, repo.updated)
+		require.Equal(t, knowledge.ParseStatus, repo.updated.ParseStatus)
+		require.Equal(t, knowledge.ErrorMessage, repo.updated.ErrorMessage)
 		require.Equal(t, types.ParseStatusFailed, knowledge.ParseStatus)
 		require.Contains(t, knowledge.ErrorMessage, "failed to get knowledge base")
 	})
@@ -91,6 +102,8 @@ func TestSettleKnowledgeBaseReadFailure(t *testing.T) {
 		updateErr := errors.New("database is read-only")
 		svc, repo := newService(readErr, updateErr)
 		knowledge := newKnowledge()
+		current := *knowledge
+		repo.current = &current
 
 		err := svc.settleKnowledgeBaseReadFailure(
 			context.Background(), knowledge, readErr, "ProcessDocument")

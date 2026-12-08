@@ -20,6 +20,45 @@ func setupTestDB(t *testing.T) *gorm.DB {
 	return db
 }
 
+func TestGetStorageUsageSeparatesNotesAndScopesToWorkspace(t *testing.T) {
+	db := setupTestDB(t)
+	repo := NewTenantRepository(db)
+	ctx := context.Background()
+	require.NoError(t, db.AutoMigrate(&types.Knowledge{}))
+
+	owner := types.Tenant{Name: "current", StorageUsed: 89, StorageQuota: 256}
+	other := types.Tenant{Name: "other"}
+	require.NoError(t, db.Create(&owner).Error)
+	require.NoError(t, db.Create(&other).Error)
+	records := []types.Knowledge{
+		{ID: "file", TenantID: owner.ID, Type: "file", FileSize: 512, StorageSize: 48},
+		{ID: "note", TenantID: owner.ID, Type: types.KnowledgeTypeManual, StorageSize: 32},
+		{ID: "draft", TenantID: owner.ID, Type: types.KnowledgeTypeManual},
+		{ID: "deleted", TenantID: owner.ID, Type: types.KnowledgeTypeManual, StorageSize: 80},
+		{ID: "foreign", TenantID: other.ID, Type: "file", StorageSize: 120},
+	}
+	require.NoError(t, db.Create(&records).Error)
+	require.NoError(t, db.Delete(&records[3]).Error)
+
+	current, err := repo.GetStorageUsage(ctx, owner.ID)
+	require.NoError(t, err)
+	assert.Equal(t, &types.TenantStorageUsage{
+		StorageUsed: 89, StorageQuota: 256, KnowledgeBaseBytes: 48, NoteBytes: 32,
+	}, current)
+	foreign, err := repo.GetStorageUsage(ctx, other.ID)
+	require.NoError(t, err)
+	assert.EqualValues(t, 120, foreign.KnowledgeBaseBytes)
+	assert.Zero(t, foreign.NoteBytes)
+
+	require.NoError(t, db.Delete(&records[4]).Error)
+	empty, err := repo.GetStorageUsage(ctx, other.ID)
+	require.NoError(t, err)
+	assert.Zero(t, empty.KnowledgeBaseBytes)
+	assert.Zero(t, empty.NoteBytes)
+	_, err = repo.GetStorageUsage(ctx, 999999)
+	require.ErrorIs(t, err, ErrTenantNotFound)
+}
+
 func TestDeleteTenant_SoftDeletesMemberships(t *testing.T) {
 	db := setupTestDB(t)
 	ctx := context.Background()

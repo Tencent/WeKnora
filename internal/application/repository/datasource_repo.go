@@ -9,6 +9,7 @@ import (
 	"github.com/Tencent/WeKnora/internal/types"
 	"github.com/Tencent/WeKnora/internal/types/interfaces"
 	"gorm.io/gorm"
+	"gorm.io/gorm/clause"
 )
 
 // DataSourceRepository provides data access for data sources
@@ -118,6 +119,29 @@ func (r *DataSourceRepository) UpdateStatus(ctx context.Context, id, status stri
 		}).Error
 }
 
+// PatchCredentials compares and replaces only config.credentials. The database
+// applies the patch to the latest row, preserving concurrent settings and sync state.
+func (r *DataSourceRepository) PatchCredentials(ctx context.Context, ds *types.DataSource, previous, next string) error {
+	query := r.db.WithContext(ctx).Model(&types.DataSource{}).
+		Where("id = ? AND tenant_id = ? AND type = ?", ds.ID, ds.TenantID, ds.Type)
+	var update clause.Expr
+	if r.db.Dialector.Name() == "sqlite" {
+		query = query.Where("json(COALESCE(config -> 'credentials', 'null')) = json(?)", previous)
+		update = gorm.Expr("json_set(CASE WHEN json_type(config) = 'object' THEN config ELSE '{}' END, '$.credentials', json(?))", next)
+	} else {
+		query = query.Where("COALESCE(config -> 'credentials', 'null'::jsonb) = CAST(? AS jsonb)", previous)
+		update = gorm.Expr("jsonb_set(CASE WHEN jsonb_typeof(config) = 'object' THEN config ELSE '{}'::jsonb END, '{credentials}', CAST(? AS jsonb))", next)
+	}
+	result := query.Update("config", update)
+	if result.Error != nil {
+		return result.Error
+	}
+	if result.RowsAffected == 0 {
+		return types.ErrDataSourceSettingsConflict
+	}
+	return nil
+}
+
 // UpdateSyncState updates only fields managed by sync execution. GORM's
 // Updates(struct) skips zero values, so use a map here to persist cleared error
 // messages without broadening the generic Update method.
@@ -145,6 +169,26 @@ func (r *DataSourceRepository) UpdateSyncState(ctx context.Context, ds *types.Da
 			"updated_at":       time.Now().UTC(),
 		}).Error; err != nil {
 		return err
+	}
+	return nil
+}
+
+// UpdateConnectionState never changes an explicit pause or writes sync settings.
+func (r *DataSourceRepository) UpdateConnectionState(ctx context.Context, ds *types.DataSource, validationError string) error {
+	status := gorm.Expr("CASE WHEN status = ? THEN ? ELSE status END",
+		types.DataSourceStatusError, types.DataSourceStatusActive)
+	if validationError != "" {
+		status = gorm.Expr("CASE WHEN status = ? THEN status ELSE ? END",
+			types.DataSourceStatusPaused, types.DataSourceStatusError)
+	}
+	result := r.db.WithContext(ctx).Model(&types.DataSource{}).
+		Where("id = ? AND tenant_id = ? AND config = ?", ds.ID, ds.TenantID, ds.Config).
+		Updates(map[string]any{"status": status, "error_message": validationError})
+	if result.Error != nil {
+		return result.Error
+	}
+	if result.RowsAffected == 0 {
+		return types.ErrDataSourceSettingsConflict
 	}
 	return nil
 }
@@ -282,6 +326,7 @@ func (r *SyncLogRepository) Update(ctx context.Context, log *types.SyncLog) erro
 	}
 	if err := r.db.WithContext(ctx).
 		Model(log).
+		Where("status <> ?", types.SyncLogStatusCanceled).
 		Updates(log).Error; err != nil {
 		return err
 	}
@@ -299,7 +344,7 @@ func (r *SyncLogRepository) UpdateResult(ctx context.Context, log *types.SyncLog
 	}
 	if err := r.db.WithContext(ctx).
 		Model(&types.SyncLog{}).
-		Where("id = ?", log.ID).
+		Where("id = ? AND status <> ?", log.ID, types.SyncLogStatusCanceled).
 		Updates(map[string]interface{}{
 			"status":        log.Status,
 			"finished_at":   log.FinishedAt,
@@ -392,7 +437,8 @@ func (r *SyncLogRepository) CleanupOldLogs(ctx context.Context, defaultRetention
 	return nil
 }
 
-// PatchSyncSettings never writes runtime state or fields omitted by the request.
+// PatchSyncSettings leaves worker fields alone. Draft activation may also
+// advance a still-paused source to active.
 func (r *DataSourceRepository) PatchSyncSettings(
 	ctx context.Context, ds *types.DataSource, expectedConfig types.JSON, fields []string,
 ) error {
@@ -412,6 +458,9 @@ func (r *DataSourceRepository) PatchSyncSettings(
 			values[field] = ds.ConflictStrategy
 		case "sync_deletions":
 			values[field] = ds.SyncDeletions
+		case "activate":
+			values["status"] = types.DataSourceStatusActive
+			query = query.Where("status = ?", types.DataSourceStatusPaused)
 		case "config":
 			values[field] = ds.Config
 			// Config includes credentials and connector settings. Refuse to replace

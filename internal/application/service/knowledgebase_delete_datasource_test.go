@@ -71,6 +71,10 @@ func (r *kbDeleteDSRepo) UpdateSyncState(_ context.Context, _ *types.DataSource)
 	return nil
 }
 
+func (r *kbDeleteDSRepo) UpdateConnectionState(context.Context, *types.DataSource, string) error {
+	return nil
+}
+
 func (r *kbDeleteDSRepo) Delete(_ context.Context, id string) error {
 	r.mu.Lock()
 	defer r.mu.Unlock()
@@ -248,4 +252,8 @@ func (r *deleteErrDSRepo) Delete(_ context.Context, id string) error {
 
 func (*kbDeleteDSRepo) PatchSyncSettings(context.Context, *types.DataSource, types.JSON, []string) error {
 	panic("unexpected PatchSyncSettings call")
+}
+
+func (*kbDeleteDSRepo) PatchCredentials(context.Context, *types.DataSource, string, string) error {
+	panic("unexpected PatchCredentials call")
 }

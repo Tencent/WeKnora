@@ -129,6 +129,10 @@ func (s *tenantService) GetTenantByID(ctx context.Context, id uint64) (*types.Te
 	return tenant, nil
 }
 
+func (s *tenantService) GetStorageUsage(ctx context.Context, id uint64) (*types.TenantStorageUsage, error) {
+	return s.repo.GetStorageUsage(ctx, id)
+}
+
 // GetTenantsByIDs batches GetTenantByID; returns a map keyed by tenant ID.
 func (s *tenantService) GetTenantsByIDs(ctx context.Context, ids []uint64) (map[uint64]*types.Tenant, error) {
 	return s.repo.GetTenantsByIDs(ctx, ids)

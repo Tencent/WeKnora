@@ -187,6 +187,35 @@ func TestCancelKnowledgeParseClosesUnfinishedSummary(t *testing.T) {
 	}
 }
 
+type finishingParseRepo struct {
+	interfaces.KnowledgeRepository
+	db *gorm.DB
+}
+
+func (r finishingParseRepo) CancelActiveKnowledgeParse(ctx context.Context, row *types.Knowledge, values map[string]interface{}) (bool, error) {
+	if err := r.db.Model(&types.Knowledge{}).Where("id = ?", row.ID).
+		Update("parse_status", types.ParseStatusCompleted).Error; err != nil {
+		return false, err
+	}
+	return r.KnowledgeRepository.CancelActiveKnowledgeParse(ctx, row, values)
+}
+
+func TestCancelKnowledgeParsePreservesConcurrentCompletion(t *testing.T) {
+	db := setupKnowledgeSharedAccessDB(t)
+	seed := summaryKnowledge()
+	seed.ParseStatus = types.ParseStatusProcessing
+	seedKnowledge(t, db, seed)
+	svc := &knowledgeService{repo: finishingParseRepo{repository.NewKnowledgeRepository(db), db}}
+	ctx := types.WithExecutionTenant(context.Background(), seed.TenantID)
+
+	_, err := svc.CancelKnowledgeParse(ctx, seed.ID)
+	require.ErrorContains(t, err, "资料状态已变更")
+	var row types.Knowledge
+	require.NoError(t, db.Where("id = ?", seed.ID).Take(&row).Error)
+	assert.Equal(t, types.ParseStatusCompleted, row.ParseStatus)
+	assert.Empty(t, row.ErrorMessage)
+}
+
 // Manual knowledge with nothing to index had no later stage to move it out
 // of "processing", so it must be failed on the spot.
 func TestTriggerManualProcessingFailsEmptyContent(t *testing.T) {

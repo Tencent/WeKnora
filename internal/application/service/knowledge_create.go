@@ -41,6 +41,17 @@ func (s *knowledgeService) createKnowledgeFromFile(ctx context.Context,
 ) (*types.Knowledge, error) {
 	logger.Info(ctx, "Start creating knowledge from file")
 
+	var uploadID, uploadUserID string
+	if replacement == nil {
+		uploadUserID = types.CaptureUploadUserID(ctx)
+		if uploadUserID != "" {
+			uploadID = metadata[types.CaptureUploadIDKey]
+			if uploadID != "" && !types.ValidCaptureUploadID(uploadID) {
+				return nil, werrors.NewBadRequestError("invalid capture_upload_id")
+			}
+		}
+	}
+
 	// Use custom filename if provided, otherwise use original filename. Folder
 	// uploads pass a path-qualified name ("docs/spec/design.md"): the directory
 	// part becomes the knowledge's folder_path and only the base name is kept as
@@ -76,6 +87,10 @@ func (s *knowledgeService) createKnowledgeFromFile(ctx context.Context,
 		return nil, werrors.NewBadRequestError("FAQ 知识库不支持文件上传，请使用 FAQ 导入功能")
 	}
 
+	ctx, err = withKBWriteTenantInfo(ctx, kb, s.tenantRepo)
+	if err != nil {
+		return nil, err
+	}
 	if err := s.checkStorageEngineConfigured(ctx, kb); err != nil {
 		return nil, err
 	}
@@ -125,8 +140,12 @@ func (s *knowledgeService) createKnowledgeFromFile(ctx context.Context,
 	}
 	if exists {
 		logger.Infof(ctx, "File already exists: %s", fileName)
-		// Update creation time for existing knowledge
-		if err := s.repo.UpdateKnowledgeColumn(ctx, existingKnowledge.ID, "created_at", time.Now()); err != nil {
+		if uploadID != "" {
+			err = s.repo.SaveKnowledgeUploadReceipt(ctx, existingKnowledge, uploadUserID, uploadID, true)
+		} else {
+			err = s.repo.UpdateKnowledgeColumn(ctx, existingKnowledge.ID, "created_at", time.Now())
+		}
+		if err != nil {
 			logger.Errorf(ctx, "Failed to update existing knowledge: %v", err)
 			return nil, err
 		}
@@ -215,7 +234,12 @@ func (s *knowledgeService) createKnowledgeFromFile(ctx context.Context,
 
 	// Save knowledge record to database after the file is safely stored.
 	logger.Info(ctx, "Saving knowledge record to database")
-	if err := s.persistKnowledgeForCreation(ctx, knowledge, replacement); err != nil {
+	if uploadID != "" {
+		err = s.repo.SaveKnowledgeUploadReceipt(ctx, knowledge, uploadUserID, uploadID, false)
+	} else {
+		err = s.persistKnowledgeForCreation(ctx, knowledge, replacement)
+	}
+	if err != nil {
 		logger.Errorf(ctx, "Failed to create knowledge record, ID: %s, error: %v", knowledge.ID, err)
 		if replacement == nil || !replacement.keepFile {
 			if deleteErr := fileSvc.DeleteFile(context.WithoutCancel(ctx), filePath); deleteErr != nil {
@@ -330,6 +354,18 @@ func (s *knowledgeService) CreateKnowledgeFromURL(ctx context.Context,
 		title, tagIDs, channel, processOverrides, nil)
 }
 
+func (s *knowledgeService) persistURLCapture(ctx context.Context, knowledge *types.Knowledge,
+	replacement *knowledgeReplacement, duplicate bool,
+) error {
+	if uploadID := types.CaptureUploadIDFromContext(ctx); uploadID != "" && replacement == nil {
+		return s.repo.SaveKnowledgeUploadReceipt(ctx, knowledge, types.CaptureUploadUserID(ctx), uploadID, duplicate)
+	}
+	if duplicate {
+		return s.repo.UpdateKnowledge(ctx, knowledge)
+	}
+	return s.persistKnowledgeForCreation(ctx, knowledge, replacement)
+}
+
 func (s *knowledgeService) createKnowledgeFromURL(ctx context.Context,
 	kbID string, rawURL string, fileName string, fileType string, enableMultimodel *bool,
 	title string, tagIDs []string, channel string,
@@ -357,6 +393,10 @@ func (s *knowledgeService) createKnowledgeFromURL(ctx context.Context,
 		return nil, err
 	}
 
+	ctx, err = withKBWriteTenantInfo(ctx, kb, s.tenantRepo)
+	if err != nil {
+		return nil, err
+	}
 	if err := s.checkStorageEngineConfigured(ctx, kb); err != nil {
 		return nil, err
 	}
@@ -393,7 +433,7 @@ func (s *knowledgeService) createKnowledgeFromURL(ctx context.Context,
 		// Update creation time for existing knowledge
 		existingKnowledge.CreatedAt = time.Now()
 		existingKnowledge.UpdatedAt = time.Now()
-		if err := s.repo.UpdateKnowledge(ctx, existingKnowledge); err != nil {
+		if err := s.persistURLCapture(ctx, existingKnowledge, replacement, true); err != nil {
 			logger.Errorf(ctx, "Failed to update existing knowledge: %v", err)
 			return nil, err
 		}
@@ -433,7 +473,7 @@ func (s *knowledgeService) createKnowledgeFromURL(ctx context.Context,
 		return nil, err
 	}
 
-	if err := s.persistKnowledgeForCreation(ctx, knowledge, replacement); err != nil {
+	if err := s.persistURLCapture(ctx, knowledge, replacement, false); err != nil {
 		logger.Errorf(ctx, "Failed to create knowledge record: %v", err)
 		return nil, err
 	}
@@ -564,6 +604,10 @@ func (s *knowledgeService) createKnowledgeFromFileURLWithReplacement(
 		return nil, werrors.NewBadRequestError("FAQ 知识库不支持文件上传，请使用 FAQ 导入功能")
 	}
 
+	ctx, err = withKBWriteTenantInfo(ctx, kb, s.tenantRepo)
+	if err != nil {
+		return nil, err
+	}
 	if err := s.checkStorageEngineConfigured(ctx, kb); err != nil {
 		return nil, err
 	}
@@ -629,7 +673,7 @@ func (s *knowledgeService) createKnowledgeFromFileURLWithReplacement(
 		logger.Infof(ctx, "File URL already exists: %s", fileURL)
 		existingKnowledge.CreatedAt = time.Now()
 		existingKnowledge.UpdatedAt = time.Now()
-		if err := s.repo.UpdateKnowledge(ctx, existingKnowledge); err != nil {
+		if err := s.persistURLCapture(ctx, existingKnowledge, replacement, true); err != nil {
 			logger.Errorf(ctx, "Failed to update existing knowledge: %v", err)
 			return nil, err
 		}
@@ -676,7 +720,7 @@ func (s *knowledgeService) createKnowledgeFromFileURLWithReplacement(
 		}
 	}
 
-	if err := s.persistKnowledgeForCreation(ctx, knowledge, replacement); err != nil {
+	if err := s.persistURLCapture(ctx, knowledge, replacement, false); err != nil {
 		logger.Errorf(ctx, "Failed to create knowledge record: %v", err)
 		return nil, err
 	}
@@ -774,6 +818,17 @@ func (s *knowledgeService) CreateKnowledgeFromManual(ctx context.Context,
 		return nil, werrors.NewBadRequestError("请求内容不能为空")
 	}
 
+	var uploadUserID string
+	if payload.CaptureUploadID != "" {
+		if !types.ValidCaptureUploadID(payload.CaptureUploadID) {
+			return nil, werrors.NewBadRequestError("invalid capture_upload_id")
+		}
+		uploadUserID = types.CaptureUploadUserID(ctx)
+		if uploadUserID == "" {
+			return nil, werrors.NewForbiddenError("请使用登录账户保存资料回执")
+		}
+	}
+
 	cleanContent := secutils.CleanMarkdown(payload.Content)
 	if strings.TrimSpace(cleanContent) == "" {
 		return nil, werrors.NewValidationError("内容不能为空")
@@ -801,6 +856,10 @@ func (s *knowledgeService) CreateKnowledgeFromManual(ctx context.Context,
 		return nil, err
 	}
 
+	ctx, err = withKBWriteTenantInfo(ctx, kb, s.tenantRepo)
+	if err != nil {
+		return nil, err
+	}
 	if err := s.checkStorageEngineConfigured(ctx, kb); err != nil {
 		return nil, err
 	}
@@ -847,7 +906,18 @@ func (s *knowledgeService) CreateKnowledgeFromManual(ctx context.Context,
 		}
 	}
 
-	if err := s.repo.CreateKnowledge(ctx, knowledge); err != nil {
+	if payload.CaptureUploadID != "" {
+		if err := s.validateKnowledgeTagIDs(ctx, tenantID, kbID, payload.TagIDs); err != nil {
+			return nil, err
+		}
+		err = s.repo.SaveKnowledgeUploadReceipt(ctx, knowledge, uploadUserID, payload.CaptureUploadID, false)
+	} else {
+		err = s.repo.CreateKnowledge(ctx, knowledge)
+	}
+	if errors.Is(err, types.ErrCaptureUploadIDConflict) {
+		return nil, werrors.NewConflictError("这次保存已有入库回执")
+	}
+	if err != nil {
 		logger.Errorf(ctx, "Failed to create manual knowledge record: %v", err)
 		return nil, err
 	}
@@ -1031,6 +1101,16 @@ func (s *knowledgeService) createKnowledgeFromPassageInternal(ctx context.Contex
 		logger.Infof(ctx, "Knowledge from passage created successfully, ID: %s", knowledge.ID)
 	}
 	return knowledge, nil
+}
+
+// WithDocumentWriteTenantInfo prepares synchronous document writes after the
+// entry point admits the exact KB grant.
+func (s *knowledgeService) WithDocumentWriteTenantInfo(ctx context.Context, kb *types.KnowledgeBase) (context.Context, error) {
+	ctx, err := requireKBWrite(ctx, kb)
+	if err != nil {
+		return ctx, err
+	}
+	return withKBWriteTenantInfo(ctx, kb, s.tenantRepo)
 }
 
 // UpdateManualKnowledge updates manual Markdown knowledge content.

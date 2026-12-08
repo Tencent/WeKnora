@@ -75,6 +75,12 @@ type KnowledgeBaseService interface {
 		id string, name string, description string, config *types.KnowledgeBaseConfig, vlmConfig *types.VLMConfig,
 	) (*types.KnowledgeBase, error)
 
+	// UpdateKnowledgeBaseFromSnapshot saves settings only if the validated snapshot
+	// is still current, allowing a PATCH caller to merge again after a conflict.
+	UpdateKnowledgeBaseFromSnapshot(ctx context.Context,
+		current *types.KnowledgeBase, name string, description string, config *types.KnowledgeBaseConfig, vlmConfig *types.VLMConfig,
+	) (*types.KnowledgeBase, error)
+
 	// DeleteKnowledgeBase deletes a knowledge base
 	// Parameters:
 	//   - ctx: Context information

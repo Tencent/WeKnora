@@ -70,7 +70,7 @@ func newIMResourceStorageFixture(t *testing.T) *imResourceStorageFixture {
 		require.NoError(t, db.Create(&types.Tenant{ID: id, Name: fmt.Sprintf("Workspace %d", id)}).Error)
 	}
 	storageRepo := repository.NewStorageBackendRepository(db)
-	catalog := appsvc.NewResourceCatalog(repository.NewResourceRepository(db))
+	catalog := appsvc.NewResourceCatalogWithStorage(repository.NewResourceRepository(db), storageRepo)
 	f := &imResourceStorageFixture{
 		db: db, catalog: catalog, storage: appsvc.NewStorageBackendService(storageRepo, db, catalog),
 		tenants: appsvc.NewTenantService(repository.NewTenantRepository(db), storageRepo, nil),
@@ -121,6 +121,7 @@ func (f *imResourceStorageFixture) wire(s *Service) {
 	s.tenantService = f.tenants
 	s.kbService = &resourceKBLookup{db: f.db}
 	s.kbShareService = f.shares
+	s.configurePublicResourceGrants()
 }
 
 type resourceKBLookup struct {

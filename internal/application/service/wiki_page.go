@@ -75,8 +75,35 @@ func NewWikiPageService(
 	}
 }
 
+func (s *wikiPageService) requireMemberWikiAccess(ctx context.Context, kbID string, required types.OrgMemberRole) (bool, error) {
+	caller := types.CallerFromContext(ctx)
+	// Ingest workers run without a requesting user. Public and agent
+	// entry points retain the authenticated tenant and principal.
+	if caller.TenantID == 0 || (caller.UserID == "" && ctx.Value(types.CallerContextKey) == nil) {
+		return false, nil
+	}
+	role, scoped, err := access.CheckMemberKB(ctx, s.kbShareService, kbID, caller)
+	if err != nil {
+		return scoped, err
+	}
+	if scoped && !role.HasPermission(required) {
+		return true, apperrors.NewForbiddenError("无权访问该知识库的 Wiki 内容")
+	}
+	return scoped, nil
+}
+
 // CreatePage creates a new wiki page
 func (s *wikiPageService) CreatePage(ctx context.Context, page *types.WikiPage) (*types.WikiPage, error) {
+	if scoped, err := s.requireMemberWikiAccess(ctx, page.KnowledgeBaseID, types.OrgRoleEditor); err != nil {
+		return nil, err
+	} else if scoped {
+		kb, err := s.kbService.GetKnowledgeBaseByID(ctx, page.KnowledgeBaseID)
+		if err != nil {
+			return nil, err
+		}
+		page.TenantID = kb.TenantID
+		ctx = types.WithExecutionTenant(ctx, kb.TenantID)
+	}
 	if err := s.prepareWikiPageForCreate(ctx, page); err != nil {
 		return nil, err
 	}
@@ -171,9 +198,17 @@ func (s *wikiPageService) prepareWikiPageForCreate(ctx context.Context, page *ty
 // nothing, etc.) still persist through `UpdateMeta` but leave `version`
 // untouched so consumers can treat a bump as a real edit signal.
 func (s *wikiPageService) UpdatePage(ctx context.Context, page *types.WikiPage) (*types.WikiPage, error) {
+	memberScoped, err := s.requireMemberWikiAccess(ctx, page.KnowledgeBaseID, types.OrgRoleEditor)
+	if err != nil {
+		return nil, err
+	}
 	existing, err := s.repo.GetBySlug(ctx, page.KnowledgeBaseID, page.Slug)
 	if err != nil {
 		return nil, fmt.Errorf("get existing page: %w", err)
+	}
+	if memberScoped {
+		page.TenantID = existing.TenantID
+		ctx = types.WithExecutionTenant(ctx, existing.TenantID)
 	}
 	// 先拒绝过期模型结果，避免把并发修改误判成行数保护失败。
 	// 仓储会在短事务内再次核对，覆盖这里检查之后的写入竞态。
@@ -505,6 +540,9 @@ func (s *wikiPageService) RevertPageToVersion(
 
 // GetPageBySlug retrieves a wiki page by its slug
 func (s *wikiPageService) GetPageBySlug(ctx context.Context, kbID string, slug string) (*types.WikiPage, error) {
+	if _, err := s.requireMemberWikiAccess(ctx, kbID, types.OrgRoleViewer); err != nil {
+		return nil, err
+	}
 	page, err := s.repo.GetBySlug(ctx, kbID, slug)
 	if err != nil {
 		return nil, err
@@ -515,10 +553,47 @@ func (s *wikiPageService) GetPageBySlug(ctx context.Context, kbID string, slug s
 	return page, nil
 }
 
+func (s *wikiPageService) SourceChunksByDocument(ctx context.Context, page *types.WikiPage) (map[string]string, error) {
+	if page == nil || s.chunkRepo == nil || len(page.ChunkRefs) == 0 {
+		return nil, nil
+	}
+	sources := make(map[string]struct{})
+	for _, id := range page.SourceKnowledgeIDs() {
+		sources[id] = struct{}{}
+	}
+	result := make(map[string]string)
+	const batchSize = 200
+	for begin := 0; begin < len(page.ChunkRefs) && len(result) < len(sources); begin += batchSize {
+		ids := page.ChunkRefs[begin:min(begin+batchSize, len(page.ChunkRefs))]
+		rows, err := s.chunkRepo.ListChunkEvidenceByIDOnly(ctx, ids)
+		if err != nil {
+			return nil, err
+		}
+		chunks := make(map[string]string, len(rows))
+		for _, row := range rows {
+			if row == nil || !row.IsEnabled || row.KnowledgeBaseID != page.KnowledgeBaseID {
+				continue
+			}
+			if _, ok := sources[row.KnowledgeID]; ok {
+				chunks[row.ID] = row.KnowledgeID
+			}
+		}
+		for _, id := range ids {
+			if document := chunks[id]; document != "" && result[document] == "" {
+				result[document] = id
+			}
+		}
+	}
+	return result, nil
+}
+
 // GetPageByID retrieves a wiki page by its ID
 func (s *wikiPageService) GetPageByID(ctx context.Context, id string) (*types.WikiPage, error) {
 	page, err := s.repo.GetByID(ctx, id)
-	if err != nil {
+	if err != nil || page == nil {
+		return nil, err
+	}
+	if _, err := s.requireMemberWikiAccess(ctx, page.KnowledgeBaseID, types.OrgRoleViewer); err != nil {
 		return nil, err
 	}
 	stripWikiPageInlineChunkCitations(page)
@@ -527,6 +602,9 @@ func (s *wikiPageService) GetPageByID(ctx context.Context, id string) (*types.Wi
 
 // ListPages lists wiki pages with optional filtering and pagination
 func (s *wikiPageService) ListPages(ctx context.Context, req *types.WikiPageListRequest) (*types.WikiPageListResponse, error) {
+	if _, err := s.requireMemberWikiAccess(ctx, req.KnowledgeBaseID, types.OrgRoleViewer); err != nil {
+		return nil, err
+	}
 	pages, total, err := s.repo.List(ctx, req)
 	if err != nil {
 		return nil, err
@@ -560,6 +638,9 @@ func (s *wikiPageService) ListPages(ctx context.Context, req *types.WikiPageList
 
 // DeletePage soft-deletes a wiki page
 func (s *wikiPageService) DeletePage(ctx context.Context, kbID string, slug string) error {
+	if _, err := s.requireMemberWikiAccess(ctx, kbID, types.OrgRoleAdmin); err != nil {
+		return err
+	}
 	page, err := s.repo.GetBySlug(ctx, kbID, slug)
 	if err != nil {
 		return err
@@ -588,6 +669,9 @@ func (s *wikiPageService) DeletePage(ctx context.Context, kbID string, slug stri
 
 // GetIndex returns the index page for a knowledge base
 func (s *wikiPageService) GetIndex(ctx context.Context, kbID string) (*types.WikiPage, error) {
+	if _, err := s.requireMemberWikiAccess(ctx, kbID, types.OrgRoleViewer); err != nil {
+		return nil, err
+	}
 	page, err := s.repo.GetBySlug(ctx, kbID, "index")
 	if err != nil {
 		if errors.Is(err, repository.ErrWikiPageNotFound) {
@@ -740,6 +824,9 @@ func (s *wikiPageService) GetIndexView(
 func (s *wikiPageService) GetGraph(ctx context.Context, req *types.WikiGraphRequest) (*types.WikiGraphData, error) {
 	if req == nil {
 		return nil, errors.New("wiki graph request is required")
+	}
+	if _, err := s.requireMemberWikiAccess(ctx, req.KnowledgeBaseID, types.OrgRoleViewer); err != nil {
+		return nil, err
 	}
 
 	pages, err := s.repo.ListAll(ctx, req.KnowledgeBaseID)
@@ -1101,6 +1188,9 @@ func bfsEgoSlugs(
 
 // GetStats returns aggregate statistics about the wiki
 func (s *wikiPageService) GetStats(ctx context.Context, kbID string) (*types.WikiStats, error) {
+	if _, err := s.requireMemberWikiAccess(ctx, kbID, types.OrgRoleViewer); err != nil {
+		return nil, err
+	}
 	counts, err := s.repo.CountByType(ctx, kbID)
 	if err != nil {
 		return nil, err
@@ -1145,7 +1235,10 @@ func (s *wikiPageService) GetStats(ctx context.Context, kbID string) (*types.Wik
 	if s.taskPendingRepo != nil {
 		// Pending wiki ingest ops live in task_pending_ops keyed by
 		// (task_type="wiki:ingest", scope="knowledge_base", scope_id=kbID).
-		pendingTasks, _ = s.taskPendingRepo.PendingCount(ctx, wikiTaskType, wikiTaskScope, kbID)
+		pendingTasks, err = s.taskPendingRepo.PendingCount(ctx, wikiTaskType, wikiTaskScope, kbID)
+		if err != nil {
+			return nil, err
+		}
 	}
 	if s.redisClient != nil {
 		// The "active batch in progress" flag is still a Redis-only
@@ -1325,14 +1418,20 @@ func (s *wikiPageService) CountByType(ctx context.Context, kbID string) (map[str
 
 // SearchPages performs full-text search over wiki pages
 func (s *wikiPageService) SearchPages(ctx context.Context, kbID string, query string, limit int) ([]*types.WikiPage, error) {
+	if _, err := s.requireMemberWikiAccess(ctx, kbID, types.OrgRoleViewer); err != nil {
+		return nil, err
+	}
 	return s.repo.Search(ctx, kbID, query, limit)
 }
 
 // SearchPagesLiteral treats the query as literal text on every database.
 func (s *wikiPageService) SearchPagesLiteral(
-	ctx context.Context, kbID string, query string, limit int,
+	ctx context.Context, kbID string, query string, limit int, pageTypes ...string,
 ) ([]*types.WikiPage, error) {
-	return s.repo.SearchLiteral(ctx, kbID, query, limit)
+	if _, err := s.requireMemberWikiAccess(ctx, kbID, types.OrgRoleViewer); err != nil {
+		return nil, err
+	}
+	return s.repo.SearchLiteral(ctx, kbID, query, limit, pageTypes...)
 }
 
 func (s *wikiPageService) SearchPagesAcross(
@@ -1773,6 +1872,9 @@ func (s *wikiPageService) CreateIssue(ctx context.Context, issue *types.WikiPage
 
 // ListIssues retrieves issues for a knowledge base
 func (s *wikiPageService) ListIssues(ctx context.Context, kbID string, slug string, status string) ([]*types.WikiPageIssue, error) {
+	if _, err := s.requireMemberWikiAccess(ctx, kbID, types.OrgRoleViewer); err != nil {
+		return nil, err
+	}
 	return s.repo.ListIssues(ctx, kbID, slug, status)
 }
 

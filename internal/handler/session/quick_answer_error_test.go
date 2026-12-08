@@ -54,6 +54,7 @@ func TestQuickAnswerFailurePersistsErrorAndCompletesTurn(t *testing.T) {
 	require.NotNil(t, messages.saved)
 	require.Equal(t, testStreamError, messages.saved.Content)
 	require.True(t, messages.saved.IsCompleted)
+	require.Equal(t, types.MessageRunStateFailed, messages.saved.RunState)
 	require.Equal(t, uint64(1), messages.tenant)
 	require.True(t, *released)
 	require.NotEmpty(t, stream.events)

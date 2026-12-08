@@ -43,17 +43,40 @@ func HasKBGrant(ctx context.Context, kbID string, tenantID uint64, required type
 	if kbID == "" || tenantID == 0 {
 		return false
 	}
-	grants, _ := ctx.Value(types.KBGrantsContextKey).([]kbGrant)
-	for _, grant := range grants {
-		if (caller.TenantID != 0 || grant.task) && grant.caller == caller && grant.kbID == kbID &&
-			grant.tenantID == tenantID &&
-			grant.permission.HasPermission(required) {
-			return true
-		}
+	exact, task := exactKBGrant(ctx, caller, kbID, tenantID, required)
+	if task {
+		return true
 	}
+	role, scoped, err := CheckMemberKB(ctx, nil, kbID, caller)
+	if err != nil {
+		return false
+	}
+	if scoped {
+		return exact && role.IsValid() && role.HasPermission(required)
+	}
+	if exact {
+		return true
+	}
+	return hasSharedAgentKBGrant(ctx, caller, kbID, tenantID, required)
+}
+
+func hasSharedAgentKBGrant(ctx context.Context, caller types.Caller, kbID string, tenantID uint64, required types.OrgMemberRole) bool {
 	grant, ok := ctx.Value(types.SharedAgentGrantContextKey).(agentGrant)
 	return ok && caller.TenantID != 0 && required == types.OrgRoleViewer && grant.caller == caller &&
 		grant.scope.Allows(kbID, tenantID)
+}
+
+func exactKBGrant(ctx context.Context, caller types.Caller, kbID string, tenantID uint64, required types.OrgMemberRole) (exact, task bool) {
+	for _, grant := range kbGrantsFromContext(ctx).grants {
+		if (caller.TenantID != 0 || grant.task) && grant.caller == caller && grant.kbID == kbID &&
+			grant.tenantID == tenantID && grant.permission.HasPermission(required) {
+			if grant.task {
+				return true, true
+			}
+			exact = true
+		}
+	}
+	return exact, false
 }
 
 // KBPermissions combines caller ownership, exact context grants and organization
@@ -83,8 +106,17 @@ func (p *KBPermissions) Check(kbID string, ownerTenantID uint64, required types.
 	if err := types.AuthorizeTenantAPIKeyKnowledgeBases(p.ctx, kbID); err != nil {
 		return false, err
 	}
-	if (p.caller.TenantID == ownerTenantID && required == types.OrgRoleViewer) ||
-		HasKBGrant(p.ctx, kbID, ownerTenantID, required) {
+	exact, task := exactKBGrant(p.ctx, p.caller, kbID, ownerTenantID, required)
+	if task {
+		return true, nil
+	}
+	role, scoped, err := p.shares.memberPermission(kbID)
+	if err != nil || scoped {
+		return err == nil && role.IsValid() && role.HasPermission(required) &&
+			(required == types.OrgRoleViewer || exact), err
+	}
+	if (p.caller.TenantID == ownerTenantID && required == types.OrgRoleViewer) || exact ||
+		hasSharedAgentKBGrant(p.ctx, p.caller, kbID, ownerTenantID, required) {
 		return true, nil
 	}
 	if p.caller.TenantID == 0 || p.caller.TenantID == ownerTenantID {

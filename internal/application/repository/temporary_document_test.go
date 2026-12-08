@@ -15,6 +15,44 @@ import (
 	"gorm.io/gorm"
 )
 
+func TestTemporaryDocumentRetryQueuesOnlyTheObservedFailure(t *testing.T) {
+	db, err := gorm.Open(sqlite.Open(":memory:"), &gorm.Config{})
+	require.NoError(t, err)
+	sqlDB, err := db.DB()
+	require.NoError(t, err)
+	t.Cleanup(func() { require.NoError(t, sqlDB.Close()) })
+	require.NoError(t, db.AutoMigrate(&types.TemporaryDocument{}))
+	repo := NewTemporaryDocumentRepository(db)
+	ctx := context.Background()
+	now := time.Now().UTC().Truncate(time.Microsecond)
+	document := &types.TemporaryDocument{
+		ID: "doc", SessionID: "session", TenantID: 1, ResourceRef: "stored-original",
+		Status: types.TemporaryDocumentStatusFailed, ErrorMessage: "parse failure",
+		UpdatedAt: now.Add(-time.Minute), ExpiresAt: now.Add(time.Hour),
+	}
+	require.NoError(t, repo.Create(ctx, document))
+	stale := *document
+	stale.UpdatedAt = stale.UpdatedAt.Add(-time.Second)
+	queued, err := repo.QueueRetry(ctx, &stale, now)
+	require.NoError(t, err)
+	require.False(t, queued)
+
+	queued, err = repo.QueueRetry(ctx, document, now)
+	require.NoError(t, err)
+	require.True(t, queued)
+	queued, err = repo.QueueRetry(ctx, document, now)
+	require.NoError(t, err)
+	require.False(t, queued)
+	require.NoError(t, repo.MarkProcessing(ctx, document.TenantID, document.ID, now))
+	require.NoError(t, repo.FailRetryQueue(ctx, document, now, "late queue error"))
+
+	current, err := repo.GetScoped(ctx, document.TenantID, document.SessionID, document.ID)
+	require.NoError(t, err)
+	require.Equal(t, types.TemporaryDocumentStatusProcessing, current.Status)
+	require.Equal(t, document.ResourceRef, current.ResourceRef)
+	require.Empty(t, current.ErrorMessage)
+}
+
 func TestExpiredDocumentsKeepLiveConversationReferences(t *testing.T) {
 	for _, backend := range []string{"sqlite", "postgres"} {
 		t.Run(backend, func(t *testing.T) {

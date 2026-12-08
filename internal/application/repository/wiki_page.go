@@ -1655,12 +1655,12 @@ func (r *wikiPageRepository) Search(
 
 // SearchLiteral preserves literal text across PostgreSQL regex and SQLite LIKE.
 func (r *wikiPageRepository) SearchLiteral(
-	ctx context.Context, kbID, query string, limit int,
+	ctx context.Context, kbID, query string, limit int, pageTypes ...string,
 ) ([]*types.WikiPage, error) {
 	if r.wikiDialect() != "sqlite" {
 		query = regexp.QuoteMeta(query)
 	}
-	return r.Search(ctx, kbID, query, limit)
+	return r.searchAcross(ctx, []string{kbID}, query, limit, pageTypes)
 }
 
 func wikiSearchPredicate(column, op string, withEscape bool) string {
@@ -1701,6 +1701,12 @@ func (r *wikiPageRepository) wikiSearchMatchOp() (op string, withEscape bool) {
 func (r *wikiPageRepository) SearchAcross(
 	ctx context.Context, kbIDs []string, query string, limit int,
 ) ([]*types.WikiPage, error) {
+	return r.searchAcross(ctx, kbIDs, query, limit, nil)
+}
+
+func (r *wikiPageRepository) searchAcross(
+	ctx context.Context, kbIDs []string, query string, limit int, pageTypes []string,
+) ([]*types.WikiPage, error) {
 	if len(kbIDs) == 0 {
 		return nil, nil
 	}
@@ -1732,14 +1738,15 @@ func (r *wikiPageRepository) SearchAcross(
 	whereArgs = append(whereArgs, kbIDs)
 	whereArgs = append(whereArgs, matchArgs...)
 
-	var pages []*types.WikiPage
-	if err := r.db.WithContext(ctx).
+	db := r.db.WithContext(ctx).
 		Select("*, "+rankExpr, matchArgs...).
 		Where("knowledge_base_id IN ? AND "+matchClause, whereArgs...).
-		Where("status != ?", "archived").
-		Order("match_rank DESC, updated_at DESC").
-		Limit(limit).
-		Find(&pages).Error; err != nil {
+		Where("status != ?", "archived")
+	if len(pageTypes) > 0 {
+		db = db.Where("page_type IN ?", pageTypes)
+	}
+	var pages []*types.WikiPage
+	if err := db.Order("match_rank DESC, updated_at DESC, id ASC").Limit(limit).Find(&pages).Error; err != nil {
 		return nil, err
 	}
 	return pages, nil

@@ -49,6 +49,7 @@ CREATE TABLE IF NOT EXISTS knowledge_bases (
     wiki_config TEXT,
     indexing_strategy TEXT,
     creator_id VARCHAR(36),
+    member_sharing_enabled BOOLEAN NOT NULL DEFAULT FALSE,
     created_at DATETIME DEFAULT CURRENT_TIMESTAMP,
     updated_at DATETIME DEFAULT CURRENT_TIMESTAMP,
     deleted_at DATETIME
@@ -131,6 +132,10 @@ CREATE TABLE IF NOT EXISTS tenant_disabled_shared_agents (
 type spaceVisibilityKGRepo struct{ interfaces.KnowledgeRepository }
 
 func (spaceVisibilityKGRepo) CountKnowledgeByKnowledgeBaseID(context.Context, uint64, string) (int64, error) {
+	return 0, nil
+}
+
+func (spaceVisibilityKGRepo) CountKnowledgeByStatus(context.Context, uint64, string, []string) (int64, error) {
 	return 0, nil
 }
 

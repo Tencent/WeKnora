@@ -1673,7 +1673,6 @@ func (s *knowledgeService) enqueueMovedKnowledge(
 			return err
 		}
 	}
-	tenantID := knowledge.TenantID
 	taskID := "move-reparse:" + access.TransferTaskID(ctx) + ":" + knowledge.ID
 	// 3. Enqueue document processing task with target KB's configuration
 	if knowledge.IsManual() {
@@ -1695,51 +1694,29 @@ func (s *knowledgeService) enqueueMovedKnowledge(
 		return s.acknowledgeMovedReparse(ctx, knowledge, sourceKB, targetKB)
 	}
 
-	if knowledge.FilePath != "" {
-		enableMultimodel := targetKB.IsMultimodalEnabled()
-		enableQuestionGeneration := false
-		questionCount := 3
-		if targetKB.QuestionGenerationConfig != nil && targetKB.QuestionGenerationConfig.Enabled {
-			enableQuestionGeneration = true
-			if targetKB.QuestionGenerationConfig.QuestionCount > 0 {
-				questionCount = targetKB.QuestionGenerationConfig.QuestionCount
-			}
+	taskPayload, ok := moveReparseSource(knowledge)
+	if !ok {
+		return fmt.Errorf("knowledge %s has no stored file or source URL to reparse", knowledge.ID)
+	}
+	taskPayload.EnableMultimodel = targetKB.IsMultimodalEnabled()
+	taskPayload.QuestionCount = 3
+	if config := targetKB.QuestionGenerationConfig; config != nil && config.Enabled {
+		taskPayload.EnableQuestionGeneration = true
+		if config.QuestionCount > 0 {
+			taskPayload.QuestionCount = config.QuestionCount
 		}
-
-		lang := types.LanguageFromContextOrDefault(ctx)
-		taskPayload := types.DocumentProcessPayload{
-			TenantID:                 tenantID,
-			KnowledgeID:              knowledge.ID,
-			KnowledgeBaseID:          targetKB.ID,
-			FilePath:                 knowledge.FilePath,
-			FileName:                 knowledge.FileName,
-			FileType:                 getFileType(knowledge.FileName),
-			EnableMultimodel:         enableMultimodel,
-			EnableQuestionGeneration: enableQuestionGeneration,
-			QuestionCount:            questionCount,
-			Language:                 lang,
-		}
-
-		langfuse.InjectTracing(ctx, &taskPayload)
-		payloadBytes, err := json.Marshal(taskPayload)
-		if err != nil {
-			return fmt.Errorf("failed to marshal document process payload: %w", err)
-		}
-
-		task := asynq.NewTask(
-			types.TypeDocumentProcess,
-			payloadBytes,
-			documentProcessTaskOptions(
-				s.config,
-				asynq.MaxRetry(3),
-				asynq.TaskID(taskID),
-				asynq.Retention(7*24*time.Hour),
-			)...)
-		info, err := s.task.Enqueue(task)
-		if err != nil && !errors.Is(err, asynq.ErrTaskIDConflict) && !errors.Is(err, asynq.ErrDuplicateTask) {
-			return fmt.Errorf("failed to enqueue document process task: %w", err)
-		}
-		_ = info
+	}
+	taskPayload.Language = types.LanguageFromContextOrDefault(ctx)
+	langfuse.InjectTracing(ctx, &taskPayload)
+	payloadBytes, err := json.Marshal(taskPayload)
+	if err != nil {
+		return fmt.Errorf("failed to marshal document process payload: %w", err)
+	}
+	task := asynq.NewTask(types.TypeDocumentProcess, payloadBytes, documentProcessTaskOptions(
+		s.config, asynq.MaxRetry(3), asynq.TaskID(taskID), asynq.Retention(7*24*time.Hour),
+	)...)
+	if _, err := s.task.Enqueue(task); err != nil && !errors.Is(err, asynq.ErrTaskIDConflict) && !errors.Is(err, asynq.ErrDuplicateTask) {
+		return fmt.Errorf("failed to enqueue document process task: %w", err)
 	}
 
 	return s.acknowledgeMovedReparse(ctx, knowledge, sourceKB, targetKB)

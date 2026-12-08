@@ -34,7 +34,7 @@ func (s *fileIngestionKnowledgeService) CreateKnowledgeFromFile(
 	s.calls++
 	require.Equal(s.t, uint64(7), ctx.Value(types.TenantIDContextKey))
 	require.Equal(s.t, uint64(7), ctx.Value(types.TenantInfoContextKey).(*types.Tenant).ID)
-	require.Equal(s.t, "inbox", kbID)
+	require.Equal(s.t, "own-kb", kbID)
 	require.Equal(s.t, types.ChannelWechat, channel)
 	require.Equal(s.t, s.want, file.Filename)
 
@@ -45,6 +45,19 @@ func (s *fileIngestionKnowledgeService) CreateKnowledgeFromFile(
 	require.NoError(s.t, err)
 	require.Equal(s.t, s.content, content)
 	return &types.Knowledge{ID: "document"}, nil
+}
+
+func TestProcessDownloadedFileSkipsMemberLibrary(t *testing.T) {
+	knowledge := &fileIngestionKnowledgeService{t: t}
+	service := &Service{
+		tenantService:    &fileIngestionTenantService{},
+		knowledgeService: knowledge,
+		kbService:        channelKBLookup{},
+	}
+	service.processDownloadedFileToKnowledgeBase(context.Background(), &IMChannel{
+		TenantID: 7, KnowledgeBaseID: "member-kb", Platform: "wechat",
+	}, &imDownloadedAttachment{fileName: "sample.pdf", content: []byte("sample")})
+	require.Zero(t, knowledge.calls)
 }
 
 func TestProcessDownloadedFileToKnowledgeBaseFileTypes(t *testing.T) {
@@ -75,9 +88,10 @@ func TestProcessDownloadedFileToKnowledgeBaseFileTypes(t *testing.T) {
 			service := &Service{
 				tenantService:    &fileIngestionTenantService{},
 				knowledgeService: knowledge,
+				kbService:        channelKBLookup{},
 			}
 			service.processDownloadedFileToKnowledgeBase(context.Background(), &IMChannel{
-				TenantID: 7, KnowledgeBaseID: "inbox", Platform: "wechat",
+				TenantID: 7, KnowledgeBaseID: "own-kb", Platform: "wechat",
 			}, &imDownloadedAttachment{fileName: tt.fileName, content: content})
 			require.Equal(t, tt.want, knowledge.calls, "knowledge ingestion calls for %s", tt.fileName)
 		})

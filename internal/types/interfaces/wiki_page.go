@@ -51,6 +51,8 @@ type WikiPageService interface {
 
 	// GetPageBySlug retrieves a wiki page by its slug within a knowledge base.
 	GetPageBySlug(ctx context.Context, kbID string, slug string) (*types.WikiPage, error)
+	// SourceChunksByDocument resolves citations on a page already read by the caller.
+	SourceChunksByDocument(ctx context.Context, page *types.WikiPage) (map[string]string, error)
 
 	// RepairContentLinks rewrites dead [[slug]] references in content to their
 	// most likely live target (rewrite-only — never strips). Used by the agent
@@ -232,7 +234,7 @@ type WikiPageService interface {
 	SearchPages(ctx context.Context, kbID string, query string, limit int) ([]*types.WikiPage, error)
 
 	// SearchPagesLiteral searches for query text without regular-expression interpretation.
-	SearchPagesLiteral(ctx context.Context, kbID string, query string, limit int) ([]*types.WikiPage, error)
+	SearchPagesLiteral(ctx context.Context, kbID string, query string, limit int, pageTypes ...string) ([]*types.WikiPage, error)
 
 	// SearchPagesAcross searches wiki pages across multiple knowledge bases
 	// with the same ranking as SearchPages, then returns a global top-N.
@@ -438,7 +440,7 @@ type WikiPageRepository interface {
 	Search(ctx context.Context, kbID string, query string, limit int) ([]*types.WikiPage, error)
 
 	// SearchLiteral matches the query as text on every supported database.
-	SearchLiteral(ctx context.Context, kbID string, query string, limit int) ([]*types.WikiPage, error)
+	SearchLiteral(ctx context.Context, kbID string, query string, limit int, pageTypes ...string) ([]*types.WikiPage, error)
 
 	// SearchAcross performs the same full-text search across multiple
 	// knowledge bases, then returns a global top-N by match_rank.

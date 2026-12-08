@@ -21,6 +21,7 @@ import (
 	"unicode/utf8"
 
 	agenttools "github.com/Tencent/WeKnora/internal/agent/tools"
+	"github.com/Tencent/WeKnora/internal/application/access"
 	"github.com/Tencent/WeKnora/internal/config"
 	apperrors "github.com/Tencent/WeKnora/internal/errors"
 	"github.com/Tencent/WeKnora/internal/event"
@@ -439,8 +440,10 @@ func formatQuotedContext(quote *QuotedMessage) string {
 // channels without an explicit locale use the deployment default.
 func withIMIdentity(ctx context.Context, channel *IMChannel, msg *IncomingMessage) context.Context {
 	tenantID := channel.TenantID
+	userID := fmt.Sprintf("system-%d", tenantID)
+	ctx = types.WithCaller(ctx, types.Caller{TenantID: tenantID, UserID: userID, Role: types.TenantRoleViewer})
 	ctx = context.WithValue(ctx, types.TenantIDContextKey, tenantID)
-	ctx = context.WithValue(ctx, types.UserIDContextKey, fmt.Sprintf("system-%d", tenantID))
+	ctx = context.WithValue(ctx, types.UserIDContextKey, userID)
 	locale := channel.Locale
 	if locale == "" {
 		locale = types.DefaultLanguage()
@@ -915,6 +918,7 @@ func NewService(
 		instanceID:       instanceID,
 		stopCh:           make(chan struct{}),
 	}
+	s.configurePublicResourceGrants()
 
 	// Initialize the QA worker pool and bounded queue.
 	s.qaQueue = newQAQueue(workers, maxQueue, maxPerUser, globalMaxWorkers, s.executeQARequest, redisClient)
@@ -1955,7 +1959,7 @@ func (s *Service) persistIMLastRequestState(ctx context.Context, sessionID, agen
 // executeQARequest is the worker handler that runs the QA pipeline for a queued request.
 // It is called by qaQueue workers and must not block indefinitely.
 func (s *Service) executeQARequest(req *qaRequest) {
-	ctx := req.ctx
+	ctx := access.WithKBMemberPolicyLookup(req.ctx, imMemberKBPolicy{kbs: s.kbService})
 	defer req.cancel()
 
 	// Track in-flight request so /stop can cancel it.
@@ -2018,7 +2022,21 @@ func (s *Service) executeQARequest(req *qaRequest) {
 	}
 
 	// Non-streaming fallback: collect full answer then send.
-	answer, err := s.runQA(ctx, req.session, req.msg.Content, req.agent, kbIDs, attachments, imageURLs, req.userKey, req.msg.Quote)
+	var stopTyping func()
+	var cancelTyping context.CancelFunc
+	if indicator, ok := req.adapter.(interface {
+		BeginTyping(context.Context, *IncomingMessage) func()
+	}); ok {
+		typingCtx, cancel := context.WithCancel(ctx)
+		cancelTyping = cancel
+		defer cancelTyping()
+		stopTyping = indicator.BeginTyping(typingCtx, req.msg)
+		defer stopTyping()
+	}
+	answer, err := s.runQA(
+		ctx, req.session, req.msg.Content, req.agent, kbIDs, attachments, imageURLs,
+		req.userKey, req.msg.Quote, cancelTyping,
+	)
 	if err != nil {
 		logger.Errorf(ctx, "[IM] QA failed: %v, sending fallback reply", err)
 		answer = imQAFailureReply(err)
@@ -2029,6 +2047,9 @@ func (s *Service) executeQARequest(req *qaRequest) {
 		Content: formatIMOutboundAnswerOrFallback(outCtx, answer,
 			s.newOutboundFileServiceResolver(req.tenant, req.agent, kbIDs)),
 		IsFinal: true,
+	}
+	if stopTyping != nil {
+		stopTyping()
 	}
 	if err := req.adapter.SendReply(outCtx, req.msg, reply); err != nil {
 		logger.Errorf(ctx, "[IM] Send reply failed: %v", err)
@@ -2065,7 +2086,7 @@ func (s *Service) handleMessageFullOutput(
 	}
 
 	answer, qaErr := s.runQA(
-		ctx, session, msg.Content, customAgent, kbIDs, attachments, imageURLs, userKey, msg.Quote,
+		ctx, session, msg.Content, customAgent, kbIDs, attachments, imageURLs, userKey, msg.Quote, nil,
 	)
 	if qaErr != nil {
 		logger.Errorf(ctx, "[IM] Full-output QA failed: %v, sending fallback reply", qaErr)
@@ -2969,7 +2990,9 @@ loop:
 
 // fallbackNonStream is used when streaming initialization fails.
 func (s *Service) fallbackNonStream(ctx context.Context, msg *IncomingMessage, session *types.Session, customAgent *types.CustomAgent, kbIDs []string, attachments types.MessageAttachments, imageURLs []string, adapter Adapter, userKey string, tenant *types.Tenant) error {
-	answer, err := s.runQA(ctx, session, msg.Content, customAgent, kbIDs, attachments, imageURLs, userKey, msg.Quote)
+	answer, err := s.runQA(
+		ctx, session, msg.Content, customAgent, kbIDs, attachments, imageURLs, userKey, msg.Quote, nil,
+	)
 	if err != nil {
 		logger.Errorf(ctx, "[IM] QA fallback failed: %v", err)
 		answer = imQAFailureReply(err)
@@ -2984,7 +3007,18 @@ func (s *Service) fallbackNonStream(ctx context.Context, msg *IncomingMessage, s
 }
 
 // runQA executes the WeKnora QA pipeline and returns the full answer text.
-func (s *Service) runQA(ctx context.Context, session *types.Session, query string, customAgent *types.CustomAgent, kbIDs []string, attachments types.MessageAttachments, imageURLs []string, userKey string, quote *QuotedMessage) (string, error) {
+func (s *Service) runQA(
+	ctx context.Context,
+	session *types.Session,
+	query string,
+	customAgent *types.CustomAgent,
+	kbIDs []string,
+	attachments types.MessageAttachments,
+	imageURLs []string,
+	userKey string,
+	quote *QuotedMessage,
+	onRemoteStop context.CancelFunc,
+) (string, error) {
 	// Cancellable context (no hard deadline): each agent round has its own
 	// LLMCallTimeout. The context can still be cancelled by /stop.
 	ctx, cancel := context.WithCancel(ctx)
@@ -3105,7 +3139,12 @@ func (s *Service) runQA(ctx context.Context, session *types.Session, query strin
 	defer s.clearInflightMapping(ctx, userKey)
 
 	// Start StreamManager stop watcher.
-	go s.watchStreamManagerStop(ctx, session.ID, assistantMsg.ID, cancel)
+	go s.watchStreamManagerStop(ctx, session.ID, assistantMsg.ID, func() {
+		if onRemoteStop != nil {
+			onRemoteStop()
+		}
+		cancel()
+	})
 
 	// Run QA async
 	go func() {
@@ -3309,7 +3348,7 @@ func (s *Service) SetChannelKnowledgeBaseID(ctx context.Context, channel *IMChan
 		return fmt.Errorf("knowledge base not found")
 	}
 	kb, err := s.kbService.GetKnowledgeBaseByIDOnly(ctx, kbID)
-	if err != nil || kb == nil || kb.TenantID != channel.TenantID {
+	if err != nil || kb == nil || kb.TenantID != channel.TenantID || kb.MemberSharingEnabled {
 		return fmt.Errorf("knowledge base not found")
 	}
 	channel.KnowledgeBaseID = kbID
@@ -3560,6 +3599,15 @@ func fileMessageQAContent(msg *IncomingMessage) string {
 func (s *Service) processDownloadedFileToKnowledgeBase(ctx context.Context, channel *IMChannel, file *imDownloadedAttachment) {
 	kbID := channel.KnowledgeBaseID
 	tenantID := channel.TenantID
+	// A previously configured archive destination may have changed mode.
+	if s.kbService == nil {
+		return
+	}
+	kb, err := s.kbService.GetKnowledgeBaseByIDOnly(ctx, kbID)
+	if err != nil || kb == nil || kb.ID != kbID || kb.TenantID != tenantID || kb.MemberSharingEnabled {
+		logger.Warnf(ctx, "[IM] Attachment archive target is unavailable: kb=%s", kbID)
+		return
+	}
 
 	// Build context with tenant info for the knowledge service
 	tenant, err := s.tenantService.GetTenantByID(ctx, tenantID)

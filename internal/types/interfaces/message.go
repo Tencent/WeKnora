@@ -11,9 +11,14 @@ import (
 type MessageService interface {
 	// CreateMessage creates a message
 	CreateMessage(ctx context.Context, message *types.Message) (*types.Message, error)
+	CreateClientTurn(ctx context.Context, user, assistant *types.Message) error
+	FindClientTurn(ctx context.Context, sessionID, requestID string) (string, error)
+	RenewClientTurn(ctx context.Context, sessionID, messageID string, now, deadline time.Time) (bool, error)
+	ExpireClientTurn(ctx context.Context, sessionID, messageID string, now time.Time) (bool, error)
 
 	// GetMessage gets a message
 	GetMessage(ctx context.Context, sessionID string, id string) (*types.Message, error)
+	FindSteerUserMessage(ctx context.Context, sessionID, steerID string) (*types.Message, error)
 
 	// GetMessagesBySession gets all messages of a session
 	GetMessagesBySession(ctx context.Context, sessionID string, page int, pageSize int) ([]*types.Message, error)
@@ -94,8 +99,13 @@ type MessageService interface {
 type MessageRepository interface {
 	// CreateMessage creates a message
 	CreateMessage(ctx context.Context, message *types.Message) (*types.Message, error)
+	CreateClientTurn(ctx context.Context, user, assistant *types.Message) error
+	FindClientTurn(ctx context.Context, sessionID, requestID string) (string, error)
+	RenewClientTurn(ctx context.Context, sessionID, messageID string, now, deadline time.Time) (bool, error)
+	ExpireClientTurn(ctx context.Context, sessionID, messageID string, now time.Time) (bool, error)
 	// GetMessage gets a message
 	GetMessage(ctx context.Context, sessionID string, id string) (*types.Message, error)
+	FindSteerUserMessage(ctx context.Context, sessionID, steerID string) (*types.Message, error)
 	// GetMessagesBySession gets all messages of a session
 	GetMessagesBySession(ctx context.Context, sessionID string, page int, pageSize int) ([]*types.Message, error)
 	// GetRecentMessagesBySession gets recent messages of a session

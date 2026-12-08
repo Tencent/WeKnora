@@ -565,9 +565,9 @@ func (g *rbacGuards) KBAccessRead(param string) gin.HandlerFunc {
 	)
 }
 
-// KBAccessWrite gates a KB-scoped mutating route on the caller having
-// at least Editor-level access (own KB or org-shared with editor).
-// Used by FAQ upsert, tag CRUD, chunk update/delete, etc.
+// KBAccessWrite keeps generic KB mutations on the existing workspace and
+// organization policy. A member Editor grant is only valid on document routes
+// that explicitly opt in through DocumentKBWrite or DocumentWriteFromID.
 func (g *rbacGuards) KBAccessWrite(param string) gin.HandlerFunc {
 	return middleware.RequireKBAccess(
 		middleware.KBIDFromParam(param),
@@ -576,6 +576,28 @@ func (g *rbacGuards) KBAccessWrite(param string) gin.HandlerFunc {
 		g.kbShareService,
 		g.agentShareService,
 		g.cfg,
+	)
+}
+
+func (g *rbacGuards) DocumentKBWrite(param string) gin.HandlerFunc {
+	return middleware.RequireDocumentKBWrite(
+		middleware.KBIDFromParam(param),
+		g.kbService,
+		g.kbShareService,
+		g.agentShareService,
+		g.cfg,
+		g.OwnedKBOrAdmin(),
+	)
+}
+
+func (g *rbacGuards) DocumentWriteFromID(param string) gin.HandlerFunc {
+	return middleware.RequireDocumentKBWrite(
+		middleware.KBIDFromKnowledgeIDParam(param, g.knowledgeService),
+		g.kbService,
+		g.kbShareService,
+		g.agentShareService,
+		g.cfg,
+		g.OwnedKnowledgeKBOrAdmin(),
 	)
 }
 

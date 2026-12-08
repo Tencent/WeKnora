@@ -48,10 +48,20 @@ func (r *metadataUpdateKnowledgeRepo) GetKnowledgeByID(
 	return &clone, nil
 }
 
-func (r *metadataUpdateKnowledgeRepo) UpdateKnowledge(_ context.Context, knowledge *types.Knowledge) error {
-	clone := *knowledge
-	r.knowledge = &clone
-	return nil
+func (r *metadataUpdateKnowledgeRepo) PatchKnowledgeIfCurrent(_ context.Context, _ *types.Knowledge, fields map[string]interface{}) (bool, error) {
+	if title, ok := fields["title"].(string); ok {
+		r.knowledge.Title = title
+	}
+	if description, ok := fields["description"].(string); ok {
+		r.knowledge.Description = description
+	}
+	if status, ok := fields["summary_status"].(string); ok {
+		r.knowledge.SummaryStatus = status
+	}
+	if metadata, ok := fields["custom_metadata"].(types.JSON); ok {
+		r.knowledge.CustomMetadata = metadata
+	}
+	return true, nil
 }
 
 func (r *metadataUpdateKnowledgeRepo) UpdateKnowledgeColumn(

@@ -68,7 +68,7 @@ func TestImportExtensionSetIsSharedAcrossPaths(t *testing.T) {
 	want := []string{
 		"bmp", "csv", "doc", "docm", "docx", "dps", "epub", "et", "flac", "gif", "htm", "html", "jpeg", "jpg",
 		"json", "m4a", "markdown", "md", "mhtml", "mp3", "odp", "ods", "odt", "ogg", "pdf", "png", "ppt",
-		"pptm", "pptx", "rtf", "tiff", "txt", "wav", "webp", "wps", "xls", "xlsm", "xlsx", "xmind",
+		"pptm", "pptx", "rtf", "tiff", "txt", "wav", "webm", "webp", "wps", "xls", "xlsm", "xlsx", "xmind",
 	}
 	exts := secutils.SupportedImportExtensions()
 	if !slices.Equal(exts, want) {
@@ -144,6 +144,7 @@ func TestFileTypePredicatesAreCaseInsensitive(t *testing.T) {
 				"m4a": true, "M4A": true,
 				"flac": true, "FLAC": true,
 				"ogg": true, "OGG": true,
+				"webm": true, "WEBM": true,
 				"jpg": false, "mp4": false, "": false,
 			},
 		},
@@ -155,7 +156,7 @@ func TestFileTypePredicatesAreCaseInsensitive(t *testing.T) {
 				"mov": true, "MOV": true,
 				"avi": true, "AVI": true,
 				"mkv": true, "MKV": true,
-				"webm": true, "WEBM": true,
+				"webm": false, "WEBM": false,
 				"wmv": true, "WMV": true,
 				"flv": true, "FLV": true,
 				"jpg": false, "mp3": false, "": false,

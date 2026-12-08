@@ -228,14 +228,15 @@ func (s *steerSink) PersistSteerMessage(
 		channel = "web"
 	}
 	msg, err := s.messageService.CreateMessage(ctx, &types.Message{
-		SessionID:      sessionID,
-		Role:           "user",
-		Content:        content,
-		RequestID:      s.requestID,
-		MentionedItems: mentionedItems,
-		CreatedAt:      time.Now(),
-		IsCompleted:    true,
-		Channel:        channel,
+		SessionID:        sessionID,
+		Role:             "user",
+		Content:          content,
+		RequestID:        s.requestID,
+		MentionedItems:   mentionedItems,
+		CreatedAt:        time.Now(),
+		IsCompleted:      true,
+		Channel:          channel,
+		ExecutionContext: types.MessageExecutionContext{SteerID: steerID},
 	})
 	if err != nil {
 		logger.ErrorWithFields(ctx, err, map[string]interface{}{
@@ -532,6 +533,28 @@ func (h *Handler) SteerMessage(c *gin.Context) {
 		return
 	}
 
+	if req.SteerID != "" {
+		if _, err := uuid.Parse(req.SteerID); err != nil {
+			_ = c.Error(errors.NewBadRequestError("invalid steer_id"))
+			return
+		}
+		persisted, err := h.messageService.FindSteerUserMessage(ctx, sessionID, req.SteerID)
+		if err != nil {
+			_ = c.Error(errors.NewServiceUnavailableError("Failed to look up previous delivery"))
+			return
+		}
+		if persisted != nil {
+			// The engine normalizes newlines before persisting an injected message.
+			normalized := strings.NewReplacer("\r\n", "\n", "\r", "\n").Replace(query)
+			if persisted.Content != query && persisted.Content != normalized {
+				_ = c.Error(errors.NewConflictError("steer_id already belongs to another message"))
+				return
+			}
+			c.JSON(200, gin.H{"success": true, "status": "already_injected", "steer_id": req.SteerID})
+			return
+		}
+	}
+
 	assistantID, ok := h.resolveLiveAgentRun(ctx, c, sessionID)
 	if !ok {
 		return
@@ -579,9 +602,6 @@ func (h *Handler) SteerMessage(c *gin.Context) {
 	steerID := req.SteerID
 	if steerID == "" {
 		steerID = uuid.New().String()
-	} else if _, err := uuid.Parse(steerID); err != nil {
-		_ = c.Error(errors.NewBadRequestError("invalid steer_id"))
-		return
 	}
 	for _, existingEvent := range existing {
 		if existingEvent.ID == steerID {
@@ -727,6 +747,7 @@ func (h *Handler) PromoteSteerMessage(c *gin.Context) {
 // @Tags         问答
 // @Produce      json
 // @Param        id  path  string  true  "会话 ID"
+// @Param        steer_id query string false "查询指定补充消息的持久化回执"
 // @Success      200  {object}  map[string]interface{}
 // @Failure      404  {object}  errors.AppError
 // @Failure      503  {object}  errors.AppError         "活 turn 查询失败，可重试"
@@ -747,6 +768,10 @@ func (h *Handler) ListSteerMessages(c *gin.Context) {
 	if _, err := h.sessionService.GetOwnedSession(ctx, sessionID); err != nil {
 		logger.ErrorWithFields(ctx, err, map[string]interface{}{"session_id": sessionID})
 		_ = c.Error(errors.NewNotFoundError("Session not found"))
+		return
+	}
+	if steerID := c.Query("steer_id"); steerID != "" {
+		h.readSteerReceipt(c, ctx, sessionID, steerID)
 		return
 	}
 
@@ -771,6 +796,52 @@ func (h *Handler) ListSteerMessages(c *gin.Context) {
 		"assistant_message_id": assistantID,
 		"items":                pendingSteerQueueItems(events, nil),
 	})
+}
+
+func (h *Handler) readSteerReceipt(c *gin.Context, ctx context.Context, sessionID, steerID string) {
+	if _, err := uuid.Parse(steerID); err != nil {
+		_ = c.Error(errors.NewBadRequestError("invalid steer_id"))
+		return
+	}
+	persisted, err := h.messageService.FindSteerUserMessage(ctx, sessionID, steerID)
+	if err != nil {
+		_ = c.Error(errors.NewServiceUnavailableError("Failed to look up previous delivery"))
+		return
+	}
+	if persisted != nil {
+		c.JSON(200, gin.H{"success": true, "status": "already_injected", "steer_id": steerID})
+		return
+	}
+
+	assistantID, ok := h.resolveLiveAgentRun(ctx, c, sessionID)
+	if !ok {
+		return
+	}
+	if assistantID != "" {
+		events, _, err := h.streamManager.GetSteerEvents(ctx, sessionID, assistantID, 0)
+		if err != nil {
+			_ = c.Error(errors.NewServiceUnavailableError("Failed to look up queued delivery"))
+			return
+		}
+		for _, evt := range selectSteerBacklog(events, nil) {
+			if evt.ID == steerID {
+				c.JSON(200, gin.H{"success": true, "status": "queued", "steer_id": steerID, "assistant_message_id": assistantID})
+				return
+			}
+		}
+	}
+	// The turn may have consumed the message between the first receipt read and
+	// the queue read. Prefer the committed user message over the queue state.
+	persisted, err = h.messageService.FindSteerUserMessage(ctx, sessionID, steerID)
+	if err != nil {
+		_ = c.Error(errors.NewServiceUnavailableError("Failed to look up previous delivery"))
+		return
+	}
+	status := "missing"
+	if persisted != nil {
+		status = "already_injected"
+	}
+	c.JSON(200, gin.H{"success": true, "status": status, "steer_id": steerID})
 }
 
 // DeleteSteerMessage godoc
@@ -979,6 +1050,7 @@ func (h *Handler) claimNextSteerFollowUp(
 	}
 	followUp.suggestionAttribution = nil
 	followUp.userMessageID = ""
+	followUp.steerID = first.ID
 	followUp.steerSink = nil
 	followUp.images = nil
 	followUp.attachments = nil

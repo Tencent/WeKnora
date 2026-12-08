@@ -142,6 +142,12 @@ type TaskPendingOpsKnowledgeBaseBatchGuard interface {
 	EnqueueBatchIfKnowledgeBaseActive(ctx context.Context, ops []*types.TaskPendingOp) (accepted bool, err error)
 }
 
+// TaskPendingOpsWikiBackfiller seeds existing readable documents as one
+// durable batch and skips keys that already have a queued ingest.
+type TaskPendingOpsWikiBackfiller interface {
+	EnqueueWikiBackfill(ctx context.Context, tenantID uint64, kbID string, ops []*types.TaskPendingOp) (int, error)
+}
+
 // TaskPendingOpsTenantLiveness reports whether a tenant is still alive (not
 // soft-deleted). Wiki task consumers use it to guarantee a deleted tenant
 // never triggers new model requests: the check runs at task entry (ingest

@@ -276,6 +276,11 @@ func TestSkipsBodyLoggingForSecretRoutes(t *testing.T) {
 		"/api/v1/im-channels/ch-1/toggle",
 		"/api/v1/agents/agent-1/im-channels",
 		"/api/v1/wechat/qrcode/status",
+		"/api/v1/auth/wechat-mini/login",
+		"/api/v1/auth/wechat-mini/binding",
+		"/api/v1/auth/wechat-mini/unbind",
+		"/api/v1/notifications/wechat",
+		"/api/v1/wechat/qrcode",
 	} {
 		if !skipsBodyLogging(p) {
 			t.Errorf("%s must not have its body logged", p)

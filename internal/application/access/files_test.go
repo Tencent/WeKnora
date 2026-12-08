@@ -224,3 +224,61 @@ func TestNonArtifactReferencesStillAuthorizeFromContent(t *testing.T) {
 	}
 	require.True(t, MessageReferencesFile(message, kbImage))
 }
+
+type memberMessageFileCatalog struct {
+	fileCatalog
+	owner uint64
+	bound bool
+	err   error
+}
+
+func (c memberMessageFileCatalog) GetMessageFileBindings(_ context.Context, owner uint64, _, _ string) (*types.MessageFileBindings, error) {
+	origins := &types.MessageFileBindings{}
+	if c.bound && c.owner == owner {
+		origins.KnowledgeBaseIDs = []string{"member-kb"}
+	}
+	return origins, c.err
+}
+
+func TestMemberMessageFileUsesDirectGrantWithLiveBinding(t *testing.T) {
+	const reference = "resource://AbCdEfGhIjKlMnOpQrStUv"
+	message := &types.Message{
+		ID: "message", Role: "assistant", AgentTenantID: 1,
+		Content: "![image](" + reference + ")",
+	}
+	catalog := memberMessageFileCatalog{
+		fileCatalog: fileCatalog{&types.StoredResource{TenantID: 2, PhysicalPath: "local://2/exports/private.png"}},
+		owner:       2, bound: true,
+	}
+	policy := &testMemberPolicy{scoped: true, role: types.OrgRoleViewer}
+	ctx := WithKBMemberPolicyLookup(callerContext(), policy)
+	file, err := AuthorizeMessageFile(ctx, message, reference, nil, catalog, MessageKBShareAuthorizer{})
+	require.NoError(t, err)
+	require.EqualValues(t, 2, file.OwnerTenantID)
+
+	const physical = "local://2/exports/private.png"
+	rawCatalog := memberMessageFileCatalog{owner: 2, bound: true}
+	message.Content = "![image](" + physical + ")"
+	file, err = AuthorizeMessageFile(ctx, message, physical, nil, rawCatalog, MessageKBShareAuthorizer{})
+	require.NoError(t, err)
+	require.EqualValues(t, 2, file.OwnerTenantID)
+	message.Content = "![image](" + reference + ")"
+
+	policy.role = ""
+	_, err = AuthorizeMessageFile(ctx, message, reference, nil, catalog, MessageKBShareAuthorizer{})
+	require.ErrorIs(t, err, ErrForbidden)
+
+	// Belonging to the file's workspace, or borrowing its agent, cannot
+	// recover a revoked direct grant.
+	message.AgentTenantID = 2
+	sameTenant := types.WithCaller(ctx, types.Caller{TenantID: 2, UserID: "user", Role: types.TenantRoleAdmin})
+	_, err = AuthorizeMessageFile(sameTenant, message, reference, nil, catalog, MessageKBShareAuthorizer{})
+	require.ErrorIs(t, err, ErrForbidden)
+	agent := &agentLookup{agent: &types.CustomAgent{TenantID: 2, Config: types.CustomAgentConfig{KBSelectionMode: "all"}}}
+	_, err = AuthorizeMessageFile(ctx, message, reference, agent, catalog, MessageKBShareAuthorizer{})
+	require.ErrorIs(t, err, ErrForbidden)
+	policy.role = types.OrgRoleViewer
+	catalog.bound = false
+	_, err = AuthorizeMessageFile(ctx, message, reference, nil, catalog, MessageKBShareAuthorizer{})
+	require.ErrorIs(t, err, ErrForbidden)
+}

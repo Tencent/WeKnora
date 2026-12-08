@@ -27,9 +27,9 @@ func (r *syncPassageFailureRepo) GetKnowledgeByID(
 	return r.knowledge, nil
 }
 
-func (r *syncPassageFailureRepo) UpdateKnowledge(_ context.Context, knowledge *types.Knowledge) error {
+func (r *syncPassageFailureRepo) PatchKnowledgeIfCurrent(_ context.Context, knowledge *types.Knowledge, _ map[string]interface{}) (bool, error) {
 	r.knowledge = knowledge
-	return nil
+	return true, nil
 }
 
 type syncPassageFailureModels struct {

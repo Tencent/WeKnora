@@ -186,6 +186,18 @@ func TestLoadAgentHistoryResumesFromTheCheckpoint(t *testing.T) {
 	assert.Equal(t, "a4", got[4].TurnID)
 }
 
+func TestLoadAgentHistoryDropsRevokedMemberRound(t *testing.T) {
+	rows := storedTurns(3)
+	rows[1].KnowledgeReferences = types.References{&types.SearchResult{KnowledgeBaseID: "member-library"}}
+	repo := &historyRepo{rows: rows, checkpoint: checkpointOn(rows[3], "summary containing answer 1")}
+	got, _, err := LoadAgentHistory(context.Background(), repo, "s1", unlimitedBudget, true, func(ref *types.SearchResult) bool {
+		return ref.KnowledgeBaseID != "member-library"
+	})
+	require.NoError(t, err)
+	require.Equal(t, []string{"question 2", "answer 2", "question 3", "answer 3"}, contents(got))
+	require.True(t, rows[1].IsCompleted, "the original message must stay intact")
+}
+
 // Rows the checkpoint already covers are never needed, so the read stops at
 // the page that reaches it instead of walking the whole session.
 func TestLoadAgentHistoryStopsReadingAtTheCheckpoint(t *testing.T) {

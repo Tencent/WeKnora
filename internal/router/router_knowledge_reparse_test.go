@@ -24,6 +24,10 @@ type reparseRouteKnowledge struct {
 	overrides *types.KnowledgeProcessOverrides
 }
 
+func (*reparseRouteKnowledge) WithDocumentWriteTenantInfo(ctx context.Context, kb *types.KnowledgeBase) (context.Context, error) {
+	return context.WithValue(ctx, types.TenantInfoContextKey, &types.Tenant{ID: kb.TenantID}), nil
+}
+
 func (*reparseRouteKnowledge) GetOwningKBCreatorID(context.Context, string) (string, error) {
 	return "user", nil
 }

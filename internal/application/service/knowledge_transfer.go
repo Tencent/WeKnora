@@ -208,6 +208,12 @@ func (s *knowledgeService) planKnowledgeMove(
 	return result, nil
 }
 
+// MatchesKnowledgeMove checks the server-owned marker when an admission is retried.
+func MatchesKnowledgeMove(ctx context.Context, k *types.Knowledge, source, target *types.KnowledgeBase, mode string) bool {
+	state, err := transferState(k)
+	return err == nil && matchesTransfer(ctx, state, source, target, access.KBTransferMove, k.ID, mode)
+}
+
 func validateMoveItem(ctx context.Context, k *types.Knowledge, source, target *types.KnowledgeBase, mode string) error {
 	if k == nil || k.TenantID != source.TenantID {
 		return access.ErrForbidden
@@ -242,11 +248,32 @@ func validateMoveItem(ctx context.Context, k *types.Knowledge, source, target *t
 			if err != nil || meta == nil || meta.Content == "" {
 				return fmt.Errorf("knowledge %s has no manual content to reparse", k.ID)
 			}
-		} else if k.FilePath == "" {
-			return fmt.Errorf("knowledge %s has no stored file to reparse", k.ID)
+		} else if _, ok := moveReparseSource(k); !ok {
+			return fmt.Errorf("knowledge %s has no stored file or source URL to reparse", k.ID)
 		}
 	}
 	return nil
+}
+
+func moveReparseSource(k *types.Knowledge) (types.DocumentProcessPayload, bool) {
+	payload := types.DocumentProcessPayload{
+		TenantID: k.TenantID, KnowledgeID: k.ID, KnowledgeBaseID: k.KnowledgeBaseID,
+		FileName: k.FileName, FileType: k.FileType,
+	}
+	switch {
+	case k.FilePath != "":
+		payload.FilePath = k.FilePath
+		if payload.FileType == "" {
+			payload.FileType = getFileType(k.FileName)
+		}
+	case k.Type == "url" && k.Source != "":
+		payload.URL = k.Source
+	case k.Type == "file_url" && k.Source != "":
+		payload.FileURL = k.Source
+	default:
+		return payload, false
+	}
+	return payload, true
 }
 
 type knowledgeClonePlan struct {

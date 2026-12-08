@@ -103,6 +103,54 @@ func TestLoadMessages_PublicModeReturnsLoadableURLs(t *testing.T) {
 	assert.NotContains(t, body, "resource://")
 }
 
+func TestLoadMessages_ReturnsOnlyRequestedRetryScope(t *testing.T) {
+	router := newResourceURLTestRouter(t, []*types.Message{
+		{Role: "assistant", RunState: types.MessageRunStateStopped, AgentID: "agent-1",
+			Content:          "![fig](" + testResourceHandle + ")",
+			ExecutionContext: types.MessageExecutionContext{KnowledgeBaseIDs: []string{"kb-1"}, KnowledgeIDs: []string{"doc-1"}, SkillNames: []string{"private-skill"}}},
+		{Role: "assistant", IsCompleted: true, ExecutionContext: types.MessageExecutionContext{KnowledgeBaseIDs: []string{"kb-2"}}},
+		{Role: "assistant", RunState: types.MessageRunStateFailed, AgentID: "agent-1"},
+		{Role: "assistant", RunState: types.MessageRunStateStopped},
+	})
+	for _, tt := range []struct {
+		query     string
+		apiKey    bool
+		wantScope bool
+	}{
+		{"", false, false},
+		{"?include_retry_scope=1", false, true},
+		{"?include_retry_scope=1&resource_urls=public", false, true},
+		{"?include_retry_scope=1", true, false},
+	} {
+		req := httptest.NewRequest(http.MethodGet, "/messages/sess1/load"+tt.query, nil)
+		if tt.apiKey {
+			req = req.WithContext(types.WithTenantAPIKeyScope(req.Context(), types.TenantAPIKeyScope{
+				KnowledgeBaseIDs: types.StringArray{"kb-1"},
+			}))
+		}
+		w := httptest.NewRecorder()
+		router.ServeHTTP(w, req)
+		require.Equal(t, http.StatusOK, w.Code, w.Body.String())
+		var response struct {
+			Data []struct {
+				RetryScope *messageRetryScope `json:"retry_scope"`
+			} `json:"data"`
+		}
+		require.NoError(t, json.Unmarshal(w.Body.Bytes(), &response))
+		require.Len(t, response.Data, 4)
+		if tt.wantScope {
+			assert.Equal(t, &messageRetryScope{KnowledgeBaseIDs: []string{"kb-1"}, KnowledgeIDs: []string{"doc-1"}}, response.Data[0].RetryScope)
+			assert.Equal(t, &messageRetryScope{}, response.Data[2].RetryScope)
+		} else {
+			assert.Nil(t, response.Data[0].RetryScope)
+			assert.Nil(t, response.Data[2].RetryScope)
+		}
+		assert.Nil(t, response.Data[1].RetryScope)
+		assert.Nil(t, response.Data[3].RetryScope)
+		assert.NotContains(t, w.Body.String(), "private-skill")
+	}
+}
+
 // A typo must be reported rather than silently falling back to handles, so an
 // integrator finds the mistake instead of debugging "broken images".
 func TestLoadMessages_RejectsInvalidResourceURLMode(t *testing.T) {

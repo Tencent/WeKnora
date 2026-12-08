@@ -12,14 +12,15 @@ import (
 )
 
 type fullSyncOps struct {
-	nodes   map[string][]string
-	partial bool
-	fail    map[string]bool
-	fetched []string
+	nodes            map[string][]string
+	partial          bool
+	partialResources map[string]bool
+	fail             map[string]bool
+	fetched          []string
 }
 
 func (o *fullSyncOps) List(_ context.Context, _ *Client, resource string) ([]string, error, error) {
-	if o.partial {
+	if o.partial || o.partialResources[resource] {
 		return o.nodes[resource], errors.New("partial listing"), nil
 	}
 	return o.nodes[resource], nil, nil
@@ -143,6 +144,51 @@ func TestFullSyncCheckpointRetainsUnseenDeletionBaseline(t *testing.T) {
 	require.NoError(t, err)
 	require.Len(t, ops.fetched, len(ops.nodes["first"]),
 		"a later independent full sync must refetch everything")
+}
+
+func TestStreamReconcilesDeletionsAcrossSelectedResources(t *testing.T) {
+	for _, order := range [][]string{{"old-folder", "current-folder"}, {"current-folder", "old-folder"}} {
+		t.Run(order[0], func(t *testing.T) {
+			ops := &fullSyncOps{nodes: map[string][]string{"current-folder": {"moved"}}}
+			cfg := &types.DataSourceConfig{ResourceIDs: order}
+			old := ops.EncodeCursor(map[string]map[string]string{
+				"old-folder":     {"moved": "100", "removed": "100"},
+				"current-folder": {"moved": "100", "removed": "100"},
+			}, time.Now())
+			h := &fullSyncHandler{}
+			next, err := FetchStreamEngine(context.Background(), nil, cfg, old, h, ops)
+			require.NoError(t, err)
+			require.Len(t, h.items, 1)
+			require.True(t, h.items[0].IsDeleted)
+			require.True(t, h.items[0].ReplacesSubtree)
+			require.True(t, h.items[0].RetryOnFailure)
+			require.Equal(t, "removed", h.items[0].ExternalID)
+			require.Empty(t, ops.fetched)
+			require.Equal(t, map[string]map[string]string{
+				"old-folder": {}, "current-folder": {"moved": "100"},
+			}, ops.DecodeCursorTimes(next.ConnectorCursor))
+		})
+	}
+}
+
+func TestStreamDefersDeletionsUntilAllSelectedResourcesAreListed(t *testing.T) {
+	ops := &fullSyncOps{partialResources: map[string]bool{"second": true}}
+	cfg := &types.DataSourceConfig{ResourceIDs: []string{"first", "second"}}
+	old := ops.EncodeCursor(map[string]map[string]string{"first": {"missing": "100"}}, time.Now())
+	h := &fullSyncHandler{}
+	next, err := FetchStreamEngine(context.Background(), nil, cfg, old, h, ops)
+	require.NoError(t, err)
+	require.Empty(t, h.items)
+	require.Contains(t, ops.DecodeCursorTimes(next.ConnectorCursor)["first"], "missing")
+
+	ops.partialResources = nil
+	h = &fullSyncHandler{}
+	resumed, err := FetchStreamEngine(context.Background(), nil, cfg, next, h, ops)
+	require.NoError(t, err)
+	require.Len(t, h.items, 1)
+	require.True(t, h.items[0].IsDeleted)
+	require.Equal(t, "missing", h.items[0].ExternalID)
+	require.Empty(t, ops.DecodeCursorTimes(resumed.ConnectorCursor)["first"])
 }
 
 // A round where every node is already at its recorded edit time is the normal

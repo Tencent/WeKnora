@@ -27,9 +27,9 @@ func (s sqliteSearchService) SearchPages(
 }
 
 func (s sqliteSearchService) SearchPagesLiteral(
-	ctx context.Context, kbID, query string, limit int,
+	ctx context.Context, kbID, query string, limit int, pageTypes ...string,
 ) ([]*types.WikiPage, error) {
-	return s.repo.SearchLiteral(ctx, kbID, query, limit)
+	return s.repo.SearchLiteral(ctx, kbID, query, limit, pageTypes...)
 }
 
 func newPublishedPage(id, kbID, slug, title, content string) *types.WikiPage {

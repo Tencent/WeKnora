@@ -13,6 +13,9 @@ import (
 // require a user and organization permission resolved for the original caller.
 func kbReadPermissions(ctx context.Context, shares access.KBShareLookup) *access.KBPermissions {
 	if types.CallerFromContext(ctx).UserID == "" {
+		if policy, ok := shares.(access.KBMemberPolicyLookup); ok {
+			ctx = access.WithKBMemberPolicyLookup(ctx, policy)
+		}
 		shares = nil
 	}
 	return access.NewKBPermissions(ctx, shares)
@@ -50,8 +53,14 @@ func kbWritableIDs(
 			continue
 		}
 		seen[target.KnowledgeBaseID] = true
+		memberRole, scoped, err := access.CheckMemberKB(ctx, shares, target.KnowledgeBaseID, caller)
+		if err != nil {
+			continue
+		}
 		writable := caller.TenantID != 0 && target.TenantID == caller.TenantID
-		if !writable {
+		if scoped {
+			writable = memberRole.HasPermission(types.OrgRoleEditor)
+		} else if !writable {
 			writable, _ = permissions.Check(target.KnowledgeBaseID, types.OrgRoleEditor)
 		}
 		if writable {

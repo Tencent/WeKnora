@@ -7,6 +7,7 @@ import (
 	"net/http"
 	"time"
 
+	"github.com/Tencent/WeKnora/internal/application/access"
 	"github.com/Tencent/WeKnora/internal/errors"
 	"github.com/Tencent/WeKnora/internal/event"
 	"github.com/Tencent/WeKnora/internal/logger"
@@ -113,6 +114,7 @@ func (h *Handler) ContinueStream(c *gin.Context) {
 		})
 		return
 	}
+	watchClientTurn := isLeasedClientTurn(message)
 
 	// Get initial events from stream (offset 0)
 	events, currentOffset, err := h.streamManager.GetEvents(ctx, sessionID, messageID, 0)
@@ -122,12 +124,17 @@ func (h *Handler) ContinueStream(c *gin.Context) {
 		return
 	}
 
-	if len(events) == 0 {
+	if len(events) == 0 && !watchClientTurn {
 		logger.Warnf(ctx, "No events found in stream, session ID: %s, message ID: %s", sessionID, messageID)
 		c.JSON(http.StatusNotFound, gin.H{
 			"success": false,
 			"error":   "No stream events found",
 		})
+		return
+	}
+	references := types.AgentHistoryReferences(message)
+	if h.unreadableStreamReferences(ctx, references, events) {
+		c.JSON(http.StatusNotFound, gin.H{"success": false, "error": "This response contains sources that are no longer accessible."})
 		return
 	}
 
@@ -181,6 +188,9 @@ func (h *Handler) ContinueStream(c *gin.Context) {
 		sendCompletionEvent(c, message.RequestID)
 		return
 	}
+	if watchClientTurn && h.finishRecoveredClientStream(ctx, c, message) {
+		return
+	}
 
 	// Continue polling for new events
 	logger.Debug(ctx, "Starting event update monitoring")
@@ -196,6 +206,13 @@ func (h *Handler) ContinueStream(c *gin.Context) {
 			return
 
 		case <-heartbeat.C:
+			if watchClientTurn {
+				latest, err := h.messageService.GetMessage(ctx, sessionID, messageID)
+				if err == nil && latest != nil && h.finishRecoveredClientStream(ctx, c, latest) {
+					flushHeldStreamContent(ctx, c, message.RequestID, resourceRewriter)
+					return
+				}
+			}
 			c.SSEvent("message", gin.H{"response_type": "heartbeat"})
 			c.Writer.Flush()
 		case <-ticker.C:
@@ -204,6 +221,9 @@ func (h *Handler) ContinueStream(c *gin.Context) {
 			if err != nil {
 				logger.Errorf(ctx, "Failed to get new events: %v", err)
 				flushHeldStreamContent(ctx, c, message.RequestID, resourceRewriter)
+				return
+			}
+			if len(newEvents) > 0 && h.unreadableStreamReferences(ctx, references, newEvents) {
 				return
 			}
 
@@ -232,6 +252,30 @@ func (h *Handler) ContinueStream(c *gin.Context) {
 			}
 		}
 	}
+}
+
+func (h *Handler) unreadableStreamReferences(ctx context.Context, saved types.References, events []interfaces.StreamEvent) bool {
+	var allowed func(*types.SearchResult) bool
+	if service, ok := h.messageService.(interface {
+		MemberHistoryReferenceCheck(context.Context) func(*types.SearchResult) bool
+	}); ok {
+		allowed = service.MemberHistoryReferenceCheck(ctx)
+	} else {
+		allowed = access.MemberReferenceCheck(ctx, h.kbShareService, nil)
+	}
+	if access.HasRestrictedMemberReferences(saved, allowed) {
+		return true
+	}
+	if allowed == nil {
+		return false
+	}
+	for _, evt := range events {
+		if evt.Type == types.ResponseTypeReferences &&
+			access.HasRestrictedMemberReferences(buildStreamResponse(evt, "").KnowledgeReferences, allowed) {
+			return true
+		}
+	}
+	return false
 }
 
 // StopSession godoc

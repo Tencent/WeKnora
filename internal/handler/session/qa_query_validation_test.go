@@ -20,10 +20,14 @@ import (
 type queryValidationSessionStub struct {
 	interfaces.SessionService
 	lookupCalls int
+	owned       *types.Session
 }
 
 func (s *queryValidationSessionStub) GetOwnedSession(context.Context, string) (*types.Session, error) {
 	s.lookupCalls++
+	if s.owned != nil {
+		return s.owned, nil
+	}
 	return nil, errors.New("stop at session lookup")
 }
 
@@ -102,12 +106,9 @@ func TestQAQueryValidationAcceptsUploadWithoutText(t *testing.T) {
 			body:               CreateKnowledgeQARequest{Images: []ImageAttachment{{URL: "http://127.0.0.1/a.png"}}},
 			rejectBeforeLookup: true,
 		},
-		// Pre-uploaded documents may still fail or time out after the stream
-		// starts, leaving the turn with no content to answer from.
 		{
-			name:               "attachment id only",
-			body:               CreateKnowledgeQARequest{AttachmentIDs: []string{"doc-1"}},
-			rejectBeforeLookup: true,
+			name: "attachment id only checks session ownership",
+			body: CreateKnowledgeQARequest{AttachmentIDs: []string{"doc-1"}},
 		},
 	}
 	for _, endpoint := range []string{"knowledge-chat", "agent-chat"} {
@@ -139,6 +140,44 @@ func TestQAQueryValidationAcceptsUploadWithoutText(t *testing.T) {
 			}
 		})
 	}
+}
+
+type uploadOnlyDocuments struct {
+	interfaces.TemporaryDocumentService
+	documents map[string]*types.TemporaryDocument
+}
+
+func (s uploadOnlyDocuments) Get(_ context.Context, _ uint64, _, id string) (*types.TemporaryDocument, error) {
+	return s.documents[id], nil
+}
+
+func TestPreUploadedAttachmentOnlyRequiresReadyDocument(t *testing.T) {
+	h := &Handler{
+		sessionService: &queryValidationSessionStub{owned: &types.Session{ID: "session-1", TenantID: 1}},
+		temporaryDocuments: uploadOnlyDocuments{documents: map[string]*types.TemporaryDocument{
+			"ready":   {ID: "ready", Status: types.TemporaryDocumentStatusReady},
+			"working": {ID: "working", Status: types.TemporaryDocumentStatusProcessing},
+		}},
+	}
+	parse := func(ids ...string) (*qaRequestContext, error) {
+		body, err := json.Marshal(CreateKnowledgeQARequest{AttachmentIDs: ids})
+		require.NoError(t, err)
+		c, _ := gin.CreateTestContext(httptest.NewRecorder())
+		c.Params = gin.Params{{Key: "session_id", Value: "session-1"}}
+		c.Request = httptest.NewRequest(http.MethodPost, "/agent-chat/session-1", bytes.NewReader(body))
+		c.Request.Header.Set("Content-Type", "application/json")
+		req, _, err := h.parseQARequest(c, "test")
+		return req, err
+	}
+	for _, ids := range [][]string{{" "}, {"missing"}, {"working"}, {"ready", "working"}} {
+		_, err := parse(ids...)
+		require.Error(t, err, "attachment IDs %q", ids)
+	}
+	req, err := parse("ready")
+	require.NoError(t, err)
+	require.NotEmpty(t, req.query)
+	require.Empty(t, req.userInput)
+	require.Equal(t, []string{"ready"}, req.attachmentIDs)
 }
 
 func TestPersistTurnMessagesStoresWhatTheUserTyped(t *testing.T) {

@@ -166,4 +166,23 @@ func TestRegisterToolsOffersWikiWritesOnlyForWritableKBs(t *testing.T) {
 	for _, name := range writeTools {
 		require.Contains(t, names, name)
 	}
+
+	kb.MemberSharingEnabled = true
+	kb.CreatorID = "owner"
+	for _, userID := range []string{"editor", "owner"} {
+		t.Run(userID, func(t *testing.T) {
+			ctx := types.WithCaller(t.Context(), types.Caller{TenantID: 7, UserID: userID})
+			registry := tools.NewToolRegistry()
+			require.NoError(t, newToolSurfaceService(kb).registerTools(ctx, registry, writable, nil, nil, "s", nil))
+			names := registry.ListTools()
+			require.Contains(t, names, tools.ToolWikiWritePage)
+			if userID == "owner" {
+				require.Contains(t, names, tools.ToolWikiRenamePage)
+				require.Contains(t, names, tools.ToolWikiDeletePage)
+			} else {
+				require.NotContains(t, names, tools.ToolWikiRenamePage)
+				require.NotContains(t, names, tools.ToolWikiDeletePage)
+			}
+		})
+	}
 }

@@ -60,6 +60,25 @@ func moveTask(t *testing.T, ids []string, mode string) *asynq.Task {
 	return asynq.NewTask(types.TypeKnowledgeMove, raw)
 }
 
+func TestLiteMoveProgressKeepsWorkerResult(t *testing.T) {
+	svc := &knowledgeService{}
+	ctx := context.Background()
+	worker := &types.KnowledgeMoveProgress{TaskID: "move-test", Status: types.KBCloneStatusCompleted, Progress: 100}
+	require.NoError(t, svc.saveKnowledgeMoveProgress(ctx, worker))
+	worker.Status = types.KBCloneStatusFailed
+	require.NoError(t, svc.SaveKnowledgeMoveProgress(ctx, &types.KnowledgeMoveProgress{
+		TaskID: "move-test", Status: types.KBCloneStatusPending,
+	}))
+	result, err := svc.GetKnowledgeMoveProgress(ctx, "move-test")
+	require.NoError(t, err)
+	require.Equal(t, types.KBCloneStatusCompleted, result.Status)
+	require.Equal(t, 100, result.Progress)
+	result.Progress = 0
+	again, err := svc.GetKnowledgeMoveProgress(ctx, "move-test")
+	require.NoError(t, err)
+	require.Equal(t, 100, again.Progress)
+}
+
 func TestMoveBatchPreflightHasNoPartialMutations(t *testing.T) {
 	for _, ids := range [][]string{{"doc", "missing"}, {"doc", "other-doc"}, {"doc", ""}} {
 		t.Run(ids[1], func(t *testing.T) {
@@ -179,11 +198,13 @@ func TestMovePartialFailureResumesAndSkipsCompletedDocuments(t *testing.T) {
 }
 
 type transferQueue struct {
-	fail bool
-	ids  []string
+	fail  bool
+	ids   []string
+	tasks []*asynq.Task
 }
 
-func (q *transferQueue) Enqueue(_ *asynq.Task, options ...asynq.Option) (*asynq.TaskInfo, error) {
+func (q *transferQueue) Enqueue(task *asynq.Task, options ...asynq.Option) (*asynq.TaskInfo, error) {
+	q.tasks = append(q.tasks, task)
 	for _, option := range options {
 		if option.Type() == asynq.TaskIDOpt {
 			q.ids = append(q.ids, option.Value().(string))
@@ -193,6 +214,38 @@ func (q *transferQueue) Enqueue(_ *asynq.Task, options ...asynq.Option) (*asynq.
 		return nil, errors.New("queue unavailable")
 	}
 	return &asynq.TaskInfo{ID: "processing-task"}, nil
+}
+
+func TestMoveReparseQueuesTheAvailableLinkSource(t *testing.T) {
+	const source = "https://example.test/reference"
+	for _, test := range []struct {
+		name, kind, path string
+		url, fileURL     string
+	}{
+		{name: "web page", kind: "url", url: source},
+		{name: "legacy file URL", kind: "file_url", fileURL: source},
+		{name: "captured original", kind: "file_url", path: "local://7/original.txt"},
+	} {
+		t.Run(test.name, func(t *testing.T) {
+			f := transferFixture(t, access.KBTransferMove)
+			row, err := f.repo.GetKnowledgeByID(f.ctx, 7, "doc")
+			require.NoError(t, err)
+			row.Type, row.Source, row.FilePath = test.kind, source, test.path
+			require.NoError(t, f.repo.UpdateKnowledge(f.ctx, row))
+			queue := &transferQueue{}
+			f.svc.task = queue
+			require.NoError(t, f.svc.ProcessKnowledgeMove(context.Background(), moveTask(t, []string{"doc"}, "reparse")))
+			require.Len(t, queue.tasks, 1)
+			require.Equal(t, types.TypeDocumentProcess, queue.tasks[0].Type())
+			var payload types.DocumentProcessPayload
+			require.NoError(t, json.Unmarshal(queue.tasks[0].Payload(), &payload))
+			require.Equal(t, "doc", payload.KnowledgeID)
+			require.Equal(t, "other", payload.KnowledgeBaseID)
+			require.Equal(t, test.url, payload.URL)
+			require.Equal(t, test.fileURL, payload.FileURL)
+			require.Equal(t, test.path, payload.FilePath)
+		})
+	}
 }
 
 func TestMoveReparseRetryOnlyReenqueuesAndAccountsOnce(t *testing.T) {

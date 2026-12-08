@@ -43,6 +43,29 @@ func (r *tenantRepository) GetTenantByID(ctx context.Context, id uint64) (*types
 	return &tenant, nil
 }
 
+func (r *tenantRepository) GetStorageUsage(ctx context.Context, id uint64) (*types.TenantStorageUsage, error) {
+	db := r.db.WithContext(ctx)
+	entries := db.Model(&types.Knowledge{}).
+		Where("tenant_id = ? AND storage_size > 0", id).
+		Select("SUM(CASE WHEN type = ? THEN 0 ELSE storage_size END) AS knowledge_base_bytes, "+
+			"SUM(CASE WHEN type = ? THEN storage_size ELSE 0 END) AS note_bytes",
+			types.KnowledgeTypeManual, types.KnowledgeTypeManual)
+	var usage types.TenantStorageUsage
+	err := db.Model(&types.Tenant{}).Where("tenants.id = ?", id).
+		Joins("CROSS JOIN (?) AS entries", entries).
+		Select("tenants.storage_used, tenants.storage_quota, " +
+			"COALESCE(entries.knowledge_base_bytes, 0) AS knowledge_base_bytes, " +
+			"COALESCE(entries.note_bytes, 0) AS note_bytes").
+		Take(&usage).Error
+	if errors.Is(err, gorm.ErrRecordNotFound) {
+		return nil, ErrTenantNotFound
+	}
+	if err != nil {
+		return nil, err
+	}
+	return &usage, nil
+}
+
 // GetTenantsByIDs batches GetTenantByID with a single IN-list query.
 // Returns a map keyed by tenant ID; missing rows are simply absent from
 // the map (no error). An empty input slice short-circuits to an empty map
