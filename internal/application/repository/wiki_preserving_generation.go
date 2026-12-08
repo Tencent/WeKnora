@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"sort"
+	"strings"
 	"sync"
 	"time"
 
@@ -16,6 +17,7 @@ import (
 
 type wikiPreservingGeneration struct {
 	mu       sync.Mutex
+	selected bool // ordinary document selection, rather than full-inventory recovery
 	readable map[string]bool
 	stale    map[string]string // slug -> exact previous row snapshot; never model input
 }
@@ -205,6 +207,12 @@ func replacePreservedWikiPage(ctx context.Context, tx *gorm.DB, page *types.Wiki
 		return false, err
 	}
 	page.ID, page.Version, page.CreatedAt = previous.ID, previous.Version, previous.CreatedAt
+	// Classification belongs to the existing page, including intentional root
+	// placement. A fresh model candidate must not reclassify a retained page.
+	page.FolderID, page.CategoryPath, page.Depth = previous.FolderID, previous.CategoryPath, previous.Depth
+	page.SortOrder, page.ParentSlug = previous.SortOrder, previous.ParentSlug
+	parts := append([]string{page.PageType}, page.CategoryPath...)
+	page.WikiPath = strings.Join(append(parts, page.Title), "/")
 	if err := updateWikiPageRow(tx, page); err != nil {
 		return false, err
 	}

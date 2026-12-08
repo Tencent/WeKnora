@@ -54,12 +54,28 @@ func BeginWikiDocumentGeneration(
 	repo interfaces.WikiPageRepository,
 	kb string,
 ) (context.Context, *WikiDocumentSelection, error) {
+	return beginWikiDocumentGeneration(ctx, repo, kb, false)
+}
+
+// BeginWikiDocumentRefreshGeneration retains published browser pages while
+// unverified rows are excluded from all generation reads. Replacement uses the
+// existing snapshot-checked revision transaction; no old text is re-certified.
+func BeginWikiDocumentRefreshGeneration(
+	ctx context.Context, repo interfaces.WikiPageRepository, kb string,
+) (context.Context, *WikiDocumentSelection, error) {
+	return beginWikiDocumentGeneration(ctx, repo, kb, true)
+}
+
+func beginWikiDocumentGeneration(
+	ctx context.Context, repo interfaces.WikiPageRepository, kb string, retain bool,
+) (context.Context, *WikiDocumentSelection, error) {
 	r, ok := repo.(*wikiPageRepository)
 	if !ok {
 		return ctx, nil, ErrWikiMCPUnverified
 	}
 	selection := &WikiDocumentSelection{Eligible: map[string]bool{}, Skipped: map[string]string{}}
 	var proof *wikiGenerationProof
+	state := &wikiPreservingGeneration{readable: map[string]bool{}, stale: map[string]string{}, selected: true}
 	err := r.db.WithContext(types.WithLegacyKBAdminMetadata(ctx, kb)).Transaction(func(tx *gorm.DB) error {
 		var anchor types.KnowledgeBase
 		if err := tx.Clauses(clause.Locking{Strength: "UPDATE"}).Where("id=?", kb).First(&anchor).
@@ -109,6 +125,7 @@ func BeginWikiDocumentGeneration(
 		for _, page := range pages {
 			err := verifyWikiProof(tx, page, proof, false, nil)
 			if err == nil {
+				state.readable[page.ID] = true
 				continue
 			}
 			if !errors.Is(err, ErrWikiMCPUnverified) {
@@ -116,12 +133,16 @@ func BeginWikiDocumentGeneration(
 			}
 			// Preserve old content and proof. Changing the slug permits a clean
 			// replacement without ever presenting unverified old text to a model.
-			if err := tx.Model(&types.WikiPage{}).Where("id=? AND tenant_id=? AND knowledge_base_id=?",
+			if retain {
+				state.stale[page.Slug] = wikiDigest(page)
+			} else if err := tx.Model(&types.WikiPage{}).Where("id=? AND tenant_id=? AND knowledge_base_id=?",
 				page.ID, anchor.TenantID, kb).Updates(map[string]any{"slug": "isolated/" + uuid.
 				NewString() + "/" + page.ID, "deleted_at": now, "updated_at": now}).Error; err != nil {
 				return err
 			}
-			selection.IsolatedPages++
+			if !retain {
+				selection.IsolatedPages++
+			}
 			for _, ref := range page.SourceRefs {
 				id := types.WikiSourceKnowledgeID(ref)
 				if !selection.Eligible[id] {
@@ -193,33 +214,37 @@ func BeginWikiDocumentGeneration(
 		return ctx, selection, ErrWikiNoEligibleDocuments
 	}
 	ctx = context.WithValue(ctx, wikiGenerationProofKey{}, proof)
-	ctx = types.WithWikiVerifiedReadGuard(
-		ctx,
-		kb,
-		func(db *gorm.DB, knowledge, target string, page *types.WikiPage) error {
-			db = db.Session(&gorm.Session{NewDB: true})
-			if target != kb || (knowledge != "" && !selection.Eligible[knowledge]) {
-				return ErrWikiMCPUnverified
+	guard := func(db *gorm.DB, knowledge, target string, page *types.WikiPage) error {
+		db = db.Session(&gorm.Session{NewDB: true})
+		if target != kb || (knowledge != "" && !selection.Eligible[knowledge]) {
+			return ErrWikiMCPUnverified
+		}
+		ids := selection.Eligible
+		if knowledge != "" {
+			ids = map[string]bool{knowledge: true}
+		}
+		fresh, err := wikiDependenciesSelected(db, kb, nil, ids, proof)
+		if err != nil {
+			return err
+		}
+		for id := range ids {
+			if fresh.Sources[id] != proof.Sources[id] || fresh.Epochs[id] != proof.Epochs[id] {
+				return ErrWikiMCPInputsChanged
 			}
-			ids := selection.Eligible
-			if knowledge != "" {
-				ids = map[string]bool{knowledge: true}
-			}
-			fresh, err := wikiDependenciesSelected(db, kb, nil, ids, proof)
-			if err != nil {
+		}
+		if page != nil {
+			if err := verifyWikiProof(db, page, fresh, false, nil); err != nil {
 				return err
 			}
-			for id := range ids {
-				if fresh.Sources[id] != proof.Sources[id] || fresh.Epochs[id] != proof.Epochs[id] {
-					return ErrWikiMCPInputsChanged
-				}
-			}
-			if page != nil {
-				return verifyWikiProof(db, page, fresh, false, nil)
-			}
-			return nil
-		},
-	)
+		}
+		return traceWikiRead(db, knowledge, page, proof)
+	}
+	if retain {
+		proof.Replacement = state
+		ctx = types.WithWikiGenerationPageReadGuard(ctx, kb, state.pages, guard)
+	} else {
+		ctx = types.WithWikiVerifiedReadGuard(ctx, kb, guard)
+	}
 	return ctx, selection, nil
 }
 

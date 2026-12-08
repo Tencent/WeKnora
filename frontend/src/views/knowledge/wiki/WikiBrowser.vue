@@ -176,6 +176,11 @@
       <!-- Left Panel: Page List -->
       <aside class="wiki-sidebar">
         <div class="wiki-sidebar-header">
+          <t-alert v-if="statsLoadError" theme="warning" :message="$t('loadState.genericTitle')">
+            <template #operation>
+              <t-button size="small" variant="text" @click="loadStats">{{ $t('loadState.retry') }}</t-button>
+            </template>
+          </t-alert>
           <t-button v-if="props.canEdit" size="small" variant="outline" @click="taskConsoleVisible = true">
             {{ $t('documentProgress.title') }}
           </t-button>
@@ -268,7 +273,7 @@
                   <div v-for="tab in visibleTabs" :key="tab.type"
                     :class="['wiki-tab', { active: activeTab === tab.type }]" @click="setActiveTab(tab.type)">
                     <span class="wiki-tab-label">{{ tab.label }}</span>
-                    <span class="wiki-tab-count">{{ tab.total }}</span>
+                    <span class="wiki-tab-count">{{ statsLoadError || !stats ? '?' : tab.total }}</span>
                   </div>
                 </div>
                 <div class="wiki-tab-bar-actions">
@@ -335,6 +340,11 @@
                       </t-button>
                     </div>
                   </div>
+                  <t-alert v-if="directoryCountsFailed" theme="warning" :message="$t('loadState.genericTitle')">
+                    <template #operation>
+                      <t-button size="small" variant="text" @click="refreshLoadedDirectoryCounts">{{ $t('loadState.retry') }}</t-button>
+                    </template>
+                  </t-alert>
                   <template v-for="item in activeTreeRows" :key="item.rowKey">
                     <div v-if="item.kind === 'directory'"
                       :class="['wiki-directory-item', { 'wiki-directory-item--drop': dropTargetKey === item.pathKey }]"
@@ -353,8 +363,10 @@
                       <template v-else>
                         <span class="wiki-directory-title">{{ item.label }}</span>
                         <div class="wiki-tree-trailing">
-                          <span class="wiki-directory-count">{{ item.count }}</span>
-                          <WikiFolderActions v-if="item.folderId" :name="item.label" :page-count="item.count"
+                          <t-icon :name="item.origin === 'ai' ? 'robot' : item.origin === 'manual' ? 'user' : 'help-circle'"
+                            :title="folderOriginLabel(item.origin)" :aria-label="folderOriginLabel(item.origin)" size="12px" />
+                          <span class="wiki-directory-count">{{ directoryCountFailed(item.path) ? '?' : item.count }}</span>
+                          <WikiFolderActions v-if="item.folderId" :name="item.label" :page-count="directoryCountFailed(item.path) ? -1 : item.count"
                             :has-children="item.hasChildren"
                             @create="(name: string) => createFolder(item.folderId, item.path, name)"
                             @rename="() => startRenameFolder(item.folderId, item.label)"
@@ -841,6 +853,7 @@
 
 <script setup lang="ts">
 import { ref, computed, reactive, onMounted, onUnmounted, watch, nextTick } from 'vue'
+import { mergeWikiFolderLevel, wikiFolderCount } from './wikiFolderRefresh'
 import { useRouter, useRoute } from 'vue-router'
 import { useMenuStore } from '@/stores/menu'
 import { useSettingsStore } from '@/stores/settings'
@@ -944,7 +957,7 @@ interface PageTypeBucket {
   total: number      // KB-wide count reported by the backend for this type
   loading: boolean
   initialized: boolean // true once the first page has been fetched
-  categoryPaths: Array<{ path: string[]; count: number }>
+  categoryPaths: Array<{ path: string[]; count: number; origin?: string }>
   // folderIdByPath maps a materialized folder path ("AI/LLM") to its stable
   // wiki_folders id, populated as folder levels load. Drag-and-drop and the
   // directory rows resolve a folder's id through this map.
@@ -973,12 +986,14 @@ interface DirectoryCategoryState {
   totalPages: number
   loading: boolean
   initialized: boolean
+  error?: boolean
 }
 type WikiTreeRow =
-  | { kind: 'directory'; rowKey: string; pathKey: string; folderId: string; path: string[]; label: string; depth: number; count: number; hasChildren: boolean; collapsed: boolean }
+  | { kind: 'directory'; rowKey: string; pathKey: string; folderId: string; path: string[]; label: string; depth: number; count: number; hasChildren: boolean; collapsed: boolean; origin?: string }
   | { kind: 'load-more'; rowKey: string; type: string; path: string[]; depth: number; loading: boolean }
   | { kind: 'page'; rowKey: string; page: WikiPage; depth: number }
 interface WikiTreeDirectory {
+  origin?: string
   label: string
   path: string[]
   dirs: Map<string, WikiTreeDirectory>
@@ -986,6 +1001,12 @@ interface WikiTreeDirectory {
   count: number
 }
 const pagesByType = ref<Record<string, PageTypeBucket>>({})
+const directoryCountsFailed = computed(() => Object.values(pagesByType.value[activeTab.value]?.categoryPages || {})
+  .some(state => state.error))
+function directoryCountFailed(path: string[]): boolean {
+  return !!pagesByType.value[activeTab.value]?.categoryPages[
+    directoryPathKey(activeTab.value, path.slice(0, -1))]?.error
+}
 const collapsedDirectories = ref<Set<string>>(new Set())
 const touchedDirectories = ref<Set<string>>(new Set())
 // Index view state. The reader renders an incrementally-built markdown
@@ -1037,6 +1058,7 @@ const showGlobalIssuesDrawer = ref(false)
 const globalIssues = ref<WikiPageIssue[]>([])
 const currentFixSessionId = ref('')
 const stats = ref<WikiStats | null>(null)
+const statsLoadError = ref(false)
 const graphData = ref<WikiGraphData | null>(null)
 const searchQuery = ref('')
 const graphSearchValue = ref('')
@@ -1761,6 +1783,12 @@ function directoryPathKey(type: string, parts: string[]): string {
   return `${type}:${parts.join('/')}`
 }
 
+function folderOriginLabel(origin?: string): string {
+  if (origin === 'manual') return t('knowledgeEditor.wikiBrowser.folderOriginManual')
+  if (origin === 'ai') return t('knowledgeEditor.wikiBrowser.folderOriginAI')
+  return t('knowledgeEditor.wikiBrowser.folderOriginUnknown')
+}
+
 function toggleDirectory(pathKey: string) {
   const next = new Set(collapsedDirectories.value)
   if (next.has(pathKey)) {
@@ -1857,6 +1885,7 @@ const activeTreeRows = computed<WikiTreeRow[]>(() => {
       cursor = ensureDirectory(cursor, part)
       if (i === categoryPath.length - 1) {
         cursor.count = category.count
+        cursor.origin = category.origin
       }
     }
   }
@@ -1886,6 +1915,7 @@ const activeTreeRows = computed<WikiTreeRow[]>(() => {
       label: dir.label,
       depth,
       count: dir.count,
+      origin: dir.origin,
       hasChildren: dir.dirs.size > 0,
       collapsed,
     })
@@ -2212,8 +2242,9 @@ function ensureBucket(type: string): PageTypeBucket {
 // bucket.folderIdByPath; the root level uses id "". Each level's children are
 // returned in one shot (the tree is navigation-sized), so there is no
 // per-level "load more folders" pagination anymore.
-async function loadCategoriesForType(type: string, opts: { reset?: boolean; parentPath?: string[] } = {}) {
+async function loadCategoriesForType(type: string, opts: { reset?: boolean; refresh?: boolean; parentPath?: string[] } = {}) {
   const bucket = ensureBucket(type)
+  const kbId = props.knowledgeBaseId
   const parentPath = opts.parentPath || []
   const parentKey = directoryPathKey(type, parentPath)
   const isRoot = parentPath.length === 0
@@ -2225,7 +2256,7 @@ async function loadCategoriesForType(type: string, opts: { reset?: boolean; pare
 
   let state = bucket.categoryPages[parentKey]
   if (state?.loading) return
-  if (!opts.reset && state && state.initialized) return // a level is loaded in a single request
+  if (!opts.reset && !opts.refresh && state && state.initialized) return
   if (!state) {
     state = { nextPage: 1, totalPages: 1, loading: false, initialized: false }
   }
@@ -2236,25 +2267,30 @@ async function loadCategoriesForType(type: string, opts: { reset?: boolean; pare
   setState({ ...state, loading: true })
   if (isRoot) bucket.categoriesLoading = true
   try {
-    const res = await listWikiFolders(props.knowledgeBaseId, parentId || '', tabPageTypes(type))
+    const res = await listWikiFolders(kbId, parentId || '', tabPageTypes(type))
+    if (wikiBrowserDisposed || props.knowledgeBaseId !== kbId || pagesByType.value[type] !== bucket) return
     const body: any = (res as any).data || res
-    const folders: WikiFolderNode[] = Array.isArray(body?.folders) ? body.folders : []
+    if (!Array.isArray(body?.folders)) throw new Error('Invalid Wiki folders response')
+    const folders: WikiFolderNode[] = body.folders
     const incoming = folders
       .map(folder => ({
         path: String(folder.path || '').split('/').map(part => part.trim()).filter(Boolean),
-        count: Number(folder.page_count) || 0,
+        count: wikiFolderCount(folder.page_count),
         id: String(folder.id || ''),
+        origin: folder.origin === 'manual' || folder.origin === 'ai' ? folder.origin : 'unknown',
       }))
       .filter(entry => entry.path.length > 0)
       // Summary is a single page_type; empty folders belong in the merged
       // knowledge view only (backend filters too — belt-and-suspenders).
       .filter(entry => type !== 'summary' || entry.count > 0)
 
-    const existing = new Map((opts.reset ? [] : bucket.categoryPaths)
+    const previousPaths = opts.reset ? [] : opts.refresh
+      ? mergeWikiFolderLevel(bucket.categoryPaths, incoming, parentPath) : bucket.categoryPaths
+    const existing = new Map(previousPaths
       .map(entry => [directoryPathKey(type, entry.path), entry]))
     const folderIds = opts.reset ? {} : { ...bucket.folderIdByPath }
     for (const entry of incoming) {
-      existing.set(directoryPathKey(type, entry.path), { path: entry.path, count: entry.count })
+      existing.set(directoryPathKey(type, entry.path), { path: entry.path, count: entry.count, origin: entry.origin })
       folderIds[entry.path.join('/')] = entry.id
     }
     bucket.categoryPaths = Array.from(existing.values())
@@ -2266,8 +2302,9 @@ async function loadCategoriesForType(type: string, opts: { reset?: boolean; pare
       category_path: entry.path,
     } as WikiPage)))
   } catch (e) {
+    if (wikiBrowserDisposed || props.knowledgeBaseId !== kbId || pagesByType.value[type] !== bucket) return
     console.error(`Failed to load wiki folders of type ${type}:`, e)
-    setState({ ...state, loading: false })
+    setState({ ...state, loading: false, error: true })
   } finally {
     if (isRoot) bucket.categoriesLoading = false
   }
@@ -2921,6 +2958,30 @@ async function loadPages() {
 }
 
 let statsTimer: ReturnType<typeof setInterval> | null = null
+let statsLoading = false
+let wikiBrowserDisposed = false
+let directoryCountsRefreshing = false
+
+// Refresh only directory metadata. Keep page buckets, selection, expansion,
+// pagination and the reader DOM intact while generation is still running.
+async function refreshLoadedDirectoryCounts() {
+  if (directoryCountsRefreshing || wikiBrowserDisposed) return
+  directoryCountsRefreshing = true
+  try {
+  for (const type of CONTENT_TABS) {
+    const bucket = ensureBucket(type)
+    if (!bucket.categoriesInitialized && !Object.values(bucket.categoryPages).some(state => state.error)) continue
+    const loadedPaths = bucket.categoryPaths.map(entry => entry.path)
+      .filter(path => bucket.categoryPages[directoryPathKey(type, path)]?.initialized)
+      .sort((left, right) => left.length - right.length)
+    await loadCategoriesForType(type, { refresh: true })
+    for (const parentPath of loadedPaths) {
+      if (wikiBrowserDisposed) return
+      await loadCategoriesForType(type, { refresh: true, parentPath })
+    }
+  }
+  } finally { directoryCountsRefreshing = false }
+}
 
 const strictReviewResuming = ref(false)
 
@@ -2939,9 +3000,19 @@ async function resumeStrictTableReview() {
 }
 
 async function loadStats() {
+  if (statsLoading || wikiBrowserDisposed) return
+  statsLoading = true
+  const kbId = props.knowledgeBaseId
   try {
-    const res = await getWikiStats(props.knowledgeBaseId)
-    stats.value = (res as any).data || res as any
+    const res = await getWikiStats(kbId)
+    if (wikiBrowserDisposed || props.knowledgeBaseId !== kbId) return
+    const incoming = (res as any).data || res as any
+    if (!incoming?.pages_by_type || typeof incoming.pages_by_type !== 'object'
+      || Array.isArray(incoming.pages_by_type)) throw new Error('Invalid Wiki statistics')
+    wikiFolderCount(incoming.total_pages)
+    Object.values(incoming.pages_by_type).forEach(wikiFolderCount)
+    stats.value = incoming
+    statsLoadError.value = false
 
     // Notify parent so it can reflect wiki status (e.g. indexing badge in the breadcrumb)
     if (stats.value) {
@@ -2958,21 +3029,34 @@ async function loadStats() {
       if (!statsTimer) {
         statsTimer = setInterval(() => {
           loadStats()
+          refreshLoadedDirectoryCounts()
         }, 5000)
       }
+      await refreshLoadedDirectoryCounts()
     } else if (statsTimer) {
       // If completed, clear timer and reload pages once to get new content
       clearInterval(statsTimer)
       statsTimer = null
-      loadPages()
-      // Also refresh the currently opened page (right panel) so users see updated content
-      refreshSelectedPage()
+      const sidebarScrollTop = pageListRef.value?.scrollTop
+      await Promise.all(CONTENT_TABS.map(type => reloadDirectoryForType(type, { preserveDirectoryState: true })))
+      await nextTick()
+      if (pageListRef.value && sidebarScrollTop !== undefined) pageListRef.value.scrollTop = sidebarScrollTop
+      // Keep the active reader snapshot and its scroll position across queue completion.
       // If currently viewing the graph, reload it as well so new nodes/edges show up
       if (props.view === 'graph') {
         loadGraph()
       }
     }
-  } catch (e) { /* ignore */ }
+  } catch (e) {
+    if (wikiBrowserDisposed || props.knowledgeBaseId !== kbId) return
+    statsLoadError.value = true
+    const message = e && typeof e === 'object' && 'message' in e ? String(e.message) : String(e)
+    console.warn('Failed to refresh Wiki statistics:', message)
+    if (!statsTimer && !wikiBrowserDisposed) {
+      statsTimer = setInterval(() => { loadStats(); refreshLoadedDirectoryCounts() }, 5000)
+    }
+  }
+  finally { statsLoading = false }
 }
 
 // --- Manual page editing / version management ---------------------------
@@ -4966,6 +5050,7 @@ onMounted(() => {
 })
 
 onUnmounted(() => {
+  wikiBrowserDisposed = true
   pageReaderAlive = false
   pageReadGeneration++
   if (statsTimer) {

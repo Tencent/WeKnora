@@ -196,8 +196,10 @@ func wikiPageDigest(p *types.WikiPage) string {
 	)
 }
 
-// The conservative closure is the ENTIRE input KB, not citations selected by
-// an LLM. Existing epoch-backed versions fence generation against all writes,
+// The conservative generation fence covers the ENTIRE selected input KB, not
+// citations selected by an LLM. New output seals can record a traced input
+// closure while this original authority fence remains unchanged. Epoch-backed
+// versions fence generation against all writes,
 // including ABA and writes preserving timestamps. Persisted read stamps bind
 // actual model input fields, so finalizing -> completed alone is not content
 // replacement. Current authorization/source state is always checked separately.
@@ -206,7 +208,7 @@ func wikiDependencies(
 	kb string,
 	previous ...*wikiGenerationProof,
 ) (*wikiGenerationProof, error) {
-	if len(previous) == 1 && previous[0] != nil && previous[0].Replacement != nil {
+	if len(previous) == 1 && previous[0] != nil && previous[0].Replacement != nil && !previous[0].Replacement.selected {
 		return wikiPreservingDependencies(db, kb, previous...)
 	}
 	if len(previous) == 1 && previous[0] != nil && previous[0].SelectedSources != nil {
@@ -515,7 +517,15 @@ func sealWikiMCPMutation(db *gorm.DB, ctx context.Context, page *types.WikiPage)
 	if fresh.DependencySHA256 != p.DependencySHA256 || wikiDigest(fresh.Epochs) != wikiDigest(p.Epochs) {
 		return ErrWikiMCPInputsChanged
 	}
-	b, e := json.Marshal(p.Sources)
+	sources := tracedWikiSources(ctx, p)
+	for _, ref := range page.SourceRefs {
+		if sources[types.WikiSourceKnowledgeID(ref)] == "" {
+			// An uninstrumented producer retains its conservative closure.
+			sources = p.Sources
+			break
+		}
+	}
+	b, e := json.Marshal(sources)
 	if e != nil {
 		return e
 	}
@@ -524,7 +534,7 @@ func sealWikiMCPMutation(db *gorm.DB, ctx context.Context, page *types.WikiPage)
 		TenantID:         p.Tenant,
 		KnowledgeBaseID:  p.KB,
 		PageSHA256:       wikiPageDigest(page),
-		DependencySHA256: p.DependencySHA256,
+		DependencySHA256: wikiDigest(sources),
 		SourceVersions:   string(b),
 	}
 	epoch, e := readWikiMCPEpoch(db, p.KB)

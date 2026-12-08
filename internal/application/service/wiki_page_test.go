@@ -26,7 +26,7 @@ func TestPruneEmptyFolderChainsDeletesOnlyEmptyCandidateAncestors(t *testing.T) 
 	createFolder := func(id, parentID, name, path string, depth int) {
 		require.NoError(t, repo.CreateFolder(ctx, &types.WikiFolder{
 			ID: id, TenantID: 1, KnowledgeBaseID: "kb-prune", ParentID: parentID,
-			Name: name, Path: path, Depth: depth, CreatedAt: now, UpdatedAt: now,
+			Name: name, Path: path, Depth: depth, Origin: "ai", CreatedAt: now, UpdatedAt: now,
 		}))
 	}
 	createFolder("topic", "", "Topic", "Topic", 1)

@@ -105,6 +105,8 @@ CREATE TABLE IF NOT EXISTS wiki_folders (
     path              VARCHAR(1024) NOT NULL DEFAULT '',
     depth             INTEGER NOT NULL DEFAULT 0,
     sort_order        INTEGER NOT NULL DEFAULT 0,
+    origin            VARCHAR(16) NOT NULL DEFAULT 'unknown',
+    retain_empty      BOOLEAN NOT NULL DEFAULT TRUE,
     created_at        DATETIME DEFAULT CURRENT_TIMESTAMP,
     updated_at        DATETIME DEFAULT CURRENT_TIMESTAMP,
     deleted_at        DATETIME

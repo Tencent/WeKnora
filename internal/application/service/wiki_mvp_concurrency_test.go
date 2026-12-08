@@ -310,8 +310,8 @@ func TestMVPWikiFirstAddFreshRegenerationAndIdempotentContributionPostgres(t *te
 	require.NoError(t, err)
 	s := &wikiIngestService{wikiService: pages, chunkRepo: cr, knowledgeSvc: mvpLiveKnowledge{repo: kr}}
 	batch := &WikiBatchContext{
-		SlugTitleMany:   func(context.Context, []string) map[string]string { return map[string]string{} },
-		PlannedFolderID: map[string]string{},
+		SlugTitleMany:     func(context.Context, []string) map[string]string { return map[string]string{} },
+		PlannedFolderPath: map[string][]string{},
 	}
 	updates := []SlugUpdate{
 		{

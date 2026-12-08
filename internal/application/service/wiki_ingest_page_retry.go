@@ -41,7 +41,7 @@ func (s *wikiIngestService) wikiPageRetryContext(kbID string, previous *WikiBatc
 	fresh.ContentInstructions = previous.ContentInstructions
 	fresh.ExtractionInstructions = previous.ExtractionInstructions
 	fresh.ExtractionGranularity = previous.ExtractionGranularity
-	fresh.PlannedFolderID = previous.PlannedFolderID
+	fresh.PlannedFolderPath = previous.PlannedFolderPath
 	return fresh
 }
 

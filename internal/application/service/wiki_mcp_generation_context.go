@@ -25,7 +25,7 @@ func (s *wikiIngestService) personalWikiProofContext(ctx context.Context, kb str
 		return repository.BeginWikiPreservingGeneration(ctx, pages.repo, kb)
 	}
 	if repository.WikiDocumentSelectionForKB(kb) {
-		fresh, _, err := repository.BeginWikiDocumentGeneration(ctx, pages.repo, kb)
+		fresh, _, err := repository.BeginWikiDocumentRefreshGeneration(ctx, pages.repo, kb)
 		return fresh, err
 	}
 	return pages.personalWikiGenerationContext(ctx, kb)

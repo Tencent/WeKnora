@@ -156,6 +156,8 @@ func (s *wikiIngestService) newWikiBatchContext(
 		fetchMu         sync.Mutex
 		slugTitleCache  = make(map[string]string) // slug -> title; "" = known-missing
 		summaryKIDCache = make(map[string]string) // kid -> content; "" = known-missing
+		slugInputs      = make(map[string]*apprepo.WikiInputTrace)
+		summaryInputs   = make(map[string]*apprepo.WikiInputTrace)
 	)
 
 	resolveSlugs := func(ctx context.Context, slugs []string) map[string]string {
@@ -177,6 +179,7 @@ func (s *wikiIngestService) newWikiBatchContext(
 			}
 			fetchMu.Lock()
 			for _, slug := range need {
+				slugInputs[slug] = apprepo.SnapshotWikiInputTrace(ctx)
 				if p, ok := pages[slug]; ok && p != nil {
 					if p.Status == types.WikiPageStatusArchived || p.PageType == types.WikiPageTypeIndex {
 						// Treat archived / system pages as missing from the
@@ -197,6 +200,7 @@ func (s *wikiIngestService) newWikiBatchContext(
 		fetchMu.Lock()
 		for _, slug := range slugs {
 			if title := slugTitleCache[slug]; title != "" {
+				apprepo.IncludeWikiInputTrace(ctx, slugInputs[slug])
 				out[slug] = title
 			}
 		}
@@ -227,6 +231,7 @@ func (s *wikiIngestService) newWikiBatchContext(
 			}
 			fetchMu.Lock()
 			for _, kid := range need {
+				summaryInputs[kid] = apprepo.SnapshotWikiInputTrace(ctx)
 				if c, ok := contents[kid]; ok && c != "" {
 					summaryKIDCache[kid] = c
 				} else {
@@ -240,6 +245,7 @@ func (s *wikiIngestService) newWikiBatchContext(
 		fetchMu.Lock()
 		for _, kid := range kids {
 			if content := summaryKIDCache[kid]; content != "" {
+				apprepo.IncludeWikiInputTrace(ctx, summaryInputs[kid])
 				out[kid] = content
 			}
 		}
@@ -856,8 +862,7 @@ func (s *wikiIngestService) processWikiIngest(ctx context.Context, t *asynq.Task
 	// single pass assigns every new entity/concept slug a coherent category_path
 	// that reuses existing folders. Reduce then only applies the plan to pages
 	// that don't already have a category (user-curated pages are never churned).
-	batchCtx.PlannedFolderID = s.resolvePlannedFolders(ctx, kb,
-		s.planBatchTaxonomy(ctx, chatModel, kb, slugUpdates, lang))
+	batchCtx.PlannedFolderPath = s.planBatchTaxonomy(ctx, chatModel, kb, slugUpdates, lang)
 
 	advanceStage("reduce")
 	// 2. REDUCE PHASE (Parallel upserting grouped by Slug)
@@ -1661,7 +1666,12 @@ func (s *wikiIngestService) mapOneDocumentRecovered(
 			result, updates, err = nil, nil, fmt.Errorf("wiki map panicked: %v", r)
 		}
 	}()
-	return s.mapOneDocument(ctx, chatModel, payload, op, batchCtx)
+	ctx, input := apprepo.StartWikiInputTrace(ctx, op.KnowledgeID)
+	result, updates, err = s.mapOneDocument(ctx, chatModel, payload, op, batchCtx)
+	for i := range updates {
+		updates[i].InputTrace = input
+	}
+	return result, updates, err
 }
 
 func (s *wikiIngestService) mapOneDocument(
@@ -2442,6 +2452,11 @@ func (s *wikiIngestService) reduceSlugUpdatesOnce(
 	ctx context.Context, chatModel chat.Chat, kbID, slug string, updates []SlugUpdate,
 	tenantID uint64, batchCtx *WikiBatchContext, pageResult **types.WikiPage,
 ) (changed bool, affectedType string, additionFailed bool, err error) {
+	inputs := make([]*apprepo.WikiInputTrace, 0, len(updates))
+	for _, update := range updates {
+		inputs = append(inputs, update.InputTrace)
+	}
+	ctx = apprepo.MergeWikiInputTraces(ctx, inputs...)
 	// Retry filtering can remove contributors. Billing/source identity must
 	// use this attempt's live updates rather than the outer span's original list.
 	contributors := make([]string, 0, len(updates))
@@ -2852,10 +2867,8 @@ func (s *wikiIngestService) reduceSlugUpdatesOnce(
 	if len(firstAddSources) > 0 && (additionFailed || (len(additions) > 0 && !changed)) {
 		return false, "", true, errors.New("wiki_first_add_generation_incomplete")
 	}
-	if page.FolderID == "" && batchCtx != nil {
-		if fid := batchCtx.PlannedFolderID[slug]; fid != "" {
-			page.FolderID = fid
-		}
+	if !exists && page.FolderID == "" && batchCtx != nil {
+		page.PlannedFolderPath = types.CleanWikiCategoryPath(batchCtx.PlannedFolderPath[slug])
 	}
 
 	if changed {

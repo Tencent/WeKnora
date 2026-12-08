@@ -7,6 +7,7 @@ import (
 	"time"
 	"unicode"
 
+	"github.com/Tencent/WeKnora/internal/application/repository"
 	"github.com/Tencent/WeKnora/internal/logger"
 	"github.com/Tencent/WeKnora/internal/searchutil"
 	"github.com/Tencent/WeKnora/internal/types"
@@ -319,13 +320,23 @@ func (s *wikiIngestService) claimWikiIdentitySlug(
 	}
 
 	if batchCtx != nil {
+		batchCtx.identityClaimInputMu.Lock()
+		defer batchCtx.identityClaimInputMu.Unlock()
 		localKey := pageType + "\x00" + identity
 		if authoritative || usedRedis {
 			// Redis is the cross-batch source of truth when it answered.
 			// Exact existing-page hits also overwrite a stale local value.
 			batchCtx.identityClaims.Store(localKey, claim)
+			batchCtx.identityClaimInputs.Store(localKey, repository.SnapshotWikiInputTrace(ctx))
 		} else {
-			actual, _ := batchCtx.identityClaims.LoadOrStore(localKey, claim)
+			actual, loaded := batchCtx.identityClaims.LoadOrStore(localKey, claim)
+			if loaded {
+				input, _ := batchCtx.identityClaimInputs.Load(localKey)
+				trace, _ := input.(*repository.WikiInputTrace)
+				repository.IncludeWikiInputTrace(ctx, trace)
+			} else {
+				batchCtx.identityClaimInputs.Store(localKey, repository.SnapshotWikiInputTrace(ctx))
+			}
 			if existing, ok := actual.(string); ok && strings.HasPrefix(existing, expectedPrefix) {
 				claim = existing
 			}
@@ -456,7 +467,14 @@ func otherWikiPageType(pageType string) string {
 	return types.WikiPageTypeEntity
 }
 
-func loadCachedIdentityPages(batchCtx *WikiBatchContext, pageType, identity string) ([]*types.WikiPageLite, bool) {
+type wikiIdentityPageInputs struct {
+	pages []*types.WikiPageLite
+	input *repository.WikiInputTrace
+}
+
+func loadCachedIdentityPages(
+	ctx context.Context, batchCtx *WikiBatchContext, pageType, identity string,
+) ([]*types.WikiPageLite, bool) {
 	if batchCtx == nil {
 		return nil, false
 	}
@@ -464,18 +482,29 @@ func loadCachedIdentityPages(batchCtx *WikiBatchContext, pageType, identity stri
 	if !ok {
 		return nil, false
 	}
-	pages, _ := v.([]*types.WikiPageLite)
-	return pages, true
+	entry, ok := v.(wikiIdentityPageInputs)
+	if !ok {
+		repository.BroadenWikiInputTrace(ctx)
+		return nil, false
+	}
+	if len(entry.pages) > 0 {
+		repository.IncludeWikiInputTrace(ctx, entry.input)
+	}
+	return entry.pages, true
 }
 
-func storeCachedIdentityPages(batchCtx *WikiBatchContext, pageType, identity string, pages []*types.WikiPageLite) {
+func storeCachedIdentityPages(
+	ctx context.Context, batchCtx *WikiBatchContext, pageType, identity string, pages []*types.WikiPageLite,
+) {
 	if batchCtx == nil {
 		return
 	}
 	if pages == nil {
 		pages = []*types.WikiPageLite{}
 	}
-	batchCtx.identityPages.Store(identityPageCacheKey(pageType, identity), pages)
+	batchCtx.identityPages.Store(identityPageCacheKey(pageType, identity), wikiIdentityPageInputs{
+		pages: pages, input: repository.SnapshotWikiInputTrace(ctx),
+	})
 }
 
 func bindExactIdentityPages(
@@ -536,7 +565,7 @@ func (s *wikiIngestService) attachExactIdentityPages(
 	cached := make(map[string][]*types.WikiPageLite, len(slugsByIdentity))
 	miss := make([]string, 0, len(slugsByIdentity))
 	for identity := range slugsByIdentity {
-		if pages, ok := loadCachedIdentityPages(batchCtx, pageType, identity); ok {
+		if pages, ok := loadCachedIdentityPages(ctx, batchCtx, pageType, identity); ok {
 			cached[identity] = pages
 			continue
 		}
@@ -565,7 +594,7 @@ func (s *wikiIngestService) attachExactIdentityPages(
 					hits = []*types.WikiPageLite{}
 				}
 				cached[identity] = hits
-				storeCachedIdentityPages(batchCtx, pageType, identity, hits)
+				storeCachedIdentityPages(ctx, batchCtx, pageType, identity, hits)
 			}
 		}
 	}
@@ -583,7 +612,7 @@ func (s *wikiIngestService) attachExactIdentityPages(
 	crossCached := make(map[string][]*types.WikiPageLite, len(slugsByIdentity))
 	crossMiss := make([]string, 0, len(slugsByIdentity))
 	for identity := range slugsByIdentity {
-		if pages, ok := loadCachedIdentityPages(batchCtx, other, identity); ok {
+		if pages, ok := loadCachedIdentityPages(ctx, batchCtx, other, identity); ok {
 			crossCached[identity] = pages
 			continue
 		}
@@ -612,7 +641,7 @@ func (s *wikiIngestService) attachExactIdentityPages(
 					hits = []*types.WikiPageLite{}
 				}
 				crossCached[identity] = hits
-				storeCachedIdentityPages(batchCtx, other, identity, hits)
+				storeCachedIdentityPages(ctx, batchCtx, other, identity, hits)
 			}
 		}
 	}

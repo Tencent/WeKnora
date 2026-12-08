@@ -1646,31 +1646,28 @@ type WikiBatchContext struct {
 	ContentInstructions    string
 	ExtractionInstructions string
 
-	// PlannedFolderID holds the per-slug wiki_folders.id assigned by the batch
-	// taxonomy planning pass (planBatchTaxonomy + folder resolution), keyed by
-	// page slug. Reduce applies it only to pages that aren't already filed
-	// (FolderID == ""), so the whole batch lands on one coherent tree without
-	// churning user-curated placements. The folders themselves are created
-	// sequentially before reduce, so the parallel reduce phase only assigns
-	// pre-resolved ids and never races on folder creation. Read-only during
-	// reduce.
-	PlannedFolderID map[string]string
+	// PlannedFolderPath stays in memory until successful generation. Repository
+	// Create materializes it in the same transaction as the new page.
+	PlannedFolderPath map[string][]string
 
 	// identityClaims is the Lite-mode and Redis-error fallback for identity
 	// reservations. Map workers in one batch run concurrently even though Lite
 	// serializes batches, so they still need to converge before Reduce groups
 	// updates by slug. The map is batch-scoped and disappears with the batch.
-	identityClaims sync.Map
+	identityClaims       sync.Map
+	identityClaimInputMu sync.Mutex
+	identityClaimInputs  sync.Map
 
 	// identityPages memoizes exact title lookups for this batch so concurrent
 	// map workers probing the same (page type, normalized title) share one DB
-	// round-trip. Values are []*types.WikiPageLite, including empty slices
-	// for confirmed misses.
+	// round-trip. Each value carries its server-owned input snapshot, including
+	// empty page sets for confirmed misses.
 	identityPages sync.Map
 }
 
 // SlugUpdate represents a single update operation for a specific slug
 type SlugUpdate struct {
+	InputTrace  *repository.WikiInputTrace `json:"-"`
 	Slug        string
 	Type        string        // "entity", "concept", "summary", "retract", "retractStale"
 	Item        extractedItem // For entity/concept
@@ -1872,6 +1869,7 @@ func (s *wikiIngestService) sanitizeDeadSummaryLinks(
 		if r == nil || r.KnowledgeID == "" {
 			continue
 		}
+		ctx, _ := repository.StartWikiInputTrace(ctx)
 		summarySlug := "summary/" + slugify(r.KnowledgeID)
 		page, err := s.wikiService.GetPageBySlug(ctx, kbID, summarySlug)
 		if err != nil || page == nil {
@@ -2057,6 +2055,7 @@ func (s *wikiIngestService) cleanDeadLinks(
 	// nothing once we're touching content anyway.
 	cleaned := 0
 	for _, slug := range affectedSlugs {
+		ctx, _ := repository.StartWikiInputTrace(ctx)
 		page, err := s.wikiService.GetPageBySlug(ctx, kbID, slug)
 		if err != nil || page == nil {
 			continue
@@ -2156,6 +2155,7 @@ func (s *wikiIngestService) injectCrossLinks(
 
 	updated := 0
 	for _, slug := range affectedSlugs {
+		ctx, _ := repository.StartWikiInputTrace(ctx)
 		page, err := s.wikiService.GetPageBySlug(ctx, kbID, slug)
 		if err != nil || page == nil {
 			continue

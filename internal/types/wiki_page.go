@@ -228,6 +228,9 @@ type WikiPage struct {
 	// recomputed from this folder's chain on every write so list/index/search
 	// queries don't have to join wiki_folders.
 	FolderID string `json:"folder_id,omitempty" gorm:"column:folder_id;type:varchar(36);index;default:''"`
+	// PlannedFolderPath is private write intent, materialized atomically with a
+	// new page. It is never accepted from HTTP or persisted as page content.
+	PlannedFolderPath []string `json:"-" gorm:"-"`
 	// CategoryPath is the directory breadcrumb that groups this page in the
 	// wiki browser, e.g. ["AI", "LLM 应用", "RAG"]. Derived cache of the
 	// folder chain identified by FolderID.
@@ -476,6 +479,8 @@ type WikiFolder struct {
 	Path            string         `json:"path" gorm:"type:varchar(1024)"`
 	Depth           int            `json:"depth" gorm:"default:0"`
 	SortOrder       int            `json:"sort_order" gorm:"default:0"`
+	Origin          string         `json:"origin" gorm:"type:varchar(16);default:unknown"`
+	RetainEmpty     bool           `json:"retain_empty"`
 	CreatedAt       time.Time      `json:"created_at"`
 	UpdatedAt       time.Time      `json:"updated_at"`
 	DeletedAt       gorm.DeletedAt `json:"deleted_at" gorm:"index"`

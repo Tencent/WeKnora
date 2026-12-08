@@ -4,6 +4,7 @@ import { readFileSync } from 'node:fs'
 import * as vue from 'vue'
 import { parse, compileScript } from '@vue/compiler-sfc'
 import { fixture, flush } from '../../../test-utils/vueFixture.ts'
+import * as folderRefresh from './wikiFolderRefresh.ts'
 
 function deferred<T = any>() {
   let resolve!: (value: T) => void
@@ -30,6 +31,7 @@ function browser(t: TestContext, api: Record<string, unknown> = {}) {
     '@/stores/settings': { useSettingsStore: () => ({}) },
     '@/api/wiki': { getWikiPage: async () => ({ data: page() }), listWikiIssues: async () => ({ data: [] }), ...api },
     './wikiDirectoryState': { expandedWikiDirectoryPaths: () => new Set(), expandWikiDirectoryPath() {} },
+    './wikiFolderRefresh': folderRefresh,
   }, name => {
     if (name.endsWith('.vue')) return { default: {} }
     if (name === 'marked') return { marked: { parse: () => '' } }
@@ -186,4 +188,86 @@ test('a current refresh updates the reader and its issue list', async t => {
   await vm.refreshSelectedPage()
   assert.equal(vm.selectedPage.version, 2)
   assert.equal(vm.pageIssues[0].id, 'issue')
+})
+
+test('directory refresh changes counts without replacing the active reader or expansion', async t => {
+  let count = 4
+  const { vm } = browser(t, { listWikiFolders: async () => ({ data: {
+    folders: [{ id: 'folder', path: 'Networking', page_count: count }],
+  } }) })
+  const type = vm.KNOWLEDGE_TAB
+  await vm.loadCategoriesForType(type)
+  vm.selectedPage = page()
+  vm.collapsedDirectories = new Set(['kept-expansion'])
+  await flush()
+  const reader = vm.selectedPage
+  count = 8
+  await vm.refreshLoadedDirectoryCounts()
+  assert.equal(vm.pagesByType[type].categoryPaths[0].count, 8)
+  assert.equal(vm.selectedPage, reader)
+  assert.equal(vm.collapsedDirectories.has('kept-expansion'), true)
+})
+
+test('malformed directory count keeps the previous data and marks the level unavailable', async t => {
+  let count: unknown = 4
+  const { vm } = browser(t, { listWikiFolders: async () => ({ data: {
+    folders: [{ id: 'folder', path: 'Networking', page_count: count }],
+  } }) })
+  const type = vm.KNOWLEDGE_TAB
+  vm.activeTab = type
+  await vm.loadCategoriesForType(type)
+  count = undefined
+  await vm.refreshLoadedDirectoryCounts()
+  assert.equal(vm.pagesByType[type].categoryPaths[0].count, 4)
+  assert.equal(vm.directoryCountsFailed, true)
+  assert.equal(vm.directoryCountFailed(['Networking']), true)
+  count = 5
+  await vm.refreshLoadedDirectoryCounts()
+  assert.equal(vm.directoryCountsFailed, false)
+  assert.equal(vm.pagesByType[type].categoryPaths[0].count, 5)
+})
+
+test('directory provenance follows the API and older servers remain unknown', async t => {
+  let origin: string | undefined = 'manual'
+  const { vm } = browser(t, { listWikiFolders: async () => ({ data: {
+    folders: [{ id: 'folder', path: 'Networking', page_count: 0, origin }],
+  } }) })
+  const type = vm.KNOWLEDGE_TAB
+  await vm.loadCategoriesForType(type)
+  assert.equal(vm.pagesByType[type].categoryPaths[0].origin, 'manual')
+  origin = 'ai'
+  await vm.refreshLoadedDirectoryCounts()
+  assert.equal(vm.pagesByType[type].categoryPaths[0].origin, 'ai')
+  origin = undefined
+  await vm.refreshLoadedDirectoryCounts()
+  assert.equal(vm.pagesByType[type].categoryPaths[0].origin, 'unknown')
+  assert.equal(vm.pagesByType[type].categoryPaths[0].count, 0)
+})
+
+test('a failed initial directory request can recover through the count retry', async t => {
+  let failed = true
+  const { vm } = browser(t, { listWikiFolders: async () => {
+    if (failed) throw new Error('temporary directory failure')
+    return { data: { folders: [{ id: 'folder', path: 'Recovered', page_count: 3 }] } }
+  } })
+  const type = vm.KNOWLEDGE_TAB
+  vm.activeTab = type
+  await vm.loadCategoriesForType(type)
+  assert.equal(vm.pagesByType[type].categoriesInitialized, false)
+  assert.equal(vm.directoryCountsFailed, true)
+  failed = false
+  await vm.refreshLoadedDirectoryCounts()
+  assert.equal(vm.directoryCountsFailed, false)
+  assert.equal(vm.pagesByType[type].categoryPaths[0].count, 3)
+})
+
+test('a late directory response cannot publish into a different knowledge base', async t => {
+  const response = deferred()
+  const { vm } = browser(t, { listWikiFolders: () => response.promise })
+  const type = vm.KNOWLEDGE_TAB
+  const pending = vm.loadCategoriesForType(type)
+  vm.$.props.knowledgeBaseId = 'kb-two'
+  response.resolve({ data: { folders: [{ id: 'old-folder', path: 'Old KB', page_count: 8 }] } })
+  await pending
+  assert.equal(vm.pagesByType[type].categoryPaths.length, 0)
 })

@@ -136,8 +136,8 @@ func TestMVPFirstAddMustPreserveConcurrentManualEdit(t *testing.T) {
 		knowledgeSvc: mvpLiveKnowledge{repo: kr},
 	}
 	batch := &WikiBatchContext{
-		SlugTitleMany:   func(context.Context, []string) map[string]string { return map[string]string{} },
-		PlannedFolderID: map[string]string{},
+		SlugTitleMany:     func(context.Context, []string) map[string]string { return map[string]string{} },
+		PlannedFolderPath: map[string][]string{},
 	}
 	_, _, _, reduceErr := ingest.reduceSlugUpdates(
 		ctx,
