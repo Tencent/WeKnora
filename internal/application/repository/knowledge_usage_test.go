@@ -13,7 +13,7 @@ import (
 )
 
 // newUsageTestDB builds an in-memory SQLite database with the two tables the
-// repository touches. The DDL mirrors migrations/sqlite/000054 rather than
+// repository touches. The DDL mirrors migrations/sqlite/000056 rather than
 // calling AutoMigrate, so a mismatch between the migration and the struct
 // shows up here instead of in production.
 func newUsageTestDB(t *testing.T) *gorm.DB {
@@ -51,6 +51,8 @@ func newUsageTestDB(t *testing.T) *gorm.DB {
 			tenant_id INTEGER NOT NULL,
 			knowledge_base_id VARCHAR(36) NOT NULL,
 			title VARCHAR(255) NOT NULL DEFAULT '',
+			file_name VARCHAR(255) NOT NULL DEFAULT '',
+			parse_status VARCHAR(32) NOT NULL DEFAULT 'completed',
 			created_at DATETIME,
 			deleted_at DATETIME
 		);
@@ -127,11 +129,13 @@ func TestListZeroUsageKnowledge(t *testing.T) {
 	repo := NewKnowledgeUsageRepository(db)
 	ctx := context.Background()
 
-	require.NoError(t, db.Exec(`INSERT INTO knowledges VALUES
-		('used','1',?,'Used',CURRENT_TIMESTAMP,NULL),
-		('idle','1',?,'Idle',CURRENT_TIMESTAMP,NULL),
-		('other','1','kb2','Other',CURRENT_TIMESTAMP,NULL),
-		('gone','1',?,'Gone',CURRENT_TIMESTAMP,CURRENT_TIMESTAMP)`, "kb", "kb", "kb").Error)
+	require.NoError(t, db.Exec(`INSERT INTO knowledges
+		(id, tenant_id, knowledge_base_id, title, file_name, parse_status, created_at, deleted_at) VALUES
+		('used','1',?,'Used','used.pdf','completed',CURRENT_TIMESTAMP,NULL),
+		('idle','1',?,'Idle','idle.pdf','completed',CURRENT_TIMESTAMP,NULL),
+		('other','1','kb2','Other','other.pdf','completed',CURRENT_TIMESTAMP,NULL),
+		('gone','1',?,'Gone','gone.pdf','completed',CURRENT_TIMESTAMP,CURRENT_TIMESTAMP)`,
+		"kb", "kb", "kb").Error)
 	require.NoError(t, repo.BumpKnowledgeUsage(ctx, usageRow(1, "kb", "used", "2026-12-01")))
 
 	rows, total, err := repo.ListZeroUsageKnowledge(ctx, 1, "kb", "2026-12-01", "2026-12-01", 10)
@@ -153,7 +157,8 @@ func TestUsageCountsAgreeOnSoftDelete(t *testing.T) {
 	require.NoError(t, db.Exec(`
 		CREATE TABLE knowledges (
 			id TEXT PRIMARY KEY, tenant_id INTEGER, knowledge_base_id TEXT,
-			title TEXT, created_at DATETIME, deleted_at DATETIME
+			title TEXT, file_name TEXT DEFAULT '', parse_status TEXT DEFAULT 'completed',
+			created_at DATETIME, deleted_at DATETIME
 		);
 		CREATE TABLE knowledge_usage_daily (
 			id TEXT PRIMARY KEY, tenant_id INTEGER, knowledge_base_id TEXT,
@@ -166,13 +171,15 @@ func TestUsageCountsAgreeOnSoftDelete(t *testing.T) {
 			created_at DATETIME, updated_at DATETIME
 		);
 		-- live and used
-		INSERT INTO knowledges VALUES ('a',1,'kb','A',CURRENT_TIMESTAMP,NULL);
+		INSERT INTO knowledges VALUES ('a',1,'kb','A','a.pdf','completed',CURRENT_TIMESTAMP,NULL);
 		-- live and unused
-		INSERT INTO knowledges VALUES ('b',1,'kb','B',CURRENT_TIMESTAMP,NULL);
+		INSERT INTO knowledges VALUES ('b',1,'kb','B','b.pdf','completed',CURRENT_TIMESTAMP,NULL);
 		-- soft-deleted but HAS a usage row (must not count toward either total)
-		INSERT INTO knowledges VALUES ('c',1,'kb','C',CURRENT_TIMESTAMP,CURRENT_TIMESTAMP);
+		INSERT INTO knowledges VALUES ('c',1,'kb','C','c.pdf','completed',CURRENT_TIMESTAMP,CURRENT_TIMESTAMP);
 		-- another KB
-		INSERT INTO knowledges VALUES ('d',1,'kb2','D',CURRENT_TIMESTAMP,NULL);
+		INSERT INTO knowledges VALUES ('d',1,'kb2','D','d.pdf','completed',CURRENT_TIMESTAMP,NULL);
+		-- mid-deletion: still present in the table, but not live
+		INSERT INTO knowledges VALUES ('e',1,'kb','E','e.pdf','deleting',CURRENT_TIMESTAMP,NULL);
 		INSERT INTO knowledge_usage_daily (id,tenant_id,knowledge_base_id,knowledge_id,stat_date) VALUES
 			('r1',1,'kb','a','2026-12-01'),
 			('r2',1,'kb','c','2026-12-01');
@@ -183,7 +190,8 @@ func TestUsageCountsAgreeOnSoftDelete(t *testing.T) {
 
 	docTotal, err := repo.CountLiveKnowledge(ctx, 1, "kb")
 	require.NoError(t, err)
-	require.Equal(t, 2, docTotal, "live documents in kb: a and b (c deleted, d other KB)")
+	require.Equal(t, 2, docTotal,
+		"live documents in kb: a and b (c soft-deleted, d other KB, e mid-deletion)")
 
 	_, zeroTotal, err := repo.ListZeroUsageKnowledge(ctx, 1, "kb", "2026-12-01", "2026-12-01", 100)
 	require.NoError(t, err)
