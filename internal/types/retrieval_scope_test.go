@@ -86,3 +86,19 @@ func TestFirstSeenInScopeConcurrent(t *testing.T) {
 		}
 	}
 }
+
+// TestFirstSeenInScopeNeverMergesEmptyIDs: an empty knowledge id means "unknown
+// document". Counting two of them as one would silently drop results, so an
+// empty id must always pass and must never occupy the scope.
+func TestFirstSeenInScopeNeverMergesEmptyIDs(t *testing.T) {
+	ctx := WithRetrievalScope(context.Background())
+	for i := 0; i < 3; i++ {
+		if !FirstSeenInScope(ctx, "") {
+			t.Fatalf("call %d: an empty knowledge id must never be deduped", i+1)
+		}
+	}
+	// The empty id must not have poisoned a real document either.
+	if !FirstSeenInScope(ctx, "k1") {
+		t.Fatal("a real document must still count after empty ids were seen")
+	}
+}

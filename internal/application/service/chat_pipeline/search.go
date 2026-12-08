@@ -429,6 +429,11 @@ func (p *PluginSearch) searchByTargets(
 		return nil, nil
 	}
 
+	// One chat turn, many targets: open a retrieval scope so a document matched
+	// by more than one target is counted once. The combined full-KB search and
+	// the per-target searches below all run under this context.
+	ctx = types.WithRetrievalScope(ctx)
+
 	queryText := strings.TrimSpace(chatManage.RewriteQuery)
 
 	// Batch-fetch KB records to determine embedding model grouping.
