@@ -293,8 +293,9 @@ func (s *PortalMCPKnowledge) PersonalWiki(
 		result.Status = "partial"
 	}
 	if result.Status == "partial" {
-		result.Warning = "Some sources or generated pages are unavailable pending verified regeneration; " +
-			"this is not the complete knowledge scope."
+		result.Warning = "Source or page verification is incomplete, or the bounded candidate window was reached; " +
+			"this is not the complete knowledge scope. " +
+			"Use a narrower search or an exact page read for additional coverage."
 	}
 	// Output authorization is a fresh phase; candidate snapshots never
 	// authorize a returned title or body after a concurrent policy change.

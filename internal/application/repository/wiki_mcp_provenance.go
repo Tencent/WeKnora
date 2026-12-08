@@ -6,6 +6,7 @@ import (
 	"encoding/hex"
 	"encoding/json"
 	"errors"
+	"sort"
 	"strings"
 	"sync"
 
@@ -793,6 +794,7 @@ func (s *PersonalWikiStore) verifiedPagesMatching(
 	}
 	var result []*types.WikiPage
 	partial := false
+	index := slug == "" && query == "" && pattern == "" && len(slugs) == 0
 	e := s.DB.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
 		var e error
 		var total int64
@@ -815,9 +817,27 @@ func (s *PersonalWikiStore) verifiedPagesMatching(
 		}
 		var pages []*types.WikiPage
 		pageQuery := tx
+		pageTable := "wiki_pages"
 		if types.LocalSourceContentRead(ctx) || WikiDocumentSelectionForKB(kb) {
+			pageTable = "page_validation_inputs"
 			pageQuery = tx.Session(&gorm.Session{SkipHooks: true}).
 				Table("wiki_pages AS page_validation_inputs")
+		}
+		if index {
+			// A historical prefix of broad or absent seals must not starve
+			// newer narrow proofs from the bounded index candidate window.
+			// This is ordering only, never authorization. Every selected row
+			// still passes its exact seal, current sources and output guard.
+			size := "length(source_versions)"
+			if tx.Name() == "postgres" {
+				size = "pg_column_size(source_versions)"
+			}
+			pageQuery = pageQuery.Select(pageTable+".*").Joins(
+				"LEFT JOIN (SELECT page_id, "+size+" AS proof_size FROM wiki_mcp_provenance "+
+					"WHERE tenant_id=? AND knowledge_base_id=?) AS index_proofs "+
+					"ON index_proofs.page_id="+pageTable+".id",
+				tenant, kb,
+			).Order("CASE WHEN index_proofs.page_id IS NULL THEN 1 ELSE 0 END, index_proofs.proof_size")
 		}
 		if slug != "" {
 			pageQuery = pageQuery.Where("slug=?", slug)
@@ -913,6 +933,14 @@ func (s *PersonalWikiStore) verifiedPagesMatching(
 	}
 	if err := finishAuthority(); err != nil {
 		return nil, false, err
+	}
+	if index {
+		sort.Slice(result, func(i, j int) bool {
+			if result[i].Slug == result[j].Slug {
+				return result[i].ID < result[j].ID
+			}
+			return result[i].Slug < result[j].Slug
+		})
 	}
 	return result, partial, nil
 }

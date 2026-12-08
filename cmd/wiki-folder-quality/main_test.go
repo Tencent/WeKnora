@@ -43,7 +43,8 @@ CREATE TABLE wiki_folders(id text PRIMARY KEY,knowledge_base_id text,tenant_id b
  parent_id text DEFAULT '',origin text DEFAULT 'unknown',retain_empty boolean DEFAULT true,
  name text DEFAULT '',deleted_at timestamptz);
 CREATE TABLE wiki_pages(id text PRIMARY KEY,folder_id text,status text,deleted_at timestamptz);
-CREATE TABLE task_pending_ops(scope_id text,payload jsonb);
+CREATE TABLE task_pending_ops(scope_id text,payload jsonb,scope text DEFAULT 'knowledge_base',
+ task_type text DEFAULT 'wiki:ingest',op text DEFAULT 'ingest',claimed_at timestamptz);
 CREATE TABLE wiki_generation_checkpoints(knowledge_base_id text,state text);
 INSERT INTO tenants VALUES(1,'active',NULL);
 INSERT INTO knowledge_bases VALUES('kb',1,NULL);
@@ -108,8 +109,8 @@ func TestWikiFolderQualityRejectsRetentionWorkAndContent(t *testing.T) {
 		"INSERT INTO wiki_pages VALUES('page','automatic','published',NULL)",
 		"INSERT INTO wiki_pages VALUES('page','automatic','archived',NULL)",
 		"INSERT INTO wiki_folders(id,knowledge_base_id,tenant_id,parent_id) VALUES('child','kb',1,'automatic')",
-		"INSERT INTO task_pending_ops VALUES('kb','{}')",
-		`INSERT INTO task_pending_ops VALUES('elsewhere','{"folder_id":"automatic"}')`,
+		"INSERT INTO task_pending_ops(scope_id,payload) VALUES('kb','{}')",
+		`INSERT INTO task_pending_ops(scope_id,payload) VALUES('elsewhere','{"folder_id":"automatic"}')`,
 		"INSERT INTO wiki_generation_checkpoints VALUES('kb','generating')",
 		"UPDATE tenants SET status='disabled'",
 	} {
@@ -130,6 +131,44 @@ func TestWikiFolderQualityRejectsRetentionWorkAndContent(t *testing.T) {
 				conn.QueryRow(ctx, "SELECT deleted_at IS NULL FROM wiki_folders WHERE id='automatic'").Scan(&live),
 			)
 			require.True(t, live)
+		})
+	}
+}
+
+func TestWikiFolderQualityTerminalReceiptsDoNotBlockCleanup(t *testing.T) {
+	conn := qualityFixture(t)
+	ctx := t.Context()
+	_, err := conn.Exec(ctx, `INSERT INTO task_pending_ops(scope_id,payload,scope,task_type,op) VALUES
+ ('kb','{}','wiki_processing_state','wiki:state','resolved'),
+ ('kb','{}','wiki_document_skip','wiki:document_skip','no_wiki'),
+ ('kb','{}','wiki_document_skip','wiki:document_skip','skipped'),
+ ('kb','{}','wiki_document_skip','wiki:document_skip','resolved'),
+ ('kb','{}','wiki_regeneration_archive','wiki:ingest','retract'),
+ ('kb','{}','wiki_page_recovery_audit','wiki:page_recovery','applied')`)
+	require.NoError(t, err)
+	plan, err := audit(ctx, conn)
+	require.NoError(t, err)
+	require.Len(t, plan.Folders, 1)
+	count, err := apply(ctx, conn, plan, filepath.Join(t.TempDir(), "before.json"), false)
+	require.NoError(t, err)
+	require.Equal(t, 1, count)
+}
+
+func TestWikiFolderQualityRetainsUnknownClaimedAndReferencedReceipts(t *testing.T) {
+	for _, row := range []string{
+		"('kb','{}','wiki_processing_state','wiki:state','resolved',CURRENT_TIMESTAMP)",
+		"('kb','{}','future_scope','wiki:future','resolved',NULL)",
+		"('kb','{}',NULL,'wiki:state','resolved',NULL)",
+		`('kb','{"folder_id":"automatic"}','wiki_page_recovery_audit','wiki:page_recovery','applied',NULL)`,
+	} {
+		t.Run(row, func(t *testing.T) {
+			conn := qualityFixture(t)
+			_, err := conn.Exec(t.Context(),
+				"INSERT INTO task_pending_ops(scope_id,payload,scope,task_type,op,claimed_at) VALUES "+row)
+			require.NoError(t, err)
+			plan, err := audit(t.Context(), conn)
+			require.NoError(t, err)
+			require.Empty(t, plan.Folders)
 		})
 	}
 }
