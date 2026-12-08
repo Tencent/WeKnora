@@ -87,6 +87,7 @@ type telegramMsg struct {
 	From            *telegramUser   `json:"from"`
 	Chat            telegramChat    `json:"chat"`
 	Text            string          `json:"text"`
+	Caption         string          `json:"caption"`
 	Document        *telegramDoc    `json:"document"`
 	Photo           []telegramPhoto `json:"photo"`
 }
@@ -170,6 +171,13 @@ func parseTelegramMessage(msg *telegramMsg) *im.IncomingMessage {
 		threadID = fmt.Sprintf("%d", msg.MessageThreadID)
 	}
 
+	// A photo or document has no text; what the user wrote with it is the
+	// caption.
+	text := msg.Text
+	if text == "" {
+		text = msg.Caption
+	}
+
 	incoming := &im.IncomingMessage{
 		Platform:    im.PlatformTelegram,
 		UserID:      userID,
@@ -179,11 +187,11 @@ func parseTelegramMessage(msg *telegramMsg) *im.IncomingMessage {
 		MessageID:   fmt.Sprintf("%d", msg.MessageID),
 		ThreadID:    threadID,
 		MessageType: im.MessageTypeText,
-		Content:     msg.Text,
+		Content:     text,
 	}
 
 	if chatType == im.ChatTypeGroup {
-		incoming.Content = stripGroupAddressing(msg.Text)
+		incoming.Content = stripGroupAddressing(text)
 	}
 
 	// Handle document

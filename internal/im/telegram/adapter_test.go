@@ -135,6 +135,49 @@ func TestParseTelegramMessage_GroupCommandAddressedToBot(t *testing.T) {
 	}
 }
 
+// The question sent along with a photo or a document arrives as "caption",
+// not "text".
+func TestParseUpdate_CaptionIsTheQuestion(t *testing.T) {
+	parse := func(payload string) *im.IncomingMessage {
+		t.Helper()
+		var update telegramUpdate
+		if err := json.Unmarshal([]byte(payload), &update); err != nil {
+			t.Fatalf("unmarshal update: %v", err)
+		}
+		return parseUpdate(&update)
+	}
+
+	photo := parse(`{"update_id":1,"message":{"message_id":600,
+		"from":{"id":1006,"first_name":"Frank"},"chat":{"id":1006,"type":"private"},
+		"photo":[{"file_id":"small","file_size":900,"width":90,"height":60},
+			{"file_id":"large","file_size":90000,"width":1280,"height":853}],
+		"caption":"这张发票能报销吗？"}}`)
+	if photo.MessageType != im.MessageTypeImage || photo.FileKey != "large" {
+		t.Errorf("photo parsed as %q with file %q", photo.MessageType, photo.FileKey)
+	}
+	if photo.Content != "这张发票能报销吗？" {
+		t.Errorf("photo Content = %q, want the caption", photo.Content)
+	}
+
+	document := parse(`{"update_id":2,"message":{"message_id":601,
+		"from":{"id":1006,"first_name":"Frank"},"chat":{"id":-1005555,"type":"supergroup"},
+		"document":{"file_id":"doc-9","file_name":"合同.pdf","file_size":4096},
+		"caption":"@weknora_bot 总结一下这份合同"}}`)
+	if document.MessageType != im.MessageTypeFile {
+		t.Errorf("document MessageType = %q, want %q", document.MessageType, im.MessageTypeFile)
+	}
+	if document.Content != "总结一下这份合同" {
+		t.Errorf("document Content = %q, want the caption without the mention", document.Content)
+	}
+
+	bare := parse(`{"update_id":3,"message":{"message_id":602,
+		"from":{"id":1006,"first_name":"Frank"},"chat":{"id":1006,"type":"private"},
+		"document":{"file_id":"doc-10","file_name":"a.pdf","file_size":1}}}`)
+	if bare.Content != "" {
+		t.Errorf("Content = %q, want empty without a caption", bare.Content)
+	}
+}
+
 func TestParseTelegramMessage_NilMessage(t *testing.T) {
 	incoming := parseTelegramMessage(nil)
 	if incoming != nil {
