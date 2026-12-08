@@ -51,7 +51,12 @@ func TestDesearchSearchMapsResultsAndAppliesLimit(t *testing.T) {
 					return &http.Response{StatusCode: http.StatusOK, Body: io.NopCloser(strings.NewReader(body))}, nil
 				}),
 			}}
-			results, err := provider.Search(t.Context(), types.WebSearchRequest{Query: " Go + web & 搜索 ", MaxResults: tc.requested, IncludeDate: true})
+			request := types.WebSearchRequest{
+				Query:       " Go + web & 搜索 ",
+				MaxResults:  tc.requested,
+				IncludeDate: true,
+			}
+			results, err := provider.Search(t.Context(), request)
 			require.NoError(t, err)
 			require.Len(t, results, tc.want)
 			require.Equal(t, &types.WebSearchResult{
@@ -69,9 +74,24 @@ func TestDesearchSearchResponseFailures(t *testing.T) {
 		want   string
 	}{
 		{name: "empty results", status: http.StatusOK, body: `{"data":[]}`},
-		{name: "unauthorized", status: http.StatusUnauthorized, body: desearchCanaryKey, want: "desearch API returned status 401"},
-		{name: "rate limited", status: http.StatusTooManyRequests, body: desearchCanaryKey, want: "desearch API returned status 429"},
-		{name: "malformed JSON", status: http.StatusOK, body: desearchCanaryKey, want: "invalid Desearch search response"},
+		{
+			name:   "unauthorized",
+			status: http.StatusUnauthorized,
+			body:   desearchCanaryKey,
+			want:   "desearch API returned status 401",
+		},
+		{
+			name:   "rate limited",
+			status: http.StatusTooManyRequests,
+			body:   desearchCanaryKey,
+			want:   "desearch API returned status 429",
+		},
+		{
+			name:   "malformed JSON",
+			status: http.StatusOK,
+			body:   desearchCanaryKey,
+			want:   "invalid Desearch search response",
+		},
 		{name: "missing data", status: http.StatusOK, body: `{}`, want: "invalid Desearch search response"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {

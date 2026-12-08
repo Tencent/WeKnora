@@ -47,7 +47,10 @@ func NewDesearchProvider(params types.WebSearchProviderParameters) (interfaces.W
 func (p *DesearchProvider) Name() string { return string(types.WebSearchProviderTypeDesearch) }
 
 // Search returns up to one page of results from the Desearch SERP API.
-func (p *DesearchProvider) Search(ctx context.Context, request types.WebSearchRequest) ([]*types.WebSearchResult, error) {
+func (p *DesearchProvider) Search(
+	ctx context.Context,
+	request types.WebSearchRequest,
+) ([]*types.WebSearchResult, error) {
 	query := strings.TrimSpace(request.Query)
 	if query == "" {
 		return nil, fmt.Errorf("query is empty")

@@ -50,7 +50,8 @@ func TestValidateProviderParametersDesearch(t *testing.T) {
 	if !isValidProviderType(provider) {
 		t.Fatal("Desearch provider type is not accepted")
 	}
-	if err := validateProviderParameters(provider, types.WebSearchProviderParameters{APIKey: "<DESEARCH_API_KEY>"}); err != nil {
+	valid := types.WebSearchProviderParameters{APIKey: "<DESEARCH_API_KEY>"}
+	if err := validateProviderParameters(provider, valid); err != nil {
 		t.Fatalf("valid Desearch parameters rejected: %v", err)
 	}
 	if err := validateProviderParameters(provider, types.WebSearchProviderParameters{APIKey: "  "}); err == nil {
