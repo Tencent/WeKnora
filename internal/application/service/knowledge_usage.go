@@ -314,6 +314,17 @@ func (s *KnowledgeUsageService) Stats(
 		return nil, err
 	}
 
+	// Read before assembling the response so a caller can tell an empty window
+	// from an untracked one. A failure here is not fatal to the report — the
+	// rest of it is still correct — so the field degrades to "" rather than
+	// turning a usable report into a 500.
+	trackingSince, err := s.repo.EarliestUsageDate(ctx, q.TenantID, q.KnowledgeBaseID)
+	if err != nil {
+		logger.Warnf(ctx, "knowledge usage: earliest usage date unavailable for kb %s: %v",
+			q.KnowledgeBaseID, err)
+		trackingSince = ""
+	}
+
 	trend := make([]types.KnowledgeUsageTrendPoint, 0, len(trendByDate))
 	for _, point := range trendByDate {
 		trend = append(trend, *point)
@@ -337,6 +348,7 @@ func (s *KnowledgeUsageService) Stats(
 		KnowledgeBaseID:     q.KnowledgeBaseID,
 		From:                fromStr,
 		To:                  toStr,
+		TrackingSince:       trackingSince,
 		Top:                 top,
 		ZeroUsage:           zero,
 		ZeroUsageTotal:      zeroTotal,

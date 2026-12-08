@@ -2011,6 +2011,16 @@ func (h *KnowledgeBaseHandler) GetKnowledgeUsageStats(c *gin.Context) {
 		_ = c.Error(apperrors.NewInternalServerError("usage statistics are not available"))
 		return
 	}
+	// Operational usage analytics describe the owning workspace's traffic, not
+	// the document's content, so read access to a shared KB is not enough: a
+	// guest workspace would otherwise see every consumer's retrieval and
+	// citation counts for a KB it merely reads through an org share or an agent
+	// grant. The report answers "is this KB's content being used", which is the
+	// owner's question to ask.
+	if caller := middleware.KBAccessRequest(c).Caller; caller.TenantID != kb.TenantID {
+		_ = c.Error(apperrors.NewForbiddenError("usage statistics are only visible to the owning workspace"))
+		return
+	}
 
 	q, err := parseUsageStatsQuery(c, kb.TenantID, id)
 	if err != nil {
