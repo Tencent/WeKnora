@@ -2903,7 +2903,8 @@ func (s *knowledgeService) GetFAQImportProgress(ctx context.Context, taskID stri
 		tenantID := ctx.Value(types.TenantIDContextKey).(uint64)
 		knowledge, err := s.repo.GetKnowledgeByID(ctx, tenantID, progress.KnowledgeID)
 		if err == nil && knowledge != nil {
-			if result, err := knowledge.GetLastFAQImportResult(); err == nil && result != nil && result.TaskID == taskID {
+			result, err := knowledge.GetLastFAQImportResult()
+			if err == nil && result != nil && result.TaskID == taskID {
 				progress.SuccessCount = result.SuccessCount
 				progress.FailedCount = result.FailedCount
 				progress.PartialFailedCount = result.PartialFailedCount
