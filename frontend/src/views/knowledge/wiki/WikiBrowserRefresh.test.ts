@@ -226,3 +226,20 @@ test('malformed directory count keeps the previous data and marks the level unav
   assert.equal(vm.directoryCountsFailed, false)
   assert.equal(vm.pagesByType[type].categoryPaths[0].count, 5)
 })
+
+test('directory provenance follows the API and older servers remain unknown', async t => {
+  let origin: string | undefined = 'manual'
+  const { vm } = browser(t, { listWikiFolders: async () => ({ data: {
+    folders: [{ id: 'folder', path: 'Networking', page_count: 0, origin }],
+  } }) })
+  const type = vm.KNOWLEDGE_TAB
+  await vm.loadCategoriesForType(type)
+  assert.equal(vm.pagesByType[type].categoryPaths[0].origin, 'manual')
+  origin = 'ai'
+  await vm.refreshLoadedDirectoryCounts()
+  assert.equal(vm.pagesByType[type].categoryPaths[0].origin, 'ai')
+  origin = undefined
+  await vm.refreshLoadedDirectoryCounts()
+  assert.equal(vm.pagesByType[type].categoryPaths[0].origin, 'unknown')
+  assert.equal(vm.pagesByType[type].categoryPaths[0].count, 0)
+})

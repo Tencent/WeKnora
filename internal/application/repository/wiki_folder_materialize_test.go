@@ -31,8 +31,10 @@ func TestMaterializeWikiFolderPreservesManualAndReusesPath(t *testing.T) {
 	db := setupWikiPagesTestDB(t)
 	require.NoError(t, db.Exec(`CREATE UNIQUE INDEX folder_siblings ON wiki_folders
  (knowledge_base_id,parent_id,name) WHERE deleted_at IS NULL`).Error)
-	manual := &types.WikiFolder{ID: "manual", TenantID: 1, KnowledgeBaseID: "kb",
-		Name: "Networking", Path: "Networking", Depth: 1, Origin: "manual", RetainEmpty: true}
+	manual := &types.WikiFolder{
+		ID: "manual", TenantID: 1, KnowledgeBaseID: "kb",
+		Name: "Networking", Path: "Networking", Depth: 1, Origin: "manual", RetainEmpty: true,
+	}
 	require.NoError(t, db.Create(manual).Error)
 	for _, slug := range []string{"concept/a", "concept/b"} {
 		p := makeWikiPage("kb", slug, "concept", "published")

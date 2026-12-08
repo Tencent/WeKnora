@@ -29,7 +29,22 @@ test database, with a unique schema. Never point that test at production.
 
 `wiki_quality_plan.py --audit audit.json --output inventory` exports an offline
 dry-run inventory. It deliberately produces no deletion plan from empty counts
-or inferred historical provenance. It does not implement production apply.
+or inferred historical provenance.
+
+`go build ./cmd/wiki-folder-quality` builds the PostgreSQL governance tool.
+Supply its connection through `PGURL`, never a password in process arguments.
+`-mode audit -output plan.json` records only proven AI leaf candidates.
+`-mode apply -plan plan.json -output backup.json` rechecks exact row snapshots,
+retention, all non-deleted pages (including archived pages), children, current
+tenant/KB state, persistent operations and unfinished generation checkpoints.
+The tool takes the folder row locks used by ordinary generation and writes and
+fsyncs a private backup before soft deletion. Sources, pages and revisions are
+never changed. Reapplying the same plan is a no-op. Directory chains require a
+new audit after each leaf pass; a parent is never inferred safe from a count.
+`-mode restore -plan backup.json -output before-restore.json` restores only the
+exact tombstones created by that operation, with unchanged row fields and a
+valid parent. Concurrent edits and sibling conflicts fail closed. Restoring
+again is a no-op. Retain backup files even if a commit acknowledgement is lost.
 
 Incident connection adapters, business taxonomy, browser screenshots, detailed
 receipts and the incident report remain in the internal evidence package. They
@@ -38,18 +53,25 @@ are excluded from public Git history.
 Outstanding qualification
 -------------------------
 
-This mitigation does not change generation-source proof semantics. A separate
-investigation found broad source proofs and automatic historical-page isolation;
-shrinking those proofs requires complete tracing of actual model inputs and
-transitive page dependencies. Historical proofs must not be narrowed by copying
-only current `source_refs`, nor should source authorization be disabled.
+Generation now records a server-owned input closure per map and reduce operation.
+It includes original document inputs and the full sealed source closure of every
+read page, including lightweight title/alias and summary projections. Projections
+are checked against the sealed full row before use. Reductions merge all map
+closures. Link maintenance starts a separate closure per page, while derived
+backlinks retain the exact content seal. Shared title, summary and identity
+caches carry the input snapshot together with the cached value, so cache hits
+inherit that closure too. Untraced legacy paths keep the conservative full
+selection. The full authority and input-change fence remains
+unchanged. Historical proofs are never narrowed by copying `source_refs` or
+re-signing old text; only newly generated verified outputs receive a traced seal.
 
 Ordinary document refresh now uses the existing preserving-generation path:
 unverified pages remain in the browser while generation reads exclude them.
 Verified replacements retain page identity, placement and revision history.
 Source changes and concurrent human edits still reject the replacement. This
 prevents refresh admission from isolating a large set of published pages before
-replacement succeeds; it does not narrow the actual dependency closure.
+replacement succeeds. Persisted output proofs use their traced closure while
+unrelated documents remain part of the in-flight conservative authority fence.
 
 Automatic folder pruning rechecks origin and retention under a row lock shared
 with generated folder materialization. A committed concurrent page write or

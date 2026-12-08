@@ -22,14 +22,23 @@ func TestPruneEmptyFolderRetentionProtectsManualUnknownAndArchived(t *testing.T)
 	require.NoError(t, err)
 	require.Equal(t, "manual", manual.Origin)
 	require.True(t, manual.RetainEmpty)
-	unknown := &types.WikiFolder{ID: "unknown", TenantID: 1, KnowledgeBaseID: "kb", Name: "Historical", Path: "Historical", Depth: 1}
+	unknown := &types.WikiFolder{
+		ID:              "unknown",
+		TenantID:        1,
+		KnowledgeBaseID: "kb",
+		Name:            "Historical",
+		Path:            "Historical",
+		Depth:           1,
+	}
 	require.NoError(t, repo.CreateFolder(ctx, unknown))
 	ai, _, err := svc.FindOrCreateFolderPath(ctx, "kb", 1, []string{"AI"})
 	require.NoError(t, err)
 	archived, _, err := svc.FindOrCreateFolderPath(ctx, "kb", 1, []string{"Archived"})
 	require.NoError(t, err)
-	_, err = svc.CreatePage(ctx, &types.WikiPage{ID: "archived-page", TenantID: 1, KnowledgeBaseID: "kb",
-		Slug: "concept/archived", Title: "Archived", PageType: "concept", Status: "archived", FolderID: archived})
+	_, err = svc.CreatePage(ctx, &types.WikiPage{
+		ID: "archived-page", TenantID: 1, KnowledgeBaseID: "kb",
+		Slug: "concept/archived", Title: "Archived", PageType: "concept", Status: "archived", FolderID: archived,
+	})
 	require.NoError(t, err)
 	deleted, err := svc.PruneEmptyFolderChains(ctx, "kb", []string{manual.ID, unknown.ID, ai, archived})
 	require.NoError(t, err)

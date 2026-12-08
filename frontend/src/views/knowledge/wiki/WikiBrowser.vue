@@ -363,6 +363,8 @@
                       <template v-else>
                         <span class="wiki-directory-title">{{ item.label }}</span>
                         <div class="wiki-tree-trailing">
+                          <t-icon :name="item.origin === 'ai' ? 'robot' : item.origin === 'manual' ? 'user' : 'help-circle'"
+                            :title="folderOriginLabel(item.origin)" :aria-label="folderOriginLabel(item.origin)" size="12px" />
                           <span class="wiki-directory-count">{{ directoryCountFailed(item.path) ? '?' : item.count }}</span>
                           <WikiFolderActions v-if="item.folderId" :name="item.label" :page-count="directoryCountFailed(item.path) ? -1 : item.count"
                             :has-children="item.hasChildren"
@@ -955,7 +957,7 @@ interface PageTypeBucket {
   total: number      // KB-wide count reported by the backend for this type
   loading: boolean
   initialized: boolean // true once the first page has been fetched
-  categoryPaths: Array<{ path: string[]; count: number }>
+  categoryPaths: Array<{ path: string[]; count: number; origin?: string }>
   // folderIdByPath maps a materialized folder path ("AI/LLM") to its stable
   // wiki_folders id, populated as folder levels load. Drag-and-drop and the
   // directory rows resolve a folder's id through this map.
@@ -987,10 +989,11 @@ interface DirectoryCategoryState {
   error?: boolean
 }
 type WikiTreeRow =
-  | { kind: 'directory'; rowKey: string; pathKey: string; folderId: string; path: string[]; label: string; depth: number; count: number; hasChildren: boolean; collapsed: boolean }
+  | { kind: 'directory'; rowKey: string; pathKey: string; folderId: string; path: string[]; label: string; depth: number; count: number; hasChildren: boolean; collapsed: boolean; origin?: string }
   | { kind: 'load-more'; rowKey: string; type: string; path: string[]; depth: number; loading: boolean }
   | { kind: 'page'; rowKey: string; page: WikiPage; depth: number }
 interface WikiTreeDirectory {
+  origin?: string
   label: string
   path: string[]
   dirs: Map<string, WikiTreeDirectory>
@@ -1780,6 +1783,12 @@ function directoryPathKey(type: string, parts: string[]): string {
   return `${type}:${parts.join('/')}`
 }
 
+function folderOriginLabel(origin?: string): string {
+  if (origin === 'manual') return t('knowledgeEditor.wikiBrowser.folderOriginManual')
+  if (origin === 'ai') return t('knowledgeEditor.wikiBrowser.folderOriginAI')
+  return t('knowledgeEditor.wikiBrowser.folderOriginUnknown')
+}
+
 function toggleDirectory(pathKey: string) {
   const next = new Set(collapsedDirectories.value)
   if (next.has(pathKey)) {
@@ -1876,6 +1885,7 @@ const activeTreeRows = computed<WikiTreeRow[]>(() => {
       cursor = ensureDirectory(cursor, part)
       if (i === categoryPath.length - 1) {
         cursor.count = category.count
+        cursor.origin = category.origin
       }
     }
   }
@@ -1905,6 +1915,7 @@ const activeTreeRows = computed<WikiTreeRow[]>(() => {
       label: dir.label,
       depth,
       count: dir.count,
+      origin: dir.origin,
       hasChildren: dir.dirs.size > 0,
       collapsed,
     })
@@ -2264,6 +2275,7 @@ async function loadCategoriesForType(type: string, opts: { reset?: boolean; refr
         path: String(folder.path || '').split('/').map(part => part.trim()).filter(Boolean),
         count: wikiFolderCount(folder.page_count),
         id: String(folder.id || ''),
+        origin: folder.origin === 'manual' || folder.origin === 'ai' ? folder.origin : 'unknown',
       }))
       .filter(entry => entry.path.length > 0)
       // Summary is a single page_type; empty folders belong in the merged
@@ -2276,7 +2288,7 @@ async function loadCategoriesForType(type: string, opts: { reset?: boolean; refr
       .map(entry => [directoryPathKey(type, entry.path), entry]))
     const folderIds = opts.reset ? {} : { ...bucket.folderIdByPath }
     for (const entry of incoming) {
-      existing.set(directoryPathKey(type, entry.path), { path: entry.path, count: entry.count })
+      existing.set(directoryPathKey(type, entry.path), { path: entry.path, count: entry.count, origin: entry.origin })
       folderIds[entry.path.join('/')] = entry.id
     }
     bucket.categoryPaths = Array.from(existing.values())

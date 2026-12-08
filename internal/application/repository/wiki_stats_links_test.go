@@ -44,9 +44,14 @@ func TestWikiStatsCountLinksRetainsVerifiedReadGuard(t *testing.T) {
 	page.OutLinks = types.StringArray{"target"}
 	require.NoError(t, db.Create(page).Error)
 	denied := errors.New("source proof no longer valid")
-	ctx := types.WithWikiVerifiedPageReadGuard(t.Context(), "kb", []string{page.ID}, func(_ *gorm.DB, _, _ string, _ *types.WikiPage) error {
-		return denied
-	})
+	ctx := types.WithWikiVerifiedPageReadGuard(
+		t.Context(),
+		"kb",
+		[]string{page.ID},
+		func(_ *gorm.DB, _, _ string, _ *types.WikiPage) error {
+			return denied
+		},
+	)
 	_, err := (&wikiPageRepository{db: db}).CountLinks(ctx, "kb")
 	require.ErrorIs(t, err, denied)
 }

@@ -25,16 +25,21 @@ func materializeWikiPageFolder(tx *gorm.DB, page *types.WikiPage) error {
 	for depth, name := range path {
 		folder = types.WikiFolder{}
 		find := func() error {
-			return tx.Clauses(clause.Locking{Strength: "UPDATE"}).Where("knowledge_base_id=? AND tenant_id=? AND parent_id=? AND name=?",
-				page.KnowledgeBaseID, page.TenantID, parent, name).Take(&folder).Error
+			return tx.Clauses(clause.Locking{Strength: "UPDATE"}).
+				Where("knowledge_base_id=? AND tenant_id=? AND parent_id=? AND name=?",
+					page.KnowledgeBaseID, page.TenantID, parent, name).
+				Take(&folder).
+				Error
 		}
 		err := find()
 		if errors.Is(err, gorm.ErrRecordNotFound) {
 			now := time.Now()
-			folder = types.WikiFolder{ID: uuid.NewString(), TenantID: page.TenantID,
+			folder = types.WikiFolder{
+				ID: uuid.NewString(), TenantID: page.TenantID,
 				KnowledgeBaseID: page.KnowledgeBaseID, ParentID: parent, Name: name,
 				Path: strings.Join(path[:depth+1], "/"), Depth: depth + 1,
-				Origin: "ai", RetainEmpty: false, CreatedAt: now, UpdatedAt: now}
+				Origin: "ai", RetainEmpty: false, CreatedAt: now, UpdatedAt: now,
+			}
 			if err := tx.Clauses(clause.OnConflict{DoNothing: true}).Create(&folder).Error; err != nil {
 				return err
 			}

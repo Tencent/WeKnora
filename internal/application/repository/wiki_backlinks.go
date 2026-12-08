@@ -31,6 +31,19 @@ func (r *wikiPageRepository) UpdateBacklink(ctx context.Context, kb, target, sou
 			if err != nil {
 				return err
 			}
+			var originalSeal WikiMCPProvenance
+			proved := false
+			if p, ok := ctx.Value(wikiGenerationProofKey{}).(*wikiGenerationProof); ok {
+				if err := tx.Where("page_id=?", page.ID).Take(&originalSeal).Error; err != nil {
+					return err
+				}
+				if !isWikiManualSeal(&originalSeal) {
+					if err := verifyWikiSeal(&page, p, &originalSeal, nil, true); err != nil {
+						return err
+					}
+					proved = true
+				}
+			}
 			if add {
 				page.InLinks = append(page.InLinks, source)
 			} else {
@@ -43,6 +56,13 @@ func (r *wikiPageRepository) UpdateBacklink(ctx context.Context, kb, target, sou
 			}
 			if err := sealWikiMCPMutation(tx, ctx, &page); err != nil {
 				return err
+			}
+			if proved && originalSeal.PageSHA256 == wikiPageDigest(&page) {
+				// Incoming links are outside the signed content. Restore the
+				// exact current seal instead of adding unrelated producer inputs.
+				if err := tx.Clauses(clause.OnConflict{UpdateAll: true}).Create(&originalSeal).Error; err != nil {
+					return err
+				}
 			}
 			return restoreWikiManualBacklinkSeal(tx, &page, manualSeal)
 		})

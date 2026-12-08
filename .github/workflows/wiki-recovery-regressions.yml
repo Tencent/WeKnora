@@ -15,6 +15,7 @@ on:
       - "internal/types/wiki_claim_owner.go"
       - "internal/types/wiki_page.go"
       - "cmd/wiki-regenerate/**"
+      - "cmd/wiki-folder-quality/**"
       - ".github/workflows/wiki-recovery-regressions.yml"
   push:
     branches: [main]
@@ -30,6 +31,7 @@ on:
       - "internal/types/wiki_claim_owner.go"
       - "internal/types/wiki_page.go"
       - "cmd/wiki-regenerate/**"
+      - "cmd/wiki-folder-quality/**"
       - ".github/workflows/wiki-recovery-regressions.yml"
   workflow_dispatch:
 
@@ -97,9 +99,18 @@ jobs:
         run: |
           mkdir -p operator-artifacts
           go build -o operator-artifacts/wiki-regenerate ./cmd/wiki-regenerate
+          CGO_ENABLED=0 go build -trimpath -o operator-artifacts/wiki-folder-quality ./cmd/wiki-folder-quality
           git rev-parse HEAD > operator-artifacts/source-sha.txt
           go version > operator-artifacts/go-version.txt
-          sha256sum operator-artifacts/wiki-regenerate > operator-artifacts/SHA256SUMS
+          sha256sum operator-artifacts/wiki-regenerate operator-artifacts/wiki-folder-quality > operator-artifacts/SHA256SUMS
+      - name: Verify traced inputs and reversible directory governance on PostgreSQL
+        env:
+          WIKI_HISTORY_POSTGRES_DSN: postgres://postgres:synthetic-wiki-only@127.0.0.1:5432/wiki_regression?sslmode=disable
+          WIKI_FOLDER_POSTGRES_DSN: postgres://postgres:synthetic-wiki-only@127.0.0.1:5432/wiki_regression?sslmode=disable
+        run: >-
+          go test -race -count=1 -timeout=5m
+          ./internal/application/repository ./internal/application/service ./cmd/wiki-folder-quality
+          -run 'TestMaterializeWikiFolderPostgres|TestWikiFolderQuality|TestWikiInputTracePostgres'
       - uses: actions/upload-artifact@v6
         with:
           name: wiki-operator-${{ github.sha }}

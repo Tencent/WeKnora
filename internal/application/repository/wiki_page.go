@@ -652,6 +652,9 @@ func (r *wikiPageRepository) ListSlugsBySourceRef(
 		Pluck("slug", &slugs).Error; err != nil {
 		return nil, err
 	}
+	if err := traceWikiSlugReads(ctx, r.db, kbID, slugs); err != nil {
+		return nil, err
+	}
 	return slugs, nil
 }
 
@@ -680,6 +683,9 @@ func (r *wikiPageRepository) ListBySlugs(
 		return nil, err
 	}
 	out := make(map[string]*types.WikiPageLite, len(rows))
+	if err := traceWikiLiteReads(ctx, r.db, kbID, rows); err != nil {
+		return nil, err
+	}
 	for i := range rows {
 		r := rows[i]
 		out[r.Slug] = &r
@@ -732,7 +738,28 @@ var ErrWikiFolderConflict = errors.New("wiki folder name conflict")
 var ErrWikiFolderNotEmpty = errors.New("wiki folder is not empty")
 
 func (r *wikiPageRepository) CreateFolder(ctx context.Context, folder *types.WikiFolder) error {
-	return r.db.WithContext(ctx).Create(folder).Error
+	return r.db.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
+		if err := lockWikiFolderParent(tx, folder); err != nil {
+			return err
+		}
+		return tx.Create(folder).Error
+	})
+}
+
+// Parent creation/moves share the same lock as empty-folder deletion. A
+// concurrent prune must not orphan an explicitly created or moved directory.
+func lockWikiFolderParent(tx *gorm.DB, folder *types.WikiFolder) error {
+	if folder.ParentID == "" {
+		return nil
+	}
+	var parent types.WikiFolder
+	err := tx.Clauses(clause.Locking{Strength: "UPDATE"}).
+		Where("id=? AND knowledge_base_id=? AND tenant_id=?", folder.ParentID, folder.KnowledgeBaseID, folder.TenantID).
+		Take(&parent).Error
+	if errors.Is(err, gorm.ErrRecordNotFound) {
+		return ErrWikiFolderNotFound
+	}
+	return err
 }
 
 func (r *wikiPageRepository) GetFolderByID(
@@ -794,25 +821,30 @@ func (r *wikiPageRepository) ListAllFolders(ctx context.Context, kbID string) ([
 }
 
 func (r *wikiPageRepository) UpdateFolder(ctx context.Context, folder *types.WikiFolder) error {
-	result := r.db.WithContext(ctx).
-		Model(&types.WikiFolder{}).
-		Where("id = ?", folder.ID).
-		Updates(map[string]interface{}{
-			"parent_id":    folder.ParentID,
-			"name":         folder.Name,
-			"path":         folder.Path,
-			"depth":        folder.Depth,
-			"sort_order":   folder.SortOrder,
-			"retain_empty": folder.RetainEmpty,
-			"updated_at":   folder.UpdatedAt,
-		})
-	if result.Error != nil {
-		return result.Error
-	}
-	if result.RowsAffected == 0 {
-		return ErrWikiFolderNotFound
-	}
-	return nil
+	return r.db.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
+		if err := lockWikiFolderParent(tx, folder); err != nil {
+			return err
+		}
+		result := tx.
+			Model(&types.WikiFolder{}).
+			Where("id = ?", folder.ID).
+			Updates(map[string]interface{}{
+				"parent_id":    folder.ParentID,
+				"name":         folder.Name,
+				"path":         folder.Path,
+				"depth":        folder.Depth,
+				"sort_order":   folder.SortOrder,
+				"retain_empty": folder.RetainEmpty,
+				"updated_at":   folder.UpdatedAt,
+			})
+		if result.Error != nil {
+			return result.Error
+		}
+		if result.RowsAffected == 0 {
+			return ErrWikiFolderNotFound
+		}
+		return nil
+	})
 }
 
 func (r *wikiPageRepository) DeleteFolder(ctx context.Context, kbID string, id string) error {
@@ -828,7 +860,8 @@ func (r *wikiPageRepository) DeleteAutoFolderIfEmpty(ctx context.Context, kbID s
 func (r *wikiPageRepository) deleteEmptyFolder(ctx context.Context, kbID string, id string, automatic bool) error {
 	return r.db.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
 		var folder types.WikiFolder
-		if err := tx.Clauses(clause.Locking{Strength: "UPDATE"}).Where("knowledge_base_id=? AND id=?", kbID, id).Take(&folder).Error; err != nil {
+		if err := tx.Clauses(clause.Locking{Strength: "UPDATE"}).
+			Where("knowledge_base_id=? AND id=?", kbID, id).Take(&folder).Error; err != nil {
 			if errors.Is(err, gorm.ErrRecordNotFound) {
 				return ErrWikiFolderNotFound
 			}
@@ -953,13 +986,14 @@ func (r *wikiPageRepository) ListSummariesByKnowledgeIDs(
 	// containment branches each get their own GIN index probe; the
 	// LIKE branch falls back to the text fulltext GIN.
 	type row struct {
+		ID         string            `gorm:"column:id"`
 		Content    string            `gorm:"column:content"`
 		SourceRefs types.StringArray `gorm:"column:source_refs"`
 	}
 
 	q := wikiBrowserPageDB(ctx, r.db).
 		Model(&types.WikiPage{}).
-		Select("content", "source_refs").
+		Select("id", "content", "source_refs").
 		Where("knowledge_base_id = ? AND page_type = ? AND status <> ?",
 			kbID, types.WikiPageTypeSummary, types.WikiPageStatusArchived)
 
@@ -1011,7 +1045,18 @@ func (r *wikiPageRepository) ListSummariesByKnowledgeIDs(
 		}
 	}
 	out := make(map[string]string, len(rows))
+	traceDB := r.db
 	for _, r := range rows {
+		if WikiInputTraceActive(ctx) {
+			var page types.WikiPage
+			if err := wikiBrowserPageDB(ctx, traceDB).
+				Where("id=?", r.ID).First(&page).Error; err != nil {
+				return nil, err
+			}
+			if page.Content != r.Content || wikiDigest(page.SourceRefs) != wikiDigest(r.SourceRefs) {
+				return nil, ErrWikiMCPInputsChanged
+			}
+		}
 		for _, ref := range r.SourceRefs {
 			refKID := types.WikiSourceKnowledgeID(ref)
 			if _, want := kidSet[refKID]; !want {
@@ -1046,6 +1091,9 @@ func (r *wikiPageRepository) ExistsSlugs(
 		Where("knowledge_base_id = ? AND slug IN ? AND status <> ?",
 			kbID, slugs, types.WikiPageStatusArchived).
 		Pluck("slug", &live).Error; err != nil {
+		return nil, err
+	}
+	if err := traceWikiSlugReads(ctx, r.db, kbID, live); err != nil {
 		return nil, err
 	}
 	out := make(map[string]bool, len(slugs))
@@ -1129,6 +1177,8 @@ func (r *wikiPageRepository) ListByTypeRecent(
 	pageType string,
 	limit int,
 ) ([]types.WikiIndexEntry, error) {
+	// Index framing is a KB-wide projection; retain the full closure.
+	BroadenWikiInputTrace(ctx)
 	if limit <= 0 {
 		limit = 200
 	}
@@ -1194,6 +1244,9 @@ func (r *wikiPageRepository) FindSimilarPages(
 		return nil, err
 	}
 	out := make([]*types.WikiPageLite, len(rows))
+	if err := traceWikiLiteReads(ctx, r.db, kbID, rows); err != nil {
+		return nil, err
+	}
 	for i := range rows {
 		r := rows[i]
 		out[i] = &r
@@ -1290,6 +1343,9 @@ func (r *wikiPageRepository) FindPagesByNormalizedTitles(
 			Order("slug ASC").
 			Limit(wikiNormalizedTitleLookupLimit(len(chunk))).
 			Scan(&rows).Error; err != nil {
+			return nil, err
+		}
+		if err := traceWikiLiteReads(ctx, r.db, kbID, rows); err != nil {
 			return nil, err
 		}
 		for i := range rows {
@@ -1561,6 +1617,7 @@ func (r *wikiPageRepository) CountLinks(ctx context.Context, kbID string) (int64
 
 // CountByType returns page counts grouped by type for a knowledge base.
 func (r *wikiPageRepository) CountByType(ctx context.Context, kbID string) (map[string]int64, error) {
+	BroadenWikiInputTrace(ctx)
 	type result struct {
 		PageType string
 		Count    int64

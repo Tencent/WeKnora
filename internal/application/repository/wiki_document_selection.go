@@ -233,9 +233,11 @@ func beginWikiDocumentGeneration(
 			}
 		}
 		if page != nil {
-			return verifyWikiProof(db, page, fresh, false, nil)
+			if err := verifyWikiProof(db, page, fresh, false, nil); err != nil {
+				return err
+			}
 		}
-		return nil
+		return traceWikiRead(db, knowledge, page, proof)
 	}
 	if retain {
 		proof.Replacement = state

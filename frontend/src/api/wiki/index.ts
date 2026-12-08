@@ -47,6 +47,9 @@ export interface WikiPageListResponse {
 }
 
 export interface WikiFolder {
+  /** Missing on older servers; historical provenance must remain unknown. */
+  origin?: 'manual' | 'ai' | 'unknown';
+  retain_empty?: boolean;
   id: string;
   tenant_id: number;
   knowledge_base_id: string;

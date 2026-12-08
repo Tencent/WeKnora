@@ -19,20 +19,28 @@ func TestWikiDocumentRefreshRetainsPageAcrossFailureRestartAndReplacement(t *tes
 			path := types.StringArray{}
 			if folder != "" {
 				path = types.StringArray{"Manual"}
-				require.NoError(t, db.Create(&types.WikiFolder{ID: folder, TenantID: 1,
+				require.NoError(t, db.Create(&types.WikiFolder{
+					ID: folder, TenantID: 1,
 					KnowledgeBaseID: "public-two", Name: "Manual", Path: "Manual", Depth: 1,
-					Origin: "manual", RetainEmpty: true}).Error)
+					Origin: "manual", RetainEmpty: true,
+				}).Error)
 			}
-			old := &types.WikiPage{ID: "retained", TenantID: 1, KnowledgeBaseID: "public-two",
+			old := &types.WikiPage{
+				ID: "retained", TenantID: 1, KnowledgeBaseID: "public-two",
 				Slug: "concept/retained", Title: "Before", Content: "UNVERIFIED_OLD_TEXT",
 				PageType: "concept", Status: "published", Version: 3,
 				SourceRefs: types.StringArray{"public-two-doc"}, FolderID: folder, CategoryPath: path,
-				Depth: len(path), SortOrder: 7}
+				Depth: len(path), SortOrder: 7,
+			}
 			require.NoError(t, db.Create(old).Error)
 			// Re-entering after cancellation/crash must preserve the same visible
 			// page and durable work, without publishing old text to generation.
 			for range 2 {
-				work, selection, err := repository.BeginWikiDocumentRefreshGeneration(context.Background(), repo, "public-two")
+				work, selection, err := repository.BeginWikiDocumentRefreshGeneration(
+					context.Background(),
+					repo,
+					"public-two",
+				)
 				require.NoError(t, err)
 				require.Zero(t, selection.IsolatedPages)
 				_, err = repo.GetBySlug(work, "public-two", old.Slug)
@@ -44,10 +52,12 @@ func TestWikiDocumentRefreshRetainsPageAcrossFailureRestartAndReplacement(t *tes
 			}
 			work, _, err := repository.BeginWikiDocumentRefreshGeneration(context.Background(), repo, "public-two")
 			require.NoError(t, err)
-			candidate := &types.WikiPage{ID: "candidate", TenantID: 1, KnowledgeBaseID: "public-two",
+			candidate := &types.WikiPage{
+				ID: "candidate", TenantID: 1, KnowledgeBaseID: "public-two",
 				Slug: old.Slug, Title: "After", Content: "new verified output", PageType: "concept",
 				Status: "published", SourceRefs: types.StringArray{"public-two-doc"},
-				PlannedFolderPath: []string{"Unwanted", "New"}}
+				PlannedFolderPath: []string{"Unwanted", "New"},
+			}
 			pages := &wikiPageService{repo: repo}
 			_, err = pages.CreatePage(work, candidate)
 			require.NoError(t, err)
@@ -75,14 +85,19 @@ func TestWikiDocumentRefreshRejectsChangedSourcesAndConcurrentEdits(t *testing.T
 			db := types.EnableLegacyReadGuards(f.DB)
 			require.NoError(t, db.AutoMigrate(&types.WikiPageRevision{}))
 			repo := repository.NewWikiPageRepository(db)
-			old := &types.WikiPage{ID: "retained", TenantID: 1, KnowledgeBaseID: "public-two",
+			old := &types.WikiPage{
+				ID: "retained", TenantID: 1, KnowledgeBaseID: "public-two",
 				Slug: "concept/retained", Content: "old", PageType: "concept", Status: "published",
-				Version: 3, SourceRefs: types.StringArray{"public-two-doc"}}
+				Version: 3, SourceRefs: types.StringArray{"public-two-doc"},
+			}
 			require.NoError(t, db.Create(old).Error)
 			work, _, err := repository.BeginWikiDocumentRefreshGeneration(context.Background(), repo, "public-two")
 			require.NoError(t, err)
 			if mutation == "source" {
-				require.NoError(t, db.Model(&types.Knowledge{}).Where("id='public-two-doc'").Update("title", "changed").Error)
+				require.NoError(
+					t,
+					db.Model(&types.Knowledge{}).Where("id='public-two-doc'").Update("title", "changed").Error,
+				)
 			} else {
 				require.NoError(t, db.Model(old).Update("content", "human edit").Error)
 			}

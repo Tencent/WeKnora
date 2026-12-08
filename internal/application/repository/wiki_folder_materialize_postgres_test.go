@@ -39,9 +39,14 @@ func TestMaterializeWikiFolderPostgresConcurrentAndRollback(t *testing.T) {
 	require.NoError(t, db.AutoMigrate(&types.WikiFolder{}, &types.WikiPage{}))
 	require.NoError(t, db.Exec(`CREATE UNIQUE INDEX live_folder_sibling ON wiki_folders
  (knowledge_base_id,parent_id,name) WHERE deleted_at IS NULL`).Error)
-	require.NoError(t, db.Exec(`ALTER TABLE wiki_pages ADD CONSTRAINT reject_failed_page CHECK(title<>'storage failure')`).Error)
-	manual := &types.WikiFolder{ID: uuid.NewString(), TenantID: 1, KnowledgeBaseID: "kb", Name: "Shared",
-		Path: "Shared", Depth: 1, Origin: "manual", RetainEmpty: true}
+	require.NoError(
+		t,
+		db.Exec(`ALTER TABLE wiki_pages ADD CONSTRAINT reject_failed_page CHECK(title<>'storage failure')`).Error,
+	)
+	manual := &types.WikiFolder{
+		ID: uuid.NewString(), TenantID: 1, KnowledgeBaseID: "kb", Name: "Shared",
+		Path: "Shared", Depth: 1, Origin: "manual", RetainEmpty: true,
+	}
 	require.NoError(t, db.Create(manual).Error)
 	start := make(chan struct{})
 	results := make(chan error, 2)
@@ -86,23 +91,34 @@ func TestMaterializeWikiFolderPostgresConcurrentAndRollback(t *testing.T) {
 		return tx.Create(failed).Error
 	})
 	require.Error(t, err)
-	require.NoError(t, db.Model(&types.WikiFolder{}).Where("name IN ?", []string{"Rollback", "Leaf"}).Count(&count).Error)
+	require.NoError(
+		t,
+		db.Model(&types.WikiFolder{}).Where("name IN ?", []string{"Rollback", "Leaf"}).Count(&count).Error,
+	)
 	require.Zero(t, count, "a real failed PostgreSQL insert must roll back the entire new chain")
 	foreign := makeWikiPage("kb", "concept/foreign", "concept", "published")
 	foreign.TenantID = 2
 	foreign.PlannedFolderPath = []string{"Shared", "Concurrent"}
 	require.Error(t, db.Transaction(func(tx *gorm.DB) error { return materializeWikiPageFolder(tx, foreign) }),
 		"a corrupted cross-tenant sibling must fail closed")
-	for _, intent := range []string{"rename", "generated page"} {
+	for _, intent := range []string{"rename", "generated page", "manual child"} {
 		t.Run("prune waits for "+intent, func(t *testing.T) {
-			folder := &types.WikiFolder{ID: uuid.NewString(), TenantID: 1, KnowledgeBaseID: "kb",
-				Name: intent, Path: intent, Depth: 1, Origin: "ai"}
+			folder := &types.WikiFolder{
+				ID: uuid.NewString(), TenantID: 1, KnowledgeBaseID: "kb",
+				Name: intent, Path: intent, Depth: 1, Origin: "ai",
+			}
 			require.NoError(t, db.Create(folder).Error)
 			tx := db.Begin()
 			require.NoError(t, tx.Error)
 			t.Cleanup(func() { _ = tx.Rollback().Error })
 			if intent == "rename" {
 				require.NoError(t, tx.Model(folder).Update("retain_empty", true).Error)
+			} else if intent == "manual child" {
+				child := &types.WikiFolder{
+					ID: uuid.NewString(), TenantID: 1, KnowledgeBaseID: "kb",
+					ParentID: folder.ID, Name: "Child", Path: intent + "/Child", Depth: 2, Origin: "manual", RetainEmpty: true,
+				}
+				require.NoError(t, NewWikiPageRepository(tx).CreateFolder(t.Context(), child))
 			} else {
 				page := makeWikiPage("kb", "concept/locked", "concept", "published")
 				page.PlannedFolderPath = []string{intent}
@@ -115,7 +131,10 @@ func TestMaterializeWikiFolderPostgresConcurrentAndRollback(t *testing.T) {
 			// transaction, rather than relying on goroutine scheduling or sleeps.
 			require.Eventually(t, func() bool {
 				var waiting int64
-				err := db.Raw("SELECT count(*) FROM pg_stat_activity WHERE datname=current_database() AND wait_event_type='Lock' AND query LIKE '%wiki_folders%'").Scan(&waiting).Error
+				err := db.Raw("SELECT count(*) FROM pg_stat_activity WHERE datname=current_database() " +
+					"AND wait_event_type='Lock' AND query LIKE '%wiki_folders%'").
+					Scan(&waiting).
+					Error
 				return err == nil && waiting > 0
 			}, 5*time.Second, 10*time.Millisecond)
 			require.NoError(t, tx.Commit().Error)
