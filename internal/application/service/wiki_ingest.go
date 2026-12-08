@@ -1646,15 +1646,9 @@ type WikiBatchContext struct {
 	ContentInstructions    string
 	ExtractionInstructions string
 
-	// PlannedFolderID holds the per-slug wiki_folders.id assigned by the batch
-	// taxonomy planning pass (planBatchTaxonomy + folder resolution), keyed by
-	// page slug. Reduce applies it only to pages that aren't already filed
-	// (FolderID == ""), so the whole batch lands on one coherent tree without
-	// churning user-curated placements. The folders themselves are created
-	// sequentially before reduce, so the parallel reduce phase only assigns
-	// pre-resolved ids and never races on folder creation. Read-only during
-	// reduce.
-	PlannedFolderID map[string]string
+	// PlannedFolderPath stays in memory until successful generation. Repository
+	// Create materializes it in the same transaction as the new page.
+	PlannedFolderPath map[string][]string
 
 	// identityClaims is the Lite-mode and Redis-error fallback for identity
 	// reservations. Map workers in one batch run concurrently even though Lite

@@ -850,14 +850,23 @@ func (s *wikiPageService) GetStats(ctx context.Context, kbID string) (*types.Wik
 		return nil, err
 	}
 
-	// Count total links
-	pages, err := s.repo.ListAll(ctx, kbID)
-	if err != nil {
-		return nil, err
-	}
 	var totalLinks int64
-	for _, p := range pages {
-		totalLinks += int64(len(p.OutLinks))
+	if counter, ok := s.repo.(interface {
+		CountLinks(context.Context, string) (int64, error)
+	}); ok {
+		// Polling must not hydrate every page body just to count its links.
+		totalLinks, err = counter.CountLinks(ctx, kbID)
+		if err != nil {
+			return nil, err
+		}
+	} else {
+		pages, listErr := s.repo.ListAll(ctx, kbID)
+		if listErr != nil {
+			return nil, listErr
+		}
+		for _, p := range pages {
+			totalLinks += int64(len(p.OutLinks))
+		}
 	}
 
 	// Get recent updates (last 10)
@@ -1700,8 +1709,14 @@ func (s *wikiPageService) ListChildFolders(
 			return nil, err
 		}
 	}
-	recScoped := recursiveFolderCounts(all, scopedDirect)
-	recAll := recursiveFolderCounts(all, allDirect)
+	recScoped, err := recursiveFolderCounts(all, scopedDirect)
+	if err != nil {
+		return nil, err
+	}
+	recAll, err := recursiveFolderCounts(all, allDirect)
+	if err != nil {
+		return nil, err
+	}
 	showEmptyFolders := len(pageTypes) > 1
 	// A folder belongs in this view if it (recursively) contains a page of the
 	// requested types, or — only in the merged knowledge view — if it is a
@@ -1717,42 +1732,77 @@ func (s *wikiPageService) ListChildFolders(
 	}
 
 	out := make([]types.WikiFolderNode, 0)
+	hasRelevantChildren := make(map[string]bool, len(all))
+	for _, f := range all {
+		if relevant(f.ID) {
+			hasRelevantChildren[f.ParentID] = true
+		}
+	}
 	for _, f := range all {
 		if f.ParentID != parentID || !relevant(f.ID) {
 			continue
 		}
-		hasChildren := false
-		for _, g := range all {
-			if g.ParentID == f.ID && relevant(g.ID) {
-				hasChildren = true
-				break
-			}
-		}
 		out = append(out, types.WikiFolderNode{
 			WikiFolder:  *f,
 			PageCount:   recScoped[f.ID],
-			HasChildren: hasChildren,
+			HasChildren: hasRelevantChildren[f.ID],
 		})
 	}
 	return out, nil
 }
 
-// recursiveFolderCounts maps each folder id to the sum of `direct` page counts
-// over the folder and all of its descendants, using the materialized path so a
-// single pass over the (navigation-sized) folder set suffices.
-func recursiveFolderCounts(all []*types.WikiFolder, direct map[string]int64) map[string]int64 {
+// recursiveFolderCounts aggregates the authoritative parent graph in O(n).
+// Missing references and cycles are errors, never plausible zero counts.
+func recursiveFolderCounts(all []*types.WikiFolder, direct map[string]int64) (map[string]int64, error) {
 	res := make(map[string]int64, len(all))
+	parents := make(map[string]string, len(all))
+	remaining := make(map[string]int, len(all))
 	for _, f := range all {
-		sum := direct[f.ID]
-		prefix := f.Path + "/"
-		for _, g := range all {
-			if g.ID != f.ID && strings.HasPrefix(g.Path, prefix) {
-				sum += direct[g.ID]
+		if f == nil || f.ID == "" {
+			return nil, errors.New("invalid wiki folder identity")
+		}
+		if _, duplicate := parents[f.ID]; duplicate {
+			return nil, errors.New("duplicate wiki folder identity")
+		}
+		parents[f.ID] = f.ParentID
+		res[f.ID] = direct[f.ID]
+	}
+	for id, parent := range parents {
+		if parent == "" {
+			continue
+		}
+		if _, exists := parents[parent]; !exists {
+			return nil, fmt.Errorf("wiki folder %s has missing parent", id)
+		}
+		remaining[parent]++
+	}
+	for id, count := range direct {
+		if id != "" && count != 0 {
+			if _, exists := parents[id]; !exists {
+				return nil, errors.New("wiki pages reference a missing folder")
 			}
 		}
-		res[f.ID] = sum
 	}
-	return res
+	queue := make([]string, 0, len(all))
+	for id := range parents {
+		if remaining[id] == 0 {
+			queue = append(queue, id)
+		}
+	}
+	for i := 0; i < len(queue); i++ {
+		id := queue[i]
+		if parent := parents[id]; parent != "" {
+			res[parent] += res[id]
+			remaining[parent]--
+			if remaining[parent] == 0 {
+				queue = append(queue, parent)
+			}
+		}
+	}
+	if len(queue) != len(all) {
+		return nil, errors.New("wiki folder tree contains a cycle")
+	}
+	return res, nil
 }
 
 // validateFolderName trims and rejects blank names or names carrying directory
@@ -1807,6 +1857,8 @@ func (s *wikiPageService) CreateFolder(
 		Name:            name,
 		Path:            path,
 		Depth:           depth,
+		Origin:          "manual",
+		RetainEmpty:     true,
 		CreatedAt:       now,
 		UpdatedAt:       now,
 	}
@@ -1847,6 +1899,7 @@ func (s *wikiPageService) FindOrCreateFolderPath(
 				Name:            name,
 				Path:            fp,
 				Depth:           depth + 1,
+				Origin:          "ai",
 				CreatedAt:       now,
 				UpdatedAt:       now,
 			}
@@ -1877,6 +1930,16 @@ func (s *wikiPageService) MovePage(
 	page.FolderID = strings.TrimSpace(folderID)
 	if err := s.applyFolderToPage(ctx, page); err != nil {
 		return nil, err
+	}
+	if page.FolderID != "" {
+		folder, err := s.repo.GetFolderByID(ctx, kbID, page.FolderID)
+		if err != nil {
+			return nil, err
+		}
+		folder.RetainEmpty = true
+		if err := s.repo.UpdateFolder(ctx, folder); err != nil {
+			return nil, err
+		}
 	}
 	page.UpdatedAt = time.Now()
 	normalizeWikiHierarchy(page)
@@ -1965,6 +2028,8 @@ func (s *wikiPageService) RenameOrMoveFolder(
 			continue
 		}
 		f.UpdatedAt = now
+		// An explicit rename/move is evidence of human retention intent.
+		f.RetainEmpty = true
 		if err := s.repo.UpdateFolder(ctx, f); err != nil {
 			return nil, err
 		}
@@ -2083,6 +2148,9 @@ func (s *wikiPageService) PruneEmptyFolderChains(
 
 	deleted := make([]string, 0, len(ordered))
 	for _, folder := range ordered {
+		if folder.Origin != "ai" || folder.RetainEmpty {
+			continue
+		}
 		children, err := s.repo.ListChildFolders(ctx, kbID, folder.ID)
 		if err != nil {
 			return deleted, err
@@ -2097,7 +2165,13 @@ func (s *wikiPageService) PruneEmptyFolderChains(
 		if len(pages) > 0 {
 			continue
 		}
-		if err := s.repo.DeleteFolder(ctx, kbID, folder.ID); err != nil {
+		remove := s.repo.DeleteFolder
+		if guarded, ok := s.repo.(interface {
+			DeleteAutoFolderIfEmpty(context.Context, string, string) error
+		}); ok {
+			remove = guarded.DeleteAutoFolderIfEmpty
+		}
+		if err := remove(ctx, kbID, folder.ID); err != nil {
 			if errors.Is(err, repository.ErrWikiFolderNotFound) ||
 				errors.Is(err, repository.ErrWikiFolderNotEmpty) {
 				continue

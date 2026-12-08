@@ -206,7 +206,7 @@ func wikiDependencies(
 	kb string,
 	previous ...*wikiGenerationProof,
 ) (*wikiGenerationProof, error) {
-	if len(previous) == 1 && previous[0] != nil && previous[0].Replacement != nil {
+	if len(previous) == 1 && previous[0] != nil && previous[0].Replacement != nil && !previous[0].Replacement.selected {
 		return wikiPreservingDependencies(db, kb, previous...)
 	}
 	if len(previous) == 1 && previous[0] != nil && previous[0].SelectedSources != nil {

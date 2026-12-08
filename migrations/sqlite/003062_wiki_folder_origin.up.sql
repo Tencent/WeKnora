@@ -1,0 +1,2 @@
+ALTER TABLE wiki_folders ADD COLUMN origin VARCHAR(16) NOT NULL DEFAULT 'unknown';
+ALTER TABLE wiki_folders ADD COLUMN retain_empty BOOLEAN NOT NULL DEFAULT TRUE;

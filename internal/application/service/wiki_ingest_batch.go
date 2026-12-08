@@ -856,8 +856,7 @@ func (s *wikiIngestService) processWikiIngest(ctx context.Context, t *asynq.Task
 	// single pass assigns every new entity/concept slug a coherent category_path
 	// that reuses existing folders. Reduce then only applies the plan to pages
 	// that don't already have a category (user-curated pages are never churned).
-	batchCtx.PlannedFolderID = s.resolvePlannedFolders(ctx, kb,
-		s.planBatchTaxonomy(ctx, chatModel, kb, slugUpdates, lang))
+	batchCtx.PlannedFolderPath = s.planBatchTaxonomy(ctx, chatModel, kb, slugUpdates, lang)
 
 	advanceStage("reduce")
 	// 2. REDUCE PHASE (Parallel upserting grouped by Slug)
@@ -2852,10 +2851,8 @@ func (s *wikiIngestService) reduceSlugUpdatesOnce(
 	if len(firstAddSources) > 0 && (additionFailed || (len(additions) > 0 && !changed)) {
 		return false, "", true, errors.New("wiki_first_add_generation_incomplete")
 	}
-	if page.FolderID == "" && batchCtx != nil {
-		if fid := batchCtx.PlannedFolderID[slug]; fid != "" {
-			page.FolderID = fid
-		}
+	if !exists && page.FolderID == "" && batchCtx != nil {
+		page.PlannedFolderPath = types.CleanWikiCategoryPath(batchCtx.PlannedFolderPath[slug])
 	}
 
 	if changed {
