@@ -110,7 +110,7 @@ jobs:
         run: >-
           go test -race -count=1 -timeout=5m
           ./internal/application/repository ./internal/application/service ./cmd/wiki-folder-quality
-          -run 'TestMaterializeWikiFolderPostgres|TestWikiFolderQuality|TestWikiInputTracePostgres'
+          -run 'TestMaterializeWikiFolderPostgres|TestWikiFolderQuality|TestWikiInputTracePostgres|TestWikiBrowserSnapshotPostgres'
       - uses: actions/upload-artifact@v6
         with:
           name: wiki-operator-${{ github.sha }}
