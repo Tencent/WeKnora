@@ -68,6 +68,12 @@ test('a long question with no boundary is cut at the limit', () => {
   assert.equal(title, '长'.repeat(32))
 })
 
+test('a long question keeps complete Unicode code points at the title limit', () => {
+  const prefix = '知'.repeat(31)
+  assert.equal(deriveManualTitle(prefix + '𠮷野家', '对话摘录'), prefix + '𠮷')
+  assert.equal(deriveManualTitle('🐈'.repeat(40), '对话摘录'), '🐈'.repeat(32))
+})
+
 test('an English question is cut on a word boundary', () => {
   const title = deriveManualTitle('How does a binary view of technology hurt diversity?', '对话摘录')
   assert.equal(title, 'How does a binary view of')
