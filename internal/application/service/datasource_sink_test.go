@@ -22,7 +22,12 @@ func sinkStore(f *sinkRegressionFixture) interfaces.OrdinarySinkRepository {
 }
 
 func sinkItem() *types.FetchedItem {
-	return &types.FetchedItem{ExternalID: "doc", SourceResourceID: "resource", FileName: "doc.md", Content: []byte("new version")}
+	return &types.FetchedItem{
+		ExternalID:       "doc",
+		SourceResourceID: "resource",
+		FileName:         "doc.md",
+		Content:          []byte("new version"),
+	}
 }
 
 func sinkReceipt(t *testing.T, f *sinkRegressionFixture) *types.OrdinarySinkReceipt {
@@ -46,8 +51,14 @@ func TestOrdinarySinkLifecycle(t *testing.T) {
 				require.NoError(t, err)
 				require.True(t, updated)
 				receipt := sinkReceipt(t, f)
-				require.NoError(t, f.db.Model(&types.Knowledge{}).Where("id = ?", receipt.KnowledgeID).UpdateColumn("parse_status", types.ParseStatusFailed).Error)
-				restarted := &DataSourceService{knowledgeService: &sinkFixtureKS{repo: repository.NewKnowledgeRepository(f.db)}, syncLogRepo: repository.NewSyncLogRepository(f.db)}
+				require.NoError(t,
+					f.db.Model(&types.Knowledge{}).Where("id = ?",
+						receipt.KnowledgeID).UpdateColumn("parse_status",
+						types.ParseStatusFailed).Error)
+				restarted := &DataSourceService{
+					knowledgeService: &sinkFixtureKS{repo: repository.NewKnowledgeRepository(f.db)},
+					syncLogRepo:      repository.NewSyncLogRepository(f.db),
+				}
 				_, err = restarted.ingestItem(f.ctx, f.ds, item, nil)
 				require.NoError(t, err, "durable failed model receipt is accepted without replay")
 				require.Equal(t, 1, f.ks.creates)
@@ -55,7 +66,10 @@ func TestOrdinarySinkLifecycle(t *testing.T) {
 				_, err = f.ks.repo.GetKnowledgeByID(f.ctx, 7, "accepted-old")
 				require.NoError(t, err, "parse failure must keep old accepted content")
 				// Synthetic completion, not a model invocation.
-				require.NoError(t, f.db.Model(&types.Knowledge{}).Where("id = ?", receipt.KnowledgeID).UpdateColumn("parse_status", types.ParseStatusCompleted).Error)
+				require.NoError(t,
+					f.db.Model(&types.Knowledge{}).Where("id = ?",
+						receipt.KnowledgeID).UpdateColumn("parse_status",
+						types.ParseStatusCompleted).Error)
 				f.ks.failDelete = true
 				require.Error(t, finishOrdinarySink(f.ctx, f.ks, sinkStore(f), receipt))
 				f.ks.failDelete = false
@@ -81,29 +95,61 @@ func TestOrdinarySinkLifecycle(t *testing.T) {
 				errs := make(chan error, 4)
 				for range 4 {
 					wg.Add(1)
-					go func() { defer wg.Done(); _, err := f.svc.ingestItem(f.ctx, f.ds, sinkItem(), nil); errs <- err }()
+					go func() {
+						defer wg.Done()
+						_,
+							err := f.svc.ingestItem(f.ctx,
+							f.ds,
+							sinkItem(),
+							nil)
+						errs <- err
+					}()
 				}
 				wg.Wait()
 				close(errs)
 				for err := range errs {
-					require.NoError(t, err)
+					if err != nil {
+						require.ErrorContains(t, err, "already processing")
+					}
 				}
+				_, err = f.svc.ingestItem(f.ctx, f.ds, sinkItem(), nil)
+				require.NoError(t, err, "busy duplicate delivery retries the same persisted receipt")
 				require.Equal(t, 1, f.ks.creates)
 				var count int64
-				require.NoError(t, f.db.Model(&types.TaskPendingOp{}).Where("scope = ?", types.KnowledgeDispatchScope).Count(&count).Error)
+				require.NoError(t,
+					f.db.Model(&types.TaskPendingOp{}).Where("scope = ?",
+						types.KnowledgeDispatchScope).Count(&count).Error)
 				require.EqualValues(t, 1, count)
 			})
 			t.Run("stale_generation_and_scope_binding", func(t *testing.T) {
 				f := newSinkRegressionFixture(t, dialect)
-				require.NoError(t, f.db.Model(&types.SyncLog{}).Where("id = ?", "sink-run").UpdateColumn("execution_generation", 2).Error)
+				require.NoError(t,
+					f.db.Model(&types.SyncLog{}).Where("id = ?",
+						"sink-run").UpdateColumn("execution_generation",
+						2).Error)
 				_, err := f.svc.ingestItem(f.ctx, f.ds, sinkItem(), nil)
 				require.ErrorIs(t, err, types.ErrStaleSyncExecution)
 				require.Zero(t, f.ks.creates)
-				current := types.WithSyncExecution(f.ctx, types.SyncExecution{TenantID: 7, DataSourceID: f.ds.ID, SyncLogID: "sink-run", Generation: 2})
-				requested := &types.OrdinarySinkReceipt{TenantID: 7, KnowledgeBaseID: "foreign-kb", DataSourceID: f.ds.ID, ExternalID: "doc", KnowledgeID: "candidate"}
+				current := types.WithSyncExecution(f.ctx,
+					types.SyncExecution{
+						TenantID:     7,
+						DataSourceID: f.ds.ID,
+						SyncLogID:    "sink-run",
+						Generation:   2,
+					})
+				requested := &types.OrdinarySinkReceipt{
+					TenantID:        7,
+					KnowledgeBaseID: "foreign-kb",
+					DataSourceID:    f.ds.ID,
+					ExternalID:      "doc",
+					KnowledgeID:     "candidate",
+				}
 				_, err = sinkStore(f).PrepareOrdinarySink(current, requested)
 				require.ErrorIs(t, err, types.ErrStaleSyncExecution)
-				require.NoError(t, f.db.Model(&types.DataSource{}).Where("id = ?", f.ds.ID).UpdateColumn("type", "feishu").Error)
+				require.NoError(t,
+					f.db.Model(&types.DataSource{}).Where("id = ?",
+						f.ds.ID).UpdateColumn("type",
+						"feishu").Error)
 				requested.KnowledgeBaseID = f.ds.KnowledgeBaseID
 				_, err = sinkStore(f).PrepareOrdinarySink(current, requested)
 				require.ErrorIs(t, err, types.ErrStaleSyncExecution)
@@ -112,18 +158,23 @@ func TestOrdinarySinkLifecycle(t *testing.T) {
 				f := newSinkRegressionFixture(t, dialect)
 				f.old(t)
 				fail := true
-				require.NoError(t, f.db.Callback().Delete().Before("gorm:delete").Register("fixture_hard_delete", func(tx *gorm.DB) {
-					if fail && tx.Statement.Unscoped && tx.Statement.Table == "knowledges" {
-						_ = tx.AddError(errors.New("fixture hard-delete failure"))
-					}
-				}))
+				require.NoError(t,
+					f.db.Callback().Delete().Before("gorm:delete").Register("fixture_hard_delete",
+						func(tx *gorm.DB) {
+							if fail && tx.Statement.Unscoped && tx.Statement.Table == "knowledges" {
+								_ = tx.AddError(errors.New("fixture hard-delete failure"))
+							}
+						}))
 				item := &types.FetchedItem{ExternalID: "doc", IsDeleted: true}
 				require.Error(t, f.svc.applyFetchedItem(f.ctx, f.ds, item, nil, &types.SyncResult{}))
 				var held types.Knowledge
 				require.NoError(t, f.db.Unscoped().First(&held, "id = ?", "accepted-old").Error)
 				require.True(t, held.DeletedAt.Valid)
 				fail = false
-				restarted := &DataSourceService{knowledgeService: &sinkFixtureKS{repo: repository.NewKnowledgeRepository(f.db)}, syncLogRepo: repository.NewSyncLogRepository(f.db)}
+				restarted := &DataSourceService{
+					knowledgeService: &sinkFixtureKS{repo: repository.NewKnowledgeRepository(f.db)},
+					syncLogRepo:      repository.NewSyncLogRepository(f.db),
+				}
 				result := &types.SyncResult{}
 				require.NoError(t, restarted.applyFetchedItem(f.ctx, f.ds, item, nil, result))
 				require.Equal(t, 1, result.Deleted)
@@ -145,12 +196,20 @@ type sinkURLFixture struct {
 	metadata map[string]string
 }
 
-func (s *sinkURLFixture) CreateKnowledgeFromURL(ctx context.Context, kb, raw, filename, _ string, _ *bool,
+func (s *sinkURLFixture) CreateKnowledgeFromURL(ctx context.Context, kb, _, filename, _ string, _ *bool,
 	_ string, tags []string, channel string, _ *types.KnowledgeProcessOverrides,
 ) (*types.Knowledge, error) {
 	admission := ctx.Value(ordinaryFileAdmissionKey{}).(ordinarySinkAdmission)
 	s.metadata = admission.Metadata
-	return s.CreateKnowledgeFromFile(ctx, kb, &multipart.FileHeader{}, admission.Metadata, nil, filename, tags, channel, nil)
+	return s.CreateKnowledgeFromFile(ctx,
+		kb,
+		&multipart.FileHeader{},
+		admission.Metadata,
+		nil,
+		filename,
+		tags,
+		channel,
+		nil)
 }
 
 func testOrdinaryURLMetadata(t *testing.T, withTimes bool) {
@@ -191,11 +250,19 @@ func TestOrdinarySinkUnknownProcessingNeverReplays(t *testing.T) {
 	require.NoError(t, err)
 	// Nil model/parser/chunk services make any physical replay fail this test.
 	worker := &knowledgeService{repo: f.ks.repo}
-	require.NoError(t, worker.processDurableDocument(f.ctx, asynq.NewTask(types.TypeDocumentProcess, payload), intent.Task))
+	require.NoError(t,
+		worker.processDurableDocument(f.ctx,
+			asynq.NewTask(types.TypeDocumentProcess,
+				payload),
+			intent.Task))
 	current, err := repo.GetKnowledgeDispatch(f.ctx, 7, receipt.KnowledgeID)
 	require.NoError(t, err)
 	require.Equal(t, "attention", current.Op)
-	require.Error(t, worker.processDurableDocument(f.ctx, asynq.NewTask(types.TypeDocumentProcess, payload), intent.Task))
+	require.Error(t,
+		worker.processDurableDocument(f.ctx,
+			asynq.NewTask(types.TypeDocumentProcess,
+				payload),
+			intent.Task))
 	_, err = f.ks.repo.GetKnowledgeByID(f.ctx, 7, "accepted-old")
 	require.NoError(t, err)
 }

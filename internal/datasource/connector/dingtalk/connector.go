@@ -1730,7 +1730,10 @@ func sanitizeFilename(name string) string {
 // Empty revision forces a real fetch for a still-present document; it is not
 // evidence that its body or model work was accepted. Never mutate the caller's
 // stored baseline. Existing scope completeness/move fences remain in sync().
-func (c *Connector) WithSinkOwnershipCursor(cursor *types.SyncCursor, owners []types.SourceSinkOwner) (*types.SyncCursor, error) {
+func (c *Connector) WithSinkOwnershipCursor(
+	cursor *types.SyncCursor,
+	owners []types.SourceSinkOwner,
+) (*types.SyncCursor, error) {
 	state, err := decodeCursor(cursor)
 	if err != nil {
 		return nil, err

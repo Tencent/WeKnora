@@ -194,6 +194,23 @@ func finishOrdinarySink(ctx context.Context, svc interfaces.KnowledgeService,
 	if candidate.ParseStatus != types.ParseStatusCompleted {
 		return nil
 	}
+	dispatch, ok := svc.GetRepository().(interfaces.KnowledgeDispatchRepository)
+	if !ok {
+		return errOrdinarySinkAttention
+	}
+	op, err := dispatch.GetKnowledgeDispatch(ctx, receipt.TenantID, receipt.KnowledgeID)
+	if err != nil {
+		return err
+	}
+	var intent types.KnowledgeDispatch
+	if err := json.Unmarshal(op.Payload, &intent); err != nil {
+		return err
+	}
+	if intent.Revision != candidate.FileHash || intent.Task.KnowledgeID != candidate.ID ||
+		intent.Task.TenantID != receipt.TenantID || intent.Task.KnowledgeBaseID != receipt.KnowledgeBaseID ||
+		(intent.Task.FilePath != "" && intent.Task.FilePath != candidate.FilePath) {
+		return errOrdinarySinkAttention
+	}
 	meta := candidate.GetMetadata()
 	if candidate.KnowledgeBaseID != receipt.KnowledgeBaseID || meta["datasource_id"] != receipt.DataSourceID ||
 		meta["sink_external_id"] != receipt.ExternalID ||

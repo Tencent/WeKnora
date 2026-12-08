@@ -6,7 +6,7 @@ import (
 	"github.com/Tencent/WeKnora/internal/types"
 )
 
-// Optional durable source-sink capability; ordinary sync fails closed without it.
+// OrdinarySinkRepository provides durable source-sink admission; ordinary sync fails closed without it.
 type OrdinarySinkRepository interface {
 	PrepareOrdinarySink(context.Context, *types.OrdinarySinkReceipt) (*types.OrdinarySinkReceipt, error)
 	ListOrdinarySinks(context.Context, int64, int) ([]*types.TaskPendingOp, error)

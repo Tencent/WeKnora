@@ -576,7 +576,15 @@ func TestProcessSync_SyncDeletionsDeletesMatchingKnowledge(t *testing.T) {
 	f := newSinkRegressionFixture(t, "sqlite")
 	f.old(t)
 	result := &types.SyncResult{}
-	require.NoError(t, f.svc.applyFetchedItem(f.ctx, f.ds, &types.FetchedItem{ExternalID: "doc", IsDeleted: true}, nil, result))
+	require.NoError(t,
+		f.svc.applyFetchedItem(f.ctx,
+			f.ds,
+			&types.FetchedItem{
+				ExternalID: "doc",
+				IsDeleted:  true,
+			},
+			nil,
+			result))
 	require.Equal(t, 1, result.Deleted)
 	var count int64
 	require.NoError(t, f.db.Unscoped().Model(&types.Knowledge{}).Count(&count).Error)
@@ -602,7 +610,15 @@ func TestProcessSync_SyncDeletionsDisabledSkipsDeletion(t *testing.T) {
 func TestProcessSync_SyncDeletionsAlreadyGoneCountsSkipped(t *testing.T) {
 	f := newSinkRegressionFixture(t, "sqlite")
 	result := &types.SyncResult{}
-	require.NoError(t, f.svc.applyFetchedItem(f.ctx, f.ds, &types.FetchedItem{ExternalID: "doc", IsDeleted: true}, nil, result))
+	require.NoError(t,
+		f.svc.applyFetchedItem(f.ctx,
+			f.ds,
+			&types.FetchedItem{
+				ExternalID: "doc",
+				IsDeleted:  true,
+			},
+			nil,
+			result))
 	require.Equal(t, 1, result.Skipped)
 	require.Zero(t, result.Deleted)
 }
@@ -620,7 +636,15 @@ func TestProcessSync_SyncDeletionsLookupFailureCountsFailed(t *testing.T) {
 		}
 	}))
 	result := &types.SyncResult{}
-	require.Error(t, f.svc.applyFetchedItem(f.ctx, f.ds, &types.FetchedItem{ExternalID: "doc", IsDeleted: true}, nil, result))
+	require.Error(t,
+		f.svc.applyFetchedItem(f.ctx,
+			f.ds,
+			&types.FetchedItem{
+				ExternalID: "doc",
+				IsDeleted:  true,
+			},
+			nil,
+			result))
 	require.Equal(t, 1, result.DeletionFailed)
 	require.Zero(t, result.Deleted)
 }
@@ -634,7 +658,15 @@ func TestProcessSync_SyncDeletionsDeleteFailureCountsFailed(t *testing.T) {
 	f.old(t)
 	f.ks.failDelete = true
 	result := &types.SyncResult{}
-	require.Error(t, f.svc.applyFetchedItem(f.ctx, f.ds, &types.FetchedItem{ExternalID: "doc", IsDeleted: true}, nil, result))
+	require.Error(t,
+		f.svc.applyFetchedItem(f.ctx,
+			f.ds,
+			&types.FetchedItem{
+				ExternalID: "doc",
+				IsDeleted:  true,
+			},
+			nil,
+			result))
 	require.Equal(t, 1, result.DeletionFailed)
 	require.Zero(t, result.Deleted)
 	_, err := f.ks.repo.GetKnowledgeByID(f.ctx, 7, "accepted-old")
@@ -645,7 +677,15 @@ func TestProcessSync_SyncDeletionsHardDeletesRow(t *testing.T) {
 	f := newSinkRegressionFixture(t, "sqlite")
 	f.old(t)
 	result := &types.SyncResult{}
-	require.NoError(t, f.svc.applyFetchedItem(f.ctx, f.ds, &types.FetchedItem{ExternalID: "doc", IsDeleted: true}, nil, result))
+	require.NoError(t,
+		f.svc.applyFetchedItem(f.ctx,
+			f.ds,
+			&types.FetchedItem{
+				ExternalID: "doc",
+				IsDeleted:  true,
+			},
+			nil,
+			result))
 	require.Equal(t, 1, result.Deleted)
 	var count int64
 	require.NoError(t, f.db.Unscoped().Model(&types.Knowledge{}).Count(&count).Error)
@@ -655,7 +695,12 @@ func TestProcessSync_SyncDeletionsHardDeletesRow(t *testing.T) {
 func TestApplyFetchedItem_SyncDeletionScopedPerDataSource(t *testing.T) {
 	f := newSinkRegressionFixture(t, "sqlite")
 	f.old(t)
-	foreign := &types.Knowledge{ID: "foreign", TenantID: 7, KnowledgeBaseID: f.ds.KnowledgeBaseID, Metadata: types.JSON(`{"datasource_id":"other-source","external_id":"doc"}`)}
+	foreign := &types.Knowledge{
+		ID:              "foreign",
+		TenantID:        7,
+		KnowledgeBaseID: f.ds.KnowledgeBaseID,
+		Metadata:        types.JSON(`{"datasource_id":"other-source","external_id":"doc"}`),
+	}
 	require.NoError(t, f.db.Create(foreign).Error)
 	result := &types.SyncResult{}
 	require.NoError(t, f.svc.applyFetchedItem(f.ctx, f.ds, &types.FetchedItem{ExternalID: "doc", IsDeleted: true}, nil, result))
@@ -700,8 +745,25 @@ func TestProcessSync_SyncDeletionsPartialWhenMixedResults(t *testing.T) {
 	f.old(t)
 	f.ks.failDelete = true
 	result := &types.SyncResult{}
-	require.Error(t, f.svc.applyFetchedItem(f.ctx, f.ds, &types.FetchedItem{ExternalID: "doc", IsDeleted: true}, nil, result))
-	require.NoError(t, f.svc.applyFetchedItem(f.ctx, f.ds, &types.FetchedItem{ExternalID: "good", FileName: "good.md", Content: []byte("hello")}, nil, result))
+	require.Error(t,
+		f.svc.applyFetchedItem(f.ctx,
+			f.ds,
+			&types.FetchedItem{
+				ExternalID: "doc",
+				IsDeleted:  true,
+			},
+			nil,
+			result))
+	require.NoError(t,
+		f.svc.applyFetchedItem(f.ctx,
+			f.ds,
+			&types.FetchedItem{
+				ExternalID: "good",
+				FileName:   "good.md",
+				Content:    []byte("hello"),
+			},
+			nil,
+			result))
 	require.Equal(t, 1, result.Failed)
 	require.Equal(t, 1, result.Created)
 	require.Equal(t, 1, result.DeletionFailed)
@@ -715,7 +777,14 @@ func TestIngestItem_URLCreationMetadataAttachFailure(t *testing.T) {
 			_ = tx.AddError(errors.New("atomic metadata admission unavailable"))
 		}
 	}))
-	_, err := f.svc.ingestItem(f.ctx, f.ds, &types.FetchedItem{ExternalID: "url:1", URL: "https://example.com/doc"}, nil)
+	_,
+		err := f.svc.ingestItem(f.ctx,
+		f.ds,
+		&types.FetchedItem{
+			ExternalID: "url:1",
+			URL:        "https://example.com/doc",
+		},
+		nil)
 	require.Error(t, err)
 	var count int64
 	require.NoError(t, f.db.Model(&types.Knowledge{}).Count(&count).Error)

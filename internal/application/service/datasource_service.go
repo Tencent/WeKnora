@@ -1361,7 +1361,12 @@ func (s *DataSourceService) applyFetchedItem(
 			if deleted, err := s.deleteOrdinaryItem(ctx, ds, item); err != nil {
 				result.Failed++
 				result.DeletionFailed++
-				recordSyncError(result, types.SyncItemError{Title: item.Title, Code: "deletion_failed", Message: "Deletion not accepted; previous cursor retained"})
+				recordSyncError(result,
+					types.SyncItemError{
+						Title:   item.Title,
+						Code:    "deletion_failed",
+						Message: "Deletion not accepted; previous cursor retained",
+					})
 				return &dataSourceIngestError{cause: err}
 			} else if deleted {
 				result.Deleted++

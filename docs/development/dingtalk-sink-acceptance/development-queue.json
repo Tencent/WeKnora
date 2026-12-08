@@ -1,0 +1,23 @@
+[
+  {
+    "id": "B2C-DINGTALK-SINK-ACCEPTANCE-RELEASE",
+    "status": "separate_release_queue",
+    "blocked_on": "PR562 checks and review; no deployment authorized in this worker",
+    "scope": "ordinary datasource durable sink acceptance only"
+  },
+  {
+    "id": "ORDINARY-SINK-SUBTREE",
+    "status": "development_needed",
+    "scope": "Ordinary non-Feishu ReplacesSubtree child inventory needs durable per-child reconciliation. Current path fails closed before mutation; Feishu subtree behavior stays separate."
+  },
+  {
+    "id": "ORDINARY-SINK-ATTENTION-RECONCILIATION",
+    "status": "operator_or_followup",
+    "scope": "Unknown processing outcome, terminal candidate failure, user-deleted deterministic candidate or accepted predecessor still processing requires explicit per-document reconciliation. No automatic whole-batch model replay."
+  },
+  {
+    "id": "GALLERY-FOLLOWUPS",
+    "status": "independent_queue_unchanged",
+    "scope": "Preferences DTO and legacy zero-value custom search findings remain in the original independent audit development queue; not part of PR562."
+  }
+]

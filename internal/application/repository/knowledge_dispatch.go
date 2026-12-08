@@ -22,7 +22,11 @@ func (r *knowledgeRepository) AcceptKnowledgeDispatch(
 	committing := false
 	err := r.db.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
 		if k.GetMetadata()["sink_protocol"] == "ordinary-v1" {
-			if _, err := ordinarySinkExecution(tx, k.TenantID, k.KnowledgeBaseID, k.GetMetadata()["datasource_id"]); err != nil {
+			if _,
+				err := ordinarySinkExecution(tx,
+				k.TenantID,
+				k.KnowledgeBaseID,
+				k.GetMetadata()["datasource_id"]); err != nil {
 				return err
 			}
 		}

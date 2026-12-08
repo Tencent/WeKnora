@@ -251,6 +251,20 @@ func (r *knowledgeRepository) PromoteOrdinarySink(ctx context.Context, receipt *
 			receipt.KnowledgeBaseID).First(&current).Error; err != nil {
 			return err
 		}
+		var dispatch types.TaskPendingOp
+		if err := tx.Where("tenant_id = ? AND scope = ? AND scope_id = ?",
+			receipt.TenantID, types.KnowledgeDispatchScope, receipt.KnowledgeID).First(&dispatch).Error; err != nil {
+			return err
+		}
+		var intent types.KnowledgeDispatch
+		if err := json.Unmarshal(dispatch.Payload, &intent); err != nil {
+			return err
+		}
+		if intent.Revision != current.FileHash || intent.Task.KnowledgeID != current.ID ||
+			intent.Task.TenantID != current.TenantID || intent.Task.KnowledgeBaseID != current.KnowledgeBaseID ||
+			(intent.Task.FilePath != "" && intent.Task.FilePath != current.FilePath) {
+			return errors.New("ordinary candidate differs from immutable dispatch")
+		}
 		live := current.GetMetadata()
 		if current.ParseStatus != types.ParseStatusCompleted || live["sink_external_id"] != receipt.ExternalID ||
 			live["sink_protocol"] != "ordinary-v1" ||

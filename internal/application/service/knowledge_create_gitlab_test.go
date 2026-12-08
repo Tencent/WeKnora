@@ -83,7 +83,13 @@ func TestCreateKnowledgeFromFileGitLabPreservesSourcePaths(t *testing.T) {
 		ID: "gitlab-sink-run", DataSourceID: ds.ID, TenantID: 1,
 		Status: types.SyncLogStatusRunning, ExecutionClaimed: true, ExecutionGeneration: 1, StartedAt: time.Now().UTC(),
 	}).Error)
-	ctx = types.WithSyncExecution(ctx, types.SyncExecution{DataSourceID: ds.ID, TenantID: 1, SyncLogID: "gitlab-sink-run", Generation: 1})
+	ctx = types.WithSyncExecution(ctx,
+		types.SyncExecution{
+			DataSourceID: ds.ID,
+			TenantID:     1,
+			SyncLogID:    "gitlab-sink-run",
+			Generation:   1,
+		})
 	result := &types.SyncResult{}
 	sourceService := &DataSourceService{knowledgeService: svc, syncLogRepo: repository.NewSyncLogRepository(db)}
 	require.NoError(t, sourceService.applyFetchedItem(ctx, ds, item, nil, result))
@@ -92,7 +98,10 @@ func TestCreateKnowledgeFromFileGitLabPreservesSourcePaths(t *testing.T) {
 	require.Len(t, ops, 1)
 	var receipt types.OrdinarySinkReceipt
 	require.NoError(t, json.Unmarshal(ops[0].Payload, &receipt))
-	require.NoError(t, db.Model(&types.Knowledge{}).Where("id = ?", receipt.KnowledgeID).UpdateColumn("parse_status", types.ParseStatusCompleted).Error)
+	require.NoError(t,
+		db.Model(&types.Knowledge{}).Where("id = ?",
+			receipt.KnowledgeID).UpdateColumn("parse_status",
+			types.ParseStatusCompleted).Error)
 	require.NoError(t, repo.PromoteOrdinarySink(ctx, &receipt))
 	require.Equal(
 		t,

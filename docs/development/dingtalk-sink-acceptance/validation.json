@@ -1,0 +1,152 @@
+{
+  "finding": "B2C-DINGTALK-SINK-ACCEPTANCE",
+  "baseline": "5a666bb407a944be02c949bd3918b853f36ef269",
+  "baseline_evidence": {
+    "run": "https://github.com/suoak/WeKnora/actions/runs/47923447490",
+    "test_source_candidate": "98e6443d459ccda38e3c688ed565398441955e5e",
+    "cases": [
+      {
+        "test": "TestOrdinarySinkRegression/sqlite/replacement_write_failure",
+        "action": "fail"
+      },
+      {
+        "test": "TestOrdinarySinkRegression/sqlite/unknown_lookup",
+        "action": "fail"
+      },
+      {
+        "test": "TestOrdinarySinkRegression/sqlite/mixed_batch_cursor",
+        "action": "fail"
+      },
+      {
+        "test": "TestOrdinarySinkRegression/sqlite",
+        "action": "fail"
+      },
+      {
+        "test": "TestOrdinarySinkRegression/postgres/replacement_write_failure",
+        "action": "fail"
+      },
+      {
+        "test": "TestOrdinarySinkRegression/postgres/unknown_lookup",
+        "action": "fail"
+      },
+      {
+        "test": "TestOrdinarySinkRegression/postgres/mixed_batch_cursor",
+        "action": "fail"
+      },
+      {
+        "test": "TestOrdinarySinkRegression/postgres",
+        "action": "fail"
+      }
+    ]
+  },
+  "initial_candidate_evidence": {
+    "source": "98e6443d459ccda38e3c688ed565398441955e5e",
+    "cases": [
+      {
+        "test": "TestOrdinarySinkRegression/sqlite/replacement_write_failure",
+        "action": "pass"
+      },
+      {
+        "test": "TestOrdinarySinkRegression/sqlite/unknown_lookup",
+        "action": "pass"
+      },
+      {
+        "test": "TestOrdinarySinkRegression/sqlite/mixed_batch_cursor",
+        "action": "pass"
+      },
+      {
+        "test": "TestOrdinarySinkRegression/sqlite",
+        "action": "pass"
+      },
+      {
+        "test": "TestOrdinarySinkRegression/postgres/replacement_write_failure",
+        "action": "pass"
+      },
+      {
+        "test": "TestOrdinarySinkRegression/postgres/unknown_lookup",
+        "action": "pass"
+      },
+      {
+        "test": "TestOrdinarySinkRegression/postgres/mixed_batch_cursor",
+        "action": "pass"
+      },
+      {
+        "test": "TestOrdinarySinkRegression/postgres",
+        "action": "pass"
+      },
+      {
+        "test": "TestOrdinarySinkRegression/sqlite/replacement_write_failure",
+        "action": "pass"
+      },
+      {
+        "test": "TestOrdinarySinkRegression/sqlite/unknown_lookup",
+        "action": "pass"
+      },
+      {
+        "test": "TestOrdinarySinkRegression/sqlite/mixed_batch_cursor",
+        "action": "pass"
+      },
+      {
+        "test": "TestOrdinarySinkRegression/sqlite",
+        "action": "pass"
+      },
+      {
+        "test": "TestOrdinarySinkRegression/postgres/replacement_write_failure",
+        "action": "pass"
+      },
+      {
+        "test": "TestOrdinarySinkRegression/postgres/unknown_lookup",
+        "action": "pass"
+      },
+      {
+        "test": "TestOrdinarySinkRegression/postgres/mixed_batch_cursor",
+        "action": "pass"
+      },
+      {
+        "test": "TestOrdinarySinkRegression/postgres",
+        "action": "pass"
+      },
+      {
+        "test": "TestOrdinarySinkRegression/sqlite/replacement_write_failure",
+        "action": "pass"
+      },
+      {
+        "test": "TestOrdinarySinkRegression/sqlite/unknown_lookup",
+        "action": "pass"
+      },
+      {
+        "test": "TestOrdinarySinkRegression/sqlite/mixed_batch_cursor",
+        "action": "pass"
+      },
+      {
+        "test": "TestOrdinarySinkRegression/sqlite",
+        "action": "pass"
+      },
+      {
+        "test": "TestOrdinarySinkRegression/postgres/replacement_write_failure",
+        "action": "pass"
+      },
+      {
+        "test": "TestOrdinarySinkRegression/postgres/unknown_lookup",
+        "action": "pass"
+      },
+      {
+        "test": "TestOrdinarySinkRegression/postgres/mixed_batch_cursor",
+        "action": "pass"
+      },
+      {
+        "test": "TestOrdinarySinkRegression/postgres",
+        "action": "pass"
+      }
+    ],
+    "scope": "Only three admission regression scenarios passed; broader job failed and is not claimed green."
+  },
+  "latest_validation": "pending",
+  "runtime_incident_claim": false,
+  "servers_or_external_models_used": false,
+  "local_validation": {
+    "go_vet": "passed before latest small acknowledgement change; final rerun pending",
+    "windows_runtime": "Not completed: initial DuckDB/MinGW link failure; later bounded attempts stopped during slow linking. No local runtime pass claimed."
+  },
+  "formal_upstream_additional_review_count": 0
+}

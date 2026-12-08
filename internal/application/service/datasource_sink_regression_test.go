@@ -87,7 +87,8 @@ func newSinkRegressionFixture(t *testing.T, dialect string) *sinkRegressionFixtu
 	ds := &types.DataSource{
 		ID: "sink-source", TenantID: 7, KnowledgeBaseID: "sink-kb", Type: "sink-fixture",
 		Status: types.DataSourceStatusActive, SyncDeletions: true, SyncMode: types.SyncModeIncremental,
-		Config: types.JSON(`{"type":"sink-fixture"}`), LastSyncCursor: types.JSON(`{"connector_cursor":{"revision":"old"}}`),
+		Config:         types.JSON(`{"type":"sink-fixture"}`),
+		LastSyncCursor: types.JSON(`{"connector_cursor":{"revision":"old"}}`),
 	}
 	require.NoError(t, db.Create(ds).Error)
 	run := &types.SyncLog{
@@ -98,18 +99,38 @@ func newSinkRegressionFixture(t *testing.T, dialect string) *sinkRegressionFixtu
 	repo := repository.NewKnowledgeRepository(db)
 	ks := &sinkFixtureKS{repo: repo}
 	svc := &DataSourceService{
-		knowledgeService: ks, dsRepo: repository.NewDataSourceRepository(db), syncLogRepo: repository.NewSyncLogRepository(db),
+		knowledgeService: ks,
+		dsRepo:           repository.NewDataSourceRepository(db),
+		syncLogRepo:      repository.NewSyncLogRepository(db),
+
 		tenantRepo: &processSyncTenantRepo{tenant: &types.Tenant{ID: 7}}, tagService: &processSyncTagService{},
 	}
-	ctx := types.WithSyncExecution(context.Background(), types.SyncExecution{DataSourceID: ds.ID, SyncLogID: run.ID, TenantID: 7, Generation: 1})
+	ctx := types.WithSyncExecution(context.Background(),
+		types.SyncExecution{
+			DataSourceID: ds.ID,
+			SyncLogID:    run.ID,
+			TenantID:     7,
+			Generation:   1,
+		})
 	ctx = types.WithExecutionTenant(ctx, 7)
 	return &sinkRegressionFixture{db: db, ds: ds, svc: svc, ks: ks, ctx: ctx}
 }
 
 func (f *sinkRegressionFixture) old(t *testing.T) *types.Knowledge {
 	t.Helper()
-	raw, _ := json.Marshal(map[string]string{"datasource_id": f.ds.ID, "external_id": "doc", "source_resource_id": "resource"})
-	k := &types.Knowledge{ID: "accepted-old", TenantID: 7, KnowledgeBaseID: f.ds.KnowledgeBaseID, ParseStatus: types.ParseStatusCompleted, Metadata: types.JSON(raw)}
+	raw,
+		_ := json.Marshal(map[string]string{
+		"datasource_id":      f.ds.ID,
+		"external_id":        "doc",
+		"source_resource_id": "resource",
+	})
+	k := &types.Knowledge{
+		ID:              "accepted-old",
+		TenantID:        7,
+		KnowledgeBaseID: f.ds.KnowledgeBaseID,
+		ParseStatus:     types.ParseStatusCompleted,
+		Metadata:        types.JSON(raw),
+	}
 	require.NoError(t, f.db.Create(k).Error)
 	return k
 }
@@ -121,7 +142,15 @@ func TestOrdinarySinkRegression(t *testing.T) {
 				f := newSinkRegressionFixture(t, dialect)
 				old := f.old(t)
 				f.ks.failCreate = true
-				_, err := f.svc.ingestItem(f.ctx, f.ds, &types.FetchedItem{ExternalID: "doc", FileName: "doc.md", Content: []byte("new body")}, nil)
+				_,
+					err := f.svc.ingestItem(f.ctx,
+					f.ds,
+					&types.FetchedItem{
+						ExternalID: "doc",
+						FileName:   "doc.md",
+						Content:    []byte("new body"),
+					},
+					nil)
 				require.Error(t, err)
 				retained, err := f.ks.repo.GetKnowledgeByID(f.ctx, 7, old.ID)
 				require.NoError(t, err, "replacement failure must retain accepted old content")
@@ -130,12 +159,22 @@ func TestOrdinarySinkRegression(t *testing.T) {
 			t.Run("unknown_lookup", func(t *testing.T) {
 				f := newSinkRegressionFixture(t, dialect)
 				f.old(t)
-				require.NoError(t, f.db.Callback().Query().Before("gorm:query").Register("fixture_lookup_failure", func(tx *gorm.DB) {
-					if tx.Statement.Table == "knowledges" {
-						_ = tx.AddError(errors.New("fixture lookup outcome unknown"))
-					}
-				}))
-				_, err := f.svc.ingestItem(f.ctx, f.ds, &types.FetchedItem{ExternalID: "doc", FileName: "doc.md", Content: []byte("new body")}, nil)
+				require.NoError(t,
+					f.db.Callback().Query().Before("gorm:query").Register("fixture_lookup_failure",
+						func(tx *gorm.DB) {
+							if tx.Statement.Table == "knowledges" {
+								_ = tx.AddError(errors.New("fixture lookup outcome unknown"))
+							}
+						}))
+				_,
+					err := f.svc.ingestItem(f.ctx,
+					f.ds,
+					&types.FetchedItem{
+						ExternalID: "doc",
+						FileName:   "doc.md",
+						Content:    []byte("new body"),
+					},
+					nil)
 				require.Error(t, err, "unknown lookup must reject source admission")
 				require.Zero(t, f.ks.creates, "unknown lookup must never create another document")
 			})
@@ -147,17 +186,28 @@ func TestOrdinarySinkRegression(t *testing.T) {
 				require.NoError(t, registry.Register(sinkFixtureConnector{}))
 				f.svc.connectorRegistry = registry
 				f.svc.kbService = &processSyncKBService{kb: &types.KnowledgeBase{ID: f.ds.KnowledgeBaseID, TenantID: 7}}
-				payload, _ := json.Marshal(types.DataSourceSyncPayload{DataSourceID: f.ds.ID, TenantID: 7, SyncLogID: "sink-run"})
+				payload,
+					_ := json.Marshal(types.DataSourceSyncPayload{
+					DataSourceID: f.ds.ID,
+					TenantID:     7,
+					SyncLogID:    "sink-run",
+				})
 				err := f.svc.processSyncAttempt(f.ctx, asynq.NewTask(types.TypeDataSourceSync, payload))
 				require.Error(t, err, "mixed batch with failed write/deletion must remain unaccepted")
 				var stored types.DataSource
 				require.NoError(t, f.db.First(&stored, "id = ?", f.ds.ID).Error)
-				require.JSONEq(t, string(f.ds.LastSyncCursor), string(stored.LastSyncCursor), "failed deletion must retain its old cursor baseline")
+				require.JSONEq(t,
+					string(f.ds.LastSyncCursor),
+					string(stored.LastSyncCursor),
+					"failed deletion must retain its old cursor baseline")
 				var cursor struct {
 					ConnectorCursor map[string]string `json:"connector_cursor"`
 				}
 				require.NoError(t, json.Unmarshal(stored.LastSyncCursor, &cursor))
-				require.Equal(t, "old", cursor.ConnectorCursor["revision"], "mixed failure must not advance source cursor")
+				require.Equal(t,
+					"old",
+					cursor.ConnectorCursor["revision"],
+					"mixed failure must not advance source cursor")
 			})
 		})
 	}
@@ -166,7 +216,11 @@ func TestOrdinarySinkRegression(t *testing.T) {
 type sinkFixtureConnector struct{ datasource.Connector }
 
 func (sinkFixtureConnector) Type() string { return "sink-fixture" }
-func (sinkFixtureConnector) FetchIncremental(context.Context, *types.DataSourceConfig, *types.SyncCursor) ([]types.FetchedItem, *types.SyncCursor, error) {
+func (sinkFixtureConnector) FetchIncremental(
+	context.Context,
+	*types.DataSourceConfig,
+	*types.SyncCursor,
+) ([]types.FetchedItem, *types.SyncCursor, error) {
 	return []types.FetchedItem{
 		{ExternalID: "good", FileName: "good.md", Content: []byte("accepted body"), SourceResourceID: "resource"},
 		{ExternalID: "bad", FileName: "bad.md", Content: []byte("failed body"), SourceResourceID: "resource"},
