@@ -285,6 +285,11 @@ func (c *Client) applyTools(body map[string]any, opts *api.Options) {
 			"name":        tool.Function.Name,
 			"description": tool.Function.Description,
 		}
+		// Responses defaults function tools to strict mode, which turns every
+		// optional parameter into a required one. Chat Completions does not.
+		if entry["type"] == "function" {
+			entry["strict"] = false
+		}
 		if len(tool.Function.Parameters) > 0 {
 			entry["parameters"] = tool.Function.Parameters
 		}
