@@ -15,6 +15,7 @@ type EmbeddingsCompat struct {
 	TruncateValue      *string           `json:"truncate_value,omitempty"`
 	InputTypeField     *string           `json:"input_type_field,omitempty"`
 	InputTypeValues    map[string]string `json:"input_type_values,omitempty"`
+	QueryPrompt        *string           `json:"query_prompt,omitempty"`
 	MaxBatchSize       *int              `json:"max_batch_size,omitempty"`
 	MaxInputChars      *int              `json:"max_input_chars,omitempty"`
 	// AcceptsTruncatePromptTokens marks a vLLM-class runtime, the only kind
@@ -82,6 +83,13 @@ type EmbeddingsSettings struct {
 	// both are embedded the same way.
 	InputTypeField  string
 	InputTypeValues map[string]string
+	// QueryPrompt is text the model's own documentation puts in front of
+	// every search query: Qwen3-Embedding's retrieval instruction, for one.
+	// An embedding endpoint embeds what it receives, so the prompt has to be
+	// in the text. It is never added to documents, which keeps every vector
+	// already in an index valid. A prompt for the document side would move
+	// them, which is why there is no such field (Tencent/WeKnora#1401).
+	QueryPrompt string `json:",omitempty"`
 	// MaxBatchSize and MaxInputChars are the documented per-request ceilings.
 	MaxBatchSize  int
 	MaxInputChars int
@@ -144,6 +152,19 @@ func (s EmbeddingsSettings) InputTypeValue(kind EmbedInputType) string {
 		return v
 	}
 	return string(kind)
+}
+
+// WithQueryPrompt returns texts with QueryPrompt in front of each one, or
+// texts itself when the model declares no prompt. The input is not modified.
+func (s EmbeddingsSettings) WithQueryPrompt(texts []string) []string {
+	if s.QueryPrompt == "" {
+		return texts
+	}
+	out := make([]string, len(texts))
+	for i, text := range texts {
+		out[i] = s.QueryPrompt + text
+	}
+	return out
 }
 
 // DefaultEmbeddings is the protocol baseline, and it is deliberately bare:

@@ -5,6 +5,7 @@ import (
 	"net/url"
 	"strings"
 	"testing"
+	"unicode/utf8"
 
 	modelruntime "github.com/Tencent/WeKnora/internal/models/runtime"
 	"github.com/Tencent/WeKnora/internal/types"
@@ -50,15 +51,23 @@ func TestEveryCatalogEmbeddingTransport(t *testing.T) {
 					}
 					client, err := newRemoteEmbedder(cfg, nil)
 					require.NoError(t, err)
-					for _, ctx := range []context.Context{
-						context.Background(),
-						types.WithEmbedQuery(
-							context.Background(),
-						),
+					resolved, err := modelruntime.Resolve(modelruntime.Ref{
+						Provider: v.ID, Model: name, ModelType: types.ModelTypeEmbedding,
+					})
+					require.NoError(t, err)
+					// The fake upstream answers each input with its length, so a
+					// query is longer by the model's query prompt, if it has one.
+					prompt := float32(utf8.RuneCountInString(resolved.Embeddings.QueryPrompt))
+					for _, tc := range []struct {
+						ctx  context.Context
+						want [][]float32
+					}{
+						{context.Background(), [][]float32{{1}, {2}}},
+						{types.WithEmbedQuery(context.Background()), [][]float32{{prompt + 1}, {prompt + 2}}},
 					} {
-						vectors, err := client.BatchEmbed(ctx, []string{"a", "中文"})
+						vectors, err := client.BatchEmbed(tc.ctx, []string{"a", "中文"})
 						require.NoError(t, err)
-						require.Equal(t, [][]float32{{1}, {2}}, vectors)
+						require.Equal(t, tc.want, vectors)
 					}
 					require.NotEmpty(t, u.requests)
 					require.Equal(t, "row-id", client.GetModelID())

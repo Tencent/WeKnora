@@ -76,3 +76,11 @@ func TestPlaceEmbeddingsRefusesAnIncompleteMergedBatchRun(t *testing.T) {
 		})
 	}
 }
+
+func TestWithQueryPromptPrefixesACopy(t *testing.T) {
+	texts := []string{"a", "b"}
+
+	assert.Equal(t, texts, EmbeddingsSettings{}.WithQueryPrompt(texts))
+	assert.Equal(t, []string{"q: a", "q: b"}, EmbeddingsSettings{QueryPrompt: "q: "}.WithQueryPrompt(texts))
+	assert.Equal(t, []string{"a", "b"}, texts)
+}
