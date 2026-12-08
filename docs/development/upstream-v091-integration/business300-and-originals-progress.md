@@ -1,0 +1,19 @@
+# Business acceptance: fixed 300 source queries and actual originals
+
+Baseline execution source: `019b117a7`. GBK fix PR #561 is merged as `c500ad9af`; its runtime acceptance and release are tracked separately by the existing execution worker. This report does not promote source tests to deployment acceptance.
+
+The user has no existing business question set or business reviewer. A new private set freezes 300 different source-derived fact questions against all 155 previously authorized indexed passages from seven documents. It includes nine original pilot questions, 24 source definitions, and 267 field questions from 97 test cases. Multiple questions about one test case are correlated; they are not 300 independent historical user needs. All source authorization and chunk-body hashes were rechecked before execution. No answering model or retrieval outcome was used to select the question set. The earlier 300-case repository-document draft is unchanged and is not counted here.
+
+| Mode | Completed | Preserved unknown | Mean evidence recall | Mean precision | MRR | Complete evidence |
+|---|---:|---:|---:|---:|---:|---:|
+| BM25 | 300/300 | 0 | 0.9891 | 0.2073 | 0.9081 | 294/300 |
+| Hybrid, real Embedding | 298/300 | 2 | 0.9700 | 0.2034 | 0.8404 | 287/298 completed |
+| Real Rerank, test builtin Embedding | 298/300 | 2 | 0.9700 | 0.2076 | 0.9673 | 287/298 completed |
+
+Hybrid/Rerank values are explicitly completed-only observations. After the original runs retained two unknown invocations each, separate tasks used only question indices that had never started, with unchanged models and immutable corpus. Unknown work was not replayed, deleted, or marked successful. Every evaluated hit was bound back through the actual stored chunk digest and source passage identity. Disjoint tasks recreate isolated indexes, so these are bounded mode observations, not software-version causal A/B or latency/cost improvements. No answer/citation accuracy is claimed. Full RAG remains blocked by the retained chat endpoint's normal private-network SSRF refusal; the security policy was not relaxed.
+
+Two real originals were normally authorized and retained encrypted, with source hashes fixed before test-only ingestion. DOCX contains 385 paragraphs, 30 tables including two with nested tables, and 85 embedded images; PDF has 24 pages with native text. Independent source XML/PDF extraction selected 12 distributed text samples each. In actual API chunks, both retain 12/12 samples. Wider comparison yields DOCX 176/184 eligible paragraph texts and 39/43 table cells with all paragraph texts present; only one of two nested cells has all paragraph texts present. PDF retains 313/314 eligible normalized source lines. Page 21 has no line meeting the scoring length threshold; that is not a missing-page or no-native-text finding. Formatting differences and unmatched text remain diagnostic gaps, not automatic corruption verdicts.
+
+PostgreSQL/API source locators agree for all 25 DOCX and 46 PDF API-visible text chunks; all 30/56 persisted rows, including extra parent rows, have locators. Actual MCP paging returns those same text-chunk identities, file hashes and source coordinates. Its existing link/image safety projection changes canonical text; DOCX samples remain 12/12 and PDF samples 11/12. Two PDF locator quotes are projected and explicitly partial. Nested structure, images, OCR/cross-page-table semantics and complete format fidelity remain PARTIAL. These tests request no enrichment models and do not change production documents.
+
+The accompanying JSON contains sanitized counts, source digests, per-page observations, immutable question/corpus hashes, and limits. Questions, answers, document bodies, credentials and raw traces remain private. Source/native tests and actual runtime/deployment acceptance must remain separate.

@@ -1,0 +1,2772 @@
+{
+  "status": "PRODUCTION_DEPLOYED_AND_ACCEPTED_C500AD9AF",
+  "utc": "2026-12-08T02:09:20.420313+00:00",
+  "candidate": {
+    "source": "c500ad9af0cf006d576e8da17db84421f997a191",
+    "pr": 561,
+    "pr_head": "f3a797e4ad53641a3a688676ec03872c09c011cc",
+    "frozen_utc": "2026-12-07T21:11:36.403820+00:00",
+    "production_actual_source": "c500ad9af0cf006d576e8da17db84421f997a191",
+    "scope": "GBK CSV and targeted serde_json security fix; no later unrelated main",
+    "production_deployed": true
+  },
+  "source_provenance": {
+    "candidate": "c500ad9af0cf006d576e8da17db84421f997a191",
+    "tested_head": "f3a797e4ad53641a3a688676ec03872c09c011cc",
+    "candidate_tree": "66ca6e78d2ba69695e4698908ced63b35fdf2b0b",
+    "tested_head_tree": "66ca6e78d2ba69695e4698908ced63b35fdf2b0b",
+    "baseline": "5a666bb407a944be02c949bd3918b853f36ef269",
+    "changed_blobs": [
+      {
+        "path": ".github/workflows/upstream-v091-csv-terminal.yml",
+        "git_blob": "e2ae8458f3525234fb1e27f63d90bc8cbeea82c5"
+      },
+      {
+        "path": "docs/development/upstream-v091-integration/csv-gbk-fidelity.md",
+        "git_blob": "083d6b76d88665e5b84d623548241527873f8e79"
+      },
+      {
+        "path": "go.mod",
+        "git_blob": "69cb16fce4035053f8ed8ce575cd77681d0948ac"
+      },
+      {
+        "path": "internal/application/service/csv_encoding_failure_test.go",
+        "git_blob": "1e5c1d740bd2ba2aadae9206e22c54e8f0fa8d92"
+      },
+      {
+        "path": "internal/application/service/feishu_personal_exact_reparse_test.go",
+        "git_blob": "e245107187506ab5ae6b6575e4becb09460e4844"
+      },
+      {
+        "path": "internal/application/service/knowledge_parse_failure.go",
+        "git_blob": "29cfc6f85c4605de4e694ad3d1ab60eeed7302c4"
+      },
+      {
+        "path": "internal/infrastructure/docparser/builtin_converter.go",
+        "git_blob": "b2db18a69b68de454bdc86f153ac46337a72e26b"
+      },
+      {
+        "path": "internal/infrastructure/docparser/csv_converter.go",
+        "git_blob": "8caed2c7aea6e5294d21c079d8ade7ba7176cc43"
+      },
+      {
+        "path": "internal/infrastructure/docparser/csv_encoding_test.go",
+        "git_blob": "8be42461ff3844b6b78557479bee142e1547dc0f"
+      },
+      {
+        "path": "third_party/anydoc-go/Cargo.lock",
+        "git_blob": "09bc262bf3a4c55603a007915014a8bae8538a33"
+      }
+    ],
+    "lock_change": "serde_json version/checksum only; 1.0.151 to 1.0.157",
+    "migration_paths_changed": false
+  },
+  "source_checks": [
+    {
+      "workflow": "Datasource Sync Execution Gate",
+      "name": "verify",
+      "conclusion": "SKIPPED",
+      "url": "https://github.com/suoak/WeKnora/actions/runs/47860060044/job/146771428452"
+    },
+    {
+      "workflow": "Anydoc",
+      "name": "anydoc parser engine",
+      "conclusion": "SUCCESS",
+      "url": "https://github.com/suoak/WeKnora/actions/runs/47860060009/job/146771422260"
+    },
+    {
+      "workflow": "App",
+      "name": "Format, vet, test, and build",
+      "conclusion": "SUCCESS",
+      "url": "https://github.com/suoak/WeKnora/actions/runs/47860059855/job/146771823586"
+    },
+    {
+      "workflow": "DocReader",
+      "name": "Python tests and Go client tests",
+      "conclusion": "SUCCESS",
+      "url": "https://github.com/suoak/WeKnora/actions/runs/47860060154/job/146771422572"
+    },
+    {
+      "workflow": "Enterprise profiles",
+      "name": "profiles",
+      "conclusion": "SUCCESS",
+      "url": "https://github.com/suoak/WeKnora/actions/runs/47860060059/job/146771421836"
+    },
+    {
+      "workflow": "Feishu Automatic Recovery Gate",
+      "name": "Feishu bounded recovery and PostgreSQL publication",
+      "conclusion": "SUCCESS",
+      "url": "https://github.com/suoak/WeKnora/actions/runs/47860060082/job/146771422940"
+    },
+    {
+      "workflow": "Feishu Derived Writeback",
+      "name": "postgres-and-sqlite",
+      "conclusion": "SUCCESS",
+      "url": "https://github.com/suoak/WeKnora/actions/runs/47860060084/job/146771423313"
+    },
+    {
+      "workflow": "Feishu Personal Retry",
+      "name": "consent-and-resume",
+      "conclusion": "SUCCESS",
+      "url": "https://github.com/suoak/WeKnora/actions/runs/47860059981/job/146771422284"
+    },
+    {
+      "workflow": "Feishu first staging recovery",
+      "name": "first-import",
+      "conclusion": "SUCCESS",
+      "url": "https://github.com/suoak/WeKnora/actions/runs/47860059919/job/146771423648"
+    },
+    {
+      "workflow": "Go Lint",
+      "name": "detect lint modules",
+      "conclusion": "SUCCESS",
+      "url": "https://github.com/suoak/WeKnora/actions/runs/47860060062/job/146771423110"
+    },
+    {
+      "workflow": "Knowledge experience and unified search",
+      "name": "frontend",
+      "conclusion": "SUCCESS",
+      "url": "https://github.com/suoak/WeKnora/actions/runs/47860060008/job/146771423461"
+    },
+    {
+      "workflow": "Knowledge finalizer attempt ownership",
+      "name": "attempt-owner-postgres-and-race",
+      "conclusion": "SUCCESS",
+      "url": "https://github.com/suoak/WeKnora/actions/runs/47860060029/job/146771421808"
+    },
+    {
+      "workflow": "MCP usage accounting",
+      "name": "accounting",
+      "conclusion": "SUCCESS",
+      "url": "https://github.com/suoak/WeKnora/actions/runs/47860060027/job/146771421683"
+    },
+    {
+      "workflow": "Persistent knowledge folders",
+      "name": "persistence-and-browser",
+      "conclusion": "SUCCESS",
+      "url": "https://github.com/suoak/WeKnora/actions/runs/47860060235/job/146771424007"
+    },
+    {
+      "workflow": "Personal Document Deletion Gate",
+      "name": "Personal document deletion and lease regression",
+      "conclusion": "SUCCESS",
+      "url": "https://github.com/suoak/WeKnora/actions/runs/47860060070/job/146771423120"
+    },
+    {
+      "workflow": "Personal Exact File Recovery",
+      "name": "postgres-proof-and-race",
+      "conclusion": "SUCCESS",
+      "url": "https://github.com/suoak/WeKnora/actions/runs/47860059920/job/146771422536"
+    },
+    {
+      "workflow": "Platform user management",
+      "name": "security",
+      "conclusion": "SUCCESS",
+      "url": "https://github.com/suoak/WeKnora/actions/runs/47860059827/job/146771422460"
+    },
+    {
+      "workflow": "Portal Final Gate",
+      "name": "Audit document change scope",
+      "conclusion": "SUCCESS",
+      "url": "https://github.com/suoak/WeKnora/actions/runs/47860059839/job/146771608779"
+    },
+    {
+      "workflow": "Upstream v091 CSV terminal failure retention",
+      "name": "csv-terminal-postgres-and-race",
+      "conclusion": "SUCCESS",
+      "url": "https://github.com/suoak/WeKnora/actions/runs/47860059993/job/146771422648"
+    },
+    {
+      "workflow": "Upstream v091 JSON numeric fidelity",
+      "name": "json-fidelity-before-after",
+      "conclusion": "SUCCESS",
+      "url": "https://github.com/suoak/WeKnora/actions/runs/47860059884/job/146771421861"
+    },
+    {
+      "workflow": "Datasource Sync Execution Gate",
+      "name": "postgres",
+      "conclusion": "SKIPPED",
+      "url": "https://github.com/suoak/WeKnora/actions/runs/47860060044/job/146771510391"
+    },
+    {
+      "workflow": "App",
+      "name": "Docker image and production startup smoke",
+      "conclusion": "SUCCESS",
+      "url": "https://github.com/suoak/WeKnora/actions/runs/47860059855/job/146782862618"
+    },
+    {
+      "workflow": "DocReader",
+      "name": "Docker image (docreader, no push)",
+      "conclusion": "SUCCESS",
+      "url": "https://github.com/suoak/WeKnora/actions/runs/47860060154/job/146773144576"
+    },
+    {
+      "workflow": "Go Lint",
+      "name": "golangci-lint (.)",
+      "conclusion": "SUCCESS",
+      "url": "https://github.com/suoak/WeKnora/actions/runs/47860060062/job/146771672241"
+    },
+    {
+      "workflow": "Knowledge experience and unified search",
+      "name": "backend",
+      "conclusion": "SUCCESS",
+      "url": "https://github.com/suoak/WeKnora/actions/runs/47860060008/job/146771422779"
+    },
+    {
+      "workflow": "MCP usage accounting",
+      "name": "Personal MCP authenticated concurrency and SSE isolation",
+      "conclusion": "SUCCESS",
+      "url": "https://github.com/suoak/WeKnora/actions/runs/47860060027/job/146771422215"
+    },
+    {
+      "workflow": "Platform user management",
+      "name": "browser",
+      "conclusion": "SUCCESS",
+      "url": "https://github.com/suoak/WeKnora/actions/runs/47860059827/job/146771421714"
+    },
+    {
+      "workflow": "Portal Final Gate",
+      "name": "Frozen upstream source evidence",
+      "conclusion": "SUCCESS",
+      "url": "https://github.com/suoak/WeKnora/actions/runs/47860059839/job/146771608590"
+    },
+    {
+      "workflow": "DocReader",
+      "name": "Docker image (odl-hybrid, no push)",
+      "conclusion": "SUCCESS",
+      "url": "https://github.com/suoak/WeKnora/actions/runs/47860060154/job/146773144795"
+    },
+    {
+      "workflow": "Datasource Sync Execution Gate",
+      "name": "Complete resilience race (${{ matrix.repetition }})",
+      "conclusion": "SKIPPED",
+      "url": "https://github.com/suoak/WeKnora/actions/runs/47860060044/job/146771427073"
+    },
+    {
+      "workflow": "Knowledge experience and unified search",
+      "name": "content-clock-postgres",
+      "conclusion": "SUCCESS",
+      "url": "https://github.com/suoak/WeKnora/actions/runs/47860060008/job/146771423493"
+    },
+    {
+      "workflow": "Portal Final Gate",
+      "name": "Portal contracts, RBAC, race, and branding",
+      "conclusion": "SUCCESS",
+      "url": "https://github.com/suoak/WeKnora/actions/runs/47860059839/job/146771608091"
+    },
+    {
+      "workflow": "Portal Final Gate",
+      "name": "PostgreSQL fresh and existing KnowHub upgrade governance",
+      "conclusion": "SUCCESS",
+      "url": "https://github.com/suoak/WeKnora/actions/runs/47860059839/job/146771608743"
+    },
+    {
+      "workflow": "Portal Final Gate",
+      "name": "M1 Linux backend and MCP compatibility",
+      "conclusion": "SUCCESS",
+      "url": "https://github.com/suoak/WeKnora/actions/runs/47860059839/job/146773347040"
+    }
+  ],
+  "cloud_runs": [
+    {
+      "workflow": "knowledge-folder-images.yml",
+      "phase": "ACCEPTED",
+      "url": "https://github.com/suoak/WeKnora/actions/runs/47920073251",
+      "conclusion": "success",
+      "databaseId": 47920073251,
+      "headSha": "c500ad9af0cf006d576e8da17db84421f997a191",
+      "status": "completed"
+    },
+    {
+      "workflow": "feishu-docreader-isolated.yml",
+      "phase": "ACCEPTED",
+      "url": "https://github.com/suoak/WeKnora/actions/runs/47920084693",
+      "conclusion": "success",
+      "databaseId": 47920084693,
+      "headSha": "c500ad9af0cf006d576e8da17db84421f997a191",
+      "status": "completed"
+    },
+    {
+      "workflow": "frozen-mcp-release-material.yml",
+      "phase": "ACCEPTED",
+      "url": "https://github.com/suoak/WeKnora/actions/runs/47920096100",
+      "conclusion": "success",
+      "databaseId": 47920096100,
+      "headSha": "c500ad9af0cf006d576e8da17db84421f997a191",
+      "status": "completed"
+    }
+  ],
+  "images": [
+    {
+      "component": "app",
+      "source_sha": "c500ad9af0cf006d576e8da17db84421f997a191",
+      "archive_sha256": "119dee23c35a3489521d1e89602e77aeecfe000a66f30a7302278a2a66663130",
+      "archive_bytes": 665738035,
+      "recipe_sha256": "ef9d1f5fe275edecd2bef3f9172b77a8a05b72f9f98e89afaa251ea02793637a",
+      "image_id": "sha256:e4b64df3842e5eb0317bd36fb473a483763c2fbb5d7adcd81f4c52441fd606b2",
+      "qualification": "INDEPENDENT_ARCHIVE_CONFIG_LAYER_AND_PAYLOAD_VERIFICATION",
+      "test_deployment": "NOT_RUN",
+      "live_acceptance": "NOT_RUN",
+      "production": "NOT_RUN",
+      "rootfs_layer_diff_ids_verified": 15,
+      "binary_sha256": "f1c13c7ab4161424ced5ea19ce7f51b7347d207fd816ee1565309e1be4262b03",
+      "go_version": "1.26.8",
+      "anydoc": true,
+      "actual_binary_full_commit": "c500ad9af0cf006d576e8da17db84421f997a191",
+      "migrations_verified": 459
+    },
+    {
+      "component": "frontend",
+      "source_sha": "c500ad9af0cf006d576e8da17db84421f997a191",
+      "archive_sha256": "43c0e6b0ac0299449b94d2fcf025c8f94c4d714f0f80a0ea034d79ff39834960",
+      "archive_bytes": 35906143,
+      "recipe_sha256": "bd3cad2608c8c870fe9b80584ce82615e1fd726cc968d96225c76ae8f4c3b22e",
+      "image_id": "sha256:97f11b3ae86f8b91ab1c02f40ddd3ca590aa792f660b5b27823edcd099182767",
+      "qualification": "INDEPENDENT_ARCHIVE_CONFIG_LAYER_AND_PAYLOAD_VERIFICATION",
+      "test_deployment": "NOT_RUN",
+      "live_acceptance": "NOT_RUN",
+      "production": "NOT_RUN",
+      "rootfs_layer_diff_ids_verified": 14,
+      "actual_embedded_revision": "c500ad9",
+      "source_locators_ui_present": true
+    },
+    {
+      "component": "docreader",
+      "source_sha": "c500ad9af0cf006d576e8da17db84421f997a191",
+      "archive_sha256": "f7e241836cb45869552d8f6aa061c1703a26d5cb8765109f43c5e64ccbc20b31",
+      "archive_bytes": 1694007120,
+      "recipe_sha256": "5aa2d34d9701f005a4f5b6c8ebd842ffbf254649e3554c90939847b6fd2add49",
+      "image_id": "sha256:896cbdfe8aac122451042cae9bb6f2fed71d554ec0473cbe21f5b9c9907dfebb",
+      "qualification": "INDEPENDENT_ARCHIVE_CONFIG_LAYER_AND_PAYLOAD_VERIFICATION",
+      "test_deployment": "NOT_RUN",
+      "live_acceptance": "NOT_RUN",
+      "production": "NOT_RUN",
+      "rootfs_layer_diff_ids_verified": 18,
+      "installed_python_package_versions": {
+        "grpcio-1.80.0.dist-info": {
+          "Name": "grpcio",
+          "Version": "1.80.0"
+        },
+        "grpcio_tools-1.80.0.dist-info": {
+          "Name": "grpcio-tools",
+          "Version": "1.80.0"
+        },
+        "openpyxl-3.1.5.dist-info": {
+          "Name": "openpyxl",
+          "Version": "3.1.5"
+        },
+        "pandas-2.3.3.dist-info": {
+          "Name": "pandas",
+          "Version": "2.3.3"
+        },
+        "playwright-1.55.0.dist-info": {
+          "Name": "playwright",
+          "Version": "1.55.0"
+        },
+        "protobuf-6.33.6.dist-info": {
+          "Name": "protobuf",
+          "Version": "6.33.6"
+        }
+      },
+      "runtime_source_files_checked_against_git": 59,
+      "excel_parser_sha256_verified": "1b53bac8cbabd95d8cd46634b897221b245bbddb3addcbdea2eec05df0d75e27"
+    },
+    {
+      "component": "mcp",
+      "status": "PASS_CONFIG_LAYERS_AND_EXACT_SOURCE_FILES",
+      "source": "c500ad9af0cf006d576e8da17db84421f997a191",
+      "image_id": "sha256:2e5788ac01d1b1046eeb8cad5176c725b3837bbd5fc30f9a6b4b38b8e72b40fd",
+      "size": 182514363,
+      "tags": [
+        "knowhub-frozen-release/mcp:c500ad9af"
+      ],
+      "layers": [
+        "sha256:54ae9782e24f4abba5eebc5cc388f983b590abb011b69f20e0e592240bb7a698",
+        "sha256:87580868fddd35ea220200fd8291dc6fad807c2e7d6c40fa57a40b8baf227210",
+        "sha256:091c101662453e73d920ee66262c81c9d836f405b278a5d8d310490f89bd9244",
+        "sha256:7d3798b9daa6a3964ae34738ee9b899d0c086fcb4f6538efd2a874187ae33423",
+        "sha256:7a66e4755e0abb81a667c01c03e2844bde83a245148daeee71df5bbe93144eac",
+        "sha256:d16953726ad668a212ba8a37cc845190312662e88981f68b96f920536fc66fee",
+        "sha256:7a5e617f4e539dda60bcfd70d292f706ba32bac55a326a0cfea5c411cb2ec71a",
+        "sha256:1df091268e3777e51918fe91e92c3d29c57af03c3d963bb446f4be764a1a7770",
+        "sha256:8f8e3228cca9778437db0f414e8d3201b3591986f55a2315fccef5dbf1306c71"
+      ],
+      "checked_sources": [
+        {
+          "path": "mcp-server/weknora_mcp_server.py",
+          "sha256": "ed43ec9ce1297f12f3b808af700ee16759f34e1f3a26f89cb24fac895cdcc87b"
+        },
+        {
+          "path": "mcp-server/usage_outbox.py",
+          "sha256": "e0ef8e690073b1f111b09d193f3bfbb678f2e5227f9757477b0851a383ffca32"
+        },
+        {
+          "path": "mcp-server/upload_paths.py",
+          "sha256": "544fdae797dde5f3b2d524654b90bc1260c4bc4efa9135b14de253754b57c905"
+        },
+        {
+          "path": "mcp-server/main.py",
+          "sha256": "e47b6ac904859b6a1ed30edec5d2d97505e6489a2e4ecdce82af6c9bfa4abe01"
+        },
+        {
+          "path": "mcp-server/run_server.py",
+          "sha256": "4d4504dfa6c749e48734a53e802119f6f28b3b6c9083254263dcfceff9285904"
+        },
+        {
+          "path": "mcp-server/pyproject.toml",
+          "sha256": "bc036d61da7d531bb1ac21245ced7de235793c960ade4f1b2eadb82fc46c93a0"
+        },
+        {
+          "path": "mcp-server/requirements.txt",
+          "sha256": "af4e5b3aa5536fbfe0ec5d02778d380c928a10b3bf8fff09dd5bd353f34751a2"
+        }
+      ],
+      "cloud_tests": "PASS",
+      "production": "NOT_RUN",
+      "archive_sha256": "d2ec47efb0baf15ba8ac0f070a52429709c21166ddd8f80d67ff9affc2fbcd1a",
+      "archive_bytes": 72986951,
+      "rootfs_layer_diff_ids_verified": 9
+    }
+  ],
+  "artifact_downloads": [
+    {
+      "id": 16105935199,
+      "name": "knowledge-folder-release-frontend-c500ad9af0cf006d576e8da17db84421f997a191",
+      "run": 47920073251,
+      "source": "c500ad9af0cf006d576e8da17db84421f997a191",
+      "zip_sha256": "1fe0934e36bbf52271e7be7a255508e4e8dbb6129a88883401fbb5b4f9b6688b",
+      "zip_path": "E:\\AIData\\Codex\\knowhub-gbk-business-20261207\\unified-c500ad9af\\knowledge-folder-release-frontend-c500ad9af0cf006d576e8da17db84421f997a191.zip",
+      "extraction_path": "E:\\AIData\\Codex\\knowhub-gbk-business-20261207\\unified-c500ad9af\\knowledge-folder-release-frontend-c500ad9af0cf006d576e8da17db84421f997a191",
+      "bytes": 35912136
+    },
+    {
+      "id": 16104407866,
+      "name": "frozen-mcp-release-c500ad9af0cf006d576e8da17db84421f997a191",
+      "run": 47920096100,
+      "source": "c500ad9af0cf006d576e8da17db84421f997a191",
+      "zip_sha256": "283bdd86f19b8e57e92d94fe15c04285e086b502e4f3696287022a8ad9b99b24",
+      "zip_path": "E:\\AIData\\Codex\\knowhub-gbk-business-20261207\\unified-c500ad9af\\frozen-mcp-release-c500ad9af0cf006d576e8da17db84421f997a191.zip",
+      "extraction_path": "E:\\AIData\\Codex\\knowhub-gbk-business-20261207\\unified-c500ad9af\\frozen-mcp-release-c500ad9af0cf006d576e8da17db84421f997a191",
+      "bytes": 73005279
+    },
+    {
+      "id": 16105247456,
+      "name": "feishu-structured-docreader-c500ad9af0cf006d576e8da17db84421f997a191",
+      "run": 47920084693,
+      "source": "c500ad9af0cf006d576e8da17db84421f997a191",
+      "zip_sha256": "ef3c421c7a8f022474a0a06d018289722ef6dc403901c5517e04e484f8d4e710",
+      "zip_path": "E:\\AIData\\Codex\\knowhub-gbk-business-20261207\\unified-c500ad9af\\feishu-structured-docreader-c500ad9af0cf006d576e8da17db84421f997a191.zip",
+      "extraction_path": "E:\\AIData\\Codex\\knowhub-gbk-business-20261207\\unified-c500ad9af\\feishu-structured-docreader-c500ad9af0cf006d576e8da17db84421f997a191",
+      "bytes": 1694017092
+    },
+    {
+      "id": 16104178602,
+      "name": "knowledge-folder-release-app-c500ad9af0cf006d576e8da17db84421f997a191",
+      "run": 47920073251,
+      "source": "c500ad9af0cf006d576e8da17db84421f997a191",
+      "zip_sha256": "b2bc8fff446f1f4811cf194cb35b1488b8f5de2b9f5f067a5fc813627f91cd69",
+      "zip_path": "E:\\AIData\\Codex\\knowhub-gbk-business-20261207\\unified-c500ad9af\\knowledge-folder-release-app-c500ad9af0cf006d576e8da17db84421f997a191.zip",
+      "extraction_path": "E:\\AIData\\Codex\\knowhub-gbk-business-20261207\\unified-c500ad9af\\knowledge-folder-release-app-c500ad9af0cf006d576e8da17db84421f997a191",
+      "bytes": 665744034
+    }
+  ],
+  "retained_csv_originals": {
+    "utc": "2026-12-07T16:18:29.517059+00:00",
+    "production_source": "019b117a7a91e8fa9c841be3f7c55c57de7f842e",
+    "read_only": true,
+    "cases": [
+      {
+        "case": "csv-utf8",
+        "original_bytes": 75,
+        "original_sha256": "e05f50442ec901b2a0ccb4e7ab16990a7371ad3cef6ccdd07e674085273b5682",
+        "download_matches_previous_fixture": true,
+        "prior_parse_status": "completed",
+        "prior_file_hash_bound": true
+      },
+      {
+        "case": "csv-gbk",
+        "original_bytes": 64,
+        "original_sha256": "8071dfe12560b582f1eb2c9202af59e51f2fed72c5d4d5bcf21ab38ba84bb5db",
+        "download_matches_previous_fixture": true,
+        "prior_parse_status": "completed",
+        "prior_file_hash_bound": true
+      }
+    ]
+  },
+  "resource_samples": [
+    {
+      "utc": "2026-12-07T21:12:17.686073+00:00",
+      "io_full_avg10": 38.0,
+      "load1": 1.54,
+      "available_memory": 21883129856,
+      "swap_total": 8589930496,
+      "swap_free": 8483749888,
+      "available_disk": 255864098816,
+      "admission": {
+        "stage": [
+          "host IO or memory stall pressure is high"
+        ],
+        "start": [
+          "host IO or memory stall pressure is high"
+        ]
+      },
+      "disk_busy_percent": [
+        97.45,
+        96.72
+      ],
+      "mysql_active": true,
+      "mysql_port_listening": true,
+      "container_count": 8
+    },
+    {
+      "utc": "2026-12-07T21:15:26.059958+00:00",
+      "io_full_avg10": 44.85,
+      "load1": 1.23,
+      "available_memory": 21854818304,
+      "swap_total": 8589930496,
+      "swap_free": 8479293440,
+      "available_disk": 255863078912,
+      "admission": {
+        "stage": [
+          "host IO or memory stall pressure is high"
+        ],
+        "start": [
+          "host IO or memory stall pressure is high"
+        ]
+      },
+      "disk_busy_percent": [
+        98.03,
+        97.88
+      ],
+      "mysql_active": true,
+      "mysql_port_listening": true,
+      "container_count": 8
+    },
+    {
+      "utc": "2026-12-07T21:17:26.227761+00:00",
+      "io_full_avg10": 50.79,
+      "load1": 1.61,
+      "available_memory": 21862920192,
+      "swap_total": 8589930496,
+      "swap_free": 8477720576,
+      "available_disk": 255862788096,
+      "admission": {
+        "stage": [
+          "host IO or memory stall pressure is high"
+        ],
+        "start": [
+          "host IO or memory stall pressure is high"
+        ]
+      },
+      "disk_busy_percent": [
+        99.94,
+        98.6
+      ],
+      "mysql_active": true,
+      "mysql_port_listening": true,
+      "container_count": 8
+    },
+    {
+      "utc": "2026-12-07T21:20:02.109686+00:00",
+      "io_full_avg10": 73.77,
+      "load1": 1.26,
+      "available_memory": 21864751104,
+      "swap_total": 8589930496,
+      "swap_free": 8477458432,
+      "available_disk": 255862390784,
+      "admission": {
+        "stage": [
+          "host IO or memory stall pressure is high"
+        ],
+        "start": [
+          "host IO or memory stall pressure is high"
+        ]
+      },
+      "disk_busy_percent": [
+        98.52,
+        99.16
+      ],
+      "mysql_active": true,
+      "mysql_port_listening": true,
+      "container_count": 8
+    },
+    {
+      "utc": "2026-12-07T21:26:11.379160+00:00",
+      "io_full_avg10": 65.73,
+      "load1": 1.11,
+      "available_memory": 21882834944,
+      "swap_total": 8589930496,
+      "swap_free": 8476934144,
+      "available_disk": 255857324032,
+      "admission": {
+        "stage": [
+          "host IO or memory stall pressure is high"
+        ],
+        "start": [
+          "host IO or memory stall pressure is high"
+        ]
+      },
+      "disk_busy_percent": [
+        98.38,
+        97.56
+      ],
+      "mysql_active": true,
+      "mysql_port_listening": true,
+      "container_count": 8
+    }
+  ],
+  "io_attribution": {
+    "status": "NO_EXISTING_NONINTERACTIVE_SUDO_OR_PROBE_FAILED",
+    "exit_code": 1,
+    "attribution": "UNKNOWN",
+    "no_permission_request": true,
+    "no_fallback_or_service_changes": true,
+    "utc": "2026-12-07T21:21:50.952756+00:00"
+  },
+  "completed_candidate_runtime_acceptance": [
+    "same retained UTF8/GBK original hashes and targeted reparse in 8-container test cohort",
+    "extended UTF8/GBK Chinese titles/values, leading zero/date/percent/identifier/multiline/escaping",
+    "API chunks equal PostgreSQL persisted content hashes",
+    "actual original web preview all 4 cases 6/6, 6/6, 12/12, 12/12",
+    "actual MCP and gpt-6.1-sol Codex returned Chinese/leading-zero/identifier/percent on test cohort",
+    "malformed-byte failed status persisted, attempt 1, auto_retry false, unchanged later DB observation",
+    "production 4-component cohort (APP/Frontend/DocReader/MCP) deployed on c500ad9af with exact layer/config/binary SHA256 and Schema 3061 clean",
+    "production 13 owned queue pauses drained naturally and resumed (prior pauses preserved, 0 tasks replayed)",
+    "production Portal/API/tenantless boundary checks, served frontend asset SHA256/browser mount, and 8443 pinned-TLS MCP + write refusal passed",
+    "production scoped single-KB Wiki MCP (wiki_index, wiki_search, wiki_read_page) passed with zero model calls",
+    "production zero-model direct MCP list_knowledge_bases (85 KBs) and read_document (8/7823 chunks) passed"
+  ],
+  "candidate_runtime_steps_not_executed": [],
+  "production_actual_sha": "c500ad9af0cf006d576e8da17db84421f997a191",
+  "production_runtime_evidence": "closeout-production-runtime-20261208T020852Z.json",
+  "schema": {
+    "version": 3061,
+    "dirty": false,
+    "active_queries": 6
+  },
+  "production_service_count": 7,
+  "production_all_running": true,
+  "production_restarts": 0,
+  "production_oom": false,
+  "source_review_counts_unchanged": true,
+  "preserved_unknown_calls": "No evaluation task, source call or physical unknown outcome was replayed or deleted",
+  "resume_directory": "E:\\AIData\\Codex\\knowhub-gbk-business-20261207",
+  "unified_tools_directory": "E:\\AIData\\Codex\\knowhub-gbk-business-20261207\\unified-c500ad9af",
+  "continuation": "Inspect journals; run existing readmission once. Only when admission recovers, verify source/backup/config/rollback gates, stage/load already-qualified artifacts once, replace the existing test services after owned-token queue fence and natural drain, then run csv-runtime-acceptance.py and csv-postgres-proof.py with actual browser/Codex checks before assessing production release. No merge, cloud rebuild or local artifact redownload is needed.",
+  "prepared_script_sha256": {
+    "csv-runtime-acceptance.py": "695bf94d877635864c4ef83e4546226bf082e50f2c9406d92dfa70c8125f545e",
+    "csv-postgres-proof.py": "8b0d1ec38d240bbaef283673dfe26d424c9ba48d7fcba10d51eaeadb470a8f6a",
+    "prepare-unified-tools.py": "07fbb38f6bba02a450bc99ec94ea7438f19d442845af5371291b5215b61b6b6f",
+    "freeze-and-dispatch.py": "6f1a5c38d19b87748f660e38a62dc6102ac7b924bdd6c3f86b3d0c16b05133b0"
+  },
+  "test_runtime_evidence": "closeout-test-runtime-20261207T212652Z.json",
+  "test_services_running": 8,
+  "test_runtime": {
+    "utc": "2026-12-08T00:22:13.530654+00:00",
+    "read_only": true,
+    "services": [
+      {
+        "name": "/knowhub-feishu-v2-d6e99d894d3a-frontend-1",
+        "id": "19ad97b5a34ec9e209144bafe30129f42f96e1a4dacdac39966e37cf812e4f97",
+        "image_id": "sha256:97f11b3ae86f8b91ab1c02f40ddd3ca590aa792f660b5b27823edcd099182767",
+        "revision": "c500ad9af0cf006d576e8da17db84421f997a191",
+        "running": true,
+        "health": null,
+        "oom": false,
+        "restarts": 0,
+        "memory_limit": 268435456,
+        "memory_swap": 268435456
+      },
+      {
+        "name": "/knowhub-feishu-v2-d6e99d894d3a-worker2-1",
+        "id": "345fadb6219c9677628052b4f0508b09a113a4ae7f7823f246a59b00c74c6a67",
+        "image_id": "sha256:e4b64df3842e5eb0317bd36fb473a483763c2fbb5d7adcd81f4c52441fd606b2",
+        "revision": "c500ad9af0cf006d576e8da17db84421f997a191",
+        "running": true,
+        "health": "healthy",
+        "oom": false,
+        "restarts": 0,
+        "memory_limit": 3221225472,
+        "memory_swap": 3221225472
+      },
+      {
+        "name": "/knowhub-feishu-v2-d6e99d894d3a-app-1",
+        "id": "0cab7454e55e07d043532a3d508a40a2ec1f454b3ebc9cf1651632b2af3bec35",
+        "image_id": "sha256:e4b64df3842e5eb0317bd36fb473a483763c2fbb5d7adcd81f4c52441fd606b2",
+        "revision": "c500ad9af0cf006d576e8da17db84421f997a191",
+        "running": true,
+        "health": "healthy",
+        "oom": false,
+        "restarts": 0,
+        "memory_limit": 3221225472,
+        "memory_swap": 3221225472
+      },
+      {
+        "name": "/knowhub-feishu-v2-d6e99d894d3a-docreader-1",
+        "id": "38de8e241de6197d3ad507da21a3c50a17d6c835f6cda902f89da922a31d80cb",
+        "image_id": "sha256:896cbdfe8aac122451042cae9bb6f2fed71d554ec0473cbe21f5b9c9907dfebb",
+        "revision": "c500ad9af0cf006d576e8da17db84421f997a191",
+        "running": true,
+        "health": "healthy",
+        "oom": false,
+        "restarts": 0,
+        "memory_limit": 2147483648,
+        "memory_swap": 2147483648
+      },
+      {
+        "name": "/knowhub-feishu-v2-d6e99d894d3a-redis-1",
+        "id": "583d837845e6ef4fde8d44618c85d5e41edb6f95a9005946749fe15c174fa7ea",
+        "image_id": "sha256:426f6fb54a1b82a2254bce70e5f4a72d15c14ecd3cc70d799465b956e7a32548",
+        "revision": null,
+        "running": true,
+        "health": null,
+        "oom": false,
+        "restarts": 0,
+        "memory_limit": 536870912,
+        "memory_swap": -1
+      },
+      {
+        "name": "/knowhub-feishu-v2-d6e99d894d3a-entry-1",
+        "id": "c78dc14c4750659cd4b096222676cb03f6ffad07eda9cfc972eea3ad478a66be",
+        "image_id": "sha256:8e69814e4e4675b190e312b03a513f5ca1de396b519af8f96e4472751ed00b51",
+        "revision": "1444b404b2cc71605cac59e29579160056e1fd32",
+        "running": true,
+        "health": null,
+        "oom": false,
+        "restarts": 0,
+        "memory_limit": 134217728,
+        "memory_swap": -1
+      },
+      {
+        "name": "/knowhub-feishu-v2-d6e99d894d3a-entry-preview-1",
+        "id": "911afa0b5e7028ead1bef5a82378358401f738ce516b11c5629a56c1590b28b1",
+        "image_id": "sha256:8e69814e4e4675b190e312b03a513f5ca1de396b519af8f96e4472751ed00b51",
+        "revision": "1444b404b2cc71605cac59e29579160056e1fd32",
+        "running": true,
+        "health": null,
+        "oom": false,
+        "restarts": 0,
+        "memory_limit": 134217728,
+        "memory_swap": -1
+      },
+      {
+        "name": "/knowhub-feishu-v2-d6e99d894d3a-postgres-1",
+        "id": "a28745cef55ed901626c3711b2fdf0a1cdfe56ff6dd0c6dfb1aca9c3d9670028",
+        "image_id": "sha256:d6fb8f50e25ea880d20e3acad6862931f97cb23abf4efa9c6256d2e112ed8de4",
+        "revision": null,
+        "running": true,
+        "health": "healthy",
+        "oom": false,
+        "restarts": 0,
+        "memory_limit": 2147483648,
+        "memory_swap": -1
+      }
+    ],
+    "disk_free": {
+      "/": 274766516224,
+      "/mnt/sata0": 244756942848
+    },
+    "load": [
+      0.62,
+      0.92,
+      0.79
+    ],
+    "cpu_count": 16,
+    "pressure": {
+      "io": "some avg10=1.03 avg60=3.37 avg300=4.80 total=7135322429\nfull avg10=1.03 avg60=3.33 avg300=4.73 total=7108212437\n",
+      "memory": "some avg10=0.00 avg60=0.01 avg300=0.01 total=6310670\nfull avg10=0.00 avg60=0.01 avg300=0.00 total=2132522\n",
+      "cpu": "some avg10=0.16 avg60=0.30 avg300=0.09 total=7185892\n"
+    },
+    "schema": {
+      "version": 3061,
+      "dirty": false,
+      "active_queries": 1
+    },
+    "source": "c500ad9af0cf006d576e8da17db84421f997a191",
+    "status": "PASS_ACTUAL_FOUR_COMPONENT_COHORT_AND_COMPILED_PAYLOAD",
+    "actual_app_binary_sha256": "f1c13c7ab4161424ced5ea19ce7f51b7347d207fd816ee1565309e1be4262b03",
+    "schema_migrations_performed": 0,
+    "original_infrastructure_ids_preserved": true
+  },
+  "test_switch": {
+    "source": "c500ad9af0cf006d576e8da17db84421f997a191",
+    "target": "test",
+    "phase": "COHORT_RUNNING_PENDING_ACCEPTANCE_QUEUES_OWNED_PAUSED",
+    "actions": [
+      {
+        "script": "controller",
+        "args": [
+          "test",
+          "prepare"
+        ],
+        "phase": "COMPLETED",
+        "receipt": {
+          "source": "c500ad9af0cf006d576e8da17db84421f997a191",
+          "phase": "PREPARED_NO_SWITCH",
+          "services": [
+            "app",
+            "worker2",
+            "frontend",
+            "docreader"
+          ],
+          "schema": 3061,
+          "migrations": 0
+        }
+      },
+      {
+        "script": "queues",
+        "args": [
+          "test",
+          "pause"
+        ],
+        "phase": "COMPLETED",
+        "receipt": {
+          "phase": "PAUSED_NEW_DEQUEUES_ONLY",
+          "created_count": 11,
+          "prior_pauses_preserved": 2,
+          "tasks_deleted": false
+        }
+      },
+      {
+        "script": "queues",
+        "args": [
+          "test",
+          "drain"
+        ],
+        "phase": "COMPLETED",
+        "receipt": {
+          "status": "PASS_TWO_IDLE_SAMPLES",
+          "samples": [
+            {
+              "active": 0,
+              "unfinished": 0
+            },
+            {
+              "active": 0,
+              "unfinished": 0
+            }
+          ],
+          "unix_time": 1796689102.6507554,
+          "tasks_replayed": false
+        }
+      },
+      {
+        "script": "controller",
+        "args": [
+          "test",
+          "stop",
+          "worker2"
+        ],
+        "phase": "NOT_EXECUTED_RESOURCE_REFUSED_CONFIRMED"
+      },
+      {
+        "script": "queues",
+        "args": [
+          "test",
+          "drain"
+        ],
+        "phase": "COMPLETED",
+        "receipt": {
+          "status": "PASS_TWO_IDLE_SAMPLES",
+          "samples": [
+            {
+              "active": 0,
+              "unfinished": 0
+            },
+            {
+              "active": 0,
+              "unfinished": 0
+            }
+          ],
+          "unix_time": 1796689153.2550576,
+          "tasks_replayed": false
+        }
+      },
+      {
+        "script": "controller",
+        "args": [
+          "test",
+          "stop",
+          "worker2"
+        ],
+        "phase": "COMPLETED",
+        "receipt": {
+          "phase": "GRACEFULLY_STOPPED",
+          "service": "worker2",
+          "exit_code": 0
+        }
+      },
+      {
+        "script": "queues",
+        "args": [
+          "test",
+          "drain"
+        ],
+        "phase": "COMPLETED",
+        "receipt": {
+          "status": "PASS_TWO_IDLE_SAMPLES",
+          "samples": [
+            {
+              "active": 0,
+              "unfinished": 0
+            },
+            {
+              "active": 0,
+              "unfinished": 0
+            }
+          ],
+          "unix_time": 1796689166.5265632,
+          "tasks_replayed": false
+        }
+      },
+      {
+        "script": "controller",
+        "args": [
+          "test",
+          "stop",
+          "app"
+        ],
+        "phase": "COMPLETED",
+        "receipt": {
+          "phase": "GRACEFULLY_STOPPED",
+          "service": "app",
+          "exit_code": 0
+        }
+      },
+      {
+        "script": "queues",
+        "args": [
+          "test",
+          "drain"
+        ],
+        "phase": "COMPLETED",
+        "receipt": {
+          "status": "PASS_TWO_IDLE_SAMPLES",
+          "samples": [
+            {
+              "active": 0,
+              "unfinished": 0
+            },
+            {
+              "active": 0,
+              "unfinished": 0
+            }
+          ],
+          "unix_time": 1796689180.7270439,
+          "tasks_replayed": false
+        }
+      },
+      {
+        "script": "controller",
+        "args": [
+          "test",
+          "stop",
+          "docreader"
+        ],
+        "phase": "COMPLETED",
+        "receipt": {
+          "phase": "GRACEFULLY_STOPPED",
+          "service": "docreader",
+          "exit_code": 0
+        }
+      },
+      {
+        "script": "queues",
+        "args": [
+          "test",
+          "drain"
+        ],
+        "phase": "COMPLETED",
+        "receipt": {
+          "status": "PASS_TWO_IDLE_SAMPLES",
+          "samples": [
+            {
+              "active": 0,
+              "unfinished": 0
+            },
+            {
+              "active": 0,
+              "unfinished": 0
+            }
+          ],
+          "unix_time": 1796689195.066643,
+          "tasks_replayed": false
+        }
+      },
+      {
+        "script": "controller",
+        "args": [
+          "test",
+          "stop",
+          "frontend"
+        ],
+        "phase": "NOT_EXECUTED_RESOURCE_REFUSED_CONFIRMED"
+      },
+      {
+        "script": "queues",
+        "args": [
+          "test",
+          "drain"
+        ],
+        "phase": "COMPLETED",
+        "receipt": {
+          "status": "PASS_TWO_IDLE_SAMPLES",
+          "samples": [
+            {
+              "active": 0,
+              "unfinished": 0
+            },
+            {
+              "active": 0,
+              "unfinished": 0
+            }
+          ],
+          "unix_time": 1796689250.4545913,
+          "tasks_replayed": false
+        }
+      },
+      {
+        "script": "controller",
+        "args": [
+          "test",
+          "stop",
+          "frontend"
+        ],
+        "phase": "COMPLETED",
+        "receipt": {
+          "phase": "GRACEFULLY_STOPPED",
+          "service": "frontend",
+          "exit_code": 0
+        }
+      },
+      {
+        "script": "controller",
+        "args": [
+          "test",
+          "start",
+          "docreader"
+        ],
+        "phase": "COMPLETED",
+        "receipt": {
+          "phase": "HEALTHY_RUNTIME_INVARIANTS_PASSED",
+          "service": "docreader",
+          "image": "sha256:896cbdfe8aac122451042cae9bb6f2fed71d554ec0473cbe21f5b9c9907dfebb",
+          "container_id": "38de8e241de6197d3ad507da21a3c50a17d6c835f6cda902f89da922a31d80cb",
+          "health": "healthy",
+          "schema": 3061
+        }
+      },
+      {
+        "script": "controller",
+        "args": [
+          "test",
+          "start",
+          "app"
+        ],
+        "phase": "COMPLETED",
+        "receipt": {
+          "phase": "HEALTHY_RUNTIME_INVARIANTS_PASSED",
+          "service": "app",
+          "image": "sha256:e4b64df3842e5eb0317bd36fb473a483763c2fbb5d7adcd81f4c52441fd606b2",
+          "container_id": "0cab7454e55e07d043532a3d508a40a2ec1f454b3ebc9cf1651632b2af3bec35",
+          "health": "healthy",
+          "schema": 3061
+        }
+      },
+      {
+        "script": "controller",
+        "args": [
+          "test",
+          "start",
+          "worker2"
+        ],
+        "phase": "COMPLETED",
+        "receipt": {
+          "phase": "HEALTHY_RUNTIME_INVARIANTS_PASSED",
+          "service": "worker2",
+          "image": "sha256:e4b64df3842e5eb0317bd36fb473a483763c2fbb5d7adcd81f4c52441fd606b2",
+          "container_id": "345fadb6219c9677628052b4f0508b09a113a4ae7f7823f246a59b00c74c6a67",
+          "health": "healthy",
+          "schema": 3061
+        }
+      },
+      {
+        "script": "controller",
+        "args": [
+          "test",
+          "start",
+          "frontend"
+        ],
+        "phase": "COMPLETED",
+        "receipt": {
+          "phase": "HEALTHY_RUNTIME_INVARIANTS_PASSED",
+          "service": "frontend",
+          "image": "sha256:97f11b3ae86f8b91ab1c02f40ddd3ca590aa792f660b5b27823edcd099182767",
+          "container_id": "19ad97b5a34ec9e209144bafe30129f42f96e1a4dacdac39966e37cf812e4f97",
+          "health": null,
+          "schema": 3061
+        }
+      },
+      {
+        "script": "runtime-proof",
+        "args": [
+          "test"
+        ],
+        "phase": "COMPLETED",
+        "receipt": {
+          "target": "test",
+          "source": "c500ad9af0cf006d576e8da17db84421f997a191",
+          "status": "PASS_ACTUAL_FOUR_COMPONENT_COHORT_AND_COMPILED_PAYLOAD",
+          "schema": {
+            "version": 3061,
+            "dirty": false,
+            "active_queries": 1
+          },
+          "components": [
+            "/knowhub-feishu-v2-d6e99d894d3a-frontend-1",
+            "/knowhub-feishu-v2-d6e99d894d3a-worker2-1",
+            "/knowhub-feishu-v2-d6e99d894d3a-app-1",
+            "/knowhub-feishu-v2-d6e99d894d3a-docreader-1"
+          ],
+          "actual_binary_verified": true,
+          "infrastructure_preserved": true
+        }
+      }
+    ],
+    "utc": "2026-12-08T00:22:15.756594+00:00"
+  },
+  "test_queues_resumed": {
+    "phase": "RESUMED_OWN_PAUSES",
+    "resumed": 11,
+    "prior_pauses_preserved": 2
+  },
+  "role_and_unknown_retention": {
+    "utc": "2026-12-08T00:22:23.093380+00:00",
+    "phase": "after",
+    "status": "PASS_BOUNDED_ROLE_AND_EVALUATION_RETENTION",
+    "actors": [
+      {
+        "actor": "system_admin",
+        "system_admin": true,
+        "roles": [
+          "owner"
+        ],
+        "checks": [
+          {
+            "path": "/api/v1/portal/my-spaces",
+            "http": 200,
+            "expected": 200
+          },
+          {
+            "path": "/api/v1/knowledge-bases",
+            "http": 200,
+            "expected": 200
+          },
+          {
+            "path": "/api/v1/evaluation/datasets",
+            "http": 200,
+            "expected": 200
+          },
+          {
+            "path": "/api/v1/evaluation/runs",
+            "http": 200,
+            "expected": 200
+          }
+        ]
+      },
+      {
+        "actor": "viewer",
+        "system_admin": false,
+        "roles": [
+          "viewer"
+        ],
+        "checks": [
+          {
+            "path": "/api/v1/portal/my-spaces",
+            "http": 200,
+            "expected": 200
+          },
+          {
+            "path": "/api/v1/knowledge-bases",
+            "http": 200,
+            "expected": 200
+          },
+          {
+            "path": "/api/v1/evaluation/datasets",
+            "http": 403,
+            "expected": 403
+          },
+          {
+            "path": "/api/v1/evaluation/runs",
+            "http": 403,
+            "expected": 403
+          }
+        ]
+      }
+    ],
+    "viewer_private_evaluation_kb_http": 404,
+    "retained": {
+      "completed": {
+        "state": "succeeded",
+        "finished": 9,
+        "steps_started": 10,
+        "items_sha256": "6fdba1d328187dd7034b403d805e8cac602765d2986dc7666276cc650b064d6d"
+      },
+      "unknown": {
+        "state": "needs_review",
+        "finished": 0,
+        "steps_started": 1,
+        "items_sha256": "b7a6c7ba4ea28c12f10f4de4970e0f23ad2da25cea091904f01927d176f78ae0"
+      }
+    },
+    "permission_changes": false,
+    "oa_full_login": "USER_VERIFIED_PASSED_20261207"
+  },
+  "csv-runtime-acceptance": {
+    "source": "c500ad9af0cf006d576e8da17db84421f997a191",
+    "production_source": "019b117a7a91e8fa9c841be3f7c55c57de7f842e",
+    "production_mutations": false,
+    "model_calls_requested": 0,
+    "cases": [
+      {
+        "case": "csv-utf8",
+        "operation": "reparse_retained_fixture_once",
+        "phase": "PASS_API_CHUNKS_ORIGINAL_AND_MCP",
+        "original_sha256": "e05f50442ec901b2a0ccb4e7ab16990a7371ad3cef6ccdd07e674085273b5682",
+        "original_bytes": 75,
+        "parse_status": "completed",
+        "file_hash_bound": true,
+        "original_download_unchanged": true,
+        "chunks": 1,
+        "cell_checks_passed": 6,
+        "cell_checks_total": 6,
+        "replacement_character_present": false,
+        "mcp_literal_checks_passed": 6
+      },
+      {
+        "case": "csv-gbk",
+        "operation": "reparse_retained_fixture_once",
+        "phase": "PASS_API_CHUNKS_ORIGINAL_AND_MCP",
+        "original_sha256": "8071dfe12560b582f1eb2c9202af59e51f2fed72c5d4d5bcf21ab38ba84bb5db",
+        "original_bytes": 64,
+        "parse_status": "completed",
+        "file_hash_bound": true,
+        "original_download_unchanged": true,
+        "chunks": 1,
+        "cell_checks_passed": 6,
+        "cell_checks_total": 6,
+        "replacement_character_present": false,
+        "mcp_literal_checks_passed": 6
+      },
+      {
+        "case": "extended-utf8",
+        "operation": "upload_new_fixture_once",
+        "phase": "PASS_API_CHUNKS_ORIGINAL_AND_MCP",
+        "original_sha256": "cbc7a2be5d09655c00df3d47109a59a39f25c355dfbe65093488debf16bf47a4",
+        "original_bytes": 164,
+        "parse_status": "completed",
+        "file_hash_bound": true,
+        "original_download_unchanged": true,
+        "chunks": 1,
+        "cell_checks_passed": 12,
+        "cell_checks_total": 12,
+        "replacement_character_present": false,
+        "mcp_literal_checks_passed": 12
+      },
+      {
+        "case": "extended-gbk",
+        "operation": "upload_new_fixture_once",
+        "phase": "PASS_API_CHUNKS_ORIGINAL_AND_MCP",
+        "original_sha256": "9639e30b76044bb098b0fdb9bced141ddb5ac4b199d83d90e4ed057f823b6cdc",
+        "original_bytes": 133,
+        "parse_status": "completed",
+        "file_hash_bound": true,
+        "original_download_unchanged": true,
+        "chunks": 1,
+        "cell_checks_passed": 12,
+        "cell_checks_total": 12,
+        "replacement_character_present": false,
+        "mcp_literal_checks_passed": 12
+      },
+      {
+        "case": "malformed-gbk",
+        "operation": "upload_new_fixture_once",
+        "phase": "PASS_PERSISTED_ENCODING_FAILURE",
+        "original_sha256": "302d2346785caf301dc7e7f28d90eb8d3d85f1e428b4d963557ffbae9ee8658d",
+        "original_bytes": 24,
+        "parse_status": "failed",
+        "file_hash_bound": true,
+        "original_download_unchanged": true,
+        "failure": {
+          "code": "file_encoding_unsupported",
+          "state": "needs_attention",
+          "action": "check_file_format",
+          "attempts": 1,
+          "auto_retry": false,
+          "max_attempts": 4
+        }
+      }
+    ],
+    "phase": "PASS_BOUNDED_RUNTIME_CASES",
+    "utc": "2026-12-08T00:24:20.683642+00:00",
+    "answer_accuracy": "NOT_EVALUATED",
+    "transient_retry_scope": "Exact-head native PostgreSQL/SQLite/race CI; no live service fault injection"
+  },
+  "csv-postgres-proof": {
+    "status": "PASS_ACTUAL_POSTGRES_CHUNKS_AND_TERMINAL_STATE",
+    "cases": [
+      {
+        "case": "csv-utf8",
+        "status": "completed",
+        "api_chunks_equal_postgres": 1,
+        "additional_db_chunks": 0
+      },
+      {
+        "case": "csv-gbk",
+        "status": "completed",
+        "api_chunks_equal_postgres": 1,
+        "additional_db_chunks": 0
+      },
+      {
+        "case": "extended-utf8",
+        "status": "completed",
+        "api_chunks_equal_postgres": 1,
+        "additional_db_chunks": 0
+      },
+      {
+        "case": "extended-gbk",
+        "status": "completed",
+        "api_chunks_equal_postgres": 1,
+        "additional_db_chunks": 0
+      },
+      {
+        "case": "malformed-gbk",
+        "status": "failed",
+        "api_chunks_equal_postgres": 0,
+        "additional_db_chunks": 0,
+        "persisted_failure": {
+          "code": "file_encoding_unsupported",
+          "state": "needs_attention",
+          "action": "check_file_format",
+          "attempts": 1,
+          "auto_retry": false,
+          "max_attempts": 4
+        },
+        "updated_at": "2026-12-08T00:24:18.997824+00:00"
+      }
+    ],
+    "read_only": true,
+    "raw_content_output": false,
+    "source": "c500ad9af0cf006d576e8da17db84421f997a191",
+    "utc": "2026-12-08T00:24:30.883566+00:00"
+  },
+  "csv-postgres-failure-stability": {
+    "status": "PASS_ACTUAL_POSTGRES_CHUNKS_AND_TERMINAL_STATE",
+    "cases": [
+      {
+        "case": "csv-utf8",
+        "status": "completed",
+        "api_chunks_equal_postgres": 1,
+        "additional_db_chunks": 0
+      },
+      {
+        "case": "csv-gbk",
+        "status": "completed",
+        "api_chunks_equal_postgres": 1,
+        "additional_db_chunks": 0
+      },
+      {
+        "case": "extended-utf8",
+        "status": "completed",
+        "api_chunks_equal_postgres": 1,
+        "additional_db_chunks": 0
+      },
+      {
+        "case": "extended-gbk",
+        "status": "completed",
+        "api_chunks_equal_postgres": 1,
+        "additional_db_chunks": 0
+      },
+      {
+        "case": "malformed-gbk",
+        "status": "failed",
+        "api_chunks_equal_postgres": 0,
+        "additional_db_chunks": 0,
+        "persisted_failure": {
+          "code": "file_encoding_unsupported",
+          "state": "needs_attention",
+          "action": "check_file_format",
+          "attempts": 1,
+          "auto_retry": false,
+          "max_attempts": 4
+        },
+        "updated_at": "2026-12-08T00:24:18.997824+00:00"
+      }
+    ],
+    "read_only": true,
+    "raw_content_output": false,
+    "source": "c500ad9af0cf006d576e8da17db84421f997a191",
+    "utc": "2026-12-08T00:25:13.272658+00:00",
+    "failure_unchanged_since": "2026-12-08T00:24:30.883566+00:00"
+  },
+  "csv-codex-acceptance": {
+    "source": "c500ad9af0cf006d576e8da17db84421f997a191",
+    "phase": "PASS_ACTUAL_CODEX_CSV_TOOL_BODIES",
+    "exit_code": 0,
+    "model": "gpt-6.1-sol",
+    "tools": [
+      {
+        "tool": "read_document",
+        "is_error": false,
+        "body_parsed": true,
+        "leading_zero": true,
+        "identifier": true,
+        "chinese_value": true,
+        "percent": true,
+        "body_sha256": "ed51ad8793c7a67cba0b2afdcbb4f9baa945c19d3dfdf3eea409de509158f41e"
+      },
+      {
+        "tool": "read_document",
+        "is_error": false,
+        "body_parsed": true,
+        "leading_zero": true,
+        "identifier": true,
+        "chinese_value": true,
+        "percent": true,
+        "body_sha256": "4de48f3f27e06c566c664ebb55db5a785b9b5c09a82b903732cd1a54901cf7dd"
+      }
+    ],
+    "answer_accuracy": "NOT_EVALUATED",
+    "utc": "2026-12-08T00:25:04.259015+00:00"
+  },
+  "csv-browser-proof": {
+    "source": "c500ad9af0cf006d576e8da17db84421f997a191",
+    "status": "PASS_ACTUAL_CSV_ORIGINAL_PREVIEW",
+    "page": "5cfca625-fbf9-4bbf-a134-22d19eecbc55",
+    "cases": [
+      {
+        "case": "csv-utf8",
+        "actual_vue_mounted": true,
+        "tables": 1,
+        "cell_checks_passed": 6,
+        "cell_checks_total": 6,
+        "error": false,
+        "loading": false,
+        "original_sha256": "e05f50442ec901b2a0ccb4e7ab16990a7371ad3cef6ccdd07e674085273b5682"
+      },
+      {
+        "case": "csv-gbk",
+        "actual_vue_mounted": true,
+        "tables": 1,
+        "cell_checks_passed": 6,
+        "cell_checks_total": 6,
+        "error": false,
+        "loading": false,
+        "original_sha256": "8071dfe12560b582f1eb2c9202af59e51f2fed72c5d4d5bcf21ab38ba84bb5db"
+      },
+      {
+        "case": "extended-utf8",
+        "actual_vue_mounted": true,
+        "tables": 1,
+        "cell_checks_passed": 12,
+        "cell_checks_total": 12,
+        "error": false,
+        "loading": false,
+        "original_sha256": "cbc7a2be5d09655c00df3d47109a59a39f25c355dfbe65093488debf16bf47a4"
+      },
+      {
+        "case": "extended-gbk",
+        "actual_vue_mounted": true,
+        "tables": 1,
+        "cell_checks_passed": 12,
+        "cell_checks_total": 12,
+        "error": false,
+        "loading": false,
+        "original_sha256": "9639e30b76044bb098b0fdb9bced141ddb5ac4b199d83d90e4ed057f823b6cdc"
+      }
+    ],
+    "utc": "2026-12-08T00:24:56.816088+00:00",
+    "raw_text_output": false
+  },
+  "runtime_limits": [
+    "Production real Codex CLI execution timed out at startup stdin read (exit_code 124, 0 tool/model calls, preserved without replay); independent direct zero-model MCP list/read proof does not complete or replace real Codex acceptance",
+    "Unfiltered production wiki_search without knowledge_base_ids hit the pre-existing 15s PersonalWiki deadline across 19 wiki KBs (103 source proofs); scoped single-KB Wiki index/search/read passed (019b117a7..c500ad9af changed zero Wiki/MCP files)",
+    "Transient retry contract verified by exact-head native PostgreSQL/SQLite/race CI, without live dependency fault injection",
+    "XLSX (28/28 text values, 27/28 row bindings) and DOCX/PDF real-original fidelity remain PARTIAL",
+    "300-question evaluation remains 019b117a7 baseline without business-owner review or answer accuracy claim; Hybrid/Rerank retain 298/300 completed + 2 preserved unknown each",
+    "Source review inventory remains 1242 REVIEWED / 0 PENDING without recounting prior workers"
+  ],
+  "resource_recovery": {
+    "sudo_probe": {
+      "kernel_error_counts": {
+        "i/o error": 0,
+        "ata": 0,
+        "reset": 0,
+        "timeout": 0,
+        "ext4": 0,
+        "nvme": 0,
+        "blk_update_request": 0
+      },
+      "kernel_error_total": 0,
+      "kernel_read_exit": 0,
+      "status": "BOUNDED_PRIVILEGED_READONLY_ATTRIBUTION",
+      "processes": [
+        {
+          "pid": 1518,
+          "uid": 114,
+          "name": "mysqld",
+          "read_bytes_3s": 0,
+          "write_bytes_3s": 1564672
+        },
+        {
+          "pid": 470,
+          "uid": 0,
+          "name": "jbd2/dm-0-8",
+          "read_bytes_3s": 0,
+          "write_bytes_3s": 106496
+        },
+        {
+          "pid": 2913,
+          "uid": 999,
+          "name": "redis-server",
+          "read_bytes_3s": 0,
+          "write_bytes_3s": 28672
+        },
+        {
+          "pid": 1523,
+          "uid": 0,
+          "name": "dockerd",
+          "read_bytes_3s": 0,
+          "write_bytes_3s": 24576
+        },
+        {
+          "pid": 2782,
+          "uid": 0,
+          "name": "containerd-shim",
+          "read_bytes_3s": 0,
+          "write_bytes_3s": 4096
+        },
+        {
+          "pid": 296886,
+          "uid": 0,
+          "name": "containerd-shim",
+          "read_bytes_3s": 0,
+          "write_bytes_3s": 4096
+        },
+        {
+          "pid": 589534,
+          "uid": 0,
+          "name": "kworker/u32:2-poll_megasas0_status",
+          "read_bytes_3s": 4096,
+          "write_bytes_3s": 0
+        }
+      ],
+      "block_mounts": [
+        {
+          "device": "/dev/mapper/ubuntu--vg-ubuntu--lv",
+          "mount": "/",
+          "type": "ext4"
+        },
+        {
+          "device": "/dev/loop2",
+          "mount": "/snap/lxd/40526",
+          "type": "squashfs"
+        },
+        {
+          "device": "/dev/loop0",
+          "mount": "/snap/core20/2769",
+          "type": "squashfs"
+        },
+        {
+          "device": "/dev/loop1",
+          "mount": "/snap/core20/2866",
+          "type": "squashfs"
+        },
+        {
+          "device": "/dev/loop3",
+          "mount": "/snap/snapd/27710",
+          "type": "squashfs"
+        },
+        {
+          "device": "/dev/loop4",
+          "mount": "/snap/core24/1643",
+          "type": "squashfs"
+        },
+        {
+          "device": "/dev/loop5",
+          "mount": "/snap/snapd/27591",
+          "type": "squashfs"
+        },
+        {
+          "device": "/dev/loop7",
+          "mount": "/snap/go/11262",
+          "type": "squashfs"
+        },
+        {
+          "device": "/dev/loop6",
+          "mount": "/snap/lxd/40364",
+          "type": "squashfs"
+        },
+        {
+          "device": "/dev/sda2",
+          "mount": "/boot",
+          "type": "ext4"
+        },
+        {
+          "device": "/dev/sda1",
+          "mount": "/boot/efi",
+          "type": "vfat"
+        },
+        {
+          "device": "/dev/mapper/data--vg-data--lov0",
+          "mount": "/mnt/sata0",
+          "type": "ext4"
+        }
+      ],
+      "credentials_command_lines_and_business_files_read": false,
+      "utc": "2026-12-07T23:42:48.167309+00:00"
+    },
+    "device_window": {
+      "window_seconds": 5.005369855003664,
+      "devices": {
+        "sdb": {
+          "read_iops": 4.794850469642753,
+          "write_iops": 54.34163865595121,
+          "read_mib_s": 0.13657207555134795,
+          "write_mib_s": 0.4838553533819185,
+          "read_await_ms": 6.875,
+          "write_await_ms": 0.8419117647058824,
+          "inflight": 0,
+          "average_queue_depth": 0.02317511060327331,
+          "util_percent": 4.635022120654662,
+          "slaves": [],
+          "dm_name": null
+        },
+        "sdb1": {
+          "read_iops": 4.794850469642753,
+          "write_iops": 54.34163865595121,
+          "read_mib_s": 0.13657207555134795,
+          "write_mib_s": 0.4838553533819185,
+          "read_await_ms": 6.875,
+          "write_await_ms": 0.8419117647058824,
+          "inflight": 0,
+          "average_queue_depth": 0.02317511060327331,
+          "util_percent": 4.635022120654662,
+          "slaves": [],
+          "dm_name": null
+        },
+        "sda": {
+          "read_iops": 0.0,
+          "write_iops": 40.556443555728286,
+          "read_mib_s": 0.0,
+          "write_mib_s": 0.24192767669095924,
+          "read_await_ms": null,
+          "write_await_ms": 25.004926108374384,
+          "inflight": 0,
+          "average_queue_depth": 0.9310001328556347,
+          "util_percent": 1.7581118388690098,
+          "slaves": [],
+          "dm_name": null
+        },
+        "sda1": {
+          "read_iops": 0.0,
+          "write_iops": 0.0,
+          "read_mib_s": 0.0,
+          "write_mib_s": 0.0,
+          "read_await_ms": null,
+          "write_await_ms": null,
+          "inflight": 0,
+          "average_queue_depth": 0.0,
+          "util_percent": 0.0,
+          "slaves": [],
+          "dm_name": null
+        },
+        "sda2": {
+          "read_iops": 0.0,
+          "write_iops": 0.0,
+          "read_mib_s": 0.0,
+          "write_mib_s": 0.0,
+          "read_await_ms": null,
+          "write_await_ms": null,
+          "inflight": 0,
+          "average_queue_depth": 0.0,
+          "util_percent": 0.0,
+          "slaves": [],
+          "dm_name": null
+        },
+        "sda3": {
+          "read_iops": 0.0,
+          "write_iops": 40.556443555728286,
+          "read_mib_s": 0.0,
+          "write_mib_s": 0.24192767669095924,
+          "read_await_ms": null,
+          "write_await_ms": 25.004926108374384,
+          "inflight": 0,
+          "average_queue_depth": 0.9310001328556347,
+          "util_percent": 1.7581118388690098,
+          "slaves": [],
+          "dm_name": null
+        },
+        "dm-0": {
+          "read_iops": 0.0,
+          "write_iops": 51.344857112424485,
+          "read_mib_s": 0.0,
+          "write_mib_s": 0.24192767669095924,
+          "read_await_ms": null,
+          "write_await_ms": 19.56420233463035,
+          "inflight": 0,
+          "average_queue_depth": 1.0045211733901567,
+          "util_percent": 1.7581118388690098,
+          "slaves": [
+            "sda3"
+          ],
+          "dm_name": "ubuntu--vg-ubuntu--lv"
+        },
+        "dm-1": {
+          "read_iops": 4.794850469642753,
+          "write_iops": 81.91202885639704,
+          "read_mib_s": 0.13657207555134795,
+          "write_mib_s": 0.4838553533819185,
+          "read_await_ms": 7.0,
+          "write_await_ms": 0.4292682926829268,
+          "inflight": 0,
+          "average_queue_depth": 0.06872619006487946,
+          "util_percent": 4.635022120654662,
+          "slaves": [
+            "sdb1"
+          ],
+          "dm_name": "data--vg-data--lov0"
+        }
+      },
+      "io_psi_before": "some avg10=0.00 avg60=0.39 avg300=0.52 total=7038584214\nfull avg10=0.00 avg60=0.39 avg300=0.52 total=7012452640\n",
+      "io_psi_after": "some avg10=0.00 avg60=0.35 avg300=0.51 total=7038614541\nfull avg10=0.00 avg60=0.35 avg300=0.51 total=7012482943\n",
+      "docker_root": "/mnt/sata0/lib/docker",
+      "mount_devices": [
+        {
+          "device": "/dev/mapper/ubuntu--vg-ubuntu--lv",
+          "mount": "/"
+        },
+        {
+          "device": "/dev/loop2",
+          "mount": "/snap/lxd/40526"
+        },
+        {
+          "device": "/dev/loop0",
+          "mount": "/snap/core20/2769"
+        },
+        {
+          "device": "/dev/loop1",
+          "mount": "/snap/core20/2866"
+        },
+        {
+          "device": "/dev/loop3",
+          "mount": "/snap/snapd/27710"
+        },
+        {
+          "device": "/dev/loop4",
+          "mount": "/snap/core24/1643"
+        },
+        {
+          "device": "/dev/loop5",
+          "mount": "/snap/snapd/27591"
+        },
+        {
+          "device": "/dev/loop7",
+          "mount": "/snap/go/11262"
+        },
+        {
+          "device": "/dev/loop6",
+          "mount": "/snap/lxd/40364"
+        },
+        {
+          "device": "/dev/sda2",
+          "mount": "/boot"
+        },
+        {
+          "device": "/dev/sda1",
+          "mount": "/boot/efi"
+        },
+        {
+          "device": "/dev/mapper/data--vg-data--lov0",
+          "mount": "/mnt/sata0"
+        }
+      ],
+      "utc": "2026-12-07T23:43:39.773243+00:00"
+    }
+  },
+  "production_preflight_backup": {
+    "source": "c500ad9af0cf006d576e8da17db84421f997a191",
+    "phase": "PASS_EXISTING_AUTHENTICATED_BACKUP_CURRENT_CONFIG_AND_CURRENT_ROLLBACK_IMAGES",
+    "retained_backup": {
+      "offhost-stream-status.json": {
+        "phase": "encrypted_source_stream_complete",
+        "services_changed": false,
+        "schema_after": {
+          "schema": 3055,
+          "dirty": false
+        }
+      },
+      "permissions-backup-status.json": {
+        "phase": "permissions_config_backup_complete"
+      },
+      "rollback-images-oci-validation.json": {
+        "phase": "PASS_RETAINED_OCI_ROLLBACK_ARCHIVE_VERIFIED",
+        "services_changed": false,
+        "bytes": 6679025152,
+        "archive_sha256": "0170bf0d0fd052d4105adcfe9af4164151123dff0c680df5a7ad916d1394353e"
+      }
+    },
+    "current_rollback": [
+      {
+        "service": "app",
+        "rollback_image": "sha256:0f86c721cb5e560aa8469f4bfbf56c82215f5ff6fb04220b5959d81099fd745d",
+        "configuration_hashes_checked": 32
+      },
+      {
+        "service": "frontend",
+        "rollback_image": "sha256:af8082ae0afc89233badbebcb4853ec8bf68c009229462ac6a3126bcd90d3f09",
+        "configuration_hashes_checked": 21
+      },
+      {
+        "service": "docreader",
+        "rollback_image": "sha256:5807cb728843699192903c84579e472275090e5fa10391006dab472429a9094e",
+        "configuration_hashes_checked": 17
+      },
+      {
+        "service": "mcp",
+        "rollback_image": "sha256:5cb78a0db753215d4de1418e603e0a05f5b3d46fbc504c06b29af4d35079792e",
+        "configuration_hashes_checked": 5
+      }
+    ],
+    "db_restore_authorized_for_code_rollback": false,
+    "production_changed": false,
+    "utc": "2026-12-07T23:49:38.557536+00:00"
+  },
+  "coordinator_takeover": {
+    "previous_dispatch_id": "ctx_9262bf3567b9",
+    "previous_task_id": "task_47d1a0fa351a",
+    "stop_reason": "Codex session credit limit hit at 00:37Z; coordinator executed guarded worker-stop before resuming single-owner release",
+    "stop_state": "stopped",
+    "stop_process_action": "closed_agent_terminal",
+    "stop_liveness": "exited"
+  },
+  "production_docreader_load": {
+    "phase": "IMAGE_LOADED_EXACT_SOURCE_SERVICES_UNCHANGED",
+    "source": "c500ad9af0cf006d576e8da17db84421f997a191",
+    "component": "docreader",
+    "already_loaded": false,
+    "image": "sha256:e4d93dc58ee407f17ff37b9a34a3d762d0ac1d7eb8f81bed73f24b9fa79d0ec8",
+    "cloud_image": "sha256:896cbdfe8aac122451042cae9bb6f2fed71d554ec0473cbe21f5b9c9907dfebb",
+    "runtime_default_fields_omitted": [],
+    "layers_exact": true,
+    "utc": "2026-12-08T01:55:50.382520+00:00"
+  },
+  "production_runtime_image_mapping": {
+    "source": "c500ad9af0cf006d576e8da17db84421f997a191",
+    "phase": "ALL_REQUIRED_RUNTIME_IMAGES_VERIFIED_NO_SWITCH",
+    "mapping": [
+      {
+        "component": "app",
+        "cloud_image": "sha256:e4b64df3842e5eb0317bd36fb473a483763c2fbb5d7adcd81f4c52441fd606b2",
+        "runtime_image": "sha256:e8d30253af1e57c7e4dfd03e966e8f77e686a46e2b94d46bf55be3b0c657e49b",
+        "layers_exact": true,
+        "empty_metadata_omissions": [
+          "AttachStdout",
+          "User",
+          "Domainname",
+          "Hostname",
+          "Tty",
+          "Image",
+          "StdinOnce",
+          "OpenStdin",
+          "AttachStderr",
+          "AttachStdin"
+        ]
+      },
+      {
+        "component": "frontend",
+        "cloud_image": "sha256:97f11b3ae86f8b91ab1c02f40ddd3ca590aa792f660b5b27823edcd099182767",
+        "runtime_image": "sha256:c83f71b342c909c1af76e4cbbb5af570acd5e9b106441795b81f5ad0ed159dc0",
+        "layers_exact": true,
+        "empty_metadata_omissions": [
+          "AttachStdout",
+          "User",
+          "Domainname",
+          "Hostname",
+          "Tty",
+          "Image",
+          "StdinOnce",
+          "OpenStdin",
+          "AttachStderr",
+          "AttachStdin"
+        ]
+      },
+      {
+        "component": "docreader",
+        "cloud_image": "sha256:896cbdfe8aac122451042cae9bb6f2fed71d554ec0473cbe21f5b9c9907dfebb",
+        "runtime_image": "sha256:e4d93dc58ee407f17ff37b9a34a3d762d0ac1d7eb8f81bed73f24b9fa79d0ec8",
+        "layers_exact": true,
+        "empty_metadata_omissions": []
+      },
+      {
+        "component": "mcp",
+        "cloud_image": "sha256:2e5788ac01d1b1046eeb8cad5176c725b3837bbd5fc30f9a6b4b38b8e72b40fd",
+        "runtime_image": "sha256:be30738f9ac068cfb89acb0d762fbd398579b9871466a396353e90fc46748c59",
+        "layers_exact": true,
+        "empty_metadata_omissions": [
+          "AttachStdout",
+          "User",
+          "Domainname",
+          "Hostname",
+          "Tty",
+          "Image",
+          "StdinOnce",
+          "OpenStdin",
+          "AttachStderr",
+          "AttachStdin"
+        ]
+      }
+    ],
+    "utc": "2026-12-08T01:56:05.307540+00:00"
+  },
+  "production_guarded_switch": {
+    "source": "c500ad9af0cf006d576e8da17db84421f997a191",
+    "target": "production",
+    "phase": "COHORT_RUNNING_PENDING_ACCEPTANCE_QUEUES_OWNED_PAUSED",
+    "actions": [
+      {
+        "script": "controller",
+        "args": [
+          "production",
+          "prepare"
+        ],
+        "phase": "COMPLETED",
+        "receipt": {
+          "source": "c500ad9af0cf006d576e8da17db84421f997a191",
+          "phase": "PREPARED_NO_SWITCH",
+          "services": [
+            "app",
+            "frontend",
+            "docreader",
+            "mcp"
+          ],
+          "schema": 3061,
+          "migrations": 0
+        }
+      },
+      {
+        "script": "queues",
+        "args": [
+          "production",
+          "status"
+        ],
+        "phase": "COMPLETED",
+        "receipt": {
+          "read_only": true,
+          "queues": [
+            {
+              "name": "default",
+              "paused": true,
+              "active": 0
+            },
+            {
+              "name": "chat_attachment",
+              "paused": true,
+              "active": 0
+            },
+            {
+              "name": "postprocess",
+              "paused": true,
+              "active": 0
+            },
+            {
+              "name": "summary",
+              "paused": true,
+              "active": 0
+            },
+            {
+              "name": "multimodal",
+              "paused": true,
+              "active": 0
+            },
+            {
+              "name": "graph",
+              "paused": true,
+              "active": 0
+            },
+            {
+              "name": "question",
+              "paused": true,
+              "active": 0
+            },
+            {
+              "name": "sync",
+              "paused": true,
+              "active": 0
+            },
+            {
+              "name": "general_sync",
+              "paused": true,
+              "active": 0
+            },
+            {
+              "name": "approved_sync",
+              "paused": true,
+              "active": 0
+            },
+            {
+              "name": "low",
+              "paused": true,
+              "active": 0
+            },
+            {
+              "name": "wiki",
+              "paused": true,
+              "active": 0
+            },
+            {
+              "name": "memory",
+              "paused": true,
+              "active": 0
+            }
+          ]
+        }
+      },
+      {
+        "script": "queues",
+        "args": [
+          "production",
+          "drain"
+        ],
+        "phase": "COMPLETED",
+        "receipt": {
+          "status": "PASS_TWO_IDLE_SAMPLES",
+          "samples": [
+            {
+              "active": 0,
+              "unfinished": 0
+            },
+            {
+              "active": 0,
+              "unfinished": 0
+            }
+          ],
+          "unix_time": 1796695006.235496,
+          "tasks_replayed": false
+        }
+      },
+      {
+        "script": "controller",
+        "args": [
+          "production",
+          "stop",
+          "app"
+        ],
+        "phase": "COMPLETED",
+        "receipt": {
+          "phase": "GRACEFULLY_STOPPED",
+          "service": "app",
+          "exit_code": 0
+        }
+      },
+      {
+        "script": "queues",
+        "args": [
+          "production",
+          "drain"
+        ],
+        "phase": "COMPLETED",
+        "receipt": {
+          "status": "PASS_TWO_IDLE_SAMPLES",
+          "samples": [
+            {
+              "active": 0,
+              "unfinished": 0
+            },
+            {
+              "active": 0,
+              "unfinished": 0
+            }
+          ],
+          "unix_time": 1796695037.6557724,
+          "tasks_replayed": false
+        }
+      },
+      {
+        "script": "controller",
+        "args": [
+          "production",
+          "stop",
+          "docreader"
+        ],
+        "phase": "COMPLETED",
+        "receipt": {
+          "phase": "GRACEFULLY_STOPPED",
+          "service": "docreader",
+          "exit_code": 0
+        }
+      },
+      {
+        "script": "queues",
+        "args": [
+          "production",
+          "drain"
+        ],
+        "phase": "COMPLETED",
+        "receipt": {
+          "status": "PASS_TWO_IDLE_SAMPLES",
+          "samples": [
+            {
+              "active": 0,
+              "unfinished": 0
+            },
+            {
+              "active": 0,
+              "unfinished": 0
+            }
+          ],
+          "unix_time": 1796695048.9103782,
+          "tasks_replayed": false
+        }
+      },
+      {
+        "script": "controller",
+        "args": [
+          "production",
+          "stop",
+          "mcp"
+        ],
+        "phase": "COMPLETED",
+        "receipt": {
+          "phase": "GRACEFULLY_STOPPED",
+          "service": "mcp",
+          "exit_code": 0
+        }
+      },
+      {
+        "script": "queues",
+        "args": [
+          "production",
+          "drain"
+        ],
+        "phase": "COMPLETED",
+        "receipt": {
+          "status": "PASS_TWO_IDLE_SAMPLES",
+          "samples": [
+            {
+              "active": 0,
+              "unfinished": 0
+            },
+            {
+              "active": 0,
+              "unfinished": 0
+            }
+          ],
+          "unix_time": 1796695075.0107055,
+          "tasks_replayed": false
+        }
+      },
+      {
+        "script": "controller",
+        "args": [
+          "production",
+          "stop",
+          "frontend"
+        ],
+        "phase": "COMPLETED",
+        "receipt": {
+          "phase": "GRACEFULLY_STOPPED",
+          "service": "frontend",
+          "exit_code": 0
+        }
+      },
+      {
+        "script": "controller",
+        "args": [
+          "production",
+          "start",
+          "docreader"
+        ],
+        "phase": "COMPLETED",
+        "receipt": {
+          "phase": "HEALTHY_RUNTIME_INVARIANTS_PASSED",
+          "service": "docreader",
+          "image": "sha256:e4d93dc58ee407f17ff37b9a34a3d762d0ac1d7eb8f81bed73f24b9fa79d0ec8",
+          "container_id": "6745d4dfbd0c3f8ae2ae45c7598648079b3b1a1cb44c08fd3501a22c4b6e094a",
+          "health": "healthy",
+          "schema": 3061
+        }
+      },
+      {
+        "script": "controller",
+        "args": [
+          "production",
+          "start",
+          "mcp"
+        ],
+        "phase": "COMPLETED",
+        "receipt": {
+          "phase": "HEALTHY_RUNTIME_INVARIANTS_PASSED",
+          "service": "mcp",
+          "image": "sha256:be30738f9ac068cfb89acb0d762fbd398579b9871466a396353e90fc46748c59",
+          "container_id": "6fac860c6610686b313087a1d02f987c9bf23eddd7216192447409380784a564",
+          "health": null,
+          "schema": 3061
+        }
+      },
+      {
+        "script": "controller",
+        "args": [
+          "production",
+          "start",
+          "app"
+        ],
+        "phase": "COMPLETED",
+        "receipt": {
+          "phase": "HEALTHY_RUNTIME_INVARIANTS_PASSED",
+          "service": "app",
+          "image": "sha256:e8d30253af1e57c7e4dfd03e966e8f77e686a46e2b94d46bf55be3b0c657e49b",
+          "container_id": "74571fd5bc5b473883b1596f2f4665334ff2a03366b5a270aa8342c29751d4ff",
+          "health": "healthy",
+          "schema": 3061
+        }
+      },
+      {
+        "script": "controller",
+        "args": [
+          "production",
+          "start",
+          "frontend"
+        ],
+        "phase": "COMPLETED",
+        "receipt": {
+          "phase": "HEALTHY_RUNTIME_INVARIANTS_PASSED",
+          "service": "frontend",
+          "image": "sha256:c83f71b342c909c1af76e4cbbb5af570acd5e9b106441795b81f5ad0ed159dc0",
+          "container_id": "7ab085f9f7e1225c4ff63727249affafd789da47c9923928978b1477d9e4d8f5",
+          "health": null,
+          "schema": 3061
+        }
+      },
+      {
+        "script": "runtime-proof",
+        "args": [
+          "production"
+        ],
+        "phase": "COMPLETED",
+        "receipt": {
+          "target": "production",
+          "source": "c500ad9af0cf006d576e8da17db84421f997a191",
+          "status": "PASS_ACTUAL_FOUR_COMPONENT_COHORT_AND_COMPILED_PAYLOAD",
+          "schema": {
+            "version": 3061,
+            "dirty": false,
+            "active_queries": 1
+          },
+          "components": [
+            "/WeKnora-frontend",
+            "/WeKnora-app",
+            "/WeKnora-mcp",
+            "/WeKnora-docreader"
+          ],
+          "actual_binary_verified": true,
+          "infrastructure_preserved": true
+        }
+      }
+    ],
+    "utc": "2026-12-08T01:59:07.919872+00:00"
+  },
+  "production_runtime_final": {
+    "utc": "2026-12-08T01:59:05.701037+00:00",
+    "read_only": true,
+    "services": [
+      {
+        "name": "/WeKnora-frontend",
+        "id": "7ab085f9f7e1225c4ff63727249affafd789da47c9923928978b1477d9e4d8f5",
+        "image_id": "sha256:c83f71b342c909c1af76e4cbbb5af570acd5e9b106441795b81f5ad0ed159dc0",
+        "revision": "c500ad9af0cf006d576e8da17db84421f997a191",
+        "running": true,
+        "health": null,
+        "oom": false,
+        "restarts": 0,
+        "memory_limit": 0,
+        "memory_swap": 0
+      },
+      {
+        "name": "/WeKnora-app",
+        "id": "74571fd5bc5b473883b1596f2f4665334ff2a03366b5a270aa8342c29751d4ff",
+        "image_id": "sha256:e8d30253af1e57c7e4dfd03e966e8f77e686a46e2b94d46bf55be3b0c657e49b",
+        "revision": "c500ad9af0cf006d576e8da17db84421f997a191",
+        "running": true,
+        "health": "healthy",
+        "oom": false,
+        "restarts": 0,
+        "memory_limit": 0,
+        "memory_swap": 0
+      },
+      {
+        "name": "/WeKnora-mcp",
+        "id": "6fac860c6610686b313087a1d02f987c9bf23eddd7216192447409380784a564",
+        "image_id": "sha256:be30738f9ac068cfb89acb0d762fbd398579b9871466a396353e90fc46748c59",
+        "revision": "c500ad9af0cf006d576e8da17db84421f997a191",
+        "running": true,
+        "health": null,
+        "oom": false,
+        "restarts": 0,
+        "memory_limit": 0,
+        "memory_swap": 0
+      },
+      {
+        "name": "/WeKnora-docreader",
+        "id": "6745d4dfbd0c3f8ae2ae45c7598648079b3b1a1cb44c08fd3501a22c4b6e094a",
+        "image_id": "sha256:e4d93dc58ee407f17ff37b9a34a3d762d0ac1d7eb8f81bed73f24b9fa79d0ec8",
+        "revision": "c500ad9af0cf006d576e8da17db84421f997a191",
+        "running": true,
+        "health": "healthy",
+        "oom": false,
+        "restarts": 0,
+        "memory_limit": 0,
+        "memory_swap": 0
+      },
+      {
+        "name": "/WeKnora-postgres",
+        "id": "7416676321c1ab142d3e8d6e0f511de9fcdc1a581e07d7da22a82a8be939165c",
+        "image_id": "sha256:6396bfd53a97f6c1aad50af05aad4a65b06bb7c07602b42a8b33b5d51cf83ab1",
+        "revision": null,
+        "running": true,
+        "health": "healthy",
+        "oom": false,
+        "restarts": 0,
+        "memory_limit": 0,
+        "memory_swap": 0
+      },
+      {
+        "name": "/WeKnora-redis",
+        "id": "223a2c96d9cebc0e0addd1ecf12e07592194fe0a04c6b812707058e94d09f303",
+        "image_id": "sha256:0d6b984b7dbeae6cab3c9bc4ac774972c823e63ecbc6936377774fc6ca1f1e65",
+        "revision": null,
+        "running": true,
+        "health": null,
+        "oom": false,
+        "restarts": 0,
+        "memory_limit": 0,
+        "memory_swap": 0
+      },
+      {
+        "name": "/WeKnora-neo4j",
+        "id": "ab20e8ae9e236b9f02564610bd10ef58583f41cc605f89f94e7cc72ba2402b74",
+        "image_id": "sha256:cb832bb915967ce41039b502ae429c20aca1b4d174c33645ccb7a08011f25760",
+        "revision": null,
+        "running": true,
+        "health": null,
+        "oom": false,
+        "restarts": 0,
+        "memory_limit": 0,
+        "memory_swap": 0
+      }
+    ],
+    "disk_free": {
+      "/": 9838886912,
+      "/mnt/sata0": 11109429248
+    },
+    "load": [
+      0.62841796875,
+      1.0556640625,
+      1.083984375
+    ],
+    "cpu_count": 8,
+    "pressure": {
+      "io": "some avg10=1.49 avg60=7.79 avg300=7.52 total=54312238104\nfull avg10=1.46 avg60=7.54 avg300=7.28 total=46308754101\n",
+      "memory": "some avg10=0.00 avg60=0.02 avg300=0.00 total=3072065435\nfull avg10=0.00 avg60=0.02 avg300=0.00 total=2493997489\n",
+      "cpu": "some avg10=0.54 avg60=0.77 avg300=1.18 total=222404866362\nfull avg10=0.00 avg60=0.00 avg300=0.00 total=0\n"
+    },
+    "schema": {
+      "version": 3061,
+      "dirty": false,
+      "active_queries": 1
+    },
+    "source": "c500ad9af0cf006d576e8da17db84421f997a191",
+    "status": "PASS_ACTUAL_FOUR_COMPONENT_COHORT_AND_COMPILED_PAYLOAD",
+    "actual_app_binary_sha256": "f1c13c7ab4161424ced5ea19ce7f51b7347d207fd816ee1565309e1be4262b03",
+    "schema_migrations_performed": 0,
+    "original_infrastructure_ids_preserved": true
+  },
+  "production_api_proof": {
+    "source": "c500ad9af0cf006d576e8da17db84421f997a191",
+    "status": "PASS_PRODUCTION_AUTH_PORTAL_AND_TENANTLESS_BOUNDARIES",
+    "checks": [
+      {
+        "path": "/api/v1/auth/me",
+        "http": 200,
+        "expected": 200
+      },
+      {
+        "path": "/api/v1/portal/stages",
+        "http": 200,
+        "expected": 200
+      },
+      {
+        "path": "/api/v1/portal/my-spaces",
+        "http": 200,
+        "expected": 200
+      },
+      {
+        "path": "/api/v1/portal/spaces",
+        "http": 200,
+        "expected": 200
+      },
+      {
+        "path": "/api/v1/system/info",
+        "http": 409,
+        "code": "TENANT_REQUIRED",
+        "expected_for_existing_tenantless_qa": true
+      },
+      {
+        "path": "/api/v1/knowledge-bases",
+        "http": 409,
+        "code": "TENANT_REQUIRED",
+        "expected_for_existing_tenantless_qa": true
+      },
+      {
+        "path": "/api/v1/portal/my-spaces",
+        "anonymous_http": 401
+      },
+      {
+        "path": "/api/v1/auth/oidc/config",
+        "http": 200,
+        "oidc_enabled": true
+      }
+    ],
+    "permission_changes": false,
+    "oa_login": "USER_VERIFIED_PASSED_20261207_REUSED_NOT_REPEATED",
+    "utc": "2026-12-08T01:59:18.164463+00:00"
+  },
+  "production_web_proof": {
+    "source": "c500ad9af0cf006d576e8da17db84421f997a191",
+    "target": "production",
+    "status": "PASS_ACTUAL_SERVED_CLOUD_BUNDLE_AND_BROWSER",
+    "main_asset": "/assets/main-Yn0wNKIK.js",
+    "main_asset_sha256": "403bd818ddb4f9a920da30677cbe1af866173ae561da15846ec5b1de0cf989d5",
+    "browser": {
+      "path": "/portal",
+      "mounted": true,
+      "portal": true,
+      "map": true,
+      "scripts": [
+        "/assets/main-Yn0wNKIK.js",
+        "/config.js",
+        "/tdesign-icons/0.4.1/fonts/index.js",
+        "/icon/0.4.0/fonts/index.js",
+        "/icon/0.4.1/fonts/index.js",
+        "/icon/0.4.2/fonts/index.js",
+        "/icon/0.4.3/fonts/index.js",
+        "/icon/0.4.4/fonts/index.js"
+      ]
+    },
+    "utc": "2026-12-08T01:59:27.163772+00:00"
+  },
+  "production_readonly_entry_after": {
+    "source": "c500ad9af0cf006d576e8da17db84421f997a191",
+    "phase": "after",
+    "status": "PASS_8443_PINNED_TLS_AUTHENTICATED_MCP_AND_API_WRITE_DENIAL",
+    "certificate_sha256": "3beb777c75b4fff78cedeae85a95692ec588afc3351abc47b69a917aaf0718b3",
+    "tls_certificate_authenticated_via_pinned_ssh": true,
+    "certificate_within_validity": true,
+    "knowledge_base_records": 85,
+    "anonymous_mcp_http": 401,
+    "generic_api_write_http": 404,
+    "model_calls_requested": 0,
+    "scope": "Existing retrieval key and gateway generic API write boundary; not an unrestricted-key MCP ingestion test",
+    "utc": "2026-12-08T01:59:38.173058+00:00"
+  },
+  "production_wiki_unscoped_timeout": {
+    "source": "c500ad9af0cf006d576e8da17db84421f997a191",
+    "status": "FAIL_UNSCOPED_ALL_WIKI_TIME_BUDGET",
+    "cause": "request_deadline",
+    "stage": "wiki_retrieval",
+    "message": "resource denied or unavailable. The tool time budget ended; no verified result was returned.",
+    "perf_trace": {
+      "request": "cbf37934d85db3bab4b40d86e89fa1",
+      "total_ms": 19635.931,
+      "resolve_ms": 4468.327,
+      "snapshot_calls": 397,
+      "snapshot_ms": 3436.463,
+      "wiki_candidates_calls": 19,
+      "wiki_candidates_ms": 27184.256,
+      "wiki_source_proof_calls": 103,
+      "wiki_source_proof_ms": 21989.048,
+      "code_timeout_seconds": 15,
+      "code_concurrency": 2
+    },
+    "raw_dpapi_receipt": "knowhub-gbk-c500ad9af-production-wiki-search.dpapi",
+    "diff_vs_019b117a7_wiki_mcp_paths_changed": 0,
+    "note": "Unfiltered wiki_search without knowledge_base_ids scanned all 19 accessible wiki KBs (103 source proofs) and hit the pre-existing 15s PersonalWiki budget; original failed receipt preserved without replay."
+  },
+  "production_wiki_scoped_proof": {
+    "source": "c500ad9af0cf006d576e8da17db84421f997a191",
+    "status": "PASS_SCOPED_AUTHORIZED_WIKI_INDEX_SEARCH_AND_READ",
+    "probed_kbs": 16,
+    "search_pages": 5,
+    "read_pages": 1,
+    "search_status": "complete",
+    "read_status": "complete",
+    "parsed_read_body_sha256": "529b01f004f3b05f620a41e1c4a5c90b8669e116d800fd03c55abe181a8f443d",
+    "raw_content_output": false,
+    "model_calls_requested": 0,
+    "utc": "2026-12-08T02:04:14.443655+00:00"
+  },
+  "production_codex_acceptance": {
+    "source": "c500ad9af0cf006d576e8da17db84421f997a191",
+    "target": "production",
+    "client": "ACTUAL_CODEX_CLI",
+    "phase": "FAIL_OR_INCOMPLETE_NO_REPLAY",
+    "exit_code": 124,
+    "tools": [],
+    "raw_trace": "knowhub-gbk-c500ad9af-production-codex-trace.dpapi",
+    "model": "gpt-6.1-sol",
+    "answer_accuracy": "NOT_EVALUATED",
+    "utc": "2026-12-08T02:07:44.958329+00:00"
+  },
+  "production_direct_mcp_proof": {
+    "source": "c500ad9af0cf006d576e8da17db84421f997a191",
+    "status": "PASS_DIRECT_MCP_LIST_AND_READ_DOCUMENT_ZERO_MODEL_CALLS",
+    "knowledge_base_records": 85,
+    "read_document_chunks": 8,
+    "read_document_total": 7823,
+    "read_body_sha256": "6b7bdcc70a65f38436e11048a7091f21375a7b54d721214e5368feba6e05b2b2",
+    "raw_content_output": false,
+    "model_calls_requested": 0,
+    "utc": "2026-12-08T02:08:28.725722+00:00"
+  },
+  "production_queues_resumed": {
+    "phase": "RESUMED_OWN_PAUSES",
+    "resumed": 13,
+    "prior_pauses_preserved": 0
+  },
+  "production_post_resume_observation": {
+    "utc": "2026-12-08T02:08:39.162895+00:00",
+    "target": "production",
+    "source": "c500ad9af0cf006d576e8da17db84421f997a191",
+    "redis": {
+      "address_configured": true,
+      "db": 0,
+      "username_configured": false,
+      "password_configured": true,
+      "tls": false,
+      "tls_server_name_configured": false,
+      "tls_insecure_skip_verify": false,
+      "status": "OBSERVED",
+      "fixed_queues": {
+        "default": {
+          "active": 0,
+          "pending": 0,
+          "scheduled": 0,
+          "retry": 0
+        },
+        "chat_attachment": {
+          "active": 0,
+          "pending": 0,
+          "scheduled": 0,
+          "retry": 0
+        },
+        "postprocess": {
+          "active": 0,
+          "pending": 0,
+          "scheduled": 0,
+          "retry": 0
+        },
+        "summary": {
+          "active": 0,
+          "pending": 0,
+          "scheduled": 0,
+          "retry": 0
+        },
+        "multimodal": {
+          "active": 0,
+          "pending": 0,
+          "scheduled": 0,
+          "retry": 0
+        },
+        "graph": {
+          "active": 0,
+          "pending": 0,
+          "scheduled": 0,
+          "retry": 0
+        },
+        "question": {
+          "active": 0,
+          "pending": 0,
+          "scheduled": 0,
+          "retry": 0
+        },
+        "sync": {
+          "active": 0,
+          "pending": 0,
+          "scheduled": 0,
+          "retry": 0
+        },
+        "general_sync": {
+          "active": 0,
+          "pending": 0,
+          "scheduled": 0,
+          "retry": 0
+        },
+        "approved_sync": {
+          "active": 0,
+          "pending": 4,
+          "scheduled": 0,
+          "retry": 24
+        },
+        "low": {
+          "active": 6,
+          "pending": 1476,
+          "scheduled": 0,
+          "retry": 0
+        },
+        "wiki": {
+          "active": 5,
+          "pending": 0,
+          "scheduled": 7,
+          "retry": 0
+        },
+        "memory": {
+          "active": 0,
+          "pending": 0,
+          "scheduled": 0,
+          "retry": 0
+        }
+      },
+      "extra_queue_count": 0,
+      "extra_queue_counts": [],
+      "total": {
+        "active": 11,
+        "pending": 1480,
+        "scheduled": 7,
+        "retry": 24
+      },
+      "coverage": "fixed13 plus bounded queue-name catalog; no task payload reads"
+    },
+    "postgres": {
+      "status": "OBSERVED_WITH_PER_QUERY_STATUS",
+      "transport": "existing PG container Unix socket only",
+      "queries": {
+        "schema": {
+          "status": "OBSERVED",
+          "aggregate": [
+            {
+              "version": 3061,
+              "dirty": false
+            }
+          ]
+        },
+        "db_size": {
+          "status": "OBSERVED",
+          "aggregate": [
+            {
+              "bytes": 68959770291
+            }
+          ]
+        },
+        "recent_calls": {
+          "status": "OBSERVED",
+          "aggregate": []
+        },
+        "recent_sync": {
+          "status": "OBSERVED",
+          "aggregate": [
+            {
+              "status": "running",
+              "count": 24
+            }
+          ]
+        },
+        "knowledge": {
+          "status": "OBSERVED",
+          "aggregate": [
+            {
+              "status": "OTHER",
+              "count": 3
+            },
+            {
+              "status": "OTHER",
+              "count": 40
+            },
+            {
+              "status": "failed",
+              "count": 3
+            },
+            {
+              "status": "completed",
+              "count": 8757
+            }
+          ]
+        },
+        "unfinished_calls": {
+          "status": "OBSERVED",
+          "aggregate": [
+            {
+              "count": 0
+            }
+          ]
+        },
+        "physical_window": {
+          "status": "OBSERVED",
+          "aggregate": [
+            {
+              "unfinished_total": 35,
+              "unfinished_in_release_window": 35,
+              "started_in_release_window": 172198,
+              "completed_in_release_window": 172164
+            }
+          ]
+        }
+      }
+    },
+    "services": [
+      {
+        "service": "frontend",
+        "id": "7ab085f9f7e1225c4ff63727249affafd789da47c9923928978b1477d9e4d8f5",
+        "image": "sha256:c83f71b342c909c1af76e4cbbb5af570acd5e9b106441795b81f5ad0ed159dc0",
+        "running": true
+      },
+      {
+        "service": "app",
+        "id": "74571fd5bc5b473883b1596f2f4665334ff2a03366b5a270aa8342c29751d4ff",
+        "image": "sha256:e8d30253af1e57c7e4dfd03e966e8f77e686a46e2b94d46bf55be3b0c657e49b",
+        "running": true
+      },
+      {
+        "service": "mcp",
+        "id": "6fac860c6610686b313087a1d02f987c9bf23eddd7216192447409380784a564",
+        "image": "sha256:be30738f9ac068cfb89acb0d762fbd398579b9871466a396353e90fc46748c59",
+        "running": true
+      },
+      {
+        "service": "docreader",
+        "id": "6745d4dfbd0c3f8ae2ae45c7598648079b3b1a1cb44c08fd3501a22c4b6e094a",
+        "image": "sha256:e4d93dc58ee407f17ff37b9a34a3d762d0ac1d7eb8f81bed73f24b9fa79d0ec8",
+        "running": true
+      },
+      {
+        "service": "postgres",
+        "id": "7416676321c1ab142d3e8d6e0f511de9fcdc1a581e07d7da22a82a8be939165c",
+        "image": "sha256:6396bfd53a97f6c1aad50af05aad4a65b06bb7c07602b42a8b33b5d51cf83ab1",
+        "running": true
+      },
+      {
+        "service": "redis",
+        "id": "223a2c96d9cebc0e0addd1ecf12e07592194fe0a04c6b812707058e94d09f303",
+        "image": "sha256:0d6b984b7dbeae6cab3c9bc4ac774972c823e63ecbc6936377774fc6ca1f1e65",
+        "running": true
+      },
+      {
+        "service": "neo4j",
+        "id": "ab20e8ae9e236b9f02564610bd10ef58583f41cc605f89f94e7cc72ba2402b74",
+        "image": "sha256:cb832bb915967ce41039b502ae429c20aca1b4d174c33645ccb7a08011f25760",
+        "running": true
+      }
+    ],
+    "available_memory": 12451999744,
+    "io_full_avg10": 13.65
+  }
+}
