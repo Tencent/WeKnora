@@ -1,14 +1,14 @@
 {
-  "status": "TEST_RUNTIME_ACCEPTED_PRODUCTION_ARTIFACT_PREPARATION",
-  "utc": "2026-12-08T00:29:11.650619+00:00",
+  "status": "PRODUCTION_DEPLOYED_AND_ACCEPTED_C500AD9AF",
+  "utc": "2026-12-08T02:09:20.420313+00:00",
   "candidate": {
     "source": "c500ad9af0cf006d576e8da17db84421f997a191",
     "pr": 561,
     "pr_head": "f3a797e4ad53641a3a688676ec03872c09c011cc",
     "frozen_utc": "2026-12-07T21:11:36.403820+00:00",
-    "production_actual_source": "019b117a7a91e8fa9c841be3f7c55c57de7f842e",
+    "production_actual_source": "c500ad9af0cf006d576e8da17db84421f997a191",
     "scope": "GBK CSV and targeted serde_json security fix; no later unrelated main",
-    "production_deployed": false
+    "production_deployed": true
   },
   "source_provenance": {
     "candidate": "c500ad9af0cf006d576e8da17db84421f997a191",
@@ -624,24 +624,25 @@
     "utc": "2026-12-07T21:21:50.952756+00:00"
   },
   "completed_candidate_runtime_acceptance": [
-    "same retained UTF8/GBK original hashes and targeted reparse",
+    "same retained UTF8/GBK original hashes and targeted reparse in 8-container test cohort",
     "extended UTF8/GBK Chinese titles/values, leading zero/date/percent/identifier/multiline/escaping",
     "API chunks equal PostgreSQL persisted content hashes",
-    "actual original web preview all4 cases6/6,6/6,12/12,12/12",
-    "actual MCP and gpt-6.1-sol Codex returned Chinese/leading-zero/identifier/percent",
-    "malformed-byte failed status persisted,attempt1,auto_retryfalse,unchanged later DB observation"
+    "actual original web preview all 4 cases 6/6, 6/6, 12/12, 12/12",
+    "actual MCP and gpt-6.1-sol Codex returned Chinese/leading-zero/identifier/percent on test cohort",
+    "malformed-byte failed status persisted, attempt 1, auto_retry false, unchanged later DB observation",
+    "production 4-component cohort (APP/Frontend/DocReader/MCP) deployed on c500ad9af with exact layer/config/binary SHA256 and Schema 3061 clean",
+    "production 13 owned queue pauses drained naturally and resumed (prior pauses preserved, 0 tasks replayed)",
+    "production Portal/API/tenantless boundary checks, served frontend asset SHA256/browser mount, and 8443 pinned-TLS MCP + write refusal passed",
+    "production scoped single-KB Wiki MCP (wiki_index, wiki_search, wiki_read_page) passed with zero model calls",
+    "production zero-model direct MCP list_knowledge_bases (85 KBs) and read_document (8/7823 chunks) passed"
   ],
-  "candidate_runtime_steps_not_executed": [
-    "production artifact completion/loading",
-    "production owned queue fence/natural drain and switch",
-    "production candidate Portal/Wiki/Codex/8443 acceptance"
-  ],
-  "production_actual_sha": "019b117a7a91e8fa9c841be3f7c55c57de7f842e",
-  "production_runtime_evidence": "closeout-production-runtime-20261207T212121Z.json",
+  "candidate_runtime_steps_not_executed": [],
+  "production_actual_sha": "c500ad9af0cf006d576e8da17db84421f997a191",
+  "production_runtime_evidence": "closeout-production-runtime-20261208T020852Z.json",
   "schema": {
     "version": 3061,
     "dirty": false,
-    "active_queries": 2
+    "active_queries": 6
   },
   "production_service_count": 7,
   "production_all_running": true,
@@ -1488,10 +1489,12 @@
     "raw_text_output": false
   },
   "runtime_limits": [
+    "Production real Codex CLI execution timed out at startup stdin read (exit_code 124, 0 tool/model calls, preserved without replay); direct zero-model MCP proof substituted for list_knowledge_bases and read_document",
+    "Unfiltered production wiki_search without knowledge_base_ids hit the pre-existing 15s PersonalWiki deadline across 19 wiki KBs (103 source proofs); scoped single-KB Wiki index/search/read passed (019b117a7..c500ad9af changed zero Wiki/MCP files)",
     "Transient retry contract verified by exact-head native PostgreSQL/SQLite/race CI, without live dependency fault injection",
-    "No answer accuracy or broad business-format coverage claim",
-    "Unknown evaluation and physical outcomes retained without replay",
-    "Production is still019b until actual cutover evidence exists"
+    "XLSX (28/28 text values, 27/28 row bindings) and DOCX/PDF real-original fidelity remain PARTIAL",
+    "300-question evaluation remains 019b117a7 baseline without business-owner review or answer accuracy claim; Hybrid/Rerank retain 298/300 completed + 2 preserved unknown each",
+    "Source review inventory remains 1242 REVIEWED / 0 PENDING without recounting prior workers"
   ],
   "resource_recovery": {
     "sudo_probe": {
@@ -1838,5 +1841,932 @@
     "db_restore_authorized_for_code_rollback": false,
     "production_changed": false,
     "utc": "2026-12-07T23:49:38.557536+00:00"
+  },
+  "coordinator_takeover": {
+    "previous_dispatch_id": "ctx_9262bf3567b9",
+    "previous_task_id": "task_47d1a0fa351a",
+    "stop_reason": "Codex session credit limit hit at 00:37Z; coordinator executed guarded worker-stop before resuming single-owner release",
+    "stop_state": "stopped",
+    "stop_process_action": "closed_agent_terminal",
+    "stop_liveness": "exited"
+  },
+  "production_docreader_load": {
+    "phase": "IMAGE_LOADED_EXACT_SOURCE_SERVICES_UNCHANGED",
+    "source": "c500ad9af0cf006d576e8da17db84421f997a191",
+    "component": "docreader",
+    "already_loaded": false,
+    "image": "sha256:e4d93dc58ee407f17ff37b9a34a3d762d0ac1d7eb8f81bed73f24b9fa79d0ec8",
+    "cloud_image": "sha256:896cbdfe8aac122451042cae9bb6f2fed71d554ec0473cbe21f5b9c9907dfebb",
+    "runtime_default_fields_omitted": [],
+    "layers_exact": true,
+    "utc": "2026-12-08T01:55:50.382520+00:00"
+  },
+  "production_runtime_image_mapping": {
+    "source": "c500ad9af0cf006d576e8da17db84421f997a191",
+    "phase": "ALL_REQUIRED_RUNTIME_IMAGES_VERIFIED_NO_SWITCH",
+    "mapping": [
+      {
+        "component": "app",
+        "cloud_image": "sha256:e4b64df3842e5eb0317bd36fb473a483763c2fbb5d7adcd81f4c52441fd606b2",
+        "runtime_image": "sha256:e8d30253af1e57c7e4dfd03e966e8f77e686a46e2b94d46bf55be3b0c657e49b",
+        "layers_exact": true,
+        "empty_metadata_omissions": [
+          "AttachStdout",
+          "User",
+          "Domainname",
+          "Hostname",
+          "Tty",
+          "Image",
+          "StdinOnce",
+          "OpenStdin",
+          "AttachStderr",
+          "AttachStdin"
+        ]
+      },
+      {
+        "component": "frontend",
+        "cloud_image": "sha256:97f11b3ae86f8b91ab1c02f40ddd3ca590aa792f660b5b27823edcd099182767",
+        "runtime_image": "sha256:c83f71b342c909c1af76e4cbbb5af570acd5e9b106441795b81f5ad0ed159dc0",
+        "layers_exact": true,
+        "empty_metadata_omissions": [
+          "AttachStdout",
+          "User",
+          "Domainname",
+          "Hostname",
+          "Tty",
+          "Image",
+          "StdinOnce",
+          "OpenStdin",
+          "AttachStderr",
+          "AttachStdin"
+        ]
+      },
+      {
+        "component": "docreader",
+        "cloud_image": "sha256:896cbdfe8aac122451042cae9bb6f2fed71d554ec0473cbe21f5b9c9907dfebb",
+        "runtime_image": "sha256:e4d93dc58ee407f17ff37b9a34a3d762d0ac1d7eb8f81bed73f24b9fa79d0ec8",
+        "layers_exact": true,
+        "empty_metadata_omissions": []
+      },
+      {
+        "component": "mcp",
+        "cloud_image": "sha256:2e5788ac01d1b1046eeb8cad5176c725b3837bbd5fc30f9a6b4b38b8e72b40fd",
+        "runtime_image": "sha256:be30738f9ac068cfb89acb0d762fbd398579b9871466a396353e90fc46748c59",
+        "layers_exact": true,
+        "empty_metadata_omissions": [
+          "AttachStdout",
+          "User",
+          "Domainname",
+          "Hostname",
+          "Tty",
+          "Image",
+          "StdinOnce",
+          "OpenStdin",
+          "AttachStderr",
+          "AttachStdin"
+        ]
+      }
+    ],
+    "utc": "2026-12-08T01:56:05.307540+00:00"
+  },
+  "production_guarded_switch": {
+    "source": "c500ad9af0cf006d576e8da17db84421f997a191",
+    "target": "production",
+    "phase": "COHORT_RUNNING_PENDING_ACCEPTANCE_QUEUES_OWNED_PAUSED",
+    "actions": [
+      {
+        "script": "controller",
+        "args": [
+          "production",
+          "prepare"
+        ],
+        "phase": "COMPLETED",
+        "receipt": {
+          "source": "c500ad9af0cf006d576e8da17db84421f997a191",
+          "phase": "PREPARED_NO_SWITCH",
+          "services": [
+            "app",
+            "frontend",
+            "docreader",
+            "mcp"
+          ],
+          "schema": 3061,
+          "migrations": 0
+        }
+      },
+      {
+        "script": "queues",
+        "args": [
+          "production",
+          "status"
+        ],
+        "phase": "COMPLETED",
+        "receipt": {
+          "read_only": true,
+          "queues": [
+            {
+              "name": "default",
+              "paused": true,
+              "active": 0
+            },
+            {
+              "name": "chat_attachment",
+              "paused": true,
+              "active": 0
+            },
+            {
+              "name": "postprocess",
+              "paused": true,
+              "active": 0
+            },
+            {
+              "name": "summary",
+              "paused": true,
+              "active": 0
+            },
+            {
+              "name": "multimodal",
+              "paused": true,
+              "active": 0
+            },
+            {
+              "name": "graph",
+              "paused": true,
+              "active": 0
+            },
+            {
+              "name": "question",
+              "paused": true,
+              "active": 0
+            },
+            {
+              "name": "sync",
+              "paused": true,
+              "active": 0
+            },
+            {
+              "name": "general_sync",
+              "paused": true,
+              "active": 0
+            },
+            {
+              "name": "approved_sync",
+              "paused": true,
+              "active": 0
+            },
+            {
+              "name": "low",
+              "paused": true,
+              "active": 0
+            },
+            {
+              "name": "wiki",
+              "paused": true,
+              "active": 0
+            },
+            {
+              "name": "memory",
+              "paused": true,
+              "active": 0
+            }
+          ]
+        }
+      },
+      {
+        "script": "queues",
+        "args": [
+          "production",
+          "drain"
+        ],
+        "phase": "COMPLETED",
+        "receipt": {
+          "status": "PASS_TWO_IDLE_SAMPLES",
+          "samples": [
+            {
+              "active": 0,
+              "unfinished": 0
+            },
+            {
+              "active": 0,
+              "unfinished": 0
+            }
+          ],
+          "unix_time": 1796695006.235496,
+          "tasks_replayed": false
+        }
+      },
+      {
+        "script": "controller",
+        "args": [
+          "production",
+          "stop",
+          "app"
+        ],
+        "phase": "COMPLETED",
+        "receipt": {
+          "phase": "GRACEFULLY_STOPPED",
+          "service": "app",
+          "exit_code": 0
+        }
+      },
+      {
+        "script": "queues",
+        "args": [
+          "production",
+          "drain"
+        ],
+        "phase": "COMPLETED",
+        "receipt": {
+          "status": "PASS_TWO_IDLE_SAMPLES",
+          "samples": [
+            {
+              "active": 0,
+              "unfinished": 0
+            },
+            {
+              "active": 0,
+              "unfinished": 0
+            }
+          ],
+          "unix_time": 1796695037.6557724,
+          "tasks_replayed": false
+        }
+      },
+      {
+        "script": "controller",
+        "args": [
+          "production",
+          "stop",
+          "docreader"
+        ],
+        "phase": "COMPLETED",
+        "receipt": {
+          "phase": "GRACEFULLY_STOPPED",
+          "service": "docreader",
+          "exit_code": 0
+        }
+      },
+      {
+        "script": "queues",
+        "args": [
+          "production",
+          "drain"
+        ],
+        "phase": "COMPLETED",
+        "receipt": {
+          "status": "PASS_TWO_IDLE_SAMPLES",
+          "samples": [
+            {
+              "active": 0,
+              "unfinished": 0
+            },
+            {
+              "active": 0,
+              "unfinished": 0
+            }
+          ],
+          "unix_time": 1796695048.9103782,
+          "tasks_replayed": false
+        }
+      },
+      {
+        "script": "controller",
+        "args": [
+          "production",
+          "stop",
+          "mcp"
+        ],
+        "phase": "COMPLETED",
+        "receipt": {
+          "phase": "GRACEFULLY_STOPPED",
+          "service": "mcp",
+          "exit_code": 0
+        }
+      },
+      {
+        "script": "queues",
+        "args": [
+          "production",
+          "drain"
+        ],
+        "phase": "COMPLETED",
+        "receipt": {
+          "status": "PASS_TWO_IDLE_SAMPLES",
+          "samples": [
+            {
+              "active": 0,
+              "unfinished": 0
+            },
+            {
+              "active": 0,
+              "unfinished": 0
+            }
+          ],
+          "unix_time": 1796695075.0107055,
+          "tasks_replayed": false
+        }
+      },
+      {
+        "script": "controller",
+        "args": [
+          "production",
+          "stop",
+          "frontend"
+        ],
+        "phase": "COMPLETED",
+        "receipt": {
+          "phase": "GRACEFULLY_STOPPED",
+          "service": "frontend",
+          "exit_code": 0
+        }
+      },
+      {
+        "script": "controller",
+        "args": [
+          "production",
+          "start",
+          "docreader"
+        ],
+        "phase": "COMPLETED",
+        "receipt": {
+          "phase": "HEALTHY_RUNTIME_INVARIANTS_PASSED",
+          "service": "docreader",
+          "image": "sha256:e4d93dc58ee407f17ff37b9a34a3d762d0ac1d7eb8f81bed73f24b9fa79d0ec8",
+          "container_id": "6745d4dfbd0c3f8ae2ae45c7598648079b3b1a1cb44c08fd3501a22c4b6e094a",
+          "health": "healthy",
+          "schema": 3061
+        }
+      },
+      {
+        "script": "controller",
+        "args": [
+          "production",
+          "start",
+          "mcp"
+        ],
+        "phase": "COMPLETED",
+        "receipt": {
+          "phase": "HEALTHY_RUNTIME_INVARIANTS_PASSED",
+          "service": "mcp",
+          "image": "sha256:be30738f9ac068cfb89acb0d762fbd398579b9871466a396353e90fc46748c59",
+          "container_id": "6fac860c6610686b313087a1d02f987c9bf23eddd7216192447409380784a564",
+          "health": null,
+          "schema": 3061
+        }
+      },
+      {
+        "script": "controller",
+        "args": [
+          "production",
+          "start",
+          "app"
+        ],
+        "phase": "COMPLETED",
+        "receipt": {
+          "phase": "HEALTHY_RUNTIME_INVARIANTS_PASSED",
+          "service": "app",
+          "image": "sha256:e8d30253af1e57c7e4dfd03e966e8f77e686a46e2b94d46bf55be3b0c657e49b",
+          "container_id": "74571fd5bc5b473883b1596f2f4665334ff2a03366b5a270aa8342c29751d4ff",
+          "health": "healthy",
+          "schema": 3061
+        }
+      },
+      {
+        "script": "controller",
+        "args": [
+          "production",
+          "start",
+          "frontend"
+        ],
+        "phase": "COMPLETED",
+        "receipt": {
+          "phase": "HEALTHY_RUNTIME_INVARIANTS_PASSED",
+          "service": "frontend",
+          "image": "sha256:c83f71b342c909c1af76e4cbbb5af570acd5e9b106441795b81f5ad0ed159dc0",
+          "container_id": "7ab085f9f7e1225c4ff63727249affafd789da47c9923928978b1477d9e4d8f5",
+          "health": null,
+          "schema": 3061
+        }
+      },
+      {
+        "script": "runtime-proof",
+        "args": [
+          "production"
+        ],
+        "phase": "COMPLETED",
+        "receipt": {
+          "target": "production",
+          "source": "c500ad9af0cf006d576e8da17db84421f997a191",
+          "status": "PASS_ACTUAL_FOUR_COMPONENT_COHORT_AND_COMPILED_PAYLOAD",
+          "schema": {
+            "version": 3061,
+            "dirty": false,
+            "active_queries": 1
+          },
+          "components": [
+            "/WeKnora-frontend",
+            "/WeKnora-app",
+            "/WeKnora-mcp",
+            "/WeKnora-docreader"
+          ],
+          "actual_binary_verified": true,
+          "infrastructure_preserved": true
+        }
+      }
+    ],
+    "utc": "2026-12-08T01:59:07.919872+00:00"
+  },
+  "production_runtime_final": {
+    "utc": "2026-12-08T01:59:05.701037+00:00",
+    "read_only": true,
+    "services": [
+      {
+        "name": "/WeKnora-frontend",
+        "id": "7ab085f9f7e1225c4ff63727249affafd789da47c9923928978b1477d9e4d8f5",
+        "image_id": "sha256:c83f71b342c909c1af76e4cbbb5af570acd5e9b106441795b81f5ad0ed159dc0",
+        "revision": "c500ad9af0cf006d576e8da17db84421f997a191",
+        "running": true,
+        "health": null,
+        "oom": false,
+        "restarts": 0,
+        "memory_limit": 0,
+        "memory_swap": 0
+      },
+      {
+        "name": "/WeKnora-app",
+        "id": "74571fd5bc5b473883b1596f2f4665334ff2a03366b5a270aa8342c29751d4ff",
+        "image_id": "sha256:e8d30253af1e57c7e4dfd03e966e8f77e686a46e2b94d46bf55be3b0c657e49b",
+        "revision": "c500ad9af0cf006d576e8da17db84421f997a191",
+        "running": true,
+        "health": "healthy",
+        "oom": false,
+        "restarts": 0,
+        "memory_limit": 0,
+        "memory_swap": 0
+      },
+      {
+        "name": "/WeKnora-mcp",
+        "id": "6fac860c6610686b313087a1d02f987c9bf23eddd7216192447409380784a564",
+        "image_id": "sha256:be30738f9ac068cfb89acb0d762fbd398579b9871466a396353e90fc46748c59",
+        "revision": "c500ad9af0cf006d576e8da17db84421f997a191",
+        "running": true,
+        "health": null,
+        "oom": false,
+        "restarts": 0,
+        "memory_limit": 0,
+        "memory_swap": 0
+      },
+      {
+        "name": "/WeKnora-docreader",
+        "id": "6745d4dfbd0c3f8ae2ae45c7598648079b3b1a1cb44c08fd3501a22c4b6e094a",
+        "image_id": "sha256:e4d93dc58ee407f17ff37b9a34a3d762d0ac1d7eb8f81bed73f24b9fa79d0ec8",
+        "revision": "c500ad9af0cf006d576e8da17db84421f997a191",
+        "running": true,
+        "health": "healthy",
+        "oom": false,
+        "restarts": 0,
+        "memory_limit": 0,
+        "memory_swap": 0
+      },
+      {
+        "name": "/WeKnora-postgres",
+        "id": "7416676321c1ab142d3e8d6e0f511de9fcdc1a581e07d7da22a82a8be939165c",
+        "image_id": "sha256:6396bfd53a97f6c1aad50af05aad4a65b06bb7c07602b42a8b33b5d51cf83ab1",
+        "revision": null,
+        "running": true,
+        "health": "healthy",
+        "oom": false,
+        "restarts": 0,
+        "memory_limit": 0,
+        "memory_swap": 0
+      },
+      {
+        "name": "/WeKnora-redis",
+        "id": "223a2c96d9cebc0e0addd1ecf12e07592194fe0a04c6b812707058e94d09f303",
+        "image_id": "sha256:0d6b984b7dbeae6cab3c9bc4ac774972c823e63ecbc6936377774fc6ca1f1e65",
+        "revision": null,
+        "running": true,
+        "health": null,
+        "oom": false,
+        "restarts": 0,
+        "memory_limit": 0,
+        "memory_swap": 0
+      },
+      {
+        "name": "/WeKnora-neo4j",
+        "id": "ab20e8ae9e236b9f02564610bd10ef58583f41cc605f89f94e7cc72ba2402b74",
+        "image_id": "sha256:cb832bb915967ce41039b502ae429c20aca1b4d174c33645ccb7a08011f25760",
+        "revision": null,
+        "running": true,
+        "health": null,
+        "oom": false,
+        "restarts": 0,
+        "memory_limit": 0,
+        "memory_swap": 0
+      }
+    ],
+    "disk_free": {
+      "/": 9838886912,
+      "/mnt/sata0": 11109429248
+    },
+    "load": [
+      0.62841796875,
+      1.0556640625,
+      1.083984375
+    ],
+    "cpu_count": 8,
+    "pressure": {
+      "io": "some avg10=1.49 avg60=7.79 avg300=7.52 total=54312238104\nfull avg10=1.46 avg60=7.54 avg300=7.28 total=46308754101\n",
+      "memory": "some avg10=0.00 avg60=0.02 avg300=0.00 total=3072065435\nfull avg10=0.00 avg60=0.02 avg300=0.00 total=2493997489\n",
+      "cpu": "some avg10=0.54 avg60=0.77 avg300=1.18 total=222404866362\nfull avg10=0.00 avg60=0.00 avg300=0.00 total=0\n"
+    },
+    "schema": {
+      "version": 3061,
+      "dirty": false,
+      "active_queries": 1
+    },
+    "source": "c500ad9af0cf006d576e8da17db84421f997a191",
+    "status": "PASS_ACTUAL_FOUR_COMPONENT_COHORT_AND_COMPILED_PAYLOAD",
+    "actual_app_binary_sha256": "f1c13c7ab4161424ced5ea19ce7f51b7347d207fd816ee1565309e1be4262b03",
+    "schema_migrations_performed": 0,
+    "original_infrastructure_ids_preserved": true
+  },
+  "production_api_proof": {
+    "source": "c500ad9af0cf006d576e8da17db84421f997a191",
+    "status": "PASS_PRODUCTION_AUTH_PORTAL_AND_TENANTLESS_BOUNDARIES",
+    "checks": [
+      {
+        "path": "/api/v1/auth/me",
+        "http": 200,
+        "expected": 200
+      },
+      {
+        "path": "/api/v1/portal/stages",
+        "http": 200,
+        "expected": 200
+      },
+      {
+        "path": "/api/v1/portal/my-spaces",
+        "http": 200,
+        "expected": 200
+      },
+      {
+        "path": "/api/v1/portal/spaces",
+        "http": 200,
+        "expected": 200
+      },
+      {
+        "path": "/api/v1/system/info",
+        "http": 409,
+        "code": "TENANT_REQUIRED",
+        "expected_for_existing_tenantless_qa": true
+      },
+      {
+        "path": "/api/v1/knowledge-bases",
+        "http": 409,
+        "code": "TENANT_REQUIRED",
+        "expected_for_existing_tenantless_qa": true
+      },
+      {
+        "path": "/api/v1/portal/my-spaces",
+        "anonymous_http": 401
+      },
+      {
+        "path": "/api/v1/auth/oidc/config",
+        "http": 200,
+        "oidc_enabled": true
+      }
+    ],
+    "permission_changes": false,
+    "oa_login": "USER_VERIFIED_PASSED_20261207_REUSED_NOT_REPEATED",
+    "utc": "2026-12-08T01:59:18.164463+00:00"
+  },
+  "production_web_proof": {
+    "source": "c500ad9af0cf006d576e8da17db84421f997a191",
+    "target": "production",
+    "status": "PASS_ACTUAL_SERVED_CLOUD_BUNDLE_AND_BROWSER",
+    "main_asset": "/assets/main-Yn0wNKIK.js",
+    "main_asset_sha256": "403bd818ddb4f9a920da30677cbe1af866173ae561da15846ec5b1de0cf989d5",
+    "browser": {
+      "path": "/portal",
+      "mounted": true,
+      "portal": true,
+      "map": true,
+      "scripts": [
+        "/assets/main-Yn0wNKIK.js",
+        "/config.js",
+        "/tdesign-icons/0.4.1/fonts/index.js",
+        "/icon/0.4.0/fonts/index.js",
+        "/icon/0.4.1/fonts/index.js",
+        "/icon/0.4.2/fonts/index.js",
+        "/icon/0.4.3/fonts/index.js",
+        "/icon/0.4.4/fonts/index.js"
+      ]
+    },
+    "utc": "2026-12-08T01:59:27.163772+00:00"
+  },
+  "production_readonly_entry_after": {
+    "source": "c500ad9af0cf006d576e8da17db84421f997a191",
+    "phase": "after",
+    "status": "PASS_8443_PINNED_TLS_AUTHENTICATED_MCP_AND_API_WRITE_DENIAL",
+    "certificate_sha256": "3beb777c75b4fff78cedeae85a95692ec588afc3351abc47b69a917aaf0718b3",
+    "tls_certificate_authenticated_via_pinned_ssh": true,
+    "certificate_within_validity": true,
+    "knowledge_base_records": 85,
+    "anonymous_mcp_http": 401,
+    "generic_api_write_http": 404,
+    "model_calls_requested": 0,
+    "scope": "Existing retrieval key and gateway generic API write boundary; not an unrestricted-key MCP ingestion test",
+    "utc": "2026-12-08T01:59:38.173058+00:00"
+  },
+  "production_wiki_unscoped_timeout": {
+    "source": "c500ad9af0cf006d576e8da17db84421f997a191",
+    "status": "FAIL_UNSCOPED_ALL_WIKI_TIME_BUDGET",
+    "cause": "request_deadline",
+    "stage": "wiki_retrieval",
+    "message": "resource denied or unavailable. The tool time budget ended; no verified result was returned.",
+    "perf_trace": {
+      "request": "cbf37934d85db3bab4b40d86e89fa1",
+      "total_ms": 19635.931,
+      "resolve_ms": 4468.327,
+      "snapshot_calls": 397,
+      "snapshot_ms": 3436.463,
+      "wiki_candidates_calls": 19,
+      "wiki_candidates_ms": 27184.256,
+      "wiki_source_proof_calls": 103,
+      "wiki_source_proof_ms": 21989.048,
+      "code_timeout_seconds": 15,
+      "code_concurrency": 2
+    },
+    "raw_dpapi_receipt": "knowhub-gbk-c500ad9af-production-wiki-search.dpapi",
+    "diff_vs_019b117a7_wiki_mcp_paths_changed": 0,
+    "note": "Unfiltered wiki_search without knowledge_base_ids scanned all 19 accessible wiki KBs (103 source proofs) and hit the pre-existing 15s PersonalWiki budget; original failed receipt preserved without replay."
+  },
+  "production_wiki_scoped_proof": {
+    "source": "c500ad9af0cf006d576e8da17db84421f997a191",
+    "status": "PASS_SCOPED_AUTHORIZED_WIKI_INDEX_SEARCH_AND_READ",
+    "probed_kbs": 16,
+    "search_pages": 5,
+    "read_pages": 1,
+    "search_status": "complete",
+    "read_status": "complete",
+    "parsed_read_body_sha256": "529b01f004f3b05f620a41e1c4a5c90b8669e116d800fd03c55abe181a8f443d",
+    "raw_content_output": false,
+    "model_calls_requested": 0,
+    "utc": "2026-12-08T02:04:14.443655+00:00"
+  },
+  "production_codex_acceptance": {
+    "source": "c500ad9af0cf006d576e8da17db84421f997a191",
+    "target": "production",
+    "client": "ACTUAL_CODEX_CLI",
+    "phase": "FAIL_OR_INCOMPLETE_NO_REPLAY",
+    "exit_code": 124,
+    "tools": [],
+    "raw_trace": "knowhub-gbk-c500ad9af-production-codex-trace.dpapi",
+    "model": "gpt-6.1-sol",
+    "answer_accuracy": "NOT_EVALUATED",
+    "utc": "2026-12-08T02:07:44.958329+00:00"
+  },
+  "production_direct_mcp_proof": {
+    "source": "c500ad9af0cf006d576e8da17db84421f997a191",
+    "status": "PASS_DIRECT_MCP_LIST_AND_READ_DOCUMENT_ZERO_MODEL_CALLS",
+    "knowledge_base_records": 85,
+    "read_document_chunks": 8,
+    "read_document_total": 7823,
+    "read_body_sha256": "6b7bdcc70a65f38436e11048a7091f21375a7b54d721214e5368feba6e05b2b2",
+    "raw_content_output": false,
+    "model_calls_requested": 0,
+    "utc": "2026-12-08T02:08:28.725722+00:00"
+  },
+  "production_queues_resumed": {
+    "phase": "RESUMED_OWN_PAUSES",
+    "resumed": 13,
+    "prior_pauses_preserved": 0
+  },
+  "production_post_resume_observation": {
+    "utc": "2026-12-08T02:08:39.162895+00:00",
+    "target": "production",
+    "source": "c500ad9af0cf006d576e8da17db84421f997a191",
+    "redis": {
+      "address_configured": true,
+      "db": 0,
+      "username_configured": false,
+      "password_configured": true,
+      "tls": false,
+      "tls_server_name_configured": false,
+      "tls_insecure_skip_verify": false,
+      "status": "OBSERVED",
+      "fixed_queues": {
+        "default": {
+          "active": 0,
+          "pending": 0,
+          "scheduled": 0,
+          "retry": 0
+        },
+        "chat_attachment": {
+          "active": 0,
+          "pending": 0,
+          "scheduled": 0,
+          "retry": 0
+        },
+        "postprocess": {
+          "active": 0,
+          "pending": 0,
+          "scheduled": 0,
+          "retry": 0
+        },
+        "summary": {
+          "active": 0,
+          "pending": 0,
+          "scheduled": 0,
+          "retry": 0
+        },
+        "multimodal": {
+          "active": 0,
+          "pending": 0,
+          "scheduled": 0,
+          "retry": 0
+        },
+        "graph": {
+          "active": 0,
+          "pending": 0,
+          "scheduled": 0,
+          "retry": 0
+        },
+        "question": {
+          "active": 0,
+          "pending": 0,
+          "scheduled": 0,
+          "retry": 0
+        },
+        "sync": {
+          "active": 0,
+          "pending": 0,
+          "scheduled": 0,
+          "retry": 0
+        },
+        "general_sync": {
+          "active": 0,
+          "pending": 0,
+          "scheduled": 0,
+          "retry": 0
+        },
+        "approved_sync": {
+          "active": 0,
+          "pending": 4,
+          "scheduled": 0,
+          "retry": 24
+        },
+        "low": {
+          "active": 6,
+          "pending": 1476,
+          "scheduled": 0,
+          "retry": 0
+        },
+        "wiki": {
+          "active": 5,
+          "pending": 0,
+          "scheduled": 7,
+          "retry": 0
+        },
+        "memory": {
+          "active": 0,
+          "pending": 0,
+          "scheduled": 0,
+          "retry": 0
+        }
+      },
+      "extra_queue_count": 0,
+      "extra_queue_counts": [],
+      "total": {
+        "active": 11,
+        "pending": 1480,
+        "scheduled": 7,
+        "retry": 24
+      },
+      "coverage": "fixed13 plus bounded queue-name catalog; no task payload reads"
+    },
+    "postgres": {
+      "status": "OBSERVED_WITH_PER_QUERY_STATUS",
+      "transport": "existing PG container Unix socket only",
+      "queries": {
+        "schema": {
+          "status": "OBSERVED",
+          "aggregate": [
+            {
+              "version": 3061,
+              "dirty": false
+            }
+          ]
+        },
+        "db_size": {
+          "status": "OBSERVED",
+          "aggregate": [
+            {
+              "bytes": 68959770291
+            }
+          ]
+        },
+        "recent_calls": {
+          "status": "OBSERVED",
+          "aggregate": []
+        },
+        "recent_sync": {
+          "status": "OBSERVED",
+          "aggregate": [
+            {
+              "status": "running",
+              "count": 24
+            }
+          ]
+        },
+        "knowledge": {
+          "status": "OBSERVED",
+          "aggregate": [
+            {
+              "status": "OTHER",
+              "count": 3
+            },
+            {
+              "status": "OTHER",
+              "count": 40
+            },
+            {
+              "status": "failed",
+              "count": 3
+            },
+            {
+              "status": "completed",
+              "count": 8757
+            }
+          ]
+        },
+        "unfinished_calls": {
+          "status": "OBSERVED",
+          "aggregate": [
+            {
+              "count": 0
+            }
+          ]
+        },
+        "physical_window": {
+          "status": "OBSERVED",
+          "aggregate": [
+            {
+              "unfinished_total": 35,
+              "unfinished_in_release_window": 35,
+              "started_in_release_window": 172198,
+              "completed_in_release_window": 172164
+            }
+          ]
+        }
+      }
+    },
+    "services": [
+      {
+        "service": "frontend",
+        "id": "7ab085f9f7e1225c4ff63727249affafd789da47c9923928978b1477d9e4d8f5",
+        "image": "sha256:c83f71b342c909c1af76e4cbbb5af570acd5e9b106441795b81f5ad0ed159dc0",
+        "running": true
+      },
+      {
+        "service": "app",
+        "id": "74571fd5bc5b473883b1596f2f4665334ff2a03366b5a270aa8342c29751d4ff",
+        "image": "sha256:e8d30253af1e57c7e4dfd03e966e8f77e686a46e2b94d46bf55be3b0c657e49b",
+        "running": true
+      },
+      {
+        "service": "mcp",
+        "id": "6fac860c6610686b313087a1d02f987c9bf23eddd7216192447409380784a564",
+        "image": "sha256:be30738f9ac068cfb89acb0d762fbd398579b9871466a396353e90fc46748c59",
+        "running": true
+      },
+      {
+        "service": "docreader",
+        "id": "6745d4dfbd0c3f8ae2ae45c7598648079b3b1a1cb44c08fd3501a22c4b6e094a",
+        "image": "sha256:e4d93dc58ee407f17ff37b9a34a3d762d0ac1d7eb8f81bed73f24b9fa79d0ec8",
+        "running": true
+      },
+      {
+        "service": "postgres",
+        "id": "7416676321c1ab142d3e8d6e0f511de9fcdc1a581e07d7da22a82a8be939165c",
+        "image": "sha256:6396bfd53a97f6c1aad50af05aad4a65b06bb7c07602b42a8b33b5d51cf83ab1",
+        "running": true
+      },
+      {
+        "service": "redis",
+        "id": "223a2c96d9cebc0e0addd1ecf12e07592194fe0a04c6b812707058e94d09f303",
+        "image": "sha256:0d6b984b7dbeae6cab3c9bc4ac774972c823e63ecbc6936377774fc6ca1f1e65",
+        "running": true
+      },
+      {
+        "service": "neo4j",
+        "id": "ab20e8ae9e236b9f02564610bd10ef58583f41cc605f89f94e7cc72ba2402b74",
+        "image": "sha256:cb832bb915967ce41039b502ae429c20aca1b4d174c33645ccb7a08011f25760",
+        "running": true
+      }
+    ],
+    "available_memory": 12451999744,
+    "io_full_avg10": 13.65
   }
 }

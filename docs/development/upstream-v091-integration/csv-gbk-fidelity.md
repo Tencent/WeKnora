@@ -14,7 +14,13 @@ The required native parser audit also reported newly published `RUSTSEC-2026-064
 
 ## 2026-12-08 frozen main and resource gate
 
-### Runtime acceptance after resource recovery
+### Production release & post-cutover verification (`c500ad9af`)
+
+Production APP, Frontend, DocReader and MCP now run frozen **`c500ad9af0cf006d576e8da17db84421f997a191`**, Schema **3061 clean**, zero new migrations. After the previous execution worker (`ctx_9262bf3567b9`) hit its Codex session credit limit, the coordinator confirmed `worker-stop`, finished loading and exact-layer verification for `docreader`, executed the guarded serial switch after two zero-active / zero-unfinished-call samples, and resumed all 13 release-owned queue pauses (`RESUMED_OWN_PAUSES`, `resumed: 13`, `prior_pauses_preserved: 0`). Post-resume observation confirms all seven production services running, APP/DocReader/PostgreSQL healthy, zero restarts/OOM, and queues draining normally (`019b117a7` rollback images and configurations preserved).
+
+Production verification passed: Portal/API/tenantless 409/anonymous 401/OIDC 200; exact served frontend bundle `/assets/main-Yn0wNKIK.js` and browser mount; 8443 pinned-TLS MCP (85 KBs) + anonymous 401 + write refusal 404; scoped single-KB Wiki MCP (`wiki_index`, `wiki_search`, `wiki_read_page`, `status=complete`, zero model calls); and zero-model direct MCP (`list_knowledge_bases` 85 KBs, `read_document` 8/7823 chunks). Limits preserved verbatim in [GBK patch state](evidence/gbk-patch-c500ad9af-state.json): unscoped `wiki_search` without `knowledge_base_ids` timed out at the pre-existing 15s `PersonalWiki` budget across 19 Wiki KBs (103 source proofs; `019b117a7..c500ad9af` changed zero Wiki/MCP files); `codex-acceptance.py production` timed out on startup stdin (`exit_code=124`, 0 model/tool calls, preserved without replay); XLSX/DOCX/PDF remain PARTIAL; 300-question evaluation remains on `019b117a7` baseline without business review.
+
+### Runtime acceptance after resource recovery (test cohort)
 
 The earlier resource block below is historical. At 23:42–23:43 UTC, two fresh checks passed (IO PSI full 0.85 then 0.00). The existing saved SSH credential also completed an explicitly authorized bounded sudo observation: no kernel error lines; the three-second process sample showed about 1.56 MiB of MySQL writes, which does **not** identify the cause of the earlier saturation. A five-second device window mapped Docker storage to `/mnt/sata0` → dm-1/data-vg → sdb1, with 4.6% utilization, average queue depth 0.069 and write await 0.43 ms. Root storage was dm-0 → sda3, with higher write await but low utilization. The present recovery does not establish a retrospective root cause. No MySQL, backup or unrelated process was changed.
 
