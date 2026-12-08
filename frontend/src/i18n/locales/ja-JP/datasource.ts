@@ -913,6 +913,8 @@ export default {
       hmacSecretDesc: 'WeKnoraに保存されているものと同じシークレットです。JWTの署名のためバックエンドでのみ使用し、リクエストヘッダーとして送信しないでください。',
       secretConfigured: 'シークレットは設定済みです（再表示されません）。ローテーションするには新しい値を入力してください',
       secretSavedCopyHint: 'シークレットを保存しました。このページを離れると再表示できないため、今すぐバックエンドにコピーしてください。',
+      showHmacSecret: 'HMACシークレットを表示',
+      hideHmacSecret: 'HMACシークレットを非表示',
       generateSecret: 'シークレットを生成',
       hmacSecretResetConfirmTitle: 'HMACシークレットをリセットしますか？',
       hmacSecretResetConfirmBody: 'リセットすると、古いHMACシークレットは即座に無効化されます。古いシークレットでJWTに署名しているすべてのバックエンドサービスは、署名付きトークンでの呼び出しを継続するために新しいシークレットへ切り替える必要があります。この操作は取り消せません。',

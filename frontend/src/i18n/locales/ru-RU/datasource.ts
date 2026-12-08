@@ -419,6 +419,8 @@ export default {
       hmacSecretDesc: 'Тот же secret, что в WeKnora; только для подписи JWT на backend — не отправляйте его в заголовке запроса.',
       secretConfigured: 'Secret настроен (повторно не показывается); введите новое значение для ротации',
       secretSavedCopyHint: 'Secret сохранён. Скопируйте его в backend сейчас — после ухода со страницы просмотреть его будет нельзя.',
+      showHmacSecret: 'Показать HMAC secret',
+      hideHmacSecret: 'Скрыть HMAC secret',
       generateSecret: 'Сгенерировать secret',
       hmacSecretResetConfirmTitle: 'Сбросить HMAC secret?',
       hmacSecretResetConfirmBody: 'После сброса старый HMAC secret немедленно перестанет действовать. Все backend-сервисы, подписывающие JWT старым secret, должны перейти на новый secret, чтобы вызовы signed token продолжили работать. Это действие нельзя отменить.',

@@ -913,6 +913,8 @@ export default {
       hmacSecretDesc: 'Same secret stored in WeKnora; used only on your backend to sign JWTs—never send it as a request header.',
       secretConfigured: 'Secret configured (not shown again); enter a new value to rotate',
       secretSavedCopyHint: 'Secret saved. Copy it to your backend now — you will not be able to view it again after leaving this page.',
+      showHmacSecret: 'Show HMAC secret',
+      hideHmacSecret: 'Hide HMAC secret',
       generateSecret: 'Generate secret',
       hmacSecretResetConfirmTitle: 'Reset HMAC secret?',
       hmacSecretResetConfirmBody: 'After reset, the old HMAC secret is revoked immediately. Every backend service signing JWTs with the old secret must switch to the new secret to keep signed-token calls working. This action cannot be undone.',
