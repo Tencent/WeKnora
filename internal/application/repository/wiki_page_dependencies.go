@@ -100,6 +100,19 @@ func (r *wikiPageRepository) guardedWikiWrite(
 			if err != nil {
 				return err
 			}
+			var publicationSeal *WikiMCPProvenance
+			if !mutatesBody && manualBefore.Status == types.WikiPageStatusDraft && page.Status == types.WikiPageStatusPublished {
+				if proof, ok := ctx.Value(wikiGenerationProofKey{}).(*wikiGenerationProof); ok {
+					var seal WikiMCPProvenance
+					if err := tx.Where("page_id=?", page.ID).Take(&seal).Error; err != nil {
+						return err
+					}
+					if err := verifyWikiSeal(&manualBefore, proof, &seal, nil, true); err != nil {
+						return err
+					}
+					publicationSeal = &seal
+				}
+			}
 			var recoveryBefore *types.WikiPage
 			if wikiRecoveryPostprocessActive(ctx) {
 				recoveryBefore = &types.WikiPage{}
@@ -129,6 +142,25 @@ func (r *wikiPageRepository) guardedWikiWrite(
 			}
 			if err := sealWikiMCPMutation(tx, ctx, &saved); err != nil {
 				return err
+			}
+			if publicationSeal != nil {
+				// Publishing verified bytes does not introduce model input. Keep
+				// their exact complete closure rather than the batch-wide fence.
+				// The ordinary mutation above still checks all source authority
+				// and epochs. Any other signed field change keeps its new seal.
+				published := manualBefore
+				published.Status = saved.Status
+				if wikiPageDigest(&published) == wikiPageDigest(&saved) {
+					publicationSeal.PageSHA256 = wikiPageDigest(&saved)
+					if err := tx.Model(&WikiMCPProvenance{}).Where("page_id=?", saved.ID).
+						Updates(map[string]any{
+							"page_sha256":       publicationSeal.PageSHA256,
+							"dependency_sha256": publicationSeal.DependencySHA256,
+							"source_versions":   publicationSeal.SourceVersions,
+						}).Error; err != nil {
+						return err
+					}
+				}
 			}
 			if err := sealWikiManualMutation(ctx, tx, &manualBefore, &saved, manualSeal); err != nil {
 				return err
