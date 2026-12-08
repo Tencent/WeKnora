@@ -883,3 +883,94 @@ test('loadEntries captures targetKbId so a pre-flush KB switch before total chec
   s.kbInfoRequests.at(-1)?.d.resolve({ data: { id: 'kb-b', type: 'document' } })
   await flush()
 })
+
+test('stale loadEntries settling with either success or error after KB switch does not affect the new KB state', async (t) => {
+  const s = await setup(t, 'kb-a')
+  s.vm.scrollContainer = { scrollHeight: 300, clientHeight: 600 }
+  s.setHoldEntries(true)
+
+  // 1) Old KB request succeeds after switching to a new KB
+  const pA = s.vm.loadEntries()
+  assert.equal(s.entryRequests.length, 1)
+  assert.equal(s.entryRequests[0].kb, 'kb-a')
+  s.entryRequests[0].d.resolve({ data: { data: [], total: 5 } })
+  await flush()
+
+  assert.equal(s.entryRequests.length, 2)
+  const reqAPage1 = s.entryRequests[1]
+  assert.equal(reqAPage1.kb, 'kb-a')
+
+  await s.switchKb('kb-b')
+  s.kbInfoRequests[1].d.resolve({ data: { id: 'kb-b', type: 'faq' } })
+  await flush()
+  assert.equal(s.vm.loading, true)
+  const callsAfterSwitchB = s.entryCalls.length
+
+  reqAPage1.d.resolve({
+    data: { data: [{ id: 101, standard_question: 'stale-a', answers: ['a'] }], total: 5 },
+  })
+  await pA
+  await flush()
+
+  assert.deepEqual(plain(s.vm.entries), [])
+  assert.equal(s.vm.loading, true)
+  assert.equal(s.errors.length, 0)
+  await s.tick(350)
+  assert.equal(s.entryCalls.length, callsAfterSwitchB)
+
+  // Settle kb-b's total check and first page
+  assert.equal(s.entryRequests[2].kb, 'kb-b')
+  s.entryRequests[2].d.resolve({ data: { data: [], total: 1 } })
+  await flush()
+  assert.equal(s.entryRequests[3].kb, 'kb-b')
+  s.entryRequests[3].d.resolve({
+    data: { data: [{ id: 201, standard_question: 'kb-b-1', answers: ['b1'] }], total: 1 },
+  })
+  await flush()
+  assert.deepEqual(
+    plain(s.vm.entries).map((e: any) => e.standard_question),
+    ['kb-b-1'],
+  )
+  assert.equal(s.vm.loading, false)
+
+  // 2) Old KB request fails after switching to kb-c
+  const pBFail = s.vm.loadEntries()
+  assert.equal(s.entryRequests.length, 5)
+  const reqBFail = s.entryRequests[4]
+  assert.equal(reqBFail.kb, 'kb-b')
+
+  await s.switchKb('kb-c')
+  s.kbInfoRequests[2].d.resolve({ data: { id: 'kb-c', type: 'faq' } })
+  await flush()
+  assert.equal(s.vm.loading, true)
+
+  reqBFail.d.reject(new Error('503 Service Unavailable'))
+  await pBFail
+  await flush()
+
+  assert.equal(s.errors.length, 0)
+  assert.equal(s.vm.loading, true)
+  assert.deepEqual(plain(s.vm.entries), [])
+
+  // Settle kb-c's total check and short first page, then verify kb-c auto-pages normally
+  assert.equal(s.entryRequests[5].kb, 'kb-c')
+  s.entryRequests[5].d.resolve({ data: { data: [], total: 3 } })
+  await flush()
+  assert.equal(s.entryRequests[6].kb, 'kb-c')
+  s.entryRequests[6].d.resolve({
+    data: { data: [{ id: 301, standard_question: 'kb-c-1', answers: ['c1'] }], total: 3 },
+  })
+  await flush()
+  assert.deepEqual(
+    plain(s.vm.entries).map((e: any) => e.standard_question),
+    ['kb-c-1'],
+  )
+  assert.equal(s.vm.loading, false)
+  assert.equal(s.vm.hasMore, true)
+
+  await s.tick(350)
+  assert.equal(s.entryRequests.length, 8)
+  assert.equal(s.entryRequests[7].kb, 'kb-c')
+  assert.equal(s.entryRequests[7].opts.page, 2)
+  assert.equal(s.errors.length, 0)
+})
