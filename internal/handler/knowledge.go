@@ -50,6 +50,18 @@ type backlogProbe interface {
 	QueuedWork(ctx context.Context, ids []string) (map[string]bool, error)
 }
 
+// knowledgeDeletionPreclaimer is the optional capability that claims rows for
+// deletion on the request path. Claiming here stops enrichment fan-out as soon
+// as the user asks: the delete task waits in the low priority queue behind any
+// backlog, and until it runs the row still reads 'processing'.
+//
+// It stays optional so that backends without a task inspector (Lite mode) and
+// lightweight test doubles do not have to implement it; the delete worker
+// pre-claims the rows again anyway.
+type knowledgeDeletionPreclaimer interface {
+	PreclaimKnowledgeDeletion(ctx context.Context, knowledgeList []*types.Knowledge)
+}
+
 // stallHintAfter is how long an in-flight row may go without progress before
 // it gets a stall verdict; keep in step with PROCESSING_STALL_THRESHOLD_MS in
 // the frontend.
@@ -239,6 +251,26 @@ func (h *KnowledgeHandler) handleDuplicateKnowledgeError(c *gin.Context,
 		return true
 	}
 	return false
+}
+
+// preclaimDeletionForRows stops enrichment fan-out for rows the caller has
+// already asked to delete, then lets the queued delete task finish the job.
+//
+// It runs after the task is enqueued, never before: claiming first and then
+// failing to enqueue would strand the rows in 'deleting' and hide them from the
+// document list until housekeeping rewrites them. A claim failure is not fatal
+// either, because the delete worker repeats the claim.
+func (h *KnowledgeHandler) preclaimDeletionForRows(
+	ctx context.Context, knowledgeList []*types.Knowledge,
+) {
+	if len(knowledgeList) == 0 {
+		return
+	}
+	preclaimer, ok := h.kgService.(knowledgeDeletionPreclaimer)
+	if !ok {
+		return
+	}
+	preclaimer.PreclaimKnowledgeDeletion(ctx, knowledgeList)
 }
 
 // enqueueKnowledgeListDelete enqueues an async batch-delete task for the
@@ -1899,6 +1931,10 @@ func (h *KnowledgeHandler) DeleteKnowledge(c *gin.Context) {
 		return
 	}
 
+	// Claim the row now so enrichment stops fanning out subtasks while the
+	// delete task waits in the low priority queue.
+	h.preclaimDeletionForRows(effCtx, []*types.Knowledge{knowledge})
+
 	logger.Infof(ctx, "Knowledge delete task enqueued: %s, knowledge_id: %s", taskID, secutils.SanitizeForLog(id))
 	c.JSON(http.StatusOK, gin.H{
 		"success": true,
@@ -2000,6 +2036,10 @@ func (h *KnowledgeHandler) BatchDeleteKnowledge(c *gin.Context) {
 		return
 	}
 
+	// Claim the rows now so enrichment stops fanning out subtasks while the
+	// delete task waits in the low priority queue.
+	h.preclaimDeletionForRows(ctx, knowledgeList)
+
 	logger.Infof(ctx, "Batch knowledge delete task enqueued: %s, kb_id: %s, count: %d",
 		taskID, secutils.SanitizeForLog(kbID), len(ids))
 
@@ -2077,6 +2117,10 @@ func (h *KnowledgeHandler) ClearKnowledgeBaseContents(c *gin.Context) {
 		c.Error(errors.NewInternalServerError("Failed to enqueue cleanup task"))
 		return
 	}
+
+	// Claim the rows now so enrichment stops fanning out subtasks while the
+	// delete task waits in the low priority queue.
+	h.preclaimDeletionForRows(ctx, knowledgeList)
 
 	logger.Infof(ctx, "Knowledge base contents clear task enqueued: %s, kb_id: %s, count: %d",
 		taskID, secutils.SanitizeForLog(kbID), len(knowledgeIDs))

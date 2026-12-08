@@ -501,8 +501,57 @@ const deleteClaimMessage = "deleting"
 // shouldDequeueParseTasks reports whether a delete claim needs to sweep queued
 // parse tasks: every in-flight parse status owns queued work, including the
 // finalizing fan-out window where most subtasks are enqueued.
+//
+// 'deleting' is included even though isInFlightParseStatus excludes it on
+// purpose. The HTTP handler pre-claims the row as 'deleting' so enrichment
+// fan-out stops at request time, which means a worker that plans afterwards
+// replans against a row that already reads 'deleting'. Skipping the sweep there
+// would leave every queued subtask alive, which is exactly the orphan backlog
+// this sweep exists to prevent. The pass is idempotent and only runs for
+// claims, never for the cancel path.
 func shouldDequeueParseTasks(status string) bool {
-	return isInFlightParseStatus(status)
+	return isInFlightParseStatus(status) || status == types.ParseStatusDeleting
+}
+
+// PreclaimKnowledgeDeletion claims rows for deletion from the request path.
+//
+// Doing this in the request thread is what makes a delete look immediate to the
+// user: the delete task itself waits in the low priority queue, and until it
+// runs the row still reads 'processing', so enrichment keeps fanning out
+// subtasks that the worker then has to sweep. The claim is a compare-and-set on
+// each caller snapshot, so a stale snapshot, a row another delete already owns,
+// or a row that moved to another knowledge base is left to the worker, which
+// replans and classifies the current state.
+//
+// Both steps are best-effort by design: the delete task has already been
+// admitted by the time this runs, and the worker repeats the claim, so a
+// failure here only delays the claim instead of failing the request.
+func (s *knowledgeService) PreclaimKnowledgeDeletion(
+	ctx context.Context, knowledgeList []*types.Knowledge,
+) {
+	for _, knowledge := range knowledgeList {
+		if knowledge == nil || knowledge.ID == "" {
+			continue
+		}
+		claimed, err := s.repo.MarkKnowledgeDeleting(ctx, knowledge, deleteClaimMessage)
+		switch {
+		case err != nil:
+			logger.Warnf(ctx,
+				"PreclaimKnowledgeDeletion: claim %s failed, falling back to the delete worker: %v",
+				knowledge.ID, err)
+		case !claimed:
+			// The snapshot went stale: a finishing subtask rewrote the row, or a
+			// concurrent delete already claimed it. The worker re-reads and
+			// classifies, so nothing is decided here.
+			logger.Debugf(ctx,
+				"PreclaimKnowledgeDeletion: snapshot for %s no longer matches, worker will replan",
+				knowledge.ID)
+		}
+		// Stop the workers already running this row's tasks. Skipped on claim
+		// failure too: the user asked for the row to go away, and a stale
+		// snapshot does not mean its running tasks should keep burning compute.
+		s.signalActiveCancellation(ctx, knowledge.ID)
+	}
 }
 
 // DeleteKnowledgeList deletes a knowledge entry and all related resources

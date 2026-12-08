@@ -10,8 +10,11 @@ import (
 // TestShouldDequeueParseTasksIncludesFinalizing locks the delete claim sweep
 // predicate to every status that can still own queued parse work. 'finalizing'
 // is the enrichment fan-out window: it enqueues the most subtasks, so a delete
-// that skipped it left orphan chunks/graph/summary tasks behind. The predicate
-// itself stays isInFlightParseStatus; this test pins the delete-side contract.
+// that skipped it left orphan chunks/graph/summary tasks behind. This test pins
+// the delete-side contract, which is deliberately wider than
+// isInFlightParseStatus: 'deleting' is included because the HTTP handler
+// pre-claims the row, so a worker planning afterwards sees 'deleting' while the
+// subtasks queued a moment ago are still there.
 func TestShouldDequeueParseTasksIncludesFinalizing(t *testing.T) {
 	cases := []struct {
 		name   string
@@ -24,7 +27,7 @@ func TestShouldDequeueParseTasksIncludesFinalizing(t *testing.T) {
 		{name: "completed owns nothing", status: types.ParseStatusCompleted, want: false},
 		{name: "failed owns nothing", status: types.ParseStatusFailed, want: false},
 		{name: "cancelled owns nothing in flight", status: types.ParseStatusCancelled, want: false},
-		{name: "deleting owns nothing", status: types.ParseStatusDeleting, want: false},
+		{name: "deleting still owns subtasks queued before the claim", status: types.ParseStatusDeleting, want: true},
 		{name: "empty status owns nothing", status: "", want: false},
 	}
 
