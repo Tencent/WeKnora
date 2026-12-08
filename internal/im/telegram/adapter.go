@@ -83,6 +83,7 @@ type telegramUpdate struct {
 type telegramMsg struct {
 	MessageID       int             `json:"message_id"`
 	MessageThreadID int             `json:"message_thread_id"`
+	IsTopicMessage  bool            `json:"is_topic_message"`
 	From            *telegramUser   `json:"from"`
 	Chat            telegramChat    `json:"chat"`
 	Text            string          `json:"text"`
@@ -161,8 +162,11 @@ func parseTelegramMessage(msg *telegramMsg) *im.IncomingMessage {
 		}
 	}
 
+	// message_thread_id names a forum topic only when is_topic_message is set.
+	// A reply in a group without topics carries the id of its reply chain
+	// there, and sending to that id fails with "message thread not found".
 	threadID := ""
-	if msg.MessageThreadID != 0 {
+	if msg.IsTopicMessage && msg.MessageThreadID != 0 {
 		threadID = fmt.Sprintf("%d", msg.MessageThreadID)
 	}
 

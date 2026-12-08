@@ -19,6 +19,7 @@ func TestParseTelegramMessage_ForumTopicThread(t *testing.T) {
 	msg := &telegramMsg{
 		MessageID:       100,
 		MessageThreadID: 42, // Forum topic ID
+		IsTopicMessage:  true,
 		From:            &telegramUser{ID: 1001, FirstName: "Alice"},
 		Chat:            telegramChat{ID: -9999, Type: "supergroup"},
 		Text:            "hello",
@@ -51,6 +52,34 @@ func TestParseTelegramMessage_NonForumGroup(t *testing.T) {
 	// Non-Forum groups: ThreadID should be empty
 	if incoming.ThreadID != "" {
 		t.Errorf("ThreadID = %q, want empty for non-Forum group", incoming.ThreadID)
+	}
+}
+
+// A reply in a supergroup without topics carries message_thread_id too: the
+// id of the reply chain. It is not a topic, and Telegram answers a send to it
+// with "Bad Request: message thread not found".
+func TestParseUpdate_ReplyChainIsNotATopic(t *testing.T) {
+	parse := func(payload string) *im.IncomingMessage {
+		t.Helper()
+		var update telegramUpdate
+		if err := json.Unmarshal([]byte(payload), &update); err != nil {
+			t.Fatalf("unmarshal update: %v", err)
+		}
+		return parseUpdate(&update)
+	}
+
+	reply := parse(`{"update_id":1,"message":{"message_id":210,"message_thread_id":205,
+		"from":{"id":1002,"first_name":"Bob"},"chat":{"id":-1008888,"type":"supergroup"},
+		"reply_to_message":{"message_id":205},"text":"@weknora_bot and this one?"}}`)
+	if reply.ThreadID != "" {
+		t.Errorf("ThreadID = %q, want empty for a reply outside a forum topic", reply.ThreadID)
+	}
+
+	topic := parse(`{"update_id":2,"message":{"message_id":310,"message_thread_id":42,
+		"is_topic_message":true,"from":{"id":1002,"first_name":"Bob"},
+		"chat":{"id":-1009999,"type":"supergroup","is_forum":true},"text":"hello"}}`)
+	if topic.ThreadID != "42" {
+		t.Errorf("ThreadID = %q, want %q for a forum topic", topic.ThreadID, "42")
 	}
 }
 
@@ -117,6 +146,7 @@ func TestParseTelegramMessage_Document(t *testing.T) {
 	msg := &telegramMsg{
 		MessageID:       400,
 		MessageThreadID: 7, // in a Forum topic
+		IsTopicMessage:  true,
 		From:            &telegramUser{ID: 1004, FirstName: "Dave"},
 		Chat:            telegramChat{ID: -7777, Type: "supergroup"},
 		Document: &telegramDoc{
