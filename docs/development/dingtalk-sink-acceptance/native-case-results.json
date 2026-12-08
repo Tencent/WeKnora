@@ -1,0 +1,377 @@
+[
+  {
+    "package": "github.com/Tencent/WeKnora/internal/application/service",
+    "test": "TestOrdinarySinkRegression/sqlite/replacement_write_failure",
+    "action": "pass"
+  },
+  {
+    "package": "github.com/Tencent/WeKnora/internal/application/service",
+    "test": "TestOrdinarySinkRegression/sqlite/unknown_lookup",
+    "action": "pass"
+  },
+  {
+    "package": "github.com/Tencent/WeKnora/internal/application/service",
+    "test": "TestOrdinarySinkRegression/sqlite/mixed_batch_cursor",
+    "action": "pass"
+  },
+  {
+    "package": "github.com/Tencent/WeKnora/internal/application/service",
+    "test": "TestOrdinarySinkRegression/sqlite",
+    "action": "pass"
+  },
+  {
+    "package": "github.com/Tencent/WeKnora/internal/application/service",
+    "test": "TestOrdinarySinkRegression/postgres/replacement_write_failure",
+    "action": "pass"
+  },
+  {
+    "package": "github.com/Tencent/WeKnora/internal/application/service",
+    "test": "TestOrdinarySinkRegression/postgres/unknown_lookup",
+    "action": "pass"
+  },
+  {
+    "package": "github.com/Tencent/WeKnora/internal/application/service",
+    "test": "TestOrdinarySinkRegression/postgres/mixed_batch_cursor",
+    "action": "pass"
+  },
+  {
+    "package": "github.com/Tencent/WeKnora/internal/application/service",
+    "test": "TestOrdinarySinkRegression/postgres",
+    "action": "pass"
+  },
+  {
+    "package": "github.com/Tencent/WeKnora/internal/application/service",
+    "test": "TestOrdinarySinkRegression",
+    "action": "pass"
+  },
+  {
+    "package": "github.com/Tencent/WeKnora/internal/application/service",
+    "test": "TestOrdinarySinkLifecycle/sqlite/restart_failed_then_completed_replacement",
+    "action": "pass"
+  },
+  {
+    "package": "github.com/Tencent/WeKnora/internal/application/service",
+    "test": "TestOrdinarySinkLifecycle/sqlite/commit_response_unknown_and_duplicate_deliveries",
+    "action": "pass"
+  },
+  {
+    "package": "github.com/Tencent/WeKnora/internal/application/service",
+    "test": "TestOrdinarySinkLifecycle/sqlite/stale_generation_and_scope_binding",
+    "action": "pass"
+  },
+  {
+    "package": "github.com/Tencent/WeKnora/internal/application/service",
+    "test": "TestOrdinarySinkLifecycle/sqlite/hard_delete_failure_restart_exact_id",
+    "action": "pass"
+  },
+  {
+    "package": "github.com/Tencent/WeKnora/internal/application/service",
+    "test": "TestOrdinarySinkLifecycle/sqlite",
+    "action": "pass"
+  },
+  {
+    "package": "github.com/Tencent/WeKnora/internal/application/service",
+    "test": "TestOrdinarySinkLifecycle/postgres/restart_failed_then_completed_replacement",
+    "action": "pass"
+  },
+  {
+    "package": "github.com/Tencent/WeKnora/internal/application/service",
+    "test": "TestOrdinarySinkLifecycle/postgres/commit_response_unknown_and_duplicate_deliveries",
+    "action": "pass"
+  },
+  {
+    "package": "github.com/Tencent/WeKnora/internal/application/service",
+    "test": "TestOrdinarySinkLifecycle/postgres/stale_generation_and_scope_binding",
+    "action": "pass"
+  },
+  {
+    "package": "github.com/Tencent/WeKnora/internal/application/service",
+    "test": "TestOrdinarySinkLifecycle/postgres/hard_delete_failure_restart_exact_id",
+    "action": "pass"
+  },
+  {
+    "package": "github.com/Tencent/WeKnora/internal/application/service",
+    "test": "TestOrdinarySinkLifecycle/postgres",
+    "action": "pass"
+  },
+  {
+    "package": "github.com/Tencent/WeKnora/internal/application/service",
+    "test": "TestOrdinarySinkLifecycle",
+    "action": "pass"
+  },
+  {
+    "package": "github.com/Tencent/WeKnora/internal/application/service",
+    "test": "TestOrdinarySinkUnknownProcessingNeverReplays",
+    "action": "pass"
+  },
+  {
+    "package": "github.com/Tencent/WeKnora/internal/application/service",
+    "test": "TestOrdinarySinkDeletionUnknownAcknowledgement",
+    "action": "pass"
+  },
+  {
+    "package": "github.com/Tencent/WeKnora/internal/application/service",
+    "test": "TestOrdinarySinkRegression/sqlite/replacement_write_failure",
+    "action": "pass"
+  },
+  {
+    "package": "github.com/Tencent/WeKnora/internal/application/service",
+    "test": "TestOrdinarySinkRegression/sqlite/unknown_lookup",
+    "action": "pass"
+  },
+  {
+    "package": "github.com/Tencent/WeKnora/internal/application/service",
+    "test": "TestOrdinarySinkRegression/sqlite/mixed_batch_cursor",
+    "action": "pass"
+  },
+  {
+    "package": "github.com/Tencent/WeKnora/internal/application/service",
+    "test": "TestOrdinarySinkRegression/sqlite",
+    "action": "pass"
+  },
+  {
+    "package": "github.com/Tencent/WeKnora/internal/application/service",
+    "test": "TestOrdinarySinkRegression/postgres/replacement_write_failure",
+    "action": "pass"
+  },
+  {
+    "package": "github.com/Tencent/WeKnora/internal/application/service",
+    "test": "TestOrdinarySinkRegression/postgres/unknown_lookup",
+    "action": "pass"
+  },
+  {
+    "package": "github.com/Tencent/WeKnora/internal/application/service",
+    "test": "TestOrdinarySinkRegression/postgres/mixed_batch_cursor",
+    "action": "pass"
+  },
+  {
+    "package": "github.com/Tencent/WeKnora/internal/application/service",
+    "test": "TestOrdinarySinkRegression/postgres",
+    "action": "pass"
+  },
+  {
+    "package": "github.com/Tencent/WeKnora/internal/application/service",
+    "test": "TestOrdinarySinkRegression",
+    "action": "pass"
+  },
+  {
+    "package": "github.com/Tencent/WeKnora/internal/application/service",
+    "test": "TestOrdinarySinkLifecycle/sqlite/restart_failed_then_completed_replacement",
+    "action": "pass"
+  },
+  {
+    "package": "github.com/Tencent/WeKnora/internal/application/service",
+    "test": "TestOrdinarySinkLifecycle/sqlite/commit_response_unknown_and_duplicate_deliveries",
+    "action": "pass"
+  },
+  {
+    "package": "github.com/Tencent/WeKnora/internal/application/service",
+    "test": "TestOrdinarySinkLifecycle/sqlite/stale_generation_and_scope_binding",
+    "action": "pass"
+  },
+  {
+    "package": "github.com/Tencent/WeKnora/internal/application/service",
+    "test": "TestOrdinarySinkLifecycle/sqlite/hard_delete_failure_restart_exact_id",
+    "action": "pass"
+  },
+  {
+    "package": "github.com/Tencent/WeKnora/internal/application/service",
+    "test": "TestOrdinarySinkLifecycle/sqlite",
+    "action": "pass"
+  },
+  {
+    "package": "github.com/Tencent/WeKnora/internal/datasource/connector/dingtalk",
+    "test": "TestDingTalkSinkOwnership/candidate_disappears_before_batch_checkpoint",
+    "action": "pass"
+  },
+  {
+    "package": "github.com/Tencent/WeKnora/internal/datasource/connector/dingtalk",
+    "test": "TestDingTalkSinkOwnership/still_present_body_is_not_assumed_accepted",
+    "action": "pass"
+  },
+  {
+    "package": "github.com/Tencent/WeKnora/internal/datasource/connector/dingtalk",
+    "test": "TestDingTalkSinkOwnership",
+    "action": "pass"
+  },
+  {
+    "package": "github.com/Tencent/WeKnora/internal/datasource/connector/dingtalk",
+    "test": "TestDingTalkSinkOwnership/candidate_disappears_before_batch_checkpoint",
+    "action": "pass"
+  },
+  {
+    "package": "github.com/Tencent/WeKnora/internal/datasource/connector/dingtalk",
+    "test": "TestDingTalkSinkOwnership/still_present_body_is_not_assumed_accepted",
+    "action": "pass"
+  },
+  {
+    "package": "github.com/Tencent/WeKnora/internal/datasource/connector/dingtalk",
+    "test": "TestDingTalkSinkOwnership",
+    "action": "pass"
+  },
+  {
+    "package": "github.com/Tencent/WeKnora/internal/datasource/connector/dingtalk",
+    "test": "TestDingTalkSinkOwnership/candidate_disappears_before_batch_checkpoint",
+    "action": "pass"
+  },
+  {
+    "package": "github.com/Tencent/WeKnora/internal/datasource/connector/dingtalk",
+    "test": "TestDingTalkSinkOwnership/still_present_body_is_not_assumed_accepted",
+    "action": "pass"
+  },
+  {
+    "package": "github.com/Tencent/WeKnora/internal/datasource/connector/dingtalk",
+    "test": "TestDingTalkSinkOwnership",
+    "action": "pass"
+  },
+  {
+    "package": "github.com/Tencent/WeKnora/internal/application/service",
+    "test": "TestOrdinarySinkLifecycle/postgres/restart_failed_then_completed_replacement",
+    "action": "pass"
+  },
+  {
+    "package": "github.com/Tencent/WeKnora/internal/application/service",
+    "test": "TestOrdinarySinkLifecycle/postgres/commit_response_unknown_and_duplicate_deliveries",
+    "action": "pass"
+  },
+  {
+    "package": "github.com/Tencent/WeKnora/internal/application/service",
+    "test": "TestOrdinarySinkLifecycle/postgres/stale_generation_and_scope_binding",
+    "action": "pass"
+  },
+  {
+    "package": "github.com/Tencent/WeKnora/internal/application/service",
+    "test": "TestOrdinarySinkLifecycle/postgres/hard_delete_failure_restart_exact_id",
+    "action": "pass"
+  },
+  {
+    "package": "github.com/Tencent/WeKnora/internal/application/service",
+    "test": "TestOrdinarySinkLifecycle/postgres",
+    "action": "pass"
+  },
+  {
+    "package": "github.com/Tencent/WeKnora/internal/application/service",
+    "test": "TestOrdinarySinkLifecycle",
+    "action": "pass"
+  },
+  {
+    "package": "github.com/Tencent/WeKnora/internal/application/service",
+    "test": "TestOrdinarySinkUnknownProcessingNeverReplays",
+    "action": "pass"
+  },
+  {
+    "package": "github.com/Tencent/WeKnora/internal/application/service",
+    "test": "TestOrdinarySinkDeletionUnknownAcknowledgement",
+    "action": "pass"
+  },
+  {
+    "package": "github.com/Tencent/WeKnora/internal/application/service",
+    "test": "TestOrdinarySinkRegression/sqlite/replacement_write_failure",
+    "action": "pass"
+  },
+  {
+    "package": "github.com/Tencent/WeKnora/internal/application/service",
+    "test": "TestOrdinarySinkRegression/sqlite/unknown_lookup",
+    "action": "pass"
+  },
+  {
+    "package": "github.com/Tencent/WeKnora/internal/application/service",
+    "test": "TestOrdinarySinkRegression/sqlite/mixed_batch_cursor",
+    "action": "pass"
+  },
+  {
+    "package": "github.com/Tencent/WeKnora/internal/application/service",
+    "test": "TestOrdinarySinkRegression/sqlite",
+    "action": "pass"
+  },
+  {
+    "package": "github.com/Tencent/WeKnora/internal/application/service",
+    "test": "TestOrdinarySinkRegression/postgres/replacement_write_failure",
+    "action": "pass"
+  },
+  {
+    "package": "github.com/Tencent/WeKnora/internal/application/service",
+    "test": "TestOrdinarySinkRegression/postgres/unknown_lookup",
+    "action": "pass"
+  },
+  {
+    "package": "github.com/Tencent/WeKnora/internal/application/service",
+    "test": "TestOrdinarySinkRegression/postgres/mixed_batch_cursor",
+    "action": "pass"
+  },
+  {
+    "package": "github.com/Tencent/WeKnora/internal/application/service",
+    "test": "TestOrdinarySinkRegression/postgres",
+    "action": "pass"
+  },
+  {
+    "package": "github.com/Tencent/WeKnora/internal/application/service",
+    "test": "TestOrdinarySinkRegression",
+    "action": "pass"
+  },
+  {
+    "package": "github.com/Tencent/WeKnora/internal/application/service",
+    "test": "TestOrdinarySinkLifecycle/sqlite/restart_failed_then_completed_replacement",
+    "action": "pass"
+  },
+  {
+    "package": "github.com/Tencent/WeKnora/internal/application/service",
+    "test": "TestOrdinarySinkLifecycle/sqlite/commit_response_unknown_and_duplicate_deliveries",
+    "action": "pass"
+  },
+  {
+    "package": "github.com/Tencent/WeKnora/internal/application/service",
+    "test": "TestOrdinarySinkLifecycle/sqlite/stale_generation_and_scope_binding",
+    "action": "pass"
+  },
+  {
+    "package": "github.com/Tencent/WeKnora/internal/application/service",
+    "test": "TestOrdinarySinkLifecycle/sqlite/hard_delete_failure_restart_exact_id",
+    "action": "pass"
+  },
+  {
+    "package": "github.com/Tencent/WeKnora/internal/application/service",
+    "test": "TestOrdinarySinkLifecycle/sqlite",
+    "action": "pass"
+  },
+  {
+    "package": "github.com/Tencent/WeKnora/internal/application/service",
+    "test": "TestOrdinarySinkLifecycle/postgres/restart_failed_then_completed_replacement",
+    "action": "pass"
+  },
+  {
+    "package": "github.com/Tencent/WeKnora/internal/application/service",
+    "test": "TestOrdinarySinkLifecycle/postgres/commit_response_unknown_and_duplicate_deliveries",
+    "action": "pass"
+  },
+  {
+    "package": "github.com/Tencent/WeKnora/internal/application/service",
+    "test": "TestOrdinarySinkLifecycle/postgres/stale_generation_and_scope_binding",
+    "action": "pass"
+  },
+  {
+    "package": "github.com/Tencent/WeKnora/internal/application/service",
+    "test": "TestOrdinarySinkLifecycle/postgres/hard_delete_failure_restart_exact_id",
+    "action": "pass"
+  },
+  {
+    "package": "github.com/Tencent/WeKnora/internal/application/service",
+    "test": "TestOrdinarySinkLifecycle/postgres",
+    "action": "pass"
+  },
+  {
+    "package": "github.com/Tencent/WeKnora/internal/application/service",
+    "test": "TestOrdinarySinkLifecycle",
+    "action": "pass"
+  },
+  {
+    "package": "github.com/Tencent/WeKnora/internal/application/service",
+    "test": "TestOrdinarySinkUnknownProcessingNeverReplays",
+    "action": "pass"
+  },
+  {
+    "package": "github.com/Tencent/WeKnora/internal/application/service",
+    "test": "TestOrdinarySinkDeletionUnknownAcknowledgement",
+    "action": "pass"
+  }
+]

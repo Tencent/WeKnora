@@ -141,11 +141,78 @@
     ],
     "scope": "Only three admission regression scenarios passed; broader job failed and is not claimed green."
   },
-  "latest_validation": "pending",
+  "latest_validation": {
+    "source": "f9b02986a08a98822d038e36d18cf008384e0c17",
+    "run": "https://github.com/suoak/WeKnora/actions/runs/47952828343",
+    "conclusion": "success",
+    "baseline": "5a666bb407a944be02c949bd3918b853f36ef269",
+    "repeat": 3,
+    "race": true,
+    "databases": [
+      "disposable SQLite",
+      "disposable PostgreSQL 17"
+    ],
+    "summaries": {
+      "baseline": {
+        "passes": 0,
+        "failures": 9,
+        "skips": 0
+      },
+      "candidate": {
+        "passes": 75,
+        "failures": 0,
+        "skips": 0
+      },
+      "regressions": {
+        "passes": 139,
+        "failures": 0,
+        "skips": 0
+      }
+    },
+    "artifact_sha256": [
+      {
+        "name": "baseline.jsonl",
+        "sha256": "b5969d4d296c5e86265f2ac29e6cde033fc4d4851c98ebd35cd3954485914287",
+        "bytes": 22686
+      },
+      {
+        "name": "baseline.stderr",
+        "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+        "bytes": 0
+      },
+      {
+        "name": "candidate.jsonl",
+        "sha256": "11d79cf0b7d1669a07723fe8c5e8a59fea6845a9e236d0324270dd4248b64b8e",
+        "bytes": 82761
+      },
+      {
+        "name": "candidate.stderr",
+        "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+        "bytes": 0
+      },
+      {
+        "name": "regressions.jsonl",
+        "sha256": "dcf39de190d3f34359af8d956889722aa8099d010cc6e4cdbfa2670c4ef433ec",
+        "bytes": 2061538
+      },
+      {
+        "name": "regressions.stderr",
+        "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+        "bytes": 0
+      },
+      {
+        "name": "source.txt",
+        "sha256": "cb53a51b21bc2881c2569968bf7e75f003d9aafbe47dd7487aa140f0a2c13a72",
+        "bytes": 41
+      }
+    ],
+    "case_results": "native-case-results.json",
+    "scope_note": "Following packaging changes contain documentation and a test-only line wrap; no production logic change."
+  },
   "runtime_incident_claim": false,
   "servers_or_external_models_used": false,
   "local_validation": {
-    "go_vet": "passed before latest small acknowledgement change; final rerun pending",
+    "go_vet": "passed on final production code f9b02986a",
     "windows_runtime": "Not completed: initial DuckDB/MinGW link failure; later bounded attempts stopped during slow linking. No local runtime pass claimed."
   },
   "formal_upstream_additional_review_count": 0

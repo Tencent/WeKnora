@@ -2,7 +2,7 @@
   {
     "id": "B2C-DINGTALK-SINK-ACCEPTANCE-RELEASE",
     "status": "separate_release_queue",
-    "blocked_on": "PR562 checks and review; no deployment authorized in this worker",
+    "blocked_on": "Independent release authorization after PR562 merge; this worker performs no deployment",
     "scope": "ordinary datasource durable sink acceptance only"
   },
   {

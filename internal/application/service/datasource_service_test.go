@@ -703,7 +703,8 @@ func TestApplyFetchedItem_SyncDeletionScopedPerDataSource(t *testing.T) {
 	}
 	require.NoError(t, f.db.Create(foreign).Error)
 	result := &types.SyncResult{}
-	require.NoError(t, f.svc.applyFetchedItem(f.ctx, f.ds, &types.FetchedItem{ExternalID: "doc", IsDeleted: true}, nil, result))
+	require.NoError(t, f.svc.applyFetchedItem(f.ctx, f.ds,
+		&types.FetchedItem{ExternalID: "doc", IsDeleted: true}, nil, result))
 	require.Equal(t, 1, result.Deleted)
 	_, err := f.ks.repo.GetKnowledgeByID(f.ctx, 7, foreign.ID)
 	require.NoError(t, err)
