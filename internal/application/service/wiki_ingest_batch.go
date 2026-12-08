@@ -1672,7 +1672,7 @@ func (s *wikiIngestService) mapOneDocumentRecovered(
 			result, updates, err = nil, nil, fmt.Errorf("wiki map panicked: %v", r)
 		}
 	}()
-	ctx, input := apprepo.StartWikiInputTrace(ctx, op.KnowledgeID)
+	ctx, input := apprepo.StartWikiInputTrace(apprepo.WikiMapInputContext(ctx), op.KnowledgeID)
 	result, updates, err = s.mapOneDocument(ctx, chatModel, payload, op, batchCtx)
 	for i := range updates {
 		updates[i].InputTrace = input

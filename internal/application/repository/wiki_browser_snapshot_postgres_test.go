@@ -85,4 +85,12 @@ func TestWikiBrowserSnapshotPostgresStatistics(t *testing.T) {
 	links, err = repo.CountLinks(web, "kb")
 	require.NoError(t, err)
 	require.EqualValues(t, 7, links)
+	for _, value := range []string{"NULL", "'null'::jsonb", "'[]'::jsonb"} {
+		t.Run("empty_links_"+value, func(t *testing.T) {
+			require.NoError(t, db.Exec("UPDATE wiki_pages SET in_links="+value+" WHERE id=?", ordinary.ID).Error)
+			orphans, err := repo.CountOrphans(web, "kb")
+			require.NoError(t, err)
+			require.EqualValues(t, 1, orphans, "native rows and retained snapshots share empty-link semantics")
+		})
+	}
 }

@@ -3,6 +3,7 @@ package repository
 import (
 	"context"
 	"encoding/json"
+	"sort"
 	"sync"
 
 	"github.com/Tencent/WeKnora/internal/types"
@@ -10,6 +11,24 @@ import (
 )
 
 type wikiInputTraceKey struct{}
+
+// WikiMapInputContext excludes broad shared-page metadata from document-wide
+// extraction. Reduce still reads the original shared page with its full proof.
+func WikiMapInputContext(ctx context.Context) context.Context {
+	p, _ := ctx.Value(wikiGenerationProofKey{}).(*wikiGenerationProof)
+	if p == nil || p.Replacement == nil || p.Replacement.mapInputs == nil {
+		return ctx
+	}
+	state := p.Replacement
+	state.mu.Lock()
+	ids := make([]string, 0, len(state.mapInputs))
+	for id := range state.mapInputs {
+		ids = append(ids, id)
+	}
+	state.mu.Unlock()
+	sort.Strings(ids)
+	return types.WithWikiVerifiedPageSubset(ctx, p.KB, ids)
+}
 
 // WikiInputTrace is a server-owned, per-operation input closure. It is never
 // supplied by clients or reconstructed from an LLM's citation choices. Source

@@ -27,6 +27,31 @@ func WithWikiGenerationPageReadGuard(
 	})
 }
 
+// WithWikiVerifiedPageSubset narrows a server-issued page scope without
+// replacing its proof guard or granting any additional page authority.
+func WithWikiVerifiedPageSubset(ctx context.Context, kb string, ids []string) context.Context {
+	scope, ok := ctx.Value(wikiVerifiedReadKey{}).(wikiVerifiedRead)
+	if !ok || scope.Guard == nil || !scope.PageRestricted || scope.KB != kb {
+		return ctx
+	}
+	live := scope.PageIDs
+	if scope.GenerationPages != nil {
+		live = scope.GenerationPages()
+	}
+	allowed := make(map[string]bool, len(live))
+	for _, id := range live {
+		allowed[id] = true
+	}
+	scope.PageIDs = nil
+	for _, id := range ids {
+		if allowed[id] {
+			scope.PageIDs = append(scope.PageIDs, id)
+		}
+	}
+	scope.GenerationPages = nil
+	return context.WithValue(ctx, wikiVerifiedReadKey{}, scope)
+}
+
 // WithWikiVerifiedPageReadGuard attaches a page-specific verified-read guard.
 func WithWikiVerifiedPageReadGuard(
 	ctx context.Context,
