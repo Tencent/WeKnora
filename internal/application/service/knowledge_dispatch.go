@@ -577,6 +577,11 @@ func (s *knowledgeService) processDurableDocument(
 				return errors.Join(err, failureErr)
 			}
 		}
+		if ordinarySink && state == "recovery" {
+			// A nil worker return without a persisted processing checkpoint
+			// still does not prove that no physical request happened.
+			state = "attention"
+		}
 		saveCtx, cancel := context.WithTimeout(ctx, 5*time.Second)
 		defer cancel()
 		return errors.Join(err, readErr, repo.SetKnowledgeDispatchState(saveCtx, op.ID, state))
