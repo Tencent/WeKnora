@@ -122,6 +122,41 @@ func (s *knowledgeService) signalActiveCancellation(ctx context.Context, knowled
 	}
 }
 
+// signalActiveCancellationForIDs is the batch form of
+// signalActiveCancellation: one queue pass for the whole set instead of one pass
+// per document.
+//
+// The per-document call costs a walk over every queue, so a delete that covers a
+// knowledge base paid that walk once per document. A single document keeps the
+// singular call: it is the cheaper of the two and needs no extra capability.
+func (s *knowledgeService) signalActiveCancellationForIDs(
+	ctx context.Context, knowledgeIDs map[string]struct{},
+) {
+	if s.taskInspector == nil || len(knowledgeIDs) == 0 {
+		return
+	}
+	if len(knowledgeIDs) == 1 {
+		for knowledgeID := range knowledgeIDs {
+			s.signalActiveCancellation(ctx, knowledgeID)
+		}
+		return
+	}
+	canceller, ok := s.taskInspector.(interfaces.KnowledgeActiveTaskSetCanceller)
+	if !ok {
+		// The backend cannot answer for a set; the per-document call is still
+		// correct, only slower, and this path is a best-effort signal anyway.
+		for knowledgeID := range knowledgeIDs {
+			s.signalActiveCancellation(ctx, knowledgeID)
+		}
+		return
+	}
+	if _, err := canceller.CancelActiveTasksForKnowledgeIDs(ctx, knowledgeIDs); err != nil {
+		logger.Warnf(ctx,
+			"CancelKnowledgeParse: batch active cancel best-effort failed for %d knowledge entries: %v",
+			len(knowledgeIDs), err)
+	}
+}
+
 // enqueueKnowledgeTaskCleanup schedules the queue cleanup of one knowledge base
 // from the beginning. Safe to call when there is no enqueuer (Lite-mode tests).
 func (s *knowledgeService) enqueueKnowledgeTaskCleanup(

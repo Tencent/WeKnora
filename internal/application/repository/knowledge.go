@@ -958,6 +958,46 @@ func (r *knowledgeRepository) MarkKnowledgeDeleting(
 	return res.RowsAffected > 0, nil
 }
 
+// ClaimKnowledgeForDeletion is the set form of MarkKnowledgeDeleting: it claims
+// every row still in expectedStatus and reports how many it moved.
+//
+// It exists for the request path, where a delete covering a whole knowledge
+// base would otherwise run one UPDATE per document. The compare-and-set moves
+// from per-row results into the WHERE clause: rows that changed status in the
+// meantime are simply not claimed, exactly as a per-row miss would leave them,
+// and the worker replans and classifies them.
+//
+// The rows of a soft-deleted document are deliberately not claimable. A row
+// that another delete already removed keeps its parse status, so matching on
+// status alone would rewrite an invisible row into 'deleting' and hand the
+// housekeeping sweep a zombie it did not create.
+func (r *knowledgeRepository) ClaimKnowledgeForDeletion(
+	ctx context.Context,
+	tenantID uint64,
+	kbID string,
+	expectedStatus string,
+	ids []string,
+	errMsg string,
+) (int64, error) {
+	if tenantID == 0 || kbID == "" || expectedStatus == "" || len(ids) == 0 {
+		return 0, nil
+	}
+	// No Unscoped here on purpose: a soft-deleted row keeps its parse status, so
+	// matching on status alone would hand the housekeeping sweep a zombie.
+	res := r.db.WithContext(ctx).Model(&types.Knowledge{}).
+		Where("tenant_id = ? AND knowledge_base_id = ? AND parse_status = ? AND id IN ?",
+			tenantID, kbID, expectedStatus, ids).
+		Updates(map[string]interface{}{
+			"parse_status":  types.ParseStatusDeleting,
+			"error_message": errMsg,
+			"updated_at":    time.Now(),
+		})
+	if res.Error != nil {
+		return 0, res.Error
+	}
+	return res.RowsAffected, nil
+}
+
 // inFlightParseStatuses are the parse states that may still own queued or
 // running work for a knowledge. 'deleting' is deliberately absent: it belongs
 // to the delete path, whose sweep only recognises that status.

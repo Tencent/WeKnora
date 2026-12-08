@@ -149,6 +149,25 @@ type KnowledgeActiveTaskCanceller interface {
 	CancelActiveTasksForKnowledge(ctx context.Context, knowledgeID string) (cancelled int, err error)
 }
 
+// KnowledgeActiveTaskSetCanceller is the set form of
+// KnowledgeActiveTaskCanceller, for a request that covers many documents at
+// once.
+//
+// It stays a separate optional interface for the same reason as the singular
+// one: a batch delete that walked its documents through the per-document call
+// would rescan every queue once per document, which is the cost this method
+// exists to remove. Backends that cannot inspect tasks keep implementing
+// neither.
+type KnowledgeActiveTaskSetCanceller interface {
+	// CancelActiveTasksForKnowledgeIDs sends CancelProcessing to every active
+	// task whose payload references any of knowledgeIDs, returning how many
+	// were signalled. Only the active set is inspected, so the call is bounded
+	// by worker concurrency rather than by queue depth.
+	CancelActiveTasksForKnowledgeIDs(
+		ctx context.Context, knowledgeIDs map[string]struct{},
+	) (cancelled int, err error)
+}
+
 // RuntimeTaskInspector is the optional operator surface implemented by queue
 // backends that retain inspectable task state. It is separate from
 // TaskInspector so Lite mode and light-weight tests do not need to implement

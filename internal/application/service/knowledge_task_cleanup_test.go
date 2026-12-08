@@ -24,6 +24,10 @@ type cancelPathInspector struct {
 	setSweeps          int
 	activeSignals      int
 	activeKnowledgeIDs []string
+	// activeSetSignals counts the batch form of the active cancel, so a test can
+	// tell one pass over a document set from one pass per document.
+	activeSetSignals int
+	activeSetSizes   []int
 }
 
 func (i *cancelPathInspector) CancelTasksForKnowledge(
@@ -46,6 +50,14 @@ func (i *cancelPathInspector) CancelActiveTasksForKnowledge(
 	i.activeSignals++
 	i.activeKnowledgeIDs = append(i.activeKnowledgeIDs, knowledgeID)
 	return 1, nil
+}
+
+func (i *cancelPathInspector) CancelActiveTasksForKnowledgeIDs(
+	_ context.Context, knowledgeIDs map[string]struct{},
+) (int, error) {
+	i.activeSetSignals++
+	i.activeSetSizes = append(i.activeSetSizes, len(knowledgeIDs))
+	return len(knowledgeIDs), nil
 }
 
 func (i *cancelPathInspector) HasQueuedTasksForKnowledge(context.Context, string) (bool, error) {

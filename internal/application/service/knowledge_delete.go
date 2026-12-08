@@ -529,29 +529,72 @@ func shouldDequeueParseTasks(status string) bool {
 func (s *knowledgeService) PreclaimKnowledgeDeletion(
 	ctx context.Context, knowledgeList []*types.Knowledge,
 ) {
+	if len(knowledgeList) == 0 {
+		return
+	}
+	// Detached from the request on purpose: the client hangs up on exactly the
+	// deletes that take longest, and those are the ones where the claim matters
+	// most. A cancelled request context would fail every write below and leave
+	// the rows to the worker. Bounded so a database that stopped answering
+	// cannot pin the handler.
+	ctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), preclaimTimeout)
+	defer cancel()
+
+	// Claims are grouped by (knowledge base, snapshot status) because the
+	// compare-and-set lives in the WHERE clause: one statement per group instead
+	// of one per document, which is what makes a knowledge-base-wide delete stay
+	// bounded on the request path.
+	type claimGroup struct {
+		tenantID uint64
+		kbID     string
+		status   string
+	}
+	groups := make(map[claimGroup][]string)
+	ids := make([]string, 0, len(knowledgeList))
 	for _, knowledge := range knowledgeList {
 		if knowledge == nil || knowledge.ID == "" {
 			continue
 		}
-		claimed, err := s.repo.MarkKnowledgeDeleting(ctx, knowledge, deleteClaimMessage)
-		switch {
-		case err != nil:
-			logger.Warnf(ctx,
-				"PreclaimKnowledgeDeletion: claim %s failed, falling back to the delete worker: %v",
-				knowledge.ID, err)
-		case !claimed:
-			// The snapshot went stale: a finishing subtask rewrote the row, or a
-			// concurrent delete already claimed it. The worker re-reads and
-			// classifies, so nothing is decided here.
-			logger.Debugf(ctx,
-				"PreclaimKnowledgeDeletion: snapshot for %s no longer matches, worker will replan",
-				knowledge.ID)
+		ids = append(ids, knowledge.ID)
+		if knowledge.TenantID == 0 || knowledge.KnowledgeBaseID == "" || knowledge.ParseStatus == "" {
+			// The worker re-reads the row and claims it with its full identity.
+			continue
 		}
-		// Stop the workers already running this row's tasks. Skipped on claim
-		// failure too: the user asked for the row to go away, and a stale
-		// snapshot does not mean its running tasks should keep burning compute.
-		s.signalActiveCancellation(ctx, knowledge.ID)
+		group := claimGroup{
+			tenantID: knowledge.TenantID,
+			kbID:     knowledge.KnowledgeBaseID,
+			status:   knowledge.ParseStatus,
+		}
+		groups[group] = append(groups[group], knowledge.ID)
 	}
+	claimed := int64(0)
+	for group, groupIDs := range groups {
+		rows, err := s.repo.ClaimKnowledgeForDeletion(
+			ctx, group.tenantID, group.kbID, group.status, groupIDs, deleteClaimMessage,
+		)
+		if err != nil {
+			logger.Warnf(ctx,
+				"PreclaimKnowledgeDeletion: claim %d rows of knowledge base %s failed, "+
+					"falling back to the delete worker: %v", len(groupIDs), group.kbID, err)
+			continue
+		}
+		claimed += rows
+	}
+	// A row that was not claimed went stale (a finishing subtask rewrote it, or
+	// a concurrent delete already owns it); the worker re-reads and classifies
+	// each one, so nothing is decided here. The count is logged rather than the
+	// per-row misses, which a large delete would turn into thousands of lines.
+	logger.Infof(ctx,
+		"PreclaimKnowledgeDeletion: claimed %d of %d knowledge entries for deletion", claimed, len(ids))
+
+	// Stop the workers already running these rows' tasks. Unconditional: the
+	// user asked for the rows to go away, and a stale snapshot does not mean
+	// their running tasks should keep burning compute.
+	targets := make(map[string]struct{}, len(ids))
+	for _, id := range ids {
+		targets[id] = struct{}{}
+	}
+	s.signalActiveCancellationForIDs(ctx, targets)
 }
 
 // DeleteKnowledgeList deletes a knowledge entry and all related resources
@@ -567,6 +610,12 @@ const maxDeleteErrorMessageBytes = 1024
 // deleteSettleTimeout bounds the detached write that records a failed delete,
 // so a database that stopped answering cannot pin a worker indefinitely.
 const deleteSettleTimeout = 30 * time.Second
+
+// preclaimTimeout bounds the detached write that claims rows on the request
+// path. It is the same order as the settle write: a claim that has not finished
+// in this window is better left to the delete worker than kept in an HTTP
+// handler.
+const preclaimTimeout = 30 * time.Second
 
 // deleteKnowledgeList runs a batch delete.
 //

@@ -937,6 +937,32 @@ func (a *asynqTaskInspector) CancelActiveTasksForKnowledge(
 	return len(signalled), nil
 }
 
+// CancelActiveTasksForKnowledgeIDs is the set form of
+// CancelActiveTasksForKnowledge: one queue pass answers for a whole batch of
+// documents.
+//
+// Walking a batch through the per-document method rescans every queue once per
+// document, which is eleven Redis round trips per document on the request path.
+// A delete request covering a large knowledge base pays that cost linearly, so
+// the batch form exists for the same reason as CancelTasksForKnowledgeIDs.
+func (a *asynqTaskInspector) CancelActiveTasksForKnowledgeIDs(
+	ctx context.Context, knowledgeIDs map[string]struct{},
+) (int, error) {
+	if a == nil || a.inspector == nil || len(knowledgeIDs) == 0 {
+		return 0, nil
+	}
+	signalled := a.signalActiveMatches(ctx, func(taskType string, payload []byte) bool {
+		return matchesKnowledgeSet(taskType, payload, knowledgeIDs)
+	})
+	if len(signalled) > 0 {
+		logger.Infof(ctx,
+			"[TaskInspector] knowledge_set size=%d active_cancel_signaled=%d",
+			len(knowledgeIDs), len(signalled),
+		)
+	}
+	return len(signalled), nil
+}
+
 // snapshotQueueStateMatches returns a read-only snapshot before its caller
 // mutates the state. TaskInfo values are only used for immutable task metadata.
 func (a *asynqTaskInspector) snapshotQueueStateMatches(

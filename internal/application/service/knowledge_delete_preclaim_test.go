@@ -1,9 +1,11 @@
 package service
 
 import (
+	"context"
 	"testing"
 
 	"github.com/Tencent/WeKnora/internal/types"
+	"github.com/Tencent/WeKnora/internal/types/interfaces"
 	"github.com/stretchr/testify/require"
 )
 
@@ -92,4 +94,193 @@ func TestPreclaimKnowledgeDeletionClaimsWithoutTaskInspector(t *testing.T) {
 	current, err := f.repo.GetKnowledgeByIDOnly(f.ctx, "doc")
 	require.NoError(t, err)
 	require.Equal(t, types.ParseStatusDeleting, current.ParseStatus)
+}
+
+// claimCountingKnowledgeRepo counts the claim statements a batch delete issues.
+// One statement per (knowledge base, snapshot status) group is the point: a
+// per-row claim would issue one per document, which is what made a
+// knowledge-base-wide delete scale with its size.
+type claimCountingKnowledgeRepo struct {
+	interfaces.KnowledgeRepository
+	claims   int
+	statuses []string
+	rowCount []int
+}
+
+// ClaimKnowledgeForDeletion records the statement and forwards it to the real
+// repository, so the assertions cover both the count and the effect.
+func (r *claimCountingKnowledgeRepo) ClaimKnowledgeForDeletion(
+	ctx context.Context,
+	tenantID uint64,
+	kbID string,
+	expectedStatus string,
+	ids []string,
+	errMsg string,
+) (int64, error) {
+	r.claims++
+	r.statuses = append(r.statuses, expectedStatus)
+	r.rowCount = append(r.rowCount, len(ids))
+	return r.KnowledgeRepository.ClaimKnowledgeForDeletion(ctx, tenantID, kbID, expectedStatus, ids, errMsg)
+}
+
+// Documents sharing a knowledge base and parse status must be claimed in one
+// statement. The behaviour is identical to the per-row form, but the request
+// path stops scaling with the number of documents.
+func TestPreclaimClaimsOneStatementPerStatusGroup(t *testing.T) {
+	f := newDocumentWriteFixture(t)
+	counting := &claimCountingKnowledgeRepo{KnowledgeRepository: f.svc.repo}
+	f.svc.repo = counting
+
+	bulkIDs := []string{"bulk-a", "bulk-b", "bulk-c"}
+	for _, id := range bulkIDs {
+		require.NoError(t, f.db.Create(&types.Knowledge{
+			ID:              id,
+			TenantID:        7,
+			KnowledgeBaseID: "bulk",
+			Title:           id,
+			ParseStatus:     types.ParseStatusProcessing,
+		}).Error)
+	}
+	snapshots := make([]*types.Knowledge, 0, len(bulkIDs))
+	for _, id := range bulkIDs {
+		snapshot, err := counting.GetKnowledgeByIDOnly(f.ctx, id)
+		require.NoError(t, err)
+		snapshots = append(snapshots, snapshot)
+	}
+
+	f.svc.PreclaimKnowledgeDeletion(f.ctx, snapshots)
+
+	require.Equal(t, 1, counting.claims,
+		"one status group must cost one statement, not one per document")
+	require.Equal(t, []string{types.ParseStatusProcessing}, counting.statuses)
+	require.Equal(t, []int{3}, counting.rowCount)
+	for _, id := range bulkIDs {
+		current, err := counting.GetKnowledgeByIDOnly(f.ctx, id)
+		require.NoError(t, err)
+		require.Equal(t, types.ParseStatusDeleting, current.ParseStatus)
+	}
+}
+
+// A row another delete already soft-deleted must not be rewritten into
+// 'deleting': it keeps its parse status, so a claim that matched on status alone
+// would hand the housekeeping sweep a zombie it did not create.
+func TestPreclaimDoesNotClaimSoftDeletedRows(t *testing.T) {
+	f := newDocumentWriteFixture(t)
+	require.NoError(t, f.db.Create(&types.Knowledge{
+		ID:              "gone-doc",
+		TenantID:        7,
+		KnowledgeBaseID: "bulk",
+		Title:           "gone-doc",
+		ParseStatus:     types.ParseStatusProcessing,
+	}).Error)
+	require.NoError(t, f.db.Where("id = ?", "gone-doc").Delete(&types.Knowledge{}).Error)
+
+	f.svc.PreclaimKnowledgeDeletion(f.ctx, []*types.Knowledge{{
+		ID:              "gone-doc",
+		TenantID:        7,
+		KnowledgeBaseID: "bulk",
+		ParseStatus:     types.ParseStatusProcessing,
+	}})
+
+	var stored types.Knowledge
+	require.NoError(t, f.db.Unscoped().Where("id = ?", "gone-doc").First(&stored).Error)
+	require.Equal(t, types.ParseStatusProcessing, stored.ParseStatus,
+		"a soft-deleted row must keep its parse status")
+	require.NotNil(t, stored.DeletedAt)
+}
+
+// A batch must signal running workers in one set pass. Walking the set through
+// the per-document call would rescan every queue once per document, which is the
+// cost this batch form exists to remove.
+func TestPreclaimSignalsActiveWorkersInOneSetPass(t *testing.T) {
+	f := newDocumentWriteFixture(t)
+	inspector := &cancelPathInspector{}
+	f.svc.taskInspector = inspector
+
+	snapshots := make([]*types.Knowledge, 0, 2)
+	for _, id := range []string{"doc", "other-doc"} {
+		snapshot, err := f.repo.GetKnowledgeByIDOnly(f.ctx, id)
+		require.NoError(t, err)
+		snapshots = append(snapshots, snapshot)
+	}
+
+	f.svc.PreclaimKnowledgeDeletion(f.ctx, snapshots)
+
+	require.Equal(t, 1, inspector.activeSetSignals, "the set must be signalled in one pass")
+	require.Equal(t, []int{2}, inspector.activeSetSizes)
+	require.Zero(t, inspector.activeSignals,
+		"the per-document walk must not run when the backend answers for a set")
+	require.Zero(t, inspector.setSweeps,
+		"the request path must not walk the queues, only the active set")
+}
+
+// A single document keeps the singular call: it is cheaper than the set form and
+// needs no extra backend capability.
+func TestPreclaimSignalsSingleDocumentThroughTheSingularCall(t *testing.T) {
+	f := newDocumentWriteFixture(t)
+	inspector := &cancelPathInspector{}
+	f.svc.taskInspector = inspector
+
+	snapshot, err := f.repo.GetKnowledgeByIDOnly(f.ctx, "doc")
+	require.NoError(t, err)
+	f.svc.PreclaimKnowledgeDeletion(f.ctx, []*types.Knowledge{snapshot})
+
+	require.Equal(t, []string{"doc"}, inspector.activeKnowledgeIDs)
+	require.Zero(t, inspector.activeSetSignals)
+}
+
+// The client hangs up on exactly the deletes that take longest, so the claim
+// must not inherit the request's cancellation: an aborted context would fail
+// every write and leave the rows to the worker, which is the delay the preclaim
+// exists to remove.
+func TestPreclaimCompletesAfterTheRequestIsCancelled(t *testing.T) {
+	f := newDocumentWriteFixture(t)
+
+	snapshot, err := f.repo.GetKnowledgeByIDOnly(f.ctx, "doc")
+	require.NoError(t, err)
+
+	cancelled, cancel := context.WithCancel(f.ctx)
+	cancel()
+	f.svc.PreclaimKnowledgeDeletion(cancelled, []*types.Knowledge{snapshot})
+
+	current, err := f.repo.GetKnowledgeByIDOnly(f.ctx, "doc")
+	require.NoError(t, err)
+	require.Equal(t, types.ParseStatusDeleting, current.ParseStatus,
+		"a detached claim must still land once the request context is gone")
+}
+
+// A backend that only answers the singular capability must keep working: the
+// batch falls back to the per-document call, which is slower but correct.
+func TestPreclaimFallsBackWhenTheBackendCannotAnswerForASet(t *testing.T) {
+	f := newDocumentWriteFixture(t)
+	inspector := &singularOnlyInspector{}
+	f.svc.taskInspector = inspector
+
+	snapshots := make([]*types.Knowledge, 0, 2)
+	for _, id := range []string{"doc", "other-doc"} {
+		snapshot, err := f.repo.GetKnowledgeByIDOnly(f.ctx, id)
+		require.NoError(t, err)
+		snapshots = append(snapshots, snapshot)
+	}
+
+	f.svc.PreclaimKnowledgeDeletion(f.ctx, snapshots)
+
+	require.Len(t, inspector.signalled, 2,
+		"without the set capability every document is signalled individually")
+	require.ElementsMatch(t, []string{"doc", "other-doc"}, inspector.signalled)
+}
+
+// singularOnlyInspector answers the per-document active cancel and nothing else,
+// standing in for a backend that cannot inspect a whole document set at once.
+type singularOnlyInspector struct {
+	interfaces.TaskInspector
+	signalled []string
+}
+
+// CancelActiveTasksForKnowledge records the document it was asked to stop.
+func (i *singularOnlyInspector) CancelActiveTasksForKnowledge(
+	_ context.Context, knowledgeID string,
+) (int, error) {
+	i.signalled = append(i.signalled, knowledgeID)
+	return 1, nil
 }

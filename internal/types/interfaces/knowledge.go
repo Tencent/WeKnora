@@ -283,6 +283,20 @@ type KnowledgeRepository interface {
 	// A false result means the snapshot is stale and the caller must re-read.
 	MarkKnowledgeDeleting(ctx context.Context, before *types.Knowledge, errMsg string) (bool, error)
 
+	// ClaimKnowledgeForDeletion is the set form of MarkKnowledgeDeleting, for a
+	// request that claims many rows of one knowledge base at once: every row
+	// still in expectedStatus becomes 'deleting' in a single statement.
+	// Rows that changed status, moved knowledge base, or were already
+	// soft-deleted are not claimed, and the returned count says how many were.
+	ClaimKnowledgeForDeletion(
+		ctx context.Context,
+		tenantID uint64,
+		kbID string,
+		expectedStatus string,
+		ids []string,
+		errMsg string,
+	) (int64, error)
+
 	// MarkKnowledgeCancelled moves a row to parse_status = 'cancelled' only
 	// while it is still in an in-flight parse status (pending / processing /
 	// finalizing). values carries the columns written together with the status;
