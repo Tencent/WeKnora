@@ -565,12 +565,25 @@ func (h *KnowledgeBaseHandler) CreateKnowledgeBase(c *gin.Context) {
 func (h *KnowledgeBaseHandler) validateAndGetKnowledgeBase(
 	c *gin.Context,
 ) (*types.KnowledgeBase, string, uint64, types.OrgMemberRole, error) {
-	id := secutils.SanitizeForLog(c.Param("id"))
-	grant, err := resolveHandlerKBAccess(c, id, h.service, h.kbShareService, h.agentShareService)
+	grant, id, err := h.validateAndGetKBAccess(c)
 	if err != nil {
 		return nil, id, 0, "", err
 	}
 	return grant.KnowledgeBase, id, grant.EffectiveTenantID, grant.Permission, nil
+}
+
+// validateAndGetKBAccess is validateAndGetKnowledgeBase without discarding the
+// grant. Callers that need the caller's identity — not just the effective
+// tenant — read it from here; the four-value helper stays as the common case.
+func (h *KnowledgeBaseHandler) validateAndGetKBAccess(
+	c *gin.Context,
+) (*access.KBAccess, string, error) {
+	id := secutils.SanitizeForLog(c.Param("id"))
+	grant, err := resolveHandlerKBAccess(c, id, h.service, h.kbShareService, h.agentShareService)
+	if err != nil {
+		return nil, id, err
+	}
+	return grant, id, nil
 }
 
 // GetKnowledgeBase godoc
@@ -2002,11 +2015,14 @@ func (h *KnowledgeBaseHandler) ValidateImagePipelines(c *gin.Context) {
 func (h *KnowledgeBaseHandler) GetKnowledgeUsageStats(c *gin.Context) {
 	ctx := c.Request.Context()
 
-	kb, id, _, _, err := h.validateAndGetKnowledgeBase(c)
+	// Resolve the grant directly rather than through validateAndGetKnowledgeBase:
+	// the tenant boundary below needs grant.Caller, which that helper discards.
+	grant, id, err := h.validateAndGetKBAccess(c)
 	if err != nil {
 		_ = c.Error(err)
 		return
 	}
+	kb := grant.KnowledgeBase
 	if h.usageService == nil {
 		_ = c.Error(apperrors.NewInternalServerError("usage statistics are not available"))
 		return
@@ -2017,7 +2033,7 @@ func (h *KnowledgeBaseHandler) GetKnowledgeUsageStats(c *gin.Context) {
 	// citation counts for a KB it merely reads through an org share or an agent
 	// grant. The report answers "is this KB's content being used", which is the
 	// owner's question to ask.
-	if caller := middleware.KBAccessRequest(c).Caller; caller.TenantID != kb.TenantID {
+	if grant.Caller.TenantID != kb.TenantID {
 		_ = c.Error(apperrors.NewForbiddenError("usage statistics are only visible to the owning workspace"))
 		return
 	}
