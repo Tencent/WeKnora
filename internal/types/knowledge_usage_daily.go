@@ -171,6 +171,14 @@ type KnowledgeUsageStatsResponse struct {
 	// after an upgrade, when the table is new and every existing document would
 	// otherwise look dead on the first report.
 	TrackingSince string `json:"tracking_since" extensions:"x-agent,x-agent-response"`
+	// TrackingComplete reports whether the whole requested window sits inside
+	// the tracked range, i.e. from >= tracking_since. It is the flag a caller
+	// should branch on before treating zero_usage as evidence: true means the
+	// window is fully covered, false means it starts before counting began and
+	// zero counts are not proof of disuse. Derived here so every consumer does
+	// not have to re-derive the same date comparison; false when nothing has
+	// been tracked yet.
+	TrackingComplete bool `json:"tracking_complete" extensions:"x-agent,x-agent-response"`
 
 	// Top lists the most-used documents in the window, ordered by
 	// RetrieveRequests then CitedAnswers.

@@ -5697,6 +5697,18 @@ definitions:
         type: array
         x-agent: true
         x-agent-response: true
+      tracking_complete:
+        description: |-
+          TrackingComplete reports whether the whole requested window sits inside
+          the tracked range, i.e. from >= tracking_since. It is the flag a caller
+          should branch on before treating zero_usage as evidence: true means the
+          window is fully covered, false means it starts before counting began and
+          zero counts are not proof of disuse. Derived here so every consumer does
+          not have to re-derive the same date comparison; false when nothing has
+          been tracked yet.
+        type: boolean
+        x-agent: true
+        x-agent-response: true
       tracking_since:
         description: |-
           TrackingSince is the earliest day this KB has a usage row for, empty when
