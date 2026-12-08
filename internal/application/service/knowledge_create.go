@@ -11,6 +11,7 @@ import (
 	"path"
 	"strings"
 	"time"
+	"unicode"
 
 	werrors "github.com/Tencent/WeKnora/internal/errors"
 	"github.com/Tencent/WeKnora/internal/infrastructure/chunker"
@@ -518,22 +519,79 @@ func extractFileNameFromURL(rawURL string) string {
 	return base
 }
 
-// extractFileNameFromContentDisposition extracts filename from Content-Disposition header
+// extractFileNameFromContentDisposition returns a safe basename, or an empty
+// string so the downloader can fall back to the URL path.
 func extractFileNameFromContentDisposition(header string) string {
+	if len(header) > 4096 {
+		return ""
+	}
 	if _, params, err := mime.ParseMediaType(header); err == nil {
-		return params["filename"]
+		return downloadBaseName(params["filename"])
 	}
 
-	// Older servers may send unquoted filenames containing spaces.
-	for _, part := range strings.Split(header, ";") {
-		key, value, ok := strings.Cut(strings.TrimSpace(part), "=")
-		if ok && strings.EqualFold(key, "filename") {
-			if name := strings.Trim(value, `"'`); name != "" {
-				return name
+	// Some servers leave spaces or punctuation unquoted. Recover parameters
+	// individually, keeping quoted semicolons inside their original value.
+	var plain string
+	_, rest, _ := strings.Cut(header, ";")
+	for rest != "" {
+		var part string
+		part, rest = cutDispositionParam(rest)
+		key, value, ok := strings.Cut(part, "=")
+		if !ok {
+			continue
+		}
+		switch strings.ToLower(strings.TrimSpace(key)) {
+		case "filename*":
+			if _, params, err := mime.ParseMediaType("attachment; " + part); err == nil {
+				if name := downloadBaseName(params["filename"]); name != "" {
+					return name
+				}
+			}
+		case "filename":
+			if plain == "" {
+				plain = downloadBaseName(strings.Trim(strings.TrimSpace(value), `"`))
 			}
 		}
 	}
-	return ""
+	return plain
+}
+
+func cutDispositionParam(s string) (string, string) {
+	quoted := false
+	for i := 0; i < len(s); i++ {
+		switch s[i] {
+		case '\\':
+			if quoted {
+				i++
+			}
+		case '"':
+			quoted = !quoted
+		case ';':
+			if !quoted {
+				return s[:i], s[i+1:]
+			}
+		}
+	}
+	return s, ""
+}
+
+func downloadBaseName(value string) string {
+	if strings.IndexFunc(value, unicode.IsControl) >= 0 {
+		return ""
+	}
+	value, ok := secutils.ValidateInput(value)
+	if !ok {
+		return ""
+	}
+	// Preserve support for servers that use single quotes as delimiters.
+	if len(value) >= 2 && value[0] == '\'' && value[len(value)-1] == '\'' {
+		value = value[1 : len(value)-1]
+	}
+	name := strings.TrimSpace(path.Base(strings.ReplaceAll(value, `\`, "/")))
+	if name == "." || name == "/" || strings.Contains(name, "..") {
+		return ""
+	}
+	return name
 }
 
 // createKnowledgeFromFileURL is the internal implementation for file URL knowledge creation.
@@ -580,8 +638,10 @@ func (s *knowledgeService) createKnowledgeFromFileURLWithReplacement(
 		return nil, ErrInvalidURL
 	}
 
-	// Resolve fileName: user-provided > extracted from URL path
-	if fileName == "" {
+	// Keep URL-derived names for display and type inference only. The worker
+	// needs to distinguish a caller override from a path fallback.
+	explicitName := fileName != ""
+	if !explicitName {
 		fileName = extractFileNameFromURL(fileURL)
 	}
 	if fileName != "" {
@@ -605,10 +665,6 @@ func (s *knowledgeService) createKnowledgeFromFileURLWithReplacement(
 	displayName := fileName
 	if displayName == "" {
 		displayName = title
-	}
-	if displayName == "" {
-		// Fallback: use last segment of URL
-		displayName = extractFileNameFromURL(fileURL)
 	}
 	if displayName == "" {
 		displayName = fileURL
@@ -702,12 +758,15 @@ func (s *knowledgeService) createKnowledgeFromFileURLWithReplacement(
 		KnowledgeID:              knowledge.ID,
 		KnowledgeBaseID:          kbID,
 		FileURL:                  fileURL,
-		FileName:                 fileName,
 		FileType:                 fileType,
 		EnableMultimodel:         enableMultimodelValue,
 		EnableQuestionGeneration: enableQuestionGeneration,
 		QuestionCount:            questionCount,
 		Language:                 lang,
+	}
+
+	if explicitName {
+		taskPayload.FileName = fileName
 	}
 
 	langfuse.InjectTracing(ctx, &taskPayload)

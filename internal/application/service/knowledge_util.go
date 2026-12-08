@@ -10,8 +10,10 @@ import (
 	"mime/multipart"
 	"net/http"
 	"os"
+	"path"
 	"strings"
 	"time"
+	"unicode/utf8"
 
 	filesvc "github.com/Tencent/WeKnora/internal/application/service/file"
 	werrors "github.com/Tencent/WeKnora/internal/errors"
@@ -477,6 +479,27 @@ func IsVideoType(fileType string) bool {
 	}
 }
 
+// storageDownloadName uses the validated import type for the storage suffix.
+func storageDownloadName(name, fileType string) string {
+	ext := path.Ext(name)
+	stem := strings.TrimSuffix(name, ext)
+	if stem == "" {
+		stem = "document"
+	}
+	if normalizeFileExtension(ext) != fileType {
+		ext = "." + fileType
+	}
+	// Local SaveBytes adds an underscore and a 19-digit UnixNano timestamp.
+	const maxNameBytes = 255 - 20
+	if limit := maxNameBytes - len(ext); len(stem) > limit {
+		for !utf8.RuneStart(stem[limit]) {
+			limit--
+		}
+		stem = stem[:limit]
+	}
+	return stem + ext
+}
+
 // downloadFileFromURL downloads a remote file to a temp file and returns its binary content.
 // payloadFileName and payloadFileType are in/out pointers: if they point to an empty string,
 // the function resolves the value from Content-Disposition / URL path and writes it back.
@@ -507,16 +530,21 @@ func downloadFileFromURL(ctx context.Context, fileURL string, payloadFileName, p
 		return nil, fmt.Errorf("file size %d bytes exceeds URL import limit of %d bytes (MAX_FILE_URL_SIZE_MB)", contentLength, maxFileURLSize)
 	}
 
-	// Resolve fileName: payload > Content-Disposition > URL path
 	if *payloadFileName == "" {
-		if cd := resp.Header.Get("Content-Disposition"); cd != "" {
-			*payloadFileName = extractFileNameFromContentDisposition(cd)
+		name := extractFileNameFromContentDisposition(resp.Header.Get("Content-Disposition"))
+		if name == "" {
+			name = downloadBaseName(extractFileNameFromURL(fileURL))
 		}
-	}
-	if *payloadFileName == "" {
-		*payloadFileName = extractFileNameFromURL(fileURL)
-	}
-	if *payloadFileType == "" && *payloadFileName != "" {
+		fileType := normalizeFileExtension(*payloadFileType)
+		if fileType == "" {
+			fileType = normalizeFileExtension(getFileType(name))
+		}
+		if err := validateImportFileType(fileType); err != nil {
+			return nil, err
+		}
+		*payloadFileType = fileType
+		*payloadFileName = storageDownloadName(name, fileType)
+	} else if *payloadFileType == "" {
 		*payloadFileType = getFileType(*payloadFileName)
 	}
 
