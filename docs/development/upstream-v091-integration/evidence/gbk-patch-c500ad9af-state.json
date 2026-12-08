@@ -1489,7 +1489,7 @@
     "raw_text_output": false
   },
   "runtime_limits": [
-    "Production real Codex CLI execution timed out at startup stdin read (exit_code 124, 0 tool/model calls, preserved without replay); direct zero-model MCP proof substituted for list_knowledge_bases and read_document",
+    "Production real Codex CLI execution timed out at startup stdin read (exit_code 124, 0 tool/model calls, preserved without replay); independent direct zero-model MCP list/read proof does not complete or replace real Codex acceptance",
     "Unfiltered production wiki_search without knowledge_base_ids hit the pre-existing 15s PersonalWiki deadline across 19 wiki KBs (103 source proofs); scoped single-KB Wiki index/search/read passed (019b117a7..c500ad9af changed zero Wiki/MCP files)",
     "Transient retry contract verified by exact-head native PostgreSQL/SQLite/race CI, without live dependency fault injection",
     "XLSX (28/28 text values, 27/28 row bindings) and DOCX/PDF real-original fidelity remain PARTIAL",
