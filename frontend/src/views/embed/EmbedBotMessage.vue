@@ -242,7 +242,8 @@ onMounted(() => {
 .embed-citation-float {
   position: absolute;
   z-index: 10000;
-  max-width: 320px;
+  box-sizing: border-box;
+  max-width: min(320px, 100vw);
   padding: 10px 12px;
   border-radius: var(--app-radius-md);
   background: var(--td-bg-color-container);

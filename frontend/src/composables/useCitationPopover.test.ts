@@ -124,7 +124,7 @@ for (const mode of ['chat', 'embed'] as const) {
     f.fire('mouseover', kb()); f.tick(80)
     assert.equal(f.requests.length, 1)
     assert.equal(f.state.float.value.top, 60)
-    assert.equal(f.state.float.value.left, 680)
+    assert.equal(f.state.float.value.left, 690)
     f.requests[0]!.pending.resolve('  body  '); await flush()
     assert.equal(f.state.float.value.content, 'body')
     f.fire('mouseout', kb()); f.state.cancelClose(); f.tick(120)
@@ -142,6 +142,14 @@ for (const mode of ['chat', 'embed'] as const) {
     assert.equal(f.state.float.value.top, 56)
     assert.equal(f.state.float.value.title, 'Web title')
     assert.equal(f.state.float.value.url, 'https://example.com/source')
+  })
+
+  test(`${mode}: citation previews stay inside a narrow scrolled viewport`, t => {
+    const f = fixture(mode); t.after(f.close)
+    f.win.innerWidth = 280
+    f.win.scrollX = 40
+    f.fire('mouseover', web()); f.tick(40)
+    assert.equal(f.state.float.value.left, 40)
   })
 
   test(`${mode}: late responses cannot overwrite newer citations or cached results`, async t => {
