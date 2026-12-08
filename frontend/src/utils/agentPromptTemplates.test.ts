@@ -56,3 +56,29 @@ test('template refs cannot resolve from another mode or field', () => {
   assert.equal(hydrateAgentPromptRefs({ agent_mode: 'quick-answer', system_prompt_id: 'wiki' }, templates).system_prompt, '')
   assert.equal(hydrateAgentPromptRefs({ agent_mode: 'smart-reasoning', system_prompt_id: 'context' }, templates).system_prompt, '')
 })
+
+test('clearing displayed template text drops the resolved reference', () => {
+  const form = hydrateAgentPromptRefs({
+    agent_mode: 'smart-reasoning', system_prompt_id: 'wiki', context_template_id: 'context',
+  }, templates)
+  assert.equal(form.system_prompt, 'Wiki workflow')
+  assert.equal(form.context_template, '{{contexts}}')
+
+  form.system_prompt = ''
+  form.context_template = ''
+  const saved = serializeAgentPrompts(form, templates)
+  assert.equal(saved.system_prompt_id, undefined)
+  assert.equal(saved.context_template_id, undefined)
+  const reloaded = hydrateAgentPromptRefs(saved, templates)
+  assert.equal(reloaded.system_prompt, '')
+  assert.equal(reloaded.context_template, '')
+})
+
+test('an empty unresolved template body retains its reference', () => {
+  const form = hydrateAgentPromptRefs({
+    agent_mode: 'smart-reasoning', system_prompt_id: 'unknown', context_template_id: 'unknown',
+  }, templates)
+  const saved = serializeAgentPrompts(form, templates)
+  assert.equal(saved.system_prompt_id, 'unknown')
+  assert.equal(saved.context_template_id, 'unknown')
+})
