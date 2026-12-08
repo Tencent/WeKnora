@@ -7,6 +7,8 @@ import test from 'node:test'
 import { compileScript, parse } from '@vue/compiler-sfc'
 import ts from 'typescript'
 import * as Vue from 'vue'
+import { createI18n } from 'vue-i18n'
+import english from '../../../i18n/locales/en-US/knowledge'
 import Papa from 'papaparse'
 import * as XLSX from 'xlsx'
 
@@ -21,6 +23,11 @@ const compiled = ts.transpileModule(script, {
 }).outputText
 
 function fixture() {
+  const i18n = createI18n({
+    legacy: false,
+    locale: 'en-US',
+    messages: { 'en-US': english },
+  })
   const requests: any[] = []
   const api = new Proxy({}, {
     get: (_, key) => async (...args: any[]) => {
@@ -34,7 +41,7 @@ function fixture() {
     require(id: string) {
       if (id === 'vue') return { ...Vue, onMounted() {}, onUnmounted() {} }
       if (id === 'papaparse' || id === 'xlsx') return require(id)
-      if (id === 'vue-i18n') return { useI18n: () => ({ t: (key: string) => key }) }
+      if (id === 'vue-i18n') return { useI18n: () => ({ t: i18n.global.t }) }
       if (id === 'vue-router') return { useRouter: () => ({}) }
       if (id === 'tdesign-vue-next') return { MessagePlugin: { warning() {}, error() {}, success() {} } }
       if (id === '@/api/knowledge-base') return api
@@ -100,3 +107,28 @@ for (const format of ['json', 'csv', 'xlsx']) {
     })
   }
 }
+
+test('shows an English summary and an error badge when all FAQ entries fail', () => {
+  const f = fixture()
+
+  try {
+    f.vm.importResult = {
+      total_entries: 50,
+      success_count: 0,
+      failed_count: 50,
+      partial_failed_count: 0,
+      skipped_count: 0,
+      merged_count: 0,
+      added_count: 0,
+      message: '导入完成 / 上传 50 条 / 成功 0 条 / 失败 50 条',
+      display_status: 'open',
+    }
+    assert.equal(
+      f.vm.importResultSummary,
+      'Import Complete · Total Data 50 · Successful 0 · Failed 50',
+    )
+    assert.equal(f.vm.importResultBadge.icon, 'close-circle-filled')
+  } finally {
+    f.close()
+  }
+})
