@@ -90,15 +90,13 @@ func (r *PersonalRecoveryRepository) Prepare(
 			}
 			var previous []types.FeishuPersonalImport
 			if err := tx.Where(
-				"app_id = ? AND kb_id = ? AND resource_type = ? AND document_token = ?",
+				"app_id = ? AND kb_id = ? AND resource_type = ? AND document_token = ? AND status <> ?",
 				m.AppID,
 				m.KBID,
 				m.ResourceType,
 				m.DocumentToken,
+				"obsolete",
 			).
-				Limit(
-					2,
-				).
 				Find(
 					&previous,
 				).
@@ -113,6 +111,14 @@ func (r *PersonalRecoveryRepository) Prepare(
 					continue
 				}
 				if prior.UserID != m.UserID {
+					if types.FeishuAuthMode(prior.AuthMode) == types.FeishuUserOAuth &&
+						types.FeishuAuthMode(m.AuthMode) == types.FeishuUserOAuth &&
+						prior.Status == "needs_attention" && prior.KnowledgeID == "" {
+						if err := r.retireUnpublishedFailed(tx, &prior, m, a, "cross_user_takeover"); err != nil {
+							return err
+						}
+						continue
+					}
 					return ErrPersonalAlreadyImported
 				}
 				if prior.Status == "source_managed" {
@@ -130,6 +136,14 @@ func (r *PersonalRecoveryRepository) Prepare(
 					return err
 				}
 				if err == nil && current.Revision != a.Revision {
+					if types.FeishuAuthMode(prior.AuthMode) == types.FeishuUserOAuth &&
+						types.FeishuAuthMode(m.AuthMode) == types.FeishuUserOAuth &&
+						prior.Status == "needs_attention" && prior.KnowledgeID == "" {
+						if err := r.retireUnpublishedFailed(tx, &prior, m, a, "same_user_revision_changed"); err != nil {
+							return err
+						}
+						continue
+					}
 					return ErrPersonalUpdateDisabled
 				}
 				if err == nil && prior.KnowledgeID != "" &&
@@ -246,8 +260,13 @@ func (r *PersonalRecoveryRepository) Prepare(
 				return ErrPersonalIdentity
 			}
 			// Only a fresh explicit import (after live resource authorization)
-			// resumes attention. Periodic reconciliation never grants permission.
-			if accepted.Status == "needs_attention" {
+			// resumes attention or reactivates an unpublished obsolete attempt.
+			// Periodic reconciliation never grants permission.
+			canReactivateObsolete := accepted.Status == "obsolete" && r.FirstCreateOnly &&
+				m.KnowledgeID == "" && resource.ActiveVersionID == "" &&
+				m.Status == "obsolete" && types.FeishuAuthMode(m.AuthMode) == types.FeishuUserOAuth &&
+				accepted.OwnerNonce == "" && accepted.LeaseUntil == nil && accepted.ExpectedActiveVersion == ""
+			if accepted.Status == "needs_attention" || canReactivateObsolete {
 				if r.FirstCreateOnly && m.KnowledgeID != "" {
 					var k types.Knowledge
 					if err := tx.Clauses(

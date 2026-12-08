@@ -91,6 +91,11 @@ func (s *FeishuPersonalService) batchItemProgress(ctx context.Context, item *typ
 	if a.LastErrorCategory != "" {
 		item.ErrorCategory = a.LastErrorCategory
 	}
+	if a.Status == "obsolete" || m.Status == "obsolete" {
+		if m.KnowledgeID == "" {
+			item.Status, item.Stage, item.CanRetry = "failed", "needs_attention", false
+		}
+	}
 	if a.Status == "needs_attention" || m.Status == "needs_attention" {
 		item.Status, item.Stage = "failed", "needs_attention"
 		item.CanRetry = s.recovery.canResumePersonalExact(&a) ||
@@ -188,6 +193,9 @@ func (s *FeishuPersonalService) batchItemProgress(ctx context.Context, item *typ
 		} else {
 			item.Status, item.Stage = "blocked", "needs_attention"
 		}
+	}
+	if (a.Status == "obsolete" || m.Status == "obsolete") && m.KnowledgeID == "" {
+		item.Status, item.Stage, item.CanRetry = "failed", "needs_attention", false
 	}
 	if a.Status == "needs_attention" || m.Status == "needs_attention" {
 		item.Status, item.Stage = "failed", "needs_attention"

@@ -30,10 +30,26 @@ type FeishuBatchView struct {
 // ErrFeishuBatchNotRetryable means no original admission can be safely retried.
 var ErrFeishuBatchNotRetryable = errors.New("feishu_batch_not_retryable")
 
+var nonRetryableFeishuBatchCategories = []string{
+	"source_identity_conflict",
+	"already_imported_by_another_user",
+	"update_not_open",
+	"review_required",
+}
+
+func isNonRetryableFeishuBatchCategory(category string) bool {
+	for _, blocked := range nonRetryableFeishuBatchCategories {
+		if category == blocked {
+			return true
+		}
+	}
+	return false
+}
+
 // Admission retry never resets an existing execution or a source identity.
 func canRetryFeishuBatchItem(item types.FeishuBatchItem) bool {
 	return (item.Status == "failed" || item.Status == "blocked") && item.RetryCount < 3 &&
-		item.ErrorCategory != "source_identity_conflict" &&
+		!isNonRetryableFeishuBatchCategory(item.ErrorCategory) &&
 		(item.ImportID == "" || item.ErrorCategory == "sharing_approval_required" ||
 			item.ErrorCategory == "publication_confirmation_expired")
 }
@@ -362,6 +378,8 @@ func (s *FeishuPersonalService) Batch(ctx context.Context, id string) (*FeishuBa
 					case "needs_attention", "attention":
 						item.Status = "failed"
 						item.ErrorCategory = "review_required"
+					case "obsolete":
+						item.Status = "failed"
 					}
 				}
 			}
@@ -375,7 +393,7 @@ func (s *FeishuPersonalService) Batch(ctx context.Context, id string) (*FeishuBa
 			return nil, err
 		}
 		item.CanRetry = item.CanRetry || canRetryFeishuBatchItem(*item)
-		if current != nil && (current.Status == "source_managed" || current.DataSourceID != "") {
+		if current != nil && (current.Status == "source_managed" || current.Status == "obsolete" || current.DataSourceID != "") {
 			item.CanRetry = false // Source retries use their own current publication/SyncLog protocol.
 		}
 		view.Counts[item.Status]++
@@ -433,7 +451,7 @@ func (s *FeishuPersonalService) RetryBatch(ctx context.Context, id string) error
 	// attempts, fences, or a partially published document requiring review.
 	retry := s.db.WithContext(ctx).
 		Model(&types.FeishuBatchItem{}).
-		Where("error_category <> ?", "source_identity_conflict").
+		Where("error_category NOT IN ?", nonRetryableFeishuBatchCategories).
 		Where("batch_id = ? AND status IN ? AND retry_count < 3 AND (import_id = ? OR error_category IN ?)",
 			id,
 			[]string{
@@ -590,10 +608,11 @@ func (s *FeishuPersonalService) ReconcileBatches(ctx context.Context) error {
 			status, category = "blocked", feishuV2Error(err)
 			logger.Warnf(
 				ctx,
-				"Feishu batch admission refused: batch_id=%s item_id=%s error_category=%s",
+				"Feishu batch admission refused: batch_id=%s item_id=%s error_category=%s reason=%s",
 				b.ID,
 				item.ID,
 				category,
+				feishuBatchRefusalReason(err),
 			)
 			if category == "temporary_failure" {
 				status = "failed"

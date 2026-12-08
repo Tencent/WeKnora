@@ -49,6 +49,12 @@ func feishuV2Error(err error) string {
 	switch {
 	case errors.Is(err, repository.ErrPersonalAuthModeConflict):
 		return "source_identity_conflict"
+	case errors.Is(err, repository.ErrPersonalAlreadyImported):
+		return "already_imported_by_another_user"
+	case errors.Is(err, repository.ErrPersonalUpdateDisabled):
+		return "update_not_open"
+	case errors.Is(err, repository.ErrPersonalReviewRequired):
+		return "review_required"
 	case errors.Is(err, core.ErrAppScope):
 		return "app_scope_missing"
 	case errors.Is(err, core.ErrUserScope):
@@ -74,6 +80,29 @@ func feishuV2Error(err error) string {
 		return "unsupported_resource"
 	default:
 		return "operation_failed"
+	}
+}
+
+func feishuBatchRefusalReason(err error) string {
+	switch {
+	case errors.Is(err, repository.ErrPersonalAuthModeConflict):
+		return "source_identity_conflict"
+	case errors.Is(err, repository.ErrPersonalAlreadyImported):
+		return "already_imported_by_another_user"
+	case errors.Is(err, repository.ErrPersonalUpdateDisabled):
+		return "update_not_open"
+	case errors.Is(err, repository.ErrPersonalReviewRequired):
+		return "review_required"
+	case errors.Is(err, repository.ErrPersonalSourceManaged):
+		return "source_managed"
+	case errors.Is(err, repository.ErrPersonalBusy):
+		return "attempt_busy"
+	case errors.Is(err, repository.ErrPersonalFence):
+		return "attempt_fence_lost"
+	case errors.Is(err, repository.ErrPersonalIdentity):
+		return "identity_changed"
+	default:
+		return feishuV2Error(err)
 	}
 }
 
