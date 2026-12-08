@@ -115,6 +115,26 @@ class XMindParserUntitledNotesTests(unittest.TestCase):
 
 
 class XMindParserModernTests(unittest.TestCase):
+    def test_formatted_notes_preserve_paragraphs_and_link_text(self):
+        formatted = {"content": {"paragraphs": [
+            {"spans": [{"text": "See "}, {"href": "https://example.com/", "spans": [
+                {"text": "the "}, {"text": "plan"},
+            ]}, {"text": "."}]},
+            {"spans": []},
+            {"spans": [{"image": "xap:resources/chart.png"}, {"text": "Next step"}]},
+        ]}}
+        for plain, expected in ((None, "See the plan.\n  >\n  > Next step"), ("Summary", "Summary")):
+            with self.subTest(plain=plain):
+                notes = {"html": formatted}
+                if plain is not None:
+                    notes["plain"] = {"content": plain}
+                content = _modern_xmind_bytes([{"id": "s", "title": "Map", "rootTopic": {
+                    "id": "r", "title": "Root", "notes": notes,
+                }}])
+                document = XMindParser().parse(content)
+                self.assertEqual(document.content, f"# Map\n\n- Root\n  > {expected}")
+                self.assertEqual(document.metadata["note_count"], 1)
+
     def test_preserves_all_json_topic_groups_matching_classic_archive(self):
         # The official XMind topic schema defines attached, detached, summary,
         # and callout arrays of recursive topics. Every fixture topic has the

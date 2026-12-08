@@ -31,16 +31,39 @@ def _clean_text(value: object) -> str:
     return value.strip() if isinstance(value, str) else ""
 
 
+def _note_span_text(spans: object) -> str:
+    if not isinstance(spans, list):
+        return ""
+    parts = []
+    for span in spans:
+        if not isinstance(span, dict):
+            continue
+        if isinstance(span.get("text"), str):
+            parts.append(span["text"])
+        elif "spans" in span:  # Hyperlinks contain the spans of their visible label.
+            parts.append(_note_span_text(span["spans"]))
+    return "".join(parts)
+
+
+def _json_note_text(notes: object) -> str:
+    if not isinstance(notes, dict):
+        return ""
+    plain = notes.get("plain")
+    if isinstance(plain, dict) and (text := _clean_text(plain.get("content"))):
+        return text
+    html = notes.get("html")
+    content = html.get("content") if isinstance(html, dict) else None
+    paragraphs = content.get("paragraphs") if isinstance(content, dict) else None
+    if not isinstance(paragraphs, list):
+        return ""
+    return "\n".join(
+        _note_span_text(p.get("spans")) for p in paragraphs if isinstance(p, dict)
+    ).strip()
+
+
 def _topic_from_json(value: object) -> _Topic | None:
     if not isinstance(value, dict):
         return None
-
-    note = ""
-    notes = value.get("notes")
-    if isinstance(notes, dict):
-        plain = notes.get("plain")
-        if isinstance(plain, dict):
-            note = _clean_text(plain.get("content"))
 
     topics: list[_Topic] = []
     children = value.get("children")
@@ -58,7 +81,7 @@ def _topic_from_json(value: object) -> _Topic | None:
 
     return _Topic(
         title=_clean_text(value.get("title")),
-        note=note,
+        note=_json_note_text(value.get("notes")),
         children=topics,
     )
 
