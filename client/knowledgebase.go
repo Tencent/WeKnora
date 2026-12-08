@@ -233,6 +233,8 @@ const (
 // keyword_threshold) filter pre-fusion at retrieval time, before RRF runs.
 type SearchResult struct {
 	SourceLocators []SourceLocator `json:"source_locators,omitempty"`
+	// MatchedImages identifies the image hits within the expanded text context.
+	MatchedImages []MatchedImage `json:"matched_images,omitempty"`
 
 	ID                string            `json:"id"`
 	Content           string            `json:"content"`
@@ -263,6 +265,13 @@ type SearchResult struct {
 	// drops them during unmarshal.
 	ParentChunkID string   `json:"parent_chunk_id,omitempty"`
 	SubChunkID    []string `json:"sub_chunk_id,omitempty"`
+}
+
+// MatchedImage identifies an image vector hit in a search result.
+type MatchedImage struct {
+	ChunkID         string `json:"chunk_id"`
+	KnowledgeBaseID string `json:"knowledge_base_id"`
+	URL             string `json:"url"`
 }
 
 // HybridSearchResponse hybrid search response
