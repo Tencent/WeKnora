@@ -472,6 +472,12 @@ export default {
           purgeArchivedConfirm: '将从当前队列一次性移除全部 {count} 条失败记录，仅清理队列里的失败任务，不影响运行中或排队中的任务，也不会回滚已失败文档的业务状态。确认清除？',
           purgeArchivedSuccess: '已清除 {count} 条失败任务',
           purgeArchivedError: '清除失败任务失败',
+          batchRerun: '重跑选中（{count}）',
+          batchRerunAll: '重跑全部（{count}）',
+          batchRerunRunning: '重跑中 {current}/{total}',
+          batchRerunSuccess: '已重跑 {ok} 条',
+          batchRerunPartial: '已重跑 {ok} 条，失败 {fail} 条',
+          batchRerunError: '批量重跑失败',
           stateFilter: '按任务状态筛选',
           actionError: {
             cancel: '终止任务失败',
@@ -541,6 +547,7 @@ export default {
           retry: '重试',
           archived: '最终失败',
           completed: '已完成',
+          processed: '今日完成',
           latency: '最早等待',
           status: '状态'
         },
@@ -549,7 +556,11 @@ export default {
           active: '运行中',
           pending: '排队中',
           retry: '重试中',
-          archived: '最终失败'
+          archived: '最终失败',
+          scheduled: '定时等待',
+          processed: '今日已处理',
+          failed: '今日失败',
+          size: '待处理任务'
         },
         pools: {
           core: '核心解析',
