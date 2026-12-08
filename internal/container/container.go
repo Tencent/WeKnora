@@ -1008,6 +1008,39 @@ func initRedisClient() (*redis.Client, error) {
 	return client, nil
 }
 
+// postgresGormDSN builds the key-value DSN for GORM from the DB_* variables.
+// Values are quoted so that spaces and quotes in them survive parsing.
+func postgresGormDSN() string {
+	escape := strings.NewReplacer(`\`, `\\`, `'`, `\'`)
+	quote := func(key string) string {
+		return "'" + escape.Replace(os.Getenv(key)) + "'"
+	}
+	return fmt.Sprintf(
+		"host=%s port=%s user=%s password=%s dbname=%s sslmode=%s TimeZone=UTC",
+		quote("DB_HOST"),
+		quote("DB_PORT"),
+		quote("DB_USER"),
+		quote("DB_PASSWORD"),
+		quote("DB_NAME"),
+		"disable",
+	)
+}
+
+// postgresMigrateDSN builds the URL DSN for golang-migrate from the DB_* variables.
+func postgresMigrateDSN(skipEmbedding string) string {
+	// url.UserPassword applies userinfo escaping; url.QueryEscape would turn
+	// a space into "+", which is read back literally in this position.
+	userInfo := url.UserPassword(os.Getenv("DB_USER"), os.Getenv("DB_PASSWORD"))
+	return fmt.Sprintf(
+		"postgres://%s@%s:%s/%s?sslmode=disable&options=-c%%20app.skip_embedding=%s",
+		userInfo.String(),
+		os.Getenv("DB_HOST"),
+		os.Getenv("DB_PORT"),
+		os.Getenv("DB_NAME"),
+		skipEmbedding,
+	)
+}
+
 // initDatabase initializes database connection
 // Creates and configures database connection based on environment configuration
 // Supports multiple database backends (PostgreSQL)
@@ -1024,21 +1057,8 @@ func initDatabase(cfg *config.Config) (*gorm.DB, error) {
 	switch os.Getenv("DB_DRIVER") {
 	case "postgres":
 		// DSN for GORM (key-value format)
-		gormDSN := fmt.Sprintf(
-			"host=%s port=%s user=%s password=%s dbname=%s sslmode=%s TimeZone=UTC",
-			os.Getenv("DB_HOST"),
-			os.Getenv("DB_PORT"),
-			os.Getenv("DB_USER"),
-			os.Getenv("DB_PASSWORD"),
-			os.Getenv("DB_NAME"),
-			"disable",
-		)
+		gormDSN := postgresGormDSN()
 		dialector = postgres.Open(gormDSN)
-
-		// DSN for golang-migrate (URL format)
-		// URL-encode password to handle special characters like !@#
-		dbPassword := os.Getenv("DB_PASSWORD")
-		encodedPassword := url.QueryEscape(dbPassword)
 
 		// Check if postgres is in RETRIEVE_DRIVER to determine skip_embedding
 		retrieveDriver := strings.Split(os.Getenv("RETRIEVE_DRIVER"), ",")
@@ -1048,15 +1068,8 @@ func initDatabase(cfg *config.Config) (*gorm.DB, error) {
 		}
 		logger.Infof(context.Background(), "Skip embedding: %s", skipEmbedding)
 
-		migrateDSN = fmt.Sprintf(
-			"postgres://%s:%s@%s:%s/%s?sslmode=disable&options=-c%%20app.skip_embedding=%s",
-			os.Getenv("DB_USER"),
-			encodedPassword, // Use encoded password
-			os.Getenv("DB_HOST"),
-			os.Getenv("DB_PORT"),
-			os.Getenv("DB_NAME"),
-			skipEmbedding,
-		)
+		// DSN for golang-migrate (URL format)
+		migrateDSN = postgresMigrateDSN(skipEmbedding)
 
 		// Debug log (don't log password)
 		logger.Infof(context.Background(), "DB Config: user=%s host=%s port=%s dbname=%s",
