@@ -491,6 +491,18 @@ class EPUBParserTest(unittest.TestCase):
         # An SVG in the spine is not a document and stays out, as before.
         self.assertNotIn("COVER ART", document.content)
 
+    def test_spine_lookup_does_not_scan_the_manifest_for_each_chapter(self):
+        names = [f"chapter{i}" for i in range(32)]
+        data = _ordered_epub_bytes(manifest=names, spine=names[::-1])
+        book = epub.read_epub(BytesIO(data))
+        with patch.object(book, "get_items", wraps=book.get_items) as scans:
+            ordered = EPUBParser._documents_in_reading_order(book)
+
+        self.assertEqual(
+            [item.get_id() for item in ordered], [ref for ref, _ in book.spine]
+        )
+        self.assertLess(scans.call_count, len(names))
+
     def test_documents_outside_the_spine_follow_it(self):
         document = EPUBParser(
             file_name="ordered.epub", file_type="epub"
