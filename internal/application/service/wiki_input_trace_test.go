@@ -27,6 +27,99 @@ func TestWikiInputTracePostgresTransitiveClosure(t *testing.T) {
 	testWikiInputTraceClosure(t, f)
 }
 
+func TestWikiInputTracePendingSourcesDoNotPoisonOtherBatches(t *testing.T) {
+	testWikiInputTracePendingSources(t, prepareWikiSelectionFixture(t))
+}
+
+func TestWikiInputTracePostgresPendingSources(t *testing.T) {
+	if os.Getenv("WIKI_HISTORY_POSTGRES_DSN") == "" {
+		t.Skip("requires isolated PostgreSQL")
+	}
+	t.Setenv("KNOWHUB_WIKI_DOCUMENT_SELECTION_KBS", "public-two")
+	f := wikiPendingRegenerationFixture(t)
+	f.PreparePublished(t)
+	testWikiInputTracePendingSources(t, f)
+}
+
+func testWikiInputTracePendingSources(t *testing.T, f *fixture.Fixture) {
+	t.Helper()
+	db := types.EnableLegacyReadGuards(f.DB)
+	addWikiSelectionDocument(t, db, "completed-other", "web", "completed", "enabled")
+	addWikiSelectionDocument(t, db, "pending-other", "web", "finalizing", "enabled")
+	repo := repository.NewWikiPageRepository(db)
+	legacy, _, err := repository.BeginWikiDocumentRefreshGeneration(context.Background(), repo, "public-two")
+	require.NoError(t, err)
+	create := func(ctx context.Context, slug string, source ...string) *types.WikiPage {
+		page := &types.WikiPage{
+			ID: slug, TenantID: 1, KnowledgeBaseID: "public-two", Slug: slug,
+			Title: slug, Content: "verified content " + slug, PageType: "concept", Status: "published",
+			Version: 1, SourceRefs: types.StringArray(source),
+		}
+		require.NoError(t, repo.Create(ctx, page))
+		return page
+	}
+	broad := create(legacy, "concept/old-wide", "public-two-doc")
+	shared := create(legacy, "concept/shared", "public-two-doc", "pending-other")
+	completed, _ := repository.StartWikiInputTrace(legacy, "completed-other")
+	other := create(completed, "concept/completed", "completed-other")
+	pending, _ := repository.StartWikiInputTrace(legacy, "pending-other")
+	waiting := create(pending, "concept/pending", "pending-other")
+	var before int64
+	require.NoError(t, db.Model(&types.TaskPendingOp{}).Count(&before).Error)
+	work, selection, err := repository.BeginWikiDocumentRefreshGeneration(
+		context.Background(), repo, "public-two", "public-two-doc")
+	require.NoError(t, err)
+	require.True(t, selection.Eligible["pending-other"], "source authority is retained")
+	sharedPage, err := repo.GetBySlug(work, "public-two", shared.Slug)
+	require.NoError(t, err, "shared content keeps its complete proof and all contributors")
+	require.Equal(t, shared.Content, sharedPage.Content)
+	_, err = types.CheckWikiVerifiedRead(db.WithContext(work), "pending-other", "public-two", nil)
+	require.NoError(t, err, "co-source collection retains the original source authority")
+	_, err = repo.GetBySlug(work, "public-two", broad.Slug)
+	require.ErrorIs(t, err, repository.ErrWikiPageNotFound)
+	_, err = repo.GetBySlug(work, "public-two", waiting.Slug)
+	require.ErrorIs(t, err, repository.ErrWikiPageNotFound)
+	lite, err := repo.ListBySlugs(work, "public-two", []string{broad.Slug, waiting.Slug, other.Slug})
+	require.NoError(t, err)
+	require.NotContains(t, lite, broad.Slug)
+	require.NotContains(t, lite, waiting.Slug)
+	require.Contains(t, lite, other.Slug)
+	stored, err := repo.GetByID(context.Background(), broad.ID)
+	require.NoError(t, err)
+	require.Equal(t, broad.Content, stored.Content, "old browser content must survive input isolation")
+	var after int64
+	require.NoError(t, db.Model(&types.TaskPendingOp{}).Count(&after).Error)
+	require.Equal(t, before, after, "input isolation must not enqueue unrelated regeneration")
+	current, _ := repository.StartWikiInputTrace(work, "public-two-doc")
+	first := create(current, "concept/new-current", "public-two-doc")
+	var seal repository.WikiMCPProvenance
+	require.NoError(t, db.Where("page_id=?", first.ID).Take(&seal).Error)
+	var sources map[string]string
+	require.NoError(t, json.Unmarshal([]byte(seal.SourceVersions), &sources))
+	require.Len(t, sources, 1)
+	transitive, _ := repository.StartWikiInputTrace(work, "public-two-doc")
+	_, err = repo.GetBySlug(transitive, "public-two", other.Slug)
+	require.NoError(t, err)
+	combined := create(transitive, "concept/current-with-completed", "public-two-doc")
+	seal = repository.WikiMCPProvenance{}
+	require.NoError(t, db.Where("page_id=?", combined.ID).Take(&seal).Error)
+	require.NoError(t, json.Unmarshal([]byte(seal.SourceVersions), &sources))
+	require.Len(t, sources, 2, "actual completed transitive input must remain a dependency")
+	activePending, _, err := repository.BeginWikiDocumentRefreshGeneration(
+		context.Background(), repo, "public-two", "pending-other")
+	require.NoError(t, err)
+	_, err = repo.GetBySlug(activePending, "public-two", waiting.Slug)
+	require.NoError(t, err, "the batch may read its own verified finalizing source")
+	require.NoError(t, db.Model(&types.Knowledge{}).Where("id='pending-other'").Update("title", "changed").Error)
+	_, err = repo.GetBySlug(work, "public-two", first.Slug)
+	require.Error(t, err, "the complete in-flight authority fence still detects unrelated source changes")
+	store := repository.PersonalWikiStore{DB: db}
+	pages, _, err := store.VerifiedPages(context.Background(), 1, "public-two", []string{"public-two-doc"})
+	require.NoError(t, err)
+	require.Len(t, pages, 1)
+	require.Equal(t, first.ID, pages[0].ID)
+}
+
 func testWikiInputTraceClosure(t *testing.T, f *fixture.Fixture) {
 	t.Helper()
 	db := types.EnableLegacyReadGuards(f.DB)

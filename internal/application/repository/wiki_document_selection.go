@@ -60,14 +60,16 @@ func BeginWikiDocumentGeneration(
 // BeginWikiDocumentRefreshGeneration retains published browser pages while
 // unverified rows are excluded from all generation reads. Replacement uses the
 // existing snapshot-checked revision transaction; no old text is re-certified.
+// Active batch IDs restrict prompt inputs to completed documents and this
+// batch's verified sources, without narrowing the original write fence.
 func BeginWikiDocumentRefreshGeneration(
-	ctx context.Context, repo interfaces.WikiPageRepository, kb string,
+	ctx context.Context, repo interfaces.WikiPageRepository, kb string, activeInputs ...string,
 ) (context.Context, *WikiDocumentSelection, error) {
-	return beginWikiDocumentGeneration(ctx, repo, kb, true)
+	return beginWikiDocumentGeneration(ctx, repo, kb, true, activeInputs...)
 }
 
 func beginWikiDocumentGeneration(
-	ctx context.Context, repo interfaces.WikiPageRepository, kb string, retain bool,
+	ctx context.Context, repo interfaces.WikiPageRepository, kb string, retain bool, activeInputs ...string,
 ) (context.Context, *WikiDocumentSelection, error) {
 	r, ok := repo.(*wikiPageRepository)
 	if !ok {
@@ -75,6 +77,7 @@ func beginWikiDocumentGeneration(
 	}
 	selection := &WikiDocumentSelection{Eligible: map[string]bool{}, Skipped: map[string]string{}}
 	var proof *wikiGenerationProof
+	var modelInputs map[string]bool
 	state := &wikiPreservingGeneration{readable: map[string]bool{}, stale: map[string]string{}, selected: true}
 	err := r.db.WithContext(types.WithLegacyKBAdminMetadata(ctx, kb)).Transaction(func(tx *gorm.DB) error {
 		var anchor types.KnowledgeBase
@@ -110,6 +113,23 @@ func beginWikiDocumentGeneration(
 		if err := recordWikiNoWikiSources(tx, proof); err != nil {
 			return err
 		}
+		if retain && len(activeInputs) > 0 {
+			// An unrelated finalizing document is not a prompt input. Keep the
+			// complete authority/write fence, but do not inherit a broad old
+			// page that depends on other batches' unpublished sources.
+			var completed []string
+			if err := tx.Table("knowledges").Where(
+				"knowledge_base_id=? AND tenant_id=? AND deleted_at IS NULL AND parse_status=?",
+				kb, anchor.TenantID, types.ParseStatusCompleted).Pluck("id", &completed).Error; err != nil {
+				return err
+			}
+			modelInputs = map[string]bool{}
+			for _, id := range append(completed, activeInputs...) {
+				if selection.Eligible[id] {
+					modelInputs[id] = true
+				}
+			}
+		}
 		var pages []*types.WikiPage
 		// Internal inspection only: no historical body is returned to the
 		// caller. Each page is proved below or moved out of the live namespace.
@@ -125,6 +145,17 @@ func beginWikiDocumentGeneration(
 		for _, page := range pages {
 			err := verifyWikiProof(tx, page, proof, false, nil)
 			if err == nil {
+				if inputs := wikiPromptPageSources(page, modelInputs); inputs != nil {
+					if inputErr := verifyWikiProof(tx, page, proof, false, inputs); inputErr != nil {
+						if !errors.Is(inputErr, ErrWikiMCPUnverified) {
+							return inputErr
+						}
+						state.stale[page.Slug] = wikiDigest(page)
+						// Prompt isolation does not request regeneration of all
+						// historical contributors or alter their current pages.
+						continue
+					}
+				}
 				state.readable[page.ID] = true
 				continue
 			}
@@ -233,7 +264,7 @@ func beginWikiDocumentGeneration(
 			}
 		}
 		if page != nil {
-			if err := verifyWikiProof(db, page, fresh, false, nil); err != nil {
+			if err := verifyWikiProof(db, page, fresh, false, wikiPromptPageSources(page, modelInputs)); err != nil {
 				return err
 			}
 		}
@@ -246,6 +277,24 @@ func beginWikiDocumentGeneration(
 		ctx = types.WithWikiVerifiedReadGuard(ctx, kb, guard)
 	}
 	return ctx, selection, nil
+}
+
+// Shared pages retain their full proof and co-source content. This policy
+// excludes old single-source text; it never re-certifies that text from refs.
+// Fresh source/chunk reads still use the complete existing authority guard.
+func wikiPromptPageSources(page *types.WikiPage, inputs map[string]bool) map[string]bool {
+	if inputs == nil {
+		return nil
+	}
+	first := ""
+	for _, ref := range page.SourceRefs {
+		id := types.WikiSourceKnowledgeID(ref)
+		if first != "" && id != first {
+			return nil
+		}
+		first = id
+	}
+	return inputs
 }
 
 // ParkWikiFinalizeWithoutInputs retains finalize work until eligible inputs are available.

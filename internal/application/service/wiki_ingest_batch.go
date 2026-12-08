@@ -642,7 +642,13 @@ func (s *wikiIngestService) processWikiIngest(ctx context.Context, t *asynq.Task
 	var wikiConfig *types.WikiConfig
 	wikiConfig = kb.WikiConfig
 
-	proofCtx, proofErr := s.personalWikiProofContext(ctx, payload.KnowledgeBaseID)
+	activeInputs := make([]string, 0, len(pendingOps))
+	for _, op := range pendingOps {
+		if op.Op == WikiOpIngest && op.KnowledgeID != "" {
+			activeInputs = append(activeInputs, op.KnowledgeID)
+		}
+	}
+	proofCtx, proofErr := s.personalWikiProofContext(ctx, payload.KnowledgeBaseID, activeInputs...)
 	if !wikiSelectionMayContinue(proofErr) {
 		return proofErr
 	}

@@ -61,6 +61,8 @@ func retireWikiPublishedSnapshot(tx *gorm.DB, page *types.WikiPage) error {
 
 // Only interactive, tenant-bound readers see the retained row. SQL filtering,
 // search, counts and pagination operate on that exact old row, not on the draft.
+// Keep ordinary rows native: serializing complete bodies for count/list
+// projections defeats PostgreSQL column pruning on every polling request.
 // Keep the canonical table alias so all existing source/KB/AfterFind guards run.
 // Model and background readers always use the actual candidate page and proof.
 func wikiBrowserPageDB(ctx context.Context, db *gorm.DB) *gorm.DB {
@@ -70,8 +72,7 @@ func wikiBrowserPageDB(ctx context.Context, db *gorm.DB) *gorm.DB {
 		return db.WithContext(ctx)
 	}
 	return db.WithContext(ctx).Table(`(
- SELECT (jsonb_populate_record(NULL::wiki_pages,
- CASE WHEN p.status='draft' AND s.n=1
+ SELECT (CASE WHEN p.status='draft' AND s.n=1
   AND s.payload->'page'->>'id'=p.id
   AND s.payload->'page'->>'knowledge_base_id'=p.knowledge_base_id
   AND (s.payload->'page'->>'tenant_id')::text=p.tenant_id::text
@@ -79,7 +80,7 @@ func wikiBrowserPageDB(ctx context.Context, db *gorm.DB) *gorm.DB {
   AND s.payload->'page'->>'slug'=p.slug
   AND s.payload->'page'->>'deleted_at' IS NULL
   AND md5((s.payload->'page')::text)=s.payload->>'row_digest'
- THEN s.payload->'page' ELSE to_jsonb(p) END)).*
+ THEN jsonb_populate_record(NULL::wiki_pages,s.payload->'page') ELSE p END).*
  FROM wiki_pages p
  LEFT JOIN LATERAL (SELECT payload,count(*) OVER() AS n FROM task_pending_ops
   WHERE tenant_id=p.tenant_id AND scope='wiki_published_snapshot'
