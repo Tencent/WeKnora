@@ -139,7 +139,10 @@ func (r *PersonalRecoveryRepository) Prepare(
 					if types.FeishuAuthMode(prior.AuthMode) == types.FeishuUserOAuth &&
 						types.FeishuAuthMode(m.AuthMode) == types.FeishuUserOAuth &&
 						prior.Status == "needs_attention" && prior.KnowledgeID == "" {
-						if err := r.retireUnpublishedFailed(tx, &prior, m, a, "same_user_revision_changed"); err != nil {
+						err := r.retireUnpublishedFailed(
+							tx, &prior, m, a, "same_user_revision_changed",
+						)
+						if err != nil {
 							return err
 						}
 						continue

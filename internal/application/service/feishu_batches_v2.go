@@ -393,7 +393,8 @@ func (s *FeishuPersonalService) Batch(ctx context.Context, id string) (*FeishuBa
 			return nil, err
 		}
 		item.CanRetry = item.CanRetry || canRetryFeishuBatchItem(*item)
-		if current != nil && (current.Status == "source_managed" || current.Status == "obsolete" || current.DataSourceID != "") {
+		if current != nil &&
+			(current.Status == "source_managed" || current.Status == "obsolete" || current.DataSourceID != "") {
 			item.CanRetry = false // Source retries use their own current publication/SyncLog protocol.
 		}
 		view.Counts[item.Status]++

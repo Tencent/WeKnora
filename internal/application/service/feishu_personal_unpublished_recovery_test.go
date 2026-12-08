@@ -12,20 +12,40 @@ import (
 	"github.com/stretchr/testify/require"
 )
 
+func importPersonalV2(
+	t *testing.T,
+	f *personalRecoveryFixture,
+	ctx context.Context,
+	link string,
+) (*types.FeishuPersonalImport, error) {
+	t.Helper()
+	_, _, ref, err := f.s.ResolveCredentialReference(ctx, types.FeishuUserOAuth, "")
+	require.NoError(t, err)
+	return f.s.ImportWithIdentity(ctx, "kb", link, types.FeishuUserOAuth, ref)
+}
+
 func TestFeishuBatchRetryPolicyUnpublishedErrorCategories(t *testing.T) {
 	require.Equal(t, "source_identity_conflict", feishuV2Error(repository.ErrPersonalAuthModeConflict))
 	require.Equal(t, "already_imported_by_another_user", feishuV2Error(repository.ErrPersonalAlreadyImported))
 	require.Equal(t, "update_not_open", feishuV2Error(repository.ErrPersonalUpdateDisabled))
 	require.Equal(t, "review_required", feishuV2Error(repository.ErrPersonalReviewRequired))
 
-	require.Equal(t, "already_imported_by_another_user", feishuBatchRefusalReason(repository.ErrPersonalAlreadyImported))
+	require.Equal(
+		t,
+		"already_imported_by_another_user",
+		feishuBatchRefusalReason(repository.ErrPersonalAlreadyImported),
+	)
 	require.Equal(t, "update_not_open", feishuBatchRefusalReason(repository.ErrPersonalUpdateDisabled))
 	require.Equal(t, "review_required", feishuBatchRefusalReason(repository.ErrPersonalReviewRequired))
 	require.Equal(t, "source_managed", feishuBatchRefusalReason(repository.ErrPersonalSourceManaged))
 	require.Equal(t, "attempt_busy", feishuBatchRefusalReason(repository.ErrPersonalBusy))
 	require.Equal(t, "attempt_fence_lost", feishuBatchRefusalReason(repository.ErrPersonalFence))
 	require.Equal(t, "identity_changed", feishuBatchRefusalReason(repository.ErrPersonalIdentity))
-	require.Equal(t, "operation_failed", feishuBatchRefusalReason(errors.New("raw secret token https://example.com/secret")))
+	require.Equal(
+		t,
+		"operation_failed",
+		feishuBatchRefusalReason(errors.New("raw secret token https://example.com/secret")),
+	)
 
 	for _, category := range []string{
 		"source_identity_conflict",
@@ -48,6 +68,7 @@ func TestFeishuBatchRetryPolicyUnpublishedErrorCategories(t *testing.T) {
 
 func TestFeishuV2PostgresPersonalAcquisitionReadmissionCrossUserTakeover(t *testing.T) {
 	f, originalBatch, oldAttempt := failedAcquisitionFixture(t)
+	require.NoError(t, f.db.AutoMigrate(&types.AuditLog{}))
 	var oldResource types.FeishuPersonalResource
 	require.NoError(t, f.db.Where("import_id = ?", oldAttempt.ImportID).Take(&oldResource).Error)
 	oldGen := oldResource.Generation
@@ -111,10 +132,11 @@ func TestFeishuV2PostgresPersonalAcquisitionReadmissionCrossUserTakeover(t *test
 
 func TestFeishuV2PostgresPersonalAcquisitionReadmissionSameUserRevisionChanged(t *testing.T) {
 	f, _, oldAttempt := failedAcquisitionFixture(t)
+	require.NoError(t, f.db.AutoMigrate(&types.AuditLog{}))
 
 	// Upstream Feishu document revision advances while the previous import never published.
 	f.revision.Store(2)
-	imported, err := f.s.Import(f.ctx, "kb", "https://test.feishu.cn/file/real")
+	imported, err := importPersonalV2(t, f, f.ctx, "https://test.feishu.cn/file/real")
 	require.NoError(t, err)
 	require.Equal(t, oldAttempt.ImportID, imported.ID)
 	require.NotEqual(t, oldAttempt.ID, imported.AttemptID)
@@ -130,11 +152,13 @@ func TestFeishuV2PostgresPersonalAcquisitionReadmissionSameUserRevisionChanged(t
 
 	// Once published, a further revision change MUST still be rejected with ErrPersonalUpdateDisabled.
 	f.revision.Store(3)
-	_, err = f.s.Import(f.ctx, "kb", "https://test.feishu.cn/file/real")
+	_, err = importPersonalV2(t, f, f.ctx, "https://test.feishu.cn/file/real")
 	require.ErrorIs(t, err, repository.ErrPersonalUpdateDisabled)
 
 	// Batch path maps ErrPersonalUpdateDisabled to update_not_open and marks non-retryable.
-	blockedBatch, err := f.s.QuickImport(f.ctx, "kb", "published-update-blocked", []string{"https://test.feishu.cn/file/real"})
+	blockedBatch, err := f.s.QuickImport(
+		f.ctx, "kb", "published-update-blocked", []string{"https://test.feishu.cn/file/real"},
+	)
 	require.NoError(t, err)
 	require.NoError(t, f.s.ReconcileBatches(context.Background()))
 	view, err := f.s.Batch(f.ctx, blockedBatch.Batch.ID)
@@ -148,9 +172,9 @@ func TestFeishuV2PostgresPersonalAcquisitionReadmissionSameUserRevisionChanged(t
 
 func TestFeishuV2PostgresPersonalAcquisitionReadmissionProtectedStates(t *testing.T) {
 	for _, tc := range []struct {
-		name      string
-		mutate    func(t *testing.T, f *personalRecoveryFixture, attempt *types.FeishuPersonalAttempt)
-		wantErr   error
+		name    string
+		mutate  func(t *testing.T, f *personalRecoveryFixture, attempt *types.FeishuPersonalAttempt)
+		wantErr error
 	}{
 		{
 			name: "published_knowledge_id",
@@ -195,8 +219,9 @@ func TestFeishuV2PostgresPersonalAcquisitionReadmissionProtectedStates(t *testin
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			f, _, attempt := failedAcquisitionFixture(t)
+			require.NoError(t, f.db.AutoMigrate(&types.AuditLog{}))
 			tc.mutate(t, f, attempt)
-			_, err := f.s.Import(f.userContext("B"), "kb", "https://test.feishu.cn/file/real")
+			_, err := importPersonalV2(t, f, f.userContext("B"), "https://test.feishu.cn/file/real")
 			require.ErrorIs(t, err, tc.wantErr)
 			var countB int64
 			require.NoError(t, f.db.Model(&types.FeishuPersonalImport{}).
@@ -208,6 +233,7 @@ func TestFeishuV2PostgresPersonalAcquisitionReadmissionProtectedStates(t *testin
 
 func TestFeishuV2PostgresPersonalAcquisitionReadmissionConcurrentCrossUserTakeover(t *testing.T) {
 	f, _, _ := failedAcquisitionFixture(t)
+	require.NoError(t, f.db.AutoMigrate(&types.AuditLog{}))
 	f.revision.Store(2)
 
 	var wg sync.WaitGroup
@@ -217,7 +243,7 @@ func TestFeishuV2PostgresPersonalAcquisitionReadmissionConcurrentCrossUserTakeov
 		wg.Add(1)
 		go func(c context.Context) {
 			defer wg.Done()
-			_, err := f.s.Import(c, "kb", "https://test.feishu.cn/file/real")
+			_, err := importPersonalV2(t, f, c, "https://test.feishu.cn/file/real")
 			results <- err
 		}(ctx)
 	}

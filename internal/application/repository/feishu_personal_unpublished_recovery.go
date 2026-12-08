@@ -121,7 +121,8 @@ func (r *PersonalRecoveryRepository) retireUnpublishedFailed(
 				return tx.Table("resource_bindings").Where("owner_type = 'knowledge' AND owner_id IN ?", ids)
 			}},
 			{"feishu_legacy_resources", func() *gorm.DB {
-				return tx.Table("feishu_legacy_resources").Where("knowledge_id IN ? OR data_source_id = ?", ids, current.ID)
+				return tx.Table("feishu_legacy_resources").
+					Where("knowledge_id IN ? OR data_source_id = ?", ids, current.ID)
 			}},
 			{"task_pending_ops", func() *gorm.DB {
 				return tx.Table("task_pending_ops").Where("scope IN ? AND scope_id IN ?",
