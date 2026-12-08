@@ -1724,3 +1724,39 @@ func sanitizeFilename(name string) string {
 	}
 	return name
 }
+
+// WithSinkOwnershipCursor restores deletion candidates that were durably
+// admitted in a partially failed batch but never reached its source cursor.
+// Empty revision forces a real fetch for a still-present document; it is not
+// evidence that its body or model work was accepted. Never mutate the caller's
+// stored baseline. Existing scope completeness/move fences remain in sync().
+func (c *Connector) WithSinkOwnershipCursor(
+	cursor *types.SyncCursor,
+	owners []types.SourceSinkOwner,
+) (*types.SyncCursor, error) {
+	state, err := decodeCursor(cursor)
+	if err != nil {
+		return nil, err
+	}
+	for _, owner := range owners {
+		if owner.ResourceID == "" || owner.ExternalID == "" {
+			continue
+		}
+		if state.Resources[owner.ResourceID] == nil {
+			state.Resources[owner.ResourceID] = map[string]string{}
+		}
+		if _, present := state.Resources[owner.ResourceID][owner.ExternalID]; !present {
+			state.Resources[owner.ResourceID][owner.ExternalID] = ""
+		}
+	}
+	encoded, err := encodeCursor(state)
+	if err != nil {
+		return nil, err
+	}
+	out := types.SyncCursor{}
+	if cursor != nil {
+		out = *cursor
+	}
+	out.ConnectorCursor = encoded
+	return &out, nil
+}

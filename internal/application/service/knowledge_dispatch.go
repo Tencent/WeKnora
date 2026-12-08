@@ -57,7 +57,7 @@ func (s *knowledgeService) acceptFeishuKnowledgeDispatch(
 		}
 		var admission *types.KnowledgeDispatchAdmissionError
 		definitelyNotCommitted := errors.As(err, &admission) && !admission.CommitUnknown
-		if definitelyNotCommitted &&
+		if fileSvc != nil && definitelyNotCommitted &&
 			(errors.Is(readErr, repository.ErrKnowledgeNotFound) || (readErr == nil && current == nil)) {
 			_ = fileSvc.DeleteFile(readCtx, k.FilePath)
 		}
@@ -107,6 +107,14 @@ func (s *knowledgeService) dispatchIntent(
 		QuestionCount:            eff.QuestionGenerationConfig.QuestionCount,
 		Language:                 types.LanguageFromContextOrDefault(ctx),
 		Attempt:                  attempt,
+	}
+	if k.GetMetadata()["sink_protocol"] == "ordinary-v1" {
+		switch k.Type {
+		case "url":
+			task.URL = k.Source
+		case "file_url":
+			task.FileURL = k.Source
+		}
 	}
 	var metadata map[string]string
 	_ = json.Unmarshal(k.Metadata, &metadata)
@@ -389,6 +397,9 @@ func (s *knowledgeService) RecoverKnowledgeDispatches(ctx context.Context) (resu
 	bounded, cancel := context.WithTimeout(ctx, 5*time.Second)
 	ordinaryErr := s.recoverOrdinaryEmbeddings(bounded)
 	cancel()
+	sinkCtx, sinkCancel := context.WithTimeout(ctx, 5*time.Second)
+	ordinaryErr = errors.Join(ordinaryErr, s.recoverOrdinarySinks(sinkCtx))
+	sinkCancel()
 	defer func() { result = errors.Join(result, ordinaryErr) }()
 	// Publish already committed intents before maintenance of unrelated imports
 	// can consume the scan deadline. Each personal intent still performs its own
@@ -501,7 +512,10 @@ func (s *knowledgeService) processDurableDocument(
 		if err != nil {
 			return err
 		}
-		if k.FileHash != intent.Revision || k.FilePath != payload.FilePath ||
+		ordinaryURL := k.GetMetadata()["sink_protocol"] == "ordinary-v1" &&
+			(payload.URL != "" || payload.FileURL != "")
+		if k.FileHash != intent.Revision || (!ordinaryURL && k.FilePath != payload.FilePath) ||
+			(payload.URL != "" && payload.URL != k.Source) || (payload.FileURL != "" && payload.FileURL != k.Source) ||
 			k.ParseStatus == types.ParseStatusCancelled ||
 			k.ParseStatus == types.ParseStatusDeleting ||
 			attemptSuperseded(ctx, s.tracker(), k.ID, payload.Attempt) {
@@ -509,6 +523,13 @@ func (s *knowledgeService) processDurableDocument(
 		}
 		if k.ParseStatus == types.ParseStatusCompleted || k.ParseStatus == types.ParseStatusFinalizing {
 			return repo.SetKnowledgeDispatchState(ctx, op.ID, "completed")
+		}
+		ordinarySink := k.GetMetadata()["sink_protocol"] == "ordinary-v1"
+		if ordinarySink && op.Op == "processing" {
+			// A previous worker crossed the processing boundary and left no
+			// confirmed outcome. A source cursor retry is not permission to
+			// issue another physical model request.
+			return repo.SetKnowledgeDispatchState(ctx, op.ID, "attention")
 		}
 		// Never use a dispatch replay as permission to wipe partially indexed data.
 		chunks, err := s.chunkRepo.ListAllChunksByKnowledgeID(ctx, k.TenantID, k.ID)
@@ -526,6 +547,13 @@ func (s *knowledgeService) processDurableDocument(
 		}
 		ctx = context.WithValue(ctx, knowledgeDispatchContextKey{}, op)
 		err = s.processDocument(ctx, task)
+		if ordinarySink && (err != nil || ctx.Err() != nil) {
+			// A lost response is not a proved failure-before-model. Preserve
+			// the old accepted document and require explicit reconciliation.
+			saveCtx, cancel := context.WithTimeout(context.WithoutCancel(ctx), 5*time.Second)
+			defer cancel()
+			return errors.Join(err, ctx.Err(), repo.SetKnowledgeDispatchState(saveCtx, op.ID, "attention"))
+		}
 		if ctx.Err() != nil {
 			return errors.Join(err, ctx.Err())
 		}
@@ -548,6 +576,11 @@ func (s *knowledgeService) processDurableDocument(
 			if failureErr != nil {
 				return errors.Join(err, failureErr)
 			}
+		}
+		if ordinarySink && state == "recovery" {
+			// A nil worker return without a persisted processing checkpoint
+			// still does not prove that no physical request happened.
+			state = "attention"
 		}
 		saveCtx, cancel := context.WithTimeout(ctx, 5*time.Second)
 		defer cancel()

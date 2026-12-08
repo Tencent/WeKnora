@@ -1102,18 +1102,38 @@ func (s *DataSourceService) processSyncAttempt(ctx context.Context, task *asynq.
 	var nextCursor *types.SyncCursor
 	var fetchErr error
 
+	sourceCursor, cursorErr := ds.ParseSyncCursor()
+	if cursorErr != nil {
+		return s.failSyncAttempt(ctx, ds, syncLog, cursorErr, "Invalid cursor")
+	}
+	if bridge, ok := connector.(interface {
+		WithSinkOwnershipCursor(*types.SyncCursor, []types.SourceSinkOwner) (*types.SyncCursor, error)
+	}); ok && ordinarySyncSource(ds) {
+		owners, supported := s.knowledgeService.GetRepository().(interface {
+			ListSourceSinkOwners(context.Context, *types.DataSource) ([]types.SourceSinkOwner, error)
+		})
+		if !supported {
+			return errors.New("source sink ownership repository unavailable")
+		}
+		inventory, err := owners.ListSourceSinkOwners(ctx, ds)
+		if err != nil {
+			return err
+		}
+		sourceCursor, err = bridge.WithSinkOwnershipCursor(sourceCursor, inventory)
+		if err != nil {
+			return err
+		}
+	}
 	if payload.ForceFull || ds.SyncMode == types.SyncModeFull {
 		if full, ok := connector.(datasource.FullSyncWithCursor); ok {
-			cursor, _ := ds.ParseSyncCursor()
-			items, nextCursor, fetchErr = full.FetchAllFromCursor(ctx, config, config.ResourceIDs, cursor)
+			items, nextCursor, fetchErr = full.FetchAllFromCursor(ctx, config, config.ResourceIDs, sourceCursor)
 		} else {
 			items, fetchErr = connector.FetchAll(ctx, config, config.ResourceIDs)
 		}
 		logger.Infof(ctx, "full sync fetched %d items", len(items))
 	} else {
 		// Incremental sync
-		cursor, _ := ds.ParseSyncCursor()
-		items, nextCursor, fetchErr = connector.FetchIncremental(ctx, config, cursor)
+		items, nextCursor, fetchErr = connector.FetchIncremental(ctx, config, sourceCursor)
 		logger.Infof(ctx, "incremental sync fetched %d items", len(items))
 	}
 
@@ -1132,7 +1152,7 @@ func (s *DataSourceService) processSyncAttempt(ctx context.Context, task *asynq.
 			}
 		}
 		// (e.g. RSS feed downtime) do not force a full re-ingest on recovery.
-		if nextCursor != nil && !isFeishuAdmissionSource(ds.Type) {
+		if nextCursor != nil && !isFeishuAdmissionSource(ds.Type) && !ordinarySyncSource(ds) {
 			if cursorJSON, cerr := nextCursor.ToJSON(); cerr == nil {
 				ds.LastSyncCursor = cursorJSON
 			}
@@ -1163,19 +1183,28 @@ func (s *DataSourceService) processSyncAttempt(ctx context.Context, task *asynq.
 	// those failures separately so they stay visible without failing the run,
 	// which would cool down later scheduled syncs.
 	nonBlockingOversized := 0
+	var unaccepted []error
 	for _, item := range items {
 		if err := s.checkSyncExecution(ctx); err != nil {
 			return err
 		}
 		item := item
 		if err := s.applyFetchedItem(withKBActivitySuppressed(ctx), ds, &item, autoTagIDs, result); err != nil {
-			return s.recordUnacceptedSync(ctx, ds, syncLog, result, err, wasPaused)
+			if !ordinarySyncSource(ds) || errors.Is(err, types.ErrStaleSyncExecution) || ctx.Err() != nil {
+				return s.recordUnacceptedSync(ctx, ds, syncLog, result, err, wasPaused)
+			}
+			unaccepted = append(unaccepted, err)
 		}
 		if oversizedDingTalkDownload(&item) {
 			nonBlockingOversized++
 		}
 	}
 
+	// Keep the connector's previous deletion baseline until every item is
+	// accepted. Successful siblings are durable candidates, not model replays.
+	if len(unaccepted) > 0 {
+		return s.recordUnacceptedSync(ctx, ds, syncLog, result, errors.Join(unaccepted...), wasPaused)
+	}
 	resultJSON, _ := result.ToJSON()
 	if err := allFetchedItemsFailedError(result); err != nil && nonBlockingOversized != result.Failed {
 		logger.Errorf(ctx, "data source sync failed while processing fetched items: %v", err)
@@ -1328,6 +1357,24 @@ func (s *DataSourceService) applyFetchedItem(
 			result.Skipped++
 			return nil
 		}
+		if ordinarySyncSource(ds) {
+			if deleted, err := s.deleteOrdinaryItem(ctx, ds, item); err != nil {
+				result.Failed++
+				result.DeletionFailed++
+				recordSyncError(result,
+					types.SyncItemError{
+						Title:   item.Title,
+						Code:    "deletion_failed",
+						Message: "Deletion not accepted; previous cursor retained",
+					})
+				return &dataSourceIngestError{cause: err}
+			} else if deleted {
+				result.Deleted++
+			} else {
+				result.Skipped++
+			}
+			return nil
+		}
 		// Perform real KB deletion, scoped to items owned by this data source
 		// so identical external IDs from different data sources cannot collide.
 		repo := s.knowledgeService.GetRepository()
@@ -1344,7 +1391,7 @@ func (s *DataSourceService) applyFetchedItem(
 				Code:    "deletion_lookup_failed",
 				Message: "Failed to look up the item before deletion; see server logs",
 			})
-			if isFeishuAdmissionSource(ds.Type) {
+			if isFeishuAdmissionSource(ds.Type) || ordinarySyncSource(ds) {
 				return &dataSourceIngestError{cause: lookupErr}
 			}
 			return nil
@@ -1368,7 +1415,7 @@ func (s *DataSourceService) applyFetchedItem(
 				Code:    "deletion_failed",
 				Message: "Deletion failed; see server logs",
 			})
-			if isFeishuAdmissionSource(ds.Type) {
+			if isFeishuAdmissionSource(ds.Type) || ordinarySyncSource(ds) {
 				return &dataSourceIngestError{cause: deleteErr}
 			}
 			return nil
@@ -1383,7 +1430,7 @@ func (s *DataSourceService) applyFetchedItem(
 				Code:    "deletion_failed",
 				Message: "Deletion failed; see server logs",
 			})
-			if isFeishuAdmissionSource(ds.Type) {
+			if isFeishuAdmissionSource(ds.Type) || ordinarySyncSource(ds) {
 				return &dataSourceIngestError{cause: herr}
 			}
 			return nil
@@ -1415,7 +1462,7 @@ func (s *DataSourceService) applyFetchedItem(
 				}
 				return &datasource.DocumentFailureError{Code: code}
 			}
-			if isFeishuAdmissionSource(ds.Type) {
+			if isFeishuAdmissionSource(ds.Type) || (ordinarySyncSource(ds) && !oversizedDingTalkDownload(item)) {
 				return &dataSourceIngestError{cause: errors.New("source item fetch failed")}
 			}
 		} else {
@@ -1525,7 +1572,7 @@ func (s *DataSourceService) applyFetchedItem(
 				}
 				return &datasource.DocumentFailureError{Code: local, Cause: err}
 			}
-			if isFeishuAdmissionSource(ds.Type) {
+			if isFeishuAdmissionSource(ds.Type) || ordinarySyncSource(ds) {
 				return &dataSourceIngestError{cause: err}
 			}
 		}
@@ -2039,44 +2086,10 @@ func (s *DataSourceService) ingestItem(
 		}
 	}
 
-	// Check if a knowledge item with this external_id already exists → delete it first (update)
-	isUpdate := false
-	if item.ExternalID != "" && !isFeishuAdmissionSource(ds.Type) {
-		repo := s.knowledgeService.GetRepository()
-		// Scope the lookup to items owned by this data source so identical
-		// external IDs from two data sources cannot collide or overwrite each
-		// other during updates.
-		existing, err := repo.FindByDataSourceExternalID(
-			ctx,
-			ds.TenantID,
-			ds.KnowledgeBaseID,
-			ds.ID,
-			item.ExternalID,
-		)
-		if err != nil {
-			logger.Warnf(
-				ctx,
-				"failed to check existing knowledge for external_id=%s: %v",
-				item.ExternalID,
-				err,
-			)
-			// Non-fatal: proceed with creation (may produce duplicate)
-		} else if existing != nil {
-			logger.
-				Infof(ctx,
-					"found existing knowledge %s for external_id=%s, deleting for update",
-					existing.ID,
-					item.ExternalID)
-			if err := s.knowledgeService.DeleteKnowledge(ctx, existing.ID); err != nil {
-				logger.Warnf(ctx, "failed to delete existing knowledge %s: %v", existing.ID, err)
-			} else {
-				if herr := repo.HardDeleteKnowledge(ctx, ds.TenantID, existing.ID); herr != nil {
-					logger.Warnf(ctx, "failed to hard-delete replaced knowledge %s: %v", existing.ID, herr)
-				}
-				isUpdate = true
-			}
-		}
+	if ordinarySyncSource(ds) {
+		return s.ingestOrdinaryItem(ctx, ds, item, tagIDs)
 	}
+	isUpdate := false
 
 	// Case 1: content already fetched → build a FileHeader from bytes and call CreateKnowledgeFromFile
 	if len(item.Content) > 0 {

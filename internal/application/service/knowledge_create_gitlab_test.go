@@ -2,7 +2,9 @@ package service
 
 import (
 	"context"
+	"encoding/json"
 	"testing"
+	"time"
 
 	"github.com/Tencent/WeKnora/internal/application/repository"
 	"github.com/Tencent/WeKnora/internal/types"
@@ -13,6 +15,7 @@ import (
 type gitLabKnowledgeRepo struct {
 	interfaces.KnowledgeRepository
 	interfaces.KnowledgeDispatchRepository
+	interfaces.OrdinarySinkRepository
 }
 
 func (r *gitLabKnowledgeRepo) GetKnowledgeTags(
@@ -31,6 +34,7 @@ func TestCreateKnowledgeFromFileGitLabPreservesSourcePaths(t *testing.T) {
 	repo := &gitLabKnowledgeRepo{
 		KnowledgeRepository:         base,
 		KnowledgeDispatchRepository: base.(interfaces.KnowledgeDispatchRepository),
+		OrdinarySinkRepository:      base.(interfaces.OrdinarySinkRepository),
 	}
 	require.NoError(t, db.AutoMigrate(&types.TaskPendingOp{}))
 	svc := &knowledgeService{
@@ -73,8 +77,32 @@ func TestCreateKnowledgeFromFileGitLabPreservesSourcePaths(t *testing.T) {
 		FileName:   "docs-main/a/b/c/d/e/README.md",
 		Content:    []byte("# same content"),
 	}
+	require.NoError(t, db.AutoMigrate(&types.DataSource{}, &types.SyncLog{}))
+	require.NoError(t, db.Create(ds).Error)
+	require.NoError(t, db.Create(&types.SyncLog{
+		ID: "gitlab-sink-run", DataSourceID: ds.ID, TenantID: 1,
+		Status: types.SyncLogStatusRunning, ExecutionClaimed: true, ExecutionGeneration: 1, StartedAt: time.Now().UTC(),
+	}).Error)
+	ctx = types.WithSyncExecution(ctx,
+		types.SyncExecution{
+			DataSourceID: ds.ID,
+			TenantID:     1,
+			SyncLogID:    "gitlab-sink-run",
+			Generation:   1,
+		})
 	result := &types.SyncResult{}
-	(&DataSourceService{knowledgeService: svc}).applyFetchedItem(ctx, ds, item, nil, result)
+	sourceService := &DataSourceService{knowledgeService: svc, syncLogRepo: repository.NewSyncLogRepository(db)}
+	require.NoError(t, sourceService.applyFetchedItem(ctx, ds, item, nil, result))
+	ops, err := repo.ListOrdinarySinks(ctx, 0, 10)
+	require.NoError(t, err)
+	require.Len(t, ops, 1)
+	var receipt types.OrdinarySinkReceipt
+	require.NoError(t, json.Unmarshal(ops[0].Payload, &receipt))
+	require.NoError(t,
+		db.Model(&types.Knowledge{}).Where("id = ?",
+			receipt.KnowledgeID).UpdateColumn("parse_status",
+			types.ParseStatusCompleted).Error)
+	require.NoError(t, repo.PromoteOrdinarySink(ctx, &receipt))
 	require.Equal(
 		t,
 		1,
