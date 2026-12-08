@@ -90,3 +90,19 @@ test('knowledge base polish keeps real permissions, filters, metadata, and restr
   assert.match(source, /background: var\(--td-bg-color-container\) !important/)
   assert.match(source, /box-shadow: 0 8px 22px rgba\(15, 23, 42, 0\.075\)/)
 })
+
+test('knowledge base list header breadcrumb matches detail page visual scale', () => {
+  const source = readFileSync(new URL('./KnowledgeBaseList.vue', import.meta.url), 'utf8')
+  assert.match(
+    source,
+    /\.header\s+h2\.kb-list-breadcrumb\s*\{[^}]*font-size:\s*var\(--app-text-xl\);[^}]*line-height:\s*24px;[^}]*font-weight:\s*600;[^}]*letter-spacing:\s*normal;/,
+  )
+  assert.match(
+    source,
+    /\.kb-list-space\s*\{[^}]*font-size:\s*var\(--app-text-xl\);[^}]*font-weight:\s*600;/,
+  )
+  assert.match(
+    source,
+    /\.kb-list-space\s*>\s*\.t-icon\s*\{[^}]*flex:\s*none;[^}]*font-size:\s*var\(--app-text-xl\);/,
+  )
+})
