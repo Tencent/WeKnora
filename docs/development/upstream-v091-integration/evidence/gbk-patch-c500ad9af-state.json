@@ -1,6 +1,6 @@
 {
-  "status": "BLOCKED_RESOURCE_ADMISSION",
-  "utc": "2026-12-07T21:30:50.376842+00:00",
+  "status": "TEST_RUNTIME_ACCEPTED_PRODUCTION_ARTIFACT_PREPARATION",
+  "utc": "2026-12-08T00:29:11.650619+00:00",
   "candidate": {
     "source": "c500ad9af0cf006d576e8da17db84421f997a191",
     "pr": 561,
@@ -623,15 +623,18 @@
     "no_fallback_or_service_changes": true,
     "utc": "2026-12-07T21:21:50.952756+00:00"
   },
-  "completed_candidate_runtime_acceptance": [],
+  "completed_candidate_runtime_acceptance": [
+    "same retained UTF8/GBK original hashes and targeted reparse",
+    "extended UTF8/GBK Chinese titles/values, leading zero/date/percent/identifier/multiline/escaping",
+    "API chunks equal PostgreSQL persisted content hashes",
+    "actual original web preview all4 cases6/6,6/6,12/12,12/12",
+    "actual MCP and gpt-6.1-sol Codex returned Chinese/leading-zero/identifier/percent",
+    "malformed-byte failed status persisted,attempt1,auto_retryfalse,unchanged later DB observation"
+  ],
   "candidate_runtime_steps_not_executed": [
-    "artifact transfer/staging or docker load on either server",
-    "queue pause/drain/resume",
-    "service replacement or restart",
-    "retained CSV fixture reparse",
-    "new extended or malformed CSV upload",
-    "candidate API chunks/PostgreSQL/MCP/Codex/web original-preview acceptance",
-    "production backup/config/rollback admission and candidate cutover"
+    "production artifact completion/loading",
+    "production owned queue fence/natural drain and switch",
+    "production candidate Portal/Wiki/Codex/8443 acceptance"
   ],
   "production_actual_sha": "019b117a7a91e8fa9c841be3f7c55c57de7f842e",
   "production_runtime_evidence": "closeout-production-runtime-20261207T212121Z.json",
@@ -656,5 +659,1184 @@
     "freeze-and-dispatch.py": "6f1a5c38d19b87748f660e38a62dc6102ac7b924bdd6c3f86b3d0c16b05133b0"
   },
   "test_runtime_evidence": "closeout-test-runtime-20261207T212652Z.json",
-  "test_services_running": 8
+  "test_services_running": 8,
+  "test_runtime": {
+    "utc": "2026-12-08T00:22:13.530654+00:00",
+    "read_only": true,
+    "services": [
+      {
+        "name": "/knowhub-feishu-v2-d6e99d894d3a-frontend-1",
+        "id": "19ad97b5a34ec9e209144bafe30129f42f96e1a4dacdac39966e37cf812e4f97",
+        "image_id": "sha256:97f11b3ae86f8b91ab1c02f40ddd3ca590aa792f660b5b27823edcd099182767",
+        "revision": "c500ad9af0cf006d576e8da17db84421f997a191",
+        "running": true,
+        "health": null,
+        "oom": false,
+        "restarts": 0,
+        "memory_limit": 268435456,
+        "memory_swap": 268435456
+      },
+      {
+        "name": "/knowhub-feishu-v2-d6e99d894d3a-worker2-1",
+        "id": "345fadb6219c9677628052b4f0508b09a113a4ae7f7823f246a59b00c74c6a67",
+        "image_id": "sha256:e4b64df3842e5eb0317bd36fb473a483763c2fbb5d7adcd81f4c52441fd606b2",
+        "revision": "c500ad9af0cf006d576e8da17db84421f997a191",
+        "running": true,
+        "health": "healthy",
+        "oom": false,
+        "restarts": 0,
+        "memory_limit": 3221225472,
+        "memory_swap": 3221225472
+      },
+      {
+        "name": "/knowhub-feishu-v2-d6e99d894d3a-app-1",
+        "id": "0cab7454e55e07d043532a3d508a40a2ec1f454b3ebc9cf1651632b2af3bec35",
+        "image_id": "sha256:e4b64df3842e5eb0317bd36fb473a483763c2fbb5d7adcd81f4c52441fd606b2",
+        "revision": "c500ad9af0cf006d576e8da17db84421f997a191",
+        "running": true,
+        "health": "healthy",
+        "oom": false,
+        "restarts": 0,
+        "memory_limit": 3221225472,
+        "memory_swap": 3221225472
+      },
+      {
+        "name": "/knowhub-feishu-v2-d6e99d894d3a-docreader-1",
+        "id": "38de8e241de6197d3ad507da21a3c50a17d6c835f6cda902f89da922a31d80cb",
+        "image_id": "sha256:896cbdfe8aac122451042cae9bb6f2fed71d554ec0473cbe21f5b9c9907dfebb",
+        "revision": "c500ad9af0cf006d576e8da17db84421f997a191",
+        "running": true,
+        "health": "healthy",
+        "oom": false,
+        "restarts": 0,
+        "memory_limit": 2147483648,
+        "memory_swap": 2147483648
+      },
+      {
+        "name": "/knowhub-feishu-v2-d6e99d894d3a-redis-1",
+        "id": "583d837845e6ef4fde8d44618c85d5e41edb6f95a9005946749fe15c174fa7ea",
+        "image_id": "sha256:426f6fb54a1b82a2254bce70e5f4a72d15c14ecd3cc70d799465b956e7a32548",
+        "revision": null,
+        "running": true,
+        "health": null,
+        "oom": false,
+        "restarts": 0,
+        "memory_limit": 536870912,
+        "memory_swap": -1
+      },
+      {
+        "name": "/knowhub-feishu-v2-d6e99d894d3a-entry-1",
+        "id": "c78dc14c4750659cd4b096222676cb03f6ffad07eda9cfc972eea3ad478a66be",
+        "image_id": "sha256:8e69814e4e4675b190e312b03a513f5ca1de396b519af8f96e4472751ed00b51",
+        "revision": "1444b404b2cc71605cac59e29579160056e1fd32",
+        "running": true,
+        "health": null,
+        "oom": false,
+        "restarts": 0,
+        "memory_limit": 134217728,
+        "memory_swap": -1
+      },
+      {
+        "name": "/knowhub-feishu-v2-d6e99d894d3a-entry-preview-1",
+        "id": "911afa0b5e7028ead1bef5a82378358401f738ce516b11c5629a56c1590b28b1",
+        "image_id": "sha256:8e69814e4e4675b190e312b03a513f5ca1de396b519af8f96e4472751ed00b51",
+        "revision": "1444b404b2cc71605cac59e29579160056e1fd32",
+        "running": true,
+        "health": null,
+        "oom": false,
+        "restarts": 0,
+        "memory_limit": 134217728,
+        "memory_swap": -1
+      },
+      {
+        "name": "/knowhub-feishu-v2-d6e99d894d3a-postgres-1",
+        "id": "a28745cef55ed901626c3711b2fdf0a1cdfe56ff6dd0c6dfb1aca9c3d9670028",
+        "image_id": "sha256:d6fb8f50e25ea880d20e3acad6862931f97cb23abf4efa9c6256d2e112ed8de4",
+        "revision": null,
+        "running": true,
+        "health": "healthy",
+        "oom": false,
+        "restarts": 0,
+        "memory_limit": 2147483648,
+        "memory_swap": -1
+      }
+    ],
+    "disk_free": {
+      "/": 274766516224,
+      "/mnt/sata0": 244756942848
+    },
+    "load": [
+      0.62,
+      0.92,
+      0.79
+    ],
+    "cpu_count": 16,
+    "pressure": {
+      "io": "some avg10=1.03 avg60=3.37 avg300=4.80 total=7135322429\nfull avg10=1.03 avg60=3.33 avg300=4.73 total=7108212437\n",
+      "memory": "some avg10=0.00 avg60=0.01 avg300=0.01 total=6310670\nfull avg10=0.00 avg60=0.01 avg300=0.00 total=2132522\n",
+      "cpu": "some avg10=0.16 avg60=0.30 avg300=0.09 total=7185892\n"
+    },
+    "schema": {
+      "version": 3061,
+      "dirty": false,
+      "active_queries": 1
+    },
+    "source": "c500ad9af0cf006d576e8da17db84421f997a191",
+    "status": "PASS_ACTUAL_FOUR_COMPONENT_COHORT_AND_COMPILED_PAYLOAD",
+    "actual_app_binary_sha256": "f1c13c7ab4161424ced5ea19ce7f51b7347d207fd816ee1565309e1be4262b03",
+    "schema_migrations_performed": 0,
+    "original_infrastructure_ids_preserved": true
+  },
+  "test_switch": {
+    "source": "c500ad9af0cf006d576e8da17db84421f997a191",
+    "target": "test",
+    "phase": "COHORT_RUNNING_PENDING_ACCEPTANCE_QUEUES_OWNED_PAUSED",
+    "actions": [
+      {
+        "script": "controller",
+        "args": [
+          "test",
+          "prepare"
+        ],
+        "phase": "COMPLETED",
+        "receipt": {
+          "source": "c500ad9af0cf006d576e8da17db84421f997a191",
+          "phase": "PREPARED_NO_SWITCH",
+          "services": [
+            "app",
+            "worker2",
+            "frontend",
+            "docreader"
+          ],
+          "schema": 3061,
+          "migrations": 0
+        }
+      },
+      {
+        "script": "queues",
+        "args": [
+          "test",
+          "pause"
+        ],
+        "phase": "COMPLETED",
+        "receipt": {
+          "phase": "PAUSED_NEW_DEQUEUES_ONLY",
+          "created_count": 11,
+          "prior_pauses_preserved": 2,
+          "tasks_deleted": false
+        }
+      },
+      {
+        "script": "queues",
+        "args": [
+          "test",
+          "drain"
+        ],
+        "phase": "COMPLETED",
+        "receipt": {
+          "status": "PASS_TWO_IDLE_SAMPLES",
+          "samples": [
+            {
+              "active": 0,
+              "unfinished": 0
+            },
+            {
+              "active": 0,
+              "unfinished": 0
+            }
+          ],
+          "unix_time": 1796689102.6507554,
+          "tasks_replayed": false
+        }
+      },
+      {
+        "script": "controller",
+        "args": [
+          "test",
+          "stop",
+          "worker2"
+        ],
+        "phase": "NOT_EXECUTED_RESOURCE_REFUSED_CONFIRMED"
+      },
+      {
+        "script": "queues",
+        "args": [
+          "test",
+          "drain"
+        ],
+        "phase": "COMPLETED",
+        "receipt": {
+          "status": "PASS_TWO_IDLE_SAMPLES",
+          "samples": [
+            {
+              "active": 0,
+              "unfinished": 0
+            },
+            {
+              "active": 0,
+              "unfinished": 0
+            }
+          ],
+          "unix_time": 1796689153.2550576,
+          "tasks_replayed": false
+        }
+      },
+      {
+        "script": "controller",
+        "args": [
+          "test",
+          "stop",
+          "worker2"
+        ],
+        "phase": "COMPLETED",
+        "receipt": {
+          "phase": "GRACEFULLY_STOPPED",
+          "service": "worker2",
+          "exit_code": 0
+        }
+      },
+      {
+        "script": "queues",
+        "args": [
+          "test",
+          "drain"
+        ],
+        "phase": "COMPLETED",
+        "receipt": {
+          "status": "PASS_TWO_IDLE_SAMPLES",
+          "samples": [
+            {
+              "active": 0,
+              "unfinished": 0
+            },
+            {
+              "active": 0,
+              "unfinished": 0
+            }
+          ],
+          "unix_time": 1796689166.5265632,
+          "tasks_replayed": false
+        }
+      },
+      {
+        "script": "controller",
+        "args": [
+          "test",
+          "stop",
+          "app"
+        ],
+        "phase": "COMPLETED",
+        "receipt": {
+          "phase": "GRACEFULLY_STOPPED",
+          "service": "app",
+          "exit_code": 0
+        }
+      },
+      {
+        "script": "queues",
+        "args": [
+          "test",
+          "drain"
+        ],
+        "phase": "COMPLETED",
+        "receipt": {
+          "status": "PASS_TWO_IDLE_SAMPLES",
+          "samples": [
+            {
+              "active": 0,
+              "unfinished": 0
+            },
+            {
+              "active": 0,
+              "unfinished": 0
+            }
+          ],
+          "unix_time": 1796689180.7270439,
+          "tasks_replayed": false
+        }
+      },
+      {
+        "script": "controller",
+        "args": [
+          "test",
+          "stop",
+          "docreader"
+        ],
+        "phase": "COMPLETED",
+        "receipt": {
+          "phase": "GRACEFULLY_STOPPED",
+          "service": "docreader",
+          "exit_code": 0
+        }
+      },
+      {
+        "script": "queues",
+        "args": [
+          "test",
+          "drain"
+        ],
+        "phase": "COMPLETED",
+        "receipt": {
+          "status": "PASS_TWO_IDLE_SAMPLES",
+          "samples": [
+            {
+              "active": 0,
+              "unfinished": 0
+            },
+            {
+              "active": 0,
+              "unfinished": 0
+            }
+          ],
+          "unix_time": 1796689195.066643,
+          "tasks_replayed": false
+        }
+      },
+      {
+        "script": "controller",
+        "args": [
+          "test",
+          "stop",
+          "frontend"
+        ],
+        "phase": "NOT_EXECUTED_RESOURCE_REFUSED_CONFIRMED"
+      },
+      {
+        "script": "queues",
+        "args": [
+          "test",
+          "drain"
+        ],
+        "phase": "COMPLETED",
+        "receipt": {
+          "status": "PASS_TWO_IDLE_SAMPLES",
+          "samples": [
+            {
+              "active": 0,
+              "unfinished": 0
+            },
+            {
+              "active": 0,
+              "unfinished": 0
+            }
+          ],
+          "unix_time": 1796689250.4545913,
+          "tasks_replayed": false
+        }
+      },
+      {
+        "script": "controller",
+        "args": [
+          "test",
+          "stop",
+          "frontend"
+        ],
+        "phase": "COMPLETED",
+        "receipt": {
+          "phase": "GRACEFULLY_STOPPED",
+          "service": "frontend",
+          "exit_code": 0
+        }
+      },
+      {
+        "script": "controller",
+        "args": [
+          "test",
+          "start",
+          "docreader"
+        ],
+        "phase": "COMPLETED",
+        "receipt": {
+          "phase": "HEALTHY_RUNTIME_INVARIANTS_PASSED",
+          "service": "docreader",
+          "image": "sha256:896cbdfe8aac122451042cae9bb6f2fed71d554ec0473cbe21f5b9c9907dfebb",
+          "container_id": "38de8e241de6197d3ad507da21a3c50a17d6c835f6cda902f89da922a31d80cb",
+          "health": "healthy",
+          "schema": 3061
+        }
+      },
+      {
+        "script": "controller",
+        "args": [
+          "test",
+          "start",
+          "app"
+        ],
+        "phase": "COMPLETED",
+        "receipt": {
+          "phase": "HEALTHY_RUNTIME_INVARIANTS_PASSED",
+          "service": "app",
+          "image": "sha256:e4b64df3842e5eb0317bd36fb473a483763c2fbb5d7adcd81f4c52441fd606b2",
+          "container_id": "0cab7454e55e07d043532a3d508a40a2ec1f454b3ebc9cf1651632b2af3bec35",
+          "health": "healthy",
+          "schema": 3061
+        }
+      },
+      {
+        "script": "controller",
+        "args": [
+          "test",
+          "start",
+          "worker2"
+        ],
+        "phase": "COMPLETED",
+        "receipt": {
+          "phase": "HEALTHY_RUNTIME_INVARIANTS_PASSED",
+          "service": "worker2",
+          "image": "sha256:e4b64df3842e5eb0317bd36fb473a483763c2fbb5d7adcd81f4c52441fd606b2",
+          "container_id": "345fadb6219c9677628052b4f0508b09a113a4ae7f7823f246a59b00c74c6a67",
+          "health": "healthy",
+          "schema": 3061
+        }
+      },
+      {
+        "script": "controller",
+        "args": [
+          "test",
+          "start",
+          "frontend"
+        ],
+        "phase": "COMPLETED",
+        "receipt": {
+          "phase": "HEALTHY_RUNTIME_INVARIANTS_PASSED",
+          "service": "frontend",
+          "image": "sha256:97f11b3ae86f8b91ab1c02f40ddd3ca590aa792f660b5b27823edcd099182767",
+          "container_id": "19ad97b5a34ec9e209144bafe30129f42f96e1a4dacdac39966e37cf812e4f97",
+          "health": null,
+          "schema": 3061
+        }
+      },
+      {
+        "script": "runtime-proof",
+        "args": [
+          "test"
+        ],
+        "phase": "COMPLETED",
+        "receipt": {
+          "target": "test",
+          "source": "c500ad9af0cf006d576e8da17db84421f997a191",
+          "status": "PASS_ACTUAL_FOUR_COMPONENT_COHORT_AND_COMPILED_PAYLOAD",
+          "schema": {
+            "version": 3061,
+            "dirty": false,
+            "active_queries": 1
+          },
+          "components": [
+            "/knowhub-feishu-v2-d6e99d894d3a-frontend-1",
+            "/knowhub-feishu-v2-d6e99d894d3a-worker2-1",
+            "/knowhub-feishu-v2-d6e99d894d3a-app-1",
+            "/knowhub-feishu-v2-d6e99d894d3a-docreader-1"
+          ],
+          "actual_binary_verified": true,
+          "infrastructure_preserved": true
+        }
+      }
+    ],
+    "utc": "2026-12-08T00:22:15.756594+00:00"
+  },
+  "test_queues_resumed": {
+    "phase": "RESUMED_OWN_PAUSES",
+    "resumed": 11,
+    "prior_pauses_preserved": 2
+  },
+  "role_and_unknown_retention": {
+    "utc": "2026-12-08T00:22:23.093380+00:00",
+    "phase": "after",
+    "status": "PASS_BOUNDED_ROLE_AND_EVALUATION_RETENTION",
+    "actors": [
+      {
+        "actor": "system_admin",
+        "system_admin": true,
+        "roles": [
+          "owner"
+        ],
+        "checks": [
+          {
+            "path": "/api/v1/portal/my-spaces",
+            "http": 200,
+            "expected": 200
+          },
+          {
+            "path": "/api/v1/knowledge-bases",
+            "http": 200,
+            "expected": 200
+          },
+          {
+            "path": "/api/v1/evaluation/datasets",
+            "http": 200,
+            "expected": 200
+          },
+          {
+            "path": "/api/v1/evaluation/runs",
+            "http": 200,
+            "expected": 200
+          }
+        ]
+      },
+      {
+        "actor": "viewer",
+        "system_admin": false,
+        "roles": [
+          "viewer"
+        ],
+        "checks": [
+          {
+            "path": "/api/v1/portal/my-spaces",
+            "http": 200,
+            "expected": 200
+          },
+          {
+            "path": "/api/v1/knowledge-bases",
+            "http": 200,
+            "expected": 200
+          },
+          {
+            "path": "/api/v1/evaluation/datasets",
+            "http": 403,
+            "expected": 403
+          },
+          {
+            "path": "/api/v1/evaluation/runs",
+            "http": 403,
+            "expected": 403
+          }
+        ]
+      }
+    ],
+    "viewer_private_evaluation_kb_http": 404,
+    "retained": {
+      "completed": {
+        "state": "succeeded",
+        "finished": 9,
+        "steps_started": 10,
+        "items_sha256": "6fdba1d328187dd7034b403d805e8cac602765d2986dc7666276cc650b064d6d"
+      },
+      "unknown": {
+        "state": "needs_review",
+        "finished": 0,
+        "steps_started": 1,
+        "items_sha256": "b7a6c7ba4ea28c12f10f4de4970e0f23ad2da25cea091904f01927d176f78ae0"
+      }
+    },
+    "permission_changes": false,
+    "oa_full_login": "USER_VERIFIED_PASSED_20261207"
+  },
+  "csv-runtime-acceptance": {
+    "source": "c500ad9af0cf006d576e8da17db84421f997a191",
+    "production_source": "019b117a7a91e8fa9c841be3f7c55c57de7f842e",
+    "production_mutations": false,
+    "model_calls_requested": 0,
+    "cases": [
+      {
+        "case": "csv-utf8",
+        "operation": "reparse_retained_fixture_once",
+        "phase": "PASS_API_CHUNKS_ORIGINAL_AND_MCP",
+        "original_sha256": "e05f50442ec901b2a0ccb4e7ab16990a7371ad3cef6ccdd07e674085273b5682",
+        "original_bytes": 75,
+        "parse_status": "completed",
+        "file_hash_bound": true,
+        "original_download_unchanged": true,
+        "chunks": 1,
+        "cell_checks_passed": 6,
+        "cell_checks_total": 6,
+        "replacement_character_present": false,
+        "mcp_literal_checks_passed": 6
+      },
+      {
+        "case": "csv-gbk",
+        "operation": "reparse_retained_fixture_once",
+        "phase": "PASS_API_CHUNKS_ORIGINAL_AND_MCP",
+        "original_sha256": "8071dfe12560b582f1eb2c9202af59e51f2fed72c5d4d5bcf21ab38ba84bb5db",
+        "original_bytes": 64,
+        "parse_status": "completed",
+        "file_hash_bound": true,
+        "original_download_unchanged": true,
+        "chunks": 1,
+        "cell_checks_passed": 6,
+        "cell_checks_total": 6,
+        "replacement_character_present": false,
+        "mcp_literal_checks_passed": 6
+      },
+      {
+        "case": "extended-utf8",
+        "operation": "upload_new_fixture_once",
+        "phase": "PASS_API_CHUNKS_ORIGINAL_AND_MCP",
+        "original_sha256": "cbc7a2be5d09655c00df3d47109a59a39f25c355dfbe65093488debf16bf47a4",
+        "original_bytes": 164,
+        "parse_status": "completed",
+        "file_hash_bound": true,
+        "original_download_unchanged": true,
+        "chunks": 1,
+        "cell_checks_passed": 12,
+        "cell_checks_total": 12,
+        "replacement_character_present": false,
+        "mcp_literal_checks_passed": 12
+      },
+      {
+        "case": "extended-gbk",
+        "operation": "upload_new_fixture_once",
+        "phase": "PASS_API_CHUNKS_ORIGINAL_AND_MCP",
+        "original_sha256": "9639e30b76044bb098b0fdb9bced141ddb5ac4b199d83d90e4ed057f823b6cdc",
+        "original_bytes": 133,
+        "parse_status": "completed",
+        "file_hash_bound": true,
+        "original_download_unchanged": true,
+        "chunks": 1,
+        "cell_checks_passed": 12,
+        "cell_checks_total": 12,
+        "replacement_character_present": false,
+        "mcp_literal_checks_passed": 12
+      },
+      {
+        "case": "malformed-gbk",
+        "operation": "upload_new_fixture_once",
+        "phase": "PASS_PERSISTED_ENCODING_FAILURE",
+        "original_sha256": "302d2346785caf301dc7e7f28d90eb8d3d85f1e428b4d963557ffbae9ee8658d",
+        "original_bytes": 24,
+        "parse_status": "failed",
+        "file_hash_bound": true,
+        "original_download_unchanged": true,
+        "failure": {
+          "code": "file_encoding_unsupported",
+          "state": "needs_attention",
+          "action": "check_file_format",
+          "attempts": 1,
+          "auto_retry": false,
+          "max_attempts": 4
+        }
+      }
+    ],
+    "phase": "PASS_BOUNDED_RUNTIME_CASES",
+    "utc": "2026-12-08T00:24:20.683642+00:00",
+    "answer_accuracy": "NOT_EVALUATED",
+    "transient_retry_scope": "Exact-head native PostgreSQL/SQLite/race CI; no live service fault injection"
+  },
+  "csv-postgres-proof": {
+    "status": "PASS_ACTUAL_POSTGRES_CHUNKS_AND_TERMINAL_STATE",
+    "cases": [
+      {
+        "case": "csv-utf8",
+        "status": "completed",
+        "api_chunks_equal_postgres": 1,
+        "additional_db_chunks": 0
+      },
+      {
+        "case": "csv-gbk",
+        "status": "completed",
+        "api_chunks_equal_postgres": 1,
+        "additional_db_chunks": 0
+      },
+      {
+        "case": "extended-utf8",
+        "status": "completed",
+        "api_chunks_equal_postgres": 1,
+        "additional_db_chunks": 0
+      },
+      {
+        "case": "extended-gbk",
+        "status": "completed",
+        "api_chunks_equal_postgres": 1,
+        "additional_db_chunks": 0
+      },
+      {
+        "case": "malformed-gbk",
+        "status": "failed",
+        "api_chunks_equal_postgres": 0,
+        "additional_db_chunks": 0,
+        "persisted_failure": {
+          "code": "file_encoding_unsupported",
+          "state": "needs_attention",
+          "action": "check_file_format",
+          "attempts": 1,
+          "auto_retry": false,
+          "max_attempts": 4
+        },
+        "updated_at": "2026-12-08T00:24:18.997824+00:00"
+      }
+    ],
+    "read_only": true,
+    "raw_content_output": false,
+    "source": "c500ad9af0cf006d576e8da17db84421f997a191",
+    "utc": "2026-12-08T00:24:30.883566+00:00"
+  },
+  "csv-postgres-failure-stability": {
+    "status": "PASS_ACTUAL_POSTGRES_CHUNKS_AND_TERMINAL_STATE",
+    "cases": [
+      {
+        "case": "csv-utf8",
+        "status": "completed",
+        "api_chunks_equal_postgres": 1,
+        "additional_db_chunks": 0
+      },
+      {
+        "case": "csv-gbk",
+        "status": "completed",
+        "api_chunks_equal_postgres": 1,
+        "additional_db_chunks": 0
+      },
+      {
+        "case": "extended-utf8",
+        "status": "completed",
+        "api_chunks_equal_postgres": 1,
+        "additional_db_chunks": 0
+      },
+      {
+        "case": "extended-gbk",
+        "status": "completed",
+        "api_chunks_equal_postgres": 1,
+        "additional_db_chunks": 0
+      },
+      {
+        "case": "malformed-gbk",
+        "status": "failed",
+        "api_chunks_equal_postgres": 0,
+        "additional_db_chunks": 0,
+        "persisted_failure": {
+          "code": "file_encoding_unsupported",
+          "state": "needs_attention",
+          "action": "check_file_format",
+          "attempts": 1,
+          "auto_retry": false,
+          "max_attempts": 4
+        },
+        "updated_at": "2026-12-08T00:24:18.997824+00:00"
+      }
+    ],
+    "read_only": true,
+    "raw_content_output": false,
+    "source": "c500ad9af0cf006d576e8da17db84421f997a191",
+    "utc": "2026-12-08T00:25:13.272658+00:00",
+    "failure_unchanged_since": "2026-12-08T00:24:30.883566+00:00"
+  },
+  "csv-codex-acceptance": {
+    "source": "c500ad9af0cf006d576e8da17db84421f997a191",
+    "phase": "PASS_ACTUAL_CODEX_CSV_TOOL_BODIES",
+    "exit_code": 0,
+    "model": "gpt-6.1-sol",
+    "tools": [
+      {
+        "tool": "read_document",
+        "is_error": false,
+        "body_parsed": true,
+        "leading_zero": true,
+        "identifier": true,
+        "chinese_value": true,
+        "percent": true,
+        "body_sha256": "ed51ad8793c7a67cba0b2afdcbb4f9baa945c19d3dfdf3eea409de509158f41e"
+      },
+      {
+        "tool": "read_document",
+        "is_error": false,
+        "body_parsed": true,
+        "leading_zero": true,
+        "identifier": true,
+        "chinese_value": true,
+        "percent": true,
+        "body_sha256": "4de48f3f27e06c566c664ebb55db5a785b9b5c09a82b903732cd1a54901cf7dd"
+      }
+    ],
+    "answer_accuracy": "NOT_EVALUATED",
+    "utc": "2026-12-08T00:25:04.259015+00:00"
+  },
+  "csv-browser-proof": {
+    "source": "c500ad9af0cf006d576e8da17db84421f997a191",
+    "status": "PASS_ACTUAL_CSV_ORIGINAL_PREVIEW",
+    "page": "5cfca625-fbf9-4bbf-a134-22d19eecbc55",
+    "cases": [
+      {
+        "case": "csv-utf8",
+        "actual_vue_mounted": true,
+        "tables": 1,
+        "cell_checks_passed": 6,
+        "cell_checks_total": 6,
+        "error": false,
+        "loading": false,
+        "original_sha256": "e05f50442ec901b2a0ccb4e7ab16990a7371ad3cef6ccdd07e674085273b5682"
+      },
+      {
+        "case": "csv-gbk",
+        "actual_vue_mounted": true,
+        "tables": 1,
+        "cell_checks_passed": 6,
+        "cell_checks_total": 6,
+        "error": false,
+        "loading": false,
+        "original_sha256": "8071dfe12560b582f1eb2c9202af59e51f2fed72c5d4d5bcf21ab38ba84bb5db"
+      },
+      {
+        "case": "extended-utf8",
+        "actual_vue_mounted": true,
+        "tables": 1,
+        "cell_checks_passed": 12,
+        "cell_checks_total": 12,
+        "error": false,
+        "loading": false,
+        "original_sha256": "cbc7a2be5d09655c00df3d47109a59a39f25c355dfbe65093488debf16bf47a4"
+      },
+      {
+        "case": "extended-gbk",
+        "actual_vue_mounted": true,
+        "tables": 1,
+        "cell_checks_passed": 12,
+        "cell_checks_total": 12,
+        "error": false,
+        "loading": false,
+        "original_sha256": "9639e30b76044bb098b0fdb9bced141ddb5ac4b199d83d90e4ed057f823b6cdc"
+      }
+    ],
+    "utc": "2026-12-08T00:24:56.816088+00:00",
+    "raw_text_output": false
+  },
+  "runtime_limits": [
+    "Transient retry contract verified by exact-head native PostgreSQL/SQLite/race CI, without live dependency fault injection",
+    "No answer accuracy or broad business-format coverage claim",
+    "Unknown evaluation and physical outcomes retained without replay",
+    "Production is still019b until actual cutover evidence exists"
+  ],
+  "resource_recovery": {
+    "sudo_probe": {
+      "kernel_error_counts": {
+        "i/o error": 0,
+        "ata": 0,
+        "reset": 0,
+        "timeout": 0,
+        "ext4": 0,
+        "nvme": 0,
+        "blk_update_request": 0
+      },
+      "kernel_error_total": 0,
+      "kernel_read_exit": 0,
+      "status": "BOUNDED_PRIVILEGED_READONLY_ATTRIBUTION",
+      "processes": [
+        {
+          "pid": 1518,
+          "uid": 114,
+          "name": "mysqld",
+          "read_bytes_3s": 0,
+          "write_bytes_3s": 1564672
+        },
+        {
+          "pid": 470,
+          "uid": 0,
+          "name": "jbd2/dm-0-8",
+          "read_bytes_3s": 0,
+          "write_bytes_3s": 106496
+        },
+        {
+          "pid": 2913,
+          "uid": 999,
+          "name": "redis-server",
+          "read_bytes_3s": 0,
+          "write_bytes_3s": 28672
+        },
+        {
+          "pid": 1523,
+          "uid": 0,
+          "name": "dockerd",
+          "read_bytes_3s": 0,
+          "write_bytes_3s": 24576
+        },
+        {
+          "pid": 2782,
+          "uid": 0,
+          "name": "containerd-shim",
+          "read_bytes_3s": 0,
+          "write_bytes_3s": 4096
+        },
+        {
+          "pid": 296886,
+          "uid": 0,
+          "name": "containerd-shim",
+          "read_bytes_3s": 0,
+          "write_bytes_3s": 4096
+        },
+        {
+          "pid": 589534,
+          "uid": 0,
+          "name": "kworker/u32:2-poll_megasas0_status",
+          "read_bytes_3s": 4096,
+          "write_bytes_3s": 0
+        }
+      ],
+      "block_mounts": [
+        {
+          "device": "/dev/mapper/ubuntu--vg-ubuntu--lv",
+          "mount": "/",
+          "type": "ext4"
+        },
+        {
+          "device": "/dev/loop2",
+          "mount": "/snap/lxd/40526",
+          "type": "squashfs"
+        },
+        {
+          "device": "/dev/loop0",
+          "mount": "/snap/core20/2769",
+          "type": "squashfs"
+        },
+        {
+          "device": "/dev/loop1",
+          "mount": "/snap/core20/2866",
+          "type": "squashfs"
+        },
+        {
+          "device": "/dev/loop3",
+          "mount": "/snap/snapd/27710",
+          "type": "squashfs"
+        },
+        {
+          "device": "/dev/loop4",
+          "mount": "/snap/core24/1643",
+          "type": "squashfs"
+        },
+        {
+          "device": "/dev/loop5",
+          "mount": "/snap/snapd/27591",
+          "type": "squashfs"
+        },
+        {
+          "device": "/dev/loop7",
+          "mount": "/snap/go/11262",
+          "type": "squashfs"
+        },
+        {
+          "device": "/dev/loop6",
+          "mount": "/snap/lxd/40364",
+          "type": "squashfs"
+        },
+        {
+          "device": "/dev/sda2",
+          "mount": "/boot",
+          "type": "ext4"
+        },
+        {
+          "device": "/dev/sda1",
+          "mount": "/boot/efi",
+          "type": "vfat"
+        },
+        {
+          "device": "/dev/mapper/data--vg-data--lov0",
+          "mount": "/mnt/sata0",
+          "type": "ext4"
+        }
+      ],
+      "credentials_command_lines_and_business_files_read": false,
+      "utc": "2026-12-07T23:42:48.167309+00:00"
+    },
+    "device_window": {
+      "window_seconds": 5.005369855003664,
+      "devices": {
+        "sdb": {
+          "read_iops": 4.794850469642753,
+          "write_iops": 54.34163865595121,
+          "read_mib_s": 0.13657207555134795,
+          "write_mib_s": 0.4838553533819185,
+          "read_await_ms": 6.875,
+          "write_await_ms": 0.8419117647058824,
+          "inflight": 0,
+          "average_queue_depth": 0.02317511060327331,
+          "util_percent": 4.635022120654662,
+          "slaves": [],
+          "dm_name": null
+        },
+        "sdb1": {
+          "read_iops": 4.794850469642753,
+          "write_iops": 54.34163865595121,
+          "read_mib_s": 0.13657207555134795,
+          "write_mib_s": 0.4838553533819185,
+          "read_await_ms": 6.875,
+          "write_await_ms": 0.8419117647058824,
+          "inflight": 0,
+          "average_queue_depth": 0.02317511060327331,
+          "util_percent": 4.635022120654662,
+          "slaves": [],
+          "dm_name": null
+        },
+        "sda": {
+          "read_iops": 0.0,
+          "write_iops": 40.556443555728286,
+          "read_mib_s": 0.0,
+          "write_mib_s": 0.24192767669095924,
+          "read_await_ms": null,
+          "write_await_ms": 25.004926108374384,
+          "inflight": 0,
+          "average_queue_depth": 0.9310001328556347,
+          "util_percent": 1.7581118388690098,
+          "slaves": [],
+          "dm_name": null
+        },
+        "sda1": {
+          "read_iops": 0.0,
+          "write_iops": 0.0,
+          "read_mib_s": 0.0,
+          "write_mib_s": 0.0,
+          "read_await_ms": null,
+          "write_await_ms": null,
+          "inflight": 0,
+          "average_queue_depth": 0.0,
+          "util_percent": 0.0,
+          "slaves": [],
+          "dm_name": null
+        },
+        "sda2": {
+          "read_iops": 0.0,
+          "write_iops": 0.0,
+          "read_mib_s": 0.0,
+          "write_mib_s": 0.0,
+          "read_await_ms": null,
+          "write_await_ms": null,
+          "inflight": 0,
+          "average_queue_depth": 0.0,
+          "util_percent": 0.0,
+          "slaves": [],
+          "dm_name": null
+        },
+        "sda3": {
+          "read_iops": 0.0,
+          "write_iops": 40.556443555728286,
+          "read_mib_s": 0.0,
+          "write_mib_s": 0.24192767669095924,
+          "read_await_ms": null,
+          "write_await_ms": 25.004926108374384,
+          "inflight": 0,
+          "average_queue_depth": 0.9310001328556347,
+          "util_percent": 1.7581118388690098,
+          "slaves": [],
+          "dm_name": null
+        },
+        "dm-0": {
+          "read_iops": 0.0,
+          "write_iops": 51.344857112424485,
+          "read_mib_s": 0.0,
+          "write_mib_s": 0.24192767669095924,
+          "read_await_ms": null,
+          "write_await_ms": 19.56420233463035,
+          "inflight": 0,
+          "average_queue_depth": 1.0045211733901567,
+          "util_percent": 1.7581118388690098,
+          "slaves": [
+            "sda3"
+          ],
+          "dm_name": "ubuntu--vg-ubuntu--lv"
+        },
+        "dm-1": {
+          "read_iops": 4.794850469642753,
+          "write_iops": 81.91202885639704,
+          "read_mib_s": 0.13657207555134795,
+          "write_mib_s": 0.4838553533819185,
+          "read_await_ms": 7.0,
+          "write_await_ms": 0.4292682926829268,
+          "inflight": 0,
+          "average_queue_depth": 0.06872619006487946,
+          "util_percent": 4.635022120654662,
+          "slaves": [
+            "sdb1"
+          ],
+          "dm_name": "data--vg-data--lov0"
+        }
+      },
+      "io_psi_before": "some avg10=0.00 avg60=0.39 avg300=0.52 total=7038584214\nfull avg10=0.00 avg60=0.39 avg300=0.52 total=7012452640\n",
+      "io_psi_after": "some avg10=0.00 avg60=0.35 avg300=0.51 total=7038614541\nfull avg10=0.00 avg60=0.35 avg300=0.51 total=7012482943\n",
+      "docker_root": "/mnt/sata0/lib/docker",
+      "mount_devices": [
+        {
+          "device": "/dev/mapper/ubuntu--vg-ubuntu--lv",
+          "mount": "/"
+        },
+        {
+          "device": "/dev/loop2",
+          "mount": "/snap/lxd/40526"
+        },
+        {
+          "device": "/dev/loop0",
+          "mount": "/snap/core20/2769"
+        },
+        {
+          "device": "/dev/loop1",
+          "mount": "/snap/core20/2866"
+        },
+        {
+          "device": "/dev/loop3",
+          "mount": "/snap/snapd/27710"
+        },
+        {
+          "device": "/dev/loop4",
+          "mount": "/snap/core24/1643"
+        },
+        {
+          "device": "/dev/loop5",
+          "mount": "/snap/snapd/27591"
+        },
+        {
+          "device": "/dev/loop7",
+          "mount": "/snap/go/11262"
+        },
+        {
+          "device": "/dev/loop6",
+          "mount": "/snap/lxd/40364"
+        },
+        {
+          "device": "/dev/sda2",
+          "mount": "/boot"
+        },
+        {
+          "device": "/dev/sda1",
+          "mount": "/boot/efi"
+        },
+        {
+          "device": "/dev/mapper/data--vg-data--lov0",
+          "mount": "/mnt/sata0"
+        }
+      ],
+      "utc": "2026-12-07T23:43:39.773243+00:00"
+    }
+  },
+  "production_preflight_backup": {
+    "source": "c500ad9af0cf006d576e8da17db84421f997a191",
+    "phase": "PASS_EXISTING_AUTHENTICATED_BACKUP_CURRENT_CONFIG_AND_CURRENT_ROLLBACK_IMAGES",
+    "retained_backup": {
+      "offhost-stream-status.json": {
+        "phase": "encrypted_source_stream_complete",
+        "services_changed": false,
+        "schema_after": {
+          "schema": 3055,
+          "dirty": false
+        }
+      },
+      "permissions-backup-status.json": {
+        "phase": "permissions_config_backup_complete"
+      },
+      "rollback-images-oci-validation.json": {
+        "phase": "PASS_RETAINED_OCI_ROLLBACK_ARCHIVE_VERIFIED",
+        "services_changed": false,
+        "bytes": 6679025152,
+        "archive_sha256": "0170bf0d0fd052d4105adcfe9af4164151123dff0c680df5a7ad916d1394353e"
+      }
+    },
+    "current_rollback": [
+      {
+        "service": "app",
+        "rollback_image": "sha256:0f86c721cb5e560aa8469f4bfbf56c82215f5ff6fb04220b5959d81099fd745d",
+        "configuration_hashes_checked": 32
+      },
+      {
+        "service": "frontend",
+        "rollback_image": "sha256:af8082ae0afc89233badbebcb4853ec8bf68c009229462ac6a3126bcd90d3f09",
+        "configuration_hashes_checked": 21
+      },
+      {
+        "service": "docreader",
+        "rollback_image": "sha256:5807cb728843699192903c84579e472275090e5fa10391006dab472429a9094e",
+        "configuration_hashes_checked": 17
+      },
+      {
+        "service": "mcp",
+        "rollback_image": "sha256:5cb78a0db753215d4de1418e603e0a05f5b3d46fbc504c06b29af4d35079792e",
+        "configuration_hashes_checked": 5
+      }
+    ],
+    "db_restore_authorized_for_code_rollback": false,
+    "production_changed": false,
+    "utc": "2026-12-07T23:49:38.557536+00:00"
+  }
 }
