@@ -32995,6 +32995,12 @@
                     "x-agent": true,
                     "x-agent-response": true
                 },
+                "tracking_since": {
+                    "description": "TrackingSince is the earliest day this KB has a usage row for, empty when\nit has none yet. Callers must read it before drawing conclusions from\nzero_usage: a window that starts before tracking began reports documents\nas unused only because nobody was counting yet. This matters most right\nafter an upgrade, when the table is new and every existing document would\notherwise look dead on the first report.",
+                    "type": "string",
+                    "x-agent": true,
+                    "x-agent-response": true
+                },
                 "trend": {
                     "description": "Trend is the KB-wide daily series across the window.",
                     "type": "array",

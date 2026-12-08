@@ -5697,6 +5697,17 @@ definitions:
         type: array
         x-agent: true
         x-agent-response: true
+      tracking_since:
+        description: |-
+          TrackingSince is the earliest day this KB has a usage row for, empty when
+          it has none yet. Callers must read it before drawing conclusions from
+          zero_usage: a window that starts before tracking began reports documents
+          as unused only because nobody was counting yet. This matters most right
+          after an upgrade, when the table is new and every existing document would
+          otherwise look dead on the first report.
+        type: string
+        x-agent: true
+        x-agent-response: true
       trend:
         description: Trend is the KB-wide daily series across the window.
         items:
