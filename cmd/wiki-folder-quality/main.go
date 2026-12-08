@@ -175,7 +175,8 @@ func apply(ctx context.Context, conn *pgx.Conn, plan *folderPlan, backup string,
 		// changes, concurrent edits and already-applied rows all become no-ops.
 		var matches bool
 		if !restore {
-			err = tx.QueryRow(ctx, "SELECT to_jsonb(f)=$2::jsonb AND ("+eligibleFolder+") FROM wiki_folders f WHERE id=$1",
+			err = tx.QueryRow(ctx, "SELECT to_jsonb(f)=$2::jsonb AND ("+
+				eligibleFolder+") FROM wiki_folders f WHERE id=$1",
 				row.ID, canonical.String()).
 				Scan(&matches)
 		} else {

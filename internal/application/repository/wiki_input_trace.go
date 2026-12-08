@@ -21,6 +21,7 @@ type WikiInputTrace struct {
 	broad bool
 }
 
+// StartWikiInputTrace starts an operation-local closure from verified source IDs.
 func StartWikiInputTrace(ctx context.Context, sources ...string) (context.Context, *WikiInputTrace) {
 	p, _ := ctx.Value(wikiGenerationProofKey{}).(*wikiGenerationProof)
 	// Older/full-inventory compositions lack the per-page guarded reader.
@@ -39,12 +40,13 @@ func StartWikiInputTrace(ctx context.Context, sources ...string) (context.Contex
 	return context.WithValue(ctx, wikiInputTraceKey{}, t), t
 }
 
+// WikiInputTraceActive reports whether the current producer records input reads.
 func WikiInputTraceActive(ctx context.Context) bool {
 	t, _ := ctx.Value(wikiInputTraceKey{}).(*WikiInputTrace)
 	return t != nil
 }
 
-// Snapshot travels atomically with a cached value, never with a cache key alone.
+// SnapshotWikiInputTrace captures inputs to travel atomically with a cached value.
 func SnapshotWikiInputTrace(ctx context.Context) *WikiInputTrace {
 	t, _ := ctx.Value(wikiInputTraceKey{}).(*WikiInputTrace)
 	if t == nil {
@@ -59,6 +61,7 @@ func SnapshotWikiInputTrace(ctx context.Context) *WikiInputTrace {
 	return captured
 }
 
+// IncludeWikiInputTrace inherits the complete input closure of a cached value.
 func IncludeWikiInputTrace(ctx context.Context, input *WikiInputTrace) {
 	t, _ := ctx.Value(wikiInputTraceKey{}).(*WikiInputTrace)
 	if t == nil || t == input {
@@ -83,7 +86,7 @@ func IncludeWikiInputTrace(ctx context.Context, input *WikiInputTrace) {
 	}
 }
 
-// Untraced cache hits retain the full closure; omission never implies independence.
+// BroadenWikiInputTrace retains the full closure for untraced legacy inputs.
 func BroadenWikiInputTrace(ctx context.Context) {
 	if t, _ := ctx.Value(wikiInputTraceKey{}).(*WikiInputTrace); t != nil {
 		t.mu.Lock()
@@ -92,6 +95,7 @@ func BroadenWikiInputTrace(ctx context.Context) {
 	}
 }
 
+// MergeWikiInputTraces combines map inputs for one reduce operation.
 func MergeWikiInputTraces(ctx context.Context, inputs ...*WikiInputTrace) context.Context {
 	ctx, t := StartWikiInputTrace(ctx)
 	if t == nil {

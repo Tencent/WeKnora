@@ -111,22 +111,26 @@ func TestMaterializeWikiFolderPostgresConcurrentAndRollback(t *testing.T) {
 			tx := db.Begin()
 			require.NoError(t, tx.Error)
 			t.Cleanup(func() { _ = tx.Rollback().Error })
-			if intent == "rename" {
+			switch intent {
+			case "rename":
 				require.NoError(t, tx.Model(folder).Update("retain_empty", true).Error)
-			} else if intent == "manual child" {
+			case "manual child":
 				child := &types.WikiFolder{
 					ID: uuid.NewString(), TenantID: 1, KnowledgeBaseID: "kb",
-					ParentID: folder.ID, Name: "Child", Path: intent + "/Child", Depth: 2, Origin: "manual", RetainEmpty: true,
+					ParentID: folder.ID, Name: "Child", Path: intent + "/Child", Depth: 2,
+					Origin: "manual", RetainEmpty: true,
 				}
 				require.NoError(t, NewWikiPageRepository(tx).CreateFolder(t.Context(), child))
-			} else {
+			default:
 				page := makeWikiPage("kb", "concept/locked", "concept", "published")
 				page.PlannedFolderPath = []string{intent}
 				require.NoError(t, materializeWikiPageFolder(tx, page))
 				require.NoError(t, tx.Create(page).Error)
 			}
 			result := make(chan error, 1)
-			go func() { result <- (&wikiPageRepository{db: db}).DeleteAutoFolderIfEmpty(t.Context(), "kb", folder.ID) }()
+			go func() {
+				result <- (&wikiPageRepository{db: db}).DeleteAutoFolderIfEmpty(t.Context(), "kb", folder.ID)
+			}()
 			// Prove the competing delete reached PostgreSQL and waits for our
 			// transaction, rather than relying on goroutine scheduling or sleeps.
 			require.Eventually(t, func() bool {
