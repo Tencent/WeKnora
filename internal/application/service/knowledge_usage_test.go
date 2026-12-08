@@ -242,3 +242,34 @@ func TestUsageStatDayUTC(t *testing.T) {
 	in := time.Date(2026, 12, 4, 2, 0, 0, 0, shanghai)
 	require.Equal(t, "2026-12-03", types.UsageStatDayUTC(in).Format(types.UsageStatDateLayout))
 }
+
+// TestStatsReportsTrackingCoverage pins the cold-start guard. A window that
+// starts after counting began is fully tracked; one that reaches back past the
+// first recorded day is not, and zero_usage in that window proves nothing.
+func TestStatsReportsTrackingCoverage(t *testing.T) {
+	from := time.Date(2026, 12, 1, 0, 0, 0, 0, time.UTC)
+	to := time.Date(2026, 12, 8, 0, 0, 0, 0, time.UTC)
+
+	cases := []struct {
+		name     string
+		earliest string
+		wantComp bool
+	}{
+		{"tracking started before the window", "2026-11-15", true},
+		{"tracking started on the window's first day", "2026-12-01", true},
+		{"tracking started inside the window", "2026-12-04", false},
+		{"nothing tracked yet", "", false},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			repo := &fakeUsageRepo{earliest: tc.earliest}
+			svc := newTestUsageService(repo, time.Now())
+			resp, err := svc.Stats(context.Background(), types.KnowledgeUsageQuery{
+				TenantID: 1, KnowledgeBaseID: "kb", From: from, To: to,
+			})
+			require.NoError(t, err)
+			require.Equal(t, tc.earliest, resp.TrackingSince)
+			require.Equal(t, tc.wantComp, resp.TrackingComplete)
+		})
+	}
+}

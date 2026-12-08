@@ -34,16 +34,34 @@ func (s *knowledgeBaseService) recordRetrievalUsage(
 		return
 	}
 
-	kbIDs := make([]string, 0, 4)
-	seen := make(map[string]struct{}, 4)
+	// Drop documents an earlier sub-query in this request already counted. The
+	// filter runs per document over the whole slice, before any per-chunk work,
+	// so a document's remaining chunks stay with it: the scope suppresses the
+	// duplicate *document*, not the duplicate *chunk*. Doing this inside the
+	// loop below would keep only the first chunk of every document and silently
+	// shrink RetrieveChunkHits.
+	//
+	// A row without a KB id is left unmarked: it cannot be attributed now, but
+	// an identical document may still arrive from another sub-query carrying the
+	// id, and claiming it here would suppress that one instead.
+	kept := make([]*types.SearchResult, 0, len(results))
 	for _, r := range results {
-		if r == nil || r.KnowledgeBaseID == "" {
+		if r == nil {
 			continue
 		}
-		// Claim the document under this request's scope. A document already
-		// counted by an earlier sub-query is skipped here, before the owner
-		// lookup, so a repeat never reaches the recorder at all.
-		if !types.FirstSeenInScope(ctx, r.KnowledgeID) {
+		if r.KnowledgeBaseID != "" && !types.FirstSeenInScope(ctx, r.KnowledgeID) {
+			continue
+		}
+		kept = append(kept, r)
+	}
+	if len(kept) == 0 {
+		return
+	}
+
+	kbIDs := make([]string, 0, 4)
+	seen := make(map[string]struct{}, 4)
+	for _, r := range kept {
+		if r.KnowledgeBaseID == "" {
 			continue
 		}
 		if _, ok := seen[r.KnowledgeBaseID]; ok {
@@ -71,7 +89,7 @@ func (s *knowledgeBaseService) recordRetrievalUsage(
 	}
 
 	groupByOwner := make(map[uint64][]*types.SearchResult, len(ownerByKB))
-	for _, r := range results {
+	for _, r := range kept {
 		if r == nil {
 			continue
 		}

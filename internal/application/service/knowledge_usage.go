@@ -324,6 +324,11 @@ func (s *KnowledgeUsageService) Stats(
 			q.KnowledgeBaseID, err)
 		trackingSince = ""
 	}
+	// The window is fully tracked only when counting started on or before its
+	// first day. Both sides are YYYY-MM-DD, so a string compare is a date
+	// compare; an empty trackingSince means nothing was ever recorded and the
+	// window cannot be complete.
+	trackingComplete := trackingSince != "" && fromStr >= trackingSince
 
 	trend := make([]types.KnowledgeUsageTrendPoint, 0, len(trendByDate))
 	for _, point := range trendByDate {
@@ -349,6 +354,7 @@ func (s *KnowledgeUsageService) Stats(
 		From:                fromStr,
 		To:                  toStr,
 		TrackingSince:       trackingSince,
+		TrackingComplete:    trackingComplete,
 		Top:                 top,
 		ZeroUsage:           zero,
 		ZeroUsageTotal:      zeroTotal,

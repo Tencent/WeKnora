@@ -114,3 +114,85 @@ func (r *usageStubRepo) GetKnowledgeBaseByIDs(
 	}
 	return got, nil
 }
+
+// TestRecordRetrievalUsageKeepsEveryChunkOfADocument is the guard on the scope
+// dedupe: the scope drops a repeated document, not a repeated document's other
+// chunks. Retrieval counts one request per document, but chunk hits are the
+// evidence that the document was actually matched — collapsing them to one
+// chunk per document would understate every multi-chunk hit.
+func TestRecordRetrievalUsageKeepsEveryChunkOfADocument(t *testing.T) {
+	rec := &fakeRecorder{}
+	s := &knowledgeBaseService{
+		usageService: rec,
+		repo: &usageStubRepo{kbs: map[string]*types.KnowledgeBase{
+			"kb": {ID: "kb", TenantID: 7},
+		}},
+	}
+	results := []*types.SearchResult{
+		{ID: "c1", KnowledgeID: "doc-a", KnowledgeBaseID: "kb", MatchType: types.MatchTypeEmbedding},
+		{ID: "c2", KnowledgeID: "doc-a", KnowledgeBaseID: "kb", MatchType: types.MatchTypeEmbedding},
+		{ID: "c3", KnowledgeID: "doc-a", KnowledgeBaseID: "kb", MatchType: types.MatchTypeEmbedding},
+	}
+
+	s.recordRetrievalUsage(context.Background(), results, true)
+
+	require.Len(t, rec.calls, 1, "one document is one recording")
+	require.Len(t, rec.calls[0].documents, 3,
+		"all three chunks of doc-a must reach the recorder, not just the first")
+}
+
+// TestRecordRetrievalUsageScopeIsPerRequest pins that the scope suppresses a
+// repeated document across sub-queries while leaving a fresh request alone.
+func TestRecordRetrievalUsageScopeIsPerRequest(t *testing.T) {
+	rec := &fakeRecorder{}
+	s := &knowledgeBaseService{
+		usageService: rec,
+		repo: &usageStubRepo{kbs: map[string]*types.KnowledgeBase{
+			"kb": {ID: "kb", TenantID: 7},
+		}},
+	}
+	first := []*types.SearchResult{
+		{ID: "c1", KnowledgeID: "doc-a", KnowledgeBaseID: "kb", MatchType: types.MatchTypeEmbedding},
+	}
+	second := []*types.SearchResult{
+		{ID: "c9", KnowledgeID: "doc-a", KnowledgeBaseID: "kb", MatchType: types.MatchTypeEmbedding},
+		{ID: "c2", KnowledgeID: "doc-b", KnowledgeBaseID: "kb", MatchType: types.MatchTypeEmbedding},
+	}
+
+	ctx := types.WithRetrievalScope(context.Background())
+	s.recordRetrievalUsage(ctx, first, true)
+	s.recordRetrievalUsage(ctx, second, true)
+
+	require.Len(t, rec.calls, 2)
+	require.Equal(t, []string{"doc-a"}, rec.calls[0].documents)
+	require.Equal(t, []string{"doc-b"}, rec.calls[1].documents,
+		"doc-a was already counted in this request; doc-b is new")
+
+	// A new request starts a new scope and counts both again.
+	rec.calls = nil
+	ctx2 := types.WithRetrievalScope(context.Background())
+	s.recordRetrievalUsage(ctx2, first, true)
+	s.recordRetrievalUsage(ctx2, second, true)
+	require.Len(t, rec.calls, 2)
+	require.Equal(t, []string{"doc-a"}, rec.calls[0].documents)
+	require.Equal(t, []string{"doc-a", "doc-b"}, rec.calls[1].documents,
+		"a second request sees doc-a again")
+}
+
+// TestRecordRetrievalUsageWithoutScopeCountsEveryCall guards the no-scope path:
+// callers that never open a scope must behave exactly as before.
+func TestRecordRetrievalUsageWithoutScopeCountsEveryCall(t *testing.T) {
+	rec := &fakeRecorder{}
+	s := &knowledgeBaseService{
+		usageService: rec,
+		repo: &usageStubRepo{kbs: map[string]*types.KnowledgeBase{
+			"kb": {ID: "kb", TenantID: 7},
+		}},
+	}
+	results := []*types.SearchResult{
+		{ID: "c1", KnowledgeID: "doc-a", KnowledgeBaseID: "kb", MatchType: types.MatchTypeEmbedding},
+	}
+	s.recordRetrievalUsage(context.Background(), results, true)
+	s.recordRetrievalUsage(context.Background(), results, true)
+	require.Len(t, rec.calls, 2, "without a scope both calls count")
+}
