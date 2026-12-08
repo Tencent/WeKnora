@@ -34,6 +34,14 @@ func (s *knowledgeService) checkKnowledgeForCreation(ctx context.Context, tenant
 	return s.repo.CheckKnowledgeExists(ctx, tenantID, kbID, params)
 }
 
+// CheckKnowledgeExists exposes the repository's duplicate check to handlers.
+// The pre-upload file check uses it to answer before bytes are sent.
+func (s *knowledgeService) CheckKnowledgeExists(ctx context.Context, tenantID uint64, kbID string,
+	params *types.KnowledgeCheckParams,
+) (bool, *types.Knowledge, error) {
+	return s.repo.CheckKnowledgeExists(ctx, tenantID, kbID, params)
+}
+
 func (s *knowledgeService) persistKnowledgeForCreation(ctx context.Context, knowledge *types.Knowledge,
 	replacement *knowledgeReplacement,
 ) error {

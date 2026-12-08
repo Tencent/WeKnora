@@ -20673,6 +20673,43 @@ paths:
       summary: 从文件创建知识
       tags:
       - 知识管理
+  /knowledge-bases/{id}/knowledge/file/check:
+    get:
+      description: 通过文件MD5哈希判断该文件是否已存在于知识库，用于上传前去重
+      parameters:
+      - description: 知识库ID
+        in: path
+        name: id
+        required: true
+        type: string
+      - description: 文件MD5哈希
+        in: query
+        name: file_hash
+        required: true
+        type: string
+      - description: 文件名
+        in: query
+        name: file_name
+        required: true
+        type: string
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: 'data: {exists, knowledge_id}'
+          schema:
+            allOf:
+            - $ref: '#/definitions/internal_handler.DataResponse'
+            - properties:
+                data:
+                  type: object
+              type: object
+      security:
+      - Bearer: []
+      - ApiKeyAuth: []
+      summary: 检查知识库中是否已存在相同文件（上传前预检）
+      tags:
+      - 知识管理
   /knowledge-bases/{id}/knowledge/folders:
     get:
       consumes:
