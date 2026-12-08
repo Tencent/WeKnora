@@ -118,7 +118,7 @@ type parentChildRetrieveRegistry struct {
 }
 
 func (r parentChildRetrieveRegistry) GetRetrieveEngineService(
-	context.Context, types.RetrieverEngineType,
+	types.RetrieverEngineType,
 ) (interfaces.RetrieveEngineService, error) {
 	return r.engine, nil
 }

@@ -191,7 +191,7 @@ type tableSummaryRegistry struct {
 }
 
 func (r tableSummaryRegistry) GetRetrieveEngineService(
-	context.Context, types.RetrieverEngineType,
+	types.RetrieverEngineType,
 ) (interfaces.RetrieveEngineService, error) {
 	return r.index, nil
 }

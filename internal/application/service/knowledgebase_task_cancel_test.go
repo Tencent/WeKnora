@@ -292,7 +292,7 @@ type kbDeleteDeferredRegistry struct {
 }
 
 func (kbDeleteDeferredRegistry) Register(interfaces.RetrieveEngineService) error { return nil }
-func (kbDeleteDeferredRegistry) GetRetrieveEngineService(context.Context, types.RetrieverEngineType) (
+func (kbDeleteDeferredRegistry) GetRetrieveEngineService(types.RetrieverEngineType) (
 	interfaces.RetrieveEngineService, error,
 ) {
 	return nil, nil

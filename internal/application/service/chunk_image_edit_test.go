@@ -222,7 +222,7 @@ type imageEditRegistry struct {
 }
 
 func (r imageEditRegistry) GetRetrieveEngineService(
-	context.Context, types.RetrieverEngineType,
+	types.RetrieverEngineType,
 ) (interfaces.RetrieveEngineService, error) {
 	return r.engine, nil
 }

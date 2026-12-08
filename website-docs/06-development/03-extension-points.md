@@ -229,7 +229,7 @@ type RetrieveEngineRepository interface {
 
 type RetrieveEngineRegistry interface {
     Register(indexService RetrieveEngineService) error
-    GetRetrieveEngineService(ctx context.Context, engineType types.RetrieverEngineType) (RetrieveEngineService, error)
+    GetRetrieveEngineService(engineType types.RetrieverEngineType) (RetrieveEngineService, error)
     GetAllRetrieveEngineServices() []RetrieveEngineService
     GetByStoreID(storeID string) (RetrieveEngineService, error)
 }

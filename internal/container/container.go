@@ -1635,20 +1635,30 @@ func initRetrieveEngineRegistry(
 	}
 
 	if slices.Contains(retrieveDriver, "opensearch") {
-		store := types.FindEnvVectorStore("opensearch", os.Getenv, "__env_opensearch__")
-		build := func(ctx context.Context) (interfaces.RetrieveEngineService, error) {
-			return createOpenSearchEngine(ctx, *store, auditSink)
-		}
-		startupCtx, cancel := context.WithTimeout(context.Background(), retriever.EngineBuildTimeout)
-		engine, err := build(startupCtx)
-		cancel()
-		if err != nil {
-			log.Errorf("Create opensearch repository failed: %v", err)
-			registry.(*retriever.RetrieveEngineRegistry).RetryEnvEngineOnLookup(store.EngineType, build)
-		} else if err := registry.Register(engine); err != nil {
-			log.Errorf("Register opensearch retrieve engine failed: %v", err)
-		} else {
-			log.Infof("Register opensearch retrieve engine success")
+		if store := types.FindEnvVectorStore("opensearch", os.Getenv, "__env_opensearch__"); store != nil {
+			build := func(ctx context.Context) (interfaces.RetrieveEngineService, error) {
+				return createOpenSearchEngine(ctx, *store, auditSink)
+			}
+			engine, err := func() (interfaces.RetrieveEngineService, error) {
+				startupCtx, cancel := context.WithTimeout(context.Background(), retriever.EngineBuildTimeout)
+				defer cancel()
+				return build(startupCtx)
+			}()
+			if err != nil {
+				log.Errorf("Create opensearch repository failed: %v", err)
+				permanent := errors.Is(err, openSearchRepo.ErrConfigInvalid) ||
+					errors.Is(err, openSearchRepo.ErrVersionUnsupported) ||
+					errors.Is(err, openSearchRepo.ErrAuth)
+				if !permanent {
+					if concreteReg, ok := registry.(*retriever.RetrieveEngineRegistry); ok {
+						concreteReg.RetryEnvEngineOnLookup(store.EngineType, build)
+					}
+				}
+			} else if err := registry.Register(engine); err != nil {
+				log.Errorf("Register opensearch retrieve engine failed: %v", err)
+			} else {
+				log.Infof("Register opensearch retrieve engine success")
+			}
 		}
 	}
 

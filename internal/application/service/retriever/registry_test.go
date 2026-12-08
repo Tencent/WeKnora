@@ -81,13 +81,13 @@ func TestRegistry_GetRetrieveEngineService(t *testing.T) {
 	_ = reg.Register(newMock(types.PostgresRetrieverEngineType))
 
 	t.Run("found", func(t *testing.T) {
-		svc, err := reg.GetRetrieveEngineService(context.Background(), types.PostgresRetrieverEngineType)
+		svc, err := reg.GetRetrieveEngineService(types.PostgresRetrieverEngineType)
 		assert.NoError(t, err)
 		assert.NotNil(t, svc)
 	})
 
 	t.Run("not found", func(t *testing.T) {
-		_, err := reg.GetRetrieveEngineService(context.Background(), types.QdrantRetrieverEngineType)
+		_, err := reg.GetRetrieveEngineService(types.QdrantRetrieverEngineType)
 		assert.Error(t, err)
 		assert.Contains(t, err.Error(), "not found")
 	})
@@ -189,13 +189,13 @@ func TestRegistry_DualMapIsolation(t *testing.T) {
 	})
 
 	t.Run("byStoreID does not affect byEngineType lookup", func(t *testing.T) {
-		_, err := reg.GetRetrieveEngineService(context.Background(), types.ElasticsearchRetrieverEngineType)
+		_, err := reg.GetRetrieveEngineService(types.ElasticsearchRetrieverEngineType)
 		assert.Error(t, err) // ES is only in byStoreID, not byEngineType
 	})
 
 	t.Run("unregister byStoreID does not affect byEngineType", func(t *testing.T) {
 		reg.UnregisterByStoreID("store-pg")
-		svc, err := reg.GetRetrieveEngineService(context.Background(), types.PostgresRetrieverEngineType)
+		svc, err := reg.GetRetrieveEngineService(types.PostgresRetrieverEngineType)
 		assert.NoError(t, err)
 		assert.NotNil(t, svc)
 	})
@@ -246,26 +246,53 @@ func TestEnvEngineRetrySharesConcurrentRecovery(t *testing.T) {
 		engine := newMock(kind)
 		release := make(chan struct{})
 		var calls atomic.Int32
-		reg.RetryEnvEngineOnLookup(kind, func(context.Context) (interfaces.RetrieveEngineService, error) {
+		var buildCanceled atomic.Bool
+		reg.RetryEnvEngineOnLookup(kind, func(buildCtx context.Context) (interfaces.RetrieveEngineService, error) {
 			calls.Add(1)
-			<-release
-			return engine, nil
+			select {
+			case <-release:
+				return engine, nil
+			case <-buildCtx.Done():
+				buildCanceled.Store(true)
+				return nil, buildCtx.Err()
+			}
 		})
+
+		// First caller starts the recovery flight with a short deadline.
+		firstCtx, cancelFirst := context.WithTimeout(context.Background(), time.Second)
+		defer cancelFirst()
+		firstErrCh := make(chan error, 1)
+		go func() {
+			_, err := reg.getRetrieveEngineService(firstCtx, kind)
+			firstErrCh <- err
+		}()
+		synctest.Wait()
+
+		// Concurrent callers join the same in-flight recovery.
 		var wg sync.WaitGroup
-		for range 12 {
+		for range 8 {
 			wg.Go(func() {
-				got, err := reg.GetRetrieveEngineService(context.Background(), kind)
+				got, err := reg.getRetrieveEngineService(context.Background(), kind)
 				assert.Same(t, engine, got)
 				assert.NoError(t, err)
 			})
 		}
 		synctest.Wait()
-		ctx, cancel := context.WithTimeout(context.Background(), time.Second)
-		_, err := reg.GetRetrieveEngineService(ctx, kind)
-		cancel()
-		assert.ErrorIs(t, err, context.DeadlineExceeded)
+
+		// Let the initiating caller expire; it must stop waiting without
+		// aborting the shared build for the remaining callers.
+		time.Sleep(time.Second)
+		synctest.Wait()
+		require.ErrorIs(t, <-firstErrCh, context.DeadlineExceeded)
+		require.False(t, buildCanceled.Load(), "caller timeout must not cancel shared recovery")
+
 		close(release)
 		wg.Wait()
+		require.EqualValues(t, 1, calls.Load())
+
+		got, err := reg.GetRetrieveEngineService(kind)
+		require.NoError(t, err)
+		require.Same(t, engine, got)
 		require.EqualValues(t, 1, calls.Load())
 	})
 }
@@ -284,13 +311,98 @@ func TestEnvEngineRetryThrottlesFailedLookups(t *testing.T) {
 			return nil, unavailable
 		})
 		for range 2 {
-			_, err := reg.GetRetrieveEngineService(context.Background(), kind)
+			_, err := reg.GetRetrieveEngineService(kind)
 			require.ErrorIs(t, err, ErrVectorStoreUnavailable)
 		}
 		require.Equal(t, 1, calls)
 		time.Sleep(rebuildCooldown)
-		_, err := reg.GetRetrieveEngineService(context.Background(), kind)
+		_, err := reg.GetRetrieveEngineService(kind)
 		require.NoError(t, err)
 		require.Equal(t, 2, calls)
+	})
+}
+
+func TestEnvEngineRetryRecoversFromPanic(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		reg := NewRetrieveEngineRegistry(nil, nil).(*RetrieveEngineRegistry)
+		kind := types.OpenSearchRetrieverEngineType
+		var calls int
+		reg.RetryEnvEngineOnLookup(kind, func(context.Context) (interfaces.RetrieveEngineService, error) {
+			calls++
+			panic("unexpected client constructor panic")
+		})
+
+		_, err := reg.GetRetrieveEngineService(kind)
+		require.ErrorIs(t, err, ErrVectorStoreUnavailable)
+		_, err = reg.GetRetrieveEngineService(kind)
+		require.ErrorIs(t, err, ErrVectorStoreUnavailable)
+		require.Equal(t, 1, calls, "panicking build must enter cooldown")
+	})
+}
+
+func TestEnvEngineRetryEdgeCases(t *testing.T) {
+	const kind = types.OpenSearchRetrieverEngineType
+
+	t.Run("pre-canceled context skips build", func(t *testing.T) {
+		reg := NewRetrieveEngineRegistry(nil, nil).(*RetrieveEngineRegistry)
+		var calls int
+		reg.RetryEnvEngineOnLookup(kind, func(context.Context) (interfaces.RetrieveEngineService, error) {
+			calls++
+			return newMock(kind), nil
+		})
+		ctx, cancel := context.WithCancel(context.Background())
+		cancel()
+		_, err := reg.getRetrieveEngineService(ctx, kind)
+		require.ErrorIs(t, err, context.Canceled)
+		require.Equal(t, 0, calls)
+	})
+
+	t.Run("mismatched engine type enters cooldown and surfaces ErrVectorStoreUnavailable via factory", func(t *testing.T) {
+		synctest.Test(t, func(t *testing.T) {
+			reg := NewRetrieveEngineRegistry(nil, nil).(*RetrieveEngineRegistry)
+			var calls int
+			reg.RetryEnvEngineOnLookup(kind, func(context.Context) (interfaces.RetrieveEngineService, error) {
+				calls++
+				return newMock(types.PostgresRetrieverEngineType), nil
+			})
+			_, err := reg.GetRetrieveEngineService(kind)
+			require.ErrorIs(t, err, ErrVectorStoreUnavailable)
+
+			tenantCtx := context.WithValue(context.Background(), types.TenantInfoContextKey, &types.Tenant{
+				RetrieverEngines: types.RetrieverEngines{
+					Engines: []types.RetrieverEngineParams{
+						{RetrieverType: types.KeywordsRetrieverType, RetrieverEngineType: kind},
+					},
+				},
+			})
+			_, err = CreateRetrieveEngineForKB(tenantCtx, reg, nil, 1, nil)
+			require.ErrorIs(t, err, ErrVectorStoreUnavailable)
+			require.Equal(t, 1, calls)
+		})
+	})
+
+	t.Run("nil hook and manual Register clear retry hook", func(t *testing.T) {
+		reg := NewRetrieveEngineRegistry(nil, nil).(*RetrieveEngineRegistry)
+		var calls int
+		reg.RetryEnvEngineOnLookup(kind, func(context.Context) (interfaces.RetrieveEngineService, error) {
+			calls++
+			return newMock(kind), nil
+		})
+		reg.RetryEnvEngineOnLookup(kind, nil)
+		_, err := reg.GetRetrieveEngineService(kind)
+		require.Error(t, err)
+		require.Contains(t, err.Error(), "not found")
+		require.Equal(t, 0, calls)
+
+		reg.RetryEnvEngineOnLookup(kind, func(context.Context) (interfaces.RetrieveEngineService, error) {
+			calls++
+			return newMock(kind), nil
+		})
+		manual := newMock(kind)
+		require.NoError(t, reg.Register(manual))
+		got, err := reg.GetRetrieveEngineService(kind)
+		require.NoError(t, err)
+		require.Same(t, manual, got)
+		require.Equal(t, 0, calls)
 	})
 }

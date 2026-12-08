@@ -104,7 +104,7 @@ func imageVectorFixture(t *testing.T) (
 	t.Helper()
 	repo := &vectorChunkRepo{chunks: map[string]*types.Chunk{}}
 	recorder := &indexRecorder{}
-	engine, err := retriever.NewCompositeRetrieveEngine(context.Background(), parentChildRetrieveRegistry{engine: recorder},
+	engine, err := retriever.NewCompositeRetrieveEngine(parentChildRetrieveRegistry{engine: recorder},
 		[]types.RetrieverEngineParams{{
 			RetrieverEngineType: types.PostgresRetrieverEngineType, RetrieverType: types.VectorRetrieverType,
 		}})

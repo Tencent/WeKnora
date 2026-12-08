@@ -37,7 +37,7 @@ const rebuildCooldown = 30 * time.Second
 // Implements both interfaces.RetrieveEngineRegistry and interfaces.StoreRegistry.
 type RetrieveEngineRegistry struct {
 	byEngineType map[types.RetrieverEngineType]interfaces.RetrieveEngineService
-	envRetries   map[types.RetrieverEngineType]*envEngineRetry
+	envRetries   map[types.RetrieverEngineType]func(context.Context) (interfaces.RetrieveEngineService, error)
 	byStoreID    map[string]interfaces.RetrieveEngineService
 	mu           sync.RWMutex
 
@@ -52,8 +52,8 @@ type RetrieveEngineRegistry struct {
 	// samples it before starting and publishes only if it has not moved, so a
 	// build cannot undo a registration or a removal that landed while it ran.
 	storeGen map[string]uint64
-	// failedUntil holds the cooldown deadline per store, keyed only by stores
-	// that reached a build attempt.
+	// failedUntil holds the cooldown deadline per key: DB stores are keyed by
+	// storeID, while env-configured engines are namespaced under "env:<type>".
 	failedUntil map[string]time.Time
 	// onFlightJoin, when set, fires once a caller is attached to a build.
 	// Tests need it to order a second caller against a build already running:
@@ -147,78 +147,150 @@ func (r *RetrieveEngineRegistry) Register(repo interfaces.RetrieveEngineService)
 
 	r.byEngineType[repo.EngineType()] = repo
 	delete(r.envRetries, repo.EngineType())
+	delete(r.failedUntil, envEngineKey(repo.EngineType()))
 	return nil
 }
 
-type envEngineRetry struct {
-	slot       chan struct{}
-	build      func(context.Context) (interfaces.RetrieveEngineService, error)
-	retryAfter time.Time
+// envEngineKey namespaces env-configured engine entries in sf and failedUntil
+// so they never collide with DB store IDs or "<tenantID>:<storeID>" keys.
+func envEngineKey(kind types.RetrieverEngineType) string {
+	return "env:" + string(kind)
 }
 
-// RetryEnvEngineOnLookup enables on-demand recovery for a configured engine
-// whose initial construction failed.
-func (r *RetrieveEngineRegistry) RetryEnvEngineOnLookup(kind types.RetrieverEngineType, build func(context.Context) (interfaces.RetrieveEngineService, error)) {
+// RetryEnvEngineOnLookup registers an on-demand builder for an
+// environment-configured engine whose startup initialization failed.
+// Passing nil clears any registered retry hook and its cooldown state.
+func (r *RetrieveEngineRegistry) RetryEnvEngineOnLookup(
+	kind types.RetrieverEngineType,
+	build func(context.Context) (interfaces.RetrieveEngineService, error),
+) {
 	r.mu.Lock()
 	defer r.mu.Unlock()
-	if r.envRetries == nil {
-		r.envRetries = make(map[types.RetrieverEngineType]*envEngineRetry)
-	}
+
 	if build == nil {
 		delete(r.envRetries, kind)
+		delete(r.failedUntil, envEngineKey(kind))
 		return
 	}
-	r.envRetries[kind] = &envEngineRetry{build: build, slot: make(chan struct{}, 1)}
+	if r.envRetries == nil {
+		r.envRetries = make(map[types.RetrieverEngineType]func(context.Context) (interfaces.RetrieveEngineService, error))
+	}
+	r.envRetries[kind] = build
+	delete(r.failedUntil, envEngineKey(kind))
 }
 
-func (r *RetrieveEngineRegistry) GetRetrieveEngineService(ctx context.Context, repoType types.RetrieverEngineType) (interfaces.RetrieveEngineService, error) {
+// GetRetrieveEngineService retrieves a retrieval engine service by type.
+// Only searches the byEngineType map (env stores), attempting on-demand
+// recovery when a retry builder was registered after a startup failure.
+func (r *RetrieveEngineRegistry) GetRetrieveEngineService(repoType types.RetrieverEngineType) (
+	interfaces.RetrieveEngineService, error,
+) {
+	return r.getRetrieveEngineService(context.Background(), repoType)
+}
+
+func (r *RetrieveEngineRegistry) getRetrieveEngineService(
+	ctx context.Context, repoType types.RetrieverEngineType,
+) (interfaces.RetrieveEngineService, error) {
 	r.mu.RLock()
-	repo, retry := r.byEngineType[repoType], r.envRetries[repoType]
+	repo := r.byEngineType[repoType]
+	build := r.envRetries[repoType]
 	r.mu.RUnlock()
 	if repo != nil {
 		return repo, nil
 	}
-	if retry == nil {
+	if build == nil {
 		return nil, fmt.Errorf("repository of type %s not found", repoType)
-	}
-	select {
-	case retry.slot <- struct{}{}:
-		defer func() { <-retry.slot }()
-	case <-ctx.Done():
-		return nil, ctx.Err()
 	}
 	if err := ctx.Err(); err != nil {
 		return nil, err
 	}
-	r.mu.RLock()
-	repo = r.byEngineType[repoType]
-	r.mu.RUnlock()
-	if repo != nil {
-		return repo, nil
-	}
-	if time.Now().Before(retry.retryAfter) {
+
+	// Short-circuit before joining singleflight if a previous recovery just failed.
+	key := envEngineKey(repoType)
+	if r.inFailureCooldown(key) {
 		return nil, ErrVectorStoreUnavailable
 	}
-	buildCtx, cancel := context.WithTimeout(ctx, EngineBuildTimeout)
-	defer cancel()
-	repo, err := retry.build(buildCtx)
-	r.mu.Lock()
-	defer r.mu.Unlock()
-	if current := r.byEngineType[repoType]; current != nil {
-		return current, nil
-	}
-	if ctx.Err() != nil {
+
+	results := r.doChanJoin(key, func() (res interface{}, err error) {
+		// singleflight executes on its own goroutine outside HTTP recovery
+		// middleware; guard against third-party constructor panics.
+		defer func() {
+			if recovered := recover(); recovered != nil {
+				logger.GetLogger(ctx).Errorf(
+					"[retriever.registry] env engine recovery panicked for %s: %v\n%s",
+					repoType, recovered, debug.Stack())
+				r.markBuildFailed(key)
+				res, err = nil, ErrVectorStoreUnavailable
+			}
+		}()
+
+		r.mu.RLock()
+		existing := r.byEngineType[repoType]
+		currentBuild := r.envRetries[repoType]
+		r.mu.RUnlock()
+		if existing != nil {
+			return existing, nil
+		}
+		if currentBuild == nil {
+			return nil, fmt.Errorf("repository of type %s not found", repoType)
+		}
+		// Re-check inside the flight in case an earlier flight failed while we waited.
+		if r.inFailureCooldown(key) {
+			return nil, ErrVectorStoreUnavailable
+		}
+
+		// Detach cancellation from the initiating request so one caller's
+		// deadline does not abort recovery for concurrent callers sharing
+		// this flight.
+		buildCtx, cancel := context.WithTimeout(context.WithoutCancel(ctx), EngineBuildTimeout)
+		defer cancel()
+
+		built, buildErr := currentBuild(buildCtx)
+		if buildErr != nil || built == nil || built.EngineType() != repoType {
+			if buildErr != nil {
+				logger.GetLogger(buildCtx).Warnf(
+					"[retriever.registry] recovering default %s engine failed, retrying no sooner than %s: %v",
+					repoType, rebuildCooldown, buildErr)
+			} else {
+				logger.GetLogger(buildCtx).Warnf(
+					"[retriever.registry] recovering default %s engine returned invalid engine, retrying no sooner than %s",
+					repoType, rebuildCooldown)
+			}
+			r.markBuildFailed(key)
+			return nil, ErrVectorStoreUnavailable
+		}
+
+		r.mu.Lock()
+		if existing := r.byEngineType[repoType]; existing != nil {
+			r.mu.Unlock()
+			return existing, nil
+		}
+		r.byEngineType[repoType] = built
+		delete(r.envRetries, repoType)
+		delete(r.failedUntil, key)
+		r.mu.Unlock()
+
+		logger.GetLogger(buildCtx).Infof(
+			"[retriever.registry] recovered default %s engine", repoType)
+		return built, nil
+	})
+
+	select {
+	case <-ctx.Done():
 		return nil, ctx.Err()
+	case result := <-results:
+		if r.flightObserver != nil {
+			r.flightObserver(result.Shared)
+		}
+		if result.Err != nil {
+			return nil, result.Err
+		}
+		svc, ok := result.Val.(interfaces.RetrieveEngineService)
+		if !ok || svc == nil {
+			return nil, ErrVectorStoreUnavailable
+		}
+		return svc, nil
 	}
-	if err != nil || repo == nil || repo.EngineType() != repoType {
-		logger.Warnf(ctx, "Failed to recover default %s engine: %v", repoType, err)
-		retry.retryAfter = time.Now().Add(rebuildCooldown)
-		return nil, ErrVectorStoreUnavailable
-	}
-	r.byEngineType[repoType] = repo
-	delete(r.envRetries, repoType)
-	logger.Infof(ctx, "Recovered default %s engine", repoType)
-	return repo, nil
 }
 
 // GetAllRetrieveEngineServices retrieves all registered retrieval engine services.

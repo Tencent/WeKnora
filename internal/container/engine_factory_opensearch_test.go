@@ -5,6 +5,8 @@ import (
 	"fmt"
 	"net/http"
 	"net/http/httptest"
+	"strings"
+	"sync"
 	"sync/atomic"
 	"testing"
 
@@ -82,17 +84,27 @@ func TestCreateEngineServiceFromStore_OpenSearchCaseReached(t *testing.T) {
 }
 
 // TestInitRetrieveEngineRegistry_OpenSearchEnvPath exercises the
-// RETRIEVE_DRIVER=opensearch env-path registration block end to end.
+// RETRIEVE_DRIVER=opensearch env-path registration block end to end,
+// including recovery and keyword retrieval after a startup outage.
 func TestInitRetrieveEngineRegistry_OpenSearchEnvPath(t *testing.T) {
 	for _, offlineAtStartup := range []bool{false, true} {
 		t.Run(fmt.Sprintf("offlineAtStartup=%v", offlineAtStartup), func(t *testing.T) {
 			var healthy atomic.Bool
+			var okProbes atomic.Int32
 			healthy.Store(!offlineAtStartup)
 			handler := osClusterHandler("opensearch", "3.3.2", true)
 			ts := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 				if !healthy.Load() {
 					http.Error(w, "temporarily offline", http.StatusServiceUnavailable)
 					return
+				}
+				if strings.HasSuffix(r.URL.Path, "/_search") {
+					w.Header().Set("Content-Type", "application/json")
+					_, _ = w.Write([]byte(`{"hits":{"hits":[{"_id":"chunk-1","_score":0.95,"_source":{"chunk_id":"chunk-1","knowledge_id":"doc-1","knowledge_base_id":"kb-1","content":"recovered hit","is_enabled":true}}]}}`))
+					return
+				}
+				if r.URL.Path == "/" {
+					okProbes.Add(1)
 				}
 				handler(w, r)
 			}))
@@ -117,10 +129,111 @@ func TestInitRetrieveEngineRegistry_OpenSearchEnvPath(t *testing.T) {
 			if offlineAtStartup && len(registry.GetAllRetrieveEngineServices()) != 0 {
 				t.Fatal("offline OpenSearch registered during startup")
 			}
+
 			healthy.Store(true)
 			ctx := context.WithValue(context.Background(), types.TenantInfoContextKey, &types.Tenant{})
-			if _, err := retriever.CreateRetrieveEngineForKB(ctx, registry, nil, 1, nil); err != nil {
-				t.Errorf("opensearch engine not registered via env path: %v", err)
+
+			const callers = 6
+			engines := make([]*retriever.CompositeRetrieveEngine, callers)
+			errs := make([]error, callers)
+			start := make(chan struct{})
+			var wg sync.WaitGroup
+			for i := range callers {
+				wg.Add(1)
+				go func(idx int) {
+					defer wg.Done()
+					<-start
+					engines[idx], errs[idx] = retriever.CreateRetrieveEngineForKB(ctx, registry, nil, 1, nil)
+				}(i)
+			}
+			close(start)
+			wg.Wait()
+
+			for i, err := range errs {
+				if err != nil {
+					t.Fatalf("caller %d CreateRetrieveEngineForKB failed: %v", i, err)
+				}
+			}
+			if got := okProbes.Load(); got != 1 {
+				t.Errorf("expected 1 successful cluster probe across startup/recovery, got %d", got)
+			}
+
+			results, err := engines[0].Retrieve(ctx, []types.RetrieveParams{{
+				Query:            "recovered",
+				KnowledgeBaseIDs: []string{"kb-1"},
+				TopK:             5,
+				RetrieverType:    types.KeywordsRetrieverType,
+			}})
+			if err != nil {
+				t.Fatalf("Retrieve through recovered OpenSearch engine failed: %v", err)
+			}
+			if len(results) != 1 || len(results[0].Results) != 1 || results[0].Results[0].ChunkID != "chunk-1" {
+				t.Fatalf("unexpected retrieve results: %+v", results)
+			}
+		})
+	}
+}
+
+func TestInitRetrieveEngineRegistry_OpenSearchPermanentStartupErrorNotRetried(t *testing.T) {
+	cases := []struct {
+		name           string
+		startupHandler http.HandlerFunc
+	}{
+		{
+			name:           "unsupported_distribution",
+			startupHandler: osClusterHandler("elasticsearch", "8.10.4", true),
+		},
+		{
+			name: "auth_error",
+			startupHandler: func(w http.ResponseWriter, r *http.Request) {
+				w.Header().Set("Content-Type", "application/json")
+				w.WriteHeader(http.StatusUnauthorized)
+				_, _ = w.Write([]byte(`{"error":{"type":"security_exception","reason":"unauthorized"},"status":401}`))
+			},
+		},
+	}
+
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			var validCluster atomic.Bool
+			var probes atomic.Int32
+			osHandler := osClusterHandler("opensearch", "3.3.2", true)
+			ts := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+				if r.URL.Path == "/" {
+					probes.Add(1)
+				}
+				if validCluster.Load() {
+					osHandler(w, r)
+					return
+				}
+				tc.startupHandler(w, r)
+			}))
+			defer ts.Close()
+
+			db, err := gorm.Open(sqlite.Open(":memory:"), &gorm.Config{})
+			if err != nil {
+				t.Fatalf("open in-mem db: %v", err)
+			}
+
+			t.Setenv("RETRIEVE_DRIVER", "opensearch")
+			t.Setenv("OPENSEARCH_ADDR", ts.URL)
+
+			registry, err := initRetrieveEngineRegistry(db, &config.Config{}, &fakeAuditSvc{}, nil, nil)
+			if err != nil {
+				t.Fatalf("initRetrieveEngineRegistry: %v", err)
+			}
+			startupProbes := probes.Load()
+			if startupProbes == 0 {
+				t.Fatal("expected startup probe to run")
+			}
+
+			validCluster.Store(true)
+			ctx := context.WithValue(context.Background(), types.TenantInfoContextKey, &types.Tenant{})
+			if _, err := retriever.CreateRetrieveEngineForKB(ctx, registry, nil, 1, nil); err == nil {
+				t.Fatal("non-transient startup error must not register a lookup retry hook")
+			}
+			if probes.Load() != startupProbes {
+				t.Errorf("expected no retry probe after permanent startup error, got %d -> %d", startupProbes, probes.Load())
 			}
 		})
 	}

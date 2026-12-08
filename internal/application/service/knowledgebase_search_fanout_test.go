@@ -464,7 +464,7 @@ type fakeFanoutRegistry struct {
 }
 
 func (r *fakeFanoutRegistry) Register(interfaces.RetrieveEngineService) error { return nil }
-func (r *fakeFanoutRegistry) GetRetrieveEngineService(context.Context, types.RetrieverEngineType) (interfaces.RetrieveEngineService, error) {
+func (r *fakeFanoutRegistry) GetRetrieveEngineService(types.RetrieverEngineType) (interfaces.RetrieveEngineService, error) {
 	return nil, stderrors.New("not used in fan-out tests")
 }
 
