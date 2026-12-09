@@ -163,6 +163,18 @@ type KnowledgeActiveTaskSetCanceller interface {
 	// task whose payload references any of knowledgeIDs, returning how many
 	// were signalled. Only the active set is inspected, so the call is bounded
 	// by worker concurrency rather than by queue depth.
+	//
+	// Matching is by the single-valued knowledge_id every document-scoped
+	// payload carries. A batch task whose payload lists many ids
+	// (knowledge:list_delete, knowledge:list_reparse) is therefore NOT matched
+	// here: it owns no single document, and treating it as owned would let a
+	// cancel cancel the very cleanup that cancel just queued. Those batch tasks
+	// are converged by the worker's own entry guard and by the asynchronous
+	// cleanup sweep instead.
+	//
+	// Implementing this interface implies implementing
+	// KnowledgeActiveTaskCanceller as well: callers prefer the set form whenever
+	// it is available, and fall back to the per-document form otherwise.
 	CancelActiveTasksForKnowledgeIDs(
 		ctx context.Context, knowledgeIDs map[string]struct{},
 	) (cancelled int, err error)

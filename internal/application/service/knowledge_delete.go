@@ -537,8 +537,12 @@ func (s *knowledgeService) PreclaimKnowledgeDeletion(
 	// most. A cancelled request context would fail every write below and leave
 	// the rows to the worker. Bounded so a database that stopped answering
 	// cannot pin the handler.
-	ctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), preclaimTimeout)
-	defer cancel()
+	//
+	// The claim and the signal take separate budgets. Sharing one made the signal
+	// the first thing to die: a slow claim exhausted the window, and the inspector
+	// reads an expired context as "no active tasks", so nothing was signalled and
+	// nothing was logged either.
+	base := context.WithoutCancel(ctx)
 
 	// Claims are grouped by (knowledge base, snapshot status) because the
 	// compare-and-set lives in the WHERE clause: one statement per group instead
@@ -567,24 +571,43 @@ func (s *knowledgeService) PreclaimKnowledgeDeletion(
 		}
 		groups[group] = append(groups[group], knowledge.ID)
 	}
+	claimCtx, cancelClaim := context.WithTimeout(base, preclaimClaimTimeout)
+	defer cancelClaim()
 	claimed := int64(0)
 	for group, groupIDs := range groups {
-		rows, err := s.repo.ClaimKnowledgeForDeletion(
-			ctx, group.tenantID, group.kbID, group.status, groupIDs, deleteClaimMessage,
-		)
-		if err != nil {
-			logger.Warnf(ctx,
-				"PreclaimKnowledgeDeletion: claim %d rows of knowledge base %s failed, "+
-					"falling back to the delete worker: %v", len(groupIDs), group.kbID, err)
-			continue
+		groupClaimed := int64(0)
+		for start := 0; start < len(groupIDs); start += preclaimClaimChunkSize {
+			end := min(start+preclaimClaimChunkSize, len(groupIDs))
+			// Chunked because every id rides in the statement as a bind parameter,
+			// and both drivers have a hard parameter limit. Above it the whole
+			// statement fails and the preclaim silently becomes worker-only work,
+			// which is the cost this path exists to avoid.
+			rows, err := s.repo.ClaimKnowledgeForDeletion(
+				claimCtx, group.tenantID, group.kbID, group.status, groupIDs[start:end], deleteClaimMessage,
+			)
+			if err != nil {
+				logger.Warnf(claimCtx,
+					"PreclaimKnowledgeDeletion: claim %d rows of knowledge base %s failed, "+
+						"falling back to the delete worker: %v", end-start, group.kbID, err)
+				continue
+			}
+			groupClaimed += rows
 		}
-		claimed += rows
+		claimed += groupClaimed
+		// A row that was not claimed went stale: a finishing subtask rewrote it,
+		// a concurrent delete owns it, or it was soft deleted. Nothing is decided
+		// here - the worker re-reads and classifies each one - but a shortfall is
+		// the regression signal for this whole optimisation, so it is a warning
+		// carrying the group it happened in and a sample of the row ids.
+		if shortfall := int64(len(groupIDs)) - groupClaimed; shortfall > 0 {
+			logger.Warnf(base,
+				"PreclaimKnowledgeDeletion: knowledge base %s claimed %d of %d rows in status %q, "+
+					"%d left to the delete worker (sample ids: %v)",
+				group.kbID, groupClaimed, len(groupIDs), group.status, shortfall,
+				sampleClaimIDs(groupIDs, preclaimMissSampleSize))
+		}
 	}
-	// A row that was not claimed went stale (a finishing subtask rewrote it, or
-	// a concurrent delete already owns it); the worker re-reads and classifies
-	// each one, so nothing is decided here. The count is logged rather than the
-	// per-row misses, which a large delete would turn into thousands of lines.
-	logger.Infof(ctx,
+	logger.Infof(base,
 		"PreclaimKnowledgeDeletion: claimed %d of %d knowledge entries for deletion", claimed, len(ids))
 
 	// Stop the workers already running these rows' tasks. Unconditional: the
@@ -594,7 +617,18 @@ func (s *knowledgeService) PreclaimKnowledgeDeletion(
 	for _, id := range ids {
 		targets[id] = struct{}{}
 	}
-	s.signalActiveCancellationForIDs(ctx, targets)
+	signalCtx, cancelSignal := context.WithTimeout(base, preclaimSignalTimeout)
+	defer cancelSignal()
+	s.signalActiveCancellationForIDs(signalCtx, targets)
+}
+
+// sampleClaimIDs returns at most limit ids for a shortfall warning, so a large
+// knowledge base cannot turn one log line into thousands.
+func sampleClaimIDs(ids []string, limit int) []string {
+	if len(ids) <= limit {
+		return ids
+	}
+	return ids[:limit]
 }
 
 // DeleteKnowledgeList deletes a knowledge entry and all related resources
@@ -611,11 +645,26 @@ const maxDeleteErrorMessageBytes = 1024
 // so a database that stopped answering cannot pin a worker indefinitely.
 const deleteSettleTimeout = 30 * time.Second
 
-// preclaimTimeout bounds the detached write that claims rows on the request
-// path. It is the same order as the settle write: a claim that has not finished
-// in this window is better left to the delete worker than kept in an HTTP
-// handler.
-const preclaimTimeout = 30 * time.Second
+// preclaimClaimTimeout bounds the detached write that claims rows on the request
+// path. It is deliberately shorter than the settle write: claiming is an
+// optimisation, and a database that is this slow has already made the worker the
+// faster path.
+const preclaimClaimTimeout = 10 * time.Second
+
+// preclaimSignalTimeout bounds the detached queue signal that follows the claim.
+// It needs its own budget: sharing the claim's made the signal the first thing to
+// die when the database was slow, and the inspector reads an expired context as
+// "no active tasks" without logging anything, so the loss was invisible.
+const preclaimSignalTimeout = 5 * time.Second
+
+// preclaimClaimChunkSize caps how many ids ride in one claim statement. Every id
+// is a bind parameter and both drivers have a hard limit (PostgreSQL 65535,
+// SQLite 32766); a knowledge base above it would fail the statement and quietly
+// leave the whole claim to the delete worker.
+const preclaimClaimChunkSize = 1000
+
+// preclaimMissSampleSize caps how many row ids a claim shortfall warning prints.
+const preclaimMissSampleSize = 10
 
 // deleteKnowledgeList runs a batch delete.
 //

@@ -127,18 +127,16 @@ func (s *knowledgeService) signalActiveCancellation(ctx context.Context, knowled
 // per document.
 //
 // The per-document call costs a walk over every queue, so a delete that covers a
-// knowledge base paid that walk once per document. A single document keeps the
-// singular call: it is the cheaper of the two and needs no extra capability.
+// knowledge base paid that walk once per document.
+//
+// The set capability is preferred even for a single document: the walk costs the
+// same either way, and branching on the size made the two backends behave
+// differently for one row than for two. A backend that implements only the
+// per-document form degrades to the loop below.
 func (s *knowledgeService) signalActiveCancellationForIDs(
 	ctx context.Context, knowledgeIDs map[string]struct{},
 ) {
 	if s.taskInspector == nil || len(knowledgeIDs) == 0 {
-		return
-	}
-	if len(knowledgeIDs) == 1 {
-		for knowledgeID := range knowledgeIDs {
-			s.signalActiveCancellation(ctx, knowledgeID)
-		}
 		return
 	}
 	canceller, ok := s.taskInspector.(interfaces.KnowledgeActiveTaskSetCanceller)
@@ -174,20 +172,24 @@ func (s *knowledgeService) enqueueKnowledgeTaskCleanup(
 // succeeded by the time the sweep is needed.
 //
 // knowledgeBaseID may be empty; knowledgeIDs must not be.
+//
+// The context parameter comes from the interface and is unused: enqueueing takes
+// no request-scoped values, and the caller owns the logging. It stays in the
+// signature so the service satisfies the interface it is called through.
 func (s *knowledgeService) ScheduleQueueSweepForKnowledge(
-	ctx context.Context, tenantID uint64, knowledgeBaseID string, knowledgeIDs []string,
+	_ context.Context, tenantID uint64, knowledgeBaseID string, knowledgeIDs []string,
 ) error {
 	if tenantID == 0 || len(knowledgeIDs) == 0 {
 		return fmt.Errorf("schedule queue sweep: tenant=%d ids=%d", tenantID, len(knowledgeIDs))
 	}
-	return s.enqueueKnowledgeSweepForIDs(ctx, tenantID, knowledgeBaseID, knowledgeIDs)
+	return s.enqueueKnowledgeSweepForIDs(tenantID, knowledgeBaseID, knowledgeIDs)
 }
 
 // enqueueKnowledgeSweepForIDs queues one cleanup run for an explicit ID list.
 // The payload makes it unique among identical purges of the same documents, and
 // a duplicate answer means the work is already queued.
 func (s *knowledgeService) enqueueKnowledgeSweepForIDs(
-	ctx context.Context, tenantID uint64, knowledgeBaseID string, knowledgeIDs []string,
+	tenantID uint64, knowledgeBaseID string, knowledgeIDs []string,
 ) error {
 	if s.task == nil {
 		return nil
@@ -209,8 +211,7 @@ func (s *knowledgeService) enqueueKnowledgeSweepForIDs(
 	if err == nil || errors.Is(err, asynq.ErrDuplicateTask) {
 		return nil
 	}
-	logger.Warnf(ctx, "PurgeKnowledgeQueueRecords: enqueue sweep for %d documents: %v",
-		len(knowledgeIDs), err)
+	// The caller logs this; logging here too printed every failure twice.
 	return fmt.Errorf("enqueue knowledge queue sweep for %d documents: %w", len(knowledgeIDs), err)
 }
 

@@ -1,9 +1,13 @@
 package service
 
 import (
+	"bytes"
 	"context"
+	"fmt"
+	"os"
 	"testing"
 
+	"github.com/Tencent/WeKnora/internal/logger"
 	"github.com/Tencent/WeKnora/internal/types"
 	"github.com/Tencent/WeKnora/internal/types/interfaces"
 	"github.com/stretchr/testify/require"
@@ -50,8 +54,9 @@ func TestPreclaimKnowledgeDeletionClaimsRowAndStopsRunningTasks(t *testing.T) {
 	require.Equal(t, types.ParseStatusDeleting, current.ParseStatus,
 		"the request path must claim the row so enrichment stops fanning out")
 	require.Equal(t, deleteClaimMessage, current.ErrorMessage)
-	require.Equal(t, []string{"doc"}, inspector.activeKnowledgeIDs,
+	require.Equal(t, 1, inspector.activeSetSignals,
 		"running workers must be signalled on the request path")
+	require.Equal(t, []int{1}, inspector.activeSetSizes)
 	require.Zero(t, inspector.setSweeps,
 		"the request path must not walk the queues: that is what timed the cancel API out")
 }
@@ -77,7 +82,7 @@ func TestPreclaimKnowledgeDeletionLeavesMovedOnRowToTheWorker(t *testing.T) {
 	require.NoError(t, err)
 	require.Equal(t, types.ManualKnowledgeStatusDraft, current.ParseStatus,
 		"a stale snapshot must not overwrite whatever the row has become")
-	require.Equal(t, []string{"doc"}, inspector.activeKnowledgeIDs,
+	require.Equal(t, 1, inspector.activeSetSignals,
 		"the user asked for the row to go away, so its running tasks still stop")
 }
 
@@ -214,9 +219,10 @@ func TestPreclaimSignalsActiveWorkersInOneSetPass(t *testing.T) {
 		"the request path must not walk the queues, only the active set")
 }
 
-// A single document keeps the singular call: it is cheaper than the set form and
-// needs no extra backend capability.
-func TestPreclaimSignalsSingleDocumentThroughTheSingularCall(t *testing.T) {
+// One document takes the set path too. Branching on the size made a backend that
+// implements only the set capability silently skip the signal for a single-doc
+// delete, while working for two, and the queue walk costs the same either way.
+func TestPreclaimSignalsSingleDocumentThroughTheSetCapability(t *testing.T) {
 	f := newDocumentWriteFixture(t)
 	inspector := &cancelPathInspector{}
 	f.svc.taskInspector = inspector
@@ -225,8 +231,10 @@ func TestPreclaimSignalsSingleDocumentThroughTheSingularCall(t *testing.T) {
 	require.NoError(t, err)
 	f.svc.PreclaimKnowledgeDeletion(f.ctx, []*types.Knowledge{snapshot})
 
-	require.Equal(t, []string{"doc"}, inspector.activeKnowledgeIDs)
-	require.Zero(t, inspector.activeSetSignals)
+	require.Equal(t, 1, inspector.activeSetSignals, "a single document must use the set capability")
+	require.Equal(t, []int{1}, inspector.activeSetSizes)
+	require.Empty(t, inspector.activeKnowledgeIDs,
+		"the set capability was available, so the per-document call must not run")
 }
 
 // The client hangs up on exactly the deletes that take longest, so the claim
@@ -283,4 +291,65 @@ func (i *singularOnlyInspector) CancelActiveTasksForKnowledge(
 ) (int, error) {
 	i.signalled = append(i.signalled, knowledgeID)
 	return 1, nil
+}
+
+// Every id rides in the claim statement as a bind parameter, and both drivers cap
+// how many a statement may carry. A knowledge base above the cap used to fail the
+// whole statement, which quietly turned the preclaim back into worker-only work -
+// the exact cost this path exists to remove.
+func TestPreclaimChunksLargeClaimIntoBoundedStatements(t *testing.T) {
+	f := newDocumentWriteFixture(t)
+	counting := &claimCountingKnowledgeRepo{KnowledgeRepository: f.svc.repo}
+	f.svc.repo = counting
+
+	const total = 1005
+	rows := make([]*types.Knowledge, 0, total)
+	snapshots := make([]*types.Knowledge, 0, total)
+	for i := 0; i < total; i++ {
+		id := fmt.Sprintf("chunk-doc-%04d", i)
+		knowledge := &types.Knowledge{
+			ID:              id,
+			TenantID:        7,
+			KnowledgeBaseID: "chunk-kb",
+			Title:           id,
+			ParseStatus:     types.ParseStatusProcessing,
+		}
+		rows = append(rows, knowledge)
+		snapshots = append(snapshots, knowledge)
+	}
+	require.NoError(t, f.db.CreateInBatches(rows, 500).Error)
+
+	f.svc.PreclaimKnowledgeDeletion(f.ctx, snapshots)
+
+	require.Equal(t,
+		[]int{preclaimClaimChunkSize, total - preclaimClaimChunkSize},
+		counting.rowCount,
+		"one statement per chunk, so no statement exceeds the driver parameter limit")
+}
+
+// A row the claim could not take is handed to the delete worker, which is the
+// slow path this optimisation exists to avoid. It must therefore be visible: a
+// bare count in an info line left an operator unable to tell which row moved on
+// or why the delete fell back.
+func TestPreclaimWarnsWithSampleWhenTheClaimFallsShort(t *testing.T) {
+	f := newDocumentWriteFixture(t)
+	var logs bytes.Buffer
+	logger.SetOutput(&logs)
+	t.Cleanup(func() { logger.SetOutput(os.Stdout) })
+
+	snapshots := make([]*types.Knowledge, 0, 2)
+	for _, id := range []string{"doc", "other-doc"} {
+		snapshot, err := f.repo.GetKnowledgeByIDOnly(f.ctx, id)
+		require.NoError(t, err)
+		snapshots = append(snapshots, snapshot)
+	}
+	// Soft deleted between the snapshot and the claim: the claim matches live
+	// rows only, so it comes up one short.
+	require.NoError(t, f.db.Delete(&types.Knowledge{}, "id = ?", "other-doc").Error)
+
+	f.svc.PreclaimKnowledgeDeletion(f.ctx, snapshots)
+
+	require.Contains(t, logs.String(), "left to the delete worker")
+	require.Contains(t, logs.String(), "other-doc",
+		"the warning must name a sample of the rows it could not claim")
 }

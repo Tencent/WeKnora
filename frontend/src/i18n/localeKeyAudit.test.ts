@@ -2,6 +2,7 @@ import assert from 'node:assert/strict'
 import { before, test } from 'node:test'
 
 import { findAuditActionDefaultRegistryMismatches } from './auditActionLocaleDefaults.ts'
+import { RUNTIME_TASK_TYPE_LOCALE_KEY_NAMES } from '../views/system/runtimeTaskTypes.ts'
 import { REGISTERED_AUDIT_ACTION_ENTRIES, KB_ACTIVITY_DETAIL_VALUES, KB_ACTIVITY_I18N_ROOTS, KB_ACTIVITY_OUTCOMES } from './auditActionRegistry.ts'
 import {
   CRITICAL_LOCALE_KEYS,
@@ -106,28 +107,10 @@ const RUNTIME_QUEUE_NAMES = [
   'wiki',
 ] as const
 
-const RUNTIME_TASK_TYPE_KEYS = [
-  'documentProcess',
-  'manualProcess',
-  'temporaryDocumentProcess',
-  'postProcess',
-  'summary',
-  'tableSummary',
-  'question',
-  'multimodal',
-  'graph',
-  'sync',
-  'faqImport',
-  'batchReparse',
-  'batchDelete',
-  'move',
-  'indexDelete',
-  'kbClone',
-  'kbDelete',
-  'wikiIngest',
-  'wikiFinalize',
-  'taskCleanup',
-] as const
+// Derived from the runtime view's own mapping instead of a hand-kept copy: the
+// copy and the view drifted freely, which is how a task type shipped with no
+// label in any locale while every test stayed green.
+const RUNTIME_TASK_TYPE_KEYS = RUNTIME_TASK_TYPE_LOCALE_KEY_NAMES
 
 test('registered audit action labels exist as flat keys in every locale', () => {
   const failures: string[] = []

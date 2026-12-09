@@ -529,6 +529,7 @@ import { MessagePlugin } from 'tdesign-vue-next'
 import SettingDrawer from '@/components/settings/SettingDrawer.vue'
 import DocumentProgress from './DocumentProgress.vue'
 import { mergeRuntimeTaskPage } from './runtimeTaskPagination'
+import { RUNTIME_TASK_TYPE_LOCALE_KEYS } from './runtimeTaskTypes'
 import {
   getRuntimeTasks,
   getRuntimeQueues,
@@ -580,29 +581,6 @@ const purging = ref(false)
 
 const TASK_PAGE_SIZE = 20
 const taskStates: RuntimeTaskState[] = ['active', 'pending', 'scheduled', 'retry', 'archived', 'completed']
-const runtimeTaskTypeKeys: Record<string, string> = {
-  'document:process': 'documentProcess',
-  'manual:process': 'manualProcess',
-	'temporary_document:process': 'temporaryDocumentProcess',
-  'knowledge:post_process': 'postProcess',
-  'summary:generation': 'summary',
-  'datatable:summary': 'tableSummary',
-  'question:generation': 'question',
-  'image:multimodal': 'multimodal',
-  'chunk:extract': 'graph',
-  'datasource:sync': 'sync',
-  'faq:import': 'faqImport',
-  'knowledge:list_reparse': 'batchReparse',
-  'knowledge:list_delete': 'batchDelete',
-  'knowledge:move': 'move',
-  'index:delete': 'indexDelete',
-  'kb:clone': 'kbClone',
-  'kb:delete': 'kbDelete',
-  'wiki:ingest': 'wikiIngest',
-  'wiki:finalize': 'wikiFinalize',
-  'knowledge:task_cleanup': 'taskCleanup',
-}
-
 let pollTimer: ReturnType<typeof setInterval> | null = null
 let tasksScrollObserver: IntersectionObserver | null = null
 let tasksRequestID = 0
@@ -665,7 +643,7 @@ function queueMeta(row: QueueStat): string {
 }
 
 function runtimeTaskTypeLabel(type: string): string {
-  const key = runtimeTaskTypeKeys[type]
+  const key = RUNTIME_TASK_TYPE_LOCALE_KEYS[type]
   if (!key) return type
   const path = `system.globalSettings.runtime.tasks.taskTypes.${key}`
   return te(path) ? (t(path) as string) : type
