@@ -91,8 +91,15 @@ var ErrDuplicateURL = errors.New("URL already exists")
 // KnowledgeProcessOverrides stores per-upload parse config overrides sent as process_config.
 // When nil, the server uses the knowledge base defaults only.
 type KnowledgeProcessOverrides struct {
-	ParserEngineOverrides map[string]string `json:"parser_engine_overrides,omitempty"`
-	SummaryEnabled        *bool             `json:"summary_enabled,omitempty"`
+	// Image switches inherit the knowledge base when nil. An explicit false is sent.
+	ImageAttrsEnabled  *bool `json:"image_attrs_enabled,omitempty"`
+	ImageVectorEnabled *bool `json:"image_vector_enabled,omitempty"`
+	// ImagePipeline and its parameters override the selected pipeline together.
+	ImagePipeline         *string             `json:"image_pipeline,omitempty"`
+	ImagePipelineParams   map[string]any      `json:"image_pipeline_params,omitempty"`
+	ImageActions          *ImageActionsConfig `json:"image_actions,omitempty"`
+	ParserEngineOverrides map[string]string   `json:"parser_engine_overrides,omitempty"`
+	SummaryEnabled        *bool               `json:"summary_enabled,omitempty"`
 
 	// ParserEngineRules inherits when nil and resets to the server's
 	// type-level defaults when explicitly empty.
@@ -104,6 +111,22 @@ type KnowledgeProcessOverrides struct {
 	QuestionGenerationConfig *QuestionGenerationConfig `json:"question_generation_config,omitempty"`
 	GraphEnabled             *bool                     `json:"graph_enabled,omitempty"`
 	ExtractConfig            *ExtractConfig            `json:"extract_config,omitempty"`
+}
+
+// ImageActionsConfig controls per-document image processing actions.
+type ImageActionsConfig struct {
+	OCR ImageOCRAction `json:"ocr"`
+}
+
+// ImageOCRAction lists attribute conditions that enable OCR.
+type ImageOCRAction struct {
+	On []ImageAttrCondition `json:"on"`
+}
+
+// ImageAttrCondition matches an image attribute against a value.
+type ImageAttrCondition struct {
+	Prop string `json:"prop"`
+	Is   string `json:"is"`
 }
 
 // CreateKnowledgeFromFile creates a knowledge entry from a local file path
