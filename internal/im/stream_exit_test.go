@@ -10,6 +10,7 @@ import (
 	"github.com/Tencent/WeKnora/internal/event"
 	"github.com/Tencent/WeKnora/internal/types"
 	"github.com/Tencent/WeKnora/internal/types/interfaces"
+	"github.com/stretchr/testify/require"
 )
 
 type streamExitSessionService struct {
@@ -392,4 +393,52 @@ func TestHandleMessageStreamReturnsWhenQAOmitsTerminalAnswer(t *testing.T) {
 			}
 		})
 	}
+}
+
+func TestIMRechecksToolDocumentSourcesBeforeStreamUpdate(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		release := make(chan struct{})
+		defer close(release)
+
+		service, _, _, _ := newFullOutputHarness("")
+		documentAccess := &imDocumentAccess{allowed: true}
+		service.replyDocuments = documentAccess
+		service.sessionService = &streamExitSessionService{run: func(ctx context.Context, bus *event.EventBus) error {
+			if err := bus.Emit(ctx, event.Event{Type: event.EventAgentToolResult, Data: event.AgentToolResultData{
+				ToolName: "read_document", ToolCallID: "tool", Success: true,
+				DocumentSources: []types.ToolDocumentSource{{KnowledgeBaseID: "shared-kb", KnowledgeID: "shared-doc"}},
+			}}); err != nil {
+				return err
+			}
+			if err := bus.Emit(ctx, event.Event{Type: event.EventAgentFinalAnswer, Data: event.AgentFinalAnswerData{
+				Content: "document-backed content",
+			}}); err != nil {
+				return err
+			}
+			select {
+			case <-ctx.Done():
+			case <-release:
+			}
+			return nil
+		}}
+		sender := &recordingStreamSender{}
+		finished := make(chan error, 1)
+		go func() { finished <- runStreamExitHandler(context.Background(), service, sender, streamExitAgent()) }()
+
+		synctest.Wait()
+		time.Sleep(streamFlushInterval + time.Millisecond)
+		synctest.Wait()
+		delivered, _, _ := sender.snapshot()
+		require.NotEmpty(t, delivered)
+		require.Contains(t, delivered[len(delivered)-1], "document-backed content")
+
+		documentAccess.allowed = false
+		time.Sleep(streamFlushInterval + time.Millisecond)
+		synctest.Wait()
+		afterRevocation, final, ended := sender.snapshot()
+		require.Equal(t, delivered, afterRevocation)
+		require.Equal(t, imErrorFallback, final)
+		require.True(t, ended)
+		require.NoError(t, <-finished)
+	})
 }

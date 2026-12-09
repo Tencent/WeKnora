@@ -22,6 +22,7 @@ type Plugin interface {
 
 // EventManager manages plugins and their event handling
 type EventManager struct {
+	documentACL modelDocumentChecker
 	// Map of event types to registered plugins
 	listeners map[types.EventType][]Plugin
 	// Map of event types to handler functions
@@ -71,6 +72,11 @@ func (e *EventManager) buildHandler(plugins []Plugin) func(
 func (e *EventManager) Trigger(ctx context.Context,
 	eventType types.EventType, chatManage *types.ChatManage,
 ) *PluginError {
+	// An admitted turn can lose document access while the pipeline is
+	// preparing another stage, including query rewrite or retrieval.
+	if err := checkInputDocuments(ctx, chatManage, e.documentACL); err != nil {
+		return ErrModelCall.WithError(err)
+	}
 	if handler, ok := e.handlers[eventType]; ok {
 		return handler(ctx, eventType, chatManage)
 	}

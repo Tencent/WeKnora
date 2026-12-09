@@ -1,3 +1,4 @@
+import type { ACLSubject } from '@/extensions/document-acl/model'
 import type { KnowledgeProcessOverrides } from '@/types/knowledgeProcess'
 import {
   classifyUploadResult,
@@ -23,6 +24,7 @@ export interface UploadBatch {
   /** Destination folder, '' for the knowledge base root. */
   targetFolder: string
   tagIds?: string[]
+  documentACL?: { mode: 'restricted'; subjects: ACLSubject[] }
   processConfig?: KnowledgeProcessOverrides
 }
 
@@ -286,7 +288,10 @@ export function createUploadQueue(items: UploadItem[], batches: UploadBatch[], d
         if (!row) {
           const misses = (missingPolls.get(item.id) ?? 0) + 1
           missingPolls.set(item.id, misses)
-          if (misses >= MISSING_POLLS_BEFORE_DELETED) item.parseStatus = 'deleted'
+          if (misses >= MISSING_POLLS_BEFORE_DELETED) {
+            // The ACL-filtered batch response may omit a restricted upload.
+            item.parseStatus = batchOf(item)?.documentACL ? 'acl-uploaded' : 'deleted'
+          }
           continue
         }
         missingPolls.delete(item.id)

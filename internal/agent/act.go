@@ -374,9 +374,10 @@ func (e *AgentEngine) executeToolCallsParallel(
 func (e *AgentEngine) appendToolOutcomes(
 	ctx context.Context, step *types.AgentStep, calls []types.ToolCall, iteration int, sessionID string,
 ) {
-	for _, toolCall := range calls {
+	for i, toolCall := range calls {
+		toolCall = e.emitToolOutcome(ctx, toolCall, iteration, sessionID)
+		e.recordCall(i, toolCall)
 		step.ToolCalls = append(step.ToolCalls, toolCall)
-		e.emitToolOutcome(ctx, toolCall, iteration, sessionID)
 	}
 }
 
@@ -400,10 +401,17 @@ func panickedToolCall(tc types.LLMToolCall, i int) types.ToolCall {
 // parallel, and refused-as-truncated — so the UI sees one event shape.
 func (e *AgentEngine) emitToolOutcome(
 	ctx context.Context, toolCall types.ToolCall, iteration int, sessionID string,
-) {
+) types.ToolCall {
+	toolCall = e.authorizeToolOutcome(ctx, toolCall)
 	result := toolCall.Result
 	if result == nil {
 		result = &types.ToolResult{Success: false, Error: "no result"}
+	}
+	sources := result.DocumentSources
+	if sources == nil && e.documentSources != nil && agenttools.IsNativeDocumentResultTool(toolCall.Name) {
+		// Current failures without document data are safe to replay. A nil
+		// list is reserved for results written before source tracking.
+		sources = []types.ToolDocumentSource{}
 	}
 
 	e.eventBus.Emit(ctx, event.Event{
@@ -411,17 +419,22 @@ func (e *AgentEngine) emitToolOutcome(
 		Type:      event.EventAgentToolResult,
 		SessionID: sessionID,
 		Data: event.AgentToolResultData{
-			ToolCallID: toolCall.ID,
-			ToolName:   toolCall.ExecutionName(),
-			Output:     result.Output,
-			Error:      result.Error,
-			Success:    result.Success,
-			Duration:   toolCall.Duration,
-			Iteration:  iteration,
-			Data:       agenttools.SanitizeToolDataForClient(toolCall.Name, result.Data),
+			ToolCallID:      toolCall.ID,
+			ToolName:        toolCall.ExecutionName(),
+			Output:          result.Output,
+			Error:           result.Error,
+			Success:         result.Success,
+			Duration:        toolCall.Duration,
+			Iteration:       iteration,
+			Data:            agenttools.SanitizeToolDataForClient(toolCall.Name, result.Data),
+			DocumentSources: sources,
 		},
 	})
 
+	if len(result.DocumentSources) != 0 {
+		toolCall = e.authorizeToolOutcome(ctx, toolCall)
+		result = toolCall.Result
+	}
 	e.eventBus.Emit(ctx, event.Event{
 		ID:        toolCall.ID + "-tool-exec",
 		Type:      event.EventAgentTool,
@@ -436,6 +449,7 @@ func (e *AgentEngine) emitToolOutcome(
 			Duration:   toolCall.Duration,
 		},
 	})
+	return toolCall
 }
 
 // executeSingleToolCall runs one tool call sequentially (original behavior).
@@ -449,9 +463,9 @@ func (e *AgentEngine) executeSingleToolCall(
 	if s := suspensionOf(toolCall); s != nil {
 		return s
 	}
+	toolCall = e.emitToolOutcome(ctx, toolCall, iteration, sessionID)
 	e.recordCall(i, toolCall)
 	step.ToolCalls = append(step.ToolCalls, toolCall)
-	e.emitToolOutcome(ctx, toolCall, iteration, sessionID)
 	return nil
 }
 
@@ -627,7 +641,7 @@ func (e *AgentEngine) runToolCallAnswered(
 		// so MCP tool human-approval (issue #1173) can legitimately block longer.
 		ApprovalCtx: toolCtx,
 		ExecTimeout: execTimeout,
-		Snapshot:    e.snapshotFunc(i, tc.Function.Name),
+		Snapshot:    e.snapshotFunc(toolCtx, i, tc.Function.Name),
 		Answered:    answered,
 		Mode:        e.mode,
 	})

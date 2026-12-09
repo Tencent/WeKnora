@@ -1045,7 +1045,8 @@ func (t *SearchKnowledgeTool) formatOutput(
 			Success: true,
 			Output: fmt.Sprintf("No matching chunks for %q (mode=%s) in %d knowledge base(s).",
 				query, mode, len(kbsToSearch)),
-			Data: data,
+			Data:            data,
+			DocumentSources: []types.ToolDocumentSource{},
 		}
 	}
 
@@ -1060,6 +1061,7 @@ func (t *SearchKnowledgeTool) formatOutput(
 	writeKnowledgeMetadataHeader(&ob, results)
 
 	formattedResults := make([]map[string]interface{}, 0, len(results))
+	sources := make([]types.ToolDocumentSource, 0, len(results))
 	queries := []string{query}
 
 	for i, result := range results {
@@ -1156,13 +1158,16 @@ func (t *SearchKnowledgeTool) formatOutput(
 			}
 		}
 		formattedResults = append(formattedResults, row)
+		sources = append(sources, types.ToolDocumentSource{
+			KnowledgeBaseID: result.KnowledgeBaseID, KnowledgeID: result.KnowledgeID,
+		})
 	}
 	ob.WriteString("</search_results>")
 
 	data["results"] = formattedResults
 	data["count"] = len(formattedResults)
 	data["kb_counts"] = kbCounts
-	return &types.ToolResult{Success: true, Output: ob.String(), Data: data}
+	return &types.ToolResult{Success: true, Output: ob.String(), Data: data, DocumentSources: sources}
 }
 
 // getEnrichedPassage merges the raw chunk content with image captions / OCR

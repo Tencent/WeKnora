@@ -8,6 +8,7 @@ import (
 	"sync"
 
 	"github.com/Tencent/WeKnora/internal/common"
+	"github.com/Tencent/WeKnora/internal/documentacl/retrieval"
 	"github.com/Tencent/WeKnora/internal/logger"
 	"github.com/Tencent/WeKnora/internal/types"
 	"github.com/Tencent/WeKnora/internal/types/interfaces"
@@ -276,6 +277,12 @@ func (g *pgRepository) KeywordsRetrieve(ctx context.Context,
 		})
 	}
 
+	predicate, scoped := retrieval.PostgresPredicateFromContext(ctx)
+	if scoped {
+		sql, vars := predicate.SQL(0)
+		conds = append(conds, clause.Expr{SQL: sql, Vars: vars})
+	}
+
 	// Use ParadeDB's ||| operator for matching any token
 	conds = append(conds, clause.Expr{
 		SQL:  "content ||| ?",
@@ -295,20 +302,34 @@ func (g *pgRepository) KeywordsRetrieve(ctx context.Context,
 	}})
 
 	var embeddingDBList []pgVectorWithScore
-	err = g.db.WithContext(ctx).Clauses(conds...).
-		Select([]string{
-			scoreFunction + "(id) as score",
-			"id",
-			"content",
-			"source_id",
-			"source_type",
-			"chunk_id",
-			"knowledge_id",
-			"knowledge_base_id",
-			"tag_id",
-		}).
-		Limit(int(params.TopK)).
-		Find(&embeddingDBList).Error
+	lookup := func(db *gorm.DB) error {
+		return db.Clauses(conds...).
+			Select([]string{
+				scoreFunction + "(id) as score",
+				"id",
+				"content",
+				"source_id",
+				"source_type",
+				"chunk_id",
+				"knowledge_id",
+				"knowledge_base_id",
+				"tag_id",
+			}).
+			Limit(int(params.TopK)).
+			Find(&embeddingDBList).Error
+	}
+	db := g.db.WithContext(ctx)
+	if scoped {
+		// ParadeDB does not reliably evaluate the ACL subquery in generic plans.
+		err = db.Transaction(func(tx *gorm.DB) error {
+			if err := tx.Exec("SET LOCAL plan_cache_mode = force_custom_plan").Error; err != nil {
+				return err
+			}
+			return lookup(tx)
+		})
+	} else {
+		err = lookup(db)
+	}
 
 	if err == gorm.ErrRecordNotFound {
 		logger.GetLogger(ctx).Warnf("[Postgres] No records found for keywords query: %s", params.Query)
@@ -364,9 +385,15 @@ func (g *pgRepository) VectorRetrieve(ctx context.Context,
 	// Add query vector first (used in ORDER BY for HNSW index)
 	allVars = append(allVars, queryVector)
 
-	// Dimension filter (required for HNSW index WHERE clause)
-	whereParts = append(whereParts, fmt.Sprintf("dimension = $%d", len(allVars)+1))
-	allVars = append(allVars, dimension)
+	predicate, protected := retrieval.PostgresPredicateFromContext(ctx)
+	if protected {
+		// Let generic plans for ACL queries match the HNSW partial index.
+		whereParts = append(whereParts, fmt.Sprintf("dimension = %d", dimension))
+	} else {
+		// Dimension filter (required for HNSW index WHERE clause)
+		whereParts = append(whereParts, fmt.Sprintf("dimension = $%d", len(allVars)+1))
+		allVars = append(allVars, dimension)
+	}
 
 	// KnowledgeBaseIDs and KnowledgeIDs use AND logic
 	// - If only KnowledgeBaseIDs: search entire knowledge bases
@@ -433,10 +460,18 @@ func (g *pgRepository) VectorRetrieve(ctx context.Context,
 		))
 	}
 
-	// Build WHERE clause string
-	whereClause := ""
-	if len(whereParts) > 0 {
-		whereClause = "WHERE " + strings.Join(whereParts, " AND ")
+	// An ordered vector scan can check the ACL by document as it visits
+	// candidates. Exact ranking can still use the set-oriented predicate.
+	nativeWhereClause := "WHERE " + strings.Join(whereParts, " AND ")
+	whereClause := nativeWhereClause
+	orderedWhereClause := nativeWhereClause
+	firstACLParameter := len(allVars) + 1
+	if protected {
+		exactFilter, vars := predicate.SQL(firstACLParameter)
+		orderedFilter, _ := predicate.OrderedVectorSQL(firstACLParameter)
+		whereClause += " AND " + exactFilter
+		orderedWhereClause += " AND " + orderedFilter
+		allVars = append(allVars, vars...)
 	}
 
 	// Expand TopK to get more candidates before threshold filtering.
@@ -489,68 +524,152 @@ func (g *pgRepository) VectorRetrieve(ctx context.Context,
 		WHERE distance <= $%[4]d
 		ORDER BY distance ASC
 		LIMIT $%[5]d
-	`, dimension, whereClause, subqueryLimitParam, thresholdParam, finalLimitParam)
+	`, dimension, orderedWhereClause, subqueryLimitParam, thresholdParam, finalLimitParam)
 
 	allVars = append(allVars, expandedTopK)       // LIMIT in subquery
 	allVars = append(allVars, 1-params.Threshold) // Distance threshold
 	allVars = append(allVars, params.TopK)        // Final LIMIT
 
-	// HNSW's `ef_search` defaults to 40, which is much smaller than our
-	// `expandedTopK` budget (up to 1000). Without raising it, HNSW would only
-	// return ~40 candidates per scan and our outer threshold/filter step would
-	// silently lose recall. `SET LOCAL` requires a transaction so we wrap the
-	// query in one. We never write inside this transaction, so the cost is
-	// negligible.
-	efSearch := expandedTopK
-	if efSearch < 40 {
-		efSearch = 40
-	}
-
 	var embeddingDBList []pgVectorWithScore
-	var retryWithoutHNSWSettings bool
-
-	err := g.db.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
-		if err := tx.Exec(fmt.Sprintf("SET LOCAL hnsw.ef_search = %d", efSearch)).Error; err != nil {
-			// Treat as non-fatal: pgvector should always expose this GUC, but if
-			// for any reason it does not we still want the query to run (just
-			// with default recall). We must rollback first because a failed
-			// statement aborts the transaction in PostgreSQL.
-			logger.GetLogger(ctx).Warnf("[Postgres] Failed to set hnsw.ef_search=%d: %v", efSearch, err)
-			retryWithoutHNSWSettings = strings.Contains(err.Error(), "hnsw.ef_search")
-			return err
-		}
-		// pgvector >= 0.8 supports iterative scan, which keeps pulling more
-		// candidates from HNSW until the post-filter (knowledge_base_id /
-		// knowledge_id / tag_id / is_enabled) yields enough rows. Without it,
-		// HNSW returns at most ef_search candidates and the outer filter may
-		// silently lose recall when the filter is selective.
-		// Best-effort: ignore failure on older pgvector versions.
-		if err := tx.Exec("SET LOCAL hnsw.iterative_scan = strict_order").Error; err != nil {
-			logger.GetLogger(ctx).Debugf("[Postgres] hnsw.iterative_scan not available: %v", err)
-			retryWithoutHNSWSettings = strings.Contains(err.Error(), "hnsw.iterative_scan")
-			// abort transaction and let the fallback path below handle it.
-			return err
-		}
-		return tx.Raw(querySQL, allVars...).Scan(&embeddingDBList).Error
-	})
-
-	// Fallback: if the transaction failed because of an unsupported GUC (e.g.
-	// older pgvector that doesn't have hnsw.ef_search or hnsw.iterative_scan),
-	// retry the query without the SETs after Transaction has rolled back.
-	// Begin, query, and commit failures must not select this compatibility
-	// fallback, even when their diagnostics mention an HNSW setting.
-	if err != nil && len(embeddingDBList) == 0 && retryWithoutHNSWSettings {
-		logger.GetLogger(ctx).Warnf("[Postgres] Retrying vector query without HNSW GUC overrides: %v", err)
-		err = g.db.WithContext(ctx).Raw(querySQL, allVars...).Scan(&embeddingDBList).Error
+	exactQuery := func(source string) string {
+		// Materialize scores before sorting to preserve exact ranking without
+		// keeping a full embedding for every authorized row.
+		return fmt.Sprintf(`
+			WITH authorized AS MATERIALIZED (
+				SELECT id, embedding::halfvec(%[1]d) <=> $1::halfvec(%[1]d) AS distance
+				FROM (%[2]s) AS eligible
+			), nearest AS (
+				SELECT id, distance
+				FROM authorized
+				ORDER BY distance ASC, id ASC
+				LIMIT $%[3]d
+			)
+			SELECT e.id, e.content, e.source_id, e.source_type, e.chunk_id, e.knowledge_id,
+			       e.knowledge_base_id, e.tag_id, nearest.distance, (1 - nearest.distance) AS score
+			FROM nearest JOIN embeddings e ON e.id = nearest.id
+			WHERE nearest.distance <= $%[4]d
+			ORDER BY nearest.distance ASC, nearest.id ASC
+			LIMIT $%[5]d
+		`, dimension, source, subqueryLimitParam, thresholdParam, finalLimitParam)
 	}
 
-	if err == gorm.ErrRecordNotFound {
-		logger.GetLogger(ctx).Warnf("[Postgres] No vector matches found that meet threshold %.4f", params.Threshold)
-		return nil, nil
+	var usedSparsePlan bool
+	if protected && len(params.KnowledgeIDs) == 0 {
+		source := fmt.Sprintf(`
+			SELECT matched.id, matched.embedding
+			FROM sparse_document_ids candidates
+			CROSS JOIN LATERAL (
+				SELECT id, embedding FROM embeddings %s
+				  AND embeddings.knowledge_id = candidates.knowledge_id
+				OFFSET 0
+			) matched
+		`, whereClause)
+		sparseSQL, sparseArgs := predicate.SparseRankingSQL(len(allVars)+1, exactQuery(source))
+		var rows []struct {
+			Vector   pgVectorWithScore `gorm:"embedded"`
+			IsSparse bool
+			HasHit   bool
+		}
+		if err := g.db.WithContext(ctx).Raw(sparseSQL, append(allVars, sparseArgs...)...).
+			Scan(&rows).Error; err != nil {
+			return nil, err
+		}
+		for _, row := range rows {
+			usedSparsePlan = row.IsSparse
+			if row.HasHit {
+				embeddingDBList = append(embeddingDBList, row.Vector)
+			}
+		}
 	}
-	if err != nil {
-		logger.GetLogger(ctx).Errorf("[Postgres] Vector retrieval failed: %v", err)
-		return nil, err
+
+	if !usedSparsePlan {
+		// HNSW's `ef_search` defaults to 40, which is much smaller than our
+		// `expandedTopK` budget (up to 1000). Without raising it, HNSW would only
+		// return ~40 candidates per scan and our outer threshold/filter step would
+		// silently lose recall. `SET LOCAL` requires a transaction so we wrap the
+		// query in one. We never write inside this transaction, so the cost is
+		// negligible.
+		efSearch := expandedTopK
+		if efSearch < 40 {
+			efSearch = 40
+		}
+
+		var retryWithoutHNSWSettings bool
+
+		err := g.db.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
+			if err := tx.Exec(fmt.Sprintf("SET LOCAL hnsw.ef_search = %d", efSearch)).Error; err != nil {
+				// Treat as non-fatal: pgvector should always expose this GUC, but if
+				// for any reason it does not we still want the query to run (just
+				// with default recall). We must rollback first because a failed
+				// statement aborts the transaction in PostgreSQL.
+				logger.GetLogger(ctx).Warnf("[Postgres] Failed to set hnsw.ef_search=%d: %v", efSearch, err)
+				retryWithoutHNSWSettings = strings.Contains(err.Error(), "hnsw.ef_search")
+				return err
+			}
+			// pgvector >= 0.8 supports iterative scan, which keeps pulling more
+			// candidates from HNSW until the post-filter (knowledge_base_id /
+			// knowledge_id / tag_id / is_enabled) yields enough rows. Without it,
+			// HNSW returns at most ef_search candidates and the outer filter may
+			// silently lose recall when the filter is selective.
+			// Best-effort: ignore failure on older pgvector versions.
+			if err := tx.Exec("SET LOCAL hnsw.iterative_scan = strict_order").Error; err != nil {
+				logger.GetLogger(ctx).Debugf("[Postgres] hnsw.iterative_scan not available: %v", err)
+				retryWithoutHNSWSettings = strings.Contains(err.Error(), "hnsw.iterative_scan")
+				// abort transaction and let the fallback path below handle it.
+				return err
+			}
+			return tx.Raw(querySQL, allVars...).Scan(&embeddingDBList).Error
+		})
+
+		// Fallback: if the transaction failed because of an unsupported GUC (e.g.
+		// older pgvector that doesn't have hnsw.ef_search or hnsw.iterative_scan),
+		// retry the query without the SETs after Transaction has rolled back.
+		// Begin, query, and commit failures must not select this compatibility
+		// fallback, even when their diagnostics mention an HNSW setting.
+		if err != nil && len(embeddingDBList) == 0 && retryWithoutHNSWSettings {
+			logger.GetLogger(ctx).Warnf("[Postgres] Retrying vector query without HNSW GUC overrides: %v", err)
+			err = g.db.WithContext(ctx).Raw(querySQL, allVars...).Scan(&embeddingDBList).Error
+		}
+
+		if err == gorm.ErrRecordNotFound {
+			logger.GetLogger(ctx).Warnf("[Postgres] No vector matches found that meet threshold %.4f", params.Threshold)
+			return nil, nil
+		}
+		if err != nil {
+			logger.GetLogger(ctx).Errorf("[Postgres] Vector retrieval failed: %v", err)
+			return nil, err
+		}
+
+		// Iterative scans may stop before finding enough authorized rows.
+		if protected && len(embeddingDBList) < int(params.TopK) {
+			logger.GetLogger(ctx).Debugf("[Postgres] Completing ACL vector retrieval with exact ranking")
+			source := "SELECT id, embedding FROM embeddings " + whereClause
+			if len(params.KnowledgeIDs) == 0 && len(params.TagIDs) == 0 {
+				// Evaluate document ACLs once per document, even when multiple
+				// chunks have embeddings. Bind the resulting set to both IDs.
+				source = fmt.Sprintf(`
+					WITH acl_documents(document_id, base_id) AS MATERIALIZED (%s)
+					SELECT embeddings.id, embeddings.embedding
+					FROM embeddings
+					%s
+					AND ((embeddings.knowledge_id, embeddings.knowledge_base_id) IN (
+						SELECT document_id, base_id FROM acl_documents
+					)) IS TRUE
+				`, predicate.AuthorizedDocumentsSQL(firstACLParameter), nativeWhereClause)
+			}
+			var exact []pgVectorWithScore
+			if err := g.db.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
+				// Compilation can dominate exact ACL recovery for generic plans.
+				// Limit the setting to this fallback and its connection.
+				if err := tx.Exec("SET LOCAL jit = off").Error; err != nil {
+					return err
+				}
+				return tx.Raw(exactQuery(source), allVars...).Scan(&exact).Error
+			}); err != nil {
+				return nil, err
+			}
+			embeddingDBList = exact
+		}
 	}
 
 	// Apply final TopK limit (in case we got more results than needed)

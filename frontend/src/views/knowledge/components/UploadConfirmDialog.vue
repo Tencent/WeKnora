@@ -159,6 +159,18 @@
             <div class="config-panel">
               <div class="content-wrapper upload-confirm-content">
                   <div v-show="activeSection === 'tags'" class="section">
+                    <div v-if="aclAvailable && (localFiles.length || localUrls.length)" class="section-content">
+                      <div class="section-header"><h2 class="section-title">{{ aclT('uploadTitle') }}</h2></div>
+                      <t-radio-group v-model="aclMode">
+                        <t-radio value="inherit">{{ aclT('inherit') }}</t-radio>
+                        <t-radio value="restricted">{{ aclT('restricted') }}</t-radio>
+                      </t-radio-group>
+                      <p class="field-hint">{{ aclMode === 'restricted' ? aclT('restrictedHint') : aclT('inheritHint') }}</p>
+                      <template v-if="aclMode === 'restricted'">
+                        <ACLSubjectSelector :tenant-id="aclTenant" :subjects="aclSubjects" @update:subjects="aclSubjects = $event" @load-error="aclLoadError = true" />
+                        <p v-if="aclLoadError" class="field-hint field-hint--error">{{ aclT('loadFailed') }}</p>
+                      </template>
+                    </div>
                     <div class="section-content">
                       <div class="section-header">
                         <h2 class="section-title">{{ t('uploadConfirm.tabTags') }}</h2>
@@ -666,6 +678,10 @@
 
 <script setup lang="ts">
 import { ref, computed, watch, nextTick } from 'vue'
+import { get } from '@/utils/request'
+import ACLSubjectSelector from '@/extensions/document-acl/ACLSubjectSelector.vue'
+import type { ACLSubject } from '@/extensions/document-acl/model'
+import { aclMessages } from '@/extensions/document-acl/locales'
 import { useI18n } from 'vue-i18n'
 import { MessagePlugin } from 'tdesign-vue-next'
 import ModelSelector from '@/components/ModelSelector.vue'
@@ -820,6 +836,33 @@ const embeddingTakesImages = computed(() => {
   // A shared model may be absent from the model list; the backend resolves it.
   return !model || !!model.capabilities?.input?.includes('image')
 })
+const { t: aclT } = useI18n({ useScope: 'local', messages: aclMessages, fallbackLocale: 'en-US' })
+const aclMode = ref<'inherit' | 'restricted'>('inherit')
+const aclSubjects = ref<ACLSubject[]>([])
+const aclAvailable = ref(false)
+const aclTenant = ref(0)
+const aclLoadError = ref(false)
+let aclGeneration = 0
+async function loadACLOptions() {
+  const current = ++aclGeneration
+  aclAvailable.value = false
+  aclMode.value = 'inherit'
+  aclSubjects.value = []
+  aclLoadError.value = false
+  if (props.mode !== 'file' || !props.kbInfo?.id) return
+  try {
+    const options = await get<{can_restrict: boolean; tenant_id: number}>(`/api/v1/extensions/document-acl/knowledge-bases/${encodeURIComponent(props.kbInfo.id)}/upload-options`)
+    if (current === aclGeneration && props.visible && options.can_restrict && options.tenant_id > 0) {
+      aclTenant.value = options.tenant_id
+      aclAvailable.value = true
+    }
+  } catch { /* The unextended upstream upload remains available. */ }
+}
+watch(() => [props.visible, props.kbInfo?.id] as const, ([visible]) => {
+  if (visible) void loadACLOptions()
+  else aclGeneration++
+}, { immediate: true })
+
 const localFiles = ref<File[]>([])
 const localUrls = ref<string[]>([])
 const availableTags = ref<Array<{ id: string; name: string }>>([])
@@ -1192,6 +1235,7 @@ function getSectionNavStatus(
 }
 
 const canConfirm = computed(() => {
+  if (aclMode.value === 'restricted' && (aclLoadError.value || !aclAvailable.value)) return false
   if (props.mode === 'file' && batchItemCount.value === 0) return false
   if (props.mode === 'manual' && !props.manualPreview?.content?.trim()) return false
   if (hasImages.value) {
@@ -1668,6 +1712,7 @@ const handleConfirm = () => {
     emit('confirm', {
       processConfig,
       mode: 'file',
+      documentACL: aclMode.value === 'restricted' && aclAvailable.value ? { mode: 'restricted', subjects: aclSubjects.value.map(subject => ({ ...subject })) } : undefined,
       tagIds: [...selectedTagIds.value],
       files: [...localFiles.value],
       urls: [...localUrls.value],

@@ -9,6 +9,7 @@ import (
 	"testing"
 
 	"github.com/Tencent/WeKnora/internal/application/access"
+	documentaclnative "github.com/Tencent/WeKnora/internal/documentacl/native"
 	apperrors "github.com/Tencent/WeKnora/internal/errors"
 	"github.com/Tencent/WeKnora/internal/types"
 	"github.com/Tencent/WeKnora/internal/types/interfaces"
@@ -107,13 +108,21 @@ func TestMovingDocumentAdmissionRejectsBeforeEnqueue(t *testing.T) {
 			case "single":
 				r.DELETE("/:id", h.DeleteKnowledge)
 			case "batch":
-				r.POST("/batch", h.BatchDeleteKnowledge)
+				r.POST(
+					"/batch",
+					documentaclnative.NewDocumentGuard(nil, nil, aclHandlerTestAuthorization{}).BatchContext(),
+					h.BatchDeleteKnowledge,
+				)
 				method, path, body = http.MethodPost, "/batch", `{"kb_id":"kb","ids":["other","doc"]}`
 			case "clear":
 				r.DELETE("/:id", h.ClearKnowledgeBaseContents)
 				path = "/kb"
 			case "reparse":
-				r.POST("/reparse", h.BatchReparseKnowledge)
+				r.POST(
+					"/reparse",
+					documentaclnative.NewDocumentGuard(nil, nil, aclHandlerTestAuthorization{}).BatchContext(),
+					h.BatchReparseKnowledge,
+				)
 				method, path, body = http.MethodPost, "/reparse", `{"kb_id":"kb","ids":["other","doc"]}`
 			}
 			w := mutationRequest(r, method, path, body)
@@ -138,9 +147,14 @@ func TestBatchMutationRequiresCreatorOrAdminAndWriteGrant(t *testing.T) {
 				r := transferHandlerRouter(nil)
 				method, body := http.MethodPost, `{"kb_id":"kb","ids":["doc"]}`
 				if route == "reparse" {
-					r.POST("/batch", h.BatchReparseKnowledge)
+					r.POST(
+						"/batch",
+						documentaclnative.NewDocumentGuard(nil, nil, aclHandlerTestAuthorization{}).BatchContext(),
+						h.BatchReparseKnowledge,
+					)
 				} else {
-					r.PUT("/batch", h.UpdateKnowledgeTagBatch)
+					r.PUT("/batch", documentaclnative.NewDocumentGuard(nil, nil, aclHandlerTestAuthorization{}).
+						BatchContext(), h.UpdateKnowledgeTagBatch)
 					method = http.MethodPut
 					body = `{"kb_id":"kb","updates":{"doc":["tag"]}}`
 					if route == "tags inferred" {
@@ -243,7 +257,11 @@ func TestBatchReparsePreservesAdminAndRBACRolloutPolicy(t *testing.T) {
 			if enforced {
 				r = documentHandlerRouter()
 			} // Admin may edit another creator's KB.
-			r.POST("/batch", h.BatchReparseKnowledge)
+			r.POST(
+				"/batch",
+				documentaclnative.NewDocumentGuard(nil, nil, aclHandlerTestAuthorization{}).BatchContext(),
+				h.BatchReparseKnowledge,
+			)
 			w := mutationRequest(r, http.MethodPost, "/batch", `{"kb_id":"kb","ids":["doc"]}`)
 			require.Equal(t, 200, w.Code, w.Body.String())
 			require.True(t, kg.writeGrant)

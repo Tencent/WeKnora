@@ -13,6 +13,7 @@ import {
   type UploadItem,
 } from '@/stores/uploadTasksState'
 import { formatFileSize } from '@/utils/files'
+import { aclMessages } from '@/extensions/document-acl/locales'
 import ProgressRing from './ProgressRing.vue'
 import UploadTaskRow from './UploadTaskRow.vue'
 
@@ -20,6 +21,7 @@ import UploadTaskRow from './UploadTaskRow.vue'
 const AUTO_DISMISS_MS = 6000
 
 const { t } = useI18n()
+const { t: aclT } = useI18n({ useScope: 'local', messages: aclMessages, fallbackLocale: 'en-US' })
 const route = useRoute()
 const router = useRouter()
 const store = useUploadTasksStore()
@@ -103,7 +105,7 @@ const headline = computed(() => {
     return t('uploadTasks.titleParsing', { done: parseSettled.value, total: s.uploaded })
   }
   if (s.ready === 0 && s.failed + s.duplicate === 0) return t('uploadTasks.titleCancelled')
-  if (issueCount.value === 0) return t('uploadTasks.titleDone')
+  if (issueCount.value === 0) return s.accepted ? aclT('uploadAccepted') : t('uploadTasks.titleDone')
   return t('uploadTasks.titleDoneWithIssues', { ok: s.ready, bad: issueCount.value })
 })
 
@@ -141,7 +143,8 @@ const overallPercent = computed(() => {
 const legend = computed(() => {
   const s = summary.value
   return [
-    { key: 'ready', label: t('uploadTasks.legend.ready'), count: s.ready },
+    { key: 'ready', label: t('uploadTasks.legend.ready'), count: s.ready - s.accepted },
+    { key: 'accepted', label: aclT('uploadAccepted'), count: s.accepted },
     { key: 'active', label: t('uploadTasks.legend.active'), count: s.uploading + s.parsing },
     { key: 'waiting', label: t('uploadTasks.legend.waiting'), count: s.waiting },
     { key: 'failed', label: t('uploadTasks.legend.failed'), count: s.failed },
@@ -564,7 +567,8 @@ onBeforeUnmount(() => {
     background: color-mix(in srgb, var(--td-brand-color) 45%, transparent);
   }
 
-  .is-waiting i {
+  .is-waiting i,
+  .is-accepted i {
     background: var(--td-bg-color-component-active);
   }
 

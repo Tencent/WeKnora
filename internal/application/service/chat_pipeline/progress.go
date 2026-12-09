@@ -76,8 +76,13 @@ func ShouldCloseRetrievalProgress(stage, lastRetrievalStage types.EventType, sta
 	return stage == lastRetrievalStage || stageErr != nil
 }
 
-// BeginRetrievalProgress emits a single pending knowledge_search tool_call.
+// BeginRetrievalProgress emits a pending knowledge_search event without a verified native backend.
 func BeginRetrievalProgress(ctx context.Context, chatManage *types.ChatManage) *StageProgress {
+	return (*EventManager)(nil).BeginRetrievalProgress(ctx, chatManage)
+}
+
+// BeginRetrievalProgress scopes the displayed query to the active document authorization mode.
+func (e *EventManager) BeginRetrievalProgress(ctx context.Context, chatManage *types.ChatManage) *StageProgress {
 	if chatManage == nil || chatManage.EventBus == nil {
 		return nil
 	}
@@ -86,7 +91,12 @@ func BeginRetrievalProgress(ctx context.Context, chatManage *types.ChatManage) *
 	args := map[string]any{
 		"search_source": retrievalSearchSource(chatManage),
 	}
-	if chatManage.RewriteQuery != "" {
+	// A rewrite based on document sources must not be sent in a progress
+	// event, which can be retained and replayed independently of the answer.
+	documentDependent := e.HistorySourcesRequired() &&
+		(len(chatManage.MemoryDocumentSources) > 0 || len(chatManage.Attachments) > 0 ||
+			len(chatManage.Images) > 0 || hasDocumentBackedHistory(chatManage.History))
+	if chatManage.RewriteQuery != "" && !documentDependent {
 		args["query"] = chatManage.RewriteQuery
 	} else if chatManage.Query != "" {
 		args["query"] = chatManage.Query

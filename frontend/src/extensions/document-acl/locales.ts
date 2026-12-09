@@ -1,0 +1,31 @@
+// Local messages follow the upstream Vue i18n setup without changing core locales.
+export const aclMessages = {
+  'zh-CN': {
+    uploadAccepted: '上传完成，后台处理中', uploadTitle: '上传文档权限',
+    settings: '权限设置', inheritShort: '继承知识库', restrictedShort: '指定授权', externalShort: '外部同步',
+    title: '文档权限', inherit: '继承知识库权限', inheritHint: '具有知识库访问权限的用户可以访问。',
+    restricted: '仅指定授权主体可以访问', restrictedHint: '访问仍受知识库原有权限限制。',
+    external: '外部数据源权限', externalHint: '由可信数据源维护，不能在这里修改。',
+    subjectType: '主体类型', subjectUser: '空间成员', subjectAPIKey: 'API Key', subjectMCP: 'MCP Endpoint',
+    subjectExternalUser: '外部用户', subjectExternalGroup: '外部群组', subjectExternalOrg: '外部组织',
+    searchSubjects: '搜索可授权主体', noSubjects: '未找到可授权主体',
+    subjects: '授权主体', add: '添加', search: '搜索空间成员', remove: '移除', empty: '当前没有授权主体，任何人均不能访问此文档。',
+    loading: '正在加载权限', loadFailed: '无法加载文档权限，请重试。', saveFailed: '保存失败，请重试。',
+    conflict: '权限已被其他人修改，请重新加载后再保存。', reload: '重新加载', cancel: '取消', save: '保存',
+    active: '正常', pending: '待同步', expired: '已过期', unknown: '状态未知', noMembers: '未找到成员', more: '加载更多',
+  },
+  'en-US': {
+    uploadAccepted: 'Uploaded, processing in background', uploadTitle: 'Access for imported documents',
+    settings: 'Access settings', inheritShort: 'Inherited', restrictedShort: 'Restricted', externalShort: 'External',
+    title: 'Document access', inherit: 'Inherit knowledge base access', inheritHint: 'Users with access to the knowledge base can view this document.',
+    restricted: 'Only selected subjects', restrictedHint: 'Knowledge base permissions still apply.',
+    external: 'External source access', externalHint: 'Managed by a trusted source and cannot be changed here.',
+    subjectType: 'Subject type', subjectUser: 'Workspace member', subjectAPIKey: 'API Key', subjectMCP: 'MCP Endpoint',
+    subjectExternalUser: 'External user', subjectExternalGroup: 'External group', subjectExternalOrg: 'External organization',
+    searchSubjects: 'Search eligible subjects', noSubjects: 'No eligible subjects found',
+    subjects: 'Authorized subjects', add: 'Add', search: 'Search workspace members', remove: 'Remove', empty: 'No subjects are authorized. Nobody can access this document.',
+    loading: 'Loading access settings', loadFailed: 'Could not load access settings. Try again.', saveFailed: 'Could not save access settings. Try again.',
+    conflict: 'Access settings changed elsewhere. Reload before saving.', reload: 'Reload', cancel: 'Cancel', save: 'Save',
+    active: 'Active', pending: 'Pending', expired: 'Expired', unknown: 'Unknown', noMembers: 'No members found', more: 'Load more',
+  },
+} as const

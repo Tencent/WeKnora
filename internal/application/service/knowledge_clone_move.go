@@ -242,7 +242,26 @@ func cleanupCopiedObjectsWithResolver(
 	deleteExtractedImagesWithResolver(ctx, resolveSvc, releaser, paths)
 }
 
+func (s *knowledgeService) acquireKnowledgeBaseCopyGuard(
+	ctx context.Context, tenantID uint64, source, target string,
+) (func(), error) {
+	documentACL, err := requireKnowledgeBaseCopyACL(s.kbService.GetRepository())
+	if err != nil {
+		return nil, err
+	}
+	return documentACL.AcquireKnowledgeBaseCopyGuard(ctx, tenantID, source, target)
+}
+
 func (s *knowledgeService) CloneKnowledgeBase(ctx context.Context, srcID, dstID string) error {
+	targetID, _, _, err := access.CloneDestination(ctx, srcID)
+	if err != nil {
+		return err
+	}
+	release, err := s.acquireKnowledgeBaseCopyGuard(ctx, types.MustTenantIDFromContext(ctx), srcID, targetID)
+	if err != nil {
+		return err
+	}
+	defer release()
 	source, target, err := s.kbService.CopyKnowledgeBase(ctx, srcID, dstID)
 	if err != nil {
 		return err
@@ -565,7 +584,12 @@ func (s *knowledgeService) ProcessKBClone(ctx context.Context, t *asynq.Task) er
 	ctx = context.WithValue(ctx, types.TenantInfoContextKey, tenantInfo)
 
 	// Get source and target knowledge bases
-	srcKB, dstKB, err := s.kbService.CopyKnowledgeBase(ctx, payload.SourceID, payload.TargetID)
+	var srcKB, dstKB *types.KnowledgeBase
+	release, err := s.acquireKnowledgeBaseCopyGuard(ctx, payload.TenantID, payload.SourceID, payload.TargetID)
+	if err == nil {
+		defer release()
+		srcKB, dstKB, err = s.kbService.CopyKnowledgeBase(ctx, payload.SourceID, payload.TargetID)
+	}
 	if err != nil {
 		retry, maxRetry := taskRetryState(ctx)
 		status := types.KBCloneStatusProcessing

@@ -5,7 +5,9 @@ import (
 	"errors"
 	"fmt"
 	"strings"
+	"time"
 
+	documentaclnative "github.com/Tencent/WeKnora/internal/documentacl/native"
 	"github.com/Tencent/WeKnora/internal/event"
 	"github.com/Tencent/WeKnora/internal/types"
 	"github.com/Tencent/WeKnora/internal/types/interfaces"
@@ -31,6 +33,7 @@ func IsLengthFinishReason(reason string) bool {
 // as a plugin that can be registered to EventManager
 type PluginChatCompletionStream struct {
 	modelService interfaces.ModelService // Interface for model operations
+	documentACL  modelDocumentChecker
 }
 
 // NewPluginChatCompletionStream creates a new PluginChatCompletionStream instance
@@ -40,6 +43,7 @@ func NewPluginChatCompletionStream(eventManager *EventManager,
 ) *PluginChatCompletionStream {
 	res := &PluginChatCompletionStream{
 		modelService: modelService,
+		documentACL:  eventManager.documentACL,
 	}
 	eventManager.Register(res)
 	return res
@@ -70,6 +74,9 @@ func (p *PluginChatCompletionStream) OnEvent(ctx context.Context,
 
 	// Prepare base messages without history
 
+	if err := checkAnswerDocuments(ctx, chatManage, p.documentACL); err != nil {
+		return ErrModelCall.WithError(err)
+	}
 	chatMessages, modelContext := prepareMessagesWithModelContext(ctx, chatManage)
 	chatMessages = modelContext.EncodeMessages(chatMessages)
 	reportModelContextLeaks(ctx, "Stream", modelContext, chatMessages)
@@ -98,8 +105,10 @@ func (p *PluginChatCompletionStream) OnEvent(ctx context.Context,
 	pipelineInfo(ctx, "Stream", "model_call", map[string]interface{}{
 		"chat_model": chatManage.ChatModelID,
 	})
-	responseChan, err := chatModel.ChatStream(ctx, chatMessages, opt)
+	modelCtx, stopModel := context.WithCancel(ctx)
+	responseChan, err := chatModel.ChatStream(modelCtx, chatMessages, opt)
 	if err != nil {
+		stopModel()
 		pipelineError(ctx, "Stream", "model_call", map[string]interface{}{
 			"chat_model": chatManage.ChatModelID,
 			"error":      err.Error(),
@@ -107,6 +116,7 @@ func (p *PluginChatCompletionStream) OnEvent(ctx context.Context,
 		return ErrModelCall.WithError(err)
 	}
 	if responseChan == nil {
+		stopModel()
 		pipelineError(ctx, "Stream", "model_call", map[string]interface{}{
 			"chat_model": chatManage.ChatModelID,
 			"error":      "nil_channel",
@@ -118,12 +128,18 @@ func (p *PluginChatCompletionStream) OnEvent(ctx context.Context,
 		"session_id": chatManage.SessionID,
 	})
 
+	var documentProvenance *types.MessageDocumentProvenance
+	if chatManage.MessageID != "" && documentaclnative.HistorySourcesRequired(p.documentACL) {
+		documentProvenance = answerDocumentProvenance(chatManage)
+	}
+
 	// Start goroutine to consume channel and emit events directly.
 	// reasoning_content is routed to EventAgentThought (SSE response_type=thinking)
 	// and plain answer text to EventAgentFinalAnswer, matching the Agent pipeline.
 	// The goroutine monitors ctx.Done() to avoid leaking when the context is cancelled
 	// and the upstream channel is not closed promptly.
 	go func() {
+		defer stopModel()
 		answerDecoder := modelContext.StreamDecoder()
 		thinkingDecoder := modelContext.StreamDecoder()
 		thinkingID := fmt.Sprintf("%s-thinking", uuid.New().String()[:8])
@@ -183,9 +199,35 @@ func (p *PluginChatCompletionStream) OnEvent(ctx context.Context,
 			}
 		}
 
+		abortDocumentStream := func(ctx context.Context) {
+			stopModel()
+			// Unlike a normal close, an ACL abort must not flush buffered
+			// reasoning or answer text in the decoder or SSE URL rewriter.
+			_ = eventBus.Emit(ctx, types.Event{
+				ID:        fmt.Sprintf("%s-error", uuid.New().String()[:8]),
+				Type:      types.EventType(event.EventError),
+				SessionID: chatManage.SessionID,
+				Data: event.ErrorData{
+					Error:     errModelDocumentAccess.Error(),
+					ErrorCode: event.ErrorCodeDocumentAccessChanged,
+					Stage:     "chat_completion_stream",
+					SessionID: chatManage.SessionID,
+				},
+			})
+		}
+
 		for {
 			select {
 			case <-ctx.Done():
+				// A cancelled request may still have buffered decoder text.
+				// Revalidate before flushing it through the detached event bus.
+				checkCtx, cancelCheck := context.WithTimeout(context.WithoutCancel(ctx), 2*time.Second)
+				err := checkAnswerDocuments(checkCtx, chatManage, p.documentACL)
+				cancelCheck()
+				if err != nil {
+					abortDocumentStream(context.WithoutCancel(ctx))
+					return
+				}
 				flushDecoders()
 				closeThinking()
 				if pendingClose != nil {
@@ -208,6 +250,10 @@ func (p *PluginChatCompletionStream) OnEvent(ctx context.Context,
 				return
 
 			case response, ok := <-responseChan:
+				if err := checkAnswerDocuments(ctx, chatManage, p.documentACL); err != nil {
+					abortDocumentStream(context.WithoutCancel(ctx))
+					return
+				}
 				if !ok {
 					flushDecoders()
 					closeThinking()
@@ -315,9 +361,10 @@ func (p *PluginChatCompletionStream) OnEvent(ctx context.Context,
 					}
 					closeThinking()
 					pendingClose = &event.AgentFinalAnswerData{
-						Content:   response.Content,
-						Done:      true,
-						Truncated: truncated,
+						Content:            response.Content,
+						Done:               true,
+						Truncated:          truncated,
+						DocumentProvenance: documentProvenance,
 					}
 				}
 			}

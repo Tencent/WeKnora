@@ -150,14 +150,16 @@ func (t *SearchConversationsTool) Execute(
 	var b strings.Builder
 	b.WriteString("<past_conversations>\n")
 	found := 0
+	sources := []types.ToolDocumentSource{}
 	for _, item := range result.Items {
-		if item == nil || found >= limit {
+		if item == nil || item.DocumentSources == nil || found >= limit {
 			continue
 		}
 		if item.SessionID == t.currentSessionID {
 			continue
 		}
 		found++
+		sources = append(sources, item.DocumentSources...)
 		fmt.Fprintf(&b, "<exchange session=\"%s\" date=\"%s\">\n",
 			xmlEscape(item.SessionTitle), item.CreatedAt.Format("2006-01-02"))
 		if question := snippet(item.QueryContent, searchConversationsSnippetRunes); question != "" {
@@ -172,7 +174,8 @@ func (t *SearchConversationsTool) Execute(
 
 	if found == 0 {
 		return &types.ToolResult{
-			Success: true,
+			Success:         true,
+			DocumentSources: sources,
 			Output: "<past_conversations />\n" +
 				"Nothing in this user's past conversations matches. " +
 				"Do not assume it was discussed before.",
@@ -181,9 +184,10 @@ func (t *SearchConversationsTool) Execute(
 	}
 
 	return &types.ToolResult{
-		Success: true,
-		Output:  b.String(),
-		Data:    map[string]interface{}{"query": query, "matches": found},
+		Success:         true,
+		DocumentSources: sources,
+		Output:          b.String(),
+		Data:            map[string]interface{}{"query": query, "matches": found},
 	}, nil
 }
 

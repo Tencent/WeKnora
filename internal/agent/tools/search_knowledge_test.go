@@ -231,6 +231,10 @@ func TestFormatOutputRowsCarryHandlesAndSnippets(t *testing.T) {
 		},
 	}
 	res := tool.formatOutput(context.Background(), results, []string{"kb-1"}, "psionic drive", SearchModeHybrid)
+	wantSource := types.ToolDocumentSource{KnowledgeBaseID: "kb-1", KnowledgeID: "doc-1"}
+	if len(res.DocumentSources) != 1 || res.DocumentSources[0] != wantSource {
+		t.Fatalf("model authorization sources = %+v, want %+v", res.DocumentSources, wantSource)
+	}
 	if !res.Success {
 		t.Fatal("format failed")
 	}

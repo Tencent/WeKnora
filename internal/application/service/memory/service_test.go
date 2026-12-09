@@ -39,8 +39,9 @@ func newMemoryHarness(t *testing.T) (*Service, *gorm.DB, *stubTenantRepo) {
 		configs: map[uint64]*types.MemoryConfig{},
 	}
 	svc := &Service{
-		repo:       repository.NewMemoryRepository(db),
-		tenantRepo: tenantRepo,
+		repo:        repository.NewMemoryRepository(db),
+		tenantRepo:  tenantRepo,
+		documentACL: affinityChecker(func(context.Context, string, string) (bool, error) { return true, nil }),
 	}
 	return svc, db, tenantRepo
 }
@@ -54,6 +55,22 @@ func enabledCtx(t *testing.T, tenantRepo *stubTenantRepo, tenantID uint64, userI
 	})
 	ctx := context.WithValue(t.Context(), types.TenantIDContextKey, tenantID)
 	return types.WithPrincipal(ctx, types.Principal{Type: types.PrincipalWebUser, ID: userID})
+}
+
+func TestDocumentACLRecallKeepsResidentCache(t *testing.T) {
+	svc, _, tenantRepo := newMemoryHarness(t)
+	ctx := enabledCtx(t, tenantRepo, 1, "alice")
+	scope, err := ResolveScope(ctx)
+	require.NoError(t, err)
+	_, err = svc.repo.EnsureSubject(ctx, scope)
+	require.NoError(t, err)
+	const preference = "Use a concise answer."
+	resident := types.RenderMemoryBlock([]*types.MemoryItem{
+		{Kind: types.MemoryKindPreference, Content: preference},
+	})
+	require.NoError(t, svc.repo.UpdateSubjectBlock(ctx, scope, resident, 1))
+
+	require.Contains(t, svc.Recall(ctx, "an unrelated question").Prompt, preference)
 }
 
 func TestRememberStoresAndRecalls(t *testing.T) {

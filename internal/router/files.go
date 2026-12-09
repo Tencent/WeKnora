@@ -13,6 +13,7 @@ import (
 	"github.com/Tencent/WeKnora/internal/application/access"
 	filesvc "github.com/Tencent/WeKnora/internal/application/service/file"
 	"github.com/Tencent/WeKnora/internal/config"
+	documentaclnative "github.com/Tencent/WeKnora/internal/documentacl/native"
 	apperrors "github.com/Tencent/WeKnora/internal/errors"
 	"github.com/Tencent/WeKnora/internal/filetransport"
 	"github.com/Tencent/WeKnora/internal/logger"
@@ -153,17 +154,14 @@ func streamStoredFile(c *gin.Context, reader io.ReadCloser, contentType string, 
 	}
 }
 
-// newFileServeHandler builds the file-proxy handler. It reads the tenant from
-// the request context (set by whichever auth middleware precedes it), so the
-// same handler backs both the authenticated /files route and the embed route
-// (where EmbedAuth injects the channel's tenant). Tenant ownership of the
-// requested path is enforced via ValidateStoragePathTenant either way.
+// newFileServeHandler serves the authenticated tenant file route. The
+// catalog or native path check establishes ownership before document ACLs run.
 func newFileServeHandler(
 	globalFileService interfaces.FileService,
 	storageResolver interfaces.StorageBackendResolver,
-	resourceCatalogs ...interfaces.ResourceCatalog,
+	resourceCatalog interfaces.ResourceCatalog,
+	guards ...*documentaclnative.DocumentFileAccess,
 ) gin.HandlerFunc {
-	resourceCatalog := firstResourceCatalog(resourceCatalogs)
 	absDir := localStorageAbsDir()
 	if info, err := os.Stat(absDir); err != nil || !info.IsDir() {
 		if err := os.MkdirAll(absDir, 0o755); err != nil {
@@ -200,6 +198,23 @@ func newFileServeHandler(
 			}
 		}
 
+		checkAccess := func() error {
+			if len(guards) == 0 {
+				return nil
+			}
+			allowed, err := guards[0].CheckTenantFile(c.Request.Context(), tenant.ID, filePath)
+			if err != nil {
+				return err
+			}
+			if !allowed {
+				return access.ErrForbidden
+			}
+			return nil
+		}
+		if fileAccessError(c, checkAccess()) {
+			return
+		}
+
 		backendID, provider := parseStorageTarget(filePath)
 		fileSvc, resolvedProvider, ok := filesvc.ResolveTenantFileServiceWithFallback(
 			c.Request.Context(), "/files", tenant, backendID, provider, absDir, storageResolver, globalFileService)
@@ -216,8 +231,12 @@ func newFileServeHandler(
 			return
 		}
 
+		if fileAccessError(c, checkAccess()) {
+			_ = reader.Close()
+			return
+		}
 		contentType, inline := secutils.SafeContentTypeByFilename(filePath)
-		streamStoredFile(c, reader, contentType, inline, "public, max-age=86400", "/files", filePath)
+		streamStoredFile(c, reader, contentType, inline, "private, no-store", "/files", filePath)
 	}
 }
 
@@ -232,6 +251,7 @@ func newEmbedFileServeHandler(
 	embedService interfaces.EmbedChannelService,
 	globalFileService interfaces.FileService,
 	storageResolver interfaces.StorageBackendResolver,
+	documentACL *documentaclnative.DocumentFileAccess,
 	resourceCatalogs ...interfaces.ResourceCatalog,
 ) gin.HandlerFunc {
 	resourceCatalog := firstResourceCatalog(resourceCatalogs)
@@ -273,6 +293,16 @@ func newEmbedFileServeHandler(
 				c.Status(http.StatusServiceUnavailable)
 			}
 			return
+		}
+
+		if documentACL != nil {
+			allowed, err := documentACL.CheckInheritedFile(ctx, file.OwnerTenantID, file.Path)
+			if err == nil && !allowed {
+				err = access.ErrForbidden
+			}
+			if fileAccessError(c, err) {
+				return
+			}
 		}
 
 		// EmbedAuth installed the channel's workspace; storage always runs as
@@ -325,6 +355,7 @@ func serveFilesWithResources(
 	globalFileService interfaces.FileService,
 	storageResolver interfaces.StorageBackendResolver,
 	resourceCatalog interfaces.ResourceCatalog,
+	guards ...*documentaclnative.DocumentFileAccess,
 ) {
 	logger.Infof(context.Background(), "[Router] Serving files from /files")
 	// /files sits outside the /api/v1 APIKeyGate, so it carries its own
@@ -333,11 +364,25 @@ func serveFilesWithResources(
 	// keys pass, since the handler still enforces same-tenant paths
 	// (ValidateStoragePathTenant). Embed routes use their own
 	// /embed/.../files handler.
-	r.GET(
-		"/files",
-		middleware.AllowFileServeAPIKey(),
-		newFileServeHandler(globalFileService, storageResolver, resourceCatalog),
-	)
+	r.GET("/files", middleware.AllowFileServeAPIKey(),
+		newFileServeHandler(globalFileService, storageResolver, resourceCatalog, guards...))
+}
+
+func allowAnonymousLegacy(c *gin.Context, scope documentaclnative.LegacyFileScope, tenant uint64) bool {
+	if scope == nil || tenant == 0 || tenant > uint64(1<<31-1) {
+		c.AbortWithStatus(http.StatusServiceUnavailable)
+		return false
+	}
+	allowed, err := scope.LegacyFilesUnrestricted(c.Request.Context(), int64(tenant))
+	if err != nil {
+		c.AbortWithStatus(http.StatusServiceUnavailable)
+		return false
+	}
+	if !allowed {
+		c.AbortWithStatus(http.StatusForbidden)
+		return false
+	}
+	return true
 }
 
 // serveResourceGrants exposes short, revocable capability URLs for clients
@@ -348,6 +393,7 @@ func serveResourceGrants(
 	tenantService interfaces.TenantService,
 	globalFileService interfaces.FileService,
 	storageResolver interfaces.StorageBackendResolver,
+	scopes ...documentaclnative.LegacyFileScope,
 ) {
 	if resourceCatalog == nil || tenantService == nil {
 		return
@@ -357,6 +403,9 @@ func serveResourceGrants(
 		resource, err := resourceCatalog.ResolveAccessGrant(ctx, c.Param("token"))
 		if err != nil || resource == nil {
 			c.Status(http.StatusNotFound)
+			return
+		}
+		if len(scopes) > 0 && !allowAnonymousLegacy(c, scopes[0], resource.TenantID) {
 			return
 		}
 		tenant, err := tenantService.GetTenantByID(ctx, resource.TenantID)
@@ -391,7 +440,7 @@ func serveResourceGrants(
 			fileName = resource.PhysicalPath
 		}
 		contentType, inline := secutils.SafeContentTypeByFilename(fileName)
-		streamStoredFile(c, reader, contentType, inline, "private, max-age=300",
+		streamStoredFile(c, reader, contentType, inline, "private, no-store",
 			"resource grant (resource_id="+resource.ID+")", fileName)
 	}
 	r.GET("/r/:token", handler)
@@ -413,6 +462,7 @@ func serveKBScopedFiles(
 	tenantService interfaces.TenantService,
 	globalFileService interfaces.FileService,
 	storageResolver interfaces.StorageBackendResolver,
+	guard *documentaclnative.DocumentFileAccess,
 	resourceCatalogs ...interfaces.ResourceCatalog,
 ) {
 	logger.Infof(context.Background(), "[Router] Serving KB-scoped files from /knowledge-bases/:id/files")
@@ -428,8 +478,65 @@ func serveKBScopedFiles(
 			globalFileService,
 			storageResolver,
 			firstResourceCatalog(resourceCatalogs),
+			guard,
 		),
 	)
+}
+
+// serveDocumentScopedFiles requires both a live document binding and its ACL.
+// This authenticated endpoint does not make the older file routes ACL-aware.
+func serveDocumentScopedFiles(r *gin.RouterGroup, g *rbacGuards, guard *documentaclnative.DocumentFileAccess,
+	tenantService interfaces.TenantService, files interfaces.FileService, resolver interfaces.StorageBackendResolver,
+	catalog interfaces.ResourceCatalog,
+) {
+	g.apiKeyRoute(r, http.MethodGet, "/knowledge/:id/files", apiKeyRetrieve(apiKeyFullAccess()),
+		middleware.AllowFileServeAPIKey(), g.Viewer(), g.KBAccessReadFromKnowledgeIDParam("id"), g.ACLKnowledge("id"),
+		func(c *gin.Context) {
+			reference, ok := requireFilePathQuery(c)
+			if !ok {
+				return
+			}
+			if guard == nil {
+				c.AbortWithStatus(http.StatusServiceUnavailable)
+				return
+			}
+			authorize := func(path string) error {
+				allowed, err := guard.Check(c.Request.Context(), c.Param("id"), path)
+				if err != nil {
+					return err
+				}
+				if !allowed {
+					return access.ErrForbidden
+				}
+				return nil
+			}
+			if fileAccessError(c, authorize(reference)) {
+				return
+			}
+			grant, _ := middleware.KBAccessFromContext(c)
+			if grant == nil || grant.KnowledgeBase == nil {
+				c.AbortWithStatus(http.StatusServiceUnavailable)
+				return
+			}
+			bindings, _ := catalog.(interfaces.KBResourceLookup)
+			file, err := access.ResolveKBFile(
+				c.Request.Context(),
+				grant,
+				grant.KnowledgeBase.ID,
+				reference,
+				catalog,
+				bindings,
+			)
+			if fileAccessError(c, err) {
+				return
+			}
+			// Recheck the exact physical locator returned by the catalog as well.
+			recheck := func() error { return authorize(file.Path) }
+			if fileAccessError(c, recheck()) {
+				return
+			}
+			serveAuthorizedFile(c, file, tenantService, files, resolver, "document files", recheck)
+		})
 }
 
 func firstResourceCatalog(catalogs []interfaces.ResourceCatalog) interfaces.ResourceCatalog {
@@ -444,6 +551,7 @@ func newKBScopedFileServeHandlerWithResources(
 	globalFileService interfaces.FileService,
 	storageResolver interfaces.StorageBackendResolver,
 	resourceCatalog interfaces.ResourceCatalog,
+	guards ...*documentaclnative.DocumentFileAccess,
 ) gin.HandlerFunc {
 	return func(c *gin.Context) {
 		reference, ok := requireFilePathQuery(c)
@@ -463,7 +571,28 @@ func newKBScopedFileServeHandlerWithResources(
 		if fileAccessError(c, err) {
 			return
 		}
-		serveAuthorizedFile(c, file, tenantService, globalFileService, storageResolver, "KB files")
+		var recheck func() error
+		if len(guards) != 0 {
+			recheck = func() error {
+				allowed, err := guards[0].CheckKnowledgeBase(
+					c.Request.Context(),
+					file.OwnerTenantID,
+					c.Param("id"),
+					file.Path,
+				)
+				if err != nil {
+					return err
+				}
+				if !allowed {
+					return access.ErrForbidden
+				}
+				return nil
+			}
+			if fileAccessError(c, recheck()) {
+				return
+			}
+		}
+		serveAuthorizedFile(c, file, tenantService, globalFileService, storageResolver, "KB files", recheck)
 	}
 }
 
@@ -486,6 +615,7 @@ func newMessageScopedFileServeHandler(
 	storageResolver interfaces.StorageBackendResolver,
 	resourceCatalog interfaces.ResourceCatalog,
 	kbShareAuth messageKBShareAuthorizer,
+	checks ...documentaclnative.TenantFileChecker,
 ) gin.HandlerFunc {
 	return func(c *gin.Context) {
 		reference, ok := requireFilePathQuery(c)
@@ -497,14 +627,23 @@ func newMessageScopedFileServeHandler(
 		if fileAccessError(c, err) {
 			return
 		}
-		serveAuthorizedFile(c, file, tenantService, globalFileService, storageResolver, "message files")
+		if len(checks) > 0 {
+			allowed, err := checks[0].CheckTenantFile(c.Request.Context(), file.OwnerTenantID, file.Path)
+			if err == nil && !allowed {
+				err = access.ErrForbidden
+			}
+			if fileAccessError(c, err) {
+				return
+			}
+		}
+		serveAuthorizedFile(c, file, tenantService, globalFileService, storageResolver, "message files", nil)
 	}
 }
 
 // Storage consumes the authorized locator; it never infers permissions from
 // a context tenant or attempts a different resource after an authorization error.
 func serveAuthorizedFile(c *gin.Context, file access.FileAccess, tenants interfaces.TenantService,
-	global interfaces.FileService, resolver interfaces.StorageBackendResolver, tag string,
+	global interfaces.FileService, resolver interfaces.StorageBackendResolver, tag string, recheck func() error,
 ) {
 	ctx := types.WithExecutionTenant(c.Request.Context(), file.OwnerTenantID)
 	tenant, err := tenants.GetTenantByID(ctx, file.OwnerTenantID)
@@ -533,6 +672,10 @@ func serveAuthorizedFile(c *gin.Context, file access.FileAccess, tenants interfa
 	reader, err := svc.GetFile(ctx, file.Path)
 	if err != nil {
 		c.Status(http.StatusNotFound)
+		return
+	}
+	if recheck != nil && fileAccessError(c, recheck()) {
+		_ = reader.Close()
 		return
 	}
 	if err := filetransport.Serve(c.Writer, c.Request, reader, filetransport.Options{
@@ -579,6 +722,7 @@ func serveMessageScopedFiles(
 	kbShareService interfaces.KBShareService,
 	kbService interfaces.KnowledgeBaseService,
 	knowledgeService interfaces.KnowledgeService,
+	checks ...documentaclnative.TenantFileChecker,
 ) {
 	g.apiKeyRoute(
 		r,
@@ -597,7 +741,7 @@ func serveMessageScopedFiles(
 				ShareGuard: kbShareService,
 				KBs:        kbService,
 				Knowledges: knowledgeService,
-			},
+			}, checks...,
 		),
 	)
 }
@@ -616,8 +760,13 @@ func serveMessageScopedFiles(
 // Without this it is otherwise impossible to tell whether a "broken image" is
 // caused by an expired signature, a stale URL cached by the platform, the
 // platform's IP being blocked, or the URL simply never reaching us.
-func servePresignedFiles(r *gin.Engine, tenantService interfaces.TenantService, storageResolver interfaces.StorageBackendResolver) {
-	handler := presignedFileHandler(tenantService, localStorageAbsDir(), storageResolver)
+func servePresignedFiles(
+	r *gin.Engine,
+	tenantService interfaces.TenantService,
+	storageResolver interfaces.StorageBackendResolver,
+	scopes ...documentaclnative.LegacyFileScope,
+) {
+	handler := presignedFileHandlerWithACL(tenantService, localStorageAbsDir(), storageResolver, scopes...)
 	r.GET("/api/v1/files/presigned", handler)
 	r.HEAD("/api/v1/files/presigned", handler)
 }
@@ -631,6 +780,15 @@ func presignedFileHandler(tenantService interfaces.TenantService, absDir string,
 	if len(resolvers) > 0 {
 		storageResolver = resolvers[0]
 	}
+	return presignedFileHandlerWithACL(tenantService, absDir, storageResolver)
+}
+
+func presignedFileHandlerWithACL(
+	tenantService interfaces.TenantService,
+	absDir string,
+	storageResolver interfaces.StorageBackendResolver,
+	scopes ...documentaclnative.LegacyFileScope,
+) gin.HandlerFunc {
 	return func(c *gin.Context) {
 		ctx := c.Request.Context()
 		clientIP := c.ClientIP()
@@ -671,6 +829,9 @@ func presignedFileHandler(tenantService interfaces.TenantService, absDir string,
 			return
 		}
 
+		if len(scopes) > 0 && !allowAnonymousLegacy(c, scopes[0], tenantID) {
+			return
+		}
 		tenant, err := tenantService.GetTenantByID(ctx, tenantID)
 		if err != nil {
 			logger.Warnf(ctx, "[Router] /files/presigned tenant lookup failed: client_ip=%s tenant_id=%d err=%v", clientIP, tenantID, err)
@@ -701,7 +862,7 @@ func presignedFileHandler(tenantService interfaces.TenantService, absDir string,
 		}
 
 		contentType, inline := secutils.SafeContentTypeByFilename(filePath)
-		streamStoredFile(c, reader, contentType, inline, "public, max-age=86400", "/files/presigned")
+		streamStoredFile(c, reader, contentType, inline, "private, no-store", "/files/presigned")
 	}
 }
 

@@ -966,6 +966,15 @@ const getPageSize = () => {
 }
 getPageSize()
 
+const refreshAfterACLChange = () => {
+  clearSelection();
+  resetPage();
+  cardList.value = [];
+  total.value = 0;
+  void loadKnowledgeFiles(kbId.value);
+  void loadFolderTree(kbId.value);
+};
+
 const loadKnowledgeFiles = (kbIdValue: string): Promise<void> => {
   if (!kbIdValue) return Promise.resolve();
   if (!isFAQ.value) {
@@ -1898,6 +1907,7 @@ const enqueueUploads = (
   files: File[],
   options: {
     processConfig?: KnowledgeProcessOverrides;
+    documentACL?: UploadConfirmResult['documentACL'];
     tagIds?: string[];
     /** Destination folder confirmed in the upload dialog; '' is the root. */
     targetFolder?: string;
@@ -1912,6 +1922,7 @@ const enqueueUploads = (
     targetFolder,
     tagIds: options.tagIds,
     processConfig: options.processConfig,
+    documentACL: options.documentACL,
     uploads: files.map(file => ({ file, fileName: buildUploadFileName(file, targetFolder) })),
   });
 };
@@ -1920,6 +1931,7 @@ const executeUrlImport = async (
   url: string,
   processConfig?: KnowledgeProcessOverrides,
   tagIds?: string[],
+  documentACL?: UploadConfirmResult['documentACL'],
 ) => {
   const targetKbId = kbId.value;
   if (!targetKbId) {
@@ -1933,6 +1945,7 @@ const executeUrlImport = async (
       url,
       tag_ids: tagIdsToUpload,
       process_config: processConfig,
+      document_acl: documentACL,
     });
     window.dispatchEvent(new CustomEvent('knowledgeFileUploaded', {
       detail: { kbId: targetKbId },
@@ -1974,13 +1987,14 @@ const handleUploadConfirmResult = async (result: UploadConfirmResult) => {
   if (files.length > 0) {
     enqueueUploads(files, {
       processConfig,
+      documentACL: result.documentACL,
       tagIds,
       targetFolder: result.targetFolder || ROOT_FOLDER_PATH,
     });
   }
 
   for (const url of urls) {
-    await executeUrlImport(url, processConfig, tagIds);
+    await executeUrlImport(url, processConfig, tagIds, result.documentACL);
   }
 };
 
@@ -2783,7 +2797,7 @@ const handleKBEditorSuccess = (kbIdValue: string) => {
                   </div>
                 </div>
                 <template v-else-if="(cardList.length || visibleSubFolders.length) && viewMode === 'grid'">
-                  <DocumentCardView :kb-id="kbId"
+                  <DocumentCardView @acl-saved="refreshAfterACLChange" :kb-id="kbId"
                     :items="cardList"
                     :folder-options="folderOptions"
                     :sub-folders="visibleSubFolders"
@@ -2814,7 +2828,7 @@ const handleKBEditorSuccess = (kbIdValue: string) => {
                   />
                 </template>
                 <template v-else-if="(cardList.length || visibleSubFolders.length) && viewMode === 'list'">
-                  <DocumentListView :kb-id="kbId" :items="cardList" :folder-options="folderOptions"
+                  <DocumentListView @acl-saved="refreshAfterACLChange" :kb-id="kbId" :items="cardList" :folder-options="folderOptions"
                     :sub-folders="visibleSubFolders"
                     :selected-ids="selectedIds"
                     :can-edit="canEdit" :can-download="canDownloadKnowledge" :can-mutate-knowledge="canMutateKnowledge"

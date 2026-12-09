@@ -161,3 +161,14 @@ test('remaining time is rounded into a stable unit', () => {
   assert.deepEqual(splitDuration(610), { unit: 'minutes', value: 11 })
   assert.deepEqual(splitDuration(5400), { unit: 'hours', value: 1.5 })
 })
+
+test('summarizeItems distinguishes accepted ACL uploads from searchable documents', () => {
+  const summary = summarizeItems([
+    item({ transfer: 'uploaded', parseStatus: 'finalizing' }),
+    item({ transfer: 'uploaded', parseStatus: 'acl-uploaded' }),
+  ])
+  assert.equal(summary.stage, 'done')
+  assert.equal(summary.ready, 2)
+  assert.equal(summary.accepted, 1)
+  assert.equal(summary.ready - summary.accepted, 1)
+})

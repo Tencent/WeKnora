@@ -7,6 +7,7 @@ import (
 	"sort"
 	"strings"
 
+	documentaclnative "github.com/Tencent/WeKnora/internal/documentacl/native"
 	"github.com/Tencent/WeKnora/internal/types"
 	"github.com/Tencent/WeKnora/internal/types/interfaces"
 )
@@ -59,9 +60,17 @@ type ListDocumentsInput struct {
 
 // ListDocumentsTool pages through the documents of one knowledge base.
 type ListDocumentsTool struct {
+	documentACL documentaclnative.RetrievalAuthorization
+	requireACL  bool
 	BaseTool
 	knowledgeService interfaces.KnowledgeService
 	searchTargets    types.SearchTargets
+}
+
+// WithDocumentACL enables the extension for registered Agent tools.
+func (t *ListDocumentsTool) WithDocumentACL(auth documentaclnative.RetrievalAuthorization) *ListDocumentsTool {
+	t.documentACL, t.requireACL = auth, true
+	return t
 }
 
 // NewListDocumentsTool creates a new list_documents tool.
@@ -113,6 +122,7 @@ func (t *ListDocumentsTool) Execute(ctx context.Context, args json.RawMessage) (
 	}
 
 	documents := make([]map[string]interface{}, 0, len(filtered))
+	sources := make([]types.ToolDocumentSource, 0, len(filtered))
 	var b strings.Builder
 	fmt.Fprintf(&b, "<documents knowledge_base_id=\"%s\" total=\"%d\" page=\"%d\" page_size=\"%d\"",
 		xmlEscape(kbID), total, page, pageSize)
@@ -152,6 +162,7 @@ func (t *ListDocumentsTool) Execute(ctx context.Context, args json.RawMessage) (
 			doc["updated_at"] = k.UpdatedAt.Format("2006-01-02T15:04:05Z07:00")
 		}
 		documents = append(documents, doc)
+		sources = append(sources, types.ToolDocumentSource{KnowledgeBaseID: kbID, KnowledgeID: k.ID})
 	}
 	b.WriteString("</documents>")
 
@@ -177,7 +188,7 @@ func (t *ListDocumentsTool) Execute(ctx context.Context, args json.RawMessage) (
 			output = fmt.Sprintf("Knowledge base %s has no documents.", kbID)
 		}
 	}
-	return &types.ToolResult{Success: true, Output: output, Data: data}, nil
+	return &types.ToolResult{Success: true, Output: output, Data: data, DocumentSources: sources}, nil
 }
 
 // listDocumentsScopeCap bounds how many tagged documents are loaded when a
@@ -192,7 +203,7 @@ const listDocumentsScopeCap = 1000
 // page.
 func (t *ListDocumentsTool) listScoped(
 	ctx context.Context, kbID, keyword string, page, pageSize int,
-) ([]*types.Knowledge, int64, error) {
+) (rows []*types.Knowledge, count int64, err error) {
 	tenantID := t.searchTargets.GetTenantIDForKB(kbID)
 	// Documents live under the knowledge base owner, which may differ from the
 	// caller's tenant for organization-shared bases.
@@ -200,15 +211,36 @@ func (t *ListDocumentsTool) listScoped(
 	if tenantID != 0 {
 		listCtx = context.WithValue(ctx, types.TenantIDContextKey, tenantID)
 	}
+	var visible []string
+	if t.requireACL {
+		listCtx, visible, err = documentaclnative.BindToolList(listCtx, t.documentACL, kbID)
+		if err != nil {
+			return nil, 0, err
+		}
+		owner, _ := types.TenantIDFromContext(listCtx)
+		defer func() {
+			if err == nil &&
+				(count < 0 || count > int64(len(visible)) || int64(len(rows)) > count ||
+					documentaclnative.RecheckList(listCtx, owner, kbID, rows) != nil) {
+				rows, count, err = nil, 0, documentaclnative.ErrRetrievalUnavailable
+			}
+		}()
+	}
 	listPage := func(filter types.KnowledgeListFilter, p, size int) ([]*types.Knowledge, int64, error) {
 		filter.Keyword = keyword
+		if t.requireACL {
+			filter.ACLScoped, filter.ACLKnowledgeIDs = true, visible
+		}
 		result, err := t.knowledgeService.ListPagedKnowledgeByKnowledgeBaseID(
 			listCtx, kbID, &types.Pagination{Page: p, PageSize: size}, filter,
 		)
 		if err != nil || result == nil {
 			return nil, 0, err
 		}
-		rows, _ := result.Data.([]*types.Knowledge)
+		rows, ok := result.Data.([]*types.Knowledge)
+		if t.requireACL && !ok {
+			return nil, 0, documentaclnative.ErrRetrievalUnavailable
+		}
 		return rows, result.Total, nil
 	}
 
@@ -225,6 +257,19 @@ func (t *ListDocumentsTool) listScoped(
 		tagIDs = append(tagIDs, tags...)
 	}
 	explicitIDs = dedupNonEmptyStrings(explicitIDs)
+	if t.requireACL {
+		permitted := make(map[string]bool, len(visible))
+		for _, id := range visible {
+			permitted[id] = true
+		}
+		kept := explicitIDs[:0]
+		for _, id := range explicitIDs {
+			if permitted[id] {
+				kept = append(kept, id)
+			}
+		}
+		explicitIDs = kept
+	}
 	tagIDs = dedupNonEmptyStrings(tagIDs)
 
 	if len(explicitIDs) == 0 {

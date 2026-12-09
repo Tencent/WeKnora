@@ -67,7 +67,7 @@ func TestQuickAnswerDataAnalysisUsesWorkspaceStorage(t *testing.T) {
 		`{"needs_analysis":true,"sql":"SELECT COUNT(*) AS total FROM dataset"}`,
 	}}
 	plugin := NewPluginDataAnalysis(
-		NewEventManager(), &stubModelService{model: model},
+		allowTableFixture(), &stubModelService{model: model},
 		&analysisStorageKBService{kb: &types.KnowledgeBase{ID: "kb", TenantID: 7}},
 		&analysisStorageKnowledgeService{knowledge: knowledge},
 		filesvc.NewLocalFileService(t.TempDir(), ""), nil, nil, db, resolver,
@@ -78,7 +78,10 @@ func TestQuickAnswerDataAnalysisUsesWorkspaceStorage(t *testing.T) {
 	turn := &types.ChatManage{}
 	turn.SessionID = "storage-test"
 	turn.Query = "count rows"
-	turn.MergeResult = []*types.SearchResult{{KnowledgeID: knowledge.ID, KnowledgeFilename: knowledge.FileName}}
+	turn.MergeResult = []*types.SearchResult{{
+		KnowledgeID: knowledge.ID, KnowledgeBaseID: knowledge.KnowledgeBaseID,
+		KnowledgeFilename: knowledge.FileName,
+	}}
 	continued := false
 	pluginErr := plugin.OnEvent(ctx, types.DATA_ANALYSIS, turn, func() *PluginError {
 		continued = true

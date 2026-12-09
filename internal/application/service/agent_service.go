@@ -8,6 +8,7 @@ import (
 	"io"
 	"slices"
 	"strings"
+	"time"
 
 	"github.com/Tencent/WeKnora/internal/agent"
 	"github.com/Tencent/WeKnora/internal/agent/approval"
@@ -21,6 +22,9 @@ import (
 	"github.com/Tencent/WeKnora/internal/background"
 	"github.com/Tencent/WeKnora/internal/browserskill"
 	"github.com/Tencent/WeKnora/internal/config"
+	documentaclnative "github.com/Tencent/WeKnora/internal/documentacl/native"
+	documentaclservice "github.com/Tencent/WeKnora/internal/documentacl/service"
+	documentaclstore "github.com/Tencent/WeKnora/internal/documentacl/store"
 	"github.com/Tencent/WeKnora/internal/event"
 	"github.com/Tencent/WeKnora/internal/logger"
 	"github.com/Tencent/WeKnora/internal/mcp"
@@ -196,6 +200,8 @@ func (s *agentKnowledgeBaseSnapshot) resolve(
 
 // agentService implements agent-related business logic
 type agentService struct {
+	documentACL           documentaclnative.RetrievalAuthorization
+	derivedChecker        documentaclnative.DerivedChecker
 	browserSkill          *browserskill.Manager
 	userRepo              interfaces.UserRepository
 	graphRepo             interfaces.RetrieveGraphRepository
@@ -252,6 +258,7 @@ type shellJobSource interface {
 
 // NewAgentService creates a new agent service
 func NewAgentService(
+	documentACL *documentaclnative.RetrievalAccess,
 	cfg *config.Config,
 	modelService interfaces.ModelService,
 	knowledgeBaseService interfaces.KnowledgeBaseService,
@@ -285,6 +292,7 @@ func NewAgentService(
 	collaboration *AgentCollaboration,
 ) interfaces.AgentService {
 	svc := &agentService{
+		documentACL:          documentACL,
 		customAgentService:   customAgentService,
 		operationDispatcher:  operationDispatcher,
 		browserSkill:         browserSkill,
@@ -403,6 +411,9 @@ func (s *agentService) CreateAgentEngine(
 		kbInfos, selectedDocs, sessionID,
 		systemPromptTemplate,
 	)
+	if s.documentACL != nil {
+		engine.SetDocumentAccessChecker(s.documentACL.Check)
+	}
 	engine.SetAppConfig(s.cfg)
 	pinnedMCP := s.resolvePinnedMCPServiceInfos(ctx, config)
 	s.attachPinnedMCPToolNames(toolRegistry, pinnedMCP)
@@ -1399,7 +1410,11 @@ func (s *agentService) registerTools(
 	// ---- Capability detection from SearchTargets ----
 	var hasVectorKB bool
 	var hasGraphKB bool
+	var graphKBIDs []string
 	var wikiKBIDs []string
+	derivedChecker := s.derivedAuthorization()
+	derivedScope := make(map[string]bool)
+	checkedDerived := make(map[string]bool)
 	wikiRoutes := tools.NewWikiRouteResolver()
 	for _, target := range config.SearchTargets {
 		if target == nil || target.KnowledgeBaseID == "" {
@@ -1412,11 +1427,32 @@ func (s *agentService) registerTools(
 		if kb.IsVectorEnabled() || kb.IsKeywordEnabled() {
 			hasVectorKB = true
 		}
-		if kb.IsGraphEnabled() {
-			hasGraphKB = true
+		if kb.IsGraphEnabled() || kb.IsWikiEnabled() {
+			if !checkedDerived[kb.ID] {
+				checkedDerived[kb.ID] = true
+				if derivedChecker != nil {
+					allowed, err := derivedChecker.CheckDerived(ctx, kb.ID)
+					derivedScope[kb.ID] = err == nil && allowed
+				}
+			}
+			if derivedScope[kb.ID] && kb.IsGraphEnabled() {
+				hasGraphKB = true
+				graphKBIDs = append(graphKBIDs, kb.ID)
+			}
+			if derivedScope[kb.ID] && kb.IsWikiEnabled() {
+				wikiKBIDs = append(wikiKBIDs, kb.ID)
+			}
 		}
-		if kb.IsWikiEnabled() {
-			wikiKBIDs = append(wikiKBIDs, kb.ID)
+	}
+	graphKBIDs = dedupStrings(graphKBIDs)
+	graphScope := make(map[string]bool, len(graphKBIDs))
+	for _, id := range graphKBIDs {
+		graphScope[id] = true
+	}
+	graphTargets := make(types.SearchTargets, 0, len(config.SearchTargets))
+	for _, target := range config.SearchTargets {
+		if target != nil && graphScope[target.KnowledgeBaseID] {
+			graphTargets = append(graphTargets, target)
 		}
 	}
 	wikiKBIDs = dedupStrings(wikiKBIDs)
@@ -1614,15 +1650,17 @@ func (s *agentService) registerTools(
 				s.cfg,
 			).WithContextImages(config.ChatModelSupportsVision)
 		case tools.ToolReadDocument:
-			toolToRegister = tools.NewReadDocumentTool(s.knowledgeService, s.chunkService, config.SearchTargets)
+			toolToRegister = tools.NewReadDocumentTool(s.knowledgeService, s.chunkService, config.SearchTargets).
+				WithDocumentACL(s.documentACL)
 		case tools.ToolListDocuments:
-			toolToRegister = tools.NewListDocumentsTool(s.knowledgeService, config.SearchTargets)
+			toolToRegister = tools.NewListDocumentsTool(s.knowledgeService, config.SearchTargets).
+				WithDocumentACL(s.documentACL)
 		case tools.ToolQueryKnowledgeGraph:
 			var chunkRepo interfaces.ChunkRepository
 			if s.chunkService != nil {
 				chunkRepo = s.chunkService.GetRepository()
 			}
-			toolToRegister = tools.NewQueryKnowledgeGraphTool(s.knowledgeBaseService, config.SearchTargets).
+			toolToRegister = tools.NewQueryKnowledgeGraphTool(s.knowledgeBaseService, graphTargets).
 				WithKnowledgeScope(s.knowledgeService).
 				WithGraph(s.graphRepo, chunkRepo)
 		case tools.ToolSearchConversations:
@@ -1650,12 +1688,14 @@ func (s *agentService) registerTools(
 
 		case tools.ToolDataAnalysis:
 			toolToRegister = tools.NewDataAnalysisTool(s.knowledgeBaseService, s.knowledgeService, s.tenantService, s.fileService, s.duckdb, sessionID, s.storageResolver).
-				WithSearchTargets(config.SearchTargets)
+				WithSearchTargets(config.SearchTargets).
+				WithDocumentACL(s.documentACL)
 			logger.Infof(ctx, "Registered data_analysis tool for session: %s", sessionID)
 
 		case tools.ToolDataSchema:
 			toolToRegister = tools.NewDataSchemaTool(s.knowledgeService, s.chunkService.GetRepository()).
-				WithSearchTargets(config.SearchTargets)
+				WithSearchTargets(config.SearchTargets).
+				WithDocumentACL(s.documentACL)
 			logger.Infof(ctx, "Registered data_schema tool")
 
 		// Wiki tools — only registered when wiki KBs are detected
@@ -1700,6 +1740,14 @@ func (s *agentService) registerTools(
 			if toolToRegister.Name() != toolName {
 				logger.Warnf(ctx, "Tool name mismatch: expected %s, got %s", toolName, toolToRegister.Name())
 			}
+			toolToRegister = guardAgentDerivedTool(
+				toolName,
+				toolToRegister,
+				allWikiToolSet[toolName],
+				wikiKBIDs,
+				graphKBIDs,
+				derivedChecker,
+			)
 			confirms := config.OperationsAgentID != "" || config.AssistantAccess != types.AssistantAccessAutoWrite
 			if risk, writes := assistantWriteToolRisk[toolName]; writes && confirms {
 				gate, _ := s.toolApprovalGate.(approval.BuiltinApproval)
@@ -1712,6 +1760,25 @@ func (s *agentService) registerTools(
 
 	logger.Infof(ctx, "Registered %d tools", len(registry.ListTools()))
 	return nil
+}
+
+// guardAgentDerivedTool limits only Wiki/Graph tools; original tools retain
+// their own native scope and operation checks. All potentially searched KBs
+// are rechecked before and after each execution.
+func guardAgentDerivedTool(
+	name string,
+	inner types.Tool,
+	isWiki bool,
+	wikiIDs, graphIDs []string,
+	checker documentaclnative.DerivedChecker,
+) types.Tool {
+	if name == tools.ToolQueryKnowledgeGraph {
+		return documentaclnative.NewDerivedTool(inner, graphIDs, checker)
+	}
+	if isWiki {
+		return documentaclnative.NewDerivedTool(inner, wikiIDs, checker)
+	}
+	return inner
 }
 
 // assistantWriteToolRisk are the direct tools of the WeKnora assistant that
@@ -1763,6 +1830,26 @@ func (s *agentService) ValidateConfig(config *types.AgentConfig) error {
 	}
 
 	return nil
+}
+
+func (s *agentService) derivedAuthorization() documentaclnative.DerivedChecker {
+	derivedChecker := s.derivedChecker
+	if derivedChecker == nil && s.db != nil && s.knowledgeBaseService != nil {
+		derivedChecker = documentaclnative.NewDerivedKnowledgeBaseCheck(
+			s.knowledgeBaseService,
+			documentaclservice.New(documentaclstore.New(s.db), time.Now),
+		)
+	}
+	return derivedChecker
+}
+
+func (s *agentService) allowDerived(ctx context.Context, kb string) bool {
+	checker := s.derivedAuthorization()
+	if checker == nil {
+		return false
+	}
+	allowed, err := checker.CheckDerived(ctx, kb)
+	return err == nil && allowed
 }
 
 // getKnowledgeBaseInfos retrieves detailed information for knowledge bases.
@@ -1821,12 +1908,12 @@ func (s *agentService) getKnowledgeBaseInfos(
 		docCount := 0
 		recentDocs := []agent.RecentDocInfo{}
 
-		if kb.Type == types.KnowledgeBaseTypeFAQ {
+		if kb.Type == types.KnowledgeBaseTypeFAQ && s.allowDerived(ctx, kbID) {
 			pageResult, err := s.knowledgeService.ListFAQEntries(metaCtx, kbID, &types.Pagination{
 				Page:     1,
 				PageSize: 10,
 			}, nil, 0, "", "", "", nil)
-			if err == nil && pageResult != nil {
+			if err == nil && pageResult != nil && s.allowDerived(ctx, kbID) {
 				docCount = int(pageResult.Total)
 				if entries, ok := pageResult.Data.([]*types.FAQEntry); ok {
 					for _, entry := range entries {
@@ -1853,12 +1940,11 @@ func (s *agentService) getKnowledgeBaseInfos(
 
 		// Fallback to generic knowledge listing when not FAQ or FAQ retrieval failed
 		if kb.Type != types.KnowledgeBaseTypeFAQ || len(recentDocs) == 0 {
-			pageResult, err := s.knowledgeService.ListPagedKnowledgeByKnowledgeBaseID(metaCtx, kbID, &types.Pagination{
-				Page:     1,
-				PageSize: 10,
-			}, types.KnowledgeListFilter{
-				ParseStatus: types.ParseStatusCompleted,
-			})
+			pageResult, err := documentaclnative.ListPage(
+				metaCtx, s.documentACL, s.knowledgeService, kbID,
+				&types.Pagination{Page: 1, PageSize: 10},
+				types.KnowledgeListFilter{ParseStatus: types.ParseStatusCompleted},
+			)
 
 			if err == nil && pageResult != nil {
 				docCount = int(pageResult.Total)
@@ -1888,7 +1974,7 @@ func (s *agentService) getKnowledgeBaseInfos(
 			kbType = "document" // Default type
 		}
 		var profile *types.KnowledgeBaseProfile
-		if kb.GeneratedProfile.HasText() {
+		if kb.GeneratedProfile.HasText() && s.allowDerived(ctx, kbID) {
 			profile = kb.GeneratedProfile
 		}
 		kbInfos = append(kbInfos, &agent.KnowledgeBaseInfo{
@@ -2079,6 +2165,13 @@ func (s *agentService) pageContextMessage(
 		out.Question = truncatePageContextText(msg.Content, pageContextQuestionRunes)
 		return out
 	}
+	proof := msg.ExecutionContext.DocumentProvenance
+	if !documentaclnative.HistoryDocumentsAllowed(ctx, proof, s.documentACL) {
+		return nil
+	}
+	if proof != nil {
+		out.DocumentSources = proof.Sources
+	}
 	out.Answer = truncatePageContextText(msg.Content, pageContextAnswerRunes)
 	for _, ref := range msg.KnowledgeReferences {
 		if ref == nil || ref.KnowledgeID == "" {
@@ -2142,9 +2235,15 @@ func (s *agentService) resolveKnowledgeBasePageContext(
 				secutils.SanitizeForLog(page.KnowledgeID), secutils.SanitizeForLog(kbID))
 		}
 	}
-	if s.wikiPageService == nil {
+	if s.wikiPageService == nil || !s.allowDerived(ctx, kbID) {
 		return
 	}
+	defer func() {
+		if !s.allowDerived(ctx, kbID) {
+			info.WikiPage = nil
+			info.WikiIssues = nil
+		}
+	}()
 	scopes := tools.NewWikiScopesFromSearchTargets(targets, []string{kbID})
 	if len(scopes) == 0 {
 		return
@@ -2251,7 +2350,11 @@ func (s *agentService) getSelectedDocumentInfos(ctx context.Context, knowledgeID
 	// Build map for quick lookup
 	knowledgeMap := make(map[string]*types.Knowledge)
 	for _, k := range knowledges {
-		if k != nil {
+		if k != nil && s.documentACL != nil {
+			ok, checkErr := s.documentACL.Check(ctx, k.KnowledgeBaseID, k.ID)
+			if checkErr != nil || !ok {
+				continue
+			}
 			knowledgeMap[k.ID] = k
 		}
 	}

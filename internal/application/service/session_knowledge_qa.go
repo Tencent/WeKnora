@@ -726,16 +726,23 @@ func (s *sessionService) KnowledgeQAByEvent(ctx context.Context,
 		}
 		if chatpipeline.IsConsolidatedRetrievalStage(eventType, chatManage) && retrievalProgress == nil {
 			retrievalStart = stageStart
-			retrievalProgress = chatpipeline.BeginRetrievalProgress(stageCtx, chatManage)
+			retrievalProgress = s.eventManager.BeginRetrievalProgress(stageCtx, chatManage)
 		}
 		// Emit references before answer streaming so the SSE client receives
 		// them while the connection is still open. Previously references were
 		// emitted after the pipeline returned — by then the `complete` event had
 		// already closed the stream, so the frontend only saw citations on refresh.
+		var err *chatpipeline.PluginError
 		if eventType == types.CHAT_COMPLETION_STREAM {
-			emitKnowledgeReferencesEvent(ctx, chatManage)
+			if aclErr := s.eventManager.CheckAnswerDocuments(stageCtx, chatManage); aclErr != nil {
+				err = chatpipeline.ErrModelCall.WithError(aclErr)
+			} else {
+				emitKnowledgeReferencesEvent(ctx, chatManage)
+			}
 		}
-		err := s.eventManager.Trigger(stageCtx, eventType, chatManage)
+		if err == nil {
+			err = s.eventManager.Trigger(stageCtx, eventType, chatManage)
+		}
 		if understandProgress != nil && eventType == types.QUERY_UNDERSTAND {
 			chatpipeline.EndQueryUnderstandProgress(stageCtx, chatManage, understandProgress, understandStart, err)
 			understandProgress = nil
@@ -1096,21 +1103,31 @@ func (s *sessionService) handleModelFallback(ctx context.Context, chatManage *ty
 		logger.Warnf(ctx, "[Fallback][ModelContext] %d message field(s) carry raw identifiers after encoding: %s",
 			len(leaks), modelcontext.SummarizeLeaks(leaks))
 	}
-	responseChan, err := chatModel.ChatStream(ctx, fallbackMessages, opt)
+	if err := s.eventManager.CheckInputDocuments(ctx, chatManage); err != nil {
+		emitFallbackHistoryError(ctx, chatManage)
+		return
+	}
+	modelCtx, cancel := context.WithCancel(ctx)
+	responseChan, err := chatModel.ChatStream(modelCtx, fallbackMessages, opt)
 	if err != nil {
+		cancel()
 		logger.Errorf(ctx, "Failed to start streaming fallback response: %v, falling back to fixed response", err)
 		s.handleFixedFallback(ctx, chatManage)
 		return
 	}
 
 	if responseChan == nil {
+		cancel()
 		logger.Errorf(ctx, "Chat stream returned nil channel, falling back to fixed response")
 		s.handleFixedFallback(ctx, chatManage)
 		return
 	}
 
 	// Start goroutine to consume stream and emit events
-	go s.consumeFallbackStream(ctx, chatManage, responseChan, modelContext)
+	go func() {
+		defer cancel()
+		s.consumeFallbackStream(ctx, chatManage, responseChan, modelContext)
+	}()
 }
 
 func prepareFallbackMessages(
@@ -1279,6 +1296,10 @@ func (s *sessionService) consumeFallbackStream(
 	pendingTruncated := false
 
 	for response := range responseChan {
+		if err := s.eventManager.CheckInputDocuments(ctx, chatManage); err != nil {
+			emitFallbackHistoryError(ctx, chatManage)
+			return
+		}
 		// Emit event for each answer chunk
 		if response.ResponseType == types.ResponseTypeAnswer {
 			if response.Usage != nil {
@@ -1335,6 +1356,10 @@ func (s *sessionService) consumeFallbackStream(
 		}
 	}
 
+	if err := s.eventManager.CheckInputDocuments(ctx, chatManage); err != nil {
+		emitFallbackHistoryError(ctx, chatManage)
+		return
+	}
 	// The channel closed. A deferred Done closes the answer with the latest
 	// usage; a stream that ended without Done=true gets the fixed response.
 	if pendingClose {
@@ -1363,6 +1388,19 @@ func (s *sessionService) consumeFallbackStream(
 		}
 		logger.Warnf(ctx, "Fallback stream closed without completion, emitting final event with fixed response")
 		s.emitFallbackAnswer(ctx, chatManage, chatManage.FallbackResponse)
+	}
+}
+
+func emitFallbackHistoryError(ctx context.Context, chatManage *types.ChatManage) {
+	if chatManage.EventBus != nil {
+		_ = chatManage.EventBus.Emit(ctx, types.Event{
+			Type:      types.EventType(event.EventError),
+			SessionID: chatManage.SessionID,
+			Data: event.ErrorData{
+				Error: event.DocumentAccessChangedMessage, ErrorCode: event.ErrorCodeDocumentAccessChanged,
+				Stage: "fallback", SessionID: chatManage.SessionID,
+			},
+		})
 	}
 }
 

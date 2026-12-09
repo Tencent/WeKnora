@@ -10,12 +10,27 @@ import (
 )
 
 func TestSearchResultsFillSlotsAfterChunkHydration(t *testing.T) {
-	for _, state := range []string{"missing", "disabled", "processing", "failed", "non-searchable"} {
+	for _, state := range []string{
+		"missing",
+		"disabled",
+		"processing",
+		"failed",
+		"non-searchable",
+		"wrong-document",
+		"wrong-library",
+		"wrong-owner",
+		"wrong-index-library",
+	} {
 		for _, skipEnrichment := range []bool{true, false} {
 			t.Run(fmt.Sprintf("%s/skipEnrichment=%t", state, skipEnrichment), func(t *testing.T) {
-				svc, db := newKnowledgeSharedAccessService(t, nil)
+				shares := &fakeKBShareService{allowedKBs: map[string]bool{"kb": true}}
+				svc, db := newKnowledgeSharedAccessService(t, shares)
 				require.NoError(t, db.AutoMigrate(&types.Chunk{}))
-				search := &knowledgeBaseService{kgRepo: svc.repo, chunkRepo: repository.NewChunkRepository(db)}
+				search := &knowledgeBaseService{
+					kgRepo:         svc.repo,
+					chunkRepo:      repository.NewChunkRepository(db),
+					kbShareService: shares,
+				}
 				seedKnowledge(t, db, &types.Knowledge{
 					ID: "doc", TenantID: 1, KnowledgeBaseID: "kb", Type: "file",
 					ParseStatus: types.ParseStatusCompleted,
@@ -32,6 +47,12 @@ func TestSearchResultsFillSlotsAfterChunkHydration(t *testing.T) {
 					stale.IndexStatus = state
 				case "non-searchable":
 					stale.ChunkType = types.ChunkTypeParentText
+				case "wrong-document":
+					stale.KnowledgeID = "other-doc"
+				case "wrong-library":
+					stale.KnowledgeBaseID = "other-kb"
+				case "wrong-owner":
+					stale.TenantID = 2
 				}
 				if state != "missing" {
 					require.NoError(t, db.Create(stale).Error)
@@ -51,6 +72,9 @@ func TestSearchResultsFillSlotsAfterChunkHydration(t *testing.T) {
 					hits = append(hits, &types.IndexWithScore{
 						ChunkID: id, KnowledgeID: "doc", Score: 0.9 - float64(i)*0.1,
 					})
+				}
+				if state == "wrong-index-library" {
+					hits[0].KnowledgeBaseID = "other-kb"
 				}
 				empty, err := search.processSearchResults(newSharedAccessContext(), hits[:1], 1, skipEnrichment)
 				require.NoError(t, err)
@@ -79,14 +103,18 @@ func TestSearchResultsEnrichOnlySelectedChunks(t *testing.T) {
 				ParseStatus: types.ParseStatusCompleted,
 			})
 			for _, chunk := range []*types.Chunk{
-				{ID: "primary", NextChunkID: "neighbor"},
+				{ID: "primary", NextChunkID: "neighbor", PreChunkID: "wrong-library"},
 				{ID: "unselected", NextChunkID: "hidden"},
 				{ID: "neighbor"},
 				{ID: "hidden"},
+				{ID: "wrong-library"},
 			} {
 				chunk.TenantID = owner
 				chunk.KnowledgeID = "doc"
 				chunk.KnowledgeBaseID = "kb"
+				if chunk.ID == "wrong-library" {
+					chunk.KnowledgeBaseID = "other-kb"
+				}
 				chunk.Content = chunk.ID
 				chunk.ChunkType = types.ChunkTypeText
 				chunk.IsEnabled = true

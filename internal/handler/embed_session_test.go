@@ -371,6 +371,48 @@ func TestGetEmbedChunkSuccess(t *testing.T) {
 	}
 }
 
+func TestEmbedChunkChecksItsOwnDocumentACL(t *testing.T) {
+	gin.SetMode(gin.TestMode)
+	channel := testEmbedChannel()
+	h := &EmbedChannelHandler{embedSvc: &sessionEmbedSvc{
+		embedChunk: func(_ context.Context, _ *types.EmbedChannel, id string) (*types.Chunk, error) {
+			return &types.Chunk{
+				ID:              id,
+				TenantID:        channel.TenantID,
+				KnowledgeBaseID: "kb",
+				KnowledgeID:     id,
+				Content:         "document body",
+			}, nil
+		},
+	}}
+	handle := h.EmbedChunkWithACL(func(_ context.Context, tenant uint64, kb, id string) (bool, error) {
+		if tenant != channel.TenantID || kb != "kb" {
+			t.Fatalf("checked wrong scope: %d/%s", tenant, kb)
+		}
+		return id == "ordinary", nil
+	})
+	for _, tc := range []struct {
+		id     string
+		status int
+	}{
+		{id: "ordinary", status: http.StatusOK},
+		{id: "restricted", status: http.StatusForbidden},
+	} {
+		t.Run(tc.id, func(t *testing.T) {
+			w := httptest.NewRecorder()
+			c, _ := gin.CreateTestContext(w)
+			req := httptest.NewRequest(http.MethodGet, "/chunks/"+tc.id, nil)
+			c.Request = req.WithContext(context.WithValue(req.Context(), types.EmbedChannelContextKey, channel))
+			c.Params = gin.Params{{Key: "chunk_id", Value: tc.id}}
+			handle(c)
+			if w.Code != tc.status ||
+				strings.Contains(w.Body.String(), "document body") != (tc.status == http.StatusOK) {
+				t.Fatalf("status = %d, body = %s", w.Code, w.Body.String())
+			}
+		})
+	}
+}
+
 func newEmbedStopSessionCtx(ch *types.EmbedChannel, sessionID, sig, body string) (*gin.Context, *httptest.ResponseRecorder) {
 	gin.SetMode(gin.TestMode)
 	w := httptest.NewRecorder()

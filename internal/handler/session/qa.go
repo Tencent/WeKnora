@@ -2198,6 +2198,7 @@ func (h *Handler) registerQuickAnswerCompletionHandler(
 				return nil
 			}
 			*completionHandled = true
+			streamCtx.assistantMessage.ExecutionContext.DocumentProvenance = data.DocumentProvenance
 
 			logger.Infof(streamCtx.asyncCtx, "Knowledge QA service completed for session: %s", sessionID)
 			updateCtx := context.WithValue(streamCtx.asyncCtx, types.TenantIDContextKey, sessionTenantID)

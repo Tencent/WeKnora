@@ -14,6 +14,7 @@ import (
 	"testing"
 	"unicode/utf8"
 
+	documentaclnative "github.com/Tencent/WeKnora/internal/documentacl/native"
 	apperrors "github.com/Tencent/WeKnora/internal/errors"
 	"github.com/Tencent/WeKnora/internal/middleware"
 	"github.com/Tencent/WeKnora/internal/types"
@@ -99,7 +100,11 @@ func runBatchDownload(
 		kbService:      &downloadKBStub{kb: kb},
 		kbShareService: share,
 	}
-	router.POST("/knowledge-bases/:id/knowledge/batch-download", h.BatchDownloadKnowledge)
+	router.POST(
+		"/knowledge-bases/:id/knowledge/batch-download",
+		documentaclnative.NewDocumentGuard(nil, nil, aclHandlerTestAuthorization{}).BatchContext(),
+		h.BatchDownloadKnowledge,
+	)
 	body, err := json.Marshal(BatchDownloadKnowledgeRequest{IDs: ids})
 	require.NoError(t, err)
 	req := httptest.NewRequest(

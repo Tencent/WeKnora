@@ -9,6 +9,7 @@ import (
 	"testing"
 
 	"github.com/Tencent/WeKnora/internal/config"
+	documentaclnative "github.com/Tencent/WeKnora/internal/documentacl/native"
 	"github.com/Tencent/WeKnora/internal/handler"
 	"github.com/Tencent/WeKnora/internal/middleware"
 	"github.com/Tencent/WeKnora/internal/types"
@@ -68,6 +69,19 @@ type reparseRouteQueue struct{ tasks []*asynq.Task }
 func (q *reparseRouteQueue) Enqueue(task *asynq.Task, _ ...asynq.Option) (*asynq.TaskInfo, error) {
 	q.tasks = append(q.tasks, task)
 	return &asynq.TaskInfo{ID: "reparse-task"}, nil
+}
+
+// The existing route tests exercise native reparse behavior; ACL denial is
+// covered separately by the document ACL integration tests.
+type reparseAllowDocumentACL struct{}
+
+func (reparseAllowDocumentACL) Check(context.Context, string, string) (bool, error) { return true, nil }
+func (reparseAllowDocumentACL) CheckTransfer(context.Context, string, string) (bool, error) {
+	return true, nil
+}
+
+func (reparseAllowDocumentACL) CheckKnowledgeBaseTransfer(context.Context, string) (bool, error) {
+	return true, nil
 }
 
 func TestKnowledgeReparseRoutes(t *testing.T) {
@@ -145,6 +159,7 @@ func TestKnowledgeReparseRoutes(t *testing.T) {
 			h := handler.NewKnowledgeHandler(cfg, kg, kb, nil, nil, nil, nil, nil, queue, nil, nil)
 			kbHandler := handler.NewKnowledgeBaseHandler(cfg, kb, kg, nil, nil, queue, nil, nil, nil, nil, nil)
 			guards := newRBACGuards(cfg, kbHandler, nil, h, nil, nil, kb, kg, nil, nil, nil)
+			guards.documentACL = documentaclnative.NewDocumentGuard(kg, nil, reparseAllowDocumentACL{})
 			role := tc.role
 			if role == "" {
 				role = types.TenantRoleContributor

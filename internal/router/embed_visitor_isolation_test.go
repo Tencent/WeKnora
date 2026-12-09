@@ -160,12 +160,12 @@ func setupEmbedVisitorE2E(t *testing.T) (
 	mcpSvc := service.NewMCPServiceService(mcpServiceRepo, nil, oauthRepo)
 	oauthMgr := mcp.NewOAuthManager(oauthRepo, mcpServiceRepo, rdb)
 
-	sessionH := sessionhandler.NewHandler(sessionSvc,
+	sessionH := sessionhandler.NewHandler(nil, nil, sessionSvc,
 		nil, nil, nil, nil, nil, nil, nil, nil, nil, nil, nil,
 		nil, nil, nil, nil, nil, nil, nil, nil, nil, nil, nil,
 		nil, nil, nil, nil, nil, nil, nil, nil, nil, nil, nil,
 	)
-	messageH := handler.NewMessageHandler(messageSvc, nil, nil, nil)
+	messageH := handler.NewMessageHandler(nil, messageSvc, nil, nil, nil)
 	oauthH := handler.NewMCPOAuthHandler(oauthMgr, nil, mcpSvc, nil, nil)
 	embedH := handler.NewEmbedChannelHandler(embedSvc, sessionSvc, sessionH, messageH, nil, oauthH, nil, rdb)
 

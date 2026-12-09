@@ -19,6 +19,7 @@ const STORAGE_BACKEND_FILE_SCHEME_RE = new RegExp(
   'i',
 );
 
+const DOCUMENT_FILE_PROXY_PATH_RE = /^\/api\/v1\/knowledge\/[^/]+\/files$/;
 const KB_FILE_PROXY_PATH_RE = /^\/api\/v1\/knowledge-bases\/[^/]+\/files$/;
 const EMBED_FILE_PROXY_PATH_RE = /^\/api\/v1\/embed\/[^/]+\/files$/;
 const MESSAGE_FILE_PROXY_PATH_RE = /^\/api\/v1\/sessions\/[^/]+\/messages\/[^/]+\/files$/;
@@ -28,6 +29,8 @@ export type ProtectedFileAccessContext =
   | { mode: 'tenant' }
   /** 嵌入访客：只持有 Embed token，无 Bearer、无租户上下文。 */
   | { mode: 'embed'; channelId: string; token: string }
+  /** 文档作用域：读取与指定文档绑定并通过文档 ACL 的资源。 */
+  | { mode: 'document'; knowledgeId: string }
   /** 知识库作用域：登录态用户读取共享库中归属其他租户的对象。 */
   | { mode: 'knowledgeBase'; kbId: string }
   /** 消息作用域：登录态用户读取共享智能体回复中的源空间资源。 */
@@ -100,6 +103,7 @@ export function isProviderFileURL(url: string): boolean {
 export function isProtectedFileProxyPath(pathname: string): boolean {
   return (
     pathname === '/files'
+    || DOCUMENT_FILE_PROXY_PATH_RE.test(pathname)
     || KB_FILE_PROXY_PATH_RE.test(pathname)
     || MESSAGE_FILE_PROXY_PATH_RE.test(pathname)
     || EMBED_FILE_PROXY_PATH_RE.test(pathname)
@@ -152,6 +156,15 @@ export function buildProtectedFileRequest(
     return {
       url: `/api/v1/embed/${encodeURIComponent(channelId)}/files?${query}`,
       headers: { Authorization: `Embed ${token}` },
+    };
+  }
+
+  if (access.mode === 'document') {
+    const id = access.knowledgeId.trim();
+    if (!id) return null;
+    return {
+      url: `/api/v1/knowledge/${encodeURIComponent(id)}/files?${query}`,
+      headers: tenantRequestHeaders(),
     };
   }
 

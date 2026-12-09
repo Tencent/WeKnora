@@ -387,8 +387,17 @@ type Cleanable interface {
 	Cleanup(ctx context.Context)
 }
 
+// ToolDocumentSource identifies a document supplied by a native tool.
+type ToolDocumentSource struct {
+	KnowledgeBaseID string
+	KnowledgeID     string
+}
+
 // ToolResult represents the result of a tool execution
 type ToolResult struct {
+	// DocumentSources are server-owned authorization inputs for this live result.
+	DocumentSources []ToolDocumentSource `json:"-"`
+
 	// OutputFiles holds sandbox references for this live result only. History
 	// uses the final answer's persistent resource references instead.
 	// A non-nil empty slice means output inspection found no eligible changes;

@@ -158,8 +158,9 @@ const (
 // tabular document was attempted and failed, so the answer prompt can warn the
 // model not to manually calculate exact aggregates from partial text excerpts.
 type DataAnalysisFailure struct {
-	FileName string
-	Reason   string
+	FileName       string
+	Reason         string
+	DocumentSource ToolDocumentSource
 }
 
 // RetrievalTruncation records that the passages in the model context are a
@@ -231,6 +232,8 @@ type PipelineState struct {
 	// MemoryPrompt is the long-term memory envelope appended to the system
 	// prompt for this turn, empty when memory is off or nothing matched.
 	MemoryPrompt string `json:"-"`
+	// MemoryDocumentSources records the authorized document titles used to rewrite this question.
+	MemoryDocumentSources []ToolDocumentSource `json:"-"`
 	// UsedMemories mirrors MemoryPrompt in structured form so the answer can
 	// tell the user which memories it saw.
 	UsedMemories UsedMemories `json:"-"`

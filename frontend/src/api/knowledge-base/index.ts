@@ -1,3 +1,4 @@
+import type { ACLSubject } from '@/extensions/document-acl/model';
 import { get, post, put, del, postUpload, getDown } from "../../utils/request";
 import type { KnowledgeProcessOverrides } from '@/types/knowledgeProcess';
 import type { AuditLog, AuditOutcome, ListAuditLogResponse } from '@/api/tenant/audit-log';
@@ -516,16 +517,28 @@ export function uploadKnowledgeFile(
       formData.append(key, value);
     }
   });
-  return postUpload(`/api/v1/knowledge-bases/${kbId}/knowledge/file`, formData, onProgress, config);
+  const endpoint = data.document_acl
+    ? `/api/v1/extensions/document-acl/knowledge-bases/${encodeURIComponent(kbId)}/file`
+    : `/api/v1/knowledge-bases/${kbId}/knowledge/file`;
+  return postUpload(endpoint, formData, onProgress, config);
 }
 
 // 从URL创建知识
 // data.tag_ids: 可选，指定知识所属的多个标签 ID
 export function createKnowledgeFromURL(
   kbId: string,
-  data: { url: string; enable_multimodel?: boolean; tag_ids?: string[]; process_config?: KnowledgeProcessOverrides },
+  data: {
+    url: string;
+    enable_multimodel?: boolean;
+    tag_ids?: string[];
+    process_config?: KnowledgeProcessOverrides;
+    document_acl?: { mode: 'restricted'; subjects: ACLSubject[] };
+  },
 ) {
-  return post(`/api/v1/knowledge-bases/${kbId}/knowledge/url`, data);
+  const endpoint = data.document_acl
+    ? `/api/v1/extensions/document-acl/knowledge-bases/${encodeURIComponent(kbId)}/url`
+    : `/api/v1/knowledge-bases/${kbId}/knowledge/url`;
+  return post(endpoint, data);
 }
 
 // 手工创建知识

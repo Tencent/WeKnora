@@ -16,6 +16,10 @@ type StreamEvent struct {
 	Timestamp time.Time              `json:"timestamp"`       // When this event occurred
 	Data      map[string]interface{} `json:"data,omitempty"`  // Additional event data (references, metadata, etc.)
 	Usage     *types.TokenUsage      `json:"usage,omitempty"` // LLM token usage aggregated over the turn (complete events)
+
+	// DocumentSources are private replay metadata. An empty list records that
+	// the tool verified there were no document sources.
+	DocumentSources []types.ToolDocumentSource `json:"document_sources,omitzero"`
 }
 
 // StreamManager stream manager interface - minimal append-only design

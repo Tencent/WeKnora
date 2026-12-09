@@ -96,6 +96,9 @@ const (
 // KnowledgeListFilter aggregates optional filters for listing knowledge entries
 // under a knowledge base. Empty / zero fields mean "no filter on that dimension".
 type KnowledgeListFilter struct {
+	// ACL fields are server-populated and are never accepted from a client.
+	ACLScoped       bool     `json:"-"`
+	ACLKnowledgeIDs []string `json:"-"`
 	// TagIDs filters by multiple tags (OR semantics: match any of the given tags).
 	TagIDs []string
 	// Keyword performs a LIKE match on file_name / title when non-empty.

@@ -325,15 +325,16 @@ func (s *Server) runQA(
 	defer stopProgress()
 
 	var (
-		mu       sync.Mutex
-		answer   strings.Builder
-		final    string
-		refs     []*types.SearchResult
-		qaErr    error
-		done     = make(chan struct{})
-		complete = make(chan struct{})
-		doneOnce sync.Once
-		compOnce sync.Once
+		mu            sync.Mutex
+		answer        strings.Builder
+		final         string
+		refs          []*types.SearchResult
+		qaErr         error
+		discardAnswer bool
+		done          = make(chan struct{})
+		complete      = make(chan struct{})
+		doneOnce      sync.Once
+		compOnce      sync.Once
 	)
 	closeDone := func() { doneOnce.Do(func() { close(done) }) }
 	closeComplete := func() { compOnce.Do(func() { close(complete) }) }
@@ -389,6 +390,7 @@ func (s *Server) runQA(
 		}
 		mu.Lock()
 		qaErr = fmt.Errorf("%s", data.Error)
+		discardAnswer = discardAnswer || data.ErrorCode == event.ErrorCodeDocumentAccessChanged
 		mu.Unlock()
 		closeDone()
 		closeComplete()
@@ -458,9 +460,12 @@ func (s *Server) runQA(
 	}
 	collected := append([]*types.SearchResult(nil), refs...)
 	runErr := qaErr
+	documentAccessChanged := discardAnswer
 	mu.Unlock()
 
-	if strings.TrimSpace(text) == "" && runErr != nil {
+	// MCP buffers the answer until the tool call completes. If access changed,
+	// discard the buffered text and references instead of saving a partial reply.
+	if runErr != nil && (documentAccessChanged || strings.TrimSpace(text) == "") {
 		assistantMsg.Content = "The answer failed: " + runErr.Error()
 		assistantMsg.IsCompleted = true
 		if updateErr := s.messageService.UpdateMessage(context.WithoutCancel(ctx), assistantMsg); updateErr != nil {

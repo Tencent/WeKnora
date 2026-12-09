@@ -17,6 +17,7 @@ import (
 
 	filesvc "github.com/Tencent/WeKnora/internal/application/service/file"
 
+	documentaclnative "github.com/Tencent/WeKnora/internal/documentacl/native"
 	"github.com/Tencent/WeKnora/internal/logger"
 	"github.com/Tencent/WeKnora/internal/types"
 	"github.com/Tencent/WeKnora/internal/types/interfaces"
@@ -204,6 +205,7 @@ type DataAnalysisTool struct {
 	storageResolver interfaces.StorageBackendResolver
 	searchTargets   types.SearchTargets
 	scopeEnforced   bool
+	documentACL     documentaclnative.ContentChecker
 }
 
 // WithSearchTargets enables the Agent-only authorization boundary. Other
@@ -214,6 +216,12 @@ type DataAnalysisTool struct {
 func (t *DataAnalysisTool) WithSearchTargets(searchTargets types.SearchTargets) *DataAnalysisTool {
 	t.searchTargets = searchTargets
 	t.scopeEnforced = true
+	return t
+}
+
+// WithDocumentACL binds DataAnalysis to the active caller permissions in Agent scope.
+func (t *DataAnalysisTool) WithDocumentACL(checker documentaclnative.ContentChecker) *DataAnalysisTool {
+	t.documentACL = checker
 	return t
 }
 
@@ -292,7 +300,7 @@ func (t *DataAnalysisTool) Cleanup(ctx context.Context) {
 }
 
 // Execute executes the SQL query on DuckDB (only read-only queries are allowed)
-func (t *DataAnalysisTool) Execute(ctx context.Context, args json.RawMessage) (*types.ToolResult, error) {
+func (t *DataAnalysisTool) Execute(ctx context.Context, args json.RawMessage) (result *types.ToolResult, err error) {
 	logger.Infof(ctx, "[Tool][DataAnalysis] Execute started for session: %s", t.sessionID)
 	var input DataAnalysisInput
 	if err := json.Unmarshal(args, &input); err != nil {
@@ -302,13 +310,28 @@ func (t *DataAnalysisTool) Execute(ctx context.Context, args json.RawMessage) (*
 			Error:   fmt.Sprintf("Failed to parse input args: %v", err),
 		}, err
 	}
+	var schema *TableSchema
+	var sources []types.ToolDocumentSource
 	if t.scopeEnforced {
-		if _, err := authorizeKnowledgeInSearchTargets(ctx, t.searchTargets, input.KnowledgeID, t.knowledgeService); err != nil {
-			return &types.ToolResult{Success: false, Error: err.Error()}, err
+		knowledge, scopeErr := authorizeKnowledgeInSearchTargets(
+			ctx, t.searchTargets, input.KnowledgeID, t.knowledgeService,
+		)
+		if scopeErr != nil {
+			return &types.ToolResult{Success: false, Error: scopeErr.Error()}, scopeErr
 		}
+		sources = []types.ToolDocumentSource{{KnowledgeBaseID: knowledge.KnowledgeBaseID, KnowledgeID: knowledge.ID}}
+		if !documentaclnative.DocumentSourcesAllowed(ctx, sources, t.documentACL) {
+			return unavailableTableDocument()
+		}
+		defer func() {
+			if !documentaclnative.DocumentSourcesAllowed(ctx, sources, t.documentACL) {
+				result, err = unavailableTableDocument()
+			}
+		}()
+		schema, err = t.LoadFromKnowledge(ctx, knowledge)
+	} else {
+		schema, err = t.LoadFromKnowledgeID(ctx, input.KnowledgeID)
 	}
-
-	schema, err := t.LoadFromKnowledgeID(ctx, input.KnowledgeID)
 	if err != nil {
 		logger.Errorf(ctx, "[Tool][DataAnalysis] Failed to load knowledge ID '%s': %v", input.KnowledgeID, err)
 		return &types.ToolResult{
@@ -375,9 +398,10 @@ func (t *DataAnalysisTool) Execute(ctx context.Context, args json.RawMessage) (*
 		data["warnings"] = warnings
 	}
 	return &types.ToolResult{
-		Success: true,
-		Output:  queryOutput,
-		Data:    data,
+		Success:         true,
+		Output:          queryOutput,
+		Data:            data,
+		DocumentSources: sources,
 	}, nil
 }
 

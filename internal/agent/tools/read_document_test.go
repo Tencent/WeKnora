@@ -10,9 +10,14 @@ import (
 	"testing"
 	"unicode/utf8"
 
+	"github.com/Tencent/WeKnora/internal/application/repository"
+	documentaclnative "github.com/Tencent/WeKnora/internal/documentacl/native"
 	"github.com/Tencent/WeKnora/internal/modelcontext"
 	"github.com/Tencent/WeKnora/internal/types"
 	"github.com/Tencent/WeKnora/internal/types/interfaces"
+	"github.com/stretchr/testify/require"
+	"gorm.io/driver/sqlite"
+	"gorm.io/gorm"
 )
 
 func TestReadDocumentCitationIdentitySurvivesClientAndHistoryCompaction(t *testing.T) {
@@ -146,9 +151,8 @@ type readDocChunkRepo struct {
 	requests []types.Pagination
 }
 
-func (r *readDocChunkRepo) ListPagedChunksByKnowledgeID(
-	_ context.Context, _ uint64, _ string, page *types.Pagination, _ []types.ChunkType,
-	_ []string, _ string, _ string, _ string, _ string, _ *bool,
+func (r *readDocChunkRepo) ListReadableDocumentChunks(
+	_ context.Context, _ uint64, _, _ string, page *types.Pagination, _ []types.ChunkType,
 ) ([]*types.Chunk, int64, error) {
 	if r.listErr != nil {
 		return nil, 0, r.listErr
@@ -172,8 +176,8 @@ func (r *readDocChunkRepo) ListChunksByParentIDs(context.Context, uint64, []stri
 	return nil, nil
 }
 
-func (r *readDocChunkRepo) ListChunkNeighbors(
-	_ context.Context, _ uint64, _ string, chunkIndex, before, after int, _ []types.ChunkType,
+func (r *readDocChunkRepo) ListDocumentChunkNeighbors(
+	_ context.Context, _ uint64, _, _ string, chunkIndex, before, after int, _ []types.ChunkType,
 ) ([]*types.Chunk, error) {
 	var preceding, following []*types.Chunk
 	for _, c := range r.ordered {
@@ -316,6 +320,74 @@ func TestReadDocumentChunkContextNearDocumentEnd(t *testing.T) {
 	}
 	if res.Data["total_chunks"] != int64(9) {
 		t.Fatalf("total = %+v", res.Data)
+	}
+}
+
+type storedReadDocumentChunks struct {
+	interfaces.ChunkService
+	repo interfaces.ChunkRepository
+}
+
+func (s storedReadDocumentChunks) GetChunkByIDOnly(ctx context.Context, id string) (*types.Chunk, error) {
+	return s.repo.GetChunkByIDOnly(ctx, id)
+}
+
+func (s storedReadDocumentChunks) GetRepository() interfaces.ChunkRepository { return s.repo }
+
+type readDocumentAccess struct {
+	documentaclnative.RetrievalAuthorization
+	check func(context.Context, string, string) (bool, error)
+}
+
+func (a readDocumentAccess) Check(ctx context.Context, kb, id string) (bool, error) {
+	return a.check(ctx, kb, id)
+}
+
+func TestReadDocumentNeighborOwnershipAndRevocation(t *testing.T) {
+	db, err := gorm.Open(sqlite.Open(":memory:"), &gorm.Config{})
+	require.NoError(t, err)
+	require.NoError(t, db.AutoMigrate(&types.Chunk{}))
+	repo := repository.NewChunkRepository(db)
+	tool, _ := newReadDocumentFixture(0)
+	tool.chunkService = storedReadDocumentChunks{repo: repo}
+	chunks := testDocumentChunks("doc-1", 6)
+	chunks[1].KnowledgeID = "other-doc"
+	chunks[3].KnowledgeBaseID = "other-kb"
+	chunks[4].TenantID = 8
+	ctx := context.Background()
+	require.NoError(t, repo.CreateChunks(ctx, chunks))
+	input := json.RawMessage(`{"id":"chunk-2","context":1}`)
+	for _, scenario := range []struct {
+		name         string
+		checkAllowed []bool
+	}{
+		{name: "no authorization", checkAllowed: []bool{false}},
+		{name: "granted", checkAllowed: []bool{true, true}},
+		{name: "revoked during read", checkAllowed: []bool{true, false}},
+		{name: "revoked before next read", checkAllowed: []bool{false}},
+	} {
+		t.Run(scenario.name, func(t *testing.T) {
+			checks := 0
+			tool.WithDocumentACL(readDocumentAccess{check: func(_ context.Context, kb, id string) (bool, error) {
+				require.Equal(t, "kb-1", kb)
+				require.Equal(t, "doc-1", id)
+				require.Less(t, checks, len(scenario.checkAllowed))
+				allowed := scenario.checkAllowed[checks]
+				checks++
+				return allowed, nil
+			}})
+			result, err := tool.Execute(ctx, input)
+			require.Equal(t, len(scenario.checkAllowed), checks)
+			if !scenario.checkAllowed[checks-1] {
+				require.ErrorIs(t, err, documentaclnative.ErrRetrievalUnavailable)
+				require.Nil(t, result)
+				return
+			}
+			require.NoError(t, err)
+			require.True(t, result.Success)
+			require.Equal(t, []string{"chunk-0", "chunk-2", "chunk-5"}, chunkIDsFromData(t, result.Data))
+			require.Equal(t, int64(3), result.Data["total_chunks"])
+		})
 	}
 }
 

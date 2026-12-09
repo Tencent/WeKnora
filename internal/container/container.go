@@ -76,6 +76,11 @@ import (
 	rssConnector "github.com/Tencent/WeKnora/internal/datasource/connector/rss"
 	seafileConnector "github.com/Tencent/WeKnora/internal/datasource/connector/seafile"
 	yuqueConnector "github.com/Tencent/WeKnora/internal/datasource/connector/yuque"
+	documentaclmigration "github.com/Tencent/WeKnora/internal/documentacl/migration"
+	documentaclnative "github.com/Tencent/WeKnora/internal/documentacl/native"
+	documentaclprincipal "github.com/Tencent/WeKnora/internal/documentacl/principal"
+	documentaclservice "github.com/Tencent/WeKnora/internal/documentacl/service"
+	documentaclstore "github.com/Tencent/WeKnora/internal/documentacl/store"
 	"github.com/Tencent/WeKnora/internal/event"
 	"github.com/Tencent/WeKnora/internal/handler"
 	"github.com/Tencent/WeKnora/internal/handler/session"
@@ -149,7 +154,12 @@ func BuildContainer(container *dig.Container) *dig.Container {
 
 	// Initialize retrieval engine registry for search capabilities
 	logger.Debugf(ctx, "[Container] Registering retrieval engine registry...")
-	must(container.Provide(initRetrieveEngineRegistry))
+	must(container.Provide(initACLAPIKeyNamespaces))
+	must(container.Provide(initACLRetrieveEngineRegistry))
+	must(container.Provide(initACLContentAccess))
+	must(container.Provide(initACLManagement))
+	must(container.Provide(initACLDocumentFileAccess))
+	must(container.Provide(initACLRetrievalAccess))
 
 	// External service clients
 	logger.Debugf(ctx, "[Container] Registering external service clients...")
@@ -310,7 +320,7 @@ func BuildContainer(container *dig.Container) *dig.Container {
 	must(container.Provide(func(s *service.KnowledgeBaseProfileService) interfaces.TaskHandler { return s },
 		dig.Name("knowledgeBaseProfile")))
 
-	must(container.Provide(service.NewMessageService))
+	must(container.Provide(service.NewMessageServiceWithDocumentACL))
 	must(container.Provide(service.NewMessageSuggestionService))
 	must(container.Provide(service.NewMCPServiceService))
 	must(container.Provide(service.NewMCPToolApprovalService))
@@ -416,7 +426,7 @@ func BuildContainer(container *dig.Container) *dig.Container {
 	// Session service (depends on agent service)
 	// SessionService is created after AgentService and passes itself to AgentService.CreateAgentEngine when needed
 	logger.Debugf(ctx, "[Container] Registering memory service...")
-	must(container.Provide(memory.NewMemoryService))
+	must(container.Provide(memory.NewMemoryServiceWithDocumentACL))
 
 	logger.Debugf(ctx, "[Container] Registering session service...")
 	must(container.Provide(service.NewSessionService))
@@ -558,7 +568,7 @@ func BuildContainer(container *dig.Container) *dig.Container {
 
 	// Data source sync framework
 	logger.Debugf(ctx, "[Container] Registering data source sync framework...")
-	must(container.Provide(initConnectorRegistry))
+	must(container.Provide(initConnectorRegistryWithACL))
 	must(container.Provide(datasource.NewScheduler))
 	must(container.Provide(service.NewDataSourceService))
 	must(container.Invoke(startDataSourceScheduler))
@@ -568,7 +578,7 @@ func BuildContainer(container *dig.Container) *dig.Container {
 	must(container.Provide(service.NewHousekeepingService))
 	must(container.Invoke(startHousekeepingService))
 	logger.Debugf(ctx, "[Container] Knowledge housekeeping runner registered")
-	must(container.Provide(chatpipeline.NewEventManager))
+	must(container.Provide(chatpipeline.NewEventManagerWithDocumentACL))
 	must(container.Invoke(chatpipeline.NewPluginSearch))
 	must(container.Invoke(chatpipeline.NewPluginRerank))
 	must(container.Invoke(chatpipeline.NewPluginWebFetch))
@@ -1111,6 +1121,11 @@ func initDatabase(cfg *config.Config) (*gorm.DB, error) {
 		if err != nil {
 			return nil, fmt.Errorf("failed to get underlying sql.DB: %w", err)
 		}
+		db, err = documentaclstore.ForNativeSQLite(db)
+		if err != nil {
+			_ = sqlDB.Close()
+			return nil, err
+		}
 		if err := sqlDB.Ping(); err != nil {
 			return nil, fmt.Errorf("failed to ping SQLite database: %w", err)
 		}
@@ -1154,6 +1169,18 @@ func initDatabase(cfg *config.Config) (*gorm.DB, error) {
 		}
 	} else {
 		logger.Infof(context.Background(), "Auto-migration is disabled (AUTO_MIGRATE=false)")
+	}
+
+	// PostgreSQL ACL state must be present and consistent before startup.
+	if db.Name() == "postgres" {
+		aclMigrations := os.DirFS("extensions/document-acl/migrations")
+		if os.Getenv("AUTO_MIGRATE") == "false" {
+			if err := documentaclmigration.Verify(context.Background(), db, aclMigrations); err != nil {
+				return nil, fmt.Errorf("verify document ACL migrations: %w", err)
+			}
+		} else if err := documentaclmigration.Apply(context.Background(), db, aclMigrations); err != nil {
+			return nil, fmt.Errorf("apply document ACL migrations: %w", err)
+		}
 	}
 
 	// Get underlying SQL DB object
@@ -1553,6 +1580,151 @@ func newEnvMilvusClient(ctx context.Context, cfg *milvusclient.ClientConfig) (*m
 		return nil, err
 	}
 	return milvusclient.New(ctx, cfg)
+}
+
+func initACLManagement(db *gorm.DB, bases interfaces.KnowledgeBaseRepository, docs interfaces.KnowledgeRepository,
+	shares interfaces.KBShareService, content *documentaclnative.ContentAccess,
+	members interfaces.TenantMemberService, users interfaces.UserService,
+	keys interfaces.TenantAPIKeyService, endpoints interfaces.MCPEndpointService,
+) (*documentaclnative.ManagementHTTP, error) {
+	if documentaclstore.IsNativeSQLite(db) {
+		return nil, nil
+	}
+	externalSource, err := documentaclprincipal.ParseAPIKeyBindings(os.Getenv("DOCUMENT_ACL_EXTERNAL_SOURCE_KEYS"))
+	if err != nil {
+		return nil, fmt.Errorf("configure document ACL source keys: %w", err)
+	}
+	repo := documentaclstore.New(db)
+	gate := documentaclnative.NewManagementGate(
+		documentaclnative.NewKnowledgeBaseRepositoryReader(bases),
+		docs,
+		shares,
+		repo,
+	)
+	factory := func(tx *gorm.DB) interfaces.AuditLogService {
+		return service.NewAuditLogService(repository.NewAuditLogRepository(tx))
+	}
+	manager := documentaclservice.NewManager(
+		repo,
+		gate,
+		func(ctx context.Context, kb string) (documentaclstore.AuditWriter, error) {
+			return documentaclnative.NewAuditWriter(
+				ctx,
+				kb,
+				string(types.CallerFromContext(ctx).Role),
+				"/api/v1/extensions/document-acl/documents/:id",
+				"PUT",
+				factory,
+			), nil
+		},
+	)
+	handler := documentaclnative.NewManagementHTTP(docs, manager, content)
+	handler.ExternalSource = externalSource
+	handler.Summaries = repo
+	handler.SubjectMembers = members
+	handler.SubjectUsers = users
+	handler.SubjectAPIKeys = keys
+	handler.SubjectMCPEndpoints = endpoints
+	handler.IdentityStore = repo
+	handler.IdentityMembers = members
+	handler.IdentityAudit = factory
+	handler.UploadBases = documentaclnative.NewKnowledgeBaseRepositoryReader(bases)
+	handler.UploadAudit = factory
+	return handler, nil
+}
+
+func initACLAPIKeyNamespaces() (documentaclprincipal.NamespaceBinding, error) {
+	return documentaclprincipal.ParseAPIKeyBindings(os.Getenv("DOCUMENT_ACL_API_KEY_NAMESPACES"))
+}
+
+// initACLRetrieveEngineRegistry applies document ACLs to default and dynamic
+// retrieval services without changing indexing and deletion operations.
+// initACLContentAccess supplies the same native and document authorization
+// boundary to content routes. Native operation capabilities remain in routes.
+// initACLRetrievalAccess supplies ACL scope calculation to list routes.
+func initACLRetrievalAccess(
+	db *gorm.DB, kbRepo interfaces.KnowledgeBaseRepository,
+	knowledgeRepo interfaces.KnowledgeRepository, shares interfaces.KBShareService,
+	binding documentaclprincipal.NamespaceBinding,
+) *documentaclnative.RetrievalAccess {
+	resources := documentaclnative.NewResourceAccess(
+		documentaclnative.NewKnowledgeBaseRepositoryReader(kbRepo),
+		knowledgeRepo,
+		shares,
+	)
+	return documentaclnative.NewRetrievalAuthorization(
+		resources,
+		documentaclservice.New(documentaclstore.New(db), time.Now),
+		binding,
+	)
+}
+
+func initACLDocumentFileAccess(
+	db *gorm.DB,
+	documents interfaces.KnowledgeRepository,
+	content *documentaclnative.ContentAccess,
+) *documentaclnative.DocumentFileAccess {
+	baseDir := strings.TrimSpace(os.Getenv("LOCAL_STORAGE_BASE_DIR"))
+	if baseDir == "" {
+		baseDir = "/data/files"
+	}
+	return documentaclnative.NewDocumentFileAccess(
+		documents,
+		documentaclstore.New(db).WithLocalFileRoot(baseDir),
+		content,
+	)
+}
+
+func initACLContentAccess(
+	db *gorm.DB, kbRepo interfaces.KnowledgeBaseRepository,
+	knowledgeRepo interfaces.KnowledgeRepository, shares interfaces.KBShareService,
+	audit interfaces.AuditLogService, auditRepo interfaces.AuditLogRepository,
+	binding documentaclprincipal.NamespaceBinding,
+) *documentaclnative.ContentAccess {
+	resources := documentaclnative.NewResourceAccess(
+		documentaclnative.NewKnowledgeBaseRepositoryReader(kbRepo),
+		knowledgeRepo,
+		shares,
+	)
+	return documentaclnative.NewContentAccess(resources, documentaclservice.New(documentaclstore.New(
+		db,
+	), time.Now), binding).
+		WithDenialAudit(documentaclnative.NewContentDenialAudit(audit, auditRepo))
+}
+
+func initACLRetrieveEngineRegistry(
+	db *gorm.DB, cfg *config.Config, auditSvc interfaces.AuditLogService,
+	storeRepo interfaces.VectorStoreRepository, engineFactory interfaces.EngineFactory,
+	kbRepo interfaces.KnowledgeBaseRepository, knowledgeRepo interfaces.KnowledgeRepository,
+	shares interfaces.KBShareService,
+	binding documentaclprincipal.NamespaceBinding,
+) (interfaces.RetrieveEngineRegistry, error) {
+	registry, err := initRetrieveEngineRegistry(db, cfg, auditSvc, storeRepo, engineFactory)
+	if err != nil || documentaclstore.IsNativeSQLite(db) {
+		return registry, err
+	}
+	concrete, ok := registry.(*retriever.RetrieveEngineRegistry)
+	if !ok {
+		return nil, fmt.Errorf("document ACL requires the native retrieve registry")
+	}
+	resources := documentaclnative.NewResourceAccess(
+		documentaclnative.NewKnowledgeBaseRepositoryReader(kbRepo),
+		knowledgeRepo,
+		shares,
+	)
+	authorizer := documentaclnative.NewRetrievalAuthorization(
+		resources,
+		documentaclservice.New(documentaclstore.New(db), time.Now),
+		binding,
+	)
+	if err := concrete.SetRetrieveDecorator(func(
+		engine interfaces.RetrieveEngineService,
+	) interfaces.RetrieveEngineService {
+		return documentaclnative.NewGuardedEngine(engine, authorizer)
+	}); err != nil {
+		return nil, fmt.Errorf("install document ACL retrieval guard: %w", err)
+	}
+	return registry, nil
 }
 
 func initRetrieveEngineRegistry(
@@ -2095,6 +2267,25 @@ func registerIMService(imService *imPkg.Service, cleaner interfaces.ResourceClea
 		imService.Stop()
 		return nil
 	})
+}
+
+func initConnectorRegistryWithACL(db *gorm.DB) (*datasource.ConnectorRegistry, error) {
+	registry, err := initConnectorRegistry()
+	if err != nil {
+		return nil, err
+	}
+	path := strings.TrimSpace(os.Getenv("WEKNORA_ACL_REFERENCE_MANIFEST"))
+	if path == "" || documentaclstore.IsNativeSQLite(db) {
+		return registry, nil
+	}
+	factory := func(tx *gorm.DB) interfaces.AuditLogService {
+		return service.NewAuditLogService(repository.NewAuditLogRepository(tx))
+	}
+	connector := documentaclnative.NewReferenceConnector(path).WithImportPersistence(db, factory)
+	if err := registry.Register(connector); err != nil {
+		return nil, fmt.Errorf("register reference ACL connector: %w", err)
+	}
+	return registry, nil
 }
 
 // initConnectorRegistry creates and populates the connector registry with all available connectors.

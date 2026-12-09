@@ -144,7 +144,7 @@ func TestDocumentAffinityGrowsWithUseAndStaysPerPerson(t *testing.T) {
 	alice := enabledCtx(t, tenantRepo, 1, "alice")
 	bob := enabledCtx(t, tenantRepo, 1, "bob")
 
-	refs := []types.MemoryDocAffinity{{KnowledgeID: "doc-1", Title: "分割模型调参手册"}}
+	refs := []types.MemoryDocAffinity{{KnowledgeID: "doc-1", KnowledgeBaseID: "kb-1", Title: "分割模型调参手册"}}
 	svc.RecordAnswerSources(alice, refs)
 	svc.RecordAnswerSources(alice, refs)
 
@@ -162,7 +162,7 @@ func TestMemoryIsNotSharedAcrossWorkspaces(t *testing.T) {
 	second := enabledCtx(t, tenantRepo, 2, "alice")
 
 	svc.RecordAnswerSources(first, []types.MemoryDocAffinity{
-		{KnowledgeID: "doc-1", Title: "内部定价说明"},
+		{KnowledgeID: "doc-1", KnowledgeBaseID: "kb-1", Title: "内部定价说明"},
 	})
 	require.Empty(t, svc.DocumentAffinity(second, []string{"doc-1"}))
 	require.Empty(t, svc.RetrievalContextFor(second).Documents)

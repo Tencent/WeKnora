@@ -9,6 +9,7 @@ import (
 	"github.com/Tencent/WeKnora/internal/application/service"
 	"github.com/Tencent/WeKnora/internal/browserskill"
 	"github.com/Tencent/WeKnora/internal/config"
+	documentaclnative "github.com/Tencent/WeKnora/internal/documentacl/native"
 	"github.com/Tencent/WeKnora/internal/errors"
 	"github.com/Tencent/WeKnora/internal/infrastructure/docparser"
 	"github.com/Tencent/WeKnora/internal/logger"
@@ -21,6 +22,8 @@ import (
 
 // Handler handles all HTTP requests related to conversation sessions
 type Handler struct {
+	toolDocumentAccess   func(context.Context, string, string) (bool, error)
+	documentFiles        documentaclnative.TenantFileChecker
 	browserSkill         *browserskill.Manager
 	messageService       interfaces.MessageService // Service for managing messages
 	suggestionService    interfaces.MessageSuggestionService
@@ -87,6 +90,8 @@ type Handler struct {
 
 // NewHandler creates a new instance of Handler with all necessary dependencies
 func NewHandler(
+	documentACL *documentaclnative.DocumentFileAccess,
+	retrievalACL *documentaclnative.RetrievalAccess,
 	sessionService interfaces.SessionService,
 	messageService interfaces.MessageService,
 	suggestionService interfaces.MessageSuggestionService,
@@ -123,6 +128,8 @@ func NewHandler(
 	hostModes HostApprovalModes,
 ) *Handler {
 	h := &Handler{
+		documentFiles:         documentACL,
+		toolDocumentAccess:    retrievalACL.Check,
 		browserSkill:          browserSkill,
 		sessionService:        sessionService,
 		messageService:        messageService,

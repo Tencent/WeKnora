@@ -72,7 +72,9 @@ var testSchema = &tools.TableSchema{
 func TestRunDataAnalysisNotNeededReturnsNothing(t *testing.T) {
 	model := &scriptedChat{replies: []string{`{"needs_analysis": false, "sql": ""}`}}
 	executor := &scriptedExecutor{}
-	result, err := runDataAnalysis(context.Background(), model, executor, testKnowledgeID, "hello", testSchema)
+	result, err := runDataAnalysis(
+		context.Background(), model, executor, testKnowledgeID, "hello", testSchema, allowDataAnalysis,
+	)
 	if err != nil || result != nil {
 		t.Fatalf("not-needed plan must yield (nil, nil), got (%v, %v)", result, err)
 	}
@@ -86,7 +88,9 @@ func TestRunDataAnalysisPipelineOwnsDocumentSelection(t *testing.T) {
 		"```json\n{\"needs_analysis\": true, \"sql\": \"SELECT COUNT(*) FROM dataset\"}\n```",
 	}}
 	executor := &scriptedExecutor{}
-	result, err := runDataAnalysis(context.Background(), model, executor, testKnowledgeID, "how many rows", testSchema)
+	result, err := runDataAnalysis(
+		context.Background(), model, executor, testKnowledgeID, "how many rows", testSchema, allowDataAnalysis,
+	)
 	if err != nil || result == nil || !result.Success {
 		t.Fatalf("expected success, got (%+v, %v)", result, err)
 	}
@@ -112,7 +116,9 @@ func TestRunDataAnalysisRepairsRejectedSQLOnce(t *testing.T) {
 		"SELECT * FROM k_3f1c2a8e_0000_4000_8000_000000000001": "Table 'k_...' is not in the allowed list. " +
 			`Use "dataset"`,
 	}}
-	result, err := runDataAnalysis(context.Background(), model, executor, testKnowledgeID, "show all", testSchema)
+	result, err := runDataAnalysis(
+		context.Background(), model, executor, testKnowledgeID, "show all", testSchema, allowDataAnalysis,
+	)
 	if err != nil || result == nil || !result.Success {
 		t.Fatalf("repaired query must succeed, got (%+v, %v)", result, err)
 	}
@@ -137,7 +143,9 @@ func TestRunDataAnalysisSurfacesPersistentFailure(t *testing.T) {
 	executor := &scriptedExecutor{rejects: map[string]string{
 		"SELECT nope FROM dataset": `Referenced column "nope" not found`,
 	}}
-	result, err := runDataAnalysis(context.Background(), model, executor, testKnowledgeID, "q", testSchema)
+	result, err := runDataAnalysis(
+		context.Background(), model, executor, testKnowledgeID, "q", testSchema, allowDataAnalysis,
+	)
 	if err == nil || result != nil {
 		t.Fatalf("a query that fails twice must be reported, got (%v, %v)", result, err)
 	}
@@ -152,7 +160,9 @@ func TestRunDataAnalysisSurfacesPersistentFailure(t *testing.T) {
 func TestRunDataAnalysisRejectsUnparseablePlan(t *testing.T) {
 	model := &scriptedChat{replies: []string{"I think you should look at the data"}}
 	executor := &scriptedExecutor{}
-	if _, err := runDataAnalysis(context.Background(), model, executor, testKnowledgeID, "q", testSchema); err == nil {
+	if _, err := runDataAnalysis(
+		context.Background(), model, executor, testKnowledgeID, "q", testSchema, allowDataAnalysis,
+	); err == nil {
 		t.Fatal("prose instead of JSON must be an error, not silence")
 	}
 	if len(executor.inputs) != 0 {
@@ -204,7 +214,7 @@ func TestPluginDataAnalysis_MergedTitleExcelEndToEnd(t *testing.T) {
 			`FROM dataset GROUP BY \"地区\" ORDER BY \"地区\""}`,
 	}}
 	plugin := NewPluginDataAnalysis(
-		NewEventManager(), &stubModelService{model: model},
+		allowTableFixture(), &stubModelService{model: model},
 		&analysisStorageKBService{kb: &types.KnowledgeBase{ID: "kb", TenantID: 7}},
 		&analysisStorageKnowledgeService{knowledge: knowledge},
 		filesvc.NewLocalFileService(dir, ""), nil, nil, db, nil,
@@ -214,8 +224,9 @@ func TestPluginDataAnalysis_MergedTitleExcelEndToEnd(t *testing.T) {
 	turn.SessionID = "merged-xlsx-e2e"
 	turn.Query = "按地区统计销售额总和"
 	turn.MergeResult = []*types.SearchResult{{
-		ID: "chunk-1", KnowledgeID: knowledge.ID, KnowledgeFilename: knowledge.FileName,
-		ChunkType: string(types.ChunkTypeText), Content: "raw table excerpt",
+		ID: "chunk-1", KnowledgeID: knowledge.ID, KnowledgeBaseID: knowledge.KnowledgeBaseID,
+		KnowledgeFilename: knowledge.FileName,
+		ChunkType:         string(types.ChunkTypeText), Content: "raw table excerpt",
 	}}
 	continued := false
 	pluginErr := plugin.OnEvent(ctx, types.DATA_ANALYSIS, turn, func() *PluginError {
@@ -258,7 +269,7 @@ func TestPluginDataAnalysis_SurfacesFailureNoticeToAnswerPrompt(t *testing.T) {
 			`{"needs_analysis":true,"sql":"SELECT missing_col FROM dataset"}`,
 		}}
 		plugin := NewPluginDataAnalysis(
-			NewEventManager(), &stubModelService{model: model},
+			allowTableFixture(), &stubModelService{model: model},
 			&analysisStorageKBService{kb: &types.KnowledgeBase{ID: "kb", TenantID: 7}},
 			&analysisStorageKnowledgeService{knowledge: knowledge},
 			localFiles, nil, nil, db, nil,
@@ -269,12 +280,14 @@ func TestPluginDataAnalysis_SurfacesFailureNoticeToAnswerPrompt(t *testing.T) {
 		turn.UserContent = "按地区统计销售额总和"
 		turn.MergeResult = []*types.SearchResult{
 			{
-				ID: "chunk-text", KnowledgeID: knowledge.ID, KnowledgeFilename: knowledge.FileName,
-				ChunkType: string(types.ChunkTypeText), Content: "east 100",
+				ID: "chunk-text", KnowledgeID: knowledge.ID, KnowledgeBaseID: knowledge.KnowledgeBaseID,
+				KnowledgeFilename: knowledge.FileName,
+				ChunkType:         string(types.ChunkTypeText), Content: "east 100",
 			},
 			{
-				ID: "chunk-summary", KnowledgeID: knowledge.ID, KnowledgeFilename: knowledge.FileName,
-				ChunkType: string(types.ChunkTypeTableSummary), Content: "summary",
+				ID: "chunk-summary", KnowledgeID: knowledge.ID, KnowledgeBaseID: knowledge.KnowledgeBaseID,
+				KnowledgeFilename: knowledge.FileName,
+				ChunkType:         string(types.ChunkTypeTableSummary), Content: "summary",
 			},
 		}
 		pluginErr := plugin.OnEvent(ctx, types.DATA_ANALYSIS, turn, func() *PluginError { return nil })
@@ -300,7 +313,7 @@ func TestPluginDataAnalysis_SurfacesFailureNoticeToAnswerPrompt(t *testing.T) {
 			`{"needs_analysis":true,"sql":"SELECT missing_col FROM dataset"}`,
 		}}
 		plugin := NewPluginDataAnalysis(
-			NewEventManager(), &stubModelService{model: model},
+			allowTableFixture(), &stubModelService{model: model},
 			&analysisStorageKBService{kb: &types.KnowledgeBase{ID: "kb", TenantID: 7}},
 			&analysisStorageKnowledgeService{knowledge: knowledge},
 			localFiles, nil, nil, db, nil,
@@ -310,8 +323,9 @@ func TestPluginDataAnalysis_SurfacesFailureNoticeToAnswerPrompt(t *testing.T) {
 		turn.Query = "总销售额是多少"
 		turn.UserContent = "总销售额是多少"
 		turn.MergeResult = []*types.SearchResult{{
-			ID: "chunk-summary", KnowledgeID: knowledge.ID, KnowledgeFilename: knowledge.FileName,
-			ChunkType: string(types.ChunkTypeTableSummary), Content: "summary",
+			ID: "chunk-summary", KnowledgeID: knowledge.ID, KnowledgeBaseID: knowledge.KnowledgeBaseID,
+			KnowledgeFilename: knowledge.FileName,
+			ChunkType:         string(types.ChunkTypeTableSummary), Content: "summary",
 		}}
 		require.Nil(t, plugin.OnEvent(ctx, types.DATA_ANALYSIS, turn, func() *PluginError { return nil }))
 		require.Empty(t, turn.MergeResult)
@@ -325,7 +339,7 @@ func TestPluginDataAnalysis_SurfacesFailureNoticeToAnswerPrompt(t *testing.T) {
 	t.Run("not-needed plan produces no failure notice", func(t *testing.T) {
 		model := &scriptedChat{replies: []string{`{"needs_analysis":false,"sql":""}`}}
 		plugin := NewPluginDataAnalysis(
-			NewEventManager(), &stubModelService{model: model},
+			allowTableFixture(), &stubModelService{model: model},
 			&analysisStorageKBService{kb: &types.KnowledgeBase{ID: "kb", TenantID: 7}},
 			&analysisStorageKnowledgeService{knowledge: knowledge},
 			localFiles, nil, nil, db, nil,
@@ -335,8 +349,9 @@ func TestPluginDataAnalysis_SurfacesFailureNoticeToAnswerPrompt(t *testing.T) {
 		turn.Query = "这个文件包含哪些列"
 		turn.UserContent = "这个文件包含哪些列"
 		turn.MergeResult = []*types.SearchResult{{
-			ID: "chunk-text", KnowledgeID: knowledge.ID, KnowledgeFilename: knowledge.FileName,
-			ChunkType: string(types.ChunkTypeText), Content: "region,sales",
+			ID: "chunk-text", KnowledgeID: knowledge.ID, KnowledgeBaseID: knowledge.KnowledgeBaseID,
+			KnowledgeFilename: knowledge.FileName,
+			ChunkType:         string(types.ChunkTypeText), Content: "region,sales",
 		}}
 		require.Nil(t, plugin.OnEvent(ctx, types.DATA_ANALYSIS, turn, func() *PluginError { return nil }))
 		require.Nil(t, turn.DataAnalysisFailure)
@@ -344,4 +359,12 @@ func TestPluginDataAnalysis_SurfacesFailureNoticeToAnswerPrompt(t *testing.T) {
 		messages, _ := prepareMessagesWithModelContext(ctx, turn)
 		require.NotContains(t, messages[len(messages)-1].Content, "[Data Analysis Notice:")
 	})
+}
+
+func allowDataAnalysis() error { return nil }
+
+func allowTableFixture() *EventManager {
+	manager := NewEventManager()
+	manager.documentACL = modelACLFixture(func(_, _ string) (bool, error) { return true, nil })
+	return manager
 }

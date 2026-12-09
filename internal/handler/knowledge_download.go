@@ -13,6 +13,7 @@ import (
 	"time"
 	"unicode"
 
+	documentaclnative "github.com/Tencent/WeKnora/internal/documentacl/native"
 	"github.com/Tencent/WeKnora/internal/errors"
 	"github.com/Tencent/WeKnora/internal/filetransport"
 	"github.com/Tencent/WeKnora/internal/logger"
@@ -104,6 +105,20 @@ func (h *KnowledgeHandler) BatchDownloadKnowledge(c *gin.Context) {
 		}
 		entries = append(entries, knowledgeDownloadEntry{ID: id, FolderPath: item.FolderPath})
 	}
+	checkExportAccess := func() error {
+		allowed, err := documentaclnative.CheckBatchTransferIDs(ctx, kbID, ids)
+		if err != nil {
+			return errors.NewServiceUnavailableError("cannot verify document ACL for batch export")
+		}
+		if !allowed {
+			return errors.NewForbiddenError("restricted documents cannot be exported in bulk")
+		}
+		return nil
+	}
+	if err := checkExportAccess(); err != nil {
+		_ = c.Error(err)
+		return
+	}
 	if len(entries) == 0 {
 		_ = c.Error(errors.NewBadRequestError("所选文档没有可下载的原始文件，请取消选择后重试"))
 		return
@@ -126,9 +141,16 @@ func (h *KnowledgeHandler) BatchDownloadKnowledge(c *gin.Context) {
 		_ = archive.Close()
 		_ = os.Remove(archivePath)
 	}()
-	if err := writeKnowledgeDownloadArchive(
+	archiveErr := writeKnowledgeDownloadArchive(
 		ctx, archive, entries, h.kgService.GetKnowledgeFile, maxBatchDownloadBytes,
-	); err != nil {
+	)
+	// File reads may take time. Test the current policy before writing any
+	// ZIP headers or returning a file-specific preparation error.
+	if err := checkExportAccess(); err != nil {
+		_ = c.Error(err)
+		return
+	}
+	if err := archiveErr; err != nil {
 		mapped := mapKnowledgeDownloadError(err)
 		if appErr, ok := errors.IsAppError(mapped); !ok || appErr.HTTPCode >= 500 {
 			logger.ErrorWithFields(ctx, err, nil)

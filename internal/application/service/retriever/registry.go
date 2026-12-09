@@ -36,9 +36,10 @@ const rebuildCooldown = 30 * time.Second
 //
 // Implements both interfaces.RetrieveEngineRegistry and interfaces.StoreRegistry.
 type RetrieveEngineRegistry struct {
-	byEngineType map[types.RetrieverEngineType]interfaces.RetrieveEngineService
-	byStoreID    map[string]interfaces.RetrieveEngineService
-	mu           sync.RWMutex
+	byEngineType     map[types.RetrieverEngineType]interfaces.RetrieveEngineService
+	byStoreID        map[string]interfaces.RetrieveEngineService
+	decorateRetrieve func(interfaces.RetrieveEngineService) interfaces.RetrieveEngineService
+	mu               sync.RWMutex
 
 	// repo and factory let the registry rebuild an engine that is missing from
 	// byStoreID. Both are optional: when either is nil the registry cannot
@@ -80,16 +81,19 @@ func (r *RetrieveEngineRegistry) storeGeneration(storeID string) uint64 {
 // been touched since gen was sampled. Reports whether the engine was published.
 func (r *RetrieveEngineRegistry) registerIfGenUnchanged(
 	storeID string, gen uint64, svc interfaces.RetrieveEngineService,
-) bool {
+) (interfaces.RetrieveEngineService, bool) {
 	r.mu.Lock()
 	defer r.mu.Unlock()
 
 	if r.storeGen[storeID] != gen {
-		return false
+		return nil, false
+	}
+	if r.decorateRetrieve != nil {
+		svc = r.decorateRetrieve(svc)
 	}
 	r.byStoreID[storeID] = svc
 	delete(r.failedUntil, storeID)
-	return true
+	return svc, true
 }
 
 // inFailureCooldown reports whether a recent build failure should short-circuit
@@ -132,6 +136,30 @@ func NewRetrieveEngineRegistry(
 	}
 }
 
+// SetRetrieveDecorator installs one process-wide retrieval boundary. It wraps
+// existing and future registrations while leaving index and delete methods on
+// the underlying engine. Call once before exposing the registry.
+func (r *RetrieveEngineRegistry) SetRetrieveDecorator(
+	decorate func(interfaces.RetrieveEngineService) interfaces.RetrieveEngineService,
+) error {
+	if decorate == nil {
+		return fmt.Errorf("retrieval decorator is nil")
+	}
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	if r.decorateRetrieve != nil {
+		return fmt.Errorf("retrieval decorator already installed")
+	}
+	for key, svc := range r.byEngineType {
+		r.byEngineType[key] = decorate(svc)
+	}
+	for key, svc := range r.byStoreID {
+		r.byStoreID[key] = decorate(svc)
+	}
+	r.decorateRetrieve = decorate
+	return nil
+}
+
 // --- interfaces.RetrieveEngineRegistry methods (unchanged behavior) ---
 
 // Register registers a retrieval engine service by engine type.
@@ -144,6 +172,9 @@ func (r *RetrieveEngineRegistry) Register(repo interfaces.RetrieveEngineService)
 		return fmt.Errorf("repository type %s already registered", repo.EngineType())
 	}
 
+	if r.decorateRetrieve != nil {
+		repo = r.decorateRetrieve(repo)
+	}
 	r.byEngineType[repo.EngineType()] = repo
 	return nil
 }
@@ -188,6 +219,9 @@ func (r *RetrieveEngineRegistry) RegisterWithStoreID(storeID string, svc interfa
 	r.mu.Lock()
 	defer r.mu.Unlock()
 
+	if r.decorateRetrieve != nil {
+		svc = r.decorateRetrieve(svc)
+	}
 	r.byStoreID[storeID] = svc
 	// Count this alongside unregistrations: an on-demand build that started
 	// earlier must not overwrite the entry published here, which would leave
@@ -295,13 +329,14 @@ func (r *RetrieveEngineRegistry) GetOrLoadByStoreID(
 				"[retriever.registry] engine factory returned no engine for store %s", storeID)
 			return nil, ErrVectorStoreUnavailable
 		}
-		if !r.registerIfGenUnchanged(storeID, gen, svc) {
+		published, ok := r.registerIfGenUnchanged(storeID, gen, svc)
+		if !ok {
 			// The entry changed while this engine was being built, so this one
 			// is stale before it is published. Whatever landed instead is
 			// authoritative; the caller retries and picks it up.
 			return nil, ErrVectorStoreUnavailable
 		}
-		return svc, nil
+		return published, nil
 	})
 
 	select {

@@ -68,6 +68,9 @@ func (e *AgentEngine) streamLLMToEventBus(
 	stallTimeout := e.getLLMStallTimeout()
 	stalled, stopWatchdog := watchStreamStall(ctx, llmCancel, stallTimeout, &lastChunkAt)
 	defer stopWatchdog()
+	if err := e.checkModelDocuments(llmCtx); err != nil {
+		return nil, err
+	}
 	stream, err := e.chatModel.ChatStream(llmCtx, messages, opts)
 	if err != nil {
 		if ctx.Err() == nil && stalled.Load() {
@@ -101,6 +104,11 @@ streamLoop:
 			if !ok || llmCtx.Err() != nil {
 				break streamLoop
 			}
+		}
+		if err := e.checkModelDocuments(llmCtx); err != nil {
+			// Cancel the provider using the child context. The caller's
+			// context stays live so the Agent can publish a terminal error.
+			return nil, err
 		}
 		lastChunkAt.Store(time.Now().UnixNano())
 		chunkCount++
@@ -184,6 +192,10 @@ streamLoop:
 	}
 	if err := ctx.Err(); err != nil {
 		return result, err
+	}
+	// A provider close or idle watchdog can leave buffered decoder output.
+	if err := e.checkModelDocuments(ctx); err != nil {
+		return nil, err
 	}
 	guardTail, guardErr := answerGuard.Flush()
 	if guardErr != nil {
@@ -699,6 +711,9 @@ func (e *AgentEngine) callLLMWithRetry(
 				break
 			}
 		}
+	}
+	if errors.Is(err, errAgentDocumentAccess) {
+		return nil, err
 	}
 	if err != nil {
 		logger.Errorf(ctx, "[Agent][Round-%d] LLM call failed: %v", round, err)
