@@ -984,113 +984,110 @@ func (s *knowledgeService) SearchFAQEntries(ctx context.Context,
 		secondPrioritySet[tagID] = struct{}{}
 	}
 
-	// Perform separate searches for each priority level to ensure FirstPriority results
-	// are not crowded out by higher-scoring SecondPriority results in TopK truncation
-	var searchResults []*types.SearchResult
-
-	if hasPriorityFilter {
-		// Use goroutines to search both priority levels concurrently
-		var (
-			firstResults  []*types.SearchResult
-			secondResults []*types.SearchResult
-			firstErr      error
-			secondErr     error
-			wg            sync.WaitGroup
-		)
-
-		if hasFirstPriority {
-			wg.Add(1)
-			go func() {
-				defer wg.Done()
-				firstParams := types.SearchParams{
-					QueryText:            secutils.SanitizeForLog(req.QueryText),
-					VectorThreshold:      req.VectorThreshold,
-					MatchCount:           req.MatchCount,
-					DisableKeywordsMatch: true,
-					TagIDs:               firstPriorityTagUUIDs,
-					OnlyRecommended:      req.OnlyRecommended,
-				}
-				firstResults, firstErr = s.kbService.HybridSearch(ctx, kbID, firstParams)
-			}()
-		}
-
-		if hasSecondPriority {
-			wg.Add(1)
-			go func() {
-				defer wg.Done()
-				secondParams := types.SearchParams{
-					QueryText:            secutils.SanitizeForLog(req.QueryText),
-					VectorThreshold:      req.VectorThreshold,
-					MatchCount:           req.MatchCount,
-					DisableKeywordsMatch: true,
-					TagIDs:               secondPriorityTagUUIDs,
-					OnlyRecommended:      req.OnlyRecommended,
-				}
-				secondResults, secondErr = s.kbService.HybridSearch(ctx, kbID, secondParams)
-			}()
-		}
-
-		wg.Wait()
-
-		// Check errors
-		if firstErr != nil {
-			return nil, firstErr
-		}
-		if secondErr != nil {
-			return nil, secondErr
-		}
-
-		// Merge results: FirstPriority first, then SecondPriority (deduplicated)
-		seenChunkIDs := make(map[string]struct{})
-		for _, result := range firstResults {
-			if _, exists := seenChunkIDs[result.ID]; !exists {
-				seenChunkIDs[result.ID] = struct{}{}
-				searchResults = append(searchResults, result)
+	// Grow the search when excluded entries occupy the highest-ranked slots.
+	// The vector index does not carry the recommendation flag, so the flag
+	// must be checked on the authoritative chunks after each bounded search.
+	depth := req.MatchCount
+	var chunks []*types.Chunk
+	var chunkScores map[string]float64
+	var chunkMatchTypes map[string]types.MatchType
+	var chunkMatchedContents map[string]string
+	for {
+		var searchResults []*types.SearchResult
+		mayHaveMore := false
+		firstMayHaveMore := false
+		if hasPriorityFilter {
+			var (
+				firstResults, secondResults []*types.SearchResult
+				firstErr, secondErr         error
+				wg                          sync.WaitGroup
+			)
+			if hasFirstPriority {
+				wg.Add(1)
+				go func() {
+					defer wg.Done()
+					firstResults, firstErr = s.kbService.HybridSearch(ctx, kbID, types.SearchParams{
+						QueryText: secutils.SanitizeForLog(req.QueryText), VectorThreshold: req.VectorThreshold,
+						MatchCount: depth, DisableKeywordsMatch: true, TagIDs: firstPriorityTagUUIDs,
+						OnlyRecommended: req.OnlyRecommended,
+					})
+				}()
 			}
-		}
-		for _, result := range secondResults {
-			if _, exists := seenChunkIDs[result.ID]; !exists {
-				seenChunkIDs[result.ID] = struct{}{}
-				searchResults = append(searchResults, result)
+			if hasSecondPriority {
+				wg.Add(1)
+				go func() {
+					defer wg.Done()
+					secondResults, secondErr = s.kbService.HybridSearch(ctx, kbID, types.SearchParams{
+						QueryText: secutils.SanitizeForLog(req.QueryText), VectorThreshold: req.VectorThreshold,
+						MatchCount: depth, DisableKeywordsMatch: true, TagIDs: secondPriorityTagUUIDs,
+						OnlyRecommended: req.OnlyRecommended,
+					})
+				}()
 			}
+			wg.Wait()
+			if firstErr != nil {
+				return nil, firstErr
+			}
+			if secondErr != nil {
+				return nil, secondErr
+			}
+			firstMayHaveMore = len(firstResults) >= depth
+			mayHaveMore = firstMayHaveMore || len(secondResults) >= depth
+			seen := make(map[string]struct{})
+			for _, result := range append(firstResults, secondResults...) {
+				if _, ok := seen[result.ID]; !ok {
+					seen[result.ID] = struct{}{}
+					searchResults = append(searchResults, result)
+				}
+			}
+		} else {
+			var err error
+			searchResults, err = s.kbService.HybridSearch(ctx, kbID, types.SearchParams{
+				QueryText: secutils.SanitizeForLog(req.QueryText), VectorThreshold: req.VectorThreshold,
+				MatchCount: depth, DisableKeywordsMatch: true, OnlyRecommended: req.OnlyRecommended,
+			})
+			if err != nil {
+				return nil, err
+			}
+			mayHaveMore = len(searchResults) >= depth
 		}
-	} else {
-		// No priority filter, search all
-		searchParams := types.SearchParams{
-			QueryText:            secutils.SanitizeForLog(req.QueryText),
-			VectorThreshold:      req.VectorThreshold,
-			MatchCount:           req.MatchCount,
-			DisableKeywordsMatch: true,
+		if len(searchResults) == 0 {
+			return []*types.FAQEntry{}, nil
+		}
+		chunkIDs := make([]string, 0, len(searchResults))
+		chunkScores = make(map[string]float64)
+		chunkMatchTypes = make(map[string]types.MatchType)
+		chunkMatchedContents = make(map[string]string)
+		for _, result := range searchResults {
+			chunkIDs = append(chunkIDs, result.ID)
+			chunkScores[result.ID] = result.Score
+			chunkMatchTypes[result.ID] = result.MatchType
+			chunkMatchedContents[result.ID] = result.MatchedContent
 		}
 		var err error
-		searchResults, err = s.kbService.HybridSearch(ctx, kbID, searchParams)
+		chunks, err = s.chunkRepo.ListChunksByID(ctx, tenantID, chunkIDs)
 		if err != nil {
 			return nil, err
 		}
-	}
-
-	if len(searchResults) == 0 {
-		return []*types.FAQEntry{}, nil
-	}
-
-	// Extract chunk IDs and build score/match type/matched content maps
-	chunkIDs := make([]string, 0, len(searchResults))
-	chunkScores := make(map[string]float64)
-	chunkMatchTypes := make(map[string]types.MatchType)
-	chunkMatchedContents := make(map[string]string)
-	for _, result := range searchResults {
-		// SearchResult.ID is the chunk ID
-		chunkID := result.ID
-		chunkIDs = append(chunkIDs, chunkID)
-		chunkScores[chunkID] = result.Score
-		chunkMatchTypes[chunkID] = result.MatchType
-		chunkMatchedContents[chunkID] = result.MatchedContent
-	}
-
-	// Batch fetch chunks
-	chunks, err := s.chunkRepo.ListChunksByID(ctx, tenantID, chunkIDs)
-	if err != nil {
-		return nil, err
+		if !req.OnlyRecommended {
+			break
+		}
+		eligible, firstEligible := 0, 0
+		for _, chunk := range chunks {
+			if chunk.ChunkType == types.ChunkTypeFAQ && chunk.IsEnabled && chunk.Flags.HasFlag(types.ChunkFlagRecommended) {
+				if meta, err := chunk.FAQMetadata(); err == nil && meta != nil {
+					eligible++
+					if _, first := firstPrioritySet[chunk.TagID]; first {
+						firstEligible++
+					}
+				}
+			}
+		}
+		if (!firstMayHaveMore || firstEligible >= req.MatchCount) &&
+			(eligible >= req.MatchCount || !mayHaveMore) || depth >= maxRetrievalPoolSize {
+			break
+		}
+		depth = min(depth*2, maxRetrievalPoolSize)
 	}
 
 	// Build tag UUID to seq_id map for conversion
@@ -1122,7 +1119,7 @@ func (s *knowledgeService) SearchFAQEntries(ctx context.Context,
 		if chunk.ChunkType != types.ChunkTypeFAQ {
 			continue
 		}
-		if !chunk.IsEnabled {
+		if !chunk.IsEnabled || (req.OnlyRecommended && !chunk.Flags.HasFlag(types.ChunkFlagRecommended)) {
 			continue
 		}
 
