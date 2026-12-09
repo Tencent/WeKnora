@@ -97,8 +97,25 @@ func TestWikiInputTracePostgresDurableMapRestoresTransitiveInputs(t *testing.T) 
 			Error,
 	)
 	require.Equal(t, 2, sources, "a single citation must not drop the actual cached co-source closure")
+	// Exercise the mandatory production query guard as well as model hooks.
+	types.EnableLegacyReadGuards(f.DB)
 	before, err := repository.WikiSourceManualIntent(ctx, repo)
 	require.NoError(t, err)
+	// Revision metadata must invalidate reuse without authorizing its old body.
+	history := &types.WikiPageRevision{
+		ID: "manual-intent-revision", TenantID: 1, KnowledgeBaseID: "public-two",
+		PageID: co.ID, Slug: co.Slug, Version: 2, EditSource: "user",
+		Content: "Historical private body must remain denied",
+	}
+	require.NoError(t, f.DB.Create(history).Error)
+	withHistory, err := repository.WikiSourceManualIntent(ctx, repo)
+	require.NoError(t, err)
+	require.NotEqual(t, before, withHistory)
+	var denied types.WikiPageRevision
+	require.ErrorIs(t, f.DB.WithContext(ctx).Where("id=?", history.ID).Take(&denied).Error,
+		types.ErrLegacySourceRestricted)
+	require.Empty(t, denied.Content)
+	before = withHistory
 	require.NoError(
 		t,
 		f.DB.Exec("UPDATE wiki_pages SET title='User renamed title',last_edit_source='user' WHERE id=?", co.ID).Error,

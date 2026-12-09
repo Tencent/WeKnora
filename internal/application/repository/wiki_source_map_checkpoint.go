@@ -89,8 +89,12 @@ func WikiSourceManualIntent(ctx context.Context, repo interfaces.WikiPageReposit
 		return "", ErrWikiMCPUnverified
 	}
 	var current []map[string]interface{}
-	if err := r.db.WithContext(ctx).Table("wiki_pages").
-		Select("id,slug,title,version,last_edit_source,md5(content) AS "+
+	// Internal invalidation metadata must include manual edits even when their
+	// historical bodies cannot enter the producer's verified prompt scope.
+	// The explicit aliases select only identifiers, versions and one-way hashes;
+	// this never exposes an old body or changes the generation/read proof fence.
+	if err := r.db.WithContext(ctx).Table("wiki_pages AS manual_intent_inputs").
+		Select("id,md5(slug) AS slug_hash,md5(title) AS title_hash,version,last_edit_source,md5(content) AS "+
 			"body_hash,md5(COALESCE(aliases::text,'')) AS aliases_hash").
 		Where("tenant_id=? AND knowledge_base_id=? AND deleted_at IS NULL AND "+
 			"last_edit_source IN ('user','agent','revert')", p.Tenant, p.KB).
@@ -98,7 +102,8 @@ func WikiSourceManualIntent(ctx context.Context, repo interfaces.WikiPageReposit
 		return "", err
 	}
 	var revisions []map[string]interface{}
-	if err := r.db.WithContext(ctx).Table("wiki_page_revisions").Select("id,page_id,version,edit_source").
+	if err := r.db.WithContext(ctx).Table("wiki_page_revisions AS manual_revision_intent_inputs").
+		Select("id,page_id,version,edit_source").
 		Where("tenant_id=? AND knowledge_base_id=? AND edit_source IN ('user','agent','revert')", p.Tenant, p.KB).
 		Order("id").Limit(wikiMCPMaxPages + 1).Find(&revisions).Error; err != nil {
 		return "", err
