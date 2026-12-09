@@ -144,7 +144,10 @@ func TestWikiFolderQualityTerminalReceiptsDoNotBlockCleanup(t *testing.T) {
  ('kb','{}','wiki_document_skip','wiki:document_skip','skipped'),
  ('kb','{}','wiki_document_skip','wiki:document_skip','resolved'),
  ('kb','{}','wiki_regeneration_archive','wiki:ingest','retract'),
- ('kb','{}','wiki_page_recovery_audit','wiki:page_recovery','applied')`)
+ ('kb','{}','wiki_page_recovery_audit','wiki:page_recovery','applied'),
+ ('kb','{}','wiki_source_map_checkpoint','wiki:map_checkpoint','cached'),
+ ('kb','{}','wiki_source_recovery_audit','wiki:source_recovery','observed'),
+ ('kb','{}','wiki_source_recovery_plan','wiki:source_recovery','ingest_applied')`)
 	require.NoError(t, err)
 	plan, err := audit(ctx, conn)
 	require.NoError(t, err)

@@ -161,27 +161,21 @@ func (s *wikiIngestService) beginWikiPageCheckpoint(
 		ModelID: model.GetModelID(), ModelConfigFingerprint: fingerprint, PromptVersion: metadata.PromptVersion,
 		ContextHash: metadata.ContextHash, RequestHash: physicalDigest([]any{clean, opts}),
 	}
-	input.ApplicationKey = physicalDigest(
-		[]any{
-			"wiki-page-application-v2",
-			input.TenantID,
-			input.KnowledgeBaseID,
-			input.DocumentIDs,
-			input.SourceRevision,
-			input.SourceContentHash,
-			input.SourceSetFingerprint,
-			input.PageSlug,
-			input.ModelID,
-			input.ModelConfigFingerprint,
-			input.PromptVersion,
-			contextData,
-		},
-	)
+	input.ApplicationKey = repository.WikiCheckpointApplicationKey(input, contextData)
 	completed, err := repository.WikiCheckpointAlreadyPersisted(ctx, pages.repo, input)
 	if err != nil {
 		return nil, nil, err
 	}
 	if completed {
+		physicalcall.NoteSourceRecoveryReuse(ctx, "committed")
+		return nil, nil, repository.ErrWikiCheckpointAlreadyPersisted
+	}
+	completed, err = repository.WikiCheckpointAcknowledgeCurrent(ctx, pages.repo, input, contextData)
+	if err != nil {
+		return nil, nil, err
+	}
+	if completed {
+		physicalcall.NoteSourceRecoveryReuse(ctx, "committed")
 		return nil, nil, repository.ErrWikiCheckpointAlreadyPersisted
 	}
 	return repository.BeginWikiCheckpoint(ctx, pages.repo, input)

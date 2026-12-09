@@ -49,6 +49,9 @@ const eligibleFolder = `f.deleted_at IS NULL AND f.origin='ai' AND NOT f.retain_
        AND o.op IN ('resolved','no_wiki','skipped'))
      OR (o.scope='wiki_regeneration_archive' AND o.task_type='wiki:ingest' AND o.op='retract')
      OR (o.scope='wiki_page_recovery_audit' AND o.task_type='wiki:page_recovery' AND o.op='applied')
+     OR (o.scope='wiki_source_map_checkpoint' AND o.task_type='wiki:map_checkpoint' AND o.op='cached')
+     OR (o.scope='wiki_source_recovery_audit' AND o.task_type='wiki:source_recovery' AND o.op='observed')
+     OR (o.scope='wiki_source_recovery_plan' AND o.task_type='wiki:source_recovery' AND o.op='ingest_applied')
    ),false)) OR o.payload::text LIKE '%'||f.id||'%')
  AND NOT EXISTS(SELECT 1 FROM wiki_generation_checkpoints c WHERE c.knowledge_base_id=f.knowledge_base_id
    AND COALESCE(c.state,'')<>'persisted')`

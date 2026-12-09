@@ -2,6 +2,7 @@ package service
 
 import (
 	"context"
+	"encoding/hex"
 	"errors"
 	"regexp"
 	"strings"
@@ -24,6 +25,7 @@ type portalWikiCandidate struct {
 	pages   []*types.WikiPage
 	partial bool
 	err     error
+	window  *repository.WikiCursorWindow
 }
 
 func (s *PortalMCPKnowledge) wikiCandidatePages(
@@ -62,11 +64,15 @@ type PortalWikiPage struct {
 	Provenance *types.WikiPageLineage `json:"provenance,omitempty"`
 }
 type PortalWikiResult struct {
-	Pages      []PortalWikiPage `json:"pages"`
-	Status     string           `json:"status"`
-	Warning    string           `json:"warning,omitempty"`
-	Truncated  bool             `json:"truncated"`
-	NextOffset int              `json:"next_offset,omitempty"`
+	Pages            []PortalWikiPage `json:"pages"`
+	Status           string           `json:"status"`
+	Warning          string           `json:"warning,omitempty"`
+	Truncated        bool             `json:"truncated"`
+	NextOffset       int              `json:"next_offset,omitempty"`
+	PartialReasons   []string         `json:"partial_reasons,omitempty"`
+	NextCursor       string           `json:"next_cursor,omitempty"`
+	CoverageSnapshot string           `json:"coverage_snapshot,omitempty"`
+	RestartRequired  bool             `json:"restart_required,omitempty"`
 }
 
 var (
@@ -81,6 +87,27 @@ func (s *PortalMCPKnowledge) PersonalWiki(
 	operation, query, kb, slug string,
 	limit, offset int,
 	requested ...string,
+) (*PortalWikiResult, error) {
+	return s.personalWiki(ctx, operation, query, kb, slug, limit, offset, nil, requested...)
+}
+
+func (s *PortalMCPKnowledge) PersonalWikiCursor(ctx context.Context, operation, query, kb, slug string,
+	limit, offset int, cursor string, requested ...string,
+) (*PortalWikiResult, error) {
+	// wiki_search advertises the established knowledge_base_ids selector.
+	// One exact scope is sufficient for stable cursor traversal; plural
+	// cross-KB search retains the legacy bounded composition.
+	if operation == "wiki_search" && kb == "" && len(requested) == 1 {
+		kb, requested = requested[0], nil
+	}
+	if cursor != "" && (offset != 0 || kb == "" || operation == "wiki_read_page") {
+		return nil, access.ErrForbidden
+	}
+	return s.personalWiki(ctx, operation, query, kb, slug, limit, offset, &cursor, requested...)
+}
+
+func (s *PortalMCPKnowledge) personalWiki(ctx context.Context, operation, query, kb, slug string,
+	limit, offset int, cursor *string, requested ...string,
 ) (*PortalWikiResult, error) {
 	if s == nil || s.Wiki == nil || limit < 1 || limit > 200 || offset < 0 || offset > 1000 || len(query) > 4096 ||
 		len(slug) > 255 ||
@@ -97,6 +124,7 @@ func (s *PortalMCPKnowledge) PersonalWiki(
 	ctx, cancel := context.WithTimeout(ctx, 15*time.Second)
 	defer cancel()
 	ctx = repository.WithWikiReadProofSession(ctx)
+	ctx, wikiDiagnostics := repository.WithWikiReadDiagnostics(ctx)
 	ctx = access.WithPortalSnapshotReads(access.WithoutPortalSnapshotReads(ctx))
 	ctx, diagnostics := access.WithPortalDiagnostics(ctx)
 	if len(requested) > 128 || len(requested) > 0 && operation != "wiki_search" ||
@@ -128,6 +156,24 @@ func (s *PortalMCPKnowledge) PersonalWiki(
 			}
 			types.ObserveMCPKnowledgeBase(candidateCtx, d.ID)
 			out := &candidates[i]
+			if reader, ok := s.Wiki.(interface {
+				VerifiedPagesCursor(context.Context, uint64, string, []string, string, string, int, string) (*repository.WikiCursorWindow, error)
+				WikiCursorSupported() bool
+			}); ok && cursor != nil && kb == d.ID && len(targets) == 1 && offset == 0 && operation != "wiki_read_page" {
+				identity, valid := access.PortalWikiCursorIdentity(candidateCtx, []*access.PortalKBTarget{target})
+				if valid && reader.WikiCursorSupported() {
+					out.window, out.err = reader.VerifiedPagesCursor(candidateCtx, d.TenantID, d.ID, target.DocumentIDs(), hex.EncodeToString(identity[:]), query, limit, *cursor)
+					if out.err != nil {
+						return out.err
+					}
+					out.pages = out.window.Pages
+					out.partial = len(out.window.Reasons) > 0 || out.window.NextCursor != ""
+					return nil
+				}
+			}
+			if cursor != nil && *cursor != "" {
+				return repository.ErrWikiCursorInvalid
+			}
 			out.pages, out.partial, out.err = s.wikiCandidatePages(
 				candidateCtx, target, operation, query, slug, limit, offset,
 			)
@@ -155,6 +201,17 @@ func (s *PortalMCPKnowledge) PersonalWiki(
 			continue
 		}
 		matchedKB = true
+		if window := candidates[i].window; window != nil {
+			result.NextCursor = window.NextCursor
+			result.CoverageSnapshot = window.Snapshot
+			result.RestartRequired = window.RestartRequired
+			for _, reason := range window.Reasons {
+				repository.RecordWikiReadReason(ctx, reason)
+			}
+			if window.NextCursor != "" && len(window.Reasons) == 0 {
+				repository.RecordWikiReadReason(ctx, "result_page_limit_reached")
+			}
+		}
 		if len(used) >= 128 {
 			return nil, access.ErrForbidden
 		}
@@ -183,6 +240,7 @@ func (s *PortalMCPKnowledge) PersonalWiki(
 		if linksPartial {
 			result.Status = "partial"
 			result.Truncated = true
+			repository.RecordWikiReadReason(ctx, "verification_required")
 		}
 		if len(linkedPages) > 0 {
 			readSets = append(readSets, readSet{target: target, pages: linkedPages})
@@ -190,6 +248,7 @@ func (s *PortalMCPKnowledge) PersonalWiki(
 		for _, page := range pages {
 			if !personalWikiSlug.MatchString(page.Slug) || strings.Contains(page.Slug, "..") {
 				result.Status = "partial"
+				repository.RecordWikiReadReason(ctx, "page_validation_failed")
 				continue
 			}
 			if operation == "wiki_read_page" && page.Slug != slug {
@@ -291,6 +350,7 @@ func (s *PortalMCPKnowledge) PersonalWiki(
 	result.Pages = result.Pages[offset:end]
 	if diagnostics.Partial() {
 		result.Status = "partial"
+		repository.RecordWikiReadReason(ctx, "source_verification_required")
 	}
 	if result.Status == "partial" {
 		result.Warning = "Source or page verification is incomplete, or the bounded candidate window was reached; " +
@@ -310,7 +370,21 @@ func (s *PortalMCPKnowledge) PersonalWiki(
 			return nil, err
 		}
 		if e = s.Wiki.RevalidatePages(pageCtx, d.TenantID, d.ID, set.target.DocumentIDs(), set.pages); e != nil {
+			// Do not return any assembled title/body after a failed output guard.
+			repository.RecordWikiReadReason(ctx, "output_revalidation_failed")
 			return nil, e
+		}
+	}
+	if result.Status == "partial" {
+		result.PartialReasons = wikiDiagnostics.Reasons()
+		if len(result.PartialReasons) == 0 {
+			result.PartialReasons = []string{"verification_required"}
+		}
+		if result.NextCursor != "" {
+			result.NextCursor, e = repository.ExtendWikiCursorReasons(result.NextCursor, result.PartialReasons)
+			if e != nil {
+				return nil, e
+			}
 		}
 	}
 	return result, nil

@@ -77,3 +77,17 @@ func TestPortalCandidateStampCannotChangeAuthorizationComparison(t *testing.T) {
 	b.Credential.RevokedAt = &now
 	require.False(t, samePortalSnapshot(a, b), "revocation facts remain authoritative")
 }
+
+func TestPortalWikiCursorIdentitySurvivesLastUsedWritesAndBindsRights(t *testing.T) {
+	ctx, target := candidateIdentityFixture()
+	before, ok := PortalWikiCursorIdentity(ctx, []*PortalKBTarget{target})
+	require.True(t, ok)
+	target.public.snapshot.CandidateEpoch = "benign-key-last-used-update"
+	after, ok := PortalWikiCursorIdentity(ctx, []*PortalKBTarget{target})
+	require.True(t, ok)
+	require.Equal(t, before, after)
+	target.public.snapshot.KB.Revision++
+	after, ok = PortalWikiCursorIdentity(ctx, []*PortalKBTarget{target})
+	require.True(t, ok)
+	require.NotEqual(t, before, after)
+}

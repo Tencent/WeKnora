@@ -87,6 +87,7 @@ func withWikiPhysicalOperation(
 		TenantID: usage.TenantID, LogicalOperationID: usage.EventKey,
 		KnowledgeBaseID: kb, DocumentIDs: append([]string(nil), documents...),
 	}
+	physicalcall.ApplySourceRecovery(ctx, &metadata)
 	metadata.TaskID, _ = asynq.GetTaskID(ctx)
 	metadata.SourceRevision, metadata.SourceContentHash, _ = repository.WikiPhysicalSourceFingerprints(
 		ctx,

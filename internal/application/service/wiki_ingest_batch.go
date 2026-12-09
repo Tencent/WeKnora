@@ -55,6 +55,11 @@ func (s *wikiIngestService) scheduleFollowUp(
 	batchSize, maxInflight int,
 	rateLimited bool,
 ) bool {
+	// Operator source plans are finite deliveries. Keep unfinished original
+	// SQL work for a reviewed continuation instead of escaping into a KB batch.
+	if payload.RecoveryPlanID != "" {
+		return false
+	}
 	// A document-bound operator request returns to the ordinary bounded backlog.
 	payload.KnowledgeID = ""
 	if s.pendingRepo == nil {
@@ -366,6 +371,9 @@ func (s *wikiIngestService) processWikiIngest(ctx context.Context, t *asynq.Task
 		exitStatus = "invalid_payload"
 		return errors.New("wiki ingest: invalid selected knowledge ID")
 	}
+	if payload.RecoveryPlanID != "" && (payload.KnowledgeID == "" || !wikiPageRecoveryEnabled() || !s.personalWikiProofEnabled()) {
+		return errors.New("source recovery requires a selected source and durable proof/call protection")
+	}
 
 	defer func() {
 		if p := recover(); p != nil {
@@ -389,6 +397,9 @@ func (s *wikiIngestService) processWikiIngest(ctx context.Context, t *asynq.Task
 	// batch would keep issuing model requests (and finalize would rebuild
 	// index pages) for a tenant nobody can see (#3593). Drop the KB's queue.
 	if s.tenantIsDeleted(ctx, payload.TenantID) {
+		if payload.RecoveryPlanID != "" {
+			return errors.New("source recovery tenant is no longer active; work retained")
+		}
 		exitStatus = "tenant_deleted"
 		if err := s.clearDeletedKnowledgeBasePendingOps(ctx, payload.KnowledgeBaseID); err != nil {
 			return fmt.Errorf("wiki ingest: clear deleted tenant queue: %w", err)
@@ -493,6 +504,9 @@ func (s *wikiIngestService) processWikiIngest(ctx context.Context, t *asynq.Task
 	batchSize := kb.WikiConfig.IngestBatchSizeOrDefault(wikiMaxDocsPerBatch)
 	mapParallel := kb.WikiConfig.IngestMapParallelOrDefault(10)
 	reduceParallel := kb.WikiConfig.IngestReduceParallelOrDefault(10)
+	if payload.RecoveryPlanID != "" {
+		batchSize, mapParallel, reduceParallel = 1, 1, 1
+	}
 	loggedBatchSize = batchSize
 	loggedMapPar = mapParallel
 	loggedReducePar = reduceParallel
@@ -653,6 +667,24 @@ func (s *wikiIngestService) processWikiIngest(ctx context.Context, t *asynq.Task
 		return proofErr
 	}
 	ctx = proofCtx
+	if payload.RecoveryPlanID != "" {
+		pages, ok := s.wikiService.(*wikiPageService)
+		if !ok || len(pendingOps) != 1 || pendingOps[0].KnowledgeID != payload.KnowledgeID || pendingOps[0].Op != WikiOpIngest {
+			return apprepo.ErrWikiCheckpointConflict
+		}
+		ctx, err = apprepo.ActivateWikiSourceRecovery(ctx, pages.repo, payload.RecoveryPlanID, payload.KnowledgeID, pendingOps[0].dbID)
+		if err != nil {
+			return err
+		}
+		defer func() {
+			attemptCtx, stop := wikiIngestCleanupContext(ctx)
+			defer stop()
+			taskID, _ := asynq.GetTaskID(ctx)
+			if err := apprepo.RecordWikiSourceRecoveryAttempt(attemptCtx, pages.repo, payload.RecoveryPlanID, taskID, physicalcall.SourceRecoveryCounters(ctx), retErr, physicalcall.RecoveryBudgetDenied(ctx)); err != nil {
+				retErr = errors.Join(retErr, fmt.Errorf("source recovery audit receipt not persisted: %w", err))
+			}
+		}()
+	}
 	if wikiPageRecoveryEnabled() {
 		ctx = apprepo.WithWikiRecoveryBatch(ctx)
 	}
@@ -856,6 +888,15 @@ func (s *wikiIngestService) processWikiIngest(ctx context.Context, t *asynq.Task
 		})
 	}
 	_ = eg.Wait()
+	if physicalcall.SourceRecoveryUnresolved(ctx) {
+		return physicalcall.ErrOutcomeUnknown
+	}
+	if physicalcall.RecoveryBudgetDenied(ctx) {
+		return physicalcall.ErrRecoveryBudgetExhausted
+	}
+	if payload.RecoveryPlanID != "" && len(failedOps) > 0 {
+		return errors.New("source recovery Map stage unfinished; original operations and counters retained")
+	}
 	advanceStage("taxonomy")
 
 	// Re-read identity claims after every map worker has chosen a slug so
@@ -1011,6 +1052,18 @@ func (s *wikiIngestService) processWikiIngest(ctx context.Context, t *asynq.Task
 		})
 	}
 	_ = egReduce.Wait()
+	if physicalcall.SourceRecoveryUnresolved(ctx) {
+		s.failWikiSourceRecoveryDocs(ctx, docResults, "MODEL_RESULT_UNRESOLVED", physicalcall.ErrOutcomeUnknown)
+		return errors.Join(physicalcall.ErrOutcomeUnknown, strictTableErr)
+	}
+	if physicalcall.RecoveryBudgetDenied(ctx) {
+		s.failWikiSourceRecoveryDocs(ctx, docResults, "RECOVERY_BUDGET_EXHAUSTED", physicalcall.ErrRecoveryBudgetExhausted)
+		return errors.Join(physicalcall.ErrRecoveryBudgetExhausted, strictTableErr)
+	}
+	if payload.RecoveryPlanID != "" && len(failedAdditionSlugs) > 0 {
+		s.failWikiSourceRecoveryDocs(ctx, docResults, "RECOVERY_PAGE_WRITE_UNFINISHED", errors.New("source recovery page writes unfinished"))
+		return errors.Join(errors.New("source recovery page writes unfinished; original operations and counters retained"), strictTableErr)
+	}
 	if strictTableErr != nil {
 		exitStatus = "strict_table_review_required"
 		failureCtx, stopFailure := wikiIngestCleanupContext(ctx)
@@ -1673,7 +1726,41 @@ func (s *wikiIngestService) mapOneDocumentRecovered(
 		}
 	}()
 	ctx, input := apprepo.StartWikiInputTrace(apprepo.WikiMapInputContext(ctx), op.KnowledgeID)
+	cacheKey, keyErr := s.wikiSourceMapKey(ctx, chatModel, payload, op, batchCtx)
+	if keyErr != nil {
+		return nil, nil, keyErr
+	}
+	var found bool
+	result, updates, found, err = s.loadSourceMap(ctx, cacheKey, op)
+	if err != nil {
+		return nil, nil, err
+	}
+	if found {
+		for i := range updates {
+			updates[i].InputTrace = input
+		}
+		return result, updates, nil
+	}
 	result, updates, err = s.mapOneDocument(ctx, chatModel, payload, op, batchCtx)
+	if payload.RecoveryPlanID != "" && err == nil && (physicalcall.SourceRecoveryUnresolved(ctx) || physicalcall.RecoveryBudgetDenied(ctx)) {
+		if physicalcall.SourceRecoveryUnresolved(ctx) {
+			err = physicalcall.ErrOutcomeUnknown
+		} else {
+			err = physicalcall.ErrRecoveryBudgetExhausted
+		}
+		if result != nil {
+			s.failWikiSourceRecoveryDocs(ctx, []*docIngestResult{result}, "RECOVERY_MAP_UNFINISHED", err)
+		}
+		return nil, nil, err
+	}
+	if err == nil {
+		if saveErr := s.saveSourceMap(ctx, cacheKey, result, updates); saveErr != nil {
+			if result != nil {
+				s.failWikiSourceRecoveryDocs(ctx, []*docIngestResult{result}, "MAP_CHECKPOINT_PERSIST_FAILED", saveErr)
+			}
+			return nil, nil, saveErr
+		}
+	}
 	for i := range updates {
 		updates[i].InputTrace = input
 	}
@@ -1812,6 +1899,11 @@ func (s *wikiIngestService) mapOneDocument(
 		batchCtx,
 	)
 	if err != nil {
+		if payload.RecoveryPlanID != "" && (errors.Is(err, physicalcall.ErrOutcomeUnknown) || errors.Is(err, physicalcall.ErrLedgerUnavailable) || errors.Is(err, physicalcall.ErrRecoveryBudgetExhausted)) {
+			s.tracker().FailSpan(ctx, extractSpan, "RECOVERY_MODEL_ADMISSION_FAILED", "Original source work retained", err)
+			s.tracker().FailSpan(ctx, wikiSpan, "RECOVERY_MODEL_ADMISSION_FAILED", "Original source work retained", err)
+			return nil, nil, err
+		}
 		logger.Warnf(
 			ctx,
 			"wiki ingest: pass 0 failed for %s (%v) — falling back to legacy extractor",
@@ -1898,9 +1990,26 @@ func (s *wikiIngestService) mapOneDocument(
 	}
 
 	var wg sync.WaitGroup
+	var reusableSummary *types.WikiPage
+	if batchCtx.ContentInstructions == "" {
+		if pages, ok := s.wikiService.(*wikiPageService); ok {
+			reusableSummary, err = apprepo.ReusableWikiSummary(ctx, pages.repo, payload.KnowledgeBaseID, knowledgeID, summarySlug)
+			if err != nil {
+				return nil, nil, err
+			}
+		}
+	}
 	wg.Add(2)
 	go func() {
 		defer wg.Done()
+		if reusableSummary != nil {
+			physicalcall.NoteSourceRecoveryReuse(ctx, "summary")
+			// Keep the exact stored body (including protected tables). This
+			// skips only summary generation, not extraction or source completion.
+			summaryContent = reusableSummary.Content
+			s.tracker().EndSpan(ctx, summarySpan, types.JSONMap{"reused_verified_page_id": reusableSummary.ID, "model_calls": 0})
+			return
+		}
 		usageCtx := withWikiModelUsage(ctx, types.ModelUsageOperationWikiGeneration, "summary",
 			payload.KnowledgeBaseID, []string{knowledgeID, operationID}, []string{knowledgeID})
 		summaryContent, summaryErr = s.generateWithTemplate(
@@ -2037,6 +2146,9 @@ func (s *wikiIngestService) mapOneDocument(
 		return nil, nil, fmt.Errorf("generate summary: %w", summaryErr)
 	}
 	sumLine, sumBody := splitSummaryLine(summaryContent)
+	if reusableSummary != nil {
+		sumLine, sumBody = reusableSummary.Summary, reusableSummary.Content
+	}
 	if sumBody == "" {
 		sumBody = summaryContent
 	}
@@ -2810,7 +2922,9 @@ func (s *wikiIngestService) reduceSlugUpdatesOnce(
 			},
 		)
 		if wikiCheckpointAlreadyPersisted(err) {
-			return false, affectedType, false, nil
+			// An earlier bounded delivery may have committed this draft before
+			// reaching publish. Carry it into the ordinary publication phase.
+			return page.Status == types.WikiPageStatusDraft, affectedType, false, nil
 		}
 		if errors.Is(err, physicalcall.ErrOutcomeUnknown) || errors.Is(err, physicalcall.ErrLedgerUnavailable) {
 			// This also applies during the physical-only rollout stage. The

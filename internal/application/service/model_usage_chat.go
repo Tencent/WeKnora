@@ -40,6 +40,9 @@ func (c *usageRecordingChat) Chat(
 	response, err := c.inner.Chat(ctx, messages, opts)
 	if observation != nil && (err != nil || response == nil) {
 		if unresolved := observation.Err(); unresolved != nil {
+			if errors.Is(unresolved, physicalcall.ErrOutcomeUnknown) {
+				physicalcall.NoteSourceRecoveryUnresolved(ctx)
+			}
 			return nil, errors.Join(err, unresolved)
 		}
 	}

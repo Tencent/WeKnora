@@ -507,7 +507,7 @@ func (s *PersonalServer) call(ctx context.Context, r mcp.CallToolRequest) (*mcp.
 		}
 		kb := r.GetString("knowledge_base_id", "")
 		ids := r.GetStringSlice("knowledge_base_ids", nil)
-		rows, e := s.knowledge.PersonalWiki(
+		rows, e := s.knowledge.PersonalWikiCursor(
 			ctx,
 			r.Params.Name,
 			r.GetString("query", ""),
@@ -515,6 +515,7 @@ func (s *PersonalServer) call(ctx context.Context, r mcp.CallToolRequest) (*mcp.
 			r.GetString("slug", ""),
 			r.GetInt("limit", 50),
 			r.GetInt("offset", 0),
+			r.GetString("cursor", ""),
 			ids...)
 		if e != nil {
 			return personalFailure(ctx, perftrace.FailureWikiRetrieval, e)
@@ -590,6 +591,11 @@ func (s *PersonalServer) readTools() []mcp.Tool {
 				" bounded; truncation and unavailable provenance are explicit."
 		}
 		if strings.HasPrefix(tool.Name, "wiki_") {
+			if tool.Name != "wiki_read_page" {
+				tool.InputSchema.Properties["cursor"] = map[string]any{
+					"type": "string", "description": "Continue next_cursor with the same exact knowledge_base_id (or single knowledge_base_ids entry for wiki_search), query and offset=0. Snapshot changes require restarting without cursor. Each call scans at most 200 candidates; follow all cursors to assess coverage.",
+				}
+			}
 			tool.InputSchema.Properties["offset"] = map[string]any{
 				"type":        "number",
 				"description": "Optional result offset (0..1000); large scopes may be explicitly truncated.",

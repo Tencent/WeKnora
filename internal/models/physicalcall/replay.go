@@ -31,6 +31,8 @@ func (e *ReplayBlockedError) Unwrap() error { return ErrOutcomeUnknown }
 // A real source, prompt, page context or model change gets a different identity.
 func ReplayKey(m Metadata) string {
 	m.TaskID, m.GenerationID, m.GenerationOwner, m.ReplayKey = "", "", "", ""
+	// Operator bookkeeping must never create a different paid-request identity.
+	m.RecoveryPlanID, m.RecoveryKnowledgeID, m.RecoverySourceVersion = "", "", ""
 	// New-page IDs and logical event IDs can change on document re-delivery.
 	// Actual source, page context, slug and prompt still bind the paid request.
 	m.LogicalOperationID, m.WikiPageID = "", ""
@@ -40,12 +42,21 @@ func ReplayKey(m Metadata) string {
 	return hex.EncodeToString(digest[:])
 }
 
+// UncertainReplayKey identifies identical actual model inputs across changes
+// to unrelated admission epochs. It is used only to deny uncertain repeats;
+// it never restores output or replaces a live authority/publication fence.
+func UncertainReplayKey(m Metadata) string {
+	m.SourceRevision, m.SourceSetFingerprint = "", ""
+	return ReplayKey(m)
+}
+
 type observationKey struct{}
 
 // Observation is request-local. It also survives providers that stringify errors.
 type Observation struct {
-	mu      sync.Mutex
-	blocked *ReplayBlockedError
+	mu        sync.Mutex
+	blocked   *ReplayBlockedError
+	admission error
 }
 
 // Observe tracks the safety of one client call independently of error wrapping.
@@ -58,11 +69,22 @@ func Observe(ctx context.Context) (context.Context, *Observation) {
 func (o *Observation) Err() error {
 	o.mu.Lock()
 	defer o.mu.Unlock()
+	if o.admission != nil {
+		return o.admission
+	}
 	if o.blocked == nil {
 		return nil
 	}
 	evidence := *o.blocked
 	return &evidence
+}
+
+func observeAdmission(ctx context.Context, err error) {
+	if o, ok := ctx.Value(observationKey{}).(*Observation); ok {
+		o.mu.Lock()
+		o.admission = err
+		o.mu.Unlock()
+	}
 }
 
 func observe(ctx context.Context, result Finished, safe bool) {
