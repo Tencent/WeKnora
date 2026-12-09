@@ -114,7 +114,8 @@ func preview(tx *gorm.DB, audit *repository.WikiRecoveryAudit, source string, at
 		return nil, errors.New("source processing attempt changed; investigate the original operation before recovery")
 	}
 	rows, err := tx.Raw(`SELECT to_jsonb(p) FROM wiki_pages p WHERE p.tenant_id=? AND p.knowledge_base_id=?
- AND p.deleted_at IS NULL AND EXISTS(SELECT 1 FROM jsonb_array_elements_text(p.source_refs::jsonb) ref
+ AND p.deleted_at IS NULL AND EXISTS(SELECT 1 FROM jsonb_array_elements_text(
+ CASE WHEN jsonb_typeof(p.source_refs::jsonb)='array' THEN p.source_refs::jsonb ELSE '[]'::jsonb END) ref
  WHERE split_part(ref,'|',1)=?) ORDER BY p.id LIMIT 2001`, audit.TenantID, audit.KBID, source).Rows()
 	if err != nil {
 		return nil, err

@@ -108,6 +108,16 @@ func TestWikiSourceRecoveryPostgresPreviewIsScopedAndIdempotent(t *testing.T) {
 	require.Equal(t, op.ID, first.Plan.OperationID)
 	require.NotEmpty(t, first.Pages)
 	require.Len(t, first.Proofs, len(first.Pages))
+	// Legacy empty source refs may be SQL NULL or JSON null. They do not
+	// reference this source and must not make an otherwise read-only preview
+	// fail on jsonb_array_elements_text(null).
+	for _, value := range []string{"null", "[]"} {
+		require.NoError(t, db.Exec("UPDATE wiki_pages SET source_refs=CAST(? AS jsonb) WHERE id='preview-page'", value).Error)
+		empty, readErr := read(0)
+		require.NoError(t, readErr)
+		require.Empty(t, empty.Pages)
+	}
+	require.NoError(t, db.Exec(`UPDATE wiki_pages SET source_refs='["public-two-doc"]'::jsonb WHERE id='preview-page'`).Error)
 	second, err = read(4)
 	require.NoError(t, err)
 	require.Equal(t, first.Plan.PlanID, second.Plan.PlanID, "budget changes cannot create another admission pool")
