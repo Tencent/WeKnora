@@ -197,6 +197,9 @@ func BuildContainer(container *dig.Container) *dig.Container {
 	must(container.Provide(repository.NewCustomAgentRepository))
 	must(container.Provide(repository.NewOrganizationRepository))
 	must(container.Provide(repository.NewKBShareRepository))
+	must(container.Provide(repository.NewKBMemberShareRepository))
+	must(container.Provide(repository.NewDocumentShareLinkRepository))
+	must(container.Provide(repository.NewKBMemberSharePolicyRepository))
 	must(container.Provide(repository.NewAgentShareRepository))
 	must(container.Provide(repository.NewEmbedChannelRepository))
 	must(container.Provide(repository.NewMCPEndpointRepository))
@@ -270,8 +273,10 @@ func BuildContainer(container *dig.Container) *dig.Container {
 	must(container.Provide(service.NewGraphSearchService))
 	must(container.Provide(service.NewOrganizationService))
 	must(
-		container.Provide(service.NewKBShareService),
+		container.Provide(service.NewKBShareServiceWithMembers),
 	) // KBShareService must be registered before KnowledgeService and KnowledgeTagService
+	must(container.Provide(service.NewKBMemberShareService))
+	must(container.Provide(service.NewDocumentShareLinkService))
 	must(container.Provide(service.NewAgentShareService))
 	must(container.Provide(service.NewKnowledgeService))
 	must(container.Provide(service.NewSpanTracker))
@@ -410,6 +415,7 @@ func BuildContainer(container *dig.Container) *dig.Container {
 	// Collaboration workers bind SessionService after the dependency graph is built.
 	must(container.Provide(service.NewAgentCollaboration))
 	must(container.Provide(service.NewNotificationService))
+	must(container.Provide(service.NewWechatNoticeDelivery))
 	must(container.Provide(service.NewAutomationService))
 	must(container.Provide(service.NewAgentService))
 
@@ -542,10 +548,8 @@ func BuildContainer(container *dig.Container) *dig.Container {
 		syncExec := router.NewSyncTaskExecutor()
 		must(container.Provide(func() interfaces.TaskEnqueuer { return syncExec }))
 		must(container.Provide(func() *router.SyncTaskExecutor { return syncExec }))
-		// Lite mode: no Redis means no asynq inspector. SyncTaskExecutor
-		// dispatches inline goroutines that the checkpoint-based abort
-		// already handles.
-		must(container.Provide(router.NewNoopTaskInspector))
+		// Lite mode cancels its in-process knowledge workers directly.
+		must(container.Provide(func() interfaces.TaskInspector { return syncExec }))
 		// Even without Redis, background ingestion/enrichment can burst the
 		// worker pool against one provider, so install an in-process governor.
 		must(container.Invoke(registerLiteModelConcurrencyLimiter))
@@ -562,6 +566,22 @@ func BuildContainer(container *dig.Container) *dig.Container {
 	must(container.Provide(datasource.NewScheduler))
 	must(container.Provide(service.NewDataSourceService))
 	must(container.Invoke(startDataSourceScheduler))
+	must(container.Invoke(func(notices *service.WechatNoticeDelivery, cleaner interfaces.ResourceCleaner) {
+		if !notices.Enabled() {
+			return
+		}
+		ctx, cancel := context.WithCancel(context.Background())
+		done := make(chan struct{})
+		go func() { defer close(done); notices.Run(ctx) }()
+		cleaner.RegisterWithName("WechatNoticeDelivery", func() error {
+			cancel()
+			select {
+			case <-done:
+			case <-time.After(cleanupStepTimeout):
+			}
+			return nil
+		})
+	}))
 	logger.Debugf(ctx, "[Container] Data source sync framework registered")
 	must(container.Invoke(startAuditLogRetention))
 	logger.Debugf(ctx, "[Container] Audit log retention runner registered")
@@ -710,7 +730,16 @@ func BuildContainer(container *dig.Container) *dig.Container {
 	must(container.Provide(handler.NewMeEnvVarHandler))
 	must(container.Provide(handler.NewEvaluationHandler))
 	must(container.Provide(handler.NewInitializationHandler))
-	must(container.Provide(handler.NewAuthHandler))
+	must(container.Provide(func(
+		cfg *config.Config, users interfaces.UserService, tenants interfaces.TenantService,
+		settings interfaces.SystemSettingService, invitations interfaces.TenantInvitationService, db *gorm.DB,
+		notices *service.WechatNoticeDelivery,
+	) *handler.AuthHandler {
+		h := handler.NewAuthHandler(cfg, users, tenants, settings, invitations)
+		h.ConfigureWechatMini(db)
+		h.ConfigureWechatNotices(notices)
+		return h
+	}))
 	must(container.Provide(service.NewDocumentProgressService))
 	must(container.Provide(handler.NewSystemHandler))
 	// Dig resolves exact types; adapt the registered service to the handler's
@@ -794,6 +823,8 @@ func BuildContainer(container *dig.Container) *dig.Container {
 		return handler.NewSkillHandler(s, s, agents)
 	}))
 	must(container.Provide(handler.NewOrganizationHandler))
+	must(container.Provide(handler.NewKBMemberShareHandler))
+	must(container.Provide(handler.NewDocumentShareLinkHandler))
 	must(container.Provide(handler.NewMemoryHandler))
 	must(container.Provide(handler.NewAutomationHandler))
 

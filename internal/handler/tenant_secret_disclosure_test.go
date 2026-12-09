@@ -10,12 +10,15 @@ import (
 
 	"github.com/Tencent/WeKnora/internal/middleware"
 	"github.com/Tencent/WeKnora/internal/types"
+	"github.com/Tencent/WeKnora/internal/types/interfaces"
+	secutils "github.com/Tencent/WeKnora/internal/utils"
 	"github.com/gin-gonic/gin"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
 
 type stubTenantService struct {
+	interfaces.TenantService
 	tenant *types.Tenant
 }
 
@@ -176,7 +179,13 @@ func TestPutTenantParserConfigAdminPreservesRedactedSecrets(t *testing.T) {
 	tenant := secretTenantFixture()
 	engine := newTenantHandlerTestEngine(t, types.TenantRoleAdmin, tenant)
 
-	body := `{"mineru_api_key":"***","mineru_endpoint":"https://example.com/mineru"}`
+	// This test checks secret preservation. Use a test-only URL that doesn't
+	// depend on local DNS or a proxy's address mapping.
+	t.Setenv("SSRF_WHITELIST", "mineru.test")
+	secutils.ResetSSRFWhitelistForTest()
+	t.Cleanup(secutils.ResetSSRFWhitelistForTest)
+	const endpoint = "https://mineru.test/mineru"
+	body := `{"mineru_api_key":"***","mineru_endpoint":"` + endpoint + `"}`
 	rec := httptest.NewRecorder()
 	req := httptest.NewRequest(http.MethodPut, "/tenants/kv/parser-engine-config", strings.NewReader(body))
 	req.Header.Set("Content-Type", "application/json")
@@ -184,7 +193,7 @@ func TestPutTenantParserConfigAdminPreservesRedactedSecrets(t *testing.T) {
 	require.Equal(t, http.StatusOK, rec.Code)
 	require.NotNil(t, tenant.ParserEngineConfig)
 	assert.Equal(t, "parser-secret-123", tenant.ParserEngineConfig.MinerUAPIKey)
-	assert.Equal(t, "https://example.com/mineru", tenant.ParserEngineConfig.MinerUEndpoint)
+	assert.Equal(t, endpoint, tenant.ParserEngineConfig.MinerUEndpoint)
 }
 
 func (s *stubTenantService) UpdateTenantProfile(context.Context, uint64, *string, *string) (*types.Tenant, error) {

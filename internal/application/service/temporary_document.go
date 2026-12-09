@@ -11,6 +11,7 @@ import (
 	"strings"
 	"time"
 
+	apperrors "github.com/Tencent/WeKnora/internal/errors"
 	"github.com/Tencent/WeKnora/internal/infrastructure/docparser"
 	"github.com/Tencent/WeKnora/internal/logger"
 	"github.com/Tencent/WeKnora/internal/types"
@@ -153,18 +154,25 @@ func (s *temporaryDocumentService) Create(
 			return nil, fmt.Errorf("bind attachment resource: %w", err)
 		}
 	}
-	payload, _ := json.Marshal(types.TemporaryDocumentTaskPayload{TenantID: tenantID, DocumentID: document.ID})
-	queue, _ := types.QueueForTaskType(types.TypeTemporaryDocumentProcess)
-	if _, err := s.taskEnqueuer.Enqueue(
-		asynq.NewTask(types.TypeTemporaryDocumentProcess, payload),
-		asynq.Queue(queue), asynq.MaxRetry(2), asynq.Timeout(10*time.Minute),
-	); err != nil {
+	if err := s.enqueueParse(document); err != nil {
 		_ = s.repo.MarkFailed(ctx, tenantID, document.ID, "failed to schedule document parsing")
 		document.Status = types.TemporaryDocumentStatusFailed
 		document.ErrorMessage = "failed to schedule document parsing"
 		return document, fmt.Errorf("schedule attachment parsing: %w", err)
 	}
 	return document, nil
+}
+
+func (s *temporaryDocumentService) enqueueParse(document *types.TemporaryDocument) error {
+	payload, _ := json.Marshal(types.TemporaryDocumentTaskPayload{
+		TenantID: document.TenantID, DocumentID: document.ID,
+	})
+	queue, _ := types.QueueForTaskType(types.TypeTemporaryDocumentProcess)
+	_, err := s.taskEnqueuer.Enqueue(
+		asynq.NewTask(types.TypeTemporaryDocumentProcess, payload),
+		asynq.Queue(queue), asynq.MaxRetry(2), asynq.Timeout(10*time.Minute),
+	)
+	return err
 }
 
 func (s *temporaryDocumentService) supportsExtension(ctx context.Context, tenantID uint64, ext string) bool {
@@ -266,6 +274,73 @@ func (s *temporaryDocumentService) sessionReferencesAttachment(
 
 func (s *temporaryDocumentService) List(ctx context.Context, tenantID uint64, sessionID string) ([]*types.TemporaryDocument, error) {
 	return s.repo.ListScoped(ctx, tenantID, sessionID)
+}
+
+// ListDrafts returns unexpired uploads that have not been attached to a message.
+func (s *temporaryDocumentService) ListDrafts(ctx context.Context, tenantID uint64, sessionID string) ([]*types.TemporaryDocument, error) {
+	documents, err := s.List(ctx, tenantID, sessionID)
+	if err != nil || len(documents) == 0 {
+		return documents, err
+	}
+	sent, err := s.sessionAttachments.GetSessionAttachments(ctx, sessionID)
+	if err != nil {
+		return nil, fmt.Errorf("load sent attachments: %w", err)
+	}
+	referenced := make(map[string]struct{}, len(sent))
+	for _, attachment := range sent {
+		referenced[attachment.ID] = struct{}{}
+	}
+	now := time.Now()
+	drafts := make([]*types.TemporaryDocument, 0, len(documents))
+	for _, document := range documents {
+		if _, used := referenced[document.ID]; !used && document.ExpiresAt.After(now) {
+			drafts = append(drafts, document)
+		}
+	}
+	return drafts, nil
+}
+
+func (s *temporaryDocumentService) RetryDraft(ctx context.Context, tenantID uint64, sessionID, documentID string) (*types.TemporaryDocument, error) {
+	document, err := s.repo.GetScoped(ctx, tenantID, sessionID, documentID)
+	if err != nil {
+		return nil, err
+	}
+	if document == nil || !document.ExpiresAt.After(time.Now()) {
+		return nil, apperrors.NewNotFoundError("附件已失效，请重新添加。")
+	}
+	referenced, err := s.sessionReferencesAttachment(ctx, sessionID, documentID)
+	if err != nil {
+		return nil, err
+	}
+	if referenced {
+		return nil, apperrors.NewConflictError("此附件已用于对话。")
+	}
+	if document.Status != types.TemporaryDocumentStatusFailed {
+		return document, nil
+	}
+	queuedAt := time.Now().UTC().Truncate(time.Microsecond)
+	queued, err := s.repo.QueueRetry(ctx, document, queuedAt)
+	if err != nil {
+		return nil, err
+	}
+	if !queued {
+		current, err := s.repo.GetScoped(ctx, tenantID, sessionID, documentID)
+		if err == nil && (current == nil || !current.ExpiresAt.After(time.Now())) {
+			return nil, apperrors.NewNotFoundError("附件已失效，请重新添加。")
+		}
+		return current, err
+	}
+	if err := s.enqueueParse(document); err != nil {
+		if resetErr := s.repo.FailRetryQueue(context.WithoutCancel(ctx), document, queuedAt, "failed to schedule document parsing"); resetErr != nil {
+			logger.Warnf(ctx, "failed to restore attachment %s after enqueue failure: %v", documentID, resetErr)
+		}
+		return nil, fmt.Errorf("schedule attachment retry: %w", err)
+	}
+	document.Status = types.TemporaryDocumentStatusUploaded
+	document.StartedAt, document.ReadyAt = nil, nil
+	document.ErrorMessage = ""
+	document.UpdatedAt = queuedAt
+	return document, nil
 }
 
 func (s *temporaryDocumentService) Delete(ctx context.Context, tenantID uint64, sessionID, documentID string) error {

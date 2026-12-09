@@ -153,6 +153,9 @@ func (h *Handler) TranscribeVoiceInput(c *gin.Context) {
 // client's to correct, so neither is an outage. Everything else is the
 // recognition service failing or misconfigured, which the client cannot fix.
 func voiceTranscriptionError(err error) *apperrors.AppError {
+	if errors.Is(err, asr.ErrAudioPreparation) {
+		return apperrors.NewBadRequestError(strings.TrimPrefix(err.Error(), asr.ErrAudioPreparation.Error()+": "))
+	}
 	var rejected *api.RejectedError
 	if errors.As(err, &rejected) {
 		return apperrors.NewBadRequestError(rejected.Reason)

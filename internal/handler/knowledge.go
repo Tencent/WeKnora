@@ -179,10 +179,27 @@ func (h *KnowledgeHandler) validateKnowledgeBaseWriteAccessWithKBID(
 	if err != nil {
 		return nil, kbID, 0, "", err
 	}
+	if grant.MemberScoped && grant.Permission != types.OrgRoleAdmin {
+		return nil, kbID, 0, "", errors.NewForbiddenError("Member shares do not permit this operation")
+	}
 	if err := access.RequireKBWrite(grant.Context(c.Request.Context()), grant.KnowledgeBase); err != nil {
 		return nil, kbID, 0, "", kbAccessHTTPError(err)
 	}
 	return grant.KnowledgeBase, kbID, grant.EffectiveTenantID, grant.Permission, nil
+}
+
+func (h *KnowledgeHandler) admitKnowledgeCreation(c *gin.Context) (context.Context, string, error) {
+	ctx := c.Request.Context()
+	kbID := secutils.SanitizeForLog(c.Param("id"))
+	grant, err := resolveHandlerKBAccessFor(c, kbID, h.kbService, h.kbShareService, h.agentShareService, types.OrgRoleEditor)
+	if err != nil {
+		return ctx, kbID, err
+	}
+	ctx = grant.Context(ctx)
+	if err := access.RequireKBWrite(ctx, grant.KnowledgeBase); err != nil {
+		return ctx, kbID, kbAccessHTTPError(err)
+	}
+	return ctx, kbID, nil
 }
 
 // resolveKnowledgeAndValidateKBAccess resolves a document and checks its parent
@@ -192,6 +209,40 @@ func (h *KnowledgeHandler) resolveKnowledgeAndValidateKBAccess(
 	c *gin.Context,
 	knowledgeID string,
 	requiredPermission types.OrgMemberRole,
+) (*types.Knowledge, context.Context, error) {
+	return h.resolveKnowledgeOperation(c, knowledgeID, requiredPermission, false)
+}
+
+func (h *KnowledgeHandler) resolveKnowledgeForDocumentWrite(c *gin.Context, knowledgeID string) (context.Context, error) {
+	_, ctx, err := h.resolveDocumentWriteOperation(c, knowledgeID)
+	return ctx, err
+}
+
+func (h *KnowledgeHandler) resolveDocumentWriteOperation(c *gin.Context, knowledgeID string) (*types.Knowledge, context.Context, error) {
+	document, ctx, err := h.resolveKnowledgeOperation(c, knowledgeID, types.OrgRoleEditor, true)
+	if err != nil {
+		return nil, ctx, err
+	}
+	if tenant, ok := types.TenantInfoFromContext(ctx); ok && tenant != nil && tenant.ID == document.TenantID {
+		return document, ctx, nil
+	}
+	scoper, ok := h.kgService.(interface {
+		WithDocumentWriteTenantInfo(context.Context, *types.KnowledgeBase) (context.Context, error)
+	})
+	if !ok {
+		return nil, ctx, errors.NewServiceUnavailableError("Cannot load the knowledge base workspace")
+	}
+	ctx, err = scoper.WithDocumentWriteTenantInfo(ctx, &types.KnowledgeBase{
+		ID: document.KnowledgeBaseID, TenantID: document.TenantID,
+	})
+	return document, ctx, err
+}
+
+func (h *KnowledgeHandler) resolveKnowledgeOperation(
+	c *gin.Context,
+	knowledgeID string,
+	requiredPermission types.OrgMemberRole,
+	allowMemberDocumentWrite bool,
 ) (*types.Knowledge, context.Context, error) {
 	ctx := c.Request.Context()
 	request := middleware.KBAccessRequest(c)
@@ -205,19 +256,21 @@ func (h *KnowledgeHandler) resolveKnowledgeAndValidateKBAccess(
 	if err := requireTenantAPIKeyKnowledgeBase(ctx, knowledge.KnowledgeBaseID); err != nil {
 		return nil, ctx, err
 	}
-	if grant, ok := resolvedKBAccess(c, knowledge.KnowledgeBaseID, requiredPermission); ok {
-		if grant.EffectiveTenantID != knowledge.TenantID {
+	grant, found := resolvedKBAccess(c, knowledge.KnowledgeBaseID, requiredPermission)
+	if !found {
+		kb := &types.KnowledgeBase{ID: knowledge.KnowledgeBaseID, TenantID: knowledge.TenantID}
+		grant, err = access.ResolveKB(ctx, request, kb, requiredPermission, h.kbShareService, h.agentShareService)
+		if goerrors.Is(err, access.ErrForbidden) {
 			return nil, ctx, errors.NewForbiddenError("Permission denied to access this knowledge")
 		}
-		return knowledge, grant.Context(ctx), nil
+		if err != nil {
+			return nil, ctx, kbAccessHTTPError(err)
+		}
 	}
-	kb := &types.KnowledgeBase{ID: knowledge.KnowledgeBaseID, TenantID: knowledge.TenantID}
-	grant, err := access.ResolveKB(ctx, request, kb, requiredPermission, h.kbShareService, h.agentShareService)
-	if goerrors.Is(err, access.ErrForbidden) {
+	if grant.EffectiveTenantID != knowledge.TenantID ||
+		(grant.MemberScoped && grant.Permission != types.OrgRoleAdmin &&
+			requiredPermission != types.OrgRoleViewer && !allowMemberDocumentWrite) {
 		return nil, ctx, errors.NewForbiddenError("Permission denied to access this knowledge")
-	}
-	if err != nil {
-		return nil, ctx, kbAccessHTTPError(err)
 	}
 	return knowledge, grant.Context(ctx), nil
 }
@@ -359,17 +412,9 @@ func (h *KnowledgeHandler) CreateKnowledgeFromFile(c *gin.Context) {
 	ctx := c.Request.Context()
 	logger.Info(ctx, "Start creating knowledge from file")
 
-	// Validate access to the knowledge base (only owner or admin/editor can create)
-	_, kbID, effectiveTenantID, permission, err := h.validateKnowledgeBaseAccess(c)
+	ctx, kbID, err := h.admitKnowledgeCreation(c)
 	if err != nil {
 		c.Error(err)
-		return
-	}
-	ctx = types.WithExecutionTenant(c.Request.Context(), effectiveTenantID)
-
-	// Check write permission
-	if permission != types.OrgRoleAdmin && permission != types.OrgRoleEditor {
-		c.Error(errors.NewForbiddenError("No permission to create knowledge"))
 		return
 	}
 
@@ -395,6 +440,10 @@ func (h *KnowledgeHandler) CreateKnowledgeFromFile(c *gin.Context) {
 		}
 		logger.Error(ctx, "File upload failed", err)
 		c.Error(errors.NewBadRequestError("File upload failed").WithDetails(err.Error()))
+		return
+	}
+	if file.Size == 0 {
+		c.Error(errors.NewBadRequestError("文件为空，请选择包含内容的文件"))
 		return
 	}
 	if file.Size > maxSize {
@@ -487,6 +536,14 @@ func (h *KnowledgeHandler) CreateKnowledgeFromFile(c *gin.Context) {
 		if h.handleDuplicateKnowledgeError(c, err, knowledge, "file") {
 			return
 		}
+		if goerrors.Is(err, types.ErrCaptureUploadIDConflict) {
+			c.Error(errors.NewConflictError(err.Error()))
+			return
+		}
+		if goerrors.Is(err, service.ErrInvalidFileType) {
+			c.Error(errors.NewBadRequestError(err.Error()))
+			return
+		}
 		if appErr, ok := errors.IsAppError(err); ok {
 			c.Error(appErr)
 			return
@@ -516,10 +573,11 @@ type CreateKnowledgeFromURLRequest struct {
 	FileType         string `json:"file_type"`
 	EnableMultimodel *bool  `json:"enable_multimodel"`
 	// Title of the document; defaults to the fetched one.
-	Title         string                           `json:"title" extensions:"x-agent"`
-	TagIDs        []string                         `json:"tag_ids"`
-	Channel       string                           `json:"channel"`
-	ProcessConfig *types.KnowledgeProcessOverrides `json:"process_config"`
+	Title           string                           `json:"title" extensions:"x-agent"`
+	TagIDs          []string                         `json:"tag_ids"`
+	Channel         string                           `json:"channel"`
+	ProcessConfig   *types.KnowledgeProcessOverrides `json:"process_config"`
+	CaptureUploadID string                           `json:"capture_upload_id,omitempty"`
 }
 
 // CreateKnowledgeFromURL godoc
@@ -542,17 +600,9 @@ func (h *KnowledgeHandler) CreateKnowledgeFromURL(c *gin.Context) {
 	ctx := c.Request.Context()
 	logger.Info(ctx, "Start creating knowledge from URL")
 
-	// Validate access to the knowledge base (only owner or admin/editor can create)
-	_, kbID, effectiveTenantID, permission, err := h.validateKnowledgeBaseAccess(c)
+	ctx, kbID, err := h.admitKnowledgeCreation(c)
 	if err != nil {
 		c.Error(err)
-		return
-	}
-	ctx = types.WithExecutionTenant(c.Request.Context(), effectiveTenantID)
-
-	// Check write permission
-	if permission != types.OrgRoleAdmin && permission != types.OrgRoleEditor {
-		c.Error(errors.NewForbiddenError("No permission to create knowledge"))
 		return
 	}
 
@@ -562,6 +612,17 @@ func (h *KnowledgeHandler) CreateKnowledgeFromURL(c *gin.Context) {
 		logger.Error(ctx, "Failed to parse URL request", err)
 		c.Error(errors.NewBadRequestError(err.Error()))
 		return
+	}
+	if req.CaptureUploadID != "" {
+		if !types.ValidCaptureUploadID(req.CaptureUploadID) {
+			_ = c.Error(errors.NewBadRequestError("invalid capture_upload_id"))
+			return
+		}
+		if types.CaptureUploadUserID(ctx) == "" {
+			_ = c.Error(errors.NewForbiddenError("请使用登录账户保存资料回执"))
+			return
+		}
+		ctx = types.WithCaptureUploadID(ctx, req.CaptureUploadID)
 	}
 
 	logger.Infof(ctx, "Received URL request: %s, file_name: %s, file_type: %s",
@@ -590,6 +651,10 @@ func (h *KnowledgeHandler) CreateKnowledgeFromURL(c *gin.Context) {
 	// Check for duplicate knowledge error
 	if err != nil {
 		if h.handleDuplicateKnowledgeError(c, err, knowledge, "url") {
+			return
+		}
+		if goerrors.Is(err, types.ErrCaptureUploadIDConflict) {
+			_ = c.Error(errors.NewConflictError(err.Error()))
 			return
 		}
 		if appErr, ok := errors.IsAppError(err); ok {
@@ -623,6 +688,7 @@ func (h *KnowledgeHandler) CreateKnowledgeFromURL(c *gin.Context) {
 // @Param        request  body      types.ManualKnowledgePayload true  "手工知识内容"
 // @Success      200      {object}  handler.DataResponse{data=types.Knowledge}       "创建的知识"
 // @Failure      400      {object}  errors.AppError              "请求参数错误"
+// @Failure      409      {object}  errors.AppError              "这次保存已有入库回执"
 // @Security     Bearer
 // @Security     ApiKeyAuth
 // @x-agent      {"id":"knowledge.create_manual","risk":"write","target":"knowledge_base.get","label":"name"}
@@ -632,17 +698,9 @@ func (h *KnowledgeHandler) CreateManualKnowledge(c *gin.Context) {
 	ctx := c.Request.Context()
 	logger.Info(ctx, "Start creating manual knowledge")
 
-	// Validate access to the knowledge base (only owner or admin/editor can create)
-	_, kbID, effectiveTenantID, permission, err := h.validateKnowledgeBaseAccess(c)
+	ctx, kbID, err := h.admitKnowledgeCreation(c)
 	if err != nil {
 		c.Error(err)
-		return
-	}
-	ctx = types.WithExecutionTenant(c.Request.Context(), effectiveTenantID)
-
-	// Check write permission
-	if permission != types.OrgRoleAdmin && permission != types.OrgRoleEditor {
-		c.Error(errors.NewForbiddenError("No permission to create knowledge"))
 		return
 	}
 
@@ -1107,14 +1165,20 @@ func buildSpanTree(knowledgeID string, attempt int, rows []types.KnowledgeProces
 // @Param        tag_ids       query     string  false  "标签ID筛选，逗号分隔（OR语义）"  extensions(x-agent)
 // @Param        keyword       query     string  false  "关键词搜索"  extensions(x-agent)
 // @Param        file_type     query     string  false  "文件类型筛选"  extensions(x-agent)
+// @Param        file_types    query     string  false  "逗号分隔的文件扩展名，匹配任意一项"  extensions(x-agent)
 // @Param parse_status query string false "状态" Enums(pending,processing,finalizing,completed,failed,cancelled,deleting)  extensions(x-agent)
 // @Param        source        query     string  false  "来源/渠道筛选 (web/api/feishu/notion/yuque/wechat/...，或 manual/url 按 type 过滤)"
 // @Param        start_time    query     string  false  "更新时间起点，RFC3339 格式"
 // @Param        end_time      query     string  false  "更新时间终点，RFC3339 格式"
+// @Param        created_from   query   string  false  "添加时间起点，包含该时刻，RFC3339 格式"
+// @Param        created_before query   string  false  "添加时间终点，不包含该时刻，RFC3339 格式"
 // @Param        folder_path      query     string  false  "文件夹路径筛选，空字符串表示知识库根目录；不传该参数则不按文件夹过滤"  extensions(x-agent)
 // @Param        folder_recursive query     bool    false  "为 true 时同时返回子文件夹内的文档"  extensions(x-agent)
-// @Param        sort_by      query     string  false  "排序字段" Enums(created_at,updated_at,file_name) default(created_at)  extensions(x-agent)
+// @Param        sort_by      query     string  false  "排序字段" Enums(created_at,updated_at,file_name,title) default(created_at)  extensions(x-agent)
 // @Param        sort_order   query     string  false  "排序方向"  Enums(asc, desc)  default(desc)  extensions(x-agent)
+// @Param        keyword_in_description query bool false "同时匹配资料摘要"
+// @Param        capture_upload_id query string false "仅查找当前账户在此知识库中的指定上传回执"
+// @Param        follow_capture_move query bool false "通过原库上传回执查找资料，资料已移库时检查当前所在库的权限"
 // @Success      200        {object}  handler.PageResponse{data=[]types.Knowledge}  "知识列表"
 // @Failure      400        {object}  errors.AppError                               "请求参数错误"
 // @Failure      403        {object}  errors.AppError                               "无权访问知识库"
@@ -1138,6 +1202,22 @@ func (h *KnowledgeHandler) ListKnowledge(c *gin.Context) {
 	// Update context with effective tenant ID for shared KB access
 	ctx = types.WithExecutionTenant(c.Request.Context(), effectiveTenantID)
 
+	uploadID, lookupReceipt := c.GetQuery(types.CaptureUploadIDKey)
+	if lookupReceipt {
+		if !types.ValidCaptureUploadID(uploadID) {
+			c.Error(errors.NewBadRequestError("invalid capture_upload_id"))
+			return
+		}
+		if types.CaptureUploadUserID(ctx) == "" {
+			c.Error(errors.NewForbiddenError("Upload receipt lookup requires a user account"))
+			return
+		}
+		if c.Query("follow_capture_move") == "true" {
+			h.readCaptureUpload(c, ctx, kbID, uploadID)
+			return
+		}
+	}
+
 	// Parse pagination parameters from query string
 	var pagination types.Pagination
 	if err := c.ShouldBindQuery(&pagination); err != nil {
@@ -1146,12 +1226,15 @@ func (h *KnowledgeHandler) ListKnowledge(c *gin.Context) {
 		return
 	}
 
+	keywordInDescription, _ := strconv.ParseBool(c.Query("keyword_in_description"))
 	filter := types.KnowledgeListFilter{
-		TagIDs:      parseCommaSeparatedTagIDs(c.Query("tag_ids")),
-		Keyword:     c.Query("keyword"),
-		FileType:    c.Query("file_type"),
-		ParseStatus: c.Query("parse_status"),
-		Source:      c.Query("source"),
+		CaptureUploadID:      uploadID,
+		TagIDs:               parseCommaSeparatedTagIDs(c.Query("tag_ids")),
+		Keyword:              c.Query("keyword"),
+		KeywordInDescription: keywordInDescription,
+		FileType:             c.Query("file_type"),
+		ParseStatus:          c.Query("parse_status"),
+		Source:               c.Query("source"),
 		SortBy: types.KnowledgeListSortField(
 			c.DefaultQuery("sort_by", string(types.KnowledgeListSortByCreatedAt)),
 		),
@@ -1160,7 +1243,7 @@ func (h *KnowledgeHandler) ListKnowledge(c *gin.Context) {
 		),
 	}
 	if !filter.SortBy.Valid() {
-		_ = c.Error(errors.NewBadRequestError("invalid sort_by: must be updated_at, created_at, or file_name"))
+		_ = c.Error(errors.NewBadRequestError("invalid sort_by: must be updated_at, created_at, file_name, or title"))
 		return
 	}
 	if !filter.SortOrder.Valid() {
@@ -1182,6 +1265,35 @@ func (h *KnowledgeHandler) ListKnowledge(c *gin.Context) {
 			return
 		}
 		filter.UpdatedTo = t
+	}
+	if raw := c.Query("file_types"); raw != "" {
+		for _, entry := range strings.Split(raw, ",") {
+			ext := strings.TrimPrefix(strings.ToLower(strings.TrimSpace(entry)), ".")
+			if ext == "" || len(ext) > 16 || strings.ContainsFunc(ext, func(r rune) bool {
+				return !(r >= 'a' && r <= 'z') && !(r >= '0' && r <= '9')
+			}) || len(filter.FileTypes) >= 16 {
+				c.Error(errors.NewBadRequestError("invalid file_types: expected up to 16 file extensions"))
+				return
+			}
+			filter.FileTypes = append(filter.FileTypes, ext)
+		}
+	}
+	for _, bound := range []struct {
+		param string
+		time  *time.Time
+	}{{"created_from", &filter.CreatedFrom}, {"created_before", &filter.CreatedBefore}} {
+		if raw := c.Query(bound.param); raw != "" {
+			parsed, err := time.Parse(time.RFC3339, raw)
+			if err != nil {
+				c.Error(errors.NewBadRequestError("invalid " + bound.param + ": expected RFC3339"))
+				return
+			}
+			*bound.time = parsed
+		}
+	}
+	if !filter.CreatedFrom.IsZero() && !filter.CreatedBefore.IsZero() && !filter.CreatedFrom.Before(filter.CreatedBefore) {
+		c.Error(errors.NewBadRequestError("created_from must be before created_before"))
+		return
 	}
 	// The folder dimension is opt-in by parameter *presence*: an empty
 	// folder_path is meaningful (the knowledge base root), so it cannot be
@@ -1230,12 +1342,58 @@ func (h *KnowledgeHandler) ListKnowledge(c *gin.Context) {
 		secutils.SanitizeForLog(kbID),
 		result.Total,
 	)
-	c.JSON(http.StatusOK, gin.H{
+	response := gin.H{
 		"success":   true,
 		"data":      result.Data,
 		"total":     result.Total,
 		"page":      result.Page,
 		"page_size": result.PageSize,
+	}
+	if lookupReceipt {
+		response[types.CaptureUploadIDKey] = uploadID
+	}
+	c.JSON(http.StatusOK, response)
+}
+
+// GetCaptureUploadReceipt retrieves an account's receipt using the original KB
+// as its lookup key. Only the current document and its current KB grant decide
+// whether to release the result.
+func (h *KnowledgeHandler) GetCaptureUploadReceipt(c *gin.Context) {
+	ctx := c.Request.Context()
+	kbID, uploadID := c.Param("id"), c.Param("upload_id")
+	if !types.ValidCaptureUploadID(kbID) || !types.ValidCaptureUploadID(uploadID) {
+		_ = c.Error(errors.NewBadRequestError("Invalid capture receipt"))
+		return
+	}
+	if types.CaptureUploadUserID(ctx) == "" {
+		_ = c.Error(errors.NewForbiddenError("Upload receipt lookup requires a user account"))
+		return
+	}
+	h.readCaptureUpload(c, ctx, kbID, uploadID)
+}
+
+func (h *KnowledgeHandler) readCaptureUpload(c *gin.Context, ctx context.Context, kbID, uploadID string) {
+	id, err := h.kgService.CaptureUploadKnowledgeID(ctx, kbID, uploadID)
+	if err != nil {
+		logger.ErrorWithFields(ctx, err, nil)
+		c.Error(errors.NewInternalServerError("Could not check upload receipt"))
+		return
+	}
+	entries := []*types.Knowledge{}
+	if id != "" {
+		knowledge, _, err := h.resolveKnowledgeAndValidateKBAccess(c, id, types.OrgRoleViewer)
+		if err != nil {
+			if appErr, ok := errors.IsAppError(err); !ok || appErr.HTTPCode != http.StatusNotFound {
+				c.Error(err)
+				return
+			}
+		} else if knowledge.ParseStatus != types.ParseStatusDeleting {
+			entries = append(entries, knowledge)
+		}
+	}
+	c.JSON(http.StatusOK, gin.H{
+		"success": true, "data": entries, "total": len(entries), "page": 1, "page_size": 1,
+		types.CaptureUploadIDKey: uploadID,
 	})
 }
 
@@ -2178,6 +2336,31 @@ func (h *KnowledgeHandler) PreviewKnowledgeFile(c *gin.Context) {
 	}
 }
 
+// PreviewKnowledgeWebpage returns the article captured by the URL reader before chunking.
+func (h *KnowledgeHandler) PreviewKnowledgeWebpage(c *gin.Context) {
+	knowledge, ctx, err := h.resolveKnowledgeAndValidateKBAccess(c, c.Param("id"), types.OrgRoleViewer)
+	if err != nil {
+		c.Error(err)
+		return
+	}
+	if knowledge.Type != "url" {
+		c.Error(errors.NewNotFoundError("Webpage snapshot not found"))
+		return
+	}
+	snapshot, err := h.kgService.GetKnowledgeWebpageSnapshot(ctx, knowledge)
+	if err != nil {
+		logger.ErrorWithFields(ctx, err, nil)
+		c.Error(errors.NewInternalServerError("Could not read webpage snapshot"))
+		return
+	}
+	if snapshot == nil {
+		c.Error(errors.NewNotFoundError("Webpage snapshot not found"))
+		return
+	}
+	c.Header("Cache-Control", "private, no-store")
+	c.JSON(http.StatusOK, gin.H{"success": true, "data": snapshot})
+}
+
 // GetKnowledgeBatchRequest defines parameters for batch knowledge retrieval
 type GetKnowledgeBatchRequest struct {
 	IDs                 []string `form:"ids" binding:"required"` // List of knowledge IDs
@@ -2418,6 +2601,7 @@ type UpdateKnowledgeRequest struct {
 // @Param        request  body      UpdateKnowledgeRequest   true  "更新字段（均可选）"
 // @Success      200      {object}  handler.UpdateKnowledgeResponse  "更新成功"
 // @Failure      400      {object}  errors.AppError         "请求参数错误"
+// @Failure      409      {object}  errors.AppError         "资料已移动、删除或正在更新"
 // @Security     Bearer
 // @Security     ApiKeyAuth
 // @x-agent      {"id":"knowledge.update","risk":"write","target":"knowledge.get","label":"title"}
@@ -2433,7 +2617,7 @@ func (h *KnowledgeHandler) UpdateKnowledge(c *gin.Context) {
 		return
 	}
 
-	_, effCtx, err := h.resolveKnowledgeAndValidateKBAccess(c, id, types.OrgRoleEditor)
+	effCtx, err := h.resolveKnowledgeForDocumentWrite(c, id)
 	if err != nil {
 		c.Error(err)
 		return
@@ -2467,6 +2651,9 @@ func (h *KnowledgeHandler) UpdateKnowledge(c *gin.Context) {
 	updated, getErr := h.kgService.GetKnowledgeByID(effCtx, id)
 	if getErr != nil {
 		logger.Warnf(ctx, "Knowledge updated but failed to reload status for %s: %v", id, getErr)
+	}
+	if updated != nil && !access.HasKBGrant(effCtx, updated.KnowledgeBaseID, updated.TenantID, types.OrgRoleViewer) {
+		updated = nil
 	}
 
 	logger.Infof(ctx, "Knowledge updated successfully, knowledge ID: %s", id)
@@ -2548,7 +2735,7 @@ func (h *KnowledgeHandler) UpdateManualKnowledge(c *gin.Context) {
 		return
 	}
 
-	_, effCtx, err := h.resolveKnowledgeAndValidateKBAccess(c, id, types.OrgRoleEditor)
+	effCtx, err := h.resolveKnowledgeForDocumentWrite(c, id)
 	if err != nil {
 		c.Error(err)
 		return
@@ -2619,7 +2806,7 @@ func (h *KnowledgeHandler) ReparseKnowledge(c *gin.Context) {
 	}
 
 	// Validate KB access with editor permission (reparse requires write access)
-	knowledge, effCtx, err := h.resolveKnowledgeAndValidateKBAccess(c, id, types.OrgRoleEditor)
+	knowledge, effCtx, err := h.resolveDocumentWriteOperation(c, id)
 	if err != nil {
 		c.Error(err)
 		return
@@ -3089,7 +3276,9 @@ type MoveKnowledgeRequest struct {
 	// Knowledge base to move them to.
 	TargetKBID string `json:"target_kb_id"  binding:"required" extensions:"x-agent=knowledge_base_id"`
 	// reuse_vectors keeps the embeddings; reparse processes the documents again.
-	Mode string `json:"mode"          binding:"required,oneof=reuse_vectors reparse" enums:"reuse_vectors,reparse" extensions:"x-agent"`
+	Mode          string    `json:"mode"          binding:"required,oneof=reuse_vectors reparse" enums:"reuse_vectors,reparse" extensions:"x-agent"`
+	RequestID     string    `json:"request_id,omitempty"`
+	SourceVersion time.Time `json:"source_version,omitempty"`
 }
 
 // MoveKnowledgeResponse defines the response for move knowledge
@@ -3182,18 +3371,25 @@ func (h *KnowledgeHandler) MoveKnowledge(c *gin.Context) {
 	}
 
 	// Resolve explicit write grants independently for both body IDs.
-	if _, err := resolveHandlerKBAccessFor(c, req.SourceKBID, h.kbService, nil, nil, types.OrgRoleEditor); err != nil {
+	if _, _, _, _, err := h.validateKnowledgeBaseWriteAccessWithKBID(c, req.SourceKBID); err != nil {
 		_ = c.Error(err)
 		return
 	}
-	if _, err := resolveHandlerKBAccessFor(c, req.TargetKBID, h.kbService, nil, nil, types.OrgRoleEditor); err != nil {
+	if _, _, _, _, err := h.validateKnowledgeBaseWriteAccessWithKBID(c, req.TargetKBID); err != nil {
 		_ = c.Error(err)
 		return
 	}
-	taskID := utils.GenerateTaskID("kg_move", tenantID.(uint64), req.SourceKBID)
+	taskID, err := knowledgeMoveTaskID(tenantID.(uint64), req)
+	if err != nil {
+		c.Error(errors.NewBadRequestError(err.Error()))
+		return
+	}
 	ctx, err = access.WithKBTransfer(c.Request.Context(), sourceKB, targetKB, access.KBTransferMove, taskID, false)
 	if err != nil {
 		_ = c.Error(kbAccessHTTPError(err))
+		return
+	}
+	if req.RequestID != "" && h.readExistingMoveReceipt(c, ctx, taskID, req) {
 		return
 	}
 	tenant, _ := ctx.Value(types.TenantInfoContextKey).(*types.Tenant)
@@ -3225,6 +3421,17 @@ func (h *KnowledgeHandler) MoveKnowledge(c *gin.Context) {
 		if err != nil {
 			c.Error(errors.NewBadRequestError(fmt.Sprintf("Knowledge item %s not found", kID)))
 			return
+		}
+		if req.RequestID != "" && knowledge != nil && knowledge.ID == kID && knowledge.TenantID == tenantID.(uint64) {
+			if service.MatchesKnowledgeMove(ctx, knowledge, sourceKB, targetKB, req.Mode) {
+				continue
+			}
+			if !knowledge.UpdatedAt.Equal(req.SourceVersion) {
+				if !h.readExistingMoveReceipt(c, ctx, taskID, req) {
+					c.Error(errors.NewConflictError("资料已变化，请重新打开后确认移动"))
+				}
+				return
+			}
 		}
 		if knowledge == nil || knowledge.ID != kID || knowledge.TenantID != tenantID.(uint64) ||
 			knowledge.KnowledgeBaseID != req.SourceKBID {
@@ -3262,18 +3469,26 @@ func (h *KnowledgeHandler) MoveKnowledge(c *gin.Context) {
 	}
 
 	// Enqueue move task
-	task := asynq.NewTask(types.TypeKnowledgeMove, payloadBytes,
-		asynq.TaskID(taskID), asynq.Queue(types.QueueMaintenance),
-		asynq.MaxRetry(3), asynq.Timeout(2*time.Hour))
+	options := []asynq.Option{asynq.TaskID(taskID), asynq.Queue(types.QueueMaintenance),
+		asynq.MaxRetry(3), asynq.Timeout(2 * time.Hour)}
+	if req.RequestID != "" {
+		if h.readExistingMoveReceipt(c, ctx, taskID, req) {
+			return
+		}
+		options = append(options, asynq.Retention(24*time.Hour))
+	}
+	task := asynq.NewTask(types.TypeKnowledgeMove, payloadBytes, options...)
 	info, err := h.asynqClient.Enqueue(task)
-	if err != nil {
+	if err != nil && (req.RequestID == "" || !goerrors.Is(err, asynq.ErrTaskIDConflict)) {
 		logger.Errorf(ctx, "MoveKnowledge: failed to enqueue task: %v", err)
 		c.Error(errors.NewInternalServerError("Failed to enqueue task"))
 		return
 	}
 
-	logger.Infof(ctx, "MoveKnowledge: task enqueued: %s, asynq_id: %s, source: %s, target: %s, count: %d",
-		taskID, info.ID, secutils.SanitizeForLog(req.SourceKBID), secutils.SanitizeForLog(req.TargetKBID), len(req.KnowledgeIDs))
+	if info != nil {
+		logger.Infof(ctx, "MoveKnowledge: task enqueued: %s, asynq_id: %s, source: %s, target: %s, count: %d",
+			taskID, info.ID, secutils.SanitizeForLog(req.SourceKBID), secutils.SanitizeForLog(req.TargetKBID), len(req.KnowledgeIDs))
+	}
 
 	// Save initial progress
 	initialProgress := &types.KnowledgeMoveProgress{
@@ -3291,16 +3506,7 @@ func (h *KnowledgeHandler) MoveKnowledge(c *gin.Context) {
 		logger.Warnf(ctx, "MoveKnowledge: failed to save initial progress: %v", err)
 	}
 
-	c.JSON(http.StatusOK, gin.H{
-		"success": true,
-		"data": MoveKnowledgeResponse{
-			TaskID:         taskID,
-			SourceKBID:     req.SourceKBID,
-			TargetKBID:     req.TargetKBID,
-			KnowledgeCount: len(req.KnowledgeIDs),
-			Message:        "Knowledge move task started",
-		},
-	})
+	writeMoveReceipt(c, taskID, req)
 }
 
 // GetKnowledgeMoveProgress retrieves the progress of a knowledge move task.
@@ -3615,6 +3821,34 @@ func (h *KnowledgeHandler) RebuildKnowledgeBaseIndex(c *gin.Context) {
 			"mode":           mode,
 		},
 	})
+}
+
+// BackfillWikiIndex godoc
+// @Summary      从已解析资料生成 Wiki 索引
+// @Tags         Wiki
+// @Produce      json
+// @Param        id path string true "知识库 ID"
+// @Success      202 {object} object{success=bool,data=object{document_count=int}}
+// @Security     Bearer
+// @Router       /knowledge-bases/{id}/wiki-index [post]
+func (h *KnowledgeHandler) BackfillWikiIndex(c *gin.Context) {
+	kbID := c.Param("id")
+	kb, _, tenantID, _, err := h.validateKnowledgeBaseWriteAccessWithKBID(c, kbID)
+	if err != nil {
+		_ = c.Error(err)
+		return
+	}
+	if err := h.requireKBOwnershipOrAdmin(c, kbID); err != nil {
+		_ = c.Error(err)
+		return
+	}
+	ctx := types.WithExecutionTenant(c.Request.Context(), tenantID)
+	count, err := h.kgService.BackfillWikiIndex(ctx, kb)
+	if err != nil {
+		_ = c.Error(err)
+		return
+	}
+	c.JSON(http.StatusAccepted, gin.H{"success": true, "data": gin.H{"document_count": count}})
 }
 
 func requireTenantAPIKeyKnowledgeBase(ctx context.Context, kbID string) error {

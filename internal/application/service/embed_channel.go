@@ -9,6 +9,7 @@ import (
 	"fmt"
 	"strings"
 
+	"github.com/Tencent/WeKnora/internal/application/access"
 	apperrors "github.com/Tencent/WeKnora/internal/errors"
 	"github.com/Tencent/WeKnora/internal/types"
 	"github.com/Tencent/WeKnora/internal/types/interfaces"
@@ -354,6 +355,9 @@ func (s *embedChannelService) chunkAllowedForEmbed(
 	if ch == nil || chunk.TenantID != ch.TenantID {
 		return false
 	}
+	if !embedMayReadKB(ctx, chunk.KnowledgeBaseID) {
+		return false
+	}
 	allowedKBs := s.resolveKnowledgeBaseIDs(ctx, ch)
 	if len(allowedKBs) > 0 {
 		for _, kbID := range allowedKBs {
@@ -420,9 +424,20 @@ func (s *embedChannelService) resolveDisplayMeta(
 func (s *embedChannelService) resolveKnowledgeBaseIDs(ctx context.Context, ch *types.EmbedChannel) []string {
 	agent, err := s.agentService.GetAgentByID(ctx, ch.AgentID)
 	if err == nil && agent != nil && agent.Config.KBSelectionMode == "selected" {
-		return append([]string(nil), agent.Config.KnowledgeBases...)
+		var ids []string
+		for _, id := range agent.Config.KnowledgeBases {
+			if embedMayReadKB(ctx, id) {
+				ids = append(ids, id)
+			}
+		}
+		return ids
 	}
 	return nil
+}
+
+func embedMayReadKB(ctx context.Context, kbID string) bool {
+	_, scoped, err := access.CheckMemberKB(ctx, nil, kbID, types.CallerFromContext(ctx))
+	return err == nil && !scoped
 }
 
 func (s *embedChannelService) ensureAgentOwned(ctx context.Context, tenantID uint64, agentID string) (*types.CustomAgent, error) {

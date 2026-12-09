@@ -6,12 +6,14 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"maps"
 	"reflect"
 	"sort"
 	"strings"
 	"sync"
 	"time"
 
+	"github.com/Tencent/WeKnora/internal/application/access"
 	"github.com/Tencent/WeKnora/internal/application/repository"
 	"github.com/Tencent/WeKnora/internal/application/service/retriever"
 	"github.com/Tencent/WeKnora/internal/config"
@@ -552,15 +554,55 @@ func (s *knowledgeService) isKnowledgeSourceReplaced(ctx context.Context, knowle
 	return current.FilePath != "" && current.FilePath != knowledge.FilePath
 }
 
-// updateKnowledgeUnlessSourceReplaced persists processing state only when this
-// worker still owns the source file. A no-op skip is preferred over rolling
-// file_path back to a blob ReplaceKnowledgeFile may already have deleted.
+const knowledgeWriteAttempts = 3
+
+// updateKnowledgeUnlessSourceReplaced persists only parse status and error,
+// leaving edits made while the worker was running in place.
 func (s *knowledgeService) updateKnowledgeUnlessSourceReplaced(ctx context.Context, knowledge *types.Knowledge) error {
-	if s.isKnowledgeSourceReplaced(ctx, knowledge) {
-		logger.Infof(ctx, "Skip knowledge update for %s: source file was replaced", knowledge.ID)
-		return nil
+	_, err := s.patchKnowledgeProcessing(ctx, knowledge, map[string]interface{}{
+		"parse_status": knowledge.ParseStatus, "error_message": knowledge.ErrorMessage,
+	})
+	return err
+}
+
+func (s *knowledgeService) patchKnowledgeProcessing(
+	ctx context.Context, original *types.Knowledge, fields map[string]interface{},
+) (bool, error) {
+	for attempt := 0; attempt < knowledgeWriteAttempts; attempt++ {
+		current, err := s.repo.GetKnowledgeByID(ctx, original.TenantID, original.ID)
+		if errors.Is(err, repository.ErrKnowledgeNotFound) {
+			return false, nil
+		}
+		if err != nil {
+			return false, err
+		}
+		if current == nil || current.KnowledgeBaseID != original.KnowledgeBaseID || current.FilePath != original.FilePath ||
+			current.ParseStatus == types.ParseStatusDeleting || current.ParseStatus == types.ParseStatusCancelled {
+			return false, nil
+		}
+		if err := access.RejectMovingKnowledge(current); err != nil {
+			return false, err
+		}
+		// Imported page titles are defaults. A user can enter a different title
+		// while the URL reader is running.
+		if _, settingTitle := fields["title"]; settingTitle && current.Title != original.Title {
+			return false, nil
+		}
+		patch := fields
+		if updates, ok := fields["metadata"].(map[string]string); ok {
+			metadata, err := mergeKnowledgeMetadata(current.Metadata, updates)
+			if err != nil {
+				return false, err
+			}
+			patch = maps.Clone(fields)
+			patch["metadata"] = metadata
+		}
+		applied, err := s.repo.PatchKnowledgeIfCurrent(ctx, current, patch)
+		if applied || err != nil {
+			return applied, err
+		}
 	}
-	return s.repo.UpdateKnowledge(ctx, knowledge)
+	return false, fmt.Errorf("knowledge %s changed before persisting parse status", original.ID)
 }
 
 // checkStorageEngineConfigured verifies that the knowledge base has a storage engine configured
@@ -705,6 +747,14 @@ func (s *knowledgeService) ListPagedKnowledgeByKnowledgeBaseID(ctx context.Conte
 	return types.NewPageResult(total, page, knowledges), nil
 }
 
+func (s *knowledgeService) CaptureUploadKnowledgeID(ctx context.Context, kbID, uploadID string) (string, error) {
+	userID := types.CaptureUploadUserID(ctx)
+	if userID == "" {
+		return "", werrors.NewForbiddenError("Upload receipt lookup requires a user account")
+	}
+	return s.repo.CaptureUploadKnowledgeID(ctx, kbID, userID, uploadID)
+}
+
 // ListKnowledgeFolderTree returns the folder hierarchy of a knowledge base with
 // per-folder document counts, derived from the folder_path stored on each
 // knowledge entry.
@@ -825,6 +875,12 @@ func (s *knowledgeService) GetKnowledgeFile(ctx context.Context, id string) (io.
 		return nil, "", err
 	}
 
+	return s.OpenKnowledgeOriginal(ctx, knowledge)
+}
+
+// OpenKnowledgeOriginal streams an already-authorized knowledge snapshot.
+// Callers must verify its source before using it.
+func (s *knowledgeService) OpenKnowledgeOriginal(ctx context.Context, knowledge *types.Knowledge) (io.ReadCloser, string, error) {
 	// Manual knowledge stores content in Metadata — stream it directly as a .md file.
 	if knowledge.IsManual() {
 		meta, err := knowledge.ManualMetadata()
@@ -840,9 +896,35 @@ func (s *knowledgeService) GetKnowledgeFile(ctx context.Context, id string) (io.
 		return io.NopCloser(strings.NewReader(content)), filename, nil
 	}
 
-	// Resolve KB-level file service with FilePath fallback protection
-	kb, _ := s.kbService.GetKnowledgeBaseByID(ctx, knowledge.KnowledgeBaseID)
-	file, err := s.resolveFileServiceForPath(ctx, kb, knowledge.FilePath).GetFile(ctx, knowledge.FilePath)
+	var storage interfaces.FileService
+	if backendID, inner, scoped := types.ParseStorageBackendPath(knowledge.FilePath); scoped && s.storageResolver != nil {
+		// KB grants switch the execution tenant but preserve the caller's
+		// authenticated workspace. An explicit original must use the source
+		// workspace and the exact instance recorded at upload.
+		tenant, _ := types.TenantInfoFromContext(ctx)
+		if tenant == nil || tenant.ID != knowledge.TenantID {
+			if s.tenantRepo == nil {
+				return nil, "", errors.New("original storage workspace unavailable")
+			}
+			var err error
+			tenant, err = s.tenantRepo.GetTenantByID(ctx, knowledge.TenantID)
+			if err != nil {
+				return nil, "", err
+			}
+			if tenant == nil || tenant.ID != knowledge.TenantID {
+				return nil, "", errors.New("original storage workspace unavailable")
+			}
+		}
+		var err error
+		storage, _, err = s.storageResolver.ResolveFileService(ctx, tenant, backendID, types.ParseProviderScheme(inner), secutils.LocalStorageBaseDir())
+		if err != nil {
+			return nil, "", err
+		}
+	} else {
+		kb, _ := s.kbService.GetKnowledgeBaseByID(ctx, knowledge.KnowledgeBaseID)
+		storage = s.resolveFileServiceForPath(ctx, kb, knowledge.FilePath)
+	}
+	file, err := storage.GetFile(ctx, knowledge.FilePath)
 	if err != nil {
 		return nil, "", err
 	}
@@ -854,28 +936,26 @@ func (s *knowledgeService) UpdateKnowledge(ctx context.Context, knowledge *types
 	if knowledge == nil {
 		return werrors.NewBadRequestError("knowledge cannot be nil")
 	}
-	record, _, err := loadKnowledgeWrite(ctx, s.repo, s.kbService, knowledge.ID)
+	record, kb, err := loadKnowledgeWrite(ctx, s.repo, s.kbService, knowledge.ID)
 	if err != nil {
 		logger.Errorf(ctx, "Failed to get knowledge record: %v", err)
 		return err
 	}
-	// if need other fields update, please add here
+	fields := make(map[string]interface{}, 4)
 	if knowledge.Title != "" {
-		record.Title = knowledge.Title
+		fields["title"] = knowledge.Title
 	}
 	if knowledge.DescriptionSpecified {
-		record.Description = knowledge.Description
-		if record.Description != "" {
-			record.SummaryStatus = types.SummaryStatusCompleted
-		} else {
-			record.SummaryStatus = types.SummaryStatusNone
+		fields["summary_status"] = types.SummaryStatusNone
+		if knowledge.Description != "" {
+			fields["summary_status"] = types.SummaryStatusCompleted
 		}
-	} else if knowledge.Description != "" {
-		record.Description = knowledge.Description
 	}
-	metadataChanged := false
+	if knowledge.DescriptionSpecified || knowledge.Description != "" {
+		fields["description"] = knowledge.Description
+	}
+	var custom map[string]interface{}
 	if knowledge.CustomMetadata != nil {
-		var custom map[string]interface{}
 		if err := json.Unmarshal(knowledge.CustomMetadata, &custom); err != nil {
 			return fmt.Errorf("custom_metadata must be a JSON object: %w", err)
 		}
@@ -892,28 +972,58 @@ func (s *knowledgeService) UpdateKnowledge(ctx context.Context, knowledge *types
 				return fmt.Errorf("custom_metadata field %q must be a string, number, boolean, or null", key)
 			}
 		}
-		existing := make(map[string]interface{})
-		if len(record.CustomMetadata) > 0 {
-			_ = json.Unmarshal(record.CustomMetadata, &existing)
-		}
-		metadataChanged = !reflect.DeepEqual(existing, custom)
-		record.CustomMetadata = knowledge.CustomMetadata
+		fields["custom_metadata"] = knowledge.CustomMetadata
 	}
 
-	// Update knowledge record in the repository
-	if err := s.repo.UpdateKnowledge(ctx, record); err != nil {
-		logger.Errorf(ctx, "Failed to update knowledge: %v", err)
-		return err
+	if len(fields) == 0 {
+		return nil
 	}
-	if metadataChanged && record.SummaryStatus != "" && record.SummaryStatus != types.SummaryStatusNone {
-		if err := enqueueSummaryRefresh(ctx, s.repo, s.task, s.kbService, s.tracker(), record); err != nil {
-			logger.Warnf(ctx, "Metadata saved but summary refresh enqueue failed for %s: %v", record.ID, err)
-		} else {
-			logger.Infof(ctx, "Enqueued summary refresh after metadata update, knowledge ID: %s", record.ID)
+	conflict := werrors.NewConflictError("资料状态已变化，请刷新后重试")
+	for attempt := 0; attempt < knowledgeWriteAttempts; attempt++ {
+		if record.ParseStatus == types.ParseStatusDeleting {
+			return conflict
 		}
+		applied, err := s.repo.PatchKnowledgeIfCurrent(ctx, record, fields)
+		if err != nil {
+			return err
+		}
+		if applied {
+			if knowledge.CustomMetadata != nil {
+				existing := make(map[string]interface{})
+				_ = json.Unmarshal(record.CustomMetadata, &existing)
+				if status, ok := fields["summary_status"].(string); ok {
+					record.SummaryStatus = status
+				}
+				if !reflect.DeepEqual(existing, custom) {
+					if err := enqueueSummaryRefresh(ctx, s.repo, s.task, s.kbService, s.tracker(), record); err != nil {
+						logger.Warnf(ctx, "Metadata saved but summary refresh enqueue failed for %s: %v", record.ID, err)
+					}
+				}
+			}
+			return nil
+		}
+		if attempt+1 == knowledgeWriteAttempts {
+			break
+		}
+		latest, err := s.repo.GetKnowledgeByID(ctx, record.TenantID, record.ID)
+		if errors.Is(err, repository.ErrKnowledgeNotFound) {
+			return conflict
+		}
+		if err != nil {
+			return err
+		}
+		if latest == nil || latest.KnowledgeBaseID != kb.ID {
+			return conflict
+		}
+		if err := access.RejectMovingKnowledge(latest); err != nil {
+			return err
+		}
+		if _, err := requireKBWrite(ctx, kb); err != nil {
+			return err
+		}
+		record = latest
 	}
-	logger.Infof(ctx, "Knowledge updated successfully, ID: %s", knowledge.ID)
-	return nil
+	return conflict
 }
 
 // GetKnowledgeBatch retrieves multiple knowledge entries by their IDs
@@ -1227,10 +1337,53 @@ func (s *knowledgeService) SearchKnowledge(ctx context.Context, keyword string, 
 	return s.repo.SearchKnowledgeInScopes(ctx, scopes, keyword, offset, limit, fileTypes)
 }
 
-// SearchKnowledgeForScopes searches knowledge within the given scopes (e.g. for shared agent context).
+// SearchKnowledgeForScopes rechecks member permissions before the repository
+// applies pagination and counts. Agent selections and API key allow-lists
+// describe the legacy search scope.
 func (s *knowledgeService) SearchKnowledgeForScopes(ctx context.Context, scopes []types.KnowledgeSearchScope, keyword string, offset, limit int, fileTypes []string) ([]*types.Knowledge, bool, int64, error) {
 	if len(scopes) == 0 {
 		return nil, false, 0, nil
 	}
-	return s.repo.SearchKnowledgeInScopes(ctx, scopes, keyword, offset, limit, fileTypes)
+	kbIDs := make([]string, 0, len(scopes))
+	for _, scope := range scopes {
+		kbIDs = append(kbIDs, scope.KBID)
+	}
+	kbs, err := s.kbService.GetKnowledgeBasesByIDsOnly(ctx, uniqueNonEmptyStrings(kbIDs))
+	if err != nil {
+		return nil, false, 0, err
+	}
+
+	caller := types.CallerFromContext(ctx)
+	allowedTenants := make(map[string]uint64, len(kbs))
+	for _, kb := range kbs {
+		if kb == nil || kb.TenantID == 0 || types.AuthorizeTenantAPIKeyKnowledgeBases(ctx, kb.ID) != nil {
+			continue
+		}
+		permission, scoped, err := access.CheckMemberKB(ctx, s.kbShareService, kb.ID, caller)
+		if err != nil {
+			if !errors.Is(err, access.ErrNotFound) {
+				return nil, false, 0, err
+			}
+			continue
+		}
+		if scoped {
+			if !permission.IsValid() || !permission.HasPermission(types.OrgRoleViewer) {
+				continue
+			}
+		} else if kb.MemberSharingEnabled {
+			continue
+		}
+		allowedTenants[kb.ID] = kb.TenantID
+	}
+
+	allowed := make([]types.KnowledgeSearchScope, 0, len(scopes))
+	for _, scope := range scopes {
+		if tenantID, ok := allowedTenants[scope.KBID]; ok && tenantID == scope.TenantID {
+			allowed = append(allowed, scope)
+		}
+	}
+	if len(allowed) == 0 {
+		return nil, false, 0, nil
+	}
+	return s.repo.SearchKnowledgeInScopes(ctx, allowed, keyword, offset, limit, fileTypes)
 }

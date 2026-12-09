@@ -50,6 +50,9 @@ var versionedSQLiteTables = []string{
 	"session_sandbox_assignments",
 	"sandbox_user_machines",
 	"credential_vault_items",
+	"kb_member_shares",
+	"document_share_links",
+	"knowledge_upload_receipts",
 }
 
 // versionedSQLiteColumns maps each existing table to the columns that the
@@ -72,7 +75,10 @@ var versionedSQLiteColumns = map[string][]string{
 	"tenants":               {"api_principal_config"},                                      // 000064
 	"users":                 {"is_system_admin"},                                           // 000053
 	"knowledges":            {"pending_subtasks_count", "profile"},                         // 000056, 000101
-	"knowledge_bases":       {"profile_config", "generated_profile"},                       // 000101
+	"knowledge_bases": {
+		"profile_config", "generated_profile", // 000101
+		"member_share_default_permission", // 000140
+	},
 	// 000034/085/097/105/119
 	"messages": {"attachments", "usage", "sandbox_checkpoint", "context_checkpoint", "run_state"},
 	"sessions": {
@@ -100,7 +106,7 @@ var versionedSQLiteColumns = map[string][]string{
 	}, // 000028
 }
 
-const expectedSQLiteMigrationVersion = 55
+const expectedSQLiteMigrationVersion = 63
 
 func TestSQLiteMigrationsCreateVersionedSchema(t *testing.T) {
 	repoRoot := sqliteRepoRoot(t)
@@ -117,6 +123,7 @@ func TestSQLiteMigrationsCreateVersionedSchema(t *testing.T) {
 	for _, table := range versionedSQLiteTables {
 		require.Truef(t, sqliteTableExists(t, db, table), "SQLite migrations must create table %s", table)
 	}
+	require.True(t, sqliteIndexExists(t, db, "idx_messages_client_turn_role"))
 	for table, columns := range versionedSQLiteColumns {
 		for _, column := range columns {
 			require.Truef(

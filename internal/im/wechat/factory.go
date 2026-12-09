@@ -26,6 +26,12 @@ func NewFactory() im.AdapterFactory {
 
 		adapter := NewAdapter(botToken, ilinkBotID)
 		client := NewLongPollClient(botToken, ilinkBotID, msgHandler)
+		if ownerOnly, _ := creds["owner_only"].(bool); ownerOnly {
+			client.ownerID = im.GetString(creds, "ilink_user_id")
+			if client.ownerID == "" {
+				return nil, nil, fmt.Errorf("private WeChat channels require a verified sender ID")
+			}
+		}
 
 		pollCtx, pollCancel := context.WithCancel(context.Background())
 		go func() {

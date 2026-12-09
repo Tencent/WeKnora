@@ -1,6 +1,7 @@
 package repository
 
 import (
+	"context"
 	"testing"
 
 	"github.com/Tencent/WeKnora/internal/types"
@@ -10,6 +11,52 @@ import (
 	"gorm.io/driver/sqlite"
 	"gorm.io/gorm"
 )
+
+func TestGuardedKnowledgeBaseNamesSQLite(t *testing.T) {
+	db := setupKBTestDB(t)
+	sqlDB, err := db.DB()
+	require.NoError(t, err)
+	sqlDB.SetMaxOpenConns(1)
+	t.Cleanup(func() { require.NoError(t, sqlDB.Close()) })
+	testGuardedKnowledgeBaseNames(t, db)
+}
+
+func testGuardedKnowledgeBaseNames(t *testing.T, db *gorm.DB) {
+	t.Helper()
+	require.NoError(t, db.Exec("CREATE TABLE tenants (id INTEGER PRIMARY KEY, deleted_at TIMESTAMP NULL)").Error)
+	require.NoError(t, db.Exec("INSERT INTO tenants (id) VALUES (1), (2)").Error)
+	repo := NewKnowledgeBaseRepository(db)
+	ctx := types.WithUniqueKnowledgeBaseName(context.Background())
+	library := func(name, creator string) *types.KnowledgeBase {
+		kb := makeKB(nil)
+		kb.Name, kb.CreatorID, kb.Type = name, creator, types.KnowledgeBaseTypeDocument
+		return kb
+	}
+
+	source := library("旧项目", "owner")
+	require.NoError(t, repo.CreateKnowledgeBase(ctx, source))
+	candidate := library("新项目", "owner")
+	renamed := reloadKB(t, db, source.ID)
+	renamed.Name = candidate.Name
+
+	start := make(chan struct{})
+	results := make(chan error, 2)
+	go func() {
+		<-start
+		results <- repo.CreateKnowledgeBase(ctx, candidate)
+	}()
+	go func() {
+		<-start
+		results <- repo.UpdateKnowledgeBase(ctx, &renamed)
+	}()
+	close(start)
+	require.ElementsMatch(t, []error{nil, ErrKnowledgeBaseNameConflict}, []error{<-results, <-results})
+
+	require.NoError(t, repo.CreateKnowledgeBase(ctx, library("新项目", "other-owner")))
+	foreign := library("新项目", "owner")
+	foreign.TenantID = 2
+	require.NoError(t, repo.CreateKnowledgeBase(ctx, foreign))
+}
 
 // knowledgeBasesTestDDL mirrors the `knowledge_bases` section of
 // migrations/sqlite/000000_init.up.sql. We inline the DDL here instead of
@@ -86,9 +133,47 @@ func reloadKB(t *testing.T, db *gorm.DB, id string) types.KnowledgeBase {
 	return got
 }
 
+func TestUpdateKnowledgeBaseRejectsStaleSettingsAndDeletedRows(t *testing.T) {
+	db := setupKBTestDB(t)
+	repo := NewKnowledgeBaseRepository(db)
+	ctx := t.Context()
+	original := makeKB(kbStrPtr("store-A"))
+	require.NoError(t, repo.CreateKnowledgeBase(ctx, original))
+	// Simulate a row created before GORM supplied a timestamp with a zone suffix.
+	require.NoError(t, db.Model(&types.KnowledgeBase{}).Where("id = ?", original.ID).
+		UpdateColumn("updated_at", "2026-01-01 08:30:00").Error)
+	active := reloadKB(t, db, original.ID)
+	stale := active
+	active.Name = "renamed"
+	active.VectorStoreID = kbStrPtr("store-B")
+	require.NoError(t, repo.UpdateKnowledgeBase(ctx, &active))
+	stale.IndexingStrategy.WikiEnabled = true
+	require.ErrorIs(t, repo.UpdateKnowledgeBase(ctx, &stale), ErrKnowledgeBaseChanged)
+	saved := reloadKB(t, db, original.ID)
+	assert.Equal(t, "renamed", saved.Name)
+	require.NotNil(t, saved.VectorStoreID)
+	assert.Equal(t, "store-A", *saved.VectorStoreID)
+
+	profile := &types.KnowledgeBaseProfile{Gist: "worker-generated description"}
+	require.NoError(t, repo.UpdateKnowledgeBaseGeneratedProfile(ctx, original.ID, profile))
+	saved.Description = "edited description"
+	require.ErrorIs(t, repo.UpdateKnowledgeBase(ctx, &saved), ErrKnowledgeBaseChanged)
+	saved = reloadKB(t, db, original.ID)
+	saved.Description = "edited description"
+	require.NoError(t, repo.UpdateKnowledgeBase(ctx, &saved))
+	saved = reloadKB(t, db, original.ID)
+	require.NotNil(t, saved.GeneratedProfile)
+	assert.Equal(t, profile.Gist, saved.GeneratedProfile.Gist)
+	assert.Equal(t, "edited description", saved.Description)
+
+	require.NoError(t, repo.DeleteKnowledgeBase(ctx, original.ID))
+	require.ErrorIs(t, repo.UpdateKnowledgeBase(ctx, &saved), ErrKnowledgeBaseChanged)
+	_, err := repo.GetKnowledgeBaseByID(ctx, original.ID)
+	require.ErrorIs(t, err, ErrKnowledgeBaseNotFound)
+}
+
 // TestKnowledgeBase_VectorStoreID_Save_Immutable verifies that db.Save(kb)
-// — which WeKnora's UpdateKnowledgeBase repository path uses today — does
-// NOT overwrite the vector_store_id column, thanks to the GORM
+// does not overwrite the vector_store_id column, thanks to the GORM
 // `<-:create` tag. This is the primary automated defense for the H1 review
 // finding (silent overwrite of the binding via full-struct UPDATE).
 func TestKnowledgeBase_VectorStoreID_Save_Immutable(t *testing.T) {

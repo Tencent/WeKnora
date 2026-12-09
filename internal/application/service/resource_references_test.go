@@ -108,7 +108,8 @@ func (s *faqBindingChunkService) UpdateChunk(ctx context.Context, chunk *types.C
 
 func TestFAQWritesBindSameWorkspaceAnswerResourcesAndSkipCrossWorkspaceEditors(t *testing.T) {
 	f := newFAQAdmissionFixture(t)
-	require.NoError(t, f.db.AutoMigrate(&types.KnowledgeBase{}, &types.StoredResource{}, &types.ResourceBinding{}))
+	require.NoError(t, f.db.AutoMigrate(&types.Tenant{}, &types.KnowledgeBase{}, &types.StoredResource{}, &types.ResourceBinding{}))
+	require.NoError(t, f.db.Create(&types.Tenant{ID: f.kb.TenantID}).Error)
 	require.NoError(t, f.db.Create(f.kb).Error)
 
 	catalog := NewResourceCatalog(repository.NewResourceRepository(f.db))

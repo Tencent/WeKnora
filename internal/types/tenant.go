@@ -82,6 +82,14 @@ func GetDefaultRetrieverEngines() []RetrieverEngineParams {
 	return result
 }
 
+// TenantStorageUsage reports quota accounting in bytes for the current workspace.
+type TenantStorageUsage struct {
+	StorageUsed        int64 `json:"storage_used"`
+	StorageQuota       int64 `json:"storage_quota"`
+	KnowledgeBaseBytes int64 `json:"knowledge_base_bytes"`
+	NoteBytes          int64 `json:"note_bytes"`
+}
+
 // Tenant represents the tenant
 type Tenant struct {
 	// ID

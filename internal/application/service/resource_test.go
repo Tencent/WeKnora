@@ -17,8 +17,13 @@ func newResourceCatalogForTest(t *testing.T) (interfaces.ResourceCatalog, *gorm.
 	t.Helper()
 	db, err := gorm.Open(sqlite.Open("file:"+t.Name()+"?mode=memory&cache=shared"), &gorm.Config{})
 	require.NoError(t, err)
-	require.NoError(t, db.AutoMigrate(&types.StoredResource{}, &types.ResourceBinding{}, &types.ResourceAccessGrant{}))
-	return NewResourceCatalog(repository.NewResourceRepository(db)), db
+	require.NoError(t, db.AutoMigrate(&types.StoredResource{}, &types.ResourceBinding{}, &types.ResourceAccessGrant{},
+		&types.KnowledgeBase{}, &types.Knowledge{}, &types.StorageBackend{}))
+	catalog := NewResourceCatalog(repository.NewResourceRepository(db)).(*resourceCatalog)
+	catalog.storage = repository.NewStorageBackendRepository(db)
+	kbs := repository.NewKnowledgeBaseRepository(db)
+	catalog.SetResourceGrantKBLookup(kbs.GetKnowledgeBaseByID)
+	return catalog, db
 }
 
 func TestResourceCatalogRegisterResolveAndDeduplicate(t *testing.T) {
@@ -52,6 +57,8 @@ func TestResourceCatalogBindingAndAccessGrant(t *testing.T) {
 		interfaces.ResourceRegistration{OriginalName: "report.pdf"},
 	)
 	require.NoError(t, err)
+	require.NoError(t, db.Create(&types.KnowledgeBase{ID: "legacy-kb", TenantID: 9, Name: "Legacy"}).Error)
+	require.NoError(t, db.Create(&types.Knowledge{ID: "knowledge-1", TenantID: 9, KnowledgeBaseID: "legacy-kb"}).Error)
 	require.NoError(t, catalog.Bind(ctx, ref, "knowledge", "knowledge-1", "source_file"))
 
 	token, err := catalog.CreateAccessGrant(ctx, ref, time.Minute)
@@ -64,6 +71,40 @@ func TestResourceCatalogBindingAndAccessGrant(t *testing.T) {
 	resource, err := catalog.ResolveAccessGrant(ctx, token)
 	require.NoError(t, err)
 	require.Equal(t, uint64(9), resource.TenantID)
+}
+
+func TestResourceGrantRechecksLiveMemberLibraryOrigins(t *testing.T) {
+	catalog, db := newResourceCatalogForTest(t)
+	ctx := context.Background()
+	require.NoError(t, db.Create(&types.StorageBackend{ID: "local-7", TenantID: 7, Provider: "local", Name: "Local"}).Error)
+	bare := "local://7/exports/image.png"
+	wrapped := types.BuildStorageBackendPath("local-7", bare)
+	ref, err := catalog.Register(ctx, 7, bare, interfaces.ResourceRegistration{})
+	require.NoError(t, err)
+	scopedRef, err := catalog.Register(ctx, 7, wrapped, interfaces.ResourceRegistration{})
+	require.NoError(t, err)
+	for kbID, handle := range map[string]string{"legacy-kb": ref, "member-kb": scopedRef} {
+		require.NoError(t, db.Create(&types.KnowledgeBase{ID: kbID, TenantID: 7, Name: kbID}).Error)
+		require.NoError(t, db.Create(&types.Knowledge{ID: kbID + "-doc", TenantID: 7, KnowledgeBaseID: kbID}).Error)
+		require.NoError(t, catalog.Bind(ctx, handle, types.ResourceOwnerKnowledge, kbID+"-doc", types.ResourceRelationExtractedImage))
+	}
+	for _, alias := range []string{ref, scopedRef, bare, wrapped} {
+		ids, err := catalog.(*resourceCatalog).GetResourceOriginKBIDs(ctx, 7, alias)
+		require.NoError(t, err)
+		require.ElementsMatch(t, []string{"legacy-kb", "member-kb"}, ids)
+	}
+	oldToken, err := catalog.CreateAccessGrant(ctx, ref, time.Hour)
+	require.NoError(t, err)
+	_, err = catalog.ResolveAccessGrant(ctx, oldToken)
+	require.NoError(t, err)
+
+	update := db.Table("knowledge_bases").Where("id = ?", "member-kb").UpdateColumn("member_sharing_enabled", true)
+	require.NoError(t, update.Error)
+	require.EqualValues(t, 1, update.RowsAffected)
+	_, err = catalog.ResolveAccessGrant(ctx, oldToken)
+	require.Error(t, err, "an issued token cannot outlive a live member-library binding")
+	_, err = catalog.CreateAccessGrant(ctx, ref, time.Hour)
+	require.Error(t, err, "a second legacy origin cannot authorize an anonymous token")
 }
 
 // The two-owner case that "save this answer to the knowledge base" creates:

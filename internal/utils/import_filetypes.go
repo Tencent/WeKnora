@@ -21,7 +21,7 @@ var supportedImportFileExtensions = map[string]struct{}{
 	"bmp": {}, "tiff": {}, "webp": {},
 	"csv": {}, "xlsx": {}, "xls": {}, "et": {}, "pptx": {}, "ppt": {}, "dps": {}, "json": {},
 	"xlsm": {}, "ods": {}, "pptm": {}, "odp": {},
-	"mp3": {}, "wav": {}, "m4a": {}, "flac": {}, "ogg": {},
+	"mp3": {}, "wav": {}, "m4a": {}, "flac": {}, "ogg": {}, "webm": {},
 }
 
 // NormalizeImportExtension lowercases an extension and strips surrounding

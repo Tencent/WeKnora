@@ -66,6 +66,25 @@ func (r *temporaryDocumentRepository) MarkFailed(ctx context.Context, tenantID u
 		Updates(map[string]interface{}{"status": types.TemporaryDocumentStatusFailed, "error_message": message}).Error
 }
 
+func (r *temporaryDocumentRepository) QueueRetry(ctx context.Context, document *types.TemporaryDocument, queuedAt time.Time) (bool, error) {
+	result := r.db.WithContext(ctx).Model(&types.TemporaryDocument{}).
+		Where("tenant_id = ? AND session_id = ? AND id = ?", document.TenantID, document.SessionID, document.ID).
+		Where("status = ? AND updated_at = ? AND expires_at > ?",
+			types.TemporaryDocumentStatusFailed, document.UpdatedAt, queuedAt).
+		Updates(map[string]interface{}{
+			"status": types.TemporaryDocumentStatusUploaded, "started_at": nil, "ready_at": nil,
+			"error_message": "", "updated_at": queuedAt,
+		})
+	return result.RowsAffected == 1, result.Error
+}
+
+func (r *temporaryDocumentRepository) FailRetryQueue(ctx context.Context, document *types.TemporaryDocument, queuedAt time.Time, message string) error {
+	return r.db.WithContext(ctx).Model(&types.TemporaryDocument{}).
+		Where("tenant_id = ? AND session_id = ? AND id = ?", document.TenantID, document.SessionID, document.ID).
+		Where("status = ? AND updated_at = ?", types.TemporaryDocumentStatusUploaded, queuedAt).
+		Updates(map[string]interface{}{"status": types.TemporaryDocumentStatusFailed, "error_message": message}).Error
+}
+
 func (r *temporaryDocumentRepository) DeleteScoped(ctx context.Context, tenantID uint64, sessionID, documentID string) error {
 	return r.db.WithContext(ctx).Where("tenant_id = ? AND session_id = ? AND id = ?", tenantID, sessionID, documentID).Delete(&types.TemporaryDocument{}).Error
 }

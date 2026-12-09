@@ -169,6 +169,8 @@ func (h *KnowledgeBaseHandler) buildKBListResponse(
 	for _, kb := range kbs {
 		var view types.StoreDisplay
 		switch {
+		case kb.MemberSharingEnabled && types.CallerFromContext(ctx).UserID != kb.CreatorID:
+			view = types.SharedStoreDisplay()
 		case !kb.HasVectorStore():
 			view = defaultView
 		case kb.TenantID != callerTenantID:
@@ -214,6 +216,10 @@ func sharedKBRow(
 		"permission":       info.Permission,
 		"source_tenant_id": info.SourceTenantID,
 		"shared_at":        info.SharedAt,
+	}
+	if info.MemberScoped {
+		row["share_kind"] = "member"
+		row["can_write"] = info.Permission.HasPermission(types.OrgRoleEditor)
 	}
 	for k, v := range extras {
 		row[k] = v
@@ -475,6 +481,9 @@ func (h *KnowledgeBaseHandler) HybridSearch(c *gin.Context) {
 // @Router       /knowledge-bases [post]
 func (h *KnowledgeBaseHandler) CreateKnowledgeBase(c *gin.Context) {
 	ctx := c.Request.Context()
+	if c.Query("unique_name") == "1" {
+		ctx = types.WithUniqueKnowledgeBaseName(ctx)
+	}
 
 	logger.Info(ctx, "Start creating knowledge base")
 
@@ -594,7 +603,12 @@ func (h *KnowledgeBaseHandler) GetKnowledgeBase(c *gin.Context) {
 	tenantID := c.GetUint64(types.TenantIDContextKey.String())
 	storeView := h.resolveKBStoreView(c.Request.Context(), kb, tenantID)
 	var extras map[string]interface{}
-	if kb.TenantID != tenantID && permission != "" {
+	if kb.MemberSharingEnabled {
+		extras = map[string]interface{}{"my_permission": permission, "can_write": permission.HasPermission(types.OrgRoleEditor)}
+		if permission != types.OrgRoleAdmin {
+			storeView = types.SharedStoreDisplay()
+		}
+	} else if kb.TenantID != tenantID && permission != "" {
 		// Include my_permission in data so frontend can show role (e.g. "只读") instead of "--" for agent-visible KBs
 		extras = map[string]interface{}{"my_permission": permission}
 	}
@@ -863,23 +877,18 @@ func (r *UpdateKnowledgeBaseRequest) UnmarshalJSON(data []byte) error {
 // @Failure      404      {object}  errors.AppError                                      "知识库不存在"
 // @Security     Bearer
 // @Security     ApiKeyAuth
+// @Failure      409      {object}  errors.AppError  "知识库设置已更新"
 // @Router       /knowledge-bases/{id} [put]
 func (h *KnowledgeBaseHandler) UpdateKnowledgeBase(c *gin.Context) {
 	ctx := c.Request.Context()
 	logger.Info(ctx, "Start updating knowledge base")
 
-	// Validate and get the knowledge base
-	currentKB, id, _, permission, err := h.validateAndGetKnowledgeBase(c)
+	currentKB, err := h.editableKnowledgeBase(c)
 	if err != nil {
-		c.Error(err)
+		_ = c.Error(err)
 		return
 	}
-
-	// Only admin/editor can update knowledge base
-	if permission != types.OrgRoleAdmin && permission != types.OrgRoleEditor {
-		c.Error(apperrors.NewForbiddenError("No permission to update knowledge base"))
-		return
-	}
+	id := currentKB.ID
 
 	// Parse request body
 	var req UpdateKnowledgeBaseRequest
@@ -915,8 +924,12 @@ func (h *KnowledgeBaseHandler) UpdateKnowledgeBase(c *gin.Context) {
 		secutils.SanitizeForLog(id), secutils.SanitizeForLog(req.Name))
 
 	// Update the knowledge base
-	kb, err := h.service.UpdateKnowledgeBase(ctx, id, req.Name, req.Description, req.Config, req.VLMConfig)
+	kb, err := h.service.UpdateKnowledgeBaseFromSnapshot(ctx, currentKB, req.Name, req.Description, req.Config, req.VLMConfig)
 	if err != nil {
+		if stderrors.Is(err, repository.ErrKnowledgeBaseChanged) {
+			_ = c.Error(knowledgeBaseSaveConflict())
+			return
+		}
 		// A rejected vlm_config is the caller's mistake, not a server failure.
 		if appErr, ok := apperrors.IsAppError(err); ok {
 			_ = c.Error(appErr)
@@ -1260,16 +1273,13 @@ func fillOmittedIndexingFlags(raw []byte, kb *types.KnowledgeBase) {
 // @Security     ApiKeyAuth
 // @x-agent      {"id":"knowledge_base.update","risk":"write","target":"knowledge_base.get","label":"name"}
 // @x-agent-hint "Changes the settings you send; a field left out is kept, including one indexing flag or one chunking field. Model ids come from model.list. embedding_model_id cannot change after documents exist. vector_store_id cannot be changed. Parsing settings (strategy, enable_parent_child, parent_chunk_size, child_chunk_size, VLM/ASR and question_generation_enabled/question_count) affect future parses; existing documents need an explicit knowledge.reparse or knowledge.batch_reparse. Read current settings first. For parser routing send parser_file_types and parser_engine from knowledge_base.list_parser_engines; empty parser_engine restores defaults. Use image_pipeline=smartocr for adaptive OCR, or default plus image_caption_enabled/image_ocr_enabled for manual image processing. Graph node types stay in the knowledge base editor."
+// @Failure      409      {object}  errors.AppError  "知识库设置已更新"
 // @Router       /knowledge-bases/{id} [patch]
 func (h *KnowledgeBaseHandler) PatchKnowledgeBase(c *gin.Context) {
 	ctx := c.Request.Context()
-	currentKB, id, _, permission, err := h.validateAndGetKnowledgeBase(c)
+	currentKB, err := h.editableKnowledgeBase(c)
 	if err != nil {
 		_ = c.Error(err)
-		return
-	}
-	if permission != types.OrgRoleAdmin && permission != types.OrgRoleEditor {
-		_ = c.Error(apperrors.NewForbiddenError("No permission to update knowledge base"))
 		return
 	}
 	limitJSONBody(c, knowledgeBaseJSONMaxBytes)
@@ -1293,14 +1303,65 @@ func (h *KnowledgeBaseHandler) PatchKnowledgeBase(c *gin.Context) {
 		_ = c.Error(apperrors.NewBadRequestError("Invalid request parameters").WithDetails(err.Error()))
 		return
 	}
-	update, err := applyKnowledgeBasePatch(currentKB, patch, sections)
-	if err != nil {
-		_ = c.Error(err)
+	const maxAttempts = 6
+	for attempt := 0; attempt < maxAttempts; attempt++ {
+		if attempt > 0 {
+			// The route guard carries a snapshot. Resolve access again to read
+			// the latest row before merging a partial update.
+			c.Set(middleware.KBAccessContextKey, nil)
+			currentKB, err = h.editableKnowledgeBase(c)
+			if err != nil {
+				_ = c.Error(err)
+				return
+			}
+		}
+		kb, err := h.saveKnowledgeBasePatch(c, currentKB, patch, sections)
+		if stderrors.Is(err, repository.ErrKnowledgeBaseChanged) {
+			continue
+		}
+		if err != nil {
+			if appErr, ok := apperrors.IsAppError(err); ok {
+				_ = c.Error(appErr)
+				return
+			}
+			logger.ErrorWithFields(ctx, err, nil)
+			_ = c.Error(apperrors.NewInternalServerError(err.Error()))
+			return
+		}
+		callerTenantID := c.GetUint64(types.TenantIDContextKey.String())
+		c.JSON(http.StatusOK, gin.H{
+			"success": true,
+			"data":    buildKBResponse(kb, h.resolveKBStoreView(ctx, kb, callerTenantID), nil),
+		})
 		return
 	}
+	_ = c.Error(knowledgeBaseSaveConflict())
+}
+
+func (h *KnowledgeBaseHandler) editableKnowledgeBase(c *gin.Context) (*types.KnowledgeBase, error) {
+	kb, _, _, permission, err := h.validateAndGetKnowledgeBase(c)
+	if err != nil {
+		return nil, err
+	}
+	if permission != types.OrgRoleAdmin && permission != types.OrgRoleEditor {
+		return nil, apperrors.NewForbiddenError("No permission to update knowledge base")
+	}
+	return kb, nil
+}
+
+func knowledgeBaseSaveConflict() *apperrors.AppError {
+	return apperrors.NewConflictError("知识库设置已更新，请重试。")
+}
+
+func (h *KnowledgeBaseHandler) saveKnowledgeBasePatch(c *gin.Context, currentKB *types.KnowledgeBase,
+	patch PatchKnowledgeBaseRequest, sections map[string]json.RawMessage,
+) (*types.KnowledgeBase, error) {
+	update, err := applyKnowledgeBasePatch(currentKB, patch, sections)
+	if err != nil {
+		return nil, err
+	}
 	if err := validateKnowledgeBaseSettingsUpdate(c, currentKB, update.Config, update.VLM); err != nil {
-		_ = c.Error(err)
-		return
+		return nil, err
 	}
 	if update.Config != nil || update.VLM != nil {
 		probe := &types.KnowledgeBase{ChunkingConfig: currentKB.ChunkingConfig, VLMConfig: currentKB.VLMConfig}
@@ -1316,25 +1377,14 @@ func (h *KnowledgeBaseHandler) PatchKnowledgeBase(c *gin.Context) {
 			probe.VLMConfig = *update.VLM
 		}
 		if err := validateKnowledgeBasePromptInstructions(probe); err != nil {
-			_ = c.Error(err)
-			return
+			return nil, err
 		}
 	}
-	kb, err := h.service.UpdateKnowledgeBase(ctx, id, update.Name, update.Description, update.Config, update.VLM)
-	if err != nil {
-		if appErr, ok := apperrors.IsAppError(err); ok {
-			_ = c.Error(appErr)
-			return
-		}
-		logger.ErrorWithFields(ctx, err, nil)
-		_ = c.Error(apperrors.NewInternalServerError(err.Error()))
-		return
+	ctx := c.Request.Context()
+	if patch.Name != nil && update.Name != currentKB.Name && c.Query("unique_name") == "1" {
+		ctx = types.WithUniqueKnowledgeBaseName(ctx)
 	}
-	callerTenantID := c.GetUint64(types.TenantIDContextKey.String())
-	c.JSON(http.StatusOK, gin.H{
-		"success": true,
-		"data":    buildKBResponse(kb, h.resolveKBStoreView(ctx, kb, callerTenantID), nil),
-	})
+	return h.service.UpdateKnowledgeBaseFromSnapshot(ctx, currentKB, update.Name, update.Description, update.Config, update.VLM)
 }
 
 // GenerateKnowledgeBaseProfile godoc
@@ -1494,13 +1544,14 @@ func (h *KnowledgeBaseHandler) CopyKnowledgeBase(c *gin.Context) {
 		return
 	}
 	tenantID := caller.TenantID
-	sourceGrant, err := resolveHandlerKBAccessFor(c, req.SourceID, h.service, nil, nil, types.OrgRoleViewer)
+	sourceGrant, err := resolveHandlerKBAccessFor(c, req.SourceID, h.service, h.kbShareService, nil, types.OrgRoleViewer)
 	if err != nil {
 		c.Error(err)
 		return
 	}
 	sourceKB := sourceGrant.KnowledgeBase
-	if sourceKB.TenantID != caller.TenantID {
+	if sourceKB.TenantID != caller.TenantID ||
+		(sourceGrant.MemberScoped && sourceGrant.Permission != types.OrgRoleAdmin) {
 		_ = c.Error(errors.NewForbiddenError("No permission to copy this knowledge base"))
 		return
 	}
@@ -1518,13 +1569,14 @@ func (h *KnowledgeBaseHandler) CopyKnowledgeBase(c *gin.Context) {
 			targetKB.CreatorID = caller.UserID
 		}
 	} else {
-		targetGrant, err := resolveHandlerKBAccessFor(c, req.TargetID, h.service, nil, nil, types.OrgRoleEditor)
+		targetGrant, err := resolveHandlerKBAccessFor(c, req.TargetID, h.service, h.kbShareService, nil, types.OrgRoleEditor)
 		if err != nil {
 			_ = c.Error(err)
 			return
 		}
 		targetKB = targetGrant.KnowledgeBase
-		if targetKB.TenantID != caller.TenantID {
+		if targetKB.TenantID != caller.TenantID ||
+			(targetGrant.MemberScoped && targetGrant.Permission != types.OrgRoleAdmin) {
 			c.Error(errors.NewForbiddenError("No permission to copy to this knowledge base"))
 			return
 		}
@@ -1814,6 +1866,7 @@ func validateKnowledgeBasePromptInstructions(kb *types.KnowledgeBase) error {
 // @Tags         知识库
 // @Produce      json
 // @Param        id   path      string                  true  "源知识库 ID"  extensions(x-agent=knowledge_base_id)
+// @Param        include_mode query boolean false "仅返回原件存储兼容的知识库，并注明移动时是否需要重新解析"
 // @Success      200  {object}  handler.DataResponse{data=[]types.KnowledgeBase}  "可移动目标列表"
 // @Failure      400  {object}  errors.AppError                                   "请求参数错误"
 // @Failure      401  {object}  errors.AppError                                   "未认证"
@@ -1861,9 +1914,18 @@ func (h *KnowledgeBaseHandler) ListMoveTargets(c *gin.Context) {
 		return
 	}
 
-	// Filter eligible targets
+	includeMode := c.Query("include_mode") == "true"
+	type moveTarget struct {
+		ID        string `json:"id"`
+		Name      string `json:"name"`
+		CreatorID string `json:"creator_id"`
+		TenantID  uint64 `json:"tenant_id"`
+		MoveMode  string `json:"move_mode"`
+	}
 	targets := make([]*types.KnowledgeBase, 0)
-	for _, kb := range allKBs {
+	configuredTargets := make([]moveTarget, 0)
+	tenant, _ := ctx.Value(types.TenantInfoContextKey).(*types.Tenant)
+	for _, kb := range filterKnowledgeBasesForAPIKeyScope(ctx, allKBs) {
 		if kb.ID == sourceKBID {
 			continue
 		}
@@ -1876,9 +1938,26 @@ func (h *KnowledgeBaseHandler) ListMoveTargets(c *gin.Context) {
 		if kb.EmbeddingModelID != sourceKB.EmbeddingModelID {
 			continue
 		}
-		targets = append(targets, kb)
+		if !includeMode {
+			targets = append(targets, kb)
+			continue
+		}
+		if err := access.ValidateKBTransferCompatibility(sourceKB, kb, access.KBTransferMove, "reparse", tenant); err != nil {
+			continue
+		}
+		mode := "reuse_vectors"
+		if !sourceKB.SharesStoreWith(kb) {
+			mode = "reparse"
+		}
+		configuredTargets = append(configuredTargets, moveTarget{
+			ID: kb.ID, Name: kb.Name, CreatorID: kb.CreatorID, TenantID: kb.TenantID, MoveMode: mode,
+		})
 	}
 
+	if includeMode {
+		c.JSON(http.StatusOK, gin.H{"success": true, "data": configuredTargets})
+		return
+	}
 	c.JSON(http.StatusOK, gin.H{
 		"success": true,
 		"data":    targets,

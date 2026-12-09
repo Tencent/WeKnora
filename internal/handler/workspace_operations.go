@@ -1,10 +1,13 @@
 package handler
 
 import (
+	"errors"
 	"net/http"
 	"strconv"
 
+	"github.com/Tencent/WeKnora/internal/application/repository"
 	"github.com/Tencent/WeKnora/internal/handler/dto"
+	"github.com/Tencent/WeKnora/internal/logger"
 	"github.com/Tencent/WeKnora/internal/types"
 	"github.com/gin-gonic/gin"
 )
@@ -40,6 +43,33 @@ func (h *TenantHandler) GetCurrentWorkspace(c *gin.Context) {
 	if bindCurrentWorkspace(c) {
 		h.GetTenant(c)
 	}
+}
+
+// GetCurrentWorkspaceStorage godoc
+// @Summary 查询当前空间存储用量
+// @Tags 空间管理
+// @Produce json
+// @Success 200 {object} object{success=bool,data=types.TenantStorageUsage}
+// @Security Bearer
+// @Router /tenants/current/storage [get]
+func (h *TenantHandler) GetCurrentWorkspaceStorage(c *gin.Context) {
+	ctx := c.Request.Context()
+	id := types.CallerFromContext(ctx).TenantID
+	if id == 0 {
+		c.AbortWithStatusJSON(http.StatusUnauthorized, gin.H{"error": "workspace context missing"})
+		return
+	}
+	usage, err := h.service.GetStorageUsage(ctx, id)
+	if errors.Is(err, repository.ErrTenantNotFound) {
+		c.JSON(http.StatusNotFound, gin.H{"error": "workspace not found"})
+		return
+	}
+	if err != nil {
+		logger.Errorf(ctx, "failed to read workspace storage usage: %v", err)
+		c.JSON(http.StatusInternalServerError, gin.H{"error": "workspace storage unavailable"})
+		return
+	}
+	c.JSON(http.StatusOK, gin.H{"success": true, "data": usage})
 }
 
 // UpdateCurrentWorkspace godoc

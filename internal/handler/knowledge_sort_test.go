@@ -4,8 +4,10 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"testing"
+	"time"
 
 	"github.com/Tencent/WeKnora/internal/types"
+	"github.com/stretchr/testify/require"
 )
 
 func TestListKnowledgeSortQuery(t *testing.T) {
@@ -35,6 +37,13 @@ func TestListKnowledgeSortQuery(t *testing.T) {
 			wantCode:  http.StatusOK,
 			wantBy:    types.KnowledgeListSortByFileName,
 			wantOrder: types.KnowledgeListSortDescending,
+		},
+		{
+			name:      "接受资料标题升序",
+			query:     "?sort_by=title&sort_order=asc",
+			wantCode:  http.StatusOK,
+			wantBy:    types.KnowledgeListSortByTitle,
+			wantOrder: types.KnowledgeListSortAscending,
 		},
 		{
 			name:     "拒绝未知排序字段",
@@ -74,5 +83,27 @@ func TestListKnowledgeSortQuery(t *testing.T) {
 				}
 			}
 		})
+	}
+}
+
+func TestListKnowledgeTypeAndCreationFilters(t *testing.T) {
+	kg := &stubFolderKGService{}
+	router := newFolderRouter(kg)
+	list := func(query string) *httptest.ResponseRecorder {
+		w := httptest.NewRecorder()
+		router.ServeHTTP(w, httptest.NewRequest(http.MethodGet, "/knowledge-bases/kb-1/knowledge?"+query, nil))
+		return w
+	}
+	w := list("file_types=doc,.DOCX&created_from=2026-12-01T00:00:00%2B08:00&created_before=2026-12-02T00:00:00%2B08:00")
+	require.Equal(t, http.StatusOK, w.Code, w.Body.String())
+	require.Equal(t, []string{"doc", "docx"}, kg.gotFilter.FileTypes)
+	require.True(t, kg.gotFilter.CreatedFrom.Equal(time.Date(2026, 11, 30, 16, 0, 0, 0, time.UTC)))
+	require.True(t, kg.gotFilter.CreatedBefore.Equal(time.Date(2026, 12, 1, 16, 0, 0, 0, time.UTC)))
+	for _, query := range []string{
+		"file_types=doc,%25", "file_types=doc,", "created_from=2026-12-01",
+		"created_from=2026-12-02T00:00:00Z&created_before=2026-12-01T00:00:00Z",
+	} {
+		w := list(query)
+		require.Equal(t, http.StatusBadRequest, w.Code, w.Body.String())
 	}
 }

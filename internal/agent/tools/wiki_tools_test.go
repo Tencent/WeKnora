@@ -55,7 +55,7 @@ func (f *fakeWikiPageService) SearchPages(_ context.Context, kbID, query string,
 }
 
 func (f *fakeWikiPageService) SearchPagesLiteral(
-	ctx context.Context, kbID, query string, limit int,
+	ctx context.Context, kbID, query string, limit int, _ ...string,
 ) ([]*types.WikiPage, error) {
 	return f.SearchPages(ctx, kbID, query, limit)
 }

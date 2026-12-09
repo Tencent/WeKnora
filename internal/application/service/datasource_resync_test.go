@@ -75,9 +75,15 @@ type resyncDSRepo struct {
 	syncStates int
 }
 
-func (r *resyncDSRepo) PatchSyncSettings(
-	_ context.Context, ds *types.DataSource, _ types.JSON, _ []string,
-) error {
+func (r *resyncDSRepo) PatchSyncSettings(ctx context.Context, ds *types.DataSource, expected types.JSON, _ []string) error {
+	stored, err := r.FindByID(ctx, ds.ID)
+	if err != nil {
+		return err
+	}
+	if string(stored.Config) != string(expected) {
+		return types.ErrDataSourceSettingsConflict
+	}
+	stored.Config = ds.Config
 	r.updates++
 	r.configs = append(r.configs, ds.Config)
 	return nil
@@ -85,6 +91,10 @@ func (r *resyncDSRepo) PatchSyncSettings(
 
 func (r *resyncDSRepo) UpdateSyncState(_ context.Context, _ *types.DataSource) error {
 	r.syncStates++
+	return nil
+}
+
+func (r *resyncDSRepo) UpdateConnectionState(context.Context, *types.DataSource, string) error {
 	return nil
 }
 

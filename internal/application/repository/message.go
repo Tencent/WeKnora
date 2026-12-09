@@ -2,11 +2,13 @@ package repository
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"slices"
 	"time"
 
 	"gorm.io/gorm"
+	"gorm.io/gorm/clause"
 
 	"github.com/Tencent/WeKnora/internal/types"
 	"github.com/Tencent/WeKnora/internal/types/interfaces"
@@ -40,6 +42,48 @@ func (r *messageRepository) CreateMessage(
 	return message, nil
 }
 
+func (r *messageRepository) CreateClientTurn(ctx context.Context, user, assistant *types.Message) error {
+	return r.db.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
+		turn := []*types.Message{user, assistant}
+		result := tx.Clauses(clause.OnConflict{DoNothing: true}).Create(&turn)
+		if result.Error != nil {
+			return result.Error
+		}
+		if result.RowsAffected != int64(len(turn)) {
+			return types.ErrClientTurnExists
+		}
+		return nil
+	})
+}
+
+func (r *messageRepository) FindClientTurn(ctx context.Context, sessionID, requestID string) (string, error) {
+	var id string
+	err := r.db.WithContext(ctx).Model(&types.Message{}).
+		Where("session_id = ? AND request_id = ? AND role = 'assistant' AND request_id LIKE 'miko-turn-%'", sessionID, requestID).
+		Select("id").Scan(&id).Error
+	return id, err
+}
+
+func openClientTurn(db *gorm.DB, sessionID, messageID string) *gorm.DB {
+	return db.Model(&types.Message{}).Where(
+		"session_id = ? AND id = ? AND role = 'assistant' AND is_completed = ? AND run_state = ''",
+		sessionID, messageID, false)
+}
+
+func (r *messageRepository) RenewClientTurn(ctx context.Context, sessionID, messageID string, now, deadline time.Time) (bool, error) {
+	result := openClientTurn(r.db.WithContext(ctx), sessionID, messageID).
+		Where("client_turn_lease_until > ?", now).UpdateColumn("client_turn_lease_until", deadline)
+	return result.RowsAffected == 1, result.Error
+}
+
+func (r *messageRepository) ExpireClientTurn(ctx context.Context, sessionID, messageID string, now time.Time) (bool, error) {
+	result := openClientTurn(r.db.WithContext(ctx), sessionID, messageID).
+		Where("client_turn_lease_until <= ?", now).Updates(map[string]interface{}{
+		"client_turn_lease_until": nil, "is_completed": true, "run_state": types.MessageRunStateFailed,
+	})
+	return result.RowsAffected == 1, result.Error
+}
+
 // GetMessage retrieves a message
 func (r *messageRepository) GetMessage(
 	ctx context.Context, sessionID string, messageID string,
@@ -54,6 +98,21 @@ func (r *messageRepository) GetMessage(
 		return nil, err
 	}
 	return &message, nil
+}
+
+func (r *messageRepository) FindSteerUserMessage(ctx context.Context, sessionID, steerID string) (*types.Message, error) {
+	match := "execution_context->>'steer_id' = ?"
+	if r.db.Dialector.Name() == "sqlite" {
+		match = "CASE WHEN json_valid(execution_context) THEN json_extract(execution_context, '$.steer_id') END = ?"
+	}
+	var message types.Message
+	err := r.db.WithContext(ctx).Select("id", "content").
+		Where("session_id = ? AND role = 'user'", sessionID).Where(match, steerID).
+		Order("created_at ASC").Take(&message).Error
+	if errors.Is(err, gorm.ErrRecordNotFound) {
+		return nil, nil
+	}
+	return &message, err
 }
 
 // GetMessagesBySession retrieves all messages for a session with pagination.
@@ -296,16 +355,28 @@ func (r *messageRepository) ListAssistantCheckpointsUpTo(
 // when message.Artifacts is non-nil (see writeMessageArtifacts).
 func (r *messageRepository) UpdateMessage(ctx context.Context, message *types.Message) error {
 	return r.db.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
-		if err := tx.Model(&types.Message{}).Where(
-			"id = ? AND session_id = ?", message.ID, message.SessionID,
-		).Omit("context_checkpoint").Updates(message).Error; err != nil {
-			return err
+		row := func() *gorm.DB {
+			return tx.Model(&types.Message{}).Where("id = ? AND session_id = ?", message.ID, message.SessionID)
+		}
+		write := row()
+		if message.ClientTurnLeaseUntil != nil {
+			write = write.Where("client_turn_lease_until IS NOT NULL AND is_completed = ?", false)
+		}
+		result := write.Omit("context_checkpoint", "client_turn_lease_until").Updates(message)
+		if result.Error != nil {
+			return result.Error
+		}
+		if message.ClientTurnLeaseUntil != nil && result.RowsAffected == 0 {
+			return types.ErrClientTurnLeaseLost
 		}
 		// Updates skips zero values; written on its own so a resumed or
 		// closed run can clear it.
-		if err := tx.Model(&types.Message{}).Where(
-			"id = ? AND session_id = ?", message.ID, message.SessionID,
-		).Update("run_state", message.RunState).Error; err != nil {
+		state := map[string]interface{}{"run_state": message.RunState}
+		if message.ClientTurnLeaseUntil != nil &&
+			(message.IsCompleted || message.RunState == types.MessageRunStateAwaitingInput) {
+			state["client_turn_lease_until"] = nil
+		}
+		if err := row().Updates(state).Error; err != nil {
 			return err
 		}
 		return writeMessageArtifacts(tx, message)
@@ -600,6 +671,53 @@ func (r *messageRepository) GetLatestContextCheckpoint(
 		return nil, nil
 	}
 	return messages[0], nil
+}
+
+// CheckpointReferencesAllowed verifies the sources of all assistant turns
+// summarized by a saved checkpoint, including the checkpoint's own turn.
+func (r *messageRepository) CheckpointReferencesAllowed(
+	ctx context.Context, checkpoint *types.Message, allowed func(*types.SearchResult) bool,
+) (bool, error) {
+	rows, err := r.db.WithContext(ctx).Model(&types.Message{}).
+		Select("knowledge_references", "agent_steps").
+		Where("session_id = ? AND role = 'assistant'", checkpoint.SessionID).
+		Where("(created_at < ? OR (created_at = ? AND id <= ?))", checkpoint.CreatedAt, checkpoint.CreatedAt, checkpoint.ID).
+		Where("(CAST(knowledge_references AS TEXT) NOT IN ('[]', 'null', '') OR CAST(agent_steps AS TEXT) NOT IN ('[]', 'null', ''))").
+		Rows()
+	if err != nil {
+		return false, err
+	}
+	defer rows.Close()
+
+	type source struct {
+		baseID, documentID, chunkType, kind string
+	}
+	sources := make(map[source]struct{})
+	for rows.Next() {
+		var turn types.Message
+		if err := rows.Scan(&turn.KnowledgeReferences, &turn.AgentSteps); err != nil {
+			return false, err
+		}
+		for _, ref := range types.AgentHistoryReferences(&turn) {
+			if ref != nil {
+				sources[source{ref.KnowledgeBaseID, ref.KnowledgeID, ref.ChunkType, ref.KnowledgeSource}] = struct{}{}
+			}
+		}
+	}
+	if err := rows.Err(); err != nil {
+		return false, err
+	}
+	if err := rows.Close(); err != nil {
+		return false, err
+	}
+	for ref := range sources {
+		if !allowed(&types.SearchResult{
+			KnowledgeBaseID: ref.baseID, KnowledgeID: ref.documentID, ChunkType: ref.chunkType, KnowledgeSource: ref.kind,
+		}) {
+			return false, nil
+		}
+	}
+	return true, nil
 }
 
 // DeleteMessagesBySessionID deletes all messages belonging to a session (soft delete)

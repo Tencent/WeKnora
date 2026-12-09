@@ -34,10 +34,11 @@ var (
 
 // 无需认证的API列表
 var noAuthAPI = map[string][]string{
-	"/health":                 {"GET"},
-	"/api/v1/auth/register":   {"POST"},
-	"/api/v1/auth/login":      {"POST"},
-	"/api/v1/auth/auto-setup": {"POST"},
+	"/health":                        {"GET"},
+	"/api/v1/auth/register":          {"POST"},
+	"/api/v1/auth/login":             {"POST"},
+	"/api/v1/auth/wechat-mini/login": {"POST"},
+	"/api/v1/auth/auto-setup":        {"POST"},
 	// Share-link surfaces accept a plaintext invite token from anonymous
 	// callers (an invitee who hasn't registered yet). They are registered
 	// as public routes in RegisterAuthRoutes and rate-limited by IP, so the
@@ -60,6 +61,12 @@ var noAuthAPI = map[string][]string{
 	// before GET to validate Content-Type / Content-Length when rendering
 	// image previews — both verbs must be allowed for image links to work.
 	"/api/v1/files/presigned": {"GET", "HEAD"},
+
+	// The token is validated by the fixed-document handlers. The equivalent
+	// named-recipient routes go through normal web-user authentication.
+	"/api/v1/public/document-share-links/redeem":  {"POST"},
+	"/api/v1/public/document-share-links/chunks":  {"GET"},
+	"/api/v1/public/document-share-links/preview": {"GET", "HEAD"},
 }
 
 // 检查请求是否在无需认证的API列表中
@@ -96,6 +103,18 @@ func isTenantOptionalAPI(path, method string) bool {
 	case path == "/api/v1/auth/switch-tenant" && method == http.MethodPost:
 		return true
 	case path == "/api/v1/tenants" && method == http.MethodPost:
+		return true
+	case path == "/api/v1/document-share-links/redeem" && method == http.MethodPost:
+		return true
+	case path == "/api/v1/document-share-links/chunks" && method == http.MethodGet:
+		return true
+	case path == "/api/v1/document-share-links/content" && method == http.MethodGet:
+		return true
+	case path == "/api/v1/document-share-links/preview" && (method == http.MethodGet || method == http.MethodHead):
+		return true
+	case path == "/api/v1/document-share-links/capabilities" && method == http.MethodGet:
+		return true
+	case path == "/api/v1/document-share-links" && method == http.MethodGet:
 		return true
 	case strings.HasPrefix(path, "/api/v1/me/invitations"):
 		return true

@@ -9,8 +9,10 @@ import (
 	"net/http/httptest"
 	"testing"
 
+	"github.com/Tencent/WeKnora/internal/application/access"
 	"github.com/Tencent/WeKnora/internal/types"
 	"github.com/Tencent/WeKnora/internal/types/interfaces"
+	"github.com/Tencent/WeKnora/internal/utils"
 	"github.com/hibiken/asynq"
 	"github.com/stretchr/testify/require"
 )
@@ -21,6 +23,7 @@ type createKnowledgeFileRepoStub struct {
 	createCalls      int
 	createErr        error
 	createdKnowledge *types.Knowledge
+	writeCtx         context.Context
 }
 
 func (r *createKnowledgeFileRepoStub) CheckKnowledgeExists(
@@ -34,6 +37,7 @@ func (r *createKnowledgeFileRepoStub) CheckKnowledgeExists(
 
 func (r *createKnowledgeFileRepoStub) CreateKnowledge(ctx context.Context, knowledge *types.Knowledge) error {
 	r.createCalls++
+	r.writeCtx = ctx
 	copied := *knowledge
 	r.createdKnowledge = &copied
 	return r.createErr
@@ -371,4 +375,120 @@ func newMultipartFileHeader(t *testing.T, filename string, content string) *mult
 	req.Header.Set("Content-Type", writer.FormDataContentType())
 	require.NoError(t, req.ParseMultipartForm(1024))
 	return req.MultipartForm.File["file"][0]
+}
+
+type createDocumentTenantRepo struct {
+	interfaces.TenantRepository
+	tenant         *types.Tenant
+	lookedUp       []uint64
+	adjustedTenant uint64
+	storageDelta   int64
+}
+
+func (r *createDocumentTenantRepo) GetTenantByID(_ context.Context, id uint64) (*types.Tenant, error) {
+	r.lookedUp = append(r.lookedUp, id)
+	return r.tenant, nil
+}
+
+func (r *createDocumentTenantRepo) AdjustStorageUsed(_ context.Context, id uint64, delta int64) error {
+	r.adjustedTenant = id
+	r.storageDelta = delta
+	return nil
+}
+
+type createDocumentMemberPolicy struct{}
+
+func (createDocumentMemberPolicy) CheckMemberKB(
+	context.Context, string, types.Caller,
+) (types.OrgMemberRole, bool, error) {
+	return types.OrgRoleEditor, true, nil
+}
+
+func (createDocumentMemberPolicy) CheckTenantKBPermission(
+	context.Context, string, uint64, types.TenantRole,
+) (types.OrgMemberRole, bool, error) {
+	return "", false, nil
+}
+
+func TestSharedDocumentCreationUsesKBWorkspace(t *testing.T) {
+	t.Setenv("SSRF_WHITELIST", "documents.example")
+	utils.ResetSSRFWhitelistForTest()
+	t.Cleanup(utils.ResetSSRFWhitelistForTest)
+
+	kb := &types.KnowledgeBase{ID: "kb-1", TenantID: 7, MemberSharingEnabled: true}
+	caller := types.Caller{TenantID: 1, UserID: "member", Role: types.TenantRoleContributor}
+	ctx := types.WithExecutionTenant(types.WithCaller(context.Background(), caller), caller.TenantID)
+	callerTenant := &types.Tenant{ID: caller.TenantID, StorageQuota: 1, StorageUsed: 1}
+	ctx = context.WithValue(ctx, types.TenantInfoContextKey, callerTenant)
+	grant, err := access.ResolveKB(ctx, access.KBRequest{Caller: caller}, kb, types.OrgRoleEditor, createDocumentMemberPolicy{}, nil)
+	require.NoError(t, err)
+	writeCtx := grant.Context(ctx)
+
+	cases := []struct {
+		name   string
+		create func(*testing.T, *knowledgeService) (*types.Knowledge, error)
+	}{
+		{"file", func(t *testing.T, svc *knowledgeService) (*types.Knowledge, error) {
+			file := newMultipartFileHeader(t, "doc.txt", "hello")
+			return svc.CreateKnowledgeFromFile(writeCtx, kb.ID, file, nil, nil, "", nil, "", nil)
+		}},
+		{"web link", func(_ *testing.T, svc *knowledgeService) (*types.Knowledge, error) {
+			return svc.CreateKnowledgeFromURL(writeCtx, kb.ID, "https://documents.example/article", "", "", nil, "", nil, "", nil)
+		}},
+		{"file link", func(_ *testing.T, svc *knowledgeService) (*types.Knowledge, error) {
+			return svc.CreateKnowledgeFromURL(writeCtx, kb.ID, "https://documents.example/doc.txt", "", "", nil, "", nil, "", nil)
+		}},
+		{"note", func(_ *testing.T, svc *knowledgeService) (*types.Knowledge, error) {
+			return svc.CreateKnowledgeFromManual(writeCtx, kb.ID, &types.ManualKnowledgePayload{
+				Title: "Note", Content: "hello", Status: types.ManualKnowledgeStatusPublish,
+			}, "")
+		}},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			repo := &createKnowledgeFileRepoStub{}
+			task := &createKnowledgeTaskEnqueuerStub{}
+			tenants := &createDocumentTenantRepo{tenant: &types.Tenant{ID: kb.TenantID}}
+			svc := &knowledgeService{
+				repo: repo, task: task, tenantRepo: tenants,
+				kbService: &createKnowledgeFileKBServiceStub{kb: kb},
+				fileSvc:   &createKnowledgeFileServiceStub{},
+			}
+			doc, err := tc.create(t, svc)
+			require.NoError(t, err)
+			require.Equal(t, kb.TenantID, doc.TenantID)
+			require.Equal(t, kb.ID, doc.KnowledgeBaseID)
+			require.Equal(t, 1, task.calls)
+			require.Equal(t, []uint64{kb.TenantID}, tenants.lookedUp)
+			require.Equal(t, caller, types.CallerFromContext(repo.writeCtx))
+			require.NoError(t, access.RequireKBWrite(repo.writeCtx, kb))
+			tenant, ok := types.TenantInfoFromContext(repo.writeCtx)
+			require.True(t, ok)
+			require.Equal(t, kb.TenantID, tenant.ID)
+		})
+	}
+
+	t.Run("reparse queues work in the KB workspace", func(t *testing.T) {
+		h := newReparseHarness(t, types.ParseStatusCompleted)
+		tenants := &createDocumentTenantRepo{tenant: &types.Tenant{ID: kb.TenantID, StorageUsed: 10}}
+		h.svc.tenantRepo = tenants
+		h.repo.row.StorageSize = 5
+
+		_, err := h.svc.WithDocumentWriteTenantInfo(types.WithExecutionTenant(ctx, kb.TenantID), kb)
+		require.Error(t, err)
+		require.Empty(t, tenants.lookedUp)
+
+		reparseCtx, err := h.svc.WithDocumentWriteTenantInfo(writeCtx, kb)
+		require.NoError(t, err)
+		require.Equal(t, caller, types.CallerFromContext(reparseCtx))
+		doc, err := h.svc.ReparseKnowledge(reparseCtx, h.original.ID, nil)
+		require.NoError(t, err)
+		require.Equal(t, types.ParseStatusPending, doc.ParseStatus)
+		require.Zero(t, tenants.adjustedTenant)
+		require.Zero(t, tenants.storageDelta)
+		require.EqualValues(t, 5, h.repo.row.StorageSize)
+		require.EqualValues(t, 1, callerTenant.StorageUsed)
+		require.Len(t, h.tasks.payloads, 1)
+		require.Equal(t, kb.TenantID, h.tasks.payloads[0].TenantID)
+	})
 }

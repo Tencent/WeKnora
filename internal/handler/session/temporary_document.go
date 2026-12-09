@@ -59,6 +59,12 @@ func (h *Handler) UploadTemporaryDocument(c *gin.Context) {
 	}
 	defer file.Close()
 
+	// Native clients may upload a private temporary copy with a generated name.
+	fileName := fileHeader.Filename
+	if name := strings.TrimSpace(c.PostForm("fileName")); name != "" {
+		fileName = name
+	}
+
 	sourceTenantID, parseErr := types.ParseAgentSourceTenantID(c.PostForm(types.AgentSourceTenantIDParam))
 	if parseErr != nil {
 		c.Error(apperrors.NewBadRequestError(parseErr.Error()))
@@ -69,7 +75,7 @@ func (h *Handler) UploadTemporaryDocument(c *gin.Context) {
 		c.Error(apperrors.NewNotFoundError("Shared agent not found"))
 		return
 	}
-	ext := strings.TrimPrefix(strings.ToLower(filepath.Ext(fileHeader.Filename)), ".")
+	ext := strings.TrimPrefix(strings.ToLower(filepath.Ext(fileName)), ".")
 	options := types.TemporaryDocumentCreateOptions{ParserEngine: strings.TrimSpace(c.PostForm("parser_engine"))}
 	if agent != nil {
 		options.ResourceTenantID = resourceTenantID
@@ -109,23 +115,53 @@ func (h *Handler) UploadTemporaryDocument(c *gin.Context) {
 	}
 	document, err := h.temporaryDocuments.Create(
 		ctx, c.GetUint64(types.TenantIDContextKey.String()), sessionID,
-		fileHeader.Filename, fileHeader.Header.Get("Content-Type"), fileHeader.Size, file, options,
+		fileName, fileHeader.Header.Get("Content-Type"), fileHeader.Size, file, options,
 	)
 	if err != nil {
-		c.Error(apperrors.NewBadRequestError(err.Error()))
-		return
+		if document == nil || document.Status != types.TemporaryDocumentStatusFailed {
+			c.Error(apperrors.NewBadRequestError(err.Error()))
+			return
+		}
+		// The upload succeeded. Return the failed draft so parsing can be retried.
+		logger.Warnf(ctx, "failed to enqueue attachment %s: %v", document.ID, err)
 	}
 	c.JSON(http.StatusAccepted, gin.H{"success": true, "data": document.ForClient()})
+}
+
+func (h *Handler) RetryTemporaryDocument(c *gin.Context) {
+	ctx := c.Request.Context()
+	sessionID := sessionIDParam(c)
+	if _, err := h.sessionService.GetOwnedSession(ctx, sessionID); err != nil {
+		c.Error(apperrors.NewNotFoundError("Session not found"))
+		return
+	}
+	document, err := h.temporaryDocuments.RetryDraft(ctx, c.GetUint64(types.TenantIDContextKey.String()),
+		sessionID, c.Param("attachment_id"))
+	if err != nil {
+		if appErr, ok := apperrors.IsAppError(err); ok {
+			c.Error(appErr)
+		} else {
+			logger.ErrorWithFields(ctx, err, nil)
+			c.Error(apperrors.NewServiceUnavailableError("暂时无法重试解析，请稍后再试。"))
+		}
+		return
+	}
+	c.JSON(http.StatusOK, gin.H{"success": true, "data": document.ForClient()})
 }
 
 func (h *Handler) ListTemporaryDocuments(c *gin.Context) {
 	ctx := c.Request.Context()
 	sessionID := sessionIDParam(c)
-	if _, err := h.sessionService.GetSession(ctx, sessionID); err != nil {
+	getSession, list := h.sessionService.GetSession, h.temporaryDocuments.List
+	draft := c.Query("draft") == "1"
+	if draft {
+		getSession, list = h.sessionService.GetOwnedSession, h.temporaryDocuments.ListDrafts
+	}
+	if _, err := getSession(ctx, sessionID); err != nil {
 		c.Error(apperrors.NewNotFoundError("Session not found"))
 		return
 	}
-	documents, err := h.temporaryDocuments.List(ctx, c.GetUint64(types.TenantIDContextKey.String()), sessionID)
+	documents, err := list(ctx, c.GetUint64(types.TenantIDContextKey.String()), sessionID)
 	if err != nil {
 		c.Error(apperrors.NewInternalServerError(err.Error()))
 		return
@@ -133,7 +169,11 @@ func (h *Handler) ListTemporaryDocuments(c *gin.Context) {
 	for i := range documents {
 		documents[i] = documents[i].ForClient()
 	}
-	c.JSON(http.StatusOK, gin.H{"success": true, "data": documents})
+	response := gin.H{"success": true, "data": documents}
+	if draft {
+		response["draft_only"] = true
+	}
+	c.JSON(http.StatusOK, response)
 }
 
 func (h *Handler) GetTemporaryDocument(c *gin.Context) {
@@ -195,7 +235,27 @@ func (h *Handler) DeleteTemporaryDocument(c *gin.Context) {
 		c.Error(apperrors.NewNotFoundError("Session not found"))
 		return
 	}
-	if err := h.temporaryDocuments.Delete(ctx, c.GetUint64(types.TenantIDContextKey.String()), sessionID, c.Param("attachment_id")); err != nil {
+	tenantID := c.GetUint64(types.TenantIDContextKey.String())
+	attachmentID := c.Param("attachment_id")
+	if c.Query("draft") == "1" {
+		drafts, err := h.temporaryDocuments.ListDrafts(ctx, tenantID, sessionID)
+		if err != nil {
+			_ = c.Error(apperrors.NewInternalServerError(err.Error()))
+			return
+		}
+		isDraft := false
+		for _, document := range drafts {
+			if document.ID == attachmentID {
+				isDraft = true
+				break
+			}
+		}
+		if !isDraft {
+			c.Status(http.StatusNoContent)
+			return
+		}
+	}
+	if err := h.temporaryDocuments.Delete(ctx, tenantID, sessionID, attachmentID); err != nil {
 		c.Error(apperrors.NewInternalServerError(err.Error()))
 		return
 	}

@@ -118,11 +118,12 @@ it does not add a transaction across the database, task queue and search index.
 ## File authorization and transport
 
 File resolvers return request-local `FileAccess` locators before any storage
-reader is opened. The KB catalog accepts only explicit resource bindings to live
-documents in the exact live KB. Registered physical aliases resolve to the same
-resource ID; chunk/wiki text is never authorization evidence. Historical files
-without explicit bindings fail closed and need a trusted migration. A same-tenant
-path or handle prefix cannot replace a KB binding. Message evidence comes from
+reader is opened. The KB catalog accepts explicit resource bindings and
+verifiable local originals from the dedicated file path of a live document in
+the live KB and workspace. Registered physical aliases resolve to their stored
+location. Alternate local spellings also trigger current member checks. Text
+and metadata never establish file ownership. Unknown historical media still
+blocks the first transition to member mode. Message evidence comes from
 persisted content, references, images, artifacts and tool results; tool arguments
 do not prove that the message returned a file. The organization-shared KB
 fallback also checks the catalog for an independent live KB/file binding;

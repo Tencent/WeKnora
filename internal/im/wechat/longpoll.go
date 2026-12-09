@@ -39,6 +39,7 @@ var ErrTokenExpired = fmt.Errorf("wechat bot token expired")
 type LongPollClient struct {
 	botToken   string
 	ilinkBotID string
+	ownerID    string
 	handler    func(ctx context.Context, msg *im.IncomingMessage) error
 	httpClient *http.Client
 	cursor     string // get_updates_buf: opaque cursor for pagination
@@ -181,6 +182,9 @@ func (c *LongPollClient) poll(ctx context.Context) error {
 
 // parseMessage converts a WeixinMessage from getupdates to a unified IncomingMessage.
 func (c *LongPollClient) parseMessage(msg *weixinMessage) *im.IncomingMessage {
+	if c.ownerID != "" && msg.FromUserID != c.ownerID {
+		return nil
+	}
 	contextToken := msg.ContextToken
 
 	// Only process user messages (message_type=1), skip bot messages (message_type=2)

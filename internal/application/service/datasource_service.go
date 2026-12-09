@@ -6,8 +6,10 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"maps"
 	"mime/multipart"
 	"reflect"
+	"regexp"
 	"slices"
 	"strings"
 	"time"
@@ -22,6 +24,7 @@ import (
 	"github.com/Tencent/WeKnora/internal/types"
 	"github.com/Tencent/WeKnora/internal/types/interfaces"
 	secutils "github.com/Tencent/WeKnora/internal/utils"
+	"github.com/google/uuid"
 	"github.com/hibiken/asynq"
 )
 
@@ -154,6 +157,59 @@ func (s *DataSourceService) UpdateDataSource(ctx context.Context, ds *types.Data
 	return s.updateDataSource(ctx, ds, nil, nil)
 }
 
+// ActivateAndSyncDataSource owns the first sync even when the calling page
+// closes. One persisted log and queue ID identify this activation on retries.
+func (s *DataSourceService) ActivateAndSyncDataSource(ctx context.Context, update *types.DataSource) (*types.DataSource, error) {
+	if update == nil || update.ID == "" || update.Status != types.DataSourceStatusActive {
+		return nil, datasource.ErrDataSourceInvalid
+	}
+	ds, err := s.dsRepo.FindByID(ctx, update.ID)
+	if err != nil {
+		return nil, err
+	}
+	if ds.TenantID != update.TenantID || ds.KnowledgeBaseID != update.KnowledgeBaseID || ds.Type != update.Type {
+		return nil, datasource.ErrDataSourceInvalid
+	}
+	firstID := uuid.NewSHA1(uuid.NameSpaceURL, []byte("weknora:datasource:initial-sync:"+ds.ID)).String()
+	log, err := s.syncLogRepo.FindByID(ctx, firstID)
+	if err != nil && !errors.Is(err, datasource.ErrSyncLogNotFound) {
+		return nil, err
+	}
+	if log == nil {
+		if ds.Status == types.DataSourceStatusPaused {
+			ds, err = s.updateDataSource(ctx, update, ds, []string{
+				"activate", "config", "sync_schedule", "sync_mode", "conflict_strategy", "sync_deletions",
+			})
+			if err == nil {
+				// The scheduler must see the first sync receipt before cron
+				// can trigger this source.
+				defer s.updateDataSourceSchedule(ctx, ds)
+			}
+			if errors.Is(err, types.ErrDataSourceSettingsConflict) {
+				ds, err = s.dsRepo.FindByID(ctx, update.ID)
+			}
+			if err != nil {
+				return nil, err
+			}
+		}
+		if ds.Status != types.DataSourceStatusActive {
+			return nil, types.ErrDataSourceSettingsConflict
+		}
+		log, err = s.findOrCreateSyncLog(ctx, ds, firstID)
+		if err != nil {
+			return nil, err
+		}
+	}
+	if log.Status == types.SyncLogStatusRunning && ds.Status == types.DataSourceStatusActive {
+		log, err = s.enqueueDataSourceSync(ctx, ds, log, "initial", "dssync-initial:"+firstID)
+		if err != nil && log == nil {
+			return nil, err
+		}
+	}
+	ds.LatestSyncLog = log
+	return ds, nil
+}
+
 // PatchDataSourceSyncSettings preserves worker state and settings omitted by the caller.
 func (s *DataSourceService) PatchDataSourceSyncSettings(
 	ctx context.Context, before, after *types.DataSource, fields []string,
@@ -216,7 +272,16 @@ func (s *DataSourceService) updateDataSource(
 				merged.Credentials = nil
 			}
 			merged.StripNonSecretCredentials(ds.Type)
-			if blob, err := merged.ToJSON(); err == nil {
+			if before != nil {
+				// Resource selection owns no credential fields. Keep the stored
+				// representation so re-encryption cannot look like a concurrent
+				// credential replacement.
+				blob, err := withStoredDataSourceCredentials(ds.Config, existing.Config)
+				if err != nil {
+					return nil, err
+				}
+				ds.Config = blob
+			} else if blob, err := merged.ToJSON(); err == nil {
 				ds.Config = blob
 			}
 			mergedCfg = &merged
@@ -269,9 +334,8 @@ func (s *DataSourceService) updateDataSource(
 		}
 	}
 
-	// Update cron schedule
-	if err := s.scheduler.AddOrUpdate(ds); err != nil {
-		logger.Warnf(ctx, "failed to update cron for ds=%s: %v", ds.ID, err)
+	if !slices.Contains(fields, "activate") {
+		s.updateDataSourceSchedule(ctx, ds)
 	}
 
 	logger.Infof(ctx, "data source updated: id=%s", ds.ID)
@@ -281,11 +345,14 @@ func (s *DataSourceService) updateDataSource(
 	return ds, nil
 }
 
-// UpdateDataSourceCredentials replaces the connector credential map. This is
-// a single atomic write; the previous credential set is discarded entirely
-// (callers cannot patch individual keys because half-configured connector
-// auth is meaningless). After persisting, the live connection is validated
-// so the caller learns immediately if the new credentials are wrong.
+func (s *DataSourceService) updateDataSourceSchedule(ctx context.Context, ds *types.DataSource) {
+	if err := s.scheduler.AddOrUpdate(ds); err != nil {
+		logger.Warnf(ctx, "failed to update cron for ds=%s: %v", ds.ID, err)
+	}
+}
+
+// UpdateDataSourceCredentials validates a changed credential map before
+// replacing it atomically, provided the previously read credentials still match.
 func (s *DataSourceService) UpdateDataSourceCredentials(
 	ctx context.Context, id string, credentials map[string]interface{},
 ) (*types.DataSource, error) {
@@ -303,28 +370,73 @@ func (s *DataSourceService) UpdateDataSourceCredentials(
 	if parsed == nil {
 		parsed = &types.DataSourceConfig{Type: existing.Type}
 	}
-	parsed.Credentials = credentials
-	parsed.StripNonSecretCredentials(existing.Type)
-	blob, err := parsed.ToJSON()
+	next := &types.DataSourceConfig{Credentials: maps.Clone(credentials)}
+	next.StripNonSecretCredentials(existing.Type)
+	if reflect.DeepEqual(parsed.Credentials, next.Credentials) {
+		return existing, nil
+	}
+	previous, err := storedDataSourceCredentials(existing.Config)
 	if err != nil {
 		return nil, err
 	}
-	existing.Config = blob
-
-	// Run live validation now that the credentials are in place — surfaces
-	// "wrong token" feedback immediately to the user instead of waiting for
-	// the next scheduled sync.
-	if err := s.validateDataSourceConfig(ctx, existing, false); err != nil {
+	encoded, err := next.ToJSON()
+	if err != nil {
 		return nil, err
 	}
-	if err := s.dsRepo.Update(ctx, existing); err != nil {
+	replacement, err := storedDataSourceCredentials(encoded)
+	if err != nil {
+		return nil, err
+	}
+	connector, err := s.connectorRegistry.Get(existing.Type)
+	if err != nil {
+		return nil, err
+	}
+	parsed.Credentials = next.Credentials
+	if err := connector.Validate(ctx, parsed); err != nil {
+		return nil, err
+	}
+	if err := s.dsRepo.PatchCredentials(ctx, existing, previous, replacement); err != nil {
 		return nil, err
 	}
 	logger.Infof(ctx, "DataSource credentials updated: id=%s", secutils.SanitizeForLog(id))
 	recordKBActivity(ctx, s.audit, existing.TenantID, existing.KnowledgeBaseID, types.AuditActionDataSourceUpdated,
 		"data_source", existing.ID, types.AuditOutcomeSuccess,
 		map[string]any{"name": existing.Name, "type": existing.Type, "changed_fields": []string{"credentials"}})
-	return existing, nil
+	return s.dsRepo.FindByID(ctx, existing.ID)
+}
+
+func withStoredDataSourceCredentials(config, existing types.JSON) (types.JSON, error) {
+	var fields map[string]json.RawMessage
+	if err := json.Unmarshal(config, &fields); err != nil {
+		return nil, err
+	}
+	if fields == nil {
+		return nil, datasource.ErrInvalidConfig
+	}
+	credentials, err := storedDataSourceCredentials(existing)
+	if err != nil {
+		return nil, err
+	}
+	fields["credentials"] = json.RawMessage(credentials)
+	blob, err := json.Marshal(fields)
+	return types.JSON(blob), err
+}
+
+// storedDataSourceCredentials reads the raw, possibly encrypted credential
+// value for compare-and-swap without re-encoding the rest of the config.
+func storedDataSourceCredentials(config types.JSON) (string, error) {
+	var fields struct {
+		Credentials json.RawMessage `json:"credentials"`
+	}
+	if len(config) != 0 {
+		if err := json.Unmarshal(config, &fields); err != nil {
+			return "", err
+		}
+	}
+	if len(fields.Credentials) == 0 {
+		return "null", nil
+	}
+	return string(fields.Credentials), nil
 }
 
 // ClearDataSourceCredentials wipes the connector credential map without
@@ -337,29 +449,14 @@ func (s *DataSourceService) ClearDataSourceCredentials(ctx context.Context, id s
 	if err != nil {
 		return err
 	}
-	parsed, err := existing.ParseConfig()
+	previous, err := storedDataSourceCredentials(existing.Config)
 	if err != nil {
 		return err
 	}
-	if parsed == nil {
+	if previous == "null" {
 		return nil
 	}
-	parsed.StripNonSecretCredentials(existing.Type)
-	if !parsed.HasConfiguredCredentials(existing.Type) {
-		blob, err := parsed.ToJSON()
-		if err != nil {
-			return err
-		}
-		existing.Config = blob
-		return s.dsRepo.Update(ctx, existing)
-	}
-	parsed.Credentials = nil
-	blob, err := parsed.ToJSON()
-	if err != nil {
-		return err
-	}
-	existing.Config = blob
-	if err := s.dsRepo.Update(ctx, existing); err != nil {
+	if err := s.dsRepo.PatchCredentials(ctx, existing, previous, "null"); err != nil {
 		return err
 	}
 	logger.Infof(ctx, "DataSource credentials cleared by user: id=%s", secutils.SanitizeForLog(id))
@@ -416,23 +513,15 @@ func (s *DataSourceService) ValidateConnection(ctx context.Context, dsID string)
 		return datasource.ErrInvalidConfig
 	}
 
-	// Validate connection
-	if err := connector.Validate(ctx, config); err != nil {
-		// Update data source with error
-		ds.Status = types.DataSourceStatusError
-		ds.ErrorMessage = err.Error()
-		_ = s.dsRepo.Update(ctx, ds)
+	validationErr := connector.Validate(ctx, config)
+	var validationMessage string
+	if validationErr != nil {
+		validationMessage = validationErr.Error()
+	}
+	if err := s.dsRepo.UpdateConnectionState(ctx, ds, validationMessage); err != nil {
 		return err
 	}
-
-	// Clear error if it was previously in error state
-	if ds.Status == types.DataSourceStatusError {
-		ds.Status = types.DataSourceStatusActive
-		ds.ErrorMessage = ""
-		_ = s.dsRepo.Update(ctx, ds)
-	}
-
-	return nil
+	return validationErr
 }
 
 // ListAvailableResources lists resources available for sync in the external system.
@@ -501,8 +590,11 @@ func (s *DataSourceService) ResolveResourceAncestors(
 	return ancestors, nil
 }
 
-// ManualSync triggers an immediate sync for a data source
-func (s *DataSourceService) ManualSync(ctx context.Context, dsID string) (*types.SyncLog, error) {
+var manualSyncRequestID = regexp.MustCompile(`^[a-zA-Z0-9_-]{8,64}$`)
+
+// ManualSync triggers an immediate sync. A request ID preserves the receipt
+// when the caller has to retry after losing the response.
+func (s *DataSourceService) ManualSync(ctx context.Context, dsID, requestID string) (*types.SyncLog, error) {
 	ds, err := s.GetDataSource(ctx, dsID)
 	if err != nil {
 		return nil, err
@@ -514,59 +606,109 @@ func (s *DataSourceService) ManualSync(ctx context.Context, dsID string) (*types
 		return nil, datasource.ErrDataSourceNotActive
 	}
 
-	// Create sync log
-	syncLog := &types.SyncLog{
-		DataSourceID: dsID,
-		TenantID:     ds.TenantID,
-		Status:       types.SyncLogStatusRunning,
-		StartedAt:    time.Now().UTC(),
+	var logID string
+	if requestID != "" {
+		if !manualSyncRequestID.MatchString(requestID) {
+			return nil, datasource.ErrDataSourceInvalid
+		}
+		actor := types.TaskInitiatorFromContext(ctx)
+		key := fmt.Sprintf("weknora:datasource:manual-sync:%d:%s:%s:%d:%s",
+			ds.TenantID, ds.ID, actor.UserID, actor.APIKeyID, requestID)
+		logID = uuid.NewSHA1(uuid.NameSpaceURL, []byte(key)).String()
 	}
 
-	if err := s.syncLogRepo.Create(ctx, syncLog); err != nil {
-		logger.Errorf(ctx, "failed to create sync log: %v", err)
+	syncLog, err := s.findOrCreateSyncLog(ctx, ds, logID)
+	if err != nil {
 		return nil, err
 	}
+	if logID == "" {
+		return s.enqueueDataSourceSync(ctx, ds, syncLog, "manual", "")
+	}
+	if syncLog.Status != types.SyncLogStatusRunning {
+		return syncLog, nil
+	}
+	log, err := s.enqueueDataSourceSync(ctx, ds, syncLog, "manual", "dssync-manual:"+logID)
+	if log != nil {
+		return log, nil
+	}
+	return nil, err
+}
 
-	// Enqueue sync task
+func (s *DataSourceService) findOrCreateSyncLog(ctx context.Context, ds *types.DataSource, logID string) (*types.SyncLog, error) {
+	if logID != "" {
+		log, err := s.syncLogRepo.FindByID(ctx, logID)
+		if err == nil || !errors.Is(err, datasource.ErrSyncLogNotFound) {
+			return log, err
+		}
+	}
+	log := &types.SyncLog{
+		ID: logID, DataSourceID: ds.ID, TenantID: ds.TenantID,
+		Status: types.SyncLogStatusRunning, StartedAt: time.Now().UTC(),
+	}
+	if err := s.syncLogRepo.Create(ctx, log); err != nil {
+		if logID != "" {
+			if existing, readErr := s.syncLogRepo.FindByID(ctx, logID); readErr == nil {
+				return existing, nil
+			}
+		}
+		return nil, err
+	}
+	return log, nil
+}
+
+func (s *DataSourceService) enqueueDataSourceSync(
+	ctx context.Context, ds *types.DataSource, syncLog *types.SyncLog, trigger, taskID string,
+) (*types.SyncLog, error) {
 	payload := &types.DataSourceSyncPayload{
-		DataSourceID: dsID,
+		DataSourceID: ds.ID,
 		TenantID:     ds.TenantID,
 		SyncLogID:    syncLog.ID,
 		ForceFull:    false,
 		Initiator:    types.TaskInitiatorFromContext(ctx),
-		Trigger:      "manual",
+		Trigger:      trigger,
 		Language:     types.LanguageFromContextOrDefault(ctx),
 	}
 	langfuse.InjectTracing(ctx, payload)
 
 	payloadJSON, _ := json.Marshal(payload)
-	task := asynq.NewTask(types.TypeDataSourceSync, payloadJSON,
-		asynq.Queue(types.QueueSync), asynq.MaxRetry(5), asynq.Timeout(2*time.Hour))
+	options := []asynq.Option{asynq.Queue(types.QueueSync), asynq.MaxRetry(5), asynq.Timeout(2 * time.Hour)}
+	if taskID != "" {
+		options = append(options, asynq.TaskID(taskID))
+	}
+	task := asynq.NewTask(types.TypeDataSourceSync, payloadJSON)
 
-	info, err := s.taskEnqueuer.Enqueue(task)
+	info, err := s.taskEnqueuer.Enqueue(task, options...)
+	if taskID != "" && errors.Is(err, asynq.ErrTaskIDConflict) {
+		return syncLog, nil
+	}
 	if err != nil {
 		logger.Errorf(ctx, "failed to enqueue sync task: %v", err)
 		syncLog.Status = types.SyncLogStatusFailed
 		syncLog.FinishedAt = timePtr(time.Now().UTC())
 		syncLog.ErrorMessage = err.Error()
-		_ = s.syncLogRepo.Update(ctx, syncLog)
+		if updateErr := s.syncLogRepo.Update(ctx, syncLog); updateErr != nil {
+			return nil, updateErr
+		}
 		if ds.Status != types.DataSourceStatusPaused {
 			ds.Status = types.DataSourceStatusError
 		}
 		ds.ErrorMessage = fmt.Sprintf("Failed to enqueue sync: %v", err)
-		_ = s.dsRepo.Update(ctx, ds)
+		_ = s.dsRepo.UpdateSyncState(ctx, ds)
 		recordKBActivity(ctx, s.audit, ds.TenantID, ds.KnowledgeBaseID, types.AuditActionDataSourceSyncFailed,
 			"data_source", ds.ID, types.AuditOutcomeFailed,
-			map[string]any{"name": ds.Name, "type": ds.Type, "sync_log_id": syncLog.ID, "trigger": "manual"})
+			map[string]any{"name": ds.Name, "type": ds.Type, "sync_log_id": syncLog.ID, "trigger": trigger})
+		if taskID != "" {
+			return syncLog, err
+		}
 		return nil, err
 	}
 
-	logger.Infof(ctx, "sync task enqueued: ds=%s syncLog=%s", dsID, syncLog.ID)
+	logger.Infof(ctx, "sync task enqueued: ds=%s syncLog=%s", ds.ID, syncLog.ID)
 	recordKBActivity(ctx, s.audit, ds.TenantID, ds.KnowledgeBaseID, types.AuditActionDataSourceSyncStarted,
 		"data_source", ds.ID, types.AuditOutcomeAccepted,
 		map[string]any{
 			"name": ds.Name, "type": ds.Type, "sync_log_id": syncLog.ID,
-			"task_id": info.ID, "trigger": "manual", "processing_status": "pending",
+			"task_id": info.ID, "trigger": trigger, "processing_status": "pending",
 		})
 	return syncLog, nil
 }
@@ -853,6 +995,12 @@ func (s *DataSourceService) ProcessSync(ctx context.Context, task *asynq.Task) e
 	var ingestErr error
 	nonBlockingFailures := 0
 	for _, item := range items {
+		if _, err := s.dsRepo.FindByID(ctx, ds.ID); err != nil {
+			if errors.Is(err, datasource.ErrDataSourceNotFound) {
+				return s.cancelSyncLog(ctx, syncLog, "data source has been deleted")
+			}
+			return fmt.Errorf("check data source before ingest: %w", err)
+		}
 		item := item
 		nonBlocking, err := s.applyFetchedItem(withKBActivitySuppressed(ctx), ds, &item, autoTagIDs, result)
 		if nonBlocking || errors.Is(err, ErrInvalidFileType) {
@@ -1118,6 +1266,10 @@ func (s *DataSourceService) applyFetchedItem(
 		existing, lookupErr := repo.FindByDataSourceExternalID(
 			ctx, ds.TenantID, ds.KnowledgeBaseID, ds.ID, item.ExternalID,
 		)
+		var children []string
+		if lookupErr == nil && item.ReplacesSubtree {
+			children, lookupErr = s.staleSubtreeIDs(ctx, ds, item.ExternalID, nil)
+		}
 		if lookupErr != nil {
 			logger.Errorf(ctx, "failed to find deleted knowledge for external_id=%s (ds=%s, kb=%s): %v",
 				item.ExternalID, ds.ID, ds.KnowledgeBaseID, lookupErr)
@@ -1130,24 +1282,36 @@ func (s *DataSourceService) applyFetchedItem(
 			})
 			return false, nil
 		}
-		if existing == nil {
+		if existing == nil && len(children) == 0 {
 			// Deletion is idempotent: the source item may already have been
 			// removed manually or by an earlier sync.
-			s.sweepStaleSubtree(ctx, ds, item)
 			result.Skipped++
 			if selectedDeleted {
 				recordSyncDeletedItem(result, ds, nil, item)
 			}
 			return false, nil
 		}
-		if deleteErr := s.knowledgeService.DeleteKnowledge(ctx, existing.ID); deleteErr != nil {
-			// The cursor is already past this item, so a failed deletion normally
-			// retries only on a later full sync. Counted separately so the
-			// sync-log message can warn the operator about this gap.
+		var deleteErr error
+		if len(children) > 0 {
+			ids := children
+			if existing != nil {
+				ids = append(ids, existing.ID)
+			}
+			deleteErr = s.knowledgeService.DeleteKnowledgeList(ctx, ids)
+			if deleteErr == nil {
+				deleteErr = repo.HardDeleteKnowledgeList(ctx, ds.TenantID, ids)
+			}
+		} else {
+			deleteErr = s.knowledgeService.DeleteKnowledge(ctx, existing.ID)
+			if deleteErr == nil {
+				deleteErr = repo.HardDeleteKnowledge(ctx, ds.TenantID, existing.ID)
+			}
+		}
+		if deleteErr != nil {
 			result.Failed++
 			result.DeletionFailed++
-			logger.Errorf(ctx, "failed to delete knowledge %s for external_id=%s (ds=%s): %v",
-				existing.ID, item.ExternalID, ds.ID, deleteErr)
+			logger.Errorf(ctx, "failed to delete knowledge for external_id=%s (ds=%s): %v",
+				item.ExternalID, ds.ID, deleteErr)
 			recordSyncError(result, types.SyncItemError{
 				Title:   item.Title,
 				Code:    "deletion_failed",
@@ -1155,19 +1319,6 @@ func (s *DataSourceService) applyFetchedItem(
 			})
 			return false, nil
 		}
-		if herr := repo.HardDeleteKnowledge(ctx, ds.TenantID, existing.ID); herr != nil {
-			result.Failed++
-			result.DeletionFailed++
-			logger.Errorf(ctx, "failed to hard-delete knowledge %s for external_id=%s (ds=%s): %v",
-				existing.ID, item.ExternalID, ds.ID, herr)
-			recordSyncError(result, types.SyncItemError{
-				Title:   item.Title,
-				Code:    "deletion_failed",
-				Message: "Deletion failed; see server logs",
-			})
-			return false, nil
-		}
-		s.sweepStaleSubtree(ctx, ds, item)
 		result.Deleted++
 		recordSyncDeletedItem(result, ds, existing, item)
 		return false, nil
@@ -1311,7 +1462,7 @@ func resyncRequired(cfg *types.DataSourceConfig) bool {
 // connectors the migration tags all implement StreamingConnector.
 func (s *DataSourceService) clearResyncMarker(ctx context.Context, ds *types.DataSource) {
 	cfg, err := ds.ParseConfig()
-	if err == nil && cfg.Settings[feishuSettingResyncRequired] == nil {
+	if err == nil && (cfg == nil || cfg.Settings[feishuSettingResyncRequired] == nil) {
 		return
 	}
 	// Re-read the row before writing: the upgraded sync may have run long, and
@@ -1323,23 +1474,32 @@ func (s *DataSourceService) clearResyncMarker(ctx context.Context, ds *types.Dat
 		logger.Warnf(ctx, "failed to clear resync_required marker, re-read failed: ds=%s err=%v", ds.ID, err)
 		return
 	}
-	cfg, err = fresh.ParseConfig()
-	if err != nil {
+	var config map[string]json.RawMessage
+	if err := json.Unmarshal(fresh.Config, &config); err != nil {
 		logger.Warnf(ctx, "failed to clear resync_required marker, config unreadable: ds=%s err=%v", ds.ID, err)
 		return
 	}
-	if cfg.Settings[feishuSettingResyncRequired] == nil {
+	if len(config["settings"]) == 0 {
 		return
 	}
-	delete(cfg.Settings, feishuSettingResyncRequired)
-	blob, err := cfg.ToJSON()
+	var settings map[string]json.RawMessage
+	if err := json.Unmarshal(config["settings"], &settings); err != nil || settings[feishuSettingResyncRequired] == nil {
+		return
+	}
+	delete(settings, feishuSettingResyncRequired)
+	config["settings"], err = json.Marshal(settings)
+	if err != nil {
+		logger.Warnf(ctx, "failed to clear resync_required marker, settings re-encode failed: ds=%s err=%v", ds.ID, err)
+		return
+	}
+	blob, err := json.Marshal(config)
 	if err != nil {
 		logger.Warnf(ctx, "failed to clear resync_required marker, config re-encode failed: ds=%s err=%v", ds.ID, err)
 		return
 	}
-	beforeConfig := fresh.Config
-	fresh.Config = blob
-	if err := s.dsRepo.PatchSyncSettings(ctx, fresh, beforeConfig, []string{"config"}); err != nil {
+	after := *fresh
+	after.Config = types.JSON(blob)
+	if err := s.dsRepo.PatchSyncSettings(ctx, &after, fresh.Config, []string{"config"}); err != nil {
 		logger.Warnf(ctx, "failed to clear resync_required marker: ds=%s err=%v", ds.ID, err)
 	}
 }
@@ -1390,6 +1550,10 @@ func (h *streamSyncHandler) Emit(ctx context.Context, item types.FetchedItem) er
 	if err := ctx.Err(); err != nil {
 		return err
 	}
+	if _, err := h.svc.dsRepo.FindByID(ctx, h.ds.ID); err != nil {
+		h.ingestErr = err
+		return err
+	}
 	h.result.Total++
 	failedBefore := h.result.Failed
 	createdBefore := h.result.Created
@@ -1428,6 +1592,10 @@ func (h *streamSyncHandler) Checkpoint(ctx context.Context, cursor *types.SyncCu
 	}
 	if cursor == nil {
 		return nil
+	}
+	if _, err := h.svc.dsRepo.FindByID(ctx, h.ds.ID); err != nil {
+		h.ingestErr = err
+		return err
 	}
 	cursorJSON, err := cursor.ToJSON()
 	if err != nil {
@@ -1545,6 +1713,9 @@ func (s *DataSourceService) processSyncStreaming(
 		abortErrMsg = handler.ingestErr.Error()
 	} else if fetchErr != nil {
 		abortErrMsg = fmt.Sprintf("Fetch failed: %v", fetchErr)
+	}
+	if errors.Is(fetchErr, datasource.ErrDataSourceNotFound) {
+		return s.cancelSyncLog(ctx, syncLog, "data source has been deleted")
 	}
 	if fetchErr != nil {
 		// Progress so far is already checkpointed onto ds.LastSyncCursor; leave
@@ -2025,20 +2196,37 @@ func (s *DataSourceService) sweepStaleSubtree(ctx context.Context, ds *types.Dat
 	if !item.ReplacesSubtree || item.ExternalID == "" {
 		return
 	}
-	repo := s.knowledgeService.GetRepository()
-	children, err := repo.FindByMetadataKeyPrefix(ctx, ds.TenantID, ds.KnowledgeBaseID, "external_id", types.SubtreeChildPrefix(item.ExternalID))
+	ids, err := s.staleSubtreeIDs(ctx, ds, item.ExternalID, item.SubtreeKeep)
 	if err != nil {
 		logger.Warnf(ctx, "failed to list subtree of external_id=%s: %v", item.ExternalID, err)
 		return
 	}
-	if len(children) == 0 {
+	if len(ids) == 0 {
 		return
+	}
+	// Batch the deletion so a node whose attachment set shrank from N pays one
+	// round of the delete fan-out rather than N sequential ones.
+	if derr := s.knowledgeService.DeleteKnowledgeList(ctx, ids); derr != nil {
+		logger.Warnf(ctx, "failed to delete %d stale sub-item(s) of external_id=%s: %v",
+			len(ids), item.ExternalID, derr)
+	} else if herr := s.knowledgeService.GetRepository().HardDeleteKnowledgeList(ctx, ds.TenantID, ids); herr != nil {
+		logger.Warnf(ctx, "failed to hard-delete %d stale sub-item(s) of external_id=%s: %v",
+			len(ids), item.ExternalID, herr)
+	}
+}
+
+func (s *DataSourceService) staleSubtreeIDs(ctx context.Context, ds *types.DataSource, externalID string, keep []string) ([]string, error) {
+	repo := s.knowledgeService.GetRepository()
+	children, err := repo.FindByMetadataKeyPrefix(ctx, ds.TenantID, ds.KnowledgeBaseID, "external_id", types.SubtreeChildPrefix(externalID))
+	if err != nil {
+		return nil, err
 	}
 	ids := make([]string, 0, len(children))
 	for _, child := range children {
 		// Scope to this data source so identical external_id prefixes from
 		// another connector in the same KB cannot be swept.
-		if child.GetMetadata()["datasource_id"] != ds.ID {
+		metadata := child.GetMetadata()
+		if metadata["datasource_id"] != ds.ID {
 			continue
 		}
 		// A child still present in the source is preserved even if it could not be
@@ -2049,23 +2237,12 @@ func (s *DataSourceService) sweepStaleSubtree(ctx context.Context, ds *types.Dat
 		// it identically to the keep-set entries the connector built. SubtreeKeep
 		// holds one entry per still-present sub-item of this node (a small set), so
 		// a linear scan is cheaper than materializing a lookup map.
-		if slices.Contains(item.SubtreeKeep, child.GetMetadata()["external_id"]) {
+		if slices.Contains(keep, metadata["external_id"]) {
 			continue
 		}
 		ids = append(ids, child.ID)
 	}
-	if len(ids) == 0 {
-		return
-	}
-	// Batch the deletion so a node whose attachment set shrank from N pays one
-	// round of the delete fan-out rather than N sequential ones.
-	if derr := s.knowledgeService.DeleteKnowledgeList(ctx, ids); derr != nil {
-		logger.Warnf(ctx, "failed to delete %d stale sub-item(s) of external_id=%s: %v",
-			len(ids), item.ExternalID, derr)
-	} else if herr := repo.HardDeleteKnowledgeList(ctx, ds.TenantID, ids); herr != nil {
-		logger.Warnf(ctx, "failed to hard-delete %d stale sub-item(s) of external_id=%s: %v",
-			len(ids), item.ExternalID, herr)
-	}
+	return ids, nil
 }
 
 // bytesToFileHeader wraps a []byte into a *multipart.FileHeader so it can be

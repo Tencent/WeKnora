@@ -125,6 +125,66 @@ func (r *taskPendingOpsRepository) EnqueueBatchIfKnowledgeBaseActive(
 	return accepted && err == nil, err
 }
 
+func (r *taskPendingOpsRepository) EnqueueWikiBackfill(ctx context.Context, tenantID uint64, kbID string, ops []*types.TaskPendingOp) (int, error) {
+	if len(ops) == 0 {
+		return 0, nil
+	}
+	for _, op := range ops {
+		if err := preparePendingOp(op); err != nil {
+			return 0, err
+		}
+		if op.TenantID != tenantID || op.ScopeID != kbID || op.Scope != types.TaskScopeKnowledgeBase ||
+			op.TaskType != ops[0].TaskType || op.Op != ops[0].Op || op.DedupKey == "" {
+			return 0, errors.New("invalid wiki backfill operation")
+		}
+	}
+	var added int
+	err := r.db.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
+		kb := tx.Model(&types.KnowledgeBase{}).Where("id = ? AND tenant_id = ?", kbID, tenantID)
+		if err := lockKnowledgeBase(kb); err != nil {
+			if errors.Is(err, gorm.ErrRecordNotFound) {
+				return ErrKnowledgeBaseNotFound
+			}
+			return err
+		}
+		active, err := tenantActiveWithinTx(tx, tenantID)
+		if err != nil {
+			return err
+		}
+		if !active {
+			return ErrKnowledgeBaseNotFound
+		}
+		var existing []string
+		if err := tx.Model(&types.TaskPendingOp{}).
+			Where("tenant_id = ? AND task_type = ? AND scope = ? AND scope_id = ? AND op = ?",
+				tenantID, ops[0].TaskType, types.TaskScopeKnowledgeBase, kbID, ops[0].Op).
+			Distinct().Pluck("dedup_key", &existing).Error; err != nil {
+			return err
+		}
+		seen := make(map[string]struct{}, len(existing))
+		for _, key := range existing {
+			seen[key] = struct{}{}
+		}
+		fresh := make([]*types.TaskPendingOp, 0, len(ops))
+		for _, op := range ops {
+			if _, queued := seen[op.DedupKey]; queued {
+				continue
+			}
+			fresh = append(fresh, op)
+			seen[op.DedupKey] = struct{}{}
+		}
+		added = len(fresh)
+		if added == 0 {
+			return nil
+		}
+		return tx.CreateInBatches(fresh, 100).Error
+	})
+	if err != nil {
+		return 0, err
+	}
+	return added, nil
+}
+
 // tenantActiveWithinTx reports whether the tenant row exists and is not
 // soft-deleted, inside the caller's transaction. Callers that cannot see a
 // tenants table (legacy test doubles) fail closed.

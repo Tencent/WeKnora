@@ -33,6 +33,8 @@ type KBAccess struct {
 	Caller            types.Caller
 	EffectiveTenantID uint64
 	Permission        types.OrgMemberRole
+	MemberScoped      bool
+	members           KBMemberPolicyLookup
 	// A read resolution must not mint a write grant even for the KB owner.
 	operationPermission types.OrgMemberRole
 }
@@ -58,7 +60,8 @@ func (a *KBAccess) WithGrant(ctx context.Context) context.Context {
 	if existing, ok := ctx.Value(types.CallerContextKey).(types.Caller); ok && existing != caller {
 		return ctx // A grant cannot replace an already authenticated caller.
 	}
-	grants, _ := ctx.Value(types.KBGrantsContextKey).([]kbGrant)
+	ctx = WithKBMemberPolicyLookup(ctx, a.members)
+	grants := kbGrantsFromContext(ctx).grants
 	permission := a.Permission
 	if a.operationPermission.IsValid() && permission.HasPermission(a.operationPermission) {
 		permission = a.operationPermission
@@ -67,7 +70,7 @@ func (a *KBAccess) WithGrant(ctx context.Context) context.Context {
 		append([]kbGrant(nil), grants...),
 		kbGrant{caller: caller, kbID: a.KnowledgeBase.ID, tenantID: a.EffectiveTenantID, permission: permission},
 	)
-	return context.WithValue(types.WithCaller(ctx, caller), types.KBGrantsContextKey, grants)
+	return withKBGrants(types.WithCaller(ctx, caller), grants)
 }
 
 // KBShareLookup resolves organization sharing with the caller role cap.
@@ -95,6 +98,9 @@ type AgentShareLookup interface {
 func ResolveKB(ctx context.Context, request KBRequest, kb *types.KnowledgeBase, required types.OrgMemberRole,
 	shares KBShareLookup, agents AgentShareLookup,
 ) (*KBAccess, error) {
+	if !required.IsValid() {
+		return nil, ErrForbidden
+	}
 	if request.Caller.TenantID == 0 {
 		return nil, ErrUnauthorized
 	}
@@ -108,18 +114,32 @@ func ResolveKB(ctx context.Context, request KBRequest, kb *types.KnowledgeBase, 
 	if caller, ok := ctx.Value(types.CallerContextKey).(types.Caller); ok && caller != request.Caller {
 		return nil, ErrForbidden
 	}
+	members := kbMemberLookup(ctx, shares)
+	memberRole, scoped, err := checkMemberKB(ctx, members, kb.ID, request.Caller)
+	if err != nil {
+		return nil, err
+	}
 	grant := func(permission types.OrgMemberRole) (*KBAccess, error) {
 		return &KBAccess{
 			KnowledgeBase: kb, Caller: request.Caller,
 			EffectiveTenantID: kb.TenantID, Permission: permission, operationPermission: required,
+			MemberScoped: scoped, members: members,
 		}, nil
+	}
+	if scoped {
+		if memberRole.IsValid() && memberRole.HasPermission(required) {
+			return grant(memberRole)
+		}
+		return nil, ErrForbidden
+	}
+	if kb.MemberSharingEnabled {
+		return nil, ErrForbidden
 	}
 	if kb.TenantID == request.Caller.TenantID {
 		return grant(types.OrgRoleAdmin)
 	}
 	if shares != nil {
-		permissions := NewKBSharePermissions(ctx, shares, request.Caller.TenantID, request.Caller.Role)
-		permission, shared, err := permissions.Permission(kb.ID)
+		permission, shared, err := shares.CheckTenantKBPermission(ctx, kb.ID, request.Caller.TenantID, request.Caller.Role)
 		if err == nil && shared && permission.HasPermission(required) {
 			return grant(permission)
 		}

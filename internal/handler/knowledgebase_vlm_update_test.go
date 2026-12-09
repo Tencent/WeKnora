@@ -32,6 +32,13 @@ func (s *vlmUpdateKBService) UpdateKnowledgeBase(
 	return s.kb, nil
 }
 
+func (s *vlmUpdateKBService) UpdateKnowledgeBaseFromSnapshot(
+	ctx context.Context, kb *types.KnowledgeBase, name, description string,
+	config *types.KnowledgeBaseConfig, vlm *types.VLMConfig,
+) (*types.KnowledgeBase, error) {
+	return s.UpdateKnowledgeBase(ctx, kb.ID, name, description, config, vlm)
+}
+
 type vlmUpdateShareStub struct {
 	interfaces.KBShareService
 	permission types.OrgMemberRole

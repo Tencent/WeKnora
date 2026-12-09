@@ -279,7 +279,8 @@ type WikiPage struct {
 // persisting them or loading backlink content.
 type WikiPageDetail struct {
 	*WikiPage
-	InLinkTitles map[string]string `json:"in_link_titles"`
+	InLinkTitles           map[string]string `json:"in_link_titles"`
+	SourceChunksByDocument map[string]string `json:"source_chunks_by_document,omitempty"`
 }
 
 // TableName specifies the database table name

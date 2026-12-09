@@ -20,6 +20,8 @@ type DataSourceService interface {
 
 	// UpdateDataSource updates an existing data source
 	UpdateDataSource(ctx context.Context, ds *types.DataSource) (*types.DataSource, error)
+	// ActivateAndSyncDataSource applies a saved draft and starts its first sync.
+	ActivateAndSyncDataSource(ctx context.Context, ds *types.DataSource) (*types.DataSource, error)
 
 	// PatchDataSourceSyncSettings writes only the selected sync settings.
 	PatchDataSourceSyncSettings(
@@ -63,7 +65,7 @@ type DataSourceService interface {
 	ResolveResourceAncestors(ctx context.Context, dsID string, resourceIDs []string) ([]string, error)
 
 	// ManualSync triggers an immediate sync for a data source
-	ManualSync(ctx context.Context, dsID string) (*types.SyncLog, error)
+	ManualSync(ctx context.Context, dsID string, requestID string) (*types.SyncLog, error)
 
 	// PauseDataSource pauses a data source's scheduled syncs
 	PauseDataSource(ctx context.Context, id string) error
@@ -99,11 +101,17 @@ type DataSourceRepository interface {
 	// written by an in-flight worker intact.
 	UpdateStatus(ctx context.Context, id, status string) error
 
+	// PatchCredentials replaces the credential map only if it still matches the validated snapshot.
+	PatchCredentials(ctx context.Context, ds *types.DataSource, previous, next string) error
+
 	// PatchSyncSettings updates named settings, checking the original config when replacing resource selection.
 	PatchSyncSettings(ctx context.Context, ds *types.DataSource, expectedConfig types.JSON, fields []string) error
 
 	// UpdateSyncState updates only fields produced by a sync run.
 	UpdateSyncState(ctx context.Context, ds *types.DataSource) error
+
+	// UpdateConnectionState records a connection probe against the config it tested.
+	UpdateConnectionState(ctx context.Context, ds *types.DataSource, validationError string) error
 
 	// Delete performs a soft delete
 	Delete(ctx context.Context, id string) error

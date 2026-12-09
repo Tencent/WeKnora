@@ -9,9 +9,8 @@ import (
 // TaskInspector abstracts queue inspection / cancellation against the
 // task backend. It is best-effort: implementations may scan a finite
 // number of tasks per call and return whatever count they could
-// affect. Lite mode (no Redis) ships a no-op implementation because
-// SyncTaskExecutor dispatches inline goroutines that cannot be
-// dequeued before they start.
+// affect. Lite mode (no Redis) cancels in-process workers and does not
+// provide Redis queue statistics.
 //
 // Use cases today: user-initiated cancel of an in-progress knowledge
 // parse, which must remove downstream multimodal / post-process /

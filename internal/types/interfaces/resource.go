@@ -123,7 +123,7 @@ type ResourceCatalog interface {
 	ResolveAccessGrant(ctx context.Context, token string) (*types.StoredResource, error)
 }
 
-// KBResourceLookup verifies an explicit binding to a live knowledge document.
+// KBResourceLookup verifies a live document's KB binding or exact original.
 // Text references and common storage tenancy never establish ownership.
 type KBResourceLookup interface {
 	IsReferencedByKnowledgeBase(ctx context.Context, tenantID uint64, kbID, reference string) (bool, error)
@@ -138,8 +138,26 @@ type TenantKBResourceLookup interface {
 	IsReferencedByTenantKnowledgeBase(ctx context.Context, tenantID uint64, reference string) (bool, error)
 }
 
-// MessageFileBindingLookup resolves explicit KB and message-artifact bindings.
-// Only the catalog can turn a raw locator into a registered resource identity.
+// KBOriginalFileLookup recognizes a document's exact, verifiable original,
+// which can be outside the exports namespace used for derived KB resources.
+type KBOriginalFileLookup interface {
+	IsKnowledgeOriginalInKB(ctx context.Context, tenantID uint64, kbID, reference string) (bool, error)
+}
+
+// ResourceOriginKBLookup additionally recognizes aliases for access checks.
+// Alternate spellings can require a member grant but cannot establish one.
+type ResourceOriginKBLookup interface {
+	GetResourceOriginKBIDs(ctx context.Context, tenantID uint64, reference string) ([]string, error)
+}
+
+// KnowledgeOriginalRepository reads exact persisted original-file references.
+type KnowledgeOriginalRepository interface {
+	FindKnowledgeOriginalKBIDs(ctx context.Context, tenantID uint64, references []string) ([]string, error)
+	FindVerifiedKnowledgeOriginalKBIDs(ctx context.Context, tenantID uint64, physical string, references []string) ([]string, error)
+	LocalOriginalBackendIDs(ctx context.Context, tenantID uint64) ([]string, error)
+}
+
+// MessageFileBindingLookup resolves live KB origins and exact message artifacts.
 type MessageFileBindingLookup interface {
 	GetMessageFileBindings(
 		ctx context.Context,

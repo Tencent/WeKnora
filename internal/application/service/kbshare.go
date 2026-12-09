@@ -41,6 +41,7 @@ type kbShareService struct {
 	kgRepo    interfaces.KnowledgeRepository
 	chunkRepo interfaces.ChunkRepository
 	audit     interfaces.AuditLogService
+	members   interfaces.KBMemberSharePolicyRepository
 }
 
 // NewKBShareService creates a new knowledge base share service
@@ -52,15 +53,38 @@ func NewKBShareService(
 	chunkRepo interfaces.ChunkRepository,
 	audit interfaces.AuditLogService,
 ) interfaces.KBShareService {
-	return &kbShareService{
+	return NewKBShareServiceWithMembers(shareRepo, orgRepo, kbRepo, kgRepo, chunkRepo, audit, nil)
+}
+
+func NewKBShareServiceWithMembers(
+	shareRepo interfaces.KBShareRepository,
+	orgRepo interfaces.OrganizationRepository,
+	kbRepo interfaces.KnowledgeBaseRepository,
+	kgRepo interfaces.KnowledgeRepository,
+	chunkRepo interfaces.ChunkRepository,
+	audit interfaces.AuditLogService,
+	members interfaces.KBMemberSharePolicyRepository,
+) interfaces.KBShareService {
+	service := &kbShareService{
 		shareRepo: shareRepo,
 		orgRepo:   orgRepo,
 		kbRepo:    kbRepo,
 		kgRepo:    kgRepo,
 		chunkRepo: chunkRepo,
 		audit:     audit,
+		members:   members,
 	}
+	if members != nil {
+		return &kbMemberAwareShareService{kbShareService: service}
+	}
+	return service
 }
+
+type kbMemberAwareShareService struct {
+	*kbShareService
+}
+
+var _ access.KBMemberPolicyLookup = (*kbMemberAwareShareService)(nil)
 
 // applyTenantRoleCap applies the third dimension of the cap: a caller
 // whose own tenant role is Viewer cannot exceed OrgRoleViewer on any
@@ -82,6 +106,9 @@ func (s *kbShareService) ShareKnowledgeBase(ctx context.Context, kbID string, or
 	kb, err := s.kbRepo.GetKnowledgeBaseByID(ctx, kbID)
 	if err != nil {
 		return nil, ErrKBNotFound
+	}
+	if kb.MemberSharingEnabled {
+		return nil, repository.ErrKBShareMemberScoped
 	}
 	if kb.TenantID != tenantID {
 		return nil, ErrNotKBOwner
@@ -279,9 +306,8 @@ func (s *kbShareService) ListSharesByOrganization(ctx context.Context, orgID str
 	return s.shareRepo.ListByOrganization(ctx, orgID)
 }
 
-// ListSharedKnowledgeBases lists all knowledge bases reachable from the
-// caller's tenant via cross-tenant org shares. Permission per KB is
-// computed via the 3-D cap.
+// ListSharedKnowledgeBases combines a caller's accepted member shares with
+// the legacy organization grants of the active workspace.
 func (s *kbShareService) ListSharedKnowledgeBases(ctx context.Context, tenantID uint64, callerTenantRole types.TenantRole) ([]*types.SharedKnowledgeBaseInfo, error) {
 	shares, err := s.shareRepo.ListSharedKBsForTenant(ctx, tenantID)
 	if err != nil {
@@ -294,7 +320,7 @@ func (s *kbShareService) ListSharedKnowledgeBases(ctx context.Context, tenantID 
 		if share.SourceTenantID == tenantID {
 			continue
 		}
-		if share.KnowledgeBase == nil {
+		if share.KnowledgeBase == nil || share.KnowledgeBase.MemberSharingEnabled {
 			continue
 		}
 
@@ -318,6 +344,7 @@ func (s *kbShareService) ListSharedKnowledgeBases(ctx context.Context, tenantID 
 			} else {
 				kb.KnowledgeCount = knowledgeCount
 			}
+			fillReadyKnowledgeCount(ctx, s.kgRepo, kb)
 		case types.KnowledgeBaseTypeFAQ:
 			chunkCount, err := s.chunkRepo.CountChunksByKnowledgeBaseID(ctx, share.SourceTenantID, kb.ID)
 			if err != nil {
@@ -356,6 +383,63 @@ func (s *kbShareService) ListSharedKnowledgeBases(ctx context.Context, tenantID 
 		result = append(result, info)
 	}
 
+	direct, err := s.listMemberScopedKBs(ctx, tenantID)
+	if err != nil {
+		return nil, err
+	}
+	return append(result, direct...), nil
+}
+
+func (s *kbShareService) listMemberScopedKBs(ctx context.Context, tenantID uint64) ([]*types.SharedKnowledgeBaseInfo, error) {
+	if s.members == nil {
+		return nil, nil
+	}
+	caller := types.CallerFromContext(ctx).Normalize()
+	userID, err := SignedInKBMember(ctx)
+	if err != nil || caller.TenantID != tenantID {
+		return nil, nil
+	}
+	shares, err := s.members.ListAcceptedMemberShares(ctx, userID)
+	if err != nil || len(shares) == 0 {
+		return nil, err
+	}
+	ids := make([]string, 0, len(shares))
+	for _, share := range shares {
+		ids = append(ids, share.KnowledgeBaseID)
+	}
+	bases, err := s.kbRepo.GetKnowledgeBaseByIDs(ctx, ids)
+	if err != nil {
+		return nil, err
+	}
+	byID := make(map[string]*types.KnowledgeBase, len(bases))
+	for _, kb := range bases {
+		if kb != nil && kb.MemberSharingEnabled {
+			byID[kb.ID] = kb
+		}
+	}
+	result := make([]*types.SharedKnowledgeBaseInfo, 0, len(shares))
+	for _, share := range shares {
+		kb := byID[share.KnowledgeBaseID]
+		if kb == nil || share.AcceptedAt == nil || !types.IsKBMemberPermission(share.Permission) {
+			continue
+		}
+		switch kb.Type {
+		case types.KnowledgeBaseTypeDocument:
+			if count, err := s.kgRepo.CountKnowledgeByKnowledgeBaseID(ctx, kb.TenantID, kb.ID); err == nil {
+				kb.KnowledgeCount = count
+			}
+			fillReadyKnowledgeCount(ctx, s.kgRepo, kb)
+		case types.KnowledgeBaseTypeFAQ:
+			if count, err := s.chunkRepo.CountChunksByKnowledgeBaseID(ctx, kb.TenantID, kb.ID); err == nil {
+				kb.ChunkCount = count
+			}
+		}
+		result = append(result, &types.SharedKnowledgeBaseInfo{
+			KnowledgeBase: kb, MemberScoped: true, ShareID: share.ID,
+			SourceTenantID: kb.TenantID, SharedAt: *share.AcceptedAt,
+			Permission: applyTenantRoleCap(share.Permission, caller.Role),
+		})
+	}
 	return result, nil
 }
 
@@ -378,7 +462,7 @@ func (s *kbShareService) ListSharedKnowledgeBasesInOrganization(ctx context.Cont
 
 	result := make([]*types.OrganizationSharedKnowledgeBaseItem, 0, len(shares))
 	for _, share := range shares {
-		if share.KnowledgeBase == nil {
+		if share.KnowledgeBase == nil || share.KnowledgeBase.MemberSharingEnabled {
 			continue
 		}
 
@@ -391,6 +475,7 @@ func (s *kbShareService) ListSharedKnowledgeBasesInOrganization(ctx context.Cont
 			if count, err := s.kgRepo.CountKnowledgeByKnowledgeBaseID(ctx, share.SourceTenantID, kb.ID); err == nil {
 				kb.KnowledgeCount = count
 			}
+			fillReadyKnowledgeCount(ctx, s.kgRepo, kb)
 		case types.KnowledgeBaseTypeFAQ:
 			if count, err := s.chunkRepo.CountChunksByKnowledgeBaseID(ctx, share.SourceTenantID, kb.ID); err == nil {
 				kb.ChunkCount = count
@@ -470,6 +555,22 @@ func (s *kbShareService) GetShareByKBAndOrg(ctx context.Context, kbID string, or
 		return nil, err
 	}
 	return share, nil
+}
+
+// CheckMemberKB implements the optional access.KBMemberPolicyLookup.
+func (s *kbMemberAwareShareService) CheckMemberKB(ctx context.Context, kbID string, caller types.Caller) (types.OrgMemberRole, bool, error) {
+	userID, err := SignedInKBMember(ctx)
+	if err != nil || types.CallerFromContext(ctx).Normalize() != caller.Normalize() {
+		userID = ""
+	}
+	role, scoped, err := s.members.CheckMemberKB(ctx, kbID, userID)
+	if errors.Is(err, repository.ErrKBMemberShareNotFound) {
+		return "", false, access.ErrNotFound
+	}
+	if role != types.OrgRoleAdmin {
+		role = applyTenantRoleCap(role, caller.Normalize().Role)
+	}
+	return role, scoped, err
 }
 
 // CheckTenantKBPermission resolves the caller's effective permission on a KB

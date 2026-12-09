@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"slices"
 	"strings"
 
 	"github.com/Tencent/WeKnora/internal/types"
@@ -70,6 +71,11 @@ func ResolveKBFile(
 	if err := types.AuthorizeTenantAPIKeyKnowledgeBases(ctx, kbID); err != nil {
 		return empty, err
 	}
+	ctx = WithKBMemberPolicyLookup(ctx, grant.members)
+	role, scoped, err := CheckMemberKB(ctx, nil, kbID, grant.Caller)
+	if err != nil || (grant.MemberScoped && !scoped) || (scoped && !role.HasPermission(types.OrgRoleViewer)) {
+		return empty, ErrForbidden
+	}
 	file, resource, err := resolveFile(ctx, catalog, reference)
 	if err != nil {
 		return empty, err
@@ -79,7 +85,14 @@ func ResolveKBFile(
 		return empty, ErrForbidden
 	}
 	if err := secutils.ValidateKBScopedStoragePath(file.Path, owner); err != nil {
-		return empty, ErrForbidden
+		originalLookup, ok := catalog.(interfaces.KBOriginalFileLookup)
+		if !ok {
+			return empty, ErrForbidden
+		}
+		original, err := originalLookup.IsKnowledgeOriginalInKB(ctx, owner, kbID, reference)
+		if err != nil || !original {
+			return empty, ErrForbidden
+		}
 	}
 	if bindings == nil {
 		return empty, ErrForbidden
@@ -90,6 +103,15 @@ func ResolveKBFile(
 	}
 	if !bound {
 		return empty, ErrForbidden
+	}
+	// Another live KB may hold this same object. A legacy KB grant cannot
+	// bypass its current member-only protection.
+	if _, ok := catalog.(interfaces.ResourceOriginKBLookup); ok {
+		lookup, _ := catalog.(interfaces.MessageFileBindingLookup)
+		origins, err := CheckMemberFileOrigins(ctx, nil, lookup, owner, reference, "")
+		if err != nil || (origins.MemberScoped && !origins.Allowed) {
+			return empty, ErrForbidden
+		}
 	}
 	file.OwnerTenantID = owner
 	return file, nil
@@ -239,6 +261,56 @@ func MessageReferencesFile(message *types.Message, reference string) bool {
 	return false
 }
 
+// MemberFileOrigins classifies a live KB binding and its member-mode permission.
+type MemberFileOrigins struct {
+	KBBound      bool
+	MemberScoped bool
+	Allowed      bool
+}
+
+// CheckMemberFileOrigins checks authoritative KB origins. An empty message ID
+// deliberately requests only KB bindings, for tenant, embed and HMAC proxies.
+func CheckMemberFileOrigins(ctx context.Context, shares KBShareLookup, bindings interfaces.MessageFileBindingLookup,
+	owner uint64, reference, messageID string,
+) (MemberFileOrigins, error) {
+	var decision MemberFileOrigins
+	if kbMemberLookup(ctx, shares) == nil {
+		return decision, nil
+	}
+	if bindings == nil {
+		return decision, ErrForbidden
+	}
+	origins, err := bindings.GetMessageFileBindings(ctx, owner, reference, messageID)
+	if err != nil || origins == nil {
+		return decision, ErrForbidden
+	}
+	kbIDs := slices.Clone(origins.KnowledgeBaseIDs)
+	if lookup, ok := bindings.(interfaces.ResourceOriginKBLookup); ok {
+		protected, err := lookup.GetResourceOriginKBIDs(ctx, owner, reference)
+		if err != nil {
+			return decision, ErrForbidden
+		}
+		for _, kbID := range protected {
+			if !slices.Contains(kbIDs, kbID) {
+				kbIDs = append(kbIDs, kbID)
+			}
+		}
+	}
+	decision.KBBound = len(kbIDs) != 0
+	caller := types.CallerFromContext(ctx)
+	for _, kbID := range kbIDs {
+		role, scoped, err := CheckMemberKB(ctx, shares, kbID, caller)
+		if err != nil {
+			return decision, ErrForbidden
+		}
+		if scoped {
+			decision.MemberScoped = true
+			decision.Allowed = decision.Allowed || (slices.Contains(origins.KnowledgeBaseIDs, kbID) && role.HasPermission(types.OrgRoleViewer))
+		}
+	}
+	return decision, nil
+}
+
 // ResolveMessageFile loads the session-authorized message using the original
 // caller and rechecks its current sharing relationships on every request.
 func ResolveMessageFile(ctx context.Context, sessionID, messageID, reference string, messages MessageFileLookup,
@@ -279,17 +351,42 @@ func AuthorizeMessageFile(ctx context.Context, message *types.Message, reference
 	if resource != nil {
 		owner = resource.TenantID
 	}
+	bindingLookup, _ := catalog.(interfaces.MessageFileBindingLookup)
+	var memberOrigins MemberFileOrigins
+	if owner != 0 {
+		memberOrigins, err = CheckMemberFileOrigins(ctx, kbShares.ShareGuard, bindingLookup, owner, reference, message.ID)
+		if err != nil {
+			return FileAccess{}, ErrForbidden
+		}
+	}
+	// A namespace supplies a candidate only. A persisted original or resource
+	// binding and its current member policy must corroborate the file owner.
+	if resource == nil && !memberOrigins.MemberScoped {
+		candidate, _ := secutils.LocalKnowledgeOriginalAliases(file.Path)
+		if candidate == 0 {
+			candidate = secutils.ParseTenantIDFromStoragePath(file.Path)
+		}
+		if candidate != 0 && candidate != owner {
+			bound, err := CheckMemberFileOrigins(ctx, kbShares.ShareGuard, bindingLookup, candidate, reference, message.ID)
+			if err != nil {
+				return FileAccess{}, ErrForbidden
+			}
+			if bound.MemberScoped {
+				owner, memberOrigins = candidate, bound
+			}
+		}
+	}
 	if owner == 0 {
 		return FileAccess{}, ErrForbidden
 	}
-	if message.Role == "user" && owner != caller.TenantID {
+	if (memberOrigins.MemberScoped && !memberOrigins.Allowed) || (message.Role == "user" && owner != caller.TenantID) {
 		return FileAccess{}, ErrForbidden
 	}
 	if kbShares.Bindings == nil {
 		kbShares.Bindings, _ = catalog.(interfaces.KBResourceLookup)
 	}
-	kbAuthorized := false
-	if resource != nil && message.AgentTenantID != 0 && message.AgentTenantID != owner {
+	kbAuthorized := memberOrigins.MemberScoped && memberOrigins.Allowed
+	if !kbAuthorized && resource != nil && message.AgentTenantID != 0 && message.AgentTenantID != owner {
 		kbAuthorized = kbShares.resourceAccessibleViaSharedKB(ctx, message, resource, caller.TenantID, caller.Role)
 		if !kbAuthorized {
 			return FileAccess{}, ErrForbidden
@@ -327,7 +424,7 @@ func AuthorizeMessageFile(ctx context.Context, message *types.Message, reference
 			}
 		}
 	}
-	if resource == nil {
+	if resource == nil && !secutils.IsLocalKnowledgeOriginal(file.Path, owner) {
 		if err := secutils.ValidateStoragePathTenant(file.Path, owner); err != nil {
 			return FileAccess{}, ErrForbidden
 		}
@@ -361,6 +458,11 @@ func ResolveMessageArtifact(ctx context.Context, message *types.Message, index i
 	}
 	if (resource != nil && resource.TenantID == caller.TenantID) ||
 		(resource == nil && secutils.ValidateStoragePathTenant(file.Path, caller.TenantID) == nil) {
+		bindingLookup, _ := catalog.(interfaces.MessageFileBindingLookup)
+		origins, err := CheckMemberFileOrigins(ctx, kbShares.ShareGuard, bindingLookup, caller.TenantID, artifact.URL, message.ID)
+		if err != nil || (origins.MemberScoped && !origins.Allowed) {
+			return FileAccess{}, ErrForbidden
+		}
 		file.OwnerTenantID = caller.TenantID
 		file.Filename = artifact.FileName
 		return file, nil

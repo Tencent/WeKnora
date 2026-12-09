@@ -53,6 +53,7 @@ func documentHandlerRouter() *gin.Engine {
 			types.Caller{TenantID: 7, UserID: "user", Role: types.TenantRoleAdmin},
 		)
 		ctx = types.WithExecutionTenant(ctx, 7)
+		ctx = context.WithValue(ctx, types.TenantInfoContextKey, &types.Tenant{ID: 7})
 		c.Set(types.TenantIDContextKey.String(), uint64(7))
 		c.Request = c.Request.WithContext(ctx)
 		c.Next()

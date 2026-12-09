@@ -481,7 +481,11 @@ func (h *WikiPageHandler) GetPage(c *gin.Context) {
 			}
 		}
 	}
-	c.JSON(http.StatusOK, types.WikiPageDetail{WikiPage: page, InLinkTitles: titles})
+	sourceChunks, err := h.wikiService.SourceChunksByDocument(c.Request.Context(), page)
+	if err != nil {
+		logger.Warnf(c.Request.Context(), "Could not resolve source citations for Wiki page %s: %v", page.ID, err)
+	}
+	c.JSON(http.StatusOK, types.WikiPageDetail{WikiPage: page, InLinkTitles: titles, SourceChunksByDocument: sourceChunks})
 }
 
 // UpdatePage godoc
@@ -932,22 +936,12 @@ func (h *WikiPageHandler) GetGraph(c *gin.Context) {
 		limit = parsed
 	}
 
-	var typesFilter []string
-	if v := strings.TrimSpace(c.Query("types")); v != "" {
-		for _, t := range strings.Split(v, ",") {
-			t = strings.TrimSpace(t)
-			if t != "" {
-				typesFilter = append(typesFilter, t)
-			}
-		}
-	}
-
 	req := &types.WikiGraphRequest{
 		KnowledgeBaseID: kbID,
 		Mode:            mode,
 		Center:          center,
 		Depth:           depth,
-		Types:           typesFilter,
+		Types:           wikiPageTypes(c.Query("types")),
 		Limit:           limit,
 	}
 	if h.memoryService != nil {
@@ -972,6 +966,16 @@ type WikiMessageResponse struct {
 // WikiErrorResponse is the {"error": ...} body Wiki endpoints write on failure.
 type WikiErrorResponse struct {
 	Error string `json:"error"`
+}
+
+func wikiPageTypes(value string) []string {
+	var result []string
+	for _, part := range strings.Split(value, ",") {
+		if pageType := strings.TrimSpace(part); pageType != "" {
+			result = append(result, pageType)
+		}
+	}
+	return result
 }
 
 // GetStats godoc
@@ -1090,12 +1094,13 @@ func (h *WikiPageHandler) UpdateIssueStatus(c *gin.Context) {
 
 // SearchPages godoc
 // @Summary      Search wiki pages
-// @Description  Full-text search over wiki pages
+// @Description  Search for literal text in wiki pages
 // @Tags         Wiki
 // @Produce      json
 // @Param        kb_id  path   string  true   "Knowledge base ID"
 // @Param        q      query  string  true   "Search query"
 // @Param        limit  query  int     false  "Max results (default 10)"
+// @Param        types  query  string  false  "Comma-separated page type allow-list"
 // @Success      200  {array}  types.WikiPage
 // @Security     Bearer
 // @Router       /knowledgebase/{kb_id}/wiki/search [get]
@@ -1114,7 +1119,7 @@ func (h *WikiPageHandler) SearchPages(c *gin.Context) {
 
 	limit, _ := strconv.Atoi(c.DefaultQuery("limit", "10"))
 
-	pages, err := h.wikiService.SearchPages(c.Request.Context(), kbID, query, limit)
+	pages, err := h.wikiService.SearchPagesLiteral(c.Request.Context(), kbID, query, limit, wikiPageTypes(c.Query("types"))...)
 	if err != nil {
 		c.JSON(http.StatusInternalServerError, gin.H{"error": err.Error()})
 		return

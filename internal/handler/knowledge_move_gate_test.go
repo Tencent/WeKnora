@@ -28,11 +28,53 @@ import (
 
 type stubMoveKBService struct {
 	interfaces.KnowledgeBaseService
-	byID func(ctx context.Context, id string) (*types.KnowledgeBase, error)
+	byID  func(ctx context.Context, id string) (*types.KnowledgeBase, error)
+	bases []*types.KnowledgeBase
 }
 
 func (s *stubMoveKBService) GetKnowledgeBaseByID(ctx context.Context, id string) (*types.KnowledgeBase, error) {
 	return s.byID(ctx, id)
+}
+
+func (s *stubMoveKBService) ListKnowledgeBases(context.Context) ([]*types.KnowledgeBase, error) {
+	return s.bases, nil
+}
+
+func TestListMoveTargetsIncludesCompatibleMode(t *testing.T) {
+	storeB, storageB := "store-b", "storage-b"
+	source := &types.KnowledgeBase{ID: "source", TenantID: 1, Type: "document", EmbeddingModelID: "embed"}
+	base := func(id string) *types.KnowledgeBase {
+		target := *source
+		target.ID = id
+		return &target
+	}
+	same, otherStore, otherStorage := base("same"), base("other-store"), base("other-storage")
+	otherStore.VectorStoreID = &storeB
+	otherStorage.StorageBackendID = &storageB
+	svc := &stubMoveKBService{
+		byID:  func(context.Context, string) (*types.KnowledgeBase, error) { return source, nil },
+		bases: []*types.KnowledgeBase{source, same, otherStore, otherStorage},
+	}
+	r := newMoveGateRouter(svc, nil)
+	r.GET("/move-targets/:id", (&KnowledgeBaseHandler{service: svc}).ListMoveTargets)
+	response := httptest.NewRecorder()
+	r.ServeHTTP(response, httptest.NewRequest(http.MethodGet, "/move-targets/source?include_mode=true", nil))
+	if response.Code != http.StatusOK {
+		t.Fatalf("status %d: %s", response.Code, response.Body)
+	}
+	var result struct {
+		Data []struct {
+			ID   string `json:"id"`
+			Mode string `json:"move_mode"`
+		}
+	}
+	if err := json.Unmarshal(response.Body.Bytes(), &result); err != nil {
+		t.Fatal(err)
+	}
+	if len(result.Data) != 2 || result.Data[0].ID != same.ID || result.Data[0].Mode != "reuse_vectors" ||
+		result.Data[1].ID != otherStore.ID || result.Data[1].Mode != "reparse" {
+		t.Fatalf("unexpected move targets: %+v", result.Data)
+	}
 }
 
 // stubMoveKGService.GetKnowledgeByID always reports not-found, so any request

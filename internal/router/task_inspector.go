@@ -1077,14 +1077,18 @@ func (a *asynqTaskInspector) queueStateHasMatch(
 // matchesKnowledge returns true when the task type is one we cancel
 // AND its payload references the target knowledge ID.
 func matchesKnowledge(taskType string, payload []byte, knowledgeID string) bool {
+	return knowledgeID != "" && cancellableKnowledgeID(taskType, payload) == knowledgeID
+}
+
+func cancellableKnowledgeID(taskType string, payload []byte) string {
 	if _, ok := taskTypesForKnowledgeCancel[taskType]; !ok {
-		return false
+		return ""
 	}
 	var probe knowledgeIDProbe
 	if err := json.Unmarshal(payload, &probe); err != nil {
-		return false
+		return ""
 	}
-	return probe.KnowledgeID == knowledgeID
+	return probe.KnowledgeID
 }
 
 // matchesKnowledgeBase identifies work made obsolete by deleting a knowledge

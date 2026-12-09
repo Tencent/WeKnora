@@ -21,6 +21,10 @@ func (r *indexRetryKnowledgeRepo) UpdateKnowledge(_ context.Context, k *types.Kn
 	return nil
 }
 
+func (r *indexRetryKnowledgeRepo) PatchKnowledgeIfCurrent(ctx context.Context, k *types.Knowledge, _ map[string]interface{}) (bool, error) {
+	return true, r.UpdateKnowledge(ctx, k)
+}
+
 type indexRetryChunkRepo struct {
 	parentChildChunkService
 	deletes int

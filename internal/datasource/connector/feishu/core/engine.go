@@ -133,6 +133,9 @@ func runSync[N any](
 		}
 	}
 	lastSync := time.Now()
+	observed := make(map[string]bool)
+	missing := make(map[string][]string)
+	fullyListed := true
 
 	processed := 0
 	lastCheckpoint := time.Now()
@@ -192,6 +195,7 @@ func runSync[N any](
 			continue
 		}
 		if partial != nil {
+			fullyListed = false
 			for _, item := range ops.ListFailureItems(resourceID, partial) {
 				if eerr := h.Emit(ctx, item); eerr != nil {
 					return nil, eerr
@@ -209,6 +213,7 @@ func runSync[N any](
 			var prevEdit string
 			var hadPrev bool
 			if prevTimes != nil {
+				observed[tok] = true
 				if prev, ok := prevTimes[resourceID]; ok {
 					prevEdit, hadPrev = prev[tok]
 				}
@@ -283,27 +288,36 @@ func runSync[N any](
 			}
 		}
 
-		// Detect deleted nodes (only when the full tree was listed successfully).
-		// A partial listing did not enumerate the whole subtree, so deletion
-		// detection would false-positive.
-		if partial == nil && prevTimes != nil {
-			if prev, ok := prevTimes[resourceID]; ok {
-				for tok := range prev {
-					if !currentNodes[tok] {
-						if eerr := h.Emit(ctx, types.FetchedItem{
-							ExternalID:       tok,
-							IsDeleted:        true,
-							ReplacesSubtree:  true,
-							SourceResourceID: resourceID,
-						}); eerr != nil {
-							return nil, eerr
-						}
-						delete(newTimes[resourceID], tok)
-					}
+		if partial == nil {
+			for tok := range prevTimes[resourceID] {
+				if !currentNodes[tok] {
+					missing[tok] = append(missing[tok], resourceID)
 				}
 			}
 		}
 		logger.Infof(ctx, "%s stream summary resource=%s %s", ops.LogTag(), resourceID, tally.summary())
+	}
+
+	// Ingestion identifies documents by token across the data source. An item
+	// can move between selected folders or appear in overlapping selections.
+	// Keep absent entries in checkpoints until every selected scope is listed.
+	if fullyListed {
+		for token, scopes := range missing {
+			if !observed[token] {
+				if err := h.Emit(ctx, types.FetchedItem{
+					ExternalID:       token,
+					IsDeleted:        true,
+					SourceResourceID: scopes[0],
+					ReplacesSubtree:  true,
+					RetryOnFailure:   true,
+				}); err != nil {
+					return nil, err
+				}
+			}
+			for _, scope := range scopes {
+				delete(newTimes[scope], token)
+			}
+		}
 	}
 
 	return ops.EncodeCursor(newTimes, lastSync), nil

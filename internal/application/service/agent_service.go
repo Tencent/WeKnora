@@ -1400,6 +1400,7 @@ func (s *agentService) registerTools(
 	var hasVectorKB bool
 	var hasGraphKB bool
 	var wikiKBIDs []string
+	memberWikiOwners := make(map[string]string)
 	wikiRoutes := tools.NewWikiRouteResolver()
 	for _, target := range config.SearchTargets {
 		if target == nil || target.KnowledgeBaseID == "" {
@@ -1417,6 +1418,9 @@ func (s *agentService) registerTools(
 		}
 		if kb.IsWikiEnabled() {
 			wikiKBIDs = append(wikiKBIDs, kb.ID)
+			if kb.MemberSharingEnabled {
+				memberWikiOwners[kb.ID] = kb.CreatorID
+			}
 		}
 	}
 	wikiKBIDs = dedupStrings(wikiKBIDs)
@@ -1434,6 +1438,14 @@ func (s *agentService) registerTools(
 	// caller may edit, so a viewer share (or the caller's own agent pointed at
 	// one) cannot become a write path into another workspace's wiki.
 	writableWikiKBIDs := intersectStrings(wikiKBIDs, config.WritableKBIDs)
+	destructiveWikiKBIDs := make([]string, 0, len(writableWikiKBIDs))
+	callerID := types.CallerFromContext(ctx).UserID
+	for _, kbID := range writableWikiKBIDs {
+		owner, memberShared := memberWikiOwners[kbID]
+		if !memberShared || (callerID != "" && callerID == owner) {
+			destructiveWikiKBIDs = append(destructiveWikiKBIDs, kbID)
+		}
+	}
 	if len(writableWikiKBIDs) == 0 {
 		allowedTools = withoutWikiWriteTools(allowedTools)
 	}
@@ -1679,9 +1691,15 @@ func (s *agentService) registerTools(
 				s.wikiPageService, writableWikiKBIDs, s.knowledgeService, wikiRoutes,
 			).WithSearchTargets(config.SearchTargets)
 		case tools.ToolWikiRenamePage:
-			toolToRegister = tools.NewWikiRenamePageTool(s.wikiPageService, writableWikiKBIDs, wikiRoutes)
+			if len(destructiveWikiKBIDs) == 0 {
+				continue
+			}
+			toolToRegister = tools.NewWikiRenamePageTool(s.wikiPageService, destructiveWikiKBIDs, wikiRoutes)
 		case tools.ToolWikiDeletePage:
-			toolToRegister = tools.NewWikiDeletePageTool(s.wikiPageService, writableWikiKBIDs, wikiRoutes)
+			if len(destructiveWikiKBIDs) == 0 {
+				continue
+			}
+			toolToRegister = tools.NewWikiDeletePageTool(s.wikiPageService, destructiveWikiKBIDs, wikiRoutes)
 
 		case tools.ToolShellExec, tools.ToolReadFile, tools.LegacyToolReadSkill, tools.LegacyToolExecuteSkillScript,
 			tools.ToolListSandboxFiles, tools.LegacyToolReadSandboxFile, tools.ToolWriteSandboxFile,
@@ -2079,8 +2097,16 @@ func (s *agentService) pageContextMessage(
 		out.Question = truncatePageContextText(msg.Content, pageContextQuestionRunes)
 		return out
 	}
+	var lookup func(context.Context, string) (*types.Knowledge, error)
+	if s.knowledgeService != nil {
+		lookup = s.knowledgeService.GetKnowledgeByIDOnly
+	}
+	references := types.AgentHistoryReferences(msg)
+	if access.HasRestrictedMemberReferences(references, access.MemberReferenceCheck(ctx, nil, lookup)) {
+		return nil
+	}
 	out.Answer = truncatePageContextText(msg.Content, pageContextAnswerRunes)
-	for _, ref := range msg.KnowledgeReferences {
+	for _, ref := range references {
 		if ref == nil || ref.KnowledgeID == "" {
 			continue
 		}

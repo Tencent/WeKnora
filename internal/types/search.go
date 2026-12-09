@@ -238,6 +238,9 @@ type SearchResult struct {
 	// KnowledgeBaseID is the ID of the knowledge base this result belongs to
 	KnowledgeBaseID string `json:"knowledge_base_id,omitempty"`
 
+	// Unavailable marks an historical citation whose source access was revoked.
+	Unavailable bool `json:"unavailable,omitempty" gorm:"-"`
+
 	// SourceLocators point back into the original file for citation
 	// navigation. Merged results carry the union of their chunks' locators.
 	SourceLocators SourceLocators `json:"source_locators,omitempty"`

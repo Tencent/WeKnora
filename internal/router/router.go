@@ -14,6 +14,7 @@ import (
 	"go.uber.org/dig"
 
 	"github.com/Tencent/WeKnora/internal/agent/operations"
+	"github.com/Tencent/WeKnora/internal/application/access"
 	"github.com/Tencent/WeKnora/internal/application/service"
 	"github.com/Tencent/WeKnora/internal/config"
 	"github.com/Tencent/WeKnora/internal/handler"
@@ -42,6 +43,8 @@ type RouterParams struct {
 	ModelService                 interfaces.ModelService
 	EvaluationService            interfaces.EvaluationService
 	KBShareService               interfaces.KBShareService
+	KBMemberShareHandler         *handler.KBMemberShareHandler     `optional:"true"`
+	DocumentShareLinkHandler     *handler.DocumentShareLinkHandler `optional:"true"`
 	AgentShareService            interfaces.AgentShareService
 	KBHandler                    *handler.KnowledgeBaseHandler
 	GraphSearchHandler           *handler.GraphSearchHandler
@@ -126,10 +129,11 @@ func NewRouter(params RouterParams) *gin.Engine {
 	// 认证，必须先把 AllowOrigins 换成受控清单。
 	r.Use(cors.New(cors.Config{
 		AllowOrigins: []string{"*"},
-		AllowMethods: []string{"GET", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"},
+		AllowMethods: []string{"GET", "HEAD", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"},
 		AllowHeaders: []string{
 			"Origin", "Content-Type", "Accept", "Authorization", "X-API-Key", "X-Request-ID", "X-Tenant-ID",
 			"X-Embed-Session", "X-External-User-ID", "X-External-User-Token", "X-WeKnora-Desktop-Token",
+			handler.DocumentShareLinkHeader,
 			// Streamable HTTP MCP clients running in a browser send these on
 			// the /mcp/:endpoint_id surface.
 			"MCP-Protocol-Version", "Mcp-Method", "Mcp-Name", "Mcp-Session-Id", "Last-Event-ID",
@@ -179,8 +183,12 @@ func NewRouter(params RouterParams) *gin.Engine {
 	// IM 回调路由（在认证中间件之前注册，使用各平台自身的签名验证）
 	RegisterIMRoutes(r, params.IMHandler)
 
+	memberLookup, _ := params.KBShareService.(access.KBMemberPolicyLookup)
+	memberBindings, _ := params.ResourceCatalog.(interfaces.MessageFileBindingLookup)
+	memberFiles := memberFilePolicy{lookup: memberLookup, bindings: memberBindings}
+
 	// Web embed 公开路由（使用 publish token 鉴权，不走全局 Auth）
-	RegisterEmbedPublicRoutes(
+	registerEmbedPublicRoutes(
 		r,
 		params.EmbedChannelHandler,
 		params.EmbedChannelService,
@@ -189,6 +197,7 @@ func NewRouter(params RouterParams) *gin.Engine {
 		params.FileService,
 		params.StorageBackendResolver,
 		params.ResourceCatalog,
+		memberFiles,
 	)
 
 	// Workspace MCP server surface (/mcp/:endpoint_id): bearer-token auth per
@@ -213,13 +222,13 @@ func NewRouter(params RouterParams) *gin.Engine {
 	r.Use(middleware.Auth(params.TenantService, params.UserService, params.TenantMemberService, params.TenantAPIKeyService, params.Config))
 
 	// 文件服务：统一代理本地/MinIO/COS/TOS存储后端（需要认证）
-	serveFilesWithResources(r, params.FileService, params.StorageBackendResolver, params.ResourceCatalog)
+	serveFilesWithResources(r, params.FileService, params.StorageBackendResolver, params.ResourceCatalog, memberFiles)
 
 	// Presigned file access: no auth required, signature-verified.
-	servePresignedFiles(r, params.TenantService, params.StorageBackendResolver)
+	servePresignedFiles(r, params.TenantService, params.StorageBackendResolver, memberFiles)
 
 	// Diagnostic preview of presigned URLs (Admin only, behind auth middleware).
-	servePresignedPreview(r, params.Config, params.StorageBackendResolver, params.ResourceCatalog)
+	servePresignedPreview(r, params.Config, params.StorageBackendResolver, params.ResourceCatalog, memberFiles)
 
 	// Langfuse observability — only active when LANGFUSE_* env vars are set.
 	// The middleware is registered unconditionally; when disabled it's a no-op.
@@ -260,6 +269,21 @@ func NewRouter(params RouterParams) *gin.Engine {
 		// apiKeyGroup helpers. Must be attached BEFORE the Register* calls
 		// so that sub-groups inherit it.
 		v1.Use(rbacGuards.apiKeyAuthorizer.Middleware())
+
+		if memberLookup != nil {
+			v1.Use(func(c *gin.Context) {
+				ctx := access.WithKBMemberPolicyLookup(c.Request.Context(), memberLookup)
+				c.Request = c.Request.WithContext(ctx)
+				c.Next()
+			})
+		}
+		if memberLookup != nil && params.KBMemberShareHandler != nil {
+			registerKBMemberShareRoutes(v1, params.KBMemberShareHandler)
+		}
+
+		if params.DocumentShareLinkHandler != nil {
+			registerDocumentShareLinkRoutes(v1, params.DocumentShareLinkHandler)
+		}
 
 		RegisterAuthRoutes(v1, params.AuthHandler, rbacGuards)
 		RegisterTenantRoutes(v1, params.TenantHandler, params.TenantMemberHandler, params.TenantInvitationHandler, params.AuditLogHandler, rbacGuards)

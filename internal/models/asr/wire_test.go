@@ -31,6 +31,7 @@ type form struct {
 	auth     string
 	fields   map[string]string
 	fileName string
+	fileData []byte
 	language string // the language request header
 	// body is set instead of fields when the request was JSON: the
 	// chat-served recognisers take the audio as a data URI.
@@ -63,7 +64,7 @@ func upstream(t *testing.T) (string, *form, *atomic.Int32) {
 			require.NoError(t, err)
 			data, _ := io.ReadAll(part)
 			if part.FormName() == "file" {
-				got.fileName = part.FileName()
+				got.fileName, got.fileData = part.FileName(), data
 				continue
 			}
 			got.fields[part.FormName()] = string(data)
@@ -282,7 +283,7 @@ func TestUndocumentedFormatIsRefusedBeforeUpload(t *testing.T) {
 		ModelName: "glm-asr-2512", APIKey: "k",
 	})
 	require.NoError(t, err)
-	_, err = a.Transcribe(context.Background(), []byte("x"), "memo.m4a")
+	_, err = a.Transcribe(context.Background(), []byte("x"), "memo.flac")
 	require.Error(t, err)
 	assert.Contains(t, err.Error(), "wav/mp3")
 	requireRejected(t, err)

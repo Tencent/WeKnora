@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"time"
 
+	"github.com/Tencent/WeKnora/internal/application/access"
 	"github.com/Tencent/WeKnora/internal/event"
 	"github.com/Tencent/WeKnora/internal/logger"
 	"github.com/Tencent/WeKnora/internal/models/chat"
@@ -25,6 +26,15 @@ func (e *AgentEngine) Resume(
 	snap, err := DecodeRunSnapshot(snapshot)
 	if err != nil {
 		return nil, err
+	}
+	if allowed := access.MemberReferenceCheck(ctx, nil, nil); allowed != nil {
+		refs := types.AgentHistoryReferences(&types.Message{
+			KnowledgeReferences: snap.KnowledgeRefs, AgentSteps: snap.CompletedSteps,
+		})
+		refs = types.AppendAgentKnowledgeReferences(refs, snap.PendingRound.Step.ToolCalls)
+		if access.HasRestrictedMemberReferences(refs, allowed) {
+			return nil, fmt.Errorf("the sources used by this suspended run are no longer accessible")
+		}
 	}
 	e.bindCollaborationInput(sessionID, messageID)
 	p := snap.PendingRound
@@ -125,6 +135,7 @@ func (e *AgentEngine) Resume(
 	if !snap.BetweenRounds {
 		startTime := time.Now()
 		step, suspended := e.finishPendingRound(ctx, p, answered, state.CurrentRound, sessionID, messageID)
+		e.recordKnowledgeReferences(ctx, state, step.ToolCalls, sessionID)
 		if suspended != nil {
 			logger.Infof(ctx, "[Agent][Round-%d] Suspended again waiting on prompt %s",
 				state.CurrentRound+1, suspended.PromptID)

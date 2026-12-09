@@ -5,6 +5,7 @@ import (
 	"errors"
 	"testing"
 
+	"github.com/Tencent/WeKnora/internal/application/access"
 	"github.com/Tencent/WeKnora/internal/types"
 	"github.com/Tencent/WeKnora/internal/types/interfaces"
 )
@@ -119,5 +120,26 @@ func TestChunkAllowedForEmbedAllModePermitsInTenant(t *testing.T) {
 
 	if !svc.chunkAllowedForEmbed(context.Background(), ch, &types.Chunk{TenantID: 5, KnowledgeBaseID: "kb-any"}) {
 		t.Fatal("all-mode agent should permit in-tenant chunks")
+	}
+}
+
+type testEmbedMemberPolicy struct{}
+
+func (testEmbedMemberPolicy) CheckMemberKB(_ context.Context, id string, _ types.Caller) (types.OrgMemberRole, bool, error) {
+	return "", id == "private", nil
+}
+
+func TestEmbedFiltersMemberLibraryFromConfigAndChunks(t *testing.T) {
+	svc := newEmbedChunkService(&types.CustomAgent{
+		Config: types.CustomAgentConfig{KBSelectionMode: "selected", KnowledgeBases: []string{"private", "public"}},
+	}, map[string]*types.Chunk{"1": {ID: "1", TenantID: 5, KnowledgeBaseID: "private"}})
+	ctx := access.WithKBMemberPolicyLookup(context.Background(), testEmbedMemberPolicy{})
+	ch := &types.EmbedChannel{ID: "ch-1", TenantID: 5, AgentID: "agent-1"}
+	if got := svc.PublicConfig(ctx, ch).KnowledgeBaseIDs; len(got) != 1 || got[0] != "public" {
+		t.Fatalf("public config got %v", got)
+	}
+	_, err := svc.EmbedChunk(ctx, ch, "1")
+	if !errors.Is(err, ErrEmbedChunkForbidden) {
+		t.Fatalf("private member chunk should be forbidden, got %v", err)
 	}
 }

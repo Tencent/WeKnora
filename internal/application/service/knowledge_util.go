@@ -695,7 +695,7 @@ func IsImageType(fileType string) bool {
 // IsAudioType checks if a file type is an audio format
 func IsAudioType(fileType string) bool {
 	switch strings.ToLower(fileType) {
-	case "mp3", "wav", "m4a", "flac", "ogg":
+	case "mp3", "wav", "m4a", "flac", "ogg", "webm":
 		return true
 	default:
 		return false
@@ -705,7 +705,7 @@ func IsAudioType(fileType string) bool {
 // IsVideoType checks if a file type is a video format
 func IsVideoType(fileType string) bool {
 	switch strings.ToLower(fileType) {
-	case "mp4", "mov", "avi", "mkv", "webm", "wmv", "flv":
+	case "mp4", "mov", "avi", "mkv", "wmv", "flv":
 		return true
 	default:
 		return false

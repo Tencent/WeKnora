@@ -60,6 +60,7 @@ type qaRequestContext struct {
 	c                     *gin.Context
 	sessionID             string
 	requestID             string
+	clientTurn            bool
 	receivedAt            time.Time // Wall-clock time the handler started processing the request
 	query                 string    // Question sent to models; the upload-only question when the user typed nothing
 	userInput             string    // Text the user typed, stored on the user message; may be empty
@@ -77,15 +78,17 @@ type qaRequestContext struct {
 	localBrowserEnabled   bool
 	webSearchEnabled      bool
 	mentionedItems        types.MentionedItems
-	effectiveTenantID     uint64                   // when using shared agent, tenant ID for model/KB/MCP resolution; 0 = use context tenant
-	sharedAgentReadOnly   bool                     // access was granted by a read-only agent share
-	images                []ImageAttachment        // Uploaded images with analysis text
-	userMessageID         string                   // Created user message ID (populated after createUserMessage)
-	userCreatedAt         time.Time                // Persisted user message timestamp, echoed on agent_query
-	channel               string                   // Source channel: "web", "api", "im", etc.
-	attachments           types.MessageAttachments // Processed base64 file attachments (legacy inline uploads)
-	attachmentIDs         []string                 // Pre-uploaded session-scoped document IDs, resolved after SSE starts
-	attachmentMetas       types.MessageAttachments // Metadata-only view of attachmentIDs for the persisted user message
+	effectiveTenantID     uint64                               // when using shared agent, tenant ID for model/KB/MCP resolution; 0 = use context tenant
+	sharedAgentReadOnly   bool                                 // access was granted by a read-only agent share
+	images                []ImageAttachment                    // Uploaded images with analysis text
+	userMessageID         string                               // Created user message ID (populated after createUserMessage)
+	steerID               string                               // Receipt ID for the user message of a queued follow-up
+	userCreatedAt         time.Time                            // Persisted user message timestamp, echoed on agent_query
+	channel               string                               // Source channel: "web", "api", "im", etc.
+	attachments           types.MessageAttachments             // Processed base64 file attachments (legacy inline uploads)
+	attachmentIDs         []string                             // Pre-uploaded session-scoped document IDs, resolved after SSE starts
+	attachmentMetas       types.MessageAttachments             // Metadata-only view of attachmentIDs for the persisted user message
+	regeneration          *types.TemporaryDocumentPromptResult // Original attachments, authorized before forking
 	suggestionAttribution *types.SuggestionAttribution
 	questionOrigin        *types.QuestionOrigin
 	pageContext           *types.PageContext
@@ -178,8 +181,7 @@ func (rc *qaRequestContext) buildQARequest() *types.QARequest {
 // uploadOnlyQuery returns the question used for a request that carries inline
 // image or file content but no text, or "" when it carries neither. URL-only
 // images do not count: parseQARequest strips client-supplied image URLs.
-// Pre-uploaded attachment IDs do not count either: those documents can still
-// fail or time out after the stream starts, leaving nothing to answer from.
+// Pre-uploaded files are checked separately after session authorization.
 func uploadOnlyQuery(ctx context.Context, req *CreateKnowledgeQARequest) string {
 	hasUpload := false
 	for _, img := range req.Images {
@@ -224,7 +226,16 @@ func (h *Handler) parseQARequest(c *gin.Context, logPrefix string) (*qaRequestCo
 		}
 		return nil, nil, errors.NewBadRequestError(err.Error())
 	}
+	return h.prepareQARequest(c, ctx, sessionID, requestID, receivedAt, logPrefix, request)
+}
 
+func (h *Handler) prepareQARequest(c *gin.Context, ctx context.Context, sessionID, requestID string, receivedAt time.Time, logPrefix string, request CreateKnowledgeQARequest) (*qaRequestContext, *CreateKnowledgeQARequest, error) {
+	if request.ClientTurnID != "" {
+		if !validClientTurnID(request.ClientTurnID) {
+			return nil, nil, errors.NewBadRequestError("invalid client turn ID")
+		}
+		requestID = request.ClientTurnID
+	}
 	level, validEffort := api.ParseReasoningEffort(request.ReasoningEffort)
 	if !validEffort {
 		return nil, nil, errors.NewBadRequestError(
@@ -244,7 +255,7 @@ func (h *Handler) parseQARequest(c *gin.Context, logPrefix string) (*qaRequestCo
 	modelQuery := request.Query
 	if validatedQuery == "" {
 		modelQuery = uploadOnlyQuery(ctx, &request)
-		if modelQuery == "" {
+		if modelQuery == "" && len(request.AttachmentIDs) == 0 {
 			logger.Error(ctx, "Query content is empty")
 			return nil, nil, errors.NewBadRequestError("Query content cannot be empty")
 		}
@@ -289,6 +300,15 @@ func (h *Handler) parseQARequest(c *gin.Context, logPrefix string) (*qaRequestCo
 	}
 	if session.Kind == types.SessionKindAutomation {
 		return nil, nil, errors.NewForbiddenError("automation conversations do not accept manual messages")
+	}
+	if request.ClientTurnID != "" {
+		accepted, err := h.messageService.FindClientTurn(ctx, sessionID, requestID)
+		if err != nil {
+			return nil, nil, errors.NewServiceUnavailableError("暂时无法查询原任务")
+		}
+		if accepted != "" {
+			return nil, nil, errors.NewConflictError("此请求已受理，请查询原任务。")
+		}
 	}
 
 	// Get custom agent if agent_id is provided. Backend resolves shared agent from share relation (no client-provided tenant).
@@ -449,6 +469,9 @@ func (h *Handler) parseQARequest(c *gin.Context, logPrefix string) (*qaRequestCo
 		if normErr != nil {
 			return nil, nil, errors.NewBadRequestError(normErr.Error())
 		}
+		if modelQuery == "" && len(normalizedIDs) == 0 {
+			return nil, nil, errors.NewBadRequestError("Query content cannot be empty")
+		}
 		tenantID := session.TenantID
 		attachmentMetas = make(types.MessageAttachments, 0, len(normalizedIDs))
 		for _, id := range normalizedIDs {
@@ -456,6 +479,9 @@ func (h *Handler) parseQARequest(c *gin.Context, logPrefix string) (*qaRequestCo
 			if getErr != nil || doc == nil {
 				return nil, nil, errors.NewBadRequestError(
 					fmt.Sprintf("attachment %s was not found in this session", secutils.SanitizeForLog(id)))
+			}
+			if modelQuery == "" && doc.Status != types.TemporaryDocumentStatusReady {
+				return nil, nil, errors.NewBadRequestError("附件尚未就绪，请等待解析完成或移除后再发送")
 			}
 			if customAgent != nil && len(customAgent.Config.SupportedFileTypes) > 0 {
 				ext := strings.TrimPrefix(strings.ToLower(doc.FileType), ".")
@@ -470,6 +496,9 @@ func (h *Handler) parseQARequest(c *gin.Context, logPrefix string) (*qaRequestCo
 			})
 		}
 		attachmentIDs = normalizedIDs
+		if modelQuery == "" {
+			modelQuery = types.UploadOnlyQuestion(types.LanguageFromContextOrDefault(ctx))
+		}
 	}
 
 	mentionScopes := tagScopesFromMentionedItems(request.MentionedItems)
@@ -503,6 +532,7 @@ func (h *Handler) parseQARequest(c *gin.Context, logPrefix string) (*qaRequestCo
 		c:           c,
 		sessionID:   sessionID,
 		requestID:   requestID,
+		clientTurn:  request.ClientTurnID != "",
 		receivedAt:  receivedAt,
 		query:       modelQuery,
 		userInput:   request.Query,
@@ -776,7 +806,8 @@ type sseStreamContext struct {
 	// releaseTurn ends the sandbox turn lease taken before persist. Knowledge
 	// mode releases on completion (the pipeline returns before the stream
 	// finishes); agent mode releases when AgentQA returns.
-	releaseTurn func()
+	releaseTurn             func()
+	stopClientTurnHeartbeat func()
 	// turnUsage holds the provider's token usage carried on the stream's
 	// final answer event, so completeQuickAnswerTurn can report it on the
 	// complete event and persist it with the message (issue #3865). Nil for
@@ -887,6 +918,7 @@ func (h *Handler) setupSSEStream(reqCtx *qaRequestContext, generateTitle bool, m
 		reqCtx.userCreatedAt,
 		reqCtx.assistantMessage,
 		reqCtx.resume,
+		reqCtx,
 	)
 	if reqCtx.resume != nil {
 		h.writeRunResumedEvent(reqCtx.ctx, reqCtx.sessionID, reqCtx.assistantMessage.ID, reqCtx.resume.Prompt.ID)
@@ -916,6 +948,12 @@ func (h *Handler) setupSSEStream(reqCtx *qaRequestContext, generateTitle bool, m
 		modelID := reqCtx.titleModelID()
 		logger.Infof(reqCtx.ctx, "Session has no title, starting async title generation, session ID: %s, model: %s", reqCtx.sessionID, modelID)
 		h.sessionService.GenerateTitleAsync(asyncCtx, reqCtx.session, reqCtx.query, modelID, eventBus)
+	}
+
+	if reqCtx.clientTurn {
+		leaseCtx := context.WithValue(asyncCtx, types.TenantIDContextKey, reqCtx.session.TenantID)
+		streamCtx.stopClientTurnHeartbeat = h.keepClientTurn(leaseCtx, reqCtx.sessionID,
+			reqCtx.assistantMessage.ID, func() { cancelCause(types.ErrClientTurnLeaseLost) })
 	}
 
 	return streamCtx
@@ -1257,17 +1295,25 @@ func (h *Handler) persistTurnMessages(ctx context.Context, reqCtx *qaRequestCont
 				reqCtx.attachmentMetas...,
 			)
 		}
-		userMsg, err := h.createUserMessage(
-			ctx,
-			reqCtx.sessionID,
-			reqCtx.userInput,
-			reqCtx.requestID,
-			reqCtx.mentionedItems,
-			convertImageAttachments(reqCtx.images),
-			userMessageAttachments,
-			reqCtx.channel,
-			reqCtx.suggestionAttribution,
-		)
+		user := &types.Message{
+			SessionID: reqCtx.sessionID, Role: "user", Content: reqCtx.userInput, RequestID: reqCtx.requestID,
+			CreatedAt: time.Now(), IsCompleted: true, MentionedItems: reqCtx.mentionedItems,
+			Images: convertImageAttachments(reqCtx.images), Attachments: userMessageAttachments, Channel: reqCtx.channel,
+			ExecutionContext: types.MessageExecutionContext{SuggestionAttribution: reqCtx.suggestionAttribution, SteerID: reqCtx.steerID},
+		}
+		if reqCtx.clientTurn {
+			assistant := reqCtx.assistantMessage
+			assistant.RequestID = reqCtx.requestID
+			assistant.CreatedAt = time.Now()
+			deadline := assistant.CreatedAt.UTC().Add(clientTurnLease)
+			assistant.ClientTurnLeaseUntil = &deadline
+			if err := h.messageService.CreateClientTurn(ctx, user, assistant); err != nil {
+				return err
+			}
+			reqCtx.userMessageID, reqCtx.userCreatedAt = user.ID, user.CreatedAt
+			return nil
+		}
+		userMsg, err := h.messageService.CreateMessage(ctx, user)
 		if err != nil {
 			return err
 		}
@@ -1409,7 +1455,7 @@ func (h *Handler) executeQA(reqCtx *qaRequestContext, mode qaMode, generateTitle
 	// This is a pure UI memo (no behavioural effect) and runs in a goroutine
 	// to avoid adding a DB round-trip to TTFB. Use WithoutCancel so a fast
 	// client disconnect doesn't drop the write.
-	if reqCtx.resume == nil {
+	if reqCtx.resume == nil && !reqCtx.clientTurn {
 		go h.persistLastRequestState(ctx, reqCtx, mode)
 	}
 
@@ -1433,7 +1479,7 @@ func (h *Handler) executeQA(reqCtx *qaRequestContext, mode qaMode, generateTitle
 	}
 	// A new message moves on from any prompt still waiting for an answer.
 	// Its run is closed first so the history this turn loads is well formed.
-	if reqCtx.resume == nil {
+	if reqCtx.resume == nil && !reqCtx.clientTurn {
 		h.supersedeSuspendedRuns(ctx, sessionID)
 	}
 
@@ -1445,9 +1491,11 @@ func (h *Handler) executeQA(reqCtx *qaRequestContext, mode qaMode, generateTitle
 	// be on that context or a detached tool call waits on its own hold.
 	reqCtx.ctx = ctx
 
-	// Agent mode: emit agent query event before message creation
-	if mode == qaModeAgent {
-		if err := event.Emit(ctx, event.Event{
+	announceQuery := func() error {
+		if mode != qaModeAgent {
+			return nil
+		}
+		return event.Emit(ctx, event.Event{
 			Type:      event.EventAgentQuery,
 			SessionID: sessionID,
 			RequestID: reqCtx.requestID,
@@ -1456,7 +1504,10 @@ func (h *Handler) executeQA(reqCtx *qaRequestContext, mode qaMode, generateTitle
 				Query:     reqCtx.query,
 				RequestID: reqCtx.requestID,
 			},
-		}); err != nil {
+		})
+	}
+	if !reqCtx.clientTurn {
+		if err := announceQuery(); err != nil {
 			releaseQATurn()
 			logger.Errorf(ctx, "Failed to emit agent query event: %v", err)
 			return
@@ -1471,11 +1522,25 @@ func (h *Handler) executeQA(reqCtx *qaRequestContext, mode qaMode, generateTitle
 	if err := h.persistTurnMessages(ctx, reqCtx); err != nil {
 		releaseQATurn()
 		if reqCtx.c != nil && !reqCtx.skipSSE {
-			_ = reqCtx.c.Error(errors.NewInternalServerError(err.Error()))
+			if stderrors.Is(err, types.ErrClientTurnExists) {
+				_ = reqCtx.c.Error(errors.NewConflictError("此请求已受理，请查询原任务。"))
+			} else {
+				_ = reqCtx.c.Error(errors.NewInternalServerError(err.Error()))
+			}
 		} else {
 			logger.ErrorWithFields(ctx, err, map[string]interface{}{"session_id": sessionID})
 		}
 		return
+	}
+	if reqCtx.clientTurn {
+		if err := announceQuery(); err != nil {
+			h.failClientTurn(ctx, reqCtx.assistantMessage)
+			releaseQATurn()
+			_ = reqCtx.c.Error(errors.NewServiceUnavailableError("暂时无法启动原任务"))
+			return
+		}
+		go h.persistLastRequestState(ctx, reqCtx, mode)
+		h.supersedeSuspendedRuns(ctx, sessionID)
 	}
 
 	if mode == qaModeNormal {
@@ -1504,7 +1569,11 @@ func (h *Handler) executeQA(reqCtx *qaRequestContext, mode qaMode, generateTitle
 			streamCtx.cancel()
 		}
 		releaseQATurn()
-		h.rollbackTurnMessages(ctx, reqCtx, createdUser, createdAssistant)
+		if reqCtx.clientTurn {
+			h.failClientTurn(ctx, reqCtx.assistantMessage)
+		} else {
+			h.rollbackTurnMessages(ctx, reqCtx, createdUser, createdAssistant)
+		}
 		if reqCtx.c != nil && !reqCtx.skipSSE {
 			if stderrors.Is(streamCtx.liveRunErr, stream.ErrLiveRunExists) {
 				_ = reqCtx.c.Error(errors.NewConflictError("another turn is already running in this session"))
@@ -1550,9 +1619,11 @@ func (h *Handler) executeQA(reqCtx *qaRequestContext, mode qaMode, generateTitle
 	// Execute QA asynchronously
 	asyncDone := make(chan struct{})
 	go func() {
+		var serviceErr error
 		defer close(asyncDone)
 		defer func() {
 			if r := recover(); r != nil {
+				serviceErr = fmt.Errorf("QA execution panicked: %v", r)
 				if streamCtx.releaseTurn != nil {
 					streamCtx.releaseTurn()
 				}
@@ -1585,6 +1656,18 @@ func (h *Handler) executeQA(reqCtx *qaRequestContext, mode qaMode, generateTitle
 					context.WithoutCancel(streamCtx.asyncCtx),
 					types.TenantIDContextKey, reqCtx.session.TenantID,
 				)
+				if streamCtx.assistantMessage.RunState == "" && serviceErr != nil &&
+					!stderrors.Is(context.Cause(streamCtx.asyncCtx), context.Canceled) {
+					streamCtx.assistantMessage.RunState = types.MessageRunStateFailed
+				}
+				queryForHistory := reqCtx.query
+				if streamCtx.assistantMessage.RunState == types.MessageRunStateFailed ||
+					streamCtx.assistantMessage.RunState == types.MessageRunStateStopped {
+					queryForHistory = ""
+					if streamCtx.streamHandler != nil {
+						streamCtx.streamHandler.keepStreamedAnswer()
+					}
+				}
 
 				// Claim any follow-up before completing this row. liveAgentRun
 				// treats a completed assistant as idle and would ClearLiveRun
@@ -1600,12 +1683,12 @@ func (h *Handler) executeQA(reqCtx *qaRequestContext, mode qaMode, generateTitle
 					}
 					h.discardSteerBacklog(updateCtx, sessionID, streamCtx.assistantMessage.ID, injected)
 					h.completeStreamAssistantMessage(
-						updateCtx, streamCtx, reqCtx.query, reqCtx.userMessageID,
+						updateCtx, streamCtx, queryForHistory, reqCtx.userMessageID,
 					)
 				} else {
 					kicked := h.kickNextRunFromSteerBacklog(updateCtx, reqCtx, streamCtx)
 					h.completeStreamAssistantMessage(
-						updateCtx, streamCtx, reqCtx.query, reqCtx.userMessageID,
+						updateCtx, streamCtx, queryForHistory, reqCtx.userMessageID,
 					)
 					// A /steer that landed while we were completing still sits
 					// on this run. Claim it before ClearLiveRun so it is not
@@ -1627,11 +1710,16 @@ func (h *Handler) executeQA(reqCtx *qaRequestContext, mode qaMode, generateTitle
 			if mode == qaModeNormal && streamCtx.releaseTurn != nil {
 				streamCtx.releaseTurn()
 			}
+			if (mode == qaModeAgent || serviceErr != nil) && streamCtx.stopClientTurnHeartbeat != nil {
+				streamCtx.stopClientTurnHeartbeat()
+			}
 		}()
 
 		// Resolve pre-uploaded attachments (may still be parsing): waits with a
 		// timeline step so the send is not blocked, then injects content/images.
-		if mode == qaModeAgent {
+		if reqCtx.regeneration != nil {
+			h.applyTemporaryAttachments(streamCtx.asyncCtx, reqCtx, reqCtx.regeneration)
+		} else if mode == qaModeAgent {
 			h.describeTemporaryAttachmentsForAgent(streamCtx, reqCtx)
 		} else {
 			h.resolveTemporaryAttachments(streamCtx, reqCtx)
@@ -1643,7 +1731,6 @@ func (h *Handler) executeQA(reqCtx *qaRequestContext, mode qaMode, generateTitle
 		// Build QA request and invoke the appropriate service
 		qaReq := reqCtx.buildQARequest()
 
-		var serviceErr error
 		var stageName string
 		if mode == qaModeNormal {
 			stageName = "knowledge_qa_execution"
@@ -2227,6 +2314,7 @@ func (h *Handler) registerQuickAnswerFailureHandler(
 			errorContent = quickAnswerFailureContent
 		}
 		msg := streamCtx.assistantMessage
+		msg.RunState = types.MessageRunStateFailed
 		// Keep any partial answer the stream produced before failing and
 		// append the error, so a reload shows both instead of losing the text.
 		if remaining := strings.TrimSpace(msg.Content); remaining != "" {
@@ -2271,6 +2359,9 @@ func (h *Handler) sessionTenantInfoContext(ctx context.Context) (context.Context
 func (h *Handler) completeStreamAssistantMessage(
 	ctx context.Context, streamCtx *sseStreamContext, query, userMessageID string,
 ) {
+	if streamCtx != nil && streamCtx.stopClientTurnHeartbeat != nil {
+		defer streamCtx.stopClientTurnHeartbeat()
+	}
 	if streamCtx.streamHandler != nil {
 		if suspension := streamCtx.streamHandler.Suspension(); suspension != nil && suspension.Detached {
 			return

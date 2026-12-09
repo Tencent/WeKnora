@@ -153,6 +153,10 @@ func (f *fakeTenantService) GetTenantByID(ctx context.Context, id uint64) (*type
 	return f.tenant, nil
 }
 
+func (f *fakeTenantService) GetStorageUsage(context.Context, uint64) (*types.TenantStorageUsage, error) {
+	panic("unexpected storage usage lookup")
+}
+
 func (f *fakeTenantService) CreateTenant(ctx context.Context, tenant *types.Tenant) (*types.Tenant, error) {
 	return nil, nil
 }

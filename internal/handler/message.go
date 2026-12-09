@@ -46,6 +46,36 @@ func clampMessagesPageSize(limit int) int {
 	return limit
 }
 
+type messageRetryScope struct {
+	KnowledgeBaseIDs []string `json:"knowledge_base_ids,omitempty"`
+	KnowledgeIDs     []string `json:"knowledge_ids,omitempty"`
+}
+
+func messageHistoryResponse(messages, originals []*types.Message, includeRetryScope bool) any {
+	if !includeRetryScope || messages == nil {
+		return messages
+	}
+	type messageView struct {
+		*types.Message
+		RetryScope *messageRetryScope `json:"retry_scope,omitempty"`
+	}
+	views := make([]*messageView, len(messages))
+	for index, message := range messages {
+		if message == nil {
+			continue
+		}
+		view := &messageView{Message: message}
+		if message.Role == "assistant" && (message.RunState == types.MessageRunStateFailed || message.RunState == types.MessageRunStateStopped) {
+			scope := originals[index].ExecutionContext
+			if message.AgentID != "" || len(scope.KnowledgeBaseIDs) > 0 || len(scope.KnowledgeIDs) > 0 {
+				view.RetryScope = &messageRetryScope{KnowledgeBaseIDs: scope.KnowledgeBaseIDs, KnowledgeIDs: scope.KnowledgeIDs}
+			}
+		}
+		views[index] = view
+	}
+	return views
+}
+
 // MessageHandler handles HTTP requests related to messages within chat sessions
 // It provides endpoints for loading and managing message history
 type MessageHandler struct {
@@ -181,6 +211,8 @@ func (h *MessageHandler) resolveResourceRewriter(c *gin.Context) (*storageurl.Re
 // @Router       /messages/{session_id}/load [get]
 func (h *MessageHandler) LoadMessages(c *gin.Context) {
 	ctx := c.Request.Context()
+	_, apiKey := types.TenantAPIKeyScopeFromContext(ctx)
+	includeRetryScope := c.Query("include_retry_scope") == "1" && !apiKey
 
 	logger.Info(ctx, "Start loading messages")
 
@@ -239,7 +271,7 @@ func (h *MessageHandler) LoadMessages(c *gin.Context) {
 		h.attachPendingPrompts(ctx, sessionID, messages)
 		c.JSON(http.StatusOK, gin.H{
 			"success": true,
-			"data":    rewriter.RewriteMessagesResponse(ctx, messages),
+			"data":    messageHistoryResponse(rewriter.RewriteMessagesResponse(ctx, messages), messages, includeRetryScope),
 		})
 		return
 	}
@@ -280,7 +312,7 @@ func (h *MessageHandler) LoadMessages(c *gin.Context) {
 	h.attachPendingPrompts(ctx, sessionID, messages)
 	c.JSON(http.StatusOK, gin.H{
 		"success": true,
-		"data":    rewriter.RewriteMessagesResponse(ctx, messages),
+		"data":    messageHistoryResponse(rewriter.RewriteMessagesResponse(ctx, messages), messages, includeRetryScope),
 	})
 }
 

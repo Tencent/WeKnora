@@ -79,7 +79,7 @@ func (e *builtinEngine) FileTypes(_ bool) []string {
 		"pptx", "ppt", "dps", "epub",
 		"html", "htm", "mhtml", "xmind",
 		"jpg", "jpeg", "png", "gif", "bmp", "tiff", "webp",
-		"mp3", "wav", "m4a", "flac", "ogg",
+		"mp3", "wav", "m4a", "flac", "ogg", "webm",
 	}
 }
 
@@ -114,7 +114,7 @@ func (e *simpleEngine) FileTypes(_ bool) []string {
 	return []string{
 		"md", "markdown", "txt", "csv", "json",
 		"jpg", "jpeg", "png", "gif", "bmp", "tiff", "webp",
-		"mp3", "wav", "m4a", "flac", "ogg",
+		"mp3", "wav", "m4a", "flac", "ogg", "webm",
 	}
 }
 
