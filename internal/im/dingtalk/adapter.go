@@ -943,8 +943,7 @@ func (a *Adapter) EndStream(ctx context.Context, incoming *im.IncomingMessage, s
 
 	if outTrackID != "" {
 		if err := a.streamingUpdateCard(ctx, outTrackID, fullContent, true); err != nil {
-			// Return the error so the IM service can fall back to a plain reply.
-			return fmt.Errorf("finalize card stream: %w", err)
+			logger.Warnf(ctx, "[DingTalk] Failed to finalize card stream: %v", err)
 		}
 	} else if sessionWebhook != "" {
 		if err := a.replyViaSessionWebhook(ctx, sessionWebhook, fullContent); err != nil {
