@@ -3,6 +3,7 @@ package physicalcall
 import (
 	"context"
 	"errors"
+	"sync"
 	"sync/atomic"
 )
 
@@ -16,6 +17,8 @@ type (
 		denied                                                  atomic.Bool
 		unresolved                                              atomic.Bool
 		mapResults, mapPlans, summaries, pageResults, committed atomic.Int64
+		failureMu                                               sync.Mutex
+		failures                                                []SourceRecoveryFailure
 	}
 )
 
@@ -34,11 +37,31 @@ func SourceRecoveryUnresolved(ctx context.Context) bool {
 
 // SourceRecoveryStats counts verified reuse without granting read or write authority.
 type SourceRecoveryStats struct {
-	MapResults  int64 `json:"reused_model_map_results"`
-	MapPlans    int64 `json:"reused_durable_map_plans"`
-	Summaries   int64 `json:"reused_verified_summaries"`
-	PageResults int64 `json:"reused_saved_page_results"`
-	Committed   int64 `json:"acknowledged_committed_pages"`
+	MapResults  int64                   `json:"reused_model_map_results"`
+	MapPlans    int64                   `json:"reused_durable_map_plans"`
+	Summaries   int64                   `json:"reused_verified_summaries"`
+	PageResults int64                   `json:"reused_saved_page_results"`
+	Committed   int64                   `json:"acknowledged_committed_pages"`
+	Failures    []SourceRecoveryFailure `json:"failure_diagnostics,omitempty"`
+}
+
+// SourceRecoveryFailure contains fixed stage/reason codes, never provider bodies.
+type SourceRecoveryFailure struct {
+	Stage  string `json:"stage"`
+	Reason string `json:"reason"`
+}
+
+// NoteSourceRecoveryFailure preserves bounded diagnostics when content logging is disabled.
+func NoteSourceRecoveryFailure(ctx context.Context, stage, reason string) {
+	s, ok := ctx.Value(recoveryScopeKey{}).(*recoveryScope)
+	if !ok {
+		return
+	}
+	s.failureMu.Lock()
+	defer s.failureMu.Unlock()
+	if len(s.failures) < 16 {
+		s.failures = append(s.failures, SourceRecoveryFailure{Stage: stage, Reason: reason})
+	}
 }
 
 // NoteSourceRecoveryReuse records the kind of result reused by this delivery.
@@ -67,12 +90,16 @@ func SourceRecoveryCounters(ctx context.Context) SourceRecoveryStats {
 	if !ok {
 		return SourceRecoveryStats{}
 	}
+	s.failureMu.Lock()
+	failures := append([]SourceRecoveryFailure(nil), s.failures...)
+	s.failureMu.Unlock()
 	return SourceRecoveryStats{
 		MapResults:  s.mapResults.Load(),
 		MapPlans:    s.mapPlans.Load(),
 		Summaries:   s.summaries.Load(),
 		PageResults: s.pageResults.Load(),
 		Committed:   s.committed.Load(),
+		Failures:    failures,
 	}
 }
 

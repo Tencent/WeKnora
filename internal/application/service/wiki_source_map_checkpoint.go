@@ -3,6 +3,7 @@ package service
 import (
 	"context"
 	"encoding/json"
+	"errors"
 
 	"github.com/Tencent/WeKnora/internal/agent"
 	"github.com/Tencent/WeKnora/internal/application/repository"
@@ -10,6 +11,41 @@ import (
 	"github.com/Tencent/WeKnora/internal/models/physicalcall"
 	"github.com/Tencent/WeKnora/internal/types"
 )
+
+func noteWikiSourceMapFailure(ctx context.Context, stage string, err error) {
+	reason := "map_preparation_failed"
+	switch {
+	case errors.Is(err, repository.ErrWikiCheckpointUnavailable):
+		reason = "checkpoint_unavailable"
+	case errors.Is(err, repository.ErrWikiCheckpointConflict):
+		reason = "checkpoint_conflict"
+	case errors.Is(err, repository.ErrWikiMCPInputsChanged):
+		reason = "source_inputs_changed"
+	case errors.Is(err, repository.ErrWikiMCPUnverified):
+		reason = "unverified_inputs"
+	case errors.Is(err, physicalcall.ErrRecoveryBudgetExhausted):
+		reason = "budget_exhausted"
+	case errors.Is(err, physicalcall.ErrOutcomeUnknown):
+		reason = "model_result_unresolved"
+	case errors.Is(err, context.Canceled):
+		reason = "canceled"
+	case errors.Is(err, context.DeadlineExceeded):
+		reason = "deadline_exceeded"
+	default:
+		var sqlError interface{ SQLState() string }
+		if errors.As(err, &sqlError) {
+			code := sqlError.SQLState()
+			valid := len(code) == 5
+			for _, c := range code {
+				valid = valid && (c >= '0' && c <= '9' || c >= 'A' && c <= 'Z')
+			}
+			if valid {
+				reason = "sqlstate_" + code
+			}
+		}
+	}
+	physicalcall.NoteSourceRecoveryFailure(ctx, stage, reason)
+}
 
 type wikiSavedSourceMap struct {
 	Result  docIngestResult `json:"result"`
@@ -44,20 +80,24 @@ func (s *wikiIngestService) wikiSourceMapKey(
 	}
 	pages, ok := s.wikiService.(*wikiPageService)
 	if !ok {
+		noteWikiSourceMapFailure(ctx, "map_repository", repository.ErrWikiCheckpointUnavailable)
 		return "", repository.ErrWikiCheckpointUnavailable
 	}
 	fingerprint, ok := resolvedWikiCheckpointModel(model)
 	if !ok {
+		noteWikiSourceMapFailure(ctx, "map_model_identity", repository.ErrWikiCheckpointUnavailable)
 		return "", repository.ErrWikiCheckpointUnavailable
 	}
 	var metadata physicalcall.Metadata
 	physicalcall.ApplySourceRecovery(ctx, &metadata)
 	if metadata.RecoveryPlanID != payload.RecoveryPlanID || metadata.RecoveryKnowledgeID != op.KnowledgeID ||
 		len(metadata.RecoverySourceVersion) != 64 {
+		noteWikiSourceMapFailure(ctx, "map_plan_identity", repository.ErrWikiMCPInputsChanged)
 		return "", repository.ErrWikiMCPInputsChanged
 	}
 	manual, err := repository.WikiSourceManualIntent(ctx, pages.repo)
 	if err != nil {
+		noteWikiSourceMapFailure(ctx, "map_manual_intent", err)
 		return "", err
 	}
 	return physicalDigest([]any{

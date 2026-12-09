@@ -1757,6 +1757,9 @@ func (s *wikiIngestService) mapOneDocumentRecovered(
 	var found bool
 	result, updates, found, err = s.loadSourceMap(ctx, cacheKey, op)
 	if err != nil {
+		if payload.RecoveryPlanID != "" {
+			noteWikiSourceMapFailure(ctx, "map_saved_plan_lookup", err)
+		}
 		return nil, nil, err
 	}
 	if found {
@@ -1766,6 +1769,9 @@ func (s *wikiIngestService) mapOneDocumentRecovered(
 		return result, updates, nil
 	}
 	result, updates, err = s.mapOneDocument(ctx, chatModel, payload, op, batchCtx)
+	if err != nil && payload.RecoveryPlanID != "" {
+		noteWikiSourceMapFailure(ctx, "map_source_processing", err)
+	}
 	if payload.RecoveryPlanID != "" && err == nil &&
 		(physicalcall.SourceRecoveryUnresolved(ctx) || physicalcall.RecoveryBudgetDenied(ctx)) {
 		if physicalcall.SourceRecoveryUnresolved(ctx) {

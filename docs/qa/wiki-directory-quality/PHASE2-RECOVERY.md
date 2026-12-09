@@ -49,6 +49,11 @@ Per-delivery audit receipts distinguish applied ingest, budget deferral, unresol
 model result and unfinished work. They record reuse and durable call/token counts;
 unknown usage stays unknown. They explicitly do not assert MCP coverage.
 
+When a source Map attempt stops before a model call, its private audit also keeps
+bounded stage/reason codes for model identity, plan identity, manual intent and
+saved-plan lookup. These diagnostics exclude error bodies and provider responses;
+they do not change retry eligibility, budgets or business completion.
+
 ## Bounded MCP traversal
 
 Index and literal search support an optional cursor for one explicit knowledge
