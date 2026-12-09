@@ -163,3 +163,73 @@ func TestUpdateKnowledgeColumnsWithoutStatusStillWritesADeletingRow(t *testing.T
 	require.Equal(t, types.SummaryStatusFailed, current.SummaryStatus,
 		"a non-status column must still be written on a deleting row")
 }
+
+// The "skipped" contract: a write that does not land reports success (the worker
+// paths must not spin on a row a delete owns) but the UnlessDeleting variants say
+// so, which is what lets a user-facing caller answer with a conflict.
+func TestUpdateKnowledgeReportsSkippedWritesWithoutFailing(t *testing.T) {
+	db, err := gorm.Open(sqlite.Open("file:"+uuid.NewString()+"?mode=memory&cache=shared"), &gorm.Config{})
+	require.NoError(t, err)
+	require.NoError(t, db.AutoMigrate(&types.Knowledge{}))
+	repo := NewKnowledgeRepository(db)
+	ctx := context.Background()
+
+	missing := &types.Knowledge{ID: "never-existed", ParseStatus: types.ParseStatusProcessing}
+	require.NoError(t, repo.UpdateKnowledge(ctx, missing), "a missing row must not error")
+	written, err := repo.UpdateKnowledgeUnlessDeleting(ctx, missing)
+	require.NoError(t, err)
+	require.False(t, written, "a missing row must be reported as not written")
+
+	row := &types.Knowledge{
+		ID: "doc", TenantID: 7, KnowledgeBaseID: "kb", Title: "doc", Type: "file",
+		ParseStatus: types.ParseStatusProcessing,
+	}
+	require.NoError(t, repo.CreateKnowledge(ctx, row))
+	claimed, err := repo.ClaimKnowledgeForDeletion(
+		ctx, 7, "kb", types.ParseStatusProcessing, []string{"doc"}, "delete claimed",
+	)
+	require.NoError(t, err)
+	require.Equal(t, int64(1), claimed)
+
+	written, err = repo.UpdateKnowledgeUnlessDeleting(ctx, row)
+	require.NoError(t, err)
+	require.False(t, written, "a claimed row must be reported as not written")
+
+	written, err = repo.UpdateKnowledgeColumnsUnlessDeleting(ctx, "doc", map[string]interface{}{
+		"parse_status": types.ParseStatusPending,
+	})
+	require.NoError(t, err)
+	require.False(t, written)
+}
+
+// GORM resolves a map/column key through FieldsByDBName and then FieldsByName, so
+// writing the Go field name produces the same SET clause. A guard that only knows
+// the column name would let this write through.
+func TestStatusGuardAcceptsTheGoFieldNameToo(t *testing.T) {
+	db, err := gorm.Open(sqlite.Open("file:"+uuid.NewString()+"?mode=memory&cache=shared"), &gorm.Config{})
+	require.NoError(t, err)
+	require.NoError(t, db.AutoMigrate(&types.Knowledge{}))
+	repo := NewKnowledgeRepository(db)
+	ctx := context.Background()
+
+	row := &types.Knowledge{
+		ID: "doc", TenantID: 7, KnowledgeBaseID: "kb", Title: "doc", Type: "file",
+		ParseStatus: types.ParseStatusProcessing,
+	}
+	require.NoError(t, repo.CreateKnowledge(ctx, row))
+	claimed, err := repo.ClaimKnowledgeForDeletion(
+		ctx, 7, "kb", types.ParseStatusProcessing, []string{"doc"}, "delete claimed",
+	)
+	require.NoError(t, err)
+	require.Equal(t, int64(1), claimed)
+
+	require.NoError(t, repo.UpdateKnowledgeColumns(ctx, "doc", map[string]interface{}{
+		"ParseStatus": types.ParseStatusPending,
+	}))
+	require.NoError(t, repo.UpdateKnowledgeColumn(ctx, "doc", "ParseStatus", types.ParseStatusPending))
+
+	current, err := repo.GetKnowledgeByIDOnly(ctx, "doc")
+	require.NoError(t, err)
+	require.Equal(t, types.ParseStatusDeleting, current.ParseStatus,
+		"the field-name spelling writes the same column, so it must hit the same guard")
+}

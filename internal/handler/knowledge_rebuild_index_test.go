@@ -177,3 +177,22 @@ func TestRebuildKnowledgeBaseIndexRejectsUnknownMode(t *testing.T) {
 		require.Empty(t, q.tasks, reqBody)
 	}
 }
+
+// A document the delete path already owns has nothing to rebuild, and it must not
+// take the whole rebuild down with it. The downstream list task reparses each id
+// and refuses a deleting row with a conflict, so enumerating one here would turn a
+// mostly successful rebuild into a failed task.
+func TestRebuildKnowledgeBaseIndexSkipsDocumentsBeingDeleted(t *testing.T) {
+	rows := rebuildIndexDocs(3)
+	rows[1].ParseStatus = types.ParseStatusDeleting
+	kg := &rebuildIndexKnowledge{rows: rows}
+	q := &rebuildIndexEnqueuer{}
+	code, body := serveRebuildIndex(t, rebuildIndexTestHandler(kg, q))
+
+	require.Equal(t, http.StatusOK, code, body)
+	data := body["data"].(map[string]any)
+	require.Equal(t, float64(2), data["document_count"])
+	require.Len(t, q.tasks, 1)
+	payload := decodeReparsePayload(t, q.tasks[0])
+	require.Equal(t, []string{"doc-000", "doc-002"}, payload.KnowledgeIDs)
+}

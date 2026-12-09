@@ -38,9 +38,33 @@ func (r *replaceFileRepo) UpdateKnowledge(_ context.Context, knowledge *types.Kn
 	return nil
 }
 
+// UpdateKnowledgeUnlessDeleting mirrors the repository guard: a row whose status
+// already says deleting is left untouched, and the caller is told so.
+func (r *replaceFileRepo) UpdateKnowledgeUnlessDeleting(
+	_ context.Context, knowledge *types.Knowledge,
+) (bool, error) {
+	if r.row.ParseStatus == types.ParseStatusDeleting {
+		return false, nil
+	}
+	r.row = *knowledge
+	return true, nil
+}
+
 func (r *replaceFileRepo) UpdateKnowledgeColumn(_ context.Context, _ string, column string, value interface{}) error {
 	r.apply(map[string]interface{}{column: value})
 	return nil
+}
+
+func (r *replaceFileRepo) UpdateKnowledgeColumnsUnlessDeleting(
+	ctx context.Context, id string, values map[string]interface{},
+) (bool, error) {
+	if err := r.UpdateKnowledgeColumns(ctx, id, values); err != nil {
+		return false, err
+	}
+	if r.row.ParseStatus == types.ParseStatusDeleting {
+		return false, nil
+	}
+	return true, nil
 }
 
 func (r *replaceFileRepo) UpdateKnowledgeColumns(_ context.Context, _ string, values map[string]interface{}) error {

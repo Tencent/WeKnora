@@ -3167,6 +3167,26 @@ func (s *knowledgeService) ReparseKnowledge(
 	return s.reparseKnowledge(ctx, knowledgeID, processOverrides, false)
 }
 
+// applyReparseReset writes the reset status before a reparse enqueues its tasks.
+// The row can be claimed by a delete between the admission check and this write;
+// the repository guard refuses the write then, and continuing would answer the
+// caller with a success for work that will never run (the enqueued task drops
+// itself on its first status read). Reporting the same conflict keeps the answer
+// honest without touching the delete.
+func (s *knowledgeService) applyReparseReset(ctx context.Context, knowledge *types.Knowledge) error {
+	written, err := s.repo.UpdateKnowledgeUnlessDeleting(ctx, knowledge)
+	if err != nil {
+		logger.Errorf(ctx, "Failed to update knowledge status before reparse: %v", err)
+		return err
+	}
+	if !written {
+		logger.Warnf(ctx, "Reparse of knowledge %s lost the row to a delete during submission",
+			knowledge.ID)
+		return access.NewKnowledgeBeingDeletedError(knowledge.ID)
+	}
+	return nil
+}
+
 // reparseKnowledge implements ReparseKnowledge. tasksDequeued tells it the
 // caller already dropped the knowledge's queued tasks (ReplaceKnowledgeFile
 // does, before pointing the row at the new file), which saves a second scan
@@ -3298,8 +3318,7 @@ func (s *knowledgeService) reparseKnowledge(
 	if existing.IsManual() {
 		resetKnowledgeForReparse(existing, kb)
 
-		if err := s.repo.UpdateKnowledge(ctx, existing); err != nil {
-			logger.Errorf(ctx, "Failed to update knowledge status before reparse: %v", err)
+		if err := s.applyReparseReset(ctx, existing); err != nil {
 			return nil, err
 		}
 		if err := s.repo.UpdateKnowledgeColumn(ctx, existing.ID, "pending_subtasks_count", 0); err != nil {
@@ -3330,8 +3349,7 @@ func (s *knowledgeService) reparseKnowledge(
 		resetKnowledgeForReparse(existing, kb)
 	}
 
-	if err := s.repo.UpdateKnowledge(ctx, existing); err != nil {
-		logger.Errorf(ctx, "Failed to update knowledge status before reparse: %v", err)
+	if err := s.applyReparseReset(ctx, existing); err != nil {
 		return nil, err
 	}
 	if err := s.repo.UpdateKnowledgeColumn(ctx, existing.ID, "pending_subtasks_count", 0); err != nil {
@@ -5302,14 +5320,26 @@ func (s *knowledgeService) ProcessKnowledgeListReparse(ctx context.Context, t *a
 		_, err := s.ReparseKnowledge(ctx, id, payload.ProcessConfig)
 		return err
 	})
-	logger.Infof(ctx, "Knowledge list reparse task finished: %d submitted, %d failed",
-		outcome.Submitted, outcome.Failed)
+	logger.Infof(ctx, "Knowledge list reparse task finished: %d submitted, %d skipped, %d failed",
+		outcome.Submitted, outcome.Skipped, outcome.Failed)
 	return err
 }
 
 type knowledgeListReparseOutcome struct {
 	Submitted int
+	Skipped   int
 	Failed    int
+}
+
+// isReparseSkipped reports whether a per-document reparse refusal means "this
+// document is not indexable right now" rather than "the submission is broken".
+// A conflict comes from RejectDeletingKnowledge or RejectMovingKnowledge, both of
+// which pass on their own once the delete or the move finishes. Counting them as
+// failures would mark the whole batch failed and non-retryable (SkipRetry) for
+// one transient row - the same reason re-embed skips documents it cannot index.
+func isReparseSkipped(err error) bool {
+	appErr, ok := werrors.IsAppError(err)
+	return ok && appErr.Code == werrors.ErrConflict
 }
 
 // runKnowledgeListReparseSubmissions attempts every item so one bad document
@@ -5324,6 +5354,10 @@ func runKnowledgeListReparseSubmissions(
 	failures := make([]error, 0)
 	for _, id := range ids {
 		if err := submit(id); err != nil {
+			if isReparseSkipped(err) {
+				outcome.Skipped++
+				continue
+			}
 			failures = append(failures, fmt.Errorf("knowledge %s: %w", secutils.SanitizeForLog(id), err))
 			outcome.Failed++
 			continue

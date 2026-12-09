@@ -7,6 +7,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/Tencent/WeKnora/internal/application/access"
 	werrors "github.com/Tencent/WeKnora/internal/errors"
 	"github.com/Tencent/WeKnora/internal/logger"
 	"github.com/Tencent/WeKnora/internal/types"
@@ -164,7 +165,17 @@ func (s *knowledgeService) ReplaceKnowledgeFile(ctx context.Context,
 		"error_message": "",
 		"updated_at":    time.Now(),
 	}
-	if err := s.repo.UpdateKnowledgeColumns(ctx, existing.ID, sourceColumns); err != nil {
+	written, err := s.repo.UpdateKnowledgeColumnsUnlessDeleting(ctx, existing.ID, sourceColumns)
+	if err == nil && !written {
+		// The statement carried the "not being deleted" guard and the row no longer
+		// qualified, so no column was written. Nothing points at the new file yet,
+		// which is exactly what makes dropping it safe here.
+		logger.Warnf(ctx, "Knowledge %s was claimed for deletion while its file was being replaced",
+			existing.ID)
+		s.discardReplacementFile(cleanupCtx, fileSvc, existing.TenantID, existing.ID, newPath)
+		return nil, access.NewKnowledgeBeingDeletedError(existing.ID)
+	}
+	if err != nil {
 		current, readErr := s.repo.GetKnowledgeByID(cleanupCtx, existing.TenantID, existing.ID)
 		if readErr != nil || current == nil || current.FilePath != newPath {
 			logger.Errorf(ctx, "Failed to point knowledge %s at its replacement file: %v", existing.ID, err)
@@ -179,7 +190,7 @@ func (s *knowledgeService) ReplaceKnowledgeFile(ctx context.Context,
 	if err != nil {
 		logger.Errorf(ctx, "Reparse after replacing the file of knowledge %s failed, restoring source: %v",
 			existing.ID, err)
-		if rerr := s.repo.UpdateKnowledgeColumns(cleanupCtx, existing.ID, map[string]interface{}{
+		restored, rerr := s.repo.UpdateKnowledgeColumnsUnlessDeleting(cleanupCtx, existing.ID, map[string]interface{}{
 			"title":         existing.Title,
 			"file_name":     existing.FileName,
 			"folder_path":   existing.FolderPath,
@@ -191,8 +202,15 @@ func (s *knowledgeService) ReplaceKnowledgeFile(ctx context.Context,
 			"parse_status":  types.ParseStatusFailed,
 			"error_message": "File replacement failed; reparse to rebuild the index",
 			"updated_at":    time.Now(),
-		}); rerr != nil {
+		})
+		if rerr != nil {
 			logger.Errorf(ctx, "Failed to restore the source of knowledge %s: %v", existing.ID, rerr)
+		} else if !restored {
+			// The row was claimed for deletion before the restore could land. Say so:
+			// the previous source is still recorded nowhere, and the delete path will
+			// remove only the file the row points at now.
+			logger.Warnf(ctx, "Source of knowledge %s could not be restored: a delete claimed the row",
+				existing.ID)
 		}
 		s.discardReplacementFile(cleanupCtx, fileSvc, existing.TenantID, existing.ID, newPath)
 		return nil, err

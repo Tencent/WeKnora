@@ -355,8 +355,32 @@ func (r *knowledgeRepository) RenameKnowledgeFolderPath(
 	return affected, nil
 }
 
-// UpdateKnowledge updates knowledge
+// UpdateKnowledge updates knowledge information.
+//
+// A row a delete already claimed is left untouched and reported as success, so
+// the worker call sites that treat a write error as "retry this attempt" do not
+// start spinning on a row that is going away. Callers that must tell the
+// difference - an index rebuild answering a user - use
+// UpdateKnowledgeUnlessDeleting instead.
 func (r *knowledgeRepository) UpdateKnowledge(ctx context.Context, knowledge *types.Knowledge) error {
+	_, err := r.updateUnlessDeleting(ctx, knowledge)
+	return err
+}
+
+// UpdateKnowledgeUnlessDeleting persists the row and reports whether the write
+// landed. false means the row is gone or a delete owns it; either way the caller
+// must not proceed as if its change had been applied.
+func (r *knowledgeRepository) UpdateKnowledgeUnlessDeleting(
+	ctx context.Context,
+	knowledge *types.Knowledge,
+) (bool, error) {
+	return r.updateUnlessDeleting(ctx, knowledge)
+}
+
+func (r *knowledgeRepository) updateUnlessDeleting(
+	ctx context.Context,
+	knowledge *types.Knowledge,
+) (bool, error) {
 	knowledge.ErrorMessage = common.CleanInvalidUTF8(knowledge.ErrorMessage)
 	omit := omitFieldsOnUpdate
 	// Legacy/unit-test schemas created before custom_metadata should continue
@@ -369,8 +393,12 @@ func (r *knowledgeRepository) UpdateKnowledge(ctx context.Context, knowledge *ty
 	// one round trip later, so a claim landing between the two would be undone by
 	// the stale snapshot. The document would leave the deleting state, lose its
 	// delete reason, reappear in the list, and resume fanning out enrichment
-	// subtasks. Select("*") keeps Save's semantics of writing zero values, which a
-	// plain Updates on the struct would silently drop.
+	// subtasks.
+	//
+	// Select("*") keeps Save's semantics of writing zero values, which a plain
+	// Updates on the struct would silently drop. It is not a full equivalent:
+	// because Model and Dest differ, gorm assigns into a throwaway struct, so the
+	// caller's knowledge keeps its old UpdatedAt even though the column advances.
 	res := r.db.WithContext(ctx).
 		Model(&types.Knowledge{}).
 		Where("id = ?", knowledge.ID).
@@ -379,33 +407,41 @@ func (r *knowledgeRepository) UpdateKnowledge(ctx context.Context, knowledge *ty
 		Omit(omit...).
 		Updates(knowledge)
 	if res.Error != nil {
-		return res.Error
+		return false, res.Error
 	}
 	if res.RowsAffected == 0 {
-		// Two causes: the row is gone, or a delete owns it. Both mean this write is
-		// stale, and neither is this caller's failure to report - the delete path
-		// re-reads and classifies the row on its own.
+		// Two causes: the row is gone, or a delete owns it. Debug rather than Warn
+		// because racing a delete is expected here and no caller can act on it.
 		logger.Debugf(ctx, "update knowledge %s skipped: row is missing or claimed for deletion",
 			knowledge.ID)
+		return false, nil
 	}
-	return nil
+	return true, nil
 }
 
-// UpdateKnowledgeBatch saves every field of each row in one Save call and has no
-// caller today. It is listed here because it would bypass the "not being
-// deleted" guard that UpdateKnowledge applies: anyone wiring it up must add the
-// same guard or move to UpdateKnowledge, otherwise a batch write can pull a row
-// a delete already owns back out of the deleting state.
+// UpdateKnowledgeBatch saves every field of each row and has no
+// caller today. It goes through the same per-row guard as UpdateKnowledge rather
+// than one Save over the slice, so wiring it up later cannot pull a row a delete
+// already owns back out of the deleting state.
 func (r *knowledgeRepository) UpdateKnowledgeBatch(ctx context.Context, knowledgeList []*types.Knowledge) error {
 	if len(knowledgeList) == 0 {
 		return nil
 	}
-	for _, knowledge := range knowledgeList {
-		if knowledge != nil {
-			knowledge.ErrorMessage = common.CleanInvalidUTF8(knowledge.ErrorMessage)
+	// One statement per row, so a claimed row is skipped without dragging the
+	// rows around it into the same write. There is no caller to weigh against the
+	// extra round trips.
+	return r.db.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
+		scoped := &knowledgeRepository{db: tx}
+		for _, knowledge := range knowledgeList {
+			if knowledge == nil {
+				continue
+			}
+			if err := scoped.UpdateKnowledge(ctx, knowledge); err != nil {
+				return err
+			}
 		}
-	}
-	return r.db.Debug().WithContext(ctx).Omit(omitFieldsOnUpdate...).Save(knowledgeList).Error
+		return nil
+	})
 }
 
 // DeleteKnowledge deletes knowledge
@@ -771,6 +807,25 @@ func (r *knowledgeRepository) AminusB(
 	return knowledgeIDs, nil
 }
 
+// writesParseStatus reports whether a column name targets parse_status. GORM
+// resolves both the column name and the Go field name to the same SET clause
+// (schema.LookUpField checks FieldsByDBName, then FieldsByName, then the namer),
+// so a guard that only recognises the column name is bypassed by a caller that
+// writes the field name instead.
+func writesParseStatus(column string) bool {
+	return column == "parse_status" || column == "ParseStatus"
+}
+
+// writesParseStatusAny reports whether a multi-column write touches parse_status.
+func writesParseStatusAny(values map[string]interface{}) bool {
+	for column := range values {
+		if writesParseStatus(column) {
+			return true
+		}
+	}
+	return false
+}
+
 func (r *knowledgeRepository) UpdateKnowledgeColumn(
 	ctx context.Context,
 	id string,
@@ -785,8 +840,18 @@ func (r *knowledgeRepository) UpdateKnowledgeColumn(
 			value = common.CleanInvalidUTF8(string(v))
 		}
 	}
-	err := r.db.WithContext(ctx).Model(&types.Knowledge{}).Where("id = ?", id).Update(column, value).Error
-	return err
+	query := r.db.WithContext(ctx).Model(&types.Knowledge{}).Where("id = ?", id)
+	if writesParseStatus(column) {
+		query = query.Where("parse_status <> ?", types.ParseStatusDeleting)
+	}
+	res := query.Update(column, value)
+	if res.Error != nil {
+		return res.Error
+	}
+	if res.RowsAffected == 0 {
+		logger.Debugf(ctx, "update knowledge %s skipped: row is missing or claimed for deletion", id)
+	}
+	return nil
 }
 
 // UpdateKnowledgeColumns writes multiple columns in a single UPDATE so callers
@@ -798,8 +863,29 @@ func (r *knowledgeRepository) UpdateKnowledgeColumns(
 	id string,
 	values map[string]interface{},
 ) error {
+	_, err := r.updateColumnsUnlessDeleting(ctx, id, values)
+	return err
+}
+
+// UpdateKnowledgeColumnsUnlessDeleting writes the columns and reports whether
+// the statement landed. false means the row is gone or a delete owns it, which
+// is how a datasource replacement learns that restoring the previous source
+// would be silently dropped.
+func (r *knowledgeRepository) UpdateKnowledgeColumnsUnlessDeleting(
+	ctx context.Context,
+	id string,
+	values map[string]interface{},
+) (bool, error) {
+	return r.updateColumnsUnlessDeleting(ctx, id, values)
+}
+
+func (r *knowledgeRepository) updateColumnsUnlessDeleting(
+	ctx context.Context,
+	id string,
+	values map[string]interface{},
+) (bool, error) {
 	if len(values) == 0 {
-		return nil
+		return true, nil
 	}
 	if value, ok := values["error_message"]; ok {
 		switch v := value.(type) {
@@ -816,17 +902,22 @@ func (r *knowledgeRepository) UpdateKnowledgeColumns(
 	// never expected a concurrent claim, and their check cannot be atomic with
 	// this statement. Keeping the guard in the WHERE clause means a row a delete
 	// already owns is left alone instead of being pulled back to pending/failed.
-	if _, writesStatus := values["parse_status"]; writesStatus {
+	//
+	// The whole statement carries the guard, not just the status column, so the
+	// other columns in the same map stay consistent with it: either the caller's
+	// view of the row is written or nothing is.
+	if writesParseStatusAny(values) {
 		query = query.Where("parse_status <> ?", types.ParseStatusDeleting)
 	}
 	res := query.Updates(values)
 	if res.Error != nil {
-		return res.Error
+		return false, res.Error
 	}
 	if res.RowsAffected == 0 {
 		logger.Debugf(ctx, "update knowledge %s skipped: row is missing or claimed for deletion", id)
+		return false, nil
 	}
-	return nil
+	return true, nil
 }
 
 // UpdateActiveDeletingKnowledgeColumns only touches rows that are still visible

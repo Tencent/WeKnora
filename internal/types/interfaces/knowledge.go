@@ -271,6 +271,11 @@ type KnowledgeRepository interface {
 		tenantID uint64, kbID string, page *types.Pagination, filter types.KnowledgeListFilter,
 	) ([]*types.Knowledge, int64, error)
 	UpdateKnowledge(ctx context.Context, knowledge *types.Knowledge) error
+	// UpdateKnowledgeUnlessDeleting is UpdateKnowledge that reports whether the
+	// write landed. It returns false when the row is missing or a delete already
+	// owns it, so a caller submitting index work can answer with a conflict
+	// instead of claiming success for work that will never run.
+	UpdateKnowledgeUnlessDeleting(ctx context.Context, knowledge *types.Knowledge) (bool, error)
 	// UpdateKnowledgeForTransfer conditionally persists a transfer checkpoint
 	// and its storage delta in one transaction, without inserting missing rows.
 	UpdateKnowledgeForTransfer(ctx context.Context, before, after *types.Knowledge) error
@@ -386,6 +391,12 @@ type KnowledgeRepository interface {
 	// statement so callers that flip several related fields (e.g. parse_status +
 	// error_message) cannot leave the row in a half-updated state.
 	UpdateKnowledgeColumns(ctx context.Context, id string, values map[string]interface{}) error
+	// UpdateKnowledgeColumnsUnlessDeleting is UpdateKnowledgeColumns that reports
+	// whether the statement landed; false means the row is gone or a delete owns
+	// it, so a caller restoring a previous source knows the restore was dropped.
+	UpdateKnowledgeColumnsUnlessDeleting(
+		ctx context.Context, id string, values map[string]interface{},
+	) (bool, error)
 	// UpdateActiveDeletingKnowledgeColumns updates an active, non-deleted knowledge row
 	// only when it is still in the transient deleting state.
 	UpdateActiveDeletingKnowledgeColumns(

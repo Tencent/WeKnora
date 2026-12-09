@@ -6,6 +6,7 @@ import (
 	"testing"
 
 	"github.com/Tencent/WeKnora/internal/application/access"
+	apperrors "github.com/Tencent/WeKnora/internal/errors"
 	"github.com/Tencent/WeKnora/internal/types"
 	"github.com/Tencent/WeKnora/internal/types/interfaces"
 	"github.com/hibiken/asynq"
@@ -32,6 +33,16 @@ func (r *reparseFailureKnowledgeRepo) UpdateKnowledge(
 ) error {
 	r.updateCalls++
 	return nil
+}
+
+func (r *reparseFailureKnowledgeRepo) UpdateKnowledgeUnlessDeleting(
+	ctx context.Context,
+	knowledge *types.Knowledge,
+) (bool, error) {
+	if err := r.UpdateKnowledge(ctx, knowledge); err != nil {
+		return false, err
+	}
+	return true, nil
 }
 
 func (r *reparseFailureKnowledgeRepo) UpdateKnowledgeColumn(
@@ -185,4 +196,27 @@ func TestReparseKnowledgePreservesOrChangesSummaryChoice(t *testing.T) {
 			require.Equal(t, tc.want, ResolveProcessConfig(kb, overrides).SummaryEnabled)
 		})
 	}
+}
+
+// A document a delete owns is skipped, not failed: the batch completes and the
+// other documents still get their work, the same way re-embed skips rows it
+// cannot index. Failing here would mark the whole batch non-retryable for one
+// row that resolves itself.
+func TestRunKnowledgeListReparseSubmissionsSkipsUnavailableDocuments(t *testing.T) {
+	outcome, err := runKnowledgeListReparseSubmissions(
+		[]string{"ok-1", "deleting-1", "ok-2", "moving-1"},
+		func(id string) error {
+			switch id {
+			case "deleting-1":
+				return access.NewKnowledgeBeingDeletedError(id)
+			case "moving-1":
+				return apperrors.NewConflictError("knowledge has an unfinished move; retry the move first")
+			default:
+				return nil
+			}
+		},
+	)
+
+	require.NoError(t, err, "a refusal that resolves itself must not fail the batch")
+	require.Equal(t, knowledgeListReparseOutcome{Submitted: 2, Skipped: 2}, outcome)
 }

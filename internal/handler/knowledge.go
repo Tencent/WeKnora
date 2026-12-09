@@ -3624,6 +3624,13 @@ func (h *KnowledgeHandler) RebuildKnowledgeBaseIndex(c *gin.Context) {
 			_ = c.Error(err)
 			return
 		}
+		if k.ParseStatus == types.ParseStatusDeleting {
+			// A document the delete path already owns has nothing to rebuild. Skip it
+			// the way the paginated list hides it: refusing the whole rebuild because
+			// an unrelated document is mid-delete would make this endpoint unusable
+			// whenever any delete is running.
+			continue
+		}
 		ids = append(ids, k.ID)
 	}
 	if len(ids) == 0 {

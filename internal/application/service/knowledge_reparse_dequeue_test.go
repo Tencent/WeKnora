@@ -189,3 +189,31 @@ func TestReparseKnowledgeRejectsADocumentBeingDeleted(t *testing.T) {
 	assert.Empty(t, h.tasks.payloads, "no task may be enqueued for a row going away")
 	assert.Equal(t, types.ParseStatusDeleting, h.repo.row.ParseStatus)
 }
+
+// reparseWriteRefusedRepo is the race the admission check cannot close: the row
+// looked available when it was loaded, and a delete claimed it before the status
+// write. The repository guard reports that as a skipped write.
+type reparseWriteRefusedRepo struct {
+	*replaceFileRepo
+}
+
+func (r reparseWriteRefusedRepo) UpdateKnowledgeUnlessDeleting(
+	context.Context, *types.Knowledge,
+) (bool, error) {
+	return false, nil
+}
+
+// The refusal must reach the caller as a conflict with nothing enqueued, instead
+// of a success for work that will never run.
+func TestReparseKnowledgeReportsAConflictWhenTheWriteIsSkipped(t *testing.T) {
+	h := newReparseHarness(t, types.ParseStatusProcessing)
+	h.svc.repo = reparseWriteRefusedRepo{replaceFileRepo: h.repo}
+
+	_, err := h.svc.ReparseKnowledge(h.ctx, h.original.ID, nil)
+
+	require.ErrorContains(t, err, "being deleted")
+	appErr, ok := apperrors.IsAppError(err)
+	require.True(t, ok)
+	require.Equal(t, http.StatusConflict, appErr.HTTPCode)
+	assert.Empty(t, h.tasks.payloads, "no task may be enqueued once the write was refused")
+}
