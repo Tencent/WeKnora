@@ -103,7 +103,28 @@ type KnowledgeProcessOverrides struct {
 	ASRConfig                *ASRConfig                `json:"asr_config,omitempty"`
 	QuestionGenerationConfig *QuestionGenerationConfig `json:"question_generation_config,omitempty"`
 	GraphEnabled             *bool                     `json:"graph_enabled,omitempty"`
+	ImageAttrsEnabled        *bool                     `json:"image_attrs_enabled,omitempty"`
+	ImagePipelineID          *string                   `json:"image_pipeline,omitempty"`
+	ImagePipelineParams      map[string]any            `json:"image_pipeline_params,omitempty"`
+	ImageVectorEnabled       *bool                     `json:"image_vector_enabled,omitempty"`
+	ImageActions             *ImageActionsConfig       `json:"image_actions,omitempty"`
 	ExtractConfig            *ExtractConfig            `json:"extract_config,omitempty"`
+}
+
+// ImageActionsConfig controls which image attributes enable OCR.
+type ImageActionsConfig struct {
+	OCR ImageOCRAction `json:"ocr"`
+}
+
+// ImageOCRAction lists conditions that turn on image OCR.
+type ImageOCRAction struct {
+	On []ImageAttrCondition `json:"on"`
+}
+
+// ImageAttrCondition matches an observed image attribute to a value.
+type ImageAttrCondition struct {
+	Prop string `json:"prop"`
+	Is   string `json:"is"`
 }
 
 // CreateKnowledgeFromFile creates a knowledge entry from a local file path
