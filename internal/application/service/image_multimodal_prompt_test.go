@@ -61,3 +61,49 @@ func TestVLMOCRPromptExcludesCustomInstructions(t *testing.T) {
 		t.Fatalf("caption prompt should still carry custom instructions: %s", caption)
 	}
 }
+
+func TestContextWindow(t *testing.T) {
+	cases := []struct {
+		name                 string
+		value                any
+		before, after, total int
+	}{
+		{"default preset", "320", 213, 107, 320},
+		{"short preset", "120", 80, 40, 120},
+		{"long preset", "1200", 800, 400, 1200},
+		{"number from JSON", float64(640), 426, 214, 640},
+		{"unparseable falls back", "not-a-number", 213, 107, 320},
+		{"below floor is clamped", "10", 26, 14, 40},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			before, after, total := contextWindow(tc.value)
+			if before != tc.before || after != tc.after || total != tc.total {
+				t.Fatalf("contextWindow(%v) = %d/%d/%d, want %d/%d/%d",
+					tc.value, before, after, total, tc.before, tc.after, tc.total)
+			}
+		})
+	}
+}
+
+func TestExtractSurroundingTextUsesConfiguredWindow(t *testing.T) {
+	content := "第一章 公司概况。图1 收入结构 ![](local://img.png) 数据来源：年度报告。"
+	got := extractSurroundingText(content, "local://img.png", 220, 100, 320)
+	if strings.Contains(got, "![](") {
+		t.Fatalf("markdown image reference should be stripped: %s", got)
+	}
+	if !strings.Contains(got, "第一章") || !strings.Contains(got, "数据来源") {
+		t.Fatalf("surrounding text should keep the text before and after the image: %s", got)
+	}
+
+	// A zero window means the setting is off, not "read the whole chunk".
+	if got := extractSurroundingText(content, "local://img.png", 0, 0, 0); got != "" {
+		t.Fatalf("zero window should yield no context, got %q", got)
+	}
+
+	// An unlocatable image falls back to the head of the chunk.
+	got = extractSurroundingText(content, "local://missing.png", 220, 100, 10)
+	if !strings.HasPrefix(got, "第一章 公司概况。") || strings.Contains(got, "数据来源") {
+		t.Fatalf("fallback window should be the first 10 runes, got %q", got)
+	}
+}

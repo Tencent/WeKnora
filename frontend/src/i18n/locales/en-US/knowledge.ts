@@ -1842,6 +1842,20 @@ export default {
         label: 'OCR',
         description: 'Extract the text that appears in the image.'
       },
+      context_enabled: {
+        label: 'Image-text cross-reference',
+        description: 'Send the document title and the text around each image to the caption model, so the caption names the section, organization, year or figure it belongs to. Only affects captions; OCR is unchanged.'
+      },
+      context_chars: {
+        label: 'Surrounding text length',
+        description: 'How many characters of surrounding text to include, about two thirds before the image and one third after it. Used only when image-text cross-reference is on.',
+        options: {
+          '120': 'Short (about 120 characters)',
+          '320': 'Medium (about 320 characters)',
+          '640': 'Long (about 640 characters)',
+          '1200': 'Extra long (about 1200 characters)'
+        }
+      },
       caption: {
         thinking_enabled: {
           label: 'Caption with thinking',
@@ -1861,6 +1875,20 @@ export default {
         description: 'When the model fails to observe the image attributes correctly, OCR runs by default so body text is never lost; turn off to skip. (A small vision model such as 4B, or custom image-instruction prompts that conflict with the system prompt, can cause the observation to fail; 8B and above rarely fail, so leaving this on is recommended)'
       },
       name: 'Smart',
+      context_enabled: {
+        label: 'Image-text cross-reference',
+        description: 'Send the document title and the text around each image to the caption model, so the caption names the section, organization, year or figure it belongs to. Only affects captions; OCR is unchanged.'
+      },
+      context_chars: {
+        label: 'Surrounding text length',
+        description: 'How many characters of surrounding text to include, about two thirds before the image and one third after it. Used only when image-text cross-reference is on.',
+        options: {
+          '120': 'Short (about 120 characters)',
+          '320': 'Medium (about 320 characters)',
+          '640': 'Long (about 640 characters)',
+          '1200': 'Extra long (about 1200 characters)'
+        }
+      },
       note_flow: {
         label: 'The observation decides',
         description: 'The image is described and observed first, and the attributes that come back decide whether OCR is worth a second pass. When they say the page needs straightening, it is straightened and its surroundings cropped before reading; when that step is unavailable or declines, the original photograph is read instead — never something worse.'
