@@ -719,6 +719,26 @@ type TenantSandboxConfig struct {
 	Cube   *CubeSandboxConfig   `json:"cube,omitempty"`
 	E2B    *E2BSandboxConfig    `json:"e2b,omitempty"`
 	Docker *DockerSandboxConfig `json:"docker,omitempty"`
+	Floo   *FlooSandboxConfig   `json:"floo,omitempty"`
+}
+
+// FlooSandboxConfig addresses one Floo account's sandbox service. APIKey and
+// AppName are required: the key is a Floo API key (the same key the
+// floo-sandbox Python SDK reads from FLOO_API_KEY), and AppName is the Floo
+// app sandboxes are created under (App.lookup in the SDK). APIURL is
+// optional and defaults to https://api.getfloo.com. OrgID is only needed
+// when the key can act in more than one Floo org.
+type FlooSandboxConfig struct {
+	APIURL string `json:"api_url,omitempty"`
+	APIKey string `json:"api_key,omitempty"` // 加密
+	AppName string `json:"app_name,omitempty"`
+	OrgID  string `json:"org_id,omitempty"`
+
+	// HTTPTimeoutSec bounds each HTTP call to the Floo control plane.
+	// 0 means use the built-in default (30s), never the deployment's value.
+	HTTPTimeoutSec int `json:"http_timeout_sec,omitempty"`
+
+	FlooSandboxTTLSeconds int `json:"floo_sandbox_ttl_seconds,omitempty"`
 }
 
 // CubeSandboxConfig addresses one CubeSandbox deployment. APIURL, ProxyURL,

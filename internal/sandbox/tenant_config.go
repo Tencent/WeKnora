@@ -122,6 +122,17 @@ func ResolveEffectiveConfig(
 		overrideSeconds(&effective.E2BSandboxTTL, e2bCfg.E2BSandboxTTLSeconds)
 	}
 
+	if floo := tenantCfg.Floo; floo != nil {
+		if err := overrideURL(&effective.FlooAPIURL, floo.APIURL, effective.AllowPrivateEndpoints); err != nil {
+			return nil, err
+		}
+		overrideString(&effective.FlooAPIKey, floo.APIKey)
+		overrideString(&effective.FlooApp, floo.AppName)
+		overrideString(&effective.FlooOrgID, floo.OrgID)
+		overrideSeconds(&effective.FlooHTTPTimeout, floo.HTTPTimeoutSec)
+		overrideSeconds(&effective.FlooSandboxTTL, floo.FlooSandboxTTLSeconds)
+	}
+
 	if docker := tenantCfg.Docker; docker != nil {
 		overrideString(&effective.DockerImage, docker.Image)
 		if err := ValidateDockerNetworkMode(docker.NetworkMode); err != nil {
@@ -151,6 +162,8 @@ func ResolveEffectiveConfig(
 		applyE2BRuntimeDefaults(&effective)
 	case SandboxTypeDocker:
 		applyDockerRuntimeDefaults(&effective)
+	case SandboxTypeFloo:
+		applyFlooRuntimeDefaults(&effective)
 	}
 	// A skill snapshot is a template ID (Cube/E2B) or an image tag (Docker).
 	// Downstream still reads CubeTemplate / E2BTemplate / DockerImage.
@@ -243,6 +256,13 @@ func clearProviderFields(cfg *Config) {
 	cfg.E2BTemplate = ""
 	cfg.E2BSandboxTTL = 0
 	cfg.E2BHTTPTimeout = 0
+
+	cfg.FlooAPIURL = ""
+	cfg.FlooAPIKey = ""
+	cfg.FlooApp = ""
+	cfg.FlooOrgID = ""
+	cfg.FlooSandboxTTL = 0
+	cfg.FlooHTTPTimeout = 0
 	cfg.Network = RemoteNetworkPolicy{}
 }
 
@@ -262,6 +282,8 @@ func ParseSandboxType(raw string) (SandboxType, error) {
 		return SandboxTypeE2B, nil
 	case SandboxTypeDocker:
 		return SandboxTypeDocker, nil
+	case SandboxTypeFloo:
+		return SandboxTypeFloo, nil
 	case SandboxTypeHost:
 		return SandboxTypeHost, nil
 	case SandboxTypeDisabled:
@@ -281,6 +303,10 @@ func EffectiveTemplateID(cfg *Config) string {
 		return cfg.CubeTemplate
 	case SandboxTypeE2B:
 		return cfg.E2BTemplate
+	case SandboxTypeFloo:
+		// The Floo app is what a template ID is for the MicroVM backends:
+		// the named app sandboxes are created under.
+		return cfg.FlooApp
 	case SandboxTypeDocker:
 		// The image is what a template ID is for the MicroVM backends: the
 		// pre-baked filesystem a sandbox starts from.

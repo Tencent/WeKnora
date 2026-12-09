@@ -53,6 +53,9 @@ func MissingRequiredFields(cfg *Config) []string {
 	case SandboxTypeE2B:
 		require("api_key", cfg.E2BAPIKey)
 		require("template_id", cfg.E2BTemplate)
+	case SandboxTypeFloo:
+		require("api_key", cfg.FlooAPIKey)
+		require("app_name", cfg.FlooApp)
 	case SandboxTypeDocker:
 		require("image", cfg.DockerImage)
 	}
