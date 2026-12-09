@@ -43,7 +43,7 @@
     "versioned": {
       "directory": "migrations/versioned",
       "database": "postgresql",
-      "current_latest": 3062,
+      "current_latest": 3064,
       "existing_knowhub_baseline": 3000,
       "immutable_through": 96,
       "immutable_file_count": 194,
@@ -52,7 +52,7 @@
     "sqlite": {
       "directory": "migrations/sqlite",
       "database": "sqlite",
-      "current_latest": 3062,
+      "current_latest": 3064,
       "existing_knowhub_baseline": 3000,
       "immutable_through": 17,
       "immutable_file_count": 36,
@@ -60,6 +60,8 @@
     }
   },
   "logical_parity": [
+    {"logical_id": "wiki_source_recovery_ledger", "versioned": 3063, "sqlite": 3063, "sqlite_note": "No-op: PostgreSQL-only physical-call recovery ledger index."},
+    {"logical_id": "wiki_uncertain_request_lookup", "versioned": 3064, "sqlite": 3064, "sqlite_note": "No-op: PostgreSQL-only exact semantic-input lookup index."},
     {"logical_id": "wiki_folder_origin", "versioned": 3062, "sqlite": 3062, "sqlite_note": "Existing folders retain unknown origin and retention intent; no destructive backfill."},
     {"logical_id": "mcp_oauth_timestamp_tz", "versioned": 3061, "sqlite": 3061, "sqlite_note": "SQLite stores timestamp offsets; no schema rewrite. PostgreSQL adapts upstream000118/8af7938aeddfaaf55fb0578817482a3468f2a045, retaining legacy UTC interpretation and skipping already-promoted columns without guessing historical offsets."},
     {"logical_id": "content_change_clocks", "versioned": 3060, "sqlite": 3060},
