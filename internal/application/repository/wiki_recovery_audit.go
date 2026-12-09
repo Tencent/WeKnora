@@ -28,6 +28,7 @@ type WikiRecoveryAudit struct {
 	Snapshot      string                    `json:"snapshot"`
 }
 
+// WikiRecoveryPageAudit separates generation validity from publication readiness.
 type WikiRecoveryPageAudit struct {
 	ID              string   `json:"id"`
 	Slug            string   `json:"slug"`
@@ -42,6 +43,7 @@ type WikiRecoveryPageAudit struct {
 	Reason          string   `json:"reason,omitempty"`
 }
 
+// WikiRecoveryResultAudit records recovery postconditions without model output.
 type WikiRecoveryResultAudit struct {
 	Key                  string   `json:"checkpoint_key"`
 	PageSlug             string   `json:"page_slug"`
@@ -196,7 +198,8 @@ func AuditWikiRecovery(ctx context.Context, db *gorm.DB, tenant uint64, kb strin
 			}
 			revision, content, ok := wikiPhysicalProofFingerprints(proof, input.DocumentIDs)
 			row.SourceInputsMatch = ok && revision == input.SourceRevision && content == input.SourceContentHash
-			row.FullSourceFenceMatch = fullOK && wikiDigest([]string{fullRevision, fullContent}) == input.SourceSetFingerprint
+			row.FullSourceFenceMatch = fullOK &&
+				wikiDigest([]string{fullRevision, fullContent}) == input.SourceSetFingerprint
 			if page := byID[input.PageID]; page != nil {
 				row.InputPageMatch = page.BodyDependencyETag() == input.PageETag && page.Slug == input.PageSlug
 			} else if input.PageID == "" {
@@ -211,7 +214,9 @@ func AuditWikiRecovery(ctx context.Context, db *gorm.DB, tenant uint64, kb strin
 				result.Content != "" && wikiDigest(result) == c.ResultSHA256
 			out.Checkpoints = append(out.Checkpoints, row)
 		}
-		out.Snapshot = wikiDigest([]any{tenant, kb, proof.Sources, proof.Epochs, out.SourceSets, out.Pages, out.Checkpoints})
+		out.Snapshot = wikiDigest(
+			[]any{tenant, kb, proof.Sources, proof.Epochs, out.SourceSets, out.Pages, out.Checkpoints},
+		)
 		return nil
 	}, &sql.TxOptions{ReadOnly: true, Isolation: sql.LevelRepeatableRead})
 	return out, err

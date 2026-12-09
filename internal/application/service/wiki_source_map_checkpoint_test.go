@@ -28,7 +28,18 @@ func TestWikiInputTracePostgresDurableMapRestoresTransitiveInputs(t *testing.T) 
 	}
 	ctx := begin()
 	coTrace, _ := repository.StartWikiInputTrace(ctx, "map-co-source")
-	co := &types.WikiPage{ID: "map-co-page", TenantID: 1, KnowledgeBaseID: "public-two", Slug: "concept/map-co", Title: "Shared metadata", Content: "Verified co-source facts", Status: "published", PageType: "concept", Version: 1, SourceRefs: types.StringArray{"map-co-source"}}
+	co := &types.WikiPage{
+		ID:              "map-co-page",
+		TenantID:        1,
+		KnowledgeBaseID: "public-two",
+		Slug:            "concept/map-co",
+		Title:           "Shared metadata",
+		Content:         "Verified co-source facts",
+		Status:          "published",
+		PageType:        "concept",
+		Version:         1,
+		SourceRefs:      types.StringArray{"map-co-source"},
+	}
 	require.NoError(t, repo.Create(coTrace, co))
 	mapCtx, _ := repository.StartWikiInputTrace(ctx, "public-two-doc")
 	_, err := repo.GetBySlug(mapCtx, "public-two", co.Slug)
@@ -36,31 +47,64 @@ func TestWikiInputTracePostgresDurableMapRestoresTransitiveInputs(t *testing.T) 
 	key := strings.Repeat("a", 64)
 	content := json.RawMessage(`{"result":{"source":"public-two-doc"},"updates":[{"fact":"verified map output"}]}`)
 	require.NoError(t, repository.SaveWikiSourceMapCheckpoint(mapCtx, repo, key, content))
-	require.NoError(t, repository.SaveWikiSourceMapCheckpoint(mapCtx, repo, key, content), "lost acknowledgements must not duplicate Map receipts")
+	require.NoError(
+		t,
+		repository.SaveWikiSourceMapCheckpoint(mapCtx, repo, key, content),
+		"lost acknowledgements must not duplicate Map receipts",
+	)
 	ctx = begin()
 	restored, _ := repository.StartWikiInputTrace(ctx, "public-two-doc")
 	raw, found, err := repository.LoadWikiSourceMapCheckpoint(restored, repo, key)
 	require.NoError(t, err)
 	require.True(t, found)
 	require.JSONEq(t, string(content), string(raw))
-	page := &types.WikiPage{ID: "map-restored-page", TenantID: 1, KnowledgeBaseID: "public-two", Slug: "concept/map-restored", Title: "Restored plan", Content: "New page from saved Map facts", Status: "published", PageType: "concept", Version: 1, SourceRefs: types.StringArray{"public-two-doc"}}
+	page := &types.WikiPage{
+		ID:              "map-restored-page",
+		TenantID:        1,
+		KnowledgeBaseID: "public-two",
+		Slug:            "concept/map-restored",
+		Title:           "Restored plan",
+		Content:         "New page from saved Map facts",
+		Status:          "published",
+		PageType:        "concept",
+		Version:         1,
+		SourceRefs:      types.StringArray{"public-two-doc"},
+	}
 	require.NoError(t, repo.Create(restored, page))
 	var sources int
-	require.NoError(t, f.DB.Raw("SELECT count(*) FROM wiki_mcp_provenance v,jsonb_object_keys(v.source_versions::jsonb) WHERE v.page_id=?", page.ID).Scan(&sources).Error)
+	require.NoError(
+		t,
+		f.DB.Raw("SELECT count(*) FROM wiki_mcp_provenance "+
+			"v,jsonb_object_keys(v.source_versions::jsonb) WHERE v.page_id=?", page.ID).
+			Scan(&sources).
+			Error,
+	)
 	require.Equal(t, 2, sources, "a single citation must not drop the actual cached co-source closure")
 	before, err := repository.WikiSourceManualIntent(ctx, repo)
 	require.NoError(t, err)
-	require.NoError(t, f.DB.Exec("UPDATE wiki_pages SET title='User renamed title',last_edit_source='user' WHERE id=?", co.ID).Error)
+	require.NoError(
+		t,
+		f.DB.Exec("UPDATE wiki_pages SET title='User renamed title',last_edit_source='user' WHERE id=?", co.ID).Error,
+	)
 	after, err := repository.WikiSourceManualIntent(begin(), repo)
 	require.NoError(t, err)
 	require.NotEqual(t, before, after)
-	require.NoError(t, f.DB.Exec("UPDATE chunks SET content=content || ' changed actual inputs' WHERE knowledge_id='map-co-source'").Error)
+	require.NoError(
+		t,
+		f.DB.Exec(
+			"UPDATE chunks SET content=content || ' changed actual inputs' WHERE "+
+				"knowledge_id='map-co-source'",
+		).Error,
+	)
 	changed, _ := repository.StartWikiInputTrace(begin(), "public-two-doc")
 	raw, found, err = repository.LoadWikiSourceMapCheckpoint(changed, repo, key)
 	require.NoError(t, err)
 	require.False(t, found)
 	require.Empty(t, raw, "changed actual co-source inputs must not reuse a saved plan")
 	var rows int64
-	require.NoError(t, f.DB.Model(&types.TaskPendingOp{}).Where("scope='wiki_source_map_checkpoint'").Count(&rows).Error)
+	require.NoError(
+		t,
+		f.DB.Model(&types.TaskPendingOp{}).Where("scope='wiki_source_map_checkpoint'").Count(&rows).Error,
+	)
 	require.EqualValues(t, 1, rows)
 }

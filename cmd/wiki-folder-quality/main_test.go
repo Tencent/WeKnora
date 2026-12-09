@@ -108,7 +108,8 @@ func TestWikiFolderQualityRejectsRetentionWorkAndContent(t *testing.T) {
 		"UPDATE wiki_folders SET name='human rename'",
 		"INSERT INTO wiki_pages VALUES('page','automatic','published',NULL)",
 		"INSERT INTO wiki_pages VALUES('page','automatic','archived',NULL)",
-		"INSERT INTO wiki_folders(id,knowledge_base_id,tenant_id,parent_id) VALUES('child','kb',1,'automatic')",
+		"INSERT INTO wiki_folders(id,knowledge_base_id,tenant_id,parent_id) " +
+			"VALUES('child','kb',1,'automatic')",
 		"INSERT INTO task_pending_ops(scope_id,payload) VALUES('kb','{}')",
 		`INSERT INTO task_pending_ops(scope_id,payload) VALUES('elsewhere','{"folder_id":"automatic"}')`,
 		"INSERT INTO wiki_generation_checkpoints VALUES('kb','generating')",

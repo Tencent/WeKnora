@@ -11,7 +11,11 @@ import (
 
 func TestPersonalWikiCursorSchemaKeepsExactReadAndAdvertisesSearchScope(t *testing.T) {
 	s := NewPersonalServer(false, nil)
-	r := httptest.NewRequest("POST", "/api/v1/mcp/personal", bytes.NewBufferString(`{"jsonrpc":"2.0","id":1,"method":"tools/list","params":{}}`))
+	r := httptest.NewRequest(
+		"POST",
+		"/api/v1/mcp/personal",
+		bytes.NewBufferString(`{"jsonrpc":"2.0","id":1,"method":"tools/list","params":{}}`),
+	)
 	r.Header.Set("Content-Type", "application/json")
 	r.Header.Set("Accept", "application/json, text/event-stream")
 	w := httptest.NewRecorder()

@@ -119,7 +119,12 @@ func TestWikiGenerationWaitSourceRecoveryCannotEscapeToGlobalWork(t *testing.T) 
 	t.Cleanup(func() { _ = rc.Close() })
 	svc := &wikiIngestService{redisClient: rc, task: asynq.NewClientFromRedisClient(rc)}
 	ctx := context.Background()
-	payload := WikiIngestPayload{TenantID: 7, KnowledgeBaseID: "busy", KnowledgeID: "source", RecoveryPlanID: "reviewed-plan"}
+	payload := WikiIngestPayload{
+		TenantID:        7,
+		KnowledgeBaseID: "busy",
+		KnowledgeID:     "source",
+		RecoveryPlanID:  "reviewed-plan",
+	}
 	raw, err := json.Marshal(payload)
 	require.NoError(t, err)
 	require.True(t, svc.coalesceWikiGenerationWait(ctx, asynq.NewTask(wikiTaskType, raw), payload, time.Now()))

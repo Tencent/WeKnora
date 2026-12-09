@@ -17,7 +17,9 @@ func (r budgetDeniedRecorder) Start(context.Context, Started) error {
 
 func TestPhysicalRecoveryBudgetStopsBeforeHTTPAndSurvivesClientFormatting(t *testing.T) {
 	var calls atomic.Int64
-	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) { calls.Add(1); w.WriteHeader(200) }))
+	server := httptest.NewServer(
+		http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) { calls.Add(1); w.WriteHeader(200) }),
+	)
 	defer server.Close()
 	ctx := WithSourceRecovery(context.Background(), "plan", "source", "version")
 	ctx = WithScope(ctx, budgetDeniedRecorder{}, Metadata{TenantID: 1, LogicalOperationID: "logical", ModelID: "model"})
@@ -36,7 +38,14 @@ func TestPhysicalRecoveryBudgetStopsBeforeHTTPAndSurvivesClientFormatting(t *tes
 }
 
 func TestPhysicalRecoveryPlanCannotBypassReplayIdentity(t *testing.T) {
-	metadata := Metadata{TenantID: 1, LogicalOperationID: "logical", KnowledgeBaseID: "kb", ModelID: "model", SourceContentHash: "actual-source-inputs", PromptHash: "actual-prompt"}
+	metadata := Metadata{
+		TenantID:           1,
+		LogicalOperationID: "logical",
+		KnowledgeBaseID:    "kb",
+		ModelID:            "model",
+		SourceContentHash:  "actual-source-inputs",
+		PromptHash:         "actual-prompt",
+	}
 	before := ReplayKey(metadata)
 	ApplySourceRecovery(WithSourceRecovery(context.Background(), "new-plan", "same-source", "same-version"), &metadata)
 	if ReplayKey(metadata) != before {

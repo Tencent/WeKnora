@@ -77,20 +77,28 @@ func RecordWikiSourceRecoveryAttempt(ctx context.Context, repo interfaces.WikiPa
 		case errors.Is(cause, physicalcall.ErrOutcomeUnknown):
 			status = "model_result_unresolved"
 		}
-		payload, err := json.Marshal(map[string]any{"plan_id": planID, "task_id": taskID, "knowledge_id": plan.KnowledgeID,
+		payload, err := json.Marshal(map[string]any{
+			"plan_id": planID, "task_id": taskID, "knowledge_id": plan.KnowledgeID,
 			"attempt": plan.Attempt, "original_operation_id": plan.OperationID, "source_version": plan.SourceVersion,
 			"status": status, "input_count": 1, "ingest_success_count": boolInt(done), "unfinished_count": boolInt(!done),
 			"operation_still_present": operations != 0, "document_state": source.ParseStatus, "pending_subtasks": source.PendingSubtasksCount,
-			"reused": reused, "physical": physical, "mcp_coverage_verified": false, "observed_at": time.Now().UTC()})
+			"reused": reused, "physical": physical, "mcp_coverage_verified": false, "observed_at": time.Now().UTC(),
+		})
 		if err != nil {
 			return err
 		}
-		if err = tx.Create(&types.TaskPendingOp{TenantID: p.Tenant, Scope: "wiki_source_recovery_audit", ScopeID: p.KB,
-			TaskType: "wiki:source_recovery", Op: "observed", DedupKey: uuid.NewString(), Payload: payload, EnqueuedAt: time.Now().UTC()}).Error; err != nil {
+		if err = tx.Create(&types.TaskPendingOp{
+			TenantID: p.Tenant, Scope: "wiki_source_recovery_audit", ScopeID: p.KB,
+			TaskType: "wiki:source_recovery", Op: "observed", DedupKey: uuid.NewString(), Payload: payload, EnqueuedAt: time.Now().UTC(),
+		}).Error; err != nil {
 			return err
 		}
 		if done {
-			return tx.Model(&types.TaskPendingOp{}).Where("tenant_id=? AND scope='wiki_source_recovery_plan' AND scope_id=? AND dedup_key=? AND op='planned'", p.Tenant, p.KB, planID).Update("op", "ingest_applied").Error
+			return tx.Model(&types.TaskPendingOp{}).
+				Where("tenant_id=? AND scope='wiki_source_recovery_plan' AND scope_id=? AND "+
+					"dedup_key=? AND op='planned'", p.Tenant, p.KB, planID).
+				Update("op", "ingest_applied").
+				Error
 		}
 		return nil
 	}, &sql.TxOptions{Isolation: sql.LevelRepeatableRead})

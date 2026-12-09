@@ -97,9 +97,9 @@ func portalCandidateIdentity(ctx context.Context, targets []*PortalKBTarget, phy
 			return zero, false
 		}
 		if !physical {
-			copy := *s
-			copy.CandidateEpoch = ""
-			s = &copy
+			semanticSnapshot := *s
+			semanticSnapshot.CandidateEpoch = ""
+			s = &semanticSnapshot
 		}
 		docs := t.DocumentIDs()
 		sort.Strings(docs)

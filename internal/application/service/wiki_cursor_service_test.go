@@ -16,9 +16,18 @@ type wikiCursorRoutingObserver struct {
 }
 
 func (r *wikiCursorRoutingObserver) WikiCursorSupported() bool { return true }
-func (r *wikiCursorRoutingObserver) VerifiedPagesCursor(ctx context.Context, tenant uint64, kb string, documents []string, scope, query string, limit int, token string) (*repository.WikiCursorWindow, error) {
+
+func (r *wikiCursorRoutingObserver) VerifiedPagesCursor(
+	ctx context.Context,
+	tenant uint64,
+	kb string,
+	documents []string,
+	_, query string,
+	_ int,
+	_ string,
+) (*repository.WikiCursorWindow, error) {
 	r.queries = append(r.queries, kb+":"+query)
-	pages, _, err := r.PersonalWikiStore.VerifiedSearchPages(ctx, tenant, kb, documents, query)
+	pages, _, err := r.VerifiedSearchPages(ctx, tenant, kb, documents, query)
 	return &repository.WikiCursorWindow{Pages: pages, Snapshot: strings.Repeat("a", 64), Scanned: len(pages)}, err
 }
 
@@ -27,7 +36,17 @@ func TestWikiInputTraceCursorSearchUsesAdvertisedSingleScopeSelector(t *testing.
 	s := publishedServiceM7(t, f)
 	observer := &wikiCursorRoutingObserver{PersonalWikiStore: store}
 	s.Wiki = observer
-	result, err := s.PersonalWikiCursor(fixture.Key("A", 1, 1, true), "wiki_search", "verified", "", "", 10, 0, "", "public-two")
+	result, err := s.PersonalWikiCursor(
+		fixture.Key("A", 1, 1, true),
+		"wiki_search",
+		"verified",
+		"",
+		"",
+		10,
+		0,
+		"",
+		"public-two",
+	)
 	require.NoError(t, err)
 	require.Len(t, result.Pages, 1)
 	require.Equal(t, []string{"public-two:verified"}, observer.queries)

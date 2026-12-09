@@ -950,7 +950,8 @@ func (s *PersonalWikiStore) verifiedPagesMatching(
 				partial = true
 				continue
 			}
-			if err := verifyWikiSeal(page, &wikiGenerationProof{KB: kb, Tenant: tenant}, seal, allowed, false); err != nil {
+			if err := verifyWikiSeal(page, &wikiGenerationProof{KB: kb, Tenant: tenant},
+				seal, allowed, false); err != nil {
 				RecordWikiReadReason(ctx, wikiReadFailureReason(err))
 				partial = true
 				continue

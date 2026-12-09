@@ -32,8 +32,14 @@ func readWikiSourceRecoveryPlan(tx *gorm.DB, tenant uint64, kb, id string, lock 
 		return nil, ErrWikiCheckpointConflict
 	}
 	var row types.TaskPendingOp
-	q := tx.Where("tenant_id=? AND scope=? AND scope_id=? AND task_type='wiki:source_recovery' AND dedup_key=? AND op='planned'",
-		tenant, wikiSourceRecoveryScope, kb, id)
+	q := tx.Where(
+		"tenant_id=? AND scope=? AND scope_id=? AND task_type='wiki:source_recovery' "+
+			"AND dedup_key=? AND op='planned'",
+		tenant,
+		wikiSourceRecoveryScope,
+		kb,
+		id,
+	)
 	if lock {
 		q = q.Clauses(clause.Locking{Strength: "UPDATE"})
 	}
@@ -50,7 +56,12 @@ func readWikiSourceRecoveryPlan(tx *gorm.DB, tenant uint64, kb, id string, lock 
 
 // ActivateWikiSourceRecovery requires the exact original operation and the full
 // server-verified current source version, before any model dispatch occurs.
-func ActivateWikiSourceRecovery(ctx context.Context, repo interfaces.WikiPageRepository, id, source string, operation int64) (context.Context, error) {
+func ActivateWikiSourceRecovery(
+	ctx context.Context,
+	repo interfaces.WikiPageRepository,
+	id, source string,
+	operation int64,
+) (context.Context, error) {
 	r, ok := repo.(*wikiPageRepository)
 	proof, _ := ctx.Value(wikiGenerationProofKey{}).(*wikiGenerationProof)
 	if !ok || proof == nil || source == "" {
@@ -64,7 +75,8 @@ func ActivateWikiSourceRecovery(ctx context.Context, repo interfaces.WikiPageRep
 		return ctx, ErrWikiMCPInputsChanged
 	}
 	var op types.TaskPendingOp
-	if err = r.db.WithContext(ctx).Where("id=? AND tenant_id=? AND scope='knowledge_base' AND scope_id=? AND task_type='wiki:ingest' AND op='ingest' AND dedup_key=?",
+	if err = r.db.WithContext(ctx).Where("id=? AND tenant_id=? AND scope='knowledge_base' AND scope_id=? AND "+
+		"task_type='wiki:ingest' AND op='ingest' AND dedup_key=?",
 		operation, proof.Tenant, proof.KB, source).Take(&op).Error; err != nil {
 		return ctx, err
 	}
@@ -72,7 +84,8 @@ func ActivateWikiSourceRecovery(ctx context.Context, repo interfaces.WikiPageRep
 		KnowledgeID string `json:"knowledge_id"`
 		Attempt     int    `json:"attempt"`
 	}
-	if json.Unmarshal(op.Payload, &identity) != nil || identity.KnowledgeID != source || identity.Attempt != plan.Attempt {
+	if json.Unmarshal(op.Payload, &identity) != nil || identity.KnowledgeID != source ||
+		identity.Attempt != plan.Attempt {
 		return ctx, ErrWikiCheckpointConflict
 	}
 	var latest int

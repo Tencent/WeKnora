@@ -7,7 +7,7 @@ import (
 	"sync"
 )
 
-// Only reason codes leave the personal endpoint. Counts and unavailable source
+// WikiReadDiagnostics keeps reason codes for the personal endpoint. Counts and unavailable source
 // identifiers belong in an administrator's audit, never in retrieval output.
 type WikiReadDiagnostics struct {
 	mu      sync.Mutex
@@ -15,6 +15,7 @@ type WikiReadDiagnostics struct {
 }
 type wikiReadDiagnosticsKey struct{}
 
+// WithWikiReadDiagnostics shares diagnostics throughout one retrieval request.
 func WithWikiReadDiagnostics(ctx context.Context) (context.Context, *WikiReadDiagnostics) {
 	if d, ok := ctx.Value(wikiReadDiagnosticsKey{}).(*WikiReadDiagnostics); ok {
 		return ctx, d
@@ -23,6 +24,7 @@ func WithWikiReadDiagnostics(ctx context.Context) (context.Context, *WikiReadDia
 	return context.WithValue(ctx, wikiReadDiagnosticsKey{}, d), d
 }
 
+// RecordWikiReadReason records an omission without source identifiers or counts.
 func RecordWikiReadReason(ctx context.Context, reason string) {
 	if d, ok := ctx.Value(wikiReadDiagnosticsKey{}).(*WikiReadDiagnostics); ok {
 		d.mu.Lock()
@@ -31,6 +33,7 @@ func RecordWikiReadReason(ctx context.Context, reason string) {
 	}
 }
 
+// Reasons returns a sorted copy of the observed reason codes.
 func (d *WikiReadDiagnostics) Reasons() []string {
 	d.mu.Lock()
 	defer d.mu.Unlock()
@@ -52,6 +55,7 @@ func (e *wikiVerificationFailure) Unwrap() error { return e.cause }
 func wikiVerificationError(reason string) error {
 	return &wikiVerificationFailure{reason: reason, cause: ErrWikiMCPUnverified}
 }
+
 func wikiReadFailureReason(err error) string {
 	var failure *wikiVerificationFailure
 	if errors.As(err, &failure) {

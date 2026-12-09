@@ -16,17 +16,29 @@ type wikiSavedSourceMap struct {
 	Updates []SlugUpdate    `json:"updates"`
 }
 
-func (s *wikiIngestService) failWikiSourceRecoveryDocs(ctx context.Context, docs []*docIngestResult, code string, cause error) {
+func (s *wikiIngestService) failWikiSourceRecoveryDocs(
+	ctx context.Context,
+	docs []*docIngestResult,
+	code string,
+	cause error,
+) {
 	cleanup, stop := wikiIngestCleanupContext(ctx)
 	defer stop()
 	for _, doc := range docs {
 		if doc != nil {
-			s.tracker().FailSpan(cleanup, doc.WikiSpan, code, "Source recovery unfinished; original work retained", cause)
+			s.tracker().
+				FailSpan(cleanup, doc.WikiSpan, code, "Source recovery unfinished; original work retained", cause)
 		}
 	}
 }
 
-func (s *wikiIngestService) wikiSourceMapKey(ctx context.Context, model chat.Chat, payload WikiIngestPayload, op WikiPendingOp, batch *WikiBatchContext) (string, error) {
+func (s *wikiIngestService) wikiSourceMapKey(
+	ctx context.Context,
+	model chat.Chat,
+	payload WikiIngestPayload,
+	op WikiPendingOp,
+	batch *WikiBatchContext,
+) (string, error) {
 	if payload.RecoveryPlanID == "" {
 		return "", nil
 	}
@@ -40,19 +52,26 @@ func (s *wikiIngestService) wikiSourceMapKey(ctx context.Context, model chat.Cha
 	}
 	var metadata physicalcall.Metadata
 	physicalcall.ApplySourceRecovery(ctx, &metadata)
-	if metadata.RecoveryPlanID != payload.RecoveryPlanID || metadata.RecoveryKnowledgeID != op.KnowledgeID || len(metadata.RecoverySourceVersion) != 64 {
+	if metadata.RecoveryPlanID != payload.RecoveryPlanID || metadata.RecoveryKnowledgeID != op.KnowledgeID ||
+		len(metadata.RecoverySourceVersion) != 64 {
 		return "", repository.ErrWikiMCPInputsChanged
 	}
 	manual, err := repository.WikiSourceManualIntent(ctx, pages.repo)
 	if err != nil {
 		return "", err
 	}
-	return physicalDigest([]any{"wiki-source-map-v1", payload.TenantID, payload.KnowledgeBaseID, op.KnowledgeID, op.dbID, op.Attempt,
+	return physicalDigest([]any{
+		"wiki-source-map-v1", payload.TenantID, payload.KnowledgeBaseID, op.KnowledgeID, op.dbID, op.Attempt,
 		metadata.RecoverySourceVersion, fingerprint, manual, types.ResolveLanguageName(ctx, op.Language), batch.ContentInstructions, batch.ExtractionInstructions, batch.ExtractionGranularity,
-		agent.WikiSummaryPrompt, agent.WikiCandidateSlugPrompt, agent.WikiChunkCitationPrompt, agent.WikiKnowledgeExtractPrompt}), nil
+		agent.WikiSummaryPrompt, agent.WikiCandidateSlugPrompt, agent.WikiChunkCitationPrompt, agent.WikiKnowledgeExtractPrompt,
+	}), nil
 }
 
-func (s *wikiIngestService) loadSourceMap(ctx context.Context, key string, op WikiPendingOp) (*docIngestResult, []SlugUpdate, bool, error) {
+func (s *wikiIngestService) loadSourceMap(
+	ctx context.Context,
+	key string,
+	op WikiPendingOp,
+) (*docIngestResult, []SlugUpdate, bool, error) {
 	if key == "" {
 		return nil, nil, false, nil
 	}
@@ -78,7 +97,12 @@ func (s *wikiIngestService) loadSourceMap(ctx context.Context, key string, op Wi
 	return &saved.Result, saved.Updates, true, nil
 }
 
-func (s *wikiIngestService) saveSourceMap(ctx context.Context, key string, result *docIngestResult, updates []SlugUpdate) error {
+func (s *wikiIngestService) saveSourceMap(
+	ctx context.Context,
+	key string,
+	result *docIngestResult,
+	updates []SlugUpdate,
+) error {
 	if key == "" || result == nil {
 		return nil
 	}

@@ -91,14 +91,23 @@ func TestWikiSourceRecoveryPostgresPreviewIsScopedAndIdempotent(t *testing.T) {
 	require.NoError(t, migrator.Up())
 	for _, index := range []string{"idx_physical_model_calls_recovery_plan", "idx_physical_model_calls_wiki_inputs"} {
 		var valid bool
-		require.NoError(t, db.Raw(`SELECT i.indisvalid FROM pg_index i JOIN pg_class c ON c.oid=i.indexrelid WHERE c.relname=?`, index).Scan(&valid).Error)
+		require.NoError(
+			t,
+			db.Raw(`SELECT i.indisvalid FROM pg_index i
+ JOIN pg_class c ON c.oid=i.indexrelid WHERE c.relname=?`, index).
+				Scan(&valid).
+				Error,
+		)
 		require.True(t, valid, index)
 	}
 	require.NoError(t, db.Transaction(func(tx *gorm.DB) error {
 		require.NoError(t, tx.Exec("SET LOCAL enable_seqscan=off").Error)
 		for index, query := range map[string]string{
-			"idx_physical_model_calls_recovery_plan": `SELECT count(*) FROM physical_model_calls WHERE tenant_id=1 AND metadata->>'recovery_plan_id'='plan'`,
-			"idx_physical_model_calls_wiki_inputs":   `SELECT physical_call_id FROM physical_model_calls WHERE tenant_id=1 AND model_id='m' AND metadata->>'knowledge_base_id'='kb' AND metadata->>'context_hash'='context' AND metadata->>'prompt_hash'='prompt'`,
+			"idx_physical_model_calls_recovery_plan": `SELECT count(*) FROM physical_model_calls
+ WHERE tenant_id=1 AND metadata->>'recovery_plan_id'='plan'`,
+			"idx_physical_model_calls_wiki_inputs": `SELECT physical_call_id FROM physical_model_calls
+ WHERE tenant_id=1 AND model_id='m' AND metadata->>'knowledge_base_id'='kb'
+ AND metadata->>'context_hash'='context' AND metadata->>'prompt_hash'='prompt'`,
 		} {
 			var plan string
 			require.NoError(t, tx.Raw("EXPLAIN (FORMAT JSON) "+query).Row().Scan(&plan))
@@ -115,15 +124,45 @@ func TestWikiSourceRecoveryPostgresPreviewIsScopedAndIdempotent(t *testing.T) {
 	ctx, _, err := repository.BeginWikiDocumentRefreshGeneration(context.Background(), repo, "public-two")
 	require.NoError(t, err)
 	trace, _ := repository.StartWikiInputTrace(ctx, "public-two-doc")
-	require.NoError(t, repo.Create(trace, &types.WikiPage{ID: "preview-page", TenantID: 1, KnowledgeBaseID: "public-two", Slug: "concept/preview-page", Content: "verified facts", Status: "published", PageType: "concept", Version: 1, LastEditSource: types.WikiEditSourcePipeline, SourceRefs: types.StringArray{"public-two-doc"}}))
-	op := &types.TaskPendingOp{TenantID: 1, TaskType: "wiki:ingest", Scope: "knowledge_base", ScopeID: "public-two", Op: "ingest", DedupKey: "public-two-doc", Payload: json.RawMessage(`{"op":"ingest","knowledge_id":"public-two-doc","attempt":1}`), EnqueuedAt: time.Now()}
+	require.NoError(
+		t,
+		repo.Create(
+			trace,
+			&types.WikiPage{
+				ID:              "preview-page",
+				TenantID:        1,
+				KnowledgeBaseID: "public-two",
+				Slug:            "concept/preview-page",
+				Content:         "verified facts",
+				Status:          "published",
+				PageType:        "concept",
+				Version:         1,
+				LastEditSource:  types.WikiEditSourcePipeline,
+				SourceRefs:      types.StringArray{"public-two-doc"},
+			},
+		),
+	)
+	op := &types.TaskPendingOp{
+		TenantID:   1,
+		TaskType:   "wiki:ingest",
+		Scope:      "knowledge_base",
+		ScopeID:    "public-two",
+		Op:         "ingest",
+		DedupKey:   "public-two-doc",
+		Payload:    json.RawMessage(`{"op":"ingest","knowledge_id":"public-two-doc","attempt":1}`),
+		EnqueuedAt: time.Now(),
+	}
 	require.NoError(t, db.Create(op).Error)
 	audit, err := repository.AuditWikiRecovery(context.Background(), db, 1, "public-two")
 	require.NoError(t, err)
 	var first, second *sourcePreview
-	read := func(cap int) (*sourcePreview, error) {
+	read := func(callBudget int) (*sourcePreview, error) {
 		var p *sourcePreview
-		err := db.Transaction(func(tx *gorm.DB) error { var e error; p, e = preview(tx, audit, "public-two-doc", 1, cap); return e }, &sql.TxOptions{ReadOnly: true, Isolation: sql.LevelRepeatableRead})
+		err := db.Transaction(func(tx *gorm.DB) error {
+			var e error
+			p, e = preview(tx, audit, "public-two-doc", 1, callBudget)
+			return e
+		}, &sql.TxOptions{ReadOnly: true, Isolation: sql.LevelRepeatableRead})
 		return p, err
 	}
 	first, err = read(0)
@@ -137,9 +176,26 @@ func TestWikiSourceRecoveryPostgresPreviewIsScopedAndIdempotent(t *testing.T) {
 	// Legacy empty source refs may be SQL NULL or JSON null. They do not
 	// reference this source and must not make an otherwise read-only preview
 	// fail on jsonb_array_elements_text(null).
-	require.NoError(t, db.Create(&types.WikiPage{ID: "legacy-empty-refs", TenantID: 1, KnowledgeBaseID: "public-two", Slug: "concept/legacy-empty-refs", Content: "unattributed legacy page", Status: "published", PageType: "concept", Version: 1}).Error)
+	require.NoError(
+		t,
+		db.Create(
+			&types.WikiPage{
+				ID:              "legacy-empty-refs",
+				TenantID:        1,
+				KnowledgeBaseID: "public-two",
+				Slug:            "concept/legacy-empty-refs",
+				Content:         "unattributed legacy page",
+				Status:          "published",
+				PageType:        "concept",
+				Version:         1,
+			},
+		).Error,
+	)
 	for _, value := range []string{"null", "[]"} {
-		require.NoError(t, db.Exec("UPDATE wiki_pages SET source_refs=CAST(? AS jsonb) WHERE id='legacy-empty-refs'", value).Error)
+		require.NoError(
+			t,
+			db.Exec("UPDATE wiki_pages SET source_refs=CAST(? AS jsonb) WHERE id='legacy-empty-refs'", value).Error,
+		)
 		empty, readErr := read(0)
 		require.NoError(t, readErr)
 		require.Equal(t, first.Snapshot, empty.Snapshot, "unattributed pages do not alter the selected source snapshot")
@@ -153,14 +209,21 @@ func TestWikiSourceRecoveryPostgresPreviewIsScopedAndIdempotent(t *testing.T) {
 	backupDir := filepath.Join(t.TempDir(), "before-apply")
 	require.NoError(t, writePrivate(backupDir, "preview.json", first))
 	require.NoError(t, persistPlan(context.Background(), db, audit, first))
-	require.Error(t, persistPlan(context.Background(), db, audit, first), "a changed snapshot must be reviewed before replay")
+	require.Error(
+		t,
+		persistPlan(context.Background(), db, audit, first),
+		"a changed snapshot must be reviewed before replay",
+	)
 	updated, err := read(4)
 	require.NoError(t, err)
 	require.Equal(t, first.Plan.PlanID, updated.Plan.PlanID)
 	require.NoError(t, writePrivate(backupDir, "budget-increase.json", updated))
 	require.NoError(t, persistPlan(context.Background(), db, audit, updated))
 	var planRows int64
-	require.NoError(t, db.Model(&types.TaskPendingOp{}).Where("scope='wiki_source_recovery_plan'").Count(&planRows).Error)
+	require.NoError(
+		t,
+		db.Model(&types.TaskPendingOp{}).Where("scope='wiki_source_recovery_plan'").Count(&planRows).Error,
+	)
 	require.EqualValues(t, 1, planRows)
 	var original types.TaskPendingOp
 	require.NoError(t, db.Where("id=?", op.ID).Take(&original).Error)

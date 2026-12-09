@@ -71,12 +71,25 @@ func sourceStage(pages, proofs []json.RawMessage, version string) (string, error
 		if json.Unmarshal(raw, &row) != nil {
 			return "", errors.New("invalid proof backup")
 		}
-		seals = append(seals, map[string]json.RawMessage{"page_id": row["page_id"], "page_sha256": row["page_sha256"], "dependency_sha256": row["dependency_sha256"], "source_versions": row["source_versions"]})
+		seals = append(
+			seals,
+			map[string]json.RawMessage{
+				"page_id":           row["page_id"],
+				"page_sha256":       row["page_sha256"],
+				"dependency_sha256": row["dependency_sha256"],
+				"source_versions":   row["source_versions"],
+			},
+		)
 	}
 	return digest([]any{stages, seals, version}), nil
 }
 
-func preview(tx *gorm.DB, audit *repository.WikiRecoveryAudit, source string, attempt, cap int) (*sourcePreview, error) {
+func preview(
+	tx *gorm.DB,
+	audit *repository.WikiRecoveryAudit,
+	source string,
+	attempt, callBudget int,
+) (*sourcePreview, error) {
 	version := audit.SourceVersion[source]
 	if !audit.ReadOnly || len(version) != 64 {
 		return nil, errors.New("source has no canonical eligible input proof")
@@ -91,7 +104,8 @@ func preview(tx *gorm.DB, audit *repository.WikiRecoveryAudit, source string, at
 		return nil, err
 	}
 	var operations []types.TaskPendingOp
-	if err := tx.Where("tenant_id=? AND scope='knowledge_base' AND scope_id=? AND task_type='wiki:ingest' AND op='ingest' AND dedup_key=?",
+	if err := tx.Where("tenant_id=? AND scope='knowledge_base' AND scope_id=? AND "+
+		"task_type='wiki:ingest' AND op='ingest' AND dedup_key=?",
 		audit.TenantID, audit.KBID, source).Order("id").Limit(3).Find(&operations).Error; err != nil {
 		return nil, err
 	}
@@ -104,10 +118,13 @@ func preview(tx *gorm.DB, audit *repository.WikiRecoveryAudit, source string, at
 		Attempt     int    `json:"attempt"`
 		Op          string `json:"op"`
 	}
-	if json.Unmarshal(out.Operation.Payload, &identity) != nil || identity.KnowledgeID != source || identity.Attempt != attempt || identity.Op != "ingest" {
+	if json.Unmarshal(out.Operation.Payload, &identity) != nil || identity.KnowledgeID != source ||
+		identity.Attempt != attempt ||
+		identity.Op != "ingest" {
 		return nil, errors.New("operation attempt or source identity mismatch")
 	}
-	if err := tx.Table("knowledge_processing_spans").Select("COALESCE(MAX(attempt),0)").Where("knowledge_id=?", source).Scan(&out.LatestProcessingAttempt).Error; err != nil {
+	if err := tx.Table("knowledge_processing_spans").Select("COALESCE(MAX(attempt),0)").
+		Where("knowledge_id=?", source).Scan(&out.LatestProcessingAttempt).Error; err != nil {
 		return nil, err
 	}
 	if out.LatestProcessingAttempt > 0 && out.LatestProcessingAttempt != attempt {
@@ -136,7 +153,9 @@ func preview(tx *gorm.DB, audit *repository.WikiRecoveryAudit, source string, at
 	if len(out.Pages) > 2000 {
 		return nil, errors.New("source page bound exceeded")
 	}
-	out.SourceAttemptKey = digest([]any{"wiki-source-attempt-v1", audit.TenantID, audit.KBID, source, attempt, out.Operation.ID})
+	out.SourceAttemptKey = digest(
+		[]any{"wiki-source-attempt-v1", audit.TenantID, audit.KBID, source, attempt, out.Operation.ID},
+	)
 	// A continuation acquires a different stage only after real page progress;
 	// changing the requested budget alone cannot create another paid-call pool.
 	pageIDs := make([]string, 0, len(out.Pages))
@@ -148,7 +167,9 @@ func preview(tx *gorm.DB, audit *repository.WikiRecoveryAudit, source string, at
 		pageIDs = append(pageIDs, page.ID)
 	}
 	if len(pageIDs) > 0 {
-		proofRows, e := tx.Raw("SELECT to_jsonb(v) FROM wiki_mcp_provenance v WHERE tenant_id=? AND knowledge_base_id=? AND page_id IN ? ORDER BY page_id", audit.TenantID, audit.KBID, pageIDs).Rows()
+		proofRows, e := tx.Raw("SELECT to_jsonb(v) FROM wiki_mcp_provenance v WHERE tenant_id=? AND "+
+			"knowledge_base_id=? AND page_id IN ? ORDER BY page_id", audit.TenantID, audit.KBID, pageIDs).
+			Rows()
 		if e != nil {
 			return nil, e
 		}
@@ -171,11 +192,16 @@ func preview(tx *gorm.DB, audit *repository.WikiRecoveryAudit, source string, at
 		return nil, e
 	}
 	planID := digest([]string{out.SourceAttemptKey, stage})
-	out.Plan = repository.WikiSourceRecoveryPlan{PlanID: planID, KnowledgeID: source, Attempt: attempt,
-		OperationID: out.Operation.ID, SourceVersion: version, MaxModelCalls: cap}
+	out.Plan = repository.WikiSourceRecoveryPlan{
+		PlanID: planID, KnowledgeID: source, Attempt: attempt,
+		OperationID: out.Operation.ID, SourceVersion: version, MaxModelCalls: callBudget,
+	}
 	var prior types.TaskPendingOp
-	err = tx.Where("tenant_id=? AND scope='wiki_source_recovery_plan' AND scope_id=? AND task_type='wiki:source_recovery' AND dedup_key=?",
-		audit.TenantID, audit.KBID, planID).Take(&prior).Error
+	err = tx.Where("tenant_id=? AND scope='wiki_source_recovery_plan' AND scope_id=? AND "+
+		"task_type='wiki:source_recovery' AND dedup_key=?",
+		audit.TenantID, audit.KBID, planID).
+		Take(&prior).
+		Error
 	if err == nil {
 		out.PriorPlan = &prior
 	} else if !errors.Is(err, gorm.ErrRecordNotFound) {
@@ -233,12 +259,14 @@ func writePrivate(dir, name string, value any) error {
 
 func persistPlan(ctx context.Context, db *gorm.DB, audit *repository.WikiRecoveryAudit, result *sourcePreview) error {
 	return db.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
-		if err := tx.Exec("SELECT pg_advisory_xact_lock(hashtextextended(?,0))", "wiki-source-plan:"+result.Plan.PlanID).Error; err != nil {
+		if err := tx.Exec("SELECT pg_advisory_xact_lock(hashtextextended(?,0))",
+			"wiki-source-plan:"+result.Plan.PlanID).Error; err != nil {
 			return err
 		}
 		// Lock the exact existing operation; never steal/release its claim.
 		var op types.TaskPendingOp
-		if err := tx.Clauses(clause.Locking{Strength: "UPDATE"}).Where("id=?", result.Operation.ID).Take(&op).Error; err != nil {
+		if err := tx.Clauses(clause.Locking{Strength: "UPDATE"}).
+			Where("id=?", result.Operation.ID).Take(&op).Error; err != nil {
 			return err
 		}
 		current, e := preview(tx, audit, result.Plan.KnowledgeID, result.Plan.Attempt, result.Plan.MaxModelCalls)
@@ -266,7 +294,9 @@ func persistPlan(ctx context.Context, db *gorm.DB, audit *repository.WikiRecover
 				return errors.New("immutable recovery plan changed or budget reduced")
 			}
 			// The private backup above preserves the previous cap and plan.
-			result := tx.Model(&types.TaskPendingOp{}).Where("id=? AND op='planned'", current.PriorPlan.ID).Update("payload", gorm.Expr("CAST(? AS jsonb)", string(encoded)))
+			result := tx.Model(&types.TaskPendingOp{}).
+				Where("id=? AND op='planned'", current.PriorPlan.ID).
+				Update("payload", gorm.Expr("CAST(? AS jsonb)", string(encoded)))
 			if result.Error != nil {
 				return result.Error
 			}
@@ -275,8 +305,11 @@ func persistPlan(ctx context.Context, db *gorm.DB, audit *repository.WikiRecover
 			}
 			return nil
 		}
-		return tx.Create(&types.TaskPendingOp{TenantID: audit.TenantID, Scope: "wiki_source_recovery_plan", ScopeID: audit.KBID,
-			TaskType: "wiki:source_recovery", Op: "planned", DedupKey: result.Plan.PlanID, Payload: encoded, EnqueuedAt: time.Now().UTC()}).Error
+		return tx.Create(&types.TaskPendingOp{
+			TenantID: audit.TenantID, Scope: "wiki_source_recovery_plan", ScopeID: audit.KBID,
+			TaskType: "wiki:source_recovery", Op: "planned", DedupKey: result.Plan.PlanID,
+			Payload: encoded, EnqueuedAt: time.Now().UTC(),
+		}).Error
 	})
 }
 
@@ -286,13 +319,19 @@ func run() error {
 	source := flag.String("source", "", "exact source UUID")
 	attempt := flag.Int("attempt", 0, "original processing attempt")
 	auditPath := flag.String("audit", "", "private canonical read-only proof audit JSON")
-	cap := flag.Int("max-model-calls", 0, "durable admission cap for this stage (0..16); defaults to reuse only")
+	callBudget := flag.Int("max-model-calls", 0, "durable admission cap for this stage (0..16); defaults to reuse only")
 	expected := flag.String("snapshot", "", "reviewed preview snapshot")
 	apply := flag.Bool("apply", false, "persist the reviewed plan and enqueue one bounded source delivery")
 	dir := flag.String("output-dir", "", "absolute private backup directory")
 	flag.Parse()
-	if *tenant == 0 || uuid.Validate(*kb) != nil || uuid.Validate(*source) != nil || *attempt < 0 || *cap < 0 || *cap > 16 || *auditPath == "" || *apply && (*expected == "" || *dir == "") {
-		return errors.New("exact source scope, attempt, audit and bounded cap required; apply also requires snapshot and private backup directory")
+	if *tenant == 0 || uuid.Validate(*kb) != nil || uuid.Validate(*source) != nil || *attempt < 0 || *callBudget < 0 ||
+		*callBudget > 16 ||
+		*auditPath == "" ||
+		*apply && (*expected == "" || *dir == "") {
+		return errors.New(
+			"exact source scope, attempt, audit and bounded cap required; apply also " +
+				"requires snapshot and private backup directory",
+		)
 	}
 	info, err := os.Stat(*auditPath)
 	if err != nil {
@@ -324,13 +363,22 @@ func run() error {
 	var result *sourcePreview
 	err = db.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
 		var e error
-		result, e = preview(tx, &audit, *source, *attempt, *cap)
+		result, e = preview(tx, &audit, *source, *attempt, *callBudget)
 		return e
 	}, &sql.TxOptions{ReadOnly: true, Isolation: sql.LevelRepeatableRead})
 	if err != nil {
 		return err
 	}
-	summary := map[string]any{"source_attempt_key": result.SourceAttemptKey, "plan": result.Plan, "snapshot": result.Snapshot, "page_backups": len(result.Pages), "apply": false, "audit_snapshot": audit.Snapshot, "warning": "Preview is not source completion or publication authority; worker revalidates the canonical source and all ordinary input/output guards."}
+	summary := map[string]any{
+		"source_attempt_key": result.SourceAttemptKey,
+		"plan":               result.Plan,
+		"snapshot":           result.Snapshot,
+		"page_backups":       len(result.Pages),
+		"apply":              false,
+		"audit_snapshot":     audit.Snapshot,
+		"warning": "Preview is not source completion or publication authority; worker " +
+			"revalidates the canonical source and all ordinary input/output guards.",
+	}
 	if !*apply {
 		return json.NewEncoder(os.Stdout).Encode(summary)
 	}
@@ -355,13 +403,19 @@ func run() error {
 	if err != nil && os.Getenv("REDIS_DB") != "" {
 		return errors.New("invalid Redis database")
 	}
-	rc := redis.NewClient(&redis.Options{Addr: os.Getenv("REDIS_ADDR"), Password: os.Getenv("REDIS_PASSWORD"), DB: redisDB})
+	rc := redis.NewClient(
+		&redis.Options{Addr: os.Getenv("REDIS_ADDR"), Password: os.Getenv("REDIS_PASSWORD"), DB: redisDB},
+	)
 	defer func() { _ = rc.Close() }()
 	inspector := asynq.NewInspectorFromRedisClient(rc)
 	id := fmt.Sprintf("wiki-source-recovery-%s-cap-%d", result.Plan.PlanID, result.Plan.MaxModelCalls)
 	if task, e := inspector.GetTaskInfo(types.QueueWiki, id); e == nil {
 		var payload sourceTrigger
-		if task.Type != types.TypeWikiIngest || json.Unmarshal(task.Payload, &payload) != nil || payload.TenantID != *tenant || payload.KnowledgeBaseID != *kb || payload.KnowledgeID != *source || payload.RecoveryPlanID != result.Plan.PlanID {
+		if task.Type != types.TypeWikiIngest || json.Unmarshal(task.Payload, &payload) != nil ||
+			payload.TenantID != *tenant ||
+			payload.KnowledgeBaseID != *kb ||
+			payload.KnowledgeID != *source ||
+			payload.RecoveryPlanID != result.Plan.PlanID {
 			return errors.New("existing task identity mismatch")
 		}
 		summary["trigger_state"] = task.State.String()
@@ -369,13 +423,19 @@ func run() error {
 	} else if errors.Is(e, asynq.ErrTaskNotFound) {
 		if result.PriorPlan != nil {
 			var prior repository.WikiSourceRecoveryPlan
-			if json.Unmarshal(result.PriorPlan.Payload, &prior) != nil || result.Plan.MaxModelCalls <= prior.MaxModelCalls {
-				return errors.New("existing plan has no visible trigger; reconcile SQL/Redis/physical calls before rearming")
+			if json.Unmarshal(result.PriorPlan.Payload, &prior) != nil ||
+				result.Plan.MaxModelCalls <= prior.MaxModelCalls {
+				return errors.New("existing plan has no visible trigger; " +
+					"reconcile SQL/Redis/physical calls before rearming")
 			}
 		}
-		payload, _ := json.Marshal(sourceTrigger{TenantID: *tenant, KnowledgeBaseID: *kb, KnowledgeID: *source, RecoveryPlanID: result.Plan.PlanID, Language: "zh-CN"})
+		payload, _ := json.Marshal(sourceTrigger{
+			TenantID: *tenant, KnowledgeBaseID: *kb, KnowledgeID: *source,
+			RecoveryPlanID: result.Plan.PlanID, Language: "zh-CN",
+		})
 		client := asynq.NewClientFromRedisClient(rc)
-		_, err = client.EnqueueContext(ctx, asynq.NewTask(types.TypeWikiIngest, payload), asynq.Queue(types.QueueWiki), asynq.TaskID(id), asynq.MaxRetry(0), asynq.Timeout(60*time.Minute))
+		_, err = client.EnqueueContext(ctx, asynq.NewTask(types.TypeWikiIngest, payload),
+			asynq.Queue(types.QueueWiki), asynq.TaskID(id), asynq.MaxRetry(0), asynq.Timeout(60*time.Minute))
 		if err != nil {
 			return errors.New("enqueue acknowledgement unavailable; inspect stable task ID before retrying")
 		}

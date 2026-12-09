@@ -91,6 +91,7 @@ func (s *PortalMCPKnowledge) PersonalWiki(
 	return s.personalWiki(ctx, operation, query, kb, slug, limit, offset, nil, requested...)
 }
 
+// PersonalWikiCursor performs a bounded read with an optional stable continuation.
 func (s *PortalMCPKnowledge) PersonalWikiCursor(ctx context.Context, operation, query, kb, slug string,
 	limit, offset int, cursor string, requested ...string,
 ) (*PortalWikiResult, error) {
@@ -157,12 +158,22 @@ func (s *PortalMCPKnowledge) personalWiki(ctx context.Context, operation, query,
 			types.ObserveMCPKnowledgeBase(candidateCtx, d.ID)
 			out := &candidates[i]
 			if reader, ok := s.Wiki.(interface {
-				VerifiedPagesCursor(context.Context, uint64, string, []string, string, string, int, string) (*repository.WikiCursorWindow, error)
+				VerifiedPagesCursor(context.Context, uint64, string, []string, string, string, int, string) (
+					*repository.WikiCursorWindow, error)
 				WikiCursorSupported() bool
 			}); ok && cursor != nil && kb == d.ID && len(targets) == 1 && offset == 0 && operation != "wiki_read_page" {
 				identity, valid := access.PortalWikiCursorIdentity(candidateCtx, []*access.PortalKBTarget{target})
 				if valid && reader.WikiCursorSupported() {
-					out.window, out.err = reader.VerifiedPagesCursor(candidateCtx, d.TenantID, d.ID, target.DocumentIDs(), hex.EncodeToString(identity[:]), query, limit, *cursor)
+					out.window, out.err = reader.VerifiedPagesCursor(
+						candidateCtx,
+						d.TenantID,
+						d.ID,
+						target.DocumentIDs(),
+						hex.EncodeToString(identity[:]),
+						query,
+						limit,
+						*cursor,
+					)
 					if out.err != nil {
 						return out.err
 					}

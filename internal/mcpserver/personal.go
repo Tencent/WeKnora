@@ -567,7 +567,8 @@ func (s *PersonalServer) readTools() []mcp.Tool {
 		tool := &tools[i]
 		if tool.Name == "search_knowledge" {
 			tool.Description = "Search authorized passages. Hybrid is the default; keyword finds exact terms. " +
-				"Semantic answers natural-language questions. Use search_documents first for titles or existence. " +
+				"Semantic answers natural-language questions. Use search_documents first for " +
+				"titles or existence. " +
 				"Inspect status, mode_fallbacks and partial_failures: " +
 				"partial/failed/no_scope/no_searchable_index never prove a document is absent."
 		}
@@ -593,7 +594,10 @@ func (s *PersonalServer) readTools() []mcp.Tool {
 		if strings.HasPrefix(tool.Name, "wiki_") {
 			if tool.Name != "wiki_read_page" {
 				tool.InputSchema.Properties["cursor"] = map[string]any{
-					"type": "string", "description": "Continue next_cursor with the same exact knowledge_base_id (or single knowledge_base_ids entry for wiki_search), query and offset=0. Snapshot changes require restarting without cursor. Each call scans at most 200 candidates; follow all cursors to assess coverage.",
+					"type": "string", "description": "Continue next_cursor with the same exact knowledge_base_id (or single " +
+						"knowledge_base_ids entry for wiki_search), query and offset=0. Snapshot " +
+						"changes require restarting without cursor. Each call scans at most 200 " +
+						"candidates; follow all cursors to assess coverage.",
 				}
 			}
 			tool.InputSchema.Properties["offset"] = map[string]any{

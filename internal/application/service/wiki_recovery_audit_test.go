@@ -99,11 +99,18 @@ func TestWikiInputTracePostgresRecoveryAudit(t *testing.T) {
 	require.NoError(t, db.Callback().Query().After("gorm:query").Register("synthetic-audit-write", func(tx *gorm.DB) {
 		if tx.Statement.Context.Value(writeProbe{}) == true && tried.CompareAndSwap(false, true) {
 			probe := tx.Session(&gorm.Session{NewDB: true})
-			tx.AddError(probe.Exec("UPDATE knowledges SET title='MUST_NOT_BE_WRITTEN' WHERE id='public-two-doc'").Error)
+			_ = tx.AddError(
+				probe.Exec("UPDATE knowledges SET title='MUST_NOT_BE_WRITTEN' WHERE id='public-two-doc'").Error,
+			)
 		}
 	}))
 	t.Cleanup(func() { _ = db.Callback().Query().Remove("synthetic-audit-write") })
-	_, err = repository.AuditWikiRecovery(context.WithValue(context.Background(), writeProbe{}, true), db, 1, "public-two")
+	_, err = repository.AuditWikiRecovery(
+		context.WithValue(context.Background(), writeProbe{}, true),
+		db,
+		1,
+		"public-two",
+	)
 	require.ErrorContains(t, err, "read-only")
 	require.True(t, tried.Load())
 	var title string

@@ -19,9 +19,13 @@ import (
 	"gorm.io/gorm"
 )
 
+// ErrWikiCursorChanged requires a new traversal after a coverage change.
 var ErrWikiCursorChanged = errors.New("wiki cursor snapshot changed; restart without cursor")
+
+// ErrWikiCursorInvalid rejects expired, tampered or differently scoped tokens.
 var ErrWikiCursorInvalid = errors.New("invalid or expired wiki cursor")
 
+// WikiCursorWindow contains verified results and their bounded continuation.
 type WikiCursorWindow struct {
 	Pages           []*types.WikiPage
 	NextCursor      string
@@ -103,7 +107,11 @@ func openWikiCursor(token string) (*wikiCursorState, error) {
 		return nil, ErrWikiCursorInvalid
 	}
 	var state wikiCursorState
-	if json.Unmarshal(plain, &state) != nil || state.Version != 1 || state.Offset < 0 || state.Offset > wikiMCPMaxPages || len(state.Snapshot) != 64 || state.Expires <= time.Now().Unix() || state.Expires > time.Now().Add(16*time.Minute).Unix() {
+	if json.Unmarshal(plain, &state) != nil || state.Version != 1 || state.Offset < 0 ||
+		state.Offset > wikiMCPMaxPages ||
+		len(state.Snapshot) != 64 ||
+		state.Expires <= time.Now().Unix() ||
+		state.Expires > time.Now().Add(16*time.Minute).Unix() {
 		return nil, ErrWikiCursorInvalid
 	}
 	return &state, nil
@@ -146,6 +154,7 @@ func ExtendWikiCursorReasons(token string, reasons []string) (string, error) {
 
 type wikiCursorContextKey struct{}
 
+// WikiCursorSupported reports whether the store provides stable snapshots.
 func (s *PersonalWikiStore) WikiCursorSupported() bool {
 	return s != nil && s.DB != nil && s.DB.Name() == "postgres"
 }
@@ -199,7 +208,13 @@ func (s *PersonalWikiStore) VerifiedPagesCursor(ctx context.Context, tenant uint
 		// output authorization and per-page proof revalidation still follow.
 		reasons := diagnostics.Reasons()
 		reasons = append(reasons, "coverage_snapshot_changed")
-		return &WikiCursorWindow{Pages: pages, Snapshot: state.Snapshot, Scanned: state.scanned, Reasons: reasons, RestartRequired: true}, nil
+		return &WikiCursorWindow{
+			Pages:           pages,
+			Snapshot:        state.Snapshot,
+			Scanned:         state.scanned,
+			Reasons:         reasons,
+			RestartRequired: true,
+		}, nil
 	}
 	reasons := diagnostics.Reasons()
 	state.Reasons = nil
@@ -241,16 +256,20 @@ func wikiCursorSnapshot(tx *gorm.DB, tenant uint64, kb string) (string, error) {
 		PageID, RowVersion, RowPosition string
 		ProofSize                       int
 	}
-	if err = tx.Table("wiki_mcp_provenance").Select("page_id,xmin::text AS row_version,ctid::text AS row_position,pg_column_size(source_versions) AS proof_size").
-		Where("tenant_id=? AND knowledge_base_id=?", tenant, kb).Order("page_id").Limit(wikiMCPMaxPages + 1).Find(&seals).Error; err != nil {
+	if err = tx.Table("wiki_mcp_provenance").Select("page_id,xmin::text AS row_version,ctid::text AS "+
+		"row_position,pg_column_size(source_versions) AS proof_size").
+		Where("tenant_id=? AND knowledge_base_id=?", tenant, kb).
+		Order("page_id").Limit(wikiMCPMaxPages + 1).Find(&seals).Error; err != nil {
 		return "", err
 	}
 	if len(seals) > wikiMCPMaxPages {
 		return "", ErrWikiMCPUnverified
 	}
 	var connectors []map[string]interface{}
-	if err = tx.Table("data_sources").Select("id,type,status,legacy_access_state,md5(config::text) AS config_hash,deleted_at").
-		Where("tenant_id=? AND knowledge_base_id=?", tenant, kb).Order("id").Limit(129).Find(&connectors).Error; err != nil {
+	if err = tx.Table("data_sources").
+		Select("id,type,status,legacy_access_state,md5(config::text) AS config_hash,deleted_at").
+		Where("tenant_id=? AND knowledge_base_id=?", tenant, kb).
+		Order("id").Limit(129).Find(&connectors).Error; err != nil {
 		return "", err
 	}
 	if len(connectors) > 128 {

@@ -14,7 +14,13 @@ import (
 )
 
 func TestWikiCursorRejectsTamperingExpiryAndScopeChanges(t *testing.T) {
-	state := &wikiCursorState{Version: 1, Snapshot: strings.Repeat("a", 64), Offset: 200, Binding: "exact-caller-kb-query", Expires: time.Now().Add(time.Minute).Unix()}
+	state := &wikiCursorState{
+		Version:  1,
+		Snapshot: strings.Repeat("a", 64),
+		Offset:   200,
+		Binding:  "exact-caller-kb-query",
+		Expires:  time.Now().Add(time.Minute).Unix(),
+	}
 	token, err := encodeWikiCursor(state)
 	require.NoError(t, err)
 	opaque, err := base64.RawURLEncoding.DecodeString(token)
@@ -24,7 +30,10 @@ func TestWikiCursorRejectsTamperingExpiryAndScopeChanges(t *testing.T) {
 	decoded, err := decodeWikiCursor(token, state.Binding)
 	require.NoError(t, err)
 	require.Equal(t, 200, decoded.Offset)
-	extended, err := ExtendWikiCursorReasons(token, []string{"missing_provenance", "candidate_window_reached", "result_page_limit_reached", "private-source-id"})
+	extended, err := ExtendWikiCursorReasons(
+		token,
+		[]string{"missing_provenance", "candidate_window_reached", "result_page_limit_reached", "private-source-id"},
+	)
 	require.NoError(t, err)
 	continued, err := decodeWikiCursor(extended, state.Binding)
 	require.NoError(t, err)
@@ -43,9 +52,19 @@ func TestWikiCursorRejectsTamperingExpiryAndScopeChanges(t *testing.T) {
 }
 
 func TestWikiVerificationReasonsPreserveFailClosedContract(t *testing.T) {
-	page := &types.WikiPage{ID: "page", TenantID: 1, KnowledgeBaseID: "kb", Content: "private body", SourceRefs: types.StringArray{"doc"}}
+	page := &types.WikiPage{
+		ID:              "page",
+		TenantID:        1,
+		KnowledgeBaseID: "kb",
+		Content:         "private body",
+		SourceRefs:      types.StringArray{"doc"},
+	}
 	sources := map[string]string{"doc": "v1"}
-	seal := &WikiMCPProvenance{PageSHA256: wikiPageDigest(page), SourceVersions: `{"doc":"v1"}`, DependencySHA256: wikiDigest(sources)}
+	seal := &WikiMCPProvenance{
+		PageSHA256:       wikiPageDigest(page),
+		SourceVersions:   `{"doc":"v1"}`,
+		DependencySHA256: wikiDigest(sources),
+	}
 	proof := &wikiGenerationProof{Sources: map[string]string{"doc": "v2"}}
 	err := verifyWikiSeal(page, proof, seal, nil, true)
 	require.True(t, errors.Is(err, ErrWikiMCPUnverified))
