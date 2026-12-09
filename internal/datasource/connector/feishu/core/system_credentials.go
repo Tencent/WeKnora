@@ -100,7 +100,9 @@ func resolveSystemCredentialsWithScope(
 	}
 
 	creds, err := provider.ResolveDatasourceCredentials(ctx)
-	if err == nil && (creds == nil || strings.TrimSpace(creds.AppID) == "" || strings.TrimSpace(creds.AppSecret) == "") {
+	if err == nil && (creds == nil ||
+		strings.TrimSpace(creds.AppID) == "" ||
+		strings.TrimSpace(creds.AppSecret) == "") {
 		creds = nil
 		err = ErrSystemFeishuAppNotConfigured
 	}

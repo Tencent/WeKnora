@@ -347,7 +347,8 @@ func (s *FeishuPersonalService) TestAppDetailed(ctx context.Context) (*FeishuApp
 	if err != nil {
 		return nil, err
 	}
-	token, err := s.client(&core.Config{AppID: cfg.AppID, AppSecret: cfg.Secret}).GetTenantAccessToken(ctx)
+	token, err := s.client(&core.Config{AppID: cfg.AppID, AppSecret: cfg.Secret}).
+		RefreshTenantAccessToken(ctx)
 	if err != nil || token == "" {
 		return nil, errors.New("feishu_application_test_failed")
 	}

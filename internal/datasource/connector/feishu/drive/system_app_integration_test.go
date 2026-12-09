@@ -23,7 +23,9 @@ type driveTestSystemCredProvider struct {
 	err    error
 }
 
-func (p *driveTestSystemCredProvider) ResolveDatasourceCredentials(context.Context) (*core.SystemAppCredentials, error) {
+func (p *driveTestSystemCredProvider) ResolveDatasourceCredentials(
+	context.Context,
+) (*core.SystemAppCredentials, error) {
 	p.calls.Add(1)
 	p.mu.Lock()
 	defer p.mu.Unlock()
@@ -74,7 +76,7 @@ func fakeSystemDriveServer(
 			Expire:            7200,
 		})
 	})
-	mux.HandleFunc("/open-apis/drive/v1/files", func(w http.ResponseWriter, r *http.Request) {
+	mux.HandleFunc("/open-apis/drive/v1/files", func(w http.ResponseWriter, _ *http.Request) {
 		writeJSON(w, core.DriveFileListResponse{
 			ApiResponse: core.ApiResponse{Code: 0},
 			Data:        core.DriveFileListData{Files: files},
@@ -90,23 +92,27 @@ func fakeSystemDriveServer(
 		}
 		http.NotFound(w, r)
 	})
-	mux.HandleFunc("/open-apis/drive/v1/export_tasks/ticket-sys-drive", func(w http.ResponseWriter, r *http.Request) {
-		writeJSON(w, core.ExportTaskStatusResponse{
-			ApiResponse: core.ApiResponse{Code: 0},
-			Data: core.ExportTaskStatusData{
-				Result: core.ExportTaskResult{
-					FileToken: "ft-sys-drive",
-					FileSize:  64,
-					JobStatus: 0,
-					FileName:  "drive.docx",
+	mux.HandleFunc(
+		"/open-apis/drive/v1/export_tasks/ticket-sys-drive",
+		func(w http.ResponseWriter, _ *http.Request) {
+			writeJSON(w, core.ExportTaskStatusResponse{
+				ApiResponse: core.ApiResponse{Code: 0},
+				Data: core.ExportTaskStatusData{
+					Result: core.ExportTaskResult{
+						FileToken: "ft-sys-drive",
+						FileSize:  64,
+						JobStatus: 0,
+						FileName:  "drive.docx",
+					},
 				},
-			},
+			})
 		})
-	})
-	mux.HandleFunc("/open-apis/drive/v1/export_tasks/file/ft-sys-drive/download", func(w http.ResponseWriter, r *http.Request) {
-		w.Header().Set("Content-Type", "application/octet-stream")
-		_, _ = w.Write([]byte("fake-drive-system-docx-bytes"))
-	})
+	mux.HandleFunc(
+		"/open-apis/drive/v1/export_tasks/file/ft-sys-drive/download",
+		func(w http.ResponseWriter, _ *http.Request) {
+			w.Header().Set("Content-Type", "application/octet-stream")
+			_, _ = w.Write([]byte("fake-drive-system-docx-bytes"))
+		})
 	ts := httptest.NewServer(mux)
 	t.Cleanup(ts.Close)
 	return ts
@@ -127,8 +133,14 @@ func TestDriveSystemAppIntegration(t *testing.T) {
 	expectedSecret.Store("drive-secret-v1")
 
 	files := []core.DriveFile{
-		{Token: "f1", Type: "docx", Name: "Drive File 1", ModifiedTime: "100", ParentToken: "folder1", URL: "https://feishu.cn/docx/f1"},
-		{Token: "f2", Type: "docx", Name: "Drive File 2", ModifiedTime: "200", ParentToken: "folder1", URL: "https://feishu.cn/docx/f2"},
+		{
+			Token: "f1", Type: "docx", Name: "Drive File 1",
+			ModifiedTime: "100", ParentToken: "folder1", URL: "https://feishu.cn/docx/f1",
+		},
+		{
+			Token: "f2", Type: "docx", Name: "Drive File 2",
+			ModifiedTime: "200", ParentToken: "folder1", URL: "https://feishu.cn/docx/f2",
+		},
 	}
 	server := fakeSystemDriveServer(t, "cli_platform_sys", &expectedSecret, files)
 	provider := &driveTestSystemCredProvider{
@@ -191,7 +203,8 @@ func TestDriveSystemAppIntegration(t *testing.T) {
 			},
 		}, time.Unix(1000, 0))
 
-		items, nextCursor, err := conn.FetchIncremental(core.WithSystemCredentialScope(context.Background()), cfg, prevCursor)
+		runCtx := core.WithSystemCredentialScope(context.Background())
+		items, nextCursor, err := conn.FetchIncremental(runCtx, cfg, prevCursor)
 		if err != nil {
 			t.Fatalf("FetchIncremental: %v", err)
 		}
@@ -217,7 +230,8 @@ func TestDriveSystemAppIntegration(t *testing.T) {
 		provider.set("cli_platform_sys", "drive-secret-v2", core.ErrSystemFeishuAppDisabled)
 		defer provider.set("cli_platform_sys", "drive-secret-v2", nil)
 
-		if err := conn.Validate(context.Background(), testSystemDriveConfig([]string{"folder1"})); !errors.Is(err, core.ErrSystemFeishuAppDisabled) {
+		err := conn.Validate(context.Background(), testSystemDriveConfig([]string{"folder1"}))
+		if !errors.Is(err, core.ErrSystemFeishuAppDisabled) {
 			t.Fatalf("expected ErrSystemFeishuAppDisabled, got %v", err)
 		}
 	})
@@ -251,7 +265,8 @@ func TestDriveSystemAppIntegration(t *testing.T) {
 		if larkDrive.systemCreds != nil {
 			t.Fatal("lark_drive connector must clear mainland systemCreds provider")
 		}
-		if err := larkDrive.Validate(context.Background(), testSystemDriveConfig([]string{"folder1"})); !errors.Is(err, core.ErrSystemFeishuNotSupportedForRegion) {
+		err := larkDrive.Validate(context.Background(), testSystemDriveConfig([]string{"folder1"}))
+		if !errors.Is(err, core.ErrSystemFeishuNotSupportedForRegion) {
 			t.Fatalf("expected ErrSystemFeishuNotSupportedForRegion, got %v", err)
 		}
 		if provider.calls.Load() != 0 {

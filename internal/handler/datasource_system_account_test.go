@@ -91,7 +91,8 @@ func TestSystemFeishuCredentialsCannotBeMutated(t *testing.T) {
 				if method == http.MethodDelete {
 					path += "/credentials"
 				}
-				req := httptest.NewRequest(method, path, strings.NewReader(`{"credentials":{"app_id":"cli_x","app_secret":"sec"}}`))
+				body := strings.NewReader(`{"credentials":{"app_id":"cli_x","app_secret":"sec"}}`)
+				req := httptest.NewRequest(method, path, body)
 				req.Header.Set("Content-Type", "application/json")
 				w := httptest.NewRecorder()
 				router.ServeHTTP(w, withDSCtx(req, 1))
@@ -166,7 +167,9 @@ func TestSwitchCredentialModeHandler(t *testing.T) {
 					}, nil
 				},
 			},
-			switchMode: func(_ context.Context, id, mode string, creds map[string]interface{}) (*types.DataSource, error) {
+			switchMode: func(
+				_ context.Context, id, mode string, creds map[string]interface{},
+			) (*types.DataSource, error) {
 				if id != "ds-1" || mode != "custom" || creds["app_id"] != "cli_user" {
 					return nil, errors.New("unexpected input")
 				}
@@ -202,7 +205,9 @@ func TestSwitchCredentialModeHandler(t *testing.T) {
 					return &types.DataSource{ID: "ds-1", Type: types.ConnectorTypeLark, KnowledgeBaseID: "kb"}, nil
 				},
 			},
-			switchMode: func(_ context.Context, _ string, mode string, _ map[string]interface{}) (*types.DataSource, error) {
+			switchMode: func(
+				_ context.Context, _ string, mode string, _ map[string]interface{},
+			) (*types.DataSource, error) {
 				if mode == "forbidden" {
 					return nil, access.ErrForbidden
 				}

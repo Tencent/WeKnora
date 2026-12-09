@@ -138,12 +138,12 @@ func (h *DataSourceCredentialsHandler) SwitchMode(c *gin.Context) {
 	}
 	var req dataSourceCredentialModeRequest
 	if err := c.ShouldBindJSON(&req); err != nil {
-		c.Error(errors.NewBadRequestError(err.Error()))
+		_ = c.Error(errors.NewBadRequestError(err.Error()))
 		return
 	}
 	modeSvc, ok := h.service.(interfaces.DataSourceCredentialModeService)
 	if !ok {
-		c.Error(errors.NewInternalServerError("credential mode switching is unavailable"))
+		_ = c.Error(errors.NewInternalServerError("credential mode switching is unavailable"))
 		return
 	}
 	updated, err := modeSvc.SwitchDataSourceCredentialMode(
@@ -155,10 +155,10 @@ func (h *DataSourceCredentialsHandler) SwitchMode(c *gin.Context) {
 			"mode":           secutils.SanitizeForLog(req.Mode),
 		})
 		if stderrors.Is(err, access.ErrForbidden) {
-			c.Error(errors.NewForbiddenError("permission denied to switch credential mode"))
+			_ = c.Error(errors.NewForbiddenError("permission denied to switch credential mode"))
 			return
 		}
-		c.Error(errors.NewBadRequestError("failed to switch credential mode: " + err.Error()))
+		_ = c.Error(errors.NewBadRequestError("failed to switch credential mode: " + err.Error()))
 		return
 	}
 	c.JSON(http.StatusOK, gin.H{"success": true, "data": dto.NewDataSourceResponse(updated)})

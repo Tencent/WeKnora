@@ -2,7 +2,10 @@ package core
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
+	"net/http"
+	"net/http/httptest"
 	"sync/atomic"
 	"testing"
 
@@ -15,7 +18,9 @@ type stubSystemCredProvider struct {
 	err   error
 }
 
-func (p *stubSystemCredProvider) ResolveDatasourceCredentials(ctx context.Context) (*SystemAppCredentials, error) {
+func (p *stubSystemCredProvider) ResolveDatasourceCredentials(
+	_ context.Context,
+) (*SystemAppCredentials, error) {
 	p.calls.Add(1)
 	if p.err != nil {
 		return nil, p.err
@@ -84,15 +89,20 @@ func TestParseFeishuConfigWithProvider(t *testing.T) {
 			Type:     types.ConnectorTypeFeishu,
 			Settings: map[string]interface{}{"credential_source": types.CredentialSourceSystem},
 		}
-		if _, err := ParseFeishuConfigWithProvider(context.Background(), cfg, RegionFeishu, nil); !errors.Is(err, ErrSystemFeishuAppUnavailable) {
+		_, err := ParseFeishuConfigWithProvider(context.Background(), cfg, RegionFeishu, nil)
+		if !errors.Is(err, ErrSystemFeishuAppUnavailable) {
 			t.Fatalf("expected ErrSystemFeishuAppUnavailable, got %v", err)
 		}
 		disabled := &stubSystemCredProvider{err: ErrSystemFeishuAppDisabled}
-		if _, err := ParseFeishuConfigWithProvider(context.Background(), cfg, RegionFeishu, disabled); !errors.Is(err, ErrSystemFeishuAppDisabled) {
+		_, err = ParseFeishuConfigWithProvider(context.Background(), cfg, RegionFeishu, disabled)
+		if !errors.Is(err, ErrSystemFeishuAppDisabled) {
 			t.Fatalf("expected ErrSystemFeishuAppDisabled, got %v", err)
 		}
 		notConfigured := &stubSystemCredProvider{err: ErrSystemFeishuAppNotConfigured}
-		if _, err := ParseFeishuConfigWithProvider(context.Background(), cfg, RegionFeishuDrive, notConfigured); !errors.Is(err, ErrSystemFeishuAppNotConfigured) {
+		_, err = ParseFeishuConfigWithProvider(
+			context.Background(), cfg, RegionFeishuDrive, notConfigured,
+		)
+		if !errors.Is(err, ErrSystemFeishuAppNotConfigured) {
 			t.Fatalf("expected ErrSystemFeishuAppNotConfigured, got %v", err)
 		}
 	})
@@ -106,7 +116,8 @@ func TestParseFeishuConfigWithProvider(t *testing.T) {
 			Settings:    map[string]interface{}{"credential_source": types.CredentialSourceSystem},
 			Credentials: map[string]interface{}{"app_secret": "injected_secret"},
 		}
-		if _, err := ParseFeishuConfigWithProvider(context.Background(), cfg, RegionFeishu, provider); !errors.Is(err, ErrSystemFeishuCustomCredentialsConflict) {
+		_, err := ParseFeishuConfigWithProvider(context.Background(), cfg, RegionFeishu, provider)
+		if !errors.Is(err, ErrSystemFeishuCustomCredentialsConflict) {
 			t.Fatalf("expected conflict error, got %v", err)
 		}
 		if provider.calls.Load() != 0 {
@@ -175,7 +186,69 @@ func TestWithSystemCredentialScope_PreventsNPlusOneAndSupportsRotation(t *testin
 	// Disable platform app: next sync run fails immediately without stale cache fallback.
 	provider.err = ErrSystemFeishuAppDisabled
 	run3Ctx := WithSystemCredentialScope(context.Background())
-	if _, err := ParseFeishuConfigWithProvider(run3Ctx, cfg, RegionFeishu, provider); !errors.Is(err, ErrSystemFeishuAppDisabled) {
+	_, err = ParseFeishuConfigWithProvider(run3Ctx, cfg, RegionFeishu, provider)
+	if !errors.Is(err, ErrSystemFeishuAppDisabled) {
 		t.Fatalf("expected immediate disable detection in next run, got %v", err)
+	}
+}
+
+func TestRefreshTenantAccessTokenAndPingBypassCache(t *testing.T) {
+	var allow atomic.Bool
+	allow.Store(true)
+	var hits atomic.Int64
+
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path != "/open-apis/auth/v3/tenant_access_token/internal" {
+			http.NotFound(w, r)
+			return
+		}
+		hits.Add(1)
+		if !allow.Load() {
+			w.WriteHeader(http.StatusUnauthorized)
+			_ = json.NewEncoder(w).Encode(ApiResponse{Code: 10014, Msg: "secret revoked"})
+			return
+		}
+		_ = json.NewEncoder(w).Encode(TokenResponse{
+			ApiResponse:       ApiResponse{Code: 0},
+			TenantAccessToken: "live-tok-1",
+			Expire:            7200,
+		})
+	}))
+	t.Cleanup(srv.Close)
+
+	cfg := &Config{
+		AppID:     "cli_refresh_cache_test",
+		AppSecret: "secret_refresh_cache_test",
+		BaseURL:   srv.URL,
+	}
+	if err := NewClient(cfg).Ping(context.Background()); err != nil {
+		t.Fatalf("initial Ping: %v", err)
+	}
+	if hits.Load() != 1 {
+		t.Fatalf("expected 1 HTTP call after initial Ping, got %d", hits.Load())
+	}
+
+	// Normal GetTenantAccessToken still uses cache.
+	tok, err := NewClient(cfg).GetTenantAccessToken(context.Background())
+	if err != nil || tok != "live-tok-1" {
+		t.Fatalf("expected cached token, got tok=%q err=%v", tok, err)
+	}
+	if hits.Load() != 1 {
+		t.Fatalf("expected cached GetTenantAccessToken not to hit server, got %d hits", hits.Load())
+	}
+
+	// Revoke server-side secret -> Ping / RefreshTenantAccessToken must fail live.
+	allow.Store(false)
+	if err := NewClient(cfg).Ping(context.Background()); err == nil {
+		t.Fatal("expected Ping to detect revoked secret live instead of returning cached token")
+	}
+	if hits.Load() != 2 {
+		t.Fatalf("expected live server call on Ping, got %d hits", hits.Load())
+	}
+	if _, err := NewClient(cfg).RefreshTenantAccessToken(context.Background()); err == nil {
+		t.Fatal("expected RefreshTenantAccessToken to detect revoked secret live")
+	}
+	if hits.Load() != 3 {
+		t.Fatalf("expected live server call on RefreshTenantAccessToken, got %d hits", hits.Load())
 	}
 }

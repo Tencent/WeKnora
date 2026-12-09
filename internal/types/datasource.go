@@ -428,7 +428,8 @@ func hasNonEmptyConfigValue(v interface{}) bool {
 // a container for those credentials. Raw validation requests may carry the
 // marker in Credentials; persistence canonicalizes it into Settings.
 func (d DataSourceConfig) UsesSystemConfluence() bool {
-	return d.Settings["credential_source"] == CredentialSourceSystem || d.Credentials["credential_source"] == CredentialSourceSystem
+	return d.Settings["credential_source"] == CredentialSourceSystem ||
+		d.Credentials["credential_source"] == CredentialSourceSystem
 }
 
 // Resource represents a syncable resource (document, folder, space) from external system

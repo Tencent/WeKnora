@@ -74,7 +74,7 @@ func fakeSystemWikiServer(
 			Expire:            7200,
 		})
 	})
-	mux.HandleFunc("/open-apis/wiki/v2/spaces", func(w http.ResponseWriter, r *http.Request) {
+	mux.HandleFunc("/open-apis/wiki/v2/spaces", func(w http.ResponseWriter, _ *http.Request) {
 		writeJSON(w, core.WikiSpaceListResponse{
 			ApiResponse: core.ApiResponse{Code: 0},
 			Data: core.WikiSpaceListData{
@@ -82,7 +82,7 @@ func fakeSystemWikiServer(
 			},
 		})
 	})
-	mux.HandleFunc("/open-apis/wiki/v2/spaces/space1/nodes", func(w http.ResponseWriter, r *http.Request) {
+	mux.HandleFunc("/open-apis/wiki/v2/spaces/space1/nodes", func(w http.ResponseWriter, _ *http.Request) {
 		writeJSON(w, core.WikiNodeListResponse{
 			ApiResponse: core.ApiResponse{Code: 0},
 			Data:        core.WikiNodeListData{Items: nodes},
@@ -98,23 +98,27 @@ func fakeSystemWikiServer(
 		}
 		http.NotFound(w, r)
 	})
-	mux.HandleFunc("/open-apis/drive/v1/export_tasks/ticket-sys-wiki", func(w http.ResponseWriter, r *http.Request) {
-		writeJSON(w, core.ExportTaskStatusResponse{
-			ApiResponse: core.ApiResponse{Code: 0},
-			Data: core.ExportTaskStatusData{
-				Result: core.ExportTaskResult{
-					FileToken: "ft-sys-wiki",
-					FileSize:  64,
-					JobStatus: 0,
-					FileName:  "doc.docx",
+	mux.HandleFunc(
+		"/open-apis/drive/v1/export_tasks/ticket-sys-wiki",
+		func(w http.ResponseWriter, _ *http.Request) {
+			writeJSON(w, core.ExportTaskStatusResponse{
+				ApiResponse: core.ApiResponse{Code: 0},
+				Data: core.ExportTaskStatusData{
+					Result: core.ExportTaskResult{
+						FileToken: "ft-sys-wiki",
+						FileSize:  64,
+						JobStatus: 0,
+						FileName:  "doc.docx",
+					},
 				},
-			},
+			})
 		})
-	})
-	mux.HandleFunc("/open-apis/drive/v1/export_tasks/file/ft-sys-wiki/download", func(w http.ResponseWriter, r *http.Request) {
-		w.Header().Set("Content-Type", "application/octet-stream")
-		_, _ = w.Write([]byte("fake-wiki-system-docx-bytes"))
-	})
+	mux.HandleFunc(
+		"/open-apis/drive/v1/export_tasks/file/ft-sys-wiki/download",
+		func(w http.ResponseWriter, _ *http.Request) {
+			w.Header().Set("Content-Type", "application/octet-stream")
+			_, _ = w.Write([]byte("fake-wiki-system-docx-bytes"))
+		})
 	ts := httptest.NewServer(mux)
 	t.Cleanup(ts.Close)
 	return ts
@@ -201,7 +205,8 @@ func TestWikiSystemAppIntegration(t *testing.T) {
 				"nt2": "150", // stale -> must sync
 			},
 		})
-		items, nextCursor, err := conn.FetchIncremental(core.WithSystemCredentialScope(context.Background()), cfg, prevCursor)
+		runCtx := core.WithSystemCredentialScope(context.Background())
+		items, nextCursor, err := conn.FetchIncremental(runCtx, cfg, prevCursor)
 		if err != nil {
 			t.Fatalf("FetchIncremental: %v", err)
 		}
@@ -228,7 +233,8 @@ func TestWikiSystemAppIntegration(t *testing.T) {
 		provider.set("cli_platform_sys", "platform-secret-v2", core.ErrSystemFeishuAppDisabled)
 		defer provider.set("cli_platform_sys", "platform-secret-v2", nil)
 
-		if err := conn.Validate(context.Background(), testSystemWikiConfig(nil)); !errors.Is(err, core.ErrSystemFeishuAppDisabled) {
+		err := conn.Validate(context.Background(), testSystemWikiConfig(nil))
+		if !errors.Is(err, core.ErrSystemFeishuAppDisabled) {
 			t.Fatalf("expected ErrSystemFeishuAppDisabled, got %v", err)
 		}
 	})
@@ -262,7 +268,8 @@ func TestWikiSystemAppIntegration(t *testing.T) {
 		if larkConn.systemCreds != nil {
 			t.Fatal("lark connector must clear mainland systemCreds provider")
 		}
-		if err := larkConn.Validate(context.Background(), testSystemWikiConfig(nil)); !errors.Is(err, core.ErrSystemFeishuNotSupportedForRegion) {
+		err := larkConn.Validate(context.Background(), testSystemWikiConfig(nil))
+		if !errors.Is(err, core.ErrSystemFeishuNotSupportedForRegion) {
 			t.Fatalf("expected ErrSystemFeishuNotSupportedForRegion, got %v", err)
 		}
 		if provider.calls.Load() != 0 {

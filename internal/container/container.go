@@ -1981,7 +1981,8 @@ func initConnectorRegistryWithProvider(
 	// Feishu/Lark Drive (云盘) mode: different connector type so the registry
 	// dispatches to the Drive connector. Shares core.Client/Region/export logic
 	// with the wiki connector. See 飞书云盘数据源设计.md / ADR-0001.
-	if err := registry.Register(drive.NewDriveConnectorWithCredentials(core.RegionFeishuDrive, feishuSystemCreds)); err != nil {
+	driveConn := drive.NewDriveConnectorWithCredentials(core.RegionFeishuDrive, feishuSystemCreds)
+	if err := registry.Register(driveConn); err != nil {
 		errs = errors.Join(errs, fmt.Errorf("register feishu_drive connector: %w", err))
 	}
 	if err := registry.Register(drive.NewDriveConnector(core.RegionLarkDrive)); err != nil {

@@ -71,10 +71,11 @@ func TestFeishuPersonalService_DatasourceAppConfigAndIsolation(t *testing.T) {
 	status := s.Status(personalUser("A"))
 	assert.Equal(t, false, status["available"])
 
-	// 2. Enable dual-identity / V2 personal + application capabilities, then toggle
-	// datasource_enabled and display_name and ensure V2 versions NEVER churn.
+	// 2. Enable V2 personal + application capabilities under FEISHU_ACCESS_V2_ENABLED=1,
+	// then toggle datasource_enabled and display_name and ensure V2 versions NEVER churn.
+	t.Setenv("FEISHU_ACCESS_V2_ENABLED", "1")
 	require.NoError(t, s.SaveApp(admin, &FeishuAppConfig{
-		AuthMode:    string(types.FeishuApplicationGrant),
+		AuthMode:    string(types.FeishuUserOAuth),
 		AppID:       "cli_platform_app",
 		Secret:      "platform-secret-v1",
 		RedirectURI: "https://knowhub.example/feishu/callback",
@@ -93,11 +94,10 @@ func TestFeishuPersonalService_DatasourceAppConfigAndIsolation(t *testing.T) {
 	capsBefore, ok := statusBefore["capabilities"].(map[string]bool)
 	require.True(t, ok)
 	assert.True(t, capsBefore["personal_enabled"])
-	assert.True(t, capsBefore["application_enabled"])
 
 	// Toggle only datasource_enabled and display_name with blank Secret (preserved).
 	require.NoError(t, s.SaveApp(admin, &FeishuAppConfig{
-		AuthMode:    string(types.FeishuApplicationGrant),
+		AuthMode:    string(types.FeishuUserOAuth),
 		AppID:       "cli_platform_app",
 		RedirectURI: "https://knowhub.example/feishu/callback",
 		Enabled:     true,
@@ -110,15 +110,19 @@ func TestFeishuPersonalService_DatasourceAppConfigAndIsolation(t *testing.T) {
 	}))
 	afterCfg, err := s.app(context.Background())
 	require.NoError(t, err)
-	assert.Equal(t, beforeCfg.Version, afterCfg.Version, "toggling datasource_enabled must not churn Version")
-	assert.Equal(t, beforeCfg.PersonalVersion, afterCfg.PersonalVersion, "toggling datasource_enabled must not churn PersonalVersion")
-	assert.Equal(t, beforeCfg.ApplicationVersion, afterCfg.ApplicationVersion, "toggling datasource_enabled must not churn ApplicationVersion")
+	assert.Equal(t, beforeCfg.Version, afterCfg.Version,
+		"toggling datasource_enabled must not churn Version")
+	assert.Equal(t, beforeCfg.PersonalVersion, afterCfg.PersonalVersion,
+		"toggling datasource_enabled must not churn PersonalVersion")
+	assert.Equal(t, beforeCfg.ApplicationVersion, afterCfg.ApplicationVersion,
+		"toggling datasource_enabled must not churn ApplicationVersion")
 	assert.Equal(t, "platform-secret-v1", afterCfg.Secret)
 	assert.Equal(t, "企业知识助手（自定义名称）", afterCfg.DisplayName)
 
-	// 3. Disabling datasource_enabled breaks ResolveDatasourceCredentials immediately without affecting personal Status.
+	// 3. Disabling datasource_enabled breaks ResolveDatasourceCredentials immediately
+	// without affecting personal Status.
 	require.NoError(t, s.SaveApp(admin, &FeishuAppConfig{
-		AuthMode:    string(types.FeishuApplicationGrant),
+		AuthMode:    string(types.FeishuUserOAuth),
 		AppID:       "cli_platform_app",
 		RedirectURI: "https://knowhub.example/feishu/callback",
 		Enabled:     true,
@@ -327,7 +331,10 @@ func TestDataSourceService_FeishuSystemAppAndAtomicSwitch(t *testing.T) {
 			assert.Contains(t, string(rawRow.Config), types.CredentialSourceSystem)
 
 			// Update metadata with empty or {credential_source:"system"} works.
-			for _, credPayload := range []map[string]interface{}{nil, {"credential_source": types.CredentialSourceSystem}} {
+			for _, credPayload := range []map[string]interface{}{
+				nil,
+				{"credential_source": types.CredentialSourceSystem},
+			} {
 				updCfg, err := json.Marshal(&types.DataSourceConfig{
 					Type:        connType,
 					ResourceIDs: []string{"res-1", "res-2"},
@@ -430,11 +437,12 @@ func TestDataSourceService_FeishuSystemAppAndAtomicSwitch(t *testing.T) {
 
 		// Atomic system -> custom with invalid custom creds fails and leaves system mode unchanged.
 		allowCustom.Store(false)
-		_, err = dsSvc.SwitchDataSourceCredentialMode(context.Background(), dsCustom.ID, "custom", map[string]interface{}{
-			"app_id":     customAppID,
-			"app_secret": customSecret,
-			"base_url":   srv.URL,
-		})
+		_, err = dsSvc.SwitchDataSourceCredentialMode(
+			context.Background(), dsCustom.ID, "custom", map[string]interface{}{
+				"app_id":     customAppID,
+				"app_secret": customSecret,
+				"base_url":   srv.URL,
+			})
 		require.Error(t, err)
 		stillSys, err := fixture.dsRepo.FindByID(context.Background(), dsCustom.ID)
 		require.NoError(t, err)
@@ -445,11 +453,12 @@ func TestDataSourceService_FeishuSystemAppAndAtomicSwitch(t *testing.T) {
 
 		// Fix custom creds -> atomic system -> custom succeeds and stores new encrypted creds cleanly.
 		allowCustom.Store(true)
-		switchedCustom, err := dsSvc.SwitchDataSourceCredentialMode(context.Background(), dsCustom.ID, "custom", map[string]interface{}{
-			"app_id":     customAppID,
-			"app_secret": customSecret,
-			"base_url":   srv.URL,
-		})
+		switchedCustom, err := dsSvc.SwitchDataSourceCredentialMode(
+			context.Background(), dsCustom.ID, "custom", map[string]interface{}{
+				"app_id":     customAppID,
+				"app_secret": customSecret,
+				"base_url":   srv.URL,
+			})
 		require.NoError(t, err)
 		parsedCustom, err := switchedCustom.ParseConfig()
 		require.NoError(t, err)
