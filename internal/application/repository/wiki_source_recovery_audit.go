@@ -42,17 +42,21 @@ func RecordWikiSourceRecoveryAttempt(ctx context.Context, repo interfaces.WikiPa
 		}
 		var physical wikiSourceRecoveryPhysicalStats
 		query := `SELECT count(*) AS admitted,
- count(*) FILTER(WHERE request_written_at IS NOT NULL OR response_headers_received_at IS NOT NULL OR http_status IS NOT NULL) AS confirmed_sent,
- count(*) FILTER(WHERE request_written_at IS NULL AND response_headers_received_at IS NULL AND http_status IS NULL AND outcome<>'request_not_sent') AS unknown_dispatch,
+ count(*) FILTER(WHERE request_written_at IS NOT NULL
+ OR response_headers_received_at IS NOT NULL OR http_status IS NOT NULL) AS confirmed_sent,
+ count(*) FILTER(WHERE request_written_at IS NULL AND response_headers_received_at IS NULL
+ AND http_status IS NULL AND outcome<>'request_not_sent') AS unknown_dispatch,
  count(*) FILTER(WHERE outcome<>'http_success' AND NOT (` + physicalRetrySafeSQL + `)) AS unresolved,
  sum(input_tokens) AS known_input_tokens,sum(output_tokens) AS known_output_tokens,
  count(*) FILTER(WHERE input_tokens IS NULL OR output_tokens IS NULL) AS unknown_usage
- FROM physical_model_calls WHERE tenant_id=? AND metadata->>'recovery_plan_id'=? AND COALESCE(metadata->>'task_id','')=?`
+ FROM physical_model_calls WHERE tenant_id=? AND metadata->>'recovery_plan_id'=?
+ AND COALESCE(metadata->>'task_id','')=?`
 		if err = tx.Raw(query, p.Tenant, planID, taskID).Scan(&physical).Error; err != nil {
 			return err
 		}
 		var operations int64
-		if err = tx.Table("task_pending_ops").Where("id=? AND tenant_id=?", plan.OperationID, p.Tenant).Count(&operations).Error; err != nil {
+		if err = tx.Table("task_pending_ops").Where("id=? AND tenant_id=?",
+			plan.OperationID, p.Tenant).Count(&operations).Error; err != nil {
 			return err
 		}
 		var source struct {
@@ -67,7 +71,8 @@ func RecordWikiSourceRecoveryAttempt(ctx context.Context, repo interfaces.WikiPa
 			return err
 		}
 		done := err == nil && cause == nil && operations == 0 && source.ParseStatus == "completed" &&
-			source.EnableStatus == "enabled" && source.DeletedAt == nil && source.PendingSubtasksCount == 0 && physical.Unresolved == 0
+			source.EnableStatus == "enabled" && source.DeletedAt == nil &&
+			source.PendingSubtasksCount == 0 && physical.Unresolved == 0
 		status := "unfinished"
 		switch {
 		case done:
@@ -80,8 +85,9 @@ func RecordWikiSourceRecoveryAttempt(ctx context.Context, repo interfaces.WikiPa
 		payload, err := json.Marshal(map[string]any{
 			"plan_id": planID, "task_id": taskID, "knowledge_id": plan.KnowledgeID,
 			"attempt": plan.Attempt, "original_operation_id": plan.OperationID, "source_version": plan.SourceVersion,
-			"status": status, "input_count": 1, "ingest_success_count": boolInt(done), "unfinished_count": boolInt(!done),
-			"operation_still_present": operations != 0, "document_state": source.ParseStatus, "pending_subtasks": source.PendingSubtasksCount,
+			"status": status, "input_count": 1, "ingest_success_count": boolInt(done),
+			"unfinished_count": boolInt(!done), "operation_still_present": operations != 0,
+			"document_state": source.ParseStatus, "pending_subtasks": source.PendingSubtasksCount,
 			"reused": reused, "physical": physical, "mcp_coverage_verified": false, "observed_at": time.Now().UTC(),
 		})
 		if err != nil {
@@ -89,7 +95,8 @@ func RecordWikiSourceRecoveryAttempt(ctx context.Context, repo interfaces.WikiPa
 		}
 		if err = tx.Create(&types.TaskPendingOp{
 			TenantID: p.Tenant, Scope: "wiki_source_recovery_audit", ScopeID: p.KB,
-			TaskType: "wiki:source_recovery", Op: "observed", DedupKey: uuid.NewString(), Payload: payload, EnqueuedAt: time.Now().UTC(),
+			TaskType: "wiki:source_recovery", Op: "observed", DedupKey: uuid.NewString(),
+			Payload: payload, EnqueuedAt: time.Now().UTC(),
 		}).Error; err != nil {
 			return err
 		}

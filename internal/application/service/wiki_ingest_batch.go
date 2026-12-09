@@ -689,7 +689,9 @@ func (s *wikiIngestService) processWikiIngest(ctx context.Context, t *asynq.Task
 			attemptCtx, stop := wikiIngestCleanupContext(ctx)
 			defer stop()
 			taskID, _ := asynq.GetTaskID(ctx)
-			if err := apprepo.RecordWikiSourceRecoveryAttempt(attemptCtx, pages.repo, payload.RecoveryPlanID, taskID, physicalcall.SourceRecoveryCounters(ctx), retErr, physicalcall.RecoveryBudgetDenied(ctx)); err != nil {
+			if err := apprepo.RecordWikiSourceRecoveryAttempt(attemptCtx, pages.repo, payload.RecoveryPlanID,
+				taskID, physicalcall.SourceRecoveryCounters(ctx), retErr,
+				physicalcall.RecoveryBudgetDenied(ctx)); err != nil {
 				retErr = errors.Join(retErr, fmt.Errorf("source recovery audit receipt not persisted: %w", err))
 			}
 		}()
@@ -1923,7 +1925,8 @@ func (s *wikiIngestService) mapOneDocument(
 	)
 	if err != nil {
 		if payload.RecoveryPlanID != "" &&
-			(errors.Is(err, physicalcall.ErrOutcomeUnknown) || errors.Is(err, physicalcall.ErrLedgerUnavailable) || errors.Is(err, physicalcall.ErrRecoveryBudgetExhausted)) {
+			(errors.Is(err, physicalcall.ErrOutcomeUnknown) || errors.Is(err, physicalcall.ErrLedgerUnavailable) ||
+				errors.Is(err, physicalcall.ErrRecoveryBudgetExhausted)) {
 			s.tracker().
 				FailSpan(ctx, extractSpan, "RECOVERY_MODEL_ADMISSION_FAILED", "Original source work retained", err)
 			s.tracker().FailSpan(ctx, wikiSpan, "RECOVERY_MODEL_ADMISSION_FAILED", "Original source work retained", err)
@@ -2039,7 +2042,9 @@ func (s *wikiIngestService) mapOneDocument(
 			// skips only summary generation, not extraction or source completion.
 			summaryContent = reusableSummary.Content
 			s.tracker().
-				EndSpan(ctx, summarySpan, types.JSONMap{"reused_verified_page_id": reusableSummary.ID, "model_calls": 0})
+				EndSpan(ctx, summarySpan, types.JSONMap{
+					"reused_verified_page_id": reusableSummary.ID, "model_calls": 0,
+				})
 			return
 		}
 		usageCtx := withWikiModelUsage(ctx, types.ModelUsageOperationWikiGeneration, "summary",

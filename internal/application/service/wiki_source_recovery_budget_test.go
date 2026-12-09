@@ -86,7 +86,9 @@ func TestWikiInputTracePostgresRecoveryBudgetIsDurableAndAtomic(t *testing.T) {
 			}
 			physicalcall.ApplySourceRecovery(active, &metadata)
 			err := repository.NewPhysicalModelRecorder(f.DB).
-				Start(active, physicalcall.Started{PhysicalCallID: fmt.Sprintf("budget-call-%d", i), Metadata: metadata, StartedAt: time.Now()})
+				Start(active, physicalcall.Started{
+					PhysicalCallID: fmt.Sprintf("budget-call-%d", i), Metadata: metadata, StartedAt: time.Now(),
+				})
 			if err == nil {
 				admitted.Add(1)
 			} else if errors.Is(err, physicalcall.ErrRecoveryBudgetExhausted) {

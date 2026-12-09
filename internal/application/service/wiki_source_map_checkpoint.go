@@ -62,8 +62,10 @@ func (s *wikiIngestService) wikiSourceMapKey(
 	}
 	return physicalDigest([]any{
 		"wiki-source-map-v1", payload.TenantID, payload.KnowledgeBaseID, op.KnowledgeID, op.dbID, op.Attempt,
-		metadata.RecoverySourceVersion, fingerprint, manual, types.ResolveLanguageName(ctx, op.Language), batch.ContentInstructions, batch.ExtractionInstructions, batch.ExtractionGranularity,
-		agent.WikiSummaryPrompt, agent.WikiCandidateSlugPrompt, agent.WikiChunkCitationPrompt, agent.WikiKnowledgeExtractPrompt,
+		metadata.RecoverySourceVersion, fingerprint, manual, types.ResolveLanguageName(ctx, op.Language),
+		batch.ContentInstructions, batch.ExtractionInstructions, batch.ExtractionGranularity,
+		agent.WikiSummaryPrompt, agent.WikiCandidateSlugPrompt,
+		agent.WikiChunkCitationPrompt, agent.WikiKnowledgeExtractPrompt,
 	}), nil
 }
 

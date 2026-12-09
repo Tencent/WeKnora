@@ -26,7 +26,8 @@ func (s *wikiIngestService) coalesceWikiGenerationWait(
 	}
 	var original WikiIngestPayload
 	if json.Unmarshal(task.Payload(), &original) != nil || original.TenantID != payload.TenantID ||
-		original.KnowledgeBaseID != payload.KnowledgeBaseID || original.KnowledgeID != payload.KnowledgeID || original.RecoveryPlanID != payload.RecoveryPlanID {
+		original.KnowledgeBaseID != payload.KnowledgeBaseID || original.KnowledgeID != payload.KnowledgeID ||
+		original.RecoveryPlanID != payload.RecoveryPlanID {
 		return false
 	}
 	timeout := 60 * time.Minute

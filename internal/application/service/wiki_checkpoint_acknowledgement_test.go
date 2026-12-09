@@ -75,7 +75,8 @@ func TestWikiInputTracePostgresAcknowledgesOnlyCurrentCommittedContribution(t *t
 	require.NoError(t, err)
 	require.NoError(t, f.DB.Exec(
 		`INSERT INTO wiki_generation_checkpoints
- (checkpoint_key,application_key,tenant_id,knowledge_base_id,page_slug,input_fingerprints,state,owner_token,batch_token,persisted_page_id,persisted_page_etag)
+ (checkpoint_key,application_key,tenant_id,knowledge_base_id,page_slug,input_fingerprints,
+ state,owner_token,batch_token,persisted_page_id,persisted_page_etag)
  VALUES (?,?,1,'public-two',?,?::jsonb,'persisted','original-owner','original-batch',?,?)`,
 		strings.Repeat(
 			"a",
@@ -107,7 +108,8 @@ func TestWikiInputTracePostgresAcknowledgesOnlyCurrentCommittedContribution(t *t
 	var stored string
 	require.NoError(
 		t,
-		f.DB.Raw("SELECT input_fingerprints::text FROM wiki_generation_checkpoints WHERE checkpoint_key=?", strings.Repeat("a", 64)).
+		f.DB.Raw("SELECT input_fingerprints::text FROM wiki_generation_checkpoints WHERE checkpoint_key=?",
+			strings.Repeat("a", 64)).
 			Scan(&stored).
 			Error,
 	)
@@ -139,7 +141,8 @@ func TestWikiInputTracePostgresAcknowledgesOnlyCurrentCommittedContribution(t *t
 	var acknowledged int
 	require.NoError(
 		t,
-		f.DB.Raw("SELECT completed_acknowledgements FROM wiki_generation_checkpoints WHERE checkpoint_key=?", strings.Repeat("a", 64)).
+		f.DB.Raw("SELECT completed_acknowledgements FROM wiki_generation_checkpoints WHERE checkpoint_key=?",
+			strings.Repeat("a", 64)).
 			Scan(&acknowledged).
 			Error,
 	)

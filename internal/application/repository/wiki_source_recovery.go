@@ -89,7 +89,8 @@ func ActivateWikiSourceRecovery(
 		return ctx, ErrWikiCheckpointConflict
 	}
 	var latest int
-	if err = r.db.WithContext(ctx).Table("knowledge_processing_spans").Select("COALESCE(MAX(attempt),0)").Where("knowledge_id=?", source).Scan(&latest).Error; err != nil {
+	if err = r.db.WithContext(ctx).Table("knowledge_processing_spans").Select("COALESCE(MAX(attempt),0)").
+		Where("knowledge_id=?", source).Scan(&latest).Error; err != nil {
 		return ctx, err
 	}
 	if latest > 0 && latest != plan.Attempt {
@@ -111,7 +112,8 @@ func admitWikiRecoveryBudget(tx *gorm.DB, call physicalcall.Started) error {
 		return errors.New("source recovery plan identity mismatch")
 	}
 	var used int64
-	if err = tx.Table("physical_model_calls").Where("tenant_id=? AND metadata->>'recovery_plan_id'=?", m.TenantID, m.RecoveryPlanID).Count(&used).Error; err != nil {
+	if err = tx.Table("physical_model_calls").Where("tenant_id=? AND metadata->>'recovery_plan_id'=?",
+		m.TenantID, m.RecoveryPlanID).Count(&used).Error; err != nil {
 		return err
 	}
 	// Each committed admission, including an unresolved call, consumes a slot.

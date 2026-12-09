@@ -21,15 +21,12 @@ func TestWikiInputTracePostgresUnknownPaidResultSurvivesUnrelatedEpochChanges(t 
 	ctx := context.Background()
 	recorder := repository.NewPhysicalModelRecorder(f.DB)
 	m := physicalcall.Metadata{
-		TenantID: 1, KnowledgeBaseID: "public-two", DocumentIDs: []string{"public-two-doc"}, ModelID: "model", LogicalOperationID: "original-operation",
-		SourceContentHash: strings.Repeat(
-			"a",
-			64,
-		), SourceRevision: strings.Repeat("b", 64), SourceSetFingerprint: strings.Repeat("c", 64),
-		PromptHash: strings.Repeat(
-			"d",
-			64,
-		), ContextHash: strings.Repeat("e", 64), ModelConfigFingerprint: strings.Repeat("f", 64), PromptVersion: strings.Repeat("1", 64),
+		TenantID: 1, KnowledgeBaseID: "public-two", DocumentIDs: []string{"public-two-doc"},
+		ModelID: "model", LogicalOperationID: "original-operation",
+		SourceContentHash: strings.Repeat("a", 64), SourceRevision: strings.Repeat("b", 64),
+		SourceSetFingerprint: strings.Repeat("c", 64), PromptHash: strings.Repeat("d", 64),
+		ContextHash: strings.Repeat("e", 64), ModelConfigFingerprint: strings.Repeat("f", 64),
+		PromptVersion: strings.Repeat("1", 64),
 	}
 	start := func(id string, metadata physicalcall.Metadata) error {
 		metadata.ReplayKey = physicalcall.ReplayKey(metadata)
