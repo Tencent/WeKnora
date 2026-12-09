@@ -1074,7 +1074,8 @@ func (s *knowledgeService) SearchFAQEntries(ctx context.Context,
 		}
 		eligible, firstEligible := 0, 0
 		for _, chunk := range chunks {
-			if chunk.ChunkType == types.ChunkTypeFAQ && chunk.IsEnabled && chunk.Flags.HasFlag(types.ChunkFlagRecommended) {
+			if chunk.ChunkType == types.ChunkTypeFAQ && chunk.IsEnabled &&
+				chunk.Flags.HasFlag(types.ChunkFlagRecommended) {
 				if meta, err := chunk.FAQMetadata(); err == nil && meta != nil {
 					eligible++
 					if _, first := firstPrioritySet[chunk.TagID]; first {
