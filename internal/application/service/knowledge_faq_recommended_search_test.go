@@ -41,7 +41,7 @@ func (*recommendationTags) GetBySeqIDs(_ context.Context, _ uint64, ids []int64)
 	return []*types.KnowledgeTag{{ID: "tag", SeqID: 1, Name: "Tag"}}, nil
 }
 
-func (*recommendationTags) GetByIDs(_ context.Context, _ uint64, ids []string) ([]*types.KnowledgeTag, error) {
+func (*recommendationTags) GetByIDs(_ context.Context, _ uint64, _ []string) ([]*types.KnowledgeTag, error) {
 	return []*types.KnowledgeTag{{ID: "tag", SeqID: 1, Name: "Tag"}, {ID: "second-tag", SeqID: 2, Name: "Second"}}, nil
 }
 
