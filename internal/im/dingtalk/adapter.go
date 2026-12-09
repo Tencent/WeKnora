@@ -142,6 +142,7 @@ func (a *Adapter) ParseCallback(c *gin.Context) (*im.IncomingMessage, error) {
 type fileMessageContent struct {
 	DownloadCode        string `json:"downloadCode"`
 	PictureDownloadCode string `json:"pictureDownloadCode"`
+	PictureURL          string `json:"pictureUrl"`
 	FileName            string `json:"fileName"`
 }
 
@@ -156,8 +157,10 @@ type richTextMessageContent struct {
 type richTextElement struct {
 	Text                string `json:"text"`
 	Type                string `json:"type"`
+	MsgType             string `json:"msgType"`
 	DownloadCode        string `json:"downloadCode"`
 	PictureDownloadCode string `json:"pictureDownloadCode"`
+	PictureURL          string `json:"pictureUrl"`
 }
 
 type parsedRichText struct {
@@ -197,13 +200,32 @@ func parseRichTextContent(msgtype string, content json.RawMessage) (parsedRichTe
 }
 
 func pictureDownloadCode(item richTextElement) string {
-	if !strings.EqualFold(strings.TrimSpace(item.Type), "picture") {
+	code := item.DownloadCode
+	if code == "" {
+		code = item.PictureDownloadCode
+	}
+	if code == "" {
+		code = item.PictureURL
+	}
+	if code == "" {
 		return ""
 	}
-	if item.DownloadCode != "" {
-		return item.DownloadCode
+
+	itemType := strings.ToLower(strings.TrimSpace(item.Type))
+	if itemType == "" {
+		itemType = strings.ToLower(strings.TrimSpace(item.MsgType))
 	}
-	return item.PictureDownloadCode
+	switch itemType {
+	case "", "picture", "image":
+		// The documented rich-text picture node sets type=picture, but real
+		// callbacks also omit the type or label it image. The picture-specific
+		// reference is unambiguous even when the type is missing or new.
+		return code
+	}
+	if item.PictureDownloadCode != "" || item.PictureURL != "" {
+		return code
+	}
+	return ""
 }
 
 type audioMessageContent struct {
@@ -250,6 +272,9 @@ func parseFileContent(msgtype string, content json.RawMessage) (im.MessageType, 
 	if downloadCode == "" {
 		downloadCode = c.PictureDownloadCode
 	}
+	if downloadCode == "" && msgType == im.MessageTypeImage {
+		downloadCode = c.PictureURL
+	}
 	if downloadCode == "" {
 		return "", "", "", false
 	}
@@ -286,21 +311,29 @@ func (a *Adapter) DownloadFile(ctx context.Context, msg *im.IncomingMessage) (io
 	if downloadCode == "" {
 		return nil, "", fmt.Errorf("no downloadCode in message")
 	}
-	robotCode := msg.Extra["robot_code"]
-	if robotCode == "" {
-		robotCode = a.clientID
-	}
 
-	respBody, err := a.dingtalkAPI(ctx, http.MethodPost, "/v1.0/robot/messageFiles/download", map[string]string{
-		"robotCode":    robotCode,
-		"downloadCode": downloadCode,
-	})
-	if err != nil {
-		return nil, "", fmt.Errorf("request download url: %w", err)
-	}
-	downloadURL, err := parseDownloadURL(respBody)
-	if err != nil {
-		return nil, "", err
+	// Some rich-text picture nodes carry a ready HTTP(S) pictureUrl instead of
+	// a downloadCode. Use it directly, still applying the download URL policy.
+	downloadURL := ""
+	if isHTTPDownloadRef(downloadCode) {
+		downloadURL = downloadCode
+	} else {
+		robotCode := msg.Extra["robot_code"]
+		if robotCode == "" {
+			robotCode = a.clientID
+		}
+
+		respBody, err := a.dingtalkAPI(ctx, http.MethodPost, "/v1.0/robot/messageFiles/download", map[string]string{
+			"robotCode":    robotCode,
+			"downloadCode": downloadCode,
+		})
+		if err != nil {
+			return nil, "", fmt.Errorf("request download url: %w", err)
+		}
+		downloadURL, err = parseDownloadURL(respBody)
+		if err != nil {
+			return nil, "", err
+		}
 	}
 	if err := validateFileDownloadURL(downloadURL); err != nil {
 		return nil, "", fmt.Errorf("download url rejected: %w", err)
@@ -419,6 +452,15 @@ func defaultFileName(msgType im.MessageType, fileName, msgID string) string {
 		return msgID + ".png"
 	}
 	return msgID
+}
+
+func isHTTPDownloadRef(raw string) bool {
+	u, err := url.Parse(strings.TrimSpace(raw))
+	if err != nil {
+		return false
+	}
+	scheme := strings.ToLower(u.Scheme)
+	return (scheme == "http" || scheme == "https") && u.Host != ""
 }
 
 // allowedDingTalkDownloadHostSuffixes lists CDN/OSS host suffixes DingTalk uses
