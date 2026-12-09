@@ -15,6 +15,7 @@ import (
 	"github.com/Tencent/WeKnora/internal/database"
 	fixture "github.com/Tencent/WeKnora/internal/testutil/documentaccess"
 	"github.com/Tencent/WeKnora/internal/types"
+	"github.com/golang-migrate/migrate/v4"
 	"github.com/google/uuid"
 	"github.com/stretchr/testify/require"
 	"gorm.io/driver/postgres"
@@ -81,6 +82,31 @@ func TestWikiSourceRecoveryPostgresPreviewIsScopedAndIdempotent(t *testing.T) {
 	pool, err := db.DB()
 	require.NoError(t, err)
 	t.Cleanup(func() { _ = pool.Close() })
+	// Concurrent ledger indexes must work through the real migration runner,
+	// in both directions, rather than inside a synthetic SQL transaction.
+	migrator, err := migrate.New("file://migrations/versioned", parsed.String())
+	require.NoError(t, err)
+	t.Cleanup(func() { _, _ = migrator.Close() })
+	require.NoError(t, migrator.Migrate(3062))
+	require.NoError(t, migrator.Up())
+	for _, index := range []string{"idx_physical_model_calls_recovery_plan", "idx_physical_model_calls_wiki_inputs"} {
+		var valid bool
+		require.NoError(t, db.Raw(`SELECT i.indisvalid FROM pg_index i JOIN pg_class c ON c.oid=i.indexrelid WHERE c.relname=?`, index).Scan(&valid).Error)
+		require.True(t, valid, index)
+	}
+	require.NoError(t, db.Transaction(func(tx *gorm.DB) error {
+		require.NoError(t, tx.Exec("SET LOCAL enable_seqscan=off").Error)
+		for index, query := range map[string]string{
+			"idx_physical_model_calls_recovery_plan": `SELECT count(*) FROM physical_model_calls WHERE tenant_id=1 AND metadata->>'recovery_plan_id'='plan'`,
+			"idx_physical_model_calls_wiki_inputs":   `SELECT physical_call_id FROM physical_model_calls WHERE tenant_id=1 AND model_id='m' AND metadata->>'knowledge_base_id'='kb' AND metadata->>'context_hash'='context' AND metadata->>'prompt_hash'='prompt'`,
+		} {
+			var plan string
+			require.NoError(t, tx.Raw("EXPLAIN (FORMAT JSON) "+query).Row().Scan(&plan))
+			require.Contains(t, plan, index)
+			require.NotContains(t, plan, `"Node Type": "Seq Scan"`)
+		}
+		return nil
+	}))
 	f := fixture.Seed(t, db)
 	f.PreparePublished(t)
 	t.Setenv("KNOWHUB_WIKI_DOCUMENT_SELECTION", "true")

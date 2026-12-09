@@ -97,6 +97,12 @@ and unknown physical requests. Preserve and isolate outstanding recovery-plan
 deliveries, including contention successors, so the older application cannot consume
 payloads whose budget it does not enforce. Retain their SQL plans and audit records;
 do not delete business work or mark it completed. Restore the prior image/configuration
-only after this is verified. Schema remains 3062; no reverse migration is required.
+only after this is verified. Keep the additive ledger indexes on rollback.
+Indexes introduced in migrations 3063/3064 use separate concurrent statements to
+keep the physical ledger writable. Verify both indexes are valid and the schema is
+3064/clean before enabling recovery deliveries. An interrupted build requires
+inspection; never force a dirty migration successful. The previous application can
+retain these additive indexes on rollback; avoid a reverse migration during recovery.
+
 Backups support inspection and a separately verified restoration, not blind replacement
 of newer source bodies, pages, revisions or provenance.

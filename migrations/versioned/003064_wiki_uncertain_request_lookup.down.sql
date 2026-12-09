@@ -1,0 +1,1 @@
+DROP INDEX CONCURRENTLY IF EXISTS idx_physical_model_calls_wiki_inputs;
