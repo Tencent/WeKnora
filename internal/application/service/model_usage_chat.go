@@ -40,6 +40,9 @@ func (c *usageRecordingChat) Chat(
 	response, err := c.inner.Chat(ctx, messages, opts)
 	if observation != nil && (err != nil || response == nil) {
 		if unresolved := observation.Err(); unresolved != nil {
+			if errors.Is(unresolved, physicalcall.ErrOutcomeUnknown) {
+				physicalcall.NoteSourceRecoveryUnresolved(ctx)
+			}
 			return nil, errors.Join(err, unresolved)
 		}
 	}
@@ -62,7 +65,11 @@ func (c *usageRecordingChat) Chat(
 	return response, nil
 }
 
-func (c *usageRecordingChat) ChatStream(ctx context.Context, messages []chat.Message, opts *chat.ChatOptions) (<-chan types.StreamResponse, error) {
+func (c *usageRecordingChat) ChatStream(
+	ctx context.Context,
+	messages []chat.Message,
+	opts *chat.ChatOptions,
+) (<-chan types.StreamResponse, error) {
 	return c.inner.ChatStream(ctx, messages, opts)
 }
 

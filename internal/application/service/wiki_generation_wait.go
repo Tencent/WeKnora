@@ -2,6 +2,7 @@ package service
 
 import (
 	"context"
+	"crypto/sha256"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -25,7 +26,8 @@ func (s *wikiIngestService) coalesceWikiGenerationWait(
 	}
 	var original WikiIngestPayload
 	if json.Unmarshal(task.Payload(), &original) != nil || original.TenantID != payload.TenantID ||
-		original.KnowledgeBaseID != payload.KnowledgeBaseID {
+		original.KnowledgeBaseID != payload.KnowledgeBaseID || original.KnowledgeID != payload.KnowledgeID ||
+		original.RecoveryPlanID != payload.RecoveryPlanID {
 		return false
 	}
 	timeout := 60 * time.Minute
@@ -41,13 +43,25 @@ func (s *wikiIngestService) coalesceWikiGenerationWait(
 	bucket := now.Unix()/int64(wikiGenerationWaitInterval/time.Second) + 1
 	id := fmt.Sprintf("wiki-generation-wait:%d:%s:%s:%d",
 		payload.TenantID, payload.KnowledgeBaseID, task.Type(), bucket)
+	if payload.KnowledgeID != "" {
+		// A source-specific successor cannot acknowledge another source or
+		// the ordinary whole-KB wake-up. Keep arbitrary identifiers bounded.
+		id += fmt.Sprintf(":source:%x", sha256.Sum256([]byte(payload.KnowledgeID)))
+		if payload.RecoveryPlanID != "" {
+			id += ":plan:" + fmt.Sprintf("%x", sha256.Sum256([]byte(payload.RecoveryPlanID)))
+		}
+	}
 	if current, _ := asynq.GetTaskID(ctx); current == id {
 		return false
+	}
+	maxRetry := wikiIngestMaxRetry
+	if payload.RecoveryPlanID != "" {
+		maxRetry = 0
 	}
 	_, err := s.task.Enqueue(asynq.NewTask(task.Type(), task.Payload()),
 		asynq.Queue(types.QueueWiki), asynq.TaskID(id),
 		asynq.ProcessIn(wikiGenerationWaitInterval), asynq.Timeout(timeout),
-		asynq.MaxRetry(wikiIngestMaxRetry))
+		asynq.MaxRetry(maxRetry))
 	if err == nil {
 		return true
 	}
@@ -63,7 +77,8 @@ func (s *wikiIngestService) coalesceWikiGenerationWait(
 	}
 	var successor WikiIngestPayload
 	if json.Unmarshal(info.Payload, &successor) != nil ||
-		successor.TenantID != payload.TenantID || successor.KnowledgeBaseID != payload.KnowledgeBaseID {
+		successor.TenantID != payload.TenantID || successor.KnowledgeBaseID != payload.KnowledgeBaseID ||
+		successor.KnowledgeID != payload.KnowledgeID || successor.RecoveryPlanID != payload.RecoveryPlanID {
 		return false
 	}
 	switch info.State {

@@ -10,6 +10,7 @@ import (
 	"time"
 
 	"github.com/Tencent/WeKnora/internal/application/repository"
+	"github.com/Tencent/WeKnora/internal/models/physicalcall"
 	"github.com/Tencent/WeKnora/internal/types"
 )
 
@@ -33,7 +34,7 @@ func (s *wikiIngestService) wikiModelCheckpoint(
 	// Cache only source-derived map stages. Page rewrites, directory changes
 	// and other operations still run against their fresh page dependencies.
 	switch purpose {
-	case "wiki_summary", "wiki_knowledge_extract", "wiki_chunk_citation":
+	case "wiki_summary", "wiki_knowledge_extract", "wiki_candidate_slug", "wiki_chunk_citation":
 	default:
 		return nil
 	}
@@ -86,7 +87,7 @@ func validWikiModelCheckpoint(purpose string, result wikiTemplateResult) bool {
 	case "wiki_chunk_citation":
 		var parsed citationBatchResult
 		return json.Unmarshal([]byte(cleanLLMJSON(result.Content)), &parsed) == nil && parsed.Citations != nil
-	case "wiki_knowledge_extract":
+	case "wiki_knowledge_extract", "wiki_candidate_slug":
 		var parsed combinedExtraction
 		return json.Unmarshal([]byte(cleanLLMJSON(result.Content)), &parsed) == nil &&
 			(len(parsed.Entities) > 0 || len(parsed.Concepts) > 0)
@@ -110,6 +111,7 @@ func (s *wikiIngestService) loadWikiModelCheckpoint(
 		!checkpoint.validate(bounded) {
 		return wikiTemplateResult{}, false
 	}
+	physicalcall.NoteSourceRecoveryReuse(ctx, "map_result")
 	return result, true
 }
 

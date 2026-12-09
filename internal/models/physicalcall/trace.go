@@ -42,6 +42,9 @@ type Metadata struct {
 	PromptVersion          string   `json:"prompt_version"`
 	AttemptNo              int      `json:"attempt_no"`
 	ContinuationNo         int      `json:"continuation_no"`
+	RecoveryPlanID         string   `json:"recovery_plan_id,omitempty"`
+	RecoveryKnowledgeID    string   `json:"recovery_knowledge_id,omitempty"`
+	RecoverySourceVersion  string   `json:"recovery_source_version,omitempty"`
 }
 
 // Started identifies the durable admission record required before sending HTTP.
@@ -150,6 +153,10 @@ func (t Transport) RoundTrip(req *http.Request) (*http.Response, error) {
 		StartedAt:      time.Now().UTC(),
 	}
 	if err := s.recorder.Start(req.Context(), started); err != nil {
+		if errors.Is(err, ErrRecoveryBudgetExhausted) {
+			markRecoveryBudgetDenied(req.Context())
+			observeAdmission(req.Context(), ErrRecoveryBudgetExhausted)
+		}
 		var blocked *ReplayBlockedError
 		if errors.As(err, &blocked) {
 			observe(req.Context(), Finished{

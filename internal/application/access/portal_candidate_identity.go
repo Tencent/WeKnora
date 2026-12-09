@@ -40,6 +40,17 @@ func samePortalSnapshot(a, b *types.EnterpriseReadSnapshot) bool {
 // No permission snapshot or grant crosses into another request. Missing
 // physical stamps disables reuse (including SQLite and unsupported stores).
 func PortalCandidateIdentity(ctx context.Context, targets []*PortalKBTarget) ([32]byte, bool) {
+	return portalCandidateIdentity(ctx, targets, true)
+}
+
+// PortalWikiCursorIdentity binds current semantic authority. Physical key
+// last-used writes are intentionally excluded: every continuation independently
+// resolves and revalidates live authority, rather than reusing a cached grant.
+func PortalWikiCursorIdentity(ctx context.Context, targets []*PortalKBTarget) ([32]byte, bool) {
+	return portalCandidateIdentity(ctx, targets, false)
+}
+
+func portalCandidateIdentity(ctx context.Context, targets []*PortalKBTarget, physical bool) ([32]byte, bool) {
 	var zero [32]byte
 	if len(targets) == 0 || len(targets) > 128 {
 		return zero, false
@@ -82,8 +93,13 @@ func PortalCandidateIdentity(ctx context.Context, targets []*PortalKBTarget) ([3
 		if t.public != nil {
 			s = t.public.snapshot
 		}
-		if s == nil || s.CandidateEpoch == "" {
+		if s == nil || physical && s.CandidateEpoch == "" {
 			return zero, false
+		}
+		if !physical {
+			semanticSnapshot := *s
+			semanticSnapshot.CandidateEpoch = ""
+			s = &semanticSnapshot
 		}
 		docs := t.DocumentIDs()
 		sort.Strings(docs)

@@ -3,6 +3,7 @@ package repository
 import (
 	"context"
 	"crypto/sha256"
+	"database/sql"
 	"encoding/hex"
 	"encoding/json"
 	"errors"
@@ -572,7 +573,7 @@ func verifyWikiProof(
 	if e := db.Where("page_id=? AND tenant_id=? AND knowledge_base_id=?", page.ID, p.Tenant, p.KB).
 		Take(&seal).Error; e != nil {
 		if errors.Is(e, gorm.ErrRecordNotFound) {
-			return ErrWikiMCPUnverified
+			return wikiVerificationError("missing_provenance")
 		}
 		return e
 	}
@@ -596,21 +597,24 @@ func verifyWikiSeal(
 		return verifyWikiManualSeal(page, seal)
 	}
 	if seal.PageSHA256 != wikiPageDigest(page) {
-		return ErrWikiMCPUnverified
+		return wikiVerificationError("page_validation_failed")
 	}
 	var sources map[string]string
 	if json.Unmarshal([]byte(seal.SourceVersions), &sources) != nil || len(sources) == 0 ||
 		wikiDigest(sources) != seal.DependencySHA256 {
-		return ErrWikiMCPUnverified
+		return wikiVerificationError("invalid_provenance")
 	}
 	for id, version := range sources {
-		if current && p.Sources[id] != version || allowed != nil && !allowed[id] {
-			return ErrWikiMCPUnverified
+		if allowed != nil && !allowed[id] {
+			return wikiVerificationError("unauthorized_source")
+		}
+		if current && p.Sources[id] != version {
+			return wikiVerificationError("source_version_changed")
 		}
 	}
 	for _, ref := range page.SourceRefs {
 		if sources[types.WikiSourceKnowledgeID(ref)] == "" {
-			return ErrWikiMCPUnverified
+			return wikiVerificationError("invalid_provenance")
 		}
 	}
 	return nil
@@ -795,8 +799,23 @@ func (s *PersonalWikiStore) verifiedPagesMatching(
 	var result []*types.WikiPage
 	partial := false
 	index := slug == "" && query == "" && pattern == "" && len(slugs) == 0
+	cursor, paged := ctx.Value(wikiCursorContextKey{}).(*wikiCursorState)
+	options := []*sql.TxOptions{}
+	if paged {
+		options = append(options, &sql.TxOptions{ReadOnly: true, Isolation: sql.LevelRepeatableRead})
+	}
 	e := s.DB.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
 		var e error
+		if paged {
+			current, err := wikiCursorSnapshot(tx, tenant, kb)
+			if err != nil {
+				return err
+			}
+			if cursor.Snapshot != "" && cursor.Snapshot != current {
+				return ErrWikiCursorChanged
+			}
+			cursor.Snapshot = current
+		}
 		var total int64
 		countQuery := tx.Model(&types.WikiPage{}).Where("tenant_id=? AND knowledge_base_id=? AND status=?",
 			tenant, kb, types.WikiPageStatusPublished)
@@ -814,6 +833,9 @@ func (s *PersonalWikiStore) verifiedPagesMatching(
 		}
 		if e = countQuery.Count(&total).Error; e != nil {
 			return e
+		}
+		if paged && total > wikiMCPMaxPages {
+			return ErrWikiMCPUnverified
 		}
 		var pages []*types.WikiPage
 		pageQuery := tx
@@ -854,6 +876,9 @@ func (s *PersonalWikiStore) verifiedPagesMatching(
 					"WHEN summary ~* ? THEN 2 WHEN content ~* ? THEN 1 ELSE 0 END AS agent_match_rank",
 				pattern, pattern, pattern, pattern).Order("agent_match_rank DESC, updated_at DESC")
 		}
+		if paged {
+			pageQuery = pageQuery.Offset(cursor.Offset)
+		}
 		if e = pageQuery.Where("tenant_id=? AND knowledge_base_id=? AND status=? AND "+
 			"length(content)<=262144 AND length(title)<=4096 AND "+
 			"length(summary)<=32768 AND length(COALESCE(CAST(source_refs AS "+
@@ -862,12 +887,41 @@ func (s *PersonalWikiStore) verifiedPagesMatching(
 			Find(&pages).Error; e != nil {
 			return e
 		}
-		if total > int64(len(pages)) {
+		if !paged && total > int64(len(pages)) {
 			partial = true
+			if total > 200 {
+				RecordWikiReadReason(ctx, "candidate_window_reached")
+			} else {
+				RecordWikiReadReason(ctx, "page_validation_failed")
+			}
 		}
 		if len(pages) > 200 {
 			pages = pages[:200]
 			partial = true
+			RecordWikiReadReason(ctx, "candidate_window_reached")
+		}
+		positions := map[string]int{}
+		start := 0
+		if paged {
+			start = cursor.Offset
+			cursor.Offset += len(pages)
+			cursor.scanned = len(pages)
+			for i, p := range pages {
+				positions[p.ID] = i
+			}
+			// The extra row distinguishes EOF from exactly 200 candidates.
+			var remaining int64
+			base := countQuery.Where("length(content)<=262144 AND length(title)<=4096 AND " +
+				"length(summary)<=32768 AND length(COALESCE(CAST(source_refs AS TEXT),''))<=65536 AND " +
+				"length(COALESCE(CAST(page_metadata AS TEXT),''))<=65536")
+			if err := base.Count(&remaining).Error; err != nil {
+				return err
+			}
+			cursor.more = int64(cursor.Offset) < remaining
+			if remaining < total {
+				partial = true
+				RecordWikiReadReason(ctx, "page_validation_failed")
+			}
 		}
 		// A bounded batch of persisted seals can reject unsealed historical,
 		// edited, or out-of-scope pages before hashing the entire KB corpus.
@@ -891,8 +945,14 @@ func (s *PersonalWikiStore) verifiedPagesMatching(
 		eligible := pages[:0]
 		for _, page := range pages {
 			seal := sealed[page.ID]
-			if seal == nil ||
-				verifyWikiSeal(page, &wikiGenerationProof{KB: kb, Tenant: tenant}, seal, allowed, false) != nil {
+			if seal == nil {
+				RecordWikiReadReason(ctx, "missing_provenance")
+				partial = true
+				continue
+			}
+			if err := verifyWikiSeal(page, &wikiGenerationProof{KB: kb, Tenant: tenant},
+				seal, allowed, false); err != nil {
+				RecordWikiReadReason(ctx, wikiReadFailureReason(err))
 				partial = true
 				continue
 			}
@@ -910,6 +970,7 @@ func (s *PersonalWikiStore) verifiedPagesMatching(
 					errors.Is(e, types.ErrLegacySourceRestricted) ||
 					errors.Is(e, gorm.ErrRecordNotFound) {
 					partial = true
+					RecordWikiReadReason(ctx, wikiReadFailureReason(e))
 					continue
 				}
 				return e
@@ -917,17 +978,24 @@ func (s *PersonalWikiStore) verifiedPagesMatching(
 			if e = verifyWikiProof(tx, page, p, true, allowed); e != nil {
 				if errors.Is(e, ErrWikiMCPUnverified) {
 					partial = true
+					RecordWikiReadReason(ctx, wikiReadFailureReason(e))
 					continue
 				}
 				return e
 			}
 			result = append(result, page)
 			if len(result) >= limit {
+				if paged {
+					consumed := positions[page.ID] + 1
+					cursor.more = cursor.more || consumed < cursor.scanned
+					cursor.Offset = start + consumed
+					cursor.scanned = consumed
+				}
 				break
 			}
 		}
 		return nil
-	})
+	}, options...)
 	if e != nil {
 		return nil, false, e
 	}

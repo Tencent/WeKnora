@@ -108,7 +108,8 @@ func TestWikiFolderQualityRejectsRetentionWorkAndContent(t *testing.T) {
 		"UPDATE wiki_folders SET name='human rename'",
 		"INSERT INTO wiki_pages VALUES('page','automatic','published',NULL)",
 		"INSERT INTO wiki_pages VALUES('page','automatic','archived',NULL)",
-		"INSERT INTO wiki_folders(id,knowledge_base_id,tenant_id,parent_id) VALUES('child','kb',1,'automatic')",
+		"INSERT INTO wiki_folders(id,knowledge_base_id,tenant_id,parent_id) " +
+			"VALUES('child','kb',1,'automatic')",
 		"INSERT INTO task_pending_ops(scope_id,payload) VALUES('kb','{}')",
 		`INSERT INTO task_pending_ops(scope_id,payload) VALUES('elsewhere','{"folder_id":"automatic"}')`,
 		"INSERT INTO wiki_generation_checkpoints VALUES('kb','generating')",
@@ -144,7 +145,10 @@ func TestWikiFolderQualityTerminalReceiptsDoNotBlockCleanup(t *testing.T) {
  ('kb','{}','wiki_document_skip','wiki:document_skip','skipped'),
  ('kb','{}','wiki_document_skip','wiki:document_skip','resolved'),
  ('kb','{}','wiki_regeneration_archive','wiki:ingest','retract'),
- ('kb','{}','wiki_page_recovery_audit','wiki:page_recovery','applied')`)
+ ('kb','{}','wiki_page_recovery_audit','wiki:page_recovery','applied'),
+ ('kb','{}','wiki_source_map_checkpoint','wiki:map_checkpoint','cached'),
+ ('kb','{}','wiki_source_recovery_audit','wiki:source_recovery','observed'),
+ ('kb','{}','wiki_source_recovery_plan','wiki:source_recovery','ingest_applied')`)
 	require.NoError(t, err)
 	plan, err := audit(ctx, conn)
 	require.NoError(t, err)

@@ -312,8 +312,9 @@ type WikiIngestPayload struct {
 	KnowledgeBaseID string `json:"knowledge_base_id"`
 	// KnowledgeID restricts an operator trigger to one existing durable key.
 	// Automatic triggers leave it empty and retain ordinary batch selection.
-	KnowledgeID string `json:"knowledge_id,omitempty"`
-	Language    string `json:"language,omitempty"`
+	KnowledgeID    string `json:"knowledge_id,omitempty"`
+	RecoveryPlanID string `json:"recovery_plan_id,omitempty"`
+	Language       string `json:"language,omitempty"`
 }
 
 // WikiRetractPayload is the asynq task payload for wiki content retraction
@@ -925,6 +926,11 @@ func uniqueWikiFolderIDs(values []string) []string {
 // expected coalescing signal, not a failure. Lite mode reserves stable IDs
 // in-process until each delayed or running task has exited.
 func (s *wikiIngestService) scheduleFinalize(ctx context.Context, payload WikiIngestPayload) {
+	// The durable finalize rows are already written. Converge them once as a
+	// separately audited KB operation after the bounded source batches finish.
+	if payload.RecoveryPlanID != "" {
+		return
+	}
 	payload.KnowledgeID = ""
 	if err := s.rearmFinalize(ctx, payload); err != nil {
 		logger.Warnf(ctx, "wiki finalize: rearm failed: %v", err)
@@ -1272,6 +1278,17 @@ func (s *wikiIngestService) activeInflightSlots(ctx context.Context, kbID string
 // follow-ups on completion, so the turned-away rows are guaranteed to drain
 // once a slot frees.
 func (s *wikiIngestService) scheduleCappedRetry(ctx context.Context, payload WikiIngestPayload) {
+	if payload.RecoveryPlanID != "" {
+		langfuse.InjectTracing(ctx, &payload)
+		b, _ := json.Marshal(payload)
+		_, err := s.task.Enqueue(asynq.NewTask(types.TypeWikiIngest, b), asynq.Queue(types.QueueWiki),
+			asynq.TaskID("wiki-source-recovery-capped-"+payload.RecoveryPlanID), asynq.ProcessIn(wikiInflightBackoff),
+			asynq.MaxRetry(0), asynq.Timeout(60*time.Minute))
+		if err != nil && !errors.Is(err, asynq.ErrTaskIDConflict) {
+			logger.Warnf(ctx, "source recovery retry enqueue failed: %v", err)
+		}
+		return
+	}
 	payload.KnowledgeID = ""
 	langfuse.InjectTracing(ctx, &payload)
 	b, _ := json.Marshal(payload)
@@ -1597,7 +1614,7 @@ type docIngestResult struct {
 	// been materialised — see the EndSpan call near the end of
 	// ProcessWikiIngest. nil when no parent attempt was found, in which
 	// case the tracker helpers are all no-ops anyway.
-	WikiSpan *Span
+	WikiSpan *Span `json:"-"`
 }
 
 // WikiBatchContext holds shared data across Map and Reduce phases.
@@ -3282,6 +3299,7 @@ func (s *wikiIngestService) generateWithTemplateResult(
 			return nil, checkpointErr
 		}
 		if recovered != nil {
+			physicalcall.NoteSourceRecoveryReuse(ctx, "page_result")
 			return wikiTemplateResult{Content: recovered.Content, FinishReason: recovered.FinishReason}, nil
 		}
 		callCtx := ctx

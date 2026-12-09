@@ -39,6 +39,12 @@ func (r *physicalModelRecorder) Start(ctx context.Context, call physicalcall.Sta
 	}
 	// Serialize admission for exact inputs, including across worker restarts.
 	return r.db.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
+		if err := admitWikiRecoveryBudget(tx, call); err != nil {
+			return err
+		}
+		if err := denyUncertainWikiReplay(tx, call.Metadata); err != nil {
+			return err
+		}
 		if call.Metadata.ReplayKey != "" {
 			lock := fmt.Sprintf("physical:%d:%s", call.Metadata.TenantID, call.Metadata.ReplayKey)
 			if err := tx.Exec("SELECT pg_advisory_xact_lock(hashtextextended(?,0))", lock).Error; err != nil {

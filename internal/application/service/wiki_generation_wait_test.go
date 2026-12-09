@@ -84,6 +84,67 @@ func TestWikiGenerationWaitDoesNotAcknowledgeTerminalOrWrongScope(t *testing.T) 
 		"failed enqueue must preserve original retry")
 }
 
+func TestWikiGenerationWaitKeepsSelectedSourceDeliveriesDistinct(t *testing.T) {
+	server := miniredis.RunT(t)
+	rc := redis.NewClient(&redis.Options{Addr: server.Addr()})
+	t.Cleanup(func() { _ = rc.Close() })
+	svc := &wikiIngestService{redisClient: rc, task: asynq.NewClientFromRedisClient(rc)}
+	now := time.Unix(1_800_000_000, 0)
+	ctx := context.Background()
+	for _, source := range []string{"", "source-a", "source-b", "source-a"} {
+		payload := WikiIngestPayload{TenantID: 7, KnowledgeBaseID: "busy", KnowledgeID: source}
+		data, err := json.Marshal(payload)
+		require.NoError(t, err)
+		task := asynq.NewTask(wikiTaskType, data)
+		require.True(t, svc.coalesceWikiGenerationWait(ctx, task, payload, now))
+		payload.KnowledgeID = "different-source"
+		require.False(t, svc.coalesceWikiGenerationWait(ctx, task, payload, now))
+	}
+	inspector := asynq.NewInspectorFromRedisClient(rc)
+	tasks, err := inspector.ListScheduledTasks(types.QueueWiki)
+	require.NoError(t, err)
+	require.Len(t, tasks, 3, "ordinary and both selected sources retain independent successors")
+	seen := map[string]bool{}
+	for _, task := range tasks {
+		var payload WikiIngestPayload
+		require.NoError(t, json.Unmarshal(task.Payload, &payload))
+		seen[payload.KnowledgeID] = true
+	}
+	require.Equal(t, map[string]bool{"": true, "source-a": true, "source-b": true}, seen)
+}
+
+func TestWikiGenerationWaitSourceRecoveryCannotEscapeToGlobalWork(t *testing.T) {
+	server := miniredis.RunT(t)
+	rc := redis.NewClient(&redis.Options{Addr: server.Addr()})
+	t.Cleanup(func() { _ = rc.Close() })
+	svc := &wikiIngestService{redisClient: rc, task: asynq.NewClientFromRedisClient(rc)}
+	ctx := context.Background()
+	payload := WikiIngestPayload{
+		TenantID:        7,
+		KnowledgeBaseID: "busy",
+		KnowledgeID:     "source",
+		RecoveryPlanID:  "reviewed-plan",
+	}
+	raw, err := json.Marshal(payload)
+	require.NoError(t, err)
+	require.True(t, svc.coalesceWikiGenerationWait(ctx, asynq.NewTask(wikiTaskType, raw), payload, time.Now()))
+	svc.scheduleCappedRetry(ctx, payload)
+	inspector := asynq.NewInspectorFromRedisClient(rc)
+	tasks, err := inspector.ListScheduledTasks(types.QueueWiki)
+	require.NoError(t, err)
+	require.Len(t, tasks, 2)
+	for _, task := range tasks {
+		var p WikiIngestPayload
+		require.NoError(t, json.Unmarshal(task.Payload, &p))
+		require.Equal(t, payload.KnowledgeID, p.KnowledgeID)
+		require.Equal(t, payload.RecoveryPlanID, p.RecoveryPlanID)
+	}
+	recorder, enqueue := newFollowUpTestService(t, 100)
+	require.False(t, recorder.scheduleFollowUp(ctx, payload, time.Second, 1, 1, false))
+	recorder.scheduleFinalize(ctx, payload)
+	require.Equal(t, 0, enqueue.count(), "global finalization stays durable for a separate audited pass")
+}
+
 func TestWikiGenerationWaitServiceAcknowledgesOnlyDurableSuccessor(t *testing.T) {
 	server := miniredis.RunT(t)
 	rc := redis.NewClient(&redis.Options{Addr: server.Addr()})
