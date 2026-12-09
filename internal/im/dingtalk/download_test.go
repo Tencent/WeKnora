@@ -177,8 +177,7 @@ func TestDownloadFile_DirectPictureURL(t *testing.T) {
 	useTestHTTPClient(t)
 	pictureBytes := []byte("\x89PNG\r\n\x1a\n fake screenshot bytes")
 
-	var srv *httptest.Server
-	srv = httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if r.URL.Path == "/picture.png" {
 			_, _ = w.Write(pictureBytes)
 			return
@@ -206,7 +205,11 @@ func TestDownloadFile_DirectPictureURL(t *testing.T) {
 	if err != nil {
 		t.Fatalf("DownloadFile error: %v", err)
 	}
-	defer reader.Close()
+	defer func() {
+		if err := reader.Close(); err != nil {
+			t.Errorf("close body: %v", err)
+		}
+	}()
 
 	got, err := io.ReadAll(reader)
 	if err != nil {
