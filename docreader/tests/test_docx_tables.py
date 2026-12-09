@@ -40,6 +40,7 @@ def _load_docx_parser():
 docx_parser = _load_docx_parser()
 DocxParser = docx_parser.DocxParser
 table_to_gfm_markdown = docx_parser.table_to_gfm_markdown
+_gfm_cell_text = docx_parser._gfm_cell_text
 
 
 def _parse(content):
@@ -137,6 +138,21 @@ class DocxTableContentTest(unittest.TestCase):
 
         document = _parse(_docx_bytes(build))
         self.assertIn(r"A\|B", document.content)
+
+    def test_backslash_before_pipe_stays_in_one_cell(self):
+        def build(doc):
+            table = doc.add_table(rows=2, cols=1)
+            table.cell(0, 0).text = "a\\|b"
+            table.cell(1, 0).text = "c"
+
+        document = _parse(_docx_bytes(build))
+        self.assertIn("| a\\\\\\|b |", document.content)
+
+    def test_gfm_cell_text_escapes_backslash_before_pipe(self):
+        # A literal backslash before a pipe must round-trip inside one column.
+        self.assertEqual(_gfm_cell_text("a\\|b"), "a\\\\\\|b")
+        # A plain pipe is still escaped as before.
+        self.assertEqual(_gfm_cell_text("a|b"), "a\\|b")
 
     def test_empty_adjacent_cells_keep_columns(self):
         def build(doc):
