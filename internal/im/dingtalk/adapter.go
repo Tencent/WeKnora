@@ -108,10 +108,49 @@ type callbackMessage struct {
 	AtUsers          []atUser        `json:"atUsers"`
 	IsInAtList       bool            `json:"isInAtList"`
 	ChatbotCorpId    string          `json:"chatbotCorpId"`
+	ChatbotUserId    string          `json:"chatbotUserId"`
 }
 
+// textContent mirrors the `text` object. Besides the current message content,
+// DingTalk puts the quoted-message snapshot under repliedMsg when the user
+// replies to another message. The Go SDK's BotCallbackDataTextModel only
+// exposes Content, so callers that need quotes must decode the raw JSON.
 type textContent struct {
-	Content string `json:"content"`
+	Content    string          `json:"content"`
+	RepliedMsg *repliedMessage `json:"repliedMsg"`
+}
+
+// repliedMessage is the quoted-message snapshot embedded in a callback. The
+// public receive-message schema does not document it, so every field is
+// optional and decoding is tolerant of partial or malformed snapshots.
+type repliedMessage struct {
+	MsgID      string          `json:"msgId"`
+	MsgType    string          `json:"msgType"`
+	SenderID   string          `json:"senderId"`
+	SenderNick string          `json:"senderNick"`
+	Content    json.RawMessage `json:"content"`
+}
+
+// UnmarshalJSON keeps a malformed quote snapshot from rejecting the user's
+// otherwise valid current message.
+func (m *repliedMessage) UnmarshalJSON(data []byte) error {
+	var wire struct {
+		MsgID      json.RawMessage `json:"msgId"`
+		MsgType    json.RawMessage `json:"msgType"`
+		SenderID   json.RawMessage `json:"senderId"`
+		SenderNick json.RawMessage `json:"senderNick"`
+		Content    json.RawMessage `json:"content"`
+	}
+	*m = repliedMessage{}
+	if json.Unmarshal(data, &wire) != nil {
+		return nil
+	}
+	_ = json.Unmarshal(wire.MsgID, &m.MsgID)
+	_ = json.Unmarshal(wire.MsgType, &m.MsgType)
+	_ = json.Unmarshal(wire.SenderID, &m.SenderID)
+	_ = json.Unmarshal(wire.SenderNick, &m.SenderNick)
+	m.Content = append(json.RawMessage(nil), wire.Content...)
+	return nil
 }
 
 type atUser struct {
@@ -368,7 +407,203 @@ func parseCallbackMessage(msg *callbackMessage) *im.IncomingMessage {
 			incoming.Content = strings.TrimSpace(msg.Text.Content)
 		}
 	}
+	incoming.Quote = parseCallbackQuote(msg)
 	return incoming
+}
+
+// parseCallbackQuote extracts the quoted-message snapshot from a callback.
+// DingTalk places reply metadata under the text object for text messages and
+// under content for other types, so both locations are checked.
+func parseCallbackQuote(msg *callbackMessage) *im.QuotedMessage {
+	if msg == nil {
+		return nil
+	}
+	if msg.Text != nil {
+		if quote := buildQuotedMessage(msg.Text.RepliedMsg, msg.ChatbotUserId); quote != nil {
+			return quote
+		}
+	}
+	return parseQuoteFromContent(msg.Content, msg.ChatbotUserId)
+}
+
+func parseQuoteFromContent(content json.RawMessage, botUserID string) *im.QuotedMessage {
+	if len(bytes.TrimSpace(content)) == 0 {
+		return nil
+	}
+	var metadata struct {
+		RepliedMsg *repliedMessage `json:"repliedMsg"`
+	}
+	if err := json.Unmarshal(content, &metadata); err != nil {
+		return nil
+	}
+	return buildQuotedMessage(metadata.RepliedMsg, botUserID)
+}
+
+func buildQuotedMessage(reply *repliedMessage, botUserID string) *im.QuotedMessage {
+	if reply == nil {
+		return nil
+	}
+	content := extractRepliedMessageText(reply)
+	quote := &im.QuotedMessage{
+		MessageID:    strings.TrimSpace(reply.MsgID),
+		Content:      content,
+		SenderID:     strings.TrimSpace(reply.SenderID),
+		IsBotMessage: botUserID != "" && strings.TrimSpace(reply.SenderID) == strings.TrimSpace(botUserID),
+	}
+	if content == "" {
+		quote.NonTextType = quotedNonTextType(reply.MsgType)
+	}
+	return quote
+}
+
+func quotedNonTextType(msgType string) string {
+	switch strings.ToLower(strings.TrimSpace(msgType)) {
+	case "picture", "image":
+		return "image"
+	case "audio", "voice":
+		return "voice"
+	case "file":
+		return "file"
+	case "video":
+		return "video"
+	default:
+		return strings.ToLower(strings.TrimSpace(msgType))
+	}
+}
+
+func extractRepliedMessageText(reply *repliedMessage) string {
+	if reply == nil {
+		return ""
+	}
+	switch strings.ToLower(strings.TrimSpace(reply.MsgType)) {
+	case "richtext":
+		return extractQuotedRichText(reply.Content)
+	case "audio", "voice":
+		return extractQuotedAudio(reply.Content)
+	default:
+		return extractQuotedText(reply.Content)
+	}
+}
+
+// unwrapQuotedContent handles snapshots whose content is a JSON string
+// containing another JSON object, as well as plain-text string content.
+func unwrapQuotedContent(raw json.RawMessage) (json.RawMessage, string) {
+	trimmed := bytes.TrimSpace(raw)
+	if len(trimmed) == 0 {
+		return nil, ""
+	}
+	if trimmed[0] != '"' {
+		return trimmed, ""
+	}
+	var value string
+	if json.Unmarshal(trimmed, &value) != nil {
+		return nil, ""
+	}
+	inner := bytes.TrimSpace([]byte(value))
+	if len(inner) > 0 && (inner[0] == '{' || inner[0] == '[') {
+		return inner, ""
+	}
+	return nil, value
+}
+
+func extractQuotedText(raw json.RawMessage) string {
+	raw, plain := unwrapQuotedContent(raw)
+	if plain != "" {
+		return strings.TrimSpace(plain)
+	}
+	trimmed := bytes.TrimSpace(raw)
+	if len(trimmed) == 0 || trimmed[0] != '{' {
+		return ""
+	}
+	var payload struct {
+		Text    json.RawMessage `json:"text"`
+		Content json.RawMessage `json:"content"`
+	}
+	if err := json.Unmarshal(trimmed, &payload); err != nil {
+		return ""
+	}
+	if text := extractQuotedScalar(payload.Text); text != "" {
+		return text
+	}
+	return extractQuotedScalar(payload.Content)
+}
+
+func extractQuotedScalar(raw json.RawMessage) string {
+	trimmed := bytes.TrimSpace(raw)
+	if len(trimmed) == 0 {
+		return ""
+	}
+	if trimmed[0] == '"' {
+		var value string
+		if json.Unmarshal(trimmed, &value) == nil {
+			return strings.TrimSpace(value)
+		}
+		return ""
+	}
+	if trimmed[0] != '{' {
+		return ""
+	}
+	var payload struct {
+		Text    json.RawMessage `json:"text"`
+		Content json.RawMessage `json:"content"`
+	}
+	if err := json.Unmarshal(trimmed, &payload); err != nil {
+		return ""
+	}
+	if text := extractQuotedScalar(payload.Text); text != "" {
+		return text
+	}
+	return extractQuotedScalar(payload.Content)
+}
+
+func extractQuotedRichText(raw json.RawMessage) string {
+	raw, plain := unwrapQuotedContent(raw)
+	if plain != "" {
+		return strings.TrimSpace(plain)
+	}
+	trimmed := bytes.TrimSpace(raw)
+	if len(trimmed) == 0 {
+		return ""
+	}
+	var payload struct {
+		RichText []json.RawMessage `json:"richText"`
+	}
+	if err := json.Unmarshal(trimmed, &payload); err != nil {
+		return ""
+	}
+	parts := make([]string, 0, len(payload.RichText))
+	for _, item := range payload.RichText {
+		if text := extractQuotedText(item); text != "" {
+			parts = append(parts, text)
+		}
+	}
+	return strings.Join(parts, "\n")
+}
+
+func extractQuotedAudio(raw json.RawMessage) string {
+	raw, plain := unwrapQuotedContent(raw)
+	if plain != "" {
+		return strings.TrimSpace(plain)
+	}
+	trimmed := bytes.TrimSpace(raw)
+	if len(trimmed) == 0 || trimmed[0] != '{' {
+		return ""
+	}
+	var payload struct {
+		Recognition string          `json:"recognition"`
+		Text        json.RawMessage `json:"text"`
+		Content     json.RawMessage `json:"content"`
+	}
+	if err := json.Unmarshal(trimmed, &payload); err != nil {
+		return ""
+	}
+	if text := strings.TrimSpace(payload.Recognition); text != "" {
+		return text
+	}
+	if text := extractQuotedScalar(payload.Text); text != "" {
+		return text
+	}
+	return extractQuotedScalar(payload.Content)
 }
 
 func applyRichText(
@@ -456,34 +691,12 @@ func isAllowedDingTalkDownloadHost(rawURL string) bool {
 // callback. The Stream SDK does not expose robotCode, so file messages fall back
 // to the app client ID (which is the robotCode for enterprise internal robots).
 func streamToIncoming(data *chatbot.BotCallbackDataModel, fallbackRobotCode string) *im.IncomingMessage {
-	chatType := im.ChatTypeDirect
-	chatID := ""
-	if data.ConversationType == dingtalkConvTypeGroup {
-		chatType = im.ChatTypeGroup
-		chatID = data.ConversationId
-	}
-
-	userID := data.SenderStaffId
-	if userID == "" {
-		userID = data.SenderId
-	}
-
-	extra := map[string]string{
-		"session_webhook": data.SessionWebhook,
-		"raw_msgtype":     data.Msgtype,
-	}
-	incoming := &im.IncomingMessage{
-		Platform:  im.PlatformDingtalk,
-		UserID:    userID,
-		UserName:  data.SenderNick,
-		ChatID:    chatID,
-		ChatType:  chatType,
-		MessageID: data.MsgId,
-		Extra:     extra,
+	if data == nil {
+		return nil
 	}
 
 	// data.Content is a decoded interface{}; re-marshal it to JSON so the same
-	// parseFileContent helper used by the webhook path can read it.
+	// parseFileContent/quote helpers used by the webhook path can read it.
 	var contentRaw json.RawMessage
 	if data.Content != nil {
 		if b, err := json.Marshal(data.Content); err == nil {
@@ -491,21 +704,24 @@ func streamToIncoming(data *chatbot.BotCallbackDataModel, fallbackRobotCode stri
 		}
 	}
 
-	if rich, ok := parseRichTextContent(data.Msgtype, contentRaw); ok {
-		applyRichText(incoming, extra, rich, data.MsgId, fallbackRobotCode)
-	} else if msgType, fileName, downloadCode, ok := parseFileContent(data.Msgtype, contentRaw); ok {
-		incoming.MessageType = msgType
-		incoming.FileName = defaultFileName(msgType, fileName, data.MsgId)
-		incoming.FileKey = downloadCode
-		extra["robot_code"] = fallbackRobotCode
-	} else if text, ok := parseAudioContent(data.Msgtype, contentRaw); ok {
-		incoming.MessageType = im.MessageTypeText
-		incoming.Content = text
-	} else {
-		incoming.MessageType = im.MessageTypeText
-		incoming.Content = strings.TrimSpace(data.Text.Content)
+	// The Stream SDK exposes typed fields only, so rebuild the common callback
+	// shape and reuse the webhook parser. This keeps rich text, file, audio and
+	// quote handling on a single code path.
+	msg := &callbackMessage{
+		ConversationID:   data.ConversationId,
+		ConversationType: data.ConversationType,
+		MsgID:            data.MsgId,
+		Msgtype:          data.Msgtype,
+		Text:             &textContent{Content: data.Text.Content},
+		Content:          contentRaw,
+		SenderNick:       data.SenderNick,
+		SenderStaffId:    data.SenderStaffId,
+		SenderID:         data.SenderId,
+		SessionWebhook:   data.SessionWebhook,
+		RobotCode:        fallbackRobotCode,
+		ChatbotUserId:    data.ChatbotUserId,
 	}
-	return incoming
+	return parseCallbackMessage(msg)
 }
 
 // ── Send reply ──
