@@ -13888,7 +13888,9 @@ definitions:
         type: string
         x-agent: true
       title:
-        description: New title; omit to keep it.
+        description: |-
+          New title; omit to keep it. Renaming a file or manual document also
+          renames its file name and keeps the original extension.
         type: string
         x-agent: true
     type: object
