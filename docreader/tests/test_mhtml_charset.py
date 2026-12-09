@@ -68,3 +68,14 @@ class MHTMLCharsetTests(unittest.TestCase):
             with self.subTest(text=text):
                 document = MHTMLParser().parse(archive_html(f"<p>{text}</p>".encode()))
                 self.assertEqual(text, document.content)
+
+    def test_legacy_mime_charset_is_decoded_as_its_superset(self):
+        # Word and IE on Chinese Windows label GBK archives "gb2312".
+        for label, text, encoding in (
+            ("gb2312", "总理朱镕基与王堃、李喆出席会议", "gbk"),
+            ("big5", "香港堃測試", "big5hkscs"),
+        ):
+            with self.subTest(label=label):
+                html = f"<html><body><p>{text}</p></body></html>"
+                document = MHTMLParser().parse(archive_html(html.encode(encoding), label))
+                self.assertEqual(text, document.content)

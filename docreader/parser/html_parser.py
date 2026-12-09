@@ -2,8 +2,10 @@
 
 import logging
 from collections import Counter
+from typing import Optional
 
 from bs4 import BeautifulSoup
+from bs4.dammit import EncodingDetector
 from trafilatura import extract
 
 from docreader.config import CONFIG
@@ -11,7 +13,7 @@ from docreader.models.document import Document
 from docreader.parser.base_parser import BaseParser
 from docreader.parser.chain_parser import PipelineParser
 from docreader.parser.markdown_parser import MarkdownParser
-from docreader.parser.mhtml_parser import MHTMLParser
+from docreader.parser.mhtml_parser import MHTMLParser, browser_superset_codec
 
 logger = logging.getLogger(__name__)
 
@@ -58,6 +60,19 @@ def extract_main_content(html: str) -> str:
     return (extracted or "").strip()
 
 
+def _superset_encoding(content: bytes) -> Optional[str]:
+    """Widen a legacy declared charset the way browsers do (gb2312 -> gb18030).
+
+    libxml2 decodes the declared label strictly and silently drops the rest of
+    the page at the first character only the superset has. None keeps
+    BeautifulSoup's own detection, including when a byte order mark decides.
+    """
+    if EncodingDetector.strip_byte_order_mark(content)[1]:
+        return None
+    declared = EncodingDetector.find_declared_encoding(content, is_html=True)
+    return browser_superset_codec(declared) if declared else None
+
+
 class HTMLToMarkdownParser(BaseParser):
     """Convert uploaded HTML bytes to Markdown without browser or network access."""
 
@@ -79,7 +94,7 @@ class HTMLToMarkdownParser(BaseParser):
 
         # Inspect the original bytes so BOMs and HTML charset declarations are
         # honored before the shared Markdown conversion runs.
-        html = BeautifulSoup(content, "lxml").decode()
+        html = BeautifulSoup(content, "lxml", from_encoding=_superset_encoding(content)).decode()
 
         full = self._full_markdown(html)
         if not CONFIG.html_main_content:
