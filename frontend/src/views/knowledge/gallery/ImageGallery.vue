@@ -178,6 +178,14 @@ function onThumbLoad(id: string, event: Event) {
   if (image.naturalWidth && image.naturalHeight) {
     imageRatios.value[id] = image.naturalWidth / image.naturalHeight
   }
+  // The measured ratio just changed the card's content height, but the card's
+  // own box is sized by its grid span: the resize observer watches that box and
+  // never sees the content grow, so without this the taller thumbnail is
+  // clipped by the card's overflow. Re-measure once the style has landed.
+  void nextTick(() => {
+    const card = image.closest<HTMLElement>('.ig-card')
+    if (card) sizeCards([card])
+  })
 }
 
 // Keep DOM order (and keyboard/viewer order) while cards span only the rows
@@ -206,8 +214,15 @@ function checkLoadMore() {
   }
 }
 
-function onThumbError(id: string) {
+function onThumbError(id: string, event?: Event) {
   thumbBroken.value = { ...thumbBroken.value, [id]: true }
+  // The error placeholder is taller than a loaded thumbnail of the same width,
+  // so the card has to be measured again for the same reason as on load.
+  const image = event?.target as HTMLImageElement | undefined
+  void nextTick(() => {
+    const card = image?.closest<HTMLElement>('.ig-card')
+    if (card) sizeCards([card])
+  })
 }
 
 // ---------------------------------------------------------------------------
@@ -933,7 +948,7 @@ watch(
                 loading="lazy"
                 draggable="false"
                 @load="onThumbLoad(img.id, $event)"
-                @error="onThumbError(img.id)"
+                @error="onThumbError(img.id, $event)"
               />
               <div v-else-if="thumbBroken[img.id]" class="ig-card__broken">
                 <t-icon name="image-error" size="20px" />
@@ -1375,6 +1390,10 @@ watch(
   &__thumb {
     position: relative;
     width: 100%;
+    // Never let the card's grid-constrained height squeeze the thumbnail: the
+    // card is clipped by its overflow, and a squashed thumb shows only the top
+    // of the image until the grid span is re-measured.
+    flex: 0 0 auto;
     display: flex;
     align-items: center;
     justify-content: center;

@@ -1,12 +1,18 @@
 package service
 
 import (
+	"bytes"
 	"context"
 	"crypto/sha256"
 	"encoding/json"
 	"errors"
 	"fmt"
+	"image"
+	_ "image/gif"
+	_ "image/jpeg"
+	_ "image/png"
 	"io"
+	"math"
 	"os"
 	"strings"
 	"time"
@@ -256,6 +262,55 @@ func (s *ImageMultimodalService) Handle(ctx context.Context, task *asynq.Task) (
 	return handleErr
 }
 
+// isNearlyBlankImage reports whether data decodes to an image with no visible
+// content: a uniform near-white canvas (blank page areas, table rules, spacer
+// frames). Such images are extracted by the parser but carry nothing to OCR or
+// describe, and indexing them only fills the gallery with empty cards.
+func isNearlyBlankImage(data []byte) bool {
+	img, _, err := image.Decode(bytes.NewReader(data))
+	if err != nil {
+		return false
+	}
+	b := img.Bounds()
+	w, h := b.Dx(), b.Dy()
+	if w == 0 || h == 0 {
+		return true
+	}
+	// Sample at most ~200x200 pixels: blankness is a global property, so a
+	// regular grid is enough and keeps a 3000px page cheap.
+	stepX, stepY := 1, 1
+	if w > 200 {
+		stepX = w / 200
+	}
+	if h > 200 {
+		stepY = h / 200
+	}
+	var sum, sumSq float64
+	minLum, maxLum := 255.0, 0.0
+	n := 0
+	for y := b.Min.Y; y < b.Max.Y; y += stepY {
+		for x := b.Min.X; x < b.Max.X; x += stepX {
+			r, g, bb, _ := img.At(x, y).RGBA()
+			lum := (0.299*float64(r) + 0.587*float64(g) + 0.114*float64(bb)) / 257.0
+			sum += lum
+			sumSq += lum * lum
+			if lum < minLum {
+				minLum = lum
+			}
+			if lum > maxLum {
+				maxLum = lum
+			}
+			n++
+		}
+	}
+	if n == 0 {
+		return true
+	}
+	mean := sum / float64(n)
+	std := math.Sqrt(math.Max(0, sumSq/float64(n)-mean*mean))
+	return mean >= 245 && std <= 6 && maxLum-minLum <= 24
+}
+
 // processImage runs one image pipeline for one image. The pipeline is chosen
 // from the payload switches and owns the whole control flow; this function only
 // hands it the run context and closes the span afterwards. The observation must
@@ -360,6 +415,17 @@ func (s *ImageMultimodalService) processImage(
 		out["input_error"] = err.Error()
 		handleErr = fmt.Errorf("%w: invalid source image: %v", asynq.SkipRetry, err)
 		return handleErr
+	}
+
+	// A blank canvas (empty page area, table rule, spacer frame) has nothing to
+	// recognize: skip it before spending a VLM call and keep it out of the
+	// gallery. Parser output regularly carries such images from PDF page
+	// frames and table borders.
+	if isNearlyBlankImage(imgBytes) {
+		out[keyOutcome] = outcomeNoContent
+		out["blank_image"] = true
+		logger.Infof(ctx, "[ImageMultimodal] Skip blank image %s", payload.ImageURL)
+		return nil
 	}
 
 	imageInfo := types.ImageInfo{
