@@ -45,7 +45,13 @@ class ContainerEntrypointTest(unittest.TestCase):
     @patch("docreader.container_entrypoint.subprocess.run")
     def test_operator_override_is_preserved(self, run):
         os.environ["OPENSSL_armcap"] = "0x1"
-        self.assertEqual(runtime_environment()["OPENSSL_armcap"], "0x1")
+        env = runtime_environment()
+        # Windows exposes os.environ keys in uppercase, so the copy may store
+        # the override under OPENSSL_ARMCAP; assert its value without assuming
+        # the exact casing.
+        self.assertEqual(
+            env.get("OPENSSL_armcap", env.get("OPENSSL_ARMCAP")), "0x1"
+        )
         run.assert_not_called()
 
     @patch("docreader.container_entrypoint.platform.machine", return_value="x86_64")

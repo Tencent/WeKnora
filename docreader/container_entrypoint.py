@@ -25,7 +25,11 @@ assert cipher.decrypt(nonce, encrypted, b'probe') == b'docreader startup probe'
 
 def runtime_environment():
     env = os.environ.copy()
-    if platform.machine().lower() not in {"arm64", "aarch64"} or "OPENSSL_armcap" in env:
+    # Windows normalizes environment-variable names to uppercase, so a plain
+    # dict copy loses the original case and ``"OPENSSL_armcap" in env`` fails
+    # even when the operator set it. os.environ itself is case-insensitive on
+    # Windows and case-sensitive on POSIX, which matches OpenSSL's own lookup.
+    if platform.machine().lower() not in {"arm64", "aarch64"} or "OPENSSL_armcap" in os.environ:
         return env
     command = [sys.executable, "-c", PROBE]
     result = subprocess.run(command, env=env, capture_output=True, timeout=30)
