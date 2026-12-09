@@ -319,6 +319,7 @@ func TestWikiPersistentLookupFailureExhaustsRetryBudget(t *testing.T) {
 	require.Len(t, letters, 1)
 	assert.Equal(t, "unreadable", letters[0].RelatedID)
 	assert.Equal(t, wikiMaxFailRetries+1, letters[0].FailCount)
+	assert.False(t, letters[0].FailedAt.IsZero(), "dead letter must record when the failure was archived")
 	kn, err := svc.knowledgeRepo.GetKnowledgeByIDOnly(context.Background(), "unreadable")
 	require.NoError(t, err)
 	assert.Zero(t, kn.PendingSubtasksCount, "exhausted work must release the finalizing slot")
