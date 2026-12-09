@@ -46,7 +46,7 @@ else
     # Use Python to properly URL encode password if it contains special characters
     # This handles special characters in passwords correctly
     if command -v python3 &> /dev/null; then
-        ENCODED_PASSWORD=$(python3 -c "import os, urllib.parse; print(urllib.parse.quote(os.environ.get('DB_PASSWORD', ''), safe=''))")
+        ENCODED_PASSWORD=$(DB_PASSWORD="$DB_PASSWORD" python3 -c "import os, urllib.parse; print(urllib.parse.quote(os.environ.get('DB_PASSWORD', ''), safe=''))")
     else
         # Fallback: try to use printf for basic encoding (may not work for all special chars)
         ENCODED_PASSWORD="$DB_PASSWORD"

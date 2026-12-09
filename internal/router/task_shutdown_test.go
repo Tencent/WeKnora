@@ -16,15 +16,17 @@ type stubTaskKnowledge struct{ interfaces.KnowledgeService }
 
 func (stubTaskKnowledge) GetRepository() interfaces.KnowledgeRepository { return nil }
 
-type stubTaskKB struct {
-	interfaces.KnowledgeBaseService
-}
-type stubTaskTag struct{ interfaces.KnowledgeTagService }
-type stubTaskDS struct{ interfaces.DataSourceService }
-type stubTaskHandler struct{ interfaces.TaskHandler }
-type stubTaskTempDoc struct {
-	interfaces.TemporaryDocumentService
-}
+type (
+	stubTaskKB struct {
+		interfaces.KnowledgeBaseService
+	}
+	stubTaskTag     struct{ interfaces.KnowledgeTagService }
+	stubTaskDS      struct{ interfaces.DataSourceService }
+	stubTaskHandler struct{ interfaces.TaskHandler }
+	stubTaskTempDoc struct {
+		interfaces.TemporaryDocumentService
+	}
+)
 
 type stubTaskMemory struct {
 	interfaces.MemoryService

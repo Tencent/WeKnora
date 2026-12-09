@@ -559,12 +559,13 @@ func (s *Scheduler) addEntryLocked(ds *types.DataSource) error {
 func (s *Scheduler) triggerSync(dataSourceID string, tenantID uint64) {
 	ctx := context.Background()
 
+	startEpoch := s.currentEpoch()
 	ds, err := s.dsRepo.FindByID(ctx, dataSourceID)
 	if err != nil || ds == nil || ds.Status != types.DataSourceStatusActive || ds.SyncSchedule == "" {
 		logger.Infof(ctx, "[Scheduler] skipping sync for ds=%s (not active, manual, or not found)", dataSourceID)
 		if errors.Is(err, ErrDataSourceNotFound) ||
 			(err == nil && (ds == nil || ds.Status != types.DataSourceStatusActive || ds.SyncSchedule == "")) {
-			s.removeLocal(dataSourceID)
+			s.removeLocalIfEpoch(dataSourceID, startEpoch)
 		}
 		return
 	}

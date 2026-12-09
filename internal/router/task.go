@@ -79,9 +79,10 @@ func (c *AsynqController) setPools(pools []namedAsynqServer) {
 	c.mu.Unlock()
 }
 
-// Stop signals every started Asynq pool to stop pulling new tasks from Redis
-// while allowing currently active tasks to finish during the HTTP drain window.
-// Safe to call when no pools were started (e.g. Lite mode) or multiple times.
+// Stop signals every started Asynq pool in parallel to stop pulling new tasks
+// from Redis while allowing currently active tasks to finish during the HTTP
+// drain window. Safe to call when no pools were started (e.g. Lite mode) or
+// multiple times.
 func (c *AsynqController) Stop() {
 	if c == nil {
 		return
@@ -95,11 +96,18 @@ func (c *AsynqController) Stop() {
 	pools := append([]namedAsynqServer(nil), c.pools...)
 	c.mu.Unlock()
 
+	var wg sync.WaitGroup
 	for _, p := range pools {
-		if p.srv != nil {
-			p.srv.Stop()
+		if p.srv == nil {
+			continue
 		}
+		wg.Add(1)
+		go func(srv *asynq.Server) {
+			defer wg.Done()
+			srv.Stop()
+		}(p.srv)
 	}
+	wg.Wait()
 }
 
 // defaultRedisOpTimeout is the previous hard-coded read timeout. The 100ms
@@ -284,6 +292,9 @@ func NewWikiAsynqServer(svc interfaces.SystemSettingService) *asynq.Server {
 	return newAsynqServer(concurrency, types.QueueWeightsForPool(types.WorkerPoolWiki))
 }
 
+// RunAsynqServer registers all background task handlers on a shared ServeMux,
+// starts every configured Asynq worker pool non-blockingly, binds them to the
+// controller, and registers a parallel shutdown hook with ResourceCleaner.
 func RunAsynqServer(params AsynqTaskParams) (*asynq.ServeMux, error) {
 	// Create a new mux and register all handlers
 	mux := asynq.NewServeMux()

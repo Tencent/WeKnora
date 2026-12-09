@@ -121,10 +121,11 @@ func main() {
 			sig := <-signals
 			logger.Infof(context.Background(), "Received signal: %v, starting server shutdown...", sig)
 
-			// Stop pulling new background tasks immediately so workers drain
-			// in parallel with HTTP connections instead of claiming fresh work
-			// throughout the HTTP drain window.
-			asynqCtrl.Stop()
+			// Stop pulling new background tasks in parallel with HTTP drain so
+			// workers do not claim fresh work during drain and Asynq's idle
+			// poll sleep never delays closing the HTTP listener or arming the
+			// second-signal force-close handler.
+			go asynqCtrl.Stop()
 
 			drainBudget, cleanupBudget := runtime.ShutdownBudgets(cfg.Server.ShutdownTimeout)
 			shutdownCtx, shutdownCancel := context.WithTimeout(context.Background(), drainBudget)
