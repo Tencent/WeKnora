@@ -27,9 +27,15 @@ func TestPersonalWikiCursorPassesHTTPBoundaryOnlyForSupportedTools(t *testing.T)
 		{"read_document", "opaque-continuation", 400},
 	} {
 		t.Run(tc.name+"/"+http.StatusText(tc.want), func(t *testing.T) {
-			body, err := json.Marshal(map[string]any{"jsonrpc": "2.0", "id": 1,
-				"method": "tools/call", "params": map[string]any{"name": tc.name,
-					"arguments": map[string]any{"cursor": tc.cursor}}})
+			body, err := json.Marshal(map[string]any{
+				"jsonrpc": "2.0",
+				"id":      1,
+				"method":  "tools/call",
+				"params": map[string]any{
+					"name":      tc.name,
+					"arguments": map[string]any{"cursor": tc.cursor},
+				},
+			})
 			require.NoError(t, err)
 			called := false
 			h := personalHTTPBoundary(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
