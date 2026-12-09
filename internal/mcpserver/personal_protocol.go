@@ -187,11 +187,11 @@ func validatePersonalRPC(b []byte) error {
 		case "read_document":
 			fields = "knowledge_id offset limit query"
 		case "wiki_search":
-			fields = "query regex knowledge_base_ids knowledge_base_id limit offset"
+			fields = "query regex knowledge_base_ids knowledge_base_id limit offset cursor"
 		case "wiki_read_page":
 			fields = "slug knowledge_base_id offset"
 		case "wiki_index":
-			fields = "knowledge_base_id limit offset"
+			fields = "knowledge_base_id limit offset cursor"
 		default:
 			return errPersonalProtocol
 		}
@@ -200,6 +200,11 @@ func validatePersonalRPC(b []byte) error {
 		}
 		for k, v := range args {
 			switch k {
+			case "cursor":
+				s, ok := v.(string)
+				if !ok || len(s) > 2048 {
+					return errPersonalProtocol
+				}
 			case "query", "keyword", "slug", "knowledge_base_id", "knowledge_id", "mode":
 				s, ok := v.(string)
 				if !ok || len(s) > 4096 {
