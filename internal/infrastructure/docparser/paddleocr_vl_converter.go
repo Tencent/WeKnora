@@ -9,6 +9,7 @@ import (
 	"mime"
 	"net/http"
 	"path/filepath"
+	"strconv"
 	"strings"
 	"time"
 
@@ -29,16 +30,34 @@ type PaddleOCRVLReader struct {
 	timeout  time.Duration
 	useSeal  bool
 	useChart bool
+
+	useOcrForImageBlock  bool
+	markdownIgnoreLabels []string
+	repetitionPenalty    float64
 }
 
 // NewPaddleOCRVLReader creates a reader from ParserEngineOverrides.
 func NewPaddleOCRVLReader(overrides map[string]string) *PaddleOCRVLReader {
-	return &PaddleOCRVLReader{
+	r := &PaddleOCRVLReader{
 		timeout:  requestTimeoutFromEnv("WEKNORA_PADDLEOCR_VL_TIMEOUT", defaultPaddleOCRVLTimeout),
 		endpoint: strings.TrimRight(overrides["paddleocr_vl_endpoint"], "/"),
 		useSeal:  parseBoolOr(overrides["paddleocr_vl_use_seal_recognition"], true),
 		useChart: parseBoolOr(overrides["paddleocr_vl_use_chart_recognition"], false),
+
+		useOcrForImageBlock: parseBoolOr(overrides["paddleocr_vl_use_ocr_for_image_block"], false),
 	}
+	if v, ok := overrides["paddleocr_vl_markdown_ignore_labels"]; ok {
+		r.markdownIgnoreLabels = []string{}
+		for _, label := range strings.Split(v, ",") {
+			if label = strings.TrimSpace(label); label != "" {
+				r.markdownIgnoreLabels = append(r.markdownIgnoreLabels, label)
+			}
+		}
+	}
+	if v, err := strconv.ParseFloat(strings.TrimSpace(overrides["paddleocr_vl_repetition_penalty"]), 64); err == nil && v > 0 {
+		r.repetitionPenalty = v
+	}
+	return r
 }
 
 func (c *PaddleOCRVLReader) Read(ctx context.Context, req *types.ReadRequest) (*types.ReadResult, error) {
@@ -140,6 +159,13 @@ func (c *PaddleOCRVLReader) callLayoutParsing(
 	ctx context.Context, req *types.ReadRequest, content []byte,
 ) (string, map[string]string, []paddleOCRVLPageLayout, error) {
 	payload := paddleOCRVLRecognitionParams(c.useSeal, c.useChart)
+	payload["useOcrForImageBlock"] = c.useOcrForImageBlock
+	if c.markdownIgnoreLabels != nil {
+		payload["markdownIgnoreLabels"] = c.markdownIgnoreLabels
+	}
+	if c.repetitionPenalty > 0 {
+		payload["repetitionPenalty"] = c.repetitionPenalty
+	}
 	payload["file"] = base64.StdEncoding.EncodeToString(content)
 	payload["fileType"] = fileTypeCode(req)
 	payload["visualize"] = false
