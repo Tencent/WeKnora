@@ -224,6 +224,50 @@ services:
       - neo4j
       - full
 
+  # 开发时 app 在宿主机上，Bolt 走发布出来的 127.0.0.1:7688。
+  # 镜像以 uid 10001 运行，命名卷要先交给这个用户，否则节点起不来。
+  hydradb-init:
+    image: busybox:1.36
+    container_name: WeKnora-hydradb-init-dev
+    user: "0:0"
+    command: ["chown", "-R", "10001:10001", "/data"]
+    volumes:
+      - hydradb-data-dev:/data
+    restart: "no"
+    profiles:
+      - hydradb
+
+  hydradb:
+    image: ghcr.io/hydra-db/hydradb:latest
+    container_name: WeKnora-hydradb-dev
+    depends_on:
+      hydradb-init:
+        condition: service_completed_successfully
+    ports:
+      - "127.0.0.1:${HYDRADB_BOLT_PORT:-7688}:7687"
+      - "127.0.0.1:${HYDRADB_HTTP_PORT:-8443}:8443"
+      - "127.0.0.1:${HYDRADB_ADMIN_PORT:-9090}:9090"
+    environment:
+      CLOUD_PROVIDER: local
+      LOCAL_PATH: /data
+      GRAPH_NAMESPACE: default
+      GRAPH_ID: ${HYDRADB_GRAPH:-default}
+      GRAPH_CELL_ID: cell-0
+      GRAPH_CELLS: cell-0
+      GRAPH_NODE_ID: node-0
+      GRAPH_ADVERTISED_BOLT_ADDR: "127.0.0.1:${HYDRADB_BOLT_PORT:-7688}"
+      GRAPH_BOLT_NODE_ADDRESSES: "node-0=127.0.0.1:${HYDRADB_BOLT_PORT:-7688}"
+      GRAPH_AUTH_TOKEN_FILE: /run/secrets/auth-token
+      GRAPH_ALLOW_PLAINTEXT: "true"
+    volumes:
+      - hydradb-data-dev:/data
+      - ${HYDRADB_AUTH_TOKEN_FILE:-./.hydradb/auth-token}:/run/secrets/auth-token:ro
+    restart: unless-stopped
+    networks:
+      - WeKnora-network-dev
+    profiles:
+      - hydradb
+
   # Sandbox 镜像：仅用于 build/pull，非常驻服务；本地 app 执行 Skills 时按需 docker run 该镜像，用毕即释
   sandbox:
     image: wechatopenai/weknora-sandbox:${WEKNORA_VERSION:-latest}
@@ -595,6 +639,7 @@ volumes:
   redis_data_dev:
   minio_data_dev:
   neo4j-data-dev:
+  hydradb-data-dev:
   qdrant_data_dev:
   opensearch_data_dev:
   milvus_data_dev:

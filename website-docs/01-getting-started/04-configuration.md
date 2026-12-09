@@ -193,7 +193,9 @@ flowchart LR
 | `DORIS_ADDR/HTTP_PORT/DATABASE/USERNAME/PASSWORD/TABLE_PREFIX/COMPAT_MODE` | 空 | Apache Doris 4.1+ |
 | `TENCENT_VECTORDB_ADDR/USERNAME/API_KEY/DATABASE/COLLECTION/REPLICA_NUMBER` | 空 | 腾讯云 VectorDB |
 | `MULTI_STORE_RETRIEVE_TIMEOUT_SEC` | 空 | 多引擎并行检索超时 |
-| `NEO4J_ENABLE` / `NEO4J_URI` / `NEO4J_USERNAME` / `NEO4J_PASSWORD` | 空 / bolt://neo4j:7687 / neo4j / password | 知识图谱唯一开关（`ENABLE_GRAPH_RAG` 自 v0.1.6 起废弃） |
+| `NEO4J_ENABLE` / `NEO4J_URI` / `NEO4J_USERNAME` / `NEO4J_PASSWORD` | 空 / bolt://neo4j:7687 / neo4j / password | 知识图谱唯一开关（`ENABLE_GRAPH_RAG` 自 v0.1.6 起废弃）。引擎为 HydraDB 时仍用 `NEO4J_ENABLE`，但不读这三项连接参数 |
+| `GRAPH_DATABASE_ENGINE` | 空（`neo4j`） | `neo4j` 或 `hydradb`。空值保持现有 Neo4j 行为 |
+| `HYDRADB_URI` / `HYDRADB_TOKEN` / `HYDRADB_GRAPH` | 无 / 无 / `default` | HydraDB Bolt 地址、token（密码）、图 id。只在 `GRAPH_DATABASE_ENGINE=hydradb` 且图谱开启时读取。代码不提供 token 或地址的默认值 |
 
 ### 文件存储
 
