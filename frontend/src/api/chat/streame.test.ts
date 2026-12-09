@@ -7,7 +7,9 @@ import { renderToString } from 'vue/server-renderer'
 
 let server: ViteDevServer
 let useStream: typeof import('./streame').useStream
-let transport: { requests: Array<{ url: string; options: { body: string } }> }
+let uploadTemporaryAttachment: typeof import('./temporary-attachments').uploadTemporaryAttachment
+let transport: { requests: Array<{ url: string; options: { body: string; headers: Record<string, string> } }> }
+let uploads: { requests: Array<{ url: string; config?: { headers: Record<string, string> } }> }
 const originalStorage = Object.getOwnPropertyDescriptor(globalThis, 'localStorage')
 before(async () => {
   Object.defineProperty(globalThis, 'localStorage', { configurable: true, value: {
@@ -16,6 +18,7 @@ before(async () => {
   const mocks: Record<string, string> = {
     '@microsoft/fetch-event-source': `export const requests = []; export async function fetchEventSource(url, options) { requests.push({url, options}); }`,
     '@/utils/index': `export const generateRandomString = () => 'test-request';`,
+    '@/utils/request': `export const requests = []; export async function postUpload(url, form, progress, config) { requests.push({ url, config }); } export const del = null, get = null, getDown = null;`,
     '@/i18n': `export default { global: { t: key => key, locale: { value: 'zh-CN' } } };`,
   }
   server = await createServer({
@@ -32,7 +35,26 @@ before(async () => {
     server: { middlewareMode: true, hmr: false }, appType: 'custom',
   })
   ;({ useStream } = await server.ssrLoadModule('/src/api/chat/streame.ts'))
+  ;({ uploadTemporaryAttachment } = await server.ssrLoadModule('/src/api/chat/temporary-attachments.ts'))
   transport = await server.ssrLoadModule('\0mock:@microsoft/fetch-event-source') as typeof transport
+  uploads = await server.ssrLoadModule('\0mock:@/utils/request') as typeof uploads
+})
+
+test('attachment upload and chat send the same traceparent', async () => {
+  let stream!: ReturnType<typeof useStream>
+  await renderToString(createSSRApp({ setup() { stream = useStream(); return () => null } }))
+  const traceparent = '00-12345678901234567890123456789012-1234567890123456-01'
+  try {
+    await uploadTemporaryAttachment('session', new File(['name,value'], 'report.csv'), undefined, undefined, undefined, undefined, traceparent)
+    await stream.startStream({
+      session_id: 'session', query: 'question', method: 'POST', url: '/api/v1/agent-chat',
+      attachment_ids: ['document'], traceparent,
+    })
+    assert.equal(transport.requests.at(-1)!.options.headers.traceparent, traceparent)
+    assert.equal(uploads.requests.at(-1)!.config?.headers.traceparent, traceparent)
+    await stream.startStream({ session_id: 'session', query: 'next question', method: 'POST', url: '/api/v1/agent-chat' })
+    assert.equal(transport.requests.at(-1)!.options.headers.traceparent, undefined)
+  } finally { stream.stopStream() }
 })
 after(async () => {
   await server?.close()
