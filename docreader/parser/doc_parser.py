@@ -1,6 +1,6 @@
 import logging
 import os
-import subprocess
+import shutil
 import time
 from pathlib import Path
 from typing import List, Optional
@@ -224,12 +224,11 @@ class DocParser(Docx2Parser):
                 logger.info(f"Found {executable_name} at {path}")
                 return path
 
-        # Try to find in PATH
-        result = subprocess.run(
-            ["which", executable_name], capture_output=True, text=True
-        )
-        if result.returncode == 0 and result.stdout.strip():
-            path = result.stdout.strip()
+        # Try to find in PATH. shutil.which is portable and returns None when
+        # the tool is missing; a subprocess call to the POSIX-only `which`
+        # raised FileNotFoundError on Windows hosts without Git/POSIX tools.
+        path = shutil.which(executable_name)
+        if path:
             logger.info(f"Found {executable_name} at {path}")
             return path
 
