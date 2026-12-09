@@ -32,7 +32,9 @@ type folderPlan struct {
 }
 
 // Keep archived pages, every child (including empty manual children), unknown
-// provenance, human retention, and all KB work/checkpoints. A stale empty count
+// provenance, human retention, and KB work/checkpoints. Known terminal receipts
+// do not represent active work; unknown or claimed records still block cleanup.
+// A stale empty count
 // is never used as authority. Sources, pages and revisions are never mutated.
 const eligibleFolder = `f.deleted_at IS NULL AND f.origin='ai' AND NOT f.retain_empty
  AND EXISTS(SELECT 1 FROM knowledge_bases kb JOIN tenants t ON t.id=kb.tenant_id
@@ -40,8 +42,14 @@ const eligibleFolder = `f.deleted_at IS NULL AND f.origin='ai' AND NOT f.retain_
    AND t.deleted_at IS NULL AND t.status='active')
  AND NOT EXISTS(SELECT 1 FROM wiki_pages p WHERE p.folder_id=f.id AND p.deleted_at IS NULL)
  AND NOT EXISTS(SELECT 1 FROM wiki_folders c WHERE c.parent_id=f.id AND c.deleted_at IS NULL)
- AND NOT EXISTS(SELECT 1 FROM task_pending_ops o WHERE o.scope_id=f.knowledge_base_id
-   OR o.payload::text LIKE '%'||f.id||'%')
+ AND NOT EXISTS(SELECT 1 FROM task_pending_ops o WHERE
+   (o.scope_id=f.knowledge_base_id AND NOT COALESCE(o.claimed_at IS NULL AND (
+     (o.scope='wiki_processing_state' AND o.task_type='wiki:state' AND o.op='resolved')
+     OR (o.scope='wiki_document_skip' AND o.task_type='wiki:document_skip'
+       AND o.op IN ('resolved','no_wiki','skipped'))
+     OR (o.scope='wiki_regeneration_archive' AND o.task_type='wiki:ingest' AND o.op='retract')
+     OR (o.scope='wiki_page_recovery_audit' AND o.task_type='wiki:page_recovery' AND o.op='applied')
+   ),false)) OR o.payload::text LIKE '%'||f.id||'%')
  AND NOT EXISTS(SELECT 1 FROM wiki_generation_checkpoints c WHERE c.knowledge_base_id=f.knowledge_base_id
    AND COALESCE(c.state,'')<>'persisted')`
 
