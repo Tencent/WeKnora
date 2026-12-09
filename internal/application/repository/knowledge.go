@@ -364,11 +364,38 @@ func (r *knowledgeRepository) UpdateKnowledge(ctx context.Context, knowledge *ty
 	if knowledge.CustomMetadata == nil {
 		omit = append(append([]string{}, omitFieldsOnUpdate...), "custom_metadata")
 	}
-	err := r.db.WithContext(ctx).Omit(omit...).Save(knowledge).Error
-	return err
+	// The "not being deleted" guard has to live in the WHERE clause, not in a
+	// read-then-write check: the worker paths read the row's status and write it
+	// one round trip later, so a claim landing between the two would be undone by
+	// the stale snapshot. The document would leave the deleting state, lose its
+	// delete reason, reappear in the list, and resume fanning out enrichment
+	// subtasks. Select("*") keeps Save's semantics of writing zero values, which a
+	// plain Updates on the struct would silently drop.
+	res := r.db.WithContext(ctx).
+		Model(&types.Knowledge{}).
+		Where("id = ?", knowledge.ID).
+		Where("parse_status <> ?", types.ParseStatusDeleting).
+		Select("*").
+		Omit(omit...).
+		Updates(knowledge)
+	if res.Error != nil {
+		return res.Error
+	}
+	if res.RowsAffected == 0 {
+		// Two causes: the row is gone, or a delete owns it. Both mean this write is
+		// stale, and neither is this caller's failure to report - the delete path
+		// re-reads and classifies the row on its own.
+		logger.Debugf(ctx, "update knowledge %s skipped: row is missing or claimed for deletion",
+			knowledge.ID)
+	}
+	return nil
 }
 
-// UpdateKnowledgeBatch updates knowledge items in batch
+// UpdateKnowledgeBatch saves every field of each row in one Save call and has no
+// caller today. It is listed here because it would bypass the "not being
+// deleted" guard that UpdateKnowledge applies: anyone wiring it up must add the
+// same guard or move to UpdateKnowledge, otherwise a batch write can pull a row
+// a delete already owns back out of the deleting state.
 func (r *knowledgeRepository) UpdateKnowledgeBatch(ctx context.Context, knowledgeList []*types.Knowledge) error {
 	if len(knowledgeList) == 0 {
 		return nil
@@ -782,7 +809,24 @@ func (r *knowledgeRepository) UpdateKnowledgeColumns(
 			values["error_message"] = common.CleanInvalidUTF8(string(v))
 		}
 	}
-	return r.db.WithContext(ctx).Model(&types.Knowledge{}).Where("id = ?", id).Updates(values).Error
+	query := r.db.WithContext(ctx).Model(&types.Knowledge{}).Where("id = ?", id)
+	// Writing the status is the one column set that can undo a delete. The
+	// callers that set it (an empty manual document, a datasource replacement
+	// running while the user deletes the same document) have already checked or
+	// never expected a concurrent claim, and their check cannot be atomic with
+	// this statement. Keeping the guard in the WHERE clause means a row a delete
+	// already owns is left alone instead of being pulled back to pending/failed.
+	if _, writesStatus := values["parse_status"]; writesStatus {
+		query = query.Where("parse_status <> ?", types.ParseStatusDeleting)
+	}
+	res := query.Updates(values)
+	if res.Error != nil {
+		return res.Error
+	}
+	if res.RowsAffected == 0 {
+		logger.Debugf(ctx, "update knowledge %s skipped: row is missing or claimed for deletion", id)
+	}
+	return nil
 }
 
 // UpdateActiveDeletingKnowledgeColumns only touches rows that are still visible
