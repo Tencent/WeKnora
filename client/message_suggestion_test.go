@@ -13,7 +13,11 @@ func TestFailedMessageSuggestionsRetainErrorCode(t *testing.T) {
 		if r.URL.Path != "/api/v1/sessions/s/messages/m/suggestions" {
 			t.Errorf("unexpected path %s", r.URL.Path)
 		}
-		fmt.Fprint(w, `{"success":true,"data":{"id":"set-1","status":"failed","error_code":"model_error","questions":[]}}`)
+		response := `{"success":true,"data":{"id":"set-1","status":"failed",` +
+			`"error_code":"model_error","questions":[]}}`
+		if _, err := fmt.Fprint(w, response); err != nil {
+			t.Error(err)
+		}
 	}))
 	defer srv.Close()
 	c := NewClient(srv.URL)
