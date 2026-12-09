@@ -19,7 +19,13 @@ func TestCreateSessionWithApprovedProjectDirectory(t *testing.T) {
 			if got != dir || present != (dir != "") {
 				t.Errorf("project_dir = %q, present = %t, want %q", got, present, dir)
 			}
-			json.NewEncoder(w).Encode(map[string]any{"success": true, "data": map[string]string{"id": "s", "host_workspace_dir": got}})
+			response := map[string]any{
+				"success": true,
+				"data":    map[string]string{"id": "s", "host_workspace_dir": got},
+			}
+			if err := json.NewEncoder(w).Encode(response); err != nil {
+				t.Error(err)
+			}
 		}))
 		session, err := NewClient(srv.URL).CreateSession(context.Background(), &CreateSessionRequest{ProjectDir: dir})
 		srv.Close()
