@@ -48,7 +48,10 @@ const (
 type IncomingMessage struct {
 	// Platform identifies which IM platform the message comes from.
 	Platform Platform
-	// MessageType is "text" (default) or "file".
+	// MessageType is the primary kind of the message: "text" (default),
+	// "file", or "image". A composite message (e.g. a WeCom mixed message with
+	// text and images) is typed by its media and carries the complete list in
+	// Media, with the text kept as Content.
 	MessageType MessageType
 	// UserID is the IM-platform user identifier.
 	UserID string
@@ -58,16 +61,23 @@ type IncomingMessage struct {
 	ChatID string
 	// ChatType distinguishes direct message from group chat.
 	ChatType ChatType
-	// Content is the text content of the message (empty for file messages).
+	// Content is the text content of the message (empty for bare file/image messages).
 	Content string
 	// MessageID is the IM-platform message identifier (for dedup).
 	MessageID string
-	// FileKey is the platform file identifier (for file messages).
+	// FileKey is the platform file identifier for the message's primary media
+	// part. For single-part messages this is the only attachment; for composite
+	// messages it mirrors Media[0].
 	FileKey string
-	// FileName is the original file name (for file messages).
+	// FileName is the original file name for the primary media part.
 	FileName string
-	// FileSize is the file size in bytes (for file messages, optional).
+	// FileSize is the file size in bytes for the primary media part (optional).
 	FileSize int64
+	// Media lists every media part of a composite message, such as the images
+	// in a WeCom mixed (text+image) message. It is empty for ordinary
+	// single-part messages, whose attachment lives in FileKey/FileName/FileSize.
+	// When non-empty, the top-level file fields mirror Media[0].
+	Media []IncomingMediaPart
 	// ThreadID is the platform-specific thread identifier.
 	// - Slack: thread_ts (top-level message uses its own timestamp)
 	// - Mattermost: root_id, or post_id if top-level
@@ -81,6 +91,22 @@ type IncomingMessage struct {
 	// Populated by adapters on platforms that support quote-reply.
 	Quote *QuotedMessage
 	// Extra holds platform-specific fields (e.g., WeCom stream ID).
+	Extra map[string]string
+}
+
+// IncomingMediaPart is one media element of a composite message. Its fields
+// mirror the top-level attachment fields of IncomingMessage so the same
+// download path (URL validation, AES decryption, size limits) applies.
+type IncomingMediaPart struct {
+	// MessageType is the part kind: MessageTypeImage or MessageTypeFile.
+	MessageType MessageType
+	// FileKey is the platform file identifier (URL or media id).
+	FileKey string
+	// FileName is the original file name (optional).
+	FileName string
+	// FileSize is the file size in bytes (optional).
+	FileSize int64
+	// Extra holds platform-specific fields for this part (e.g. WeCom aes_key).
 	Extra map[string]string
 }
 
