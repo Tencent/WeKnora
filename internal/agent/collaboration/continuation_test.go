@@ -3,12 +3,64 @@ package collaboration
 import (
 	"context"
 	"fmt"
+	"strings"
 	"sync"
 	"testing"
 	"time"
 
 	"github.com/stretchr/testify/require"
 )
+
+func TestNewParentContinuesLatestGroupAfterOlderGroupCompaction(t *testing.T) {
+	store, first := testStore(t)
+	ctx := t.Context()
+	r := New(store, nil)
+	parent, err := r.AcquireParent(ctx, first)
+	require.NoError(t, err)
+	query := strings.Repeat("x", 4000)
+	childID, err := r.Spawn(parent.Context(ctx), first, "spawn", "researcher", "template", "{}", query)
+	require.NoError(t, err)
+	require.NoError(t, r.Interrupt(parent.Context(ctx), first, childID, ""))
+	finished, err := r.Finish(parent.Context(ctx), first, read(t, store, first).NextSequence)
+	require.NoError(t, err)
+	require.True(t, finished)
+
+	second := first
+	second.ID = "second-turn"
+	parent, err = r.AcquireParent(ctx, second)
+	require.NoError(t, err)
+	finished, err = r.Finish(parent.Context(ctx), second, read(t, store, second).NextSequence)
+	require.NoError(t, err)
+	require.True(t, finished)
+
+	// Make the order independent of the database timestamp resolution.
+	now := time.Now().UTC()
+	require.NoError(t, store.db.Model(&Record{}).Where("id = ?", first.ID).
+		Update("updated_at", now.Add(-2*time.Hour)).Error)
+	require.NoError(t, store.db.Model(&Record{}).Where("id = ?", second.ID).
+		Update("updated_at", now.Add(-time.Minute)).Error)
+	oldRow, _, err := store.read(ctx, first)
+	require.NoError(t, err)
+
+	require.NoError(t, r.Compact(ctx, first))
+	compactedRow, compacted, err := store.read(ctx, first)
+	require.NoError(t, err)
+	require.Less(t, len(current(compacted.Members[0]).Query), len(query))
+	require.Equal(t, oldRow.Version+1, compactedRow.Version)
+
+	third := first
+	third.ID = "third-turn"
+	parent, err = r.AcquireParent(ctx, third)
+	require.NoError(t, err)
+	require.Equal(t, third, parent.Scope)
+	children, err := parent.List(ctx, "")
+	require.NoError(t, err)
+	require.Len(t, children, 1)
+	require.Equal(t, childID, children[0].ID)
+	require.True(t, children[0].PreviousTurn)
+	require.Equal(t, third.ID, read(t, store, second).SuccessorID)
+	require.Equal(t, oldRow.UpdatedAt, compactedRow.UpdatedAt)
+}
 
 func TestNewParentTurnContinuesSameChildSessionWithoutReplayingOldWork(t *testing.T) {
 	store, scope := testStore(t)
