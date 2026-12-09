@@ -430,13 +430,17 @@ class MHTMLParser(BaseParser):
 
         In the GFM table markdownify writes, a bare pipe in a cell's text ends
         the cell, so the row gains a column and every later cell shifts one
-        column right.
+        column right. Backslashes are escaped before pipes so a cell that
+        already contains a backslash immediately before a pipe still stays in
+        one column, matching the CSV/DOCX cell escaping.
         """
         for cell in soup.find_all(["td", "th"]):
             for text in cell.find_all(string=True):
                 # Comments and other special strings keep their own type
                 if type(text) is NavigableString and "|" in text:
-                    text.replace_with(text.replace("|", "\\|"))
+                    text.replace_with(
+                        text.replace("\\", "\\\\").replace("|", "\\|")
+                    )
         # An image in a cell is written with its alt text and title
         for img in soup.find_all("img"):
             if img.find_parent(["td", "th"]) is None:
@@ -444,7 +448,7 @@ class MHTMLParser(BaseParser):
             for attr in ("alt", "title"):
                 value = img.get(attr)
                 if isinstance(value, str) and "|" in value:
-                    img[attr] = value.replace("|", "\\|")
+                    img[attr] = value.replace("\\", "\\\\").replace("|", "\\|")
 
     @staticmethod
     def _normalize_markdown(markdown_text: str) -> str:
