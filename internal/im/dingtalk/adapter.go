@@ -108,7 +108,7 @@ type callbackMessage struct {
 	AtUsers          []atUser        `json:"atUsers"`
 	IsInAtList       bool            `json:"isInAtList"`
 	ChatbotCorpId    string          `json:"chatbotCorpId"`
-	ChatbotUserId    string          `json:"chatbotUserId"`
+	ChatbotUserID    string          `json:"chatbotUserId"`
 }
 
 // textContent mirrors the `text` object. Besides the current message content,
@@ -419,11 +419,11 @@ func parseCallbackQuote(msg *callbackMessage) *im.QuotedMessage {
 		return nil
 	}
 	if msg.Text != nil {
-		if quote := buildQuotedMessage(msg.Text.RepliedMsg, msg.ChatbotUserId); quote != nil {
+		if quote := buildQuotedMessage(msg.Text.RepliedMsg, msg.ChatbotUserID); quote != nil {
 			return quote
 		}
 	}
-	return parseQuoteFromContent(msg.Content, msg.ChatbotUserId)
+	return parseQuoteFromContent(msg.Content, msg.ChatbotUserID)
 }
 
 func parseQuoteFromContent(content json.RawMessage, botUserID string) *im.QuotedMessage {
@@ -719,7 +719,7 @@ func streamToIncoming(data *chatbot.BotCallbackDataModel, fallbackRobotCode stri
 		SenderID:         data.SenderId,
 		SessionWebhook:   data.SessionWebhook,
 		RobotCode:        fallbackRobotCode,
-		ChatbotUserId:    data.ChatbotUserId,
+		ChatbotUserID:    data.ChatbotUserId,
 	}
 	return parseCallbackMessage(msg)
 }
