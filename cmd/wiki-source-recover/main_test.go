@@ -209,6 +209,11 @@ func TestWikiSourceRecoveryPostgresPreviewIsScopedAndIdempotent(t *testing.T) {
 	backupDir := filepath.Join(t.TempDir(), "before-apply")
 	require.NoError(t, writePrivate(backupDir, "preview.json", first))
 	require.NoError(t, persistPlan(context.Background(), db, audit, first))
+	t.Run("zero_budget_archived_trigger", func(t *testing.T) {
+		zero, readErr := read(0)
+		require.NoError(t, readErr)
+		testZeroBudgetArchiveRearm(t, db, audit, zero)
+	})
 	require.Error(
 		t,
 		persistPlan(context.Background(), db, audit, first),

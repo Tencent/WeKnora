@@ -323,10 +323,13 @@ func run() error {
 	expected := flag.String("snapshot", "", "reviewed preview snapshot")
 	apply := flag.Bool("apply", false, "persist the reviewed plan and enqueue one bounded source delivery")
 	dir := flag.String("output-dir", "", "absolute private backup directory")
+	rearm := flag.String("rearm-archived-task", "",
+		"exact archived source trigger; requires an existing zero-budget plan")
 	flag.Parse()
 	if *tenant == 0 || uuid.Validate(*kb) != nil || uuid.Validate(*source) != nil || *attempt < 0 || *callBudget < 0 ||
 		*callBudget > 16 ||
 		*auditPath == "" ||
+		*rearm != "" && (*callBudget != 0 || len(*rearm) > 512) ||
 		*apply && (*expected == "" || *dir == "") {
 		return errors.New(
 			"exact source scope, attempt, audit and bounded cap required; apply also " +
@@ -369,47 +372,93 @@ func run() error {
 	if err != nil {
 		return err
 	}
+	var rc *redis.Client
+	var inspector *asynq.Inspector
+	defer func() {
+		if rc != nil {
+			_ = rc.Close()
+		}
+	}()
+	ensureInspector := func() error {
+		if rc != nil {
+			return nil
+		}
+		redisDB, parseErr := strconv.Atoi(os.Getenv("REDIS_DB"))
+		if parseErr != nil && os.Getenv("REDIS_DB") != "" {
+			return errors.New("invalid Redis database")
+		}
+		rc = redis.NewClient(&redis.Options{
+			Addr: os.Getenv("REDIS_ADDR"), Password: os.Getenv("REDIS_PASSWORD"), DB: redisDB,
+			DialTimeout: 5 * time.Second, ReadTimeout: 3 * time.Second, WriteTimeout: 3 * time.Second,
+		})
+		inspector = asynq.NewInspectorFromRedisClient(rc)
+		return nil
+	}
+	reviewedSnapshot := result.Snapshot
+	var archived *asynq.TaskInfo
+	var backupValue any = result
+	if *rearm != "" {
+		if err = ensureInspector(); err != nil {
+			return err
+		}
+		archived, err = inspectZeroBudgetArchive(ctx, db, inspector, types.QueueWiki, *rearm, result, *tenant, *kb)
+		if err != nil {
+			return err
+		}
+		reviewedSnapshot = digest([]any{result.Snapshot, digest(archived)})
+		backupValue = map[string]any{
+			"source_backup": result, "archived_trigger_backup": archived,
+			"reviewed_snapshot": reviewedSnapshot,
+		}
+	}
 	summary := map[string]any{
 		"source_attempt_key": result.SourceAttemptKey,
 		"plan":               result.Plan,
-		"snapshot":           result.Snapshot,
+		"snapshot":           reviewedSnapshot,
 		"page_backups":       len(result.Pages),
 		"apply":              false,
 		"audit_snapshot":     audit.Snapshot,
 		"warning": "Preview is not source completion or publication authority; worker " +
 			"revalidates the canonical source and all ordinary input/output guards.",
 	}
+	if archived != nil {
+		summary["archived_trigger"] = map[string]any{
+			"id": archived.ID, "state": archived.State.String(), "last_failed_at": archived.LastFailedAt,
+			"last_error_sha256": digest(archived.LastErr), "max_retry": archived.MaxRetry,
+		}
+	}
 	if !*apply {
 		return json.NewEncoder(os.Stdout).Encode(summary)
 	}
-	if result.Snapshot != *expected {
+	if reviewedSnapshot != *expected {
 		return errors.New("preview changed; inspect before retrying")
 	}
-	if err = writePrivate(*dir, result.Plan.PlanID+"-"+result.Snapshot+".json", result); err != nil {
+	if err = writePrivate(*dir, result.Plan.PlanID+"-"+reviewedSnapshot+".json", backupValue); err != nil {
 		return err
 	}
-	backupPath := filepath.Join(*dir, result.Plan.PlanID+"-"+result.Snapshot+".json")
+	backupPath := filepath.Join(*dir, result.Plan.PlanID+"-"+reviewedSnapshot+".json")
 	backupBytes, err := os.ReadFile(backupPath)
 	if err != nil {
 		return err
 	}
 	backupHash := sha256.Sum256(backupBytes)
 	summary["backup_file"], summary["backup_sha256"] = backupPath, hex.EncodeToString(backupHash[:])
-	err = persistPlan(ctx, db, &audit, result)
-	if err != nil {
+	if archived == nil {
+		if err = persistPlan(ctx, db, &audit, result); err != nil {
+			return err
+		}
+	}
+	if err = ensureInspector(); err != nil {
 		return err
 	}
-	redisDB, err := strconv.Atoi(os.Getenv("REDIS_DB"))
-	if err != nil && os.Getenv("REDIS_DB") != "" {
-		return errors.New("invalid Redis database")
-	}
-	rc := redis.NewClient(
-		&redis.Options{Addr: os.Getenv("REDIS_ADDR"), Password: os.Getenv("REDIS_PASSWORD"), DB: redisDB},
-	)
-	defer func() { _ = rc.Close() }()
-	inspector := asynq.NewInspectorFromRedisClient(rc)
 	id := fmt.Sprintf("wiki-source-recovery-%s-cap-%d", result.Plan.PlanID, result.Plan.MaxModelCalls)
-	if task, e := inspector.GetTaskInfo(types.QueueWiki, id); e == nil {
+	if archived != nil {
+		if err = rearmZeroBudgetArchive(ctx, db, &audit, inspector, types.QueueWiki, result, archived); err != nil {
+			return err
+		}
+		id = archived.ID
+		summary["rearmed_archived_trigger"], summary["trigger_state"] = true, "pending"
+	} else if task, e := inspector.GetTaskInfo(types.QueueWiki, id); e == nil {
 		var payload sourceTrigger
 		if task.Type != types.TypeWikiIngest || json.Unmarshal(task.Payload, &payload) != nil ||
 			payload.TenantID != *tenant ||
@@ -444,7 +493,7 @@ func run() error {
 		return errors.New("cannot inspect existing trigger")
 	}
 	summary["apply"], summary["task_id"], summary["source_completed_by_cli"] = true, id, false
-	if err = writePrivate(*dir, result.Plan.PlanID+"-"+result.Snapshot+"-receipt.json", summary); err != nil {
+	if err = writePrivate(*dir, result.Plan.PlanID+"-"+reviewedSnapshot+"-receipt.json", summary); err != nil {
 		return err
 	}
 	return json.NewEncoder(os.Stdout).Encode(summary)
