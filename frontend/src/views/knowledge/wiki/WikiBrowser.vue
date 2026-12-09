@@ -363,7 +363,8 @@
                       <template v-else>
                         <span class="wiki-directory-title">{{ item.label }}</span>
                         <div class="wiki-tree-trailing">
-                          <t-icon :name="item.origin === 'ai' ? 'robot' : item.origin === 'manual' ? 'user' : 'help-circle'"
+                          <t-icon v-if="wikiFolderOriginIcon(item.origin)"
+                            :name="wikiFolderOriginIcon(item.origin) || 'user'"
                             :title="folderOriginLabel(item.origin)" :aria-label="folderOriginLabel(item.origin)" size="12px" />
                           <span class="wiki-directory-count">{{ directoryCountFailed(item.path) ? '?' : item.count }}</span>
                           <WikiFolderActions v-if="item.folderId" :name="item.label" :page-count="directoryCountFailed(item.path) ? -1 : item.count"
@@ -853,7 +854,7 @@
 
 <script setup lang="ts">
 import { ref, computed, reactive, onMounted, onUnmounted, watch, nextTick } from 'vue'
-import { mergeWikiFolderLevel, wikiFolderCount } from './wikiFolderRefresh'
+import { mergeWikiFolderLevel, wikiFolderCount, wikiFolderListed, wikiFolderOriginIcon } from './wikiFolderRefresh'
 import { useRouter, useRoute } from 'vue-router'
 import { useMenuStore } from '@/stores/menu'
 import { useSettingsStore } from '@/stores/settings'
@@ -2280,9 +2281,7 @@ async function loadCategoriesForType(type: string, opts: { reset?: boolean; refr
         origin: folder.origin === 'manual' || folder.origin === 'ai' ? folder.origin : 'unknown',
       }))
       .filter(entry => entry.path.length > 0)
-      // Summary is a single page_type; empty folders belong in the merged
-      // knowledge view only (backend filters too — belt-and-suspenders).
-      .filter(entry => type !== 'summary' || entry.count > 0)
+      .filter(entry => wikiFolderListed(type, entry.count, entry.origin))
 
     const previousPaths = opts.reset ? [] : opts.refresh
       ? mergeWikiFolderLevel(bucket.categoryPaths, incoming, parentPath) : bucket.categoryPaths

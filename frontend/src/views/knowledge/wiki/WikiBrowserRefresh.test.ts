@@ -227,21 +227,54 @@ test('malformed directory count keeps the previous data and marks the level unav
   assert.equal(vm.pagesByType[type].categoryPaths[0].count, 5)
 })
 
-test('directory provenance follows the API and older servers remain unknown', async t => {
+test('the directory row does not use a help icon for an unknown folder', () => {
+  const source = readFileSync(new URL('./WikiBrowser.vue', import.meta.url), 'utf8')
+  const trailing = source.slice(source.indexOf('class="wiki-tree-trailing"'), source.indexOf('class="wiki-directory-count"'))
+  assert.match(trailing, /wikiFolderOriginIcon\(item\.origin\)/)
+  assert.equal(trailing.includes('help-circle'), false)
+})
+
+test('directory provenance follows the API and an unknown empty folder is not drawn', async t => {
   let origin: string | undefined = 'manual'
   const { vm } = browser(t, { listWikiFolders: async () => ({ data: {
-    folders: [{ id: 'folder', path: 'Networking', page_count: 0, origin }],
+    folders: [
+      { id: 'empty', path: 'Networking', page_count: 0, origin },
+      { id: 'used', path: 'Used', page_count: 2, origin },
+    ],
   } }) })
   const type = vm.KNOWLEDGE_TAB
+  const names = () => vm.pagesByType[type].categoryPaths.map((entry: { path: string[] }) => entry.path.join('/')).join('|')
   await vm.loadCategoriesForType(type)
+  assert.equal(names(), 'Networking|Used')
   assert.equal(vm.pagesByType[type].categoryPaths[0].origin, 'manual')
   origin = 'ai'
   await vm.refreshLoadedDirectoryCounts()
+  assert.equal(names(), 'Networking|Used')
   assert.equal(vm.pagesByType[type].categoryPaths[0].origin, 'ai')
   origin = undefined
   await vm.refreshLoadedDirectoryCounts()
+  assert.equal(names(), 'Used')
   assert.equal(vm.pagesByType[type].categoryPaths[0].origin, 'unknown')
-  assert.equal(vm.pagesByType[type].categoryPaths[0].count, 0)
+  assert.equal(vm.pagesByType[type].categoryPaths[0].count, 2)
+})
+
+test('summary omits every empty folder and knowledge keeps an intentional one', async t => {
+  const { vm } = browser(t, { listWikiFolders: async (_kb: string, _parent: string, pageTypes: string) => ({ data: {
+    folders: pageTypes === 'summary'
+      ? [
+          { id: 'summary-empty', path: 'Empty summary', page_count: 0, origin: 'manual' },
+          { id: 'summary-used', path: 'Filed', page_count: 3, origin: 'unknown' },
+        ]
+      : [
+          { id: 'unknown-empty', path: 'Historical', page_count: 0, origin: 'unknown' },
+          { id: 'manual-empty', path: 'Skeleton', page_count: 0, origin: 'manual' },
+          { id: 'used', path: 'Networking', page_count: 8, origin: 'unknown' },
+        ],
+  } }) })
+  await vm.loadCategoriesForType('summary')
+  await vm.loadCategoriesForType(vm.KNOWLEDGE_TAB)
+  assert.equal(vm.pagesByType.summary.categoryPaths.map((entry: { path: string[] }) => entry.path.join('/')).join('|'), 'Filed')
+  assert.equal(vm.pagesByType[vm.KNOWLEDGE_TAB].categoryPaths.map((entry: { path: string[]; count: number }) => `${entry.path.join('/')}:${entry.count}`).join('|'), 'Skeleton:0|Networking:8')
 })
 
 test('a failed initial directory request can recover through the count retry', async t => {

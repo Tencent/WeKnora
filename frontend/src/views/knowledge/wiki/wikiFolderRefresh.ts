@@ -5,6 +5,23 @@ export function wikiFolderCount(value: unknown): number {
   return value
 }
 
+// A zero count is a folder whose subtree has no pages of this tab. Summary
+// hides every such folder. The knowledge tab keeps a zero only when a person
+// or the model created it; historical unknown folders stay stored but are not
+// drawn, because there is nothing underneath them to open.
+export function wikiFolderListed(tab: string, count: number, origin: string): boolean {
+  if (count > 0) return true
+  return tab !== 'summary' && (origin === 'ai' || origin === 'manual')
+}
+
+// Unknown historical folders have no provenance icon. The help mark is not a
+// failed count; the number beside the name is the count.
+export function wikiFolderOriginIcon(origin: string | undefined): 'robot' | 'user' | null {
+  if (origin === 'ai') return 'robot'
+  if (origin === 'manual') return 'user'
+  return null
+}
+
 /** Replace one loaded level, retaining descendants only under surviving children. */
 export function mergeWikiFolderLevel<T extends { path: string[] }>(
   previous: T[], incoming: T[], parent: string[],
