@@ -89,6 +89,14 @@ Failed output revalidation does not return an assembled body.
    useful. Reconcile its durable receipt and actual postconditions before increasing
    a cap or proceeding to another source. Never blindly repeat an unknown enqueue
    acknowledgement; inspect its stable task ID first.
+
+   After a diagnosed fix, `-rearm-archived-task` can restore one exact archived
+   delivery only when its existing plan still has a zero model-call budget and
+   no physical-call records. Preview binds the source snapshot and complete
+   archived task, and apply backs up both before using native Asynq recovery.
+   Active tasks, paid plans, changed snapshots and mismatched payloads are
+   rejected. The source operation, counters and plan budget remain unchanged;
+   an unknown Redis acknowledgement requires inspection rather than replay.
 5. Converge native finalize/retract work, then audit every original cohort member and
    reconcile SQL, Redis, workers and physical calls. Verify MCP index, search and read
    through both protocol and real clients; retain partial where proof is unavailable.
