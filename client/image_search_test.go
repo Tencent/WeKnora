@@ -23,7 +23,11 @@ func TestImageOnlyKnowledgeSearch(t *testing.T) {
 			if queryImage == "" && body["query_image"] != nil {
 				t.Errorf("text search sent query_image: %s", body["query_image"])
 			}
-			fmt.Fprint(w, `{"success":true,"data":[{"id":"parent","matched_images":[{"chunk_id":"figure","knowledge_base_id":"kb","url":"images/figure.png"}]}]}`)
+			response := `{"success":true,"data":[{"id":"parent","matched_images":[` +
+				`{"chunk_id":"figure","knowledge_base_id":"kb","url":"images/figure.png"}]}]}`
+			if _, err := fmt.Fprint(w, response); err != nil {
+				t.Error(err)
+			}
 		}))
 		request := SearchKnowledgeRequest{KnowledgeBaseID: "kb", Query: "diagram"}
 		if queryImage != "" {
