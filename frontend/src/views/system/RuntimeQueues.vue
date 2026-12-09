@@ -600,6 +600,7 @@ const runtimeTaskTypeKeys: Record<string, string> = {
   'kb:delete': 'kbDelete',
   'wiki:ingest': 'wikiIngest',
   'wiki:finalize': 'wikiFinalize',
+  'knowledge:task_cleanup': 'taskCleanup',
 }
 
 let pollTimer: ReturnType<typeof setInterval> | null = null

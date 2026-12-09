@@ -296,7 +296,8 @@ export default {
             kbClone: 'Knowledge-base clone',
             kbDelete: 'Knowledge-base deletion',
             wikiIngest: 'Wiki content generation',
-            wikiFinalize: 'Wiki finalization'
+            wikiFinalize: 'Wiki finalization',
+            taskCleanup: 'Queue cleanup after cancellation'
           }
         },
         models: {

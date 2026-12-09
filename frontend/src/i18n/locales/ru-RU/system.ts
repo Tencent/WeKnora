@@ -520,7 +520,8 @@ export default {
             kbClone: 'Клонирование базы знаний',
             kbDelete: 'Удаление базы знаний',
             wikiIngest: 'Создание Wiki-контента',
-            wikiFinalize: 'Завершение Wiki'
+            wikiFinalize: 'Завершение Wiki',
+            taskCleanup: 'Очистка очереди после отмены'
           }
         },
         failedNotice: {

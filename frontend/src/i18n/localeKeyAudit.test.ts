@@ -126,6 +126,7 @@ const RUNTIME_TASK_TYPE_KEYS = [
   'kbDelete',
   'wikiIngest',
   'wikiFinalize',
+  'taskCleanup',
 ] as const
 
 test('registered audit action labels exist as flat keys in every locale', () => {
