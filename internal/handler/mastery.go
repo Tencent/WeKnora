@@ -64,6 +64,7 @@ func (h *MasteryHandler) RecordPageView(c *gin.Context) {
 	if req.Duration > types.MasteryMaxPageViewSeconds {
 		req.Duration = types.MasteryMaxPageViewSeconds
 	}
+	var sourceKnowledgeIDs []string
 	var neighbors []string
 	if h.wikiService != nil {
 		page, err := h.wikiService.GetPageBySlug(c.Request.Context(), kbID, req.Slug)
@@ -71,6 +72,7 @@ func (h *MasteryHandler) RecordPageView(c *gin.Context) {
 			c.JSON(http.StatusNotFound, gin.H{"error": "page not found in knowledge base"})
 			return
 		}
+		sourceKnowledgeIDs = page.SourceKnowledgeIDs()
 		// 一跳邻居（出链 ∪ 入链）：读一个页面会稍微带动与它相邻的页面。
 		// 链接关系只存在于 Wiki 页面，因此在这里取好再传入——mastery 服务
 		// 本身不依赖图谱，避免两个服务互相依赖。
@@ -78,7 +80,14 @@ func (h *MasteryHandler) RecordPageView(c *gin.Context) {
 		neighbors = append(neighbors, page.InLinks...)
 	}
 	h.masteryService.RecordPageView(c.Request.Context(), kbID, req.Slug, req.Duration, neighbors)
-	c.JSON(http.StatusOK, gin.H{"success": true})
+	resp := gin.H{"success": true}
+	// 回传该节点的最新状态，前端就地更新水位球，无需重拉整张图。
+	if st, err := h.masteryService.NodeStateForSlug(c.Request.Context(), kbID, req.Slug, sourceKnowledgeIDs); err == nil {
+		resp["mastery"] = st.Level
+		resp["recently_active"] = st.RecentlyActive
+		resp["last_active"] = st.LastActive
+	}
+	c.JSON(http.StatusOK, resp)
 }
 
 

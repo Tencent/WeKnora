@@ -11,13 +11,18 @@ import (
 )
 
 type Service struct {
-	repo   interfaces.MasteryRepository
-	config Config
+	repo     interfaces.MasteryRepository
+	enqueuer interfaces.TaskEnqueuer
+	config   Config
 }
 
 // NewMasteryService creates the knowledge-guidance service.
-func NewMasteryService(repo interfaces.MasteryRepository) interfaces.MasteryService {
-	return &Service{repo: repo, config: DefaultConfig()}
+func NewMasteryService(repo interfaces.MasteryRepository, enqueuers ...interfaces.TaskEnqueuer) interfaces.MasteryService {
+	var enqueuer interfaces.TaskEnqueuer
+	if len(enqueuers) > 0 {
+		enqueuer = enqueuers[0]
+	}
+	return &Service{repo: repo, enqueuer: enqueuer, config: DefaultConfig()}
 }
 
 // ViewSlice is one calendar day of view evidence for a node. The aggregate keeps
@@ -58,6 +63,11 @@ func (s *Service) RecordPageView(ctx context.Context, kbID, slug string, duratio
 	if err := s.repo.BumpPageView(ctx, scope, kbID, slug, duration); err != nil {
 		logger.Warnf(ctx, "mastery: record page view failed: %v", err)
 		return
+	}
+	// 一跳邻居的「上下文预热」：按本次阅读时间折算，扫一眼几乎不产生分数。
+	// 放在浏览写入成功之后，避免主证据写失败却留下扩散痕迹。
+	if err := s.repo.BumpSpreadViews(ctx, scope, kbID, slug, neighbors, duration); err != nil {
+		logger.Warnf(ctx, "mastery: record neighbour spread failed: %v", err)
 	}
 }
 

@@ -55,6 +55,8 @@ func RegisterMasteryRoutes(r *gin.RouterGroup, masteryHandler *handler.MasteryHa
 	// memory subject; they do not read a client-selected knowledge base.
 	personal := g.apiKeyGroup(r.Group("/memory", g.Viewer()), apiKeyFullAccess())
 	{
+		personal.POST("/answer-like", masteryHandler.RecordAnswerLike)
+		personal.DELETE("/answer-like/:message_id", masteryHandler.CancelAnswerLike)
 		personal.DELETE("/mastery", masteryHandler.DeleteMastery)
 	}
 
@@ -64,5 +66,7 @@ func RegisterMasteryRoutes(r *gin.RouterGroup, masteryHandler *handler.MasteryHa
 	kbMastery := g.apiKeyGroup(r.Group("/knowledge-bases/:kb_id/memory"), apiKeyFullAccess())
 	{
 		kbMastery.POST("/page-view", g.Viewer(), g.KBAccessRead("kb_id"), masteryHandler.RecordPageView)
+		kbMastery.GET("/mastery", g.Viewer(), g.KBAccessRead("kb_id"), masteryHandler.Profile)
+		kbMastery.GET("/mastery/export", g.Viewer(), g.KBAccessRead("kb_id"), masteryHandler.ExportProfile)
 	}
 }

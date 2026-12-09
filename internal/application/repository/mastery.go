@@ -394,6 +394,9 @@ func (r *masteryRepository) DeleteAll(ctx context.Context, scope interfaces.Memo
 	return r.db.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
 		for _, model := range []interface{}{
 			&types.MemoryMasteryDaily{},
+			&types.MemoryCitationEvent{},
+			&types.MemoryCitation{},
+			&types.MemoryAnswerLike{},
 			&types.MemoryPageView{},
 		} {
 			if err := tx.WithContext(ctx).

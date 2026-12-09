@@ -419,8 +419,9 @@ func BuildContainer(container *dig.Container) *dig.Container {
 	// SessionService is created after AgentService and passes itself to AgentService.CreateAgentEngine when needed
 	logger.Debugf(ctx, "[Container] Registering memory service...")
 	must(container.Provide(memory.NewMemoryService))
-	must(container.Provide(func(repo interfaces.MasteryRepository) interfaces.MasteryService {
-		return mastery.NewMasteryService(repo)
+	must(container.Provide(mastery.NewCitationTaskHandler, dig.Name("masteryCitation")))
+	must(container.Provide(func(repo interfaces.MasteryRepository, enqueuer interfaces.TaskEnqueuer) interfaces.MasteryService {
+		return mastery.NewMasteryService(repo, enqueuer)
 	}))
 
 	logger.Debugf(ctx, "[Container] Registering session service...")

@@ -9,10 +9,12 @@ package interfaces
 // actually touches, and a reviewer can see that boundary in the type.
 type MasteryRepository interface {
 	MasteryPageViewRepository
+	MasteryCitationRepository
 }
 
 // MasteryService computes the personal knowledge state from the ledgers and is
 // the write/read API used by handlers and the graph endpoint.
 type MasteryService interface {
 	MasteryPageViewService
+	MasteryCitationService
 }
