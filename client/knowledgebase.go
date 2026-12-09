@@ -510,12 +510,15 @@ func (c *Client) ClearKnowledgeBaseContents(ctx context.Context, knowledgeBaseID
 
 // SearchParams represents the search parameters for hybrid search
 type SearchParams struct {
-	QueryText            string  `json:"query_text"`
-	VectorThreshold      float64 `json:"vector_threshold"`
-	KeywordThreshold     float64 `json:"keyword_threshold"`
-	MatchCount           int     `json:"match_count"`
-	DisableKeywordsMatch bool    `json:"disable_keywords_match"`
-	DisableVectorMatch   bool    `json:"disable_vector_match"`
+	// QueryEmbedding supplies a precomputed vector. A query without text also
+	// requires keyword matching disabled and vector matching enabled.
+	QueryEmbedding       []float32 `json:"query_embedding,omitempty"`
+	QueryText            string    `json:"query_text"`
+	VectorThreshold      float64   `json:"vector_threshold"`
+	KeywordThreshold     float64   `json:"keyword_threshold"`
+	MatchCount           int       `json:"match_count"`
+	DisableKeywordsMatch bool      `json:"disable_keywords_match"`
+	DisableVectorMatch   bool      `json:"disable_vector_match"`
 	// KnowledgeBaseIDs searches several knowledge bases that share one
 	// embedding model; the path ID must be one of them.
 	KnowledgeBaseIDs []string `json:"knowledge_base_ids,omitempty"`
