@@ -263,6 +263,11 @@ type SearchResult struct {
 	// drops them during unmarshal.
 	ParentChunkID string   `json:"parent_chunk_id,omitempty"`
 	SubChunkID    []string `json:"sub_chunk_id,omitempty"`
+	// ChunkMetadata holds the original chunk's structured metadata.
+	ChunkMetadata json.RawMessage `json:"chunk_metadata,omitempty"`
+	// KnowledgeDescription and KnowledgeCustomMetadata hold document context.
+	KnowledgeDescription    string `json:"knowledge_description,omitempty"`
+	KnowledgeCustomMetadata string `json:"knowledge_custom_metadata,omitempty"`
 }
 
 // HybridSearchResponse hybrid search response

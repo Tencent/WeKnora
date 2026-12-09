@@ -20,7 +20,7 @@ var chunksFields = []string{
 	"id", "content", "knowledge_id", "chunk_index", "knowledge_title",
 	"start_at", "end_at", "seq", "score", "match_type", "chunk_type",
 	"image_info", "metadata", "knowledge_filename", "knowledge_source",
-	"knowledge_channel", "matched_content",
+	"knowledge_channel", "matched_content", "chunk_metadata", "knowledge_description", "knowledge_custom_metadata",
 }
 
 type ChunksOptions struct {
