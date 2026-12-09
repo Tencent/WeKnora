@@ -3,14 +3,31 @@ package service
 import (
 	"context"
 	"encoding/json"
+	"fmt"
 	"os"
 	"strings"
 	"testing"
 
 	"github.com/Tencent/WeKnora/internal/application/repository"
+	"github.com/Tencent/WeKnora/internal/models/physicalcall"
 	"github.com/Tencent/WeKnora/internal/types"
 	"github.com/stretchr/testify/require"
 )
+
+func TestWikiSourceRecoveryMapFailureDiagnosticsKeepCodesWithoutErrorBodies(t *testing.T) {
+	ctx := physicalcall.WithSourceRecovery(context.Background(), "plan", "source", "version")
+	privateError := fmt.Errorf("private document preview: %w", repository.ErrWikiMCPInputsChanged)
+	noteWikiSourceMapFailure(ctx, "map_plan_identity", privateError)
+	noteWikiSourceMapFailure(ctx, "map_saved_plan_lookup", context.DeadlineExceeded)
+	stats := physicalcall.SourceRecoveryCounters(ctx)
+	require.Equal(t, []physicalcall.SourceRecoveryFailure{
+		{Stage: "map_plan_identity", Reason: "source_inputs_changed"},
+		{Stage: "map_saved_plan_lookup", Reason: "deadline_exceeded"},
+	}, stats.Failures)
+	raw, err := json.Marshal(stats)
+	require.NoError(t, err)
+	require.NotContains(t, string(raw), "private document preview")
+}
 
 func TestWikiInputTracePostgresDurableMapRestoresTransitiveInputs(t *testing.T) {
 	if os.Getenv("WIKI_HISTORY_POSTGRES_DSN") == "" {

@@ -5,9 +5,30 @@ import (
 	"errors"
 	"net/http"
 	"net/http/httptest"
+	"sync"
 	"sync/atomic"
 	"testing"
 )
+
+func TestPhysicalRecoveryFailureDiagnosticsAreBoundedIsolatedAndCopied(t *testing.T) {
+	ctx := WithSourceRecovery(context.Background(), "plan", "source", "version")
+	var workers sync.WaitGroup
+	for i := 0; i < 32; i++ {
+		workers.Go(func() { NoteSourceRecoveryFailure(ctx, "map_key", "checkpoint_unavailable") })
+	}
+	workers.Wait()
+	first := SourceRecoveryCounters(ctx)
+	if len(first.Failures) != 16 {
+		t.Fatal("failure evidence must be bounded across concurrent workers")
+	}
+	first.Failures[0].Reason = "changed by reader"
+	if SourceRecoveryCounters(ctx).Failures[0].Reason != "checkpoint_unavailable" {
+		t.Fatal("reader mutated shared recovery diagnostics")
+	}
+	if len(SourceRecoveryCounters(context.Background()).Failures) != 0 {
+		t.Fatal("diagnostics leaked outside the source recovery delivery")
+	}
+}
 
 type budgetDeniedRecorder struct{ Recorder }
 
