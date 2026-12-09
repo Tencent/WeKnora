@@ -40,7 +40,8 @@ func testZeroBudgetArchiveRearm(t *testing.T, db *gorm.DB, audit *repository.Wik
 	require.NoError(t, err)
 	t.Cleanup(func() { _ = inspector.DeleteTask(queue, id) })
 	require.NoError(t, inspector.ArchiveTask(queue, id))
-	info, err := inspectZeroBudgetArchive(context.Background(), db, inspector, queue, id, source, audit.TenantID, audit.KBID)
+	info, err := inspectZeroBudgetArchive(
+		context.Background(), db, inspector, queue, id, source, audit.TenantID, audit.KBID)
 	require.NoError(t, err)
 	for _, mutate := range []func(*asynq.TaskInfo){
 		func(info *asynq.TaskInfo) { info.State = asynq.TaskStateActive },
@@ -69,11 +70,13 @@ func testZeroBudgetArchiveRearm(t *testing.T, db *gorm.DB, audit *repository.Wik
  (physical_call_id,owner_instance_id,tenant_id,logical_operation_id,model_id,metadata,request_started_at)
  VALUES(?,?,?,?,?,CAST(? AS jsonb),CURRENT_TIMESTAMP)`,
 		callID, callID, audit.TenantID, "synthetic-rearm-call", "fixture", string(metadata)).Error)
-	_, err = inspectZeroBudgetArchive(context.Background(), db, inspector, queue, id, source, audit.TenantID, audit.KBID)
+	_, err = inspectZeroBudgetArchive(
+		context.Background(), db, inspector, queue, id, source, audit.TenantID, audit.KBID)
 	require.Error(t, err, "an unresolved physical receipt must block rearming even with a zero budget")
 	require.NoError(t, db.Exec("DELETE FROM physical_model_calls WHERE physical_call_id=?", callID).Error)
 	backup := filepath.Join(t.TempDir(), "reviewed")
-	require.NoError(t, writePrivate(backup, "source-and-trigger.json", map[string]any{"source": source, "trigger": info}))
+	require.NoError(t, writePrivate(backup, "source-and-trigger.json",
+		map[string]any{"source": source, "trigger": info}))
 	require.NoError(t, rearmZeroBudgetArchive(context.Background(), db, audit, inspector, queue, source, info))
 	after, err := inspector.GetTaskInfo(queue, id)
 	require.NoError(t, err)

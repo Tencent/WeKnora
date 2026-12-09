@@ -12,7 +12,9 @@ import (
 	"gorm.io/gorm/clause"
 )
 
-func validateZeroBudgetArchive(info *asynq.TaskInfo, taskID string, result *sourcePreview, tenant uint64, kb string) error {
+func validateZeroBudgetArchive(info *asynq.TaskInfo, taskID string, result *sourcePreview,
+	tenant uint64, kb string,
+) error {
 	if info == nil || info.ID != taskID || len(taskID) > 512 || info.State != asynq.TaskStateArchived ||
 		info.Type != types.TypeWikiIngest || info.MaxRetry != 0 || result.Plan.MaxModelCalls != 0 ||
 		result.PriorPlan == nil || result.PriorPlan.ClaimedAt != nil || result.PriorPlan.Op != "planned" ||
@@ -72,7 +74,8 @@ func rearmZeroBudgetArchive(ctx context.Context, db *gorm.DB, audit *repository.
 		if err != nil || current.Snapshot != reviewed.Snapshot {
 			return errors.New("source stage changed before archived rearm")
 		}
-		info, err := inspectZeroBudgetArchive(ctx, tx, inspector, queue, archived.ID, current, audit.TenantID, audit.KBID)
+		info, err := inspectZeroBudgetArchive(
+			ctx, tx, inspector, queue, archived.ID, current, audit.TenantID, audit.KBID)
 		if err != nil || digest(info) != digest(archived) {
 			return errors.New("archived trigger changed before rearm")
 		}

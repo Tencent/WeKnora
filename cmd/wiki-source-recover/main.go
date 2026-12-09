@@ -323,7 +323,8 @@ func run() error {
 	expected := flag.String("snapshot", "", "reviewed preview snapshot")
 	apply := flag.Bool("apply", false, "persist the reviewed plan and enqueue one bounded source delivery")
 	dir := flag.String("output-dir", "", "absolute private backup directory")
-	rearm := flag.String("rearm-archived-task", "", "exact archived source trigger; requires an existing zero-budget plan")
+	rearm := flag.String("rearm-archived-task", "",
+		"exact archived source trigger; requires an existing zero-budget plan")
 	flag.Parse()
 	if *tenant == 0 || uuid.Validate(*kb) != nil || uuid.Validate(*source) != nil || *attempt < 0 || *callBudget < 0 ||
 		*callBudget > 16 ||
