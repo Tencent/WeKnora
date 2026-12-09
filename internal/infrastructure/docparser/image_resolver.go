@@ -217,6 +217,13 @@ func (r *ImageResolver) ResolveAndStore(
 			continue
 		}
 
+		// Remove the reference together with the filtered icon so the document
+		// does not keep a dead link to an image that was never stored.
+		if isFilteredIconRef(refMap, refPath) {
+			markdown = markdown[:match.ImageStart] + markdown[match.TargetEnd+1:]
+			continue
+		}
+
 		// Find inline image bytes from the result
 		stored, ok := r.saveReferencedImage(ctx, fileSvc, tenantID, refPath, refMap, savedRefs)
 		if !ok {
@@ -260,6 +267,14 @@ func appendStoredImage(images []StoredImage, stored StoredImage) []StoredImage {
 		}
 	}
 	return append(images, stored)
+}
+
+// isFilteredIconRef reports whether refPath is a known non-original image that
+// the icon filter drops. Callers remove such references instead of leaving a
+// path that was never stored in the document text.
+func isFilteredIconRef(refMap map[string]types.ImageRef, refPath string) bool {
+	ref, found := refMap[refPath]
+	return found && len(ref.ImageData) > 0 && !ref.IsOriginal && isIconImage(ref.ImageData)
 }
 
 func (r *ImageResolver) saveReferencedImage(
@@ -648,6 +663,11 @@ func (r *ImageResolver) ResolveRelativeHTMLImages(
 		src := strings.TrimSpace(markdown[m[4]:m[5]])
 		if src == "" || strings.HasPrefix(src, "http://") || strings.HasPrefix(src, "https://") ||
 			isProviderScheme(src) || strings.HasPrefix(strings.ToLower(src), "data:image/") {
+			continue
+		}
+
+		if isFilteredIconRef(refMap, src) {
+			markdown = markdown[:m[0]] + markdown[m[1]:]
 			continue
 		}
 
