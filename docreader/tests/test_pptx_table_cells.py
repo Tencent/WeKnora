@@ -44,6 +44,18 @@ class PPTXTableCellTests(unittest.TestCase):
         ).content
         self.assertIn("| A | B |\n| --- | --- |\n| x | 2 |", content)
 
+    def test_vertical_tab_soft_break_stays_in_cell(self):
+        content = Parser().parse_file(
+            "deck.pptx",
+            "pptx",
+            _deck([["Plan", "Notes"], ["Basic", "line one\vline two"]]),
+        ).content
+        self.assertIn(
+            "| Plan | Notes |\n| --- | --- |\n"
+            "| Basic | line one<br />line two |",
+            content,
+        )
+
 
 if __name__ == "__main__":
     unittest.main()
