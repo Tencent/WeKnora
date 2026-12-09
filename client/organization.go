@@ -138,12 +138,20 @@ type SharedKnowledgeBaseInfo struct {
 
 // SharedAgentInfo represents a shared agent
 type SharedAgentInfo struct {
-	ShareID        string    `json:"share_id"`
-	OrganizationID string    `json:"organization_id"`
-	OrgName        string    `json:"org_name"`
-	Permission     string    `json:"permission"`
-	SourceTenantID uint64    `json:"source_tenant_id"`
-	SharedAt       time.Time `json:"shared_at"`
+	// Agent identifies the shared agent and includes its available configuration.
+	Agent *Agent `json:"agent"`
+	// WebSearchReady is resolved in the source workspace.
+	WebSearchReady bool `json:"web_search_ready"`
+	// DisabledByMe reports whether this workspace hid the shared agent.
+	DisabledByMe     bool      `json:"disabled_by_me"`
+	SharedByUserID   string    `json:"shared_by_user_id,omitempty"`
+	SharedByUsername string    `json:"shared_by_username,omitempty"`
+	ShareID          string    `json:"share_id"`
+	OrganizationID   string    `json:"organization_id"`
+	OrgName          string    `json:"org_name"`
+	Permission       string    `json:"permission"`
+	SourceTenantID   uint64    `json:"source_tenant_id"`
+	SharedAt         time.Time `json:"shared_at"`
 }
 
 // UserInfo represents user information for API responses
