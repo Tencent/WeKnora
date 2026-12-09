@@ -849,6 +849,7 @@ import {
 } from '@/utils/sandboxArtifactRefs';
 import type { ProtectedFileAccessContext } from '@/utils/protectedFileAccess';
 import { unwrapFinalAnswerWrappers, thinkingEqualsAnswer } from '@/utils/finalAnswer';
+import { sanitizeAgentDisplayText } from '@/utils/agentDisplayText';
 import { getAgentToolIconName } from '@/utils/agent-tool-icons';
 import { getMcpToolDisplayType, getMcpToolTitle, mcpToolResultOutput } from '@/utils/mcpToolDisplay';
 import { getCatalogToolDisplayType, getCatalogToolTitle } from '@/utils/catalogToolDisplay';
@@ -1011,35 +1012,8 @@ const formatMCPToolName = (rawName: string): string => {
   return humanized;
 };
 
-const UUID_RE = /[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}/gi;
-const ID_LABEL_RE = /\b(knowledge_base_id|knowledge_id|chunk_id|knowledge_base_ids)\s*[:=]\s*/gi;
-
-const TOOL_NAME_ENTRIES = Object.entries(TOOL_NAME_KEYS);
-
-const sanitizeForDisplay = (text: string): string => {
-  if (!text) return text;
-  let result = text;
-  // This runs on every streamed frame, and `replaceAll` is a no-op when the
-  // name is absent — so only pay for the i18n lookup on names that occur. Plain
-  // prose mentions none of the 60+ tool names and skips every translation.
-  for (const [name, i18nKey] of TOOL_NAME_ENTRIES) {
-    if (!result.includes(name)) continue;
-    result = result.replaceAll(name, i18n.global.t(i18nKey));
-  }
-  // Format any remaining mcp_ tool names inline
-  result = result.replace(/\bmcp_([a-z0-9_]+)/g, (_match, rest) => {
-    const parts = rest.split('_');
-    return parts.map((p: string) => p.charAt(0).toUpperCase() + p.slice(1)).join(' ');
-  });
-  result = result.replace(ID_LABEL_RE, '');
-  result = result.replace(UUID_RE, '');
-  // Remove empty inline code like `` or ` ` while preserving triple-backtick
-  // fenced code blocks (```). Without the lookaround the greedy pair match
-  // would eat two of the three fence backticks and break code block rendering.
-  result = result.replace(/(?<!`)`[ \t]*`(?!`)/g, '');
-  result = result.replace(/\(\s*\)/g, '');
-  return result;
-};
+const sanitizeForDisplay = (text: string): string =>
+  sanitizeAgentDisplayText(text, TOOL_NAME_KEYS, (key) => i18n.global.t(key));
 
 // 根元素引用
 const rootElement = ref<HTMLElement | null>(null);
