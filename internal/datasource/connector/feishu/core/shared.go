@@ -227,6 +227,15 @@ func ParseFeishuConfig(config *types.DataSourceConfig, region Region) (*Config, 
 	if config == nil {
 		return nil, fmt.Errorf("config is nil")
 	}
+	if err := config.ValidateFeishuCredentialMode(region.ConnectorType); err != nil {
+		if region.ConnectorType == types.ConnectorTypeLark || region.ConnectorType == types.ConnectorTypeLarkDrive {
+			return nil, errors.Join(ErrSystemFeishuNotSupportedForRegion, err)
+		}
+		return nil, errors.Join(ErrSystemFeishuCustomCredentialsConflict, err)
+	}
+	if config.UsesSystemFeishu(region.ConnectorType) {
+		return nil, ErrSystemFeishuAppUnavailable
+	}
 
 	credBytes, err := json.Marshal(config.Credentials)
 	if err != nil {

@@ -17,6 +17,7 @@ import {
   deleteDataSource,
   putDataSourceCredentials,
   deleteDataSourceCredentials,
+  switchDataSourceCredentialMode,
   type DataSource,
   type Resource,
 } from '@/api/datasource'
@@ -53,6 +54,35 @@ const loadingBuiltinConfluence = ref(false)
 const usesSystemConfluence = computed(() => form.value.type === 'confluence' &&
   form.value.config.settings.credential_source === 'system')
 
+const DEFAULT_FEISHU_DISPLAY_NAME = '文档小助手（CSBU知识库）'
+const builtinFeishu = ref<{ enabled: boolean; display_name?: string }>({ enabled: false })
+const loadingBuiltinFeishu = ref(false)
+const originalFeishuSystemMode = ref(false)
+
+function isSystemFeishuConnector(type: string): boolean {
+  return type === 'feishu' || type === 'feishu_drive'
+}
+
+const feishuPlatformAppDisplayName = computed(() =>
+  (builtinFeishu.value.display_name || '').trim() || DEFAULT_FEISHU_DISPLAY_NAME,
+)
+
+const usesSystemFeishu = computed(() =>
+  isSystemFeishuConnector(form.value.type) && form.value.config.settings.credential_source === 'system',
+)
+
+const feishuCredentialModeChanged = computed(() =>
+  isEdit.value && isSystemFeishuConnector(form.value.type) && usesSystemFeishu.value !== originalFeishuSystemMode.value,
+)
+
+function cleanupTempDraftOnModeChange() {
+  if (!isEdit.value && tempDsId.value) {
+    const staleId = tempDsId.value
+    tempDsId.value = ''
+    void deleteDataSource(staleId).catch(() => {})
+  }
+}
+
 function useSystemConfluence() {
   const settings = { ...form.value.config.settings }
   for (const key of ['username', 'password', 'api_token', 'token', 'base_url', 'edition']) delete settings[key]
@@ -65,12 +95,45 @@ function useSystemConfluence() {
   testErrorMsg.value = ''
 }
 
+function useSystemFeishu() {
+  cleanupTempDraftOnModeChange()
+  const settings = { ...form.value.config.settings }
+  settings.credential_source = 'system'
+  form.value.config.settings = settings
+  form.value.config.credentials = { credential_source: 'system' }
+  replaceCredentialsMode.value = false
+  pendingRemoveCredentials.value = false
+  testErrorMsg.value = ''
+  if (isEdit.value && originalFeishuSystemMode.value && credentialsConfigured.value && builtinFeishu.value.enabled) {
+    testResult.value = 'success'
+  } else {
+    testResult.value = ''
+  }
+}
+
+function useCustomFeishu() {
+  cleanupTempDraftOnModeChange()
+  const settings = { ...form.value.config.settings }
+  delete settings.credential_source
+  form.value.config.settings = settings
+  form.value.config.credentials = {}
+  replaceCredentialsMode.value = false
+  pendingRemoveCredentials.value = false
+  testErrorMsg.value = ''
+  if (isEdit.value && !originalFeishuSystemMode.value && credentialsConfigured.value) {
+    testResult.value = 'success'
+  } else {
+    testResult.value = ''
+  }
+}
+
 // Whether the credential input section is interactive right now. In create
 // mode it's always shown; in edit mode only when the user opted in to
-// Replace, OR when nothing is configured yet (degenerate case where the
-// data source row exists with no credentials stored).
+// Replace, switched from system mode to custom mode, OR when nothing is
+// configured yet.
 const credentialsInputVisible = computed(() => {
-  if (usesSystemConfluence.value) return false
+  if (usesSystemConfluence.value || usesSystemFeishu.value) return false
+  if (feishuCredentialModeChanged.value) return true
   if (!isEdit.value) return true
   if (!credentialsConfigured.value) return true
   return replaceCredentialsMode.value
@@ -177,7 +240,7 @@ function removeRssAuthHeader(idx: number) {
 }
 
 function needsConnectionTest(): boolean {
-  if (usesSystemConfluence.value) return true
+  if (usesSystemConfluence.value || usesSystemFeishu.value || feishuCredentialModeChanged.value) return true
   return !(isEdit.value && credentialsConfigured.value && !replaceCredentialsMode.value)
 }
 
@@ -434,6 +497,7 @@ async function loadDriveRoot() {
     if (!tempDsId.value) {
       const res = await createDataSource({
         ...form.value,
+        config: buildConfigPayload(),
         knowledge_base_id: props.kbId,
         status: 'paused',
       } as any)
@@ -441,10 +505,25 @@ async function loadDriveRoot() {
       tempDsId.value = created.id
     } else {
       // Edit mode OR a previously-created temp row: persist the new folder_token
-      // so listResources sees the updated config. Previously this branch skipped
-      // updates in edit mode, leaving listResources reading the old folder_token.
+      // so listResources sees the updated config. When editing and the user
+      // queued a Feishu credential mode switch, preserve the original persisted
+      // credential_source so temporary Drive browsing never mutates or rejects
+      // before atomic mode switch on Save.
+      const driveSettings = { ...form.value.config.settings }
+      if (isEdit.value && feishuCredentialModeChanged.value) {
+        if (originalFeishuSystemMode.value) {
+          driveSettings.credential_source = 'system'
+        } else {
+          delete driveSettings.credential_source
+        }
+      }
       await updateDataSource(tempDsId.value, {
         ...form.value,
+        config: {
+          credentials: (isEdit.value || usesSystemFeishu.value) ? {} : { ...form.value.config.credentials },
+          resource_ids: form.value.config.resource_ids,
+          settings: driveSettings,
+        },
         knowledge_base_id: props.kbId,
         ...(!isEdit.value ? { status: 'paused' } : {}),
       } as any)
@@ -901,7 +980,7 @@ const connectorDefs = computed<ConnectorDef[]>(() => {
 const currentDef = computed(() => connectorDefs.value.find(d => d.type === form.value.type))
 
 const displayedCredentialFields = computed(() => {
-  if (usesSystemConfluence.value) return []
+  if (usesSystemConfluence.value || usesSystemFeishu.value) return []
   const fields = currentDef.value?.fields || []
   if (form.value.type !== "confluence") return fields
 
@@ -969,15 +1048,18 @@ watch(visible, async (v) => {
     refreshCredentialsStatus()
     testResult.value = credentialsConfigured.value ? 'success' : ''
     const editConfig = props.dataSource.config || {}
+    const clonedSettings = props.dataSource.type === 'rss'
+      ? hydrateRssFeedUrlsFromConfig(editConfig)
+      : { ...(editConfig.settings || {}) }
+    originalFeishuSystemMode.value =
+      isSystemFeishuConnector(props.dataSource.type) && clonedSettings.credential_source === 'system'
     form.value = {
       name: props.dataSource.name,
       type: props.dataSource.type,
       config: {
         credentials: {},
         resource_ids: editConfig.resource_ids || [],
-        settings: props.dataSource.type === 'rss'
-          ? hydrateRssFeedUrlsFromConfig(editConfig)
-          : (editConfig.settings || {}),
+        settings: clonedSettings,
       },
       sync_schedule: props.dataSource.sync_schedule,
       sync_mode: props.dataSource.sync_mode,
@@ -1008,6 +1090,7 @@ watch(visible, async (v) => {
   } else {
     replaceCredentialsMode.value = false
     credentialsConfigured.value = false
+    originalFeishuSystemMode.value = false
     form.value = {
       name: '',
       type: '',
@@ -1020,6 +1103,7 @@ watch(visible, async (v) => {
   }
   const session = resourceSession
   loadingBuiltinConfluence.value = true
+  loadingBuiltinFeishu.value = true
   try {
     const response = await getConnectorTypes()
     if (session !== resourceSession) return
@@ -1027,10 +1111,35 @@ watch(visible, async (v) => {
     const profile = Array.isArray(connectors) ? connectors.find((item: any) => item.type === 'confluence')?.system_account : undefined
     builtinConfluence.value = profile || { enabled: false }
     if (!isEdit.value && form.value.type === 'confluence' && profile?.enabled && !form.value.config.credentials.base_url) useSystemConfluence()
+
+    const feishuConn = Array.isArray(connectors)
+      ? connectors.find((item: any) => item.type === 'feishu' || item.type === 'feishu_drive')
+      : undefined
+    const feishuProfile = feishuConn?.system_account
+    builtinFeishu.value = feishuProfile
+      ? { enabled: Boolean(feishuProfile.enabled), display_name: feishuProfile.display_name }
+      : { enabled: false }
+    if (
+      !isEdit.value &&
+      isSystemFeishuConnector(form.value.type) &&
+      builtinFeishu.value.enabled &&
+      !form.value.config.credentials.app_id
+    ) {
+      useSystemFeishu()
+    } else if (isEdit.value && usesSystemFeishu.value && !builtinFeishu.value.enabled) {
+      testResult.value = 'error'
+      testErrorMsg.value = t('datasource.feishuSystem.platformAppUnavailable')
+    }
   } catch {
-    if (session === resourceSession) builtinConfluence.value = { enabled: false }
+    if (session === resourceSession) {
+      builtinConfluence.value = { enabled: false }
+      builtinFeishu.value = { enabled: false }
+    }
   } finally {
-    if (session === resourceSession) loadingBuiltinConfluence.value = false
+    if (session === resourceSession) {
+      loadingBuiltinConfluence.value = false
+      loadingBuiltinFeishu.value = false
+    }
   }
 })
 
@@ -1072,9 +1181,13 @@ function selectType(def: ConnectorDef) {
   form.value.type = def.type
   form.value.name = t(`datasource.connector.${def.type}`)
   form.value.config.credentials = def.type === "confluence" ? { edition: "server" } : {}
+  form.value.config.settings = {}
   if (def.type === 'confluence') {
-    form.value.config.settings = { ...form.value.config.settings, edition: 'server' }
+    form.value.config.settings = { edition: 'server' }
     if (builtinConfluence.value.enabled) useSystemConfluence()
+  }
+  if (isSystemFeishuConnector(def.type) && builtinFeishu.value.enabled) {
+    useSystemFeishu()
   }
   // A new Yuque source opts into the book's folder hierarchy. Only on create:
   // an existing source keeps what it was built with, so the "folder layout is
@@ -1090,10 +1203,17 @@ function selectType(def: ConnectorDef) {
 // --- Test connection ---
 async function testConnection() {
   if (loadingBuiltinConfluence.value && form.value.type === 'confluence') return
+  if (loadingBuiltinFeishu.value && isSystemFeishuConnector(form.value.type)) return
+  if (usesSystemFeishu.value && !builtinFeishu.value.enabled) {
+    testResult.value = 'error'
+    testErrorMsg.value = t('datasource.feishuSystem.platformAppUnavailable')
+    MessagePlugin.warning(t('datasource.feishuSystem.platformAppUnavailable'))
+    return
+  }
   syncRssAuthHeadersToCredentials()
   syncConfluencePublicFieldsToSettings()
   if (!validateRssFeedUrls()) return
-  if (!isEdit.value || !credentialsConfigured.value || replaceCredentialsMode.value) {
+  if (!isEdit.value || !credentialsConfigured.value || replaceCredentialsMode.value || feishuCredentialModeChanged.value) {
     const fields = displayedCredentialFields.value
     for (const f of fields) {
       if (f.optional || f.fieldType === 'custom_headers') continue
@@ -1118,7 +1238,9 @@ async function testConnection() {
       } as any)
       await validateConnection(tempDsId.value)
     } else {
-      const creds: Record<string, any> = usesSystemConfluence.value ? { credential_source: 'system' } : { ...form.value.config.credentials }
+      const creds: Record<string, any> = (usesSystemConfluence.value || usesSystemFeishu.value)
+        ? { credential_source: 'system' }
+        : { ...form.value.config.credentials }
       if (form.value.type === 'rss') {
         // validate-credentials is credentials-only; feed URLs live in settings.
         creds.feed_urls = form.value.config.settings.feed_urls
@@ -1145,6 +1267,7 @@ async function loadResources() {
     if (!tempDsId.value) {
       const res = await createDataSource({
         ...form.value,
+        config: buildConfigPayload(),
         knowledge_base_id: props.kbId,
         status: 'paused',
       } as any)
@@ -1158,6 +1281,7 @@ async function loadResources() {
     } else if (!isEdit.value) {
       await updateDataSource(tempDsId.value, {
         ...form.value,
+        config: buildConfigPayload(),
         knowledge_base_id: props.kbId,
         status: 'paused',
       } as any)
@@ -1336,10 +1460,20 @@ function validateRssFeedUrls(): boolean {
 
 function validateStep1Fields(): boolean {
   if (form.value.type === 'confluence' && loadingBuiltinConfluence.value) return false
+  if (isSystemFeishuConnector(form.value.type) && loadingBuiltinFeishu.value) return false
   if (usesSystemConfluence.value) return true
+  if (usesSystemFeishu.value) {
+    if (!builtinFeishu.value.enabled) {
+      testResult.value = 'error'
+      testErrorMsg.value = t('datasource.feishuSystem.platformAppUnavailable')
+      MessagePlugin.warning(t('datasource.feishuSystem.platformAppUnavailable'))
+      return false
+    }
+    return true
+  }
   syncRssAuthHeadersToCredentials()
   if (!validateRssFeedUrls()) return false
-  if (isEdit.value && credentialsConfigured.value && !replaceCredentialsMode.value) {
+  if (isEdit.value && credentialsConfigured.value && !replaceCredentialsMode.value && !feishuCredentialModeChanged.value) {
     return true
   }
 
@@ -1414,9 +1548,32 @@ function buildConfigPayload(): Record<string, unknown> {
   syncGitLabProjectsToSettings()
   syncConfluencePublicFieldsToSettings()
   return {
-    credentials: isEdit.value ? {} : { ...form.value.config.credentials },
+    credentials: (isEdit.value || usesSystemFeishu.value) ? {} : { ...form.value.config.credentials },
     resource_ids: form.value.config.resource_ids,
     settings: form.value.config.settings,
+  }
+}
+
+async function switchFeishuCredentialModeIfNeeded(dsId: string): Promise<boolean> {
+  if (!feishuCredentialModeChanged.value) return true
+  const targetMode = usesSystemFeishu.value ? 'system' : 'custom'
+  let credentialsPayload: Record<string, any> | undefined
+  if (targetMode === 'custom') {
+    const filled = Object.entries(form.value.config.credentials).filter(
+      ([, v]) => typeof v === 'string' ? v !== '' : v != null,
+    )
+    credentialsPayload = Object.fromEntries(filled)
+  }
+  try {
+    await switchDataSourceCredentialMode(dsId, targetMode, credentialsPayload)
+    originalFeishuSystemMode.value = usesSystemFeishu.value
+    credentialsConfigured.value = true
+    replaceCredentialsMode.value = false
+    form.value.config.credentials = {}
+    return true
+  } catch (e: any) {
+    MessagePlugin.error(e?.message || e?.error || t('credential.saveFailed'))
+    return false
   }
 }
 
@@ -1424,7 +1581,7 @@ function buildConfigPayload(): Record<string, unknown> {
 // least one value, commit it to /credentials before the main PUT. Aborts
 // the whole submit on failure so we don't leave the row partially saved.
 async function commitCredentialsIfNeeded(dsId: string): Promise<boolean> {
-  if (usesSystemConfluence.value) return true
+  if (usesSystemConfluence.value || usesSystemFeishu.value) return true
   if (!isEdit.value || !replaceCredentialsMode.value) return true
   syncRssAuthHeadersToCredentials()
   syncConfluencePublicFieldsToSettings()
@@ -1454,6 +1611,14 @@ async function handleSubmit() {
     let dataSourceId = tempDsId.value
 
     if (tempDsId.value) {
+      // Execute atomic credential mode transition first (if the user changed
+      // between platform default app and custom app in edit mode), before
+      // updating datasource fields or resource scope.
+      const modeSwitched = await switchFeishuCredentialModeIfNeeded(tempDsId.value)
+      if (!modeSwitched) {
+        submitting.value = false
+        return
+      }
       // Commit credential replacement BEFORE the main PUT so a validation
       // failure on credentials doesn't leave us with an updated row that
       // still points at the old broken token.
@@ -1610,7 +1775,7 @@ const drawerConfirmText = computed(() => {
     :class="[form.type ? `datasource-editor-drawer datasource-editor-drawer--${form.type}` : 'datasource-editor-drawer', { 'ds-fixed-step': step === 2 && !isGitLabConnector(form.type) }]"
     :hide-footer="step === 0"
     :confirm-text="drawerConfirmText"
-    :confirm-loading="submitting || changingSelection || (step === 1 && (testing || (form.type === 'confluence' && loadingBuiltinConfluence)))"
+    :confirm-loading="submitting || changingSelection || (step === 1 && (testing || (form.type === 'confluence' && loadingBuiltinConfluence) || (isSystemFeishuConnector(form.type) && loadingBuiltinFeishu)))"
     storage-key="setting-drawer:width:datasource-editor"
     width="640px"
     @confirm="handleDrawerConfirm"
@@ -1702,7 +1867,7 @@ const drawerConfirmText = computed(() => {
     <!-- Step 1: Credentials -->
     <template v-if="step === 1">
       <div
-        v-if="currentDef && currentDef.requiredPermissions.length > 0"
+        v-if="currentDef && currentDef.requiredPermissions.length > 0 && !usesSystemFeishu"
         class="ds-setup-guide ds-setup-guide--standalone"
       >
         <button
@@ -1804,13 +1969,86 @@ const drawerConfirmText = computed(() => {
       <section class="setting-drawer__section">
         <h4 class="setting-drawer__section-title">{{ t('datasource.credentialsLabel') }}</h4>
 
-        <div v-if="form.type === 'confluence' && loadingBuiltinConfluence" class="form-item"><t-loading /></div>
+        <div v-if="(form.type === 'confluence' && loadingBuiltinConfluence) || (isSystemFeishuConnector(form.type) && loadingBuiltinFeishu)" class="form-item"><t-loading /></div>
         <div v-else-if="usesSystemConfluence" class="form-item">
           <p class="form-desc">{{ t('datasource.confluence.systemAccountHint') }}</p>
           <p v-if="builtinConfluence.base_url" class="form-desc">{{ builtinConfluence.base_url }}</p>
           <p v-if="!builtinConfluence.enabled" class="form-desc">{{ t('datasource.confluence.systemAccountUnavailable') }}</p>
         </div>
-        <div v-else-if="isEdit && credentialsConfigured && !replaceCredentialsMode" class="form-item">
+        <div v-else-if="usesSystemFeishu" class="form-item">
+          <div class="feishu-system-card" :class="{ 'is-unavailable': !builtinFeishu.enabled }">
+            <div class="feishu-system-card__header">
+              <span class="feishu-system-card__badge">{{ t('datasource.feishuSystem.platformAppBadge') }}</span>
+              <strong class="feishu-system-card__name">{{ feishuPlatformAppDisplayName }}</strong>
+              <span
+                class="feishu-system-card__status"
+                :class="builtinFeishu.enabled ? 'is-ready' : 'is-disabled'"
+              >
+                {{
+                  builtinFeishu.enabled
+                    ? t('datasource.feishuSystem.platformAppConfigured')
+                    : t('datasource.feishuSystem.platformAppUnavailable')
+                }}
+              </span>
+            </div>
+            <p class="form-desc feishu-system-card__desc">
+              {{
+                builtinFeishu.enabled
+                  ? t('datasource.feishuSystem.platformAppHint', { name: feishuPlatformAppDisplayName })
+                  : t('datasource.feishuSystem.platformAppUnavailable')
+              }}
+            </p>
+            <div class="feishu-system-card__auth">
+              <div class="feishu-system-card__auth-title">
+                <t-icon name="info-circle-filled" size="14px" />
+                <span>{{ t('datasource.feishuSystem.authGuideTitle') }}</span>
+              </div>
+              <p class="form-desc feishu-system-card__auth-text">
+                {{
+                  form.type === 'feishu_drive'
+                    ? t('datasource.feishuSystem.driveAuthHint', { name: feishuPlatformAppDisplayName })
+                    : t('datasource.feishuSystem.wikiAuthHint', { name: feishuPlatformAppDisplayName })
+                }}
+              </p>
+            </div>
+            <p v-if="feishuCredentialModeChanged" class="form-desc feishu-system-card__notice">
+              {{ t('datasource.feishuSystem.modeSwitchNotice') }}
+            </p>
+            <div class="feishu-system-card__actions">
+              <t-button size="small" variant="text" class="feishu-mode-switch-btn" @click="useCustomFeishu">
+                {{ t('datasource.feishuSystem.useCustomApp') }}
+              </t-button>
+            </div>
+          </div>
+        </div>
+        <template v-else>
+          <div v-if="isSystemFeishuConnector(form.type)" class="form-item feishu-custom-banner">
+            <div
+              class="feishu-custom-banner__box"
+              :class="{ 'is-warning': !builtinFeishu.enabled }"
+            >
+              <p class="form-desc">
+                {{
+                  builtinFeishu.enabled
+                    ? t('datasource.feishuSystem.customModeHint')
+                    : t('datasource.feishuSystem.platformAppUnavailable')
+                }}
+              </p>
+              <p v-if="feishuCredentialModeChanged" class="form-desc feishu-system-card__notice">
+                {{ t('datasource.feishuSystem.modeSwitchNotice') }}
+              </p>
+              <t-button
+                v-if="builtinFeishu.enabled"
+                size="small"
+                variant="text"
+                class="feishu-mode-switch-btn"
+                @click="useSystemFeishu"
+              >
+                {{ t('datasource.feishuSystem.useSystemApp', { name: feishuPlatformAppDisplayName }) }}
+              </t-button>
+            </div>
+          </div>
+          <div v-if="isEdit && credentialsConfigured && !replaceCredentialsMode && !feishuCredentialModeChanged" class="form-item">
           <div
             class="credential-faux-input"
             :class="{ 'is-confirm-remove': pendingRemoveCredentials }"
@@ -1852,7 +2090,7 @@ const drawerConfirmText = computed(() => {
         </div>
 
         <div
-          v-else-if="isEdit && !credentialsConfigured && !replaceCredentialsMode"
+          v-else-if="isEdit && !credentialsConfigured && !replaceCredentialsMode && !feishuCredentialModeChanged"
           class="form-item"
         >
           <div
@@ -1950,6 +2188,7 @@ const drawerConfirmText = computed(() => {
               {{ t('common.cancel') }}
             </t-button>
           </div>
+        </template>
         </template>
         <t-button v-if="form.type === 'confluence' && builtinConfluence.enabled && !usesSystemConfluence && !loadingBuiltinConfluence" variant="text" @click="useSystemConfluence">{{ t('datasource.confluence.useSystemAccount') }}</t-button>
       </section>
@@ -3196,6 +3435,108 @@ const drawerConfirmText = computed(() => {
   display: flex;
   align-items: center;
   justify-content: space-between;
+}
+
+.feishu-system-card {
+  padding: 12px 14px;
+  border-radius: var(--app-radius-md);
+  border: 1px solid var(--td-component-border);
+  background: color-mix(in srgb, var(--td-brand-color) 4%, var(--td-bg-color-container));
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.feishu-system-card.is-unavailable {
+  border-color: var(--td-warning-color);
+  background: color-mix(in srgb, var(--td-warning-color) 6%, var(--td-bg-color-container));
+}
+
+.feishu-system-card__header {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.feishu-system-card__badge {
+  font-size: var(--app-text-2xs);
+  padding: 2px 6px;
+  border-radius: var(--app-radius-xs);
+  background: color-mix(in srgb, var(--td-brand-color) 12%, transparent);
+  color: var(--td-brand-color);
+  font-weight: 500;
+}
+
+.feishu-system-card__name {
+  font-size: var(--app-text-sm);
+  color: var(--td-text-color-primary);
+}
+
+.feishu-system-card__status {
+  margin-left: auto;
+  font-size: var(--app-text-xs);
+  font-weight: 500;
+}
+
+.feishu-system-card__status.is-ready {
+  color: var(--td-success-color);
+}
+
+.feishu-system-card__status.is-disabled {
+  color: var(--td-warning-color);
+}
+
+.feishu-system-card__desc {
+  margin: 0;
+}
+
+.feishu-system-card__auth {
+  padding: 8px 10px;
+  border-radius: var(--app-radius-sm);
+  background: var(--td-bg-color-secondarycontainer);
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.feishu-system-card__auth-title {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-size: var(--app-text-xs);
+  font-weight: 600;
+  color: var(--td-text-color-primary);
+}
+
+.feishu-system-card__auth-text {
+  margin: 0;
+}
+
+.feishu-system-card__notice {
+  margin: 0;
+  color: var(--td-warning-color);
+}
+
+.feishu-system-card__actions {
+  display: flex;
+  justify-content: flex-end;
+}
+
+.feishu-custom-banner__box {
+  padding: 10px 12px;
+  border-radius: var(--app-radius-sm);
+  border: 1px solid var(--td-component-border);
+  background: var(--td-bg-color-secondarycontainer);
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 6px;
+}
+
+.feishu-custom-banner__box.is-warning {
+  border-color: var(--td-warning-color);
+  background: color-mix(in srgb, var(--td-warning-color) 8%, var(--td-bg-color-container));
 }
 </style>
 

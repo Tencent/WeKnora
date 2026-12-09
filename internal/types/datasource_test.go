@@ -166,3 +166,96 @@ func TestSubtreeChildID_MatchesPrefix(t *testing.T) {
 	assert.False(t, strings.HasPrefix(sibling, prefix),
 		"sibling node whose id shares a leading substring must not match the prefix")
 }
+
+func TestDataSourceConfig_FeishuSystemMode(t *testing.T) {
+	assert.True(t, IsFeishuSystemConnectorType(ConnectorTypeFeishu))
+	assert.True(t, IsFeishuSystemConnectorType(ConnectorTypeFeishuDrive))
+	assert.False(t, IsFeishuSystemConnectorType(ConnectorTypeLark))
+	assert.False(t, IsFeishuSystemConnectorType(ConnectorTypeLarkDrive))
+	assert.False(t, IsFeishuSystemConnectorType(ConnectorTypeConfluence))
+
+	withAESKey(t, testAESKey32)
+
+	for _, connType := range []string{ConnectorTypeFeishu, ConnectorTypeFeishuDrive} {
+		t.Run("system mode "+connType, func(t *testing.T) {
+			cfg := DataSourceConfig{
+				Type: connType,
+				Settings: map[string]interface{}{
+					"credential_source": CredentialSourceSystem,
+				},
+				ResourceIDs: []string{"res-1"},
+			}
+			assert.NoError(t, cfg.ValidateFeishuCredentialMode(connType))
+			assert.True(t, cfg.UsesSystemFeishu(connType))
+			assert.True(t, cfg.HasConfiguredCredentials(connType))
+
+			cfg.StripNonSecretCredentials(connType)
+			assert.Nil(t, cfg.Credentials)
+			assert.Equal(t, CredentialSourceSystem, cfg.Settings["credential_source"])
+
+			blob, err := cfg.ToJSON()
+			assert.NoError(t, err)
+			assert.NotContains(t, string(blob), "app_secret")
+			assert.NotContains(t, string(blob), "app_id")
+
+			parsed, err := (&DataSource{Type: connType, Config: blob}).ParseConfig()
+			assert.NoError(t, err)
+			assert.True(t, parsed.UsesSystemFeishu(connType))
+			assert.True(t, parsed.HasConfiguredCredentials(connType))
+		})
+	}
+
+	t.Run("custom marker in credentials canonicalized on strip", func(t *testing.T) {
+		cfg := DataSourceConfig{
+			Type:        ConnectorTypeFeishu,
+			Credentials: map[string]interface{}{"credential_source": CredentialSourceSystem},
+		}
+		assert.NoError(t, cfg.ValidateFeishuCredentialMode(ConnectorTypeFeishu))
+		cfg.StripNonSecretCredentials(ConnectorTypeFeishu)
+		assert.Nil(t, cfg.Credentials)
+		assert.Equal(t, CredentialSourceSystem, cfg.Settings["credential_source"])
+	})
+
+	t.Run("rejects system mode combined with custom credentials", func(t *testing.T) {
+		cases := []DataSourceConfig{
+			{
+				Type:        ConnectorTypeFeishu,
+				Settings:    map[string]interface{}{"credential_source": CredentialSourceSystem},
+				Credentials: map[string]interface{}{"app_secret": "custom-secret"},
+			},
+			{
+				Type:        ConnectorTypeFeishuDrive,
+				Settings:    map[string]interface{}{"credential_source": CredentialSourceSystem},
+				Credentials: map[string]interface{}{"app_id": "cli_custom"},
+			},
+			{
+				Type: ConnectorTypeFeishu,
+				Settings: map[string]interface{}{
+					"credential_source": CredentialSourceSystem,
+					"base_url":          "https://custom.example.com",
+				},
+			},
+			{
+				Type: ConnectorTypeFeishu,
+				Settings: map[string]interface{}{
+					"credential_source":    CredentialSourceSystem,
+					"credential_reference": map[string]interface{}{"kind": "user_oauth"},
+				},
+			},
+		}
+		for i, c := range cases {
+			assert.Error(t, c.ValidateFeishuCredentialMode(c.Type), "case %d should fail", i)
+		}
+	})
+
+	t.Run("rejects system mode on lark connectors", func(t *testing.T) {
+		for _, connType := range []string{ConnectorTypeLark, ConnectorTypeLarkDrive} {
+			cfg := DataSourceConfig{
+				Type:     connType,
+				Settings: map[string]interface{}{"credential_source": CredentialSourceSystem},
+			}
+			assert.False(t, cfg.UsesSystemFeishu(connType))
+			assert.Error(t, cfg.ValidateFeishuCredentialMode(connType))
+		}
+	})
+}

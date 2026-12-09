@@ -113,6 +113,15 @@ type DataSourceService interface {
 	ProcessSync(ctx context.Context, task *asynq.Task) error
 }
 
+// DataSourceCredentialModeService switches a Feishu data source atomically between
+// platform-managed ("system") and custom ("custom") credential modes after validating
+// the target credentials.
+type DataSourceCredentialModeService interface {
+	SwitchDataSourceCredentialMode(
+		ctx context.Context, id string, mode string, credentials map[string]interface{},
+	) (*types.DataSource, error)
+}
+
 // DataSourceRepository defines database access patterns for data sources
 type DataSourceRepository interface {
 	// Create inserts a new data source record

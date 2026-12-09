@@ -1109,6 +1109,20 @@ const messages = {
       useSystemAccount: '시스템 계정 사용',
       cloudFolderLimitation: 'Confluence Cloud는 아직 스페이스 최상위 폴더 등 컨테이너 아래의 페이지를 여기에 나열할 수 없습니다. 스페이스 전체를 선택하면 함께 동기화됩니다.'
     },
+    feishuSystem: {
+      platformAppBadge: '플랫폼 기본 앱',
+      platformAppConfigured: '플랫폼 앱 구성됨',
+      platformAppHint: 'KnowHub에서 중앙 관리하는 Feishu 앱 "{name}"(으)로 연결합니다. App ID 또는 App Secret을 입력할 필요가 없습니다.',
+      platformAppUnavailable: '플랫폼 기본 Feishu 앱이 구성되지 않았거나 데이터 소스 사용이 비활성화되었습니다. 관리자에게 문의하거나 사용자 지정 앱을 사용하세요.',
+      useCustomApp: '사용자 지정 앱 사용',
+      useSystemApp: '플랫폼 기본 앱 사용 ({name})',
+      authGuideTitle: '대상 리소스 권한 안내',
+      wikiAuthHint: '플랫폼 앱은 KnowHub에서 중앙 관리합니다. 대상 Feishu Wiki 공간에 "{name}" 앱의 읽기 권한이 부여되었는지 확인하세요.',
+      driveAuthHint: '플랫폼 앱은 KnowHub에서 중앙 관리합니다. 대상 Feishu Drive 폴더 또는 파일에 "{name}" 앱의 읽기 권한을 부여하고 아래에 폴더 토큰이나 URL을 입력하세요.',
+      customModeHint: '현재 사용자 지정 Feishu 앱을 사용하고 있습니다. 플랫폼 기본 앱으로 전환할 수 있습니다.',
+      modeSwitchNotice: '인증 모드는 저장 시 원자적으로 전환됩니다. 검증 또는 전환에 실패하면 기존 데이터 소스 설정이 그대로 유지됩니다.',
+      testPlatformApp: '플랫폼 앱 연결 확인'
+    },
     connectorDesc: {
       feishu: '페이슈 위키에서 문서, 스프레드시트, 파일 동기화',
       lark: 'Lark 위키에서 문서, 스프레드시트, 파일 동기화',

@@ -145,6 +145,27 @@ func (c *Client) GetTenantAccessToken(ctx context.Context) (string, error) {
 		return c.token.cache, nil
 	}
 
+	return c.fetchTenantAccessTokenLocked(ctx)
+}
+
+// RefreshTenantAccessToken bypasses any cached tenant access token and performs
+// a live credential check against Feishu Open Platform. On failure it clears
+// the in-memory token cache so revoked or rotated credentials cannot mask errors.
+func (c *Client) RefreshTenantAccessToken(ctx context.Context) (string, error) {
+	c.ensureRuntime()
+	c.token.mu.Lock()
+	defer c.token.mu.Unlock()
+
+	tok, err := c.fetchTenantAccessTokenLocked(ctx)
+	if err != nil {
+		c.token.cache = ""
+		c.token.expAt = time.Time{}
+		return "", err
+	}
+	return tok, nil
+}
+
+func (c *Client) fetchTenantAccessTokenLocked(ctx context.Context) (string, error) {
 	payload, _ := json.Marshal(map[string]string{
 		"app_id":     c.appID,
 		"app_secret": c.appSecret,
@@ -966,9 +987,9 @@ func (c *Client) getDocumentRawContent(ctx context.Context, documentID string) (
 	return resp.Data.Content, nil
 }
 
-// Ping verifies the credentials by attempting to get a tenant access token.
+// Ping verifies the credentials live against Feishu Open Platform.
 func (c *Client) Ping(ctx context.Context) error {
-	_, err := c.GetTenantAccessToken(ctx)
+	_, err := c.RefreshTenantAccessToken(ctx)
 	return err
 }
 

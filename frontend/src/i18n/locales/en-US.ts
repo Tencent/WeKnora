@@ -7136,6 +7136,20 @@ export default {
       useSystemAccount: 'Use system account',
       cloudFolderLimitation: 'Confluence Cloud cannot list pages stored directly under top-level folders in this space; selecting the whole space still syncs them.'
     },
+    feishuSystem: {
+      platformAppBadge: 'Platform Default App',
+      platformAppConfigured: 'Platform App Configured',
+      platformAppHint: 'Connect using the platform-managed Feishu app "{name}". You do not need to create a Feishu app or enter an App ID or App Secret.',
+      platformAppUnavailable: 'The platform default Feishu app is not configured or datasource access is disabled. Contact the administrator, or use a custom Feishu app.',
+      useCustomApp: 'Use custom app',
+      useSystemApp: 'Use platform app ({name})',
+      authGuideTitle: 'Target Resource Authorization',
+      wikiAuthHint: 'The platform app is managed centrally by KnowHub. Please ensure the target Feishu Wiki space has granted read access to "{name}".',
+      driveAuthHint: 'The platform app is managed centrally by KnowHub. Please ensure the target Feishu Drive folder or file has granted read access to "{name}", and provide the folder token or URL below.',
+      customModeHint: 'Using a custom Feishu app. You can switch to the platform default app for centralized credential management.',
+      modeSwitchNotice: 'Credential mode switches atomically upon save; if validation or switching fails, existing configuration and credentials remain unchanged.',
+      testPlatformApp: 'Verify Platform App'
+    },
     comingSoon: 'Coming soon',
     docHint: 'Get credentials at:',
     openDoc: 'Open documentation',

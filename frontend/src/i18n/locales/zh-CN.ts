@@ -1182,6 +1182,20 @@ export default {
       useSystemAccount: '使用系统内置账号',
       cloudFolderLimitation: 'Confluence Cloud 暂不支持在此列出空间顶层文件夹等容器下的页面；选择整个空间仍会同步它们。'
     },
+    feishuSystem: {
+      platformAppBadge: '平台默认应用',
+      platformAppConfigured: '平台应用已配置',
+      platformAppHint: '使用 KnowHub 统一管理的飞书应用「{name}」连接，无需自行创建飞书应用或填写 App ID、App Secret。',
+      platformAppUnavailable: '平台默认飞书应用尚未配置或未开启数据源接入，请联系管理员；您也可以选择使用自定义飞书应用。',
+      useCustomApp: '使用自定义应用',
+      useSystemApp: '使用平台默认应用（{name}）',
+      authGuideTitle: '目标资源授权提示',
+      wikiAuthHint: '平台应用由 KnowHub 统一管理。请确保目标飞书知识库（Wiki）已向「{name}」授予只读访问权限（如在知识库空间设置中添加应用成员）。',
+      driveAuthHint: '平台应用由 KnowHub 统一管理。请确保目标飞书云盘文件夹或文档已向「{name}」授予只读访问权限，并在下方填写目标文件夹 Token 或链接。',
+      customModeHint: '当前使用自定义飞书应用。切换回平台默认应用后，可由平台统一管理凭证。',
+      modeSwitchNotice: '保存时将原子切换凭证模式；若校验或切换失败，原数据源配置与历史凭证将保持不变。',
+      testPlatformApp: '验证平台应用连通性'
+    },
     connectorDesc: {
       feishu: '同步飞书知识库中的文档、表格、文件',
       lark: '同步 Lark 知识库中的文档、表格、文件（飞书国际版）',
