@@ -1,9 +1,13 @@
 package dingtalk
 
 import (
+	"context"
 	"encoding/json"
+	"net/http"
+	"net/http/httptest"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/open-dingtalk/dingtalk-stream-sdk-go/chatbot"
 
@@ -484,5 +488,29 @@ func TestStreamToIncoming_AudioUsesRecognition(t *testing.T) {
 	}
 	if got.Content != "语音转写结果" {
 		t.Errorf("Content = %q, want recognition text", got.Content)
+	}
+}
+
+func TestFinalizeStream_ReturnsCardUpdateError(t *testing.T) {
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		http.Error(w, `{"code":"boom"}`, http.StatusInternalServerError)
+	}))
+	defer srv.Close()
+	orig := apiBaseURL
+	apiBaseURL = srv.URL
+	defer func() { apiBaseURL = orig }()
+
+	a := &Adapter{clientID: "cid", clientSecret: "sec", token: "tok", tokenExpAt: time.Now().Add(time.Hour)}
+	streamsMu.Lock()
+	dStreams["d1"] = &streamState{outTrackID: "track"}
+	streamsMu.Unlock()
+	defer func() {
+		streamsMu.Lock()
+		delete(dStreams, "d1")
+		streamsMu.Unlock()
+	}()
+
+	if err := a.FinalizeStream(context.Background(), &im.IncomingMessage{}, "d1", "final"); err == nil {
+		t.Fatal("FinalizeStream returned nil although the final card update failed; caller cannot fall back to a plain reply")
 	}
 }
