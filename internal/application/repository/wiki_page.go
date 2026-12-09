@@ -801,10 +801,10 @@ func (r *wikiPageRepository) ListBySourceRef(
 // column so the wiki ingest pipeline doesn't have to load full rows when
 // it only needs a "before" set of slugs.
 //
-// On PostgreSQL, the containment branch uses idx_wiki_pages_source_refs (GIN
-// jsonb_path_ops, included by migration 000041). The legacy text-LIKE branch
-// is a substring match, so migration 000143 drops the tsvector index that
-// could never serve it. On SQLite, matches array elements via json_each().
+// On PostgreSQL, backed by idx_wiki_pages_source_refs (GIN jsonb_path_ops,
+// migration 000041) for the containment branch and idx_wiki_pages_source_refs_trgm
+// (GIN gin_trgm_ops, migration 000144) for the legacy text-LIKE branch. On
+// SQLite, matches array elements via json_each().
 func (r *wikiPageRepository) ListSlugsBySourceRef(
 	ctx context.Context, kbID string, sourceKnowledgeID string,
 ) ([]string, error) {
