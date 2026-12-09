@@ -81,9 +81,18 @@ type MCPStdioConfig struct {
 
 // MCPTool represents a tool exposed by an MCP service
 type MCPTool struct {
-	Name        string          `json:"name"`
-	Description string          `json:"description"`
-	InputSchema json.RawMessage `json:"inputSchema"`
+	RequireApproval bool                `json:"require_approval,omitempty"`
+	Annotations     *MCPToolAnnotations `json:"annotations,omitempty"`
+	Name            string              `json:"name"`
+	Description     string              `json:"description"`
+	InputSchema     json.RawMessage     `json:"inputSchema"`
+}
+
+// MCPToolAnnotations are service-declared hints, not an authorization policy.
+// Pointers distinguish an omitted hint from an explicit false value.
+type MCPToolAnnotations struct {
+	ReadOnlyHint    *bool `json:"readOnlyHint,omitempty"`
+	DestructiveHint *bool `json:"destructiveHint,omitempty"`
 }
 
 // MCPResource represents a resource exposed by an MCP service
