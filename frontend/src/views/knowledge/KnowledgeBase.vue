@@ -38,10 +38,18 @@ import {
   listKnowledgeFolders,
   moveKnowledgeToFolder,
   renameKnowledgeFolder,
+  renameKnowledgeDocument,
   downKnowledgeDetails,
   type KnowledgeFolderTree,
 } from "@/api/knowledge-base/index";
 import { isBatchDownloadableKnowledge } from './knowledgeDownloadFileName';
+import {
+  MAX_DOCUMENT_NAME_LENGTH,
+  renameInitialValue,
+  renamedDisplayFields,
+  validateRenameInput,
+  type RenameValidationError,
+} from './documentRename';
 import { waitForKnowledgeDeletion } from '@/utils/knowledgeDeletion';
 import { knowledgeSpansPayloadHasTrace } from '@/utils/knowledgeTrace';
 import FAQEntryManager from './components/FAQEntryManager.vue';
@@ -2439,12 +2447,13 @@ const downloadKnowledge = async (item: KnowledgeCard) => {
 
 // Bridge card-view actions back to existing per-card handlers.
 const handleCardAction = (
-  action: 'download' | 'edit' | 'reparse' | 'cancel-parse' | 'move' | 'move-folder' | 'delete' | 'view-trace' | 'batch-manage',
+  action: 'download' | 'edit' | 'rename' | 'reparse' | 'cancel-parse' | 'move' | 'move-folder' | 'delete' | 'view-trace' | 'batch-manage',
   item: KnowledgeCard,
 ) => {
   const idx = (cardList.value || []).findIndex((i: KnowledgeCard) => i.id === item.id);
   if (action === 'download') return downloadKnowledge(item);
   if (action === 'edit') return handleManualEdit(idx, item);
+  if (action === 'rename') return openRenameDialog(item);
   if (action === 'reparse') {
     if (isParseInFlight(item.parse_status)) return onReparseMenuClick(idx, item);
     return confirmRebuildKnowledge(idx, item);
@@ -2456,14 +2465,76 @@ const handleCardAction = (
   if (action === 'batch-manage') return handleEnterBatchFromCard(item);
 };
 
+// --- Rename a document (#6090) ---
+const renameTarget = ref<KnowledgeCard | null>(null);
+const renameDialogVisible = ref(false);
+const renameValue = ref('');
+const renameSubmitting = ref(false);
+const renameError = ref<RenameValidationError | null>(null);
+
+const renameErrorText = computed(() => {
+  switch (renameError.value) {
+    case 'empty': return t('knowledgeBase.renameEmpty');
+    case 'separator': return t('knowledgeBase.renameSeparator');
+    case 'tooLong': return t('knowledgeBase.renameTooLong', { max: MAX_DOCUMENT_NAME_LENGTH });
+    default: return '';
+  }
+});
+
+watch(renameValue, () => {
+  renameError.value = null;
+});
+
+const openRenameDialog = (item: KnowledgeCard) => {
+  renameTarget.value = item;
+  renameValue.value = renameInitialValue(item);
+  renameError.value = null;
+  renameDialogVisible.value = true;
+};
+
+const submitRename = async () => {
+  const target = renameTarget.value;
+  if (!target || renameSubmitting.value) return;
+  const error = validateRenameInput(target, renameValue.value);
+  if (error === 'unchanged') {
+    renameDialogVisible.value = false;
+    return;
+  }
+  if (error) {
+    renameError.value = error;
+    return;
+  }
+  renameSubmitting.value = true;
+  try {
+    const res: any = await renameKnowledgeDocument(target.id, renameValue.value.trim());
+    if (!res?.success || !res.data) {
+      MessagePlugin.error(res?.message || t('knowledgeBase.renameFailed'));
+      return;
+    }
+    const fields = renamedDisplayFields(res.data, target.file_name || '');
+    const card = (cardList.value || []).find((c: KnowledgeCard) => c.id === target.id);
+    if (card) Object.assign(card, fields);
+    if (details.id === target.id) {
+      details.title = res.data.file_name || res.data.title || details.title;
+    }
+    MessagePlugin.success(t('knowledgeBase.renameSuccess'));
+    renameDialogVisible.value = false;
+  } catch (e: any) {
+    MessagePlugin.error(e?.message || t('knowledgeBase.renameFailed'));
+  } finally {
+    renameSubmitting.value = false;
+  }
+};
+
 // Bridge list-view actions back to existing per-card handlers.
 const handleListAction = (
-  action: 'download' | 'edit' | 'reparse' | 'cancel-parse' | 'move' | 'move-folder' | 'delete' | 'view-trace' | 'batch-manage',
+  action: 'download' | 'edit' | 'rename' | 'reparse' | 'cancel-parse' | 'move' | 'move-folder' | 'delete' | 'view-trace' | 'batch-manage',
   item: KnowledgeCard,
 ) => {
   const idx = (cardList.value || []).findIndex((i: KnowledgeCard) => i.id === item.id);
   if (action === 'download') return downloadKnowledge(item);
   if (action === 'edit') return handleManualEdit(idx, item);
+  if (action === 'rename') return openRenameDialog(item);
   if (action === 'reparse') return confirmRebuildKnowledge(idx, item);
   if (action === 'cancel-parse') return confirmCancelParseKnowledge(item);
   if (action === 'move') return handleMoveKnowledge(item);
@@ -2893,6 +2964,16 @@ const handleKBEditorSuccess = (kbIdValue: string) => {
     @update:visible="(val) => val ? null : uiStore.closeKBEditor()" @success="handleKBEditorSuccess" />
 
   <ContextualGuide tour="kbDetail" :when="showKbDetailContextualGuide" />
+
+  <!-- 重命名文档 -->
+  <t-dialog v-model:visible="renameDialogVisible" :header="$t('knowledgeBase.renameDocument')" width="420px"
+    :confirm-btn="{ content: $t('common.confirm'), theme: 'primary', loading: renameSubmitting }"
+    :cancel-btn="{ content: $t('common.cancel') }" :close-on-overlay-click="!renameSubmitting"
+    @confirm="submitRename">
+    <t-input v-model="renameValue" :placeholder="$t('knowledgeBase.renamePlaceholder')"
+      :maxlength="MAX_DOCUMENT_NAME_LENGTH" autofocus clearable
+      :status="renameError ? 'error' : 'default'" :tips="renameErrorText" @enter="submitRename" />
+  </t-dialog>
 
   <!-- 批量打标签弹窗 -->
   <BatchTagDialog @tags-changed="onTagCatalogChanged" :visible="batchTagDialogVisible"
