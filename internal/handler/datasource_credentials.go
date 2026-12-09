@@ -1,8 +1,10 @@
 package handler
 
 import (
+	stderrors "errors"
 	"net/http"
 
+	"github.com/Tencent/WeKnora/internal/application/access"
 	"github.com/Tencent/WeKnora/internal/errors"
 	"github.com/Tencent/WeKnora/internal/handler/dto"
 	"github.com/Tencent/WeKnora/internal/logger"
@@ -122,10 +124,56 @@ func (h *DataSourceCredentialsHandler) DeleteField(c *gin.Context) {
 	c.Status(http.StatusNoContent)
 }
 
+type dataSourceCredentialModeRequest struct {
+	Mode        string                 `json:"mode" binding:"required"`
+	Credentials map[string]interface{} `json:"credentials"`
+}
+
+// SwitchMode atomically switches a mainland Feishu data source between
+// platform-managed ("system") and custom ("custom") credential modes.
+func (h *DataSourceCredentialsHandler) SwitchMode(c *gin.Context) {
+	ds, ok := h.ownDataSource(c)
+	if !ok {
+		return
+	}
+	var req dataSourceCredentialModeRequest
+	if err := c.ShouldBindJSON(&req); err != nil {
+		c.Error(errors.NewBadRequestError(err.Error()))
+		return
+	}
+	modeSvc, ok := h.service.(interfaces.DataSourceCredentialModeService)
+	if !ok {
+		c.Error(errors.NewInternalServerError("credential mode switching is unavailable"))
+		return
+	}
+	updated, err := modeSvc.SwitchDataSourceCredentialMode(
+		c.Request.Context(), ds.ID, req.Mode, req.Credentials,
+	)
+	if err != nil {
+		logger.ErrorWithFields(c.Request.Context(), err, map[string]interface{}{
+			"data_source_id": secutils.SanitizeForLog(ds.ID),
+			"mode":           secutils.SanitizeForLog(req.Mode),
+		})
+		if stderrors.Is(err, access.ErrForbidden) {
+			c.Error(errors.NewForbiddenError("permission denied to switch credential mode"))
+			return
+		}
+		c.Error(errors.NewBadRequestError("failed to switch credential mode: " + err.Error()))
+		return
+	}
+	c.JSON(http.StatusOK, gin.H{"success": true, "data": dto.NewDataSourceResponse(updated)})
+}
+
 func systemManagedDataSource(ds *types.DataSource) bool {
-	if ds == nil || ds.Type != types.ConnectorTypeConfluence {
+	if ds == nil {
 		return false
 	}
 	cfg, err := ds.ParseConfig()
-	return err == nil && cfg != nil && cfg.UsesSystemConfluence()
+	if err != nil || cfg == nil {
+		return false
+	}
+	if ds.Type == types.ConnectorTypeConfluence {
+		return cfg.UsesSystemConfluence()
+	}
+	return cfg.UsesSystemFeishu(ds.Type)
 }

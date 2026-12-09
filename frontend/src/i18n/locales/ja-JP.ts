@@ -7035,6 +7035,20 @@ const messages = {
       useSystemAccount: 'システムアカウントを使用',
       cloudFolderLimitation: 'Confluence Cloud では、スペース直下のフォルダーなどコンテナ配下のページをここに一覧できません。スペース全体を選択すれば同期されます。'
     },
+    feishuSystem: {
+      platformAppBadge: 'プラットフォーム既定アプリ',
+      platformAppConfigured: 'プラットフォームアプリ設定済み',
+      platformAppHint: 'KnowHub が一元管理する Feishu アプリ「{name}」で接続します。App ID や App Secret の入力や新規作成は不要です。',
+      platformAppUnavailable: 'プラットフォーム既定の Feishu アプリが未設定かデータソース利用が無効です。管理者に連絡するか、カスタムアプリをご使用ください。',
+      useCustomApp: 'カスタムアプリを使用',
+      useSystemApp: 'プラットフォーム既定アプリを使用（{name}）',
+      authGuideTitle: '対象リソースの権限付与',
+      wikiAuthHint: 'プラットフォームアプリは KnowHub が一元管理します。対象の Feishu Wiki スペースから「{name}」へ閲覧権限が付与されていることをご確認ください。',
+      driveAuthHint: 'プラットフォームアプリは KnowHub が一元管理します。対象の Feishu Drive フォルダーまたはファイルから「{name}」へ閲覧権限を付与し、下にフォルダーのトークンまたは URL を入力してください。',
+      customModeHint: '現在カスタム Feishu アプリを使用しています。プラットフォーム既定アプリへ切り替えることもできます。',
+      modeSwitchNotice: '認証モードは保存時にアトミックに切り替えられます。検証または切替に失敗した場合、既存設定は変更されません。',
+      testPlatformApp: 'プラットフォームアプリ接続を確認'
+    },
     comingSoon: '近日対応予定',
     docHint: '認証情報の取得先:',
     openDoc: 'ドキュメントを開く',

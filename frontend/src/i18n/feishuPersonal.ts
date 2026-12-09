@@ -51,7 +51,7 @@ const en = {
   updates: 'First import only. Document updates are not open yet; existing knowledge will be preserved.',
   open: 'View knowledge', indexState: 'Index', wikiState: 'Wiki post-processing',
   pending: 'Processing', verified: 'Index verified', indexed: 'Index verified; post-processing continues', synced: 'Completed', attention: 'Import failed', needs_attention: 'Import failed', disabled: 'Not enabled', completed: 'Completed', not_started: 'Not started', index_pending: 'Queued for parsing', accepted: 'Accepted',
-  app: 'Feishu document application', appID: 'App ID', secret: 'App Secret (leave empty to keep)', callback: 'OAuth callback URL', enabled: 'Enable personal imports', save: 'Save', test: 'Test saved application credentials', saved: 'Configuration saved', tested: 'Application credentials valid.',
+  app: 'Feishu enterprise application', appID: 'App ID', secret: 'App Secret (leave empty to keep)', callback: 'OAuth callback URL', enabled: 'Enable personal imports', datasourceEnabled: 'Enable platform default app for data sources (Feishu Wiki / Drive)', datasourceHint: 'Independent from personal document import / OAuth switches. Users can connect Feishu Wiki and Feishu Drive using this shared app without entering App ID or App Secret.', displayName: 'App display name', displayNamePlaceholder: '文档小助手（CSBU知识库）', save: 'Save', test: 'Test saved application credentials', saved: 'Configuration saved', tested: 'App credentials are valid; API scopes and target resource access still require verification.', testResultTitle: 'Credential test details', testCredValid: 'App credentials (tenant_access_token): valid', testCredInvalid: 'App credentials: verification failed', testApiScopesUnverified: 'Open Platform API permissions: not verified by token check (ensure read-only permissions are enabled and published)', testResourceAccessUnverified: 'Target resource authorization: not verified (target Wiki spaces or Drive folders must still grant access to "{name}")',
 }
 const zh = {
   publishedSnapshot: '已发布到当前知识库，有读取权限的成员可以正常使用。',
@@ -105,7 +105,7 @@ const zh = {
   updates: '当前仅支持首次导入，文档更新暂未开放；已有入库内容会保留。',
   open: '查看知识条目', indexState: '索引', wikiState: 'Wiki 后处理',
   pending: '处理中', verified: '索引已验证', indexed: '索引已验证，后处理继续中', synced: '已完成', attention: '导入失败', needs_attention: '导入失败', disabled: '未启用', completed: '已完成', not_started: '尚未开始', index_pending: '等待解析', accepted: '已接纳',
-  app: '飞书文档应用', appID: 'App ID', secret: 'App Secret（留空保留）', callback: 'OAuth 回调地址', enabled: '启用飞书文档导入', save: '保存配置', test: '测试已保存的应用凭证', saved: '配置已保存', tested: '应用凭证有效，用户 Scope 和文档权限仍需授权验证。',
+  app: '飞书企业应用配置', appID: 'App ID', secret: 'App Secret（留空保留）', callback: 'OAuth 回调地址', enabled: '启用飞书个人文档导入', datasourceEnabled: '启用数据源默认平台应用（飞书知识库 / 飞书云盘）', datasourceHint: '独立于个人文档导入与 OAuth 开关。开启后，普通用户接入飞书知识库、飞书云盘时默认使用该平台应用，无需填写 App ID 与 App Secret。', displayName: '应用展示名称', displayNamePlaceholder: '文档小助手（CSBU知识库）', save: '保存配置', test: '测试已保存的应用凭证', saved: '配置已保存', tested: '应用凭证有效（仅验证 tenant_access_token）；API 权限和目标资源授权需另外确认。', testResultTitle: '凭证测试结果明细', testCredValid: '应用凭证有效性：有效（已成功获取 tenant_access_token）', testCredInvalid: '应用凭证有效性：校验失败', testApiScopesUnverified: '开放平台 API 权限：未通过令牌校验自动验证，请确认应用已开通所需只读权限并发布版本', testResourceAccessUnverified: '目标资源授权：未验证，用户在接入数据源时需确保目标知识库或云盘文件夹已授权给「{name}」',
 }
 export const feishuMessages = { 'zh-CN': zh, 'en-US': en, 'ja-JP': en, 'ko-KR': en, 'ru-RU': en }
 export const FEISHU_PENDING = 'knowhub_feishu_pending'

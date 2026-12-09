@@ -3,6 +3,7 @@ package types
 import (
 	"context"
 	"encoding/json"
+	"fmt"
 	"log"
 	"strings"
 	"time"
@@ -61,6 +62,9 @@ const (
 	// Conflict resolution strategies
 	ConflictStrategyOverwrite = "overwrite"
 	ConflictStrategySkip      = "skip"
+
+	// CredentialSourceSystem marks a data source as bound to platform-managed credentials.
+	CredentialSourceSystem = "system"
 )
 
 // DataSource represents a configured external data source for synchronization
@@ -273,6 +277,9 @@ func (d DataSourceConfig) HasConfiguredCredentials(connectorType string) bool {
 	if connectorType == ConnectorTypeConfluence && d.UsesSystemConfluence() {
 		return true
 	}
+	if d.UsesSystemFeishu(connectorType) {
+		return true
+	}
 	if len(d.Credentials) == 0 {
 		return false
 	}
@@ -303,7 +310,19 @@ func (d *DataSourceConfig) StripNonSecretCredentials(connectorType string) {
 		for _, key := range []string{"username", "password", "api_token", "token", "base_url", "edition"} {
 			delete(clean, key)
 		}
-		clean["credential_source"] = "system"
+		clean["credential_source"] = CredentialSourceSystem
+		d.Settings, d.Credentials = clean, nil
+		return
+	}
+	if d.UsesSystemFeishu(connectorType) {
+		clean := make(map[string]interface{}, len(d.Settings)+1)
+		for k, v := range d.Settings {
+			clean[k] = v
+		}
+		for _, key := range []string{"app_id", "app_secret", "base_url"} {
+			delete(clean, key)
+		}
+		clean["credential_source"] = CredentialSourceSystem
 		d.Settings, d.Credentials = clean, nil
 		return
 	}
@@ -319,11 +338,97 @@ func (d *DataSourceConfig) StripNonSecretCredentials(connectorType string) {
 	}
 }
 
+// IsFeishuSystemConnectorType reports whether connectorType refers to a
+// mainland Feishu connector eligible for platform-managed system credentials.
+// International Lark connectors (lark, lark_drive) remain strictly custom-app only.
+func IsFeishuSystemConnectorType(connectorType string) bool {
+	return connectorType == ConnectorTypeFeishu || connectorType == ConnectorTypeFeishuDrive
+}
+
+// HasSystemCredentialMarker reports whether either Settings or Credentials carries
+// the credential_source="system" reference marker.
+func (d DataSourceConfig) HasSystemCredentialMarker() bool {
+	return d.Settings["credential_source"] == CredentialSourceSystem ||
+		d.Credentials["credential_source"] == CredentialSourceSystem
+}
+
+// UsesSystemFeishu reports whether this configuration binds a mainland Feishu
+// connector (feishu or feishu_drive) to the platform-managed Feishu application.
+func (d DataSourceConfig) UsesSystemFeishu(connectorType string) bool {
+	return IsFeishuSystemConnectorType(connectorType) && d.HasSystemCredentialMarker()
+}
+
+// ValidateFeishuCredentialMode rejects invalid combinations of system and custom
+// credentials (or system markers applied to international Lark connectors).
+func (d DataSourceConfig) ValidateFeishuCredentialMode(connectorType string) error {
+	if connectorType == ConnectorTypeLark || connectorType == ConnectorTypeLarkDrive {
+		if d.HasSystemCredentialMarker() {
+			return fmt.Errorf("%s does not support platform-managed Feishu system credentials", connectorType)
+		}
+		return nil
+	}
+	if !IsFeishuSystemConnectorType(connectorType) {
+		return nil
+	}
+	if err := validateCredentialSourceMarker(d.Settings["credential_source"]); err != nil {
+		return err
+	}
+	if err := validateCredentialSourceMarker(d.Credentials["credential_source"]); err != nil {
+		return err
+	}
+	if !d.UsesSystemFeishu(connectorType) {
+		return nil
+	}
+	if d.Settings["credential_reference"] != nil {
+		return fmt.Errorf("system Feishu credentials cannot be combined with a personal credential reference")
+	}
+	for k, v := range d.Credentials {
+		if k == "credential_source" {
+			continue
+		}
+		if hasNonEmptyConfigValue(v) {
+			return fmt.Errorf("system Feishu mode does not accept custom credentials (%s)", k)
+		}
+	}
+	for _, key := range []string{"app_id", "app_secret", "base_url"} {
+		if hasNonEmptyConfigValue(d.Settings[key]) {
+			return fmt.Errorf("system Feishu mode does not accept custom %s override", key)
+		}
+	}
+	return nil
+}
+
+func validateCredentialSourceMarker(v interface{}) error {
+	if v == nil {
+		return nil
+	}
+	s, ok := v.(string)
+	if !ok {
+		return fmt.Errorf("invalid credential_source type")
+	}
+	if s != "" && s != CredentialSourceSystem {
+		return fmt.Errorf("unsupported credential_source %q", s)
+	}
+	return nil
+}
+
+func hasNonEmptyConfigValue(v interface{}) bool {
+	if v == nil {
+		return false
+	}
+	switch val := v.(type) {
+	case string:
+		return val != ""
+	default:
+		return true
+	}
+}
+
 // UsesSystemConfluence is a reference to deployment-managed credentials, never
 // a container for those credentials. Raw validation requests may carry the
 // marker in Credentials; persistence canonicalizes it into Settings.
 func (d DataSourceConfig) UsesSystemConfluence() bool {
-	return d.Settings["credential_source"] == "system" || d.Credentials["credential_source"] == "system"
+	return d.Settings["credential_source"] == CredentialSourceSystem || d.Credentials["credential_source"] == CredentialSourceSystem
 }
 
 // Resource represents a syncable resource (document, folder, space) from external system

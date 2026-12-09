@@ -34,9 +34,17 @@ export const importFeishu = (kb: string, url: string, auth_mode?: FeishuAuthMode
 export const listFeishuImports = (kb: string) => get<FeishuImport[]>(`/api/v1/knowledge-bases/${encodeURIComponent(kb)}/feishu`)
 export const enableFeishuSource = (kb: string, id: string) => post<{ id: string; status: string; schedule: string }>(`/api/v1/knowledge-bases/${encodeURIComponent(kb)}/feishu/imports/${encodeURIComponent(id)}/source`, {})
 export const feishuSourceAction = (kb: string, id: string, action: 'sync' | 'pause' | 'resume' | 'rebind') => post(`/api/v1/knowledge-bases/${encodeURIComponent(kb)}/feishu/imports/${encodeURIComponent(id)}/source/${action}`, {})
-export const getFeishuApp = () => get<{ configured: boolean; v2_available?: boolean; capabilities?: FeishuCapabilities; auth_mode?: FeishuAuthMode; app_id?: string; redirect_uri?: string; enabled?: boolean }>('/api/v1/system/admin/feishu')
-export const saveFeishuApp = (config: { capabilities?: FeishuCapabilities; auth_mode?: FeishuAuthMode; app_id: string; client_secret: string; redirect_uri: string; enabled: boolean }) => put('/api/v1/system/admin/feishu', config)
-export const testFeishuApp = () => post('/api/v1/system/admin/feishu/test')
+export type FeishuAppTestResult = {
+  valid: boolean
+  credentials_valid: boolean
+  api_permissions_verified: boolean
+  resource_access_verified: boolean
+  display_name?: string
+  datasource_enabled?: boolean
+}
+export const getFeishuApp = () => get<{ configured: boolean; v2_available?: boolean; capabilities?: FeishuCapabilities; auth_mode?: FeishuAuthMode; app_id?: string; redirect_uri?: string; enabled?: boolean; datasource_enabled?: boolean; display_name?: string }>('/api/v1/system/admin/feishu')
+export const saveFeishuApp = (config: { capabilities?: FeishuCapabilities; auth_mode?: FeishuAuthMode; app_id: string; client_secret: string; redirect_uri: string; enabled: boolean; datasource_enabled?: boolean; display_name?: string }) => put('/api/v1/system/admin/feishu', config)
+export const testFeishuApp = () => post<FeishuAppTestResult>('/api/v1/system/admin/feishu/test')
 export type FeishuConnection = { id?: string; kind: FeishuAuthMode; connected: boolean }
 export type FeishuResource = { id: string; name: string; type: string; url?: string; has_children: boolean; space_id?: string; is_shortcut?: boolean }
 export type FeishuResourcePage = { items: FeishuResource[]; has_more: boolean; cursor?: string; coverage: string }

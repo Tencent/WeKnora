@@ -160,11 +160,12 @@ func (h *FeishuPersonalHandler) SaveConfig(c *gin.Context) {
 
 // TestConfig provides the test config operation.
 func (h *FeishuPersonalHandler) TestConfig(c *gin.Context) {
-	if err := h.svc.TestApp(c.Request.Context()); err != nil {
+	res, err := h.svc.TestAppDetailed(c.Request.Context())
+	if err != nil {
 		feishuFailureResponse(c, err)
 		return
 	}
-	c.JSON(200, gin.H{"valid": true})
+	c.JSON(200, res)
 }
 
 // Authorize provides the authorize operation.

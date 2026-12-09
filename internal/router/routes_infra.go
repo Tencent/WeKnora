@@ -338,6 +338,7 @@ func RegisterDataSourceRoutes(
 		// internal/handler/datasource_credentials.go). — Admin+
 		ds.PUT("/:id/credentials", g.Viewer(), handler.SourceWriteAccess, credHandler.Put)
 		ds.DELETE("/:id/credentials/:field", g.Viewer(), handler.SourceWriteAccess, credHandler.DeleteField)
+		ds.POST("/:id/credential-mode", g.Viewer(), handler.SourceWriteAccess, credHandler.SwitchMode)
 
 		// Connection and resource management — Admin+
 		ds.POST("/:id/validate", g.Viewer(), handler.SourceWriteAccess, handler.ValidateConnection)

@@ -20,13 +20,27 @@ import (
 // enumeration and Fetch dispatch differ. See 飞书云盘数据源设计.md and
 // ADR-0001..0004.
 type DriveConnector struct {
-	region core.Region
+	region      core.Region
+	systemCreds core.SystemCredentialProvider
 }
 
 // NewDriveConnector creates a Drive connector for the given region
 // (RegionFeishuDrive or RegionLarkDrive).
 func NewDriveConnector(region core.Region) *DriveConnector {
 	return &DriveConnector{region: region}
+}
+
+// NewDriveConnectorWithCredentials creates a Drive connector with an injected
+// platform-managed credential provider. International Lark Drive connectors never receive it.
+func NewDriveConnectorWithCredentials(region core.Region, provider core.SystemCredentialProvider) *DriveConnector {
+	if !types.IsFeishuSystemConnectorType(region.ConnectorType) {
+		provider = nil
+	}
+	return &DriveConnector{region: region, systemCreds: provider}
+}
+
+func (c *DriveConnector) parseConfig(ctx context.Context, config *types.DataSourceConfig) (*core.Config, error) {
+	return core.ParseFeishuConfigWithProvider(ctx, config, c.region, c.systemCreds)
 }
 
 // Drive supports resumable streaming sync; the service prefers FetchStream over
@@ -45,7 +59,7 @@ func (c *DriveConnector) Type() string {
 // connectivity. It does not validate folder_token here - that is done in
 // ListResources when the user loads the tree root. Mirrors the wiki Connector.
 func (c *DriveConnector) Validate(ctx context.Context, config *types.DataSourceConfig) error {
-	feishuConfig, err := core.ParseFeishuConfig(config, c.region)
+	feishuConfig, err := c.parseConfig(ctx, config)
 	if err != nil {
 		return err
 	}
@@ -87,7 +101,7 @@ func (c *DriveConnector) Validate(ctx context.Context, config *types.DataSourceC
 func (c *DriveConnector) ListResources(
 	ctx context.Context, config *types.DataSourceConfig, parentID string,
 ) ([]types.Resource, error) {
-	feishuConfig, err := core.ParseFeishuConfig(config, c.region)
+	feishuConfig, err := c.parseConfig(ctx, config)
 	if err != nil {
 		return nil, err
 	}
@@ -155,7 +169,7 @@ func (c *DriveConnector) ListResources(
 func (c *DriveConnector) ResolveResourceAncestors(
 	ctx context.Context, config *types.DataSourceConfig, resourceIDs []string,
 ) ([]string, error) {
-	feishuConfig, err := core.ParseFeishuConfig(config, c.region)
+	feishuConfig, err := c.parseConfig(ctx, config)
 	if err != nil {
 		return nil, err
 	}
@@ -250,7 +264,7 @@ func buildDriveAncestorChain(rootFolderToken, cur string, parentChain map[string
 func (c *DriveConnector) FetchAll(
 	ctx context.Context, config *types.DataSourceConfig, resourceIDs []string,
 ) ([]types.FetchedItem, error) {
-	feishuConfig, err := core.ParseFeishuConfig(config, c.region)
+	feishuConfig, err := c.parseConfig(ctx, config)
 	if err != nil {
 		return nil, err
 	}
@@ -265,7 +279,7 @@ func (c *DriveConnector) FetchAll(
 func (c *DriveConnector) FetchIncremental(
 	ctx context.Context, config *types.DataSourceConfig, cursor *types.SyncCursor,
 ) ([]types.FetchedItem, *types.SyncCursor, error) {
-	feishuConfig, err := core.ParseFeishuConfig(config, c.region)
+	feishuConfig, err := c.parseConfig(ctx, config)
 	if err != nil {
 		return nil, nil, err
 	}
@@ -304,7 +318,7 @@ func (c *DriveConnector) FetchFullStream(
 func (c *DriveConnector) FetchDocument(
 	ctx context.Context, config *types.DataSourceConfig, root, externalID string,
 ) (*types.FetchedItem, error) {
-	cfg, err := core.ParseFeishuConfig(config, c.region)
+	cfg, err := c.parseConfig(ctx, config)
 	if err != nil {
 		return nil, err
 	}
@@ -315,7 +329,7 @@ func (c *DriveConnector) fetchStream(
 	ctx context.Context, config *types.DataSourceConfig,
 	cursor *types.SyncCursor, h datasource.StreamHandler, full bool,
 ) (*types.SyncCursor, error) {
-	feishuConfig, err := core.ParseFeishuConfig(config, c.region)
+	feishuConfig, err := c.parseConfig(ctx, config)
 	if err != nil {
 		return nil, err
 	}

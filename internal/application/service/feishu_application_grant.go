@@ -73,6 +73,13 @@ func validateFeishuModeConfig(cfg *FeishuAppConfig) error {
 	}
 	switch types.FeishuAuthMode(cfg.AuthMode) {
 	case types.FeishuUserOAuth:
+		if !cfg.Enabled && strings.TrimSpace(cfg.RedirectURI) == "" {
+			if !strings.HasPrefix(cfg.AppID, "cli_") || len(cfg.AppID) > 128 || cfg.Secret == "" ||
+				len(cfg.Secret) > 1024 {
+				return errors.New("invalid application credentials")
+			}
+			return nil
+		}
 		return validateFeishuApp(cfg)
 	case types.FeishuApplicationGrant:
 		if cfg.RedirectURI != "" {

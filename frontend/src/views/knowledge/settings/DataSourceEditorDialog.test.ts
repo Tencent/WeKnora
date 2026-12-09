@@ -24,12 +24,16 @@ async function fixture({
   type = 'gitlab',
   settings = { projects: [{ project_id: '123', paths: [] }] },
   role = 'admin',
+  connectorTypes = [],
+  switchModeFail = false,
 }: {
   configured?: boolean
   create?: boolean
   type?: string
   settings?: Record<string, unknown>
   role?: 'admin' | 'contributor' | 'viewer'
+  connectorTypes?: any[]
+  switchModeFail?: boolean
 } = {}) {
   const calls: Array<{ method: string; args: any[] }> = []
   let storedToken = configured ? 'expired-token' : ''
@@ -38,7 +42,7 @@ async function fixture({
       calls.push({ method: 'createDataSource', args: [JSON.parse(JSON.stringify(data))] })
       return { data: { id: 'new-source' } }
     },
-    async getConnectorTypes() { return [] },
+    async getConnectorTypes() { return connectorTypes },
     async listResourcePage(id: string, options: any = {}): Promise<any> {
       calls.push({ method: 'listResourcePage', args: [id, options] })
       return { items: [{ external_id: options.cursor ? 'space-two' : 'space-one', name: options.q || 'Engineering', type: 'space', has_children: true, metadata: { space_key: 'ENG' } }], next_cursor: options.cursor ? '' : 'next' }
@@ -50,6 +54,8 @@ async function fixture({
     async validateCredentials(type: string, credentials: Record<string, string>) {
       calls.push({ method: 'validateCredentials', args: [type, { ...credentials }] })
       if (type === 'confluence' && credentials.credential_source === 'system') return
+      if ((type === 'feishu' || type === 'feishu_drive') && credentials.credential_source === 'system') return
+      if ((type === 'feishu' || type === 'feishu_drive') && credentials.app_id && credentials.app_secret) return
       if (credentials.access_token !== 'rotated-token') throw new Error('gitlab API /user: status 401')
     },
     async validateConnection(id: string) {
@@ -60,9 +66,23 @@ async function fixture({
       calls.push({ method: 'updateDataSource', args: [id, JSON.parse(JSON.stringify(data))] })
       // The main update endpoint deliberately preserves stored credentials.
     },
+    async deleteDataSource(id: string) {
+      calls.push({ method: 'deleteDataSource', args: [id] })
+    },
+    async triggerSync(id: string) {
+      calls.push({ method: 'triggerSync', args: [id] })
+    },
+    async switchDataSourceCredentialMode(id: string, mode: string, credentials?: Record<string, any>) {
+      calls.push({ method: 'switchDataSourceCredentialMode', args: [id, mode, credentials ? { ...credentials } : undefined] })
+      if (switchModeFail) throw new Error('credential mode switch rejected')
+      storedToken = mode
+    },
     async putDataSourceCredentials(id: string, credentials: Record<string, string>) {
       calls.push({ method: 'putDataSourceCredentials', args: [id, { ...credentials }] })
       storedToken = credentials.access_token
+    },
+    async deleteDataSourceCredentials(id: string) {
+      calls.push({ method: 'deleteDataSourceCredentials', args: [id] })
     },
   }
   const props = reactive({
@@ -105,6 +125,8 @@ async function fixture({
   const app = renderer.createApp({ render: () => h(component, { ...props, ref: instance }) })
   app.mount({})
   props.visible = true
+  await nextTick()
+  await new Promise<void>(resolve => setImmediate(resolve))
   await nextTick()
   const vm = instance.value
   async function replace(token = 'rotated-token') {
@@ -522,4 +544,207 @@ test('Cloud hierarchy limitation stays visible after an empty space expansion', 
     await nextTick()
     assert.equal(f.vm.visibleTree.some((row: any) => row.noticeAfter), true)
   } finally { f.close() }
+})
+
+const FEISHU_PLATFORM_CONNECTORS = [
+  { type: 'feishu', system_account: { enabled: true, display_name: '文档小助手（CSBU知识库）' } },
+  { type: 'feishu_drive', system_account: { enabled: true, display_name: '文档小助手（CSBU知识库）' } },
+  { type: 'lark' },
+  { type: 'lark_drive' },
+]
+
+test('DataSourceEditorDialog SFC template compiles cleanly against script bindings', () => {
+  const { compileTemplate } = require('@vue/compiler-sfc')
+  const scriptCompiled = compileScript(descriptor, { id: 'datasource-editor-tpl-check' })
+  const tplCompiled = compileTemplate({
+    source: descriptor.template!.content,
+    filename,
+    id: 'datasource-editor-tpl-check',
+    compilerOptions: { bindingMetadata: scriptCompiled.bindings },
+  })
+  assert.deepEqual(tplCompiled.errors, [])
+})
+
+test('new Feishu Wiki defaults to platform app when enabled and hides secret inputs', async () => {
+  const f = await fixture({ create: true, connectorTypes: FEISHU_PLATFORM_CONNECTORS })
+  try {
+    f.vm.selectType(f.vm.connectorDefs.find((def: any) => def.type === 'feishu'))
+    await nextTick()
+    assert.equal(f.vm.usesSystemFeishu, true)
+    assert.equal(f.vm.feishuPlatformAppDisplayName, '文档小助手（CSBU知识库）')
+    assert.equal(f.vm.credentialsInputVisible, false)
+    assert.equal(f.vm.displayedCredentialFields.length, 0)
+
+    const payload = f.vm.buildConfigPayload()
+    assert.equal(payload.settings.credential_source, 'system')
+    assert.deepEqual(JSON.parse(JSON.stringify(payload.credentials)), {})
+
+    await f.vm.testConnection()
+    assert.equal(f.vm.testResult, 'success')
+    const valCall = f.calls.find(c => c.method === 'validateCredentials')
+    assert.equal(valCall?.args[0], 'feishu')
+    assert.deepEqual(JSON.parse(JSON.stringify(valCall?.args[1])), { credential_source: 'system' })
+  } finally { f.close() }
+})
+
+test('new Feishu Drive defaults to platform app and preserves folder URL/token loading', async () => {
+  const f = await fixture({ create: true, connectorTypes: FEISHU_PLATFORM_CONNECTORS })
+  try {
+    f.vm.selectType(f.vm.connectorDefs.find((def: any) => def.type === 'feishu_drive'))
+    await nextTick()
+    assert.equal(f.vm.usesSystemFeishu, true)
+    assert.equal(f.vm.credentialsInputVisible, false)
+    f.vm.driveFolderToken = 'https://team.feishu.cn/drive/folder/fldcnPlatformRoot?from=share'
+    await f.vm.loadDriveRoot()
+    const createCall = f.calls.find(c => c.method === 'createDataSource')
+    assert.ok(createCall)
+    assert.equal(createCall.args[0].config.settings.credential_source, 'system')
+    assert.deepEqual(createCall.args[0].config.credentials, {})
+    assert.deepEqual(createCall.args[0].config.resource_ids, ['fldcnPlatformRoot'])
+  } finally { f.close() }
+})
+
+test('unavailable platform app stays in custom mode without fake configured state', async () => {
+  const f = await fixture({
+    create: true,
+    connectorTypes: [
+      { type: 'feishu', system_account: { enabled: false, display_name: '文档小助手（CSBU知识库）' } },
+      { type: 'feishu_drive', system_account: { enabled: false, display_name: '文档小助手（CSBU知识库）' } },
+    ],
+  })
+  try {
+    f.vm.selectType(f.vm.connectorDefs.find((def: any) => def.type === 'feishu'))
+    await nextTick()
+    assert.equal(f.vm.usesSystemFeishu, false)
+    assert.equal(f.vm.credentialsInputVisible, true)
+    assert.ok(f.vm.displayedCredentialFields.some((fld: any) => fld.key === 'app_id'))
+    assert.ok(f.vm.displayedCredentialFields.some((fld: any) => fld.key === 'app_secret'))
+
+    // Even if forced to system mode while disabled, step 1 validation fails closed.
+    f.vm.useSystemFeishu()
+    assert.equal(f.vm.validateStep1Fields(), false)
+    assert.equal(f.vm.testResult, 'error')
+  } finally { f.close() }
+})
+
+test('create mode switches cleanly between platform app and custom app', async () => {
+  const f = await fixture({ create: true, connectorTypes: FEISHU_PLATFORM_CONNECTORS })
+  try {
+    f.vm.selectType(f.vm.connectorDefs.find((def: any) => def.type === 'feishu'))
+    assert.equal(f.vm.usesSystemFeishu, true)
+
+    f.vm.useCustomFeishu()
+    assert.equal(f.vm.usesSystemFeishu, false)
+    assert.equal(f.vm.form.config.settings.credential_source, undefined)
+    assert.equal(f.vm.credentialsInputVisible, true)
+    assert.ok(f.vm.displayedCredentialFields.some((fld: any) => fld.key === 'app_id'))
+
+    f.vm.form.config.credentials = { app_id: 'cli_custom_user', app_secret: 'sec_user' }
+    f.vm.useSystemFeishu()
+    assert.equal(f.vm.usesSystemFeishu, true)
+    assert.deepEqual(JSON.parse(JSON.stringify(f.vm.form.config.credentials)), { credential_source: 'system' })
+    assert.deepEqual(JSON.parse(JSON.stringify(f.vm.buildConfigPayload().credentials)), {})
+  } finally { f.close() }
+})
+
+test('Lark connectors never adopt mainland platform default app', async () => {
+  const f = await fixture({ create: true, connectorTypes: FEISHU_PLATFORM_CONNECTORS })
+  try {
+    for (const larkType of ['lark', 'lark_drive']) {
+      f.vm.selectType(f.vm.connectorDefs.find((def: any) => def.type === larkType))
+      assert.equal(f.vm.usesSystemFeishu, false)
+      assert.equal(f.vm.credentialsInputVisible, true)
+      assert.equal(f.vm.form.config.settings.credential_source, undefined)
+    }
+  } finally { f.close() }
+})
+
+test('editing historical custom Feishu source preserves custom mode and never auto-migrates', async () => {
+  const f = await fixture({
+    create: false,
+    type: 'feishu',
+    configured: true,
+    settings: {},
+    connectorTypes: FEISHU_PLATFORM_CONNECTORS,
+  })
+  try {
+    assert.equal(f.vm.usesSystemFeishu, false)
+    assert.equal(f.vm.originalFeishuSystemMode, false)
+    assert.equal(f.vm.feishuCredentialModeChanged, false)
+    assert.equal(f.vm.credentialsInputVisible, false)
+  } finally { f.close() }
+})
+
+test('editing system Feishu source preserves system mode without exposing credentials', async () => {
+  const f = await fixture({
+    create: false,
+    type: 'feishu',
+    configured: true,
+    settings: { credential_source: 'system' },
+    connectorTypes: FEISHU_PLATFORM_CONNECTORS,
+  })
+  try {
+    assert.equal(f.vm.usesSystemFeishu, true)
+    assert.equal(f.vm.originalFeishuSystemMode, true)
+    assert.equal(f.vm.credentialsInputVisible, false)
+    assert.equal(f.vm.displayedCredentialFields.length, 0)
+    assert.deepEqual(JSON.parse(JSON.stringify(f.vm.form.config.credentials)), {})
+  } finally { f.close() }
+})
+
+test('edit mode performs atomic credential mode switch on save, rolls back on failure, and cancel mutates nothing', async () => {
+  // 1. Atomic success: historical custom -> system
+  const ok = await fixture({
+    create: false,
+    type: 'feishu',
+    configured: true,
+    settings: {},
+    connectorTypes: FEISHU_PLATFORM_CONNECTORS,
+  })
+  try {
+    ok.vm.useSystemFeishu()
+    assert.equal(ok.vm.feishuCredentialModeChanged, true)
+    await ok.vm.handleSubmit()
+    assert.deepEqual(
+      ok.calls.map(c => c.method),
+      ['switchDataSourceCredentialMode', 'updateDataSource'],
+    )
+    assert.deepEqual(ok.calls[0].args, ['source-one', 'system', undefined])
+  } finally { ok.close() }
+
+  // 2. Atomic failure: switchDataSourceCredentialMode throws -> updateDataSource never called
+  const fail = await fixture({
+    create: false,
+    type: 'feishu',
+    configured: true,
+    settings: { credential_source: 'system' },
+    connectorTypes: FEISHU_PLATFORM_CONNECTORS,
+    switchModeFail: true,
+  })
+  try {
+    fail.vm.useCustomFeishu()
+    assert.equal(fail.vm.credentialsInputVisible, true)
+    fail.vm.form.config.credentials = { app_id: 'cli_bad', app_secret: 'bad_sec' }
+    await fail.vm.handleSubmit()
+    assert.deepEqual(fail.calls.map(c => c.method), ['switchDataSourceCredentialMode'])
+    assert.equal(fail.vm.originalFeishuSystemMode, true)
+  } finally { fail.close() }
+
+  // 3. Cancel edit without saving leaves stored datasource untouched (0 mutations)
+  const cancel = await fixture({
+    create: false,
+    type: 'feishu_drive',
+    configured: true,
+    settings: {},
+    connectorTypes: FEISHU_PLATFORM_CONNECTORS,
+  })
+  try {
+    cancel.vm.useSystemFeishu()
+    cancel.vm.handleClose()
+    await nextTick()
+    assert.deepEqual(
+      cancel.calls.filter(c => c.method !== 'getConnectorTypes'),
+      [],
+    )
+  } finally { cancel.close() }
 })

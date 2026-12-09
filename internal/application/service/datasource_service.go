@@ -16,6 +16,7 @@ import (
 	"github.com/Tencent/WeKnora/internal/application/access"
 	apprepo "github.com/Tencent/WeKnora/internal/application/repository"
 	"github.com/Tencent/WeKnora/internal/datasource"
+	feishuCore "github.com/Tencent/WeKnora/internal/datasource/connector/feishu/core"
 	"github.com/Tencent/WeKnora/internal/feishusafety"
 	"github.com/Tencent/WeKnora/internal/feishusynccontrol"
 	"github.com/Tencent/WeKnora/internal/logger"
@@ -102,7 +103,14 @@ func (s *DataSourceService) CreateDataSource(
 	}
 
 	// Validate configuration
-	if cfg, err := ds.ParseConfig(); err == nil && cfg != nil {
+	cfg, err := ds.ParseConfig()
+	if err != nil {
+		return nil, datasource.ErrInvalidConfig
+	}
+	if cfg != nil {
+		if err := cfg.ValidateFeishuCredentialMode(ds.Type); err != nil {
+			return nil, err
+		}
 		cfg.StripNonSecretCredentials(ds.Type)
 		if blob, err := cfg.ToJSON(); err == nil {
 			ds.Config = blob
@@ -217,8 +225,32 @@ func (s *DataSourceService) UpdateDataSource(
 	var mergedCfg, existingParsedCfg *types.DataSourceConfig
 	if len(ds.Config) > 0 {
 		incomingCfg, parseIncErr := ds.ParseConfig()
+		if parseIncErr != nil {
+			return nil, datasource.ErrInvalidConfig
+		}
 		existingCfg, parseExErr := existing.ParseConfig()
-		if parseIncErr == nil && parseExErr == nil && incomingCfg != nil {
+		if parseExErr != nil {
+			return nil, parseExErr
+		}
+		if incomingCfg != nil {
+			if err := incomingCfg.ValidateFeishuCredentialMode(ds.Type); err != nil {
+				return nil, err
+			}
+			if types.IsFeishuSystemConnectorType(existing.Type) ||
+				types.IsFeishuSystemConnectorType(ds.Type) {
+				existingIsSystem := existingCfg != nil && existingCfg.UsesSystemFeishu(existing.Type)
+				incomingIsSystem := incomingCfg.UsesSystemFeishu(ds.Type)
+				if existingIsSystem != incomingIsSystem {
+					return nil, fmt.Errorf(
+						"changing Feishu credential mode requires the credential-mode endpoint",
+					)
+				}
+				if existingIsSystem && hasNonSystemCredentialKeys(incomingCfg.Credentials) {
+					return nil, fmt.Errorf(
+						"system-managed Feishu credentials cannot be modified through update",
+					)
+				}
+			}
 			if incomingCfg.HasCredentials() {
 				logger.Warnf(ctx,
 					"deprecated: credentials in PUT /datasource/%s body are ignored; use "+
@@ -315,6 +347,15 @@ func (s *DataSourceService) UpdateDataSource(
 	return ds, nil
 }
 
+func hasNonSystemCredentialKeys(creds map[string]interface{}) bool {
+	for k := range creds {
+		if k != "credential_source" {
+			return true
+		}
+	}
+	return false
+}
+
 // UpdateDataSourceCredentials replaces the connector credential map. This is
 // a single atomic write; the previous credential set is discarded entirely
 // (callers cannot patch individual keys because half-configured connector
@@ -337,8 +378,15 @@ func (s *DataSourceService) UpdateDataSourceCredentials(
 	if parsed == nil {
 		parsed = &types.DataSourceConfig{Type: existing.Type}
 	}
-	if existing.Type == types.ConnectorTypeConfluence && parsed.UsesSystemConfluence() {
+	if (existing.Type == types.ConnectorTypeConfluence && parsed.UsesSystemConfluence()) ||
+		parsed.UsesSystemFeishu(existing.Type) {
 		return nil, fmt.Errorf("system-managed credentials cannot be modified")
+	}
+	if types.IsFeishuSystemConnectorType(existing.Type) {
+		tmp := types.DataSourceConfig{Type: existing.Type, Credentials: credentials}
+		if tmp.HasSystemCredentialMarker() {
+			return nil, fmt.Errorf("switching to system Feishu mode requires the credential-mode endpoint")
+		}
 	}
 	parsed.Credentials = credentials
 	parsed.StripNonSecretCredentials(existing.Type)
@@ -393,7 +441,8 @@ func (s *DataSourceService) ClearDataSourceCredentials(ctx context.Context, id s
 	if parsed == nil {
 		return nil
 	}
-	if existing.Type == types.ConnectorTypeConfluence && parsed.UsesSystemConfluence() {
+	if (existing.Type == types.ConnectorTypeConfluence && parsed.UsesSystemConfluence()) ||
+		parsed.UsesSystemFeishu(existing.Type) {
 		return fmt.Errorf("system-managed credentials cannot be removed")
 	}
 	parsed.StripNonSecretCredentials(existing.Type)
@@ -431,6 +480,135 @@ func (s *DataSourceService) ClearDataSourceCredentials(ctx context.Context, id s
 		},
 	)
 	return nil
+}
+
+// SwitchDataSourceCredentialMode atomically switches a mainland Feishu data source
+// between platform-managed ("system") and custom ("custom") credential modes.
+//
+// Target credentials are validated live before any persistence occurs: if validation
+// fails, the existing data source row and its credentials remain completely untouched.
+// Successful transitions persist the mode change, clear old credentials, and store
+// new encrypted credentials (if custom) in one atomic repository update.
+func (s *DataSourceService) SwitchDataSourceCredentialMode(
+	ctx context.Context,
+	id string,
+	mode string,
+	credentials map[string]interface{},
+) (*types.DataSource, error) {
+	if id == "" {
+		return nil, datasource.ErrDataSourceInvalid
+	}
+	mode = strings.TrimSpace(mode)
+	if mode != types.CredentialSourceSystem && mode != "custom" {
+		return nil, fmt.Errorf("unsupported credential mode %q", mode)
+	}
+	existing, err := s.dsRepo.FindByID(ctx, id)
+	if err != nil {
+		return nil, err
+	}
+	if datasource.LegacyFeishuSyncSuspended(existing.Type) {
+		return nil, datasource.ErrLegacyFeishuSyncSuspended
+	}
+	if !types.IsFeishuSystemConnectorType(existing.Type) {
+		return nil, fmt.Errorf("%s does not support Feishu credential mode switching", existing.Type)
+	}
+	if e := checkFeishuSourceOwner(ctx, existing); e != nil {
+		return nil, e
+	}
+	existingCfg, err := existing.ParseConfig()
+	if err != nil {
+		return nil, err
+	}
+	if existingCfg == nil {
+		existingCfg = &types.DataSourceConfig{Type: existing.Type}
+	}
+	if ref, err := types.ParseFeishuSourceReference(existingCfg); err != nil {
+		return nil, err
+	} else if ref != nil {
+		return nil, types.ErrFeishuIdentityReference
+	}
+
+	nextSettings := make(map[string]interface{}, len(existingCfg.Settings)+1)
+	for k, v := range existingCfg.Settings {
+		nextSettings[k] = v
+	}
+	for _, key := range []string{"app_id", "app_secret", "base_url", "credential_source"} {
+		delete(nextSettings, key)
+	}
+	nextCfg := types.DataSourceConfig{
+		Type:        existing.Type,
+		ResourceIDs: slices.Clone(existingCfg.ResourceIDs),
+		Settings:    nextSettings,
+	}
+
+	switch mode {
+	case types.CredentialSourceSystem:
+		for k, v := range credentials {
+			if k == "credential_source" {
+				if s, ok := v.(string); ok && (s == "" || s == types.CredentialSourceSystem) {
+					continue
+				}
+			}
+			return nil, fmt.Errorf("system Feishu mode does not accept custom credentials")
+		}
+		nextCfg.Settings["credential_source"] = types.CredentialSourceSystem
+		nextCfg.Credentials = nil
+	case "custom":
+		if len(credentials) == 0 {
+			return nil, fmt.Errorf("custom credentials are required")
+		}
+		cleanCreds := make(map[string]interface{}, len(credentials))
+		for k, v := range credentials {
+			if k == "credential_source" {
+				if s, ok := v.(string); ok && s != "" {
+					return nil, fmt.Errorf("custom Feishu mode cannot specify credential_source=%s", s)
+				}
+				continue
+			}
+			cleanCreds[k] = v
+		}
+		if len(cleanCreds) == 0 {
+			return nil, fmt.Errorf("custom credentials are required")
+		}
+		nextCfg.Credentials = cleanCreds
+	}
+
+	if err := nextCfg.ValidateFeishuCredentialMode(existing.Type); err != nil {
+		return nil, err
+	}
+	nextCfg.StripNonSecretCredentials(existing.Type)
+	blob, err := nextCfg.ToJSON()
+	if err != nil {
+		return nil, err
+	}
+
+	candidate := *existing
+	candidate.Config = blob
+	if err := s.validateDataSourceConfig(ctx, &candidate); err != nil {
+		return nil, err
+	}
+	if err := s.dsRepo.Update(ctx, &candidate); err != nil {
+		return nil, err
+	}
+	logger.Infof(ctx, "DataSource credential mode switched atomically: id=%s mode=%s",
+		secutils.SanitizeForLog(id), mode)
+	recordKBActivity(
+		ctx,
+		s.audit,
+		existing.TenantID,
+		existing.KnowledgeBaseID,
+		types.AuditActionDataSourceUpdated,
+		"data_source",
+		existing.ID,
+		types.AuditOutcomeSuccess,
+		map[string]any{
+			"name":            existing.Name,
+			"type":            existing.Type,
+			"credential_mode": mode,
+			"changed_fields":  []string{"credential_mode", "credentials"},
+		},
+	)
+	return &candidate, nil
 }
 
 // DeleteDataSource deletes a data source (soft delete)
@@ -1071,6 +1249,9 @@ func (s *DataSourceService) processSyncAttempt(ctx context.Context, task *asynq.
 		logger.Errorf(ctx, "connector not found: type=%s", ds.Type)
 		return s.failSyncAttempt(ctx, ds, syncLog, err, "Connector not found")
 	}
+	// Reuse platform-managed Feishu credentials within this single sync attempt
+	// so multi-document syncs avoid N+1 DB lookups while preserving per-run freshness.
+	ctx = feishuCore.WithSystemCredentialScope(ctx)
 
 	// Parse configuration
 	config, err := ds.ParseConfig()
@@ -1960,6 +2141,9 @@ func (s *DataSourceService) ValidateCredentials(
 	config := &types.DataSourceConfig{
 		Type:        connectorType,
 		Credentials: credentials,
+	}
+	if err := config.ValidateFeishuCredentialMode(connectorType); err != nil {
+		return err
 	}
 	config.StripNonSecretCredentials(connectorType)
 	if err := connector.Validate(ctx, config); err != nil {

@@ -128,3 +128,37 @@ func TestDataSourceResponse_NoConfig(t *testing.T) {
 	// No config jsonb stored → no config object in the response.
 	assert.NotContains(t, string(body), `"config":`)
 }
+
+func TestDataSourceResponse_FeishuSystemMode(t *testing.T) {
+	for _, connType := range []string{types.ConnectorTypeFeishu, types.ConnectorTypeFeishuDrive} {
+		t.Run(connType, func(t *testing.T) {
+			cfg := types.DataSourceConfig{
+				Type: connType,
+				Settings: map[string]interface{}{
+					"credential_source": types.CredentialSourceSystem,
+					"app_id":            "should-be-stripped",
+				},
+				ResourceIDs: []string{"space-1"},
+			}
+			blob, err := cfg.ToJSON()
+			assert.NoError(t, err)
+			ds := &types.DataSource{
+				ID:     "ds-sys-" + connType,
+				Name:   "feishu-sys",
+				Type:   connType,
+				Config: blob,
+			}
+			resp := NewDataSourceResponse(ds)
+			assert.True(t, resp.Credentials["credentials"].Configured)
+			if assert.NotNil(t, resp.Config) {
+				assert.Equal(t, types.CredentialSourceSystem, resp.Config.Settings["credential_source"])
+				assert.Nil(t, resp.Config.Settings["app_id"])
+			}
+			body, err := json.Marshal(resp)
+			assert.NoError(t, err)
+			assert.Contains(t, string(body), `"credential_source":"system"`)
+			assert.NotContains(t, string(body), "should-be-stripped")
+			assert.NotContains(t, string(body), "app_secret")
+		})
+	}
+}

@@ -513,7 +513,7 @@ func BuildContainer(container *dig.Container) *dig.Container {
 
 	// Data source sync framework
 	logger.Debugf(ctx, "[Container] Registering data source sync framework...")
-	must(container.Provide(initConnectorRegistry))
+	must(container.Provide(initConnectorRegistryWithFeishu))
 	must(container.Provide(datasource.NewScheduler))
 	must(container.Provide(service.NewDataSourceService))
 	must(container.Invoke(startFeishuSyncControl))
@@ -644,7 +644,13 @@ func BuildContainer(container *dig.Container) *dig.Container {
 	must(container.Provide(handler.NewMemoryHandler))
 
 	// Data source handler
-	must(container.Provide(handler.NewDataSourceHandler))
+	must(container.Provide(func(
+		dsSvc interfaces.DataSourceService,
+		kbSvc interfaces.KnowledgeBaseService,
+		feishuSvc *service.FeishuPersonalService,
+	) *handler.DataSourceHandler {
+		return handler.NewDataSourceHandler(dsSvc, kbSvc).WithFeishuSystemAppInfo(feishuSvc)
+	}))
 	// Wiki page handler
 	must(container.Provide(handler.NewWikiPageHandler))
 	// IM integration
@@ -1949,20 +1955,33 @@ func registerIMService(imService *imPkg.Service, cleaner interfaces.ResourceClea
 // Aggregates registration errors via errors.Join so a misconfigured or duplicated connector fails
 // container initialization loudly instead of silently disabling the feature at runtime.
 func initConnectorRegistry() (*datasource.ConnectorRegistry, error) {
+	return initConnectorRegistryWithProvider(nil)
+}
+
+func initConnectorRegistryWithFeishu(
+	feishuSvc *service.FeishuPersonalService,
+) (*datasource.ConnectorRegistry, error) {
+	return initConnectorRegistryWithProvider(feishuSvc)
+}
+
+func initConnectorRegistryWithProvider(
+	feishuSystemCreds core.SystemCredentialProvider,
+) (*datasource.ConnectorRegistry, error) {
 	registry := datasource.NewConnectorRegistry()
 
 	var errs error
-	if err := registry.Register(wiki.NewConnector(core.RegionFeishu)); err != nil {
+	if err := registry.Register(wiki.NewConnectorWithCredentials(core.RegionFeishu, feishuSystemCreds)); err != nil {
 		errs = errors.Join(errs, fmt.Errorf("register feishu connector: %w", err))
 	}
 	// Lark is Feishu's international cloud: same connector, different host/tenant.
+	// Deliberately never receives the mainland platform credential provider.
 	if err := registry.Register(wiki.NewConnector(core.RegionLark)); err != nil {
 		errs = errors.Join(errs, fmt.Errorf("register lark connector: %w", err))
 	}
 	// Feishu/Lark Drive (云盘) mode: different connector type so the registry
 	// dispatches to the Drive connector. Shares core.Client/Region/export logic
 	// with the wiki connector. See 飞书云盘数据源设计.md / ADR-0001.
-	if err := registry.Register(drive.NewDriveConnector(core.RegionFeishuDrive)); err != nil {
+	if err := registry.Register(drive.NewDriveConnectorWithCredentials(core.RegionFeishuDrive, feishuSystemCreds)); err != nil {
 		errs = errors.Join(errs, fmt.Errorf("register feishu_drive connector: %w", err))
 	}
 	if err := registry.Register(drive.NewDriveConnector(core.RegionLarkDrive)); err != nil {

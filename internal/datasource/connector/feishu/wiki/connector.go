@@ -18,12 +18,26 @@ import (
 // the same code, for Lark: the two clouds expose an identical wiki/docx/drive
 // API surface. A core.Region picks the cloud — see region.go.
 type Connector struct {
-	region core.Region
+	region      core.Region
+	systemCreds core.SystemCredentialProvider
 }
 
 // NewConnector creates a connector for the given region (RegionFeishu or RegionLark).
 func NewConnector(region core.Region) *Connector {
 	return &Connector{region: region}
+}
+
+// NewConnectorWithCredentials creates a connector with an injected platform-managed
+// credential provider. Non-mainland regions (Lark) never receive the mainland provider.
+func NewConnectorWithCredentials(region core.Region, provider core.SystemCredentialProvider) *Connector {
+	if !types.IsFeishuSystemConnectorType(region.ConnectorType) {
+		provider = nil
+	}
+	return &Connector{region: region, systemCreds: provider}
+}
+
+func (c *Connector) parseConfig(ctx context.Context, config *types.DataSourceConfig) (*core.Config, error) {
+	return core.ParseFeishuConfigWithProvider(ctx, config, c.region, c.systemCreds)
 }
 
 // Feishu supports resumable streaming sync; the service prefers FetchStream over
@@ -40,7 +54,7 @@ func (c *Connector) Type() string {
 
 // Validate verifies that the Feishu configuration is valid by testing connectivity.
 func (c *Connector) Validate(ctx context.Context, config *types.DataSourceConfig) error {
-	feishuConfig, err := core.ParseFeishuConfig(config, c.region)
+	feishuConfig, err := c.parseConfig(ctx, config)
 	if err != nil {
 		return err
 	}
@@ -86,7 +100,7 @@ func (c *Connector) Validate(ctx context.Context, config *types.DataSourceConfig
 func (c *Connector) ListResources(
 	ctx context.Context, config *types.DataSourceConfig, parentID string,
 ) ([]types.Resource, error) {
-	feishuConfig, err := core.ParseFeishuConfig(config, c.region)
+	feishuConfig, err := c.parseConfig(ctx, config)
 	if err != nil {
 		return nil, err
 	}
@@ -157,7 +171,7 @@ func (c *Connector) ListResources(
 func (c *Connector) ResolveResourceAncestors(
 	ctx context.Context, config *types.DataSourceConfig, resourceIDs []string,
 ) ([]string, error) {
-	feishuConfig, err := core.ParseFeishuConfig(config, c.region)
+	feishuConfig, err := c.parseConfig(ctx, config)
 	if err != nil {
 		return nil, err
 	}
@@ -212,7 +226,7 @@ func (c *Connector) FetchAll(
 	config *types.DataSourceConfig,
 	resourceIDs []string,
 ) ([]types.FetchedItem, error) {
-	feishuConfig, err := core.ParseFeishuConfig(config, c.region)
+	feishuConfig, err := c.parseConfig(ctx, config)
 	if err != nil {
 		return nil, err
 	}
@@ -236,7 +250,7 @@ func (c *Connector) FetchIncremental(
 	config *types.DataSourceConfig,
 	cursor *types.SyncCursor,
 ) ([]types.FetchedItem, *types.SyncCursor, error) {
-	feishuConfig, err := core.ParseFeishuConfig(config, c.region)
+	feishuConfig, err := c.parseConfig(ctx, config)
 	if err != nil {
 		return nil, nil, err
 	}
@@ -281,7 +295,7 @@ func (c *Connector) FetchFullStream(
 func (c *Connector) FetchDocument(
 	ctx context.Context, config *types.DataSourceConfig, root, externalID string,
 ) (*types.FetchedItem, error) {
-	cfg, err := core.ParseFeishuConfig(config, c.region)
+	cfg, err := c.parseConfig(ctx, config)
 	if err != nil {
 		return nil, err
 	}
@@ -299,7 +313,7 @@ func (c *Connector) fetchStream(
 	ctx context.Context, config *types.DataSourceConfig,
 	cursor *types.SyncCursor, h datasource.StreamHandler, full bool,
 ) (*types.SyncCursor, error) {
-	feishuConfig, err := core.ParseFeishuConfig(config, c.region)
+	feishuConfig, err := c.parseConfig(ctx, config)
 	if err != nil {
 		return nil, err
 	}

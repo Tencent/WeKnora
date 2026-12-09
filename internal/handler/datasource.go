@@ -14,10 +14,16 @@ import (
 	"github.com/gin-gonic/gin"
 )
 
+// FeishuSystemAppInfoProvider supplies public non-secret platform Feishu app metadata.
+type FeishuSystemAppInfoProvider interface {
+	DatasourceAppInfo(ctx context.Context) types.DataSourceSystemAccountInfo
+}
+
 // DataSourceHandler handles HTTP requests for data source management
 type DataSourceHandler struct {
-	service   interfaces.DataSourceService
-	kbService interfaces.KnowledgeBaseService
+	service       interfaces.DataSourceService
+	kbService     interfaces.KnowledgeBaseService
+	feishuAppInfo FeishuSystemAppInfoProvider
 }
 
 // NewDataSourceHandler creates a new data source handler
@@ -29,6 +35,12 @@ func NewDataSourceHandler(
 		service:   service,
 		kbService: kbService,
 	}
+}
+
+// WithFeishuSystemAppInfo attaches the optional platform Feishu app info provider.
+func (h *DataSourceHandler) WithFeishuSystemAppInfo(provider FeishuSystemAppInfoProvider) *DataSourceHandler {
+	h.feishuAppInfo = provider
+	return h
 }
 
 // getTenantID safely extracts and validates tenant ID from context
@@ -702,11 +714,22 @@ func (h *DataSourceHandler) GetSyncLog(c *gin.Context) {
 // @Success 200 {object} []datasource.ConnectorMetadata
 // @Router /datasource/types [get]
 func (h *DataSourceHandler) GetAvailableConnectors(c *gin.Context) {
+	var feishuInfo *types.DataSourceSystemAccountInfo
+	if h.feishuAppInfo != nil {
+		info := h.feishuAppInfo.DatasourceAppInfo(c.Request.Context())
+		feishuInfo = &info
+	}
 	connectors := datasource.ListAvailableConnectors()
 	for i := range connectors {
-		if connectors[i].Type == types.ConnectorTypeConfluence {
+		switch connectors[i].Type {
+		case types.ConnectorTypeConfluence:
 			info := confluence.BuiltinProfileInfo()
 			connectors[i].SystemAccount = &info
+		case types.ConnectorTypeFeishu, types.ConnectorTypeFeishuDrive:
+			if feishuInfo != nil {
+				info := *feishuInfo
+				connectors[i].SystemAccount = &info
+			}
 		}
 	}
 	c.JSON(http.StatusOK, connectors)

@@ -104,7 +104,14 @@ export function replaceDocumentDeferrals(id: string, expectedPolicyHash: string,
   })
 }
 
+export interface ConnectorSystemAccountInfo {
+  enabled: boolean
+  base_url?: string
+  display_name?: string
+}
+
 export interface ConnectorMeta {
+  system_account?: ConnectorSystemAccountInfo
   type: string
   name: string
   description: string
@@ -233,4 +240,16 @@ export async function putDataSourceCredentials(
 
 export async function deleteDataSourceCredentials(id: string): Promise<void> {
   await del(`/api/v1/datasource/${id}/credentials/credentials`)
+}
+
+export async function switchDataSourceCredentialMode(
+  id: string,
+  mode: 'system' | 'custom',
+  credentials?: Record<string, unknown>,
+): Promise<DataSource> {
+  const response: any = await post(`/api/v1/datasource/${id}/credential-mode`, {
+    mode,
+    ...(credentials ? { credentials } : {}),
+  })
+  return (response.data ?? response) as DataSource
 }

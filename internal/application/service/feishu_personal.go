@@ -17,6 +17,7 @@ import (
 	"os"
 	"strings"
 	"time"
+	"unicode/utf8"
 
 	"github.com/Tencent/WeKnora/internal/application/access"
 	"github.com/Tencent/WeKnora/internal/application/repository"
@@ -31,7 +32,9 @@ import (
 
 const (
 	feishuAppSetting = "integration.feishu.personal_app"
-	feishuScopes     = "docx:document:readonly docs:document:export " +
+	// DefaultFeishuAppDisplayName is the default platform-managed Feishu app display name shown to users.
+	DefaultFeishuAppDisplayName = "文档小助手（CSBU知识库）"
+	feishuScopes                = "docx:document:readonly docs:document:export " +
 		"docs:document.media:download drive:drive.metadata:readonly " +
 		"drive:file:readonly wiki:wiki:readonly sheets:spreadsheet:readonly " +
 		"bitable:app:readonly offline_access"
@@ -60,7 +63,36 @@ type FeishuAppConfig struct {
 	Secret             string                          `json:"client_secret"`
 	RedirectURI        string                          `json:"redirect_uri"`
 	Enabled            bool                            `json:"enabled"`
+	DatasourceEnabled  bool                            `json:"datasource_enabled,omitempty"`
+	DisplayName        string                          `json:"display_name,omitempty"`
 	Version            string                          `json:"version"`
+}
+
+// FeishuAppTestResult distinguishes app credential validation from API scope and resource authorization.
+type FeishuAppTestResult struct {
+	Valid                  bool   `json:"valid"`
+	CredentialsValid       bool   `json:"credentials_valid"`
+	APIPermissionsVerified bool   `json:"api_permissions_verified"`
+	ResourceAccessVerified bool   `json:"resource_access_verified"`
+	DisplayName            string `json:"display_name"`
+	DatasourceEnabled      bool   `json:"datasource_enabled"`
+}
+
+// EffectiveDisplayName returns the configured platform app display name, or the KnowHub default.
+func (c *FeishuAppConfig) EffectiveDisplayName() string {
+	if c == nil {
+		return DefaultFeishuAppDisplayName
+	}
+	if name := strings.TrimSpace(c.DisplayName); name != "" {
+		return name
+	}
+	return DefaultFeishuAppDisplayName
+}
+
+// DatasourceAvailable reports whether the platform-managed app can serve Feishu data sources.
+func (c *FeishuAppConfig) DatasourceAvailable() bool {
+	return c != nil && c.DatasourceEnabled && c.AppID != "" && c.Secret != "" &&
+		len(utils.GetAESKey()) == 32
 }
 
 // FeishuPersonalService defines feishu personal service state.
@@ -170,13 +202,16 @@ func (s *FeishuPersonalService) SaveApp(ctx context.Context, cfg *FeishuAppConfi
 	if !types.IsSystemAdminFromContext(ctx) {
 		return errors.New("system_admin_required")
 	}
+	cfg.DisplayName = strings.TrimSpace(cfg.DisplayName)
+	if utf8.RuneCountInString(cfg.DisplayName) > 128 {
+		return errors.New("invalid application display name")
+	}
 	old, oldErr := s.app(ctx)
 	if oldErr == nil && old.Capabilities != nil && cfg.Capabilities == nil {
 		return errors.New("feishu_v2_configuration_required")
 	}
 	if cfg.Secret == "" {
-		old, err := s.app(ctx)
-		if err != nil || old.AppID != cfg.AppID {
+		if oldErr != nil || old.AppID != cfg.AppID {
 			return errors.New("client_secret_required")
 		}
 		cfg.Secret = old.Secret
@@ -210,7 +245,13 @@ func (s *FeishuPersonalService) SaveApp(ctx context.Context, cfg *FeishuAppConfi
 			return errors.New("feishu_internal_callback_audit_unavailable")
 		}
 	}
-	cfg.Version = uuid.NewString()
+	if oldErr == nil && old.Version != "" &&
+		old.AppID == cfg.AppID && old.Secret == cfg.Secret && old.Enabled == cfg.Enabled &&
+		types.FeishuAuthMode(old.AuthMode) == cfg.AuthMode && old.RedirectURI == cfg.RedirectURI {
+		cfg.Version = old.Version
+	} else {
+		cfg.Version = uuid.NewString()
+	}
 	if cfg.Capabilities != nil {
 		cfg.ApplicationVersion, cfg.PersonalVersion = uuid.NewString(), uuid.NewString()
 		if oldErr == nil && old.AppID == cfg.AppID && old.Secret == cfg.Secret && old.Enabled == cfg.Enabled {
@@ -247,6 +288,10 @@ func (s *FeishuPersonalService) SaveApp(ctx context.Context, cfg *FeishuAppConfi
 		return err
 	}
 	if s.audit != nil {
+		auditDetails, _ := json.Marshal(map[string]any{
+			"credentials_changed": true,
+			"datasource_enabled":  cfg.DatasourceEnabled,
+		})
 		_ = s.audit.Log(
 			ctx,
 			&types.AuditLog{
@@ -257,7 +302,7 @@ func (s *FeishuPersonalService) SaveApp(ctx context.Context, cfg *FeishuAppConfi
 				TargetType:  "system_setting",
 				TargetID:    feishuAppSetting,
 				Outcome:     types.AuditOutcomeSuccess,
-				Details:     types.JSON(`{"credentials_changed":true}`),
+				Details:     types.JSON(auditDetails),
 			},
 		)
 	}
@@ -272,36 +317,54 @@ func (s *FeishuPersonalService) AdminConfig(ctx context.Context) (map[string]any
 	cfg, err := s.app(ctx)
 	if err != nil {
 		return map[string]any{
-			"configured":   false,
-			"v2_available": os.Getenv("FEISHU_ACCESS_V2_ENABLED") == "1",
+			"configured":         false,
+			"v2_available":       os.Getenv("FEISHU_ACCESS_V2_ENABLED") == "1",
+			"datasource_enabled": false,
+			"display_name":       DefaultFeishuAppDisplayName,
 		}, nil
 	}
 	return map[string]any{
-		"auth_mode":    types.FeishuAuthMode(cfg.AuthMode),
-		"capabilities": cfg.Capabilities,
-		"v2_available": os.Getenv("FEISHU_ACCESS_V2_ENABLED") == "1",
-		"configured":   true,
-		"app_id":       cfg.AppID,
-		"redirect_uri": cfg.RedirectURI,
-		"enabled":      cfg.Enabled,
-		"secret_set":   cfg.Secret != "",
+		"auth_mode":          types.FeishuAuthMode(cfg.AuthMode),
+		"capabilities":       cfg.Capabilities,
+		"v2_available":       os.Getenv("FEISHU_ACCESS_V2_ENABLED") == "1",
+		"configured":         true,
+		"app_id":             cfg.AppID,
+		"redirect_uri":       cfg.RedirectURI,
+		"enabled":            cfg.Enabled,
+		"datasource_enabled": cfg.DatasourceEnabled,
+		"display_name":       cfg.EffectiveDisplayName(),
+		"secret_set":         cfg.Secret != "",
+	}, nil
+}
+
+// TestAppDetailed validates the configured app credentials by acquiring a tenant_access_token
+// while explicitly reporting that API permissions and target resource ACLs remain unverified.
+func (s *FeishuPersonalService) TestAppDetailed(ctx context.Context) (*FeishuAppTestResult, error) {
+	if !types.IsSystemAdminFromContext(ctx) {
+		return nil, errors.New("system_admin_required")
+	}
+	cfg, err := s.app(ctx)
+	if err != nil {
+		return nil, err
+	}
+	token, err := s.client(&core.Config{AppID: cfg.AppID, AppSecret: cfg.Secret}).GetTenantAccessToken(ctx)
+	if err != nil || token == "" {
+		return nil, errors.New("feishu_application_test_failed")
+	}
+	return &FeishuAppTestResult{
+		Valid:                  true,
+		CredentialsValid:       true,
+		APIPermissionsVerified: false,
+		ResourceAccessVerified: false,
+		DisplayName:            cfg.EffectiveDisplayName(),
+		DatasourceEnabled:      cfg.DatasourceEnabled,
 	}, nil
 }
 
 // TestApp provides the test app operation.
 func (s *FeishuPersonalService) TestApp(ctx context.Context) error {
-	if !types.IsSystemAdminFromContext(ctx) {
-		return errors.New("system_admin_required")
-	}
-	cfg, err := s.app(ctx)
-	if err != nil {
-		return err
-	}
-	token, err := s.client(&core.Config{AppID: cfg.AppID, AppSecret: cfg.Secret}).GetTenantAccessToken(ctx)
-	if err != nil || token == "" {
-		return errors.New("feishu_application_test_failed")
-	}
-	return nil // Tests application credentials only, never claims user scopes/ACL.
+	_, err := s.TestAppDetailed(ctx)
+	return err
 }
 
 // Status provides the status operation.
