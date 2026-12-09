@@ -3,8 +3,10 @@ package service
 import (
 	"context"
 	"errors"
+	"net/http"
 	"testing"
 
+	apperrors "github.com/Tencent/WeKnora/internal/errors"
 	"github.com/Tencent/WeKnora/internal/types"
 	"github.com/Tencent/WeKnora/internal/types/interfaces"
 	"github.com/stretchr/testify/assert"
@@ -168,4 +170,22 @@ func TestReparseKnowledgeScrubsWikiOpWhenWikiDisabled(t *testing.T) {
 
 	require.NoError(t, err)
 	assert.Contains(t, h.events, "scrub:"+WikiOpIngest+":knowledge-1")
+}
+
+// A document a delete already owns must not be given index work. Its status
+// write is refused by the repository guard, so the reparse would report success
+// while changing nothing; the caller has to hear about it instead.
+func TestReparseKnowledgeRejectsADocumentBeingDeleted(t *testing.T) {
+	h := newReparseHarness(t, types.ParseStatusDeleting)
+
+	_, err := h.svc.ReparseKnowledge(h.ctx, h.original.ID, nil)
+
+	require.ErrorContains(t, err, "being deleted")
+	appErr, ok := apperrors.IsAppError(err)
+	require.True(t, ok, "the handler maps this to a status code, so it must be an AppError")
+	require.Equal(t, http.StatusConflict, appErr.HTTPCode)
+	assert.Empty(t, h.events, "no dequeue, no new attempt, no wiki scrub")
+	assert.Zero(t, h.svc.spanTracker.(*attemptTracker).opened)
+	assert.Empty(t, h.tasks.payloads, "no task may be enqueued for a row going away")
+	assert.Equal(t, types.ParseStatusDeleting, h.repo.row.ParseStatus)
 }

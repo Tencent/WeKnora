@@ -36,3 +36,22 @@ func RejectMovingKnowledge(knowledge *types.Knowledge) error {
 	}
 	return nil
 }
+
+// RejectDeletingKnowledge refuses work that rebuilds a document's index while a
+// delete owns the row. The delete path keeps the row visible only until it
+// reaches the storage cleanup, so any index work submitted in that window is
+// wasted: the status write is rejected (UpdateKnowledge keeps parse_status out of
+// the deleting state) and the queued tasks drop themselves on their first status
+// check. Rejecting here turns that silent no-op into an answer the caller can act
+// on. Callers must still recheck after enqueue - the same way RejectMovingKnowledge
+// is applied at admission and again in the task - because a delete can claim the
+// row in the intervening window.
+func RejectDeletingKnowledge(knowledge *types.Knowledge) error {
+	if knowledge == nil {
+		return apperrors.NewNotFoundError("knowledge not found")
+	}
+	if knowledge.ParseStatus == types.ParseStatusDeleting {
+		return apperrors.NewConflictError("knowledge is being deleted; retry once the delete finishes")
+	}
+	return nil
+}

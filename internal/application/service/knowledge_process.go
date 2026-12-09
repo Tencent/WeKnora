@@ -3184,6 +3184,16 @@ func (s *knowledgeService) reparseKnowledge(
 		logger.Errorf(ctx, "Failed to load knowledge: %v", err)
 		return nil, err
 	}
+	// The row can still look available here and be claimed by a delete a moment
+	// later; UpdateKnowledge refuses the status write in that case, so without
+	// this check the caller would get a success for work that never runs. The
+	// window is not closed by the check itself - it only makes the common case
+	// honest - and the tasks enqueued below drop themselves on their first
+	// status check if a delete lands between here and their run.
+	if err := access.RejectDeletingKnowledge(existing); err != nil {
+		logger.Warnf(ctx, "Rejecting reparse for knowledge %s: %v", existing.ID, err)
+		return nil, err
+	}
 
 	tenantID := existing.TenantID
 

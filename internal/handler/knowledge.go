@@ -3518,6 +3518,13 @@ func (h *KnowledgeHandler) BatchReparseKnowledge(c *gin.Context) {
 			_ = c.Error(err)
 			return
 		}
+		// Refuse the whole batch instead of accepting work that would silently
+		// skip this document: the status write is rejected while a delete owns
+		// the row, so the reparse would report success and change nothing.
+		if err := access.RejectDeletingKnowledge(k); err != nil {
+			_ = c.Error(err)
+			return
+		}
 		if k.KnowledgeBaseID != kbID {
 			c.Error(errors.NewBadRequestError(
 				fmt.Sprintf("Knowledge %s does not belong to knowledge base %s",
