@@ -13,9 +13,13 @@ func TestChunkReadsRetainEditingState(t *testing.T) {
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		switch r.URL.Path {
 		case "/api/v1/chunks/by-id/chunk-1":
-			fmt.Fprintf(w, `{"success":true,"data":%s}`, chunk)
+			if _, err := fmt.Fprintf(w, `{"success":true,"data":%s}`, chunk); err != nil {
+				t.Error(err)
+			}
 		case "/api/v1/chunks/doc-1":
-			fmt.Fprintf(w, `{"success":true,"data":[%s],"total":1}`, chunk)
+			if _, err := fmt.Fprintf(w, `{"success":true,"data":[%s],"total":1}`, chunk); err != nil {
+				t.Error(err)
+			}
 		default:
 			http.NotFound(w, r)
 		}
