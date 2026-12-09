@@ -209,6 +209,8 @@ func (s *knowledgeService) enqueueKnowledgeSweepForIDs(
 	if err == nil || errors.Is(err, asynq.ErrDuplicateTask) {
 		return nil
 	}
+	logger.Warnf(ctx, "PurgeKnowledgeQueueRecords: enqueue sweep for %d documents: %v",
+		len(knowledgeIDs), err)
 	return fmt.Errorf("enqueue knowledge queue sweep for %d documents: %w", len(knowledgeIDs), err)
 }
 

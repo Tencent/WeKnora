@@ -48,14 +48,23 @@ func TestResolveSyncTaskOptions(t *testing.T) {
 
 	t.Run("Enqueue options override NewTask", func(t *testing.T) {
 		task := asynq.NewTask("test:override", nil, asynq.MaxRetry(5), asynq.Timeout(time.Minute))
-		got := resolveSyncTaskOptions(task, []asynq.Option{asynq.MaxRetry(1), asynq.Timeout(time.Hour)}, types.DefaultTaskMaxRetry)
+		got := resolveSyncTaskOptions(
+			task,
+			[]asynq.Option{asynq.MaxRetry(1), asynq.Timeout(time.Hour)},
+			types.DefaultTaskMaxRetry,
+		)
 		require.Equal(t, 1, got.maxRetry)
 		require.Equal(t, time.Hour, got.timeout)
 	})
 
 	t.Run("explicit zero and negative MaxRetry", func(t *testing.T) {
-		require.Equal(t, 0, resolveSyncTaskOptions(asynq.NewTask("t", nil, asynq.MaxRetry(0)), nil, types.DefaultTaskMaxRetry).maxRetry)
-		negative := resolveSyncTaskOptions(asynq.NewTask("t", nil), []asynq.Option{asynq.MaxRetry(-3)}, types.DefaultTaskMaxRetry)
+		zeroTask := asynq.NewTask("t", nil, asynq.MaxRetry(0))
+		require.Equal(t, 0,
+			resolveSyncTaskOptions(zeroTask, nil, types.DefaultTaskMaxRetry).maxRetry)
+		negativeTask := asynq.NewTask("t", nil)
+		negative := resolveSyncTaskOptions(
+			negativeTask, []asynq.Option{asynq.MaxRetry(-3)}, types.DefaultTaskMaxRetry,
+		)
 		require.Equal(t, 0, negative.maxRetry)
 	})
 

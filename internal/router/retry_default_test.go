@@ -189,7 +189,12 @@ func TestResolveDefaultTaskMaxRetryWithoutService(t *testing.T) {
 // message delivery, so defaulting it to 25 retries would multiply the work a
 // systemic outage causes.
 func TestResolveDefaultTaskMaxRetryUsesPipelineFallback(t *testing.T) {
-	for _, taskType := range []string{types.TypeDocumentProcess, types.TypeKnowledgePostProcess, types.TypeChunkExtract} {
+	pipelineTypes := []string{
+		types.TypeDocumentProcess,
+		types.TypeKnowledgePostProcess,
+		types.TypeChunkExtract,
+	}
+	for _, taskType := range pipelineTypes {
 		require.Equal(t, types.PipelineTaskMaxRetry, ResolveDefaultTaskMaxRetry(nil, taskType),
 			"task type %s must fall back to the pipeline count", taskType)
 	}

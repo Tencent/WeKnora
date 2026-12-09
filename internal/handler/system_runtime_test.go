@@ -134,7 +134,7 @@ type runtimeKnowledgeCancelTest struct {
 // ScheduleQueueSweepForKnowledge records the background sweep request. The
 // handler must use this instead of scanning the queues inline.
 func (r *runtimeKnowledgeCancelTest) ScheduleQueueSweepForKnowledge(
-	ctx context.Context, tenantID uint64, knowledgeBaseID string, knowledgeIDs []string,
+	_ context.Context, tenantID uint64, knowledgeBaseID string, knowledgeIDs []string,
 ) error {
 	r.sweepCalls++
 	r.tenantID = tenantID
