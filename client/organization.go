@@ -128,12 +128,14 @@ type JoinRequestResponse struct {
 
 // SharedKnowledgeBaseInfo represents a shared knowledge base
 type SharedKnowledgeBaseInfo struct {
-	ShareID        string    `json:"share_id"`
-	OrganizationID string    `json:"organization_id"`
-	OrgName        string    `json:"org_name"`
-	Permission     string    `json:"permission"`
-	SourceTenantID uint64    `json:"source_tenant_id"`
-	SharedAt       time.Time `json:"shared_at"`
+	// KnowledgeBase identifies the shared knowledge base and its visible settings.
+	KnowledgeBase  *KnowledgeBase `json:"knowledge_base"`
+	ShareID        string         `json:"share_id"`
+	OrganizationID string         `json:"organization_id"`
+	OrgName        string         `json:"org_name"`
+	Permission     string         `json:"permission"`
+	SourceTenantID uint64         `json:"source_tenant_id"`
+	SharedAt       time.Time      `json:"shared_at"`
 }
 
 // SharedAgentInfo represents a shared agent
