@@ -142,18 +142,19 @@ function labelForOrigin(
 export function classifyDateBucket(dateStr: string | undefined): DateBucketKey {
   if (!dateStr) return 'earlier'
 
-  const date=new Date(dateStr);
-  const now=new Date();
-  const year=now.getFullYear();
-  const month=now.getMonth();
-  const day=now.getDate();
+  const date = new Date(dateStr)
+  const now = new Date()
+  const year = now.getFullYear()
+  const month = now.getMonth()
+  const day = now.getDate()
 
-  const today=new Date(year,month,day);
-  const yesterday=new Date(year,month,day-1);
-  const sevenDaysAgo=new Date(year,month,day-7);
-  const thirtyDaysAgo=new Date(year,month,day-30);
-  const oneYearAgo=new Date(year,month,day-365);
-  const sessionDate=new Date(date.getFullYear(),date.getMonth(),date.getDate());
+  const today = new Date(year, month, day)
+  const yesterday = new Date(year, month, day - 1)
+  const sevenDaysAgo = new Date(year, month, day - 7)
+  const thirtyDaysAgo = new Date(year, month, day - 30)
+  const oneYearAgo = new Date(year, month, day - 365)
+  const sessionDate = new Date(date.getFullYear(), date.getMonth(), date.getDate())
+
   if (sessionDate.getTime() >= today.getTime()) return 'today'
   if (sessionDate.getTime() >= yesterday.getTime()) return 'yesterday'
   if (date.getTime() >= sevenDaysAgo.getTime()) return 'last7Days'
