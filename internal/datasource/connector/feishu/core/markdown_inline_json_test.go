@@ -24,3 +24,29 @@ func TestMarkdownDocxInlineJSONAndDynamicFence(t *testing.T) {
 	require.NotContains(t, string(md), "private-token")
 	require.Equal(t, 1, strings.Count(string(md), "参考文档"))
 }
+
+func TestMarkdownDocxActualRedactedBlocksJSON(t *testing.T) {
+	payload, err := os.ReadFile("testdata/docx-live-redacted.json")
+	require.NoError(t, err)
+	var fixture struct {
+		Pages []struct {
+			HTTP int `json:"http"`
+			Code int `json:"code"`
+			Data struct {
+				Items []DocxBlock `json:"items"`
+			} `json:"data"`
+		} `json:"pages"`
+	}
+	require.NoError(t, json.Unmarshal(payload, &fixture))
+	require.Len(t, fixture.Pages, 1)
+	page := fixture.Pages[0]
+	require.Equal(t, 200, page.HTTP)
+	require.Zero(t, page.Code)
+	require.Len(t, page.Data.Items, 20)
+	for _, block := range page.Data.Items {
+		require.True(t, strings.HasPrefix(block.BlockID, "block-"))
+	}
+	md, _, err := blocksToMarkdown(context.Background(), nil, page.Data.Items)
+	require.NoError(t, err)
+	require.Contains(t, string(md), "[redacted]")
+}

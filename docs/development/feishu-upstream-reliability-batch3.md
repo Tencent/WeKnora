@@ -1,6 +1,6 @@
 # 第三批：Wiki 对象去重及文档完整性
 
-基于 KnowHub `819a6f4`，独立于第一、二批。没有复制上游整个 PR。
+初始基于 KnowHub `819a6f4`，收尾已重放到最新main `13d4ebc828e81a6904a35979ae630cecbd4494aa`，独立于第一、二批，保留新main的Wiki重解析和任务重新入队修复。没有复制上游整个 PR。
 
 ## 对应来源及本地缺陷
 
@@ -16,7 +16,7 @@
 
 本地 Go 飞书 core、drive、wiki 全包回归通过；新增 Docx JSON、错误分类与 Wiki 恢复测试通过。锁定完整 DocReader 环境（无 parser stub）运行 83 项，80 通过、3 跳过（LibreOffice 缺失与两个历史工作簿 fixture 缺失），新加 6 项全部通过；覆盖 Office 加密/DRM 与原文件不变性。
 
-CI：`upstream-feishu-content.yml` 包含 Linux 原生 race 和完整锁定 Parser 环境。真实飞书验收：测试机应用凭证换 Token 成功，但 Wiki 列表为空、datasource_enabled=false；已有三项测试选择资源枚举返回 HTTP400/code131002。未启用应用、未更改授权、未触发同步，也未宣称资源验收通过。
+CI：`upstream-feishu-content.yml` 包含 Linux 原生 race 和完整锁定 Parser 环境。真实只读核查中，最初旧测试源选择枚举返回 HTTP400/code131002；继续使用既有授权链接后，成功读取真实Docx Blocks首20块（HTTP200/code0）。提交的`testdata/docx-live-redacted.json`已将正文、ID、Token和URL逐项脱敏，仅保留协议字段/结构，解码与Markdown渲染测试通过。合成fixture继续覆盖这页中未出现的人员/文档引用、公式和恶意Fence。没有启用应用、修改授权或触发同步；全量分页、真实附件/导出/下载与知识/向量发布验收仍未完成。
 
 ## 回滚
 
