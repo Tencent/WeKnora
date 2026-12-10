@@ -50,6 +50,12 @@ func TestDataSourceStatusPreservesConcurrentWorkerCheckpoint(t *testing.T) {
 				require.Equal(t, ds.Name, saved.Name)
 				require.Equal(t, ds.SyncSchedule, saved.SyncSchedule)
 				require.True(t, saved.SyncDeletions)
+				// A worker that read paused before resume must not re-pause it.
+				worker.Status = types.DataSourceStatusPaused
+				require.NoError(t, repo.UpdateSyncState(ctx, worker))
+				saved, err = repo.FindByID(ctx, ds.ID)
+				require.NoError(t, err)
+				require.Equal(t, types.DataSourceStatusActive, saved.Status)
 			}
 		})
 	}

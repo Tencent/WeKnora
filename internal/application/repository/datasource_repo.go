@@ -207,7 +207,8 @@ func (r *DataSourceRepository) UpdateSyncState(ctx context.Context, ds *types.Da
 		Model(&types.DataSource{}).
 		Where("id = ?", ds.ID).
 		Updates(map[string]interface{}{
-			"status":           gorm.Expr("CASE WHEN status = ? THEN status ELSE ? END", types.DataSourceStatusPaused, ds.Status),
+			"status": gorm.Expr("CASE WHEN status = ? OR ? = ? THEN status ELSE ? END",
+				types.DataSourceStatusPaused, ds.Status, types.DataSourceStatusPaused, ds.Status),
 			"last_sync_at":     ds.LastSyncAt,
 			"last_sync_cursor": ds.LastSyncCursor,
 			"last_sync_result": ds.LastSyncResult,
