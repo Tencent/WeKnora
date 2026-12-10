@@ -67,7 +67,6 @@ export default {
     descriptionPlaceholder: 'Введите описание сервиса',
     transportType: 'Тип транспорта',
     serviceUrl: 'URL сервиса',
-    endpointChangeWarning: 'При изменении URL или транспорта сохранённые ключи, токены и заголовки запросов удаляются. Введите их заново после сохранения. При наличии разрешений OAuth создайте новый сервис.',
     serviceUrlPlaceholder: 'https://example.com/mcp',
     enableService: 'Включить сервис',
     authConfig: 'Аутентификация',
@@ -681,6 +680,10 @@ export default {
     guideStep1_seafile: 'Войдите в Seafile и убедитесь, что у аккаунта есть доступ на чтение хотя бы к одной незашифрованной библиотеке',
     guideStep2_seafile: 'Создайте или пересоздайте токен в разделе «Настройки → Web API токен»',
     guideStep3_seafile: 'Вернитесь сюда, введите новый токен и нажмите Повторить',
+    noResourcesDesc_tapd: 'У этих учётных данных нет доступа ни к одному проекту TAPD',
+    guideStep1_tapd: 'Оформите API-аккаунт в TAPD «Управление компанией → Открытые интеграции → API-аккаунты» (или используйте Access Token)',
+    guideStep2_tapd: 'Убедитесь, что у аккаунта есть доступ к нужному проекту; если проекты не отображаются, укажите ник или ID компании',
+    guideStep3_tapd: 'Вернитесь сюда, повторите проверку подключения и загрузите ресурсы заново',
     permissionDocLink: 'Документация по настройке прав доступа',
     syncScheduleLabel: 'Расписание синхронизации',
     conflictLabel: 'Стратегия конфликтов',
@@ -812,7 +815,16 @@ export default {
       feedUrls: 'Адреса лент',
       feedUrlsHint: 'По одному адресу ленты RSS / Atom в строке; можно указать несколько.',
       authHeaders: 'Пользовательские заголовки (необязательно)',
-      authHeadersHint: 'Для приватных лент. По одному в строке в формате «Имя: Значение», например Authorization: Bearer xxxx'
+      authHeadersHint: 'Для приватных лент. По одному в строке в формате «Имя: Значение», например Authorization: Bearer xxxx',
+      tapdApiUser: 'API-аккаунт',
+      tapdApiUserHint: 'Оформите в разделе TAPD «Управление компанией → Открытые интеграции → API-аккаунты»; используйте его или Access Token',
+      tapdApiPassword: 'Пароль API',
+      tapdAccessToken: 'Access Token (необязательно)',
+      tapdAccessTokenHint: 'OAuth Access Token открытой платформы TAPD. Личные токены истекают, для постоянной синхронизации лучше API-аккаунт',
+      tapdNick: 'Ник пользователя (необязательно)',
+      tapdNickHint: 'Указывается для перечисления проектов, в которых участвует API-аккаунт; по умолчанию используется сам аккаунт',
+      tapdCompanyId: 'ID компании (необязательно)',
+      tapdCompanyIdHint: 'Если указан, перечисляются все проекты компании, а не только проекты аккаунта',
     },
     confluence: {
       cloudFolderLimitation: 'Confluence Cloud пока не может показать здесь страницы из папок верхнего уровня пространства; при выборе всего пространства они будут синхронизированы.'
@@ -830,7 +842,8 @@ export default {
       rss: 'Синхронизация статей из лент RSS / Atom',
       gitlab: 'Синхронизация файлов из проектов GitLab',
       nextcloud: 'Синхронизация папок и файлов Nextcloud через WebDAV',
-      seafile: 'Синхронизация папок и файлов из библиотек Seafile'
+      seafile: 'Синхронизация папок и файлов из библиотек Seafile',
+      tapd: 'Синхронизация Wiki-страниц, требований, ошибок, задач и проектных документов TAPD',
     },
     connector: {
       feishu: 'Feishu (Фэйшу)',
@@ -845,7 +858,8 @@ export default {
       rss: 'RSS / Atom лента',
       gitlab: 'GitLab',
       nextcloud: 'Nextcloud',
-      seafile: 'Seafile'
+      seafile: 'Seafile',
+      tapd: 'TAPD'
     },
     logDetail: {
       startTime: 'Время начала',
@@ -919,6 +933,15 @@ export default {
       invalid_url: 'Недопустимый или небезопасный URL',
       invalid_json_content: 'Файл JSON пуст или имеет неверный формат',
       storage_quota_exceeded: 'Превышена квота хранилища',
+      tapd_auth_or_permission: 'Учётные данные TAPD недействительны или у аккаунта нет доступа к этому проекту',
+      tapd_rate_limited: 'Превышен лимит запросов TAPD; повторная попытка будет выполнена позже',
+      tapd_not_found: 'Ресурс TAPD не существует',
+      tapd_api_error: 'TAPD вернул ошибку ({code})',
+      tapd_sync_failed: 'Не удалось получить содержимое из TAPD',
+      tapd_document_download_failed: 'Не удалось скачать проектный документ TAPD',
+      tapd_document_login_required: 'Загрузка документа TAPD перенаправлена на страницу входа; используйте корпоративный API-аккаунт',
+      tapd_document_too_large: 'Файл TAPD превышает ограничение размера и был пропущен',
+      tapd_unsupported_file: 'Неподдерживаемый тип файла; пропущено',
       nextcloud_permission_denied: 'Нет доступа к файлу Nextcloud. Проверьте права учётной записи.',
       nextcloud_not_found: 'Файл Nextcloud исчез после получения списка. Следующая синхронизация повторит попытку.',
       nextcloud_file_too_large: 'Файл Nextcloud превышает ограничение MAX_FILE_SIZE_MB.',

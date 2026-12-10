@@ -100,7 +100,6 @@ export default {
     descriptionPlaceholder: 'サービスの説明を入力してください',
     transportType: 'トランスポート種別',
     serviceUrl: 'サービスURL',
-    endpointChangeWarning: 'URL または通信方式を変更すると、保存済みのキー、トークン、リクエストヘッダーが削除されます。保存後に再入力してください。OAuth 認可がある場合は新しいサービスを作成してください。',
     serviceUrlPlaceholder: 'https://example.com/mcp',
     enableService: 'サービスを有効化',
     authConfig: '認証',
@@ -426,6 +425,10 @@ export default {
     guideStep1_seafile: 'Seafileにサインインし、アカウントが暗号化されていないライブラリを1つ以上読めることを確認します',
     guideStep2_seafile: '「設定 → Web APIトークン」でトークンを生成または再生成します',
     guideStep3_seafile: 'ここに戻って新しいトークンを入力し、「再試行」をクリックします',
+    noResourcesDesc_tapd: 'この認証情報ではアクセス可能な TAPD プロジェクトがありません',
+    guideStep1_tapd: 'TAPD の「会社管理 → オープン連携 → API アカウント管理」で API アカウントを申請します（または Access Token を使用）',
+    guideStep2_tapd: '対象プロジェクトへのアクセス権を確認します。プロジェクトが表示されない場合はニックネームまたは会社 ID を入力してください',
+    guideStep3_tapd: 'ここに戻り、接続テストとリソースの再読み込みを行います',
     permissionDocLink: 'FeishuのWiki権限ドキュメントを見る',
     syncScheduleLabel: '同期スケジュール',
     conflictLabel: '競合時の処理',
@@ -488,7 +491,8 @@ export default {
       ima: 'Tencent IMA',
       gitlab: 'GitLab',
       nextcloud: 'Nextcloud',
-      seafile: 'Seafile'
+      seafile: 'Seafile',
+      tapd: 'TAPD'
     },
     connectorDesc: {
       feishu: 'Feishu Wikiからドキュメント、スプレッドシート、ファイルを同期します',
@@ -503,7 +507,8 @@ export default {
       ima: 'Tencent IMAのナレッジベースからドキュメント、ノート、ファイルを同期します（AIセッションと動画の解析は非対応）',
       gitlab: 'GitLabプロジェクトからファイルを同期します',
       nextcloud: 'WebDAV 経由で Nextcloud のフォルダーとファイルを同期',
-      seafile: 'Seafileライブラリのフォルダとファイルを同期します'
+      seafile: 'Seafileライブラリのフォルダとファイルを同期します',
+      tapd: 'TAPD の Wiki、ストーリー、バグ、タスク、プロジェクトドキュメントを同期します',
     },
     drive: {
       folderTokenLabel: 'Driveフォルダトークン',
@@ -543,7 +548,16 @@ export default {
       feedUrls: 'フィードURL',
       feedUrlsHint: '1行に1つのRSS / AtomフィードURLを入力します。複数のフィードを指定できます。',
       authHeaders: 'カスタムヘッダー（任意）',
-      authHeadersHint: '非公開フィード用です。1行に1つ「名前: 値」の形式で入力します（例: Authorization: Bearer xxxx）'
+      authHeadersHint: '非公開フィード用です。1行に1つ「名前: 値」の形式で入力します（例: Authorization: Bearer xxxx）',
+      tapdApiUser: 'API アカウント',
+      tapdApiUserHint: 'TAPD の「会社管理 → オープン連携 → API アカウント管理」で申請します（Access Token とどちらか一方）',
+      tapdApiPassword: 'API パスワード',
+      tapdAccessToken: 'Access Token（任意）',
+      tapdAccessTokenHint: 'オープンプラットフォームの OAuth Access Token。API アカウントの代わりに使用できますが、個人トークンは失効するため長期同期には API アカウントを推奨します',
+      tapdNick: 'ユーザーニックネーム（任意）',
+      tapdNickHint: 'API アカウントで参加プロジェクトを一覧する際に指定します。空欄の場合は API アカウント自身で照会します',
+      tapdCompanyId: '会社 ID（任意）',
+      tapdCompanyIdHint: '指定すると会社の全プロジェクトを一覧します。空欄の場合はアカウントが参加するプロジェクトのみ表示します',
     },
     confluence: {
       cloudFolderLimitation: 'Confluence Cloud では、スペース直下のフォルダーなどコンテナ配下のページをここに一覧できません。スペース全体を選択すれば同期されます。'
@@ -655,6 +669,15 @@ export default {
       invalid_url: 'URL が無効または安全ポリシーによりブロックされました',
       invalid_json_content: 'JSON ファイルが空または形式が無効です',
       storage_quota_exceeded: 'ストレージ容量の上限を超過しました',
+      tapd_auth_or_permission: 'TAPD の認証情報が無効か、アカウントにこのプロジェクトへのアクセス権がありません',
+      tapd_rate_limited: 'TAPD のレート制限に達しました。後で自動的に再試行します',
+      tapd_not_found: 'TAPD のリソースが存在しません',
+      tapd_api_error: 'TAPD がエラーを返しました（{code}）',
+      tapd_sync_failed: 'TAPD からのコンテンツ取得に失敗しました',
+      tapd_document_download_failed: 'TAPD のプロジェクトドキュメントのダウンロードに失敗しました',
+      tapd_document_login_required: 'TAPD ドキュメントのダウンロードがログインページにリダイレクトされました。企業 API アカウントを使用してください',
+      tapd_document_too_large: 'TAPD ファイルがサイズ上限を超えたためスキップしました',
+      tapd_unsupported_file: 'サポートされていないファイル形式のためスキップしました',
       nextcloud_permission_denied: 'Nextcloud ファイルへのアクセスが拒否されました。権限を確認してください。',
       nextcloud_not_found: '一覧取得後に Nextcloud ファイルが消失しました。次回再試行します。',
       nextcloud_file_too_large: 'Nextcloud ファイルが MAX_FILE_SIZE_MB を超えています。',
