@@ -67,6 +67,7 @@ function setup(t: TestContext, framed = false) {
       getOrCreateEmbedVisitorId: () => 'visitor', isEmbedSessionToken: api.isEmbedSessionToken,
       onEmbedHostContext: api.onEmbedHostContext,
       onEmbedHostLocale: () => () => {},
+      onEmbedHostOpenWithQuery: () => () => {},
       onEmbedHostResetIdentity: api.onEmbedHostResetIdentity,
       onEmbedHostToken: api.onEmbedHostToken,
       parseEmbedTokenFromLocation: () => '',
