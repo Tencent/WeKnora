@@ -556,12 +556,17 @@ func (r *wikiPageRepository) List(ctx context.Context, req *types.WikiPageListRe
 				pattern, likeEscapeChar, pattern, likeEscapeChar, pattern, likeEscapeChar,
 			)
 		} else {
-			// Use PostgreSQL full-text search + ILIKE for aliases.
+			// PostgreSQL: match the same user-visible fields with a
+			// case-insensitive substring. The old to_tsvector('simple', ...)
+			// predicate never split consecutive CJK text into searchable
+			// lexemes, so Chinese keywords could not match page content.
+			// lower(title) (not ILIKE on the bare column) lets the existing
+			// lower(title) trigram index back the title branch.
 			query = query.Where(
-				"(to_tsvector('simple', coalesce(title, '') || ' ' || "+
-					"coalesce(content, '')) @@ plainto_tsquery('simple', ?) OR "+
-					"aliases::text ILIKE ? ESCAPE ?)",
-				req.Query, pattern, likeEscapeChar,
+				"(LOWER(title) LIKE LOWER(?) ESCAPE ? OR "+
+					"LOWER(content) LIKE LOWER(?) ESCAPE ? OR "+
+					"LOWER(CAST(aliases AS TEXT)) LIKE LOWER(?) ESCAPE ?)",
+				pattern, likeEscapeChar, pattern, likeEscapeChar, pattern, likeEscapeChar,
 			)
 		}
 	}
@@ -797,10 +802,10 @@ func (r *wikiPageRepository) ListBySourceRef(
 // column so the wiki ingest pipeline doesn't have to load full rows when
 // it only needs a "before" set of slugs.
 //
-// On PostgreSQL, backed by idx_wiki_pages_source_refs (GIN jsonb_path_ops) for
-// the containment branch and idx_wiki_pages_source_refs_text for the legacy
-// text-LIKE branch — both added in migration 000041. On SQLite, matches array
-// elements via json_each().
+// On PostgreSQL, the containment branch uses idx_wiki_pages_source_refs (GIN
+// jsonb_path_ops, included by migration 000041). The legacy text-LIKE branch
+// is a substring match, so migration 000143 drops the tsvector index that
+// could never serve it. On SQLite, matches array elements via json_each().
 func (r *wikiPageRepository) ListSlugsBySourceRef(
 	ctx context.Context, kbID string, sourceKnowledgeID string,
 ) ([]string, error) {
