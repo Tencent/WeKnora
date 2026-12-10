@@ -50,9 +50,11 @@ func TestHousekeepingWikiRearmPostgresRedis(t *testing.T) {
 		if id == "parked" {
 			scope = "wiki_skipped_ops"
 		}
-		require.NoError(t, db.Create(&types.TaskPendingOp{TenantID: 7, Scope: scope,
+		require.NoError(t, db.Create(&types.TaskPendingOp{
+			TenantID: 7, Scope: scope,
 			ScopeID: kb, TaskType: wikiTaskType, Op: WikiOpIngest, DedupKey: id,
-			Payload: payload, FailCount: 2, EnqueuedAt: stale}).Error)
+			Payload: payload, FailCount: 2, EnqueuedAt: stale,
+		}).Error)
 		if id == "fresh-retry" {
 			require.NoError(t, db.Create(&types.KnowledgeProcessingSpan{
 				KnowledgeID: id, Attempt: 1, SpanID: "retry", Name: "postprocess.wiki",
