@@ -62,6 +62,19 @@ func (r *kbDeleteDSRepo) UpdateSyncState(_ context.Context, _ *types.DataSource)
 	return nil
 }
 
+func (r *kbDeleteDSRepo) UpdateStatus(_ context.Context, id, status string) error {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	for _, list := range r.byKB {
+		for _, ds := range list {
+			if ds.ID == id {
+				ds.Status = status
+			}
+		}
+	}
+	return nil
+}
+
 func (r *kbDeleteDSRepo) Delete(_ context.Context, id string) error {
 	r.mu.Lock()
 	defer r.mu.Unlock()
