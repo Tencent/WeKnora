@@ -1,6 +1,6 @@
 # 第四批：资源验证、图片识别与条件性扩展
 
-本批基于 `819a6f4`，独立于前三批。移植范围为 [#6782](https://github.com/Tencent/WeKnora/pull/6782) 的必要图片 opener 正则；增加当前系统应用/自定义应用/个人身份共用的只读资源探测。其余按先评估、先原型原则处理。
+本批初始基于 `819a6f4`，收尾重新获取main后重放到 `13d4ebc828e81a6904a35979ae630cecbd4494aa`，独立于前三批，保留新main的Wiki重解析与任务重新入队保护。移植范围为 [#6782](https://github.com/Tencent/WeKnora/pull/6782) 的必要图片 opener 正则；增加当前系统应用/自定义应用/个人身份共用的只读资源探测。其余按先评估、先原型原则处理。
 
 ## 资源访问验证
 
@@ -21,6 +21,6 @@
 
 ## 验证、限制及回滚
 
-真实API只读使用现有DPAPI连接测试机，不启动容器、不更改应用启用状态、不触发同步。换Token成功，但所选测试资源枚举失败，因此未完成真实接入验收。生产只读取容器拓扑，不修改配置、数据或部署。
+真实API只读使用现有DPAPI连接测试机，不启动容器、不更改应用启用状态、不触发同步。最初旧测试源选择枚举返回400/131002；进一步使用既有授权Wiki/Drive fixture运行显式开启的`TestResourceAccessProbeLiveReadOnly`，当前Client对3项Wiki资源（底层Sheet/Bitable/Docx）和1项Drive文件夹的实时metadata探测全部通过。共享限流保持2RPS/burst2，凭证和真实资源标识仅在内存传递。此结果仅为真实metadata访问PASS，不包括正文导入、导出、下载或完整Knowledge/Chunk/向量不变性验收。测试机datasource_enabled=false未更改。生产只读取容器拓扑，不修改配置、数据或部署。
 
 本批CI工作流覆盖Go/race、前端组件/语言审计和锁定Parser测试。结果以PR实际检查为准。回滚代码即可；新增探测接口无持久化，无迁移；原型、benchmark和文档均不影响运行行为。
