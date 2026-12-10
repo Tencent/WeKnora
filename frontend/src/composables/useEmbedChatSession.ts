@@ -3,7 +3,6 @@ import {
   reactive,
   watch,
   nextTick,
-  onMounted,
   onUnmounted,
   provide,
   type Ref,
@@ -267,12 +266,16 @@ export function useEmbedChatSession(options: {
       webSearchEnabled?: boolean
       imageFiles?: File[]
       attachmentFiles?: File[]
+      hostContextOverride?: Record<string, unknown>
       onPrepared?: () => void
     } = {},
   ) => {
     stopStream()
     prepareForNewOutgoingMessage()
-    const outboundQuery = buildQueryWithHostContext(value, options.hostContext?.value)
+    const outboundQuery = buildQueryWithHostContext(
+      value,
+      opts.hostContextOverride ?? options.hostContext?.value,
+    )
     const visitorWebSearchEnabled = opts.webSearchEnabled ?? false
     const imageFiles = (options.allowFileUpload ? opts.imageFiles : undefined) || []
     const attachmentFiles = (options.allowFileUpload ? opts.attachmentFiles : undefined) || []
@@ -436,11 +439,6 @@ export function useEmbedChatSession(options: {
     { immediate: true },
   )
 
-  onMounted(() => {
-    loading.value = false
-    isReplying.value = false
-  })
-
   onUnmounted(() => {
     stopResumePoll()
     stopStream()
@@ -462,6 +460,7 @@ export function useEmbedChatSession(options: {
     scrollToBottom,
     onClickScrollToBottom,
     sendMsg,
+    reloadHistory: () => resetAndLoad(options.sessionId.value),
     handleStopGeneration,
     setSuggestionAttribution: (suggestionSetId: string, questionId: string) => {
       pendingSuggestionAttribution = { suggestion_set_id: suggestionSetId, question_id: questionId }

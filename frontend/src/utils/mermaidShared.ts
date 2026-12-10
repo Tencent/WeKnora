@@ -1,7 +1,6 @@
 import { mermaidConfig } from './mermaidConfig'
 import type { Tokens } from 'marked'
-import hljs from 'highlight.js'
-import 'highlight.js/styles/github.css'
+import { highlightCode } from '@/utils/highlight'
 import { openMermaidFullscreen } from '@/utils/mermaidViewer.ts'
 import {
   buildCodeBlockHtml,
@@ -11,42 +10,34 @@ import {
   syncMermaidExpandButtons,
 } from '@/utils/markdownEnhancements'
 
-hljs.registerAliases('mermaid', { languageName: 'plaintext' })
-
 let mermaidMod: typeof import('mermaid') | null = null
+let mermaidLoadPromise: Promise<typeof import('mermaid')> | null = null
 let mermaidInitialized = false
-let initPromise: Promise<void> | null = null
+let initPromise: Promise<typeof import('mermaid')['default']> | null = null
 
 async function getMermaid() {
-  if (!mermaidMod) {
-    mermaidMod = await import('mermaid')
+  if (mermaidMod) {
+    return mermaidMod.default
   }
-  return mermaidMod.default
-}
-
-function escapeHtml(text: string) {
-  return text
-    .replace(/&/g, '&amp;')
-    .replace(/</g, '&lt;')
-    .replace(/>/g, '&gt;')
-    .replace(/"/g, '&quot;')
-}
-
-function highlightCode(text: string, lang?: string | null) {
-  const language = (lang || '').trim()
-  if (language && hljs.getLanguage(language)) {
-    try {
-      const result = hljs.highlight(text, { language })
-      return { html: result.value, language: result.language || language }
-    } catch {
-      // fall through
-    }
+  if (!mermaidLoadPromise) {
+    mermaidLoadPromise = import('mermaid')
+      .then((mod) => {
+        mermaidMod = mod
+        return mod
+      })
+      .catch((err) => {
+        mermaidLoadPromise = null
+        throw err
+      })
   }
-  const auto = hljs.highlightAuto(text, language ? [language] : undefined)
-  return { html: auto.value, language: auto.language || language || 'plaintext' }
+  const mod = await mermaidLoadPromise
+  return mod.default
 }
 
-export const ensureMermaidInitialized = () => {
+export async function getInitializedMermaid() {
+  if (mermaidInitialized && mermaidMod) {
+    return mermaidMod.default
+  }
   if (!initPromise) {
     initPromise = (async () => {
       const mermaid = await getMermaid()
@@ -56,8 +47,19 @@ export const ensureMermaidInitialized = () => {
         } as Parameters<typeof mermaid.initialize>[0])
         mermaidInitialized = true
       }
-    })()
+      return mermaid
+    })().catch((err) => {
+      initPromise = null
+      throw err
+    })
   }
+  return initPromise
+}
+
+export const ensureMermaidInitialized = () => {
+  void getInitializedMermaid().catch((err) => {
+    console.warn('Mermaid lazy initialization failed:', err)
+  })
 }
 
 let mermaidCount = 0
@@ -77,9 +79,7 @@ export const createMermaidCodeRenderer = (idPrefix: string) => {
 export const renderMermaidToSvg = async (code: string, id?: string): Promise<string | null> => {
   if (!code.trim()) return null
   try {
-    const mermaid = await getMermaid()
-    ensureMermaidInitialized()
-    await initPromise
+    const mermaid = await getInitializedMermaid()
     await mermaid.parse(code)
     // Mermaid reuses the render id as the SVG root id. Always mint a fresh
     // one so a later render cannot collide with an SVG already in the DOM.
@@ -116,13 +116,12 @@ export const renderMermaidInContainer = async (
 ) => {
   if (!rootElement) return
 
-  const mermaid = await getMermaid()
-  ensureMermaidInitialized()
-  await initPromise
-
   const mermaidElements = rootElement.querySelectorAll<HTMLElement>(
     'pre[data-mermaid="false"], .chat-mermaid-block__canvas[data-mermaid="false"]',
   )
+  if (mermaidElements.length === 0) return
+
+  const mermaid = await getInitializedMermaid()
   for (const el of mermaidElements) {
     try {
       if (el.querySelector('svg')) {
