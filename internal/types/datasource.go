@@ -1,6 +1,7 @@
 package types
 
 import (
+	"bytes"
 	"encoding/json"
 	"errors"
 	"log"
@@ -415,6 +416,61 @@ type SyncCursor struct {
 
 	// Hash of the last full sync to detect schema changes
 	LastSchemaHash string `json:"last_schema_hash"`
+}
+
+// UnmarshalJSON decodes a SyncCursor without routing connector-cursor integers
+// through float64. Connector cursors carry arbitrary per-connector values,
+// including nanosecond mtimes above 2^53, which encoding/json would otherwise
+// round silently. Integral literals are restored as int64 and non-integral
+// ones as float64, so a cursor round trip compares equal to the source value.
+func (r *SyncCursor) UnmarshalJSON(data []byte) error {
+	type syncCursorWire struct {
+		LastSyncTime    time.Time              `json:"last_sync_time"`
+		ConnectorCursor map[string]interface{} `json:"connector_cursor"`
+		LastSchemaHash  string                 `json:"last_schema_hash"`
+	}
+	dec := json.NewDecoder(bytes.NewReader(data))
+	dec.UseNumber()
+	var wire syncCursorWire
+	if err := dec.Decode(&wire); err != nil {
+		return err
+	}
+	r.LastSyncTime = wire.LastSyncTime
+	r.LastSchemaHash = wire.LastSchemaHash
+	r.ConnectorCursor = nil
+	if wire.ConnectorCursor != nil {
+		r.ConnectorCursor = normalizeCursorNumbers(wire.ConnectorCursor).(map[string]interface{})
+	}
+	return nil
+}
+
+// normalizeCursorNumbers replaces json.Number values produced by
+// Decoder.UseNumber with exact int64 or float64 values. Connector cursor
+// entries are compared with filesystem timestamps and other int64 sources, so
+// silently rounding them through float64 makes unchanged items look updated.
+func normalizeCursorNumbers(value interface{}) interface{} {
+	switch v := value.(type) {
+	case json.Number:
+		if i, err := v.Int64(); err == nil {
+			return i
+		}
+		if f, err := v.Float64(); err == nil {
+			return f
+		}
+		return v
+	case map[string]interface{}:
+		for key, item := range v {
+			v[key] = normalizeCursorNumbers(item)
+		}
+		return v
+	case []interface{}:
+		for i, item := range v {
+			v[i] = normalizeCursorNumbers(item)
+		}
+		return v
+	default:
+		return v
+	}
 }
 
 // SyncResult summarizes the outcome of a sync operation
