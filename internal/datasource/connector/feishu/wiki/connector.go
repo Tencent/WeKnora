@@ -237,7 +237,7 @@ func (c *Connector) FetchAll(
 		}
 		return core.FetchAllEngine(ctx, client, config, resourceIDs, core.ReferenceLinkOps{Links: links})
 	}
-	return core.FetchAllEngine(ctx, client, config, resourceIDs, wikiOps{region: c.region})
+	return core.FetchAllEngine(ctx, client, config, resourceIDs, newWikiOps(c.region, nil))
 }
 
 // FetchIncremental performs an incremental sync by comparing node edit times
@@ -261,7 +261,7 @@ func (c *Connector) FetchIncremental(
 		}
 		return core.FetchIncrementalEngine(ctx, client, config, cursor, core.ReferenceLinkOps{Links: links})
 	}
-	ops := wikiOps{region: c.region}
+	ops := newWikiOps(c.region, cursor)
 	if len(config.ResourceIDs) == 0 {
 		return nil, nil, errors.New(ops.EmptyResourceIDsError())
 	}
@@ -327,7 +327,7 @@ func (c *Connector) fetchStream(
 		}
 		return core.FetchStreamEngine(ctx, client, config, cursor, h, core.ReferenceLinkOps{Links: links})
 	}
-	ops := wikiOps{region: c.region}
+	ops := newWikiOps(c.region, cursor)
 	if len(config.ResourceIDs) == 0 {
 		return nil, errors.New(ops.EmptyResourceIDsError())
 	}
@@ -341,7 +341,9 @@ func (c *Connector) fetchStream(
 // region (for URL rendering) and encodes/decodes the wiki cursor wire format
 // (core.FeishuCursor / space_node_times) so the engine can stay format-agnostic.
 type wikiOps struct {
-	region core.Region
+	region  core.Region
+	prior   map[string]bool
+	objects map[string]string
 }
 
 func (o wikiOps) List(
@@ -351,6 +353,21 @@ func (o wikiOps) List(
 ) ([]core.WikiNode, error, error) {
 	spaceID, nodeToken := parseWikiResourceID(resourceID)
 	nodes, err := client.ListWikiNodesRecursiveFrom(ctx, spaceID, nodeToken)
+	// Keep enumeration/failure evidence intact for the engine's deletion guard.
+	// A failure elsewhere cannot change identity-based duplicate selection.
+	nodes = dedupeWikiObjects(nodes, o.prior)
+	for i := range nodes {
+		n := &nodes[i]
+		if n.ListingOnly || n.ObjToken == "" || n.ObjType == "" || o.objects == nil {
+			continue
+		}
+		key := n.ObjType + ":" + n.ObjToken
+		if previous, ok := o.objects[key]; ok && previous != n.NodeToken {
+			n.ListingOnly = true
+		} else {
+			o.objects[key] = n.NodeToken
+		}
+	}
 	if err == nil {
 		return nodes, nil, nil
 	}

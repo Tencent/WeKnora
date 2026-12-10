@@ -49,7 +49,7 @@ func blocksToMarkdown(ctx context.Context, client sheetReader, blocks []DocxBloc
 		case BlockTypeOrdered:
 			writePara(&sb, "1. "+plainText(textBearingField(b)))
 		case BlockTypeCode:
-			writePara(&sb, "```\n"+plainText(textBearingField(b))+"\n```")
+			writePara(&sb, fencedCode(plainText(textBearingField(b))))
 		case BlockTypeQuote:
 			writePara(&sb, "> "+plainText(textBearingField(b)))
 		case BlockTypeDivider:
@@ -132,9 +132,40 @@ func plainText(bt *BlockText) string {
 	for _, e := range bt.Elements {
 		if e.TextRun != nil {
 			sb.WriteString(e.TextRun.Content)
+		} else if e.MentionUser != nil {
+			if e.MentionUser.Name != "" {
+				sb.WriteString("@" + e.MentionUser.Name)
+			} else {
+				sb.WriteString("@" + e.MentionUser.UserID)
+			}
+		} else if e.MentionDoc != nil {
+			if e.MentionDoc.Title != "" {
+				sb.WriteString(e.MentionDoc.Title)
+			} else {
+				sb.WriteString("[document reference]")
+			}
+		} else if e.Equation != nil {
+			sb.WriteString("$" + e.Equation.Content + "$")
 		}
 	}
 	return sb.String()
+}
+
+// Grow past every backtick run, including indented fences and inline content.
+func fencedCode(content string) string {
+	longest, run := 2, 0
+	for _, r := range content {
+		if r == '`' {
+			run++
+			if run > longest {
+				longest = run
+			}
+		} else {
+			run = 0
+		}
+	}
+	fence := strings.Repeat("`", longest+1)
+	return fence + "\n" + content + "\n" + fence
 }
 
 // headingText returns the heading field for the block's level, or Text as fallback.

@@ -154,6 +154,9 @@ type WikiNodeListResponse struct {
 
 // WikiNode represents a node (document or folder) in a Feishu Wiki space.
 type WikiNode struct {
+	// ListingOnly protects historical aliases from deletion without publishing
+	// a second copy of an object already represented in this sync.
+	ListingOnly    bool   `json:"-"`
 	SpaceID        string `json:"space_id"`
 	NodeToken      string `json:"node_token"`
 	ObjToken       string `json:"obj_token"` // document token

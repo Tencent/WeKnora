@@ -247,6 +247,17 @@ func runSyncMode[N any](
 					prevEdit, hadPrev = prev[tok]
 				}
 			}
+			if aliases, ok := any(ops).(interface{ ListingOnly(N) bool }); ok && aliases.ListingOnly(node) {
+				// A known duplicate remains enumerated: do not publish it again or
+				// interpret deduplication as source deletion. Preserve its checkpoint.
+				if hadPrev {
+					newTimes[resourceID][tok] = prevEdit
+				}
+				if err := checkpointProcessed(); err != nil {
+					return nil, err
+				}
+				continue
+			}
 
 			if !forceFull && reparsedVersions[tok] == editTimeStr && editTimeStr != "" {
 				newTimes[resourceID][tok] = editTimeStr
