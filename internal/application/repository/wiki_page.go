@@ -556,12 +556,21 @@ func (r *wikiPageRepository) List(ctx context.Context, req *types.WikiPageListRe
 				pattern, likeEscapeChar, pattern, likeEscapeChar, pattern, likeEscapeChar,
 			)
 		} else {
-			// Use PostgreSQL full-text search + ILIKE for aliases.
+			// PostgreSQL: FTS on title plus ILIKE on title, content and aliases
+			// — the same user-visible fields the SQLite branch searches. The
+			// 'simple' tokenizer cannot segment CJK text, so a Chinese query
+			// becomes one whole-sentence lexeme under plainto_tsquery and falls
+			// through to the ILIKE branches; English word search on titles stays
+			// FTS-backed by idx_wiki_pages_fulltext_title
+			// (migrations/versioned/000143; the title+content index is gone since
+			// 000144 — mirroring every page body into GIN cost more than it
+			// returned, so content ILIKE is an accepted scan when filtering).
 			query = query.Where(
-				"(to_tsvector('simple', coalesce(title, '') || ' ' || "+
-					"coalesce(content, '')) @@ plainto_tsquery('simple', ?) OR "+
+				"(to_tsvector('simple', coalesce(title, '')) @@ plainto_tsquery('simple', ?) OR "+
+					"coalesce(title, '') ILIKE ? ESCAPE ? OR "+
+					"coalesce(content, '') ILIKE ? ESCAPE ? OR "+
 					"aliases::text ILIKE ? ESCAPE ?)",
-				req.Query, pattern, likeEscapeChar,
+				req.Query, pattern, likeEscapeChar, pattern, likeEscapeChar, pattern, likeEscapeChar,
 			)
 		}
 	}
@@ -797,10 +806,11 @@ func (r *wikiPageRepository) ListBySourceRef(
 // column so the wiki ingest pipeline doesn't have to load full rows when
 // it only needs a "before" set of slugs.
 //
-// On PostgreSQL, backed by idx_wiki_pages_source_refs (GIN jsonb_path_ops) for
-// the containment branch and idx_wiki_pages_source_refs_text for the legacy
-// text-LIKE branch — both added in migration 000041. On SQLite, matches array
-// elements via json_each().
+// On PostgreSQL, backed by idx_wiki_pages_source_refs (GIN jsonb_path_ops,
+// migration 000041) for the containment branch; the legacy text-LIKE branch is
+// a correctness fallback without index support (idx_wiki_pages_source_refs_text
+// was dropped by migration 000145 — a tsvector GIN serves neither containment
+// nor LIKE). On SQLite, matches array elements via json_each().
 func (r *wikiPageRepository) ListSlugsBySourceRef(
 	ctx context.Context, kbID string, sourceKnowledgeID string,
 ) ([]string, error) {
