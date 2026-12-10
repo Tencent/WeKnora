@@ -8,6 +8,7 @@ import (
 
 	"github.com/Tencent/WeKnora/internal/types"
 	"github.com/Tencent/WeKnora/internal/types/interfaces"
+	"github.com/Tencent/WeKnora/internal/utils"
 	"github.com/gin-gonic/gin"
 	"github.com/stretchr/testify/require"
 )
@@ -32,6 +33,9 @@ func (a *reconnectAudit) Log(_ context.Context, e *types.AuditLog) error {
 
 func TestDocReaderReconnectHandlerAuthorizationAndAudit(t *testing.T) {
 	gin.SetMode(gin.TestMode)
+	t.Setenv("SSRF_WHITELIST", "8.8.8.8")
+	utils.ResetSSRFWhitelistForTest()
+	t.Cleanup(utils.ResetSSRFWhitelistForTest)
 	for _, tc := range []struct {
 		name        string
 		admin, key  bool

@@ -33,8 +33,7 @@ func TestDocReaderReconnectRequiresSystemAdminJWT(t *testing.T) {
 			{"system-admin", types.TenantRoleViewer, true, nil, 400},
 		} {
 			t.Run(tc.name+map[bool]string{true: "/rbac", false: "/no-rbac"}[rbac], func(t *testing.T) {
-				cfg := &config.Config{}
-				cfg.Tenant.EnableRBAC = &rbac
+				cfg := &config.Config{Tenant: &config.TenantConfig{EnableRBAC: &rbac}}
 				g := &rbacGuards{cfg: cfg}
 				r := gin.New()
 				r.Use(func(c *gin.Context) {
