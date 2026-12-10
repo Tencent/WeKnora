@@ -3,6 +3,7 @@ package handler
 import (
 	"context"
 	"errors"
+	"fmt"
 	"net/http"
 	"net/http/httptest"
 	"strings"
@@ -116,7 +117,7 @@ func TestResolveResources_RejectsOversizedInput(t *testing.T) {
 	req := httptest.NewRequest(
 		http.MethodPost,
 		"/datasource/ds1/resources/resolve",
-		strings.NewReader(`{"input":"`+strings.Repeat("a", 2049)+`"}`),
+		strings.NewReader(`{"input":"`+strings.Repeat("a", datasource.MaxResolveResourceInputLength+1)+`"}`),
 	)
 	req.Header.Set("Content-Type", "application/json")
 	req = withDSCtx(req, 1)
@@ -173,6 +174,21 @@ func TestResolveResources_ErrorStatusAndSafeMessage(t *testing.T) {
 			err:         core.ErrSystemFeishuAppDisabled,
 			wantStatus:  http.StatusServiceUnavailable,
 			wantMessage: "platform Feishu application is disabled for data sources",
+		},
+		{
+			name:        "platform app unavailable",
+			err:         core.ErrSystemFeishuAppUnavailable,
+			wantStatus:  http.StatusServiceUnavailable,
+			wantMessage: "platform Feishu application is unavailable",
+		},
+		{
+			// A provider that answers with an unconfirmed identity is an upstream
+			// fault, not a verdict about the target; clients must not read it as
+			// "forbidden" and drop a selection that may well be valid.
+			name:        "unconfirmed provider identity",
+			err:         fmt.Errorf("get wiki space: %w", core.ErrWikiIdentityUnconfirmed),
+			wantStatus:  http.StatusServiceUnavailable,
+			wantMessage: "the provider returned an unconfirmed identity for the target",
 		},
 		{
 			name:        "unsupported mode",

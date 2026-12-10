@@ -11,10 +11,10 @@ import (
 	"github.com/Tencent/WeKnora/internal/types"
 )
 
-// maxWikiResolveTargets bounds one resolve request. The picker allows a handful
-// of targets; a large batch is far more likely to be an accidental paste or an
-// attempt to enumerate the tenant, so it is rejected rather than served.
-const maxWikiResolveTargets = 50
+// maxWikiTargetDepth bounds the parent-chain walk used to confirm that a node
+// belongs to a selected target. Wiki trees are shallow; a chain longer than this
+// is a malformed provider response, not a legitimate hierarchy.
+const maxWikiTargetDepth = 64
 
 var _ datasource.ResourceTargetResolver = (*Connector)(nil)
 
@@ -47,6 +47,15 @@ func (c *Connector) ResolveResourceTargets(
 	hasIDs := len(req.ResourceIDs) > 0
 	if hasInput == hasIDs {
 		return nil, datasource.ErrResourceTargetQueryAmbiguous
+	}
+	// Bound both modes here, not only in the HTTP handler, so a direct service
+	// or connector call cannot submit an unbounded batch.
+	if len(input) > datasource.MaxResolveResourceInputLength ||
+		len(req.ResourceIDs) > datasource.MaxResolveResourceTargets {
+		return nil, &datasource.ResourceTargetError{
+			Reason: "invalid",
+			Err:    datasource.ErrResourceTargetInvalid,
+		}
 	}
 
 	feishuConfig, err := c.parseConfig(ctx, config)
@@ -91,7 +100,7 @@ func (c *Connector) resolveSingleTarget(
 func (c *Connector) resolveSavedTargets(
 	ctx context.Context, client *core.Client, resourceIDs []string,
 ) (*types.ResourceTargetResolution, error) {
-	if len(resourceIDs) > maxWikiResolveTargets {
+	if len(resourceIDs) > datasource.MaxResolveResourceTargets {
 		return nil, &datasource.ResourceTargetError{
 			Reason: "invalid",
 			Err:    datasource.ErrResourceTargetInvalid,
@@ -201,6 +210,12 @@ func mapWikiResolveError(err error) error {
 	case errors.Is(err, core.ErrNotFound), errors.Is(err, core.ErrPermission),
 		errors.Is(err, core.ErrAppScope), errors.Is(err, core.ErrUserScope):
 		reason = "forbidden"
+	}
+	// An unconfirmed provider identity is not a verdict about the target: the
+	// target may exist and be readable, but the provider answered inconsistently.
+	// Report it as an upstream failure (503) instead of "forbidden" or "invalid".
+	if errors.Is(err, core.ErrWikiIdentityUnconfirmed) {
+		return fmt.Errorf("%w: %w", core.ErrWikiIdentityUnconfirmed, err)
 	}
 	sentinel := datasource.ErrResourceTargetUnavailable
 	if reason == "invalid" {

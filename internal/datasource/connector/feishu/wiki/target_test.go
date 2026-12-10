@@ -60,9 +60,10 @@ func newTargetWikiServer(
 			spaceID := strings.TrimSuffix(
 				strings.TrimPrefix(r.URL.Path, "/open-apis/wiki/v2/spaces/"), "/nodes",
 			)
+			parent := r.URL.Query().Get("parent_node_token")
 			items := []core.WikiNode{}
 			for _, node := range nodes {
-				if node.SpaceID == spaceID {
+				if node.SpaceID == spaceID && node.ParentNodeID == parent {
 					items = append(items, node)
 				}
 			}
@@ -385,7 +386,7 @@ func TestResolveResourceTargetsRestoresSavedIDs(t *testing.T) {
 func TestResolveResourceTargetsRejectsOversizedBatch(t *testing.T) {
 	provider := &wikiTestSystemCredProvider{appID: "cli", secret: "s"}
 	conn := NewConnectorWithCredentials(core.RegionFeishu, provider)
-	ids := make([]string, maxWikiResolveTargets+1)
+	ids := make([]string, datasource.MaxResolveResourceTargets+1)
 	for i := range ids {
 		ids[i] = "space" + strings.Repeat("x", i%3)
 	}
@@ -413,7 +414,7 @@ func TestListResourcesSystemModeRefusesRootListing(t *testing.T) {
 		Label:         "Feishu",
 	}
 	conn := NewConnectorWithCredentials(region, provider)
-	cfg := testSystemWikiConfig(nil)
+	cfg := testSystemWikiConfig([]string{"spaceA"})
 
 	if _, err := conn.ListResources(context.Background(), cfg, ""); !errors.Is(
 		err, datasource.ErrWikiTargetRequired,
@@ -431,6 +432,135 @@ func TestListResourcesSystemModeRefusesRootListing(t *testing.T) {
 	}
 	if len(nodes) != 1 || nodes[0].ExternalID != "spaceA:nodeX" {
 		t.Fatalf("unexpected children: %+v", nodes)
+	}
+}
+
+// A child listing for a parent the source never named is an enumeration path:
+// the platform app is tenant-wide, so accepting an arbitrary space_id would let
+// a caller browse spaces the user did not select. The same rule applies to nodes
+// outside a selected node's subtree, even within a selected space.
+func TestListResourcesSystemModeRejectsUnselectedParent(t *testing.T) {
+	provider := &wikiTestSystemCredProvider{appID: "cli", secret: "s"}
+	srv := newTargetWikiServer(t,
+		map[string]core.WikiSpace{
+			"spaceA": {SpaceID: "spaceA", Name: "Team A Wiki"},
+			"spaceB": {SpaceID: "spaceB", Name: "Team B Wiki"},
+		},
+		map[string]core.WikiNode{
+			"nodeX":  {SpaceID: "spaceA", NodeToken: "nodeX", ObjToken: "objX", ObjType: "docx", Title: "Design"},
+			"nodeX1": {SpaceID: "spaceA", NodeToken: "nodeX1", ParentNodeID: "nodeX", ObjToken: "objX1"},
+			"nodeY":  {SpaceID: "spaceA", NodeToken: "nodeY", ObjToken: "objY", ObjType: "docx", Title: "Other"},
+		},
+	)
+	region := core.Region{
+		ConnectorType: types.ConnectorTypeFeishu,
+		OpenBaseURL:   srv.server.URL,
+		WebBaseURL:    core.RegionFeishu.WebBaseURL,
+		Label:         "Feishu",
+	}
+	conn := NewConnectorWithCredentials(region, provider)
+
+	spaceCfg := testSystemWikiConfig([]string{"spaceA"})
+	if _, err := conn.ListResources(context.Background(), spaceCfg, "spaceB"); !errors.Is(
+		err, datasource.ErrWikiTargetNotSelected,
+	) {
+		t.Fatalf("expected ErrWikiTargetNotSelected for an unselected space, got %v", err)
+	}
+
+	// A saved resource_ids list naming no target must not fall through to a
+	// listing either.
+	if _, err := conn.ListResources(
+		context.Background(), testSystemWikiConfig(nil), "spaceA",
+	); !errors.Is(err, datasource.ErrWikiTargetNotSelected) {
+		t.Fatalf("expected ErrWikiTargetNotSelected for an empty selection, got %v", err)
+	}
+
+	// A node target covers its own subtree, and only that subtree.
+	nodeCfg := testSystemWikiConfig([]string{"spaceA:nodeX"})
+	children, err := conn.ListResources(context.Background(), nodeCfg, "spaceA:nodeX")
+	if err != nil {
+		t.Fatalf("selected node subtree must be listable: %v", err)
+	}
+	if len(children) != 1 || children[0].ExternalID != "spaceA:nodeX1" {
+		t.Fatalf("unexpected subtree children: %+v", children)
+	}
+	if _, err := conn.ListResources(context.Background(), nodeCfg, "spaceA:nodeY"); !errors.Is(
+		err, datasource.ErrWikiTargetNotSelected,
+	) {
+		t.Fatalf("expected ErrWikiTargetNotSelected for a sibling node, got %v", err)
+	}
+}
+
+// ResolveResourceTargets stays open: the user may name any target the platform
+// application can read. Only the unnamed-root enumeration is refused.
+func TestResolveResourceTargetsAcceptsAnyReadableTarget(t *testing.T) {
+	provider := &wikiTestSystemCredProvider{appID: "cli", secret: "s"}
+	srv := newTargetWikiServer(t,
+		map[string]core.WikiSpace{
+			"spaceA": {SpaceID: "spaceA", Name: "Team A Wiki"},
+			"spaceB": {SpaceID: "spaceB", Name: "Team B Wiki"},
+		},
+		nil,
+	)
+	region := core.Region{
+		ConnectorType: types.ConnectorTypeFeishu,
+		OpenBaseURL:   srv.server.URL,
+		WebBaseURL:    core.RegionFeishu.WebBaseURL,
+		Label:         "Feishu",
+	}
+	conn := NewConnectorWithCredentials(region, provider)
+
+	// The source currently names spaceA; naming spaceB still resolves, because
+	// the user explicitly asked for it rather than enumerating.
+	resolution, err := conn.ResolveResourceTargets(
+		context.Background(), testSystemWikiConfig([]string{"spaceA"}),
+		types.ResourceTargetRequest{Input: "https://company.feishu.cn/wiki/settings/spaceB"},
+	)
+	if err != nil {
+		t.Fatalf("resolve an explicitly named target: %v", err)
+	}
+	if len(resolution.Resources) != 1 || resolution.Resources[0].ExternalID != "spaceB" {
+		t.Fatalf("unexpected resolution: %+v", resolution.Resources)
+	}
+	if srv.listCalls.Load() != 0 {
+		t.Fatal("resolution must never enumerate spaces")
+	}
+}
+
+// GetWikiSpace must not adopt a response that fails to confirm the asked-for
+// identity: a provider answering with another (or no) space_id is an upstream
+// fault, not a valid resolution.
+func TestGetWikiSpaceRejectsUnconfirmedIdentity(t *testing.T) {
+	tests := []struct {
+		name string
+		body string
+	}{
+		{name: "empty space id", body: `{"code":0,"data":{"space":{"name":"Someone"}}}`},
+		{name: "different space id", body: `{"code":0,"data":{"space":{"space_id":"spaceB","name":"Other"}}}`},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+				if strings.HasSuffix(r.URL.Path, "/tenant_access_token/internal") {
+					writeJSON(w, core.TokenResponse{
+						ApiResponse: core.ApiResponse{Code: 0}, TenantAccessToken: "t", Expire: 7200,
+					})
+					return
+				}
+				w.Header().Set("Content-Type", "application/json")
+				_, _ = w.Write([]byte(tt.body))
+			}))
+			defer srv.Close()
+
+			client := core.NewClient(&core.Config{AppID: "a", AppSecret: "s", BaseURL: srv.URL})
+			_, err := client.GetWikiSpace(context.Background(), "spaceA")
+			if err == nil {
+				t.Fatal("expected an unconfirmed-identity error")
+			}
+			if !errors.Is(err, core.ErrWikiIdentityUnconfirmed) {
+				t.Fatalf("expected ErrWikiIdentityUnconfirmed, got %v", err)
+			}
+		})
 	}
 }
 

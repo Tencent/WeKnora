@@ -78,6 +78,7 @@ const feishuCredentialModeChanged = computed(() =>
 )
 
 function cleanupTempDraftOnModeChange() {
+  discardTargetPreviewDraft()
   if (!isEdit.value && tempDsId.value) {
     const staleId = tempDsId.value
     tempDsId.value = ''
@@ -94,6 +95,23 @@ function resetFeishuTargets() {
   loadingFeishuTargets.value = false
   restoringFeishuTargets.value = false
   feishuRestorePending.value = false
+}
+
+// seedFeishuTargetsFromSaved restores the saved selection as placeholders after
+// a custom→system switch, so the targets the source already syncs stay visible
+// (and the step-2 guard passes) instead of silently disappearing. Names resolve
+// through the resolve API once the user acts on them.
+function seedFeishuTargetsFromSaved() {
+  const saved = form.value.config.resource_ids || []
+  if (!isEdit.value || saved.length === 0) return
+  feishuTargets.value = saved.map(id => ({
+    resourceId: id,
+    name: id,
+    scopeType: id.includes(':') ? 'node' as const : 'space' as const,
+    url: '',
+    unavailable: false,
+  }))
+  syncFeishuSelection()
 }
 
 function useSystemConfluence() {
@@ -115,6 +133,9 @@ function useSystemFeishu() {
   settings.credential_source = 'system'
   form.value.config.settings = settings
   form.value.config.credentials = { credential_source: 'system' }
+  // Editing a source that already syncs wiki targets: keep them visible while
+  // the persisted row is still in custom mode, so the same edit can add more.
+  if (isEdit.value) seedFeishuTargetsFromSaved()
   replaceCredentialsMode.value = false
   pendingRemoveCredentials.value = false
   testErrorMsg.value = ''
@@ -639,6 +660,12 @@ const loadingFeishuTargets = ref(false)
 const restoringFeishuTargets = ref(false)
 /** Edit mode: set at open time, consumed once the platform app profile is known. */
 const feishuRestorePending = ref(false)
+/**
+ * Edit mode only: an independent paused data source used to resolve newly added
+ * targets while the persisted row is still in custom-app mode. It lets the same
+ * edit add targets without mutating the original before Save.
+ */
+const targetPreviewDsId = ref('')
 
 function syncFeishuSelection() {
   selectedResourceIds.value = feishuTargets.value.map(target => target.resourceId)
@@ -707,6 +734,35 @@ async function ensureTargetDataSource(): Promise<string> {
   return created.id
 }
 
+// targetResolveDataSource returns a data source the resolve API can safely run
+// against. In edit mode the persisted row may still be in custom-app mode (the
+// credential switch only commits on Save), so resolving against it would fail
+// with "mode unsupported" — and updating it would mutate the original before
+// the user saves. Instead an independent paused preview source is created once
+// and reused; the original is untouched, and the same edit can add targets.
+async function targetResolveDataSource(): Promise<string> {
+  if (!isEdit.value) return ensureTargetDataSource()
+  if (!feishuCredentialModeChanged.value) return tempDsId.value
+  if (targetPreviewDsId.value) return targetPreviewDsId.value
+  const res = await createDataSource({
+    ...form.value,
+    config: buildConfigPayload(),
+    knowledge_base_id: props.kbId,
+    status: 'paused',
+  } as any)
+  const created = res?.data || res
+  if (!created?.id) throw new Error(t('datasource.resourceLoadFailed'))
+  targetPreviewDsId.value = created.id
+  return created.id
+}
+
+// discardTargetPreviewDraft deletes the preview source, if one was created.
+function discardTargetPreviewDraft() {
+  const staleId = targetPreviewDsId.value
+  targetPreviewDsId.value = ''
+  if (staleId) void deleteDataSource(staleId).catch(() => {})
+}
+
 // loadFeishuTarget resolves the pasted link/token and appends it to the target
 // list. Only the named target is read; no other space is ever listed.
 async function loadFeishuTarget() {
@@ -720,7 +776,7 @@ async function loadFeishuTarget() {
   const session = resourceSession
   loadingFeishuTargets.value = true
   try {
-    const dsId = await ensureTargetDataSource()
+    const dsId = await targetResolveDataSource()
     if (session !== resourceSession) return
     const resolution = await resolveResources(dsId, { input })
     if (session !== resourceSession) return
@@ -767,14 +823,7 @@ async function restoreFeishuTargets() {
   // Keep the saved IDs verbatim (they are already wiki resource IDs) and let the
   // user re-specify or remove them; names resolve on the next edit.
   if (feishuCredentialModeChanged.value) {
-    feishuTargets.value = saved.map(id => ({
-      resourceId: id,
-      name: id,
-      scopeType: id.includes(':') ? 'node' as const : 'space' as const,
-      url: '',
-      unavailable: false,
-    }))
-    syncFeishuSelection()
+    seedFeishuTargetsFromSaved()
     return
   }
   const session = resourceSession
@@ -1270,6 +1319,8 @@ watch(visible, async (v) => {
   if (!v) {
     const abandonedId = !isEdit.value ? tempDsId.value : ''
     tempDsId.value = ''
+    // An edit-mode target preview is always ours, whatever the mode.
+    discardTargetPreviewDraft()
     if (abandonedId) {
       try {
         await deleteDataSource(abandonedId)
@@ -1283,6 +1334,7 @@ watch(visible, async (v) => {
   testResult.value = ''
   testErrorMsg.value = ''
   tempDsId.value = ''
+  targetPreviewDsId.value = ''
   prereqExpanded.value = false
   pendingRemoveCredentials.value = false
   resources.value = []
@@ -1948,6 +2000,9 @@ async function handleSubmit() {
     }
 
     emit('saved')
+    // The preview source only existed to resolve targets during editing; the
+    // original row now carries the final selection, so drop the preview.
+    discardTargetPreviewDraft()
     // Clear before close — otherwise the visible watcher treats the just-saved
     // row as an abandoned temp draft and DELETEs it (loadResources creates the
     // row early at step 2 with tempDsId).

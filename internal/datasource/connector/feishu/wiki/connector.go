@@ -103,10 +103,18 @@ func (c *Connector) Validate(ctx context.Context, config *types.DataSourceConfig
 // teams' space names to any user who can open the picker. Such sources must name
 // their targets via ResolveResourceTargets. The refusal lives here, not in the
 // UI, so calling the HTTP API directly cannot bypass it.
+//
+// Child listings are scoped to those named targets as well: without that check
+// a caller could pass an arbitrary space_id and walk the tenant one level at a
+// time, which discloses exactly what the root refusal prevents. Space targets
+// cover every node inside them; node targets cover their own subtree, verified
+// by walking the parent chain. ResolveResourceTargets itself stays unrestricted
+// — the user may name any target the application can read.
 func (c *Connector) ListResources(
 	ctx context.Context, config *types.DataSourceConfig, parentID string,
 ) ([]types.Resource, error) {
-	if parentID == "" && config != nil && config.UsesSystemFeishu(c.region.ConnectorType) {
+	systemMode := config != nil && config.UsesSystemFeishu(c.region.ConnectorType)
+	if systemMode && parentID == "" {
 		return nil, datasource.ErrWikiTargetRequired
 	}
 	feishuConfig, err := c.parseConfig(ctx, config)
@@ -132,6 +140,11 @@ func (c *Connector) ListResources(
 			out = append(out, types.Resource{ExternalID: "links", Name: r.Title, Type: r.Type, URL: r.URL})
 		}
 		return out, nil
+	}
+	if systemMode {
+		if err := c.authorizeTargetExpansion(ctx, client, config, parentID); err != nil {
+			return nil, err
+		}
 	}
 
 	if parentID == "" {
@@ -170,6 +183,70 @@ func (c *Connector) ListResources(
 		resources = append(resources, c.wikiNodeToResource(spaceID, node))
 	}
 	return resources, nil
+}
+
+// authorizeTargetExpansion rejects a child listing whose parent this source did
+// not name. The platform app is tenant-wide, so without this a caller could pass
+// an arbitrary space_id to ListResources and browse spaces the user never
+// selected — the same disclosure the root refusal prevents, one level down.
+//
+// A space target covers every node inside it. A node target covers its own
+// subtree, verified by walking parent_node_token up to the selected node. Any
+// other parent is refused; ResolveResourceTargets is unaffected, because there
+// the user names the target explicitly.
+func (c *Connector) authorizeTargetExpansion(
+	ctx context.Context, client *core.Client, config *types.DataSourceConfig, parentID string,
+) error {
+	spaceID, nodeToken := parseWikiResourceID(parentID)
+	if !core.IsWikiResourceToken(spaceID) || (nodeToken != "" && !core.IsWikiResourceToken(nodeToken)) {
+		return datasource.ErrWikiTargetNotSelected
+	}
+	targets := config.ResourceIDs
+	if len(targets) == 0 {
+		return datasource.ErrWikiTargetNotSelected
+	}
+	for _, target := range targets {
+		targetSpace, targetNode := parseWikiResourceID(strings.TrimSpace(target))
+		if targetSpace != spaceID {
+			continue
+		}
+		// A space-level target covers the whole space.
+		if targetNode == "" {
+			return nil
+		}
+		if nodeToken == "" {
+			continue
+		}
+		// A node-level target covers its own subtree. The listing itself only
+		// reads one level, but the node must still be reachable from the named
+		// root so an unrelated node in the same space cannot be browsed.
+		if nodeToken == targetNode || c.isDescendantOfTarget(ctx, client, spaceID, nodeToken, targetNode) {
+			return nil
+		}
+	}
+	return datasource.ErrWikiTargetNotSelected
+}
+
+// isDescendantOfTarget walks parent_node_token from nodeToken towards the root,
+// stopping at anchor, and reports whether anchor was reached.
+func (c *Connector) isDescendantOfTarget(
+	ctx context.Context, client *core.Client, spaceID, nodeToken, anchor string,
+) bool {
+	current := nodeToken
+	for depth := 0; depth < maxWikiTargetDepth && current != ""; depth++ {
+		node, err := client.GetWikiNodeInSpace(ctx, spaceID, current)
+		if err != nil {
+			return false
+		}
+		if node.ParentNodeID == "" {
+			return false
+		}
+		if node.ParentNodeID == anchor {
+			return true
+		}
+		current = node.ParentNodeID
+	}
+	return false
 }
 
 // ResolveResourceAncestors returns the resource IDs of every parent that has to

@@ -949,3 +949,112 @@ test('next step requires at least one target and saving keeps the original resou
     assert.deepEqual([...updateCall.args[1].config.resource_ids], ['7001', '7001:wikcnNodeA'])
   } finally { f.close() }
 })
+
+// --- Editing a historical custom-app source into the platform app ---
+//
+// The persisted row is still in custom-app mode until Save commits the switch.
+// Adding a target in the same edit must therefore resolve against an
+// independent paused preview source, never mutate the original, and must keep
+// the saved targets visible so the step-2 guard passes.
+
+test('a historical custom-app source can add targets in the same edit without mutating the original', async () => {
+  const f = await fixture({
+    create: false,
+    type: 'feishu',
+    configured: true,
+    settings: {},
+    connectorTypes: FEISHU_PLATFORM_CONNECTORS,
+    resourceIds: ['7001'],
+    resolveResults: [{
+      resources: [wikiResource('7002', 'Product', 'space')],
+      unresolved: [],
+    }],
+  })
+  try {
+    f.vm.useSystemFeishu()
+    assert.equal(f.vm.feishuCredentialModeChanged, true)
+    // The saved target stays visible after the switch.
+    assert.deepEqual([...f.vm.feishuTargets].map((t: any) => t.resourceId), ['7001'])
+
+    f.vm.feishuTargetInput = 'https://team.feishu.cn/wiki/settings/7002'
+    await f.vm.loadFeishuTarget()
+
+    // Resolution runs against a separate paused preview source.
+    const createCall = f.calls.find(c => c.method === 'createDataSource')!
+    assert.ok(createCall, 'expected a preview source to be created')
+    assert.equal(createCall.args[0].status, 'paused')
+    const previewId = 'new-source'
+    const resolveCall = f.calls.find(c => c.method === 'resolveResources')!
+    assert.equal(resolveCall.args[0], previewId)
+    assert.deepEqual(resolveCall.args[1], { input: 'https://team.feishu.cn/wiki/settings/7002' })
+
+    // The original row is never written while resolving.
+    assert.equal(
+      f.calls.some(c => c.method === 'updateDataSource' && c.args[0] === 'source-one'),
+      false,
+    )
+    assert.deepEqual([...f.vm.feishuTargets].map((t: any) => t.resourceId), ['7001', '7002'])
+    assert.deepEqual([...f.vm.selectedResourceIds], ['7001', '7002'])
+  } finally { f.close() }
+})
+
+test('preview source is reused across target additions and deleted on cancel', async () => {
+  const f = await fixture({
+    create: false,
+    type: 'feishu',
+    configured: true,
+    settings: {},
+    connectorTypes: FEISHU_PLATFORM_CONNECTORS,
+    resourceIds: [],
+    resolveResults: [
+      { resources: [wikiResource('7002', 'Product', 'space')], unresolved: [] },
+      { resources: [wikiResource('7002:wikcnNodeA', 'Roadmap', 'node')], unresolved: [] },
+    ],
+  })
+  try {
+    f.vm.useSystemFeishu()
+    f.vm.feishuTargetInput = 'https://team.feishu.cn/wiki/settings/7002'
+    await f.vm.loadFeishuTarget()
+    f.vm.feishuTargetInput = 'https://team.feishu.cn/wiki/wikcnNodeA'
+    await f.vm.loadFeishuTarget()
+
+    assert.equal(f.calls.filter(c => c.method === 'createDataSource').length, 1)
+    assert.equal(f.calls.filter(c => c.method === 'resolveResources').length, 2)
+
+    f.vm.handleClose()
+    await nextTick()
+    const deletes = f.calls.filter(c => c.method === 'deleteDataSource')
+    assert.equal(deletes.length, 1)
+    assert.equal(deletes[0].args[0], 'new-source')
+  } finally { f.close() }
+})
+
+test('saving after an edit-mode target addition keeps the original row and drops the preview', async () => {
+  const f = await fixture({
+    create: false,
+    type: 'feishu',
+    configured: true,
+    settings: {},
+    connectorTypes: FEISHU_PLATFORM_CONNECTORS,
+    resourceIds: ['7001'],
+    resolveResults: [{ resources: [wikiResource('7002', 'Product', 'space')], unresolved: [] }],
+  })
+  try {
+    f.vm.useSystemFeishu()
+    f.vm.feishuTargetInput = 'https://team.feishu.cn/wiki/settings/7002'
+    await f.vm.loadFeishuTarget()
+    await f.vm.handleSubmit()
+
+    const methods = f.calls.map(c => c.method)
+    // Preview create/resolve happen first; the credential switch and the final
+    // update both target the original row, and only the preview is deleted.
+    assert.deepEqual(methods, [
+      'createDataSource', 'resolveResources',
+      'switchDataSourceCredentialMode', 'updateDataSource', 'deleteDataSource',
+    ])
+    const updateCall = f.calls.find(c => c.method === 'updateDataSource')!
+    assert.equal(updateCall.args[0], 'source-one')
+    assert.deepEqual([...updateCall.args[1].config.resource_ids], ['7001', '7002'])
+    assert.equal(f.calls.find(c => c.method === 'deleteDataSource')!.args[0], 'new-source')
+  } finally { f.close() }
+})

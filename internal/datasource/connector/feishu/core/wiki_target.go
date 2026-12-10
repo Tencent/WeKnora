@@ -107,6 +107,12 @@ var errWikiTargetInvalid = errors.New("invalid wiki target")
 // IsInvalidWikiTarget reports whether err came from ParseWikiTarget.
 func IsInvalidWikiTarget(err error) bool { return errors.Is(err, errWikiTargetInvalid) }
 
+// IsWikiResourceToken reports whether token has the shape of a Feishu wiki
+// space_id or node_token. It is the same check ParseWikiTarget applies, exposed
+// so callers validating persisted resource IDs reject malformed input before
+// building a provider request.
+func IsWikiResourceToken(token string) bool { return resourceTokenPattern.MatchString(token) }
+
 // ResolvedWikiTarget is a target confirmed against the provider. Exactly one of
 // Space or Node is populated, matching Kind.
 type ResolvedWikiTarget struct {
@@ -143,6 +149,12 @@ func (c *Client) ResolveWikiTarget(ctx context.Context, target WikiTarget) (Reso
 		if nodeErr == nil {
 			return ResolvedWikiTarget{Kind: WikiTargetNode, Node: node}, nil
 		}
+		// A provider answering with an unconfirmed identity is an upstream fault,
+		// not evidence the token is not a node: falling through to the space
+		// lookup would hide it and could resolve to the wrong target.
+		if errors.Is(nodeErr, ErrWikiIdentityUnconfirmed) {
+			return ResolvedWikiTarget{}, nodeErr
+		}
 		space, spaceErr := c.GetWikiSpace(ctx, target.Token)
 		if spaceErr == nil {
 			return ResolvedWikiTarget{Kind: WikiTargetSpace, Space: space}, nil
@@ -159,10 +171,10 @@ func (c *Client) resolveWikiNodeTarget(ctx context.Context, nodeToken string) (W
 		return WikiNode{}, err
 	}
 	if node.NodeToken != nodeToken {
-		return WikiNode{}, errors.New("wiki node identity unconfirmed")
+		return WikiNode{}, fmt.Errorf("wiki node identity unconfirmed: %w", ErrWikiIdentityUnconfirmed)
 	}
 	if !resourceTokenPattern.MatchString(node.SpaceID) {
-		return WikiNode{}, errors.New("wiki node space identity unconfirmed")
+		return WikiNode{}, fmt.Errorf("wiki node space identity unconfirmed: %w", ErrWikiIdentityUnconfirmed)
 	}
 	return node, nil
 }

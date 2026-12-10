@@ -544,8 +544,10 @@ func (h *DataSourceHandler) ResolveResources(c *gin.Context) {
 		return
 	}
 	// Bound the input before it reaches the connector so an oversized paste is
-	// rejected by the handler, not carried through the service layer.
-	if len(req.Input) > 2048 || len(req.ResourceIDs) > 100 {
+	// rejected by the handler, not carried through the service layer. The
+	// connector applies the same shared limits, so the two cannot disagree.
+	if len(req.Input) > datasource.MaxResolveResourceInputLength ||
+		len(req.ResourceIDs) > datasource.MaxResolveResourceTargets {
 		c.JSON(http.StatusBadRequest, gin.H{"error": "target request too large"})
 		return
 	}
@@ -581,7 +583,9 @@ func resourceTargetErrorStatus(err error) int {
 		reason == "forbidden", reason == "not_found":
 		return http.StatusForbidden
 	case errors.Is(err, core.ErrSystemFeishuAppNotConfigured),
-		errors.Is(err, core.ErrSystemFeishuAppDisabled):
+		errors.Is(err, core.ErrSystemFeishuAppDisabled),
+		errors.Is(err, core.ErrSystemFeishuAppUnavailable),
+		errors.Is(err, core.ErrWikiIdentityUnconfirmed):
 		return http.StatusServiceUnavailable
 	case errors.Is(err, datasource.ErrDataSourceNotFound):
 		return http.StatusNotFound
@@ -604,6 +608,8 @@ func publicResourceTargetMessage(err error) string {
 		return "platform Feishu application is disabled for data sources"
 	case errors.Is(err, core.ErrSystemFeishuAppUnavailable):
 		return "platform Feishu application is unavailable"
+	case errors.Is(err, core.ErrWikiIdentityUnconfirmed):
+		return "the provider returned an unconfirmed identity for the target"
 	case datasource.ResourceTargetReason(err) == "invalid":
 		return "the target is not a valid Feishu wiki space or node link"
 	case datasource.ResourceTargetReason(err) != "":

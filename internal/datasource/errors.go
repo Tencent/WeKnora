@@ -29,6 +29,13 @@ var (
 	ErrWikiTargetRequired = errors.New(
 		"wiki target required: list an explicit space or node instead of enumerating all spaces",
 	)
+	// ErrWikiTargetNotSelected rejects a child listing whose parent this source
+	// never named. The platform application is tenant-wide, so accepting an
+	// arbitrary parent ID would let a caller browse spaces the user did not
+	// choose — the same disclosure the root listing refusal prevents.
+	ErrWikiTargetNotSelected = errors.New(
+		"wiki target not selected: this source may only expand the space or node targets it was given",
+	)
 	// ErrResourceTargetInvalid rejects input that is not a recognisable Feishu
 	// wiki space/node link or token.
 	ErrResourceTargetInvalid = errors.New("resource target is not a valid wiki space or node link")

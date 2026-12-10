@@ -6,6 +6,18 @@ import (
 	"github.com/Tencent/WeKnora/internal/types"
 )
 
+// MaxResolveResourceTargets bounds one explicit target resolution request.
+// The picker works with a handful of targets; a large batch is far more likely
+// to be an accidental paste or an attempt to enumerate the tenant. It is shared
+// by the HTTP handler and the connector so both reject the same request instead
+// of disagreeing on the limit.
+const MaxResolveResourceTargets = 50
+
+// MaxResolveResourceInputLength bounds the pasted link/token in a resolve
+// request. Real links are far shorter; the limit exists so an oversized body is
+// rejected before parsing rather than after.
+const MaxResolveResourceInputLength = 2048
+
 // PagedResourceConnector optionally supports bounded, searchable root listings
 // and direct child lookup without enumerating every top-level resource.
 type PagedResourceConnector interface {
