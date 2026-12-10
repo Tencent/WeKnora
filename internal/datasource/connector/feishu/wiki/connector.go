@@ -362,7 +362,7 @@ func (o wikiOps) List(
 			continue
 		}
 		key := n.ObjType + ":" + n.ObjToken
-		if previous, ok := o.objects[key]; ok && previous != n.NodeToken {
+		if _, ok := o.objects[key]; ok {
 			n.ListingOnly = true
 		} else {
 			o.objects[key] = n.NodeToken

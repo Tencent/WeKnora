@@ -81,13 +81,15 @@ func TestWikiShortcutSyncRecoveryDoesNotRepublishOrDelete(t *testing.T) {
 		}
 	}))
 	defer server.Close()
-	cfg := makeConfig(&core.Config{AppID: "shortcut-test", AppSecret: "synthetic", BaseURL: server.URL}, []string{"space1"})
+	// Repeated/overlapping roots must not publish the same node a second time.
+	cfg := makeConfig(&core.Config{AppID: "shortcut-test", AppSecret: "synthetic", BaseURL: server.URL}, []string{"space1", "space1"})
 	connector := NewConnector(core.RegionFeishu)
 	first, cursor, err := connector.FetchIncremental(context.Background(), cfg, nil)
 	require.NoError(t, err)
 	published := map[string]bool{}
 	for _, item := range first {
 		if len(item.Content) > 0 {
+			require.False(t, published[item.ExternalID], "overlapping roots must not republish the same object")
 			published[item.ExternalID] = true
 		}
 	}
