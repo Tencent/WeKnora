@@ -219,7 +219,11 @@ func TestConnectorSuccessfulCompareStillEmitsOnlyChangedFiles(t *testing.T) {
 					map[string]interface{}{"project_id": "1", "paths": []interface{}{}},
 				}},
 			}
-			old := gitLabCursor(cursor{Projects: map[string]string{"1": "previous"}})
+			old := gitLabCursor(cursor{
+				Projects: map[string]string{"1": "previous"},
+				Paths:    map[string][]string{"1": nil},
+				Refs:     map[string]string{"1": "main"},
+			})
 			connector := NewConnector()
 			var items []types.FetchedItem
 			var next *types.SyncCursor
