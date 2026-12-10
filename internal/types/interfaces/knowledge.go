@@ -228,6 +228,10 @@ type KnowledgeService interface {
 	ProcessKnowledgeListReparse(ctx context.Context, t *asynq.Task) error
 	// ProcessKnowledgeListReembed handles Asynq knowledge list re-embed tasks
 	ProcessKnowledgeListReembed(ctx context.Context, t *asynq.Task) error
+	// ProcessKnowledgeTaskCleanup handles Asynq knowledge task cleanup tasks:
+	// the asynchronous half of the cancel API, which removes the queue records
+	// left behind by cancelled documents.
+	ProcessKnowledgeTaskCleanup(ctx context.Context, t *asynq.Task) error
 	// GetKBCloneProgress retrieves the progress of a knowledge base clone task
 	GetKBCloneProgress(ctx context.Context, taskID string) (*types.KBCloneProgress, error)
 	// SaveKBCloneProgress saves the progress of a knowledge base clone task
@@ -267,14 +271,79 @@ type KnowledgeRepository interface {
 		tenantID uint64, kbID string, page *types.Pagination, filter types.KnowledgeListFilter,
 	) ([]*types.Knowledge, int64, error)
 	UpdateKnowledge(ctx context.Context, knowledge *types.Knowledge) error
+	// UpdateKnowledgeUnlessDeleting is UpdateKnowledge that reports whether the
+	// write landed. It returns false when the row is missing or a delete already
+	// owns it, so a caller submitting index work can answer with a conflict
+	// instead of claiming success for work that will never run.
+	UpdateKnowledgeUnlessDeleting(ctx context.Context, knowledge *types.Knowledge) (bool, error)
 	// UpdateKnowledgeForTransfer conditionally persists a transfer checkpoint
 	// and its storage delta in one transaction, without inserting missing rows.
 	UpdateKnowledgeForTransfer(ctx context.Context, before, after *types.Knowledge) error
+
+	// MarkKnowledgeDeleting claims a knowledge row for deletion by moving it to
+	// parse_status = 'deleting' under a compare-and-set on the caller's snapshot.
+	// Identity columns (tenant_id, knowledge_base_id) and the current parse_status
+	// must still match; updated_at is deliberately not compared because every
+	// finishing subtask rewrites it during the enrichment fan-out.
+	// A false result means the snapshot is stale and the caller must re-read.
+	MarkKnowledgeDeleting(ctx context.Context, before *types.Knowledge, errMsg string) (bool, error)
+
+	// ClaimKnowledgeForDeletion is the set form of MarkKnowledgeDeleting, for a
+	// request that claims many rows of one knowledge base at once: every row
+	// still in expectedStatus becomes 'deleting' in a single statement.
+	// Rows that changed status, moved knowledge base, or were already
+	// soft-deleted are not claimed, and the returned count says how many were.
+	ClaimKnowledgeForDeletion(
+		ctx context.Context,
+		tenantID uint64,
+		kbID string,
+		expectedStatus string,
+		ids []string,
+		errMsg string,
+	) (int64, error)
+
+	// MarkKnowledgeCancelled moves a row to parse_status = 'cancelled' only
+	// while it is still in an in-flight parse status (pending / processing /
+	// finalizing). values carries the columns written together with the status;
+	// parse_status itself is owned by this method.
+	//
+	// 'cancelled', 'completed', 'failed' and 'deleting' are deliberately
+	// excluded. Overwriting 'deleting' with 'cancelled' would hide the row from
+	// the delete sweep, which only recognises 'deleting', and the delete task
+	// that owns the row would never settle it — a zombie row. A false result
+	// means the caller's read is stale and it must re-read before deciding.
+	MarkKnowledgeCancelled(
+		ctx context.Context, tenantID uint64, id string, values map[string]interface{},
+	) (bool, error)
+
+	// ListCancelledKnowledgeIDsAfter pages through the cancelled rows of one
+	// knowledge base in ascending ID order, returning the first `limit` IDs
+	// strictly after afterID (pass "" to start). It gives the cleanup task a
+	// resumable cursor that cannot skip or repeat rows the way a queue page
+	// cursor could.
+	ListCancelledKnowledgeIDsAfter(
+		ctx context.Context, tenantID uint64, kbID, afterID string, limit int,
+	) ([]string, error)
 
 	// UpdateKnowledgeBatch updates knowledge items in batch
 	UpdateKnowledgeBatch(ctx context.Context, knowledgeList []*types.Knowledge) error
 	DeleteKnowledge(ctx context.Context, tenantID uint64, id string) error
 	DeleteKnowledgeList(ctx context.Context, tenantID uint64, ids []string) error
+	// DeleteKnowledgeListReporting is DeleteKnowledgeList for callers that must
+	// arbitrate their side effects. It soft-deletes the rows that are still live
+	// and returns only the IDs this call actually removed, so a concurrent delete
+	// of the same document learns that it owns none of them.
+	DeleteKnowledgeListReporting(ctx context.Context, tenantID uint64, ids []string) ([]string, error)
+	// DeleteKnowledgeListReportingAndChargeStorage is DeleteKnowledgeListReporting
+	// with the tenant's storage deduction committed in the same transaction.
+	//
+	// The pair has to be atomic: once the rows are gone nothing can re-derive
+	// storage_used from them, so a deduction that fails afterwards is
+	// unrecoverable. It returns the IDs this call removed and the (negative)
+	// delta it charged, which is zero when none of the rows still carried a size.
+	DeleteKnowledgeListReportingAndChargeStorage(
+		ctx context.Context, tenantID uint64, ids []string,
+	) ([]string, int64, error)
 	GetKnowledgeBatch(ctx context.Context, tenantID uint64, ids []string) ([]*types.Knowledge, error)
 	// GetKnowledgeBatchByIDOnly returns knowledge by IDs without tenant filter
 	// (for shared-KB resolution; callers check permissions on every row).
@@ -322,6 +391,12 @@ type KnowledgeRepository interface {
 	// statement so callers that flip several related fields (e.g. parse_status +
 	// error_message) cannot leave the row in a half-updated state.
 	UpdateKnowledgeColumns(ctx context.Context, id string, values map[string]interface{}) error
+	// UpdateKnowledgeColumnsUnlessDeleting is UpdateKnowledgeColumns that reports
+	// whether the statement landed; false means the row is gone or a delete owns
+	// it, so a caller restoring a previous source knows the restore was dropped.
+	UpdateKnowledgeColumnsUnlessDeleting(
+		ctx context.Context, id string, values map[string]interface{},
+	) (bool, error)
 	// UpdateActiveDeletingKnowledgeColumns updates an active, non-deleted knowledge row
 	// only when it is still in the transient deleting state.
 	UpdateActiveDeletingKnowledgeColumns(

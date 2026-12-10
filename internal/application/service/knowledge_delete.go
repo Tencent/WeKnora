@@ -6,8 +6,11 @@ import (
 	"errors"
 	"fmt"
 	"strings"
+	"time"
 
+	apprepo "github.com/Tencent/WeKnora/internal/application/repository"
 	"github.com/Tencent/WeKnora/internal/application/service/retriever"
+	"github.com/Tencent/WeKnora/internal/common"
 	apperrors "github.com/Tencent/WeKnora/internal/errors"
 	"github.com/Tencent/WeKnora/internal/logger"
 	"github.com/Tencent/WeKnora/internal/types"
@@ -198,7 +201,11 @@ func (s *knowledgeService) DeleteKnowledge(ctx context.Context, id string) error
 	if err != nil {
 		return err
 	}
-	return s.executeKnowledgeDelete(plan, true)
+	if err := s.executeKnowledgeDelete(plan, true); err != nil {
+		s.settleFailedDelete(ctx, plan, err)
+		return err
+	}
+	return nil
 }
 
 // cleanupWikiOnKnowledgeDelete handles wiki pages when a source document is deleted.
@@ -487,13 +494,257 @@ func buildKnowledgeVectorDeleteGroups(
 	return groups
 }
 
+// deleteClaimMessage is recorded while a row is claimed for deletion so a
+// stranded 'deleting' row explains itself if the delete fails midway.
+const deleteClaimMessage = "deleting"
+
+// shouldDequeueParseTasks reports whether a delete claim needs to sweep queued
+// parse tasks: every in-flight parse status owns queued work, including the
+// finalizing fan-out window where most subtasks are enqueued.
+//
+// 'deleting' is included even though isInFlightParseStatus excludes it on
+// purpose. The HTTP handler pre-claims the row as 'deleting' so enrichment
+// fan-out stops at request time, which means a worker that plans afterwards
+// replans against a row that already reads 'deleting'. Skipping the sweep there
+// would leave every queued subtask alive, which is exactly the orphan backlog
+// this sweep exists to prevent. The pass is idempotent and only runs for
+// claims, never for the cancel path.
+func shouldDequeueParseTasks(status string) bool {
+	return isInFlightParseStatus(status) || status == types.ParseStatusDeleting
+}
+
+// PreclaimKnowledgeDeletion claims rows for deletion from the request path.
+//
+// Doing this in the request thread is what makes a delete look immediate to the
+// user: the delete task itself waits in the low priority queue, and until it
+// runs the row still reads 'processing', so enrichment keeps fanning out
+// subtasks that the worker then has to sweep. The claim is a compare-and-set on
+// each caller snapshot, so a stale snapshot, a row another delete already owns,
+// or a row that moved to another knowledge base is left to the worker, which
+// replans and classifies the current state.
+//
+// Both steps are best-effort by design: the delete task has already been
+// admitted by the time this runs, and the worker repeats the claim, so a
+// failure here only delays the claim instead of failing the request.
+func (s *knowledgeService) PreclaimKnowledgeDeletion(
+	ctx context.Context, knowledgeList []*types.Knowledge,
+) {
+	if len(knowledgeList) == 0 {
+		return
+	}
+	// Detached from the request on purpose: the client hangs up on exactly the
+	// deletes that take longest, and those are the ones where the claim matters
+	// most. A cancelled request context would fail every write below and leave
+	// the rows to the worker. Bounded so a database that stopped answering
+	// cannot pin the handler.
+	//
+	// The claim and the signal take separate budgets. Sharing one made the signal
+	// the first thing to die: a slow claim exhausted the window, and the inspector
+	// reads an expired context as "no active tasks", so nothing was signalled and
+	// nothing was logged either.
+	base := context.WithoutCancel(ctx)
+
+	// Claims are grouped by (knowledge base, snapshot status) because the
+	// compare-and-set lives in the WHERE clause: one statement per group instead
+	// of one per document, which is what makes a knowledge-base-wide delete stay
+	// bounded on the request path.
+	type claimGroup struct {
+		tenantID uint64
+		kbID     string
+		status   string
+	}
+	groups := make(map[claimGroup][]string)
+	ids := make([]string, 0, len(knowledgeList))
+	for _, knowledge := range knowledgeList {
+		if knowledge == nil || knowledge.ID == "" {
+			continue
+		}
+		ids = append(ids, knowledge.ID)
+		if knowledge.TenantID == 0 || knowledge.KnowledgeBaseID == "" || knowledge.ParseStatus == "" {
+			// The worker re-reads the row and claims it with its full identity.
+			continue
+		}
+		group := claimGroup{
+			tenantID: knowledge.TenantID,
+			kbID:     knowledge.KnowledgeBaseID,
+			status:   knowledge.ParseStatus,
+		}
+		groups[group] = append(groups[group], knowledge.ID)
+	}
+	claimCtx, cancelClaim := context.WithTimeout(base, preclaimClaimTimeout)
+	defer cancelClaim()
+	claimed := int64(0)
+	for group, groupIDs := range groups {
+		groupClaimed := int64(0)
+		for start := 0; start < len(groupIDs); start += preclaimClaimChunkSize {
+			end := min(start+preclaimClaimChunkSize, len(groupIDs))
+			// Chunked because every id rides in the statement as a bind parameter,
+			// and both drivers have a hard parameter limit. Above it the whole
+			// statement fails and the preclaim silently becomes worker-only work,
+			// which is the cost this path exists to avoid.
+			rows, err := s.repo.ClaimKnowledgeForDeletion(
+				claimCtx, group.tenantID, group.kbID, group.status, groupIDs[start:end], deleteClaimMessage,
+			)
+			if err != nil {
+				logger.Warnf(claimCtx,
+					"PreclaimKnowledgeDeletion: claim %d rows of knowledge base %s failed, "+
+						"falling back to the delete worker: %v", end-start, group.kbID, err)
+				continue
+			}
+			groupClaimed += rows
+		}
+		claimed += groupClaimed
+		// A row that was not claimed went stale: a finishing subtask rewrote it,
+		// a concurrent delete owns it, or it was soft deleted. Nothing is decided
+		// here - the worker re-reads and classifies each one - but a shortfall is
+		// the regression signal for this whole optimisation, so it is a warning
+		// carrying the group it happened in and a sample of the row ids.
+		if shortfall := int64(len(groupIDs)) - groupClaimed; shortfall > 0 {
+			logger.Warnf(base,
+				"PreclaimKnowledgeDeletion: knowledge base %s claimed %d of %d rows in status %q, "+
+					"%d left to the delete worker (sample ids: %v)",
+				group.kbID, groupClaimed, len(groupIDs), group.status, shortfall,
+				sampleClaimIDs(groupIDs, preclaimMissSampleSize))
+		}
+	}
+	logger.Infof(base,
+		"PreclaimKnowledgeDeletion: claimed %d of %d knowledge entries for deletion", claimed, len(ids))
+
+	// Stop the workers already running these rows' tasks. Unconditional: the
+	// user asked for the rows to go away, and a stale snapshot does not mean
+	// their running tasks should keep burning compute.
+	targets := make(map[string]struct{}, len(ids))
+	for _, id := range ids {
+		targets[id] = struct{}{}
+	}
+	signalCtx, cancelSignal := context.WithTimeout(base, preclaimSignalTimeout)
+	defer cancelSignal()
+	s.signalActiveCancellationForIDs(signalCtx, targets)
+}
+
+// sampleClaimIDs returns at most limit ids for a shortfall warning, so a large
+// knowledge base cannot turn one log line into thousands.
+func sampleClaimIDs(ids []string, limit int) []string {
+	if len(ids) <= limit {
+		return ids
+	}
+	return ids[:limit]
+}
+
 // DeleteKnowledgeList deletes a knowledge entry and all related resources
 func (s *knowledgeService) DeleteKnowledgeList(ctx context.Context, ids []string) error {
+	return s.deleteKnowledgeList(ctx, ids)
+}
+
+// maxDeleteErrorMessageBytes caps the failure reason stored on a knowledge row.
+// It matches the cap the dead-letter callback applies, so the same failure reads
+// the same however it is reported.
+const maxDeleteErrorMessageBytes = 1024
+
+// deleteSettleTimeout bounds the detached write that records a failed delete,
+// so a database that stopped answering cannot pin a worker indefinitely.
+const deleteSettleTimeout = 30 * time.Second
+
+// preclaimClaimTimeout bounds the detached write that claims rows on the request
+// path. It is deliberately shorter than the settle write: claiming is an
+// optimisation, and a database that is this slow has already made the worker the
+// faster path.
+const preclaimClaimTimeout = 10 * time.Second
+
+// preclaimSignalTimeout bounds the detached queue signal that follows the claim.
+// It needs its own budget: sharing the claim's made the signal the first thing to
+// die when the database was slow, and the inspector reads an expired context as
+// "no active tasks" without logging anything, so the loss was invisible.
+const preclaimSignalTimeout = 5 * time.Second
+
+// preclaimClaimChunkSize caps how many ids ride in one claim statement. Every id
+// is a bind parameter and both drivers have a hard limit (PostgreSQL 65535,
+// SQLite 32766); a knowledge base above it would fail the statement and quietly
+// leave the whole claim to the delete worker.
+const preclaimClaimChunkSize = 1000
+
+// preclaimMissSampleSize caps how many row ids a claim shortfall warning prints.
+const preclaimMissSampleSize = 10
+
+// deleteKnowledgeList runs a batch delete.
+//
+// Every failure settles the rows this call already claimed, whoever the caller
+// is. Settling cannot abort a retry: the next attempt re-reads those rows (now
+// "failed") into a fresh snapshot and claims them again, and a claim matches
+// whatever status the snapshot carries. Without the settlement a failed delete
+// would leave its claimed rows invisible in "deleting" until housekeeping
+// rewrites them over an hour later with a generic message, and queued deletes
+// would rely on a dead-letter callback that never runs for terminal errors.
+func (s *knowledgeService) deleteKnowledgeList(ctx context.Context, ids []string) error {
 	plan, err := s.planKnowledgeDelete(ctx, ids)
 	if err != nil {
 		return err
 	}
-	return s.executeKnowledgeDelete(plan, false)
+	if err := s.executeKnowledgeDelete(plan, false); err != nil {
+		s.settleFailedDelete(ctx, plan, err)
+		return err
+	}
+	return nil
+}
+
+// settleFailedDelete records a failed delete on the rows it already claimed.
+//
+// A claimed row sits in the transient deleting state, which is invisible to
+// normal queries. Left alone it stays there until housekeeping rewrites it after
+// max(1h, DocumentProcessTimeout) + 10m with a generic "recovered by
+// housekeeping" message, so the user watches a document stuck mid-delete and
+// never learns the cause.
+//
+// Rows another delete already removed, or another delete is currently working
+// on, are skipped by the repository's compare-and-set: it only touches rows that
+// are still active and still "deleting".
+func (s *knowledgeService) settleFailedDelete(
+	ctx context.Context,
+	plan *knowledgeDeletePlan,
+	cause error,
+) {
+	if plan == nil || cause == nil {
+		return
+	}
+	message := common.TruncateUTF8Bytes("delete failed: "+deleteFailureReason(cause),
+		maxDeleteErrorMessageBytes)
+	// The cause is very often this call's own context: an asynq task that ran
+	// out of its Timeout, or a client that hung up mid-request. Settling on
+	// plan.ctx would then fail with "context canceled" and leave the row in
+	// deleting — exactly the zombie this function exists to prevent. Write on a
+	// context detached from that cancellation, bounded so a dead database cannot
+	// hold the worker.
+	settleCtx, cancel := context.WithTimeout(context.WithoutCancel(ctx), deleteSettleTimeout)
+	defer cancel()
+	for _, knowledge := range plan.knowledge {
+		if knowledge == nil {
+			continue
+		}
+		updated, err := s.repo.UpdateActiveDeletingKnowledgeColumns(
+			settleCtx,
+			knowledge.TenantID,
+			knowledge.KnowledgeBaseID,
+			knowledge.ID,
+			map[string]interface{}{
+				"parse_status":  types.ParseStatusFailed,
+				"error_message": message,
+			},
+		)
+		if err != nil {
+			logger.Warnf(ctx, "delete failure: failed to mark knowledge %s as failed: %v", knowledge.ID, err)
+			continue
+		}
+		if updated {
+			logger.Infof(ctx, "delete failure recorded on knowledge %s", knowledge.ID)
+		}
+	}
+}
+
+// deleteFailureReason renders a cause for the user-facing error_message column,
+// dropping queue-control sentinels: "skip retry after task error" describes how
+// the queue treats the task, not why the delete failed.
+func deleteFailureReason(cause error) string {
+	return strings.TrimSuffix(cause.Error(), ": "+asynq.SkipRetry.Error())
 }
 
 func (s *knowledgeService) executeKnowledgeDelete(plan *knowledgeDeletePlan, single bool) error {
@@ -505,35 +756,92 @@ func (s *knowledgeService) executeKnowledgeDelete(plan *knowledgeDeletePlan, sin
 	tenantInfo, _ := types.TenantInfoFromContext(ctx)
 
 	// Mark all as deleting first to prevent async task conflicts.
+	// The claim is a compare-and-set on the snapshot taken while planning: a
+	// snapshot that went stale (a finishing enrich subtask rewrote updated_at,
+	// or a concurrent delete already claimed the row) must not overwrite
+	// whatever the row has become, so it is re-read once and classified.
 	// Remember which entries still had queued / in-flight downstream tasks
-	// so we can dequeue them in one pass after marking.
+	// so we can dequeue them in one pass after a successful claim.
 	var inFlightIDs []string
+	remaining := make(map[string]struct{}, len(knowledgeList))
 	for _, knowledge := range knowledgeList {
 		prev := knowledge.ParseStatus
 		before := *knowledge
-		knowledge.ParseStatus = types.ParseStatusDeleting
 		if !plan.rowsDeleted {
-			if err := s.repo.UpdateKnowledgeForTransfer(ctx, &before, knowledge); err != nil {
+			claimed, err := s.repo.MarkKnowledgeDeleting(ctx, &before, deleteClaimMessage)
+			if err != nil {
 				logger.GetLogger(ctx).WithField("error", err).WithField("knowledge_id", knowledge.ID).
-					Errorf("DeleteKnowledgeList failed to mark as deleting")
+					Errorf("DeleteKnowledgeList failed to claim knowledge for deletion")
 				return err
 			}
+			if !claimed {
+				// Stale snapshot: re-read once and classify the current row.
+				current, rerr := s.repo.GetKnowledgeByIDOnly(ctx, before.ID)
+				switch {
+				case errors.Is(rerr, apprepo.ErrKnowledgeNotFound) || (rerr == nil && current == nil):
+					// Already gone: idempotent success. The row is dropped from
+					// the plan so nothing below touches a document that another
+					// delete already removed.
+					logger.Infof(ctx, "knowledge %s already deleted, skipping", before.ID)
+					continue
+				case rerr != nil:
+					return fmt.Errorf("reread knowledge %s for delete claim: %w", before.ID, rerr)
+				case current.KnowledgeBaseID != before.KnowledgeBaseID:
+					return fmt.Errorf("knowledge %s moved to another knowledge base: %w",
+						before.ID, asynq.SkipRetry)
+				case current.ParseStatus != types.ParseStatusDeleting:
+					// The row is still here and the user still wants it gone: its
+					// snapshot only went stale because parsing moved it on
+					// (processing -> finalizing, or a finalize/complete handoff).
+					// Retry instead of giving up. The next attempt re-reads this row
+					// as its snapshot, claims it, and finishes the whole batch;
+					// returning a terminal error here would strand every row claimed
+					// before this point, with no retry left to finish them.
+					return fmt.Errorf("knowledge %s changed to %s while claiming for deletion",
+						before.ID, current.ParseStatus)
+				}
+				// Already deleting: another delete owns the row, treat as claimed.
+			}
 		}
-		if prev == types.ParseStatusPending || prev == types.ParseStatusProcessing {
+		knowledge.ParseStatus = types.ParseStatusDeleting
+		remaining[knowledge.ID] = struct{}{}
+		if shouldDequeueParseTasks(prev) {
 			inFlightIDs = append(inFlightIDs, knowledge.ID)
 		}
+	}
+	if len(remaining) == 0 {
+		logger.Infof(ctx, "All %d knowledge entries were already deleted", len(plan.ids))
+		return nil
+	}
+	if len(remaining) != len(knowledgeList) {
+		keptIDs := make([]string, 0, len(remaining))
+		for _, id := range ids {
+			if _, ok := remaining[id]; ok {
+				keptIDs = append(keptIDs, id)
+			}
+		}
+		keptKnowledge := make([]*types.Knowledge, 0, len(remaining))
+		for _, knowledge := range knowledgeList {
+			if _, ok := remaining[knowledge.ID]; ok {
+				keptKnowledge = append(keptKnowledge, knowledge)
+			}
+		}
+		ids, knowledgeList = keptIDs, keptKnowledge
 	}
 	logger.Infof(ctx, "Marked %d knowledge entries as deleting", len(knowledgeList))
 
 	// Best-effort dequeue of downstream tasks for in-flight entries.
 	// Workers also check deletion state; this avoids waking them unnecessarily.
-	// The loop is per-knowledge because
-	// the inspector only filters by knowledge_id, not by ID set.
-	for _, kid := range inFlightIDs {
-		s.dequeueKnowledgeTasks(ctx, kid)
-	}
+	s.dequeueKnowledgeTasksForIDs(ctx, inFlightIDs)
 
-	chunkImageInfos := plan.imageInfo
+	// Image claims belong to rows that survived the claim; a row another delete
+	// already removed must not have its images released here.
+	chunkImageInfos := make([]interfaces.ChunkImageInfo, 0, len(plan.imageInfo))
+	for _, ci := range plan.imageInfo {
+		if _, ok := remaining[ci.KnowledgeID]; ok {
+			chunkImageInfos = append(chunkImageInfos, ci)
+		}
+	}
 	knowledgeToKB := make(map[string]string)
 	for _, k := range knowledgeList {
 		knowledgeToKB[k.ID] = k.KnowledgeBaseID
@@ -641,10 +949,38 @@ func (s *knowledgeService) executeKnowledgeDelete(plan *knowledgeDeletePlan, sin
 	// gone avoids "file missing but row present" zombies that break reparse /
 	// re-delete when an earlier cleanup step failed (issue #2192). A failure below
 	// only orphans storage.
+	//
+	// The soft delete also arbitrates the side effects below: it is the only
+	// point where two concurrent deletes of the same document are ordered, so a
+	// delete that arrives second must learn it owns none of these rows instead of
+	// deducting storage and writing an audit record a second time.
+	ownedIDs := ids
 	if !plan.rowsDeleted {
-		if err := s.repo.DeleteKnowledgeList(ctx, tenantInfo.ID, ids); err != nil {
+		// The soft delete and the tenant's storage deduction commit together, so a
+		// document is either gone and uncharged, or still present and still
+		// counted. Deducting in a separate statement left the tenant over-reporting
+		// usage whenever that statement failed, with no path to recover.
+		//
+		// The replacement path sets rowsDeleted because ReplaceKnowledge already
+		// retired the row, and that transaction charged the same deduction: any
+		// charge left here would deduct a replaced document twice.
+		reported, _, err := s.repo.DeleteKnowledgeListReportingAndChargeStorage(ctx, tenantInfo.ID, ids)
+		if err != nil {
 			return err
 		}
+		ownedIDs = reported
+	}
+	owned := make(map[string]struct{}, len(ownedIDs))
+	for _, id := range ownedIDs {
+		owned[id] = struct{}{}
+	}
+	if len(owned) == 0 {
+		logger.Infof(ctx, "DeleteKnowledge: all %d rows were already removed by a concurrent delete", len(ids))
+		return nil
+	}
+	if len(owned) != len(ids) {
+		logger.Warnf(ctx, "DeleteKnowledge: %d of %d rows were already removed by a concurrent delete",
+			len(ids)-len(owned), len(ids))
 	}
 
 	kbPathResolvers := make(map[string]func(string) interfaces.FileService, len(knowledgeBases))
@@ -652,12 +988,15 @@ func (s *knowledgeService) executeKnowledgeDelete(plan *knowledgeDeletePlan, sin
 		kbPathResolvers[kbID] = s.newPathFileServiceResolver(ctx, kb, kbFileServices[kbID])
 	}
 
-	storageAdjust := int64(0)
 	sourceOwnersByPath := make(map[string][]string)
 	sourcePathKB := make(map[string]string)
 	var sourcePaths []string
 	for _, knowledge := range knowledgeList {
-		storageAdjust -= knowledge.StorageSize
+		// Only rows this call removed still own their source files; a concurrent
+		// delete that released them first must not release them twice.
+		if _, ok := owned[knowledge.ID]; !ok {
+			continue
+		}
 		p := strings.TrimSpace(knowledge.FilePath)
 		if p == "" {
 			continue
@@ -700,13 +1039,14 @@ func (s *knowledgeService) executeKnowledgeDelete(plan *knowledgeDeletePlan, sin
 			urls,
 		)
 	}
-	// TenantInfo can be shared by concurrent cleanup branches; update only storage accounting in the repository.
-	if err := s.tenantRepo.AdjustStorageUsed(ctx, tenantInfo.ID, storageAdjust); err != nil {
-		logger.GetLogger(ctx).WithField("error", err).Errorf("DeleteKnowledge update tenant storage used failed")
-	}
 	byKB := make(map[string][]*types.Knowledge)
 	for i := range knowledgeList {
 		knowledge := knowledgeList[i]
+		// Audit only the rows this call removed: a concurrent delete already
+		// recorded them, and a second entry would misreport the operation.
+		if _, ok := owned[knowledge.ID]; !ok {
+			continue
+		}
 		byKB[knowledge.KnowledgeBaseID] = append(byKB[knowledge.KnowledgeBaseID], knowledge)
 	}
 	for kbID, knowledges := range byKB {
@@ -891,7 +1231,10 @@ func (s *knowledgeService) ProcessKnowledgeListDelete(ctx context.Context, t *as
 		bindings[id] = kbID
 	}
 	ctx = withKnowledgeCleanup(ctx, payload.TenantID, bindings)
-	if err := s.DeleteKnowledgeList(ctx, ids); err != nil {
+	// A failure here still settles the rows this attempt claimed (see
+	// deleteKnowledgeList): the dead-letter callback never runs for a terminal
+	// error, and the housekeeping sweep would only report it an hour later.
+	if err := s.deleteKnowledgeList(ctx, ids); err != nil {
 		var appErr *apperrors.AppError
 		if errors.As(err, &appErr) && (appErr.HTTPCode == 403 || appErr.HTTPCode == 400 || appErr.HTTPCode == 409) {
 			return fmt.Errorf("invalid delete task scope: %v: %w", err, asynq.SkipRetry)

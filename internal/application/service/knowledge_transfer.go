@@ -494,6 +494,13 @@ func validateProcessingKnowledge(knowledge *types.Knowledge, tenant uint64, kbID
 		knowledge.KnowledgeBaseID != kbID {
 		return fmt.Errorf("processing task binding changed: %w", asynq.SkipRetry)
 	}
+	// Cancelled or deleting documents never reach a parseable state again, so a
+	// processing task bound to one is terminated instead of retried.
+	if knowledge.ParseStatus == types.ParseStatusCancelled ||
+		knowledge.ParseStatus == types.ParseStatusDeleting {
+		return fmt.Errorf("knowledge %s is %s: %w", knowledge.ID, knowledge.ParseStatus, asynq.SkipRetry)
+	}
+
 	state, err := transferState(knowledge)
 	if err != nil {
 		return fmt.Errorf("invalid processing metadata: %v: %w", err, asynq.SkipRetry)

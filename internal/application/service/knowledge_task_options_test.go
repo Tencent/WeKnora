@@ -49,8 +49,10 @@ func TestDocumentProcessTaskOptions_defaults(t *testing.T) {
 			queue, timeout, maxRetry := parseDocumentProcessOpts(t, opts)
 			assert.Equal(t, types.QueueDefault, queue)
 			assert.Equal(t, config.DefaultDocumentProcessTimeout, timeout)
-			require.NotNil(t, maxRetry)
-			assert.Equal(t, 3, *maxRetry)
+			// The retry count is injected at enqueue time from the deployment
+			// setting, keyed by task type. A literal here would outrank it and
+			// make asynq.default_max_retry unenforceable for the pipeline.
+			assert.Nil(t, maxRetry)
 		})
 	}
 }
@@ -66,18 +68,19 @@ func TestDocumentProcessTaskOptions_configuredTimeout(t *testing.T) {
 	queue, timeout, maxRetry := parseDocumentProcessOpts(t, opts)
 	assert.Equal(t, types.QueueDefault, queue)
 	assert.Equal(t, 90*time.Minute, timeout)
-	require.NotNil(t, maxRetry)
-	assert.Equal(t, 3, *maxRetry)
+	assert.Nil(t, maxRetry)
 }
 
+// A caller that knows better than the deployment default still wins: the extra
+// options are appended after the helper's own, so asynq applies them last.
 func TestDocumentProcessTaskOptions_extraMaxRetry(t *testing.T) {
 	t.Parallel()
-	opts := documentProcessTaskOptions(nil, asynq.MaxRetry(3))
+	opts := documentProcessTaskOptions(nil, asynq.MaxRetry(7))
 	queue, timeout, maxRetry := parseDocumentProcessOpts(t, opts)
 	assert.Equal(t, types.QueueDefault, queue)
 	assert.Equal(t, config.DefaultDocumentProcessTimeout, timeout)
 	require.NotNil(t, maxRetry)
-	assert.Equal(t, 3, *maxRetry)
+	assert.Equal(t, 7, *maxRetry)
 }
 
 func TestKnowledgePostProcessTaskOptionsUseDedicatedQueue(t *testing.T) {
@@ -85,6 +88,5 @@ func TestKnowledgePostProcessTaskOptionsUseDedicatedQueue(t *testing.T) {
 	queue, timeout, maxRetry := parseDocumentProcessOpts(t, knowledgePostProcessTaskOptions())
 	assert.Equal(t, types.QueuePostProcess, queue)
 	assert.Equal(t, 30*time.Minute, timeout)
-	require.NotNil(t, maxRetry)
-	assert.Equal(t, 3, *maxRetry)
+	assert.Nil(t, maxRetry)
 }

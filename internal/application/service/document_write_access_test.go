@@ -46,6 +46,14 @@ func (r documentKBRepo) GetKnowledgeBaseByID(ctx context.Context, id string) (*t
 type documentKnowledgeSpy struct {
 	interfaces.KnowledgeRepository
 	writes int
+	// beforeReporting runs inside DeleteKnowledgeListReporting, right before the
+	// rows are soft-deleted: it stands in for a concurrent delete that wins the
+	// same document between our claim and our terminal write.
+	beforeReporting func()
+	// onCharge observes the storage delta the repository actually charged. It is
+	// fed from the repository's return value, so an empty delta (nothing owned)
+	// still shows up as no charge.
+	onCharge func(int64)
 }
 
 func (r *documentKnowledgeSpy) UpdateKnowledge(ctx context.Context, k *types.Knowledge) error {
@@ -61,6 +69,35 @@ func (r *documentKnowledgeSpy) SetKnowledgeTags(ctx context.Context, id string, 
 func (r *documentKnowledgeSpy) DeleteKnowledgeList(ctx context.Context, tenant uint64, ids []string) error {
 	r.writes++
 	return r.KnowledgeRepository.DeleteKnowledgeList(ctx, tenant, ids)
+}
+
+func (r *documentKnowledgeSpy) DeleteKnowledgeListReporting(
+	ctx context.Context, tenant uint64, ids []string,
+) ([]string, error) {
+	r.writes++
+	if r.beforeReporting != nil {
+		r.beforeReporting()
+	}
+	return r.KnowledgeRepository.DeleteKnowledgeListReporting(ctx, tenant, ids)
+}
+
+// DeleteKnowledgeListReportingAndChargeStorage forwards to the real repository,
+// which charges the tenant in the same transaction as the soft delete, then
+// reports the delta it charged so assertions stay about behaviour rather than
+// about which layer performed the write.
+func (r *documentKnowledgeSpy) DeleteKnowledgeListReportingAndChargeStorage(
+	ctx context.Context, tenant uint64, ids []string,
+) ([]string, int64, error) {
+	r.writes++
+	if r.beforeReporting != nil {
+		r.beforeReporting()
+	}
+	owned, charged, err := r.KnowledgeRepository.
+		DeleteKnowledgeListReportingAndChargeStorage(ctx, tenant, ids)
+	if charged != 0 && r.onCharge != nil {
+		r.onCharge(charged)
+	}
+	return owned, charged, err
 }
 
 type documentChunkSpy struct {
@@ -193,9 +230,18 @@ func newDocumentWriteFixture(t *testing.T) *documentWriteFixture {
 			&types.KnowledgeTag{},
 			&types.KnowledgeTagRelation{},
 			&types.ChunkRevision{},
+			&types.Tenant{},
 		),
 	)
+	// The repository charges the tenant inside the delete transaction, so the row
+	// it charges has to exist. A generous starting balance keeps the clamp out of
+	// the assertions.
+	require.NoError(t, db.Create(&types.Tenant{ID: 7, Name: "tenant-7", StorageUsed: 100}).Error)
+	tenants := &documentTenantSpy{}
 	repo := &documentKnowledgeSpy{KnowledgeRepository: repository.NewKnowledgeRepository(db)}
+	repo.onCharge = func(delta int64) {
+		_ = tenants.AdjustStorageUsed(context.Background(), 7, delta)
+	}
 	chunkRepo := &documentChunkSpy{ChunkRepository: repository.NewChunkRepository(db)}
 	kbs := &documentKBLookup{values: map[string]*types.KnowledgeBase{
 		"kb": {ID: "kb", TenantID: 7}, "other": {ID: "other", TenantID: 7},
@@ -243,7 +289,7 @@ func newDocumentWriteFixture(t *testing.T) *documentWriteFixture {
 		require.NoError(t, db.Create(row).Error)
 	}
 	require.NoError(t, db.Create(&types.KnowledgeTag{ID: "tag", TenantID: 7, KnowledgeBaseID: "kb", Name: "tag"}).Error)
-	graph, files, tenants := &documentGraphSpy{}, &documentFileSpy{}, &documentTenantSpy{}
+	graph, files := &documentGraphSpy{}, &documentFileSpy{}
 	chunks := &chunkService{chunkRepository: chunkRepo, knowledgeRepo: repo, kbRepository: documentKBRepo{lookup: kbs}}
 	svc := &knowledgeService{
 		repo:         repo,
@@ -490,7 +536,12 @@ func TestDeleteTaskRetriesAfterPartialCleanupAndAlreadyDeletedRows(t *testing.T)
 	require.NotErrorIs(t, err, asynq.SkipRetry)
 	row, err := f.repo.GetKnowledgeByID(f.ctx, 7, "doc")
 	require.NoError(t, err)
-	require.Equal(t, types.ParseStatusDeleting, row.ParseStatus)
+	// The failure is recorded on the claimed row immediately, so the user sees a
+	// real reason instead of a document hidden in "deleting" for over an hour.
+	// That settlement must not abort the retry below: the retry re-reads the row
+	// (now "failed") as its snapshot and claims it again.
+	require.Equal(t, types.ParseStatusFailed, row.ParseStatus)
+	require.Contains(t, row.ErrorMessage, "delete failed: graph unavailable")
 	require.Empty(t, f.files.deleted)
 	require.Empty(t, f.tenants.adjustments)
 	f.graph.err = nil
@@ -624,7 +675,14 @@ func TestDeleteCheckpointRejectsChangedOrDeletedDocument(t *testing.T) {
 			} else {
 				require.NoError(t, f.db.Where("id = ?", "doc").Delete(&types.Knowledge{}).Error)
 			}
-			require.Error(t, f.svc.executeKnowledgeDelete(plan, true))
+			if action == "moved" {
+				require.Error(t, f.svc.executeKnowledgeDelete(plan, true))
+			} else {
+				// Deleting is idempotent (AC4): a row that a concurrent delete
+				// already removed reports success and produces no side effects.
+				// It is a success, not a suppressed error.
+				require.NoError(t, f.svc.executeKnowledgeDelete(plan, true))
+			}
 			require.Zero(t, f.graph.calls)
 			require.Zero(t, f.chunkRepo.writes)
 			require.Empty(t, f.files.deleted)
@@ -638,6 +696,44 @@ func TestDeleteCheckpointRejectsChangedOrDeletedDocument(t *testing.T) {
 			}
 		})
 	}
+}
+
+// TestConcurrentDeleteDoesNotDoubleChargeStorage pins the storage arbitration:
+// when another delete removes the document between our claim and our terminal
+// soft delete, this flow owns nothing and must not deduct storage again. The
+// second subtest is the control: the same code path does charge when it is the
+// delete that actually removes the row, so the empty assertion above cannot pass
+// vacuously.
+func TestConcurrentDeleteDoesNotDoubleChargeStorage(t *testing.T) {
+	t.Run("loses the row", func(t *testing.T) {
+		f := newDocumentWriteFixture(t)
+		plan, err := f.svc.planKnowledgeDelete(f.ctx, []string{"doc"})
+		require.NoError(t, err)
+
+		// A concurrent delete claims the row first, so our claim snapshot is stale.
+		require.NoError(t, f.db.Model(&types.Knowledge{}).Where("id = ?", "doc").
+			Update("parse_status", types.ParseStatusDeleting).Error)
+		// It also finishes the soft delete before our terminal write runs.
+		f.repo.beforeReporting = func() {
+			require.NoError(t, f.db.Where("id = ?", "doc").Delete(&types.Knowledge{}).Error)
+		}
+
+		require.NoError(t, f.svc.executeKnowledgeDelete(plan, true))
+		require.Empty(t, f.tenants.adjustments,
+			"a delete that lost the row to a concurrent delete must not deduct storage")
+		_, err = f.repo.GetKnowledgeByID(f.ctx, 7, "doc")
+		require.Error(t, err)
+	})
+
+	t.Run("owns the row", func(t *testing.T) {
+		f := newDocumentWriteFixture(t)
+		plan, err := f.svc.planKnowledgeDelete(f.ctx, []string{"doc"})
+		require.NoError(t, err)
+
+		require.NoError(t, f.svc.executeKnowledgeDelete(plan, true))
+		require.Equal(t, []int64{-5}, f.tenants.adjustments,
+			"the delete that removes the row deducts its storage exactly once")
+	})
 }
 
 func TestDocumentWritesRejectMoveInProgress(t *testing.T) {

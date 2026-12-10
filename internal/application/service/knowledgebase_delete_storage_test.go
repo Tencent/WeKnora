@@ -124,6 +124,12 @@ func (r *kbDeleteTenantRepoStub) GetTenantByID(_ context.Context, id uint64) (*t
 	return r.tenants[id], nil
 }
 
+// record mirrors what the repository reports as charged, so a test can assert the
+// delta without the service layer performing the write itself.
+func (r *kbDeleteTenantRepoStub) record(delta int64) {
+	r.adjustCalls = append(r.adjustCalls, delta)
+}
+
 func (r *kbDeleteTenantRepoStub) AdjustStorageUsed(_ context.Context, _ uint64, delta int64) error {
 	r.adjustCalls = append(r.adjustCalls, delta)
 	return nil
@@ -264,6 +270,7 @@ func TestProcessKBDeleteUsesBoundStorageBackendAndPerResourceBackend(t *testing.
 				{ID: "kn-1", KnowledgeBaseID: kbID, EmbeddingModelID: "m1", FilePath: sourceRef, StorageSize: 100},
 				{ID: "kn-2", KnowledgeBaseID: kbID, EmbeddingModelID: "m1", FilePath: legacyPath, StorageSize: 50},
 			},
+			charge: tenantRepo.record,
 		},
 	}
 	chunkRepo := &kbDeleteStatefulChunkRepo{
@@ -360,6 +367,7 @@ func TestProcessKBDeleteRetriesOnStorageErrorWithoutLeakingOrDoubleQuota(t *test
 				{ID: "kn-1", KnowledgeBaseID: kbID, EmbeddingModelID: "m1", FilePath: file1, StorageSize: 200},
 				{ID: "kn-2", KnowledgeBaseID: kbID, EmbeddingModelID: "m1", FilePath: file2, StorageSize: 300},
 			},
+			charge: tenantRepo.record,
 		},
 	}
 	chunkRepo := &kbDeleteStatefulChunkRepo{}
@@ -414,6 +422,54 @@ func TestProcessKBDeleteRetriesOnStorageErrorWithoutLeakingOrDoubleQuota(t *test
 	assert.Equal(t, 1, kgRepo.deleteCalls)
 	assert.Equal(t, 2, chunkRepo.deleteCalls)
 	assert.Equal(t, []int64{-500}, tenantRepo.adjustCalls)
+}
+
+// TestProcessKBDeleteChargesOnlyTheRowsItRemoved pins the knowledge-base side of
+// the storage arbitration at the service boundary: the delete hands the whole live
+// set to the charging repository call and charges nothing itself, so only the rows
+// the repository reports as removed reach the tenant.
+//
+// The arbitration itself (which rows count as removed, and that the charge and the
+// soft delete commit together) is pinned in the repository test
+// TestDeleteKnowledgeListReportingAndChargeStorageChargesOnlyOwnedRows and
+// ...RollsBackWhenChargeFails: it lives inside the transaction now, where a
+// service-level stub cannot observe it.
+func TestProcessKBDeleteChargesOnlyTheRowsItRemoved(t *testing.T) {
+	const (
+		tenantID = uint64(21)
+		kbID     = "kb-partial"
+	)
+	ctx := context.Background()
+	catalog, _ := newResourceCatalogForTest(t)
+	tenantRepo := &kbDeleteTenantRepoStub{
+		tenants: map[uint64]*types.Tenant{tenantID: {ID: tenantID}},
+	}
+	kgRepo := &kbDeletePartialKnowledgeRepo{
+		kbDeleteTrackingKnowledgeRepo: kbDeleteTrackingKnowledgeRepo{
+			populatedKBKnowledgeRepo: populatedKBKnowledgeRepo{items: []*types.Knowledge{
+				{ID: "kn-own", KnowledgeBaseID: kbID, EmbeddingModelID: "m1", StorageSize: 200},
+				{ID: "kn-taken", KnowledgeBaseID: kbID, EmbeddingModelID: "m1", StorageSize: 300},
+			}, charge: tenantRepo.record},
+		},
+		// The concurrent delete already took kn-taken.
+		owned: []string{"kn-own"},
+	}
+	svc := &knowledgeBaseService{
+		kgRepo:          kgRepo,
+		chunkRepo:       &kbDeleteStatefulChunkRepo{},
+		modelService:    kbCleanupModelService{},
+		tenantRepo:      tenantRepo,
+		fileSvc:         panicOnDeleteFileService{},
+		resourceCatalog: catalog,
+	}
+
+	rawPayload, err := json.Marshal(types.KBDeletePayload{TenantID: tenantID, KnowledgeBaseID: kbID})
+	require.NoError(t, err)
+
+	require.NoError(t, svc.ProcessKBDelete(ctx, asynq.NewTask(types.TypeKBDelete, rawPayload)))
+	assert.Equal(t, 1, kgRepo.deleteCalls)
+	assert.Equal(t, []int64{-200}, tenantRepo.adjustCalls,
+		"only the row this attempt removed may be deducted from tenant storage")
 }
 
 func TestProcessKBDeleteFailsRetryablyWhenBoundBackendUnavailable(t *testing.T) {

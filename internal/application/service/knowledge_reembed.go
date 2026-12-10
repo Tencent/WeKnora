@@ -9,6 +9,7 @@ import (
 
 	"github.com/hibiken/asynq"
 
+	"github.com/Tencent/WeKnora/internal/application/repository"
 	"github.com/Tencent/WeKnora/internal/application/service/retriever"
 	"github.com/Tencent/WeKnora/internal/logger"
 	"github.com/Tencent/WeKnora/internal/models/embedding"
@@ -66,6 +67,12 @@ func (s *knowledgeService) reembedKnowledge(ctx context.Context, knowledgeID str
 	tenantID := types.MustTenantIDFromContext(ctx)
 	knowledge, err := s.repo.GetKnowledgeByID(ctx, tenantID, knowledgeID)
 	if err != nil {
+		// A deleted document has nothing left to re-index, and failing here would
+		// make asynq retry the whole list task for one missing row.
+		if errors.Is(err, repository.ErrKnowledgeNotFound) {
+			logger.Infof(ctx, "Skipping re-embed of deleted knowledge %s", secutils.SanitizeForLog(knowledgeID))
+			return nil
+		}
 		return err
 	}
 	// A document that is still being parsed is indexed by its own pipeline.

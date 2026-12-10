@@ -83,6 +83,35 @@ type TaskInspector interface {
 	WorkerServerStats(ctx context.Context) (stats []types.WorkerServerStat, supported bool, err error)
 }
 
+// KnowledgeTaskSetCanceller is the optional set-based queue-cleanup capability
+// used when several documents are discarded at once (a batch delete, a
+// datasource replacement).
+//
+// It is separate from TaskInspector for the same reason as the KB variant:
+// CancelTasksForKnowledge cancels one document per call and rescans every queue
+// each time, so cancelling a batch through it costs one full scan per document.
+// That is the difference between one scan and thousands once a backlog builds
+// up. Backends and test doubles that cannot inspect tasks simply do not
+// implement this interface, and callers fall back to the per-document method.
+type KnowledgeTaskSetCanceller interface {
+	// CancelTasksForKnowledgeIDs removes pending/scheduled/retry tasks for any
+	// of the given knowledge IDs in one call (rather than one call per document)
+	// and signals matching active workers to stop. It still walks the queue
+	// states more than once — draining queued work, snapshotting active work,
+	// then sweeping what cancellation pushed back into retry — but that cost is
+	// paid once for the whole batch. An empty set is a no-op.
+	//
+	// Matching is deliberately identical to CancelTasksForKnowledge: the task
+	// type must be in the per-knowledge whitelist, and then the payload's
+	// singular knowledge_id must be in the set. Two independent guards keep a
+	// delete from cancelling itself: its task type is not whitelisted, and its
+	// payload uses the plural knowledge_ids field, which is never read here.
+	CancelTasksForKnowledgeIDs(
+		ctx context.Context,
+		knowledgeIDs map[string]struct{},
+	) (deleted int, cancelled int, err error)
+}
+
 // KnowledgeBaseTaskCanceller is the optional queue-cleanup capability used
 // when a knowledge base is deleted. It is separate from TaskInspector so
 // lightweight test doubles and queue backends that cannot inspect tasks do
@@ -99,6 +128,56 @@ type KnowledgeBaseTaskCanceller interface {
 		knowledgeIDs []string,
 		dataSourceIDs []string,
 	) (deleted int, cancelled int, err error)
+}
+
+// KnowledgeActiveTaskCanceller is the optional capability the cancel API needs
+// on its synchronous path: it stops the workers that are running this
+// knowledge's tasks right now and touches no queued record.
+//
+// It is separate from TaskInspector because CancelTasksForKnowledge also drains
+// pending / scheduled / retry tasks, and that walk over every queue state is
+// what made cancelling a large backlog time out. Leftover queued records are the
+// asynchronous cleanup task's job (types.TypeKnowledgeTaskCleanup); a worker
+// that picks one up re-reads the cancelled status at its entry guard and exits.
+// Backends with no queue (Lite mode) and light test doubles simply do not
+// implement this interface, and the cancel path degrades to the row-level flag.
+type KnowledgeActiveTaskCanceller interface {
+	// CancelActiveTasksForKnowledge sends CancelProcessing to every active task
+	// whose payload references knowledgeID, returning how many were signalled.
+	// Only the active set is inspected, which is bounded by worker concurrency,
+	// so the call stays in the millisecond range regardless of queue depth.
+	CancelActiveTasksForKnowledge(ctx context.Context, knowledgeID string) (cancelled int, err error)
+}
+
+// KnowledgeActiveTaskSetCanceller is the set form of
+// KnowledgeActiveTaskCanceller, for a request that covers many documents at
+// once.
+//
+// It stays a separate optional interface for the same reason as the singular
+// one: a batch delete that walked its documents through the per-document call
+// would rescan every queue once per document, which is the cost this method
+// exists to remove. Backends that cannot inspect tasks keep implementing
+// neither.
+type KnowledgeActiveTaskSetCanceller interface {
+	// CancelActiveTasksForKnowledgeIDs sends CancelProcessing to every active
+	// task whose payload references any of knowledgeIDs, returning how many
+	// were signalled. Only the active set is inspected, so the call is bounded
+	// by worker concurrency rather than by queue depth.
+	//
+	// Matching is by the single-valued knowledge_id every document-scoped
+	// payload carries. A batch task whose payload lists many ids
+	// (knowledge:list_delete, knowledge:list_reparse) is therefore NOT matched
+	// here: it owns no single document, and treating it as owned would let a
+	// cancel cancel the very cleanup that cancel just queued. Those batch tasks
+	// are converged by the worker's own entry guard and by the asynchronous
+	// cleanup sweep instead.
+	//
+	// Implementing this interface implies implementing
+	// KnowledgeActiveTaskCanceller as well: callers prefer the set form whenever
+	// it is available, and fall back to the per-document form otherwise.
+	CancelActiveTasksForKnowledgeIDs(
+		ctx context.Context, knowledgeIDs map[string]struct{},
+	) (cancelled int, err error)
 }
 
 // RuntimeTaskInspector is the optional operator surface implemented by queue

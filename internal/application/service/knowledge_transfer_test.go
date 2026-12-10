@@ -21,8 +21,9 @@ import (
 func transferFixture(t *testing.T, operation access.KBTransferOperation) *documentWriteFixture {
 	t.Helper()
 	f := newDocumentWriteFixture(t)
-	require.NoError(t, f.db.AutoMigrate(&types.Tenant{}))
-	require.NoError(t, f.db.Create(&types.Tenant{ID: 7, Name: "tenant", StorageUsed: 5}).Error)
+	// Save, not Create: the shared fixture may already have materialised the tenant
+	// row (delete charging needs it), and the transfer tests want a known balance.
+	require.NoError(t, f.db.Save(&types.Tenant{ID: 7, Name: "tenant", StorageUsed: 5}).Error)
 	require.NoError(
 		t,
 		f.db.Model(&types.Knowledge{}).Where("id = ?", "doc").Update("parse_status", types.ParseStatusCompleted).Error,
@@ -617,8 +618,9 @@ func TestLiteTransferProgressAdmissionRaceAndExpiry(t *testing.T) {
 func liteTransferFixture(t *testing.T, operation access.KBTransferOperation) *documentWriteFixture {
 	t.Helper()
 	f := newDocumentWriteFixture(t)
-	require.NoError(t, f.db.AutoMigrate(&types.Tenant{}))
-	require.NoError(t, f.db.Create(&types.Tenant{ID: 7, Name: "tenant", StorageUsed: 5}).Error)
+	// Save, not Create: the shared fixture may already have materialised the tenant
+	// row (delete charging needs it), and the transfer tests want a known balance.
+	require.NoError(t, f.db.Save(&types.Tenant{ID: 7, Name: "tenant", StorageUsed: 5}).Error)
 	require.NoError(
 		t,
 		f.db.Model(&types.Knowledge{}).Where("id = ?", "doc").Update("parse_status", types.ParseStatusCompleted).Error,

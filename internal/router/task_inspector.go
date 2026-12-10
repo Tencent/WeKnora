@@ -123,6 +123,27 @@ func (a *asynqTaskInspector) CancelTasksForKnowledge(
 	return deleted, cancelled, nil
 }
 
+// CancelTasksForKnowledgeIDs cancels work for a whole set of documents in a
+// single queue pass. A batch delete that walked the set through
+// CancelTasksForKnowledge would rescan every queue once per document, which is
+// exactly the cost that made cancelling a large backlog time out.
+func (a *asynqTaskInspector) CancelTasksForKnowledgeIDs(
+	ctx context.Context, knowledgeIDs map[string]struct{},
+) (int, int, error) {
+	if a == nil || a.inspector == nil || len(knowledgeIDs) == 0 {
+		return 0, 0, nil
+	}
+	deleted, cancelled := a.cancelMatchingTasks(ctx, func(taskType string, payload []byte) bool {
+		return matchesKnowledgeSet(taskType, payload, knowledgeIDs)
+	})
+
+	logger.Infof(ctx,
+		"[TaskInspector] knowledge_set size=%d cancel summary: deleted_from_queue=%d active_cancel_signaled=%d",
+		len(knowledgeIDs), deleted, cancelled,
+	)
+	return deleted, cancelled, nil
+}
+
 // CancelTasksForKnowledgeBase removes tasks that still reference a knowledge
 // base (or one of its knowledges) after the knowledge base has been deleted.
 // The kb:delete task is deliberately excluded because it performs the durable
@@ -844,25 +865,8 @@ func (a *asynqTaskInspector) cancelMatchingTasks(ctx context.Context, matcher ta
 		}
 	}
 
-	// Snapshot all matching active IDs before publishing cancellation. If we
-	// mutate the active set while paging, exited workers shift later pages and
-	// can make us skip an entire page.
-	activeTasks := make([]queueTask, 0)
-	for _, queue := range queuesScanned {
-		for _, state := range a.cancellableTaskStates() {
-			if !state.active {
-				continue
-			}
-			for _, task := range a.snapshotQueueStateMatches(ctx, queue, state, matcher) {
-				if err := a.inspector.CancelProcessing(task.ID); err != nil {
-					logger.Warnf(ctx, "[TaskInspector] cancel active type=%s id=%s: %v", task.Type, task.ID, err)
-					continue
-				}
-				cancelled++
-				activeTasks = append(activeTasks, queueTask{queue: queue, id: task.ID})
-			}
-		}
-	}
+	activeTasks := a.signalActiveMatches(ctx, matcher)
+	cancelled += len(activeTasks)
 	deleted += a.deleteCancelledTransitions(ctx, activeTasks)
 
 	// Catch tasks that entered pending/scheduled/retry while cancellation was
@@ -885,6 +889,78 @@ func (a *asynqTaskInspector) cancelMatchingTasks(ctx context.Context, matcher ta
 type queueTask struct {
 	queue string
 	id    string
+}
+
+// signalActiveMatches publishes cancellation to every matching active task and
+// returns the records it signalled.
+//
+// The active set is snapshotted before publishing: mutating it while paging
+// shifts the pages under us, because exited workers leave the list, and an
+// entire page can be skipped.
+func (a *asynqTaskInspector) signalActiveMatches(ctx context.Context, matcher taskMatcher) []queueTask {
+	signalled := make([]queueTask, 0)
+	for _, queue := range queuesScanned {
+		for _, state := range a.cancellableTaskStates() {
+			if !state.active {
+				continue
+			}
+			for _, task := range a.snapshotQueueStateMatches(ctx, queue, state, matcher) {
+				if err := a.inspector.CancelProcessing(task.ID); err != nil {
+					logger.Warnf(ctx, "[TaskInspector] cancel active type=%s id=%s: %v", task.Type, task.ID, err)
+					continue
+				}
+				signalled = append(signalled, queueTask{queue: queue, id: task.ID})
+			}
+		}
+	}
+	return signalled
+}
+
+// CancelActiveTasksForKnowledge is the cheap half of CancelTasksForKnowledge: it
+// stops the workers running this knowledge's tasks and leaves every queued
+// record alone. The cancel API calls it on the request path, where a walk over
+// all queue states per cancel is what timed out.
+func (a *asynqTaskInspector) CancelActiveTasksForKnowledge(
+	ctx context.Context, knowledgeID string,
+) (int, error) {
+	if a == nil || a.inspector == nil || knowledgeID == "" {
+		return 0, nil
+	}
+	signalled := a.signalActiveMatches(ctx, func(taskType string, payload []byte) bool {
+		return matchesKnowledge(taskType, payload, knowledgeID)
+	})
+	if len(signalled) > 0 {
+		logger.Infof(ctx,
+			"[TaskInspector] knowledge=%s active_cancel_signaled=%d", knowledgeID, len(signalled),
+		)
+	}
+	return len(signalled), nil
+}
+
+// CancelActiveTasksForKnowledgeIDs is the set form of
+// CancelActiveTasksForKnowledge: one queue pass answers for a whole batch of
+// documents.
+//
+// Walking a batch through the per-document method rescans every queue once per
+// document, which is eleven Redis round trips per document on the request path.
+// A delete request covering a large knowledge base pays that cost linearly, so
+// the batch form exists for the same reason as CancelTasksForKnowledgeIDs.
+func (a *asynqTaskInspector) CancelActiveTasksForKnowledgeIDs(
+	ctx context.Context, knowledgeIDs map[string]struct{},
+) (int, error) {
+	if a == nil || a.inspector == nil || len(knowledgeIDs) == 0 {
+		return 0, nil
+	}
+	signalled := a.signalActiveMatches(ctx, func(taskType string, payload []byte) bool {
+		return matchesKnowledgeSet(taskType, payload, knowledgeIDs)
+	})
+	if len(signalled) > 0 {
+		logger.Infof(ctx,
+			"[TaskInspector] knowledge_set size=%d active_cancel_signaled=%d",
+			len(knowledgeIDs), len(signalled),
+		)
+	}
+	return len(signalled), nil
 }
 
 // snapshotQueueStateMatches returns a read-only snapshot before its caller
@@ -1077,14 +1153,37 @@ func (a *asynqTaskInspector) queueStateHasMatch(
 // matchesKnowledge returns true when the task type is one we cancel
 // AND its payload references the target knowledge ID.
 func matchesKnowledge(taskType string, payload []byte, knowledgeID string) bool {
-	if _, ok := taskTypesForKnowledgeCancel[taskType]; !ok {
+	taskKnowledgeID, ok := matchableKnowledgeID(taskType, payload)
+	return ok && taskKnowledgeID == knowledgeID
+}
+
+// matchesKnowledgeSet is the batch form of matchesKnowledge: one queue pass can
+// answer for a whole set of documents instead of rescanning per document.
+func matchesKnowledgeSet(taskType string, payload []byte, knowledgeIDs map[string]struct{}) bool {
+	taskKnowledgeID, ok := matchableKnowledgeID(taskType, payload)
+	if !ok {
 		return false
+	}
+	_, wanted := knowledgeIDs[taskKnowledgeID]
+	return wanted
+}
+
+// matchableKnowledgeID reports the singular knowledge_id a task carries, when
+// that task type is cancelable per knowledge. Plural knowledge_ids payloads are
+// deliberately not read: batch tasks (the delete task among them) carry them,
+// and matching those would make a cancel operation cancel itself.
+func matchableKnowledgeID(taskType string, payload []byte) (string, bool) {
+	if _, ok := taskTypesForKnowledgeCancel[taskType]; !ok {
+		return "", false
 	}
 	var probe knowledgeIDProbe
 	if err := json.Unmarshal(payload, &probe); err != nil {
-		return false
+		return "", false
 	}
-	return probe.KnowledgeID == knowledgeID
+	if probe.KnowledgeID == "" {
+		return "", false
+	}
+	return probe.KnowledgeID, true
 }
 
 // matchesKnowledgeBase identifies work made obsolete by deleting a knowledge
@@ -1101,6 +1200,12 @@ func matchesKnowledgeBase(
 	// These cleanup tasks carry snapshots specifically so they can still run
 	// after the KB row has been soft-deleted. Removing them leaks resources.
 	if taskType == types.TypeKBDelete || taskType == types.TypeIndexDelete {
+		return false
+	}
+	// The cancel cleanup task is scoped to the knowledge base it drains, so a
+	// KB delete would otherwise match it on knowledge_base_id and delete it
+	// before it removes the cancelled documents' queue records.
+	if taskType == types.TypeKnowledgeTaskCleanup {
 		return false
 	}
 	var probe runtimeTaskPayloadProbe

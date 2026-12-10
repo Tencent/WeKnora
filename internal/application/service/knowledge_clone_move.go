@@ -1726,12 +1726,14 @@ func (s *knowledgeService) enqueueMovedKnowledge(
 			return fmt.Errorf("failed to marshal document process payload: %w", err)
 		}
 
+		// No MaxRetry here: this is a document parse task, so the deployment
+		// default is injected at enqueue time and falls back to
+		// PipelineTaskMaxRetry. A literal would outrank that setting.
 		task := asynq.NewTask(
 			types.TypeDocumentProcess,
 			payloadBytes,
 			documentProcessTaskOptions(
 				s.config,
-				asynq.MaxRetry(3),
 				asynq.TaskID(taskID),
 				asynq.Retention(7*24*time.Hour),
 			)...)

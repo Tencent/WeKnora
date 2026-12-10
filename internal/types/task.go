@@ -83,6 +83,7 @@ var queueDefinitions = []QueueDefinition{
 	{Name: QueueMaintenance, Pool: WorkerPoolMaintenance, Weight: 1, TaskTypes: []string{
 		TypeFAQImport, TypeKBClone, TypeIndexDelete, TypeKBDelete,
 		TypeKnowledgeListDelete, TypeKnowledgeListReparse, TypeKnowledgeListReembed, TypeKnowledgeMove,
+		TypeKnowledgeTaskCleanup,
 	}},
 	{Name: QueueWiki, Pool: WorkerPoolWiki, Weight: 1, TaskTypes: []string{TypeWikiIngest, TypeWikiFinalize}},
 }
@@ -184,6 +185,71 @@ func ResolveWorkerPoolConcurrency(read func(key, env string, fallback int) int) 
 	return allocation
 }
 
+// DefaultTaskMaxRetry is the fallback retry count for tasks that do not choose
+// one. It mirrors asynq's own built-in default, so an unconfigured deployment
+// keeps its previous behaviour.
+const DefaultTaskMaxRetry = 25
+
+// PipelineTaskMaxRetry is the fallback retry count for the document parse
+// pipeline (read, chunk, post-process, chunk extract).
+//
+// It is lower than DefaultTaskMaxRetry because a failed pipeline run is not a
+// cheap message delivery: every attempt re-reads the document and rebuilds its
+// chunks, and a systemic failure (docreader down, model quota exhausted, the
+// parent knowledge deleted mid-flight) fails identically on each try. The
+// pipeline has used 3 since before the count was configurable, and that value
+// is preserved here so an unconfigured deployment keeps its behaviour.
+const PipelineTaskMaxRetry = 3
+
+// IsPipelineTaskType reports whether taskType is a document parse pipeline
+// stage. Those use PipelineTaskMaxRetry as their fallback instead of
+// DefaultTaskMaxRetry.
+func IsPipelineTaskType(taskType string) bool {
+	switch taskType {
+	case TypeDocumentProcess, TypeKnowledgePostProcess, TypeChunkExtract, TypeDataTableSummary:
+		return true
+	default:
+		return false
+	}
+}
+
+// TaskMaxRetryFallback returns the retry count a task type uses when the
+// deployment did not configure one.
+func TaskMaxRetryFallback(taskType string) int {
+	if IsPipelineTaskType(taskType) {
+		return PipelineTaskMaxRetry
+	}
+	return DefaultTaskMaxRetry
+}
+
+// ResolveTaskMaxRetry resolves the deployment-level default retry count for an
+// asynq task that does not carry an explicit MaxRetry, using the fallback that
+// fits the task type (see TaskMaxRetryFallback).
+//
+// It deliberately does NOT reuse ResolveWorkerPoolConcurrency's positive
+// clamp: 0 is a legal retry count (run once, archive on the first failure),
+// while that clamp rewrites anything below 1 to the fallback and would turn a
+// deliberate "no retry" into the type's fallback. Only negative values fall
+// back here.
+func ResolveTaskMaxRetry(read func(key, env string, fallback int) int, taskType string) int {
+	fallback := TaskMaxRetryFallback(taskType)
+	if read == nil {
+		return fallback
+	}
+	value := read("asynq.default_max_retry", "WEKNORA_TASK_DEFAULT_MAX_RETRY", fallback)
+	if value < 0 {
+		return fallback
+	}
+	return value
+}
+
+// ResolveDefaultTaskMaxRetry resolves the deployment-level default retry count
+// for a task whose type is not known at the call site. Task-type aware callers
+// should use ResolveTaskMaxRetry.
+func ResolveDefaultTaskMaxRetry(read func(key, env string, fallback int) int) int {
+	return ResolveTaskMaxRetry(read, "")
+}
+
 func (c WorkerPoolConcurrency) UpstreamTotal() int {
 	return c.Core + c.PostProcess + c.Enrichment + c.Maintenance + c.Shared
 }
@@ -244,6 +310,7 @@ const (
 	TypeKnowledgeListReparse     = "knowledge:list_reparse"     // 批量重解析知识任务
 	TypeKnowledgeListReembed     = "knowledge:list_reembed"     // re-embed stored chunks of a knowledge list
 	TypeKnowledgeMove            = "knowledge:move"             // 知识移动任务
+	TypeKnowledgeTaskCleanup     = "knowledge:task_cleanup"     // 取消解析后异步清掉队列里的残留任务
 	TypeDataTableSummary         = "datatable:summary"          // 表格摘要任务
 	TypeImageMultimodal          = "image:multimodal"           // 图片多模态处理任务（OCR + VLM Caption）
 	TypeKnowledgePostProcess     = "knowledge:post_process"     // 知识后处理任务（统一调度）
@@ -479,6 +546,29 @@ type KnowledgeListReembedPayload struct {
 	TenantID        uint64        `json:"tenant_id"`
 	KnowledgeIDs    []string      `json:"knowledge_ids"`
 	Initiator       TaskInitiator `json:"initiator,omitempty"`
+}
+
+// KnowledgeTaskCleanupPayload is the payload of TypeKnowledgeTaskCleanup, the
+// asynchronous follow-up of a cancel: the cancel API only flips the row and
+// signals running workers, and this task walks the knowledge base afterwards to
+// drop the queue records the cancelled documents left behind.
+//
+// It deliberately carries no tracing context: asynq derives the Unique lock key
+// from the task type plus the payload, so a per-request trace id would make
+// every cancel of the same knowledge base unique and defeat the deduplication.
+type KnowledgeTaskCleanupPayload struct {
+	TenantID        uint64 `json:"tenant_id"`
+	KnowledgeBaseID string `json:"knowledge_base_id,omitempty"`
+	// KnowledgeIDs sweeps exactly these documents instead of walking the
+	// knowledge base. The orphan purge needs it: the knowledge row is already
+	// gone by the time it runs, so a status-based scan cannot find it. When set,
+	// KnowledgeBaseID is informational and Cursor is unused.
+	KnowledgeIDs []string `json:"knowledge_ids,omitempty"`
+	// Cursor is the last knowledge ID an earlier run already handled: the run
+	// resumes with the cancelled rows ordered after it. Empty starts from the
+	// beginning of the knowledge base. A continuation changes the payload, so it
+	// escapes the Unique lock on purpose: it is different work, not a duplicate.
+	Cursor string `json:"cursor,omitempty"`
 }
 
 // Modes of POST /knowledge-bases/{id}/rebuild-index.

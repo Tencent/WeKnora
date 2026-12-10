@@ -61,6 +61,14 @@ func TestMatchesKnowledgeBase(t *testing.T) {
 			name: "other data source sync", taskType: types.TypeDataSourceSync,
 			payload: `{"data_source_id":"datasource-other"}`,
 		},
+		{
+			name: "preserve task cleanup by kb", taskType: types.TypeKnowledgeTaskCleanup,
+			payload: `{"knowledge_base_id":"kb-1"}`,
+		},
+		{
+			name: "preserve task cleanup by knowledge collection", taskType: types.TypeKnowledgeTaskCleanup,
+			payload: `{"knowledge_ids":["knowledge-1"]}`,
+		},
 	}
 
 	for _, test := range tests {
@@ -116,6 +124,12 @@ func TestCancelTasksForKnowledgeBaseRescansMutatedPages(t *testing.T) {
 	enqueueTask(t, asynqClient, types.TypeIndexDelete,
 		`{"knowledge_base_id":"kb-delete"}`, "index-delete-cleanup",
 	)
+	// The cancel cleanup task is scoped to this very knowledge base and must
+	// survive the KB delete: it is what removes the cancelled documents' queue
+	// records afterwards.
+	enqueueTask(t, asynqClient, types.TypeKnowledgeTaskCleanup,
+		`{"knowledge_base_id":"kb-delete","knowledge_ids":["knowledge-associated"]}`, "cancel-cleanup",
+	)
 	enqueueTask(t, asynqClient, types.TypeDataSourceSync,
 		`{"data_source_id":"datasource-delete"}`, "datasource-sync",
 	)
@@ -149,8 +163,11 @@ func TestCancelTasksForKnowledgeBaseRescansMutatedPages(t *testing.T) {
 	if err != nil {
 		t.Fatalf("list pending: %v", err)
 	}
-	if len(pending) != 7 {
-		t.Fatalf("pending survivors = %d, want 7", len(pending))
+	if len(pending) != 8 {
+		t.Fatalf("pending survivors = %d, want 8", len(pending))
+	}
+	if !hasTaskID(pending, "cancel-cleanup") {
+		t.Fatal("cancel cleanup task was removed")
 	}
 	if !hasTaskID(pending, "kb-delete-cleanup") {
 		t.Fatal("kb:delete cleanup task was removed")

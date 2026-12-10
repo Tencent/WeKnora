@@ -36,6 +36,17 @@ type runtimeKnowledgeCanceller interface {
 	CancelKnowledgeParse(ctx context.Context, knowledgeID string) (*types.Knowledge, error)
 }
 
+// knowledgeQueueSweeper is the optional capability that moves a queue sweep out
+// of the request path. It is separate from runtimeKnowledgeCanceller because it
+// is not part of the knowledge service contract: Lite-mode doubles and narrow
+// test fakes implement the cancel call without owning a queue to sweep, and they
+// must keep compiling.
+type knowledgeQueueSweeper interface {
+	ScheduleQueueSweepForKnowledge(
+		ctx context.Context, tenantID uint64, knowledgeBaseID string, knowledgeIDs []string,
+	) error
+}
+
 // SystemHandler handles system-related requests
 type SystemHandler struct {
 	documentProgress *service.DocumentProgressService
@@ -2249,7 +2260,8 @@ func (h *SystemHandler) mutateRuntimeTask(c *gin.Context, action types.RuntimeTa
 		cancelCtx := context.WithValue(c.Request.Context(), types.TenantIDContextKey, task.TenantID)
 		if _, err = h.knowledgeSvc.CancelKnowledgeParse(cancelCtx, task.KnowledgeID); err != nil {
 			if isKnowledgeGone(err) {
-				if h.purgeOrphanRuntimeTask(c.Request.Context(), inspector, queue, taskID, task.KnowledgeID) {
+				if h.purgeOrphanRuntimeTask(
+					c.Request.Context(), inspector, queue, taskID, task.KnowledgeID, task.TenantID) {
 					logger.Warnf(c.Request.Context(),
 						"cancel runtime queue task queue=%s task=%s: knowledge gone, purged queue record",
 						queue, taskID)
@@ -2304,16 +2316,24 @@ func isKnowledgeGone(err error) bool {
 }
 
 // purgeOrphanRuntimeTask removes queue records for a task whose knowledge row
-// is already gone. CancelTasksForKnowledge sweeps sibling tasks best-effort;
-// success is reported only once the requested task ID is gone.
+// is already gone. The sibling sweep is handed to a background cleanup task —
+// running it inline is what made cancelling a document with a large backlog
+// time out — while the requested task ID is removed here, so the caller can
+// report success knowing the row it was clicked on is gone.
 func (h *SystemHandler) purgeOrphanRuntimeTask(
 	ctx context.Context,
 	inspector interfaces.RuntimeTaskInspector,
 	queue, taskID, knowledgeID string,
+	tenantID uint64,
 ) bool {
-	if h.taskInspector != nil && knowledgeID != "" {
-		if _, _, err := h.taskInspector.CancelTasksForKnowledge(ctx, knowledgeID); err != nil {
-			logger.Warnf(ctx, "purge orphan tasks for knowledge %s: %v", knowledgeID, err)
+	if h.knowledgeSvc != nil && knowledgeID != "" {
+		if sweeper, ok := h.knowledgeSvc.(knowledgeQueueSweeper); ok {
+			// A failure here only delays the sibling sweep; the row this request
+			// is about is still removed below.
+			if err := sweeper.ScheduleQueueSweepForKnowledge(
+				ctx, tenantID, "", []string{knowledgeID}); err != nil {
+				logger.Warnf(ctx, "schedule orphan task sweep for knowledge %s: %v", knowledgeID, err)
+			}
 		}
 	}
 	supported, err := inspector.ForceDeleteRuntimeTask(ctx, queue, taskID)
