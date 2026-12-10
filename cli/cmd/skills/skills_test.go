@@ -8,6 +8,7 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
+	"github.com/Tencent/WeKnora/cli/internal/iostreams"
 	skillsfs "github.com/Tencent/WeKnora/cli/skills"
 )
 
@@ -111,4 +112,17 @@ func TestWriteSkillsRejectsDirectoryInPlaceOfFile(t *testing.T) {
 	info, err := os.Stat(collision)
 	require.NoError(t, err)
 	assert.True(t, info.IsDir())
+}
+
+func TestInstallReportsEmptyArrayWhenNothingIsWritten(t *testing.T) {
+	out, _ := iostreams.SetForTest(t)
+	t.Setenv("WEKNORA_FORMAT", "json")
+	target := t.TempDir()
+	for i := 0; i < 2; i++ {
+		out.Reset()
+		cmd := newCmdInstall()
+		cmd.SetArgs([]string{"--dir", target})
+		require.NoError(t, cmd.Execute())
+	}
+	assert.Contains(t, out.String(), `"installed":[]`)
 }

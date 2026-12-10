@@ -188,7 +188,7 @@ func expandTilde(path string) (string, error) {
 // dirs. Without --force, an existing file is skipped (not overwritten). Returns
 // the paths actually written.
 func writeSkills(skills []skillsfs.Skill, target string, force bool) ([]string, error) {
-	var written []string
+	written := []string{}
 	for _, s := range skills {
 		for _, rel := range s.Files {
 			dst := filepath.Join(target, rel)
