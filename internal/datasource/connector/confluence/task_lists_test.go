@@ -47,3 +47,17 @@ func TestConvertPageWithTasksKeepsNestedTaskStates(t *testing.T) {
 		t.Errorf("task placeholder leaked or plain list was marked:\n%s", got)
 	}
 }
+
+func TestConvertPageWithTasksKeepsParagraphLabelWithMarker(t *testing.T) {
+	input := `<ul class="inline-task-list"><li class="checked"><p><strong>Review</strong> the notes</p>` +
+		`<p>Follow-up detail</p></li><li> <!-- wrapper --> <p>Check next step</p></li></ul>`
+	got, err := convertPageWithTasks(input)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, want := range []string{"- [x] **Review** the notes", "Follow-up detail", "- [ ] Check next step"} {
+		if !strings.Contains(got, want) {
+			t.Errorf("missing %q in converted page:\n%s", want, got)
+		}
+	}
+}
