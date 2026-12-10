@@ -137,6 +137,54 @@ async function fixture({
   return { vm, api, props, calls, replace, storedToken: () => storedToken, close: () => app.unmount() }
 }
 
+test('save freezes targets and stops after credential await when editor switches', async () => {
+  const f = await fixture()
+  try {
+    await f.replace()
+    let release!: () => void
+    const gate = new Promise<void>(resolve => { release = resolve })
+    f.api.putDataSourceCredentials = async (id, credentials) => {
+      f.calls.push({ method: 'putDataSourceCredentials', args: [id, credentials] })
+      await gate
+    }
+    const pending = f.vm.handleSubmit()
+    await nextTick()
+    f.props.dataSource = { ...f.props.dataSource!, id: 'source-two', name: 'new editor' }
+    f.props.kbId = 'kb-two'
+    await nextTick()
+    release()
+    await pending
+    assert.equal(f.calls.filter(c => c.method === 'updateDataSource').length, 0)
+    assert.equal(f.vm.tempDsId, 'source-two')
+    assert.equal(f.vm.form.name, 'new editor')
+  } finally { f.close() }
+})
+
+test('late save result cannot close reopened drawer or delete its draft', async () => {
+  const f = await fixture()
+  try {
+    let release!: () => void
+    const gate = new Promise<void>(resolve => { release = resolve })
+    f.api.updateDataSource = async (id, data) => {
+      f.calls.push({ method: 'updateDataSource', args: [id, data] })
+      await gate
+    }
+    const pending = f.vm.handleSubmit()
+    await nextTick()
+    f.props.visible = false
+    await nextTick()
+    f.props.visible = true
+    await nextTick()
+    f.vm.tempDsId = 'newer-draft'
+    release()
+    await pending
+    assert.equal(f.props.visible, true)
+    assert.equal(f.vm.tempDsId, 'newer-draft')
+    assert.equal(f.calls.find(c => c.method === 'updateDataSource')?.args[0], 'source-one')
+    assert.equal(f.calls.filter(c => c.method === 'deleteDataSource').length, 0)
+  } finally { f.close() }
+})
+
 test('space viewers can configure every connector without administrator privileges', async () => {
   const f = await fixture({ create: true, type: 'feishu', role: 'viewer' })
   try {

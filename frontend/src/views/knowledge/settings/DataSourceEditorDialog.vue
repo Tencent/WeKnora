@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { DEFAULT_DATA_SOURCE_SCHEDULE, DEFAULT_DATA_SOURCE_SYNC_MODE } from '@/utils/dataSourceDefaults'
-import { ref, computed, watch, nextTick } from 'vue'
+import { ref, computed, watch, nextTick, onBeforeUnmount } from 'vue'
 import { MessagePlugin } from 'tdesign-vue-next'
 import { useI18n } from 'vue-i18n'
 import { DynamicScroller, DynamicScrollerItem } from 'vue-virtual-scroller'
@@ -76,10 +76,14 @@ const feishuCredentialModeChanged = computed(() =>
 )
 
 function cleanupTempDraftOnModeChange() {
+  drawerSession++
+  resourceSession++
+  submitting.value = false
   if (!isEdit.value && tempDsId.value) {
     const staleId = tempDsId.value
     tempDsId.value = ''
-    void deleteDataSource(staleId).catch(() => {})
+    tempDraftOwner = -1
+    if (!savingDrafts.has(staleId)) void deleteDataSource(staleId).catch(() => {})
   }
 }
 
@@ -330,6 +334,17 @@ const changingSelection = ref(false)
 const resourceScroller = ref<any>()
 const selectedTagPage = ref(1)
 let resourceSession = 0
+let drawerSession = 0
+let tempDraftOwner = -1
+const savingDrafts = new Set<string>()
+onBeforeUnmount(() => {
+  drawerSession++
+  resourceSession++
+  spaceRequest++
+  expansionRun++
+  const id = tempDraftOwner >= 0 ? tempDsId.value : ''
+  if (id && !savingDrafts.has(id)) void deleteDataSource(id).catch(() => {})
+})
 let spaceRequest = 0
 let expansionRun = 0
 
@@ -503,6 +518,7 @@ async function loadDriveRoot() {
       } as any)
       const created = res?.data || res
       tempDsId.value = created.id
+      tempDraftOwner = drawerSession
     } else {
       // Edit mode OR a previously-created temp row: persist the new folder_token
       // so listResources sees the updated config. When editing and the user
@@ -992,7 +1008,12 @@ const displayedCredentialFields = computed(() => {
 })
 
 // --- Drawer lifecycle ---
-watch(visible, async (v) => {
+watch(() => [visible.value, props.dataSource?.id, props.kbId] as const, async ([v]) => {
+  drawerSession++
+  submitting.value = false
+  const abandonedId = tempDraftOwner >= 0 ? tempDsId.value : ''
+  tempDraftOwner = -1
+  if (abandonedId && !savingDrafts.has(abandonedId)) void deleteDataSource(abandonedId).catch(() => {})
   resourceSession++
   spaceRequest++
   expansionRun++
@@ -1010,7 +1031,7 @@ watch(visible, async (v) => {
   changingSelection.value = false
   selectedTagPage.value = 1
   if (!v) {
-    const abandonedId = !isEdit.value ? tempDsId.value : ''
+    const abandonedId = ''
     tempDsId.value = ''
     if (abandonedId) {
       try {
@@ -1141,7 +1162,7 @@ watch(visible, async (v) => {
       loadingBuiltinFeishu.value = false
     }
   }
-})
+}, { flush: 'sync' })
 
 watch(
   () => form.value.config.credentials,
@@ -1554,118 +1575,91 @@ function buildConfigPayload(): Record<string, unknown> {
   }
 }
 
-async function switchFeishuCredentialModeIfNeeded(dsId: string): Promise<boolean> {
-  if (!feishuCredentialModeChanged.value) return true
-  const targetMode = usesSystemFeishu.value ? 'system' : 'custom'
-  let credentialsPayload: Record<string, any> | undefined
-  if (targetMode === 'custom') {
-    const filled = Object.entries(form.value.config.credentials).filter(
-      ([, v]) => typeof v === 'string' ? v !== '' : v != null,
-    )
-    credentialsPayload = Object.fromEntries(filled)
-  }
-  try {
-    await switchDataSourceCredentialMode(dsId, targetMode, credentialsPayload)
-    originalFeishuSystemMode.value = usesSystemFeishu.value
-    credentialsConfigured.value = true
-    replaceCredentialsMode.value = false
-    form.value.config.credentials = {}
-    return true
-  } catch (e: any) {
-    MessagePlugin.error(e?.message || e?.error || t('credential.saveFailed'))
-    return false
-  }
-}
-
-// In edit mode, when the user opted in to Replace credentials and typed at
-// least one value, commit it to /credentials before the main PUT. Aborts
-// the whole submit on failure so we don't leave the row partially saved.
-async function commitCredentialsIfNeeded(dsId: string): Promise<boolean> {
-  if (usesSystemConfluence.value || usesSystemFeishu.value) return true
-  if (!isEdit.value || !replaceCredentialsMode.value) return true
-  syncRssAuthHeadersToCredentials()
-  syncConfluencePublicFieldsToSettings()
-  const filled = Object.entries(form.value.config.credentials).filter(
-    ([, v]) => typeof v === 'string' ? v !== '' : v != null,
-  )
-  if (filled.length === 0) return true
-  try {
-    await putDataSourceCredentials(dsId, Object.fromEntries(filled))
-    credentialsConfigured.value = true
-    replaceCredentialsMode.value = false
-    form.value.config.credentials = {}
-    rssAuthHeaders.value = []
-    return true
-  } catch (e: any) {
-    MessagePlugin.error(e?.message || e?.error || t('credential.saveFailed'))
-    return false
-  }
-}
-
-// --- Final submit ---
+// Freeze all targets and payloads before the first asynchronous operation.
 async function handleSubmit() {
-  if (changingSelection.value) return
-  form.value.config.resource_ids = selectedResourceIds.value
+  if (changingSelection.value || submitting.value || !visible.value) return
+  syncRssAuthHeadersToCredentials()
+  form.value.config.resource_ids = [...selectedResourceIds.value]
+  const session = drawerSession
+  const editing = isEdit.value
+  const sourceId = tempDsId.value || props.dataSource?.id || ''
+  const valid = () => session === drawerSession && visible.value
+  const payload = JSON.parse(JSON.stringify({
+    ...form.value,
+    config: buildConfigPayload(),
+    knowledge_base_id: props.kbId,
+    status: 'active',
+  }))
+  const systemFeishu = usesSystemFeishu.value
+  const switchMode = feishuCredentialModeChanged.value
+  const credentials = JSON.parse(JSON.stringify(Object.fromEntries(
+    Object.entries(form.value.config.credentials).filter(
+      ([, v]) => typeof v === 'string' ? v !== '' : v != null,
+    ),
+  )))
+  const replace = editing && replaceCredentialsMode.value &&
+    !usesSystemConfluence.value && !systemFeishu && !switchMode && Object.keys(credentials).length > 0
+  const ownedDraft = !editing && tempDraftOwner === session && !!sourceId
+  if (ownedDraft) savingDrafts.add(sourceId)
   submitting.value = true
+  let published = false
   try {
-    let dataSourceId = tempDsId.value
-
-    if (tempDsId.value) {
-      // Execute atomic credential mode transition first (if the user changed
-      // between platform default app and custom app in edit mode), before
-      // updating datasource fields or resource scope.
-      const modeSwitched = await switchFeishuCredentialModeIfNeeded(tempDsId.value)
-      if (!modeSwitched) {
-        submitting.value = false
-        return
+    let savedId = sourceId
+    if (sourceId) {
+      if (switchMode) {
+        await switchDataSourceCredentialMode(sourceId, systemFeishu ? 'system' : 'custom',
+          systemFeishu ? undefined : credentials)
+        if (!valid()) return
+        originalFeishuSystemMode.value = systemFeishu
+        credentialsConfigured.value = true
+        replaceCredentialsMode.value = false
+        form.value.config.credentials = {}
       }
-      // Commit credential replacement BEFORE the main PUT so a validation
-      // failure on credentials doesn't leave us with an updated row that
-      // still points at the old broken token.
-      const credsOk = await commitCredentialsIfNeeded(tempDsId.value)
-      if (!credsOk) {
-        submitting.value = false
-        return
+      if (replace) {
+        await putDataSourceCredentials(sourceId, credentials)
+        if (!valid()) return
+        credentialsConfigured.value = true
+        replaceCredentialsMode.value = false
+        form.value.config.credentials = {}
+        rssAuthHeaders.value = []
       }
-      await updateDataSource(tempDsId.value, {
-        ...form.value,
-        config: buildConfigPayload(),
-        knowledge_base_id: props.kbId,
-        status: 'active',
-      } as any)
+      if (!valid()) return
+      await updateDataSource(sourceId, payload)
+      published = true
+      if (!valid()) return
     } else {
-      const res = await createDataSource({
-        ...form.value,
-        config: buildConfigPayload(),
-        knowledge_base_id: props.kbId,
-        status: 'active',
-      } as any)
-      const created = res?.data || res
-      dataSourceId = created.id
-      tempDsId.value = created.id
+      const res = await createDataSource(payload)
+      savedId = (res?.data || res).id
+      published = true
+      if (!valid()) return
     }
-
-    if (isEdit.value) {
+    // The source is committed. Closing during triggerSync must never delete it.
+    tempDsId.value = ''
+    tempDraftOwner = -1
+    if (editing) {
       MessagePlugin.warning(t('datasource.updateSuccessSyncHint'))
     } else {
       try {
-        await triggerSync(dataSourceId)
+        await triggerSync(savedId)
+        if (!valid()) return
         MessagePlugin.success(t('datasource.createAndSyncSuccess'))
       } catch (e: any) {
+        if (!valid()) return
         MessagePlugin.warning(e?.message || e?.error || t('datasource.createButSyncFailed'))
       }
     }
-
+    if (!valid()) return
     emit('saved')
-    // Clear before close — otherwise the visible watcher treats the just-saved
-    // row as an abandoned temp draft and DELETEs it (loadResources creates the
-    // row early at step 2 with tempDsId).
-    tempDsId.value = ''
     visible.value = false
   } catch (e: any) {
-    MessagePlugin.error(e?.message || e?.error || t('datasource.saveFailed'))
+    if (valid()) MessagePlugin.error(e?.message || e?.error || t('datasource.saveFailed'))
+  } finally {
+    if (ownedDraft) {
+      savingDrafts.delete(sourceId)
+      if (!published && !valid()) void deleteDataSource(sourceId).catch(() => {})
+    }
+    if (valid()) submitting.value = false
   }
-  submitting.value = false
 }
 
 function handleClose() {
