@@ -370,6 +370,14 @@ var ConnectorMetadataRegistry = map[string]ConnectorMetadata{
 		AuthType:     "password",
 		Capabilities: []string{"incremental", "hierarchical", "deletion_sync"},
 	},
+	types.ConnectorTypeTAPD: {
+		Type:         types.ConnectorTypeTAPD,
+		Name:         "TAPD",
+		Description:  "Sync TAPD wiki pages, stories, bugs, tasks and project documents",
+		Priority:     15,
+		AuthType:     "basic",
+		Capabilities: []string{"incremental", "hierarchical", "deletion_sync"},
+	},
 }
 
 // ListAvailableConnectors returns all available connector metadata

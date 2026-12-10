@@ -39,6 +39,7 @@ const (
 	ChannelIMA              = "ima"               // Tencent IMA (ima.qq.com)
 	ChannelSeafile          = "seafile"           // Seafile
 	ChannelNextcloud        = "nextcloud"         // Nextcloud
+	ChannelTAPD             = "tapd"              // TAPD (腾讯敏捷协作平台)
 )
 
 // Knowledge parse status constants
