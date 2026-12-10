@@ -26,6 +26,8 @@ async function fixture({
   role = 'admin',
   connectorTypes = [],
   switchModeFail = false,
+  resolveResults = [] as any[],
+  resourceIds = [] as string[],
 }: {
   configured?: boolean
   create?: boolean
@@ -34,6 +36,8 @@ async function fixture({
   role?: 'admin' | 'contributor' | 'viewer'
   connectorTypes?: any[]
   switchModeFail?: boolean
+  resolveResults?: any[]
+  resourceIds?: string[]
 } = {}) {
   const calls: Array<{ method: string; args: any[] }> = []
   let storedToken = configured ? 'expired-token' : ''
@@ -50,6 +54,12 @@ async function fixture({
     async listResources(id: string, parent?: string) {
       calls.push({ method: 'listResources', args: [id, parent] })
       return []
+    },
+    async resolveResources(id: string, payload: any) {
+      calls.push({ method: 'resolveResources', args: [id, { ...payload }] })
+      const next = resolveResults.shift()
+      if (next instanceof Error) throw next
+      return next ?? { resources: [], unresolved: [] }
     },
     async validateCredentials(type: string, credentials: Record<string, string>) {
       calls.push({ method: 'validateCredentials', args: [type, { ...credentials }] })
@@ -90,7 +100,7 @@ async function fixture({
     dataSource: create ? null : {
       id: 'source-one', name: 'GitLab', type,
       credentials: { credentials: { configured } },
-      config: { resource_ids: [], settings },
+      config: { resource_ids: [...resourceIds], settings },
       sync_schedule: '0 0 */6 * * *', sync_mode: 'incremental',
       conflict_strategy: 'overwrite', sync_deletions: true,
     },
@@ -747,4 +757,195 @@ test('edit mode performs atomic credential mode switch on save, rolls back on fa
       [],
     )
   } finally { cancel.close() }
+})
+
+// --- Explicit wiki targets (platform-managed Feishu app) ---
+//
+// These tests assert the privacy-critical contract: a platform-app wiki source
+// never lists spaces. Only the targets the user names are resolved, and editing
+// restores saved IDs through the resolve API instead of enumerating roots.
+
+function wikiResource(externalId: string, name: string, scopeType: 'space' | 'node', url = '') {
+  return {
+    external_id: externalId,
+    name,
+    type: scopeType === 'space' ? 'wiki_space' : 'wiki_node',
+    url,
+    has_children: true,
+    scope_type: scopeType,
+  }
+}
+
+async function openSystemWiki(extra: Record<string, any> = {}) {
+  const f = await fixture({ create: true, type: 'feishu', connectorTypes: FEISHU_PLATFORM_CONNECTORS, ...extra })
+  f.vm.selectType(f.vm.connectorDefs.find((def: any) => def.type === 'feishu'))
+  await nextTick()
+  return f
+}
+
+test('platform-app wiki picker never lists spaces and creates a paused draft only on demand', async () => {
+  const f = await openSystemWiki()
+  try {
+    assert.equal(f.vm.usesSystemFeishuWiki, true)
+    await f.vm.nextStep() // step 0 -> 1
+    f.vm.testResult = 'success'
+    await f.vm.nextStep() // step 1 -> 2
+    assert.equal(f.vm.step, 2)
+    // Entering step 2 must not create a draft nor call listResources.
+    assert.deepEqual(f.calls.filter(c => ['createDataSource', 'listResources'].includes(c.method)), [])
+  } finally { f.close() }
+})
+
+test('naming a wiki space link resolves only that target and saves its resource ID', async () => {
+  const f = await openSystemWiki({
+    resolveResults: [{
+      resources: [wikiResource('7001', 'Engineering', 'space', 'https://team.feishu.cn/wiki/7001')],
+      unresolved: [],
+    }],
+  })
+  try {
+    f.vm.feishuTargetInput = 'https://team.feishu.cn/wiki/settings/7001?from=share'
+    await f.vm.loadFeishuTarget()
+
+    const resolveCall = f.calls.find(c => c.method === 'resolveResources')!
+    assert.deepEqual(resolveCall.args[1], { input: 'https://team.feishu.cn/wiki/settings/7001?from=share' })
+    assert.equal(f.calls.some(c => c.method === 'listResources'), false)
+    assert.equal(f.vm.feishuTargets.length, 1)
+    assert.equal(f.vm.feishuTargets[0].scopeType, 'space')
+    assert.deepEqual([...f.vm.selectedResourceIds], ['7001'])
+    assert.equal(f.vm.feishuTargetInput, '')
+  } finally { f.close() }
+})
+
+test('naming a wiki node link shows node scope and is removable', async () => {
+  const f = await openSystemWiki({
+    resolveResults: [
+      { resources: [wikiResource('7001:wikcnNodeA', 'Design Doc', 'node')], unresolved: [] },
+      { resources: [wikiResource('7002', 'Product', 'space')], unresolved: [] },
+    ],
+  })
+  try {
+    f.vm.feishuTargetInput = 'https://team.feishu.cn/wiki/wikcnNodeA'
+    await f.vm.loadFeishuTarget()
+    f.vm.feishuTargetInput = '7002'
+    await f.vm.loadFeishuTarget()
+
+    assert.deepEqual([...f.vm.feishuTargets].map((t: any) => t.scopeType), ['node', 'space'])
+    assert.deepEqual([...f.vm.selectedResourceIds], ['7001:wikcnNodeA', '7002'])
+
+    f.vm.removeFeishuTarget('7001:wikcnNodeA')
+    assert.deepEqual([...f.vm.selectedResourceIds], ['7002'])
+    assert.equal(f.vm.feishuTargets.length, 1)
+  } finally { f.close() }
+})
+
+test('adding the same target twice warns instead of duplicating it', async () => {
+  const f = await openSystemWiki({
+    resolveResults: [
+      { resources: [wikiResource('7001', 'Engineering', 'space')], unresolved: [] },
+      { resources: [wikiResource('7001', 'Engineering', 'space')], unresolved: [] },
+    ],
+  })
+  try {
+    f.vm.feishuTargetInput = 'https://team.feishu.cn/wiki/settings/7001'
+    await f.vm.loadFeishuTarget()
+    f.vm.feishuTargetInput = 'https://team.feishu.cn/wiki/settings/7001'
+    await f.vm.loadFeishuTarget()
+    assert.equal(f.vm.feishuTargets.length, 1)
+    assert.deepEqual([...f.vm.selectedResourceIds], ['7001'])
+  } finally { f.close() }
+})
+
+test('an inaccessible target reports a safe error and never leaks provider text', async () => {
+  const forbidden = Object.assign(new Error('tenant_token=t-secret Team B Wiki 131006'), {
+    status: 403,
+    reason: 'forbidden',
+  })
+  const f = await openSystemWiki({ resolveResults: [forbidden] })
+  try {
+    f.vm.feishuTargetInput = 'https://team.feishu.cn/wiki/otherTeamSpace'
+    await f.vm.loadFeishuTarget()
+    assert.equal(f.vm.feishuTargets.length, 0)
+    assert.equal(f.vm.feishuTargetError, 'datasource.feishuSystem.targetForbidden')
+    assert.equal(String(f.vm.feishuTargetError).includes('Team B Wiki'), false)
+    assert.equal(String(f.vm.feishuTargetError).includes('t-secret'), false)
+  } finally { f.close() }
+})
+
+test('an invalid link is rejected before any data source is created', async () => {
+  const invalid = Object.assign(new Error('the target is not a valid Feishu wiki space or node link'), {
+    status: 400,
+    reason: 'invalid',
+  })
+  const f = await openSystemWiki({ resolveResults: [invalid] })
+  try {
+    f.vm.feishuTargetInput = 'https://evil.example.com/wiki/abc'
+    await f.vm.loadFeishuTarget()
+    assert.equal(f.vm.feishuTargetError, 'datasource.feishuSystem.targetInvalid')
+    assert.equal(f.vm.feishuTargets.length, 0)
+  } finally { f.close() }
+})
+
+test('editing restores saved targets through the resolve API, never through root listing', async () => {
+  const f = await fixture({
+    create: false,
+    type: 'feishu',
+    configured: true,
+    settings: { credential_source: 'system' },
+    connectorTypes: FEISHU_PLATFORM_CONNECTORS,
+    resourceIds: ['7001', '7001:wikcnNodeA', '7009'],
+    resolveResults: [{
+      resources: [
+        wikiResource('7001', 'Engineering', 'space'),
+        wikiResource('7001:wikcnNodeA', 'Design Doc', 'node'),
+      ],
+      unresolved: [{ resource_id: '7009', reason: 'forbidden' }],
+    }],
+  })
+  try {
+    // The resolve call is issued from the drawer-open watcher once the platform
+    // app profile is known; flush the microtask queue.
+    await new Promise<void>(resolve => setImmediate(resolve))
+    await nextTick()
+
+    const resolveCall = f.calls.find(c => c.method === 'resolveResources')
+    assert.ok(resolveCall, 'expected the saved IDs to be resolved')
+    assert.deepEqual(JSON.parse(JSON.stringify(resolveCall!.args[1])), { resource_ids: ['7001', '7001:wikcnNodeA', '7009'] })
+    // Historical restore must never fall back to enumerating roots.
+    assert.equal(f.calls.some(c => c.method === 'listResources'), false)
+
+    assert.deepEqual([...f.vm.feishuTargets].map((t: any) => t.resourceId), ['7001', '7001:wikcnNodeA', '7009'])
+    const unavailable = f.vm.feishuTargets.find((t: any) => t.resourceId === '7009')
+    assert.equal(unavailable.unavailable, true)
+    // The unavailable ID is preserved so saving never silently drops it.
+    assert.deepEqual([...f.vm.selectedResourceIds], ['7001', '7001:wikcnNodeA', '7009'])
+  } finally { f.close() }
+})
+
+test('next step requires at least one target and saving keeps the original resource IDs', async () => {
+  const f = await openSystemWiki({
+    resolveResults: [
+      { resources: [wikiResource('7001', 'Engineering', 'space')], unresolved: [] },
+      { resources: [wikiResource('7001:wikcnNodeA', 'Design Doc', 'node')], unresolved: [] },
+    ],
+  })
+  try {
+    f.vm.step = 2
+    await f.vm.nextStep()
+    assert.equal(f.vm.step, 2, 'an empty target list must not advance')
+
+    f.vm.feishuTargetInput = 'https://team.feishu.cn/wiki/settings/7001'
+    await f.vm.loadFeishuTarget()
+    f.vm.feishuTargetInput = 'https://team.feishu.cn/wiki/wikcnNodeA'
+    await f.vm.loadFeishuTarget()
+
+    await f.vm.nextStep()
+    assert.equal(f.vm.step, 3)
+    await f.vm.handleSubmit()
+    // Each resolve refreshes the paused draft; the final save is the last
+    // update and must carry the resolved resource IDs verbatim.
+    const updateCall = f.calls.filter(c => c.method === 'updateDataSource').at(-1)!
+    assert.equal(updateCall.args[1].status, 'active')
+    assert.deepEqual([...updateCall.args[1].config.resource_ids], ['7001', '7001:wikcnNodeA'])
+  } finally { f.close() }
 })

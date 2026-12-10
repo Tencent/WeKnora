@@ -11,6 +11,7 @@ import (
 	"sync/atomic"
 	"testing"
 
+	"github.com/Tencent/WeKnora/internal/datasource"
 	"github.com/Tencent/WeKnora/internal/datasource/connector/feishu/core"
 	"github.com/Tencent/WeKnora/internal/types"
 )
@@ -163,12 +164,10 @@ func TestWikiSystemAppIntegration(t *testing.T) {
 			t.Fatalf("Validate: %v", err)
 		}
 
-		spaces, err := conn.ListResources(context.Background(), cfg, "")
-		if err != nil {
-			t.Fatalf("ListResources(spaces): %v", err)
-		}
-		if len(spaces) != 1 || spaces[0].URL != "https://feishu.cn/wiki/space1" {
-			t.Fatalf("unexpected spaces: %+v", spaces)
+		// The platform app is tenant-wide, so an unscoped root listing must be
+		// refused rather than disclosing every reachable space.
+		if _, err := conn.ListResources(context.Background(), cfg, ""); !errors.Is(err, datasource.ErrWikiTargetRequired) {
+			t.Fatalf("expected ErrWikiTargetRequired, got %v", err)
 		}
 		children, err := conn.ListResources(context.Background(), cfg, "space1")
 		if err != nil {

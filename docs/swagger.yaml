@@ -3061,11 +3061,42 @@ definitions:
       parent_id:
         description: For hierarchical resources (parent ID if applicable)
         type: string
+      scope_type:
+        description: ScopeType is set only when the resource was resolved from an
+          explicit target (space or node).
+        type: string
       type:
         description: Resource type (document, folder, space, page, etc.)
         type: string
       url:
         description: URL to access in external system
+        type: string
+    type: object
+  github_com_Tencent_WeKnora_internal_types.ResourceTargetRequest:
+    properties:
+      input:
+        type: string
+      resource_ids:
+        items:
+          type: string
+        type: array
+    type: object
+  github_com_Tencent_WeKnora_internal_types.ResourceTargetResolution:
+    properties:
+      resources:
+        items:
+          $ref: '#/definitions/github_com_Tencent_WeKnora_internal_types.Resource'
+        type: array
+      unresolved:
+        items:
+          $ref: '#/definitions/github_com_Tencent_WeKnora_internal_types.UnresolvedResourceTarget'
+        type: array
+    type: object
+  github_com_Tencent_WeKnora_internal_types.UnresolvedResourceTarget:
+    properties:
+      reason:
+        type: string
+      resource_id:
         type: string
     type: object
   github_com_Tencent_WeKnora_internal_types.ResourceCountsByOrgResponse:
@@ -8047,6 +8078,54 @@ paths:
               type: string
             type: object
       summary: Resolve resource ancestors
+      tags:
+      - DataSource
+  /datasource/{id}/resources/resolve:
+    post:
+      consumes:
+      - application/json
+      description: Resolve wiki space/node targets a user explicitly named (link
+        or token), or restore previously saved resource IDs. Only the named targets
+        are read; the platform application never lists its other reachable spaces.
+        Requires a Feishu wiki source bound to the platform-managed application.
+      parameters:
+      - description: Data source ID
+        in: path
+        name: id
+        required: true
+        type: string
+      - description: Either input (link/token) or resource_ids (saved IDs), not both
+        in: body
+        name: request
+        required: true
+        schema:
+          $ref: '#/definitions/github_com_Tencent_WeKnora_internal_types.ResourceTargetRequest'
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/github_com_Tencent_WeKnora_internal_types.ResourceTargetResolution'
+        "400":
+          description: Bad Request
+          schema:
+            additionalProperties:
+              type: string
+            type: object
+        "403":
+          description: Forbidden
+          schema:
+            additionalProperties:
+              type: string
+            type: object
+        "404":
+          description: Not Found
+          schema:
+            additionalProperties:
+              type: string
+            type: object
+      summary: Resolve explicitly named resources
       tags:
       - DataSource
   /datasource/{id}/resources:

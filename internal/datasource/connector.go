@@ -12,6 +12,19 @@ type PagedResourceConnector interface {
 	ListResourcePage(context.Context, *types.DataSourceConfig, types.ResourceListOptions) (*types.ResourcePage, error)
 }
 
+// ResourceTargetResolver is optional. It resolves explicitly named resources
+// (a pasted link/token, or saved resource IDs) without enumerating anything the
+// caller did not name. It exists for connectors whose provider identity is
+// tenant-wide: listing everything that identity can reach would disclose other
+// teams' resources, so the caller must state the target.
+type ResourceTargetResolver interface {
+	ResolveResourceTargets(
+		ctx context.Context,
+		config *types.DataSourceConfig,
+		req types.ResourceTargetRequest,
+	) (*types.ResourceTargetResolution, error)
+}
+
 // Connector is the interface that all external data source connectors must implement.
 // Each connector (Feishu, Notion, Confluence, etc.) provides an implementation of this interface.
 type Connector interface {

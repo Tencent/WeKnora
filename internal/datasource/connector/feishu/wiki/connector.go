@@ -97,9 +97,18 @@ func (c *Connector) Validate(ctx context.Context, config *types.DataSourceConfig
 //
 // Eagerly recursing the whole tree here used to time out for large wikis
 // (Tencent/WeKnora#1672); the recursive walk now happens only at sync time.
+//
+// A data source bound to the platform-managed Feishu app refuses the root call:
+// that app is a tenant-wide identity, so listing its spaces would disclose other
+// teams' space names to any user who can open the picker. Such sources must name
+// their targets via ResolveResourceTargets. The refusal lives here, not in the
+// UI, so calling the HTTP API directly cannot bypass it.
 func (c *Connector) ListResources(
 	ctx context.Context, config *types.DataSourceConfig, parentID string,
 ) ([]types.Resource, error) {
+	if parentID == "" && config != nil && config.UsesSystemFeishu(c.region.ConnectorType) {
+		return nil, datasource.ErrWikiTargetRequired
+	}
 	feishuConfig, err := c.parseConfig(ctx, config)
 	if err != nil {
 		return nil, err

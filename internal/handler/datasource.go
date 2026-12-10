@@ -2,12 +2,14 @@ package handler
 
 import (
 	"context"
+	"errors"
 	"net/http"
 	"strconv"
 	"strings"
 
 	"github.com/Tencent/WeKnora/internal/datasource"
 	"github.com/Tencent/WeKnora/internal/datasource/connector/confluence"
+	"github.com/Tencent/WeKnora/internal/datasource/connector/feishu/core"
 	"github.com/Tencent/WeKnora/internal/handler/dto"
 	"github.com/Tencent/WeKnora/internal/types"
 	"github.com/Tencent/WeKnora/internal/types/interfaces"
@@ -504,6 +506,107 @@ func (h *DataSourceHandler) ResolveResourceAncestors(c *gin.Context) {
 // resolveAncestorsRequest is the body for ResolveResourceAncestors.
 type resolveAncestorsRequest struct {
 	ResourceIDs []string `json:"resource_ids"`
+}
+
+// @Summary Resolve explicitly named resources
+// @Description Resolve wiki space/node targets a user explicitly named (link or token), or restore previously saved resource IDs. Only the named targets are read; the platform application's other reachable spaces are never listed. Requires a Feishu wiki source bound to the platform-managed application.
+// @Tags DataSource
+// @Accept json
+// @Produce json
+// @Param id path string true "Data source ID"
+// @Param request body types.ResourceTargetRequest true "Either input (link/token) or resource_ids (saved IDs), not both"
+// @Success 200 {object} types.ResourceTargetResolution
+// @Failure 400 {object} map[string]string
+// @Failure 403 {object} map[string]string
+// @Failure 404 {object} map[string]string
+// @Router /datasource/{id}/resources/resolve [post]
+func (h *DataSourceHandler) ResolveResources(c *gin.Context) {
+	ctx := c.Request.Context()
+	tenantID := h.getTenantID(c)
+	if tenantID == 0 {
+		c.JSON(http.StatusUnauthorized, gin.H{"error": "unauthorized"})
+		return
+	}
+
+	id := c.Param("id")
+	if _, status, msg := h.getOwnedDataSource(ctx, tenantID, id); status != http.StatusOK {
+		c.JSON(status, gin.H{"error": msg})
+		return
+	}
+
+	var req types.ResourceTargetRequest
+	if err := c.ShouldBindJSON(&req); err != nil {
+		c.JSON(http.StatusBadRequest, gin.H{"error": "invalid request body"})
+		return
+	}
+	// Bound the input before it reaches the connector so an oversized paste is
+	// rejected by the handler, not carried through the service layer.
+	if len(req.Input) > 2048 || len(req.ResourceIDs) > 100 {
+		c.JSON(http.StatusBadRequest, gin.H{"error": "target request too large"})
+		return
+	}
+
+	resolution, err := h.service.ResolveResourceTargets(ctx, id, req)
+	if err != nil {
+		c.JSON(resourceTargetErrorStatus(err), gin.H{
+			"error":  publicResourceTargetMessage(err),
+			"reason": datasource.ResourceTargetReason(err),
+		})
+		return
+	}
+	if resolution == nil {
+		resolution = &types.ResourceTargetResolution{}
+	}
+	if resolution.Resources == nil {
+		resolution.Resources = []types.Resource{}
+	}
+	c.JSON(http.StatusOK, resolution)
+}
+
+// resourceTargetErrorStatus maps a resolution failure onto an HTTP status
+// without leaking provider or credential detail.
+func resourceTargetErrorStatus(err error) int {
+	reason := datasource.ResourceTargetReason(err)
+	switch {
+	case errors.Is(err, datasource.ErrResourceTargetQueryAmbiguous),
+		errors.Is(err, datasource.ErrResourceTargetInvalid),
+		reason == "invalid":
+		return http.StatusBadRequest
+	case errors.Is(err, datasource.ErrResourceTargetModeUnsupported),
+		errors.Is(err, datasource.ErrResourceTargetUnavailable),
+		reason == "forbidden", reason == "not_found":
+		return http.StatusForbidden
+	case errors.Is(err, core.ErrSystemFeishuAppNotConfigured),
+		errors.Is(err, core.ErrSystemFeishuAppDisabled):
+		return http.StatusServiceUnavailable
+	case errors.Is(err, datasource.ErrDataSourceNotFound):
+		return http.StatusNotFound
+	default:
+		return http.StatusBadRequest
+	}
+}
+
+// publicResourceTargetMessage returns a stable, non-secret message. Provider
+// messages can contain tokens or internal IDs, so they are not echoed.
+func publicResourceTargetMessage(err error) string {
+	switch {
+	case errors.Is(err, datasource.ErrResourceTargetQueryAmbiguous):
+		return "provide exactly one of input or resource_ids"
+	case errors.Is(err, datasource.ErrResourceTargetModeUnsupported):
+		return "target resolution requires a Feishu wiki data source bound to the platform application"
+	case errors.Is(err, core.ErrSystemFeishuAppNotConfigured):
+		return "platform Feishu application is not configured"
+	case errors.Is(err, core.ErrSystemFeishuAppDisabled):
+		return "platform Feishu application is disabled for data sources"
+	case errors.Is(err, core.ErrSystemFeishuAppUnavailable):
+		return "platform Feishu application is unavailable"
+	case datasource.ResourceTargetReason(err) == "invalid":
+		return "the target is not a valid Feishu wiki space or node link"
+	case datasource.ResourceTargetReason(err) != "":
+		return "the target is unavailable to the platform application"
+	default:
+		return "failed to resolve the target"
+	}
 }
 
 // ManualSync godoc
