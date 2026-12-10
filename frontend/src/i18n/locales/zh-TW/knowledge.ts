@@ -208,6 +208,11 @@ export default {
         description: '為 CSV/Excel 摘要補充業務背景和欄位語義，幫助後續檢索理解表格內容',
         placeholder: '例如：這是銷售訂單表，金額單位為元，status 欄位使用公司內部狀態碼…'
       },
+      summaryInstructions: {
+        label: '文件摘要生成要求',
+        description: '為文件摘要補充業務背景和側重點，摘要格式仍由系統固定；修改後僅對新生成的摘要生效',
+        placeholder: '例如：面向維運人員，突出故障現象、原因和處理步驟，保留關鍵指標…'
+      },
       questionGeneration: {
         modelLabel: '問題生成模型',
         modelDescription: '留空時使用知識庫的摘要模型。',

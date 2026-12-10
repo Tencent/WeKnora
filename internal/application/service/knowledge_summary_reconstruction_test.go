@@ -61,7 +61,7 @@ func TestGetSummaryReconstructsTableChunksWithSyntheticHeaders(t *testing.T) {
 	}
 	model := &summaryContentCaptureChat{}
 
-	_, err := service.getSummary(context.Background(), model, &types.Knowledge{ID: "knowledge-1"}, []*types.Chunk{
+	_, err := service.getSummary(context.Background(), model, &types.Knowledge{ID: "knowledge-1"}, nil, []*types.Chunk{
 		{
 			ID: "first", Content: firstContent, ChunkIndex: 0,
 			StartAt: 0, EndAt: len([]rune(firstContent)),
@@ -152,6 +152,7 @@ func TestGetSummaryRejectsUnusableModelOutput(t *testing.T) {
 				context.Background(),
 				&fixedResponseSummaryChat{response: tt.response},
 				&types.Knowledge{ID: "knowledge-1"},
+				nil,
 				[]*types.Chunk{{
 					ID: "first", Content: body, ChunkIndex: 0,
 					StartAt: 0, EndAt: len([]rune(body)),
@@ -201,6 +202,7 @@ func TestGetSummaryKeepsTruncatedPlainTextReply(t *testing.T) {
 					Content: tt.content, FinishReason: "length",
 				}},
 				&types.Knowledge{ID: "knowledge-1"},
+				nil,
 				[]*types.Chunk{{
 					ID: "first", Content: body, ChunkIndex: 0,
 					StartAt: 0, EndAt: len([]rune(body)),

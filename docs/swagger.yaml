@@ -5082,6 +5082,14 @@ definitions:
         - $ref: '#/definitions/github_com_Tencent_WeKnora_internal_types.StorageProviderConfig'
         description: 'Storage provider config (new): only stores provider selection;
           credentials from workspace StorageEngineConfig'
+      summary_config:
+        allOf:
+        - $ref: '#/definitions/github_com_Tencent_WeKnora_internal_types.KnowledgeBaseSummaryConfig'
+        description: |-
+          SummaryConfig holds admin-authored instructions appended to the document
+          summary system prompt (document knowledge bases only). nil means none.
+        x-agent: true
+        x-agent-detail: true
       summary_model_id:
         description: |-
           Summary model ID. model.list returns the ids. Used for summaries, and as
@@ -5193,6 +5201,12 @@ definitions:
       storage_backend_id:
         description: StorageBackendID rebinds file storage. nil means no change.
         type: string
+      summary_config:
+        allOf:
+        - $ref: '#/definitions/github_com_Tencent_WeKnora_internal_types.KnowledgeBaseSummaryConfig'
+        description: |-
+          SummaryConfig carries admin-authored instructions appended to the document
+          summary prompt. nil means "no change" when updating.
       summary_model_id:
         description: SummaryModelID changes the summary model. nil means no change.
         type: string
@@ -5379,6 +5393,18 @@ definitions:
         type: string
       source_tenant_id:
         type: integer
+    type: object
+  github_com_Tencent_WeKnora_internal_types.KnowledgeBaseSummaryConfig:
+    properties:
+      custom_instructions:
+        description: |-
+          CustomInstructions is extra guidance for document summaries, for example
+          "summarise from the perspective of a compliance auditor". Empty means
+          none. Bounded by MaxCustomPromptInstructionsLength.
+        type: string
+        x-agent: true
+        x-agent-detail: true
+        x-agent-max-bytes: "4000"
     type: object
   github_com_Tencent_WeKnora_internal_types.KnowledgeFolderNode:
     properties:
@@ -11952,6 +11978,12 @@ definitions:
       storageProvider:
         description: 存储引擎选择（"local" | "minio" | "cos"），影响文档上传与文档内图片存储，参数从全局设置读取
         type: string
+      summaryConfig:
+        description: 文档摘要生成要求（仅 document 类型知识库生效）
+        properties:
+          customInstructions:
+            type: string
+        type: object
       vlm_config:
         properties:
           api_key:
@@ -12158,6 +12190,14 @@ definitions:
         - $ref: '#/definitions/github_com_Tencent_WeKnora_internal_types.StorageProviderConfig'
         description: 'Storage provider config (new): only stores provider selection;
           credentials from workspace StorageEngineConfig'
+      summary_config:
+        allOf:
+        - $ref: '#/definitions/github_com_Tencent_WeKnora_internal_types.KnowledgeBaseSummaryConfig'
+        description: |-
+          SummaryConfig holds admin-authored instructions appended to the document
+          summary system prompt (document knowledge bases only). nil means none.
+        x-agent: true
+        x-agent-detail: true
       summary_model_id:
         description: |-
           Summary model ID. model.list returns the ids. Used for summaries, and as

@@ -208,6 +208,11 @@ export default {
         description: '为 CSV/Excel 摘要补充业务背景和字段语义，帮助后续检索理解表格内容',
         placeholder: '例如：这是销售订单表，金额单位为元，status 字段使用公司内部状态码…'
       },
+      summaryInstructions: {
+        label: '文档摘要生成要求',
+        description: '为文档摘要补充业务背景和侧重点，摘要格式仍由系统固定；修改后仅对新生成的摘要生效',
+        placeholder: '例如：面向运维人员，突出故障现象、原因和处理步骤，保留关键指标…'
+      },
       questionGeneration: {
         modelLabel: '问题生成模型',
         modelDescription: '留空时使用知识库摘要模型。',

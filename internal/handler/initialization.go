@@ -162,6 +162,11 @@ type KBModelConfigRequest struct {
 		QuestionCount      *int    `json:"questionCount"`
 		CustomInstructions *string `json:"customInstructions"`
 	} `json:"questionGeneration"`
+
+	// 文档摘要生成要求（仅 document 类型知识库生效）
+	SummaryConfig struct {
+		CustomInstructions *string `json:"customInstructions"`
+	} `json:"summaryConfig"`
 }
 
 // InitializationRequest 初始化请求结构
@@ -507,6 +512,12 @@ func (h *InitializationHandler) UpdateKBConfig(c *gin.Context) {
 		if req.QuestionGeneration.QuestionCount != nil && kb.QuestionGenerationConfig.QuestionCount > 10 {
 			kb.QuestionGenerationConfig.QuestionCount = 10
 		}
+	}
+	if req.SummaryConfig.CustomInstructions != nil {
+		if kb.SummaryConfig == nil {
+			kb.SummaryConfig = &types.KnowledgeBaseSummaryConfig{}
+		}
+		kb.SummaryConfig.CustomInstructions = strings.TrimSpace(*req.SummaryConfig.CustomInstructions)
 	}
 	types.NormalizeKnowledgeBasePromptInstructions(kb)
 	if err := validateKnowledgeBasePromptInstructions(kb); err != nil {
@@ -1825,6 +1836,14 @@ func (h *InitializationHandler) buildConfigResponse(ctx context.Context, models 
 		config["questionGeneration"] = map[string]interface{}{
 			"enabled": false,
 		}
+	}
+
+	if kb.SummaryConfig != nil {
+		config["summaryConfig"] = map[string]interface{}{
+			"customInstructions": kb.SummaryConfig.CustomInstructions,
+		}
+	} else {
+		config["summaryConfig"] = map[string]interface{}{}
 	}
 
 	return config

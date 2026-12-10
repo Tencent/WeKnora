@@ -559,10 +559,12 @@
           :rag-enabled="formData.indexingStrategy?.vectorEnabled || formData.indexingStrategy?.keywordEnabled"
           :all-models="allModels"
           :table-metadata-instructions="formData.chunkingConfig.tableMetadataInstructions"
+          :summary-instructions="formData.summaryInstructions"
           @update:question-generation="handleQuestionGenerationUpdate"
           @update:auto-tag="(value) => { if (formData) formData.autoTagConfig = value }"
                     @update:profile-config="(value) => { if (formData) formData.profileConfig = value }"
           @update:table-metadata-instructions="(value: string) => { if (formData) formData.chunkingConfig.tableMetadataInstructions = value }"
+          @update:summary-instructions="(value: string) => { if (formData) formData.summaryInstructions = value }"
         />
       </div>
 
@@ -1043,6 +1045,7 @@ const initFormData = (type: 'document' | 'faq' = 'document') => {
       modelId: '',
       customInstructions: ''
     },
+    summaryInstructions: '',
     wikiConfig: {
       autoGenerate: true,
       synthesisModelId: '',
@@ -1214,6 +1217,8 @@ const loadKBData = async (
         modelId: kb.profile_config?.model_id || '',
         customInstructions: kb.profile_config?.custom_instructions || ''
       },
+      // 文档摘要生成要求（仅 document 类型知识库生效）。
+      summaryInstructions: kb.summary_config?.custom_instructions || '',
       wikiConfig: {
         autoGenerate: kb.wiki_config?.auto_generate ?? true,
         synthesisModelId: kb.wiki_config?.synthesis_model_id || '',
@@ -1671,6 +1676,13 @@ const buildSubmitData = () => {
     custom_instructions: formData.value.profileConfig?.customInstructions || ''
   }
 
+  // 文档摘要生成要求：后端只对 document 类型知识库生效，FAQ 不带该段。
+  if (formData.value.type !== 'faq') {
+    data.summary_config = {
+      custom_instructions: formData.value.summaryInstructions || ''
+    }
+  }
+
   if (formData.value.type === 'faq') {
     data.faq_config = {
       index_mode: formData.value.faqConfig?.indexMode || 'question_only',
@@ -1799,6 +1811,7 @@ const doSubmit = async () => {
       if (formData.value.type !== 'faq') {
         updateConfig.auto_tag_config = data.auto_tag_config
         updateConfig.profile_config = data.profile_config
+        updateConfig.summary_config = data.summary_config
         updateConfig.indexing_strategy = {
           vector_enabled: formData.value.indexingStrategy?.vectorEnabled ?? true,
           keyword_enabled: formData.value.indexingStrategy?.keywordEnabled ?? true,

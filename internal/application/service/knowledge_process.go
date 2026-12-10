@@ -1435,7 +1435,7 @@ func sortChunksForSummary(chunks []*types.Chunk) []*types.Chunk {
 
 // getSummary generates a summary for knowledge content using an AI model
 func (s *knowledgeService) getSummary(ctx context.Context,
-	summaryModel chat.Chat, knowledge *types.Knowledge, chunks []*types.Chunk,
+	summaryModel chat.Chat, knowledge *types.Knowledge, kb *types.KnowledgeBase, chunks []*types.Chunk,
 ) (*documentSummaryResult, error) {
 	// Get knowledge info from the first chunk
 	if len(chunks) == 0 {
@@ -1540,6 +1540,14 @@ func (s *knowledgeService) getSummary(ctx context.Context,
 	summaryPrompt := types.RenderPromptPlaceholders(s.config.Conversation.GenerateSummaryPrompt, types.PlaceholderValues{
 		"language": types.LanguageNameFromContext(ctx),
 	})
+	// Knowledge-base requirements are appended after placeholder rendering, never
+	// substituted into the template: the system prompt keeps owning the output
+	// format, citation and factuality rules.
+	var summaryInstructions string
+	if kb != nil && kb.SummaryConfig != nil {
+		summaryInstructions = kb.SummaryConfig.CustomInstructions
+	}
+	summaryPrompt = types.AppendCustomPromptInstructions(summaryPrompt, summaryInstructions, "document_summary")
 	thinking := false
 	modelCtx := types.WithLLMCallMetadata(ctx, "document_summary", "")
 	summary, err := summaryModel.Chat(modelCtx, []chat.Message{
@@ -1855,7 +1863,7 @@ func (s *knowledgeService) ProcessSummaryGeneration(ctx context.Context, t *asyn
 	}
 
 	// Generate summary
-	summaryResult, err := s.getSummary(ctx, chatModel, knowledge, textChunks)
+	summaryResult, err := s.getSummary(ctx, chatModel, knowledge, kb, textChunks)
 	if err != nil {
 		logger.Errorf(ctx, "Failed to generate summary for knowledge %s: %v", payload.KnowledgeID, err)
 		// Surface the underlying LLM/IO error on the span so the trace UI
@@ -3085,7 +3093,7 @@ func (s *knowledgeService) RegenerateKnowledgeSummary(
 	if err != nil {
 		return handleGenerationFailure(fmt.Errorf("get chat model: %w", err))
 	}
-	summaryResult, err := s.getSummary(ctx, chatModel, knowledge, textChunks)
+	summaryResult, err := s.getSummary(ctx, chatModel, knowledge, kb, textChunks)
 	if err != nil {
 		return handleGenerationFailure(err)
 	}

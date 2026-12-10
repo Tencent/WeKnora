@@ -39,6 +39,9 @@ func NormalizeKnowledgeBasePromptInstructions(kb *KnowledgeBase) {
 	if kb.QuestionGenerationConfig != nil {
 		kb.QuestionGenerationConfig.CustomInstructions = strings.TrimSpace(kb.QuestionGenerationConfig.CustomInstructions)
 	}
+	if kb.SummaryConfig != nil {
+		kb.SummaryConfig.CustomInstructions = strings.TrimSpace(kb.SummaryConfig.CustomInstructions)
+	}
 	if kb.ExtractConfig != nil {
 		kb.ExtractConfig.CustomInstructions = strings.TrimSpace(kb.ExtractConfig.CustomInstructions)
 	}
@@ -63,6 +66,9 @@ func ValidateKnowledgeBasePromptInstructions(kb *KnowledgeBase) error {
 	}
 	if kb.ProfileConfig != nil {
 		fields["knowledge base description instructions"] = kb.ProfileConfig.CustomInstructions
+	}
+	if kb.SummaryConfig != nil {
+		fields["summary instructions"] = kb.SummaryConfig.CustomInstructions
 	}
 	if kb.ExtractConfig != nil {
 		fields["graph extraction instructions"] = kb.ExtractConfig.CustomInstructions

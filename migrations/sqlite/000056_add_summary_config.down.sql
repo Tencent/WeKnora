@@ -1,0 +1,1 @@
+ALTER TABLE knowledge_bases DROP COLUMN summary_config;

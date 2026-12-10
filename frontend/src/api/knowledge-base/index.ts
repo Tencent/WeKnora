@@ -396,6 +396,7 @@ export function updateKnowledgeBase(id: string, data: {
     };
     auto_tag_config?: { enabled: boolean; model_id?: string; max_tags?: number; skip_if_tagged?: boolean };
     profile_config?: KnowledgeBaseProfileConfig;
+    summary_config?: { custom_instructions?: string } | null;
     indexing_strategy?: {
       vector_enabled: boolean;
       keyword_enabled: boolean;

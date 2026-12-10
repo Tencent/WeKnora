@@ -654,6 +654,10 @@ func (s *knowledgeBaseService) UpdateKnowledgeBase(ctx context.Context,
 			profileWasEnabled = kb.ProfileConfig.IsEnabled()
 			kb.ProfileConfig = config.ProfileConfig
 		}
+		if config.SummaryConfig != nil {
+			kb.SummaryConfig = config.SummaryConfig
+			changedFields = append(changedFields, "summary_config")
+		}
 		if config.ExtractConfig != nil {
 			kb.ExtractConfig = config.ExtractConfig
 			changedFields = append(changedFields, "extract_config")
@@ -1512,6 +1516,11 @@ func (s *knowledgeBaseService) CopyKnowledgeBase(ctx context.Context,
 			cfg := *sourceKB.ProfileConfig
 			profileConfig = &cfg
 		}
+		var summaryConfig *types.KnowledgeBaseSummaryConfig
+		if sourceKB.SummaryConfig != nil {
+			cfg := *sourceKB.SummaryConfig
+			summaryConfig = &cfg
+		}
 		// Preserve VectorStoreID so the cloned KB lands on the same
 		// physical index. GORM `<-:create` permits the value at INSERT.
 		targetKB = &types.KnowledgeBase{
@@ -1531,6 +1540,7 @@ func (s *knowledgeBaseService) CopyKnowledgeBase(ctx context.Context,
 			StorageConfig:         sourceKB.StorageConfig,
 			FAQConfig:             faqConfig,
 			ProfileConfig:         profileConfig,
+			SummaryConfig:         summaryConfig,
 			VectorStoreID:         sourceKB.VectorStoreID,
 		}
 		// The clone is owned by the caller, not the original creator —
