@@ -48,22 +48,27 @@ func (localDirMoveStream) Type() string { return localDirMoveChannel }
 func (localDirMoveStream) Validate(context.Context, *types.DataSourceConfig) error {
 	return nil
 }
+
 func (localDirMoveStream) ListResources(context.Context, *types.DataSourceConfig, string) ([]types.Resource, error) {
 	return nil, nil
 }
+
 func (localDirMoveStream) ResolveResourceAncestors(
 	context.Context, *types.DataSourceConfig, []string,
 ) ([]string, error) {
 	return nil, nil
 }
+
 func (localDirMoveStream) FetchAll(context.Context, *types.DataSourceConfig, []string) ([]types.FetchedItem, error) {
 	return nil, nil
 }
+
 func (localDirMoveStream) FetchIncremental(
 	context.Context, *types.DataSourceConfig, *types.SyncCursor,
 ) ([]types.FetchedItem, *types.SyncCursor, error) {
 	return nil, nil, nil
 }
+
 func (c *localDirMoveStream) FetchStream(
 	ctx context.Context, _ *types.DataSourceConfig, _ *types.SyncCursor, h datasource.StreamHandler,
 ) (*types.SyncCursor, error) {
