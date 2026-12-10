@@ -603,6 +603,10 @@ type SyncResult struct {
 	// Items that failed
 	Failed int `json:"failed"`
 
+	// Failed GitLab items owned by committed compensation receipts. They remain
+	// failures, but do not make an otherwise completed traversal a source failure.
+	DurableItemFailures int `json:"durable_item_failures,omitempty"`
+
 	// Deleted items whose KB deletion failed (a subset of Failed). Past the
 	// connector cursor, so normally only a later full sync retries them.
 	DeletionFailed int `json:"deletion_failed,omitempty"`

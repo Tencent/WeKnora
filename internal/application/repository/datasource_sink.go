@@ -85,7 +85,7 @@ func (r *knowledgeRepository) PrepareOrdinarySink(
 				// A reservation which never admitted a row/intent can be
 				// superseded by a newly fetched body without replaying models.
 				if op.Op != "pending" {
-					return errors.New("previous ordinary candidate still owns this source item")
+					return types.ErrOrdinaryCandidatePending
 				}
 				var count int64
 				if err := tx.Unscoped().Model(&types.Knowledge{}).Where("id = ?",
