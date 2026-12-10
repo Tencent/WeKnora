@@ -23,6 +23,10 @@ func (s *stubKnowledgeBaseService) CreateKnowledgeBase(context.Context, *types.K
 	return nil, nil
 }
 
+func (s *stubKnowledgeBaseService) SetKnowledgeBaseReadAccess(context.Context, string, *types.KBReadAccess) error {
+	return nil
+}
+
 func (s *stubKnowledgeBaseService) GetKnowledgeBaseByID(context.Context, string) (*types.KnowledgeBase, error) {
 	return s.kb, nil
 }

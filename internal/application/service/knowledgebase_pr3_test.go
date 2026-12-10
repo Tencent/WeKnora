@@ -76,6 +76,7 @@ func (f *fakeRegistry) GetOrLoadByStoreID(
 // keyed by ID. No tenant scoping is applied — the tested paths already
 // enforce that explicitly.
 type fakeKBRepo struct {
+	interfaces.KnowledgeBaseRepository
 	rows      map[string]*types.KnowledgeBase
 	createErr error
 }

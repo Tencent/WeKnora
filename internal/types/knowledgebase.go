@@ -50,6 +50,8 @@ const (
 
 // KnowledgeBase represents a knowledge base entity
 type KnowledgeBase struct {
+	// ReadAccess is exposed only through the administrator policy API.
+	ReadAccess *KBReadAccess `json:"-" gorm:"serializer:json;type:json;<-:update"`
 	// Unique identifier of the knowledge base
 	ID string `yaml:"id"                      json:"id"                      gorm:"type:varchar(36);primaryKey" extensions:"x-agent=knowledge_base_id,x-agent-response"`
 	// Name of the knowledge base

@@ -169,7 +169,23 @@ func (r *knowledgeBaseRepository) ListUserKBPinIDs(
 
 // UpdateKnowledgeBase updates a knowledge base
 func (r *knowledgeBaseRepository) UpdateKnowledgeBase(ctx context.Context, kb *types.KnowledgeBase) error {
-	return r.db.WithContext(ctx).Save(kb).Error
+	return r.db.WithContext(ctx).Omit("ReadAccess").Save(kb).Error
+}
+
+// SetKnowledgeBaseReadAccess keeps stale settings saves from resetting policy changes.
+func (r *knowledgeBaseRepository) SetKnowledgeBaseReadAccess(
+	ctx context.Context, tenantID uint64, id string, policy *types.KBReadAccess,
+) error {
+	result := r.db.WithContext(ctx).Model(&types.KnowledgeBase{}).
+		Where("tenant_id = ? AND id = ?", tenantID, id).
+		Select("ReadAccess", "UpdatedAt").Updates(&types.KnowledgeBase{ReadAccess: policy, UpdatedAt: time.Now()})
+	if result.Error != nil {
+		return result.Error
+	}
+	if result.RowsAffected == 0 {
+		return ErrKnowledgeBaseNotFound
+	}
+	return nil
 }
 
 // UpdateKnowledgeBaseGeneratedProfile writes the generated_profile column

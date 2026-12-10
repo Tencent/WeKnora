@@ -19,6 +19,12 @@ type stubKBRepoForModelDelete struct {
 	usageErr error
 }
 
+func (s *stubKBRepoForModelDelete) SetKnowledgeBaseReadAccess(
+	context.Context, uint64, string, *types.KBReadAccess,
+) error {
+	return nil
+}
+
 func (s *stubKBRepoForModelDelete) UpdateKnowledgeBaseGeneratedProfile(
 	context.Context, string, *types.KnowledgeBaseProfile,
 ) error {
@@ -338,6 +344,7 @@ func (s *stubTenantServiceForModelDelete) ListTenants(context.Context) ([]*types
 func (s *stubTenantServiceForModelDelete) UpdateTenant(context.Context, *types.Tenant) (*types.Tenant, error) {
 	return nil, nil
 }
+
 func (s *stubTenantServiceForModelDelete) SetChatHistoryConfig(
 	context.Context, uint64, *types.ChatHistoryConfig,
 ) error {
