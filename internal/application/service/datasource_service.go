@@ -19,6 +19,7 @@ import (
 	feishuCore "github.com/Tencent/WeKnora/internal/datasource/connector/feishu/core"
 	"github.com/Tencent/WeKnora/internal/feishusafety"
 	"github.com/Tencent/WeKnora/internal/feishusynccontrol"
+	"github.com/Tencent/WeKnora/internal/infrastructure/docparser"
 	"github.com/Tencent/WeKnora/internal/logger"
 	"github.com/Tencent/WeKnora/internal/officeguard"
 	"github.com/Tencent/WeKnora/internal/tracing/langfuse"
@@ -1722,6 +1723,9 @@ func (s *DataSourceService) applyFetchedItem(
 				code = local
 			}
 			message := "Ingest failed; see server logs"
+			if local == "" && ordinarySyncSource(ds) {
+				code, message = syncItemFailure(err)
+			}
 			if local == "safe_staging_image_enrichment_timeout" {
 				message = "Image processing exceeded the configured model request timeout; " +
 					"retry after checking model capacity"
@@ -1802,7 +1806,34 @@ func (h *streamSyncHandler) Emit(ctx context.Context, item types.FetchedItem) er
 		return h.ingestErr
 	}
 	h.result.Total++
+	if h.ds.Type == types.ConnectorTypeGitLab {
+		if h.observations == nil {
+			h.observations = map[string]bool{}
+		}
+		h.observations["gitlab_seen:"+item.ExternalID] = true
+	}
 	err := h.svc.applyFetchedItem(withKBActivitySuppressed(ctx), h.ds, &item, h.tagIDs, h.result)
+	if h.ds.Type == types.ConnectorTypeGitLab && item.Metadata["gitlab_commit_sha"] != "" {
+		if err != nil && !gitLabGlobalIngestFailure(err) {
+			// A committed failure receipt owns this file before the project cursor
+			// may advance. Other files continue; no failed item is called accepted.
+			if retained := h.retainGitLabFailure(ctx, item, err); retained == nil {
+				return nil
+			} else {
+				err = retained
+			}
+		} else if err == nil {
+			if repo, ok := h.svc.dsRepo.(gitLabFailureRepository); ok {
+				state := "accepted"
+				if item.IsDeleted {
+					state = "deleted"
+				}
+				err = repo.ResolveGitLabItemFailure(ctx, h.ds, item.ExternalID, state)
+			} else {
+				err = errors.New("durable GitLab failure repository unavailable")
+			}
+		}
+	}
 	var documentErr *datasource.DocumentFailureError
 	if errors.As(err, &documentErr) {
 		return err
@@ -2192,6 +2223,11 @@ func (s *DataSourceService) ingestItem(
 	item *types.FetchedItem,
 	tagIDs []string,
 ) (bool, error) {
+	if ordinarySyncSource(ds) && getFileType(item.FileName) == "json" {
+		if err := docparser.ValidateJSONContent(item.Content); err != nil {
+			return false, err
+		}
+	}
 	if cfg, e := ds.ParseConfig(); e != nil {
 		return false, e
 	} else if ref, e := types.ParseFeishuSourceReference(cfg); e != nil {

@@ -96,6 +96,9 @@ func (r *SyncLogRepository) finalizeObservedExecution(
 		if status == types.DataSourceStatusActive || status == types.DataSourceStatusError {
 			status = types.DataSourceStatusError
 		}
+		if err := auditDataSourceStatus(tx, ds, ds.Status, status, "execution_reconciled", "SyncLogRepository.finalizeObservedExecution"); err != nil {
+			return err
+		}
 		return tx.Model(&types.DataSource{}).Where("id=?", ds.ID).Updates(map[string]any{
 			"status": status, "error_message": reason, "updated_at": now,
 		}).Error

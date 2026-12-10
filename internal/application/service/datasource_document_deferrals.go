@@ -105,6 +105,9 @@ func (h *streamSyncHandler) ObserveDocument(_ string, externalID, disposition st
 	}
 	h.observations[key] = true
 	switch disposition {
+	case "gitlab_retry_wait":
+		h.result.Failed++
+		recordSyncError(h.result, types.SyncItemError{Title: externalID, Code: "retry_pending", Message: "失败版本及补偿任务已保留；等待重试时间或源文件/配置更新，其他文件继续同步"})
 	case "discovered":
 		h.result.Discovered++
 	case "unchanged":

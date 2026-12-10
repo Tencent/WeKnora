@@ -253,13 +253,7 @@ func wikiDependenciesSelected(db *gorm.DB, kb string, parsed map[string]bool, se
 	if denied && selected == nil {
 		return nil, types.ErrLegacySourceRestricted
 	}
-	var docs []struct {
-		ID           string
-		ParseStatus  string
-		EnableStatus string
-		Channel      string
-		Metadata     types.JSON
-	}
+	var docs []wikiProofDocument
 	documentQuery := db.Table("knowledges").Select("id,parse_status,enable_status,channel,metadata").
 		Where("knowledge_base_id=? AND tenant_id=? AND deleted_at IS NULL", kb, anchor.TenantID)
 	if selected != nil {
@@ -287,6 +281,13 @@ func wikiDependenciesSelected(db *gorm.DB, kb string, parsed map[string]bool, se
 	}
 	versions := newWikiEpochVersions(db, kb, anchor.TenantID, versionIDs)
 	sourceInputs := newWikiSourceInputs(db, versionIDs)
+	var liveGitLab map[string]map[string]interface{}
+	if wikiGitLabLiveAuthorization() {
+		liveGitLab, err = wikiGitLabBindings(db, p.Tenant, kb, docs)
+		if err != nil {
+			return nil, err
+		}
+	}
 	for _, d := range docs {
 		if selected != nil && !selected[d.ID] {
 			continue
@@ -305,7 +306,12 @@ func wikiDependenciesSelected(db *gorm.DB, kb string, parsed map[string]bool, se
 				return nil, ErrWikiMCPUnverified
 			}
 			var source map[string]interface{}
-			if e := db.Table("data_sources").
+			if d.Channel == types.ConnectorTypeGitLab && wikiGitLabLiveAuthorization() {
+				source = liveGitLab[metadata["datasource_id"]]
+				if source == nil {
+					return nil, types.ErrLegacySourceRestricted
+				}
+			} else if e := db.Table("data_sources").
 				Select("id,tenant_id,knowledge_base_id,type,status,legacy_access_state,config").
 				Where(`id=? AND tenant_id=? AND knowledge_base_id=? AND type=? AND status='active'
  AND legacy_access_state IN ('unmanaged','active') AND deleted_at IS NULL`,
@@ -646,30 +652,65 @@ func (s *PersonalWikiStore) RevalidatePages(
 		allowed[id] = true
 	}
 	err = s.DB.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
-		var proof *wikiGenerationProof
-		var e error
+		ids := make([]string, 0, len(read))
 		for _, previous := range read {
 			if previous == nil {
 				return ErrWikiMCPUnverified
 			}
-			var current types.WikiPage
-			pageQuery := tx
-			if types.LocalSourceContentRead(ctx) || WikiDocumentSelectionForKB(kb) {
-				pageQuery = tx.Session(&gorm.Session{SkipHooks: true}).
-					Table("wiki_pages AS page_validation_inputs")
-			}
-			if e = pageQuery.Where("id=? AND tenant_id=? AND knowledge_base_id=?", previous.ID, tenant,
-				kb).First(&current).Error; e != nil {
-				return e
-			}
-			if wikiPageDigest(&current) != wikiPageDigest(previous) {
+			ids = append(ids, previous.ID)
+		}
+		if len(ids) == 0 {
+			return nil
+		}
+		pageQuery := tx
+		if types.LocalSourceContentRead(ctx) || WikiDocumentSelectionForKB(kb) {
+			pageQuery = tx.Session(&gorm.Session{SkipHooks: true}).Table("wiki_pages AS page_validation_inputs")
+		}
+		var currentPages []*types.WikiPage
+		if e := pageQuery.Where("id IN ? AND tenant_id=? AND knowledge_base_id=?", ids, tenant, kb).Find(&currentPages).Error; e != nil {
+			return e
+		}
+		if len(currentPages) != len(ids) {
+			return ErrWikiMCPUnverified
+		}
+		currentByID := map[string]*types.WikiPage{}
+		for _, p := range currentPages {
+			currentByID[p.ID] = p
+		}
+		var sealRows []WikiMCPProvenance
+		if e := tx.Where("page_id IN ? AND tenant_id=? AND knowledge_base_id=?", ids, tenant, kb).Find(&sealRows).Error; e != nil {
+			return e
+		}
+		seals := map[string]*WikiMCPProvenance{}
+		for i := range sealRows {
+			seals[sealRows[i].PageID] = &sealRows[i]
+		}
+		// Negative seal/closure checks precede any union source read.
+		for _, previous := range read {
+			current := currentByID[previous.ID]
+			seal := seals[previous.ID]
+			if current == nil || seal == nil || wikiPageDigest(current) != wikiPageDigest(previous) {
 				return ErrWikiMCPUnverified
 			}
-			proof, e = wikiPageReadProof(tx, kb, &current)
-			if e != nil {
+			if e := verifyWikiSeal(current, &wikiGenerationProof{Tenant: tenant, KB: kb}, seal, allowed, false); e != nil {
 				return e
 			}
-			if e = verifyWikiProof(tx, &current, proof, true, allowed); e != nil {
+		}
+		batch, _ := wikiBatchReadProof(tx, kb, currentPages, seals)
+		for _, previous := range read {
+			current := currentByID[previous.ID]
+			if current == nil {
+				return ErrWikiMCPUnverified
+			}
+			proof := batch
+			if proof == nil || isWikiManualSeal(seals[previous.ID]) {
+				var e error
+				proof, e = wikiPageReadProof(tx, kb, current)
+				if e != nil {
+					return e
+				}
+			}
+			if e := verifyWikiProof(tx, current, proof, true, allowed); e != nil {
 				return e
 			}
 		}
@@ -831,7 +872,10 @@ func (s *PersonalWikiStore) verifiedPagesMatching(
 		if pattern != "" {
 			countQuery = wikiPatternSearchCandidates(countQuery, pattern)
 		}
-		if e = countQuery.Count(&total).Error; e != nil {
+		countDone := perftrace.Measure(ctx, perftrace.WikiCandidateSQL)
+		e = countQuery.Count(&total).Error
+		countDone()
+		if e != nil {
 			return e
 		}
 		if paged && total > wikiMCPMaxPages {
@@ -879,12 +923,15 @@ func (s *PersonalWikiStore) verifiedPagesMatching(
 		if paged {
 			pageQuery = pageQuery.Offset(cursor.Offset)
 		}
-		if e = pageQuery.Where("tenant_id=? AND knowledge_base_id=? AND status=? AND "+
+		queryDone := perftrace.Measure(ctx, perftrace.WikiCandidateSQL)
+		e = pageQuery.Where("tenant_id=? AND knowledge_base_id=? AND status=? AND "+
 			"length(content)<=262144 AND length(title)<=4096 AND "+
 			"length(summary)<=32768 AND length(COALESCE(CAST(source_refs AS "+
 			"TEXT),''))<=65536 AND length(COALESCE(CAST(page_metadata AS "+
 			"TEXT),''))<=65536", tenant, kb, types.WikiPageStatusPublished).Order("slug,id").Limit(201).
-			Find(&pages).Error; e != nil {
+			Find(&pages).Error
+		queryDone()
+		if e != nil {
 			return e
 		}
 		if !paged && total > int64(len(pages)) {
@@ -932,9 +979,11 @@ func (s *PersonalWikiStore) verifiedPagesMatching(
 			ids[i] = page.ID
 		}
 		var seals []WikiMCPProvenance
+		sealDone := perftrace.Measure(ctx, perftrace.WikiSeal)
 		if len(ids) > 0 {
 			if err := tx.Where("page_id IN ? AND tenant_id=? AND knowledge_base_id=?", ids, tenant, kb).
 				Find(&seals).Error; err != nil {
+				sealDone()
 				return err
 			}
 		}
@@ -959,12 +1008,19 @@ func (s *PersonalWikiStore) verifiedPagesMatching(
 			eligible = append(eligible, page)
 		}
 		pages = eligible
+		sealDone()
 		if len(pages) == 0 {
 			return nil
 		}
+		batchProof, _ := wikiBatchReadProof(tx, kb, pages, sealed)
 		var p *wikiGenerationProof
 		for _, page := range pages {
-			p, e = wikiPageReadProof(tx, kb, page)
+			p = batchProof
+			if p == nil || isWikiManualSeal(sealed[page.ID]) {
+				p, e = wikiPageReadProof(tx, kb, page)
+			} else {
+				e = nil
+			}
 			if e != nil {
 				if errors.Is(e, ErrWikiMCPUnverified) || errors.Is(e, ErrWikiMCPInputsChanged) ||
 					errors.Is(e, types.ErrLegacySourceRestricted) ||

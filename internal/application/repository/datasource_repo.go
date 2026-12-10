@@ -99,6 +99,11 @@ func (r *DataSourceRepository) Update(ctx context.Context, ds *types.DataSource)
 		return errors.New("data source id is empty")
 	}
 	return r.db.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
+		previous, readErr := lockSyncDataSource(tx, ds.ID, ds.TenantID)
+		if readErr != nil {
+			return readErr
+		}
+		oldStatus := previous.Status
 		if types.LegacyReadGuardsEnabled(tx) {
 			old, err := lockSyncDataSource(tx, ds.ID, ds.TenantID)
 			if err != nil {
@@ -146,6 +151,13 @@ func (r *DataSourceRepository) Update(ctx context.Context, ds *types.DataSource)
 		}
 		// GORM Updates(struct) deliberately skips zero values, which would make
 		// a user-selected sync_deletions=false or manual-only schedule impossible to persist.
+		newStatus := ds.Status
+		if newStatus == "" {
+			newStatus = oldStatus
+		}
+		if err := auditDataSourceStatus(tx, ds, oldStatus, newStatus, "configuration_or_control_update", "DataSourceRepository.Update"); err != nil {
+			return err
+		}
 		return tx.Model(&types.DataSource{}).
 			Where("id = ?", ds.ID).
 			UpdateColumns(map[string]interface{}{

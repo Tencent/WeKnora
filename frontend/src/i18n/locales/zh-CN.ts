@@ -1287,7 +1287,16 @@ export default {
       dingtalk_resource_failed: '钉钉资源不可用，请检查访问权限和已选资源后重试。',
       deletion_lookup_failed: '删除前查找文档失败，请查看服务器日志',
       deletion_failed: '删除失败，请查看服务器日志',
-      ingest_failed: '导入失败，请查看服务器日志'
+      unsupported_file_type: '文件类型不受支持，请转换源文件格式后重试',
+      prerequisite_not_configured: '请配置知识库的 VLM 图片模型或 ASR 语音模型后重试',
+      invalid_json_content: 'JSON 内容为空或格式无效，请修正源文件后重试',
+      invalid_item_name: '文件名或路径包含非法字符，请修正后重试',
+      invalid_url: '文档 URL 无效，请修正来源地址后重试',
+      storage_quota_exceeded: '存储配额不足，请释放空间或调整配额后重试',
+      source_version_pending: '上一版本仍在处理；新版本已保留待重试，原文档和任务不会被删除',
+      retry_pending: '失败版本及补偿记录已保留，将有界重试；其他文件继续同步',
+      download_failed: '文件下载失败，失败项已保留，请检查连接后重试',
+      ingest_failed: '文件接纳失败；进度已保留，请检查存储、数据库和任务服务后重试'
     },
 
   resumeFailed: '恢复同步失败',

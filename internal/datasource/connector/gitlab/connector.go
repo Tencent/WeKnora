@@ -2,8 +2,12 @@ package gitlab
 
 import (
 	"context"
+	"crypto/sha256"
+	"encoding/hex"
 	"encoding/json"
+	"errors"
 	"fmt"
+	"net/http"
 	"path"
 	"strings"
 	"time"
@@ -54,6 +58,7 @@ func (c *Connector) Validate(ctx context.Context, ds *types.DataSourceConfig) er
 	}
 	return nil
 }
+
 func (c *Connector) ListResources(ctx context.Context, ds *types.DataSourceConfig, parent string) ([]types.Resource, error) {
 	var err error
 	if c, err = c.configured(ds); err != nil {
@@ -91,9 +96,11 @@ func (c *Connector) ListResources(ctx context.Context, ds *types.DataSourceConfi
 	}
 	return out, nil
 }
+
 func (c *Connector) ResolveResourceAncestors(context.Context, *types.DataSourceConfig, []string) ([]string, error) {
 	return []string{}, nil
 }
+
 func (c *Connector) FetchAll(ctx context.Context, ds *types.DataSourceConfig, _ []string) ([]types.FetchedItem, error) {
 	var err error
 	if c, err = c.configured(ds); err != nil {
@@ -113,12 +120,16 @@ func (c *Connector) FetchAll(ctx context.Context, ds *types.DataSourceConfig, _ 
 		if ref == "" {
 			ref = p.DefaultBranch
 		}
-		files, err := c.files(ctx, s.ProjectID, ref, s.Paths)
+		head, err := c.client.commitSHA(ctx, s.ProjectID, ref)
+		if err != nil {
+			return nil, err
+		}
+		files, err := c.files(ctx, s.ProjectID, head, s.Paths)
 		if err != nil {
 			return nil, err
 		}
 		for _, file := range files {
-			item, err := c.item(ctx, p, ref, file)
+			item, err := c.item(ctx, p, ref, file, head)
 			if err != nil {
 				return nil, err
 			}
@@ -166,12 +177,12 @@ func (c *Connector) FetchIncremental(ctx context.Context, ds *types.DataSourceCo
 		}
 		previous := prev.Projects[s.ProjectID]
 		if previous == "" {
-			files, err := c.files(ctx, s.ProjectID, ref, s.Paths)
+			files, err := c.files(ctx, s.ProjectID, head, s.Paths)
 			if err != nil {
 				return nil, nil, err
 			}
 			for _, f := range files {
-				item, err := c.item(ctx, p, ref, f)
+				item, err := c.item(ctx, p, ref, f, head)
 				if err != nil {
 					return nil, nil, err
 				}
@@ -193,7 +204,7 @@ func (c *Connector) FetchIncremental(ctx context.Context, ds *types.DataSourceCo
 					out = append(out, c.deleted(p, ref, d.OldPath))
 				}
 				if c.inScope(d.NewPath, s.Paths) && isSupportedFile(d.NewPath) {
-					item, err := c.item(ctx, p, ref, d.NewPath)
+					item, err := c.item(ctx, p, ref, d.NewPath, head)
 					if err != nil {
 						return nil, nil, err
 					}
@@ -253,12 +264,48 @@ func (c *Connector) FetchStream(
 		previous := prev.Projects[selection.ProjectID]
 		switch {
 		case previous == "":
-			err = c.streamFiles(ctx, project, ref, selection.Paths, h)
+			err = c.streamFiles(ctx, project, ref, selection.Paths, h, head)
 		case previous != head:
 			err = c.streamChanges(ctx, project, ref, previous, head, selection.Paths, h)
 		}
 		if err != nil {
 			return nil, err
+		}
+		if retries, ok := h.(datasource.GitLabRetryHandler); ok {
+			pending, e := retries.PendingGitLabFiles(ctx, selection.ProjectID, ref)
+			if e != nil {
+				return nil, e
+			}
+			for _, failure := range pending {
+				if !c.inScope(failure.Path, selection.Paths) {
+					continue
+				}
+				// Current snapshot revalidation prevents an old failure publishing a
+				// deleted/renamed/replaced source after restart or branch movement.
+				item, e := c.item(ctx, project, ref, failure.Path, head)
+				if e != nil {
+					var api *apiError
+					if errors.As(e, &api) && api.status == http.StatusNotFound {
+						continue
+					}
+					return nil, e
+				}
+				if failure.RetryCount >= 5 && failure.ContentSHA256 == item.Metadata["gitlab_content_sha256"] {
+					if observer, ok := h.(datasource.StreamObservationHandler); ok {
+						observer.ObserveDocument("", failure.ExternalID, "gitlab_retry_wait")
+					}
+					continue
+				}
+				if failure.CommitSHA == head && failure.NextRetryAt.After(time.Now()) {
+					if observer, ok := h.(datasource.StreamObservationHandler); ok {
+						observer.ObserveDocument("", failure.ExternalID, "gitlab_retry_wait")
+					}
+					continue
+				}
+				if err := h.Emit(ctx, item); err != nil {
+					return nil, err
+				}
+			}
 		}
 
 		next.Projects[selection.ProjectID] = head
@@ -288,23 +335,19 @@ func (c *Connector) streamChanges(
 	for _, change := range diff.Diffs {
 		if change.DeletedFile {
 			if c.inScope(change.OldPath, roots) && isSupportedFile(change.OldPath) {
-				if err := h.Emit(ctx, c.deleted(project, ref, change.OldPath)); err != nil {
+				if err := h.Emit(ctx, c.deleted(project, ref, change.OldPath, to)); err != nil {
 					return err
 				}
 			}
 			continue
 		}
 		if change.RenamedFile && c.inScope(change.OldPath, roots) && isSupportedFile(change.OldPath) {
-			if err := h.Emit(ctx, c.deleted(project, ref, change.OldPath)); err != nil {
+			if err := h.Emit(ctx, c.deleted(project, ref, change.OldPath, to)); err != nil {
 				return err
 			}
 		}
 		if c.inScope(change.NewPath, roots) && isSupportedFile(change.NewPath) {
-			item, err := c.item(ctx, project, ref, change.NewPath)
-			if err != nil {
-				return err
-			}
-			if err := h.Emit(ctx, item); err != nil {
+			if err := c.emitSnapshotFile(ctx, project, ref, change.NewPath, to, h); err != nil {
 				return err
 			}
 		}
@@ -324,14 +367,39 @@ func (c *Connector) compareChanges(ctx context.Context, projectID, from, to stri
 }
 
 func (c *Connector) streamFiles(
-	ctx context.Context, project *project, ref string, roots []string, h datasource.StreamHandler,
+	ctx context.Context, project *project, ref string, roots []string, h datasource.StreamHandler, snapshot ...string,
 ) error {
-	return c.walkFiles(ctx, fmt.Sprint(project.ID), ref, roots, func(file string) error {
-		item, err := c.item(ctx, project, ref, file)
-		if err != nil {
-			return err
-		}
+	readRef := ref
+	if len(snapshot) > 0 {
+		readRef = snapshot[0]
+	}
+	return c.walkFiles(ctx, fmt.Sprint(project.ID), readRef, roots, func(file string) error {
+		return c.emitSnapshotFile(ctx, project, ref, file, readRef, h)
+	})
+}
+
+func (c *Connector) emitSnapshotFile(ctx context.Context, p *project, ref, file, commit string, h datasource.StreamHandler) error {
+	item, err := c.item(ctx, p, ref, file, commit)
+	if err == nil {
 		return h.Emit(ctx, item)
+	}
+	var api *apiError
+	if errors.Is(err, context.Canceled) || errors.Is(err, context.DeadlineExceeded) ||
+		(errors.As(err, &api) && (api.status == http.StatusUnauthorized || api.status == http.StatusForbidden)) {
+		return err
+	}
+	code := "download_failed"
+	if errors.As(err, &api) {
+		code = fmt.Sprintf("gitlab_http_%d", api.status)
+	}
+	// No cursor can advance unless the service durably owns this unavailable file.
+	return h.Emit(ctx, types.FetchedItem{
+		ExternalID: fmt.Sprintf("gitlab:%s:%d:%s:%s", c.canonicalBase, p.ID, ref, file),
+		Title:      p.PathWithNamespace + "/" + file, FileName: knowledgeRelativePath(p.Name, ref, file),
+		Metadata: map[string]string{
+			"channel": "gitlab", "error": "GitLab file download unavailable", "gitlab_error_code": code,
+			"gitlab_project_id": fmt.Sprint(p.ID), "gitlab_ref": ref, "gitlab_path": file, "gitlab_commit_sha": commit,
+		},
 	})
 }
 
@@ -394,28 +462,35 @@ var gitLabSupportedFileExtensions = map[string]struct{}{
 	".mp3": {}, ".wav": {}, ".m4a": {}, ".flac": {}, ".ogg": {},
 }
 
-func (c *Connector) item(ctx context.Context, p *project, ref, file string) (types.FetchedItem, error) {
-	body, err := c.client.raw(ctx, fmt.Sprint(p.ID), ref, file)
+func (c *Connector) item(ctx context.Context, p *project, ref, file string, snapshot ...string) (types.FetchedItem, error) {
+	readRef := ref
+	if len(snapshot) > 0 {
+		readRef = snapshot[0]
+	}
+	body, err := c.client.raw(ctx, fmt.Sprint(p.ID), readRef, file)
 	if err != nil {
 		return types.FetchedItem{}, err
 	}
 	id := fmt.Sprintf("gitlab:%s:%d:%s:%s", c.canonicalBase, p.ID, ref, file)
 	// UpdatedAt is intentionally left unset: the file's last commit time is not
 	// fetched here, and a fetch timestamp would be a fabricated source time.
+	hash := sha256.Sum256(body)
 	return types.FetchedItem{
 		ExternalID:       id,
 		Title:            p.PathWithNamespace + "/" + file,
 		FileName:         knowledgeRelativePath(p.Name, ref, file),
 		Content:          body,
-		ContentType:      "text/plain",
+		ContentType:      http.DetectContentType(body),
 		SourceResourceID: fmt.Sprint(p.ID),
 		Metadata: map[string]string{
-			"channel":           types.ConnectorTypeGitLab,
-			"source_type":       "gitlab",
-			"gitlab_project_id": fmt.Sprint(p.ID),
-			"gitlab_ref":        ref,
-			"gitlab_path":       file,
-			"gitlab_url":        p.WebURL + "/-/blob/" + ref + "/" + file,
+			"channel":               types.ConnectorTypeGitLab,
+			"source_type":           "gitlab",
+			"gitlab_project_id":     fmt.Sprint(p.ID),
+			"gitlab_ref":            ref,
+			"gitlab_commit_sha":     readRef,
+			"gitlab_content_sha256": hex.EncodeToString(hash[:]),
+			"gitlab_path":           file,
+			"gitlab_url":            p.WebURL + "/-/blob/" + ref + "/" + file,
 		},
 	}, nil
 }
@@ -426,9 +501,15 @@ func knowledgeRelativePath(projectName, ref, file string) string {
 	root := strings.TrimSpace(projectName) + "-" + strings.ReplaceAll(strings.TrimSpace(ref), "/", "-")
 	return path.Join(root, file)
 }
-func (c *Connector) deleted(p *project, ref, file string) types.FetchedItem {
-	return types.FetchedItem{ExternalID: fmt.Sprintf("gitlab:%s:%d:%s:%s", c.canonicalBase, p.ID, ref, file), IsDeleted: true, Metadata: map[string]string{"channel": types.ConnectorTypeGitLab, "gitlab_path": file}}
+
+func (c *Connector) deleted(p *project, ref, file string, snapshot ...string) types.FetchedItem {
+	commit := ref
+	if len(snapshot) > 0 {
+		commit = snapshot[0]
+	}
+	return types.FetchedItem{ExternalID: fmt.Sprintf("gitlab:%s:%d:%s:%s", c.canonicalBase, p.ID, ref, file), IsDeleted: true, Metadata: map[string]string{"channel": types.ConnectorTypeGitLab, "gitlab_path": file, "gitlab_ref": ref, "gitlab_project_id": fmt.Sprint(p.ID), "gitlab_commit_sha": commit}}
 }
+
 func (c *Connector) inScope(file string, roots []string) bool {
 	if len(roots) == 0 {
 		return true
@@ -440,6 +521,7 @@ func (c *Connector) inScope(file string, roots []string) bool {
 	}
 	return false
 }
+
 func splitResourceID(value string) (string, string) {
 	parts := strings.SplitN(value, ":", 2)
 	if len(parts) == 1 {

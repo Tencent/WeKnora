@@ -15,7 +15,7 @@ type DataSourceSyncHealth struct {
 // DescribeSyncHealth exposes no source body or credentials. It explains the
 // latest observed state; only the existing admission and publication gates grant access.
 func (d *DataSource) DescribeSyncHealth() *DataSourceSyncHealth {
-	if d.Type != "feishu" && d.Type != "feishu_drive" && d.Type != "lark" && d.Type != "lark_drive" {
+	if d.Type != "feishu" && d.Type != "feishu_drive" && d.Type != "lark" && d.Type != "lark_drive" && d.Type != ConnectorTypeGitLab && d.Type != ConnectorTypeConfluence {
 		return nil
 	}
 	health := func(code, message, action string) *DataSourceSyncHealth {
