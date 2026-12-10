@@ -503,6 +503,34 @@ export default {
       footer: '可繼續調整設定，設定共享與資料源，完成後點擊「儲存並關閉」。',
       followUpDesc: '可在左側設定資料源，或在「共享管理」中發布到空間'
     },
+    wikiRecovery: {
+      partial: '部分完成',
+      pages: '已完成 {done}/{total} 頁',
+      progress: '文件重試 {retries} 次 · 頁面重試 {pageRetries} 次',
+      usage: '模型呼叫 {calls} 次，{reported} 次回報 Token，共 {tokens}',
+      accounting: '共用請求會顯示在各參與文件中。用量不含知識庫索引更新，不能直接加總計費。',
+      failureDetails: '失敗詳情',
+      selectPage: 'Select failed documents on this page',
+      documents: 'Document Wiki results',
+      description: 'Source ingestion and Wiki construction have separate results. Retry Wiki reuses existing chunks, indexes and pages.',
+      refresh: 'Refresh',
+      retrySelected: 'Retry selected ({count})',
+      sourceStatus: 'Source ingestion',
+      relatedPages: 'Related Wiki pages',
+      retry: 'Retry Wiki',
+      empty: 'No matching documents',
+      noPages: 'No associated Wiki pages',
+      failed: 'Wiki failed',
+      all: 'All documents',
+      pending: 'Queued',
+      running: 'Building',
+      completed: 'Completed',
+      skipped: 'Skipped',
+      not_started: 'Not started',
+      loadFailed: 'Could not load Wiki results',
+      retryFailed: 'Could not retry Wiki',
+      queued: 'Queued {count} documents for Wiki construction'
+    },
     wikiBrowser: {
       editBtn: '編輯',
       historyBtn: '歷史',
@@ -1231,6 +1259,8 @@ export default {
       DOCREADER_PARSE_FAILED_SUGGESTION: '請檢查檔案格式，並讓管理員查看本次解析對應的 DocReader 日誌。',
       TASK_STALLED: '長時間無進展，已自動終止',
       TASK_STALLED_SUGGESTION: '處理超過閾值仍沒有任何進展，且佇列中已無對應任務，已被系統標記為失敗。請點擊「重試」；如反覆出現，請檢查該階段依賴的服務（文件解析、模型、向量庫）是否正常。',
+      STORAGE_QUOTA_EXCEEDED: '儲存空間不足',
+      STORAGE_QUOTA_EXCEEDED_SUGGESTION: '文件本身解析成功，但寫入索引會超出目前空間的儲存配額，因此沒有寫入任何內容。請刪除不再需要的文件釋放空間，或請管理員提高配額後重試。',
       UNKNOWN_SUGGESTION: '請查看應用日誌獲取詳細資訊。'
     },
     status: {

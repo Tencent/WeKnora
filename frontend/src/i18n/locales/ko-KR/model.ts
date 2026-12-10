@@ -182,6 +182,7 @@ export default {
     description: '다양한 유형의 AI 모델을 관리합니다. Ollama 로컬 모델과 원격 API를 지원합니다',
     copySuffix: ' 사본',
     builtinTag: '기본제공',
+    moreActions: '추가 작업',
     confirmDelete: '모델 "{name}"을(를) 삭제하시겠습니까?',
     usage: {
       title: '모델을 삭제할 수 없습니다',
@@ -428,6 +429,7 @@ export default {
       baseUrlPlaceholder: '예: https://api.openai.com/v1',
       baseUrlPlaceholderVllm: '예: http://localhost:11434/v1',
       baseUrlPlaceholderAsr: '예: https://api.openai.com/v1',
+      apiKey: 'API 키',
       apiKeyOptional: 'API 키 (선택)',
       apiKeyPlaceholder: 'API 키 입력',
       customHeadersLabel: '사용자 정의 요청 헤더 (선택)',

@@ -67,6 +67,7 @@ export default {
     descriptionPlaceholder: '서비스 설명을 입력해주세요',
     transportType: '전송 유형',
     serviceUrl: '서비스 URL',
+    endpointChangeWarning: 'URL 또는 전송 방식을 변경하면 저장된 키, 토큰 및 요청 헤더가 삭제됩니다. 저장 후 다시 입력하세요. OAuth 권한이 있는 경우 새 서비스를 만드세요.',
     serviceUrlPlaceholder: 'https://example.com/mcp',
     enableService: '서비스 활성화',
     authConfig: '인증 설정',

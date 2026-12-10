@@ -90,7 +90,9 @@ func TestOAuthManagerKeepsTheRegisteredClientSecret(t *testing.T) {
 	principal := types.Principal{Type: types.PrincipalWebUser, ID: "42"}
 	ctx := context.Background()
 
-	authURL, state, err := manager.StartAuthorization(ctx, service, 7, principal, "http://localhost:8080/callback", "/")
+	authURL, state, err := manager.StartAuthorization(
+		ctx, service, 7, principal, "https://app.example.com/api/v1/mcp-oauth/callback", "/",
+	)
 	require.NoError(t, err)
 	parsed, err := url.Parse(authURL)
 	require.NoError(t, err)

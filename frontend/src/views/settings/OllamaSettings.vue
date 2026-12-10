@@ -125,7 +125,7 @@
         
         <div v-if="downloadProgress > 0" class="download-progress">
           <div class="progress-info">
-            <span>{{ $t('ollamaSettings.download.downloading', { name: downloadModelName }) }}</span>
+            <span>{{ $t('ollamaSettings.download.downloading', { name: activeDownloadModelName || downloadModelName }) }}</span>
             <span>{{ downloadProgress.toFixed(2) }}%</span>
           </div>
           <t-progress :percentage="downloadProgress" size="small" />
@@ -176,7 +176,7 @@
 </template>
 
 <script setup lang="ts">
-import { ref, onMounted } from 'vue'
+import { ref, onMounted, onUnmounted } from 'vue'
 import { useSettingsStore } from '@/stores/settings'
 import { MessagePlugin } from 'tdesign-vue-next'
 import { useI18n } from 'vue-i18n'
@@ -194,9 +194,24 @@ const downloadedModels = ref<OllamaModelInfo[]>([])
 const downloading = ref(false)
 const downloadModelName = ref('')
 const downloadProgress = ref(0)
+const activeDownloadModelName = ref('')
+
+let isUnmounted = false
+let statusRequestSeq = 0
+let modelsRequestSeq = 0
+let downloadSeq = 0
+let progressTimer: ReturnType<typeof setTimeout> | null = null
+
+const clearProgressTimer = () => {
+  if (progressTimer !== null) {
+    clearTimeout(progressTimer)
+    progressTimer = null
+  }
+}
 
 // 测试连接
 const testConnection = async () => {
+  const seq = ++statusRequestSeq
   testing.value = true
   connectionStatus.value = null
   
@@ -206,6 +221,7 @@ const testConnection = async () => {
     
     // 调用真实 Ollama API 测试连接
     const result = await checkOllamaStatus()
+    if (isUnmounted || seq !== statusRequestSeq) return
     
     // 如果接口返回了 baseUrl 且与当前输入框的值不同，更新为接口返回的值
     if (result.baseUrl && result.baseUrl !== localBaseUrl.value) {
@@ -217,30 +233,36 @@ const testConnection = async () => {
     
     if (connectionStatus.value) {
       MessagePlugin.success(t('ollamaSettings.toasts.connected'))
-      refreshModels()
+      void refreshModels()
     } else {
       MessagePlugin.error(result.error || t('ollamaSettings.toasts.connectFailed'))
     }
   } catch (error: any) {
+    if (isUnmounted || seq !== statusRequestSeq) return
     connectionStatus.value = false
     MessagePlugin.error(error.message || t('ollamaSettings.toasts.connectFailed'))
   } finally {
+    if (isUnmounted || seq !== statusRequestSeq) return
     testing.value = false
   }
 }
 
 // 刷新模型列表
 const refreshModels = async () => {
+  const seq = ++modelsRequestSeq
   loadingModels.value = true
   
   try {
     // 调用真实 Ollama API 获取模型列表（现在返回完整的模型信息）
     const models = await listOllamaModels()
+    if (isUnmounted || seq !== modelsRequestSeq) return
     downloadedModels.value = models
   } catch (error: any) {
+    if (isUnmounted || seq !== modelsRequestSeq) return
     console.error('获取模型列表失败:', error)
     MessagePlugin.error(error.message || t('ollamaSettings.toasts.listFailed'))
   } finally {
+    if (isUnmounted || seq !== modelsRequestSeq) return
     loadingModels.value = false
   }
 }
@@ -271,65 +293,103 @@ const formatDate = (dateStr: string): string => {
   return date.toLocaleDateString()
 }
 
+// 完成下载：清理计时器与下载状态，提示成功并刷新模型列表
+const completeModelDownload = (modelName: string) => {
+  clearProgressTimer()
+  MessagePlugin.success(t('ollamaSettings.toasts.downloadCompleted', { name: modelName }))
+  downloadModelName.value = ''
+  activeDownloadModelName.value = ''
+  downloadProgress.value = 0
+  downloading.value = false
+  void refreshModels()
+}
+
 // 下载模型
 const downloadModel = async () => {
-  if (!downloadModelName.value.trim()) return
-  
+  const modelName = downloadModelName.value.trim()
+  if (!modelName || downloading.value || isUnmounted) return
+
+  const seq = ++downloadSeq
+  const isCurrentDownload = () => !isUnmounted && seq === downloadSeq
+
+  clearProgressTimer()
   downloading.value = true
+  activeDownloadModelName.value = modelName
   downloadProgress.value = 0
-  
+
   try {
     // 调用真实 Ollama API 下载模型
-    const result = await downloadOllamaModel(downloadModelName.value)
-    
-    if (result.status === 'failed') {
-      MessagePlugin.error(t('ollamaSettings.toasts.downloadFailed'))
-      downloading.value = false
-      downloadProgress.value = 0
+    const result = await downloadOllamaModel(modelName)
+    if (!isCurrentDownload()) return
+
+    // 模型已存在：服务端直接返回 completed 且没有 taskId，无需轮询进度
+    if (result.status === 'completed') {
+      completeModelDownload(modelName)
       return
     }
-    
-    MessagePlugin.success(t('ollamaSettings.toasts.downloadStarted', { name: downloadModelName.value }))
-    
-    // 查询下载进度
-    const taskId = result.taskId
-    const progressInterval = setInterval(async () => {
-      try {
-        const task = await getDownloadProgress(taskId)
-        downloadProgress.value = task.progress
-        
-        if (task.status === 'completed') {
-          clearInterval(progressInterval)
-          MessagePlugin.success(t('ollamaSettings.toasts.downloadCompleted', { name: downloadModelName.value }))
-          downloadModelName.value = ''
-          downloadProgress.value = 0
+
+    if (result.status === 'failed' || !result.taskId) {
+      downloading.value = false
+      downloadProgress.value = 0
+      activeDownloadModelName.value = ''
+      MessagePlugin.error(
+        (result as { message?: string }).message ||
+          t('ollamaSettings.toasts.downloadFailed', { name: modelName }),
+      )
+      return
+    }
+
+    MessagePlugin.success(t('ollamaSettings.toasts.downloadStarted', { name: modelName }))
+
+    // 查询下载进度：链式 setTimeout，等上次 getDownloadProgress 结束后再隔 1000ms 轮询
+    const scheduleProgressPoll = (pollTaskId: string) => {
+      progressTimer = setTimeout(async () => {
+        progressTimer = null
+        if (!isCurrentDownload()) return
+        try {
+          const task = await getDownloadProgress(pollTaskId)
+          if (!isCurrentDownload()) return
+          downloadProgress.value = task.progress
+
+          if (task.status === 'completed') {
+            completeModelDownload(modelName)
+          } else if (task.status === 'failed') {
+            clearProgressTimer()
+            MessagePlugin.error(task.message || t('ollamaSettings.toasts.downloadFailed', { name: modelName }))
+            downloading.value = false
+            downloadProgress.value = 0
+            activeDownloadModelName.value = ''
+          } else {
+            scheduleProgressPoll(pollTaskId)
+          }
+        } catch (error) {
+          if (!isCurrentDownload()) return
+          clearProgressTimer()
+          MessagePlugin.error(t('ollamaSettings.toasts.progressFailed', { name: modelName }))
           downloading.value = false
-          refreshModels()
-        } else if (task.status === 'failed') {
-          clearInterval(progressInterval)
-          MessagePlugin.error(task.message || t('ollamaSettings.toasts.downloadFailed'))
-          downloading.value = false
           downloadProgress.value = 0
+          activeDownloadModelName.value = ''
         }
-      } catch (error) {
-        clearInterval(progressInterval)
-        MessagePlugin.error(t('ollamaSettings.toasts.progressFailed'))
-        downloading.value = false
-        downloadProgress.value = 0
-      }
-    }, 1000)
+      }, 1000)
+    }
+    scheduleProgressPoll(result.taskId)
   } catch (error: any) {
+    if (!isCurrentDownload()) return
     console.error('下载失败:', error)
-    MessagePlugin.error(error.message || t('ollamaSettings.toasts.downloadFailed'))
+    MessagePlugin.error(error.message || t('ollamaSettings.toasts.downloadFailed', { name: modelName }))
     downloading.value = false
     downloadProgress.value = 0
+    activeDownloadModelName.value = ''
   }
 }
 
 // 初始化 Ollama 服务地址
 const initOllamaBaseUrl = async () => {
+  const seq = ++statusRequestSeq
   try {
     const result = await checkOllamaStatus()
+    if (isUnmounted || seq !== statusRequestSeq) return
+
     // 如果接口返回了 baseUrl，优先使用接口返回的值
     if (result.baseUrl) {
       localBaseUrl.value = result.baseUrl
@@ -343,13 +403,14 @@ const initOllamaBaseUrl = async () => {
     }
     
     // 直接使用初始化时获取的状态，避免重复调用
-      connectionStatus.value = result.available
-      if (result.available) {
-        refreshModels()
+    connectionStatus.value = result.available
+    if (result.available) {
+      void refreshModels()
     }
     
     return result
   } catch (error) {
+    if (isUnmounted || seq !== statusRequestSeq) return
     console.error('初始化 Ollama 地址失败:', error)
     // 如果获取失败，使用默认值或 store 中的值
     if (!localBaseUrl.value) {
@@ -363,6 +424,14 @@ const initOllamaBaseUrl = async () => {
 onMounted(async () => {
   // 初始化服务地址，如果启用则直接使用返回的状态，避免重复调用
   await initOllamaBaseUrl()
+})
+
+onUnmounted(() => {
+  isUnmounted = true
+  downloadSeq++
+  statusRequestSeq++
+  modelsRequestSeq++
+  clearProgressTimer()
 })
 </script>
 

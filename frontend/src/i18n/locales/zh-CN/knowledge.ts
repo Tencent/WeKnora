@@ -503,6 +503,34 @@ export default {
       footer: '可继续调整配置，设置共享与数据源，完成后点击「保存并关闭」。',
       followUpDesc: '可在左侧配置数据源，或在「共享管理」中发布到空间'
     },
+    wikiRecovery: {
+      partial: '部分完成',
+      pages: '已完成 {done}/{total} 页',
+      progress: '文档重试 {retries} 次 · 页面重试 {pageRetries} 次',
+      usage: '模型调用 {calls} 次，{reported} 次上报 Token，共 {tokens}',
+      accounting: '共享请求会在各参与文档中显示。用量不含知识库索引刷新，不能直接相加计费。',
+      failureDetails: '失败详情',
+      selectPage: '选择本页失败文档',
+      documents: '文档 Wiki 构建结果',
+      description: '原文入库与 Wiki 构建分别展示。重试 Wiki 会复用现有分块、索引和页面。',
+      refresh: '刷新',
+      retrySelected: '重试选中文档（{count}）',
+      sourceStatus: '原文入库',
+      relatedPages: '关联 Wiki 页面',
+      retry: '重试 Wiki',
+      empty: '当前筛选下暂无文档',
+      noPages: '暂无关联 Wiki 页面',
+      failed: 'Wiki 构建失败',
+      all: '全部文档',
+      pending: '等待构建',
+      running: '构建中',
+      completed: '构建完成',
+      skipped: '已跳过',
+      not_started: '待开始',
+      loadFailed: '加载 Wiki 构建结果失败',
+      retryFailed: '重试 Wiki 失败',
+      queued: '已将 {count} 份文档加入 Wiki 构建队列'
+    },
     wikiBrowser: {
       editBtn: '编辑',
       historyBtn: '历史',
@@ -1231,6 +1259,8 @@ export default {
       DOCREADER_PARSE_FAILED_SUGGESTION: '请检查文件格式，并让管理员查看本次解析对应的 DocReader 日志。',
       TASK_STALLED: '长时间无进展，已自动终止',
       TASK_STALLED_SUGGESTION: '处理超过阈值仍没有任何进展，且队列中已无对应任务，已被系统标记为失败。请点击「重试」；如反复出现，请检查该阶段依赖的服务（文档解析、模型、向量库）是否正常。',
+      STORAGE_QUOTA_EXCEEDED: '存储空间不足',
+      STORAGE_QUOTA_EXCEEDED_SUGGESTION: '文档本身解析成功，但写入索引会超出当前空间的存储配额，因此没有写入任何内容。请删除不再需要的文档释放空间，或联系管理员提高配额后重试。',
       UNKNOWN_SUGGESTION: '请查看应用日志获取详细信息。'
     },
     status: {

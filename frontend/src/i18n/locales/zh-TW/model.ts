@@ -182,6 +182,7 @@ export default {
     description: '管理不同類型的 AI 模型，支援 Ollama 本地模型和遠程 API',
     copySuffix: ' 副本',
     builtinTag: '內建',
+    moreActions: '更多操作',
     confirmDelete: '確定刪除模型「{name}」嗎？',
     usage: {
       title: '模型無法刪除',
@@ -428,6 +429,7 @@ export default {
       baseUrlPlaceholder: '例如：https://api.openai.com/v1',
       baseUrlPlaceholderVllm: '例如：http://localhost:11434/v1',
       baseUrlPlaceholderAsr: '例如：https://api.openai.com/v1',
+      apiKey: 'API Key',
       apiKeyOptional: 'API Key（可選）',
       apiKeyPlaceholder: '輸入 API Key',
       customHeadersLabel: '自定義請求頭（可選）',

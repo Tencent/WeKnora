@@ -825,7 +825,13 @@ const credentialLabel = computed(() =>
 )
 const apiKeyLabel = computed(() => {
   const label = credentialLabel.value
-  return label ? pickLocalized(label.labels, currentLocale.value, label.label) : t('model.editor.apiKeyOptional')
+  if (label) {
+    return pickLocalized(label.labels, currentLocale.value, label.label)
+  }
+
+  return selectedProvider.value?.requiresAuth
+    ? t('model.editor.apiKey')
+    : t('model.editor.apiKeyOptional')
 })
 const apiKeyRequired = computed(
   () => credentialLabel.value?.required === true || (!!selectedProvider.value?.requiresAuth && !isEdit.value),
@@ -1967,16 +1973,16 @@ const checkRemoteAPI = async () => {
         break
 
       case 'vllm':
-        // VLLM 模型（多模态）
-        // VLLM 使用 checkRemoteModel 进行基础连接测试
         result = await checkRemoteModel({
           modelName: formData.value.modelName,
+          modelType: 'VLLM',
           baseUrl: formData.value.baseUrl || '',
           apiKey: formData.value.apiKey || '',
           provider: formData.value.provider,
           ...idPayload,
           ...headerPayload,
           ...extraPayload,
+          extraConfig,
         })
         break
 

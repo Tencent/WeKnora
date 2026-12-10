@@ -182,6 +182,7 @@ export default {
     description: 'Управление типами AI‑моделей: локальные (Ollama) и удалённые API',
     copySuffix: ' копия',
     builtinTag: 'Встроенная',
+    moreActions: 'Дополнительные действия',
     confirmDelete: 'Удалить модель «{name}»?',
     usage: {
       title: 'Модель нельзя удалить',
@@ -428,6 +429,7 @@ export default {
       baseUrlPlaceholder: 'например: https://api.openai.com/v1',
       baseUrlPlaceholderVllm: 'например: http://localhost:11434/v1',
       baseUrlPlaceholderAsr: 'например: https://api.openai.com/v1',
+      apiKey: 'API Key',
       apiKeyOptional: 'API Key (опционально)',
       apiKeyPlaceholder: 'Введите API Key',
       customHeadersLabel: 'Пользовательские заголовки запроса (опционально)',

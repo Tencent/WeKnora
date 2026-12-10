@@ -62,7 +62,7 @@ test('automation history does not offer fork or rewind actions that lead back to
   for (const automation of [true, false]) {
     const actions = runInNewContext(`${fork}\n${rewind}\n({ forkAffordanceOf, canRewindMessage })`, {
       isAutomationSession: { value: automation }, messagesList: [],
-      rewindableIds: { value: new Set(['message']) }, resolveForkAffordance: () => ({ canFork: true }),
+      rewindableIds: { value: new Set(['message']) }, forkableIds: { value: new Set(['message']) },
     })
     assert.equal(actions.forkAffordanceOf('message').canFork, !automation)
     assert.equal(actions.canRewindMessage('message'), !automation)

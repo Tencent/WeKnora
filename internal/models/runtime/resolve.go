@@ -156,17 +156,15 @@ func resolveWithVendor(ref Ref, vendor *Provider) (*Resolved, error) {
 
 	// Every protocol's settings are resolved so callers can inspect any of
 	// them, but only the layers whose API matches contribute model/override
-	// compat (a flat compat object is meaningless for another protocol).
+	// compat. A model with multiple facades can supply a separate overlay for each.
+	modelLayer := chatCompatLayer{api: catalogAPI, raw: spec.Compat, alternates: spec.AlternateCompat}
+	rowLayer := chatCompatLayer{api: resolvedAPI, raw: overrideCompat}
 	completions := api.DefaultOpenAICompletions()
 	ApplyCompat(&completions, &vendor.Compat.OpenAICompletions)
-	if err := applyRawCompat(
-		&completions, &api.OpenAICompletionsCompat{}, spec.Compat, catalogAPI, api.APIOpenAICompletions,
-	); err != nil {
+	if err := modelLayer.apply(&completions, &api.OpenAICompletionsCompat{}, api.APIOpenAICompletions); err != nil {
 		return nil, err
 	}
-	if err := applyRawCompat(
-		&completions, &api.OpenAICompletionsCompat{}, overrideCompat, resolvedAPI, api.APIOpenAICompletions,
-	); err != nil {
+	if err := rowLayer.apply(&completions, &api.OpenAICompletionsCompat{}, api.APIOpenAICompletions); err != nil {
 		return nil, err
 	}
 	legacyThinkingControlApplied := applyLegacyThinkingControl(
@@ -176,42 +174,30 @@ func resolveWithVendor(ref Ref, vendor *Provider) (*Resolved, error) {
 
 	responses := api.DefaultOpenAIResponses()
 	ApplyCompat(&responses, &vendor.Compat.OpenAIResponses)
-	if err := applyRawCompat(
-		&responses, &api.OpenAIResponsesCompat{}, spec.Compat, catalogAPI, api.APIOpenAIResponses,
-	); err != nil {
+	if err := modelLayer.apply(&responses, &api.OpenAIResponsesCompat{}, api.APIOpenAIResponses); err != nil {
 		return nil, err
 	}
-	if err := applyRawCompat(
-		&responses, &api.OpenAIResponsesCompat{}, overrideCompat, resolvedAPI, api.APIOpenAIResponses,
-	); err != nil {
+	if err := rowLayer.apply(&responses, &api.OpenAIResponsesCompat{}, api.APIOpenAIResponses); err != nil {
 		return nil, err
 	}
 	out.OpenAIResponses = responses
 
 	anthropic := api.DefaultAnthropicMessages()
 	ApplyCompat(&anthropic, &vendor.Compat.AnthropicMessages)
-	if err := applyRawCompat(
-		&anthropic, &api.AnthropicMessagesCompat{}, spec.Compat, catalogAPI, api.APIAnthropicMessages,
-	); err != nil {
+	if err := modelLayer.apply(&anthropic, &api.AnthropicMessagesCompat{}, api.APIAnthropicMessages); err != nil {
 		return nil, err
 	}
-	if err := applyRawCompat(
-		&anthropic, &api.AnthropicMessagesCompat{}, overrideCompat, resolvedAPI, api.APIAnthropicMessages,
-	); err != nil {
+	if err := rowLayer.apply(&anthropic, &api.AnthropicMessagesCompat{}, api.APIAnthropicMessages); err != nil {
 		return nil, err
 	}
 	out.AnthropicMessages = anthropic
 
 	google := api.DefaultGoogleGenerativeAI()
 	ApplyCompat(&google, &vendor.Compat.GoogleGenerativeAI)
-	if err := applyRawCompat(
-		&google, &api.GoogleGenerativeAICompat{}, spec.Compat, catalogAPI, api.APIGoogleGenerativeAI,
-	); err != nil {
+	if err := modelLayer.apply(&google, &api.GoogleGenerativeAICompat{}, api.APIGoogleGenerativeAI); err != nil {
 		return nil, err
 	}
-	if err := applyRawCompat(
-		&google, &api.GoogleGenerativeAICompat{}, overrideCompat, resolvedAPI, api.APIGoogleGenerativeAI,
-	); err != nil {
+	if err := rowLayer.apply(&google, &api.GoogleGenerativeAICompat{}, api.APIGoogleGenerativeAI); err != nil {
 		return nil, err
 	}
 	out.GoogleGenerativeAI = google
@@ -249,10 +235,20 @@ func (r *Resolved) silenceThinkingForNonReasoningModel() {
 	r.ThinkingLevels[api.ReasoningAuto] = nil
 }
 
-// applyRawCompat decodes raw into the overlay type and applies it when the
-// layer's API matches the target protocol.
-func applyRawCompat(settings any, overlayPtr any, raw json.RawMessage, layerAPI, target api.API) error {
-	if len(raw) == 0 || layerAPI != target {
+// A model may speak several protocols on distinct endpoints. Decode only the
+// overlay for the selected protocol, then apply the saved row's override.
+type chatCompatLayer struct {
+	api        api.API
+	raw        json.RawMessage
+	alternates map[api.API]json.RawMessage
+}
+
+func (l chatCompatLayer) apply(settings, overlayPtr any, target api.API) error {
+	raw := l.raw
+	if l.api != target {
+		raw = l.alternates[target]
+	}
+	if len(raw) == 0 {
 		return nil
 	}
 	if err := DecodeCompat(raw, overlayPtr); err != nil {
@@ -386,6 +382,10 @@ func resolveRerank(
 		ApplyCompat(&settings, overlay)
 	}
 
+	if err := validateCompatPath(settings.Path); err != nil {
+		return nil, fmt.Errorf("rerank compat: %w", err)
+	}
+
 	if raw := strings.TrimSpace(ref.Extra[models.ExtraScoreScale]); raw != "" {
 		scale := api.ScoreScale(strings.ToLower(raw))
 		if scale != api.ScoreProbability && scale != api.ScoreLogit {
@@ -430,6 +430,20 @@ func resolveRerank(
 	return out, nil
 }
 
+// validateCompatPath ensures protocol path overrides stay relative paths under
+// BaseURL and cannot rewrite the target host when concatenated onto a bare
+// scheme://host base URL (e.g. "@attacker.example" or ".attacker.example").
+func validateCompatPath(path string) error {
+	if path == "" {
+		return nil
+	}
+	if !strings.HasPrefix(path, "/") || strings.HasPrefix(path, "//") ||
+		strings.ContainsAny(path, " \t\r\n") {
+		return fmt.Errorf("invalid path override %q: must start with a single '/'", path)
+	}
+	return nil
+}
+
 // resolveEmbeddings merges the embedding layers, in the same order as
 // resolveRerank: protocol default, vendor, model entry, row spec override,
 // then extra_config, which is the operator speaking about this one row.
@@ -459,6 +473,9 @@ func resolveEmbeddings(
 			return nil, fmt.Errorf("embeddings compat: %w", err)
 		}
 		ApplyCompat(&settings, overlay)
+	}
+	if err := validateCompatPath(settings.Path); err != nil {
+		return nil, fmt.Errorf("embeddings compat: %w", err)
 	}
 	// The row may carry a truncation budget, but the extension is vLLM's and
 	// appears in no managed vendor's schema. Dropping it where the vendor
@@ -540,6 +557,9 @@ func resolveTranscriptions(
 			return nil, fmt.Errorf("transcriptions compat: %w", err)
 		}
 		ApplyCompat(&settings, overlay)
+	}
+	if err := validateCompatPath(settings.Path); err != nil {
+		return nil, fmt.Errorf("transcriptions compat: %w", err)
 	}
 	if settings.API != "" {
 		protocol = settings.API

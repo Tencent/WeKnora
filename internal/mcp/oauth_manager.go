@@ -122,6 +122,13 @@ func (m *OAuthManager) StartAuthorization(
 	if err != nil {
 		return "", "", err
 	}
+	// Defense in depth: every caller reaches the registration through here, so
+	// the redirect is re-checked against this deployment before it can be
+	// persisted. Callers still validate first so they can answer with a 400.
+	redirectURI, err = ValidateRedirectURI(redirectURI, RedirectContext{Validated: true})
+	if err != nil {
+		return "", "", err
+	}
 
 	h, err := m.newHandler(ctx, service, tenantID, principal, redirectURI)
 	if err != nil {
@@ -129,8 +136,24 @@ func (m *OAuthManager) StartAuthorization(
 	}
 
 	// Register a client dynamically if the service has no pre-registered client
-	// and we don't have one yet.
+	// and we don't have one yet. A stored registration is shared by every user
+	// of the service, so its redirect_uri must describe a callback this server
+	// still owns. When it does not — a registration made before redirect_uri
+	// validation existed, or one poisoned by another caller — it is replaced
+	// instead of reused, or the next authorization would send other users'
+	// codes to that address.
 	existing, _ := m.repo.GetClient(ctx, tenantID, service.ID)
+	if existing != nil && !registrationRedirectOwned(existing.RedirectURI) {
+		logger.GetLogger(ctx).Warnf(
+			"MCP OAuth client registration replaced: service=%s stored_redirect_uri=%q request_redirect_uri=%q",
+			service.ID, secutils.SanitizeForLog(existing.RedirectURI),
+			secutils.SanitizeForLog(redirectURI),
+		)
+		if err := m.repo.DeleteClient(ctx, tenantID, service.ID); err != nil {
+			return "", "", fmt.Errorf("failed to replace stale OAuth client registration: %w", err)
+		}
+		existing = nil
+	}
 	if _, _, preRegistered := preRegisteredClient(service); !preRegistered && existing == nil {
 		if err := h.RegisterClient(ctx, clientRegistrationName); err != nil {
 			return "", "", fmt.Errorf("dynamic client registration failed: %w", err)
