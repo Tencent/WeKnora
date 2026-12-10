@@ -1,0 +1,169 @@
+{
+  "baseline": {
+    "knowhub_main": "13d4ebc828e81a6904a35979ae630cecbd4494aa",
+    "tencent_main": "22f68558b4f8d68fad06de61532d12bad5cee77e",
+    "ahead": 2611,
+    "behind": 1276,
+    "refetched": true,
+    "rechecked_before_closeout": true,
+    "initial_knowhub_main": "819a6f41145f285ffebe488c6c678c167775b378",
+    "initial_ahead": 2603,
+    "all_four_branches_rebased": true
+  },
+  "pull_requests": [
+    580,
+    581,
+    582,
+    583
+  ],
+  "combined_validation": {
+    "temporary_commit": "535b069c98bae432a539f846eb3c444aa7131f35",
+    "branch_refs_modified": false,
+    "resolved_conflict": "retained both complete editor runtime test sets",
+    "frontend_and_locale_tests": {
+      "passed": 56,
+      "failed": 0
+    },
+    "parser_tests": {
+      "passed": 18,
+      "failed": 0
+    },
+    "go_feishu_targeted_packages": [
+      "core",
+      "drive",
+      "wiki"
+    ],
+    "go_feishu_targeted_result": "PASS",
+    "baseline_at_time": "819a6f41145f285ffebe488c6c678c167775b378"
+  },
+  "individual_parser_regression": {
+    "run": 83,
+    "passed": 80,
+    "skipped": 3
+  },
+  "live_api": {
+    "scope": "existing isolated-test host, read-only requests",
+    "credential_exchange": {
+      "http": 200,
+      "code": 0
+    },
+    "wiki_space_listing": {
+      "http": 200,
+      "code": 0,
+      "visible_spaces": 0
+    },
+    "datasource_enabled": false,
+    "selected_wiki_probes": [
+      {
+        "http": 400,
+        "code": 131002
+      },
+      {
+        "http": 400,
+        "code": 131002
+      },
+      {
+        "http": 400,
+        "code": 131002
+      }
+    ],
+    "drive_resource_acceptance": "PASS_METADATA_ONLY",
+    "live_ingestion_acceptance": "NOT_PASSED",
+    "credential_or_permission_changes": false,
+    "sync_triggered": false,
+    "authorized_wiki_resource_metadata": {
+      "count": 3,
+      "types": [
+        "sheet",
+        "bitable",
+        "docx"
+      ],
+      "result": "PASS"
+    },
+    "authorized_drive_folder_metadata": {
+      "count": 1,
+      "result": "PASS"
+    },
+    "docx_blocks_read": {
+      "http": 200,
+      "code": 0,
+      "blocks": 20,
+      "fully_redacted_fixture": true,
+      "full_document_accepted": false
+    },
+    "json_token_recovery": "PASS_OBSERVED_99991668"
+  },
+  "topology": {
+    "production_app_containers": 1,
+    "test_app_containers": 1,
+    "test_worker_containers": 1
+  },
+  "synthetic_wiki_baseline": {
+    "directories": 8,
+    "latency_ms_per_request": 5,
+    "shared_limiter_rps": 2,
+    "shared_limiter_burst": 2,
+    "serial_ns_per_operation": 4005718000,
+    "live_large_wiki_measurement": false,
+    "concurrency_enabled": false
+  },
+  "production_writes": false,
+  "production_deployments": false,
+  "production_main_merged": false,
+  "upstream_main_merged": false,
+  "latest_combined_validation": {
+    "temporary_commit": "a5c0a53cd7dc5b33cd0daa969acaa0a85938dc25",
+    "knowhub_base": "13d4ebc828e81a6904a35979ae630cecbd4494aa",
+    "branch_refs_modified": false,
+    "frontend_source_identical_to_56_pass_snapshot": true,
+    "parser_source_identical_to_18_pass_snapshot": true,
+    "go_full_packages": {
+      "core": {
+        "result": "PASS",
+        "seconds": 6.645
+      },
+      "wiki": {
+        "result": "PASS",
+        "seconds": 113.967
+      },
+      "drive": {
+        "result": "PASS",
+        "seconds": 66.034
+      }
+    }
+  },
+  "latest_ci_snapshot": {
+    "580": {
+      "head": "25368efe1a8c6d1a76c3335aaadfb6fee2629568",
+      "success": 1,
+      "skipped": 1,
+      "running": 3,
+      "queued": 20
+    },
+    "581": {
+      "head": "bec4b109f0246a3180acf45b285526a044a30435",
+      "success": 1,
+      "skipped": 1,
+      "running": 1,
+      "pending": 3,
+      "queued": 7
+    },
+    "582": {
+      "head": "c56c67a85e69317e197d715e8f9e98bafd6356ab",
+      "success": 0,
+      "skipped": 1,
+      "running": 2,
+      "pending": 1,
+      "queued": 9
+    },
+    "583": {
+      "head": "e1b65e681b1766cd074e80fe4c8a40b73316be39",
+      "success": 6,
+      "skipped": 1,
+      "running": 8,
+      "queued": 8
+    },
+    "overall": "PENDING_NOT_ACCEPTED",
+    "failure_conclusions_observed": 0
+  }
+}

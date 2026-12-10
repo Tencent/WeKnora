@@ -7138,6 +7138,13 @@ const messages = {
     minutesAgo: '{n}分前',
     hoursAgo: '{n}時間前',
     daysAgo: '{n}日前',
+    resourceAccess: {
+      check: '選択したリソースの権限を確認',
+      verified: '選択したリソースの一覧またはメタデータへのアクセスを確認しました。',
+      failed: '一部のアクセスを確認できませんでした。アプリとリソースの権限を確認してください。',
+      boundary: '保存済みの認証情報で最大20件を確認します。本文、エクスポート、ダウンロードの権限は同期時に個別に確認します。この結果は保存や同期を妨げません。',
+      resourceNumber: 'リソース {index}',
+    },
     syncError: {
       feishu_export_timeout: 'Feishu 文書のエクスポートがタイムアウトしました。次回の同期で再試行します。',
       feishu_export_forbidden: 'Feishu がエクスポートを拒否しました。文書とアプリの権限を確認してください。',

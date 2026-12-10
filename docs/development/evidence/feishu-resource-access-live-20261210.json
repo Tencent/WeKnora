@@ -1,0 +1,18 @@
+{
+  "test": "TestResourceAccessProbeLiveReadOnly",
+  "knowhub_base": "13d4ebc828e81a6904a35979ae630cecbd4494aa",
+  "provider": "actual Feishu Open Platform",
+  "credential_source": "existing isolated-test application, CurrentUser DPAPI SSH access",
+  "authorized_fixture_sources": "existing approved Wiki links and Drive selection, no identifiers retained",
+  "wiki": {"resources": 3, "underlying_types": ["sheet", "bitable", "docx"], "metadata_result": "PASS"},
+  "drive": {"folders": 1, "metadata_result": "PASS"},
+  "shared_limiter_rps": 2,
+  "shared_limiter_burst": 2,
+  "content_access": "NOT_CHECKED",
+  "export_download_acceptance": "NOT_CHECKED",
+  "full_ingestion_acceptance": "NOT_PASSED",
+  "datasource_enabled_changed": false,
+  "permissions_changed": false,
+  "sync_triggered": false,
+  "production_writes": false
+}

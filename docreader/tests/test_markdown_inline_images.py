@@ -53,6 +53,30 @@ class MarkdownInlineImageTests(unittest.TestCase):
                 doc = self.parse(raw)
                 self.assertEqual(len(doc.images), 1)
 
+    def test_adjacent_linked_and_reference_images_do_not_claim_embedded_opener(self):
+        for preceding in ('![linked](logo.png)', '![reference][logo]'):
+            with self.subTest(preceding=preceding):
+                raw = f'{preceding} and `{IMAGE}`'
+                doc = self.parse(raw)
+                self.assertEqual(doc.content, raw)
+                self.assertEqual(doc.images, {})
+                raw = f'\\{preceding} and {IMAGE}'
+                doc = self.parse(raw)
+                self.assertEqual(len(doc.images), 1)
+                path, payload = next(iter(doc.images.items()))
+                self.assertEqual(payload, PNG_B64)
+                self.assertEqual(doc.content, f'\\{preceding} and ![example]({path})')
+
+    def test_alt_right_bracket_adjacent_and_quote_images(self):
+        for raw in (
+            f'![path]suffix](data:image/png;base64,{PNG_B64})',
+            f'{IMAGE}{IMAGE}',
+            f'> {IMAGE}',
+        ):
+            with self.subTest(raw=raw):
+                doc = self.parse(raw)
+                self.assertEqual(len(doc.images), 2 if raw == f'{IMAGE}{IMAGE}' else 1)
+
     def test_even_backslashes_still_allow_code(self):
         raw = f"\\\\`{IMAGE}`"
         doc = self.parse(raw)

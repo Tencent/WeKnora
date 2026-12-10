@@ -1208,6 +1208,13 @@ const messages = {
       loadAuthHint: "앱 자격 증명이 유효하지 않거나 드라이브 권한이 없습니다. App ID / App Secret 및 drive:drive:readonly 권한을 확인하세요.",
       loadNotFoundHint: "folder_token이 존재하지 않거나 삭제되었습니다. 페이슈 드라이브 폴더 URL에서 복사한 토큰이 맞는지 확인하세요.",
     },
+    resourceAccess: {
+      check: '선택한 리소스 접근 확인',
+      verified: '선택한 리소스의 목록 또는 메타데이터 접근을 확인했습니다.',
+      failed: '일부 접근을 확인하지 못했습니다. 앱과 리소스 권한을 확인하세요.',
+      boundary: '저장된 인증 정보로 최대 20개를 확인합니다. 본문, 내보내기 및 다운로드 권한은 동기화 중 별도로 확인합니다. 이 결과는 저장이나 동기화를 차단하지 않습니다.',
+      resourceNumber: '리소스 {index}',
+    },
     syncError: {
       feishu_export_timeout: 'Feishu 문서 내보내기 시간이 초과되었습니다. 다음 동기화에서 다시 시도합니다.',
       feishu_export_forbidden: 'Feishu에서 내보내기를 거부했습니다. 문서와 앱 권한을 확인하세요.',

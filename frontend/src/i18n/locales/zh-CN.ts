@@ -1281,6 +1281,13 @@ export default {
       loadAuthHint: "应用凭证无效或缺少云盘权限，请检查 App ID / App Secret 及 drive:drive:readonly 等权限。",
       loadNotFoundHint: "folder_token 不存在或已删除，请确认从飞书云盘文件夹 URL 复制的 token 正确。",
     },
+    resourceAccess: {
+      check: '验证所选资源访问',
+      verified: '所选资源的目录或元数据访问已验证。',
+      failed: '资源访问未能全部验证，请检查应用授权及资源权限。',
+      boundary: '此检查最多验证 20 项资源，使用已保存的凭证；正文读取、导出及下载权限将在同步时独立校验。验证结果不会阻止正常保存或同步。',
+      resourceNumber: '资源 {index}',
+    },
     syncError: {
       feishu_export_timeout: '飞书文档导出超时，将在下次同步重试。',
       feishu_export_forbidden: '飞书拒绝导出，请检查文档导出权限及应用授权。',
