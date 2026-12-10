@@ -8,8 +8,8 @@ import (
 	"gorm.io/gorm"
 )
 
-func auditDataSourceStatus(tx *gorm.DB, source *types.DataSource, old, new, reason, writer string) error {
-	if old == new {
+func auditDataSourceStatus(tx *gorm.DB, source *types.DataSource, oldStatus, newStatus, reason, writer string) error {
+	if oldStatus == newStatus {
 		return nil
 	}
 	// Lite/old-schema fixtures do not have the enterprise audit table. Production
@@ -19,7 +19,7 @@ func auditDataSourceStatus(tx *gorm.DB, source *types.DataSource, old, new, reas
 	}
 	e, _ := types.SyncExecutionFromContext(tx.Statement.Context)
 	details, _ := json.Marshal(map[string]any{
-		"old": old, "new": new, "reason": reason, "writer": writer,
+		"old": oldStatus, "new": newStatus, "reason": reason, "writer": writer,
 		"sync_log_id": e.SyncLogID, "execution_generation": e.Generation,
 	})
 	return tx.Create(&types.AuditLog{

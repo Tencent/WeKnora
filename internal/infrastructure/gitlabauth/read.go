@@ -20,6 +20,7 @@ import (
 	"golang.org/x/sync/errgroup"
 )
 
+// ReadTarget identifies the exact project, ref, path and stored source hash.
 type ReadTarget struct{ ProjectID, Ref, Path, FileHash string }
 
 type selection struct {
@@ -28,6 +29,7 @@ type selection struct {
 	Paths     []string `json:"paths"`
 }
 
+// VerifyReadAccess checks the live identity, selected scope and each file's readability.
 func VerifyReadAccess(ctx context.Context, config *types.DataSourceConfig, targets []ReadTarget) error {
 	defer perftrace.Measure(ctx, perftrace.GitLabAuthorization)()
 	if config == nil || len(targets) > 2048 {

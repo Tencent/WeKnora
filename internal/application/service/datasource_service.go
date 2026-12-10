@@ -1821,11 +1821,11 @@ func (h *streamSyncHandler) Emit(ctx context.Context, item types.FetchedItem) er
 		if err != nil && !gitLabGlobalIngestFailure(err) {
 			// A committed failure receipt owns this file before the project cursor
 			// may advance. Other files continue; no failed item is called accepted.
-			if retained := h.retainGitLabFailure(ctx, item, err); retained == nil {
+			retained := h.retainGitLabFailure(ctx, item, err)
+			if retained == nil {
 				return nil
-			} else {
-				err = retained
 			}
+			err = retained
 		} else if err == nil {
 			if repo, ok := h.svc.dsRepo.(gitLabFailureRepository); ok {
 				state := "accepted"

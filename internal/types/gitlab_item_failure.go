@@ -5,8 +5,10 @@ import (
 	"time"
 )
 
+// ErrOrdinaryCandidatePending prevents replacing a version still owned by durable processing.
 var ErrOrdinaryCandidatePending = errors.New("previous source version is still settling")
 
+// GitLabItemRetryScope isolates automatic file compensation from Wiki and manual recovery work.
 const GitLabItemRetryScope = "gitlab_item_retry"
 
 // GitLabItemFailure owns an unaccepted file independently of the project cursor.

@@ -36,6 +36,7 @@ func gitLabProcessingHash(tx *gorm.DB, source *types.DataSource) (string, error)
 	return hex.EncodeToString(sum[:]), nil
 }
 
+// RecordGitLabItemFailure commits a fenced per-file compensation receipt before cursor advancement.
 func (r *DataSourceRepository) RecordGitLabItemFailure(ctx context.Context, source *types.DataSource,
 	failure *types.GitLabItemFailure,
 ) error {
@@ -96,6 +97,7 @@ func (r *DataSourceRepository) RecordGitLabItemFailure(ctx context.Context, sour
 	})
 }
 
+// ListGitLabItemFailures reads bounded unresolved receipts under the current execution fence.
 func (r *DataSourceRepository) ListGitLabItemFailures(
 	ctx context.Context,
 	source *types.DataSource,
@@ -142,6 +144,7 @@ func (r *DataSourceRepository) ListGitLabItemFailures(
 	return result, err
 }
 
+// ResolveGitLabItemFailure retains the receipt and records its accepted or deleted disposition.
 func (r *DataSourceRepository) ResolveGitLabItemFailure(
 	ctx context.Context,
 	source *types.DataSource,
