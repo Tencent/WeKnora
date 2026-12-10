@@ -11,17 +11,20 @@ import (
 
 	"github.com/Tencent/WeKnora/internal/application/repository"
 	"github.com/Tencent/WeKnora/internal/perftrace"
-	fixture "github.com/Tencent/WeKnora/internal/testutil/documentaccess"
 	"github.com/Tencent/WeKnora/internal/types"
 	secutils "github.com/Tencent/WeKnora/internal/utils"
 	"github.com/stretchr/testify/require"
 )
 
 func TestGitLabSyncFailureKeepsLiveAuthorizedWikiAndRechecksRevocation(t *testing.T) {
-	f := fixture.New(t)
+	// Reuse the existing formally migrated PostgreSQL fixture when configured;
+	// ordinary unit runs retain SQLite coverage.
+	f := wikiPendingRegenerationFixture(t)
 	f.PreparePublished(t)
 	types.EnableLegacyReadGuards(f.DB)
-	t.Setenv("KNOWHUB_GITLAB_LIVE_AUTHORIZATION", "true")
+	// Seal using the previous active-only path. Enabling live authorization must
+	// validate that original seal rather than requiring historical re-signing.
+	t.Setenv("KNOWHUB_GITLAB_LIVE_AUTHORIZATION", "false")
 	t.Setenv("SSRF_WHITELIST", "127.0.0.1,::1,localhost")
 	secutils.ResetSSRFWhitelistForTest()
 	t.Cleanup(secutils.ResetSSRFWhitelistForTest)
@@ -80,6 +83,7 @@ func TestGitLabSyncFailureKeepsLiveAuthorizedWikiAndRechecksRevocation(t *testin
 		}))
 	}
 	// A sync-health change is not an authorization grant. Live GitLab checks remain mandatory.
+	t.Setenv("KNOWHUB_GITLAB_LIVE_AUTHORIZATION", "true")
 	require.NoError(t, f.DB.Exec("UPDATE data_sources SET status='error' WHERE id='gitlab-read'").Error)
 	ctx, trace := perftrace.New(context.Background())
 	ctx = repository.WithWikiReadProofSession(ctx)
