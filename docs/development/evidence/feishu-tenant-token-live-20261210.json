@@ -1,0 +1,18 @@
+{
+  "test": "TestTenantTokenRecoveryLiveReadOnly",
+  "provider": "actual Feishu Open Platform",
+  "mode": "explicit opt-in, read-only",
+  "initial_observation": {"http": 400, "code": 99991668, "result": "not recovered before adding observed token rejection code"},
+  "final_result": "PASS",
+  "rejected_cache": "deliberately invalid local token, not a naturally expired real token",
+  "transient_retries": 0,
+  "shared_limiter_rps": 2,
+  "shared_limiter_burst": 2,
+  "scope": "JSON authentication recovery only",
+  "real_file_download_accepted": false,
+  "resource_content_access_accepted": false,
+  "application_settings_changed": false,
+  "resource_permissions_changed": false,
+  "sync_triggered": false,
+  "secrets_persisted_in_repository": false
+}

@@ -610,7 +610,7 @@ func (c *Client) doRequestBytesLoop(
 			TransportCause:  TransportErrorCategory(apiErr.Cause),
 		})
 		if authenticated && (!personal || application) && !tenantRecovered && apiErr.HTTPStatus != http.StatusForbidden &&
-			(apiErr.HTTPStatus == http.StatusUnauthorized || apiErr.Code == 99991663) {
+			(apiErr.HTTPStatus == http.StatusUnauthorized || apiErr.Code == 99991663 || apiErr.Code == 99991668) {
 			tenantRecovered = true
 			c.invalidateRejectedTenantToken(token)
 			if !application {

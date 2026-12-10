@@ -57,3 +57,22 @@ func TestTenantTokenRecoveryPreservesNewerSharedToken(t *testing.T) {
 	require.Empty(t, c.token.cache)
 	require.True(t, c.token.expAt.IsZero())
 }
+
+// The isolated live provider returned HTTP400/99991668 for a deliberately
+// invalid local cache. Keep it within the same one-recovery budget.
+func TestTenantTokenRecoveryObservedInvalidCacheCode(t *testing.T) {
+	calls := 0
+	server, cfg := retryTestServer("/target", func(w http.ResponseWriter, _ *http.Request) {
+		calls++
+		if calls == 1 {
+			w.WriteHeader(http.StatusBadRequest)
+			writeJSON(w, ApiResponse{Code: 99991668})
+			return
+		}
+		writeJSON(w, ApiResponse{})
+	})
+	defer server.Close()
+	client := fastRetryClient(cfg, 0)
+	require.NoError(t, client.DoRequest(context.Background(), http.MethodGet, "/target", nil, nil))
+	require.Equal(t, 2, calls)
+}
