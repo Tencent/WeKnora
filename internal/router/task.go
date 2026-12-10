@@ -50,6 +50,7 @@ type AsynqTaskParams struct {
 	WikiIngest           interfaces.TaskHandler `name:"wikiIngest"`
 	TemporaryDocument    interfaces.TemporaryDocumentService
 	MemoryService        interfaces.MemoryService
+	MasteryCitation      interfaces.TaskHandler `name:"masteryCitation"`
 	DeadLetterRepo       interfaces.TaskDeadLetterRepository
 	SpanTracker          service.SpanTracker
 	ResourceCleaner      interfaces.ResourceCleaner `optional:"true"`
@@ -388,6 +389,7 @@ func RunAsynqServer(params AsynqTaskParams) (*asynq.ServeMux, error) {
 
 	// Register long-term memory distillation handler
 	mux.HandleFunc(types.TypeMemoryExtract, params.MemoryService.Handle)
+	mux.HandleFunc(types.TypeMasteryCitation, params.MasteryCitation.Handle)
 
 	// Start every pool non-blockingly via Start (not Run, which installs a
 	// competing OS signal handler and races cmd/server/main.go on SIGTERM).
