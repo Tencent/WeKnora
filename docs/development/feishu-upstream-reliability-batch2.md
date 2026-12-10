@@ -1,6 +1,6 @@
 # 第二批：应用 Token 恢复与编辑会话
 
-独立基于 KnowHub `819a6f4`，不依赖第一批。参考 [Tencent #5859](https://github.com/Tencent/WeKnora/pull/5859) 与尚未合并的 [#6487](https://github.com/Tencent/WeKnora/pull/6487)，按本地结构重写最小补丁。
+初始基于 KnowHub `819a6f4`，收尾重放到最新main `13d4ebc828e81a6904a35979ae630cecbd4494aa`，不依赖第一批并保留新main的Wiki修复。参考 [Tencent #5859](https://github.com/Tencent/WeKnora/pull/5859) 与尚未合并的 [#6487](https://github.com/Tencent/WeKnora/pull/6487)，按本地结构重写最小补丁。
 
 ## 原始缺陷与实现
 
