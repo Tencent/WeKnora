@@ -27,6 +27,7 @@ func TestHousekeepingWikiRearmPostgresRedis(t *testing.T) {
 	for _, ddl := range []string{knowledgeTestDDL, housekeepingSpansDDL, housekeepingPendingOpsDDL} {
 		ddl = strings.ReplaceAll(ddl, "INTEGER PRIMARY KEY AUTOINCREMENT", "BIGSERIAL PRIMARY KEY")
 		ddl = strings.ReplaceAll(ddl, "DATETIME", "TIMESTAMPTZ")
+		ddl = strings.ReplaceAll(ddl, "payload     TEXT", "payload     JSONB")
 		require.NoError(t, db.Exec(ddl).Error)
 	}
 	ctx := context.Background()

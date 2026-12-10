@@ -3,12 +3,13 @@ package service
 import (
 	"context"
 	"encoding/json"
+	"testing"
+	"time"
+
 	"github.com/Tencent/WeKnora/internal/application/repository"
 	"github.com/Tencent/WeKnora/internal/types"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
-	"testing"
-	"time"
 )
 
 // Wiki retries supersede open subspans without advancing the knowledge row.
@@ -65,4 +66,21 @@ func TestHousekeepingRearmsWikiDespiteRetryHeartbeats(t *testing.T) {
 	}
 	status, _ := readKnowledgeStatus(t, db, "k-active")
 	assert.Equal(t, types.ParseStatusProcessing, status)
+}
+
+func TestHousekeepingWikiHeldDefersUnknownHeartbeat(t *testing.T) {
+	db := setupHousekeepingDB(t)
+	svc := newHousekeepingSvcForTest(db)
+	queue := &wikiGuardTaskQueue{}
+	svc.task = queue
+	insertKnowledge(t, db, "held", types.ParseStatusFinalizing, time.Now().Add(-72*time.Hour))
+	insertWikiPendingOp(t, db, "kb-held", "held")
+	require.NoError(t, db.Exec("UPDATE knowledges SET knowledge_base_id='kb-held'").Error)
+	require.NoError(t, db.Exec("DROP TABLE knowledge_processing_spans").Error)
+	svc.runSweep(context.Background())
+	status, message := readKnowledgeStatus(t, db, "held")
+	require.Equal(t, types.ParseStatusFinalizing, status)
+	require.Empty(t, message, "unknown heartbeat is not proof of 48-hour expiry")
+	require.EqualValues(t, 1, countWikiOps(t, db, "held"))
+	require.Empty(t, queue.tasks)
 }
