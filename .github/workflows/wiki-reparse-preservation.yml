@@ -1,0 +1,48 @@
+name: Wiki reparse preservation
+on:
+  pull_request:
+    branches: [main]
+    paths:
+      - 'internal/application/service/wiki_ingest_batch.go'
+      - 'internal/application/service/wiki_ingest_reparse_test.go'
+      - 'internal/agent/prompts_wiki*.go'
+      - '.github/workflows/wiki-reparse-preservation.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  regression:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    services:
+      postgres:
+        image: paradedb/paradedb:v0.22.2-pg17
+        env:
+          POSTGRES_USER: postgres
+          POSTGRES_PASSWORD: synthetic-preservation-only
+          POSTGRES_DB: preservation_test
+        ports: ['5432:5432']
+        options: >-
+          --health-cmd "pg_isready -U postgres -d preservation_test"
+          --health-interval 5s --health-timeout 5s --health-retries 12
+    steps:
+      - uses: actions/checkout@v6
+      - uses: actions/setup-go@v6
+        with:
+          go-version: '1.26.8'
+          cache: true
+      - name: Preserve omissions, replacement prompts and actual deletion protections
+        env:
+          GOTOOLCHAIN: local
+          CGO_ENABLED: '1'
+          WIKI_HISTORY_POSTGRES_DSN: postgres://postgres:synthetic-preservation-only@127.0.0.1:5432/preservation_test?sslmode=disable
+        run: |
+          set -o pipefail
+          mkdir -p evidence
+          git rev-parse HEAD > evidence/source.txt
+          go test -race -json -count=1 -timeout=15m ./internal/agent ./internal/application/service -run 'TestWikiPageModifyRemoval|TestWikiReparse|TestWikiOrphanRetraction|TestWikiWrite|TestWikiProductionUnknown|TestWikiHistoryPostgres|TestWikiInputTracePostgres' | tee evidence/tests.jsonl
+      - uses: actions/upload-artifact@v6
+        if: always()
+        with:
+          name: wiki-reparse-${{ github.sha }}
+          path: evidence/

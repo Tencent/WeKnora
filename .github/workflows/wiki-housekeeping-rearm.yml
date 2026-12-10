@@ -1,0 +1,55 @@
+name: Wiki housekeeping rearm
+on:
+  pull_request:
+    branches: [main]
+    paths:
+      - 'internal/application/service/knowledge_housekeeping*.go'
+      - '.github/workflows/wiki-housekeeping-rearm.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  regression:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    services:
+      postgres:
+        image: paradedb/paradedb:v0.22.2-pg17
+        env:
+          POSTGRES_USER: postgres
+          POSTGRES_PASSWORD: synthetic-housekeeping-only
+          POSTGRES_DB: housekeeping_test
+        ports: ['5432:5432']
+        options: >-
+          --health-cmd "pg_isready -U postgres -d housekeeping_test"
+          --health-interval 5s --health-timeout 5s --health-retries 12
+      redis:
+        image: redis:7
+        ports: ['6379:6379']
+        options: >-
+          --health-cmd "redis-cli ping"
+          --health-interval 5s --health-timeout 5s --health-retries 12
+    steps:
+      - uses: actions/checkout@v6
+      - uses: actions/setup-go@v6
+        with:
+          go-version: '1.26.8'
+          cache: true
+      - name: Unit and actual PostgreSQL Redis recovery boundaries
+        env:
+          GOTOOLCHAIN: local
+          CGO_ENABLED: '1'
+          SYNC_EXECUTION_POSTGRES_DSN: postgres://postgres:synthetic-housekeeping-only@127.0.0.1:5432/housekeeping_test?sslmode=disable
+          REQUIRE_SYNC_EXECUTION_POSTGRES: '1'
+          WIKI_HOUSEKEEPING_REDIS_ADDR: 127.0.0.1:6379
+          REQUIRE_WIKI_HOUSEKEEPING_INTEGRATION: '1'
+        run: |
+          set -o pipefail
+          mkdir -p evidence
+          git rev-parse HEAD > evidence/source.txt
+          go test -race -json -count=1 -timeout=15m ./internal/application/service -run 'TestHousekeeping|TestSplitExpiredWikiHolds|TestStalledWikiReport|TestWikiFinalizeHistorical|TestWikiFinalizeSchedules|TestWikiFinalizeRetains' | tee evidence/tests.jsonl
+      - uses: actions/upload-artifact@v6
+        if: always()
+        with:
+          name: wiki-housekeeping-${{ github.sha }}
+          path: evidence/
