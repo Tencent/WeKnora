@@ -21,6 +21,7 @@ func (t *jsonFeedTranslator) Translate(feed interface{}) (*gofeed.Feed, error) {
 	// The default translator validates the type and preserves item order.
 	for i, item := range feed.(*feedjson.Feed).Items {
 		if strings.TrimSpace(item.ContentHTML) == "" {
+			translated.Items[i].Content = item.ContentText
 			translated.Items[i].Custom = map[string]string{"content_type": "text/plain"}
 		}
 	}
