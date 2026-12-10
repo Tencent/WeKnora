@@ -81,7 +81,11 @@ DatasourceEnabled与个人OAuth Enabled分别控制；平台模式只用于大�
 
 组合验证使用不改分支引用的临时Git树（合成提交`535b069c98bae432a539f846eb3c444aa7131f35`），唯一冲突是编辑器测试新增块；保留两侧完整用例后，组件及五语种审计共56项通过。组合的Go Feishu core/drive/wiki专项回归通过，含Token恢复、去重恢复/重叠根、资源探测、Docx、错误分类、系统凭证及链接原型。组合完整锁定Parser环境18项通过，含CSV图片字面安全、XLSX合并与Markdown图片。临时树没有合入任何main，也没有发布成生产代码。
 
-草稿PR不能视为生产发布许可。真实验收还需可用且获授权的Wiki/Drive/Docx/Sheet/Bitable/文件fixture；不能通过放宽权限、启用生产应用、绕过个人身份或审批来弥补缺失证据。上述未完成的CI和真实API验收明确保留为PENDING，不记为PASS。
+新main上的四批最终组合树为`a5c0a53cd7dc5b33cd0daa969acaa0a85938dc25`，同样未修改任何分支引用。其frontend与docreader/parser及测试源码与上述56项/18项PASS快照逐文件一致；新组合的Feishu core、wiki、drive三个完整包再次全部通过（分别6.645秒、113.967秒、66.034秒），包含新增真实Docx脱敏fixture和Token拒绝码99991668。此为本地包回归，不替代Linux service/race CI或真实全链路验收。
+
+收尾再次核对四个PR：均为draft，base均为`13d4ebc828e81a6904a35979ae630cecbd4494aa`；最新代码head分别为`25368efe1`、`bec4b109f`、`c56c67a85`、`e1b65e681`。该轮Actions已触发，查询时仍排队/运行，无失败结论；不能继承上表旧提交的PASS。最终文档提交不改变被测业务代码。
+
+草稿PR不能视为生产发布许可。已有授权资源仅完成上述只读验证；完整导入/导出/下载、历史Knowledge/Chunk/向量不变性与权限撤销/恢复生命周期仍需在隔离环境验收。没有把测试机`datasource_enabled=false`改为启用，也没有触发完整同步。上述未完成的CI和真实API验收明确保留为PENDING，不记为PASS。
 
 真实只读证据另见第二批`feishu-tenant-token-live-20261210.json`、第四批`feishu-resource-access-live-20261210.json`；完全脱敏的真实Docx Blocks协议样本位于第三批`core/testdata/docx-live-redacted.json`。这些文件不包含应用凭证、原始正文或真实资源标识。
 

@@ -110,5 +110,60 @@
   "production_writes": false,
   "production_deployments": false,
   "production_main_merged": false,
-  "upstream_main_merged": false
+  "upstream_main_merged": false,
+  "latest_combined_validation": {
+    "temporary_commit": "a5c0a53cd7dc5b33cd0daa969acaa0a85938dc25",
+    "knowhub_base": "13d4ebc828e81a6904a35979ae630cecbd4494aa",
+    "branch_refs_modified": false,
+    "frontend_source_identical_to_56_pass_snapshot": true,
+    "parser_source_identical_to_18_pass_snapshot": true,
+    "go_full_packages": {
+      "core": {
+        "result": "PASS",
+        "seconds": 6.645
+      },
+      "wiki": {
+        "result": "PASS",
+        "seconds": 113.967
+      },
+      "drive": {
+        "result": "PASS",
+        "seconds": 66.034
+      }
+    }
+  },
+  "latest_ci_snapshot": {
+    "580": {
+      "head": "25368efe1a8c6d1a76c3335aaadfb6fee2629568",
+      "success": 1,
+      "skipped": 1,
+      "running": 3,
+      "queued": 20
+    },
+    "581": {
+      "head": "bec4b109f0246a3180acf45b285526a044a30435",
+      "success": 1,
+      "skipped": 1,
+      "running": 1,
+      "pending": 3,
+      "queued": 7
+    },
+    "582": {
+      "head": "c56c67a85e69317e197d715e8f9e98bafd6356ab",
+      "success": 0,
+      "skipped": 1,
+      "running": 2,
+      "pending": 1,
+      "queued": 9
+    },
+    "583": {
+      "head": "e1b65e681b1766cd074e80fe4c8a40b73316be39",
+      "success": 6,
+      "skipped": 1,
+      "running": 8,
+      "queued": 8
+    },
+    "overall": "PENDING_NOT_ACCEPTED",
+    "failure_conclusions_observed": 0
+  }
 }
