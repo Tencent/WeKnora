@@ -11,6 +11,12 @@ import (
 
 // KnowledgeService defines the interface for knowledge services.
 type KnowledgeService interface {
+	// ListManualKnowledgeRevisions lists source snapshots under the current document's read permission.
+	ListManualKnowledgeRevisions(
+		ctx context.Context, id string, before, limit int,
+	) (*types.ManualKnowledgeRevisionPage, error)
+	// GetManualKnowledgeRevision reads one immutable source snapshot.
+	GetManualKnowledgeRevision(ctx context.Context, id string, version int) (*types.ManualKnowledgeRevision, error)
 	// ReplaceKnowledgeFromDataSource atomically retires the previous row and inserts
 	// its replacement before enqueueing parsing or deleting the previous resources.
 	ReplaceKnowledgeFromDataSource(ctx context.Context, knowledgeID string, item *types.FetchedItem,
@@ -249,6 +255,16 @@ type KnowledgeService interface {
 
 // KnowledgeRepository defines the interface for knowledge repositories.
 type KnowledgeRepository interface {
+	// SaveManualKnowledgeRevision atomically persists source and history, checking the previously loaded version.
+	SaveManualKnowledgeRevision(ctx context.Context, knowledge *types.Knowledge, expectedVersion int) error
+	// ListManualKnowledgeRevisions returns metadata only, newest first.
+	ListManualKnowledgeRevisions(
+		ctx context.Context, tenantID uint64, id string, before, limit int,
+	) ([]types.ManualKnowledgeRevision, error)
+	// GetManualKnowledgeRevision returns the full Markdown source of a snapshot.
+	GetManualKnowledgeRevision(
+		ctx context.Context, tenantID uint64, id string, version int,
+	) (*types.ManualKnowledgeRevision, error)
 	// ReplaceKnowledge soft-deletes before and inserts after with its tag relations
 	// in one short transaction.
 	// A stale before snapshot is rejected without deleting or inserting either row.

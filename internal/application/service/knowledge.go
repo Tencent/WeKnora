@@ -859,6 +859,7 @@ func (s *knowledgeService) UpdateKnowledge(ctx context.Context, knowledge *types
 		logger.Errorf(ctx, "Failed to get knowledge record: %v", err)
 		return err
 	}
+	manualTitleChanged := record.IsManual() && knowledge.Title != "" && knowledge.Title != record.Title
 	// if need other fields update, please add here
 	if knowledge.Title != "" {
 		record.Title = knowledge.Title
@@ -900,8 +901,32 @@ func (s *knowledgeService) UpdateKnowledge(ctx context.Context, knowledge *types
 		record.CustomMetadata = knowledge.CustomMetadata
 	}
 
-	// Update knowledge record in the repository
-	if err := s.repo.UpdateKnowledge(ctx, record); err != nil {
+	// Manual title changes are source revisions too; status/summary workers
+	// use the ordinary save, which cannot overwrite source fields.
+	var saveErr error
+	if manualTitleChanged {
+		meta, err := record.ManualMetadata()
+		if err != nil || meta == nil {
+			return werrors.NewBadRequestError("invalid manual source metadata")
+		}
+		expectedVersion := meta.Version
+		fields, err := record.Metadata.Map()
+		if err != nil || fields == nil {
+			return werrors.NewBadRequestError("invalid manual source metadata")
+		}
+		fields["version"] = expectedVersion + 1
+		fields["updated_at"] = time.Now().UTC().Format(time.RFC3339)
+		encoded, err := json.Marshal(fields)
+		if err != nil {
+			return err
+		}
+		record.Metadata = types.JSON(encoded)
+		record.UpdatedAt = time.Now()
+		saveErr = s.saveManualRevision(ctx, record, expectedVersion)
+	} else {
+		saveErr = s.repo.UpdateKnowledge(ctx, record)
+	}
+	if err := saveErr; err != nil {
 		logger.Errorf(ctx, "Failed to update knowledge: %v", err)
 		return err
 	}

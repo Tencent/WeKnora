@@ -362,6 +362,11 @@ func (r *knowledgeRepository) UpdateKnowledge(ctx context.Context, knowledge *ty
 	if knowledge.CustomMetadata == nil {
 		omit = append(append([]string{}, omitFieldsOnUpdate...), "custom_metadata")
 	}
+	if knowledge.IsManual() {
+		// Source edits belong to SaveManualKnowledgeRevision. An indexing worker
+		// holding an older full row must not roll back its source or title.
+		return r.updateManualKnowledge(ctx, knowledge, omit)
+	}
 	err := r.db.WithContext(ctx).Omit(omit...).Save(knowledge).Error
 	return err
 }
@@ -370,6 +375,20 @@ func (r *knowledgeRepository) UpdateKnowledge(ctx context.Context, knowledge *ty
 func (r *knowledgeRepository) UpdateKnowledgeBatch(ctx context.Context, knowledgeList []*types.Knowledge) error {
 	if len(knowledgeList) == 0 {
 		return nil
+	}
+	for _, knowledge := range knowledgeList {
+		if knowledge.IsManual() {
+			return r.db.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
+				for _, row := range knowledgeList {
+					if row != nil {
+						if err := (&knowledgeRepository{db: tx}).UpdateKnowledge(ctx, row); err != nil {
+							return err
+						}
+					}
+				}
+				return nil
+			})
+		}
 	}
 	for _, knowledge := range knowledgeList {
 		if knowledge != nil {
@@ -598,6 +617,9 @@ func (r *knowledgeRepository) UpdateKnowledgeColumn(
 	column string,
 	value interface{},
 ) error {
+	if column == "metadata" {
+		return r.updateMetadataPreservingManualSource(ctx, id, value)
+	}
 	if column == "error_message" {
 		switch v := value.(type) {
 		case string:

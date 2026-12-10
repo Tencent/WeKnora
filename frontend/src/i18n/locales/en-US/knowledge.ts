@@ -595,6 +595,19 @@ export default {
     }
   },
   manualEditor: {
+    history: {
+      open: "History",
+      title: "Source revision history",
+      from: "From version",
+      to: "To version",
+      diff: "Changes",
+      source: "Source snapshot",
+      empty: "No saved revisions yet.",
+      retention: "Full Markdown source and titles are retained. Existing documents gain a baseline on their first edit. History is not automatically pruned; old attachments may be unavailable.",
+      loadMore: "Load older versions",
+      error: "Could not load revision history. Please retry.",
+      unknownEditor: "Editor unknown",
+    },
     assistant: {
       button: 'Assistant',
       tooltip: 'Let the assistant help you write',
