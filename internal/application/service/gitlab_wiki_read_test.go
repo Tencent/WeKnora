@@ -40,18 +40,42 @@ func TestGitLabSyncFailureKeepsLiveAuthorizedWikiAndRechecksRevocation(t *testin
 	defer server.Close()
 	config, _ := json.Marshal(map[string]any{
 		"type": "gitlab", "credentials": map[string]string{"base_url": server.URL, "access_token": "synthetic"},
-		"settings": map[string]any{"projects": []any{map[string]any{"project_id": "1317", "ref": "master", "paths": []string{"docs"}}}},
+		"settings": map[string]any{
+			"projects": []any{map[string]any{"project_id": "1317", "ref": "master", "paths": []string{"docs"}}},
+		},
 	})
-	require.NoError(t, f.DB.Exec(`INSERT INTO data_sources(id,tenant_id,knowledge_base_id,name,type,config,status,legacy_access_state) VALUES('gitlab-read',1,'public-two','test','gitlab',?,'active','unmanaged')`, string(config)).Error)
-	meta, _ := json.Marshal(map[string]string{"datasource_id": "gitlab-read", "external_id": "gitlab:source:1317:master:docs/readme.md", "gitlab_project_id": "1317", "gitlab_ref": "master", "gitlab_path": "docs/readme.md"})
-	require.NoError(t, f.DB.Exec("UPDATE knowledges SET channel='gitlab',metadata=? WHERE id='public-two-doc'", string(meta)).Error)
+	require.NoError(
+		t,
+		f.DB.Exec(
+			`INSERT INTO data_sources(id,tenant_id,knowledge_base_id,name,type,config,status,legacy_access_state)
+			 VALUES('gitlab-read',1,'public-two','test','gitlab',?,'active','unmanaged')`,
+			string(config),
+		).Error,
+	)
+	meta, _ := json.Marshal(
+		map[string]string{
+			"datasource_id":     "gitlab-read",
+			"external_id":       "gitlab:source:1317:master:docs/readme.md",
+			"gitlab_project_id": "1317",
+			"gitlab_ref":        "master",
+			"gitlab_path":       "docs/readme.md",
+		},
+	)
+	require.NoError(
+		t,
+		f.DB.Exec("UPDATE knowledges SET channel='gitlab',metadata=? WHERE id='public-two-doc'", string(meta)).Error,
+	)
 	r := repository.NewWikiPageRepository(f.DB)
 	gen, err := repository.BeginWikiMCPGeneration(context.Background(), r, "public-two")
 	require.NoError(t, err)
 	for i := 0; i < 100; i++ {
 		require.NoError(t, r.Create(gen, &types.WikiPage{
 			ID: fmt.Sprintf("gitlab-%d", i), TenantID: 1, KnowledgeBaseID: "public-two",
-			Slug: fmt.Sprintf("concept/gitlab-%03d", i), Title: "verified", Content: "source fact", PageType: types.WikiPageTypeConcept, Status: types.WikiPageStatusPublished,
+			Slug: fmt.Sprintf(
+				"concept/gitlab-%03d",
+				i,
+			), Title: "verified", Content: "source fact",
+			PageType: types.WikiPageTypeConcept, Status: types.WikiPageStatusPublished,
 			SourceRefs: types.StringArray{"public-two-doc"}, Version: 1,
 		}))
 	}
@@ -66,9 +90,18 @@ func TestGitLabSyncFailureKeepsLiveAuthorizedWikiAndRechecksRevocation(t *testin
 	require.Len(t, pages, 100)
 	require.NoError(t, store.RevalidatePages(ctx, 1, "public-two", []string{"public-two-doc"}, pages))
 	stages := trace.Summary()["inclusive_stages"].(map[string]any)
-	require.LessOrEqual(t, stages["wiki_source_proof"].(map[string]any)["calls"].(uint64), uint64(2), "batch and fresh output boundary each verify the shared source once")
+	require.LessOrEqual(
+		t,
+		stages["wiki_source_proof"].(map[string]any)["calls"].(uint64),
+		uint64(2),
+		"batch and fresh output boundary each verify the shared source once",
+	)
 	status.Store(403)
-	require.Error(t, store.RevalidatePages(ctx, 1, "public-two", []string{"public-two-doc"}, pages), "permission revocation after read blocks output")
+	require.Error(
+		t,
+		store.RevalidatePages(ctx, 1, "public-two", []string{"public-two-doc"}, pages),
+		"permission revocation after read blocks output",
+	)
 	status.Store(200)
 	denied, _, err := store.VerifiedPages(ctx, 1, "public-two", []string{"another-doc"})
 	require.NoError(t, err)

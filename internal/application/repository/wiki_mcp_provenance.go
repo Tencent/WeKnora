@@ -667,7 +667,8 @@ func (s *PersonalWikiStore) RevalidatePages(
 			pageQuery = tx.Session(&gorm.Session{SkipHooks: true}).Table("wiki_pages AS page_validation_inputs")
 		}
 		var currentPages []*types.WikiPage
-		if e := pageQuery.Where("id IN ? AND tenant_id=? AND knowledge_base_id=?", ids, tenant, kb).Find(&currentPages).Error; e != nil {
+		if e := pageQuery.Where("id IN ? AND tenant_id=? AND knowledge_base_id=?", ids, tenant, kb).
+			Find(&currentPages).Error; e != nil {
 			return e
 		}
 		if len(currentPages) != len(ids) {
@@ -678,7 +679,8 @@ func (s *PersonalWikiStore) RevalidatePages(
 			currentByID[p.ID] = p
 		}
 		var sealRows []WikiMCPProvenance
-		if e := tx.Where("page_id IN ? AND tenant_id=? AND knowledge_base_id=?", ids, tenant, kb).Find(&sealRows).Error; e != nil {
+		if e := tx.Where("page_id IN ? AND tenant_id=? AND knowledge_base_id=?", ids, tenant, kb).
+			Find(&sealRows).Error; e != nil {
 			return e
 		}
 		seals := map[string]*WikiMCPProvenance{}
@@ -692,7 +694,8 @@ func (s *PersonalWikiStore) RevalidatePages(
 			if current == nil || seal == nil || wikiPageDigest(current) != wikiPageDigest(previous) {
 				return ErrWikiMCPUnverified
 			}
-			if e := verifyWikiSeal(current, &wikiGenerationProof{Tenant: tenant, KB: kb}, seal, allowed, false); e != nil {
+			identity := &wikiGenerationProof{Tenant: tenant, KB: kb}
+			if e := verifyWikiSeal(current, identity, seal, allowed, false); e != nil {
 				return e
 			}
 		}

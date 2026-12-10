@@ -51,6 +51,11 @@ func VerifyReadAccess(ctx context.Context, config *types.DataSourceConfig, targe
 	transport := utils.DefaultSSRFSafeHTTPClientConfig()
 	transport.Timeout = 10 * time.Second
 	client := utils.NewSSRFSafeHTTPClient(transport)
+	// A login page or another origin returning 200 cannot attest GitLab access.
+	// API authorization must be answered by the configured endpoint itself.
+	client.CheckRedirect = func(_ *http.Request, _ []*http.Request) error {
+		return errors.New("GitLab authorization redirect refused")
+	}
 	request := func(work context.Context, method, endpoint string) (*http.Response, error) {
 		req, err := http.NewRequestWithContext(work, method, base+endpoint, nil)
 		if err != nil {
@@ -133,7 +138,8 @@ func VerifyReadAccess(ctx context.Context, config *types.DataSourceConfig, targe
 				selected = true
 			}
 			for _, root := range s.Paths {
-				if root == "" || target.Path == root || strings.HasPrefix(target.Path, strings.TrimRight(root, "/")+"/") {
+				if root == "" || target.Path == root ||
+					strings.HasPrefix(target.Path, strings.TrimRight(root, "/")+"/") {
 					selected = true
 				}
 			}

@@ -384,7 +384,9 @@ func (c *Connector) streamFiles(
 	})
 }
 
-func (c *Connector) emitSnapshotFile(ctx context.Context, p *project, ref, file, commit string, h datasource.StreamHandler) error {
+func (c *Connector) emitSnapshotFile(
+	ctx context.Context, p *project, ref, file, commit string, h datasource.StreamHandler,
+) error {
 	item, err := c.item(ctx, p, ref, file, commit)
 	if err == nil {
 		return h.Emit(ctx, item)
@@ -468,7 +470,9 @@ var gitLabSupportedFileExtensions = map[string]struct{}{
 	".mp3": {}, ".wav": {}, ".m4a": {}, ".flac": {}, ".ogg": {},
 }
 
-func (c *Connector) item(ctx context.Context, p *project, ref, file string, snapshot ...string) (types.FetchedItem, error) {
+func (c *Connector) item(
+	ctx context.Context, p *project, ref, file string, snapshot ...string,
+) (types.FetchedItem, error) {
 	readRef := ref
 	if len(snapshot) > 0 {
 		readRef = snapshot[0]
@@ -513,7 +517,13 @@ func (c *Connector) deleted(p *project, ref, file string, snapshot ...string) ty
 	if len(snapshot) > 0 {
 		commit = snapshot[0]
 	}
-	return types.FetchedItem{ExternalID: fmt.Sprintf("gitlab:%s:%d:%s:%s", c.canonicalBase, p.ID, ref, file), IsDeleted: true, Metadata: map[string]string{"channel": types.ConnectorTypeGitLab, "gitlab_path": file, "gitlab_ref": ref, "gitlab_project_id": fmt.Sprint(p.ID), "gitlab_commit_sha": commit}}
+	return types.FetchedItem{
+		ExternalID: fmt.Sprintf("gitlab:%s:%d:%s:%s", c.canonicalBase, p.ID, ref, file), IsDeleted: true,
+		Metadata: map[string]string{
+			"channel": types.ConnectorTypeGitLab, "gitlab_path": file, "gitlab_ref": ref,
+			"gitlab_project_id": fmt.Sprint(p.ID), "gitlab_commit_sha": commit,
+		},
+	}
 }
 
 func (c *Connector) inScope(file string, roots []string) bool {

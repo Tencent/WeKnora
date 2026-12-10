@@ -21,6 +21,18 @@ type gitLabFailureRepository interface {
 	ResolveGitLabItemFailure(context.Context, *types.DataSource, string, string) error
 }
 
+type sourceAdmissionStageError struct {
+	stage string
+	cause error
+}
+
+func (e *sourceAdmissionStageError) Error() string { return "source admission failed at " + e.stage }
+func (e *sourceAdmissionStageError) Unwrap() error { return e.cause }
+
+func sourceAdmissionFailure(stage string, cause error) error {
+	return &sourceAdmissionStageError{stage: stage, cause: cause}
+}
+
 func syncItemFailure(err error) (string, string) {
 	var app *werrors.AppError
 	var quota *types.StorageQuotaExceededError
@@ -47,8 +59,10 @@ func syncItemFailure(err error) (string, string) {
 }
 
 func isEmptyGitLabFile(ds *types.DataSource, item *types.FetchedItem) bool {
-	return ds != nil && ds.Type == types.ConnectorTypeGitLab && item.FileName != "" && item.Metadata["gitlab_commit_sha"] != "" &&
-		item.Metadata["error"] == "" && len(item.Content) == 0 && item.URL == "" && !item.IsDeleted
+	return ds != nil && ds.Type == types.ConnectorTypeGitLab && item.FileName != "" &&
+		item.Metadata["gitlab_commit_sha"] != "" &&
+		item.Metadata["error"] == "" && len(item.Content) == 0 && item.URL == "" &&
+		!item.IsDeleted
 }
 
 func gitLabGlobalIngestFailure(err error) bool {
@@ -80,12 +94,14 @@ func (h *streamSyncHandler) retainGitLabFailure(ctx context.Context, item types.
 	configHash := sha256.Sum256(h.ds.Config)
 	f := &types.GitLabItemFailure{
 		ExternalID: item.ExternalID, ProjectID: item.Metadata["gitlab_project_id"],
-		Ref: item.Metadata["gitlab_ref"], CommitSHA: item.Metadata["gitlab_commit_sha"], Path: item.Metadata["gitlab_path"],
-		ContentSHA256: item.Metadata["gitlab_content_sha256"], ConfigurationHash: hex.EncodeToString(configHash[:]), ErrorCode: code,
+		Ref: item.Metadata["gitlab_ref"], CommitSHA: item.Metadata["gitlab_commit_sha"],
+		Path: item.Metadata["gitlab_path"], ContentSHA256: item.Metadata["gitlab_content_sha256"],
+		ConfigurationHash: hex.EncodeToString(configHash[:]), ErrorCode: code,
 	}
 	if err := repo.RecordGitLabItemFailure(ctx, h.ds, f); err != nil {
 		return errors.Join(cause, err)
 	}
+	h.result.DurableItemFailures++
 	for i := len(h.result.Errors) - 1; i >= 0; i-- {
 		if h.result.Errors[i].Title == item.Title {
 			h.result.Errors[i].Code = code
@@ -95,10 +111,22 @@ func (h *streamSyncHandler) retainGitLabFailure(ctx context.Context, item types.
 	}
 	// Only metadata is emitted. In particular cause.Error(), config and body are excluded.
 	e, _ := types.SyncExecutionFromContext(ctx)
+	stage := "item_admission"
+	var admission *sourceAdmissionStageError
+	if errors.As(cause, &admission) {
+		stage = admission.stage
+	}
+	var sqlState interface{ SQLState() string }
+	state := ""
+	if errors.As(cause, &sqlState) {
+		state = sqlState.SQLState()
+	}
 	event := map[string]any{
 		"datasource_id": h.ds.ID, "sync_log_id": e.SyncLogID, "execution_generation": e.Generation,
-		"project_id": f.ProjectID, "commit_sha": f.CommitSHA, "external_id": f.ExternalID, "file_type": getFileType(item.FileName),
-		"failure_stage": "item_admission", "error_code": code, "error_type": fmt.Sprintf("%T", errors.Unwrap(cause)),
+		"project_id": f.ProjectID, "commit_sha": f.CommitSHA, "external_id": f.ExternalID,
+		"file_type":     getFileType(item.FileName),
+		"failure_stage": stage, "error_code": code, "error_type": fmt.Sprintf("%T", cause), "sql_state": state,
+		"retryable":   code == "ingest_failed" || code == "source_version_pending",
 		"retry_count": f.RetryCount, "next_retry_at": f.NextRetryAt, "checkpoint_state": "durable_retry_receipt",
 		"admission_state": "not_accepted", "compensation_committed": true,
 	}
@@ -107,7 +135,10 @@ func (h *streamSyncHandler) retainGitLabFailure(ctx context.Context, item types.
 	return nil
 }
 
-func (h *streamSyncHandler) PendingGitLabFiles(ctx context.Context, project, ref string) ([]types.GitLabItemFailure, error) {
+func (h *streamSyncHandler) PendingGitLabFiles(
+	ctx context.Context,
+	project, ref string,
+) ([]types.GitLabItemFailure, error) {
 	repo, ok := h.svc.dsRepo.(gitLabFailureRepository)
 	if !ok {
 		return nil, errors.New("durable GitLab failure repository unavailable")

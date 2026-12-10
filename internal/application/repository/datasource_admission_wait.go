@@ -38,7 +38,8 @@ func (r *SyncLogRepository) RecordAutomaticAdmissionWait(
 		}
 		written = true
 		if terminal {
-			if err := auditDataSourceStatus(tx, ds, ds.Status, types.DataSourceStatusError, "admission_wait_exhausted", "SyncLogRepository.RecordAutomaticAdmissionWait"); err != nil {
+			if err := auditDataSourceStatus(tx, ds, ds.Status, types.DataSourceStatusError,
+				"admission_wait_exhausted", "SyncLogRepository.RecordAutomaticAdmissionWait"); err != nil {
 				return err
 			}
 			return tx.Model(&types.DataSource{}).Where("id=? AND tenant_id=?", ds.ID, ds.TenantID).

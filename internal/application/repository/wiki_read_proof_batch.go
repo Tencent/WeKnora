@@ -12,7 +12,12 @@ import (
 // One transaction verifies the union once; each page still checks its exact seal
 // and allowed closure. The output transaction builds another fresh proof. This
 // is not an authorization cache and never crosses a transaction boundary.
-func wikiBatchReadProof(db *gorm.DB, kb string, pages []*types.WikiPage, seals map[string]*WikiMCPProvenance) (*wikiGenerationProof, error) {
+func wikiBatchReadProof(
+	db *gorm.DB,
+	kb string,
+	pages []*types.WikiPage,
+	seals map[string]*WikiMCPProvenance,
+) (*wikiGenerationProof, error) {
 	defer perftrace.Measure(db.Statement.Context, perftrace.WikiSourceProof)()
 	if !types.LocalSourceContentRead(db.Statement.Context) && !WikiDocumentSelectionForKB(kb) {
 		return wikiReadDependencies(db, kb)

@@ -75,12 +75,12 @@ func (s *DataSourceService) ingestOrdinaryItem(ctx context.Context, ds *types.Da
 		}
 		receipt, err := store.PrepareOrdinarySink(ctx, requested)
 		if err != nil {
-			return err
+			return sourceAdmissionFailure("receipt_prepare", err)
 		}
 		updated = receipt.PreviousID != ""
 		candidate, readErr := repo.GetKnowledgeByID(ctx, ds.TenantID, id)
 		if readErr != nil && !errors.Is(readErr, repository.ErrKnowledgeNotFound) {
-			return readErr
+			return sourceAdmissionFailure("knowledge_lookup", readErr)
 		}
 		if errors.Is(readErr, repository.ErrKnowledgeNotFound) {
 			candidate = nil
@@ -135,7 +135,7 @@ func (s *DataSourceService) ingestOrdinaryItem(ctx context.Context, ds *types.Da
 				// authoritative row AND exact durable intent accept the item.
 				candidate, readErr = repo.GetKnowledgeByID(ctx, ds.TenantID, id)
 				if readErr != nil || candidate == nil {
-					return errors.Join(err, readErr)
+					return sourceAdmissionFailure("knowledge_persistence_or_dispatch", errors.Join(err, readErr))
 				}
 			}
 		}
@@ -152,7 +152,7 @@ func (s *DataSourceService) ingestOrdinaryItem(ctx context.Context, ds *types.Da
 		}
 		op, err := dispatch.GetKnowledgeDispatch(ctx, ds.TenantID, id)
 		if err != nil {
-			return err
+			return sourceAdmissionFailure("dispatch_receipt", err)
 		}
 		var intent types.KnowledgeDispatch
 		if err := json.Unmarshal(op.Payload, &intent); err != nil {
@@ -164,7 +164,7 @@ func (s *DataSourceService) ingestOrdinaryItem(ctx context.Context, ds *types.Da
 			return errOrdinarySinkAttention
 		}
 		if err := store.CheckOrdinarySink(ctx, receipt); err != nil {
-			return err
+			return sourceAdmissionFailure("source_receipt_revalidation", err)
 		}
 		// A pending/failed model is owned by its durable processing lane. The
 		// connector cursor can now include new documents, so a later source

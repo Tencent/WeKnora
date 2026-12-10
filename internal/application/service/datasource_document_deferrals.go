@@ -107,7 +107,11 @@ func (h *streamSyncHandler) ObserveDocument(_ string, externalID, disposition st
 	switch disposition {
 	case "gitlab_retry_wait":
 		h.result.Failed++
-		recordSyncError(h.result, types.SyncItemError{Title: externalID, Code: "retry_pending", Message: "失败版本及补偿任务已保留；等待重试时间或源文件/配置更新，其他文件继续同步"})
+		h.result.DurableItemFailures++
+		recordSyncError(h.result, types.SyncItemError{
+			Title: externalID, Code: "retry_pending",
+			Message: "失败版本及补偿任务已保留；等待重试时间或源文件/配置更新，其他文件继续同步",
+		})
 	case "discovered":
 		h.result.Discovered++
 	case "unchanged":
@@ -144,7 +148,8 @@ func streamingSyncOutcome(result *types.SyncResult) (string, string) {
 		result.Unsupported == 0 {
 		status = types.SyncLogStatusDeferred
 	}
-	if result.Failed > 0 && result.Created+result.Updated+result.Deleted+result.Skipped+result.Unchanged == 0 {
+	if result.Failed > 0 && result.Failed != result.DurableItemFailures &&
+		result.Created+result.Updated+result.Deleted+result.Skipped+result.Unchanged == 0 {
 		status = types.SyncLogStatusFailed
 	}
 	if result.DeletionFailed > 0 {

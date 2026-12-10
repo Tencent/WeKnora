@@ -180,7 +180,8 @@ func (r *SyncLogRepository) WriteExecution(
 		if current.Status == types.DataSourceStatusPaused {
 			status = current.Status
 		}
-		if err := auditDataSourceStatus(tx, current, current.Status, status, log.Status, "SyncLogRepository.WriteExecution"); err != nil {
+		if err := auditDataSourceStatus(tx, current, current.Status, status,
+			log.Status, "SyncLogRepository.WriteExecution"); err != nil {
 			return err
 		}
 		if err := tx.Model(&types.DataSource{}).Where("id = ?", e.DataSourceID).Updates(map[string]interface{}{

@@ -155,7 +155,8 @@ func (r *DataSourceRepository) Update(ctx context.Context, ds *types.DataSource)
 		if newStatus == "" {
 			newStatus = oldStatus
 		}
-		if err := auditDataSourceStatus(tx, ds, oldStatus, newStatus, "configuration_or_control_update", "DataSourceRepository.Update"); err != nil {
+		if err := auditDataSourceStatus(tx, ds, oldStatus, newStatus,
+			"configuration_or_control_update", "DataSourceRepository.Update"); err != nil {
 			return err
 		}
 		return tx.Model(&types.DataSource{}).

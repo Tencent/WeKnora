@@ -19,7 +19,12 @@ func wikiGitLabLiveAuthorization() bool {
 	return os.Getenv("KNOWHUB_GITLAB_LIVE_AUTHORIZATION") == "true"
 }
 
-func wikiGitLabBindings(db *gorm.DB, tenant uint64, kb string, docs []wikiProofDocument) (map[string]map[string]interface{}, error) {
+func wikiGitLabBindings(
+	db *gorm.DB,
+	tenant uint64,
+	kb string,
+	docs []wikiProofDocument,
+) (map[string]map[string]interface{}, error) {
 	ids := map[string]bool{}
 	targets := map[string][]gitlab.ReadTarget{}
 	for _, d := range docs {
@@ -31,7 +36,15 @@ func wikiGitLabBindings(db *gorm.DB, tenant uint64, kb string, docs []wikiProofD
 			return nil, ErrWikiMCPUnverified
 		}
 		ids[m["datasource_id"]] = true
-		targets[m["datasource_id"]] = append(targets[m["datasource_id"]], gitlab.ReadTarget{ProjectID: m["gitlab_project_id"], Ref: m["gitlab_ref"], Path: m["gitlab_path"], FileHash: d.FileHash})
+		targets[m["datasource_id"]] = append(
+			targets[m["datasource_id"]],
+			gitlab.ReadTarget{
+				ProjectID: m["gitlab_project_id"],
+				Ref:       m["gitlab_ref"],
+				Path:      m["gitlab_path"],
+				FileHash:  d.FileHash,
+			},
+		)
 	}
 	result := map[string]map[string]interface{}{}
 	if len(ids) == 0 {
@@ -43,7 +56,9 @@ func wikiGitLabBindings(db *gorm.DB, tenant uint64, kb string, docs []wikiProofD
 	}
 	var sources []map[string]interface{}
 	if err := db.Table("data_sources").Select("id,tenant_id,knowledge_base_id,type,status,legacy_access_state,config").
-		Where("id IN ? AND tenant_id=? AND knowledge_base_id=? AND type='gitlab' AND status IN ? AND legacy_access_state IN ('unmanaged','active') AND deleted_at IS NULL", keys, tenant, kb, []string{"active", "error"}).Find(&sources).Error; err != nil {
+		Where("id IN ? AND tenant_id=? AND knowledge_base_id=? AND type='gitlab' AND status IN ?",
+			keys, tenant, kb, []string{"active", "error"}).
+		Where("legacy_access_state IN ('unmanaged','active') AND deleted_at IS NULL").Find(&sources).Error; err != nil {
 		return nil, err
 	}
 	if len(sources) != len(ids) {
@@ -63,7 +78,13 @@ func wikiGitLabBindings(db *gorm.DB, tenant uint64, kb string, docs []wikiProofD
 		default:
 			raw, _ = json.Marshal(v)
 		}
-		ds := types.DataSource{ID: id, TenantID: tenant, KnowledgeBaseID: kb, Type: types.ConnectorTypeGitLab, Config: types.JSON(raw)}
+		ds := types.DataSource{
+			ID:              id,
+			TenantID:        tenant,
+			KnowledgeBaseID: kb,
+			Type:            types.ConnectorTypeGitLab,
+			Config:          types.JSON(raw),
+		}
 		config, err := ds.ParseConfig()
 		if err != nil {
 			return nil, types.ErrLegacySourceRestricted
