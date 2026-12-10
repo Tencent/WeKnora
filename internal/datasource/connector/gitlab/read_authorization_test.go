@@ -18,9 +18,9 @@ func TestGitLabLiveReadAuthorization(t *testing.T) {
 				require.Equal(t, "test-token", r.Header.Get("PRIVATE-TOKEN"))
 				switch r.URL.Path {
 				case "/api/v4/user":
-					fmt.Fprint(w, `{"id":7,"state":"active"}`)
+					_, _ = fmt.Fprint(w, `{"id":7,"state":"active"}`)
 				case "/api/v4/projects/1317":
-					fmt.Fprint(w, `{"id":1317,"default_branch":"master"}`)
+					_, _ = fmt.Fprint(w, `{"id":1317,"default_branch":"master"}`)
 				default:
 					require.Equal(t, http.MethodHead, r.Method)
 					if status == http.StatusFound {

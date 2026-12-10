@@ -189,7 +189,7 @@ func TestGitLabFailedCompensationBlocksCheckpoint(t *testing.T) {
 				f.db.Callback().Create().Before("gorm:create").Register("reject_gitlab_retry", func(tx *gorm.DB) {
 					if op, ok := tx.Statement.Dest.(*types.TaskPendingOp); ok &&
 						op.Scope == types.GitLabItemRetryScope {
-						tx.AddError(errors.New("synthetic compensation persistence unavailable"))
+						_ = tx.AddError(errors.New("synthetic compensation persistence unavailable"))
 					}
 				}),
 			)

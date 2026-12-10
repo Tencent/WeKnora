@@ -69,7 +69,7 @@ func VerifyReadAccess(ctx context.Context, config *types.DataSourceConfig, targe
 			return nil, errors.New("GitLab authorization request unavailable")
 		}
 		if response.StatusCode != http.StatusOK {
-			response.Body.Close()
+			_ = response.Body.Close()
 			return nil, fmt.Errorf("GitLab authorization HTTP %d", response.StatusCode)
 		}
 		return response, nil
@@ -79,7 +79,7 @@ func VerifyReadAccess(ctx context.Context, config *types.DataSourceConfig, targe
 		if err != nil {
 			return err
 		}
-		defer response.Body.Close()
+		defer func() { _ = response.Body.Close() }()
 		return json.NewDecoder(io.LimitReader(response.Body, 1<<20)).Decode(value)
 	}
 	var user struct {
@@ -164,7 +164,7 @@ func VerifyReadAccess(ctx context.Context, config *types.DataSourceConfig, targe
 			if err != nil {
 				return err
 			}
-			defer response.Body.Close()
+			defer func() { _ = response.Body.Close() }()
 			if response.Header.Get("X-Gitlab-Size") == "0" && target.FileHash != "d41d8cd98f00b204e9800998ecf8427e" {
 				return errors.New("GitLab source was cleared; prior nonempty version unavailable")
 			}
