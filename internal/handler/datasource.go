@@ -508,13 +508,17 @@ type resolveAncestorsRequest struct {
 	ResourceIDs []string `json:"resource_ids"`
 }
 
+// ResolveResources godoc
 // @Summary Resolve explicitly named resources
-// @Description Resolve wiki space/node targets a user explicitly named (link or token), or restore previously saved resource IDs. Only the named targets are read; the platform application's other reachable spaces are never listed. Requires a Feishu wiki source bound to the platform-managed application.
+// @Description Resolve wiki space/node targets a user explicitly named (link or token), or restore
+// @Description previously saved resource IDs. Only the named targets are read; the platform
+// @Description application's other reachable spaces are never listed. Requires a Feishu wiki
+// @Description source bound to the platform-managed application.
 // @Tags DataSource
 // @Accept json
 // @Produce json
 // @Param id path string true "Data source ID"
-// @Param request body types.ResourceTargetRequest true "Either input (link/token) or resource_ids (saved IDs), not both"
+// @Param request body types.ResourceTargetRequest true "Either input (link/token) or resource_ids"
 // @Success 200 {object} types.ResourceTargetResolution
 // @Failure 400 {object} map[string]string
 // @Failure 403 {object} map[string]string

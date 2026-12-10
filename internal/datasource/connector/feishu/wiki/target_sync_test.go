@@ -19,8 +19,14 @@ func newMultiTargetServer(t *testing.T) *multiTargetServer {
 	nodesBySpace := map[string][]core.WikiNode{
 		// Space 1: root node A (has a child A1).
 		"space1": {
-			{NodeToken: "nodeA", ObjToken: "objA", ObjType: "docx", Title: "Doc A", ObjEditTime: "100", HasChild: true},
-			{NodeToken: "nodeA1", ParentNodeID: "nodeA", ObjToken: "objA1", ObjType: "docx", Title: "Doc A1", ObjEditTime: "110"},
+			{
+				NodeToken: "nodeA", ObjToken: "objA", ObjType: "docx",
+				Title: "Doc A", ObjEditTime: "100", HasChild: true,
+			},
+			{
+				NodeToken: "nodeA1", ParentNodeID: "nodeA", ObjToken: "objA1",
+				ObjType: "docx", Title: "Doc A1", ObjEditTime: "110",
+			},
 		},
 		// Space 2: a single root node B.
 		"space2": {
@@ -37,7 +43,11 @@ func newMultiTargetServer(t *testing.T) *multiTargetServer {
 
 	mux := http.NewServeMux()
 	mux.HandleFunc("/open-apis/auth/v3/tenant_access_token/internal", func(w http.ResponseWriter, _ *http.Request) {
-		writeJSON(w, core.TokenResponse{ApiResponse: core.ApiResponse{Code: 0}, TenantAccessToken: "fake-token", Expire: 7200})
+		writeJSON(w, core.TokenResponse{
+			ApiResponse:       core.ApiResponse{Code: 0},
+			TenantAccessToken: "fake-token",
+			Expire:            7200,
+		})
 	})
 	// A space root lists only top-level nodes; a child listing is scoped by
 	// parent_node_token, exactly like the provider.
@@ -93,7 +103,8 @@ func newMultiTargetServer(t *testing.T) *multiTargetServer {
 			}},
 		})
 	})
-	mux.HandleFunc("/open-apis/drive/v1/export_tasks/file/ft-target/download", func(w http.ResponseWriter, _ *http.Request) {
+	downloadPath := "/open-apis/drive/v1/export_tasks/file/ft-target/download"
+	mux.HandleFunc(downloadPath, func(w http.ResponseWriter, _ *http.Request) {
 		w.Header().Set("Content-Type", "application/octet-stream")
 		_, _ = w.Write([]byte("fake-docx-content"))
 	})

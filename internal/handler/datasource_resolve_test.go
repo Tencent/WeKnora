@@ -55,7 +55,9 @@ func resolveTestHandler(svc *resolveStubDataSourceService) *DataSourceHandler {
 	})
 }
 
-func ownedDataSourceStub(_ context.Context, dsID string, _ types.ResourceTargetRequest) (*types.ResourceTargetResolution, error) {
+func ownedDataSourceStub(
+	_ context.Context, _ string, _ types.ResourceTargetRequest,
+) (*types.ResourceTargetResolution, error) {
 	return &types.ResourceTargetResolution{}, nil
 }
 
@@ -66,7 +68,9 @@ func TestResolveResources_ReturnsOnlyNamedTargets(t *testing.T) {
 				return &types.DataSource{ID: id, KnowledgeBaseID: "kb1"}, nil
 			},
 		},
-		resolve: func(_ context.Context, _ string, _ types.ResourceTargetRequest) (*types.ResourceTargetResolution, error) {
+		resolve: func(
+			_ context.Context, _ string, _ types.ResourceTargetRequest,
+		) (*types.ResourceTargetResolution, error) {
 			return &types.ResourceTargetResolution{
 				Resources: []types.Resource{
 					{ExternalID: "spaceA", Name: "Team A Wiki", Type: "wiki_space", ScopeType: "space"},
@@ -185,7 +189,9 @@ func TestResolveResources_ErrorStatusAndSafeMessage(t *testing.T) {
 						return &types.DataSource{ID: id, KnowledgeBaseID: "kb1"}, nil
 					},
 				},
-				resolve: func(context.Context, string, types.ResourceTargetRequest) (*types.ResourceTargetResolution, error) {
+				resolve: func(
+					context.Context, string, types.ResourceTargetRequest,
+				) (*types.ResourceTargetResolution, error) {
 					return nil, tt.err
 				},
 			}

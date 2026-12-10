@@ -95,11 +95,13 @@ func TestParseWikiTarget(t *testing.T) {
 
 // newWikiTargetServer emulates the per-target detail endpoints and fails the
 // test if the connector ever calls the space enumeration endpoint.
-func newWikiTargetServer(t *testing.T, spaces map[string]WikiSpace, nodes map[string]WikiNode) (*httptest.Server, *atomic.Int64) {
+func newWikiTargetServer(
+	t *testing.T, spaces map[string]WikiSpace, nodes map[string]WikiNode,
+) (*httptest.Server, *atomic.Int64) {
 	t.Helper()
 	var listCalls atomic.Int64
 	mux := http.NewServeMux()
-	mux.HandleFunc("/open-apis/auth/v3/tenant_access_token/internal", func(w http.ResponseWriter, r *http.Request) {
+	mux.HandleFunc("/open-apis/auth/v3/tenant_access_token/internal", func(w http.ResponseWriter, _ *http.Request) {
 		writeTestJSON(w, TokenResponse{
 			ApiResponse:       ApiResponse{Code: 0},
 			TenantAccessToken: "fake-token",

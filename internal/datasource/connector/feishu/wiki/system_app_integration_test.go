@@ -166,7 +166,8 @@ func TestWikiSystemAppIntegration(t *testing.T) {
 
 		// The platform app is tenant-wide, so an unscoped root listing must be
 		// refused rather than disclosing every reachable space.
-		if _, err := conn.ListResources(context.Background(), cfg, ""); !errors.Is(err, datasource.ErrWikiTargetRequired) {
+		_, err := conn.ListResources(context.Background(), cfg, "")
+		if !errors.Is(err, datasource.ErrWikiTargetRequired) {
 			t.Fatalf("expected ErrWikiTargetRequired, got %v", err)
 		}
 		children, err := conn.ListResources(context.Background(), cfg, "space1")
