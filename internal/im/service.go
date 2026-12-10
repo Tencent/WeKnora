@@ -663,12 +663,6 @@ func (s *Service) prepareIMAttachments(ctx context.Context, msg *IncomingMessage
 	for i := range parts {
 		attachment, urls, dl, err := s.downloadIMAttachmentPart(attachmentCtx, msg, parts[i], downloader)
 		if err != nil {
-			// A bare single-attachment message keeps the hard error. Composite
-			// messages keep going so one unreadable image cannot discard the
-			// text or the other images the user sent.
-			if len(parts) == 1 && len(msg.Media) == 0 {
-				return nil, nil, nil, err
-			}
 			if firstErr == nil {
 				firstErr = err
 			}
@@ -681,9 +675,11 @@ func (s *Service) prepareIMAttachments(ctx context.Context, msg *IncomingMessage
 			downloaded = append(downloaded, dl)
 		}
 	}
-	// Nothing readable: surface the first failure instead of sending an empty
-	// attachment prompt to QA.
-	if len(attachments) == 0 && firstErr != nil {
+	// Text-bearing messages remain usable when every media part fails. Bare
+	// media messages still surface the first failure instead of sending an
+	// empty attachment prompt to QA.
+	hasUserText := strings.TrimSpace(msg.Content) != "" && !msg.contentSynthesized
+	if len(attachments) == 0 && firstErr != nil && !hasUserText {
 		return nil, nil, nil, firstErr
 	}
 	return attachments, imageURLs, downloaded, nil
@@ -1846,6 +1842,9 @@ func (s *Service) HandleMessage(ctx context.Context, msg *IncomingMessage, chann
 	// the reply to this message.  With no configured knowledge base, simply skip
 	// the save rather than rejecting the message.
 	if msg.MessageType == MessageTypeFile || msg.MessageType == MessageTypeImage {
+		if strings.TrimSpace(msg.Content) == "" {
+			msg.contentSynthesized = true
+		}
 		msg.Content = fileMessageQAContent(msg)
 	}
 

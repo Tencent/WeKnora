@@ -111,10 +111,53 @@ func TestPrepareIMAttachmentsCompositeWithTextSurvivesPartFailure(t *testing.T) 
 	}
 }
 
-func TestPrepareIMAttachmentsCompositeImageOnlyFailsWhenEveryPartFails(t *testing.T) {
+func TestPrepareIMAttachmentsTextWithOneImageSurvivesFailure(t *testing.T) {
+	msg := compositeMixedMessage()
+	msg.Media = msg.Media[:1]
+	adapter := &compositeMediaTestAdapter{
+		lifecycleTestAdapter: &lifecycleTestAdapter{},
+		contents:             map[string][]byte{},
+		errs: map[string]error{
+			"img-1": fmt.Errorf("download failed"),
+		},
+	}
+
+	attachments, imageURLs, downloaded, err := (&Service{}).prepareIMAttachments(context.Background(), msg, adapter)
+	if err != nil {
+		t.Fatalf("prepareIMAttachments() error = %v, want text-only success", err)
+	}
+	if len(attachments) != 0 || len(imageURLs) != 0 || len(downloaded) != 0 {
+		t.Fatalf("attachments=%d imageURLs=%d downloaded=%d, want 0 each",
+			len(attachments), len(imageURLs), len(downloaded))
+	}
+}
+
+func TestPrepareIMAttachmentsTextWithEveryImageFailedReturnsSuccessWithoutMedia(t *testing.T) {
+	msg := compositeMixedMessage()
+	adapter := &compositeMediaTestAdapter{
+		lifecycleTestAdapter: &lifecycleTestAdapter{},
+		contents:             map[string][]byte{},
+		errs: map[string]error{
+			"img-1": fmt.Errorf("expired url"),
+			"img-2": fmt.Errorf("expired url"),
+		},
+	}
+
+	attachments, imageURLs, downloaded, err := (&Service{}).prepareIMAttachments(context.Background(), msg, adapter)
+	if err != nil {
+		t.Fatalf("prepareIMAttachments() error = %v, want text-only success", err)
+	}
+	if len(attachments) != 0 || len(imageURLs) != 0 || len(downloaded) != 0 {
+		t.Fatalf("attachments=%d imageURLs=%d downloaded=%d, want 0 each",
+			len(attachments), len(imageURLs), len(downloaded))
+	}
+}
+
+func TestPrepareIMAttachmentsImageOnlyAllFailedStillErrors(t *testing.T) {
 	msg := compositeMixedMessage()
 	msg.MessageType = MessageTypeImage
-	msg.Content = ""
+	msg.Content = fileMessageQAContent(msg)
+	msg.contentSynthesized = true
 	adapter := &compositeMediaTestAdapter{
 		lifecycleTestAdapter: &lifecycleTestAdapter{},
 		contents:             map[string][]byte{},
@@ -125,7 +168,7 @@ func TestPrepareIMAttachmentsCompositeImageOnlyFailsWhenEveryPartFails(t *testin
 	}
 
 	if _, _, _, err := (&Service{}).prepareIMAttachments(context.Background(), msg, adapter); err == nil {
-		t.Fatal("prepareIMAttachments() error = nil, want failure when no image could be read")
+		t.Fatal("prepareIMAttachments() error = nil, want failure for bare image with no text")
 	}
 }
 
@@ -142,6 +185,8 @@ func TestPrepareIMAttachmentsBareImageFailureStillErrors(t *testing.T) {
 		FileKey:     "img-1",
 		FileName:    "msg-1.png",
 	}
+	msg.Content = fileMessageQAContent(msg)
+	msg.contentSynthesized = true
 
 	if _, _, _, err := (&Service{}).prepareIMAttachments(context.Background(), msg, adapter); err == nil {
 		t.Fatal("prepareIMAttachments() error = nil, want existing single-attachment failure behaviour")

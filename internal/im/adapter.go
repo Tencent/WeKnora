@@ -63,6 +63,9 @@ type IncomingMessage struct {
 	ChatType ChatType
 	// Content is the text content of the message (empty for bare file/image messages).
 	Content string
+	// contentSynthesized is true when Content was generated from media metadata
+	// rather than supplied by the user.
+	contentSynthesized bool
 	// MessageID is the IM-platform message identifier (for dedup).
 	MessageID string
 	// FileKey is the platform file identifier for the message's primary media
