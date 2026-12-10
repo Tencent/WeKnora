@@ -18,8 +18,18 @@ import (
 func TestAgentTemperatureZero_SentToAllAdapters(t *testing.T) {
 	model := &mockChat{
 		responses: []mockResponse{
-			{chunks: []types.StreamResponse{{ResponseType: types.ResponseTypeAnswer, Content: "ok", FinishReason: "stop", Done: true}}},
-			{chunks: []types.StreamResponse{{ResponseType: types.ResponseTypeAnswer, Content: "final", FinishReason: "stop", Done: true}}},
+			{chunks: []types.StreamResponse{{
+				ResponseType: types.ResponseTypeAnswer,
+				Content:      "ok",
+				FinishReason: "stop",
+				Done:         true,
+			}}},
+			{chunks: []types.StreamResponse{{
+				ResponseType: types.ResponseTypeAnswer,
+				Content:      "final",
+				FinishReason: "stop",
+				Done:         true,
+			}}},
 		},
 	}
 	engine := newTestEngine(t, model)
@@ -50,7 +60,11 @@ func TestAgentTemperatureZero_SentToAllAdapters(t *testing.T) {
 		Settings: api.DefaultAnthropicMessages(),
 	})
 	gem := googlegenai.New(googlegenai.Config{
-		Endpoint: api.Endpoint{BaseURL: "https://generativelanguage.googleapis.com/v1beta", Model: "gemini-2.5-pro", ModelID: "m1"},
+		Endpoint: api.Endpoint{
+			BaseURL: "https://generativelanguage.googleapis.com/v1beta",
+			Model:   "gemini-2.5-pro",
+			ModelID: "m1",
+		},
 		Settings: api.DefaultGoogleGenerativeAI(),
 	})
 
