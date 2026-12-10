@@ -10,7 +10,6 @@ import (
 	"fmt"
 	"io"
 	"net"
-	"net/url"
 	"os"
 	"path/filepath"
 	"slices"
@@ -142,6 +141,10 @@ func BuildContainer(container *dig.Container) *dig.Container {
 	must(container.Provide(initRedisClient))
 	must(container.Provide(initAntsPool))
 
+	// Register core infrastructure cleanups first so LIFO Cleanup() closes
+	// Database and Redis last, after every worker and scheduler has stopped.
+	must(container.Invoke(registerDatabaseCleanup))
+	must(container.Invoke(registerRedisCleanup))
 	must(container.Invoke(registerLangfuseCleanup))
 
 	// Register goroutine pool cleanup handler
@@ -154,12 +157,16 @@ func BuildContainer(container *dig.Container) *dig.Container {
 	// External service clients
 	logger.Debugf(ctx, "[Container] Registering external service clients...")
 	must(container.Provide(initDocReaderClient))
+	must(container.Invoke(registerDocReaderCleanup))
 	must(container.Provide(docparser.NewImageResolver))
 	must(container.Provide(initOllamaService))
 	must(container.Provide(initNeo4jClient))
-	must(container.Provide(stream.NewStreamManager))
+	must(container.Invoke(registerNeo4jCleanup))
+	must(container.Provide(stream.NewStreamManagerWithRedis))
+	must(container.Invoke(registerStreamManagerCleanup))
 	logger.Debugf(ctx, "[Container] Initializing DuckDB...")
 	must(container.Provide(NewDuckDB))
+	must(container.Invoke(registerDuckDBCleanup))
 	logger.Debugf(ctx, "[Container] DuckDB registered")
 
 	// Data repositories layer
@@ -518,9 +525,11 @@ func BuildContainer(container *dig.Container) *dig.Container {
 	must(container.Provide(service.NewSandboxDesktopService))
 
 	logger.Debugf(ctx, "[Container] Registering task enqueuer...")
+	must(container.Provide(router.NewAsynqController))
 	redisAvailable := os.Getenv("REDIS_ADDR") != ""
 	if redisAvailable {
 		must(container.Provide(router.NewAsyncqClient, dig.As(new(interfaces.TaskEnqueuer))))
+		must(container.Invoke(registerTaskEnqueuerCleanup))
 		// Dedicated pools guarantee capacity for each stage. The shared pool
 		// additionally subscribes to core/enrichment queues to provide elastic
 		// borrowing while post-process and maintenance remain hard-isolated.
@@ -742,6 +751,7 @@ func BuildContainer(container *dig.Container) *dig.Container {
 		collaboration *service.AgentCollaboration, automations *service.AutomationService,
 		sessionService interfaces.SessionService,
 		messages *handler.MessageHandler, gate *approval.Gate, streams interfaces.StreamManager,
+		cleaner interfaces.ResourceCleaner,
 	) {
 		rewind.SetSuspendedRuns(runs)
 		sessions.SetSuspendedRuns(broker, runs)
@@ -774,6 +784,10 @@ func BuildContainer(container *dig.Container) *dig.Container {
 		mcp.SetScheduledPromptRouter(automations.HandlesPrompt)
 		collaboration.Runtime.Start(context.Background())
 		automations.Start(context.Background())
+		cleaner.RegisterWithName("AutomationService", func() error {
+			automations.StopWithin(cleanupStepTimeout)
+			return nil
+		})
 	}))
 	// Start only after the delegation close hook is installed.
 	must(container.Invoke(startAgentPromptReaper))
@@ -823,6 +837,7 @@ func BuildContainer(container *dig.Container) *dig.Container {
 		must(container.Invoke(router.RunAsynqServer))
 	} else {
 		must(container.Invoke(router.RegisterSyncHandlers))
+		must(container.Invoke(registerSyncTaskExecutorCleanup))
 	}
 	// Wiki operation rows are durable, while their wake-up triggers may be
 	// lost across a process restart (always in Lite mode, and in Redis mode if
@@ -1002,6 +1017,7 @@ func initRedisClient() (*redis.Client, error) {
 
 	_, err = client.Ping(context.Background()).Result()
 	if err != nil {
+		_ = client.Close()
 		return nil, fmt.Errorf("连接Redis失败: %w", err)
 	}
 
@@ -1023,22 +1039,21 @@ func initDatabase(cfg *config.Config) (*gorm.DB, error) {
 	var sqliteDBPath string
 	switch os.Getenv("DB_DRIVER") {
 	case "postgres":
+		sslMode, err := database.ResolvePostgresSSLMode()
+		if err != nil {
+			return nil, err
+		}
+
 		// DSN for GORM (key-value format)
-		gormDSN := fmt.Sprintf(
-			"host=%s port=%s user=%s password=%s dbname=%s sslmode=%s TimeZone=UTC",
+		gormDSN := database.BuildPostgresGORMDSN(
 			os.Getenv("DB_HOST"),
 			os.Getenv("DB_PORT"),
 			os.Getenv("DB_USER"),
 			os.Getenv("DB_PASSWORD"),
 			os.Getenv("DB_NAME"),
-			"disable",
+			sslMode,
 		)
 		dialector = postgres.Open(gormDSN)
-
-		// DSN for golang-migrate (URL format)
-		// URL-encode password to handle special characters like !@#
-		dbPassword := os.Getenv("DB_PASSWORD")
-		encodedPassword := url.QueryEscape(dbPassword)
 
 		// Check if postgres is in RETRIEVE_DRIVER to determine skip_embedding
 		retrieveDriver := strings.Split(os.Getenv("RETRIEVE_DRIVER"), ",")
@@ -1048,22 +1063,24 @@ func initDatabase(cfg *config.Config) (*gorm.DB, error) {
 		}
 		logger.Infof(context.Background(), "Skip embedding: %s", skipEmbedding)
 
-		migrateDSN = fmt.Sprintf(
-			"postgres://%s:%s@%s:%s/%s?sslmode=disable&options=-c%%20app.skip_embedding=%s",
+		// DSN for golang-migrate (URL format with escaped credentials)
+		migrateDSN = database.BuildPostgresURL(
 			os.Getenv("DB_USER"),
-			encodedPassword, // Use encoded password
+			os.Getenv("DB_PASSWORD"),
 			os.Getenv("DB_HOST"),
 			os.Getenv("DB_PORT"),
 			os.Getenv("DB_NAME"),
+			sslMode,
 			skipEmbedding,
 		)
 
 		// Debug log (don't log password)
-		logger.Infof(context.Background(), "DB Config: user=%s host=%s port=%s dbname=%s",
+		logger.Infof(context.Background(), "DB Config: user=%s host=%s port=%s dbname=%s sslmode=%s",
 			os.Getenv("DB_USER"),
 			os.Getenv("DB_HOST"),
 			os.Getenv("DB_PORT"),
 			os.Getenv("DB_NAME"),
+			sslMode,
 		)
 	case "sqlite":
 		dbPath := os.Getenv("DB_PATH")
@@ -1898,6 +1915,91 @@ func initAntsPool(cfg *config.Config) (*ants.Pool, error) {
 	return ants.NewPool(poolSizeInt, ants.WithPreAlloc(true))
 }
 
+func registerDatabaseCleanup(db *gorm.DB, cleaner interfaces.ResourceCleaner) {
+	if db == nil || cleaner == nil {
+		return
+	}
+	cleaner.RegisterWithName("Database", func() error {
+		sqlDB, err := db.DB()
+		if err != nil {
+			return err
+		}
+		return sqlDB.Close()
+	})
+}
+
+func registerRedisCleanup(rdb *redis.Client, cleaner interfaces.ResourceCleaner) {
+	if rdb == nil || cleaner == nil {
+		return
+	}
+	cleaner.RegisterWithName("Redis", func() error {
+		return rdb.Close()
+	})
+}
+
+func registerDocReaderCleanup(reader interfaces.DocumentReader, cleaner interfaces.ResourceCleaner) {
+	if reader == nil || cleaner == nil {
+		return
+	}
+	if closer, ok := reader.(io.Closer); ok {
+		cleaner.RegisterWithName("DocReader", func() error {
+			return closer.Close()
+		})
+	}
+}
+
+func registerNeo4jCleanup(driver neo4j.Driver, cleaner interfaces.ResourceCleaner) {
+	if driver == nil || cleaner == nil {
+		return
+	}
+	cleaner.RegisterWithName("Neo4j", func() error {
+		ctx, cancel := context.WithTimeout(context.Background(), cleanupStepTimeout)
+		defer cancel()
+		return driver.Close(ctx)
+	})
+}
+
+func registerStreamManagerCleanup(streams interfaces.StreamManager, cleaner interfaces.ResourceCleaner) {
+	if streams == nil || cleaner == nil {
+		return
+	}
+	if closer, ok := streams.(io.Closer); ok {
+		cleaner.RegisterWithName("StreamManager", func() error {
+			return closer.Close()
+		})
+	}
+}
+
+func registerDuckDBCleanup(duckDB *sql.DB, cleaner interfaces.ResourceCleaner) {
+	if duckDB == nil || cleaner == nil {
+		return
+	}
+	cleaner.RegisterWithName("DuckDB", func() error {
+		return duckDB.Close()
+	})
+}
+
+func registerTaskEnqueuerCleanup(enqueuer interfaces.TaskEnqueuer, cleaner interfaces.ResourceCleaner) {
+	if enqueuer == nil || cleaner == nil {
+		return
+	}
+	if closer, ok := enqueuer.(io.Closer); ok {
+		cleaner.RegisterWithName("AsynqClient", func() error {
+			return closer.Close()
+		})
+	}
+}
+
+func registerSyncTaskExecutorCleanup(exec *router.SyncTaskExecutor, cleaner interfaces.ResourceCleaner) {
+	if exec == nil || cleaner == nil {
+		return
+	}
+	cleaner.RegisterWithName("SyncTaskExecutor", func() error {
+		exec.StopWithin(cleanupStepTimeout)
+		return nil
+	})
+}
+
 // registerPoolCleanup registers the goroutine pool for cleanup
 // Ensures proper cleanup of the goroutine pool when application shuts down
 // Parameters:
@@ -2158,7 +2260,12 @@ func initConnectorRegistry() (*datasource.ConnectorRegistry, error) {
 }
 
 // startDataSourceScheduler starts the data source cron scheduler and registers cleanup.
-func startDataSourceScheduler(scheduler *datasource.Scheduler, cleaner interfaces.ResourceCleaner) {
+func startDataSourceScheduler(
+	scheduler *datasource.Scheduler,
+	rdb *redis.Client,
+	cleaner interfaces.ResourceCleaner,
+) {
+	scheduler.WithRedis(rdb)
 	if err := scheduler.Start(context.Background()); err != nil {
 		logger.Warnf(context.Background(), "[Container] data source scheduler start failed: %v", err)
 	}

@@ -8,6 +8,7 @@ import (
 
 	"github.com/Tencent/WeKnora/internal/automation"
 	"github.com/Tencent/WeKnora/internal/logger"
+	"github.com/Tencent/WeKnora/internal/runtime"
 	"github.com/Tencent/WeKnora/internal/types"
 	"gorm.io/gorm"
 	"gorm.io/gorm/clause"
@@ -18,28 +19,98 @@ const (
 	automationPruneEvery = time.Hour
 )
 
-// Start schedules automations until ctx ends. Every instance runs it: due
-// automations and queued runs are claimed by compare-and-set in the
-// database, so each run executes once however many instances look.
+// Start schedules automations until ctx ends or StopWithin is called. It is
+// idempotent so calling it twice never leaks a duplicate loop. Every instance
+// runs it: due automations and queued runs are claimed by compare-and-set in
+// the database, so each run executes once however many instances look.
 func (s *AutomationService) Start(ctx context.Context) {
+	if ctx == nil {
+		ctx = context.Background()
+	}
+	s.mu.Lock()
+	if s.schedCancel != nil || s.draining {
+		s.mu.Unlock()
+		return
+	}
+	schedCtx, cancel := context.WithCancel(ctx)
+	done := make(chan struct{})
+	s.schedCancel = cancel
+	s.schedDone = done
+	s.mu.Unlock()
+
 	go func() {
+		defer func() {
+			cancel()
+			s.mu.Lock()
+			if s.schedDone == done {
+				s.schedCancel = nil
+				s.schedDone = nil
+			}
+			s.mu.Unlock()
+			close(done)
+		}()
 		ticker := time.NewTicker(s.cfg.Tick)
 		defer ticker.Stop()
 		var pruned time.Time
 		for {
-			s.tick(ctx)
+			s.tick(schedCtx)
 			if time.Since(pruned) >= automationPruneEvery {
 				pruned = time.Now()
-				s.prune(ctx)
+				s.prune(schedCtx)
 			}
 			select {
-			case <-ctx.Done():
+			case <-schedCtx.Done():
 				return
 			case <-ticker.C:
 			case <-s.wake:
 			}
 		}
 	}()
+}
+
+// StopWithin stops claiming new automation runs and waits up to timeout for
+// the scheduler loop and any in-flight runs to finish. Active runs are not
+// force-cancelled on shutdown so short runs can complete cleanly within the
+// grace window; runs that outlive the budget are left for surviving replicas
+// to settle through the existing lease-expiry (needs_attention) path.
+func (s *AutomationService) StopWithin(timeout time.Duration) {
+	if s == nil {
+		return
+	}
+	s.mu.Lock()
+	cancel, done := s.schedCancel, s.schedDone
+	s.schedCancel, s.schedDone = nil, nil
+	if cancel == nil && done == nil {
+		s.mu.Unlock()
+		return
+	}
+	s.draining = true
+	s.mu.Unlock()
+
+	if cancel != nil {
+		cancel()
+	}
+
+	allDone := make(chan struct{})
+	go func() {
+		defer func() {
+			s.mu.Lock()
+			s.draining = false
+			s.mu.Unlock()
+			close(allDone)
+		}()
+		if done != nil {
+			// Wait for the scheduler goroutine first so no new runWG.Add(1)
+			// can race with runWG.Wait().
+			<-done
+		}
+		s.runWG.Wait()
+	}()
+	if runtime.WaitFor(allDone, timeout) {
+		return
+	}
+	logger.Warnf(context.Background(),
+		"[Automation] in-flight run still executing after %s; continuing shutdown", timeout)
 }
 
 func (s *AutomationService) tick(ctx context.Context) {
@@ -195,7 +266,11 @@ func (s *AutomationService) startQueued(ctx context.Context, now time.Time) erro
 			}
 			continue
 		}
-		go s.execute(ctx, run)
+		s.runWG.Add(1)
+		go func(r *types.AutomationRun) {
+			defer s.runWG.Done()
+			s.execute(ctx, r)
+		}(run)
 	}
 	return nil
 }

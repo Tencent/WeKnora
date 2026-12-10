@@ -86,9 +86,11 @@ var startupEnvVars = []envVarSpec{
 	{name: "DB_PORT"},
 	{name: "DB_USER"},
 	{name: "DB_NAME"},
+	{name: "DB_SSLMODE"},
 	{name: "DB_PATH"}, // sqlite
 	{name: "DB_PASSWORD", sensitive: true},
 	// Cache / queue
+	{name: "STREAM_MANAGER_TYPE"},
 	{name: "REDIS_ADDR"},
 	{name: "REDIS_PASSWORD", sensitive: true},
 	{name: "REDIS_USE_TLS"},
@@ -153,6 +155,12 @@ func LogStartupEnv(ctx context.Context) {
 	if strings.EqualFold(strings.TrimSpace(os.Getenv("REDIS_TLS_INSECURE_SKIP_VERIFY")), "true") {
 		logger.Warn(ctx,
 			"[startup-env] REDIS_TLS_INSECURE_SKIP_VERIFY=true — Redis TLS certificate verification is DISABLED; do not use in production")
+	}
+	jwtSecret := strings.TrimSpace(os.Getenv("JWT_SECRET"))
+	if jwtSecret == "" || jwtSecret == "weknora-jwt-secret" || jwtSecret == "CHANGE-ME-jwt-secret" {
+		logger.Warn(ctx,
+			"[startup-env] JWT_SECRET is unset or using a placeholder; each process generates "+
+				"a random key — set a shared JWT_SECRET across replicas to avoid session invalidation")
 	}
 }
 

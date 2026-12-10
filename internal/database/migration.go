@@ -300,13 +300,18 @@ func recoverFromDirtyState(ctx context.Context, m *migrate.Migrate, dirtyVersion
 
 // GetMigrationVersion returns the current migration version
 func GetMigrationVersion() (uint, bool, error) {
-	dbURL := fmt.Sprintf(
-		"postgres://%s:%s@%s:%s/%s?sslmode=disable",
+	sslMode, err := ResolvePostgresSSLMode()
+	if err != nil {
+		return 0, false, err
+	}
+	dbURL := BuildPostgresURL(
 		os.Getenv("DB_USER"),
 		os.Getenv("DB_PASSWORD"),
 		os.Getenv("DB_HOST"),
 		os.Getenv("DB_PORT"),
 		os.Getenv("DB_NAME"),
+		sslMode,
+		"",
 	)
 
 	migrationsPath := "file://migrations/versioned"
