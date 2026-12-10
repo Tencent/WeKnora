@@ -497,22 +497,25 @@ func TestDataSourceService_FeishuSystemAppAndAtomicSwitch(t *testing.T) {
 		require.NoError(t, err)
 
 		// The follow-up PUT carries the new selection but an invalid parser
-		// override, so validation rejects it before persistence.
-		rejectedBlob, err := (&types.DataSourceConfig{
-			Type:        types.ConnectorTypeFeishu,
-			ResourceIDs: []string{"space-keep", "space-new"},
-			Settings: map[string]interface{}{
+		// override, so validation rejects it before persistence. The body is
+		// marshalled directly, as an HTTP client would send it: ToJSON already
+		// refuses invalid overrides, and this test needs the request to reach
+		// UpdateDataSource's own validation instead.
+		rejectedBlob, err := json.Marshal(map[string]interface{}{
+			"type":         types.ConnectorTypeFeishu,
+			"resource_ids": []string{"space-keep", "space-new"},
+			"settings": map[string]interface{}{
 				"credential_source":                   types.CredentialSourceSystem,
 				types.FeishuDocumentParserSettingsKey: map[string]interface{}{"": map[string]interface{}{}},
 			},
-		}).ToJSON()
+		})
 		require.NoError(t, err)
 		_, err = dsSvc.UpdateDataSource(context.Background(), &types.DataSource{
 			ID:              dsAfterFailedSave.ID,
 			TenantID:        1,
 			KnowledgeBaseID: "kb-sys",
 			Type:            types.ConnectorTypeFeishu,
-			Config:          rejectedBlob,
+			Config:          types.JSON(rejectedBlob),
 		})
 		require.Error(t, err)
 
