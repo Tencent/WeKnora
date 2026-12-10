@@ -150,7 +150,8 @@ func VerifyReadAccess(ctx context.Context, config *types.DataSourceConfig, targe
 	g.SetLimit(8)
 	for _, target := range unique {
 		g.Go(func() error {
-			endpoint := "/projects/" + target.ProjectID + "/repository/files/" + url.PathEscape(target.Path) + "?ref=" + url.QueryEscape(target.Ref)
+			endpoint := "/projects/" + target.ProjectID + "/repository/files/" + EscapeFilePath(target.Path) +
+				"?ref=" + url.QueryEscape(target.Ref)
 			response, err := request(work, http.MethodHead, endpoint)
 			if err != nil {
 				return err

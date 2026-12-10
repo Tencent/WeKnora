@@ -11,6 +11,7 @@ import (
 	werrors "github.com/Tencent/WeKnora/internal/errors"
 	"github.com/Tencent/WeKnora/internal/types"
 	"github.com/stretchr/testify/require"
+	"gorm.io/gorm"
 )
 
 func gitLabFixtureItem(i int) types.FetchedItem {
@@ -126,4 +127,32 @@ func TestGitLabFailureClassification(t *testing.T) {
 	var f types.GitLabItemFailure
 	require.NoError(t, json.Unmarshal([]byte(`{"project_id":"1317"}`), &f))
 	require.Equal(t, "1317", f.ProjectID)
+}
+
+func TestGitLabFailedCompensationBlocksCheckpoint(t *testing.T) {
+	for _, dialect := range []string{"sqlite", "postgres"} {
+		t.Run(dialect, func(t *testing.T) {
+			f := newSinkRegressionFixture(t, dialect)
+			f.ds.Type = types.ConnectorTypeGitLab
+			require.NoError(t, f.db.Model(f.ds).UpdateColumn("type", f.ds.Type).Error)
+			before := append(types.JSON(nil), f.ds.LastSyncCursor...)
+			require.NoError(t, f.db.Callback().Create().Before("gorm:create").Register("reject_gitlab_retry", func(tx *gorm.DB) {
+				if op, ok := tx.Statement.Dest.(*types.TaskPendingOp); ok && op.Scope == types.GitLabItemRetryScope {
+					tx.AddError(errors.New("synthetic compensation persistence unavailable"))
+				}
+			}))
+			f.ks.failCreate = true
+			h := &streamSyncHandler{svc: f.svc, ds: f.ds, result: &types.SyncResult{}}
+			err := h.Emit(f.ctx, gitLabFixtureItem(1))
+			require.Error(t, err)
+			require.ErrorIs(t, h.Checkpoint(f.ctx, &types.SyncCursor{}), err)
+			require.ErrorIs(t, h.Emit(f.ctx, gitLabFixtureItem(2)), err, "a connector cannot ignore the failed receipt")
+			var current types.DataSource
+			require.NoError(t, f.db.First(&current, "id=?", f.ds.ID).Error)
+			require.JSONEq(t, string(before), string(current.LastSyncCursor))
+			var count int64
+			require.NoError(t, f.db.Model(&types.TaskPendingOp{}).Where("scope=?", types.GitLabItemRetryScope).Count(&count).Error)
+			require.Zero(t, count)
+		})
+	}
 }

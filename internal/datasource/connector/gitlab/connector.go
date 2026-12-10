@@ -286,6 +286,12 @@ func (c *Connector) FetchStream(
 				if e != nil {
 					var api *apiError
 					if errors.As(e, &api) && api.status == http.StatusNotFound {
+						// A missing file is not proof of deletion (GitLab also masks
+						// revoked access with 404). Retain the receipt and expose the
+						// unresolved item; only an explicit delta can settle deletion.
+						if observer, ok := h.(datasource.StreamObservationHandler); ok {
+							observer.ObserveDocument("", failure.ExternalID, "gitlab_retry_wait")
+						}
 						continue
 					}
 					return nil, e
