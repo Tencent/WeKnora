@@ -484,13 +484,11 @@ func (r *knowledgeRepository) DeleteKnowledgeListReporting(
 	// between the read above and this write never carries the stamp and cannot be
 	// mistaken for ours.
 	stamp := time.Now()
-	res := r.db.WithContext(ctx).Model(&types.Knowledge{}).
-		Where("tenant_id = ? AND id in ?", tenantID, live).
-		Update("deleted_at", stamp)
-	if res.Error != nil {
-		return nil, res.Error
+	removed, err := softDeleteKnowledgeRows(ctx, r.db, tenantID, live, stamp)
+	if err != nil {
+		return nil, err
 	}
-	if int(res.RowsAffected) == len(live) {
+	if int(removed) == len(live) {
 		return live, nil
 	}
 	var owned []string
@@ -542,14 +540,12 @@ func (r *knowledgeRepository) DeleteKnowledgeListReportingAndChargeStorage(
 		// timestamp on every row it removes, so a row a concurrent delete removed
 		// in between never carries the stamp and cannot be mistaken for ours.
 		stamp := time.Now()
-		res := tx.Model(&types.Knowledge{}).
-			Where("tenant_id = ? AND id in ?", tenantID, live).
-			Update("deleted_at", stamp)
-		if res.Error != nil {
-			return res.Error
+		removed, err := softDeleteKnowledgeRows(ctx, tx, tenantID, live, stamp)
+		if err != nil {
+			return err
 		}
 		owned = live
-		if int(res.RowsAffected) != len(live) {
+		if int(removed) != len(live) {
 			owned = nil
 			if err := tx.Unscoped().Model(&types.Knowledge{}).
 				Where("tenant_id = ? AND id in ? AND deleted_at = ?", tenantID, live, stamp).
@@ -580,6 +576,54 @@ func (r *knowledgeRepository) DeleteKnowledgeListReportingAndChargeStorage(
 		return nil, 0, err
 	}
 	return owned, charged, nil
+}
+
+// softDeletedErrorMessage is the terminal message a row claimed for deletion
+// reports once the delete succeeded. Nothing reads it — the row is invisible to
+// every listing — but "deleting" plus the claim's "delete started" text would
+// describe a delete still in progress, and anyone inspecting the table later
+// should see what actually happened.
+const softDeletedErrorMessage = "deleted by user"
+
+// softDeleteKnowledgeRows soft-deletes the given live rows and reports how many
+// it removed; the callers compare that count against what they asked for to
+// learn whether a concurrent delete took some of them.
+//
+// deleted_at, the parse status and the error message are written in one
+// statement because deleted_at is also the ownership mark: the stamp and the
+// terminal status must land together, or a row can be removed while still
+// claiming to be mid-delete — the zombie this settlement exists to prevent.
+//
+// Only a row claimed as 'deleting' is given a terminal status and a reason. A
+// row that was never claimed — the ordinary delete of a completed document —
+// keeps its parse status and error message: the document is gone, nothing
+// supersedes those values, and rewriting a finished parse as "failed" would
+// report a failure that never happened. The test is made in SQL through CASE on
+// the row's own columns, which both PostgreSQL and SQLite evaluate against the
+// pre-update values, so the whole batch stays one statement.
+//
+// db is the caller's handle: the plain delete passes r.db, the variant that
+// charges storage passes its transaction so the two writes commit together.
+func softDeleteKnowledgeRows(
+	ctx context.Context, db *gorm.DB, tenantID uint64, ids []string, stamp time.Time,
+) (int64, error) {
+	res := db.WithContext(ctx).Model(&types.Knowledge{}).
+		Where("tenant_id = ? AND id in ?", tenantID, ids).
+		Updates(map[string]interface{}{
+			"deleted_at": stamp,
+			"parse_status": gorm.Expr(
+				"CASE WHEN parse_status = ? THEN ? ELSE parse_status END",
+				types.ParseStatusDeleting, types.ParseStatusFailed,
+			),
+			"error_message": gorm.Expr(
+				"CASE WHEN parse_status = ? THEN ? ELSE error_message END",
+				types.ParseStatusDeleting, softDeletedErrorMessage,
+			),
+		})
+	if res.Error != nil {
+		return 0, res.Error
+	}
+	return res.RowsAffected, nil
 }
 
 // chargeTenantStorageInTx applies delta to the tenant's storage counter inside
@@ -1102,10 +1146,12 @@ func (r *knowledgeRepository) MarkKnowledgeDeleting(
 // meantime are simply not claimed, exactly as a per-row miss would leave them,
 // and the worker replans and classifies them.
 //
-// The rows of a soft-deleted document are deliberately not claimable. A row
-// that another delete already removed keeps its parse status, so matching on
-// status alone would rewrite an invisible row into 'deleting' and hand the
-// housekeeping sweep a zombie it did not create.
+// The rows of a soft-deleted document are deliberately not claimable: the
+// compare-and-set runs under the default scope, so a row another delete already
+// removed is never matched whatever its status reads — including the 'failed'
+// status a successful delete settles it to, which is exactly what a retried
+// delete claims. Claiming it would hand the housekeeping sweep a zombie it did
+// not create.
 func (r *knowledgeRepository) ClaimKnowledgeForDeletion(
 	ctx context.Context,
 	tenantID uint64,
@@ -1117,8 +1163,9 @@ func (r *knowledgeRepository) ClaimKnowledgeForDeletion(
 	if tenantID == 0 || kbID == "" || expectedStatus == "" || len(ids) == 0 {
 		return 0, nil
 	}
-	// No Unscoped here on purpose: a soft-deleted row keeps its parse status, so
-	// matching on status alone would hand the housekeeping sweep a zombie.
+	// No Unscoped here on purpose: a removed row may still read 'failed' from the
+	// delete that settled it, and that is the status a retried delete claims. The
+	// default scope is what keeps an invisible row out of a new claim.
 	res := r.db.WithContext(ctx).Model(&types.Knowledge{}).
 		Where("tenant_id = ? AND knowledge_base_id = ? AND parse_status = ? AND id IN ?",
 			tenantID, kbID, expectedStatus, ids).

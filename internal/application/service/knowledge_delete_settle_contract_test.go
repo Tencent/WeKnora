@@ -55,6 +55,25 @@ func TestSyncDeleteFailureSettlesClaimedRows(t *testing.T) {
 	require.Empty(t, f.tenants.adjustments)
 }
 
+// The success path carries the same obligation as the failure paths: a document
+// the user deleted must not be left in the invisible 'deleting' state. Here the
+// soft delete is the only writer that can settle it — settleFailedDelete reaches
+// active rows only, and housekeeping is hours away (its deleting sweep no longer
+// sees a removed row at all once the delete settled it).
+func TestSuccessfulDeleteSettlesRowOutOfDeleting(t *testing.T) {
+	f := newDocumentWriteFixture(t)
+
+	require.NoError(t, f.svc.DeleteKnowledgeList(f.ctx, []string{"doc"}))
+
+	// The row is soft-deleted, so only an unscoped read can see it.
+	var row types.Knowledge
+	require.NoError(t, f.db.Unscoped().First(&row, "id = ?", "doc").Error)
+	require.True(t, row.DeletedAt.Valid, "the delete must have removed the row")
+	require.Equal(t, types.ParseStatusFailed, row.ParseStatus,
+		"a removed row left in deleting stays invisible until housekeeping rewrites it hours later")
+	require.Equal(t, "deleted by user", row.ErrorMessage)
+}
+
 func TestSyncSingleDeleteFailureSettlesClaimedRow(t *testing.T) {
 	f := newDocumentWriteFixture(t)
 	f.graph.err = errors.New("graph unavailable")
