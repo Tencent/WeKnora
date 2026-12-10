@@ -1,0 +1,40 @@
+name: Feishu content integrity
+on:
+  pull_request:
+    branches: [main]
+    paths:
+      - 'internal/**'
+      - 'frontend/src/views/knowledge/settings/DataSourceEditorDialog*'
+      - 'docreader/parser/**'
+      - 'docreader/tests/**'
+      - '.github/workflows/upstream-feishu-reliability.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  backend:
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v6
+      - uses: actions/setup-go@v6
+        with:
+          go-version-file: go.mod
+          cache: true
+      - run: sudo apt-get update && sudo apt-get install -y build-essential libsqlite3-dev
+      - name: Record source
+        run: git rev-parse HEAD
+      - name: Security, checkpoints, scheduler and connector regressions
+        run: go test -race -tags sqlite_fts5 ./internal/handler ./internal/router ./internal/application/repository ./internal/application/service ./internal/datasource ./internal/datasource/connector/feishu/... -run 'Test.*(Shortcut|Markdown|ConnectorError|Permission|Checkpoint|ExportPollBudget|Personal.*Refresh)' -count=1 -timeout=25m
+  parsers:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v6
+      - uses: actions/setup-python@v6
+        with:
+          python-version: '3.10.18'
+      - uses: astral-sh/setup-uv@v4
+      - run: sudo apt-get update && sudo apt-get install -y libreoffice
+      - run: uv sync --project docreader --locked --no-dev --python 3.10.18
+      - run: docreader/.venv/bin/python -m unittest -v docreader.tests.test_xlsx_merge_literals docreader.tests.test_excel_field_boundaries docreader.tests.test_excel_parser docreader.tests.test_excel_readonly_merges docreader.tests.test_xlsx_rows docreader.tests.test_excel_protected

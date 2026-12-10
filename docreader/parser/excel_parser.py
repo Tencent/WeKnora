@@ -441,7 +441,16 @@ def _literal_cell_image_markup(value: str) -> str:
 def _render_fields(fields: Sequence[Tuple[str, str]]) -> str:
     # Apply once per rendered record rather than twice per cell. Delimiters
     # prevent a new image opener from being formed across field boundaries.
-    rendered = ",".join(f"{key}: {value}" for key, value in fields) + "\n"
+    import csv
+    from io import StringIO
+
+    buffer = StringIO(newline="")
+    # QUOTE_MINIMAL preserves existing ordinary rows while quoting delimiters,
+    # quotes and both CR/LF inside a cell. CRLF detects either newline character.
+    csv.writer(buffer, lineterminator="\r\n").writerow(
+        f"{key}: {value}" for key, value in fields
+    )
+    rendered = buffer.getvalue()[:-2] + "\n"
     return _literal_cell_image_markup(rendered)
 
 

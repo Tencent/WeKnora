@@ -99,6 +99,9 @@ func feishuFailure(err error) (code, codeValue, fallback string) {
 	if err == nil {
 		return "sync_failed", "", "Sync failed; will retry on the next sync"
 	}
+	if errors.Is(err, ErrResponseTooLarge) {
+		return "feishu_file_too_large", "", "Feishu response exceeds the supported size limit"
+	}
 	if apiErr, ok := asAPIError(err); ok {
 		value := ""
 		if apiErr.Code != 0 {
@@ -107,6 +110,18 @@ func feishuFailure(err error) (code, codeValue, fallback string) {
 		switch {
 		case errors.Is(err, ErrRateLimited):
 			return "feishu_rate_limited", value, "Feishu API rate limited after retries were exhausted"
+		case apiErr.ProviderReason == "file_too_large":
+			return "feishu_file_too_large", value, "The Feishu file exceeds the supported size limit"
+		case errors.Is(err, ErrAppScope), errors.Is(err, ErrUserScope):
+			return "feishu_auth_or_permission", value, "Required Feishu application or user scopes are missing"
+		case errors.Is(err, ErrPermission) && strings.HasPrefix(apiErr.Operation, "download_"):
+			return "feishu_download_forbidden", value, "Feishu denied file download; check the resource download permissions"
+		case errors.Is(err, ErrPermission) && isExportOperation(apiErr.Operation):
+			return "feishu_export_forbidden", value, "Feishu denied document export; check the resource export permissions"
+		case errors.Is(err, ErrTransient) && isExportOperation(apiErr.Operation) &&
+			(apiErr.Operation == "export_poll_budget_exhausted" || errors.Is(err, context.DeadlineExceeded) ||
+				TransportErrorCategory(apiErr.Cause) == "timeout"):
+			return "feishu_export_timeout", value, "Feishu document export timed out; retry on the next sync"
 		case errors.Is(err, ErrAuth):
 			return "feishu_auth", value, "Authentication failed; check Feishu app credentials"
 		case errors.Is(err, ErrPermission):
@@ -155,6 +170,14 @@ func feishuFailure(err error) (code, codeValue, fallback string) {
 	default:
 		return "sync_failed", "", "Sync failed; will retry on the next sync"
 	}
+}
+
+func isExportOperation(operation string) bool {
+	switch operation {
+	case "create_export_task", "get_export_task_status", "get_export_policy", "export_poll_budget_exhausted":
+		return true
+	}
+	return false
 }
 
 // FeishuErrorItemMeta builds the metadata for a failed item: the raw error (for
