@@ -931,6 +931,14 @@ func propertyToString(value map[string]interface{}) string {
 		return ""
 	}
 
+	if segments, ok := inner.([]interface{}); typeName == "rich_text" && ok {
+		var text strings.Builder
+		for _, segment := range segments {
+			text.WriteString(extractValue(segment))
+		}
+		return text.String()
+	}
+
 	return extractValue(inner)
 }
 
