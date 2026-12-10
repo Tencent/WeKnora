@@ -1233,7 +1233,16 @@ const messages = {
       dingtalk_resource_failed: 'DingTalk 리소스를 사용할 수 없습니다. 접근 권한과 선택한 리소스를 확인한 후 다시 시도하세요.',
       deletion_lookup_failed: '삭제 전 항목 조회에 실패했습니다. 서버 로그를 확인하세요',
       deletion_failed: '삭제에 실패했습니다. 서버 로그를 확인하세요',
-      ingest_failed: '가져오기에 실패했습니다. 서버 로그를 확인하세요'
+      unsupported_file_type: 'Unsupported file type; convert the source and retry',
+      prerequisite_not_configured: 'Configure the knowledge base VLM or ASR model, then retry',
+      invalid_json_content: 'JSON is empty or invalid; correct the source file and retry',
+      invalid_item_name: 'Invalid file name or path; rename the source and retry',
+      invalid_url: 'Invalid document URL; correct the source address and retry',
+      storage_quota_exceeded: 'Storage quota exceeded; free space or adjust the quota, then retry',
+      source_version_pending: 'The previous version is still settling; the new version and original work are retained for retry',
+      retry_pending: 'The failed version is retained for bounded retry; other files continue synchronizing',
+      download_failed: 'File download failed; the item is retained for retry',
+      ingest_failed: 'File admission failed; progress is retained. Check storage, database and task services before retrying'
     },
 
   resumeFailed: '동기화를 재개하지 못했습니다',

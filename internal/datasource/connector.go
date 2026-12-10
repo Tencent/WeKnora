@@ -115,6 +115,13 @@ type StreamHandler interface {
 	Checkpoint(ctx context.Context, cursor *types.SyncCursor) error
 }
 
+// GitLabRetryHandler exposes durable failed paths to commit-cursor synchronization.
+// A service may acknowledge an Emit failure only after its retry receipt commits.
+// Retries fetch the current selected snapshot, never an obsolete body from a queue.
+type GitLabRetryHandler interface {
+	PendingGitLabFiles(context.Context, string, string) ([]types.GitLabItemFailure, error)
+}
+
 // DocumentDeferralHandler is optional and does not weaken Emit admission errors.
 // Only the service's explicit, audited policy can defer a document before fetch.
 type DocumentDeferralHandler interface {

@@ -7264,7 +7264,16 @@ export default {
       dingtalk_resource_failed: 'DingTalk resource is unavailable; check access and the saved selection, then retry.',
       deletion_lookup_failed: 'Failed to look up the item before deletion; see server logs',
       deletion_failed: 'Deletion failed; see server logs',
-      ingest_failed: 'Ingest failed; see server logs'
+      unsupported_file_type: 'Unsupported file type; convert the source and retry',
+      prerequisite_not_configured: 'Configure the knowledge base VLM or ASR model, then retry',
+      invalid_json_content: 'JSON is empty or invalid; correct the source file and retry',
+      invalid_item_name: 'Invalid file name or path; rename the source and retry',
+      invalid_url: 'Invalid document URL; correct the source address and retry',
+      storage_quota_exceeded: 'Storage quota exceeded; free space or adjust the quota, then retry',
+      source_version_pending: 'The previous version is still settling; the new version and original work are retained for retry',
+      retry_pending: 'The failed version is retained for bounded retry; other files continue synchronizing',
+      download_failed: 'File download failed; the item is retained for retry',
+      ingest_failed: 'File admission failed; progress is retained. Check storage, database and task services before retrying'
     }
   ,
   resumeFailed: 'Failed to resume synchronization',

@@ -23,7 +23,19 @@ func TestFeishuSyncHealthSeparatesUserActionFromDocumentFailures(t *testing.T) {
 		ds.LatestSyncLog = &SyncLog{Status: tc.run}
 		require.Equal(t, tc.code, ds.DescribeSyncHealth().Code)
 	}
-	require.Nil(t, (&DataSource{Type: "gitlab"}).DescribeSyncHealth())
+	require.Nil(t, (&DataSource{Type: "rss"}).DescribeSyncHealth())
+}
+
+func TestDescribeSyncHealthIncludesGitLabAndConfluence(t *testing.T) {
+	for _, kind := range []string{ConnectorTypeGitLab, ConnectorTypeConfluence} {
+		ds := &DataSource{Type: kind, Status: DataSourceStatusActive, LegacyAccessState: "active"}
+		ds.LatestSyncLog = &SyncLog{Status: SyncLogStatusPartial}
+		require.Equal(t, "partial", ds.DescribeSyncHealth().Code)
+		ds.Status, ds.LegacyAccessState = DataSourceStatusError, "revoked"
+		require.Equal(t, "reauthorize", ds.DescribeSyncHealth().Code)
+		ds.Status = DataSourceStatusPaused
+		require.Equal(t, "paused", ds.DescribeSyncHealth().Code)
+	}
 }
 
 func TestFeishuSyncHealthReportsDurableAutomaticRecovery(t *testing.T) {
