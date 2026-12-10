@@ -1069,6 +1069,13 @@ export default {
     }
   },
   agentStream: {
+    like: {
+      title: '点赞',
+      cancelTitle: '取消点赞',
+      success: '点赞成功',
+      cancelled: '已取消点赞',
+      noKnowledge: '这条回答没有可关联的知识，无法点赞'
+    },
     saveToKb: {
       emptyContent: '当前回答为空，无法保存到知识库',
       editorOpened: '已打开编辑器，请选择知识库后保存'

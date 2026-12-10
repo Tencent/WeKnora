@@ -133,7 +133,7 @@ func TestEmbedDeleteSession(t *testing.T) {
 			sessions := sessionhandler.NewHandler(svc,
 				nil, nil, nil, nil, nil, nil, nil, nil, nil, nil, nil,
 				nil, nil, nil, nil, nil, nil, nil, nil, nil, nil, nil,
-				nil, nil, nil, nil, nil, nil, nil, nil, nil, nil, nil,
+				nil, nil, nil, nil, nil, nil, nil, nil, nil, nil, nil, nil,
 			)
 			embed := handler.NewEmbedChannelHandler(nil, svc, sessions, nil, nil, nil, nil, nil)
 			r := gin.New()

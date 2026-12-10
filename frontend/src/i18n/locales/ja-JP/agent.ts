@@ -1645,6 +1645,13 @@ export default {
       success: 'クリップボードにコピーしました',
       failed: 'コピーに失敗しました。手動でコピーしてください'
     },
+    like: {
+      title: 'いいね',
+      cancelTitle: 'いいねを取り消す',
+      success: 'いいねしました',
+      cancelled: 'いいねを取り消しました',
+      noKnowledge: 'この回答に紐づくナレッジがないため、いいねできません'
+    },
     saveToKb: {
       emptyContent: '現在の応答は空のため、ナレッジベースに保存できません',
       editorOpened: 'エディタを開きました。ナレッジベースを選択して保存してください'
