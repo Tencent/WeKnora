@@ -1209,6 +1209,13 @@ const messages = {
       loadNotFoundHint: "folder_token이 존재하지 않거나 삭제되었습니다. 페이슈 드라이브 폴더 URL에서 복사한 토큰이 맞는지 확인하세요.",
     },
     syncError: {
+      feishu_export_timeout: 'Feishu 문서 내보내기 시간이 초과되었습니다. 다음 동기화에서 다시 시도합니다.',
+      feishu_export_forbidden: 'Feishu에서 내보내기를 거부했습니다. 문서와 앱 권한을 확인하세요.',
+      feishu_download_forbidden: 'Feishu에서 다운로드를 거부했습니다. 파일과 앱 권한을 확인하세요.',
+      feishu_file_too_large: 'Feishu 파일 또는 응답이 지원되는 크기 제한을 초과했습니다.',
+      feishu_auth_or_permission: 'Feishu 인증 또는 권한이 부족합니다. 앱, 사용자, 리소스 권한을 확인하세요.',
+      feishu_rate_limited: 'Feishu 요청 제한에 도달했습니다. 나중에 다시 시도합니다.',
+      feishu_timeout: 'Feishu 요청 시간이 초과되었습니다. 다음 동기화에서 다시 시도합니다.',
       safe_staging_empty_parsed_content: '추출할 수 있는 텍스트가 없습니다. 텍스트를 추가하거나 해당 콘텐츠를 지원하는 파서를 선택하세요. 다른 문서는 계속 동기화됩니다.',
       dingtalk_document_failed: 'DingTalk 문서를 읽을 수 없습니다. 접근 권한을 확인하고 동기화를 다시 시도하세요.',
       dingtalk_resource_failed: 'DingTalk 리소스를 사용할 수 없습니다. 접근 권한과 선택한 리소스를 확인한 후 다시 시도하세요.',
