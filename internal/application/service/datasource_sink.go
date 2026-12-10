@@ -52,7 +52,7 @@ func (s *DataSourceService) ingestOrdinaryItem(ctx context.Context, ds *types.Da
 	if item.ReplacesSubtree {
 		return false, errors.New("ordinary source subtree replacement requires durable child reconciliation")
 	}
-	if item.ExternalID == "" || (len(item.Content) == 0 && item.URL == "") {
+	if item.ExternalID == "" || (len(item.Content) == 0 && item.URL == "" && !isEmptyGitLabFile(ds, item)) {
 		return false, errors.New("ordinary source requires content or URL and a stable external identity")
 	}
 	repo := s.knowledgeService.GetRepository()
@@ -119,7 +119,7 @@ func (s *DataSourceService) ingestOrdinaryItem(ctx context.Context, ds *types.Da
 					ID:       id,
 					Metadata: metadata,
 				})
-			if len(item.Content) > 0 {
+			if len(item.Content) > 0 || isEmptyGitLabFile(ds, item) {
 				fh, fileErr := bytesToFileHeader(item.Content, item.FileName)
 				if fileErr != nil {
 					return fileErr

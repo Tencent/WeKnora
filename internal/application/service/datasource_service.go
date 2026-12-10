@@ -1621,7 +1621,7 @@ func (s *DataSourceService) applyFetchedItem(
 		return nil
 	}
 
-	if len(item.Content) == 0 && item.URL == "" {
+	if len(item.Content) == 0 && item.URL == "" && !isEmptyGitLabFile(ds, item) {
 		// Check if this is an error item from the connector (failed to fetch content)
 		if errMsg, hasErr := item.Metadata["error"]; hasErr {
 			if legacyItemNeedsHold(item) {
@@ -1812,8 +1812,12 @@ func (h *streamSyncHandler) Emit(ctx context.Context, item types.FetchedItem) er
 		}
 		h.observations["gitlab_seen:"+item.ExternalID] = true
 	}
+	failedBefore := h.result.Failed
 	err := h.svc.applyFetchedItem(withKBActivitySuppressed(ctx), h.ds, &item, h.tagIDs, h.result)
 	if h.ds.Type == types.ConnectorTypeGitLab && item.Metadata["gitlab_commit_sha"] != "" {
+		if err == nil && h.result.Failed > failedBefore {
+			err = errors.New("source item declined before admission")
+		}
 		if err != nil && !gitLabGlobalIngestFailure(err) {
 			// A committed failure receipt owns this file before the project cursor
 			// may advance. Other files continue; no failed item is called accepted.

@@ -38,7 +38,7 @@ func TestConnectorFetchesNestedDirectories(t *testing.T) {
 				case "/api/v4/projects/1/repository/tree":
 					dir := r.URL.Query().Get("path")
 					index := slices.Index(dirs, dir)
-					if index < 0 || r.URL.Query().Get("ref") != "main" {
+					if index < 0 || r.URL.Query().Get("ref") != "head" {
 						http.Error(w, "unexpected tree scope", http.StatusBadRequest)
 						return
 					}

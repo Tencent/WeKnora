@@ -47,11 +47,12 @@ jobs:
           REQUIRE_SYNC_EXECUTION_POSTGRES: '1'
           WIKI_HOUSEKEEPING_REDIS_ADDR: 127.0.0.1:6379
           REQUIRE_WIKI_HOUSEKEEPING_INTEGRATION: '1'
+          WIKI_HISTORY_POSTGRES_DSN: postgres://postgres:synthetic-gitlab-only@127.0.0.1:5432/gitlab_test?sslmode=disable
         run: |
           set -o pipefail
           mkdir -p evidence
           git rev-parse HEAD > evidence/source.txt
-          go test -race -json -count=1 -timeout=30m ./internal/datasource/connector/gitlab ./internal/application/service ./internal/application/repository ./internal/types ./internal/perftrace -run 'TestGitLab|TestOrdinarySink|TestSyncExecution|TestAutomaticAdmission|TestSource|TestHousekeeping|TestWikiReparse|TestWikiPageModify|TestV1NextWiki|TestAuditFeishu|TestDescribeSyncHealth|TestTrace|TestWikiSourceInput' | tee evidence/tests.jsonl
+          go test -race -json -count=1 -timeout=30m ./internal/datasource/connector/gitlab ./internal/agent ./internal/application/service ./internal/application/repository ./internal/types ./internal/perftrace -run 'TestGitLab|TestConnector|TestOrdinarySink|TestSyncExecution|TestAutomaticAdmission|TestSource|TestHousekeeping|TestWikiReparse|TestWikiPageModify|TestWikiOrphanRetraction|TestWikiWrite|TestWikiProductionUnknown|TestWikiHistoryPostgres|TestWikiInputTracePostgres|TestV1NextWiki|TestAuditFeishu|TestDescribeSyncHealth|TestTrace|TestWikiSourceInput' | tee evidence/tests.jsonl
       - uses: actions/upload-artifact@v6
         if: always()
         with:

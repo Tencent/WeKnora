@@ -25,7 +25,11 @@ func gitLabProcessingHash(tx *gorm.DB, source *types.DataSource) (string, error)
 			return "", err
 		}
 	}
-	b, _ := json.Marshal([]any{string(source.Config), processing})
+	var config any
+	if err := json.Unmarshal(source.Config, &config); err != nil {
+		return "", err
+	}
+	b, _ := json.Marshal([]any{config, processing})
 	sum := sha256.Sum256(b)
 	return hex.EncodeToString(sum[:]), nil
 }
@@ -38,7 +42,7 @@ func (r *DataSourceRepository) RecordGitLabItemFailure(ctx context.Context, sour
 		if err != nil {
 			return err
 		}
-		if current.Type != types.ConnectorTypeGitLab || string(current.Config) != string(source.Config) ||
+		if current.Type != types.ConnectorTypeGitLab || !legacyConfigEqual(current.Config, source.Config) ||
 			failure.ExternalID == "" || failure.ProjectID == "" || failure.Path == "" || failure.CommitSHA == "" {
 			return types.ErrStaleSyncExecution
 		}

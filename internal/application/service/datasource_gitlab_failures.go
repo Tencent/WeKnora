@@ -46,6 +46,11 @@ func syncItemFailure(err error) (string, string) {
 	return "ingest_failed", "文件接纳失败；进度及失败项已保留，将有界重试；请检查存储、数据库和任务服务"
 }
 
+func isEmptyGitLabFile(ds *types.DataSource, item *types.FetchedItem) bool {
+	return ds != nil && ds.Type == types.ConnectorTypeGitLab && item.FileName != "" && item.Metadata["gitlab_commit_sha"] != "" &&
+		item.Metadata["error"] == "" && len(item.Content) == 0 && item.URL == "" && !item.IsDeleted
+}
+
 func gitLabGlobalIngestFailure(err error) bool {
 	var app *werrors.AppError
 	var quota *types.StorageQuotaExceededError
@@ -61,6 +66,13 @@ func (h *streamSyncHandler) retainGitLabFailure(ctx context.Context, item types.
 		return errors.New("durable GitLab failure repository unavailable")
 	}
 	code, message := syncItemFailure(cause)
+	for i := len(h.result.Errors) - 1; i >= 0; i-- {
+		existing := h.result.Errors[i]
+		if existing.Title == item.Title && existing.Code == "office_encrypted" {
+			code, message = existing.Code, existing.Message
+			break
+		}
+	}
 	if v := item.Metadata["gitlab_error_code"]; v != "" {
 		code = v
 		message = "GitLab 文件获取失败；已保留失败项，请检查源文件及连接后重试"

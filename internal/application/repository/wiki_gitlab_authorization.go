@@ -4,14 +4,14 @@ import (
 	"encoding/json"
 	"os"
 
-	"github.com/Tencent/WeKnora/internal/datasource/connector/gitlab"
+	gitlab "github.com/Tencent/WeKnora/internal/infrastructure/gitlabauth"
 	"github.com/Tencent/WeKnora/internal/types"
 	"gorm.io/gorm"
 )
 
 type wikiProofDocument struct {
-	ID, ParseStatus, EnableStatus, Channel string
-	Metadata                               types.JSON
+	ID, ParseStatus, EnableStatus, Channel, FileHash string
+	Metadata                                         types.JSON
 }
 
 // Explicit rollout keeps old deployments fail-closed on error connectors.
@@ -31,7 +31,7 @@ func wikiGitLabBindings(db *gorm.DB, tenant uint64, kb string, docs []wikiProofD
 			return nil, ErrWikiMCPUnverified
 		}
 		ids[m["datasource_id"]] = true
-		targets[m["datasource_id"]] = append(targets[m["datasource_id"]], gitlab.ReadTarget{ProjectID: m["gitlab_project_id"], Ref: m["gitlab_ref"], Path: m["gitlab_path"]})
+		targets[m["datasource_id"]] = append(targets[m["datasource_id"]], gitlab.ReadTarget{ProjectID: m["gitlab_project_id"], Ref: m["gitlab_ref"], Path: m["gitlab_path"], FileHash: d.FileHash})
 	}
 	result := map[string]map[string]interface{}{}
 	if len(ids) == 0 {

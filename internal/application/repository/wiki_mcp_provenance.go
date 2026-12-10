@@ -254,7 +254,7 @@ func wikiDependenciesSelected(db *gorm.DB, kb string, parsed map[string]bool, se
 		return nil, types.ErrLegacySourceRestricted
 	}
 	var docs []wikiProofDocument
-	documentQuery := db.Table("knowledges").Select("id,parse_status,enable_status,channel,metadata").
+	documentQuery := db.Table("knowledges").Select("id,parse_status,enable_status,channel,metadata,file_hash").
 		Where("knowledge_base_id=? AND tenant_id=? AND deleted_at IS NULL", kb, anchor.TenantID)
 	if selected != nil {
 		documentQuery = documentQuery.Where("id IN ?", wikiSelectionIDs(selected))
