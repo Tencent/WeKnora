@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"math"
 	"net/http"
 	"regexp"
 	"slices"
@@ -90,6 +91,11 @@ func (v *KeywordsVectorHybridRetrieveEngineService) Index(ctx context.Context,
 			}
 			return err
 		}
+		if !usableEmbedding(embedding) {
+			logger.Warnf(ctx, "retriever: embed returned an unusable vector, source_id=%s chunk_id=%s",
+				indexInfo.SourceID, indexInfo.ChunkID)
+			return fmt.Errorf("embedding model returned an unusable vector for chunk %s", indexInfo.ChunkID)
+		}
 		embeddingMap[indexInfo.SourceID] = embedding
 	}
 	params["embedding"] = embeddingMap
@@ -156,6 +162,72 @@ func (v *KeywordsVectorHybridRetrieveEngineService) BatchIndex(ctx context.Conte
 			}
 			if len(embeddings) != len(window) {
 				return fmt.Errorf("embedding model returned %d embeddings for %d inputs", len(embeddings), len(window))
+			}
+			// Retry the window once before giving up on any row: a one-off bad
+			// reply should not cost the chunk its vector. Precomputed image
+			// vectors are fixed input, not a provider reply, so they skip this.
+			if !isPrecomputed {
+				if unusable := countUnusableEmbeddings(embeddings); unusable > 0 {
+					logger.Warnf(ctx,
+						"retriever: %d/%d embeddings in this window are unusable; retrying the window once",
+						unusable, len(window))
+					if retry, retryErr := batchEmbedWithBackoff(ctx, windowEmbedder, contentList); retryErr != nil {
+						logger.Warnf(ctx,
+							"retriever: retrying the window failed, keeping the first answer: %v", retryErr)
+					} else if len(retry) != len(window) {
+						logger.Warnf(ctx,
+							"retriever: retry returned %d embeddings for %d inputs, keeping the first answer",
+							len(retry), len(window))
+					} else {
+						embeddings = retry
+					}
+				}
+			}
+			usable := make([]bool, len(window))
+			usableCount := 0
+			for i, vec := range embeddings {
+				if usableEmbedding(vec) {
+					usable[i] = true
+					usableCount++
+				}
+			}
+			if usableCount < len(window) {
+				// Rows whose vector is still unusable after the retry are saved
+				// without one where the store supports it, so keyword retrieval
+				// still finds their text; other stores keep skipping them. One
+				// bad reply must not fail (and re-run) the whole window.
+				typeCasted, canVectorless := v.indexRepository.(interfaces.VectorlessIndexRepository)
+				if canVectorless && typeCasted.SupportsVectorlessIndex() {
+					withoutVector := make([][]float32, len(window))
+					for i := range window {
+						if usable[i] {
+							withoutVector[i] = embeddings[i]
+							continue
+						}
+						logger.Warnf(ctx,
+							"retriever: saving chunk without a vector after a retry, source_id=%s chunk_id=%s",
+							window[i].SourceID, window[i].ChunkID)
+					}
+					embeddings = withoutVector
+				} else {
+					if usableCount == 0 {
+						return fmt.Errorf(
+							"embedding model returned unusable vectors for all %d chunks in this window", len(window))
+					}
+					kept := window[:0]
+					keptEmbeddings := embeddings[:0]
+					for i := range window {
+						if usable[i] {
+							kept = append(kept, window[i])
+							keptEmbeddings = append(keptEmbeddings, embeddings[i])
+							continue
+						}
+						logger.Warnf(ctx, "retriever: skipping unusable embedding for source_id=%s chunk_id=%s",
+							window[i].SourceID, window[i].ChunkID)
+					}
+					window = kept
+					embeddings = keptEmbeddings
+				}
 			}
 			chunks := utils.ChunkSlice(window, batchSize)
 			if err := v.concurrentBatchSave(ctx, chunks, embeddings, batchSize); err != nil {
@@ -256,6 +328,37 @@ func batchEmbedWithBackoff(ctx context.Context, embedder embedding.Embedder, con
 	return embeddings, err
 }
 
+// usableEmbedding rejects values cosine distance cannot compare. It mirrors the
+// memory subsystem's check from #5875: persisting a NaN, infinite, or
+// zero-norm vector would either fail the PostgreSQL vector-column write or
+// leave a value semantic recall can never match.
+func usableEmbedding(vector []float32) bool {
+	if len(vector) == 0 {
+		return false
+	}
+	var norm float64
+	for _, value := range vector {
+		value64 := float64(value)
+		if math.IsNaN(value64) || math.IsInf(value64, 0) {
+			return false
+		}
+		norm += value64 * value64
+	}
+	return norm > 0
+}
+
+// countUnusableEmbeddings returns how many of the vectors usableEmbedding
+// rejects.
+func countUnusableEmbeddings(vectors [][]float32) int {
+	unusable := 0
+	for _, vector := range vectors {
+		if !usableEmbedding(vector) {
+			unusable++
+		}
+	}
+	return unusable
+}
+
 // sanitizeForEmbedding caps content length at safetyMaxChars characters so
 // pathologically large inputs cannot blow up the embedding API call. The
 // truncation point is char-based, not token-based, so it sits well above any
@@ -291,7 +394,12 @@ func (v *KeywordsVectorHybridRetrieveEngineService) concurrentBatchSave(
 			params := make(map[string]any)
 			embeddingMap := make(map[string][]float32)
 			for j, indexInfo := range indexChunk {
-				embeddingMap[indexInfo.SourceID] = embeddings[i*batchSize+j]
+				// An empty slot marks a row saved without a vector; it is left
+				// out of the map so stores that support vectorless rows keep
+				// the chunk searchable by keyword.
+				if vec := embeddings[i*batchSize+j]; len(vec) > 0 {
+					embeddingMap[indexInfo.SourceID] = vec
+				}
 			}
 			params["embedding"] = embeddingMap
 			return v.indexRepository.BatchSave(ctx, indexChunk, params)
