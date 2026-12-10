@@ -592,6 +592,11 @@ func (t *SearchKnowledgeTool) concurrentSearchByTargets(
 	vectorThreshold, keywordThreshold float64,
 	kbTypeMap map[string]string,
 ) (_ []*searchResultWithMeta, failures []string, calls int, embedFallbacks map[string]string) {
+	// One logical question, many sub-queries: open a retrieval scope so a
+	// document matched by two targets is counted once. Opened here rather than
+	// per sub-call because this is where the fan-out is decided.
+	ctx = types.WithRetrievalScope(ctx)
+
 	// Filter out non-searchable KBs (wiki-only / graph-only). Feeding a
 	// wiki-only KB into HybridSearch causes spurious "model ID cannot be
 	// empty" errors because such KBs have no EmbeddingModelID configured.
@@ -774,6 +779,8 @@ func (t *SearchKnowledgeTool) concurrentSearchByTargets(
 						// rerank input; read_document(chunk://N, context=k) serves
 						// surrounding text on demand.
 						SkipContextEnrichment: true,
+						// A tool call is a user-asked retrieval: count its hits.
+						CountUsage: true,
 					})
 					if err != nil {
 						logger.Warnf(ctx, "[Tool][SearchKnowledge] Combined search failed for KBs %v: %v",
@@ -812,6 +819,8 @@ func (t *SearchKnowledgeTool) concurrentSearchByTargets(
 						// rerank input; read_document(chunk://N, context=k) serves
 						// surrounding text on demand.
 						SkipContextEnrichment: true,
+						// A tool call is a user-asked retrieval: count its hits.
+						CountUsage: true,
 					})
 					if err != nil {
 						logger.Warnf(ctx, "[Tool][SearchKnowledge] Failed to search KB %s: %v", st.KnowledgeBaseID, err)
