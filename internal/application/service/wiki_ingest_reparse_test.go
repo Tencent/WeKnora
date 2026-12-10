@@ -65,9 +65,11 @@ func TestWikiReparsePreservesPagesOmittedByExtraction(t *testing.T) {
 			page.SourceRefs = refs
 			require.NoError(t, pageSvc.UpdatePageMeta(ctx, page))
 			svc := &wikiIngestService{
-				wikiService:  wikiReparsePages{WikiPageService: pageSvc, slugs: []string{page.Slug}},
-				chunkRepo:    &wikiReparseChunks{},
-				knowledgeSvc: wikiExistenceKnowledge{row: &types.Knowledge{ID: "kn-1", Title: "Certification", KnowledgeBaseID: page.KnowledgeBaseID}},
+				wikiService: wikiReparsePages{WikiPageService: pageSvc, slugs: []string{page.Slug}},
+				chunkRepo:   &wikiReparseChunks{},
+				knowledgeSvc: wikiExistenceKnowledge{row: &types.Knowledge{
+					ID: "kn-1", Title: "Certification", KnowledgeBaseID: page.KnowledgeBaseID,
+				}},
 			}
 			batchCtx := &WikiBatchContext{
 				SummaryContentByKnowledgeID: func(context.Context, string) string { return body },
@@ -90,6 +92,9 @@ func TestWikiReparsePreservesPagesOmittedByExtraction(t *testing.T) {
 			require.NoError(t, err)
 			require.Equal(t, body, after.Content)
 			require.Equal(t, refs, after.SourceRefs)
+			require.Equal(t, page.ID, after.ID)
+			require.Equal(t, page.FolderID, after.FolderID)
+			require.Equal(t, page.Version, after.Version, "an omission must not write a replacement revision")
 		})
 	}
 }
