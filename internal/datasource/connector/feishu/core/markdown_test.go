@@ -675,6 +675,11 @@ func TestBlocksToMarkdown_LinkURLPercentDecoded(t *testing.T) {
 				Link: &TextElementLink{URL: "http%3A%2F%2Fwww.baidu.com"},
 			}}}},
 		}},
+		{BlockID: "search", BlockType: BlockTypeText, Text: &BlockText{
+			Elements: []TextElement{{TextRun: &TextRun{Content: "Search", TextElementStyle: &TextElementStyle{
+				Link: &TextElementLink{URL: "https://example.com/search?q=R%26D"},
+			}}}},
+		}},
 	}
 	md, _, _, _, err := blocksToMarkdown(context.Background(), nil, blocks, "", nil)
 	if err != nil {
@@ -682,6 +687,9 @@ func TestBlocksToMarkdown_LinkURLPercentDecoded(t *testing.T) {
 	}
 	if !strings.Contains(string(md), "[百度](http://www.baidu.com)") {
 		t.Errorf("encoded URL not decoded, got:\n%s", md)
+	}
+	if !strings.Contains(string(md), "[Search](https://example.com/search?q=R%26D)") {
+		t.Errorf("escaped query value changed, got:\n%s", md)
 	}
 }
 
