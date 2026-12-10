@@ -17,6 +17,8 @@ func (s *DataSourceService) ProbeDataSourceResourceAccess(ctx context.Context, i
 	if len(ids) < 1 || len(ids) > 20 {
 		return nil, errors.New("invalid_resource_probe_selection")
 	}
+	ctx, cancel := context.WithTimeout(ctx, 30*time.Second)
+	defer cancel()
 	ds, err := s.GetDataSource(ctx, id)
 	if err != nil {
 		return nil, err
@@ -37,7 +39,5 @@ func (s *DataSourceService) ProbeDataSourceResourceAccess(ctx context.Context, i
 	if err != nil {
 		return nil, err
 	}
-	ctx, cancel := context.WithTimeout(ctx, 30*time.Second)
-	defer cancel()
 	return probe.ProbeResourceAccess(ctx, config, append([]string(nil), ids...))
 }

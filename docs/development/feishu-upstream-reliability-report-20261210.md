@@ -1,0 +1,77 @@
+# KnowHub / Tencent WeKnora 选择性差异与修复报告
+
+本轮只修改开发代码、测试与草稿PR。没有合并生产main、没有部署、没有修改生产数据，也没有整体merge或cherry-pick Tencent main/PR。
+
+## 远端基线
+
+2026-12-10重新fetch，两端SHA与任务提供值一致：
+
+| 仓库 | main SHA |
+|---|---|
+| suoak/WeKnora | `819a6f41145f285ffebe488c6c678c167775b378` |
+| Tencent/WeKnora | `22f68558b4f8d68fad06de61532d12bad5cee77e` |
+
+`git rev-list --left-right --count origin/main...upstream/main`：2603 / 1276。以下四个开发分支分别基于KnowHub该main，互不包含其他批次；同时合入时需要解决编辑器相邻修改并重新跑组合回归。
+
+## 已有PR #575复核
+
+没有重新开发统一应用。现有全局应用配置通过AES-256-GCM整体加密写入system_settings，读取拒绝无加密标识/错误密钥；客户端与审计不返回AppSecret。SystemCredentialProvider从专用配置读取，WithSystemCredentialScope仅在单轮同步内复用，下一轮重新读取禁用或轮换配置，不是进程永久secret缓存。进行中的同轮执行仍可能使用该轮凭证快照，不能把下一轮生效描述为所有在途请求立即中止。
+
+DatasourceEnabled与个人OAuth Enabled分别控制；平台模式只用于大陆Feishu，Lark拒绝大陆系统凭证；自定义应用和历史自定义来源保留。Token缓存由区域、AppID、secret派生作用域隔离。应用测试已有CredentialsValid / ResourceAccessVerified区分；新增资源探测补足真实资源目录/metadata读取，不把Token成功等同于内容权限成功。
+
+## 四批交付
+
+| 批次 | 草稿PR | 已实现 |
+|---|---|---|
+| 1 | [#580](https://github.com/suoak/WeKnora/pull/580) | DocReader SystemAdmin JWT双重校验、全部API Key拒绝、系统审计；Pause/Resume字段级更新，双向Worker竞态保护 |
+| 2 | [#581](https://github.com/suoak/WeKnora/pull/581) | 应用Token被拒后至多一次恢复，旧Token比较失效、JSON/下载共用；编辑会话快照、异步代际与草稿归属保护 |
+| 3 | [#582](https://github.com/suoak/WeKnora/pull/582) | Wiki对象去重与恢复身份保护；XLSX字面类型、CSV字段边界、Docx引用/公式/动态Fence、结构化错误原因 |
+| 4 | [#583](https://github.com/suoak/WeKnora/pull/583) | 可选只读资源访问验证、Markdown图片opener修复、链接来源技术方案/测试原型、串行遍历benchmark与可选功能评估 |
+
+每批的原始缺陷证据、设计/文件、验证范围和回滚见同目录 `feishu-upstream-reliability-batch1.md` 至 `batch4.md`；链接来源方案见 [feishu-links-source-design.md](feishu-links-source-design.md)。
+
+## 逐项状态
+
+| 事项 | 上游 | 本轮结果 |
+|---|---|---|
+| DocReader权限 | [#6343](https://github.com/Tencent/WeKnora/pull/6343)，已合并 | 最小权限与审计补丁；保留SSRF；路由与Handler分别测试 |
+| 暂停恢复检查点 | [#6040](https://github.com/Tencent/WeKnora/pull/6040)，已合并 | UpdateStatus只写status/updated_at；Worker不能撤销暂停或用旧paused快照撤销恢复；覆盖读写交错与重复操作 |
+| 应用Token恢复 | [#5859](https://github.com/Tencent/WeKnora/pull/5859)，已合并 | 单次身份恢复、共享缓存CAS式失效、无403刷新；个人OAuth分支保留 |
+| 编辑保存竞态 | [#6487](https://github.com/Tencent/WeKnora/pull/6487)，未合并 | 提前固定目标/KB/模式/请求；每次await后检验会话；旧响应不关闭新drawer、不删新草稿 |
+| Wiki快捷方式 | [#6727](https://github.com/Tencent/WeKnora/pull/6727)、[#6744](https://github.com/Tencent/WeKnora/pull/6744)，均未合并 | 使用本地对象身份算法；保留部分失败保护、旧checkpoint与ExternalID。历史重复项只防新增、不自动物理清理 |
+| XLSX合并文本 | [#5862](https://github.com/Tencent/WeKnora/pull/5862)，已合并 | 复制data_type；字面公式/错误文本保持文本；原文件不变 |
+| Excel字段边界 | [#6274](https://github.com/Tencent/WeKnora/pull/6274)，未合并 | CSV最少引号，保留编号/上下文/来源行及父子块；图片字面安全断言改为解码后检查 |
+| Docx内容 | [#6114](https://github.com/Tencent/WeKnora/pull/6114)、[#6420](https://github.com/Tencent/WeKnora/pull/6420)，均未合并 | MentionUser/MentionDoc/Equation与安全Fence；JSON为合成协议fixture，真实Docx Blocks采样未完成 |
+| 错误原因 | [#5353](https://github.com/Tencent/WeKnora/pull/5353)，已合并 | errors.Is/As + Operation/Category/ProviderReason；导出/下载/大小/Scope/超时分类及五语种安全文案 |
+| 单链接持续同步 | [#3312](https://github.com/Tencent/WeKnora/pull/3312)，未合并 | 技术方案和四类型链接/版本原型通过；没有注册feishu_links，不改变个人更新禁用语义 |
+| Wiki目录并发 | [#5596](https://github.com/Tencent/WeKnora/pull/5596)，已合并 | 只完成合成基线约4.006秒；没有大型真实Wiki样本，不启用并发代码 |
+| WPS格式 | [#6278](https://github.com/Tencent/WeKnora/pull/6278)，已合并 | 暂缓全面支持；现有前端加密识别已有wps/et/dps，但注册、白名单、MIME、预览及受限文件样本尚未完整验收 |
+| Markdown图片 | [#6782](https://github.com/Tencent/WeKnora/pull/6782)，已合并 | 必要正则修复，alt右括号、相邻图、引用/代码/嵌入图测试通过 |
+| 多APP调度 | [#6848](https://github.com/Tencent/WeKnora/pull/6848)，已合并 | 已真实只读核查生产仅1个APP；按条件不移植Pub/Sub/reconciliation，不改02:00增量与预算 |
+| 分页断点续传 | [#6168](https://github.com/Tencent/WeKnora/pull/6168)，未合并 | 等待上游，保留现有checkpoint机制 |
+| Docx固定revision | [#6372](https://github.com/Tencent/WeKnora/pull/6372)，关闭未合并 | 不移植 |
+| URL来源过滤 | [#6571](https://github.com/Tencent/WeKnora/pull/6571)，未合并 | 本地仍按type=url查询，没有完整等价逻辑；已记录，暂不混入飞书补丁 |
+| 标签保留 | [#6091](https://github.com/Tencent/WeKnora/pull/6091)，未合并 | 当前自动标签与安全发布替换路径单独评估；本轮未改手工标签/覆盖规则 |
+
+## 测试证据与验收边界
+
+- 第二批：应用Token新测试、全部39项编辑器运行时组件测试通过；GitHub App、Frontend、Go Lint、专项Token/编辑会话以及其他触发检查均成功（Datasource Sync Execution Gate为skipped，不记为通过）。
+- 第三批：本地Feishu core/drive/wiki全包回归通过；新增Wiki恢复HTTP fixture证明不重复发布/删除与ID不变；相关Go race通过。完整锁定DocReader环境83项：80通过、3跳过；跳过原因是LibreOffice和两个历史工作簿样本缺失。新增6项全部通过；语言审计16项通过。完整DocReader CI曾暴露旧图片文本断言与CSV转义不兼容，保留失败记录并修正断言，结果以最新提交重跑为准。
+- 第四批：本地core/handler只读探测测试、38项组件测试、16项语言审计、10项Markdown解析测试通过；链接方案原型与限流benchmark通过。Service原生测试本机被MinGW缺少rstrtmgr链接库阻塞，未用stub替代，交给Linux CI。
+- 第一批：路由、Handler、SQLite字段保护与并发服务测试已提供；本地隔离源码快照验证。Windows的既有SQLite临时目录清理问题及DuckDB系统库限制单列，不把构建失败当通过。最新CI需核实后填入下方状态。
+
+所有本地mock/HTTP fixture、编译、CI数据库fixture都不能替代真实飞书验收。没有宣称真实Knowledge/Chunk/向量、权限失效与完整发布链端到端通过；相关模块的现有回归与改动范围审计只能证明已执行范围。
+
+## 真实只读核查
+
+通过CurrentUser DPAPI读取SSH凭据，只在内存使用。测试机标记isolated-test，1个APP+1个独立Worker；生产使用当前known_hosts校验后只读列容器，1个APP。未输出secret、Token或原始响应，未启停容器。
+
+测试机平台应用换tenant_access_token成功（HTTP200/code0），Wiki列表HTTP200/code0但可见空间0；datasource_enabled=false。对已有三项测试选择读取Wiki目录均为HTTP400/code131002。因此本轮真实资源接入验收未通过；没有据此推断错误码必然属于权限问题，也没有修改应用开关或资源授权。Drive没有可验收的实际选择资源。
+
+## CI与剩余工作
+
+本报告中的PASS仅指明确列出的检查。最终各PR最新提交的CI状态、失败原因及组合分支验证结果将在收尾追加；草稿PR不能视为生产发布许可。真实验收还需可用且获授权的Wiki/Drive/Docx/Sheet/Bitable/文件fixture；不能通过放宽权限、启用生产应用、绕过个人身份或审批来弥补缺失证据。
+
+## 回滚
+
+四批均无数据库迁移或生产数据修改。按PR独立回滚代码，保留数据源、历史知识与游标；不物理删除历史重复项。回滚第一、二批会重新引入权限/同步/会话漏洞，生产操作前应按现有发布流程隔离相应接口或暂停受影响同步。本轮未执行任何生产回滚、合并或部署。
