@@ -239,10 +239,14 @@ WHERE scope=? AND scope_id=?)`, types.KnowledgeDispatchScope, row.ID).Scan(&pers
 		})
 	}
 
-	stuck, heartbeat := h.filterByLastSpanActivity(ctx, candidates, cutoff)
+	// Durable Wiki ownership must reach trigger recovery even when retry
+	// spans are fresh. Keep the earlier source/protocol/parked-lane gates.
+	stuck, queueSkipped, wikiHeld := h.filterOutQueued(ctx, candidates)
+	beforeSpan := len(stuck)
+	stuck, heartbeat := h.filterByLastSpanActivity(ctx, stuck, cutoff)
 	spanSkipped := 0
 	if heartbeat != nil {
-		spanSkipped = len(candidates) - len(stuck)
+		spanSkipped = beforeSpan - len(stuck)
 	}
 
 	// Second-stage gate: a row can have a stale span heartbeat yet still
@@ -253,11 +257,20 @@ WHERE scope=? AND scope_id=?)`, types.KnowledgeDispatchScope, row.ID).Scan(&pers
 	// positive users hit under heavy upload bursts. Drop any candidate
 	// that still has a queued/active task referencing it; only rows with
 	// nothing left in the queue are treated as genuinely orphaned.
-	stuck, queueSkipped, wikiHeld := h.filterOutQueued(ctx, stuck)
+	// The heartbeat filter compacts its argument in place. Probe a copy so
+	// every Wiki-held row survives for rearming and heartbeat-based expiry.
+	_, wikiHeartbeat := h.filterByLastSpanActivity(ctx, append([]types.Knowledge(nil), wikiHeld...), cutoff)
 	// Age is evidence of stalled Wiki work, not a failed parser. Retain the
 	// original lane and indexed document; do not grant an unbounded new model
 	// retry budget. Younger holds retain their existing trigger recovery.
-	wikiHeld, wikiExpired := splitExpiredWikiHolds(wikiHeld, heartbeat, time.Now().Add(-wikiHoldLimit))
+	var wikiExpired []types.Knowledge
+	if len(wikiHeld) > 0 && wikiHeartbeat == nil {
+		// A failed probe cannot establish either progress or expiry. Leave
+		// the original operation and its reviewed-recovery state untouched.
+		wikiHeld = nil
+	} else {
+		wikiHeld, wikiExpired = splitExpiredWikiHolds(wikiHeld, wikiHeartbeat, time.Now().Add(-wikiHoldLimit))
+	}
 	h.recordStalledWikiHolds(ctx, wikiExpired)
 	h.rearmWikiTriggers(ctx, wikiHeld, threshold)
 
