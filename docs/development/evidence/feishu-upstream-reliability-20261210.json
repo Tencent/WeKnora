@@ -1,39 +1,103 @@
 {
   "baseline": {
-    "knowhub_main": "819a6f41145f285ffebe488c6c678c167775b378",
+    "knowhub_main": "13d4ebc828e81a6904a35979ae630cecbd4494aa",
     "tencent_main": "22f68558b4f8d68fad06de61532d12bad5cee77e",
-    "ahead": 2603,
+    "ahead": 2611,
     "behind": 1276,
     "refetched": true,
-    "rechecked_before_closeout": true
+    "rechecked_before_closeout": true,
+    "initial_knowhub_main": "819a6f41145f285ffebe488c6c678c167775b378",
+    "initial_ahead": 2603,
+    "all_four_branches_rebased": true
   },
-  "pull_requests": [580, 581, 582, 583],
+  "pull_requests": [
+    580,
+    581,
+    582,
+    583
+  ],
   "combined_validation": {
     "temporary_commit": "535b069c98bae432a539f846eb3c444aa7131f35",
     "branch_refs_modified": false,
     "resolved_conflict": "retained both complete editor runtime test sets",
-    "frontend_and_locale_tests": {"passed": 56, "failed": 0},
-    "parser_tests": {"passed": 18, "failed": 0},
-    "go_feishu_targeted_packages": ["core", "drive", "wiki"],
-    "go_feishu_targeted_result": "PASS"
+    "frontend_and_locale_tests": {
+      "passed": 56,
+      "failed": 0
+    },
+    "parser_tests": {
+      "passed": 18,
+      "failed": 0
+    },
+    "go_feishu_targeted_packages": [
+      "core",
+      "drive",
+      "wiki"
+    ],
+    "go_feishu_targeted_result": "PASS",
+    "baseline_at_time": "819a6f41145f285ffebe488c6c678c167775b378"
   },
-  "individual_parser_regression": {"run": 83, "passed": 80, "skipped": 3},
+  "individual_parser_regression": {
+    "run": 83,
+    "passed": 80,
+    "skipped": 3
+  },
   "live_api": {
     "scope": "existing isolated-test host, read-only requests",
-    "credential_exchange": {"http": 200, "code": 0},
-    "wiki_space_listing": {"http": 200, "code": 0, "visible_spaces": 0},
+    "credential_exchange": {
+      "http": 200,
+      "code": 0
+    },
+    "wiki_space_listing": {
+      "http": 200,
+      "code": 0,
+      "visible_spaces": 0
+    },
     "datasource_enabled": false,
     "selected_wiki_probes": [
-      {"http": 400, "code": 131002},
-      {"http": 400, "code": 131002},
-      {"http": 400, "code": 131002}
+      {
+        "http": 400,
+        "code": 131002
+      },
+      {
+        "http": 400,
+        "code": 131002
+      },
+      {
+        "http": 400,
+        "code": 131002
+      }
     ],
-    "drive_resource_acceptance": "NOT_RUN_NO_USABLE_SELECTION",
+    "drive_resource_acceptance": "PASS_METADATA_ONLY",
     "live_ingestion_acceptance": "NOT_PASSED",
     "credential_or_permission_changes": false,
-    "sync_triggered": false
+    "sync_triggered": false,
+    "authorized_wiki_resource_metadata": {
+      "count": 3,
+      "types": [
+        "sheet",
+        "bitable",
+        "docx"
+      ],
+      "result": "PASS"
+    },
+    "authorized_drive_folder_metadata": {
+      "count": 1,
+      "result": "PASS"
+    },
+    "docx_blocks_read": {
+      "http": 200,
+      "code": 0,
+      "blocks": 20,
+      "fully_redacted_fixture": true,
+      "full_document_accepted": false
+    },
+    "json_token_recovery": "PASS_OBSERVED_99991668"
   },
-  "topology": {"production_app_containers": 1, "test_app_containers": 1, "test_worker_containers": 1},
+  "topology": {
+    "production_app_containers": 1,
+    "test_app_containers": 1,
+    "test_worker_containers": 1
+  },
   "synthetic_wiki_baseline": {
     "directories": 8,
     "latency_ms_per_request": 5,
