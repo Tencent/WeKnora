@@ -208,6 +208,101 @@ func TestArtifactRefByNameKeepsFirstDuplicate(t *testing.T) {
 	}
 }
 
+// A multi-turn session lets the model copy an earlier turn's res:// alias
+// when citing a file generated now. Decoding maps the alias to the historical
+// handle, so the answer carries the old file's handle under the new file's
+// name. The rebind moves such a reference to the file the label names; every
+// other spelling keeps its current binding.
+func TestRebindStaleHandleAliases(t *testing.T) {
+	old := types.MessageArtifact{FileName: "report-v1.md", URL: refFor(0)}
+	fresh := types.MessageArtifact{FileName: "report-v2.md", URL: refFor(1)}
+	produced := types.MessageArtifacts{fresh}
+	candidates := types.MessageArtifacts{fresh, old}
+
+	cases := []struct {
+		name    string
+		content string
+		want    string
+	}{
+		{
+			name:    "stale alias in an image is re-pointed",
+			content: "![report-v2.md](" + old.URL + ")",
+			want:    "![report-v2.md](" + fresh.URL + ")",
+		},
+		{
+			name:    "stale alias in a link is re-pointed",
+			content: "数据见 [report-v2.md](" + old.URL + ")",
+			want:    "数据见 [report-v2.md](" + fresh.URL + ")",
+		},
+		{
+			name:    "title is preserved",
+			content: `![report-v2.md](` + old.URL + ` "新报告")`,
+			want:    `![report-v2.md](` + fresh.URL + ` "新报告")`,
+		},
+		{
+			name:    "label with a directory prefix",
+			content: "![output/report-v2.md](" + old.URL + ")",
+			want:    "![output/report-v2.md](" + fresh.URL + ")",
+		},
+		{
+			name:    "intentional cross-turn reference is untouched",
+			content: "上一轮的报告：![report-v1.md](" + old.URL + ")",
+			want:    "上一轮的报告：![report-v1.md](" + old.URL + ")",
+		},
+		{
+			name:    "caption that names no artifact is untouched",
+			content: "![总结](" + old.URL + ")",
+			want:    "![总结](" + old.URL + ")",
+		},
+		{
+			name:    "unknown handle is untouched",
+			content: "![report-v2.md](" + refFor(9) + ")",
+			want:    "![report-v2.md](" + refFor(9) + ")",
+		},
+		{
+			name:    "code fence untouched",
+			content: "```\n![report-v2.md](" + old.URL + ")\n```",
+			want:    "```\n![report-v2.md](" + old.URL + ")\n```",
+		},
+		{
+			name:    "reference after a code fence is still re-pointed",
+			content: "```\n![ignore](" + old.URL + ")\n```\n\n![report-v2.md](" + old.URL + ")",
+			want:    "```\n![ignore](" + old.URL + ")\n```\n\n![report-v2.md](" + fresh.URL + ")",
+		},
+	}
+
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			if got := rebindStaleHandleAliases(tc.content, produced, candidates); got != tc.want {
+				t.Fatalf("rebindStaleHandleAliases() = %q, want %q", got, tc.want)
+			}
+		})
+	}
+
+	// No file delivered this turn: nothing to re-point, content untouched.
+	if got := rebindStaleHandleAliases("![report-v2.md]("+old.URL+")", nil, candidates); got != "![report-v2.md]("+old.URL+")" {
+		t.Fatalf("rebindStaleHandleAliases() with no produced artifacts = %q", got)
+	}
+}
+
+// A regenerated file's explicit handle deliberately reaches the older
+// version: label and destination name the same file, which is not a mismatch,
+// so the rebind must leave it alone.
+func TestRebindStaleHandleAliasesKeepsRegeneratedOldVersion(t *testing.T) {
+	oldDeck := types.MessageArtifact{FileName: "deck.pptx", URL: refFor(2)}
+	freshDeck := types.MessageArtifact{FileName: "deck.pptx", URL: refFor(3)}
+	content := "![deck.pptx](" + oldDeck.URL + ")"
+
+	got := rebindStaleHandleAliases(
+		content,
+		types.MessageArtifacts{freshDeck},
+		types.MessageArtifacts{freshDeck, oldDeck},
+	)
+	if got != content {
+		t.Fatalf("rebindStaleHandleAliases() = %q, want unchanged %q", got, content)
+	}
+}
+
 func TestReferencedArtifactsMatchesNamesAndHandles(t *testing.T) {
 	artifacts := artifactsFixture("report.pptx", "chart.html", "data.csv")
 

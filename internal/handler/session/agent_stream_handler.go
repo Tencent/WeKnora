@@ -994,10 +994,20 @@ func (h *AgentStreamHandler) handleComplete(ctx context.Context, evt event.Event
 			// this turn shadows a regenerated file, then the latest known
 			// version (the fork-point file) beats earlier ones of the same name.
 			known := h.artifactCollector.SessionArtifacts(collectCtx, h.sessionID)
-			referenced := referencedArtifacts(
+			candidates := mergeArtifactLists(artifacts, artifactsNewestFirst(known))
+			// A multi-turn session lets the model copy an earlier turn's
+			// res:// alias when citing a file generated now. Decoding restores
+			// that alias to the historical handle, so the raw content would
+			// bind the old artifact to this message and leave the answer
+			// linking the wrong file. When a link label names a file delivered
+			// this turn, re-point the reference at that file before anything
+			// scans the content.
+			h.assistantMessage.Content = rebindStaleHandleAliases(
 				h.assistantMessage.Content,
-				mergeArtifactLists(artifacts, artifactsNewestFirst(known)),
+				mergeArtifactLists(delegated, artifacts),
+				candidates,
 			)
+			referenced := referencedArtifacts(h.assistantMessage.Content, candidates)
 			previous = historyOnlyArtifacts(referenced, artifacts)
 
 			if attached := mergeArtifactLists(h.assistantMessage.Artifacts, artifacts, referenced); len(attached) > 0 {
