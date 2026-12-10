@@ -80,6 +80,7 @@ func (e *AgentEngine) streamFinalAnswerToEventBus(
 			&chat.ChatOptions{
 				RuntimeNotice:       runtimeNotice,
 				Temperature:         e.config.Temperature,
+				TemperatureSet:      true,
 				MaxCompletionTokens: budget,
 				PromptCacheKey:      sessionID,
 				ToolChoice:          "none",
