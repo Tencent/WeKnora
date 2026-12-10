@@ -180,6 +180,19 @@ func unusedLegacySourceDraft(tx *gorm.DB, source *types.DataSource) (bool, error
 	return !used, err
 }
 
+// UpdateStatus must never write a stale snapshot of worker-owned checkpoints.
+func (r *DataSourceRepository) UpdateStatus(ctx context.Context, id string, status string) error {
+	if id == "" {
+		return errors.New("data source id is empty")
+	}
+	if status != types.DataSourceStatusPaused && status != types.DataSourceStatusActive {
+		return errors.New("invalid data source status")
+	}
+	return r.db.WithContext(ctx).Model(&types.DataSource{}).
+		Where("id = ? AND deleted_at IS NULL", id).
+		Updates(map[string]interface{}{"status": status, "updated_at": time.Now().UTC()}).Error
+}
+
 // UpdateSyncState updates only fields managed by sync execution. GORM's
 // Updates(struct) skips zero values, so use a map here to persist cleared error
 // messages without broadening the generic Update method.
@@ -194,7 +207,7 @@ func (r *DataSourceRepository) UpdateSyncState(ctx context.Context, ds *types.Da
 		Model(&types.DataSource{}).
 		Where("id = ?", ds.ID).
 		Updates(map[string]interface{}{
-			"status":           ds.Status,
+			"status":           gorm.Expr("CASE WHEN status = ? THEN status ELSE ? END", types.DataSourceStatusPaused, ds.Status),
 			"last_sync_at":     ds.LastSyncAt,
 			"last_sync_cursor": ds.LastSyncCursor,
 			"last_sync_result": ds.LastSyncResult,

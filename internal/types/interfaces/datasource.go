@@ -139,6 +139,9 @@ type DataSourceRepository interface {
 	// UpdateSyncState updates only fields produced by a sync run.
 	UpdateSyncState(ctx context.Context, ds *types.DataSource) error
 
+	// UpdateStatus changes only administrator-owned status and updated_at.
+	UpdateStatus(ctx context.Context, id string, status string) error
+
 	// Delete performs a soft delete
 	Delete(ctx context.Context, id string) error
 
