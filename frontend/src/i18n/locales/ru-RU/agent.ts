@@ -1069,6 +1069,13 @@ export default {
     }
   },
   agentStream: {
+    like: {
+      title: 'Нравится',
+      cancelTitle: 'Убрать отметку',
+      success: 'Отмечено',
+      cancelled: 'Отметка убрана',
+      noKnowledge: 'У этого ответа нет связанных знаний'
+    },
     saveToKb: {
       emptyContent: 'Текущий ответ пуст, сохранение в базу знаний невозможно',
       editorOpened: 'Редактор открыт, выберите базу знаний и сохраните'

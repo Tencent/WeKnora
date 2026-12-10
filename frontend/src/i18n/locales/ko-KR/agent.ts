@@ -1069,6 +1069,13 @@ export default {
     }
   },
   agentStream: {
+    like: {
+      title: '좋아요',
+      cancelTitle: '좋아요 취소',
+      success: '좋아요를 눌렀습니다',
+      cancelled: '좋아요를 취소했습니다',
+      noKnowledge: '이 답변에 연결된 지식이 없어 좋아요할 수 없습니다'
+    },
     saveToKb: {
       emptyContent: '현재 응답이 비어 있어 지식베이스에 저장할 수 없습니다',
       editorOpened: '편집기가 열렸습니다. 지식베이스를 선택한 후 저장하세요'
