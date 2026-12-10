@@ -2,6 +2,7 @@ package wiki
 
 import (
 	"context"
+	"errors"
 	"sort"
 
 	"github.com/Tencent/WeKnora/internal/datasource/connector/feishu/core"
@@ -25,8 +26,8 @@ func dedupeWikiObjects(nodes []core.WikiNode, prior map[string]bool) []core.Wiki
 			continue
 		}
 		previous := out[old]
-		if (prior[n.NodeToken] && !prior[previous.NodeToken]) ||
-			(prior[n.NodeToken] == prior[previous.NodeToken] && previous.NodeType == "shortcut" && n.NodeType != "shortcut") {
+		if (prior[wikiSyncToken(n)] && !prior[wikiSyncToken(previous)]) ||
+			(prior[wikiSyncToken(n)] == prior[wikiSyncToken(previous)] && previous.NodeType == "shortcut" && n.NodeType != "shortcut") {
 			out[old].ListingOnly = true
 			winners[key] = i
 		} else {
@@ -87,29 +88,57 @@ func (o wikiOps) prepareListings(ctx context.Context, client *core.Client) {
 			owners = append(owners, root)
 		}
 	}
+	present := map[string]bool{}
+	for _, n := range nodes {
+		present[n.NodeToken] = true
+	}
+	fallback := map[string]bool{}
+	for i, n := range nodes {
+		if n.NodeType == "shortcut" && n.OriginNodeID != "" && o.prior[n.OriginNodeID] && !present[n.OriginNodeID] && !o.prior[n.NodeToken] {
+			nodes[i].SyncIdentity = n.OriginNodeID
+			fallback[n.OriginNodeID] = true
+		}
+	}
+	// An explicitly proven accessible shortcut allows this selected root to
+	// remain partial, retaining every old checkpoint/deletion guard. Other
+	// fatal roots keep their original stop behavior.
+	for root, r := range p.results {
+		var partial *core.PartialWikiNodeListError
+		if r.err == nil || errors.As(r.err, &partial) {
+			continue
+		}
+		for token := range p.previous[root] {
+			if fallback[token] {
+				r.err = &core.PartialWikiNodeListError{Failures: []core.WikiNodeListFailure{{Node: core.WikiNode{NodeToken: token}, Err: r.err}}}
+				p.results[root] = r
+				break
+			}
+		}
+	}
 	nodes = dedupeWikiObjects(nodes, o.prior)
 	// Existing duplicates cannot be removed automatically or left serving an
 	// old revision forever. Refresh their existing identities, while admitting
 	// just one identity for objects that have never been published.
 	chosen := map[string]int{}
 	for i, n := range nodes {
-		if o.prior[n.NodeToken] {
+		token := wikiSyncToken(n)
+		if o.prior[token] {
 			nodes[i].ListingOnly = false
 		}
 		if nodes[i].ListingOnly {
 			continue
 		}
-		if old, ok := chosen[n.NodeToken]; ok {
-			_, oldBound := p.previous[owners[old]][n.NodeToken]
-			_, newBound := p.previous[owners[i]][n.NodeToken]
+		if old, ok := chosen[token]; ok {
+			_, oldBound := p.previous[owners[old]][token]
+			_, newBound := p.previous[owners[i]][token]
 			if newBound && !oldBound {
 				nodes[old].ListingOnly = true
-				chosen[n.NodeToken] = i
+				chosen[token] = i
 			} else {
 				nodes[i].ListingOnly = true
 			}
 		} else {
-			chosen[n.NodeToken] = i
+			chosen[token] = i
 		}
 	}
 	offsets := map[string]int{}
@@ -123,3 +152,24 @@ func (o wikiOps) prepareListings(ctx context.Context, client *core.Client) {
 }
 
 func (o wikiOps) ListingOnly(n core.WikiNode) bool { return n.ListingOnly }
+
+func wikiSyncToken(n core.WikiNode) string {
+	if n.SyncIdentity != "" {
+		return n.SyncIdentity
+	}
+	return n.NodeToken
+}
+
+// A root can recover or be reordered without invalidating the same document's
+// confirmed revision previously checkpointed through another selected root.
+func (o wikiOps) PriorRevisionMatches(n core.WikiNode) bool {
+	if o.listing == nil || o.EditTime(n) == "" {
+		return false
+	}
+	for _, times := range o.listing.previous {
+		if times[wikiSyncToken(n)] == o.EditTime(n) {
+			return true
+		}
+	}
+	return false
+}

@@ -103,4 +103,23 @@ func TestWikiShortcutHistoricalIdentityAcrossRoots(t *testing.T) {
 	require.Len(t, items, 2)
 	require.Equal(t, "original", items[0].ExternalID)
 	require.Equal(t, "shortcut", items[1].ExternalID)
+	// The previously published original becomes inaccessible. A proven
+	// shortcut may update that same identity, never create a second record.
+	cursor = (wikiOps{}).EncodeCursor(map[string]map[string]string{"original-root": {"original": "200"}}, time.Now())
+	denied = true
+	items, cursor, err = conn.FetchIncremental(context.Background(), cfg, cursor)
+	require.NoError(t, err)
+	var content []types.FetchedItem
+	for _, item := range items {
+		require.False(t, item.IsDeleted)
+		if len(item.Content) > 0 {
+			content = append(content, item)
+		}
+	}
+	require.Len(t, content, 1)
+	require.Equal(t, "original", content[0].ExternalID)
+	denied = false
+	items, _, err = NewConnector(core.RegionFeishu).FetchIncremental(context.Background(), cfg, cursor)
+	require.NoError(t, err)
+	require.Empty(t, items, "restoring original access must preserve identity and the latest acknowledged revision")
 }

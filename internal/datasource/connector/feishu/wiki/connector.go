@@ -382,7 +382,7 @@ func (o wikiOps) List(
 	return nodes, nil, err
 }
 
-func (o wikiOps) Token(n core.WikiNode) string   { return n.NodeToken }
+func (o wikiOps) Token(n core.WikiNode) string   { return wikiSyncToken(n) }
 func (o wikiOps) Title(n core.WikiNode) string   { return n.Title }
 func (o wikiOps) ObjType(n core.WikiNode) string { return n.ObjType }
 
@@ -405,7 +405,15 @@ func (o wikiOps) Fetch(
 	multimodal bool,
 ) ([]*types.FetchedItem, error) {
 	spaceID, _ := parseWikiResourceID(resourceID)
-	return fetchNodeContent(ctx, client, n, spaceID, resourceID, multimodal, o.region)
+	items, err := fetchNodeContent(ctx, client, n, spaceID, resourceID, multimodal, o.region)
+	if err == nil && n.SyncIdentity != "" {
+		for _, item := range items {
+			if suffix, ok := strings.CutPrefix(item.ExternalID, n.NodeToken); ok {
+				item.ExternalID = n.SyncIdentity + suffix
+			}
+		}
+	}
+	return items, err
 }
 
 func (o wikiOps) ListFailureItems(resourceID string, partial error) []types.FetchedItem {
