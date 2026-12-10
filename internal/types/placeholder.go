@@ -203,25 +203,25 @@ func RenderPromptPlaceholders(template string, vals PlaceholderValues) string {
 		return ""
 	}
 
-	// Populate auto-generated values when callers don't supply them.
-	autoFill := func(key, value string) {
-		if _, exists := vals[key]; !exists {
-			if strings.Contains(template, "{{"+key+"}}") {
-				vals[key] = value
-			}
-		}
+	now := time.Now()
+	auto := map[string]string{
+		"current_time": now.Format("2006-01-02"),
+		"current_week": now.Weekday().String(),
+		"yesterday":    now.AddDate(0, 0, -1).Format("2006-01-02"),
 	}
 
-	now := time.Now()
-	autoFill("current_time", now.Format("2006-01-02"))
-	autoFill("current_week", now.Weekday().String())
-	autoFill("yesterday", now.AddDate(0, 0, -1).Format("2006-01-02"))
-
 	result := template
+	// Apply explicitly supplied values first.
 	for key, value := range vals {
 		placeholder := "{{" + key + "}}"
 		if strings.Contains(result, placeholder) {
 			result = strings.ReplaceAll(result, placeholder, value)
+		}
+	}
+	// Then fill auto-generated values only when not supplied explicitly.
+	for key, value := range auto {
+		if _, exists := vals[key]; !exists && strings.Contains(result, "{{"+key+"}}") {
+			result = strings.ReplaceAll(result, "{{"+key+"}}", value)
 		}
 	}
 	return result
