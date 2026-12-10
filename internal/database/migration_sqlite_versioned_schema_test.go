@@ -100,7 +100,7 @@ var versionedSQLiteColumns = map[string][]string{
 	}, // 000028
 }
 
-const expectedSQLiteMigrationVersion = 55
+const expectedSQLiteMigrationVersion = 56
 
 func TestSQLiteMigrationsCreateVersionedSchema(t *testing.T) {
 	repoRoot := sqliteRepoRoot(t)
@@ -294,6 +294,34 @@ func TestSQLiteSandboxAllocationMigrationRollsBack(t *testing.T) {
 	require.True(t, sqliteTableExists(t, sqlDB, "session_sandbox_assignments"))
 	require.True(t, sqliteTableExists(t, sqlDB, "sandbox_user_machines"))
 	require.True(t, sqliteIndexExists(t, sqlDB, "idx_session_sandbox_assignments_live_machine"))
+}
+
+func TestSQLiteTagSequenceMigrationUpgradeAndRollback(t *testing.T) {
+	repoRoot := sqliteRepoRoot(t)
+	chdirAndRestore(t, copySQLiteMigrationsThrough(t, repoRoot, 55))
+	dbPath := filepath.Join(t.TempDir(), "tag-upgrade.db")
+	require.NoError(t, RunMigrationsWithOptions("sqlite3://unused", MigrationOptions{SQLiteDBPath: dbPath}))
+	db := openSQLiteDB(t, dbPath)
+	_, err := db.Exec(`INSERT INTO knowledge_tags
+		(id, tenant_id, knowledge_base_id, name, seq_id) VALUES ('legacy', 1, 'kb', 'legacy', 900)`)
+	require.NoError(t, err)
+	require.NoError(t, os.Chdir(repoRoot))
+	require.NoError(t, RunMigrationsWithOptions("sqlite3://unused", MigrationOptions{SQLiteDBPath: dbPath}))
+	version, dirty := sqliteMigrationState(t, db)
+	require.Equal(t, 56, version)
+	require.False(t, dirty)
+	var highWater int64
+	require.NoError(t, db.QueryRow("SELECT last_seq_id FROM knowledge_tag_seq_ids WHERE id = 1").Scan(&highWater))
+	require.Equal(t, int64(900), highWater)
+	driver, err := sqlite3migrate.WithInstance(db, &sqlite3migrate.Config{})
+	require.NoError(t, err)
+	m, err := migrate.NewWithDatabaseInstance("file://migrations/sqlite", "sqlite3", driver)
+	require.NoError(t, err)
+	require.NoError(t, m.Migrate(55))
+	require.False(t, sqliteTableExists(t, db, "knowledge_tag_seq_ids"))
+	var tagID int64
+	require.NoError(t, db.QueryRow("SELECT seq_id FROM knowledge_tags WHERE id = 'legacy'").Scan(&tagID))
+	require.Equal(t, int64(900), tagID)
 }
 
 func sqliteRepoRoot(t *testing.T) string {

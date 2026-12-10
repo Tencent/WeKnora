@@ -30,6 +30,17 @@ type KnowledgeTag struct {
 	UpdatedAt time.Time `json:"updated_at"`
 }
 
+// KnowledgeTagSeqID retains the high-water mark even after tags are hard deleted.
+type KnowledgeTagSeqID struct {
+	ID        int   `gorm:"primaryKey"`
+	LastSeqID int64 `gorm:"not null"`
+}
+
+// TableName overrides the default table name.
+func (KnowledgeTagSeqID) TableName() string {
+	return "knowledge_tag_seq_ids"
+}
+
 // BeforeCreate ensures SeqID is populated for databases that don't support
 // autoIncrement on non-primary-key columns (e.g. SQLite).
 // On PostgreSQL/MySQL the DB sequence handles this, so we skip to avoid
@@ -38,16 +49,22 @@ func (t *KnowledgeTag) BeforeCreate(tx *gorm.DB) error {
 	if tx.Dialector.Name() != "sqlite" {
 		return nil
 	}
+	increment := 0
 	if t.SeqID == 0 {
-		var maxSeqID *int64
-		tx.Unscoped().Model(&KnowledgeTag{}).
-			Select("MAX(seq_id)").
-			Scan(&maxSeqID)
-		if maxSeqID != nil {
-			t.SeqID = *maxSeqID + 1
-		} else {
-			t.SeqID = 1
-		}
+		increment = 1
+	}
+	db := tx.Session(&gorm.Session{NewDB: true})
+	var next int64
+	if err := db.Raw(`INSERT INTO knowledge_tag_seq_ids (id, last_seq_id)
+		VALUES (1, MAX(COALESCE((SELECT MAX(seq_id) FROM knowledge_tags), 0), ?) + ?)
+		ON CONFLICT(id) DO UPDATE SET last_seq_id = MAX(
+			knowledge_tag_seq_ids.last_seq_id,
+			COALESCE((SELECT MAX(seq_id) FROM knowledge_tags), 0), ?
+		) + ? RETURNING last_seq_id`, t.SeqID, increment, t.SeqID, increment).Scan(&next).Error; err != nil {
+		return err
+	}
+	if t.SeqID == 0 {
+		t.SeqID = next
 	}
 	return nil
 }
