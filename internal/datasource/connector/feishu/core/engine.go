@@ -247,6 +247,9 @@ func runSyncMode[N any](
 					prevEdit, hadPrev = prev[tok]
 				}
 			}
+			if history, ok := any(ops).(interface{ PriorRevisionMatches(N) bool }); ok && history.PriorRevisionMatches(node) {
+				hadPrev, prevEdit = true, editTimeStr
+			}
 			if aliases, ok := any(ops).(interface{ ListingOnly(N) bool }); ok && aliases.ListingOnly(node) {
 				// A known duplicate remains enumerated: do not publish it again or
 				// interpret deduplication as source deletion. Preserve its checkpoint.

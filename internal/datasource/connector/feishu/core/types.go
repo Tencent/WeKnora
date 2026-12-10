@@ -156,7 +156,10 @@ type WikiNodeListResponse struct {
 type WikiNode struct {
 	// ListingOnly protects historical aliases from deletion without publishing
 	// a second copy of an object already represented in this sync.
-	ListingOnly    bool   `json:"-"`
+	ListingOnly bool `json:"-"`
+	// SyncIdentity preserves an already published origin when an accessible
+	// shortcut is the only currently readable path to the same object.
+	SyncIdentity   string `json:"-"`
 	SpaceID        string `json:"space_id"`
 	NodeToken      string `json:"node_token"`
 	ObjToken       string `json:"obj_token"` // document token
