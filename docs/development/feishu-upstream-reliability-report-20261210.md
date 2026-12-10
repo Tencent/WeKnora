@@ -11,7 +11,7 @@
 | suoak/WeKnora | `819a6f41145f285ffebe488c6c678c167775b378` |
 | Tencent/WeKnora | `22f68558b4f8d68fad06de61532d12bad5cee77e` |
 
-`git rev-list --left-right --count origin/main...upstream/main`：2603 / 1276。以下四个开发分支分别基于KnowHub该main，互不包含其他批次；同时合入时需要解决编辑器相邻修改并重新跑组合回归。
+`git rev-list --left-right --count origin/main...upstream/main`：2603 / 1276。收尾再次ls-remote核查，两端main仍为上述SHA。以下四个开发分支分别基于KnowHub该main，互不包含其他批次。
 
 ## 已有PR #575复核
 
@@ -58,7 +58,7 @@ DatasourceEnabled与个人OAuth Enabled分别控制；平台模式只用于大�
 - 第二批：应用Token新测试、全部39项编辑器运行时组件测试通过；GitHub App、Frontend、Go Lint、专项Token/编辑会话以及其他触发检查均成功（Datasource Sync Execution Gate为skipped，不记为通过）。
 - 第三批：本地Feishu core/drive/wiki全包回归通过；新增Wiki恢复HTTP fixture证明不重复发布/删除与ID不变；相关Go race通过。完整锁定DocReader环境83项：80通过、3跳过；跳过原因是LibreOffice和两个历史工作簿样本缺失。新增6项全部通过；语言审计16项通过。完整DocReader CI曾暴露旧图片文本断言与CSV转义不兼容，保留失败记录并修正断言，结果以最新提交重跑为准。
 - 第四批：本地core/handler只读探测测试、38项组件测试、16项语言审计、10项Markdown解析测试通过；链接方案原型与限流benchmark通过。Service原生测试本机被MinGW缺少rstrtmgr链接库阻塞，未用stub替代，交给Linux CI。
-- 第一批：路由、Handler、SQLite字段保护与并发服务测试已提供；本地隔离源码快照验证。Windows的既有SQLite临时目录清理问题及DuckDB系统库限制单列，不把构建失败当通过。最新CI需核实后填入下方状态。
+- 第一批：路由、Handler、SQLite字段保护测试在隔离源码快照通过；专项Linux race CI包含并发服务测试并已成功。Windows的既有SQLite临时目录清理问题及DuckDB系统库限制单列，不把构建失败当通过。
 
 所有本地mock/HTTP fixture、编译、CI数据库fixture都不能替代真实飞书验收。没有宣称真实Knowledge/Chunk/向量、权限失效与完整发布链端到端通过；相关模块的现有回归与改动范围审计只能证明已执行范围。
 
@@ -70,7 +70,18 @@ DatasourceEnabled与个人OAuth Enabled分别控制；平台模式只用于大�
 
 ## CI与剩余工作
 
-本报告中的PASS仅指明确列出的检查。最终各PR最新提交的CI状态、失败原因及组合分支验证结果将在收尾追加；草稿PR不能视为生产发布许可。真实验收还需可用且获授权的Wiki/Drive/Docx/Sheet/Bitable/文件fixture；不能通过放宽权限、启用生产应用、绕过个人身份或审批来弥补缺失证据。
+本报告中的PASS仅指明确列出的检查。收尾查询的代码提交状态如下，后续仅文档更新不能冒充新的代码验证：
+
+| PR / 已查询代码提交 | CI结果快照 |
+|---|---|
+| #580 / `925113dae` | 23项成功、1项跳过，Portal Final Gate仍运行；专项原生race和App成功 |
+| #581 / `8e825acd6` | 12项成功、1项跳过，无失败或运行中检查 |
+| #582 / `d8dbaf8ac` | 最新重跑已有4项成功、9项排队/运行，无失败；旧CSV断言失败已修正，不能拿旧失败批次的其他结果代替最新完整验收 |
+| #583 / `efd3bc0ee` | 已有3项成功、19项排队/运行，无失败；专项和完整App/Parser尚待完成 |
+
+组合验证使用不改分支引用的临时Git树（合成提交`535b069c98bae432a539f846eb3c444aa7131f35`），唯一冲突是编辑器测试新增块；保留两侧完整用例后，组件及五语种审计共56项通过。组合的Go Feishu core/drive/wiki专项回归通过，含Token恢复、去重恢复/重叠根、资源探测、Docx、错误分类、系统凭证及链接原型。组合完整锁定Parser环境18项通过，含CSV图片字面安全、XLSX合并与Markdown图片。临时树没有合入任何main，也没有发布成生产代码。
+
+草稿PR不能视为生产发布许可。真实验收还需可用且获授权的Wiki/Drive/Docx/Sheet/Bitable/文件fixture；不能通过放宽权限、启用生产应用、绕过个人身份或审批来弥补缺失证据。上述未完成的CI和真实API验收明确保留为PENDING，不记为PASS。
 
 ## 回滚
 
