@@ -7148,6 +7148,7 @@ export default {
       driveAuthHint: 'The platform app is managed centrally by KnowHub. Please ensure the target Feishu Drive folder or file has granted read access to "{name}", and provide the folder token or URL below.',
       customModeHint: 'Using a custom Feishu app. You can switch to the platform default app for centralized credential management.',
       modeSwitchNotice: 'Credential mode switches atomically upon save; if validation or switching fails, existing configuration and credentials remain unchanged.',
+      modeSavedScopePending: 'The credential mode was switched, but saving the data source settings failed. Its sync scope is unchanged; save again to apply this edit.',
       testPlatformApp: 'Verify Platform App',
       targetLabel: 'Wiki space or node link',
       targetPlaceholder: 'https://company.feishu.cn/wiki/... or a space_id / node_token',

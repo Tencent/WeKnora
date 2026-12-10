@@ -257,6 +257,14 @@ func (c *Connector) isDescendantOfTarget(
 func (c *Connector) ResolveResourceAncestors(
 	ctx context.Context, config *types.DataSourceConfig, resourceIDs []string,
 ) ([]string, error) {
+	// The platform-application picker names explicit targets and renders no
+	// tree, so revealing saved selections through ancestor expansion is dead
+	// weight there. Refusing it also removes a read path that walks the parent
+	// chain of arbitrary node tokens with the tenant-wide identity. Sync never
+	// uses this method, so the refusal cannot affect it.
+	if config != nil && config.UsesSystemFeishu(c.region.ConnectorType) {
+		return nil, datasource.ErrWikiAncestorsNotSupported
+	}
 	feishuConfig, err := c.parseConfig(ctx, config)
 	if err != nil {
 		return nil, err

@@ -1194,6 +1194,7 @@ export default {
       driveAuthHint: '平台应用由 KnowHub 统一管理。请确保目标飞书云盘文件夹或文档已向「{name}」授予只读访问权限，并在下方填写目标文件夹 Token 或链接。',
       customModeHint: '当前使用自定义飞书应用。切换回平台默认应用后，可由平台统一管理凭证。',
       modeSwitchNotice: '保存时将原子切换凭证模式；若校验或切换失败，原数据源配置与历史凭证将保持不变。',
+      modeSavedScopePending: '凭证模式已切换，但数据源配置保存失败。原同步范围保持不变，请重新保存以应用本次修改。',
       testPlatformApp: '验证平台应用连通性',
       targetLabel: '知识库空间或节点链接',
       targetPlaceholder: 'https://company.feishu.cn/wiki/... 或 space_id / node_token',

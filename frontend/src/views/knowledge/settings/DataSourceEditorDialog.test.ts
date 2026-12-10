@@ -26,6 +26,7 @@ async function fixture({
   role = 'admin',
   connectorTypes = [],
   switchModeFail = false,
+  updateDataSourceFail = false,
   resolveResults = [] as any[],
   resourceIds = [] as string[],
 }: {
@@ -36,6 +37,7 @@ async function fixture({
   role?: 'admin' | 'contributor' | 'viewer'
   connectorTypes?: any[]
   switchModeFail?: boolean
+  updateDataSourceFail?: boolean
   resolveResults?: any[]
   resourceIds?: string[]
 } = {}) {
@@ -74,6 +76,7 @@ async function fixture({
     },
     async updateDataSource(id: string, data: any) {
       calls.push({ method: 'updateDataSource', args: [id, JSON.parse(JSON.stringify(data))] })
+      if (updateDataSourceFail) throw new Error('data source update rejected')
       // The main update endpoint deliberately preserves stored credentials.
     },
     async deleteDataSource(id: string) {
@@ -757,6 +760,47 @@ test('edit mode performs atomic credential mode switch on save, rolls back on fa
       [],
     )
   } finally { cancel.close() }
+})
+
+test('a failed save after the credential-mode switch keeps mode and scope consistent', async () => {
+  // The switch is committed first, then the data source PUT fails. Re-running
+  // save must not attempt a second mode switch (which the backend would reject
+  // because the mode already matches) and must still send the new selection.
+  const f = await fixture({
+    create: false,
+    type: 'feishu',
+    configured: true,
+    settings: {},
+    connectorTypes: FEISHU_PLATFORM_CONNECTORS,
+    updateDataSourceFail: true,
+    resourceIds: ['7001'],
+    resolveResults: [{ resources: [wikiResource('7002', 'Product', 'space')], unresolved: [] }],
+  })
+  try {
+    f.vm.useSystemFeishu()
+    f.vm.feishuTargetInput = 'https://team.feishu.cn/wiki/settings/7002'
+    await f.vm.loadFeishuTarget()
+    await f.vm.handleSubmit()
+
+    // The switch landed and the PUT was attempted, in that order.
+    assert.deepEqual(f.calls.map(c => c.method), [
+      'createDataSource', 'resolveResources',
+      'switchDataSourceCredentialMode', 'updateDataSource',
+    ])
+    assert.deepEqual(f.calls[2].args, ['source-one', 'system', undefined])
+    const attempted = f.calls[3].args[1]
+    assert.deepEqual([...attempted.config.resource_ids], ['7001', '7002'])
+    // The failed save keeps the dialog open and the stored mode now matches the
+    // form, so a retry only re-runs the PUT.
+    assert.equal(f.vm.visible, true)
+    assert.equal(f.vm.credentialModeCommitted, true)
+    assert.equal(f.vm.feishuCredentialModeChanged, false)
+
+    f.calls.length = 0
+    await f.vm.handleSubmit()
+    assert.deepEqual(f.calls.map(c => c.method), ['updateDataSource'])
+    assert.deepEqual([...f.calls[0].args[1].config.resource_ids], ['7001', '7002'])
+  } finally { f.close() }
 })
 
 // --- Explicit wiki targets (platform-managed Feishu app) ---

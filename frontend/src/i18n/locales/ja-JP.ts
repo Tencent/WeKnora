@@ -7047,6 +7047,7 @@ const messages = {
       driveAuthHint: 'プラットフォームアプリは KnowHub が一元管理します。対象の Feishu Drive フォルダーまたはファイルから「{name}」へ閲覧権限を付与し、下にフォルダーのトークンまたは URL を入力してください。',
       customModeHint: '現在カスタム Feishu アプリを使用しています。プラットフォーム既定アプリへ切り替えることもできます。',
       modeSwitchNotice: '認証モードは保存時にアトミックに切り替えられます。検証または切替に失敗した場合、既存設定は変更されません。',
+      modeSavedScopePending: '認証モードは切り替わりましたが、データソース設定の保存に失敗しました。同期範囲は変更されていません。再度保存して今回の変更を適用してください。',
       testPlatformApp: 'プラットフォームアプリ接続を確認',
       targetLabel: 'Wiki スペースまたはノードのリンク',
       targetPlaceholder: 'https://company.feishu.cn/wiki/... または space_id / node_token',

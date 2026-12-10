@@ -60,6 +60,10 @@ const DEFAULT_FEISHU_DISPLAY_NAME = '文档小助手（CSBU知识库）'
 const builtinFeishu = ref<{ enabled: boolean; display_name?: string }>({ enabled: false })
 const loadingBuiltinFeishu = ref(false)
 const originalFeishuSystemMode = ref(false)
+// True once a credential-mode switch has been persisted for this edit. The
+// switch neither changes resource_ids nor can be undone without destroying a
+// secret, so a later save failure must be reported rather than mimed away.
+const credentialModeCommitted = ref(false)
 
 function isSystemFeishuConnector(type: string): boolean {
   return type === 'feishu' || type === 'feishu_drive'
@@ -1335,6 +1339,7 @@ watch(visible, async (v) => {
   testErrorMsg.value = ''
   tempDsId.value = ''
   targetPreviewDsId.value = ''
+  credentialModeCommitted.value = false
   prereqExpanded.value = false
   pendingRemoveCredentials.value = false
   resources.value = []
@@ -1909,6 +1914,7 @@ async function switchFeishuCredentialModeIfNeeded(dsId: string): Promise<boolean
   }
   try {
     await switchDataSourceCredentialMode(dsId, targetMode, credentialsPayload)
+    credentialModeCommitted.value = true
     originalFeishuSystemMode.value = usesSystemFeishu.value
     credentialsConfigured.value = true
     replaceCredentialsMode.value = false
@@ -1919,6 +1925,13 @@ async function switchFeishuCredentialModeIfNeeded(dsId: string): Promise<boolean
     return false
   }
 }
+
+// When the credential-mode switch is already persisted but the subsequent data
+// source update fails, the dialog must not pretend nothing was saved: the mode
+// change is irreversible in both directions (custom -> system erases the old
+// secret; system -> custom erases what the user just typed). The row itself
+// stays consistent because the switch never touches resource_ids — it keeps the
+// pre-edit scope — so the failure is surfaced and a retry only re-runs the PUT.
 
 // In edit mode, when the user opted in to Replace credentials and typed at
 // least one value, commit it to /credentials before the main PUT. Aborts
@@ -2007,9 +2020,17 @@ async function handleSubmit() {
     // row as an abandoned temp draft and DELETEs it (loadResources creates the
     // row early at step 2 with tempDsId).
     tempDsId.value = ''
+    credentialModeCommitted.value = false
     visible.value = false
   } catch (e: any) {
-    MessagePlugin.error(e?.message || e?.error || t('datasource.saveFailed'))
+    if (credentialModeCommitted.value) {
+      // The mode switch already landed; only the data source update failed.
+      // Say so plainly: re-opening the editor shows the new mode and the old
+      // (unchanged) resource scope, and saving again applies the new selection.
+      MessagePlugin.error(t('datasource.feishuSystem.modeSavedScopePending'))
+    } else {
+      MessagePlugin.error(e?.message || e?.error || t('datasource.saveFailed'))
+    }
   }
   submitting.value = false
 }

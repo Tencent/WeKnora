@@ -36,6 +36,13 @@ var (
 	ErrWikiTargetNotSelected = errors.New(
 		"wiki target not selected: this source may only expand the space or node targets it was given",
 	)
+	// ErrWikiAncestorsNotSupported rejects ancestor resolution on a source bound
+	// to the platform-managed app. That picker names targets explicitly and has
+	// no tree to reveal, so walking the parent chain of an arbitrary node token
+	// would be an unnecessary read surface. Custom-app sources are unaffected.
+	ErrWikiAncestorsNotSupported = errors.New(
+		"wiki ancestor resolution is not available for platform-application sources: name explicit targets instead",
+	)
 	// ErrResourceTargetInvalid rejects input that is not a recognisable Feishu
 	// wiki space/node link or token.
 	ErrResourceTargetInvalid = errors.New("resource target is not a valid wiki space or node link")
