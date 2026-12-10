@@ -344,11 +344,12 @@ type ParserEngineConfig struct {
 	ODLMarkdownWithHTML *bool  `json:"odl_markdown_with_html,omitempty"`
 
 	// PaddleOCR-VL self-hosted pipeline service (full /layout-parsing API).
-	PaddleOCRVLEndpoint             string   `json:"paddleocr_vl_endpoint,omitempty"` // e.g. http://paddleocr-vl:8080
-	PaddleOCRVLUseSealRecognition   *bool    `json:"paddleocr_vl_use_seal_recognition,omitempty"`
-	PaddleOCRVLUseChartRecognition  *bool    `json:"paddleocr_vl_use_chart_recognition,omitempty"`
-	PaddleOCRVLUseOcrForImageBlock  *bool    `json:"paddleocr_vl_use_ocr_for_image_block,omitempty"`
-	PaddleOCRVLMarkdownIgnoreLabels *string  `json:"paddleocr_vl_markdown_ignore_labels,omitempty"` // comma-separated; empty keeps every block
+	PaddleOCRVLEndpoint            string `json:"paddleocr_vl_endpoint,omitempty"` // e.g. http://paddleocr-vl:8080
+	PaddleOCRVLUseSealRecognition  *bool  `json:"paddleocr_vl_use_seal_recognition,omitempty"`
+	PaddleOCRVLUseChartRecognition *bool  `json:"paddleocr_vl_use_chart_recognition,omitempty"`
+	PaddleOCRVLUseOcrForImageBlock *bool  `json:"paddleocr_vl_use_ocr_for_image_block,omitempty"`
+	// Comma-separated; empty keeps every block.
+	PaddleOCRVLMarkdownIgnoreLabels *string  `json:"paddleocr_vl_markdown_ignore_labels,omitempty"`
 	PaddleOCRVLRepetitionPenalty    *float64 `json:"paddleocr_vl_repetition_penalty,omitempty"`
 
 	// PaddleOCR-VL AI Studio cloud API.

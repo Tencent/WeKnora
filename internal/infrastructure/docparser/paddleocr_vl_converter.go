@@ -54,7 +54,8 @@ func NewPaddleOCRVLReader(overrides map[string]string) *PaddleOCRVLReader {
 			}
 		}
 	}
-	if v, err := strconv.ParseFloat(strings.TrimSpace(overrides["paddleocr_vl_repetition_penalty"]), 64); err == nil && v > 0 {
+	rawPenalty := strings.TrimSpace(overrides["paddleocr_vl_repetition_penalty"])
+	if v, err := strconv.ParseFloat(rawPenalty, 64); err == nil && v > 0 {
 		r.repetitionPenalty = v
 	}
 	return r
