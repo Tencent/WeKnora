@@ -148,6 +148,17 @@ func (c *Client) GetTenantAccessToken(ctx context.Context) (string, error) {
 	return c.fetchTenantAccessTokenLocked(ctx)
 }
 
+// Invalidate only the token rejected by this request. Another request may have
+// already refreshed the shared cache while this response was in flight.
+func (c *Client) invalidateRejectedTenantToken(rejected string) {
+	c.token.mu.Lock()
+	defer c.token.mu.Unlock()
+	if c.token.cache == rejected {
+		c.token.cache = ""
+		c.token.expAt = time.Time{}
+	}
+}
+
 // RefreshTenantAccessToken bypasses any cached tenant access token and performs
 // a live credential check against Feishu Open Platform. On failure it clears
 // the in-memory token cache so revoked or rotated credentials cannot mask errors.
@@ -329,6 +340,7 @@ func (c *Client) doRequestBytesLoop(
 
 	requestURL := c.baseURL + path
 	refreshHint := ""
+	tenantRecovered := false
 	var rejectedTokenError error
 	for attempt := 0; attempt <= c.retry.maxRetries; attempt++ {
 		if err := ctx.Err(); err != nil {
@@ -527,6 +539,13 @@ func (c *Client) doRequestBytesLoop(
 				if binary && isFeishuRateLimited(resp.StatusCode, responseBody) {
 					envelope.Code = feishuRateLimitCode
 				}
+				if binary && resp.StatusCode >= 200 && resp.StatusCode < 300 &&
+					strings.Contains(strings.ToLower(resp.Header.Get("Content-Type")), "json") {
+					var rejected ApiResponse
+					if json.Unmarshal(responseBody, &rejected) == nil && rejected.Code == 99991663 {
+						envelope = rejected
+					}
+				}
 				if resp.StatusCode >= 200 && resp.StatusCode < 300 && envelope.Code == 0 {
 					if options != nil && options.validate != nil {
 						if err := options.validate(resp, responseBody); err != nil {
@@ -590,6 +609,19 @@ func (c *Client) doRequestBytesLoop(
 			ProviderMessage: apiErr.Message,
 			TransportCause:  TransportErrorCategory(apiErr.Cause),
 		})
+		if authenticated && (!personal || application) && !tenantRecovered && apiErr.HTTPStatus != http.StatusForbidden &&
+			(apiErr.HTTPStatus == http.StatusUnauthorized || apiErr.Code == 99991663) {
+			tenantRecovered = true
+			c.invalidateRejectedTenantToken(token)
+			if !application {
+				token, err = c.GetTenantAccessToken(ctx)
+				if err != nil {
+					return nil, err
+				}
+			}
+			attempt-- // One identity recovery, independent of the transient retry budget.
+			continue
+		}
 		if authenticated && personal && !application && refreshHint == "" &&
 			apiErr.Category == ErrorCategoryAuth && attempt < c.retry.maxRetries &&
 			(apiErr.Code == 99991663 || apiErr.Code == 99991668 ||
