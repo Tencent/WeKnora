@@ -102,13 +102,14 @@ func TestAPI_GetSuccess_JSON(t *testing.T) {
 func TestAPI_GetSuccess_TextStartingWithJSON(t *testing.T) {
 	out, _ := iostreams.SetForTest(t)
 	const response = "123 documents imported\n"
-	cli, stop := newTestClient(t, func(w http.ResponseWriter, r *http.Request) {
+	cli, stop := newTestClient(t, func(w http.ResponseWriter, _ *http.Request) {
 		w.Header().Set("Content-Type", "text/plain")
 		_, _ = io.WriteString(w, response)
 	})
 	t.Cleanup(stop)
 
-	err := runAPI(context.Background(), &Options{}, &cmdutil.FormatOptions{Mode: cmdutil.FormatJSON}, cli, http.MethodGet, "/api/v1/foo", false)
+	format := &cmdutil.FormatOptions{Mode: cmdutil.FormatJSON}
+	err := runAPI(context.Background(), &Options{}, format, cli, http.MethodGet, "/api/v1/foo", false)
 	require.NoError(t, err)
 	var env struct {
 		Data string `json:"data"`
