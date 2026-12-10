@@ -1342,12 +1342,15 @@ func (s *TenantSandboxConfigService) Update(
 // snapshots on its ledger cannot be destroyed. Agent references are permanent
 // state and are surfaced as warnings by callers, not blockers.
 //
-// force covers a skill snapshot that could not be destroyed. It does not
-// cover an inventory we could not list: an unreachable provider is not the
-// same as an empty one, and dropping the user-machine registry would make
-// directory cleanup treat those machines as already gone. Sandboxes we can
-// actually see, including user machines, still have to be dealt with through
-// their sessions.
+// Sandboxes the backend can actually see, including user machines, still have
+// to be dealt with through their sessions: force never overrides a count the
+// provider did answer. force covers the two refusals where the backend cannot
+// be consulted at all — a snapshot that could not be destroyed, and an
+// inventory we could not list. The second writes off machines whose liveness
+// is unknown (directory cleanup treats a dropped registry row as already
+// gone), so callers only send it after the unverifiable refusal, as the
+// admin's explicit confirmation that the backend is gone for good; without it
+// a permanently unreachable endpoint would leave the config undeletable.
 func (s *TenantSandboxConfigService) Delete(
 	ctx context.Context, tenantID uint64, id string, force bool,
 ) error {
@@ -1397,7 +1400,12 @@ func (s *TenantSandboxConfigService) Delete(
 	}
 	summaries, listErr := s.listSandboxes(ctx, entity.Config, tenantID, id)
 	if listErr != nil {
-		return fail(fmt.Errorf("%w: %v", ErrSandboxInventoryUnverifiable, listErr))
+		if !force {
+			return fail(fmt.Errorf("%w: %v", ErrSandboxInventoryUnverifiable, listErr))
+		}
+		logger.Warnf(ctx,
+			"[sandbox] force-deleting config %s with unverifiable provider inventory: %v",
+			id, listErr)
 	}
 	if len(summaries) > 0 {
 		inv := s.inventoryFromSummaries(ctx, tenantID, id, summaries)
