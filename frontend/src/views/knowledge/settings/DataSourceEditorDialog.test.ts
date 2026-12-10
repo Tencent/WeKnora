@@ -62,6 +62,10 @@ async function fixture({
       calls.push({ method: 'validateConnection', args: [id] })
       if (storedToken !== 'rotated-token') throw new Error('gitlab API /user: status 401')
     },
+    async probeResourceAccess(id: string, ids: string[]) {
+      calls.push({ method: 'probeResourceAccess', args: [id, ids] })
+      return { all_metadata_verified: true, checks: [{ index: 0, metadata_verified: true, content_access: 'not_checked' as const }] }
+    },
     async updateDataSource(id: string, data: any) {
       calls.push({ method: 'updateDataSource', args: [id, JSON.parse(JSON.stringify(data))] })
       // The main update endpoint deliberately preserves stored credentials.
@@ -136,6 +140,32 @@ async function fixture({
   }
   return { vm, api, props, calls, replace, storedToken: () => storedToken, close: () => app.unmount() }
 }
+
+test('resource access probe is optional, read-only and discards stale selections', async () => {
+  const f = await fixture({ type: 'feishu' })
+  try {
+    f.vm.selectedResourceIds = ['space-one']
+    await nextTick()
+    await f.vm.checkSelectedResourceAccess()
+    assert.equal(f.vm.resourceAccessReport.all_metadata_verified, true)
+    assert.equal(f.vm.resourceAccessReport.checks[0].content_access, 'not_checked')
+    assert.equal(f.calls.filter(c => ['createDataSource', 'updateDataSource', 'putDataSourceCredentials', 'triggerSync'].includes(c.method)).length, 0)
+    let release!: () => void
+    const gate = new Promise<void>(resolve => { release = resolve })
+    f.api.probeResourceAccess = async () => {
+      await gate
+      return { all_metadata_verified: true, checks: [] }
+    }
+    const pending = f.vm.checkSelectedResourceAccess()
+    await nextTick()
+    f.vm.selectedResourceIds = ['space-two']
+    await nextTick()
+    release()
+    await pending
+    assert.equal(f.vm.resourceAccessReport, null)
+    assert.equal(f.vm.submitting, false)
+  } finally { f.close() }
+})
 
 test('space viewers can configure every connector without administrator privileges', async () => {
   const f = await fixture({ create: true, type: 'feishu', role: 'viewer' })

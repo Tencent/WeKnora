@@ -7138,6 +7138,13 @@ const messages = {
     minutesAgo: '{n}分前',
     hoursAgo: '{n}時間前',
     daysAgo: '{n}日前',
+    resourceAccess: {
+      check: '選択したリソースの権限を確認',
+      verified: '選択したリソースの一覧またはメタデータへのアクセスを確認しました。',
+      failed: '一部のアクセスを確認できませんでした。アプリとリソースの権限を確認してください。',
+      boundary: '保存済みの認証情報で最大20件を確認します。本文、エクスポート、ダウンロードの権限は同期時に個別に確認します。この結果は保存や同期を妨げません。',
+      resourceNumber: 'リソース {index}',
+    },
     syncError: {
       safe_staging_empty_parsed_content: '抽出可能なテキストがありません。テキストを追加するか、対応するパーサーを選択してください。他の文書の同期は継続します。',
       dingtalk_document_failed: 'DingTalkドキュメントを読み取れません。アクセス権限を確認して同期を再試行してください。',

@@ -7239,6 +7239,13 @@ export default {
     minutesAgo: '{n}m ago',
     hoursAgo: '{n}h ago',
     daysAgo: '{n}d ago',
+    resourceAccess: {
+      check: 'Check selected resource access',
+      verified: 'Selected resource listing or metadata access verified.',
+      failed: 'Some resource access could not be verified. Check application and resource permissions.',
+      boundary: 'Checks up to 20 resources using saved credentials. Content, export and download permissions are checked independently during sync. This result does not block saving or syncing.',
+      resourceNumber: 'Resource {index}',
+    },
     syncError: {
       safe_staging_empty_parsed_content: 'No extractable text. Add text or choose a parser that supports this content; other documents continue syncing.',
       dingtalk_document_failed: 'DingTalk document could not be read; check access and retry the sync.',
