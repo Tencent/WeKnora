@@ -20,6 +20,7 @@ PNG_B64 = (
     "z8AAAAMBAQDJ/pLvAAAAAElFTkSuQmCC"
 )
 IMAGE = f"![example](data:image/png;base64,{PNG_B64})"
+REAL_IMAGE = f"![real](data:image/png;base64,{PNG_B64})"
 
 
 def _parse(raw: str):
@@ -65,6 +66,25 @@ class IndentedCodeBlockTest(unittest.TestCase):
 
 
 class RealImagesStillExtractedTest(unittest.TestCase):
+    def test_indented_code_right_after_a_heading_is_code(self):
+        # A heading leaves no paragraph open, so four columns after it are code
+        # without an intervening blank line.
+        raw = f"# Example\n    {IMAGE}\n\n{REAL_IMAGE}"
+        document = _parse(raw)
+        self.assertEqual(len(document.images), 1)
+        self.assertTrue(document.content.startswith(f"# Example\n    {IMAGE}\n\n"))
+
+    def test_list_item_content_indent_sets_the_code_threshold(self):
+        # Six columns are four past a two-column item, so they are code; four
+        # columns are only two past it, so they are the item's paragraph.
+        code = "      " + IMAGE
+        prose = "    " + REAL_IMAGE
+        raw = f"- item\n\n{code}\n\n- item\n\n{prose}"
+        document = _parse(raw)
+        self.assertEqual(len(document.images), 1)
+        self.assertIn(code, document.content)
+        self.assertNotIn(REAL_IMAGE, document.content)
+
     def test_ordinary_image_is_extracted(self):
         document = _parse(IMAGE)
         self.assertEqual(len(document.images), 1)
