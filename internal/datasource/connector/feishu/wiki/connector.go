@@ -237,7 +237,7 @@ func (c *Connector) FetchAll(
 		}
 		return core.FetchAllEngine(ctx, client, config, resourceIDs, core.ReferenceLinkOps{Links: links})
 	}
-	return core.FetchAllEngine(ctx, client, config, resourceIDs, newWikiOps(c.region, nil))
+	return core.FetchAllEngine(ctx, client, config, resourceIDs, newWikiOps(c.region, nil, resourceIDs...))
 }
 
 // FetchIncremental performs an incremental sync by comparing node edit times
@@ -261,7 +261,7 @@ func (c *Connector) FetchIncremental(
 		}
 		return core.FetchIncrementalEngine(ctx, client, config, cursor, core.ReferenceLinkOps{Links: links})
 	}
-	ops := newWikiOps(c.region, cursor)
+	ops := newWikiOps(c.region, cursor, config.ResourceIDs...)
 	if len(config.ResourceIDs) == 0 {
 		return nil, nil, errors.New(ops.EmptyResourceIDsError())
 	}
@@ -327,7 +327,7 @@ func (c *Connector) fetchStream(
 		}
 		return core.FetchStreamEngine(ctx, client, config, cursor, h, core.ReferenceLinkOps{Links: links})
 	}
-	ops := newWikiOps(c.region, cursor)
+	ops := newWikiOps(c.region, cursor, config.ResourceIDs...)
 	if len(config.ResourceIDs) == 0 {
 		return nil, errors.New(ops.EmptyResourceIDsError())
 	}
@@ -343,7 +343,7 @@ func (c *Connector) fetchStream(
 type wikiOps struct {
 	region  core.Region
 	prior   map[string]bool
-	objects map[string]string
+	listing *wikiListingPlan
 }
 
 func (o wikiOps) List(
@@ -352,21 +352,23 @@ func (o wikiOps) List(
 	resourceID string,
 ) ([]core.WikiNode, error, error) {
 	spaceID, nodeToken := parseWikiResourceID(resourceID)
-	nodes, err := client.ListWikiNodesRecursiveFrom(ctx, spaceID, nodeToken)
-	// Keep enumeration/failure evidence intact for the engine's deletion guard.
-	// A failure elsewhere cannot change identity-based duplicate selection.
-	nodes = dedupeWikiObjects(nodes, o.prior)
-	for i := range nodes {
-		n := &nodes[i]
-		if n.ListingOnly || n.ObjToken == "" || n.ObjType == "" || o.objects == nil {
-			continue
+	var nodes []core.WikiNode
+	var err error
+	if o.listing != nil && len(o.listing.roots) > 0 {
+		o.prepareListings(ctx, client)
+		result := o.listing.results[resourceID]
+		nodes, err = append([]core.WikiNode(nil), result.nodes...), result.err
+		if o.listing.served[resourceID] {
+			for i := range nodes {
+				nodes[i].ListingOnly = true
+			}
 		}
-		key := n.ObjType + ":" + n.ObjToken
-		if _, ok := o.objects[key]; ok {
-			n.ListingOnly = true
-		} else {
-			o.objects[key] = n.NodeToken
-		}
+		o.listing.served[resourceID] = true
+	} else {
+		nodes, err = client.ListWikiNodesRecursiveFrom(ctx, spaceID, nodeToken)
+		// Keep enumeration/failure evidence intact for the engine's deletion guard.
+		// A failure elsewhere cannot change identity-based duplicate selection.
+		nodes = dedupeWikiObjects(nodes, o.prior)
 	}
 	if err == nil {
 		return nodes, nil, nil
