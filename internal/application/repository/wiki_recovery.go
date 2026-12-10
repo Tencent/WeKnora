@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"sort"
+	"time"
 
 	"github.com/Tencent/WeKnora/internal/types"
 	"gorm.io/gorm"
@@ -76,7 +77,262 @@ const wikiDocumentStatus = `CASE WHEN ` + wikiDocumentPending + ` THEN
 	WHEN s.status = 'skipped' THEN 'skipped'
 	ELSE 'not_started' END`
 
+// ListDocuments returns one page of document-level Wiki results.
+// Page documents first, then hydrate Wiki state for those ids only. The old
+// single nested query ran three times and timed out on large spans tables.
 func (r *wikiRecoveryRepository) ListDocuments(
+	ctx context.Context, tenantID uint64, kbID, status string, page, pageSize int,
+) (*types.WikiDocumentList, error) {
+	result := &types.WikiDocumentList{Documents: []*types.WikiDocument{}}
+	db := r.db.WithContext(ctx)
+
+	// Status filters still use the original query; see listDocumentsByStatus.
+	if status != "" {
+		return r.listDocumentsByStatus(ctx, tenantID, kbID, status, page, pageSize)
+	}
+
+	type docRow struct {
+		ID          string
+		Title       string
+		ParseStatus string
+	}
+	var docs []docRow
+	if err := db.Table("knowledges").
+		Select("id, title, parse_status").
+		Where("tenant_id = ? AND knowledge_base_id = ? AND deleted_at IS NULL", tenantID, kbID).
+		Order("created_at DESC, id ASC").
+		Offset((page - 1) * pageSize).Limit(pageSize).
+		Scan(&docs).Error; err != nil {
+		return nil, err
+	}
+	if len(docs) == 0 {
+		return result, nil
+	}
+
+	ids := make([]string, 0, len(docs))
+	for _, d := range docs {
+		ids = append(ids, d.ID)
+	}
+
+	state, err := r.loadWikiState(db, tenantID, kbID, ids)
+	if err != nil {
+		return nil, err
+	}
+
+	for _, d := range docs {
+		st := state[d.ID]
+		doc := &types.WikiDocument{
+			KnowledgeID: d.ID,
+			Title:       d.Title,
+			ParseStatus: d.ParseStatus,
+			WikiStatus:  st.status,
+			LastError:   st.lastError,
+			FailCount:   st.failCount,
+			ModelCalls:  st.modelCalls,
+			Tokens:      st.tokens,
+			PageRetries: st.pageRetries,
+			PagesDone:   st.pagesDone,
+			PagesTotal:  st.pagesTotal,
+		}
+		if !st.updatedAt.IsZero() {
+			t := st.updatedAt
+			doc.WikiUpdatedAt = &t
+		}
+		result.Documents = append(result.Documents, doc)
+	}
+
+	if err := db.Table("knowledges").
+		Where("tenant_id = ? AND knowledge_base_id = ? AND deleted_at IS NULL", tenantID, kbID).
+		Count(&result.Total).Error; err != nil {
+		return nil, err
+	}
+	if err := db.Raw(`
+		SELECT count(*) FROM task_dead_letters d
+		WHERE d.tenant_id = ? AND d.scope_id = ? AND d.task_type = ?
+		  AND d.scope = ? AND d.related_id <> ''
+		  AND NOT EXISTS (
+			SELECT 1 FROM task_pending_ops p
+			WHERE p.tenant_id = d.tenant_id AND p.scope_id = d.scope_id
+			  AND p.task_type = d.task_type AND p.dedup_key = d.related_id
+		  )`, tenantID, kbID, types.TypeWikiIngest, types.TaskScopeKnowledgeBase).
+		Scan(&result.FailedTotal).Error; err != nil {
+		return nil, err
+	}
+	return result, nil
+}
+
+type wikiDocState struct {
+	status      string
+	lastError   string
+	failCount   int
+	modelCalls  int64
+	tokens      int64
+	pageRetries int
+	pagesDone   int
+	pagesTotal  int
+	updatedAt   time.Time
+}
+
+func (r *wikiRecoveryRepository) loadWikiState(
+	db *gorm.DB, tenantID uint64, kbID string, ids []string,
+) (map[string]*wikiDocState, error) {
+	out := make(map[string]*wikiDocState, len(ids))
+	for _, id := range ids {
+		out[id] = &wikiDocState{status: "not_started"}
+	}
+
+	type attRow struct {
+		KnowledgeID string
+		MaxAttempt  int
+	}
+	var atts []attRow
+	if err := db.Table("knowledge_processing_spans").
+		Select("knowledge_id, MAX(attempt) AS max_attempt").
+		Where("knowledge_id IN ?", ids).
+		Group("knowledge_id").Scan(&atts).Error; err != nil {
+		return nil, err
+	}
+	maxAtt := make(map[string]int, len(atts))
+	for _, a := range atts {
+		maxAtt[a.KnowledgeID] = a.MaxAttempt
+	}
+
+	type resRow struct {
+		KnowledgeID   string
+		Status        string
+		LastError     string
+		Attempts      int
+		ModelCalls    int64
+		ReportedCalls int64
+		Tokens        int64
+		PageRetries   int
+		PagesDone     int
+		PagesTotal    int
+		PendingOpID   string
+		SourceAttempt int
+		UpdatedAt     time.Time
+	}
+	var results []resRow
+	if err := db.Table("wiki_ingest_results").
+		Select("knowledge_id, status, last_error, attempts, model_calls, reported_calls, tokens, page_retries, pages_done, pages_total, pending_op_id, source_attempt, updated_at").
+		Where("tenant_id = ? AND knowledge_base_id = ? AND knowledge_id IN ?", tenantID, kbID, ids).
+		Scan(&results).Error; err != nil {
+		return nil, err
+	}
+	resByDoc := make(map[string]*resRow, len(results))
+	for i := range results {
+		rr := &results[i]
+		if rr.SourceAttempt < maxAtt[rr.KnowledgeID] {
+			continue
+		}
+		if prev, ok := resByDoc[rr.KnowledgeID]; !ok || rr.UpdatedAt.After(prev.UpdatedAt) {
+			resByDoc[rr.KnowledgeID] = rr
+		}
+	}
+
+	type dlRow struct {
+		RelatedID string
+		FailCount int
+		LastError string
+	}
+	var dls []dlRow
+	if err := db.Table("task_dead_letters").
+		Select("related_id, fail_count, last_error").
+		Where("tenant_id = ? AND scope_id = ? AND task_type = ? AND scope = ? AND related_id IN ?",
+			tenantID, kbID, types.TypeWikiIngest, types.TaskScopeKnowledgeBase, ids).
+		Scan(&dls).Error; err != nil {
+		return nil, err
+	}
+	dlByDoc := make(map[string]*dlRow, len(dls))
+	for i := range dls {
+		dlByDoc[dls[i].RelatedID] = &dls[i]
+	}
+
+	var pendingIDs []string
+	if err := db.Table("task_pending_ops").
+		Select("dedup_key").
+		Where("tenant_id = ? AND scope_id = ? AND task_type = ? AND scope = ? AND op = ? AND dedup_key IN ?",
+			tenantID, kbID, types.TypeWikiIngest, types.TaskScopeKnowledgeBase, "ingest", ids).
+		Scan(&pendingIDs).Error; err != nil {
+		return nil, err
+	}
+	pending := make(map[string]bool, len(pendingIDs))
+	for _, id := range pendingIDs {
+		pending[id] = true
+	}
+
+	type spanRow struct {
+		KnowledgeID string
+		Status      string
+		Attempt     int
+	}
+	var spans []spanRow
+	if err := db.Table("knowledge_processing_spans").
+		Select("knowledge_id, status, attempt").
+		Where("knowledge_id IN ? AND name = ?", ids, "postprocess.wiki").
+		Order("attempt DESC, id DESC").Scan(&spans).Error; err != nil {
+		return nil, err
+	}
+	spanStatus := make(map[string]string, len(spans))
+	for _, sp := range spans {
+		if _, ok := spanStatus[sp.KnowledgeID]; ok {
+			continue
+		}
+		spanStatus[sp.KnowledgeID] = sp.Status
+	}
+
+	for _, id := range ids {
+		st := out[id]
+		w := resByDoc[id]
+		dl := dlByDoc[id]
+		isPending := pending[id]
+		sStatus := spanStatus[id]
+
+		switch {
+		case isPending:
+			running := (w != nil && w.Status == "running") ||
+				((w == nil || (w.Status == "pending" && w.Attempts == 0)) && sStatus == "running")
+			if running {
+				st.status = "running"
+			} else {
+				st.status = "pending"
+			}
+		case w != nil && (w.Status == "completed" || w.Status == "partial" || w.Status == "failed" || w.Status == "skipped"):
+			st.status = w.Status
+		case dl != nil:
+			st.status = "failed"
+		case sStatus == "done":
+			st.status = "completed"
+		case sStatus == "running":
+			st.status = "running"
+		case sStatus == "skipped":
+			st.status = "skipped"
+		default:
+			st.status = "not_started"
+		}
+
+		if w != nil && w.LastError != "" {
+			st.lastError = w.LastError
+		} else if dl != nil {
+			st.lastError = "Previous Wiki build failed. Check the model settings and server logs"
+		}
+
+		if w != nil {
+			st.failCount = w.Attempts
+			st.modelCalls = w.ModelCalls
+			st.tokens = w.Tokens
+			st.pageRetries = w.PageRetries
+			st.pagesDone = w.PagesDone
+			st.pagesTotal = w.PagesTotal
+			st.updatedAt = w.UpdatedAt
+		} else if dl != nil {
+			st.failCount = dl.FailCount
+		}
+	}
+	return out, nil
+}
+
+func (r *wikiRecoveryRepository) listDocumentsByStatus(
 	ctx context.Context, tenantID uint64, kbID, status string, page, pageSize int,
 ) (*types.WikiDocumentList, error) {
 	result := &types.WikiDocumentList{Documents: []*types.WikiDocument{}}
@@ -86,11 +342,7 @@ func (r *wikiRecoveryRepository) ListDocuments(
 		return nil, err
 	}
 	filtered := func() *gorm.DB {
-		q := query()
-		if status != "" {
-			q = q.Where("("+wikiDocumentStatus+") = ?", status)
-		}
-		return q
+		return query().Where("(" + wikiDocumentStatus + ") = ?", status)
 	}
 	if err := filtered().Count(&result.Total).Error; err != nil {
 		return nil, err
@@ -103,14 +355,9 @@ func (r *wikiRecoveryRepository) ListDocuments(
         COALESCE(w.attempts,d.fail_count,0) AS fail_count, w.updated_at AS wiki_updated_at,
         COALESCE(w.model_calls,0) AS model_calls, COALESCE(w.reported_calls,0) AS reported_calls,
         COALESCE(w.tokens,0) AS tokens,
-        CASE WHEN w.status IN ('running','pending') THEN COALESCE((SELECT SUM(p.attempts-1)
- FROM wiki_ingest_page_progress p
-            WHERE p.pending_op_id=w.pending_op_id AND p.attempts>1),0)
- ELSE COALESCE(w.page_retries,0) END AS page_retries,
-        CASE WHEN w.status IN ('running','pending') THEN (SELECT COUNT(*) FROM wiki_ingest_page_progress p
-            WHERE p.pending_op_id=w.pending_op_id AND p.effects_done) ELSE COALESCE(w.pages_done,0) END AS pages_done,
-        CASE WHEN w.status IN ('running','pending') THEN (SELECT COUNT(*) FROM wiki_ingest_page_progress p
-            WHERE p.pending_op_id=w.pending_op_id) ELSE COALESCE(w.pages_total,0) END AS pages_total`).
+        COALESCE(w.page_retries,0) AS page_retries,
+        COALESCE(w.pages_done,0) AS pages_done,
+        COALESCE(w.pages_total,0) AS pages_total`).
 		Order("k.created_at DESC, k.id ASC").Offset((page - 1) * pageSize).Limit(pageSize).
 		Scan(&result.Documents).Error
 	return result, err
