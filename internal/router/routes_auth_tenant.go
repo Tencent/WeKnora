@@ -351,9 +351,9 @@ func RegisterAuthRoutes(r *gin.RouterGroup, handler *handler.AuthHandler, g *rba
 //
 // Reads (GetSystemInfo / ListParserEngines / GetStorageEngineStatus)
 // are gated to Viewer+ — any tenant member can see "is the parser
-// reachable". The /*-check / /reconnect endpoints actively probe
-// remote services with tenant credentials and could trigger network
-// fanout, so they're Admin+.
+// reachable". The /*-check endpoints actively probe remote services with
+// tenant credentials and are Admin+. DocReader reconnect changes the
+// process-global reader and requires a SystemAdmin JWT.
 func RegisterSystemRoutes(
 	r *gin.RouterGroup,
 	handler *handler.SystemHandler,

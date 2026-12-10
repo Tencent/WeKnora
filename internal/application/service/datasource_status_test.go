@@ -28,6 +28,9 @@ func (r *statusRaceRepository) Update(context.Context, *types.DataSource) error 
 
 func TestDataSourceStatusServicePreservesWorkerWrites(t *testing.T) {
 	f := newSQLiteDataSourceDeleteFixture(t)
+	sqlDB, closeErr := f.db.DB()
+	require.NoError(t, closeErr)
+	t.Cleanup(func() { _ = sqlDB.Close() })
 	ctx := context.Background()
 	r := &statusRaceRepository{DataSourceRepository: f.dsRepo}
 	svc := &DataSourceService{dsRepo: r, scheduler: f.scheduler}

@@ -2,6 +2,8 @@
 
 基线于 2026-12-10 重新 fetch：KnowHub `819a6f41145f285ffebe488c6c678c167775b378`；Tencent `22f68558b4f8d68fad06de61532d12bad5cee77e`。分叉 2603 / 1276。逐项实现最小修复，没有 merge 或 cherry-pick 上游。
 
+收尾再次获取后KnowHub main推进至`13d4ebc828e81a6904a35979ae630cecbd4494aa`，本批已重放到该最新基线（2611 / 1276），完整保留新增Wiki页面保留和任务重新入队修复。Tencent main未变；本轮没有修改或合并生产main。
+
 ## 缺陷与设计
 
 - [Tencent #6343](https://github.com/Tencent/WeKnora/pull/6343)：`routes_auth_tenant.go` 原本把进程全局 DocReader reconnect 放在租户 API Key 组内，使用 `g.Admin()`；Handler 无独立检查。现在路由独立注册，明确拒绝 API Key 并要求 SystemAdmin；Handler 再检查系统身份及两种 API Key 上下文。成功记录 tenant_id=0 的系统审计，不记录地址或凭证。保留现有 SSRF 校验。
