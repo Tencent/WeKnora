@@ -59,3 +59,19 @@ test('Wiki auto-generation setting defaults on, loads from the KB, and is submit
   assert.match(source, /knowledgeEditor\.wiki\.autoGenerateLabel/)
   assert.match(source, /knowledgeEditor\.wiki\.autoGenerateTip/)
 })
+
+test('summary instructions load from the KB, are submitted, and survive edit-mode saves', () => {
+  // Regression: the edit branch rebuilds updateConfig from a whitelist, so a
+  // summary_config missing there is silently dropped (create would still work,
+  // later edits would not).
+  assert.match(source, /summaryInstructions: kb\.summary_config\?\.custom_instructions \|\| ''/)
+  assert.match(
+    source,
+    /data\.summary_config = \{\s*custom_instructions: formData\.value\.summaryInstructions \|\| ''\s*\}/
+  )
+  const editBranch = source.match(
+    /(\/\/ 编辑模式：分别更新基本信息[\s\S]*?await updateKnowledgeBase\(kbId, \{)/
+  )?.[1]
+  assert.ok(editBranch, 'expected to find the edit-mode update block')
+  assert.match(editBranch, /updateConfig\.summary_config = data\.summary_config/)
+})

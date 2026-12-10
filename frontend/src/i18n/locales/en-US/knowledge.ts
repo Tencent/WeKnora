@@ -1612,6 +1612,11 @@ export default {
         description: 'Add business context and field semantics to CSV/Excel summaries for better retrieval',
         placeholder: 'For example: this is a sales-order table, amounts are in CNY, and status uses internal codes…'
       },
+      summaryInstructions: {
+        label: 'Document Summary Instructions',
+        description: 'Add business context and focus points to document summaries. The summary format stays system-defined; changes apply only to newly generated summaries',
+        placeholder: 'For example: for on-call engineers, highlight the symptom, cause and remediation steps, and keep key metrics…'
+      },
       multimodal: {
         label: 'Multimodal Feature',
         description: 'Enable understanding of multimodal content such as images',

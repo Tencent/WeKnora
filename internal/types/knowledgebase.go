@@ -106,6 +106,9 @@ type KnowledgeBase struct {
 	// ProfileConfig controls automatic generation of the knowledge-base
 	// description from per-document profiles (document knowledge bases only).
 	ProfileConfig *KnowledgeBaseProfileConfig `yaml:"profile_config" json:"profile_config" gorm:"column:profile_config;type:json" extensions:"x-agent,x-agent-detail"` //nolint:lll // one-line struct tag
+	// SummaryConfig holds admin-authored instructions appended to the document
+	// summary system prompt (document knowledge bases only). nil means none.
+	SummaryConfig *KnowledgeBaseSummaryConfig `yaml:"summary_config" json:"summary_config" gorm:"column:summary_config;type:json" extensions:"x-agent,x-agent-detail"`
 	// GeneratedProfile is the machine-generated description: a gist, merged
 	// topics, typical questions and the aggregate snapshot they came from. It
 	// never overwrites the user-authored Description; both are shown to agents.
@@ -171,6 +174,9 @@ type KnowledgeBaseConfig struct {
 	// ProfileConfig controls optional automatic knowledge-base description
 	// generation. nil means "no change" when updating.
 	ProfileConfig *KnowledgeBaseProfileConfig `yaml:"profile_config" json:"profile_config"`
+	// SummaryConfig carries admin-authored instructions appended to the document
+	// summary prompt. nil means "no change" when updating.
+	SummaryConfig *KnowledgeBaseSummaryConfig `yaml:"summary_config" json:"summary_config"`
 	// IndexingStrategy controls which indexing pipelines are active.
 	// nil means "no change" when updating (preserves existing strategy).
 	IndexingStrategy *IndexingStrategy `yaml:"indexing_strategy"       json:"indexing_strategy"`
@@ -187,6 +193,17 @@ type KnowledgeBaseConfig struct {
 	ExtractConfig *ExtractConfig `json:"extract_config,omitempty"`
 	// QuestionGenerationConfig replaces generated-question settings when set. nil means no change.
 	QuestionGenerationConfig *QuestionGenerationConfig `json:"question_generation_config,omitempty"`
+}
+
+// KnowledgeBaseSummaryConfig carries admin-authored requirements appended to
+// the document summarisation system prompt. It applies to document knowledge
+// bases only; the output format stays fixed by the system template, and the
+// instructions are appended rather than substituted into it.
+type KnowledgeBaseSummaryConfig struct {
+	// CustomInstructions is extra guidance for document summaries, for example
+	// "summarise from the perspective of a compliance auditor". Empty means
+	// none. Bounded by MaxCustomPromptInstructionsLength.
+	CustomInstructions string `yaml:"custom_instructions,omitempty" json:"custom_instructions,omitempty" extensions:"x-agent,x-agent-detail,x-agent-max-bytes=4000"`
 }
 
 const (
@@ -887,6 +904,7 @@ func (kb *KnowledgeBase) EnsureDefaults() {
 	if kb.Type != KnowledgeBaseTypeDocument {
 		kb.AutoTagConfig = nil
 		kb.ProfileConfig = nil
+		kb.SummaryConfig = nil
 	} else if kb.AutoTagConfig != nil {
 		kb.AutoTagConfig.Normalize()
 	}

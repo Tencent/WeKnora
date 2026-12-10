@@ -91,6 +91,10 @@ export interface InitializationConfig {
         nodes: Node[],
         relations: Relation[]
     }
+    /** Per-KB document-summary instructions (camelCase echo of summary_config). */
+    summaryConfig?: {
+        customInstructions?: string
+    }
 }
 
 // 下载任务状态类型
@@ -162,6 +166,9 @@ export interface KBModelConfigRequest {
         modelId?: string
         enabled: boolean
         questionCount: number
+        customInstructions?: string
+    }
+    summaryConfig?: {
         customInstructions?: string
     }
 }

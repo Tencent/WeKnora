@@ -208,6 +208,11 @@ export default {
         description: 'CSV/Excel 요약에 비즈니스 배경과 필드 의미를 추가합니다',
         placeholder: '예: 판매 주문 테이블이며 금액 단위와 내부 상태 코드를 설명…'
       },
+      summaryInstructions: {
+        label: '문서 요약 지침',
+        description: '문서 요약에 비즈니스 배경과 중점 사항을 추가합니다. 요약 형식은 시스템이 고정하며, 변경은 새로 생성되는 요약에만 적용됩니다',
+        placeholder: '예: 운영 담당자를 위해 장애 현상, 원인, 처리 절차를 중점적으로 다루고 주요 지표는 유지…'
+      },
       questionGeneration: {
         modelLabel: '질문 생성 모델',
         modelDescription: '비워 두면 지식 베이스 요약 모델을 사용합니다.',

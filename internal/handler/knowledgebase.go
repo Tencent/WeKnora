@@ -901,6 +901,7 @@ func (h *KnowledgeBaseHandler) UpdateKnowledgeBase(c *gin.Context) {
 			ChunkingConfig: req.Config.ChunkingConfig,
 			WikiConfig:     req.Config.WikiConfig,
 			ProfileConfig:  req.Config.ProfileConfig,
+			SummaryConfig:  req.Config.SummaryConfig,
 		}
 		if req.Config.ImageProcessingConfig != nil {
 			probe.ImageProcessingConfig = *req.Config.ImageProcessingConfig
@@ -1155,6 +1156,17 @@ func applyKnowledgeBasePatch(
 		cfg.ProfileConfig = &profile
 	}
 
+	summary := types.KnowledgeBaseSummaryConfig{}
+	if kb.SummaryConfig != nil {
+		summary = *kb.SummaryConfig
+	}
+	if err := merge("summary_config", &summary); err != nil {
+		return out, err
+	}
+	if _, ok := sections["summary_config"]; ok && string(sections["summary_config"]) != "null" {
+		cfg.SummaryConfig = &summary
+	}
+
 	asr := kb.ASRConfig
 	if err := merge("asr_config", &asr); err != nil {
 		return out, err
@@ -1308,6 +1320,7 @@ func (h *KnowledgeBaseHandler) PatchKnowledgeBase(c *gin.Context) {
 			probe.ChunkingConfig = update.Config.ChunkingConfig
 			probe.WikiConfig = update.Config.WikiConfig
 			probe.ProfileConfig = update.Config.ProfileConfig
+			probe.SummaryConfig = update.Config.SummaryConfig
 			if update.Config.ImageProcessingConfig != nil {
 				probe.ImageProcessingConfig = *update.Config.ImageProcessingConfig
 			}

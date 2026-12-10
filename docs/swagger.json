@@ -32101,6 +32101,16 @@
                         }
                     ]
                 },
+                "summary_config": {
+                    "description": "SummaryConfig holds admin-authored instructions appended to the document\nsummary system prompt (document knowledge bases only). nil means none.",
+                    "allOf": [
+                        {
+                            "$ref": "#/definitions/github_com_Tencent_WeKnora_internal_types.KnowledgeBaseSummaryConfig"
+                        }
+                    ],
+                    "x-agent": true,
+                    "x-agent-detail": true
+                },
                 "summary_model_id": {
                     "description": "Summary model ID. model.list returns the ids. Used for summaries, and as\nthe default for auto-tagging and the AI description.",
                     "type": "string",
@@ -32235,6 +32245,14 @@
                 "storage_backend_id": {
                     "description": "StorageBackendID rebinds file storage. nil means no change.",
                     "type": "string"
+                },
+                "summary_config": {
+                    "description": "SummaryConfig carries admin-authored instructions appended to the document\nsummary prompt. nil means \"no change\" when updating.",
+                    "allOf": [
+                        {
+                            "$ref": "#/definitions/github_com_Tencent_WeKnora_internal_types.KnowledgeBaseSummaryConfig"
+                        }
+                    ]
                 },
                 "summary_model_id": {
                     "description": "SummaryModelID changes the summary model. nil means no change.",
@@ -32497,6 +32515,18 @@
                 },
                 "source_tenant_id": {
                     "type": "integer"
+                }
+            }
+        },
+        "github_com_Tencent_WeKnora_internal_types.KnowledgeBaseSummaryConfig": {
+            "type": "object",
+            "properties": {
+                "custom_instructions": {
+                    "description": "CustomInstructions is extra guidance for document summaries, for example\n\"summarise from the perspective of a compliance auditor\". Empty means\nnone. Bounded by MaxCustomPromptInstructionsLength.",
+                    "type": "string",
+                    "x-agent": true,
+                    "x-agent-detail": true,
+                    "x-agent-max-bytes": "4000"
                 }
             }
         },
@@ -40900,6 +40930,15 @@
                     "description": "存储引擎选择（\"local\" | \"minio\" | \"cos\"），影响文档上传与文档内图片存储，参数从全局设置读取",
                     "type": "string"
                 },
+                "summaryConfig": {
+                    "description": "文档摘要生成要求（仅 document 类型知识库生效）",
+                    "type": "object",
+                    "properties": {
+                        "customInstructions": {
+                            "type": "string"
+                        }
+                    }
+                },
                 "vlm_config": {
                     "type": "object",
                     "properties": {
@@ -41150,6 +41189,16 @@
                             "$ref": "#/definitions/github_com_Tencent_WeKnora_internal_types.StorageProviderConfig"
                         }
                     ]
+                },
+                "summary_config": {
+                    "description": "SummaryConfig holds admin-authored instructions appended to the document\nsummary system prompt (document knowledge bases only). nil means none.",
+                    "allOf": [
+                        {
+                            "$ref": "#/definitions/github_com_Tencent_WeKnora_internal_types.KnowledgeBaseSummaryConfig"
+                        }
+                    ],
+                    "x-agent": true,
+                    "x-agent-detail": true
                 },
                 "summary_model_id": {
                     "description": "Summary model ID. model.list returns the ids. Used for summaries, and as\nthe default for auto-tagging and the AI description.",

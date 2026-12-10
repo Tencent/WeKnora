@@ -19,6 +19,7 @@ const knowledgeBasesTestDDL = `
 CREATE TABLE IF NOT EXISTS knowledge_bases (
     profile_config TEXT,
     generated_profile TEXT,
+    summary_config TEXT,
     id VARCHAR(36) PRIMARY KEY,
     name VARCHAR(255) NOT NULL,
     description TEXT,

@@ -190,6 +190,22 @@
         </div>
       </div>
 
+      <div class="setting-row setting-row-vertical">
+        <div class="setting-info">
+          <label>{{ $t('knowledgeEditor.advanced.summaryInstructions.label') }}</label>
+          <p class="desc">{{ $t('knowledgeEditor.advanced.summaryInstructions.description') }}</p>
+        </div>
+        <div class="setting-control">
+          <t-textarea
+            :model-value="summaryInstructions"
+            :placeholder="$t('knowledgeEditor.advanced.summaryInstructions.placeholder')"
+            :maxlength="4000"
+            :autosize="{ minRows: 3, maxRows: 8 }"
+            @change="(value: string) => emit('update:summaryInstructions', value)"
+          />
+        </div>
+      </div>
+
     </div>
   </div>
 </template>
@@ -226,6 +242,7 @@ interface Props {
   allModels?: any[]
   embedded?: boolean
   tableMetadataInstructions?: string
+  summaryInstructions?: string
 }
 
 const props = withDefaults(defineProps<Props>(), {
@@ -237,6 +254,7 @@ const emit = defineEmits<{
   'update:autoTag': [value: AutoTagConfig]
   'update:profileConfig': [value: ProfileConfig]
   'update:tableMetadataInstructions': [value: string]
+  'update:summaryInstructions': [value: string]
 }>()
 
 const localProfile = ref<ProfileConfig>(
