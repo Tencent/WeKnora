@@ -42,6 +42,8 @@ func RegisterCustomAgentRoutes(r *gin.RouterGroup, agentHandler *handler.CustomA
 		agentsRead.GET("", g.Viewer(), agentHandler.ListAgents)
 		// Get agent by ID — Viewer+
 		agentsRead.GET("/:id", g.Viewer(), agentHandler.GetAgent)
+		agents.GET("/:id/use-access", g.Admin(), agentHandler.GetAgentUseAccess)
+		agents.PUT("/:id/use-access", g.Admin(), agentHandler.SetAgentUseAccess)
 		// Update agent — creator OR Admin+
 		agentsWrite.PUT("/:id", g.OwnedAgentOrAdmin(), agentHandler.UpdateAgent)
 		// Partially update agent — same guard as PUT

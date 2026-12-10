@@ -146,11 +146,14 @@ func (s *customAgentService) GetAgentByID(ctx context.Context, id string) (*type
 			// Found in database, overlay locale-specific name/description/avatar
 			agent.EnsureDefaults()
 			types.ApplyBuiltinAgentLocalization(ctx, agent)
-			return agent, nil
+			return usableAgent(ctx, agent)
+		}
+		if !errors.Is(err, repository.ErrCustomAgentNotFound) {
+			return nil, err
 		}
 		// Not in database, return default built-in agent from registry (i18n-aware)
 		if builtinAgent := types.GetBuiltinAgentWithContext(ctx, id, tenantID); builtinAgent != nil {
-			return builtinAgent, nil
+			return usableAgent(ctx, builtinAgent)
 		}
 	}
 
@@ -167,7 +170,7 @@ func (s *customAgentService) GetAgentByID(ctx context.Context, id string) (*type
 	}
 
 	agent.EnsureDefaults()
-	return agent, nil
+	return usableAgent(ctx, agent)
 }
 
 // GetAgentByIDAndTenant retrieves an agent by ID and tenant (for shared agents; does not resolve built-in)
@@ -184,7 +187,7 @@ func (s *customAgentService) GetAgentByIDAndTenant(ctx context.Context, id strin
 		return nil, err
 	}
 	agent.EnsureDefaults()
-	return agent, nil
+	return usableAgent(ctx, agent)
 }
 
 // ListAgents lists all agents for the current tenant (including built-in agents)
@@ -242,7 +245,13 @@ func (s *customAgentService) ListAgents(ctx context.Context) ([]*types.CustomAge
 		}
 	}
 
-	return result, nil
+	visible := make([]*types.CustomAgent, 0, len(result))
+	for _, agent := range result {
+		if access.CanUseAgent(ctx, agent) {
+			visible = append(visible, agent)
+		}
+	}
+	return visible, nil
 }
 
 // UpdateAgent updates an agent's information.

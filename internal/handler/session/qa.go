@@ -292,9 +292,16 @@ func (h *Handler) parseQARequest(c *gin.Context, logPrefix string) (*qaRequestCo
 	}
 
 	// Get custom agent if agent_id is provided. Backend resolves shared agent from share relation (no client-provided tenant).
+	if request.AgentID == "" && h.customAgentService != nil {
+		// Legacy quick-answer requests may omit agent_id. They still consume
+		// the default agent's budget and must honor its usage restriction.
+		if _, err := h.customAgentService.GetAgentByID(ctx, types.BuiltinQuickAnswerID); err != nil {
+			return nil, nil, errors.NewNotFoundError("Agent not found")
+		}
+	}
 	customAgent, effectiveTenantID, sharedAgentReadOnly := h.resolveAgent(ctx, c, request.AgentID, request.AgentSourceTenantID)
-	if request.AgentSourceTenantID != 0 && customAgent == nil {
-		return nil, nil, errors.NewNotFoundError("Shared agent not found")
+	if (request.AgentID != "" || request.AgentSourceTenantID != 0) && customAgent == nil {
+		return nil, nil, errors.NewNotFoundError("Agent not found")
 	}
 
 	// Merge @mentioned items into knowledge_base_ids and knowledge_ids
