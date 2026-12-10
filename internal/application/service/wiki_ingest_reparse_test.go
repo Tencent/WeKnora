@@ -140,3 +140,27 @@ func TestWikiReparseSwapPreservesSourceAndDoesNotRequestRemovalNotice(t *testing
 	require.Equal(t, updatedBody, after.Content)
 	require.Equal(t, types.StringArray{"kn-1"}, after.SourceRefs)
 }
+
+func TestWikiReparseSourceDeletionStillReconcilesPages(t *testing.T) {
+	for _, refs := range []types.StringArray{{"kn-1"}, {"kn-1", "kn-2"}} {
+		t.Run(fmt.Sprintf("sources=%d", len(refs)), func(t *testing.T) {
+			ctx := moveWikiCtx()
+			pageSvc, page := newWikiWriteGuardStore(t, "# PMP\n\nCertification requirements.")
+			page.SourceRefs = refs
+			require.NoError(t, pageSvc.UpdatePageMeta(ctx, page))
+			svc, wikiRepo, _, _ := newMoveWikiService(t)
+			svc.wikiService = pageSvc
+			wikiRepo.pages = []*types.WikiPage{page}
+			require.NoError(t, svc.cleanupWikiReferences(ctx, &types.Knowledge{
+				ID: "kn-1", TenantID: 1, KnowledgeBaseID: page.KnowledgeBaseID,
+			}, nil))
+			after, err := pageSvc.GetPageBySlug(ctx, page.KnowledgeBaseID, page.Slug)
+			if len(refs) == 1 {
+				require.Error(t, err, "deleting the only source must still delete the page")
+			} else {
+				require.NoError(t, err)
+				require.Equal(t, types.StringArray{"kn-2"}, after.SourceRefs)
+			}
+		})
+	}
+}
