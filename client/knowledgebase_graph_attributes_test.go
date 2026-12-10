@@ -6,6 +6,7 @@ import (
 	"io"
 	"net/http"
 	"net/http/httptest"
+	"slices"
 	"testing"
 )
 
@@ -23,7 +24,7 @@ func TestKnowledgeBaseGraphAttributesRoundTrip(t *testing.T) {
 				t.Errorf("decode create request: %v", err)
 			} else if len(payload.Extract.Nodes) != 1 {
 				t.Errorf("create request has %d nodes, want 1", len(payload.Extract.Nodes))
-			} else if got := payload.Extract.Nodes[0].Attributes; len(got) != 2 || got[0] != "serial" || got[1] != "revision" {
+			} else if got := payload.Extract.Nodes[0].Attributes; !slices.Equal(got, []string{"serial", "revision"}) {
 				t.Errorf("create request dropped node attributes: %v", got)
 			}
 		}
