@@ -69,3 +69,49 @@ func TestResourceAccessProbeRevocationNeverFallsBackToApp(t *testing.T) {
 	require.False(t, report.AllMetadataVerified)
 	require.Equal(t, "feishu_auth_or_permission", report.Checks[0].Code)
 }
+
+func TestResourceAccessProbeDriveRequiresSelectedParentBinding(t *testing.T) {
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		require.Equal(t, "Bearer user-token", r.Header.Get("Authorization"))
+		switch {
+		case r.URL.Path == "/open-apis/drive/v1/files":
+			if r.URL.Query().Get("folder_token") == "parent" {
+				fmt.Fprint(w, `{"code":0,"data":{"files":[{"token":"child","type":"file"}],"has_more":false}}`)
+			} else {
+				fmt.Fprint(w, `{"code":0,"data":{"files":[],"has_more":false}}`)
+			}
+		case strings.Contains(r.URL.Path, "/folder/"):
+			w.WriteHeader(403)
+		case r.URL.Path == "/open-apis/drive/v1/metas/batch_query":
+			fmt.Fprint(w, `{"code":0,"data":{"metas":[{"doc_token":"child","doc_type":"file","title":"controlled","latest_modify_time":"100"}]}}`)
+		default:
+			t.Errorf("unexpected endpoint %s", r.URL.Path)
+			w.WriteHeader(500)
+		}
+	}))
+	defer server.Close()
+	client := fastRetryClient(&Config{AppID: "app", AppSecret: "unused", BaseURL: server.URL}, 0)
+	ctx := WithUserIdentity(context.Background(), func(context.Context) (string, error) { return "user-token", nil })
+	report, err := client.ProbeResourceMetadata(ctx, "drive", []string{"parent:child", "unrelated:child"})
+	require.NoError(t, err)
+	require.True(t, report.Checks[0].MetadataVerified)
+	require.False(t, report.Checks[1].MetadataVerified, "accessible file alone does not prove the submitted parent relationship")
+}
+
+func TestResourceAccessProbeWikiRejectsIncorrectSpace(t *testing.T) {
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		require.Equal(t, "Bearer user-token", r.Header.Get("Authorization"))
+		if r.URL.Path != "/open-apis/wiki/v2/spaces/get_node" {
+			t.Errorf("incorrect space must stop before reading children")
+			w.WriteHeader(500)
+			return
+		}
+		fmt.Fprint(w, `{"code":0,"data":{"node":{"node_token":"node","space_id":"actual-space","obj_type":"docx","obj_token":"object"}}}`)
+	}))
+	defer server.Close()
+	client := fastRetryClient(&Config{AppID: "app", AppSecret: "unused", BaseURL: server.URL}, 0)
+	ctx := WithUserIdentity(context.Background(), func(context.Context) (string, error) { return "user-token", nil })
+	report, err := client.ProbeResourceMetadata(ctx, "wiki", []string{"wrong-space:node"})
+	require.NoError(t, err)
+	require.False(t, report.AllMetadataVerified)
+}

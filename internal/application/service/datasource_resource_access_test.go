@@ -2,6 +2,7 @@ package service
 
 import (
 	"context"
+	"github.com/Tencent/WeKnora/internal/application/access"
 	"testing"
 
 	"github.com/Tencent/WeKnora/internal/datasource"
@@ -14,6 +15,22 @@ type readonlyResourceProbeConnector struct{ datasource.Connector }
 func (readonlyResourceProbeConnector) Type() string { return "readonly-probe-test" }
 func (readonlyResourceProbeConnector) ProbeResourceAccess(_ context.Context, config *types.DataSourceConfig, ids []string) (*types.DataSourceResourceAccessReport, error) {
 	return &types.DataSourceResourceAccessReport{AllMetadataVerified: false, Checks: []types.DataSourceResourceAccessCheck{{Index: 0, MetadataVerified: false, ContentAccess: "not_checked", Code: "feishu_permission", Message: "Permission denied"}}}, nil
+}
+
+func TestResourceAccessProbeRejectsOtherUsersReferenceBeforeCredentialResolution(t *testing.T) {
+	f := newSQLiteDataSourceDeleteFixture(t)
+	sqlDB, err := f.db.DB()
+	require.NoError(t, err)
+	t.Cleanup(func() { _ = sqlDB.Close() })
+	f.ds.Config = types.JSON(`{"credentials":{},"resource_ids":["links"],"settings":{"links":["https://fixture.feishu.cn/docx/one"],"credential_reference":{"version":1,"owner_user_id":"owner","kind":"user_oauth","connection_id":"connection","app_id":"app","identity_version":"v1"}}}`)
+	require.NoError(t, f.dsRepo.Update(context.Background(), f.ds))
+	svc := &DataSourceService{dsRepo: f.dsRepo}
+	ctx := context.WithValue(context.Background(), types.UserIDContextKey, "other-user")
+	_, err = svc.ProbeDataSourceResourceAccess(ctx, f.ds.ID, []string{"arbitrary-resource"})
+	require.ErrorIs(t, err, access.ErrForbidden)
+	after, err := f.dsRepo.FindByID(context.Background(), f.ds.ID)
+	require.NoError(t, err)
+	require.Equal(t, f.ds.Config, after.Config)
 }
 
 func TestResourceAccessProbeServiceNeverWritesSource(t *testing.T) {

@@ -7,7 +7,7 @@ on:
       - 'frontend/src/views/knowledge/settings/DataSourceEditorDialog*'
       - 'docreader/parser/**'
       - 'docreader/tests/**'
-      - '.github/workflows/upstream-feishu-reliability.yml'
+      - '.github/workflows/upstream-feishu-probes.yml'
   workflow_dispatch:
 permissions:
   contents: read
@@ -25,7 +25,7 @@ jobs:
       - name: Record source
         run: git rev-parse HEAD
       - name: Security, checkpoints, scheduler and connector regressions
-        run: go test -race -tags sqlite_fts5 ./internal/handler ./internal/router ./internal/application/repository ./internal/application/service ./internal/datasource ./internal/datasource/connector/feishu/... -run 'TestResourceAccessProbe|TestFeishuLinksPrototype|TestSystem|TestScheduler|Test.*Permission' -count=1 -timeout=25m
+        run: go test -race -tags sqlite_fts5 ./internal/handler ./internal/router ./internal/application/repository ./internal/application/service ./internal/datasource ./internal/datasource/connector/feishu/... -run 'TestResourceAccessProbe|TestReferenceLinks|TestSystem|TestScheduler|Test.*Permission' -count=1 -timeout=25m
   frontend:
     runs-on: ubuntu-latest
     timeout-minutes: 15

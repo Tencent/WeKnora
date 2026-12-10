@@ -23,6 +23,9 @@ func (s *DataSourceService) ProbeDataSourceResourceAccess(ctx context.Context, i
 	if err != nil {
 		return nil, err
 	}
+	if err = checkFeishuSourceOwner(ctx, ds); err != nil {
+		return nil, err
+	}
 	connector, err := s.connectorRegistry.Get(ds.Type)
 	if err != nil {
 		return nil, err
