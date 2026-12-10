@@ -106,7 +106,8 @@ func TestGitLabExistingFinalizingVersionConflictIsDurable(t *testing.T) {
 			require.NoError(t, h.Emit(f.ctx, item))
 			require.Equal(t, "source_version_pending", h.result.Errors[0].Code)
 			status, _ := streamingSyncOutcome(h.result)
-			require.Equal(t, types.SyncLogStatusPartial, status, "durable held item remains an explicit partial failure")
+			require.Equal(t, types.SyncLogStatusPartial, status,
+				"durable held item remains an explicit partial failure")
 			require.NoError(t, h.Emit(f.ctx, gitLabFixtureItem(2)), "a held version cannot block later files")
 			var after types.TaskPendingOp
 			require.NoError(t, f.db.First(&after, original.ID).Error)
