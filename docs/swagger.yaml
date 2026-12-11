@@ -8337,6 +8337,8 @@ definitions:
         type: string
       reasoning_effort:
         type: string
+      retrieval_mode:
+        type: string
       skill_names:
         items:
           type: string
@@ -14777,6 +14779,10 @@ definitions:
       reasoning_effort:
         description: ReasoningEffort overrides thinking for this request; empty inherits
           the agent configuration.
+        type: string
+      retrieval_mode:
+        description: RetrievalMode restricts this run to a single retrieval method;
+          empty is the normal pipeline.
         type: string
       skill_names:
         description: Per-request Skills selected via @mention

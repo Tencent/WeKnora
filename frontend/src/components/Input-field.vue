@@ -33,6 +33,7 @@ import {
   effectiveContextWindow,
 } from '@/utils/contextWindow';
 import { type CustomAgent, BUILTIN_QUICK_ANSWER_ID, BUILTIN_SMART_REASONING_ID } from '@/api/agent';
+import { findRetrievalMode } from '@/utils/retrievalModes';
 import { useChatResourcesStore } from '@/stores/chatResources';
 import { useEditorResourcesStore } from '@/stores/editorResources';
 import { useDeploymentCapabilitiesStore } from '@/stores/deploymentCapabilities';
@@ -2635,6 +2636,32 @@ const handleSelectAgent = async (agent: CustomAgent, sourceTenantId?: string) =>
   MessagePlugin.success(message);
 }
 
+// 检索模式选择：模式挂在它的基础智能体上，先走一遍普通的智能体选择
+// （就绪检查、agent 模式切换、模型同步、关闭下拉都由 handleSelectAgent 完成），
+// 确认基础智能体确实选中后才记录检索模式；基础智能体被停用时不做任何切换。
+const handleSelectRetrievalMode = async (mode: string) => {
+  const def = findRetrievalMode(mode);
+  if (!def) return;
+  // 只用对话下拉可见的 enabledAgents：被本空间停用的基础智能体视为不可用。
+  const baseAgent = enabledAgents.value.find(a => a.id === def.baseAgentId);
+  if (!baseAgent) {
+    showAgentModeSelector.value = false;
+    MessagePlugin.warning(t('retrievalMode.missingAgent'));
+    return;
+  }
+  await handleSelectAgent(baseAgent);
+  if (settingsStore.selectedAgentId === baseAgent.id) {
+    settingsStore.setRetrievalMode(mode);
+  }
+};
+
+// 输入栏智能体按钮文案：检索模式启用时显示模式名，否则维持原有逻辑
+const agentModeButtonLabel = computed(() => {
+  const mode = findRetrievalMode(settingsStore.selectedRetrievalMode);
+  if (mode) return t(mode.labelKey);
+  return selectedAgent.value.name || (isAgentEnabled.value ? t('input.agentMode') : t('input.normalMode'));
+});
+
 const clearvalue = () => {
   // Guard: only clear when the textarea DOM element is still mounted,
   // otherwise TDesign's autosize will call getComputedStyle on a non-Element.
@@ -3061,7 +3088,7 @@ defineExpose({
             'is-custom': isCustomAgent
           }" @click.stop="toggleAgentModeSelector">
             <span class="agent-mode-text">
-              {{ selectedAgent.name || (isAgentEnabled ? $t('input.agentMode') : $t('input.normalMode')) }}
+              {{ agentModeButtonLabel }}
             </span>
             <svg width="12" height="12" viewBox="0 0 12 12" fill="currentColor" class="dropdown-arrow"
               :class="{ 'rotate': showAgentModeSelector }">
@@ -3072,7 +3099,8 @@ defineExpose({
           <!-- Agent 选择器下拉菜单 -->
           <AgentSelector :visible="showAgentModeSelector" :anchorEl="agentModeButtonRef"
             :currentAgentId="selectedAgentId" :agents="enabledAgents" :all-models="allModels"
-            @close="closeAgentModeSelector" @select="handleSelectAgent" @not-ready="handleAgentNotReady" />
+            @close="closeAgentModeSelector" @select="handleSelectAgent" @select-retrieval-mode="handleSelectRetrievalMode"
+            @not-ready="handleAgentNotReady" />
 
           <HostApprovalModeSelect v-if="hostApprovalModeVisible && sessionId" :session-id="sessionId" />
 

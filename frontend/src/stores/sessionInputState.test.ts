@@ -225,3 +225,29 @@ test('missing session state and first-send hydration preserve the current draft 
   assert.equal(JSON.stringify(store.settings), draft)
   assert.equal(store._defaultsSnapshot, null)
 })
+
+test('setRetrievalMode persists and selectAgent clears the mode', () => {
+  const store = useSettingsStore(createPinia())
+  store.setRetrievalMode('vector')
+  assert.equal(store.selectedRetrievalMode, 'vector')
+  assert.equal(JSON.parse(items.get('WeKnora_settings')!).selectedRetrievalMode, 'vector')
+
+  store.selectAgent('builtin-quick-answer')
+  assert.equal(store.selectedRetrievalMode, '')
+})
+
+test('session hydration restores retrieval mode and clears it when the record omits it', () => {
+  const store = useSettingsStore(createPinia())
+  store.setRetrievalMode('vector')
+  const storedDefaults = items.get('WeKnora_settings')
+
+  store.hydrateSessionInputState({ retrieval_mode: 'wiki' })
+  assert.equal(store.selectedRetrievalMode, 'wiki')
+  assert.equal(items.get('WeKnora_settings'), storedDefaults, 'hydration must not overwrite browser defaults')
+
+  store.hydrateSessionInputState({ agent_enabled: false })
+  assert.equal(store.selectedRetrievalMode, '')
+
+  store.restoreDefaultsIfSnapshotted()
+  assert.equal(store.selectedRetrievalMode, 'vector')
+})

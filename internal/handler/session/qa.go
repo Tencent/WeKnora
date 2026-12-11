@@ -121,6 +121,9 @@ type qaRequestContext struct {
 	// resume continues a suspended run on assistantMessage instead of
 	// starting a turn.
 	resume *types.AgentResume
+	// retrievalMode restricts this run to a single retrieval method; empty
+	// is the agent's normal pipeline.
+	retrievalMode types.RetrievalMode
 }
 
 // buildQARequest converts the qaRequestContext into a types.QARequest for service invocation.
@@ -165,9 +168,10 @@ func (rc *qaRequestContext) buildQARequest() *types.QARequest {
 		TurnLeaseHeld:       rc.turnLeaseHeld,
 		// Only a caller that can answer the prompt later may leave the run
 		// suspended; an API-key caller would get a turn with no answer.
-		Suspendable: interactive,
-		Mode:        mode,
-		Resume:      rc.resume,
+		Suspendable:   interactive,
+		Mode:          mode,
+		Resume:        rc.resume,
+		RetrievalMode: rc.retrievalMode,
 	}
 	if rc.steerSink != nil {
 		req.SteerSink = rc.steerSink
@@ -319,6 +323,18 @@ func (h *Handler) parseQARequest(c *gin.Context, logPrefix string) (*qaRequestCo
 			effectiveTenantID = scopedTenantID
 			sharedAgentReadOnly = false
 		}
+	}
+
+	// A retrieval-mode pick rewrites the request so the run exercises exactly
+	// that one retrieval method; the wiki/graph modes swap the resolved agent
+	// for a clone with a restricted toolset (the stored agent is never mutated).
+	retrievalMode, err := types.ParseRetrievalMode(request.RetrievalMode)
+	if err != nil {
+		return nil, nil, errors.NewBadRequestError(err.Error())
+	}
+	customAgent, err = applyRetrievalMode(retrievalMode, customAgent, &request)
+	if err != nil {
+		return nil, nil, err
 	}
 
 	// A per-request model override resolves in the workspace the run executes
@@ -544,6 +560,7 @@ func (h *Handler) parseQARequest(c *gin.Context, logPrefix string) (*qaRequestCo
 		reqAgentEnabled:       request.AgentEnabled,
 		reqAgentID:            request.AgentID,
 		resourceRewriter:      resourceRewriter,
+		retrievalMode:         retrievalMode,
 	}
 
 	return reqCtx, &request, nil
@@ -2109,6 +2126,7 @@ func (h *Handler) persistLastRequestState(parentCtx context.Context, reqCtx *qaR
 		MentionedItems:      reqCtx.mentionedItems,
 		WebSearchEnabled:    reqCtx.webSearchEnabled,
 		LocalBrowserEnabled: reqCtx.localBrowserEnabled,
+		RetrievalMode:       string(reqCtx.retrievalMode),
 	}
 
 	if err := h.sessionService.UpdateSessionLastRequestState(ctx, reqCtx.sessionID, state); err != nil {
