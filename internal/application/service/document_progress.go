@@ -65,7 +65,8 @@ type DocumentProgress struct {
 	CanStart          bool                    `json:"can_start"`
 	Stages            []DocumentStageProgress `json:"stages" gorm:"-"`
 	UpdatedAt         time.Time               `json:"updated_at"`
-	wikiEnabled       bool
+	WikiResultStatus  string                  `json:"-"`
+	WikiResultAt      *time.Time              `json:"-"`
 }
 
 // DocumentProgressResponse is one page of durable document metadata.
@@ -131,10 +132,10 @@ func (s *DocumentProgressService) currentWikiFailureSQL() string {
 }
 
 func (s *DocumentProgressService) wikiAutoGenerateSQL() string {
-	enabled := "COALESCE(CAST(" + s.jsonText("kb.indexing_strategy", "wiki_enabled") +
-		" AS TEXT), 'false') IN ('true','1')"
+	wikiFlag := s.jsonText("kb.indexing_strategy", "wiki_enabled")
 	var autoGen string
 	if s.db.Name() == "sqlite" {
+		wikiFlag = "CASE WHEN json_valid(kb.indexing_strategy) THEN " + wikiFlag + " END"
 		autoGen = "CASE WHEN kb.wiki_config IS NULL OR TRIM(kb.wiki_config)='' THEN 'true' " +
 			"ELSE COALESCE(CAST(json_extract(kb.wiki_config,'$.auto_generate') AS TEXT), 'true') " +
 			"END NOT IN ('false','0')"
@@ -142,6 +143,7 @@ func (s *DocumentProgressService) wikiAutoGenerateSQL() string {
 		autoGen = "COALESCE(CAST(" + s.jsonText("kb.wiki_config", "auto_generate") +
 			" AS TEXT), 'true') NOT IN ('false','0')"
 	}
+	enabled := "COALESCE(CAST(" + wikiFlag + " AS TEXT), 'false') IN ('true','1')"
 	return "(" + enabled + " AND " + autoGen + ")"
 }
 
@@ -151,16 +153,6 @@ func escapeLikePattern(s string) string {
 }
 
 func (s *DocumentProgressService) query(ctx context.Context, f DocumentProgressFilter) *gorm.DB {
-	wikiEnabled := s.wikiAutoGenerateSQL()
-	pending := "EXISTS(SELECT 1 FROM task_pending_ops p WHERE " + s.pendingSQL() + ")"
-	wikiSpan := `s.knowledge_id=k.id AND s.attempt=` + documentAttemptSQL + ` AND s.name='postprocess.wiki'
-		AND s.id=(SELECT MAX(w.id) FROM knowledge_processing_spans w
-		WHERE w.knowledge_id=k.id AND w.attempt=s.attempt AND w.name='postprocess.wiki')`
-	done := `EXISTS(SELECT 1 FROM knowledge_processing_spans s WHERE ` + wikiSpan + ` AND s.status IN ('done','skipped')
-		AND NOT EXISTS(SELECT 1 FROM task_dead_letters d WHERE ` + s.currentWikiFailureSQL() + `
-		AND d.failed_at>COALESCE(s.finished_at,s.updated_at)))`
-	failed := `EXISTS(SELECT 1 FROM knowledge_processing_spans s WHERE ` + wikiSpan + ` AND s.status='failed') OR
-		EXISTS(SELECT 1 FROM task_dead_letters d WHERE ` + s.currentWikiFailureSQL() + `)`
 	q := s.db.WithContext(ctx).Table("knowledges k").
 		Joins("JOIN knowledge_bases kb ON kb.id=k.knowledge_base_id AND kb.tenant_id=k.tenant_id").
 		Joins("JOIN tenants t ON t.id=k.tenant_id").
@@ -176,10 +168,37 @@ func (s *DocumentProgressService) query(ctx context.Context, f DocumentProgressF
 				`OR LOWER(kb.name) LIKE ? ESCAPE '\'`,
 			pattern, pattern, pattern)
 	}
+	return q
+}
+
+func (s *DocumentProgressService) wikiStatusSQL() string {
+	return `(CASE
+		WHEN NOT ` + s.wikiAutoGenerateSQL() + ` THEN 'disabled'
+		WHEN w.status IN ('completed','skipped') THEN w.status
+		WHEN w.status IN ('partial','failed') THEN 'failed'
+		WHEN EXISTS(SELECT 1 FROM task_dead_letters d WHERE ` + s.currentWikiFailureSQL() + `
+			AND (ws.status IS NULL OR ws.status NOT IN ('done','skipped')
+			OR d.failed_at>COALESCE(ws.finished_at,ws.updated_at))) THEN 'failed'
+		WHEN ws.status='done' THEN 'completed'
+		WHEN ws.status='running' THEN 'processing'
+		WHEN ws.status IN ('skipped','failed') THEN ws.status
+		ELSE 'not_started' END)`
+}
+
+func (s *DocumentProgressService) progressQuery(ctx context.Context, f DocumentProgressFilter) *gorm.DB {
+	q := s.query(ctx, f).
+		Joins(`LEFT JOIN wiki_ingest_results w ON w.knowledge_id=k.id AND w.tenant_id=k.tenant_id
+			AND w.knowledge_base_id=k.knowledge_base_id AND w.source_attempt>=` + documentAttemptSQL + `
+			AND w.status IN ('completed','partial','failed','skipped')`).
+		Joins(`LEFT JOIN knowledge_processing_spans ws ON ws.id=(SELECT MAX(latest.id)
+			FROM knowledge_processing_spans latest WHERE latest.knowledge_id=k.id
+			AND latest.attempt=` + documentAttemptSQL + ` AND latest.name='postprocess.wiki')`)
+	pending := "EXISTS(SELECT 1 FROM task_pending_ops p WHERE " + s.pendingSQL() + ")"
+	status := s.wikiStatusSQL()
 	switch f.Status {
 	case "unfinished":
 		q = q.Where(
-			"k.parse_status IN ? OR (k.parse_status IN ? AND "+wikiEnabled+" AND ("+pending+" OR NOT "+done+"))",
+			"k.parse_status IN ? OR (k.parse_status IN ? AND "+status+"<>'disabled' AND ("+pending+" OR "+status+" NOT IN ('completed','skipped')))",
 			[]string{
 				types.ParseStatusPending, types.ParseStatusProcessing,
 				types.ParseStatusFinalizing, types.ParseStatusFailed,
@@ -187,12 +206,11 @@ func (s *DocumentProgressService) query(ctx context.Context, f DocumentProgressF
 			[]string{types.ParseStatusCompleted, types.ParseStatusFinalizing})
 	case "failed":
 		q = q.Where(
-			"k.parse_status=? OR (k.parse_status IN ? AND "+wikiEnabled+
-				" AND NOT "+pending+" AND NOT "+done+" AND ("+failed+"))",
+			"k.parse_status=? OR (k.parse_status IN ? AND NOT "+pending+" AND "+status+"='failed')",
 			types.ParseStatusFailed,
 			[]string{types.ParseStatusCompleted, types.ParseStatusFinalizing})
 	case "completed":
-		q = q.Where("k.parse_status=? AND (NOT "+wikiEnabled+" OR (NOT "+pending+" AND "+done+"))",
+		q = q.Where("k.parse_status=? AND ("+status+"='disabled' OR (NOT "+pending+" AND "+status+" IN ('completed','skipped')))",
 			types.ParseStatusCompleted)
 	}
 	return q
@@ -220,7 +238,7 @@ func (s *DocumentProgressService) list(
 	ctx context.Context, f DocumentProgressFilter, id string,
 ) (*DocumentProgressResponse, error) {
 	result := &DocumentProgressResponse{Documents: []DocumentProgress{}, Page: f.Page, PageSize: f.PageSize}
-	q := s.query(ctx, f)
+	q := s.progressQuery(ctx, f)
 	if id != "" {
 		q = q.Where("k.id=?", id)
 	}
@@ -229,6 +247,8 @@ func (s *DocumentProgressService) list(
 	}
 	selectSQL := `k.id,k.tenant_id,k.knowledge_base_id,kb.name AS knowledge_base_name,
 		COALESCE(NULLIF(k.title,''),k.file_name) AS title,k.parse_status,k.updated_at,
+		` + s.wikiStatusSQL() + ` AS wiki_status,
+		COALESCE(w.status,'') AS wiki_result_status,w.updated_at AS wiki_result_at,
  ` + documentAttemptSQL + ` AS attempt,
 		(SELECT COUNT(*) FROM task_dead_letters d WHERE ` + documentFailureSQL() + `) AS failure_count`
 	if err := q.Select(selectSQL).Order("k.created_at DESC,k.id DESC").
@@ -239,37 +259,15 @@ func (s *DocumentProgressService) list(
 		return result, nil
 	}
 	ids := make([]string, 0, len(result.Documents))
-	kbIDSet := make(map[string]struct{}, len(result.Documents))
-	kbIDs := make([]string, 0, len(result.Documents))
 	byID := make(map[string]*DocumentProgress, len(result.Documents))
 	for i := range result.Documents {
 		d := &result.Documents[i]
 		ids = append(ids, d.ID)
-		if _, seen := kbIDSet[d.KnowledgeBaseID]; !seen {
-			kbIDSet[d.KnowledgeBaseID] = struct{}{}
-			kbIDs = append(kbIDs, d.KnowledgeBaseID)
-		}
 		byID[d.ID] = d
 		d.Stages = []DocumentStageProgress{}
 		d.IngestionStatus = d.ParseStatus
 		if d.ParseStatus == types.ParseStatusCompleted || d.ParseStatus == types.ParseStatusFinalizing {
 			d.IngestionStatus = "ready"
-		}
-		d.WikiStatus = "not_started"
-	}
-	var kbs []types.KnowledgeBase
-	if err := s.db.WithContext(ctx).Select("id,indexing_strategy,wiki_config").
-		Where("id IN ?", kbIDs).Find(&kbs).Error; err != nil {
-		return nil, err
-	}
-	enabled := map[string]bool{}
-	for _, kb := range kbs {
-		enabled[kb.ID] = kb.IsWikiAutoGenerateEnabled()
-	}
-	for _, d := range byID {
-		d.wikiEnabled = enabled[d.KnowledgeBaseID]
-		if !d.wikiEnabled {
-			d.WikiStatus = "disabled"
 		}
 	}
 	type stageRow struct {
@@ -287,36 +285,38 @@ func (s *DocumentProgressService) list(
 		Order("s.id ASC").Scan(&stages).Error; err != nil {
 		return nil, err
 	}
+	wikiStages := make(map[string]DocumentStageProgress)
+	for _, d := range byID {
+		if d.WikiResultStatus == "" {
+			continue
+		}
+		// Checkpoint recovery can complete without an additional processing span.
+		stage := DocumentStageProgress{Name: "postprocess.wiki", FinishedAt: d.WikiResultAt}
+		switch d.WikiResultStatus {
+		case "completed":
+			stage.Status = types.SpanStatusDone
+		case "skipped":
+			stage.Status = types.SpanStatusSkipped
+		case "partial", "failed":
+			stage.Status = types.SpanStatusFailed
+		}
+		wikiStages[d.ID] = stage
+	}
 	for _, st := range stages {
-		d := byID[st.KnowledgeID]
-		d.Stages = append(d.Stages, st.DocumentStageProgress)
-		if st.Name == "postprocess.wiki" && d.wikiEnabled {
-			switch st.Status {
-			case types.SpanStatusDone:
-				d.WikiStatus = "completed"
-			case types.SpanStatusSkipped:
-				d.WikiStatus = "skipped"
-			case types.SpanStatusFailed:
-				d.WikiStatus = "failed"
-			case types.SpanStatusRunning:
-				d.WikiStatus = "processing"
+		if st.Name == "postprocess.wiki" {
+			if terminal, ok := wikiStages[st.KnowledgeID]; ok {
+				if st.Status != terminal.Status {
+					st.DocumentStageProgress = terminal
+				}
+				delete(wikiStages, st.KnowledgeID)
 			}
 		}
+		d := byID[st.KnowledgeID]
+		d.Stages = append(d.Stages, st.DocumentStageProgress)
 	}
-	var failed []struct{ ID string }
-	if err := s.db.WithContext(ctx).Table("knowledges k").Select("k.id").
-		Joins("JOIN task_dead_letters d ON "+documentFailureSQL()).
-		Where("k.id IN ? AND ("+s.currentWikiFailureSQL()+")", ids).
-		Where(`NOT EXISTS(SELECT 1 FROM knowledge_processing_spans s WHERE s.knowledge_id=k.id
-   AND s.attempt=` + documentAttemptSQL + ` AND s.name='postprocess.wiki'
-   AND s.status IN ('done','skipped') AND COALESCE(s.finished_at,s.updated_at)>=d.failed_at)`).
-		Group("k.id").Scan(&failed).Error; err != nil {
-		return nil, err
-	}
-	for _, row := range failed {
-		if d := byID[row.ID]; d.wikiEnabled {
-			d.WikiStatus = "failed"
-		}
+	for id, stage := range wikiStages {
+		d := byID[id]
+		d.Stages = append(d.Stages, stage)
 	}
 	var pending []struct {
 		ID      string
@@ -337,7 +337,7 @@ func (s *DocumentProgressService) list(
 	for _, row := range pending {
 		d := byID[row.ID]
 		d.WikiPending, d.WikiRetries = row.Pending, row.Retries
-		if !d.wikiEnabled {
+		if d.WikiStatus == "disabled" {
 			continue
 		}
 		d.WikiStatus = "queued"
