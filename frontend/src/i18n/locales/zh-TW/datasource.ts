@@ -419,6 +419,8 @@ export default {
       hmacSecretDesc: '與 WeKnora 儲存的同一份金鑰；僅用於後端籤發 JWT，不要作為請求頭髮送。',
       secretConfigured: '已設定金鑰（不可回看）；輸入新值可輪換',
       secretSavedCopyHint: '金鑰已儲存，請立即複製到後端設定。離開本頁後將無法再次查看。',
+      showHmacSecret: '顯示 HMAC 金鑰',
+      hideHmacSecret: '隱藏 HMAC 金鑰',
       generateSecret: '生成金鑰',
       hmacSecretResetConfirmTitle: '確認重設 HMAC 金鑰？',
       hmacSecretResetConfirmBody: '重設後，舊的 HMAC 金鑰會立即失效，所有使用舊金鑰籤發 JWT 的後端服務必須更換為新金鑰才可繼續透過簽章 Token 呼叫。此操作不可復原。',
