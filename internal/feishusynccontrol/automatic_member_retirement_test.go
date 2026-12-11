@@ -2,6 +2,7 @@ package feishusynccontrol
 
 import (
 	"context"
+	"strings"
 	"testing"
 	"time"
 
@@ -9,6 +10,12 @@ import (
 	"github.com/redis/go-redis/v9"
 	"github.com/stretchr/testify/require"
 )
+
+// workerValue builds the `fingerprint:incarnation` registry value shape that
+// production uses without repeating a 64-character literal on every line.
+func workerValue(seed byte) string {
+	return strings.Repeat(string([]byte{seed}), 64) + ":" + uuid.NewString()
+}
 
 // insertDeadMember registers a worker exactly like a predecessor container did
 // and then lets its lease expire, leaving the membership hash behind. This is
@@ -19,9 +26,10 @@ func insertDeadMember(t *testing.T, s *automaticService, id, value string) {
 	ctx := context.Background()
 	r := s.c.Client
 	p := s.c.prefix
+	expired := float64(time.Now().UnixMilli() - 600000)
 	require.NoError(t, r.HSet(ctx, p+"workers", id, value).Err())
-	require.NoError(t, r.ZAdd(ctx, p+"leases", redis.Z{Member: id, Score: float64(time.Now().UnixMilli() - 600000)}).Err())
-	require.NoError(t, r.ZAdd(ctx, p+"joining", redis.Z{Member: id, Score: float64(time.Now().UnixMilli() - 600000)}).Err())
+	require.NoError(t, r.ZAdd(ctx, p+"leases", redis.Z{Member: id, Score: expired}).Err())
+	require.NoError(t, r.ZAdd(ctx, p+"joining", redis.Z{Member: id, Score: expired}).Err())
 	require.NoError(t, r.HSet(ctx, p+"admitted", id, value).Err())
 }
 
@@ -30,8 +38,8 @@ func TestAutomaticServiceNativeRetiresExpiredMembersAndRecoversIdentity(t *testi
 	startNativeAutomaticConsumer(t, opt)
 	current := s.c.Config.WorkerID
 	currentValue := s.c.fingerprint + ":" + s.c.incarnation
-	insertDeadMember(t, s, "deadbeef0001:1", "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa:"+uuid.NewString())
-	insertDeadMember(t, s, "deadbeef0002:1", "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb:"+uuid.NewString())
+	insertDeadMember(t, s, "deadbeef0001:1", workerValue('a'))
+	insertDeadMember(t, s, "deadbeef0002:1", workerValue('b'))
 	ctx := context.Background()
 	require.NoError(t, register.Run(ctx, r, []string{
 		s.c.prefix + "workers", s.c.prefix + "leases", s.c.prefix + "joining",
@@ -48,7 +56,7 @@ func TestAutomaticServiceNativeRetiresExpiredMembersAndRecoversIdentity(t *testi
 	require.True(t, isSystemIdentityBlocked(err), "expected SYSTEM_IDENTITY_CHANGED, got %v", err)
 
 	// Step must converge the two dead members and then serve a real proof.
-	proof, err := s.healthWithReadBoundaryReprobe(ctx, boolPtr(true))
+	_, err = s.healthWithReadBoundaryReprobe(ctx, boolPtr(true))
 	require.Error(t, err)
 	require.True(t, isSystemIdentityBlocked(err))
 	retired, retireErr := s.retireExpiredMembersIfIdentityBlocked(ctx)
@@ -58,7 +66,7 @@ func TestAutomaticServiceNativeRetiresExpiredMembersAndRecoversIdentity(t *testi
 	require.Equal(t, int64(1), r.ZCard(ctx, s.c.prefix+"leases").Val())
 	require.Zero(t, r.HLen(ctx, s.c.prefix+"admitted").Val())
 
-	proof, err = s.healthWithReadBoundaryReprobe(ctx, boolPtr(true))
+	proof, err := s.healthWithReadBoundaryReprobe(ctx, boolPtr(true))
 	require.NoError(t, err, "single retained member must now attest health")
 	require.Equal(t, current, proof.WorkerID)
 	require.Len(t, proof.ConsumerServerIDs, 1)
@@ -82,55 +90,63 @@ func TestAutomaticServiceNativeKeepsLiveOrAmbiguousMembers(t *testing.T) {
 	s, r, opt := nativeAutomaticService(t)
 	startNativeAutomaticConsumer(t, opt)
 	ctx := context.Background()
+	p := s.c.prefix
 	require.NoError(t, register.Run(ctx, r, []string{
-		s.c.prefix + "workers", s.c.prefix + "leases", s.c.prefix + "joining",
-		s.c.prefix + "admitted", s.c.prefix + "membership_revision",
+		p + "workers", p + "leases", p + "joining", p + "admitted", p + "membership_revision",
 	}, s.c.Config.WorkerID, s.c.fingerprint+":"+s.c.incarnation).Err())
 
 	// A member whose lease keeps renewing is a live peer, not a dead predecessor.
 	live := "livebeef0001:1"
-	require.NoError(t, r.HSet(ctx, s.c.prefix+"workers", live, "cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc:"+uuid.NewString()).Err())
-	require.NoError(t, r.ZAdd(ctx, s.c.prefix+"leases", redis.Z{Member: live, Score: float64(time.Now().UnixMilli() + 20000)}).Err())
+	require.NoError(t, r.HSet(ctx, p+"workers", live, workerValue('c')).Err())
+	require.NoError(t, r.ZAdd(ctx, p+"leases", redis.Z{
+		Member: live, Score: float64(time.Now().UnixMilli() + 20000),
+	}).Err())
 	retired, err := s.retireExpiredMembersIfIdentityBlocked(ctx)
 	require.NoError(t, err)
 	require.Zero(t, retired)
-	require.Equal(t, int64(2), r.HLen(ctx, s.c.prefix+"workers").Val())
+	require.Equal(t, int64(2), r.HLen(ctx, p+"workers").Val())
 
 	// An expired member with no lease row at all is ambiguous and stays.
 	ambiguous := "unknowndefault0001:1"
-	require.NoError(t, r.HSet(ctx, s.c.prefix+"workers", ambiguous, "dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd:"+uuid.NewString()).Err())
+	require.NoError(t, r.HSet(ctx, p+"workers", ambiguous, workerValue('d')).Err())
 	retired, err = s.retireExpiredMembersIfIdentityBlocked(ctx)
 	require.NoError(t, err)
 	require.Zero(t, retired)
-	require.Equal(t, int64(3), r.HLen(ctx, s.c.prefix+"workers").Val())
+	require.Equal(t, int64(3), r.HLen(ctx, p+"workers").Val())
 
 	// A member whose admitted incarnation disagrees with the registry stays,
 	// and so does every other candidate in the same pass: the mismatch is
 	// ambiguity about a peer, so no member is retired until it is reconciled.
 	conflict := "conflictbeef0001:1"
-	require.NoError(t, r.HSet(ctx, s.c.prefix+"workers", conflict, "eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee:"+uuid.NewString()).Err())
-	require.NoError(t, r.ZAdd(ctx, s.c.prefix+"leases", redis.Z{Member: conflict, Score: float64(time.Now().UnixMilli() - 600000)}).Err())
-	require.NoError(t, r.HSet(ctx, s.c.prefix+"admitted", conflict, "ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff:"+uuid.NewString()).Err())
+	require.NoError(t, r.HSet(ctx, p+"workers", conflict, workerValue('e')).Err())
+	require.NoError(t, r.ZAdd(ctx, p+"leases", redis.Z{
+		Member: conflict, Score: float64(time.Now().UnixMilli() - 600000),
+	}).Err())
+	require.NoError(t, r.HSet(ctx, p+"admitted", conflict, workerValue('f')).Err())
 	expired := "expiredbeef0001:1"
-	require.NoError(t, r.HSet(ctx, s.c.prefix+"workers", expired, "guardeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee:"+uuid.NewString()).Err())
-	require.NoError(t, r.ZAdd(ctx, s.c.prefix+"leases", redis.Z{Member: expired, Score: float64(time.Now().UnixMilli() - 600000)}).Err())
+	require.NoError(t, r.HSet(ctx, p+"workers", expired, workerValue('g')).Err())
+	require.NoError(t, r.ZAdd(ctx, p+"leases", redis.Z{
+		Member: expired, Score: float64(time.Now().UnixMilli() - 600000),
+	}).Err())
 	retired, err = s.retireExpiredMembersIfIdentityBlocked(ctx)
 	require.NoError(t, err)
 	require.Equal(t, 1, retired)
-	require.Equal(t, int64(4), r.HLen(ctx, s.c.prefix+"workers").Val())
-	require.True(t, r.HExists(ctx, s.c.prefix+"workers", conflict).Val())
-	require.False(t, r.HExists(ctx, s.c.prefix+"workers", expired).Val())
+	require.Equal(t, int64(4), r.HLen(ctx, p+"workers").Val())
+	require.True(t, r.HExists(ctx, p+"workers", conflict).Val())
+	require.False(t, r.HExists(ctx, p+"workers", expired).Val())
 
 	// A present permit means live authority: never converge under it, even when
 	// the roster now holds a provably dead member.
 	permitExpired := "permitbeef0001:1"
-	require.NoError(t, r.HSet(ctx, s.c.prefix+"workers", permitExpired, "ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff00:"+uuid.NewString()).Err())
-	require.NoError(t, r.ZAdd(ctx, s.c.prefix+"leases", redis.Z{Member: permitExpired, Score: float64(time.Now().UnixMilli() - 600000)}).Err())
+	require.NoError(t, r.HSet(ctx, p+"workers", permitExpired, workerValue('h')).Err())
+	require.NoError(t, r.ZAdd(ctx, p+"leases", redis.Z{
+		Member: permitExpired, Score: float64(time.Now().UnixMilli() - 600000),
+	}).Err())
 	require.NoError(t, r.Set(ctx, s.c.Guard.PermitKey(), "live", 750*time.Millisecond).Err())
 	retired, err = s.retireExpiredMembersIfIdentityBlocked(ctx)
 	require.Error(t, err)
 	require.Zero(t, retired)
-	require.True(t, r.HExists(ctx, s.c.prefix+"workers", permitExpired).Val())
+	require.True(t, r.HExists(ctx, p+"workers", permitExpired).Val())
 }
 
 func boolPtr(v bool) *bool { return &v }
