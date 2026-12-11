@@ -76,7 +76,7 @@ specific document.`
 
 const chunkListExample = `  weknora chunk list --doc doc_abc
   weknora chunk list --doc doc_abc --all-pages --page-size 100
-  weknora chunk list --doc doc_abc --format json | jq '.[] | {id, chunk_index}'`
+  weknora chunk list --doc doc_abc --format json | jq '.data[] | {id, chunk_index}'`
 
 // NewCmdList builds `weknora chunk list --doc <doc-id>`.
 func NewCmdList(f *cmdutil.Factory) *cobra.Command {
