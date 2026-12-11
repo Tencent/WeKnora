@@ -152,7 +152,14 @@ const {
 watchEffect(() => {
   setDefaultProtectedFileAccess(
     channelId.value && token.value
-      ? { mode: 'embed', channelId: channelId.value, token: token.value }
+      ? {
+        mode: 'embed',
+        channelId: channelId.value,
+        token: token.value,
+        sessionId: sessionId.value || undefined,
+        sessionSig: sessionSig.value || undefined,
+        visitorId: visitorId.value || undefined,
+      }
       : null,
   )
 })

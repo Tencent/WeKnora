@@ -259,6 +259,12 @@ func RegisterEmbedPublicRoutes(
 		embed.POST("/knowledge-chat/:session_id", embedHandler.EmbedKnowledgeChat)
 		embed.POST("/agent-chat/:session_id", embedHandler.EmbedAgentChat)
 		embed.GET("/messages/:session_id/load", embedHandler.EmbedLoadMessages)
+		// Generated files are addressed by message artifact index, exactly like
+		// the authenticated session route. Embed visitors cannot present a
+		// Bearer token, so the widget needs this channel-scoped equivalent.
+		embed.GET("/sessions/:session_id/messages/:message_id/artifacts", embedHandler.EmbedListMessageArtifacts)
+		embed.GET("/sessions/:session_id/messages/:message_id/artifacts/:index/download",
+			embedHandler.EmbedDownloadMessageArtifact)
 		embed.POST("/sessions/:session_id/stop", embedHandler.EmbedStopSession)
 		embed.GET("/sessions/:session_id/messages/:message_id/suggestions", embedHandler.EmbedGetMessageSuggestions)
 		embed.POST("/sessions/:session_id/messages/:message_id/suggestions", embedHandler.EmbedEnsureMessageSuggestions)
