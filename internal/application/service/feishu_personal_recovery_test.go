@@ -461,6 +461,9 @@ func TestFeishuPersonalRecoveryPostgres(t *testing.T) {
 			case "app_config_changed":
 				cfg, err := f.s.app(f.ctx)
 				require.NoError(t, err)
+				// Saving the same configuration is deliberately idempotent. Rotate
+				// the synthetic secret to exercise actual authorization invalidation.
+				cfg.Secret = "synthetic-rotated-app-secret"
 				require.NoError(
 					t,
 					f.s.SaveApp(
