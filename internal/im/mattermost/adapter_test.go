@@ -8,6 +8,7 @@ import (
 	"net/http/httptest"
 	"testing"
 
+	"github.com/Tencent/WeKnora/internal/im"
 	secutils "github.com/Tencent/WeKnora/internal/utils"
 )
 
@@ -191,5 +192,36 @@ func TestParseFileIDs(t *testing.T) {
 				}
 			}
 		})
+	}
+}
+
+func TestFinalizeStream_ReturnsEditError(t *testing.T) {
+	withMattermostSSRFWhitelist(t, "127.0.0.1")
+
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		http.Error(w, `{"message":"post not found"}`, http.StatusNotFound)
+	}))
+	defer srv.Close()
+
+	client, err := NewClient(srv.URL, "bot-token")
+	if err != nil {
+		t.Fatalf("NewClient: %v", err)
+	}
+	a := NewAdapter(client, "", "", false)
+	mmStreamsMu.Lock()
+	mmStreams["s1"] = &mmStreamState{postID: "p1", channel: "c1"}
+	mmStreamsMu.Unlock()
+	defer func() {
+		mmStreamsMu.Lock()
+		delete(mmStreams, "s1")
+		mmStreamsMu.Unlock()
+	}()
+
+	if err := a.FinalizeStream(context.Background(), &im.IncomingMessage{}, "s1", "final"); err == nil {
+		t.Fatal("FinalizeStream returned nil although the final edit failed; caller cannot fall back to a plain reply")
+	}
+	// Intermediate chunks stay best-effort.
+	if err := a.UpdateStreamContent(context.Background(), &im.IncomingMessage{}, "s1", "partial"); err != nil {
+		t.Fatalf("UpdateStreamContent should swallow transient edit errors, got %v", err)
 	}
 }

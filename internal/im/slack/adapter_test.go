@@ -1,6 +1,9 @@
 package slack
 
 import (
+	"context"
+	"net/http"
+	"net/http/httptest"
 	"testing"
 
 	"github.com/Tencent/WeKnora/internal/im"
@@ -66,5 +69,31 @@ func TestParseIncomingMessage_MentionStripping(t *testing.T) {
 	}
 	if msg.Content != "hello world" {
 		t.Errorf("Content = %q, want %q", msg.Content, "hello world")
+	}
+}
+
+func TestFinalizeStream_ReturnsEditError(t *testing.T) {
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Content-Type", "application/json")
+		_, _ = w.Write([]byte(`{"ok":false,"error":"message_not_found"}`))
+	}))
+	defer srv.Close()
+
+	a := NewWebhookAdapter(slacklib.New("xoxb-test", slacklib.OptionAPIURL(srv.URL+"/")), "")
+	slackStreamsMu.Lock()
+	slackStreams["s1"] = &slackStreamState{ts: "1.1", channel: "C1"}
+	slackStreamsMu.Unlock()
+	defer func() {
+		slackStreamsMu.Lock()
+		delete(slackStreams, "s1")
+		slackStreamsMu.Unlock()
+	}()
+
+	if err := a.FinalizeStream(context.Background(), &im.IncomingMessage{}, "s1", "final"); err == nil {
+		t.Fatal("FinalizeStream returned nil although the final edit failed; caller cannot fall back to a plain reply")
+	}
+	// Intermediate chunks stay best-effort.
+	if err := a.UpdateStreamContent(context.Background(), &im.IncomingMessage{}, "s1", "partial"); err != nil {
+		t.Fatalf("UpdateStreamContent should swallow transient edit errors, got %v", err)
 	}
 }
