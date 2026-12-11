@@ -29,6 +29,23 @@ func TestWikiSourceRecoveryMapFailureDiagnosticsKeepCodesWithoutErrorBodies(t *t
 	require.NotContains(t, string(raw), "private document preview")
 }
 
+func TestWikiSourceRecoveryMapReplayDiagnosticsRetainOnlyPhysicalIdentity(t *testing.T) {
+	ctx := physicalcall.WithSourceRecovery(context.Background(), "plan", "source", "version")
+	err := fmt.Errorf("private model message: %w", &physicalcall.ReplayBlockedError{
+		PhysicalCallID: strings.Repeat("a", 32), Outcome: "http_success", ProviderRequestID: "private gateway value",
+	})
+	noteWikiSourceMapFailure(ctx, "map_source_processing", err)
+	stats := physicalcall.SourceRecoveryCounters(ctx)
+	require.Equal(t, []physicalcall.SourceRecoveryFailure{{
+		Stage: "map_source_processing", Reason: "model_result_unresolved",
+		PhysicalCallID: strings.Repeat("a", 32), PhysicalOutcome: "http_success",
+	}}, stats.Failures)
+	raw, err := json.Marshal(stats)
+	require.NoError(t, err)
+	require.NotContains(t, string(raw), "private model message")
+	require.NotContains(t, string(raw), "private gateway value")
+}
+
 func TestWikiInputTracePostgresDurableMapRestoresTransitiveInputs(t *testing.T) {
 	if os.Getenv("WIKI_HISTORY_POSTGRES_DSN") == "" {
 		t.Skip("requires isolated PostgreSQL")
