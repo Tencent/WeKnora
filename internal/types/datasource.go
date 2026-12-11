@@ -458,8 +458,43 @@ type Resource struct {
 	// Whether this resource has children that can be expanded
 	HasChildren bool `json:"has_children,omitempty"`
 
+	// ScopeType is set only when the resource was resolved from an explicit
+	// target: "space" for a whole wiki space, "node" for a wiki node. It tells
+	// the picker how much a selection syncs without re-deriving it client-side.
+	ScopeType string `json:"scope_type,omitempty"`
+
 	// Additional metadata
 	Metadata map[string]interface{} `json:"metadata,omitempty"`
+}
+
+// ResourceTargetRequest is one explicit target resolution request.
+//
+// Input and ResourceIDs are mutually exclusive:
+//   - Input: a wiki space/node link or a bare space_id/node_token.
+//   - ResourceIDs: previously saved resource IDs to restore when editing a
+//     data source. Unavailable entries are reported rather than dropped, so the
+//     picker can keep the saved ID and mark it unavailable.
+type ResourceTargetRequest struct {
+	Input       string   `json:"input"`
+	ResourceIDs []string `json:"resource_ids"`
+}
+
+// ResourceTargetResolution is the response for an explicit target resolution.
+// Resources contains only the targets that were named or requested; it never
+// includes other spaces the platform application can reach.
+type ResourceTargetResolution struct {
+	Resources []Resource `json:"resources"`
+	// Unresolved lists requested IDs that could not be resolved, with a safe
+	// reason code ("invalid", "not_found", "forbidden", "unknown").
+	Unresolved []UnresolvedResourceTarget `json:"unresolved,omitempty"`
+}
+
+// UnresolvedResourceTarget keeps a requested resource ID and the safe reason it
+// could not be resolved. The original ID is preserved so editing never silently
+// drops a saved selection.
+type UnresolvedResourceTarget struct {
+	ResourceID string `json:"resource_id"`
+	Reason     string `json:"reason"`
 }
 
 // FetchedItem represents a single document/content item fetched from external source

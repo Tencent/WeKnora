@@ -788,6 +788,50 @@ func (s *DataSourceService) ResolveResourceAncestors(
 	return ancestors, nil
 }
 
+// ResolveResourceTargets resolves explicitly named resources for a source bound
+// to tenant-wide platform credentials. Only the connector that offers the
+// capability may serve it; other connectors must not silently downgrade to a
+// full listing, so the absence of the capability is an error.
+func (s *DataSourceService) ResolveResourceTargets(
+	ctx context.Context, dsID string, req types.ResourceTargetRequest,
+) (*types.ResourceTargetResolution, error) {
+	ds, err := s.GetDataSource(ctx, dsID)
+	if err != nil {
+		return nil, err
+	}
+
+	connector, err := s.connectorRegistry.Get(ds.Type)
+	if err != nil {
+		return nil, err
+	}
+	resolver, ok := connector.(datasource.ResourceTargetResolver)
+	if !ok {
+		return nil, datasource.ErrResourceTargetModeUnsupported
+	}
+
+	config, err := ds.ParseConfig()
+	if err != nil {
+		return nil, datasource.ErrInvalidConfig
+	}
+
+	ctx, err = s.bindFeishuSource(ctx, ds)
+	if err != nil {
+		return nil, err
+	}
+	resolution, err := resolver.ResolveResourceTargets(ctx, config, req)
+	if err != nil {
+		logger.Errorf(ctx, "failed to resolve resource targets: %v", err)
+		return nil, err
+	}
+	if resolution == nil {
+		resolution = &types.ResourceTargetResolution{}
+	}
+	if resolution.Resources == nil {
+		resolution.Resources = []types.Resource{}
+	}
+	return resolution, nil
+}
+
 // ManualSync triggers an immediate sync for a data source
 func (s *DataSourceService) ManualSync(ctx context.Context, dsID string) (*types.SyncLog, error) {
 	return s.manualSyncUsing(
