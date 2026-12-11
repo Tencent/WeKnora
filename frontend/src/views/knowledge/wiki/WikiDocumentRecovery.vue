@@ -207,7 +207,12 @@ async function loadPages() {
   } finally { if (request === pagesGeneration) pagesLoading.value = false }
 }
 function showPages(id: string) {
-  sourceId.value = id; pagesPage.value = 1; relatedPages.value = []; pagesVisible.value = true; void loadPages()
+  sourceId.value = id
+  pagesPage.value = 1
+  pagesTotal.value = 0
+  relatedPages.value = []
+  pagesVisible.value = true
+  void loadPages()
 }
 function openPage(slug: string) { pagesVisible.value = false; visible.value = false; emit('open-page', slug) }
 watch(() => props.knowledgeBaseId, () => {
