@@ -59,8 +59,7 @@ export function formatAxisLabel(ms: number, maxMs: number): string {
     return `${mins}m${String(secs).padStart(2, '0')}s`
   }
   if (maxMs >= 1000) {
-    const secs = ms / 1000
-    return `${Number.isInteger(secs) ? secs : secs.toFixed(1)}s`
+    return `${Number((ms / 1000).toFixed(3))}s`
   }
   return `${Math.round(ms)}ms`
 }
