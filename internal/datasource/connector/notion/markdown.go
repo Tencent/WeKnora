@@ -3,6 +3,7 @@ package notion
 import (
 	"encoding/json"
 	"fmt"
+	"strconv"
 	"strings"
 )
 
@@ -11,7 +12,7 @@ import (
 func BlocksToMarkdown(blocks []notionBlock) (string, []attachment) {
 	var b strings.Builder
 	var attachments []attachment
-	renderBlocks(&b, blocks, 0, &attachments)
+	renderBlocks(&b, blocks, "", &attachments)
 	// Collapse 3+ consecutive newlines into 2 (avoids excessive blank lines from empty paragraphs)
 	result := b.String()
 	for strings.Contains(result, "\n\n\n") {
@@ -20,8 +21,8 @@ func BlocksToMarkdown(blocks []notionBlock) (string, []attachment) {
 	return strings.TrimSpace(result) + "\n", attachments
 }
 
-// renderBlocks renders a list of blocks at the given indentation depth.
-func renderBlocks(b *strings.Builder, blocks []notionBlock, depth int, attachments *[]attachment) {
+// renderBlocks renders a list of blocks at the given indentation.
+func renderBlocks(b *strings.Builder, blocks []notionBlock, indent string, attachments *[]attachment) {
 	inList := false
 
 	for i, block := range blocks {
@@ -33,7 +34,7 @@ func renderBlocks(b *strings.Builder, blocks []notionBlock, depth int, attachmen
 			inList = false
 		}
 
-		renderBlock(b, block, depth, attachments, i, blocks)
+		renderBlock(b, block, indent, attachments, i, blocks)
 
 		if isList {
 			inList = true
@@ -47,16 +48,16 @@ func renderBlocks(b *strings.Builder, blocks []notionBlock, depth int, attachmen
 }
 
 // renderBlock renders a single block to Markdown.
-func renderBlock(b *strings.Builder, block notionBlock, depth int, attachments *[]attachment, index int, siblings []notionBlock) {
-	indent := strings.Repeat("  ", depth)
-
+func renderBlock(
+	b *strings.Builder, block notionBlock, indent string, attachments *[]attachment, index int, siblings []notionBlock,
+) {
 	switch block.Type {
 	case "paragraph":
 		rt := extractRichText(block.RawContent)
 		text := renderRichText(rt)
 		b.WriteString(indent + text + "\n\n")
 		if len(block.Children) > 0 {
-			renderBlocks(b, block.Children, depth, attachments)
+			renderBlocks(b, block.Children, indent, attachments)
 		}
 
 	case "heading_1", "heading_2", "heading_3", "heading_4":
@@ -64,14 +65,14 @@ func renderBlock(b *strings.Builder, block notionBlock, depth int, attachments *
 		rt := extractRichText(block.RawContent)
 		b.WriteString(strings.Repeat("#", level) + " " + renderRichText(rt) + "\n\n")
 		if len(block.Children) > 0 {
-			renderBlocks(b, block.Children, depth, attachments)
+			renderBlocks(b, block.Children, indent, attachments)
 		}
 
 	case "bulleted_list_item":
 		rt := extractRichText(block.RawContent)
 		b.WriteString(indent + "- " + renderRichText(rt) + "\n")
 		if len(block.Children) > 0 {
-			renderBlocks(b, block.Children, depth+1, attachments)
+			renderBlocks(b, block.Children, indent+"  ", attachments)
 		}
 
 	case "numbered_list_item":
@@ -83,7 +84,9 @@ func renderBlock(b *strings.Builder, block notionBlock, depth int, attachments *
 		}
 		b.WriteString(fmt.Sprintf("%s%d. %s\n", indent, num, renderRichText(rt)))
 		if len(block.Children) > 0 {
-			renderBlocks(b, block.Children, depth+1, attachments)
+			// Child blocks align with the text after the number and ". ".
+			childIndent := indent + strings.Repeat(" ", len(strconv.Itoa(num))+2)
+			renderBlocks(b, block.Children, childIndent, attachments)
 		}
 
 	case "to_do":
@@ -95,14 +98,14 @@ func renderBlock(b *strings.Builder, block notionBlock, depth int, attachments *
 		}
 		b.WriteString(fmt.Sprintf("%s- %s %s\n", indent, checkbox, renderRichText(rt)))
 		if len(block.Children) > 0 {
-			renderBlocks(b, block.Children, depth+1, attachments)
+			renderBlocks(b, block.Children, indent+"  ", attachments)
 		}
 
 	case "toggle":
 		rt := extractRichText(block.RawContent)
 		b.WriteString(fmt.Sprintf("<details><summary>%s</summary>\n\n", renderRichText(rt)))
 		if len(block.Children) > 0 {
-			renderBlocks(b, block.Children, depth, attachments)
+			renderBlocks(b, block.Children, indent, attachments)
 		}
 		b.WriteString("</details>\n\n")
 
@@ -123,7 +126,7 @@ func renderBlock(b *strings.Builder, block notionBlock, depth int, attachments *
 		}
 		b.WriteString("\n")
 		if len(block.Children) > 0 {
-			renderBlocks(b, block.Children, depth, attachments)
+			renderBlocks(b, block.Children, indent, attachments)
 		}
 
 	case "callout":
@@ -135,7 +138,7 @@ func renderBlock(b *strings.Builder, block notionBlock, depth int, attachments *
 		}
 		b.WriteString("> " + prefix + renderRichText(rt) + "\n\n")
 		if len(block.Children) > 0 {
-			renderBlocks(b, block.Children, depth, attachments)
+			renderBlocks(b, block.Children, indent, attachments)
 		}
 
 	case "divider":
@@ -185,7 +188,7 @@ func renderBlock(b *strings.Builder, block notionBlock, depth int, attachments *
 	case "synced_block":
 		// Render children (the synced content)
 		if len(block.Children) > 0 {
-			renderBlocks(b, block.Children, depth, attachments)
+			renderBlocks(b, block.Children, indent, attachments)
 		}
 
 	case "column_list":
@@ -193,7 +196,7 @@ func renderBlock(b *strings.Builder, block notionBlock, depth int, attachments *
 		if len(block.Children) > 0 {
 			for _, col := range block.Children {
 				if len(col.Children) > 0 {
-					renderBlocks(b, col.Children, depth, attachments)
+					renderBlocks(b, col.Children, indent, attachments)
 				}
 			}
 		}
@@ -201,7 +204,7 @@ func renderBlock(b *strings.Builder, block notionBlock, depth int, attachments *
 	case "column":
 		// Handled by column_list
 		if len(block.Children) > 0 {
-			renderBlocks(b, block.Children, depth, attachments)
+			renderBlocks(b, block.Children, indent, attachments)
 		}
 
 	case "tab_list":
@@ -209,7 +212,7 @@ func renderBlock(b *strings.Builder, block notionBlock, depth int, attachments *
 		if len(block.Children) > 0 {
 			for _, tab := range block.Children {
 				if len(tab.Children) > 0 {
-					renderBlocks(b, tab.Children, depth, attachments)
+					renderBlocks(b, tab.Children, indent, attachments)
 				}
 			}
 		}
@@ -217,7 +220,7 @@ func renderBlock(b *strings.Builder, block notionBlock, depth int, attachments *
 	case "tab":
 		// Render tab content sequentially
 		if len(block.Children) > 0 {
-			renderBlocks(b, block.Children, depth, attachments)
+			renderBlocks(b, block.Children, indent, attachments)
 		}
 
 	case "child_page":
