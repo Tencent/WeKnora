@@ -375,9 +375,11 @@ class MarkdownImageUtil:
         # Keep literal ] in alt text, but stop at a preceding image's own
         # destination or reference label so its opener cannot claim this image.
         # MIME subtype uses [^;]+ to handle types with hyphens like x-emf.
+        # MIME parameters may precede the base64 marker.
         # Match the base64 run atomically to avoid backtracking on long images.
         self.b64_pattern = re.compile(
-            r"!\[((?:\\[^\n]|[^]\\\n]|\](?![\[(]))*)\]\(data:image/([^;]+);base64,"
+            r"!\[((?:\\[^\n]|[^]\\\n]|\](?![\[(]))*)\]\(data:image/([^;]+)"
+            r"(?:;[^;,]+)*;base64,"
             r"(?:(?=(?P<data>[A-Za-z0-9+/= \t\r\n]+))(?P=data)"
             r"(?:(?<=[ \t\r\n])(?P<title>"
             r"\"(?:\\.|[^\"\\])*\"|'(?:\\.|[^'\\])*'|\((?:\\.|[^()\\])*\)))?"
