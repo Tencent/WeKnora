@@ -66,7 +66,11 @@ def convert_excel_to_xlsx_bytes(content: bytes, suffix: str = ".xlsx") -> bytes 
 
     max_attempts = 3
     for attempt in range(1, max_attempts + 1):
-        with tempfile.TemporaryDirectory() as temp_dir, tempfile.TemporaryDirectory() as profile_dir:
+        with (
+            tempfile.TemporaryDirectory() as temp_dir,
+            tempfile.TemporaryDirectory() as output_dir,
+            tempfile.TemporaryDirectory() as profile_dir,
+        ):
             src = os.path.join(temp_dir, f"source{suffix}")
             with open(src, "wb") as handle:
                 handle.write(content)
@@ -79,7 +83,7 @@ def convert_excel_to_xlsx_bytes(content: bytes, suffix: str = ".xlsx") -> bytes 
                 "--convert-to",
                 "xlsx",
                 "--outdir",
-                temp_dir,
+                output_dir,
                 src,
             ]
             try:
@@ -101,9 +105,9 @@ def convert_excel_to_xlsx_bytes(content: bytes, suffix: str = ".xlsx") -> bytes 
                     continue
                 return None
 
-            for name in os.listdir(temp_dir):
-                if name.endswith(".xlsx") and os.path.join(temp_dir, name) != src:
-                    with open(os.path.join(temp_dir, name), "rb") as handle:
+            for name in os.listdir(output_dir):
+                if name.endswith(".xlsx"):
+                    with open(os.path.join(output_dir, name), "rb") as handle:
                         converted = read_converted(handle)
                     logger.info(
                         "Converted spreadsheet via LibreOffice (%s -> xlsx, %d bytes)",
