@@ -72,7 +72,8 @@ func NoteSourceRecoveryFailure(ctx context.Context, stage, reason string, causes
 					failure.PhysicalCallID = hex.EncodeToString(id)
 				}
 				switch blocked.Outcome {
-				case "http_success", "http_error", "outcome_unknown", "response_headers_received", "response_incomplete", "transport_failed", "admission_denied":
+				case "http_success", "http_error", "outcome_unknown", "response_headers_received",
+					"response_incomplete", "transport_failed", "admission_denied":
 					failure.PhysicalOutcome = blocked.Outcome
 				}
 			}
