@@ -235,7 +235,7 @@ func assertPostgresKBMembersMemberSemantics(t *testing.T, db *sql.DB) {
 	require.NoError(t, err)
 	var total, active int
 	require.NoError(t, db.QueryRow(
-		"SELECT COUNT(*), SUM(CASE WHEN deleted_at IS NULL THEN 1 ELSE 0 END) FROM kb_members WHERE subject_id = 'user-1'",
+		"SELECT COUNT(*), SUM(CASE WHEN deleted_at IS NULL THEN 1 ELSE 0 END) FROM kb_members WHERE subject_id = 'user-1'", //nolint:lll
 	).Scan(&total, &active))
 	require.Equal(t, 2, total)
 	require.Equal(t, 1, active)
