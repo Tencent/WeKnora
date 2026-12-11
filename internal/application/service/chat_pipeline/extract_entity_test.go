@@ -410,3 +410,38 @@ func TestFormater_ParseGraph_NonObjectItems(t *testing.T) {
 		})
 	}
 }
+
+// TestFormater_ParseGraph_NonEmptyProseRefusalWithEmptyExtraction covers issue
+// #6884. A non-empty model answer that contains no JSON structure at all must
+// be classified as a terminal prose refusal even when extractContent cannot
+// recover a body (for example, the refusal is preceded by an empty fenced
+// block). Before the fix that path returned the generic "empty or invalid
+// input string" error, which the chunk task treats as retriable and replays
+// against the same input. A genuinely empty or blank answer must stay
+// retriable because it is usually a transient gateway hiccup.
+func TestFormater_ParseGraph_NonEmptyProseRefusalWithEmptyExtraction(t *testing.T) {
+	const prose = "抱歉，该文本为目录页，没有可抽取的实体和关系。"
+	cases := []struct {
+		name         string
+		input        string
+		wantDeclined bool
+	}{
+		{"unfenced Chinese prose refusal", prose, true},
+		{"empty fenced block then prose refusal", "```json\n```\n" + prose, true},
+		{"markdown table refusal", "| 机会名称（编号） | 规模 40% | 增长 30% |\n|---|---|---|", true},
+		{"genuinely empty response stays retriable", "", false},
+		{"blank-only response stays retriable", "   \n\t  ", false},
+	}
+	for _, tc := range cases {
+		tc := tc
+		t.Run(tc.name, func(t *testing.T) {
+			_, err := NewFormater().ParseGraph(context.Background(), tc.input)
+			if err == nil {
+				t.Fatalf("expected error, got nil")
+			}
+			if got := errors.Is(err, ErrModelDeclined); got != tc.wantDeclined {
+				t.Fatalf("errors.Is(err, ErrModelDeclined) = %v, want %v (err=%v)", got, tc.wantDeclined, err)
+			}
+		})
+	}
+}
