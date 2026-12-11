@@ -1,0 +1,13 @@
+-- Migration: 000144_wiki_pages_fulltext_drop
+-- Drops the 000037 full-text index over title||content. The 'simple'
+-- tokenizer does not segment CJK text, so on Chinese-dominant wikis the index
+-- stored roughly one lexeme per page (a near-complete copy of the content
+-- column, ~8 GB at 1.18M rows in the reported deployment) while answering no
+-- query: list keyword filters could not match content substrings through it,
+-- and production idx_scan stayed at 0. Title word search moves to
+-- idx_wiki_pages_fulltext_title (000143); title ILIKE remains backed by
+-- idx_wiki_pages_title_trgm; content and alias search use the ILIKE branches
+-- of the keyword filter.
+--
+-- Single statement: DROP INDEX CONCURRENTLY cannot run in a transaction block.
+DROP INDEX CONCURRENTLY IF EXISTS idx_wiki_pages_fulltext;
