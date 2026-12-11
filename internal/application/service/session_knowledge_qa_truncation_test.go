@@ -168,3 +168,37 @@ func TestConsumeFallbackStreamStoppedDoesNotAddFixedResponse(t *testing.T) {
 	require.Len(t, answers, 1)
 	require.Equal(t, "partial ", answers[0].Content)
 }
+
+// TestConsumeFallbackStreamStreamErrorDoesNotAddFixedResponse records that a
+// provider error mid-stream is not a successful answer: the error must
+// surface as an EventError (like the main chat completion stream does) and
+// the configured fixed response must not be emitted as a Done answer, which
+// would otherwise persist the failed turn as a successful one.
+func TestConsumeFallbackStreamStreamErrorDoesNotAddFixedResponse(t *testing.T) {
+	bus := event.NewEventBus()
+	var answers []event.AgentFinalAnswerData
+	bus.On(event.EventAgentFinalAnswer, func(_ context.Context, evt event.Event) error {
+		answers = append(answers, evt.Data.(event.AgentFinalAnswerData))
+		return nil
+	})
+	var streamErrors []event.ErrorData
+	bus.On(event.EventError, func(_ context.Context, evt event.Event) error {
+		streamErrors = append(streamErrors, evt.Data.(event.ErrorData))
+		return nil
+	})
+	cm := &types.ChatManage{}
+	cm.EventBus = bus.AsEventBusInterface()
+	cm.FallbackResponse = "configured fallback"
+	ch := make(chan types.StreamResponse, 2)
+	ch <- types.StreamResponse{ResponseType: types.ResponseTypeAnswer, Content: "partial "}
+	ch <- types.StreamResponse{ResponseType: types.ResponseTypeError, Content: "provider boom"}
+	close(ch)
+	(&sessionService{}).consumeFallbackStream(context.Background(), cm, ch, modelcontext.NewRegistry(false))
+	require.Len(t, streamErrors, 1)
+	require.Equal(t, "provider boom", streamErrors[0].Error)
+	require.Len(t, answers, 1)
+	require.Equal(t, "partial ", answers[0].Content)
+	for _, answer := range answers {
+		require.NotEqual(t, cm.FallbackResponse, answer.Content)
+	}
+}

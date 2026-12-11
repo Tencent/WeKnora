@@ -1277,8 +1277,29 @@ func (s *sessionService) consumeFallbackStream(
 	// the usage trailer is not dropped (review finding on PR #5253).
 	pendingClose := false
 	pendingTruncated := false
+	sawStreamError := false
 
 	for response := range responseChan {
+		// A provider error is not an answer: surface it as an error event
+		// (like the main chat completion stream does) instead of letting
+		// the channel close turn it into a successful fixed response.
+		if response.ResponseType == types.ResponseTypeError {
+			logger.Warnf(ctx, "Fallback stream reported provider error: %s", response.Content)
+			if err := eventBus.Emit(ctx, types.Event{
+				ID:        generateEventID("fallback-error"),
+				Type:      types.EventType(event.EventError),
+				SessionID: chatManage.SessionID,
+				Data: event.ErrorData{
+					Error:     response.Content,
+					Stage:     "fallback_stream",
+					SessionID: chatManage.SessionID,
+				},
+			}); err != nil {
+				logger.Errorf(ctx, "Failed to emit fallback stream error event: %v", err)
+			}
+			sawStreamError = true
+			continue
+		}
 		// Emit event for each answer chunk
 		if response.ResponseType == types.ResponseTypeAnswer {
 			if response.Usage != nil {
@@ -1355,7 +1376,7 @@ func (s *sessionService) consumeFallbackStream(
 			logger.Errorf(ctx, "Failed to emit fallback answer close event: %v", err)
 		}
 	}
-	if !streamCompleted {
+	if !streamCompleted && !sawStreamError {
 		if ctx.Err() != nil {
 			// Stopped by the user: what has streamed so far is the answer.
 			logger.Infof(ctx, "Fallback stream cancelled before completion")
