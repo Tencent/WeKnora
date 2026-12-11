@@ -332,6 +332,7 @@ func (e *AgentEngine) streamThinkingToEventBus(
 	opts := &chat.ChatOptions{
 		RuntimeNotice:       runtimeNotice,
 		Temperature:         e.config.Temperature,
+		TemperatureSet:      true,
 		MaxCompletionTokens: budget,
 		Tools:               tools,
 		Thinking:            e.config.Thinking,

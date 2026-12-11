@@ -208,7 +208,7 @@ func (c *Client) BuildRequestBody(messages []api.Message, opts *api.Options, str
 		acceptsTemperature := s.SupportsTemperature && (!plan.enabled || s.TemperatureWithThinking)
 		if opts.Isolated && acceptsTemperature {
 			body["temperature"] = 0.0
-		} else if acceptsTemperature && opts.Temperature > 0 {
+		} else if acceptsTemperature && (opts.Temperature > 0 || opts.TemperatureSet) {
 			body["temperature"] = opts.Temperature
 		} else if s.SupportsTopP && opts.TopP > 0 && !plan.enabled {
 			// temperature and top_p are mutually exclusive on current models;
