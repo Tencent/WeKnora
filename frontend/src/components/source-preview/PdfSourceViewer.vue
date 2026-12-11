@@ -2,8 +2,8 @@
 import { computed, nextTick, onBeforeUnmount, onMounted, reactive, ref, shallowRef, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import type { SourceLocateRequest } from '@/utils/sourceLocator'
-import { resolvePdfSource, mergeSourceRects, type PdfTarget } from '@/utils/pdfSourceLocate'
-import { findTextRanges } from '@/utils/sourceLocatorDom'
+import { resolvePdfSource, type PdfTarget } from '@/utils/pdfSourceLocate'
+import { buildPdfPageText, locatePdfTextRects, type PdfPageText, type PdfTextContentLike } from '@/utils/pdfTextGeometry'
 import { loadPdfJs, type PdfJs } from './pdfjsLoader'
 
 type PdfDocument = Awaited<ReturnType<PdfJs['getDocument']>['promise']>
@@ -48,7 +48,8 @@ type RenderEntry = {
 }
 const rendered = new Map<number, RenderEntry>()
 const renderOrder: number[] = []
-const pageTexts = new Map<number, string>()
+const pageTextData = new Map<number, PdfPageText>()
+let measureCtx: CanvasRenderingContext2D | null = null
 let pdfjs: PdfJs | null = null
 let loadingTask: { destroy: () => Promise<void> } | null = null
 let observer: IntersectionObserver | null = null
@@ -276,52 +277,53 @@ function scrollToPageFraction(page: number, fraction: number) {
   box.scrollTop = Math.max(0, el.offsetTop + el.offsetHeight * fraction - box.clientHeight / 3)
 }
 
-async function pageText(pageNumber: number): Promise<string> {
-  const cached = pageTexts.get(pageNumber)
+function measureTextWidth(text: string, fontFamily: string): number {
+  if (!measureCtx && typeof document !== 'undefined') {
+    measureCtx = document.createElement('canvas').getContext('2d')
+  }
+  if (!measureCtx) return 0
+  measureCtx.font = `16px ${fontFamily || 'sans-serif'}`
+  return measureCtx.measureText(text).width
+}
+
+async function loadPageTextData(pageNumber: number): Promise<PdfPageText | null> {
+  const cached = pageTextData.get(pageNumber)
   if (cached !== undefined) return cached
   const doc = pdf.value
-  if (!doc) return ''
+  if (!doc) return null
   const page = await doc.getPage(pageNumber)
   const content = await page.getTextContent()
-  const text = content.items.map((item) => ('str' in item ? item.str + (item.hasEOL ? '\n' : ' ') : '')).join('')
-  pageTexts.set(pageNumber, text)
-  return text
+  const data = buildPdfPageText(content as unknown as PdfTextContentLike)
+  pageTextData.set(pageNumber, data)
+  return data
+}
+
+async function pageText(pageNumber: number): Promise<string> {
+  const data = await loadPageTextData(pageNumber)
+  return data?.text ?? ''
 }
 
 /** Refine only within the recorded region, or at a verified text occurrence. */
 async function markTarget(target: PdfTarget, version: number, targetIndex: number): Promise<number | null> {
   const pageNumber = target.page
-  await renderPage(pageNumber)
-  await rendered.get(pageNumber)?.done
-  await nextTick()
-  if (version !== locateVersion) return null
-  const el = pageElements.get(pageNumber)
-  const layer = el?.querySelector('.textLayer')
-  if (!el || !layer || !target.quote) return null
-  const pageBox = el.getBoundingClientRect()
-  const ranges = findTextRanges(layer, target.quote)
-  const candidates = ranges.map((range) => mergeSourceRects([...range.getClientRects()]))
-  const inside = (rects: ReturnType<typeof mergeSourceRects>) => {
-    if (!rects.length) return false
-    if (!target.bbox) return true
-    const [x0, y0, x1, y1] = target.bbox
-    return rects.every((r) => {
-      const x = (r.left + r.width / 2 - pageBox.left) / pageBox.width
-      const y = (r.top + r.height / 2 - pageBox.top) / pageBox.height
-      return x >= x0 && x <= x1 && y >= y0 && y <= y1
-    })
-  }
-  const eligible = target.bbox ? candidates.filter(inside) : candidates
-  const lines = target.bbox ? (eligible.length === 1 ? eligible[0] : undefined)
-    : (target.occurrence !== undefined && target.occurrence >= 0 ? eligible[target.occurrence] : eligible.length === 1 ? eligible[0] : undefined)
+  const doc = pdf.value
+  if (!doc || !target.quote) return null
+  const [data, page] = await Promise.all([loadPageTextData(pageNumber), doc.getPage(pageNumber)])
+  if (version !== locateVersion || !data) return null
+  const viewport = page.getViewport({ scale: 1 })
+  ratios[pageNumber] = viewport.height / viewport.width
+  const lines = locatePdfTextRects(data, viewport, target.quote, {
+    bbox: target.bbox,
+    occurrence: target.occurrence,
+    measureWidth: measureTextWidth,
+  })
   if (!lines?.length) return null
   let top = 1
   for (const r of lines) {
-    const mark: Mark = { kind: 'text', target: targetIndex, left: (r.left - pageBox.left) / pageBox.width,
-      top: (r.top - pageBox.top) / pageBox.height, width: r.width / pageBox.width, height: r.height / pageBox.height }
-    addMark(pageNumber, mark)
-    top = Math.min(top, mark.top)
+    addMark(pageNumber, { kind: 'text', target: targetIndex, left: r.left, top: r.top, width: r.width, height: r.height })
+    top = Math.min(top, r.top)
   }
+  void renderPage(pageNumber)
   return top
 }
 
