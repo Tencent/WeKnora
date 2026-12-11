@@ -59,7 +59,8 @@ func progressTestDB(t *testing.T) *gorm.DB {
 		db, err := gorm.Open(postgres.Open(dsn+" search_path="+schema), config)
 		require.NoError(t, err)
 		require.NoError(t, db.AutoMigrate(&types.Tenant{}, &types.KnowledgeBase{}, &types.Knowledge{},
-			&types.KnowledgeProcessingSpan{}, &types.TaskPendingOp{}, &types.TaskDeadLetter{}, &types.WikiIngestResult{}))
+			&types.KnowledgeProcessingSpan{}, &types.TaskPendingOp{}, &types.TaskDeadLetter{},
+			&types.WikiIngestResult{}))
 		t.Cleanup(func() {
 			connection, err := db.DB()
 			require.NoError(t, err)
@@ -76,7 +77,8 @@ func progressTestDB(t *testing.T) *gorm.DB {
 	})
 	require.NoError(t, err)
 	require.NoError(t, db.AutoMigrate(&types.Tenant{}, &types.KnowledgeBase{}, &types.Knowledge{},
-		&types.KnowledgeProcessingSpan{}, &types.TaskPendingOp{}, &types.TaskDeadLetter{}, &types.WikiIngestResult{}))
+		&types.KnowledgeProcessingSpan{}, &types.TaskPendingOp{}, &types.TaskDeadLetter{},
+		&types.WikiIngestResult{}))
 	connection, err := db.DB()
 	require.NoError(t, err)
 	t.Cleanup(func() { require.NoError(t, connection.Close()) })

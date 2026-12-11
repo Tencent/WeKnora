@@ -198,7 +198,8 @@ func (s *DocumentProgressService) progressQuery(ctx context.Context, f DocumentP
 	switch f.Status {
 	case "unfinished":
 		q = q.Where(
-			"k.parse_status IN ? OR (k.parse_status IN ? AND "+status+"<>'disabled' AND ("+pending+" OR "+status+" NOT IN ('completed','skipped')))",
+			"k.parse_status IN ? OR (k.parse_status IN ? AND "+status+"<>'disabled' "+
+				"AND ("+pending+" OR "+status+" NOT IN ('completed','skipped')))",
 			[]string{
 				types.ParseStatusPending, types.ParseStatusProcessing,
 				types.ParseStatusFinalizing, types.ParseStatusFailed,
@@ -210,7 +211,8 @@ func (s *DocumentProgressService) progressQuery(ctx context.Context, f DocumentP
 			types.ParseStatusFailed,
 			[]string{types.ParseStatusCompleted, types.ParseStatusFinalizing})
 	case "completed":
-		q = q.Where("k.parse_status=? AND ("+status+"='disabled' OR (NOT "+pending+" AND "+status+" IN ('completed','skipped')))",
+		q = q.Where("k.parse_status=? AND ("+status+"='disabled' "+
+			"OR (NOT "+pending+" AND "+status+" IN ('completed','skipped')))",
 			types.ParseStatusCompleted)
 	}
 	return q
