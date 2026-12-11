@@ -42,7 +42,7 @@ func TestWikiInputTracePostgresBatchDraftPublication(t *testing.T) {
 	coTrace, _ := repository.StartWikiInputTrace(work, "publication-co-source")
 	coPage := &types.WikiPage{ID: "publication-co-page", TenantID: 1, KnowledgeBaseID: "public-two",
 		Slug: "concept/publication-co", Title: "Verified co-source", Content: "Actual co-source contribution",
-		Status: "draft", PageType: "concept", Version: 1, SourceRefs: types.StringArray{"publication-co-source"}}
+		Status: "published", PageType: "concept", Version: 1, SourceRefs: types.StringArray{"publication-co-source"}}
 	require.NoError(t, repo.Create(coTrace, coPage))
 	produce, _ := repository.StartWikiInputTrace(repository.WikiMapInputContext(work), "public-two-doc")
 	_, err = repo.GetBySlug(produce, "public-two", coPage.Slug)
@@ -91,7 +91,7 @@ func TestWikiInputTracePostgresBatchDraftPublication(t *testing.T) {
 	readable, _, err := store.VerifiedPages(context.Background(), 1, "public-two", []string{"public-two-doc"})
 	require.NoError(t, err)
 	for _, allowed := range readable {
-		require.NotEqual(t, page.ID, allowed.ID, "a direct citation cannot replace the full source authorization closure")
+		require.NotEqual(t, page.ID, allowed.ID, "direct citations cannot replace the full authorization closure")
 	}
 	readable, _, err = store.VerifiedPages(context.Background(), 1, "public-two",
 		[]string{"public-two-doc", "publication-co-source"})
