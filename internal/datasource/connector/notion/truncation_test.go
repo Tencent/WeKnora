@@ -13,6 +13,8 @@ import (
 	"testing"
 
 	"github.com/Tencent/WeKnora/internal/logger"
+	"github.com/Tencent/WeKnora/internal/types"
+	"github.com/stretchr/testify/require"
 )
 
 // childrenPageFunc decides, for the page covering [offset, end), whether the
@@ -265,6 +267,155 @@ func TestBlocksTruncated(t *testing.T) {
 			if got := blocksTruncated(tc.currentCount, tc.hasMore); got != tc.want {
 				t.Errorf("blocksTruncated(%d, %v) = %v, want %v",
 					tc.currentCount, tc.hasMore, got, tc.want)
+			}
+		})
+	}
+}
+
+func TestNotionPageAttachmentSnapshotCompleteness(t *testing.T) {
+	for _, tc := range []struct {
+		name     string
+		complete bool
+		marker   bool
+	}{
+		{"complete", true, false},
+		{"cap with remaining page", false, false},
+		{"exact cap final page", true, false},
+		{"has more without cursor", false, false},
+		{"depth cap", false, false},
+		{"depth last leaf", true, false},
+		{"depth opaque leaf", false, false},
+		{"divider leaf", true, false},
+		{"empty page", true, false},
+		{"nested not found", false, false},
+		{"skipped unread subtree", false, false},
+		{"delegated child page", true, false},
+		{"unrenderable leaf", false, true},
+		{"unrenderable unread subtree", false, true},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			allowNotionTestServer(t)
+			var base string
+			textBlock := func(id string, children bool) map[string]any {
+				return map[string]any{
+					"id": id, "type": "paragraph", "has_children": children,
+					"paragraph": map[string]any{"rich_text": []map[string]any{{
+						"type": "text",
+						"text": map[string]string{"content": "healthy"},
+					}}},
+				}
+			}
+			pageJSON := func(id string) string {
+				return fmt.Sprintf(`{"id":%q,"object":"page","last_edited_time":"2026-10-03T10:00:00Z",`+
+					`"parent":{"type":"workspace"},"properties":{"title":{"type":"title",`+
+					`"title":[{"plain_text":"Page"}]}}}`, id)
+			}
+			server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+				w.Header().Set("Content-Type", "application/json")
+				switch r.URL.Path {
+				case "/v1/search":
+					_, _ = fmt.Fprint(w, `{"results":[`+pageJSON("page")+`],"has_more":false}`)
+				case "/v1/pages/page":
+					_, _ = fmt.Fprint(w, pageJSON("page"))
+				case "/v1/pages/child":
+					_, _ = fmt.Fprint(w, pageJSON("child"))
+				case "/v1/blocks/child/children":
+					_, _ = fmt.Fprint(w, `{"results":[],"has_more":false}`)
+				case "/v1/blocks/denied/children":
+					http.Error(w, `{"code":"object_not_found"}`, http.StatusNotFound)
+				case "/a.pdf":
+					_, _ = fmt.Fprint(w, "%PDF-1.4 snapshot evidence")
+				default:
+					results := []map[string]any{textBlock("healthy", false)}
+					more, cursor := false, ""
+					if strings.HasPrefix(r.URL.Path, "/v1/blocks/level-") {
+						value := strings.TrimSuffix(strings.TrimPrefix(r.URL.Path, "/v1/blocks/level-"), "/children")
+						level, err := strconv.Atoi(value)
+						if err != nil {
+							http.NotFound(w, r)
+							return
+						}
+						hasChildren := tc.name != "depth last leaf" || level < maxBlockDepth-1
+						results = []map[string]any{textBlock(fmt.Sprintf("level-%d", level+1), hasChildren)}
+						if tc.name == "depth opaque leaf" && level == maxBlockDepth-1 {
+							results = []map[string]any{{"id": "opaque", "type": "unsupported", "has_children": false}}
+						}
+					} else if r.URL.Path != "/v1/blocks/page/children" {
+						http.NotFound(w, r)
+						return
+					} else {
+						switch tc.name {
+						case "complete", "nested not found":
+							results = append(results, identityFileBlock("live-file", "evidence.pdf", base+"/a.pdf"))
+							if tc.name == "nested not found" {
+								results = append(results, map[string]any{
+									"id": "denied", "type": "synced_block",
+									"has_children": true, "synced_block": map[string]any{},
+								})
+							}
+						case "cap with remaining page", "exact cap final page":
+							for len(results) < maxBlocksPerPage {
+								results = append(results, textBlock(fmt.Sprint(len(results)), false))
+							}
+							if tc.name == "cap with remaining page" {
+								more, cursor = true, "unread-page"
+							}
+						case "has more without cursor":
+							more = true
+						case "depth cap", "depth last leaf", "depth opaque leaf":
+							results = []map[string]any{textBlock("level-0", true)}
+						case "divider leaf":
+							results = []map[string]any{{"id": "divider", "type": "divider", "has_children": false}}
+						case "empty page":
+							results = nil
+						case "skipped unread subtree":
+							results = append(results, map[string]any{
+								"id": "skipped", "type": "template", "has_children": true,
+							})
+						case "delegated child page":
+							results = append(results, map[string]any{
+								"id": "child", "type": "child_page", "has_children": true,
+								"child_page": map[string]string{"title": "Child"},
+							})
+						case "unrenderable leaf", "unrenderable unread subtree":
+							results = []map[string]any{{
+								"id": "unrenderable", "type": "unsupported",
+								"has_children": tc.name == "unrenderable unread subtree",
+							}}
+						}
+					}
+					_ = json.NewEncoder(w).Encode(map[string]any{
+						"results": results, "has_more": more, "next_cursor": cursor,
+					})
+				}
+			}))
+			t.Cleanup(server.Close)
+			base = server.URL
+			config := makeNotionConfig(&Config{APIKey: "test-token"}, base, []string{"page"})
+			items, err := NewConnector().FetchAll(context.Background(), config, config.ResourceIDs)
+			require.NoError(t, err, "normal nonmigration reads keep their usable partial content")
+			var parent *types.FetchedItem
+			for i := range items {
+				item := &items[i]
+				if item.Metadata[types.MetaKeyNotionPageID] == "page" {
+					require.Equal(t, strconv.FormatBool(tc.complete),
+						item.Metadata[types.MetaKeyNotionAttachmentSnapshotComplete])
+				}
+				if item.ExternalID == "page" {
+					parent = item
+				}
+			}
+			require.NotNil(t, parent, "even unrenderable pages must hand the source group to the migration planner")
+			if tc.marker {
+				require.Empty(t, parent.Content,
+					"an internal group marker must not replace unreadable content with a title")
+				require.Empty(t, parent.URL, "markers must not fall through to URL ingestion")
+			} else if tc.name == "divider leaf" {
+				require.Equal(t, "---\n", string(parent.Content))
+			} else if tc.name == "empty page" {
+				require.Equal(t, "# Page\n", string(parent.Content))
+			} else {
+				require.Contains(t, string(parent.Content), "healthy")
 			}
 		})
 	}

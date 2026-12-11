@@ -217,7 +217,7 @@ func (s *knowledgeService) createKnowledgeFromFile(ctx context.Context,
 	logger.Info(ctx, "Saving knowledge record to database")
 	if err := s.persistKnowledgeForCreation(ctx, knowledge, replacement); err != nil {
 		logger.Errorf(ctx, "Failed to create knowledge record, ID: %s, error: %v", knowledge.ID, err)
-		if replacement == nil || !replacement.keepFile {
+		if (replacement == nil || !replacement.keepFile) && !errors.Is(err, errNotionCreateOutcomeUnknown) {
 			if deleteErr := fileSvc.DeleteFile(context.WithoutCancel(ctx), filePath); deleteErr != nil {
 				logger.Errorf(ctx, "Failed to delete saved file after knowledge creation failed, path: %s, error: %v",
 					filePath, deleteErr)
@@ -1204,7 +1204,8 @@ func (s *knowledgeService) markKnowledgeEnqueueFailed(ctx context.Context, knowl
 
 func usesSourceIdentityDuplicateCheck(channel string) bool {
 	switch channel {
-	case types.ConnectorTypeGitLab, types.ChannelConfluence, types.ChannelSeafile, types.ChannelNextcloud:
+	case types.ConnectorTypeGitLab, types.ChannelConfluence, types.ChannelSeafile,
+		types.ChannelNextcloud, types.ChannelNotion:
 		return true
 	default:
 		return false

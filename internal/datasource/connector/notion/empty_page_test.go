@@ -77,8 +77,17 @@ func TestEmptyPageFallbackDoesNotMaskUnreadableContent(t *testing.T) {
 	} {
 		t.Run(blocks, func(t *testing.T) {
 			config := emptyPageConfig(t, blocks, "Retained title")
-			items, _ := NewConnector().FetchAll(context.Background(), config, config.ResourceIDs)
-			require.Empty(t, items, "unreadable content must not be replaced with a title-only document")
+			items, err := NewConnector().FetchAll(context.Background(), config, config.ResourceIDs)
+			if blocks == "unauthorized" || blocks == "later_failure" {
+				require.Error(t, err)
+				require.Empty(t, items)
+				return
+			}
+			require.NoError(t, err)
+			require.Len(t, items, 1, "unrenderable pages retain only an internal migration control")
+			require.Empty(t, items[0].Content, "unreadable content must not be replaced with a title-only document")
+			require.Empty(t, items[0].URL, "the control must not trigger URL ingestion")
+			require.Equal(t, "page", items[0].Metadata[types.MetaKeyNotionPageID])
 		})
 	}
 }

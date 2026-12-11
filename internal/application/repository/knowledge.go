@@ -64,6 +64,25 @@ func normalizeKnowledgeTimes(knowledge *types.Knowledge) {
 
 // CreateKnowledge creates knowledge
 func (r *knowledgeRepository) CreateKnowledge(ctx context.Context, knowledge *types.Knowledge) error {
+	metadata, canonical, err := notionCanonicalMetadata(knowledge)
+	if err != nil {
+		return err
+	}
+	if canonical {
+		return r.db.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
+			if err := lockNotionKnowledgeScope(tx, knowledge, metadata["datasource_id"]); err != nil {
+				return err
+			}
+			if err := checkNotionCanonicalAvailable(tx, knowledge, ""); err != nil {
+				return err
+			}
+			return (&knowledgeRepository{db: tx}).createKnowledge(ctx, knowledge)
+		})
+	}
+	return r.createKnowledge(ctx, knowledge)
+}
+
+func (r *knowledgeRepository) createKnowledge(ctx context.Context, knowledge *types.Knowledge) error {
 	knowledge.ErrorMessage = common.CleanInvalidUTF8(knowledge.ErrorMessage)
 	normalizeKnowledgeTimes(knowledge)
 	err := r.db.WithContext(ctx).Create(knowledge).Error
