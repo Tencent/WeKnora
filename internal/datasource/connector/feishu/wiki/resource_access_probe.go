@@ -7,7 +7,10 @@ import (
 	"github.com/Tencent/WeKnora/internal/types"
 )
 
-func (c *Connector) ProbeResourceAccess(ctx context.Context, config *types.DataSourceConfig, ids []string) (*types.DataSourceResourceAccessReport, error) {
+// ProbeResourceAccess checks metadata with the source credential identity.
+func (c *Connector) ProbeResourceAccess(
+	ctx context.Context, config *types.DataSourceConfig, ids []string,
+) (*types.DataSourceResourceAccessReport, error) {
 	cfg, err := c.parseConfig(ctx, config)
 	if err != nil {
 		return nil, err

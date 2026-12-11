@@ -136,7 +136,10 @@ jobs:
         run: |
           mapfile -t pkgs < <(go list ./... | grep -v '/docreader/')
           go vet "${pkgs[@]}"
-          go test "${pkgs[@]}"
+          # The service package contains over 3,000 cases, including SQLite
+          # migrations. Give the complete suite an explicit bounded budget;
+          # Go's default 10m can expire while individual tests still progress.
+          go test -timeout 20m "${pkgs[@]}"
           go test -tags desktop ./internal/container
 
       - name: Build server

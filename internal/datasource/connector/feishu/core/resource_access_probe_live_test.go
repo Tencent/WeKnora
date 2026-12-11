@@ -51,7 +51,8 @@ func TestResourceAccessProbeLiveReadOnly(t *testing.T) {
 			if !report.AllMetadataVerified {
 				t.Fatal("selected metadata access failed")
 			}
-			t.Logf("Live %s metadata access passed for %d selected resources; content/export/download NOT accepted", kind, len(report.Checks))
+			t.Logf("Live %s metadata access passed for %d selected resources; "+
+				"content/export/download NOT accepted", kind, len(report.Checks))
 		})
 	}
 }

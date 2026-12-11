@@ -9,11 +9,15 @@ import (
 )
 
 type resourceAccessProber interface {
-	ProbeResourceAccess(context.Context, *types.DataSourceConfig, []string) (*types.DataSourceResourceAccessReport, error)
+	ProbeResourceAccess(
+		context.Context, *types.DataSourceConfig, []string,
+	) (*types.DataSourceResourceAccessReport, error)
 }
 
 // ProbeDataSourceResourceAccess never saves status, configuration or checkpoints.
-func (s *DataSourceService) ProbeDataSourceResourceAccess(ctx context.Context, id string, ids []string) (*types.DataSourceResourceAccessReport, error) {
+func (s *DataSourceService) ProbeDataSourceResourceAccess(
+	ctx context.Context, id string, ids []string,
+) (*types.DataSourceResourceAccessReport, error) {
 	if len(ids) < 1 || len(ids) > 20 {
 		return nil, errors.New("invalid_resource_probe_selection")
 	}

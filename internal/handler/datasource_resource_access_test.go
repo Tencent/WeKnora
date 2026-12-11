@@ -22,12 +22,20 @@ type resourceProbeService struct {
 func (s *resourceProbeService) GetDataSource(context.Context, string) (*types.DataSource, error) {
 	return &types.DataSource{ID: "source", TenantID: 1, KnowledgeBaseID: "kb"}, nil
 }
-func (s *resourceProbeService) ProbeDataSourceResourceAccess(context.Context, string, []string) (*types.DataSourceResourceAccessReport, error) {
+
+func (s *resourceProbeService) ProbeDataSourceResourceAccess(
+	context.Context, string, []string,
+) (*types.DataSourceResourceAccessReport, error) {
 	s.calls++
 	if s.fail {
 		return nil, errors.New("secret-ticket http://internal/private")
 	}
-	return &types.DataSourceResourceAccessReport{AllMetadataVerified: true, Checks: []types.DataSourceResourceAccessCheck{{Index: 0, MetadataVerified: true, ContentAccess: "not_checked"}}}, nil
+	return &types.DataSourceResourceAccessReport{
+		AllMetadataVerified: true,
+		Checks: []types.DataSourceResourceAccessCheck{{
+			Index: 0, MetadataVerified: true, ContentAccess: "not_checked",
+		}},
+	}, nil
 }
 
 type resourceProbeKB struct {
@@ -58,7 +66,8 @@ func TestResourceAccessProbeHandlerScopesAndRedaction(t *testing.T) {
 			h := NewDataSourceHandler(svc, resourceProbeKB{tenant: tc.tenant})
 			w := httptest.NewRecorder()
 			c, _ := gin.CreateTestContext(w)
-			c.Request = httptest.NewRequest("POST", "/", strings.NewReader(tc.body)).WithContext(context.WithValue(context.Background(), types.TenantIDContextKey, uint64(1)))
+			ctx := context.WithValue(context.Background(), types.TenantIDContextKey, uint64(1))
+			c.Request = httptest.NewRequest("POST", "/", strings.NewReader(tc.body)).WithContext(ctx)
 			c.Set(types.TenantIDContextKey.String(), uint64(1))
 			c.Params = gin.Params{{Key: "id", Value: "source"}}
 			h.ProbeResourceAccess(c)

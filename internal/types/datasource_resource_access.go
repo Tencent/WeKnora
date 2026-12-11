@@ -1,6 +1,7 @@
 package types
 
-// Metadata access is not evidence of content export/download permission.
+// DataSourceResourceAccessCheck records metadata access, which is not evidence
+// of content export/download permission.
 type DataSourceResourceAccessCheck struct {
 	Index            int    `json:"index"`
 	MetadataVerified bool   `json:"metadata_verified"`
@@ -9,6 +10,7 @@ type DataSourceResourceAccessCheck struct {
 	Message          string `json:"message,omitempty"`
 }
 
+// DataSourceResourceAccessReport contains read-only checks for selected resources.
 type DataSourceResourceAccessReport struct {
 	Checks              []DataSourceResourceAccessCheck `json:"checks"`
 	AllMetadataVerified bool                            `json:"all_metadata_verified"`

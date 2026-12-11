@@ -11,7 +11,9 @@ import (
 
 // ProbeResourceMetadata performs bounded live reads using this request's exact
 // identity and shared limiter. It neither exports content nor changes a source.
-func (c *Client) ProbeResourceMetadata(ctx context.Context, kind string, ids []string) (*types.DataSourceResourceAccessReport, error) {
+func (c *Client) ProbeResourceMetadata(
+	ctx context.Context, kind string, ids []string,
+) (*types.DataSourceResourceAccessReport, error) {
 	ctx, cancel := context.WithTimeout(ctx, 30*time.Second)
 	defer cancel()
 	if (kind != "wiki" && kind != "drive") || len(ids) < 1 || len(ids) > 20 {
@@ -28,7 +30,9 @@ func (c *Client) ProbeResourceMetadata(ctx context.Context, kind string, ids []s
 			}
 		}
 	}
-	report := &types.DataSourceResourceAccessReport{Checks: []types.DataSourceResourceAccessCheck{}, AllMetadataVerified: true}
+	report := &types.DataSourceResourceAccessReport{
+		Checks: []types.DataSourceResourceAccessCheck{}, AllMetadataVerified: true,
+	}
 	for index, id := range ids {
 		if err := ctx.Err(); err != nil {
 			return nil, err
@@ -68,7 +72,9 @@ func (c *Client) ProbeResourceMetadata(ctx context.Context, kind string, ids []s
 				}
 			}
 		}
-		check := types.DataSourceResourceAccessCheck{Index: index, MetadataVerified: err == nil, ContentAccess: "not_checked"}
+		check := types.DataSourceResourceAccessCheck{
+			Index: index, MetadataVerified: err == nil, ContentAccess: "not_checked",
+		}
 		if err != nil {
 			report.AllMetadataVerified = false
 			check.Code, _, check.Message = feishuFailure(err)

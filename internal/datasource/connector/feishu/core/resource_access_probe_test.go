@@ -21,15 +21,15 @@ func TestResourceAccessProbeIsBoundedLiveAndSafe(t *testing.T) {
 		switch {
 		case strings.Contains(r.URL.Path, "/spaces/good/nodes"):
 			require.Equal(t, "1", r.URL.Query().Get("page_size"))
-			fmt.Fprint(w, `{"code":0,"data":{"items":[],"has_more":false}}`)
+			_, _ = fmt.Fprint(w, `{"code":0,"data":{"items":[],"has_more":false}}`)
 		case strings.Contains(r.URL.Path, "/spaces/denied/nodes"):
 			w.WriteHeader(403)
-			fmt.Fprint(w, `{"code":131006,"msg":"private-token ticket http://internal/path?secret=1"}`)
+			_, _ = fmt.Fprint(w, `{"code":131006,"msg":"private-token ticket http://internal/path?secret=1"}`)
 		case strings.Contains(r.URL.Path, "/folder/folder/meta"):
-			fmt.Fprint(w, `{"code":0,"data":{"name":"test"}}`)
+			_, _ = fmt.Fprint(w, `{"code":0,"data":{"name":"test"}}`)
 		case r.URL.Path == "/open-apis/drive/v1/files":
 			require.Equal(t, "1", r.URL.Query().Get("page_size"))
-			fmt.Fprint(w, `{"code":0,"data":{"files":[],"has_more":false}}`)
+			_, _ = fmt.Fprint(w, `{"code":0,"data":{"files":[],"has_more":false}}`)
 		default:
 			t.Errorf("probe must not export/download or fetch a tenant token: %s", r.URL.Path)
 			w.WriteHeader(500)
@@ -76,14 +76,14 @@ func TestResourceAccessProbeDriveRequiresSelectedParentBinding(t *testing.T) {
 		switch {
 		case r.URL.Path == "/open-apis/drive/v1/files":
 			if r.URL.Query().Get("folder_token") == "parent" {
-				fmt.Fprint(w, `{"code":0,"data":{"files":[{"token":"child","type":"file"}],"has_more":false}}`)
+				_, _ = fmt.Fprint(w, `{"code":0,"data":{"files":[{"token":"child","type":"file"}],"has_more":false}}`)
 			} else {
-				fmt.Fprint(w, `{"code":0,"data":{"files":[],"has_more":false}}`)
+				_, _ = fmt.Fprint(w, `{"code":0,"data":{"files":[],"has_more":false}}`)
 			}
 		case strings.Contains(r.URL.Path, "/folder/"):
 			w.WriteHeader(403)
 		case r.URL.Path == "/open-apis/drive/v1/metas/batch_query":
-			fmt.Fprint(w, `{"code":0,"data":{"metas":[{"doc_token":"child","doc_type":"file","title":"controlled","latest_modify_time":"100"}]}}`)
+			_, _ = fmt.Fprint(w, `{"code":0,"data":{"metas":[{"doc_token":"child","doc_type":"file","title":"controlled","latest_modify_time":"100"}]}}`)
 		default:
 			t.Errorf("unexpected endpoint %s", r.URL.Path)
 			w.WriteHeader(500)
@@ -95,7 +95,8 @@ func TestResourceAccessProbeDriveRequiresSelectedParentBinding(t *testing.T) {
 	report, err := client.ProbeResourceMetadata(ctx, "drive", []string{"parent:child", "unrelated:child"})
 	require.NoError(t, err)
 	require.True(t, report.Checks[0].MetadataVerified)
-	require.False(t, report.Checks[1].MetadataVerified, "accessible file alone does not prove the submitted parent relationship")
+	require.False(t, report.Checks[1].MetadataVerified,
+		"accessible file alone does not prove the submitted parent relationship")
 }
 
 func TestResourceAccessProbeWikiRejectsIncorrectSpace(t *testing.T) {
@@ -106,7 +107,7 @@ func TestResourceAccessProbeWikiRejectsIncorrectSpace(t *testing.T) {
 			w.WriteHeader(500)
 			return
 		}
-		fmt.Fprint(w, `{"code":0,"data":{"node":{"node_token":"node","space_id":"actual-space","obj_type":"docx","obj_token":"object"}}}`)
+		_, _ = fmt.Fprint(w, `{"code":0,"data":{"node":{"node_token":"node","space_id":"actual-space","obj_type":"docx","obj_token":"object"}}}`)
 	}))
 	defer server.Close()
 	client := fastRetryClient(&Config{AppID: "app", AppSecret: "unused", BaseURL: server.URL}, 0)

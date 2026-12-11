@@ -37,7 +37,9 @@ func TestRequireKBAccessKnownPrivateDenial(t *testing.T) {
 				want int
 			}{
 				{"private-owner", types.ErrPrivateKnowledgeBase, http.StatusForbidden},
-				{"wrapped-private-owner", fmt.Errorf("lookup: %w", types.ErrPrivateKnowledgeBase), http.StatusForbidden},
+				{
+					"wrapped-private-owner", fmt.Errorf("lookup: %w", types.ErrPrivateKnowledgeBase), http.StatusForbidden,
+				},
 				{"database-failure", errors.New("synthetic database unavailable"), http.StatusServiceUnavailable},
 			} {
 				t.Run(fmt.Sprintf("%s/rbac=%t/%s", role, enabled, tc.name), func(t *testing.T) {
@@ -46,7 +48,9 @@ func TestRequireKBAccessKnownPrivateDenial(t *testing.T) {
 					req := httptest.NewRequest(http.MethodGet, "/", nil)
 					ctx := context.WithValue(req.Context(), types.TenantIDContextKey, uint64(1))
 					c.Request = req.WithContext(ctx)
-					RequireKBAccess(KBIDFromParam("id"), role, privateDenialLookup{tc.err}, nil, nil, cfgRBAC(enabled))(c)
+					RequireKBAccess(
+						KBIDFromParam("id"), role, privateDenialLookup{tc.err}, nil, nil, cfgRBAC(enabled),
+					)(c)
 					require.True(t, c.IsAborted())
 					require.NotEmpty(t, c.Errors)
 					var public *apperrors.AppError

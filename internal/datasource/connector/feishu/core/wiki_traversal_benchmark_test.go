@@ -18,13 +18,15 @@ func BenchmarkWikiDirectoryTraversalSerial(b *testing.B) {
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		time.Sleep(5 * time.Millisecond)
 		if r.URL.Path == "/open-apis/auth/v3/tenant_access_token/internal" {
-			fmt.Fprint(w, `{"code":0,"tenant_access_token":"benchmark","expire":7200}`)
+			_, _ = fmt.Fprint(w, `{"code":0,"tenant_access_token":"benchmark","expire":7200}`)
 			return
 		}
 		response := WikiNodeListResponse{}
 		if r.URL.Query().Get("parent_node_token") == "" {
 			for i := 0; i < 8; i++ {
-				response.Data.Items = append(response.Data.Items, WikiNode{NodeToken: fmt.Sprintf("dir%d", i), HasChild: true})
+				response.Data.Items = append(response.Data.Items, WikiNode{
+					NodeToken: fmt.Sprintf("dir%d", i), HasChild: true,
+				})
 			}
 		}
 		_ = json.NewEncoder(w).Encode(response)

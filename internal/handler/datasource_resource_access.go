@@ -8,6 +8,7 @@ import (
 	"github.com/gin-gonic/gin"
 )
 
+// ProbeResourceAccess checks selected resources without changing the data source.
 func (h *DataSourceHandler) ProbeResourceAccess(c *gin.Context) {
 	tenantID := h.getTenantID(c)
 	if tenantID == 0 {
@@ -38,7 +39,9 @@ func (h *DataSourceHandler) ProbeResourceAccess(c *gin.Context) {
 	if err != nil {
 		// Provider/configuration errors can contain internal URLs or sensitive
 		// parameters. Detailed item results already carry safe classified text.
-		c.JSON(http.StatusBadRequest, gin.H{"error": "Resource access could not be verified; check application configuration and authorization"})
+		c.JSON(http.StatusBadRequest, gin.H{
+			"error": "Resource access could not be verified; check application configuration and authorization",
+		})
 		return
 	}
 	c.JSON(http.StatusOK, report)
