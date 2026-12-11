@@ -23,20 +23,20 @@
         </div>
     </div>
 </template>
-<script setup>
+<script setup lang="ts">
 import { watch, ref, onMounted, nextTick } from 'vue';
-import { useI18n } from 'vue-i18n';
+import type { ChatMessage } from '@/api/chat/streamTypes';
 
 const isFold = ref(false)
-const contentInnerRef = ref(null)
-const { t } = useI18n()
-const props = defineProps({
-    // 必填项
-    deepSession: {
-        type: Object,
-        required: false
+const contentInnerRef = ref<HTMLElement | null>(null)
+const props = withDefaults(
+    defineProps<{
+        deepSession?: Pick<ChatMessage, 'thinking' | 'thinkContent'>
+    }>(),
+    {
+        deepSession: () => ({}),
     }
-});
+)
 
 // 初始化时检查：如果 thinking 已完成（从历史记录加载），默认折叠
 onMounted(() => {

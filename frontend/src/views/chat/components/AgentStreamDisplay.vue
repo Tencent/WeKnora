@@ -1230,13 +1230,13 @@ const handleWikiDrawerClick = (e: MouseEvent) => {
   }
 };
 
-// Import icons
+import type { ChatRequestDebugInfo } from '@/utils/chatRequestDebug';
 
 interface SessionData {
   id?: string;
   assistant_message_id?: string;
   request_id?: string;
-  debugRequest?: Record<string, unknown>;
+  debugRequest?: ChatRequestDebugInfo | Record<string, unknown>;
   isAgentMode?: boolean;
   agentEventStream?: any[];
   knowledge_references?: any[];
