@@ -98,7 +98,11 @@ func (s *wikiIngestService) wikiModelCheckpoint(
 }
 
 func validWikiModelCheckpoint(purpose string, result wikiTemplateResult) bool {
-	if strings.TrimSpace(result.Content) == "" || len(result.Content) > wikiModelCheckpointMaxBytes ||
+	return validWikiModelStageResult(purpose, result, wikiModelCheckpointMaxBytes)
+}
+
+func validWikiModelStageResult(purpose string, result wikiTemplateResult, maxBytes int) bool {
+	if strings.TrimSpace(result.Content) == "" || len(result.Content) > maxBytes ||
 		isLengthStopFinishReason(result.FinishReason) {
 		return false
 	}
@@ -111,7 +115,7 @@ func validWikiModelCheckpoint(purpose string, result wikiTemplateResult) bool {
 	case "wiki_knowledge_extract", "wiki_candidate_slug":
 		var parsed combinedExtraction
 		return json.Unmarshal([]byte(cleanLLMJSON(result.Content)), &parsed) == nil &&
-			(len(parsed.Entities) > 0 || len(parsed.Concepts) > 0)
+			(parsed.Entities != nil || parsed.Concepts != nil)
 	case "wiki_deduplication":
 		var parsed struct {
 			Merges map[string]string `json:"merges"`
@@ -139,7 +143,7 @@ func loadDurableWikiModelStage(ctx context.Context, checkpoint *wikiModelCheckpo
 	}
 	var stage wikiSavedModelStage
 	if json.Unmarshal(raw, &stage) != nil || stage.Purpose != checkpoint.purpose ||
-		!validWikiModelCheckpoint(stage.Purpose, stage.Result) {
+		!validWikiModelStageResult(stage.Purpose, stage.Result, (3<<20)-1024) {
 		return wikiTemplateResult{}, false, repository.ErrWikiCheckpointConflict
 	}
 	physicalcall.NoteSourceRecoveryReuse(ctx, "map_result")
@@ -150,7 +154,7 @@ func saveDurableWikiModelStage(ctx context.Context, checkpoint *wikiModelCheckpo
 	if checkpoint == nil || checkpoint.durableBase == "" {
 		return nil
 	}
-	if !validWikiModelCheckpoint(checkpoint.purpose, result) {
+	if !validWikiModelStageResult(checkpoint.purpose, result, (3<<20)-1024) {
 		return repository.ErrWikiCheckpointConflict
 	}
 	raw, err := json.Marshal(wikiSavedModelStage{Purpose: checkpoint.purpose, Result: result})
