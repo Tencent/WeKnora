@@ -2,6 +2,7 @@ package wiki
 
 import (
 	"context"
+	"encoding/json"
 	"testing"
 
 	"github.com/Tencent/WeKnora/internal/datasource/connector/feishu/core"
@@ -120,6 +121,47 @@ func TestWikiLegacyTimestampCursorRefreshesOnce(t *testing.T) {
 	items, _, err = conn.FetchIncremental(context.Background(), cfg, cursor)
 	require.NoError(t, err)
 	require.Empty(t, items)
+}
+
+func TestWikiPartialListingStillDedupesAccessibleShortcut(t *testing.T) {
+	origin := fileNode("origin", "origin.pdf")
+	shortcut := fileNode("shortcut", "origin.pdf", func(n *core.WikiNode) {
+		n.NodeType = "shortcut"
+		n.OriginNodeID = "origin"
+	})
+	dirB := fileNode("dir-b", "目录B", func(n *core.WikiNode) { n.HasChild = true })
+	f := newFakeWikiTree(t,
+		[]core.WikiNode{origin, shortcut, dirB},
+		map[string][]core.WikiNode{
+			"dir-b": {fileNode("b-child", "b.pdf")},
+		},
+	)
+	conn := NewConnector(core.RegionFeishu)
+	cfg := makeConfig(f.cfg, []string{"space1"})
+
+	first, cursor, err := conn.FetchIncremental(context.Background(), cfg, nil)
+	require.NoError(t, err)
+	for _, item := range first {
+		require.NotEqual(t, "shortcut", item.ExternalID,
+			"a complete listing must dedupe the shortcut subtree")
+	}
+
+	// An unrelated directory now fails to list; the original and its shortcut
+	// are still readable. The shortcut must stay deduped instead of returning
+	// as a duplicate document with a new node identity.
+	f.failing = map[string]bool{"dir-b": true}
+	second, next, err := conn.FetchIncremental(context.Background(), cfg, cursor)
+	require.NoError(t, err)
+	for _, item := range second {
+		require.NotEqual(t, "shortcut", item.ExternalID,
+			"an unrelated directory failure must not re-add the deduped shortcut")
+	}
+
+	var fc core.FeishuCursor
+	b, _ := json.Marshal(next.ConnectorCursor)
+	_ = json.Unmarshal(b, &fc)
+	_, ok := fc.SpaceNodeTimes["space1"]["shortcut"]
+	require.False(t, ok, "the shortcut must not re-enter the cursor")
 }
 
 func TestWikiPartialListingKeepsAccessibleShortcut(t *testing.T) {

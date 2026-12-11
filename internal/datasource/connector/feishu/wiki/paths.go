@@ -19,9 +19,24 @@ import (
 // in this complete listing. Never follow origins outside the selected scope:
 // the shortcut can be the only accessible copy of a document.
 func filterShortcutSubtrees(nodes []core.WikiNode) []core.WikiNode {
+	return filterShortcutSubtreesWithFailures(nodes, nil)
+}
+
+// filterShortcutSubtreesWithFailures additionally keeps shortcuts whose origin
+// subtree was only partially listed. A failure in an unrelated directory must
+// not re-introduce a redundant shortcut, but a failure inside the origin's own
+// subtree means the shortcut can still expose descendants the origin listing
+// omitted.
+func filterShortcutSubtreesWithFailures(nodes []core.WikiNode, failures []core.WikiNodeListFailure) []core.WikiNode {
 	byToken := make(map[string]core.WikiNode, len(nodes))
 	for _, n := range nodes {
 		byToken[n.NodeToken] = n
+	}
+	incomplete := make(map[string]bool)
+	for _, failure := range failures {
+		for token := failure.Node.NodeToken; token != "" && !incomplete[token]; token = byToken[token].ParentNodeID {
+			incomplete[token] = true
+		}
 	}
 	redundant := make(map[string]bool)
 	for _, n := range nodes {
@@ -30,6 +45,11 @@ func filterShortcutSubtrees(nodes []core.WikiNode) []core.WikiNode {
 			continue
 		}
 		if n.OriginSpaceID != "" && origin.SpaceID != "" && n.OriginSpaceID != origin.SpaceID {
+			continue
+		}
+		// The origin's own descendants may be missing from a partial listing, so
+		// its shortcut is not provably redundant yet.
+		if incomplete[origin.NodeToken] {
 			continue
 		}
 		// An origin reached only through a shortcut is not an independently
