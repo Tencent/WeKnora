@@ -649,6 +649,20 @@ func (r *knowledgeRepository) UpdateKnowledgeColumns(
 	return r.db.WithContext(ctx).Model(&types.Knowledge{}).Where("id = ?", id).Updates(values).Error
 }
 
+// SetProcessingFileURLSource updates source metadata without overwriting concurrent row state.
+func (r *knowledgeRepository) SetProcessingFileURLSource(
+	ctx context.Context, knowledge *types.Knowledge, filePath string, fileSize int64,
+) (bool, error) {
+	result := r.db.WithContext(ctx).Model(&types.Knowledge{}).
+		Where("id = ? AND tenant_id = ? AND knowledge_base_id = ? AND type = ? AND parse_status = ? AND COALESCE(file_path, '') = ?",
+			knowledge.ID, knowledge.TenantID, knowledge.KnowledgeBaseID, "file_url", types.ParseStatusProcessing, knowledge.FilePath).
+		Updates(map[string]interface{}{
+			"file_path": filePath, "file_size": fileSize,
+			"file_name": knowledge.FileName, "file_type": knowledge.FileType,
+		})
+	return result.RowsAffected == 1, result.Error
+}
+
 // UpdateActiveDeletingKnowledgeColumns only touches rows that are still visible
 // to normal queries and have not moved out of the transient deleting state.
 func (r *knowledgeRepository) UpdateActiveDeletingKnowledgeColumns(
