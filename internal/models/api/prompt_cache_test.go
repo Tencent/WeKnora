@@ -95,6 +95,26 @@ func TestOpenAIUsage_CacheVariants(t *testing.T) {
 		assert.Equal(t, 64, got.CacheReadTokens)
 		assert.Equal(t, 36, got.CacheMissTokens)
 	})
+	t.Run("nested cache write counters", func(t *testing.T) {
+		for _, tc := range []struct {
+			name   string
+			fields string
+			want   int
+		}{
+			{"cache creation only", `"cache_creation_input_tokens":1605`, 1605},
+			{"both aliases", `"cache_write_tokens":1605,"cache_creation_input_tokens":1605`, 1605},
+			{"explicit zero wins", `"cache_write_tokens":0,"cache_creation_input_tokens":1605`, 0},
+		} {
+			t.Run(tc.name, func(t *testing.T) {
+				u, ok := parseUsage(t, `{"usage":{"prompt_tokens":1618,"prompt_tokens_details":{`+tc.fields+`}}}`)
+				require.True(t, ok)
+				got := u.ToTokenUsage(true)
+				assert.True(t, got.CacheReported)
+				assert.Equal(t, tc.want, got.CacheWriteTokens)
+				assert.Equal(t, 1618, got.CacheMissTokens)
+			})
+		}
+	})
 	t.Run("kimi top-level cached_tokens", func(t *testing.T) {
 		u, ok := parseUsage(t, `{"usage":{"prompt_tokens":100,"completion_tokens":5,"cached_tokens":40}}`)
 		require.True(t, ok)
