@@ -188,7 +188,7 @@ func (r *tenantSandboxResolver) Resolve(
 	switch effective.Type {
 	case SandboxTypeDisabled:
 		return NewDisabledManager(), nil
-	case SandboxTypeCube, SandboxTypeE2B, SandboxTypeDocker:
+	case SandboxTypeCube, SandboxTypeE2B, SandboxTypeDocker, SandboxTypeFloo:
 		client, err := r.buildClient(effective)
 		if err != nil {
 			return nil, err
@@ -234,6 +234,8 @@ func (r *tenantSandboxResolver) buildClient(cfg *Config) (RemoteSandboxClient, e
 		// reached over a unix socket as often as over TCP. It installs the
 		// same guarded dialer for TCP endpoints (see newDockerEngineClient).
 		return NewDockerRemoteClient(cfg)
+	case SandboxTypeFloo:
+		return NewFlooRemoteClient(cfg)
 	default:
 		return nil, fmt.Errorf("sandbox: provider %q has no remote client", cfg.Type)
 	}
@@ -266,6 +268,8 @@ func NewRemoteClientForCheck(cfg *Config) (RemoteSandboxClient, error) {
 			return nil, err
 		}
 		return NewDockerRemoteClientForCheck(cfg)
+	case SandboxTypeFloo:
+		return NewFlooRemoteClient(cfg)
 	default:
 		return nil, fmt.Errorf("sandbox: provider %q cannot be probed", cfg.Type)
 	}

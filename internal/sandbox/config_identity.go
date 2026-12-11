@@ -71,6 +71,10 @@ func IdentityOf(tenantCfg *types.TenantSandboxConfig) SandboxIdentity {
 			identity.SandboxDomain = e2bCfg.SandboxDomain
 			identity.ProxyURL = e2bCfg.ProxyURL
 		}
+	case SandboxTypeFloo:
+		if floo := tenantCfg.Floo; floo != nil {
+			identity.APIURL, identity.APIKey = floo.APIURL, floo.APIKey
+		}
 	case SandboxTypeDocker:
 		// The daemon endpoint is both planes at once: containers are created,
 		// exec'd and deleted over the same socket, so re-pointing it strands
