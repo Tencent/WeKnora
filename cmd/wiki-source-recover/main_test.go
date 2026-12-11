@@ -230,6 +230,11 @@ func TestWikiSourceRecoveryPostgresPreviewIsScopedAndIdempotent(t *testing.T) {
 		db.Model(&types.TaskPendingOp{}).Where("scope='wiki_source_recovery_plan'").Count(&planRows).Error,
 	)
 	require.EqualValues(t, 1, planRows)
+	t.Run("missing_trigger_keeps_positive_budget", func(t *testing.T) {
+		reviewed, readErr := read(4)
+		require.NoError(t, readErr)
+		testMissingSourceTrigger(t, db, audit, reviewed)
+	})
 	var original types.TaskPendingOp
 	require.NoError(t, db.Where("id=?", op.ID).Take(&original).Error)
 	require.JSONEq(t, string(op.Payload), string(original.Payload))

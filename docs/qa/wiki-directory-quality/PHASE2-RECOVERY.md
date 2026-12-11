@@ -97,6 +97,14 @@ Failed output revalidation does not return an assembled body.
    Active tasks, paid plans, changed snapshots and mismatched payloads are
    rejected. The source operation, counters and plan budget remain unchanged;
    an unknown Redis acknowledgement requires inspection rather than replay.
+
+   If SQL committed a plan but Redis never accepted its stable trigger,
+   `-rearm-missing-trigger` previews and repairs that exact missing delivery.
+   It requires an unchanged existing plan and budget, the original unclaimed
+   source operation, the same reviewed snapshot, confirmed Redis absence and
+   zero physical-call records for the plan. It rechecks under the plan lock
+   and enqueues the same stable ID with no automatic retry. It cannot repair
+   an uninspectable queue, replay a paid or uncertain call, or increase a cap.
 5. Converge native finalize/retract work, then audit every original cohort member and
    reconcile SQL, Redis, workers and physical calls. Verify MCP index, search and read
    through both protocol and real clients; retain partial where proof is unavailable.
