@@ -2,8 +2,10 @@ package access
 
 import (
 	"context"
+	"encoding/json"
 	"strings"
 
+	"github.com/Tencent/WeKnora/internal/searchutil"
 	"github.com/Tencent/WeKnora/internal/types"
 	"github.com/Tencent/WeKnora/internal/types/interfaces"
 )
@@ -77,15 +79,36 @@ func (a MessageKBShareAuthorizer) resourceAccessibleViaSharedKB(
 	callerTenantID uint64,
 	callerTenantRole types.TenantRole,
 ) bool {
-	if a.ShareGuard == nil || a.KBs == nil || a.Bindings == nil || message == nil || resource == nil {
+	if message == nil || resource == nil {
 		return false
 	}
 	handle, ok := types.ParseResourcePath(types.BuildResourcePath(resource.Handle))
 	if !ok {
 		return false
 	}
+	return a.referenceAccessibleViaSharedKB(
+		ctx, message, types.BuildResourcePath(handle), resource.TenantID, callerTenantID, callerTenantRole)
+}
 
-	kbIDs := a.collectSharedKBEvidenceIDs(ctx, message, handle)
+// referenceAccessibleViaSharedKB authorizes either a canonical resource://
+// handle or an exact legacy provider path (for example
+// local://7/exports/chart.png) that predates the resource catalog. Legacy
+// paths still need a live resource binding, so a raw string copied into the
+// answer alone never grants access.
+func (a MessageKBShareAuthorizer) referenceAccessibleViaSharedKB(
+	ctx context.Context,
+	message *types.Message,
+	reference string,
+	ownerTenantID, callerTenantID uint64,
+	callerTenantRole types.TenantRole,
+) bool {
+	reference = strings.TrimSpace(reference)
+	if a.ShareGuard == nil || a.KBs == nil || a.Bindings == nil ||
+		message == nil || ownerTenantID == 0 || reference == "" {
+		return false
+	}
+
+	kbIDs := a.collectSharedKBEvidenceIDs(ctx, message, reference)
 	if len(kbIDs) == 0 {
 		return false
 	}
@@ -96,7 +119,7 @@ func (a MessageKBShareAuthorizer) resourceAccessibleViaSharedKB(
 	}
 	permissions := NewKBSharePermissions(ctx, a.ShareGuard, callerTenantID, callerTenantRole)
 	for _, kb := range kbs {
-		if kb == nil || kb.TenantID != resource.TenantID {
+		if kb == nil || kb.TenantID != ownerTenantID {
 			continue
 		}
 		if types.AuthorizeTenantAPIKeyKnowledgeBases(ctx, kb.ID) != nil {
@@ -105,7 +128,7 @@ func (a MessageKBShareAuthorizer) resourceAccessibleViaSharedKB(
 		shared, err := permissions.Check(kb.ID, types.OrgRoleViewer)
 		if err == nil && shared {
 			bound, bindingErr := a.Bindings.IsReferencedByKnowledgeBase(
-				ctx, resource.TenantID, kb.ID, types.BuildResourcePath(handle))
+				ctx, ownerTenantID, kb.ID, reference)
 			if bindingErr == nil && bound {
 				return true
 			}
@@ -117,7 +140,7 @@ func (a MessageKBShareAuthorizer) resourceAccessibleViaSharedKB(
 func (a MessageKBShareAuthorizer) collectSharedKBEvidenceIDs(
 	ctx context.Context,
 	message *types.Message,
-	handle string,
+	reference string,
 ) []string {
 	seenKB := make(map[string]bool)
 	seenKnowledge := make(map[string]bool)
@@ -137,12 +160,11 @@ func (a MessageKBShareAuthorizer) collectSharedKBEvidenceIDs(
 		knowledgeIDs = append(knowledgeIDs, id)
 	}
 
-	want := types.BuildResourcePath(handle)
 	for _, ref := range message.KnowledgeReferences {
 		if ref == nil {
 			continue
 		}
-		if searchResultHasResourceHandle(ref, handle) {
+		if searchResultHasReference(ref, reference) {
 			if ref.KnowledgeBaseID != "" {
 				addKB(ref.KnowledgeBaseID)
 			} else {
@@ -150,7 +172,7 @@ func (a MessageKBShareAuthorizer) collectSharedKBEvidenceIDs(
 			}
 		}
 		for _, img := range ref.MatchedImages {
-			if img.URL != want {
+			if img.URL != reference {
 				continue
 			}
 			if kbID := firstNonEmptyString(img.KnowledgeBaseID, ref.KnowledgeBaseID); kbID != "" {
@@ -160,7 +182,7 @@ func (a MessageKBShareAuthorizer) collectSharedKBEvidenceIDs(
 			}
 		}
 	}
-	collectKBEvidenceFromValue(message.AgentSteps, handle, "", "", addKB, addKnowledge)
+	collectKBEvidenceFromValue(message.AgentSteps, reference, "", "", addKB, addKnowledge)
 
 	if a.Knowledges != nil {
 		for _, knowledgeID := range knowledgeIDs {
@@ -174,35 +196,66 @@ func (a MessageKBShareAuthorizer) collectSharedKBEvidenceIDs(
 	return kbIDs
 }
 
-func searchResultHasResourceHandle(ref *types.SearchResult, handle string) bool {
-	if ref == nil {
+func searchResultHasReference(ref *types.SearchResult, reference string) bool {
+	if ref == nil || reference == "" {
 		return false
 	}
-	if textHasResourceHandle(ref.Content, handle) ||
-		textHasResourceHandle(ref.MatchedContent, handle) ||
-		textHasResourceHandle(ref.ImageInfo, handle) {
+	if textHasReference(ref.Content, reference) ||
+		textHasReference(ref.MatchedContent, reference) ||
+		imageInfoHasReference(ref.ImageInfo, reference) {
 		return true
 	}
 	// EvidenceHandles carries storage references a citation source exposed to
 	// the model after merge scoping kept them out of the text fields above.
-	// Entries are canonical ScanResourceReferences output, so exact equality
-	// keeps the match fail-closed.
-	want := types.BuildResourcePath(handle)
+	// Entries are canonical storage references, so exact equality keeps the
+	// match fail-closed.
 	for _, evidence := range ref.EvidenceHandles {
-		if evidence == want {
+		if evidence == reference {
 			return true
 		}
 	}
 	return false
 }
 
-func textHasResourceHandle(text, handle string) bool {
-	if text == "" || handle == "" {
+// imageInfoHasReference reads the structured URL fields rather than scanning
+// caption/OCR prose, so a path merely mentioned inside an image description
+// cannot authorize another file.
+func imageInfoHasReference(imageInfo, reference string) bool {
+	if textHasReference(imageInfo, reference) {
+		return true
+	}
+	var infos []types.ImageInfo
+	if json.Unmarshal([]byte(imageInfo), &infos) != nil {
 		return false
 	}
-	want := types.BuildResourcePath(handle)
-	for _, ref := range types.ScanResourceReferences(text) {
-		if ref == want {
+	for _, info := range infos {
+		if strings.TrimSpace(info.URL) == reference ||
+			strings.TrimSpace(info.OriginalURL) == reference {
+			return true
+		}
+	}
+	return false
+}
+
+func textHasReference(text, reference string) bool {
+	if text == "" || reference == "" {
+		return false
+	}
+	if _, resource := types.ParseResourcePath(reference); resource {
+		for _, ref := range types.ScanResourceReferences(text) {
+			if ref == reference {
+				return true
+			}
+		}
+		return false
+	}
+	// Legacy provider paths are only evidence when the whole structured value
+	// or an exact Markdown image destination names them.
+	if text == reference {
+		return true
+	}
+	for _, image := range searchutil.MarkdownImageRegex.FindAllStringSubmatch(text, -1) {
+		if strings.TrimSpace(image[2]) == reference {
 			return true
 		}
 	}
@@ -211,12 +264,12 @@ func textHasResourceHandle(text, handle string) bool {
 
 func collectKBEvidenceFromValue(
 	v interface{},
-	handle, kbID, knowledgeID string,
+	reference, kbID, knowledgeID string,
 	addKB, addKnowledge func(string),
 ) {
 	switch val := v.(type) {
 	case string:
-		if !textHasResourceHandle(val, handle) {
+		if !textHasReference(val, reference) {
 			return
 		}
 		if kbID != "" {
@@ -226,18 +279,18 @@ func collectKBEvidenceFromValue(
 		addKnowledge(knowledgeID)
 	case types.AgentSteps:
 		for _, step := range val {
-			collectKBEvidenceFromValue(step, handle, kbID, knowledgeID, addKB, addKnowledge)
+			collectKBEvidenceFromValue(step, reference, kbID, knowledgeID, addKB, addKnowledge)
 		}
 	case types.AgentStep:
-		collectKBEvidenceFromValue(val.ToolCalls, handle, kbID, knowledgeID, addKB, addKnowledge)
+		collectKBEvidenceFromValue(val.ToolCalls, reference, kbID, knowledgeID, addKB, addKnowledge)
 	case []types.ToolCall:
 		for _, call := range val {
-			collectKBEvidenceFromValue(call, handle, kbID, knowledgeID, addKB, addKnowledge)
+			collectKBEvidenceFromValue(call, reference, kbID, knowledgeID, addKB, addKnowledge)
 		}
 	case types.ToolCall:
 		if val.Result != nil {
-			collectKBEvidenceFromValue(val.Result.Output, handle, kbID, knowledgeID, addKB, addKnowledge)
-			collectKBEvidenceFromValue(val.Result.Data, handle, kbID, knowledgeID, addKB, addKnowledge)
+			collectKBEvidenceFromValue(val.Result.Output, reference, kbID, knowledgeID, addKB, addKnowledge)
+			collectKBEvidenceFromValue(val.Result.Data, reference, kbID, knowledgeID, addKB, addKnowledge)
 		}
 	case map[string]interface{}:
 		nextKB := firstNonEmptyString(
@@ -247,29 +300,29 @@ func collectKBEvidenceFromValue(
 		)
 		nextKnowledge := firstNonEmptyString(stringFromAnyMap(val, "knowledge_id"), knowledgeID)
 		for _, nested := range val {
-			collectKBEvidenceFromValue(nested, handle, nextKB, nextKnowledge, addKB, addKnowledge)
+			collectKBEvidenceFromValue(nested, reference, nextKB, nextKnowledge, addKB, addKnowledge)
 		}
 	case map[string]string:
 		nextKB := firstNonEmptyString(val["knowledge_base_id"], val["knowledge_base"], kbID)
 		nextKnowledge := firstNonEmptyString(val["knowledge_id"], knowledgeID)
 		for _, nested := range val {
-			collectKBEvidenceFromValue(nested, handle, nextKB, nextKnowledge, addKB, addKnowledge)
+			collectKBEvidenceFromValue(nested, reference, nextKB, nextKnowledge, addKB, addKnowledge)
 		}
 	case []interface{}:
 		for _, item := range val {
-			collectKBEvidenceFromValue(item, handle, kbID, knowledgeID, addKB, addKnowledge)
+			collectKBEvidenceFromValue(item, reference, kbID, knowledgeID, addKB, addKnowledge)
 		}
 	case []string:
 		for _, item := range val {
-			collectKBEvidenceFromValue(item, handle, kbID, knowledgeID, addKB, addKnowledge)
+			collectKBEvidenceFromValue(item, reference, kbID, knowledgeID, addKB, addKnowledge)
 		}
 	case []map[string]interface{}:
 		for _, item := range val {
-			collectKBEvidenceFromValue(item, handle, kbID, knowledgeID, addKB, addKnowledge)
+			collectKBEvidenceFromValue(item, reference, kbID, knowledgeID, addKB, addKnowledge)
 		}
 	case []map[string]string:
 		for _, item := range val {
-			collectKBEvidenceFromValue(item, handle, kbID, knowledgeID, addKB, addKnowledge)
+			collectKBEvidenceFromValue(item, reference, kbID, knowledgeID, addKB, addKnowledge)
 		}
 	}
 }
