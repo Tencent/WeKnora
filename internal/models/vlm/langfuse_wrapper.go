@@ -49,17 +49,19 @@ func (l *langfuseVLM) PredictWithOptions(
 		},
 	})
 
-	result, err := l.inner.PredictWithOptions(genCtx, imgBytes, prompt, opts)
+	result, reported, err := predictWithUsage(genCtx, l.inner, imgBytes, prompt, opts)
+	usage := langfuse.ModelUsage(reported)
 
-	// VLMs don't return token usage; approximate prompt tokens for cost
-	// tracking in Langfuse (users can configure per-model pricing in the UI).
-	promptTokens := len([]rune(prompt))/4 + 1
-	outputTokens := len([]rune(result)) / 4
-	usage := &langfuse.TokenUsage{
-		Input:  promptTokens,
-		Output: outputTokens,
-		Total:  promptTokens + outputTokens,
-		Unit:   "TOKENS",
+	// Fall back to the text estimate when the provider omits usage.
+	if usage == nil {
+		promptTokens := len([]rune(prompt))/4 + 1
+		outputTokens := len([]rune(result)) / 4
+		usage = &langfuse.TokenUsage{
+			Input:  promptTokens,
+			Output: outputTokens,
+			Total:  promptTokens + outputTokens,
+			Unit:   "TOKENS",
+		}
 	}
 
 	gen.Finish(result, usage, err)
