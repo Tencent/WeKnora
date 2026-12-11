@@ -5,6 +5,7 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"math"
 	"strings"
 	"testing"
 
@@ -211,7 +212,7 @@ func TestCreate_From_KBReplacesSourceList(t *testing.T) {
 }
 
 func TestCreate_Temperature_Bounds(t *testing.T) {
-	for _, badT := range []float64{-0.1, 2.1, 100.0} {
+	for _, badT := range []float64{-0.1, 2.1, 100.0, math.NaN()} {
 		t.Run(fmt.Sprintf("t=%g", badT), func(t *testing.T) {
 			cmd := NewCmdCreate(nil)
 			cmd.SetArgs([]string{"Test", "--model", "model-x", "--temperature", fmt.Sprintf("%f", badT)})
