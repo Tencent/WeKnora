@@ -2647,6 +2647,14 @@ func splitSummaryLine(raw string) (summary string, content string) {
 // publishDraftPages transitions draft pages to published status after ingest completes.
 // This ensures users don't see half-built pages during the ingest process.
 func (s *wikiIngestService) publishDraftPages(ctx context.Context, kbID string, slugs []string) error {
+	if pages, ok := s.wikiService.(*wikiPageService); ok {
+		if handled, err := repository.PublishVerifiedWikiDrafts(ctx, pages.repo, kbID, slugs); handled {
+			if err != nil {
+				recordWikiPostError(ctx, err)
+			}
+			return err
+		}
+	}
 	var failures []error
 	for _, slug := range slugs {
 		page, err := s.wikiService.GetPageBySlug(ctx, kbID, slug)
