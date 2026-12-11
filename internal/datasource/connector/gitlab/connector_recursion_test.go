@@ -23,6 +23,7 @@ func TestConnectorFetchesNestedDirectories(t *testing.T) {
 	} {
 		t.Run(mode, func(t *testing.T) {
 			allowLocalGitLabServer(t)
+			fetching := true
 			dirs := []string{"docs", "docs/a", "docs/a/b", "docs/a/b/c", "docs/a/b/c/d"}
 			server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 				w.Header().Set("Content-Type", "application/json")
@@ -38,7 +39,11 @@ func TestConnectorFetchesNestedDirectories(t *testing.T) {
 				case "/api/v4/projects/1/repository/tree":
 					dir := r.URL.Query().Get("path")
 					index := slices.Index(dirs, dir)
-					if index < 0 || r.URL.Query().Get("ref") != "main" {
+					expectedRef := "main"
+					if fetching {
+						expectedRef = "head"
+					}
+					if index < 0 || r.URL.Query().Get("ref") != expectedRef {
 						http.Error(w, "unexpected tree scope", http.StatusBadRequest)
 						return
 					}
@@ -62,6 +67,10 @@ func TestConnectorFetchesNestedDirectories(t *testing.T) {
 				default:
 					if strings.HasPrefix(r.URL.Path, "/api/v4/projects/1/repository/files/docs/") &&
 						strings.HasSuffix(r.URL.Path, "/raw") {
+						if r.URL.Query().Get("ref") != "head" {
+							http.Error(w, "file was not pinned to the enumerated commit", http.StatusConflict)
+							return
+						}
 						_, _ = fmt.Fprint(w, "# same content")
 						return
 					}
@@ -100,6 +109,7 @@ func TestConnectorFetchesNestedDirectories(t *testing.T) {
 				require.Equal(t, dir+"/README.md", items[i].Metadata["gitlab_path"])
 			}
 
+			fetching = false
 			resources, err := connector.ListResources(context.Background(), cfg, "1:docs")
 			require.NoError(t, err)
 			require.Len(t, resources, 1)

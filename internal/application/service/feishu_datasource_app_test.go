@@ -467,6 +467,69 @@ func TestDataSourceService_FeishuSystemAppAndAtomicSwitch(t *testing.T) {
 		assert.Equal(t, customSecret, parsedCustom.Credentials["app_secret"])
 	})
 
+	t.Run("mode switch survives a failed follow-up config update without scope drift", func(t *testing.T) {
+		// The frontend commits the credential-mode switch before the main data
+		// source PUT. If that PUT fails, the row keeps the new mode while the
+		// switch has already preserved resource_ids — mode and scope must stay
+		// mutually consistent rather than half-applied.
+		customBlob, err := (&types.DataSourceConfig{
+			Type:        types.ConnectorTypeFeishu,
+			ResourceIDs: []string{"space-keep"},
+			Credentials: map[string]interface{}{
+				"app_id":     customAppID,
+				"app_secret": customSecret,
+				"base_url":   srv.URL,
+			},
+		}).ToJSON()
+		require.NoError(t, err)
+		dsAfterFailedSave, err := dsSvc.CreateDataSource(context.Background(), &types.DataSource{
+			TenantID:        1,
+			KnowledgeBaseID: "kb-sys",
+			Name:            "mode-then-failed-save",
+			Type:            types.ConnectorTypeFeishu,
+			Status:          types.DataSourceStatusActive,
+			Config:          customBlob,
+		})
+		require.NoError(t, err)
+
+		_, err = dsSvc.SwitchDataSourceCredentialMode(
+			context.Background(), dsAfterFailedSave.ID, "system", nil)
+		require.NoError(t, err)
+
+		// The follow-up PUT carries the new selection but an invalid parser
+		// override, so validation rejects it before persistence. The body is
+		// marshalled directly, as an HTTP client would send it: ToJSON already
+		// refuses invalid overrides, and this test needs the request to reach
+		// UpdateDataSource's own validation instead.
+		rejectedBlob, err := json.Marshal(map[string]interface{}{
+			"type":         types.ConnectorTypeFeishu,
+			"resource_ids": []string{"space-keep", "space-new"},
+			"settings": map[string]interface{}{
+				"credential_source":                   types.CredentialSourceSystem,
+				types.FeishuDocumentParserSettingsKey: map[string]interface{}{"": map[string]interface{}{}},
+			},
+		})
+		require.NoError(t, err)
+		_, err = dsSvc.UpdateDataSource(context.Background(), &types.DataSource{
+			ID:              dsAfterFailedSave.ID,
+			TenantID:        1,
+			KnowledgeBaseID: "kb-sys",
+			Type:            types.ConnectorTypeFeishu,
+			Config:          types.JSON(rejectedBlob),
+		})
+		require.Error(t, err)
+
+		persisted, err := fixture.dsRepo.FindByID(context.Background(), dsAfterFailedSave.ID)
+		require.NoError(t, err)
+		parsed, err := persisted.ParseConfig()
+		require.NoError(t, err)
+		assert.True(t, parsed.UsesSystemFeishu(types.ConnectorTypeFeishu),
+			"the committed mode switch must remain in effect")
+		assert.Equal(t, []string{"space-keep"}, parsed.ResourceIDs,
+			"a failed follow-up update must not half-apply the new scope")
+		assert.Empty(t, parsed.Credentials, "system mode stores no secrets")
+	})
+
 	t.Run("lark rejects mode switch and ValidateCredentials system mode", func(t *testing.T) {
 		err := dsSvc.ValidateCredentials(context.Background(), types.ConnectorTypeLark, map[string]interface{}{
 			"credential_source": types.CredentialSourceSystem,

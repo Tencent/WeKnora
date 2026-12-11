@@ -32,6 +32,10 @@ const (
 	SearchWorkQueue
 	CandidateCompute
 	CandidateJoin
+	WikiCandidateSQL
+	WikiSeal
+	WikiLinkedPages
+	GitLabAuthorization
 	stageCount
 )
 
@@ -49,6 +53,7 @@ var names = [stageCount]string{
 	"usage_analytics", "wiki_source_proof", "wiki_candidates", "wiki_output_proof",
 	"search_work_queue",
 	"candidate_compute", "candidate_join",
+	"wiki_candidate_sql", "wiki_seal", "wiki_linked_pages", "gitlab_authorization",
 }
 
 // Trace belongs to one HTTP request; no user ID, query, result, or Key is stored.
