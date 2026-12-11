@@ -1,19 +1,22 @@
 # BrowserSkill upstream integration
 
-The extension and daemon are based on the official `ext-v0.4.1` and
-`cli-v0.4.1` tags, both at commit
-`b8f2d4f0fa35c8c7c866229e1cf3b3329ae39de5`. Both report version `0.4.1`
-and protocol `1.8`; the exact source baseline is recorded in
+The extension and daemon are based on the official `ext-v0.6.0` and
+`cli-v0.6.0` tags, both at commit
+`84e3a245ad27e0482ec2763d623ac6e0fd885f92`. Both report version `0.6.0`
+and protocol `2.0`; the exact source baseline is recorded in
 `scripts/browserskill-release.json`. The daemon is built with
 `cargo build --locked --release -p bsk` from the same commit as the extension.
 Native builds require Rust/Cargo and a C compiler (plus CMake on Linux).
 Docker builds on the target architecture.
 
-The 0.4.1 extension requires daemon protocol 1.6 or later, so the previous
-0.3.1 daemon (protocol 1.3) cannot connect. Target-policy actions require
-protocol 1.8 on both peers. End active tasks, rebuild/redeploy the app and
-restart it to replace its running daemon, then update the frontend and extension.
-Updating a binary on disk alone does not replace a running daemon.
+Protocol 2.0 is a major-version break: the 0.6.0 extension and daemon require
+each other and no longer connect to 1.x peers. Extension 0.5.0 used protocol
+1.9 and the previous 0.4.1 baseline used protocol 1.8, so both are rejected by
+the current daemon. End active tasks, rebuild/redeploy the app and restart it
+to replace its running daemon, then update the frontend and extension. Updating
+a binary on disk alone does not replace a running daemon. The connection page
+reports a rejected handshake with the peer and daemon protocol versions instead
+of leaving the browser permanently unexplained as offline.
 
 ## Shared control
 
@@ -77,7 +80,7 @@ stops preview polling in WeKnora. Completed tasks use native session stop.
 
 The preview and focus side channel is now the official optional UI channel
 documented in the upstream
-[remote connection contract](https://github.com/Tencent/BrowserSkill/blob/b8f2d4f0fa35c8c7c866229e1cf3b3329ae39de5/docs/remote-extension-connection.md#optional-ui-channel).
+[remote connection contract](https://github.com/Tencent/BrowserSkill/blob/84e3a245ad27e0482ec2763d623ac6e0fd885f92/docs/remote-extension-connection.md#optional-ui-channel).
 Only authenticated remote sockets handle these request frames; they bypass the
 native automation queue and never start a session:
 
@@ -98,7 +101,7 @@ error except `unknown_method` to a transient preview failure. Extensions built
 before PR #296 answer `unknown_method`;
 WeKnora then disables preview polling and reports the extension as outdated.
 
-## Behavior of the 0.4.1 extension
+## Behavior of the 0.6.0 extension
 
 - Remote tasks use official dedicated Agent Windows. No `tabGroups` permission.
 - Popup attribution follows upstream PR #297: only a main-frame navigation
@@ -123,7 +126,7 @@ WeKnora then disables preview polling and reports the extension as outdated.
 - Human help follows the upstream focus/confirmation behavior.
 - Remote upload/download remain unsupported, as defined upstream.
 
-Users need extension 0.4.1 or later, from the Chrome Web Store, Edge Add-ons or
+Users need extension 0.6.0 or later, from the Chrome Web Store, Edge Add-ons or
 the bundled ZIP. Upgrade unpacked installs by replacing the existing extension
 directory and reloading it after ending active tasks. Keeping the extension ID preserves the
 migrated credentials; installing under a new ID requires pairing again.

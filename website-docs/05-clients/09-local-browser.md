@@ -4,13 +4,13 @@ WeKnora 通过 BrowserSkill daemon 和 [BrowserSkill](https://github.com/Tencent
 
 ## 安装扩展
 
-扩展需要 **0.4.1 及以上**版本，任选一种方式安装：
+扩展需要 **0.6.0 及以上**版本，任选一种方式安装：
 
 - Chrome：[Chrome 应用商店](https://chromewebstore.google.com/detail/hhcmgoofomhgciiibhipgmgkgnoenaoi)
 - Edge：[Edge 加载项](https://microsoftedge.microsoft.com/addons/detail/browserskill/emacgiaaaiojkkpkddmmdfhmokgmnikg)
 - 配套 ZIP：无法访问商店时，在「浏览器连接」页的「手动安装（备用）」下载。解压后在 `chrome://extensions`（Edge 为 `edge://extensions`）开启「开发者模式」，选择「加载已解压的扩展程序」。
 
-已连接的扩展版本低于 0.4.1 时，「浏览器连接」页会提示升级。
+已连接的扩展版本低于 0.6.0 时，「浏览器连接」页会提示升级。
 
 ## 配对与使用
 
@@ -60,7 +60,7 @@ WeKnora 通过 BrowserSkill daemon 和 [BrowserSkill](https://github.com/Tencent
 
 ```dotenv
 BROWSERSKILL_BINARY=/opt/weknora/browserskill/bsk
-BROWSERSKILL_EXTENSION_PATH=/opt/weknora/browserskill/browser-skill-weknora-0.4.1.zip
+BROWSERSKILL_EXTENSION_PATH=/opt/weknora/browserskill/browser-skill-weknora-0.6.0.zip
 BROWSERSKILL_MAX_CONNECTIONS=32
 ```
 
@@ -72,9 +72,9 @@ BROWSERSKILL_PUBLIC_URL=wss://weknora.example.com/api/v1/local-browser/extension
 
 本机可用 localhost WS，远端要求浏览器信任的 WSS 证书。内网可以使用受信任的企业 CA。显式设置 `BROWSERSKILL_BINARY=` 可关闭能力；修改 Docker 环境变量后使用 `docker compose up -d app frontend` 重建容器。
 
-0.4.1 扩展最低要求 daemon 协议 1.6，旧 0.3.1 daemon 使用协议 1.3，因此无法连接。当前配套版本两端均使用协议 1.8。升级时先结束正在执行的浏览器任务，重建并重启 app，再更新 frontend 和扩展；仅替换磁盘上的 `bsk` 不会更新正在运行的 daemon。
+协议 2.0 是主版本升级：0.6.0 扩展与 daemon 必须配套使用，不再兼容 1.x 对端。0.5.0 扩展使用协议 1.9，旧 0.4.1 基线使用协议 1.8，均会被当前的 daemon 拒绝。升级时先结束正在执行的浏览器任务，重建并重启 app，再更新 frontend 和扩展；仅替换磁盘上的 `bsk` 不会更新正在运行的 daemon。握手被拒绝时，「浏览器连接」页会显示对端与 daemon 的协议版本及处理建议，而不是只显示离线。
 
-配套扩展和 daemon 必须一同升级，扩展需要 0.4.1 及以上（Chrome 应用商店、Edge 加载项或配套 ZIP 均可）。覆盖原解压目录并重新加载可保留扩展 ID，重新安装导致 ID 改变时需要重新配对。分发时保留 `BrowserSkill-LICENSE`。
+配套扩展和 daemon 必须一同升级，扩展需要 0.6.0 及以上（Chrome 应用商店、Edge 加载项或配套 ZIP 均可）。覆盖原解压目录并重新加载可保留扩展 ID，重新安装导致 ID 改变时需要重新配对。分发时保留 `BrowserSkill-LICENSE`。
 
 ## 多副本与入口代理
 
@@ -102,8 +102,8 @@ Kubernetes 可使用 Pod IP 组成直连地址。不要用各副本独立的 SQL
 | 现象 | 检查方向 |
 | --- | --- |
 | 无配套扩展下载或能力不可用 | daemon 与扩展文件路径、可执行权限、目标架构和 app 镜像版本 |
-| 提示扩展版本过低 | 从 Chrome 应用商店、Edge 加载项或配套 ZIP 升级到 0.4.1 及以上，覆盖原解压目录后重新加载 |
-| 扩展提示 CLI/daemon 过旧 | 重建并重启 WeKnora app，确认 `BROWSERSKILL_BINARY` 指向配套 0.4.1 daemon；远程连接使用的是服务端 daemon |
+| 提示扩展版本过低 | 从 Chrome 应用商店、Edge 加载项或配套 ZIP 升级到 0.6.0 及以上，覆盖原解压目录后重新加载 |
+| 扩展提示 CLI/daemon 过旧 | 重建并重启 WeKnora app，确认 `BROWSERSKILL_BINARY` 指向配套 0.6.0 daemon；远程连接使用的是服务端 daemon |
 | 授权成功但 WSS 失败 | 公网地址/端口、受信任证书、外层代理 WebSocket Upgrade |
 | 设备连接正常但任务不执行 | 本轮开关、任务是否暂停、是否等待标签借用或人工帮助 |
 | 没有人工帮助提示 | 执行记录是否调用 `request_help`；扩展是否禁用了人工帮助 |

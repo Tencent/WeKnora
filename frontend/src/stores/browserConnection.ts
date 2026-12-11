@@ -6,6 +6,8 @@ export type BrowserAccountStatus = {
   connected: boolean
   device?: { id: string; label: string; last_seen_at: string }
   extension_available: boolean
+  extension_version?: string
+  last_error?: string
 }
 
 type BrowserConnectionState = BrowserAccountStatus & {
@@ -22,6 +24,8 @@ export const useBrowserConnectionStore = defineStore('browserConnection', {
     enabled: false,
     connected: false,
     extension_available: false,
+    extension_version: undefined,
+    last_error: undefined,
     loaded: false,
     subscribers: 0,
   }),
@@ -35,6 +39,8 @@ export const useBrowserConnectionStore = defineStore('browserConnection', {
       this.connected = data.connected === true
       this.device = data.device
       this.extension_available = data.extension_available === true
+      this.extension_version = data.extension_version
+      this.last_error = data.last_error
       this.loaded = true
     },
     async refresh() {

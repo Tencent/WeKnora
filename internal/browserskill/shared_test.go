@@ -46,7 +46,7 @@ func TestAccountReportsConnectedExtensionVersion(t *testing.T) {
 	account, err := m.Account(ctx, scope)
 	require.NoError(t, err)
 	require.True(t, account.Connected)
-	require.Equal(t, "0.4.1", account.ExtensionVersion)
+	require.Equal(t, "0.6.0", account.ExtensionVersion)
 
 	require.NoError(t, fixture.ws.Close())
 	require.Eventually(t, func() bool { return !m.Status(scope, "").Connected }, time.Second, 10*time.Millisecond)
@@ -113,7 +113,13 @@ func TestSharedControlPassesExplicitReceiptsAndExpectations(t *testing.T) {
 	}
 	_, err = m.Call(ctx, s, "chat", "fill", map[string]any{"selector": "#name", "value": "unobserved"})
 	require.NoError(t, err)
-	require.NotContains(t, <-requests, "context_id", "the gateway must never manufacture a receipt")
+	implicit := <-requests
+	// Protocol 2.0 daemons may reuse the negotiated target context, but the
+	// gateway must never fabricate the single-use observation receipt.
+	if contextID, ok := implicit["context_id"]; ok {
+		require.Equal(t, "observed-context", contextID)
+	}
+	require.NotContains(t, implicit, "observation_id")
 }
 
 func TestResumeRequiresBrowserControlHandback(t *testing.T) {
@@ -172,8 +178,8 @@ func connectSharedFixture(
 	require.NoError(
 		t,
 		ws.WriteJSON(map[string]any{"id": "handshake", "method": "system.handshake", "params": map[string]any{
-			"client": "browser-skill-extension", "version": "0.4.1",
-			"protocol_version": "1.8", "min_compatible_protocol": "1.6",
+			"client": "browser-skill-extension", "version": "0.6.0",
+			"protocol_version": "2.0", "min_compatible_protocol": "2.0",
 			"instance_id": claimedID, "label": scope.User,
 			"browser": map[string]string{"name": "chrome", "version": "125"},
 		}}),
@@ -674,6 +680,12 @@ func TestWindowInterruptResumesSameTask(t *testing.T) {
 			require.ErrorContains(t, err, "paused")
 			require.NoError(t, m.Control(ctx, s, "chat", "resume"))
 			require.Equal(t, id, m.Status(s, "chat").SessionID)
+			if running {
+				// Protocol 2.0 records the cancelled navigation as an uncertain effect.
+				// A sync reconciles that state before the next mutation.
+				_, err = m.Call(ctx, s, "chat", "cooperate", map[string]any{"action": "sync"})
+				require.NoError(t, err)
+			}
 			_, err = m.Call(ctx, s, "chat", "navigate", map[string]any{"url": "https://continued.example"})
 			require.NoError(t, err, "the first action after explicit resume must not consume a stale interrupt")
 		})

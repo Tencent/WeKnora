@@ -87,6 +87,7 @@ type device struct {
 	runtime          *daemon
 	browserID        string
 	extensionVersion string
+	handshakeError   string
 	upstream         *websocket.Conn
 	conn             *websocket.Conn
 	ready            bool
@@ -166,6 +167,11 @@ func (m *Manager) Status(s Scope, session string) Status {
 	result.Connected = d.conn != nil && d.ready && time.Now().Before(d.expires)
 	if result.Connected {
 		result.ExtensionVersion = d.extensionVersion
+	} else if d.handshakeError != "" {
+		// Keep the rejected extension's identity visible so the user can act on
+		// the compatibility error instead of only seeing a permanent offline state.
+		result.ExtensionVersion = d.extensionVersion
+		result.LastError = d.handshakeError
 	}
 	if t := d.tasks[session]; t != nil {
 		result.Selected = t.selected
@@ -321,7 +327,11 @@ func disconnectDeviceLocked(d *device) {
 	d.conn, d.upstream = nil, nil
 	d.ready = false
 	d.browserID = ""
-	d.extensionVersion = ""
+	if d.handshakeError == "" {
+		// A failed handshake keeps its reported version and error until a later
+		// connection succeeds, so the connection page can explain the rejection.
+		d.extensionVersion = ""
+	}
 	d.generation++
 	for _, t := range d.tasks {
 		t.id = ""
@@ -470,8 +480,14 @@ func (m *Manager) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	up.SetReadLimit(maxFrame)
 	// Complete and verify the first handshake before publishing readiness.
 	// This keeps identity assignment out of the generic frame forwarding path.
-	reply, extensionVersion, err := relayHandshake(conn, up, browserID)
+	reply, extensionVersion, extensionProtocol, err := relayHandshake(conn, up, browserID)
 	if err != nil {
+		d.mu.Lock()
+		if d.generation == generation {
+			d.extensionVersion = extensionVersion
+			d.handshakeError = handshakeFailureMessage(extensionVersion, extensionProtocol, err)
+		}
+		d.mu.Unlock()
 		return
 	}
 	d.mu.Lock()
@@ -481,6 +497,7 @@ func (m *Manager) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	}
 	d.ready = true
 	d.extensionVersion = extensionVersion
+	d.handshakeError = ""
 	d.mu.Unlock()
 	_ = conn.SetWriteDeadline(time.Now().Add(10 * time.Second))
 	if conn.WriteMessage(websocket.TextMessage, reply) != nil {
@@ -556,7 +573,7 @@ func (m *Manager) attach(
 	return up, conn, nil
 }
 
-func relayHandshake(conn, up *websocket.Conn, browserID string) ([]byte, string, error) {
+func relayHandshake(conn, up *websocket.Conn, browserID string) ([]byte, string, string, error) {
 	deadline := time.Now().Add(5 * time.Second)
 	_ = conn.SetReadDeadline(deadline)
 	_ = up.SetReadDeadline(deadline)
@@ -567,46 +584,88 @@ func relayHandshake(conn, up *websocket.Conn, browserID string) ([]byte, string,
 	}()
 	typ, data, err := conn.ReadMessage()
 	if err != nil {
-		return nil, "", err
+		return nil, "", "", err
 	}
 	var frame map[string]json.RawMessage
 	if typ != websocket.TextMessage || json.Unmarshal(data, &frame) != nil {
-		return nil, "", errors.New("invalid browser handshake")
+		return nil, "", "", errors.New("invalid browser handshake")
 	}
 	var method, id string
 	var params map[string]json.RawMessage
 	if json.Unmarshal(frame["method"], &method) != nil || method != "system.handshake" ||
 		json.Unmarshal(frame["id"], &id) != nil || id == "" ||
 		json.Unmarshal(frame["params"], &params) != nil || params == nil {
-		return nil, "", errors.New("expected browser handshake")
+		return nil, "", "", errors.New("expected browser handshake")
+	}
+	// This is the extension's version, not browser.version or protocol_version.
+	var version, protocol string
+	if json.Unmarshal(params["version"], &version) != nil || len(version) > 64 {
+		version = ""
+	}
+	if json.Unmarshal(params["protocol_version"], &protocol) != nil || len(protocol) > 32 {
+		protocol = ""
 	}
 	params["instance_id"], _ = json.Marshal(browserID)
 	frame["params"], _ = json.Marshal(params)
 	if err := up.WriteJSON(frame); err != nil {
-		return nil, "", err
+		return nil, strings.TrimSpace(version), strings.TrimSpace(protocol), err
 	}
 	typ, reply, err := up.ReadMessage()
 	if err != nil {
-		return nil, "", err
+		return nil, strings.TrimSpace(version), strings.TrimSpace(protocol), err
 	}
 	var response struct {
 		ID     string `json:"id"`
 		Result struct {
 			Protocol string `json:"protocol_version"`
 		} `json:"result"`
-		Error json.RawMessage `json:"error"`
+		Error *struct {
+			Code    string `json:"code"`
+			Message string `json:"message"`
+		} `json:"error"`
 	}
-	if typ != websocket.TextMessage || json.Unmarshal(reply, &response) != nil ||
-		response.ID != id || response.Result.Protocol == "" ||
-		(len(response.Error) != 0 && string(response.Error) != "null") {
-		return nil, "", errors.New("BrowserSkill handshake failed")
+	if typ != websocket.TextMessage || json.Unmarshal(reply, &response) != nil || response.ID != id {
+		return nil, strings.TrimSpace(version), strings.TrimSpace(protocol),
+			errors.New("BrowserSkill handshake failed")
 	}
-	// This is the extension's version, not browser.version or protocol_version.
-	var version string
-	if json.Unmarshal(params["version"], &version) != nil || len(version) > 64 {
-		version = ""
+	if response.Error != nil {
+		message := strings.TrimSpace(response.Error.Message)
+		if message == "" {
+			message = "handshake rejected"
+		}
+		if response.Error.Code != "" {
+			message = response.Error.Code + ": " + message
+		}
+		// Relay the daemon's structured rejection so the extension can surface the
+		// same version diagnostic instead of only observing an abrupt reconnect.
+		_ = conn.SetWriteDeadline(time.Now().Add(5 * time.Second))
+		_ = conn.WriteMessage(websocket.TextMessage, reply)
+		return nil, strings.TrimSpace(version), strings.TrimSpace(protocol), errors.New(message)
 	}
-	return reply, strings.TrimSpace(version), nil
+	if response.Result.Protocol == "" {
+		return nil, strings.TrimSpace(version), strings.TrimSpace(protocol),
+			errors.New("BrowserSkill handshake failed")
+	}
+	return reply, strings.TrimSpace(version), strings.TrimSpace(protocol), nil
+}
+
+func handshakeFailureMessage(version, protocol string, err error) string {
+	message := err.Error()
+	if strings.Contains(message, "protocol major mismatch") {
+		identity := "BrowserSkill extension"
+		if version != "" {
+			identity += " v" + version
+		}
+		if protocol != "" {
+			identity += " (protocol " + protocol + ")"
+		}
+		return identity + " is incompatible with the bundled BrowserSkill daemon: " + message +
+			". Install an extension and daemon built from the same BrowserSkill release."
+	}
+	if len(message) > 512 {
+		message = message[:512]
+	}
+	return "BrowserSkill handshake failed: " + message
 }
 
 func validExtensionOrigin(origin string) bool {
