@@ -23,6 +23,7 @@ func wikiRootCheckpoint(t *testing.T, dialect string) {
 		changeSecret, changeSettings, keep bool
 	}{
 		{name: "add-original-before-published-shortcut", state: "active", roots: []string{"space:original", "space:shortcut"}, keep: true},
+		{name: "new-system-source", state: "unmanaged", roots: []string{"space:original", "space:shortcut"}, keep: true},
 		{name: "reorder", state: "active", roots: []string{"space:shortcut", "space:original"}, keep: true},
 		{name: "remove-root", state: "active", roots: []string{"space:original"}},
 		{name: "changed-credentials", state: "active", roots: []string{"space:shortcut"}, changeSecret: true},
@@ -32,6 +33,11 @@ func wikiRootCheckpoint(t *testing.T, dialect string) {
 		t.Run(test.name, func(t *testing.T) {
 			ctx := context.Background()
 			cfg := &types.DataSourceConfig{Type: "feishu", ResourceIDs: []string{"space:shortcut"}, Credentials: map[string]interface{}{"app_id": "fixture", "app_secret": "fixture-secret"}}
+			if test.name == "new-system-source" {
+				cfg.Type = ""
+				cfg.Credentials = map[string]interface{}{}
+				cfg.Settings = map[string]interface{}{"credential_source": "system"}
+			}
 			if test.name == "reorder" {
 				cfg.ResourceIDs = []string{"space:original", "space:shortcut"}
 			}
