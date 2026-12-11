@@ -215,3 +215,216 @@ func TestWikiPageModifyUserPrompt_SharedSourceContextPrecedesPageVariables(t *te
 		t.Fatalf("shared source context is not part of the cacheable prefix: %s", a[:ia])
 	}
 }
+
+func renderWikiPrompt(t *testing.T, name, tpl string, data map[string]string) string {
+	t.Helper()
+	parsed, err := template.New(name).Parse(tpl)
+	if err != nil {
+		t.Fatalf("parse %s: %v", name, err)
+	}
+	var b strings.Builder
+	if err := parsed.Execute(&b, data); err != nil {
+		t.Fatalf("execute %s: %v", name, err)
+	}
+	return b.String()
+}
+
+// TestWikiPrompts_StablePrefixAcrossDynamicInputs verifies that the reordered
+// wiki templates place static instructions and output schemas before per-call
+// dynamic payloads so providers can reuse the shared prefix across requests
+// (issue #6775, following #1705).
+func TestWikiPrompts_StablePrefixAcrossDynamicInputs(t *testing.T) {
+	cases := []struct {
+		name         string
+		tpl          string
+		marker       string
+		dataA        map[string]string
+		dataB        map[string]string
+		mustInPrefix []string
+		mustInA      []string
+		mustInB      []string
+	}{
+		{
+			name:   "WikiTaxonomyPlanPrompt",
+			tpl:    WikiTaxonomyPlanPrompt,
+			marker: "\n<existing_folders>\n",
+			dataA: map[string]string{
+				"Language":         "English",
+				"ExistingTaxonomy": "- Organizations",
+				"Items":            "- slug: entity/acme | title: Acme",
+			},
+			dataB: map[string]string{
+				"Language":         "English",
+				"ExistingTaxonomy": "- People\n- Places",
+				"Items":            "- slug: concept/rag | title: RAG",
+			},
+			mustInPrefix: []string{"<instructions>", "### JSON Formatting Rules", "Output format:"},
+			mustInA:      []string{"- Organizations", "entity/acme"},
+			mustInB:      []string{"- People", "concept/rag"},
+		},
+		{
+			name:   "WikiSummaryPrompt",
+			tpl:    WikiSummaryPrompt,
+			marker: "\n<document>\n",
+			dataA: map[string]string{
+				"Language":       "English",
+				"Content":        "First document body about Acme.",
+				"ExtractedSlugs": "[[entity/acme]] = Acme",
+			},
+			dataB: map[string]string{
+				"Language":       "English",
+				"Content":        "Completely different second document body.",
+				"ExtractedSlugs": "[[concept/rag]] = RAG",
+			},
+			mustInPrefix: []string{
+				"<instructions>",
+				"**Wiki-link rule**",
+				"**Empty content rule**",
+				"Output the SUMMARY line first",
+			},
+			mustInA: []string{"First document body about Acme.", "[[entity/acme]] = Acme"},
+			mustInB: []string{"Completely different second document body.", "[[concept/rag]] = RAG"},
+		},
+		{
+			name:   "WikiKnowledgeExtractPrompt",
+			tpl:    WikiKnowledgeExtractPrompt,
+			marker: "\n<previous_slugs>\n",
+			dataA: map[string]string{
+				"Language":      "English",
+				"PreviousSlugs": "- entity/acme",
+				"Content":       "Document A text.",
+			},
+			dataB: map[string]string{
+				"Language":      "English",
+				"PreviousSlugs": "(none — this is a new document)",
+				"Content":       "Document B text.",
+			},
+			mustInPrefix: []string{
+				"<instructions>",
+				"### Slug Continuity Rules",
+				"### Deduplication Rules",
+				"### JSON Formatting Rules",
+				"Output ONLY valid JSON.",
+			},
+			mustInA: []string{"- entity/acme", "Document A text."},
+			mustInB: []string{"(none — this is a new document)", "Document B text."},
+		},
+		{
+			name:   "WikiCandidateSlugPrompt",
+			tpl:    WikiCandidateSlugPrompt,
+			marker: "\n<previous_slugs>\n",
+			dataA: map[string]string{
+				"Language":            "English",
+				"Granularity":         "standard",
+				"GranularityGuidance": WikiGranularityGuidance("standard"),
+				"PreviousSlugs":       "- entity/acme",
+				"Content":             "Document A text.",
+			},
+			dataB: map[string]string{
+				"Language":            "English",
+				"Granularity":         "standard",
+				"GranularityGuidance": WikiGranularityGuidance("standard"),
+				"PreviousSlugs":       "(none — this is a new document)",
+				"Content":             "Document B text.",
+			},
+			mustInPrefix: []string{
+				"<instructions>",
+				"### Extraction Scope (Granularity: standard)",
+				"### Slug Continuity Rules",
+				"### JSON Formatting Rules",
+				"Output ONLY valid JSON.",
+			},
+			mustInA: []string{"- entity/acme", "Document A text."},
+			mustInB: []string{"(none — this is a new document)", "Document B text."},
+		},
+	}
+
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			a := renderWikiPrompt(t, tc.name+"-a", tc.tpl, tc.dataA)
+			b := renderWikiPrompt(t, tc.name+"-b", tc.tpl, tc.dataB)
+
+			ia := strings.Index(a, tc.marker)
+			ib := strings.Index(b, tc.marker)
+			if ia < 0 || ib < 0 {
+				t.Fatalf("rendered prompt missing dynamic marker %q", tc.marker)
+			}
+			if a[:ia] != b[:ib] {
+				t.Errorf("prefix before %q differs across dynamic inputs", tc.marker)
+			}
+			for _, must := range tc.mustInPrefix {
+				if idx := strings.Index(a, must); idx < 0 || idx > ia {
+					t.Errorf("%q must appear before %q (idx=%d, marker=%d)", must, tc.marker, idx, ia)
+				}
+			}
+			for _, want := range tc.mustInA {
+				if !strings.Contains(a, want) {
+					t.Errorf("rendered output A missing dynamic content %q", want)
+				}
+			}
+			for _, want := range tc.mustInB {
+				if !strings.Contains(b, want) {
+					t.Errorf("rendered output B missing dynamic content %q", want)
+				}
+			}
+		})
+	}
+}
+
+// TestWikiPrompts_PreservesPlaceholders guards against accidental loss of
+// template variables or stale directional references during prompt reorders.
+func TestWikiPrompts_PreservesPlaceholders(t *testing.T) {
+	cases := []struct {
+		name   string
+		tpl    string
+		fields []string
+	}{
+		{
+			name:   "WikiTaxonomyPlanPrompt",
+			tpl:    WikiTaxonomyPlanPrompt,
+			fields: []string{"{{.Language}}", "{{.ExistingTaxonomy}}", "{{.Items}}"},
+		},
+		{
+			name:   "WikiSummaryPrompt",
+			tpl:    WikiSummaryPrompt,
+			fields: []string{"{{.Language}}", "{{.Content}}", "{{.ExtractedSlugs}}"},
+		},
+		{
+			name:   "WikiKnowledgeExtractPrompt",
+			tpl:    WikiKnowledgeExtractPrompt,
+			fields: []string{"{{.Language}}", "{{.PreviousSlugs}}", "{{.Content}}"},
+		},
+		{
+			name: "WikiCandidateSlugPrompt",
+			tpl:  WikiCandidateSlugPrompt,
+			fields: []string{
+				"{{.Language}}",
+				"{{.Granularity}}",
+				"{{.GranularityGuidance}}",
+				"{{.PreviousSlugs}}",
+				"{{.Content}}",
+			},
+		},
+	}
+
+	staleRefs := []string{
+		"<content> block above",
+		"available_wiki_pages list above",
+		"previous slugs are provided above",
+	}
+
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			for _, field := range tc.fields {
+				if !strings.Contains(tc.tpl, field) {
+					t.Errorf("%s lost template field %q", tc.name, field)
+				}
+			}
+			for _, stale := range staleRefs {
+				if strings.Contains(tc.tpl, stale) {
+					t.Errorf("%s still contains stale directional phrase %q", tc.name, stale)
+				}
+			}
+		})
+	}
+}

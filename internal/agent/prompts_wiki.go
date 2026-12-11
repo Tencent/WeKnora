@@ -7,15 +7,11 @@ package agent
 // batch, when the KB still has no folders to anchor on). The result is applied
 // in reduce only to pages that don't already have a category, so user edits and
 // previously-filed pages are never churned.
+// Block order matters for provider prefix caching: static instructions and the
+// output schema come BEFORE <existing_folders> and per-batch <items>, so calls
+// across batches share the full static prefix (and calls against the same
+// taxonomy snapshot also share <existing_folders>).
 const WikiTaxonomyPlanPrompt = `You are organizing a wiki knowledge base into a navigation directory. Assign each item below to a directory path (category) so the whole set lands on ONE coherent tree.
-
-<existing_folders>
-{{.ExistingTaxonomy}}
-</existing_folders>
-
-<items>
-{{.Items}}
-</items>
 
 <instructions>
 For every item, output a category path: an array of folder labels from broad to narrow (at most 2 levels). The category classifies WHAT the item fundamentally IS (the stable library "shelf" it always sits on), never the role it plays in one document.
@@ -43,7 +39,17 @@ Output format:
     {"slug": "entity/zhang-san", "path": ["人物"]},
     {"slug": "concept/spring-festival", "path": ["节日", "传统节日"]}
   ]
-}`
+}
+
+<existing_folders>
+{{.ExistingTaxonomy}}
+</existing_folders>
+
+<items>
+{{.Items}}
+</items>
+
+Now apply the instructions above to <items> and output ONLY the JSON.`
 
 // Wiki ingest prompt templates for LLM-powered wiki page generation.
 // These prompts are used by the wiki ingest pipeline to extract structured
@@ -57,7 +63,31 @@ Output format:
 // and feeding such filenames to the model invites hallucinated summaries
 // when the actual extracted content is thin. The model must rely solely on
 // the document content provided below.
+// Block order matters for provider prefix caching: static instructions and
+// output formatting rules come BEFORE per-document <document> and
+// <available_wiki_pages> blocks so every document shares the full rule prefix.
 const WikiSummaryPrompt = `You are a wiki editor. Given the following document content, create a structured wiki summary page in Markdown format.
+
+<instructions>
+1. The FIRST line of your output MUST be: SUMMARY: {one sentence, 15-40 words, describing what this document is about — for wiki index listing}
+2. After the SUMMARY line, write a comprehensive summary of the document in Markdown format.
+3. Include the key facts, arguments, and conclusions.
+4. Use proper heading hierarchy (## for sections, ### for subsections).
+5. **Wiki-link rule**: The available_wiki_pages list below maps slugs to display names and their aliases ` +
+	`(format: "[[slug]] = display name (Aliases: a, b)"). Whenever you mention a name or alias that matches a ` +
+	`listed entry, you MUST write it as [[slug|display name]] (e.g. [[entity/zhong-guo|中国]]), NOT as bold ` +
+	`(**name**) or bare [[slug]]. Use the EXACT slugs provided — do NOT invent new slugs.
+6. **Image rule**: If the document contains <images> tags with <image> elements, you SHOULD include the relevant images in your summary using the Markdown syntax: ![caption](url). Place the images where they are contextually relevant to the text. The URL inside ![caption](url) is an opaque token; reproduce it EXACTLY and VERBATIM, do not alter, shorten, or normalize it.
+7. At the end, include a "## Key Takeaways" section with bullet points.
+8. Write in {{.Language}}.
+9. Keep the summary concise but thorough (500-1500 words depending on document length).
+10. **Empty content rule**: If the <content> block below is empty, contains only image references with no ` +
+	`extracted text, or otherwise carries no substantive information, output exactly: "SUMMARY: No textual ` +
+	`content was extractable from this document." followed by a brief note explaining that the document could ` +
+	`not be summarised. Do NOT invent a topic, do NOT guess from any other clue.
+</instructions>
+
+Output the SUMMARY line first, then the Markdown content. Do not include any other preamble.
 
 <document>
 <content>
@@ -69,44 +99,28 @@ const WikiSummaryPrompt = `You are a wiki editor. Given the following document c
 {{.ExtractedSlugs}}
 </available_wiki_pages>
 
-<instructions>
-1. The FIRST line of your output MUST be: SUMMARY: {one sentence, 15-40 words, describing what this document is about — for wiki index listing}
-2. After the SUMMARY line, write a comprehensive summary of the document in Markdown format.
-3. Include the key facts, arguments, and conclusions.
-4. Use proper heading hierarchy (## for sections, ### for subsections).
-5. **Wiki-link rule**: The available_wiki_pages list above maps slugs to display names and their aliases (format: "[[slug]] = display name (Aliases: a, b)"). Whenever you mention a name or alias that matches a listed entry, you MUST write it as [[slug|display name]] (e.g. [[entity/zhong-guo|中国]]), NOT as bold (**name**) or bare [[slug]]. Use the EXACT slugs provided — do NOT invent new slugs.
-6. **Image rule**: If the document contains <images> tags with <image> elements, you SHOULD include the relevant images in your summary using the Markdown syntax: ![caption](url). Place the images where they are contextually relevant to the text. The URL inside ![caption](url) is an opaque token; reproduce it EXACTLY and VERBATIM, do not alter, shorten, or normalize it.
-7. At the end, include a "## Key Takeaways" section with bullet points.
-8. Write in {{.Language}}.
-9. Keep the summary concise but thorough (500-1500 words depending on document length).
-10. **Empty content rule**: If the <content> block above is empty, contains only image references with no extracted text, or otherwise carries no substantive information, output exactly: "SUMMARY: No textual content was extractable from this document." followed by a brief note explaining that the document could not be summarised. Do NOT invent a topic, do NOT guess from any other clue.
-</instructions>
-
-Output the SUMMARY line first, then the Markdown content. Do not include any other preamble.`
+Now apply the instructions above to the document and output the SUMMARY line followed by the Markdown content.`
 
 // WikiKnowledgeExtractPrompt extracts both entities and concepts in a single LLM call.
 // Returns a JSON object with "entities" and "concepts" arrays.
 // This replaces the former separate WikiEntityExtractPrompt and WikiConceptExtractPrompt.
-const WikiKnowledgeExtractPrompt = `You are a knowledge extraction system. Analyze the following document and extract all significant entities AND key concepts.
-
-<document>
-<content>
-{{.Content}}
-</content>
-</document>
-
-<previous_slugs>
-{{.PreviousSlugs}}
-</previous_slugs>
+// Block order matters for provider prefix caching: static extraction rules and
+// the JSON schema example come BEFORE <previous_slugs> and the per-document
+// <document> block so every document shares the long static prefix (and newly
+// ingested documents with identical empty <previous_slugs> share that too).
+const WikiKnowledgeExtractPrompt = `You are a knowledge extraction system. Analyze the following document ` +
+	`and extract all significant entities AND key concepts.
 
 <instructions>
 Return a JSON object with two arrays: "entities" and "concepts".
 **IMPORTANT: Write ALL names, descriptions, and details in {{.Language}}**.
 
-If the <content> block above is empty, contains only image references with no extracted text, or otherwise carries no substantive information, return {"entities": [], "concepts": []}. Do NOT invent entities or concepts from any other source.
+If the <content> block below is empty, contains only image references with no extracted text, or otherwise ` +
+	`carries no substantive information, return {"entities": [], "concepts": []}. Do NOT invent entities or ` +
+	`concepts from any other source.
 
 ### Slug Continuity Rules
-If previous slugs are provided above, you MUST follow these rules:
+If previous slugs are provided in <previous_slugs> below, you MUST follow these rules:
 - If an entity or concept from the previous extraction still exists in the current document, **reuse its exact slug** from the previous list. Do NOT generate a new slug for the same thing.
 - If an entity or concept no longer appears in the document, **do NOT include it** in the output.
 - Only generate new slugs for entities/concepts that are genuinely new (not present in the previous list).
@@ -161,15 +175,11 @@ Output ONLY valid JSON. Example:
       "details": "RAG works by first retrieving relevant documents from a knowledge base using vector similarity search, then feeding those documents as context to an LLM for answer generation."
     }
   ]
-}`
+}
 
-// WikiCandidateSlugPrompt (Pass 0 of the chunk-cited pipeline) asks the LLM to
-// scan a document and output the SKELETON of all entities/concepts it contains:
-// name, slug, aliases, a short description, and a short details tiebreaker.
-// The heavy lifting — linking each slug to concrete supporting chunks — is
-// done in a second pass (see WikiChunkCitationPrompt). Because this prompt no
-// longer has to carry full facts per item, it stays cheap even for long docs.
-const WikiCandidateSlugPrompt = `You are a knowledge extraction system. Analyze the following document and list all significant entities AND key concepts as a lightweight candidate set. Another pass will later attach concrete supporting chunks to each item, so you do NOT need to write exhaustive per-item facts here.
+<previous_slugs>
+{{.PreviousSlugs}}
+</previous_slugs>
 
 <document>
 <content>
@@ -177,21 +187,35 @@ const WikiCandidateSlugPrompt = `You are a knowledge extraction system. Analyze 
 </content>
 </document>
 
-<previous_slugs>
-{{.PreviousSlugs}}
-</previous_slugs>
+Now apply the instructions above to the document and output ONLY the JSON.`
+
+// WikiCandidateSlugPrompt (Pass 0 of the chunk-cited pipeline) asks the LLM to
+// scan a document and output the SKELETON of all entities/concepts it contains:
+// name, slug, aliases, a short description, and a short details tiebreaker.
+// The heavy lifting — linking each slug to concrete supporting chunks — is
+// done in a second pass (see WikiChunkCitationPrompt). Because this prompt no
+// longer has to carry full facts per item, it stays cheap even for long docs.
+// Block order matters for provider prefix caching: static instructions,
+// KB-constant granularity guidance, and the JSON schema example come BEFORE
+// <previous_slugs> and the per-document <document> block so every document in
+// the same knowledge base shares the long static prefix.
+const WikiCandidateSlugPrompt = `You are a knowledge extraction system. Analyze the following document and ` +
+	`list all significant entities AND key concepts as a lightweight candidate set. Another pass will later ` +
+	`attach concrete supporting chunks to each item, so you do NOT need to write exhaustive per-item facts here.
 
 <instructions>
 Return a JSON object with two arrays: "entities" and "concepts".
 **IMPORTANT: Write ALL names, descriptions, and details in {{.Language}}**.
 
-If the <content> block above is empty, contains only image references with no extracted text, or otherwise carries no substantive information, return {"entities": [], "concepts": []}. Do NOT invent entities or concepts from any other source.
+If the <content> block below is empty, contains only image references with no extracted text, or otherwise ` +
+	`carries no substantive information, return {"entities": [], "concepts": []}. Do NOT invent entities or ` +
+	`concepts from any other source.
 
 ### Extraction Scope (Granularity: {{.Granularity}})
 {{.GranularityGuidance}}
 
 ### Slug Continuity Rules
-If previous slugs are provided above, you MUST follow these rules:
+If previous slugs are provided in <previous_slugs> below, you MUST follow these rules:
 - If an entity or concept from the previous extraction still exists in the current document, **reuse its exact slug** from the previous list. Do NOT generate a new slug for the same thing.
 - If an entity or concept no longer appears in the document, **do NOT include it** in the output.
 - Only generate new slugs for entities/concepts that are genuinely new (not present in the previous list).
@@ -246,7 +270,19 @@ Output ONLY valid JSON. Example:
       "details": "Retrieves documents, then feeds them as context to an LLM."
     }
   ]
-}`
+}
+
+<previous_slugs>
+{{.PreviousSlugs}}
+</previous_slugs>
+
+<document>
+<content>
+{{.Content}}
+</content>
+</document>
+
+Now apply the instructions above to the document and output ONLY the JSON.`
 
 // WikiChunkCitationPrompt (Pass 1..N of the chunk-cited pipeline) asks the LLM
 // to read a batch of chunks and, for each candidate entity/concept, list the
