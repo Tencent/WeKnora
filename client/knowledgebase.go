@@ -42,6 +42,20 @@ type KnowledgeBase struct {
 	ChunkCount      int64 `json:"chunk_count"`
 	IsProcessing    bool  `json:"is_processing"`
 	ProcessingCount int64 `json:"processing_count"`
+
+	// ASRConfig controls automatic speech recognition for audio files.
+	ASRConfig *ASRConfig `json:"asr_config,omitempty"`
+	// StorageBackendID selects the storage backend that holds the documents.
+	StorageBackendID *string `json:"storage_backend_id,omitempty"`
+	// VectorStoreID is the vector store bound to this knowledge base.
+	VectorStoreID *string `json:"vector_store_id,omitempty"`
+	// QuestionGenerationConfig controls LLM-generated questions per chunk.
+	QuestionGenerationConfig *QuestionGenerationConfig `json:"question_generation_config,omitempty"`
+	// CreatorID and CreatorName identify the user that created the knowledge base.
+	CreatorID   string     `json:"creator_id,omitempty"`
+	CreatorName string     `json:"creator_name,omitempty"`
+	PinnedAt    *time.Time `json:"pinned_at,omitempty"`
+	ShareCount  int64      `json:"share_count,omitempty"`
 }
 
 // KnowledgeBaseConfig represents knowledge base configuration
