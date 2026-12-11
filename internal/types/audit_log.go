@@ -200,9 +200,12 @@ const (
 	// management actions only: authorization overrides are not audited on every
 	// read, per design Q6.
 	// AuditActionKBMemberAdded records a member being granted a KB role.
-	AuditActionKBMemberAdded       AuditAction = "kb.member_added"
+	AuditActionKBMemberAdded AuditAction = "kb.member_added"
+	// AuditActionKBMemberRoleChanged records a member's KB role changing.
 	AuditActionKBMemberRoleChanged AuditAction = "kb.member_role_changed"
-	AuditActionKBMemberRemoved     AuditAction = "kb.member_removed"
+	// AuditActionKBMemberRemoved records a member being removed from a KB.
+	AuditActionKBMemberRemoved AuditAction = "kb.member_removed"
+	// AuditActionKBVisibilityChanged records a tenant/members switch.
 	AuditActionKBVisibilityChanged AuditAction = "kb.visibility_changed"
 	// AuditActionKBVisibilitySwitchBlocked records a tenant→members switch
 	// rejected by the D10 sharing-surface probe (design §7.2/§9.8). The

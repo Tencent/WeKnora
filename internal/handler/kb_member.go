@@ -167,7 +167,7 @@ func (h *KBMemberHandler) UpdateMemberRole(c *gin.Context) {
 		return
 	}
 	if !req.Role.IsValid() {
-		c.Error(apperrors.NewValidationError("role must be one of viewer/editor/admin").WithDetails(
+		_ = c.Error(apperrors.NewValidationError("role must be one of viewer/editor/admin").WithDetails(
 			map[string]any{"reason": kbMemberReasonInvalidRole},
 		))
 		return
@@ -237,14 +237,14 @@ func (h *KBMemberHandler) UpdateVisibility(c *gin.Context) {
 	}
 	var req types.UpdateKBVisibilityRequest
 	if err := c.ShouldBindJSON(&req); err != nil {
-		c.Error(apperrors.NewValidationError("invalid request body").WithDetails(map[string]any{
+		_ = c.Error(apperrors.NewValidationError("invalid request body").WithDetails(map[string]any{
 			"reason": kbMemberReasonInvalidVis,
 			"error":  err.Error(),
 		}))
 		return
 	}
 	if !req.Visibility.IsValid() {
-		c.Error(apperrors.NewValidationError("visibility must be one of tenant/members").WithDetails(
+		_ = c.Error(apperrors.NewValidationError("visibility must be one of tenant/members").WithDetails(
 			map[string]any{"reason": kbMemberReasonInvalidVis},
 		))
 		return
@@ -317,7 +317,7 @@ func kbMemberAPIError(err error) error {
 func kbMemberPathID(c *gin.Context) (string, bool) {
 	kbID := strings.TrimSpace(c.Param("id"))
 	if kbID == "" {
-		c.Error(apperrors.NewNotFoundError("knowledge base not found").
+		_ = c.Error(apperrors.NewNotFoundError("knowledge base not found").
 			WithDetails(map[string]any{"reason": kbMemberReasonKBNotFound}))
 		return "", false
 	}
@@ -330,7 +330,7 @@ func kbMemberPathID(c *gin.Context) (string, bool) {
 func kbMemberPathUserID(c *gin.Context) (string, bool) {
 	userID := strings.TrimSpace(c.Param("user_id"))
 	if userID == "" {
-		c.Error(apperrors.NewNotFoundError("member not found").
+		_ = c.Error(apperrors.NewNotFoundError("member not found").
 			WithDetails(map[string]any{"reason": kbMemberReasonMemberNotFound}))
 		return "", false
 	}

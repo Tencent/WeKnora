@@ -81,7 +81,8 @@ func kbAccessHTTPError(err error) error {
 		)
 	case stderrors.Is(err, access.ErrKBCopyRequiresOwner):
 		return kbTransferForbiddenError(
-			"only the creator or a workspace admin can copy a members-only knowledge base onto an existing knowledge base",
+			"only the creator or a workspace admin can copy a members-only knowledge base "+
+				"onto an existing knowledge base",
 			kbTransferReasonCopyRequiresOwner,
 		)
 	case stderrors.Is(err, access.ErrKBTransferRequiresOwner):

@@ -16,7 +16,14 @@ import (
 // has not yet expired are kept out by the role check, matching the
 // rest of the RBAC matrix in this file.
 func RegisterChunkerDebugRoutes(r *gin.RouterGroup, g *rbacGuards) {
-	g.apiKeyRoute(r, http.MethodPost, "/chunker/preview", apiKeyRetrieve(apiKeyIngest(apiKeyFullAccess())), g.Viewer(), handler.PreviewChunking)
+	g.apiKeyRoute(
+		r,
+		http.MethodPost,
+		"/chunker/preview",
+		apiKeyRetrieve(apiKeyIngest(apiKeyFullAccess())),
+		g.Viewer(),
+		handler.PreviewChunking,
+	)
 }
 
 // RegisterChunkRoutes 注册分块相关的路由
@@ -33,10 +40,20 @@ func RegisterChunkRoutes(r *gin.RouterGroup, handler *handler.ChunkHandler, g *r
 	chunkRead := chunks.With(apiKeyRetrieve(apiKeyFullAccess()))
 	{
 		// 获取分块列表 — Viewer+ 且对父 KB 有 read 权限（own / shared / via shared agent）
-		chunkRead.GET("/:knowledge_id", g.Viewer(), g.KBAccessReadFromKnowledgeIDParam("knowledge_id"), handler.ListKnowledgeChunks)
+		chunkRead.GET(
+			"/:knowledge_id",
+			g.Viewer(),
+			g.KBAccessReadFromKnowledgeIDParam("knowledge_id"),
+			handler.ListKnowledgeChunks,
+		)
 		// 通过chunk_id获取单个chunk（不需要knowledge_id） — Viewer+ 且对父 KB 有 read 权限
 		chunkRead.GET("/by-id/:id", g.Viewer(), g.KBAccessReadFromChunkIDParam("id"), handler.GetChunkByIDOnly)
-		chunkRead.GET("/:knowledge_id/:id/revisions", g.Viewer(), g.KBAccessReadFromKnowledgeIDParam("knowledge_id"), handler.ListChunkRevisions)
+		chunkRead.GET(
+			"/:knowledge_id/:id/revisions",
+			g.Viewer(),
+			g.KBAccessReadFromKnowledgeIDParam("knowledge_id"),
+			handler.ListChunkRevisions,
+		)
 		// 删除分块 — KB 内容写（KBContentWrite：tenant 态 creator/Admin+，members 态 KB editor+ 成员），且对父 KB 有 write 权限
 		chunks.DELETE(
 			"/:knowledge_id/:id",
@@ -265,7 +282,12 @@ func RegisterFAQRoutes(r *gin.RouterGroup, handler *handler.FAQHandler, g *rbacG
 		faq.PATCH("/entries", g.KBContentWrite("id"), g.KBAccessWrite("id"), handler.PatchEntriesBatch)
 		faq.POST("/entry", g.KBContentWrite("id"), g.KBAccessWrite("id"), handler.CreateEntry)
 		faq.PUT("/entries/:entry_id", g.KBContentWrite("id"), g.KBAccessWrite("id"), handler.UpdateEntry)
-		faq.POST("/entries/:entry_id/similar-questions", g.KBContentWrite("id"), g.KBAccessWrite("id"), handler.AddSimilarQuestions)
+		faq.POST(
+			"/entries/:entry_id/similar-questions",
+			g.KBContentWrite("id"),
+			g.KBAccessWrite("id"),
+			handler.AddSimilarQuestions,
+		)
 		// Unified batch update API - supports is_enabled, is_recommended, tag_id
 		faq.PUT("/entries/fields", g.KBContentWrite("id"), g.KBAccessWrite("id"), handler.UpdateEntryFieldsBatch)
 		faq.PUT("/entries/tags", g.KBContentWrite("id"), g.KBAccessWrite("id"), handler.UpdateEntryTagBatch)
@@ -274,7 +296,12 @@ func RegisterFAQRoutes(r *gin.RouterGroup, handler *handler.FAQHandler, g *rbacG
 		// even though POST is otherwise an unsafe method.
 		faqRead.POST("/search", g.Viewer(), g.KBAccessRead("id"), handler.SearchFAQ)
 		// FAQ import result display status
-		faq.PUT("/import/last-result/display", g.KBContentWrite("id"), g.KBAccessWrite("id"), handler.UpdateLastImportResultDisplayStatus)
+		faq.PUT(
+			"/import/last-result/display",
+			g.KBContentWrite("id"),
+			g.KBAccessWrite("id"),
+			handler.UpdateLastImportResultDisplayStatus,
+		)
 	}
 	// FAQ import progress route (outside of knowledge-base scope) — Viewer+.
 	// Scoped API keys that can ingest (they start the import) or retrieve may
@@ -439,7 +466,12 @@ func RegisterWikiPageRoutes(r *gin.RouterGroup, wikiHandler *handler.WikiPageHan
 		wiki.PUT("/move-page", g.KBContentWriteFromWikiKBIDParam("kb_id"), g.KBAccessWrite("kb_id"), wikiHandler.MovePage)
 		wikiRead.GET("/pages/*slug", g.Viewer(), g.KBAccessRead("kb_id"), wikiHandler.GetPage)
 		wiki.PUT("/pages/*slug", g.KBContentWriteFromWikiKBIDParam("kb_id"), g.KBAccessWrite("kb_id"), wikiHandler.UpdatePage)
-		wiki.DELETE("/pages/*slug", g.KBContentWriteFromWikiKBIDParam("kb_id"), g.KBAccessWrite("kb_id"), wikiHandler.DeletePage)
+		wiki.DELETE(
+			"/pages/*slug",
+			g.KBContentWriteFromWikiKBIDParam("kb_id"),
+			g.KBAccessWrite("kb_id"),
+			wikiHandler.DeletePage,
+		)
 
 		// Revision history (slug is a catch-all like /pages; revert carries
 		// the slug in the body for the same reason move-page does)
@@ -449,8 +481,18 @@ func RegisterWikiPageRoutes(r *gin.RouterGroup, wikiHandler *handler.WikiPageHan
 		// Folder tree (directory nodes)
 		wikiRead.GET("/folders", g.Viewer(), g.KBAccessRead("kb_id"), wikiHandler.ListFolders)
 		wiki.POST("/folders", g.KBContentWriteFromWikiKBIDParam("kb_id"), g.KBAccessWrite("kb_id"), wikiHandler.CreateFolder)
-		wiki.PUT("/folders/:folder_id", g.KBContentWriteFromWikiKBIDParam("kb_id"), g.KBAccessWrite("kb_id"), wikiHandler.UpdateFolder)
-		wiki.DELETE("/folders/:folder_id", g.KBContentWriteFromWikiKBIDParam("kb_id"), g.KBAccessWrite("kb_id"), wikiHandler.DeleteFolder)
+		wiki.PUT(
+			"/folders/:folder_id",
+			g.KBContentWriteFromWikiKBIDParam("kb_id"),
+			g.KBAccessWrite("kb_id"),
+			wikiHandler.UpdateFolder,
+		)
+		wiki.DELETE(
+			"/folders/:folder_id",
+			g.KBContentWriteFromWikiKBIDParam("kb_id"),
+			g.KBAccessWrite("kb_id"),
+			wikiHandler.DeleteFolder,
+		)
 
 		// Special pages
 		wikiRead.GET("/index", g.Viewer(), g.KBAccessRead("kb_id"), wikiHandler.GetIndex)
@@ -465,13 +507,23 @@ func RegisterWikiPageRoutes(r *gin.RouterGroup, wikiHandler *handler.WikiPageHan
 
 		// Search and maintenance
 		wikiRead.GET("/search", g.Viewer(), g.KBAccessRead("kb_id"), wikiHandler.SearchPages)
-		wiki.POST("/rebuild-links", g.KBContentWriteFromWikiKBIDParam("kb_id"), g.KBAccessWrite("kb_id"), wikiHandler.RebuildLinks)
+		wiki.POST(
+			"/rebuild-links",
+			g.KBContentWriteFromWikiKBIDParam("kb_id"),
+			g.KBAccessWrite("kb_id"),
+			wikiHandler.RebuildLinks,
+		)
 		wikiRead.GET("/lint", g.Viewer(), g.KBAccessRead("kb_id"), wikiHandler.Lint)
 		wiki.POST("/auto-fix", g.KBContentWriteFromWikiKBIDParam("kb_id"), g.KBAccessWrite("kb_id"), wikiHandler.AutoFix)
 
 		// Issues
 		wikiRead.GET("/issues", g.Viewer(), g.KBAccessRead("kb_id"), wikiHandler.ListIssues)
-		wiki.PUT("/issues/:issue_id/status", g.KBContentWriteFromWikiKBIDParam("kb_id"), g.KBAccessWrite("kb_id"), wikiHandler.UpdateIssueStatus)
+		wiki.PUT(
+			"/issues/:issue_id/status",
+			g.KBContentWriteFromWikiKBIDParam("kb_id"),
+			g.KBAccessWrite("kb_id"),
+			wikiHandler.UpdateIssueStatus,
+		)
 	}
 
 	wikiSearch := g.apiKeyGroup(r.Group("/wiki-search", g.Viewer()), apiKeyRetrieve(apiKeyFullAccess()))
