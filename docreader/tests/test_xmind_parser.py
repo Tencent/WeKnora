@@ -396,6 +396,23 @@ class XMindParserModernTests(unittest.TestCase):
 
 
 class XMindParserClassicTests(unittest.TestCase):
+    def test_parses_html_notes_when_plain_text_is_absent(self):
+        payload = _classic_xmind_bytes(
+            """<xmap-content xmlns="urn:xmind:xmap:xmlns:content:2.0">
+  <sheet><title>Notes</title><topic><title>Root</title>
+    <notes><html><xhtml:html xmlns:xhtml="http://www.w3.org/1999/xhtml">
+      <xhtml:body><xhtml:p>Formatted <xhtml:strong>note</xhtml:strong></xhtml:p>
+      </xhtml:body>
+    </xhtml:html></html></notes>
+  </topic></sheet>
+</xmap-content>"""
+        )
+
+        document = XMindParser().parse_into_text(payload)
+
+        self.assertIn("> Formatted note", document.content)
+        self.assertEqual(document.metadata["note_count"], 1)
+
     def test_parses_namespaced_xml_hierarchy_and_notes(self):
         payload = _classic_xmind_bytes(
             """<?xml version="1.0" encoding="UTF-8"?>
