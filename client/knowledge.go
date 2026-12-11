@@ -22,7 +22,9 @@ import (
 	"time"
 )
 
-// Knowledge represents knowledge information
+// Knowledge represents a document. For an in-flight parse, list responses can
+// include LastActivityAt and a StallState of "queued" or "stalled". An empty
+// StallState means the server supplied no verdict.
 type Knowledge struct {
 	ID               string          `json:"id"`
 	TenantID         uint64          `json:"tenant_id"`
@@ -50,6 +52,8 @@ type Knowledge struct {
 	CreatedAt        time.Time       `json:"created_at"`
 	UpdatedAt        time.Time       `json:"updated_at"`
 	ProcessedAt      *time.Time      `json:"processed_at"`
+	LastActivityAt   *time.Time      `json:"last_activity_at,omitempty"`
+	StallState       string          `json:"stall_state,omitempty"`
 	ErrorMessage     string          `json:"error_message"`
 }
 
@@ -757,7 +761,8 @@ type KnowledgeSpanError struct {
 // KnowledgeProcessingTrace is the document-parsing trace for one parse
 // attempt: a five-segment stage timeline (docreader, chunking, embedding,
 // multimodal, postprocess) plus any subspans, with the current stage and
-// last error surfaced for convenience.
+// last error surfaced for convenience. LastActivityAt and StallState carry
+// the same optional progress signals as the document list.
 type KnowledgeProcessingTrace struct {
 	KnowledgeID    string              `json:"knowledge_id"`
 	ParseStatus    string              `json:"parse_status"`
@@ -765,6 +770,8 @@ type KnowledgeProcessingTrace struct {
 	CurrentStage   string              `json:"current_stage"`
 	Trace          *KnowledgeSpanNode  `json:"trace"`
 	LastError      *KnowledgeSpanError `json:"last_error,omitempty"`
+	LastActivityAt *time.Time          `json:"last_activity_at,omitempty"`
+	StallState     string              `json:"stall_state,omitempty"`
 }
 
 type knowledgeProcessingTraceResponse struct {
