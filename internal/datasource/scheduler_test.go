@@ -58,6 +58,15 @@ func (r *fakeDataSourceRepo) UpdateSyncState(ctx context.Context, ds *types.Data
 	return r.Update(ctx, ds)
 }
 
+func (r *fakeDataSourceRepo) UpdateStatus(_ context.Context, id string, status string) error {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	if ds := r.dataSources[id]; ds != nil {
+		ds.Status = status
+	}
+	return nil
+}
+
 func (r *fakeDataSourceRepo) Delete(_ context.Context, id string) error {
 	r.mu.Lock()
 	defer r.mu.Unlock()
