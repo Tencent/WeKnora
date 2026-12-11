@@ -574,6 +574,32 @@ func TestValidateSQL_DefaultDenyAllowsLegitimate(t *testing.T) {
 	}
 }
 
+func TestValidateAndSecureSQLRejectsTableSample(t *testing.T) {
+	for _, tc := range []struct{ name, query string }{
+		{"from", "SELECT 1 FROM inventory TABLESAMPLE SYSTEM (5)"},
+		{"join left", "SELECT 1 FROM inventory TABLESAMPLE SYSTEM (5) CROSS JOIN (VALUES (1)) AS v(id)"},
+		{"join right", "SELECT 1 FROM (VALUES (1)) AS v(id) CROSS JOIN inventory TABLESAMPLE BERNOULLI (5)"},
+		{"nested select", "SELECT 1 FROM (SELECT 1 FROM inventory TABLESAMPLE SYSTEM (5)) AS sampled"},
+		{"query plan", "EXPLAIN SELECT 1 FROM inventory TABLESAMPLE SYSTEM (5)"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			secured, validation, err := ValidateAndSecureSQL(tc.query,
+				WithAllowedTables("inventory"), WithTenantIsolation(7, "inventory"))
+			if err == nil || validation.Valid || secured != "" {
+				t.Fatalf("sampled table produced SQL %q, validation %+v, error %v", secured, validation, err)
+			}
+			// Require rejection of the source itself, even when another rule
+			// would also prevent this statement from running.
+			for _, issue := range validation.Errors {
+				if strings.Contains(issue.Details, "RangeTableSample") {
+					return
+				}
+			}
+			t.Fatalf("expected rejection of TABLESAMPLE, got %+v", validation.Errors)
+		})
+	}
+}
+
 // TestValidateSQL_DuckDBSubqueryFileRead verifies that the data_analysis tool's
 // validation options (no WithNoSubqueries) still reject file-reading functions
 // hidden inside a FROM subquery, as well as at the top level.
@@ -609,6 +635,55 @@ func TestValidateSQL_DuckDBFileRead(t *testing.T) {
 			t.Fatalf("expected legitimate DuckDB query to pass, got: %#v", validation.Errors)
 		}
 	})
+}
+
+func TestValidateSQLScalarCasts(t *testing.T) {
+	for _, typ := range []string{
+		"SMALLINT", "INTEGER", "BIGINT", "REAL", "DOUBLE PRECISION", "DECIMAL(12,2)",
+		"BOOLEAN", "CHAR(5)", "VARCHAR(20)", "TEXT", "DATE", "TIME", "TIME WITH TIME ZONE",
+		"TIMESTAMP", "TIMESTAMP WITH TIME ZONE", "INTERVAL", "pg_catalog.int4", "pg_catalog.text", "pg_catalog.date",
+	} {
+		for _, query := range []string{
+			"SELECT CAST(amount AS " + typ + ") FROM dataset",
+			"SELECT amount::" + typ + " FROM dataset",
+		} {
+			t.Run(query, func(t *testing.T) {
+				_, validation := ValidateSQL(query, WithSelectOnly(), WithSingleStatement(),
+					WithAllowedTables("dataset"), WithNoDangerousFunctions())
+				if !validation.Valid {
+					t.Fatalf("safe scalar cast rejected: %v", validation.Errors)
+				}
+			})
+		}
+	}
+}
+
+func TestValidateSQLCastsRetainSecurityChecks(t *testing.T) {
+	for _, query := range []string{
+		"SELECT amount::pg_lsn FROM dataset",
+		"SELECT amount::pg_catalog.pg_lsn FROM dataset",
+		"SELECT amount::pg_catalog.regclass FROM dataset",
+		"SELECT amount::pg_catalog.unknown_type FROM dataset",
+		`SELECT amount::"pg_catalog.int4" FROM dataset`,
+		`SELECT amount::pg_catalog."INT4" FROM dataset`,
+		"SELECT CAST(pg_read_file('/etc/passwd') AS INTEGER) FROM dataset",
+		"SELECT CAST(read_text('/etc/passwd') AS VARCHAR) FROM dataset",
+		"SELECT CAST((SELECT amount FROM other_table) AS INTEGER) FROM dataset",
+		"SELECT CAST(amount AS INTEGER) FROM dataset; DELETE FROM dataset",
+		"SELECT CAST(amount AS NUMERIC(pg_read_file('/etc/passwd'))) FROM dataset",
+	} {
+		t.Run(query, func(t *testing.T) {
+			_, validation := ValidateSQL(query, WithSelectOnly(), WithSingleStatement(),
+				WithAllowedTables("dataset"), WithNoDangerousFunctions())
+			if validation.Valid {
+				t.Fatal("unsafe query accepted")
+			}
+			if strings.Contains(query, "NUMERIC(pg_read_file") &&
+				!strings.Contains(fmt.Sprint(validation.Errors), "function 'pg_read_file' is not allowed") {
+				t.Fatalf("type modifier must be checked for dangerous functions: %v", validation.Errors)
+			}
+		})
+	}
 }
 
 func BenchmarkInjectAndConditions(b *testing.B) {

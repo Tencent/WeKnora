@@ -19,6 +19,9 @@ const (
 	defaultTavilySearchURL = "https://api.tavily.com/search"
 )
 
+// tavilyMaxResults is the largest max_results value the Tavily search API accepts.
+const tavilyMaxResults = 20
+
 var (
 	defaultTavilyTimeout = 15 * time.Second
 )
@@ -31,7 +34,7 @@ type TavilyProvider struct {
 }
 
 // NewTavilyProvider creates a new Tavily provider from parameters (no environment variables).
-func NewTavilyProvider(params types.WebSearchProviderParameters) (interfaces.WebSearchProvider, error) {
+func NewTavilyProvider(params types.WebSearchProviderParameters) (interfaces.WebSearcher, error) {
 	if params.APIKey == "" {
 		return nil, fmt.Errorf("API key is required for Tavily provider")
 	}
@@ -54,14 +57,19 @@ func (p *TavilyProvider) Name() string {
 // Search performs a web search using Tavily Search API
 func (p *TavilyProvider) Search(
 	ctx context.Context,
-	query string,
-	maxResults int,
-	includeDate bool,
+	request types.WebSearchRequest,
 ) ([]*types.WebSearchResult, error) {
+	query, maxResults, includeDate := request.Query, request.MaxResults, request.IncludeDate
 	if len(query) == 0 {
 		return nil, fmt.Errorf("query is empty")
 	}
 	logger.Infof(ctx, "[WebSearch][Tavily] query=%q maxResults=%d url=%s", query, maxResults, p.baseURL)
+
+	// Tavily accepts max_results up to 20; zero or negative asks for none.
+	if maxResults <= 0 {
+		maxResults = 5
+	}
+	maxResults = min(maxResults, tavilyMaxResults)
 
 	reqBody := tavilySearchRequest{
 		APIKey:     p.apiKey,

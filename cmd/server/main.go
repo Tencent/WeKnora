@@ -35,12 +35,26 @@ import (
 	"github.com/Tencent/WeKnora/internal/application/service"
 	"github.com/Tencent/WeKnora/internal/config"
 	"github.com/Tencent/WeKnora/internal/container"
+	"github.com/Tencent/WeKnora/internal/envfile"
+	"github.com/Tencent/WeKnora/internal/handler"
 	"github.com/Tencent/WeKnora/internal/logger"
+	"github.com/Tencent/WeKnora/internal/router"
 	"github.com/Tencent/WeKnora/internal/runtime"
 	"github.com/Tencent/WeKnora/internal/types/interfaces"
 )
 
 func main() {
+	// Load dotenv configuration before any container provider reads it.
+	// Explicit ENV_FILE is honored on every build; automatic .env.lite
+	// discovery is scoped to Lite builds (internal/handler.Edition is
+	// injected at build time), so a standard binary built in the repo root
+	// never picks up Lite defaults. Process variables remain authoritative.
+	if err := envfile.Load(handler.Edition == "lite"); err != nil {
+		fmt.Fprintf(os.Stderr, "warning: %v\n", err)
+	}
+	// Dotenv loading happens after the logger package initialized, so
+	// re-apply file-based LOG_LEVEL / LOG_PATH (mirrors cmd/desktop).
+	logger.ConfigureFromEnv()
 	// Set Gin mode
 	if os.Getenv("GIN_MODE") == "release" {
 		gin.SetMode(gin.ReleaseMode)
@@ -65,14 +79,19 @@ func main() {
 	// Run application
 	err := c.Invoke(func(
 		cfg *config.Config,
-		router *gin.Engine,
+		httpRouter *gin.Engine,
 		resourceCleaner interfaces.ResourceCleaner,
 		systemSettingSvc interfaces.SystemSettingService,
 		modelCatalogSvc *service.ModelCatalogService,
+		asynqCtrl *router.AsynqController,
 	) error {
-		// Create HTTP server
+		// Create HTTP server. Keep ReadTimeout/WriteTimeout unset so large
+		// uploads and long-lived SSE streams are never severed mid-flight;
+		// ReadHeaderTimeout and IdleTimeout still bound slow/idle sockets.
 		server := &http.Server{
-			Handler: router,
+			Handler:           httpRouter,
+			ReadHeaderTimeout: 10 * time.Second,
+			IdleTimeout:       120 * time.Second,
 		}
 
 		addr := fmt.Sprintf("%s:%d", cfg.Server.Host, cfg.Server.Port)
@@ -81,23 +100,32 @@ func main() {
 			return fmt.Errorf("failed to start server: %v", err)
 		}
 
-		ctx, done := context.WithCancel(context.Background())
-		modelCatalogSvc.Start(ctx)
+		bgCtx, bgCancel := context.WithCancel(context.Background())
+		defer bgCancel()
+		exitDone := make(chan struct{})
+		modelCatalogSvc.Start(bgCtx)
 
 		// Start the system_settings pubsub subscriber. Runs in its own
-		// goroutine and exits when ctx is cancelled at shutdown. Best-
+		// goroutine and exits when bgCtx is cancelled at shutdown. Best-
 		// effort: an error here only warns (Redis may legitimately be
 		// disabled in lite-mode deployments — the service no-ops in
 		// that case anyway).
-		if err := systemSettingSvc.SubscribeRedis(ctx); err != nil {
-			logger.Warnf(ctx, "[system_settings] subscribe failed: %v", err)
+		if err := systemSettingSvc.SubscribeRedis(bgCtx); err != nil {
+			logger.Warnf(bgCtx, "[system_settings] subscribe failed: %v", err)
 		}
 
 		signals := make(chan os.Signal, 1)
 		signal.Notify(signals, shutdownSignals...)
 		go func() {
+			defer close(exitDone)
 			sig := <-signals
 			logger.Infof(context.Background(), "Received signal: %v, starting server shutdown...", sig)
+
+			// Stop pulling new background tasks in parallel with HTTP drain so
+			// workers do not claim fresh work during drain and Asynq's idle
+			// poll sleep never delays closing the HTTP listener or arming the
+			// second-signal force-close handler.
+			go asynqCtrl.Stop()
 
 			drainBudget, cleanupBudget := runtime.ShutdownBudgets(cfg.Server.ShutdownTimeout)
 			shutdownCtx, shutdownCancel := context.WithTimeout(context.Background(), drainBudget)
@@ -120,6 +148,11 @@ func main() {
 				server.Close()
 			}
 
+			// Stop main-owned background loops (model catalog refresh and
+			// system_settings Redis pubsub) before ResourceCleaner closes the
+			// underlying Redis and DB clients.
+			bgCancel()
+
 			logger.Info(context.Background(), "Cleaning up resources...")
 			// Fresh context sized from the reserved slice of ShutdownTimeout.
 			// Drain must not hand cleanup an already-expired context, and the
@@ -131,7 +164,6 @@ func main() {
 				logger.Errorf(context.Background(), "Errors occurred during resource cleanup: %v", errs)
 			}
 			logger.Info(context.Background(), "Server has exited")
-			done()
 		}()
 
 		runtime.LogGinRouteCount(context.Background())
@@ -140,7 +172,7 @@ func main() {
 			return fmt.Errorf("server error: %v", err)
 		}
 
-		<-ctx.Done()
+		<-exitDone
 		return nil
 	})
 	if err != nil {

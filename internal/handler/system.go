@@ -38,6 +38,7 @@ type runtimeKnowledgeCanceller interface {
 
 // SystemHandler handles system-related requests
 type SystemHandler struct {
+	documentProgress *service.DocumentProgressService
 	cfg              *config.Config
 	neo4jDriver      neo4j.Driver
 	documentReader   interfaces.DocumentReader
@@ -83,8 +84,10 @@ func NewSystemHandler(cfg *config.Config,
 	knowledgeSvc interfaces.KnowledgeService,
 	storageBackendRepo interfaces.StorageBackendRepository,
 	sandboxConfigSvc *service.TenantSandboxConfigService,
+	documentProgress *service.DocumentProgressService,
 ) *SystemHandler {
 	return &SystemHandler{
+		documentProgress:   documentProgress,
 		cfg:                cfg,
 		neo4jDriver:        neo4jDriver,
 		documentReader:     documentReader,
@@ -286,6 +289,8 @@ type GetSystemInfoResponse struct {
 	CommitID            string `json:"commit_id,omitempty" extensions:"x-agent"`
 	BuildTime           string `json:"build_time,omitempty" extensions:"x-agent"`
 	GoVersion           string `json:"go_version,omitempty" extensions:"x-agent"`
+	DocReaderVersion    string `json:"docreader_version,omitempty" extensions:"x-agent"`
+	DocReaderCommitID   string `json:"docreader_commit_id,omitempty" extensions:"x-agent"`
 	KeywordIndexEngine  string `json:"keyword_index_engine,omitempty" extensions:"x-agent"`
 	VectorStoreEngine   string `json:"vector_store_engine,omitempty" extensions:"x-agent"`
 	GraphDatabaseEngine string `json:"graph_database_engine,omitempty" extensions:"x-agent"`
@@ -320,7 +325,7 @@ var (
 // @Produce      json
 // @Success      200  {object}  DataResponse{data=GetSystemInfoResponse}  "系统信息"
 // @x-agent {"id":"system.get_info","risk":"read"}
-// @x-agent-hint "Reads the backend version, edition, build, runtime, database migration status and configured engines. Empty or unknown means unavailable information. Engine configuration does not prove connectivity. Raw migration errors are omitted. Frontend build/version is separate and is not reported by this API; do not infer frontend/backend version agreement or available upgrades."
+// @x-agent-hint "Reads the backend version, edition, build, runtime, database migration status and configured engines. Docreader build information is omitted when its service is unavailable or does not support GetInfo. Empty or unknown means unavailable information. Engine configuration does not prove connectivity. Raw migration errors are omitted. Frontend build/version is separate and is not reported by this API; do not infer frontend/backend version agreement or available upgrades."
 // @Router       /system/info [get]
 func (h *SystemHandler) GetSystemInfo(c *gin.Context) {
 	ctx := logger.CloneContext(c.Request.Context())
@@ -361,12 +366,27 @@ func (h *SystemHandler) GetSystemInfo(c *gin.Context) {
 		uptimeSec = int64(runtime.ServerUptime().Seconds())
 	}
 
+	var docReaderVersion, docReaderCommitID string
+	if reader, ok := h.documentReader.(interface {
+		GetVersionInfo(context.Context) (string, string, error)
+	}); ok {
+		// A disconnected or older docreader must not fail system/info.
+		versionCtx, cancel := context.WithTimeout(ctx, time.Second)
+		version, commitID, err := reader.GetVersionInfo(versionCtx)
+		cancel()
+		if err == nil {
+			docReaderVersion, docReaderCommitID = version, commitID
+		}
+	}
+
 	response := GetSystemInfoResponse{
 		Version:             Version,
 		Edition:             Edition,
 		CommitID:            CommitID,
 		BuildTime:           BuildTime,
 		GoVersion:           GoVersion,
+		DocReaderVersion:    docReaderVersion,
+		DocReaderCommitID:   docReaderCommitID,
 		KeywordIndexEngine:  keywordIndexEngine,
 		VectorStoreEngine:   vectorStoreEngine,
 		GraphDatabaseEngine: graphDatabaseEngine,
@@ -388,12 +408,24 @@ func (h *SystemHandler) GetSystemInfo(c *gin.Context) {
 
 func (h *SystemHandler) getDocReaderConnInfo() (addr, transport string) {
 	addr = strings.TrimSpace(os.Getenv("DOCREADER_ADDR"))
+	if reader, ok := h.documentReader.(interface{ Addr() string }); ok {
+		if active := strings.TrimSpace(reader.Addr()); active != "" {
+			addr = active
+		}
+	}
 	transport = strings.TrimSpace(os.Getenv("DOCREADER_TRANSPORT"))
 	if transport == "" {
 		transport = "grpc"
 	}
 	transport = strings.ToLower(transport)
-	return addr, transport
+	lowerAddr := strings.ToLower(addr)
+	switch {
+	case strings.HasPrefix(lowerAddr, "https://"):
+		transport = "https"
+	case strings.HasPrefix(lowerAddr, "http://"):
+		transport = "http"
+	}
+	return docparser.RedactDocReaderAddr(addr), transport
 }
 
 // ListParserEngines returns available document parser engines.
@@ -429,8 +461,9 @@ func (h *SystemHandler) ListParserEngines(c *gin.Context) {
 	c.JSON(200, gin.H{"code": 0, "msg": "success", "data": engines, "docreader_addr": docreaderAddr, "docreader_transport": docreaderTransport, "connected": connected})
 }
 
-// ReconnectDocReader reconnects the document converter to a new (or same) DocReader address.
+// ReconnectDocReader reconnects the process-wide document converter to a new (or same) DocReader address.
 // @Summary      重连文档解析服务
+// @Description  重连进程全局 DocReader 解析服务（仅 SystemAdmin JWT 会话可调用，API Key 拒绝）
 // @Tags         系统
 // @Accept       json
 // @Produce      json
@@ -438,6 +471,12 @@ func (h *SystemHandler) ListParserEngines(c *gin.Context) {
 // @Success      200
 // @Router       /system/docreader/reconnect [post]
 func (h *SystemHandler) ReconnectDocReader(c *gin.Context) {
+	ctx := c.Request.Context()
+	if !types.IsSystemAdminFromContext(ctx) {
+		c.JSON(http.StatusForbidden, gin.H{"error": "Forbidden: system administrator required"})
+		return
+	}
+
 	var req struct {
 		Addr string `json:"addr" binding:"required"`
 	}
@@ -453,7 +492,7 @@ func (h *SystemHandler) ReconnectDocReader(c *gin.Context) {
 
 	// SSRF validation for docreader address
 	if err := secutils.ValidateURLForSSRF(addr); err != nil {
-		logger.Warnf(c.Request.Context(), "SSRF validation failed for docreader addr: %v", err)
+		logger.Warnf(ctx, "SSRF validation failed for docreader addr: %v", err)
 		c.JSON(400, gin.H{"code": 1, "msg": secutils.FormatSSRFError("DocReader 地址", addr, err)})
 		return
 	}
@@ -463,11 +502,19 @@ func (h *SystemHandler) ReconnectDocReader(c *gin.Context) {
 		return
 	}
 
+	prevAddr, _ := h.getDocReaderConnInfo()
 	if err := h.documentReader.Reconnect(addr); err != nil {
-		logger.Errorf(c.Request.Context(), "Failed to reconnect docreader to %s: %v", addr, err)
+		logger.Errorf(ctx, "Failed to reconnect docreader to %s: %v",
+			docparser.RedactDocReaderAddr(addr), err)
 		c.JSON(200, gin.H{"code": 1, "msg": fmt.Sprintf("连接失败: %v", err)})
 		return
 	}
+
+	activeAddr, docreaderTransport := h.getDocReaderConnInfo()
+	if activeAddr == "" {
+		activeAddr = docparser.RedactDocReaderAddr(addr)
+	}
+	h.emitDocReaderReconnectAudit(ctx, c, prevAddr, activeAddr, docreaderTransport)
 
 	var overrides map[string]string
 	if v, exists := c.Get(types.TenantInfoContextKey.String()); exists {
@@ -483,11 +530,51 @@ func (h *SystemHandler) ReconnectDocReader(c *gin.Context) {
 			}
 		}
 	}
-	remoteEngines := h.fetchRemoteEngines(c.Request.Context(), h.documentReader, overrides)
+	remoteEngines := h.fetchRemoteEngines(ctx, h.documentReader, overrides)
 	engines := docparser.ListAllEngines(true, overrides, remoteEngines)
 
-	_, docreaderTransport := h.getDocReaderConnInfo()
-	c.JSON(200, gin.H{"code": 0, "msg": "连接成功", "data": engines, "docreader_addr": addr, "docreader_transport": docreaderTransport, "connected": true})
+	c.JSON(200, gin.H{
+		"code":                0,
+		"msg":                 "连接成功",
+		"data":                engines,
+		"docreader_addr":      activeAddr,
+		"docreader_transport": docreaderTransport,
+		"connected":           true,
+	})
+}
+
+func (h *SystemHandler) emitDocReaderReconnectAudit(
+	ctx context.Context,
+	c *gin.Context,
+	prevAddr, newAddr, transport string,
+) {
+	if h.auditSvc == nil {
+		return
+	}
+	actorID, _ := types.UserIDFromContext(ctx)
+	details, _ := json.Marshal(map[string]any{
+		"key":       "docreader_addr",
+		"old_value": prevAddr,
+		"new_value": newAddr,
+		"transport": transport,
+	})
+	entry := &types.AuditLog{
+		TenantID:    0,
+		ActorUserID: actorID,
+		ActorRole:   systemAuditActorRole(ctx),
+		Action:      types.AuditActionSystemSettingChanged,
+		TargetType:  "docreader",
+		TargetID:    "docreader",
+		Outcome:     types.AuditOutcomeSuccess,
+		Details:     types.JSON(details),
+	}
+	if c != nil && c.Request != nil {
+		if c.Request.URL != nil {
+			entry.RequestPath = c.Request.URL.Path
+		}
+		entry.RequestMethod = c.Request.Method
+	}
+	_ = h.auditSvc.Log(ctx, entry)
 }
 
 // CheckParserEngines runs availability check with the given config overrides (e.g. current form values).
@@ -1544,20 +1631,23 @@ type ListAllUsersResponse struct {
 // ListUsers godoc
 // @Summary      查询平台用户（List platform users）
 // @Description  Retrieve a paginated list of every user across tenants (SystemAdmin only).
-// @Description  Supports `offset` (default 0) and `limit` (default 50, max 200).
+// @Description  Supports `offset` (default 0), `limit` (default 50, max 200), and optional `q`.
+// @Description  `q` performs case-insensitive substring matching against username or email.
 // @Description  Password/hashes are never serialised — only the redacted UserInfo shape.
 // @Tags         System Admin
 // @Produce      json
-// @Param        offset query int false "Page offset" default(0) minimum(0) extensions(x-agent,x-agent-maximum=1000000)
-// @Param        limit  query int false "Page size (max 200)" default(50) minimum(1) maximum(200) extensions(x-agent,x-agent-maximum=50)
+// @Param        q      query string false "Filter by username or email" extensions(x-agent)
+// @Param        offset query int    false "Page offset" default(0) minimum(0) extensions(x-agent,x-agent-maximum=1000000)
+// @Param        limit  query int    false "Page size (max 200)" default(50) minimum(1) maximum(200) extensions(x-agent,x-agent-maximum=50)
 // @Success      200  {object}  ListAllUsersResponse  "Users retrieved successfully"
 // @Failure      403  {object}  map[string]interface{}  "Forbidden: not a system admin"
 // @x-agent {"id":"system_admin.list_users","risk":"read","system_admin":true,"root":"users","max_items":50}
-// @x-agent-hint "Lists platform users across workspaces, including account enabled state and system administrator flag. Follow has_more using offset + limit. tenant_id is the home workspace, not a list of memberships. No search or role filter is supported: paginate before drawing conclusions."
+// @x-agent-hint "Lists platform users across workspaces, including account enabled state and system administrator flag. q filters username or email (not role); follow has_more using offset + limit. tenant_id is the home workspace, not a list of memberships."
 // @Router       /system/admin/users [get]
 func (h *SystemHandler) ListUsers(c *gin.Context) {
 	ctx := logger.CloneContext(c.Request.Context())
 
+	q := strings.TrimSpace(c.Query("q"))
 	offset := 0
 	limit := 50
 	if v := c.Query("offset"); v != "" {
@@ -1574,7 +1664,7 @@ func (h *SystemHandler) ListUsers(c *gin.Context) {
 		limit = 200
 	}
 
-	users, hasMore, err := h.userSvc.ListAllUsers(ctx, offset, limit)
+	users, hasMore, err := h.userSvc.ListAllUsers(ctx, q, offset, limit)
 	if err != nil {
 		logger.Errorf(ctx, "Error listing users: %v", err)
 		c.JSON(http.StatusInternalServerError, gin.H{"error": "Failed to list users"})
@@ -2440,9 +2530,8 @@ func (h *SystemHandler) UpdateSystemSetting(c *gin.Context) {
 
 // ApplyDefaultStorageQuotaToAllTenants godoc
 // @Summary      Apply the default storage quota to every existing workspace
-// @Description  Reads the current value of `tenant.default_storage_quota_gb`
-// @Description  (3-tier resolver: DB > ENV > default) and writes that many
-// @Description  GiB into storage_quota for every row in tenants. Bypasses
+// @Description  Resolves the MB override or legacy GB default (DB > ENV > default per setting)
+// @Description  and writes the effective byte quota to every existing workspace. Bypasses
 // @Description  the per-workspace PUT whitelist, which forbids storage_quota
 // @Description  edits by Owners. SystemAdmin only.
 // @Description  Idempotent — running twice with the same setting is a no-op.
@@ -2454,18 +2543,8 @@ func (h *SystemHandler) UpdateSystemSetting(c *gin.Context) {
 func (h *SystemHandler) ApplyDefaultStorageQuotaToAllTenants(c *gin.Context) {
 	ctx := logger.CloneContext(c.Request.Context())
 
-	// Resolve via the same 3-tier path the CreateTenant handler uses
-	// so the action's effect mirrors what new tenants would receive.
-	gb := h.systemSettingSvc.GetInt(
-		ctx,
-		"tenant.default_storage_quota_gb",
-		"WEKNORA_TENANT_DEFAULT_STORAGE_QUOTA_GB",
-		10,
-	)
-	if gb <= 0 {
-		gb = 10
-	}
-	quotaBytes := gb * 1024 * 1024 * 1024
+	quotaBytes := service.ResolveDefaultTenantStorageQuota(ctx, h.systemSettingSvc)
+	gb := float64(quotaBytes) / float64(1024*1024*1024)
 
 	affected, err := h.tenantSvc.BulkSetStorageQuota(ctx, quotaBytes)
 	if err != nil {

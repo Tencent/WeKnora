@@ -334,7 +334,7 @@ v0.8.2 起的两处请求字段变化：
 | `GetSystemInfo` | 获取系统信息（版本等） |
 | `GetDeploymentCapabilities` | 获取部署能力快照（`GET /api/v1/system/capabilities`，edition 与各能力的 supported / reason） |
 | `ListParserEngines` / `CheckParserEngines` | 文档解析引擎列表/检测 |
-| `ReconnectDocReader` | 重连 DocReader 服务 |
+| `ReconnectDocReader` | 重连进程全局 DocReader 服务（仅 SystemAdmin JWT `WithBearerToken`，API Key 拒绝） |
 | `GetStorageEngineStatus` / `CheckStorageEngine` | 存储引擎状态/检测 |
 
 ### 其他

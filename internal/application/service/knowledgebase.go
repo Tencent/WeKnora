@@ -29,6 +29,21 @@ var ErrInvalidTenantID = errors.New("invalid tenant ID")
 
 const kbTaskCleanupTimeout = 5 * time.Second
 
+// kbWikiCleanupTimeout bounds the wiki cleanup step (pages, folders,
+// revisions, issues) in the ProcessKBDelete defer. It is deliberately much
+// longer than kbTaskCleanupTimeout: the wiki DELETE statements themselves are
+// fast once unblocked (idx_wiki_pages_kb_id covers them), but the KB's wiki
+// workers may still be holding row locks at delete time. With a 5s budget the
+// statements were killed while waiting on those locks and all asynq retries
+// landed in the same lock window, leaving thousands of wiki rows orphaned
+// after MaxRetry was exhausted (see issue #4288).
+const kbWikiCleanupTimeout = 2 * time.Minute
+
+// kbDeleteTaskMaxRetry is the asynq retry budget for the KB delete task,
+// mirrored here so the defer can detect the final attempt and escalate
+// logging when the task is about to land in the dead letter queue.
+const kbDeleteTaskMaxRetry = 3
+
 // knowledgeBaseService implements the knowledge base service interface
 type knowledgeBaseService struct {
 	repo            interfaces.KnowledgeBaseRepository
@@ -166,6 +181,14 @@ func (s *knowledgeBaseService) CreateKnowledgeBase(ctx context.Context,
 	// by ignoring them.
 	if err := s.validateImagePipelineConfig(ctx, kb); err != nil {
 		return nil, err
+	}
+
+	if kb.QuestionGenerationConfig != nil {
+		id, err := ValidateQuestionGenerationModel(ctx, s.modelService, kb.QuestionGenerationConfig.ModelID)
+		if err != nil {
+			return nil, err
+		}
+		kb.QuestionGenerationConfig.ModelID = id
 	}
 
 	logger.Infof(ctx, "Creating knowledge base, ID: %s, tenant ID: %d, name: %s", kb.ID, kb.TenantID, kb.Name)
@@ -534,7 +557,7 @@ func (s *knowledgeBaseService) resolveUpdatedVLMConfig(
 	if err != nil {
 		return types.VLMConfig{}, fmt.Errorf("get vlm model %s: %w", next.ModelID, err)
 	}
-	if model.Type != types.ModelTypeVLLM {
+	if !model.SupportsType(types.ModelTypeVLLM) {
 		return types.VLMConfig{}, apperrors.NewBadRequestError(
 			fmt.Sprintf("vlm_config.model_id: model type is %s, want %s", model.Type, types.ModelTypeVLLM))
 	}
@@ -693,7 +716,12 @@ func (s *knowledgeBaseService) UpdateKnowledgeBase(ctx context.Context,
 			changedFields = append(changedFields, "asr_config")
 		}
 		if config.QuestionGenerationConfig != nil {
-			kb.QuestionGenerationConfig = config.QuestionGenerationConfig
+			next := *config.QuestionGenerationConfig
+			next.ModelID, err = ValidateQuestionGenerationModel(ctx, s.modelService, next.ModelID)
+			if err != nil {
+				return nil, err
+			}
+			kb.QuestionGenerationConfig = &next
 			changedFields = append(changedFields, "question_generation_config")
 		}
 	}
@@ -954,9 +982,15 @@ func (s *knowledgeBaseService) DeleteKnowledgeBase(ctx context.Context, id strin
 		})
 		return err
 	}
-	var vectorStoreIDSnapshot *string
+	var (
+		vectorStoreIDSnapshot    *string
+		storageBackendIDSnapshot *string
+		storageProviderSnapshot  string
+	)
 	if kb != nil {
 		vectorStoreIDSnapshot = kb.VectorStoreID
+		storageBackendIDSnapshot = kb.StorageBackendID
+		storageProviderSnapshot = kb.GetStorageProvider()
 	}
 
 	// Step 1: Delete the knowledge base record first (mark as deleted)
@@ -1013,7 +1047,9 @@ func (s *knowledgeBaseService) DeleteKnowledgeBase(ctx context.Context, id strin
 		KnowledgeBaseID:  id,
 		DataSourceIDs:    dataSourceIDs,
 		EffectiveEngines: tenantInfo.GetEffectiveEngines(),
-		VectorStoreID:    vectorStoreIDSnapshot, // snapshot taken before soft-delete
+		VectorStoreID:    vectorStoreIDSnapshot,    // snapshot taken before soft-delete
+		StorageBackendID: storageBackendIDSnapshot, // snapshot taken before soft-delete
+		StorageProvider:  storageProviderSnapshot,  // snapshot taken before soft-delete
 	}
 	langfuse.InjectTracing(ctx, &payload)
 
@@ -1025,7 +1061,7 @@ func (s *knowledgeBaseService) DeleteKnowledgeBase(ctx context.Context, id strin
 	}
 
 	task := asynq.NewTask(types.TypeKBDelete, payloadBytes,
-		asynq.Queue(types.QueueMaintenance), asynq.MaxRetry(3), asynq.Timeout(2*time.Hour))
+		asynq.Queue(types.QueueMaintenance), asynq.MaxRetry(kbDeleteTaskMaxRetry), asynq.Timeout(2*time.Hour))
 	info, err := s.asynqClient.Enqueue(task)
 	if err != nil {
 		logger.Warnf(ctx, "Failed to enqueue KB delete task: %v", err)
@@ -1057,11 +1093,27 @@ func (s *knowledgeBaseService) ProcessKBDelete(ctx context.Context, t *asynq.Tas
 		// Wiki rows are independent of the vector engine. Run this on every
 		// return path — including SkipRetry — with its own timeout so a slow
 		// Redis queue scan cannot starve the SQL deletes.
-		wikiCtx, cancelWiki := context.WithTimeout(context.WithoutCancel(ctx), kbTaskCleanupTimeout)
+		//
+		// The budget is kbWikiCleanupTimeout (not the shared 5s
+		// kbTaskCleanupTimeout): the wiki DELETEs are fast once unblocked,
+		// but in-flight wiki workers may hold row locks at delete time and a
+		// 5s budget was being exhausted while waiting on them, orphaning
+		// thousands of wiki rows after retries ran out (issue #4288).
+		wikiCtx, cancelWiki := context.WithTimeout(context.WithoutCancel(ctx), kbWikiCleanupTimeout)
 		wikiErr := s.cleanupWikiForKnowledgeBase(wikiCtx, tenantID, kbID)
 		cancelWiki()
 		if wikiErr != nil {
-			logger.Warnf(ctx, "Failed to clean wiki data for KB %s: %v", kbID, wikiErr)
+			if retryCount, _ := asynq.GetRetryCount(ctx); retryCount >= kbDeleteTaskMaxRetry {
+				// Retries are exhausted; the returned error sends this task
+				// to the dead letter queue. Log at ERROR so the residual wiki
+				// rows are visible to operators instead of silently orphaned.
+				logger.Errorf(ctx,
+					"Wiki cleanup for KB %s failed on final retry (attempt %d): %v. "+
+						"Wiki pages/folders/revisions/issues may be orphaned — manual cleanup required.",
+					kbID, retryCount+1, wikiErr)
+			} else {
+				logger.Warnf(ctx, "Failed to clean wiki data for KB %s: %v", kbID, wikiErr)
+			}
 			// SkipRetry would otherwise drop the task while wiki orphans
 			// remain. Promote the wiki error so asynq retries; a later
 			// attempt that succeeds at wiki cleanup can still SkipRetry.
@@ -1157,41 +1209,42 @@ func (s *knowledgeBaseService) ProcessKBDelete(ctx context.Context, t *asynq.Tas
 			}
 		}
 
-		// Collect image URLs before chunks are deleted
+		// Collect image URLs and catalog bindings before physical deletion and
+		// chunk cleanup. Propagate transient DB errors so retries do not skip
+		// physical cleanup and orphan objects.
 		chunkImageInfos, imgErr := s.chunkRepo.ListImageInfoByKnowledgeIDs(ctx, tenantID, knowledgeIDs)
 		if imgErr != nil {
-			logger.Warnf(ctx, "Failed to collect image URLs for KB delete: %v", imgErr)
+			logger.Warnf(ctx, "Failed to collect image URLs for KB delete (will retry): %v", imgErr)
+			return fmt.Errorf("list chunk image info for KB delete: %w", imgErr)
 		}
-		var imageInfoStrs []string
-		for _, ci := range chunkImageInfos {
-			imageInfoStrs = append(imageInfoStrs, ci.ImageInfo)
+		fileTargets, collectErr := s.collectKBDeleteFileTargets(ctx, knowledgeList, chunkImageInfos)
+		if collectErr != nil {
+			logger.Warnf(ctx, "Failed to collect storage targets for KB delete (will retry): %v", collectErr)
+			return collectErr
 		}
-		imageURLs := mergeKnowledgeReleaseURLs(
-			ctx, s.resourceCatalog, knowledgeIDs, collectImageURLs(ctx, imageInfoStrs))
+
+		// Delete physical files and extracted images on their bound storage
+		// backend(s) BEFORE removing chunks, knowledge rows, or tenant storage
+		// accounting so any transient storage error triggers an Asynq retry
+		// without permanently orphaning cloud objects or double-adjusting quota.
+		logger.Infof(ctx, "Deleting physical files and extracted images")
+		if fileErr := s.deleteKnowledgeBaseFiles(ctx, payload, fileTargets); fileErr != nil {
+			if retryCount, _ := asynq.GetRetryCount(ctx); retryCount >= kbDeleteTaskMaxRetry {
+				logger.Errorf(ctx,
+					"Physical file cleanup for KB %s failed on final retry (attempt %d): %v. "+
+						"Some objects may remain in storage — manual cleanup required.",
+					kbID, retryCount+1, fileErr)
+			} else {
+				logger.Warnf(ctx, "Failed to clean physical files for KB %s (will retry): %v", kbID, fileErr)
+			}
+			return fileErr
+		}
 
 		// Delete all chunks
 		logger.Infof(ctx, "Deleting all chunks in knowledge base")
 		for _, knowledgeID := range knowledgeIDs {
 			if err := s.chunkRepo.DeleteChunksByKnowledgeID(ctx, tenantID, knowledgeID); err != nil {
 				logger.Warnf(ctx, "Failed to delete chunks for knowledge %s: %v", knowledgeID, err)
-			}
-		}
-
-		// Delete physical files, extracted images, and adjust storage
-		logger.Infof(ctx, "Deleting physical files and extracted images")
-		storageAdjust := int64(0)
-		for _, knowledge := range knowledgeList {
-			if knowledge.FilePath != "" {
-				if err := s.fileSvc.DeleteFile(ctx, knowledge.FilePath); err != nil {
-					logger.Warnf(ctx, "Failed to delete file %s: %v", knowledge.FilePath, err)
-				}
-			}
-			storageAdjust -= knowledge.StorageSize
-		}
-		deleteExtractedImages(ctx, s.fileSvc, knowledgeResourceOwners(s.resourceCatalog, knowledgeIDs...), imageURLs)
-		if storageAdjust != 0 {
-			if err := s.tenantRepo.AdjustStorageUsed(ctx, tenantID, storageAdjust); err != nil {
-				logger.Warnf(ctx, "Failed to adjust tenant storage: %v", err)
 			}
 		}
 
@@ -1217,6 +1270,18 @@ func (s *knowledgeBaseService) ProcessKBDelete(ctx context.Context, t *asynq.Tas
 				"knowledge_base_id": kbID,
 			})
 			return err
+		}
+
+		// Adjust tenant storage after DB rows are removed so retries never
+		// subtract the same documents twice.
+		storageAdjust := int64(0)
+		for _, knowledge := range knowledgeList {
+			storageAdjust -= knowledge.StorageSize
+		}
+		if storageAdjust != 0 && s.tenantRepo != nil {
+			if err := s.tenantRepo.AdjustStorageUsed(ctx, tenantID, storageAdjust); err != nil {
+				logger.Warnf(ctx, "Failed to adjust tenant storage: %v", err)
+			}
 		}
 	}
 

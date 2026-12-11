@@ -172,8 +172,12 @@ func RegisterOrganizationRoutes(r *gin.RouterGroup, orgHandler *handler.Organiza
 		orgs.GET("/:id/shares", g.Viewer(), orgHandler.ListOrgShares)
 		// List agents shared to this organization — Viewer+
 		orgs.GET("/:id/agent-shares", g.Viewer(), orgHandler.ListOrgAgentShares)
-		// List all knowledge bases in this organization (including mine) for list-page space view — Viewer+
-		orgs.GET("/:id/shared-knowledge-bases", g.Viewer(), orgHandler.ListOrganizationSharedKnowledgeBases)
+		// List all knowledge bases in this organization (including mine) for list-page space view — Viewer+.
+		// Discovery is read-only, so a scoped key with `retrieve` may use it;
+		// the handler narrows rows to the key's KB allow-list.
+		orgs.With(apiKeyRetrieve(apiKeyManageSpaces(apiKeyFullAccess()))).GET(
+			"/:id/shared-knowledge-bases", g.Viewer(), orgHandler.ListOrganizationSharedKnowledgeBases,
+		)
 		// List all agents in this organization (including mine) for list-page space view — Viewer+
 		orgs.GET("/:id/shared-agents", g.Viewer(), orgHandler.ListOrganizationSharedAgents)
 	}
@@ -212,8 +216,12 @@ func RegisterOrganizationRoutes(r *gin.RouterGroup, orgHandler *handler.Organiza
 		agentShares.DELETE("/:share_id", g.OwnedAgentOrAdmin(), orgHandler.RemoveAgentShare)
 	}
 
-	// Shared knowledge bases route — Viewer+
-	g.apiKeyRoute(r, http.MethodGet, "/shared-knowledge-bases", apiKeyManageSpaces(apiKeyFullAccess()), g.Viewer(), orgHandler.ListSharedKnowledgeBases)
+	// Shared knowledge bases route — Viewer+.
+	// Listing is read-only discovery: a scoped key with `retrieve` may use it
+	// so it can discover the shared KBs it is already allowed to search. The
+	// handler filters every row through the key's KB allow-list.
+	g.apiKeyRoute(r, http.MethodGet, "/shared-knowledge-bases",
+		apiKeyRetrieve(apiKeyManageSpaces(apiKeyFullAccess())), g.Viewer(), orgHandler.ListSharedKnowledgeBases)
 	// Shared agents route — Viewer+
 	g.apiKeyRoute(r, http.MethodGet, "/shared-agents", apiKeyManageSpaces(apiKeyFullAccess()), g.Viewer(), orgHandler.ListSharedAgents)
 	// "Disable by me" 是空间级偏好（写到 tenant_disabled_shared_agents），
@@ -245,7 +253,9 @@ func RegisterEmbedPublicRoutes(
 		embed.GET("/config", embedHandler.GetEmbedConfig)
 		embed.GET("/suggested-questions", embedHandler.GetEmbedSuggestedQuestions)
 		embed.GET("/chunks/:chunk_id", embedHandler.GetEmbedChunk)
+		embed.GET("/sessions", embedHandler.ListEmbedSessions)
 		embed.POST("/sessions", embedHandler.CreateEmbedSession)
+		embed.DELETE("/sessions/:session_id", embedHandler.EmbedDeleteSession)
 		embed.POST("/knowledge-chat/:session_id", embedHandler.EmbedKnowledgeChat)
 		embed.POST("/agent-chat/:session_id", embedHandler.EmbedAgentChat)
 		embed.GET("/messages/:session_id/load", embedHandler.EmbedLoadMessages)
@@ -261,9 +271,10 @@ func RegisterEmbedPublicRoutes(
 		embed.POST("/sessions/:session_id/tool-approvals/:pending_id", embedHandler.EmbedResolveToolApproval)
 		embed.POST("/sessions/:session_id/prompts/:prompt_id", embedHandler.EmbedResolveAgentPrompt)
 		// Serve images embedded in bot replies (e.g. chart exports). EmbedAuth
-		// injects the channel's tenant, and the handler enforces that the
-		// requested path belongs to that tenant.
-		embed.GET("/files", newFileServeHandler(fileService, storageResolver, resourceCatalogs...))
+		// only proves the publish token; the handler additionally requires the
+		// object to be a live knowledge document of a KB this channel's agent
+		// can retrieve from, and marks the response private.
+		embed.GET("/files", newEmbedFileServeHandler(embedService, fileService, storageResolver, resourceCatalogs...))
 	}
 }
 

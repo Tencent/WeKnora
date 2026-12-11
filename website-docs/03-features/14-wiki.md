@@ -18,6 +18,24 @@ Wiki 将知识库资料整理为相互链接的 Markdown 页面。文档入库�
 
 Wiki 生成会增加模型调用，用量取决于文档规模和抽取密度。可在知识库 Wiki 配置中选择 `focused`、`standard` 或 `exhaustive`，详细说明见[抽取粒度](#抽取粒度)。
 
+如果只需要保留手工维护的 Wiki 页面，可以在 Wiki 设置中关闭「自动生成 Wiki 页面」。该设置默认开启，关闭后仍可浏览、搜索、编辑、回滚页面，也可以通过 Wiki API 或 Agent 工具手工创建和维护页面；新文档以及复制或移动到该知识库的文档不会自动调用 LLM 生成或更新 Wiki 页面。关闭前已经排队的自动 Wiki 任务会被清理，避免继续修改手工页面。
+
+## 新增资料入库与修订 Wiki 页面 {#ingest-or-edit}
+
+需要长期保存的新报告、笔记、研究总结或网页，应先作为源文档加入知识库。文档处理管道负责分块、建立已启用的检索索引；知识库开启 Wiki 索引时，还会生成或更新带来源引用的 Wiki 页面及页面间链接。
+
+使用助手时，按内容选择入口：
+
+| 任务 | 入口 |
+| --- | --- |
+| 保存新的文本或 Markdown 内容 | `knowledge.create_manual`，传入完整正文和 `status: publish` |
+| 导入用户提供的网页或文件 URL | `knowledge.create_from_url` |
+| 修订、合并已存在的 Wiki 页面 | 先读取页面，再使用 `wiki_write_page` 整页更新或 `wiki_replace_text` 局部替换 |
+
+手工文档省略 `status` 时默认为 `draft`，只保存草稿，不启动索引。发布和 URL 导入都是异步处理，通过 `knowledge.get_parse_progress` 查看进度。
+
+直接写 Wiki 页面仍可维护链接、出现在 Wiki 图谱中并被 Wiki 搜索命中；但不会创建源文档、分块或文档检索索引，不能替代入库。
+
 ## 浏览 Wiki 图谱 {#wiki-graph}
 
 <Screenshot
@@ -42,6 +60,40 @@ Wiki 生成会增加模型调用，用量取决于文档规模和抽取密度。
 ## 查看变更与生成状态
 
 页面创建、更新、删除和批量生成的操作记录统一显示在「知识库 → 设置 → 活动」。文档处理期间可查看索引状态；服务重启后，系统会恢复持久化的待处理 Wiki 任务。删除知识库时，其 Wiki 页面、目录、问题和版本历史一并清理。接口兼容与恢复机制见参考部分。
+
+## 恢复失败的 Wiki 构建
+
+在 Wiki 页签打开「文档 Wiki 构建结果」，可以分别查看原文入库状态和 Wiki 状态。即使 Wiki 只完成了一部分，已入库的原文仍可检索。列表显示已完成页数、文档和页面重试次数、更新时间、模型调用次数，以及供应商上报的 Token 总量。没有用量数据时显示「—」。共享页面的请求会计入各参与文档，知识库索引刷新单独执行，文档数字不能直接相加计费。
+
+<Screenshot
+  src="/screenshots/wiki-recovery.png"
+  caption="文档 Wiki 构建结果与失败恢复（演示数据）"
+  hint="查看已完成页数、调用次数和失败原因，选择需要恢复的文档。" />
+
+1. 筛选「部分完成」或「Wiki 构建失败」，展开失败详情。若所有页面都已写入，仍可能有发布或索引任务尚未交接。
+2. 根据原因修复模型配置、等待限流解除，或检查冲突页面和表格。
+3. 点击「重试 Wiki」或批量重试选中文档。恢复会检查原文分块、索引和文档代次。重复提交同一请求会复用当前待办。
+4. 刷新查看结果。已有计划的文档只处理未完成的页面和收尾工作。没有计划的旧归档需重新提取。手动恢复会重新分配重试次数，同一份结果的模型用量继续累计。
+
+关闭自动生成时，系统会保留已开始处理或已手动恢复的待办进度。重新开启后，在「文档 Wiki 构建结果」中手动重试即可继续。尚未开始的普通待办会被清理。
+
+### 自动重试范围
+
+- 每份待办最多执行三轮，包含首次。任务重新投递、服务重启和后台巡检都沿用已记录的次数。
+- 单页版本冲突最多尝试三次。改写丢失表格行或未通过内容检查时，在页面额度内最多纠正一次。仍失败就保留原页。
+- 单次模型请求遇到临时错误最多尝试三次，退避时间为两秒、四秒。遇到 401 或鉴权类 403 时，本批次停止发起新的模型请求。已开始的并发请求仍可完成。表示限流的 403 仍按临时错误处理。长页续写仍可能产生额外请求。
+- 页面锁繁忙时先等待最多十秒，单纯等待不扣页面次数。最多延后十八次，之后需要手动恢复。
+- 保存计划失败时复用同一份输出，最多写库三次。单份文档保存计划或归档失败时，同批其他文档可以独立完成。页面提交与回执同事务，收尾入队失败时无需再次生成已完成页面。索引简介按变更尝试刷新一次，清理队列失败不会再次调用模型。如果进程在预留索引刷新后中断，简介可能要等下一次内容变更才会更新。
+
+### 恢复接口
+
+- `GET /api/v1/knowledgebase/{kb_id}/wiki/documents?status=partial&page=1&page_size=20` 分页查看结果。用 `failed` 筛选失败，省略状态查看全部，每页最多 100 份。
+- `POST /api/v1/knowledgebase/{kb_id}/wiki/retry` 接收 `{"knowledge_ids":["document-id"]}`，一次可提交 1 至 100 份文档，返回新入队数量 `requeued`。需要 Wiki 写权限并开启自动生成。调度失败时待办仍会保留，可再次提交以触发调度。
+- `GET /api/v1/knowledgebase/{kb_id}/wiki/pages?source_ref=document-id` 分页查看关联页面。
+
+### 升级注意事项
+
+升级时先停止旧 Wiki worker，应用 PostgreSQL 139–142 或 SQLite 54–55 迁移，再启动新版本。PostgreSQL 的待办去重键已改为文本，重启连接池可避免沿用旧类型的预编译查询。回滚前先处理长度超过 128 的队列键，并备份尚未恢复的计划。降级会移除进度和用量记录。
 
 ## 版本与运行参考
 
@@ -191,12 +243,12 @@ migration `000061_wiki_page_hierarchy.up.sql` 引入独立的 `wiki_folders` 表
 | --- | --- | --- |
 | `wiki_read_page` | 按 slug 批量读取页面全文 | `slugs: string[]` |
 | `wiki_search` | 搜索页面（标题 / slug / 别名 / 摘要 / 内容；`query` 按大小写不敏感的 POSIX 正则解释，不是合法正则的文本如 `C++` 按字面匹配；`regex=false` 强制字面匹配） | `query`、`regex?`、`knowledge_base_ids?`、`limit?`（旧参数 `queries`、`knowledge_base_id` 仍接受） |
-| `wiki_write_page` | 创建/整页覆盖（`synthesis`、`comparison` 页只能由此创建） | `slug`、`title`、`summary`、`content`、`page_type`、`aliases?`、`source_refs?` |
-| `wiki_replace_text` | 页内精确文本替换 | `slug`、`old_text`、`new_text` |
-| `wiki_rename_page` | 重命名 slug，自动更新反向链接 | `slug`、`new_slug` |
-| `wiki_delete_page` | 删除页面并清理死链 | `slug` |
+| `wiki_write_page` | 整页修订或合并已有页面；也支持从已入库来源重建缺失衍生页，不执行文档入库 | `slug`、`title`、`summary`、`content`、`page_type`、`aliases?`、`source_refs?`、`knowledge_base_id?` |
+| `wiki_replace_text` | 页内精确文本替换 | `slug`、`old_text`、`new_text`、`knowledge_base_id?` |
+| `wiki_rename_page` | 重命名 slug，自动更新反向链接 | `slug`、`new_slug`、`knowledge_base_id?` |
+| `wiki_delete_page` | 删除页面并清理死链 | `slug`、`knowledge_base_id?` |
 | `read_document` | 回读源文档原文：元数据头 + 分块，可分页或用 `query` 在文档内定位（替代原 `wiki_read_source_doc`；仅 Wiki 的知识库同样可用，因为分块总会落库） | `id`（`dN` / `cN`）、`offset?`、`limit?`、`query?`、`regex?`、`context?` |
-| `wiki_flag_issue` | 标记页面问题 | `slug`、`issue_type ∈ {mixed_entities, contradictory_facts, out_of_date, other}`、`description` |
+| `wiki_flag_issue` | 标记页面问题 | `slug`、`issue_type ∈ {mixed_entities, contradictory_facts, out_of_date, other}`、`description`、`knowledge_base_id?` |
 | `wiki_read_issue` | 查看问题详情 | 问题 ID |
 | `wiki_update_issue` | 更新问题状态 | 问题 ID、`status ∈ {pending, ignored, resolved}` |
 
@@ -205,6 +257,7 @@ migration `000061_wiki_page_hierarchy.up.sql` 引入独立的 `wiki_folders` 表
 配套机制：
 
 - **Wiki Scope**：Agent 会话内维护 wiki KB 白名单，支持通过 `@mention` 把范围收窄到特定文档/标签，工具执行时自动过滤 `source_refs`（`internal/agent/tools/wiki_tools.go`）；
+- **编辑目标**：`wiki_write_page`、`wiki_replace_text`、`wiki_rename_page`、`wiki_delete_page` 和 `wiki_flag_issue` 支持可选的 `knowledge_base_id`（模型使用检索/读取结果中的句柄，如 `kb://1`）。跨知识库存在相同 slug 时，用它明确指定目标；该参数只能收窄到当前可写范围内的知识库。省略时仍自动定位，重名则报错并提示指定知识库。改名与删除的入链处理仅发生在选定知识库内。
 - **写权限**：检索范围只需要读权限，而改写类工具（`wiki_write_page`、`wiki_replace_text`、`wiki_rename_page`、`wiki_delete_page`、`wiki_flag_issue`、`wiki_update_issue`）只作用于调用方可编辑的知识库，即本空间的知识库，或通过组织分享获得 editor 及以上权限的知识库。调用方本身还要有写权限：空间角色 Contributor 及以上，受限 API key 需要 `ingest` 能力。以 Viewer 身份运行的 IM、网页嵌入和 MCP 端点因此只读。范围内没有可编辑的 wiki 知识库时，这些工具不会注册。共享智能体始终只读；
 - **Wiki Fixer**：内置 Agent（`types.BuiltinWikiFixerID`），负责自动修复 wiki 问题（死链、实体混淆等）。跨租户访问共享 KB 时要求租户角色 ≥ Editor，并自动提升到源租户上下文（`internal/handler/session/wiki_fixer_scope.go`）。提升后使用内置默认配置，只针对这一个 KB，不启用 MCP、技能、沙箱和联网搜索，模型回退到该 KB 自己的模型，调用方对 fixer 的自定义配置不会带进源空间；
 - **问题闭环**：`wiki_page_issues` 表 + lint 接口 + `auto-fix`，人和 Agent 都可以报告/处理问题。
@@ -226,6 +279,10 @@ TypeWikiFinalize = "wiki:finalize"
 | Pass 1..N：分块引文 | `wiki:ingest` | 逐 chunk 为候选 slug 标注引用，输出 `{ citations: {"slug": ["c001", ...]}, new_slugs: [...] }`；长前缀复用 prefix caching | `WikiChunkCitationPrompt` |
 | Reduce：页面合并 | `wiki:ingest` | 按 slug 增量更新或合并页面，输出 `SUMMARY: ...` + Markdown 正文；严格接地、禁止幻觉、去重、禁止自链接 | `WikiPageModifySystemPrompt` + `WikiPageModifyUserPrompt` |
 | Finalize：收尾 | `wiki:finalize` | 重建索引页、清理死链、补交叉链接、目录修剪——纯 SQL/图算法，**不调用 LLM** | — |
+
+部署方可设置 `WEKNORA_WIKI_REWRITE_MAX_INPUT_BYTES`，限制每次页面改写请求的消息正文合计 UTF-8 字节数，续写时计入前文。默认 `0`，保持现有调用方式。超过限制时会记录实际字节数和配置上限，保留已有页面及原始证据，跳过该次模型调用。
+
+字节限制用于本地检查，模型服务仍按自己的上下文窗口计算。排查超限更新时，可检查页面与来源材料的大小，使用能容纳完整输入的模型，或通过保留内容的页面拆分减小后续单页更新范围。
 
 辅助提示词：
 

@@ -67,6 +67,8 @@ func RegisterSandboxConfigRoutes(
 		configs.PUT("/:id", g.Admin(), h.Update)
 		configs.DELETE("/:id", g.Admin(), h.Delete)
 		configs.GET("/:id/sandboxes", g.Admin(), h.Inventory)
+		configs.GET("/:id/user-sandboxes", g.Admin(), h.ListUserSandboxes)
+		configs.POST("/:id/user-sandboxes/:digest/release", g.Admin(), h.ReleaseUserSandbox)
 		// Skills are Admin+ throughout, reads included: an upload drives a
 		// root shell whose output is baked into the image every session of
 		// this config boots, and the listing names what that image carries.
@@ -121,11 +123,16 @@ func RegisterInitializationRoutes(r *gin.RouterGroup, handler *handler.Initializ
 	g.apiKeyRoute(r, http.MethodGet, "/initialization/ollama/download/progress/:taskId", apiKeyManageModels(apiKeyFullAccess()), g.Viewer(), handler.GetDownloadProgress)
 	g.apiKeyRoute(r, http.MethodGet, "/initialization/ollama/download/tasks", apiKeyManageModels(apiKeyFullAccess()), g.Viewer(), handler.ListDownloadTasks)
 
-	// 远程API相关接口
-	g.apiKeyRoute(r, http.MethodPost, "/initialization/remote/check", apiKeyManageModels(apiKeyFullAccess()), g.Admin(), handler.CheckRemoteModel)
-	g.apiKeyRoute(r, http.MethodPost, "/initialization/embedding/test", apiKeyManageModels(apiKeyFullAccess()), g.Admin(), handler.TestEmbeddingModel)
-	g.apiKeyRoute(r, http.MethodPost, "/initialization/rerank/check", apiKeyManageModels(apiKeyFullAccess()), g.Admin(), handler.CheckRerankModel)
-	g.apiKeyRoute(r, http.MethodPost, "/initialization/asr/check", apiKeyManageModels(apiKeyFullAccess()), g.Admin(), handler.CheckASRModel)
+	// 远程API相关接口；内置模型可由 SystemAdmin 在非空间管理员身份下测试，
+	// handler 内对非内置模型/裸 URL 仍要求空间管理员权限。
+	g.apiKeyRoute(r, http.MethodPost, "/initialization/remote/check",
+		apiKeyManageModels(apiKeyFullAccess()), g.AdminOrSystemAdmin(), handler.CheckRemoteModel)
+	g.apiKeyRoute(r, http.MethodPost, "/initialization/embedding/test",
+		apiKeyManageModels(apiKeyFullAccess()), g.AdminOrSystemAdmin(), handler.TestEmbeddingModel)
+	g.apiKeyRoute(r, http.MethodPost, "/initialization/rerank/check",
+		apiKeyManageModels(apiKeyFullAccess()), g.AdminOrSystemAdmin(), handler.CheckRerankModel)
+	g.apiKeyRoute(r, http.MethodPost, "/initialization/asr/check",
+		apiKeyManageModels(apiKeyFullAccess()), g.AdminOrSystemAdmin(), handler.CheckASRModel)
 	g.apiKeyRoute(r, http.MethodPost, "/initialization/multimodal/test", apiKeyManageModels(apiKeyFullAccess()), g.Admin(), handler.TestMultimodalFunction)
 
 	g.apiKeyRoute(r, http.MethodPost, "/initialization/extract/text-relation", apiKeyManageModels(apiKeyFullAccess()), g.Admin(), handler.ExtractTextRelations)
@@ -206,10 +213,16 @@ func RegisterMCPServiceRoutes(
 		agentTool.POST("/tool-approvals/:pending_id", g.Viewer(), handler.ResolveToolApproval)
 		// Answer any user-answerable prompt (ask_user, tool approval); same gating.
 		agentTool.POST("/prompts/:prompt_id", g.Viewer(), handler.ResolveAgentPrompt)
+		// Secure credential forms are answered only here, never through
+		// /prompts: the body carries values that must not reach the prompt row.
+		agentTool.POST("/secure-forms/:prompt_id", g.Viewer(), handler.SubmitSecureForm)
 		// Resume an agent run paused on an in-conversation MCP OAuth prompt.
 		// Same tenant-member (Viewer+) gating rationale as tool-approvals.
 		agentTool.POST("/mcp-oauth-resolutions/:pending_id", g.Viewer(), oauthHandler.ResolveMCPOAuth)
 		agentTool.POST("/mcp-oauth-resolutions/:pending_id/cancel", g.Viewer(), oauthHandler.CancelMCPOAuth)
+		// The caller's own remembered approvals; same gating.
+		agentTool.GET("/grants", g.Viewer(), handler.ListAgentGrants)
+		agentTool.DELETE("/grants/:id", g.Viewer(), handler.RevokeAgentGrant)
 	}
 }
 

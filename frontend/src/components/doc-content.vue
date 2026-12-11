@@ -4,9 +4,7 @@ import { marked } from "marked";
 import markedKatex from 'marked-katex-extension';
 import 'katex/dist/katex.min.css';
 
-import hljs from "highlight.js";
-import "highlight.js/styles/github.css";
-import mermaid from "mermaid";
+import { highlightCode } from "@/utils/highlight";
 import { onMounted, ref, nextTick, onUnmounted, watch, computed } from "vue";
 import {
   downKnowledgeDetails, deleteGeneratedQuestion, getChunkByIdOnly, previewKnowledgeFile,
@@ -16,13 +14,16 @@ import {
 } from "@/api/knowledge-base/index";
 import { MessagePlugin } from "tdesign-vue-next";
 import { sanitizeHTML, safeMarkdownToHTML, createSafeImage, isValidImageURL, hydrateProtectedFileImages, isValidURL } from '@/utils/security';
+import { documentSourceUrl } from '@/utils/documentSourceUrl';
 import { normalizeSpuriousTablePrefixes } from '@/utils/markdownTableNormalize';
+import { stripDuplicateLeadingH1 } from '@/utils/markdownTitleDedupe';
 import { ensureLiteralSingleTildeOnGlobalMarked } from '@/utils/markedLiteralTilde';
 import { openMermaidFullscreen } from '@/utils/mermaidViewer';
 import { diffWikiLines, type WikiDiffLine } from '@/utils/wikiLineDiff';
 import { useI18n } from 'vue-i18n';
 import { useAuthStore } from '@/stores/auth';
 import { useAssistantStore } from '@/stores/assistant';
+import AssistantActionsButton from '@/components/assistant/AssistantActionsButton.vue';
 import DocumentPreview from '@/components/document-preview.vue';
 import DocumentFileIcon from '@/views/knowledge/components/DocumentFileIcon.vue';
 import KnowledgeProcessingTimeline from '@/components/knowledge-processing-timeline.vue';
@@ -211,38 +212,18 @@ const showSummarySection = computed(() =>
 
 // Mermaid 初始化计数器，用于生成唯一ID
 let mermaidRenderCount = 0;
-
-// 初始化 Mermaid
-mermaid.initialize({
-  startOnLoad: false,
-  theme: 'default',
-  securityLevel: 'strict',
-  fontFamily: 'PingFang SC, Microsoft YaHei, sans-serif',
-  flowchart: {
-    useMaxWidth: true,
-    htmlLabels: true,
-    curve: 'basis'
-  },
-  sequence: {
-    useMaxWidth: true,
-    diagramMarginX: 8,
-    diagramMarginY: 8,
-    actorMargin: 50,
-    width: 150,
-    height: 65
-  },
-  gantt: {
-    useMaxWidth: true,
-    leftPadding: 75,
-    gridLineStartPadding: 35,
-    barHeight: 20,
-    barGap: 4,
-    topPadding: 50
-  }
-});
 const props = defineProps(["visible", "details", "knowledgeType", "sourceInfo", "canEditKB", "canDownloadKB", "parse_status", "kbId"]);
+const sourceUrl = computed(() => documentSourceUrl(props.details));
 const emit = defineEmits(["closeDoc", "getDoc", "questionDeleted", "summaryStateChange"]);
 const assistant = useAssistantStore();
+const readingAssistantActions = computed(() => {
+  const source = JSON.stringify({ knowledge_base_id: props.kbId, knowledge_id: props.details?.id });
+  return [
+    { key: 'summary', label: t('assistant.actions.readSummary'), query: t('assistant.prompts.readSummary', { source }) },
+    { key: 'steps', label: t('assistant.actions.readSteps'), query: t('assistant.prompts.readSteps', { source }) },
+    { key: 'faq', label: t('assistant.actions.extractFaq'), query: t('assistant.prompts.extractFaq', { source }) },
+  ];
+});
 
 const applySummaryState = (summaryStatus?: string, description?: string) => {
   if (typeof summaryStatus === 'string' && summaryStatus) {
@@ -694,21 +675,8 @@ renderer.code = function ({ text, lang }) {
     return `<div class="mermaid" id="${id}">${text}</div>`;
   }
 
-  let detectedLang = lang;
-  let highlighted = '';
-  if (lang && hljs.getLanguage(lang)) {
-    try {
-      highlighted = hljs.highlight(text, { language: lang }).value;
-    } catch (e) {
-      highlighted = hljs.highlightAuto(text).value;
-      detectedLang = hljs.highlightAuto(text).language || lang;
-    }
-  } else {
-    const auto = hljs.highlightAuto(text);
-    highlighted = auto.value;
-    detectedLang = auto.language || lang;
-  }
-  const displayLang = detectedLang || 'Code';
+  const { html: highlighted, language: detectedLang } = highlightCode(text, lang);
+  const displayLang = lang || detectedLang || 'Code';
   return `
     <div class="code-block-wrapper">
       <div class="code-block-header">
@@ -852,6 +820,8 @@ const renderMermaidDiagrams = async () => {
     const mermaidElements = getMarkdownRenderRoot()?.querySelectorAll('.mermaid');
     console.log('[Mermaid] Found mermaid elements:', mermaidElements?.length);
     if (mermaidElements && mermaidElements.length > 0) {
+      const { getInitializedMermaid } = await import('@/utils/mermaidShared');
+      const mermaid = await getInitializedMermaid();
       await mermaid.run({
         nodes: mermaidElements
       });
@@ -915,6 +885,9 @@ const processMarkdown = (markdownText) => {
     .replace(/&gt;/g, '>')
     .replace(/&amp;/g, '&');
 
+  // 抽屉标题已经显示条目名，正文第一行的同名 H1 会重复；仅在同名时剥掉。
+  processedText = stripDuplicateLeadingH1(processedText, [props.details?.title]);
+
   // 处理被 <p> 包裹的表格行，转换为正常的表格行，并在前后补空行
   processedText = processedText.replace(/<p>\s*(\|[\s\S]*?\|)\s*<\/p>/gi, '\n$1\n');
 
@@ -969,6 +942,7 @@ const channelLabelMap: Record<string, string> = {
   feishu: 'knowledgeBase.channelFeishu',
   gitlab: 'knowledgeBase.channelGitLab',
   seafile: 'knowledgeBase.channelSeafile',
+  nextcloud: 'knowledgeBase.channelNextcloud',
   confluence: 'knowledgeBase.channelConfluence',
   // Drive (云盘) connectors get their own channel so Drive docs show
   // "飞书云盘" / "Lark 云盘", distinct from the wiki connector's "飞书".
@@ -1605,12 +1579,9 @@ const handleChunkPageChange = (pageInfo: { current: number }) => {
                 <t-icon name="chart-line" size="16px" />
               </template>
             </t-button>
-            <t-button v-if="details.id" class="header-action-btn" size="small" variant="text" shape="square"
-              theme="default" :title="$t('assistant.askAboutDocument', { name: assistant.displayName || $t('assistant.title') })" @click="assistant.open()">
-              <template #icon>
-                <t-icon name="compass" size="16px" />
-              </template>
-            </t-button>
+            <AssistantActionsButton v-if="details.id" icon-only
+              :label="$t('assistant.askAboutDocument', { name: assistant.displayName || $t('assistant.title') })"
+              :actions="readingAssistantActions" />
           </div>
         </div>
       </template>
@@ -1743,13 +1714,13 @@ const handleChunkPageChange = (pageInfo: { current: number }) => {
           </div>
         </section>
 
-        <section v-if="details.type === 'url'" class="setting-drawer__section">
+        <section v-if="sourceUrl" class="setting-drawer__section">
           <h4 class="setting-drawer__section-title">{{ $t('knowledgeBase.urlSource') }}</h4>
           <div class="url_link_box">
-            <a :href="isValidURL(details.source) ? details.source : 'javascript:void(0)'"
-              :target="isValidURL(details.source) ? '_blank' : undefined" class="url_link">
+            <a :href="isValidURL(sourceUrl) ? sourceUrl : 'javascript:void(0)'"
+              :target="isValidURL(sourceUrl) ? '_blank' : undefined" class="url_link" rel="noopener noreferrer">
               <t-icon name="link" size="14px" />
-              <span class="url_text">{{ details.source }}</span>
+              <span class="url_text">{{ sourceUrl }}</span>
               <t-icon name="jump" size="14px" class="jump-icon" />
             </a>
           </div>
@@ -1864,7 +1835,7 @@ const handleChunkPageChange = (pageInfo: { current: number }) => {
             </div>
             <template v-else>
               <div v-if="!mergedContent" class="no_content">{{ $t('common.noData') }}</div>
-              <div v-else class="md-content" v-html="processMarkdown(mergedContent)"></div>
+              <div v-else class="md-content doc-merged-content" v-html="processMarkdown(mergedContent)"></div>
             </template>
           </div>
 
@@ -2141,8 +2112,8 @@ const handleChunkPageChange = (pageInfo: { current: number }) => {
           </div>
 
           <div v-else-if="viewMode === 'preview'">
-            <DocumentPreview :knowledgeId="details.id" :fileType="details.file_type" :fileName="details.title"
-              :active="viewMode === 'preview'" />
+            <DocumentPreview :knowledgeId="details.id" :knowledgeBaseId="props.kbId" :fileType="details.file_type"
+              :fileName="details.title" :active="viewMode === 'preview'" />
           </div>
         </section>
       </div>

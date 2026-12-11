@@ -52,8 +52,10 @@ var searchKnowledgeTool = BaseTool{
 		"profile fits the question. When nothing passes the relevance check, rephrase with terms the documents " +
 		"would use; repeating the same query in another mode usually does not help. For identifiers, error " +
 		"codes or exact names retry with mode=keyword.\n" +
-		"Every chunk carries a cN handle and belongs to a dN document. Use read_document(id=cN, context=k) to " +
-		"read the text around a chunk, and read_document(id=dN) to read a document from its start. Retrieval " +
+		"Every chunk carries a chunk://N handle and belongs to a doc://N " +
+		"document. Use read_document(id=chunk://N, context=k) to " +
+		"read the text around a chunk, and read_document(id=doc://N) to read a " +
+		"document from its start. Retrieval " +
 		"matches chunk text; the relevance model also " +
 		"sees the document title. To find a document by its title or file name use list_documents(keyword=...).",
 	schema: json.RawMessage(`{
@@ -71,7 +73,7 @@ var searchKnowledgeTool = BaseTool{
     },
     "knowledge_base_ids": {
       "type": "array",
-      "description": "Optional bN knowledge-base handles from the runtime context to restrict the search",
+      "description": "Optional kb://N knowledge-base handles from the runtime context to restrict the search",
       "items": { "type": "string" },
       "maxItems": 10
     },
@@ -412,19 +414,26 @@ func (t *SearchKnowledgeTool) formatWithinBudget(
 	query, mode string,
 ) (*types.ToolResult, int) {
 	budget := OutputBudget(ctx) * 4 / 5
-	kept := results
-	result := t.formatOutput(ctx, kept, kbIDs, query, mode)
-	for len(kept) > 1 {
-		size := utf8.RuneCountInString(result.Output)
-		if size <= budget {
-			break
-		}
-		// Shrink in proportion to the overshoot, at least one row per round.
-		n := min(len(kept)-1, max(1, len(kept)*budget/size))
-		kept = kept[:n]
-		result = t.formatOutput(ctx, kept, kbIDs, query, mode)
+	result := t.formatOutput(ctx, results, kbIDs, query, mode)
+	if len(results) <= 1 || utf8.RuneCountInString(result.Output) <= budget {
+		return result, 0
 	}
-	return result, len(results) - len(kept)
+
+	// Each added row increases the rendered size. Search for the longest
+	// ranked prefix that fits, keeping the first row even if it is oversized.
+	best := 1
+	result = t.formatOutput(ctx, results[:best], kbIDs, query, mode)
+	for low, high := 2, len(results)-1; low <= high; {
+		mid := low + (high-low)/2
+		candidate := t.formatOutput(ctx, results[:mid], kbIDs, query, mode)
+		if utf8.RuneCountInString(candidate.Output) <= budget {
+			best, result = mid, candidate
+			low = mid + 1
+		} else {
+			high = mid - 1
+		}
+	}
+	return result, len(results) - best
 }
 
 // emptySearchStatement describes an empty result, including any mode
@@ -569,9 +578,9 @@ func (t *SearchKnowledgeTool) retrievalParams(limit int) (topK int, vectorThresh
 }
 
 // concurrentSearchByTargets executes retrieval using pre-computed search targets.
-// Targets sharing the same underlying embedding model (identified by model name + endpoint)
-// are grouped so the query embedding is computed once per model, and all
-// full-KB targets in a group are combined into a single retrieval call.
+// Targets sharing the same model name, endpoint and configured vector dimension
+// are grouped so each group computes one query embedding and combines all
+// full-KB targets into a single retrieval call.
 func (t *SearchKnowledgeTool) concurrentSearchByTargets(
 	ctx context.Context,
 	query string,
@@ -618,7 +627,8 @@ func (t *SearchKnowledgeTool) concurrentSearchByTargets(
 	}
 	searchTargets = filteredTargets
 
-	// Resolve actual model identities (name + endpoint) for cross-tenant grouping
+	// Resolve actual model identities (name + endpoint + configured dimension)
+	// for cross-tenant grouping
 	modelKeyMap := t.knowledgeBaseService.ResolveEmbeddingModelKeys(ctx, kbList)
 
 	groups := make(map[string][]*types.SearchTarget)
@@ -674,6 +684,8 @@ func (t *SearchKnowledgeTool) concurrentSearchByTargets(
 			// panic from it is contained and every target still pending in the
 			// group is reported as failed instead of ending the process.
 			defer RecoverGoroutine(ctx, "search knowledge embedding group", func() {
+				// Embedding can panic before any retrieval attempt is counted.
+				attempt()
 				ids := make([]string, 0, len(targets))
 				for _, st := range targets {
 					ids = append(ids, st.KnowledgeBaseID)
@@ -759,7 +771,7 @@ func (t *SearchKnowledgeTool) concurrentSearchByTargets(
 						DisableKeywordsMatch: usedMode == SearchModeSemantic,
 						// Neighbor, parent and related chunks came back as
 						// extra rows that were never retrieved, tripling the
-						// rerank input; read_document(cN, context=k) serves
+						// rerank input; read_document(chunk://N, context=k) serves
 						// surrounding text on demand.
 						SkipContextEnrichment: true,
 					})
@@ -797,7 +809,7 @@ func (t *SearchKnowledgeTool) concurrentSearchByTargets(
 						DisableKeywordsMatch: usedMode == SearchModeSemantic,
 						// Neighbor, parent and related chunks came back as
 						// extra rows that were never retrieved, tripling the
-						// rerank input; read_document(cN, context=k) serves
+						// rerank input; read_document(chunk://N, context=k) serves
 						// surrounding text on demand.
 						SkipContextEnrichment: true,
 					})
@@ -855,6 +867,14 @@ func (t *SearchKnowledgeTool) rerankResults(
 	}
 	if t.knowledgeBaseService != nil {
 		opts.LoadImage = t.knowledgeBaseService.ReadChunkImage
+		if ids := types.SearchResultKnowledgeBaseIDs(rows); len(ids) > 0 {
+			kbs, err := t.knowledgeBaseService.GetKnowledgeBasesByIDsOnly(ctx, ids)
+			if err != nil {
+				logger.Warnf(ctx, "[Tool][SearchKnowledge] Failed to read question generation config: %v", err)
+			} else {
+				types.ApplySkipGeneratedQuestions(rows, types.QuestionGenerationOffIDs(kbs))
+			}
+		}
 	}
 	res := reranking.Rerank(ctx, t.rerankModel, query, rows, opts)
 	if res.Diagnostics.Outcome == types.RerankOutcomeModelError {
@@ -1128,6 +1148,12 @@ func (t *SearchKnowledgeTool) formatOutput(
 		} else {
 			row["chunk_id"] = result.ID
 			row["chunk_index"] = result.ChunkIndex
+			if result.KnowledgeFilename != "" {
+				row["knowledge_filename"] = result.KnowledgeFilename
+			}
+			if len(result.SourceLocators) > 0 {
+				row["source_locators"] = result.SourceLocators
+			}
 		}
 		formattedResults = append(formattedResults, row)
 	}

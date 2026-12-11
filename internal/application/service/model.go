@@ -309,9 +309,30 @@ func (s *modelService) ListModels(ctx context.Context) ([]*types.Model, error) {
 		})
 		return nil, err
 	}
+	// GetModelByID is left alone: its result is written back by UpdateModel,
+	// and this overlay must never be persisted.
+	if settings := s.workspaceDefaultSettings(ctx, tenantID); settings != nil {
+		settings.ApplyModelDefaults(models)
+	}
 
 	logger.Infof(ctx, "Retrieved %d models successfully", len(models))
 	return models, nil
+}
+
+// workspaceDefaultSettings prefers the tenant the request already loaded and
+// reads it from storage for background contexts that carry only the ID.
+func (s *modelService) workspaceDefaultSettings(ctx context.Context, tenantID uint64) *types.DefaultSettings {
+	if tenant, ok := types.TenantInfoFromContext(ctx); ok && tenant.ID == tenantID {
+		return tenant.DefaultSettings
+	}
+	if s.tenantService == nil {
+		return nil
+	}
+	tenant, err := s.tenantService.GetTenantByID(ctx, tenantID)
+	if err != nil || tenant == nil {
+		return nil
+	}
+	return tenant.DefaultSettings
 }
 
 // UpdateModel updates an existing model in the repository
@@ -329,16 +350,21 @@ func (s *modelService) UpdateModel(ctx context.Context, model *types.Model) erro
 		})
 		return err
 	}
-	if existingModel != nil && existingModel.IsBuiltin {
-		if !types.IsSystemAdminFromContext(ctx) {
-			logger.Warnf(ctx, "Non-system-admin attempted to update builtin model: %s", model.ID)
-			return apperrors.NewForbiddenError("only system administrators can update builtin models")
+	if existingModel != nil {
+		if existingModel.IsBuiltin {
+			if !types.IsSystemAdminFromContext(ctx) {
+				logger.Warnf(ctx, "Non-system-admin attempted to update builtin model: %s", model.ID)
+				return apperrors.NewForbiddenError("only system administrators can update builtin models")
+			}
+			// A UI edit is an explicit runtime override. Clear YAML ownership so
+			// the startup reconciler does not silently replace the saved values.
+			model.TenantID = existingModel.TenantID
+			model.IsBuiltin = true
+			model.ManagedBy = ""
+		} else if types.IsSystemAdminBuiltinOnlyFromContext(ctx) {
+			logger.Warnf(ctx, "SystemAdmin without workspace admin role attempted to update tenant model: %s", model.ID)
+			return apperrors.NewForbiddenError("only workspace administrators can update workspace models")
 		}
-		// A UI edit is an explicit runtime override. Clear YAML ownership so
-		// the startup reconciler does not silently replace the saved values.
-		model.TenantID = existingModel.TenantID
-		model.IsBuiltin = true
-		model.ManagedBy = ""
 	}
 
 	// Update model in repository
@@ -371,9 +397,14 @@ func (s *modelService) UpdateModelCredentials(
 	if existing == nil {
 		return nil, ErrModelNotFound
 	}
-	if existing.IsBuiltin && !types.IsSystemAdminFromContext(ctx) {
+	if existing.IsBuiltin {
+		if !types.IsSystemAdminFromContext(ctx) {
+			return nil, apperrors.NewForbiddenError(
+				"only system administrators can modify builtin model credentials")
+		}
+	} else if types.IsSystemAdminBuiltinOnlyFromContext(ctx) {
 		return nil, apperrors.NewForbiddenError(
-			"only system administrators can modify builtin model credentials")
+			"only workspace administrators can modify workspace model credentials")
 	}
 
 	changed := false
@@ -409,9 +440,14 @@ func (s *modelService) ClearModelCredential(ctx context.Context, id, field strin
 	if existing == nil {
 		return ErrModelNotFound
 	}
-	if existing.IsBuiltin && !types.IsSystemAdminFromContext(ctx) {
+	if existing.IsBuiltin {
+		if !types.IsSystemAdminFromContext(ctx) {
+			return apperrors.NewForbiddenError(
+				"only system administrators can modify builtin model credentials")
+		}
+	} else if types.IsSystemAdminBuiltinOnlyFromContext(ctx) {
 		return apperrors.NewForbiddenError(
-			"only system administrators can modify builtin model credentials")
+			"only workspace administrators can modify workspace model credentials")
 	}
 
 	changed := false
@@ -755,9 +791,6 @@ func (s *modelService) GetVLMModel(ctx context.Context, modelId string) (vlm.VLM
 
 	return vlmModel, nil
 }
-
-// Note: default model selection logic has been removed; models no longer
-// maintain a per-type default flag at the service layer.
 
 // GetASRModel retrieves and initializes an automatic speech recognition model instance.
 func (s *modelService) GetASRModel(ctx context.Context, modelId string) (asr.ASR, error) {

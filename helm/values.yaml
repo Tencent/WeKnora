@@ -8,6 +8,11 @@
 # - https://github.com/argoproj/argo-helm/blob/main/charts/argo-cd/values.yaml
 # - https://github.com/cert-manager/cert-manager/blob/master/deploy/charts/cert-manager/values.yaml
 
+# -- Override the chart name used in resource names (empty keeps Chart.Name, "weknora")
+nameOverride: ""
+# -- Override the fully qualified app name (empty derives it from the release name)
+fullnameOverride: ""
+
 # -- Global configuration shared across all components
 # @default -- See values.yaml
 global:
@@ -62,13 +67,12 @@ app:
   # -- Number of replicas
   replicaCount: 1
 
-  # -- App update strategy. `RollingUpdate` needs storage that can be attached
-  # by two Pods at once: with the default `ReadWriteOnce` `data-files` claim an
-  # upgrade fails with `Multi-Attach error` unless this is `Recreate`. Set
-  # `dataFiles.persistence.accessModes` to `ReadWriteMany` to keep rolling
-  # updates with more than one replica.
+  # -- App update strategy. Leave empty to select a safe default from the
+  # data-files storage: `Recreate` for a persistent single-writer claim, and
+  # `RollingUpdate` when persistence is disabled or `ReadWriteMany` is used.
+  # Set this explicitly to override the derived strategy.
   strategy:
-    type: RollingUpdate
+    type: ""
     # -- Only used with RollingUpdate; integers and percentages are supported.
     rollingUpdate:
       maxSurge: 1
@@ -160,6 +164,25 @@ app:
   # -- Affinity rules
   affinity: {}
 
+  # -- Extra volumes for the app pod. Rendered verbatim into spec.template.spec.volumes.
+  # Use together with extraVolumeMounts to mount ConfigMaps/Secrets/PVCs into the app container.
+  extraVolumes: []
+  # - name: my-config
+  #   configMap:
+  #     name: my-config
+
+  # -- Extra volume mounts for the app container. Rendered verbatim into the app container's volumeMounts.
+  extraVolumeMounts: []
+  # - name: my-config
+  #   mountPath: /etc/my-config
+  #   readOnly: true
+
+  # -- Extra annotations for the app Pod template metadata (not the Deployment
+  # metadata). Rendered verbatim into spec.template.metadata.annotations. Use
+  # for platform-level sidecar injection or metrics auto-discovery.
+  podAnnotations: {}
+  #   example.com/sidecar-inject: 'true'
+
 # -----------------------------------------------------------------------------
 # Frontend (Web UI)
 # -----------------------------------------------------------------------------
@@ -200,6 +223,11 @@ frontend:
     type: ClusterIP
     port: 80
 
+  # -- Backend host the UI proxies to (empty keeps the App Service name)
+  appHost: ""
+  # -- Backend port the UI proxies to (empty keeps the App Service port, 8080)
+  appPort: ""
+
   # -- Node selector
   nodeSelector: {}
 
@@ -238,8 +266,13 @@ docreader:
 
   # -- Container security context
   securityContext:
-    # runAsNonRoot: true  # Disabled - official images run as root
+    runAsNonRoot: true
+    runAsUser: 10001
+    runAsGroup: 10001
+    readOnlyRootFilesystem: true
     allowPrivilegeEscalation: false
+    capabilities:
+      drop: ["ALL"]
 
   # -- Environment variables
   env:
@@ -420,6 +453,8 @@ ingress:
 #     --set secrets.jwtSecret=<secure-random-string>
 #
 secrets:
+  # -- Shared DocReader RPC token. Generated and retained on upgrade by default.
+  docreaderToken: ""
   # -- Database username
   dbUser: postgres
   # -- Database password (REQUIRED: change in production)
@@ -462,7 +497,8 @@ minio:
   enabled: false
   image:
     repository: pgsty/minio
-    tag: latest
+    # -- Image tag (matches docker-compose.yml)
+    tag: "RELEASE.2026-08-04T00-00-00Z"
   # -- Root user
   rootUser: minioadmin
   # -- Root password (REQUIRED if enabled)
@@ -531,7 +567,8 @@ qdrant:
   enabled: false
   image:
     repository: qdrant/qdrant
-    tag: latest
+    # -- Image tag (matches docker-compose.yml)
+    tag: "v1.16.2"
   persistence:
     enabled: true
     size: 10Gi

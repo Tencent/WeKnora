@@ -20,8 +20,14 @@ import (
 
 const defaultResourceGrantTTL = 2 * time.Hour
 
+// ErrResourceNotFound indicates a resource:// handle does not resolve to an
+// active stored resource (either never existed or already marked deleted).
+var ErrResourceNotFound = errors.New("resource not found")
+
 type resourceCatalog struct {
-	repo interfaces.ResourceRepository
+	repo          interfaces.ResourceRepository
+	storage       interfaces.StorageBackendRepository
+	globalStorage *types.StorageBackend
 }
 
 // NewResourceCatalog creates the stable resource-reference domain service.
@@ -61,6 +67,11 @@ func (s *resourceCatalog) Register(
 		return "", err
 	}
 	if existing != nil {
+		if existing.StorageBackendID == "" && meta.StorageBackendID != "" {
+			if _, err := s.repo.BindStorageBackend(ctx, existing.ID, meta.StorageBackendID); err != nil {
+				return "", err
+			}
+		}
 		return types.BuildResourcePath(existing.Handle), nil
 	}
 
@@ -68,6 +79,9 @@ func (s *resourceCatalog) Register(
 	providerPath := physicalPath
 	if scoped {
 		providerPath = inner
+	}
+	if backendID == "" {
+		backendID = meta.StorageBackendID
 	}
 	provider := types.ParseProviderScheme(providerPath)
 	if provider == "" {
@@ -103,6 +117,11 @@ func (s *resourceCatalog) Register(
 		}
 		existing, lookupErr := s.repo.GetByTenantLocation(ctx, tenantID, locationHash)
 		if lookupErr == nil && existing != nil {
+			if existing.StorageBackendID == "" && backendID != "" {
+				if _, err := s.repo.BindStorageBackend(ctx, existing.ID, backendID); err != nil {
+					return "", err
+				}
+			}
 			return types.BuildResourcePath(existing.Handle), nil
 		}
 	}
@@ -154,7 +173,7 @@ func (s *resourceCatalog) Resolve(ctx context.Context, reference string) (*types
 		return nil, err
 	}
 	if resource == nil {
-		return nil, fmt.Errorf("resource not found")
+		return nil, ErrResourceNotFound
 	}
 	return resource, nil
 }
@@ -195,6 +214,25 @@ func (s *resourceCatalog) IsReferencedByKnowledgeBase(
 	tenantID uint64,
 	kbID, reference string,
 ) (bool, error) {
+	return s.isReferencedByKnowledge(ctx, tenantID, kbID, reference)
+}
+
+// IsReferencedByTenantKnowledgeBase is the KB-agnostic form of
+// IsReferencedByKnowledgeBase: the reference must be a registered resource of
+// the tenant and a live document of some KB in it.
+func (s *resourceCatalog) IsReferencedByTenantKnowledgeBase(
+	ctx context.Context,
+	tenantID uint64,
+	reference string,
+) (bool, error) {
+	return s.isReferencedByKnowledge(ctx, tenantID, "", reference)
+}
+
+func (s *resourceCatalog) isReferencedByKnowledge(
+	ctx context.Context,
+	tenantID uint64,
+	kbID, reference string,
+) (bool, error) {
 	physical, resource, err := s.ResolvePath(ctx, reference)
 	if err != nil {
 		return false, err
@@ -207,6 +245,9 @@ func (s *resourceCatalog) IsReferencedByKnowledgeBase(
 	}
 	if resource == nil || resource.TenantID != tenantID {
 		return false, nil
+	}
+	if kbID == "" {
+		return s.repo.IsReferencedByTenantKnowledgeBase(ctx, tenantID, resource.ID)
 	}
 	return s.repo.IsReferencedByKnowledgeBase(ctx, tenantID, kbID, resource.ID)
 }
@@ -446,7 +487,7 @@ func (s *resourceCatalog) ResolveAccessGrant(ctx context.Context, token string) 
 		return nil, err
 	}
 	if resource == nil {
-		return nil, fmt.Errorf("resource not found")
+		return nil, ErrResourceNotFound
 	}
 	return resource, nil
 }

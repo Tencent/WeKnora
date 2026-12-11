@@ -155,6 +155,18 @@ func (c *Connector) Validate(ctx context.Context, dataSourceConfig *types.DataSo
 	return validateTenantCredentials(ctx, api, settings)
 }
 
+// ValidateCredentials checks workspace discovery without reading any document.
+func (c *Connector) ValidateCredentials(ctx context.Context, dataSourceConfig *types.DataSourceConfig) error {
+	cfg, err := parseConfig(dataSourceConfig)
+	if err != nil {
+		return err
+	}
+	if _, err := c.api(cfg).listWorkspaces(ctx); err != nil {
+		return fmt.Errorf("validate DingTalk credentials: %w", err)
+	}
+	return nil
+}
+
 // validateTenantCredentials samples every workspace in the tenant, which is
 // what a data source without a selection is going to sync.
 func validateTenantCredentials(ctx context.Context, api dingTalkAPI, settings documentSettings) error {
@@ -1594,6 +1606,12 @@ func failedDocument(
 	document node,
 	err error,
 ) types.FetchedItem {
+	reasonCode := "dingtalk_document_failed"
+	reason := "DingTalk document could not be read; retry on the next sync"
+	if errors.Is(err, errDocumentTooLarge) {
+		reasonCode = "dingtalk_document_too_large"
+		reason = "DingTalk file exceeds the 64 MiB download limit; skipped for this sync. Compress or split the file."
+	}
 	return types.FetchedItem{
 		ExternalID:       document.ID,
 		Title:            document.title(),
@@ -1603,8 +1621,8 @@ func failedDocument(
 			"workspace_id":      workspaceID,
 			"node_id":           document.ID,
 			"error":             err.Error(),
-			"error_reason_code": "dingtalk_document_failed",
-			"error_reason":      "DingTalk document could not be read; retry on the next sync",
+			"error_reason_code": reasonCode,
+			"error_reason":      reason,
 		},
 	}
 }

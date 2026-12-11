@@ -5,6 +5,7 @@ import (
 	"errors"
 	"time"
 
+	"github.com/Tencent/WeKnora/internal/datasource"
 	"github.com/Tencent/WeKnora/internal/types"
 	"github.com/Tencent/WeKnora/internal/types/interfaces"
 	"gorm.io/gorm"
@@ -54,7 +55,7 @@ func (r *DataSourceRepository) FindByID(ctx context.Context, id string) (*types.
 		Where("deleted_at IS NULL").
 		First(&ds).Error; err != nil {
 		if errors.Is(err, gorm.ErrRecordNotFound) {
-			return nil, errors.New("data source not found")
+			return nil, datasource.ErrDataSourceNotFound
 		}
 		return nil, err
 	}
@@ -100,6 +101,23 @@ func (r *DataSourceRepository) Update(ctx context.Context, ds *types.DataSource)
 	})
 }
 
+// UpdateStatus changes only the lifecycle status. Pause and resume use this
+// instead of Update: a full-row write from the caller's snapshot would roll
+// back last_sync_cursor, last_sync_at, last_sync_result or error_message that
+// an in-flight sync persisted after the snapshot was read.
+func (r *DataSourceRepository) UpdateStatus(ctx context.Context, id, status string) error {
+	if id == "" {
+		return errors.New("data source id is empty")
+	}
+	return r.db.WithContext(ctx).
+		Model(&types.DataSource{}).
+		Where("id = ?", id).
+		UpdateColumns(map[string]interface{}{
+			"status":     status,
+			"updated_at": time.Now(),
+		}).Error
+}
+
 // UpdateSyncState updates only fields managed by sync execution. GORM's
 // Updates(struct) skips zero values, so use a map here to persist cleared error
 // messages without broadening the generic Update method.
@@ -110,11 +128,16 @@ func (r *DataSourceRepository) UpdateSyncState(ctx context.Context, ds *types.Da
 	if ds.ID == "" {
 		return errors.New("data source id is empty")
 	}
+	// Only an explicit pause or resume may cross the paused boundary.
+	// Evaluate against the stored status in the update itself, so a worker's
+	// snapshot cannot undo a pause or resume that happened during fetching.
+	status := gorm.Expr("CASE WHEN status = ? OR ? = ? THEN status ELSE ? END",
+		types.DataSourceStatusPaused, ds.Status, types.DataSourceStatusPaused, ds.Status)
 	if err := r.db.WithContext(ctx).
 		Model(&types.DataSource{}).
 		Where("id = ?", ds.ID).
 		Updates(map[string]interface{}{
-			"status":           ds.Status,
+			"status":           status,
 			"last_sync_at":     ds.LastSyncAt,
 			"last_sync_cursor": ds.LastSyncCursor,
 			"last_sync_result": ds.LastSyncResult,
@@ -184,7 +207,7 @@ func (r *SyncLogRepository) FindByID(ctx context.Context, id string) (*types.Syn
 		Where("id = ?", id).
 		First(&log).Error; err != nil {
 		if errors.Is(err, gorm.ErrRecordNotFound) {
-			return nil, errors.New("sync log not found")
+			return nil, datasource.ErrSyncLogNotFound
 		}
 		return nil, err
 	}
@@ -312,16 +335,59 @@ func (r *SyncLogRepository) CancelPendingByDataSource(ctx context.Context, dsID 
 		}).Error
 }
 
-// CleanupOldLogs deletes sync logs older than the retention period
-func (r *SyncLogRepository) CleanupOldLogs(ctx context.Context, retentionDays int) error {
-	if retentionDays <= 0 {
-		retentionDays = 30
+// CleanupOldLogs applies each source's retention policy, including soft-deleted
+// sources. Missing sources and non-positive policies use the default (normally
+// 30 days). Failed logs of live sources may still be retried by Asynq.
+func (r *SyncLogRepository) CleanupOldLogs(ctx context.Context, defaultRetentionDays int) error {
+	if defaultRetentionDays <= 0 {
+		defaultRetentionDays = 30
 	}
-	// Delete logs older than the retention period
-	if err := r.db.WithContext(ctx).
-		Where("started_at < NOW() - INTERVAL ? DAY", retentionDays).
-		Delete(&types.SyncLog{}).Error; err != nil {
+	var periods []int
+	if err := r.db.WithContext(ctx).Unscoped().Model(&types.DataSource{}).
+		Where("sync_log_retention_days > 0 AND sync_log_retention_days <> ?", defaultRetentionDays).
+		Distinct().Pluck("sync_log_retention_days", &periods).Error; err != nil {
 		return err
+	}
+	periods = append(periods, defaultRetentionDays)
+	now := time.Now().UTC()
+	sourceByID := "data_sources.id = sync_logs.data_source_id"
+	sourceMatch := sourceByID + " AND data_sources.tenant_id = sync_logs.tenant_id"
+	liveSource := r.db.WithContext(ctx).Model(&types.DataSource{}).Select("1").Where(sourceByID)
+	terminal := r.db.WithContext(ctx).
+		Where("status IN ?", []string{
+			types.SyncLogStatusSuccess, types.SyncLogStatusPartial, types.SyncLogStatusCanceled,
+		}).
+		Or("status = ? AND NOT EXISTS (?)", types.SyncLogStatusFailed, liveSource)
+	for _, days := range periods {
+		// A very large user policy must not overflow a time.Duration and turn
+		// into a recent cutoff. No valid log can predate year 1.
+		if days > now.Year()*366 {
+			continue
+		}
+		cutoff := now.AddDate(0, 0, -days)
+		if cutoff.Year() < 1 {
+			continue
+		}
+		sources := r.db.WithContext(ctx).Unscoped().Model(&types.DataSource{}).
+			Select("1")
+		policy := "EXISTS (?)"
+		if days == defaultRetentionDays {
+			// Also retire orphan logs after the default horizon instead of
+			// keeping them forever once their source has been removed.
+			policy = "NOT EXISTS (?)"
+			sources = sources.Where(sourceByID).
+				Where("sync_log_retention_days > 0 AND sync_log_retention_days <> ?", days)
+		} else {
+			sources = sources.Where(sourceMatch).
+				Where("sync_log_retention_days = ?", days)
+		}
+		if err := r.db.WithContext(ctx).
+			Where(terminal).
+			Where("COALESCE(finished_at, started_at) < ?", cutoff).
+			Where(policy, sources).
+			Delete(&types.SyncLog{}).Error; err != nil {
+			return err
+		}
 	}
 	return nil
 }

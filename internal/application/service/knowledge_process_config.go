@@ -18,7 +18,7 @@ func applyParserRuleOverrides(
 	fileType string,
 ) {
 	fileType = normalizeParserFileType(fileType)
-	if fileType != "xlsx" && fileType != "xls" {
+	if fileType != "xlsx" && fileType != "xls" && fileType != "et" {
 		return
 	}
 	rule := config.ResolveParserEngineRule(fileType)
@@ -64,7 +64,7 @@ func ResolveProcessConfig(kb *types.KnowledgeBase, overrides *types.KnowledgePro
 	if overrides.ChunkingConfig != nil {
 		eff.ChunkingConfig = mergeChunkingConfig(eff.ChunkingConfig, overrides.ChunkingConfig)
 	}
-	if len(overrides.ParserEngineRules) > 0 {
+	if overrides.ParserEngineRules != nil {
 		eff.ChunkingConfig.ParserEngineRules = overrides.ParserEngineRules
 	}
 	if overrides.EnableMultimodel != nil {
@@ -86,6 +86,11 @@ func ResolveProcessConfig(kb *types.KnowledgeBase, overrides *types.KnowledgePro
 	if overrides.QuestionGenerationConfig != nil {
 		base := eff.QuestionGenerationConfig
 		eff.QuestionGenerationConfig = *overrides.QuestionGenerationConfig
+		if strings.TrimSpace(eff.QuestionGenerationConfig.ModelID) == "" {
+			eff.QuestionGenerationConfig.ModelID = base.ModelID
+		} else {
+			eff.QuestionGenerationConfig.ModelID = strings.TrimSpace(eff.QuestionGenerationConfig.ModelID)
+		}
 		if eff.QuestionGenerationConfig.CustomInstructions == "" {
 			eff.QuestionGenerationConfig.CustomInstructions = base.CustomInstructions
 		}
@@ -108,7 +113,9 @@ func ResolveProcessConfig(kb *types.KnowledgeBase, overrides *types.KnowledgePro
 	if overrides.ImagePipelineID != nil {
 		// The pick and its params travel as one unit: params keyed for one
 		// pipeline say nothing to another, so an id without its params would
-		// silently run the new pipeline on the old pipeline's switches.
+		// silently run the new pipeline on the old pipeline's switches — and
+		// the params are also where every setting of that pipeline lives,
+		// including the ones the run reads from this layer.
 		eff.ImagePipelineID = types.NormalizeImagePipelineID(*overrides.ImagePipelineID)
 		eff.ImagePipelineParams = overrides.ImagePipelineParams
 		// The explicit pick also decides the legacy switch, so the fallback
@@ -151,11 +158,11 @@ func validateDefaultFileImportRequirements(
 	fileType = normalizeFileExtension(fileType)
 	if IsImageType(fileType) && !eff.VLMConfig.IsEnabled() {
 		logger.Error(ctx, "VLM model is not configured")
-		return werrors.NewBadRequestError("上传图片文件需要设置VLM模型")
+		return werrors.NewImportPrerequisiteError("上传图片文件需要设置VLM模型")
 	}
 	if IsAudioType(fileType) && !kb.ASRConfig.IsASREnabled() {
 		logger.Error(ctx, "ASR model is not configured")
-		return werrors.NewBadRequestError("上传音频文件需要设置ASR语音识别模型")
+		return werrors.NewImportPrerequisiteError("上传音频文件需要设置ASR语音识别模型")
 	}
 	return nil
 }
@@ -182,6 +189,9 @@ func resolveFileImportProcessConfig(
 	}
 
 	if processOverrides != nil {
+		if err := validateUploadParserOptions(processOverrides.ParserEngineOverrides); err != nil {
+			return eff, err
+		}
 		if err := validateEffectiveProcessOverrides(eff, []string{fileType}); err != nil {
 			return eff, err
 		}
@@ -202,6 +212,9 @@ func ValidateProcessOverrides(
 	if overrides == nil {
 		return nil
 	}
+	if err := validateUploadParserOptions(overrides.ParserEngineOverrides); err != nil {
+		return err
+	}
 	return validateEffectiveProcessOverrides(ResolveProcessConfig(kb, overrides), fileTypes)
 }
 
@@ -221,12 +234,12 @@ func validateEffectiveProcessOverrides(eff types.EffectiveProcessConfig, fileTyp
 
 	if hasImage {
 		if !eff.VLMConfig.IsEnabled() {
-			return werrors.NewBadRequestError("上传图片文件需要设置VLM模型")
+			return werrors.NewImportPrerequisiteError("上传图片文件需要设置VLM模型")
 		}
 	}
 
 	if hasAudio && !eff.ASRConfig.IsASREnabled() {
-		return werrors.NewBadRequestError("上传音频文件需要设置ASR语音识别模型")
+		return werrors.NewImportPrerequisiteError("上传音频文件需要设置ASR语音识别模型")
 	}
 
 	if err := types.ValidateEffectiveProcessPromptInstructions(eff); err != nil {
@@ -258,6 +271,9 @@ func ApplyKnowledgeProcessOverrides(
 	if processOverrides == nil {
 		return eff, nil
 	}
+	if err := validateUploadParserOptions(processOverrides.ParserEngineOverrides); err != nil {
+		return eff, err
+	}
 	if err := validateEffectiveProcessOverrides(eff, fileTypes); err != nil {
 		return eff, err
 	}
@@ -287,10 +303,18 @@ func reparseFileTypes(k *types.Knowledge) []string {
 }
 
 func defaultQuestionGenerationConfig(kb *types.KnowledgeBase) types.QuestionGenerationConfig {
-	if kb == nil || kb.QuestionGenerationConfig == nil {
-		return types.QuestionGenerationConfig{}
+	var config types.QuestionGenerationConfig
+	if kb == nil {
+		return config
 	}
-	return *kb.QuestionGenerationConfig
+	if kb.QuestionGenerationConfig != nil {
+		config = *kb.QuestionGenerationConfig
+	}
+	config.ModelID = strings.TrimSpace(config.ModelID)
+	if config.ModelID == "" {
+		config.ModelID = strings.TrimSpace(kb.SummaryModelID)
+	}
+	return config
 }
 
 func derefExtractConfig(cfg *types.ExtractConfig) types.ExtractConfig {
@@ -300,7 +324,7 @@ func derefExtractConfig(cfg *types.ExtractConfig) types.ExtractConfig {
 	return *cfg
 }
 
-func mergeChunkingConfig(base types.ChunkingConfig, override *types.ChunkingConfig) types.ChunkingConfig {
+func mergeChunkingConfig(base types.ChunkingConfig, override *types.ChunkingConfigOverride) types.ChunkingConfig {
 	if override == nil {
 		return base
 	}
@@ -329,8 +353,8 @@ func mergeChunkingConfig(base types.ChunkingConfig, override *types.ChunkingConf
 	if override.Strategy != "" {
 		result.Strategy = override.Strategy
 	}
-	if override.TokenLimit != 0 {
-		result.TokenLimit = override.TokenLimit
+	if override.TokenLimit != nil {
+		result.TokenLimit = *override.TokenLimit
 	}
 	if len(override.Languages) > 0 {
 		result.Languages = override.Languages
@@ -365,14 +389,39 @@ func mergeExtractConfig(base types.ExtractConfig, override *types.ExtractConfig)
 	return result
 }
 
-// MergeParserEngineOverrides merges upload overrides on top of tenant overrides safely.
-func MergeParserEngineOverrides(tenantOverrides map[string]string, uploadOverrides map[string]string) map[string]string {
-	merged := make(map[string]string)
+// Uploads may tune document formatting. Connection details, secrets and any
+// newly introduced parser options stay under workspace control by default.
+func validateUploadParserOptions(options map[string]string) error {
+	for key := range options {
+		switch key {
+		case "pdf_force_scanned", xlsxFirstRowAsHeaderOverride, "xlsx_percent_as_text",
+			"mineru_enable_formula", "mineru_enable_table", "mineru_enable_ocr",
+			"mineru_parse_method", "mineru_language",
+			"mineru_cloud_enable_formula", "mineru_cloud_enable_table", "mineru_cloud_enable_ocr",
+			"mineru_cloud_language",
+			"odl_markdown_with_html", "paddleocr_vl_use_seal_recognition", "paddleocr_vl_use_chart_recognition",
+			"paddleocr_vl_cloud_use_seal_recognition", "paddleocr_vl_cloud_use_chart_recognition":
+		default:
+			return werrors.NewBadRequestError(
+				"Unsupported per-document parser option. Configure connections and credentials in workspace settings.",
+			)
+		}
+	}
+	return nil
+}
+
+// MergeParserEngineOverrides checks again at execution time. Old records,
+// imported metadata and queued retries may predate upload validation.
+func MergeParserEngineOverrides(tenantOverrides, uploadOverrides map[string]string) (map[string]string, error) {
+	if err := validateUploadParserOptions(uploadOverrides); err != nil {
+		return nil, err
+	}
+	merged := make(map[string]string, len(tenantOverrides)+len(uploadOverrides))
 	for k, v := range tenantOverrides {
 		merged[k] = v
 	}
 	for k, v := range uploadOverrides {
 		merged[k] = v
 	}
-	return merged
+	return merged, nil
 }

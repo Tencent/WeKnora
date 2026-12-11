@@ -57,7 +57,9 @@ func TestAssistantMCPDirectoryEndToEnd(t *testing.T) {
 	sqlDB, err := db.DB()
 	require.NoError(t, err)
 	t.Cleanup(func() { _ = sqlDB.Close() })
-	require.NoError(t, db.AutoMigrate(&types.MCPService{}, &types.MCPMetadata{}))
+	require.NoError(t, db.AutoMigrate(
+		&types.MCPService{}, &types.MCPMetadata{}, &types.MCPOAuthClient{}, &types.MCPOAuthToken{},
+	))
 	repo := repository.NewMCPServiceRepository(db)
 	manager := mcp.NewMCPManager(nil)
 	t.Cleanup(manager.Shutdown)
@@ -144,11 +146,11 @@ func TestAssistantMCPDirectoryEndToEnd(t *testing.T) {
 	interactive := tools.WithToolExecContext(
 		ctx,
 		&tools.ToolExecContext{
-			SessionID:   "session",
-			UserID:      "web_user:user-a",
-			ToolCallID:  "call",
-			EventBus:    event.NewEventBus(),
-			Interactive: true,
+			SessionID:  "session",
+			UserID:     "web_user:user-a",
+			ToolCallID: "call",
+			EventBus:   event.NewEventBus(),
+			Mode:       types.RunModeAttended,
 		},
 	)
 	run := func(id string) *types.ToolResult {

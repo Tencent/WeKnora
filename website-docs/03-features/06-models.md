@@ -57,6 +57,23 @@
 
 模型目录决定对话模型能否思考以及可选的思考强度（关闭、自动、极低、低、中、高、极高、最大中的一部分）。智能体或对话中选择的强度不被模型支持时，会调整到最接近的可用等级。
 
+### Ollama 向量模型驻留
+
+本地 Ollama 向量模型可在模型配置的 `parameters.extra_config` 中设置可选的 `keep_alive`：
+
+```json
+{
+  "keep_alive": "30m"
+}
+```
+
+该字段由模型 API 配置，只有本地向量模型请求会发送；它不是远程模型的 compat JSON。只合并需要修改的键，不要覆盖其他模型参数。
+
+- 留空或不设置时不发送 `keep_alive`，保持 Ollama 服务端默认策略。
+- 支持非负 Go duration（如 `30m`、`1h`）、`0`（请求后卸载）和 `-1`（无限驻留，不推荐）。其他负值和无效格式会在创建向量模型客户端时返回错误。
+- 驻留会持续占用内存，且不能保证模型在资源压力下不被卸载。按实际机器资源选择时长。
+- 它只控制请求后的驻留时间，不消除首次冷加载，也不改变记忆召回的 2 秒查询预算。需要预热时，使用较长的独立预算在业务请求前调用 Ollama；Ollama 重启或模型被卸载后可能需要再次预热。
+
 ### 协议兼容覆盖 compat JSON
 
 同样是「OpenAI 兼容」接口，各家对请求字段的要求并不一致：有的只认 `max_tokens`，有的用不同字段开关思考，推理模型可能拒绝 `temperature`。内置厂商和已收录模型的这些差异已写在模型目录里，通常不需要填写这一项。该选项位于远程模型（WeKnora 云服务除外）的「高级选项 → 高级」中，以下情况才需要手动覆盖：
@@ -281,7 +298,7 @@ WeMM 的模板已经包含所需特殊 token，保留 vLLM 的 `add_special_toke
 
 ## 内置厂商
 
-内置 30 个厂商，另可通过 Ollama 接入本地模型。各厂商支持的模型类型如下（✓ 表示支持）：
+内置 31 个厂商，另可通过 Ollama 接入本地模型。各厂商支持的模型类型如下（✓ 表示支持）：
 
 | 厂商 | ID | 对话 | 向量 | 重排 | 视觉 | 语音 |
 | --- | --- | :-: | :-: | :-: | :-: | :-: |
@@ -308,6 +325,7 @@ WeMM 的模板已经包含所需特殊 token，保留 vLLM 的 `add_special_toke
 | OpenRouter | `openrouter` | ✓ | ✓ | ✓ | ✓ | ✓ |
 | LiteLLM | `litellm` | ✓ | ✓ | ✓ | ✓ | ✓ |
 | Requesty | `requesty` | ✓ | ✓ | | ✓ | ✓ |
+| Runcrate | `runcrate` | ✓ | ✓ | | ✓ | |
 | Jina | `jina` | | ✓ | ✓ | | |
 | NVIDIA | `nvidia` | ✓ | ✓ | ✓ | ✓ | |
 | Novita AI | `novita` | ✓ | ✓ | ✓ | ✓ | |
@@ -345,6 +363,50 @@ WeMM 的模板已经包含所需特殊 token，保留 vLLM 的 `add_special_toke
 [Cohere API 建议](https://docs.cohere.com/v2/reference/rerank)，将超过 1000 篇的候选集
 拆成多个请求；1000 是采用的推荐批次大小。省略 `top_n` 以获取全部候选的分数，
 超长文档沿用服务端默认截断行为。本接入仅提供 Cohere 文本重排。
+
+### Runcrate
+
+Runcrate 是提供 OpenAI 兼容推理 API 的 GPU 云，默认地址为 `https://api.runcrate.ai/v1`，
+对话、向量和视觉模型共用该地址，模型 ID 带厂商前缀（如 `deepseek-ai/DeepSeek-V4.1-Flash`）。
+使用 GitHub 账号即可免费使用开源模型，API Key 在
+[Runcrate 控制台](https://www.runcrate.ai/dashboard/api-keys?utm_source=WeKnora&utm_medium=directory&utm_campaign=gpu_pricing)创建。
+
+通过 `POST /api/v1/models` 创建向量模型时，请求体示例：
+
+```json
+{
+  "name": "Qwen/Qwen3-Embedding-8B",
+  "type": "Embedding",
+  "source": "remote",
+  "parameters": {
+    "provider": "runcrate",
+    "base_url": "https://api.runcrate.ai/v1",
+    "api_key": "your-runcrate-api-key"
+  }
+}
+```
+
+思考强度通过 `reasoning_effort` 发送，关闭思考时发送 `none`；GLM-5.3、GLM-5.3 Flash、
+Qwen3.8 Flash 和 gpt-oss 120B 的思考无法关闭，目录中不提供「关闭」档位。
+
+## 设置空间默认模型 {#workspace-defaults}
+
+在「设置 → 默认设置」为当前空间选择常用模型，减少创建资源或运行任务时的重复选择。空间成员可以查看，管理员及所有者可以修改；每次选择后自动保存，页面会显示当前生效的模型及其来源。
+
+| 设置项 | 用途 |
+| --- | --- |
+| 对话模型 | 未明确指定模型时，用于问答与生成 |
+| 辅助任务模型 | 用于会话标题、MCP 使用说明、记忆提取等短文本生成；留空时跟随对话默认模型 |
+| 向量模型 | 用于需要默认向量模型的配置与任务 |
+| 重排模型 | 用于需要默认重排模型的检索与评估 |
+| 视觉模型 | 可选择视觉模型，或支持视觉输入的对话模型 |
+| 语音模型 | 用于需要默认语音识别模型的任务 |
+
+已在智能体、知识库或任务中明确选择的模型优先使用。未指定时，按空间默认、部署默认、第一个可用模型的顺序选择；空间默认模型被删除或停用时也按此顺序回退。清空一项可以恢复默认回退行为。没有可用模型时，需要先在「设置 → 模型」添加并启用对应模型。
+
+更改空间默认设置不会批量替换已有资源的模型配置，也不会自动重建向量索引。若要更换已有知识库的向量模型，仍需按知识库流程重建索引。
+
+同一页面还可选择默认联网搜索服务，前提是部署支持联网搜索且已配置服务。它沿用搜索服务的默认标记，连接地址和凭据仍在[网络搜索设置](11-web-search.md)中维护。接口与完整字段见[空间默认设置 API](../04-api/02-api-tenant.md#default-settings)。
 
 ## 查看引用与调整配置
 
@@ -416,7 +478,7 @@ const (
 | Azure OpenAI | `api_version` | 全部 | 留空走 `/openai/v1` 数据面；填写版本号（如 `2025-04-01-preview`）则走旧的 `/openai/deployments/{部署名}` 路径 |
 | 腾讯云 LKEAP | SecretKey（必填，按密钥加密保存）、`region`（默认 `ap-guangzhou`） | 重排 | 重排接口使用 TC3 签名，API Key 一栏填 SecretId |
 | 火山引擎 | SecretKey（必填，按密钥加密保存）、`region`（默认 `cn-beijing`）、`instruction` | 重排 | 重排接口使用 AK/SK 签名，API Key 一栏填 Access Key ID；`instruction` 默认为控制台原文 |
-| 自定义、GPUStack、LiteLLM | `score_scale` | 重排 | 「Rerank 分数标度」：`probability`（0~1 相关度，BGE 一类）或 `logit`（无界分数，Qwen3-Reranker 一类，会换算到 0~1 后再与重排阈值比较）。按端点后实际部署的模型选择 |
+| 自定义、GPUStack、LiteLLM | `score_scale` | 重排 | 「Rerank 分数标度」：端点已返回归一化的 0~1 相关度时选 `probability`；端点返回原始 logit 时选 `logit`（应用 sigmoid 后再与重排阈值比较）。按服务端输出约定选择，不能仅凭模型族判断 |
 | 自定义、GPUStack | `truncate_prompt_tokens` | 重排 | vLLM 扩展参数，默认不发送；只在后端因文档过长报错时填写 |
 
 #### 管理 API（`internal/router/routes_infra.go`）
@@ -510,6 +572,8 @@ builtin_models:
 | `models` | 按 ID upsert：已存在的 ID 只覆盖写出来的字段，未写的 `reasoning`、`thinking_levels`、`compat`、`input` 保持原样；新 ID 整条新建 |
 | `model_overrides` | 按 ID 修补已有条目（如 `context_window`、`max_output_tokens`） |
 | `icon` | 内联 `<svg …>` 字符串，或相对于叠加文件所在目录的 `.svg` 路径；不接受绝对路径、不能越出该目录、不超过 256 KB（图标会以 data URI 下发给所有能打开模型页的人） |
+
+同一个模型有多个协议入口时，目录条目的 `compat` 作用于其主协议。`alternate_compat` 按协议名称指定其他入口的兼容参数。例如，MiniMax-M4 的 OpenAI Chat 入口使用 `reasoning_effort`，`/anthropic` 入口使用 `output_config.effort`。两者均支持 `low`、`medium`、`high`、`xhigh`、`max`。选择自动时沿用厂商默认的 `max`。单个模型行显式保存的 `spec.compat` 优先于当前入口的目录参数。
 
 叠加在启动时整体校验后生效：出现未知键、非法鉴权方式或无法解析的模型条目时，整份叠加都不生效，启动日志输出 `Load models catalog overlay failed`，服务继续使用内置目录。目前不监听文件变更，修改后需重启服务。运行时不会从外部拉取模型数据，字段名、思考格式这类行为事实由人维护。
 
@@ -668,3 +732,11 @@ return wrapChatConcurrency(c, config.MaxConcurrency, err)
 仓库根目录的 `rerank_server_demo.py` 是一个**自托管 Rerank 服务的最小参考实现**：FastAPI + HuggingFace `AutoModelForSequenceClassification`，暴露 `POST /rerank`，请求体 `{query, documents}`，返回 `{"results": [{index, document: {text}, score}]}`。
 
 示例服务返回 `score` 字段，可用于验证客户端兼容性。`cohererank` 协议（`internal/models/api/cohererank`）优先读取 `relevance_score`，缺失时读取 `score`；`document` 同时接受字符串和 `{text}` 对象。遵循此协议的私有重排服务可通过 `generic` provider 接入。
+
+### 自建重排端点的分数标度
+
+[vLLM 的 Qwen3-Reranker 官方配方](https://github.com/vllm-project/vllm/blob/main/examples/pooling/score/qwen3_reranker_online.py)使用 `classifier_from_token: ["no", "yes"]` 和 `is_original_qwen3_reranker: true`。这类端点的相关度已归一化，应选择 `score_scale=probability`，不要再次做 sigmoid。例如 0.9996 的概率误选 `logit` 后会变为约 0.731，影响阈值和与检索分数的融合。
+
+GPUStack 的默认值仍为 `logit`，依据其[重排 API 文档](https://docs.gpustack.ai/2.0/user-guide/rerank-api/)中 `bge-reranker-v2-m3` 返回负数及大于 1 的示例；这不代表所有 BGE 或 Qwen3 部署都输出 logit。如果该端点已经输出概率，请在模型配置中显式选择 `probability`。同样的规则适用于自定义和 LiteLLM 端点。原始 logit 也可能恰好落在 0~1，不能只看单次响应的取值范围自动判断。
+
+本修正不自动修改已保存的 `score_scale`，也不改变提供商默认值。受影响的既有模型需检查服务端输出并手动调整分数标度；不会因此新增模型调用或自动重建向量。

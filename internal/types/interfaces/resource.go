@@ -25,6 +25,8 @@ type ResourceRepository interface {
 	GetByID(ctx context.Context, id string) (*types.StoredResource, error)
 	GetByHandle(ctx context.Context, handle string) (*types.StoredResource, error)
 	GetByTenantLocation(ctx context.Context, tenantID uint64, locationHash string) (*types.StoredResource, error)
+	// BindStorageBackend fills an absent binding without replacing an existing one.
+	BindStorageBackend(ctx context.Context, id, backendID string) (*types.StoredResource, error)
 	// GetActiveByContentHash finds a live resource holding the exact same
 	// bytes. Unlike location, content is not unique: several rows may carry
 	// the same hash (duplicates registered before this lookup existed), so
@@ -40,6 +42,14 @@ type ResourceRepository interface {
 		tenantID uint64,
 		kbID, resourceID string,
 	) (bool, error)
+	// IsReferencedByTenantKnowledgeBase requires a live knowledge binding into
+	// any KB of the tenant (kbID == "" semantics of IsReferencedByKnowledgeBase
+	// without naming one KB).
+	IsReferencedByTenantKnowledgeBase(
+		ctx context.Context,
+		tenantID uint64,
+		resourceID string,
+	) (bool, error)
 	GetMessageFileBindings(
 		ctx context.Context,
 		tenantID uint64,
@@ -52,12 +62,24 @@ type ResourceRepository interface {
 
 // ResourceRegistration describes one physical object at registration time.
 type ResourceRegistration struct {
-	Kind         string
-	MimeType     string
-	OriginalName string
-	Size         int64
-	ContentHash  string
-	Temporary    bool
+	StorageBackendID string
+	Kind             string
+	MimeType         string
+	OriginalName     string
+	Size             int64
+	ContentHash      string
+	Temporary        bool
+}
+
+// GlobalResourceRegistrar records the concrete instance used by the process-wide writer.
+type GlobalResourceRegistrar interface {
+	RegisterGlobal(ctx context.Context, tenantID uint64, physicalPath string, meta ResourceRegistration) (string, error)
+}
+
+// ResourceStorageBindingResolver resolves legacy, unbound resources only when
+// their physical location identifies a single storage instance.
+type ResourceStorageBindingResolver interface {
+	ResolveStorageBinding(ctx context.Context, reference string) (*types.StoredResource, error)
 }
 
 // ResourceCatalog maps public resource references to internal storage
@@ -105,6 +127,15 @@ type ResourceCatalog interface {
 // Text references and common storage tenancy never establish ownership.
 type KBResourceLookup interface {
 	IsReferencedByKnowledgeBase(ctx context.Context, tenantID uint64, kbID, reference string) (bool, error)
+}
+
+// TenantKBResourceLookup extends KBResourceLookup with a KB-agnostic check for
+// callers that cannot enumerate the eligible KBs (an embed agent whose KB
+// selection is "all"). It is a separate interface so existing KB-scoped
+// callers keep the narrower contract; callers must assert it and fail closed.
+type TenantKBResourceLookup interface {
+	KBResourceLookup
+	IsReferencedByTenantKnowledgeBase(ctx context.Context, tenantID uint64, reference string) (bool, error)
 }
 
 // MessageFileBindingLookup resolves explicit KB and message-artifact bindings.

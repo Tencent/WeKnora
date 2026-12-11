@@ -24,6 +24,20 @@ type resourceCatalogFileService struct {
 	inner       interfaces.FileService
 	catalog     interfaces.ResourceCatalog
 	externalURL string
+	global      bool
+}
+
+// NewGlobalResourceCatalogFileService pins writes to the process-wide driver's
+// concrete instance, independently of workspace defaults and legacy aliases.
+func NewGlobalResourceCatalogFileService(
+	inner interfaces.FileService,
+	catalog interfaces.ResourceCatalog,
+) interfaces.FileService {
+	svc := NewResourceCatalogFileService(inner, catalog)
+	if wrapped, ok := svc.(*resourceCatalogFileService); ok {
+		wrapped.global = true
+	}
+	return svc
 }
 
 // NewResourceCatalogFileService decorates a physical FileService with stable
@@ -70,7 +84,16 @@ func (s *resourceCatalogFileService) register(
 	contentHash string,
 ) (string, error) {
 	kind, mimeType := resourceKind(name)
-	ref, err := s.catalog.Register(ctx, tenantID, physical, interfaces.ResourceRegistration{
+	register := s.catalog.Register
+	if s.global {
+		registrar, ok := s.catalog.(interfaces.GlobalResourceRegistrar)
+		if !ok {
+			_ = s.inner.DeleteFile(ctx, physical)
+			return "", fmt.Errorf("global storage registration is unavailable")
+		}
+		register = registrar.RegisterGlobal
+	}
+	ref, err := register(ctx, tenantID, physical, interfaces.ResourceRegistration{
 		Kind:         kind,
 		MimeType:     mimeType,
 		OriginalName: filepath.Base(name),
@@ -149,7 +172,7 @@ func (s *resourceCatalogFileService) SaveBytes(
 	// their lifecycle is per-use.
 	if !temp && isImagePayload(fileName, data) {
 		ref, ok, err := s.catalog.ReuseByContentHash(ctx, tenantID, contentHash)
-		if err == nil && ok {
+		if err == nil && ok && s.canReuseResource(ctx, ref) {
 			return ref, nil
 		}
 		// Fail open: a lookup failure or a miss must never stop bytes from
@@ -161,6 +184,55 @@ func (s *resourceCatalogFileService) SaveBytes(
 		return "", err
 	}
 	return s.register(ctx, physical, tenantID, fileName, int64(len(data)), temp, contentHash)
+}
+
+// canReuseResource ensures content-hash deduplication never aliases a write
+// destined for one storage backend/provider onto a resource stored in another.
+func (s *resourceCatalogFileService) canReuseResource(ctx context.Context, ref string) bool {
+	res, err := s.catalog.Resolve(ctx, ref)
+	if err != nil || res == nil {
+		return false
+	}
+	if scoped, ok := s.inner.(*backendScopedFileService); ok {
+		return res.StorageBackendID == scoped.backendID
+	}
+	// Global writes pin to their own concrete global backend ID via
+	// RegisterGlobal, which is not carried on this wrapper; avoid cross-aliasing
+	// onto an arbitrary workspace backend.
+	if s.global {
+		return false
+	}
+	if res.StorageBackendID != "" {
+		return false
+	}
+	if innerProv := innerFileServiceProvider(s.inner); innerProv != "" &&
+		res.Provider != "" && !strings.EqualFold(innerProv, res.Provider) {
+		return false
+	}
+	return true
+}
+
+func innerFileServiceProvider(svc interfaces.FileService) string {
+	switch svc.(type) {
+	case *localFileService:
+		return "local"
+	case *minioFileService:
+		return "minio"
+	case *cosFileService:
+		return "cos"
+	case *s3FileService:
+		return "s3"
+	case *ossFileService:
+		return "oss"
+	case *tosFileService:
+		return "tos"
+	case *ks3FileService:
+		return "ks3"
+	case *obsFileService:
+		return "obs"
+	default:
+		return ""
+	}
 }
 
 func (s *resourceCatalogFileService) resolve(ctx context.Context, value string) (string, bool, error) {

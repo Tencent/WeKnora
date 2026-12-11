@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	stderrors "errors"
+	"fmt"
 	"net/http"
 	"strings"
 	"time"
@@ -34,6 +35,11 @@ type MCPServiceHandler struct {
 	// runResumer continues a run suspended on an approval once it is
 	// answered. Nil leaves such answers to the reaper, which closes the run.
 	runResumer RunResumer
+	// scheduledPrompt queues automation-owned continuations without starting a chat run.
+	scheduledPrompt func(context.Context, *types.AgentPrompt) bool
+	// grants are the callers' remembered agent approvals.
+	grants      interfaces.AgentGrantRepository
+	secureForms secureFormSubmitter
 }
 
 // RunResumer continues an agent run that ended suspended on prompt, now
@@ -44,6 +50,11 @@ type RunResumer interface {
 
 // SetRunResumer wires the resumer of suspended runs.
 func (h *MCPServiceHandler) SetRunResumer(r RunResumer) { h.runResumer = r }
+
+// SetScheduledPromptRouter routes automation approvals to their scheduler.
+func (h *MCPServiceHandler) SetScheduledPromptRouter(f func(context.Context, *types.AgentPrompt) bool) {
+	h.scheduledPrompt = f
+}
 
 // NewMCPServiceHandler creates a new MCP service handler
 func NewMCPServiceHandler(
@@ -157,8 +168,8 @@ type MCPServiceAuthUpdateRequest struct {
 func (h *MCPServiceHandler) CreateMCPService(c *gin.Context) {
 	ctx := c.Request.Context()
 
-	service := types.MCPService{Enabled: true}
-	if err := c.ShouldBindJSON(&service); err != nil {
+	input := types.MCPService{Enabled: true}
+	if err := c.ShouldBindJSON(&input); err != nil {
 		logger.Error(ctx, "Failed to parse MCP service request", err)
 		c.Error(errors.NewBadRequestError(err.Error()))
 		return
@@ -170,7 +181,15 @@ func (h *MCPServiceHandler) CreateMCPService(c *gin.Context) {
 		c.Error(errors.NewBadRequestError("Workspace ID cannot be empty"))
 		return
 	}
-	service.TenantID = tenantID
+	// Only copy workspace-editable fields. Ownership, builtin status, IDs
+	// and lifecycle fields must never come from the request.
+	service := types.MCPService{
+		TenantID: tenantID, Name: input.Name, Description: input.Description,
+		UsageInstructions: input.UsageInstructions, Enabled: input.Enabled,
+		TransportType: input.TransportType, URL: input.URL, Headers: input.Headers,
+		AuthConfig: input.AuthConfig, AdvancedConfig: input.AdvancedConfig,
+		StdioConfig: input.StdioConfig, EnvVars: input.EnvVars,
+	}
 
 	// SSRF validation for MCP service URL
 	if service.URL != nil && *service.URL != "" {
@@ -188,7 +207,7 @@ func (h *MCPServiceHandler) CreateMCPService(c *gin.Context) {
 
 	if err := h.mcpServiceService.CreateMCPService(ctx, &service); err != nil {
 		logger.ErrorWithFields(ctx, err, map[string]interface{}{"service_name": secutils.SanitizeForLog(service.Name)})
-		c.Error(errors.NewInternalServerError("Failed to create MCP service: " + err.Error()))
+		_ = c.Error(errors.NewInternalServerError("Failed to create MCP service"))
 		return
 	}
 
@@ -532,14 +551,11 @@ func (h *MCPServiceHandler) UpdateMCPService(c *gin.Context) {
 		c.Error(errors.NewBadRequestError(err.Error()))
 		return
 	}
-	if _, fromAssistant := types.AuditAgentActionFromContext(ctx); fromAssistant {
-		if err := h.guardAssistantEndpointMove(ctx, tenantID, &service, updateFields); err != nil {
-			_ = c.Error(err)
+	if err := h.mcpServiceService.UpdateMCPService(ctx, &service, updateFields); err != nil {
+		if stderrors.Is(err, types.ErrMCPOAuthEndpointMove) {
+			_ = c.Error(errors.NewBadRequestError(err.Error()))
 			return
 		}
-	}
-
-	if err := h.mcpServiceService.UpdateMCPService(ctx, &service, updateFields); err != nil {
 		logger.ErrorWithFields(ctx, err, map[string]interface{}{"service_id": secutils.SanitizeForLog(serviceID)})
 		c.Error(errors.NewInternalServerError("Failed to update MCP service: " + err.Error()))
 		return
@@ -558,36 +574,6 @@ func (h *MCPServiceHandler) UpdateMCPService(c *gin.Context) {
 		"success": true,
 		"data":    h.mcpServiceResponses(ctx, tenantID, []*types.MCPService{stored})[0],
 	})
-}
-
-// guardAssistantEndpointMove keeps saved secrets with the address they were
-// issued for when the assistant moves a service. The assistant never sees
-// them, but a URL it was talked into would receive them on the next call, so
-// the move drops the API key, token and custom headers. An OAuth service is
-// refused outright: every user's sign-in would follow it to the new server.
-func (h *MCPServiceHandler) guardAssistantEndpointMove(
-	ctx context.Context, tenantID uint64, update *types.MCPService, updateFields map[string]bool,
-) error {
-	if update.URL == nil && update.TransportType == "" {
-		return nil
-	}
-	existing, err := h.mcpServiceService.GetMCPServiceByID(ctx, tenantID, update.ID)
-	if err != nil || existing == nil {
-		return errors.NewNotFoundError("MCP service not found")
-	}
-	moved := update.TransportType != "" && update.TransportType != existing.TransportType
-	if update.URL != nil && (existing.URL == nil || *existing.URL != *update.URL) {
-		moved = true
-	}
-	if !moved {
-		return nil
-	}
-	if existing.AuthConfig != nil && existing.AuthConfig.AuthType == types.MCPAuthOAuth {
-		return errors.NewBadRequestError("This MCP service signs in with OAuth, so its address cannot be " +
-			"changed for the user: everyone's sign-in would follow it. Ask the user to change it in the MCP settings.")
-	}
-	updateFields[types.MCPUpdateDropSecrets] = true
-	return nil
 }
 
 // DeleteMCPService godoc
@@ -780,6 +766,9 @@ func (h *MCPServiceHandler) ListMCPToolApprovals(c *gin.Context) {
 type setMCPToolApprovalBody struct {
 	RequireApproval *bool `json:"require_approval"`
 	Enabled         *bool `json:"enabled"`
+	// Risk is read, probe, write or destructive; an empty string returns the
+	// tool to the risk its service declares.
+	Risk *string `json:"risk"`
 }
 
 // SetMCPToolApproval updates per-tool MCP policy fields. The route name is kept
@@ -787,13 +776,15 @@ type setMCPToolApprovalBody struct {
 //
 // SetMCPToolApproval godoc
 // @Summary      设置 MCP 工具策略
-// @Description  为指定 MCP 服务下的某个工具更新启用状态和/或人工审批要求。至少提供 require_approval 或 enabled 之一；省略的字段保持原值。
+// @Description  为指定 MCP 服务下的某个工具更新启用状态、人工审批要求和/或风险等级。
+// @Description  至少提供 require_approval、enabled、risk 之一；省略的字段保持原值。
+// @Description  risk 为 read/probe/write/destructive，空字符串表示改回按服务注解推断。
 // @Tags         MCP服务
 // @Accept       json
 // @Produce      json
 // @Param        id         path      string                  true  "MCP 服务 ID"
 // @Param        tool_name  path      string                  true  "工具名"
-// @Param        request    body      map[string]interface{}  true  "{require_approval?: bool, enabled?: bool}"
+// @Param        request    body      map[string]interface{}  true  "{require_approval?: bool, enabled?: bool, risk?: string}"
 // @Success      200        {object}  handler.SuccessResponse  "更新结果"
 // @Failure      400        {object}  errors.AppError         "请求参数错误"
 // @Failure      404        {object}  errors.AppError         "MCP 服务或工具不存在"
@@ -820,13 +811,17 @@ func (h *MCPServiceHandler) SetMCPToolApproval(c *gin.Context) {
 		c.Error(errors.NewBadRequestError(err.Error()))
 		return
 	}
-	if body.RequireApproval == nil && body.Enabled == nil {
-		c.Error(errors.NewBadRequestError("require_approval or enabled is required"))
+	if body.RequireApproval == nil && body.Enabled == nil && body.Risk == nil {
+		_ = c.Error(errors.NewBadRequestError("require_approval, enabled or risk is required"))
 		return
 	}
-	if err := h.mcpToolApprovalService.SetPolicy(
-		ctx, tenantID, serviceID, toolName, body.RequireApproval, body.Enabled,
-	); err != nil {
+	if err := h.mcpToolApprovalService.SetPolicy(ctx, tenantID, serviceID, toolName, types.MCPToolPolicyPatch{
+		RequireApproval: body.RequireApproval, Enabled: body.Enabled, Risk: body.Risk,
+	}); err != nil {
+		if stderrors.Is(err, types.ErrInvalidMCPToolPolicy) {
+			_ = c.Error(errors.NewBadRequestError(err.Error()))
+			return
+		}
 		if strings.Contains(err.Error(), "not found") {
 			c.Error(errors.NewNotFoundError(err.Error()))
 			return
@@ -844,6 +839,46 @@ type resolveToolApprovalBody struct {
 	// AllowInSession, on approve, also allows later calls of the same kind
 	// in the session, when the prompt offered that.
 	AllowInSession bool `json:"allow_in_session"`
+	// Scope and Access are only read by Lite host command approvals.
+	Scope  string `json:"scope"`
+	Access string `json:"access"`
+}
+
+func toolApprovalDecision(body resolveToolApprovalBody) (approval.Decision, error) {
+	dec := approval.Decision{Reason: body.Reason}
+	switch body.Decision {
+	case "approve":
+		dec.Approved = true
+		// Reject "null" / non-object payloads up front. Without this, "null"
+		// (4 bytes) passes the len>0 check and the downstream tool sees a nil
+		// argument map, silently losing the original args.
+		trimmed := strings.TrimSpace(string(body.ModifiedArgs))
+		if len(trimmed) > 0 && trimmed != "null" {
+			var probe map[string]interface{}
+			if err := json.Unmarshal(body.ModifiedArgs, &probe); err != nil || probe == nil {
+				return approval.Decision{}, fmt.Errorf("modified_args must be a non-null JSON object")
+			}
+			dec.ModifiedArgs = body.ModifiedArgs
+		}
+		dec.AllowInSession = body.AllowInSession
+	case "reject":
+		dec.Approved = false
+	default:
+		return approval.Decision{}, fmt.Errorf("decision must be approve or reject")
+	}
+	switch body.Scope {
+	case "", "once", "session":
+		dec.Scope = body.Scope
+	default:
+		return approval.Decision{}, fmt.Errorf("scope must be once or session")
+	}
+	switch body.Access {
+	case "", "read", "write":
+		dec.Access = body.Access
+	default:
+		return approval.Decision{}, fmt.Errorf("access must be read or write")
+	}
+	return dec, nil
 }
 
 // ResolveToolApproval completes a pending MCP tool approval (agent execution resumes).
@@ -879,27 +914,9 @@ func (h *MCPServiceHandler) ResolveToolApproval(c *gin.Context) {
 		c.Error(errors.NewBadRequestError(err.Error()))
 		return
 	}
-	dec := approval.Decision{Reason: body.Reason}
-	switch body.Decision {
-	case "approve":
-		dec.Approved = true
-		// Reject "null" / non-object payloads up front. Without this, "null"
-		// (4 bytes) passes the len>0 check and the downstream tool sees a nil
-		// argument map, silently losing the original args.
-		trimmed := strings.TrimSpace(string(body.ModifiedArgs))
-		if len(trimmed) > 0 && trimmed != "null" {
-			var probe map[string]interface{}
-			if err := json.Unmarshal(body.ModifiedArgs, &probe); err != nil || probe == nil {
-				c.Error(errors.NewBadRequestError("modified_args must be a non-null JSON object"))
-				return
-			}
-			dec.ModifiedArgs = body.ModifiedArgs
-		}
-		dec.AllowInSession = body.AllowInSession
-	case "reject":
-		dec.Approved = false
-	default:
-		c.Error(errors.NewBadRequestError("decision must be approve or reject"))
+	dec, err := toolApprovalDecision(body)
+	if err != nil {
+		_ = c.Error(errors.NewBadRequestError(err.Error()))
 		return
 	}
 	principal, _ := types.PrincipalFromContext(ctx)
@@ -947,10 +964,20 @@ func (h *MCPServiceHandler) finishResolve(c *gin.Context, pendingID string, res 
 		}
 		return
 	}
-	// A suspended run has ended; this replica now continues it.
+	// Scheduled runs resume through their scheduler, but the client must still
+	// reattach to their stream after answering a suspended prompt.
+	scheduled := h.scheduledPrompt != nil && h.scheduledPrompt(ctx, res.Prompt)
 	resumed := res.Resume && h.runResumer != nil
-	if resumed {
+	if router, ok := h.runResumer.(interface {
+		HandlesDelegatedPrompt(context.Context, *types.AgentPrompt) bool
+	}); !scheduled && ok && router.HandlesDelegatedPrompt(ctx, res.Prompt) {
+		resumed = false
+	}
+	if resumed && !scheduled {
 		h.runResumer.ResumeSuspendedRun(c, res.Prompt, res.OwnerGone, res.OwnerLeaseUntil)
+	}
+	if scheduled {
+		resumed = res.Resume
 	}
 	c.JSON(http.StatusOK, gin.H{"success": true, "resumed": resumed})
 }
@@ -968,7 +995,7 @@ type resolveAgentPromptBody struct {
 // @Description  tool_approval 为 {approved: bool, modified_args?: object, reason?: string, allow_in_session?: bool}；
 // @Description  page_action 为 {declined?, error?, location?, snapshot?, applied?: [{ref, label?, summary?}],
 // @Description  stayed?, return_path?}。
-// @Description  返回 resumed=true 表示运行已挂起并在本次回答后恢复，客户端需重新接入该消息的事件流
+// @Description  返回 resumed=true 表示挂起的运行已请求恢复（自动化由调度器恢复），客户端需携带 resume_pending_id 重新接入该消息的事件流
 // @Tags         Agent
 // @Accept       json
 // @Produce      json

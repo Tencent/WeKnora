@@ -26,6 +26,9 @@ const (
 	UserIDContextKey ContextKey = "UserID"
 	// PrincipalContextKey is the context key for the terminal caller principal.
 	PrincipalContextKey ContextKey = "Principal"
+	// PrincipalAuthSourceContextKey records how the auth middleware verified
+	// the principal (web session, API key mode, embed, IM, MCP endpoint).
+	PrincipalAuthSourceContextKey ContextKey = "PrincipalAuthSource"
 	// TenantAPIKeyScopeContextKey carries per-API-key operation and KB scopes.
 	TenantAPIKeyScopeContextKey ContextKey = "TenantAPIKeyScope"
 	// AuditAPIKeyContextKey carries the API key id/name for activity
@@ -55,6 +58,9 @@ const (
 	// distinct key from SessionTenantIDContextKey, which also re-scopes
 	// session/message repository lookups. See SandboxTenantIDFromContext.
 	SandboxTenantIDContextKey ContextKey = "SandboxTenantID"
+	// SandboxAdmissionExemptContextKey carries the shared-machine admission
+	// members of the current request and its chat turn ([]string).
+	SandboxAdmissionExemptContextKey ContextKey = "sandbox_admission_exempt"
 	// EmbedQueryContextKey marks an embedding call as a search query; see
 	// WithEmbedQuery.
 	EmbedQueryContextKey ContextKey = "EmbedQuery"
@@ -68,8 +74,13 @@ const (
 	WikiShrinkAllowedContextKey ContextKey = "WikiShrinkAllowed"
 	// LanguageContextKey is the context key for user language preference (e.g. "zh-CN", "en-US")
 	LanguageContextKey ContextKey = "Language"
-	// EmbedVisitorContextKey is the anonymous visitor id for embed OAuth isolation.
+	// EmbedVisitorContextKey is the visitor id for embed OAuth isolation.
 	EmbedVisitorContextKey ContextKey = "EmbedVisitorID"
+	// EmbedBoundVisitorContextKey is the host-verified visitor id bound to an
+	// ems_ session token at /exchange. Distinct from EmbedVisitorContextKey so
+	// handlers can distinguish server-verified identity from the untrusted
+	// client X-Embed-Visitor header.
+	EmbedBoundVisitorContextKey ContextKey = "EmbedBoundVisitorID"
 	// EmbedChannelContextKey stores the authenticated embed channel (an
 	// *EmbedChannel) on the request context. Declared here rather than in the
 	// middleware that authenticates it, for the same reason as
@@ -87,6 +98,11 @@ const (
 	LangfuseTraceContextKey ContextKey = "LangfuseTrace"
 	// SystemAdminContextKey is the context key indicating whether the user is a system administrator
 	SystemAdminContextKey ContextKey = "SystemAdmin"
+	// SystemAdminBuiltinOnlyContextKey marks requests that passed a
+	// RequireRoleOrSystemAdmin route gate solely via SystemAdmin authority
+	// without satisfying the workspace role floor. Handlers/services on those
+	// routes must restrict such callers to platform built-in resources only.
+	SystemAdminBuiltinOnlyContextKey ContextKey = "SystemAdminBuiltinOnly"
 	// BackgroundTaskContextKey marks a context whose model calls originate from
 	// an asynq background worker (document parse / summary / question / graph /
 	// multimodal enrichment) rather than a user-facing HTTP request. The chat
@@ -105,10 +121,15 @@ const (
 	// the agent emits a one-shot authorization notice and continues instead of
 	// blocking until the OAuth wait times out. See IsMCPOAuthNonInteractive.
 	MCPOAuthNonInteractiveContextKey ContextKey = "MCPOAuthNonInteractive"
-	// UnattendedRunContextKey marks a run whose prompts nobody can see, such as
-	// an agent trial. A tool approval it raises is refused at once instead of
-	// waiting out its timeout. See IsUnattendedRun.
-	UnattendedRunContextKey ContextKey = "UnattendedRun"
+	// RunModeContextKey carries the RunMode of the agent run. See
+	// RunModeFromContext.
+	RunModeContextKey ContextKey = "RunMode"
+	// AccessLevelContextKey carries the agent run's effective access level.
+	AccessLevelContextKey ContextKey = "AccessLevel"
+	// GrantScopeContextKey carries the GrantScope of the agent run.
+	GrantScopeContextKey ContextKey = "GrantScope"
+	// StandingGrantScopeContextKey carries the standing GrantScope of an agent run; see WithStandingGrantScope.
+	StandingGrantScopeContextKey ContextKey = "StandingGrantScope"
 	// ChatParserEngineContextKey carries the resolved parser engine
 	// from the agent's ChatParserEngineRules for chat attachment processing.
 	ChatParserEngineContextKey ContextKey = "ChatParserEngine"

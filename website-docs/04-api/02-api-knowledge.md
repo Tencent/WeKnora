@@ -6,6 +6,13 @@
 
 分块、标签与分块预览接口（`/chunks`、`/knowledge-bases/:id/tags`、`/chunker/preview`）在[分块与标签](./02-api-chunks.md)。
 
+
+## 图片处理管线
+
+`GET /api/v1/image-pipelines` 返回可选管线、参数声明和校验规则；`POST /api/v1/image-pipelines/validate` 校验配置。保存知识库时仍会再次校验，不能仅依赖前端通过。显式 `image_pipeline` 优先于旧 `image_attrs_enabled`。
+
+知识库 PATCH 可用 `image_caption_enabled` / `image_ocr_enabled` 调整手动动作，这两个字段要求 `image_pipeline=default`。文档上传与重解析的 `process_config` 也可覆盖管线及其参数，未传项目沿用知识库配置。
+
 ## 知识库（/api/v1/knowledge-bases）
 
 ### POST /api/v1/knowledge-bases
@@ -21,7 +28,8 @@
 | `type` | string | 否 | `document`（默认）/`faq`/`wiki` |
 | `embedding_model_id` | string | 否 | Embedding 模型 ID |
 | `chunking_config` | object | 否 | 分块配置（chunk_size/overlap/separators/strategy…） |
-| `image_processing_config` | object | 否 | 图片处理配置：`model_id` / `image_attrs_enabled` / `image_actions`（`{ ocr: { on: [...], on_unobserved: bool } }`）/ `image_vector_enabled`（图片向量索引与召回，默认 false，见[知识库功能](../03-features/02-knowledge-base.md)） |
+| `image_processing_config` | object | 否 | 图片处理配置：`model_id` / `image_pipeline`（`default`、`smartocr`）/ `image_pipeline_params` / `image_attrs_enabled`（兼容字段）/ `image_actions`（`{ ocr: { on: [...], on_unobserved: bool } }`）/ `image_vector_enabled`（图片向量索引与召回，默认 false，见[知识库功能](../03-features/02-knowledge-base.md)） |
+| `vlm_config` | object | 否 | 图片理解配置：`enabled`（默认 false）与 `model_id`（已创建的多模态模型 ID）须同时设置才能启用；可选 `description_language`、`custom_instructions`（≤4000 字） |
 | `storage_provider_config` | object | 否 | 存储配置 |
 | `vector_store_id` | string | 否 | 向量库绑定（非法返回 code 2200/2201） |
 | `faq_config` / `wiki_config` / `extract_config` / `indexing_strategy` | object | 否 | 类型相关配置 |
@@ -36,6 +44,23 @@
 curl -X POST $BASE/api/v1/knowledge-bases -H "Authorization: Bearer $TOKEN" \
   -H 'Content-Type: application/json' -d '{"name":"产品文档","type":"document"}'
 ```
+
+需要对图片或扫描件生成 OCR 文本、图片描述时，在创建请求的顶层设置 `vlm_config`。`image_processing_config` 用于图片处理策略，**只设置 `image_processing_config.model_id` 不会启用图片理解**。例如（将模型 ID 替换为当前空间中已配置的对应模型）：
+
+```bash
+curl -X POST "$BASE/api/v1/knowledge-bases" -H "Authorization: Bearer $TOKEN" \
+  -H 'Content-Type: application/json' -d '{
+    "name": "扫描文档",
+    "type": "document",
+    "embedding_model_id": "embedding-model-id",
+    "vlm_config": {
+      "enabled": true,
+      "model_id": "vlm-model-id"
+    }
+  }'
+```
+
+已有知识库可通过下文的 `PATCH /api/v1/knowledge-bases/:id` 补充 `vlm_config`。配置更新不会自动重解析旧文档；对已导入的图片或扫描件，再调用 `POST /api/v1/knowledge/:id/reparse`。
 
 ### POST /api/v1/knowledge-bases/:id/graph-search {#graph-search}
 
@@ -322,9 +347,9 @@ multipart/form-data 字段：
 | 字段 | 类型 | 默认值 | 说明 |
 | --- | --- | --- | --- |
 | `summary_enabled` | bool | true | 是否为本次导入的文档生成摘要；关闭后解析、索引及其他处理照常执行 |
-| `parser_engine_rules` | []object | 知识库配置 | 按文件类型指定解析引擎 |
-| `parser_engine_overrides` | map[string]string | 空 | 引擎参数，如 `pdf_force_scanned` |
-| `chunking_config` | object | 知识库配置 | 分块参数 |
+| `parser_engine_rules` | []object | 知识库配置 | 省略或传 `null` 时沿用知识库规则；显式传 `[]` 时，本次导入或重解析使用各文件类型的默认引擎。非空数组覆盖知识库规则。 |
+| `parser_engine_overrides` | map[string]string | 空 | 仅支持文档处理选项，如 `pdf_force_scanned` 和 `xlsx_percent_as_text`。解析服务地址和凭据由工作区配置，上传或重新解析时传入会被拒绝 |
+| `chunking_config` | object | 知识库配置 | 分块参数。文档级 `token_limit` 省略或为 `null` 时沿用知识库预算，显式传 `0` 时关闭预算并使用字符分块大小。正值覆盖估算 Token 预算。 |
 | `enable_multimodel` / `vlm_config` / `asr_config` | - | 知识库配置 | 多模态与语音识别 |
 | `question_generation_config` | object | 知识库配置 | 问题生成 |
 | `graph_enabled` / `extract_config` | - | 知识库配置 | 图谱抽取 |
@@ -602,6 +627,8 @@ curl -X PUT $BASE/api/v1/knowledge/manual/k-1 -H "Authorization: Bearer $TOKEN" 
 
 用途：重新解析知识。权限同上。请求体（可选）：`{"process_config":{...}}`。
 
+也支持 `POST /api/v1/knowledge-bases/:id/knowledge/:knowledge_id/reparse`：`:id` 为知识库 ID，`:knowledge_id` 为知识 ID。权限与原接口一致，知识必须属于 URL 指定的知识库，否则返回 400。
+
 响应：200 `{"success":true,"message":"Reparse task submitted","data":{Knowledge}}`
 
 ```bash
@@ -699,6 +726,8 @@ curl -X PUT $BASE/api/v1/knowledge/tags -H "Authorization: Bearer $TOKEN" \
 ### POST /api/v1/knowledge/batch-reparse
 
 用途：批量重解析。权限：Contributor+；API key `ingest`/full。
+
+也支持 `POST /api/v1/knowledge-bases/:id/knowledge/batch-reparse`：从 URL 获取知识库 ID，可省略请求体中的 `kb_id`；若传入则必须与 URL 一致，否则返回 400。所有知识必须属于该知识库，仍需知识库创建者或 Admin+ 及写权限。
 
 | 字段 | 类型 | 必填 | 说明 |
 | --- | --- | --- | --- |

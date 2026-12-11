@@ -257,6 +257,8 @@ type WikiPage struct {
 	// sync from background jobs) leave it untouched so it can be used as a
 	// real "the page was edited" signal.
 	Version int `json:"version" gorm:"default:1" extensions:"x-agent"`
+	// ProgressSnapshot 绑定进度写入前的完整读取状态，不落库、不对外暴露，也不改变版本语义。
+	ProgressSnapshot string `json:"-" gorm:"-"`
 	// LastEditSource records who authored the CURRENT version: pipeline |
 	// agent | user | revert. Empty for legacy rows (treated as pipeline).
 	// When the version is superseded this value travels into the revision
@@ -535,6 +537,9 @@ func (g WikiExtractionGranularity) Normalize() WikiExtractionGranularity {
 // Whether the wiki feature is turned on is controlled by IndexingStrategy.WikiEnabled;
 // this struct only carries wiki-specific tunables.
 type WikiConfig struct {
+	// AutoGenerate disables background Wiki generation when false. Omitted means true.
+	// Manual page APIs and Wiki retrieval remain available while Wiki is enabled.
+	AutoGenerate *bool `yaml:"auto_generate,omitempty" json:"auto_generate,omitempty" default:"true" extensions:"x-agent=wiki_auto_generate"`
 	// SynthesisModelID is the model that writes Wiki pages. Empty uses summary_model_id.
 	SynthesisModelID string `yaml:"synthesis_model_id" json:"synthesis_model_id" extensions:"x-agent=wiki_synthesis_model_id"`
 	// MaxPagesPerIngest limits pages created or updated per ingest. 0 means no limit.
@@ -585,6 +590,12 @@ type WikiConfig struct {
 	IngestMaxInflight int `yaml:"ingest_max_inflight" json:"ingest_max_inflight,omitempty"`
 }
 
+// IsAutoGenerateEnabled preserves automatic generation for configurations saved
+// before the switch existed.
+func (c *WikiConfig) IsAutoGenerateEnabled() bool {
+	return c == nil || c.AutoGenerate == nil || *c.AutoGenerate
+}
+
 // IngestBatchSizeOrDefault returns IngestBatchSize when set (> 0),
 // otherwise the hard-coded fallback. Centralized so callers don't have
 // to repeat the 0-check.
@@ -632,8 +643,16 @@ func (c *WikiConfig) Scan(value interface{}) error {
 	if value == nil {
 		return nil
 	}
-	b, ok := value.([]byte)
-	if !ok {
+	var b []byte
+	switch v := value.(type) {
+	case []byte:
+		b = v
+	case string:
+		b = []byte(v)
+	default:
+		return nil
+	}
+	if len(b) == 0 || string(b) == "null" {
 		return nil
 	}
 	return json.Unmarshal(b, c)
@@ -641,6 +660,7 @@ func (c *WikiConfig) Scan(value interface{}) error {
 
 // WikiPageListRequest represents a request to list wiki pages with filtering
 type WikiPageListRequest struct {
+	SourceRef       string      `json:"source_ref,omitempty"` // source document ID
 	KnowledgeBaseID string      `json:"knowledge_base_id"`
 	PageType        string      `json:"page_type,omitempty"`      // filter by type
 	Status          string      `json:"status,omitempty"`         // filter by status

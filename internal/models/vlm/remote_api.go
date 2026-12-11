@@ -12,6 +12,7 @@ import (
 
 	"github.com/Tencent/WeKnora/internal/logger"
 	"github.com/Tencent/WeKnora/internal/models/chat"
+	"github.com/Tencent/WeKnora/internal/models/imageprep"
 	"github.com/Tencent/WeKnora/internal/types"
 )
 
@@ -21,8 +22,12 @@ const (
 	// over a minute on slow endpoints, so this is intentionally generous and
 	// can be raised further via VLM_HTTP_TIMEOUT_SECONDS.
 	defaultTimeout = 180 * time.Second
+	// defaultMaxToks is the fallback completion budget for a single VLM
+	// request. Reasoning vision models spend part of it on hidden thinking
+	// tokens, so a dense scanned page can stop at finish_reason=length; raise
+	// it via VLM_MAX_TOKENS.
 	defaultMaxToks = 5000
-	defaultTemp    = float32(0.1)
+	defaultTemp    = 0.1
 )
 
 // vlmHTTPTimeout returns the HTTP client timeout for VLM requests, read from
@@ -35,6 +40,20 @@ func vlmHTTPTimeout() time.Duration {
 		}
 	}
 	return defaultTimeout
+}
+
+// vlmMaxTokens returns the completion budget for a single VLM request, read
+// from the VLM_MAX_TOKENS env var when set (and positive), falling back to
+// defaultMaxToks otherwise. The budget covers thinking tokens as well, so a
+// reasoning vision model can exhaust the default on a dense page and fail OCR
+// with finish_reason=length; this makes the cap adjustable without a rebuild.
+func vlmMaxTokens() int {
+	if v := strings.TrimSpace(os.Getenv("VLM_MAX_TOKENS")); v != "" {
+		if tokens, err := strconv.Atoi(v); err == nil && tokens > 0 {
+			return tokens
+		}
+	}
+	return defaultMaxToks
 }
 
 // RemoteAPIVLM implements VLM on top of the catalog-driven chat client: a
@@ -69,6 +88,7 @@ func NewRemoteAPIVLM(config *Config) (*RemoteAPIVLM, error) {
 
 	client, err := chat.NewRemoteChat(&chat.ChatConfig{
 		Source:        types.ModelSourceRemote,
+		ModelType:     types.ModelTypeVLLM,
 		BaseURL:       config.BaseURL,
 		ModelName:     config.ModelName,
 		APIKey:        config.APIKey,
@@ -110,19 +130,25 @@ func (v *RemoteAPIVLM) PredictWithOptions(
 		if len(imgBytes) == 0 {
 			continue
 		}
+		// A grayscale, palette or CMYK image goes as RGB: a vision processor
+		// that takes three channels fails on anything else (#5528).
+		if img, err := imageprep.Prepare(imgBytes, imageprep.Limits{}); err == nil {
+			imgBytes = img.Data
+		}
 		totalImageSize += len(imgBytes)
 		dataURI := fmt.Sprintf("data:%s;base64,%s",
 			detectImageMIME(imgBytes), base64.StdEncoding.EncodeToString(imgBytes))
 		parts = append(parts, chat.MessageContentPart{
-			Type: "image_url", ImageURL: &chat.ImageURL{URL: dataURI, Detail: "auto"},
+			Type: "image_url", ImageURL: &chat.ImageURL{URL: dataURI},
 		})
 	}
 	logger.Infof(ctx, "[VLM] Calling chat protocol, model=%s, numImages=%d, totalImageSize=%d",
 		v.modelName, len(imgBytesList), totalImageSize)
 
+	maxTokens := vlmMaxTokens()
 	chatOpts := &chat.ChatOptions{
 		Temperature: v.temperature,
-		MaxTokens:   defaultMaxToks,
+		MaxTokens:   maxTokens,
 	}
 	// Only an explicit preference is forwarded. The protocol layer skips the
 	// thinking fields entirely when nobody asked for a level, which is what
@@ -141,7 +167,10 @@ func (v *RemoteAPIVLM) PredictWithOptions(
 	if resp.FinishReason == "length" {
 		// Non-empty partial output is still incomplete and must not be indexed
 		// as successful OCR. Returning an error also marks the model trace failed.
-		return "", fmt.Errorf("%w at %d tokens (finish_reason=length)", ErrTruncatedCompletion, defaultMaxToks)
+		return "", fmt.Errorf("%w at %d tokens (finish_reason=length)", ErrTruncatedCompletion, maxTokens)
+	}
+	if opts != nil && opts.RejectTruncated && resp.FinishReason == types.FinishReasonIncomplete {
+		return "", fmt.Errorf("%w (finish_reason=%s)", ErrTruncatedCompletion, resp.FinishReason)
 	}
 	logger.Infof(ctx, "[VLM] response received, len=%d", len(content))
 	return content, nil
