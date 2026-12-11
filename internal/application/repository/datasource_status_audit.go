@@ -6,7 +6,23 @@ import (
 
 	"github.com/Tencent/WeKnora/internal/types"
 	"gorm.io/gorm"
+	"gorm.io/gorm/clause"
 )
+
+// Serialize the control/legacy status writers with fenced sync settlement.
+// Read only the metadata needed by the existing audit convention.
+func lockDataSourceStatus(tx *gorm.DB, id string) (*types.DataSource, error) {
+	query := tx.Model(&types.DataSource{}).Where("id=? AND deleted_at IS NULL", id)
+	if tx.Name() == "sqlite" {
+		if err := query.UpdateColumn("id", gorm.Expr("id")).Error; err != nil {
+			return nil, err
+		}
+	}
+	var source types.DataSource
+	err := query.Select("id,tenant_id,knowledge_base_id,status").
+		Clauses(clause.Locking{Strength: "UPDATE"}).Take(&source).Error
+	return &source, err
+}
 
 func auditDataSourceStatus(tx *gorm.DB, source *types.DataSource, oldStatus, newStatus, reason, writer string) error {
 	if oldStatus == newStatus {
