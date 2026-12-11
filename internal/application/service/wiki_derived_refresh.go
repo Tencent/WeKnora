@@ -86,15 +86,17 @@ func reconcileWikiDerivedRefresh(ctx context.Context, op WikiPendingOp, updates 
 		}
 	}
 	for _, t := range targets {
-		out = append(out, SlugUpdate{Slug: t.Slug, Type: t.PageType, KnowledgeID: op.KnowledgeID,
-			OperationID: op.dbID, Language: types.ResolveLanguageName(ctx, op.Language), DerivedRefresh: true})
+		out = append(out, SlugUpdate{
+			Slug: t.Slug, Type: t.PageType, KnowledgeID: op.KnowledgeID,
+			OperationID: op.dbID, Language: types.ResolveLanguageName(ctx, op.Language), DerivedRefresh: true,
+		})
 	}
 	return out
 }
 
 func (s *wikiIngestService) refreshDerivedWikiPage(
 	ctx context.Context, model chat.Chat, kb, slug string, updates []SlugUpdate, tenant uint64,
-	batch *WikiBatchContext, result **types.WikiPage,
+	_ *WikiBatchContext, result **types.WikiPage,
 ) (bool, string, bool, error) {
 	var target *repository.WikiDerivedRefreshTarget
 	for _, u := range updates {

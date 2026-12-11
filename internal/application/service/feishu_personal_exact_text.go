@@ -72,7 +72,9 @@ func (p *PersonalRecovery) parseExactPersonalText(
 		return nil, err
 	}
 	textHash := sha256.Sum256([]byte(text))
-	canonical, err := json.Marshal([]string{source.fileSHA256, hex.EncodeToString(textHash[:]), exactPersonalTextVersion})
+	canonical, err := json.Marshal([]string{
+		source.fileSHA256, hex.EncodeToString(textHash[:]), exactPersonalTextVersion,
+	})
 	if err != nil {
 		return nil, err
 	}
@@ -80,6 +82,8 @@ func (p *PersonalRecovery) parseExactPersonalText(
 		return nil, err
 	}
 	digest := sha256.Sum256(canonical)
-	return &personalExactParsedDocument{source: source, markdown: text, parserVersion: exactPersonalTextVersion,
-		outputSHA256: hex.EncodeToString(digest[:])}, nil
+	return &personalExactParsedDocument{
+		source: source, markdown: text, parserVersion: exactPersonalTextVersion,
+		outputSHA256: hex.EncodeToString(digest[:]),
+	}, nil
 }

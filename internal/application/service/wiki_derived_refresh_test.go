@@ -10,6 +10,7 @@ import (
 	"github.com/Tencent/WeKnora/internal/models/chat"
 	"github.com/Tencent/WeKnora/internal/types"
 	"github.com/stretchr/testify/require"
+	"gorm.io/gorm"
 )
 
 type derivedRefreshModel struct {
@@ -18,6 +19,25 @@ type derivedRefreshModel struct {
 	fail   bool
 	calls  int
 	hook   func()
+}
+
+func checkDerivedSQLiteRefusal(t *testing.T, db *gorm.DB, old *types.WikiPage, err error) bool {
+	t.Helper()
+	if db.Name() != "sqlite" {
+		return false
+	}
+	// SQLite cannot retain the atomic published presentation snapshot. Keep
+	// that production fence: this fixture proves refusal, while native PG
+	// exercises successful draft replacement and subsequent publication.
+	require.ErrorContains(t, err, "published Wiki snapshot requires PostgreSQL")
+	var retained types.WikiPage
+	require.NoError(t, db.First(&retained, "id=?", old.ID).Error)
+	require.Equal(t, old.Content, retained.Content)
+	require.Equal(t, old.Version, retained.Version)
+	var revisions int64
+	require.NoError(t, db.Model(&types.WikiPageRevision{}).Where("page_id=?", old.ID).Count(&revisions).Error)
+	require.Zero(t, revisions)
+	return true
 }
 
 func (m *derivedRefreshModel) Chat(
@@ -74,14 +94,19 @@ func TestWikiDerivedRefreshCurrentSourcesHistoryAndIdempotency(t *testing.T) {
 			svc.chunkRepo = repository.NewChunkRepository(db)
 			ctx, err := svc.personalWikiProofContext(context.Background(), "public-two", "public-two-doc")
 			require.NoError(t, err)
-			updates := reconcileWikiDerivedRefresh(ctx, WikiPendingOp{KnowledgeID: "public-two-doc", Op: WikiOpIngest}, nil)
+			updates := reconcileWikiDerivedRefresh(ctx,
+				WikiPendingOp{KnowledgeID: "public-two-doc", Op: WikiOpIngest}, nil)
 			model := &derivedRefreshModel{
 				answer: "SUMMARY: Current supported subject\n# Before\n\nCurrent verified source facts.",
 			}
 			if unsupported {
 				model.answer = "WIKI_SUBJECT_UNSUPPORTED"
 			}
-			changed, _, _, err := svc.reduceSlugUpdates(ctx, model, "public-two", old.Slug, updates, 1, &WikiBatchContext{}, nil)
+			changed, _, _, err := svc.reduceSlugUpdates(
+				ctx, model, "public-two", old.Slug, updates, 1, &WikiBatchContext{}, nil)
+			if !unsupported && checkDerivedSQLiteRefusal(t, db, old, err) {
+				return
+			}
 			require.NoError(t, err)
 			require.True(t, changed)
 			require.NotContains(t, model.messages[0].Content, old.Content)
@@ -113,7 +138,8 @@ func TestWikiDerivedRefreshCurrentSourcesHistoryAndIdempotency(t *testing.T) {
 				require.NotContains(t, page.Content, old.Content)
 			}
 			calls := model.calls
-			changed, _, _, err = svc.reduceSlugUpdates(ctx, model, "public-two", old.Slug, updates, 1, &WikiBatchContext{}, nil)
+			changed, _, _, err = svc.reduceSlugUpdates(
+				ctx, model, "public-two", old.Slug, updates, 1, &WikiBatchContext{}, nil)
 			require.NoError(t, err)
 			require.False(t, changed)
 			require.Equal(t, calls, model.calls, "already valid page cannot incur another model call")
@@ -129,7 +155,8 @@ func TestWikiDerivedRefreshFailureAndConcurrentChangeKeepOldPage(t *testing.T) {
 			svc.chunkRepo = repository.NewChunkRepository(db)
 			ctx, err := svc.personalWikiProofContext(context.Background(), "public-two", "public-two-doc")
 			require.NoError(t, err)
-			updates := reconcileWikiDerivedRefresh(ctx, WikiPendingOp{KnowledgeID: "public-two-doc", Op: WikiOpIngest}, nil)
+			updates := reconcileWikiDerivedRefresh(ctx,
+				WikiPendingOp{KnowledgeID: "public-two-doc", Op: WikiOpIngest}, nil)
 			model := &derivedRefreshModel{answer: "SUMMARY: verified\n# Before\nNew body", fail: mode == "provider"}
 			if mode != "provider" {
 				model.hook = func() {
@@ -142,7 +169,8 @@ func TestWikiDerivedRefreshFailureAndConcurrentChangeKeepOldPage(t *testing.T) {
 					}
 				}
 			}
-			changed, _, _, err := svc.reduceSlugUpdates(ctx, model, "public-two", old.Slug, updates, 1, &WikiBatchContext{}, nil)
+			changed, _, _, err := svc.reduceSlugUpdates(
+				ctx, model, "public-two", old.Slug, updates, 1, &WikiBatchContext{}, nil)
 			require.Error(t, err)
 			require.False(t, changed)
 			var page types.WikiPage
@@ -158,25 +186,32 @@ func TestWikiDerivedRefreshFailureAndConcurrentChangeKeepOldPage(t *testing.T) {
 
 func TestWikiDerivedRefreshChecksEveryDependency(t *testing.T) {
 	for _, changedOther := range []bool{false, true} {
-		t.Run(map[bool]string{false: "complete_closure", true: "concurrent_other_source"}[changedOther], func(t *testing.T) {
+		name := map[bool]string{false: "complete_closure", true: "concurrent_other_source"}[changedOther]
+		t.Run(name, func(t *testing.T) {
 			db, svc, old := wikiPublishedSourceRefreshFixture(t, true)
 			svc.knowledgeSvc.(*knowledgeService).repo = repository.NewKnowledgeRepository(db)
 			svc.chunkRepo = repository.NewChunkRepository(db)
 			ctx, err := svc.personalWikiProofContext(context.Background(), "public-two", "public-two-doc")
 			require.NoError(t, err)
-			updates := reconcileWikiDerivedRefresh(ctx, WikiPendingOp{KnowledgeID: "public-two-doc", Op: WikiOpIngest}, nil)
+			updates := reconcileWikiDerivedRefresh(ctx,
+				WikiPendingOp{KnowledgeID: "public-two-doc", Op: WikiOpIngest}, nil)
 			model := &derivedRefreshModel{answer: "SUMMARY: shared subject\n# Before\nCurrent facts from both sources."}
 			if changedOther {
 				model.hook = func() {
 					require.NoError(t, db.Model(&types.Knowledge{}).
-						Where("id=?", "other-current").Update("title", "other dependency changed during model call").Error)
+						Where("id=?", "other-current").
+						Update("title", "other dependency changed during model call").Error)
 				}
 			}
-			changed, _, _, err := svc.reduceSlugUpdates(ctx, model, "public-two", old.Slug, updates, 1, &WikiBatchContext{}, nil)
+			changed, _, _, err := svc.reduceSlugUpdates(
+				ctx, model, "public-two", old.Slug, updates, 1, &WikiBatchContext{}, nil)
 			if changedOther {
 				require.Error(t, err)
 				require.False(t, changed)
 			} else {
+				if checkDerivedSQLiteRefusal(t, db, old, err) {
+					return
+				}
 				require.NoError(t, err)
 				require.True(t, changed)
 				require.Contains(t, model.messages[0].Content, "other-current")

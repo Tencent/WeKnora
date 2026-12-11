@@ -103,7 +103,8 @@ func (s *wikiIngestService) beginWikiPageCheckpoint(
 	messages []chat.Message,
 	opts *chat.ChatOptions,
 ) (*repository.WikiCheckpointHandle, *repository.WikiCheckpointResult, error) {
-	if !wikiPageRecoveryEnabled() || (template != agent.WikiPageModifyUserPrompt && template != wikiDerivedRefreshPrompt) {
+	if !wikiPageRecoveryEnabled() ||
+		(template != agent.WikiPageModifyUserPrompt && template != wikiDerivedRefreshPrompt) {
 		return nil, nil, nil
 	}
 	page, ok := ctx.Value(wikiCheckpointPageKey{}).(wikiCheckpointPage)

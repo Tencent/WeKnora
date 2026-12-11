@@ -32,9 +32,11 @@ func wikiDerivedRefreshTarget(
 	if err := json.Unmarshal([]byte(seal.SourceVersions), &versions); err != nil {
 		return WikiDerivedRefreshTarget{}, err
 	}
-	t := WikiDerivedRefreshTarget{PageID: page.ID, Slug: page.Slug, Title: page.Title, PageType: page.PageType,
+	t := WikiDerivedRefreshTarget{
+		PageID: page.ID, Slug: page.Slug, Title: page.Title, PageType: page.PageType,
 		SourceRefs: append(types.StringArray(nil), page.SourceRefs...), Version: page.Version,
-		BodyETag: page.BodyDependencyETag(), EditSource: page.LastEditSource}
+		BodyETag: page.BodyDependencyETag(), EditSource: page.LastEditSource,
+	}
 	for id, version := range versions {
 		t.Sources = append(t.Sources, id)
 		if proof.Sources[id] != version {
