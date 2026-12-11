@@ -631,8 +631,7 @@ func (s *knowledgeService) processChunks(ctx context.Context,
 
 	// 删除旧的chunks
 	if err := s.chunkRepo.DeleteChunksByKnowledgeID(ctx, knowledge.TenantID, knowledge.ID); err != nil {
-		logger.Warnf(ctx, "Failed to delete existing chunks (may not exist): %v", err)
-		// 不返回错误，继续处理（可能没有旧数据）
+		return fmt.Errorf("delete existing chunks: %w", err)
 	}
 	if len(obsoleteImageURLs) > 0 {
 		// Never delete or release the document's own source file when an
@@ -661,7 +660,7 @@ func (s *knowledgeService) processChunks(ctx context.Context,
 			logger.Warnf(ctx, "Failed to resolve previous embedding model %s during index swap: %v", previousEmbeddingModelID, modelErr)
 		} else if prevModel != nil && (embeddingModel == nil || prevModel.GetDimensions() != embeddingModel.GetDimensions()) {
 			if delErr := retrieveEngine.DeleteByKnowledgeIDList(ctx, []string{knowledge.ID}, prevModel.GetDimensions(), knowledge.Type); delErr != nil {
-				logger.Warnf(ctx, "Failed to delete previous embedding model index data for %s: %v", knowledge.ID, delErr)
+				return fmt.Errorf("delete previous embedding model index: %w", delErr)
 			}
 		}
 	}
@@ -669,8 +668,7 @@ func (s *knowledgeService) processChunks(ctx context.Context,
 	// 删除旧的索引数据 — only when vector/keyword indexing is enabled
 	if embeddingModel != nil {
 		if err := retrieveEngine.DeleteByKnowledgeIDList(ctx, []string{knowledge.ID}, embeddingModel.GetDimensions(), knowledge.Type); err != nil {
-			logger.Warnf(ctx, "Failed to delete existing index data (may not exist): %v", err)
-			// 不返回错误，继续处理（可能没有旧数据）
+			return fmt.Errorf("delete existing index data: %w", err)
 		} else {
 			logger.Infof(ctx, "Successfully deleted existing index data for knowledge: %s", knowledge.ID)
 		}
@@ -1062,37 +1060,32 @@ func (s *knowledgeService) processChunks(ctx context.Context,
 		}
 	}
 
+	indexed := *knowledge
 	now := time.Now()
 	if hadPreviousContent {
-		knowledge.Description = ""
-		knowledge.EmbeddingModelID = kb.EmbeddingModelID
+		indexed.Description = ""
+		indexed.EmbeddingModelID = kb.EmbeddingModelID
 	}
 	finalizeIndexedKnowledgeState(
-		knowledge,
+		&indexed,
 		totalStorageSize,
 		len(textChunks),
 		pendingMultimodal || pendingPDFMultimodal,
 		now,
 	)
 
-	sourceReplaced := s.isKnowledgeSourceReplaced(ctx, knowledge)
-	if sourceReplaced {
-		logger.Infof(ctx, "Skip knowledge update for %s: source file was replaced", knowledge.ID)
-	} else if err := s.repo.UpdateKnowledge(ctx, knowledge); err != nil {
-		logger.GetLogger(ctx).WithField("error", err).Errorf("processChunks update knowledge failed")
+	// Publish the document and accounting in one database transaction. Returning
+	// the error lets the queue retry; downstream tasks must see committed state.
+	applied, storageDelta, err := s.repo.PublishKnowledgeIndex(ctx, &indexed, attemptFromCtx(ctx))
+	if err != nil {
+		return fmt.Errorf("publish knowledge index: %w", err)
 	}
-
-	// Adjust tenant storage alongside the persisted knowledge.StorageSize so a
-	// retryable failure in post-process enqueue below cannot drift the two.
-	storageDelta := totalStorageSize - previousStorageSize
-	if !sourceReplaced && storageDelta != 0 {
-		tenantInfo.StorageUsed = max(int64(0), tenantInfo.StorageUsed+storageDelta)
-		if s.tenantRepo != nil {
-			if err := s.tenantRepo.AdjustStorageUsed(ctx, tenantInfo.ID, storageDelta); err != nil {
-				logger.GetLogger(ctx).WithField("error", err).Errorf("processChunks update tenant storage used failed")
-			}
-		}
+	if !applied {
+		logger.Infof(ctx, "Skip index publication for changed knowledge: %s", knowledge.ID)
+		return nil
 	}
+	*knowledge = indexed
+	tenantInfo.StorageUsed = max(int64(0), tenantInfo.StorageUsed+storageDelta)
 
 	// Enqueue multimodal tasks for images (async, non-blocking)
 	if options.EnableMultimodel && len(options.StoredImages) > 0 {

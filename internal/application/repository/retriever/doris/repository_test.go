@@ -366,6 +366,41 @@ func TestDeleteByKnowledgeIDList_NoOpOnEmpty(t *testing.T) {
 	assert.NoError(t, mock.ExpectationsWereMet())
 }
 
+func TestDeleteKnowledgeChecksTableBeforeDeleting(t *testing.T) {
+	for _, state := range []string{"missing", "exists", "lookup-fails", "delete-fails"} {
+		t.Run(state, func(t *testing.T) {
+			repo, mock, _, cleanup := newTestRepo(t)
+			defer cleanup()
+			query := mock.ExpectQuery("SELECT COUNT\\(1\\) FROM information_schema.tables").
+				WithArgs("weknora", "weknora_embeddings_3")
+			if state == "lookup-fails" {
+				query.WillReturnError(errors.New("lookup failed"))
+			} else {
+				count := 1
+				if state == "missing" {
+					count = 0
+				}
+				query.WillReturnRows(sqlmock.NewRows([]string{"count"}).AddRow(count))
+			}
+			if state == "exists" || state == "delete-fails" {
+				del := mock.ExpectExec("DELETE FROM `weknora_embeddings_3`").WithArgs("doc")
+				if state == "delete-fails" {
+					del.WillReturnError(errors.New("delete failed"))
+				} else {
+					del.WillReturnResult(sqlmock.NewResult(0, 0))
+				}
+			}
+			err := repo.DeleteByKnowledgeIDList(t.Context(), []string{"doc"}, 3, "file")
+			if state == "lookup-fails" || state == "delete-fails" {
+				require.Error(t, err)
+			} else {
+				require.NoError(t, err)
+			}
+			require.NoError(t, mock.ExpectationsWereMet())
+		})
+	}
+}
+
 func TestVectorRetrieve_SQLShape(t *testing.T) {
 	repo, mock, _, cleanup := newTestRepo(t)
 	defer cleanup()

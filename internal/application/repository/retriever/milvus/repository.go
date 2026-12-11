@@ -427,10 +427,18 @@ func (m *milvusRepository) DeleteByKnowledgeIDList(ctx context.Context,
 
 	collectionName := m.getCollectionName(dimension)
 	log.Infof("[Milvus] Deleting indices by knowledge IDs from %s, count: %d", collectionName, len(knowledgeIDList))
+	// First ingestion reaches cleanup before BatchSave creates the collection.
+	exists, err := m.client.HasCollection(ctx, client.NewHasCollectionOption(collectionName))
+	if err != nil {
+		return fmt.Errorf("check collection before knowledge delete: %w", err)
+	}
+	if !exists {
+		return nil
+	}
 
 	deleteOpt := client.NewDeleteOption(collectionName)
 	deleteOpt.WithStringIDs(fieldKnowledgeID, knowledgeIDList)
-	_, err := m.client.Delete(ctx, deleteOpt)
+	_, err = m.client.Delete(ctx, deleteOpt)
 	if err != nil {
 		log.Errorf("[Milvus] Failed to delete by knowledge IDs: %v", err)
 		return fmt.Errorf("failed to delete by knowledge IDs: %w", err)

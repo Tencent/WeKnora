@@ -242,6 +242,16 @@ func (r *dorisRepository) DeleteByChunkIDList(ctx context.Context,
 func (r *dorisRepository) DeleteByKnowledgeIDList(ctx context.Context,
 	knowledgeIDList []string, dimension int, _ string,
 ) error {
+	if len(knowledgeIDList) == 0 {
+		return nil
+	}
+	exists, err := r.tableExists(ctx, r.getTableName(dimension))
+	if err != nil {
+		return fmt.Errorf("check table before knowledge delete: %w", err)
+	}
+	if !exists {
+		return nil
+	}
 	return r.deleteByField(ctx, fieldKnowledgeID, knowledgeIDList, dimension)
 }
 

@@ -44,6 +44,14 @@ func (r *embedFailureKnowledgeRepo) UpdateKnowledge(_ context.Context, k *types.
 	return nil
 }
 
+func (r *embedFailureKnowledgeRepo) PublishKnowledgeIndex(
+	ctx context.Context, k *types.Knowledge, _ int,
+) (bool, int64, error) {
+	delta := k.StorageSize - r.knowledge.StorageSize
+	err := r.UpdateKnowledge(ctx, k)
+	return err == nil, delta, err
+}
+
 type embedFailureModelService struct {
 	interfaces.ModelService
 	err error
