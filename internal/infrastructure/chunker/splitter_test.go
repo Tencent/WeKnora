@@ -793,6 +793,86 @@ func TestHeaderTracker_BasicLifecycle(t *testing.T) {
 	}
 }
 
+// Regression test for #4272: the header tracker only knew Markdown pipe
+// tables, so an HTML table split across chunks lost its header (and the
+// <table> container) from the second chunk on, leaving bare <tr><td> rows.
+func TestHeaderTracker_HTMLTableLifecycle(t *testing.T) {
+	ht := newHeaderTracker()
+
+	ht.update("Some regular text")
+	if h := ht.getHeaders(); h != "" {
+		t.Errorf("expected no headers before table, got %q", h)
+	}
+
+	// Table open + header row becomes the active header.
+	ht.update("<table>\n<tr><th>Name</th><th>Value</th></tr>\n")
+	h := ht.getHeaders()
+	if h == "" || !strings.Contains(h, "Name") || !strings.Contains(h, "Value") {
+		t.Errorf("expected active HTML table header, got %q", h)
+	}
+	if !strings.Contains(h, "<table") {
+		t.Errorf("header should keep the <table> container so later chunks still render as a table, got %q", h)
+	}
+
+	// Data rows keep the header active.
+	ht.update("<tr><td>a</td><td>1</td></tr>\n")
+	if h := ht.getHeaders(); h == "" {
+		t.Error("header should remain active during HTML table rows")
+	}
+
+	// A lone line break between rows must not end the header: rows arrive as
+	// "<tr>...</tr>" and "\n" units, and only a blank line ends the table.
+	ht.update("\n")
+	if h := ht.getHeaders(); h == "" {
+		t.Error("header should remain active across a lone line break")
+	}
+
+	// Table close ends the header.
+	ht.update("</table>\n")
+	if h := ht.getHeaders(); h != "" {
+		t.Errorf("header should be cleared after </table>, got %q", h)
+	}
+
+	// A <thead> header row is tracked the same way.
+	ht.update("<table><thead><tr><th>X</th></tr></thead>\n")
+	if h := ht.getHeaders(); h == "" || !strings.Contains(h, "X") {
+		t.Errorf("expected active header for a thead table, got %q", h)
+	}
+	ht.update("<tr><td>1</td></tr>\n</table>\n")
+	if h := ht.getHeaders(); h != "" {
+		t.Errorf("header should be cleared after </table>, got %q", h)
+	}
+}
+
+func TestSplitText_HTMLTableHeaderPrepended(t *testing.T) {
+	var b strings.Builder
+	b.WriteString("<table>\n<tr><th>Name</th><th>Value</th></tr>\n")
+	for i := 0; i < 30; i++ {
+		fmt.Fprintf(&b, "<tr><td>item-%02d</td><td>%d</td></tr>\n", i, i)
+	}
+	b.WriteString("</table>\n")
+
+	// 200 runes holds a few rows per chunk while leaving room for the
+	// header plus one row, which is what the prepend path requires.
+	cfg := SplitterConfig{ChunkSize: 200, ChunkOverlap: 0, Separators: []string{"\n\n", "\n"}}
+	chunks := SplitText(b.String(), cfg)
+	if len(chunks) < 2 {
+		t.Fatalf("expected the table to split into several chunks, got %d", len(chunks))
+	}
+	prepended := 0
+	for _, c := range chunks[1:] {
+		if strings.Contains(c.Content, "<th>Name</th>") {
+			prepended++
+		}
+	}
+	if prepended == 0 {
+		t.Errorf("expected later chunks to carry the HTML table header, got %d chunks and none did", len(chunks))
+		for i, c := range chunks {
+			t.Logf("chunk[%d]:\n%s", i, c.Content)
+		}
+	}
+}
+
 func TestHeaderTracker_EmptyHeaderRowRewrite(t *testing.T) {
 	// Some converters (e.g., MarkItDown) produce tables with empty header rows:
 	//   ||
