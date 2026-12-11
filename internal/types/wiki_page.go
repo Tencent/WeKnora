@@ -213,13 +213,13 @@ type WikiPage struct {
 	// ParentSlug optionally points at the wiki page that should act as this
 	// page's semantic parent in the directory tree. The parent may be empty
 	// when the page is grouped only by FolderID.
-	ParentSlug string `json:"parent_slug,omitempty" gorm:"type:varchar(255);index"`
+	ParentSlug string `json:"parent_slug,omitempty" gorm:"type:varchar(255)"`
 	// FolderID is the single source of truth for where this page sits in the
 	// directory tree — a reference to wiki_folders.id ("" = wiki root). The
 	// CategoryPath / WikiPath / Depth fields below are denormalized caches
 	// recomputed from this folder's chain on every write so list/index/search
 	// queries don't have to join wiki_folders.
-	FolderID string `json:"folder_id,omitempty" gorm:"column:folder_id;type:varchar(36);index;default:''" extensions:"x-agent"`
+	FolderID string `json:"folder_id,omitempty" gorm:"column:folder_id;type:varchar(36);default:''" extensions:"x-agent"`
 	// CategoryPath is the directory breadcrumb that groups this page in the
 	// wiki browser, e.g. ["AI", "LLM 应用", "RAG"]. Derived cache of the
 	// folder chain identified by FolderID.

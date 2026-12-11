@@ -9,17 +9,20 @@ import (
 
 func TestSQLiteAutomationModelUpgradePreservesDefault(t *testing.T) {
 	repoRoot := sqliteRepoRoot(t)
-	chdirAndRestore(t, copySQLiteMigrationsThrough(t, repoRoot, 48))
+	legacyRoot := copySQLiteMigrationsThrough(t, repoRoot, 48)
 	dbPath := filepath.Join(t.TempDir(), "automations.db")
 	opts := MigrationOptions{SQLiteDBPath: dbPath}
-	require.NoError(t, RunMigrationsWithOptions("sqlite3://unused", opts))
+	legacyOpts := MigrationOptions{
+		SQLiteDBPath:  dbPath,
+		MigrationsDir: filepath.Join(legacyRoot, "migrations", "sqlite"),
+	}
+	require.NoError(t, RunMigrationsWithOptions("sqlite3://unused", legacyOpts))
 	db := openSQLiteDB(t, dbPath)
 	_, err := db.Exec(`INSERT INTO automations
 		(id, tenant_id, owner_user_id, name, agent_id, instruction, trigger_config, limits, created_at, updated_at)
 		VALUES ('task', 1, 'owner', 'Reminder', 'agent', 'Take a break', '{}', '{}',
 			CURRENT_TIMESTAMP, CURRENT_TIMESTAMP)`)
 	require.NoError(t, err)
-	chdirAndRestore(t, repoRoot)
 	require.NoError(t, RunMigrationsWithOptions("sqlite3://unused", opts))
 	var model, name string
 	require.NoError(t, db.QueryRow("SELECT model_id, name FROM automations WHERE id = 'task'").Scan(&model, &name))

@@ -11,6 +11,7 @@ import (
 	"time"
 	"unicode"
 
+	"github.com/Tencent/WeKnora/internal/database/dialect"
 	"github.com/Tencent/WeKnora/internal/types"
 	"github.com/Tencent/WeKnora/internal/types/interfaces"
 	"gorm.io/gorm"
@@ -36,15 +37,8 @@ func NewWikiPageRepository(db *gorm.DB) interfaces.WikiPageRepository {
 	return &wikiPageRepository{db: db}
 }
 
-func (r *wikiPageRepository) wikiDialect() string {
-	if r.db == nil || r.db.Dialector == nil {
-		return ""
-	}
-	return r.db.Name()
-}
-
 func (r *wikiPageRepository) wikiCategoryRankOrder() string {
-	if r.db != nil && r.db.Dialector != nil && r.db.Dialector.Name() == "sqlite" {
+	if dialect.IsSQLite(r.db) {
 		return "CASE WHEN COALESCE(json_array_length(category_path), 0) > 0 THEN 0 ELSE 1 END ASC"
 	}
 	return "CASE WHEN COALESCE(jsonb_array_length(category_path), 0) > 0 THEN 0 ELSE 1 END ASC"
@@ -87,7 +81,7 @@ func (r *wikiPageRepository) applyWikiPageListOrder(query *gorm.DB, sortBy, sort
 }
 
 func (r *wikiPageRepository) wikiEmptyInLinksPredicate() string {
-	if r.db != nil && r.db.Dialector != nil && r.db.Dialector.Name() == "sqlite" {
+	if dialect.IsSQLite(r.db) {
 		return "(in_links IS NULL OR json_array_length(in_links) = 0)"
 	}
 	// in_links is a json column (gorm:"type:json") and PostgreSQL defines no
@@ -98,8 +92,17 @@ func (r *wikiPageRepository) wikiEmptyInLinksPredicate() string {
 	return "(in_links IS NULL OR in_links::jsonb IN ('[]'::JSONB, 'null'::JSONB))"
 }
 
+func normalizeWikiPageTimes(page *types.WikiPage) {
+	if page == nil {
+		return
+	}
+	page.CreatedAt = normalizeTimeUTC(page.CreatedAt)
+	page.UpdatedAt = normalizeTimeUTC(page.UpdatedAt)
+}
+
 // Create inserts a page only while its knowledge base is active.
 func (r *wikiPageRepository) Create(ctx context.Context, page *types.WikiPage) error {
+	normalizeWikiPageTimes(page)
 	if types.WikiPageProgressCommitFromContext(ctx) != nil {
 		return r.withWikiPageProgressWrite(ctx, page, true, func(tx *gorm.DB) error {
 			return tx.Create(page).Error
@@ -213,6 +216,8 @@ func (r *wikiPageRepository) UpdateWithRevision(
 			return err
 		}
 		if rev != nil {
+			rev.EditedAt = normalizeTimeUTC(rev.EditedAt)
+			rev.CreatedAt = normalizeTimeUTC(rev.CreatedAt)
 			// An already-present (page_id, version) pair means a concurrent
 			// writer snapshotted the same version first; its copy is
 			// identical, so leaving it alone is correct.
@@ -235,6 +240,10 @@ func (r *wikiPageRepository) UpdateWithRevision(
 // (plain connection or transaction). On failure page.Version is restored so
 // the caller never observes a bumped version for a write that did not land.
 func updateWikiPageRow(db *gorm.DB, page *types.WikiPage) error {
+	normalizeWikiPageTimes(page)
+	if page.UpdatedAt.IsZero() {
+		page.UpdatedAt = time.Now().UTC()
+	}
 	expectedVersion := page.Version
 	page.Version = expectedVersion + 1
 
@@ -427,7 +436,7 @@ func (r *wikiPageRepository) PublishDraftPage(
 		}
 		result := query.Updates(map[string]interface{}{
 			"status":     types.WikiPageStatusPublished,
-			"updated_at": time.Now(),
+			"updated_at": time.Now().UTC(),
 		})
 		if result.Error != nil {
 			return result.Error
@@ -544,24 +553,19 @@ func (r *wikiPageRepository) List(ctx context.Context, req *types.WikiPageListRe
 	if req.Status != "" {
 		query = query.Where("status = ?", req.Status)
 	}
-	if req.Query != "" {
-		pattern := "%" + escapeLikeKeyword(req.Query) + "%"
-		if r.wikiDialect() == "sqlite" {
-			// SQLite does not provide PostgreSQL's full-text functions or casts.
-			// Search the same user-visible fields with a case-insensitive LIKE.
+	if terms := strings.Fields(req.Query); len(terms) > 0 {
+		// Match each whitespace-separated keyword as a case-insensitive
+		// substring across title, content, and aliases on both PostgreSQL and
+		// SQLite. Splitting terms preserves PostgreSQL's prior multi-word
+		// cross-field plainto_tsquery matching while restoring Chinese
+		// substring search that 'simple' tsvector could not segment.
+		for _, term := range terms {
+			pattern := "%" + escapeLikeKeyword(term) + "%"
 			query = query.Where(
-				"(LOWER(COALESCE(title, '')) LIKE LOWER(?) ESCAPE ? OR "+
-					"LOWER(COALESCE(content, '')) LIKE LOWER(?) ESCAPE ? OR "+
+				"(LOWER(title) LIKE LOWER(?) ESCAPE ? OR "+
+					"LOWER(content) LIKE LOWER(?) ESCAPE ? OR "+
 					"LOWER(CAST(aliases AS TEXT)) LIKE LOWER(?) ESCAPE ?)",
 				pattern, likeEscapeChar, pattern, likeEscapeChar, pattern, likeEscapeChar,
-			)
-		} else {
-			// Use PostgreSQL full-text search + ILIKE for aliases.
-			query = query.Where(
-				"(to_tsvector('simple', coalesce(title, '') || ' ' || "+
-					"coalesce(content, '')) @@ plainto_tsquery('simple', ?) OR "+
-					"aliases::text ILIKE ? ESCAPE ?)",
-				req.Query, pattern, likeEscapeChar,
 			)
 		}
 	}
@@ -581,10 +585,10 @@ func (r *wikiPageRepository) List(ctx context.Context, req *types.WikiPageListRe
 	}
 	if wantPath := types.TrimWikiFolderSegments(req.CategoryPath); len(wantPath) > 0 {
 		if encoded, err := json.Marshal([]string(wantPath)); err == nil {
-			switch r.wikiDialect() {
-			case "postgres":
+			switch dialect.Name(r.db) {
+			case dialect.Postgres:
 				query = query.Where("category_path::jsonb = ?::jsonb", string(encoded))
-			case "sqlite":
+			case dialect.SQLite:
 				// StringArray.Value yields []byte, which SQLite stores as a BLOB;
 				// a BLOB never compares equal to a TEXT bind, so compare the
 				// text form instead.
@@ -728,7 +732,7 @@ func (r *wikiPageRepository) wikiSourceRefsMatchPredicate(kids []string) (string
 		return "", nil, nil
 	}
 
-	if r.wikiDialect() == "sqlite" {
+	if dialect.IsSQLite(r.db) {
 		if len(unique) == 1 {
 			predicate := "EXISTS (SELECT 1 FROM json_each(" + sqliteSourceRefsArrayExpr + ") AS ref " +
 				"WHERE ref.type = 'text' AND (" + sqliteSourceRefKIDExpr + ") = ?)"
@@ -797,10 +801,10 @@ func (r *wikiPageRepository) ListBySourceRef(
 // column so the wiki ingest pipeline doesn't have to load full rows when
 // it only needs a "before" set of slugs.
 //
-// On PostgreSQL, backed by idx_wiki_pages_source_refs (GIN jsonb_path_ops) for
-// the containment branch and idx_wiki_pages_source_refs_text for the legacy
-// text-LIKE branch — both added in migration 000041. On SQLite, matches array
-// elements via json_each().
+// On PostgreSQL, the containment branch uses idx_wiki_pages_source_refs (GIN
+// jsonb_path_ops, included by migration 000041). The legacy text-LIKE branch
+// is a substring match, so migration 000143 drops the tsvector index that
+// could never serve it. On SQLite, matches array elements via json_each().
 func (r *wikiPageRepository) ListSlugsBySourceRef(
 	ctx context.Context, kbID string, sourceKnowledgeID string,
 ) ([]string, error) {
@@ -993,7 +997,7 @@ WHERE knowledge_base_id = ? AND id = ? AND deleted_at IS NULL
   AND NOT EXISTS (
     SELECT 1 FROM wiki_folders AS child
     WHERE child.knowledge_base_id = ? AND child.parent_id = ? AND child.deleted_at IS NULL
-  )`, time.Now(), kbID, id, kbID, id, kbID, id)
+  )`, time.Now().UTC(), kbID, id, kbID, id, kbID, id)
 	if result.Error != nil {
 		return result.Error
 	}
@@ -1283,7 +1287,7 @@ func (r *wikiPageRepository) FindSimilarPages(
 	}
 
 	q := strings.ToLower(strings.TrimSpace(query))
-	if r.wikiDialect() == "sqlite" {
+	if dialect.IsSQLite(r.db) {
 		return r.findSimilarPagesSQLite(ctx, kbID, q, pageTypes, limit)
 	}
 
@@ -1408,7 +1412,7 @@ func wikiTrigramJaccard(left, right map[string]struct{}) float64 {
 }
 
 func wikiNormalizedTitleSQL(db *gorm.DB) string {
-	if db != nil && db.Dialector != nil && db.Dialector.Name() == "sqlite" {
+	if dialect.IsSQLite(db) {
 		// SQLite has no POSIX [[:space:]]. Strip the common separators that
 		// model formatting drift actually produces; callers still re-check
 		// with the Go identity fold so extras cannot leak through.
@@ -1657,7 +1661,7 @@ func (r *wikiPageRepository) Search(
 func (r *wikiPageRepository) SearchLiteral(
 	ctx context.Context, kbID, query string, limit int,
 ) ([]*types.WikiPage, error) {
-	if r.wikiDialect() != "sqlite" {
+	if !dialect.IsSQLite(r.db) {
 		query = regexp.QuoteMeta(query)
 	}
 	return r.Search(ctx, kbID, query, limit)
@@ -1688,7 +1692,7 @@ func wikiSearchMatchArgs(pattern, escape string, withEscape bool, copies int) []
 func (r *wikiPageRepository) wikiSearchMatchOp() (op string, withEscape bool) {
 	// SQLite / Lite (desktop single-binary) has no POSIX ~*; LIKE matches
 	// a literal substring. Postgres production keeps ~*.
-	if r.wikiDialect() == "sqlite" {
+	if dialect.IsSQLite(r.db) {
 		return "LIKE", true
 	}
 	return "~*", false

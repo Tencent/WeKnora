@@ -94,8 +94,11 @@
         :agent-image-upload-enabled="config.agent_image_upload_enabled === true"
         :use-session-header-title="useSessionHeaderTitle"
         :host-context="hostContext"
+        :pending-query="pendingHostQueries[0] || null"
         @session-title="handleSessionTitle"
         @messages-state="handleMessagesState"
+        @consume-pending-query="shiftPendingHostQuery"
+        @clear-pending-queries="clearPendingHostQueries"
       />
       <div v-else class="embed-loading">{{ $t('embedPublish.loading') }}</div>
     </template>
@@ -130,6 +133,9 @@ const {
   awaitingToken,
   bootstrapping,
   hostContext,
+  pendingHostQueries,
+  shiftPendingHostQuery,
+  clearPendingHostQueries,
   startNewSession,
   retryBootstrap,
   sessionHistory,
