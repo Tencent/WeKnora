@@ -9,7 +9,9 @@ import (
 	"fmt"
 	"strings"
 
+	"github.com/Tencent/WeKnora/internal/application/access"
 	apperrors "github.com/Tencent/WeKnora/internal/errors"
+	"github.com/Tencent/WeKnora/internal/logger"
 	"github.com/Tencent/WeKnora/internal/types"
 	"github.com/Tencent/WeKnora/internal/types/interfaces"
 	"github.com/redis/go-redis/v9"
@@ -23,6 +25,12 @@ var (
 	ErrEmbedChannelDisabled = errors.New("embed channel is disabled")
 	ErrEmbedChunkNotFound   = errors.New("embed chunk not found")
 	ErrEmbedChunkForbidden  = errors.New("embed chunk not accessible")
+	// ErrEmbedChannelConflict is returned when the channel's agent explicitly
+	// selects a members-only knowledge base. The anonymous embed surface is a
+	// sharing surface (D10), so it may never expose such a KB (design §7.3).
+	ErrEmbedChannelConflict = errors.New(
+		"embed channel exposes a members-only knowledge base",
+	)
 )
 
 type embedChannelService struct {
@@ -30,6 +38,9 @@ type embedChannelService struct {
 	agentService interfaces.CustomAgentService
 	chunkService interfaces.ChunkService
 	redis        *redis.Client
+	// members resolves KB visibility for the D10 §7.3 create/update guard. A
+	// nil lookup is only possible in unit tests; the container always wires it.
+	members access.KBMemberLookup
 }
 
 func NewEmbedChannelService(
@@ -37,13 +48,52 @@ func NewEmbedChannelService(
 	agentService interfaces.CustomAgentService,
 	chunkService interfaces.ChunkService,
 	redisClient *redis.Client,
+	members access.KBMemberLookup,
 ) interfaces.EmbedChannelService {
 	return &embedChannelService{
 		repo:         repo,
 		agentService: agentService,
 		chunkService: chunkService,
 		redis:        redisClient,
+		members:      members,
 	}
+}
+
+// checkAgentKBMembershipRefs rejects a channel whose agent explicitly selects a
+// members-only KB (design §7.3). A membership lookup failure fails closed with
+// 503 rather than assuming the KB is tenant-visible.
+func (s *embedChannelService) checkAgentKBMembershipRefs(ctx context.Context, agentID string) error {
+	if s.members == nil || agentID == "" {
+		return nil
+	}
+	agent, err := s.agentService.GetAgentByID(ctx, agentID)
+	if err != nil {
+		return err
+	}
+	if agent == nil || agent.Config.KBSelectionMode != "selected" {
+		return nil
+	}
+	kbID, err := firstMembersOnlyKB(ctx, s.members, agent.Config.KnowledgeBases)
+	if err != nil {
+		return apperrors.NewServiceUnavailableError(
+			"cannot verify knowledge base visibility right now",
+		).WithDetails(err.Error())
+	}
+	if kbID != "" {
+		return ErrEmbedChannelConflict
+	}
+	return nil
+}
+
+// kbMembersOnly reports whether a KB is restricted to explicit members for the
+// anonymous embed surface. A nil lookup is only reachable in unit tests (the
+// container always wires one) and keeps the pre-ACL behaviour; callers still
+// treat a lookup error as denial.
+func (s *embedChannelService) kbMembersOnly(ctx context.Context, kbID string) (bool, error) {
+	if s.members == nil {
+		return false, nil
+	}
+	return access.MembersOnlyKB(ctx, s.members, kbID)
 }
 
 func generateEmbedPublishToken() (string, error) {
@@ -59,6 +109,9 @@ func (s *embedChannelService) Create(
 ) (*types.EmbedChannel, string, error) {
 	agentID = strings.TrimSpace(agentID)
 	if _, err := s.ensureAgentOwned(ctx, tenantID, agentID); err != nil {
+		return nil, "", err
+	}
+	if err := s.checkAgentKBMembershipRefs(ctx, agentID); err != nil {
 		return nil, "", err
 	}
 	token, err := generateEmbedPublishToken()
@@ -179,6 +232,14 @@ func (s *embedChannelService) Update(
 		}
 		ch.AgentID = trimmed
 	}
+	// A channel re-enabled (or re-pointed) must not expose a members-only KB.
+	// Checking only enabled channels keeps a disabled channel editable while it
+	// is not a sharing surface.
+	if ch.Enabled {
+		if err := s.checkAgentKBMembershipRefs(ctx, ch.AgentID); err != nil {
+			return nil, err
+		}
+	}
 	if err := s.repo.Update(ctx, ch); err != nil {
 		return nil, err
 	}
@@ -235,6 +296,18 @@ func (s *embedChannelService) LookupForEmbed(
 
 func (s *embedChannelService) PublicConfig(ctx context.Context, ch *types.EmbedChannel) types.EmbedChannelPublicConfig {
 	kbIDs := s.resolveKnowledgeBaseIDs(ctx, ch)
+	// The anonymous config endpoint must not disclose members-only KB ids
+	// (design §2.4/§10). A lookup failure hides the list rather than naming a
+	// KB whose visibility could not be proven.
+	if len(kbIDs) > 0 && s.members != nil {
+		visible, err := access.FilterMembersOnlyKBs(ctx, s.members, kbIDs)
+		if err != nil {
+			logger.Warnf(ctx, "embed public config: filtering members-only KBs failed: %v", err)
+			kbIDs = nil
+		} else {
+			kbIDs = visible
+		}
+	}
 	displayTitle, agentName, agentAvatar := s.resolveDisplayMeta(ctx, ch)
 	agentWebSearchEnabled := false
 	agentImageUploadEnabled := false
@@ -289,6 +362,19 @@ func (s *embedChannelService) EmbedFileScope(ctx context.Context, ch *types.Embe
 		if len(kbIDs) == 0 {
 			return types.EmbedFileScope{}
 		}
+		// A members-only KB can never be served anonymously (design §2.4). If
+		// every selected KB is filtered out the channel may serve nothing: an
+		// empty scope, never a fallback to Allowed=true.
+		if s.members != nil {
+			visible, err := access.FilterMembersOnlyKBs(ctx, s.members, kbIDs)
+			if err != nil {
+				return types.EmbedFileScope{}
+			}
+			if len(visible) == 0 {
+				return types.EmbedFileScope{}
+			}
+			kbIDs = visible
+		}
 		return types.EmbedFileScope{Allowed: true, KnowledgeBaseIDs: kbIDs}
 	default:
 		return types.EmbedFileScope{Allowed: true}
@@ -337,6 +423,11 @@ func (s *embedChannelService) EmbedChunk(
 	if err != nil || chunk == nil {
 		return nil, ErrEmbedChunkNotFound
 	}
+	// A members-only KB is not an anonymous surface: answer 404 so the visitor
+	// cannot even probe whether the chunk exists (design §2.4).
+	if membersOnly, err := s.kbMembersOnly(ctx, chunk.KnowledgeBaseID); err != nil || membersOnly {
+		return nil, ErrEmbedChunkNotFound
+	}
 	if !s.chunkAllowedForEmbed(ctx, ch, chunk) {
 		return nil, ErrEmbedChunkForbidden
 	}
@@ -352,6 +443,11 @@ func (s *embedChannelService) chunkAllowedForEmbed(
 	// 显式重校验空间：GetChunkByIDOnly 无空间过滤，且 KBSelectionMode=="all"/默认
 	// 分支会无条件放行，必须在此挡住跨空间 chunk id 撞库读取他人知识库正文。
 	if ch == nil || chunk.TenantID != ch.TenantID {
+		return false
+	}
+	// Defence in depth for every caller of the predicate (the public handler
+	// already answers 404 for members-only chunks).
+	if membersOnly, err := s.kbMembersOnly(ctx, chunk.KnowledgeBaseID); err != nil || membersOnly {
 		return false
 	}
 	allowedKBs := s.resolveKnowledgeBaseIDs(ctx, ch)

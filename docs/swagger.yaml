@@ -1440,6 +1440,19 @@ definitions:
         type: string
         x-agent: asr_model_id
     type: object
+  github_com_Tencent_WeKnora_internal_types.AddKBMemberRequest:
+    properties:
+      role:
+        allOf:
+        - $ref: '#/definitions/github_com_Tencent_WeKnora_internal_types.OrgMemberRole'
+        description: 'Role is the stored KB role: viewer, editor or admin.'
+      user_id:
+        description: UserID is the workspace user to grant the KB role to.
+        type: string
+    required:
+    - role
+    - user_id
+    type: object
   github_com_Tencent_WeKnora_internal_types.AdminCreateUserRequest:
     properties:
       email:
@@ -1807,6 +1820,14 @@ definitions:
     - kb.share_permission_changed
     - kb.share_removed
     - wiki.content_changed
+    - kb.member_added
+    - kb.member_role_changed
+    - kb.member_removed
+    - kb.visibility_changed
+    - kb.visibility_switch_blocked
+    - kb.copied_from_restricted
+    - kb.members_snapshot_copied
+    - kb.moved_from_restricted
     - faq.import_started
     - faq.import_completed
     - faq.import_failed
@@ -1877,6 +1898,14 @@ definitions:
     - AuditActionKBSharePermissionChanged
     - AuditActionKBShareRemoved
     - AuditActionWikiContentChanged
+    - AuditActionKBMemberAdded
+    - AuditActionKBMemberRoleChanged
+    - AuditActionKBMemberRemoved
+    - AuditActionKBVisibilityChanged
+    - AuditActionKBVisibilitySwitchBlocked
+    - AuditActionKBCopiedFromRestricted
+    - AuditActionKBMembersSnapshotCopied
+    - AuditActionKBMovedFromRestricted
     - AuditActionFAQImportStarted
     - AuditActionFAQImportCompleted
     - AuditActionFAQImportFailed
@@ -4746,6 +4775,89 @@ definitions:
     - KBCloneStatusProcessing
     - KBCloneStatusCompleted
     - KBCloneStatusFailed
+  github_com_Tencent_WeKnora_internal_types.KBMemberCaller:
+    properties:
+      can_manage_members:
+        description: CanManageMembers reports the effective member-management ability.
+        type: boolean
+      my_kb_role:
+        allOf:
+        - $ref: '#/definitions/github_com_Tencent_WeKnora_internal_types.OrgMemberRole'
+        description: |-
+          MyKBRole is the caller's stored KB role when they are an explicit member,
+          "admin" for the creator/tenant-admin override, and empty otherwise.
+      tenant_role:
+        allOf:
+        - $ref: '#/definitions/github_com_Tencent_WeKnora_internal_types.TenantRole'
+        description: |-
+          TenantRole is the caller's workspace role; omitted for callers that
+          cannot manage members.
+    type: object
+  github_com_Tencent_WeKnora_internal_types.KBMemberPage:
+    properties:
+      caller:
+        allOf:
+        - $ref: '#/definitions/github_com_Tencent_WeKnora_internal_types.KBMemberCaller'
+        description: Caller describes the caller's own relationship to the KB.
+      members:
+        description: Members is the current page of logical member rows.
+        items:
+          $ref: '#/definitions/github_com_Tencent_WeKnora_internal_types.KBMemberView'
+        type: array
+      page:
+        description: Page is the 1-based page number that was served.
+        type: integer
+      page_size:
+        description: PageSize is the page size that was served.
+        type: integer
+      total:
+        description: Total is the number of logical rows (creator included when present).
+        type: integer
+    type: object
+  github_com_Tencent_WeKnora_internal_types.KBMemberView:
+    properties:
+      avatar:
+        description: Avatar is the member's avatar URL when available.
+        type: string
+      created_at:
+        description: CreatedAt is when the membership was granted.
+        type: string
+      created_by:
+        description: CreatedBy is the user ID that granted the membership.
+        type: string
+      email:
+        description: Email is the member's email.
+        type: string
+      role:
+        allOf:
+        - $ref: '#/definitions/github_com_Tencent_WeKnora_internal_types.OrgMemberRole'
+        description: Role is the stored KB role.
+      source:
+        description: |-
+          Source is "creator" for the KB creator row and "member" for explicit
+          kb_members rows.
+        type: string
+      tenant_role:
+        allOf:
+        - $ref: '#/definitions/github_com_Tencent_WeKnora_internal_types.TenantRole'
+        description: |-
+          TenantRole is the member's tenant role; omitted for callers that cannot
+          manage members (design Q1).
+      user_id:
+        description: UserID is the member's user ID.
+        type: string
+      username:
+        description: Username is the member's display name.
+        type: string
+    type: object
+  github_com_Tencent_WeKnora_internal_types.KBVisibility:
+    enum:
+    - tenant
+    - members
+    type: string
+    x-enum-varnames:
+    - KBVisibilityTenant
+    - KBVisibilityMembers
   github_com_Tencent_WeKnora_internal_types.KS3EngineConfig:
     properties:
       access_key:
@@ -5031,6 +5143,19 @@ definitions:
         type: integer
         x-agent: true
         x-agent-response: true
+      member_count:
+        description: |-
+          MemberCount is the number of explicit kb_members rows (creator not
+          included), filled by the member-aware response builder only.
+        type: integer
+      my_kb_role:
+        allOf:
+        - $ref: '#/definitions/github_com_Tencent_WeKnora_internal_types.OrgMemberRole'
+        description: |-
+          MyKBRole is the caller's assigned KB role (viewer/editor/admin) for this
+          KB, without applying the caller's tenant-role cap. Empty for
+          tenant-visibility KBs except the creator and workspace Owner/Admin, and
+          in the tenant state it must not be used to decide write permissions.
       name:
         description: Name of the knowledge base
         type: string
@@ -5115,6 +5240,15 @@ definitions:
           KB update path, which omits this field from its update DTO.
         type: string
         x-agent: vector_store_id
+      visibility:
+        allOf:
+        - $ref: '#/definitions/github_com_Tencent_WeKnora_internal_types.KBVisibility'
+        description: |-
+          Visibility controls who inside the owning workspace can read this KB:
+          "tenant" (default, legacy) or "members" (creator, workspace Owner/Admin,
+          and explicit kb_members rows only). An empty value is only a
+          serialisation fallback; authorization loads the authoritative row.
+        x-agent: true
       vlm_config:
         allOf:
         - $ref: '#/definitions/github_com_Tencent_WeKnora_internal_types.VLMConfig'
@@ -9487,6 +9621,26 @@ definitions:
         description: Whether the tool executed successfully
         type: boolean
     type: object
+  github_com_Tencent_WeKnora_internal_types.UpdateKBMemberRoleRequest:
+    properties:
+      role:
+        allOf:
+        - $ref: '#/definitions/github_com_Tencent_WeKnora_internal_types.OrgMemberRole'
+        description: 'Role is the new stored KB role: viewer, editor or admin.'
+    required:
+    - role
+    type: object
+  github_com_Tencent_WeKnora_internal_types.UpdateKBVisibilityRequest:
+    properties:
+      visibility:
+        allOf:
+        - $ref: '#/definitions/github_com_Tencent_WeKnora_internal_types.KBVisibility'
+        description: |-
+          Visibility is the target state: tenant (whole workspace) or members
+          (creator + explicit members only).
+    required:
+    - visibility
+    type: object
   github_com_Tencent_WeKnora_internal_types.UpdateMemberRoleRequest:
     properties:
       role:
@@ -12097,6 +12251,19 @@ definitions:
         type: integer
         x-agent: true
         x-agent-response: true
+      member_count:
+        description: |-
+          MemberCount is the number of explicit kb_members rows (creator not
+          included), filled by the member-aware response builder only.
+        type: integer
+      my_kb_role:
+        allOf:
+        - $ref: '#/definitions/github_com_Tencent_WeKnora_internal_types.OrgMemberRole'
+        description: |-
+          MyKBRole is the caller's assigned KB role (viewer/editor/admin) for this
+          KB, without applying the caller's tenant-role cap. Empty for
+          tenant-visibility KBs except the creator and workspace Owner/Admin, and
+          in the tenant state it must not be used to decide write permissions.
       my_permission:
         description: |-
           MyPermission is the caller's role on a knowledge base shared from
@@ -12199,6 +12366,15 @@ definitions:
         type: string
       vector_store_status:
         type: string
+      visibility:
+        allOf:
+        - $ref: '#/definitions/github_com_Tencent_WeKnora_internal_types.KBVisibility'
+        description: |-
+          Visibility controls who inside the owning workspace can read this KB:
+          "tenant" (default, legacy) or "members" (creator, workspace Owner/Admin,
+          and explicit kb_members rows only). An empty value is only a
+          serialisation fallback; authorization loads the authoritative row.
+        x-agent: true
       vlm_config:
         allOf:
         - $ref: '#/definitions/github_com_Tencent_WeKnora_internal_types.VLMConfig'
@@ -20764,6 +20940,191 @@ paths:
         target: knowledge_base.get
       x-agent-hint: Imports a user-provided public web page or file URL as a source
         document; ingests asynchronously. Check knowledge.get_parse_progress.
+  /knowledge-bases/{id}/members:
+    get:
+      description: |-
+        分页返回知识库的创建者与显式成员（design §9.2）。creator 固定为第 1 页首行且计入 page_size；
+        非管理员调用者（caller.can_manage_members=false）的响应省略 tenant_role。
+      parameters:
+      - description: 知识库 ID
+        in: path
+        name: id
+        required: true
+        type: string
+      - description: 按邮箱/用户名模糊筛选
+        in: query
+        name: q
+        type: string
+      - default: 1
+        description: 页码（从 1 起）
+        in: query
+        name: page
+        type: integer
+      - default: 20
+        description: 每页数量（最大 100）
+        in: query
+        name: page_size
+        type: integer
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: 成员分页
+          schema:
+            $ref: '#/definitions/github_com_Tencent_WeKnora_internal_types.KBMemberPage'
+        "403":
+          description: 无成员管理权限
+          schema:
+            $ref: '#/definitions/github_com_Tencent_WeKnora_internal_errors.AppError'
+        "404":
+          description: 知识库不存在
+          schema:
+            $ref: '#/definitions/github_com_Tencent_WeKnora_internal_errors.AppError'
+      security:
+      - Bearer: []
+      summary: 列出知识库成员
+      tags:
+      - 知识库成员
+    post:
+      consumes:
+      - application/json
+      description: |-
+        向知识库授予一个存储 KB 角色（viewer/editor/admin）。
+        被授予人的租户角色会裁剪其 KB 角色上限（design R1-R8）。重复添加返回 409 member_exists。
+        调用者必须是租户 Owner/Admin、KB creator（租户 Contributor+）或 members 态 KB 的 admin 成员（租户 Contributor+）；
+      parameters:
+      - description: 知识库 ID
+        in: path
+        name: id
+        required: true
+        type: string
+      - description: 成员与角色
+        in: body
+        name: request
+        required: true
+        schema:
+          $ref: '#/definitions/github_com_Tencent_WeKnora_internal_types.AddKBMemberRequest'
+      produces:
+      - application/json
+      responses:
+        "201":
+          description: 创建的成员
+          schema:
+            additionalProperties: true
+            type: object
+        "400":
+          description: 角色非法或超出上限
+          schema:
+            $ref: '#/definitions/github_com_Tencent_WeKnora_internal_errors.AppError'
+        "403":
+          description: no_manage_authority
+          schema:
+            $ref: '#/definitions/github_com_Tencent_WeKnora_internal_errors.AppError'
+        "404":
+          description: 知识库/用户不存在
+          schema:
+            $ref: '#/definitions/github_com_Tencent_WeKnora_internal_errors.AppError'
+        "409":
+          description: member_exists / creator_protected
+          schema:
+            $ref: '#/definitions/github_com_Tencent_WeKnora_internal_errors.AppError'
+      security:
+      - Bearer: []
+      summary: 添加知识库成员
+      tags:
+      - 知识库成员
+  /knowledge-bases/{id}/members/{user_id}:
+    delete:
+      description: 撤销一个显式成员关系（软删除，保留历史行）。creator 不可移除（409 creator_protected）；不存在的成员返回
+        404 member_not_found。
+      parameters:
+      - description: 知识库 ID
+        in: path
+        name: id
+        required: true
+        type: string
+      - description: 成员用户 ID
+        in: path
+        name: user_id
+        required: true
+        type: string
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: 移除结果
+          schema:
+            additionalProperties: true
+            type: object
+        "403":
+          description: no_manage_authority
+          schema:
+            $ref: '#/definitions/github_com_Tencent_WeKnora_internal_errors.AppError'
+        "404":
+          description: member_not_found / 知识库不存在
+          schema:
+            $ref: '#/definitions/github_com_Tencent_WeKnora_internal_errors.AppError'
+        "409":
+          description: creator_protected
+          schema:
+            $ref: '#/definitions/github_com_Tencent_WeKnora_internal_errors.AppError'
+      security:
+      - Bearer: []
+      summary: 移除知识库成员
+      tags:
+      - 知识库成员
+    put:
+      consumes:
+      - application/json
+      description: |-
+        修改显式成员的存储 KB 角色。同角色 PUT 幂等返回 200 且不产生审计；creator 不可修改（409 creator_protected）；
+        不存在的成员返回 404 member_not_found。
+      parameters:
+      - description: 知识库 ID
+        in: path
+        name: id
+        required: true
+        type: string
+      - description: 成员用户 ID
+        in: path
+        name: user_id
+        required: true
+        type: string
+      - description: 新角色
+        in: body
+        name: request
+        required: true
+        schema:
+          $ref: '#/definitions/github_com_Tencent_WeKnora_internal_types.UpdateKBMemberRoleRequest'
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: 更新后的成员
+          schema:
+            additionalProperties: true
+            type: object
+        "400":
+          description: 角色非法或超出上限
+          schema:
+            $ref: '#/definitions/github_com_Tencent_WeKnora_internal_errors.AppError'
+        "403":
+          description: no_manage_authority
+          schema:
+            $ref: '#/definitions/github_com_Tencent_WeKnora_internal_errors.AppError'
+        "404":
+          description: member_not_found / 知识库不存在
+          schema:
+            $ref: '#/definitions/github_com_Tencent_WeKnora_internal_errors.AppError'
+        "409":
+          description: creator_protected
+          schema:
+            $ref: '#/definitions/github_com_Tencent_WeKnora_internal_errors.AppError'
+      security:
+      - Bearer: []
+      summary: 修改知识库成员角色
+      tags:
+      - 知识库成员
   /knowledge-bases/{id}/move-targets:
     get:
       description: 返回与源知识库 Type 一致、EmbeddingModelID 一致、非临时且不是自身的目标知识库列表
@@ -21290,6 +21651,61 @@ paths:
         target: knowledge_base.get
       x-agent-hint: Renames a tag. tag_id comes from knowledge_base.list_tags. A field
         left out is kept.
+  /knowledge-bases/{id}/visibility:
+    put:
+      consumes:
+      - application/json
+      description: |-
+        切换 visibility（tenant/members）。仅 creator 或租户 Owner/Admin 可操作；
+        members→tenant 直接允许。同值幂等。
+        tenant→members 前会探测共享面（组织分享 / shared agent selected / embed / IM / automation），
+        仍有引用时返回 409 并在 details.reason 给出冲突类别；
+      parameters:
+      - description: 知识库 ID
+        in: path
+        name: id
+        required: true
+        type: string
+      - description: 目标可见性
+        in: body
+        name: request
+        required: true
+        schema:
+          $ref: '#/definitions/github_com_Tencent_WeKnora_internal_types.UpdateKBVisibilityRequest'
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: 更新后的知识库与 warnings
+          schema:
+            additionalProperties: true
+            type: object
+        "400":
+          description: invalid_visibility
+          schema:
+            $ref: '#/definitions/github_com_Tencent_WeKnora_internal_errors.AppError'
+        "403":
+          description: no_manage_authority
+          schema:
+            $ref: '#/definitions/github_com_Tencent_WeKnora_internal_errors.AppError'
+        "404":
+          description: 知识库不存在
+          schema:
+            $ref: '#/definitions/github_com_Tencent_WeKnora_internal_errors.AppError'
+        "409":
+          description: kb_shared_to_org / shared_agent_conflict / embed_channel_conflict
+            / im_channel_conflict / automation_conflict
+          schema:
+            $ref: '#/definitions/github_com_Tencent_WeKnora_internal_errors.AppError'
+        "503":
+          description: 共享面探测失败（fail closed）
+          schema:
+            $ref: '#/definitions/github_com_Tencent_WeKnora_internal_errors.AppError'
+      security:
+      - Bearer: []
+      summary: 切换知识库可见性
+      tags:
+      - 知识库成员
   /knowledge-bases/copy:
     post:
       consumes:

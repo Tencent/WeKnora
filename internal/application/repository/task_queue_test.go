@@ -55,6 +55,7 @@ CREATE TABLE IF NOT EXISTS task_dead_letters (
 
 const taskQueueKnowledgeBaseTestDDL = `
 CREATE TABLE IF NOT EXISTS knowledge_bases (
+    visibility VARCHAR(16) NOT NULL DEFAULT 'tenant',
     profile_config TEXT,
     generated_profile TEXT,
     id         VARCHAR(64) PRIMARY KEY,

@@ -196,6 +196,29 @@ const (
 	AuditActionKBShareRemoved           AuditAction = "kb.share_removed"
 	AuditActionWikiContentChanged       AuditAction = "wiki.content_changed"
 
+	// AuditActionKBMemberAdded records a member being granted a KB role.
+	AuditActionKBMemberAdded AuditAction = "kb.member_added"
+	// AuditActionKBMemberRoleChanged records a member's KB role changing.
+	AuditActionKBMemberRoleChanged AuditAction = "kb.member_role_changed"
+	// AuditActionKBMemberRemoved records a member being removed from a KB.
+	AuditActionKBMemberRemoved AuditAction = "kb.member_removed"
+	// AuditActionKBVisibilityChanged records a tenant/members switch.
+	AuditActionKBVisibilityChanged AuditAction = "kb.visibility_changed"
+	// AuditActionKBVisibilitySwitchBlocked records a tenant→members switch
+	// rejected by the D10 sharing-surface probe (design §7.2/§9.8). The
+	// business request fails with 409; the audit row is best-effort.
+	AuditActionKBVisibilitySwitchBlocked AuditAction = "kb.visibility_switch_blocked"
+	// AuditActionKBCopiedFromRestricted records that a members-only KB was
+	// copied (design §2.3 rule 5/§9.8): the copy stays members-only and its
+	// member list is snapshotted.
+	AuditActionKBCopiedFromRestricted AuditAction = "kb.copied_from_restricted"
+	// AuditActionKBMembersSnapshotCopied records the member snapshot written
+	// onto the copy, with details.count.
+	AuditActionKBMembersSnapshotCopied AuditAction = "kb.members_snapshot_copied"
+	// AuditActionKBMovedFromRestricted records a move whose source KB is
+	// members-only (design §2.3 rule 5/§9.8).
+	AuditActionKBMovedFromRestricted AuditAction = "kb.moved_from_restricted"
+
 	AuditActionFAQImportStarted   AuditAction = "faq.import_started"
 	AuditActionFAQImportCompleted AuditAction = "faq.import_completed"
 	AuditActionFAQImportFailed    AuditAction = "faq.import_failed"

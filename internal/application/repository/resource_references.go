@@ -17,14 +17,30 @@ func (r *resourceRepository) IsReferencedByKnowledgeBase(
 	return r.isBoundToLiveKnowledge(ctx, tenantID, resourceID, kbID)
 }
 
-// IsReferencedByTenantKnowledgeBase accepts only explicit bindings to a live
-// document of any KB in the tenant. It answers "does this workspace own the
-// file through knowledge?", which is the widest scope a caller may grant
-// without naming a KB.
-func (r *resourceRepository) IsReferencedByTenantKnowledgeBase(
+// ListKnowledgeBaseIDsReferencedByTenant returns the distinct KB ids a live
+// knowledge binding of the tenant references. Enumerating instead of counting
+// lets the anonymous file surface drop bindings whose KB is members-only
+// before it decides the resource is servable.
+func (r *resourceRepository) ListKnowledgeBaseIDsReferencedByTenant(
 	ctx context.Context, tenantID uint64, resourceID string,
-) (bool, error) {
-	return r.isBoundToLiveKnowledge(ctx, tenantID, resourceID, "")
+) ([]string, error) {
+	if tenantID == 0 || resourceID == "" {
+		return nil, nil
+	}
+	var kbIDs []string
+	err := r.db.WithContext(ctx).Table("resource_bindings AS b").
+		Joins("JOIN knowledges AS k ON k.id = b.owner_id AND k.tenant_id = b.tenant_id").
+		Joins("JOIN knowledge_bases AS kb ON kb.id = k.knowledge_base_id "+
+			"AND kb.tenant_id = k.tenant_id AND kb.deleted_at IS NULL").
+		Where("b.resource_id = ? AND b.owner_type = ? AND b.tenant_id = ? AND k.deleted_at IS NULL",
+			resourceID, types.ResourceOwnerKnowledge, tenantID).
+		Distinct().
+		Order("k.knowledge_base_id ASC").
+		Pluck("k.knowledge_base_id", &kbIDs).Error
+	if err != nil {
+		return nil, err
+	}
+	return kbIDs, nil
 }
 
 // isBoundToLiveKnowledge requires a knowledge-owned binding whose knowledge

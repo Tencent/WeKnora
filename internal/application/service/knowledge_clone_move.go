@@ -1410,6 +1410,16 @@ func (s *knowledgeService) ProcessKnowledgeMove(ctx context.Context, t *asynq.Ta
 	progress.Error = ""
 	_ = s.saveKnowledgeMoveProgress(ctx, progress)
 	record(types.AuditActionKnowledgeMoveCompleted, types.AuditOutcomeSuccess)
+	if sourceKB.Visibility.Normalize() == types.KBVisibilityMembers {
+		recordKBActivity(ctx, s.audit, payload.TenantID, sourceKB.ID,
+			types.AuditActionKBMovedFromRestricted, "knowledge_base", sourceKB.ID,
+			types.AuditOutcomeSuccess, map[string]any{
+				"source_kb_id":    sourceKB.ID,
+				"target_kb_id":    targetKB.ID,
+				"knowledge_count": len(items),
+				"task_id":         payload.TaskID,
+			})
+	}
 	// A move is a delete on the source and an add on the target as far as
 	// the description aggregation is concerned.
 	_ = requestKnowledgeBaseProfileRefresh(ctx, s.task, sourceKB, false)

@@ -20,6 +20,11 @@ var (
 	ErrNotKBOwner            = errors.New("only knowledge base owner can share")
 	// ErrOrgRoleCannotShare: only editors and admins (in tenant's org role) may share KBs to that org; viewers cannot
 	ErrOrgRoleCannotShare = errors.New("only editors and admins can share knowledge bases to this organization")
+	// ErrKBNotShareable a members-only KB is invisible to every cross-tenant
+	// surface (D10). Sharing one to an organization would widen its audience
+	// beyond the explicit member list, so the request is rejected with 409
+	// kb_not_shareable (design §7.3/§9.3).
+	ErrKBNotShareable = errors.New("members-only knowledge bases cannot be shared")
 )
 
 // kbShareService implements KBShareService.
@@ -85,6 +90,12 @@ func (s *kbShareService) ShareKnowledgeBase(ctx context.Context, kbID string, or
 	}
 	if kb.TenantID != tenantID {
 		return nil, ErrNotKBOwner
+	}
+	// D10: members-only KBs must never appear on a cross-tenant sharing
+	// surface. The row was loaded authoritative by the repository, so its
+	// visibility is trustworthy (design §5.2).
+	if kb.Visibility == types.KBVisibilityMembers {
+		return nil, ErrKBNotShareable
 	}
 
 	_, err = s.orgRepo.GetByID(ctx, orgID)
@@ -271,6 +282,8 @@ func (s *kbShareService) ListSharesByKnowledgeBase(ctx context.Context, kbID str
 	if kb.TenantID != tenantID {
 		return nil, ErrNotKBOwner
 	}
+	// A members-only KB cannot have shares (the switch probe and the share
+	// creation guard enforce D10), so this naturally returns an empty list.
 	return s.shareRepo.ListByKnowledgeBase(ctx, kbID)
 }
 

@@ -37,6 +37,7 @@ import (
 	"github.com/Tencent/WeKnora/internal/agent/hitl"
 	"github.com/Tencent/WeKnora/internal/agent/operations"
 	"github.com/Tencent/WeKnora/internal/agent/tools"
+	"github.com/Tencent/WeKnora/internal/application/access"
 	"github.com/Tencent/WeKnora/internal/application/repository"
 	dorisRepo "github.com/Tencent/WeKnora/internal/application/repository/retriever/doris"
 	elasticsearchRepoV7 "github.com/Tencent/WeKnora/internal/application/repository/retriever/elasticsearch/v7"
@@ -202,6 +203,7 @@ func BuildContainer(container *dig.Container) *dig.Container {
 	must(container.Provide(repository.NewCustomAgentRepository))
 	must(container.Provide(repository.NewOrganizationRepository))
 	must(container.Provide(repository.NewKBShareRepository))
+	must(container.Provide(repository.NewKBMemberRepository))
 	must(container.Provide(repository.NewAgentShareRepository))
 	must(container.Provide(repository.NewEmbedChannelRepository))
 	must(container.Provide(repository.NewMCPEndpointRepository))
@@ -277,6 +279,31 @@ func BuildContainer(container *dig.Container) *dig.Container {
 	must(
 		container.Provide(service.NewKBShareService),
 	) // KBShareService must be registered before KnowledgeService and KnowledgeTagService
+	// KB ACL (PR-A data layer + PR-B member/visibility API). The concrete
+	// service is published as both the management interface and the
+	// authorization lookup. Every KB access path (middleware guards, handlers,
+	// services, MCP/IM) depends on the lookup; the startup check below turns a
+	// missing wiring into a boot failure instead of a silent nil fallback.
+	// The visibility probe is what keeps a tenant→members switch from leaving
+	// the KB exposed through a sharing surface (design §7.2, D10).
+	must(container.Provide(service.NewKBVisibilityProbe))
+	must(container.Provide(service.NewKBMemberService))
+	must(container.Provide(func(s *service.KBMemberService) interfaces.KBMemberService {
+		return s
+	}))
+	must(container.Provide(func(s *service.KBMemberService) access.KBMemberLookup {
+		return s
+	}))
+	// The copy worker snapshots a members-only KB's member list (design §2.3);
+	// the narrow interface keeps that dependency out of the member API surface.
+	must(container.Provide(func(s *service.KBMemberService) interfaces.KBMemberSnapshotter {
+		return s
+	}))
+	must(container.Invoke(func(members access.KBMemberLookup) {
+		if members == nil {
+			panic("kb ACL: KBMemberLookup is not wired; refusing to start")
+		}
+	}))
 	must(container.Provide(service.NewAgentShareService))
 	must(container.Provide(service.NewKnowledgeService))
 	must(container.Provide(service.NewSpanTracker))
@@ -699,6 +726,7 @@ func BuildContainer(container *dig.Container) *dig.Container {
 	must(container.Provide(handler.NewTenantInvitationHandler))
 	must(container.Provide(handler.NewAuditLogHandler))
 	must(container.Provide(handler.NewKnowledgeBaseHandler))
+	must(container.Provide(handler.NewKBMemberHandler))
 	must(container.Provide(handler.NewGraphSearchHandler))
 	must(container.Provide(handler.NewKnowledgeHandler))
 	must(container.Provide(handler.NewChunkHandler))

@@ -21,6 +21,7 @@ import (
 	"unicode/utf8"
 
 	agenttools "github.com/Tencent/WeKnora/internal/agent/tools"
+	"github.com/Tencent/WeKnora/internal/application/access"
 	"github.com/Tencent/WeKnora/internal/config"
 	apperrors "github.com/Tencent/WeKnora/internal/errors"
 	"github.com/Tencent/WeKnora/internal/event"
@@ -315,6 +316,10 @@ type Service struct {
 	// kbService is used by slash-commands (/info) to list and inspect knowledge bases.
 	kbService      interfaces.KnowledgeBaseService
 	kbShareService interfaces.KBShareService
+	// kbMemberService resolves members-only KB visibility for outbound file
+	// authorization. Wired by the container; nil keeps pre-ACL behaviour for
+	// unit tests (see access.loadKBACL).
+	kbMemberService access.KBMemberLookup
 
 	// oauthManager builds MCP OAuth authorization URLs so IM users can authorize
 	// OAuth-enabled MCP services out-of-band (IM cannot resolve the in-conversation
@@ -877,6 +882,7 @@ func NewService(
 	storageResolver interfaces.StorageBackendResolver,
 	resourceCatalog interfaces.ResourceCatalog,
 	kbShareService interfaces.KBShareService,
+	kbMemberService access.KBMemberLookup,
 ) *Service {
 	// Resolve IM configuration with defaults.
 	workers, maxQueue, maxPerUser, globalMaxWorkers, rlWindow, rlMax := resolveIMConfig(appCfg)
@@ -904,6 +910,7 @@ func NewService(
 		storageResolver:  storageResolver,
 		resourceCatalog:  resourceCatalog,
 		kbShareService:   kbShareService,
+		kbMemberService:  kbMemberService,
 		oauthManager:     oauthManager,
 		cmdRegistry:      registry,
 		channels:         make(map[string]*channelState),

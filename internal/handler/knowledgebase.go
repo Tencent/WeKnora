@@ -32,12 +32,16 @@ import (
 
 // KnowledgeBaseHandler defines the HTTP handler for knowledge base operations
 type KnowledgeBaseHandler struct {
-	cfg                *config.Config
-	service            interfaces.KnowledgeBaseService
-	profileService     interfaces.KnowledgeBaseProfileService
-	knowledgeService   interfaces.KnowledgeService
-	kbShareService     interfaces.KBShareService
-	agentShareService  interfaces.AgentShareService
+	cfg               *config.Config
+	service           interfaces.KnowledgeBaseService
+	profileService    interfaces.KnowledgeBaseProfileService
+	knowledgeService  interfaces.KnowledgeService
+	kbShareService    interfaces.KBShareService
+	agentShareService interfaces.AgentShareService
+	// kbMemberService resolves members-only KB visibility for body-based
+	// authorization paths. Non-nil in production; nil keeps pre-ACL
+	// behaviour for unit tests (see access.loadKBACL).
+	kbMemberService    access.KBMemberLookup
 	asynqClient        interfaces.TaskEnqueuer
 	vectorStoreService interfaces.VectorStoreService // enriches KB responses with bound store display
 	// userService 仅在 list 类接口里用于批量回填 creator_name；
@@ -63,6 +67,7 @@ func NewKnowledgeBaseHandler(
 	fileService interfaces.FileService,
 	storageResolver interfaces.StorageBackendResolver,
 	profileService interfaces.KnowledgeBaseProfileService,
+	kbMemberService access.KBMemberLookup,
 ) *KnowledgeBaseHandler {
 	return &KnowledgeBaseHandler{
 		cfg:                cfg,
@@ -76,6 +81,7 @@ func NewKnowledgeBaseHandler(
 		userService:        userService,
 		fileService:        fileService,
 		storageResolver:    storageResolver,
+		kbMemberService:    kbMemberService,
 	}
 }
 
@@ -556,7 +562,9 @@ func (h *KnowledgeBaseHandler) validateAndGetKnowledgeBase(
 	c *gin.Context,
 ) (*types.KnowledgeBase, string, uint64, types.OrgMemberRole, error) {
 	id := secutils.SanitizeForLog(c.Param("id"))
-	grant, err := resolveHandlerKBAccess(c, id, h.service, h.kbShareService, h.agentShareService)
+	grant, err := resolveHandlerKBAccess(
+		c, id, h.service, h.kbShareService, h.agentShareService, h.kbMemberService,
+	)
 	if err != nil {
 		return nil, id, 0, "", err
 	}
@@ -1494,7 +1502,9 @@ func (h *KnowledgeBaseHandler) CopyKnowledgeBase(c *gin.Context) {
 		return
 	}
 	tenantID := caller.TenantID
-	sourceGrant, err := resolveHandlerKBAccessFor(c, req.SourceID, h.service, nil, nil, types.OrgRoleViewer)
+	sourceGrant, err := resolveHandlerKBAccessFor(
+		c, req.SourceID, h.service, nil, nil, types.OrgRoleViewer, h.kbMemberService,
+	)
 	if err != nil {
 		c.Error(err)
 		return
@@ -1518,7 +1528,9 @@ func (h *KnowledgeBaseHandler) CopyKnowledgeBase(c *gin.Context) {
 			targetKB.CreatorID = caller.UserID
 		}
 	} else {
-		targetGrant, err := resolveHandlerKBAccessFor(c, req.TargetID, h.service, nil, nil, types.OrgRoleEditor)
+		targetGrant, err := resolveHandlerKBAccessFor(
+			c, req.TargetID, h.service, nil, nil, types.OrgRoleEditor, h.kbMemberService,
+		)
 		if err != nil {
 			_ = c.Error(err)
 			return

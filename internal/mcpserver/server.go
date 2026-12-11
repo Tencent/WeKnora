@@ -18,6 +18,7 @@ import (
 	"sync"
 	"time"
 
+	"github.com/Tencent/WeKnora/internal/application/access"
 	"github.com/Tencent/WeKnora/internal/config"
 	"github.com/Tencent/WeKnora/internal/logger"
 	"github.com/Tencent/WeKnora/internal/ratelimit"
@@ -50,13 +51,16 @@ type Server struct {
 	messageService   interfaces.MessageService
 	agentService     interfaces.CustomAgentService
 	kbShareService   interfaces.KBShareService
-	tenantService    interfaces.TenantService
-	resourceCatalog  interfaces.ResourceCatalog
-	fileService      interfaces.FileService
-	storageResolver  interfaces.StorageBackendResolver
-	endpointRepo     interfaces.MCPEndpointRepository
-	db               *gorm.DB
-	cfg              *config.Config
+	// kbMemberService resolves members-only KB visibility when re-authorizing
+	// an endpoint's explicit KB allow-list. Non-nil in production.
+	kbMemberService access.KBMemberLookup
+	tenantService   interfaces.TenantService
+	resourceCatalog interfaces.ResourceCatalog
+	fileService     interfaces.FileService
+	storageResolver interfaces.StorageBackendResolver
+	endpointRepo    interfaces.MCPEndpointRepository
+	db              *gorm.DB
+	cfg             *config.Config
 
 	limiter   *ratelimit.Limiter
 	lastTouch sync.Map // endpoint id -> time.Time of the last last_used_at write
@@ -83,6 +87,7 @@ func NewServer(
 	resourceCatalog interfaces.ResourceCatalog,
 	fileService interfaces.FileService,
 	storageResolver interfaces.StorageBackendResolver,
+	kbMemberService access.KBMemberLookup,
 ) *Server {
 	s := &Server{
 		kbService:        kbService,
@@ -100,6 +105,7 @@ func NewServer(
 		resourceCatalog:  resourceCatalog,
 		fileService:      fileService,
 		storageResolver:  storageResolver,
+		kbMemberService:  kbMemberService,
 		limiter:          ratelimit.New(redisClient, rateLimitKeyPrefix, time.Minute, ""),
 	}
 	// The local fallback map only grows without periodic eviction; the server

@@ -67,6 +67,7 @@ func TestKnowledgeBaseUpdateSettingsAccess(t *testing.T) {
 					}
 					r.Handle(method, "/:id", middleware.RequireKBAccess(
 						middleware.KBIDFromParam("id"), types.OrgRoleEditor, svc, shares, nil,
+						nil,
 						&config.Config{Tenant: &config.TenantConfig{EnableRBAC: &enabled}},
 					), handle)
 					body := map[string]any{"name": "renamed"}

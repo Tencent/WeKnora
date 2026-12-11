@@ -209,7 +209,11 @@ func (h *Handler) DownloadMessageArtifact(c *gin.Context) {
 		return
 	}
 	file, err := access.ResolveMessageArtifact(ctx, msg, index, h.agentShareService, h.resourceCatalog,
-		access.MessageKBShareAuthorizer{ShareGuard: h.kbShareService, KBs: h.knowledgebaseService})
+		access.MessageKBShareAuthorizer{
+			ShareGuard: h.kbShareService,
+			KBs:        h.knowledgebaseService,
+			Members:    h.kbMemberService,
+		})
 	if err != nil {
 		_ = c.Error(errors.NewNotFoundError("artifact not accessible"))
 		return

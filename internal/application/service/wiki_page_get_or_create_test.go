@@ -39,7 +39,7 @@ func TestGetOrCreatePageReturnsWinnerOnSlugRace(t *testing.T) {
 
 	ctx := context.Background()
 	repo := repository.NewWikiPageRepository(db)
-	svc := NewWikiPageService(repo, nil, nil, nil, nil, nil)
+	svc := NewWikiPageService(repo, nil, nil, nil, nil, nil, nil)
 	seedWikiTestKnowledgeBase(t, db, "kb-race", 1)
 
 	winner, created, err := svc.GetOrCreatePage(ctx, &types.WikiPage{

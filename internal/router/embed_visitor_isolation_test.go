@@ -149,13 +149,13 @@ func setupEmbedVisitorE2E(t *testing.T) (
 	}}
 	tenantSvc := e2eEmbedTenantService{tenant: &types.Tenant{ID: tenantID}}
 
-	embedSvc := service.NewEmbedChannelService(embedRepo, agentSvc, nil, rdb)
+	embedSvc := service.NewEmbedChannelService(embedRepo, agentSvc, nil, rdb, nil)
 	webSearchStateSvc := service.NewWebSearchStateService(rdb, nil, nil)
 	sessionSvc := service.NewSessionService(
 		nil, sessionRepo, messageRepo, nil, nil, nil, nil, tenantSvc,
 		nil, nil, webSearchStateSvc, nil, nil, nil, nil, nil, nil, nil,
 		service.HostSandboxManager{}, nil, nil, nil, nil, nil,
-	)
+		nil)
 	messageSvc := service.NewMessageService(messageRepo, sessionRepo, tenantSvc, nil, nil, nil, nil, nil)
 	mcpSvc := service.NewMCPServiceService(mcpServiceRepo, nil, oauthRepo)
 	oauthMgr := mcp.NewOAuthManager(oauthRepo, mcpServiceRepo, rdb)
@@ -164,14 +164,14 @@ func setupEmbedVisitorE2E(t *testing.T) (
 		nil, nil, nil, nil, nil, nil, nil, nil, nil, nil, nil,
 		nil, nil, nil, nil, nil, nil, nil, nil, nil, nil, nil,
 		nil, nil, nil, nil, nil, nil, nil, nil, nil, nil, nil,
-	)
+		nil)
 	messageH := handler.NewMessageHandler(messageSvc, nil, nil, nil)
 	oauthH := handler.NewMCPOAuthHandler(oauthMgr, nil, mcpSvc, nil, nil)
 	embedH := handler.NewEmbedChannelHandler(embedSvc, sessionSvc, sessionH, messageH, nil, oauthH, nil, rdb)
 
 	engine = gin.New()
 	engine.Use(middleware.ErrorHandler())
-	RegisterEmbedPublicRoutes(engine, embedH, embedSvc, tenantSvc, rdb, nil, nil)
+	RegisterEmbedPublicRoutes(engine, embedH, embedSvc, tenantSvc, rdb, nil, nil, nil)
 	return engine, db, mr, ch, oauthRepo, mcpServiceID
 }
 

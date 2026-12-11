@@ -36,12 +36,16 @@ type KnowledgeHandler struct {
 	kbService         interfaces.KnowledgeBaseService
 	kbShareService    interfaces.KBShareService
 	agentShareService interfaces.AgentShareService
-	chunkService      interfaces.ChunkService
-	systemSettingSvc  interfaces.SystemSettingService
-	userSvc           interfaces.UserService
-	asynqClient       interfaces.TaskEnqueuer
-	spanRepo          repository.KnowledgeSpanRepository
-	backlog           backlogProbe
+	// kbMemberService resolves members-only KB visibility for body/query
+	// authorization paths. It must be non-nil in production; nil keeps
+	// pre-ACL behaviour for unit tests (see access.loadKBACL).
+	kbMemberService  access.KBMemberLookup
+	chunkService     interfaces.ChunkService
+	systemSettingSvc interfaces.SystemSettingService
+	userSvc          interfaces.UserService
+	asynqClient      interfaces.TaskEnqueuer
+	spanRepo         repository.KnowledgeSpanRepository
+	backlog          backlogProbe
 }
 
 // backlogProbe tells a backlogged document (work still queued) from a stuck
@@ -98,6 +102,7 @@ func NewKnowledgeHandler(
 	asynqClient interfaces.TaskEnqueuer,
 	spanRepo repository.KnowledgeSpanRepository,
 	housekeeping *service.HousekeepingService,
+	kbMemberService access.KBMemberLookup,
 ) *KnowledgeHandler {
 	var backlog backlogProbe
 	if housekeeping != nil {
@@ -115,6 +120,7 @@ func NewKnowledgeHandler(
 		userSvc:           userSvc,
 		asynqClient:       asynqClient,
 		spanRepo:          spanRepo,
+		kbMemberService:   kbMemberService,
 	}
 }
 
@@ -142,6 +148,45 @@ func (h *KnowledgeHandler) requireKBOwnershipOrAdmin(c *gin.Context, kbID string
 	return errors.NewInternalServerError("cannot verify knowledge base ownership")
 }
 
+// requireKBContentWrite enforces the state-aware KB content-write matrix
+// (design §2.2, PR-C) for body-scoped content writes. A tenant-visibility KB
+// keeps the "creator OR Admin+" ownership matrix; a members-only KB also admits
+// KB editor+ members (whose Editor grant was already resolved by
+// validateKnowledgeBaseWriteAccessWithKBID). kb must be the authoritative
+// repository row so the visibility decision is trustworthy.
+func (h *KnowledgeHandler) requireKBContentWrite(
+	c *gin.Context,
+	kb *types.KnowledgeBase,
+	kbID string,
+) error {
+	if kb == nil {
+		// No authoritative row (the body named no KB at all): the legacy
+		// ownership matrix is the fail-closed answer, and the members-only
+		// branch is unreachable without a row.
+		return h.requireKBOwnershipOrAdmin(c, kbID)
+	}
+	evalErr := middleware.EvaluateKBContentWrite(
+		c.Request.Context(),
+		h.cfg,
+		kb,
+		h.kbMemberService,
+		func() (string, error) { return resolveKBCreatorByKBID(c, h.kbService, kbID) },
+	)
+	if evalErr == nil {
+		return nil
+	}
+	if goerrors.Is(evalErr, middleware.ErrResourceNotFound) || goerrors.Is(evalErr, access.ErrNotFound) {
+		return errors.NewNotFoundError("knowledge base not found")
+	}
+	if goerrors.Is(evalErr, middleware.ErrOwnershipForbidden) {
+		return errors.NewForbiddenError("No permission to operate on this knowledge base")
+	}
+	logger.ErrorWithFields(c.Request.Context(), evalErr, map[string]interface{}{
+		"kb_id": secutils.SanitizeForLog(kbID),
+	})
+	return errors.NewInternalServerError("cannot verify knowledge base ownership")
+}
+
 // validateKnowledgeBaseAccess validates access permissions to a knowledge base
 // using the ":id" URL path parameter. It delegates to validateKnowledgeBaseAccessWithKBID.
 func (h *KnowledgeHandler) validateKnowledgeBaseAccess(c *gin.Context) (*types.KnowledgeBase, string, uint64, types.OrgMemberRole, error) {
@@ -157,7 +202,9 @@ func (h *KnowledgeHandler) validateKnowledgeBaseAccessWithKBID(
 	kbID string,
 ) (*types.KnowledgeBase, string, uint64, types.OrgMemberRole, error) {
 	kbID = secutils.SanitizeForLog(kbID)
-	grant, err := resolveHandlerKBAccess(c, kbID, h.kbService, h.kbShareService, h.agentShareService)
+	grant, err := resolveHandlerKBAccess(
+		c, kbID, h.kbService, h.kbShareService, h.agentShareService, h.kbMemberService,
+	)
 	if err != nil {
 		return nil, kbID, 0, "", err
 	}
@@ -175,6 +222,7 @@ func (h *KnowledgeHandler) validateKnowledgeBaseWriteAccessWithKBID(
 		h.kbShareService,
 		h.agentShareService,
 		types.OrgRoleEditor,
+		h.kbMemberService,
 	)
 	if err != nil {
 		return nil, kbID, 0, "", err
@@ -212,7 +260,9 @@ func (h *KnowledgeHandler) resolveKnowledgeAndValidateKBAccess(
 		return knowledge, grant.Context(ctx), nil
 	}
 	kb := &types.KnowledgeBase{ID: knowledge.KnowledgeBaseID, TenantID: knowledge.TenantID}
-	grant, err := access.ResolveKB(ctx, request, kb, requiredPermission, h.kbShareService, h.agentShareService)
+	grant, err := access.ResolveKB(
+		ctx, request, kb, requiredPermission, h.kbShareService, h.agentShareService, h.kbMemberService,
+	)
 	if goerrors.Is(err, access.ErrForbidden) {
 		return nil, ctx, errors.NewForbiddenError("Permission denied to access this knowledge")
 	}
@@ -362,14 +412,14 @@ func (h *KnowledgeHandler) CreateKnowledgeFromFile(c *gin.Context) {
 	// Validate access to the knowledge base (only owner or admin/editor can create)
 	_, kbID, effectiveTenantID, permission, err := h.validateKnowledgeBaseAccess(c)
 	if err != nil {
-		c.Error(err)
+		_ = c.Error(err)
 		return
 	}
 	ctx = types.WithExecutionTenant(c.Request.Context(), effectiveTenantID)
 
 	// Check write permission
 	if permission != types.OrgRoleAdmin && permission != types.OrgRoleEditor {
-		c.Error(errors.NewForbiddenError("No permission to create knowledge"))
+		_ = c.Error(errors.NewForbiddenError("No permission to create knowledge"))
 		return
 	}
 
@@ -390,16 +440,16 @@ func (h *KnowledgeHandler) CreateKnowledgeFromFile(c *gin.Context) {
 	if err != nil {
 		if isRequestBodyTooLarge(err) {
 			logger.Error(ctx, "File size too large")
-			c.Error(errors.NewBadRequestError(fmt.Sprintf("文件大小不能超过%dMB", maxSizeMB)))
+			_ = c.Error(errors.NewBadRequestError(fmt.Sprintf("文件大小不能超过%dMB", maxSizeMB)))
 			return
 		}
 		logger.Error(ctx, "File upload failed", err)
-		c.Error(errors.NewBadRequestError("File upload failed").WithDetails(err.Error()))
+		_ = c.Error(errors.NewBadRequestError("File upload failed").WithDetails(err.Error()))
 		return
 	}
 	if file.Size > maxSize {
 		logger.Error(ctx, "File size too large")
-		c.Error(errors.NewBadRequestError(fmt.Sprintf("文件大小不能超过%dMB", maxSizeMB)))
+		_ = c.Error(errors.NewBadRequestError(fmt.Sprintf("文件大小不能超过%dMB", maxSizeMB)))
 		return
 	}
 	if filepath.Separator == '\\' {
@@ -425,7 +475,7 @@ func (h *KnowledgeHandler) CreateKnowledgeFromFile(c *gin.Context) {
 	if metadataStr != "" {
 		if err := json.Unmarshal([]byte(metadataStr), &metadata); err != nil {
 			logger.Error(ctx, "Failed to parse metadata", err)
-			c.Error(errors.NewBadRequestError("Invalid metadata format").WithDetails(err.Error()))
+			_ = c.Error(errors.NewBadRequestError("Invalid metadata format").WithDetails(err.Error()))
 			return
 		}
 		logger.Infof(ctx, "Received file metadata: %s", secutils.SanitizeForLog(fmt.Sprintf("%v", metadata)))
@@ -437,7 +487,7 @@ func (h *KnowledgeHandler) CreateKnowledgeFromFile(c *gin.Context) {
 		parseBool, err := strconv.ParseBool(enableMultimodelForm)
 		if err != nil {
 			logger.Error(ctx, "Failed to parse enable_multimodel", err)
-			c.Error(errors.NewBadRequestError("Invalid enable_multimodel format").WithDetails(err.Error()))
+			_ = c.Error(errors.NewBadRequestError("Invalid enable_multimodel format").WithDetails(err.Error()))
 			return
 		}
 		enableMultimodel = &parseBool
@@ -448,7 +498,7 @@ func (h *KnowledgeHandler) CreateKnowledgeFromFile(c *gin.Context) {
 		processOverrides = &types.KnowledgeProcessOverrides{}
 		if err := json.Unmarshal([]byte(raw), processOverrides); err != nil {
 			logger.Error(ctx, "Failed to parse process_config", err)
-			c.Error(errors.NewBadRequestError("Invalid process_config format").WithDetails(err.Error()))
+			_ = c.Error(errors.NewBadRequestError("Invalid process_config format").WithDetails(err.Error()))
 			return
 		}
 	}
@@ -488,11 +538,11 @@ func (h *KnowledgeHandler) CreateKnowledgeFromFile(c *gin.Context) {
 			return
 		}
 		if appErr, ok := errors.IsAppError(err); ok {
-			c.Error(appErr)
+			_ = c.Error(appErr)
 			return
 		}
 		logger.ErrorWithFields(ctx, err, nil)
-		c.Error(errors.NewInternalServerError(err.Error()))
+		_ = c.Error(errors.NewInternalServerError(err.Error()))
 		return
 	}
 
@@ -545,14 +595,14 @@ func (h *KnowledgeHandler) CreateKnowledgeFromURL(c *gin.Context) {
 	// Validate access to the knowledge base (only owner or admin/editor can create)
 	_, kbID, effectiveTenantID, permission, err := h.validateKnowledgeBaseAccess(c)
 	if err != nil {
-		c.Error(err)
+		_ = c.Error(err)
 		return
 	}
 	ctx = types.WithExecutionTenant(c.Request.Context(), effectiveTenantID)
 
 	// Check write permission
 	if permission != types.OrgRoleAdmin && permission != types.OrgRoleEditor {
-		c.Error(errors.NewForbiddenError("No permission to create knowledge"))
+		_ = c.Error(errors.NewForbiddenError("No permission to create knowledge"))
 		return
 	}
 
@@ -560,7 +610,7 @@ func (h *KnowledgeHandler) CreateKnowledgeFromURL(c *gin.Context) {
 	var req CreateKnowledgeFromURLRequest
 	if err := c.ShouldBindJSON(&req); err != nil {
 		logger.Error(ctx, "Failed to parse URL request", err)
-		c.Error(errors.NewBadRequestError(err.Error()))
+		_ = c.Error(errors.NewBadRequestError(err.Error()))
 		return
 	}
 
@@ -573,7 +623,7 @@ func (h *KnowledgeHandler) CreateKnowledgeFromURL(c *gin.Context) {
 	// SSRF validation for user-supplied URL
 	if err := secutils.ValidateURLForSSRF(req.URL); err != nil {
 		logger.Warnf(ctx, "SSRF validation failed for knowledge URL: %v", err)
-		c.Error(errors.NewBadRequestError(secutils.FormatSSRFError("URL", req.URL, err)))
+		_ = c.Error(errors.NewBadRequestError(secutils.FormatSSRFError("URL", req.URL, err)))
 		return
 	}
 
@@ -593,11 +643,11 @@ func (h *KnowledgeHandler) CreateKnowledgeFromURL(c *gin.Context) {
 			return
 		}
 		if appErr, ok := errors.IsAppError(err); ok {
-			c.Error(appErr)
+			_ = c.Error(appErr)
 			return
 		}
 		logger.ErrorWithFields(ctx, err, nil)
-		c.Error(errors.NewInternalServerError(err.Error()))
+		_ = c.Error(errors.NewInternalServerError(err.Error()))
 		return
 	}
 
@@ -635,34 +685,34 @@ func (h *KnowledgeHandler) CreateManualKnowledge(c *gin.Context) {
 	// Validate access to the knowledge base (only owner or admin/editor can create)
 	_, kbID, effectiveTenantID, permission, err := h.validateKnowledgeBaseAccess(c)
 	if err != nil {
-		c.Error(err)
+		_ = c.Error(err)
 		return
 	}
 	ctx = types.WithExecutionTenant(c.Request.Context(), effectiveTenantID)
 
 	// Check write permission
 	if permission != types.OrgRoleAdmin && permission != types.OrgRoleEditor {
-		c.Error(errors.NewForbiddenError("No permission to create knowledge"))
+		_ = c.Error(errors.NewForbiddenError("No permission to create knowledge"))
 		return
 	}
 
 	var req types.ManualKnowledgePayload
 	if err := c.ShouldBindJSON(&req); err != nil {
 		logger.Error(ctx, "Failed to parse manual knowledge request", err)
-		c.Error(errors.NewBadRequestError(err.Error()))
+		_ = c.Error(errors.NewBadRequestError(err.Error()))
 		return
 	}
 
 	knowledge, err := h.kgService.CreateKnowledgeFromManual(ctx, kbID, &req, req.Channel)
 	if err != nil {
 		if appErr, ok := errors.IsAppError(err); ok {
-			c.Error(appErr)
+			_ = c.Error(appErr)
 			return
 		}
 		logger.ErrorWithFields(ctx, err, map[string]interface{}{
 			"kb_id": kbID,
 		})
-		c.Error(errors.NewInternalServerError(err.Error()))
+		_ = c.Error(errors.NewInternalServerError(err.Error()))
 		return
 	}
 
@@ -697,21 +747,21 @@ func (h *KnowledgeHandler) GetKnowledge(c *gin.Context) {
 	id := secutils.SanitizeForLog(c.Param("id"))
 	if id == "" {
 		logger.Error(ctx, "Knowledge ID is empty")
-		c.Error(errors.NewBadRequestError("Knowledge ID cannot be empty"))
+		_ = c.Error(errors.NewBadRequestError("Knowledge ID cannot be empty"))
 		return
 	}
 
 	// Resolve knowledge and validate KB access (at least viewer)
 	knowledge, effCtx, err := h.resolveKnowledgeAndValidateKBAccess(c, id, types.OrgRoleViewer)
 	if err != nil {
-		c.Error(err)
+		_ = c.Error(err)
 		return
 	}
 
 	// Re-fetch with tenant-scoped service so tags and other joined fields are populated.
 	if knowledge, err = h.kgService.GetKnowledgeByID(effCtx, id); err != nil {
 		logger.ErrorWithFields(ctx, err, nil)
-		c.Error(errors.NewNotFoundError("Knowledge not found"))
+		_ = c.Error(errors.NewNotFoundError("Knowledge not found"))
 		return
 	}
 
@@ -755,13 +805,13 @@ func (h *KnowledgeHandler) GetKnowledgeSpans(c *gin.Context) {
 
 	id := secutils.SanitizeForLog(c.Param("id"))
 	if id == "" {
-		c.Error(errors.NewBadRequestError("Knowledge ID cannot be empty"))
+		_ = c.Error(errors.NewBadRequestError("Knowledge ID cannot be empty"))
 		return
 	}
 
 	knowledge, _, err := h.resolveKnowledgeAndValidateKBAccess(c, id, types.OrgRoleViewer)
 	if err != nil {
-		c.Error(err)
+		_ = c.Error(err)
 		return
 	}
 
@@ -1131,7 +1181,7 @@ func (h *KnowledgeHandler) ListKnowledge(c *gin.Context) {
 	// Validate access to the knowledge base (read access - any permission level)
 	_, kbID, effectiveTenantID, _, err := h.validateKnowledgeBaseAccess(c)
 	if err != nil {
-		c.Error(err)
+		_ = c.Error(err)
 		return
 	}
 
@@ -1142,7 +1192,7 @@ func (h *KnowledgeHandler) ListKnowledge(c *gin.Context) {
 	var pagination types.Pagination
 	if err := c.ShouldBindQuery(&pagination); err != nil {
 		logger.Error(ctx, "Failed to parse pagination parameters", err)
-		c.Error(errors.NewBadRequestError(err.Error()))
+		_ = c.Error(errors.NewBadRequestError(err.Error()))
 		return
 	}
 
@@ -1170,7 +1220,7 @@ func (h *KnowledgeHandler) ListKnowledge(c *gin.Context) {
 	if raw := c.Query("start_time"); raw != "" {
 		t, err := parseFilterTime(raw)
 		if err != nil {
-			c.Error(errors.NewBadRequestError("invalid start_time: " + err.Error()))
+			_ = c.Error(errors.NewBadRequestError("invalid start_time: " + err.Error()))
 			return
 		}
 		filter.UpdatedFrom = t
@@ -1178,7 +1228,7 @@ func (h *KnowledgeHandler) ListKnowledge(c *gin.Context) {
 	if raw := c.Query("end_time"); raw != "" {
 		t, err := parseFilterTime(raw)
 		if err != nil {
-			c.Error(errors.NewBadRequestError("invalid end_time: " + err.Error()))
+			_ = c.Error(errors.NewBadRequestError("invalid end_time: " + err.Error()))
 			return
 		}
 		filter.UpdatedTo = t
@@ -1220,7 +1270,7 @@ func (h *KnowledgeHandler) ListKnowledge(c *gin.Context) {
 	result, err := h.kgService.ListPagedKnowledgeByKnowledgeBaseID(ctx, kbID, &pagination, filter)
 	if err != nil {
 		logger.ErrorWithFields(ctx, err, nil)
-		c.Error(errors.NewInternalServerError(err.Error()))
+		_ = c.Error(errors.NewInternalServerError(err.Error()))
 		return
 	}
 
@@ -1609,7 +1659,7 @@ func (h *KnowledgeHandler) ListKnowledgeFolders(c *gin.Context) {
 	// every viewer of a shared knowledge base.
 	_, kbID, effectiveTenantID, _, err := h.validateKnowledgeBaseAccess(c)
 	if err != nil {
-		c.Error(err)
+		_ = c.Error(err)
 		return
 	}
 	ctx = types.WithExecutionTenant(c.Request.Context(), effectiveTenantID)
@@ -1617,7 +1667,7 @@ func (h *KnowledgeHandler) ListKnowledgeFolders(c *gin.Context) {
 	tree, err := h.kgService.ListKnowledgeFolderTree(ctx, kbID)
 	if err != nil {
 		logger.ErrorWithFields(ctx, err, nil)
-		c.Error(errors.NewInternalServerError(err.Error()))
+		_ = c.Error(errors.NewInternalServerError(err.Error()))
 		return
 	}
 
@@ -1659,24 +1709,24 @@ func (h *KnowledgeHandler) MoveKnowledgeToFolder(c *gin.Context) {
 
 	var req MoveKnowledgeToFolderRequest
 	if err := c.ShouldBindJSON(&req); err != nil {
-		c.Error(errors.NewBadRequestError("Invalid request parameters: " + err.Error()))
+		_ = c.Error(errors.NewBadRequestError("Invalid request parameters: " + err.Error()))
 		return
 	}
 
 	ids := dedupeKnowledgeIDs(req.IDs)
 	if len(ids) == 0 {
-		c.Error(errors.NewBadRequestError("knowledge_ids cannot be empty"))
+		_ = c.Error(errors.NewBadRequestError("knowledge_ids cannot be empty"))
 		return
 	}
 	const maxBatch = 200
 	if len(ids) > maxBatch {
-		c.Error(errors.NewBadRequestError(fmt.Sprintf("too many ids (max %d per batch)", maxBatch)))
+		_ = c.Error(errors.NewBadRequestError(fmt.Sprintf("too many ids (max %d per batch)", maxBatch)))
 		return
 	}
 
 	kbID, effectiveTenantID, err := h.requireKnowledgeWriteAccess(c, req.KBID)
 	if err != nil {
-		c.Error(err)
+		_ = c.Error(err)
 		return
 	}
 	ctx = types.WithExecutionTenant(c.Request.Context(), effectiveTenantID)
@@ -1684,18 +1734,18 @@ func (h *KnowledgeHandler) MoveKnowledgeToFolder(c *gin.Context) {
 	// Guard against cross-KB moves: the service layer scopes by tenant, so the
 	// handler must confirm every entry belongs to the requested knowledge base.
 	if err := h.requireKnowledgeInKB(ctx, effectiveTenantID, kbID, ids); err != nil {
-		c.Error(err)
+		_ = c.Error(err)
 		return
 	}
 
 	affected, err := h.kgService.MoveKnowledgeToFolder(ctx, kbID, ids, req.FolderPath)
 	if err != nil {
 		if appErr, ok := errors.IsAppError(err); ok {
-			c.Error(appErr)
+			_ = c.Error(appErr)
 			return
 		}
 		logger.ErrorWithFields(ctx, err, nil)
-		c.Error(errors.NewInternalServerError(err.Error()))
+		_ = c.Error(errors.NewInternalServerError(err.Error()))
 		return
 	}
 
@@ -1738,21 +1788,21 @@ func (h *KnowledgeHandler) RenameKnowledgeFolder(c *gin.Context) {
 
 	var req RenameKnowledgeFolderRequest
 	if err := c.ShouldBindJSON(&req); err != nil {
-		c.Error(errors.NewBadRequestError("Invalid request parameters: " + err.Error()))
+		_ = c.Error(errors.NewBadRequestError("Invalid request parameters: " + err.Error()))
 		return
 	}
 
-	_, kbID, effectiveTenantID, permission, err := h.validateKnowledgeBaseWriteAccessWithKBID(c, c.Param("id"))
+	kb, kbID, effectiveTenantID, permission, err := h.validateKnowledgeBaseWriteAccessWithKBID(c, c.Param("id"))
 	if err != nil {
-		c.Error(err)
+		_ = c.Error(err)
 		return
 	}
 	if permission != types.OrgRoleAdmin && permission != types.OrgRoleEditor {
-		c.Error(errors.NewForbiddenError("No permission to modify knowledge"))
+		_ = c.Error(errors.NewForbiddenError("No permission to modify knowledge"))
 		return
 	}
-	if err := h.requireKBOwnershipOrAdmin(c, kbID); err != nil {
-		c.Error(err)
+	if err := h.requireKBContentWrite(c, kb, kbID); err != nil {
+		_ = c.Error(err)
 		return
 	}
 	ctx = types.WithExecutionTenant(c.Request.Context(), effectiveTenantID)
@@ -1760,11 +1810,11 @@ func (h *KnowledgeHandler) RenameKnowledgeFolder(c *gin.Context) {
 	affected, err := h.kgService.RenameKnowledgeFolder(ctx, kbID, req.From, req.To)
 	if err != nil {
 		if appErr, ok := errors.IsAppError(err); ok {
-			c.Error(appErr)
+			_ = c.Error(appErr)
 			return
 		}
 		logger.ErrorWithFields(ctx, err, nil)
-		c.Error(errors.NewInternalServerError(err.Error()))
+		_ = c.Error(errors.NewInternalServerError(err.Error()))
 		return
 	}
 
@@ -1802,14 +1852,14 @@ func (h *KnowledgeHandler) requireKnowledgeWriteAccess(
 	c *gin.Context,
 	requestedKBID string,
 ) (string, uint64, error) {
-	_, kbID, effectiveTenantID, permission, err := h.validateKnowledgeBaseWriteAccessWithKBID(c, requestedKBID)
+	kb, kbID, effectiveTenantID, permission, err := h.validateKnowledgeBaseWriteAccessWithKBID(c, requestedKBID)
 	if err != nil {
 		return "", 0, err
 	}
 	if permission != types.OrgRoleAdmin && permission != types.OrgRoleEditor {
 		return "", 0, errors.NewForbiddenError("No permission to modify knowledge")
 	}
-	if err := h.requireKBOwnershipOrAdmin(c, kbID); err != nil {
+	if err := h.requireKBContentWrite(c, kb, kbID); err != nil {
 		return "", 0, err
 	}
 	return kbID, effectiveTenantID, nil
@@ -1866,13 +1916,13 @@ func (h *KnowledgeHandler) DeleteKnowledge(c *gin.Context) {
 	id := secutils.SanitizeForLog(c.Param("id"))
 	if id == "" {
 		logger.Error(ctx, "Knowledge ID is empty")
-		c.Error(errors.NewBadRequestError("Knowledge ID cannot be empty"))
+		_ = c.Error(errors.NewBadRequestError("Knowledge ID cannot be empty"))
 		return
 	}
 
 	knowledge, effCtx, err := h.resolveKnowledgeAndValidateKBAccess(c, id, types.OrgRoleEditor)
 	if err != nil {
-		c.Error(err)
+		_ = c.Error(err)
 		return
 	}
 
@@ -1887,7 +1937,7 @@ func (h *KnowledgeHandler) DeleteKnowledge(c *gin.Context) {
 	effectiveTenantID, _ := effCtx.Value(types.TenantIDContextKey).(uint64)
 	if effectiveTenantID == 0 {
 		logger.Error(ctx, "Effective tenant ID missing after access validation")
-		c.Error(errors.NewInternalServerError("workspace context unavailable"))
+		_ = c.Error(errors.NewInternalServerError("workspace context unavailable"))
 		return
 	}
 
@@ -1895,7 +1945,7 @@ func (h *KnowledgeHandler) DeleteKnowledge(c *gin.Context) {
 	taskID, err := h.enqueueKnowledgeListDelete(effCtx, effectiveTenantID, knowledge.KnowledgeBaseID, []string{id})
 	if err != nil {
 		logger.Errorf(ctx, "Failed to enqueue knowledge delete task: %v", err)
-		c.Error(errors.NewInternalServerError("Failed to enqueue delete task"))
+		_ = c.Error(errors.NewInternalServerError("Failed to enqueue delete task"))
 		return
 	}
 
@@ -1937,33 +1987,33 @@ func (h *KnowledgeHandler) BatchDeleteKnowledge(c *gin.Context) {
 
 	var req BatchDeleteKnowledgeRequest
 	if err := c.ShouldBindJSON(&req); err != nil {
-		c.Error(errors.NewBadRequestError("Invalid request parameters: " + err.Error()))
+		_ = c.Error(errors.NewBadRequestError("Invalid request parameters: " + err.Error()))
 		return
 	}
 
 	ids := dedupeKnowledgeIDs(req.IDs)
 	if len(ids) == 0 {
-		c.Error(errors.NewBadRequestError("ids cannot be empty"))
+		_ = c.Error(errors.NewBadRequestError("ids cannot be empty"))
 		return
 	}
 	const maxBatch = 200
 	if len(ids) > maxBatch {
-		c.Error(errors.NewBadRequestError(fmt.Sprintf("too many ids (max %d per batch)", maxBatch)))
+		_ = c.Error(errors.NewBadRequestError(fmt.Sprintf("too many ids (max %d per batch)", maxBatch)))
 		return
 	}
 
 	// Validate KB access (editor or admin) using the kb_id from body.
-	_, kbID, effectiveTenantID, permission, err := h.validateKnowledgeBaseWriteAccessWithKBID(c, req.KBID)
+	kb, kbID, effectiveTenantID, permission, err := h.validateKnowledgeBaseWriteAccessWithKBID(c, req.KBID)
 	if err != nil {
-		c.Error(err)
+		_ = c.Error(err)
 		return
 	}
 	if permission != types.OrgRoleAdmin && permission != types.OrgRoleEditor {
-		c.Error(errors.NewForbiddenError("No permission to delete knowledge"))
+		_ = c.Error(errors.NewForbiddenError("No permission to delete knowledge"))
 		return
 	}
-	if err := h.requireKBOwnershipOrAdmin(c, kbID); err != nil {
-		c.Error(err)
+	if err := h.requireKBContentWrite(c, kb, kbID); err != nil {
+		_ = c.Error(err)
 		return
 	}
 	ctx = types.WithExecutionTenant(c.Request.Context(), effectiveTenantID)
@@ -1973,11 +2023,11 @@ func (h *KnowledgeHandler) BatchDeleteKnowledge(c *gin.Context) {
 	knowledgeList, err := h.kgService.GetKnowledgeBatch(ctx, effectiveTenantID, ids)
 	if err != nil {
 		logger.ErrorWithFields(ctx, err, nil)
-		c.Error(errors.NewInternalServerError(err.Error()))
+		_ = c.Error(errors.NewInternalServerError(err.Error()))
 		return
 	}
 	if len(knowledgeList) != len(ids) {
-		c.Error(errors.NewBadRequestError("One or more knowledge entries not found"))
+		_ = c.Error(errors.NewBadRequestError("One or more knowledge entries not found"))
 		return
 	}
 	for _, k := range knowledgeList {
@@ -1986,7 +2036,7 @@ func (h *KnowledgeHandler) BatchDeleteKnowledge(c *gin.Context) {
 			return
 		}
 		if k.KnowledgeBaseID != kbID {
-			c.Error(errors.NewBadRequestError(
+			_ = c.Error(errors.NewBadRequestError(
 				fmt.Sprintf("Knowledge %s does not belong to knowledge base %s",
 					secutils.SanitizeForLog(k.ID), secutils.SanitizeForLog(kbID))))
 			return
@@ -1996,7 +2046,7 @@ func (h *KnowledgeHandler) BatchDeleteKnowledge(c *gin.Context) {
 	taskID, err := h.enqueueKnowledgeListDelete(ctx, effectiveTenantID, kbID, ids)
 	if err != nil {
 		logger.Errorf(ctx, "Failed to enqueue batch knowledge delete task: %v", err)
-		c.Error(errors.NewInternalServerError("Failed to enqueue batch delete task"))
+		_ = c.Error(errors.NewInternalServerError("Failed to enqueue batch delete task"))
 		return
 	}
 
@@ -2032,14 +2082,14 @@ func (h *KnowledgeHandler) ClearKnowledgeBaseContents(c *gin.Context) {
 
 	kb, kbID, effectiveTenantID, permission, err := h.validateKnowledgeBaseWriteAccessWithKBID(c, c.Param("id"))
 	if err != nil {
-		c.Error(err)
+		_ = c.Error(err)
 		return
 	}
 
 	// Only owner (admin with matching tenant) can clear knowledge base contents
 	tenantID := c.GetUint64(types.TenantIDContextKey.String())
 	if kb.TenantID != tenantID || permission != types.OrgRoleAdmin {
-		c.Error(errors.NewForbiddenError("Only knowledge base owner can clear contents"))
+		_ = c.Error(errors.NewForbiddenError("Only knowledge base owner can clear contents"))
 		return
 	}
 
@@ -2048,7 +2098,7 @@ func (h *KnowledgeHandler) ClearKnowledgeBaseContents(c *gin.Context) {
 	knowledgeList, err := h.kgService.ListKnowledgeByKnowledgeBaseID(ctx, kbID)
 	if err != nil {
 		logger.ErrorWithFields(ctx, err, nil)
-		c.Error(errors.NewInternalServerError("Failed to list knowledge entries").WithDetails(err.Error()))
+		_ = c.Error(errors.NewInternalServerError("Failed to list knowledge entries").WithDetails(err.Error()))
 		return
 	}
 
@@ -2074,7 +2124,7 @@ func (h *KnowledgeHandler) ClearKnowledgeBaseContents(c *gin.Context) {
 	taskID, err := h.enqueueKnowledgeListDelete(ctx, effectiveTenantID, kbID, knowledgeIDs)
 	if err != nil {
 		logger.Errorf(ctx, "Failed to enqueue knowledge list delete task: %v", err)
-		c.Error(errors.NewInternalServerError("Failed to enqueue cleanup task"))
+		_ = c.Error(errors.NewInternalServerError("Failed to enqueue cleanup task"))
 		return
 	}
 
@@ -2108,7 +2158,7 @@ func (h *KnowledgeHandler) DownloadKnowledgeFile(c *gin.Context) {
 	id := secutils.SanitizeForLog(c.Param("id"))
 	if id == "" {
 		logger.Error(ctx, "Knowledge ID is empty")
-		c.Error(errors.NewBadRequestError("Knowledge ID cannot be empty"))
+		_ = c.Error(errors.NewBadRequestError("Knowledge ID cannot be empty"))
 		return
 	}
 
@@ -2117,7 +2167,7 @@ func (h *KnowledgeHandler) DownloadKnowledgeFile(c *gin.Context) {
 	// be downloadable through a read-only organization share.
 	_, effCtx, err := h.resolveKnowledgeAndValidateKBAccess(c, id, types.OrgRoleEditor)
 	if err != nil {
-		c.Error(err)
+		_ = c.Error(err)
 		return
 	}
 	logger.Infof(ctx, "Retrieving knowledge file, ID: %s", secutils.SanitizeForLog(id))
@@ -2125,7 +2175,7 @@ func (h *KnowledgeHandler) DownloadKnowledgeFile(c *gin.Context) {
 	file, filename, err := h.kgService.GetKnowledgeFile(effCtx, id)
 	if err != nil {
 		logger.ErrorWithFields(ctx, err, nil)
-		c.Error(errors.NewInternalServerError("Failed to retrieve file").WithDetails(err.Error()))
+		_ = c.Error(errors.NewInternalServerError("Failed to retrieve file").WithDetails(err.Error()))
 		return
 	}
 	c.Header("Content-Description", "File Transfer")
@@ -2155,20 +2205,20 @@ func (h *KnowledgeHandler) PreviewKnowledgeFile(c *gin.Context) {
 
 	id := secutils.SanitizeForLog(c.Param("id"))
 	if id == "" {
-		c.Error(errors.NewBadRequestError("Knowledge ID cannot be empty"))
+		_ = c.Error(errors.NewBadRequestError("Knowledge ID cannot be empty"))
 		return
 	}
 
 	_, effCtx, err := h.resolveKnowledgeAndValidateKBAccess(c, id, types.OrgRoleViewer)
 	if err != nil {
-		c.Error(err)
+		_ = c.Error(err)
 		return
 	}
 
 	file, filename, err := h.kgService.GetKnowledgeFile(effCtx, id)
 	if err != nil {
 		logger.ErrorWithFields(ctx, err, nil)
-		c.Error(errors.NewInternalServerError("Failed to retrieve file").WithDetails(err.Error()))
+		_ = c.Error(errors.NewInternalServerError("Failed to retrieve file").WithDetails(err.Error()))
 		return
 	}
 	if err := filetransport.Serve(c.Writer, c.Request, file, filetransport.Options{
@@ -2205,18 +2255,18 @@ func (h *KnowledgeHandler) GetKnowledgeBatch(c *gin.Context) {
 
 	effectiveTenantID := middleware.KBAccessRequest(c).Caller.TenantID
 	if effectiveTenantID == 0 {
-		c.Error(errors.NewUnauthorizedError("Unauthorized"))
+		_ = c.Error(errors.NewUnauthorizedError("Unauthorized"))
 		return
 	}
 
 	var req GetKnowledgeBatchRequest
 	if err := c.ShouldBindQuery(&req); err != nil {
 		logger.Error(ctx, "Failed to parse request parameters", err)
-		c.Error(errors.NewBadRequestError("Invalid request parameters").WithDetails(err.Error()))
+		_ = c.Error(errors.NewBadRequestError("Invalid request parameters").WithDetails(err.Error()))
 		return
 	}
 	if _, parseErr := types.ParseAgentSourceTenantID(c.Query(types.AgentSourceTenantIDParam)); parseErr != nil {
-		c.Error(errors.NewBadRequestError(parseErr.Error()))
+		_ = c.Error(errors.NewBadRequestError(parseErr.Error()))
 		return
 	}
 
@@ -2229,7 +2279,7 @@ func (h *KnowledgeHandler) GetKnowledgeBatch(c *gin.Context) {
 			_ = c.Error(err)
 			return
 		}
-		ctx = access.WithSharedAgent(ctx, agent)
+		ctx = access.WithSharedAgent(ctx, agent, h.kbMemberService)
 		scope := types.NewSharedAgentKBScope(agent)
 		agentScope = &scope
 		effectiveTenantID = agent.TenantID
@@ -2253,7 +2303,7 @@ func (h *KnowledgeHandler) GetKnowledgeBatch(c *gin.Context) {
 			return
 		}
 		if agentScope != nil && !agentScope.Allows(kbID, effID) {
-			c.Error(errors.NewForbiddenError("Knowledge base not accessible through this agent"))
+			_ = c.Error(errors.NewForbiddenError("Knowledge base not accessible through this agent"))
 			return
 		}
 		scopeKBID = kbID
@@ -2285,6 +2335,16 @@ func (h *KnowledgeHandler) GetKnowledgeBatch(c *gin.Context) {
 	}
 	if agentScope != nil {
 		knowledges = filterKnowledgeByAgentScope(knowledges, *agentScope)
+		// P1-3: an `all` scope still covers members-only KBs data-wise; the
+		// handler must drop them here because the branch reads directly from
+		// the agent tenant's store. A lookup failure fails closed (500).
+		filtered, filterErr := newKBMembershipFilter(h.kbMemberService).filterKnowledge(ctx, knowledges)
+		if filterErr != nil {
+			logger.ErrorWithFields(ctx, filterErr, nil)
+			_ = c.Error(errors.NewInternalServerError("Failed to verify knowledge base access"))
+			return
+		}
+		knowledges = filtered
 	}
 
 	if apiKeySet := tenantAPIKeyAllowedKBSet(ctx); apiKeySet != nil {
@@ -2429,20 +2489,20 @@ func (h *KnowledgeHandler) UpdateKnowledge(c *gin.Context) {
 	id := secutils.SanitizeForLog(c.Param("id"))
 	if id == "" {
 		logger.Error(ctx, "Knowledge ID is empty")
-		c.Error(errors.NewBadRequestError("Knowledge ID cannot be empty"))
+		_ = c.Error(errors.NewBadRequestError("Knowledge ID cannot be empty"))
 		return
 	}
 
 	_, effCtx, err := h.resolveKnowledgeAndValidateKBAccess(c, id, types.OrgRoleEditor)
 	if err != nil {
-		c.Error(err)
+		_ = c.Error(err)
 		return
 	}
 
 	var req UpdateKnowledgeRequest
 	if err := c.ShouldBindJSON(&req); err != nil {
 		logger.Error(ctx, "Failed to parse request parameters", err)
-		c.Error(errors.NewBadRequestError(err.Error()))
+		_ = c.Error(errors.NewBadRequestError(err.Error()))
 		return
 	}
 	knowledge := types.Knowledge{ID: id, CustomMetadata: types.JSON(req.CustomMetadata)}
@@ -2482,12 +2542,12 @@ func (h *KnowledgeHandler) RegenerateKnowledgeSummary(c *gin.Context) {
 	ctx := c.Request.Context()
 	id := secutils.SanitizeForLog(c.Param("id"))
 	if id == "" {
-		c.Error(errors.NewBadRequestError("Knowledge ID cannot be empty"))
+		_ = c.Error(errors.NewBadRequestError("Knowledge ID cannot be empty"))
 		return
 	}
 	_, effCtx, err := h.resolveKnowledgeAndValidateKBAccess(c, id, types.OrgRoleEditor)
 	if err != nil {
-		c.Error(err)
+		_ = c.Error(err)
 		return
 	}
 	knowledge, err := h.kgService.GetKnowledgeByID(effCtx, id)
@@ -2544,33 +2604,33 @@ func (h *KnowledgeHandler) UpdateManualKnowledge(c *gin.Context) {
 	id := secutils.SanitizeForLog(c.Param("id"))
 	if id == "" {
 		logger.Error(ctx, "Knowledge ID is empty")
-		c.Error(errors.NewBadRequestError("Knowledge ID cannot be empty"))
+		_ = c.Error(errors.NewBadRequestError("Knowledge ID cannot be empty"))
 		return
 	}
 
 	_, effCtx, err := h.resolveKnowledgeAndValidateKBAccess(c, id, types.OrgRoleEditor)
 	if err != nil {
-		c.Error(err)
+		_ = c.Error(err)
 		return
 	}
 
 	var req types.ManualKnowledgePayload
 	if err := c.ShouldBindJSON(&req); err != nil {
 		logger.Error(ctx, "Failed to parse manual knowledge update request", err)
-		c.Error(errors.NewBadRequestError(err.Error()))
+		_ = c.Error(errors.NewBadRequestError(err.Error()))
 		return
 	}
 
 	knowledge, err := h.kgService.UpdateManualKnowledge(effCtx, id, &req)
 	if err != nil {
 		if appErr, ok := errors.IsAppError(err); ok {
-			c.Error(appErr)
+			_ = c.Error(appErr)
 			return
 		}
 		logger.ErrorWithFields(ctx, err, map[string]interface{}{
 			"knowledge_id": id,
 		})
-		c.Error(errors.NewInternalServerError(err.Error()))
+		_ = c.Error(errors.NewInternalServerError(err.Error()))
 		return
 	}
 
@@ -2614,14 +2674,14 @@ func (h *KnowledgeHandler) ReparseKnowledge(c *gin.Context) {
 	}
 	if id == "" {
 		logger.Error(ctx, "Knowledge ID is empty")
-		c.Error(errors.NewBadRequestError("Knowledge ID cannot be empty"))
+		_ = c.Error(errors.NewBadRequestError("Knowledge ID cannot be empty"))
 		return
 	}
 
 	// Validate KB access with editor permission (reparse requires write access)
 	knowledge, effCtx, err := h.resolveKnowledgeAndValidateKBAccess(c, id, types.OrgRoleEditor)
 	if err != nil {
-		c.Error(err)
+		_ = c.Error(err)
 		return
 	}
 	if c.Param("knowledge_id") != "" && knowledge.KnowledgeBaseID != c.Param("id") {
@@ -2636,7 +2696,7 @@ func (h *KnowledgeHandler) ReparseKnowledge(c *gin.Context) {
 		var req ReparseKnowledgeRequest
 		if err := c.ShouldBindJSON(&req); err != nil {
 			logger.Error(ctx, "Failed to parse reparse request body", err)
-			c.Error(errors.NewBadRequestError("Invalid reparse request body").WithDetails(err.Error()))
+			_ = c.Error(errors.NewBadRequestError("Invalid reparse request body").WithDetails(err.Error()))
 			return
 		}
 		processOverrides = req.ProcessConfig
@@ -2646,13 +2706,13 @@ func (h *KnowledgeHandler) ReparseKnowledge(c *gin.Context) {
 	knowledge, err = h.kgService.ReparseKnowledge(effCtx, id, processOverrides)
 	if err != nil {
 		if appErr, ok := errors.IsAppError(err); ok {
-			c.Error(appErr)
+			_ = c.Error(appErr)
 			return
 		}
 		logger.ErrorWithFields(ctx, err, map[string]interface{}{
 			"knowledge_id": id,
 		})
-		c.Error(errors.NewInternalServerError(err.Error()))
+		_ = c.Error(errors.NewInternalServerError(err.Error()))
 		return
 	}
 
@@ -2686,27 +2746,27 @@ func (h *KnowledgeHandler) CancelKnowledgeParse(c *gin.Context) {
 	id := secutils.SanitizeForLog(c.Param("id"))
 	if id == "" {
 		logger.Error(ctx, "Knowledge ID is empty")
-		c.Error(errors.NewBadRequestError("Knowledge ID cannot be empty"))
+		_ = c.Error(errors.NewBadRequestError("Knowledge ID cannot be empty"))
 		return
 	}
 
 	// Editor permission — same gate as ReparseKnowledge / DeleteKnowledge.
 	_, effCtx, err := h.resolveKnowledgeAndValidateKBAccess(c, id, types.OrgRoleEditor)
 	if err != nil {
-		c.Error(err)
+		_ = c.Error(err)
 		return
 	}
 
 	knowledge, err := h.kgService.CancelKnowledgeParse(effCtx, id)
 	if err != nil {
 		if appErr, ok := errors.IsAppError(err); ok {
-			c.Error(appErr)
+			_ = c.Error(appErr)
 			return
 		}
 		logger.ErrorWithFields(ctx, err, map[string]interface{}{
 			"knowledge_id": id,
 		})
-		c.Error(errors.NewInternalServerError(err.Error()))
+		_ = c.Error(errors.NewInternalServerError(err.Error()))
 		return
 	}
 
@@ -2795,7 +2855,7 @@ func (h *KnowledgeHandler) UpdateKnowledgeTagBatch(c *gin.Context) {
 	// Ensure tenant ID is in context (service reads it; may be missing if request context was not set by auth)
 	tenantID := c.GetUint64(types.TenantIDContextKey.String())
 	if tenantID == 0 {
-		c.Error(errors.NewUnauthorizedError("Unauthorized"))
+		_ = c.Error(errors.NewUnauthorizedError("Unauthorized"))
 		return
 	}
 	ctx = types.WithExecutionTenant(ctx, tenantID)
@@ -2803,7 +2863,7 @@ func (h *KnowledgeHandler) UpdateKnowledgeTagBatch(c *gin.Context) {
 	var req KnowledgeTagBatchRequest
 	if err := c.ShouldBindJSON(&req); err != nil {
 		logger.Error(ctx, "Failed to parse knowledge tag batch request", err)
-		c.Error(errors.NewBadRequestError("请求参数不合法").WithDetails(err.Error()))
+		_ = c.Error(errors.NewBadRequestError("请求参数不合法").WithDetails(err.Error()))
 		return
 	}
 	if err := applyKnowledgeTagBatch(&req); err != nil {
@@ -2812,17 +2872,19 @@ func (h *KnowledgeHandler) UpdateKnowledgeTagBatch(c *gin.Context) {
 	}
 	// Resolve effective tenant and the authorized KB scope.
 	var authorizedKBID string
+	var authorizedKB *types.KnowledgeBase
 	if kbID := secutils.SanitizeForLog(req.KBID); kbID != "" {
-		_, _, effID, permission, err := h.validateKnowledgeBaseWriteAccessWithKBID(c, kbID)
+		kb, _, effID, permission, err := h.validateKnowledgeBaseWriteAccessWithKBID(c, kbID)
 		if err != nil {
-			c.Error(err)
+			_ = c.Error(err)
 			return
 		}
 		if permission != types.OrgRoleAdmin && permission != types.OrgRoleEditor {
-			c.Error(errors.NewForbiddenError("No permission to update knowledge tags"))
+			_ = c.Error(errors.NewForbiddenError("No permission to update knowledge tags"))
 			return
 		}
 		authorizedKBID = kbID
+		authorizedKB = kb
 		ctx = types.WithExecutionTenant(c.Request.Context(), effID)
 	} else if len(req.Updates) > 0 {
 		// No kb_id: infer from first knowledge ID so shared-KB updates work without client sending kb_id
@@ -2834,21 +2896,34 @@ func (h *KnowledgeHandler) UpdateKnowledgeTagBatch(c *gin.Context) {
 		if firstKnowledgeID != "" {
 			knowledge, effCtx, err := h.resolveKnowledgeAndValidateKBAccess(c, firstKnowledgeID, types.OrgRoleEditor)
 			if err != nil {
-				c.Error(err)
+				_ = c.Error(err)
 				return
 			}
 			authorizedKBID = knowledge.KnowledgeBaseID
 			ctx = effCtx
+			// Load the authoritative row so the state-aware content-write gate
+			// can tell a tenant KB from a members-only one.
+			kb, err := h.kbService.GetKnowledgeBaseByID(c.Request.Context(), authorizedKBID)
+			if err != nil {
+				if goerrors.Is(err, repository.ErrKnowledgeBaseNotFound) {
+					_ = c.Error(errors.NewNotFoundError("knowledge base not found"))
+					return
+				}
+				logger.ErrorWithFields(c.Request.Context(), err, nil)
+				_ = c.Error(errors.NewInternalServerError(err.Error()))
+				return
+			}
+			authorizedKB = kb
 		}
 	}
-	if err := h.requireKBOwnershipOrAdmin(c, authorizedKBID); err != nil {
+	if err := h.requireKBContentWrite(c, authorizedKB, authorizedKBID); err != nil {
 		_ = c.Error(err)
 		return
 	}
 
 	if err := h.kgService.UpdateKnowledgeTagBatch(ctx, authorizedKBID, req.Updates); err != nil {
 		logger.ErrorWithFields(ctx, err, nil)
-		c.Error(err)
+		_ = c.Error(err)
 		return
 	}
 	c.JSON(http.StatusOK, gin.H{
@@ -2877,19 +2952,19 @@ func (h *KnowledgeHandler) UpdateImageInfo(c *gin.Context) {
 	id := secutils.SanitizeForLog(c.Param("id"))
 	if id == "" {
 		logger.Error(ctx, "Knowledge ID is empty")
-		c.Error(errors.NewBadRequestError("Knowledge ID cannot be empty"))
+		_ = c.Error(errors.NewBadRequestError("Knowledge ID cannot be empty"))
 		return
 	}
 	chunkID := secutils.SanitizeForLog(c.Param("chunk_id"))
 	if chunkID == "" {
 		logger.Error(ctx, "Chunk ID is empty")
-		c.Error(errors.NewBadRequestError("Chunk ID cannot be empty"))
+		_ = c.Error(errors.NewBadRequestError("Chunk ID cannot be empty"))
 		return
 	}
 
 	_, effCtx, err := h.resolveKnowledgeAndValidateKBAccess(c, id, types.OrgRoleEditor)
 	if err != nil {
-		c.Error(err)
+		_ = c.Error(err)
 		return
 	}
 
@@ -2899,7 +2974,7 @@ func (h *KnowledgeHandler) UpdateImageInfo(c *gin.Context) {
 
 	if err := c.ShouldBindJSON(&request); err != nil {
 		logger.Error(ctx, "Failed to parse request parameters", err)
-		c.Error(errors.NewBadRequestError(err.Error()))
+		_ = c.Error(errors.NewBadRequestError(err.Error()))
 		return
 	}
 
@@ -2955,7 +3030,7 @@ func (h *KnowledgeHandler) SearchKnowledge(c *gin.Context) {
 	}
 	recent, _ := strconv.ParseBool(c.DefaultQuery("recent", "false"))
 	if strings.TrimSpace(keyword) == "" && !recent {
-		c.Error(errors.NewBadRequestError("missing search keyword: pass ?keyword=... or ?query=..."))
+		_ = c.Error(errors.NewBadRequestError("missing search keyword: pass ?keyword=... or ?query=..."))
 		return
 	}
 	keyword = strings.TrimSpace(keyword)
@@ -2982,7 +3057,7 @@ func (h *KnowledgeHandler) SearchKnowledge(c *gin.Context) {
 			return
 		}
 		sourceTenantID := agent.TenantID
-		ctx = access.WithSharedAgent(ctx, agent)
+		ctx = access.WithSharedAgent(ctx, agent, h.kbMemberService)
 		scope := types.NewSharedAgentKBScope(agent)
 		if scope.IsEmpty() {
 			c.JSON(http.StatusOK, gin.H{
@@ -2993,26 +3068,36 @@ func (h *KnowledgeHandler) SearchKnowledge(c *gin.Context) {
 			})
 			return
 		}
-		var scopes []types.KnowledgeSearchScope
-		if !scope.IsAll() {
-			for _, kbID := range scope.IDs() {
-				if kbID != "" {
-					scopes = append(scopes, types.KnowledgeSearchScope{TenantID: sourceTenantID, KBID: kbID})
-				}
-			}
-		}
+		// P1-3: the agent scope is authorized at share admission, but a KB that
+		// became members-only afterwards (or a historical stale selection) must
+		// not become a search scope. `all` also lists the source workspace, so
+		// this filter is both an authorization close and a display filter.
+		membership := newKBMembershipFilter(h.kbMemberService)
+		var candidateKBIDs []string
 		if scope.IsAll() {
 			kbs, err := h.kbService.ListKnowledgeBasesByTenantID(ctx, sourceTenantID)
 			if err != nil {
 				logger.ErrorWithFields(ctx, err, nil)
-				c.Error(errors.NewInternalServerError("Failed to list knowledge bases").WithDetails(err.Error()))
+				_ = c.Error(errors.NewInternalServerError("Failed to list knowledge bases").WithDetails(err.Error()))
 				return
 			}
 			for _, kb := range filterKnowledgeBasesForSharedAgent(kbs, agent) {
 				if kb.Type == types.KnowledgeBaseTypeDocument {
-					scopes = append(scopes, types.KnowledgeSearchScope{TenantID: kb.TenantID, KBID: kb.ID})
+					candidateKBIDs = append(candidateKBIDs, kb.ID)
 				}
 			}
+		} else {
+			candidateKBIDs = scope.IDs()
+		}
+		visibleKBIDs, filterErr := membership.filterKBIDs(ctx, candidateKBIDs)
+		if filterErr != nil {
+			logger.ErrorWithFields(ctx, filterErr, nil)
+			_ = c.Error(errors.NewInternalServerError("Failed to verify knowledge base access"))
+			return
+		}
+		scopes := make([]types.KnowledgeSearchScope, 0, len(visibleKBIDs))
+		for _, kbID := range visibleKBIDs {
+			scopes = append(scopes, types.KnowledgeSearchScope{TenantID: sourceTenantID, KBID: kbID})
 		}
 		scopes = filterKnowledgeSearchScopesForAPIKey(ctx, scopes)
 		if len(scopes) == 0 {
@@ -3027,7 +3112,7 @@ func (h *KnowledgeHandler) SearchKnowledge(c *gin.Context) {
 		knowledges, hasMore, total, err := h.kgService.SearchKnowledgeForScopes(ctx, scopes, keyword, offset, limit, fileTypes)
 		if err != nil {
 			logger.ErrorWithFields(ctx, err, nil)
-			c.Error(errors.NewInternalServerError("Failed to search knowledge").WithDetails(err.Error()))
+			_ = c.Error(errors.NewInternalServerError("Failed to search knowledge").WithDetails(err.Error()))
 			return
 		}
 		c.JSON(http.StatusOK, gin.H{
@@ -3052,7 +3137,7 @@ func (h *KnowledgeHandler) SearchKnowledge(c *gin.Context) {
 		knowledges, hasMore, total, err := h.kgService.SearchKnowledgeForScopes(ctx, scopes, keyword, offset, limit, fileTypes)
 		if err != nil {
 			logger.ErrorWithFields(ctx, err, nil)
-			c.Error(errors.NewInternalServerError("Failed to search knowledge").WithDetails(err.Error()))
+			_ = c.Error(errors.NewInternalServerError("Failed to search knowledge").WithDetails(err.Error()))
 			return
 		}
 		c.JSON(http.StatusOK, gin.H{
@@ -3068,7 +3153,7 @@ func (h *KnowledgeHandler) SearchKnowledge(c *gin.Context) {
 	knowledges, hasMore, total, err := h.kgService.SearchKnowledge(ctx, keyword, offset, limit, fileTypes)
 	if err != nil {
 		logger.ErrorWithFields(ctx, err, nil)
-		c.Error(errors.NewInternalServerError("Failed to search knowledge").WithDetails(err.Error()))
+		_ = c.Error(errors.NewInternalServerError("Failed to search knowledge").WithDetails(err.Error()))
 		return
 	}
 
@@ -3123,23 +3208,23 @@ func (h *KnowledgeHandler) MoveKnowledge(c *gin.Context) {
 	var req MoveKnowledgeRequest
 	if err := c.ShouldBindJSON(&req); err != nil {
 		logger.Error(ctx, "MoveKnowledge: failed to parse request", err)
-		c.Error(errors.NewBadRequestError("Invalid request parameters: " + err.Error()))
+		_ = c.Error(errors.NewBadRequestError("Invalid request parameters: " + err.Error()))
 		return
 	}
 
 	// Validate source != target
 	if req.SourceKBID == req.TargetKBID {
-		c.Error(errors.NewBadRequestError("Source and target knowledge base cannot be the same"))
+		_ = c.Error(errors.NewBadRequestError("Source and target knowledge base cannot be the same"))
 		return
 	}
 
 	tenantID, exists := c.Get(types.TenantIDContextKey.String())
 	if !exists {
-		c.Error(errors.NewUnauthorizedError("Unauthorized"))
+		_ = c.Error(errors.NewUnauthorizedError("Unauthorized"))
 		return
 	}
 	if err := requireTenantAPIKeyKnowledgeBases(ctx, req.SourceKBID, req.TargetKBID); err != nil {
-		c.Error(err)
+		_ = c.Error(err)
 		return
 	}
 
@@ -3147,18 +3232,18 @@ func (h *KnowledgeHandler) MoveKnowledge(c *gin.Context) {
 	sourceKB, err := h.kbService.GetKnowledgeBaseByID(ctx, req.SourceKBID)
 	if err != nil {
 		if goerrors.Is(err, repository.ErrKnowledgeBaseNotFound) {
-			c.Error(errors.NewNotFoundError("Source knowledge base not found"))
+			_ = c.Error(errors.NewNotFoundError("Source knowledge base not found"))
 			return
 		}
-		c.Error(errors.NewInternalServerError(err.Error()))
+		_ = c.Error(errors.NewInternalServerError(err.Error()))
 		return
 	}
 	if sourceKB.TenantID != tenantID.(uint64) {
-		c.Error(errors.NewForbiddenError("No permission to access source knowledge base"))
+		_ = c.Error(errors.NewForbiddenError("No permission to access source knowledge base"))
 		return
 	}
-	if err := h.requireKBOwnershipOrAdmin(c, req.SourceKBID); err != nil {
-		c.Error(err)
+	if err := h.requireKBContentWrite(c, sourceKB, req.SourceKBID); err != nil {
+		_ = c.Error(err)
 		return
 	}
 
@@ -3166,27 +3251,31 @@ func (h *KnowledgeHandler) MoveKnowledge(c *gin.Context) {
 	targetKB, err := h.kbService.GetKnowledgeBaseByID(ctx, req.TargetKBID)
 	if err != nil {
 		if goerrors.Is(err, repository.ErrKnowledgeBaseNotFound) {
-			c.Error(errors.NewNotFoundError("Target knowledge base not found"))
+			_ = c.Error(errors.NewNotFoundError("Target knowledge base not found"))
 			return
 		}
-		c.Error(errors.NewInternalServerError(err.Error()))
+		_ = c.Error(errors.NewInternalServerError(err.Error()))
 		return
 	}
 	if targetKB.TenantID != tenantID.(uint64) {
-		c.Error(errors.NewForbiddenError("No permission to access target knowledge base"))
+		_ = c.Error(errors.NewForbiddenError("No permission to access target knowledge base"))
 		return
 	}
-	if err := h.requireKBOwnershipOrAdmin(c, req.TargetKBID); err != nil {
-		c.Error(err)
+	if err := h.requireKBContentWrite(c, targetKB, req.TargetKBID); err != nil {
+		_ = c.Error(err)
 		return
 	}
 
 	// Resolve explicit write grants independently for both body IDs.
-	if _, err := resolveHandlerKBAccessFor(c, req.SourceKBID, h.kbService, nil, nil, types.OrgRoleEditor); err != nil {
+	if _, err := resolveHandlerKBAccessFor(
+		c, req.SourceKBID, h.kbService, nil, nil, types.OrgRoleEditor, h.kbMemberService,
+	); err != nil {
 		_ = c.Error(err)
 		return
 	}
-	if _, err := resolveHandlerKBAccessFor(c, req.TargetKBID, h.kbService, nil, nil, types.OrgRoleEditor); err != nil {
+	if _, err := resolveHandlerKBAccessFor(
+		c, req.TargetKBID, h.kbService, nil, nil, types.OrgRoleEditor, h.kbMemberService,
+	); err != nil {
 		_ = c.Error(err)
 		return
 	}
@@ -3223,7 +3312,7 @@ func (h *KnowledgeHandler) MoveKnowledge(c *gin.Context) {
 	for _, kID := range req.KnowledgeIDs {
 		knowledge, err := h.kgService.GetKnowledgeByID(ctx, kID)
 		if err != nil {
-			c.Error(errors.NewBadRequestError(fmt.Sprintf("Knowledge item %s not found", kID)))
+			_ = c.Error(errors.NewBadRequestError(fmt.Sprintf("Knowledge item %s not found", kID)))
 			return
 		}
 		if knowledge == nil || knowledge.ID != kID || knowledge.TenantID != tenantID.(uint64) ||
@@ -3236,7 +3325,7 @@ func (h *KnowledgeHandler) MoveKnowledge(c *gin.Context) {
 			return
 		}
 		if knowledge.ParseStatus != types.ParseStatusCompleted {
-			c.Error(errors.NewBadRequestError(fmt.Sprintf("Knowledge item %s is not in completed status (current: %s)", kID, knowledge.ParseStatus)))
+			_ = c.Error(errors.NewBadRequestError(fmt.Sprintf("Knowledge item %s is not in completed status (current: %s)", kID, knowledge.ParseStatus))) //nolint:lll
 			return
 		}
 	}
@@ -3257,7 +3346,7 @@ func (h *KnowledgeHandler) MoveKnowledge(c *gin.Context) {
 	payloadBytes, err := json.Marshal(payload)
 	if err != nil {
 		logger.Errorf(ctx, "MoveKnowledge: failed to marshal payload: %v", err)
-		c.Error(errors.NewInternalServerError("Failed to create task"))
+		_ = c.Error(errors.NewInternalServerError("Failed to create task"))
 		return
 	}
 
@@ -3268,7 +3357,7 @@ func (h *KnowledgeHandler) MoveKnowledge(c *gin.Context) {
 	info, err := h.asynqClient.Enqueue(task)
 	if err != nil {
 		logger.Errorf(ctx, "MoveKnowledge: failed to enqueue task: %v", err)
-		c.Error(errors.NewInternalServerError("Failed to enqueue task"))
+		_ = c.Error(errors.NewInternalServerError("Failed to enqueue task"))
 		return
 	}
 
@@ -3322,18 +3411,18 @@ func (h *KnowledgeHandler) GetKnowledgeMoveProgress(c *gin.Context) {
 
 	taskID := c.Param("task_id")
 	if taskID == "" {
-		c.Error(errors.NewBadRequestError("Task ID cannot be empty"))
+		_ = c.Error(errors.NewBadRequestError("Task ID cannot be empty"))
 		return
 	}
 	if err := requireTaskProgressTenant(ctx, taskID); err != nil {
-		c.Error(err)
+		_ = c.Error(err)
 		return
 	}
 
 	progress, err := h.kgService.GetKnowledgeMoveProgress(ctx, taskID)
 	if err != nil {
 		logger.ErrorWithFields(ctx, err, nil)
-		c.Error(err)
+		_ = c.Error(err)
 		return
 	}
 
@@ -3412,7 +3501,7 @@ func (h *KnowledgeHandler) BatchReparseKnowledge(c *gin.Context) {
 
 	if err := c.ShouldBindJSON(&req); err != nil {
 		logger.Errorf(ctx, "failed to parse batch reparse knowledge request: %v", err)
-		c.Error(errors.NewBadRequestError("invalid batch reparse knowledge request parameters"))
+		_ = c.Error(errors.NewBadRequestError("invalid batch reparse knowledge request parameters"))
 		return
 	}
 	if kbID := c.Param("id"); kbID != "" && req.KBID != kbID {
@@ -3435,25 +3524,25 @@ func (h *KnowledgeHandler) BatchReparseKnowledge(c *gin.Context) {
 	}
 
 	if len(ids) == 0 {
-		c.Error(errors.NewBadRequestError("no knowledge IDs provided for batch reparse"))
+		_ = c.Error(errors.NewBadRequestError("no knowledge IDs provided for batch reparse"))
 		return
 	}
 	const maxBatch = 200
 	if len(ids) > maxBatch {
-		c.Error(errors.NewBadRequestError(fmt.Sprintf("too many ids (max %d per batch)", maxBatch)))
+		_ = c.Error(errors.NewBadRequestError(fmt.Sprintf("too many ids (max %d per batch)", maxBatch)))
 		return
 	}
 
-	_, kbID, effectiveTenantID, permission, err := h.validateKnowledgeBaseWriteAccessWithKBID(c, req.KBID)
+	kb, kbID, effectiveTenantID, permission, err := h.validateKnowledgeBaseWriteAccessWithKBID(c, req.KBID)
 	if err != nil {
-		c.Error(err)
+		_ = c.Error(err)
 		return
 	}
 	if permission != types.OrgRoleAdmin && permission != types.OrgRoleEditor {
-		c.Error(errors.NewForbiddenError("no permission to reparse knowledge in this kb"))
+		_ = c.Error(errors.NewForbiddenError("no permission to reparse knowledge in this kb"))
 		return
 	}
-	if err := h.requireKBOwnershipOrAdmin(c, kbID); err != nil {
+	if err := h.requireKBContentWrite(c, kb, kbID); err != nil {
 		_ = c.Error(err)
 		return
 	}
@@ -3462,11 +3551,11 @@ func (h *KnowledgeHandler) BatchReparseKnowledge(c *gin.Context) {
 	knowledgeList, err := h.kgService.GetKnowledgeBatch(ctx, effectiveTenantID, ids)
 	if err != nil {
 		logger.Errorf(ctx, "failed to get knowledge batch, kb_id: %s, size: %d, err: %v", kbID, len(ids), err)
-		c.Error(errors.NewInternalServerError("failed to get knowledge batch"))
+		_ = c.Error(errors.NewInternalServerError("failed to get knowledge batch"))
 		return
 	}
 	if len(knowledgeList) != len(ids) {
-		c.Error(errors.NewBadRequestError("some knowledge entries were not found"))
+		_ = c.Error(errors.NewBadRequestError("some knowledge entries were not found"))
 		return
 	}
 	for _, k := range knowledgeList {
@@ -3475,7 +3564,7 @@ func (h *KnowledgeHandler) BatchReparseKnowledge(c *gin.Context) {
 			return
 		}
 		if k.KnowledgeBaseID != kbID {
-			c.Error(errors.NewBadRequestError(
+			_ = c.Error(errors.NewBadRequestError(
 				fmt.Sprintf("Knowledge %s does not belong to knowledge base %s",
 					secutils.SanitizeForLog(k.ID), secutils.SanitizeForLog(kbID))))
 			return
@@ -3485,7 +3574,7 @@ func (h *KnowledgeHandler) BatchReparseKnowledge(c *gin.Context) {
 	taskID, err := h.enqueueKnowledgeListReparse(ctx, effectiveTenantID, kbID, ids, req.ProcessConfig)
 	if err != nil {
 		logger.Errorf(ctx, "Failed to enqueue batch knowledge reparse task: %v", err)
-		c.Error(errors.NewInternalServerError("Failed to enqueue batch reparse task"))
+		_ = c.Error(errors.NewInternalServerError("Failed to enqueue batch reparse task"))
 		return
 	}
 
@@ -3535,7 +3624,7 @@ func (h *KnowledgeHandler) RebuildKnowledgeBaseIndex(c *gin.Context) {
 		return
 	}
 
-	_, _, effectiveTenantID, permission, err := h.validateKnowledgeBaseWriteAccessWithKBID(c, kbID)
+	kb, _, effectiveTenantID, permission, err := h.validateKnowledgeBaseWriteAccessWithKBID(c, kbID)
 	if err != nil {
 		_ = c.Error(err)
 		return
@@ -3544,7 +3633,7 @@ func (h *KnowledgeHandler) RebuildKnowledgeBaseIndex(c *gin.Context) {
 		_ = c.Error(errors.NewForbiddenError("no permission to rebuild index of this knowledge base"))
 		return
 	}
-	if err := h.requireKBOwnershipOrAdmin(c, kbID); err != nil {
+	if err := h.requireKBContentWrite(c, kb, kbID); err != nil {
 		_ = c.Error(err)
 		return
 	}
