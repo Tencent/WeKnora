@@ -61,7 +61,7 @@ func (r *memoryRepository) SaveItemWithPendingLimit(
 			if err := query().Model(&types.MemoryItem{}).
 				Where("status = ? AND id NOT IN ?", types.MemoryStatusPending, keep).
 				Updates(map[string]interface{}{
-					"status": types.MemoryStatusArchived, "updated_at": time.Now(),
+					"status": types.MemoryStatusArchived, "updated_at": time.Now().UTC(),
 				}).Error; err != nil {
 				return err
 			}
@@ -117,6 +117,7 @@ func (r *memoryRepository) SaveItemWithPendingLimit(
 			}
 		}
 		item.TenantID, item.SubjectID = scope.TenantID, scope.SubjectID
+		normalizeMemoryItemTimes(item)
 		if err := tx.Create(item).Error; err != nil {
 			return err
 		}
@@ -138,8 +139,8 @@ func (r *memoryRepository) SaveItemWithPendingLimit(
 				Where("id <> ? AND (id IN ? OR replaces_id IN ?) AND status IN ?", item.ID, ids, ids,
 					[]string{types.MemoryStatusActive, types.MemoryStatusPending}).
 				Updates(map[string]interface{}{
-					"status": types.MemoryStatusSuperseded, "invalid_at": time.Now(),
-					"superseded_by": item.ID, "updated_at": time.Now(),
+					"status": types.MemoryStatusSuperseded, "invalid_at": time.Now().UTC(),
+					"superseded_by": item.ID, "updated_at": time.Now().UTC(),
 				}).Error; err != nil {
 				return err
 			}
@@ -158,7 +159,8 @@ func (r *memoryRepository) ConfirmPendingItem(ctx context.Context, scope interfa
 		if item.Status == types.MemoryStatusActive {
 			return nil
 		}
-		if item.Status != types.MemoryStatusPending || (item.ExpiresAt != nil && !item.ExpiresAt.After(time.Now())) {
+		if item.Status != types.MemoryStatusPending ||
+			(item.ExpiresAt != nil && !item.ExpiresAt.After(time.Now().UTC())) {
 			return types.ErrMemoryConflict
 		}
 		if item.ReplacesID != "" {
@@ -171,7 +173,7 @@ func (r *memoryRepository) ConfirmPendingItem(ctx context.Context, scope interfa
 				return err
 			}
 		}
-		now := time.Now()
+		now := time.Now().UTC()
 		if err := query().Model(&types.MemoryItem{}).
 			Where("id <> ? AND (normalized_key = ? OR id = ? OR (replaces_id <> '' AND replaces_id = ?)) AND status IN ?",
 				id, item.NormalizedKey, item.ReplacesID, item.ReplacesID, []string{types.MemoryStatusActive, types.MemoryStatusPending}).
