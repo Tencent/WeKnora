@@ -2401,7 +2401,8 @@ func latestActivity(times ...time.Time) time.Time {
 // UpdateKnowledgeRequest defines the partial-update body for PUT /knowledge/:id.
 // Omitted fields are left unchanged; an explicit empty description clears the summary.
 type UpdateKnowledgeRequest struct {
-	// New title; omit to keep it.
+	// New title; omit to keep it. Renaming a file or manual document also
+	// renames its file name and keeps the original extension.
 	Title *string `json:"title" extensions:"x-agent"`
 	// New summary; omit to keep it, empty clears it.
 	Description    *string         `json:"description" extensions:"x-agent"`
@@ -2447,6 +2448,12 @@ func (h *KnowledgeHandler) UpdateKnowledge(c *gin.Context) {
 	}
 	knowledge := types.Knowledge{ID: id, CustomMetadata: types.JSON(req.CustomMetadata)}
 	if req.Title != nil {
+		// The service treats an empty title as "keep it", so a blank title has
+		// to be refused here instead of being silently ignored.
+		if strings.TrimSpace(*req.Title) == "" {
+			c.Error(errors.NewValidationError("title cannot be empty"))
+			return
+		}
 		knowledge.Title = *req.Title
 	}
 	if req.Description != nil {

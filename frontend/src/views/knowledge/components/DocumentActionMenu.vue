@@ -14,6 +14,8 @@ const props = defineProps<{
   canDownload: boolean;
   canMutateKnowledge: boolean;
   traceVisible: boolean;
+  /** Whether the caller can edit documents in this knowledge base. */
+  canRename?: boolean;
   /** Whether the knowledge base has a folder structure to file documents into. */
   foldersAvailable?: boolean;
 }>();
@@ -21,6 +23,7 @@ const props = defineProps<{
 const emit = defineEmits<{
   (e: 'download'): void;
   (e: 'edit'): void;
+  (e: 'rename'): void;
   (e: 'view-trace'): void;
   (e: 'reparse'): void;
   (e: 'cancel-parse'): void;
@@ -55,6 +58,12 @@ const fileName = computed(() => props.item.file_name || props.item.title || prop
   <div v-if="item.type === 'manual'" class="doc-action-menu-item" @click.stop="emit('edit')">
     <t-icon class="icon" name="edit" />
     <span>{{ $t('knowledgeBase.editDocument') }}</span>
+  </div>
+
+  <!-- 重命名文档 -->
+  <div v-if="canRename" class="doc-action-menu-item" @click.stop="emit('rename')">
+    <t-icon class="icon" name="edit-1" />
+    <span>{{ $t('knowledgeBase.renameDocument') }}</span>
   </div>
 
   <!-- 查看处理过程 -->

@@ -861,7 +861,12 @@ func (s *knowledgeService) UpdateKnowledge(ctx context.Context, knowledge *types
 	}
 	// if need other fields update, please add here
 	if knowledge.Title != "" {
-		record.Title = knowledge.Title
+		title, err := normalizeKnowledgeTitle(record, knowledge.Title)
+		if err != nil {
+			return err
+		}
+		record.Title = title
+		record.FileName = renamedKnowledgeFileName(record, title)
 	}
 	if knowledge.DescriptionSpecified {
 		record.Description = knowledge.Description
