@@ -17,7 +17,9 @@ from docreader.parser.parser import Parser
 from docreader.parser.registry import registry
 
 
-def _minimal_epub_bytes() -> bytes:
+def _minimal_epub_bytes(
+    image_markup: str = '<img alt="cover" src="../images/pic.png">'
+) -> bytes:
     book = epub.EpubBook()
     book.set_identifier("test-epub")
     book.set_title("Tiny EPUB")
@@ -33,7 +35,7 @@ def _minimal_epub_bytes() -> bytes:
         '<p><a href="chapter_02.xhtml#sec2">Chapter 2</a> '
         '<a href="#footnote1">note</a> '
         '<a href="https://example.com">the site</a></p>'
-        '<img alt="cover" src="../images/pic.png">'
+        f"{image_markup}"
         "</body></html>"
     )
     book.add_item(chapter)
@@ -237,6 +239,28 @@ def _epub_with_encoded_chapter(encoding: str, *, missing_navigation: bool) -> by
 
 
 class EPUBParserTest(unittest.TestCase):
+    def test_table_cell_keeps_its_archived_illustration(self):
+        book = _minimal_epub_bytes(
+            "<table><thead><tr><th>Part</th><th>Diagram</th></tr></thead>"
+            "<tfoot><tr><td>Total</td><td>1</td></tr></tfoot>"
+            "<tbody><tr><td>Hinge</td>"
+            '<td><p><img src="../images/pic.png" alt=""></p></td></tr></tbody></table>'
+        )
+        parser = EPUBParser(file_name="parts.epub", file_type="epub")
+        for read in (parser.parse, parser._parse_epub_fallback):
+            with self.subTest(reader=read.__name__):
+                document = read(book)
+                (image_path,) = document.images
+                rows = [
+                    line for line in document.content.splitlines() if line.startswith("|")
+                ]
+                self.assertEqual(rows, [
+                    "| Part | Diagram |",
+                    "| --- | --- |",
+                    f"| Hinge | ![]({image_path}) |",
+                    "| Total | 1 |",
+                ])
+
     def test_zip_fallback_keeps_chapters_with_mixed_case_extensions(self):
         for extension in (".XHTML", ".XhTmL", ".HTML", ".HtMl", ".HTM", ".HtM"):
             with self.subTest(extension=extension):
