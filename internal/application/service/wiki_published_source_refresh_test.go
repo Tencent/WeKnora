@@ -2,6 +2,7 @@ package service
 
 import (
 	"context"
+	"encoding/json"
 	"os"
 	"testing"
 
@@ -191,6 +192,31 @@ func TestWikiPublishedSourceRefreshFinalizeUsesCurrentProducerProof(t *testing.T
 	require.Equal(t, old.Version+1, stored.Version)
 	_, err = svc.personalWikiProofContext(context.Background(), "public-two")
 	require.NoError(t, err, "independent strict generation verifies the finalized pages")
+}
+
+func TestWikiPublishedSourceRefreshFirstProducerExcludesUnreadSources(t *testing.T) {
+	db, svc, old := wikiPublishedSourceRefreshFixture(t, true)
+	// Remove only the synthetic old-page setup: this case starts with no Wiki
+	// history and must capture a narrow producer proof on its first publish.
+	require.NoError(t, db.Exec("DELETE FROM wiki_mcp_provenance WHERE page_id=?", old.ID).Error)
+	require.NoError(t, db.Exec("DELETE FROM wiki_pages WHERE id=?", old.ID).Error)
+	work, err := svc.personalWikiProofContext(context.Background(), "public-two", "public-two-doc")
+	require.NoError(t, err)
+	trace, _ := repository.StartWikiInputTrace(work, "public-two-doc")
+	require.True(t, repository.WikiInputTraceActive(trace))
+	page := &types.WikiPage{
+		ID: "first-producer", TenantID: 1, KnowledgeBaseID: "public-two", Slug: "summary/first",
+		Title: "First source only", Content: "Verified first source body", PageType: "summary", Status: "published",
+		SourceRefs: types.StringArray{"public-two-doc"},
+	}
+	require.NoError(t, svc.wikiService.(*wikiPageService).repo.Create(trace, page))
+	var seal repository.WikiMCPProvenance
+	require.NoError(t, db.First(&seal, "page_id=?", page.ID).Error)
+	var versions map[string]string
+	require.NoError(t, json.Unmarshal([]byte(seal.SourceVersions), &versions))
+	require.Len(t, versions, 1)
+	require.NotEmpty(t, versions["public-two-doc"])
+	require.Empty(t, versions["other-current"], "an unread document must not invalidate this summary")
 }
 
 func TestWikiPublishedSourceRefreshFinalizeRejectsUnprovedProducers(t *testing.T) {

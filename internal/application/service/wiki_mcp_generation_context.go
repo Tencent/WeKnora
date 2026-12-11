@@ -30,11 +30,13 @@ func (s *wikiIngestService) personalWikiProofContext(
 		fresh, _, err := repository.BeginWikiDocumentRefreshGeneration(ctx, pages.repo, kb, activeInputs...)
 		return fresh, err
 	}
-	fresh, err := pages.personalWikiGenerationContext(ctx, kb)
-	if len(activeInputs) > 0 && repository.IsWikiSourceVersionChanged(err) {
+	if len(activeInputs) > 0 {
+		// Capture guarded producer reads even on the first publication. A
+		// batch-wide seal would otherwise invalidate unrelated summaries
+		// whenever any other document in the KB changed.
 		return repository.BeginWikiPublishedSourceRefresh(ctx, pages.repo, kb, activeInputs...)
 	}
-	return fresh, err
+	return pages.personalWikiGenerationContext(ctx, kb)
 }
 
 func (s *wikiIngestService) personalWikiProofEnabled() bool {
