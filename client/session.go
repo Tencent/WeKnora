@@ -36,6 +36,8 @@ type SummaryConfig struct {
 // Sessions are now knowledge-base-independent and serve as conversation containers.
 // All configuration comes from custom agent at query time.
 type CreateSessionRequest struct {
+	// ProjectDir binds a new Lite session to a directory approved on the host.
+	ProjectDir  string `json:"project_dir,omitempty"`
 	Kind        string `json:"kind,omitempty"`
 	Title       string `json:"title"`       // Session title (optional)
 	Description string `json:"description"` // Session description (optional)
@@ -43,13 +45,14 @@ type CreateSessionRequest struct {
 
 // Session session information
 type Session struct {
-	Kind        string `json:"kind"`
-	ID          string `json:"id"`
-	TenantID    uint64 `json:"tenant_id"`
-	Title       string `json:"title"`
-	Description string `json:"description"`
-	CreatedAt   string `json:"created_at"`
-	UpdatedAt   string `json:"updated_at"`
+	HostWorkspaceDir string `json:"host_workspace_dir,omitempty"`
+	Kind             string `json:"kind"`
+	ID               string `json:"id"`
+	TenantID         uint64 `json:"tenant_id"`
+	Title            string `json:"title"`
+	Description      string `json:"description"`
+	CreatedAt        string `json:"created_at"`
+	UpdatedAt        string `json:"updated_at"`
 }
 
 // SessionResponse session response
