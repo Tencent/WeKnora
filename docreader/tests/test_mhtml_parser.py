@@ -202,6 +202,13 @@ class MHTMLParserTest(unittest.TestCase):
         self.assertNotIn("#footnote1", document.content)
         self.assertIn("[the site](https://example.com)", document.content)
 
+    def test_protocol_relative_links_remain_external(self):
+        content = MHTMLParser().html_to_markdown(
+            '<p>Read <a href="//example.com/guide">the guide</a>.</p>'
+        )
+
+        self.assertIn("[the guide](//example.com/guide)", content)
+
     def test_image_extraction_toggle(self):
         with_images = MHTMLParser(
             file_name="article.mhtml", file_type="mhtml", extract_images=True
