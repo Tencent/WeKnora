@@ -34,6 +34,11 @@ _ESCAPE_OR_PIPE = re.compile(r"\\.|\|", re.DOTALL)
 # Looser than ``_SEPARATOR_CELL``: any non-empty run of ``:``/``-`` qualifies.
 _ALIGNMENT_CELL = re.compile(r"^[:-]+$")
 _CODE_FENCE = re.compile(r" {0,3}(`{3,}|~{3,})(.*)$")
+# CommonMark HTML block type 1: a line starting with <pre... (case-insensitive)
+# stays raw until a line containing </pre>. Keep the example's Markdown syntax
+# literal instead of extracting it as a real image.
+_HTML_PRE_START = re.compile(r" {0,3}<pre(?=[ \t>]|$)", re.IGNORECASE)
+_HTML_PRE_END = re.compile(r"</pre[ \t\r]*>", re.IGNORECASE)
 _BLOCK_QUOTE_MARKER = re.compile(r" {0,3}>[ \t]?")
 # shortcut: explicit ATX and paragraph-interrupting list markers, use a
 # source-position-aware Markdown parser if broader block handling is needed.
@@ -45,11 +50,13 @@ _INLINE_BLOCK_START = re.compile(
 
 
 def _transform_outside_fences(content: str, transform: Callable[[str], str]) -> str:
-    """Transform prose while leaving fenced code and its line endings intact."""
+    """Transform prose while leaving fenced code and HTML <pre> blocks intact."""
     out: List[str] = []
     pending: List[str] = []
     fence: Optional[str] = None
     fence_depth = 0
+    html_pre = False
+    html_pre_depth = 0
 
     def flush_pending() -> None:
         if pending:
@@ -64,9 +71,11 @@ def _transform_outside_fences(content: str, transform: Callable[[str], str]) -> 
             quote_depth += 1
         marker = _CODE_FENCE.fullmatch(line[prefix_end:].removesuffix("\r"))
 
-        # An unclosed fence ends when its block quote ends.
+        # An unclosed fence or HTML <pre> block ends when its block quote ends.
         if fence is not None and quote_depth < fence_depth:
             fence = None
+        if html_pre and quote_depth < html_pre_depth:
+            html_pre = False
         if fence is not None:
             out.append(line)
             if (
@@ -77,11 +86,21 @@ def _transform_outside_fences(content: str, transform: Callable[[str], str]) -> 
                 and not marker[2].strip(" \t")
             ):
                 fence = None
+        elif html_pre:
+            out.append(line)
+            if _HTML_PRE_END.search(line[prefix_end:]):
+                html_pre = False
         elif marker and (marker[1][0] != "`" or "`" not in marker[2]):
             flush_pending()
             fence = marker[1]
             fence_depth = quote_depth
             out.append(line)
+        elif _HTML_PRE_START.match(line[prefix_end:]):
+            flush_pending()
+            out.append(line)
+            if not _HTML_PRE_END.search(line[prefix_end:]):
+                html_pre = True
+                html_pre_depth = quote_depth
         else:
             pending.append(line)
     flush_pending()
