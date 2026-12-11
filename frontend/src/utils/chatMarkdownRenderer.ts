@@ -364,11 +364,83 @@ const chatEmphasis: MarkedExtension = {
   },
 }
 
+
+/**
+ * Characters that terminate a bare (GFM autolinked) URL in chat answers.
+ *
+ * GFM stops a bare URL at whitespace or `<`, but CJK prose rarely puts a space
+ * after a URL: the next character is usually a fullwidth parenthesis or comma
+ * (`）`，。`), which marked happily swallows into the link — together with any
+ * citation placeholder and the rest of the sentence, breaking the citation
+ * chip and overflowing the answer column. The ranges below are CJK punctuation
+ * (U+3000–U+303F), fullwidth forms (U+FF00–U+FFEF), CJK ideographs
+ * (U+4E00–U+9FFF) and the common fullwidth quotes/brackets outside those blocks.
+ */
+const BARE_URL_STOP_CHARS = '\\s<\\x00\\u3000-\\u303F\\uFF00-\\uFFEF\\u4E00-\\u9FFF“”‘’《》「」『』【】…—'
+const BARE_URL_RE = new RegExp(
+  `^((?:https?):\\/\\/|www\\.)(?:[a-zA-Z0-9\\-]+\\.?)+[^${BARE_URL_STOP_CHARS}]*`,
+)
+const CITATION_PLACEHOLDER_MARK = '@@WEKNORA_HTML_PLACEHOLDER_'
+const TRAILING_URL_PUNCT_RE = /[.,:;!?'"*_~]$/
+
+function trimTrailingBareUrlPunctuation(url: string): string {
+  let result = url
+  for (;;) {
+    const before = result
+    while (result.length && TRAILING_URL_PUNCT_RE.test(result)) {
+      result = result.slice(0, -1)
+    }
+    while (result.endsWith(')')) {
+      const opens = (result.match(/\(/g) || []).length
+      const closes = (result.match(/\)/g) || []).length
+      if (closes <= opens) break
+      result = result.slice(0, -1)
+    }
+    if (result === before) return result
+  }
+}
+
+/**
+ * GFM bare-URL tokenizer that stops at CJK/fullwidth characters.
+ *
+ * marked's own tokenizer consumes everything up to the next whitespace, so a
+ * Chinese sentence continuing right after a URL is glued into the link. This
+ * override replicates the default token shape (including the trailing
+ * punctuation backpedal) but terminates the match at CJK punctuation,
+ * fullwidth characters, ideographs, and citation placeholders. Returning
+ * `false` falls back to marked's default tokenizer, so emails and edge cases
+ * keep their original behavior.
+ */
+const chatBareUrl: MarkedExtension = {
+  tokenizer: {
+    url(src) {
+      if (!/^(?:https?:\/\/|www\.)/i.test(src)) return false
+      const match = src.match(BARE_URL_RE)
+      if (!match) return false
+      let raw = match[0]
+      const placeholderIndex = raw.indexOf(CITATION_PLACEHOLDER_MARK)
+      if (placeholderIndex >= 0) raw = raw.slice(0, placeholderIndex)
+      raw = trimTrailingBareUrlPunctuation(raw)
+      // Require a non-empty authority after stripping, else it was never a URL.
+      if (/^(?:https?:\/\/|www\.)$/i.test(raw)) return false
+      const href = raw.startsWith('www.') ? `http://${raw}` : raw
+      return {
+        type: 'link',
+        raw,
+        text: raw,
+        href,
+        tokens: [{ type: 'text', raw, text: raw }],
+      }
+    },
+  },
+}
+
 const chatMarked = new Marked(
   { breaks: true, gfm: true },
   literalSingleTildeExtension,
   markedKatex({ throwOnError: false, nonStandard: true }),
   chatEmphasis,
+  chatBareUrl,
 )
 
 /**

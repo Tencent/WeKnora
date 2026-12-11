@@ -938,3 +938,49 @@ test('caller-provided code renderer receives the exact code and language', () =>
     assert.equal(stripFadeTail(html), '<pre>diagram</pre>')
   }
 })
+
+function bareUrlRenderOptions() {
+  return {
+    renderer: createChatMarkdownRenderer(),
+    escapeMarkdown: (text: string) => text,
+    sanitizeHtml: (html: string) => html,
+    streaming: false,
+  }
+}
+
+test('bare URL stops at fullwidth punctuation and keeps the citation chip intact', () => {
+  const source =
+    '参考 http://192.0.2.10/aiknowledge/#/search）<kb doc="示例文档.pdf" chunk_id="00000000-0000-0000-0000-000000000001" kb_id="00000000-0000-0000-0000-000000000002" />，这是另一句中文说明。'
+  const html = stripFadeTail(renderChatMarkdown(source, bareUrlRenderOptions()))
+  assert.match(html, /href="http:\/\/192\.0\.2\.10\/aiknowledge\/#\/search"/)
+  assert.doesNotMatch(html, /href="[^"]*%EF%BC%89/)
+  assert.match(html, /<\/a>）/)
+  // The following Chinese sentence is plain text, not part of the link.
+  assert.match(html, /这是另一句中文说明/)
+  assert.doesNotMatch(html, /WEKNORA_HTML_PLACEHOLDER/)
+  // The citation chip is restored as a citation element right after the link.
+  assert.ok(html.indexOf('</a>') < html.indexOf('，这是另一句'))
+})
+
+test('bare URL stops before a fullwidth full stop', () => {
+  const html = stripFadeTail(renderChatMarkdown('见 https://example.com/a。下一句', bareUrlRenderOptions()))
+  assert.match(html, /href="https:\/\/example\.com\/a"/)
+  assert.match(html, /<\/a>。下一句/)
+})
+
+test('bare URL inside ASCII parens excludes the closing paren', () => {
+  const html = stripFadeTail(renderChatMarkdown('(see https://example.com/x)', bareUrlRenderOptions()))
+  assert.match(html, /href="https:\/\/example\.com\/x"/)
+  assert.match(html, /<\/a>\)/)
+})
+
+test('explicit markdown links are unaffected by the bare-URL tokenizer', () => {
+  const html = stripFadeTail(renderChatMarkdown('[t](https://a.b/c)', bareUrlRenderOptions()))
+  assert.match(html, /<a href="https:\/\/a\.b\/c">t<\/a>/)
+})
+
+test('bare www URL is prefixed with http and stops before CJK text', () => {
+  const html = stripFadeTail(renderChatMarkdown('www.example.com，好', bareUrlRenderOptions()))
+  assert.match(html, /href="http:\/\/www\.example\.com"/)
+  assert.match(html, /<\/a>，好/)
+})
