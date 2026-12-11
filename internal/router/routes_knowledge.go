@@ -87,7 +87,7 @@ func RegisterKnowledgeRoutes(r *gin.RouterGroup, handler *handler.KnowledgeHandl
 		// Clearing all contents under a KB is a destructive op: the route keeps
 		// the content-write matrix (creator/Admin+ for tenant KBs), and the
 		// handler additionally refuses non-Admin permissions.
-		kb.With(apiKeyFullAccess()).DELETE("", g.KBContentWrite("id"), g.KBAccessWrite("id"), handler.ClearKnowledgeBaseContents)
+		kb.With(apiKeyFullAccess()).DELETE("", g.Admin(), g.KBAccessWrite("id"), handler.ClearKnowledgeBaseContents)
 	}
 
 	// Image gallery: list every image asset of a KB (read-only, Viewer+).

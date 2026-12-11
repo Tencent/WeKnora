@@ -202,7 +202,6 @@ var expectedContentWriteRoutes = map[string]struct{}{
 	`kb POST "/:knowledge_id/reparse"`: {},
 	`kb POST "/batch-reparse"`:         {},
 	`kb PUT "/folders"`:                {},
-	`kb DELETE ""`:                     {},
 	// Whole-KB index rebuild (content, not an index-policy setting).
 	`kbRebuild POST "/rebuild-index"`: {},
 	// Documents addressed by /knowledge/:id.
@@ -249,6 +248,7 @@ var expectedContentWriteRoutes = map[string]struct{}{
 // delete the KB, expose it, or read its audit trail (design §6.1 rows 5-7, 13;
 // §2.2 "不改" list).
 var expectedOwnedKBOrAdminRoutes = map[string]struct{}{
+	`kb DELETE ""`: {},
 	// routes_knowledge.go: KB lifecycle / metadata / activity.
 	`kbManagement PUT "/:id"`:                   {},
 	`kbManagement PATCH "/:id"`:                 {},
@@ -270,9 +270,9 @@ var expectedOwnedKBOrAdminRoutes = map[string]struct{}{
 // KBAccessWrite" rule: KBContentWrite alone would neither mint the Editor
 // operation grant nor enforce the API-key KB allow-list.
 func TestKBContentWriteRouteWiring(t *testing.T) {
-	require.Len(t, expectedContentWriteRoutes, 46,
+	require.Len(t, expectedContentWriteRoutes, 45,
 		"the design §2.2 content-write inventory is 46 routes; keep the table and the report in sync")
-	require.Len(t, expectedOwnedKBOrAdminRoutes, 10,
+	require.Len(t, expectedOwnedKBOrAdminRoutes, 11,
 		"the ownership-matrix keep-list covers 10 routes across the three route files")
 	registrations := collectRouteRegistrations(t)
 	require.Greater(t, len(registrations), 100,
