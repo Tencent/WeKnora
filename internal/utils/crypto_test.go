@@ -171,6 +171,16 @@ func TestGetAESKey(t *testing.T) {
 		assert.Equal(t, []byte(testAESKey), key)
 	})
 
+	t.Run("decodes padded URL base64 of 32 bytes", func(t *testing.T) {
+		rawKey := make([]byte, 32)
+		for i := range rawKey {
+			rawKey[i] = 0xfe
+		}
+		t.Setenv("SYSTEM_AES_KEY", base64.URLEncoding.EncodeToString(rawKey))
+		key := GetAESKey()
+		assert.Equal(t, rawKey, key)
+	})
+
 	t.Run("decodes raw URL base64 of 32 bytes", func(t *testing.T) {
 		rawKey := make([]byte, 32)
 		for i := range rawKey {

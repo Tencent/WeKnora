@@ -22,7 +22,7 @@ const EncPrefix = "enc:v1:"
 //   - 64 hex characters decoding to 32 bytes (e.g. `openssl rand -hex 32`,
 //     the command neighbouring lines in .env.example suggest — a common
 //     copy-paste mistake that used to silently disable encryption);
-//   - a base64 encoding (standard, padded or raw, or raw URL) decoding to
+//   - a base64 encoding (standard or URL, padded or raw) decoding to
 //     exactly 32 bytes.
 //
 // Returns nil if the variable is unset, empty, or cannot be decoded to
@@ -45,6 +45,7 @@ func GetAESKey() []byte {
 	for _, decode := range []func(string) ([]byte, error){
 		base64.StdEncoding.DecodeString,
 		base64.RawStdEncoding.DecodeString,
+		base64.URLEncoding.DecodeString,
 		base64.RawURLEncoding.DecodeString,
 	} {
 		if decoded, err := decode(raw); err == nil && len(decoded) == 32 {
