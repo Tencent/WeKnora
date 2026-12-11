@@ -85,6 +85,16 @@ func embeddedXLSXSnapshotIdentity(content []byte, expanded *uint64, snapshot boo
 			}
 			body = canonical.Bytes()
 		}
+		if snapshot && strings.HasPrefix(name, "xl/drawings/") && strings.HasSuffix(name, ".xml") {
+			// Feishu assigns a fresh random six-character `descr` to every
+			// picture on each export. It carries no document content, so bind
+			// the drawing by its geometry and relationship instead.
+			normalized, err := normalizeDrawingDescriptions(body)
+			if err != nil {
+				return nil, ErrInvalidPackage
+			}
+			body = normalized
+		}
 		parts = append(parts, partDigest{Name: name, SHA256: sum(body)})
 		if snapshot && (name == "xl/styles.xml" || strings.HasPrefix(name, "xl/worksheets/") &&
 			strings.HasSuffix(name, ".xml")) {
