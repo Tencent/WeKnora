@@ -1,6 +1,7 @@
 package repository
 
 import (
+	"github.com/Tencent/WeKnora/internal/database/dialect"
 	"github.com/Tencent/WeKnora/internal/types"
 	"gorm.io/gorm"
 )
@@ -75,7 +76,7 @@ func customAgentModelUsageBindings(agent *types.CustomAgent, modelID string) []t
 // scopeKnowledgeBasesByModelID filters knowledge_bases rows that reference
 // modelID in any model-binding field.
 func scopeKnowledgeBasesByModelID(db *gorm.DB, modelID string) *gorm.DB {
-	if db.Dialector.Name() == "postgres" {
+	if dialect.IsPostgres(db) {
 		return db.Where(
 			"embedding_model_id = ? OR summary_model_id = ? OR "+
 				"image_processing_config->>'model_id' = ? OR "+
@@ -110,7 +111,7 @@ func scopeKnowledgeBasesByModelID(db *gorm.DB, modelID string) *gorm.DB {
 // scopeCustomAgentsByModelID filters custom_agents rows whose config JSON
 // references modelID in any model-binding field.
 func scopeCustomAgentsByModelID(db *gorm.DB, modelID string) *gorm.DB {
-	if db.Dialector.Name() == "postgres" {
+	if dialect.IsPostgres(db) {
 		return db.Where(
 			"config->>'model_id' = ? OR config->>'rerank_model_id' = ? OR "+
 				"config->>'vlm_model_id' = ? OR config->>'asr_model_id' = ? OR "+
@@ -131,7 +132,7 @@ func scopeCustomAgentsByModelID(db *gorm.DB, modelID string) *gorm.DB {
 }
 
 func scopeCustomAgentsBySandboxConfigID(db *gorm.DB, configID string) *gorm.DB {
-	if db.Dialector.Name() == "postgres" {
+	if dialect.IsPostgres(db) {
 		return db.Where("config->>'sandbox_config_id' = ?", configID)
 	}
 	return db.Where("json_extract(config, '$.sandbox_config_id') = ?", configID)

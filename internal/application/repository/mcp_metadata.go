@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 
+	"github.com/Tencent/WeKnora/internal/database/dialect"
 	"github.com/Tencent/WeKnora/internal/types"
 	"gorm.io/gorm"
 	"gorm.io/gorm/clause"
@@ -29,7 +30,7 @@ func (r *mcpServiceRepository) GetMetadata(
 }
 
 func metadataToolCountExpr(db *gorm.DB) string {
-	if db.Name() == "postgres" {
+	if dialect.IsPostgres(db) {
 		return "jsonb_array_length(tools)"
 	}
 	return "json_array_length(tools)"
