@@ -232,7 +232,12 @@ func RegisterKnowledgeRoutes(r *gin.RouterGroup, handler *handler.KnowledgeHandl
 		// cannot download from the source workspace. API keys still follow the
 		// retrieve capability declared by kRead; role guards intentionally defer
 		// machine-principal authorization to the API-key gate.
-		kRead.GET("/:id/download", g.Contributor(), g.KBAccessWriteFromKnowledgeIDParam("id"), handler.DownloadKnowledgeFile)
+		kRead.GET(
+			"/:id/download",
+			g.Contributor(),
+			g.KBAccessWriteFromKnowledgeIDParam("id"),
+			handler.DownloadKnowledgeFile,
+		)
 		kRead.GET("/:id/preview", g.Viewer(), g.KBAccessReadFromKnowledgeIDParam("id"), handler.PreviewKnowledgeFile)
 		k.PUT(
 			"/image/:id/:chunk_id",
@@ -462,10 +467,25 @@ func RegisterWikiPageRoutes(r *gin.RouterGroup, wikiHandler *handler.WikiPageHan
 	{
 		// Page CRUD
 		wikiRead.GET("/pages", g.Viewer(), g.KBAccessRead("kb_id"), wikiHandler.ListPages)
-		wiki.POST("/pages", g.KBContentWriteFromWikiKBIDParam("kb_id"), g.KBAccessWrite("kb_id"), wikiHandler.CreatePage)
-		wiki.PUT("/move-page", g.KBContentWriteFromWikiKBIDParam("kb_id"), g.KBAccessWrite("kb_id"), wikiHandler.MovePage)
+		wiki.POST(
+			"/pages",
+			g.KBContentWriteFromWikiKBIDParam("kb_id"),
+			g.KBAccessWrite("kb_id"),
+			wikiHandler.CreatePage,
+		)
+		wiki.PUT(
+			"/move-page",
+			g.KBContentWriteFromWikiKBIDParam("kb_id"),
+			g.KBAccessWrite("kb_id"),
+			wikiHandler.MovePage,
+		)
 		wikiRead.GET("/pages/*slug", g.Viewer(), g.KBAccessRead("kb_id"), wikiHandler.GetPage)
-		wiki.PUT("/pages/*slug", g.KBContentWriteFromWikiKBIDParam("kb_id"), g.KBAccessWrite("kb_id"), wikiHandler.UpdatePage)
+		wiki.PUT(
+			"/pages/*slug",
+			g.KBContentWriteFromWikiKBIDParam("kb_id"),
+			g.KBAccessWrite("kb_id"),
+			wikiHandler.UpdatePage,
+		)
 		wiki.DELETE(
 			"/pages/*slug",
 			g.KBContentWriteFromWikiKBIDParam("kb_id"),
@@ -476,11 +496,21 @@ func RegisterWikiPageRoutes(r *gin.RouterGroup, wikiHandler *handler.WikiPageHan
 		// Revision history (slug is a catch-all like /pages; revert carries
 		// the slug in the body for the same reason move-page does)
 		wikiRead.GET("/revisions/*slug", g.Viewer(), g.KBAccessRead("kb_id"), wikiHandler.ListRevisions)
-		wiki.POST("/revert", g.KBContentWriteFromWikiKBIDParam("kb_id"), g.KBAccessWrite("kb_id"), wikiHandler.RevertPage)
+		wiki.POST(
+			"/revert",
+			g.KBContentWriteFromWikiKBIDParam("kb_id"),
+			g.KBAccessWrite("kb_id"),
+			wikiHandler.RevertPage,
+		)
 
 		// Folder tree (directory nodes)
 		wikiRead.GET("/folders", g.Viewer(), g.KBAccessRead("kb_id"), wikiHandler.ListFolders)
-		wiki.POST("/folders", g.KBContentWriteFromWikiKBIDParam("kb_id"), g.KBAccessWrite("kb_id"), wikiHandler.CreateFolder)
+		wiki.POST(
+			"/folders",
+			g.KBContentWriteFromWikiKBIDParam("kb_id"),
+			g.KBAccessWrite("kb_id"),
+			wikiHandler.CreateFolder,
+		)
 		wiki.PUT(
 			"/folders/:folder_id",
 			g.KBContentWriteFromWikiKBIDParam("kb_id"),
@@ -499,7 +529,12 @@ func RegisterWikiPageRoutes(r *gin.RouterGroup, wikiHandler *handler.WikiPageHan
 
 		// Source document results and recovery
 		wikiRead.GET("/documents", g.Viewer(), g.KBAccessRead("kb_id"), wikiHandler.ListDocuments)
-		wiki.POST("/retry", g.KBContentWriteFromWikiKBIDParam("kb_id"), g.KBAccessWrite("kb_id"), wikiHandler.RetryDocuments)
+		wiki.POST(
+			"/retry",
+			g.KBContentWriteFromWikiKBIDParam("kb_id"),
+			g.KBAccessWrite("kb_id"),
+			wikiHandler.RetryDocuments,
+		)
 
 		// Graph and stats
 		wikiRead.GET("/graph", g.Viewer(), g.KBAccessRead("kb_id"), wikiHandler.GetGraph)
@@ -514,7 +549,12 @@ func RegisterWikiPageRoutes(r *gin.RouterGroup, wikiHandler *handler.WikiPageHan
 			wikiHandler.RebuildLinks,
 		)
 		wikiRead.GET("/lint", g.Viewer(), g.KBAccessRead("kb_id"), wikiHandler.Lint)
-		wiki.POST("/auto-fix", g.KBContentWriteFromWikiKBIDParam("kb_id"), g.KBAccessWrite("kb_id"), wikiHandler.AutoFix)
+		wiki.POST(
+			"/auto-fix",
+			g.KBContentWriteFromWikiKBIDParam("kb_id"),
+			g.KBAccessWrite("kb_id"),
+			wikiHandler.AutoFix,
+		)
 
 		// Issues
 		wikiRead.GET("/issues", g.Viewer(), g.KBAccessRead("kb_id"), wikiHandler.ListIssues)
