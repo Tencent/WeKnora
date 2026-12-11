@@ -119,6 +119,8 @@ import MyInvitationsDialog from '@/components/MyInvitationsDialog.vue'
 import { notificationPreview } from '@/utils/notificationPreview'
 import { clearReadNotifications, listNotifications, markNotificationsRead, type AppNotification, type NotificationPage, type PendingNotification } from '@/api/automation'
 
+const props = withDefaults(defineProps<{ activityEnabled?: boolean }>(), { activityEnabled: true })
+
 const POLL_MS = 60_000
 const authStore = useAuthStore()
 const router = useRouter()
@@ -225,7 +227,7 @@ function applyCounts(page: NotificationPage) {
 }
 
 async function refresh(reset = false) {
-  if (busy.value || (loading.value && !reset) || document.visibilityState === 'hidden') return
+  if (!props.activityEnabled || busy.value || (loading.value && !reset) || document.visibilityState === 'hidden') return
   const request = ++version
   loading.value = true
   try {
@@ -301,6 +303,7 @@ watch(() => [authStore.effectiveTenantId, authStore.user?.id], () => {
   if (authStore.user) void refresh(true)
 })
 onMounted(() => {
+  if (!props.activityEnabled) return
   void refresh()
   timer = setInterval(() => { void refresh() }, POLL_MS)
   document.addEventListener('visibilitychange', onVisible)

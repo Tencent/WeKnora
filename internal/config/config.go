@@ -18,6 +18,8 @@ import (
 
 // Config 应用程序总配置
 type Config struct {
+	// KnowledgeOnly exposes knowledge management and retrieval without the interactive agent runtime.
+	KnowledgeOnly   bool                   `yaml:"knowledge_only" json:"knowledge_only"`
 	Conversation    *ConversationConfig    `yaml:"conversation"     json:"conversation"`
 	Server          *ServerConfig          `yaml:"server"           json:"server"`
 	KnowledgeBase   *KnowledgeBaseConfig   `yaml:"knowledge_base"   json:"knowledge_base"`
@@ -40,6 +42,11 @@ type Config struct {
 	// against window.location.origin — fine for typical single-origin
 	// deployments. Sourced from FRONTEND_BASE_URL env at startup.
 	FrontendBaseURL string `yaml:"frontend_base_url" json:"frontend_base_url"`
+}
+
+// ChatEnabled is a deployment setting shared by the router, workers and MCP server.
+func (c *Config) ChatEnabled() bool {
+	return c == nil || !c.KnowledgeOnly
 }
 
 // AgentConfig represents the global agent settings.
@@ -578,6 +585,9 @@ func LoadConfig() (*Config, error) {
 
 	// 启用环境变量替换
 	viper.AutomaticEnv()
+	if err := viper.BindEnv("knowledge_only", "WEKNORA_KNOWLEDGE_ONLY"); err != nil {
+		return nil, err
+	}
 	viper.SetEnvKeyReplacer(strings.NewReplacer(".", "_"))
 
 	// 读取配置文件

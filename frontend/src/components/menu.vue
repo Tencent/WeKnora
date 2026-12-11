@@ -7,7 +7,7 @@
                 <sup v-if="isLiteEdition" class="lite-badge">Lite</sup>
             </div>
             <div class="logo_actions">
-                <t-tooltip v-if="assistantStore.entry === 'sidebar'" :content="assistantName" placement="bottom">
+                <t-tooltip v-if="chatEnabled && assistantStore.entry === 'sidebar'" :content="assistantName" placement="bottom">
                     <AssistantButton data-guide="assistant-entry" icon-only :icon-size="18" :label="assistantName"
                         :active="assistantStore.visible" @click="assistantStore.toggle()" />
                 </t-tooltip>
@@ -81,7 +81,7 @@
                         </div>
                     </div>
                 </t-tooltip>
-                <t-tooltip v-if="assistantStore.entry === 'sidebar'" :content="assistantName" placement="right">
+                <t-tooltip v-if="chatEnabled && assistantStore.entry === 'sidebar'" :content="assistantName" placement="right">
                     <AssistantButton data-guide="assistant-entry" class="assistant-sidebar-entry" icon-only :icon-size="18"
                         :label="assistantName" :active="assistantStore.visible" @click="assistantStore.toggle()" />
                 </t-tooltip>
@@ -123,7 +123,7 @@
             </div>
 
             <!-- 历史会话：按来源筛选后统一按日期分组展示 -->
-            <div class="submenu" v-if="!uiStore.sidebarCollapsed">
+            <div class="submenu" v-if="chatEnabled && !uiStore.sidebarCollapsed">
                 <!-- Stable, always-mounted source filter: reserving its row here
                      (instead of embedding it in the first date group, which
                      appears/disappears while a bucket loads) prevents the
@@ -326,6 +326,7 @@ const { entries: sessionActivityEntries, unread: sessionUnread } = storeToRefs(s
 let sessionActivityTimer: ReturnType<typeof setInterval> | undefined;
 const authStore = useAuthStore();
 const deploymentCapabilities = useDeploymentCapabilitiesStore();
+const chatEnabled = computed(() => deploymentCapabilities.isSupported('chat'));
 const toolboxPreview = computed(() => TOOLBOX_ITEMS.filter((item) => canAccessToolboxSection(item.key, {
     currentTenantRole: authStore.currentTenantRole,
     canAccessAllTenants: authStore.canAccessAllTenants,
@@ -340,7 +341,7 @@ const browserStackStatus = computed(() => {
     if (!browserConnection.loaded || !browserConnection.enabled || !browserConnection.device) return '';
     return browserConnection.connected ? 'connected' : 'offline';
 });
-watch(() => uiStore.sidebarBrowserStatus && toolboxPreview.value.some((tool) => tool.key === 'browserconnection'), (visible) => {
+watch(() => chatEnabled.value && uiStore.sidebarBrowserStatus && toolboxPreview.value.some((tool) => tool.key === 'browserconnection'), (visible) => {
     if (visible && !browserConnection.loaded) browserConnection.refresh().catch(() => {});
 }, { immediate: true });
 const commandPaletteStore = useCommandPaletteStore();
@@ -1080,16 +1081,11 @@ const handleSessionMutation = (event: Event) => {
 };
 
 onMounted(async () => {
-    sessionActivity.restore();
-    void sessionActivity.refresh();
-    sessionActivityTimer = setInterval(() => { void sessionActivity.refresh(); }, 5000);
     const routeName = typeof route.name === 'string' ? route.name : (route.name ? String(route.name) : '')
     currentpath.value = routeName;
     if (route.params.chatid) {
         currentSecondpath.value = `chat/${route.params.chatid}`;
     }
-
-    window.addEventListener(SESSION_MUTATION_EVENT, handleSessionMutation);
 
     isLiteEdition.value = authStore.isLiteMode
     editorResources.ensureSystemInfo().then(() => {
@@ -1101,12 +1097,18 @@ onMounted(async () => {
 
     await loadCurrentKbInfo((route.params as any)?.kbId as string)
 
-    await loadSessionOriginMeta();
-    await getMessageList();
-    const initialChatId = route.params.chatid as string | undefined;
-    if (initialChatId) {
-        ensureSessionInSidebar(initialChatId);
-        await syncActiveBucketFromChat(initialChatId);
+    if (chatEnabled.value) {
+        sessionActivity.restore();
+        void sessionActivity.refresh();
+        sessionActivityTimer = setInterval(() => { void sessionActivity.refresh(); }, 5000);
+        window.addEventListener(SESSION_MUTATION_EVENT, handleSessionMutation);
+        await loadSessionOriginMeta();
+        await getMessageList();
+        const initialChatId = route.params.chatid as string | undefined;
+        if (initialChatId) {
+            ensureSessionInSidebar(initialChatId);
+            await syncActiveBucketFromChat(initialChatId);
+        }
     }
     // 若组织列表未加载则拉取一次，用于侧栏「待审批」角标
     if (deploymentCapabilities.isSupported('organizations') && orgStore.organizations.length === 0) {

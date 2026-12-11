@@ -14,7 +14,7 @@ function deferred<T>() {
   const promise = new Promise<T>(r => { resolve = r })
   return { promise, resolve }
 }
-function setup(t: TestContext, api: Record<string, unknown>) {
+function setup(t: TestContext, api: Record<string, unknown>, activityEnabled = true) {
   const f = fixture(t)
   const auth = vue.reactive({ user: { id: 'owner' }, effectiveTenantId: 1, pendingInvitationCount: 1 })
   const routes: string[] = []
@@ -26,7 +26,7 @@ function setup(t: TestContext, api: Record<string, unknown>) {
     'tdesign-vue-next': { MessagePlugin: { error: (message: string) => { errors.push(message) } } },
     '@/stores/auth': { useAuthStore: () => auth }, '@/api/automation': api,
     '@/utils/notificationPreview': { notificationPreview },
-  })
+  }, { activityEnabled })
   return { ...component, auth, routes, errors }
 }
 
@@ -224,4 +224,15 @@ test('workspace switches reset banners, and older results revealed by clearing h
   response = page([{ ...notice('older'), created_at: '2026-10-19T00:00:00Z' }])
   await vm.refresh()
   assert.equal(vm.banners.length, 0)
+})
+
+test('knowledge-only workspaces keep pending invitations without polling agent activity', async t => {
+  let requests = 0
+  const { vm, auth } = setup(t, { listNotifications: async () => { requests++; return page() } }, false)
+  await vm.refresh(true)
+  assert.equal(requests, 0)
+  assert.equal(vm.badgeCount, 1)
+  auth.pendingInvitationCount = 2
+  await vue.nextTick()
+  assert.equal(vm.badgeCount, 2)
 })

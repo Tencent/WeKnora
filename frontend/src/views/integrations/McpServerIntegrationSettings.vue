@@ -408,7 +408,7 @@ async function loadOptions() {
     const [kbResult, sharedKbResult, agentResult] = await Promise.allSettled([
       chatResources.ensureKnowledgeBases(),
       orgStore.fetchSharedKnowledgeBases(),
-      chatResources.ensureAgents(),
+      catalog.value.groups.includes('chat') ? chatResources.ensureAgents() : Promise.resolve(),
     ])
     const kbRows = kbResult.status === 'fulfilled'
       ? (chatResources.rawKnowledgeBases as Array<{ id: string | number; name?: string }>)

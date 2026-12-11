@@ -125,3 +125,10 @@ test('skill settings need a remote sandbox or the host sandbox', () => {
   assert.equal(skillSettingsSupported({ 'settings.sandbox': { supported: true } }), false)
   assert.equal(skillSettingsSupported({ 'settings.sandbox': { supported: false }, 'settings.sandbox.host': { supported: true } }), false)
 })
+
+test('chat remains available with an older backend and can be switched off in either edition', () => {
+  for (const edition of ['standard', 'lite']) {
+    assert.equal(isDeploymentCapabilitySupported({}, 'chat', { edition }), true)
+    assert.equal(isDeploymentCapabilitySupported({ chat: { supported: false, reason: 'knowledge_only' } }, 'chat', { edition }), false)
+  }
+})
