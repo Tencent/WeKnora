@@ -147,6 +147,96 @@ func TestWikiDerivedRefreshCurrentSourcesHistoryAndIdempotency(t *testing.T) {
 	}
 }
 
+func TestWikiDerivedRefreshHistoricalSubjectReevaluatesWhenSourceChanges(t *testing.T) {
+	db, svc, old := wikiPublishedSourceRefreshFixture(t, false)
+	svc.knowledgeSvc.(*knowledgeService).repo = repository.NewKnowledgeRepository(db)
+	svc.chunkRepo = repository.NewChunkRepository(db)
+	ctx, err := svc.personalWikiProofContext(context.Background(), "public-two", "public-two-doc")
+	require.NoError(t, err)
+	model := &derivedRefreshModel{answer: "WIKI_SUBJECT_UNSUPPORTED"}
+	updates := reconcileWikiDerivedRefresh(ctx, WikiPendingOp{KnowledgeID: "public-two-doc"}, nil)
+	changed, _, _, err := svc.reduceSlugUpdates(
+		ctx, model, "public-two", old.Slug, updates, 1, &WikiBatchContext{}, nil)
+	require.NoError(t, err)
+	require.True(t, changed)
+	var archived types.WikiPage
+	require.NoError(t, db.First(&archived, "id=?", old.ID).Error)
+	require.Equal(t, types.WikiPageStatusArchived, archived.Status)
+
+	unchanged, err := svc.personalWikiProofContext(context.Background(), "public-two", "public-two-doc")
+	require.NoError(t, err)
+	require.Empty(t, reconcileWikiDerivedRefresh(unchanged, WikiPendingOp{KnowledgeID: "public-two-doc"}, nil),
+		"unchanged historical notices cannot repeatedly incur generation work")
+	require.NoError(t, db.Model(&types.Chunk{}).Where("knowledge_id=?", "public-two-doc").
+		Update("content", "Current source explicitly supports this subject and its relationship.").Error)
+	require.NoError(t, db.Model(&types.Knowledge{}).Where("id=?", "public-two-doc").
+		Update("title", "A new verified source revision").Error)
+	current, err := svc.personalWikiProofContext(context.Background(), "public-two", "public-two-doc")
+	require.NoError(t, err)
+	updates = reconcileWikiDerivedRefresh(current, WikiPendingOp{KnowledgeID: "public-two-doc"}, nil)
+	require.Len(t, updates, 1, "a new source revision must reconsider its historical topic")
+	require.Equal(t, old.Slug, updates[0].Slug)
+	model.answer = "SUMMARY: Current supported relationship\n# Before\nThe current source supports this relationship."
+	changed, _, _, err = svc.reduceSlugUpdates(current, model, "public-two", old.Slug, updates, 1,
+		&WikiBatchContext{}, nil)
+	if db.Name() == "sqlite" && err != nil {
+		require.ErrorContains(t, err, "published Wiki snapshot requires PostgreSQL")
+		var retained types.WikiPage
+		require.NoError(t, db.First(&retained, "id=?", old.ID).Error)
+		require.Equal(t, archived.Content, retained.Content)
+		require.Equal(t, archived.Version, retained.Version)
+		return
+	}
+	require.NoError(t, err)
+	require.True(t, changed)
+	var restored types.WikiPage
+	require.NoError(t, db.First(&restored, "id=?", old.ID).Error)
+	require.Equal(t, old.Slug, restored.Slug)
+	require.Equal(t, types.WikiPageStatusDraft, restored.Status)
+	require.Greater(t, restored.Version, archived.Version)
+	require.Contains(t, model.messages[0].Content, "Current source explicitly supports")
+	require.NotContains(t, model.messages[0].Content, archived.Content)
+	var metadata struct {
+		Lifecycle struct {
+			State string `json:"state"`
+		} `json:"wiki_derived_refresh"`
+		Proofs []json.RawMessage `json:"wiki_derived_revision_proofs"`
+	}
+	require.NoError(t, json.Unmarshal(restored.PageMetadata, &metadata))
+	require.Equal(t, "current", metadata.Lifecycle.State)
+	require.Len(t, metadata.Proofs, 2, "retain both original-body and historical-notice evidence")
+	var history types.WikiPageRevision
+	require.NoError(t, db.First(&history, "page_id=? AND version=?", old.ID, old.Version).Error)
+	require.Equal(t, old.Content, history.Content)
+	require.NoError(t, db.First(&types.WikiPageRevision{}, "page_id=? AND version=?", old.ID, archived.Version).Error)
+}
+
+func TestWikiDerivedRefreshHistoricalSubjectRequiresAllChangedSources(t *testing.T) {
+	db, svc, old := wikiPublishedSourceRefreshFixture(t, true)
+	svc.knowledgeSvc.(*knowledgeService).repo = repository.NewKnowledgeRepository(db)
+	svc.chunkRepo = repository.NewChunkRepository(db)
+	ctx, err := svc.personalWikiProofContext(context.Background(), "public-two", "public-two-doc")
+	require.NoError(t, err)
+	model := &derivedRefreshModel{answer: "WIKI_SUBJECT_UNSUPPORTED"}
+	updates := reconcileWikiDerivedRefresh(ctx, WikiPendingOp{KnowledgeID: "public-two-doc"}, nil)
+	changed, _, _, err := svc.reduceSlugUpdates(
+		ctx, model, "public-two", old.Slug, updates, 1, &WikiBatchContext{}, nil)
+	require.NoError(t, err)
+	require.True(t, changed)
+	var archived types.WikiPage
+	require.NoError(t, db.First(&archived, "id=?", old.ID).Error)
+	require.NoError(t, db.Model(&types.Knowledge{}).Where("id=?", "other-current").
+		Update("title", "A different dependency changed").Error)
+	_, err = svc.personalWikiProofContext(context.Background(), "public-two", "public-two-doc")
+	require.ErrorIs(t, err, repository.ErrWikiMCPUnverified,
+		"a delivery cannot authorize a different changed dependency")
+	var retained types.WikiPage
+	require.NoError(t, db.First(&retained, "id=?", old.ID).Error)
+	require.Equal(t, archived.Content, retained.Content)
+	require.Equal(t, archived.Version, retained.Version)
+	require.Equal(t, 1, model.calls)
+}
+
 func TestWikiDerivedRefreshFailureAndConcurrentChangeKeepOldPage(t *testing.T) {
 	for _, mode := range []string{"provider", "source", "page"} {
 		t.Run(mode, func(t *testing.T) {

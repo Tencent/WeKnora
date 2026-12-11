@@ -48,6 +48,33 @@ func wikiDerivedRefreshTarget(
 	return t, nil
 }
 
+// A historical topic is not a permanent exclusion. A changed, verified source
+// may support it again. Capture metadata only and reuse the exact row/source CAS;
+// unchanged historical notices remain outside prompts and do not incur work.
+func captureWikiHistoricalRefresh(
+	tx *gorm.DB, page *types.WikiPage, proof *wikiGenerationProof,
+	published map[string]bool, state *wikiPreservingGeneration,
+) error {
+	target, err := wikiDerivedRefreshTarget(tx, page, proof)
+	if err != nil {
+		return err
+	}
+	if len(target.ChangedSources) == 0 {
+		return nil
+	}
+	for _, id := range target.ChangedSources {
+		if !published[id] || proof.Sources[id] == "" || proof.EmptySources[id] {
+			return ErrWikiMCPUnverified
+		}
+	}
+	if state.stale[page.Slug] != "" {
+		return ErrWikiPageConflict
+	}
+	state.stale[page.Slug] = wikiDigest(page)
+	state.refresh[page.Slug] = target
+	return nil
+}
+
 // WikiDerivedRefreshTargets enumerates only stale, sealed pages affected by this
 // document's actual dependency change. Valid pages and unrelated pages are absent.
 func WikiDerivedRefreshTargets(ctx context.Context, knowledge string) []WikiDerivedRefreshTarget {

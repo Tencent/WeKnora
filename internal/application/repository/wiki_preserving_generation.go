@@ -152,6 +152,11 @@ func beginWikiPreservingGeneration(
 				if err := verifyWikiSeal(page, proof, &seal, nil, false); err != nil {
 					return err
 				}
+				if published != nil {
+					if err := captureWikiHistoricalRefresh(tx, page, proof, published, state); err != nil {
+						return err
+					}
+				}
 				continue
 			}
 			err := verifyWikiProof(tx, page, proof, false, nil)
