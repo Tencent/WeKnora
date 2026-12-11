@@ -8,6 +8,8 @@ import (
 	"fmt"
 	"io"
 	"os"
+	"regexp"
+	"strconv"
 	"strings"
 	"time"
 
@@ -53,6 +55,122 @@ const (
 		"6. If there is absolutely no recognizable text content in the image, reply ONLY with: No text content.\n" +
 		"</instructions>"
 )
+
+var mdImageRefPattern = regexp.MustCompile(`!\[[^\]]*\]\([^)]*\)`)
+
+// extractSurroundingText extracts a clean rune-bounded text window around
+// imageURL from the parent chunk content so VLM captions retain document/figure
+// context. The three sizes come from the pipeline's context_chars setting.
+func extractSurroundingText(content, imageURL string, beforeRunes, afterRunes, fallbackRunes int) string {
+	if strings.TrimSpace(content) == "" {
+		return ""
+	}
+	if beforeRunes <= 0 || afterRunes <= 0 || fallbackRunes <= 0 {
+		return ""
+	}
+	clean := func(s string) string {
+		s = mdImageRefPattern.ReplaceAllString(s, "")
+		return strings.TrimSpace(s)
+	}
+	if imageURL != "" {
+		if idx := strings.Index(content, imageURL); idx >= 0 {
+			// Cut the whole Markdown image reference, not only the URL: the
+			// link prefix ("![alt](") and its closing ")" would otherwise leak
+			// into the context as stray punctuation.
+			start := idx
+			if open := strings.LastIndex(content[:idx], "!["); open >= 0 && idx-open <= 8 {
+				start = open
+			}
+			pre := []rune(clean(content[:start]))
+			if len(pre) > beforeRunes {
+				pre = pre[len(pre)-beforeRunes:]
+			}
+			postStart := idx + len(imageURL)
+			if endParen := strings.Index(content[postStart:], ")"); endParen >= 0 && endParen < 16 {
+				postStart += endParen + 1
+			}
+			post := []rune(clean(content[postStart:]))
+			if len(post) > afterRunes {
+				post = post[:afterRunes]
+			}
+			merged := strings.TrimSpace(string(pre) + " " + string(post))
+			if merged != "" {
+				return merged
+			}
+		}
+	}
+	runes := []rune(clean(content))
+	if len(runes) > fallbackRunes {
+		runes = runes[:fallbackRunes]
+	}
+	return strings.TrimSpace(string(runes))
+}
+
+// contextWindow turns the stored context_chars setting into the window read
+// before and after the image. Two thirds lead the image on purpose: a figure's
+// section heading and caption precede it far more often than they follow. The
+// total doubles as the fallback window when the image URL cannot be located.
+func contextWindow(value any) (before, after, total int) {
+	total = 320
+	switch v := value.(type) {
+	case string:
+		if n, err := strconv.Atoi(strings.TrimSpace(v)); err == nil {
+			total = n
+		}
+	case int:
+		total = v
+	case int64:
+		total = int(v)
+	case float64:
+		total = int(v)
+	case json.Number:
+		if n, err := v.Int64(); err == nil {
+			total = int(n)
+		}
+	}
+	if total < 40 {
+		total = 40
+	}
+	before = total * 2 / 3
+	after = total - before
+	return before, after, total
+}
+
+func (s *ImageMultimodalService) enrichVLMContextInstructions(
+	ctx context.Context,
+	r *runContext,
+) types.VLMConfig {
+	cfg := r.vlmCfg
+	if !r.BoolParam(types.ImageContextEnabledKey) {
+		return cfg
+	}
+	payload := r.payload
+	beforeRunes, afterRunes, fallbackRunes := contextWindow(r.Param(types.ImageContextCharsKey))
+	var parts []string
+	if payload.KnowledgeID != "" && s.knowledgeRepo != nil {
+		if k, err := s.knowledgeRepo.GetKnowledgeByIDOnly(ctx, payload.KnowledgeID); err == nil && k != nil && strings.TrimSpace(k.Title) != "" {
+			parts = append(parts, "[所属文档] "+strings.TrimSpace(k.Title))
+		}
+	}
+	if payload.ChunkID != "" && s.chunkService != nil {
+		if ch, err := s.chunkService.GetChunkByIDOnly(ctx, payload.ChunkID); err == nil && ch != nil {
+			if snippet := extractSurroundingText(ch.Content, payload.ImageURL, beforeRunes, afterRunes, fallbackRunes); snippet != "" {
+				parts = append(parts, "[图片上下文] "+snippet)
+			}
+		}
+	}
+	if len(parts) == 0 {
+		return cfg
+	}
+	parts = append(parts, "[上下文使用约束] 上述上下文仅用于明确图片所属的文档、机构、年份、章节与图表标题（做到图文互注）；严禁将上下文中未在图片里实际绘制的数值或文字编造为图片内容。")
+	ctxBlock := strings.Join(parts, "\n")
+	if strings.TrimSpace(cfg.CustomInstructions) != "" {
+		cfg.CustomInstructions = strings.TrimSpace(cfg.CustomInstructions) + "\n\n" + ctxBlock
+	} else {
+		cfg.CustomInstructions = ctxBlock
+	}
+	return cfg
+}
 
 func buildVLMCaptionPrompt(ctx context.Context, cfg types.VLMConfig) string {
 	language := strings.TrimSpace(cfg.DescriptionLanguage)
@@ -390,6 +508,9 @@ func (s *ImageMultimodalService) processImage(
 		// the action reports "unavailable" and OCR reads the original bytes.
 		preprocessor: s.docReader,
 	}
+	// Read through the run context, so the switch and window size come from the
+	// pipeline's own slot and fall back to the defaults that pipeline declares.
+	rc.vlmCfg = s.enrichVLMContextInstructions(ctx, rc)
 	// Recorded here rather than inside a pipeline's Run: a run that returns early
 	// with an error still did the actions it did, and "what ran before it failed"
 	// is exactly what a trace is for.
