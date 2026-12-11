@@ -23,6 +23,17 @@ const (
 type wikiModelCheckpoint struct {
 	key, field, purpose string
 	validate            func(context.Context) bool
+	durableBase         string
+	pages               *wikiPageService
+}
+
+func wikiModelStagePurpose(purpose string) bool {
+	switch purpose {
+	case "wiki_summary", "wiki_knowledge_extract", "wiki_candidate_slug", "wiki_chunk_citation", "wiki_deduplication":
+		return true
+	default:
+		return false
+	}
 }
 
 func (s *wikiIngestService) wikiModelCheckpoint(
@@ -33,9 +44,7 @@ func (s *wikiIngestService) wikiModelCheckpoint(
 	}
 	// Cache only source-derived map stages. Page rewrites, directory changes
 	// and other operations still run against their fresh page dependencies.
-	switch purpose {
-	case "wiki_summary", "wiki_knowledge_extract", "wiki_candidate_slug", "wiki_chunk_citation":
-	default:
+	if !wikiModelStagePurpose(purpose) {
 		return nil
 	}
 	tenant, kb, inputs, ok := repository.WikiModelCheckpointScope(ctx)
@@ -67,13 +76,25 @@ func (s *wikiIngestService) wikiModelCheckpoint(
 		return nil
 	}
 	digest := sha256.Sum256(b)
-	return &wikiModelCheckpoint{
+	checkpoint := &wikiModelCheckpoint{
 		key:   fmt.Sprintf("wiki:model-checkpoint:v1:{%d:%s}", tenant, kb),
 		field: hex.EncodeToString(digest[:]), purpose: purpose,
 		validate: func(fresh context.Context) bool {
 			return repository.WikiModelCheckpointReady(fresh, pages.repo, kb, inputs)
 		},
 	}
+	var recovery physicalcall.Metadata
+	physicalcall.ApplySourceRecovery(ctx, &recovery)
+	if recovery.RecoveryPlanID != "" {
+		// Bind the exact rendered request and resolved model. The repository
+		// separately saves and restores the complete actual input receipt;
+		// unrelated pipeline page progress must not erase a completed stage.
+		checkpoint.durableBase = physicalDigest([]any{
+			"wiki-model-stage-v1", tenant, kb, modelID, config, purpose, requestKey,
+		})
+		checkpoint.pages = pages
+	}
+	return checkpoint
 }
 
 func validWikiModelCheckpoint(purpose string, result wikiTemplateResult) bool {
@@ -91,9 +112,52 @@ func validWikiModelCheckpoint(purpose string, result wikiTemplateResult) bool {
 		var parsed combinedExtraction
 		return json.Unmarshal([]byte(cleanLLMJSON(result.Content)), &parsed) == nil &&
 			(len(parsed.Entities) > 0 || len(parsed.Concepts) > 0)
+	case "wiki_deduplication":
+		var parsed struct {
+			Merges map[string]string `json:"merges"`
+		}
+		return json.Unmarshal([]byte(cleanLLMJSON(result.Content)), &parsed) == nil && parsed.Merges != nil
 	default:
 		return false
 	}
+}
+
+type wikiSavedModelStage struct {
+	Purpose string             `json:"purpose"`
+	Result  wikiTemplateResult `json:"result"`
+}
+
+// Reuse the existing protected Map receipt store rather than introducing a
+// second task or result framework. A stage receipt grants no publication rights.
+func loadDurableWikiModelStage(ctx context.Context, checkpoint *wikiModelCheckpoint) (wikiTemplateResult, bool, error) {
+	if checkpoint == nil || checkpoint.durableBase == "" {
+		return wikiTemplateResult{}, false, nil
+	}
+	raw, found, err := repository.LoadWikiSourceMapCheckpoint(ctx, checkpoint.pages.repo, checkpoint.durableBase)
+	if err != nil || !found {
+		return wikiTemplateResult{}, false, err
+	}
+	var stage wikiSavedModelStage
+	if json.Unmarshal(raw, &stage) != nil || stage.Purpose != checkpoint.purpose ||
+		!validWikiModelCheckpoint(stage.Purpose, stage.Result) {
+		return wikiTemplateResult{}, false, repository.ErrWikiCheckpointConflict
+	}
+	physicalcall.NoteSourceRecoveryReuse(ctx, "map_result")
+	return stage.Result, true, nil
+}
+
+func saveDurableWikiModelStage(ctx context.Context, checkpoint *wikiModelCheckpoint, result wikiTemplateResult) error {
+	if checkpoint == nil || checkpoint.durableBase == "" {
+		return nil
+	}
+	if !validWikiModelCheckpoint(checkpoint.purpose, result) {
+		return repository.ErrWikiCheckpointConflict
+	}
+	raw, err := json.Marshal(wikiSavedModelStage{Purpose: checkpoint.purpose, Result: result})
+	if err != nil {
+		return err
+	}
+	return repository.SaveWikiSourceMapCheckpoint(ctx, checkpoint.pages.repo, checkpoint.durableBase, raw)
 }
 
 func (s *wikiIngestService) loadWikiModelCheckpoint(

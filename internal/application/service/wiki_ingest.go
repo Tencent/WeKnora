@@ -3146,7 +3146,24 @@ func (s *wikiIngestService) generateWithTemplateResult(
 	generateModel := func(callCtx context.Context) (interface{}, error) {
 		ctx := callCtx
 		checkpoint := s.wikiModelCheckpoint(ctx, chatModel.GetModelID(), purpose, requestKey)
+		var recovery physicalcall.Metadata
+		physicalcall.ApplySourceRecovery(ctx, &recovery)
+		if recovery.RecoveryPlanID != "" && wikiModelStagePurpose(purpose) {
+			if checkpoint == nil || checkpoint.durableBase == "" {
+				return wikiTemplateResult{}, repository.ErrWikiCheckpointUnavailable
+			}
+			if result, found, err := loadDurableWikiModelStage(ctx, checkpoint); err != nil {
+				noteWikiSourceMapFailure(ctx, "map_stage_lookup", err)
+				return wikiTemplateResult{}, err
+			} else if found {
+				return result, nil
+			}
+		}
 		if result, ok := s.loadWikiModelCheckpoint(ctx, checkpoint); ok {
+			if err := saveDurableWikiModelStage(ctx, checkpoint, result); err != nil {
+				noteWikiSourceMapFailure(ctx, "map_stage_save", err)
+				return wikiTemplateResult{}, err
+			}
 			return result, nil
 		}
 		releaseWarmup := func() {}
@@ -3282,6 +3299,10 @@ func (s *wikiIngestService) generateWithTemplateResult(
 		}
 
 		result := wikiTemplateResult{Content: content, FinishReason: finishReason}
+		if err := saveDurableWikiModelStage(ctx, checkpoint, result); err != nil {
+			noteWikiSourceMapFailure(ctx, "map_stage_save", err)
+			return wikiTemplateResult{}, err
+		}
 		s.saveWikiModelCheckpoint(ctx, checkpoint, result)
 		return result, nil
 	}
