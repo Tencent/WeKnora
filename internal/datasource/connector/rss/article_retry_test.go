@@ -176,3 +176,14 @@ func TestIncrementalPreservesFullTextDuringRefreshFailure(t *testing.T) {
 	require.EqualValues(t, 4, f.articleReads.Load(), "recovery should cache the changed feed signal")
 	require.EqualValues(t, 1, f.healthyReads.Load())
 }
+
+func TestFallbackFeedHTMLKeepsAbsoluteResourceURLs(t *testing.T) {
+	f := newArticleRetryFeed(t)
+	f.summary = `<p>Full feed body <a href="notes.html">notes</a></p><img src="/images/chart.png" alt="Chart">`
+	cfg := makeConfig(f.server.URL+"/feed.xml", "")
+	items, err := NewConnector().FetchAll(context.Background(), cfg, nil)
+	require.NoError(t, err)
+	require.NotEmpty(t, items)
+	require.Contains(t, string(items[0].Content), f.server.URL+"/notes.html")
+	require.Contains(t, string(items[0].Content), f.server.URL+"/images/chart.png")
+}
