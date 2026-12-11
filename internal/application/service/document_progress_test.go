@@ -59,7 +59,7 @@ func progressTestDB(t *testing.T) *gorm.DB {
 		db, err := gorm.Open(postgres.Open(dsn+" search_path="+schema), config)
 		require.NoError(t, err)
 		require.NoError(t, db.AutoMigrate(&types.Tenant{}, &types.KnowledgeBase{}, &types.Knowledge{},
-			&types.KnowledgeProcessingSpan{}, &types.TaskPendingOp{}, &types.TaskDeadLetter{}))
+			&types.KnowledgeProcessingSpan{}, &types.TaskPendingOp{}, &types.TaskDeadLetter{}, &types.WikiIngestResult{}))
 		t.Cleanup(func() {
 			connection, err := db.DB()
 			require.NoError(t, err)
@@ -76,7 +76,7 @@ func progressTestDB(t *testing.T) *gorm.DB {
 	})
 	require.NoError(t, err)
 	require.NoError(t, db.AutoMigrate(&types.Tenant{}, &types.KnowledgeBase{}, &types.Knowledge{},
-		&types.KnowledgeProcessingSpan{}, &types.TaskPendingOp{}, &types.TaskDeadLetter{}))
+		&types.KnowledgeProcessingSpan{}, &types.TaskPendingOp{}, &types.TaskDeadLetter{}, &types.WikiIngestResult{}))
 	connection, err := db.DB()
 	require.NoError(t, err)
 	t.Cleanup(func() { require.NoError(t, connection.Close()) })
@@ -166,6 +166,60 @@ func TestDocumentProgressSeparatesCurrentAttemptAndFailureHistory(t *testing.T) 
 	require.NoError(t, db.First(&stored, dead.ID).Error)
 	require.Equal(t, dead.LastError, stored.LastError)
 	require.JSONEq(t, string(dead.Payload), string(stored.Payload))
+}
+
+func TestDocumentProgressUsesCurrentWikiCheckpointOutcome(t *testing.T) {
+	db := progressTestDB(t)
+	s := NewDocumentProgressService(db, nil)
+	for _, tc := range []struct {
+		id         string
+		result     string
+		attempt    int
+		span       string
+		wikiStatus string
+		stage      string
+	}{
+		{"recovered", "completed", 2, types.SpanStatusFailed, "completed", types.SpanStatusDone},
+		{"partial", "partial", 2, types.SpanStatusDone, "failed", types.SpanStatusFailed},
+		{"obsolete", "completed", 1, types.SpanStatusFailed, "failed", types.SpanStatusFailed},
+	} {
+		t.Run(tc.id, func(t *testing.T) {
+			seedProgressDocument(t, db, tc.id, true)
+			addProgressSpan(t, db, tc.id, 2, "postprocess.wiki", tc.span)
+			require.NoError(t, db.Create(&types.WikiIngestResult{
+				KnowledgeID: tc.id, TenantID: 1, KnowledgeBaseID: "kb", SourceAttempt: tc.attempt,
+				Status: tc.result, Checkpoint: json.RawMessage(`{}`),
+			}).Error)
+			if tc.id == "recovered" {
+				require.NoError(t, db.Create(&types.TaskDeadLetter{
+					TenantID: 1, TaskType: types.TypeWikiIngest, Scope: types.TaskScopeKnowledgeBase,
+					ScopeID: "kb", RelatedID: tc.id, Payload: json.RawMessage(`{"attempt":2}`),
+					LastError: "original 524", FailCount: 1, FailedAt: time.Now(),
+				}).Error)
+			}
+			detail, err := s.Detail(context.Background(), tc.id)
+			require.NoError(t, err)
+			require.Equal(t, tc.wikiStatus, detail.Document.WikiStatus)
+			require.Len(t, detail.Document.Stages, 1)
+			require.Equal(t, tc.stage, detail.Document.Stages[0].Status)
+			if tc.id == "recovered" {
+				require.Len(t, detail.Failures, 1)
+				require.Equal(t, "original 524", detail.Failures[0].LastError)
+			}
+			for _, filter := range []string{"completed", "unfinished", "failed"} {
+				page, err := s.List(context.Background(), DocumentProgressFilter{
+					Search: tc.id, Status: filter, Page: 1, PageSize: 25,
+				})
+				require.NoError(t, err)
+				if filter == tc.wikiStatus || (filter == "unfinished" && tc.wikiStatus == "failed") {
+					require.Len(t, page.Documents, 1)
+					require.Equal(t, tc.wikiStatus, page.Documents[0].WikiStatus)
+				} else {
+					require.Empty(t, page.Documents)
+				}
+			}
+		})
+	}
 }
 
 func TestDocumentProgressFiltersAndScopeBoundaries(t *testing.T) {
