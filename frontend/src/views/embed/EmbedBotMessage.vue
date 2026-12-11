@@ -85,6 +85,8 @@ type EmbedSession = {
   isRagMode?: boolean
   isAgentMode?: boolean
   showThink?: boolean
+  thinking?: boolean
+  thinkContent?: string
   hideContent?: boolean
   is_completed?: boolean
   agentEventStream?: Array<Record<string, unknown>>

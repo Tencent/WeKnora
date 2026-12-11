@@ -553,24 +553,19 @@ func (r *wikiPageRepository) List(ctx context.Context, req *types.WikiPageListRe
 	if req.Status != "" {
 		query = query.Where("status = ?", req.Status)
 	}
-	if req.Query != "" {
-		pattern := "%" + escapeLikeKeyword(req.Query) + "%"
-		if dialect.IsSQLite(r.db) {
-			// SQLite does not provide PostgreSQL's full-text functions or casts.
-			// Search the same user-visible fields with a case-insensitive LIKE.
+	if terms := strings.Fields(req.Query); len(terms) > 0 {
+		// Match each whitespace-separated keyword as a case-insensitive
+		// substring across title, content, and aliases on both PostgreSQL and
+		// SQLite. Splitting terms preserves PostgreSQL's prior multi-word
+		// cross-field plainto_tsquery matching while restoring Chinese
+		// substring search that 'simple' tsvector could not segment.
+		for _, term := range terms {
+			pattern := "%" + escapeLikeKeyword(term) + "%"
 			query = query.Where(
-				"(LOWER(COALESCE(title, '')) LIKE LOWER(?) ESCAPE ? OR "+
-					"LOWER(COALESCE(content, '')) LIKE LOWER(?) ESCAPE ? OR "+
+				"(LOWER(title) LIKE LOWER(?) ESCAPE ? OR "+
+					"LOWER(content) LIKE LOWER(?) ESCAPE ? OR "+
 					"LOWER(CAST(aliases AS TEXT)) LIKE LOWER(?) ESCAPE ?)",
 				pattern, likeEscapeChar, pattern, likeEscapeChar, pattern, likeEscapeChar,
-			)
-		} else {
-			// Use PostgreSQL full-text search + ILIKE for aliases.
-			query = query.Where(
-				"(to_tsvector('simple', coalesce(title, '') || ' ' || "+
-					"coalesce(content, '')) @@ plainto_tsquery('simple', ?) OR "+
-					"aliases::text ILIKE ? ESCAPE ?)",
-				req.Query, pattern, likeEscapeChar,
 			)
 		}
 	}
@@ -806,10 +801,10 @@ func (r *wikiPageRepository) ListBySourceRef(
 // column so the wiki ingest pipeline doesn't have to load full rows when
 // it only needs a "before" set of slugs.
 //
-// On PostgreSQL, backed by idx_wiki_pages_source_refs (GIN jsonb_path_ops) for
-// the containment branch and idx_wiki_pages_source_refs_text for the legacy
-// text-LIKE branch — both added in migration 000041. On SQLite, matches array
-// elements via json_each().
+// On PostgreSQL, the containment branch uses idx_wiki_pages_source_refs (GIN
+// jsonb_path_ops, included by migration 000041). The legacy text-LIKE branch
+// is a substring match, so migration 000143 drops the tsvector index that
+// could never serve it. On SQLite, matches array elements via json_each().
 func (r *wikiPageRepository) ListSlugsBySourceRef(
 	ctx context.Context, kbID string, sourceKnowledgeID string,
 ) ([]string, error) {

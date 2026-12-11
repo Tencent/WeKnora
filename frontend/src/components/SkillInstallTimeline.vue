@@ -73,6 +73,7 @@
 import { onUnmounted, reactive, ref, watch } from 'vue'
 import { fetchEventSource } from '@microsoft/fetch-event-source'
 import { useChatStreamHandler } from '@/composables/useChatStreamHandler'
+import type { ChatMessage, ChatStreamEvent, InstallOutputEventData } from '@/api/chat/streamTypes'
 import { getMessageList } from '@/api/chat'
 import { configSkillTranscriptUrl, getConfigSkillGuidance, steerConfigSkill, reinstallConfigSkill, type SkillInstallGuidanceState } from '@/api/system'
 import { getApiBaseUrl } from '@/utils/api-base'
@@ -146,9 +147,10 @@ async function sendGuidance() {
       emit('restarted')
     }
     guidanceText.value = ''
-  } catch (err: any) {
+  } catch (err: unknown) {
     if (epoch === guidanceEpoch) {
-      guidanceError.value = err?.response?.data?.error?.message || err?.message || i18n.global.t('settings.sandbox.skillGuidance.failed')
+      const apiErr = err as { response?: { data?: { error?: { message?: string } } }; message?: string }
+      guidanceError.value = apiErr?.response?.data?.error?.message || apiErr?.message || i18n.global.t('settings.sandbox.skillGuidance.failed')
     }
   } finally {
     sendingGuidance.value = false
@@ -167,8 +169,8 @@ watch(
 )
 onUnmounted(() => { guidanceEpoch++; clearTimeout(guidanceTimer) })
 
-const messages = reactive<any[]>([])
-const commandOutput = ref<{ command: string; started_at: string; output: string; done: boolean } | null>(null)
+const messages = reactive<ChatMessage[]>([])
+const commandOutput = ref<InstallOutputEventData | null>(null)
 const loading = ref(false)
 const isReplying = ref(false)
 const currentAssistantMessageId = ref('')
@@ -210,11 +212,11 @@ function applyPrompt(content: string) {
 }
 
 async function loadPersisted(run: number) {
-  const res: any = await getMessageList({
+  const res = (await getMessageList({
     session_id: props.sessionId,
     limit: 100,
     created_at: '',
-  })
+  })) as { data?: ChatMessage[] } | undefined
   if (run !== openRun) return
   handleMsgList(res?.data || [])
 }
@@ -268,9 +270,9 @@ async function follow(run: number): Promise<boolean> {
       // reopening the popup after a refresh showed an empty transcript.
       if (run !== openRun) return
       if (!ev.data) return
-      let frame: any
+      let frame: ChatStreamEvent
       try {
-        frame = JSON.parse(ev.data)
+        frame = JSON.parse(ev.data) as ChatStreamEvent
       } catch {
         return
       }

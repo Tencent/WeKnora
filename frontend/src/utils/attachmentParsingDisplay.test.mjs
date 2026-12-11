@@ -45,6 +45,22 @@ test('getAttachmentParsingSummaryHtml renders parsed count', () => {
   assert.equal(html, '已解析 <strong>1</strong> 个附件')
 })
 
+test('getAttachmentParsingSummaryHtml escapes failure text', () => {
+  const html = getAttachmentParsingSummaryHtml(t, {
+    success: false,
+    error: '附件解析失败: <details open ontoggle=alert(1)>.pdf 解析失败',
+  })
+  assert.equal(html, '&lt;details open ontoggle=alert(1)&gt;.pdf 解析失败')
+})
+
+test('getAttachmentParsingSummaryHtml escapes failure text without prefix', () => {
+  const html = getAttachmentParsingSummaryHtml(t, {
+    success: false,
+    error: '<img src=x onerror=alert(1)>',
+  })
+  assert.equal(html, '&lt;img src=x onerror=alert(1)&gt;')
+})
+
 test('getAttachmentParsingSummaryHtml renders skipped count', () => {
   const html = getAttachmentParsingSummaryHtml(t, {
     success: true,

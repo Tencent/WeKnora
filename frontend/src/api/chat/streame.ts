@@ -4,8 +4,23 @@ import { generateRandomString } from '@/utils/index';
 import i18n from '@/i18n';
 import { getApiBaseUrl } from '@/utils/api-base';
 import type { AssistantAccessLevel } from '@/api/assistant';
-export type { CollaborationStatus, CollaborationTaskStatus, CollaborationProgress,
-  CollaborationStatusStreamEvent, ProgressStreamEvent, AgentStepRecord, ChatHistoryMessage } from './streamTypes';
+export type {
+  BackendStreamResponseType,
+  ExtraWireStreamResponseType,
+  StreamResponseType,
+  ChatStreamEvent,
+  ChatStreamChunk,
+  ChatMessage,
+  ChatTimelineEvent,
+  CollaborationStatus,
+  CollaborationTaskStatus,
+  CollaborationProgress,
+  CollaborationStatusStreamEvent,
+  ProgressStreamEvent,
+  AgentStepRecord,
+  ChatHistoryMessage,
+} from './streamTypes';
+import type { ChatStreamChunk } from './streamTypes';
 import {
   sanitizeStreamRequestBody,
   type StreamRequestMeta,
@@ -45,15 +60,71 @@ export interface PageSelectionPayload {
   end_line?: number
 }
 
-interface StreamOptions {
-  // 请求方法 (默认POST)
-  method?: 'GET' | 'POST'
-  // 请求头
-  headers?: Record<string, string>
-  // 请求体自动序列化
-  body?: Record<string, any>
-  // 流式渲染间隔 (ms)
-  chunkInterval?: number
+export interface StreamMentionedItem {
+  id: string
+  name: string
+  type: string
+  kb_type?: string
+  kb_id?: string
+  kb_name?: string
+  service_id?: string
+  skill_name?: string
+}
+
+export interface StreamStartParams {
+  session_id: string
+  query: string
+  knowledge_base_ids?: string[]
+  knowledge_ids?: string[]
+  tag_ids?: string[]
+  agent_enabled?: boolean
+  agent_id?: string
+  agent_source_tenant_id?: string | number
+  web_search_enabled?: boolean
+  local_browser_enabled?: boolean
+  summary_model_id?: string
+  reasoning_effort?: string
+  mcp_service_ids?: string[]
+  skill_names?: string[]
+  mentioned_items?: StreamMentionedItem[]
+  images?: Array<{ data: string }>
+  attachment_uploads?: Array<{ data: string; file_name: string; file_size: number }>
+  attachment_ids?: string[]
+  suggestion_attribution?: { suggestion_set_id: string; question_id: string }
+  question_origin?: { knowledge_base_id: string; knowledge_id?: string }
+  page_context?: PageContextPayload
+  assistant_access?: AssistantAccessLevel
+  method: 'GET' | 'POST' | string
+  url: string
+  resume_pending_id?: string
+  embed_token?: string
+  embed_session_sig?: string
+  embed_visitor_id?: string
+}
+
+interface StreamPostBody extends Record<string, unknown> {
+  query: string
+  agent_enabled: boolean
+  channel?: 'embed' | 'web'
+  knowledge_base_ids?: string[]
+  knowledge_ids?: string[]
+  agent_id?: string
+  agent_source_tenant_id?: number
+  web_search_enabled?: boolean
+  local_browser_enabled?: boolean
+  summary_model_id?: string
+  reasoning_effort?: string
+  mcp_service_ids?: string[]
+  skill_names?: string[]
+  tag_ids?: string[]
+  mentioned_items?: StreamMentionedItem[]
+  images?: Array<{ data: string }>
+  attachment_uploads?: Array<{ data: string; file_name: string; file_size: number }>
+  attachment_ids?: string[]
+  suggestion_attribution?: { suggestion_set_id: string; question_id: string }
+  question_origin?: { knowledge_base_id: string; knowledge_id?: string }
+  page_context?: PageContextPayload
+  assistant_access?: AssistantAccessLevel
 }
 
 export function useStream() {
@@ -67,7 +138,7 @@ export function useStream() {
   let streamGeneration = 0
 
   // 启动流式请求
-  const startStream = async (params: { session_id: any; query: any; knowledge_base_ids?: string[]; knowledge_ids?: string[]; tag_ids?: string[]; agent_enabled?: boolean; agent_id?: string; agent_source_tenant_id?: string | number; web_search_enabled?: boolean; local_browser_enabled?: boolean; summary_model_id?: string; reasoning_effort?: string; mcp_service_ids?: string[]; skill_names?: string[]; mentioned_items?: Array<{id: string; name: string; type: string; kb_type?: string; kb_id?: string; kb_name?: string; service_id?: string; skill_name?: string}>; images?: Array<{data: string}>; attachment_uploads?: Array<{data: string; file_name: string; file_size: number}>; attachment_ids?: string[]; suggestion_attribution?: { suggestion_set_id: string; question_id: string }; question_origin?: { knowledge_base_id: string; knowledge_id?: string }; page_context?: PageContextPayload; assistant_access?: AssistantAccessLevel; method: string; url: string; resume_pending_id?: string; embed_token?: string; embed_session_sig?: string; embed_visitor_id?: string }) => {
+  const startStream = async (params: StreamStartParams) => {
     const myGeneration = ++streamGeneration
     const streamAbort = controller
     // 重置状态
@@ -127,7 +198,7 @@ export function useStream() {
       
       // Prepare POST body with required fields for agent-chat
       // knowledge_base_ids array and agent_enabled can update Session's SessionAgentConfig
-      const postBody: any = { 
+      const postBody: StreamPostBody = {
         query: params.query,
         agent_enabled: params.agent_enabled !== undefined ? params.agent_enabled : true
       };
@@ -265,12 +336,14 @@ export function useStream() {
 
         onmessage: (ev) => {
           if (myGeneration !== streamGeneration) return
-          const parsed = JSON.parse(ev.data);
+          const parsed = JSON.parse(ev.data) as ChatStreamChunk;
           reconnectAttempts = 0;
           if (parsed?.response_type === 'agent_query' && typeof parsed.assistant_message_id === 'string') {
             receivedAssistantId = parsed.assistant_message_id;
           }
-          if (['complete', 'stop', 'error'].includes(parsed?.response_type)) receivedTerminal = true;
+          if (parsed?.response_type === 'complete' || parsed?.response_type === 'stop' || parsed?.response_type === 'error') {
+            receivedTerminal = true;
+          }
           armIdle();
           if (parsed?.response_type === 'heartbeat') return;
           // Log first answer chunk for end-to-end TTFB measurement.
@@ -353,9 +426,9 @@ export function useStream() {
     }
   }
 
-  let chunkHandler: ((data: any) => void) | null = null
+  let chunkHandler: ((data: ChatStreamChunk) => void) | null = null
   // 注册块处理器
-  const onChunk = (handler: (data: any) => void) => {
+  const onChunk = (handler: (data: ChatStreamChunk) => void) => {
     chunkHandler = handler
   }
 
