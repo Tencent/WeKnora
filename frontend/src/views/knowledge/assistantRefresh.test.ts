@@ -15,6 +15,7 @@ test('refreshes data source controls after assistant changes and stops on unmoun
     '@/stores/auth': { useAuthStore: () => ({ hasRole: () => true }) },
     '@/utils/cronHumanize': {},
     '@/composables/useConnectorLabel': { useConnectorLabel: () => ({ connectorLabel: (type: string) => type }) },
+    '@/utils/syncError': { formatSyncErrorSummary: () => '' },
     '@/api/datasource': { listDataSources },
   }, { kbId: 'kb' })
   await flush()

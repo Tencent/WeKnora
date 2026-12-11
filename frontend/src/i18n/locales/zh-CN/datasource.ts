@@ -935,7 +935,8 @@ export default {
       seafile_invalid_response: 'Seafile 返回了无法解析的响应，请检查服务器版本与反向代理配置。',
       seafile_ssrf_blocked: 'Seafile 文件下载地址被 SSRF 策略拦截，请将 fileserver 域名加入 SSRF_WHITELIST。',
       seafile_fetch_failed: '从 Seafile 获取文件失败，下次同步将重试。'
-    }
+    },
+    syncErrorMore: '等 {count} 条',
   },
   mcp: {
     testResult: {
