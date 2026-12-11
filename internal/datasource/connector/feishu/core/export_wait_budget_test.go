@@ -76,7 +76,7 @@ func TestLargeExportWaitRemainsCancellable(t *testing.T) {
 func TestExportPollBudgetIsTimeoutNotServerFailure(t *testing.T) {
 	err := &APIError{Category: ErrorCategoryTransient, Operation: "export_poll_budget_exhausted"}
 	code, value, _ := feishuFailure(err)
-	if code != "feishu_timeout" || value != "" {
+	if code != "feishu_export_timeout" || value != "" {
 		t.Fatalf("incorrect export classification: %s %s", code, value)
 	}
 }

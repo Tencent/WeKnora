@@ -205,7 +205,7 @@ func TestNoRetryOnPermissionError(t *testing.T) {
 	}
 }
 
-func TestNoRetryOnAuthError(t *testing.T) {
+func TestTenantTokenRecoveryStopsAfterOneRejection(t *testing.T) {
 	var attempts int
 	ts, cfg := retryTestServer("/target", func(w http.ResponseWriter, _ *http.Request) {
 		attempts++
@@ -217,8 +217,8 @@ func TestNoRetryOnAuthError(t *testing.T) {
 	if !errors.Is(err, ErrAuth) {
 		t.Fatalf("error = %v, want ErrAuth", err)
 	}
-	if attempts != 1 {
-		t.Fatalf("attempts = %d, want 1", attempts)
+	if attempts != 2 {
+		t.Fatalf("attempts = %d, want 2", attempts)
 	}
 }
 

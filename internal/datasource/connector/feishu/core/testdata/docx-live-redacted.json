@@ -1,0 +1,565 @@
+{
+  "provenance": "live Feishu blocks; all source text/IDs/tokens/URLs redacted",
+  "pages": [
+    {
+      "http": 200,
+      "code": 0,
+      "data": {
+        "items": [
+          {
+            "block_id": "block-0",
+            "block_type": 1,
+            "children": [
+              "block-1",
+              "block-2",
+              "block-3",
+              "block-4",
+              "block-5",
+              "block-6",
+              "block-7",
+              "block-8",
+              "block-9",
+              "block-10",
+              "block-11",
+              "block-12",
+              "block-13",
+              "block-14",
+              "block-15",
+              "block-16",
+              "block-17",
+              "block-18",
+              "block-19",
+              "outside-page",
+              "outside-page",
+              "outside-page",
+              "outside-page",
+              "outside-page",
+              "outside-page",
+              "outside-page",
+              "outside-page",
+              "outside-page",
+              "outside-page",
+              "outside-page",
+              "outside-page",
+              "outside-page",
+              "outside-page"
+            ],
+            "parent_id": "outside-page"
+          },
+          {
+            "block_id": "block-1",
+            "block_type": 5,
+            "heading3": {
+              "elements": [
+                {
+                  "text_run": {
+                    "content": "[redacted]",
+                    "text_element_style": {
+                      "bold": false,
+                      "inline_code": false,
+                      "italic": false,
+                      "strikethrough": false,
+                      "underline": false
+                    }
+                  }
+                }
+              ],
+              "style": {
+                "align": 1,
+                "folded": false
+              }
+            },
+            "parent_id": "block-0"
+          },
+          {
+            "block_id": "block-2",
+            "block_type": 2,
+            "parent_id": "block-0",
+            "text": {
+              "elements": [
+                {
+                  "text_run": {
+                    "content": "[redacted]",
+                    "text_element_style": {
+                      "bold": false,
+                      "inline_code": false,
+                      "italic": false,
+                      "strikethrough": false,
+                      "underline": false
+                    }
+                  }
+                }
+              ],
+              "style": {
+                "align": 1,
+                "folded": false
+              }
+            }
+          },
+          {
+            "block_id": "block-3",
+            "block_type": 5,
+            "heading3": {
+              "elements": [
+                {
+                  "text_run": {
+                    "content": "[redacted]",
+                    "text_element_style": {
+                      "bold": false,
+                      "inline_code": false,
+                      "italic": false,
+                      "strikethrough": false,
+                      "underline": false
+                    }
+                  }
+                }
+              ],
+              "style": {
+                "align": 1,
+                "folded": false
+              }
+            },
+            "parent_id": "block-0"
+          },
+          {
+            "block_id": "block-4",
+            "block_type": 2,
+            "parent_id": "block-0",
+            "text": {
+              "elements": [
+                {
+                  "text_run": {
+                    "content": "[redacted]",
+                    "text_element_style": {
+                      "bold": false,
+                      "inline_code": false,
+                      "italic": false,
+                      "strikethrough": false,
+                      "underline": false
+                    }
+                  }
+                }
+              ],
+              "style": {
+                "align": 1,
+                "folded": false
+              }
+            }
+          },
+          {
+            "block_id": "block-5",
+            "block_type": 5,
+            "heading3": {
+              "elements": [
+                {
+                  "text_run": {
+                    "content": "[redacted]",
+                    "text_element_style": {
+                      "bold": true,
+                      "inline_code": false,
+                      "italic": false,
+                      "strikethrough": false,
+                      "underline": false
+                    }
+                  }
+                }
+              ],
+              "style": {
+                "align": 1,
+                "folded": false
+              }
+            },
+            "parent_id": "block-0"
+          },
+          {
+            "block_id": "block-6",
+            "block_type": 12,
+            "bullet": {
+              "elements": [
+                {
+                  "text_run": {
+                    "content": "[redacted]",
+                    "text_element_style": {
+                      "bold": false,
+                      "inline_code": false,
+                      "italic": false,
+                      "strikethrough": false,
+                      "underline": false
+                    }
+                  }
+                }
+              ],
+              "style": {
+                "align": 1,
+                "folded": false
+              }
+            },
+            "parent_id": "block-0"
+          },
+          {
+            "block_id": "block-7",
+            "block_type": 12,
+            "bullet": {
+              "elements": [
+                {
+                  "text_run": {
+                    "content": "[redacted]",
+                    "text_element_style": {
+                      "bold": false,
+                      "inline_code": false,
+                      "italic": false,
+                      "strikethrough": false,
+                      "underline": false
+                    }
+                  }
+                }
+              ],
+              "style": {
+                "align": 1,
+                "folded": false
+              }
+            },
+            "parent_id": "block-0"
+          },
+          {
+            "block_id": "block-8",
+            "block_type": 12,
+            "bullet": {
+              "elements": [
+                {
+                  "text_run": {
+                    "content": "[redacted]",
+                    "text_element_style": {
+                      "bold": false,
+                      "inline_code": false,
+                      "italic": false,
+                      "strikethrough": false,
+                      "underline": false
+                    }
+                  }
+                }
+              ],
+              "style": {
+                "align": 1,
+                "folded": false
+              }
+            },
+            "parent_id": "block-0"
+          },
+          {
+            "block_id": "block-9",
+            "block_type": 2,
+            "parent_id": "block-0",
+            "text": {
+              "elements": [
+                {
+                  "text_run": {
+                    "content": "[redacted]",
+                    "text_element_style": {
+                      "bold": false,
+                      "inline_code": false,
+                      "italic": false,
+                      "strikethrough": false,
+                      "underline": false
+                    }
+                  }
+                }
+              ],
+              "style": {
+                "align": 1,
+                "folded": false
+              }
+            }
+          },
+          {
+            "block_id": "block-10",
+            "block_type": 5,
+            "heading3": {
+              "elements": [
+                {
+                  "text_run": {
+                    "content": "[redacted]",
+                    "text_element_style": {
+                      "bold": false,
+                      "inline_code": false,
+                      "italic": false,
+                      "strikethrough": false,
+                      "underline": false
+                    }
+                  }
+                }
+              ],
+              "style": {
+                "align": 1,
+                "folded": false
+              }
+            },
+            "parent_id": "block-0"
+          },
+          {
+            "block_id": "block-11",
+            "block_type": 2,
+            "parent_id": "block-0",
+            "text": {
+              "elements": [
+                {
+                  "text_run": {
+                    "content": "[redacted]",
+                    "text_element_style": {
+                      "bold": true,
+                      "inline_code": false,
+                      "italic": false,
+                      "strikethrough": false,
+                      "underline": false
+                    }
+                  }
+                }
+              ],
+              "style": {
+                "align": 1,
+                "folded": false
+              }
+            }
+          },
+          {
+            "block_id": "block-12",
+            "block_type": 2,
+            "parent_id": "block-0",
+            "text": {
+              "elements": [
+                {
+                  "text_run": {
+                    "content": "[redacted]",
+                    "text_element_style": {
+                      "bold": true,
+                      "inline_code": false,
+                      "italic": false,
+                      "strikethrough": false,
+                      "underline": false
+                    }
+                  }
+                },
+                {
+                  "text_run": {
+                    "content": "[redacted]",
+                    "text_element_style": {
+                      "bold": false,
+                      "inline_code": false,
+                      "italic": false,
+                      "strikethrough": false,
+                      "underline": false
+                    }
+                  }
+                }
+              ],
+              "style": {
+                "align": 1,
+                "folded": false
+              }
+            }
+          },
+          {
+            "block_id": "block-13",
+            "block_type": 2,
+            "parent_id": "block-0",
+            "text": {
+              "elements": [
+                {
+                  "text_run": {
+                    "content": "[redacted]",
+                    "text_element_style": {
+                      "bold": false,
+                      "inline_code": false,
+                      "italic": false,
+                      "strikethrough": false,
+                      "underline": false
+                    }
+                  }
+                }
+              ],
+              "style": {
+                "align": 1,
+                "folded": false
+              }
+            }
+          },
+          {
+            "block_id": "block-14",
+            "block_type": 2,
+            "parent_id": "block-0",
+            "text": {
+              "elements": [
+                {
+                  "text_run": {
+                    "content": "[redacted]",
+                    "text_element_style": {
+                      "bold": true,
+                      "inline_code": false,
+                      "italic": false,
+                      "strikethrough": false,
+                      "underline": false
+                    }
+                  }
+                }
+              ],
+              "style": {
+                "align": 1,
+                "folded": false
+              }
+            }
+          },
+          {
+            "block_id": "block-15",
+            "block_type": 2,
+            "parent_id": "block-0",
+            "text": {
+              "elements": [
+                {
+                  "text_run": {
+                    "content": "[redacted]",
+                    "text_element_style": {
+                      "bold": true,
+                      "inline_code": false,
+                      "italic": false,
+                      "strikethrough": false,
+                      "underline": false
+                    }
+                  }
+                },
+                {
+                  "text_run": {
+                    "content": "[redacted]",
+                    "text_element_style": {
+                      "bold": false,
+                      "inline_code": false,
+                      "italic": false,
+                      "strikethrough": false,
+                      "underline": false
+                    }
+                  }
+                }
+              ],
+              "style": {
+                "align": 1,
+                "folded": false
+              }
+            }
+          },
+          {
+            "block_id": "block-16",
+            "block_type": 2,
+            "parent_id": "block-0",
+            "text": {
+              "elements": [
+                {
+                  "text_run": {
+                    "content": "[redacted]",
+                    "text_element_style": {
+                      "bold": false,
+                      "inline_code": false,
+                      "italic": false,
+                      "strikethrough": false,
+                      "underline": false
+                    }
+                  }
+                }
+              ],
+              "style": {
+                "align": 1,
+                "folded": false
+              }
+            }
+          },
+          {
+            "block_id": "block-17",
+            "block_type": 2,
+            "parent_id": "block-0",
+            "text": {
+              "elements": [
+                {
+                  "text_run": {
+                    "content": "[redacted]",
+                    "text_element_style": {
+                      "bold": true,
+                      "inline_code": false,
+                      "italic": false,
+                      "strikethrough": false,
+                      "underline": false
+                    }
+                  }
+                }
+              ],
+              "style": {
+                "align": 1,
+                "folded": false
+              }
+            }
+          },
+          {
+            "block_id": "block-18",
+            "block_type": 2,
+            "parent_id": "block-0",
+            "text": {
+              "elements": [
+                {
+                  "text_run": {
+                    "content": "[redacted]",
+                    "text_element_style": {
+                      "bold": true,
+                      "inline_code": false,
+                      "italic": false,
+                      "strikethrough": false,
+                      "underline": false
+                    }
+                  }
+                },
+                {
+                  "text_run": {
+                    "content": "[redacted]",
+                    "text_element_style": {
+                      "bold": false,
+                      "inline_code": false,
+                      "italic": false,
+                      "strikethrough": false,
+                      "underline": false
+                    }
+                  }
+                }
+              ],
+              "style": {
+                "align": 1,
+                "folded": false
+              }
+            }
+          },
+          {
+            "block_id": "block-19",
+            "block_type": 2,
+            "parent_id": "block-0",
+            "text": {
+              "elements": [
+                {
+                  "text_run": {
+                    "content": "[redacted]",
+                    "text_element_style": {
+                      "bold": false,
+                      "inline_code": false,
+                      "italic": false,
+                      "strikethrough": false,
+                      "underline": false
+                    }
+                  }
+                }
+              ],
+              "style": {
+                "align": 1,
+                "folded": false
+              }
+            }
+          }
+        ],
+        "has_more": true
+      }
+    }
+  ]
+}

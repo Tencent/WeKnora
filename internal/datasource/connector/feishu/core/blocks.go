@@ -43,7 +43,20 @@ type TextRun struct {
 }
 
 type TextElement struct {
-	TextRun *TextRun `json:"text_run"`
+	TextRun     *TextRun     `json:"text_run"`
+	MentionUser *MentionUser `json:"mention_user"`
+	MentionDoc  *MentionDoc  `json:"mention_doc"`
+	Equation    *TextRun     `json:"equation"`
+}
+
+type MentionUser struct {
+	UserID string `json:"user_id"`
+	Name   string `json:"name"`
+}
+
+type MentionDoc struct {
+	Title string `json:"title"`
+	URL   string `json:"url"`
 }
 
 // BlockText is the shared shape of text-bearing blocks (text, headingN, bullet…).

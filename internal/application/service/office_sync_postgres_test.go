@@ -5,6 +5,7 @@ import (
 	"os"
 	"path/filepath"
 	"testing"
+	"time"
 
 	"github.com/Tencent/WeKnora/internal/application/access"
 	"github.com/Tencent/WeKnora/internal/application/repository"
@@ -24,7 +25,8 @@ func TestOfficeSyncPostgresRetainsOldVersionAndContinuesBatch(t *testing.T) {
 	db := syncdb.Open(t, "postgres")
 	require.NoError(
 		t,
-		db.AutoMigrate(&types.Knowledge{}, &types.Chunk{}, &types.KnowledgeTag{}, &types.KnowledgeTagRelation{}),
+		db.AutoMigrate(&types.Knowledge{}, &types.Chunk{}, &types.KnowledgeTag{}, &types.KnowledgeTagRelation{},
+			&types.TaskPendingOp{}),
 	)
 	require.NoError(
 		t,
@@ -88,7 +90,7 @@ func TestOfficeSyncPostgresRetainsOldVersionAndContinuesBatch(t *testing.T) {
 		fileSvc:   files.NewLocalFileService(root, ""),
 		task:      queue,
 	}
-	svc := &DataSourceService{knowledgeService: ks}
+	svc := &DataSourceService{knowledgeService: ks, syncLogRepo: repository.NewSyncLogRepository(db)}
 	ctx, err := access.WithKBTaskWrite(newCreateKnowledgeFileContext(), kb, 1)
 	require.NoError(t, err)
 	ds := &types.DataSource{
@@ -97,7 +99,18 @@ func TestOfficeSyncPostgresRetainsOldVersionAndContinuesBatch(t *testing.T) {
 		KnowledgeBaseID: kb.ID,
 		Type:            "confluence",
 		SyncDeletions:   true,
+		Status:          types.DataSourceStatusActive,
+		Config:          types.JSON(`{"type":"confluence"}`),
 	}
+	require.NoError(t, db.Create(ds).Error)
+	run := &types.SyncLog{
+		ID: "office-run", TenantID: 1, DataSourceID: ds.ID, Status: types.SyncLogStatusRunning,
+		ExecutionGeneration: 1, ExecutionClaimed: true, StartedAt: time.Now().UTC(),
+	}
+	require.NoError(t, db.Create(run).Error)
+	ctx = types.WithSyncExecution(ctx, types.SyncExecution{
+		DataSourceID: ds.ID, SyncLogID: run.ID, TenantID: 1, Generation: 1,
+	})
 	result := &types.SyncResult{}
 	for _, name := range []string{
 		"encrypted.docx", "encrypted.xlsx", "encrypted.xlsm", "encrypted.pptx",
@@ -150,7 +163,9 @@ func TestOfficeSyncPostgresRetainsOldVersionAndContinuesBatch(t *testing.T) {
 	)
 	require.Equal(t, 1, result.Created)
 	require.Equal(t, 1, queue.calls)
-	require.NoError(
+	// A parent subtree requires durable child reconciliation. Its refusal must
+	// preserve the encrypted child rather than treating it as absent.
+	require.Error(
 		t,
 		svc.applyFetchedItem(
 			ctx,

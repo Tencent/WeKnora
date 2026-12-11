@@ -1055,7 +1055,7 @@ func (s *DataSourceService) PauseDataSource(ctx context.Context, id string) erro
 	}
 
 	ds.Status = types.DataSourceStatusPaused
-	if err := s.dsRepo.Update(ctx, ds); err != nil {
+	if err := s.dsRepo.UpdateStatus(ctx, ds.ID, ds.Status); err != nil {
 		logger.Errorf(ctx, "failed to pause data source: %v", err)
 		return err
 	}
@@ -1089,7 +1089,7 @@ func (s *DataSourceService) ResumeDataSource(ctx context.Context, id string) err
 	}
 
 	ds.Status = types.DataSourceStatusActive
-	if err := s.dsRepo.Update(ctx, ds); err != nil {
+	if err := s.dsRepo.UpdateStatus(ctx, ds.ID, ds.Status); err != nil {
 		logger.Errorf(ctx, "failed to resume data source: %v", err)
 		return err
 	}
@@ -1307,6 +1307,10 @@ func (s *DataSourceService) processSyncAttempt(ctx context.Context, task *asynq.
 	// Surface the KB's multimodal/VLM state to the connector so it only extracts
 	// embedded images for OCR when the KB can actually ingest them (never persisted).
 	config.MultimodalEnabled = kb.IsMultimodalEnabled()
+	ctx, err = s.withWikiIdentityHistory(ctx, ds, config)
+	if err != nil {
+		return s.failSyncAttempt(ctx, ds, syncLog, err, "Wiki identity history unavailable")
+	}
 
 	// Streaming path: connectors that support it interleave fetch→ingest→
 	// checkpoint so a large sync bounds memory and resumes after a timeout

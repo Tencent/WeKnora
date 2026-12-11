@@ -247,11 +247,16 @@ def fill_merged_cells_xlsx(content: bytes, *, percent_as_text=False) -> bytes:
         if not ws.merged_cells.ranges:
             continue
         for merge_range in list(ws.merged_cells.ranges):
-            master_value = ws.cell(merge_range.min_row, merge_range.min_col).value
+            master = ws.cell(merge_range.min_row, merge_range.min_col)
+            master_value, master_type = master.value, master.data_type
             ws.unmerge_cells(str(merge_range))
             for row in range(merge_range.min_row, merge_range.max_row + 1):
                 for col in range(merge_range.min_col, merge_range.max_col + 1):
-                    ws.cell(row, col).value = master_value
+                    cell = ws.cell(row, col)
+                    cell.value = master_value
+                    # Assignment infers formulas/errors from prefixes. The
+                    # source type is authoritative for literal spreadsheet text.
+                    cell.data_type = master_type
             changed = True
 
     if not changed:

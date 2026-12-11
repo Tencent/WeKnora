@@ -446,6 +446,13 @@ func (h *SystemHandler) ListParserEngines(c *gin.Context) {
 // @Success      200
 // @Router       /system/docreader/reconnect [post]
 func (h *SystemHandler) ReconnectDocReader(c *gin.Context) {
+	ctx := c.Request.Context()
+	_, apiKey := types.TenantAPIKeyScopeFromContext(ctx)
+	_, auditedKey := types.AuditAPIKeyFromContext(ctx)
+	if apiKey || auditedKey || !types.IsSystemAdminFromContext(ctx) {
+		c.JSON(http.StatusForbidden, gin.H{"error": "System administrator JWT required"})
+		return
+	}
 	var req struct {
 		Addr string `json:"addr" binding:"required"`
 	}
@@ -475,6 +482,14 @@ func (h *SystemHandler) ReconnectDocReader(c *gin.Context) {
 		logger.Errorf(c.Request.Context(), "Failed to reconnect docreader to %s: %v", addr, err)
 		c.JSON(200, gin.H{"code": 1, "msg": fmt.Sprintf("连接失败: %v", err)})
 		return
+	}
+	if h.auditSvc != nil {
+		actorID, _ := types.UserIDFromContext(ctx)
+		_ = h.auditSvc.Log(ctx, &types.AuditLog{
+			TenantID: 0, ActorUserID: actorID, ActorRole: systemAuditActorRole(ctx),
+			Action: types.AuditActionSystemSettingChanged, TargetType: "docreader", TargetID: "docreader",
+			Outcome: types.AuditOutcomeSuccess,
+		})
 	}
 
 	var overrides map[string]string
