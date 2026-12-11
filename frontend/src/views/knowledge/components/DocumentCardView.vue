@@ -93,19 +93,19 @@ const cardSummaries = computed(() => new Map(props.items.map(item => [item.id, f
 // the "move to knowledge base" sub-menu next to it.
 const folderPickerItemId = ref<string | null>(null);
 
-// --- Menu index tracking ---
-const activeMenuIndex = ref(-1);
-const onMenuVisibleChange = (visible: boolean, item: KnowledgeCard, index: number) => {
+// --- Menu document tracking ---
+const activeMenuId = ref<string | null>(null);
+const onMenuVisibleChange = (visible: boolean, item: KnowledgeCard) => {
   // Let the popup own the trigger click. Opening it in the button's click
   // handler makes the popup interpret that same click as a request to close.
   if (visible) {
     dismissCardPopover();
-    if (activeMenuIndex.value !== index) folderPickerItemId.value = null;
-    activeMenuIndex.value = index;
+    if (activeMenuId.value !== item.id) folderPickerItemId.value = null;
+    activeMenuId.value = item.id;
   } else {
     // Closing the previous card must not dismiss a newly opened card's menu.
-    if (activeMenuIndex.value !== index) return;
-    activeMenuIndex.value = -1;
+    if (activeMenuId.value !== item.id) return;
+    activeMenuId.value = null;
     folderPickerItemId.value = null;
   }
   emit('menu-visible-change', visible, item);
@@ -262,7 +262,7 @@ const calculatePopoverPositionFromCard = (cardElement: HTMLElement): { x: number
 };
 
 const onCardMouseEnter = (ev: MouseEvent, item: KnowledgeCard) => {
-  if (props.batchMode || activeMenuIndex.value !== -1) return;
+  if (props.batchMode || activeMenuId.value !== null) return;
   if (cardHoverTimer) {
     clearTimeout(cardHoverTimer);
     cardHoverTimer = null;
@@ -305,13 +305,13 @@ const onOpenFolder = (path: string) => {
 const onFolderPicked = (item: KnowledgeCard, path: string) => {
   folderPickerItemId.value = null;
   if (item.isMore !== undefined) item.isMore = false;
-  activeMenuIndex.value = -1;
+  activeMenuId.value = null;
   emit('move-to-folder', item, path);
 };
 
 const editTags = (item: KnowledgeCard) => {
   dismissCardPopover();
-  activeMenuIndex.value = -1;
+  activeMenuId.value = null;
   item.isMore = false;
   emit('menu-visible-change', false, item);
   tagEditorId.value = item.id;
@@ -327,7 +327,7 @@ const handleAction = (action: 'download' | 'edit' | 'view-trace' | 'reparse' | '
   // Don't close menu for move — it triggers the sub-flow
   if (action !== 'move') {
     if (item.isMore !== undefined) item.isMore = false;
-    activeMenuIndex.value = -1;
+    activeMenuId.value = null;
   }
   emit('action', action, item);
 };
@@ -370,7 +370,7 @@ const handleAction = (action: 'download' | 'edit' | 'view-trace' | 'reparse' | '
       class="knowledge-card"
       :class="{ 'is-selected': selectedIds.has(item.id), 'batch-mode': batchMode }"
       :data-select-id="item.id"
-      v-for="(item, index) in items"
+      v-for="item in items"
       :key="item.id"
       @click="onCardClick(item)"
     >
@@ -394,9 +394,9 @@ const handleAction = (action: 'download' | 'edit' | 'view-trace' | 'reparse' | '
           </div>
           <t-popup
             v-else-if="canEdit"
-            :visible="activeMenuIndex === index"
+            :visible="activeMenuId === item.id"
             overlayClassName="card-more"
-            :on-visible-change="(v: boolean) => onMenuVisibleChange(v, item, index)"
+            :on-visible-change="(v: boolean) => onMenuVisibleChange(v, item)"
             trigger="click"
             destroy-on-close
             placement="bottom-right"
@@ -404,10 +404,10 @@ const handleAction = (action: 'download' | 'edit' | 'view-trace' | 'reparse' | '
             <button
               type="button"
               :aria-label="`${item.file_name} · ${t('knowledgeBase.columnActions')}`"
-              :aria-expanded="activeMenuIndex === index"
+              :aria-expanded="activeMenuId === item.id"
               class="more-wrap"
               @click.stop
-              :class="[activeMenuIndex === index ? 'active-more' : '']"
+              :class="[activeMenuId === item.id ? 'active-more' : '']"
             >
               <t-icon name="more" size="16px" />
             </button>
