@@ -144,8 +144,6 @@ func applyKnowledgeListFilter(query *gorm.DB, filter types.KnowledgeListFilter) 
 			"%"+escaped+"%", likeEscapeChar, "%"+escaped+"%", likeEscapeChar,
 		)
 	}
-	// FileType and Source share the same special-case routing onto `type` for
-	// the "manual" / "url" values, so callers can pick either control.
 	applyTypeOrFileType := func(q *gorm.DB, val string) *gorm.DB {
 		switch val {
 		case "":
@@ -159,7 +157,9 @@ func applyKnowledgeListFilter(query *gorm.DB, filter types.KnowledgeListFilter) 
 	query = applyTypeOrFileType(query, filter.FileType)
 	if filter.Source != "" {
 		switch filter.Source {
-		case "manual", "url":
+		case "url":
+			query = query.Where("type IN ?", []string{"url", "file_url"})
+		case "manual":
 			query = query.Where("type = ?", filter.Source)
 		default:
 			query = query.Where("channel = ?", filter.Source)
