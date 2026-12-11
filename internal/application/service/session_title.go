@@ -137,7 +137,7 @@ func sanitizeGeneratedTitle(raw, userQuery string) sanitizedSessionTitle {
 			break
 		}
 	}
-	if title == "" || isTableLikeTitle(title) {
+	if title == "" || isTableLikeTitle(title) || isAnswerLikeTitle(title) {
 		return sanitizedSessionTitle{Title: fallbackTitleFromQuery(userQuery), FromQuery: true}
 	}
 
@@ -193,6 +193,43 @@ func unwrapTitleQuotes(s string) string {
 func isTableLikeTitle(s string) bool {
 	return strings.HasPrefix(s, "|") || strings.HasSuffix(s, "|") ||
 		strings.Count(s, "|") >= 2 || titleTableSeparatorPattern.MatchString(s)
+}
+
+var (
+	// titleBareNumberPattern matches a title that is only a number (with an
+	// optional sign, thousands separators or percent sign): the model answered
+	// a factual question instead of titling it (see #3108).
+	titleBareNumberPattern = regexp.MustCompile(`^[+-]?[\d\s,，.]+(%|％)?$`)
+	// titleEquationPattern matches a title that is only an arithmetic
+	// expression, e.g. "6 × 7 = 42".
+	titleEquationPattern = regexp.MustCompile(`^[\d\s+\-*/×÷xX^().,，=]+$`)
+)
+
+// isAnswerLikeTitle reports whether a cleaned title reads like the answer to
+// the user's question rather than a topic label: a bare number, a bare
+// equation, or a yes/no sentence. Such titles leak the reply into the sidebar
+// before the conversation is even opened (see #3108).
+//
+// The check is deliberately narrow: a leading number with other text ("1.5
+// 版本升级说明") and a topic that merely starts with No ("No smoking policy")
+// are kept, because they still read as labels.
+func isAnswerLikeTitle(s string) bool {
+	if titleBareNumberPattern.MatchString(s) {
+		return true
+	}
+	if strings.Contains(s, "=") && titleEquationPattern.MatchString(s) {
+		return true
+	}
+	lower := strings.ToLower(strings.TrimSpace(s))
+	if lower == "yes" || lower == "no" {
+		return true
+	}
+	for _, prefix := range []string{"yes,", "yes，", "no,", "no，"} {
+		if strings.HasPrefix(lower, prefix) {
+			return true
+		}
+	}
+	return false
 }
 
 // fallbackTitleFromQuery derives a short plain-text title from the user's
