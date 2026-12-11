@@ -22,8 +22,10 @@ type WikiKnownResultEvidence struct {
 }
 
 func knownResultFingerprintsComplete(m physicalcall.Metadata, responseHash string) bool {
-	for _, hash := range []string{responseHash, m.ReplayKey, m.SourceContentHash, m.ContextHash,
-		m.PromptHash, m.ModelConfigFingerprint, m.PromptVersion} {
+	for _, hash := range []string{
+		responseHash, m.ReplayKey, m.SourceContentHash, m.ContextHash,
+		m.PromptHash, m.ModelConfigFingerprint, m.PromptVersion,
+	} {
 		if len(hash) != 64 {
 			return false
 		}

@@ -31,8 +31,10 @@ func TestWikiInputTracePostgresKnownResultRebuildAdmission(t *testing.T) {
 	}
 	encoded, err := json.Marshal(plan)
 	require.NoError(t, err)
-	row := &types.TaskPendingOp{TenantID: 1, TaskType: "wiki:source_recovery", Scope: "wiki_source_recovery_plan",
-		ScopeID: "public-two", DedupKey: plan.PlanID, Op: "planned", Payload: encoded, EnqueuedAt: time.Now()}
+	row := &types.TaskPendingOp{
+		TenantID: 1, TaskType: "wiki:source_recovery", Scope: "wiki_source_recovery_plan",
+		ScopeID: "public-two", DedupKey: plan.PlanID, Op: "planned", Payload: encoded, EnqueuedAt: time.Now(),
+	}
 	require.NoError(t, f.DB.Create(row).Error)
 	m := physicalcall.Metadata{
 		TenantID: 1, ModelID: "known-result-model", LogicalOperationID: "candidate", KnowledgeBaseID: "public-two",
@@ -49,9 +51,11 @@ func TestWikiInputTracePostgresKnownResultRebuildAdmission(t *testing.T) {
 	require.NoError(t, owner.Start(ctx, old))
 	status := 200
 	in, out := int64(100), int64(20)
-	require.NoError(t, owner.Finish(ctx, physicalcall.Finished{PhysicalCallID: priorID, FinishedAt: time.Now().UTC(),
+	require.NoError(t, owner.Finish(ctx, physicalcall.Finished{
+		PhysicalCallID: priorID, FinishedAt: time.Now().UTC(),
 		HTTPStatus: &status, Outcome: "http_success", BodyComplete: true, ResponseHash: strings.Repeat("4", 64),
-		Usage: physicalcall.Usage{InputTokens: &in, OutputTokens: &out}}))
+		Usage: physicalcall.Usage{InputTokens: &in, OutputTokens: &out},
+	}))
 	m.MapStageReceiptKey = strings.Repeat("5", 64)
 	newCall := func(id string) physicalcall.Started {
 		return physicalcall.Started{PhysicalCallID: id, Metadata: m, StartedAt: time.Now().UTC()}
@@ -107,9 +111,11 @@ func TestWikiInputTracePostgresKnownResultRebuildAdmission(t *testing.T) {
  WHERE metadata->'rebuilt_known_result_calls' @> CAST(? AS jsonb)`, `["`+priorID+`"]`).Scan(&linked).Error)
 	require.EqualValues(t, 1, linked)
 	require.NoError(t, f.DB.Table("physical_model_calls").Where("physical_call_id<>?", priorID).
-		Updates(map[string]any{"outcome": "http_success", "http_status": 200, "body_complete": true,
+		Updates(map[string]any{
+			"outcome": "http_success", "http_status": 200, "body_complete": true,
 			"response_received_at": time.Now().UTC(), "response_hash": strings.Repeat("9", 64),
-			"input_tokens": 100, "output_tokens": 20}).Error)
+			"input_tokens": 100, "output_tokens": 20,
+		}).Error)
 	err = repository.NewPhysicalModelRecorder(f.DB).Start(ctx, newCall(strings.Repeat("a", 32)))
 	require.ErrorIs(t, err, physicalcall.ErrOutcomeUnknown, "the replacement's own paid response is not approved again")
 	var prior struct {
@@ -129,14 +135,18 @@ func TestWikiInputTracePostgresKnownResultRebuildRejectsUncertainOrForeignCalls(
 	f := wikiPendingRegenerationFixture(t)
 	f.PreparePublished(t)
 	id := strings.Repeat("a", 32)
-	plan := repository.WikiSourceRecoveryPlan{PlanID: strings.Repeat("b", 64), KnowledgeID: "public-two-doc",
-		SourceVersion: strings.Repeat("c", 64), MaxModelCalls: 5, RebuildKnownResults: []string{id}}
-	m := physicalcall.Metadata{TenantID: 1, ModelID: "model", KnowledgeBaseID: "public-two",
+	plan := repository.WikiSourceRecoveryPlan{
+		PlanID: strings.Repeat("b", 64), KnowledgeID: "public-two-doc",
+		SourceVersion: strings.Repeat("c", 64), MaxModelCalls: 5, RebuildKnownResults: []string{id},
+	}
+	m := physicalcall.Metadata{
+		TenantID: 1, ModelID: "model", KnowledgeBaseID: "public-two",
 		RecoveryPlanID: plan.PlanID, RecoveryKnowledgeID: plan.KnowledgeID, RecoverySourceVersion: plan.SourceVersion,
 		DocumentIDs: []string{plan.KnowledgeID}, ReplayKey: strings.Repeat("d", 64),
 		SourceContentHash: strings.Repeat("1", 64), ContextHash: strings.Repeat("2", 64),
 		PromptHash: strings.Repeat("3", 64), ModelConfigFingerprint: strings.Repeat("4", 64),
-		PromptVersion: strings.Repeat("5", 64)}
+		PromptVersion: strings.Repeat("5", 64),
+	}
 	raw, err := json.Marshal(m)
 	require.NoError(t, err)
 	now := time.Now().UTC()
@@ -169,10 +179,12 @@ func TestWikiInputTracePostgresKnownResultRebuildRejectsUncertainOrForeignCalls(
 		}},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			base := map[string]any{"outcome": "http_success", "body_complete": true, "http_status": 200,
+			base := map[string]any{
+				"outcome": "http_success", "body_complete": true, "http_status": 200,
 				"response_received_at": now, "response_hash": strings.Repeat("f", 64),
 				"input_tokens": 100, "output_tokens": 20, "persistence_status": "not_observed",
-				"metadata": gorm.Expr("CAST(? AS jsonb)", string(raw))}
+				"metadata": gorm.Expr("CAST(? AS jsonb)", string(raw)),
+			}
 			for key, value := range tc.changes {
 				base[key] = value
 			}
