@@ -342,6 +342,7 @@ func RegisterDataSourceRoutes(
 
 		// Connection and resource management — Admin+
 		ds.POST("/:id/validate", g.Viewer(), handler.SourceWriteAccess, handler.ValidateConnection)
+		ds.POST("/:id/resource-access", g.Viewer(), handler.SourceWriteAccess, handler.ProbeResourceAccess)
 		ds.GET("/:id/resources", g.Viewer(), handler.SourceWriteAccess, handler.ListAvailableResources)
 		ds.POST("/:id/resource-ancestors", g.Viewer(), handler.SourceWriteAccess, handler.ResolveResourceAncestors)
 		// Explicit target resolution for tenant-wide platform credentials: the

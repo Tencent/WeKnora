@@ -165,6 +165,16 @@ export function validateConnection(id: string) {
   return post(`/api/v1/datasource/${id}/validate`, {})
 }
 
+export interface ResourceAccessReport {
+  checks: Array<{ index: number; metadata_verified: boolean; content_access: 'not_checked'; code?: string; message?: string }>
+  all_metadata_verified: boolean
+}
+
+export async function probeResourceAccess(id: string, resourceIds: string[]): Promise<ResourceAccessReport> {
+  const response: any = await post(`/api/v1/datasource/${id}/resource-access`, { resource_ids: resourceIds }, { timeout: 35_000 })
+  return response.data ?? response
+}
+
 // Validate credentials without persisting (during creation or credential replacement).
 export function validateCredentials(type: string, credentials: Record<string, any>) {
   return post(

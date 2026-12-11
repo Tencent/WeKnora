@@ -9,6 +9,8 @@ import {
   updateDataSource,
   triggerSync,
   validateConnection,
+  probeResourceAccess,
+  type ResourceAccessReport,
   validateCredentials,
   getConnectorTypes,
   listResources,
@@ -39,6 +41,35 @@ const { t } = useI18n()
 const isEdit = computed(() => !!props.dataSource)
 const step = ref(0)
 const submitting = ref(false)
+
+const probingResources = ref(false)
+const resourceAccessReport = ref<ResourceAccessReport | null>(null)
+let probeRun = 0
+onBeforeUnmount(() => { probeRun++ })
+watch(() => [visible.value, props.dataSource?.id, props.kbId], () => {
+  probeRun++
+  resourceAccessReport.value = null
+  probingResources.value = false
+}, { flush: 'sync' })
+
+async function checkSelectedResourceAccess() {
+  if (probingResources.value || !tempDsId.value || !selectedResourceIds.value.length ||
+      selectedResourceIds.value.length > 20 || replaceCredentialsMode.value || feishuCredentialModeChanged.value) return
+  const run = ++probeRun
+  const id = tempDsId.value
+  const ids = [...selectedResourceIds.value]
+  probingResources.value = true
+  resourceAccessReport.value = null
+  try {
+    const report = await probeResourceAccess(id, ids)
+    if (run !== probeRun || id !== tempDsId.value || !visible.value) return
+    resourceAccessReport.value = report
+  } catch {
+    if (run === probeRun) MessagePlugin.error(t('datasource.resourceAccess.failed'))
+  } finally {
+    if (run === probeRun) probingResources.value = false
+  }
+}
 
 // In edit mode the credential "configured?" flag travels on the main
 // DataSource response (DataSource.credentials.credentials.configured —
@@ -469,6 +500,11 @@ async function locateSelectedResource(id: string) {
   }
 }
 const selectedResourceIds = ref<string[]>([])
+watch(() => [JSON.stringify(selectedResourceIds.value), form.value.config.settings.credential_source, replaceCredentialsMode.value], () => {
+  probeRun++
+  resourceAccessReport.value = null
+  probingResources.value = false
+}, { flush: 'sync' })
 watch(() => selectedResourceIds.value.length, count => {
   if (selectedTagPage.value > Math.max(1, Math.ceil(count / 50))) selectedTagPage.value = 1
 })
@@ -2175,7 +2211,22 @@ const drawerConfirmText = computed(() => {
       <t-button variant="outline" @click="prevStep">
         {{ t('datasource.back') }}
       </t-button>
+      <t-button
+        v-if="isSystemFeishuConnector(form.type) || form.type === 'lark' || form.type === 'lark_drive'"
+        variant="outline"
+        :loading="probingResources"
+        :disabled="!tempDsId || !selectedResourceIds.length || selectedResourceIds.length > 20 || replaceCredentialsMode || feishuCredentialModeChanged"
+        @click="checkSelectedResourceAccess"
+      >{{ t('datasource.resourceAccess.check') }}</t-button>
     </template>
+
+    <t-alert v-if="resourceAccessReport" :theme="resourceAccessReport.all_metadata_verified ? 'success' : 'warning'" class="mb-3">
+      <p>{{ t(resourceAccessReport.all_metadata_verified ? 'datasource.resourceAccess.verified' : 'datasource.resourceAccess.failed') }}</p>
+      <p>{{ t('datasource.resourceAccess.boundary') }}</p>
+      <p v-for="check in resourceAccessReport.checks.filter(item => !item.metadata_verified)" :key="check.index">
+        {{ t('datasource.resourceAccess.resourceNumber', { index: check.index + 1 }) }}: {{ check.message }}
+      </p>
+    </t-alert>
 
     <!-- Step indicator -->
     <div class="ds-steps">

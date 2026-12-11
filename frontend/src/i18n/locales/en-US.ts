@@ -7258,6 +7258,13 @@ export default {
     minutesAgo: '{n}m ago',
     hoursAgo: '{n}h ago',
     daysAgo: '{n}d ago',
+    resourceAccess: {
+      check: 'Check selected resource access',
+      verified: 'Selected resource listing or metadata access verified.',
+      failed: 'Some resource access could not be verified. Check application and resource permissions.',
+      boundary: 'Checks up to 20 resources using saved credentials. Content, export and download permissions are checked independently during sync. This result does not block saving or syncing.',
+      resourceNumber: 'Resource {index}',
+    },
     syncError: {
       feishu_export_timeout: "Feishu document export timed out; retry on the next sync.",
       feishu_export_forbidden: "Feishu denied export; check document export permissions and app authorization.",

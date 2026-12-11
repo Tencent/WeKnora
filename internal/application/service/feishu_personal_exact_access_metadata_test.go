@@ -1,13 +1,45 @@
 package service
 
 import (
+	"context"
 	"encoding/json"
 	"testing"
 	"time"
 
+	"github.com/Tencent/WeKnora/internal/application/repository"
 	"github.com/Tencent/WeKnora/internal/types"
 	"github.com/stretchr/testify/require"
 )
+
+func TestPersonalRecoveryExactAccessMetadataHidesPrivateOwner(t *testing.T) {
+	f := v2PostgresFixture(t)
+	t.Setenv("FEISHU_PERSONAL_EXACT_RECOVERY", "1")
+	require.NoError(t, f.db.AutoMigrate(&types.KnowledgeBase{}))
+	f.s.kbs = &v2QuickKB{db: f.db}
+	kb, err := f.s.CreatePrivateKnowledgeBase(f.ctx, "private metadata lookup")
+	require.NoError(t, err)
+	payload, err := json.Marshal(map[string]string{"knowledge_base_id": kb.ID})
+	require.NoError(t, err)
+	require.NoError(t, f.db.Create(&types.TaskPendingOp{
+		Scope: types.PersonalExactReceiptScope, ScopeID: "private-metadata", TenantID: 1,
+		DedupKey: "private-metadata", Op: "staging", EnqueuedAt: time.Now(), Payload: payload,
+	}).Error)
+	svc := &knowledgeBaseService{personalRecovery: f.p}
+	caller := func(user string) context.Context {
+		ctx := types.WithPrincipal(f.userContext(user), types.Principal{Type: types.PrincipalWebUser, ID: user})
+		return types.WithCaller(ctx, types.Caller{TenantID: 1, UserID: user, Role: types.TenantRoleContributor})
+	}
+	row, err := svc.GetKnowledgeBaseAccessMetadata(caller("A"), kb.ID)
+	require.NoError(t, err)
+	require.Equal(t, "A", row.PrivateOwnerID)
+	row, err = svc.GetKnowledgeBaseAccessMetadata(caller("B"), kb.ID)
+	require.Nil(t, row)
+	require.ErrorIs(t, err, repository.ErrKnowledgeBaseNotFound)
+	ctx, cancel := context.WithCancel(caller("B"))
+	cancel()
+	_, err = svc.GetKnowledgeBaseAccessMetadata(ctx, kb.ID)
+	require.ErrorIs(t, err, context.Canceled, "a failed database observation is not a permission verdict")
+}
 
 func TestPersonalRecoveryExactAccessMetadataPreservesStorageSelection(t *testing.T) {
 	f := newMVPFixture(t)
