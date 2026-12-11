@@ -76,6 +76,33 @@ func WikiDerivedRefreshTargets(ctx context.Context, knowledge string) []WikiDeri
 	return out
 }
 
+// WikiPageHasCurrentContributions permits a retry to reuse only a page already
+// admitted by the current guarded reader and citing every retried source.
+// It grants no read/write authority and is disabled for operator regeneration.
+func WikiPageHasCurrentContributions(ctx context.Context, page *types.WikiPage, sources []string) bool {
+	s := preservingGeneration(ctx)
+	proof, _ := ctx.Value(wikiGenerationProofKey{}).(*wikiGenerationProof)
+	if s == nil || !s.selected || proof == nil || page == nil || len(sources) == 0 {
+		return false
+	}
+	s.mu.Lock()
+	readable := s.readable[page.ID]
+	s.mu.Unlock()
+	if !readable {
+		return false
+	}
+	refs := map[string]bool{}
+	for _, ref := range page.SourceRefs {
+		refs[types.WikiSourceKnowledgeID(ref)] = true
+	}
+	for _, id := range sources {
+		if id == "" || !refs[id] || proof.Sources[id] == "" || proof.EmptySources[id] {
+			return false
+		}
+	}
+	return true
+}
+
 func isWikiDerivedHistory(page *types.WikiPage) bool {
 	if page.Status != types.WikiPageStatusArchived || page.LastEditSource != types.WikiEditSourcePipeline {
 		return false

@@ -271,3 +271,38 @@ func TestWikiDerivedRefreshCannotSupersedeBusinessWork(t *testing.T) {
 		})
 	}
 }
+
+func TestWikiDerivedRefreshRetryReusesValidPageWithoutModel(t *testing.T) {
+	db, svc, old := wikiPublishedSourceRefreshFixture(t, false)
+	svc.knowledgeSvc.(*knowledgeService).repo = repository.NewKnowledgeRepository(db)
+	svc.chunkRepo = repository.NewChunkRepository(db)
+	ctx, err := svc.personalWikiProofContext(context.Background(), "public-two", "public-two-doc")
+	require.NoError(t, err)
+	updates := reconcileWikiDerivedRefresh(ctx,
+		WikiPendingOp{KnowledgeID: "public-two-doc", Op: WikiOpIngest}, nil)
+	model := &derivedRefreshModel{answer: "SUMMARY: repaired subject\n# Before\nCurrent verified facts."}
+	_, _, _, err = svc.reduceSlugUpdates(
+		ctx, model, "public-two", old.Slug, updates, 1, &WikiBatchContext{}, nil)
+	if checkDerivedSQLiteRefusal(t, db, old, err) {
+		return
+	}
+	require.NoError(t, err)
+	calls := model.calls
+	retry := []SlugUpdate{{
+		Slug: old.Slug, Type: types.WikiPageTypeConcept,
+		KnowledgeID: "public-two-doc", SourceRef: "public-two-doc", RetryExisting: true,
+	}}
+	changed, _, _, err := svc.reduceSlugUpdates(
+		ctx, model, "public-two", old.Slug, retry, 1, &WikiBatchContext{}, nil)
+	require.NoError(t, err)
+	require.True(t, changed, "a completed draft must still reach publication")
+	require.Equal(t, calls, model.calls, "valid completed pages must not repeat model generation on sibling failure")
+	page, err := svc.wikiService.GetPageBySlug(ctx, "public-two", old.Slug)
+	require.NoError(t, err)
+	require.False(t, wikiOnlyRetryContributions(ctx, page, []SlugUpdate{
+		{KnowledgeID: "public-two-doc"},
+	}), "a fresh source operation is not an idempotent retry")
+	require.False(t, wikiOnlyRetryContributions(ctx, page, []SlugUpdate{
+		{KnowledgeID: "unknown-new-contribution", RetryExisting: true},
+	}), "an unrepresented contribution cannot be skipped")
+}

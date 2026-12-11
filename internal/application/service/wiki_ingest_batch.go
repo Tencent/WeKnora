@@ -1780,6 +1780,7 @@ func (s *wikiIngestService) mapOneDocumentRecovered(
 		updates = reconcileWikiDerivedRefresh(ctx, op, updates)
 		for i := range updates {
 			updates[i].InputTrace = input
+			updates[i].RetryExisting = op.retrying
 		}
 		return result, updates, nil
 	}
@@ -1812,6 +1813,7 @@ func (s *wikiIngestService) mapOneDocumentRecovered(
 	}
 	for i := range updates {
 		updates[i].InputTrace = input
+		updates[i].RetryExisting = op.retrying
 	}
 	return result, updates, err
 }
@@ -2645,6 +2647,12 @@ func (s *wikiIngestService) reduceSlugUpdatesOnce(
 		return false, "", false, err
 	}
 	exists := (err == nil && page != nil)
+	if exists && wikiOnlyRetryContributions(ctx, page, updates) {
+		*pageResult = page
+		// A recovered draft still needs the ordinary atomic publication
+		// handoff. Published output needs no generation or row write.
+		return page.Status == types.WikiPageStatusDraft, "ingest", false, nil
+	}
 
 	if !exists {
 		hasAdditions := false

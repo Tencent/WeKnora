@@ -365,7 +365,8 @@ type WikiPendingOp struct {
 
 	// dbID is set by peekPendingList from task_pending_ops.id. Zero in
 	// constructions made outside the queue (e.g. legacy tests).
-	dbID int64 `json:"-"`
+	dbID     int64 `json:"-"`
+	retrying bool  // captured from the owned queue row, never a request parameter
 }
 
 // wikiIngestService handles the LLM-powered wiki generation pipeline.
@@ -1392,6 +1393,7 @@ func (s *wikiIngestService) decodePendingRows(
 			}
 		}
 		op.dbID = r.ID
+		op.retrying = r.FailCount > 0
 		all = append(all, op)
 	}
 
@@ -1699,6 +1701,7 @@ type WikiBatchContext struct {
 
 // SlugUpdate represents a single update operation for a specific slug
 type SlugUpdate struct {
+	RetryExisting bool // server-captured retry; fresh ingests retain their normal semantics
 	// DerivedRefresh identifies work only; authority is recaptured from the live proof.
 	DerivedRefresh bool
 	InputTrace     *repository.WikiInputTrace `json:"-"`

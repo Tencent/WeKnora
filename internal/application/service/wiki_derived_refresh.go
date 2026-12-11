@@ -94,6 +94,17 @@ func reconcileWikiDerivedRefresh(ctx context.Context, op WikiPendingOp, updates 
 	return out
 }
 
+func wikiOnlyRetryContributions(ctx context.Context, page *types.WikiPage, updates []SlugUpdate) bool {
+	ids := make([]string, 0, len(updates))
+	for _, update := range updates {
+		if !update.RetryExisting {
+			return false
+		}
+		ids = append(ids, update.KnowledgeID)
+	}
+	return repository.WikiPageHasCurrentContributions(ctx, page, ids)
+}
+
 func (s *wikiIngestService) refreshDerivedWikiPage(
 	ctx context.Context, model chat.Chat, kb, slug string, updates []SlugUpdate, tenant uint64,
 	_ *WikiBatchContext, result **types.WikiPage,
