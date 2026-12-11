@@ -2,6 +2,7 @@ package physicalcall
 
 import (
 	"context"
+	"encoding/hex"
 	"errors"
 	"sync"
 	"sync/atomic"
@@ -47,12 +48,14 @@ type SourceRecoveryStats struct {
 
 // SourceRecoveryFailure contains fixed stage/reason codes, never provider bodies.
 type SourceRecoveryFailure struct {
-	Stage  string `json:"stage"`
-	Reason string `json:"reason"`
+	Stage           string `json:"stage"`
+	Reason          string `json:"reason"`
+	PhysicalCallID  string `json:"physical_call_id,omitempty"`
+	PhysicalOutcome string `json:"physical_outcome,omitempty"`
 }
 
 // NoteSourceRecoveryFailure preserves bounded diagnostics when content logging is disabled.
-func NoteSourceRecoveryFailure(ctx context.Context, stage, reason string) {
+func NoteSourceRecoveryFailure(ctx context.Context, stage, reason string, causes ...error) {
 	s, ok := ctx.Value(recoveryScopeKey{}).(*recoveryScope)
 	if !ok {
 		return
@@ -60,7 +63,22 @@ func NoteSourceRecoveryFailure(ctx context.Context, stage, reason string) {
 	s.failureMu.Lock()
 	defer s.failureMu.Unlock()
 	if len(s.failures) < 16 {
-		s.failures = append(s.failures, SourceRecoveryFailure{Stage: stage, Reason: reason})
+		failure := SourceRecoveryFailure{Stage: stage, Reason: reason}
+		if len(causes) > 0 {
+			var blocked *ReplayBlockedError
+			if errors.As(causes[0], &blocked) {
+				id, err := hex.DecodeString(blocked.PhysicalCallID)
+				if err == nil && len(id) == 16 {
+					failure.PhysicalCallID = hex.EncodeToString(id)
+				}
+				switch blocked.Outcome {
+				case "http_success", "http_error", "outcome_unknown", "response_headers_received",
+					"response_incomplete", "transport_failed", "admission_denied":
+					failure.PhysicalOutcome = blocked.Outcome
+				}
+			}
+		}
+		s.failures = append(s.failures, failure)
 	}
 }
 
