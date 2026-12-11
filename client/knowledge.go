@@ -344,6 +344,8 @@ type KnowledgeListFilter struct {
 	FileType    string
 	ParseStatus string
 	Source      string
+	// SortBy selects the server sort field. Empty uses the server default.
+	SortBy string
 	// StartTime / EndTime filter on knowledge updated_at. Zero values are skipped.
 	// They are serialized in RFC3339 format.
 	StartTime       time.Time
@@ -381,6 +383,9 @@ func (c *Client) ListKnowledgeWithFilter(ctx context.Context,
 	}
 	if filter.Source != "" {
 		queryParams.Add("source", filter.Source)
+	}
+	if filter.SortBy != "" {
+		queryParams.Set("sort_by", filter.SortBy)
 	}
 	if !filter.StartTime.IsZero() {
 		queryParams.Add("start_time", filter.StartTime.Format(time.RFC3339Nano))
