@@ -262,29 +262,57 @@ func (c *Client) reasoningText(m rawMessage) string {
 // fragment that carries an id different from the previous call's starts a new
 // call; one without an id, or repeating the id, continues the previous call.
 type streamToolIndex struct {
-	started bool
-	lastID  string
-	last    int
-	next    int
+	started  bool
+	lastID   string
+	lastName string
+	lastArgs string
+	last     int
+	next     int
 }
 
-func (s *streamToolIndex) resolve(explicit *int, id string) int {
+// resolve returns the index of the call a streamed tool_calls entry belongs to.
+//
+// An explicit index always wins. Without one, an id that differs from the
+// previous call's starts a new call; an entry without an id, or repeating the
+// id, continues the previous one. A gateway that omits both index and id still
+// has to keep two different functions apart, so a non-empty name different from
+// the previous call's starts a new call too. The remaining ambiguity — the same
+// name repeated — is decided by the arguments: a gateway that re-sends the whole
+// function name on every fragment continues the call while its arguments are
+// still incomplete; once they form a complete JSON value the call cannot take
+// more fragments, so a repeated same-name entry starts the next call (the same
+// tool invoked twice in parallel).
+func (s *streamToolIndex) resolve(explicit *int, id, name, args string) int {
 	if explicit != nil {
 		s.started, s.last = true, *explicit
-		if id != "" {
-			s.lastID = id
-		}
+		s.lastID, s.lastName, s.lastArgs = id, name, args
 		s.next = max(s.next, *explicit+1)
 		return *explicit
 	}
-	if !s.started || (id != "" && id != s.lastID) {
+	newCall := !s.started
+	switch {
+	case id != "" && id != s.lastID:
+		newCall = true
+	case id == "" && name != "" && name != s.lastName:
+		newCall = true
+	case id == "" && name != "" && name == s.lastName && args != "" &&
+		s.lastArgs != "" && json.Valid([]byte(s.lastArgs)):
+		newCall = true
+	}
+	if newCall {
 		s.started = true
 		s.last = s.next
 		s.next++
+		s.lastID, s.lastName, s.lastArgs = id, name, args
+		return s.last
 	}
 	if id != "" {
 		s.lastID = id
 	}
+	if name != "" {
+		s.lastName = name
+	}
+	s.lastArgs += args
 	return s.last
 }
 
@@ -306,7 +334,7 @@ func (c *Client) decodeToolCalls(
 		}
 		idx := i
 		if indexes != nil {
-			idx = indexes.resolve(tc.Index, tc.ID)
+			idx = indexes.resolve(tc.Index, tc.ID, tc.Function.Name, tc.Function.Arguments)
 		} else if tc.Index != nil {
 			idx = *tc.Index
 		}
