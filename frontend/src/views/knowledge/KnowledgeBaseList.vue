@@ -770,7 +770,7 @@ import ResourceOriginBadge from '@/components/ResourceOriginBadge.vue'
 import { shouldShowResourceOriginBadge } from '@/utils/card-list-badge'
 import { canManageKBMembers, permissionCanManageKB } from '@/utils/kbPermission'
 import type { KBVisibility } from '@/api/knowledge-base/members'
-import type { TenantRoleLike } from '@/utils/kbMemberRole'
+import { canCopyMove, type TenantRoleLike } from '@/utils/kbMemberRole'
 import ContextualGuide from '@/components/ContextualGuide.vue'
 import ResourceSortControl from '@/components/ResourceSortControl.vue'
 import { isContextualGuideDone, markContextualGuideDone } from '@/config/contextualGuides'
@@ -1335,8 +1335,24 @@ function canManageKBCard(kb: KB): boolean {
   return authStore.hasRole('admin')
 }
 
+/**
+ * Duplicate entry guard (KB ACL v2 / design v2 §2.11). A members-only KB can
+ * only be duplicated by its creator (tenant Contributor+) or a tenant
+ * Owner/Admin — the F1 `canCopyMove` helper encodes exactly that rule. Tenant
+ * KBs keep the legacy contributor + `isMine` rule, so shared cards whose
+ * `isMine` flag was stripped still stay protected.
+ */
 function canDuplicateKBCard(kb: any): boolean {
-  return authStore.hasRole('contributor') && kb.isMine !== false
+  const userId = authStore.user?.id || ''
+  const isCreator = !!(kb?.creator_id && userId && kb.creator_id === userId)
+  const roleAllowed = canCopyMove(
+    (authStore.currentTenantRole as TenantRoleLike) || '',
+    kb?.visibility as KBVisibility | undefined,
+    kb?.my_kb_role,
+    isCreator,
+  )
+  if (kb?.visibility === 'members') return roleAllowed
+  return roleAllowed && kb.isMine !== false
 }
 
 // isMyKb 仅用于卡片右下角徽章在「我创建」与「同空间其他成员创建」之间切换。

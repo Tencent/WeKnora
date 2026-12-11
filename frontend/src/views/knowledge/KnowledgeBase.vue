@@ -13,8 +13,8 @@ import { useUIStore } from '@/stores/ui';
 import { useOrganizationStore } from '@/stores/organization';
 import { useAuthStore } from '@/stores/auth';
 import { canManageKBMembers, permissionCanEditKB, permissionCanManageKB } from '@/utils/kbPermission';
-import type { KBVisibility } from '@/api/knowledge-base/members';
-import type { TenantRoleLike } from '@/utils/kbMemberRole';
+import { kbMemberErrorReason, type KBVisibility } from '@/api/knowledge-base/members';
+import { canCopyMove, type TenantRoleLike } from '@/utils/kbMemberRole';
 import { useChatResourcesStore } from '@/stores/chatResources';
 import { useEditorResourcesStore } from '@/stores/editorResources';
 import KnowledgeBaseEditorModal from './KnowledgeBaseEditorModal.vue';
@@ -378,6 +378,17 @@ const canManageKBMembersHere = computed(() =>
 );
 const canOpenMemberManage = computed(() => canManageKBMembersHere.value && !canManage.value);
 const membersOnlyBadgeVisible = computed(() => kbInfo.value?.visibility === 'members');
+
+// Move-out guard (KB ACL v2 / design v2 §2.11): a members-only KB can only be
+// transferred by its creator (tenant Contributor+) or a tenant Owner/Admin; a
+// KB `admin` member cannot move documents into a tenant-visibility KB. Tenant
+// KBs keep the previous behaviour (gated by canMutateKnowledge above).
+const canMoveDocumentOut = computed(() => {
+  if (!canMutateKnowledge.value) return false;
+  const kb: any = kbInfo.value;
+  if (kb?.visibility !== 'members') return true;
+  return canCopyMove(kbTenantRole.value, 'members', kb.my_kb_role, isOwner.value);
+});
 
 // The activity feed exposes owner-side actor and configuration summaries.
 // It lives in KB settings (KnowledgeBaseEditorModal) for Owner/Admin in the home tenant.
@@ -1786,6 +1797,17 @@ const onReparseMenuClick = (index: number, item: KnowledgeCard) => {
   }
 };
 
+/**
+ * members-only KBs may only move documents into members-only KBs (design v2
+ * §2.11-③). Targets with an unknown `visibility` are kept until the backend
+ * returns the field; a wrong target is then rejected with 403
+ * `kb_transfer_visibility_mismatch` and mapped to a toast (§1.5).
+ */
+const filterMoveTargets = (targets: any[]): any[] => {
+  if (kbInfo.value?.visibility !== 'members') return targets;
+  return targets.filter((target: any) => target?.visibility !== 'tenant');
+};
+
 const handleMoveKnowledge = async (item: KnowledgeCard) => {
   moveKnowledgeId.value = item.id;
   moveMenuMode.value = 'targets';
@@ -1793,8 +1815,15 @@ const handleMoveKnowledge = async (item: KnowledgeCard) => {
   moveTargetKbs.value = [];
   try {
     const res: any = await listMoveTargets(kbId.value);
-    moveTargetKbs.value = res.data || [];
+    moveTargetKbs.value = filterMoveTargets(res.data || []);
+    // No compatible target: do not enter the target step with an empty list.
+    if (kbInfo.value?.visibility === 'members' && moveTargetKbs.value.length === 0) {
+      moveMenuMode.value = 'normal';
+      MessagePlugin.info(t('knowledgeEditor.members.moveVisibilityMismatch'));
+    }
   } catch {
+    // Keep the target step (it renders the existing empty hint) so a request
+    // failure never looks like "nothing happened".
     moveTargetKbs.value = [];
   } finally {
     moveTargetsLoading.value = false;
@@ -1841,6 +1870,13 @@ const handleMoveConfirm = async () => {
       void loadFolderTree(kbId.value);
     }
   } catch (e: any) {
+    if (kbMemberErrorReason(e) === 'transferVisibilityMismatch') {
+      // members source -> tenant target: keep the move menu open so the user can
+      // pick a members-only target instead (design v2 §2.11-④).
+      MessagePlugin.error(t('knowledgeEditor.members.moveVisibilityMismatch'));
+      moveSubmitting.value = false;
+      return;
+    }
     MessagePlugin.error(e?.message || t('knowledgeBase.moveFailed'));
     moveSubmitting.value = false;
   }
@@ -2835,6 +2871,7 @@ const handleKBEditorSuccess = (kbIdValue: string) => {
                     :can-edit="canEdit"
                     :can-download="canDownloadKnowledge"
                     :can-mutate-knowledge="canMutateKnowledge"
+                    :can-move-document="canMoveDocumentOut"
                     :trace-available-by-id="traceAvailableById"
                     :move-menu-mode="moveMenuMode"
                     :move-target-kbs="moveTargetKbs"
@@ -2861,6 +2898,7 @@ const handleKBEditorSuccess = (kbIdValue: string) => {
                     :sub-folders="visibleSubFolders"
                     :selected-ids="selectedIds"
                     :can-edit="canEdit" :can-download="canDownloadKnowledge" :can-mutate-knowledge="canMutateKnowledge"
+                    :can-move-document="canMoveDocumentOut"
                     :trace-visible-ids="traceAvailableById"
                     :move-menu-mode="moveMenuMode"
                     :move-target-kbs="moveTargetKbs"

@@ -2,6 +2,7 @@ import assert from 'node:assert/strict'
 import test, { type TestContext } from 'node:test'
 import * as vue from 'vue'
 import * as stall from '../../utils/knowledgeProcessingStall.ts'
+import * as kbMemberRole from '../../utils/kbMemberRole.ts'
 import { fixture, flush } from '../../test-utils/vueFixture.ts'
 
 type Row = {
@@ -93,6 +94,8 @@ async function setup(t: TestContext, initialRows: Row[] = [row('doc')]) {
     '@/hooks/useMarqueeSelect': { useMarqueeSelect: () => ({}) },
     '@/composables/useAssistantPageContext': { useAssistantPageContext() {} },
     '@/utils/kbPermission': { permissionCanEditKB: () => true, permissionCanManageKB: () => true },
+    '@/utils/kbMemberRole': kbMemberRole,
+    '@/api/knowledge-base/members': { kbMemberErrorReason: () => 'network' },
     '@/utils/knowledgeDeletion': {}, '@/utils/knowledgeTrace': {},
     '@/utils/knowledgeProcessingStall': stall, '@/api/wiki': {}, '@/api/knowledge-base': {},
     '@/api/knowledge-base/index': {

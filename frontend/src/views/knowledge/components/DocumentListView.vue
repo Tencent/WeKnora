@@ -35,13 +35,15 @@ interface KnowledgeItem {
   stall_state?: string;
 }
 
-const props = defineProps<{
+const props = withDefaults(defineProps<{
   items: KnowledgeItem[];
   kbId: string;
   selectedIds: Set<string>;
   canEdit: boolean;
   canDownload: boolean;
   canMutateKnowledge: boolean;
+  /** Move-to-another-KB guard for members-only KBs (KB ACL v2 §2.11). */
+  canMoveDocument?: boolean;
   traceVisibleIds: Record<string, boolean>;
   loading?: boolean;
   /** Every folder of the knowledge base, for the "move to folder" picker. */
@@ -65,7 +67,9 @@ const props = defineProps<{
   moveSelectedTargetName: string;
   moveMode: 'reuse_vectors' | 'reparse';
   moveSubmitting: boolean;
-}>();
+}>(), {
+  canMoveDocument: true,
+});
 
 const emit = defineEmits<{
   (e: 'open', item: KnowledgeItem): void;
@@ -415,6 +419,7 @@ const handleAction = (action: 'download' | 'edit' | 'reparse' | 'cancel-parse' |
                   :item="item"
                   :can-download="canDownload"
                   :can-mutate-knowledge="canMutateKnowledge"
+                  :can-move-document="canMoveDocument"
                   :trace-visible="!!traceVisibleIds[item.id] || (item.parse_status === 'pending' || item.parse_status === 'processing' || item.parse_status === 'finalizing')"
                   @download="handleAction('download', item)"
                   @edit="handleAction('edit', item)"

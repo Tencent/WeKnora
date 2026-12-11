@@ -2,6 +2,7 @@ import assert from 'node:assert/strict'
 import test, { type TestContext } from 'node:test'
 import * as vue from 'vue'
 import { fixture, flush } from '../../test-utils/vueFixture.ts'
+import * as kbMemberRole from '../../utils/kbMemberRole.ts'
 
 const plain = <T>(value: T): T => JSON.parse(JSON.stringify(value))
 
@@ -64,6 +65,7 @@ function commonDeps(scopeRef: vue.Ref<string>) {
     '@/utils/resourceListSearch': { matchesResourceQuery: () => true },
     '@/utils/card-list-badge': { shouldShowResourceOriginBadge: () => false },
     '@/utils/kbPermission': { permissionCanManageKB: () => true },
+    '@/utils/kbMemberRole': kbMemberRole,
     '@/utils/agentMcp': { agentUsesMcp: () => false },
     '@/utils/index': { formatStringDate: (d: Date) => d.toISOString() },
     '@/utils/resourceSorting': {
