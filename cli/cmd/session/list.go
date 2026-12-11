@@ -26,6 +26,7 @@ const (
 // `session list`. Mirrors sdk.Session json tags.
 var sessionListFields = []string{
 	"id", "tenant_id", "title", "description", "created_at", "updated_at",
+	"is_pinned", "parent_session_id", "forked_from_message_id",
 }
 
 type ListOptions struct {

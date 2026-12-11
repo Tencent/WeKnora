@@ -50,6 +50,12 @@ type Session struct {
 	Description string `json:"description"`
 	CreatedAt   string `json:"created_at"`
 	UpdatedAt   string `json:"updated_at"`
+
+	// IsPinned is the session's pin state in the user's session list.
+	IsPinned bool `json:"is_pinned"`
+	// Fork ancestry identifies the parent session and the message at which it branched.
+	ParentSessionID     string `json:"parent_session_id,omitempty"`
+	ForkedFromMessageID string `json:"forked_from_message_id,omitempty"`
 }
 
 // SessionResponse session response
