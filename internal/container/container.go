@@ -1652,25 +1652,30 @@ func initRetrieveEngineRegistry(
 	}
 
 	if slices.Contains(retrieveDriver, "opensearch") {
-		cc := &types.ConnectionConfig{
-			Addr:               os.Getenv("OPENSEARCH_ADDR"),
-			Username:           os.Getenv("OPENSEARCH_USERNAME"),
-			Password:           os.Getenv("OPENSEARCH_PASSWORD"),
-			InsecureSkipVerify: strings.EqualFold(os.Getenv("OPENSEARCH_INSECURE_SKIP_VERIFY"), "true"),
-		}
-		client, err := openSearchRepo.NewOpenSearchClient(cc)
-		if err != nil {
-			log.Errorf("Create opensearch client failed: %v", err)
-		} else if repo, err := openSearchRepo.NewRepository(
-			context.Background(), client, "", nil, openSearchRepo.WithAuditSink(auditSink),
-		); err != nil {
-			log.Errorf("Create opensearch repository failed: %v", err)
-		} else if err := registry.Register(
-			retriever.NewKVHybridRetrieveEngine(repo, types.OpenSearchRetrieverEngineType),
-		); err != nil {
-			log.Errorf("Register opensearch retrieve engine failed: %v", err)
-		} else {
-			log.Infof("Register opensearch retrieve engine success")
+		if store := types.FindEnvVectorStore("opensearch", os.Getenv, "__env_opensearch__"); store != nil {
+			build := func(ctx context.Context) (interfaces.RetrieveEngineService, error) {
+				return createOpenSearchEngine(ctx, *store, auditSink)
+			}
+			engine, err := func() (interfaces.RetrieveEngineService, error) {
+				startupCtx, cancel := context.WithTimeout(context.Background(), retriever.EngineBuildTimeout)
+				defer cancel()
+				return build(startupCtx)
+			}()
+			if err != nil {
+				log.Errorf("Create opensearch repository failed: %v", err)
+				permanent := errors.Is(err, openSearchRepo.ErrConfigInvalid) ||
+					errors.Is(err, openSearchRepo.ErrVersionUnsupported) ||
+					errors.Is(err, openSearchRepo.ErrAuth)
+				if !permanent {
+					if concreteReg, ok := registry.(*retriever.RetrieveEngineRegistry); ok {
+						concreteReg.RetryEnvEngineOnLookup(store.EngineType, build)
+					}
+				}
+			} else if err := registry.Register(engine); err != nil {
+				log.Errorf("Register opensearch retrieve engine failed: %v", err)
+			} else {
+				log.Infof("Register opensearch retrieve engine success")
+			}
 		}
 	}
 

@@ -85,14 +85,39 @@ func (c *CompositeRetrieveEngine) Retrieve(ctx context.Context,
 	return results, nil
 }
 
+// ctxRetrieveEngineLookup is an optional package-internal fast path implemented
+// by *RetrieveEngineRegistry so context-aware callers can cancel waiting on
+// on-demand env-engine recovery without changing interfaces.RetrieveEngineRegistry.
+// Other/wrapped implementations fall back to GetRetrieveEngineService.
+type ctxRetrieveEngineLookup interface {
+	getRetrieveEngineService(ctx context.Context, repoType types.RetrieverEngineType) (interfaces.RetrieveEngineService, error)
+}
+
 // NewCompositeRetrieveEngine creates a new composite retrieve engine with the given parameters
 func NewCompositeRetrieveEngine(
 	registry interfaces.RetrieveEngineRegistry,
 	engineParams []types.RetrieverEngineParams,
 ) (*CompositeRetrieveEngine, error) {
+	return newCompositeRetrieveEngine(context.Background(), registry, engineParams)
+}
+
+func newCompositeRetrieveEngine(
+	ctx context.Context,
+	registry interfaces.RetrieveEngineRegistry,
+	engineParams []types.RetrieverEngineParams,
+) (*CompositeRetrieveEngine, error) {
+	ctxLookup, hasCtxLookup := registry.(ctxRetrieveEngineLookup)
 	engineInfos := make(map[types.RetrieverEngineType]*engineInfo)
 	for _, engineParam := range engineParams {
-		repo, err := registry.GetRetrieveEngineService(engineParam.RetrieverEngineType)
+		var (
+			repo interfaces.RetrieveEngineService
+			err  error
+		)
+		if hasCtxLookup {
+			repo, err = ctxLookup.getRetrieveEngineService(ctx, engineParam.RetrieverEngineType)
+		} else {
+			repo, err = registry.GetRetrieveEngineService(engineParam.RetrieverEngineType)
+		}
 		if err != nil {
 			return nil, err
 		}

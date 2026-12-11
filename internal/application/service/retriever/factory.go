@@ -158,7 +158,7 @@ func CreateRetrieveEngineForKB(
 		if !ok {
 			return nil, ErrTenantInfoMissing
 		}
-		return NewCompositeRetrieveEngine(registry, tenantInfo.GetEffectiveEngines())
+		return newCompositeRetrieveEngine(ctx, registry, tenantInfo.GetEffectiveEngines())
 	}
 
 	return resolveBoundEngine(ctx, registry, ownership, tenantID, *vectorStoreID)
@@ -181,7 +181,7 @@ func CreateRetrieveEngineFromPayload(
 	vectorStoreID *string,
 ) (*CompositeRetrieveEngine, error) {
 	if vectorStoreID == nil || *vectorStoreID == "" {
-		return NewCompositeRetrieveEngine(registry, effectiveEngines)
+		return newCompositeRetrieveEngine(ctx, registry, effectiveEngines)
 	}
 
 	return resolveBoundEngine(ctx, registry, ownership, tenantID, *vectorStoreID)
