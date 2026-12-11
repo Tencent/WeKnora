@@ -51,6 +51,23 @@ test('ordinary and already delimited tables are unchanged', () => {
   ]) assert.equal(normalizeSpuriousTablePrefixes(source), source);
 });
 
+test('compact GFM delimiters preserve alignment without adding a data row', () => {
+  const source = '| City | Price | Status |\n| :- | --: | :-: |\n| Berlin | 12 | Open |';
+  const normalized = normalizeSpuriousTablePrefixes(source);
+  assert.equal(normalized, source);
+  const html = marked.parse(normalized) as string;
+  assert.equal((html.match(/<tr>/g) || []).length, 2);
+  assert.match(html, /<td align="right">12<\/td>/);
+});
+
+test('short dashes in a header or a row with the wrong width remain literal', () => {
+  const source = '| - | - |\n| --- | --- |\n| A | B |';
+  assert.equal(normalizeSpuriousTablePrefixes(source), source);
+  assert.equal(
+    normalizeSpuriousTablePrefixes('| A | B |\n| - |'),
+    '| A | B |\n| --- | --- |\n| - |',
+  );
+});
 
 test('table repair skips fenced examples and resumes after the closing fence', () => {
   const example = ['~~~~text', '| a | b |', '| c | d |', '~~~', '| e | f |', '~~~~'].join('\n');
