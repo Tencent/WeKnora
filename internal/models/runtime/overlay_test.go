@@ -1,9 +1,9 @@
 package runtime_test
 
 import (
+	"encoding/json"
 	"os"
 	"path/filepath"
-	"strings"
 	"testing"
 
 	"github.com/Tencent/WeKnora/internal/models/api"
@@ -104,8 +104,18 @@ func overlayWithIcon(icon string) string {
 	return `{"providers": {"lab": {"icon": ` + quoteJSON(icon) + `}}}`
 }
 
-// quoteJSON is enough for the paths used here (no escaping needed).
-func quoteJSON(s string) string { return `"` + strings.ReplaceAll(s, `"`, `\"`) + `"` }
+// quoteJSON quotes a path as a JSON string. encoding/json is not optional
+// here: a Windows path ("C:\Users\...\secret.svg") contains backslashes that
+// hand-quoting leaves raw, so the overlay text stops being JSON and every
+// assertion in this file fails with "invalid escape sequence" instead of the
+// containment error it is looking for.
+func quoteJSON(s string) string {
+	quoted, err := json.Marshal(s)
+	if err != nil {
+		panic(err) // a string always marshals
+	}
+	return string(quoted)
+}
 
 func TestApplyOverlay_IconAcceptsInlineAndContainedFiles(t *testing.T) {
 	registerTestVendors(t)
