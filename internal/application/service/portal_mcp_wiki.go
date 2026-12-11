@@ -10,6 +10,7 @@ import (
 
 	"github.com/Tencent/WeKnora/internal/application/access"
 	"github.com/Tencent/WeKnora/internal/application/repository"
+	"github.com/Tencent/WeKnora/internal/perftrace"
 	"github.com/Tencent/WeKnora/internal/types"
 	"golang.org/x/sync/errgroup"
 )
@@ -242,9 +243,11 @@ func (s *PortalMCPKnowledge) personalWiki(ctx context.Context, operation, query,
 		if err != nil {
 			return nil, err
 		}
+		linksDone := perftrace.Measure(pageCtx, perftrace.WikiLinkedPages)
 		visibleLinks, linkedPages, linksPartial, err := s.visibleWikiLinks(
 			pageCtx, target, pages, operation == "wiki_read_page",
 		)
+		linksDone()
 		if err != nil {
 			return nil, err
 		}

@@ -139,6 +139,19 @@ type WikiSpace struct {
 	Visibility  string `json:"visibility"` // "public" or "private"
 }
 
+// WikiSpaceInfoData is the data payload of WikiSpaceInfoResponse.
+type WikiSpaceInfoData struct {
+	Space WikiSpace `json:"space"`
+}
+
+// WikiSpaceInfoResponse is the response for
+// GET /open-apis/wiki/v2/spaces/:space_id. Unlike the list endpoint it returns
+// exactly one explicitly requested space and never enumerates the rest.
+type WikiSpaceInfoResponse struct {
+	ApiResponse
+	Data WikiSpaceInfoData `json:"data"`
+}
+
 // WikiNodeListData is the data payload of WikiNodeListResponse.
 type WikiNodeListData struct {
 	Items     []WikiNode `json:"items"`

@@ -189,6 +189,67 @@ func assertFAQEnabledFilterContract(t *testing.T, data []byte, parse func([]byte
 	t.Fatal("GET FAQ entries does not document the is_enabled query parameter")
 }
 
+func TestDataSourceResourceResolveContract(t *testing.T) {
+	for _, tt := range swaggerDocuments() {
+		t.Run(tt.name, func(t *testing.T) {
+			assertDataSourceResourceResolveContract(t, tt.loadSpec(t), tt.parse)
+		})
+	}
+}
+
+func assertDataSourceResourceResolveContract(t *testing.T, data []byte, parse func([]byte, any) error) {
+	t.Helper()
+	var spec struct {
+		Paths map[string]map[string]struct {
+			Parameters []swaggerParameter `json:"parameters" yaml:"parameters"`
+			Responses  map[string]any     `json:"responses" yaml:"responses"`
+		} `json:"paths" yaml:"paths"`
+		Definitions map[string]map[string]any `json:"definitions" yaml:"definitions"`
+	}
+	if err := parse(data, &spec); err != nil {
+		t.Fatalf("parse generated Swagger document: %v", err)
+	}
+
+	resolveEnt, ok := spec.Paths["/datasource/{id}/resources/resolve"]
+	if !ok {
+		t.Fatal("generated Swagger document does not expose /datasource/{id}/resources/resolve")
+	}
+	post, ok := resolveEnt["post"]
+	if !ok {
+		t.Fatal("generated Swagger document does not expose POST /datasource/{id}/resources/resolve")
+	}
+	var hasIDPath, hasRequestBody bool
+	for _, parameter := range post.Parameters {
+		switch {
+		case parameter.Name == "id" && parameter.In == "path" && parameter.Required:
+			hasIDPath = true
+		case parameter.Name == "request" && parameter.In == "body" && parameter.Required:
+			hasRequestBody = true
+		}
+	}
+	if !hasIDPath || !hasRequestBody {
+		t.Fatalf("resolve route parameters are incomplete: %#v", post.Parameters)
+	}
+	for _, status := range []string{"200", "400", "403", "404"} {
+		if _, ok := post.Responses[status]; !ok {
+			t.Fatalf("resolve route does not document response %s", status)
+		}
+	}
+
+	const requestDefinition = "github_com_Tencent_WeKnora_internal_types.ResourceTargetRequest"
+	request, ok := spec.Definitions[requestDefinition]
+	if !ok {
+		t.Fatalf("generated Swagger document does not expose %s", requestDefinition)
+	}
+	properties, _ := request["properties"].(map[string]any)
+	if _, ok := properties["input"]; !ok {
+		t.Fatalf("%s does not document input", requestDefinition)
+	}
+	if _, ok := properties["resource_ids"]; !ok {
+		t.Fatalf("%s does not document resource_ids", requestDefinition)
+	}
+}
+
 func swaggerInteger(value any) int {
 	switch number := value.(type) {
 	case int:

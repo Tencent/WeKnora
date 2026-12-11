@@ -129,6 +129,8 @@ export interface Resource {
   url: string
   parent_id?: string
   has_children?: boolean
+  /** Set only for explicitly resolved targets: 'space' (whole wiki space) or 'node'. */
+  scope_type?: 'space' | 'node'
   /** Connector-specific hints, e.g. Confluence Cloud's top-level-container limitation. */
   metadata?: Record<string, any>
 }
@@ -200,6 +202,33 @@ export function listResourcePage(id: string, options: { cursor?: string; q?: str
 // loaded picker. Used when editing a data source to restore an existing selection.
 export function resolveResourceAncestors(id: string, resourceIds: string[]) {
   return post(`/api/v1/datasource/${id}/resource-ancestors`, { resource_ids: resourceIds }, { timeout: 120000 })
+}
+
+/** A requested ID the backend could not resolve, with a safe reason code. */
+export interface UnresolvedResourceTarget {
+  resource_id: string
+  reason: 'invalid' | 'not_found' | 'forbidden' | 'unknown'
+}
+
+export interface ResourceTargetResolution {
+  resources: Resource[]
+  unresolved?: UnresolvedResourceTarget[]
+}
+
+// resolveResources resolves explicitly named wiki targets without enumerating
+// anything else. Two exclusive modes:
+//   - { input }        a pasted Feishu wiki space/node link or bare token
+//   - { resource_ids } saved IDs, restored while editing a data source
+// Requires a Feishu wiki source bound to the platform-managed application.
+export function resolveResources(
+  id: string,
+  payload: { input: string } | { resource_ids: string[] },
+) {
+  return post<ResourceTargetResolution>(
+    `/api/v1/datasource/${id}/resources/resolve`,
+    payload,
+    { timeout: 120000 },
+  )
 }
 
 export function triggerSync(id: string) {
