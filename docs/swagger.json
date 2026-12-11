@@ -29273,7 +29273,7 @@
                     "type": "string"
                 },
                 "database": {
-                    "description": "Database name used by engines that support database-level namespaces\n(currently Milvus, Tencent VectorDB, and Doris).",
+                    "description": "Database name used by engines that support database-level namespaces\n(currently Milvus, Tencent VectorDB, Doris, and ClickHouse).",
                     "type": "string"
                 },
                 "grpc_address": {
@@ -35520,6 +35520,7 @@
                 "milvus",
                 "weaviate",
                 "doris",
+                "clickhouse",
                 "sqlite",
                 "tencent_vectordb",
                 "opensearch"
@@ -35533,6 +35534,7 @@
                 "MilvusRetrieverEngineType",
                 "WeaviateRetrieverEngineType",
                 "DorisRetrieverEngineType",
+                "ClickhouseRetrieverEngineType",
                 "SQLiteRetrieverEngineType",
                 "TencentVectorDBRetrieverEngineType",
                 "OpenSearchRetrieverEngineType"

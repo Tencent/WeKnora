@@ -234,6 +234,25 @@ func TestBuildEnvVectorStores(t *testing.T) {
 		assert.Equal(t, "weknora_embeddings", stores[0].IndexConfig.CollectionPrefix)
 	})
 
+	t.Run("clickhouse env store", func(t *testing.T) {
+		chLookup := mockEnvLookup(map[string]string{
+			"CLICKHOUSE_ADDR":         "clickhouse:9000",
+			"CLICKHOUSE_DATABASE":     "weknora",
+			"CLICKHOUSE_USERNAME":     "default",
+			"CLICKHOUSE_PASSWORD":     "ch-pass",
+			"CLICKHOUSE_TABLE_PREFIX": "weknora_embeddings",
+		})
+		stores := BuildEnvVectorStores("clickhouse", chLookup)
+		require.Len(t, stores, 1)
+		assert.Equal(t, "__env_clickhouse__", stores[0].ID)
+		assert.Equal(t, ClickhouseRetrieverEngineType, stores[0].EngineType)
+		assert.Equal(t, "clickhouse:9000", stores[0].ConnectionConfig.Addr)
+		assert.Equal(t, "weknora", stores[0].ConnectionConfig.Database)
+		assert.Equal(t, "default", stores[0].ConnectionConfig.Username)
+		assert.Equal(t, "ch-pass", stores[0].ConnectionConfig.Password)
+		assert.Equal(t, "weknora_embeddings", stores[0].IndexConfig.CollectionPrefix)
+	})
+
 	t.Run("doris env store handles invalid http port gracefully", func(t *testing.T) {
 		bad := mockEnvLookup(map[string]string{
 			"DORIS_ADDR":      "doris-fe:9030",
@@ -312,7 +331,7 @@ func TestGetVectorStoreTypes(t *testing.T) {
 	types := GetVectorStoreTypes()
 
 	t.Run("returns supported external engine types (excludes postgres and sqlite)", func(t *testing.T) {
-		assert.Len(t, types, 7)
+		assert.Len(t, types, 8)
 	})
 
 	t.Run("type names match engine constants", func(t *testing.T) {
@@ -326,9 +345,31 @@ func TestGetVectorStoreTypes(t *testing.T) {
 		assert.Contains(t, typeNames, "tencent_vectordb")
 		assert.Contains(t, typeNames, "weaviate")
 		assert.Contains(t, typeNames, "doris")
+		assert.Contains(t, typeNames, "clickhouse")
 		assert.Contains(t, typeNames, "opensearch")
 		assert.NotContains(t, typeNames, "postgres")
 		assert.NotContains(t, typeNames, "sqlite")
+	})
+
+	t.Run("clickhouse has connection and index fields", func(t *testing.T) {
+		var chType VectorStoreTypeInfo
+		for _, typ := range types {
+			if typ.Type == "clickhouse" {
+				chType = typ
+				break
+			}
+		}
+		require.NotEmpty(t, chType.ConnectionFields)
+		fieldNames := make([]string, len(chType.ConnectionFields))
+		for i, f := range chType.ConnectionFields {
+			fieldNames[i] = f.Name
+		}
+		assert.Contains(t, fieldNames, "addr")
+		assert.Contains(t, fieldNames, "database")
+		assert.Contains(t, fieldNames, "username")
+		assert.Contains(t, fieldNames, "password")
+		require.NotEmpty(t, chType.IndexFields)
+		assert.Equal(t, "collection_prefix", chType.IndexFields[0].Name)
 	})
 
 	t.Run("doris has connection and index fields", func(t *testing.T) {
@@ -508,6 +549,7 @@ func TestIsValidEngineType(t *testing.T) {
 		MilvusRetrieverEngineType,
 		WeaviateRetrieverEngineType,
 		DorisRetrieverEngineType,
+		ClickhouseRetrieverEngineType,
 		TencentVectorDBRetrieverEngineType,
 	}
 	for _, et := range validTypes {
