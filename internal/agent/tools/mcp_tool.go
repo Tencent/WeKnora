@@ -15,6 +15,7 @@ import (
 	"time"
 
 	"github.com/Tencent/WeKnora/internal/agent/approval"
+	"github.com/Tencent/WeKnora/internal/agent/collaboration"
 	"github.com/Tencent/WeKnora/internal/agent/hitl"
 	"github.com/Tencent/WeKnora/internal/agent/policy"
 	"github.com/Tencent/WeKnora/internal/logger"
@@ -205,6 +206,15 @@ func (t *MCPTool) Execute(ctx context.Context, args json.RawMessage) (*types.Too
 	execMeta, _ := ToolExecFromContext(ctx)
 	callWindowDerived := false
 
+	// Resolved before approval so a call that cannot run is not put to the
+	// user, and again after an approval wait (below). The headers are neither
+	// arguments nor run state, so they stay out of the approval snapshot.
+	secretSessionID := dynamicHeaderSessionID(ctx, execMeta)
+	dynamicHeaders, err := t.mcpManager.DynamicHeaders(ctx, t.service, secretSessionID)
+	if err != nil {
+		return &types.ToolResult{Success: false, Error: err.Error()}, nil
+	}
+
 	// Human approval gate for dangerous tools (issue #1173)
 	if t.gate != nil {
 		tenantID, _ := types.TenantIDFromContext(ctx)
@@ -326,6 +336,11 @@ func (t *MCPTool) Execute(ctx context.Context, args json.RawMessage) (*types.Too
 					ctx = freshCtx
 					callWindowDerived = true
 				}
+				// A secret may have been deleted, expired or replaced while
+				// the user decided; send what the session holds now.
+				if dynamicHeaders, err = t.mcpManager.DynamicHeaders(ctx, t.service, secretSessionID); err != nil {
+					return &types.ToolResult{Success: false, Error: err.Error()}, nil
+				}
 			}
 		}
 	}
@@ -375,7 +390,7 @@ func (t *MCPTool) Execute(ctx context.Context, args json.RawMessage) (*types.Too
 		if err := hitl.CheckDelegation(callCtx); err != nil {
 			return nil, err
 		}
-		result, err := client.CallTool(callCtx, t.mcpTool.Name, input)
+		result, err := client.CallTool(callCtx, t.mcpTool.Name, input, dynamicHeaders)
 		if err != nil && !isStdio && callCtx.Err() == nil && mcp.IsToolCallRetrySafe(err) {
 			logger.GetLogger(callCtx).Warnf("MCP tool call failed, retrying with fresh connection: %v", err)
 			_ = client.Disconnect()
@@ -390,7 +405,7 @@ func (t *MCPTool) Execute(ctx context.Context, args json.RawMessage) (*types.Too
 			if err := hitl.CheckDelegation(callCtx); err != nil {
 				return nil, err
 			}
-			result, err = client.CallTool(callCtx, t.mcpTool.Name, input)
+			result, err = client.CallTool(callCtx, t.mcpTool.Name, input, dynamicHeaders)
 		}
 		return result, err
 	}
@@ -465,6 +480,20 @@ func (t *MCPTool) Execute(ctx context.Context, args json.RawMessage) (*types.Too
 		Data:    data,
 		Images:  images,
 	}, nil
+}
+
+// dynamicHeaderSessionID is the session whose secrets a call reads. A
+// delegated sub-agent runs in its own session that external callers never
+// see, so it reads the secrets of the conversation that delegated to it. A
+// forked conversation is a new session and starts without secrets.
+func dynamicHeaderSessionID(ctx context.Context, meta *ToolExecContext) string {
+	if b := collaboration.FromContext(ctx); b != nil && b.Child != nil {
+		return b.Scope.SessionID
+	}
+	if meta != nil {
+		return meta.SessionID
+	}
+	return ""
 }
 
 // appendMCPStructuredContent makes structured results visible to the model,

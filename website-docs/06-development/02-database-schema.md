@@ -193,6 +193,7 @@ v0.8.3 新增的 `model_catalog_configs` 保存部署级管理员覆盖（单行
 | `message_suggestion_sets` | 建议问题集（000067） | `tenant_id`、`session_id`、`assistant_message_id`、`placement`（starter/follow_up）、`config_hash`+`locale`（缓存键，唯一）、`status`、`questions`（JSONB）、token/延迟统计、`lease_until` |
 | `message_suggestion_events` | 建议问题曝光/点击事件 | `suggestion_set_id`（FK，CASCADE）、`question_id`、`event_type`、`actor_id` |
 | `temporary_documents` | 会话内临时文档（000070） | `tenant_id`、`session_id`、`resource_ref`、`file_name`/`file_type`/`file_size`、`status`（uploaded/processing/ready/failed）、`content`、`chunks`（JSONB）、`expires_at` |
+| `session_secrets` | API 调用方写入会话的只写密钥（000144），按 MCP 服务的 `auth_config.dynamic_headers` 作为请求头随 `tools/call` 发送 | (`session_id`,`name`) 主键、`tenant_id`、`secret_encrypted`（AES-GCM 加密，任何接口都不返回）、`expires_at`；不设外键，过期密钥与已删除会话的密钥由每小时的清理任务删除 |
 
 ### Agent 与 MCP {#_3-4-agent-与-mcp}
 

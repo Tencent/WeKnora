@@ -61,8 +61,15 @@ type MCPMetadataSummary struct {
 func (MCPMetadata) TableName() string { return "mcp_metadata" }
 
 // MCPConfigFingerprint excludes display text and enabled state: editing documentation does not change
-// upstream identity. Secrets affect identity but only their digest is stored.
+// upstream identity. Secrets affect identity but only their digest is stored. Dynamic headers are
+// excluded too: they are never sent on tools/list, so they cannot change the directory.
 func MCPConfigFingerprint(s *MCPService) string {
+	auth := s.AuthConfig
+	if auth != nil && auth.DynamicHeaders != nil {
+		withoutDynamic := *auth
+		withoutDynamic.DynamicHeaders = nil
+		auth = &withoutDynamic
+	}
 	raw, _ := json.Marshal(struct {
 		Transport MCPTransportType
 		URL       *string
@@ -70,7 +77,7 @@ func MCPConfigFingerprint(s *MCPService) string {
 		Auth      *MCPAuthConfig
 		Stdio     *MCPStdioConfig
 		Env       MCPEnvVars
-	}{s.TransportType, s.URL, s.Headers, s.AuthConfig, s.StdioConfig, s.EnvVars})
+	}{s.TransportType, s.URL, s.Headers, auth, s.StdioConfig, s.EnvVars})
 	sum := sha256.Sum256(raw)
 	return hex.EncodeToString(sum[:])
 }

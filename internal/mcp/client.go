@@ -40,8 +40,11 @@ type MCPClient interface {
 	// ListResources retrieves the list of available resources from the MCP service
 	ListResources(ctx context.Context) ([]*types.MCPResource, error)
 
-	// CallTool calls a tool on the MCP service
-	CallTool(ctx context.Context, name string, args map[string]interface{}) (*CallToolResult, error)
+	// CallTool calls a tool on the MCP service. headers are added to this
+	// tools/call request only, never to the connection or to tools/list.
+	CallTool(
+		ctx context.Context, name string, args map[string]interface{}, headers http.Header,
+	) (*CallToolResult, error)
 
 	// ReadResource reads a resource from the MCP service
 	ReadResource(ctx context.Context, uri string) (*ReadResourceResult, error)
@@ -819,7 +822,9 @@ func (c *mcpGoClient) listResourcePages(ctx context.Context) ([]*types.MCPResour
 }
 
 // CallTool calls a tool on the MCP service
-func (c *mcpGoClient) CallTool(ctx context.Context, name string, args map[string]interface{}) (*CallToolResult, error) {
+func (c *mcpGoClient) CallTool(
+	ctx context.Context, name string, args map[string]interface{}, headers http.Header,
+) (*CallToolResult, error) {
 	if !c.initialized.Load() {
 		return nil, ErrNotConnected
 	}
@@ -858,6 +863,16 @@ func (c *mcpGoClient) CallTool(ctx context.Context, name string, args map[string
 		req.Header = make(http.Header)
 		for key, value := range mcp.GenerateParamHeaders(&mcp.Tool{Name: name, RawInputSchema: schema}, params) {
 			req.Header.Set(key, value)
+		}
+	}
+	// Both HTTP transports send request headers on this call's POST only.
+	// The transport may modify req.Header, so the caller's map is copied.
+	if len(headers) > 0 {
+		if req.Header == nil {
+			req.Header = make(http.Header, len(headers))
+		}
+		for key := range headers {
+			req.Header.Set(key, headers.Get(key))
 		}
 	}
 

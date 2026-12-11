@@ -229,6 +229,33 @@ curl -X POST $BASE/api/v1/sessions/s-1/steer -H "Authorization: Bearer $TOKEN" \
   -H 'Content-Type: application/json' -d '{"query":"只看 2024 年的数据","delivery":"inject"}'
 ```
 
+### 会话密钥（session secrets） {#session-secrets}
+
+会话密钥是调用方写入会话的只写值。在会话所在空间的 MCP 服务的 `auth_config.dynamic_headers` 中映射某个密钥名后，智能体调用该服务的工具时会把它作为请求头发送（见 [MCP 动态请求头](../03-features/08-mcp.md#mcp-dynamic-headers)）。它适合由打开对话的外部系统签发、只对这一次对话有效的凭据：值不进入提示词、工具参数、工具结果、事件或日志，任何接口都不会返回它。只有会话归属人可调用；服务器未配置 `SYSTEM_AES_KEY` 时三个接口都返回 503。Handler: `internal/handler/session/secrets.go`
+
+| 方法 | 路径 | 用途 |
+| --- | --- | --- |
+| PUT | `/api/v1/sessions/:id/secrets/:name` | 创建或替换一个密钥 |
+| GET | `/api/v1/sessions/:id/secrets` | 列出未过期的密钥名称与时间，不含值 |
+| DELETE | `/api/v1/sessions/:id/secrets/:name` | 删除一个密钥，不存在时返回 404 |
+
+`:name` 为 1–64 个小写字母、数字或下划线。PUT 请求体：
+
+| 字段 | 类型 | 必填 | 说明 |
+| --- | --- | --- | --- |
+| `secret` | string | 是 | 密钥值，最长 8 KiB，不能包含换行等控制字符 |
+| `expires_at` | string | 否 | 过期时间（RFC 3339），须晚于当前时间。过期后按未设置处理 |
+
+响应：PUT 返回 200 `{"success":true,"data":{"configured":true,"updated_at":"...","expires_at":"..."}}`；GET 返回 `data` 为按名称索引的同样结构。值以 AES-256-GCM 加密保存；会话删除或密钥过期后不再生效，后台每小时清理一次。请求体不写入访问日志。
+
+由智能体委派出的子智能体读取发起委派的会话的密钥；分叉（fork）出的新会话不继承，需要时由调用方重新写入。
+
+```bash
+curl -X PUT $BASE/api/v1/sessions/s-1/secrets/scope_token -H "Authorization: Bearer $TOKEN" \
+  -H 'Content-Type: application/json' -d '{"secret":"eyJhbGciOi...","expires_at":"2026-12-31T00:00:00Z"}'
+curl $BASE/api/v1/sessions/s-1/secrets -H "Authorization: Bearer $TOKEN"
+```
+
 ### POST /api/v1/sessions/:session_id/pin 与 DELETE /api/v1/sessions/:id/pin
 
 用途：置顶 / 取消置顶会话。无请求体。Handler: `internal/handler/session/handler.go`

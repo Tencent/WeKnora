@@ -102,6 +102,8 @@ type MCPServiceAuthRequest struct {
 	CustomHeaders map[string]string `json:"custom_headers"`
 	Scopes        []string          `json:"scopes"`
 	ClientID      string            `json:"client_id"`
+	// Session secrets sent as request headers on tool calls
+	DynamicHeaders []types.MCPDynamicHeader `json:"dynamic_headers"`
 }
 
 // CreateMCPServiceRequest is the body of POST /mcp-services.
@@ -149,6 +151,8 @@ type MCPServiceAuthUpdateRequest struct {
 	Scopes                []string          `json:"scopes"`
 	AuthServerMetadataURL string            `json:"auth_server_metadata_url"`
 	ClientID              string            `json:"client_id"`
+	// Omitted keeps the stored mapping; an empty list removes it
+	DynamicHeaders []types.MCPDynamicHeader `json:"dynamic_headers"`
 }
 
 // CreateMCPService godoc
@@ -206,6 +210,10 @@ func (h *MCPServiceHandler) CreateMCPService(c *gin.Context) {
 	}
 
 	if err := h.mcpServiceService.CreateMCPService(ctx, &service); err != nil {
+		if stderrors.Is(err, types.ErrInvalidMCPDynamicHeaders) {
+			_ = c.Error(errors.NewBadRequestError(err.Error()))
+			return
+		}
 		logger.ErrorWithFields(ctx, err, map[string]interface{}{"service_name": secutils.SanitizeForLog(service.Name)})
 		_ = c.Error(errors.NewInternalServerError("Failed to create MCP service"))
 		return
@@ -533,6 +541,21 @@ func (h *MCPServiceHandler) UpdateMCPService(c *gin.Context) {
 			service.AuthConfig.ClientID = strings.TrimSpace(clientID)
 			updateFields["client_id"] = true
 		}
+		// Like custom_headers: absent or null keeps the stored mapping, a list
+		// replaces it and an empty list removes it.
+		if raw, present := authConfig["dynamic_headers"]; present && raw != nil {
+			list, ok := raw.([]interface{})
+			if !ok {
+				_ = c.Error(errors.NewBadRequestError("dynamic_headers must be a list"))
+				return
+			}
+			mappings, err := decodeDynamicHeaders(list)
+			if err != nil {
+				_ = c.Error(errors.NewBadRequestError(err.Error()))
+				return
+			}
+			service.AuthConfig.DynamicHeaders = mappings
+		}
 	}
 	if advancedConfig, ok := updateData["advanced_config"].(map[string]interface{}); ok {
 		service.AdvancedConfig = &types.MCPAdvancedConfig{}
@@ -552,7 +575,7 @@ func (h *MCPServiceHandler) UpdateMCPService(c *gin.Context) {
 		return
 	}
 	if err := h.mcpServiceService.UpdateMCPService(ctx, &service, updateFields); err != nil {
-		if stderrors.Is(err, types.ErrMCPOAuthEndpointMove) {
+		if stderrors.Is(err, types.ErrMCPOAuthEndpointMove) || stderrors.Is(err, types.ErrInvalidMCPDynamicHeaders) {
 			_ = c.Error(errors.NewBadRequestError(err.Error()))
 			return
 		}
@@ -574,6 +597,20 @@ func (h *MCPServiceHandler) UpdateMCPService(c *gin.Context) {
 		"success": true,
 		"data":    h.mcpServiceResponses(ctx, tenantID, []*types.MCPService{stored})[0],
 	})
+}
+
+// decodeDynamicHeaders reads the dynamic_headers list of an update body. The
+// result is non-nil even for an empty list, which removes the mapping.
+func decodeDynamicHeaders(raw []interface{}) ([]types.MCPDynamicHeader, error) {
+	encoded, err := json.Marshal(raw)
+	if err != nil {
+		return nil, err
+	}
+	mappings := []types.MCPDynamicHeader{}
+	if err := json.Unmarshal(encoded, &mappings); err != nil {
+		return nil, fmt.Errorf("invalid dynamic_headers: %v", err)
+	}
+	return mappings, nil
 }
 
 // DeleteMCPService godoc

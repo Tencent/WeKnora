@@ -68,6 +68,8 @@ type MCPAuthConfigResponse struct {
 	Scopes                []string          `json:"scopes,omitempty"`
 	AuthServerMetadataURL string            `json:"auth_server_metadata_url,omitempty"`
 	ClientID              string            `json:"client_id,omitempty"`
+	// DynamicHeaders lists header and session secret names, never values.
+	DynamicHeaders []types.MCPDynamicHeader `json:"dynamic_headers,omitempty"`
 }
 
 // CredentialFieldMetadata reports whether a credential field has a value
@@ -119,9 +121,11 @@ func NewMCPServiceResponse(ctx context.Context, svc *types.MCPService) *MCPServi
 			Scopes:                svc.AuthConfig.Scopes,
 			AuthServerMetadataURL: svc.AuthConfig.AuthServerMetadataURL,
 			ClientID:              svc.AuthConfig.ClientID,
+			DynamicHeaders:        svc.AuthConfig.DynamicHeaders,
 		}
 		if !includeDetail {
 			auth.CustomHeaders = nil
+			auth.DynamicHeaders = nil
 		}
 		resp.AuthConfig = auth
 	}

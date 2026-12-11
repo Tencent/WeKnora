@@ -87,7 +87,7 @@ func TestMCPMetadataRefreshInvalidatesLiveHeaderSchemas(t *testing.T) {
 	}
 	call := func(value string) {
 		t.Helper()
-		result, err := live.CallTool(ctx, "lookup", map[string]interface{}{"place": value})
+		result, err := live.CallTool(ctx, "lookup", map[string]interface{}{"place": value}, nil)
 		require.NoError(t, err)
 		require.False(t, result.IsError)
 	}

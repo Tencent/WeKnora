@@ -749,6 +749,11 @@ definitions:
         additionalProperties:
           type: string
         type: object
+      dynamic_headers:
+        description: DynamicHeaders lists header and session secret names, never values.
+        items:
+          $ref: '#/definitions/github_com_Tencent_WeKnora_internal_types.MCPDynamicHeader'
+        type: array
       scopes:
         items:
           type: string
@@ -5734,6 +5739,29 @@ definitions:
     - MCPAuthAPIKey
     - MCPAuthBearer
     - MCPAuthOAuth
+  github_com_Tencent_WeKnora_internal_types.MCPDynamicHeader:
+    properties:
+      header:
+        type: string
+      name:
+        type: string
+      required:
+        description: |-
+          Required makes a call fail, before any approval prompt and without
+          contacting the server, when the session has no value for Name.
+        type: boolean
+      source:
+        allOf:
+        - $ref: '#/definitions/github_com_Tencent_WeKnora_internal_types.MCPDynamicHeaderSource'
+        enum:
+        - session_secret
+    type: object
+  github_com_Tencent_WeKnora_internal_types.MCPDynamicHeaderSource:
+    enum:
+    - session_secret
+    type: string
+    x-enum-varnames:
+    - MCPDynamicHeaderSourceSessionSecret
   github_com_Tencent_WeKnora_internal_types.MCPEnvVars:
     additionalProperties:
       type: string
@@ -12534,6 +12562,11 @@ definitions:
         additionalProperties:
           type: string
         type: object
+      dynamic_headers:
+        description: Session secrets sent as request headers on tool calls
+        items:
+          $ref: '#/definitions/github_com_Tencent_WeKnora_internal_types.MCPDynamicHeader'
+        type: array
       scopes:
         items:
           type: string
@@ -12559,6 +12592,11 @@ definitions:
         additionalProperties:
           type: string
         type: object
+      dynamic_headers:
+        description: Omitted keeps the stored mapping; an empty list removes it
+        items:
+          $ref: '#/definitions/github_com_Tencent_WeKnora_internal_types.MCPDynamicHeader'
+        type: array
       scopes:
         items:
           type: string
@@ -14953,6 +14991,19 @@ definitions:
         description: Optional overrides of the tenant retrieval config. Omitted fields
           keep it.
         type: number
+    type: object
+  internal_handler_session.SetSessionSecretRequest:
+    properties:
+      expires_at:
+        description: |-
+          ExpiresAt (RFC 3339, optional) must be in the future; after it the
+          secret reads as unset.
+        type: string
+      secret:
+        description: |-
+          Secret is the value sent to mapped MCP services; up to 8 KiB, no
+          control characters. It is never returned.
+        type: string
     type: object
   internal_handler_session.SteerMessageRequest:
     properties:
@@ -27450,6 +27501,123 @@ paths:
       - Bearer: []
       - ApiKeyAuth: []
       summary: 取消置顶会话
+      tags:
+      - 会话
+  /sessions/{id}/secrets:
+    get:
+      description: 返回会话中有效（未过期）的密钥名称及其更新时间、过期时间，从不返回密钥值。仅会话所有者可调用。
+      parameters:
+      - description: 会话ID
+        in: path
+        name: id
+        required: true
+        type: string
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: 'success, data: 以名称为键的 types.SessionSecretStatus'
+          schema:
+            additionalProperties: true
+            type: object
+        "404":
+          description: 会话不存在
+          schema:
+            $ref: '#/definitions/github_com_Tencent_WeKnora_internal_errors.AppError'
+        "503":
+          description: 服务器未配置 SYSTEM_AES_KEY
+          schema:
+            $ref: '#/definitions/github_com_Tencent_WeKnora_internal_errors.AppError'
+      security:
+      - Bearer: []
+      - ApiKeyAuth: []
+      summary: 列出会话密钥
+      tags:
+      - 会话
+  /sessions/{id}/secrets/{name}:
+    delete:
+      description: 删除会话的一个密钥。密钥不存在时返回 404。仅会话所有者可调用。
+      parameters:
+      - description: 会话ID
+        in: path
+        name: id
+        required: true
+        type: string
+      - description: 密钥名称
+        in: path
+        name: name
+        required: true
+        type: string
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: 'success: true'
+          schema:
+            additionalProperties: true
+            type: object
+        "404":
+          description: 会话或密钥不存在
+          schema:
+            $ref: '#/definitions/github_com_Tencent_WeKnora_internal_errors.AppError'
+        "503":
+          description: 服务器未配置 SYSTEM_AES_KEY
+          schema:
+            $ref: '#/definitions/github_com_Tencent_WeKnora_internal_errors.AppError'
+      security:
+      - Bearer: []
+      - ApiKeyAuth: []
+      summary: 删除会话密钥
+      tags:
+      - 会话
+    put:
+      consumes:
+      - application/json
+      description: |-
+        创建或替换会话的一个只写密钥。在 MCP 服务的 auth_config.dynamic_headers 中映射该名称后，
+        调用该服务的工具时会以请求头发送此值；它不会出现在提示词、工具结果、事件或日志中。
+        名称为 1-64 个小写字母、数字或下划线。仅会话所有者可调用。
+      parameters:
+      - description: 会话ID
+        in: path
+        name: id
+        required: true
+        type: string
+      - description: 密钥名称
+        in: path
+        name: name
+        required: true
+        type: string
+      - description: 密钥值与可选的过期时间
+        in: body
+        name: request
+        required: true
+        schema:
+          $ref: '#/definitions/internal_handler_session.SetSessionSecretRequest'
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: 'success, data: types.SessionSecretStatus（不含值）'
+          schema:
+            additionalProperties: true
+            type: object
+        "400":
+          description: 请求参数错误
+          schema:
+            $ref: '#/definitions/github_com_Tencent_WeKnora_internal_errors.AppError'
+        "404":
+          description: 会话不存在
+          schema:
+            $ref: '#/definitions/github_com_Tencent_WeKnora_internal_errors.AppError'
+        "503":
+          description: 服务器未配置 SYSTEM_AES_KEY
+          schema:
+            $ref: '#/definitions/github_com_Tencent_WeKnora_internal_errors.AppError'
+      security:
+      - Bearer: []
+      - ApiKeyAuth: []
+      summary: 设置会话密钥
       tags:
       - 会话
   /sessions/{id}/steer:

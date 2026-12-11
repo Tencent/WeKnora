@@ -117,6 +117,9 @@ type MCPAuthConfig struct {
 	// Secret: encrypted at rest like APIKey and Token, never returned, and
 	// changed only through the credentials subresource after creation.
 	ClientSecret string `json:"client_secret,omitempty"`
+	// DynamicHeaders adds per-session values as request headers on
+	// tools/call. Non-secret: it holds header and secret names only.
+	DynamicHeaders []MCPDynamicHeader `json:"dynamic_headers,omitempty"`
 }
 
 // IsOAuth reports whether this service uses the OAuth strategy.
