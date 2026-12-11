@@ -61,6 +61,37 @@ func TestBuiltinOperationsMatchRegisteredRoutes(t *testing.T) {
 	}
 }
 
+// operationProbeKBLookup serves an authoritative tenant-visibility KB owned by
+// the probe caller, so the state-aware KBContentWrite guard can run on the
+// content routes (it needs the KB row and the knowledge/chunk chain to decide
+// between tenant and members-only behaviour).
+type operationProbeKBLookup struct{}
+
+func (operationProbeKBLookup) GetKnowledgeBaseByID(
+	_ context.Context, id string,
+) (*types.KnowledgeBase, error) {
+	return &types.KnowledgeBase{
+		ID: id, TenantID: 1, CreatorID: "probe-user",
+		Visibility: types.KBVisibilityTenant, ACLLoaded: true,
+	}, nil
+}
+
+type operationProbeKnowledgeLookup struct{}
+
+func (operationProbeKnowledgeLookup) GetKnowledgeByIDOnly(
+	_ context.Context, id string,
+) (*types.Knowledge, error) {
+	return &types.Knowledge{ID: id, KnowledgeBaseID: "probe-kb", TenantID: 1}, nil
+}
+
+type operationProbeChunkLookup struct{}
+
+func (operationProbeChunkLookup) GetChunkByIDOnly(
+	_ context.Context, id string,
+) (*types.Chunk, error) {
+	return &types.Chunk{ID: id, KnowledgeBaseID: "probe-kb", KnowledgeID: "probe-knowledge"}, nil
+}
+
 // TestBuiltinOperationRolesMatchRouteGuards calls every operation's route
 // with RBAC enforced, as each workspace role, and requires the lowest role
 // the guards let through to be the operation's declared Role. The caller
@@ -83,6 +114,12 @@ func TestBuiltinOperationRolesMatchRouteGuards(t *testing.T) {
 		chunkKBCreator:         owner,
 		chunkKBCreatorFromID:   owner,
 		wikiKBCreator:          owner,
+		// The KBContentWrite family resolves the resource chain before the
+		// ownership decision, so the probe needs the same lookups production
+		// routes have.
+		kbService:        operationProbeKBLookup{},
+		knowledgeService: operationProbeKnowledgeLookup{},
+		chunkService:     operationProbeChunkLookup{},
 	}
 
 	var role types.TenantRole

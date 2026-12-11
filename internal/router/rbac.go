@@ -97,6 +97,19 @@ import (
 // creator_id. Don't add a new sub-resource with a freshly-invented
 // gate (a recurring source of "Contributor everywhere" drift).
 //
+// Content writes vs settings (PR-C, design §2.2)
+// -----------------------------------------------
+// KB *content* mutations (documents, chunks, FAQ, tags, wiki pages,
+// images, rebuild-index, knowledge folders) use the state-aware
+// KBContentWrite family: tenant-visibility KBs keep the OwnedKBOrAdmin
+// matrix, members-only KBs additionally allow a KB editor+ member with a
+// Contributor+ workspace role. KB *settings* (update/patch/profile,
+// initialization config, vector/parser/storage/index policy), KB
+// deletion, sharing, activity and copy/move keep OwnedKBOrAdmin (or the
+// stricter Admin) — a KB editor member may write content but must not
+// change or expose the KB itself (design §6.1 rows 5-7). See the guard
+// comments further down before picking either family.
+//
 // rbacGuards is the centralised role-matrix bundle for tenant-level RBAC
 // (issue #1303 PR 2). NewRouter constructs it once and threads it into
 // each Register* function that registers gated routes.
@@ -507,6 +520,71 @@ func (g *rbacGuards) OwnedChunkKBOrAdminFromChunkID() gin.HandlerFunc {
 // service — no knowledge chain. Same matrix as OwnedKBOrAdmin.
 func (g *rbacGuards) OwnedWikiKBOrAdmin() gin.HandlerFunc {
 	return middleware.RequireOwnershipOrRole(types.TenantRoleAdmin, g.wikiKBCreator, g.cfg)
+}
+
+// KB content-write guards (PR-C, design §2.2 / review P0-2).
+//
+// Use these ONLY for routes that mutate a KB's *content*: documents
+// (create/update/delete/reparse/cancel/summary/image), chunks, FAQ
+// entries, KB tags, wiki pages/folders/maintenance, rebuild-index and
+// knowledge folders. They are state-aware:
+//
+//   - tenant-visibility KB: the same matrix as OwnedKBOrAdmin (creator
+//     with CreatorRoleFloor, or workspace Admin+). It is NOT a licence
+//     for "any Contributor in the tenant": ResolveKB reports Admin for a
+//     same-tenant tenant KB, so a permission==Admin check alone would
+//     widen the old protection.
+//   - members-only KB: creator / workspace Admin+ / cross-tenant
+//     superuser, OR a KB editor+ member whose effective KB role (stored
+//     role capped by the workspace role) is editor+ and whose workspace
+//     role is at least Contributor. A KB admin member therefore writes
+//     as editor; a workspace Viewer writes nothing, and the rollout
+//     switch does not reopen a restricted KB.
+//
+// Do NOT switch settings / delete-KB / share / activity / initialization
+// routes to these guards: they keep g.OwnedKBOrAdmin (or the stricter
+// g.Admin) because a KB editor member must not be able to change a KB's
+// configuration or expose it (design §6.1 rows 5-7).
+//
+// Always keep the matching g.KBAccessWrite* guard on the route: it mints
+// the Editor grant consumed by RequireKBWrite/HasKBGrant and enforces the
+// API-key KB allow-list plus cross-tenant resolution.
+func (g *rbacGuards) kbContentWrite(
+	resolveKBID middleware.KBIDResolver, creatorLookup middleware.CreatorLookup,
+) gin.HandlerFunc {
+	return middleware.RequireKBContentWrite(
+		resolveKBID, g.kbService, g.kbMemberService, creatorLookup, g.cfg,
+	)
+}
+
+// KBContentWrite gates content-write routes whose URL carries the KB id
+// in `param` (typically "id" for /knowledge-bases/:id/...).
+func (g *rbacGuards) KBContentWrite(param string) gin.HandlerFunc {
+	return g.kbContentWrite(middleware.KBIDFromParam(param), g.kbCreator)
+}
+
+// KBContentWriteFromKnowledgeIDParam is the content-write counterpart of
+// KBAccessWriteFromKnowledgeIDParam: the URL addresses a knowledge
+// document via `param`, the guard walks it back to the parent KB.
+func (g *rbacGuards) KBContentWriteFromKnowledgeIDParam(param string) gin.HandlerFunc {
+	return g.kbContentWrite(
+		middleware.KBIDFromKnowledgeIDParam(param, g.knowledgeService), g.knowledgeKBCreator,
+	)
+}
+
+// KBContentWriteFromChunkIDParam is the content-write counterpart of
+// KBAccessWriteFromChunkIDParam for chunk routes addressed via :id.
+func (g *rbacGuards) KBContentWriteFromChunkIDParam(param string) gin.HandlerFunc {
+	return g.kbContentWrite(
+		middleware.KBIDFromChunkIDParam(param, g.chunkService), g.chunkKBCreatorFromID,
+	)
+}
+
+// KBContentWriteFromWikiKBIDParam: wiki routes address the KB via :kb_id,
+// so the creator lookup is the wiki one (a single hop into the KB
+// service) while the KB id resolver reads the same parameter.
+func (g *rbacGuards) KBContentWriteFromWikiKBIDParam(param string) gin.HandlerFunc {
+	return g.kbContentWrite(middleware.KBIDFromParam(param), g.wikiKBCreator)
 }
 
 // Tenant-access guards. Distinct from the role guards above: these
