@@ -1542,6 +1542,7 @@ type docIngestResult struct {
 // free; the cache is per-batch and goroutine-local-via-mutex (sync.Map
 // would also work but mutex keeps the surface small).
 type WikiBatchContext struct {
+	synonymTitles     map[string]string
 	MaxPagesPerIngest int
 
 	// SlugTitle resolves a slug to its current title (or "" if missing).

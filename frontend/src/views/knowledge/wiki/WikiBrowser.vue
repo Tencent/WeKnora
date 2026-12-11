@@ -532,12 +532,21 @@
                           {{ editSourceLabel(selectedPage.last_edit_source) }}
                         </span>
                       </t-tooltip>
-                      <span v-for="alias in (selectedPage.aliases || [])" :key="alias"
+                      <span v-for="alias in pageAliases" :key="alias"
                         class="wiki-badge wiki-badge--alias"
                         :title="`${$t('knowledgeEditor.wikiBrowser.aliases')} ${alias}`">
                         <t-icon name="link" />
                         {{ alias }}
                       </span>
+                    </div>
+                    <div v-if="!editingPage && configuredSynonyms.length" class="wiki-reader-aliases">
+                      <span class="wiki-alias-label">{{ $t('knowledgeEditor.wikiBrowser.configuredSynonyms') }}</span>
+                      <span v-for="name in visibleSynonyms" :key="name" :title="name" class="wiki-badge wiki-badge--alias">
+                        {{ name }}
+                      </span>
+                      <t-pagination v-if="configuredSynonyms.length > synonymPageSize" v-model:current="synonymPage"
+                        size="small" :page-size="synonymPageSize" :total="configuredSynonyms.length"
+                        :show-page-size="false" />
                     </div>
                     <p v-if="!editingPage && selectedPage.summary" class="wiki-reader-lead">{{ selectedPage.summary }}</p>
                     <t-textarea v-if="editingPage" v-model="editForm.summary"
@@ -920,6 +929,19 @@ const kbFileAccess = computed<ProtectedFileAccessContext>(() => ({
 }))
 const pages = ref<WikiPage[]>([])
 const selectedPage = ref<WikiPage | null>(null)
+const synonymPage = ref(1)
+const synonymPageSize = 20
+const configuredSynonyms = computed(() => selectedPage.value?.configured_synonyms ?? [])
+const visibleSynonyms = computed(() => {
+  const offset = (synonymPage.value - 1) * synonymPageSize
+  return configuredSynonyms.value.slice(offset, offset + synonymPageSize)
+})
+const pageAliases = computed(() => {
+  const displayed = new Set(configuredSynonyms.value)
+  return (selectedPage.value?.aliases ?? []).filter(alias => !displayed.has(alias))
+})
+watch(configuredSynonyms, () => { synonymPage.value = 1 })
+
 
 // Per-type pagination state for the sidebar. 4万-page wikis used to load
 // the entire page list into `pages.value` at startup (50 pages of 500 =
@@ -3128,7 +3150,7 @@ async function savePageEdit(versionOverride?: number) {
     })
     const updated = ((res as any).data || res) as WikiPage
     // Updates omit the display-only titles; retain the current detail map.
-    selectedPage.value = { ...selectedPage.value, ...updated }
+    selectedPage.value = { ...selectedPage.value, ...updated, configured_synonyms: updated.configured_synonyms }
     editingPage.value = false
     editConflictVersion.value = null
     updateSidebarPageTitle(slug, updated.title)
@@ -3136,7 +3158,7 @@ async function savePageEdit(versionOverride?: number) {
   } catch (e: any) {
     // The request interceptor rejects with a flattened { status, message,
     // ...body } object, so the conflict payload sits on `e` directly.
-    if (e?.status === 409) {
+    if (e?.status === 409 && typeof e?.error === 'string') {
       editConflictVersion.value = e?.current_version ?? 0
     } else {
       MessagePlugin.error(e?.message || t('knowledgeEditor.wikiBrowser.editSaveFailed'))
@@ -3306,15 +3328,19 @@ function editSourceTheme(source?: string): 'primary' | 'success' | 'warning' | '
 // Refresh the currently selected page's content without touching navigation history
 async function refreshSelectedPage() {
   if (!selectedPage.value) return
-  const slug = selectedPage.value.slug
+  const page = selectedPage.value
+  const kbId = props.knowledgeBaseId
   try {
-    const res = await getWikiPage(props.knowledgeBaseId, slug)
+    const res = await getWikiPage(kbId, page.slug)
+    if (props.knowledgeBaseId !== kbId || selectedPage.value !== page) return
     selectedPage.value = (res as any).data || res as any
-    await loadPageIssues(slug)
+    await loadPageIssues(page.slug)
   } catch (e) {
-    console.error(`Failed to refresh wiki page ${slug}:`, e)
+    console.error(`Failed to refresh wiki page ${page.slug}:`, e)
   }
 }
+
+defineExpose({ refreshSelectedPage })
 
 // graphFilterTypesToArray returns the active allow-list as an array, or
 // `undefined` when every known type is selected (in which case we want
@@ -3764,7 +3790,7 @@ function goBack() {
   const prev = navHistory.value.pop()
   if (prev) {
     selectedPage.value = prev
-    loadPageIssues(prev.slug)
+    void refreshSelectedPage()
     return
   }
   // History stack is empty but we remember the page was opened from

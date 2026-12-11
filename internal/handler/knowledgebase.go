@@ -181,9 +181,21 @@ func (h *KnowledgeBaseHandler) buildKBListResponse(
 				view = v
 			}
 		}
-		out = append(out, buildKBResponse(kb, view, nil))
+		out = append(out, buildKBResponse(kbListEntry(kb), view, nil))
 	}
 	return out
+}
+
+// kbListEntry keeps the dictionary on detail responses so listing many KBs
+// does not serialize all of their Wiki vocabularies.
+func kbListEntry(kb *types.KnowledgeBase) *types.KnowledgeBase {
+	if kb.WikiConfig == nil || kb.WikiConfig.Synonyms == nil {
+		return kb
+	}
+	entry, config := *kb, *kb.WikiConfig
+	config.Synonyms = nil
+	entry.WikiConfig = &config
+	return &entry
 }
 
 // sharedKBRow projects a SharedKnowledgeBaseInfo into a response payload
@@ -205,7 +217,7 @@ func (h *KnowledgeBaseHandler) buildKBListResponse(
 func sharedKBRow(
 	info *types.SharedKnowledgeBaseInfo, extras map[string]interface{},
 ) map[string]interface{} {
-	kbView := buildKBResponse(info.KnowledgeBase, types.SharedStoreDisplay(), nil)
+	kbView := buildKBResponse(kbListEntry(info.KnowledgeBase), types.SharedStoreDisplay(), nil)
 	row := map[string]interface{}{
 		"knowledge_base":   kbView,
 		"share_id":         info.ShareID,

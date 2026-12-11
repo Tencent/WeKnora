@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
 import test from 'node:test'
+import { runInNewContext } from 'node:vm'
 
 const source = readFileSync(new URL('./ModelSettings.vue', import.meta.url), 'utf8')
 const agentListSource = readFileSync(new URL('../agent/AgentList.vue', import.meta.url), 'utf8')
@@ -38,8 +39,18 @@ test('referenced knowledge bases and agents open their relevant configuration pa
   // 加载遮罩由 SettingsModalShell 的 :loading 渲染（旧写法是模板内 v-if），两种都接受
   assert.match(agentEditorSource, /(?:v-if|:loading)="editorInitializing"[\s\S]*:disabled="editorInitializing"/)
   assert.match(agentEditorSource, /generation !== editorInitializationGeneration \|\| !props\.visible/)
-  assert.match(knowledgeBaseEditorSource, /(?:v-if|:loading)="loading"[\s\S]*:disabled="loading"/)
+  assert.match(knowledgeBaseEditorSource, /(?:v-if|:loading)="loading"/)
   assert.match(knowledgeBaseEditorSource, /isCurrentKBLoad\(generation, kbId\)/)
   assert.match(knowledgeBaseEditorSource, /generation !== kbEditorLoadGeneration \|\| !props\.visible/)
   assert.match(knowledgeBaseEditorSource, /setTimeout\(\(\) => \{\s*if \(props\.visible\) return\s*resetState\(\)/)
+})
+
+test('knowledge base editor disables saving during loading or CSV import', () => {
+  const disabled = knowledgeBaseEditorSource.match(
+    /<t-button\b(?=[^>]*\sdata-guide="kb-create-submit")[^>]*\s:disabled="([^"]+)"/,
+  )?.[1]
+  assert.ok(disabled, 'expected a disabled binding on the knowledge base save button')
+  assert.equal(runInNewContext(disabled, { loading: true, importingSynonyms: false }), true)
+  assert.equal(runInNewContext(disabled, { loading: false, importingSynonyms: true }), true)
+  assert.equal(runInNewContext(disabled, { loading: false, importingSynonyms: false }), false)
 })

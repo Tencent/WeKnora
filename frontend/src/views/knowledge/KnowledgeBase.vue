@@ -101,6 +101,7 @@ const validTabs = ['documents', 'wiki', 'graph', 'gallery'] as const
 type KbTab = typeof validTabs[number]
 const initTab = validTabs.includes(route.query.tab as any) ? (route.query.tab as KbTab) : 'documents'
 const activeKbTab = ref<KbTab>(initTab);
+const wikiBrowser = ref<InstanceType<typeof WikiBrowser> | null>(null);
 
 // Wiki 状态用于面包屑上的索引中指示。父组件自行拉取，避免依赖 WikiBrowser 挂载状态
 // （用户切到"文档" tab 时 WikiBrowser 会卸载，这里仍需持续反映后台索引进度）。
@@ -2504,6 +2505,7 @@ const handleKBEditorSuccess = (kbIdValue: string) => {
   loadKnowledgeList();
   if (kbIdValue === kbId.value) {
     loadKnowledgeBaseInfo(kbIdValue, true);
+    void wikiBrowser.value?.refreshSelectedPage();
   }
 };
 </script>
@@ -2582,7 +2584,7 @@ const handleKBEditorSuccess = (kbIdValue: string) => {
 
       <!-- Wiki Browser / Graph (shown when wiki or graph tab is active) -->
       <div v-if="isWiki && (activeKbTab === 'wiki' || activeKbTab === 'graph')" class="wiki-main-area">
-        <WikiBrowser v-if="kbId" :knowledge-base-id="kbId" :view="activeKbTab === 'graph' ? 'graph' : 'browser'"
+        <WikiBrowser v-if="kbId" ref="wikiBrowser" :knowledge-base-id="kbId" :view="activeKbTab === 'graph' ? 'graph' : 'browser'"
           :can-edit="canEdit" @open-source-doc="openSourceDoc" @status-change="onWikiStatusChange"
           @view-graph="onViewWikiInGraph" />
       </div>

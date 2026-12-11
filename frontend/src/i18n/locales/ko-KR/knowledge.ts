@@ -532,6 +532,7 @@ export default {
       queued: 'Queued {count} documents for Wiki construction'
     },
     wikiBrowser: {
+      configuredSynonyms: '동의어',
       editBtn: '편집',
       historyBtn: '기록',
       historyTitle: '버전 기록 · {title}',
@@ -824,6 +825,18 @@ export default {
       synthesisModelLabel: '합성 모델',
       synthesisModelPlaceholder: 'Wiki 생성에 사용할 LLM 모델을 선택하세요',
       synthesisModelTip: '설정하지 않으면 요약 모델로 대체됩니다',
+      synonymsLabel: '동의어 목록',
+      synonymsTip: '최대 4 MiB의 CSV를 가져옵니다. 헤더는 canonical,alias이며 한 행에 별칭 하나를 입력합니다. 저장하면 기존 사전이 교체됩니다.',
+      importSynonyms: 'CSV 가져오기',
+      synonymCount: '표준 이름 {groups}개, 별칭 {aliases}개',
+      synonymCsvSize: 'CSV 파일은 4 MiB 이하여야 합니다.',
+      synonymCsvErrors: {
+        header: 'CSV 헤더로 canonical,alias를 사용하세요.',
+        empty: 'CSV에 별칭을 하나 이상 입력하세요.',
+        row: '{row}행을 확인하세요. 각 행에는 줄바꿈 없는 1~512자의 이름이 두 개 필요합니다.',
+        conflict: '{row}행의 이름이 다른 그룹에 속하거나 두 이름이 동일합니다.',
+        read: '파일을 읽을 수 없습니다. UTF-8 CSV 파일을 사용하세요.',
+      },
       autoGenerateLabel: 'Wiki 페이지 자동 생성',
       autoGenerateTip: '사용하지 않아도 Wiki 페이지를 탐색하고 수동으로 편집할 수 있지만, 문서 처리 중 LLM으로 페이지를 생성하거나 업데이트하지 않습니다',
       extractionGranularityLabel: '추출 세분화 수준',

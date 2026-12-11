@@ -275,10 +275,15 @@ type WikiPage struct {
 	DeletedAt gorm.DeletedAt `json:"deleted_at" gorm:"index"`
 }
 
-// WikiPageDetail adds display titles to the page detail response without
-// persisting them or loading backlink content.
-type WikiPageDetail struct {
+// WikiPageWithSynonyms exposes the current dictionary names for display.
+type WikiPageWithSynonyms struct {
 	*WikiPage
+	ConfiguredSynonyms []string `json:"configured_synonyms,omitempty"`
+}
+
+// WikiPageDetail adds display titles without loading backlink content.
+type WikiPageDetail struct {
+	WikiPageWithSynonyms
 	InLinkTitles map[string]string `json:"in_link_titles"`
 }
 
@@ -537,6 +542,9 @@ func (g WikiExtractionGranularity) Normalize() WikiExtractionGranularity {
 // Whether the wiki feature is turned on is controlled by IndexingStrategy.WikiEnabled;
 // this struct only carries wiki-specific tunables.
 type WikiConfig struct {
+	// Synonyms map known names to a canonical title during Wiki writes.
+	// Omitted on settings updates preserves the current list; [] clears it.
+	Synonyms *[]WikiSynonymGroup `yaml:"synonyms,omitempty" json:"synonyms,omitempty"`
 	// AutoGenerate disables background Wiki generation when false. Omitted means true.
 	// Manual page APIs and Wiki retrieval remain available while Wiki is enabled.
 	AutoGenerate *bool `yaml:"auto_generate,omitempty" json:"auto_generate,omitempty" default:"true" extensions:"x-agent=wiki_auto_generate"`

@@ -50,25 +50,30 @@ func NewWikiPageHandler(
 
 // validateWikiKB validates that the KB exists and is a wiki type
 func (h *WikiPageHandler) validateWikiKB(c *gin.Context) (string, uint64, error) {
+	_, kbID, tenantID, err := h.loadWikiKB(c)
+	return kbID, tenantID, err
+}
+
+func (h *WikiPageHandler) loadWikiKB(c *gin.Context) (*types.KnowledgeBase, string, uint64, error) {
 	ctx := c.Request.Context()
 	kbID := secutils.SanitizeForLog(c.Param("kb_id"))
 	tenantID := c.GetUint64(types.TenantIDContextKey.String())
 
 	if kbID == "" {
-		return "", 0, errors.NewBadRequestError("Knowledge base ID is required")
+		return nil, "", 0, errors.NewBadRequestError("Knowledge base ID is required")
 	}
 
 	kb, err := h.kbService.GetKnowledgeBaseByID(ctx, kbID)
 	if err != nil {
 		logger.ErrorWithFields(ctx, err, nil)
-		return "", 0, errors.NewNotFoundError("Knowledge base not found")
+		return nil, "", 0, errors.NewNotFoundError("Knowledge base not found")
 	}
 
 	if !kb.IsWikiEnabled() {
-		return "", 0, errors.NewBadRequestError("Wiki feature is not enabled for this knowledge base")
+		return nil, "", 0, errors.NewBadRequestError("Wiki feature is not enabled for this knowledge base")
 	}
 
-	return kbID, tenantID, nil
+	return kb, kbID, tenantID, nil
 }
 
 // getSlugParam extracts and cleans the slug from gin's wildcard path param
@@ -379,7 +384,7 @@ func parseWikiCategoryPath(raw string) []string {
 // @Security     Bearer
 // @Router       /knowledgebase/{kb_id}/wiki/pages [post]
 func (h *WikiPageHandler) CreatePage(c *gin.Context) {
-	kbID, tenantID, err := h.validateWikiKB(c)
+	kb, kbID, tenantID, err := h.loadWikiKB(c)
 	if err != nil {
 		c.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})
 		return
@@ -405,6 +410,10 @@ func (h *WikiPageHandler) CreatePage(c *gin.Context) {
 	}
 
 	ctx := types.WithWikiEditSource(c.Request.Context(), types.WikiEditSourceUser)
+	if err := service.NormalizeManualWikiSynonym(ctx, h.wikiService, kb.WikiConfig, &page); err != nil {
+		_ = c.Error(err)
+		return
+	}
 	created, err := h.wikiService.CreatePage(ctx, &page)
 	if err != nil {
 		c.JSON(http.StatusInternalServerError, gin.H{"error": err.Error()})
@@ -428,6 +437,28 @@ func (h *WikiPageHandler) recordManualWikiActivity(
 		page.KnowledgeBaseID, map[string]int{action: 1})
 }
 
+func wikiPageWithSynonyms(config *types.WikiConfig, page *types.WikiPage) types.WikiPageWithSynonyms {
+	view := types.WikiPageWithSynonyms{WikiPage: page}
+	if page.PageType != types.WikiPageTypeEntity && page.PageType != types.WikiPageTypeConcept {
+		return view
+	}
+	group := config.WikiSynonymGroupForTitle(page.Title)
+	if group == nil {
+		return view
+	}
+	key := types.WikiSynonymKey(page.Title)
+	view.ConfiguredSynonyms = make([]string, 0, len(group.Aliases))
+	if types.WikiSynonymKey(group.Canonical) != key {
+		view.ConfiguredSynonyms = append(view.ConfiguredSynonyms, group.Canonical)
+	}
+	for _, alias := range group.Aliases {
+		if types.WikiSynonymKey(alias) != key {
+			view.ConfiguredSynonyms = append(view.ConfiguredSynonyms, alias)
+		}
+	}
+	return view
+}
+
 // GetPage godoc
 // @Summary      Get a wiki page by slug
 // @Description  Retrieve a wiki page by its slug, including titles of existing backlinks
@@ -442,7 +473,7 @@ func (h *WikiPageHandler) recordManualWikiActivity(
 // @x-agent-hint "A Wiki page's title, type, status, folder and version. Read its content with the document tools instead."
 // @Router       /knowledgebase/{kb_id}/wiki/pages/{slug} [get]
 func (h *WikiPageHandler) GetPage(c *gin.Context) {
-	kbID, _, err := h.validateWikiKB(c)
+	kb, kbID, _, err := h.loadWikiKB(c)
 	if err != nil {
 		c.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})
 		return
@@ -481,7 +512,10 @@ func (h *WikiPageHandler) GetPage(c *gin.Context) {
 			}
 		}
 	}
-	c.JSON(http.StatusOK, types.WikiPageDetail{WikiPage: page, InLinkTitles: titles})
+	c.JSON(http.StatusOK, types.WikiPageDetail{
+		WikiPageWithSynonyms: wikiPageWithSynonyms(kb.WikiConfig, page),
+		InLinkTitles:         titles,
+	})
 }
 
 // UpdatePage godoc
@@ -497,14 +531,14 @@ func (h *WikiPageHandler) GetPage(c *gin.Context) {
 // @Param        kb_id  path  string                       true  "Knowledge base ID"
 // @Param        slug   path  string                       true  "Page slug"
 // @Param        page   body  types.WikiPageUpdateRequest  true  "Fields to update"
-// @Success      200  {object}  types.WikiPage
+// @Success      200  {object}  types.WikiPageWithSynonyms
 // @Failure      400  {object}  errors.AppError
 // @Failure      404  {object}  errors.AppError
 // @Failure      409  {object}  errors.AppError
 // @Security     Bearer
 // @Router       /knowledgebase/{kb_id}/wiki/pages/{slug} [put]
 func (h *WikiPageHandler) UpdatePage(c *gin.Context) {
-	kbID, _, err := h.validateWikiKB(c)
+	kb, kbID, _, err := h.loadWikiKB(c)
 	if err != nil {
 		c.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})
 		return
@@ -572,6 +606,12 @@ func (h *WikiPageHandler) UpdatePage(c *gin.Context) {
 		page.Aliases = *req.Aliases
 	}
 
+	if page.Title != existing.Title || page.PageType != existing.PageType {
+		if err := service.NormalizeManualWikiSynonym(ctx, h.wikiService, kb.WikiConfig, &page); err != nil {
+			_ = c.Error(err)
+			return
+		}
+	}
 	updated, err := h.wikiService.UpdatePage(ctx, &page)
 	if err != nil {
 		switch {
@@ -588,7 +628,7 @@ func (h *WikiPageHandler) UpdatePage(c *gin.Context) {
 	if updated.Version != existing.Version {
 		h.recordManualWikiActivity(ctx, updated, "manual_edit")
 	}
-	c.JSON(http.StatusOK, updated)
+	c.JSON(http.StatusOK, wikiPageWithSynonyms(kb.WikiConfig, updated))
 }
 
 // ListRevisions godoc

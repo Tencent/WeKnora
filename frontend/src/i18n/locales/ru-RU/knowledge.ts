@@ -532,6 +532,7 @@ export default {
       queued: 'Queued {count} documents for Wiki construction'
     },
     wikiBrowser: {
+      configuredSynonyms: 'Синонимы',
       editBtn: 'Редактировать',
       historyBtn: 'История',
       historyTitle: 'История версий · {title}',
@@ -824,6 +825,18 @@ export default {
       synthesisModelLabel: 'Модель синтеза',
       synthesisModelPlaceholder: 'Выберите LLM модель для генерации Wiki',
       synthesisModelTip: 'Если не указано, используется модель суммаризации',
+      synonymsLabel: 'Словарь синонимов',
+      synonymsTip: 'Импортируйте CSV размером до 4 МиБ с заголовком canonical,alias и одним синонимом на строку. При сохранении текущий словарь заменяется.',
+      importSynonyms: 'Импортировать CSV',
+      synonymCount: 'Канонические названия — {groups}, синонимы — {aliases}',
+      synonymCsvSize: 'Размер файла CSV не должен превышать 4 МиБ.',
+      synonymCsvErrors: {
+        header: 'Используйте заголовок CSV canonical,alias.',
+        empty: 'Добавьте в CSV хотя бы один синоним.',
+        row: 'Проверьте строку {row}. В каждой записи укажите два названия длиной 1–512 символов без переносов.',
+        conflict: 'В строке {row} оба названия совпадают или одно из них используется в другой группе.',
+        read: 'Не удалось прочитать файл. Используйте CSV в кодировке UTF-8.',
+      },
       autoGenerateLabel: 'Автоматически создавать страницы Wiki',
       autoGenerateTip: 'При отключении страницы Wiki остаются доступными для просмотра и ручного редактирования, но обработка документов не будет вызывать LLM для их создания или обновления',
       extractionGranularityLabel: 'Детализация извлечения',

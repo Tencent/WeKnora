@@ -977,6 +977,18 @@ export default {
       synthesisModelLabel: 'Wiki Synthesis Model',
       synthesisModelPlaceholder: 'Select the LLM model for Wiki generation',
       synthesisModelTip: 'Falls back to the summary model if not set',
+      synonymsLabel: 'Synonyms',
+      synonymsTip: 'Import a CSV file up to 4 MiB with the canonical,alias header and one alias per row. Saving replaces the current dictionary.',
+      importSynonyms: 'Import CSV',
+      synonymCount: '{groups} canonical names, {aliases} aliases',
+      synonymCsvSize: 'The CSV file must be 4 MiB or smaller.',
+      synonymCsvErrors: {
+        header: 'Use canonical,alias as the CSV header.',
+        empty: 'Add at least one alias to the CSV file.',
+        row: 'Check row {row}. Each record needs two single-line names of 1–512 characters.',
+        conflict: 'Row {row} uses a name assigned to another group, or the two names are identical.',
+        read: 'Could not read the file. Use a UTF-8 CSV file.',
+      },
       autoGenerateLabel: 'Automatically generate Wiki pages',
       autoGenerateTip: 'When disabled, Wiki pages remain available for browsing and manual editing, but document processing will not call the LLM to generate or update pages',
       extractionGranularityLabel: 'Extraction Granularity',
@@ -1040,6 +1052,7 @@ export default {
       queued: 'Queued {count} documents for Wiki construction'
     },
     wikiBrowser: {
+      configuredSynonyms: 'Synonyms',
       editBtn: 'Edit',
       historyBtn: 'History',
       historyTitle: 'Revision history · {title}',
