@@ -1,8 +1,9 @@
 package service
 
 import (
-	"github.com/stretchr/testify/require"
 	"testing"
+
+	"github.com/stretchr/testify/require"
 )
 
 func TestPersonalExactTextDecode(t *testing.T) {
@@ -23,8 +24,11 @@ func TestPersonalExactTextDecode(t *testing.T) {
 		})
 	}
 	for _, bad := range [][]byte{
-		{0xff, 0x81}, {0xff, 0xfe, 0x41}, {0xff, 0xfe, 0x00, 0xd8},
-		{0xff, 0xfe, 0x00, 0xdc}, []byte("binary\x00data"), []byte(" \r\n"),
+		{0xff, 0x81},
+		{0xff, 0xfe, 0x41},
+		{0xff, 0xfe, 0x00, 0xd8},
+		{0xff, 0xfe, 0x00, 0xdc},
+		[]byte("binary\x00data"), []byte(" \r\n"),
 	} {
 		_, err := decodeExactPersonalText(bad)
 		require.Error(t, err)

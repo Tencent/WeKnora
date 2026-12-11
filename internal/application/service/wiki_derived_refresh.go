@@ -140,13 +140,17 @@ func (s *wikiIngestService) refreshDerivedWikiPage(
 		}
 	}
 	// The old row identity/etag is server-captured; no old body is read here.
-	page := &types.WikiPage{ID: target.PageID, TenantID: tenant, KnowledgeBaseID: kb, Slug: slug, Title: target.Title,
+	page := &types.WikiPage{
+		ID: target.PageID, TenantID: tenant, KnowledgeBaseID: kb, Slug: slug, Title: target.Title,
 		PageType: target.PageType, Version: target.Version, Status: types.WikiPageStatusDraft,
-		SourceRefs: append(types.StringArray(nil), target.SourceRefs...), ChunkRefs: chunkIDs}
+		SourceRefs: append(types.StringArray(nil), target.SourceRefs...), ChunkRefs: chunkIDs,
+	}
 	if wikiPageRecoveryEnabled() {
 		ctx = repository.WithWikiRecoverySession(ctx)
-		ctx = context.WithValue(ctx, wikiCheckpointPageKey{}, wikiCheckpointPage{id: target.PageID, slug: slug,
-			etag: target.BodyETag, version: target.Version, editSource: target.EditSource, eligible: true})
+		ctx = context.WithValue(ctx, wikiCheckpointPageKey{}, wikiCheckpointPage{
+			id: target.PageID, slug: slug,
+			etag: target.BodyETag, version: target.Version, editSource: target.EditSource, eligible: true,
+		})
 	}
 	stable := []string{slug, target.PageID, fmt.Sprint(target.Version)}
 	for _, u := range updates {
@@ -155,7 +159,8 @@ func (s *wikiIngestService) refreshDerivedWikiPage(
 	ctx = withWikiModelUsage(ctx, types.ModelUsageOperationWikiModification, "page_modify", kb, stable, target.Sources)
 	answer, err := s.generateWithTemplate(ctx, model, wikiDerivedRefreshPrompt, map[string]string{
 		"PageTitle": target.Title, "PageSlug": slug, "PageType": target.PageType, "Sources": sources.String(),
-		"Language": resolveSlugUpdateLanguage(ctx, updates)})
+		"Language": resolveSlugUpdateLanguage(ctx, updates),
+	})
 	if wikiCheckpointAlreadyPersisted(err) {
 		return false, "", false, nil
 	}
