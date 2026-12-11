@@ -593,6 +593,8 @@ export default {
     dingtalkIngestLabel: 'DingTalk の取り込み範囲',
     dingtalkIncludeUploadedFiles: 'アップロードファイル（docx / pptx / xlsx / pdf）を取り込む',
     dingtalkIncludeUploadedFilesHint: '既定ではオフです。オンにすると、選択範囲にアップロードされた Word / PowerPoint / Excel / PDF ファイルをダウンロードして解析し、ナレッジベースに取り込みます（1 ファイルあたり 64 MiB まで）。本文はストレージと埋め込みのコストに算入されます。オフの場合は単にスキップされ、同期ログにスイッチが無効である旨が記録されます。既にナレッジベースにあるコピーは削除されません。',
+    dingtalkStoreUnindexedMedia: '動画をインデックスせずに保存のみ行う',
+    dingtalkStoreUnindexedMediaHint: '既定ではオフです。オンにすると、選択範囲内の動画ファイル（mp4 / mov / m4v / webm / mkv / avi / wmv / flv）をダウンロードしてアーカイブとして保存します。一覧から見つけて再生・ダウンロードできますが、解析は行われず検索結果にも表示されません。オフの場合は従来どおりスキップされます。後でオフにすると、次回のフル同期で保存済みのコピーが削除されます（選択を外した他のファイルと同じ動作です）。',
     prereqBarText_dingtalk: '初めての利用ですか？DingTalkアプリの設定ガイドを確認',
     prereqStep1Brief_dingtalk: '企業内部アプリを作成',
     prereqStep1Desc_dingtalk: 'DingTalk開発者プラットフォームで企業内部アプリを作成し、Client IDとClient Secretを取得します。',

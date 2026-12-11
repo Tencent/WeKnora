@@ -714,6 +714,8 @@ export default {
     dingtalkIngestLabel: '钉钉摄取范围',
     dingtalkIncludeUploadedFiles: '摄取知识库中的上传文件（docx / pptx / xlsx / pdf）',
     dingtalkIncludeUploadedFilesHint: '默认关闭。开启后，所选范围内的 Word / PowerPoint / Excel / PDF 上传文件会被下载并解析入库，单个文件上限 64 MiB；这些文件的正文会计入存储与向量化成本。关闭时它们只是被跳过，同步日志会说明开关未开启，不会删除知识库中已有的副本。',
+    dingtalkStoreUnindexedMedia: '视频仅存档、不建立索引',
+    dingtalkStoreUnindexedMediaHint: '默认关闭。开启后，所选范围内的视频文件（mp4 / mov / m4v / webm / mkv / avi / wmv / flv）会被下载并作为档案保留：可以翻到、播放和下载，但不会被解析，也不会出现在检索结果中。关闭时与以前一样直接跳过。之后若再关闭，下一次全量同步会移除这些存档副本，与其他取消选择的文件一致。',
     prereqBarText_dingtalk: '首次使用？点击查看钉钉应用配置指引',
     prereqStep1Brief_dingtalk: '创建企业内部应用',
     prereqStep1Desc_dingtalk: '在钉钉开放平台创建企业内部应用，并获取 Client ID 和 Client Secret',

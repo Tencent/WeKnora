@@ -8332,7 +8332,8 @@
                             "completed",
                             "failed",
                             "cancelled",
-                            "deleting"
+                            "deleting",
+                            "stored"
                         ],
                         "type": "string",
                         "x-agent": true,

@@ -593,6 +593,8 @@ export default {
     dingtalkIngestLabel: 'DingTalk ingestion scope',
     dingtalkIncludeUploadedFiles: 'Ingest uploaded files (docx / pptx / xlsx / pdf)',
     dingtalkIncludeUploadedFilesHint: 'Off by default. When on, Word / PowerPoint / Excel / PDF files uploaded to the selected scope are downloaded and parsed into the knowledge base, up to 64 MiB per file; their text counts towards storage and embedding cost. When off they are simply skipped — the sync log says the switch is not enabled, and copies already in the knowledge base are kept.',
+    dingtalkStoreUnindexedMedia: 'Keep videos without indexing them (archive only)',
+    dingtalkStoreUnindexedMediaHint: 'Off by default. When on, video files (mp4 / mov / m4v / webm / mkv / avi / wmv / flv) in the selected scope are downloaded and kept as archived entries: you can find, play and download them, but they are never parsed and never appear in search results. When off they are skipped exactly as before. Turning it off later removes the archived copies on the next full sync, like every other deselected file.',
     prereqBarText_dingtalk: 'First time? Click to see the DingTalk app setup guide',
     prereqStep1Brief_dingtalk: 'Create an internal enterprise app',
     prereqStep1Desc_dingtalk: 'Create an internal app in DingTalk Open Platform and copy its Client ID and Client Secret.',

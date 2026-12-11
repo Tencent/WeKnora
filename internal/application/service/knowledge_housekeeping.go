@@ -79,10 +79,12 @@ var openSpanStatuses = []string{types.SpanStatusPending, types.SpanStatusRunning
 // "deleting" counts: the delete flow dequeues in-flight tasks when it marks
 // the row, and it never resets parse_status afterwards, so deleting is the
 // last state the row will ever carry — its open spans are orphans whether
-// the delete finished or stranded (Tencent/WeKnora#5277).
+// the delete finished or stranded (Tencent/WeKnora#5277). ParseStatusStored
+// belongs here too: a stored-only row is written in its final state and no
+// task is ever dispatched for it.
 var terminalParseStatuses = []string{
 	types.ParseStatusCompleted, types.ParseStatusFailed,
-	types.ParseStatusCancelled, types.ParseStatusDeleting,
+	types.ParseStatusCancelled, types.ParseStatusDeleting, types.ParseStatusStored,
 }
 
 // terminalSpanMessage is the fallback explanation for a span Sweep D closes on
@@ -416,9 +418,11 @@ func (h *HousekeepingService) recoverStrandedPendingSummaries(ctx context.Contex
 	if err := h.db.WithContext(ctx).Select("id").
 		Where("summary_status = ? AND parse_status IN ? AND updated_at < ?",
 			types.SummaryStatusPending,
-			[]string{types.ParseStatusCompleted, types.ParseStatusFailed, types.ParseStatusCancelled},
-			cutoff.UTC()).
-		Find(&rows).Error; err != nil {
+			[]string{
+				types.ParseStatusCompleted, types.ParseStatusFailed, types.ParseStatusCancelled,
+				types.ParseStatusStored,
+			},
+			cutoff.UTC()).Find(&rows).Error; err != nil {
 		logger.Warnf(ctx, "[Housekeeping] pending summary query failed: %v", err)
 		return
 	}

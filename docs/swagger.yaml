@@ -20375,6 +20375,7 @@ paths:
         - failed
         - cancelled
         - deleting
+        - stored
         in: query
         name: parse_status
         type: string
