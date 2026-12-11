@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
+import { marked } from 'marked'
 import { buildSessionMarkdown, collectAllSessionMessages } from './sessionMarkdown'
 
 const labels = {
@@ -175,4 +176,17 @@ test('export keeps citation-shaped examples in the original user question', () =
   const content = 'What does `<kb doc="manual" />` mean?'
   const output = buildSessionMarkdown({ sessionId: 's', title: 'Help', labels, messages: [{ role: 'user', content }] })
   assert.ok(output.includes(content))
+})
+
+test('export keeps a reference URL with a literal closing parenthesis clickable', () => {
+  const source = 'https://example.com/manual/report-v2).pdf'
+  const output = buildSessionMarkdown({
+    sessionId: 's', title: 'Help', labels,
+    messages: [{
+      role: 'assistant',
+      content: 'See the report.',
+      knowledge_references: [{ knowledge_title: 'Report', knowledge_source: source }],
+    }],
+  })
+  assert.ok(marked.parse(output, { async: false }).includes('<a href="' + source + '">Report</a>'))
 })
