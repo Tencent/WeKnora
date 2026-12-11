@@ -238,9 +238,18 @@ func (r *DataSourceRepository) UpdateStatus(ctx context.Context, id string, stat
 	if status != types.DataSourceStatusPaused && status != types.DataSourceStatusActive {
 		return errors.New("invalid data source status")
 	}
-	return r.db.WithContext(ctx).Model(&types.DataSource{}).
-		Where("id = ? AND deleted_at IS NULL", id).
-		Updates(map[string]interface{}{"status": status, "updated_at": time.Now().UTC()}).Error
+	return r.db.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
+		source, err := lockDataSourceStatus(tx, id)
+		if err != nil {
+			return err
+		}
+		if err := tx.Model(&types.DataSource{}).Where("id = ? AND deleted_at IS NULL", id).
+			Updates(map[string]interface{}{"status": status, "updated_at": time.Now().UTC()}).Error; err != nil {
+			return err
+		}
+		return auditDataSourceStatus(tx, source, source.Status, status,
+			"administrator_control_update", "DataSourceRepository.UpdateStatus")
+	})
 }
 
 // UpdateSyncState updates only fields managed by sync execution. GORM's
@@ -253,21 +262,32 @@ func (r *DataSourceRepository) UpdateSyncState(ctx context.Context, ds *types.Da
 	if ds.ID == "" {
 		return errors.New("data source id is empty")
 	}
-	if err := r.db.WithContext(ctx).
-		Model(&types.DataSource{}).
-		Where("id = ?", ds.ID).
-		Updates(map[string]interface{}{
-			"status": gorm.Expr("CASE WHEN status = ? OR ? = ? THEN status ELSE ? END",
-				types.DataSourceStatusPaused, ds.Status, types.DataSourceStatusPaused, ds.Status),
-			"last_sync_at":     ds.LastSyncAt,
-			"last_sync_cursor": ds.LastSyncCursor,
-			"last_sync_result": ds.LastSyncResult,
-			"error_message":    ds.ErrorMessage,
-			"updated_at":       time.Now().UTC(),
-		}).Error; err != nil {
-		return err
-	}
-	return nil
+	return r.db.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
+		source, err := lockDataSourceStatus(tx, ds.ID)
+		if err != nil {
+			return err
+		}
+		if err := tx.Model(&types.DataSource{}).
+			Where("id = ? AND deleted_at IS NULL", ds.ID).
+			Updates(map[string]interface{}{
+				"status": gorm.Expr("CASE WHEN status = ? OR ? = ? THEN status ELSE ? END",
+					types.DataSourceStatusPaused, ds.Status, types.DataSourceStatusPaused, ds.Status),
+				"last_sync_at":     ds.LastSyncAt,
+				"last_sync_cursor": ds.LastSyncCursor,
+				"last_sync_result": ds.LastSyncResult,
+				"error_message":    ds.ErrorMessage,
+				"updated_at":       time.Now().UTC(),
+			}).Error; err != nil {
+			return err
+		}
+		var persisted struct{ Status string }
+		if err := tx.Model(&types.DataSource{}).
+			Select("status").Where("id=?", ds.ID).Take(&persisted).Error; err != nil {
+			return err
+		}
+		return auditDataSourceStatus(tx, source, source.Status, persisted.Status,
+			"sync_result_update", "DataSourceRepository.UpdateSyncState")
+	})
 }
 
 // Delete performs a soft delete

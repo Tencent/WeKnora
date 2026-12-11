@@ -135,6 +135,23 @@ func runSyncMode[N any](
 	if cursor != nil && cursor.ConnectorCursor != nil {
 		prevTimes = ops.DecodeCursorTimes(cursor.ConnectorCursor)
 	}
+	if history, ok := any(ops).(interface {
+		IdentityHistoryTimes() map[string]map[string]string
+	}); ok {
+		for root, identities := range history.IdentityHistoryTimes() {
+			if prevTimes == nil {
+				prevTimes = map[string]map[string]string{}
+			}
+			if prevTimes[root] == nil {
+				prevTimes[root] = map[string]string{}
+			}
+			for token, unknownRevision := range identities {
+				if _, confirmed := prevTimes[root][token]; !confirmed {
+					prevTimes[root][token] = unknownRevision
+				}
+			}
+		}
+	}
 
 	newTimes := make(map[string]map[string]string)
 	// Retain unvisited/deferred removals in intermediate checkpoints. A crash

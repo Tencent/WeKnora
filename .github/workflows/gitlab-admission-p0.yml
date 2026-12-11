@@ -52,7 +52,7 @@ jobs:
           set -o pipefail
           mkdir -p evidence
           git rev-parse HEAD > evidence/source.txt
-          go test -race -json -count=1 -timeout=30m ./internal/datasource/connector/gitlab ./internal/agent ./internal/application/service ./internal/application/repository ./internal/types ./internal/perftrace -run 'TestDocumentDeferralOutcomes|TestGitLab|TestConnector|TestOrdinarySink|TestSyncExecution|TestAutomaticAdmission|TestSource|TestHousekeeping|TestWikiReparse|TestWikiPageModify|TestWikiOrphanRetraction|TestWikiWrite|TestWikiProductionUnknown|TestWikiHistoryPostgres|TestWikiInputTracePostgres|TestV1NextWiki|TestAuditFeishu|TestDescribeSyncHealth|TestTrace|TestWikiSourceInput' | tee evidence/tests.jsonl
+          go test -race -json -count=1 -timeout=30m ./internal/datasource/connector/gitlab ./internal/agent ./internal/application/service ./internal/application/repository ./internal/types ./internal/perftrace -run 'TestDataSourceStatus|TestDocumentDeferralOutcomes|TestGitLab|TestConnector|TestOrdinarySink|TestSyncExecution|TestAutomaticAdmission|TestSource|TestHousekeeping|TestWikiReparse|TestWikiPageModify|TestWikiOrphanRetraction|TestWikiWrite|TestWikiProductionUnknown|TestWikiHistoryPostgres|TestWikiInputTracePostgres|TestV1NextWiki|TestAuditFeishu|TestDescribeSyncHealth|TestTrace|TestWikiSourceInput' | tee evidence/tests.jsonl
       - uses: actions/upload-artifact@v6
         if: always()
         with:

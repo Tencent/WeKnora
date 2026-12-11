@@ -25,4 +25,4 @@ jobs:
       - name: Record source
         run: git rev-parse HEAD
       - name: Security, checkpoints, scheduler and connector regressions
-        run: go test -race -tags sqlite_fts5 ./internal/handler ./internal/router ./internal/application/repository ./internal/application/service ./internal/datasource ./internal/datasource/connector/feishu/... -run 'TestDocReaderReconnect|TestDataSourceStatus|TestDataSourceSchedule|TestScheduler|TestTenantTokenRecovery|TestSystem|TestFeishuDatasource|Test.*(Shortcut|Markdown|ConnectorError|Permission|Checkpoint|Personal.*Refresh)' -count=1 -timeout=25m
+        run: go test -race -tags sqlite_fts5 ./internal/handler ./internal/router ./internal/application/repository ./internal/application/service ./internal/datasource ./internal/datasource/connector/feishu/... -run 'TestDocReaderReconnect|TestDataSourceStatus|TestDataSourceSchedule|TestScheduler|TestTenantTokenRecovery|TestSystem|TestFeishuDatasource|Test.*(WikiIdentityHistory|Shortcut|Markdown|ConnectorError|Permission|Checkpoint|Personal.*Refresh)' -count=1 -timeout=25m

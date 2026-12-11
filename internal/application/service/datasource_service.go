@@ -1307,6 +1307,10 @@ func (s *DataSourceService) processSyncAttempt(ctx context.Context, task *asynq.
 	// Surface the KB's multimodal/VLM state to the connector so it only extracts
 	// embedded images for OCR when the KB can actually ingest them (never persisted).
 	config.MultimodalEnabled = kb.IsMultimodalEnabled()
+	ctx, err = s.withWikiIdentityHistory(ctx, ds, config)
+	if err != nil {
+		return s.failSyncAttempt(ctx, ds, syncLog, err, "Wiki identity history unavailable")
+	}
 
 	// Streaming path: connectors that support it interleave fetch→ingest→
 	// checkpoint so a large sync bounds memory and resumes after a timeout

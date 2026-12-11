@@ -50,6 +50,55 @@ func newWikiOps(region core.Region, cursor *types.SyncCursor, roots ...string) w
 	return o
 }
 
+const wikiIdentityOnlyRevision = "__published_identity__"
+
+func newWikiOpsWithHistory(ctx context.Context, region core.Region, cursor *types.SyncCursor, roots ...string) wikiOps {
+	o := newWikiOps(region, cursor, roots...)
+	p := o.listing
+	p.history = core.WikiIdentityHistory(ctx)
+	for _, identity := range p.history {
+		o.prior[identity.ExternalID] = true
+	}
+	for root, identities := range o.IdentityHistoryTimes() {
+		if p.previous == nil {
+			p.previous = map[string]map[string]string{}
+		}
+		if p.previous[root] == nil {
+			p.previous[root] = map[string]string{}
+		}
+		for token, unknownRevision := range identities {
+			if _, confirmed := p.previous[root][token]; !confirmed {
+				p.previous[root][token] = unknownRevision
+			}
+		}
+	}
+	return o
+}
+
+// Preserve the affiliation of existing identities across repeated partial
+// listings. The sentinel cannot equal an object edit timestamp, so it never
+// skips an unacknowledged fetch (including objects with no edit timestamp).
+func (o wikiOps) IdentityHistoryTimes() map[string]map[string]string {
+	if o.listing == nil {
+		return nil
+	}
+	selected := map[string]bool{}
+	for _, root := range o.listing.roots {
+		selected[root] = true
+	}
+	out := map[string]map[string]string{}
+	for _, old := range o.listing.history {
+		if !selected[old.ResourceID] {
+			continue // A scope edit must not turn history outside the selection into deletions.
+		}
+		if out[old.ResourceID] == nil {
+			out[old.ResourceID] = map[string]string{}
+		}
+		out[old.ResourceID][old.ExternalID] = wikiIdentityOnlyRevision
+	}
+	return out
+}
+
 type wikiListing struct {
 	nodes []core.WikiNode
 	err   error
@@ -61,6 +110,7 @@ type wikiListing struct {
 type wikiListingPlan struct {
 	roots    []string
 	previous map[string]map[string]string
+	history  []types.WikiPublishedIdentity
 	results  map[string]wikiListing
 	served   map[string]bool
 	prepared bool
@@ -99,6 +149,7 @@ func (o wikiOps) prepareListings(ctx context.Context, client *core.Client) {
 			fallback[n.OriginNodeID] = true
 		}
 	}
+	nodes, owners = preserveMissingWikiIdentities(nodes, owners, p.history, fallback)
 	// An explicitly proven accessible shortcut allows this selected root to
 	// remain partial, retaining every old checkpoint/deletion guard. Other
 	// fatal roots keep their original stop behavior.
@@ -141,14 +192,71 @@ func (o wikiOps) prepareListings(ctx context.Context, client *core.Client) {
 			chosen[token] = i
 		}
 	}
-	offsets := map[string]int{}
+	for root, result := range p.results {
+		result.nodes = nil
+		p.results[root] = result
+	}
 	for i, n := range nodes {
 		root := owners[i]
 		r := p.results[root]
-		r.nodes[offsets[root]] = n
-		offsets[root]++
+		r.nodes = append(r.nodes, n)
 		p.results[root] = r
 	}
+}
+
+// An accessible object may represent an older published identity whose node
+// disappeared from the cursor/listing. Object-token evidence comes from the
+// source's published metadata and the current live listing; it never permits a
+// fetch without current access. Multiple historical aliases are refreshed in
+// place, rather than deleted or left permanently stale.
+func preserveMissingWikiIdentities(nodes []core.WikiNode, owners []string, history []types.WikiPublishedIdentity, fallback map[string]bool) ([]core.WikiNode, []string) {
+	if len(history) == 0 {
+		return nodes, owners
+	}
+	type candidate struct {
+		first int
+		roots map[string]int
+	}
+	objects := map[string]*candidate{}
+	present := map[string]bool{}
+	prefer := func(next, old int) bool {
+		return nodes[old].NodeType == "shortcut" && nodes[next].NodeType != "shortcut"
+	}
+	for i, n := range nodes {
+		present[wikiSyncToken(n)] = true
+		if n.ObjType == "" || n.ObjToken == "" {
+			continue
+		}
+		key := n.ObjType + ":" + n.ObjToken
+		c := objects[key]
+		if c == nil {
+			c = &candidate{first: i, roots: map[string]int{}}
+			objects[key] = c
+		} else if prefer(i, c.first) {
+			c.first = i
+		}
+		if old, ok := c.roots[owners[i]]; !ok || prefer(i, old) {
+			c.roots[owners[i]] = i
+		}
+	}
+	for _, old := range history {
+		if present[old.ExternalID] {
+			continue
+		}
+		c := objects[old.ObjType+":"+old.ObjToken]
+		if c == nil {
+			continue
+		}
+		i := c.first
+		if bound, ok := c.roots[old.ResourceID]; ok {
+			i = bound
+		}
+		n := nodes[i]
+		n.SyncIdentity, n.ListingOnly = old.ExternalID, false
+		nodes, owners = append(nodes, n), append(owners, owners[i])
+		present[old.ExternalID], fallback[old.ExternalID] = true, true
+	}
+	return nodes, owners
 }
 
 func (o wikiOps) ListingOnly(n core.WikiNode) bool { return n.ListingOnly }
