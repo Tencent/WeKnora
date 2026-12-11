@@ -636,9 +636,12 @@ services:
     stop_grace_period: 1m
 
   redis:
-    image: redis:7.0-alpine
+    image: valkey/valkey:9.2.1-alpine
     container_name: WeKnora-redis
-    command: redis-server --appendonly yes --requirepass ${REDIS_PASSWORD}
+    command: ["--appendonly", "yes", "--requirepass", "${REDIS_PASSWORD:?REDIS_PASSWORD must be set}"]
+    volumes:
+      # Reuse the anonymous /data volume created by the old Redis image.
+      - /data
     restart: always
     networks:
       - WeKnora-network
