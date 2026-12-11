@@ -20,6 +20,7 @@ type MessageSuggestionSet struct {
 	SessionID          string                  `json:"session_id"`
 	AssistantMessageID string                  `json:"assistant_message_id"`
 	Status             string                  `json:"status"`
+	ErrorCode          string                  `json:"error_code,omitempty"`
 	AllowRegenerate    bool                    `json:"allow_regenerate"`
 	SuppressionReason  string                  `json:"suppression_reason,omitempty"`
 	Questions          []MessageSuggestionItem `json:"questions"`
