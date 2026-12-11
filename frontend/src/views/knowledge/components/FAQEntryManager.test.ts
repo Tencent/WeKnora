@@ -27,14 +27,15 @@ function setup(t: TestContext) {
       handler(opts.page, opts.keyword)),
     listKnowledgeTags: t.mock.fn(async () => pageRes([], 0)),
     getFAQImportProgress: t.mock.fn(async () => ({ data: null })),
-    loadKnowledgeInfo: t.mock.fn(async () => ({ id: 'kb-faq-1', type: 'faq' })),
+    getKnowledgeBaseById: t.mock.fn(async () => ({ data: { id: 'kb-faq-1', type: 'faq' } })),
   }
+  const messageError = t.mock.fn()
   const { vm } = f.component(
     new URL('./FAQEntryManager.vue', import.meta.url),
     {
       'vue-i18n': { useI18n: () => ({ t: (key: string) => key }) },
       'tdesign-vue-next': {
-        MessagePlugin: { success() {}, error() {}, warning() {}, info() {} },
+        MessagePlugin: { success() {}, error: messageError, warning() {}, info() {} },
       },
       'vue-router': { useRouter: () => ({ push() {}, replace() {} }) },
       '@/stores/auth': {
@@ -68,11 +69,12 @@ function setup(t: TestContext) {
     },
     { kbId: 'kb-faq-1' },
   )
-  return { vm, api, setHandler: (h: Handler) => { handler = h } }
+  return { vm, api, messageError, setHandler: (h: Handler) => { handler = h } }
 }
 
 test('a stale paged response landing after a filter reset is discarded', async (t) => {
   const { vm, api, setHandler } = setup(t)
+  await flush()
   const fillers = Array.from({ length: 20 }, (_, i) => entry(`f${i + 1}`, `Filler entry ${i + 1}`))
   setHandler(async (page, keyword) => {
     if (keyword === 'Alpha') return pageRes([entry('a1', 'Alpha entry 01')], 1)
@@ -125,15 +127,81 @@ test('a stale paged response landing after a filter reset is discarded', async (
   await resetPromise
 })
 
-test('does not request the same FAQ page again after a load fails', async (t) => {
-  const { vm, api, setHandler } = setup(t)
-  vm.scrollContainer = { scrollHeight: 600, clientHeight: 600 }
-  setHandler(async () => { throw new Error('FAQ service unavailable') })
+test('does not retry page 2 after 503 when a short first page leaves more pages and viewport space', async (t) => {
+  const { vm, api, messageError, setHandler } = setup(t)
+  await flush()
+  vm.scrollContainer = { scrollHeight: 300, clientHeight: 600 }
+
+  setHandler(async (page) => {
+    if (page === 1) return pageRes([entry('1', 'Q1'), entry('2', 'Q2')], 6)
+    if (page === 2) throw Object.assign(new Error('503 Service Unavailable'), { status: 503 })
+    return pageRes([], 0)
+  })
 
   await vm.loadEntries()
-  assert.equal(api.listFAQEntries.mock.callCount(), 1)
+  assert.equal(vm.entries.length, 2)
+  assert.equal(vm.hasMore, true)
+  assert.equal(vm.loading, false)
+  assert.equal(vm.loadingMore, false)
+  assert.equal(messageError.mock.callCount(), 0)
 
   t.mock.timers.tick(350)
   await flush()
-  assert.equal(api.listFAQEntries.mock.callCount(), 1)
+
+  const page2CallsAfterFirstAttempt = api.listFAQEntries.mock.calls.filter(
+    (c) => c.arguments[1].page === 2,
+  ).length
+  assert.equal(page2CallsAfterFirstAttempt, 1)
+  assert.equal(messageError.mock.callCount(), 1)
+  assert.equal(vm.loading, false)
+  assert.equal(vm.loadingMore, false)
+  assert.equal(vm.hasMore, true)
+
+  t.mock.timers.tick(350)
+  await flush()
+
+  const page2CallsAfterWait = api.listFAQEntries.mock.calls.filter(
+    (c) => c.arguments[1].page === 2,
+  ).length
+  assert.equal(page2CallsAfterWait, 1)
+  assert.equal(messageError.mock.callCount(), 1)
+  assert.equal(vm.loading, false)
+  assert.equal(vm.loadingMore, false)
+})
+
+test('continues auto-paging when page 2 succeeds and viewport still has space', async (t) => {
+  const { vm, api, messageError, setHandler } = setup(t)
+  await flush()
+  vm.scrollContainer = { scrollHeight: 300, clientHeight: 600 }
+
+  setHandler(async (page) => {
+    if (page === 1) return pageRes([entry('1', 'Q1'), entry('2', 'Q2')], 6)
+    if (page === 2) return pageRes([entry('3', 'Q3'), entry('4', 'Q4')], 6)
+    if (page === 3) return pageRes([entry('5', 'Q5'), entry('6', 'Q6')], 6)
+    return pageRes([], 0)
+  })
+
+  await vm.loadEntries()
+  assert.equal(vm.entries.length, 2)
+  assert.equal(vm.hasMore, true)
+
+  t.mock.timers.tick(350)
+  await flush()
+  assert.equal(vm.entries.length, 4)
+  assert.equal(vm.hasMore, true)
+  assert.equal(vm.loadingMore, false)
+
+  t.mock.timers.tick(350)
+  await flush()
+  assert.equal(vm.entries.length, 6)
+  assert.equal(vm.hasMore, false)
+  assert.equal(vm.loading, false)
+  assert.equal(vm.loadingMore, false)
+  assert.equal(messageError.mock.callCount(), 0)
+  assert.equal(api.listFAQEntries.mock.calls.filter((c) => c.arguments[1].page === 2).length, 1)
+  assert.equal(api.listFAQEntries.mock.calls.filter((c) => c.arguments[1].page === 3).length, 1)
+
+  t.mock.timers.tick(350)
+  await flush()
+  assert.equal(api.listFAQEntries.mock.calls.filter((c) => c.arguments[1].page === 4).length, 0)
 })

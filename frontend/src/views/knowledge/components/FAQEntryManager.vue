@@ -106,7 +106,7 @@
           <!-- 搜索栏与标签筛选 -->
           <div class="faq-filter-bar">
             <t-input v-model.trim="entrySearchKeyword" :placeholder="$t('knowledgeEditor.faq.searchPlaceholder')"
-              clearable class="faq-search-input" @clear="loadEntries()" @enter="loadEntries()">
+              clearable class="faq-search-input" @clear="handleEntrySearchSubmit" @enter="handleEntrySearchSubmit">
               <template #prefix-icon>
                 <t-icon name="search" size="16px" />
               </template>
@@ -1093,6 +1093,15 @@ const selectedRowKeys = ref<number[]>([])
 const batchDeleteLoading = ref(false)
 const batchTagLoading = ref(false)
 const batchStatusAction = ref<'enable' | 'disable' | null>(null)
+const pendingBatchDeleteKbs = new Set<string>()
+const pendingBatchTagKbs = new Set<string>()
+const pendingBatchStatusByKb = new Map<string, 'enable' | 'disable'>()
+let isUnmounted = false
+const syncBatchLoadingForKb = (kbId: string) => {
+  batchDeleteLoading.value = Boolean(kbId && pendingBatchDeleteKbs.has(kbId))
+  batchTagLoading.value = Boolean(kbId && pendingBatchTagKbs.has(kbId))
+  batchStatusAction.value = (kbId ? pendingBatchStatusByKb.get(kbId) : undefined) ?? null
+}
 const selectedEntries = computed(() => {
   const selectedIds = new Set(selectedRowKeys.value)
   return entries.value.filter(entry => selectedIds.has(entry.id))
@@ -1114,8 +1123,18 @@ let currentPage = 1
 // 请求代次：搜索词/标签/kb 变化触发重置加载后，仍在途的旧分页响应落地时必须丢弃，
 // 否则会污染新过滤结果并错误推进 currentPage（与 getKnowled/loadRuns 等模块同款防护）。
 let loadRequestSeq = 0
+let kbSwitchSeq = 0
+let confirmedFaqSwitchSeq = 0
+let kbInfoRequestSeq = 0
+let skipSelectedTagReloadOnKbSwitch = false
 const entrySearchKeyword = ref('')
 let entrySearchDebounce: number | null = null
+const cancelEntrySearchDebounce = () => {
+  if (entrySearchDebounce) {
+    window.clearTimeout(entrySearchDebounce)
+    entrySearchDebounce = null
+  }
+}
 
 const tagList = ref<any[]>([])
 const tagLoading = ref(false)
@@ -1129,7 +1148,86 @@ const tagPage = ref(1)
 const tagHasMore = ref(false)
 const tagLoadingMore = ref(false)
 const tagTotal = ref(0)
+let tagRequestSeq = 0
+// Set when a KB switch clears the tag search box; the switch already reloads tags.
+let skipTagSearchResetOnKbSwitch = false
+let skipEntrySearchDebounceKeyword: string | null = null
 let tagSearchDebounce: number | null = null
+let autoFillTimer: number | null = null
+let resizeTimer: ReturnType<typeof setTimeout> | null = null
+const cancelTagSearchDebounce = () => {
+  if (tagSearchDebounce) {
+    window.clearTimeout(tagSearchDebounce)
+    tagSearchDebounce = null
+  }
+}
+const cancelAutoFillTimer = () => {
+  if (autoFillTimer) {
+    window.clearTimeout(autoFillTimer)
+    autoFillTimer = null
+  }
+}
+const cancelResizeTimer = () => {
+  if (resizeTimer) {
+    clearTimeout(resizeTimer)
+    resizeTimer = null
+  }
+}
+const FAQ_KB_MUTATED_EVENT = 'weknora:faq-kb-mutated'
+const instanceSymbol = Symbol('faq-entry-manager')
+const isActiveFaqKb = () => Boolean(
+  props.kbId &&
+  confirmedFaqSwitchSeq === kbSwitchSeq &&
+  kbInfo.value?.id === props.kbId &&
+  kbInfo.value?.type === 'faq',
+)
+const isCurrentMutationOp = (opSwitchSeq: number, targetKbId: string) =>
+  opSwitchSeq === kbSwitchSeq && props.kbId === targetKbId
+const canRefreshTargetFaqKb = (targetKbId: string) =>
+  props.kbId === targetKbId && isActiveFaqKb()
+const pruneDeletedSelection = (deletedIds?: number[]) => {
+  if (!deletedIds?.length) return
+  const removed = new Set(deletedIds)
+  selectedRowKeys.value = selectedRowKeys.value.filter(id => !removed.has(id))
+}
+const notifyCrossInstanceFaqMutation = (targetKbId: string, includeTags: boolean, deletedIds?: number[]) => {
+  if (typeof window === 'undefined' || typeof window.dispatchEvent !== 'function' || typeof CustomEvent !== 'function') {
+    return
+  }
+  window.dispatchEvent(new CustomEvent(FAQ_KB_MUTATED_EVENT, {
+    detail: { kbId: targetKbId, includeTags, deletedIds, source: instanceSymbol },
+  }))
+}
+const refreshAfterPostSwitchMutation = async (targetKbId: string, includeTags = false, deletedIds?: number[]) => {
+  if (canRefreshTargetFaqKb(targetKbId)) {
+    pruneDeletedSelection(deletedIds)
+    await loadEntries(false, { preserveSelection: true })
+    if (includeTags && canRefreshTargetFaqKb(targetKbId)) {
+      await loadTags(true)
+    }
+    return
+  }
+  notifyCrossInstanceFaqMutation(targetKbId, includeTags, deletedIds)
+}
+const handleFaqKbMutated = (event: Event) => {
+  const detail = (event as CustomEvent<{ kbId?: string; includeTags?: boolean; deletedIds?: number[]; source?: symbol }>).detail
+  if (!detail || detail.source === instanceSymbol || detail.kbId !== props.kbId || !isActiveFaqKb()) {
+    return
+  }
+  pruneDeletedSelection(detail.deletedIds)
+  void loadEntries(false, { preserveSelection: true })
+  if (detail.includeTags) {
+    void loadTags(true)
+  }
+}
+const handleEntrySearchSubmit = () => {
+  cancelEntrySearchDebounce()
+  if (!isActiveFaqKb()) {
+    return
+  }
+  skipEntrySearchDebounceKeyword = entrySearchKeyword.value
+  void loadEntries()
+}
 
 // tagMapBySeqId uses seq_id as key for looking up by entry.tag_id
 const tagMapBySeqId = computed<Record<number, any>>(() => {
@@ -1152,15 +1250,22 @@ const kbInfo = ref<any>(null)
 const knowledgeList = ref<Array<{ id: string; name: string; type?: string }>>([])
 
 const loadKnowledgeInfo = async (kbId: string) => {
+  const infoSeq = ++kbInfoRequestSeq
   if (!kbId) {
     kbInfo.value = null
     return
   }
   try {
     const res: any = await getKnowledgeBaseById(kbId)
+    if (infoSeq !== kbInfoRequestSeq || props.kbId !== kbId) {
+      return null
+    }
     kbInfo.value = res?.data || null
     return kbInfo.value
   } catch (error) {
+    if (infoSeq !== kbInfoRequestSeq || props.kbId !== kbId) {
+      return null
+    }
     console.error('Failed to load knowledge base info:', error)
     kbInfo.value = null
     return null
@@ -1393,20 +1498,32 @@ const onTagManageChanged = (payload?: { deletedTagId?: string }) => {
 
 const loadTags = async (reset = false) => {
   if (!props.kbId) {
+    tagRequestSeq++
+    tagLoading.value = false
+    tagLoadingMore.value = false
     tagList.value = []
     tagTotal.value = 0
     tagHasMore.value = false
     tagPage.value = 1
     return
   }
+  if (!isActiveFaqKb()) {
+    return
+  }
+
+  if (!reset && (tagLoading.value || tagLoadingMore.value || !tagHasMore.value || tagSearchDebounce !== null)) {
+    return
+  }
+
+  const targetKbId = props.kbId
+  const requestSeq = ++tagRequestSeq
+  const keyword = tagSearchQuery.value || undefined
 
   if (reset) {
     tagPage.value = 1
     tagList.value = []
     tagTotal.value = 0
     tagHasMore.value = false
-  } else if (tagLoading.value || tagLoadingMore.value) {
-    return
   }
 
   const currentTagPage = tagPage.value || 1
@@ -1414,11 +1531,14 @@ const loadTags = async (reset = false) => {
   tagLoadingMore.value = currentTagPage > 1
 
   try {
-    const res: any = await listKnowledgeTags(props.kbId, {
+    const res: any = await listKnowledgeTags(targetKbId, {
       page: currentTagPage,
       page_size: TAG_PAGE_SIZE,
-      keyword: tagSearchQuery.value || undefined,
+      keyword,
     })
+    if (requestSeq !== tagRequestSeq || props.kbId !== targetKbId) {
+      return
+    }
     const pageData = (res?.data || {}) as {
       data?: any[]
       total?: number
@@ -1440,15 +1560,22 @@ const loadTags = async (reset = false) => {
       tagPage.value = currentTagPage + 1
     }
   } catch (error: any) {
+    if (requestSeq !== tagRequestSeq || props.kbId !== targetKbId) {
+      return
+    }
     MessagePlugin.error(error?.message || t('common.operationFailed'))
   } finally {
-    tagLoading.value = false
-    tagLoadingMore.value = false
+    if (requestSeq === tagRequestSeq && props.kbId === targetKbId) {
+      tagLoading.value = false
+      tagLoadingMore.value = false
+    }
   }
 }
 
 const handleEntryTagChange = async (entryId: number, value?: string) => {
-  if (!props.kbId) return
+  const targetKbId = props.kbId
+  if (!targetKbId) return
+  const opSwitchSeq = kbSwitchSeq
   const targetEntry = entries.value.find((item) => item.id === entryId)
   const previousTagId = targetEntry ? targetEntry.tag_id : undefined
   const normalizedValue = value ? Number(value) : null
@@ -1456,11 +1583,21 @@ const handleEntryTagChange = async (entryId: number, value?: string) => {
     return
   }
   try {
-    await updateFAQEntryTagBatch(props.kbId, { updates: { [entryId]: normalizedValue } })
-    MessagePlugin.success(t('knowledgeEditor.messages.updateSuccess'))
-    await loadEntries()
-    await loadTags(true)
+    await updateFAQEntryTagBatch(targetKbId, { updates: { [entryId]: normalizedValue } })
+    const isCurrent = isCurrentMutationOp(opSwitchSeq, targetKbId)
+    if (isCurrent) {
+      MessagePlugin.success(t('knowledgeEditor.messages.updateSuccess'))
+      await loadEntries()
+      if (canRefreshTargetFaqKb(targetKbId)) {
+        await loadTags(true)
+      }
+    } else {
+      await refreshAfterPostSwitchMutation(targetKbId, true)
+    }
   } catch (error: any) {
+    if (!isCurrentMutationOp(opSwitchSeq, targetKbId)) {
+      return
+    }
     if (targetEntry) {
       targetEntry.tag_id = previousTagId
     }
@@ -1531,8 +1668,9 @@ const editorRules: FormRules<FAQEntryPayload> = {
   ],
 }
 
-const loadEntries = async (append = false) => {
-  if (!props.kbId) return
+const loadEntries = async (append = false, options: { preserveSelection?: boolean } = {}) => {
+  if (!isActiveFaqKb()) return
+  const targetKbId = props.kbId
   const seq = ++loadRequestSeq
   if (append) {
     loadingMore.value = true
@@ -1542,7 +1680,9 @@ const loadEntries = async (append = false) => {
     loadingMore.value = false
     currentPage = 1
     entries.value = []
-    selectedRowKeys.value = []
+    if (!options.preserveSelection) {
+      selectedRowKeys.value = []
+    }
     Object.keys(entryStatusLoading).forEach((key) => {
       delete entryStatusLoading[Number(key)]
     })
@@ -1552,23 +1692,23 @@ const loadEntries = async (append = false) => {
   try {
     // If overallFAQTotal is not initialized, fetch it first (without tag_id filter)
     if (overallFAQTotal.value === 0 && !append) {
-      const totalRes = await listFAQEntries(props.kbId, {
+      const totalRes = await listFAQEntries(targetKbId, {
         page: 1,
         page_size: 1,
       })
-      if (seq !== loadRequestSeq) return
+      if (seq !== loadRequestSeq || props.kbId !== targetKbId || !isActiveFaqKb()) return
       const totalData = (totalRes.data || {}) as { total: number }
       overallFAQTotal.value = totalData.total || 0
     }
 
-    const res = await listFAQEntries(props.kbId, {
+    const res = await listFAQEntries(targetKbId, {
       page: currentPage,
       page_size: pageSize,
       tag_ids: selectedTagIds.value.length > 0 ? selectedTagIds.value.join(',') : undefined,
       keyword: entrySearchKeyword.value ? entrySearchKeyword.value.trim() : undefined,
     })
-    // 过期响应直接丢弃：过滤条件可能已变，旧数据既不是当前页也不是当前过滤集
-    if (seq !== loadRequestSeq) return
+    // 过期响应直接丢弃：过滤条件或所属知识库可能已变，旧数据既不是当前页也不是当前过滤集
+    if (seq !== loadRequestSeq || props.kbId !== targetKbId || !isActiveFaqKb()) return
     const pageData = (res.data || {}) as {
       data: FAQEntry[]
       total: number
@@ -1593,23 +1733,28 @@ const loadEntries = async (append = false) => {
 
     // 等待 DOM 更新后重新布局
     await nextTick()
+    if (seq !== loadRequestSeq || props.kbId !== targetKbId || !isActiveFaqKb()) return
     arrangeCards()
     succeeded = true
   } catch (error: any) {
-    if (seq === loadRequestSeq) {
+    if (seq === loadRequestSeq && props.kbId === targetKbId && isActiveFaqKb()) {
       MessagePlugin.error(error?.message || t('common.operationFailed'))
     }
   } finally {
-    // 过期请求的 finally 不得触碰标志位、也不得触发自动填充，全部交给最新请求
-    if (seq !== loadRequestSeq) return
+    // 过期请求或已切库的 finally 不得触碰标志位、也不得触发自动填充，全部交给最新请求
+    if (seq !== loadRequestSeq || props.kbId !== targetKbId || !isActiveFaqKb()) return
     loading.value = false
     loadingMore.value = false
 
+    cancelAutoFillTimer()
     // If loading fails, don't request the same page again automatically.
     if (succeeded) {
       // Give the cards time to lay out before checking whether another page is needed.
-      setTimeout(() => {
-        checkAndLoadMore()
+      autoFillTimer = window.setTimeout(() => {
+        autoFillTimer = null
+        if (seq === loadRequestSeq && props.kbId === targetKbId && isActiveFaqKb()) {
+          checkAndLoadMore()
+        }
       }, 350)
     }
   }
@@ -1681,6 +1826,8 @@ watch(canSelectEntries, (canSelect) => {
   if (!canSelect) {
     batchMode.value = false
     selectedRowKeys.value = []
+    batchTagDialogVisible.value = false
+    batchTagValue.value = ''
   }
 })
 
@@ -1797,18 +1944,30 @@ const handleSubmitEntry = async () => {
 }
 
 const handleBatchDelete = async () => {
-  if (!canManage.value || !selectedRowKeys.value.length || !props.kbId || batchActionLoading.value) return
+  const targetKbId = props.kbId
+  if (!canManage.value || !selectedRowKeys.value.length || !targetKbId || batchActionLoading.value) return
+  const opSwitchSeq = kbSwitchSeq
   const selectedIds = [...selectedRowKeys.value]
+  pendingBatchDeleteKbs.add(targetKbId)
   batchDeleteLoading.value = true
   try {
-    await deleteFAQEntries(props.kbId, selectedIds)
-    MessagePlugin.success(t('knowledgeEditor.faq.batchDeleteSuccess', { count: selectedIds.length }))
-    selectedRowKeys.value = []
-    await loadEntries()
+    await deleteFAQEntries(targetKbId, selectedIds)
+    const isCurrent = isCurrentMutationOp(opSwitchSeq, targetKbId)
+    if (isCurrent) {
+      MessagePlugin.success(t('knowledgeEditor.faq.batchDeleteSuccess', { count: selectedIds.length }))
+      selectedRowKeys.value = []
+      await loadEntries()
+    } else {
+      await refreshAfterPostSwitchMutation(targetKbId, false, selectedIds)
+    }
   } catch (error: any) {
+    if (!isCurrentMutationOp(opSwitchSeq, targetKbId)) return
     MessagePlugin.error(error?.message || t('common.operationFailed'))
   } finally {
-    batchDeleteLoading.value = false
+    pendingBatchDeleteKbs.delete(targetKbId)
+    if (!isUnmounted && props.kbId === targetKbId) {
+      batchDeleteLoading.value = false
+    }
   }
 }
 
@@ -1823,44 +1982,71 @@ const openBatchTagDialog = () => {
 }
 
 const handleBatchTag = async () => {
-  if (!canEdit.value || !selectedRowKeys.value.length || !props.kbId || batchActionLoading.value) return
+  const targetKbId = props.kbId
+  if (!canEdit.value || !selectedRowKeys.value.length || !targetKbId || batchActionLoading.value) return
+  const opSwitchSeq = kbSwitchSeq
   const selectedIds = [...selectedRowKeys.value]
+  pendingBatchTagKbs.add(targetKbId)
   batchTagLoading.value = true
   try {
     const updates: Record<number, number | null> = {}
     selectedIds.forEach(id => {
       updates[id] = batchTagValue.value ? Number(batchTagValue.value) : null
     })
-    await updateFAQEntryTagBatch(props.kbId, { updates })
-    MessagePlugin.success(t('knowledgeEditor.messages.updateSuccess'))
-    batchTagDialogVisible.value = false
-    selectedRowKeys.value = []
-    await loadEntries()
-    await loadTags(true)
+    await updateFAQEntryTagBatch(targetKbId, { updates })
+    const isCurrent = isCurrentMutationOp(opSwitchSeq, targetKbId)
+    if (isCurrent) {
+      MessagePlugin.success(t('knowledgeEditor.messages.updateSuccess'))
+      batchTagDialogVisible.value = false
+      selectedRowKeys.value = []
+      await loadEntries()
+      if (canRefreshTargetFaqKb(targetKbId)) {
+        await loadTags(true)
+      }
+    } else {
+      await refreshAfterPostSwitchMutation(targetKbId, true)
+    }
   } catch (error: any) {
+    if (!isCurrentMutationOp(opSwitchSeq, targetKbId)) return
     MessagePlugin.error(error?.message || t('common.operationFailed'))
   } finally {
-    batchTagLoading.value = false
+    pendingBatchTagKbs.delete(targetKbId)
+    if (!isUnmounted && props.kbId === targetKbId) {
+      batchTagLoading.value = false
+    }
   }
 }
 
 const handleBatchStatusChange = async (isEnabled: boolean) => {
-  if (!canEdit.value || !selectedRowKeys.value.length || !props.kbId || batchActionLoading.value) return
+  const targetKbId = props.kbId
+  if (!canEdit.value || !selectedRowKeys.value.length || !targetKbId || batchActionLoading.value) return
+  const opSwitchSeq = kbSwitchSeq
   const selectedIds = [...selectedRowKeys.value]
-  batchStatusAction.value = isEnabled ? 'enable' : 'disable'
+  const nextAction = isEnabled ? 'enable' : 'disable'
+  pendingBatchStatusByKb.set(targetKbId, nextAction)
+  batchStatusAction.value = nextAction
   try {
     const by_id: Record<number, { is_enabled: boolean }> = {}
     selectedIds.forEach(id => {
       by_id[id] = { is_enabled: isEnabled }
     })
-    await updateFAQEntryFieldsBatch(props.kbId, { by_id })
-    MessagePlugin.success(t(isEnabled ? 'knowledgeEditor.faq.statusEnableSuccess' : 'knowledgeEditor.faq.statusDisableSuccess'))
-    selectedRowKeys.value = []
-    await loadEntries()
+    await updateFAQEntryFieldsBatch(targetKbId, { by_id })
+    const isCurrent = isCurrentMutationOp(opSwitchSeq, targetKbId)
+    if (isCurrent) {
+      MessagePlugin.success(t(isEnabled ? 'knowledgeEditor.faq.statusEnableSuccess' : 'knowledgeEditor.faq.statusDisableSuccess'))
+      selectedRowKeys.value = []
+      await loadEntries()
+    } else {
+      await refreshAfterPostSwitchMutation(targetKbId, false)
+    }
   } catch (error: any) {
+    if (!isCurrentMutationOp(opSwitchSeq, targetKbId)) return
     MessagePlugin.error(error?.message || t('common.operationFailed'))
   } finally {
-    batchStatusAction.value = null
+    pendingBatchStatusByKb.delete(targetKbId)
+    if (!isUnmounted && props.kbId === targetKbId) {
+      batchStatusAction.value = null
+    }
   }
 }
 
@@ -2619,18 +2805,42 @@ const handleExportJSON = () => handleExportFAQ('json')
 watch(
   () => props.kbId,
   async (newKbId) => {
+    const switchSeq = ++kbSwitchSeq
+    kbInfoRequestSeq++
+    tagRequestSeq++
+    loadRequestSeq++
+    cancelTagSearchDebounce()
+    cancelEntrySearchDebounce()
+    cancelAutoFillTimer()
+    cancelResizeTimer()
+    skipEntrySearchDebounceKeyword = null
+    tagLoading.value = false
+    tagLoadingMore.value = false
+    loading.value = false
+    loadingMore.value = false
+    tagList.value = []
+    tagTotal.value = 0
+    tagHasMore.value = false
+    tagPage.value = 1
+    entries.value = []
+    kbInfo.value = null
+
     currentPage = 1
-    hasMore.value = true
+    hasMore.value = false
+    skipSelectedTagReloadOnKbSwitch = selectedTagIds.value.length > 0
     selectedTagIds.value = []
     batchMode.value = false
     selectedRowKeys.value = []
+    batchTagDialogVisible.value = false
+    batchTagValue.value = ''
+    syncBatchLoadingForKb(newKbId)
     tagFilterCleared.value = false
     uiStore.clearSelectedTagIds()
     overallFAQTotal.value = 0
+    skipTagSearchResetOnKbSwitch = tagSearchQuery.value !== ''
     tagSearchQuery.value = ''
 
     if (!newKbId) {
-      kbInfo.value = null
       // kbId变化时，清除之前的任务状态
       stopPolling()
       importState.taskId = null
@@ -2640,10 +2850,15 @@ watch(
     }
 
     const info = await loadKnowledgeInfo(newKbId)
+    if (switchSeq !== kbSwitchSeq || props.kbId !== newKbId) {
+      return
+    }
     if (!info || info.type !== 'faq') {
       return
     }
 
+    confirmedFaqSwitchSeq = switchSeq
+    hasMore.value = true
     loadEntries()
     loadTags(true)
     // 恢复导入任务状态（如果存在）
@@ -2654,32 +2869,58 @@ watch(
 
 watch(selectedTagIds, (newVal, oldVal) => {
   if (oldVal === undefined) return
+  const clearedByKbSwitch = skipSelectedTagReloadOnKbSwitch
+  skipSelectedTagReloadOnKbSwitch = false
+  if (clearedByKbSwitch && newVal.length === 0) {
+    return
+  }
   if (newVal.join(',') !== oldVal.join(',')) {
     currentPage = 1
     entries.value = []
     selectedRowKeys.value = []
-    loadEntries()
+    if (isActiveFaqKb()) {
+      loadEntries()
+    }
   }
 })
 
 watch(tagSearchQuery, (newVal, oldVal) => {
   if (newVal === oldVal) return
-  if (tagSearchDebounce) {
-    window.clearTimeout(tagSearchDebounce)
+  const clearedByKbSwitch = skipTagSearchResetOnKbSwitch
+  skipTagSearchResetOnKbSwitch = false
+  if (clearedByKbSwitch && newVal === '') {
+    return
   }
+  tagRequestSeq++
+  tagLoading.value = false
+  tagLoadingMore.value = false
+  tagHasMore.value = false
+  tagPage.value = 1
+  cancelTagSearchDebounce()
   tagSearchDebounce = window.setTimeout(() => {
-    loadTags(true)
+    tagSearchDebounce = null
+    if (isActiveFaqKb()) {
+      loadTags(true)
+    }
   }, 300)
 })
 
 // 监听FAQ搜索关键词变化
 watch(entrySearchKeyword, (newVal, oldVal) => {
   if (newVal === oldVal) return
-  if (entrySearchDebounce) {
-    window.clearTimeout(entrySearchDebounce)
+  if (skipEntrySearchDebounceKeyword !== null) {
+    const skipped = skipEntrySearchDebounceKeyword
+    skipEntrySearchDebounceKeyword = null
+    if (newVal === skipped) {
+      return
+    }
   }
+  cancelEntrySearchDebounce()
   entrySearchDebounce = window.setTimeout(() => {
-    loadEntries()
+    entrySearchDebounce = null
+    if (isActiveFaqKb()) {
+      loadEntries()
+    }
   }, 300)
 })
 
@@ -2829,23 +3070,28 @@ const arrangeCards = () => {
 }
 
 // 监听窗口大小变化（使用防抖）
-let resizeTimer: ReturnType<typeof setTimeout> | null = null
 const handleResize = () => {
-  if (resizeTimer) {
-    clearTimeout(resizeTimer)
-  }
+  cancelResizeTimer()
+  const resizeSwitchSeq = kbSwitchSeq
+  const targetKbId = props.kbId
   resizeTimer = setTimeout(() => {
+    resizeTimer = null
+    if (resizeSwitchSeq !== kbSwitchSeq || props.kbId !== targetKbId || !isActiveFaqKb()) return
     arrangeCards()
     // 窗口变大时可能需要加载更多，延迟执行确保布局完成
-    setTimeout(() => {
-      checkAndLoadMore()
+    cancelAutoFillTimer()
+    autoFillTimer = window.setTimeout(() => {
+      autoFillTimer = null
+      if (resizeSwitchSeq === kbSwitchSeq && props.kbId === targetKbId && isActiveFaqKb()) {
+        checkAndLoadMore()
+      }
     }, 350)
-    resizeTimer = null
   }, 150)
 }
 
 useAssistantDataChange((changes) => {
   if (!changes.some(change => change.ids.knowledgeBaseIds.includes(props.kbId))) return
+  if (!isActiveFaqKb()) return
   void loadEntries()
   void loadTags(true)
 }, { areas: ['faq'] })
@@ -2855,6 +3101,7 @@ onMounted(async () => {
   orgStore.fetchSharedKnowledgeBases()
   loadKnowledgeList()
   window.addEventListener('resize', handleResize)
+  window.addEventListener(FAQ_KB_MUTATED_EVENT, handleFaqKbMutated)
   // 如果已有kbId，恢复导入任务状态
   if (props.kbId) {
     await restoreImportTask()
@@ -2863,13 +3110,20 @@ onMounted(async () => {
 })
 
 onUnmounted(() => {
+  isUnmounted = true
+  kbSwitchSeq++
+  kbInfoRequestSeq++
+  tagRequestSeq++
+  loadRequestSeq++
+  cancelTagSearchDebounce()
+  cancelEntrySearchDebounce()
+  cancelAutoFillTimer()
   window.removeEventListener('resize', handleResize)
+  window.removeEventListener(FAQ_KB_MUTATED_EVENT, handleFaqKbMutated)
   if (arrangeCardsTimer) {
     clearTimeout(arrangeCardsTimer)
   }
-  if (resizeTimer) {
-    clearTimeout(resizeTimer)
-  }
+  cancelResizeTimer()
 })
 
 // 切换视图时保留选择，重建布局并补齐可视区域。
@@ -2886,7 +3140,13 @@ watch(viewMode, async (mode) => {
   scrollContainer.value?.scrollTo({ top: 0 })
   arrangeCards()
   // 等待瀑布流布局完成后检查是否需要补齐当前视区。
-  setTimeout(checkAndLoadMore, 350)
+  cancelAutoFillTimer()
+  autoFillTimer = window.setTimeout(() => {
+    autoFillTimer = null
+    if (isActiveFaqKb()) {
+      checkAndLoadMore()
+    }
+  }, 350)
 })
 
 // 监听条目数量变化，重新布局。
