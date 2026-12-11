@@ -43,13 +43,22 @@ _INLINE_BLOCK_START = re.compile(
     re.MULTILINE,
 )
 
+# CommonMark HTML block type 1: <pre>, <script>, <style> and <textarea> run to
+# their closing tag, so anything between them is literal text, not Markdown.
+_HTML_RAW_BLOCK_START = re.compile(
+	r"^ {0,3}(?:>[ \t]{0,4})*<(?P<tag>pre|script|style|textarea)(?=[\s>])",
+	re.IGNORECASE,
+)
+
 
 def _transform_outside_fences(content: str, transform: Callable[[str], str]) -> str:
-    """Transform prose while leaving fenced code and its line endings intact."""
+    """Transform prose while leaving fenced code, HTML raw-text blocks and their line
+    endings intact."""
     out: List[str] = []
     pending: List[str] = []
     fence: Optional[str] = None
     fence_depth = 0
+    raw_end: Optional[str] = None
 
     def flush_pending() -> None:
         if pending:
@@ -64,6 +73,12 @@ def _transform_outside_fences(content: str, transform: Callable[[str], str]) -> 
             quote_depth += 1
         marker = _CODE_FENCE.fullmatch(line[prefix_end:].removesuffix("\r"))
 
+        if raw_end is not None:
+            out.append(line)
+            if raw_end in line[prefix_end:].lower():
+                raw_end = None
+            continue
+
         # An unclosed fence ends when its block quote ends.
         if fence is not None and quote_depth < fence_depth:
             fence = None
@@ -77,6 +92,12 @@ def _transform_outside_fences(content: str, transform: Callable[[str], str]) -> 
                 and not marker[2].strip(" \t")
             ):
                 fence = None
+        elif raw := _HTML_RAW_BLOCK_START.match(line):
+            flush_pending()
+            out.append(line)
+            closing = "</{}>".format(raw["tag"].lower())
+            if closing not in line[prefix_end:].lower():
+                raw_end = closing
         elif marker and (marker[1][0] != "`" or "`" not in marker[2]):
             flush_pending()
             fence = marker[1]
