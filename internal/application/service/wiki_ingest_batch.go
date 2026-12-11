@@ -592,9 +592,11 @@ func (s *wikiIngestService) processWikiIngest(ctx context.Context, t *asynq.Task
 	// The parse attempt each document's op was queued under, for the slot
 	// release after reduce (see finalizeWikiSubtask).
 	opAttempts := make(map[string]int, len(pendingOps))
+	refreshOnly := make(map[string]bool, len(pendingOps))
 	for _, op := range pendingOps {
 		if op.Op == WikiOpIngest {
 			opAttempts[op.KnowledgeID] = op.Attempt
+			refreshOnly[op.KnowledgeID] = op.DerivedRefreshOnly
 		}
 	}
 
@@ -893,7 +895,9 @@ func (s *wikiIngestService) processWikiIngest(ctx context.Context, t *asynq.Task
 				// "finalizing" until the housekeeping sweep marks it
 				// failed. The matching +1 was seeded by
 				// KnowledgePostProcess.SetFinalizing.
-				s.finalizeWikiSubtask(mapCtx, op.KnowledgeID, op.Attempt)
+				if !op.DerivedRefreshOnly {
+					s.finalizeWikiSubtask(mapCtx, op.KnowledgeID, op.Attempt)
+				}
 			}
 			return nil
 		})
@@ -1259,7 +1263,7 @@ func (s *wikiIngestService) processWikiIngest(ctx context.Context, t *asynq.Task
 		// error): those are re-queued below, so keep their finalizing slot
 		// held — the retry (or the dead-letter drain in requeueFailedOps)
 		// releases it once the op reaches a real terminal state.
-		if _, unapplied := unappliedSlugKIDs[r.KnowledgeID]; !unapplied {
+		if _, unapplied := unappliedSlugKIDs[r.KnowledgeID]; !unapplied && !refreshOnly[r.KnowledgeID] {
 			s.finalizeWikiSubtask(ctx, r.KnowledgeID, opAttempts[r.KnowledgeID])
 		}
 		if r.WikiSpan == nil {
@@ -1750,6 +1754,16 @@ func (s *wikiIngestService) mapOneDocumentRecovered(
 		}
 	}()
 	ctx, input := apprepo.StartWikiInputTrace(apprepo.WikiMapInputContext(ctx), op.KnowledgeID)
+	if op.DerivedRefreshOnly {
+		updates = reconcileWikiDerivedRefresh(ctx, op, nil)
+		for i := range updates {
+			updates[i].InputTrace = input
+		}
+		if len(updates) == 0 {
+			return nil, nil, nil
+		}
+		return &docIngestResult{KnowledgeID: op.KnowledgeID}, updates, nil
+	}
 	cacheKey, keyErr := s.wikiSourceMapKey(ctx, chatModel, payload, op, batchCtx)
 	if keyErr != nil {
 		return nil, nil, keyErr
@@ -1763,12 +1777,16 @@ func (s *wikiIngestService) mapOneDocumentRecovered(
 		return nil, nil, err
 	}
 	if found {
+		updates = reconcileWikiDerivedRefresh(ctx, op, updates)
 		for i := range updates {
 			updates[i].InputTrace = input
 		}
 		return result, updates, nil
 	}
 	result, updates, err = s.mapOneDocument(ctx, chatModel, payload, op, batchCtx)
+	if err == nil && result != nil {
+		updates = reconcileWikiDerivedRefresh(ctx, op, updates)
+	}
 	if err != nil && payload.RecoveryPlanID != "" {
 		noteWikiSourceMapFailure(ctx, "map_source_processing", err)
 	}
@@ -2607,6 +2625,11 @@ func (s *wikiIngestService) reduceSlugUpdatesOnce(
 		inputs = append(inputs, update.InputTrace)
 	}
 	ctx = apprepo.MergeWikiInputTraces(ctx, inputs...)
+	for _, update := range updates {
+		if update.DerivedRefresh {
+			return s.refreshDerivedWikiPage(ctx, chatModel, kbID, slug, updates, tenantID, batchCtx, pageResult)
+		}
+	}
 	// Retry filtering can remove contributors. Billing/source identity must
 	// use this attempt's live updates rather than the outer span's original list.
 	contributors := make([]string, 0, len(updates))

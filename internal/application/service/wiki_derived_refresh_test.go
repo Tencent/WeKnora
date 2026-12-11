@@ -1,0 +1,175 @@
+package service
+
+import (
+	"context"
+	"errors"
+	"testing"
+
+	"github.com/Tencent/WeKnora/internal/application/repository"
+	"github.com/Tencent/WeKnora/internal/models/chat"
+	"github.com/Tencent/WeKnora/internal/types"
+	"github.com/stretchr/testify/require"
+)
+
+type derivedRefreshModel struct {
+	templateCaptureChatModel
+	answer string
+	fail   bool
+	calls  int
+	hook   func()
+}
+
+func (m *derivedRefreshModel) Chat(
+	_ context.Context, msg []chat.Message, _ *chat.ChatOptions,
+) (*types.ChatResponse, error) {
+	m.calls++
+	m.messages = msg
+	if m.hook != nil {
+		m.hook()
+	}
+	if m.fail {
+		return nil, errors.New("temporary test provider failure")
+	}
+	return &types.ChatResponse{Content: m.answer}, nil
+}
+
+func TestWikiDerivedRefreshSchedulesOmittedSealedPages(t *testing.T) {
+	_, svc, old := wikiPublishedSourceRefreshFixture(t, false)
+	ctx, err := svc.personalWikiProofContext(context.Background(), "public-two", "public-two-doc")
+	require.NoError(t, err)
+	updates := reconcileWikiDerivedRefresh(ctx, WikiPendingOp{KnowledgeID: "public-two-doc", Op: WikiOpIngest}, nil)
+	require.Len(t, updates, 1, "extraction omission cannot leave an invalid current page without durable reduce work")
+	require.Equal(t, old.Slug, updates[0].Slug)
+	require.True(t, updates[0].DerivedRefresh)
+	_, err = svc.wikiService.GetPageBySlug(ctx, "public-two", old.Slug)
+	require.ErrorIs(t, err, repository.ErrWikiPageNotFound, "scheduling metadata must not expose stale prose")
+}
+
+// This regression uses only pre-existing APIs and fails on main 1bd713001:
+// the model omits a slug, and the old producer emits only a summary update.
+func TestWikiNormalRefreshQueuesOmittedSealedPage(t *testing.T) {
+	db, svc, old := wikiPublishedSourceRefreshFixture(t, false)
+	svc.knowledgeSvc.(*knowledgeService).repo = repository.NewKnowledgeRepository(db)
+	svc.chunkRepo = repository.NewChunkRepository(db)
+	ctx, err := svc.personalWikiProofContext(context.Background(), "public-two", "public-two-doc")
+	require.NoError(t, err)
+	_, updates, err := svc.mapOneDocumentRecovered(ctx, &wikiReparseModel{},
+		WikiIngestPayload{TenantID: 1, KnowledgeBaseID: "public-two"},
+		WikiPendingOp{KnowledgeID: "public-two-doc", Op: WikiOpIngest},
+		svc.newWikiBatchContext("public-two", nil))
+	require.NoError(t, err)
+	var queued bool
+	for _, update := range updates {
+		queued = queued || update.Slug == old.Slug
+	}
+	require.True(t, queued, "stale sealed page omitted by extraction must retain concrete per-page work")
+}
+
+func TestWikiDerivedRefreshCurrentSourcesHistoryAndIdempotency(t *testing.T) {
+	for _, unsupported := range []bool{false, true} {
+		t.Run(map[bool]string{false: "supported", true: "historical"}[unsupported], func(t *testing.T) {
+			db, svc, old := wikiPublishedSourceRefreshFixture(t, false)
+			svc.knowledgeSvc.(*knowledgeService).repo = repository.NewKnowledgeRepository(db)
+			svc.chunkRepo = repository.NewChunkRepository(db)
+			ctx, err := svc.personalWikiProofContext(context.Background(), "public-two", "public-two-doc")
+			require.NoError(t, err)
+			updates := reconcileWikiDerivedRefresh(ctx, WikiPendingOp{KnowledgeID: "public-two-doc", Op: WikiOpIngest}, nil)
+			model := &derivedRefreshModel{
+				answer: "SUMMARY: Current supported subject\n# Before\n\nCurrent verified source facts.",
+			}
+			if unsupported {
+				model.answer = "WIKI_SUBJECT_UNSUPPORTED"
+			}
+			changed, _, _, err := svc.reduceSlugUpdates(ctx, model, "public-two", old.Slug, updates, 1, &WikiBatchContext{}, nil)
+			require.NoError(t, err)
+			require.True(t, changed)
+			require.NotContains(t, model.messages[0].Content, old.Content)
+			require.Contains(t, model.messages[0].Content, "current_verified_sources")
+			var page types.WikiPage
+			require.NoError(t, db.First(&page, "id=?", old.ID).Error)
+			require.Equal(t, old.Slug, page.Slug)
+			require.Equal(t, old.SourceRefs, page.SourceRefs)
+			require.Greater(t, page.Version, old.Version)
+			var history types.WikiPageRevision
+			require.NoError(t, db.First(&history, "page_id=? AND version=?", old.ID, old.Version).Error)
+			require.Equal(t, old.Content, history.Content)
+			if unsupported {
+				require.Equal(t, types.WikiPageStatusArchived, page.Status)
+				require.NotContains(t, page.Content, old.Content)
+			}
+			calls := model.calls
+			changed, _, _, err = svc.reduceSlugUpdates(ctx, model, "public-two", old.Slug, updates, 1, &WikiBatchContext{}, nil)
+			require.NoError(t, err)
+			require.False(t, changed)
+			require.Equal(t, calls, model.calls, "already valid page cannot incur another model call")
+		})
+	}
+}
+
+func TestWikiDerivedRefreshFailureAndConcurrentChangeKeepOldPage(t *testing.T) {
+	for _, mode := range []string{"provider", "source", "page"} {
+		t.Run(mode, func(t *testing.T) {
+			db, svc, old := wikiPublishedSourceRefreshFixture(t, false)
+			svc.knowledgeSvc.(*knowledgeService).repo = repository.NewKnowledgeRepository(db)
+			svc.chunkRepo = repository.NewChunkRepository(db)
+			ctx, err := svc.personalWikiProofContext(context.Background(), "public-two", "public-two-doc")
+			require.NoError(t, err)
+			updates := reconcileWikiDerivedRefresh(ctx, WikiPendingOp{KnowledgeID: "public-two-doc", Op: WikiOpIngest}, nil)
+			model := &derivedRefreshModel{answer: "SUMMARY: verified\n# Before\nNew body", fail: mode == "provider"}
+			if mode != "provider" {
+				model.hook = func() {
+					if mode == "source" {
+						require.NoError(t, db.Model(&types.Knowledge{}).Where("id=?", "public-two-doc").
+							Update("title", "concurrent source revision").Error)
+					} else {
+						require.NoError(t, db.Exec("UPDATE wiki_pages SET summary=? WHERE id=?",
+							"concurrent human metadata", old.ID).Error)
+					}
+				}
+			}
+			changed, _, _, err := svc.reduceSlugUpdates(ctx, model, "public-two", old.Slug, updates, 1, &WikiBatchContext{}, nil)
+			require.Error(t, err)
+			require.False(t, changed)
+			var page types.WikiPage
+			require.NoError(t, db.First(&page, "id=?", old.ID).Error)
+			require.Equal(t, old.Content, page.Content)
+			require.Equal(t, old.Version, page.Version)
+			var count int64
+			require.NoError(t, db.Model(&types.WikiPageRevision{}).Where("page_id=?", old.ID).Count(&count).Error)
+			require.Zero(t, count)
+		})
+	}
+}
+
+func TestWikiDerivedRefreshChecksEveryDependency(t *testing.T) {
+	for _, changedOther := range []bool{false, true} {
+		t.Run(map[bool]string{false: "complete_closure", true: "concurrent_other_source"}[changedOther], func(t *testing.T) {
+			db, svc, old := wikiPublishedSourceRefreshFixture(t, true)
+			svc.knowledgeSvc.(*knowledgeService).repo = repository.NewKnowledgeRepository(db)
+			svc.chunkRepo = repository.NewChunkRepository(db)
+			ctx, err := svc.personalWikiProofContext(context.Background(), "public-two", "public-two-doc")
+			require.NoError(t, err)
+			updates := reconcileWikiDerivedRefresh(ctx, WikiPendingOp{KnowledgeID: "public-two-doc", Op: WikiOpIngest}, nil)
+			model := &derivedRefreshModel{answer: "SUMMARY: shared subject\n# Before\nCurrent facts from both sources."}
+			if changedOther {
+				model.hook = func() {
+					require.NoError(t, db.Model(&types.Knowledge{}).
+						Where("id=?", "other-current").Update("title", "other dependency changed during model call").Error)
+				}
+			}
+			changed, _, _, err := svc.reduceSlugUpdates(ctx, model, "public-two", old.Slug, updates, 1, &WikiBatchContext{}, nil)
+			if changedOther {
+				require.Error(t, err)
+				require.False(t, changed)
+			} else {
+				require.NoError(t, err)
+				require.True(t, changed)
+				require.Contains(t, model.messages[0].Content, "other-current")
+				require.Contains(t, model.messages[0].Content, "public-two-doc")
+				var current types.WikiPage
+				require.NoError(t, db.First(&current, "id=?", old.ID).Error)
+				require.Equal(t, old.SourceRefs, current.SourceRefs)
+			}
+		})
+	}
+}

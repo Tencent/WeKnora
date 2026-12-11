@@ -348,8 +348,9 @@ const (
 // unexported and excluded from JSON so the persisted payload does not
 // duplicate the column.
 type WikiPendingOp struct {
-	Op          string `json:"op"`
-	KnowledgeID string `json:"knowledge_id"`
+	DerivedRefreshOnly bool   `json:"derived_refresh_only,omitempty"`
+	Op                 string `json:"op"`
+	KnowledgeID        string `json:"knowledge_id"`
 	// Ingest fields
 	Language string `json:"language,omitempty"`
 	// Attempt is the parse attempt whose finalizing counter owns this op's
@@ -1577,7 +1578,7 @@ func (s *wikiIngestService) requeueFailedOps(
 		// Keep the pending row and its finalizing slot until the original
 		// failure is durable. This also applies to ordinary and retract ops,
 		// not only first-add personal documents.
-		if op.Op == WikiOpIngest {
+		if op.Op == WikiOpIngest && !op.DerivedRefreshOnly {
 			s.finalizeWikiSubtask(ctx, op.KnowledgeID, op.Attempt)
 		}
 		if err := s.pendingRepo.DeleteByIDs(ctx, []int64{op.dbID}); err != nil {
@@ -1684,12 +1685,14 @@ type WikiBatchContext struct {
 
 // SlugUpdate represents a single update operation for a specific slug
 type SlugUpdate struct {
-	InputTrace  *repository.WikiInputTrace `json:"-"`
-	Slug        string
-	Type        string        // "entity", "concept", "summary", "retract", "retractStale"
-	Item        extractedItem // For entity/concept
-	DocTitle    string
-	KnowledgeID string
+	// DerivedRefresh identifies work only; authority is recaptured from the live proof.
+	DerivedRefresh bool
+	InputTrace     *repository.WikiInputTrace `json:"-"`
+	Slug           string
+	Type           string        // "entity", "concept", "summary", "retract", "retractStale"
+	Item           extractedItem // For entity/concept
+	DocTitle       string
+	KnowledgeID    string
 	// OperationID is the durable pending-row identifier for this revision.
 	// It never reaches analytics verbatim; it only contributes to event_key.
 	OperationID int64
@@ -3401,7 +3404,7 @@ func (s *wikiIngestService) generateWithTemplateResult(
 
 func wikiPromptPurpose(promptTpl string) string {
 	switch promptTpl {
-	case agent.WikiPageModifyUserPrompt:
+	case agent.WikiPageModifyUserPrompt, wikiDerivedRefreshPrompt:
 		return "wiki_page_modify"
 	case agent.WikiChunkCitationPrompt:
 		return "wiki_chunk_citation"

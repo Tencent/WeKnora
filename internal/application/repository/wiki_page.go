@@ -146,8 +146,8 @@ func (r *wikiPageRepository) Create(ctx context.Context, page *types.WikiPage) (
 		if state := preservingGeneration(ctx); state != nil {
 			state.mu.Lock()
 			state.readable[page.ID] = true
-			state.mu.Unlock()
 			delete(state.stale, page.Slug)
+			state.mu.Unlock()
 		}
 		return nil
 	})
