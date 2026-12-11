@@ -169,6 +169,11 @@ func TestWikiInputTracePostgresKnownResultRebuildRejectsUncertainOrForeignCalls(
 		{name: "unknown_usage", changes: map[string]any{"input_tokens": nil}},
 		{name: "already_persisted", changes: map[string]any{"persistence_status": "persisted"}},
 		{name: "provider_error", changes: map[string]any{"outcome": "http_error", "http_status": 500}},
+		{name: "missing_response_hash", changes: map[string]any{"response_hash": ""}},
+		{name: "missing_input_fence", mutate: func(m *physicalcall.Metadata) { m.ContextHash = "" }},
+		{name: "foreign_tenant", mutate: func(m *physicalcall.Metadata) { m.TenantID = 2 }},
+		{name: "foreign_kb", mutate: func(m *physicalcall.Metadata) { m.KnowledgeBaseID = "other" }},
+		{name: "foreign_plan", mutate: func(m *physicalcall.Metadata) { m.RecoveryPlanID = strings.Repeat("a", 64) }},
 		{name: "foreign_source", mutate: func(m *physicalcall.Metadata) { m.RecoveryKnowledgeID = "another-source" }},
 		{name: "changed_version", mutate: func(m *physicalcall.Metadata) {
 			m.RecoverySourceVersion = strings.Repeat("e", 64)

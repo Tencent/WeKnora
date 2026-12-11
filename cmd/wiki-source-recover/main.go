@@ -212,6 +212,16 @@ func preview(
 		Error
 	if err == nil {
 		out.PriorPlan = &prior
+		if len(out.Plan.RebuildKnownResults) == 0 {
+			var previous repository.WikiSourceRecoveryPlan
+			if json.Unmarshal(prior.Payload, &previous) != nil {
+				return nil, errors.New("invalid previous recovery plan")
+			}
+			out.Plan.RebuildKnownResults, err = repository.CanonicalWikiKnownResultCalls(previous.RebuildKnownResults)
+			if err != nil {
+				return nil, err
+			}
+		}
 	} else if !errors.Is(err, gorm.ErrRecordNotFound) {
 		return nil, err
 	}

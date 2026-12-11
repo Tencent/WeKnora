@@ -235,6 +235,9 @@ func TestWikiSourceRecoveryPostgresPreviewIsScopedAndIdempotent(t *testing.T) {
 		require.NoError(t, readErr)
 		testMissingSourceTrigger(t, db, audit, reviewed)
 	})
+	t.Run("known_result_rebuild_binds_paid_evidence", func(t *testing.T) {
+		testKnownResultRebuildPreview(t, db, audit)
+	})
 	var original types.TaskPendingOp
 	require.NoError(t, db.Where("id=?", op.ID).Take(&original).Error)
 	require.JSONEq(t, string(op.Payload), string(original.Payload))
