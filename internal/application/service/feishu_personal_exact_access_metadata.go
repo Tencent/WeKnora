@@ -2,9 +2,12 @@ package service
 
 import (
 	"context"
+	"errors"
 
 	"github.com/Tencent/WeKnora/internal/application/access"
+	"github.com/Tencent/WeKnora/internal/application/repository"
 	"github.com/Tencent/WeKnora/internal/types"
+	"gorm.io/gorm"
 )
 
 // GetKnowledgeBaseAccessMetadata supplies ownership and configuration to canonical access
@@ -29,6 +32,12 @@ func (s *knowledgeBaseService) GetKnowledgeBaseAccessMetadata(
 	}
 	owner, err := s.personalRecovery.loadAuthorizationKB(ctx, kb)
 	if err != nil {
+		// The private-owner SQL filter intentionally hides another owner's KB.
+		// Keep the metadata lookup's canonical not-found contract, rather than
+		// presenting a known invisible row as a transient access-store failure.
+		if errors.Is(err, gorm.ErrRecordNotFound) {
+			return nil, repository.ErrKnowledgeBaseNotFound
+		}
 		return nil, err
 	}
 	grant, err := access.ResolveKB(ctx, access.KBRequest{Caller: types.CallerFromContext(ctx)},

@@ -25,7 +25,7 @@ jobs:
       - name: Record source
         run: git rev-parse HEAD
       - name: Security, checkpoints, scheduler and connector regressions
-        run: go test -race -tags sqlite_fts5 ./internal/middleware ./internal/handler ./internal/router ./internal/application/repository ./internal/application/service ./internal/datasource ./internal/datasource/connector/feishu/... -run 'TestRequireKBAccessKnownPrivateDenial|TestResourceAccessProbe|TestReferenceLinks|TestSystem|TestScheduler|Test.*Permission' -count=1 -timeout=25m
+        run: go test -race -tags sqlite_fts5 ./internal/middleware ./internal/handler ./internal/router ./internal/application/repository ./internal/application/service ./internal/datasource ./internal/datasource/connector/feishu/... -run 'TestRequireKBAccessKnownPrivateDenial|TestPersonalRecoveryExactAccessMetadata|TestResourceAccessProbe|TestReferenceLinks|TestSystem|TestScheduler|Test.*Permission' -count=1 -timeout=25m
   frontend:
     runs-on: ubuntu-latest
     timeout-minutes: 15
