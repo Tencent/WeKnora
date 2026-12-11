@@ -3,6 +3,9 @@ package access
 import (
 	"context"
 	"errors"
+	"os"
+	"strings"
+	"sync/atomic"
 
 	"github.com/Tencent/WeKnora/internal/types"
 )
@@ -10,6 +13,27 @@ import (
 // ErrKBACLUnavailable means the ACL subsystem could not produce an
 // authoritative visibility decision. Every caller must deny access.
 var ErrKBACLUnavailable = errors.New("kb_acl: authoritative visibility unavailable")
+
+// kbMembersEnforcement is the operational kill-switch for KB membership
+// enforcement (design §12.3). It defaults to enabled; operators can set
+// WEKNORA_TENANT_KB_ACL_MEMBERS_ENFORCEMENT=false and restart to fall back to
+// the pre-ACL "same workspace is visible" behaviour without discarding
+// kb_members rows. It is deliberately independent of EnableRBAC.
+var kbMembersEnforcement = func() *atomic.Bool {
+	var enabled atomic.Bool
+	enabled.Store(true)
+	if value := strings.TrimSpace(os.Getenv("WEKNORA_TENANT_KB_ACL_MEMBERS_ENFORCEMENT")); value != "" {
+		enabled.Store(!strings.EqualFold(value, "false"))
+	}
+	return &enabled
+}()
+
+// SetKBMembersEnforcement toggles the kill-switch (tests and container wiring).
+// Disabling it makes every KB look tenant-visible again.
+func SetKBMembersEnforcement(enabled bool) { kbMembersEnforcement.Store(enabled) }
+
+// KBMembersEnforcementEnabled reports the current kill-switch state.
+func KBMembersEnforcementEnabled() bool { return kbMembersEnforcement.Load() }
 
 // KBMemberLookup is the ACL dependency injected into the resolver, the
 // KBPermissions batch checker and shared-agent grants. The production
@@ -60,6 +84,14 @@ func loadKBACL(
 	if kb == nil || kb.ID == "" {
 		return nil, ErrNotFound
 	}
+	if !KBMembersEnforcementEnabled() {
+		return &types.KBAccessRecord{
+			ID:         kb.ID,
+			TenantID:   kb.TenantID,
+			CreatorID:  kb.CreatorID,
+			Visibility: types.KBVisibilityTenant,
+		}, nil
+	}
 	if acl := aclFromRow(kb); acl != nil {
 		return acl, nil
 	}
@@ -89,6 +121,9 @@ func loadKBACLByID(
 	if kbID == "" {
 		return nil, ErrNotFound
 	}
+	if !KBMembersEnforcementEnabled() {
+		return &types.KBAccessRecord{ID: kbID, Visibility: types.KBVisibilityTenant}, nil
+	}
 	if members == nil {
 		// See loadKBACL: legacy/unwired callers keep pre-ACL semantics.
 		return &types.KBAccessRecord{ID: kbID, Visibility: types.KBVisibilityTenant}, nil
@@ -109,6 +144,9 @@ func loadKBACLByID(
 func MembersOnlyKB(ctx context.Context, members KBMemberLookup, kbID string) (bool, error) {
 	if kbID == "" {
 		return false, ErrNotFound
+	}
+	if !KBMembersEnforcementEnabled() {
+		return false, nil
 	}
 	if members == nil {
 		return false, ErrKBACLUnavailable
