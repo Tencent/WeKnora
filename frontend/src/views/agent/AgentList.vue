@@ -11,6 +11,11 @@
             <div class="header-actions" :class="{ 'header-actions-lite': authStore.isLiteMode }" style="--wails-draggable: no-drag">
               <ResourceListToolbar v-if="authStore.isLiteMode" hide-scopes v-model="spaceSelection" v-model:query="keyword" />
               <ResourceSortControl v-model="selectedResourceSort" />
+              <t-button v-if="authStore.hasRole('contributor')" variant="text" theme="default" size="small"
+                class="header-action-btn" @click="importVisible = true">
+                <template #icon><t-icon name="upload" size="18px" /></template>
+                {{ $t('agent.transfer.import') }}
+              </t-button>
               <t-tooltip v-if="authStore.hasRole('contributor')" :content="$t('agent.createAgent')" placement="bottom">
                 <t-button variant="text" theme="default" size="small" class="header-action-btn"
                   data-guide="agent-list-create" style="--wails-draggable: no-drag" @click="handleCreateAgent">
@@ -187,6 +192,10 @@
                       <div v-if="authStore.hasRole('contributor')" class="popup-menu-item" @click="handleCopy(agent)">
                         <t-icon class="menu-icon" name="file-copy" /><span>{{ $t('common.copy') }}</span>
                       </div>
+                      <button v-if="!agent.is_builtin && canManageAgent(agent)" type="button"
+                        class="popup-menu-item agent-export-button" @click="handleExport(agent)">
+                        <t-icon class="menu-icon" name="download" /><span>{{ $t('agent.transfer.export') }}</span>
+                      </button>
                       <div v-if="authStore.hasRole('admin')" class="popup-menu-item"
                         @click="handleToggleDisabled(agent)">
                         <t-icon class="menu-icon" name="poweroff" />
@@ -366,6 +375,10 @@
                         <t-icon class="menu-icon" name="file-copy" />
                         <span>{{ $t('common.copy') }}</span>
                       </div>
+                      <button v-if="!agent.is_builtin && canManageAgent(agent)" type="button"
+                        class="popup-menu-item agent-export-button" @click="handleExport(agent)">
+                        <t-icon class="menu-icon" name="download" /><span>{{ $t('agent.transfer.export') }}</span>
+                      </button>
                       <div v-if="authStore.hasRole('admin')" class="popup-menu-item"
                         @click="handleToggleDisabled(agent)">
                         <t-icon class="menu-icon" name="poweroff" />
@@ -721,6 +734,7 @@
     </Transition>
 
     <AssistantCreateDialog v-model:visible="assistantCreateVisible" kind="agent" @manual="handleCreateAgent" />
+    <AgentImportDialog v-if="importVisible" @close="importVisible = false" @imported="handleImported" />
 
     <!-- 智能体编辑器弹窗 -->
     <AgentEditorModal :visible="editorVisible" :mode="editorMode" :agent="editingAgent"
@@ -743,7 +757,9 @@ import { MessagePlugin, Icon as TIcon } from 'tdesign-vue-next'
 import EmptyState from '@/components/EmptyState.vue'
 import ResourceIcon from '@/components/icons/ResourceIcon.vue'
 import { useConfirmDelete } from '@/components/settings/useConfirmDelete'
-import { deleteAgent, copyAgent, type CustomAgent } from '@/api/agent'
+import { deleteAgent, copyAgent, getAgentById, type CustomAgent } from '@/api/agent'
+import { getPromptTemplates } from '@/api/system'
+import { hydrateAgentPromptRefs } from '@/utils/agentPromptTemplates'
 import { useChatResourcesStore } from '@/stores/chatResources'
 import { useI18n } from 'vue-i18n'
 import { createSessions } from '@/api/chat/index'
@@ -753,6 +769,9 @@ import { useSettingsStore } from '@/stores/settings'
 import { useMenuStore } from '@/stores/menu'
 import type { SharedAgentInfo, OrganizationSharedAgentItem } from '@/api/organization'
 import AgentEditorModal from './AgentEditorModal.vue'
+import AgentImportDialog from './AgentImportDialog.vue'
+import { exportAgentFile, maxAgentFileBytes } from './agentPortability'
+import { loadAgentResources } from './agentPortabilityResources'
 import AssistantCreateDialog from '@/components/assistant/AssistantCreateDialog.vue'
 import { useAssistantStore } from '@/stores/assistant'
 import { useAssistantPageContext } from '@/composables/useAssistantPageContext'
@@ -782,6 +801,9 @@ const { t } = useI18n()
 const route = useRoute()
 const router = useRouter()
 const authStore = useAuthStore()
+const importVisible = ref(false)
+let exportGeneration = 0
+watch([() => authStore.currentTenantId, () => authStore.user?.id], () => { exportGeneration++ }, { flush: 'sync' })
 const assistantStore = useAssistantStore()
 const assistantCreateVisible = ref(false)
 const uiStore = useUIStore()
@@ -1223,6 +1245,7 @@ onMounted(() => {
 })
 
 onUnmounted(() => {
+  exportGeneration++
   spaceAgentsRequestSeq++
   window.removeEventListener('openAgentEditor', handleOpenAgentEditor as EventListener)
 })
@@ -1487,6 +1510,53 @@ const handleCopy = (agent: AgentWithUI) => {
   }).catch((e: any) => {
     MessagePlugin.error(e?.message || t('agent.messages.copyFailed'))
   })
+}
+
+async function handleExport(agent: AgentWithUI) {
+  if (agent.is_builtin || !canManageAgent(agent)) return
+  openMoreAgentId.value = null
+  const request = ++exportGeneration
+  try {
+    const [{ data: saved }, resources] = await Promise.all([getAgentById(agent.id), loadAgentResources()])
+    if (request !== exportGeneration) return
+    let config = saved.config
+    const systemRef = !config.system_prompt && config.system_prompt_id
+    const contextRef = !config.context_template && config.context_template_id
+    if (systemRef || contextRef) {
+      const { data: templates } = await getPromptTemplates()
+      if (request !== exportGeneration) return
+      config = hydrateAgentPromptRefs(config, templates)
+      if ((systemRef && !config.system_prompt) || (contextRef && !config.context_template)) {
+        throw new Error('A referenced prompt template is unavailable')
+      }
+    }
+    const blob = new Blob([JSON.stringify(exportAgentFile({ ...saved, config }, resources), null, 2)], {
+      type: 'application/json',
+    })
+    if (blob.size > maxAgentFileBytes) {
+      MessagePlugin.error(t('agent.transfer.fileTooLarge'))
+      return
+    }
+    const url = URL.createObjectURL(blob)
+    const link = document.createElement('a')
+    link.href = url
+    link.download = 'weknora-agent.json'
+    document.body.append(link)
+    try {
+      link.click()
+    } finally {
+      link.remove()
+      setTimeout(() => URL.revokeObjectURL(url), 1000)
+    }
+  } catch {
+    if (request === exportGeneration) MessagePlugin.error(t('agent.transfer.exportFailed'))
+  }
+}
+
+function handleImported() {
+  importVisible.value = false
+  MessagePlugin.success(t('agent.transfer.imported'))
+  void fetchList(true).catch(() => MessagePlugin.error(t('agent.transfer.loadFailed')))
 }
 
 /** 切换「我的」智能体停用状态（仅影响当前空间对话下拉显示） */
@@ -1769,6 +1839,14 @@ watch(keyword, () => { collapsedAgentSections.value = new Set() })
 
 <style lang="less">
 /* 下拉菜单样式已统一至 @/assets/dropdown-menu.less */
+
+.agent-export-button {
+  width: 100%;
+  border: 0;
+  background: transparent;
+  font: inherit;
+  text-align: start;
+}
 
 // 共享智能体详情侧边栏
 .shared-detail-drawer-overlay {

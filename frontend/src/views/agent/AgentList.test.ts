@@ -31,6 +31,7 @@ function setup(t: TestContext, initialScope = 'all') {
     '@/composables/useAssistantPageContext': { useAssistantPageContext() {} },
     '@/stores/assistant': { useAssistantStore: () => ({ pageAccess: true }) },
     '@/api/agent': {}, '@/api/chat/index': {}, '@/api/organization': { listOrganizationSharedAgents },
+    '@/api/system': {}, '@/utils/agentPromptTemplates': {}, './agentPortabilityResources': {},
     '@/config/contextualGuides': { markContextualGuideDone() {} }, '@/config/settingsRoute': {},
     '@/utils/resourceListSearch': {}, '@/utils/card-list-badge': {}, '@/utils/resourceSorting': sorting,
   })

@@ -85,6 +85,7 @@ async function agentSetup(t: TestContext, initialScope = 'mine') {
   const page = f.component(new URL('./AgentList.vue', import.meta.url), {
     ...commonDeps(scope),
     '@/api/agent': { deleteAgent: async () => {}, copyAgent: async () => {} },
+    '@/api/system': {}, '@/utils/agentPromptTemplates': {}, './agentPortabilityResources': {},
     '@/api/chat/index': { createSessions: async () => ({}) },
     '@/api/organization': {
       setSharedAgentDisabledByMe: async () => ({}),
