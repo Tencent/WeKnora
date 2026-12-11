@@ -16,6 +16,9 @@ import (
 type Chunk struct {
 	// ContentRevision is the version to pass as expected_revision when editing.
 	ContentRevision int `json:"content_revision"`
+	// IndexStatus is ready, processing or failed for the current revision.
+	IndexStatus  string `json:"index_status,omitempty"`
+	LastEditorID string `json:"last_editor_id,omitempty"`
 
 	SourceLocators []SourceLocator `json:"source_locators,omitempty"`
 
