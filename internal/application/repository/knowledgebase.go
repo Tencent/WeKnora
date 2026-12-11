@@ -273,3 +273,52 @@ func (r *knowledgeBaseRepository) ListModelUsages(
 	}
 	return usages, nil
 }
+
+// GetKnowledgeBaseCounts reads grouped statistics, bounding each IN clause so
+// workspaces with many knowledge bases also fit SQLite's parameter limit.
+func (r *knowledgeBaseRepository) GetKnowledgeBaseCounts(
+	ctx context.Context, tenantID uint64, ids, faqIDs []string,
+) (map[string]types.KnowledgeBaseCounts, error) {
+	counts := make(map[string]types.KnowledgeBaseCounts, len(ids))
+	for start := 0; start < len(ids); start += 500 {
+		batch := ids[start:min(start+500, len(ids))]
+		var documents []struct {
+			KnowledgeBaseID string
+			KnowledgeCount  int64
+			ProcessingCount int64
+		}
+		err := r.db.WithContext(ctx).Model(&types.Knowledge{}).
+			Select("knowledge_base_id, SUM(CASE WHEN parse_status <> ? THEN 1 ELSE 0 END) AS knowledge_count, "+
+				"SUM(CASE WHEN parse_status IN ? THEN 1 ELSE 0 END) AS processing_count",
+				types.ParseStatusDeleting, []string{types.ParseStatusPending, types.ParseStatusProcessing}).
+			Where("tenant_id = ? AND knowledge_base_id IN ?", tenantID, batch).
+			Group("knowledge_base_id").Find(&documents).Error
+		if err != nil {
+			return nil, err
+		}
+		for _, row := range documents {
+			counts[row.KnowledgeBaseID] = types.KnowledgeBaseCounts{
+				KnowledgeCount: row.KnowledgeCount, ProcessingCount: row.ProcessingCount,
+			}
+		}
+	}
+	for start := 0; start < len(faqIDs); start += 500 {
+		batch := faqIDs[start:min(start+500, len(faqIDs))]
+		var chunks []struct {
+			KnowledgeBaseID string
+			ChunkCount      int64
+		}
+		if err := r.db.WithContext(ctx).Model(&types.Chunk{}).
+			Select("knowledge_base_id, COUNT(*) AS chunk_count").
+			Where("tenant_id = ? AND knowledge_base_id IN ?", tenantID, batch).
+			Group("knowledge_base_id").Find(&chunks).Error; err != nil {
+			return nil, err
+		}
+		for _, row := range chunks {
+			value := counts[row.KnowledgeBaseID]
+			value.ChunkCount = row.ChunkCount
+			counts[row.KnowledgeBaseID] = value
+		}
+	}
+	return counts, nil
+}
