@@ -140,8 +140,12 @@ func (p *BaiduProvider) doSearch(ctx context.Context, req *http.Request, include
 	}
 
 	// Check for API-level error (returned with 200 status)
-	if respData.Code != 0 {
-		return nil, fmt.Errorf("baidu API error (code %d): %s", respData.Code, respData.Message)
+	var code string
+	if err := json.Unmarshal(respData.Code, &code); err != nil {
+		code = string(respData.Code)
+	}
+	if code != "" && code != "0" {
+		return nil, fmt.Errorf("baidu API error (code %s): %s", code, respData.Message)
 	}
 
 	results := make([]*types.WebSearchResult, 0, len(respData.References))
@@ -250,7 +254,7 @@ type baiduResourceTypeFilter struct {
 type baiduSearchResponse struct {
 	References []baiduReference `json:"references"`
 	RequestID  string           `json:"request_id"`
-	Code       int              `json:"code"`
+	Code       json.RawMessage  `json:"code"`
 	Message    string           `json:"message"`
 }
 
