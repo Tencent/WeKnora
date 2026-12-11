@@ -131,8 +131,10 @@ func PublishVerifiedWikiDrafts(
 			if epoch.Generation != p.WikiGeneration+int64(len(ids)) || epoch.Incarnation != p.WikiIncarnation {
 				return ErrWikiMCPInputsChanged
 			}
-			if err := tx.Clauses(clause.OnConflict{Columns: []clause.Column{{Name: "page_id"}},
-				DoUpdates: clause.AssignmentColumns([]string{"page_sha256", "dependency_sha256", "source_versions"})}).
+			if err := tx.Clauses(clause.OnConflict{
+				Columns:   []clause.Column{{Name: "page_id"}},
+				DoUpdates: clause.AssignmentColumns([]string{"page_sha256", "dependency_sha256", "source_versions"}),
+			}).
 				Create(&seals).Error; err != nil {
 				return err
 			}

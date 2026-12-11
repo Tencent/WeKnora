@@ -40,9 +40,11 @@ func TestWikiInputTracePostgresBatchDraftPublication(t *testing.T) {
 		context.Background(), repo, "public-two", "public-two-doc")
 	require.NoError(t, err)
 	coTrace, _ := repository.StartWikiInputTrace(work, "publication-co-source")
-	coPage := &types.WikiPage{ID: "publication-co-page", TenantID: 1, KnowledgeBaseID: "public-two",
+	coPage := &types.WikiPage{
+		ID: "publication-co-page", TenantID: 1, KnowledgeBaseID: "public-two",
 		Slug: "concept/publication-co", Title: "Verified co-source", Content: "Actual co-source contribution",
-		Status: "published", PageType: "concept", Version: 1, SourceRefs: types.StringArray{"publication-co-source"}}
+		Status: "published", PageType: "concept", Version: 1, SourceRefs: types.StringArray{"publication-co-source"},
+	}
 	require.NoError(t, repo.Create(coTrace, coPage))
 	// A model input snapshot cannot read output created after it began.
 	// Start a fresh generation which can legitimately consume this co-source.
@@ -56,9 +58,11 @@ func TestWikiInputTracePostgresBatchDraftPublication(t *testing.T) {
 	for group := range groups {
 		for i := 0; i < 9; i++ {
 			id := fmt.Sprintf("publish-%d-%d", group, i)
-			page := &types.WikiPage{ID: id, TenantID: 1, KnowledgeBaseID: "public-two",
+			page := &types.WikiPage{
+				ID: id, TenantID: 1, KnowledgeBaseID: "public-two",
 				Slug: "concept/" + id, Title: "Verified draft", Content: "Actual source-derived output",
-				Status: "draft", PageType: "concept", Version: 1, SourceRefs: types.StringArray{"public-two-doc"}}
+				Status: "draft", PageType: "concept", Version: 1, SourceRefs: types.StringArray{"public-two-doc"},
+			}
 			require.NoError(t, repo.Create(produce, page))
 			groups[group] = append(groups[group], page.Slug)
 		}
