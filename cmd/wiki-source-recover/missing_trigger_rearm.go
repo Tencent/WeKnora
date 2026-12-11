@@ -16,7 +16,11 @@ import (
 )
 
 func sourceRecoveryTaskID(result *sourcePreview) string {
-	return fmt.Sprintf("wiki-source-recovery-%s-cap-%d", result.Plan.PlanID, result.Plan.MaxModelCalls)
+	id := fmt.Sprintf("wiki-source-recovery-%s-cap-%d", result.Plan.PlanID, result.Plan.MaxModelCalls)
+	if len(result.Plan.RebuildKnownResults) > 0 {
+		id += "-rebuild-" + digest(result.Plan.RebuildKnownResults)[:16]
+	}
+	return id
 }
 
 func validateMissingSourcePlan(result *sourcePreview, tenant uint64, kb string) error {

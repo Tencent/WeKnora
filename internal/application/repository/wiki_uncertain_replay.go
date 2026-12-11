@@ -9,12 +9,14 @@ import (
 )
 
 func denyUncertainWikiReplay(tx *gorm.DB, m physicalcall.Metadata) error {
-	if m.ReplayKey == "" || m.KnowledgeBaseID == "" || len(m.DocumentIDs) == 0 ||
+	if m.ReplayKey == "" || m.KnowledgeBaseID == "" ||
 		len(m.SourceContentHash) != 64 || len(m.ContextHash) != 64 || len(m.PromptHash) != 64 ||
 		len(m.ModelConfigFingerprint) != 64 || len(m.PromptVersion) != 64 {
 		return nil
 	}
-	lock := fmt.Sprintf("physical-uncertain:%d:%s", m.TenantID, physicalcall.UncertainReplayKey(m))
+	lockScope := m
+	lockScope.DocumentIDs = nil
+	lock := fmt.Sprintf("physical-uncertain:%d:%s", m.TenantID, physicalcall.UncertainReplayKey(lockScope))
 	if err := tx.Exec("SELECT pg_advisory_xact_lock(hashtextextended(?,0))", lock).Error; err != nil {
 		return err
 	}
@@ -22,7 +24,7 @@ func denyUncertainWikiReplay(tx *gorm.DB, m physicalcall.Metadata) error {
 	if err != nil {
 		return err
 	}
-	uncertain := "outcome<>'http_success'"
+	uncertain := "(outcome<>'http_success' OR body_complete=false OR response_received_at IS NULL)"
 	if m.GenerationID != "" {
 		// A complete HTTP body is still an unresolved application result if
 		// the durable generation receipt never saved it before a crash.
@@ -34,7 +36,10 @@ func denyUncertainWikiReplay(tx *gorm.DB, m physicalcall.Metadata) error {
 	result := tx.Raw(
 		`SELECT physical_call_id,COALESCE(provider_request_id,'') AS provider_request_id,outcome
  FROM physical_model_calls WHERE tenant_id=? AND model_id=?
- AND metadata->>'knowledge_base_id'=? AND metadata->'document_ids'=CAST(? AS jsonb)
+ AND (metadata->>'knowledge_base_id'=? OR metadata->>'knowledge_base_id'='' OR
+ metadata->>'knowledge_base_id' IS NULL) AND
+ (metadata->'document_ids'=CAST(? AS jsonb) OR ? OR
+ jsonb_typeof(metadata->'document_ids') IS DISTINCT FROM 'array' OR metadata->'document_ids'='[]'::jsonb)
  AND COALESCE(metadata->>'wiki_page_slug','')=? AND metadata->>'source_content_hash'=?
  AND metadata->>'context_hash'=? AND metadata->>'prompt_hash'=?
  AND metadata->>'model_config_fingerprint'=? AND metadata->>'prompt_version'=?
@@ -44,6 +49,7 @@ func denyUncertainWikiReplay(tx *gorm.DB, m physicalcall.Metadata) error {
 		m.ModelID,
 		m.KnowledgeBaseID,
 		string(documents),
+		len(m.DocumentIDs) == 0,
 		m.WikiPageSlug,
 		m.SourceContentHash,
 		m.ContextHash,

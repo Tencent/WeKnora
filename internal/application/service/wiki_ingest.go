@@ -3166,13 +3166,15 @@ func (s *wikiIngestService) generateWithTemplateResult(
 			} else if found {
 				return result, nil
 			}
-		}
-		if result, ok := s.loadWikiModelCheckpoint(ctx, checkpoint); ok {
-			if err := saveDurableWikiModelStage(ctx, checkpoint, result); err != nil {
-				noteWikiSourceMapFailure(ctx, "map_stage_save", err)
-				return wikiTemplateResult{}, err
+			if metadata, ok := physicalcall.MetadataFromContext(ctx); ok {
+				metadata.MapStageReceiptKey = checkpoint.durableBase
+				ctx = physicalcall.WithScope(ctx, nil, metadata)
 			}
-			return result, nil
+		}
+		if recovery.RecoveryPlanID == "" {
+			if result, ok := s.loadWikiModelCheckpoint(ctx, checkpoint); ok {
+				return result, nil
+			}
 		}
 		releaseWarmup := func() {}
 		if tenantScoped && promptTpl == agent.WikiPageModifyUserPrompt &&
@@ -3311,7 +3313,9 @@ func (s *wikiIngestService) generateWithTemplateResult(
 			noteWikiSourceMapFailure(ctx, "map_stage_save", err)
 			return wikiTemplateResult{}, err
 		}
-		s.saveWikiModelCheckpoint(ctx, checkpoint, result)
+		if recovery.RecoveryPlanID == "" {
+			s.saveWikiModelCheckpoint(ctx, checkpoint, result)
+		}
 		return result, nil
 	}
 
@@ -3360,12 +3364,18 @@ func (s *wikiIngestService) generateWithTemplateResult(
 	// by skipping cross-call coalescing instead of putting unrelated requests
 	// into a synthetic tenant-0 bucket.
 	pageCheckpoint, checkpointPage := ctx.Value(wikiCheckpointPageKey{}).(wikiCheckpointPage)
+	var recoveryScope physicalcall.Metadata
+	physicalcall.ApplySourceRecovery(ctx, &recoveryScope)
+	recoveryMapStage := recoveryScope.RecoveryPlanID != "" && wikiModelStagePurpose(purpose)
 	// The durable checkpoint owns cross-worker coalescing for eligible pages.
 	// Sharing the legacy singleflight value would omit the second caller's
 	// publication receipt and could mix otherwise-identical prompts from
 	// different source revisions. Keep that optimization for the original path.
-	if !tenantScoped || (wikiPageRecoveryEnabled() && checkpointPage && pageCheckpoint.eligible &&
-		promptTpl == agent.WikiPageModifyUserPrompt) {
+	// A recovery stage must execute its own protected receipt load/save.
+	// Unreceipted Redis/singleflight results cannot transfer an input closure.
+	if !tenantScoped || recoveryMapStage ||
+		(wikiPageRecoveryEnabled() && checkpointPage && pageCheckpoint.eligible &&
+			promptTpl == agent.WikiPageModifyUserPrompt) {
 		value, executeErr := execute()
 		if executeErr != nil {
 			return wikiTemplateResult{}, executeErr

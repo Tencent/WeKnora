@@ -62,23 +62,47 @@ func (r *physicalModelRecorder) Start(ctx context.Context, call physicalcall.Sta
 					return physicalcall.ErrOutcomeUnknown
 				}
 			}
-			var prior struct {
+			var prior []struct {
 				PhysicalCallID    string
 				ProviderRequestID string
 				Outcome           string
 			}
 			res := tx.Raw(`SELECT physical_call_id,COALESCE(provider_request_id,'') provider_request_id,outcome
  FROM physical_model_calls WHERE tenant_id=? AND metadata->>'replay_key'=?
- AND NOT (`+physicalRetrySafeSQL+`) ORDER BY request_started_at LIMIT 1`,
+	AND NOT (`+physicalRetrySafeSQL+`) ORDER BY request_started_at LIMIT 17`,
 				call.Metadata.TenantID, call.Metadata.ReplayKey).Scan(&prior)
 			if res.Error != nil {
 				return res.Error
 			}
-			if res.RowsAffected > 0 {
-				return &physicalcall.ReplayBlockedError{
-					PhysicalCallID:    prior.PhysicalCallID,
-					ProviderRequestID: prior.ProviderRequestID,
-					Outcome:           prior.Outcome,
+			var rebuilt []string
+			for _, previous := range prior {
+				allowed, err := allowKnownWikiResultRebuild(tx, call.Metadata, previous.PhysicalCallID)
+				if err != nil {
+					return err
+				}
+				if !allowed || len(prior) > 16 {
+					return &physicalcall.ReplayBlockedError{
+						PhysicalCallID: previous.PhysicalCallID, ProviderRequestID: previous.ProviderRequestID,
+						Outcome: previous.Outcome,
+					}
+				}
+				rebuilt = append(rebuilt, previous.PhysicalCallID)
+			}
+			if len(rebuilt) > 0 {
+				// Append provenance of the deliberate extra charge; never edit or
+				// erase the original paid evidence. A new unresolved/repeated call
+				// is not in the reviewed list and still blocks another dispatch.
+				var fields map[string]json.RawMessage
+				if err := json.Unmarshal(metadata, &fields); err != nil {
+					return err
+				}
+				fields["rebuilt_known_result_calls"], err = json.Marshal(rebuilt)
+				if err != nil {
+					return err
+				}
+				metadata, err = json.Marshal(fields)
+				if err != nil {
+					return err
 				}
 			}
 		}

@@ -45,6 +45,7 @@ type Metadata struct {
 	RecoveryPlanID         string   `json:"recovery_plan_id,omitempty"`
 	RecoveryKnowledgeID    string   `json:"recovery_knowledge_id,omitempty"`
 	RecoverySourceVersion  string   `json:"recovery_source_version,omitempty"`
+	MapStageReceiptKey     string   `json:"map_stage_receipt_key,omitempty"`
 }
 
 // Started identifies the durable admission record required before sending HTTP.

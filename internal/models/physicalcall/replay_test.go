@@ -87,6 +87,7 @@ func TestPhysicalReplayIdentityAndRejections(t *testing.T) {
 	key := ReplayKey(m)
 	m.TaskID, m.GenerationOwner, m.GenerationID, m.AttemptNo = "new-task", "new-owner", "new-generation", 3
 	m.LogicalOperationID, m.WikiPageID = "new-event", "new-random-page"
+	m.MapStageReceiptKey = strings.Repeat("a", 64)
 	if ReplayKey(m) != key {
 		t.Fatal("worker/task recovery changed paid-operation identity")
 	}

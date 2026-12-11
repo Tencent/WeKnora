@@ -33,6 +33,7 @@ func ReplayKey(m Metadata) string {
 	m.TaskID, m.GenerationID, m.GenerationOwner, m.ReplayKey = "", "", "", ""
 	// Operator bookkeeping must never create a different paid-request identity.
 	m.RecoveryPlanID, m.RecoveryKnowledgeID, m.RecoverySourceVersion = "", "", ""
+	m.MapStageReceiptKey = ""
 	// New-page IDs and logical event IDs can change on document re-delivery.
 	// Actual source, page context, slug and prompt still bind the paid request.
 	m.LogicalOperationID, m.WikiPageID = "", ""
