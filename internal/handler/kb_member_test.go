@@ -27,9 +27,9 @@ type stubKBMemberService struct {
 	interfaces.KBMemberService
 	list    func(ctx context.Context, kbID string, query types.KBMemberListQuery) (*types.KBMemberPage, error)
 	add     func(ctx context.Context, kbID string, req *types.AddKBMemberRequest) (*types.KBMemberView, error)
-	update  func(ctx context.Context, kbID, userID string, req *types.UpdateKBMemberRoleRequest) (*types.KBMemberView, error)
+	update  func(ctx context.Context, kbID, userID string, req *types.UpdateKBMemberRoleRequest) (*types.KBMemberView, error) //nolint:lll
 	remove  func(ctx context.Context, kbID, userID string) error
-	visible func(ctx context.Context, kbID string, visibility types.KBVisibility) (*types.KnowledgeBase, []types.KBVisibilityWarning, error)
+	visible func(ctx context.Context, kbID string, visibility types.KBVisibility) (*types.KnowledgeBase, []types.KBVisibilityWarning, error) //nolint:lll
 }
 
 func (s *stubKBMemberService) ListMembers(
@@ -155,8 +155,10 @@ func TestKBMemberHandlerListMembers(t *testing.T) {
 			return &types.KBMemberPage{
 				Members: []*types.KBMemberView{
 					{UserID: "creator", Role: types.OrgRoleAdmin, Source: types.KBMemberViewSourceCreator},
-					{UserID: "member-1", Role: types.OrgRoleViewer, Source: types.KBMemberViewSourceMember,
-						CreatedBy: "workspace-admin", CreatedAt: createdAt},
+					{
+						UserID: "member-1", Role: types.OrgRoleViewer, Source: types.KBMemberViewSourceMember,
+						CreatedBy: "workspace-admin", CreatedAt: createdAt,
+					},
 				},
 				Total:    2,
 				Page:     2,
@@ -310,7 +312,7 @@ func TestKBMemberHandlerAddMemberErrorMapping(t *testing.T) {
 
 func TestKBMemberHandlerUpdateMemberRole(t *testing.T) {
 	r := newKBMemberTestRouter(t, &stubKBMemberService{
-		update: func(_ context.Context, kbID, userID string, req *types.UpdateKBMemberRoleRequest) (*types.KBMemberView, error) {
+		update: func(_ context.Context, kbID, userID string, req *types.UpdateKBMemberRoleRequest) (*types.KBMemberView, error) { //nolint:lll
 			require.Equal(t, "kb-1", kbID)
 			require.Equal(t, "member-1", userID)
 			require.Equal(t, types.OrgRoleAdmin, req.Role)
@@ -339,7 +341,7 @@ func TestKBMemberHandlerUpdateMemberRoleErrors(t *testing.T) {
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
 			r := newKBMemberTestRouter(t, &stubKBMemberService{
-				update: func(context.Context, string, string, *types.UpdateKBMemberRoleRequest) (*types.KBMemberView, error) {
+				update: func(context.Context, string, string, *types.UpdateKBMemberRoleRequest) (*types.KBMemberView, error) { //nolint:lll
 					return nil, tc.err
 				},
 			})
@@ -392,7 +394,7 @@ func TestKBMemberHandlerRemoveMemberErrors(t *testing.T) {
 
 func TestKBMemberHandlerUpdateVisibility(t *testing.T) {
 	r := newKBMemberTestRouter(t, &stubKBMemberService{
-		visible: func(_ context.Context, kbID string, visibility types.KBVisibility) (*types.KnowledgeBase, []types.KBVisibilityWarning, error) {
+		visible: func(_ context.Context, kbID string, visibility types.KBVisibility) (*types.KnowledgeBase, []types.KBVisibilityWarning, error) { //nolint:lll
 			require.Equal(t, "kb-1", kbID)
 			require.Equal(t, types.KBVisibilityMembers, visibility)
 			kb := &types.KnowledgeBase{ID: kbID, TenantID: 7, Visibility: types.KBVisibilityMembers}
@@ -419,7 +421,7 @@ func TestKBMemberHandlerUpdateVisibility(t *testing.T) {
 
 func TestKBMemberHandlerUpdateVisibilityValidation(t *testing.T) {
 	r := newKBMemberTestRouter(t, &stubKBMemberService{
-		visible: func(context.Context, string, types.KBVisibility) (*types.KnowledgeBase, []types.KBVisibilityWarning, error) {
+		visible: func(context.Context, string, types.KBVisibility) (*types.KnowledgeBase, []types.KBVisibilityWarning, error) { //nolint:lll
 			t.Fatal("service must not be called for an invalid visibility")
 			return nil, nil, nil
 		},
@@ -440,7 +442,7 @@ func TestKBMemberHandlerUpdateVisibilityConflicts(t *testing.T) {
 		},
 	}
 	r := newKBMemberTestRouter(t, &stubKBMemberService{
-		visible: func(context.Context, string, types.KBVisibility) (*types.KnowledgeBase, []types.KBVisibilityWarning, error) {
+		visible: func(context.Context, string, types.KBVisibility) (*types.KnowledgeBase, []types.KBVisibilityWarning, error) { //nolint:lll
 			return nil, nil, conflict
 		},
 	})
@@ -474,7 +476,7 @@ func TestKBMemberHandlerUpdateVisibilityErrors(t *testing.T) {
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
 			r := newKBMemberTestRouter(t, &stubKBMemberService{
-				visible: func(context.Context, string, types.KBVisibility) (*types.KnowledgeBase, []types.KBVisibilityWarning, error) {
+				visible: func(context.Context, string, types.KBVisibility) (*types.KnowledgeBase, []types.KBVisibilityWarning, error) { //nolint:lll
 					return nil, nil, tc.err
 				},
 			})

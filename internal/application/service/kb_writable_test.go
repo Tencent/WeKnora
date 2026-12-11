@@ -39,7 +39,7 @@ func TestKBWritableIDs(t *testing.T) {
 
 	require.Equal(t, []string{"own", "shared-editor"},
 		kbWritableIDs(caller(types.TenantRoleContributor, "u"), shares, nil, targets, true))
-	require.Equal(t, []string{"own"}, kbWritableIDs(caller(types.TenantRoleContributor, ""), shares, nil, targets, true),
+	require.Equal(t, []string{"own"}, kbWritableIDs(caller(types.TenantRoleContributor, ""), shares, nil, targets, true), //nolint:lll
 		"callers without a user do not expand through org shares")
 
 	// A tenant Viewer (also the IM / embed / MCP endpoint principals) is

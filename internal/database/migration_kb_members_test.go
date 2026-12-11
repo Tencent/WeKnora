@@ -77,7 +77,7 @@ func TestSQLiteKBMembersMigrationRoundTrip(t *testing.T) {
 	require.Zero(t, members, "up creates an empty kb_members table")
 }
 
-// TestPostgresKBMembersMigrationRoundTrip runs the versioned 000143 SQL against
+// TestPostgresKBMembersMigrationRoundTrip runs the versioned 000144 SQL against
 // an isolated PostgreSQL schema. Skipped unless a disposable DSN is provided.
 func TestPostgresKBMembersMigrationRoundTrip(t *testing.T) {
 	dsn := os.Getenv("WEKNORA_MIGRATION_TEST_POSTGRES_DSN")
@@ -127,7 +127,7 @@ func TestPostgresKBMembersMigrationRoundTrip(t *testing.T) {
 	require.NoError(t, err)
 	assertPostgresKBMembersSchema(t, db)
 	var visibility string
-	require.NoError(t, db.QueryRow("SELECT visibility FROM knowledge_bases WHERE id = 'kb-pg-sentinel'").Scan(&visibility))
+	require.NoError(t, db.QueryRow("SELECT visibility FROM knowledge_bases WHERE id = 'kb-pg-sentinel'").Scan(&visibility)) //nolint:lll
 	require.Equal(t, "tenant", visibility)
 	var members int
 	require.NoError(t, db.QueryRow("SELECT COUNT(*) FROM kb_members").Scan(&members))
@@ -164,7 +164,7 @@ func assertKBMembersVisibilitySemantics(t *testing.T, db *sql.DB) {
 func assertKBMembersMemberSemantics(t *testing.T, db *sql.DB) {
 	t.Helper()
 	const insert = `INSERT INTO kb_members (tenant_id, kb_id, subject_type, subject_id, role, created_by)
-		VALUES (?, ?, 'user', ?, ?, ?)`
+		VALUES ($1, $2, 'user', $3, $4, $5)`
 	_, err := db.Exec(insert, 7, "kb-members-sentinel", "user-1", "viewer", "owner")
 	require.NoError(t, err)
 	var createdBy string
@@ -185,7 +185,7 @@ func assertKBMembersMemberSemantics(t *testing.T, db *sql.DB) {
 	require.NoError(t, err)
 	var total, active int
 	require.NoError(t, db.QueryRow(
-		"SELECT COUNT(*), SUM(CASE WHEN deleted_at IS NULL THEN 1 ELSE 0 END) FROM kb_members WHERE subject_id = 'user-1'",
+		"SELECT COUNT(*), SUM(CASE WHEN deleted_at IS NULL THEN 1 ELSE 0 END) FROM kb_members WHERE subject_id = 'user-1'", //nolint:lll
 	).Scan(&total, &active))
 	require.Equal(t, 2, total)
 	require.Equal(t, 1, active)
@@ -223,7 +223,7 @@ func assertPostgresKBMembersVisibilitySemantics(t *testing.T, db *sql.DB) {
 func assertPostgresKBMembersMemberSemantics(t *testing.T, db *sql.DB) {
 	t.Helper()
 	const insert = `INSERT INTO kb_members (tenant_id, kb_id, subject_type, subject_id, role, created_by)
-		VALUES (?, ?, 'user', ?, ?, ?)`
+		VALUES ($1, $2, 'user', $3, $4, $5)`
 	_, err := db.Exec(insert, 7, "kb-pg-sentinel", "user-1", "viewer", "owner")
 	require.NoError(t, err)
 	_, err = db.Exec(insert, 7, "kb-pg-sentinel", "user-1", "editor", "owner")

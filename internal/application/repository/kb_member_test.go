@@ -135,10 +135,10 @@ func TestKBMemberRepositoryListMemberKBIDs(t *testing.T) {
 	ctx := context.Background()
 
 	for _, member := range []*types.KBMember{
-		{TenantID: 1, KBID: "kb-a", SubjectType: types.KBMemberSubjectTypeUser, SubjectID: "user-1", Role: types.OrgRoleViewer},
-		{TenantID: 1, KBID: "kb-b", SubjectType: types.KBMemberSubjectTypeUser, SubjectID: "user-1", Role: types.OrgRoleEditor},
-		{TenantID: 1, KBID: "kb-c", SubjectType: types.KBMemberSubjectTypeUser, SubjectID: "user-2", Role: types.OrgRoleViewer},
-		{TenantID: 2, KBID: "kb-d", SubjectType: types.KBMemberSubjectTypeUser, SubjectID: "user-1", Role: types.OrgRoleViewer},
+		{TenantID: 1, KBID: "kb-a", SubjectType: types.KBMemberSubjectTypeUser, SubjectID: "user-1", Role: types.OrgRoleViewer}, //nolint:lll
+		{TenantID: 1, KBID: "kb-b", SubjectType: types.KBMemberSubjectTypeUser, SubjectID: "user-1", Role: types.OrgRoleEditor}, //nolint:lll
+		{TenantID: 1, KBID: "kb-c", SubjectType: types.KBMemberSubjectTypeUser, SubjectID: "user-2", Role: types.OrgRoleViewer}, //nolint:lll
+		{TenantID: 2, KBID: "kb-d", SubjectType: types.KBMemberSubjectTypeUser, SubjectID: "user-1", Role: types.OrgRoleViewer}, //nolint:lll
 	} {
 		require.NoError(t, db.Create(member).Error)
 	}
@@ -169,8 +169,8 @@ func TestKBMemberRepositoryCloneMembers(t *testing.T) {
 	ctx := context.Background()
 
 	source := []*types.KBMember{
-		{TenantID: 1, KBID: "kb-src", SubjectType: types.KBMemberSubjectTypeUser, SubjectID: "user-1", Role: types.OrgRoleAdmin, CreatedBy: "source-owner"},
-		{TenantID: 1, KBID: "kb-src", SubjectType: types.KBMemberSubjectTypeUser, SubjectID: "user-2", Role: types.OrgRoleViewer, CreatedBy: "source-owner"},
+		{TenantID: 1, KBID: "kb-src", SubjectType: types.KBMemberSubjectTypeUser, SubjectID: "user-1", Role: types.OrgRoleAdmin, CreatedBy: "source-owner"},  //nolint:lll
+		{TenantID: 1, KBID: "kb-src", SubjectType: types.KBMemberSubjectTypeUser, SubjectID: "user-2", Role: types.OrgRoleViewer, CreatedBy: "source-owner"}, //nolint:lll
 	}
 	require.NoError(t, db.Create(&source).Error)
 

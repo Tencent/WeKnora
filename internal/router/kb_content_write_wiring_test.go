@@ -315,7 +315,7 @@ func TestKBContentWriteRouteWiring(t *testing.T) {
 	sort.Strings(extraContent)
 	sort.Strings(rewireCandidates)
 	require.Emptyf(t, missingContent, "content-write route(s) not wired to a KBContentWrite guard: %v", missingContent)
-	require.Emptyf(t, extraContent, "route(s) guarded by KBContentWrite but not on the design §2.2 inventory: %v", extraContent)
+	require.Emptyf(t, extraContent, "route(s) guarded by KBContentWrite but not on the design §2.2 inventory: %v", extraContent) //nolint:lll
 	require.Emptyf(t, rewireCandidates,
 		"route(s) still using OwnedKBOrAdmin but not on the keep-list; content writes must move to KBContentWrite: %v",
 		rewireCandidates)
@@ -328,7 +328,7 @@ func TestKBContentWriteNotOutsideKnowledgeRoutes(t *testing.T) {
 	registrations := collectRouteRegistrations(t)
 	for _, reg := range registrations {
 		if reg.hasGuard("KBContentWrite") && reg.file != "routes_knowledge.go" {
-			t.Errorf("%s:%d %s: KBContentWrite is only for KB content routes; settings/share routes keep OwnedKBOrAdmin or existing guards",
+			t.Errorf("%s:%d %s: KBContentWrite is only for KB content routes; settings/share routes keep OwnedKBOrAdmin or existing guards", //nolint:lll
 				reg.file, reg.line, reg.key())
 		}
 	}

@@ -79,7 +79,7 @@ func TestResolveKBSameTenantVisibilityMatrix(t *testing.T) {
 			want: types.OrgRoleAdmin, wantACLCall: 0,
 		},
 		{
-			name: "tenant KB loaded admin keeps Admin for every read", visibility: types.KBVisibilityTenant, loaded: true,
+			name: "tenant KB loaded admin keeps Admin for every read", visibility: types.KBVisibilityTenant, loaded: true, //nolint:lll
 			callerID: "user", callerRole: types.TenantRoleViewer, required: types.OrgRoleAdmin,
 			want: types.OrgRoleAdmin, wantACLCall: 0,
 		},
@@ -119,7 +119,7 @@ func TestResolveKBSameTenantVisibilityMatrix(t *testing.T) {
 			required: types.OrgRoleViewer, want: types.OrgRoleViewer, wantACLCall: 0,
 		},
 		{
-			name: "members tenant viewer KB admin capped to viewer", visibility: types.KBVisibilityMembers, loaded: true,
+			name: "members tenant viewer KB admin capped to viewer", visibility: types.KBVisibilityMembers, loaded: true, //nolint:lll
 			callerID: "user", callerRole: types.TenantRoleViewer, storedRole: types.OrgRoleAdmin,
 			required: types.OrgRoleViewer, want: types.OrgRoleViewer, wantACLCall: 0,
 		},
@@ -202,13 +202,15 @@ func TestResolveKBMembersOnlyOnSharedSurfaces(t *testing.T) {
 		wantErr    error
 		wantAnyErr bool
 	}{
-		{name: "tenant KB via organization share", visibility: types.KBVisibilityTenant, share: true, want: types.OrgRoleViewer},
-		{name: "members KB via organization share denied", visibility: types.KBVisibilityMembers, share: true, wantErr: ErrForbidden},
-		{name: "tenant KB via shared agent all", visibility: types.KBVisibilityTenant, agentID: "agent", want: types.OrgRoleViewer},
-		{name: "members KB via shared agent all denied", visibility: types.KBVisibilityMembers, agentID: "agent", wantErr: ErrForbidden},
-		{name: "members KB via implicit shared agent denied", visibility: types.KBVisibilityMembers, wantErr: ErrForbidden},
-		{name: "ACL lookup failure fails closed", visibility: types.KBVisibilityTenant,
-			aclErr: errors.New("db down"), share: true, wantAnyErr: true},
+		{name: "tenant KB via organization share", visibility: types.KBVisibilityTenant, share: true, want: types.OrgRoleViewer},         //nolint:lll
+		{name: "members KB via organization share denied", visibility: types.KBVisibilityMembers, share: true, wantErr: ErrForbidden},    //nolint:lll
+		{name: "tenant KB via shared agent all", visibility: types.KBVisibilityTenant, agentID: "agent", want: types.OrgRoleViewer},      //nolint:lll
+		{name: "members KB via shared agent all denied", visibility: types.KBVisibilityMembers, agentID: "agent", wantErr: ErrForbidden}, //nolint:lll
+		{name: "members KB via implicit shared agent denied", visibility: types.KBVisibilityMembers, wantErr: ErrForbidden},              //nolint:lll
+		{
+			name: "ACL lookup failure fails closed", visibility: types.KBVisibilityTenant,
+			aclErr: errors.New("db down"), share: true, wantAnyErr: true,
+		},
 	} {
 		t.Run(tt.name, func(t *testing.T) {
 			members := &fakeKBMemberLookup{
@@ -256,12 +258,12 @@ func TestTenantCapMatrix(t *testing.T) {
 		tenant   types.TenantRole
 		expected types.OrgMemberRole
 	}{
-		{name: "worker keeps viewer", kbRole: types.OrgRoleViewer, tenant: types.TenantRoleContributor, expected: types.OrgRoleViewer},
-		{name: "editor keeps editor", kbRole: types.OrgRoleEditor, tenant: types.TenantRoleContributor, expected: types.OrgRoleEditor},
-		{name: "contributor admin capped to editor", kbRole: types.OrgRoleAdmin, tenant: types.TenantRoleContributor, expected: types.OrgRoleEditor},
-		{name: "viewer any role capped to viewer", kbRole: types.OrgRoleAdmin, tenant: types.TenantRoleViewer, expected: types.OrgRoleViewer},
-		{name: "admin keeps admin", kbRole: types.OrgRoleAdmin, tenant: types.TenantRoleAdmin, expected: types.OrgRoleAdmin},
-		{name: "owner keeps admin", kbRole: types.OrgRoleAdmin, tenant: types.TenantRoleOwner, expected: types.OrgRoleAdmin},
+		{name: "worker keeps viewer", kbRole: types.OrgRoleViewer, tenant: types.TenantRoleContributor, expected: types.OrgRoleViewer},               //nolint:lll
+		{name: "editor keeps editor", kbRole: types.OrgRoleEditor, tenant: types.TenantRoleContributor, expected: types.OrgRoleEditor},               //nolint:lll
+		{name: "contributor admin capped to editor", kbRole: types.OrgRoleAdmin, tenant: types.TenantRoleContributor, expected: types.OrgRoleEditor}, //nolint:lll
+		{name: "viewer any role capped to viewer", kbRole: types.OrgRoleAdmin, tenant: types.TenantRoleViewer, expected: types.OrgRoleViewer},        //nolint:lll
+		{name: "admin keeps admin", kbRole: types.OrgRoleAdmin, tenant: types.TenantRoleAdmin, expected: types.OrgRoleAdmin},                         //nolint:lll
+		{name: "owner keeps admin", kbRole: types.OrgRoleAdmin, tenant: types.TenantRoleOwner, expected: types.OrgRoleAdmin},                         //nolint:lll
 		{name: "empty stored role is no role", kbRole: "", tenant: types.TenantRoleOwner, expected: ""},
 		{name: "invalid tenant role is no role", kbRole: types.OrgRoleAdmin, tenant: "guest", expected: ""},
 	} {
@@ -412,7 +414,7 @@ func TestHasKBGrantSharedAgentMembersOnly(t *testing.T) {
 	}{
 		{name: "tenant KB grant passes", visibility: types.KBVisibilityTenant, want: true},
 		{name: "members KB grant denied", visibility: types.KBVisibilityMembers, want: false},
-		{name: "lookup failure fails closed", visibility: types.KBVisibilityTenant, aclErr: errors.New("db down"), want: false},
+		{name: "lookup failure fails closed", visibility: types.KBVisibilityTenant, aclErr: errors.New("db down"), want: false}, //nolint:lll
 	} {
 		t.Run(tt.name, func(t *testing.T) {
 			members := &fakeKBMemberLookup{

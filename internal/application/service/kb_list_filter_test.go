@@ -69,7 +69,7 @@ func newListFilterKBService(t *testing.T) *knowledgeBaseService {
 		kbMemberService: &listFilterLookup{
 			acls: map[string]*types.KBAccessRecord{
 				"tenant-kb":  {ID: "tenant-kb", TenantID: 1, Visibility: types.KBVisibilityTenant},
-				"members-kb": {ID: "members-kb", TenantID: 1, CreatorID: "creator", Visibility: types.KBVisibilityMembers},
+				"members-kb": {ID: "members-kb", TenantID: 1, CreatorID: "creator", Visibility: types.KBVisibilityMembers}, //nolint:lll
 			},
 			memberIDs: []string{"members-kb"},
 		},

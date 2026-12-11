@@ -20,7 +20,7 @@ var (
 	ErrNotKBOwner            = errors.New("only knowledge base owner can share")
 	// ErrOrgRoleCannotShare: only editors and admins (in tenant's org role) may share KBs to that org; viewers cannot
 	ErrOrgRoleCannotShare = errors.New("only editors and admins can share knowledge bases to this organization")
-	// ErrKBNotShareable: a members-only KB is invisible to every cross-tenant
+	// ErrKBNotShareable a members-only KB is invisible to every cross-tenant
 	// surface (D10). Sharing one to an organization would widen its audience
 	// beyond the explicit member list, so the request is rejected with 409
 	// kb_not_shareable (design §7.3/§9.3).

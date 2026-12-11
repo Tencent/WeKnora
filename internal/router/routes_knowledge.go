@@ -38,21 +38,56 @@ func RegisterChunkRoutes(r *gin.RouterGroup, handler *handler.ChunkHandler, g *r
 		chunkRead.GET("/by-id/:id", g.Viewer(), g.KBAccessReadFromChunkIDParam("id"), handler.GetChunkByIDOnly)
 		chunkRead.GET("/:knowledge_id/:id/revisions", g.Viewer(), g.KBAccessReadFromKnowledgeIDParam("knowledge_id"), handler.ListChunkRevisions)
 		// 删除分块 — KB 内容写（KBContentWrite：tenant 态 creator/Admin+，members 态 KB editor+ 成员），且对父 KB 有 write 权限
-		chunks.DELETE("/:knowledge_id/:id", g.KBContentWriteFromKnowledgeIDParam("knowledge_id"), g.KBAccessWriteFromKnowledgeIDParam("knowledge_id"), handler.DeleteChunk)
+		chunks.DELETE(
+			"/:knowledge_id/:id",
+			g.KBContentWriteFromKnowledgeIDParam("knowledge_id"),
+			g.KBAccessWriteFromKnowledgeIDParam("knowledge_id"),
+			handler.DeleteChunk,
+		)
 		// 删除知识下的所有分块 — KB 内容写（KBContentWrite），且对父 KB 有 write 权限
-		chunks.DELETE("/:knowledge_id", g.KBContentWriteFromKnowledgeIDParam("knowledge_id"), g.KBAccessWriteFromKnowledgeIDParam("knowledge_id"), handler.DeleteChunksByKnowledgeID)
+		chunks.DELETE(
+			"/:knowledge_id",
+			g.KBContentWriteFromKnowledgeIDParam("knowledge_id"),
+			g.KBAccessWriteFromKnowledgeIDParam("knowledge_id"),
+			handler.DeleteChunksByKnowledgeID,
+		)
 		// 更新分块信息 — KB 内容写（KBContentWrite），且对父 KB 有 write 权限
-		chunks.PUT("/:knowledge_id/:id", g.KBContentWriteFromKnowledgeIDParam("knowledge_id"), g.KBAccessWriteFromKnowledgeIDParam("knowledge_id"), handler.UpdateChunk)
-		chunks.POST("/:knowledge_id/:id/revert", g.KBContentWriteFromKnowledgeIDParam("knowledge_id"), g.KBAccessWriteFromKnowledgeIDParam("knowledge_id"), handler.RevertChunk)
+		chunks.PUT(
+			"/:knowledge_id/:id",
+			g.KBContentWriteFromKnowledgeIDParam("knowledge_id"),
+			g.KBAccessWriteFromKnowledgeIDParam("knowledge_id"),
+			handler.UpdateChunk,
+		)
+		chunks.POST(
+			"/:knowledge_id/:id/revert",
+			g.KBContentWriteFromKnowledgeIDParam("knowledge_id"),
+			g.KBAccessWriteFromKnowledgeIDParam("knowledge_id"),
+			handler.RevertChunk,
+		)
 		// 删除单个生成的问题（通过分块 id） — 与其它 chunk mutation 一致：
 		// KB 内容写（KBContentWrite）。早期这里因为链路 (chunk_id ->
 		// knowledge_id -> kb -> creator_id) 还没接通，被临时降级成
 		// Contributor，导致一个「能编辑所有 chunk 的同样规则在这条路由上
 		// 反而更宽松」的不一致；现在通过 KBCreatorLookupFromChunkIDParam
 		// 把那一跳补上，并统一到 PR-C 的 state-aware 内容写矩阵。
-		chunks.DELETE("/by-id/:id/questions", g.KBContentWriteFromChunkIDParam("id"), g.KBAccessWriteFromChunkIDParam("id"), handler.DeleteGeneratedQuestion)
-		chunks.PUT("/by-id/:id/questions", g.KBContentWriteFromChunkIDParam("id"), g.KBAccessWriteFromChunkIDParam("id"), handler.UpsertGeneratedQuestion)
-		chunks.POST("/by-id/:id/questions/regenerate", g.KBContentWriteFromChunkIDParam("id"), g.KBAccessWriteFromChunkIDParam("id"), handler.RegenerateGeneratedQuestions)
+		chunks.DELETE(
+			"/by-id/:id/questions",
+			g.KBContentWriteFromChunkIDParam("id"),
+			g.KBAccessWriteFromChunkIDParam("id"),
+			handler.DeleteGeneratedQuestion,
+		)
+		chunks.PUT(
+			"/by-id/:id/questions",
+			g.KBContentWriteFromChunkIDParam("id"),
+			g.KBAccessWriteFromChunkIDParam("id"),
+			handler.UpsertGeneratedQuestion,
+		)
+		chunks.POST(
+			"/by-id/:id/questions/regenerate",
+			g.KBContentWriteFromChunkIDParam("id"),
+			g.KBAccessWriteFromChunkIDParam("id"),
+			handler.RegenerateGeneratedQuestions,
+		)
 	}
 }
 
@@ -138,12 +173,42 @@ func RegisterKnowledgeRoutes(r *gin.RouterGroup, handler *handler.KnowledgeHandl
 		kRead.GET("/:id", g.Viewer(), g.KBAccessReadFromKnowledgeIDParam("id"), handler.GetKnowledge)
 		kRead.GET("/:id/stages", g.Viewer(), g.KBAccessReadFromKnowledgeIDParam("id"), handler.GetKnowledgeSpans)
 		kRead.GET("/:id/spans", g.Viewer(), g.KBAccessReadFromKnowledgeIDParam("id"), handler.GetKnowledgeSpans)
-		k.DELETE("/:id", g.KBContentWriteFromKnowledgeIDParam("id"), g.KBAccessWriteFromKnowledgeIDParam("id"), handler.DeleteKnowledge)
-		k.PUT("/:id", g.KBContentWriteFromKnowledgeIDParam("id"), g.KBAccessWriteFromKnowledgeIDParam("id"), handler.UpdateKnowledge)
-		k.POST("/:id/regenerate-summary", g.KBContentWriteFromKnowledgeIDParam("id"), g.KBAccessWriteFromKnowledgeIDParam("id"), handler.RegenerateKnowledgeSummary)
-		k.PUT("/manual/:id", g.KBContentWriteFromKnowledgeIDParam("id"), g.KBAccessWriteFromKnowledgeIDParam("id"), handler.UpdateManualKnowledge)
-		k.POST("/:id/reparse", g.KBContentWriteFromKnowledgeIDParam("id"), g.KBAccessWriteFromKnowledgeIDParam("id"), handler.ReparseKnowledge)
-		k.POST("/:id/cancel-parse", g.KBContentWriteFromKnowledgeIDParam("id"), g.KBAccessWriteFromKnowledgeIDParam("id"), handler.CancelKnowledgeParse)
+		k.DELETE(
+			"/:id",
+			g.KBContentWriteFromKnowledgeIDParam("id"),
+			g.KBAccessWriteFromKnowledgeIDParam("id"),
+			handler.DeleteKnowledge,
+		)
+		k.PUT(
+			"/:id",
+			g.KBContentWriteFromKnowledgeIDParam("id"),
+			g.KBAccessWriteFromKnowledgeIDParam("id"),
+			handler.UpdateKnowledge,
+		)
+		k.POST(
+			"/:id/regenerate-summary",
+			g.KBContentWriteFromKnowledgeIDParam("id"),
+			g.KBAccessWriteFromKnowledgeIDParam("id"),
+			handler.RegenerateKnowledgeSummary,
+		)
+		k.PUT(
+			"/manual/:id",
+			g.KBContentWriteFromKnowledgeIDParam("id"),
+			g.KBAccessWriteFromKnowledgeIDParam("id"),
+			handler.UpdateManualKnowledge,
+		)
+		k.POST(
+			"/:id/reparse",
+			g.KBContentWriteFromKnowledgeIDParam("id"),
+			g.KBAccessWriteFromKnowledgeIDParam("id"),
+			handler.ReparseKnowledge,
+		)
+		k.POST(
+			"/:id/cancel-parse",
+			g.KBContentWriteFromKnowledgeIDParam("id"),
+			g.KBAccessWriteFromKnowledgeIDParam("id"),
+			handler.CancelKnowledgeParse,
+		)
 		// Downloading exposes the original source file, so it has a stricter
 		// boundary than viewing parsed content or previewing it: tenant Viewers
 		// cannot download from their own workspace, and org-shared Viewer access
@@ -152,7 +217,12 @@ func RegisterKnowledgeRoutes(r *gin.RouterGroup, handler *handler.KnowledgeHandl
 		// machine-principal authorization to the API-key gate.
 		kRead.GET("/:id/download", g.Contributor(), g.KBAccessWriteFromKnowledgeIDParam("id"), handler.DownloadKnowledgeFile)
 		kRead.GET("/:id/preview", g.Viewer(), g.KBAccessReadFromKnowledgeIDParam("id"), handler.PreviewKnowledgeFile)
-		k.PUT("/image/:id/:chunk_id", g.KBContentWriteFromKnowledgeIDParam("id"), g.KBAccessWriteFromKnowledgeIDParam("id"), handler.UpdateImageInfo)
+		k.PUT(
+			"/image/:id/:chunk_id",
+			g.KBContentWriteFromKnowledgeIDParam("id"),
+			g.KBAccessWriteFromKnowledgeIDParam("id"),
+			handler.UpdateImageInfo,
+		)
 		kRead.GET("/search", g.Viewer(), handler.SearchKnowledge)
 		kRead.GET("/move/progress/:task_id", g.Viewer(), handler.GetKnowledgeMoveProgress)
 		// Batch / cross-KB content writes: JWT Contributor+, or an API key

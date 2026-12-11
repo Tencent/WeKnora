@@ -403,7 +403,7 @@ func TestKBMemberVisibilitySwitchProbes(t *testing.T) {
 		f := newKBMemberTestFixture(t)
 		kbID := seedTenantKBWithCreator(t, f, f.creator)
 		require.NoError(t, f.db.Exec(
-			`INSERT INTO im_channels (id, tenant_id, agent_id, knowledge_base_id, enabled) VALUES (?, 7, 'agent-im', ?, true)`,
+			`INSERT INTO im_channels (id, tenant_id, agent_id, knowledge_base_id, enabled) VALUES (?, 7, 'agent-im', ?, true)`, //nolint:lll
 			"im-1", kbID,
 		).Error)
 		_, _, err := f.svc.SetVisibility(f.ctx, kbID, types.KBVisibilityMembers)

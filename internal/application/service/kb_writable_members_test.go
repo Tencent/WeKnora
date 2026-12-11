@@ -197,7 +197,7 @@ func TestKBWritableIDsMembersOnlyAPIKey(t *testing.T) {
 	acls := map[string]*types.KBAccessRecord{
 		"tenant":                    {ID: "tenant", TenantID: 42, Visibility: types.KBVisibilityTenant},
 		"members":                   {ID: "members", TenantID: 42, Visibility: types.KBVisibilityMembers},
-		"members-outside-allowlist": {ID: "members-outside-allowlist", TenantID: 42, Visibility: types.KBVisibilityMembers},
+		"members-outside-allowlist": {ID: "members-outside-allowlist", TenantID: 42, Visibility: types.KBVisibilityMembers}, //nolint:lll
 	}
 	members := &kbWritableMemberLookup{acls: acls}
 	ingest := types.StringArray{string(types.APIKeyCapabilityIngest)}

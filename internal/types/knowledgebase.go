@@ -72,7 +72,7 @@ type KnowledgeBase struct {
 	// "tenant" (default, legacy) or "members" (creator, workspace Owner/Admin,
 	// and explicit kb_members rows only). An empty value is only a
 	// serialisation fallback; authorization loads the authoritative row.
-	Visibility KBVisibility `yaml:"visibility" json:"visibility" gorm:"type:varchar(16);not null;default:'tenant'" extensions:"x-agent"`
+	Visibility KBVisibility `yaml:"visibility" json:"visibility" gorm:"type:varchar(16);not null;default:'tenant'" extensions:"x-agent"` //nolint:lll
 	// MyKBRole is the caller's assigned KB role (viewer/editor/admin) for this
 	// KB, without applying the caller's tenant-role cap. Empty for
 	// tenant-visibility KBs except the creator and workspace Owner/Admin, and

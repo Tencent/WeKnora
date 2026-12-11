@@ -54,7 +54,8 @@ const (
 
 // ListMembers godoc
 // @Summary      列出知识库成员
-// @Description  分页返回知识库的创建者与显式成员（design §9.2）。creator 固定为第 1 页首行且计入 page_size；非管理员调用者（caller.can_manage_members=false）的响应省略 tenant_role。
+// @Description  分页返回知识库的创建者与显式成员（design §9.2）。creator 固定为第 1 页首行且计入 page_size；
+// @Description  非管理员调用者（caller.can_manage_members=false）的响应省略 tenant_role。
 // @Tags         知识库成员
 // @Produce      json
 // @Param        id         path   string  true   "知识库 ID"
@@ -87,7 +88,9 @@ func (h *KBMemberHandler) ListMembers(c *gin.Context) {
 
 // AddMember godoc
 // @Summary      添加知识库成员
-// @Description  向知识库授予一个存储 KB 角色（viewer/editor/admin）。调用者必须是租户 Owner/Admin、KB creator（租户 Contributor+）或 members 态 KB 的 admin 成员（租户 Contributor+）；被授予人的租户角色会裁剪其 KB 角色上限（design R1-R8）。重复添加返回 409 member_exists。
+// @Description  向知识库授予一个存储 KB 角色（viewer/editor/admin）。
+// @Description  被授予人的租户角色会裁剪其 KB 角色上限（design R1-R8）。重复添加返回 409 member_exists。
+// @Description  调用者必须是租户 Owner/Admin、KB creator（租户 Contributor+）或 members 态 KB 的 admin 成员（租户 Contributor+）；
 // @Tags         知识库成员
 // @Accept       json
 // @Produce      json
@@ -108,14 +111,14 @@ func (h *KBMemberHandler) AddMember(c *gin.Context) {
 	}
 	var req types.AddKBMemberRequest
 	if err := c.ShouldBindJSON(&req); err != nil {
-		c.Error(apperrors.NewValidationError("invalid request body").WithDetails(map[string]any{
+		_ = c.Error(apperrors.NewValidationError("invalid request body").WithDetails(map[string]any{
 			"reason": kbMemberReasonInvalidRole,
 			"error":  err.Error(),
 		}))
 		return
 	}
 	if !req.Role.IsValid() {
-		c.Error(apperrors.NewValidationError("role must be one of viewer/editor/admin").WithDetails(
+		_ = c.Error(apperrors.NewValidationError("role must be one of viewer/editor/admin").WithDetails(
 			map[string]any{"reason": kbMemberReasonInvalidRole},
 		))
 		return
@@ -130,7 +133,8 @@ func (h *KBMemberHandler) AddMember(c *gin.Context) {
 
 // UpdateMemberRole godoc
 // @Summary      修改知识库成员角色
-// @Description  修改显式成员的存储 KB 角色。同角色 PUT 幂等返回 200 且不产生审计；creator 不可修改（409 creator_protected）；不存在的成员返回 404 member_not_found。
+// @Description  修改显式成员的存储 KB 角色。同角色 PUT 幂等返回 200 且不产生审计；creator 不可修改（409 creator_protected）；
+// @Description  不存在的成员返回 404 member_not_found。
 // @Tags         知识库成员
 // @Accept       json
 // @Produce      json
@@ -156,7 +160,7 @@ func (h *KBMemberHandler) UpdateMemberRole(c *gin.Context) {
 	}
 	var req types.UpdateKBMemberRoleRequest
 	if err := c.ShouldBindJSON(&req); err != nil {
-		c.Error(apperrors.NewValidationError("invalid request body").WithDetails(map[string]any{
+		_ = c.Error(apperrors.NewValidationError("invalid request body").WithDetails(map[string]any{
 			"reason": kbMemberReasonInvalidRole,
 			"error":  err.Error(),
 		}))
@@ -208,7 +212,10 @@ func (h *KBMemberHandler) RemoveMember(c *gin.Context) {
 
 // UpdateVisibility godoc
 // @Summary      切换知识库可见性
-// @Description  切换 visibility（tenant/members）。仅 creator 或租户 Owner/Admin 可操作；tenant→members 前会探测共享面（组织分享 / shared agent selected / embed / IM / automation），仍有引用时返回 409 并在 details.reason 给出冲突类别；members→tenant 直接允许。同值幂等。
+// @Description  切换 visibility（tenant/members）。仅 creator 或租户 Owner/Admin 可操作；
+// @Description  members→tenant 直接允许。同值幂等。
+// @Description  tenant→members 前会探测共享面（组织分享 / shared agent selected / embed / IM / automation），
+// @Description  仍有引用时返回 409 并在 details.reason 给出冲突类别；
 // @Tags         知识库成员
 // @Accept       json
 // @Produce      json

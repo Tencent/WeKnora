@@ -199,6 +199,7 @@ const (
 	// KB ACL member/visibility management (design §9.8). These are
 	// management actions only: authorization overrides are not audited on every
 	// read, per design Q6.
+	// AuditActionKBMemberAdded records a member being granted a KB role.
 	AuditActionKBMemberAdded       AuditAction = "kb.member_added"
 	AuditActionKBMemberRoleChanged AuditAction = "kb.member_role_changed"
 	AuditActionKBMemberRemoved     AuditAction = "kb.member_removed"

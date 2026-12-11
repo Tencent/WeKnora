@@ -17,7 +17,7 @@ func TestKBWriteConsumesOperationGrant(t *testing.T) {
 	require.Equal(t, types.OrgRoleAdmin, read.Permission, "owner permission projection remains unchanged")
 	require.ErrorIs(t, RequireKBWrite(read.Context(ctx), kb), ErrForbidden, "an owner read does not grant mutation")
 	require.ErrorIs(t, RequireKBWrite(types.WithExecutionTenant(ctx, kb.TenantID), kb), ErrForbidden)
-	write, err := ResolveKB(ctx, KBRequest{Caller: types.CallerFromContext(ctx)}, kb, types.OrgRoleEditor, nil, nil, nil)
+	write, err := ResolveKB(ctx, KBRequest{Caller: types.CallerFromContext(ctx)}, kb, types.OrgRoleEditor, nil, nil, nil) //nolint:lll
 	require.NoError(t, err)
 	ctx = logger.CloneContext(write.Context(ctx))
 	require.NoError(t, RequireKBWrite(ctx, kb))

@@ -172,63 +172,95 @@ func TestRequireKBContentWriteMatrix(t *testing.T) {
 	}
 	for _, tc := range []contentWriteCase{
 		// 1: tenant KB, creator with Contributor.
-		{name: "1_tenant_creator_contributor", kb: tenantKB("u"), role: types.TenantRoleContributor,
-			userID: "u", rbacEnabled: true, wantStatus: http.StatusOK},
+		{
+			name: "1_tenant_creator_contributor", kb: tenantKB("u"), role: types.TenantRoleContributor,
+			userID: "u", rbacEnabled: true, wantStatus: http.StatusOK,
+		},
 		// 2: tenant KB, non-creator Contributor. Must stay 403: ResolveKB reports
 		// Admin for same-tenant tenant KBs, so a permission-only guard would
 		// wrongly let this through (review P0-2).
-		{name: "2_tenant_noncreator_contributor", kb: tenantKB("owner"), role: types.TenantRoleContributor,
-			userID: "u", rbacEnabled: true, wantStatus: http.StatusForbidden},
+		{
+			name: "2_tenant_noncreator_contributor", kb: tenantKB("owner"), role: types.TenantRoleContributor,
+			userID: "u", rbacEnabled: true, wantStatus: http.StatusForbidden,
+		},
 		// 3: tenant KB, non-creator Viewer.
-		{name: "3_tenant_noncreator_viewer", kb: tenantKB("owner"), role: types.TenantRoleViewer,
-			userID: "u", rbacEnabled: true, wantStatus: http.StatusForbidden},
+		{
+			name: "3_tenant_noncreator_viewer", kb: tenantKB("owner"), role: types.TenantRoleViewer,
+			userID: "u", rbacEnabled: true, wantStatus: http.StatusForbidden,
+		},
 		// 4: tenant KB, creator demoted to Viewer -> CreatorRoleFloor lost.
-		{name: "4_tenant_demoted_creator", kb: tenantKB("u"), role: types.TenantRoleViewer,
-			userID: "u", rbacEnabled: true, wantStatus: http.StatusForbidden},
+		{
+			name: "4_tenant_demoted_creator", kb: tenantKB("u"), role: types.TenantRoleViewer,
+			userID: "u", rbacEnabled: true, wantStatus: http.StatusForbidden,
+		},
 		// 5: tenant KB, workspace Admin.
-		{name: "5_tenant_admin", kb: tenantKB("owner"), role: types.TenantRoleAdmin,
-			userID: "u", rbacEnabled: true, wantStatus: http.StatusOK},
+		{
+			name: "5_tenant_admin", kb: tenantKB("owner"), role: types.TenantRoleAdmin,
+			userID: "u", rbacEnabled: true, wantStatus: http.StatusOK,
+		},
 		// 6: EnableRBAC=false keeps the dormant rollout behaviour.
-		{name: "6_tenant_rollout_off_noncreator_contributor", kb: tenantKB("owner"),
-			role: types.TenantRoleContributor, userID: "u", rbacEnabled: false, wantStatus: http.StatusOK},
+		{
+			name: "6_tenant_rollout_off_noncreator_contributor", kb: tenantKB("owner"),
+			role: types.TenantRoleContributor, userID: "u", rbacEnabled: false, wantStatus: http.StatusOK,
+		},
 		// 7: members-only KB, creator with Contributor.
-		{name: "7_members_creator_contributor", kb: membersKB("u"), role: types.TenantRoleContributor,
-			userID: "u", rbacEnabled: true, wantStatus: http.StatusOK},
+		{
+			name: "7_members_creator_contributor", kb: membersKB("u"), role: types.TenantRoleContributor,
+			userID: "u", rbacEnabled: true, wantStatus: http.StatusOK,
+		},
 		// 8: members-only KB, KB editor member with Contributor.
-		{name: "8_members_editor_member_contributor", kb: membersKB("owner"), role: types.TenantRoleContributor,
+		{
+			name: "8_members_editor_member_contributor", kb: membersKB("owner"), role: types.TenantRoleContributor,
 			userID: "u", rbacEnabled: true, member: contentWriteMembers(role(types.OrgRoleEditor, "u")),
-			wantStatus: http.StatusOK},
+			wantStatus: http.StatusOK,
+		},
 		// 9: members-only KB, KB editor member demoted to workspace Viewer -> 3-D cap.
-		{name: "9_members_editor_member_viewer", kb: membersKB("owner"), role: types.TenantRoleViewer,
+		{
+			name: "9_members_editor_member_viewer", kb: membersKB("owner"), role: types.TenantRoleViewer,
 			userID: "u", rbacEnabled: true, member: contentWriteMembers(role(types.OrgRoleEditor, "u")),
-			wantStatus: http.StatusForbidden},
+			wantStatus: http.StatusForbidden,
+		},
 		// 10: members-only KB, KB admin member with Contributor (effective editor).
-		{name: "10_members_admin_member_contributor", kb: membersKB("owner"), role: types.TenantRoleContributor,
+		{
+			name: "10_members_admin_member_contributor", kb: membersKB("owner"), role: types.TenantRoleContributor,
 			userID: "u", rbacEnabled: true, member: contentWriteMembers(role(types.OrgRoleAdmin, "u")),
-			wantStatus: http.StatusOK},
+			wantStatus: http.StatusOK,
+		},
 		// 11: members-only KB, KB viewer member.
-		{name: "11_members_viewer_member_contributor", kb: membersKB("owner"), role: types.TenantRoleContributor,
+		{
+			name: "11_members_viewer_member_contributor", kb: membersKB("owner"), role: types.TenantRoleContributor,
 			userID: "u", rbacEnabled: true, member: contentWriteMembers(role(types.OrgRoleViewer, "u")),
-			wantStatus: http.StatusForbidden},
+			wantStatus: http.StatusForbidden,
+		},
 		// 12: members-only KB, non-member Contributor -> 404 (D9).
-		{name: "12_members_nonmember_contributor", kb: membersKB("owner"), role: types.TenantRoleContributor,
-			userID: "u", rbacEnabled: true, wantStatus: http.StatusNotFound},
+		{
+			name: "12_members_nonmember_contributor", kb: membersKB("owner"), role: types.TenantRoleContributor,
+			userID: "u", rbacEnabled: true, wantStatus: http.StatusNotFound,
+		},
 		// 13a: EnableRBAC=false must NOT reopen a members-only KB: editor member allowed even
 		// though the rollout switch is off.
-		{name: "13a_members_rollout_off_editor_member", kb: membersKB("owner"), role: types.TenantRoleContributor,
+		{
+			name: "13a_members_rollout_off_editor_member", kb: membersKB("owner"), role: types.TenantRoleContributor,
 			userID: "u", rbacEnabled: false, member: contentWriteMembers(role(types.OrgRoleEditor, "u")),
-			wantStatus: http.StatusOK},
+			wantStatus: http.StatusOK,
+		},
 		// 13b: ... and a KB viewer member still gets 403 under the same switch.
-		{name: "13b_members_rollout_off_viewer_member", kb: membersKB("owner"), role: types.TenantRoleContributor,
+		{
+			name: "13b_members_rollout_off_viewer_member", kb: membersKB("owner"), role: types.TenantRoleContributor,
 			userID: "u", rbacEnabled: false, member: contentWriteMembers(role(types.OrgRoleViewer, "u")),
-			wantStatus: http.StatusForbidden},
+			wantStatus: http.StatusForbidden,
+		},
 		// 14: members-only KB, workspace Admin who is not a member.
-		{name: "14_members_admin_nonmember", kb: membersKB("owner"), role: types.TenantRoleAdmin,
-			userID: "admin", rbacEnabled: true, wantStatus: http.StatusOK},
+		{
+			name: "14_members_admin_nonmember", kb: membersKB("owner"), role: types.TenantRoleAdmin,
+			userID: "admin", rbacEnabled: true, wantStatus: http.StatusOK,
+		},
 		// 15: machine principal (API-key gate authorized the capability).
-		{name: "15_members_api_key", kb: membersKB("owner"), role: types.TenantRoleViewer,
+		{
+			name: "15_members_api_key", kb: membersKB("owner"), role: types.TenantRoleViewer,
 			userID: "system-42", apiKey: true, rbacEnabled: true,
-			wantStatus: http.StatusOK},
+			wantStatus: http.StatusOK,
+		},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			w := serveContentWriteGuard(t, tc)
