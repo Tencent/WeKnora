@@ -7,6 +7,7 @@ import (
 	"sort"
 	"strings"
 
+	werrors "github.com/Tencent/WeKnora/internal/errors"
 	"github.com/Tencent/WeKnora/internal/im"
 	"github.com/Tencent/WeKnora/internal/logger"
 	"github.com/Tencent/WeKnora/internal/types"
@@ -328,6 +329,15 @@ func normalizeIMLocale(locale string) (string, error) {
 	return "", errors.New("locale must be one of: 'en-US', 'ja-JP', 'ko-KR', 'ru-RU', 'zh-CN', 'zh-TW'")
 }
 
+// imChannelDeleteAppError keeps a missing channel a 404 and maps any other
+// delete failure to a 500 without leaking storage details into the response.
+func imChannelDeleteAppError(err error) *werrors.AppError {
+	if errors.Is(err, im.ErrChannelNotFound) {
+		return werrors.NewNotFoundError("channel not found")
+	}
+	return werrors.NewInternalServerError("Failed to delete IM channel")
+}
+
 // DeleteIMChannel deletes an IM channel.
 //
 // DeleteIMChannel godoc
@@ -356,7 +366,7 @@ func (h *IMHandler) DeleteIMChannel(c *gin.Context) {
 	}
 
 	if err := h.imService.DeleteChannel(channelID, tenantID); err != nil {
-		c.JSON(http.StatusInternalServerError, gin.H{"error": "failed to delete channel"})
+		_ = c.Error(imChannelDeleteAppError(err))
 		return
 	}
 
