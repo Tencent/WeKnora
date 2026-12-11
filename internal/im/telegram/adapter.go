@@ -519,6 +519,12 @@ func (a *Adapter) FinalizeStream(ctx context.Context, incoming *im.IncomingMessa
 		logger.Warnf(ctx, "[Telegram] Markdown finalize failed, retrying plain: %v", err)
 		if retryErr := a.editMessage(ctx, chatID, msgID, parts[0], ""); retryErr != nil {
 			logger.Warnf(ctx, "[Telegram] Failed to finalize stream: %v", retryErr)
+			// Report the failure so the IM service resends the whole answer
+			// as a message. An edit Telegram rejects only because the text is
+			// already there has still delivered it.
+			if !isMessageNotModified(retryErr) {
+				return fmt.Errorf("telegram finalize stream: %w", retryErr)
+			}
 		}
 	}
 	for _, part := range parts[1:] {
@@ -530,6 +536,12 @@ func (a *Adapter) FinalizeStream(ctx context.Context, incoming *im.IncomingMessa
 		}
 	}
 	return nil
+}
+
+// isMessageNotModified reports whether Telegram rejected an edit because the
+// message already holds that text, which means the text is delivered.
+func isMessageNotModified(err error) bool {
+	return err != nil && strings.Contains(err.Error(), "message is not modified")
 }
 
 func (a *Adapter) SendStreamChunk(ctx context.Context, incoming *im.IncomingMessage, streamID string, content string) error {
