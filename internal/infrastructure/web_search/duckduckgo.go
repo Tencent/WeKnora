@@ -59,7 +59,10 @@ func (p *DuckDuckGoProvider) Search(
 	if err != nil {
 		return nil, fmt.Errorf("duckduckgo HTML search failed: %w", err)
 	}
-	return nil, fmt.Errorf("duckduckgo API search failed: %w", apiErr)
+	if apiErr != nil {
+		return nil, fmt.Errorf("duckduckgo API search failed: %w", apiErr)
+	}
+	return apiResults, nil
 }
 
 // searchHTML performs a web search using DuckDuckGo HTML endpoint
