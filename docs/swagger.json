@@ -28476,6 +28476,9 @@
                 "kb.member_removed",
                 "kb.visibility_changed",
                 "kb.visibility_switch_blocked",
+                "kb.copied_from_restricted",
+                "kb.members_snapshot_copied",
+                "kb.moved_from_restricted",
                 "faq.import_started",
                 "faq.import_completed",
                 "faq.import_failed"
@@ -28551,6 +28554,9 @@
                 "AuditActionKBMemberRemoved",
                 "AuditActionKBVisibilityChanged",
                 "AuditActionKBVisibilitySwitchBlocked",
+                "AuditActionKBCopiedFromRestricted",
+                "AuditActionKBMembersSnapshotCopied",
+                "AuditActionKBMovedFromRestricted",
                 "AuditActionFAQImportStarted",
                 "AuditActionFAQImportCompleted",
                 "AuditActionFAQImportFailed"
