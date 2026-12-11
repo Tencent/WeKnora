@@ -122,6 +122,23 @@ func TestWaitForDocs_SingleIDFails(t *testing.T) {
 	}
 }
 
+func TestWaitForDocs_CancelledIsTerminal(t *testing.T) {
+	svc := newFakeKBSvc(map[string][]string{"doc_x": {"cancelled"}})
+	res, err := waitForDocs(context.Background(), []string{"doc_x"}, svc, WaitOptions{
+		Timeout:  50 * time.Millisecond,
+		Interval: time.Millisecond,
+	})
+	if err != nil {
+		t.Fatalf("waitForDocs: %v", err)
+	}
+	if len(res.Failed) != 1 || res.Failed[0].ID != "doc_x" || !strings.Contains(res.Failed[0].Message, "cancelled") {
+		t.Fatalf("Failed=%v, want one cancelled document", res.Failed)
+	}
+	if len(res.Timeout) != 0 || svc.calls["doc_x"] != 1 {
+		t.Errorf("Timeout=%v polls=%d, want no timeout and one poll", res.Timeout, svc.calls["doc_x"])
+	}
+}
+
 func TestWaitForDocs_Timeout(t *testing.T) {
 	svc := newFakeKBSvc(map[string][]string{
 		"doc_x": {"processing"}, // never completes
