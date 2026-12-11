@@ -10006,6 +10006,7 @@ definitions:
     - keenable
     - zhipu
     - exa
+    - desearch
     - metaso
     - bocha
     - serply
@@ -10024,6 +10025,7 @@ definitions:
     - WebSearchProviderTypeKeenable
     - WebSearchProviderTypeZhipu
     - WebSearchProviderTypeExa
+    - WebSearchProviderTypeDesearch
     - WebSearchProviderTypeMetaso
     - WebSearchProviderTypeBocha
     - WebSearchProviderTypeSerply

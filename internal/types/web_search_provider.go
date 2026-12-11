@@ -27,6 +27,7 @@ const (
 	WebSearchProviderTypeKeenable   WebSearchProviderType = "keenable"
 	WebSearchProviderTypeZhipu      WebSearchProviderType = "zhipu"
 	WebSearchProviderTypeExa        WebSearchProviderType = "exa"
+	WebSearchProviderTypeDesearch   WebSearchProviderType = "desearch"
 	WebSearchProviderTypeMetaso     WebSearchProviderType = "metaso"
 	WebSearchProviderTypeBocha      WebSearchProviderType = "bocha"
 	WebSearchProviderTypeSerply     WebSearchProviderType = "serply"
@@ -259,6 +260,14 @@ func GetWebSearchProviderTypes() []WebSearchProviderTypeInfo {
 			SupportsProxy:          true,
 			Description:            "Keenable web search built for AI agents (keyless by default; an optional API key lifts the rate limit)",
 			DocsURL:                "https://keenable.ai/",
+		},
+		{
+			ID:             string(WebSearchProviderTypeDesearch),
+			Name:           "Desearch",
+			RequiresAPIKey: true,
+			SupportsProxy:  true,
+			Description:    "Desearch keyword web search with titles, links, and snippets",
+			DocsURL:        "https://www.desearch.ai/docs/api-reference/get-web",
 		},
 		{
 			ID:             "metaso",
