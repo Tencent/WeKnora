@@ -224,6 +224,13 @@ func TestRerankWireFormatPerVendor(t *testing.T) {
 			wantBody: cohere("rerank-v3.5", three, nil),
 		},
 		{
+			name:     "assetfeed reranks at its model endpoint and batches 100 documents",
+			provider: "assetfeed", model: "assetfeed/assetfeed-rerank-v1", base: "/api/v1/models",
+			docs: documents(101), wantRequests: 2,
+			wantPath: "/api/v1/models/rerank", wantAuth: [2]string{"Authorization", "Bearer k"},
+			wantBody: cohere("assetfeed/assetfeed-rerank-v1", documents(100), map[string]any{"top_n": float64(100)}),
+		},
+		{
 			name: "zhipu on its full rerank URL", provider: "zhipu", model: "rerank", base: "/api/paas/v4/rerank",
 			wantPath: "/api/paas/v4/rerank", wantAuth: [2]string{"Authorization", "Bearer k"},
 			wantBody: cohere("rerank", three, map[string]any{"return_documents": true}),

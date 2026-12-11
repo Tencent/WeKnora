@@ -73,6 +73,8 @@
   "anthropic/KnowledgeQA/claude-sonnet-4-6": "37d4835e5944c8033aa77457b7c71b8f1d69995aa17eca6bdc530d1d65d76618",
   "anthropic/KnowledgeQA/claude-sonnet-5": "4d54819e653afb478eeb4a1b501eb831b0f3e153e90c6c086c0c682491978b4e",
   "anthropic/KnowledgeQA/claude-sonnet-5-5": "a12590aa67b8b48f2b4ef4ac810d22483eb95b209bb4cf5f64d93cc23c512b95",
+  "assetfeed/Embedding/assetfeed/assetfeed-embed-v1": "852947deaf6680aba5ce82465710c5e0b9afa8c1fcbc0c2654b3ba412a0f8b93",
+  "assetfeed/Rerank/assetfeed/assetfeed-rerank-v1": "519e5fc34d00becc96ba4cab89d9b74a97a65022d54b5aef8f5c8cb7b1873fcd",
   "azure_openai/Embedding/text-embedding-3snapshot": "0c2f547ad2206affe719f6f0775ee73574a4dda8a7993a699ee9c4e7d4983cab",
   "azure_openai/KnowledgeQA/gpt-4.1snapshot": "6b6e303e1e4ed32f972e8224ab090f835e63570543036912809fc6e2551f923c",
   "azure_openai/KnowledgeQA/gpt-4osnapshot": "69fab35e2db1fab9640c72ab3b0c7acae322a1d0758c61ade28bc39fb9f9f750",

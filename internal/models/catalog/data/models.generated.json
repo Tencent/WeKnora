@@ -1,6 +1,23 @@
 {
   "version": 1,
   "providers": {
+    "assetfeed": [
+      {
+        "id": "assetfeed/assetfeed-embed-v1",
+        "name": "AssetFeed Embed v1",
+        "type": "Embedding",
+        "dimension": 1024,
+        "context_window": 1024,
+        "source": "https://assetfeed.com/models/embeddings/api"
+      },
+      {
+        "id": "assetfeed/assetfeed-rerank-v1",
+        "name": "AssetFeed Rerank v1",
+        "type": "Rerank",
+        "context_window": 4096,
+        "source": "https://assetfeed.com/models/reranker/api"
+      }
+    ],
     "aliyun": [
       {
         "name": "Qwen3 family (hybrid thinking)",

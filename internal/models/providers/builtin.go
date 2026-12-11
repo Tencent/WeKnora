@@ -7,6 +7,7 @@ func Builtins() []*Definition {
 	return configcopy.Clone([]*Definition{
 		newAliyunProvider(),
 		newAnthropicProvider(),
+		newAssetFeedProvider(),
 		newAzureOpenaiProvider(),
 		newCohereProvider(),
 		newDeepseekProvider(),
