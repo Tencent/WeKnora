@@ -11,12 +11,56 @@ import (
 	"testing"
 	"time"
 
+	"github.com/Tencent/WeKnora/internal/agent"
 	"github.com/Tencent/WeKnora/internal/application/repository"
 	"github.com/Tencent/WeKnora/internal/models/physicalcall"
 	"github.com/Tencent/WeKnora/internal/types"
+	"github.com/alicebob/miniredis/v2"
+	"github.com/redis/go-redis/v9"
 	"github.com/stretchr/testify/require"
 	"gorm.io/gorm"
 )
+
+func TestWikiModelStagePostgresRecoveryRequiresReceiptedResults(t *testing.T) {
+	if os.Getenv("WIKI_HISTORY_POSTGRES_DSN") == "" {
+		t.Skip("requires isolated PostgreSQL")
+	}
+	t.Setenv("KNOWHUB_WIKI_DOCUMENT_SELECTION_KBS", "public-two")
+	f := wikiPendingRegenerationFixture(t)
+	f.PreparePublished(t)
+	pages := &wikiPageService{repo: repository.NewWikiPageRepository(f.DB)}
+	begin := func(recovery bool) context.Context {
+		ctx, _, err := repository.BeginWikiDocumentRefreshGeneration(context.Background(), pages.repo, "public-two")
+		require.NoError(t, err)
+		ctx = context.WithValue(ctx, types.TenantIDContextKey, uint64(1))
+		ctx, _ = repository.StartWikiInputTrace(ctx, "public-two-doc")
+		if recovery {
+			ctx = physicalcall.WithSourceRecovery(ctx, strings.Repeat("a", 64),
+				"public-two-doc", strings.Repeat("b", 64))
+		}
+		return ctx
+	}
+	server := miniredis.RunT(t)
+	rc := redis.NewClient(&redis.Options{Addr: server.Addr()})
+	t.Cleanup(func() { _ = rc.Close() })
+	models := &wikiStageModels{model: &types.Model{
+		ID: "capture", TenantID: 1, Name: "checkpoint-model", UpdatedAt: time.Now().UTC(),
+	}}
+	model := &wikiStageChat{templateCaptureChatModel: templateCaptureChatModel{response: `{"merges":{}}`}}
+	svc := &wikiIngestService{redisClient: rc, modelService: models, wikiService: pages}
+	data := map[string]string{"Candidates": "same exact rendered request"}
+	_, err := svc.generateWithTemplate(begin(false), model, agent.WikiDeduplicationPrompt, data)
+	require.NoError(t, err)
+	require.Len(t, server.Keys(), 1, "the ordinary best-effort cache remains available")
+	require.Equal(t, 1, model.calls)
+	_, err = svc.generateWithTemplate(begin(true), model, agent.WikiDeduplicationPrompt, data)
+	require.NoError(t, err)
+	require.Equal(t, 2, model.calls, "an unreceipted cache entry cannot become a durable generation proof")
+	server.FlushAll()
+	_, err = svc.generateWithTemplate(begin(true), model, agent.WikiDeduplicationPrompt, data)
+	require.NoError(t, err)
+	require.Equal(t, 2, model.calls, "the actual protected SQL receipt remains reusable across delivery")
+}
 
 func TestWikiInputTracePostgresKnownResultRebuildAdmission(t *testing.T) {
 	if os.Getenv("WIKI_HISTORY_POSTGRES_DSN") == "" {
