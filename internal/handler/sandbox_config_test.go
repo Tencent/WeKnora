@@ -426,3 +426,77 @@ func TestCordonAndInFlightCreateMapToLocked(t *testing.T) {
 		require.Equal(t, "sandbox_config_cordoned", payload.Error.Code)
 	}
 }
+
+func TestSandboxConfigRemoteErrorSurfacesProviderDetails(t *testing.T) {
+	gin.SetMode(gin.TestMode)
+
+	for _, tc := range []struct {
+		name       string
+		remoteErr  *sandbox.RemoteError
+		wantStatus int
+		wantSubstr string
+	}{
+		{
+			name: "provider 404 protocol mismatch",
+			remoteErr: &sandbox.RemoteError{
+				Kind:       sandbox.RemoteErrorKindNotFound,
+				Provider:   sandbox.SandboxTypeE2B,
+				Op:         "ListTemplates",
+				StatusCode: http.StatusNotFound,
+				Message:    "404 page not found",
+			},
+			wantStatus: http.StatusBadGateway,
+			wantSubstr: "e2b ListTemplates failed (HTTP 404): 404 page not found",
+		},
+		{
+			name: "provider auth failure does not return 401",
+			remoteErr: &sandbox.RemoteError{
+				Kind:       sandbox.RemoteErrorKindAuthentication,
+				Provider:   sandbox.SandboxTypeE2B,
+				Op:         "ListTemplates",
+				StatusCode: http.StatusUnauthorized,
+				Message:    "invalid API key",
+			},
+			wantStatus: http.StatusBadGateway,
+			wantSubstr: "e2b ListTemplates failed (HTTP 401): invalid API key",
+		},
+		{
+			name: "provider timeout maps to 504",
+			remoteErr: &sandbox.RemoteError{
+				Kind:     sandbox.RemoteErrorKindTimeout,
+				Provider: sandbox.SandboxTypeE2B,
+				Op:       "ListTemplates",
+				Message:  "context deadline exceeded",
+			},
+			wantStatus: http.StatusGatewayTimeout,
+			wantSubstr: "e2b ListTemplates failed (timeout): context deadline exceeded",
+		},
+		{
+			name: "provider invalid request maps to 400",
+			remoteErr: &sandbox.RemoteError{
+				Kind:       sandbox.RemoteErrorKindInvalidRequest,
+				Provider:   sandbox.SandboxTypeE2B,
+				Op:         "ListTemplates",
+				StatusCode: http.StatusBadRequest,
+				Message:    "bad template filter",
+			},
+			wantStatus: http.StatusBadRequest,
+			wantSubstr: "e2b ListTemplates failed (HTTP 400): bad template filter",
+		},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			c, _ := gin.CreateTestContext(httptest.NewRecorder())
+			respondSandboxConfigServiceError(c, tc.remoteErr)
+
+			require.Len(t, c.Errors, 1)
+			var appErr *apperrors.AppError
+			require.ErrorAs(t, c.Errors[0].Err, &appErr)
+			require.Equal(t, tc.wantStatus, appErr.HTTPCode)
+			require.Contains(t, appErr.Message, tc.wantSubstr)
+			details, ok := appErr.Details.(gin.H)
+			require.True(t, ok)
+			require.Equal(t, string(tc.remoteErr.Provider), details["provider"])
+			require.Equal(t, string(tc.remoteErr.Kind), details["kind"])
+		})
+	}
+}
