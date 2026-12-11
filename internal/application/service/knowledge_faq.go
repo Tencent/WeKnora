@@ -397,6 +397,9 @@ func (s *knowledgeService) UpdateFAQEntry(ctx context.Context,
 		if tagErr != nil {
 			return nil, werrors.NewNotFoundError("标签不存在")
 		}
+		if err := validateFAQTagScope(tag, tenantID, kb.ID); err != nil {
+			return nil, err
+		}
 		chunk.TagID = tag.ID
 	} else {
 		chunk.TagID = ""
