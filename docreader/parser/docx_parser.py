@@ -161,8 +161,19 @@ def _cell_text(cell: Any) -> str:
 
 
 def _gfm_cell_text(text: Optional[str]) -> str:
-    """Collapse whitespace and escape pipes so a cell stays one GFM column."""
-    return re.sub(r"\s+", " ", text or "").strip().replace("|", "\\|")
+    """Collapse whitespace and escape pipes so a cell stays one GFM column.
+
+    Backslashes are escaped before pipes so a cell whose text already
+    contains a backslash immediately before a pipe (e.g. the literal
+    ``a\\|b``) still renders in one column. This matches the escaping the
+    CSV converter applies and the behavior of the Markdown table formatter.
+    """
+    return (
+        re.sub(r"\s+", " ", text or "")
+        .strip()
+        .replace("\\", "\\\\")
+        .replace("|", "\\|")
+    )
 
 
 def table_to_gfm_markdown(table: Any) -> str:
