@@ -1216,7 +1216,8 @@ func (s *wikiIngestService) processWikiIngest(ctx context.Context, t *asynq.Task
 			}
 		}
 		failedRows, enqueueErr := s.enqueueFinalize(
-			ctx, payload, append(allPagesAffected, reusedProducerSlugs...), freshTitleBySlug, changes, retractFolderIDs)
+			ctx, payload, append(allPagesAffected, reusedProducerSlugs...),
+			freshTitleBySlug, changes, retractFolderIDs)
 		if enqueueErr != nil {
 			exitStatus = "finalize_enqueue_failed"
 			logger.Warnf(ctx, "wiki ingest: finalize handoff failed, rows=%d: %v", failedRows, enqueueErr)
