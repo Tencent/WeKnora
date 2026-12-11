@@ -351,14 +351,18 @@ func (r *RedisStreamManager) DeleteSteerEvent(
 		}
 
 		var current string
-		var event interfaces.StreamEvent
 		found := false
 		for _, result := range results {
+			// Decode into a fresh map so a previous event's consumed flag cannot carry over.
+			var event interfaces.StreamEvent
 			if err := json.Unmarshal([]byte(result), &event); err != nil {
 				continue
 			}
 			if event.ID != eventID {
 				continue
+			}
+			if consumed, _ := event.Data["consumed"].(bool); consumed {
+				return false, nil
 			}
 			current = result
 			found = true
@@ -366,11 +370,6 @@ func (r *RedisStreamManager) DeleteSteerEvent(
 		}
 		if !found {
 			return false, nil
-		}
-		if event.Data != nil {
-			if consumed, _ := event.Data["consumed"].(bool); consumed {
-				return false, nil
-			}
 		}
 		removed, err := r.client.LRem(ctx, key, 1, current).Result()
 		if err != nil {
