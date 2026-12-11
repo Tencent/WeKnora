@@ -519,7 +519,12 @@ func (s *knowledgeService) executeKnowledgeDelete(plan *knowledgeDeletePlan, sin
 				return err
 			}
 		}
-		if prev == types.ParseStatusPending || prev == types.ParseStatusProcessing {
+		// Issue #6715 fix: finalizing rows still have fan-out subtasks
+		// (graph/summary/question/image) in the queue. Treating them as
+		// not-in-flight leaked orphan tasks that retried "chunk not found"
+		// until MaxRetry, inflating the queue and pinning CPU.
+		if prev == types.ParseStatusPending || prev == types.ParseStatusProcessing ||
+			prev == types.ParseStatusFinalizing {
 			inFlightIDs = append(inFlightIDs, knowledge.ID)
 		}
 	}
