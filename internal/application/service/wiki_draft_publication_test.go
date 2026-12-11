@@ -2,6 +2,7 @@ package service
 
 import (
 	"context"
+	"encoding/json"
 	"fmt"
 	"os"
 	"sync/atomic"
@@ -31,12 +32,21 @@ func TestWikiInputTracePostgresBatchDraftPublication(t *testing.T) {
 	t.Setenv("KNOWHUB_WIKI_DOCUMENT_SELECTION_KBS", "public-two")
 	f := wikiPendingRegenerationFixture(t)
 	f.PreparePublished(t)
+	addWikiSelectionDocument(t, f.DB, "publication-co-source", "web", "completed", "enabled")
 	counter := &wikiPublicationQueryCounter{Interface: logger.Discard}
 	db := types.EnableLegacyReadGuards(f.DB.Session(&gorm.Session{Logger: counter}))
 	repo := repository.NewWikiPageRepository(db)
-	work, _, err := repository.BeginWikiDocumentRefreshGeneration(context.Background(), repo, "public-two", "public-two-doc")
+	work, _, err := repository.BeginWikiDocumentRefreshGeneration(
+		context.Background(), repo, "public-two", "public-two-doc")
 	require.NoError(t, err)
+	coTrace, _ := repository.StartWikiInputTrace(work, "publication-co-source")
+	coPage := &types.WikiPage{ID: "publication-co-page", TenantID: 1, KnowledgeBaseID: "public-two",
+		Slug: "concept/publication-co", Title: "Verified co-source", Content: "Actual co-source contribution",
+		Status: "draft", PageType: "concept", Version: 1, SourceRefs: types.StringArray{"publication-co-source"}}
+	require.NoError(t, repo.Create(coTrace, coPage))
 	produce, _ := repository.StartWikiInputTrace(repository.WikiMapInputContext(work), "public-two-doc")
+	_, err = repo.GetBySlug(produce, "public-two", coPage.Slug)
+	require.NoError(t, err)
 	groups := make([][]string, 3)
 	for group := range groups {
 		for i := 0; i < 9; i++ {
@@ -68,16 +78,35 @@ func TestWikiInputTracePostgresBatchDraftPublication(t *testing.T) {
 	require.NoError(t, db.Where("page_id=?", "publish-0-0").Take(&after).Error)
 	require.Equal(t, before.SourceVersions, after.SourceVersions)
 	require.Equal(t, before.DependencySHA256, after.DependencySHA256)
+	var inputs map[string]string
+	require.NoError(t, json.Unmarshal([]byte(after.SourceVersions), &inputs))
+	require.Len(t, inputs, 2, "status publication must retain the actual transitive co-source")
+	require.NotEmpty(t, inputs["publication-co-source"])
 	page, err := repo.GetBySlug(work, "public-two", groups[0][0])
 	require.NoError(t, err)
 	require.Equal(t, "published", page.Status)
 	require.Equal(t, 1, page.Version)
 	require.Equal(t, types.StringArray{"public-two-doc"}, page.SourceRefs)
+	store := repository.PersonalWikiStore{DB: db}
+	readable, _, err := store.VerifiedPages(context.Background(), 1, "public-two", []string{"public-two-doc"})
+	require.NoError(t, err)
+	for _, allowed := range readable {
+		require.NotEqual(t, page.ID, allowed.ID, "a direct citation cannot replace the full source authorization closure")
+	}
+	readable, _, err = store.VerifiedPages(context.Background(), 1, "public-two",
+		[]string{"public-two-doc", "publication-co-source"})
+	require.NoError(t, err)
+	ids := make([]string, 0, len(readable))
+	for _, allowed := range readable {
+		ids = append(ids, allowed.ID)
+	}
+	require.Contains(t, ids, page.ID)
 	// One missing seal rolls back the entire publication. It cannot be
 	// regenerated from the body or inferred from the other eight pages.
 	require.NoError(t, db.Where("page_id=?", "publish-2-8").Delete(&repository.WikiMCPProvenance{}).Error)
 	require.Error(t, ingest.publishDraftPages(work, "public-two", groups[2]))
 	var published int64
-	require.NoError(t, db.Raw("SELECT count(*) FROM wiki_pages WHERE id LIKE 'publish-2-%' AND status='published'").Scan(&published).Error)
+	require.NoError(t, db.Raw("SELECT count(*) FROM wiki_pages WHERE id LIKE 'publish-2-%' AND status='published'").
+		Scan(&published).Error)
 	require.Zero(t, published)
 }

@@ -17,7 +17,9 @@ var errWikiPublicationFallback = errors.New("use ordinary Wiki metadata publicat
 // It retains each existing verified producer seal's exact input closure.
 // Source authority and input epochs are checked before and after the batch;
 // no published row becomes visible before the final check commits.
-func PublishVerifiedWikiDrafts(ctx context.Context, repo interfaces.WikiPageRepository, kb string, slugs []string) (bool, error) {
+func PublishVerifiedWikiDrafts(
+	ctx context.Context, repo interfaces.WikiPageRepository, kb string, slugs []string,
+) (bool, error) {
 	r, ok := repo.(*wikiPageRepository)
 	p, _ := ctx.Value(wikiGenerationProofKey{}).(*wikiGenerationProof)
 	if !ok || p == nil || p.KB != kb || r.db.Name() != "postgres" || len(slugs) > 2000 {
