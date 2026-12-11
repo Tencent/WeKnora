@@ -1350,10 +1350,14 @@ func TestDeleteRefusesWhenInventoryUnverifiable(t *testing.T) {
 	require.False(t, repo.deleted)
 }
 
-// An inventory failure does not mean the provider has no sandboxes. force
-// does not delete the config or its user-machine registry in that case:
-// cleanup treats a missing registry row as a machine that is already gone.
-func TestDeleteForceKeepsTheConfigWhenInventoryIsUnverifiable(t *testing.T) {
+// An inventory failure does not mean the provider has no sandboxes, so a
+// plain delete still refuses. force is the admin's explicit confirmation that
+// the backend is gone for good: the config and its user-machine registry are
+// dropped anyway, because a permanently unreachable endpoint would otherwise
+// leave the config undeletable. Machines written off this way are the
+// trade-off the admin confirms; cleanup treats their dropped registry rows
+// as machines that are already gone.
+func TestDeleteForceDeletesWhenInventoryIsUnverifiable(t *testing.T) {
 	repo := &fakeConfigRepo{entity: &types.TenantSandboxConfigEntity{
 		ID: "cfg-a", TenantID: 7, Name: "prod", SandboxType: "e2b",
 		Config: e2bCfg("key-a", "https://api.e2b.app", "e2b.app", "t1", 300),
@@ -1366,9 +1370,10 @@ func TestDeleteForceKeepsTheConfigWhenInventoryIsUnverifiable(t *testing.T) {
 	}
 
 	err := svc.Delete(context.Background(), 7, "cfg-a", true)
-	require.ErrorIs(t, err, ErrSandboxInventoryUnverifiable)
-	require.False(t, repo.deleted)
-	require.Zero(t, alloc.calls)
+
+	require.NoError(t, err)
+	require.True(t, repo.deleted)
+	require.Equal(t, 1, alloc.calls)
 }
 
 // force covers "cannot verify", never "verified live". Letting it through here
