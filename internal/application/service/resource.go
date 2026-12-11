@@ -217,15 +217,22 @@ func (s *resourceCatalog) IsReferencedByKnowledgeBase(
 	return s.isReferencedByKnowledge(ctx, tenantID, kbID, reference)
 }
 
-// IsReferencedByTenantKnowledgeBase is the KB-agnostic form of
+// ListKnowledgeBaseIDsReferencedByTenant is the KB-agnostic form of
 // IsReferencedByKnowledgeBase: the reference must be a registered resource of
-// the tenant and a live document of some KB in it.
-func (s *resourceCatalog) IsReferencedByTenantKnowledgeBase(
+// the tenant, and the answer is every live KB its knowledge bindings name.
+func (s *resourceCatalog) ListKnowledgeBaseIDsReferencedByTenant(
 	ctx context.Context,
 	tenantID uint64,
 	reference string,
-) (bool, error) {
-	return s.isReferencedByKnowledge(ctx, tenantID, "", reference)
+) ([]string, error) {
+	resource, err := s.registeredTenantResource(ctx, tenantID, reference)
+	if err != nil {
+		return nil, err
+	}
+	if resource == nil {
+		return nil, nil
+	}
+	return s.repo.ListKnowledgeBaseIDsReferencedByTenant(ctx, tenantID, resource.ID)
 }
 
 func (s *resourceCatalog) isReferencedByKnowledge(
@@ -233,29 +240,21 @@ func (s *resourceCatalog) isReferencedByKnowledge(
 	tenantID uint64,
 	kbID, reference string,
 ) (bool, error) {
-	physical, resource, err := s.ResolvePath(ctx, reference)
+	resource, err := s.registeredTenantResource(ctx, tenantID, reference)
 	if err != nil {
 		return false, err
 	}
 	if resource == nil {
-		resource, err = s.repo.GetByTenantLocation(ctx, tenantID, resourceLocationHash(physical))
-		if err != nil {
-			return false, err
-		}
-	}
-	if resource == nil || resource.TenantID != tenantID {
 		return false, nil
-	}
-	if kbID == "" {
-		return s.repo.IsReferencedByTenantKnowledgeBase(ctx, tenantID, resource.ID)
 	}
 	return s.repo.IsReferencedByKnowledgeBase(ctx, tenantID, kbID, resource.ID)
 }
 
-// GetMessageFileBindings resolves registered aliases before reading authoritative origins.
-func (s *resourceCatalog) GetMessageFileBindings(
-	ctx context.Context, tenantID uint64, reference, messageID string,
-) (*types.MessageFileBindings, error) {
+// registeredTenantResource resolves a reference to the registered resource of
+// the tenant, accepting KIP aliases and legacy physical locations.
+func (s *resourceCatalog) registeredTenantResource(
+	ctx context.Context, tenantID uint64, reference string,
+) (*types.StoredResource, error) {
 	physical, resource, err := s.ResolvePath(ctx, reference)
 	if err != nil {
 		return nil, err
@@ -267,6 +266,20 @@ func (s *resourceCatalog) GetMessageFileBindings(
 		}
 	}
 	if resource == nil || resource.TenantID != tenantID {
+		return nil, nil
+	}
+	return resource, nil
+}
+
+// GetMessageFileBindings resolves registered aliases before reading authoritative origins.
+func (s *resourceCatalog) GetMessageFileBindings(
+	ctx context.Context, tenantID uint64, reference, messageID string,
+) (*types.MessageFileBindings, error) {
+	resource, err := s.registeredTenantResource(ctx, tenantID, reference)
+	if err != nil {
+		return nil, err
+	}
+	if resource == nil {
 		return &types.MessageFileBindings{}, nil
 	}
 	return s.repo.GetMessageFileBindings(ctx, tenantID, resource.ID, messageID)

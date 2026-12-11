@@ -192,6 +192,7 @@ func NewRouter(params RouterParams) *gin.Engine {
 		params.RedisClient,
 		params.FileService,
 		params.StorageBackendResolver,
+		params.KBMemberService,
 		params.ResourceCatalog,
 	)
 
@@ -302,6 +303,7 @@ func NewRouter(params RouterParams) *gin.Engine {
 			params.KBShareService,
 			params.KBService,
 			params.KnowledgeService,
+			params.KBMemberService,
 		)
 		RegisterKnowledgeTagRoutes(v1, params.TagHandler, rbacGuards)
 		RegisterKnowledgeRoutes(v1, params.KnowledgeHandler, rbacGuards)

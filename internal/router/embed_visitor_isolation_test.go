@@ -171,7 +171,7 @@ func setupEmbedVisitorE2E(t *testing.T) (
 
 	engine = gin.New()
 	engine.Use(middleware.ErrorHandler())
-	RegisterEmbedPublicRoutes(engine, embedH, embedSvc, tenantSvc, rdb, nil, nil)
+	RegisterEmbedPublicRoutes(engine, embedH, embedSvc, tenantSvc, rdb, nil, nil, nil)
 	return engine, db, mr, ch, oauthRepo, mcpServiceID
 }
 

@@ -139,7 +139,7 @@ func TestEmbedDeleteSession(t *testing.T) {
 			r := gin.New()
 			r.Use(middleware.ErrorHandler())
 			RegisterEmbedPublicRoutes(r, embed, deleteEmbedChannelService{channel: ch},
-				deleteEmbedTenantService{}, nil, nil, nil)
+				deleteEmbedTenantService{}, nil, nil, nil, nil)
 			url := "/api/v1/embed/" + ch.ID + "/sessions/" + id
 			request := func() *httptest.ResponseRecorder {
 				req := httptest.NewRequest(http.MethodDelete, url, nil)

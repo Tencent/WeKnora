@@ -8,6 +8,7 @@ import (
 	"path/filepath"
 	"testing"
 
+	"github.com/Tencent/WeKnora/internal/application/access"
 	"github.com/Tencent/WeKnora/internal/application/repository"
 	"github.com/Tencent/WeKnora/internal/application/service"
 	"github.com/Tencent/WeKnora/internal/middleware"
@@ -46,19 +47,42 @@ func embedFilesRouter(
 	catalog interfaces.ResourceCatalog,
 ) *gin.Engine {
 	t.Helper()
+	return embedFilesRouterWithMembers(t, db, ch, catalog, nil)
+}
+
+func embedFilesRouterWithMembers(
+	t *testing.T,
+	db *gorm.DB,
+	ch *types.EmbedChannel,
+	catalog interfaces.ResourceCatalog,
+	members access.KBMemberLookup,
+) *gin.Engine {
+	t.Helper()
+	return embedFilesRouterForMode(t, db, ch, catalog, "selected", members)
+}
+
+func embedFilesRouterForMode(
+	t *testing.T,
+	db *gorm.DB,
+	ch *types.EmbedChannel,
+	catalog interfaces.ResourceCatalog,
+	mode string,
+	members access.KBMemberLookup,
+) *gin.Engine {
+	t.Helper()
 	gin.SetMode(gin.TestMode)
 	embedSvc := service.NewEmbedChannelService(
 		repository.NewEmbedChannelRepository(db),
 		embedFilesAgentService{agent: &types.CustomAgent{
 			ID:       ch.AgentID,
 			TenantID: ch.TenantID,
-			Config:   types.CustomAgentConfig{KBSelectionMode: "selected", KnowledgeBases: []string{"kb-1"}},
+			Config:   types.CustomAgentConfig{KBSelectionMode: mode, KnowledgeBases: []string{"kb-1"}},
 		}},
 		nil,
 		nil,
-		nil,
+		members,
 	)
-	return embedFilesEngine(t, embedSvc, ch, catalog)
+	return embedFilesEngine(t, embedSvc, ch, catalog, members)
 }
 
 func embedFilesEngine(
@@ -66,7 +90,12 @@ func embedFilesEngine(
 	embedSvc interfaces.EmbedChannelService,
 	ch *types.EmbedChannel,
 	catalog interfaces.ResourceCatalog,
+	members ...access.KBMemberLookup,
 ) *gin.Engine {
+	var kbMembers access.KBMemberLookup
+	if len(members) > 0 {
+		kbMembers = members[0]
+	}
 	t.Helper()
 	engine := gin.New()
 	engine.Use(middleware.ErrorHandler())
@@ -82,7 +111,7 @@ func embedFilesEngine(
 			},
 		})
 		c.Request = c.Request.WithContext(ctx)
-		newEmbedFileServeHandler(embedSvc, nil, nil, catalog)(c)
+		newEmbedFileServeHandler(embedSvc, nil, nil, kbMembers, catalog)(c)
 	})
 	return engine
 }
@@ -150,6 +179,43 @@ func TestEmbedFilesServesOnlyChannelBoundKnowledgeFiles(t *testing.T) {
 		"a provider path the catalog does not know is never served by guesswork")
 	require.Equal(t, http.StatusBadRequest,
 		embedFilesGet(t, engine, channelID, "local://7/../etc/passwd").Code)
+
+	// A members-only KB must not be servable through the anonymous proxy. With
+	// an explicit `selected` scope the channel can serve nothing, so every file
+	// is denied (403). With an `all` scope the file is evaluated against the
+	// tenant-wide binding list: its only binding is members-only, which is a
+	// 404 — indistinguishable from a missing file (design §2.4).
+	restricted := &embedFilesMembers{membersOnly: map[string]bool{"kb-1": true}}
+	require.Equal(t, http.StatusForbidden, embedFilesGet(t,
+		embedFilesRouterWithMembers(t, db, ch, catalog, restricted), channelID, bound).Code)
+	require.Equal(t, http.StatusNotFound, embedFilesGet(t,
+		embedFilesRouterForMode(t, db, ch, catalog, "all", restricted), channelID, bound).Code,
+		"members-only KB files are indistinguishable from missing files on the embed surface")
+}
+
+// embedFilesMembers marks KBs as members-only for the anonymous embed proxy.
+type embedFilesMembers struct {
+	membersOnly map[string]bool
+	err         error
+}
+
+func (m *embedFilesMembers) LoadKBACL(_ context.Context, kbID string) (*types.KBAccessRecord, error) {
+	if m.err != nil {
+		return nil, m.err
+	}
+	visibility := types.KBVisibilityTenant
+	if m.membersOnly[kbID] {
+		visibility = types.KBVisibilityMembers
+	}
+	return &types.KBAccessRecord{ID: kbID, TenantID: 7, Visibility: visibility}, nil
+}
+
+func (m *embedFilesMembers) MemberRole(context.Context, string, string) (types.OrgMemberRole, error) {
+	return "", nil
+}
+
+func (m *embedFilesMembers) MemberKBIDs(context.Context, uint64, string) ([]string, error) {
+	return nil, nil
 }
 
 // TestEmbedFilesDeniesWhenChannelCannotServeFiles covers an agent that selects

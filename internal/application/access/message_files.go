@@ -50,11 +50,17 @@ type KnowledgeOwnerLookup interface {
 // disables the fallback. A live Bindings lookup is also required and can
 // be supplied by the resource catalog. A nil Knowledges lookup only disables the
 // pre-denormalization KnowledgeID path.
+//
+// Members is the KB ACL lookup used to keep members-only KBs off every shared
+// fallback (D10) and to enforce the same-tenant KB binding rule for message
+// files (review P1-5). A nil lookup keeps pre-ACL behaviour for unit-test
+// callers; the production container always wires it.
 type MessageKBShareAuthorizer struct {
 	ShareGuard KBSharePermissionGuard
 	KBs        KBTenantLookup
 	Knowledges KnowledgeOwnerLookup
 	Bindings   interfaces.KBResourceLookup
+	Members    KBMemberLookup
 }
 
 // resourceAccessibleViaSharedKB reports whether the message's persisted
@@ -102,6 +108,11 @@ func (a MessageKBShareAuthorizer) resourceAccessibleViaSharedKB(
 		if types.AuthorizeTenantAPIKeyKnowledgeBases(ctx, kb.ID) != nil {
 			continue
 		}
+		// D10 defence in depth: organization sharing must never re-expose a
+		// members-only KB, even when stale share rows still reference it.
+		if membersOnly, err := a.kbMembersOnly(ctx, kb.ID); err != nil || membersOnly {
+			continue
+		}
 		shared, err := permissions.Check(kb.ID, types.OrgRoleViewer)
 		if err == nil && shared {
 			bound, bindingErr := a.Bindings.IsReferencedByKnowledgeBase(
@@ -112,6 +123,15 @@ func (a MessageKBShareAuthorizer) resourceAccessibleViaSharedKB(
 		}
 	}
 	return false
+}
+
+// kbMembersOnly reports whether a KB is restricted to explicit members. A
+// lookup failure is reported as an error so every fallback skips (denies) it.
+func (a MessageKBShareAuthorizer) kbMembersOnly(ctx context.Context, kbID string) (bool, error) {
+	if a.Members == nil {
+		return false, nil
+	}
+	return MembersOnlyKB(ctx, a.Members, kbID)
 }
 
 func (a MessageKBShareAuthorizer) collectSharedKBEvidenceIDs(
