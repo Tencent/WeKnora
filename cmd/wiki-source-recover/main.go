@@ -325,10 +325,13 @@ func run() error {
 	dir := flag.String("output-dir", "", "absolute private backup directory")
 	rearm := flag.String("rearm-archived-task", "",
 		"exact archived source trigger; requires an existing zero-budget plan")
+	rearmMissing := flag.Bool("rearm-missing-trigger", false,
+		"reconcile an unchanged existing plan with no trigger or physical calls; keeps its existing budget")
 	flag.Parse()
 	if *tenant == 0 || uuid.Validate(*kb) != nil || uuid.Validate(*source) != nil || *attempt < 0 || *callBudget < 0 ||
 		*callBudget > 16 ||
 		*auditPath == "" ||
+		*rearmMissing && *rearm != "" ||
 		*rearm != "" && (*callBudget != 0 || len(*rearm) > 512) ||
 		*apply && (*expected == "" || *dir == "") {
 		return errors.New(
@@ -397,6 +400,14 @@ func run() error {
 	reviewedSnapshot := result.Snapshot
 	var archived *asynq.TaskInfo
 	var backupValue any = result
+	if *rearmMissing {
+		if err = ensureInspector(); err != nil {
+			return err
+		}
+		if err = inspectMissingSourceTrigger(ctx, db, inspector, types.QueueWiki, result, *tenant, *kb); err != nil {
+			return err
+		}
+	}
 	if *rearm != "" {
 		if err = ensureInspector(); err != nil {
 			return err
@@ -427,11 +438,23 @@ func run() error {
 			"last_error_sha256": digest(archived.LastErr), "max_retry": archived.MaxRetry,
 		}
 	}
+	if *rearmMissing {
+		summary["missing_trigger"] = sourceRecoveryTaskID(result)
+	}
 	if !*apply {
 		return json.NewEncoder(os.Stdout).Encode(summary)
 	}
 	if reviewedSnapshot != *expected {
 		return errors.New("preview changed; inspect before retrying")
+	}
+	// Do not commit a new SQL budget when Redis cannot even inspect its trigger.
+	// A lost acknowledgement after this preflight still uses explicit reconciliation.
+	if err = ensureInspector(); err != nil {
+		return err
+	}
+	if _, err = inspector.GetTaskInfo(types.QueueWiki, sourceRecoveryTaskID(result)); err != nil &&
+		!errors.Is(err, asynq.ErrTaskNotFound) {
+		return errors.New("cannot inspect source trigger before persisting plan")
 	}
 	if err = writePrivate(*dir, result.Plan.PlanID+"-"+reviewedSnapshot+".json", backupValue); err != nil {
 		return err
@@ -443,7 +466,7 @@ func run() error {
 	}
 	backupHash := sha256.Sum256(backupBytes)
 	summary["backup_file"], summary["backup_sha256"] = backupPath, hex.EncodeToString(backupHash[:])
-	if archived == nil {
+	if archived == nil && !*rearmMissing {
 		if err = persistPlan(ctx, db, &audit, result); err != nil {
 			return err
 		}
@@ -451,8 +474,13 @@ func run() error {
 	if err = ensureInspector(); err != nil {
 		return err
 	}
-	id := fmt.Sprintf("wiki-source-recovery-%s-cap-%d", result.Plan.PlanID, result.Plan.MaxModelCalls)
-	if archived != nil {
+	id := sourceRecoveryTaskID(result)
+	if *rearmMissing {
+		if err = rearmMissingSourceTrigger(ctx, db, &audit, inspector, rc, types.QueueWiki, result); err != nil {
+			return err
+		}
+		summary["rearmed_missing_trigger"], summary["trigger_state"] = true, "pending"
+	} else if archived != nil {
 		if err = rearmZeroBudgetArchive(ctx, db, &audit, inspector, types.QueueWiki, result, archived); err != nil {
 			return err
 		}
