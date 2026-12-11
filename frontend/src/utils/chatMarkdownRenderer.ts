@@ -1,4 +1,4 @@
-import { Marked, marked, type Renderer, type Token, type MarkedExtension } from 'marked'
+import { Marked, Tokenizer, marked, type Renderer, type Token, type MarkedExtension } from 'marked'
 import markedKatex from 'marked-katex-extension'
 import type { Tokens } from 'marked'
 
@@ -364,11 +364,26 @@ const chatEmphasis: MarkedExtension = {
   },
 }
 
+const BARE_URL_BOUNDARY =
+  /[\s<、。〈〉《》「」『』【】〔〕〖〗〘〙〚〛！＂＇（），．：；？［］｛｝｡｢｣､“”‘’…—]|@@WEKNORA_HTML_PLACEHOLDER_\d+@@/
+
+const chatBareUrl: MarkedExtension = {
+  tokenizer: {
+    url(src) {
+      if (!/^(?:https?:\/\/|www\.)/i.test(src)) return false
+      const boundary = src.search(BARE_URL_BOUNDARY)
+      if (boundary === -1) return false
+      return Tokenizer.prototype.url.call(this, src.slice(0, boundary))
+    },
+  },
+}
+
 const chatMarked = new Marked(
   { breaks: true, gfm: true },
   literalSingleTildeExtension,
   markedKatex({ throwOnError: false, nonStandard: true }),
   chatEmphasis,
+  chatBareUrl,
 )
 
 /**
