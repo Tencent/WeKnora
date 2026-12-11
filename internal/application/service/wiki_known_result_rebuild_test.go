@@ -79,10 +79,36 @@ func TestWikiInputTracePostgresKnownResultRebuildAdmission(t *testing.T) {
 	err = repository.NewPhysicalModelRecorder(f.DB).Start(ctx, newCall(strings.Repeat("8", 32)))
 	require.ErrorIs(t, err, physicalcall.ErrRecoveryBudgetExhausted, "reviewing a lost result cannot add budget")
 	require.NoError(t, f.DB.Model(row).UpdateColumn("payload", types.JSON(encoded)).Error)
+	// Missing attribution is not proof that an otherwise identical uncertain
+	// call belongs to another source. It must block the reviewed rebuild too.
+	unattributed := newCall(strings.Repeat("f", 32))
+	unattributed.Metadata.DocumentIDs = nil
+	unattributed.Metadata.ReplayKey = physicalcall.ReplayKey(unattributed.Metadata)
+	require.NoError(t, repository.NewPhysicalModelRecorder(f.DB).Start(ctx, unattributed))
+	err = repository.NewPhysicalModelRecorder(f.DB).Start(ctx, newCall(strings.Repeat("e", 32)))
+	require.ErrorIs(t, err, physicalcall.ErrOutcomeUnknown)
+	require.NoError(t, f.DB.Exec("DELETE FROM physical_model_calls WHERE physical_call_id=?",
+		unattributed.PhysicalCallID).Error)
+	unattributed.Metadata.KnowledgeBaseID = ""
+	unattributed.Metadata.RecoveryPlanID = ""
+	unattributed.Metadata.RecoveryKnowledgeID = ""
+	unattributed.Metadata.RecoverySourceVersion = ""
+	unattributed.Metadata.ReplayKey = physicalcall.ReplayKey(unattributed.Metadata)
+	require.NoError(t, repository.NewPhysicalModelRecorder(f.DB).Start(ctx, unattributed))
+	err = repository.NewPhysicalModelRecorder(f.DB).Start(ctx, newCall(strings.Repeat("e", 32)))
+	require.ErrorIs(t, err, physicalcall.ErrOutcomeUnknown, "missing KB attribution is not an unrelated-call proof")
+	require.NoError(t, f.DB.Exec("DELETE FROM physical_model_calls WHERE physical_call_id=?",
+		unattributed.PhysicalCallID).Error)
 	missingReceipt := newCall(strings.Repeat("7", 32))
 	missingReceipt.Metadata.MapStageReceiptKey = ""
 	err = repository.NewPhysicalModelRecorder(f.DB).Start(ctx, missingReceipt)
 	require.ErrorIs(t, err, physicalcall.ErrOutcomeUnknown, "approval cannot enable a non-durable generation path")
+	unrelated := unattributed
+	unrelated.PhysicalCallID = strings.Repeat("c", 32)
+	unrelated.Metadata.KnowledgeBaseID = "public-two"
+	unrelated.Metadata.DocumentIDs = []string{"another-known-document"}
+	unrelated.Metadata.ReplayKey = physicalcall.ReplayKey(unrelated.Metadata)
+	require.NoError(t, repository.NewPhysicalModelRecorder(f.DB).Start(ctx, unrelated))
 	var wg sync.WaitGroup
 	results := make(chan error, 8)
 	for i := range 8 {
@@ -103,6 +129,8 @@ func TestWikiInputTracePostgresKnownResultRebuildAdmission(t *testing.T) {
 		}
 	}
 	require.Equal(t, 1, admitted, "explicit approval is not an unlimited retry grant")
+	require.NoError(t, f.DB.Exec("DELETE FROM physical_model_calls WHERE physical_call_id=?",
+		unrelated.PhysicalCallID).Error)
 	var count int64
 	require.NoError(t, f.DB.Table("physical_model_calls").Count(&count).Error)
 	require.EqualValues(t, 2, count, "the new dispatch consumes the original plan's cumulative budget")
