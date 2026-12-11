@@ -3,9 +3,12 @@ package browserskill
 import (
 	"context"
 	"encoding/json"
+	"fmt"
+	"net"
 	"net/http"
 	"net/http/httptest"
 	"os"
+	"path/filepath"
 	"strings"
 	"sync/atomic"
 	"testing"
@@ -355,4 +358,61 @@ func TestNativeDaemonRelay(t *testing.T) {
 	}); err == nil {
 		t.Fatal("revoked credential accepted")
 	}
+}
+
+// The pinned daemon rejects unknown fields in tool params (0.6.0 enables
+// serde deny_unknown_fields on every params struct), so inspect the exact
+// params Call() forwards instead of trusting a successful round trip.
+func TestWaitMsCallForwardsOnlyDuration(t *testing.T) {
+	home, err := os.MkdirTemp("", "bsk-call-")
+	require.NoError(t, err)
+	t.Cleanup(func() { _ = os.RemoveAll(home) })
+	require.NoError(t, os.Mkdir(filepath.Join(home, "run"), 0o700))
+	listener, err := net.Listen("unix", filepath.Join(home, "run", "daemon.sock"))
+	require.NoError(t, err)
+	t.Cleanup(func() { _ = listener.Close() })
+	forwarded := make(chan map[string]any, 1)
+	served := make(chan error, 1)
+	go func() {
+		conn, err := listener.Accept()
+		if err != nil {
+			served <- err
+			return
+		}
+		defer func() { _ = conn.Close() }()
+		var request struct {
+			ID     string         `json:"id"`
+			Method string         `json:"method"`
+			Params map[string]any `json:"params"`
+		}
+		if err := json.NewDecoder(conn).Decode(&request); err != nil {
+			served <- err
+			return
+		}
+		if request.Method != "tool.wait_ms" {
+			served <- fmt.Errorf("daemon received %q, want tool.wait_ms", request.Method)
+			return
+		}
+		forwarded <- request.Params
+		served <- json.NewEncoder(conn).Encode(rpcReply{
+			ID:     request.ID,
+			Result: json.RawMessage(`{"waited_ms":250}`),
+		})
+	}()
+
+	// No store keeps routing local; the socket above stands in for the daemon.
+	m := NewManager()
+	s := Scope{1, "wait-ms"}
+	m.devices[s.key()] = &device{
+		runtime: &daemon{home: home},
+		conn:    &websocket.Conn{},
+		ready:   true,
+		expires: time.Now().Add(time.Minute),
+		tasks:   map[string]*task{"chat": {id: "sess-1", selected: true}},
+	}
+	_, err = m.Call(context.Background(), s, "chat", "wait_ms", map[string]any{"duration_ms": 250})
+	require.NoError(t, err)
+	require.NoError(t, <-served)
+	require.Equal(t, map[string]any{"duration_ms": float64(250)}, <-forwarded,
+		"wait_ms must not carry the injected session_id: WaitMsParams rejects unknown fields")
 }

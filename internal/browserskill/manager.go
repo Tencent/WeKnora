@@ -976,6 +976,13 @@ func (m *Manager) Call(
 		delete(clean, "completion_criteria")
 	}
 	clean["session_id"] = id
+	if method == "wait_ms" {
+		// WaitMsParams never had a session_id field: 0.4.1 silently ignored
+		// the injected one, while 0.6.0 enables deny_unknown_fields on every
+		// tool params struct and fails the call as InvalidParams. Waits are
+		// bound through the request meta scope, so the field is redundant.
+		delete(clean, "session_id")
+	}
 	if helping {
 		// Keep all transports inside the same bounded human-wait budget.
 		if method == "tab_borrow" {
