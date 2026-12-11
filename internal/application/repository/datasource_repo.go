@@ -3,6 +3,7 @@ package repository
 import (
 	"context"
 	"errors"
+	"reflect"
 	"time"
 
 	"github.com/Tencent/WeKnora/internal/types"
@@ -17,6 +18,38 @@ type DataSourceRepository struct {
 }
 
 type preservedSourceConfigurationKey struct{}
+
+// Adding or reordering Wiki roots does not invalidate confirmed document
+// identities. Still fence the old execution below: retaining its checkpoint
+// must never allow an in-flight worker to publish with the previous scope.
+// A normally admitted new source can remain unmanaged after its first sync;
+// that state does not invalidate its already confirmed database checkpoint.
+func preserveExpandedWikiCheckpoint(old, next *types.DataSource) bool {
+	if old.Type != next.Type || (old.Type != types.ConnectorTypeFeishu && old.Type != types.ConnectorTypeLark) ||
+		old.KnowledgeBaseID != next.KnowledgeBaseID || old.TenantID != next.TenantID ||
+		(old.LegacyAccessState != "active" && old.LegacyAccessState != "unmanaged") {
+		return false
+	}
+	a, err := old.ParseConfig()
+	if err != nil || a == nil || len(a.ResourceIDs) == 0 {
+		return false
+	}
+	b, err := next.ParseConfig()
+	if err != nil || b == nil {
+		return false
+	}
+	roots := make(map[string]bool, len(b.ResourceIDs))
+	for _, root := range b.ResourceIDs {
+		roots[root] = true
+	}
+	for _, root := range a.ResourceIDs {
+		if !roots[root] {
+			return false
+		}
+	}
+	a.ResourceIDs, b.ResourceIDs = nil, nil
+	return reflect.DeepEqual(a, b)
+}
 
 // WithPreservedSourceConfiguration prevents a metadata-only save from repairing
 // a legacy hold without revalidation. Actual configuration changes still fence
@@ -119,6 +152,10 @@ func (r *DataSourceRepository) Update(ctx context.Context, ds *types.DataSource)
 				// Configuration changes replace the execution, not the member's
 				// permission. Fence old messages under the source lock so the next
 				// manual sync can immediately use the newly validated config.
+				var retainedCursor types.JSON
+				if preserveExpandedWikiCheckpoint(old, ds) {
+					retainedCursor = append(types.JSON(nil), old.LastSyncCursor...)
+				}
 				now := time.Now().UTC()
 				if err := tx.Model(&types.SyncLog{}).
 					Where("data_source_id=? AND (status IN ? OR execution_claimed=?)",
@@ -133,13 +170,13 @@ func (r *DataSourceRepository) Update(ctx context.Context, ds *types.DataSource)
 				}
 				if err := tx.Model(&types.DataSource{}).Where("id=?", ds.ID).
 					Updates(map[string]any{
-						"legacy_access_state": "active", "last_sync_cursor": nil,
+						"legacy_access_state": "active", "last_sync_cursor": retainedCursor,
 						"last_sync_result": nil, "last_sync_at": nil, "error_message": "",
 					}).Error; err != nil {
 					return err
 				}
 				old.LegacyAccessState = "active"
-				ds.LastSyncCursor, ds.LastSyncResult, ds.LastSyncAt, ds.ErrorMessage = nil, nil, nil, ""
+				ds.LastSyncCursor, ds.LastSyncResult, ds.LastSyncAt, ds.ErrorMessage = retainedCursor, nil, nil, ""
 				if ds.Status == types.DataSourceStatusError {
 					ds.Status = types.DataSourceStatusActive
 				}

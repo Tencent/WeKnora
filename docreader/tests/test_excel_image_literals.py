@@ -1,5 +1,6 @@
+import csv
 import unittest
-from io import BytesIO
+from io import BytesIO, StringIO
 
 from openpyxl import Workbook
 
@@ -26,7 +27,10 @@ class ExcelImageLiteralsTest(unittest.TestCase):
         result = ExcelParser(file_name="source.xlsx", xlsx_chunking_mode="row-aware").parse_into_text(raw)
         self.assertIn("!\\[header](header.png)", result.content)
         self.assertIn("!\\[quoted](http://169.254.169.254/image.png)", result.content)
-        self.assertIn('&lt;IMG src="missing.png">', result.content)
+        # Rendering now quotes cell boundaries with CSV. Verify the decoded
+        # literal cell as well as the image-safety checks on rendered text.
+        cells = [cell for row in csv.reader(StringIO(result.content, newline="")) for cell in row]
+        self.assertIn('HTML: &lt;IMG src="missing.png">', cells)
         self.assertNotIn("![", result.content)
         self.assertNotIn("<IMG", result.content)
         self.assertIn("ordinary value", result.content)

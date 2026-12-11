@@ -135,6 +135,23 @@ func runSyncMode[N any](
 	if cursor != nil && cursor.ConnectorCursor != nil {
 		prevTimes = ops.DecodeCursorTimes(cursor.ConnectorCursor)
 	}
+	if history, ok := any(ops).(interface {
+		IdentityHistoryTimes() map[string]map[string]string
+	}); ok {
+		for root, identities := range history.IdentityHistoryTimes() {
+			if prevTimes == nil {
+				prevTimes = map[string]map[string]string{}
+			}
+			if prevTimes[root] == nil {
+				prevTimes[root] = map[string]string{}
+			}
+			for token, unknownRevision := range identities {
+				if _, confirmed := prevTimes[root][token]; !confirmed {
+					prevTimes[root][token] = unknownRevision
+				}
+			}
+		}
+	}
 
 	newTimes := make(map[string]map[string]string)
 	// Retain unvisited/deferred removals in intermediate checkpoints. A crash
@@ -262,6 +279,20 @@ func runSyncMode[N any](
 				if prev, ok := prevTimes[resourceID]; ok {
 					prevEdit, hadPrev = prev[tok]
 				}
+			}
+			if history, ok := any(ops).(interface{ PriorRevisionMatches(N) bool }); ok && history.PriorRevisionMatches(node) {
+				hadPrev, prevEdit = true, editTimeStr
+			}
+			if aliases, ok := any(ops).(interface{ ListingOnly(N) bool }); ok && aliases.ListingOnly(node) {
+				// A known duplicate remains enumerated: do not publish it again or
+				// interpret deduplication as source deletion. Preserve its checkpoint.
+				if hadPrev {
+					newTimes[resourceID][tok] = prevEdit
+				}
+				if err := checkpointProcessed(); err != nil {
+					return nil, err
+				}
+				continue
 			}
 
 			if !forceFull && reparsedVersions[tok] == editTimeStr && editTimeStr != "" {

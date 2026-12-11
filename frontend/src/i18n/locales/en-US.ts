@@ -7259,6 +7259,13 @@ export default {
     hoursAgo: '{n}h ago',
     daysAgo: '{n}d ago',
     syncError: {
+      feishu_export_timeout: "Feishu document export timed out; retry on the next sync.",
+      feishu_export_forbidden: "Feishu denied export; check document export permissions and app authorization.",
+      feishu_download_forbidden: "Feishu denied download; check file download permissions and app authorization.",
+      feishu_file_too_large: "The Feishu file or response exceeds the supported size limit.",
+      feishu_auth_or_permission: "Feishu authentication or authorization failed; check application, user and resource access.",
+      feishu_rate_limited: "Feishu rate limited the request; retry later.",
+      feishu_timeout: "Feishu request timed out; retry on the next sync.",
       safe_staging_empty_parsed_content: 'No extractable text. Add text or choose a parser that supports this content; other documents continue syncing.',
       dingtalk_document_failed: 'DingTalk document could not be read; check access and retry the sync.',
       dingtalk_resource_failed: 'DingTalk resource is unavailable; check access and the saved selection, then retry.',

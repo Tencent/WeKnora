@@ -1301,6 +1301,13 @@ export default {
       loadNotFoundHint: "folder_token 不存在或已删除，请确认从飞书云盘文件夹 URL 复制的 token 正确。",
     },
     syncError: {
+      feishu_export_timeout: '飞书文档导出超时，将在下次同步重试。',
+      feishu_export_forbidden: '飞书拒绝导出，请检查文档导出权限及应用授权。',
+      feishu_download_forbidden: '飞书拒绝下载，请检查文件下载权限及应用授权。',
+      feishu_file_too_large: '飞书文件或响应超过支持的大小限制。',
+      feishu_auth_or_permission: '飞书身份或权限不足，请检查应用、用户授权及资源访问权限。',
+      feishu_rate_limited: '飞书请求受到限流，将稍后重试。',
+      feishu_timeout: '飞书请求超时，将在下次同步重试。',
       safe_staging_empty_parsed_content: '未提取到可解析文本，请补充文本内容或选择支持该内容的解析器；其他文档会继续同步。',
       dingtalk_document_failed: '无法读取钉钉文档，请检查访问权限后重试同步。',
       dingtalk_resource_failed: '钉钉资源不可用，请检查访问权限和已选资源后重试。',

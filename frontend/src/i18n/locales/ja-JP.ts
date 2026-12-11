@@ -7158,6 +7158,13 @@ const messages = {
     hoursAgo: '{n}時間前',
     daysAgo: '{n}日前',
     syncError: {
+      feishu_export_timeout: 'Feishu 文書のエクスポートがタイムアウトしました。次回の同期で再試行します。',
+      feishu_export_forbidden: 'Feishu がエクスポートを拒否しました。文書とアプリの権限を確認してください。',
+      feishu_download_forbidden: 'Feishu がダウンロードを拒否しました。ファイルとアプリの権限を確認してください。',
+      feishu_file_too_large: 'Feishu のファイルまたは応答がサイズ上限を超えています。',
+      feishu_auth_or_permission: 'Feishu の認証または権限が不足しています。アプリ、ユーザー、リソースの権限を確認してください。',
+      feishu_rate_limited: 'Feishu のリクエスト制限に達しました。後で再試行します。',
+      feishu_timeout: 'Feishu のリクエストがタイムアウトしました。次回の同期で再試行します。',
       safe_staging_empty_parsed_content: '抽出可能なテキストがありません。テキストを追加するか、対応するパーサーを選択してください。他の文書の同期は継続します。',
       dingtalk_document_failed: 'DingTalkドキュメントを読み取れません。アクセス権限を確認して同期を再試行してください。',
       dingtalk_resource_failed: 'DingTalkリソースを利用できません。アクセス権限と選択したリソースを確認して再試行してください。',
