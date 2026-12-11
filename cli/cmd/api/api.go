@@ -419,6 +419,8 @@ func emitRawBody(body []byte, fopts *cmdutil.FormatOptions) error {
 			decoder.UseNumber()
 			if err := decoder.Decode(&bodyAny); err != nil {
 				bodyAny = string(body)
+			} else if _, err := decoder.Token(); err != io.EOF {
+				bodyAny = string(body)
 			}
 		}
 		return fopts.Emit(out, bodyAny, nil)
