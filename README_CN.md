@@ -416,10 +416,11 @@ make dev-frontend   # 启动前端（新终端）
 
 ## 贡献指南
 
-欢迎通过 [Issue](https://github.com/Tencent/WeKnora/issues) 反馈问题或提交 Pull Request。
+欢迎通过 [Issue](https://github.com/Tencent/WeKnora/issues) 反馈问题或提交 Pull Request。提交 PR 前请务必先阅读 [贡献者指南（CONTRIBUTING.md）](./CONTRIBUTING.md)（包含 PR 频率与数量限制、AI Agent 贡献规范以及本地 Review 与复测要求）。
 
-- **流程：** Fork → 新建分支 → 提交更改 → 创建 PR
+- **流程：** Fork → 新建分支 → 提交更改 → 本地自查 Review 与复测 → 创建 PR
 - **规范：** 使用 `gofmt` 格式化代码，遵循 [Conventional Commits](https://www.conventionalcommits.org/) 提交（`feat:` / `fix:` / `docs:` / `test:` / `refactor:`）
+- **规约：** 详见 [CONTRIBUTING.md](./CONTRIBUTING.md)（单人 24 小时最多 3 个 PR、Open PR 总数不超过 20 个，维护者不受限；禁止 Agent 批量提 PR）
 
 <details>
 <summary><b>验证方式</b></summary>

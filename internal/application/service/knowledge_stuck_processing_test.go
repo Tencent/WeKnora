@@ -216,7 +216,7 @@ func TestHousekeepingRearmsWikiTriggerForDurablyHeldRows(t *testing.T) {
 	queue := &wikiGuardTaskQueue{}
 	svc := newHousekeepingSvcForTest(db)
 	svc.task = queue
-	stale := time.Now().Add(-3 * time.Hour)
+	stale := time.Now().UTC().Add(-3 * time.Hour)
 	for _, id := range []string{"k-1", "k-2"} {
 		require.NoError(t, db.Exec(
 			`INSERT INTO knowledges (id, tenant_id, knowledge_base_id, parse_status, updated_at)

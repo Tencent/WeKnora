@@ -3,16 +3,24 @@ package database
 import (
 	"context"
 	"database/sql"
+	"errors"
 	"fmt"
+	"net/url"
 	"os"
+	"path/filepath"
+	"strconv"
 	"strings"
 	"sync"
+	"time"
 
 	"github.com/Tencent/WeKnora/internal/logger"
+	"github.com/Tencent/WeKnora/migrations"
 	"github.com/golang-migrate/migrate/v4"
-	_ "github.com/golang-migrate/migrate/v4/database/postgres"
+	migratedb "github.com/golang-migrate/migrate/v4/database"
+	postgresmigrate "github.com/golang-migrate/migrate/v4/database/postgres"
 	sqlite3migrate "github.com/golang-migrate/migrate/v4/database/sqlite3"
 	_ "github.com/golang-migrate/migrate/v4/source/file"
+	"github.com/golang-migrate/migrate/v4/source/iofs"
 )
 
 var (
@@ -95,6 +103,190 @@ type MigrationOptions struct {
 	// parsing a URL-based DSN, which avoids breakage when the path contains
 	// spaces (e.g. macOS "Application Support").
 	SQLiteDBPath string
+
+	// MigrationsDir overrides the embedded migration SQL files with a local
+	// filesystem directory (used by tests exercising partial upgrade paths).
+	MigrationsDir string
+}
+
+// ownedMigrateDriver wraps a golang-migrate database.Driver so Close() releases
+// both the checked-out driver connection and the underlying *sql.DB pool.
+type ownedMigrateDriver struct {
+	migratedb.Driver
+	sqlDB *sql.DB
+}
+
+func (d *ownedMigrateDriver) Close() error {
+	var drvErr, dbErr error
+	if d.Driver != nil {
+		drvErr = d.Driver.Close()
+	}
+	if d.sqlDB != nil {
+		dbErr = d.sqlDB.Close()
+	}
+	return errors.Join(drvErr, dbErr)
+}
+
+func parsePostgresMigrateConfig(dsn string) (string, *postgresmigrate.Config, error) {
+	cfg := &postgresmigrate.Config{
+		MultiStatementMaxSize: postgresmigrate.DefaultMultiStatementMaxSize,
+	}
+	purl, err := url.Parse(dsn)
+	if err != nil || (purl.Scheme != "postgres" && purl.Scheme != "postgresql") {
+		return dsn, cfg, nil
+	}
+	// Populate Config identically to golang-migrate/database/postgres.Open so
+	// advisory lock IDs (which hash DatabaseName=purl.Path) and x-* query
+	// options stay 100% compatible with scripts/migrate.sh and older replicas.
+	cfg.DatabaseName = purl.Path
+	q := purl.Query()
+	cfg.MigrationsTable = q.Get("x-migrations-table")
+	if s := q.Get("x-migrations-table-quoted"); len(s) > 0 {
+		quoted, err := strconv.ParseBool(s)
+		if err != nil {
+			return "", nil, fmt.Errorf("unable to parse option x-migrations-table-quoted: %w", err)
+		}
+		cfg.MigrationsTableQuoted = quoted
+	}
+	if len(cfg.MigrationsTable) > 0 && cfg.MigrationsTableQuoted &&
+		(cfg.MigrationsTable[0] != '"' || cfg.MigrationsTable[len(cfg.MigrationsTable)-1] != '"') {
+		return "", nil, fmt.Errorf(
+			"x-migrations-table must be quoted when x-migrations-table-quoted is enabled, current value is: %s",
+			cfg.MigrationsTable,
+		)
+	}
+	if s := q.Get("x-statement-timeout"); s != "" {
+		timeoutMs, err := strconv.Atoi(s)
+		if err != nil {
+			return "", nil, fmt.Errorf("unable to parse option x-statement-timeout: %w", err)
+		}
+		cfg.StatementTimeout = time.Duration(timeoutMs) * time.Millisecond
+	}
+	if s := q.Get("x-multi-statement-max-size"); len(s) > 0 {
+		maxSize, err := strconv.Atoi(s)
+		if err != nil {
+			return "", nil, fmt.Errorf("unable to parse option x-multi-statement-max-size: %w", err)
+		}
+		if maxSize > 0 {
+			cfg.MultiStatementMaxSize = maxSize
+		}
+	}
+	if s := q.Get("x-multi-statement"); len(s) > 0 {
+		enabled, err := strconv.ParseBool(s)
+		if err != nil {
+			return "", nil, fmt.Errorf("unable to parse option x-multi-statement: %w", err)
+		}
+		cfg.MultiStatementEnabled = enabled
+	}
+	return migrate.FilterCustomQuery(purl).String(), cfg, nil
+}
+
+func openPostgresMigrateDriver(dsn string) (migratedb.Driver, error) {
+	connDSN, cfg, err := parsePostgresMigrateConfig(dsn)
+	if err != nil {
+		return nil, err
+	}
+	sqlDB, err := sql.Open("postgres", connDSN)
+	if err != nil {
+		return nil, fmt.Errorf("failed to open postgres db for migration: %w", err)
+	}
+	ctx := context.Background()
+	conn, err := sqlDB.Conn(ctx)
+	if err != nil {
+		_ = sqlDB.Close()
+		return nil, fmt.Errorf("failed to acquire postgres connection for migration: %w", err)
+	}
+	px, err := postgresmigrate.WithConnection(ctx, conn, cfg)
+	if err != nil {
+		_ = conn.Close()
+		_ = sqlDB.Close()
+		return nil, fmt.Errorf("failed to create postgres migrate driver: %w", err)
+	}
+	return &ownedMigrateDriver{Driver: px, sqlDB: sqlDB}, nil
+}
+
+func sqlitePathFromMigrateDSN(dsn string) string {
+	raw := strings.TrimSpace(strings.TrimPrefix(dsn, "sqlite3://"))
+	if raw == "" || raw == ":memory:" || strings.HasPrefix(raw, "file:") {
+		return raw
+	}
+	// A sqlite3:// DSN carries URL query params rather than a literal filename
+	// containing '?'. Convert to a file: URI so query options are parsed and
+	// validated instead of escaped into the filename.
+	return "file:" + raw
+}
+
+func openSQLiteMigrateDriver(dbPath string) (migratedb.Driver, *sql.DB, error) {
+	if err := validateWritableSQLitePath(dbPath); err != nil {
+		return nil, nil, err
+	}
+	sqlDB, err := sql.Open("sqlite3", BuildSQLiteMigrateDSN(dbPath))
+	if err != nil {
+		return nil, nil, fmt.Errorf("failed to open sqlite db for migration: %w", err)
+	}
+	dbDriver, err := sqlite3migrate.WithInstance(sqlDB, &sqlite3migrate.Config{})
+	if err != nil {
+		_ = sqlDB.Close()
+		return nil, nil, fmt.Errorf("failed to create sqlite3 migrate driver: %w", err)
+	}
+	return dbDriver, sqlDB, nil
+}
+
+func openMigrateInstance(dsn string, opts MigrationOptions) (*migrate.Migrate, *sql.DB, error) {
+	isSQLite := opts.SQLiteDBPath != "" || strings.HasPrefix(dsn, "sqlite3://")
+
+	var (
+		dbDriver    migratedb.Driver
+		sqliteSQLDB *sql.DB
+		dbName      string
+		err         error
+	)
+	if isSQLite {
+		dbPath := opts.SQLiteDBPath
+		if dbPath == "" {
+			dbPath = sqlitePathFromMigrateDSN(dsn)
+		}
+		dbName = "sqlite3"
+		dbDriver, sqliteSQLDB, err = openSQLiteMigrateDriver(dbPath)
+	} else {
+		dbName = "postgres"
+		dbDriver, err = openPostgresMigrateDriver(dsn)
+	}
+	if err != nil {
+		return nil, nil, err
+	}
+
+	if opts.MigrationsDir != "" {
+		sourceURL := opts.MigrationsDir
+		if !strings.HasPrefix(sourceURL, "file://") {
+			sourceURL = "file://" + filepath.ToSlash(sourceURL)
+		}
+		m, err := migrate.NewWithDatabaseInstance(sourceURL, dbName, dbDriver)
+		if err != nil {
+			_ = dbDriver.Close()
+			return nil, nil, fmt.Errorf("failed to create migrate instance: %w", err)
+		}
+		return m, sqliteSQLDB, nil
+	}
+
+	fsys := migrations.VersionedFS
+	subdir := "versioned"
+	if isSQLite {
+		fsys = migrations.SQLiteFS
+		subdir = "sqlite"
+	}
+	srcDriver, err := iofs.New(fsys, subdir)
+	if err != nil {
+		_ = dbDriver.Close()
+		return nil, nil, fmt.Errorf("failed to create embedded migration source: %w", err)
+	}
+	m, err := migrate.NewWithInstance("iofs", srcDriver, dbName, dbDriver)
+	if err != nil {
+		_ = srcDriver.Close()
+		_ = dbDriver.Close()
+		return nil, nil, fmt.Errorf("failed to create migrate instance: %w", err)
+	}
+	return m, sqliteSQLDB, nil
 }
 
 // RunMigrationsWithOptions executes all pending database migrations with custom options
@@ -103,44 +295,11 @@ func RunMigrationsWithOptions(dsn string, opts MigrationOptions) error {
 
 	logger.Infof(ctx, "Starting database migration...")
 
-	migrationsPath := "file://migrations/versioned"
-	if strings.HasPrefix(dsn, "sqlite3://") {
-		migrationsPath = "file://migrations/sqlite"
-	}
-
-	var m *migrate.Migrate
-	if opts.SQLiteDBPath != "" {
-		sqlDB, err := sql.Open("sqlite3", opts.SQLiteDBPath)
-		if err != nil {
-			logger.Errorf(ctx, "Failed to open sqlite db for migration: %v", err)
-			wrapped := fmt.Errorf("failed to open sqlite db for migration: %w", err)
-			setMigrationState(0, false, wrapped.Error(), false)
-			return wrapped
-		}
-		driver, err := sqlite3migrate.WithInstance(sqlDB, &sqlite3migrate.Config{})
-		if err != nil {
-			sqlDB.Close()
-			logger.Errorf(ctx, "Failed to create sqlite3 migrate driver: %v", err)
-			wrapped := fmt.Errorf("failed to create sqlite3 migrate driver: %w", err)
-			setMigrationState(0, false, wrapped.Error(), false)
-			return wrapped
-		}
-		m, err = migrate.NewWithDatabaseInstance(migrationsPath, "sqlite3", driver)
-		if err != nil {
-			logger.Errorf(ctx, "Failed to create migrate instance: %v", err)
-			wrapped := fmt.Errorf("failed to create migrate instance: %w", err)
-			setMigrationState(0, false, wrapped.Error(), false)
-			return wrapped
-		}
-	} else {
-		var err error
-		m, err = migrate.New(migrationsPath, dsn)
-		if err != nil {
-			logger.Errorf(ctx, "Failed to create migrate instance: %v", err)
-			wrapped := fmt.Errorf("failed to create migrate instance: %w", err)
-			setMigrationState(0, false, wrapped.Error(), false)
-			return wrapped
-		}
+	m, sqliteSQLDB, err := openMigrateInstance(dsn, opts)
+	if err != nil {
+		logger.Errorf(ctx, "Failed to initialize migration: %v", err)
+		setMigrationState(0, false, err.Error(), false)
+		return err
 	}
 	defer m.Close()
 
@@ -165,8 +324,8 @@ func RunMigrationsWithOptions(dsn string, opts MigrationOptions) error {
 			if err := recoverFromDirtyState(ctx, m, oldVersion); err != nil {
 				return captureMigrationFailure(m, err)
 			}
-			// Update oldVersion after recovery
-			oldVersion, _, _ = m.Version()
+			// Update oldVersion and versionErr after recovery (e.g. Force(-1) resets to ErrNilVersion).
+			oldVersion, _, versionErr = m.Version()
 		} else {
 			// Calculate the version to force to (usually the previous version)
 			forceVersion := int(oldVersion) - 1
@@ -187,6 +346,28 @@ func RunMigrationsWithOptions(dsn string, opts MigrationOptions) error {
 				forceVersion,
 				forceVersion,
 			))
+		}
+	}
+
+	// Repair missing v0.7.0–v0.7.2 SQLite baseline objects on existing DBs
+	// before applying pending embedded migrations.
+	if sqliteSQLDB != nil && opts.MigrationsDir == "" && versionErr == nil && oldVersion < 23 {
+		skipV9, repairErr := repairLegacySQLiteV07Baseline(ctx, sqliteSQLDB, oldVersion)
+		if repairErr != nil {
+			return captureMigrationFailure(m, repairErr)
+		}
+		if skipV9 {
+			if oldVersion < 8 {
+				if err := m.Migrate(8); err != nil && err != migrate.ErrNoChange {
+					return captureMigrationFailure(m, fmt.Errorf("failed to migrate legacy SQLite to v8: %w", err))
+				}
+			}
+			if err := m.Force(9); err != nil {
+				return captureMigrationFailure(
+					m,
+					fmt.Errorf("failed to mark legacy v9 allow_memory migration applied: %w", err),
+				)
+			}
 		}
 	}
 
@@ -298,27 +479,45 @@ func recoverFromDirtyState(ctx context.Context, m *migrate.Migrate, dirtyVersion
 	return nil
 }
 
-// GetMigrationVersion returns the current migration version
+// GetMigrationVersion returns the current migration version for the configured
+// DB_DRIVER ("postgres" or "sqlite").
 func GetMigrationVersion() (uint, bool, error) {
-	sslMode, err := ResolvePostgresSSLMode()
+	driver := strings.ToLower(strings.TrimSpace(os.Getenv("DB_DRIVER")))
+	switch driver {
+	case DialectSQLite:
+		dbPath := os.Getenv("DB_PATH")
+		if dbPath == "" {
+			dbPath = "./data/weknora.db"
+		}
+		return GetMigrationVersionWithOptions("sqlite3://"+dbPath, MigrationOptions{
+			SQLiteDBPath: dbPath,
+		})
+	case "", DialectPostgres:
+		sslMode, err := ResolvePostgresSSLMode()
+		if err != nil {
+			return 0, false, err
+		}
+		dbURL := BuildPostgresURL(
+			os.Getenv("DB_USER"),
+			os.Getenv("DB_PASSWORD"),
+			os.Getenv("DB_HOST"),
+			os.Getenv("DB_PORT"),
+			os.Getenv("DB_NAME"),
+			sslMode,
+			"",
+		)
+		return GetMigrationVersionWithOptions(dbURL, MigrationOptions{})
+	default:
+		return 0, false, fmt.Errorf("unsupported database driver: %s", driver)
+	}
+}
+
+// GetMigrationVersionWithOptions returns the current migration version using
+// the provided DSN and migration options.
+func GetMigrationVersionWithOptions(dsn string, opts MigrationOptions) (uint, bool, error) {
+	m, _, err := openMigrateInstance(dsn, opts)
 	if err != nil {
 		return 0, false, err
-	}
-	dbURL := BuildPostgresURL(
-		os.Getenv("DB_USER"),
-		os.Getenv("DB_PASSWORD"),
-		os.Getenv("DB_HOST"),
-		os.Getenv("DB_PORT"),
-		os.Getenv("DB_NAME"),
-		sslMode,
-		"",
-	)
-
-	migrationsPath := "file://migrations/versioned"
-
-	m, err := migrate.New(migrationsPath, dbURL)
-	if err != nil {
-		return 0, false, fmt.Errorf("failed to create migrate instance: %w", err)
 	}
 	defer m.Close()
 
