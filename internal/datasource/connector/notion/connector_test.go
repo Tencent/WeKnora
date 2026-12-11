@@ -243,10 +243,12 @@ func TestPropertyToString(t *testing.T) {
 			value: map[string]interface{}{
 				"type": "rich_text",
 				"rich_text": []interface{}{
-					map[string]interface{}{"plain_text": "Hello"},
+					map[string]interface{}{"plain_text": "Release "},
+					map[string]interface{}{"plain_text": "v2"},
+					map[string]interface{}{"plain_text": " is ready."},
 				},
 			},
-			expected: "Hello",
+			expected: "Release v2 is ready.",
 		},
 		{
 			name: "number",
