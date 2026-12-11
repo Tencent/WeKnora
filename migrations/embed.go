@@ -1,3 +1,4 @@
+// Package migrations embeds versioned PostgreSQL and SQLite SQL migration files.
 package migrations
 
 import "embed"

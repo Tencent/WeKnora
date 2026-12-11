@@ -1,3 +1,4 @@
+// Package dialect provides lightweight GORM SQL dialect detection helpers.
 package dialect
 
 import "gorm.io/gorm"
@@ -12,10 +13,10 @@ const (
 // Name returns the active GORM dialector name ("postgres", "sqlite", ...),
 // or an empty string if db or its dialector is nil.
 func Name(db *gorm.DB) string {
-	if db == nil || db.Dialector == nil {
+	if db == nil || db.Config == nil || db.Dialector == nil {
 		return ""
 	}
-	return db.Dialector.Name()
+	return db.Name()
 }
 
 // IsPostgres reports whether db uses the PostgreSQL GORM dialector.

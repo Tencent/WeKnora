@@ -94,6 +94,11 @@ func ResolveSQLiteStartupPath(dbPath string) string {
 	if !IsInMemorySQLitePath(trimmed) {
 		return dbPath
 	}
+	// Preserve invalid or read-only URIs so OpenSQLite / migrator reject them
+	// explicitly instead of rewriting them into a writable memory database.
+	if validateWritableSQLitePath(trimmed) != nil {
+		return dbPath
+	}
 	if strings.HasPrefix(trimmed, "file:") {
 		rest, _, _ := strings.Cut(trimmed[len("file:"):], "#")
 		base, rawQuery, hasQuery := strings.Cut(rest, "?")
@@ -125,12 +130,19 @@ func validateWritableSQLitePath(dbPath string) error {
 	if err != nil {
 		return fmt.Errorf("invalid SQLite URI query in %q: %w", dbPath, err)
 	}
-	if strings.EqualFold(q.Get("mode"), "ro") {
-		return fmt.Errorf("SQLite URI %q requests mode=ro and cannot be opened for write/migration", dbPath)
+	for _, mode := range q["mode"] {
+		if strings.EqualFold(strings.TrimSpace(mode), "ro") {
+			return fmt.Errorf("SQLite URI %q requests mode=ro and cannot be opened for write/migration", dbPath)
+		}
 	}
-	switch strings.ToLower(strings.TrimSpace(q.Get("immutable"))) {
-	case "1", "true", "on", "yes":
-		return fmt.Errorf("SQLite URI %q requests immutable access and cannot be opened for write/migration", dbPath)
+	for _, imm := range q["immutable"] {
+		switch strings.ToLower(strings.TrimSpace(imm)) {
+		case "1", "true", "on", "yes":
+			return fmt.Errorf(
+				"SQLite URI %q requests immutable access and cannot be opened for write/migration",
+				dbPath,
+			)
+		}
 	}
 	return nil
 }
@@ -438,7 +450,7 @@ func isTypedNil(v any) bool {
 	}
 	rv := reflect.ValueOf(v)
 	switch rv.Kind() {
-	case reflect.Ptr, reflect.Interface, reflect.Map, reflect.Slice, reflect.Func, reflect.Chan:
+	case reflect.Pointer, reflect.Interface, reflect.Map, reflect.Slice, reflect.Func, reflect.Chan:
 		return rv.IsNil()
 	default:
 		return false

@@ -324,8 +324,8 @@ func RunMigrationsWithOptions(dsn string, opts MigrationOptions) error {
 			if err := recoverFromDirtyState(ctx, m, oldVersion); err != nil {
 				return captureMigrationFailure(m, err)
 			}
-			// Update oldVersion after recovery
-			oldVersion, _, _ = m.Version()
+			// Update oldVersion and versionErr after recovery (e.g. Force(-1) resets to ErrNilVersion).
+			oldVersion, _, versionErr = m.Version()
 		} else {
 			// Calculate the version to force to (usually the previous version)
 			forceVersion := int(oldVersion) - 1

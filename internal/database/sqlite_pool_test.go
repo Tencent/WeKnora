@@ -386,7 +386,7 @@ func TestOpenSQLiteAccessModeHandling(t *testing.T) {
 		require.NoError(t, seedDB.Exec("CREATE TABLE keep (id INTEGER PRIMARY KEY)").Error)
 		require.NoError(t, CloseDB(seedDB))
 
-		for _, suffix := range []string{"?mode=ro", "?immutable=1", "?mode=ro&_auth_pass=a;b"} {
+		for _, suffix := range []string{"?mode=ro", "?mode=rw&mode=ro", "?immutable=1", "?mode=ro&_auth_pass=a;b"} {
 			uri := "file:" + filepath.ToSlash(existing) + suffix
 			db, err := OpenSQLite(uri, nil)
 			require.Error(t, err, "OpenSQLite must reject %s", suffix)
@@ -395,6 +395,11 @@ func TestOpenSQLiteAccessModeHandling(t *testing.T) {
 			err = RunMigrationsWithOptions("sqlite3://unused", MigrationOptions{SQLiteDBPath: uri})
 			require.Error(t, err, "RunMigrationsWithOptions must reject %s", suffix)
 		}
+
+		// Read-only or malformed in-memory URIs must not be rewritten into writable memory DBs.
+		roMem := "file::memory:?mode=ro"
+		require.Equal(t, roMem, ResolveSQLiteStartupPath(roMem))
+		require.Equal(t, "", DialectName(&gorm.DB{}))
 
 		// Verify schema_migrations was never created by the rejected migration attempts.
 		verifyDB, err := sql.Open("sqlite3", BuildSQLiteReadDSN(existing))
