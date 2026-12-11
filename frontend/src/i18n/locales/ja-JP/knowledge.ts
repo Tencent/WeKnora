@@ -477,6 +477,12 @@ export default {
     titleReparse: '再解析の確認',
     confirmReparse: '確定して再解析',
     reparseSource: '再解析するドキュメント',
+    reparseKb: '現在のナレッジベース設定',
+    reparsePrevious: 'この文書の前回の設定',
+    reparseEach: '各文書の前回の設定を使用',
+    reparseCounts: '対象 {count} 件、スキップ {skipped} 件',
+    reparseSaveHint: '確定すると、選択した文書に設定が保存されます。',
+    reparseLoadFailed: '設定を取得できませんでした。再試行してください。',
     reparseHint: '前回の解析設定を引き継ぎます。ここで変更できます',
     manualCharCount: '{count}文字'
   },
