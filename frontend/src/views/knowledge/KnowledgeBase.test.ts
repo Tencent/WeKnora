@@ -2,11 +2,26 @@ import assert from 'node:assert/strict'
 import test, { type TestContext } from 'node:test'
 import * as vue from 'vue'
 import * as stall from '../../utils/knowledgeProcessingStall.ts'
+import * as kbPermission from '../../utils/kbPermission.ts'
 import { change, fixture, flush } from '../../test-utils/vueFixture.ts'
 
-async function setup(t: TestContext, translate = (key: string, _params?: unknown) => key) {
+type SetupOverrides = {
+  auth?: Record<string, unknown>
+  orgStore?: Record<string, unknown>
+}
+
+async function setup(
+  t: TestContext,
+  translate = (key: string, _params?: unknown) => key,
+  overrides: SetupOverrides = {},
+) {
   const f = fixture(t)
   const route = vue.reactive({ params: { kbId: 'kb' }, query: {} })
+  const auth = overrides.auth ?? { hasRole: () => true }
+  const orgStore = overrides.orgStore ?? {
+    sharedKnowledgeBases: [],
+    getKBPermission: () => 'owner',
+  }
   const hook = {
     cardList: vue.ref([{ id: 'doc', parse_status: 'completed' }]), total: vue.ref(1), moreIndex: vue.ref(-1),
     details: vue.reactive({ id: 'doc' }), getKnowled: t.mock.fn(async (_query?: { page: number }, _kbId?: string) => {}),
@@ -28,8 +43,8 @@ async function setup(t: TestContext, translate = (key: string, _params?: unknown
     'tdesign-vue-next': { MessagePlugin: { success() {}, error() {}, info() {}, warning() {} } },
     '@/hooks/useKnowledgeBase': () => hook,
     '@/stores/ui': { useUIStore: () => ({ clearSelectedTagIds() {} }) },
-    '@/stores/organization': { useOrganizationStore: () => ({ sharedKnowledgeBases: [], getKBPermission: () => 'owner' }) },
-    '@/stores/auth': { useAuthStore: () => ({ hasRole: () => true }) },
+    '@/stores/organization': { useOrganizationStore: () => orgStore },
+    '@/stores/auth': { useAuthStore: () => auth },
     '@/stores/chatResources': { useChatResourcesStore: () => ({
       fetchKnowledgeBaseById, rawKnowledgeBases: [], async ensureKnowledgeBases() {},
     }) },
@@ -38,7 +53,11 @@ async function setup(t: TestContext, translate = (key: string, _params?: unknown
     '@/stores/uploadTasks': { useUploadTasksStore: () => ({}) },
     '@/hooks/useMarqueeSelect': { useMarqueeSelect: () => ({}) },
     '@/composables/useAssistantPageContext': { useAssistantPageContext() {} },
-    '@/utils/kbPermission': { permissionCanEditKB: () => true, permissionCanManageKB: () => true },
+    '@/utils/kbPermission': {
+      ...kbPermission,
+      permissionCanEditKB: () => true,
+      permissionCanManageKB: () => true,
+    },
     '@/utils/knowledgeDeletion': { waitForKnowledgeDeletion }, '@/utils/knowledgeTrace': {},
     '@/utils/knowledgeProcessingStall': stall, '@/api/wiki': {}, '@/api/knowledge-base': {},
     '@/api/knowledge-base/index': {
@@ -327,4 +346,101 @@ test('does not loop on an empty page and retries the same page on scroll', async
   f.vm.handleScroll()
   await flush()
   assert.deepEqual(f.hook.getKnowled.mock.calls.map(call => call.arguments[0]?.page), [2, 2])
+})
+
+// --- KB ACL v2 (frontend PR-F2 / design v2 §3.3): member list entry ---------
+//
+// The detail page renders the standalone "manage members" entry only for a
+// members-only KB `admin` who cannot open the KB settings modal; creator /
+// tenant admin keep the settings entry, and the tenant-viewer + KB-admin
+// combination (review P1-7 ④) must never surface either entry.
+
+const ROLE_LEVELS: Record<string, number> = { viewer: 10, contributor: 20, admin: 30, owner: 40 }
+
+function roleAuth(role: string, userId = 'u-member') {
+  return {
+    currentTenantRole: role,
+    isLiteMode: false,
+    user: { id: userId },
+    hasRole: (min: string) => (ROLE_LEVELS[role] ?? 0) >= (ROLE_LEVELS[min] ?? 0),
+  }
+}
+
+function membersKb(overrides: Record<string, unknown> = {}) {
+  return {
+    id: 'kb',
+    type: 'document',
+    visibility: 'members',
+    my_kb_role: 'admin',
+    creator_id: 'u-creator',
+    ...overrides,
+  }
+}
+
+const NO_SHARE_ORG_STORE = () => ({
+  sharedKnowledgeBases: [],
+  getKBPermission: () => '',
+  canManageKB: () => false,
+  canEditKB: () => false,
+})
+
+test('a members-only KB admin member gets the standalone manage-members entry', async t => {
+  const f = await setup(t, undefined, {
+    auth: roleAuth('contributor'),
+    orgStore: NO_SHARE_ORG_STORE(),
+  })
+  f.vm.kbInfo = membersKb()
+  await flush()
+  assert.equal(f.vm.canManageKBMembersHere, true)
+  assert.equal(f.vm.canManage, false, 'KB admin members must not open KB settings')
+  assert.equal(f.vm.canOpenMemberManage, true)
+  assert.equal(f.vm.membersOnlyBadgeVisible, true)
+})
+
+test('a tenant viewer holding my_kb_role=admin can manage nothing (P1-7④ regression)', async t => {
+  const f = await setup(t, undefined, {
+    auth: roleAuth('viewer'),
+    orgStore: NO_SHARE_ORG_STORE(),
+  })
+  f.vm.kbInfo = membersKb()
+  await flush()
+  assert.equal(f.vm.canManageKBMembersHere, false)
+  assert.equal(f.vm.canOpenMemberManage, false)
+  assert.equal(f.vm.canManage, false)
+})
+
+test('creator keeps the settings entry instead of the standalone member entry', async t => {
+  const f = await setup(t, undefined, {
+    auth: roleAuth('contributor', 'u-creator'),
+    orgStore: NO_SHARE_ORG_STORE(),
+  })
+  f.vm.kbInfo = membersKb()
+  await flush()
+  assert.equal(f.vm.canManageKBMembersHere, true)
+  assert.equal(f.vm.canManage, true)
+  assert.equal(f.vm.canOpenMemberManage, false)
+})
+
+test('a tenant admin keeps the settings entry instead of the standalone member entry', async t => {
+  const f = await setup(t, undefined, {
+    auth: roleAuth('admin'),
+    orgStore: { ...NO_SHARE_ORG_STORE(), getKBPermission: () => 'owner' },
+  })
+  f.vm.kbInfo = membersKb()
+  await flush()
+  assert.equal(f.vm.canManageKBMembersHere, true)
+  assert.equal(f.vm.canManage, true)
+  assert.equal(f.vm.canOpenMemberManage, false)
+})
+
+test('a tenant KB without a members-only badge renders no member UI', async t => {
+  const f = await setup(t, undefined, {
+    auth: roleAuth('contributor'),
+    orgStore: NO_SHARE_ORG_STORE(),
+  })
+  f.vm.kbInfo = { id: 'kb', type: 'document', creator_id: 'u-creator' }
+  await flush()
+  assert.equal(f.vm.canManageKBMembersHere, false)
+  assert.equal(f.vm.canOpenMemberManage, false)
+  assert.equal(f.vm.membersOnlyBadgeVisible, false)
 })

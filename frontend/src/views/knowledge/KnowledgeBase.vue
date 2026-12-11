@@ -12,10 +12,13 @@ import KBSwitcherDropdown from '@/components/KBSwitcherDropdown.vue';
 import { useUIStore } from '@/stores/ui';
 import { useOrganizationStore } from '@/stores/organization';
 import { useAuthStore } from '@/stores/auth';
-import { permissionCanEditKB, permissionCanManageKB } from '@/utils/kbPermission';
+import { canManageKBMembers, permissionCanEditKB, permissionCanManageKB } from '@/utils/kbPermission';
+import type { KBVisibility } from '@/api/knowledge-base/members';
+import type { TenantRoleLike } from '@/utils/kbMemberRole';
 import { useChatResourcesStore } from '@/stores/chatResources';
 import { useEditorResourcesStore } from '@/stores/editorResources';
 import KnowledgeBaseEditorModal from './KnowledgeBaseEditorModal.vue';
+import KBMemberManageModal from './settings/KBMemberManageModal.vue';
 const uiStore = useUIStore();
 const orgStore = useOrganizationStore();
 const authStore = useAuthStore();
@@ -348,6 +351,33 @@ const canManage = computed(() => {
   if (authStore.hasRole('admin')) return true;
   return orgStore.canManageKB(kbId.value, false);
 });
+
+// ---- KB ACL v2 (frontend PR-F2): read-only member list entry -----------------
+// Same-tenant members-only KBs can be administered by a KB `admin` member who is
+// a tenant Contributor+ (backend R1 / design v2 §3.3-B3). That caller may open
+// the standalone "manage members" dialog but not the KB settings modal, so the
+// entry renders only when manage authority exists WITHOUT the settings entry.
+const kbMemberManageVisible = ref(false);
+const kbTenantRole = computed<TenantRoleLike>(
+  () => (authStore.currentTenantRole as TenantRoleLike) || '',
+);
+const kbVisibility = computed<KBVisibility>(
+  () => (kbInfo.value?.visibility === 'members' ? 'members' : 'tenant'),
+);
+// `caller.can_manage_members` of GET members is authoritative once that panel
+// loads; the entry below can only use the list/detail payload fields.
+const canManageKBMembersHere = computed(() =>
+  canManageKBMembers({
+    tenantRole: kbTenantRole.value,
+    visibility: kbInfo.value?.visibility,
+    myKbRole: kbInfo.value?.my_kb_role,
+    isCreator: isOwner.value,
+    isViaShare: isViaShare.value,
+    isLiteMode: authStore.isLiteMode,
+  }),
+);
+const canOpenMemberManage = computed(() => canManageKBMembersHere.value && !canManage.value);
+const membersOnlyBadgeVisible = computed(() => kbInfo.value?.visibility === 'members');
 
 // The activity feed exposes owner-side actor and configuration summaries.
 // It lives in KB settings (KnowledgeBaseEditorModal) for Owner/Admin in the home tenant.
@@ -2539,6 +2569,11 @@ const handleKBEditorSuccess = (kbIdValue: string) => {
                   {{ kbInfo.name }}
                 </template>
               </button>
+              <!-- KB ACL v2: members-only KBs advertise the visibility next to the title -->
+              <t-tag v-if="membersOnlyBadgeVisible" size="small" variant="light" theme="warning" class="kb-members-badge">
+                <template #icon><t-icon name="lock-on" size="12px" /></template>
+                {{ $t('knowledgeList.membersOnly') }}
+              </t-tag>
               <t-icon name="chevron-right" class="breadcrumb-separator" />
               <div class="kb-view-tabs" role="tablist" :aria-label="$t('knowledgeEditor.wikiBrowser.viewTabs')">
                 <t-tooltip v-for="tab in kbViewTabs" :key="tab.key" :content="tab.tip" placement="bottom">
@@ -2556,6 +2591,14 @@ const handleKBEditorSuccess = (kbIdValue: string) => {
             <div class="kb-title-actions">
               <KBInfoPopover v-if="kbInfo && !authStore.isLiteMode" :kb-info="kbInfo"
                 :supported-file-types="[...supportedFileTypes]" />
+              <!-- KB ACL v2 (frontend PR-F2): members-only KB admin members manage
+                   the member list here; the settings modal stays creator/tenant-admin only. -->
+              <t-tooltip v-if="canOpenMemberManage" :content="$t('knowledgeEditor.members.manageAction')" placement="top">
+                <button type="button" class="kb-settings-button" data-kb-action="manage-members"
+                  :aria-label="$t('knowledgeEditor.members.manageAction')" :disabled="!kbId" @click="kbMemberManageVisible = true">
+                  <t-icon name="usergroup" size="16px" />
+                </button>
+              </t-tooltip>
               <t-tooltip v-if="canManage" :content="$t('knowledgeBase.settings')" placement="top">
                 <button type="button" class="kb-settings-button" :aria-label="$t('knowledgeBase.settings')" :disabled="!kbId" @click="handleOpenKBSettings">
                   <t-icon name="setting" size="16px" />
@@ -2891,6 +2934,12 @@ const handleKBEditorSuccess = (kbIdValue: string) => {
   <KnowledgeBaseEditorModal :visible="uiStore.showKBEditorModal" :mode="uiStore.kbEditorMode"
     :kb-id="uiStore.currentKBId || undefined" :initial-type="uiStore.kbEditorType"
     @update:visible="(val) => val ? null : uiStore.closeKBEditor()" @success="handleKBEditorSuccess" />
+
+  <!-- 独立「管理成员」弹窗（KB ACL v2 / frontend PR-F2）：members 态 KB admin 成员 -->
+  <KBMemberManageModal :visible="kbMemberManageVisible" :kb-id="kbInfo?.id || kbId || ''"
+    :visibility="kbVisibility" :tenant-role="kbTenantRole" :kb-creator-id="kbInfo?.creator_id || ''"
+    :current-user-id="authStore.user?.id || ''"
+    @update:visible="kbMemberManageVisible = $event" @back-to-list="handleNavigateToKbList" />
 
   <ContextualGuide tour="kbDetail" :when="showKbDetailContextualGuide" />
 
