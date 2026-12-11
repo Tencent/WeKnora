@@ -340,6 +340,7 @@ func (c *Client) parseResponse(raw []byte) (*types.ChatResponse, error) {
 type rawStreamEvent struct {
 	Type         string          `json:"type"`
 	Delta        string          `json:"delta,omitempty"`
+	Arguments    json.RawMessage `json:"arguments,omitempty"`
 	ItemID       string          `json:"item_id,omitempty"`
 	OutputIndex  int             `json:"output_index,omitempty"`
 	SummaryIndex int             `json:"summary_index,omitempty"`
@@ -356,7 +357,7 @@ type streamState struct {
 	toolIndex         map[string]int    // item id -> assembler index
 	callItems         map[string]string // call id -> original stream item key
 	argsSeen          map[string]bool
-	terminalArguments map[int]string
+	terminalArguments map[string]string
 	nextToolIndex     int
 	reasoningItems    []json.RawMessage
 }
@@ -376,7 +377,12 @@ func (c *Client) processStream(
 ) {
 	assembler := api.NewStreamAssembler(ctx, c.cfg.Endpoint.Model)
 	reader := api.NewSSEReader(body)
-	st := &streamState{toolIndex: map[string]int{}, callItems: map[string]string{}, argsSeen: map[string]bool{}}
+	st := &streamState{
+		toolIndex:         map[string]int{},
+		callItems:         map[string]string{},
+		argsSeen:          map[string]bool{},
+		terminalArguments: map[string]string{},
+	}
 
 	// response.completed / response.incomplete return before either caller,
 	// so reaching finish means the terminal event never arrived.
@@ -473,6 +479,21 @@ func (c *Client) processStream(
 			assembler.Process(ch, api.Delta{ToolCalls: []api.ToolCallDelta{{
 				Index: st.indexFor(key), Arguments: ev.Delta,
 			}}})
+		case "response.function_call_arguments.done":
+			if len(ev.Arguments) == 0 {
+				continue
+			}
+			var arguments string
+			if err := json.Unmarshal(ev.Arguments, &arguments); err != nil {
+				assembler.Fail(ch, fmt.Errorf("decode completed function arguments: %w", err))
+				return
+			}
+			if arguments != "" {
+				// The event carries a full snapshot. Save it without appending
+				// it to the deltas or creating a call without an output item.
+				key := streamEventKey(ev.ItemID, ev.OutputIndex)
+				st.terminalArguments[key] = arguments
+			}
 		case "response.output_item.done":
 			item, ok, err := streamItem(ev.Item)
 			if err != nil {
@@ -548,12 +569,8 @@ func (st *streamState) completeToolCall(
 	index := st.indexFor(itemID)
 	arguments := ""
 	if item.Arguments != "" {
-		if st.argsSeen[itemID] {
-			if st.terminalArguments == nil {
-				st.terminalArguments = make(map[int]string)
-			}
-			st.terminalArguments[index] = item.Arguments
-		} else {
+		st.terminalArguments[itemID] = item.Arguments
+		if !st.argsSeen[itemID] {
 			st.argsSeen[itemID] = true
 			arguments = item.Arguments
 		}
@@ -571,8 +588,8 @@ func (st *streamState) applyTerminalArguments(assembler *api.StreamAssembler) {
 	calls := assembler.OrderedToolCalls()
 	changed := false
 	// indexFor assigns consecutive indices, and OrderedToolCalls sorts by them.
-	for index := range calls {
-		if arguments, ok := st.terminalArguments[index]; ok && calls[index].Function.Arguments != arguments {
+	for itemID, arguments := range st.terminalArguments {
+		if index, ok := st.toolIndex[itemID]; ok && index < len(calls) && calls[index].Function.Arguments != arguments {
 			calls[index].Function.Arguments = arguments
 			changed = true
 		}
