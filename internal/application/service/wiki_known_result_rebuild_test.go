@@ -251,6 +251,8 @@ func TestWikiInputTracePostgresKnownResultRebuildRejectsUncertainOrForeignCalls(
 			m.RecoverySourceVersion = strings.Repeat("e", 64)
 		}},
 		{name: "page_generation", mutate: func(m *physicalcall.Metadata) { m.GenerationID = "page-generation" }},
+		{name: "partial_generation_owner", mutate: func(m *physicalcall.Metadata) { m.GenerationOwner = "owner" }},
+		{name: "page_identity", mutate: func(m *physicalcall.Metadata) { m.WikiPageID = "page" }},
 		{name: "multiple_documents", mutate: func(m *physicalcall.Metadata) {
 			m.DocumentIDs = append(m.DocumentIDs, "other")
 		}},

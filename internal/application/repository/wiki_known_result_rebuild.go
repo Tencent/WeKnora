@@ -104,7 +104,8 @@ func ReviewWikiKnownResultRebuild(tx *gorm.DB, tenant uint64, kb string,
 			*call.InputTokens < 0 || *call.OutputTokens < 0 || call.PersistenceStatus != "not_observed" ||
 			m.TenantID != tenant || m.ModelID != call.ModelID || m.KnowledgeBaseID != kb ||
 			m.RecoveryPlanID != plan.PlanID || m.RecoveryKnowledgeID != plan.KnowledgeID ||
-			m.RecoverySourceVersion != plan.SourceVersion || m.GenerationID != "" || m.WikiPageSlug != "" ||
+			m.RecoverySourceVersion != plan.SourceVersion || m.GenerationID != "" || m.GenerationOwner != "" ||
+			m.WikiPageSlug != "" || m.WikiPageID != "" ||
 			len(m.DocumentIDs) != 1 || m.DocumentIDs[0] != plan.KnowledgeID || len(m.ReplayKey) != 64 {
 			return nil, errors.New("prior call is not a resolved single-source Map result " +
 				"eligible for explicit rebuild")
@@ -118,7 +119,8 @@ func ReviewWikiKnownResultRebuild(tx *gorm.DB, tenant uint64, kb string,
 }
 
 func allowKnownWikiResultRebuild(tx *gorm.DB, m physicalcall.Metadata, priorID string) (bool, error) {
-	if m.RecoveryPlanID == "" || m.GenerationID != "" || m.WikiPageSlug != "" ||
+	if m.RecoveryPlanID == "" || m.GenerationID != "" || m.GenerationOwner != "" ||
+		m.WikiPageSlug != "" || m.WikiPageID != "" ||
 		len(m.DocumentIDs) != 1 || m.DocumentIDs[0] != m.RecoveryKnowledgeID {
 		return false, nil
 	}
