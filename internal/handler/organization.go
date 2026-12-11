@@ -1081,7 +1081,7 @@ func (h *OrganizationHandler) ShareKnowledgeBase(c *gin.Context) {
 			return
 		}
 		if errors.Is(err, service.ErrKBNotShareable) {
-			c.Error(apperrors.NewConflictError("members-only knowledge bases cannot be shared").
+			_ = c.Error(apperrors.NewConflictError("members-only knowledge bases cannot be shared").
 				WithDetails(map[string]any{"reason": "kb_not_shareable"}))
 			return
 		}
