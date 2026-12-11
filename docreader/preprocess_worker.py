@@ -4,10 +4,9 @@ import io
 import json
 import logging
 import os
-import socket
 import sys
 
-from docreader.preprocess import WORKER_IDLE_SECONDS, PreprocessLimits, _Channel
+from docreader.preprocess import WORKER_IDLE_SECONDS, PreprocessLimits, _connect_channel
 
 logger = logging.getLogger(__name__)
 
@@ -113,10 +112,11 @@ def process_image(image, limits):
 
 def main():
     limits = PreprocessLimits(**json.loads(sys.argv[2]))
-    connection = _Channel(socket.socket(fileno=int(sys.argv[1])))
+    connection = _connect_channel(sys.argv[1])
     try:
         apply_process_limits(limits, int(sys.argv[3]))
         import cv2
+
         from docreader.parser.image_preprocess import effective_thresholds
 
         cv2.setNumThreads(limits.threads)
