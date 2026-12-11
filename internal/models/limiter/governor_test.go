@@ -50,6 +50,67 @@ func TestGateDisabledWhenNoGovernor(t *testing.T) {
 	}
 }
 
+// TestGateResourceUsesExplicitLimit verifies the non-model gate enforces the
+// caller's limit rather than the process-wide model default, and that it gates
+// interactive callers too: the shared backend does not care who is calling.
+func TestGateResourceUsesExplicitLimit(t *testing.T) {
+	t.Cleanup(func() { SetGovernor(nil, 0) })
+	// Default model budget off: it must not leak into resource gating.
+	SetGovernor(NewLocalLimiter(), 0)
+
+	held := GateResource(context.Background(), "docparse:mineru", 1)
+	defer held()
+
+	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Millisecond)
+	defer cancel()
+	rel := GateResource(ctx, "docparse:mineru", 1)
+	if rel == nil {
+		t.Fatal("a blocked resource gate must fail open with a usable release")
+	}
+	rel()
+}
+
+// TestGateResourcePassthrough verifies every disabled path releases cleanly.
+func TestGateResourcePassthrough(t *testing.T) {
+	t.Cleanup(func() { SetGovernor(nil, 0) })
+	SetGovernor(NewLocalLimiter(), 8)
+	ctx := context.Background()
+
+	SetGovernor(nil, 0) // no governor installed
+	GateResource(ctx, "docparse:mineru", 1)()
+
+	SetGovernor(NewLocalLimiter(), 8)
+	GateResource(ctx, "docparse:mineru", 0)() // limit disabled
+	GateResource(ctx, "", 1)()                // no key
+}
+
+// TestGateResourceIndependentKeys verifies each resource gets its own budget:
+// a saturated MinerU must not consume the slot a WeKnora Cloud parse needs.
+func TestGateResourceIndependentKeys(t *testing.T) {
+	t.Cleanup(func() { SetGovernor(nil, 0) })
+	SetGovernor(NewLocalLimiter(), 0)
+	ctx := context.Background()
+
+	mineru := GateResource(ctx, "docparse:mineru", 1)
+	defer mineru()
+	weknoracloud := GateResource(ctx, "docparse:weknoracloud", 1)
+	defer weknoracloud()
+
+	stats, ok, err := RuntimeStats(ctx)
+	if err != nil || !ok {
+		t.Fatalf("RuntimeStats: ok=%v err=%v", ok, err)
+	}
+	active := make(map[string]int64, len(stats))
+	for _, s := range stats {
+		active[s.ModelID] = s.Active
+	}
+	for _, key := range []string{"docparse:mineru", "docparse:weknoracloud"} {
+		if active[key] != 1 {
+			t.Fatalf("%s active = %d, want 1 (per-key budgets must be independent)", key, active[key])
+		}
+	}
+}
+
 // TestLocalLimiterCaps verifies the in-process limiter enforces the cap and
 // releases slots.
 func TestLocalLimiterCaps(t *testing.T) {

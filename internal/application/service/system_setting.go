@@ -18,6 +18,7 @@ import (
 	"github.com/redis/go-redis/v9"
 
 	"github.com/Tencent/WeKnora/internal/config"
+	"github.com/Tencent/WeKnora/internal/infrastructure/docparser"
 	"github.com/Tencent/WeKnora/internal/logger"
 	"github.com/Tencent/WeKnora/internal/models/limiter"
 	"github.com/Tencent/WeKnora/internal/sandbox"
@@ -139,10 +140,10 @@ var registry = map[string]settingSpec{
 		Type:     "string",
 		EnvName:  "", // No env fallback — handler passes cfg.Auth.RegistrationMode as default
 		Default:  "self_serve",
-		Enum:     []string{"self_serve", "invite_register", "invite_only"},
+		Enum:     []string{"self_serve", "invite_only"},
 		Category: "auth",
-		Description: "注册模式。self_serve = 开放注册；invite_register = 仅持有效邀请链接的新用户可注册；" +
-			"invite_only = 禁止注册，邀请仅供已有账号加入空间。保存后立即生效。",
+		Description: "自助注册模式。self_serve = 任何人可注册账号；invite_only = 关闭公网注册，" +
+			"仅 Owner/Admin 可邀请。修改后立即生效，但谨慎对待 self_serve（公网会接受 spam）。",
 	},
 	"auth.default_tenant_mode": {
 		Type:     "string",
@@ -324,6 +325,26 @@ var registry = map[string]settingSpec{
 			"每次调用实时读取，修改后立即生效、无需重启。0 或负数表示关闭默认限制" +
 			"（各模型仍会尊重自身在模型管理里配置的上限）。仅影响后台任务，不影响交互式对话。",
 	},
+	// docparse.max_concurrency caps concurrent parses per heavyweight engine
+	// that the Go app calls directly (mineru / mineru_cloud / weknoracloud /
+	// paddleocr_vl / paddleocr_vl_cloud). Those readers bypass the Python
+	// docreader, so DOCREADER_*_MAX_WORKERS cannot bound them; without this
+	// cap a batch import saturates the backend and the parses fail. Keyed per
+	// engine and shared across replicas. A runtime bridge
+	// (applyDocparseMaxConcurrency) pushes edits into
+	// docparser.SetParseMaxConcurrency, so no restart is needed. 0/negative
+	// disables gating. Mirrors WEKNORA_DOCPARSE_MAX_CONCURRENCY.
+	"docparse.max_concurrency": {
+		Type:     "int",
+		EnvName:  "WEKNORA_DOCPARSE_MAX_CONCURRENCY",
+		Default:  int64(docparser.DefaultParseMaxConcurrency),
+		Category: "worker",
+		Description: "走 Go 侧直连的重型解析引擎（mineru / mineru_cloud / weknoracloud / paddleocr_vl / " +
+			"paddleocr_vl_cloud）的默认并发上限，按引擎分别计数、全副本共享。" +
+			"这些引擎不经过本地 Python DocReader，因此不受 DOCREADER_*_MAX_WORKERS 约束；" +
+			"设置过高会在批量导入时打满外部解析服务。" +
+			"每次调用实时读取，修改后立即生效、无需重启。0 或负数表示关闭限制。",
+	},
 }
 
 // systemSettingService wires the repository, audit log, and (P2)
@@ -430,6 +451,7 @@ func (s *systemSettingService) preload(ctx context.Context) {
 	// Add new bridges here as more env vars get migrated.
 	s.applySSRFWhitelist(ctx)
 	s.applyModelMaxConcurrency(ctx)
+	s.applyDocparseMaxConcurrency(ctx)
 	s.applyDockerBackendEnabled(ctx)
 }
 
@@ -524,6 +546,8 @@ func (s *systemSettingService) dispatchSideEffects(ctx context.Context, changedK
 		s.applySSRFWhitelist(ctx)
 	case "model.max_concurrency":
 		s.applyModelMaxConcurrency(ctx)
+	case "docparse.max_concurrency":
+		s.applyDocparseMaxConcurrency(ctx)
 	case sandbox.DockerBackendEnabledSettingKey:
 		s.applyDockerBackendEnabled(ctx)
 	}
@@ -567,6 +591,18 @@ func (s *systemSettingService) applyModelMaxConcurrency(ctx context.Context) {
 	limit := int(s.GetInt(ctx, "model.max_concurrency", "WEKNORA_MODEL_MAX_CONCURRENCY", 32))
 	limiter.SetGlobalLimit(limit)
 	logger.Infof(ctx, "[system_settings] model.max_concurrency applied (limit=%d)", limit)
+}
+
+// applyDocparseMaxConcurrency resolves docparse.max_concurrency via the 3-tier
+// resolver and pushes it into the docparser package, which holds the per-engine
+// semaphore keys for engines called directly from Go. Mirrors
+// applyModelMaxConcurrency: called at preload, after this replica's edit, and
+// after a peer's edit arrives over pubsub.
+func (s *systemSettingService) applyDocparseMaxConcurrency(ctx context.Context) {
+	limit := int(s.GetInt(ctx, "docparse.max_concurrency", "WEKNORA_DOCPARSE_MAX_CONCURRENCY",
+		int64(docparser.DefaultParseMaxConcurrency)))
+	docparser.SetParseMaxConcurrency(limit)
+	logger.Infof(ctx, "[system_settings] docparse.max_concurrency applied (limit=%d)", limit)
 }
 
 func (s *systemSettingService) applyDockerBackendEnabled(ctx context.Context) {
