@@ -65,11 +65,19 @@ func testMissingSourceTrigger(t *testing.T, db *gorm.DB, audit *repository.WikiR
 	id := sourceRecoveryTaskID(reviewed)
 	t.Cleanup(func() { _ = inspector.DeleteTask(queue, id) })
 	require.Equal(t, 4, reviewed.Plan.MaxModelCalls)
+	// An uninspectable/nonexistent queue is not evidence that a task is absent.
+	require.Error(t, inspectMissingSourceTrigger(ctx, db, inspector, queue, reviewed, audit.TenantID, audit.KBID))
+	anchor := "queue-anchor-" + uuid.NewString()
+	client := asynq.NewClientFromRedisClient(rc)
+	_, err := client.Enqueue(asynq.NewTask("synthetic:queue-anchor", []byte(`{}`)),
+		asynq.Queue(queue), asynq.TaskID(anchor))
+	require.NoError(t, err)
+	t.Cleanup(func() { _ = inspector.DeleteTask(queue, anchor) })
 	require.NoError(t, inspectMissingSourceTrigger(ctx, db, inspector, queue, reviewed, audit.TenantID, audit.KBID))
 	stale := *reviewed
 	stale.Snapshot = strings.Repeat("0", 64)
 	require.Error(t, rearmMissingSourceTrigger(ctx, db, audit, inspector, rc, queue, &stale))
-	_, err := inspector.GetTaskInfo(queue, id)
+	_, err = inspector.GetTaskInfo(queue, id)
 	require.ErrorIs(t, err, asynq.ErrTaskNotFound)
 
 	// Any physical receipt, including one with an unknown dispatch/outcome, blocks replay.
