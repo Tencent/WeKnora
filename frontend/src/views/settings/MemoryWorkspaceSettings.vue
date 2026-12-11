@@ -198,8 +198,13 @@
   </div>
 </template>
 
+<script lang="ts">
+// Reopening the same workspace waits for its previous write before reading.
+const pendingMemorySaves = new Map<number | null, Promise<unknown>>()
+</script>
+
 <script setup lang="ts">
-import { computed, onMounted, reactive, ref } from 'vue'
+import { computed, nextTick, onMounted, onUnmounted, reactive, ref, watch } from 'vue'
 import { MessagePlugin } from 'tdesign-vue-next'
 import { useI18n } from 'vue-i18n'
 import ModelSelector from '@/components/ModelSelector.vue'
@@ -225,73 +230,131 @@ const config = reactive<MemoryConfig>({
   vector_recall: true,
 })
 const isInitializing = ref(true)
+const configTenantId = authStore.effectiveTenantId
+const viewInvalidated = ref(false)
+const isCurrentView = () => !viewInvalidated.value && authStore.effectiveTenantId === configTenantId
+const canEdit = computed(() => authStore.hasRole('admin') && !isInitializing.value && isCurrentView())
 
-const canEdit = computed(() => authStore.hasRole('admin'))
+let savedConfig: MemoryConfig = { ...config }
+let saveUncertain = false
+let isSaving = false
+let saveRequested = false
+let initializationTimer: number | null = null
+let saveTimer: number | null = null
+
+const invalidateView = () => {
+  viewInvalidated.value = true
+  if (initializationTimer !== null) clearTimeout(initializationTimer)
+  if (saveTimer !== null) clearTimeout(saveTimer)
+  initializationTimer = null
+  saveTimer = null
+  saveRequested = false
+}
 
 const loadConfig = async () => {
   try {
-    const response = await getTenantMemoryConfig()
-    if (response.data) {
-      config.enabled = response.data.enabled ?? false
-      config.write_mode = response.data.write_mode === 'auto' ? 'auto' : 'explicit_only'
-      config.extract_model_id = response.data.extract_model_id || ''
-      config.max_items = response.data.max_items || 200
-      config.extract_delay_seconds = response.data.extract_delay_seconds || 90
-      config.extract_min_interval_seconds = response.data.extract_min_interval_seconds || 300
-      config.extract_instructions = response.data.extract_instructions || ''
-      config.interest_threshold = response.data.interest_threshold || 3
-      config.retrieval_conditioning = response.data.retrieval_conditioning !== false
-      config.embedding_model_id = response.data.embedding_model_id || ''
-      config.vector_recall = response.data.vector_recall !== false
+    while (pendingMemorySaves.has(configTenantId)) {
+      await pendingMemorySaves.get(configTenantId)?.catch(() => {})
+      if (!isCurrentView()) return
     }
-  } catch (error: any) {
-    console.error('Failed to load memory config:', error)
-  } finally {
+    const response = await getTenantMemoryConfig()
+    if (!isCurrentView()) return
+    if (!response.data) throw new Error('Missing memory configuration in load response')
+    config.enabled = response.data.enabled ?? false
+    config.write_mode = response.data.write_mode === 'auto' ? 'auto' : 'explicit_only'
+    config.extract_model_id = response.data.extract_model_id || ''
+    config.max_items = response.data.max_items || 200
+    config.extract_delay_seconds = response.data.extract_delay_seconds || 90
+    config.extract_min_interval_seconds = response.data.extract_min_interval_seconds || 300
+    config.extract_instructions = response.data.extract_instructions || ''
+    config.interest_threshold = response.data.interest_threshold || 3
+    config.retrieval_conditioning = response.data.retrieval_conditioning !== false
+    config.embedding_model_id = response.data.embedding_model_id || ''
+    config.vector_recall = response.data.vector_recall !== false
+    savedConfig = { ...config }
+    await nextTick()
+    await nextTick()
+    if (!isCurrentView()) return
     // Give the switches a tick to settle so binding the loaded values does not
     // immediately fire a save.
-    setTimeout(() => {
-      isInitializing.value = false
+    initializationTimer = window.setTimeout(() => {
+      initializationTimer = null
+      if (isCurrentView()) isInitializing.value = false
     }, 100)
+  } catch (error: any) {
+    if (isCurrentView()) console.error('Failed to load memory config:', error)
   }
 }
 
+const hasConfigChanged = () => saveUncertain || JSON.stringify(config) !== JSON.stringify(savedConfig)
+
 const saveConfig = async () => {
+  if (isSaving || !saveRequested || !canEdit.value) return
+  saveRequested = false
+  if (!hasConfigChanged()) return
+
+  const submittedConfig = { ...config }
+  isSaving = true
+  let request: ReturnType<typeof updateTenantMemoryConfig> | undefined
   try {
-    await updateTenantMemoryConfig({ ...config })
-    MessagePlugin.success(t('memoryWorkspaceSettings.toasts.saveSuccess'))
+    request = updateTenantMemoryConfig(submittedConfig)
+    pendingMemorySaves.set(configTenantId, request)
+    const response = await request
+    if (!isCurrentView()) return
+    if (!response.data) throw new Error('Missing memory configuration in save response')
+    savedConfig = submittedConfig
+    saveUncertain = false
+    if (!hasConfigChanged()) MessagePlugin.success(t('memoryWorkspaceSettings.toasts.saveSuccess'))
   } catch (error: any) {
+    if (!isCurrentView()) return
+    // A failed acknowledgement may follow a committed write. The next user
+    // edit must be sent even when it returns to the previously saved value.
+    saveUncertain = true
     MessagePlugin.error(
       t('memoryWorkspaceSettings.toasts.saveFailed', { message: error?.message || '' }),
     )
+  } finally {
+    if (request && pendingMemorySaves.get(configTenantId) === request) pendingMemorySaves.delete(configTenantId)
+    isSaving = false
+    // Only a newer edit whose debounce expired may continue; failure alone
+    // never creates a retry, and an unexpired debounce must keep its delay.
+    if (saveRequested && saveTimer === null) void saveConfig()
   }
 }
 
-let saveTimer: number | null = null
 const debouncedSave = () => {
-  if (isInitializing.value || !canEdit.value) return
-  if (saveTimer) clearTimeout(saveTimer)
+  if (!canEdit.value) return
+  if (saveTimer !== null) clearTimeout(saveTimer)
+  saveRequested = false
   saveTimer = window.setTimeout(() => {
-    saveConfig().catch(() => {})
+    saveTimer = null
+    saveRequested = true
+    void saveConfig()
   }, 500)
 }
 
 const handleModelChange = (modelId: string) => {
+  if (!canEdit.value) return
   config.extract_model_id = modelId
   debouncedSave()
 }
 
 const handleEmbeddingModelChange = (modelId: string) => {
+  if (!canEdit.value) return
   config.embedding_model_id = modelId || ''
   debouncedSave()
 }
 
 const handleAddModel = (subSection: 'chat' | 'embedding') => {
+  if (!canEdit.value) return
   uiStore.openSettings('models', subSection)
   window.dispatchEvent(
     new CustomEvent('settings-nav', { detail: { section: 'models', subsection: subSection } }),
   )
 }
 
+watch(() => authStore.effectiveTenantId, invalidateView, { flush: 'sync' })
+onUnmounted(invalidateView)
 onMounted(loadConfig)
 </script>
 
