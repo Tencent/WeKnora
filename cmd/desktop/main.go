@@ -261,7 +261,11 @@ func main() {
 			router *gin.Engine,
 			resourceCleaner interfaces.ResourceCleaner,
 		) error {
-			server := &http.Server{Handler: router}
+			server := &http.Server{
+				Handler:           router,
+				ReadHeaderTimeout: 10 * time.Second,
+				IdleTimeout:       120 * time.Second,
+			}
 
 			runtime.LogGinRouteCount(context.Background())
 

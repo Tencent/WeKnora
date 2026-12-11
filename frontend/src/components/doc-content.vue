@@ -4,9 +4,7 @@ import { marked } from "marked";
 import markedKatex from 'marked-katex-extension';
 import 'katex/dist/katex.min.css';
 
-import hljs from "highlight.js";
-import "highlight.js/styles/github.css";
-import mermaid from "mermaid";
+import { highlightCode } from "@/utils/highlight";
 import { onMounted, ref, nextTick, onUnmounted, watch, computed } from "vue";
 import {
   downKnowledgeDetails, deleteGeneratedQuestion, getChunkByIdOnly, previewKnowledgeFile,
@@ -16,6 +14,7 @@ import {
 } from "@/api/knowledge-base/index";
 import { MessagePlugin } from "tdesign-vue-next";
 import { sanitizeHTML, safeMarkdownToHTML, createSafeImage, isValidImageURL, hydrateProtectedFileImages, isValidURL } from '@/utils/security';
+import { documentSourceUrl } from '@/utils/documentSourceUrl';
 import { normalizeSpuriousTablePrefixes } from '@/utils/markdownTableNormalize';
 import { stripDuplicateLeadingH1 } from '@/utils/markdownTitleDedupe';
 import { ensureLiteralSingleTildeOnGlobalMarked } from '@/utils/markedLiteralTilde';
@@ -213,36 +212,8 @@ const showSummarySection = computed(() =>
 
 // Mermaid 初始化计数器，用于生成唯一ID
 let mermaidRenderCount = 0;
-
-// 初始化 Mermaid
-mermaid.initialize({
-  startOnLoad: false,
-  theme: 'default',
-  securityLevel: 'strict',
-  fontFamily: 'PingFang SC, Microsoft YaHei, sans-serif',
-  flowchart: {
-    useMaxWidth: true,
-    htmlLabels: true,
-    curve: 'basis'
-  },
-  sequence: {
-    useMaxWidth: true,
-    diagramMarginX: 8,
-    diagramMarginY: 8,
-    actorMargin: 50,
-    width: 150,
-    height: 65
-  },
-  gantt: {
-    useMaxWidth: true,
-    leftPadding: 75,
-    gridLineStartPadding: 35,
-    barHeight: 20,
-    barGap: 4,
-    topPadding: 50
-  }
-});
 const props = defineProps(["visible", "details", "knowledgeType", "sourceInfo", "canEditKB", "canDownloadKB", "parse_status", "kbId"]);
+const sourceUrl = computed(() => documentSourceUrl(props.details));
 const emit = defineEmits(["closeDoc", "getDoc", "questionDeleted", "summaryStateChange"]);
 const assistant = useAssistantStore();
 const readingAssistantActions = computed(() => {
@@ -704,21 +675,8 @@ renderer.code = function ({ text, lang }) {
     return `<div class="mermaid" id="${id}">${text}</div>`;
   }
 
-  let detectedLang = lang;
-  let highlighted = '';
-  if (lang && hljs.getLanguage(lang)) {
-    try {
-      highlighted = hljs.highlight(text, { language: lang }).value;
-    } catch (e) {
-      highlighted = hljs.highlightAuto(text).value;
-      detectedLang = hljs.highlightAuto(text).language || lang;
-    }
-  } else {
-    const auto = hljs.highlightAuto(text);
-    highlighted = auto.value;
-    detectedLang = auto.language || lang;
-  }
-  const displayLang = detectedLang || 'Code';
+  const { html: highlighted, language: detectedLang } = highlightCode(text, lang);
+  const displayLang = lang || detectedLang || 'Code';
   return `
     <div class="code-block-wrapper">
       <div class="code-block-header">
@@ -862,6 +820,8 @@ const renderMermaidDiagrams = async () => {
     const mermaidElements = getMarkdownRenderRoot()?.querySelectorAll('.mermaid');
     console.log('[Mermaid] Found mermaid elements:', mermaidElements?.length);
     if (mermaidElements && mermaidElements.length > 0) {
+      const { getInitializedMermaid } = await import('@/utils/mermaidShared');
+      const mermaid = await getInitializedMermaid();
       await mermaid.run({
         nodes: mermaidElements
       });
@@ -1754,13 +1714,13 @@ const handleChunkPageChange = (pageInfo: { current: number }) => {
           </div>
         </section>
 
-        <section v-if="details.type === 'url'" class="setting-drawer__section">
+        <section v-if="sourceUrl" class="setting-drawer__section">
           <h4 class="setting-drawer__section-title">{{ $t('knowledgeBase.urlSource') }}</h4>
           <div class="url_link_box">
-            <a :href="isValidURL(details.source) ? details.source : 'javascript:void(0)'"
-              :target="isValidURL(details.source) ? '_blank' : undefined" class="url_link">
+            <a :href="isValidURL(sourceUrl) ? sourceUrl : 'javascript:void(0)'"
+              :target="isValidURL(sourceUrl) ? '_blank' : undefined" class="url_link" rel="noopener noreferrer">
               <t-icon name="link" size="14px" />
-              <span class="url_text">{{ details.source }}</span>
+              <span class="url_text">{{ sourceUrl }}</span>
               <t-icon name="jump" size="14px" class="jump-icon" />
             </a>
           </div>
@@ -2152,8 +2112,8 @@ const handleChunkPageChange = (pageInfo: { current: number }) => {
           </div>
 
           <div v-else-if="viewMode === 'preview'">
-            <DocumentPreview :knowledgeId="details.id" :fileType="details.file_type" :fileName="details.title"
-              :active="viewMode === 'preview'" />
+            <DocumentPreview :knowledgeId="details.id" :knowledgeBaseId="props.kbId" :fileType="details.file_type"
+              :fileName="details.title" :active="viewMode === 'preview'" />
           </div>
         </section>
       </div>

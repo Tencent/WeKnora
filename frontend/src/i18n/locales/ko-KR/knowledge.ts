@@ -503,6 +503,34 @@ export default {
       footer: '설정을 계속 조정하고 공유·데이터 소스를 구성한 뒤 "저장 후 닫기"를 클릭하세요.',
       followUpDesc: '왼쪽에서 데이터 소스를 구성하거나 "공유 관리"에서 스페이스에 게시할 수 있습니다'
     },
+    wikiRecovery: {
+      partial: '부분 완료',
+      pages: '완료 {done}/{total}페이지',
+      progress: '문서 재시도 {retries}회 · 페이지 재시도 {pageRetries}회',
+      usage: '모델 호출 {calls}회 · {reported}회에서 보고된 토큰 {tokens}개',
+      accounting: '공유 요청은 각 문서에 표시됩니다. 색인 갱신은 제외되며 합계는 청구 기준으로 사용할 수 없습니다.',
+      failureDetails: '실패 세부 정보',
+      selectPage: 'Select failed documents on this page',
+      documents: 'Document Wiki results',
+      description: 'Source ingestion and Wiki construction have separate results. Retry Wiki reuses existing chunks, indexes and pages.',
+      refresh: 'Refresh',
+      retrySelected: 'Retry selected ({count})',
+      sourceStatus: 'Source ingestion',
+      relatedPages: 'Related Wiki pages',
+      retry: 'Retry Wiki',
+      empty: 'No matching documents',
+      noPages: 'No associated Wiki pages',
+      failed: 'Wiki failed',
+      all: 'All documents',
+      pending: 'Queued',
+      running: 'Building',
+      completed: 'Completed',
+      skipped: 'Skipped',
+      not_started: 'Not started',
+      loadFailed: 'Could not load Wiki results',
+      retryFailed: 'Could not retry Wiki',
+      queued: 'Queued {count} documents for Wiki construction'
+    },
     wikiBrowser: {
       editBtn: '편집',
       historyBtn: '기록',
@@ -1231,6 +1259,8 @@ export default {
       DOCREADER_PARSE_FAILED_SUGGESTION: '파일 형식을 확인하고 관리자에게 이번 DocReader 로그 확인을 요청하세요.',
       TASK_STALLED: '진행이 없어 자동 중단됨',
       TASK_STALLED_SUGGESTION: '임계 시간을 넘도록 진행이 없고 대기열에도 해당 작업이 없어 실패로 표시되었습니다. 「다시 시도」를 누르세요. 반복되면 이 단계가 의존하는 서비스(문서 파싱, 모델, 벡터 저장소)를 확인하세요.',
+      STORAGE_QUOTA_EXCEEDED: '저장 공간이 부족합니다',
+      STORAGE_QUOTA_EXCEEDED_SUGGESTION: '문서 자체는 정상적으로 파싱되었지만 인덱스를 쓰면 워크스페이스 저장 공간 할당량을 초과하므로 아무것도 저장되지 않았습니다. 더 이상 필요 없는 문서를 삭제해 공간을 확보하거나 관리자에게 할당량 상향을 요청한 뒤 다시 시도하세요.',
       UNKNOWN_SUGGESTION: '자세한 내용은 애플리케이션 로그를 확인하세요.'
     },
     status: {

@@ -3,8 +3,15 @@ package container
 import (
 	"context"
 	"errors"
+	"path/filepath"
 	"testing"
 	"time"
+
+	"github.com/Tencent/WeKnora/internal/stream"
+	"github.com/alicebob/miniredis/v2"
+	"github.com/redis/go-redis/v9"
+	"gorm.io/driver/sqlite"
+	"gorm.io/gorm"
 )
 
 func TestCleanupRunsRemainingHooksAfterDeadline(t *testing.T) {
@@ -72,5 +79,61 @@ func TestCleanupAlreadyCanceledContextStillRunsHooks(t *testing.T) {
 	}
 	if n != 2 {
 		t.Fatalf("ran %d hooks, want 2", n)
+	}
+}
+
+func TestInfrastructureCleanupHooksCloseRealResourcesInLIFOOrder(t *testing.T) {
+	cleaner := NewResourceCleaner()
+
+	// Nil clients (e.g. Lite mode without Redis/Neo4j) must be safe no-ops.
+	registerDatabaseCleanup(nil, cleaner)
+	registerRedisCleanup(nil, cleaner)
+	registerDocReaderCleanup(nil, cleaner)
+	registerNeo4jCleanup(nil, cleaner)
+	registerStreamManagerCleanup(nil, cleaner)
+	registerDuckDBCleanup(nil, cleaner)
+	registerTaskEnqueuerCleanup(nil, cleaner)
+
+	db, err := gorm.Open(sqlite.Open(filepath.Join(t.TempDir(), "cleanup.db")), &gorm.Config{})
+	if err != nil {
+		t.Fatalf("open sqlite db: %v", err)
+	}
+	sqlDB, err := db.DB()
+	if err != nil {
+		t.Fatalf("db.DB(): %v", err)
+	}
+
+	mini := miniredis.RunT(t)
+	rdb := redis.NewClient(&redis.Options{Addr: mini.Addr()})
+
+	streams, err := stream.NewRedisStreamManagerWithClient(rdb, "test", time.Hour)
+	if err != nil {
+		t.Fatalf("NewRedisStreamManagerWithClient: %v", err)
+	}
+
+	// Register core infra first (matching BuildContainer), then a business worker.
+	registerDatabaseCleanup(db, cleaner)
+	registerRedisCleanup(rdb, cleaner)
+	registerStreamManagerCleanup(streams, cleaner)
+
+	var workerSawLiveInfra bool
+	cleaner.RegisterWithName("Worker", func() error {
+		dbErr := sqlDB.Ping()
+		redisErr := rdb.Ping(context.Background()).Err()
+		workerSawLiveInfra = dbErr == nil && redisErr == nil
+		return nil
+	})
+
+	if errs := cleaner.Cleanup(context.Background()); len(errs) != 0 {
+		t.Fatalf("Cleanup() errors: %v", errs)
+	}
+	if !workerSawLiveInfra {
+		t.Fatal("worker cleanup ran after DB/Redis were already closed; expected LIFO order")
+	}
+	if err := sqlDB.Ping(); err == nil {
+		t.Fatal("expected SQLite DB to be closed after Cleanup")
+	}
+	if err := rdb.Ping(context.Background()).Err(); err == nil {
+		t.Fatal("expected Redis client to be closed after Cleanup")
 	}
 }

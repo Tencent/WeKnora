@@ -1,5 +1,5 @@
 import i18n from '@/i18n';
-import hljs from 'highlight.js';
+import { highlightCodeElement } from '@/utils/highlight';
 import { openMermaidFullscreen } from '@/utils/mermaidViewer';
 import { copyToClipboard } from '@/utils/clipboard';
 
@@ -154,19 +154,7 @@ export function highlightCodeBlocksInContainer(root: HTMLElement | null | undefi
 
   root.querySelectorAll<HTMLElement>('.chat-code-block__pre code').forEach((codeEl) => {
     if (codeEl.querySelector('span[class^="hljs-"], span.hljs')) return;
-    const language = [...codeEl.classList]
-      .find((cls) => cls.startsWith('language-'))
-      ?.slice('language-'.length);
-    if (language && hljs.getLanguage(language)) {
-      try {
-        codeEl.innerHTML = hljs.highlight(codeEl.textContent || '', { language }).value;
-        codeEl.classList.add('hljs');
-        return;
-      } catch {
-        // fall through
-      }
-    }
-    hljs.highlightElement(codeEl);
+    highlightCodeElement(codeEl);
   });
 }
 

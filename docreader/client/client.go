@@ -41,7 +41,10 @@ type Client struct {
 }
 
 func NewClient(addr string) (*Client, error) {
-	authConfig := LoadAuthConfigFromEnv()
+	authConfig, err := LoadAuthConfigForAddress(addr)
+	if err != nil {
+		return nil, err
+	}
 	return NewClientWithAuth(addr, authConfig)
 }
 
