@@ -22,10 +22,12 @@ type preservedSourceConfigurationKey struct{}
 // Adding or reordering Wiki roots does not invalidate confirmed document
 // identities. Still fence the old execution below: retaining its checkpoint
 // must never allow an in-flight worker to publish with the previous scope.
+// A normally admitted new source can remain unmanaged after its first sync;
+// that state does not invalidate its already confirmed database checkpoint.
 func preserveExpandedWikiCheckpoint(old, next *types.DataSource) bool {
 	if old.Type != next.Type || (old.Type != types.ConnectorTypeFeishu && old.Type != types.ConnectorTypeLark) ||
 		old.KnowledgeBaseID != next.KnowledgeBaseID || old.TenantID != next.TenantID ||
-		old.LegacyAccessState != "active" {
+		(old.LegacyAccessState != "active" && old.LegacyAccessState != "unmanaged") {
 		return false
 	}
 	a, err := old.ParseConfig()
