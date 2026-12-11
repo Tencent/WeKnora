@@ -2,7 +2,7 @@
  * Mermaid 图表全屏查看器
  * 支持：点击放大、滚轮缩放、鼠标拖拽、高清导出
  */
-import i18n from '@/i18n';
+import i18n from '../i18n';
 
 /**
  * 下载 SVG 为 PNG 图片（使用实际渲染尺寸）
@@ -67,7 +67,10 @@ export const openMermaidFullscreen = (
   let dragStartY = 0
   let dragStartTX = 0
   let dragStartTY = 0
+  let dragDistance = 0
+  let suppressNextClick = false
   const STEP = 0.2
+  const DRAG_CLICK_THRESHOLD = 4
 
   // 创建遮罩层
   const overlay = document.createElement('div')
@@ -176,12 +179,19 @@ export const openMermaidFullscreen = (
   // 拖拽
   const onMouseMove = (e: MouseEvent) => {
     if (!isDragging) return
+    dragDistance = Math.max(
+      dragDistance,
+      Math.hypot(e.clientX - dragStartX, e.clientY - dragStartY),
+    )
     translateX = dragStartTX + (e.clientX - dragStartX)
     translateY = dragStartTY + (e.clientY - dragStartY)
     applyTransform()
   }
 
   const onMouseUp = () => {
+    if (isDragging && dragDistance > DRAG_CLICK_THRESHOLD) {
+      suppressNextClick = true
+    }
     isDragging = false
     overlay.style.cursor = 'grab'
   }
@@ -190,6 +200,8 @@ export const openMermaidFullscreen = (
     const target = e.target as Element
     if (target.closest('button')) return
     isDragging = true
+    dragDistance = 0
+    suppressNextClick = false
     dragStartX = e.clientX
     dragStartY = e.clientY
     dragStartTX = translateX
@@ -198,8 +210,12 @@ export const openMermaidFullscreen = (
     e.preventDefault()
   }
 
-  // 点击遮罩层关闭
+  // 点击遮罩层关闭；拖拽结束后触发的 click 不关闭。
   overlay.onclick = (e) => {
+    if (suppressNextClick) {
+      suppressNextClick = false
+      return
+    }
     const target = e.target as Element
     const bounds = content.getBoundingClientRect()
     const inside = e.clientX >= bounds.left && e.clientX <= bounds.right &&
