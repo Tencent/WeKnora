@@ -86,6 +86,7 @@ JOIN feishu_personal_attempts a ON a.id=r.current_attempt_id AND a.import_id=r.i
 JOIN feishu_personal_imports m ON m.id=r.import_id AND m.knowledge_id=k.id
 WHERE k.id=? AND k.deleted_at IS NULL AND
 ((lower(k.file_type)='docx' AND lower(k.file_name) LIKE '%.docx') OR
+ (lower(k.file_type)='txt' AND lower(k.file_name) LIKE '%.txt') OR
  (? AND lower(k.file_type)='xlsx' AND lower(k.file_name) LIKE '%.xlsx'))
 AND a.logical_knowledge_id=k.id
 AND a.caller_tenant_id=k.tenant_id AND m.kb_id=k.knowledge_base_id
@@ -276,6 +277,11 @@ func (c *exactPersonalConsumer) convert(
 	if format == "xlsx" {
 		result.Metadata = map[string]string{
 			"parser": "exact-xlsx", "parser_version": parsed.parserVersion, "source_format": "xlsx",
+		}
+	}
+	if format == "txt" {
+		result.Metadata = map[string]string{
+			"parser": "exact-text", "parser_version": parsed.parserVersion, "source_format": "txt",
 		}
 	}
 	for _, asset := range parsed.assets {

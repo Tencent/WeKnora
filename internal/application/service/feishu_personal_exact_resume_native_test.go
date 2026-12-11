@@ -291,7 +291,7 @@ func exerciseNativeResumeWithFormat(
 	require.NoError(t, err)
 	require.NoError(t, f.db.Exec(string(retired)).Error)
 	t.Setenv("FEISHU_PERSONAL_EXACT_RECOVERY_KNOWLEDGE_IDS", knowledge.ID)
-	if format == "xlsx" {
+	if format == "xlsx" || format == "txt" {
 		t.Setenv("FEISHU_PERSONAL_EXACT_RECOVERY_AUTOMATIC", "1")
 		t.Setenv("FEISHU_PERSONAL_EXACT_RECOVERY_KNOWLEDGE_IDS", "")
 	}

@@ -348,8 +348,9 @@ const (
 // unexported and excluded from JSON so the persisted payload does not
 // duplicate the column.
 type WikiPendingOp struct {
-	Op          string `json:"op"`
-	KnowledgeID string `json:"knowledge_id"`
+	DerivedRefreshOnly bool   `json:"derived_refresh_only,omitempty"`
+	Op                 string `json:"op"`
+	KnowledgeID        string `json:"knowledge_id"`
 	// Ingest fields
 	Language string `json:"language,omitempty"`
 	// Attempt is the parse attempt whose finalizing counter owns this op's
@@ -364,7 +365,8 @@ type WikiPendingOp struct {
 
 	// dbID is set by peekPendingList from task_pending_ops.id. Zero in
 	// constructions made outside the queue (e.g. legacy tests).
-	dbID int64 `json:"-"`
+	dbID     int64 `json:"-"`
+	retrying bool  // captured from the owned queue row, never a request parameter
 }
 
 // wikiIngestService handles the LLM-powered wiki generation pipeline.
@@ -1391,6 +1393,7 @@ func (s *wikiIngestService) decodePendingRows(
 			}
 		}
 		op.dbID = r.ID
+		op.retrying = r.FailCount > 0
 		all = append(all, op)
 	}
 
@@ -1400,9 +1403,23 @@ func (s *wikiIngestService) decodePendingRows(
 	// non-canonical rows still get drained at trim time — their dbIDs
 	// are in peekedIDs.
 	seen := make(map[string]bool)
+	// A repair is supplemental work: it must never supersede an ordinary
+	// ingest (including its parse-slot ownership) or a source retraction.
+	// Keep the existing last-business-operation rule within that class.
+	lastBusiness := make(map[string]WikiPendingOp)
+	for _, op := range all {
+		if !op.DerivedRefreshOnly && op.KnowledgeID != "" {
+			lastBusiness[op.KnowledgeID] = op
+		}
+	}
 	reversedUnique := make([]WikiPendingOp, 0, len(all))
 	for i := len(all) - 1; i >= 0; i-- {
 		op := all[i]
+		if op.DerivedRefreshOnly {
+			if business, ok := lastBusiness[op.KnowledgeID]; ok {
+				op = business
+			}
+		}
 		if op.KnowledgeID == "" {
 			// No dedup key — keep verbatim (rare; edge case for
 			// future ops without a knowledge anchor).
@@ -1577,7 +1594,7 @@ func (s *wikiIngestService) requeueFailedOps(
 		// Keep the pending row and its finalizing slot until the original
 		// failure is durable. This also applies to ordinary and retract ops,
 		// not only first-add personal documents.
-		if op.Op == WikiOpIngest {
+		if op.Op == WikiOpIngest && !op.DerivedRefreshOnly {
 			s.finalizeWikiSubtask(ctx, op.KnowledgeID, op.Attempt)
 		}
 		if err := s.pendingRepo.DeleteByIDs(ctx, []int64{op.dbID}); err != nil {
@@ -1684,12 +1701,15 @@ type WikiBatchContext struct {
 
 // SlugUpdate represents a single update operation for a specific slug
 type SlugUpdate struct {
-	InputTrace  *repository.WikiInputTrace `json:"-"`
-	Slug        string
-	Type        string        // "entity", "concept", "summary", "retract", "retractStale"
-	Item        extractedItem // For entity/concept
-	DocTitle    string
-	KnowledgeID string
+	RetryExisting bool // server-captured retry; fresh ingests retain their normal semantics
+	// DerivedRefresh identifies work only; authority is recaptured from the live proof.
+	DerivedRefresh bool
+	InputTrace     *repository.WikiInputTrace `json:"-"`
+	Slug           string
+	Type           string        // "entity", "concept", "summary", "retract", "retractStale"
+	Item           extractedItem // For entity/concept
+	DocTitle       string
+	KnowledgeID    string
 	// OperationID is the durable pending-row identifier for this revision.
 	// It never reaches analytics verbatim; it only contributes to event_key.
 	OperationID int64
@@ -3401,7 +3421,7 @@ func (s *wikiIngestService) generateWithTemplateResult(
 
 func wikiPromptPurpose(promptTpl string) string {
 	switch promptTpl {
-	case agent.WikiPageModifyUserPrompt:
+	case agent.WikiPageModifyUserPrompt, wikiDerivedRefreshPrompt:
 		return "wiki_page_modify"
 	case agent.WikiChunkCitationPrompt:
 		return "wiki_chunk_citation"

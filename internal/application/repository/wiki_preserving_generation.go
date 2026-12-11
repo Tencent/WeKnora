@@ -19,8 +19,9 @@ type wikiPreservingGeneration struct {
 	mu        sync.Mutex
 	selected  bool // ordinary guarded generation, rather than full-inventory operator recovery
 	readable  map[string]bool
-	mapInputs map[string]bool   // narrower prompt inputs; shared pages remain readable by Reduce
-	stale     map[string]string // slug -> exact previous row snapshot; never model input
+	mapInputs map[string]bool                     // narrower prompt inputs; shared pages remain readable by Reduce
+	stale     map[string]string                   // slug -> exact previous row snapshot; never model input
+	refresh   map[string]WikiDerivedRefreshTarget // verified identity and dependency metadata only
 }
 
 func (p *wikiPreservingGeneration) pages() []string {
@@ -98,6 +99,7 @@ func beginWikiPreservingGeneration(
 	ordinary := published != nil || finalizedSlugs != nil
 	state := &wikiPreservingGeneration{
 		selected: ordinary, readable: map[string]bool{}, stale: map[string]string{},
+		refresh: map[string]WikiDerivedRefreshTarget{},
 	}
 	err := r.db.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
 		if err := checkWikiMCPEpochCoverage(tx); err != nil {
@@ -138,6 +140,20 @@ func beginWikiPreservingGeneration(
 			}
 		}
 		for _, page := range pages {
+			if ordinary && isWikiDerivedHistory(page) {
+				// Archived lifecycle notices are not current generation inputs.
+				// Verify their exact retained seal, but never certify old source
+				// versions as current or expose historical prose to the worker.
+				var seal WikiMCPProvenance
+				if err := tx.Where("page_id=? AND tenant_id=? AND knowledge_base_id=?",
+					page.ID, proof.Tenant, proof.KB).Take(&seal).Error; err != nil {
+					return err
+				}
+				if err := verifyWikiSeal(page, proof, &seal, nil, false); err != nil {
+					return err
+				}
+				continue
+			}
 			err := verifyWikiProof(tx, page, proof, false, nil)
 			if err == nil {
 				state.readable[page.ID] = true
@@ -152,6 +168,13 @@ func beginWikiPreservingGeneration(
 					return ErrWikiPageConflict
 				}
 				state.stale[page.Slug] = wikiDigest(page)
+				if published != nil && page.PageType != types.WikiPageTypeIndex {
+					target, targetErr := wikiDerivedRefreshTarget(tx, page, proof)
+					if targetErr != nil {
+						return targetErr
+					}
+					state.refresh[page.Slug] = target
+				}
 			} else {
 				return err
 			}
@@ -207,7 +230,9 @@ func replacePreservedWikiPage(ctx context.Context, tx *gorm.DB, page *types.Wiki
 	if state == nil {
 		return false, nil
 	}
+	state.mu.Lock()
 	expected := state.stale[page.Slug]
+	state.mu.Unlock()
 	if expected == "" {
 		return false, nil
 	}
@@ -239,6 +264,20 @@ func replacePreservedWikiPage(ctx context.Context, tx *gorm.DB, page *types.Wiki
 	// A collision in history is evidence to inspect, never overwrite it.
 	if err := tx.Create(&revision).Error; err != nil {
 		return false, err
+	}
+	metadata, err := mergeWikiDerivedMetadata(previous.PageMetadata, page.PageMetadata)
+	if err != nil {
+		return false, err
+	}
+	if state.refresh[page.Slug].PageID != "" {
+		metadata, err = retainWikiDerivedRevisionProof(tx, &previous, revision.ID, metadata)
+		if err != nil {
+			return false, err
+		}
+	}
+	page.PageMetadata = metadata
+	if len(page.Aliases) == 0 {
+		page.Aliases = append(types.StringArray(nil), previous.Aliases...)
 	}
 	page.ID, page.Version, page.CreatedAt = previous.ID, previous.Version, previous.CreatedAt
 	// Classification belongs to the existing page, including intentional root

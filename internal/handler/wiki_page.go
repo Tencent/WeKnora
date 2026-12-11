@@ -26,6 +26,8 @@ type WikiPageHandler struct {
 	lintService   *service.WikiLintService
 	auditService  interfaces.AuditLogService
 	memoryService interfaces.MemoryService
+	task          interfaces.TaskEnqueuer
+	pending       interfaces.TaskPendingOpsRepository
 }
 
 // NewWikiPageHandler creates a new wiki page handler
@@ -35,6 +37,8 @@ func NewWikiPageHandler(
 	lintService *service.WikiLintService,
 	auditService interfaces.AuditLogService,
 	memoryService interfaces.MemoryService,
+	task interfaces.TaskEnqueuer,
+	pending interfaces.TaskPendingOpsRepository,
 ) *WikiPageHandler {
 	return &WikiPageHandler{
 		wikiService:   wikiService,
@@ -42,6 +46,8 @@ func NewWikiPageHandler(
 		lintService:   lintService,
 		auditService:  auditService,
 		memoryService: memoryService,
+		task:          task,
+		pending:       pending,
 	}
 }
 

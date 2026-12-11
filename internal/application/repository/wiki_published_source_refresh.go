@@ -60,7 +60,7 @@ func wikiPublishedFinalizeSources(
 		if !wanted[page.Slug] {
 			continue
 		}
-		if page.Status != types.WikiPageStatusPublished {
+		if page.Status != types.WikiPageStatusPublished && !isWikiDerivedHistory(page) {
 			return nil, ErrWikiMCPUnverified
 		}
 		if err := verifyWikiProof(tx, page, proof, false, nil); err != nil {

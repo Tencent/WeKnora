@@ -322,6 +322,11 @@ EXISTS(SELECT 1 FROM data_sources WHERE tenant_id=? AND type IN ('feishu','feish
 		return nil, err
 	}
 	format := exactPersonalFileFormat(manifest.Name)
+	if preflight && format == "txt" {
+		if _, textErr := decodeExactPersonalText(data); textErr != nil {
+			return nil, fmt.Errorf("%w: %w", errPersonalExactDependencies, textErr)
+		}
+	}
 	if preflight && format == "xlsx" && exactPersonalFormatEnabled("xlsx") {
 		mark("standalone_dependency_preflight")
 		if _, dependencyErr := parseExactStandaloneWorkbook(ctx, manifest.Name, data); dependencyErr != nil {

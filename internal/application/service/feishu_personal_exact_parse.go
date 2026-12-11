@@ -76,6 +76,9 @@ func (p *PersonalRecovery) parseExactPersonalDocument(
 	if format == "xlsx" {
 		return p.parseExactPersonalXLSX(ctx, fresh)
 	}
+	if format == "txt" {
+		return p.parseExactPersonalText(ctx, fresh)
+	}
 	var workbooks []exactEmbeddedWorkbook
 	switch format {
 	case "docx":
