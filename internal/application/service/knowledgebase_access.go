@@ -30,6 +30,16 @@ func kbReadPermissions(
 // endpoint principals that run as Viewer, stay read-only), or for a scoped API
 // key the ingest capability, as in access.RequireKBWrite. roleEnforced mirrors
 // the RBAC rollout switch, under which role checks only log.
+//
+// This is the service-layer twin of the HTTP KBContentWrite guard (design §2.2
+// / review P0-2). A tenant-visibility target keeps the pre-ACL rule (same
+// workspace, Contributor+); a members-only target needs an explicit content
+// write claim: workspace Admin+, the creator with Contributor+, or a KB editor+
+// member capped by the workspace role. members-only isolation ignores the
+// rollout switch, exactly like the read resolver, and a scoped API key only
+// writes a members-only KB through an explicit allow-list (or full access).
+// Agent wiki/assistant write tools consume WritableKBIDs, so this single
+// state-aware decision also gates the tool targets without a second policy.
 func kbWritableIDs(
 	ctx context.Context,
 	shares access.KBShareLookup,
@@ -38,7 +48,8 @@ func kbWritableIDs(
 	roleEnforced bool,
 ) []string {
 	caller := types.CallerFromContext(ctx)
-	if scope, ok := types.TenantAPIKeyScopeFromContext(ctx); ok {
+	scope, isAPIKey := types.TenantAPIKeyScopeFromContext(ctx)
+	if isAPIKey {
 		if !scope.FullAccess && !scope.HasCapability(types.APIKeyCapabilityIngest) {
 			return nil
 		}
@@ -56,7 +67,12 @@ func kbWritableIDs(
 			continue
 		}
 		seen[target.KnowledgeBaseID] = true
-		writable := caller.TenantID != 0 && target.TenantID == caller.TenantID
+		writable := false
+		if caller.TenantID != 0 && target.TenantID == caller.TenantID {
+			writable = sameTenantKBContentWritable(
+				ctx, caller, scope, isAPIKey, target.KnowledgeBaseID, members, roleEnforced,
+			)
+		}
 		if !writable {
 			writable, _ = permissions.Check(target.KnowledgeBaseID, types.OrgRoleEditor)
 		}
@@ -65,6 +81,45 @@ func kbWritableIDs(
 		}
 	}
 	return ids
+}
+
+// sameTenantKBContentWritable is the service-side mirror of
+// access.CheckKBContentWrite for one same-workspace target. Any ACL or role
+// lookup failure is a denial: an unknown answer is never "writable".
+func sameTenantKBContentWritable(
+	ctx context.Context,
+	caller types.Caller,
+	scope types.TenantAPIKeyScope,
+	isAPIKey bool,
+	kbID string,
+	members access.KBMemberLookup,
+	roleEnforced bool,
+) bool {
+	acl, err := access.LoadKBACLByID(ctx, members, kbID)
+	if err != nil {
+		return false
+	}
+	if acl.Visibility != types.KBVisibilityMembers {
+		// Tenant-visibility target: pre-ACL behaviour, no extra claim needed.
+		return true
+	}
+	if isAPIKey {
+		// Machine rule §5.3: a full-access key or an explicit allow-list is an
+		// explicit grant; an empty-allow-list scoped key cannot reach a
+		// members-only KB.
+		if !scope.FullAccess && !scope.IsKnowledgeBaseRestricted() {
+			return false
+		}
+		return types.AuthorizeTenantAPIKeyKnowledgeBases(ctx, kbID) == nil
+	}
+	_, evalErr := access.CheckKBContentWrite(
+		ctx,
+		access.OwnershipRequest{UserID: caller.UserID, Role: caller.Role, Enforce: roleEnforced},
+		acl,
+		members,
+		nil,
+	)
+	return evalErr == nil
 }
 
 func resolveKBReadTenant(

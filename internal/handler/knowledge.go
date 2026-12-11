@@ -148,6 +148,45 @@ func (h *KnowledgeHandler) requireKBOwnershipOrAdmin(c *gin.Context, kbID string
 	return errors.NewInternalServerError("cannot verify knowledge base ownership")
 }
 
+// requireKBContentWrite enforces the state-aware KB content-write matrix
+// (design §2.2, PR-C) for body-scoped content writes. A tenant-visibility KB
+// keeps the "creator OR Admin+" ownership matrix; a members-only KB also admits
+// KB editor+ members (whose Editor grant was already resolved by
+// validateKnowledgeBaseWriteAccessWithKBID). kb must be the authoritative
+// repository row so the visibility decision is trustworthy.
+func (h *KnowledgeHandler) requireKBContentWrite(
+	c *gin.Context,
+	kb *types.KnowledgeBase,
+	kbID string,
+) error {
+	if kb == nil {
+		// No authoritative row (the body named no KB at all): the legacy
+		// ownership matrix is the fail-closed answer, and the members-only
+		// branch is unreachable without a row.
+		return h.requireKBOwnershipOrAdmin(c, kbID)
+	}
+	evalErr := middleware.EvaluateKBContentWrite(
+		c.Request.Context(),
+		h.cfg,
+		kb,
+		h.kbMemberService,
+		func() (string, error) { return resolveKBCreatorByKBID(c, h.kbService, kbID) },
+	)
+	if evalErr == nil {
+		return nil
+	}
+	if goerrors.Is(evalErr, middleware.ErrResourceNotFound) || goerrors.Is(evalErr, access.ErrNotFound) {
+		return errors.NewNotFoundError("knowledge base not found")
+	}
+	if goerrors.Is(evalErr, middleware.ErrOwnershipForbidden) {
+		return errors.NewForbiddenError("No permission to operate on this knowledge base")
+	}
+	logger.ErrorWithFields(c.Request.Context(), evalErr, map[string]interface{}{
+		"kb_id": secutils.SanitizeForLog(kbID),
+	})
+	return errors.NewInternalServerError("cannot verify knowledge base ownership")
+}
+
 // validateKnowledgeBaseAccess validates access permissions to a knowledge base
 // using the ":id" URL path parameter. It delegates to validateKnowledgeBaseAccessWithKBID.
 func (h *KnowledgeHandler) validateKnowledgeBaseAccess(c *gin.Context) (*types.KnowledgeBase, string, uint64, types.OrgMemberRole, error) {
@@ -1753,7 +1792,7 @@ func (h *KnowledgeHandler) RenameKnowledgeFolder(c *gin.Context) {
 		return
 	}
 
-	_, kbID, effectiveTenantID, permission, err := h.validateKnowledgeBaseWriteAccessWithKBID(c, c.Param("id"))
+	kb, kbID, effectiveTenantID, permission, err := h.validateKnowledgeBaseWriteAccessWithKBID(c, c.Param("id"))
 	if err != nil {
 		c.Error(err)
 		return
@@ -1762,7 +1801,7 @@ func (h *KnowledgeHandler) RenameKnowledgeFolder(c *gin.Context) {
 		c.Error(errors.NewForbiddenError("No permission to modify knowledge"))
 		return
 	}
-	if err := h.requireKBOwnershipOrAdmin(c, kbID); err != nil {
+	if err := h.requireKBContentWrite(c, kb, kbID); err != nil {
 		c.Error(err)
 		return
 	}
@@ -1813,14 +1852,14 @@ func (h *KnowledgeHandler) requireKnowledgeWriteAccess(
 	c *gin.Context,
 	requestedKBID string,
 ) (string, uint64, error) {
-	_, kbID, effectiveTenantID, permission, err := h.validateKnowledgeBaseWriteAccessWithKBID(c, requestedKBID)
+	kb, kbID, effectiveTenantID, permission, err := h.validateKnowledgeBaseWriteAccessWithKBID(c, requestedKBID)
 	if err != nil {
 		return "", 0, err
 	}
 	if permission != types.OrgRoleAdmin && permission != types.OrgRoleEditor {
 		return "", 0, errors.NewForbiddenError("No permission to modify knowledge")
 	}
-	if err := h.requireKBOwnershipOrAdmin(c, kbID); err != nil {
+	if err := h.requireKBContentWrite(c, kb, kbID); err != nil {
 		return "", 0, err
 	}
 	return kbID, effectiveTenantID, nil
@@ -1964,7 +2003,7 @@ func (h *KnowledgeHandler) BatchDeleteKnowledge(c *gin.Context) {
 	}
 
 	// Validate KB access (editor or admin) using the kb_id from body.
-	_, kbID, effectiveTenantID, permission, err := h.validateKnowledgeBaseWriteAccessWithKBID(c, req.KBID)
+	kb, kbID, effectiveTenantID, permission, err := h.validateKnowledgeBaseWriteAccessWithKBID(c, req.KBID)
 	if err != nil {
 		c.Error(err)
 		return
@@ -1973,7 +2012,7 @@ func (h *KnowledgeHandler) BatchDeleteKnowledge(c *gin.Context) {
 		c.Error(errors.NewForbiddenError("No permission to delete knowledge"))
 		return
 	}
-	if err := h.requireKBOwnershipOrAdmin(c, kbID); err != nil {
+	if err := h.requireKBContentWrite(c, kb, kbID); err != nil {
 		c.Error(err)
 		return
 	}
@@ -2833,8 +2872,9 @@ func (h *KnowledgeHandler) UpdateKnowledgeTagBatch(c *gin.Context) {
 	}
 	// Resolve effective tenant and the authorized KB scope.
 	var authorizedKBID string
+	var authorizedKB *types.KnowledgeBase
 	if kbID := secutils.SanitizeForLog(req.KBID); kbID != "" {
-		_, _, effID, permission, err := h.validateKnowledgeBaseWriteAccessWithKBID(c, kbID)
+		kb, _, effID, permission, err := h.validateKnowledgeBaseWriteAccessWithKBID(c, kbID)
 		if err != nil {
 			c.Error(err)
 			return
@@ -2844,6 +2884,7 @@ func (h *KnowledgeHandler) UpdateKnowledgeTagBatch(c *gin.Context) {
 			return
 		}
 		authorizedKBID = kbID
+		authorizedKB = kb
 		ctx = types.WithExecutionTenant(c.Request.Context(), effID)
 	} else if len(req.Updates) > 0 {
 		// No kb_id: infer from first knowledge ID so shared-KB updates work without client sending kb_id
@@ -2860,9 +2901,22 @@ func (h *KnowledgeHandler) UpdateKnowledgeTagBatch(c *gin.Context) {
 			}
 			authorizedKBID = knowledge.KnowledgeBaseID
 			ctx = effCtx
+			// Load the authoritative row so the state-aware content-write gate
+			// can tell a tenant KB from a members-only one.
+			kb, err := h.kbService.GetKnowledgeBaseByID(c.Request.Context(), authorizedKBID)
+			if err != nil {
+				if goerrors.Is(err, repository.ErrKnowledgeBaseNotFound) {
+					c.Error(errors.NewNotFoundError("knowledge base not found"))
+					return
+				}
+				logger.ErrorWithFields(c.Request.Context(), err, nil)
+				c.Error(errors.NewInternalServerError(err.Error()))
+				return
+			}
+			authorizedKB = kb
 		}
 	}
-	if err := h.requireKBOwnershipOrAdmin(c, authorizedKBID); err != nil {
+	if err := h.requireKBContentWrite(c, authorizedKB, authorizedKBID); err != nil {
 		_ = c.Error(err)
 		return
 	}
@@ -3188,7 +3242,7 @@ func (h *KnowledgeHandler) MoveKnowledge(c *gin.Context) {
 		c.Error(errors.NewForbiddenError("No permission to access source knowledge base"))
 		return
 	}
-	if err := h.requireKBOwnershipOrAdmin(c, req.SourceKBID); err != nil {
+	if err := h.requireKBContentWrite(c, sourceKB, req.SourceKBID); err != nil {
 		c.Error(err)
 		return
 	}
@@ -3207,7 +3261,7 @@ func (h *KnowledgeHandler) MoveKnowledge(c *gin.Context) {
 		c.Error(errors.NewForbiddenError("No permission to access target knowledge base"))
 		return
 	}
-	if err := h.requireKBOwnershipOrAdmin(c, req.TargetKBID); err != nil {
+	if err := h.requireKBContentWrite(c, targetKB, req.TargetKBID); err != nil {
 		c.Error(err)
 		return
 	}
@@ -3479,7 +3533,7 @@ func (h *KnowledgeHandler) BatchReparseKnowledge(c *gin.Context) {
 		return
 	}
 
-	_, kbID, effectiveTenantID, permission, err := h.validateKnowledgeBaseWriteAccessWithKBID(c, req.KBID)
+	kb, kbID, effectiveTenantID, permission, err := h.validateKnowledgeBaseWriteAccessWithKBID(c, req.KBID)
 	if err != nil {
 		c.Error(err)
 		return
@@ -3488,7 +3542,7 @@ func (h *KnowledgeHandler) BatchReparseKnowledge(c *gin.Context) {
 		c.Error(errors.NewForbiddenError("no permission to reparse knowledge in this kb"))
 		return
 	}
-	if err := h.requireKBOwnershipOrAdmin(c, kbID); err != nil {
+	if err := h.requireKBContentWrite(c, kb, kbID); err != nil {
 		_ = c.Error(err)
 		return
 	}
@@ -3570,7 +3624,7 @@ func (h *KnowledgeHandler) RebuildKnowledgeBaseIndex(c *gin.Context) {
 		return
 	}
 
-	_, _, effectiveTenantID, permission, err := h.validateKnowledgeBaseWriteAccessWithKBID(c, kbID)
+	kb, _, effectiveTenantID, permission, err := h.validateKnowledgeBaseWriteAccessWithKBID(c, kbID)
 	if err != nil {
 		_ = c.Error(err)
 		return
@@ -3579,7 +3633,7 @@ func (h *KnowledgeHandler) RebuildKnowledgeBaseIndex(c *gin.Context) {
 		_ = c.Error(errors.NewForbiddenError("no permission to rebuild index of this knowledge base"))
 		return
 	}
-	if err := h.requireKBOwnershipOrAdmin(c, kbID); err != nil {
+	if err := h.requireKBContentWrite(c, kb, kbID); err != nil {
 		_ = c.Error(err)
 		return
 	}
