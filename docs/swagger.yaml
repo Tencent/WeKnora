@@ -5115,6 +5115,11 @@ definitions:
           KB update path, which omits this field from its update DTO.
         type: string
         x-agent: vector_store_id
+      video_config:
+        allOf:
+        - $ref: '#/definitions/github_com_Tencent_WeKnora_internal_types.VideoConfig'
+        description: VideoConfig controls video parsing (audio-only transcription
+          today).
       vlm_config:
         allOf:
         - $ref: '#/definitions/github_com_Tencent_WeKnora_internal_types.VLMConfig'
@@ -5196,6 +5201,13 @@ definitions:
       summary_model_id:
         description: SummaryModelID changes the summary model. nil means no change.
         type: string
+      video_config:
+        allOf:
+        - $ref: '#/definitions/github_com_Tencent_WeKnora_internal_types.VideoConfig'
+        description: |-
+          VideoConfig controls video parsing. nil means "no change" when
+          updating, mirroring ImageProcessingConfig: a client that predates the
+          video switch must not turn it off by saving the KB.
       wiki_config:
         allOf:
         - $ref: '#/definitions/github_com_Tencent_WeKnora_internal_types.WikiConfig'
@@ -6769,6 +6781,7 @@ definitions:
     - KnowledgeQA
     - VLLM
     - ASR
+    - Video
     type: string
     x-enum-comments:
       ModelTypeASR: ASR (Automatic Speech Recognition) model
@@ -6782,12 +6795,14 @@ definitions:
     - KnowledgeQA model
     - VLLM model
     - ASR (Automatic Speech Recognition) model
+    - ""
     x-enum-varnames:
     - ModelTypeEmbedding
     - ModelTypeRerank
     - ModelTypeKnowledgeQA
     - ModelTypeVLLM
     - ModelTypeASR
+    - ModelTypeVideo
   github_com_Tencent_WeKnora_internal_types.NamedCount:
     properties:
       count:
@@ -9804,6 +9819,74 @@ definitions:
       type:
         type: string
     type: object
+  github_com_Tencent_WeKnora_internal_types.VideoConfig:
+    properties:
+      direct_input:
+        description: |-
+          DirectInput selects how the video reaches the model in the direct mode:
+          "auto" (or empty) sends files that fit the provider's inline ceiling
+          base64 inside the request and uploads the rest to the vendor's
+          temporary storage, "base64" always sends inline and fails rather than
+          uploading, "url" means the caller supplies the URL, and "upload" always
+          stages the file in the vendor's storage. Normalize stores the effective
+          value, so a row saved by this build spells "auto" out.
+        type: string
+      direct_prompt:
+        description: |-
+          DirectPrompt is extra guidance appended to the built-in prompt of the
+          direct mode, in the same shape as the frame description instructions: the
+          system-owned rules (language, output shape, "do not guess") still win, so
+          a knowledge base can steer the summary without breaking what makes it
+          indexable.
+        type: string
+      enabled:
+        description: |-
+          Enabled turns on video parsing. Off by default: an existing deployment
+          must behave exactly as before until an operator opts in, and the only
+          cost-free outcome is archiving the video.
+        type: boolean
+      frame_interval_seconds:
+        description: |-
+          FrameIntervalSeconds samples one frame every N seconds. Zero derives the
+          interval from the duration and MaxFrames, which keeps short clips dense
+          and long ones sparse.
+        type: integer
+      language:
+        description: |-
+          Language is the hint sent to the video's ASR model, in the vendor's
+          language code (for example "zh"). Empty means auto-detection, the
+          vendors' default; it never inherits the audio section's hint.
+        type: string
+      max_frames:
+        description: |-
+          MaxFrames caps how many frames one video contributes. More frames see
+          more of the picture and cost more vision calls; zero keeps the default.
+        type: integer
+      mode:
+        description: |-
+          Mode selects what to read from the video. Empty decodes rows written
+          before the field existed and means audio_only.
+        type: string
+      model_id:
+        description: |-
+          ModelID is the ASR model used for this knowledge base's videos. It is
+          independent of ASRConfig.ModelID: an empty value means the video has no
+          narration model and is never silently borrowed from the audio section.
+          When set, it must name an ASR model: a stale or wrong-typed id degrades
+          the video instead of failing the import. Frames do not use it; they use
+          the video section's own VLMConfig.ModelID.
+        type: string
+      video_model_id:
+        description: |-
+          VideoModelID is the video understanding model used by video_direct: a
+          Video row that accepts the whole file and answers in text. It is its own
+          field because it is a third model with a third role — neither the ASR
+          model that transcribes narration nor the VLM that describes sampled
+          frames — and picking one must not redirect the others. Empty means the
+          direct mode has no model, and the mode then archives the video instead of
+          borrowing a model the operator did not choose.
+        type: string
+    type: object
   github_com_Tencent_WeKnora_internal_types.VolumeMountConfig:
     properties:
       enabled:
@@ -11952,6 +12035,49 @@ definitions:
       storageProvider:
         description: 存储引擎选择（"local" | "minio" | "cos"），影响文档上传与文档内图片存储，参数从全局设置读取
         type: string
+      video_config:
+        description: |-
+          VideoConfig is optional: nil means "no change", so a client that predates
+          the video switch cannot turn it off by saving the model configuration.
+        properties:
+          direct_input:
+            type: string
+          direct_prompt:
+            type: string
+          enabled:
+            type: boolean
+          frame_interval_seconds:
+            type: integer
+          language:
+            type: string
+          max_frames:
+            type: integer
+          mode:
+            type: string
+          model_id:
+            type: string
+          video_model_id:
+            type: string
+          vlm_config:
+            properties:
+              api_key:
+                type: string
+              base_url:
+                type: string
+              custom_instructions:
+                type: string
+              description_language:
+                type: string
+              enabled:
+                type: boolean
+              interface_type:
+                type: string
+              model_id:
+                type: string
+              model_name:
+                type: string
+            type: object
+        type: object
       vlm_config:
         properties:
           api_key:
@@ -12199,6 +12325,11 @@ definitions:
         type: string
       vector_store_status:
         type: string
+      video_config:
+        allOf:
+        - $ref: '#/definitions/github_com_Tencent_WeKnora_internal_types.VideoConfig'
+        description: VideoConfig controls video parsing (audio-only transcription
+          today).
       vlm_config:
         allOf:
         - $ref: '#/definitions/github_com_Tencent_WeKnora_internal_types.VLMConfig'
@@ -20375,6 +20506,7 @@ paths:
         - failed
         - cancelled
         - deleting
+        - stored
         in: query
         name: parse_status
         type: string

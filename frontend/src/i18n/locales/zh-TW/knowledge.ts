@@ -887,8 +887,9 @@ export default {
       asr: '音訊處理',
       datasource: '資料源',
       share: '共享管理',
-      activity: '活動記錄'
-    },
+      activity: '活動記錄',
+          video: '影片處理',
+},
     navGroups: {
       basic: '基礎',
       processing: '索引與解析',
@@ -934,8 +935,9 @@ export default {
         editor: '可編輯',
         admin: '管理',
         append: '追加',
-        replace: '覆蓋'
-      },
+        replace: '覆蓋',
+              stored: '僅存檔',
+},
       outcomes: {
         accepted: '已受理',
         success: '成功',
@@ -1029,91 +1031,158 @@ export default {
         actor: '發起人',
         outcome: '結果'
       }
+    },
+    video: {
+      title: '影片處理',
+      description: '設定影片解析。依解析方式，影片的旁白、畫面、兩者或整段影片（直讀）將轉換為可檢索文字。',
+      label: '啟用影片解析',
+      desc: '開啟後影片將轉寫為文字並參與檢索；關閉時影片僅存檔，可播放但無法檢索。',
+      modeLabel: '解析方式',
+      modeDescription: '選擇影片的解析範圍；各方式的呼叫成本與產出不同。',
+      modeAudioOnly: '僅語音轉寫（輕量）',
+      modeAudioOnlyDesc: '僅轉寫旁白，不產生畫面描述；每段影片一次 ASR 呼叫，成本最低。',
+      modeKeyframes: '關鍵影格畫面描述',
+      modeKeyframesDesc: '僅產生畫面描述，不轉寫旁白；依影片長度均勻擷取最多 12 個影格（可設定）交由視覺模型處理。',
+      modeAudioKeyframes: '語音 + 畫面描述（標準）',
+      modeAudioKeyframesDesc: '同時執行旁白轉寫與畫面描述，並依時間軸合併；產出最完整，成本最高（一次 ASR + 最多 12 次視覺呼叫，影格數可設定）。',
+      modelLabel: '影片 ASR 模型',
+      modelDescription: '僅用於本知識庫的影片旁白轉寫，不影響「音訊處理」所選模型。',
+      modelPlaceholder: '選擇影片轉寫用的 ASR 模型',
+      asrHint: '影片轉寫需單獨選擇 ASR 模型，不與「音訊處理」共用。',
+      asrRequired: '請先選擇影片 ASR 模型，否則影片僅產生畫面描述或僅存檔。',
+      languageLabel: '轉寫語言',
+      languageDescription: '影片旁白的語言提示；留空則自動偵測。此設定獨立於「音訊處理」的語言設定。',
+      languagePlaceholder: '留空自動偵測；可輸入其他語言代碼',
+      languageOptions: {
+        zh: '中文',
+        en: '英語',
+        ja: '日語',
+        ko: '韓語',
+        ru: '俄語'
+      },
+      vlmHint: '畫面描述使用「影片處理」頁獨立的視覺模型；擷取影格數與取樣間隔可在下方調整。',
+      maxFramesLabel: '最多擷取影格數',
+      maxFramesDescription: '單一影片提交給視覺模型的最大影格數（1-60）。影格數越多覆蓋的畫面越多，視覺呼叫成本越高；預設 12。',
+      frameIntervalLabel: '取樣間隔（秒）',
+      frameIntervalDescription: '每隔多少秒擷取一個影格（0-3600）。取 0 時依影片長度與「最多擷取影格數」自動計算取樣間隔。',
+      vlmRequired: '未選擇影片畫面視覺模型，無法產生畫面描述，影片將維持僅存檔；請先在「影片處理」中選擇。',
+      vlmPartial: '未選擇影片畫面視覺模型，本次僅轉寫旁白，畫面描述將被略過。',
+      vlmLabel: '畫面視覺模型（VLM）',
+      vlmDescription: '用於描述擷取的影片畫面。此設定獨立於「影像處理」，修改圖片解析設定不影響影片輸出。',
+      vlmPlaceholder: '選擇影片畫面描述用的視覺模型',
+      vlmLanguageLabel: '畫面描述語言',
+      vlmLanguageDescription: '畫面描述的產生語言；留空則跟隨請求語言。',
+      vlmLanguageAuto: '自動（跟隨請求語言）',
+      customInstructionsLabel: '畫面描述要求',
+      customInstructionsDescription: '附加到內建畫面描述要求之後，用於指定需重點辨識的資訊。內建要求始終優先，不可覆寫「看不清就不描述、不猜測」的約束。',
+      customInstructionsPlaceholder: '指定需重點辨識的畫面資訊，例如：彈窗標題與錯誤文案；忽略右下角浮水印。',
+      modeDirect: '影片直讀（完整理解）',
+      modeDirectDesc: '將整段影片提交給影片理解模型，一次產生涵蓋旁白、字幕與畫面的描述。產出最完整；此方式會將影片檔案傳輸至模型服務商。',
+      videoModelLabel: '影片模型',
+      videoModelDescription: '用於整段影片直讀的模型。此設定與 ASR、畫面 VLM 相互獨立，修改其中一項不影響其餘兩項。',
+      videoModelPlaceholder: '選擇影片理解模型',
+      videoModelHint: '影片模型接收整段影片並以文字回傳；傳輸方式見下方「傳輸方式」。',
+      videoModelRequired: '請先選擇影片模型，否則直讀無可用模型，影片僅存檔。',
+      directFallbackHint: '直讀失敗時回退到本頁已設定的語音辨識與畫面描述模型；兩者均未設定時僅存檔。',
+      directPromptLabel: '直讀要求',
+      directPromptDescription: '附加到內建提示詞之後。輸出格式與「看不清就不描述」的約束仍然優先。',
+      directPromptPlaceholder: '例如：保留章節標題，並列出畫面中出現的全部指令。',
+      directInputLabel: '傳輸方式',
+      directInputDescription: '影片提交至模型的方式：請求內容內聯（base64）、服務商暫存空間，或既有的公網網址。',
+      directInputCostHint: '成本與合規：base64 內聯不在服務商端產生暫存檔案，但影片隨請求內容傳輸，受請求內容大小上限約束；暫存空間方式額外佔用上傳頻寬，並在服務商端保留暫存檔案（阿里雲 48 小時後失效）。',
+      directInputAuto: '自動（建議）',
+      directInputAutoDesc: '依影片大小自動選擇：未超過內聯上限時使用 base64，超過時改用暫存空間。',
+      directInputBase64: 'base64 內聯',
+      directInputBase64Desc: '影片編碼至請求內容，不經過第三方暫存空間；超過服務商上限時直接失敗，不會改用上傳方式。',
+      directInputUpload: '上傳暫存空間',
+      directInputUploadDesc: '先上傳至模型服務商的暫存空間再引用，支援大檔案（上限約 1 GB）；上傳耗時較長，暫存檔案會保留一段時間。',
+      directInputUrl: '公網 URL（外部呼叫）',
+      directInputUrlDesc: '適用於呼叫方已提供公網網址的影片；本頁匯入的影片為本機檔案，選用此方式將導致直讀失敗。',
+    },
+},
+knowledgeList: {
+create: '新建知識庫',
+subtitle: '管理和組織您的知識庫，支援文件型和問答型知識庫',
+sharedToOrgs: '已共享給 {count} 個空間',
+uninitializedBanner: '部分知識庫尚未初始化，需要先在設定中設定模型資訊才能新增知識文件',
+features: {
+  knowledgeGraph: '知識圖譜',
+  multimodal: '多模態',
+  questionGeneration: '問題生成',
+  wiki: 'Wiki'
+},
+detail: {
+  title: '共享知識庫',
+  sourceType: '來源方式',
+  sourceTypeKbShare: '知識庫直接共享到本空間',
+  sourceTypeAgent: '智慧代理可存取（透過共享智慧代理可見）',
+  sourceOrg: '來源空間',
+  sourceFromAgent: '智慧代理',
+  agentKbStrategy: '智慧代理知識庫策略',
+  agentKbStrategyAll: '全部知識庫',
+  agentKbStrategySelected: '指定知識庫',
+  agentKbStrategyNone: '不使用知識庫',
+  sharedAt: '共享時間',
+  myPermission: '我的權限',
+  goToKb: '進入知識庫'
+},
+messages: {
+  deleted: '已刪除',
+  deleteFailed: '刪除失敗',
+  duplicateSuccess: '知識庫副本已建立（不包含知識內容）',
+  duplicateFailed: '建立知識庫副本失敗'
+},
+sections: {
+  pinned: '置頂',
+  mine: '我建立的',
+  tenantOthers: '本空間 · 其他成員',
+  tenantReadonly: '本空間 · 僅查看',
+  sharedByMe: '我共享的',
+  sharedEditable: '共享給我 · 可編輯',
+  sharedReadonly: '共享給我 · 僅查看'
+},
+pin: {
+  pin: '置頂',
+  unpin: '取消置頂',
+  pinSuccess: '已置頂',
+  unpinSuccess: '已取消置頂',
+  failed: '操作失敗'
+},
+menu: {
+  viewDetails: '查看詳情',
+  duplicate: '建立副本'
+},
+delete: {
+  confirmTitle: '刪除確認',
+  confirmMessage: '確認要刪除知識庫"{name}"？刪除後不可復原',
+  confirmButton: '刪除'
+},
+empty: {
+  title: '暫無知識庫',
+  description: '點擊左側快捷操作"新建知識庫"按鈕建立第一個知識庫',
+  sharedTitle: '暫無共享知識庫',
+  sharedDescription: '您可以加入共享空間或請求他人共享知識庫給您',
+  favoritesTitle: '暫無收藏',
+  favoritesDescription: '在知識庫卡片右上角點擊星標即可收藏',
+  recentsTitle: '暫無最近存取',
+  recentsDescription: '最近打開過的知識庫會出現在這裡'
+}
+},
+manualEditor: {
+assistant: {
+  button: '助手',
+  tooltip: '讓助手幫你寫',
+  continue: '續寫',
+  outline: '產生大綱',
+  polish: '潤飾全文',
+  summarize: '總結重點',
+  open: '開啟助手',
+  prompts: {
+    continue: '接著正文結尾續寫一段，與前文銜接。',
+    outline: '根據標題和現有內容，為這篇文件擬一份結構清楚的大綱，寫在正文開頭。',
+    polish: '潤飾正文：修正錯字和不通順的句子，不改變原意，分段修改。',
+    summarize: '總結這篇文件的重點，在對話裡回覆，不要修改正文。'
     }
-  },
-  knowledgeList: {
-    create: '新建知識庫',
-    subtitle: '管理和組織您的知識庫，支援文件型和問答型知識庫',
-    sharedToOrgs: '已共享給 {count} 個空間',
-    uninitializedBanner: '部分知識庫尚未初始化，需要先在設定中設定模型資訊才能新增知識文件',
-    features: {
-      knowledgeGraph: '知識圖譜',
-      multimodal: '多模態',
-      questionGeneration: '問題生成',
-      wiki: 'Wiki'
-    },
-    detail: {
-      title: '共享知識庫',
-      sourceType: '來源方式',
-      sourceTypeKbShare: '知識庫直接共享到本空間',
-      sourceTypeAgent: '智慧代理可存取（透過共享智慧代理可見）',
-      sourceOrg: '來源空間',
-      sourceFromAgent: '智慧代理',
-      agentKbStrategy: '智慧代理知識庫策略',
-      agentKbStrategyAll: '全部知識庫',
-      agentKbStrategySelected: '指定知識庫',
-      agentKbStrategyNone: '不使用知識庫',
-      sharedAt: '共享時間',
-      myPermission: '我的權限',
-      goToKb: '進入知識庫'
-    },
-    messages: {
-      deleted: '已刪除',
-      deleteFailed: '刪除失敗',
-      duplicateSuccess: '知識庫副本已建立（不包含知識內容）',
-      duplicateFailed: '建立知識庫副本失敗'
-    },
-    sections: {
-      pinned: '置頂',
-      mine: '我建立的',
-      tenantOthers: '本空間 · 其他成員',
-      tenantReadonly: '本空間 · 僅查看',
-      sharedByMe: '我共享的',
-      sharedEditable: '共享給我 · 可編輯',
-      sharedReadonly: '共享給我 · 僅查看'
-    },
-    pin: {
-      pin: '置頂',
-      unpin: '取消置頂',
-      pinSuccess: '已置頂',
-      unpinSuccess: '已取消置頂',
-      failed: '操作失敗'
-    },
-    menu: {
-      viewDetails: '查看詳情',
-      duplicate: '建立副本'
-    },
-    delete: {
-      confirmTitle: '刪除確認',
-      confirmMessage: '確認要刪除知識庫"{name}"？刪除後不可復原',
-      confirmButton: '刪除'
-    },
-    empty: {
-      title: '暫無知識庫',
-      description: '點擊左側快捷操作"新建知識庫"按鈕建立第一個知識庫',
-      sharedTitle: '暫無共享知識庫',
-      sharedDescription: '您可以加入共享空間或請求他人共享知識庫給您',
-      favoritesTitle: '暫無收藏',
-      favoritesDescription: '在知識庫卡片右上角點擊星標即可收藏',
-      recentsTitle: '暫無最近存取',
-      recentsDescription: '最近打開過的知識庫會出現在這裡'
-    }
-  },
-  manualEditor: {
-    assistant: {
-      button: '助手',
-      tooltip: '讓助手幫你寫',
-      continue: '續寫',
-      outline: '產生大綱',
-      polish: '潤飾全文',
-      summarize: '總結重點',
-      open: '開啟助手',
-      prompts: {
-        continue: '接著正文結尾續寫一段，與前文銜接。',
-        outline: '根據標題和現有內容，為這篇文件擬一份結構清楚的大綱，寫在正文開頭。',
-        polish: '潤飾正文：修正錯字和不通順的句子，不改變原意，分段修改。',
-        summarize: '總結這篇文件的重點，在對話裡回覆，不要修改正文。'
-      }
     },
     defaultTitlePrefix: '新建文件',
     noDocumentKnowledgeBases: '暫無可用的文件型知識庫，請先建立一個文件型知識庫',
@@ -1755,8 +1824,14 @@ export default {
       fromOrg: '來自空間',
       sharedAt: '共享於',
       lastUpdated: '最後更新'
-    }
-  },
+    },
+      videosFilteredParsingDisabled: '已跳過 {count} 個影片檔案（影片解析未開啟，可在知識庫設定 → 影片處理裡開啟）',
+    videoModelNotConfigured: '影片解析已開啟，但尚未設定目前方式所需的模型（ASR / 視覺 / 影片模型）；請先在知識庫設定 → 影片處理中設定，否則影片上傳會被拒絕',
+    archiveNoSummary:
+          '該檔案為僅存檔條目，未建立索引，因此沒有摘要；可在「預覽」中播放原始檔案',
+    statusStored: '僅存檔 · 未索引',
+    storedHint: '該檔案未建立索引，不會出現在檢索結果中',
+},
   imageAttr: {
     contain_text: {
       label: '圖中文字量',

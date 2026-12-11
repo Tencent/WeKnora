@@ -259,8 +259,9 @@ export default {
         rerank: '検索結果のリランクに使うモデルを設定します',
         vllm: 'マルチモーダル理解に使う視覚言語モデルを設定します',
         asr: '音声の文字起こしに使う音声認識モデルを設定します',
-        default: 'モデル情報を設定します'
-      },
+        default: 'モデル情報を設定します',
+              video: '動画全体を読み取る動画理解モデルを設定します',
+},
       modelNamePlaceholder: {
         local: '例: llama2:latest',
         remote: '例: gpt-4, claude-3-opus',
@@ -351,8 +352,9 @@ export default {
       embedding: '埋め込み',
       rerank: 'リランク',
       vllm: '視覚',
-      asr: '音声'
-    },
+      asr: '音声',
+          video: '動画',
+},
     actions: {
       addModel: 'モデルを追加',
       debugModel: 'モデルテスト'
@@ -437,8 +439,9 @@ export default {
         query_understand_model: 'クエリ理解モデル',
         follow_up_model: 'フォローアップモデル',
         extract_model: 'メモリ抽出モデル',
-        unknown: 'その他のモデル設定'
-      }
+        unknown: 'その他のモデル設定',
+              video_model: '動画モデル',
+}
     },
     debug: {
       reasoningEffort: '思考強度',
@@ -495,9 +498,17 @@ export default {
         reasoningReturned: '推論内容の返却',
         textChars: '文字起こし文字数',
         segmentCount: 'セグメント数'
-      }
-    }
-  },
+      },
+          videoFile: '動画ファイル',
+      videoPrompt: '動画プロンプト',
+      videoPromptPlaceholder: '例：この動画は何をどの順番で説明していますか？',
+},
+      video: {
+            title: '動画',
+            desc: '動画全体を読み取りテキストで回答する動画理解モデル（「動画」タイプ）',
+            empty: '動画モデルはまだありません'
+          },
+},
   vectorStoreBadge: {
     systemDefault: 'システムデフォルト',
     sharedFromOrg: '他の共有スペースから共有',

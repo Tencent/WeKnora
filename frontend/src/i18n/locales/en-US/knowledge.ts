@@ -414,8 +414,14 @@ export default {
     allFilesSkippedNoEngine: 'All selected files were skipped due to no available parser engine',
     filesSkippedNoEngine: '{count} file(s) skipped due to no available parser engine',
     deleteSuccess: 'Knowledge deleted successfully!',
-    chunkLoadFailed: 'Failed to load chunks'
-  },
+    chunkLoadFailed: 'Failed to load chunks',
+      videosFilteredParsingDisabled: 'Skipped {count} video file(s) (video parsing is off — turn it on in Knowledge Base Settings → Video processing)',
+    videoModelNotConfigured: 'Video parsing is on, but the model its mode needs (ASR, vision, or video model) is not configured. Add it in Knowledge Base Settings → Video processing, or video uploads will be rejected.',
+    archiveNoSummary:
+          'This file is archived without an index, so it has no summary. Use Preview to play the original file.',
+    statusStored: 'Archived · Not indexed',
+    storedHint: 'No index was built for this file, so it does not appear in search results',
+},
   uploadConfirm: {
     imageEmbeddingModel: 'Image indexing embedding model',
     imageIndexInherited: 'Image indexing uses the embedding model assigned to this knowledge base. Change it in knowledge base settings.',
@@ -912,8 +918,9 @@ export default {
         editor: 'Can edit',
         admin: 'Manage',
         append: 'Append',
-        replace: 'Replace'
-      }
+        replace: 'Replace',
+              stored: 'Archived',
+}
     },
     titleCreate: 'Create Knowledge Base',
     titleEdit: 'Knowledge Base Settings',
@@ -937,8 +944,9 @@ export default {
       asr: 'Audio',
       datasource: 'Data Sources',
       share: 'Sharing',
-      activity: 'Activity'
-    },
+      activity: 'Activity',
+          video: 'Video processing',
+},
     errors: {
       vectorStoreBindingInvalid: 'The selected vector store cannot be used. Choose a different store or use the system default.',
       vectorStoreUnavailable: 'The selected vector store is currently unavailable. Check its connection configuration in Settings → Vector Stores.'
@@ -1644,95 +1652,162 @@ export default {
         imageAttrsOcrConditionsDesc: 'When the observed attributes match the conditions below, OCR runs on the image',
         imagePipelineKbNote: 'Defaults follow the knowledge base settings; adjust them for this task'
       }
+    },
+    video: {
+      title: 'Video Processing',
+      description: 'Configure video parsing. Depending on the mode, the narration, the picture, both, or the whole video (direct read) is converted into searchable text.',
+      label: 'Enable video parsing',
+      desc: 'When enabled, videos are transcribed and indexed. When disabled, videos are archived only: playable, but not searchable.',
+      modeLabel: 'Parsing mode',
+      modeDescription: 'Select the parsing scope for videos; each mode differs in call cost and output.',
+      modeAudioOnly: 'Speech transcription only (lightweight)',
+      modeAudioOnlyDesc: 'Transcribes the narration only and produces no picture descriptions; one ASR call per video, lowest cost.',
+      modeKeyframes: 'Keyframe descriptions',
+      modeKeyframesDesc: 'Produces picture descriptions only and transcribes no narration; up to 12 evenly spaced frames (configurable) are passed to the vision model.',
+      modeAudioKeyframes: 'Speech + keyframe descriptions (standard)',
+      modeAudioKeyframesDesc: 'Transcribes the narration and describes the picture, then merges both on the timeline; the most complete output at the highest cost (one ASR call plus up to 12 vision calls, frame count configurable).',
+      modelLabel: 'Video ASR model',
+      modelDescription: 'Used only for video narration in this knowledge base; the model selected under Audio is unaffected.',
+      modelPlaceholder: 'Select the ASR model for video transcription',
+      asrHint: 'Video transcription requires a dedicated ASR model; it is not shared with Audio.',
+      asrRequired: 'Select a video ASR model first; otherwise videos receive frame descriptions only, or are archived.',
+      languageLabel: 'Transcription language',
+      languageDescription: 'Language hint for the video narration; empty means auto-detect. This setting is independent of the language configured under Audio.',
+      languagePlaceholder: 'Empty auto-detects; another language code can be typed',
+      languageOptions: {
+        zh: 'Chinese',
+        en: 'English',
+        ja: 'Japanese',
+        ko: 'Korean',
+        ru: 'Russian'
+      },
+      vlmHint: 'Frame descriptions use the vision model dedicated to this video section; the frame count and sampling interval are configured below.',
+      maxFramesLabel: 'Max frames',
+      maxFramesDescription: 'Maximum number of frames one video submits to the vision model (1–60). More frames cover more of the picture and increase vision call cost; default 12.',
+      frameIntervalLabel: 'Sampling interval (seconds)',
+      frameIntervalDescription: 'Interval in seconds between sampled frames (0–3600). A value of 0 derives the interval from the video duration and the frame limit.',
+      vlmRequired: 'No vision model is selected for video frames, so frame descriptions cannot be generated and the video stays archived. Select one under Video Processing.',
+      vlmPartial: 'No vision model is selected for video frames, so this run transcribes the narration only and skips frame descriptions.',
+      vlmLabel: 'Frame vision model (VLM)',
+      vlmDescription: 'Describes sampled video frames. This setting is independent of Image Processing; changing the image parsing configuration does not affect video output.',
+      vlmPlaceholder: 'Select the vision model for video frames',
+      vlmLanguageLabel: 'Frame description language',
+      vlmLanguageDescription: 'Language of the generated frame descriptions; empty follows the request language.',
+      vlmLanguageAuto: 'Auto (follow request language)',
+      customInstructionsLabel: 'Frame description requirements',
+      customInstructionsDescription: 'Appended to the built-in frame description requirements to specify the information that needs particular attention. The built-in requirements always take precedence and cannot override the "describe only what is legible, never guess" constraint.',
+      customInstructionsPlaceholder: 'Specify the frame information to recognise, for example: dialog titles and error messages; ignore the watermark in the corner.',
+      modeDirect: 'Video direct read (full understanding)',
+      modeDirectDesc: 'Submits the whole video to a video understanding model, which generates one description covering the narration, on-screen text and picture. The most complete output; this mode transfers the video file to the model provider.',
+      videoModelLabel: 'Video model',
+      videoModelDescription: 'Model used for whole-video direct read. This setting is independent of the ASR and frame VLM settings; changing one does not affect the other two.',
+      videoModelPlaceholder: 'Select a video understanding model',
+      videoModelHint: 'The video model accepts the whole video and answers in text; the transport is configured below.',
+      videoModelRequired: 'Select a video model first; otherwise the direct read has no model and videos are archived.',
+      directFallbackHint: 'If the direct read fails, parsing falls back to the speech recognition and frame description models configured on this page; when neither is configured, the video is archived.',
+      directPromptLabel: 'Direct read requirements',
+      directPromptDescription: 'Appended to the built-in prompt. The output format and the "describe only what is legible" constraint still take precedence.',
+      directPromptPlaceholder: 'For example: keep the chapter titles and list every command that appears on screen.',
+      directInputLabel: 'Transport',
+      directInputDescription: 'How the video is submitted to the model: inline in the request body (base64), the provider’s temporary storage, or an existing public URL.',
+      directInputCostHint: 'Cost and compliance: base64 inline creates no temporary file at the provider, but the video travels with the request body and is bound by its size limit; temporary storage uses extra upload bandwidth and leaves a temporary file at the provider (Aliyun expires it after 48 hours).',
+      directInputAuto: 'Auto (recommended)',
+      directInputAutoDesc: 'Chosen automatically by video size: base64 when the inline limit is not exceeded, temporary storage otherwise.',
+      directInputBase64: 'base64 inline',
+      directInputBase64Desc: 'Encodes the video into the request body, bypassing third-party temporary storage; a video above the provider limit fails instead of switching to an upload.',
+      directInputUpload: 'Upload to temporary storage',
+      directInputUploadDesc: 'Uploads to the model provider’s temporary storage and references it; supports large files (up to about 1 GB). Upload takes longer and the temporary file remains for a period.',
+      directInputUrl: 'Public URL (external calls)',
+      directInputUrlDesc: 'For videos whose caller already provides a public address; videos imported on this page are local files, so this option makes the direct read fail.',
+    },
+},
+kbSettings: {
+vectorStore: {
+  title: 'Vector Store',
+  description: 'Choose which vector store this knowledge base writes to. The binding is permanent — to move an existing KB to a different store, create a new KB and re-index.',
+  loading: 'Loading vector stores...',
+  engineLabel: 'Vector store',
+  engineDesc: 'Pick a store from the global Vector Stores configuration, or leave as System default to use the workspace-wide RETRIEVE_DRIVER engine.',
+  boundLabel: 'Bound vector store',
+  systemDefault: 'System default',
+  immutableHint: 'Cannot be changed after creation. To migrate later, create a new KB bound to the desired store and re-index.',
+  immutableEdit: 'Vector store binding cannot be changed after creation.',
+  unavailableHint: 'The bound vector store is currently unavailable; check its connection configuration in Settings → Vector Stores.',
+  goGlobalSettings: 'Go to Vector Store Settings'
+},
+storage: {
+  title: 'Storage Engine',
+  selectDescription: 'Select the specific storage instance to bind this knowledge base to.',
+  defaultTag: 'Default',
+  instanceLabel: 'Storage instance',
+  instanceDesc: 'The same storage type can have multiple instances with different endpoints, buckets, or credentials.',
+  migrateHint: 'This knowledge base already contains files; use the storage migration flow to switch instances.',
+  manageInstances: 'Manage storage instances',
+  localStorage: 'Local storage',
+  loading: 'Loading...'
+},
+parser: {
+  title: 'Parser Engine',
+  description: 'Select document parser engines for different file types. Unconfigured file types will use the built-in parser.',
+  loading: 'Loading...',
+  noEngineAvailable: 'No parser engine available, or the document parsing service is not configured.',
+  default: 'Default',
+  goConfig: 'Go to Config →',
+  noEngine: 'No available engine',
+  fileTypePdf: 'PDF Documents',
+  fileTypeWord: 'Word Documents',
+  fileTypePpt: 'Presentations',
+  fileTypeExcel: 'Excel Spreadsheets',
+  xlsxFirstRowAsHeader: 'Use the first row as column context for every row',
+  fileTypeEbook: 'E-books',
+  fileTypeWebArchive: 'Web Archives',
+  fileTypeCsv: 'CSV Files',
+  fileTypeText: 'Plain Text',
+  fileTypeJson: 'JSON Files',
+  fileTypeImage: 'Images',
+  fileTypeAudiovisual: 'Audio',
+  engines: {
+    builtin: {
+      name: 'Built-in',
+      desc: 'DocReader built-in parser engine (docx/pdf/xlsx and other complex formats)'
+    },
+    simple: {
+      name: 'Simple',
+      desc: 'Simple format & image parsing (no external service required)'
+    },
+    anydoc: {
+      name: 'anydoc',
+      desc: 'In-process office document parser (no external service required)'
+    },
+    mineru: {
+      name: 'MinerU',
+      desc: 'MinerU self-hosted service'
+    },
+    mineru_cloud: {
+      name: 'MinerU Cloud',
+      desc: 'MinerU Cloud API'
+    },
+    paddleocr_vl: {
+      name: 'PaddleOCR-VL',
+      desc: 'PaddleOCR-VL self-hosted service'
+    },
+    paddleocr_vl_cloud: {
+      name: 'PaddleOCR-VL Cloud',
+      desc: 'PaddleOCR-VL Cloud API'
+    },
+    weknoracloud: {
+      name: 'WeKnora Cloud',
+      desc: 'Document parsing via WeKnora Cloud'
+    },
+    markitdown: {
+      name: 'MarkItDown',
+      desc: 'Microsoft MarkItDown converter (PDF/Office/HTML and more)'
+    },
+    opendataloader: {
+      name: 'OpenDataLoader',
+      desc: 'OpenDataLoader PDF parser (layout analysis; requires Java 11+ and opendataloader-pdf)'
     }
-  },
-  kbSettings: {
-    vectorStore: {
-      title: 'Vector Store',
-      description: 'Choose which vector store this knowledge base writes to. The binding is permanent — to move an existing KB to a different store, create a new KB and re-index.',
-      loading: 'Loading vector stores...',
-      engineLabel: 'Vector store',
-      engineDesc: 'Pick a store from the global Vector Stores configuration, or leave as System default to use the workspace-wide RETRIEVE_DRIVER engine.',
-      boundLabel: 'Bound vector store',
-      systemDefault: 'System default',
-      immutableHint: 'Cannot be changed after creation. To migrate later, create a new KB bound to the desired store and re-index.',
-      immutableEdit: 'Vector store binding cannot be changed after creation.',
-      unavailableHint: 'The bound vector store is currently unavailable; check its connection configuration in Settings → Vector Stores.',
-      goGlobalSettings: 'Go to Vector Store Settings'
-    },
-    storage: {
-      title: 'Storage Engine',
-      selectDescription: 'Select the specific storage instance to bind this knowledge base to.',
-      defaultTag: 'Default',
-      instanceLabel: 'Storage instance',
-      instanceDesc: 'The same storage type can have multiple instances with different endpoints, buckets, or credentials.',
-      migrateHint: 'This knowledge base already contains files; use the storage migration flow to switch instances.',
-      manageInstances: 'Manage storage instances',
-      localStorage: 'Local storage',
-      loading: 'Loading...'
-    },
-    parser: {
-      title: 'Parser Engine',
-      description: 'Select document parser engines for different file types. Unconfigured file types will use the built-in parser.',
-      loading: 'Loading...',
-      noEngineAvailable: 'No parser engine available, or the document parsing service is not configured.',
-      default: 'Default',
-      goConfig: 'Go to Config →',
-      noEngine: 'No available engine',
-      fileTypePdf: 'PDF Documents',
-      fileTypeWord: 'Word Documents',
-      fileTypePpt: 'Presentations',
-      fileTypeExcel: 'Excel Spreadsheets',
-      xlsxFirstRowAsHeader: 'Use the first row as column context for every row',
-      fileTypeEbook: 'E-books',
-      fileTypeWebArchive: 'Web Archives',
-      fileTypeCsv: 'CSV Files',
-      fileTypeText: 'Plain Text',
-      fileTypeJson: 'JSON Files',
-      fileTypeImage: 'Images',
-      fileTypeAudiovisual: 'Audio',
-      engines: {
-        builtin: {
-          name: 'Built-in',
-          desc: 'DocReader built-in parser engine (docx/pdf/xlsx and other complex formats)'
-        },
-        simple: {
-          name: 'Simple',
-          desc: 'Simple format & image parsing (no external service required)'
-        },
-        anydoc: {
-          name: 'anydoc',
-          desc: 'In-process office document parser (no external service required)'
-        },
-        mineru: {
-          name: 'MinerU',
-          desc: 'MinerU self-hosted service'
-        },
-        mineru_cloud: {
-          name: 'MinerU Cloud',
-          desc: 'MinerU Cloud API'
-        },
-        paddleocr_vl: {
-          name: 'PaddleOCR-VL',
-          desc: 'PaddleOCR-VL self-hosted service'
-        },
-        paddleocr_vl_cloud: {
-          name: 'PaddleOCR-VL Cloud',
-          desc: 'PaddleOCR-VL Cloud API'
-        },
-        weknoracloud: {
-          name: 'WeKnora Cloud',
-          desc: 'Document parsing via WeKnora Cloud'
-        },
-        markitdown: {
-          name: 'MarkItDown',
-          desc: 'Microsoft MarkItDown converter (PDF/Office/HTML and more)'
-        },
-        opendataloader: {
-          name: 'OpenDataLoader',
-          desc: 'OpenDataLoader PDF parser (layout analysis; requires Java 11+ and opendataloader-pdf)'
-        }
-      }
+    }
     }
   },
   faqManager: {

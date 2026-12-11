@@ -935,8 +935,10 @@ export default {
       seafile_invalid_response: 'Seafile이 해석할 수 없는 응답을 반환했습니다. 서버 버전과 리버스 프록시 설정을 확인하세요.',
       seafile_ssrf_blocked: 'Seafile 다운로드 URL이 SSRF 정책에 의해 차단되었습니다. fileserver 호스트를 SSRF_WHITELIST에 추가하세요.',
       seafile_fetch_failed: 'Seafile에서 파일을 가져오지 못했습니다. 다음 동기화에서 다시 시도합니다.'
-    }
-  },
+    },
+      dingtalkStoreUnindexedMedia: '동영상을 색인 없이 보관만 하기',
+    dingtalkStoreUnindexedMediaHint: '기본값은 꺼짐입니다. 켜면 선택한 범위의 동영상 파일(mp4 / mov / m4v / webm / mkv / avi / wmv / flv)을 내려받아 보관합니다. 찾아서 재생하고 내려받을 수 있지만 파싱되지 않으며 검색 결과에 나타나지 않습니다. 꺼져 있으면 이전과 동일하게 건너뜁니다. 나중에 끄면 다음 전체 동기화에서 보관된 사본이 제거되며, 선택이 해제된 다른 파일과 동일하게 동작합니다.',
+},
   mcp: {
     testResult: {
       title: '테스트 결과: {name}',

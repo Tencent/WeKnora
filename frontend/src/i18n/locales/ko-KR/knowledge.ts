@@ -887,8 +887,9 @@ export default {
       asr: '오디오',
       datasource: '데이터 소스',
       share: '공유관리',
-      activity: '활동 기록'
-    },
+      activity: '활동 기록',
+          video: '동영상 처리',
+},
     navGroups: {
       basic: '기본',
       processing: '인덱싱 및 파싱',
@@ -934,8 +935,9 @@ export default {
         editor: '편집 가능',
         admin: '관리',
         append: '추가',
-        replace: '덮어쓰기'
-      },
+        replace: '덮어쓰기',
+              stored: '보관 전용',
+},
       outcomes: {
         accepted: '접수됨',
         success: '성공',
@@ -1029,91 +1031,158 @@ export default {
         actor: '시작자',
         outcome: '결과'
       }
+    },
+    video: {
+      title: '비디오 처리',
+      description: '비디오 파싱을 설정합니다. 파싱 방식에 따라 내레이션, 화면, 둘 다 또는 동영상 전체(직접 읽기)가 검색 가능한 텍스트로 변환됩니다.',
+      label: '비디오 파싱 활성화',
+      desc: '활성화하면 비디오를 텍스트로 변환해 검색에 사용합니다. 비활성화하면 비디오는 보관만 되며 재생할 수 있지만 검색할 수 없습니다.',
+      modeLabel: '파싱 방식',
+      modeDescription: '비디오의 파싱 범위를 선택합니다. 방식마다 호출 비용과 출력이 다릅니다.',
+      modeAudioOnly: '음성 변환만 (경량)',
+      modeAudioOnlyDesc: '내레이션만 변환하고 화면 설명은 생성하지 않습니다. 비디오 한 개당 ASR 호출 1회로 비용이 가장 낮습니다.',
+      modeKeyframes: '키프레임 화면 설명',
+      modeKeyframesDesc: '화면 설명만 생성하고 내레이션은 변환하지 않습니다. 길이에 맞춰 최대 12개 프레임(설정 가능)을 균등 추출해 비전 모델에 전달합니다.',
+      modeAudioKeyframes: '음성 + 화면 설명 (표준)',
+      modeAudioKeyframesDesc: '내레이션 변환과 화면 설명을 동시에 수행하고 타임라인 기준으로 합칩니다. 출력이 가장 완전하며 비용이 가장 높습니다(ASR 1회 + 최대 12회 비전 호출, 프레임 수 설정 가능).',
+      modelLabel: '비디오 ASR 모델',
+      modelDescription: '이 지식베이스의 비디오 내레이션에만 사용하며 「오디오」에서 선택한 모델에는 영향을 주지 않습니다.',
+      modelPlaceholder: '비디오 변환에 사용할 ASR 모델 선택',
+      asrHint: '비디오 변환에는 전용 ASR 모델이 필요하며 「오디오」와 공유하지 않습니다.',
+      asrRequired: '비디오 ASR 모델을 먼저 선택하세요. 선택하지 않으면 화면 설명만 생성하거나 보관 상태로 유지됩니다.',
+      languageLabel: '변환 언어',
+      languageDescription: '비디오 내레이션의 언어 힌트입니다. 비워 두면 자동 감지합니다. 이 설정은 「오디오」의 언어 설정과 독립적입니다.',
+      languagePlaceholder: '비워 두면 자동 감지. 다른 언어 코드도 입력할 수 있습니다',
+      languageOptions: {
+        zh: '중국어',
+        en: '영어',
+        ja: '일본어',
+        ko: '한국어',
+        ru: '러시아어'
+      },
+      vlmHint: '화면 설명에는 이 비디오 섹션 전용 비전 모델을 사용합니다. 프레임 수와 샘플링 간격은 아래에서 설정합니다.',
+      maxFramesLabel: '최대 프레임 수',
+      maxFramesDescription: '비디오 한 개가 비전 모델에 전달하는 최대 프레임 수(1-60)입니다. 프레임이 많을수록 더 많은 화면을 포함하지만 비전 호출 비용도 높아집니다. 기본값은 12입니다.',
+      frameIntervalLabel: '샘플링 간격(초)',
+      frameIntervalDescription: '프레임을 추출하는 간격(0-3600)입니다. 0이면 비디오 길이와 최대 프레임 수로 간격을 자동 계산합니다.',
+      vlmRequired: '비디오 화면 설명용 비전 모델이 선택되지 않아 화면 설명을 생성할 수 없으며 비디오는 보관 상태로 유지됩니다. 「비디오 처리」에서 선택하세요.',
+      vlmPartial: '비디오 화면 설명용 비전 모델이 선택되지 않아 이번에는 내레이션만 변환하고 화면 설명은 건너뜁니다.',
+      vlmLabel: '화면 비전 모델(VLM)',
+      vlmDescription: '추출된 비디오 프레임을 설명합니다. 이 설정은 「이미지 처리」와 독립적이며 이미지 파싱 설정을 변경해도 비디오 출력에는 영향을 주지 않습니다.',
+      vlmPlaceholder: '비디오 화면 설명에 사용할 비전 모델 선택',
+      vlmLanguageLabel: '화면 설명 언어',
+      vlmLanguageDescription: '생성되는 화면 설명의 언어입니다. 비워 두면 요청 언어를 따릅니다.',
+      vlmLanguageAuto: '자동(요청 언어 따름)',
+      customInstructionsLabel: '화면 설명 요구 사항',
+      customInstructionsDescription: '기본 화면 설명 요구 사항 뒤에 추가하여 중점적으로 인식할 정보를 지정합니다. 기본 요구 사항이 항상 우선하며 「판별할 수 없으면 설명하지 않고 추측하지 않기」 제약을 덮어쓸 수 없습니다.',
+      customInstructionsPlaceholder: '중점적으로 인식할 화면 정보를 지정하세요. 예: 대화상자 제목과 오류 메시지, 모서리 워터마크는 무시.',
+      modeDirect: '동영상 직접 읽기(전체 이해)',
+      modeDirectDesc: '동영상 전체를 동영상 이해 모델에 제출하여 내레이션, 자막, 화면을 포괄하는 설명을 한 번에 생성합니다. 출력이 가장 완전하며, 이 방식은 비디오 파일을 모델 공급업체로 전송합니다.',
+      videoModelLabel: '동영상 모델',
+      videoModelDescription: '동영상 전체 직접 읽기에 사용하는 모델입니다. 이 설정은 ASR 및 프레임 VLM과 독립적이며 하나를 변경해도 나머지 둘에는 영향을 주지 않습니다.',
+      videoModelPlaceholder: '동영상 이해 모델 선택',
+      videoModelHint: '동영상 모델은 동영상 전체를 받아 텍스트로 응답합니다. 전송 방식은 아래 「전송 방식」에서 설정합니다.',
+      videoModelRequired: '동영상 모델을 먼저 선택하세요. 선택하지 않으면 직접 읽기에 사용할 모델이 없어 동영상은 보관만 됩니다.',
+      directFallbackHint: '직접 읽기가 실패하면 이 페이지에 설정된 음성 인식 모델과 화면 설명 모델로 대체합니다. 둘 다 설정되지 않은 경우에만 보관됩니다.',
+      directPromptLabel: '직접 읽기 요구 사항',
+      directPromptDescription: '기본 프롬프트 뒤에 추가합니다. 출력 형식과 「판별할 수 없으면 설명하지 않기」 제약이 계속 우선합니다.',
+      directPromptPlaceholder: '예: 장 제목을 유지하고 화면에 표시되는 모든 명령을 나열.',
+      directInputLabel: '전송 방식',
+      directInputDescription: '동영상을 모델에 제출하는 방식: 요청 본문 인라인(base64), 공급업체의 임시 저장소 또는 기존 공개 URL.',
+      directInputCostHint: '비용 및 규정: base64 인라인은 공급업체 측에 임시 파일을 생성하지 않지만 동영상이 요청 본문과 함께 전송되어 본문 크기 제한을 받습니다. 임시 저장소 방식은 추가 업로드 대역폭을 사용하며 공급업체 측에 임시 파일이 남습니다(알리바바 클라우드는 48시간 후 만료).',
+      directInputAuto: '자동(권장)',
+      directInputAutoDesc: '동영상 크기에 따라 자동 선택합니다. 인라인 한도 이내면 base64, 초과하면 임시 저장소로 전환합니다.',
+      directInputBase64: 'base64 인라인',
+      directInputBase64Desc: '동영상을 요청 본문에 인코딩하여 제3자 임시 저장소를 거치지 않습니다. 공급업체 한도를 초과하면 업로드로 전환하지 않고 그대로 실패합니다.',
+      directInputUpload: '임시 저장소 업로드',
+      directInputUploadDesc: '모델 공급업체의 임시 저장소에 먼저 업로드한 뒤 참조합니다. 대용량(최대 약 1 GB)을 지원하지만 업로드에 시간이 걸리고 임시 파일이 일정 기간 유지됩니다.',
+      directInputUrl: '공개 URL(외부 호출)',
+      directInputUrlDesc: '호출자가 공개 주소를 제공한 동영상에 사용합니다. 이 화면에서 가져온 동영상은 로컬 파일이므로 이 방식을 선택하면 직접 읽기가 실패합니다.',
+    },
+},
+knowledgeList: {
+create: '지식베이스 생성',
+subtitle: '지식베이스를 관리하고 구성합니다. 문서형과 Q&A형 지식베이스를 지원합니다',
+sharedToOrgs: '{count} 스페이스에 공유됨',
+uninitializedBanner: '일부 지식베이스가 아직 초기화되지 않았습니다. 지식 문서를 추가하려면 먼저 설정에서 모델 정보를 구성해야 합니다',
+features: {
+  knowledgeGraph: '지식 그래프 활성화됨',
+  multimodal: '멀티모달 활성화됨',
+  questionGeneration: '질문 생성 활성화됨',
+  wiki: 'Wiki'
+},
+detail: {
+  title: '공유 지식베이스',
+  sourceType: '소스 방법',
+  sourceTypeKbShare: '지식베이스는 이 스페이스에 직접 공유됩니다.',
+  sourceTypeAgent: '에이전트 액세스 가능(공유 에이전트를 통해 표시)',
+  sourceOrg: '소스 스페이스',
+  sourceFromAgent: '에이전트',
+  agentKbStrategy: '에이전트 지식베이스 전략',
+  agentKbStrategyAll: '모든 지식베이스',
+  agentKbStrategySelected: '지식베이스 지정',
+  agentKbStrategyNone: '지식베이스를 사용하지 않음',
+  sharedAt: '공유 시간',
+  myPermission: '내 권한',
+  goToKb: '지식베이스를 입력하세요'
+},
+messages: {
+  deleted: '삭제됨',
+  deleteFailed: '삭제 실패',
+  duplicateSuccess: '지식베이스 복제본이 생성되었습니다(콘텐츠 제외)',
+  duplicateFailed: '지식베이스 복제본 생성 실패'
+},
+sections: {
+  pinned: '고정됨',
+  mine: '내가 만듦',
+  tenantOthers: '워크스페이스 · 다른 멤버',
+  tenantReadonly: '워크스페이스 · 읽기 전용',
+  sharedByMe: '내가 공유한',
+  sharedEditable: '공유받음 · 편집 가능',
+  sharedReadonly: '공유받음 · 읽기 전용'
+},
+pin: {
+  pin: '상단 고정',
+  unpin: '고정 해제',
+  pinSuccess: '상단에 고정됨',
+  unpinSuccess: '고정 해제됨',
+  failed: '작업 실패'
+},
+menu: {
+  viewDetails: '세부 사항을 확인하세요',
+  duplicate: '복제'
+},
+delete: {
+  confirmTitle: '삭제 확인',
+  confirmMessage: '지식베이스 "{name}"을(를) 삭제하시겠습니까? 삭제 후에는 복구할 수 없습니다',
+  confirmButton: '삭제 확인'
+},
+empty: {
+  title: '지식베이스 없음',
+  description: '왼쪽 빠른 작업에서 "지식베이스 생성" 버튼을 클릭하여 첫 번째 지식베이스를 생성하세요',
+  sharedTitle: '아직 공유 지식베이스가 없습니다.',
+  sharedDescription: '공유 공간에 참여하거나 다른 사람에게 지식베이스를 공유해 달라고 요청할 수 있습니다.',
+  favoritesTitle: '즐겨찾기 없음',
+  favoritesDescription: '카드의 별표 아이콘을 눌러 즐겨찾기에 추가하세요',
+  recentsTitle: '최근 항목 없음',
+  recentsDescription: '최근에 연 지식베이스가 여기에 표시됩니다'
+}
+},
+manualEditor: {
+assistant: {
+  button: '어시스턴트',
+  tooltip: '어시스턴트에게 글쓰기 맡기기',
+  continue: '이어 쓰기',
+  outline: '개요 만들기',
+  polish: '전체 다듬기',
+  summarize: '요점 정리',
+  open: '어시스턴트 열기',
+  prompts: {
+    continue: '본문 끝에서 앞 내용에 이어지는 문단을 하나 써 주세요.',
+    outline: '제목과 현재 내용을 바탕으로 이 문서의 구조가 잘 드러나는 개요를 만들어 본문 맨 앞에 써 주세요.',
+    polish: '본문을 다듬어 주세요. 오타와 어색한 문장을 고치되 의미는 바꾸지 말고 문단별로 고쳐 주세요.',
+    summarize: '이 문서의 요점을 대화에서 정리해 주세요. 본문은 수정하지 마세요.'
     }
-  },
-  knowledgeList: {
-    create: '지식베이스 생성',
-    subtitle: '지식베이스를 관리하고 구성합니다. 문서형과 Q&A형 지식베이스를 지원합니다',
-    sharedToOrgs: '{count} 스페이스에 공유됨',
-    uninitializedBanner: '일부 지식베이스가 아직 초기화되지 않았습니다. 지식 문서를 추가하려면 먼저 설정에서 모델 정보를 구성해야 합니다',
-    features: {
-      knowledgeGraph: '지식 그래프 활성화됨',
-      multimodal: '멀티모달 활성화됨',
-      questionGeneration: '질문 생성 활성화됨',
-      wiki: 'Wiki'
-    },
-    detail: {
-      title: '공유 지식베이스',
-      sourceType: '소스 방법',
-      sourceTypeKbShare: '지식베이스는 이 스페이스에 직접 공유됩니다.',
-      sourceTypeAgent: '에이전트 액세스 가능(공유 에이전트를 통해 표시)',
-      sourceOrg: '소스 스페이스',
-      sourceFromAgent: '에이전트',
-      agentKbStrategy: '에이전트 지식베이스 전략',
-      agentKbStrategyAll: '모든 지식베이스',
-      agentKbStrategySelected: '지식베이스 지정',
-      agentKbStrategyNone: '지식베이스를 사용하지 않음',
-      sharedAt: '공유 시간',
-      myPermission: '내 권한',
-      goToKb: '지식베이스를 입력하세요'
-    },
-    messages: {
-      deleted: '삭제됨',
-      deleteFailed: '삭제 실패',
-      duplicateSuccess: '지식베이스 복제본이 생성되었습니다(콘텐츠 제외)',
-      duplicateFailed: '지식베이스 복제본 생성 실패'
-    },
-    sections: {
-      pinned: '고정됨',
-      mine: '내가 만듦',
-      tenantOthers: '워크스페이스 · 다른 멤버',
-      tenantReadonly: '워크스페이스 · 읽기 전용',
-      sharedByMe: '내가 공유한',
-      sharedEditable: '공유받음 · 편집 가능',
-      sharedReadonly: '공유받음 · 읽기 전용'
-    },
-    pin: {
-      pin: '상단 고정',
-      unpin: '고정 해제',
-      pinSuccess: '상단에 고정됨',
-      unpinSuccess: '고정 해제됨',
-      failed: '작업 실패'
-    },
-    menu: {
-      viewDetails: '세부 사항을 확인하세요',
-      duplicate: '복제'
-    },
-    delete: {
-      confirmTitle: '삭제 확인',
-      confirmMessage: '지식베이스 "{name}"을(를) 삭제하시겠습니까? 삭제 후에는 복구할 수 없습니다',
-      confirmButton: '삭제 확인'
-    },
-    empty: {
-      title: '지식베이스 없음',
-      description: '왼쪽 빠른 작업에서 "지식베이스 생성" 버튼을 클릭하여 첫 번째 지식베이스를 생성하세요',
-      sharedTitle: '아직 공유 지식베이스가 없습니다.',
-      sharedDescription: '공유 공간에 참여하거나 다른 사람에게 지식베이스를 공유해 달라고 요청할 수 있습니다.',
-      favoritesTitle: '즐겨찾기 없음',
-      favoritesDescription: '카드의 별표 아이콘을 눌러 즐겨찾기에 추가하세요',
-      recentsTitle: '최근 항목 없음',
-      recentsDescription: '최근에 연 지식베이스가 여기에 표시됩니다'
-    }
-  },
-  manualEditor: {
-    assistant: {
-      button: '어시스턴트',
-      tooltip: '어시스턴트에게 글쓰기 맡기기',
-      continue: '이어 쓰기',
-      outline: '개요 만들기',
-      polish: '전체 다듬기',
-      summarize: '요점 정리',
-      open: '어시스턴트 열기',
-      prompts: {
-        continue: '본문 끝에서 앞 내용에 이어지는 문단을 하나 써 주세요.',
-        outline: '제목과 현재 내용을 바탕으로 이 문서의 구조가 잘 드러나는 개요를 만들어 본문 맨 앞에 써 주세요.',
-        polish: '본문을 다듬어 주세요. 오타와 어색한 문장을 고치되 의미는 바꾸지 말고 문단별로 고쳐 주세요.',
-        summarize: '이 문서의 요점을 대화에서 정리해 주세요. 본문은 수정하지 마세요.'
-      }
     },
     defaultTitlePrefix: '새 문서',
     noDocumentKnowledgeBases: '사용 가능한 문서형 지식베이스가 없습니다. 먼저 문서형 지식베이스를 생성해주세요',
@@ -1755,8 +1824,14 @@ export default {
       fromOrg: '공유 공간에서',
       sharedAt: '공유일시',
       lastUpdated: '마지막 업데이트'
-    }
-  },
+    },
+      videosFilteredParsingDisabled: '{count}개의 동영상 파일을 건너뛰었습니다 (동영상 파싱이 꺼져 있습니다. 지식 베이스 설정 → 동영상 처리에서 켜세요)',
+    videoModelNotConfigured: '동영상 파싱이 켜져 있지만 현재 방식에 필요한 모델(ASR / 비전 / 동영상 모델)이 설정되어 있지 않습니다. 지식베이스 설정 → 동영상 처리에서 설정하지 않으면 동영상 업로드가 거부됩니다',
+    archiveNoSummary:
+          '이 파일은 인덱싱 없이 보관된 항목이라 요약이 없습니다. \'미리보기\'에서 원본 파일을 재생할 수 있습니다.',
+    statusStored: '보관 전용 · 색인 없음',
+    storedHint: '이 파일은 색인이 생성되지 않아 검색 결과에 나타나지 않습니다',
+},
   imageAttr: {
     contain_text: {
       label: '이미지 내 텍스트 양',

@@ -206,8 +206,9 @@ export default {
         query_understand_model: '질의 이해 모델',
         follow_up_model: '후속 질문 모델',
         extract_model: '메모리 추출 모델',
-        unknown: '기타 모델 설정'
-      }
+        unknown: '기타 모델 설정',
+              video_model: '동영상 모델',
+}
     },
     debug: {
       reasoningEffort: '사고 강도',
@@ -264,8 +265,11 @@ export default {
         reasoningReturned: '추론 내용 반환',
         textChars: '전사 문자 수',
         segmentCount: '세그먼트 수'
-      }
-    },
+      },
+          videoFile: '동영상 파일',
+      videoPrompt: '동영상 프롬프트',
+      videoPromptPlaceholder: '예: 이 동영상이 무엇을 어떤 순서로 설명하나요?',
+},
     builtinModels: {
       title: '기본 제공 모델',
       description: '기본 제공 모델은 모든 워크스페이스에게 표시됩니다. 민감한 정보는 숨겨지며, 편집하거나 삭제할 수 없습니다.',
@@ -330,9 +334,15 @@ export default {
       embedding: 'Embedding',
       rerank: 'ReRank',
       vllm: '비전',
-      asr: '음성'
-    }
-  },
+      asr: '음성',
+          video: '비디오',
+},
+      video: {
+          title: '동영상',
+          desc: '동영상 전체를 읽고 텍스트로 답하는 동영상 이해 모델(「동영상」 유형)',
+          empty: '아직 동영상 모델이 없습니다'
+        },
+},
   model: {
     reasoning: {
       levels: {
@@ -506,8 +516,9 @@ export default {
         rerank: '결과 재정렬용 모델 설정',
         vllm: '시각 이해 및 멀티모달용 비전 언어 모델 설정',
         asr: '음성 인식 및 오디오 전사를 위한 음성 인식 모델 설정',
-        default: '모델 정보 설정'
-      }
+        default: '모델 정보 설정',
+              video: '동영상 전체를 읽는 동영상 이해 모델을 설정합니다',
+}
     }
   }
 }

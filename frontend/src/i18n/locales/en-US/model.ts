@@ -259,8 +259,9 @@ export default {
         rerank: 'Configure models for result re-ranking',
         vllm: 'Configure vision-language models for multimodal understanding',
         asr: 'Configure speech-to-text models for audio transcription',
-        default: 'Configure model information'
-      },
+        default: 'Configure model information',
+              video: 'Configure video understanding models that read a whole video',
+},
       modelNamePlaceholder: {
         local: 'e.g. llama2:latest',
         remote: 'e.g. gpt-4, claude-3-opus',
@@ -351,8 +352,9 @@ export default {
       embedding: 'Embedding',
       rerank: 'ReRank',
       vllm: 'Vision',
-      asr: 'Speech'
-    },
+      asr: 'Speech',
+          video: 'Video',
+},
     actions: {
       addModel: 'Add Model',
       debugModel: 'Model Test'
@@ -437,8 +439,9 @@ export default {
         query_understand_model: 'Query understanding model',
         follow_up_model: 'Follow-up model',
         extract_model: 'Memory extraction model',
-        unknown: 'Other model setting'
-      }
+        unknown: 'Other model setting',
+              video_model: 'Video model',
+}
     },
     debug: {
       reasoningEffort: 'Reasoning effort',
@@ -495,9 +498,17 @@ export default {
         reasoningReturned: 'Reasoning returned',
         textChars: 'Transcript chars',
         segmentCount: 'Segment count'
-      }
-    }
-  },
+      },
+          videoFile: 'Video file',
+      videoPrompt: 'Video prompt',
+      videoPromptPlaceholder: 'For example: What does this video teach, step by step?',
+},
+      video: {
+            title: 'Video',
+            desc: 'Video understanding models (the "Video" type) that read a whole video and answer in text',
+            empty: 'No video models yet'
+          },
+},
   vectorStoreBadge: {
     systemDefault: 'System default',
     sharedFromOrg: 'Shared from another organization',

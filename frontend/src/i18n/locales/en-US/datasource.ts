@@ -671,8 +671,10 @@ export default {
       seafile_invalid_response: 'Seafile returned a response that could not be parsed; check the server version and reverse proxy.',
       seafile_ssrf_blocked: 'The Seafile download URL was blocked by the SSRF policy; add the fileserver host to SSRF_WHITELIST.',
       seafile_fetch_failed: 'Failed to fetch the file from Seafile; the next sync retries it.'
-    }
-  },
+    },
+      dingtalkStoreUnindexedMedia: 'Keep videos without indexing them (archive only)',
+    dingtalkStoreUnindexedMediaHint: 'Off by default. When on, video files (mp4 / mov / m4v / webm / mkv / avi / wmv / flv) in the selected scope are downloaded and kept as archived entries: you can find, play and download them, but they are never parsed and never appear in search results. When off they are skipped exactly as before. Turning it off later removes the archived copies on the next full sync, like every other deselected file.',
+},
   integrations: {
     cli: {
       title: 'WeKnora CLI',

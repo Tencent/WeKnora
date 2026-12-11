@@ -206,8 +206,9 @@ export default {
         query_understand_model: '問題理解模型',
         follow_up_model: '追問模型',
         extract_model: '記憶提取模型',
-        unknown: '其他模型設定'
-      }
+        unknown: '其他模型設定',
+              video_model: '影片模型',
+}
     },
     debug: {
       reasoningEffort: '思考強度',
@@ -264,8 +265,11 @@ export default {
         reasoningReturned: '返回推論內容',
         textChars: '轉寫字符數',
         segmentCount: '分段數量'
-      }
-    },
+      },
+          videoFile: '影片檔案',
+      videoPrompt: '影片提示詞',
+      videoPromptPlaceholder: '例如：這段影片分幾步講了什麼？',
+},
     builtinModels: {
       title: '內建模型',
       description: '內建模型對所有空間可見，敏感資訊會被隱藏，且不可編輯或刪除。',
@@ -330,9 +334,15 @@ export default {
       embedding: 'Embedding',
       rerank: 'ReRank',
       vllm: '視覺',
-      asr: '語音'
-    }
-  },
+      asr: '語音',
+          video: '影片',
+},
+      video: {
+          title: '影片',
+          desc: '可直接讀取整段影片並以文字作答的影片理解模型（「影片」類型）',
+          empty: '還沒有影片模型'
+        },
+},
   model: {
     reasoning: {
       levels: {
@@ -506,8 +516,9 @@ export default {
         rerank: '設定用於結果重排序的模型',
         vllm: '設定用於視覺理解和多模態的視覺語言模型',
         asr: '設定用於語音辨識和音訊轉錄的語音轉文字模型',
-        default: '設定模型資訊'
-      }
+        default: '設定模型資訊',
+              video: '設定可直接讀取整段影片的影片理解模型',
+}
     }
   }
 }
