@@ -331,7 +331,7 @@ func (c *Connector) FetchAll(
 		}
 		return core.FetchAllEngine(ctx, client, config, resourceIDs, core.ReferenceLinkOps{Links: links})
 	}
-	return core.FetchAllEngine(ctx, client, config, resourceIDs, newWikiOps(c.region, nil, resourceIDs...))
+	return core.FetchAllEngine(ctx, client, config, resourceIDs, newWikiOpsWithHistory(ctx, c.region, nil, resourceIDs...))
 }
 
 // FetchIncremental performs an incremental sync by comparing node edit times
@@ -355,7 +355,7 @@ func (c *Connector) FetchIncremental(
 		}
 		return core.FetchIncrementalEngine(ctx, client, config, cursor, core.ReferenceLinkOps{Links: links})
 	}
-	ops := newWikiOps(c.region, cursor, config.ResourceIDs...)
+	ops := newWikiOpsWithHistory(ctx, c.region, cursor, config.ResourceIDs...)
 	if len(config.ResourceIDs) == 0 {
 		return nil, nil, errors.New(ops.EmptyResourceIDsError())
 	}
@@ -400,7 +400,7 @@ func (c *Connector) FetchDocument(
 		return core.FetchDocumentEngine(ctx, core.NewClient(cfg), config, root, externalID,
 			core.ReferenceLinkOps{Links: links})
 	}
-	return core.FetchDocumentEngine(ctx, core.NewClient(cfg), config, root, externalID, wikiOps{region: c.region})
+	return core.FetchDocumentEngine(ctx, core.NewClient(cfg), config, root, externalID, newWikiOpsWithHistory(ctx, c.region, nil, root))
 }
 
 func (c *Connector) fetchStream(
@@ -421,7 +421,7 @@ func (c *Connector) fetchStream(
 		}
 		return core.FetchStreamEngine(ctx, client, config, cursor, h, core.ReferenceLinkOps{Links: links})
 	}
-	ops := newWikiOps(c.region, cursor, config.ResourceIDs...)
+	ops := newWikiOpsWithHistory(ctx, c.region, cursor, config.ResourceIDs...)
 	if len(config.ResourceIDs) == 0 {
 		return nil, errors.New(ops.EmptyResourceIDsError())
 	}
