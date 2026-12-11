@@ -198,11 +198,14 @@ func applyKnowledgeListFilter(query *gorm.DB, filter types.KnowledgeListFilter) 
 		// An empty path means "the whole knowledge base", so no predicate is
 		// needed; otherwise match the folder itself plus everything below it.
 		if filter.FolderPath != "" {
+			// Retain LIKE's prefix optimizations while rejecting SQLite's case-folded matches.
 			query = query.Where(
-				"(folder_path = ? OR folder_path LIKE ? ESCAPE ?)",
+				"(folder_path = ? OR (folder_path LIKE ? ESCAPE ? AND substr(folder_path, 1, length(?)) = ?))",
 				filter.FolderPath,
 				escapeLikeKeyword(filter.FolderPath)+"/%",
 				likeEscapeChar,
+				filter.FolderPath+"/",
+				filter.FolderPath+"/",
 			)
 		}
 	}
@@ -327,8 +330,9 @@ func (r *knowledgeRepository) RenameKnowledgeFolderPath(
 	var rows []*types.Knowledge
 	if err := r.db.WithContext(ctx).
 		Select("id", "folder_path").
-		Where("tenant_id = ? AND knowledge_base_id = ? AND (folder_path = ? OR folder_path LIKE ? ESCAPE ?)",
-			tenantID, kbID, from, escapeLikeKeyword(from)+"/%", likeEscapeChar).
+		Where("tenant_id = ? AND knowledge_base_id = ?", tenantID, kbID).
+		Where("(folder_path = ? OR (folder_path LIKE ? ESCAPE ? AND substr(folder_path, 1, length(?)) = ?))",
+			from, escapeLikeKeyword(from)+"/%", likeEscapeChar, from+"/", from+"/").
 		Find(&rows).Error; err != nil {
 		return 0, err
 	}

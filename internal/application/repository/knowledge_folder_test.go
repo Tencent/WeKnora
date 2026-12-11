@@ -79,6 +79,55 @@ func TestListPagedKnowledgeFolderScope(t *testing.T) {
 	assert.Equal(t, []string{specID}, ids)
 }
 
+func TestListPagedKnowledgeFolderScopeLiteralBoundary(t *testing.T) {
+	for _, tc := range []struct {
+		name      string
+		path      string
+		lookalike string
+	}{
+		{name: "case_distinct", path: "docs", lookalike: "Docs"},
+		{name: "literal_underscore", path: "my_docs", lookalike: "myXdocs"},
+		{name: "literal_percent", path: "100%", lookalike: "100X"},
+		{name: "unicode_prefix", path: "资料", lookalike: "資料"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			db := setupKnowledgeTestDB(t)
+			repo := NewKnowledgeRepository(db).(*knowledgeRepository)
+			ctx := context.Background()
+			const tenantID = uint64(1)
+			kbID := uuid.New().String()
+
+			parent := insertKnowledgeInFolder(t, db, tenantID, kbID, tc.path, "intro.md")
+			child := insertKnowledgeInFolder(t, db, tenantID, kbID, tc.path+"/Spec", "design.md")
+			deep := insertKnowledgeInFolder(t, db, tenantID, kbID, tc.path+"/Spec/v2", "draft.md")
+			for _, path := range []string{"", tc.lookalike, tc.lookalike + "/spec", tc.path + "sets/spec"} {
+				insertKnowledgeInFolder(t, db, tenantID, kbID, path, "unrelated.md")
+			}
+			insertKnowledgeInFolder(t, db, tenantID, uuid.New().String(), tc.path+"/spec", "other-kb.md")
+			insertKnowledgeInFolder(t, db, tenantID+1, kbID, tc.path+"/spec", "other-tenant.md")
+
+			page := &types.Pagination{Page: 1, PageSize: 100}
+			scopes := []types.KnowledgeFolderScope{types.FolderScopeExact, types.FolderScopeSubtree}
+			for _, scope := range scopes {
+				rows, total, err := repo.ListPagedKnowledgeByKnowledgeBaseID(
+					ctx, tenantID, kbID, page, types.KnowledgeListFilter{FolderPath: tc.path, FolderScope: scope},
+				)
+				require.NoError(t, err)
+				ids := make([]string, 0, len(rows))
+				for _, row := range rows {
+					ids = append(ids, row.ID)
+				}
+				want := []string{parent}
+				if scope == types.FolderScopeSubtree {
+					want = append(want, child, deep)
+				}
+				assert.ElementsMatch(t, want, ids, "scope %s", scope)
+				assert.Equal(t, int64(len(want)), total, "scope %s", scope)
+			}
+		})
+	}
+}
+
 func TestListPagedKnowledgeFolderScopeUnderscoreInPath(t *testing.T) {
 	db := setupKnowledgeTestDB(t)
 	repo := NewKnowledgeRepository(db).(*knowledgeRepository)
