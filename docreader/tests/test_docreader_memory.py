@@ -42,7 +42,7 @@ def _serve(control):
     real_server = grpc.server
 
     def create_server(pool, **kwargs):
-        kwargs["options"] = [("grpc.max_receive_message_length", 80 * 1024 * 1024)]
+        # Keep the production transport options, including the read-ahead cap.
         server = real_server(pool, **kwargs)
         add_port = server.add_insecure_port
         port = None
