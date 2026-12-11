@@ -122,7 +122,8 @@ type ExtractConfig struct {
 
 // GraphNode represents a node in the graph extraction configuration
 type GraphNode struct {
-	Name string `json:"name"`
+	Name       string   `json:"name"`
+	Attributes []string `json:"attributes,omitempty"`
 }
 
 // GraphRelation represents a relation in the graph extraction configuration
