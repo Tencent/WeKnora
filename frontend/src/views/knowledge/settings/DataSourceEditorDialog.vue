@@ -187,8 +187,35 @@ function enterReplaceCredentials() {
   pendingRemoveCredentials.value = false
   replaceCredentialsMode.value = true
   hydrateConfluenceCredentialsFromSettings()
+  hydrateTAPDCredentialsFromSettings()
   testResult.value = ''
   testErrorMsg.value = ''
+}
+
+// TAPD's base_url/nick/company_id are non-secret settings, but the edit form
+// binds every field to credentials. Mirror them both ways, like Confluence.
+const TAPD_PUBLIC_FIELDS = ['base_url', 'nick', 'company_id'] as const
+
+function hydrateTAPDCredentialsFromSettings() {
+  if (form.value.type !== 'tapd') return
+  const settings = form.value.config.settings || {}
+  const creds: Record<string, any> = form.value.config.credentials || {}
+  const next: Record<string, any> = { ...creds }
+  for (const key of TAPD_PUBLIC_FIELDS) {
+    if (!next[key] && typeof settings[key] === 'string') next[key] = settings[key]
+  }
+  form.value.config.credentials = next
+}
+
+function syncTAPDPublicFieldsToSettings() {
+  if (form.value.type !== 'tapd') return
+  const creds: Record<string, any> = form.value.config.credentials || {}
+  const merged: Record<string, any> = { ...(form.value.config.settings || {}) }
+  for (const key of TAPD_PUBLIC_FIELDS) {
+    const value = typeof creds[key] === 'string' ? creds[key].trim() : ''
+    if (value) merged[key] = value
+  }
+  form.value.config.settings = merged
 }
 
 // Form data
@@ -829,6 +856,25 @@ const connectorDefs = computed<ConnectorDef[]>(() => [
       { key: 'app_password', labelKey: 'datasource.nextcloud.appPassword', placeholder: '', secret: true, hintKey: 'datasource.nextcloud.appPasswordHint' },
     ],
   },
+  {
+    // TAPD: wiki pages, stories, bugs, tasks and project documents. The
+    // enterprise API account (basic auth) is preferred; a personal OAuth
+    // access token is accepted as a fallback.
+    type: 'tapd',
+    available: true,
+    docUrl: 'https://open.tapd.cn/document/api-doc/API文档/',
+    permissionDocUrl: 'https://open.tapd.cn/document/api-doc/API文档/API配置指引.html',
+    permissionPageUrl: 'https://www.tapd.cn/',
+    requiredPermissions: [],
+    fields: [
+      { key: 'api_user', labelKey: 'datasource.field.tapdApiUser', placeholder: 'api_user', optional: true, hintKey: 'datasource.field.tapdApiUserHint' },
+      { key: 'api_password', labelKey: 'datasource.field.tapdApiPassword', placeholder: '', secret: true, optional: true },
+      { key: 'access_token', labelKey: 'datasource.field.tapdAccessToken', placeholder: '', secret: true, optional: true, hintKey: 'datasource.field.tapdAccessTokenHint' },
+      { key: 'base_url', labelKey: 'datasource.field.baseUrl', placeholder: 'https://api.tapd.cn', optional: true, hintKey: 'datasource.field.baseUrlHint' },
+      { key: 'nick', labelKey: 'datasource.field.tapdNick', placeholder: '', optional: true, hintKey: 'datasource.field.tapdNickHint' },
+      { key: 'company_id', labelKey: 'datasource.field.tapdCompanyId', placeholder: '', optional: true, hintKey: 'datasource.field.tapdCompanyIdHint' },
+    ],
+  },
 ])
 
 
@@ -923,6 +969,9 @@ watch(visible, async (v) => {
       conflict_strategy: props.dataSource.conflict_strategy,
       sync_deletions: props.dataSource.sync_deletions,
     }
+    // TAPD stores base_url/nick/company_id in settings (non-secret), but the
+    // form binds those inputs to credentials; mirror them back for display.
+    hydrateTAPDCredentialsFromSettings()
     selectedResourceIds.value = form.value.config?.resource_ids || []
     if (isGitLabConnector(form.value.type)) {
       const savedProjects = Array.isArray(form.value.config.settings.projects) ? form.value.config.settings.projects : []
@@ -1022,6 +1071,7 @@ function selectType(def: ConnectorDef) {
 async function testConnection() {
   syncRssAuthHeadersToCredentials()
   syncConfluencePublicFieldsToSettings()
+  syncTAPDPublicFieldsToSettings()
   if (!validateRssFeedUrls()) return
   if (!isEdit.value || !credentialsConfigured.value || replaceCredentialsMode.value) {
     const fields = displayedCredentialFields.value
@@ -1170,6 +1220,7 @@ async function loadResources() {
   unavailableResourceIds.value = []
   try {
     syncConfluencePublicFieldsToSettings()
+    syncTAPDPublicFieldsToSettings()
     // No id means the form cannot be created yet (a blank connector type, or a
     // missing knowledge base): the tree simply does not load, and nothing is
     // reported — the request that would have produced that error is not sent.
@@ -1474,6 +1525,7 @@ function prevStep() {
 function buildConfigPayload(): Record<string, unknown> {
   syncGitLabProjectsToSettings()
   syncConfluencePublicFieldsToSettings()
+  syncTAPDPublicFieldsToSettings()
   return {
     credentials: isEdit.value ? {} : { ...form.value.config.credentials },
     resource_ids: form.value.config.resource_ids,
@@ -1488,6 +1540,7 @@ async function commitCredentialsIfNeeded(dsId: string): Promise<boolean> {
   if (!isEdit.value || !replaceCredentialsMode.value) return true
   syncRssAuthHeadersToCredentials()
   syncConfluencePublicFieldsToSettings()
+  syncTAPDPublicFieldsToSettings()
   const filled = Object.entries(form.value.config.credentials).filter(
     ([, v]) => typeof v === 'string' ? v !== '' : v != null,
   )

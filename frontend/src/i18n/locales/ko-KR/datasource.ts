@@ -67,7 +67,6 @@ export default {
     descriptionPlaceholder: '서비스 설명을 입력해주세요',
     transportType: '전송 유형',
     serviceUrl: '서비스 URL',
-    endpointChangeWarning: 'URL 또는 전송 방식을 변경하면 저장된 키, 토큰 및 요청 헤더가 삭제됩니다. 저장 후 다시 입력하세요. OAuth 권한이 있는 경우 새 서비스를 만드세요.',
     serviceUrlPlaceholder: 'https://example.com/mcp',
     enableService: '서비스 활성화',
     authConfig: '인증 설정',
@@ -681,6 +680,10 @@ export default {
     guideStep1_seafile: 'Seafile에 로그인하여 계정이 암호화되지 않은 라이브러리를 하나 이상 읽을 수 있는지 확인하세요',
     guideStep2_seafile: '\'설정 → Web API 토큰\'에서 토큰을 생성하거나 다시 생성하세요',
     guideStep3_seafile: '여기로 돌아와 새 토큰을 입력하고 다시 시도를 클릭하세요',
+    noResourcesDesc_tapd: '현재 자격 증명으로 접근할 수 있는 TAPD 프로젝트가 없습니다',
+    guideStep1_tapd: 'TAPD 기업 관리 → 오픈 연동 → API 계정 관리에서 API 계정을 신청하세요(또는 Access Token 사용)',
+    guideStep2_tapd: '대상 프로젝트 접근 권한을 확인하세요. 프로젝트가 보이지 않으면 닉네임 또는 회사 ID를 입력하세요',
+    guideStep3_tapd: '여기로 돌아와 연결 테스트와 리소스 다시 불러오기를 진행하세요',
     permissionDocLink: '페이슈 위키 권한 설정 문서 보기',
     syncScheduleLabel: '동기화 주기',
     conflictLabel: '충돌 전략',
@@ -812,7 +815,16 @@ export default {
       feedUrls: '피드 주소',
       feedUrlsHint: '한 줄에 하나씩 RSS / Atom 피드 주소를 입력하세요. 여러 개를 함께 입력할 수 있습니다.',
       authHeaders: '사용자 지정 헤더 (선택)',
-      authHeadersHint: '비공개 피드 접근용. 한 줄에 하나씩 「이름: 값」 형식으로 입력하세요. 예: Authorization: Bearer xxxx'
+      authHeadersHint: '비공개 피드 접근용. 한 줄에 하나씩 「이름: 값」 형식으로 입력하세요. 예: Authorization: Bearer xxxx',
+      tapdApiUser: 'API 계정',
+      tapdApiUserHint: 'TAPD 기업 관리 → 오픈 연동 → API 계정 관리에서 신청하세요. Access Token과 둘 중 하나를 사용합니다',
+      tapdApiPassword: 'API 비밀번호',
+      tapdAccessToken: 'Access Token (선택)',
+      tapdAccessTokenHint: '오픈 플랫폼 OAuth Access Token입니다. API 계정 대신 사용할 수 있지만 개인 토큰은 만료되므로 장기 동기화에는 API 계정을 권장합니다',
+      tapdNick: '사용자 닉네임 (선택)',
+      tapdNickHint: 'API 계정으로 참여 프로젝트를 조회할 때 입력하세요. 비워 두면 API 계정 자체로 조회합니다',
+      tapdCompanyId: '회사 ID (선택)',
+      tapdCompanyIdHint: '입력하면 회사의 모든 프로젝트를 나열합니다. 비워 두면 계정이 참여한 프로젝트만 표시합니다',
     },
     confluence: {
       cloudFolderLimitation: 'Confluence Cloud는 아직 스페이스 최상위 폴더 등 컨테이너 아래의 페이지를 여기에 나열할 수 없습니다. 스페이스 전체를 선택하면 함께 동기화됩니다.'
@@ -830,7 +842,8 @@ export default {
       rss: 'RSS / Atom 피드에서 글 동기화',
       gitlab: 'GitLab 프로젝트의 파일 동기화',
       nextcloud: 'WebDAV로 Nextcloud 폴더와 파일 동기화',
-      seafile: 'Seafile 라이브러리의 폴더와 파일 동기화'
+      seafile: 'Seafile 라이브러리의 폴더와 파일 동기화',
+      tapd: 'TAPD의 Wiki 문서, 스토리, 버그, 작업, 프로젝트 문서를 동기화합니다',
     },
     connector: {
       feishu: '페이슈 (Feishu)',
@@ -845,7 +858,8 @@ export default {
       rss: 'RSS / Atom 피드',
       gitlab: 'GitLab',
       nextcloud: 'Nextcloud',
-      seafile: 'Seafile'
+      seafile: 'Seafile',
+      tapd: 'TAPD'
     },
     logDetail: {
       startTime: '시작 시간',
@@ -919,6 +933,15 @@ export default {
       invalid_url: 'URL이 유효하지 않거나 보안 정책에 의해 차단되었습니다',
       invalid_json_content: 'JSON 파일 내용이 비어 있거나 형식이 올바르지 않습니다',
       storage_quota_exceeded: '스토리지 할당량을 초과했습니다',
+      tapd_auth_or_permission: 'TAPD 자격 증명이 유효하지 않거나 계정이 이 프로젝트에 접근할 수 없습니다',
+      tapd_rate_limited: 'TAPD 요청 한도를 초과했습니다. 잠시 후 자동으로 다시 시도합니다',
+      tapd_not_found: 'TAPD 리소스가 존재하지 않습니다',
+      tapd_api_error: 'TAPD가 오류를 반환했습니다({code})',
+      tapd_sync_failed: 'TAPD 콘텐츠를 가져오지 못했습니다',
+      tapd_document_download_failed: 'TAPD 프로젝트 문서 다운로드에 실패했습니다',
+      tapd_document_login_required: 'TAPD 문서 다운로드가 로그인 페이지로 리디렉션되었습니다. 기업 API 계정을 사용하세요',
+      tapd_document_too_large: 'TAPD 파일이 크기 제한을 초과하여 건너뛰었습니다',
+      tapd_unsupported_file: '지원하지 않는 파일 형식이라 건너뛰었습니다',
       nextcloud_permission_denied: 'Nextcloud 파일 접근이 거부되었습니다. 계정 권한을 확인하세요.',
       nextcloud_not_found: '목록 조회 후 Nextcloud 파일이 사라졌습니다. 다음 동기화에서 재시도합니다.',
       nextcloud_file_too_large: 'Nextcloud 파일이 MAX_FILE_SIZE_MB 제한을 초과합니다.',
