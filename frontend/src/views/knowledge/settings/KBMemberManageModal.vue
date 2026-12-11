@@ -19,7 +19,7 @@
       :active="visible"
       @update:memberCount="(count) => emit('update:memberCount', count)"
       @not-found="handleClose"
-      @back-to-list="emit('back-to-list')"
+      @back-to-list="handleBackToList"
     />
   </t-dialog>
 </template>
@@ -63,6 +63,15 @@ const { t } = useI18n()
 
 function handleClose(): void {
   emit('update:visible', false)
+}
+
+/**
+ * The caller lost access (removed/demoted itself, design v2 §2.7/§2.8): close
+ * the dialog first, then let the parent navigate back to the KB list.
+ */
+function handleBackToList(): void {
+  emit('update:visible', false)
+  emit('back-to-list')
 }
 </script>
 

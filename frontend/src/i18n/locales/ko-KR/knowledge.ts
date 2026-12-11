@@ -911,6 +911,7 @@ export default {
       you: '(나)',
       creatorUnavailable: '생성자(사용 불가)',
       tenantAdminTag: '공간 관리자',
+      tenantAdminOverrideHint: '당신은 공간 관리자이므로 이 지식베이스의 멤버를 직접 관리할 수 있습니다. 당신의 정보는 멤버 목록에 표시되지 않습니다.',
       sourceCreator: '생성자',
       sourceMember: '직접 멤버',
       forbidden: '멤버를 관리할 권한이 없습니다.',

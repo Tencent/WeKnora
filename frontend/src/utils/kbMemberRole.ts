@@ -330,6 +330,7 @@ export const KB_MEMBER_I18N_KEYS = {
   you: 'knowledgeEditor.members.you',
   creatorUnavailable: 'knowledgeEditor.members.creatorUnavailable',
   tenantAdminTag: 'knowledgeEditor.members.tenantAdminTag',
+  tenantAdminOverrideHint: 'knowledgeEditor.members.tenantAdminOverrideHint',
   sourceCreator: 'knowledgeEditor.members.sourceCreator',
   sourceMember: 'knowledgeEditor.members.sourceMember',
   forbidden: 'knowledgeEditor.members.forbidden',

@@ -939,6 +939,7 @@ export default {
       you: '(you)',
       creatorUnavailable: 'Creator (unavailable)',
       tenantAdminTag: 'Space admin',
+      tenantAdminOverrideHint: 'You are a space admin and can manage the members of this knowledge base directly. Your identity is not shown in the member list.',
       sourceCreator: 'Creator',
       sourceMember: 'Direct member',
       forbidden: 'You don\'t have permission to manage members.',

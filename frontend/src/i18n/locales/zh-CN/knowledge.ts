@@ -911,6 +911,7 @@ export default {
       you: '（你）',
       creatorUnavailable: '创建者（已不可用）',
       tenantAdminTag: '空间管理员',
+      tenantAdminOverrideHint: '你是空间管理员，可直接管理本知识库成员；你的身份不会出现在成员列表中。',
       sourceCreator: '创建者',
       sourceMember: '直接成员',
       forbidden: '你没有管理成员的权限。',

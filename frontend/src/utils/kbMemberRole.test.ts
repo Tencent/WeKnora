@@ -350,12 +350,15 @@ test('memberDisplayName falls back username -> email -> creatorUnavailable', () 
 })
 
 // ---------------------------------------------------------------------------
-// i18n key registry (frontend v2 §6.2, 63 keys)
+// i18n key registry (frontend v2 §6.2, 63 keys + the F3 override-banner key)
 // ---------------------------------------------------------------------------
 
-test('KB member i18n registry contains exactly the 63 spec keys and no duplicates', () => {
+test('KB member i18n registry contains exactly the spec keys and no duplicates', () => {
   const values = Object.values(KB_MEMBER_I18N_KEYS)
-  assert.equal(values.length, 63)
+  // 63 keys from the revision doc §6.2 plus `tenantAdminOverrideHint`, which
+  // PR-F2 found missing from the table and PR-F3 adds for the tenant-admin
+  // override banner (§2.10).
+  assert.equal(values.length, 64)
   assert.equal(new Set(values).size, values.length, 'duplicate key in KB_MEMBER_I18N_KEYS')
   for (const key of values) {
     assert.match(
@@ -369,5 +372,9 @@ test('KB member i18n registry contains exactly the 63 spec keys and no duplicate
   assert.equal(KB_MEMBER_I18N_KEYS.title, 'knowledgeEditor.members.title')
   assert.equal(KB_MEMBER_I18N_KEYS.listMembersOnly, 'knowledgeList.membersOnly')
   const membersPrefix = 'knowledgeEditor.members.'
-  assert.equal(values.filter((key) => key.startsWith(membersPrefix)).length, 61)
+  assert.equal(values.filter((key) => key.startsWith(membersPrefix)).length, 62)
+  assert.equal(
+    KB_MEMBER_I18N_KEYS.tenantAdminOverrideHint,
+    'knowledgeEditor.members.tenantAdminOverrideHint',
+  )
 })

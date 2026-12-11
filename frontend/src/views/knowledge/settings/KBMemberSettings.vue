@@ -12,10 +12,18 @@
     </div>
 
     <template v-else>
-      <!-- Visibility: presentation only in F2 (writes land in F3). -->
+      <!-- Visibility: creator / tenant Owner-Admin only, pessimistic write
+           (design v2 §2.4). The 5×409 probes are surfaced by a read-only alert;
+           a blocked switch never navigates away. -->
       <section v-if="showVisibility" class="kb-member-visibility" data-kb-member-section="visibility">
         <h4 class="kb-member-subtitle">{{ t('knowledgeEditor.members.visibility.label') }}</h4>
-        <t-radio-group :value="visibility" class="kb-member-visibility-group" disabled>
+        <t-radio-group
+          :value="visibilityValue"
+          class="kb-member-visibility-group"
+          :disabled="!canChangeVisibility || visibilityPending"
+          :aria-busy="visibilityPending ? 'true' : 'false'"
+          @change="handleVisibilityChange"
+        >
           <t-radio value="tenant">
             <span class="kb-member-visibility-label">
               {{ t('knowledgeEditor.members.visibility.tenant') }}
@@ -34,11 +42,24 @@
           </t-radio>
         </t-radio-group>
         <p class="kb-member-hint">
-          {{ visibility === 'members'
+          {{ visibilityValue === 'members'
             ? t('knowledgeEditor.members.visibility.shareBlockedHint')
             : t('knowledgeEditor.members.tenantModeHint') }}
         </p>
+        <p v-if="!canChangeVisibility" class="kb-member-hint">
+          {{ t('knowledgeEditor.members.visibility.creatorOnlyHint') }}
+        </p>
       </section>
+
+      <!-- Tenant Admin override banner (design v2 §2.10): an owner/admin who is
+           neither the creator nor an explicit member manages the KB directly. -->
+      <t-alert
+        v-if="showTenantAdminOverride"
+        theme="info"
+        class="kb-member-branch kb-member-admin-banner"
+        data-kb-member-banner="tenant-admin-override"
+        :message="t('knowledgeEditor.members.tenantAdminOverrideHint')"
+      />
 
       <!-- A caller without manage authority sees a read-only shell. -->
       <t-alert
@@ -77,8 +98,8 @@
               <t-icon name="search" />
             </template>
           </t-input>
-          <!-- F2 renders the write affordances but leaves them inert; F3 wires
-               the add dialog / role change / remove / visibility switch. -->
+          <!-- Add-members dialog (N4); writes are pessimistic and the parent
+               reloads the current page once the dialog reports a result. -->
           <t-button
             v-if="canManage"
             theme="primary"
@@ -86,7 +107,8 @@
             size="small"
             class="kb-member-add-btn"
             data-kb-member-action="add"
-            disabled
+            :disabled="writesDisabled"
+            @click="openAddDialog"
           >
             <template #icon><t-icon name="usermodule" /></template>
             {{ t('knowledgeEditor.members.add.button') }}
@@ -170,7 +192,9 @@
               :aria-label="`${displayName(row)} · ${t('knowledgeEditor.members.columns.role')}`"
               class="kb-member-role-select"
               size="small"
-              disabled
+              :disabled="writesDisabled || roleBusyUserId === row.user_id"
+              :loading="roleBusyUserId === row.user_id"
+              @change="(value: unknown) => handleRoleChange(row, value)"
             />
             <t-tag v-else size="small" theme="default" variant="light">
               {{ roleLabel(row.role) }}
@@ -192,7 +216,10 @@
               size="small"
               class="kb-member-remove-btn"
               data-kb-member-action="remove"
-              disabled
+              :loading="removeBusyUserId === row.user_id"
+              :disabled="writesDisabled"
+              :aria-label="`${t('knowledgeEditor.members.remove.button')} ${displayName(row)}`"
+              @click="requestRemove(row)"
             >
               {{ t('knowledgeEditor.members.remove.button') }}
             </t-button>
@@ -210,6 +237,17 @@
           @change="onPageChange"
         />
       </div>
+
+      <!-- Add-members dialog (N4, design v2 §2.6/§4.1). -->
+      <KBAddMemberDialog
+        v-if="canManage"
+        :visible="addDialogVisible"
+        :kb-id="kbId"
+        :kb-creator-id="kbCreatorId"
+        :current-user-id="currentUserId"
+        @update:visible="addDialogVisible = $event"
+        @added="handleMembersAdded"
+      />
     </template>
   </div>
 </template>
@@ -217,12 +255,17 @@
 <script setup lang="ts">
 import { computed, onBeforeUnmount, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
+import { DialogPlugin, MessagePlugin } from 'tdesign-vue-next'
 import {
   kbMemberErrorReason,
   kbMemberErrorMessage,
   listKBMembers,
+  removeKBMember,
+  updateKBMemberRole,
+  updateKBVisibility,
   type KBMember,
   type KBMemberCaller,
+  type KBMemberErrorToken,
   type KBMemberRole,
   type KBVisibility,
   type KBMemberListData,
@@ -231,6 +274,7 @@ import {
   canEditRowRole,
   canManageMembers,
   canRemoveRow,
+  canSwitchVisibility,
   isCreatorRow,
   isTenantOwnerOrAdmin,
   kbRoleLabelKey,
@@ -238,20 +282,23 @@ import {
   roleOptionsForMember,
   type TenantRoleLike,
 } from '@/utils/kbMemberRole'
+import KBAddMemberDialog from './KBAddMemberDialog.vue'
 
-// Same-tenant KB members panel (KB ACL v2, frontend PR-F2 read-only slice).
+// Same-tenant KB members panel (KB ACL v2, frontend PR-F2 read-only slice +
+// PR-F3 write operations).
 //
 // The component is shared by the KB settings tab (visibility included) and the
-// standalone "manage members" dialog (`showVisibility=false`). PR-F2 only reads:
-// `GET members` + server-side search/paging + the six page states. The write
-// affordances of PR-F3 (add / change role / remove / switch visibility) are
-// rendered disabled so the layout is final, but this component never issues a
-// write request.
+// standalone "manage members" dialog (`showVisibility=false`). Reads are
+// server-side search/paging with six page states; writes (visibility switch /
+// add / change role / remove) are ALL pessimistic (design v2 C3): the rendered
+// list never changes before the server answers, and each write class allows one
+// in-flight request at a time (button-level mutex).
 //
 // State source of truth: the `caller.can_manage_members` block of the list
 // response (design v2 §1.1/§4.3). Local tenant/creator derivation is only a
 // pre-load fallback for the skeleton state; it is never used to authorize a
-// request (the server decides, §3.6).
+// request (the server decides, §3.6). Visibility switching additionally needs
+// creator / tenant-Owner-Admin (KB roles never grant it, §2.4).
 
 interface Props {
   kbId: string
@@ -281,6 +328,8 @@ const emit = defineEmits<{
   (e: 'forbidden'): void
   (e: 'not-found'): void
   (e: 'back-to-list'): void
+  /** Ask the parent to reload the KB payload (visibility / self-demotion). */
+  (e: 'need-reload-kb'): void
 }>()
 
 const { t } = useI18n()
@@ -312,6 +361,14 @@ const loadedPage = ref(0)
 /** The tab pulls its data on first activation only; F3 writes reload explicitly. */
 const loadedOnce = ref(false)
 
+// ---- PR-F3 write state (all pessimistic, one in-flight write per class) ----
+/** Local mirror of `visibility`; only updated after a successful PUT. */
+const visibilityValue = ref<KBVisibility>(props.visibility)
+const visibilityPending = ref(false)
+const addDialogVisible = ref(false)
+const roleBusyUserId = ref('')
+const removeBusyUserId = ref('')
+
 let searchTimer: number | undefined
 let requestSeq = 0
 let disposed = false
@@ -340,6 +397,48 @@ const canManage = computed(() => {
   if (caller.value) return caller.value.can_manage_members
   return canManageMembers(props.tenantRole, props.visibility, '', isCreatorViewer.value)
 })
+
+/**
+ * Visibility switching is stricter than member management: only the creator
+ * (tenant Contributor+) or a tenant Owner/Admin may change it; KB `admin`
+ * members cannot (design v2 §2.4 / backend v2 §5.1 #8).
+ */
+const canChangeVisibility = computed(() =>
+  canSwitchVisibility(props.tenantRole, isCreatorViewer.value),
+)
+
+/** Shared button-level mutex: any in-flight write freezes the other write UI. */
+const writesDisabled = computed(
+  () =>
+    visibilityPending.value ||
+    Boolean(roleBusyUserId.value) ||
+    Boolean(removeBusyUserId.value) ||
+    phase.value === 'loading',
+)
+
+/** The caller already has an explicit member row (no override banner then). */
+const hasExplicitMemberRow = computed(() =>
+  members.value.some(row => row.user_id === props.currentUserId && row.source === 'member'),
+)
+
+/**
+ * Tenant Admin override banner (design v2 §2.10): tenant Owner/Admin, not the
+ * creator, and not an explicit member. Only rendered once the list state is
+ * known so it never flashes during the skeleton phase.
+ */
+const showTenantAdminOverride = computed(
+  () =>
+    canManage.value &&
+    !isCreatorViewer.value &&
+    isTenantOwnerOrAdmin(props.tenantRole) &&
+    !hasExplicitMemberRow.value &&
+    (phase.value === 'ready' || phase.value === 'empty'),
+)
+
+/** Members excluding the creator row, used by the "other members lose access" copy. */
+const memberCountWithoutCreator = computed(() =>
+  Math.max(0, total.value - (props.kbCreatorId ? 1 : 0)),
+)
 
 function displayName(row: KBMember): string {
   return memberDisplayName(row, t('knowledgeEditor.members.creatorUnavailable'))
@@ -380,6 +479,271 @@ function rowCanEditRole(row: KBMember): boolean {
 
 function rowCanRemove(row: KBMember): boolean {
   return canRemoveRow(canManage.value, row, props.kbCreatorId)
+}
+
+// ---------------------------------------------------------------------------
+// PR-F3 writes (pessimistic). Every handler guards on the in-flight mutex first,
+// then issues exactly one request, then reconciles from the server response.
+// Failure never mutates the rendered data: the server stays the source of truth.
+// ---------------------------------------------------------------------------
+
+/** Copy of the 409 visibility probes -> reason-specific advice (design v2 §2.5). */
+function visibilityBlockedMessage(token: KBMemberErrorToken): string | undefined {
+  switch (token) {
+    case 'blockedKbSharedToOrg':
+      return t('knowledgeEditor.members.visibility.blockedKbSharedToOrg')
+    case 'blockedSharedAgent':
+      return t('knowledgeEditor.members.visibility.blockedSharedAgent')
+    case 'blockedEmbed':
+      return t('knowledgeEditor.members.visibility.blockedEmbed')
+    case 'blockedIm':
+      return t('knowledgeEditor.members.visibility.blockedIm')
+    case 'blockedAutomation':
+      return t('knowledgeEditor.members.visibility.blockedAutomation')
+    case 'blockedUnknown':
+      return t('knowledgeEditor.members.visibility.blockedUnknown')
+    default:
+      return undefined
+  }
+}
+
+/** Read-only alert: reason + advice, no navigation, no retry (design v2 §2.5). */
+function showVisibilityBlockedDialog(message: string): void {
+  DialogPlugin.alert({
+    header: t('knowledgeEditor.members.visibility.blockedTitle'),
+    body: message,
+    theme: 'warning',
+    confirmBtn: { content: t('common.confirm'), theme: 'primary' },
+  })
+}
+
+/** Radio change: confirm first, only then PUT (pessimistic). */
+function handleVisibilityChange(value: unknown): void {
+  const next: KBVisibility = value === 'members' ? 'members' : 'tenant'
+  if (!props.kbId || visibilityPending.value) return
+  if (!canChangeVisibility.value) return
+  // Same value: no request (the backend would answer idempotently).
+  if (next === visibilityValue.value) return
+
+  const toMembers = next === 'members'
+  const dialog = DialogPlugin.confirm({
+    header: toMembers
+      ? t('knowledgeEditor.members.visibility.confirmToMembersTitle')
+      : t('common.confirm'),
+    body: toMembers
+      ? t('knowledgeEditor.members.visibility.confirmToMembersBody', {
+        count: memberCountWithoutCreator.value,
+      })
+      : t('knowledgeEditor.members.visibility.confirmToTenantBody'),
+    theme: toMembers ? 'danger' : 'default',
+    confirmBtn: {
+      content: t('common.confirm'),
+      theme: toMembers ? 'danger' : 'primary',
+    },
+    cancelBtn: t('common.cancel'),
+    onConfirm: async () => {
+      try {
+        await performVisibilityChange(next)
+      } finally {
+        dialog.hide()
+      }
+    },
+    onClose: () => dialog.destroy(),
+  })
+}
+
+async function performVisibilityChange(next: KBVisibility): Promise<void> {
+  if (disposed || !props.kbId || visibilityPending.value) return
+  visibilityPending.value = true
+  try {
+    const response = await updateKBVisibility(props.kbId, next)
+    if (disposed) return
+    if (!response?.success) throw { message: response?.message }
+    visibilityValue.value = next
+    MessagePlugin.success(t('knowledgeEditor.members.visibility.updated'))
+    emit('update:visibility', next)
+    emit('need-reload-kb')
+    // The caller block can change with the visibility (creator backfill /
+    // dormant KB roles), so reload the authoritative list fire-and-forget; the
+    // parent reloads the KB payload through update:visibility / need-reload-kb.
+    void loadMembers()
+  } catch (err: unknown) {
+    if (disposed) return
+    // Nothing was rendered optimistically: restore the radio to the truth value.
+    visibilityValue.value = props.visibility
+    const token = kbMemberErrorReason(err)
+    const blocked = visibilityBlockedMessage(token)
+    if (blocked) {
+      // 4+1 conflict probes: read-only reason dialog, no jump, no auto retry.
+      showVisibilityBlockedDialog(blocked)
+    } else if (token === 'forbidden') {
+      MessagePlugin.error(t('knowledgeEditor.members.forbidden'))
+      reload()
+    } else if (token === 'notFound') {
+      phase.value = 'not-found'
+      emit('not-found')
+    } else {
+      MessagePlugin.error(kbMemberErrorMessage(err) || t('knowledgeEditor.members.loadFailed'))
+    }
+  } finally {
+    visibilityPending.value = false
+  }
+}
+
+/** Row role change: same role is a no-op; the row only updates after the PUT. */
+async function handleRoleChange(row: KBMember, value: unknown): Promise<void> {
+  const next = value === 'admin' || value === 'editor' || value === 'viewer' ? value : null
+  if (!next) return
+  // Same role: no request (PUT would be an idempotent 200 without audit row).
+  if (next === row.role) return
+  if (!rowCanEditRole(row) || writesDisabled.value || roleBusyUserId.value) return
+  roleBusyUserId.value = row.user_id
+  try {
+    const response = await updateKBMemberRole(props.kbId, row.user_id, next)
+    if (disposed) return
+    if (!response?.success) throw { message: response?.message }
+    const updated = response.data
+    const index = members.value.findIndex(item => item.user_id === row.user_id)
+    if (index >= 0) {
+      const current = members.value[index]
+      const merged: KBMember = updated
+        ? { ...current, ...updated, source: updated.source || current.source }
+        : { ...current, role: next }
+      const rows = members.value.slice()
+      rows[index] = merged
+      members.value = rows
+    }
+    MessagePlugin.success(t('knowledgeEditor.members.roleChange.success'))
+    // A non-admin self-demotion removes the manage entry: ask the parent to
+    // refresh the KB payload (design v2 §2.7). Tenant owner/admin keep it.
+    if (isCurrentUser(row) && next !== 'admin' && !isTenantOwnerOrAdmin(props.tenantRole)) {
+      emit('need-reload-kb')
+      emit('back-to-list')
+    }
+  } catch (err: unknown) {
+    if (disposed) return
+    handleRoleChangeError(row, err)
+  } finally {
+    roleBusyUserId.value = ''
+  }
+}
+
+function handleRoleChangeError(row: KBMember, err: unknown): void {
+  const token = kbMemberErrorReason(err)
+  if (token === 'memberNotFound') {
+    // Idempotent convergence: the member is gone; drop the row.
+    removeLocalRow(row.user_id)
+    MessagePlugin.error(t('knowledgeEditor.members.remove.alreadyRemoved'))
+    return
+  }
+  if (token === 'creatorProtected') {
+    MessagePlugin.error(t('knowledgeEditor.members.roleChange.creatorLocked'))
+    return
+  }
+  if (token === 'forbidden') {
+    MessagePlugin.error(t('knowledgeEditor.members.forbidden'))
+    reload()
+    return
+  }
+  if (token === 'notFound') {
+    phase.value = 'not-found'
+    emit('not-found')
+    return
+  }
+  if (token === 'roleCap' || token === 'invalid') {
+    // The grant cap changed under us: surface the server message and re-sync.
+    MessagePlugin.error(
+      kbMemberErrorMessage(err) || t('knowledgeEditor.members.loadFailed'),
+    )
+    reload()
+    return
+  }
+  MessagePlugin.error(kbMemberErrorMessage(err) || t('knowledgeEditor.members.loadFailed'))
+}
+
+/** Danger-confirm dialog, then DELETE (pessimistic). */
+function requestRemove(row: KBMember): void {
+  if (!rowCanRemove(row) || writesDisabled.value || removeBusyUserId.value) return
+  const self = isCurrentUser(row)
+  const dialog = DialogPlugin.confirm({
+    header: t('common.confirmDelete'),
+    body: self
+      ? t('knowledgeEditor.members.remove.confirmSelfBody')
+      : t('knowledgeEditor.members.remove.confirmBody', { name: displayName(row) }),
+    theme: 'danger',
+    confirmBtn: { content: t('common.delete'), theme: 'danger' },
+    cancelBtn: t('common.cancel'),
+    onConfirm: async () => {
+      try {
+        await performRemove(row)
+      } finally {
+        dialog.hide()
+      }
+    },
+    onClose: () => dialog.destroy(),
+  })
+}
+
+async function performRemove(row: KBMember): Promise<void> {
+  if (disposed || !props.kbId || removeBusyUserId.value) return
+  removeBusyUserId.value = row.user_id
+  const self = isCurrentUser(row)
+  try {
+    const response = await removeKBMember(props.kbId, row.user_id)
+    if (disposed) return
+    if (!response?.success) throw { message: response?.message }
+    removeLocalRow(row.user_id)
+    MessagePlugin.success(t('knowledgeEditor.members.remove.success'))
+    if (self) {
+      // The caller lost access: close the panel / navigate away, no reload.
+      emit('need-reload-kb')
+      emit('back-to-list')
+      return
+    }
+    await refreshPageAfterRemoval()
+  } catch (err: unknown) {
+    if (disposed) return
+    const token = kbMemberErrorReason(err)
+    if (token === 'memberNotFound') {
+      removeLocalRow(row.user_id)
+      MessagePlugin.error(t('knowledgeEditor.members.remove.alreadyRemoved'))
+      await refreshPageAfterRemoval()
+    } else if (token === 'creatorProtected') {
+      MessagePlugin.error(t('knowledgeEditor.members.roleChange.creatorLocked'))
+    } else if (token === 'forbidden') {
+      MessagePlugin.error(t('knowledgeEditor.members.forbidden'))
+      reload()
+    } else {
+      MessagePlugin.error(kbMemberErrorMessage(err) || t('knowledgeEditor.members.loadFailed'))
+    }
+  } finally {
+    removeBusyUserId.value = ''
+  }
+}
+
+/** Drop one row locally after the server confirmed it is gone. */
+function removeLocalRow(userId: string): void {
+  members.value = members.value.filter(item => item.user_id !== userId)
+  total.value = Math.max(0, total.value - 1)
+  emit('update:memberCount', total.value)
+  finalizePhase()
+}
+
+/** After a removal: step back from an emptied page, otherwise re-pull the page. */
+async function refreshPageAfterRemoval(): Promise<void> {
+  if (members.value.length === 0 && page.value > 1) page.value -= 1
+  await loadMembers()
+}
+
+function openAddDialog(): void {
+  if (!canManage.value || writesDisabled.value || !props.kbId) return
+  addDialogVisible.value = true
+}
+
+/** The add dialog owns its skipped/failed summary; the panel only re-pulls. */
+function handleMembersAdded(result: { added: number }): void {
+  if (disposed) return
+  if (result.added > 0) reload()
 }
 
 function cancelSearchDebounce(): void {
@@ -520,13 +884,21 @@ watch(
     loadedOnce.value = false
     errorMessage.value = ''
     phase.value = 'idle'
+    // In-flight writes of the previous KB must not leak into the new one.
+    visibilityValue.value = props.visibility
+    visibilityPending.value = false
+    addDialogVisible.value = false
+    roleBusyUserId.value = ''
+    removeBusyUserId.value = ''
     if (props.active) reload()
   },
 )
 
 watch(
   () => props.visibility,
-  () => {
+  (value) => {
+    // Keep the local radio in sync with the parent (no optimistic flip).
+    visibilityValue.value = value
     // The caller's `can_manage_members` / `my_kb_role` can change with the
     // visibility (dormant KB roles); refresh the authoritative block.
     if (props.active) reload()

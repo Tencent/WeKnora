@@ -939,6 +939,7 @@ export default {
       you: '（自分）',
       creatorUnavailable: '作成者（利用不可）',
       tenantAdminTag: 'スペース管理者',
+      tenantAdminOverrideHint: 'あなたはスペース管理者です。このナレッジベースのメンバーを直接管理できます。あなたの情報はメンバー一覧には表示されません。',
       sourceCreator: '作成者',
       sourceMember: '直接メンバー',
       forbidden: 'メンバーを管理する権限がありません。',
