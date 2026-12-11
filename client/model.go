@@ -76,6 +76,9 @@ type ModelParameters map[string]interface{}
 
 // Model model information
 type Model struct {
+	// Credentials is response-only metadata; keys may include provider-specific fields.
+	Credentials map[string]CredentialFieldMetadata `json:"credentials,omitempty"`
+
 	ID          string          `json:"id"`
 	TenantID    uint            `json:"tenant_id"`
 	Name        string          `json:"name"`
