@@ -223,3 +223,51 @@ func TestWikiDerivedRefreshChecksEveryDependency(t *testing.T) {
 		})
 	}
 }
+
+func TestWikiDerivedRefreshCannotSupersedeBusinessWork(t *testing.T) {
+	for _, tc := range []struct {
+		name    string
+		ops     []WikiPendingOp
+		want    int64
+		refresh bool
+	}{
+		{"queued_ingest_then_repair", []WikiPendingOp{
+			{Op: WikiOpIngest, KnowledgeID: "source", Attempt: 7},
+			{Op: WikiOpIngest, KnowledgeID: "source", DerivedRefreshOnly: true},
+		}, 1, false},
+		{"queued_retract_then_repair", []WikiPendingOp{
+			{Op: WikiOpRetract, KnowledgeID: "source"},
+			{Op: WikiOpIngest, KnowledgeID: "source", DerivedRefreshOnly: true},
+		}, 1, false},
+		{"repair_then_business", []WikiPendingOp{
+			{Op: WikiOpIngest, KnowledgeID: "source", DerivedRefreshOnly: true},
+			{Op: WikiOpIngest, KnowledgeID: "source", Attempt: 8},
+		}, 2, false},
+		{"latest_business_preserved", []WikiPendingOp{
+			{Op: WikiOpIngest, KnowledgeID: "source", Attempt: 7},
+			{Op: WikiOpRetract, KnowledgeID: "source"},
+			{Op: WikiOpIngest, KnowledgeID: "source", DerivedRefreshOnly: true},
+		}, 2, false},
+		{"repair_only_idempotent", []WikiPendingOp{
+			{Op: WikiOpIngest, KnowledgeID: "source", DerivedRefreshOnly: true},
+			{Op: WikiOpIngest, KnowledgeID: "source", DerivedRefreshOnly: true},
+		}, 2, true},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			var rows []*types.TaskPendingOp
+			for i, op := range tc.ops {
+				payload, err := json.Marshal(op)
+				require.NoError(t, err)
+				rows = append(rows, &types.TaskPendingOp{ID: int64(i + 1), Payload: payload})
+			}
+			svc := &wikiIngestService{}
+			ops, ids := svc.decodePendingRows(context.Background(), rows)
+			require.Len(t, ops, 1)
+			require.Len(t, ids, len(rows))
+			require.Equal(t, tc.want, ops[0].dbID)
+			require.Equal(t, tc.refresh, ops[0].DerivedRefreshOnly)
+			require.Equal(t, tc.ops[tc.want-1].Attempt, ops[0].Attempt)
+			require.Equal(t, tc.ops[tc.want-1].Op, ops[0].Op)
+		})
+	}
+}

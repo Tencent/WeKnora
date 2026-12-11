@@ -1401,9 +1401,23 @@ func (s *wikiIngestService) decodePendingRows(
 	// non-canonical rows still get drained at trim time — their dbIDs
 	// are in peekedIDs.
 	seen := make(map[string]bool)
+	// A repair is supplemental work: it must never supersede an ordinary
+	// ingest (including its parse-slot ownership) or a source retraction.
+	// Keep the existing last-business-operation rule within that class.
+	lastBusiness := make(map[string]WikiPendingOp)
+	for _, op := range all {
+		if !op.DerivedRefreshOnly && op.KnowledgeID != "" {
+			lastBusiness[op.KnowledgeID] = op
+		}
+	}
 	reversedUnique := make([]WikiPendingOp, 0, len(all))
 	for i := len(all) - 1; i >= 0; i-- {
 		op := all[i]
+		if op.DerivedRefreshOnly {
+			if business, ok := lastBusiness[op.KnowledgeID]; ok {
+				op = business
+			}
+		}
 		if op.KnowledgeID == "" {
 			// No dedup key — keep verbatim (rare; edge case for
 			// future ops without a knowledge anchor).
