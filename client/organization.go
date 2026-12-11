@@ -32,6 +32,7 @@ type OrganizationResponse struct {
 	Description             string     `json:"description"`
 	Avatar                  string     `json:"avatar,omitempty"`
 	OwnerID                 string     `json:"owner_id"`
+	OwnerTenantID           uint64     `json:"owner_tenant_id,omitempty"`
 	InviteCode              string     `json:"invite_code,omitempty"`
 	InviteCodeExpiresAt     *time.Time `json:"invite_code_expires_at,omitempty"`
 	InviteCodeValidityDays  int        `json:"invite_code_validity_days"`
@@ -71,14 +72,16 @@ type UpdateOrganizationRequest struct {
 
 // OrganizationMemberResponse represents a member in API responses
 type OrganizationMemberResponse struct {
-	ID       string    `json:"id"`
-	UserID   string    `json:"user_id"`
-	Username string    `json:"username"`
-	Email    string    `json:"email"`
-	Avatar   string    `json:"avatar"`
-	Role     string    `json:"role"`
-	TenantID uint64    `json:"tenant_id"`
-	JoinedAt time.Time `json:"joined_at"`
+	ID                   string    `json:"id"`
+	UserID               string    `json:"user_id"`
+	RepresentativeUserID string    `json:"representative_user_id,omitempty"`
+	Username             string    `json:"username"`
+	Email                string    `json:"email"`
+	Avatar               string    `json:"avatar"`
+	Role                 string    `json:"role"`
+	TenantID             uint64    `json:"tenant_id"`
+	TenantName           string    `json:"tenant_name,omitempty"`
+	JoinedAt             time.Time `json:"joined_at"`
 }
 
 // KnowledgeBaseShareResponse represents a KB share record in API responses
@@ -393,7 +396,8 @@ func (c *Client) InviteMember(ctx context.Context, orgID, userID, role string) e
 	return parseResponse(resp, nil)
 }
 
-// ListMembers lists members of an organization
+// ListOrgMembers lists member workspaces. Match TenantID to OrganizationResponse.OwnerTenantID
+// to identify the owning workspace, even when there is no representative user.
 func (c *Client) ListOrgMembers(ctx context.Context, orgID string) ([]OrganizationMemberResponse, error) {
 	resp, err := c.doRequest(ctx, http.MethodGet, fmt.Sprintf("/api/v1/organizations/%s/members", orgID), nil, nil)
 	if err != nil {
@@ -411,19 +415,21 @@ func (c *Client) ListOrgMembers(ctx context.Context, orgID string) ([]Organizati
 	return result.Data.Members, nil
 }
 
-// UpdateMemberRole updates a member's role in an organization
-func (c *Client) UpdateMemberRole(ctx context.Context, orgID, userID, role string) error {
+// UpdateMemberRole updates a member workspace by its decimal tenant ID.
+func (c *Client) UpdateMemberRole(ctx context.Context, orgID, tenantID, role string) error {
 	req := map[string]string{"role": role}
-	resp, err := c.doRequest(ctx, http.MethodPut, fmt.Sprintf("/api/v1/organizations/%s/members/%s", orgID, userID), req, nil)
+	path := fmt.Sprintf("/api/v1/organizations/%s/members/%s", orgID, tenantID)
+	resp, err := c.doRequest(ctx, http.MethodPut, path, req, nil)
 	if err != nil {
 		return err
 	}
 	return parseResponse(resp, nil)
 }
 
-// RemoveMember removes a member from an organization
-func (c *Client) RemoveMember(ctx context.Context, orgID, userID string) error {
-	resp, err := c.doRequest(ctx, http.MethodDelete, fmt.Sprintf("/api/v1/organizations/%s/members/%s", orgID, userID), nil, nil)
+// RemoveMember removes a member workspace by its decimal tenant ID.
+func (c *Client) RemoveMember(ctx context.Context, orgID, tenantID string) error {
+	path := fmt.Sprintf("/api/v1/organizations/%s/members/%s", orgID, tenantID)
+	resp, err := c.doRequest(ctx, http.MethodDelete, path, nil, nil)
 	if err != nil {
 		return err
 	}
