@@ -4,6 +4,7 @@ Parses MIME HTML web archives into markdown text and optional embedded images.
 """
 
 import base64
+import codecs
 import email
 import html
 import logging
@@ -129,6 +130,12 @@ class MHTMLParser(BaseParser):
                     continue
                 payload = payload or b""
                 charset = part.get_content_charset()
+                # A Unicode BOM takes precedence over the MIME label in HTML.
+                # Let UnicodeDammit consume the mark before decoding the body.
+                if payload.startswith(
+                    (codecs.BOM_UTF8, codecs.BOM_UTF16_LE, codecs.BOM_UTF16_BE)
+                ):
+                    charset = None
                 if charset:
                     try:
                         html_text = payload.decode(charset, errors="ignore")
