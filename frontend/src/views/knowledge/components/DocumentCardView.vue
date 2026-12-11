@@ -37,7 +37,7 @@ interface KnowledgeCard {
   channel?: string;
 }
 
-const props = defineProps<{
+const props = withDefaults(defineProps<{
   items: KnowledgeCard[];
   kbId: string;
   selectedIds: Set<string>;
@@ -45,6 +45,8 @@ const props = defineProps<{
   canEdit: boolean;
   canDownload: boolean;
   canMutateKnowledge: boolean;
+  /** Move-to-another-KB guard for members-only KBs (KB ACL v2 §2.11). */
+  canMoveDocument?: boolean;
   traceAvailableById: Record<string, boolean>;
   /** Every folder of the knowledge base, for the "move to folder" picker. */
   folderOptions?: FolderOption[];
@@ -66,7 +68,9 @@ const props = defineProps<{
   moveSelectedTargetName: string;
   moveMode: 'reuse_vectors' | 'reparse';
   moveSubmitting: boolean;
-}>();
+}>(), {
+  canMoveDocument: true,
+});
 
 const emit = defineEmits<{
   (e: 'open', item: KnowledgeCard): void;
@@ -433,6 +437,7 @@ const handleAction = (action: 'download' | 'edit' | 'view-trace' | 'reparse' | '
                   :item="item"
                   :can-download="canDownload"
                   :can-mutate-knowledge="canMutateKnowledge"
+                  :can-move-document="canMoveDocument"
                   :trace-visible="isTraceMenuVisible(item)"
                   :folders-available="Boolean(folderOptions?.length)"
                   @download="handleAction('download', item)"

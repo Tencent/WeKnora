@@ -887,13 +887,88 @@ export default {
       asr: '오디오',
       datasource: '데이터 소스',
       share: '공유관리',
+      members: '멤버 및 권한',
       activity: '활동 기록'
+    },
+    members: {
+      title: '멤버 및 권한',
+      manageAction: '멤버 관리',
+      tenantModeHint: '아래 멤버 역할은 “멤버만 공개”로 전환한 후에만 적용됩니다.',
+      loading: '멤버 불러오는 중…',
+      loadFailed: '멤버 목록을 불러오지 못했습니다',
+      retry: '다시 시도',
+      emptyDesc: '멤버를 추가하면 역할에 따라 이 지식베이스에 접근할 수 있습니다.',
+      emptySearch: '“{q}”와 일치하는 멤버가 없습니다',
+      clearSearch: '검색 지우기',
+      searchPlaceholder: '이름 또는 이메일 검색',
+      count: '멤버({count})',
+      columns: {
+        member: '멤버',
+        role: '역할',
+        source: '소스',
+        actions: '작업'
+      },
+      you: '(나)',
+      creatorUnavailable: '생성자(사용 불가)',
+      tenantAdminTag: '공간 관리자',
+      tenantAdminOverrideHint: '당신은 공간 관리자이므로 이 지식베이스의 멤버를 직접 관리할 수 있습니다. 당신의 정보는 멤버 목록에 표시되지 않습니다.',
+      sourceCreator: '생성자',
+      sourceMember: '직접 멤버',
+      forbidden: '멤버를 관리할 권한이 없습니다.',
+      notFound: '이 지식베이스가 존재하지 않거나 더 이상 접근 권한이 없습니다.',
+      backToList: '지식베이스 목록으로 돌아가기',
+      visibility: {
+        label: '공개 범위',
+        tenant: '공간 전체 공개',
+        members: '멤버만 공개',
+        tenantDesc: '이 공간의 모든 멤버가 이 지식베이스에 접근할 수 있습니다.',
+        membersDesc: '생성자, 공간 관리자 및 아래 멤버만 접근할 수 있습니다.',
+        creatorOnlyHint: '생성자 또는 공간 관리자만 공개 범위를 변경할 수 있습니다.',
+        shareBlockedHint: '멤버만 공개인 지식베이스는 공간에 공유할 수 없습니다.',
+        confirmToMembersTitle: '멤버만 공개로 전환하시겠습니까?',
+        confirmToMembersBody: '전환 즉시 적용됩니다. 생성자, 공간 관리자 및 {count}명의 멤버를 제외한 다른 공간 멤버는 접근할 수 없게 됩니다.',
+        confirmToTenantBody: '전환 후 이 공간의 모든 멤버가 이 지식베이스에 접근할 수 있습니다.',
+        updated: '공개 범위가 업데이트되었습니다',
+        blockedTitle: '공개 범위를 전환할 수 없습니다',
+        blockedKbSharedToOrg: '이 지식베이스는 공간에 공유되어 있습니다. 먼저 “공유” 탭에서 공유를 해제하세요.',
+        blockedSharedAgent: '이 지식베이스는 공유 에이전트(“모든 지식베이스” 정책 포함)에서 사용 중입니다. 먼저 관련 에이전트 공유를 조정하거나 비활성화하세요.',
+        blockedEmbed: '이 지식베이스는 임베드 채널에서 사용 중입니다. 먼저 조정하거나 비활성화하세요.',
+        blockedIm: '이 지식베이스는 IM 채널에서 사용 중입니다. 먼저 조정하거나 비활성화하세요.',
+        blockedAutomation: '이 지식베이스는 자동화 작업에서 사용 중입니다. 먼저 조정하거나 비활성화하세요.',
+        blockedUnknown: '이 지식베이스는 아직 공유 또는 연동에서 참조되고 있습니다. 공유, 에이전트, 임베드, IM 및 자동화 설정을 확인한 후 다시 시도하세요.'
+      },
+      roleChange: {
+        success: '역할이 업데이트되었습니다',
+        creatorLocked: '생성자의 역할은 관리자로 고정되어 변경할 수 없습니다.'
+      },
+      remove: {
+        button: '제거',
+        confirmBody: '“{name}” 님을 이 지식베이스에서 제거하시겠습니까? 즉시 접근 권한을 잃게 됩니다.',
+        confirmSelfBody: '자신을 제거하시겠습니까? 즉시 이 지식베이스에 대한 접근 권한을 잃게 됩니다.',
+        success: '멤버가 제거되었습니다',
+        alreadyRemoved: '이 멤버는 이미 제거되었습니다.'
+      },
+      moveVisibilityMismatch: '대상 지식베이스의 공개 범위가 일치하지 않습니다. 멤버만 공개인 지식베이스는 멤버만 공개인 지식베이스로만 이동할 수 있습니다.',
+      add: {
+        button: '멤버 추가',
+        confirm: '추가',
+        roleHint: '선택 가능한 역할은 선택한 멤버의 공간 역할에 따라 제한됩니다.',
+        success: '멤버 {count}명을 추가했습니다',
+        partial: '{added}명 추가, {skipped}명 이미 멤버, {failed}명 실패',
+        skippedToast: '{count}명은 이미 멤버이므로 건너뛰었습니다',
+        selectRequired: '멤버를 한 명 이상 선택하세요',
+        creator: '생성자는 기본적으로 관리자이므로 추가할 필요가 없습니다.',
+        self: '자신을 추가할 필요가 없습니다.',
+        notActive: '이 계정은 아직 활성화되지 않았습니다.',
+        userNotFound: '이 사용자는 이 공간의 활성 멤버가 아닙니다.',
+        noCandidates: '이 공간의 멤버가 모두 이미 지식베이스에 있습니다.'
+      }
     },
     navGroups: {
       basic: '기본',
       processing: '인덱싱 및 파싱',
       data: '스토리지 및 데이터',
-      integration: '게시 및 통합',
+      integration: '공유 및 권한',
       management: '관리 및 감사'
     },
     activity: {
@@ -1035,6 +1110,7 @@ export default {
     create: '지식베이스 생성',
     subtitle: '지식베이스를 관리하고 구성합니다. 문서형과 Q&A형 지식베이스를 지원합니다',
     sharedToOrgs: '{count} 스페이스에 공유됨',
+    membersOnly: '멤버만 공개',
     uninitializedBanner: '일부 지식베이스가 아직 초기화되지 않았습니다. 지식 문서를 추가하려면 먼저 설정에서 모델 정보를 구성해야 합니다',
     features: {
       knowledgeGraph: '지식 그래프 활성화됨',

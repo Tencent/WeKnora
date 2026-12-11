@@ -59,3 +59,52 @@ test('Wiki auto-generation setting defaults on, loads from the KB, and is submit
   assert.match(source, /knowledgeEditor\.wiki\.autoGenerateLabel/)
   assert.match(source, /knowledgeEditor\.wiki\.autoGenerateTip/)
 })
+
+// --- KB ACL v2 (frontend PR-F2 / design v2 §4.2 M1) ------------------------
+// The editor modal is a single-file component; the assertions below pin the
+// wiring points that a future refactor could silently drop (the i18n wording
+// itself is covered by localeKeyAudit + KBMemberSettings.test.ts).
+
+test('members tab is wired before share, gated by visibility and manage authority', () => {
+  // Refs parsed from GET /knowledge-bases/:id.
+  assert.match(source, /const kbVisibility = ref<KBVisibility>\('tenant'\)/)
+  assert.match(source, /const kbVisibilityKnown = ref\(false\)/)
+  assert.match(source, /const kbMyKbRole = ref<KBMemberRole \| ''>\(''\)/)
+  assert.match(source, /const kbMemberCount = ref<number \| undefined>\(undefined\)/)
+
+  // Data gate: a payload without `visibility` (legacy backend / cross-tenant
+  // shared KB) must never render the tab.
+  assert.match(source, /kbVisibilityKnown\.value = rawVisibility === 'members' \|\| rawVisibility === 'tenant'/)
+  assert.match(source, /kbVisibilityKnown\.value[\s\S]{0,200}canManageMembersInEditor\.value/)
+  assert.match(source, /items\.push\(\{ key: 'members', icon: 'usergroup', label: t\('knowledgeEditor\.sidebar\.members'\) \}\)/)
+
+  // Members tab precedes share inside the integration nav group.
+  assert.match(source, /items: pickItems\(\['members', 'share'\]\)/)
+
+  // Members-only KBs cannot be shared to spaces: hide the share tab.
+  assert.match(source, /kbVisibility\.value !== 'members'/)
+  assert.match(source, /key: 'share', icon: 'share'/)
+})
+
+test('members section is an instant section rendering KBMemberSettings', () => {
+  assert.match(source, /INSTANT_SECTIONS = new Set\(\['datasource', 'share', 'activity', 'members'\]\)/)
+  assert.match(
+    source,
+    /currentSection === 'members'" class="section">\s*<KBMemberSettings/,
+  )
+  assert.match(source, /<KBMemberSettings[\s\S]{0,600}:show-visibility="false"[\s\S]{0,200}\/>|:active="currentSection === 'members'"/)
+  // The tab opens the shared panel with the KB payload and the parent refresh hooks.
+  assert.match(source, /:visibility="kbVisibility"/)
+  assert.match(source, /:tenant-role="editorTenantRole"/)
+  assert.match(source, /:kb-creator-id="kbCreatorId"/)
+  assert.match(source, /@update:visibility="handleKBVisibilityUpdated"/)
+  assert.match(source, /@need-reload-kb="refreshKBDataAfterMemberChange"/)
+})
+
+test('loadKBData parses visibility / my_kb_role / member_count with tenant fallback', () => {
+  assert.match(source, /rawVisibility === 'members' \? 'members' : 'tenant'/)
+  assert.match(source, /rawMyKbRole === 'admin' \|\| rawMyKbRole === 'editor' \|\| rawMyKbRole === 'viewer'/)
+  assert.match(source, /const rawMemberCount = \(kb as any\)\.member_count/)
+  // resetState clears the ACL refs so the next KB never inherits them.
+  assert.match(source, /kbVisibility\.value = 'tenant'\s*kbVisibilityKnown\.value = false\s*kbMyKbRole\.value = ''\s*kbMemberCount\.value = undefined/)
+})

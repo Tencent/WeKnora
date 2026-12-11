@@ -167,6 +167,11 @@
                 <KbTypeAvatar :type="kb.type" />
                 <span class="card-title" :title="kb.name">
                   <span class="card-title-text">{{ kb.name }}</span>
+                  <t-tag v-if="showMembersOnlyBadge(kb)" size="small" variant="light" theme="warning"
+                    class="kb-card-members-badge" data-kb-badge="members-only">
+                    <template #icon><t-icon name="lock-on" size="12px" /></template>
+                    {{ $t('knowledgeList.membersOnly') }}
+                  </t-tag>
                 </span>
                 <!-- The card menu always exists when the card is visible: pin
                      is now per-user and available to anyone who can see the KB
@@ -188,6 +193,12 @@
                         @click.stop="handleDuplicateById(kb.id)">
                         <t-icon class="menu-icon" name="file-copy" />
                         <span>{{ $t('knowledgeList.menu.duplicate') }}</span>
+                      </div>
+                      <!-- KB ACL v2: members-only KB admin members manage the list here -->
+                      <div v-if="canOpenMemberManageCard(kb)" class="popup-menu-item" data-kb-menu="manage-members"
+                        @click.stop="handleManageMembers(kb as KB)">
+                        <t-icon class="menu-icon" name="usergroup" />
+                        <span>{{ $t('knowledgeEditor.members.manageAction') }}</span>
                       </div>
                       <template v-if="canManageKBCard(kb)">
                         <div class="popup-menu-item" @click.stop="handleSettingsById(kb.id)">
@@ -274,6 +285,11 @@
                 <KbTypeAvatar :type="kb.type" />
                 <span class="card-title" :title="kb.name">
                   <span class="card-title-text">{{ kb.name }}</span>
+                  <t-tag v-if="showMembersOnlyBadge(kb)" size="small" variant="light" theme="warning"
+                    class="kb-card-members-badge" data-kb-badge="members-only">
+                    <template #icon><t-icon name="lock-on" size="12px" /></template>
+                    {{ $t('knowledgeList.membersOnly') }}
+                  </t-tag>
                 </span>
                 <t-tooltip :content="$t('knowledgeList.menu.viewDetails')" placement="top">
                   <button type="button" class="shared-detail-trigger" @click.stop="openSharedDetailFromAll(kb)"
@@ -401,6 +417,11 @@
                 <KbTypeAvatar :type="kb.type" />
                 <span class="card-title" :title="kb.name">
                   <span class="card-title-text">{{ kb.name }}</span>
+                  <t-tag v-if="showMembersOnlyBadge(kb)" size="small" variant="light" theme="warning"
+                    class="kb-card-members-badge" data-kb-badge="members-only">
+                    <template #icon><t-icon name="lock-on" size="12px" /></template>
+                    {{ $t('knowledgeList.membersOnly') }}
+                  </t-tag>
                 </span>
                 <!-- See the matching block in the "all" tab template for why
                      this is no longer gated by canManageKBCard. -->
@@ -419,6 +440,12 @@
                       <div v-if="canDuplicateKBCard(kb)" class="popup-menu-item" @click.stop="handleDuplicate(kb)">
                         <t-icon class="menu-icon" name="file-copy" />
                         <span>{{ $t('knowledgeList.menu.duplicate') }}</span>
+                      </div>
+                      <!-- KB ACL v2: members-only KB admin members manage the list here -->
+                      <div v-if="canOpenMemberManageCard(kb)" class="popup-menu-item" data-kb-menu="manage-members"
+                        @click.stop="handleManageMembers(kb as KB)">
+                        <t-icon class="menu-icon" name="usergroup" />
+                        <span>{{ $t('knowledgeEditor.members.manageAction') }}</span>
                       </div>
                       <template v-if="canManageKBCard(kb)">
                         <div class="popup-menu-item" @click.stop="handleSettings(kb)">
@@ -638,6 +665,13 @@
       :kb-id="uiStore.currentKBId || undefined" :initial-type="uiStore.kbEditorType"
       @update:visible="(val) => val ? null : uiStore.closeKBEditor()" @success="handleKBEditorSuccess" />
 
+    <!-- 独立「管理成员」弹窗（KB ACL v2 / frontend PR-F2）：members 态 KB admin 成员 -->
+    <KBMemberManageModal :visible="kbMemberManageVisible" :kb-id="kbMemberManageKb?.id || ''"
+      :visibility="kbMemberManageVisibility"
+      :tenant-role="(authStore.currentTenantRole as TenantRoleLike) || ''"
+      :kb-creator-id="kbMemberManageKb?.creator_id || ''" :current-user-id="authStore.user?.id || ''"
+      @update:visible="kbMemberManageVisible = $event" />
+
     <!-- 右侧：共享知识库详情面板 -->
     <Teleport to="body">
       <Transition name="shared-detail-drawer">
@@ -727,13 +761,16 @@ import { useOrganizationStore } from '@/stores/organization'
 import { listOrganizationSharedKnowledgeBases, type SharedKnowledgeBase, type OrganizationSharedKnowledgeBaseItem, type SourceFromAgentInfo } from '@/api/organization'
 import { mergeAllScopeKnowledgeBases, type OwnedKnowledgeBase, type SharedKnowledgeBaseLike } from './kbListMerge'
 import KnowledgeBaseEditorModal from './KnowledgeBaseEditorModal.vue'
+import KBMemberManageModal from './settings/KBMemberManageModal.vue'
 import KbWikiBadge from './components/KbWikiBadge.vue'
 import KbTypeAvatar from './components/KbTypeAvatar.vue'
 import ResourceListToolbar from '@/components/ResourceListToolbar.vue'
 import { matchesResourceQuery } from '@/utils/resourceListSearch'
 import ResourceOriginBadge from '@/components/ResourceOriginBadge.vue'
 import { shouldShowResourceOriginBadge } from '@/utils/card-list-badge'
-import { permissionCanManageKB } from '@/utils/kbPermission'
+import { canManageKBMembers, permissionCanManageKB } from '@/utils/kbPermission'
+import type { KBVisibility } from '@/api/knowledge-base/members'
+import { canCopyMove, type TenantRoleLike } from '@/utils/kbMemberRole'
 import ContextualGuide from '@/components/ContextualGuide.vue'
 import ResourceSortControl from '@/components/ResourceSortControl.vue'
 import { isContextualGuideDone, markContextualGuideDone } from '@/config/contextualGuides'
@@ -1298,8 +1335,24 @@ function canManageKBCard(kb: KB): boolean {
   return authStore.hasRole('admin')
 }
 
+/**
+ * Duplicate entry guard (KB ACL v2 / design v2 §2.11). A members-only KB can
+ * only be duplicated by its creator (tenant Contributor+) or a tenant
+ * Owner/Admin — the F1 `canCopyMove` helper encodes exactly that rule. Tenant
+ * KBs keep the legacy contributor + `isMine` rule, so shared cards whose
+ * `isMine` flag was stripped still stay protected.
+ */
 function canDuplicateKBCard(kb: any): boolean {
-  return authStore.hasRole('contributor') && kb.isMine !== false
+  const userId = authStore.user?.id || ''
+  const isCreator = !!(kb?.creator_id && userId && kb.creator_id === userId)
+  const roleAllowed = canCopyMove(
+    (authStore.currentTenantRole as TenantRoleLike) || '',
+    kb?.visibility as KBVisibility | undefined,
+    kb?.my_kb_role,
+    isCreator,
+  )
+  if (kb?.visibility === 'members') return roleAllowed
+  return roleAllowed && kb.isMine !== false
 }
 
 // isMyKb 仅用于卡片右下角徽章在「我创建」与「同空间其他成员创建」之间切换。
@@ -1336,6 +1389,51 @@ const handleSettingsById = (id: string) => {
   openKbMenuId.value = null
   goSettings(id)
 }
+
+// ---- KB ACL v2 (frontend PR-F2): standalone member management entry ---------
+// A members-only KB can be administered by a KB `admin` member who is a tenant
+// Contributor+ (backend R1 / design v2 §3.3-B3). That caller cannot open the KB
+// settings modal, so the entry is rendered only when manage authority exists
+// WITHOUT the settings entry. Cross-tenant shared cards (permission set /
+// isMine===false) never show it: their payload strips the ACL fields.
+const kbMemberManageVisible = ref(false)
+const kbMemberManageKb = ref<KB | null>(null)
+const kbMemberManageVisibility = computed<KBVisibility>(
+  () => ((kbMemberManageKb.value as any)?.visibility === 'members' ? 'members' : 'tenant'),
+)
+
+function canManageMembersCard(kb: any): boolean {
+  const sharePermission = kb?.permission as string | undefined
+  return canManageKBMembers({
+    tenantRole: (authStore.currentTenantRole as TenantRoleLike) || '',
+    visibility: kb?.visibility as KBVisibility | undefined,
+    myKbRole: kb?.my_kb_role,
+    isCreator: isMyKb(kb),
+    isViaShare: Boolean(sharePermission) || kb?.isMine === false,
+    isLiteMode: authStore.isLiteMode,
+  })
+}
+
+function canOpenMemberManageCard(kb: any): boolean {
+  return canManageMembersCard(kb) && !canManageKBCard(kb)
+}
+
+/** Lock badge next to the card title for members-only KBs (design v2 §2.1). */
+function showMembersOnlyBadge(kb: any): boolean {
+  return kb?.visibility === 'members'
+}
+
+function openMemberManage(kb: KB | null): void {
+  openKbMenuId.value = null
+  if (!kb) return
+  kbMemberManageKb.value = kb
+  kbMemberManageVisible.value = true
+}
+
+function handleManageMembers(kb: KB): void {
+  openMemberManage(kb)
+}
+
 
 // 通过 ID 处理删除（用于全部 Tab 下的知识库）
 const handleDeleteById = (id: string) => {

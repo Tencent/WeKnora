@@ -17,6 +17,7 @@ import {
   rebuildPrunedLocales,
   type LocaleName,
 } from './localeKeyAudit.ts'
+import { KB_MEMBER_I18N_KEYS } from '../utils/kbMemberRole.ts'
 
 const REFERENCE_LOCALE: LocaleName = 'en-US'
 
@@ -68,6 +69,44 @@ test('installer command progress messages resolve in the settings namespace', ()
 
 test('referenced i18n keys used in app code exist in every locale', () => {
   const failures = findUsedKeysMissingInLocales(referencedKeys, localeKeysByName)
+  assert.deepEqual(failures, [], failures.slice(0, 20).join('\n'))
+})
+
+// KB ACL v2 (frontend F1): the members UI wording lands one PR before the
+// components that consume it. `KB_MEMBER_I18N_KEYS` keeps every key statically
+// referenced so `regenerate-i18n-locales` cannot prune it between PR-F1 and
+// PR-F2/F3; this test additionally pins the six-locale parity of that wording.
+const KB_MEMBER_KEYS = Object.values(KB_MEMBER_I18N_KEYS)
+
+test('KB member i18n keys stay referenced and exist in every locale', () => {
+  const failures: string[] = []
+  for (const key of KB_MEMBER_KEYS) {
+    if (!referencedKeys.has(key)) {
+      failures.push(`${key}: not referenced (regenerate-i18n-locales would prune it)`)
+    }
+    for (const [localeName, bundle] of Object.entries(LOCALE_BUNDLES) as Array<[LocaleName, unknown]>) {
+      const value = getLocaleValueAtPath(bundle, key)
+      if (typeof value !== 'string' || value.length === 0) {
+        failures.push(`${localeName}: missing ${key}`)
+      }
+    }
+  }
+  assert.deepEqual(failures, [], failures.slice(0, 20).join('\n'))
+})
+
+test('KB member i18n keys are localized beyond the English baseline', () => {
+  const en = LOCALE_BUNDLES['en-US']
+  // ru-RU is allowed to fall back to English (repo precedent), so it is only
+  // required to be non-empty (covered by the parity test above).
+  const translatedLocales: LocaleName[] = ['zh-CN', 'zh-TW', 'ja-JP', 'ko-KR']
+  const failures: string[] = []
+  for (const localeName of translatedLocales) {
+    for (const key of KB_MEMBER_KEYS) {
+      const english = getLocaleValueAtPath(en, key)
+      const localized = getLocaleValueAtPath(LOCALE_BUNDLES[localeName], key)
+      if (localized === english) failures.push(`${localeName}: not localized ${key}`)
+    }
+  }
   assert.deepEqual(failures, [], failures.slice(0, 20).join('\n'))
 })
 

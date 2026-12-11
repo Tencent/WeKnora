@@ -79,6 +79,21 @@ export async function listMembers(
 }
 
 /**
+ * 分页列出当前激活空间的成员（候选来源，供知识库「添加成员」对话框复用）。
+ * Backend: GET /api/v1/tenants/current/members (Viewer+)。查询参数：`q`、`page`、`page_size`。
+ *
+ * 返回的 `role` 是租户角色，用于成员角色授予上限（R3）。
+ */
+export async function listCurrentWorkspaceMembers(
+  params: ListMembersParams = {},
+): Promise<ListMembersResponse> {
+  const qs = buildMembersQuery(params)
+  return (await get(
+    `/api/v1/tenants/current/members${qs}`,
+  )) as unknown as ListMembersResponse
+}
+
+/**
  * 遍历分页拉取空间的全部成员（每页最大 100，最多 500 页兜底）。
  * 用于「退出空间」等对全量成员的轻量校验；普通表格请直接使用 {@link listMembers} 分页接口。
  */

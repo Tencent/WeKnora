@@ -2,6 +2,8 @@ import assert from 'node:assert/strict'
 import test, { type TestContext } from 'node:test'
 import * as vue from 'vue'
 import { fixture, flush } from '../../test-utils/vueFixture.ts'
+import * as kbMemberRole from '../../utils/kbMemberRole.ts'
+import * as kbPermission from '../../utils/kbPermission.ts'
 
 // The recents/favorites tabs resolve localStorage pin entries against the
 // knowledge bases the page can actually see (own + shared) and silently drop
@@ -17,7 +19,19 @@ function makePins(ids: Array<[string, string]>) {
   return ids.map(([type, id], i) => ({ type, id, ts: 1_700_000_000_000 + i }))
 }
 
-async function setup(t: TestContext, kbsByCall: any[][]) {
+const ROLE_LEVELS: Record<string, number> = { viewer: 10, contributor: 20, admin: 30, owner: 40 }
+
+function roleAuth(role: string, userId = 'u-member') {
+  return {
+    currentTenantRole: role,
+    isLiteMode: false,
+    effectiveTenantId: 1,
+    user: { id: userId },
+    hasRole: (min: string) => (ROLE_LEVELS[role] ?? 0) >= (ROLE_LEVELS[min] ?? 0),
+  }
+}
+
+async function setup(t: TestContext, kbsByCall: any[][], authOverrides: Record<string, unknown> = {}) {
   const f = fixture(t)
   const route = vue.reactive({ params: {}, query: {} })
 
@@ -71,6 +85,7 @@ async function setup(t: TestContext, kbsByCall: any[][]) {
     }) },
     '@/stores/auth': { useAuthStore: () => ({
       hasRole: () => false, isLiteMode: false, effectiveTenantId: 1,
+      currentTenantRole: '', user: { id: 'u-member' }, ...authOverrides,
     }) },
     '@/stores/organization': { useOrganizationStore: () => vue.reactive({
       sharedKnowledgeBases: shared, organizations: [],
@@ -82,7 +97,8 @@ async function setup(t: TestContext, kbsByCall: any[][]) {
     '@/utils/resourceListSearch': { matchesResourceQuery: () => true },
     '@/utils/resourceSorting': { sortResourcesWithinGroups: (items: any[]) => items },
     '@/utils/card-list-badge': { shouldShowResourceOriginBadge: () => false },
-    '@/utils/kbPermission': { permissionCanManageKB: () => true },
+    '@/utils/kbPermission': { ...kbPermission, permissionCanManageKB: () => true },
+    '@/utils/kbMemberRole': kbMemberRole,
     '@/config/contextualGuides': { isContextualGuideDone: () => true, markContextualGuideDone() {} },
     '@/composables/useTenantModelReadiness': { useTenantModelReadiness: () => ({
       loaded: vue.ref(true), isReadyForDocumentKb: vue.computed(() => true),
@@ -130,4 +146,108 @@ test('a later deletion moves the list and the count together', async t => {
 
   assert.equal(f.vm.recentsList.length, 2)
   assert.equal(f.vm.kbRecentsCount, 2)
+})
+
+// --- KB ACL v2 (frontend PR-F2 / design v2 §3.3): list card entry & badge ----
+//
+// The card menu renders "Manage members" only for a members-only KB `admin`
+// member who cannot open the KB settings; the lock badge is driven by
+// `visibility` alone. The tenant-viewer + KB-admin combination (review
+// P1-7 ④) must never surface the entry.
+
+const MEMBERS_KB = {
+  id: 'kb-members',
+  name: '仅成员可见知识库',
+  updated_at: '2026-11-01T00:00:00Z',
+  visibility: 'members',
+  my_kb_role: 'admin',
+  creator_id: 'u-creator',
+}
+
+function membersCard(f: any) {
+  const kb = f.vm.filteredKnowledgeBases.find((item: any) => item.id === MEMBERS_KB.id)
+  assert.ok(kb, 'expected the members-only KB in the rendered list')
+  return kb
+}
+
+test('a members-only KB admin member sees the manage-members menu and the lock badge', async t => {
+  const f = await setup(t, [[MEMBERS_KB]], roleAuth('contributor'))
+  const kb = membersCard(f)
+  assert.equal(f.vm.showMembersOnlyBadge(kb), true)
+  assert.equal(f.vm.canOpenMemberManageCard(kb), true)
+
+  f.vm.handleManageMembers(kb)
+  await flush()
+  assert.equal(f.vm.kbMemberManageVisible, true)
+  assert.equal((f.vm.kbMemberManageKb as any)?.id, MEMBERS_KB.id)
+})
+
+test('a tenant viewer holding my_kb_role=admin gets no manage-members entry (P1-7④)', async t => {
+  const f = await setup(t, [[MEMBERS_KB]], roleAuth('viewer'))
+  const kb = membersCard(f)
+  assert.equal(f.vm.showMembersOnlyBadge(kb), true, 'badge follows visibility only')
+  assert.equal(f.vm.canOpenMemberManageCard(kb), false)
+})
+
+test('the creator keeps the settings entry instead of the standalone member entry', async t => {
+  const f = await setup(t, [[MEMBERS_KB]], roleAuth('contributor', 'u-creator'))
+  assert.equal(f.vm.canOpenMemberManageCard(membersCard(f)), false)
+})
+
+test('a tenant admin keeps the settings entry instead of the standalone member entry', async t => {
+  const f = await setup(t, [[MEMBERS_KB]], roleAuth('admin'))
+  assert.equal(f.vm.canOpenMemberManageCard(membersCard(f)), false)
+})
+
+test('a tenant KB card renders no members-only badge or entry', async t => {
+  const f = await setup(t, [[{ id: 'kb-tenant', name: '全空间库', updated_at: '2026-11-01T00:00:00Z' }]])
+  const kb = f.vm.filteredKnowledgeBases.find((item: any) => item.id === 'kb-tenant')
+  assert.ok(kb)
+  assert.equal(f.vm.showMembersOnlyBadge(kb), false)
+  assert.equal(f.vm.canOpenMemberManageCard(kb), false)
+})
+
+// --- KB ACL v2 (frontend PR-F3 / design v2 §2.11): duplicate guard -----------
+//
+// A members-only KB may only be duplicated by its creator (tenant Contributor+)
+// or a tenant Owner/Admin; an ordinary member — including a KB `admin` member —
+// must not see the menu item. Tenant KBs keep the legacy contributor + `isMine`
+// rule. The tenant-viewer + KB-admin combination is the review P1-7④ regression.
+
+const MEMBERS_ONLY_KB = {
+  id: 'kb-members',
+  visibility: 'members',
+  my_kb_role: 'admin',
+  creator_id: 'u-creator',
+}
+
+test('a members-only KB hides duplicate from an ordinary member', async t => {
+  const f = await setup(t, [[]], roleAuth('contributor'))
+  assert.equal(f.vm.canDuplicateKBCard(MEMBERS_ONLY_KB), false)
+})
+
+test('a members-only KB creator with contributor keeps duplicate', async t => {
+  const f = await setup(t, [[]], roleAuth('contributor', 'u-creator'))
+  assert.equal(f.vm.canDuplicateKBCard(MEMBERS_ONLY_KB), true)
+})
+
+test('a tenant admin keeps duplicate on a members-only KB', async t => {
+  const f = await setup(t, [[]], roleAuth('admin'))
+  assert.equal(f.vm.canDuplicateKBCard(MEMBERS_ONLY_KB), true)
+})
+
+test('a tenant viewer holding my_kb_role=admin cannot duplicate a members-only KB', async t => {
+  const f = await setup(t, [[]], roleAuth('viewer'))
+  assert.equal(f.vm.canDuplicateKBCard(MEMBERS_ONLY_KB), false)
+})
+
+test('a tenant KB keeps the legacy contributor + isMine duplicate rule', async t => {
+  const f = await setup(t, [[]], roleAuth('contributor'))
+  assert.equal(f.vm.canDuplicateKBCard({ id: 'kb-tenant' }), true)
+  assert.equal(f.vm.canDuplicateKBCard({ id: 'kb-shared', isMine: false }), false)
+})
+
+test('a tenant viewer cannot duplicate a tenant KB', async t => {
+  const f = await setup(t, [[]], roleAuth('viewer'))
+  assert.equal(f.vm.canDuplicateKBCard({ id: 'kb-tenant' }), false)
 })
