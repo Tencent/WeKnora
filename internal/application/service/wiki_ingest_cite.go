@@ -276,15 +276,19 @@ func (s *wikiIngestService) classifyChunkCitations(
 	eg, ectx := errgroup.WithContext(ctx)
 	eg.SetLimit(maxCitationBatchConcurrency)
 
+	granularityGuidance := agent.WikiGranularityGuidance(string(batchCtx.ExtractionGranularity.Normalize()))
 	for bi := range batches {
 		batch := batches[bi]
 		batchIdx := bi
 		eg.Go(func() error {
 			chunksXML := renderChunksXML(batch)
 			raw, err := s.generateWithTemplate(ectx, chatModel, agent.WikiChunkCitationPrompt, map[string]string{
-				"CandidateSlugs": candidatesXML,
-				"ChunksXML":      chunksXML,
-				"Language":       lang,
+				"CandidateSlugs":      candidatesXML,
+				"ChunksXML":           chunksXML,
+				"Language":            lang,
+				"GranularityGuidance": granularityGuidance,
+				"CustomInstructions":  batchCtx.ExtractionInstructions,
+				"InstructionScope":    "wiki_extraction",
 			})
 			if err != nil {
 				logger.Warnf(ectx, "wiki ingest: citation batch %d failed: %v", batchIdx, err)
