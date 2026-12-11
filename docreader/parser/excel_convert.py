@@ -10,6 +10,7 @@ import tempfile
 import time
 from pathlib import Path
 from typing import Optional
+from zipfile import BadZipFile
 
 from docreader.parser.office_process import SandboxExecutor
 
@@ -29,7 +30,12 @@ def detect_excel_format(content: bytes) -> str | None:
     # pandas 3 refuses raw bytes ("Expected file path name or file-like
     # object"), and setup.py only floors pandas at 2.x, so the workbook has to
     # travel as a file-like object the newer versions still accept.
-    ext = inspect_excel_format(content_or_path=io.BytesIO(content))
+    try:
+        ext = inspect_excel_format(content_or_path=io.BytesIO(content))
+    except (BadZipFile, ValueError):
+        # A local ZIP header can belong to a truncated upload or to bytes of a
+        # different legacy container. Neither is a spreadsheet we can guess.
+        return "xls" if content.startswith(_XLS_MAGIC) else None
     if ext in ("xlsx", "xls", "xlsb", "ods"):
         return ext
     if ext == "zip":
