@@ -2,13 +2,17 @@ package service
 
 import (
 	"context"
+	"encoding/base64"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"regexp"
 	"sort"
 	"strings"
 	"time"
+	"unicode"
 
+	apperrors "github.com/Tencent/WeKnora/internal/errors"
 	"github.com/Tencent/WeKnora/internal/logger"
 	"github.com/Tencent/WeKnora/internal/types"
 	"github.com/Tencent/WeKnora/internal/types/interfaces"
@@ -161,6 +165,96 @@ func (s *messageService) GetMessagesBySession(ctx context.Context,
 
 	logger.Infof(ctx, "Retrieved %d messages successfully", len(messages))
 	return s.clarifyReadArtifactVersions(ctx, sessionID, messages), nil
+}
+
+const messageHistoryCursorMaxLength = 1024
+
+// messageHistoryCursorEnvelope is a position, not an authorization grant. It
+// binds the display key to a route session without requiring the anchor row.
+type messageHistoryCursorEnvelope struct {
+	Version   int       `json:"v"`
+	SessionID string    `json:"session_id"`
+	At        time.Time `json:"at"`
+	Rank      *int      `json:"rank"`
+	ID        string    `json:"id"`
+}
+
+func validHistoryIdentifier(value string) bool {
+	return value != "" && len(value) <= 256 && strings.IndexFunc(value, unicode.IsControl) < 0
+}
+
+func decodeMessageHistoryCursor(sessionID, token string) (*types.MessageHistoryCursor, error) {
+	if token == "" {
+		return nil, nil
+	}
+	invalid := apperrors.NewBadRequestError("invalid message history cursor")
+	if len(token) > messageHistoryCursorMaxLength {
+		return nil, invalid
+	}
+	raw, err := base64.RawURLEncoding.DecodeString(token)
+	var cursor messageHistoryCursorEnvelope
+	if err != nil || json.Unmarshal(raw, &cursor) != nil || cursor.Version != 1 ||
+		cursor.SessionID != sessionID || !validHistoryIdentifier(cursor.SessionID) ||
+		!validHistoryIdentifier(cursor.ID) || cursor.At.IsZero() || cursor.Rank == nil ||
+		*cursor.Rank < 0 || *cursor.Rank > 2 {
+		return nil, invalid
+	}
+	return &types.MessageHistoryCursor{At: cursor.At, Rank: *cursor.Rank, ID: cursor.ID}, nil
+}
+
+func encodeMessageHistoryCursor(sessionID string, oldest *types.Message) (string, error) {
+	if !validHistoryIdentifier(sessionID) || !validHistoryIdentifier(oldest.ID) || oldest.CreatedAt.IsZero() {
+		return "", errors.New("cannot encode message history position")
+	}
+	rank := types.MessageHistoryRoleRank(oldest.Role)
+	raw, err := json.Marshal(messageHistoryCursorEnvelope{
+		Version: 1, SessionID: sessionID, At: oldest.CreatedAt, Rank: &rank, ID: oldest.ID,
+	})
+	if err != nil {
+		return "", err
+	}
+	token := base64.RawURLEncoding.EncodeToString(raw)
+	if len(token) > messageHistoryCursorMaxLength {
+		return "", errors.New("cannot encode message history position within cursor limit")
+	}
+	return token, nil
+}
+
+// GetHistoryPage retains the established session-read authorization and
+// artifact clarification while exposing lossless, stable display-order paging.
+func (s *messageService) GetHistoryPage(ctx context.Context, sessionID string,
+	options types.MessageHistoryOptions,
+) (*types.MessageHistoryPage, error) {
+	if options.Cursor != "" && options.BeforeTime != nil {
+		return nil, apperrors.NewBadRequestError("cursor and before_time are mutually exclusive")
+	}
+	cursor, err := decodeMessageHistoryCursor(sessionID, options.Cursor)
+	if err != nil {
+		return nil, err
+	}
+	tenantID, ok := sessionTenantIDForLookup(ctx)
+	if !ok {
+		return nil, errors.New("workspace ID not found in context")
+	}
+	if _, err := loadSessionForRead(ctx, s.sessionRepo, tenantID, sessionUserIDForLookup(ctx), sessionID); err != nil {
+		return nil, err
+	}
+	messages, more, err := s.messageRepo.ListMessageHistory(ctx, sessionID, cursor,
+		options.BeforeTime, types.MessageHistoryLimit(options.Limit))
+	if err != nil {
+		return nil, err
+	}
+	if messages == nil {
+		messages = []*types.Message{}
+	}
+	page := &types.MessageHistoryPage{Messages: s.clarifyReadArtifactVersions(ctx, sessionID, messages)}
+	if more && len(messages) > 0 {
+		page.NextCursor, err = encodeMessageHistoryCursor(sessionID, messages[0])
+		if err != nil {
+			return nil, err
+		}
+	}
+	return page, nil
 }
 
 // GetRecentMessagesBySession retrieves the most recent messages from a session

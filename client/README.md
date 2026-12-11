@@ -382,6 +382,30 @@ if err != nil {
 }
 ```
 
+
+使用 `LoadMessagesPage` 进行不丢同时间戳消息的分页：
+
+```go
+page, err := apiClient.LoadMessagesPage(context.Background(), sessionID, client.MessagePageOptions{Limit: 100})
+if err != nil {
+    fmt.Println(err)
+    return
+}
+if page.NextCursor == nil {
+    fmt.Println("旧服务端未提供分页游标；不能将缺失元数据当作历史结束")
+} else if *page.NextCursor != "" {
+    next, err := apiClient.LoadMessagesPage(context.Background(), sessionID,
+        client.MessagePageOptions{Limit: 100, Cursor: *page.NextCursor})
+    if err != nil {
+        fmt.Println(err)
+        return
+    }
+    fmt.Println(next.Data)
+}
+```
+
+`NextCursor` 指向空字符串时表示已到历史起点。需要按时间定位第一页时，设置 `MessagePageOptions.BeforeTime`；后续只传返回的游标，不再传时间。`Cursor` 和 `BeforeTime` 互斥。发送非空游标后若服务端不再返回游标元数据，SDK 会报错，避免把不完整历史当作成功。
+
 ### 示例：从托管平台安装沙箱技能
 
 `source` 必须写明确：ClawHub 用 `@owner/slug`，ClawHub 上的 skills.sh 条目用完整 `https://clawhub.ai/skills-sh/owner/repo/slug` 或 `skills-sh:owner/repo/slug`，GitHub / SkillHub 粘贴完整 URL。不要传裸的 `owner/slug`。

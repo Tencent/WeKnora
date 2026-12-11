@@ -2,6 +2,7 @@ import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
 import test, { type TestContext } from 'node:test'
 import * as vue from 'vue'
+import * as historyPagination from '../utils/historyPagination'
 import { fixture, flush } from '../test-utils/vueFixture'
 import type { useEmbedBridge } from './useEmbedBridge'
 import type { useEmbedChatSession } from './useEmbedChatSession'
@@ -114,7 +115,7 @@ test('a secure widget can rotate its token without replacing the signed chat', a
         startStream: async (request: Record<string, string>) => { streams.push(request) } }) },
       '@/api/embed': { getEmbedMessageList: async () => ({ data: [] }), postEmbedMessageSent() {}, relayEmbedWebhookEvent() {} },
       '@/utils/embedToast': {}, '@/utils/embedFile': {}, '@/utils/embedContext': { buildQueryWithHostContext: (q: string) => q },
-      '@/utils/historyPagination': { historyHasMoreAfterAttempt: () => false }, '@/utils/suspendedRun': { resumeSuspendedRunKey: Symbol() },
+      '@/utils/historyPagination': historyPagination, '@/utils/suspendedRun': { resumeSuspendedRunKey: Symbol() },
       '@/composables/useChatStreamHandler': { useChatStreamHandler: () => ({ prepareForNewOutgoingMessage() {} }) },
       '@/composables/useStickyBottomOnResize': { useStickyBottomOnResize() {} },
     })

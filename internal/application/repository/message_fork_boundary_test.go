@@ -2,11 +2,15 @@ package repository
 
 import (
 	"context"
+	"encoding/json"
+	"fmt"
+	"os"
 	"testing"
 	"time"
 
 	"github.com/Tencent/WeKnora/internal/types"
 	"github.com/stretchr/testify/require"
+	"gorm.io/driver/postgres"
 	"gorm.io/driver/sqlite"
 	"gorm.io/gorm"
 )
@@ -131,4 +135,126 @@ func messageIDs(messages []*types.Message) []string {
 		ids = append(ids, m.ID)
 	}
 	return ids
+}
+
+// Optional PostgreSQL runs use an isolated transactional schema, never existing
+// deployment tables, even if a test DSN points at a nonempty database.
+func newMessageHistoryDB(t *testing.T, backend string) *gorm.DB {
+	t.Helper()
+	dialect := sqlite.Open(":memory:")
+	if backend == "postgres" {
+		dsn := os.Getenv("WEKNORA_REPOSITORY_TEST_POSTGRES_DSN")
+		if dsn == "" {
+			t.Skip("set WEKNORA_REPOSITORY_TEST_POSTGRES_DSN for PostgreSQL history paging")
+		}
+		dialect = postgres.Open(dsn)
+	}
+	db, err := gorm.Open(dialect, &gorm.Config{})
+	require.NoError(t, err)
+	sqlDB, err := db.DB()
+	require.NoError(t, err)
+	sqlDB.SetMaxOpenConns(1)
+	t.Cleanup(func() { require.NoError(t, sqlDB.Close()) })
+	if backend == "postgres" {
+		db = db.Begin()
+		require.NoError(t, db.Error)
+		t.Cleanup(func() { require.NoError(t, db.Rollback().Error) })
+		schema := fmt.Sprintf("message_history_%d", time.Now().UnixNano())
+		require.NoError(t, db.Exec("CREATE SCHEMA "+schema).Error)
+		require.NoError(t, db.Exec("SET LOCAL search_path TO "+schema).Error)
+	}
+	require.NoError(t, db.AutoMigrate(&types.Message{}, &types.MessageArtifactRecord{}))
+	return db
+}
+
+func TestListMessageHistoryUsesRoleAndIDCursorAcrossBackends(t *testing.T) {
+	for _, backend := range []string{"sqlite", "postgres"} {
+		t.Run(backend, func(t *testing.T) {
+			for index, sizes := range [][]int{{1}, {2}, {1, 2, 1, 3}} {
+				t.Run(fmt.Sprint(sizes), func(t *testing.T) {
+					db := newMessageHistoryDB(t, backend)
+					repo := NewMessageRepository(db)
+					ctx := context.Background()
+					at := time.Date(2026, 12, 3, 1, 2, 3, 123456789, time.FixedZone("fixture", 8*3600))
+					sessionID := fmt.Sprintf("history-%d", index)
+					for _, row := range []struct{ id, role string }{
+						{"a-assistant", "assistant"},
+						{"z-user", "user"},
+						{"a-user", "user"},
+						{"z-system", "system"},
+						{"z-assistant", "assistant"},
+					} {
+						seedMessage(t, db, row.id, sessionID, row.role, at)
+					}
+					seedMessage(t, db, "earlier", sessionID, "user", at.Add(-time.Second))
+					seedMessage(t, db, "excluded-at-filter", sessionID, "assistant", at.Add(time.Second))
+					seedMessage(t, db, "foreign", "other-session", "user", at)
+					cutoff := at.Add(time.Second)
+					beforeTime := &cutoff
+					var cursor *types.MessageHistoryCursor
+					ids := []string{}
+					for pageIndex := 0; pageIndex < 20; pageIndex++ {
+						page, more, err := repo.ListMessageHistory(ctx, sessionID, cursor, beforeTime,
+							sizes[pageIndex%len(sizes)])
+						require.NoError(t, err)
+						ids = append(messageIDs(page), ids...)
+						if pageIndex == 0 {
+							require.True(t, more)
+							require.NoError(t, repo.DeleteMessage(ctx, sessionID, page[0].ID))
+						}
+						if !more {
+							break
+						}
+						oldest := page[0]
+						key := types.MessageHistoryCursor{
+							At:   oldest.CreatedAt,
+							Rank: types.MessageHistoryRoleRank(oldest.Role), ID: oldest.ID,
+						}
+						// PostgreSQL may round precision/store UTC; the DB-returned key
+						// is authoritative, never the original insert timestamp.
+						raw, err := json.Marshal(key)
+						require.NoError(t, err)
+						cursor = &types.MessageHistoryCursor{}
+						require.NoError(t, json.Unmarshal(raw, cursor))
+						require.True(t, key.At.Equal(cursor.At))
+						_, oldOffset := key.At.Zone()
+						_, newOffset := cursor.At.Zone()
+						require.Equal(t, oldOffset, newOffset)
+						beforeTime = nil
+					}
+					require.Equal(t, []string{
+						"earlier", "a-user", "z-user", "a-assistant", "z-assistant", "z-system",
+					}, ids)
+					zero := time.Time{}
+					empty, more, err := repo.ListMessageHistory(ctx, sessionID, nil, &zero, 2)
+					require.NoError(t, err)
+					require.NotNil(t, empty)
+					require.Empty(t, empty)
+					require.False(t, more)
+				})
+			}
+		})
+	}
+}
+
+func TestListMessageHistoryLoadsArtifactsOnlyForReturnedRows(t *testing.T) {
+	repo, db := newMessageRepositoryForForkTest(t)
+	at := time.Date(2026, 12, 3, 1, 0, 0, 0, time.UTC)
+	seedMessage(t, db, "lookahead", "history", "assistant", at)
+	seedMessage(t, db, "selected", "history", "assistant", at.Add(time.Second))
+	var artifactIDs []string
+	err := db.Callback().Query().After("gorm:query").Register("test:history-artifact-ids", func(tx *gorm.DB) {
+		if tx.Statement.Table == "message_artifacts" {
+			for _, value := range tx.Statement.Vars {
+				artifactIDs = append(artifactIDs, fmt.Sprint(value))
+			}
+		}
+	})
+	require.NoError(t, err)
+	page, more, err := repo.ListMessageHistory(context.Background(), "history", nil, nil, 1)
+	require.NoError(t, err)
+	require.True(t, more)
+	require.Equal(t, []string{"selected"}, messageIDs(page))
+	require.Contains(t, artifactIDs, "selected")
+	require.NotContains(t, artifactIDs, "lookahead")
 }

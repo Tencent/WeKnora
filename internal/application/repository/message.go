@@ -82,6 +82,37 @@ func (r *messageRepository) GetMessagesBySession(
 	return messages, nil
 }
 
+// ListMessageHistory uses one total order for SQL selection and display. The
+// role rank cannot be added by a page-local sort after applying the cursor.
+func (r *messageRepository) ListMessageHistory(ctx context.Context, sessionID string,
+	cursor *types.MessageHistoryCursor, beforeTime *time.Time, limit int,
+) ([]*types.Message, bool, error) {
+	limit = types.MessageHistoryLimit(limit)
+	const rank = "CASE WHEN role = 'user' THEN 0 WHEN role = 'assistant' THEN 1 ELSE 2 END"
+	query := r.db.WithContext(ctx).Where("session_id = ?", sessionID)
+	if beforeTime != nil {
+		query = query.Where("created_at < ?", *beforeTime)
+	}
+	if cursor != nil {
+		query = query.Where("(created_at < ? OR (created_at = ? AND ("+rank+" < ? OR ("+
+			rank+" = ? AND id < ?))))", cursor.At, cursor.At, cursor.Rank, cursor.Rank, cursor.ID)
+	}
+	messages := []*types.Message{}
+	if err := query.Order("created_at DESC").Order(rank + " DESC").Order("id DESC").
+		Limit(limit + 1).Find(&messages).Error; err != nil {
+		return nil, false, err
+	}
+	more := len(messages) > limit
+	if more {
+		messages = messages[:limit]
+	}
+	slices.Reverse(messages)
+	if err := attachArtifacts(ctx, r.db, messages...); err != nil {
+		return nil, false, err
+	}
+	return messages, more, nil
+}
+
 // GetRecentMessagesBySession retrieves recent messages for a session
 func (r *messageRepository) GetRecentMessagesBySession(
 	ctx context.Context, sessionID string, limit int,

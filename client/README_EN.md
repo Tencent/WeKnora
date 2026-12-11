@@ -213,6 +213,30 @@ if err != nil {
 }
 ```
 
+
+Use `LoadMessagesPage` to paginate without skipping messages that share a timestamp:
+
+```go
+page, err := apiClient.LoadMessagesPage(context.Background(), sessionID, client.MessagePageOptions{Limit: 100})
+if err != nil {
+    fmt.Println(err)
+    return
+}
+if page.NextCursor == nil {
+    fmt.Println("Legacy server: missing cursor metadata does not mean end of history")
+} else if *page.NextCursor != "" {
+    next, err := apiClient.LoadMessagesPage(context.Background(), sessionID,
+        client.MessagePageOptions{Limit: 100, Cursor: *page.NextCursor})
+    if err != nil {
+        fmt.Println(err)
+        return
+    }
+    fmt.Println(next.Data)
+}
+```
+
+A pointer to an empty string means the start of history. To position the first page by time, set `MessagePageOptions.BeforeTime`; continue using only the returned cursor. `Cursor` and `BeforeTime` are mutually exclusive. After sending a nonempty cursor, the SDK reports missing response metadata as an error instead of treating an incomplete history as complete.
+
 ### Example: Install a sandbox skill from a registry
 
 `source` must be explicit: `@owner/slug` for ClawHub, a full `https://clawhub.ai/skills-sh/owner/repo/slug` (or `skills-sh:owner/repo/slug`) for federated skills.sh listings, or a full GitHub / SkillHub URL. Bare `owner/slug` is rejected.

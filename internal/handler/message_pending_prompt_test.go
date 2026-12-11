@@ -2,9 +2,14 @@ package handler
 
 import (
 	"context"
+	"encoding/json"
+	"net/http"
+	"net/http/httptest"
 	"testing"
 	"time"
 
+	"github.com/Tencent/WeKnora/internal/middleware"
+	"github.com/gin-gonic/gin"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
@@ -126,4 +131,67 @@ func TestAttachResolvedApprovalHistory(t *testing.T) {
 	require.Equal(t, "done", m.PromptHistory[0].Status)
 	require.JSONEq(t, `{"approved":true}`, string(m.PromptHistory[0].Response))
 	require.Nil(t, m.PendingPrompt)
+}
+
+type historyPagePrompts struct {
+	interfaces.AgentPromptRepository
+	ids  []string
+	rows []*types.AgentPrompt
+}
+
+func (r *historyPagePrompts) ListByMessages(
+	_ context.Context, _ string, ids, _ []string,
+) ([]*types.AgentPrompt, error) {
+	r.ids = append([]string{}, ids...)
+	return r.rows, nil
+}
+
+func TestLoadMessagesHistoryPageStillDecoratesOnlyReturnedMessages(t *testing.T) {
+	principal := types.Principal{Type: "user", ID: "u1"}
+	prompts := &historyPagePrompts{rows: []*types.AgentPrompt{
+		{
+			ID: "selected-prompt", TenantID: 7, SessionID: "history", AssistantMessageID: "selected",
+			UserID: principal.StorageID(), Kind: types.AgentPromptKindToolApproval, Status: types.AgentPromptSuspended,
+		},
+		{
+			ID: "unreturned-prompt", TenantID: 7, SessionID: "history", AssistantMessageID: "lookahead",
+			UserID: principal.StorageID(), Kind: types.AgentPromptKindToolApproval, Status: types.AgentPromptSuspended,
+		},
+	}}
+	h := &MessageHandler{MessageService: &stubMessageService{getHistoryPage: func(context.Context, string,
+		types.MessageHistoryOptions,
+	) (*types.MessageHistoryPage, error) {
+		return &types.MessageHistoryPage{
+			Messages: []*types.Message{{
+				ID: "selected", Role: "assistant",
+				Content: "![fig](" + testResourceHandle + ")", RunState: types.MessageRunStateAwaitingInput,
+			}},
+			NextCursor: "opaque-next",
+		}, nil
+	}}, FileService: &stubResourceFileService{url: "https://cdn.example.com/selected.png"}, Prompts: prompts}
+	r := gin.New()
+	r.Use(middleware.ErrorHandler(), func(c *gin.Context) {
+		ctx := types.WithPrincipal(c.Request.Context(), principal)
+		c.Request = c.Request.WithContext(types.WithCaller(ctx, types.Caller{
+			TenantID: 7, UserID: "u1", Role: types.TenantRoleViewer,
+		}))
+		c.Next()
+	})
+	r.GET("/messages/:session_id/load", h.LoadMessages)
+	response := httptest.NewRecorder()
+	request := httptest.NewRequest(http.MethodGet, "/messages/history/load?limit=1&resource_urls=public", nil)
+	r.ServeHTTP(response, request)
+	require.Equal(t, http.StatusOK, response.Code, response.Body.String())
+	var body struct {
+		Data       []*types.Message `json:"data"`
+		NextCursor string           `json:"next_cursor"`
+	}
+	require.NoError(t, json.Unmarshal(response.Body.Bytes(), &body))
+	require.Len(t, body.Data, 1)
+	require.Equal(t, "opaque-next", body.NextCursor)
+	require.Equal(t, []string{"selected"}, prompts.ids)
+	require.NotNil(t, body.Data[0].PendingPrompt)
+	require.Equal(t, "selected-prompt", body.Data[0].PendingPrompt.ID)
+	require.Contains(t, body.Data[0].Content, "https://cdn.example.com/selected.png")
+	require.NotContains(t, response.Body.String(), "unreturned-prompt")
 }

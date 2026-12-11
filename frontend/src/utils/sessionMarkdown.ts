@@ -1,4 +1,5 @@
 import { KB_WEB_TAG_RE } from './citationMarkdown'
+import { advanceMessageHistoryPosition, createMessageHistoryPosition } from './historyPagination'
 
 export interface SessionExportAttachment {
   file_name?: string
@@ -30,8 +31,12 @@ export interface SessionMarkdownLabels {
   references: string
 }
 
+// Array-only fetchers keep legacy time pagination, which cannot preserve ties
+// across page boundaries. Return the envelope to use lossless continuation.
 export interface SessionMessagePageFetcher {
-  (beforeTime: string, limit: number): Promise<SessionExportMessage[]>
+  (beforeTime: string, limit: number, cursor?: string): Promise<
+    SessionExportMessage[] | { data: SessionExportMessage[]; next_cursor?: unknown }
+  >
 }
 
 export class SessionHistoryExportLimitError extends Error {
@@ -67,24 +72,28 @@ export async function collectAllSessionMessages(
   maxPages = 500,
 ): Promise<SessionExportMessage[]> {
   const pages: SessionExportMessage[][] = []
-  let beforeTime = ''
+  let position = createMessageHistoryPosition()
+
+  const loadPage = async (limit: number) => {
+    const response = await fetchPage(position.beforeTime, limit, position.cursor)
+    const page = Array.isArray(response) ? response : response.data
+    if (!Array.isArray(page)) throw new Error('Invalid session history page')
+    const next = advanceMessageHistoryPosition(position, Array.isArray(response) ? {} : response, page, limit)
+    if (!next.cursorAdvanced) throw new Error('Session history cursor did not advance')
+    return { page, next }
+  }
 
   for (let pageIndex = 0; pageIndex < maxPages; pageIndex += 1) {
-    const page = await fetchPage(beforeTime, pageSize)
-    if (!Array.isArray(page) || page.length === 0) break
+    const { page, next } = await loadPage(pageSize)
     pages.unshift(page)
-
-    const oldestTime = page[0]?.created_at || ''
-    if (page.length < pageSize) break
-    if (!oldestTime || oldestTime === beforeTime) {
-      throw new Error('Session history cursor did not advance')
-    }
-    beforeTime = oldestTime
+    position = next.position
+    if (!next.hasMore) break
 
     // A full final page can be an exact fit. Check for one older message
     // without adding it to the export or exceeding the collection cap.
-    if (pageIndex + 1 === maxPages && (await fetchPage(beforeTime, 1)).length > 0) {
-      throw new SessionHistoryExportLimitError()
+    if (pageIndex + 1 === maxPages) {
+      const probe = await loadPage(1)
+      if (probe.page.length > 0 || probe.next.hasMore) throw new SessionHistoryExportLimitError()
     }
   }
 

@@ -91,6 +91,55 @@ func MentionedItemsToRaw(items MentionedItems) []interface{} {
 	return out
 }
 
+// DefaultMessageHistoryLimit and MaxMessageHistoryLimit bound public history pages.
+const (
+	DefaultMessageHistoryLimit = 20
+	MaxMessageHistoryLimit     = 200
+)
+
+// MessageHistoryOptions selects a stable history page. Cursor and BeforeTime
+// are mutually exclusive; a nil BeforeTime starts at the newest message.
+type MessageHistoryOptions struct {
+	Limit      int
+	Cursor     string
+	BeforeTime *time.Time
+}
+
+// MessageHistoryCursor is a display-order key, independent of memory/fork cursors.
+// At retains the timestamp read from the database, including precision and offset.
+type MessageHistoryCursor struct {
+	At   time.Time
+	Rank int
+	ID   string
+}
+
+// MessageHistoryPage contains oldest-first messages and an opaque continuation.
+// An empty NextCursor means the session has no earlier matching message.
+type MessageHistoryPage struct {
+	Messages   []*Message
+	NextCursor string
+}
+
+// MessageHistoryRoleRank keeps user messages before assistant replies at a tie.
+func MessageHistoryRoleRank(role string) int {
+	switch role {
+	case "user":
+		return 0
+	case "assistant":
+		return 1
+	default:
+		return 2
+	}
+}
+
+// MessageHistoryLimit applies the existing history defaults and upper bound.
+func MessageHistoryLimit(limit int) int {
+	if limit < 1 {
+		return DefaultMessageHistoryLimit
+	}
+	return min(limit, MaxMessageHistoryLimit)
+}
+
 // MessageImage represents an image attached to a chat message
 type MessageImage struct {
 	URL     string `json:"url"`

@@ -101,6 +101,8 @@ weknora chunk list --doc doc_xyz
 
 # 10. Inspect messages in a session / search across sessions
 weknora message list --session sess_abc
+# Continue with the returned meta.next_cursor (empty means the start of history).
+weknora message list --session sess_abc --cursor '<next_cursor>'
 weknora message search "retry policy"                      # cross-session Q&A retrieval
 
 # 11. Resolve a pending tool approval (agent run blocked on approval event)

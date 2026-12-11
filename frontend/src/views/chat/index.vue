@@ -236,7 +236,7 @@ import ChildAgentStream from './components/ChildAgentStream.vue';
 import { createChildAgentTabs, childAgentTabsKey, childAgentTaskLookupKey, findChildAgentTask } from '@/composables/useChildAgentTabs';
 import { makeSteerClientId } from '@/utils/steerId';
 import { storeToRefs } from 'pinia';
-import { inject, ref, onMounted, onBeforeMount, onUnmounted, nextTick, watch, reactive, computed, provide } from 'vue';
+import { inject, ref, onMounted, onBeforeMount, onUnmounted, nextTick, watch, reactive, computed, provide, toRaw } from 'vue';
 import { useRoute, useRouter, onBeforeRouteLeave, onBeforeRouteUpdate } from 'vue-router';
 import InputField from '../../components/Input-field.vue';
 import HostApprovalCard from './components/HostApprovalCard.vue';
@@ -250,7 +250,7 @@ import usermsg from './components/usermsg.vue';
 import { getMessageList, getSession, forkSession, rewindSession } from "@/api/chat/index";
 import { forkableMessageIds } from './forkPoint';
 import { rewindSkipMessage } from './rewindNotice';
-import { rewindPrefillText, rewindBlockedByOutgoingWork, canReplaceRewindTranscript, shouldApplyRewindLocally, rewindHistoryHasMore, keepMessagesThroughRewindPoint, rewindableMessageIds, rewindHttpConflictCode, rewindConflictI18nKey } from './rewindView';
+import { rewindPrefillText, rewindBlockedByOutgoingWork, canReplaceRewindTranscript, shouldApplyRewindLocally, keepMessagesThroughRewindPoint, rewindableMessageIds, rewindHttpConflictCode, rewindConflictI18nKey } from './rewindView';
 import { getSuggestedQuestions } from "@/api/agent/index";
 import { questionOriginFromSuggestion } from '@/utils/questionOrigin';
 import { deleteTemporaryAttachment, uploadTemporaryAttachment } from '@/api/chat/temporary-attachments';
@@ -275,7 +275,7 @@ import FollowUpSuggestions from '@/components/chat/FollowUpSuggestions.vue';
 import MessageTimestamp from '@/components/chat/MessageTimestamp.vue';
 import ChatQuestionMinimap from '@/components/chat/ChatQuestionMinimap.vue';
 import { shouldShowConversationTimestamp } from '@/utils/messageTimestamp';
-import { historyHasMoreAfterAttempt } from '@/utils/historyPagination';
+import { advanceMessageHistoryPosition, createMessageHistoryPosition, captureHistorySnapshot, replaceHistorySnapshot, dedupeHistoryMessages } from '@/utils/historyPagination';
 import ChatHeader from '@/components/ChatHeader.vue';
 import {
     notifySessionMutation,
@@ -470,6 +470,25 @@ const loadSessionAndHydrate = async (sid) => {
 };
 const inputFieldRef = ref();
 const created_at = ref('');
+let historyPosition = createMessageHistoryPosition();
+let historyRequestVersion = 0;
+let pendingHistorySnapshot;
+let applyHistoryOrder;
+const liveHistoryMessages = new WeakSet();
+const retainLiveHistoryMessage = (message) => {
+    if (!message) return;
+    pendingHistorySnapshot?.delete(toRaw(message));
+    liveHistoryMessages.add(toRaw(message));
+};
+const resetHistoryPosition = () => {
+    historyRequestVersion++;
+    pendingHistorySnapshot = undefined;
+    applyHistoryOrder = undefined;
+    historyPosition = createMessageHistoryPosition();
+    created_at.value = '';
+    hasMoreHistory.value = true;
+};
+let rewindRequestVersion = 0;
 const limit = ref(20);
 const messagesList = reactive([]);
 provide(childAgentTaskLookupKey, task => findChildAgentTask(messagesList, task));
@@ -634,18 +653,28 @@ async function handleRewind(messageId) {
     const source = messagesList.find((m) => m.id === messageId || persistedAssistantId(m) === messageId)
     if (!source) return
     const sourceSessionId = session_id.value
+    const sourceVersion = chatLoadVersion
+    const isCurrent = () => sourceVersion === chatLoadVersion
+        && shouldApplyRewindLocally(String(session_id.value || ''), sourceSessionId)
+    const historyVersion = ++historyRequestVersion
+    pendingHistorySnapshot = undefined
+    applyHistoryOrder = undefined
+    const rewindVersion = ++rewindRequestVersion
+    const ownsHistory = () => isCurrent() && historyVersion === historyRequestVersion
     const sourceRole = source.role
     const sourceContent = source.content
 
     rewindInFlight.value = true
     rewindLockSessionId.value = sourceSessionId
+    historyLoadingMore.value = true
     try {
         const res = await rewindSession(sourceSessionId, { message_id: messageId })
         const data = res?.data
         if (!data) return
-        if (!shouldApplyRewindLocally(String(session_id.value || ''), sourceSessionId)) return
+        if (!ownsHistory()) return
 
         let batch
+        let nextHistory
         let reloadFailed = false
         try {
             const history = await fetchMessageList({
@@ -657,10 +686,12 @@ async function handleRewind(messageId) {
             if (!Array.isArray(batch)) {
                 throw new Error('rewind history reload returned no list')
             }
+            nextHistory = advanceMessageHistoryPosition(createMessageHistoryPosition(), history, batch, limit.value)
+            if (!nextHistory.cursorAdvanced) throw new Error('Session history cursor did not advance')
         } catch {
             reloadFailed = true
         }
-        if (!shouldApplyRewindLocally(String(session_id.value || ''), sourceSessionId)) return
+        if (!ownsHistory()) return
 
         steerQueue.value = []
         historyLoading.value = false
@@ -679,16 +710,16 @@ async function handleRewind(messageId) {
         } else {
             if (!canReplaceRewindTranscript(String(session_id.value || ''), sourceSessionId, undefined)) return
             messagesList.splice(0)
-            created_at.value = ''
+            historyPosition = nextHistory.position
+            created_at.value = historyPosition.beforeTime
+            hasMoreHistory.value = nextHistory.hasMore
+            historyLoadingMore.value = false
             if (batch.length) {
-                created_at.value = batch[0].created_at
-                hasMoreHistory.value = rewindHistoryHasMore(batch.length, limit.value)
                 await handleMsgList(batch, false)
-            } else {
-                hasMoreHistory.value = false
             }
         }
 
+        if (!isCurrent()) return
         const prefill = rewindPrefillText(sourceRole, sourceContent)
         if (prefill) {
             inputFieldRef.value?.prefill(prefill)
@@ -706,6 +737,7 @@ async function handleRewind(messageId) {
             MessagePlugin.info(skip)
         }
     } catch (err) {
+        if (!isCurrent()) return
         const conflictCode = rewindHttpConflictCode(err)
         if (conflictCode || err?.status === 409 || err?.$httpStatus === 409) {
             MessagePlugin.warning(t(rewindConflictI18nKey(conflictCode)))
@@ -713,8 +745,11 @@ async function handleRewind(messageId) {
         }
         MessagePlugin.error(t('chat.rewind.failed'))
     } finally {
-        rewindInFlight.value = false
-        rewindLockSessionId.value = ''
+        if (ownsHistory()) historyLoadingMore.value = false
+        if (rewindVersion === rewindRequestVersion) {
+            rewindInFlight.value = false
+            rewindLockSessionId.value = ''
+        }
     }
 }
 
@@ -1005,7 +1040,7 @@ watch([() => route.params], async (newvalue) => {
         historyLoading.value = true;
         historyLoadingMore.value = false;
         hasMoreHistory.value = true;
-        created_at.value = '';
+        resetHistoryPosition();
         loading.value = false;
         isReplying.value = false;
         currentAssistantMessageId.value = '';
@@ -1128,6 +1163,9 @@ const {
     scrollContainer,
     debug: import.meta.env.DEV,
     onAfterMsgList: async () => {
+        const apply = applyHistoryOrder;
+        applyHistoryOrder = undefined;
+        apply?.();
         const version = chatLoadVersion;
         activitySessionId.value = String(session_id.value);
         for (const message of messagesList) {
@@ -1155,7 +1193,7 @@ const {
         if (!props.embeddedMode && !locallyRunning && !lastMessage) {
             sessionActivity.update(activitySessionId.value, false);
         }
-        if (lastMessage) {
+        if (lastMessage && !isStreaming.value) {
             isReplying.value = true;
             // Such a turn renders as several assistant segments; only the
             // persisted id addresses the row continue-stream and stop
@@ -1181,19 +1219,28 @@ const {
         }
     },
     onAgentQuery: (data, existingMessage) => {
+        retainLiveHistoryMessage(existingMessage);
+        retainLiveHistoryMessage(findLastMessage(message => message.role === 'user'));
+        dedupeHistoryMessages(messagesList, liveHistoryMessages);
         pendingStreamDebug.value = buildStreamDebugPayload();
         if (existingMessage) attachStreamDebugToMessage(existingMessage);
     },
-    onMessageCreated: (message) => attachStreamDebugToMessage(message),
+    onMessageCreated: (message) => {
+        retainLiveHistoryMessage(message);
+        attachStreamDebugToMessage(message);
+    },
     onMessageUpdated: (message, payload) => {
+        retainLiveHistoryMessage(message);
         attachStreamDebugToMessage(message);
         if (payload?.is_completed) pendingStreamDebug.value = null;
     },
     onAgentAnswerDone: (message) => {
+        retainLiveHistoryMessage(message);
         attachStreamDebugToMessage(message);
         pendingStreamDebug.value = null;
     },
     onAgentChunkBound: (message) => {
+        retainLiveHistoryMessage(message);
         attachStreamDebugToMessage(message);
         pendingStreamDebug.value = null;
     },
@@ -1205,6 +1252,7 @@ const {
         steerQueue.value = [];
     },
     onTurnComplete: (message) => {
+        retainLiveHistoryMessage(message);
         void loadFollowUpSuggestions(message, true);
         void flushSteerAfterTurn(persistedAssistantId(message));
     },
@@ -1217,53 +1265,64 @@ const showGlobalTypingIndicator = computed(() =>
 const getmsgList = (data, isScrollType = false, scrollHeight) => {
     const sid = String(data?.session_id || session_id.value || '');
     const version = chatLoadVersion;
-    const isCurrent = () => version === chatLoadVersion && sid === String(session_id.value || '');
-    if (!isCurrent()) return;
-    if (isScrollType) {
-        if (historyLoadingMore.value || !hasMoreHistory.value) return;
-        historyLoadingMore.value = true;
-    }
-    return fetchMessageList(data).then(async (res) => {
-        if (!isCurrent()) {
-            return
-        }
+    const isCurrentVisit = () => version === chatLoadVersion && sid === String(session_id.value || '');
+    if (!isCurrentVisit()) return;
+    if (isScrollType && (historyLoadingMore.value || !hasMoreHistory.value)) return;
+    const requestVersion = ++historyRequestVersion;
+    const isCurrent = () => isCurrentVisit() && requestVersion === historyRequestVersion;
+    historyLoadingMore.value = true;
+    const snapshot = isScrollType ? undefined : captureHistorySnapshot(
+        messagesList, isStreaming.value ? { assistantId: currentAssistantMessageId.value } : undefined,
+    );
+    if (snapshot) pendingHistorySnapshot = snapshot;
+    const previous = isScrollType
+        ? { ...historyPosition, beforeTime: created_at.value }
+        : createMessageHistoryPosition();
+    const request = { ...data, created_at: previous.beforeTime, cursor: previous.cursor };
+    return fetchMessageList(request).then(async (res) => {
+        if (!isCurrent()) return;
         const batch = res?.data;
-        if (!batch?.length) {
-            if (isScrollType) {
-                hasMoreHistory.value = historyHasMoreAfterAttempt(hasMoreHistory.value, {
-                    status: 'loaded',
-                    itemCount: 0,
-                    pageSize: limit.value,
-                    cursorAdvanced: false,
-                });
-            }
+        if (!Array.isArray(batch)) throw new Error('Invalid session history page');
+        const next = advanceMessageHistoryPosition(previous, res, batch, data.limit || limit.value);
+        if (!next.cursorAdvanced) {
+            hasMoreHistory.value = false;
             return;
         }
-        if (!isScrollType) {
+        let prepend = isScrollType;
+        if (snapshot) {
             cancelSuggestedQuestionsFetch();
+            const retained = replaceHistorySnapshot(messagesList, snapshot);
+            for (const message of retained) liveHistoryMessages.add(toRaw(message));
+            prepend = retained.length > 0;
+            if (pendingHistorySnapshot === snapshot) pendingHistorySnapshot = undefined;
         }
-        const nextCursor = batch[0].created_at;
-        const cursorAdvanced = !(isScrollType && created_at.value && nextCursor === created_at.value);
-        hasMoreHistory.value = historyHasMoreAfterAttempt(hasMoreHistory.value, {
-            status: 'loaded',
-            itemCount: batch.length,
-            pageSize: limit.value,
-            cursorAdvanced,
-        });
-        if (!cursorAdvanced) {
-            return;
+        historyPosition = next.position;
+        created_at.value = historyPosition.beforeTime;
+        hasMoreHistory.value = next.hasMore;
+        // Rendering can attach a valid, long-lived SSE stream. Release the
+        // transport lock now; the request version protects any newer page's lock.
+        historyLoading.value = false;
+        historyLoadingMore.value = false;
+        if (batch.length) {
+            const apply = () => {
+                if (isCurrent()) dedupeHistoryMessages(messagesList, liveHistoryMessages, batch);
+            };
+            // handleMsgList normalizes synchronously before onAfterMsgList.
+            // Keep this request's hook on that call stack, never across its await.
+            if (snapshot && prepend) applyHistoryOrder = apply;
+            let handled;
+            try {
+                handled = handleMsgList(batch, prepend, scrollHeight);
+            } finally {
+                if (applyHistoryOrder === apply) applyHistoryOrder = undefined;
+            }
+            await handled;
         }
-        created_at.value = nextCursor;
-        await handleMsgList(batch, isScrollType, scrollHeight);
     }).catch((err) => {
         if (!isCurrent()) return;
         console.error('Failed to load messages:', err);
-        if (isScrollType) {
-            hasMoreHistory.value = historyHasMoreAfterAttempt(hasMoreHistory.value, {
-                status: 'failed',
-            });
-        }
     }).finally(() => {
+        if (pendingHistorySnapshot === snapshot) pendingHistorySnapshot = undefined;
         if (!isCurrent()) return;
         historyLoading.value = false;
         historyLoadingMore.value = false;
@@ -1786,20 +1845,22 @@ const RECOVER_POLL_MAX_ATTEMPTS = 48; // ~2 min
 const recoverIncompleteMessage = () => {
     const targetSession = session_id.value;
     const targetMessageId = currentAssistantMessageId.value;
+    const version = chatLoadVersion;
+    const isCurrent = () => version === chatLoadVersion && targetSession === session_id.value
+        && targetMessageId === currentAssistantMessageId.value;
     if (recoverPollTimer) { clearTimeout(recoverPollTimer); recoverPollTimer = null; }
     if (!targetMessageId) { isReplying.value = false; isImRecovering.value = false; return; }
     isImRecovering.value = true; // show the "generating" indicator while we poll
     let attempts = 0;
     const poll = async () => {
+        if (!isCurrent()) return;
         recoverPollTimer = null;
-        if (session_id.value !== targetSession) { isReplying.value = false; isImRecovering.value = false; return; } // navigated away
         attempts++;
         try {
             const res = await getMessageList({ session_id: targetSession, limit: limit.value, created_at: '' });
+            if (!isCurrent()) return;
             const target = (res?.data || []).find((m) => m.id === targetMessageId);
             if (target && target.is_completed) {
-                created_at.value = '';
-                messagesList.splice(0);
                 getmsgList({ session_id: targetSession, limit: limit.value, created_at: '' });
                 isReplying.value = false;
                 isImRecovering.value = false;
@@ -1807,6 +1868,7 @@ const recoverIncompleteMessage = () => {
                 return;
             }
         } catch (e) {
+            if (!isCurrent()) return;
             console.warn('[Continue Stream] recovery poll failed:', e);
         }
         if (attempts >= RECOVER_POLL_MAX_ATTEMPTS) {
@@ -1936,7 +1998,7 @@ const handleSessionMutation = (event) => {
         historyLoading.value = false;
         messagesList.splice(0);
         steerQueue.value = [];
-        created_at.value = '';
+        resetHistoryPosition();
         hasMoreHistory.value = true;
         historyLoadingMore.value = false;
         fetchSuggestedQuestionsIfNeeded();
