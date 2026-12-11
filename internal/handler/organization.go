@@ -1080,6 +1080,11 @@ func (h *OrganizationHandler) ShareKnowledgeBase(c *gin.Context) {
 			c.Error(apperrors.NewForbiddenError("Only editors and admins can share knowledge bases to this organization"))
 			return
 		}
+		if errors.Is(err, service.ErrKBNotShareable) {
+			c.Error(apperrors.NewConflictError("members-only knowledge bases cannot be shared").
+				WithDetails(map[string]any{"reason": "kb_not_shareable"}))
+			return
+		}
 		c.Error(apperrors.NewForbiddenError("Permission denied or invalid operation"))
 		return
 	}
@@ -1414,6 +1419,11 @@ func (h *OrganizationHandler) ShareAgent(c *gin.Context) {
 		}
 		if errors.Is(err, service.ErrAgentKBScopeNotShareable) {
 			_ = c.Error(apperrors.NewForbiddenError(err.Error()))
+			return
+		}
+		if errors.Is(err, service.ErrAgentKBScopeShareableRestricted) {
+			_ = c.Error(apperrors.NewConflictError(err.Error()).WithDetails(
+				map[string]any{"reason": "shared_agent_conflict"}))
 			return
 		}
 		c.Error(apperrors.NewForbiddenError("Permission denied or invalid operation"))

@@ -13,6 +13,14 @@ var ErrAgentKBScopeNotShareable = errors.New(
 	"the agent's knowledge bases include ones you cannot share; only their creators or workspace admins can",
 )
 
+// ErrAgentKBScopeShareableRestricted is returned when a shared agent's
+// explicit `selected` scope names a members-only KB. D10 forbids exposing such
+// a KB on any cross-tenant surface, so no sharer — not even a workspace
+// Admin — may widen a share to it (design §7.3). The API maps this to 409.
+var ErrAgentKBScopeShareableRestricted = errors.New(
+	"the agent's knowledge bases include members-only knowledge bases that cannot be shared",
+)
+
 // kbBatchLookup loads knowledge bases by ID without a tenant filter.
 type kbBatchLookup func(ctx context.Context, ids []string) ([]*types.KnowledgeBase, error)
 
@@ -29,13 +37,15 @@ type kbBatchLookup func(ctx context.Context, ids []string) ([]*types.KnowledgeBa
 func checkAgentKBScopeShareable(
 	ctx context.Context, lookup kbBatchLookup, before, after *types.CustomAgent, userID string,
 ) error {
-	if canShareAnyKB(ctx) {
-		return nil
-	}
+	admin := canShareAnyKB(ctx)
 	previous := types.NewSharedAgentKBScope(before)
 	next := types.NewSharedAgentKBScope(after)
 	if next.IsAll() {
-		if previous.IsAll() {
+		// "all" covers KBs created later, so it never names a members-only KB
+		// explicitly; the runtime agent fallback excludes members KBs (PR-A
+		// ResolveKB/agent-grant denial), keeping the D10 invariant while the
+		// agent keeps working for its other KBs.
+		if previous.IsAll() || admin {
 			return nil
 		}
 		return ErrAgentKBScopeNotShareable
@@ -52,6 +62,20 @@ func checkAgentKBScopeShareable(
 	kbs, err := lookup(ctx, added)
 	if err != nil {
 		return err
+	}
+	// D10 applies to everyone, including workspace Admins: a members-only KB
+	// is never shareable through any surface (§7.3). The KB rows are loaded
+	// authoritative by the repository, so Visibility is trustworthy (§5.2).
+	for _, kb := range kbs {
+		if kb == nil || kb.TenantID != after.TenantID {
+			continue
+		}
+		if kb.Visibility == types.KBVisibilityMembers {
+			return ErrAgentKBScopeShareableRestricted
+		}
+	}
+	if admin {
+		return nil
 	}
 	for _, kb := range kbs {
 		// A KB of another workspace is outside an agent share's scope.

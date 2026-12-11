@@ -1084,6 +1084,11 @@ func writeEmbedMgmtError(c *gin.Context, err error) {
 		c.JSON(http.StatusNotFound, gin.H{"error": "embed channel not found"})
 	case errors.Is(err, service.ErrEmbedWebhookURLInvalid):
 		c.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})
+	case errors.Is(err, service.ErrEmbedChannelConflict):
+		c.JSON(http.StatusConflict, gin.H{
+			"error":  err.Error(),
+			"reason": "embed_channel_conflict",
+		})
 	default:
 		var appErr *apperrors.AppError
 		if errors.As(err, &appErr) && appErr.Code == apperrors.ErrNotFound {

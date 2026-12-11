@@ -746,6 +746,9 @@ func (h *CustomAgentHandler) saveAgentUpdate(c *gin.Context, id string, req Upda
 			c.Error(errors.NewBadRequestError(err.Error()))
 		case service.ErrAgentKBScopeNotShareable:
 			_ = c.Error(errors.NewForbiddenError(err.Error()))
+		case service.ErrAgentKBScopeShareableRestricted:
+			_ = c.Error(errors.NewConflictError(err.Error()).WithDetails(
+				map[string]any{"reason": "shared_agent_conflict"}))
 		default:
 			// Reached only after the typed sentinels and *errors.AppError above, so
 			// whatever lands here is a raw repository/driver error. Its text

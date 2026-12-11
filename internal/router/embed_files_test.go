@@ -56,6 +56,7 @@ func embedFilesRouter(
 		}},
 		nil,
 		nil,
+		nil,
 	)
 	return embedFilesEngine(t, embedSvc, ch, catalog)
 }
