@@ -17,7 +17,7 @@ import (
 
 type wikiPreservingGeneration struct {
 	mu        sync.Mutex
-	selected  bool // ordinary document selection, rather than full-inventory recovery
+	selected  bool // ordinary guarded generation, rather than full-inventory operator recovery
 	readable  map[string]bool
 	mapInputs map[string]bool   // narrower prompt inputs; shared pages remain readable by Reduce
 	stale     map[string]string // slug -> exact previous row snapshot; never model input
@@ -83,18 +83,22 @@ func wikiPreservingDependencies(
 func BeginWikiPreservingGeneration(
 	ctx context.Context, repo interfaces.WikiPageRepository, kb string,
 ) (context.Context, error) {
-	return beginWikiPreservingGeneration(ctx, repo, kb, nil)
+	return beginWikiPreservingGeneration(ctx, repo, kb, nil, nil)
 }
 
 func beginWikiPreservingGeneration(
 	ctx context.Context, repo interfaces.WikiPageRepository, kb string, published map[string]bool,
+	finalizedSlugs []string,
 ) (context.Context, error) {
 	r, ok := repo.(*wikiPageRepository)
 	if !ok {
 		return ctx, ErrWikiMCPUnverified
 	}
 	var proof *wikiGenerationProof
-	state := &wikiPreservingGeneration{readable: map[string]bool{}, stale: map[string]string{}}
+	ordinary := published != nil || finalizedSlugs != nil
+	state := &wikiPreservingGeneration{
+		selected: ordinary, readable: map[string]bool{}, stale: map[string]string{},
+	}
 	err := r.db.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
 		if err := checkWikiMCPEpochCoverage(tx); err != nil {
 			return err
@@ -103,7 +107,7 @@ func beginWikiPreservingGeneration(
 		if err != nil {
 			return err
 		}
-		if published == nil {
+		if !ordinary {
 			proof, err = wikiPreservingDependencies(tx, kb)
 		} else {
 			// Ordinary updates retain the strict default source closure. The
@@ -113,11 +117,6 @@ func beginWikiPreservingGeneration(
 		if err != nil {
 			return err
 		}
-		for id := range published {
-			if proof.Sources[id] == "" || proof.EmptySources[id] {
-				return ErrWikiMCPUnverified
-			}
-		}
 		var pages []*types.WikiPage
 		if err := tx.Session(&gorm.Session{SkipHooks: true}).Table("wiki_pages AS preserving_capture").
 			Where("knowledge_base_id=? AND tenant_id=? AND deleted_at IS NULL", kb, proof.Tenant).
@@ -126,6 +125,17 @@ func beginWikiPreservingGeneration(
 		}
 		if len(pages) > wikiMCPMaxPages {
 			return ErrWikiMCPUnverified
+		}
+		if finalizedSlugs != nil {
+			published, err = wikiPublishedFinalizeSources(tx, pages, proof, finalizedSlugs)
+			if err != nil {
+				return err
+			}
+		}
+		for id := range published {
+			if proof.Sources[id] == "" || proof.EmptySources[id] {
+				return ErrWikiMCPUnverified
+			}
 		}
 		for _, page := range pages {
 			err := verifyWikiProof(tx, page, proof, false, nil)

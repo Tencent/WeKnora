@@ -149,3 +149,79 @@ func TestWikiPublishedSourceRefreshRetainsConcurrentSourceAndHumanFences(t *test
 		})
 	}
 }
+
+func wikiPublishedFinalizeFixture(
+	t *testing.T, unrelated bool,
+) (*gorm.DB, *wikiIngestService, *types.WikiPage, *types.WikiPage) {
+	t.Helper()
+	db, svc, old := wikiPublishedSourceRefreshFixture(t, unrelated)
+	work, err := svc.personalWikiProofContext(context.Background(), "public-two", "public-two-doc")
+	require.NoError(t, err)
+	source := "public-two-doc"
+	if unrelated {
+		source = "other-current"
+	}
+	trace, _ := repository.StartWikiInputTrace(work, source)
+	current := &types.WikiPage{
+		ID: "current-producer", TenantID: 1, KnowledgeBaseID: "public-two",
+		Slug: "concept/current-producer", Title: "Current producer", Content: "Verified current source contribution",
+		Status: types.WikiPageStatusPublished, PageType: "concept", Version: 1,
+		SourceRefs: types.StringArray{source},
+	}
+	repo := svc.wikiService.(*wikiPageService).repo
+	require.NoError(t, repo.Create(trace, current))
+	return db, svc, old, current
+}
+
+func TestWikiPublishedSourceRefreshFinalizeUsesCurrentProducerProof(t *testing.T) {
+	db, svc, old, current := wikiPublishedFinalizeFixture(t, false)
+	_, err := svc.personalWikiProofContext(context.Background(), "public-two")
+	require.Error(t, err, "a queued slug alone must not weaken normal generation or reads")
+	work, err := svc.personalWikiFinalizeProofContext(context.Background(), "public-two", []string{current.Slug})
+	require.NoError(t, err)
+	_, err = svc.wikiService.GetPageBySlug(work, "public-two", old.Slug)
+	require.Error(t, err, "the stale index body is excluded from finalize model inputs")
+	candidate := *old
+	candidate.ID, candidate.Content = "new-finalize-candidate", "Verified replacement index"
+	page, err := svc.wikiService.CreatePage(work, &candidate)
+	require.NoError(t, err)
+	require.Equal(t, old.ID, page.ID)
+	var stored types.WikiPage
+	require.NoError(t, db.First(&stored, "id=?", old.ID).Error)
+	require.Equal(t, old.Version+1, stored.Version)
+	_, err = svc.personalWikiProofContext(context.Background(), "public-two")
+	require.NoError(t, err, "independent strict generation verifies the finalized pages")
+}
+
+func TestWikiPublishedSourceRefreshFinalizeRejectsUnprovedProducers(t *testing.T) {
+	cases := []string{"no-slug", "unknown-slug", "stale-page", "unrelated", "tampered", "missing-seal", "draft"}
+	for _, name := range cases {
+		t.Run(name, func(t *testing.T) {
+			db, svc, old, current := wikiPublishedFinalizeFixture(t, name == "unrelated")
+			slugs := []string{current.Slug}
+			switch name {
+			case "no-slug":
+				slugs = nil
+			case "unknown-slug":
+				slugs = append(slugs, "concept/outside-this-kb")
+			case "stale-page":
+				slugs = []string{old.Slug}
+			case "tampered":
+				require.NoError(t, db.Exec("UPDATE wiki_pages SET content=? WHERE id=?", "tampered", current.ID).Error)
+			case "missing-seal":
+				require.NoError(t, db.Exec("DELETE FROM wiki_mcp_provenance WHERE page_id=?", current.ID).Error)
+			case "draft":
+				require.NoError(t, db.Exec("UPDATE wiki_pages SET status=? WHERE id=?", "draft", current.ID).Error)
+			}
+			_, err := svc.personalWikiFinalizeProofContext(context.Background(), "public-two", slugs)
+			require.Error(t, err)
+			var stored types.WikiPage
+			require.NoError(t, db.First(&stored, "id=?", old.ID).Error)
+			require.Equal(t, old.Content, stored.Content)
+			require.Equal(t, old.Version, stored.Version)
+			var revisions int64
+			require.NoError(t, db.Model(&types.WikiPageRevision{}).Count(&revisions).Error)
+			require.Zero(t, revisions)
+		})
+	}
+}

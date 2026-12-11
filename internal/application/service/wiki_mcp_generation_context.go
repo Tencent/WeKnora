@@ -43,6 +43,20 @@ func (s *wikiIngestService) personalWikiProofEnabled() bool {
 		knowledge.config.PersonalMCP.Enabled
 }
 
+func (s *wikiIngestService) personalWikiFinalizeProofContext(
+	ctx context.Context, kb string, slugs []string,
+) (context.Context, error) {
+	fresh, err := s.personalWikiProofContext(ctx, kb)
+	if len(slugs) == 0 || !repository.IsWikiSourceVersionChanged(err) || repository.WikiDocumentSelectionForKB(kb) {
+		return fresh, err
+	}
+	pages, ok := s.wikiService.(*wikiPageService)
+	if !ok {
+		return nil, repository.ErrWikiMCPUnverified
+	}
+	return repository.BeginWikiPublishedPageFinalize(ctx, pages.repo, kb, slugs)
+}
+
 // Historical queue text has no generation-input proof. Retraction can contain
 // deleted source bodies; it must not be fed into a newly certified generation.
 func (s *wikiIngestService) checkPersonalWikiPending(ops []WikiPendingOp) error {

@@ -1598,7 +1598,7 @@ func (s *wikiIngestService) processWikiFinalize(ctx context.Context, t *asynq.Ta
 		)
 	}
 
-	proofCtx, proofErr := s.personalWikiProofContext(ctx, payload.KnowledgeBaseID)
+	proofCtx, proofErr := s.personalWikiFinalizeProofContext(ctx, payload.KnowledgeBaseID, affectedSlugs)
 	if proofErr != nil {
 		if wikiDocumentSelectionEnabled() && errors.Is(proofErr, apprepo.ErrWikiNoEligibleDocuments) {
 			if err := s.parkWikiFinalize(proofCtx, payload.KnowledgeBaseID, ids); err != nil {
