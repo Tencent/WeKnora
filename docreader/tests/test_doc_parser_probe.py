@@ -3,6 +3,7 @@ import tempfile
 import unittest
 from unittest import mock
 
+from docreader.parser import excel_convert
 from docreader.parser.doc_parser import DocParser
 
 
@@ -22,6 +23,14 @@ class DocExecutableProbeTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as empty_bin:
             with mock.patch.dict(os.environ, {"PATH": empty_bin}):
                 self.assertIsNone(self._probe())
+
+    def test_soffice_probe_does_not_require_a_posix_which_command(self):
+        with (
+            mock.patch.object(excel_convert.os.path, "exists", return_value=False),
+            mock.patch("subprocess.run", side_effect=FileNotFoundError),
+            mock.patch.object(excel_convert.shutil, "which", return_value=None),
+        ):
+            self.assertIsNone(excel_convert.find_soffice())
 
 
 if __name__ == "__main__":

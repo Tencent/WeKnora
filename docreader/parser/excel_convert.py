@@ -5,7 +5,7 @@ from __future__ import annotations
 import io
 import logging
 import os
-import subprocess
+import shutil
 import tempfile
 import time
 from pathlib import Path
@@ -142,7 +142,4 @@ def find_soffice() -> Optional[str]:
         if path and os.path.exists(path):
             return path
 
-    result = subprocess.run(["which", "soffice"], capture_output=True, text=True)
-    if result.returncode == 0 and result.stdout.strip():
-        return result.stdout.strip()
-    return None
+    return shutil.which("soffice")
