@@ -299,6 +299,14 @@ func TestWikiDerivedRefreshRetryReusesValidPageWithoutModel(t *testing.T) {
 	require.Equal(t, calls, model.calls, "valid completed pages must not repeat model generation on sibling failure")
 	page, err := svc.wikiService.GetPageBySlug(ctx, "public-two", old.Slug)
 	require.NoError(t, err)
+	page.Status = types.WikiPageStatusPublished
+	require.NoError(t, svc.wikiService.UpdatePageMeta(ctx, page))
+	changed, action, _, err := svc.reduceSlugUpdates(
+		ctx, model, "public-two", old.Slug, retry, 1, &WikiBatchContext{}, nil)
+	require.NoError(t, err)
+	require.False(t, changed)
+	require.Equal(t, "reuse", action, "current producer proof must still reach a lost finalize handoff")
+	require.Equal(t, calls, model.calls)
 	require.False(t, wikiOnlyRetryContributions(ctx, page, []SlugUpdate{
 		{KnowledgeID: "public-two-doc"},
 	}), "a fresh source operation is not an idempotent retry")

@@ -934,6 +934,7 @@ func (s *wikiIngestService) processWikiIngest(ctx context.Context, t *asynq.Task
 	var reduceMu sync.Mutex
 	var strictTableErr error
 	var allPagesAffected []string
+	var reusedProducerSlugs []string
 	var ingestPagesAffected []string
 	var retractPagesAffected []string
 	// failedAdditionSlugs collects entity/concept slugs whose page
@@ -1047,6 +1048,11 @@ func (s *wikiIngestService) processWikiIngest(ctx context.Context, t *asynq.Task
 					rateLimited = true
 					reduceMu.Unlock()
 				}
+			}
+			if affectedType == "reuse" && reduceErr == nil {
+				reduceMu.Lock()
+				reusedProducerSlugs = append(reusedProducerSlugs, slug)
+				reduceMu.Unlock()
 			}
 			if changed {
 				reduceMu.Lock()
@@ -1210,7 +1216,7 @@ func (s *wikiIngestService) processWikiIngest(ctx context.Context, t *asynq.Task
 			}
 		}
 		failedRows, enqueueErr := s.enqueueFinalize(
-			ctx, payload, allPagesAffected, freshTitleBySlug, changes, retractFolderIDs)
+			ctx, payload, append(allPagesAffected, reusedProducerSlugs...), freshTitleBySlug, changes, retractFolderIDs)
 		if enqueueErr != nil {
 			exitStatus = "finalize_enqueue_failed"
 			logger.Warnf(ctx, "wiki ingest: finalize handoff failed, rows=%d: %v", failedRows, enqueueErr)
@@ -2650,8 +2656,12 @@ func (s *wikiIngestService) reduceSlugUpdatesOnce(
 	if exists && wikiOnlyRetryContributions(ctx, page, updates) {
 		*pageResult = page
 		// A recovered draft still needs the ordinary atomic publication
-		// handoff. Published output needs no generation or row write.
-		return page.Status == types.WikiPageStatusDraft, "ingest", false, nil
+		// handoff. A published producer must still re-arm a possibly lost
+		// finalize handoff without another model call or publication write.
+		if page.Status == types.WikiPageStatusDraft {
+			return true, "ingest", false, nil
+		}
+		return false, "reuse", false, nil
 	}
 
 	if !exists {
