@@ -24,7 +24,9 @@
                 <slot name="nav">
                   <template v-for="group in navGroups" :key="group.key">
                     <div class="nav-group-title">{{ group.label }}</div>
-                    <div v-for="item in group.items" :key="item.key" :class="['nav-item', { active: modelValue === item.key }]"
+                    <button v-for="item in group.items" :key="item.key" type="button"
+                      :class="['nav-item', { active: modelValue === item.key }]"
+                      :aria-current="modelValue === item.key ? 'true' : undefined"
                       :data-guide="navItemGuidePrefix ? `${navItemGuidePrefix}-${item.key}` : undefined"
                       @click="emit('update:modelValue', item.key)">
                       <slot name="nav-icon" :item="item" :active="modelValue === item.key">
@@ -32,7 +34,7 @@
                       </slot>
                       <span class="nav-label">{{ item.label }}</span>
                       <span v-if="showBadge(item)" :class="['nav-badge', item.badgeClass]">{{ item.badge }}</span>
-                    </div>
+                    </button>
                   </template>
                 </slot>
               </nav>
@@ -247,6 +249,19 @@ function showBadge(item: SettingsModalNavItem): boolean {
 
   .settings-nav > .nav-group-title:first-child {
     padding-top: 2px;
+  }
+
+  button.nav-item {
+    width: 100%;
+    border: 0;
+    background: transparent;
+    font: inherit;
+    text-align: left;
+
+    &:focus-visible {
+      outline: 2px solid var(--td-brand-color);
+      outline-offset: -2px;
+    }
   }
 
   .nav-item {
