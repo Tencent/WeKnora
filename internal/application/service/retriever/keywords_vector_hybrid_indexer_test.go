@@ -2,6 +2,7 @@ package retriever
 
 import (
 	"context"
+	"slices"
 	"strings"
 	"testing"
 
@@ -202,5 +203,65 @@ func assertImagePayloadRemoved(t *testing.T, content string, payload string) {
 	}
 	if !strings.Contains(content, "before") || !strings.Contains(content, "after") {
 		t.Fatalf("embedding input should preserve surrounding text, got %q", content)
+	}
+}
+
+type capturingEstimateRepository struct {
+	interfaces.RetrieveEngineRepository
+	embeddingParams map[string][]float32
+}
+
+func (r *capturingEstimateRepository) EstimateStorageSize(
+	_ context.Context,
+	_ []*types.IndexInfo,
+	params map[string]any,
+) int64 {
+	if m, ok := params["embedding"].(map[string][]float32); ok {
+		r.embeddingParams = m
+	}
+	return 0
+}
+
+type fixedDimensionEmbedder struct {
+	embedding.Embedder
+	dimensions int
+}
+
+func (e *fixedDimensionEmbedder) GetDimensions() int { return e.dimensions }
+
+// TestEstimateStorageSizeKeysEmbeddingMapBySourceID records that the
+// estimation must key the placeholder embedding map by SourceID, the same
+// key Index and BatchIndex use: backends look the vector up by SourceID,
+// so a ChunkID key makes every row whose SourceID differs from its ChunkID
+// (FAQ similar-question rows, generated-question rows) estimate as zero
+// vector bytes, and rows sharing one ChunkID collapse into a single entry.
+func TestEstimateStorageSizeKeysEmbeddingMapBySourceID(t *testing.T) {
+	ctx := context.Background()
+	embedder := &fixedDimensionEmbedder{dimensions: 1024}
+	repo := &capturingEstimateRepository{}
+	service := &KeywordsVectorHybridRetrieveEngineService{indexRepository: repo}
+
+	service.EstimateStorageSize(ctx, embedder, []*types.IndexInfo{
+		{ChunkID: "chunk-1", SourceID: "chunk-1-0"},
+		{ChunkID: "chunk-1", SourceID: "chunk-1-1"},
+		{ChunkID: "chunk-2", SourceID: "chunk-2"},
+	}, []types.RetrieverType{types.VectorRetrieverType})
+
+	if len(repo.embeddingParams) != 3 {
+		t.Fatalf("embedding map has %d entries, want 3 (one per SourceID)", len(repo.embeddingParams))
+	}
+	for _, want := range []string{"chunk-1-0", "chunk-1-1", "chunk-2"} {
+		vec, ok := repo.embeddingParams[want]
+		if !ok {
+			gotKeys := make([]string, 0, len(repo.embeddingParams))
+			for k := range repo.embeddingParams {
+				gotKeys = append(gotKeys, k)
+			}
+			slices.Sort(gotKeys)
+			t.Fatalf("embedding map missing SourceID key %q, got keys %v", want, gotKeys)
+		}
+		if len(vec) != 1024 {
+			t.Fatalf("embedding for %q has %d dimensions, want 1024", want, len(vec))
+		}
 	}
 }
