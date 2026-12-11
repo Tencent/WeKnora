@@ -234,6 +234,18 @@ func (f apiTransport) RoundTrip(r *http.Request) (*http.Response, error) { retur
 // that is blank; accept can reject further calls.
 func stubBotAPI(t *testing.T, accept func(apiCall) bool) *[]apiCall {
 	t.Helper()
+	return stubBotAPIResponse(t, func(call apiCall) string {
+		text, _ := call.body["text"].(string)
+		tooLong := len(utf16.Encode([]rune(text))) > maxMessageUnits
+		if tooLong || strings.TrimSpace(text) == "" || (accept != nil && !accept(call)) {
+			return `{"ok":false,"description":"Bad Request"}`
+		}
+		return `{"ok":true,"result":{}}`
+	})
+}
+
+func stubBotAPIResponse(t *testing.T, response func(apiCall) string) *[]apiCall {
+	t.Helper()
 	previous := httpClient
 	t.Cleanup(func() { httpClient = previous })
 
@@ -245,16 +257,10 @@ func stubBotAPI(t *testing.T, accept func(apiCall) bool) *[]apiCall {
 		}
 		calls = append(calls, call)
 
-		text, _ := call.body["text"].(string)
-		response := `{"ok":true,"result":{}}`
-		tooLong := len(utf16.Encode([]rune(text))) > maxMessageUnits
-		if tooLong || strings.TrimSpace(text) == "" || (accept != nil && !accept(call)) {
-			response = `{"ok":false,"description":"Bad Request"}`
-		}
 		return &http.Response{
 			StatusCode: http.StatusOK,
 			Header:     http.Header{"Content-Type": []string{"application/json"}},
-			Body:       io.NopCloser(strings.NewReader(response)),
+			Body:       io.NopCloser(strings.NewReader(response(call))),
 		}, nil
 	})}
 	return &calls
@@ -406,5 +412,49 @@ func TestFinalizeStreamReportsAPartItCouldNotSend(t *testing.T) {
 		&im.IncomingMessage{ChatID: "-100"}, streamID, strings.Repeat("x", maxMessageUnits+1))
 	if err == nil {
 		t.Fatal("FinalizeStream reported success with a part unsent")
+	}
+}
+
+func TestFinalizeStreamReportsFailedPlaceholderEdit(t *testing.T) {
+	for _, answer := range []string{"short answer", strings.Repeat("x", maxMessageUnits+1)} {
+		calls := stubBotAPIResponse(t, func(call apiCall) string {
+			if call.method == "editMessageText" {
+				return `{"ok":false,"error_code":400,"description":"Bad Request: message to edit not found"}`
+			}
+			return `{"ok":true,"result":{}}`
+		})
+		streamID := startTestStream(t)
+		err := NewWebhookAdapter("token", "").FinalizeStream(context.Background(),
+			&im.IncomingMessage{ChatID: "-100"}, streamID, answer)
+		if err == nil || !strings.Contains(err.Error(), "message to edit not found") {
+			t.Fatalf("FinalizeStream must report the failed placeholder edit: %v", err)
+		}
+		if len(*calls) != 2 || (*calls)[0].body["parse_mode"] != "Markdown" ||
+			(*calls)[1].method != "editMessageText" || (*calls)[1].body["parse_mode"] != nil {
+			t.Fatalf("calls = %+v, want only the Markdown edit and its plain retry", *calls)
+		}
+	}
+}
+
+func TestFinalizeStreamAcceptsAnUnchangedPlaceholder(t *testing.T) {
+	calls := stubBotAPIResponse(t, func(call apiCall) string {
+		switch {
+		case call.method != "editMessageText":
+			return `{"ok":true,"result":{}}`
+		case call.body["parse_mode"] == "Markdown":
+			return `{"ok":false,"error_code":400,"description":"Bad Request: can't parse entities"}`
+		default:
+			return `{"ok":false,"error_code":400,"description":` +
+				`"Bad Request: message is not modified: specified new message content is exactly the same"}`
+		}
+	})
+	streamID := startTestStream(t)
+	err := NewWebhookAdapter("token", "").FinalizeStream(context.Background(),
+		&im.IncomingMessage{ChatID: "-100"}, streamID, strings.Repeat("x", maxMessageUnits)+"tail")
+	if err != nil {
+		t.Fatalf("FinalizeStream rejected an already delivered first part: %v", err)
+	}
+	if len(*calls) != 3 || (*calls)[2].method != "sendMessage" || (*calls)[2].body["text"] != "tail" {
+		t.Fatalf("calls = %+v, want only one message after the edits", *calls)
 	}
 }
