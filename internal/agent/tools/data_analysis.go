@@ -818,13 +818,30 @@ func buildExcelReadXLSXCall(escFile, escSheet, cellRange string) string {
 		args = append(args, fmt.Sprintf("range = '%s'", sqlSingleQuoteEscape(cellRange)))
 	}
 	args = append(args, "header=true", "all_varchar=true")
-	if cellRange != "" {
+	if cellRange != "" && !excelRangeHasEndRow(cellRange) {
 		// DuckDB sets stop_at_empty=false whenever range is explicit, which
 		// would emit trailing NULL rows up to Excel's 1M-row limit for open
 		// ranges like "A2:D".
 		args = append(args, "stop_at_empty=true")
 	}
-	return fmt.Sprintf("read_xlsx(%s)", strings.Join(args, ", "))
+	call := fmt.Sprintf("read_xlsx(%s)", strings.Join(args, ", "))
+	if cellRange != "" && excelRangeHasEndRow(cellRange) {
+		return fmt.Sprintf("(SELECT * FROM %s WHERE list_count([*COLUMNS(*)]) > 0)", call)
+	}
+	return call
+}
+
+func excelRangeHasEndRow(cellRange string) bool {
+	colon := strings.LastIndexByte(cellRange, ':')
+	if colon < 0 {
+		return false
+	}
+	for i := colon + 1; i < len(cellRange); i++ {
+		if cellRange[i] >= '0' && cellRange[i] <= '9' {
+			return true
+		}
+	}
+	return false
 }
 
 // LoadFromKnowledge loads data from a Knowledge entity into a DuckDB table and returns the table schema.
