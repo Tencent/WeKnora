@@ -71,7 +71,8 @@
                         {{ t(`automation.risk.${grant.risk}`, grant.risk) }}
                       </t-tag>
                       <span v-if="grant.lapse" class="automation-grant__lapse">{{ t('automation.grants.lapsed') }}</span>
-                      <t-link theme="danger" hover="color" class="automation-grant__action" @click="revoke(grant)">
+                      <t-link theme="danger" hover="color" class="automation-grant__action"
+                        :disabled="revokingGrantIds.has(grant.id)" @click="revoke(grant)">
                         {{ t('automation.grants.revoke') }}
                       </t-link>
                     </li>
@@ -147,7 +148,7 @@
                       {{ t(`automation.runTrigger.${run.trigger_kind}`) }}<template v-if="duration(run)"> · {{ duration(run) }}</template>
                     </span>
                     <t-link v-if="cancellable(run)" theme="danger" hover="color" class="automation-run__stop"
-                      :disabled="run.cancel_requested" @click="cancel(run)">
+                      :disabled="run.cancel_requested || cancellingRunIds.has(run.id)" @click="cancel(run)">
                       {{ run.cancel_requested ? t('automation.detail.stopping') : t('automation.actions.stop') }}
                     </t-link>
                   </div>
@@ -236,15 +237,18 @@ function runAssistantActions(run: AutomationRun) {
 const router = useRouter()
 
 const PAGE = 20
+const POLL_INTERVAL_MS = 5000
 const busy = ref<'' | 'run' | 'toggle'>('')
 const grantsVisible = ref(false)
 const runs = ref<AutomationRun[]>([])
 const runsTotal = ref(0)
 const runsPage = ref(0)
 const runsLoading = ref(false)
+const cancellingRunIds = ref<Set<string>>(new Set())
 const grants = ref<AutomationGrant[]>([])
 const candidates = ref<AutomationGrantCandidate[]>([])
 const grantsLoading = ref(false)
+const revokingGrantIds = ref<Set<string>>(new Set())
 const instructionScroller = ref<HTMLElement | null>(null)
 const instructionContent = ref<HTMLElement | null>(null)
 const instructionHasMore = ref(false)
@@ -252,8 +256,14 @@ const instructionCanExpand = ref(false)
 const instructionExpanded = ref(false)
 const INSTRUCTION_PREVIEW_HEIGHT = 160
 let poll: ReturnType<typeof setInterval> | undefined
+let isUnmounted = false
 let detailVersion = 0
+let runsRequestSeq = 0
+let refreshRequestSeq = 0
+let grantsRequestSeq = 0
 let refreshRunsAfterLoad = false
+let activeRefresh: { version: number; seq: number } | null = null
+let grantConfirmDialog: { hide?: () => void; destroy?: () => void } | null = null
 
 function updateInstructionOverflow() {
   const el = instructionScroller.value
@@ -311,26 +321,68 @@ function duration(run: AutomationRun): string {
 }
 
 function close() {
+  dismissGrantConfirmDialog()
   emit('update:visible', false)
 }
 
+function dismissGrantConfirmDialog() {
+  const dialog = grantConfirmDialog
+  grantConfirmDialog = null
+  dialog?.hide?.()
+  dialog?.destroy?.()
+}
+
+// Invalidate pending work and release transient state when the detail changes or is disposed.
+function resetDetailRequests() {
+  ++detailVersion
+  ++runsRequestSeq
+  ++refreshRequestSeq
+  ++grantsRequestSeq
+  activeRefresh = null
+  refreshRunsAfterLoad = false
+  runsLoading.value = false
+  grantsLoading.value = false
+  busy.value = ''
+  cancellingRunIds.value = new Set()
+  revokingGrantIds.value = new Set()
+  clearInterval(poll)
+  poll = undefined
+  dismissGrantConfirmDialog()
+}
+
 async function loadRuns(reset: boolean) {
+  if (isUnmounted) return
   const a = props.automation
-  if (!a) return
+  if (!a || (!reset && runsLoading.value)) return
   const version = detailVersion
+  const seq = ++runsRequestSeq
+  // Any pending refresh predates this history load.
+  ++refreshRequestSeq
+  const isCurrent = () => !isUnmounted && version === detailVersion && seq === runsRequestSeq
   runsLoading.value = true
   try {
     const page = reset ? 1 : runsPage.value + 1
     const res = await listAutomationRuns(a.id, page, PAGE)
-    if (version !== detailVersion) return
+    if (!isCurrent()) return
     const items = res.data ?? []
-    runs.value = reset ? items : [...runs.value, ...items]
+    if (reset) {
+      runs.value = items
+    } else {
+      const seen = new Set(runs.value.map(run => run.id))
+      const nextRuns = [...runs.value]
+      for (const run of items) {
+        if (seen.has(run.id)) continue
+        seen.add(run.id)
+        nextRuns.push(run)
+      }
+      runs.value = nextRuns
+    }
     runsTotal.value = res.total ?? runs.value.length
     runsPage.value = page
   } catch (e: any) {
-    if (version === detailVersion) MessagePlugin.error(e?.message || t('common.operationFailed'))
+    if (isCurrent()) MessagePlugin.error(e?.message || t('common.operationFailed'))
   } finally {
-    if (version === detailVersion) {
+    if (isCurrent()) {
       runsLoading.value = false
       if (refreshRunsAfterLoad) {
         refreshRunsAfterLoad = false
@@ -344,16 +396,20 @@ async function loadRuns(reset: boolean) {
 // moves without the user reopening the drawer.
 async function refreshActive(force = false) {
   const a = props.automation
-  if (!props.visible || !a) return
+  if (isUnmounted || !props.visible || !a) return
+  // Let a slow current refresh finish before the timer starts another one.
+  if (!force && activeRefresh?.version === detailVersion && activeRefresh.seq === refreshRequestSeq) return
   if (runsLoading.value) {
     if (force) refreshRunsAfterLoad = true
     return
   }
   if (!force && !runs.value.some(cancellable)) return
   const version = detailVersion
+  const seq = ++refreshRequestSeq
+  activeRefresh = { version, seq }
   try {
     const res = await listAutomationRuns(a.id, 1, PAGE)
-    if (version !== detailVersion) return
+    if (isUnmounted || version !== detailVersion || seq !== refreshRequestSeq) return
     const fresh = new Map((res.data ?? []).map((run) => [run.id, run]))
     const known = new Set(runs.value.map((run) => run.id))
     runs.value = [
@@ -363,33 +419,38 @@ async function refreshActive(force = false) {
     runsTotal.value = res.total ?? runsTotal.value
   } catch {
     // The next tick tries again.
+  } finally {
+    if (activeRefresh?.version === version && activeRefresh.seq === seq) activeRefresh = null
   }
 }
 
 useAssistantDataChange(changes => {
-  if (changes.some(change => change.operation === 'automation.run_now')) void refreshActive(true)
+  if (!isUnmounted && changes.some(change => change.operation === 'automation.run_now')) void refreshActive(true)
 }, { areas: ['automation'] })
 
 async function loadGrants() {
+  if (isUnmounted) return
   const a = props.automation
   if (!a) return
+  const version = detailVersion
+  const seq = ++grantsRequestSeq
+  const isCurrent = () => !isUnmounted && version === detailVersion && seq === grantsRequestSeq
   grantsLoading.value = true
   try {
     const [g, c] = await Promise.all([listAutomationGrants(a.id), listAutomationGrantCandidates(a.id)])
+    if (!isCurrent()) return
     grants.value = g.data ?? []
     candidates.value = c.data ?? []
   } catch (e: any) {
-    MessagePlugin.error(e?.message || t('common.operationFailed'))
+    if (isCurrent()) MessagePlugin.error(e?.message || t('common.operationFailed'))
   } finally {
-    grantsLoading.value = false
+    if (isCurrent()) grantsLoading.value = false
   }
 }
 
 watch([() => props.visible, () => props.automation?.id], ([open, id]) => {
-  ++detailVersion
-  refreshRunsAfterLoad = false
+  resetDetailRequests()
   instructionExpanded.value = false
-  clearInterval(poll)
   if (!open || !id) return
   grantsVisible.value = false
   runs.value = []
@@ -398,49 +459,54 @@ watch([() => props.visible, () => props.automation?.id], ([open, id]) => {
   candidates.value = []
   void loadRuns(true)
   void loadGrants()
-  poll = setInterval(refreshActive, 5000)
+  poll = setInterval(refreshActive, POLL_INTERVAL_MS)
 }, { immediate: true })
 
 onBeforeUnmount(() => {
-  ++detailVersion
-  clearInterval(poll)
+  isUnmounted = true
+  resetDetailRequests()
 })
 
 async function runNow() {
-  if (busy.value) return
+  if (isUnmounted || busy.value) return
   const a = props.automation
   if (!a) return
+  const version = detailVersion
   busy.value = 'run'
   try {
     const res = await runAutomationNow(a.id)
     MessagePlugin.success(t('automation.messages.queued'))
-    if (res.data) {
+    const run = res.data
+    if (!isUnmounted && version === detailVersion && run) {
       grantsVisible.value = false
-      runs.value = [res.data, ...runs.value]
-      runsTotal.value += 1
+      if (!runs.value.some(item => item.id === run.id)) {
+        runs.value = [run, ...runs.value]
+        runsTotal.value += 1
+      }
     }
   } catch (e: any) {
     MessagePlugin.error(e?.message || t('common.operationFailed'))
   } finally {
-    busy.value = ''
+    if (!isUnmounted && version === detailVersion) busy.value = ''
   }
 }
 
 async function toggle() {
   const a = props.automation
-  if (!a || busy.value) return
+  if (isUnmounted || !a || busy.value) return
   if (hasEndedOnceSchedule(a)) {
     MessagePlugin.warning(t('automation.scheduleEndedHint'))
     return
   }
+  const version = detailVersion
   busy.value = 'toggle'
   try {
     const res = a.enabled ? await pauseAutomation(a.id) : await resumeAutomation(a.id)
-    emit('changed', res.data)
+    if (!isUnmounted) emit('changed', res.data)
   } catch (e: any) {
     MessagePlugin.error(e?.message || t('common.operationFailed'))
   } finally {
-    busy.value = ''
+    if (!isUnmounted && version === detailVersion) busy.value = ''
   }
 }
 
@@ -450,19 +516,30 @@ function openRun(run: AutomationRun) {
 }
 
 async function cancel(run: AutomationRun) {
+  if (isUnmounted || run.cancel_requested || cancellingRunIds.value.has(run.id)) return
+  const version = detailVersion
+  cancellingRunIds.value.add(run.id)
   try {
     const res = await cancelAutomationRun(run.id)
+    if (isUnmounted || version !== detailVersion) return
     runs.value = runs.value.map((r) => (r.id === run.id ? res.data : r))
   } catch (e: any) {
     MessagePlugin.error(e?.message || t('common.operationFailed'))
+  } finally {
+    if (!isUnmounted && version === detailVersion) cancellingRunIds.value.delete(run.id)
   }
 }
 
 function allow(candidate: AutomationGrantCandidate) {
   const a = props.automation
-  if (!a) return
+  if (isUnmounted || !a) return
+  const version = detailVersion
   grantsVisible.value = false
+  dismissGrantConfirmDialog()
   const destructive = candidate.risk === 'destructive'
+  const dismiss = () => {
+    if (grantConfirmDialog === dialog) dismissGrantConfirmDialog()
+  }
   const dialog = DialogPlugin.confirm({
     header: t('automation.grants.allowTitle'),
     body: t(destructive ? 'automation.grants.allowDestructiveBody' : 'automation.grants.allowBody', {
@@ -471,23 +548,32 @@ function allow(candidate: AutomationGrantCandidate) {
     theme: destructive ? 'danger' : 'warning',
     confirmBtn: { content: t('automation.grants.allow'), theme: destructive ? 'danger' : 'primary' },
     onConfirm: async () => {
-      dialog.hide()
+      if (isUnmounted || version !== detailVersion || grantConfirmDialog !== dialog) return
+      dismissGrantConfirmDialog()
       try {
         await addAutomationGrant(a.id, candidate.prompt_id)
-        await loadGrants()
+        if (!isUnmounted && version === detailVersion) await loadGrants()
       } catch (e: any) {
         MessagePlugin.error(e?.message || t('common.operationFailed'))
       }
     },
+    onCancel: dismiss,
+    onClose: dismiss,
   })
+  grantConfirmDialog = dialog
 }
 
 async function revoke(grant: AutomationGrant) {
+  if (isUnmounted || revokingGrantIds.value.has(grant.id)) return
+  const version = detailVersion
+  revokingGrantIds.value.add(grant.id)
   try {
     await revokeAutomationGrant(grant.id)
-    await loadGrants()
+    if (!isUnmounted && version === detailVersion) await loadGrants()
   } catch (e: any) {
     MessagePlugin.error(e?.message || t('common.operationFailed'))
+  } finally {
+    if (!isUnmounted && version === detailVersion) revokingGrantIds.value.delete(grant.id)
   }
 }
 </script>
