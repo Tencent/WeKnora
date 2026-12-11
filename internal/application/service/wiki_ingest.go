@@ -3158,6 +3158,10 @@ func (s *wikiIngestService) generateWithTemplateResult(
 			} else if found {
 				return result, nil
 			}
+			if metadata, ok := physicalcall.MetadataFromContext(ctx); ok {
+				metadata.MapStageReceiptKey = checkpoint.durableBase
+				ctx = physicalcall.WithScope(ctx, nil, metadata)
+			}
 		}
 		if result, ok := s.loadWikiModelCheckpoint(ctx, checkpoint); ok {
 			if err := saveDurableWikiModelStage(ctx, checkpoint, result); err != nil {

@@ -16,6 +16,7 @@ import (
 	"path/filepath"
 	"runtime"
 	"strconv"
+	"strings"
 	"time"
 
 	"github.com/Tencent/WeKnora/internal/application/repository"
@@ -30,15 +31,16 @@ import (
 )
 
 type sourcePreview struct {
-	SourceAttemptKey        string                            `json:"source_attempt_key"`
-	LatestProcessingAttempt int                               `json:"latest_processing_attempt"`
-	Plan                    repository.WikiSourceRecoveryPlan `json:"plan"`
-	Source                  json.RawMessage                   `json:"source_backup"`
-	Operation               types.TaskPendingOp               `json:"operation_backup"`
-	Pages                   []json.RawMessage                 `json:"page_backups"`
-	Proofs                  []json.RawMessage                 `json:"proof_backups"`
-	PriorPlan               *types.TaskPendingOp              `json:"prior_plan_backup,omitempty"`
-	Snapshot                string                            `json:"snapshot"`
+	SourceAttemptKey        string                               `json:"source_attempt_key"`
+	LatestProcessingAttempt int                                  `json:"latest_processing_attempt"`
+	Plan                    repository.WikiSourceRecoveryPlan    `json:"plan"`
+	Source                  json.RawMessage                      `json:"source_backup"`
+	Operation               types.TaskPendingOp                  `json:"operation_backup"`
+	Pages                   []json.RawMessage                    `json:"page_backups"`
+	Proofs                  []json.RawMessage                    `json:"proof_backups"`
+	PriorPlan               *types.TaskPendingOp                 `json:"prior_plan_backup,omitempty"`
+	KnownResultRebuilds     []repository.WikiKnownResultEvidence `json:"known_result_rebuilds,omitempty"`
+	Snapshot                string                               `json:"snapshot"`
 }
 
 type sourceTrigger struct {
@@ -89,7 +91,12 @@ func preview(
 	audit *repository.WikiRecoveryAudit,
 	source string,
 	attempt, callBudget int,
+	knownResults ...string,
 ) (*sourcePreview, error) {
+	knownResults, normalizeErr := repository.CanonicalWikiKnownResultCalls(knownResults)
+	if normalizeErr != nil {
+		return nil, normalizeErr
+	}
 	version := audit.SourceVersion[source]
 	if !audit.ReadOnly || len(version) != 64 {
 		return nil, errors.New("source has no canonical eligible input proof")
@@ -195,6 +202,7 @@ func preview(
 	out.Plan = repository.WikiSourceRecoveryPlan{
 		PlanID: planID, KnowledgeID: source, Attempt: attempt,
 		OperationID: out.Operation.ID, SourceVersion: version, MaxModelCalls: callBudget,
+		RebuildKnownResults: knownResults,
 	}
 	var prior types.TaskPendingOp
 	err = tx.Where("tenant_id=? AND scope='wiki_source_recovery_plan' AND scope_id=? AND "+
@@ -205,6 +213,10 @@ func preview(
 	if err == nil {
 		out.PriorPlan = &prior
 	} else if !errors.Is(err, gorm.ErrRecordNotFound) {
+		return nil, err
+	}
+	out.KnownResultRebuilds, err = repository.ReviewWikiKnownResultRebuild(tx, audit.TenantID, audit.KBID, out.Plan)
+	if err != nil {
 		return nil, err
 	}
 	out.Snapshot = digest(out)
@@ -269,7 +281,8 @@ func persistPlan(ctx context.Context, db *gorm.DB, audit *repository.WikiRecover
 			Where("id=?", result.Operation.ID).Take(&op).Error; err != nil {
 			return err
 		}
-		current, e := preview(tx, audit, result.Plan.KnowledgeID, result.Plan.Attempt, result.Plan.MaxModelCalls)
+		current, e := preview(tx, audit, result.Plan.KnowledgeID, result.Plan.Attempt,
+			result.Plan.MaxModelCalls, result.Plan.RebuildKnownResults...)
 		if e != nil {
 			return e
 		}
@@ -290,6 +303,16 @@ func persistPlan(ctx context.Context, db *gorm.DB, audit *repository.WikiRecover
 			}
 			wanted := result.Plan
 			wanted.MaxModelCalls = prior.MaxModelCalls
+			wanted.RebuildKnownResults = prior.RebuildKnownResults
+			for _, id := range prior.RebuildKnownResults {
+				found := false
+				for _, requested := range result.Plan.RebuildKnownResults {
+					found = found || requested == id
+				}
+				if !found {
+					return errors.New("reviewed known-result history cannot be removed")
+				}
+			}
 			if digest(prior) != digest(wanted) || result.Plan.MaxModelCalls < prior.MaxModelCalls {
 				return errors.New("immutable recovery plan changed or budget reduced")
 			}
@@ -327,17 +350,28 @@ func run() error {
 		"exact archived source trigger; requires an existing zero-budget plan")
 	rearmMissing := flag.Bool("rearm-missing-trigger", false,
 		"reconcile an unchanged existing plan with no trigger or physical calls; keeps its existing budget")
+	rebuildKnown := flag.String("rebuild-known-results", "",
+		"comma-separated complete known-paid Map call IDs whose missing results require explicit bounded regeneration")
 	flag.Parse()
 	if *tenant == 0 || uuid.Validate(*kb) != nil || uuid.Validate(*source) != nil || *attempt < 0 || *callBudget < 0 ||
 		*callBudget > 16 ||
 		*auditPath == "" ||
 		*rearmMissing && *rearm != "" ||
+		(*rearmMissing || *rearm != "") && *rebuildKnown != "" ||
 		*rearm != "" && (*callBudget != 0 || len(*rearm) > 512) ||
 		*apply && (*expected == "" || *dir == "") {
 		return errors.New(
 			"exact source scope, attempt, audit and bounded cap required; apply also " +
 				"requires snapshot and private backup directory",
 		)
+	}
+	var knownResults []string
+	if strings.TrimSpace(*rebuildKnown) != "" {
+		ids, parseErr := repository.CanonicalWikiKnownResultCalls(strings.Split(*rebuildKnown, ","))
+		if parseErr != nil {
+			return parseErr
+		}
+		knownResults = ids
 	}
 	info, err := os.Stat(*auditPath)
 	if err != nil {
@@ -369,7 +403,7 @@ func run() error {
 	var result *sourcePreview
 	err = db.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
 		var e error
-		result, e = preview(tx, &audit, *source, *attempt, *callBudget)
+		result, e = preview(tx, &audit, *source, *attempt, *callBudget, knownResults...)
 		return e
 	}, &sql.TxOptions{ReadOnly: true, Isolation: sql.LevelRepeatableRead})
 	if err != nil {
@@ -423,12 +457,13 @@ func run() error {
 		}
 	}
 	summary := map[string]any{
-		"source_attempt_key": result.SourceAttemptKey,
-		"plan":               result.Plan,
-		"snapshot":           reviewedSnapshot,
-		"page_backups":       len(result.Pages),
-		"apply":              false,
-		"audit_snapshot":     audit.Snapshot,
+		"source_attempt_key":    result.SourceAttemptKey,
+		"plan":                  result.Plan,
+		"snapshot":              reviewedSnapshot,
+		"page_backups":          len(result.Pages),
+		"apply":                 false,
+		"audit_snapshot":        audit.Snapshot,
+		"known_result_rebuilds": result.KnownResultRebuilds,
 		"warning": "Preview is not source completion or publication authority; worker " +
 			"revalidates the canonical source and all ordinary input/output guards.",
 	}
@@ -437,6 +472,10 @@ func run() error {
 			"id": archived.ID, "state": archived.State.String(), "last_failed_at": archived.LastFailedAt,
 			"last_error_sha256": digest(archived.LastErr), "max_retry": archived.MaxRetry,
 		}
+	}
+	if len(knownResults) > 0 {
+		summary["known_result_rebuild_warning"] = "Explicit regeneration may incur a new charge for these known-paid " +
+			"responses; unknown outcomes remain denied and the original cumulative call cap still applies."
 	}
 	if *rearmMissing {
 		summary["missing_trigger"] = sourceRecoveryTaskID(result)
@@ -501,7 +540,8 @@ func run() error {
 		if result.PriorPlan != nil {
 			var prior repository.WikiSourceRecoveryPlan
 			if json.Unmarshal(result.PriorPlan.Payload, &prior) != nil ||
-				result.Plan.MaxModelCalls <= prior.MaxModelCalls {
+				(result.Plan.MaxModelCalls <= prior.MaxModelCalls &&
+					digest(result.Plan.RebuildKnownResults) == digest(prior.RebuildKnownResults)) {
 				return errors.New("existing plan has no visible trigger; " +
 					"reconcile SQL/Redis/physical calls before rearming")
 			}
