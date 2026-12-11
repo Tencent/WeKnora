@@ -1,5 +1,5 @@
 import { Marked, Renderer } from 'marked'
-import markedKatex from 'marked-katex-extension'
+import { createMarkdownMathExtension } from './markedMath.ts'
 
 import { highlightCode } from './highlight.ts'
 
@@ -49,16 +49,9 @@ const previewMarked = new Marked({
   gfm: true,
   renderer: createPreviewMarkdownRenderer(),
 })
-previewMarked.use(markedKatex({ throwOnError: false, nonStandard: true }))
+previewMarked.use(createMarkdownMathExtension())
 previewMarked.use(literalSingleTildeExtension)
 const mermaidPreviewRenderer = createPreviewMarkdownRenderer(true)
-
-function preprocessMathDelimiters(rawText: string): string {
-  if (!rawText || typeof rawText !== 'string') return ''
-  return rawText
-    .replace(/\\\[([\s\S]*?)\\\]/g, '$$$$$1$$$$')
-    .replace(/\\\(([\s\S]*?)\\\)/g, '$$$1$$')
-}
 
 export interface DocumentPreviewMarkdownOptions {
   /**
@@ -80,7 +73,6 @@ export function renderDocumentPreviewMarkdown(
   const deduped = options.titles?.length
     ? stripDuplicateLeadingH1(markdown, options.titles)
     : markdown
-  const mathSafe = preprocessMathDelimiters(deduped)
   const markedOptions = options.renderMermaid ? { renderer: mermaidPreviewRenderer } : undefined
-  return sanitize(previewMarked.parse(safeMarkdownToHTML(mathSafe), markedOptions) as string)
+  return sanitize(previewMarked.parse(safeMarkdownToHTML(deduped), markedOptions) as string)
 }
