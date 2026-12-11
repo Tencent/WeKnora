@@ -102,12 +102,14 @@ jobs:
       - name: Verify default published-source refresh on real PostgreSQL
         env:
           WIKI_SELECTION_NATIVE_TEST: "true"
-          FEISHU_LEGACY_TEST_DSN: postgres://postgres:synthetic-wiki-only@127.0.0.1:5432/wiki_regression?sslmode=disable
+          FEISHU_LEGACY_TEST_DSN: postgres://postgres:synthetic-wiki-only@127.0.0.1:5432/feishu_atomic_test?sslmode=disable
           SYNC_EXECUTION_POSTGRES_DSN: postgres://postgres:synthetic-wiki-only@127.0.0.1:5432/wiki_regression?sslmode=disable
           REQUIRE_SYNC_EXECUTION_POSTGRES: "1"
-        run: >-
-          go test -race -count=1 -timeout=8m ./internal/application/service
-          -run '^TestWikiPublishedSourceRefresh'
+          PGPASSWORD: synthetic-wiki-only
+        run: |
+          psql -h 127.0.0.1 -U postgres -d postgres -v ON_ERROR_STOP=1 -c 'CREATE DATABASE feishu_atomic_test'
+          # Keep the fixture's dedicated-database safety check intact.
+          go test -race -count=1 -timeout=8m ./internal/application/service -run '^TestWikiPublishedSourceRefresh'
       - name: Verify atomic finalize batches on real PostgreSQL
         env:
           WIKI_FINALIZE_POSTGRES_DSN: postgres://postgres:synthetic-wiki-only@127.0.0.1:5432/wiki_regression?sslmode=disable
