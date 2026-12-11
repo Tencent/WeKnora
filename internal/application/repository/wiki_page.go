@@ -553,24 +553,14 @@ func (r *wikiPageRepository) List(ctx context.Context, req *types.WikiPageListRe
 	if req.Status != "" {
 		query = query.Where("status = ?", req.Status)
 	}
-	if req.Query != "" {
-		pattern := "%" + escapeLikeKeyword(req.Query) + "%"
-		if dialect.IsSQLite(r.db) {
-			// SQLite does not provide PostgreSQL's full-text functions or casts.
-			// Search the same user-visible fields with a case-insensitive LIKE.
-			query = query.Where(
-				"(LOWER(COALESCE(title, '')) LIKE LOWER(?) ESCAPE ? OR "+
-					"LOWER(COALESCE(content, '')) LIKE LOWER(?) ESCAPE ? OR "+
-					"LOWER(CAST(aliases AS TEXT)) LIKE LOWER(?) ESCAPE ?)",
-				pattern, likeEscapeChar, pattern, likeEscapeChar, pattern, likeEscapeChar,
-			)
-		} else {
-			// PostgreSQL: match the same user-visible fields with a
-			// case-insensitive substring. The old to_tsvector('simple', ...)
-			// predicate never split consecutive CJK text into searchable
-			// lexemes, so Chinese keywords could not match page content.
-			// lower(title) (not ILIKE on the bare column) lets the existing
-			// lower(title) trigram index back the title branch.
+	if terms := strings.Fields(req.Query); len(terms) > 0 {
+		// Match each whitespace-separated keyword as a case-insensitive
+		// substring across title, content, and aliases on both PostgreSQL and
+		// SQLite. Splitting terms preserves PostgreSQL's prior multi-word
+		// cross-field plainto_tsquery matching while restoring Chinese
+		// substring search that 'simple' tsvector could not segment.
+		for _, term := range terms {
+			pattern := "%" + escapeLikeKeyword(term) + "%"
 			query = query.Where(
 				"(LOWER(title) LIKE LOWER(?) ESCAPE ? OR "+
 					"LOWER(content) LIKE LOWER(?) ESCAPE ? OR "+

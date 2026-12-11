@@ -2257,7 +2257,8 @@ func formatExistingTaxonomyForPrompt(paths [][]string) string {
 // retractions.
 //
 // Backed by idx_wiki_pages_source_refs (GIN jsonb_path_ops, migration
-// 000041) and the legacy text-index fallback for "kid|title" entries.
+// 000041) for bare knowledge IDs, with an escaped text-LIKE fallback for
+// legacy "kid|title" entries.
 // We project to slugs only — no need to load full row content for a
 // per-doc snapshot.
 //
