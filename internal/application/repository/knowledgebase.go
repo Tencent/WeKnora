@@ -22,9 +22,36 @@ func NewKnowledgeBaseRepository(db *gorm.DB) interfaces.KnowledgeBaseRepository 
 	return &knowledgeBaseRepository{db: db}
 }
 
-// CreateKnowledgeBase creates a new knowledge base
+// markKBsACLLoaded records that the given rows came from a full-row read that
+// includes the visibility column, so the authorization layer may trust
+// kb.Visibility instead of falling back to an authoritative ACL lookup
+// (review P1-2). Partial-column reads (for example ListModelUsages) must not
+// call this helper.
+func markKBsACLLoaded(kbs []*types.KnowledgeBase) {
+	for _, kb := range kbs {
+		if kb != nil {
+			kb.ACLLoaded = true
+		}
+	}
+}
+
+// CreateKnowledgeBase creates a new knowledge base. An unset visibility is
+// defaulted to the legacy "tenant" value; the user-facing create path forces
+// tenant explicitly in the service layer, while copy/duplicate may persist a
+// narrowed visibility once the member API exists (PR-B).
 func (r *knowledgeBaseRepository) CreateKnowledgeBase(ctx context.Context, kb *types.KnowledgeBase) error {
-	return r.db.WithContext(ctx).Create(kb).Error
+	if kb != nil && kb.Visibility == "" {
+		kb.Visibility = types.KBVisibilityTenant
+	}
+	if err := r.db.WithContext(ctx).Create(kb).Error; err != nil {
+		return err
+	}
+	// The row now exists with the visibility the repository just forced, so a
+	// subsequent authorization decision may trust the in-memory value.
+	if kb != nil {
+		kb.ACLLoaded = true
+	}
+	return nil
 }
 
 // GetKnowledgeBaseByID gets a knowledge base by id (no tenant scope; caller must enforce isolation where needed)
@@ -36,6 +63,7 @@ func (r *knowledgeBaseRepository) GetKnowledgeBaseByID(ctx context.Context, id s
 		}
 		return nil, err
 	}
+	kb.ACLLoaded = true
 	return &kb, nil
 }
 
@@ -48,6 +76,7 @@ func (r *knowledgeBaseRepository) GetKnowledgeBaseByIDAndTenant(ctx context.Cont
 		}
 		return nil, err
 	}
+	kb.ACLLoaded = true
 	return &kb, nil
 }
 
@@ -60,6 +89,7 @@ func (r *knowledgeBaseRepository) GetKnowledgeBaseByIDs(ctx context.Context, ids
 	if err := r.db.WithContext(ctx).Where("id IN ?", ids).Find(&kbs).Error; err != nil {
 		return nil, err
 	}
+	markKBsACLLoaded(kbs)
 	return kbs, nil
 }
 
@@ -69,6 +99,7 @@ func (r *knowledgeBaseRepository) ListKnowledgeBases(ctx context.Context) ([]*ty
 	if err := r.db.WithContext(ctx).Find(&kbs).Error; err != nil {
 		return nil, err
 	}
+	markKBsACLLoaded(kbs)
 	return kbs, nil
 }
 
@@ -88,6 +119,7 @@ func (r *knowledgeBaseRepository) ListKnowledgeBasesByTenantID(
 		Order("created_at DESC").Find(&kbs).Error; err != nil {
 		return nil, err
 	}
+	markKBsACLLoaded(kbs)
 	return kbs, nil
 }
 
