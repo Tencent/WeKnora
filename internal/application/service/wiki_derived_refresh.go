@@ -123,7 +123,22 @@ func reconcileWikiDerivedRefresh(ctx context.Context, op WikiPendingOp, updates 
 	}
 	out := make([]SlugUpdate, 0, len(updates)+len(targets))
 	for _, u := range updates {
-		if !wanted[u.Slug] {
+		if wanted[u.Slug] {
+			continue
+		}
+		// Guarded readers deliberately hide stale bodies. Their server-captured
+		// identities still prevent a new romanization of the exact same title
+		// from creating another page while the original is being refreshed.
+		// Do not infer multilingual equivalence or merge existing duplicates.
+		identity := normalizeWikiIdentityTitle(u.Item.Name)
+		duplicate := false
+		for _, t := range targets {
+			if identity != "" && u.Type == t.PageType && identity == normalizeWikiIdentityTitle(t.Title) {
+				duplicate = true
+				break
+			}
+		}
+		if !duplicate {
 			out = append(out, u)
 		}
 	}

@@ -104,6 +104,23 @@ func TestWikiDerivedRefreshSchedulesOmittedSealedPages(t *testing.T) {
 	require.ErrorIs(t, err, repository.ErrWikiPageNotFound, "scheduling metadata must not expose stale prose")
 }
 
+func TestWikiDerivedRefreshKeepsStaleTitleIdentityWithoutReadingBody(t *testing.T) {
+	_, svc, old := wikiPublishedSourceRefreshFixture(t, false)
+	ctx, err := svc.personalWikiProofContext(context.Background(), "public-two", "public-two-doc")
+	require.NoError(t, err)
+	updates := reconcileWikiDerivedRefresh(ctx, WikiPendingOp{KnowledgeID: "public-two-doc"}, []SlugUpdate{
+		{Slug: "concept/another-romanization", Type: old.PageType, Item: extractedItem{Name: " " + old.Title + " "}},
+		{Slug: "entity/different-type", Type: types.WikiPageTypeEntity, Item: extractedItem{Name: old.Title}},
+		{Slug: "concept/distinct-subject", Type: old.PageType, Item: extractedItem{Name: old.Title + " distinct"}},
+	})
+	require.Len(t, updates, 3)
+	require.NotContains(t, []string{updates[0].Slug, updates[1].Slug, updates[2].Slug}, "concept/another-romanization")
+	require.Equal(t, old.Slug, updates[2].Slug)
+	require.True(t, updates[2].DerivedRefresh)
+	_, err = svc.wikiService.GetPageBySlug(ctx, "public-two", old.Slug)
+	require.ErrorIs(t, err, repository.ErrWikiPageNotFound)
+}
+
 // This regression uses only pre-existing APIs and fails on main 1bd713001:
 // the model omits a slug, and the old producer emits only a summary update.
 func TestWikiNormalRefreshQueuesOmittedSealedPage(t *testing.T) {
