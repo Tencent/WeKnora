@@ -1179,6 +1179,31 @@ func TestWikiPageRepositoryGetOrCreate(t *testing.T) {
 	require.ErrorIs(t, err, ErrKnowledgeBaseNotFound)
 }
 
+func TestWikiPageRepositoryCreateDuplicateSlug(t *testing.T) {
+	db := setupWikiPagesTestDB(t)
+	require.NoError(t, db.AutoMigrate(&types.KnowledgeBase{}))
+	require.NoError(t, db.Exec(`
+		CREATE UNIQUE INDEX idx_wiki_pages_kb_slug
+		ON wiki_pages (knowledge_base_id, slug)
+		WHERE deleted_at IS NULL
+	`).Error)
+
+	ctx := context.Background()
+	repo := NewWikiPageRepository(db)
+
+	kb := makeKB(nil)
+	require.NoError(t, db.Create(kb).Error)
+
+	first := makeWikiPage(kb.ID, "test-page", types.WikiPageTypeConcept, types.WikiPageStatusPublished)
+	require.NoError(t, repo.Create(ctx, first))
+
+	duplicate := makeWikiPage(kb.ID, "test-page", types.WikiPageTypeConcept, types.WikiPageStatusPublished)
+	err := repo.Create(ctx, duplicate)
+	require.ErrorIs(t, err, ErrWikiPageAlreadyExists)
+	assert.NotContains(t, err.Error(), "UNIQUE constraint")
+	assert.NotContains(t, err.Error(), "idx_wiki_pages_kb_slug")
+}
+
 func TestListBySourceRefAndSlugs_MatchesBareAndTitledRefs(t *testing.T) {
 	for _, backend := range []string{"sqlite", "postgres"} {
 		t.Run(backend, func(t *testing.T) {

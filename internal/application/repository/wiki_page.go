@@ -27,6 +27,9 @@ var ErrWikiIssueNotFound = errors.New("wiki issue not found")
 // ErrWikiPageConflict is returned when an optimistic lock conflict is detected
 var ErrWikiPageConflict = errors.New("wiki page version conflict")
 
+// ErrWikiPageAlreadyExists is returned when creating a wiki page with a slug that already exists in the knowledge base.
+var ErrWikiPageAlreadyExists = errors.New("wiki page already exists")
+
 // wikiPageRepository implements the WikiPageRepository interface
 type wikiPageRepository struct {
 	db *gorm.DB
@@ -104,9 +107,13 @@ func normalizeWikiPageTimes(page *types.WikiPage) {
 func (r *wikiPageRepository) Create(ctx context.Context, page *types.WikiPage) error {
 	normalizeWikiPageTimes(page)
 	if types.WikiPageProgressCommitFromContext(ctx) != nil {
-		return r.withWikiPageProgressWrite(ctx, page, true, func(tx *gorm.DB) error {
+		err := r.withWikiPageProgressWrite(ctx, page, true, func(tx *gorm.DB) error {
 			return tx.Create(page).Error
 		})
+		if err != nil && isWikiPageUniqueViolation(err) {
+			return ErrWikiPageAlreadyExists
+		}
+		return err
 	}
 	originalSnapshot := page.ProgressSnapshot
 	err := r.db.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
@@ -122,6 +129,9 @@ func (r *wikiPageRepository) Create(ctx context.Context, page *types.WikiPage) e
 	})
 	if err != nil {
 		page.ProgressSnapshot = originalSnapshot
+		if isWikiPageUniqueViolation(err) {
+			return ErrWikiPageAlreadyExists
+		}
 	}
 	return err
 }
@@ -166,7 +176,10 @@ func (r *wikiPageRepository) GetOrCreate(ctx context.Context, page *types.WikiPa
 // isWikiPageUniqueViolation recognizes a duplicate-key error on both
 // dialects, translated or not. Same shape as isCredentialUniqueViolation.
 func isWikiPageUniqueViolation(err error) bool {
-	if errors.Is(err, gorm.ErrDuplicatedKey) {
+	if err == nil {
+		return false
+	}
+	if errors.Is(err, ErrWikiPageAlreadyExists) || errors.Is(err, gorm.ErrDuplicatedKey) {
 		return true
 	}
 	msg := strings.ToLower(err.Error())

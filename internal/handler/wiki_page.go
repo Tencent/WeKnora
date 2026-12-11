@@ -376,6 +376,7 @@ func parseWikiCategoryPath(raw string) []string {
 // @Param        page   body  types.WikiPage  true  "Wiki page data"
 // @Success      201  {object}  types.WikiPage
 // @Failure      400  {object}  errors.AppError
+// @Failure      409  {object}  errors.AppError
 // @Security     Bearer
 // @Router       /knowledgebase/{kb_id}/wiki/pages [post]
 func (h *WikiPageHandler) CreatePage(c *gin.Context) {
@@ -393,8 +394,13 @@ func (h *WikiPageHandler) CreatePage(c *gin.Context) {
 
 	page.KnowledgeBaseID = kbID
 	page.TenantID = tenantID
+	page.Slug = strings.TrimSpace(page.Slug)
 	page.PageType = strings.TrimSpace(page.PageType)
 	page.Status = strings.TrimSpace(page.Status)
+	if page.Slug == "" {
+		c.JSON(http.StatusBadRequest, gin.H{"error": "wiki page slug is required"})
+		return
+	}
 	if page.PageType != "" && !types.IsValidWikiPageType(page.PageType) {
 		c.JSON(http.StatusBadRequest, gin.H{"error": "Invalid page_type: " + page.PageType})
 		return
@@ -407,7 +413,14 @@ func (h *WikiPageHandler) CreatePage(c *gin.Context) {
 	ctx := types.WithWikiEditSource(c.Request.Context(), types.WikiEditSourceUser)
 	created, err := h.wikiService.CreatePage(ctx, &page)
 	if err != nil {
-		c.JSON(http.StatusInternalServerError, gin.H{"error": err.Error()})
+		switch {
+		case stderrors.Is(err, repository.ErrWikiPageAlreadyExists):
+			c.JSON(http.StatusConflict, gin.H{"error": repository.ErrWikiPageAlreadyExists.Error()})
+		case stderrors.Is(err, repository.ErrWikiFolderNotFound):
+			c.JSON(http.StatusNotFound, gin.H{"error": err.Error()})
+		default:
+			c.JSON(http.StatusInternalServerError, gin.H{"error": err.Error()})
+		}
 		return
 	}
 
