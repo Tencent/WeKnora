@@ -244,7 +244,8 @@ func (r *DataSourceRepository) UpdateSyncState(ctx context.Context, ds *types.Da
 			return err
 		}
 		var persisted struct{ Status string }
-		if err := tx.Model(&types.DataSource{}).Select("status").Where("id=?", ds.ID).Take(&persisted).Error; err != nil {
+		if err := tx.Model(&types.DataSource{}).
+			Select("status").Where("id=?", ds.ID).Take(&persisted).Error; err != nil {
 			return err
 		}
 		return auditDataSourceStatus(tx, source, source.Status, persisted.Status,
