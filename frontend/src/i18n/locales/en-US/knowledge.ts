@@ -716,6 +716,7 @@ export default {
     create: 'Create Knowledge Base',
     subtitle: 'Manage and organize your knowledge bases, supporting document-based and FAQ-based knowledge bases',
     sharedToOrgs: 'Shared to {count} space(s)',
+    membersOnly: 'Members only',
     uninitializedBanner: 'Some knowledge bases are not initialized. Configure model information in settings before adding documents.',
     empty: {
       title: 'No knowledge bases yet',
@@ -917,11 +918,84 @@ export default {
     },
     titleCreate: 'Create Knowledge Base',
     titleEdit: 'Knowledge Base Settings',
+    members: {
+      title: 'Members & Permissions',
+      manageAction: 'Manage members',
+      tenantModeHint: 'Member roles below take effect only after switching to members only.',
+      loading: 'Loading members…',
+      loadFailed: 'Failed to load members',
+      retry: 'Retry',
+      emptyDesc: 'Add members to let them access this knowledge base with their roles.',
+      emptySearch: 'No members match “{q}”',
+      clearSearch: 'Clear search',
+      searchPlaceholder: 'Search name or email',
+      count: 'Members ({count})',
+      columns: {
+        member: 'Member',
+        role: 'Role',
+        source: 'Source',
+        actions: 'Actions'
+      },
+      you: '(you)',
+      creatorUnavailable: 'Creator (unavailable)',
+      tenantAdminTag: 'Space admin',
+      sourceCreator: 'Creator',
+      sourceMember: 'Direct member',
+      forbidden: 'You don\'t have permission to manage members.',
+      notFound: 'This knowledge base does not exist or you no longer have access.',
+      backToList: 'Back to knowledge bases',
+      visibility: {
+        label: 'Visibility',
+        tenant: 'Visible to the whole space',
+        members: 'Members only',
+        tenantDesc: 'Every member of this space can access this knowledge base.',
+        membersDesc: 'Only the creator, space admins and the members below can access it.',
+        creatorOnlyHint: 'Only the creator or space admins can change visibility.',
+        shareBlockedHint: 'A members-only knowledge base cannot be shared to spaces.',
+        confirmToMembersTitle: 'Switch to members only?',
+        confirmToMembersBody: 'Effective immediately: apart from the creator, space admins and {count} member(s), other members of the space will lose access.',
+        confirmToTenantBody: 'Every member of this space will be able to access this knowledge base.',
+        updated: 'Visibility updated',
+        blockedTitle: 'Cannot switch visibility',
+        blockedKbSharedToOrg: 'This knowledge base is shared with spaces. Remove the space shares first.',
+        blockedSharedAgent: 'This knowledge base is used by shared agents, including "all knowledge bases" policies. Adjust or disable those agents first.',
+        blockedEmbed: 'This knowledge base is used by an embed channel. Adjust or disable it first.',
+        blockedIm: 'This knowledge base is used by an IM channel. Adjust or disable it first.',
+        blockedAutomation: 'This knowledge base is used by an automation. Adjust or disable it first.',
+        blockedUnknown: 'This knowledge base is still referenced by a share or integration. Check sharing, agents, embed, IM and automations, then retry.'
+      },
+      roleChange: {
+        success: 'Role updated',
+        creatorLocked: 'The creator always has admin access and cannot be changed.'
+      },
+      remove: {
+        button: 'Remove',
+        confirmBody: 'Remove “{name}” from this knowledge base? They lose access immediately.',
+        confirmSelfBody: 'Remove yourself? You will immediately lose access to this knowledge base.',
+        success: 'Member removed',
+        alreadyRemoved: 'This member has already been removed.'
+      },
+      moveVisibilityMismatch: 'The target knowledge base visibility does not match. A members-only knowledge base can only be moved to another members-only knowledge base.',
+      add: {
+        button: 'Add members',
+        confirm: 'Add',
+        roleHint: 'Available roles are limited by the selected members\' space roles.',
+        success: 'Added {count} member(s)',
+        partial: '{added} added, {skipped} already members, {failed} failed',
+        skippedToast: '{count} member(s) were already in the knowledge base',
+        selectRequired: 'Select at least one member',
+        creator: 'The creator already has admin access.',
+        self: 'You cannot add yourself.',
+        notActive: 'This account is not active yet.',
+        userNotFound: 'This user is not an active member of this space.',
+        noCandidates: 'Everyone in this space is already a member.'
+      }
+    },
     navGroups: {
       basic: 'Basics',
       processing: 'Indexing & Parsing',
       data: 'Storage & Data',
-      integration: 'Publishing',
+      integration: 'Sharing & permissions',
       management: 'Management & Audit'
     },
     sidebar: {
@@ -937,6 +1011,7 @@ export default {
       asr: 'Audio',
       datasource: 'Data Sources',
       share: 'Sharing',
+      members: 'Members & Permissions',
       activity: 'Activity'
     },
     errors: {

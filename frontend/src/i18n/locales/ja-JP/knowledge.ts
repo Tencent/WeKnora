@@ -716,6 +716,7 @@ export default {
     create: 'ナレッジベースを作成',
     subtitle: 'ナレッジベースを管理・整理します。ドキュメント型とFAQ型のナレッジベースに対応しています',
     sharedToOrgs: '{count}件の共有スペースに共有中',
+    membersOnly: 'メンバーのみ',
     uninitializedBanner: '一部のナレッジベースが初期化されていません。ドキュメントを追加する前に、設定でモデル情報を設定してください。',
     empty: {
       title: 'ナレッジベースがまだありません',
@@ -917,11 +918,84 @@ export default {
     },
     titleCreate: 'ナレッジベースを作成',
     titleEdit: 'ナレッジベース設定',
+    members: {
+      title: 'メンバーと権限',
+      manageAction: 'メンバーを管理',
+      tenantModeHint: '以下のメンバーロールは「メンバーのみ」に切り替えた後でのみ有効になります。',
+      loading: 'メンバーを読み込み中…',
+      loadFailed: 'メンバー一覧の読み込みに失敗しました',
+      retry: '再試行',
+      emptyDesc: 'メンバーを追加すると、ロールに応じてこのナレッジベースにアクセスできます。',
+      emptySearch: '「{q}」に一致するメンバーはいません',
+      clearSearch: '検索をクリア',
+      searchPlaceholder: '名前またはメールアドレスで検索',
+      count: 'メンバー（{count}）',
+      columns: {
+        member: 'メンバー',
+        role: 'ロール',
+        source: 'ソース',
+        actions: '操作'
+      },
+      you: '（自分）',
+      creatorUnavailable: '作成者（利用不可）',
+      tenantAdminTag: 'スペース管理者',
+      sourceCreator: '作成者',
+      sourceMember: '直接メンバー',
+      forbidden: 'メンバーを管理する権限がありません。',
+      notFound: 'このナレッジベースは存在しないか、アクセス権がありません。',
+      backToList: 'ナレッジベース一覧に戻る',
+      visibility: {
+        label: '公開範囲',
+        tenant: 'スペース全体に公開',
+        members: 'メンバーのみ',
+        tenantDesc: 'このスペースのすべてのメンバーがこのナレッジベースにアクセスできます。',
+        membersDesc: '作成者、スペース管理者、および以下のメンバーのみアクセスできます。',
+        creatorOnlyHint: '公開範囲を変更できるのは作成者またはスペース管理者のみです。',
+        shareBlockedHint: '「メンバーのみ」のナレッジベースはスペースに共有できません。',
+        confirmToMembersTitle: '「メンバーのみ」に切り替えますか？',
+        confirmToMembersBody: '切り替え後すぐに有効になります。作成者、スペース管理者、{count} 名のメンバーを除き、他のスペースメンバーはアクセスできなくなります。',
+        confirmToTenantBody: '切り替え後、このスペースのすべてのメンバーがこのナレッジベースにアクセスできるようになります。',
+        updated: '公開範囲を更新しました',
+        blockedTitle: '公開範囲を切り替えできません',
+        blockedKbSharedToOrg: 'このナレッジベースはスペースに共有されています。先に「共有」タブで共有を解除してください。',
+        blockedSharedAgent: 'このナレッジベースは共有エージェント（「すべてのナレッジベース」ポリシーを含む）で使用されています。先に関連するエージェントの共有を調整または無効にしてください。',
+        blockedEmbed: 'このナレッジベースは埋め込みチャネルで使用されています。先に調整または無効にしてください。',
+        blockedIm: 'このナレッジベースは IM チャネルで使用されています。先に調整または無効にしてください。',
+        blockedAutomation: 'このナレッジベースは自動化タスクで使用されています。先に調整または無効にしてください。',
+        blockedUnknown: 'このナレッジベースはまだ共有または連携から参照されています。共有、エージェント、埋め込み、IM、自動化の設定を確認して再試行してください。'
+      },
+      roleChange: {
+        success: 'ロールを更新しました',
+        creatorLocked: '作成者のロールは管理者に固定されており、変更できません。'
+      },
+      remove: {
+        button: '削除',
+        confirmBody: '「{name}」をこのナレッジベースから削除しますか？すぐにアクセスできなくなります。',
+        confirmSelfBody: '自分自身を削除しますか？すぐにこのナレッジベースへのアクセス権を失います。',
+        success: 'メンバーを削除しました',
+        alreadyRemoved: 'このメンバーはすでに削除されています。'
+      },
+      moveVisibilityMismatch: '移動先のナレッジベースの公開範囲が一致しません。「メンバーのみ」のナレッジベースは「メンバーのみ」のナレッジベースにのみ移動できます。',
+      add: {
+        button: 'メンバーを追加',
+        confirm: '追加',
+        roleHint: '選択可能なロールは、選択したメンバーのスペースロールによって制限されます。',
+        success: '{count} 名のメンバーを追加しました',
+        partial: '{added} 名成功、{skipped} 名はすでにメンバー、{failed} 名失敗',
+        skippedToast: '{count} 名はすでにメンバーのためスキップしました',
+        selectRequired: 'メンバーを1名以上選択してください',
+        creator: '作成者はデフォルトで管理者のため、追加する必要はありません。',
+        self: '自分自身を追加する必要はありません。',
+        notActive: 'このアカウントはまだ有効化されていません。',
+        userNotFound: 'このユーザーはこのスペースの有効なメンバーではありません。',
+        noCandidates: 'このスペースのメンバーは全員すでにメンバーになっています。'
+      }
+    },
     navGroups: {
       basic: '基本',
       processing: 'インデックスと解析',
       data: 'ストレージとデータ',
-      integration: '公開',
+      integration: '共有と権限',
       management: '管理と監査'
     },
     sidebar: {
@@ -937,6 +1011,7 @@ export default {
       asr: '音声',
       datasource: 'データソース',
       share: '共有',
+      members: 'メンバーと権限',
       activity: 'アクティビティ'
     },
     errors: {

@@ -887,13 +887,87 @@ export default {
       asr: '音频处理',
       datasource: '数据源',
       share: '共享管理',
+      members: '成员与权限',
       activity: '活动记录'
+    },
+    members: {
+      title: '成员与权限',
+      manageAction: '管理成员',
+      tenantModeHint: '下方成员角色仅在切换为「仅成员可见」后生效。',
+      loading: '正在加载成员…',
+      loadFailed: '成员列表加载失败',
+      retry: '重试',
+      emptyDesc: '添加成员后，他们将按角色访问此知识库。',
+      emptySearch: '没有匹配“{q}”的成员',
+      clearSearch: '清除搜索',
+      searchPlaceholder: '搜索姓名或邮箱',
+      count: '成员（{count}）',
+      columns: {
+        member: '成员',
+        role: '角色',
+        source: '来源',
+        actions: '操作'
+      },
+      you: '（你）',
+      creatorUnavailable: '创建者（已不可用）',
+      tenantAdminTag: '空间管理员',
+      sourceCreator: '创建者',
+      sourceMember: '直接成员',
+      forbidden: '你没有管理成员的权限。',
+      notFound: '知识库不存在或你已无权访问。',
+      backToList: '返回知识库列表',
+      visibility: {
+        label: '可见性',
+        tenant: '全空间可见',
+        members: '仅成员可见',
+        tenantDesc: '空间内所有成员都可以访问这个知识库。',
+        membersDesc: '只有创建者、空间管理员和成员可以访问。',
+        creatorOnlyHint: '只有创建者或空间管理员可以修改可见性。',
+        shareBlockedHint: '仅成员可见的知识库不能共享到空间。',
+        confirmToMembersTitle: '切换为仅成员可见？',
+        confirmToMembersBody: '切换后立即生效：除创建者、空间管理员和 {count} 位成员外，其他空间成员将无法访问。',
+        confirmToTenantBody: '切换后，空间内所有成员都可以访问此知识库。',
+        updated: '可见性已更新',
+        blockedTitle: '暂时无法切换可见性',
+        blockedKbSharedToOrg: '该知识库已共享给空间。请先在「共享」页签取消共享，再切换。',
+        blockedSharedAgent: '该知识库被共享智能体引用（含「全部知识库」策略）。请先调整或停用相关智能体分享。',
+        blockedEmbed: '该知识库被嵌入渠道引用。请先调整或停用相关嵌入渠道。',
+        blockedIm: '该知识库被 IM 渠道引用。请先调整或停用相关渠道。',
+        blockedAutomation: '该知识库被自动化任务引用。请先调整或停用相关任务。',
+        blockedUnknown: '该知识库仍被共享或集成引用。请检查共享、智能体、嵌入、IM 与自动化配置后重试。'
+      },
+      roleChange: {
+        success: '角色已更新',
+        creatorLocked: '创建者的角色固定为管理员，不可降级。'
+      },
+      remove: {
+        button: '移除',
+        confirmBody: '从知识库中移除“{name}”？TA 将立即失去访问权限。',
+        confirmSelfBody: '移除你自己？你将立即失去对此知识库的访问权限。',
+        success: '已移除成员',
+        alreadyRemoved: '该成员已被移除。'
+      },
+      moveVisibilityMismatch: '目标知识库可见性不匹配：仅成员可见的知识库只能移动到同为仅成员可见的知识库。',
+      add: {
+        button: '添加成员',
+        confirm: '添加',
+        roleHint: '可选角色受所选成员的空间角色限制。',
+        success: '已添加 {count} 位成员',
+        partial: '成功 {added} 位，{skipped} 位已是成员，失败 {failed} 位',
+        skippedToast: '{count} 位已是成员，已跳过',
+        selectRequired: '请至少选择一位成员',
+        creator: '创建者默认为管理员，无需添加。',
+        self: '你无需添加自己。',
+        notActive: '该账号尚未激活。',
+        userNotFound: '该用户不是本空间的有效成员。',
+        noCandidates: '空间中的成员都已在知识库中。'
+      }
     },
     navGroups: {
       basic: '基础',
       processing: '索引与解析',
       data: '存储与数据',
-      integration: '发布集成',
+      integration: '共享与权限',
       management: '管理与审计'
     },
     activity: {
@@ -1035,6 +1109,7 @@ export default {
     create: '新建知识库',
     subtitle: '管理和组织您的知识库，支持文档型和问答型知识库',
     sharedToOrgs: '已共享给 {count} 个空间',
+    membersOnly: '仅成员可见',
     uninitializedBanner: '部分知识库尚未初始化，需要先在设置中配置模型信息才能添加知识文档',
     features: {
       knowledgeGraph: '知识图谱',

@@ -887,13 +887,87 @@ export default {
       asr: '音訊處理',
       datasource: '資料源',
       share: '共享管理',
+      members: '成員與權限',
       activity: '活動記錄'
+    },
+    members: {
+      title: '成員與權限',
+      manageAction: '管理成員',
+      tenantModeHint: '下方成員角色僅在切換為「僅成員可見」後生效。',
+      loading: '正在載入成員…',
+      loadFailed: '成員列表載入失敗',
+      retry: '重試',
+      emptyDesc: '新增成員後，他們將按角色存取此知識庫。',
+      emptySearch: '沒有符合「{q}」的成員',
+      clearSearch: '清除搜尋',
+      searchPlaceholder: '搜尋姓名或電子郵件',
+      count: '成員（{count}）',
+      columns: {
+        member: '成員',
+        role: '角色',
+        source: '來源',
+        actions: '操作'
+      },
+      you: '（你）',
+      creatorUnavailable: '建立者（已無法使用）',
+      tenantAdminTag: '空間管理員',
+      sourceCreator: '建立者',
+      sourceMember: '直接成員',
+      forbidden: '你沒有管理成員的權限。',
+      notFound: '知識庫不存在或你已無權存取。',
+      backToList: '返回知識庫列表',
+      visibility: {
+        label: '可見性',
+        tenant: '全空間可見',
+        members: '僅成員可見',
+        tenantDesc: '空間內所有成員都可以存取這個知識庫。',
+        membersDesc: '只有建立者、空間管理員和成員可以存取。',
+        creatorOnlyHint: '只有建立者或空間管理員可以修改可見性。',
+        shareBlockedHint: '僅成員可見的知識庫不能共享到空間。',
+        confirmToMembersTitle: '切換為僅成員可見？',
+        confirmToMembersBody: '切換後立即生效：除建立者、空間管理員和 {count} 位成員外，其他空間成員將無法存取。',
+        confirmToTenantBody: '切換後，空間內所有成員都可以存取此知識庫。',
+        updated: '可見性已更新',
+        blockedTitle: '暫時無法切換可見性',
+        blockedKbSharedToOrg: '該知識庫已共享給空間。請先在「共享」頁籤取消共享，再切換。',
+        blockedSharedAgent: '該知識庫被共享智慧代理引用（含「全部知識庫」策略）。請先調整或停用相關智慧代理分享。',
+        blockedEmbed: '該知識庫被嵌入渠道引用。請先調整或停用相關嵌入渠道。',
+        blockedIm: '該知識庫被 IM 渠道引用。請先調整或停用相關渠道。',
+        blockedAutomation: '該知識庫被自動化任務引用。請先調整或停用相關任務。',
+        blockedUnknown: '該知識庫仍被共享或整合引用。請檢查共享、智慧代理、嵌入、IM 與自動化設定後重試。'
+      },
+      roleChange: {
+        success: '角色已更新',
+        creatorLocked: '建立者的角色固定為管理員，不可降級。'
+      },
+      remove: {
+        button: '移除',
+        confirmBody: '從知識庫中移除「{name}」？TA 將立即失去存取權限。',
+        confirmSelfBody: '移除你自己？你將立即失去對此知識庫的存取權限。',
+        success: '已移除成員',
+        alreadyRemoved: '該成員已被移除。'
+      },
+      moveVisibilityMismatch: '目標知識庫可見性不匹配：僅成員可見的知識庫只能移動到同為僅成員可見的知識庫。',
+      add: {
+        button: '新增成員',
+        confirm: '新增',
+        roleHint: '可選角色受所選成員的空間角色限制。',
+        success: '已新增 {count} 位成員',
+        partial: '成功 {added} 位，{skipped} 位已是成員，失敗 {failed} 位',
+        skippedToast: '{count} 位已是成員，已略過',
+        selectRequired: '請至少選擇一位成員',
+        creator: '建立者預設為管理員，無需新增。',
+        self: '你無需新增自己。',
+        notActive: '該帳號尚未啟用。',
+        userNotFound: '該使用者不是本空間的有效成員。',
+        noCandidates: '空間中的成員都已在知識庫中。'
+      }
     },
     navGroups: {
       basic: '基礎',
       processing: '索引與解析',
       data: '存儲與資料',
-      integration: '發布集成',
+      integration: '共享與權限',
       management: '管理與稽核'
     },
     activity: {
@@ -1035,6 +1109,7 @@ export default {
     create: '新建知識庫',
     subtitle: '管理和組織您的知識庫，支援文件型和問答型知識庫',
     sharedToOrgs: '已共享給 {count} 個空間',
+    membersOnly: '僅成員可見',
     uninitializedBanner: '部分知識庫尚未初始化，需要先在設定中設定模型資訊才能新增知識文件',
     features: {
       knowledgeGraph: '知識圖譜',
