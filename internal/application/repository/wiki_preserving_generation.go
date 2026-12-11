@@ -17,7 +17,7 @@ import (
 
 type wikiPreservingGeneration struct {
 	mu        sync.Mutex
-	selected  bool // ordinary document selection, rather than full-inventory recovery
+	selected  bool // ordinary guarded generation, rather than full-inventory operator recovery
 	readable  map[string]bool
 	mapInputs map[string]bool   // narrower prompt inputs; shared pages remain readable by Reduce
 	stale     map[string]string // slug -> exact previous row snapshot; never model input
@@ -83,12 +83,22 @@ func wikiPreservingDependencies(
 func BeginWikiPreservingGeneration(
 	ctx context.Context, repo interfaces.WikiPageRepository, kb string,
 ) (context.Context, error) {
+	return beginWikiPreservingGeneration(ctx, repo, kb, nil, nil)
+}
+
+func beginWikiPreservingGeneration(
+	ctx context.Context, repo interfaces.WikiPageRepository, kb string, published map[string]bool,
+	finalizedSlugs []string,
+) (context.Context, error) {
 	r, ok := repo.(*wikiPageRepository)
 	if !ok {
 		return ctx, ErrWikiMCPUnverified
 	}
 	var proof *wikiGenerationProof
-	state := &wikiPreservingGeneration{readable: map[string]bool{}, stale: map[string]string{}}
+	ordinary := published != nil || finalizedSlugs != nil
+	state := &wikiPreservingGeneration{
+		selected: ordinary, readable: map[string]bool{}, stale: map[string]string{},
+	}
 	err := r.db.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
 		if err := checkWikiMCPEpochCoverage(tx); err != nil {
 			return err
@@ -97,7 +107,13 @@ func BeginWikiPreservingGeneration(
 		if err != nil {
 			return err
 		}
-		proof, err = wikiPreservingDependencies(tx, kb)
+		if !ordinary {
+			proof, err = wikiPreservingDependencies(tx, kb)
+		} else {
+			// Ordinary updates retain the strict default source closure. The
+			// operator recovery's broader inventory selection is not inherited.
+			proof, err = wikiDependencies(tx, kb)
+		}
 		if err != nil {
 			return err
 		}
@@ -110,11 +126,28 @@ func BeginWikiPreservingGeneration(
 		if len(pages) > wikiMCPMaxPages {
 			return ErrWikiMCPUnverified
 		}
+		if finalizedSlugs != nil {
+			published, err = wikiPublishedFinalizeSources(tx, pages, proof, finalizedSlugs)
+			if err != nil {
+				return err
+			}
+		}
+		for id := range published {
+			if proof.Sources[id] == "" || proof.EmptySources[id] {
+				return ErrWikiMCPUnverified
+			}
+		}
 		for _, page := range pages {
 			err := verifyWikiProof(tx, page, proof, false, nil)
 			if err == nil {
 				state.readable[page.ID] = true
 			} else if errors.Is(err, ErrWikiMCPUnverified) {
+				if published != nil {
+					refreshErr := verifyWikiPublishedSourceRefresh(tx, page, proof, published, err)
+					if refreshErr != nil {
+						return refreshErr
+					}
+				}
 				if state.stale[page.Slug] != "" {
 					return ErrWikiPageConflict
 				}

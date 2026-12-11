@@ -30,6 +30,12 @@ func (s *wikiIngestService) personalWikiProofContext(
 		fresh, _, err := repository.BeginWikiDocumentRefreshGeneration(ctx, pages.repo, kb, activeInputs...)
 		return fresh, err
 	}
+	if len(activeInputs) > 0 {
+		// Capture guarded producer reads even on the first publication. A
+		// batch-wide seal would otherwise invalidate unrelated summaries
+		// whenever any other document in the KB changed.
+		return repository.BeginWikiPublishedSourceRefresh(ctx, pages.repo, kb, activeInputs...)
+	}
 	return pages.personalWikiGenerationContext(ctx, kb)
 }
 
@@ -37,6 +43,20 @@ func (s *wikiIngestService) personalWikiProofEnabled() bool {
 	knowledge, ok := s.knowledgeSvc.(*knowledgeService)
 	return ok && knowledge.config != nil && knowledge.config.PersonalMCP != nil &&
 		knowledge.config.PersonalMCP.Enabled
+}
+
+func (s *wikiIngestService) personalWikiFinalizeProofContext(
+	ctx context.Context, kb string, slugs []string,
+) (context.Context, error) {
+	fresh, err := s.personalWikiProofContext(ctx, kb)
+	if len(slugs) == 0 || !repository.IsWikiSourceVersionChanged(err) || repository.WikiDocumentSelectionForKB(kb) {
+		return fresh, err
+	}
+	pages, ok := s.wikiService.(*wikiPageService)
+	if !ok {
+		return nil, repository.ErrWikiMCPUnverified
+	}
+	return repository.BeginWikiPublishedPageFinalize(ctx, pages.repo, kb, slugs)
 }
 
 // Historical queue text has no generation-input proof. Retraction can contain
