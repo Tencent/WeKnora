@@ -38,8 +38,12 @@ func (s *automaticService) step(ctx context.Context) error {
 		// forever; the sole-member proof then never holds again. Converge only
 		// provably dead members and re-probe the authoritative read once. Every
 		// stop, permit, queue, source and cursor stays exactly as it is.
-		reprobeAvailable = false
-		if _, retiredErr := s.retireExpiredMembersIfIdentityBlocked(ctx); retiredErr == nil {
+		//
+		// The re-probe is spent only when the roster actually changed; an
+		// identity failure that retired nothing leaves the state byte-identical,
+		// so a second read would add cost without evidence.
+		if retired, retiredErr := s.retireExpiredMembersIfIdentityBlocked(ctx); retiredErr == nil && retired > 0 {
+			reprobeAvailable = false
 			proof, err = s.healthWithReadBoundaryReprobe(ctx, &reprobeAvailable)
 		}
 	}
