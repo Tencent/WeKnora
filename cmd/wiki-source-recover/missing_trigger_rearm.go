@@ -71,15 +71,21 @@ func rearmMissingSourceTrigger(ctx context.Context, db *gorm.DB, audit *reposito
 				reviewed.PriorPlan.ID, audit.TenantID).Take(&plan).Error; err != nil {
 			return err
 		}
-		current, err := preview(tx, audit, reviewed.Plan.KnowledgeID, reviewed.Plan.Attempt, reviewed.Plan.MaxModelCalls)
+		current, err := preview(
+			tx, audit, reviewed.Plan.KnowledgeID, reviewed.Plan.Attempt, reviewed.Plan.MaxModelCalls,
+		)
 		if err != nil || current.Snapshot != reviewed.Snapshot {
 			return errors.New("source stage changed before missing trigger recovery")
 		}
-		if err = inspectMissingSourceTrigger(ctx, tx, inspector, queue, current, audit.TenantID, audit.KBID); err != nil {
+		if err = inspectMissingSourceTrigger(
+			ctx, tx, inspector, queue, current, audit.TenantID, audit.KBID,
+		); err != nil {
 			return err
 		}
-		payload, err := json.Marshal(sourceTrigger{TenantID: audit.TenantID, KnowledgeBaseID: audit.KBID,
-			KnowledgeID: current.Plan.KnowledgeID, RecoveryPlanID: current.Plan.PlanID, Language: "zh-CN"})
+		payload, err := json.Marshal(sourceTrigger{
+			TenantID: audit.TenantID, KnowledgeBaseID: audit.KBID,
+			KnowledgeID: current.Plan.KnowledgeID, RecoveryPlanID: current.Plan.PlanID, Language: "zh-CN",
+		})
 		if err != nil {
 			return err
 		}

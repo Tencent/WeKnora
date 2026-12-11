@@ -18,13 +18,17 @@ import (
 )
 
 func TestMissingSourceTriggerCannotChangePlan(t *testing.T) {
-	plan := repository.WikiSourceRecoveryPlan{PlanID: strings.Repeat("a", 64), KnowledgeID: "source", Attempt: 1,
-		OperationID: 12, SourceVersion: strings.Repeat("b", 64), MaxModelCalls: 2}
+	plan := repository.WikiSourceRecoveryPlan{
+		PlanID: strings.Repeat("a", 64), KnowledgeID: "source", Attempt: 1,
+		OperationID: 12, SourceVersion: strings.Repeat("b", 64), MaxModelCalls: 2,
+	}
 	raw, err := json.Marshal(plan)
 	require.NoError(t, err)
 	makePreview := func() *sourcePreview {
-		return &sourcePreview{Plan: plan, PriorPlan: &types.TaskPendingOp{TenantID: 1, Scope: "wiki_source_recovery_plan",
-			ScopeID: "kb", TaskType: "wiki:source_recovery", DedupKey: plan.PlanID, Op: "planned", Payload: raw}}
+		return &sourcePreview{Plan: plan, PriorPlan: &types.TaskPendingOp{
+			TenantID: 1, Scope: "wiki_source_recovery_plan",
+			ScopeID: "kb", TaskType: "wiki:source_recovery", DedupKey: plan.PlanID, Op: "planned", Payload: raw,
+		}}
 	}
 	require.NoError(t, validateMissingSourcePlan(makePreview(), 1, "kb"))
 	for name, mutate := range map[string]func(*sourcePreview){
@@ -124,5 +128,6 @@ func testMissingSourceTrigger(t *testing.T, db *gorm.DB, audit *repository.WikiR
 	require.Error(t, inspectMissingSourceTrigger(ctx, db, inspector, queue, reviewed, audit.TenantID, audit.KBID))
 	current, err := preview(db, audit, reviewed.Plan.KnowledgeID, reviewed.Plan.Attempt, reviewed.Plan.MaxModelCalls)
 	require.NoError(t, err)
-	require.Equal(t, reviewed.Snapshot, current.Snapshot, "queue repair must preserve the source, attempt, budget, pages and original operation")
+	require.Equal(t, reviewed.Snapshot, current.Snapshot,
+		"queue repair must preserve the source, attempt, budget, pages and original operation")
 }
