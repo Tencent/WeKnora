@@ -146,12 +146,9 @@ func (s *knowledgeBaseService) ReadChunkImage(ctx context.Context, result *types
 		return nil, fmt.Errorf("chunk %s carries no image URL", result.ID)
 	}
 	if !isStoredImageURL(imageURL) {
-		data, err := secutils.DownloadBytes(ctx, imageURL)
+		data, err := secutils.DownloadBytesWithLimit(ctx, imageURL, maxRerankImageBytes)
 		if err != nil {
 			return nil, fmt.Errorf("download %s: %w", imageURL, err)
-		}
-		if len(data) > maxRerankImageBytes {
-			return nil, fmt.Errorf("image %s is larger than %d bytes", imageURL, maxRerankImageBytes)
 		}
 		return data, nil
 	}
