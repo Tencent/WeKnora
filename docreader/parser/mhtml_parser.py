@@ -517,7 +517,10 @@ class MHTMLParser(BaseParser):
         external = ("http://", "https://", "mailto:", "tel:")
         for link in soup.find_all("a"):
             href = (link.get("href") or "").strip().lower()
-            if not href or not href.startswith(external):
+            is_protocol_relative = href.startswith("//")
+            if not href or (
+                not is_protocol_relative and not href.startswith(external)
+            ):
                 link.unwrap()
 
     @staticmethod
