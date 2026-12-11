@@ -109,7 +109,8 @@ func rewriteArtifactReferencesInSegment(segment string, byName map[string]string
 		}
 
 		destination, title := splitDestinationTitle(inner)
-		ref, matched := lookupArtifactRef(destination, byName, markdownImageBefore(segment, closeBracket))
+		label := markdownLinkLabelBefore(segment, closeBracket)
+		ref, matched := lookupArtifactRef(destination, label, byName, markdownImageBefore(segment, closeBracket))
 		if !matched {
 			out.WriteString(segment[cursor : end+1])
 			cursor = end + 1
@@ -170,6 +171,46 @@ func splitDestinationTitle(inner string) (string, string) {
 	return strings.TrimSpace(inner), ""
 }
 
+// markdownLinkLabelBefore returns the text of the Markdown link label ending at
+// closeBracketIndex. For an image (`![alt](…)`) that is the alt text, which
+// usually names the file the author meant even when the destination handle was
+// copied from an earlier turn.
+func markdownLinkLabelBefore(text string, closeBracketIndex int) string {
+	depth := 0
+	for i := closeBracketIndex - 1; i >= 0; i-- {
+		switch text[i] {
+		case '\n':
+			return ""
+		case ']':
+			depth++
+		case '[':
+			if depth == 0 {
+				return text[i+1 : closeBracketIndex]
+			}
+			depth--
+		}
+	}
+	return ""
+}
+
+// artifactLabelName normalizes a Markdown label for comparison with a stored
+// file name. Models frequently escape punctuation in alt text.
+func artifactLabelName(label string) string {
+	label = strings.TrimSpace(label)
+	if !strings.Contains(label, `\`) {
+		return label
+	}
+	var out strings.Builder
+	out.Grow(len(label))
+	for i := 0; i < len(label); i++ {
+		if label[i] == '\\' && i+1 < len(label) {
+			i++
+		}
+		out.WriteByte(label[i])
+	}
+	return strings.TrimSpace(out.String())
+}
+
 func markdownImageBefore(text string, closeBracketIndex int) bool {
 	for i := closeBracketIndex - 1; i >= 0; i-- {
 		switch text[i] {
@@ -189,13 +230,26 @@ func looksLikeSandboxOutputPath(candidate string) bool {
 }
 
 // lookupArtifactRef resolves one Markdown destination to an artifact reference.
-func lookupArtifactRef(destination string, byName map[string]string, image bool) (string, bool) {
-	name, ok := artifactDestinationName(destination, image)
-	if !ok {
+//
+// A destination that is already a resource:// handle is normally left alone: it
+// is the durable form of a stored file. The exception is a stale alias the model
+// copied from earlier context while naming a different file in the label. When
+// the label names one of this turn's artifacts, resolve by that name so the
+// answer links to the file it claims to show instead of the historical handle.
+func lookupArtifactRef(destination, label string, byName map[string]string, image bool) (string, bool) {
+	if name, ok := artifactDestinationName(destination, image); ok {
+		ref, ok := byName[name]
+		return ref, ok
+	}
+	if _, ok := types.ParseResourcePath(strings.TrimSpace(destination)); !ok {
 		return "", false
 	}
-	ref, ok := byName[name]
-	return ref, ok
+	if name := artifactLabelName(label); name != "" {
+		if ref, ok := byName[name]; ok {
+			return ref, true
+		}
+	}
+	return "", false
 }
 
 // artifactDestinationName normalizes one Markdown link/image destination down to
@@ -247,10 +301,9 @@ func artifactDestinationName(destination string, image bool) (string, bool) {
 	return candidate, true
 }
 
-// forEachArtifactDestination calls fn with the normalized file name of every
-// link/image destination in content. Destinations inside code spans or fences
-// are skipped, mirroring rewriteArtifactReferences.
-func forEachArtifactDestination(content string, fn func(name string)) {
+// forEachLinkDestination calls fn with the label, destination and image flag of
+// every inline Markdown link/image in content, skipping code spans and fences.
+func forEachLinkDestination(content string, fn func(label, destination string, image bool)) {
 	if content == "" || !strings.Contains(content, "](") {
 		return
 	}
@@ -263,7 +316,7 @@ func forEachArtifactDestination(content string, fn func(name string)) {
 	}
 }
 
-func walkSegmentDestinations(segment string, fn func(name string)) {
+func walkSegmentDestinations(segment string, fn func(label, destination string, image bool)) {
 	cursor := 0
 	for cursor < len(segment) {
 		relative := strings.Index(segment[cursor:], "](")
@@ -279,9 +332,11 @@ func walkSegmentDestinations(segment string, fn func(name string)) {
 			continue
 		}
 		destination, _ := splitDestinationTitle(inner)
-		if name, ok := artifactDestinationName(destination, markdownImageBefore(segment, closeBracket)); ok {
-			fn(name)
-		}
+		fn(
+			markdownLinkLabelBefore(segment, closeBracket),
+			destination,
+			markdownImageBefore(segment, closeBracket),
+		)
 		cursor = end + 1
 	}
 }
@@ -304,17 +359,15 @@ func referencedArtifacts(content string, candidates types.MessageArtifacts) type
 	}
 
 	matched := make([]bool, len(candidates))
-	for _, handle := range types.ScanResourceReferences(content) {
-		for i := range candidates {
-			if candidates[i].URL == handle {
-				matched[i] = true
-				break
-			}
-		}
-	}
-
+	handleToIndex := make(map[string]int, len(candidates))
 	nameToIndex := make(map[string]int, len(candidates))
 	for i := range candidates {
+		handle := strings.TrimSpace(candidates[i].URL)
+		if _, ok := types.ParseResourcePath(handle); ok {
+			if _, exists := handleToIndex[handle]; !exists {
+				handleToIndex[handle] = i
+			}
+		}
 		name := strings.TrimSpace(candidates[i].FileName)
 		if name == "" {
 			continue
@@ -324,12 +377,47 @@ func referencedArtifacts(content string, candidates types.MessageArtifacts) type
 		}
 		nameToIndex[name] = i
 	}
-	if len(nameToIndex) > 0 {
-		forEachArtifactDestination(content, func(name string) {
+
+	// A Markdown destination carrying a resource handle normally references that
+	// handle's artifact. If its label names a different candidate, though, the
+	// handle was almost certainly copied from an earlier turn: trust the label
+	// and do not bind the historical file to this answer.
+	handleDestinations := make(map[string]struct{})
+	forEachLinkDestination(content, func(label, destination string, image bool) {
+		if name, ok := artifactDestinationName(destination, image); ok {
 			if i, ok := nameToIndex[name]; ok {
 				matched[i] = true
 			}
-		})
+			return
+		}
+		handle := strings.TrimSpace(destination)
+		if _, ok := types.ParseResourcePath(handle); !ok {
+			return
+		}
+		handleDestinations[handle] = struct{}{}
+		handleIndex, ok := handleToIndex[handle]
+		if !ok {
+			return
+		}
+		if labelName := artifactLabelName(label); labelName != "" {
+			if namedIndex, named := nameToIndex[labelName]; named && namedIndex != handleIndex {
+				matched[namedIndex] = true
+				return
+			}
+		}
+		matched[handleIndex] = true
+	})
+
+	// Plain-text handle mentions keep the old behavior. Handles already seen as
+	// Markdown destinations were resolved above, including stale ones rejected
+	// in favor of the artifact their label names.
+	for _, handle := range types.ScanResourceReferences(content) {
+		if _, seen := handleDestinations[handle]; seen {
+			continue
+		}
+		if i, ok := handleToIndex[handle]; ok {
+			matched[i] = true
+		}
 	}
 
 	var out types.MessageArtifacts
