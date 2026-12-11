@@ -17,6 +17,13 @@ import (
 type KnowledgeBase struct {
 	// IndexingStrategy reports enabled indexes. Nil means the server omitted it.
 	IndexingStrategy *IndexingStrategy `json:"indexing_strategy,omitempty"`
+	// MyPermission is the caller's role when accessing a shared knowledge base.
+	MyPermission string `json:"my_permission,omitempty"`
+	// Vector-store display metadata follows the server's visibility rules.
+	VectorStoreName       string `json:"vector_store_name,omitempty"`
+	VectorStoreSource     string `json:"vector_store_source,omitempty"`
+	VectorStoreEngineType string `json:"vector_store_engine_type,omitempty"`
+	VectorStoreStatus     string `json:"vector_store_status,omitempty"`
 
 	ID                    string                 `json:"id"`
 	Name                  string                 `json:"name"` // Name must be unique within the same tenant
