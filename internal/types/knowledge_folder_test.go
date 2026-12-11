@@ -24,6 +24,11 @@ func TestNormalizeKnowledgeFolderPath(t *testing.T) {
 		{"drops dot segments", "./docs/./spec", "docs/spec"},
 		{"trims whitespace and trailing dots", " docs . / spec ", "docs/spec"},
 		{"root only separators", "///", ""},
+		{
+			"truncation must not leave a trailing dot",
+			strings.Repeat("a", MaxKnowledgeFolderSegmentLength-1) + ".tail",
+			strings.Repeat("a", MaxKnowledgeFolderSegmentLength-1),
+		},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
