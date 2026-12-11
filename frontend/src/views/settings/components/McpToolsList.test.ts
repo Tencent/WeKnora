@@ -25,3 +25,15 @@ test('server documentation sits on the snapshot row as a popup', () => {
   assert.doesNotMatch(panel, /<details/)
   assert.match(panel, /metadata-body/)
 })
+
+test('tool risk selector renders above SettingDrawer and surfaces downgrade hints', () => {
+  assert.match(list, /mcpMetadata\.columnRisk/)
+  assert.match(list, /setMCPToolRisk/)
+  assert.match(list, /mcp-tool-risk-select-popup/)
+  assert.match(list, /zIndex:\s*3100/)
+  assert.match(list, /isPendingMcpRiskDowngrade/)
+  assert.match(list, /mcpMetadata\.riskDowngradeHint/)
+  assert.match(list, /mcpMetadata\.riskDeclaredLabel/)
+  assert.match(list, /mcpMetadata\.riskObservedLabel/)
+  assert.match(list, /policies\.value\.set\(name,\s*\{\s*\.\.\.policy\(name\),\s*risk:\s*next\s*\}\)/)
+})
