@@ -103,6 +103,7 @@ def _element_text(element: Element | None) -> str:
 def _topic_from_xml(element: Element) -> _Topic:
     notes = _first_child(element, "notes")
     plain = _first_child(notes, "plain") if notes is not None else None
+    formatted = _first_child(notes, "html") if notes is not None else None
 
     topics: list[_Topic] = []
     for children in _direct_children(element, "children"):
@@ -114,7 +115,7 @@ def _topic_from_xml(element: Element) -> _Topic:
 
     return _Topic(
         title=_element_text(_first_child(element, "title")),
-        note=_element_text(plain),
+        note=_element_text(plain) or _element_text(formatted),
         children=topics,
     )
 
