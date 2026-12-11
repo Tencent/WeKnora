@@ -82,6 +82,11 @@ func TestExtractBalancedJSON(t *testing.T) {
 		{"braces in string", `{"key":"a}b"} tail`, `{"key":"a}b"}`},
 		// An escaped quote must not end the string literal.
 		{"escaped quote in string", `{"a":"x\"y"} `, `{"a":"x\"y"}`},
+		// A bracket inside prose quoting before the payload must not win the
+		// start position, or the balanced scan returns that quoted prose
+		// instead of the JSON that follows.
+		{"quoted bracket before object", `note "see {this}" then {"a":1}`, `{"a":1}`},
+		{"quoted bracket before array", `note "see [this]" then [1,2]`, `[1,2]`},
 		{"no json", `just some text`, ``},
 		{"unbalanced object", `{"a":1`, ``},
 		{"empty input", ``, ``},

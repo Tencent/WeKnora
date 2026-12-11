@@ -144,8 +144,7 @@ func ParseLLMJsonResponse(content string, target interface{}) error {
 // do not unbalance the scan. The result is not validated as JSON; callers must
 // still unmarshal it.
 func ExtractBalancedJSON(s string) string {
-	objStart := strings.IndexByte(s, '{')
-	arrStart := strings.IndexByte(s, '[')
+	objStart, arrStart := firstUnquotedBrackets(s)
 	var open, closeCh byte
 	var start int
 	switch {
@@ -190,6 +189,43 @@ func ExtractBalancedJSON(s string) string {
 		}
 	}
 	return ""
+}
+
+// firstUnquotedBrackets returns the byte offsets of the first '{' and first
+// '[' that are not inside a quoted string. A bracket inside prose quoting
+// before the real payload must not win the start position, or the balanced
+// scan below returns that quoted prose instead of the JSON that follows.
+func firstUnquotedBrackets(s string) (objStart, arrStart int) {
+	objStart, arrStart = -1, -1
+	inString := false
+	escaped := false
+	for i := 0; i < len(s) && (objStart < 0 || arrStart < 0); i++ {
+		c := s[i]
+		if inString {
+			switch {
+			case escaped:
+				escaped = false
+			case c == '\\':
+				escaped = true
+			case c == '"':
+				inString = false
+			}
+			continue
+		}
+		switch c {
+		case '"':
+			inString = true
+		case '{':
+			if objStart < 0 {
+				objStart = i
+			}
+		case '[':
+			if arrStart < 0 {
+				arrStart = i
+			}
+		}
+	}
+	return objStart, arrStart
 }
 
 // CleanInvalidUTF8 移除字符串中的非法 UTF-8 字符和 \x00
