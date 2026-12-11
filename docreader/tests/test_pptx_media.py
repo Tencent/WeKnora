@@ -313,6 +313,22 @@ class TestPptxMediaRealFallback(unittest.TestCase):
         self.assertEqual(image_colors(document.content, document.images), [RED, BLUE])
 
 
+class TestPptxWmfConverter(unittest.TestCase):
+    def test_wmf_uses_magick_or_legacy_convert(self):
+        for tool in ("magick", "convert"):
+            with self.subTest(tool=tool), patch.object(
+                shutil, "which", side_effect={tool: tool}.get
+            ), patch.object(
+                pptx_media.SandboxExecutor, "execute_in_sandbox", return_value=(b"", b"", 1)
+            ) as execute:
+                pptx_media.rasterize_media_bytes("picture.wmf", b"\x01\x00\x09\x00")
+                execute.assert_called_once()
+                cmd = execute.call_args.args[0]
+                self.assertEqual(cmd[0], tool)
+                self.assertTrue(cmd[1].startswith("WMF:"))
+                self.assertTrue(cmd[2].startswith("PNG:"))
+
+
 class TestPptxRasterTransparency(unittest.TestCase):
     def test_unknown_and_mislabeled_media_never_reach_native_converter(self):
         with patch.object(pptx_media.SandboxExecutor, "execute_in_sandbox", side_effect=AssertionError):

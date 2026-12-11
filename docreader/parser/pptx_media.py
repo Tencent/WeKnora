@@ -28,7 +28,7 @@ def _rasterize_vector(data: bytes, suffix: str) -> bytes | None:
     if suffix == ".wmf":
         if not data.startswith((b"\xd7\xcd\xc6\x9a", b"\x01\x00\x09\x00", b"\x02\x00\x09\x00")):
             return None
-        tool = shutil.which("convert")
+        tool = shutil.which("magick") or shutil.which("convert")
     elif suffix == ".svg":
         tool = shutil.which("rsvg-convert")
     else:
