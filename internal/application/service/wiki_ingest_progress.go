@@ -91,12 +91,12 @@ func (s *wikiIngestService) claimWikiProgressBatch(
 		}
 		rows, err = claimer.ClaimKnowledge(
 			ctx, wikiTaskType, wikiTaskScope, payload.KnowledgeBaseID, payload.KnowledgeID,
-			time.Now().Add(-wikiClaimStaleAfter),
+			time.Now().UTC().Add(-wikiClaimStaleAfter),
 		)
 	} else {
 		rows, err = s.pendingRepo.ClaimBatch(
 			ctx, wikiTaskType, wikiTaskScope, payload.KnowledgeBaseID, limit,
-			time.Now().Add(-wikiClaimStaleAfter),
+			time.Now().UTC().Add(-wikiClaimStaleAfter),
 		)
 	}
 	if err != nil {

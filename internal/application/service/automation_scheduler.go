@@ -505,8 +505,8 @@ func (s *AutomationService) RecoverAnswered(ctx context.Context, p *types.AgentP
 			return false, err
 		}
 	}
-	// agent_prompts.lease_until is compared against local time.Now() by hitl.Broker.Reap.
-	until := s.now().Add(30 * time.Second)
+	// agent_prompts.lease_until is normalized and compared in UTC.
+	until := s.nowUTC().Add(30 * time.Second)
 	return s.broker.Store().Transition(ctx, p.ID, types.AgentPromptTransition{
 		From: []string{types.AgentPromptAnswered}, To: types.AgentPromptAnswered,
 		ExpectedOwner: &p.OwnerInstance, LeaseUntil: &until,
