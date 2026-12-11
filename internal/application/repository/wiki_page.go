@@ -565,12 +565,11 @@ func (r *wikiPageRepository) List(ctx context.Context, req *types.WikiPageListRe
 				pattern, likeEscapeChar, pattern, likeEscapeChar, pattern, likeEscapeChar,
 			)
 		} else {
-			// Use PostgreSQL full-text search + ILIKE for aliases.
 			query = query.Where(
-				"(to_tsvector('simple', coalesce(title, '') || ' ' || "+
-					"coalesce(content, '')) @@ plainto_tsquery('simple', ?) OR "+
+				"(title ILIKE ? ESCAPE ? OR "+
+					"content ILIKE ? ESCAPE ? OR "+
 					"aliases::text ILIKE ? ESCAPE ?)",
-				req.Query, pattern, likeEscapeChar,
+				pattern, likeEscapeChar, pattern, likeEscapeChar, pattern, likeEscapeChar,
 			)
 		}
 	}
@@ -806,10 +805,8 @@ func (r *wikiPageRepository) ListBySourceRef(
 // column so the wiki ingest pipeline doesn't have to load full rows when
 // it only needs a "before" set of slugs.
 //
-// On PostgreSQL, backed by idx_wiki_pages_source_refs (GIN jsonb_path_ops) for
-// the containment branch and idx_wiki_pages_source_refs_text for the legacy
-// text-LIKE branch — both added in migration 000041. On SQLite, matches array
-// elements via json_each().
+// PostgreSQL matches bare IDs with JSONB containment and legacy entries with
+// an escaped text predicate; SQLite matches array elements via json_each().
 func (r *wikiPageRepository) ListSlugsBySourceRef(
 	ctx context.Context, kbID string, sourceKnowledgeID string,
 ) ([]string, error) {
