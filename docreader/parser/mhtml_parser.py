@@ -547,7 +547,11 @@ class MHTMLParser(BaseParser):
                 unquote(html.unescape(src)),
             ]
             if base_location:
-                candidates.append(urljoin(base_location, src))
+                try:
+                    candidates.append(urljoin(base_location, src))
+                except ValueError:
+                    # A malformed URL may still match an archive part verbatim.
+                    pass
             base_name = os.path.basename(unquote(html.unescape(src)))
             if base_name:
                 candidates.append(base_name)
