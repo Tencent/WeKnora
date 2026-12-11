@@ -11,11 +11,13 @@ import (
 
 // Service reads accept exact upstream grants. Otherwise cross-tenant reads
 // require a user and organization permission resolved for the original caller.
-func kbReadPermissions(ctx context.Context, shares access.KBShareLookup) *access.KBPermissions {
+func kbReadPermissions(
+	ctx context.Context, shares access.KBShareLookup, members access.KBMemberLookup,
+) *access.KBPermissions {
 	if types.CallerFromContext(ctx).UserID == "" {
 		shares = nil
 	}
-	return access.NewKBPermissions(ctx, shares)
+	return access.NewKBPermissions(ctx, shares, members)
 }
 
 // kbWritableIDs returns the target KBs the caller may modify: those of its own
@@ -29,7 +31,11 @@ func kbReadPermissions(ctx context.Context, shares access.KBShareLookup) *access
 // key the ingest capability, as in access.RequireKBWrite. roleEnforced mirrors
 // the RBAC rollout switch, under which role checks only log.
 func kbWritableIDs(
-	ctx context.Context, shares access.KBShareLookup, targets types.SearchTargets, roleEnforced bool,
+	ctx context.Context,
+	shares access.KBShareLookup,
+	members access.KBMemberLookup,
+	targets types.SearchTargets,
+	roleEnforced bool,
 ) []string {
 	caller := types.CallerFromContext(ctx)
 	if scope, ok := types.TenantAPIKeyScopeFromContext(ctx); ok {
@@ -61,9 +67,11 @@ func kbWritableIDs(
 	return ids
 }
 
-func resolveKBReadTenant(ctx context.Context, kb *types.KnowledgeBase, shares access.KBShareLookup) (uint64, error) {
+func resolveKBReadTenant(
+	ctx context.Context, kb *types.KnowledgeBase, shares access.KBShareLookup, members access.KBMemberLookup,
+) (uint64, error) {
 	if kb != nil {
-		allowed, err := kbReadPermissions(ctx, shares).Check(kb.ID, kb.TenantID, types.OrgRoleViewer)
+		allowed, err := kbReadPermissions(ctx, shares, members).Check(kb.ID, kb.TenantID, types.OrgRoleViewer)
 		if err == nil && allowed {
 			return kb.TenantID, nil
 		}

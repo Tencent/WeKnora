@@ -46,11 +46,15 @@ const kbDeleteTaskMaxRetry = 3
 
 // knowledgeBaseService implements the knowledge base service interface
 type knowledgeBaseService struct {
-	repo            interfaces.KnowledgeBaseRepository
-	kgRepo          interfaces.KnowledgeRepository
-	chunkRepo       interfaces.ChunkRepository
-	shareRepo       interfaces.KBShareRepository
-	kbShareService  interfaces.KBShareService
+	repo           interfaces.KnowledgeBaseRepository
+	kgRepo         interfaces.KnowledgeRepository
+	chunkRepo      interfaces.ChunkRepository
+	shareRepo      interfaces.KBShareRepository
+	kbShareService interfaces.KBShareService
+	// kbMemberService resolves members-only KB visibility in read/write
+	// permission helpers. Wired by the container; nil keeps pre-ACL behaviour
+	// for unit tests (see access.loadKBACL).
+	kbMemberService access.KBMemberLookup
 	modelService    interfaces.ModelService
 	retrieveEngine  interfaces.RetrieveEngineRegistry
 	ownership       retriever.TenantStoreOwnership
@@ -91,6 +95,7 @@ func NewKnowledgeBaseService(repo interfaces.KnowledgeBaseRepository,
 	audit interfaces.AuditLogService,
 	resourceCatalog interfaces.ResourceCatalog,
 	wikiRepo interfaces.WikiPageRepository,
+	kbMemberService access.KBMemberLookup,
 ) interfaces.KnowledgeBaseService {
 	return &knowledgeBaseService{
 		repo:            repo,
@@ -114,6 +119,7 @@ func NewKnowledgeBaseService(repo interfaces.KnowledgeBaseRepository,
 		audit:           audit,
 		resourceCatalog: resourceCatalog,
 		wikiRepo:        wikiRepo,
+		kbMemberService: kbMemberService,
 	}
 }
 
@@ -143,6 +149,12 @@ func (s *knowledgeBaseService) CreateKnowledgeBase(ctx context.Context,
 	kb.CreatedAt = time.Now()
 	kb.TenantID = types.MustTenantIDFromContext(ctx)
 	kb.UpdatedAt = time.Now()
+	// A KB created through the user-facing API is always workspace-visible:
+	// the create endpoint deserialises the whole KnowledgeBase struct, so this
+	// forces the request body's visibility field back to "tenant" and keeps the
+	// dormant ACL data layer unreachable until the member/visibility API ships
+	// (design §4.1). Copy/duplicate build their own rows through the repository.
+	kb.Visibility = types.KBVisibilityTenant
 	// Record the creator so RBAC's RequireOwnershipOrRole can let
 	// Contributors edit their own KBs without granting them tenant-wide
 	// edit rights. The X-API-Key auth path attaches a synthetic

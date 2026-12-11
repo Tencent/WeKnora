@@ -46,10 +46,14 @@ type wikiPageRawReadKey struct{}
 
 // wikiPageService implements the WikiPageService interface
 type wikiPageService struct {
-	repo            interfaces.WikiPageRepository
-	chunkRepo       interfaces.ChunkRepository
-	kbService       interfaces.KnowledgeBaseService
-	kbShareService  interfaces.KBShareService
+	repo           interfaces.WikiPageRepository
+	chunkRepo      interfaces.ChunkRepository
+	kbService      interfaces.KnowledgeBaseService
+	kbShareService interfaces.KBShareService
+	// kbMemberService resolves members-only KB visibility in wiki search
+	// authorization. Wired by the container; nil keeps pre-ACL behaviour for
+	// unit tests (see access.loadKBACL).
+	kbMemberService access.KBMemberLookup
 	taskPendingRepo interfaces.TaskPendingOpsRepository
 	redisClient     *redis.Client
 }
@@ -64,6 +68,7 @@ func NewWikiPageService(
 	taskPendingRepo interfaces.TaskPendingOpsRepository,
 	redisClient *redis.Client,
 	kbShareService interfaces.KBShareService,
+	kbMemberService access.KBMemberLookup,
 ) interfaces.WikiPageService {
 	return &wikiPageService{
 		repo:            repo,
@@ -72,6 +77,7 @@ func NewWikiPageService(
 		kbShareService:  kbShareService,
 		taskPendingRepo: taskPendingRepo,
 		redisClient:     redisClient,
+		kbMemberService: kbMemberService,
 	}
 }
 
@@ -1387,7 +1393,7 @@ func (s *wikiPageService) SearchPagesAcross(
 	}
 	// Authorize before inspecting KB settings so an unauthorized caller gets
 	// the same NotFound for a foreign KB regardless of its wiki setting.
-	if err := access.AuthorizeKBAccess(ctx, s.kbShareService, authorized); err != nil {
+	if err := access.AuthorizeKBAccess(ctx, s.kbShareService, s.kbMemberService, authorized); err != nil {
 		return nil, err
 	}
 	for _, kb := range authorized {

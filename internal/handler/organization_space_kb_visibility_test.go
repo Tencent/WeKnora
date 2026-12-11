@@ -22,6 +22,7 @@ import (
 // in sync with repository/knowledgebase_sqlite_test.go).
 const spaceVisibilityDDL = `
 CREATE TABLE IF NOT EXISTS knowledge_bases (
+    visibility VARCHAR(16) NOT NULL DEFAULT 'tenant',
     profile_config TEXT,
     generated_profile TEXT,
     id VARCHAR(36) PRIMARY KEY,

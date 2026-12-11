@@ -155,7 +155,7 @@ func setupEmbedVisitorE2E(t *testing.T) (
 		nil, sessionRepo, messageRepo, nil, nil, nil, nil, tenantSvc,
 		nil, nil, webSearchStateSvc, nil, nil, nil, nil, nil, nil, nil,
 		service.HostSandboxManager{}, nil, nil, nil, nil, nil,
-	)
+		nil)
 	messageSvc := service.NewMessageService(messageRepo, sessionRepo, tenantSvc, nil, nil, nil, nil, nil)
 	mcpSvc := service.NewMCPServiceService(mcpServiceRepo, nil, oauthRepo)
 	oauthMgr := mcp.NewOAuthManager(oauthRepo, mcpServiceRepo, rdb)
@@ -164,7 +164,7 @@ func setupEmbedVisitorE2E(t *testing.T) (
 		nil, nil, nil, nil, nil, nil, nil, nil, nil, nil, nil,
 		nil, nil, nil, nil, nil, nil, nil, nil, nil, nil, nil,
 		nil, nil, nil, nil, nil, nil, nil, nil, nil, nil, nil,
-	)
+		nil)
 	messageH := handler.NewMessageHandler(messageSvc, nil, nil, nil)
 	oauthH := handler.NewMCPOAuthHandler(oauthMgr, nil, mcpSvc, nil, nil)
 	embedH := handler.NewEmbedChannelHandler(embedSvc, sessionSvc, sessionH, messageH, nil, oauthH, nil, rdb)

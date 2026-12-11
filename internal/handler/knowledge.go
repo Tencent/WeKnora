@@ -36,12 +36,16 @@ type KnowledgeHandler struct {
 	kbService         interfaces.KnowledgeBaseService
 	kbShareService    interfaces.KBShareService
 	agentShareService interfaces.AgentShareService
-	chunkService      interfaces.ChunkService
-	systemSettingSvc  interfaces.SystemSettingService
-	userSvc           interfaces.UserService
-	asynqClient       interfaces.TaskEnqueuer
-	spanRepo          repository.KnowledgeSpanRepository
-	backlog           backlogProbe
+	// kbMemberService resolves members-only KB visibility for body/query
+	// authorization paths. It must be non-nil in production; nil keeps
+	// pre-ACL behaviour for unit tests (see access.loadKBACL).
+	kbMemberService  access.KBMemberLookup
+	chunkService     interfaces.ChunkService
+	systemSettingSvc interfaces.SystemSettingService
+	userSvc          interfaces.UserService
+	asynqClient      interfaces.TaskEnqueuer
+	spanRepo         repository.KnowledgeSpanRepository
+	backlog          backlogProbe
 }
 
 // backlogProbe tells a backlogged document (work still queued) from a stuck
@@ -98,6 +102,7 @@ func NewKnowledgeHandler(
 	asynqClient interfaces.TaskEnqueuer,
 	spanRepo repository.KnowledgeSpanRepository,
 	housekeeping *service.HousekeepingService,
+	kbMemberService access.KBMemberLookup,
 ) *KnowledgeHandler {
 	var backlog backlogProbe
 	if housekeeping != nil {
@@ -115,6 +120,7 @@ func NewKnowledgeHandler(
 		userSvc:           userSvc,
 		asynqClient:       asynqClient,
 		spanRepo:          spanRepo,
+		kbMemberService:   kbMemberService,
 	}
 }
 
@@ -157,7 +163,9 @@ func (h *KnowledgeHandler) validateKnowledgeBaseAccessWithKBID(
 	kbID string,
 ) (*types.KnowledgeBase, string, uint64, types.OrgMemberRole, error) {
 	kbID = secutils.SanitizeForLog(kbID)
-	grant, err := resolveHandlerKBAccess(c, kbID, h.kbService, h.kbShareService, h.agentShareService)
+	grant, err := resolveHandlerKBAccess(
+		c, kbID, h.kbService, h.kbShareService, h.agentShareService, h.kbMemberService,
+	)
 	if err != nil {
 		return nil, kbID, 0, "", err
 	}
@@ -175,6 +183,7 @@ func (h *KnowledgeHandler) validateKnowledgeBaseWriteAccessWithKBID(
 		h.kbShareService,
 		h.agentShareService,
 		types.OrgRoleEditor,
+		h.kbMemberService,
 	)
 	if err != nil {
 		return nil, kbID, 0, "", err
@@ -212,7 +221,9 @@ func (h *KnowledgeHandler) resolveKnowledgeAndValidateKBAccess(
 		return knowledge, grant.Context(ctx), nil
 	}
 	kb := &types.KnowledgeBase{ID: knowledge.KnowledgeBaseID, TenantID: knowledge.TenantID}
-	grant, err := access.ResolveKB(ctx, request, kb, requiredPermission, h.kbShareService, h.agentShareService)
+	grant, err := access.ResolveKB(
+		ctx, request, kb, requiredPermission, h.kbShareService, h.agentShareService, h.kbMemberService,
+	)
 	if goerrors.Is(err, access.ErrForbidden) {
 		return nil, ctx, errors.NewForbiddenError("Permission denied to access this knowledge")
 	}
@@ -2229,7 +2240,7 @@ func (h *KnowledgeHandler) GetKnowledgeBatch(c *gin.Context) {
 			_ = c.Error(err)
 			return
 		}
-		ctx = access.WithSharedAgent(ctx, agent)
+		ctx = access.WithSharedAgent(ctx, agent, h.kbMemberService)
 		scope := types.NewSharedAgentKBScope(agent)
 		agentScope = &scope
 		effectiveTenantID = agent.TenantID
@@ -2982,7 +2993,7 @@ func (h *KnowledgeHandler) SearchKnowledge(c *gin.Context) {
 			return
 		}
 		sourceTenantID := agent.TenantID
-		ctx = access.WithSharedAgent(ctx, agent)
+		ctx = access.WithSharedAgent(ctx, agent, h.kbMemberService)
 		scope := types.NewSharedAgentKBScope(agent)
 		if scope.IsEmpty() {
 			c.JSON(http.StatusOK, gin.H{
@@ -3182,11 +3193,15 @@ func (h *KnowledgeHandler) MoveKnowledge(c *gin.Context) {
 	}
 
 	// Resolve explicit write grants independently for both body IDs.
-	if _, err := resolveHandlerKBAccessFor(c, req.SourceKBID, h.kbService, nil, nil, types.OrgRoleEditor); err != nil {
+	if _, err := resolveHandlerKBAccessFor(
+		c, req.SourceKBID, h.kbService, nil, nil, types.OrgRoleEditor, h.kbMemberService,
+	); err != nil {
 		_ = c.Error(err)
 		return
 	}
-	if _, err := resolveHandlerKBAccessFor(c, req.TargetKBID, h.kbService, nil, nil, types.OrgRoleEditor); err != nil {
+	if _, err := resolveHandlerKBAccessFor(
+		c, req.TargetKBID, h.kbService, nil, nil, types.OrgRoleEditor, h.kbMemberService,
+	); err != nil {
 		_ = c.Error(err)
 		return
 	}

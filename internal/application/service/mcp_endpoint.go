@@ -42,6 +42,9 @@ type mcpEndpointService struct {
 	kbService      interfaces.KnowledgeBaseService
 	kbShareService interfaces.KBShareService
 	agentService   interfaces.CustomAgentService
+	// kbMemberService resolves members-only KB visibility when validating an
+	// endpoint's explicit KB allow-list. Non-nil in production.
+	kbMemberService access.KBMemberLookup
 }
 
 // NewMCPEndpointService creates the workspace MCP endpoint service.
@@ -50,12 +53,14 @@ func NewMCPEndpointService(
 	kbService interfaces.KnowledgeBaseService,
 	kbShareService interfaces.KBShareService,
 	agentService interfaces.CustomAgentService,
+	kbMemberService access.KBMemberLookup,
 ) interfaces.MCPEndpointService {
 	return &mcpEndpointService{
-		repo:           repo,
-		kbService:      kbService,
-		kbShareService: kbShareService,
-		agentService:   agentService,
+		repo:            repo,
+		kbService:       kbService,
+		kbShareService:  kbShareService,
+		agentService:    agentService,
+		kbMemberService: kbMemberService,
 	}
 }
 
@@ -337,7 +342,7 @@ func (s *mcpEndpointService) validateKnowledgeBases(
 			return nil, apperrors.NewNotFoundError("knowledge base not found: " + id)
 		}
 		if _, err := access.ResolveKB(ctx, access.KBRequest{Caller: caller}, kb,
-			types.OrgRoleViewer, s.kbShareService, nil); err != nil {
+			types.OrgRoleViewer, s.kbShareService, nil, s.kbMemberService); err != nil {
 			return nil, apperrors.NewNotFoundError("knowledge base not found: " + id)
 		}
 		seen[id] = struct{}{}

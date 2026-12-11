@@ -73,7 +73,7 @@ func newLiteTransferHarness(t *testing.T) *liteTransferHarness {
 		nil, nil, nil, nil, nil,
 		tenantRepository, localFiles, nil, nil,
 		syncExec, nil, nil, nil, nil, nil, nil, nil, nil,
-	)
+		nil)
 	chunkSvc := service.NewChunkService(chunkRepository, kgRepository, kbRepository, nil, nil, nil, syncExec, nil)
 	// Lite / Desktop mode: redisClient is nil, tasks execute via SyncTaskExecutor.
 	kgService, err := service.NewKnowledgeService(
@@ -82,7 +82,7 @@ func newLiteTransferHarness(t *testing.T) *liteTransferHarness {
 		localFiles, nil, nil, nil, syncExec, nil, nil, nil, nil,
 		nil, // redisClient == nil
 		nil, nil, nil, nil, nil, nil, nil,
-	)
+		nil)
 	require.NoError(t, err)
 
 	syncExec.RegisterHandler(types.TypeKBClone, kgService.ProcessKBClone)
@@ -90,10 +90,10 @@ func newLiteTransferHarness(t *testing.T) *liteTransferHarness {
 
 	kbHandler := handler.NewKnowledgeBaseHandler(
 		cfg, kbService, kgService, nil, nil, syncExec, nil, nil, localFiles, nil, nil,
-	)
+		nil)
 	kgHandler := handler.NewKnowledgeHandler(
 		cfg, kgService, kbService, nil, nil, chunkSvc, nil, nil, syncExec, nil, nil,
-	)
+		nil)
 
 	r := gin.New()
 	r.Use(middleware.Recovery(), middleware.ErrorHandler(), func(c *gin.Context) {

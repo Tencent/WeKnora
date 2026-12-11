@@ -92,8 +92,15 @@ type AgentShareLookup interface {
 // an effective resource tenant as the caller.
 // Share lookup errors do not grant access; an independent agent grant may still
 // allow reading. An explicit agent selector never falls back to another agent.
+//
+// Visibility comes from the authoritative KB row (ACLLoaded) or, for bare rows,
+// from members.LoadKBACL (review P1-2). In the same-tenant branch a
+// members-only KB is resolved through effectiveSameTenantRole instead of the
+// legacy "same tenant is Admin" rule; tenant-visibility KBs keep the old
+// behaviour exactly. Cross-tenant shares and shared-agent grants fail closed on
+// members-only KBs even if stale sharing data still references them.
 func ResolveKB(ctx context.Context, request KBRequest, kb *types.KnowledgeBase, required types.OrgMemberRole,
-	shares KBShareLookup, agents AgentShareLookup,
+	shares KBShareLookup, agents AgentShareLookup, members KBMemberLookup,
 ) (*KBAccess, error) {
 	if request.Caller.TenantID == 0 {
 		return nil, ErrUnauthorized
@@ -115,12 +122,36 @@ func ResolveKB(ctx context.Context, request KBRequest, kb *types.KnowledgeBase, 
 		}, nil
 	}
 	if kb.TenantID == request.Caller.TenantID {
-		return grant(types.OrgRoleAdmin)
+		acl, err := loadKBACL(ctx, members, kb)
+		if err != nil {
+			return nil, err
+		}
+		if acl.Visibility != types.KBVisibilityMembers {
+			return grant(types.OrgRoleAdmin)
+		}
+		role, err := effectiveSameTenantRole(ctx, request.Caller, acl, members)
+		if err != nil {
+			return nil, err
+		}
+		// An empty effective role means "not a member": 404 keeps the
+		// members-only KB indistinguishable from a missing one (D9).
+		if role == "" {
+			return nil, ErrNotFound
+		}
+		if !role.HasPermission(required) {
+			return nil, ErrForbidden
+		}
+		return grant(role)
 	}
 	if shares != nil {
 		permissions := NewKBSharePermissions(ctx, shares, request.Caller.TenantID, request.Caller.Role)
 		permission, shared, err := permissions.Permission(kb.ID)
 		if err == nil && shared && permission.HasPermission(required) {
+			// D10 defence in depth: organization sharing must never expose a
+			// members-only KB, even when stale share rows still exist.
+			if aclErr := rejectMembersOnlyKB(ctx, members, kb); aclErr != nil {
+				return nil, aclErr
+			}
 			return grant(permission)
 		}
 	}
@@ -140,6 +171,9 @@ func ResolveKB(ctx context.Context, request KBRequest, kb *types.KnowledgeBase, 
 			source,
 		)
 		if err == nil && types.SharedAgentIncludesKB(agent, kb) {
+			if aclErr := rejectMembersOnlyKB(ctx, members, kb); aclErr != nil {
+				return nil, aclErr
+			}
 			return grant(types.OrgRoleViewer)
 		}
 	} else {
@@ -149,6 +183,9 @@ func ResolveKB(ctx context.Context, request KBRequest, kb *types.KnowledgeBase, 
 			request.Caller.Role,
 			kb)
 		if err == nil && allowed {
+			if aclErr := rejectMembersOnlyKB(ctx, members, kb); aclErr != nil {
+				return nil, aclErr
+			}
 			return grant(types.OrgRoleViewer)
 		}
 	}

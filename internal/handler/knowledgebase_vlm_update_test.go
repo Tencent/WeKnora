@@ -77,6 +77,7 @@ func TestUpdateKnowledgeBaseVLMConfigRequiresSettingsAccess(t *testing.T) {
 			})
 			r.PUT("/:id", middleware.RequireKBAccess(
 				middleware.KBIDFromParam("id"), types.OrgRoleEditor, svc, shares, nil,
+				nil,
 				&config.Config{Tenant: &config.TenantConfig{EnableRBAC: &enabled}},
 			), h.UpdateKnowledgeBase)
 

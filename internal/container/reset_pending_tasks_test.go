@@ -82,6 +82,7 @@ CREATE TABLE IF NOT EXISTS task_pending_ops (
 
 const resetPendingKnowledgeBasesDDL = `
 CREATE TABLE IF NOT EXISTS knowledge_bases (
+    visibility VARCHAR(16) NOT NULL DEFAULT 'tenant',
     profile_config TEXT,
     generated_profile TEXT,
     id          VARCHAR(64) PRIMARY KEY,

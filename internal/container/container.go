@@ -37,6 +37,7 @@ import (
 	"github.com/Tencent/WeKnora/internal/agent/hitl"
 	"github.com/Tencent/WeKnora/internal/agent/operations"
 	"github.com/Tencent/WeKnora/internal/agent/tools"
+	"github.com/Tencent/WeKnora/internal/application/access"
 	"github.com/Tencent/WeKnora/internal/application/repository"
 	dorisRepo "github.com/Tencent/WeKnora/internal/application/repository/retriever/doris"
 	elasticsearchRepoV7 "github.com/Tencent/WeKnora/internal/application/repository/retriever/elasticsearch/v7"
@@ -202,6 +203,7 @@ func BuildContainer(container *dig.Container) *dig.Container {
 	must(container.Provide(repository.NewCustomAgentRepository))
 	must(container.Provide(repository.NewOrganizationRepository))
 	must(container.Provide(repository.NewKBShareRepository))
+	must(container.Provide(repository.NewKBMemberRepository))
 	must(container.Provide(repository.NewAgentShareRepository))
 	must(container.Provide(repository.NewEmbedChannelRepository))
 	must(container.Provide(repository.NewMCPEndpointRepository))
@@ -277,6 +279,23 @@ func BuildContainer(container *dig.Container) *dig.Container {
 	must(
 		container.Provide(service.NewKBShareService),
 	) // KBShareService must be registered before KnowledgeService and KnowledgeTagService
+	// KB ACL (PR-A: data layer, dormant). The concrete service is published as
+	// both the management interface and the authorization lookup. Every KB
+	// access path (middleware guards, handlers, services, MCP/IM) depends on the
+	// lookup; the startup check below turns a missing wiring into a boot
+	// failure instead of a silent nil fallback.
+	must(container.Provide(service.NewKBMemberService))
+	must(container.Provide(func(s *service.KBMemberService) interfaces.KBMemberService {
+		return s
+	}))
+	must(container.Provide(func(s *service.KBMemberService) access.KBMemberLookup {
+		return s
+	}))
+	must(container.Invoke(func(members access.KBMemberLookup) {
+		if members == nil {
+			panic("kb ACL: KBMemberLookup is not wired; refusing to start")
+		}
+	}))
 	must(container.Provide(service.NewAgentShareService))
 	must(container.Provide(service.NewKnowledgeService))
 	must(container.Provide(service.NewSpanTracker))

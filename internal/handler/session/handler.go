@@ -6,6 +6,7 @@ import (
 	"net/http"
 
 	"github.com/Tencent/WeKnora/internal/agent/hitl"
+	"github.com/Tencent/WeKnora/internal/application/access"
 	"github.com/Tencent/WeKnora/internal/application/service"
 	"github.com/Tencent/WeKnora/internal/browserskill"
 	"github.com/Tencent/WeKnora/internal/config"
@@ -32,6 +33,7 @@ type Handler struct {
 	tenantService        interfaces.TenantService        // Service for loading tenant (shared agent context)
 	agentShareService    interfaces.AgentShareService    // Service for resolving shared agents (KB scope in retrieval)
 	kbShareService       interfaces.KBShareService       // Service for resolving shared KB permissions
+	kbMemberService      access.KBMemberLookup           // Resolves members-only KB visibility
 	fileService          interfaces.FileService          // Service for file storage (image uploads)
 	resourceCatalog      interfaces.ResourceCatalog
 	storageResolver      interfaces.StorageBackendResolver
@@ -121,6 +123,7 @@ func NewHandler(
 	approvedProjectDirs HostProjectDirsLoader,
 	backgroundWork *service.BackgroundWork,
 	hostModes HostApprovalModes,
+	kbMemberService access.KBMemberLookup,
 ) *Handler {
 	h := &Handler{
 		browserSkill:          browserSkill,
@@ -153,6 +156,7 @@ func NewHandler(
 		approvedProjectDirs:   approvedProjectDirs,
 		background:            backgroundWork,
 		hostModes:             hostModes,
+		kbMemberService:       kbMemberService,
 		attachmentProcessor: NewAttachmentProcessor(
 			fileService,
 			documentReader,

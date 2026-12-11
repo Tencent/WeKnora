@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"strings"
 
+	"github.com/Tencent/WeKnora/internal/application/access"
 	"github.com/Tencent/WeKnora/internal/application/repository"
 	chatpipeline "github.com/Tencent/WeKnora/internal/application/service/chat_pipeline"
 	"github.com/Tencent/WeKnora/internal/application/service/sandboxalloc"
@@ -156,15 +157,19 @@ type sessionService struct {
 	webSearchStateRepo    interfaces.WebSearchStateService       // Service for web search state
 	webSearchProviderRepo interfaces.WebSearchProviderRepository // Repository for web search provider entities
 	kbShareService        interfaces.KBShareService              // Service for KB sharing operations
-	suggestionRepo        interfaces.MessageSuggestionRepository
-	sandboxMgr            sandbox.Manager // Default sandbox backend; used to reclaim per-session MicroVMs on delete
-	sandboxResolver       sandbox.TenantSandboxResolver
-	sandboxPinner         *SessionSandboxPinner
-	sandboxPolicy         WorkspaceSandboxPolicy
-	hostSandbox           sandbox.Manager
-	hostDesktop           bool
-	hostSkillTree         HostSkillTree
-	memoryService         interfaces.MemoryService // Service for cross-session long-term memory
+	// kbMemberService resolves members-only KB visibility in search/write
+	// target helpers. Wired by the container; nil keeps pre-ACL behaviour for
+	// unit tests (see access.loadKBACL).
+	kbMemberService access.KBMemberLookup
+	suggestionRepo  interfaces.MessageSuggestionRepository
+	sandboxMgr      sandbox.Manager // Default sandbox backend; used to reclaim per-session MicroVMs on delete
+	sandboxResolver sandbox.TenantSandboxResolver
+	sandboxPinner   *SessionSandboxPinner
+	sandboxPolicy   WorkspaceSandboxPolicy
+	hostSandbox     sandbox.Manager
+	hostDesktop     bool
+	hostSkillTree   HostSkillTree
+	memoryService   interfaces.MemoryService // Service for cross-session long-term memory
 	// sandboxConfigRepo and tenantSkillRepo answer "which installed skills can
 	// this turn actually invoke". They are repositories rather than
 	// TenantSkillService because that service depends on this one.
@@ -210,6 +215,7 @@ func NewSessionService(cfg *config.Config,
 	tenantSkillRepo repository.TenantSkillRepository,
 	busyGate *SessionBusyGate,
 	backgroundWork *BackgroundWork,
+	kbMemberService access.KBMemberLookup,
 ) interfaces.SessionService {
 	return &sessionService{
 		cfg:                   cfg,
@@ -238,6 +244,7 @@ func NewSessionService(cfg *config.Config,
 		tenantSkillRepo:       tenantSkillRepo,
 		busyGate:              busyGate,
 		background:            backgroundWork,
+		kbMemberService:       kbMemberService,
 	}
 }
 
