@@ -325,6 +325,12 @@ export default {
     }
   },
   datasource: {
+    wecomDrive: {
+      corpId: "Corporation ID",
+      corpSecret: "Application Secret",
+      spaceId: "Space ID",
+      spaceHint: "Enter a space ID accessible to this application. This does not discover all employee spaces. Only ordinary uploaded files are supported.",
+    },
     title: 'Data Sources',
     description: 'Configure external data sources to sync content into this knowledge base',
     add: 'Add Data Source',
@@ -476,6 +482,7 @@ export default {
       docsFailedSummary: '{n} document(s) failed to sync'
     },
     connector: {
+      wecom_drive: "WeCom Drive",
       feishu: 'Feishu',
       lark: 'Lark',
       feishu_drive: 'Feishu Drive',
@@ -491,6 +498,7 @@ export default {
       seafile: 'Seafile'
     },
     connectorDesc: {
+      wecom_drive: "Sync ordinary files from an application-accessible WeCom Drive space",
       feishu: 'Sync documents, spreadsheets and files from Feishu Wiki',
       lark: 'Sync documents, spreadsheets and files from Lark Wiki (Feishu international)',
       feishu_drive: 'Sync documents, spreadsheets and files from a Feishu Drive folder',

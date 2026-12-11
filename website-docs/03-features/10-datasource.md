@@ -36,6 +36,7 @@
 | GitLab | `gitlab` | 仓库指定分支/标签下的目录 |
 | Seafile | `seafile` | 资料库中的目录与文件 |
 | Nextcloud | `nextcloud` | WebDAV 目录与文件，见 [Nextcloud data source](26-nextcloud.md) |
+| 企业微信微盘 | `wecom_drive` | 应用可访问空间中的普通文件，见[企业微信微盘接入](10a-wecom-drive.md) |
 | RSS / Atom | `rss` | 订阅源文章 |
 
 各连接器支持的格式、认证与删除检测见参考部分。

@@ -325,6 +325,12 @@ export default {
     }
   },
   datasource: {
+    wecomDrive: {
+      corpId: "企業 ID",
+      corpSecret: "アプリ Secret",
+      spaceId: "スペース ID",
+      spaceHint: "アプリがアクセスできるスペース ID を入力してください。全従業員のスペースは検出できません。アップロードされた通常ファイルのみ対応します。",
+    },
     title: 'データソース',
     description: 'このナレッジベースにコンテンツを同期する外部データソースを設定します',
     add: 'データソースを追加',
@@ -476,6 +482,7 @@ export default {
       docsFailedSummary: '{n}件のドキュメントの同期に失敗しました'
     },
     connector: {
+      wecom_drive: "WeCom Drive",
       feishu: 'Feishu',
       lark: 'Lark',
       feishu_drive: 'Feishu Drive',
@@ -491,6 +498,7 @@ export default {
       seafile: 'Seafile'
     },
     connectorDesc: {
+      wecom_drive: "アプリがアクセスできる WeCom Drive スペースの通常ファイルを同期",
       feishu: 'Feishu Wikiからドキュメント、スプレッドシート、ファイルを同期します',
       lark: 'Lark Wiki（Feishu国際版）からドキュメント、スプレッドシート、ファイルを同期します',
       feishu_drive: 'Feishu Driveのフォルダからドキュメント、スプレッドシート、ファイルを同期します',

@@ -315,6 +315,7 @@ function dingtalkWithin(sel: string, ancestorId: string): boolean {
 }
 
 function isSelectionWithin(type: string, sel: string, ancestorId: string): boolean {
+  if (type === 'wecom_drive') return sel === ancestorId || sel.startsWith(ancestorId + '/')
   if (isSeafileConnector(type)) return seafileWithin(sel, ancestorId)
   if (type === 'nextcloud') return ancestorId === '/' || sel === ancestorId || sel.startsWith(ancestorId + '/')
   if (isFeishuFamilyConnector(type)) return !ancestorId.includes(':') && sel.startsWith(`${ancestorId}:`)
@@ -827,6 +828,17 @@ const connectorDefs = computed<ConnectorDef[]>(() => [
       { key: 'base_url', labelKey: 'datasource.nextcloud.baseUrl', placeholder: 'https://nextcloud.example.com', hintKey: 'datasource.nextcloud.baseUrlHint' },
       { key: 'username', labelKey: 'datasource.nextcloud.username', placeholder: 'alice' },
       { key: 'app_password', labelKey: 'datasource.nextcloud.appPassword', placeholder: '', secret: true, hintKey: 'datasource.nextcloud.appPasswordHint' },
+    ],
+  },
+  {
+    type: 'wecom_drive', available: true,
+    docUrl: 'https://developer.work.weixin.qq.com/document/path/93654',
+    permissionDocUrl: 'https://developer.work.weixin.qq.com/document/path/93654',
+    permissionPageUrl: '', requiredPermissions: [],
+    fields: [
+      { key: 'corp_id', labelKey: 'datasource.wecomDrive.corpId', placeholder: '' },
+      { key: 'corp_secret', labelKey: 'datasource.wecomDrive.corpSecret', placeholder: '', secret: true },
+      { key: 'space_id', labelKey: 'datasource.wecomDrive.spaceId', placeholder: '', hintKey: 'datasource.wecomDrive.spaceHint' },
     ],
   },
 ])
@@ -2415,7 +2427,7 @@ const drawerConfirmText = computed(() => {
         </div>
 
         <div class="form-item form-item--flat">
-          <t-checkbox v-model="form.sync_deletions">{{ t('datasource.syncDeletions') }}</t-checkbox>
+          <t-checkbox v-if="form.type !== 'wecom_drive'" v-model="form.sync_deletions">{{ t('datasource.syncDeletions') }}</t-checkbox>
         </div>
       </section>
 
