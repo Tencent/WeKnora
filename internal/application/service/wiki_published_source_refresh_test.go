@@ -1,0 +1,151 @@
+package service
+
+import (
+	"context"
+	"os"
+	"testing"
+
+	"github.com/Tencent/WeKnora/internal/application/repository"
+	"github.com/Tencent/WeKnora/internal/config"
+	fixture "github.com/Tencent/WeKnora/internal/testutil/documentaccess"
+	"github.com/Tencent/WeKnora/internal/types"
+	"github.com/stretchr/testify/require"
+	"gorm.io/gorm"
+)
+
+func wikiPublishedSourceRefreshFixture(t *testing.T, other bool) (*gorm.DB, *wikiIngestService, *types.WikiPage) {
+	t.Helper()
+	t.Setenv("KNOWHUB_WIKI_DOCUMENT_SELECTION", "false")
+	t.Setenv("KNOWHUB_WIKI_DOCUMENT_SELECTION_KBS", "")
+	var f *fixture.Fixture
+	if os.Getenv("WIKI_SELECTION_NATIVE_TEST") == "true" {
+		f = prepareWikiSelectionFixture(t)
+	} else {
+		f = fixture.New(t)
+		f.PreparePublished(t)
+	}
+	t.Setenv("KNOWHUB_WIKI_DOCUMENT_SELECTION_KBS", "")
+	require.False(t, repository.WikiDocumentSelectionForKB("public-two"))
+	if other {
+		addWikiSelectionDocument(t, f.DB, "other-current", "web", "completed", "enabled")
+		f.Approve(t, "knowledge", "other-current", "inherit", "ordinary")
+	}
+	db := types.EnableLegacyReadGuards(f.DB)
+	require.NoError(t, db.AutoMigrate(&types.WikiPageRevision{}))
+	repo := repository.NewWikiPageRepository(db)
+	initial, err := repository.BeginWikiMCPGeneration(context.Background(), repo, "public-two")
+	require.NoError(t, err)
+	old := &types.WikiPage{
+		ID: "published-history", TenantID: 1, KnowledgeBaseID: "public-two",
+		Slug: "concept/current", Title: "Before", Content: "OLD_TEXT_MUST_NOT_ENTER_NEW_PROMPTS",
+		PageType: "concept", Status: "published", Version: 1,
+		SourceRefs: types.StringArray{"public-two-doc"},
+	}
+	if other {
+		old.SourceRefs = append(old.SourceRefs, "other-current")
+	}
+	require.NoError(t, repo.Create(initial, old))
+	require.NoError(t, db.Model(&types.Knowledge{}).
+		Where("id=?", "public-two-doc").Update("title", "New published source version").Error)
+	_, err = repository.BeginWikiMCPGeneration(context.Background(), repo, "public-two")
+	require.Error(t, err, "ordinary generation and retrieval must still reject the stale proof")
+	svc := &wikiIngestService{
+		wikiService: &wikiPageService{repo: repo},
+		knowledgeSvc: &knowledgeService{config: &config.Config{
+			PersonalMCP: &config.PersonalMCPConfig{Enabled: true},
+		}},
+	}
+	return db, svc, old
+}
+
+func TestWikiPublishedSourceRefreshDefaultPreservesHistoryAndReadFence(t *testing.T) {
+	db, svc, old := wikiPublishedSourceRefreshFixture(t, false)
+	repo := svc.wikiService.(*wikiPageService).repo
+	work, err := svc.personalWikiProofContext(context.Background(), "public-two", "public-two-doc")
+	require.NoError(t, err, "a proved update must not require the old page to already use the new version")
+	_, err = repo.GetBySlug(work, "public-two", old.Slug)
+	require.ErrorIs(t, err, repository.ErrWikiPageNotFound, "stale text is not a model input")
+	var retained types.WikiPage
+	require.NoError(t, db.First(&retained, "id=?", old.ID).Error)
+	require.Equal(t, old.Content, retained.Content)
+	require.False(t, retained.DeletedAt.Valid)
+	candidate := &types.WikiPage{
+		ID: "candidate", TenantID: 1, KnowledgeBaseID: "public-two", Slug: old.Slug,
+		Title: "After", Content: "new output from current verified sources", PageType: "concept",
+		Status: "published", SourceRefs: types.StringArray{"public-two-doc"},
+	}
+	_, err = svc.wikiService.CreatePage(work, candidate)
+	require.NoError(t, err)
+	require.Equal(t, old.ID, candidate.ID)
+	require.Equal(t, old.Version+1, candidate.Version)
+	var revision types.WikiPageRevision
+	require.NoError(t, db.First(&revision, "page_id=? AND version=?", old.ID, old.Version).Error)
+	require.Equal(t, old.Content, revision.Content)
+	_, err = repository.BeginWikiMCPGeneration(context.Background(), repo, "public-two")
+	require.NoError(t, err, "replacement must carry an independently verifiable current seal")
+}
+
+func TestWikiPublishedSourceRefreshRejectsUnknownOrUnaffectedScope(t *testing.T) {
+	cases := []string{
+		"no-batch", "unknown-source", "other-current", "tampered-page", "missing-seal", "disabled-source",
+	}
+	for _, name := range cases {
+		t.Run(name, func(t *testing.T) {
+			db, svc, old := wikiPublishedSourceRefreshFixture(t, name == "other-current")
+			inputs := []string{"public-two-doc"}
+			switch name {
+			case "no-batch":
+				inputs = nil
+			case "unknown-source":
+				inputs = []string{"outside-this-kb"}
+			case "other-current":
+				inputs = []string{"other-current"}
+			case "tampered-page":
+				require.NoError(t, db.Exec("UPDATE wiki_pages SET content=? WHERE id=?", "tampered", old.ID).Error)
+			case "missing-seal":
+				require.NoError(t, db.Exec("DELETE FROM wiki_mcp_provenance WHERE page_id=?", old.ID).Error)
+			case "disabled-source":
+				require.NoError(t, db.Model(&types.Knowledge{}).
+					Where("id=?", "public-two-doc").Update("enable_status", "disabled").Error)
+			}
+			_, err := svc.personalWikiProofContext(context.Background(), "public-two", inputs...)
+			require.Error(t, err, "ordinary refresh cannot authorize unrelated or unverified historical input")
+			var stored types.WikiPage
+			require.NoError(t, db.First(&stored, "id=?", old.ID).Error)
+			require.False(t, stored.DeletedAt.Valid)
+			require.Equal(t, old.Version, stored.Version)
+			var revisions int64
+			require.NoError(t, db.Model(&types.WikiPageRevision{}).Count(&revisions).Error)
+			require.Zero(t, revisions)
+		})
+	}
+}
+
+func TestWikiPublishedSourceRefreshRetainsConcurrentSourceAndHumanFences(t *testing.T) {
+	for _, name := range []string{"source", "human"} {
+		t.Run(name, func(t *testing.T) {
+			db, svc, old := wikiPublishedSourceRefreshFixture(t, false)
+			work, err := svc.personalWikiProofContext(context.Background(), "public-two", "public-two-doc")
+			require.NoError(t, err)
+			expected := old.Content
+			if name == "source" {
+				require.NoError(t, db.Model(&types.Knowledge{}).
+					Where("id=?", "public-two-doc").Update("title", "changed again").Error)
+			} else {
+				expected = "concurrent human content"
+				require.NoError(t, db.Exec("UPDATE wiki_pages SET content=? WHERE id=?", expected, old.ID).Error)
+			}
+			candidate := *old
+			candidate.ID, candidate.Content = "candidate", "must not overwrite a concurrent change"
+			_, err = svc.wikiService.CreatePage(work, &candidate)
+			require.Error(t, err)
+			var stored types.WikiPage
+			require.NoError(t, db.First(&stored, "id=?", old.ID).Error)
+			require.Equal(t, expected, stored.Content)
+			require.Equal(t, old.Version, stored.Version)
+			var revisions int64
+			require.NoError(t, db.Model(&types.WikiPageRevision{}).Count(&revisions).Error)
+			require.Zero(t, revisions)
+		})
+	}
+}

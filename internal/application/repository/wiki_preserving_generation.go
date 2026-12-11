@@ -83,6 +83,12 @@ func wikiPreservingDependencies(
 func BeginWikiPreservingGeneration(
 	ctx context.Context, repo interfaces.WikiPageRepository, kb string,
 ) (context.Context, error) {
+	return beginWikiPreservingGeneration(ctx, repo, kb, nil)
+}
+
+func beginWikiPreservingGeneration(
+	ctx context.Context, repo interfaces.WikiPageRepository, kb string, published map[string]bool,
+) (context.Context, error) {
 	r, ok := repo.(*wikiPageRepository)
 	if !ok {
 		return ctx, ErrWikiMCPUnverified
@@ -97,9 +103,20 @@ func BeginWikiPreservingGeneration(
 		if err != nil {
 			return err
 		}
-		proof, err = wikiPreservingDependencies(tx, kb)
+		if published == nil {
+			proof, err = wikiPreservingDependencies(tx, kb)
+		} else {
+			// Ordinary updates retain the strict default source closure. The
+			// operator recovery's broader inventory selection is not inherited.
+			proof, err = wikiDependencies(tx, kb)
+		}
 		if err != nil {
 			return err
+		}
+		for id := range published {
+			if proof.Sources[id] == "" || proof.EmptySources[id] {
+				return ErrWikiMCPUnverified
+			}
 		}
 		var pages []*types.WikiPage
 		if err := tx.Session(&gorm.Session{SkipHooks: true}).Table("wiki_pages AS preserving_capture").
@@ -115,6 +132,12 @@ func BeginWikiPreservingGeneration(
 			if err == nil {
 				state.readable[page.ID] = true
 			} else if errors.Is(err, ErrWikiMCPUnverified) {
+				if published != nil {
+					refreshErr := verifyWikiPublishedSourceRefresh(tx, page, proof, published, err)
+					if refreshErr != nil {
+						return refreshErr
+					}
+				}
 				if state.stale[page.Slug] != "" {
 					return ErrWikiPageConflict
 				}

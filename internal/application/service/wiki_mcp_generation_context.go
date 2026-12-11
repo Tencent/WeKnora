@@ -30,7 +30,11 @@ func (s *wikiIngestService) personalWikiProofContext(
 		fresh, _, err := repository.BeginWikiDocumentRefreshGeneration(ctx, pages.repo, kb, activeInputs...)
 		return fresh, err
 	}
-	return pages.personalWikiGenerationContext(ctx, kb)
+	fresh, err := pages.personalWikiGenerationContext(ctx, kb)
+	if len(activeInputs) > 0 && repository.IsWikiSourceVersionChanged(err) {
+		return repository.BeginWikiPublishedSourceRefresh(ctx, pages.repo, kb, activeInputs...)
+	}
+	return fresh, err
 }
 
 func (s *wikiIngestService) personalWikiProofEnabled() bool {
