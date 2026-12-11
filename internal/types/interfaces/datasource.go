@@ -94,6 +94,13 @@ type DataSourceService interface {
 	// when editing a data source.
 	ResolveResourceAncestors(ctx context.Context, dsID string, resourceIDs []string) ([]string, error)
 
+	// ResolveResourceTargets resolves explicitly named resources (a pasted wiki
+	// link/token, or saved resource IDs) for a source bound to tenant-wide
+	// platform credentials. Only the named targets are read; nothing is enumerated.
+	ResolveResourceTargets(
+		ctx context.Context, dsID string, req types.ResourceTargetRequest,
+	) (*types.ResourceTargetResolution, error)
+
 	// ManualSync triggers an immediate sync for a data source
 	ManualSync(ctx context.Context, dsID string) (*types.SyncLog, error)
 

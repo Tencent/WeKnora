@@ -6,10 +6,35 @@ import (
 	"github.com/Tencent/WeKnora/internal/types"
 )
 
+// MaxResolveResourceTargets bounds one explicit target resolution request.
+// The picker works with a handful of targets; a large batch is far more likely
+// to be an accidental paste or an attempt to enumerate the tenant. It is shared
+// by the HTTP handler and the connector so both reject the same request instead
+// of disagreeing on the limit.
+const MaxResolveResourceTargets = 50
+
+// MaxResolveResourceInputLength bounds the pasted link/token in a resolve
+// request. Real links are far shorter; the limit exists so an oversized body is
+// rejected before parsing rather than after.
+const MaxResolveResourceInputLength = 2048
+
 // PagedResourceConnector optionally supports bounded, searchable root listings
 // and direct child lookup without enumerating every top-level resource.
 type PagedResourceConnector interface {
 	ListResourcePage(context.Context, *types.DataSourceConfig, types.ResourceListOptions) (*types.ResourcePage, error)
+}
+
+// ResourceTargetResolver is optional. It resolves explicitly named resources
+// (a pasted link/token, or saved resource IDs) without enumerating anything the
+// caller did not name. It exists for connectors whose provider identity is
+// tenant-wide: listing everything that identity can reach would disclose other
+// teams' resources, so the caller must state the target.
+type ResourceTargetResolver interface {
+	ResolveResourceTargets(
+		ctx context.Context,
+		config *types.DataSourceConfig,
+		req types.ResourceTargetRequest,
+	) (*types.ResourceTargetResolution, error)
 }
 
 // Connector is the interface that all external data source connectors must implement.
@@ -88,6 +113,13 @@ type StreamHandler interface {
 	// treat a checkpoint as a safe restart point and, for a full sync, drop the
 	// prior baseline without losing already-synced state.
 	Checkpoint(ctx context.Context, cursor *types.SyncCursor) error
+}
+
+// GitLabRetryHandler exposes durable failed paths to commit-cursor synchronization.
+// A service may acknowledge an Emit failure only after its retry receipt commits.
+// Retries fetch the current selected snapshot, never an obsolete body from a queue.
+type GitLabRetryHandler interface {
+	PendingGitLabFiles(context.Context, string, string) ([]types.GitLabItemFailure, error)
 }
 
 // DocumentDeferralHandler is optional and does not weaken Emit admission errors.

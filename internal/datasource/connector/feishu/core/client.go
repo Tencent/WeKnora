@@ -766,6 +766,29 @@ func (c *Client) ListWikiSpaces(ctx context.Context) ([]WikiSpace, error) {
 	return allSpaces, nil
 }
 
+// GetWikiSpace reads one explicitly requested wiki space. It never enumerates
+// the spaces the application can reach, so it is safe for user-supplied targets:
+// callers learn only about the space they named.
+//
+// The response must confirm the identity it was asked for. A provider that
+// answers without a space_id (or with a different one) is treated as an
+// unconfirmed identity rather than adopted, so a target can never be resolved
+// to some other space than the one the user named.
+func (c *Client) GetWikiSpace(ctx context.Context, spaceID string) (WikiSpace, error) {
+	if !IsWikiResourceToken(spaceID) {
+		return WikiSpace{}, fmt.Errorf("%w: invalid wiki space id", errWikiTargetInvalid)
+	}
+	var resp WikiSpaceInfoResponse
+	path := "/open-apis/wiki/v2/spaces/" + url.PathEscape(spaceID)
+	if err := c.doRequest(ctx, "get_wiki_space", http.MethodGet, path, nil, &resp); err != nil {
+		return WikiSpace{}, fmt.Errorf("get wiki space: %w", err)
+	}
+	if resp.Data.Space.SpaceID != spaceID {
+		return WikiSpace{}, fmt.Errorf("wiki space identity unconfirmed: %w", ErrWikiIdentityUnconfirmed)
+	}
+	return resp.Data.Space, nil
+}
+
 // ListWikiNodes returns all nodes (documents) under a wiki space.
 // If parentNodeToken is empty, returns top-level nodes.
 func (c *Client) ListWikiNodes(

@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"net/http"
 	"net/http/httptest"
@@ -14,6 +15,7 @@ import (
 	"time"
 	"unicode/utf8"
 
+	"github.com/Tencent/WeKnora/internal/datasource"
 	"github.com/Tencent/WeKnora/internal/datasource/connector/feishu/core"
 	"github.com/Tencent/WeKnora/internal/logger"
 	"github.com/Tencent/WeKnora/internal/types"
@@ -580,6 +582,53 @@ func TestConnectorResolveResourceAncestors(t *testing.T) {
 	}
 	if len(ancestors) != 0 {
 		t.Fatalf("want no ancestors for a space selection, got %+v", ancestors)
+	}
+}
+
+// TestConnectorResolveResourceAncestorsSystemModeRefused proves the legacy
+// ancestor-reveal entry point is closed for platform-application sources: the
+// explicit-target picker has no tree to reveal, and the read walks the parent
+// chain of arbitrary node tokens with the tenant-wide identity. Sync never calls
+// it, so refusing here cannot affect synchronisation.
+func TestConnectorResolveResourceAncestorsSystemModeRefused(t *testing.T) {
+	topNodes := []core.WikiNode{
+		{NodeToken: "nt-root", ObjToken: "obj-root", ObjType: "docx", Title: "Root", HasChild: true},
+	}
+	childNodes := map[string][]core.WikiNode{
+		"nt-root": {
+			{NodeToken: "nt-child", ObjToken: "obj-child", ObjType: "docx", Title: "Child"},
+		},
+	}
+	ts, cfg := fakeFeishuHierarchy(topNodes, childNodes, "")
+	defer ts.Close()
+
+	c := NewConnector(core.RegionFeishu)
+	systemCfg := &types.DataSourceConfig{
+		Type:        types.ConnectorTypeFeishu,
+		ResourceIDs: []string{"space1"},
+		Settings:    map[string]interface{}{"credential_source": types.CredentialSourceSystem},
+		Credentials: map[string]interface{}{
+			"app_id":     cfg.AppID,
+			"app_secret": cfg.AppSecret,
+			"base_url":   cfg.BaseURL,
+		},
+	}
+	if _, err := c.ResolveResourceAncestors(
+		context.Background(), systemCfg, []string{"space1:nt-child"},
+	); !errors.Is(err, datasource.ErrWikiAncestorsNotSupported) {
+		t.Fatalf("expected ErrWikiAncestorsNotSupported, got %v", err)
+	}
+
+	// A custom-app source keeps the legacy behaviour (the tree picker still
+	// reveals saved selections that way).
+	ancestors, err := c.ResolveResourceAncestors(
+		context.Background(), makeConfig(cfg, []string{"space1:nt-child"}), []string{"space1:nt-child"},
+	)
+	if err != nil {
+		t.Fatalf("custom-app ResolveResourceAncestors error: %v", err)
+	}
+	if len(ancestors) != 2 || ancestors[0] != "space1" || ancestors[1] != "space1:nt-root" {
+		t.Fatalf("custom-app ancestors = %+v, want [space1 space1:nt-root]", ancestors)
 	}
 }
 
