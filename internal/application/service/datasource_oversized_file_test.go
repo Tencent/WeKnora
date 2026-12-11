@@ -51,7 +51,7 @@ func (c itemFailureStreamConnector) FetchStream(
 func TestProcessSyncOversizedFilesKeepSchedule(t *testing.T) {
 	for _, stream := range []bool{false, true} {
 		for _, scenario := range []string{
-			"mixed", "all-failed", "many-oversized", "transient-only",
+			"mixed", "all-failed", "many-oversized", "transient-only", "drive-oversized",
 			"mixed-failures", "ingest-failed", "paused", "fetch-failed",
 			"mixed-permanent", "oversized-and-ingest-failed",
 		} {
@@ -79,6 +79,9 @@ func TestProcessSyncOversizedFilesKeepSchedule(t *testing.T) {
 					ExternalID: "healthy", Title: "healthy", FileName: "healthy.md", Content: []byte("ok"),
 				}
 				switch scenario {
+				case "drive-oversized":
+					c.items[0].Metadata["error_reason_code"] = "dingtalk_drive_file_too_large"
+					c.items[0].Metadata["error_reason"] = "DingTalk Drive file exceeds the 512 MiB download limit"
 				case "mixed":
 					c.items = append(c.items, healthy)
 				case "many-oversized", "mixed-failures":
@@ -144,8 +147,13 @@ func TestProcessSyncOversizedFilesKeepSchedule(t *testing.T) {
 				result, err := log.ParseResult()
 				require.NoError(t, err)
 				require.NotEmpty(t, result.Errors)
-				require.Equal(t, "dingtalk_document_too_large", result.Errors[0].Code)
-				require.Contains(t, result.Errors[0].Message, "64 MiB")
+				if scenario == "drive-oversized" {
+					require.Equal(t, "dingtalk_drive_file_too_large", result.Errors[0].Code)
+					require.Contains(t, result.Errors[0].Message, "512 MiB")
+				} else {
+					require.Equal(t, "dingtalk_document_too_large", result.Errors[0].Code)
+					require.Contains(t, result.Errors[0].Message, "64 MiB")
+				}
 				require.JSONEq(t, string(mustCursorJSON(t, c.cursor)), string(h.ds.LastSyncCursor))
 				if scenario == "many-oversized" {
 					require.Equal(t, maxSyncResultErrors+1, result.Failed)

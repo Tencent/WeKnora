@@ -314,6 +314,14 @@ var ConnectorMetadataRegistry = map[string]ConnectorMetadata{
 		AuthType:     "oauth2",
 		Capabilities: []string{"incremental", "deletion_sync"},
 	},
+	types.ConnectorTypeDingTalkDrive: {
+		Type:         types.ConnectorTypeDingTalkDrive,
+		Name:         "DingTalk Drive (钉钉云盘)",
+		Description:  "Sync uploaded files from DingTalk Drive team spaces",
+		Priority:     7,
+		AuthType:     "oauth2",
+		Capabilities: []string{"incremental", "hierarchical", "deletion_sync"},
+	},
 	types.ConnectorTypeWebCrawler: {
 		Type:         types.ConnectorTypeWebCrawler,
 		Name:         "Web Crawler (Sitemap)",

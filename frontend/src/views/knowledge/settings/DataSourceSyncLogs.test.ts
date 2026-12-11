@@ -7,6 +7,8 @@ import test from 'node:test'
 import { compileScript, parse } from '@vue/compiler-sfc'
 import ts from 'typescript'
 import { createRenderer, h, nextTick, reactive, ref } from 'vue'
+import en from '../../../i18n/locales/en-US/datasource'
+import zh from '../../../i18n/locales/zh-CN/datasource'
 
 const require = createRequire(import.meta.url)
 const filename = fileURLToPath(new URL('./DataSourceSyncLogs.vue', import.meta.url))
@@ -70,12 +72,21 @@ test('DataSourceSyncLogs surfaces deleted_items with titles and external IDs acr
   ]
 
   const props = reactive({ visible: false, dataSourceId: 'ds-feishu', dataSourceName: '飞书知识库' })
+  const locale = ref<'zh-CN' | 'en-US'>('zh-CN')
+  const messages = { 'zh-CN': zh.datasource.syncError, 'en-US': en.datasource.syncError }
   const exports: any = {}
   runInNewContext(compiled, {
     exports,
     require(name: string) {
       if (name === 'vue') return require('vue')
-      if (name === 'vue-i18n') return { useI18n: () => ({ t: (key: string) => key }) }
+      if (name === 'vue-i18n') return { useI18n: () => ({
+        t: (key: string) => {
+          const code = key.replace(/^datasource\.syncError\./, '')
+          return code.endsWith('_ssrf_blocked')
+            ? (messages[locale.value] as Record<string, string>)[code] || key
+            : key
+        },
+      }) }
       if (name === '@/api/datasource') return { async getSyncLogs() { return { data: logs } } }
       return { default: {} }
     },
@@ -134,6 +145,18 @@ test('DataSourceSyncLogs surfaces deleted_items with titles and external IDs acr
       }),
       '云盘目录/目录一/源码管理流程.png — 上传图片文件需要设置VLM模型',
     )
+
+    // DingTalk uses the same coded-error renderer as the existing connectors.
+    // The current viewer's translation takes precedence over backend fallbacks.
+    for (const currentLocale of ['zh-CN', 'en-US'] as const) {
+      locale.value = currentLocale
+      for (const code of ['dingtalk_ssrf_blocked', 'seafile_ssrf_blocked', 'nextcloud_ssrf_blocked']) {
+        assert.equal(
+          vm.formatSyncError({ title: '目录/文件.pdf', code, message: 'Backend fallback' }),
+          `目录/文件.pdf — ${(messages[currentLocale] as Record<string, string>)[code]}`,
+        )
+      }
+    }
   } finally {
     app.unmount()
   }

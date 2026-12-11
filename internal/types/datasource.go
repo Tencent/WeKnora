@@ -45,6 +45,9 @@ const (
 	ConnectorTypeSeafile     = "seafile"
 	ConnectorTypeNextcloud   = "nextcloud"
 
+	// ConnectorTypeDingTalkDrive syncs files from DingTalk Drive team spaces.
+	ConnectorTypeDingTalkDrive = "dingtalk_drive"
+
 	// Sync modes
 	SyncModeIncremental = "incremental"
 	SyncModeFull        = "full"

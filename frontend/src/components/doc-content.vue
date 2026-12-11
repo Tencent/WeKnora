@@ -949,6 +949,7 @@ const channelLabelMap: Record<string, string> = {
   feishu_drive: 'knowledgeBase.channelFeishuDrive',
   lark_drive: 'knowledgeBase.channelLarkDrive',
   dingtalk: 'knowledgeBase.channelDingtalk',
+  dingtalk_drive: 'knowledgeBase.channelDingtalkDrive',
   slack: 'knowledgeBase.channelSlack',
   im: 'knowledgeBase.channelIm',
   ima: 'knowledgeBase.channelIma',
