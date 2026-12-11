@@ -14,12 +14,14 @@ import {
   listResources,
   listResourcePage,
   resolveResourceAncestors,
+  resolveResources,
   deleteDataSource,
   putDataSourceCredentials,
   deleteDataSourceCredentials,
   switchDataSourceCredentialMode,
   type DataSource,
   type Resource,
+  type UnresolvedResourceTarget,
 } from '@/api/datasource'
 import SettingDrawer from '@/components/settings/SettingDrawer.vue'
 import DataSourceTypeIcon from './DataSourceTypeIcon.vue'
@@ -58,6 +60,10 @@ const DEFAULT_FEISHU_DISPLAY_NAME = '文档小助手（CSBU知识库）'
 const builtinFeishu = ref<{ enabled: boolean; display_name?: string }>({ enabled: false })
 const loadingBuiltinFeishu = ref(false)
 const originalFeishuSystemMode = ref(false)
+// True once a credential-mode switch has been persisted for this edit. The
+// switch neither changes resource_ids nor can be undone without destroying a
+// secret, so a later save failure must be reported rather than mimed away.
+const credentialModeCommitted = ref(false)
 
 function isSystemFeishuConnector(type: string): boolean {
   return type === 'feishu' || type === 'feishu_drive'
@@ -76,11 +82,40 @@ const feishuCredentialModeChanged = computed(() =>
 )
 
 function cleanupTempDraftOnModeChange() {
+  discardTargetPreviewDraft()
   if (!isEdit.value && tempDsId.value) {
     const staleId = tempDsId.value
     tempDsId.value = ''
     void deleteDataSource(staleId).catch(() => {})
   }
+}
+
+// Explicit-target state belongs to the platform-app credential mode. Switching
+// away from it (or switching type) discards anything typed or resolved.
+function resetFeishuTargets() {
+  feishuTargetInput.value = ''
+  feishuTargets.value = []
+  feishuTargetError.value = ''
+  loadingFeishuTargets.value = false
+  restoringFeishuTargets.value = false
+  feishuRestorePending.value = false
+}
+
+// seedFeishuTargetsFromSaved restores the saved selection as placeholders after
+// a custom→system switch, so the targets the source already syncs stay visible
+// (and the step-2 guard passes) instead of silently disappearing. Names resolve
+// through the resolve API once the user acts on them.
+function seedFeishuTargetsFromSaved() {
+  const saved = form.value.config.resource_ids || []
+  if (!isEdit.value || saved.length === 0) return
+  feishuTargets.value = saved.map(id => ({
+    resourceId: id,
+    name: id,
+    scopeType: id.includes(':') ? 'node' as const : 'space' as const,
+    url: '',
+    unavailable: false,
+  }))
+  syncFeishuSelection()
 }
 
 function useSystemConfluence() {
@@ -97,10 +132,14 @@ function useSystemConfluence() {
 
 function useSystemFeishu() {
   cleanupTempDraftOnModeChange()
+  resetFeishuTargets()
   const settings = { ...form.value.config.settings }
   settings.credential_source = 'system'
   form.value.config.settings = settings
   form.value.config.credentials = { credential_source: 'system' }
+  // Editing a source that already syncs wiki targets: keep them visible while
+  // the persisted row is still in custom mode, so the same edit can add more.
+  if (isEdit.value) seedFeishuTargetsFromSaved()
   replaceCredentialsMode.value = false
   pendingRemoveCredentials.value = false
   testErrorMsg.value = ''
@@ -113,6 +152,7 @@ function useSystemFeishu() {
 
 function useCustomFeishu() {
   cleanupTempDraftOnModeChange()
+  resetFeishuTargets()
   const settings = { ...form.value.config.settings }
   delete settings.credential_source
   form.value.config.settings = settings
@@ -590,6 +630,277 @@ function classifyDriveLoadError(e: any): string {
   return raw || t('datasource.resourceLoadFailed')
 }
 
+// --- Explicit wiki targets (platform-managed Feishu app) ---
+//
+// The platform app is a tenant-wide identity: listing its wiki spaces would
+// disclose every team's space names to anyone who can open this picker. A
+// `feishu` source bound to it therefore has no space tree at all — the user
+// pastes one or more wiki space/node links (or bare tokens) and the backend
+// resolves only those. The same refusal exists in the connector, so the HTTP
+// API cannot be used to enumerate spaces either.
+//
+// Resolving a target proves the *application* can read it, not that the
+// requesting user personally can: this picker is a scope selector, not a
+// permission boundary.
+const usesSystemFeishuWiki = computed(() =>
+  form.value.type === 'feishu' && usesSystemFeishu.value,
+)
+
+interface FeishuTarget {
+  /** Persisted resource ID: a space_id, or "spaceID:nodeToken". */
+  resourceId: string
+  name: string
+  scopeType: 'space' | 'node'
+  url: string
+  /** Saved ID the platform app can no longer read; kept until the user removes it. */
+  unavailable: boolean
+}
+
+const feishuTargetInput = ref('')
+const feishuTargets = ref<FeishuTarget[]>([])
+const feishuTargetError = ref('')
+const loadingFeishuTargets = ref(false)
+/** Edit mode: true until the saved resource_ids have been re-validated. */
+const restoringFeishuTargets = ref(false)
+/** Edit mode: set at open time, consumed once the platform app profile is known. */
+const feishuRestorePending = ref(false)
+/**
+ * Edit mode only: an independent paused data source used to resolve newly added
+ * targets while the persisted row is still in custom-app mode. It lets the same
+ * edit add targets without mutating the original before Save.
+ */
+const targetPreviewDsId = ref('')
+
+function syncFeishuSelection() {
+  selectedResourceIds.value = feishuTargets.value.map(target => target.resourceId)
+}
+
+function feishuTargetFromResource(resource: Resource): FeishuTarget {
+  return {
+    resourceId: resource.external_id,
+    name: resource.name || resource.external_id,
+    scopeType: resource.scope_type === 'node' ? 'node' : 'space',
+    url: resource.url || '',
+    unavailable: false,
+  }
+}
+
+function applyFeishuResolution(resources: Resource[], unresolved: UnresolvedResourceTarget[] = []) {
+  const resolved = new Map(resources.map(resource => [resource.external_id, resource]))
+  const unavailable = new Set(unresolved.map(item => item.resource_id))
+  const next: FeishuTarget[] = []
+  const seen = new Set<string>()
+  // Keep the user's/saved order: resolved first, then unavailable placeholders.
+  for (const resource of resources) {
+    if (seen.has(resource.external_id)) continue
+    seen.add(resource.external_id)
+    next.push(feishuTargetFromResource(resource))
+  }
+  for (const item of unresolved) {
+    if (seen.has(item.resource_id) || resolved.has(item.resource_id)) continue
+    seen.add(item.resource_id)
+    next.push({
+      resourceId: item.resource_id,
+      name: item.resource_id,
+      scopeType: item.resource_id.includes(':') ? 'node' : 'space',
+      url: '',
+      unavailable: unavailable.has(item.resource_id),
+    })
+  }
+  feishuTargets.value = next
+  syncFeishuSelection()
+}
+
+// ensureTargetDataSource creates (or refreshes) the paused draft the resolve API
+// runs against. Resolving requires the platform-app (system) credential mode to
+// already be persisted, which is why create mode writes it before the first call.
+async function ensureTargetDataSource(): Promise<string> {
+  if (tempDsId.value) {
+    if (!isEdit.value) {
+      await updateDataSource(tempDsId.value, {
+        ...form.value,
+        config: buildConfigPayload(),
+        knowledge_base_id: props.kbId,
+        status: 'paused',
+      } as any)
+    }
+    return tempDsId.value
+  }
+  const res = await createDataSource({
+    ...form.value,
+    config: buildConfigPayload(),
+    knowledge_base_id: props.kbId,
+    status: 'paused',
+  } as any)
+  const created = res?.data || res
+  if (!created?.id) throw new Error(t('datasource.resourceLoadFailed'))
+  tempDsId.value = created.id
+  return created.id
+}
+
+// targetResolveDataSource returns a data source the resolve API can safely run
+// against. In edit mode the persisted row may still be in custom-app mode (the
+// credential switch only commits on Save), so resolving against it would fail
+// with "mode unsupported" — and updating it would mutate the original before
+// the user saves. Instead an independent paused preview source is created once
+// and reused; the original is untouched, and the same edit can add targets.
+async function targetResolveDataSource(): Promise<string> {
+  if (!isEdit.value) return ensureTargetDataSource()
+  if (!feishuCredentialModeChanged.value) return tempDsId.value
+  if (targetPreviewDsId.value) return targetPreviewDsId.value
+  const res = await createDataSource({
+    ...form.value,
+    config: buildConfigPayload(),
+    knowledge_base_id: props.kbId,
+    status: 'paused',
+  } as any)
+  const created = res?.data || res
+  if (!created?.id) throw new Error(t('datasource.resourceLoadFailed'))
+  targetPreviewDsId.value = created.id
+  return created.id
+}
+
+// discardTargetPreviewDraft deletes the preview source, if one was created.
+function discardTargetPreviewDraft() {
+  const staleId = targetPreviewDsId.value
+  targetPreviewDsId.value = ''
+  if (staleId) void deleteDataSource(staleId).catch(() => {})
+}
+
+// loadFeishuTarget resolves the pasted link/token and appends it to the target
+// list. Only the named target is read; no other space is ever listed.
+async function loadFeishuTarget() {
+  if (loadingFeishuTargets.value) return
+  const input = feishuTargetInput.value.trim()
+  if (!input) {
+    feishuTargetError.value = t('datasource.feishuSystem.targetRequired')
+    return
+  }
+  feishuTargetError.value = ''
+  const session = resourceSession
+  loadingFeishuTargets.value = true
+  try {
+    const dsId = await targetResolveDataSource()
+    if (session !== resourceSession) return
+    const resolution = await resolveResources(dsId, { input })
+    if (session !== resourceSession) return
+    const resources = resolution?.resources || []
+    const unresolved = resolution?.unresolved || []
+    if (resources.length === 0 && unresolved.length === 0) {
+      feishuTargetError.value = t('datasource.feishuSystem.targetNotFound')
+      return
+    }
+    if (resources.length === 0) {
+      feishuTargetError.value = t('datasource.feishuSystem.targetForbidden')
+      return
+    }
+    const known = new Set(feishuTargets.value.map(target => target.resourceId))
+    const additions = resources.filter(resource => !known.has(resource.external_id))
+    if (additions.length === 0) {
+      MessagePlugin.warning(t('datasource.feishuSystem.targetDuplicate'))
+      return
+    }
+    feishuTargets.value = [...feishuTargets.value, ...additions.map(feishuTargetFromResource)]
+    syncFeishuSelection()
+    feishuTargetInput.value = ''
+  } catch (e: any) {
+    if (session !== resourceSession) return
+    feishuTargetError.value = classifyFeishuTargetError(e)
+  } finally {
+    if (session === resourceSession) loadingFeishuTargets.value = false
+  }
+}
+
+// restoreFeishuTargets re-validates the saved resource_ids through the resolve
+// API. It deliberately never calls listResources without parent_id: restoring a
+// historical selection must not enumerate the platform app's other spaces.
+async function restoreFeishuTargets() {
+  feishuRestorePending.value = false
+  const saved = form.value.config.resource_ids || []
+  if (!tempDsId.value || saved.length === 0) {
+    feishuTargets.value = []
+    syncFeishuSelection()
+    return
+  }
+  // Editing a source that is only now switching to the platform app: the
+  // persisted row is still in custom mode, so the resolve API would reject it.
+  // Keep the saved IDs verbatim (they are already wiki resource IDs) and let the
+  // user re-specify or remove them; names resolve on the next edit.
+  if (feishuCredentialModeChanged.value) {
+    seedFeishuTargetsFromSaved()
+    return
+  }
+  const session = resourceSession
+  restoringFeishuTargets.value = true
+  feishuTargetError.value = ''
+  try {
+    const resolution = await resolveResources(tempDsId.value, { resource_ids: [...saved] })
+    if (session !== resourceSession) return
+    applyFeishuResolution(resolution?.resources || [], resolution?.unresolved || [])
+    // Anything the API neither resolved nor reported is unknown to us; keep the
+    // saved ID so saving never silently drops a selection.
+    const known = new Set(feishuTargets.value.map(target => target.resourceId))
+    const missing = saved.filter(id => !known.has(id))
+    if (missing.length > 0) {
+      feishuTargets.value = [
+        ...feishuTargets.value,
+        ...missing.map(id => ({
+          resourceId: id,
+          name: id,
+          scopeType: id.includes(':') ? 'node' as const : 'space' as const,
+          url: '',
+          unavailable: true,
+        })),
+      ]
+      syncFeishuSelection()
+    }
+  } catch (e: any) {
+    if (session !== resourceSession) return
+    // Do not fall back to listing: show the saved IDs as unavailable instead.
+    feishuTargets.value = saved.map(id => ({
+      resourceId: id,
+      name: id,
+      scopeType: id.includes(':') ? 'node' as const : 'space' as const,
+      url: '',
+      unavailable: true,
+    }))
+    syncFeishuSelection()
+    feishuTargetError.value = classifyFeishuTargetError(e)
+  } finally {
+    if (session === resourceSession) restoringFeishuTargets.value = false
+  }
+}
+
+// classifyFeishuTargetError turns a resolve failure into the same actionable
+// hints as the Drive picker, without echoing provider/credential detail.
+function classifyFeishuTargetError(e: any): string {
+  const status = Number(e?.status || 0)
+  const reason = String(e?.reason || '')
+  const raw = String(e?.message || e?.error || '')
+  const lower = raw.toLowerCase()
+  if (status === 503 || lower.includes('platform feishu application')) {
+    return t('datasource.feishuSystem.platformAppUnavailable')
+  }
+  if (reason === 'invalid' || status === 400) {
+    return t('datasource.feishuSystem.targetInvalid')
+  }
+  if (reason === 'forbidden' || reason === 'not_found' || status === 403) {
+    return t('datasource.feishuSystem.targetForbidden')
+  }
+  return raw || t('datasource.feishuSystem.targetLoadFailed')
+}
+
+function removeFeishuTarget(resourceId: string) {
+  feishuTargets.value = feishuTargets.value.filter(target => target.resourceId !== resourceId)
+  syncFeishuSelection()
+}
+
+function feishuTargetScopeLabel(target: FeishuTarget): string {
+  return target.scopeType === 'node'
+    ? t('datasource.feishuSystem.scopeNode')
+    : t('datasource.feishuSystem.scopeSpace')
+}
+
 // Shared children/parent indexes — used by tree rendering and selection logic
 const childrenMap = computed(() => {
   const map = new Map<string, Resource[]>()
@@ -1012,6 +1323,8 @@ watch(visible, async (v) => {
   if (!v) {
     const abandonedId = !isEdit.value ? tempDsId.value : ''
     tempDsId.value = ''
+    // An edit-mode target preview is always ours, whatever the mode.
+    discardTargetPreviewDraft()
     if (abandonedId) {
       try {
         await deleteDataSource(abandonedId)
@@ -1025,6 +1338,8 @@ watch(visible, async (v) => {
   testResult.value = ''
   testErrorMsg.value = ''
   tempDsId.value = ''
+  targetPreviewDsId.value = ''
+  credentialModeCommitted.value = false
   prereqExpanded.value = false
   pendingRemoveCredentials.value = false
   resources.value = []
@@ -1036,6 +1351,12 @@ watch(visible, async (v) => {
   driveFolderToken.value = ''
   driveFolderTokenError.value = ''
   driveRootLoaded.value = false
+  feishuTargetInput.value = ''
+  feishuTargets.value = []
+  feishuTargetError.value = ''
+  loadingFeishuTargets.value = false
+  restoringFeishuTargets.value = false
+  feishuRestorePending.value = false
   rssAuthHeaders.value = []
   gitlabProjects.value = []
 
@@ -1087,6 +1408,19 @@ watch(visible, async (v) => {
       }
     }
     tempDsId.value = props.dataSource.id
+    // A platform-app wiki source has no space tree. Show the saved targets
+    // immediately as pending, then re-validate them through the resolve API
+    // (never through listResources without parent_id, which is refused).
+    if (usesSystemFeishuWiki.value && (form.value.config.resource_ids || []).length > 0) {
+      feishuTargets.value = form.value.config.resource_ids.map(id => ({
+        resourceId: id,
+        name: id,
+        scopeType: id.includes(':') ? 'node' as const : 'space' as const,
+        url: '',
+        unavailable: false,
+      }))
+      feishuRestorePending.value = true
+    }
   } else {
     replaceCredentialsMode.value = false
     credentialsConfigured.value = false
@@ -1129,6 +1463,12 @@ watch(visible, async (v) => {
     } else if (isEdit.value && usesSystemFeishu.value && !builtinFeishu.value.enabled) {
       testResult.value = 'error'
       testErrorMsg.value = t('datasource.feishuSystem.platformAppUnavailable')
+    }
+    // Saved wiki targets are re-validated only once the platform app profile is
+    // known, so an unavailable platform app shows its own error instead of a
+    // misleading "target forbidden".
+    if (session === resourceSession && usesSystemFeishuWiki.value && feishuRestorePending.value) {
+      void restoreFeishuTargets()
     }
   } catch {
     if (session === resourceSession) {
@@ -1513,6 +1853,10 @@ async function nextStep() {
       return
     }
   }
+  if (step.value === 2 && usesSystemFeishuWiki.value && feishuTargets.value.length === 0) {
+    MessagePlugin.warning(t('datasource.feishuSystem.targetRequired'))
+    return
+  }
   step.value++
   if (step.value === 2) {
     // Drive connectors need a user-supplied folder_token before listing.
@@ -1526,6 +1870,10 @@ async function nextStep() {
       return
     }
     if (isGitLabConnector(form.value.type)) return
+    // A platform-app wiki source has no space tree to list: the user resolves
+    // explicitly named targets instead. Listing here would enumerate every
+    // space the platform app can reach (refused by the connector anyway).
+    if (usesSystemFeishuWiki.value) return
     loadResources()
   }
 }
@@ -1566,6 +1914,7 @@ async function switchFeishuCredentialModeIfNeeded(dsId: string): Promise<boolean
   }
   try {
     await switchDataSourceCredentialMode(dsId, targetMode, credentialsPayload)
+    credentialModeCommitted.value = true
     originalFeishuSystemMode.value = usesSystemFeishu.value
     credentialsConfigured.value = true
     replaceCredentialsMode.value = false
@@ -1576,6 +1925,13 @@ async function switchFeishuCredentialModeIfNeeded(dsId: string): Promise<boolean
     return false
   }
 }
+
+// When the credential-mode switch is already persisted but the subsequent data
+// source update fails, the dialog must not pretend nothing was saved: the mode
+// change is irreversible in both directions (custom -> system erases the old
+// secret; system -> custom erases what the user just typed). The row itself
+// stays consistent because the switch never touches resource_ids — it keeps the
+// pre-edit scope — so the failure is surfaced and a retry only re-runs the PUT.
 
 // In edit mode, when the user opted in to Replace credentials and typed at
 // least one value, commit it to /credentials before the main PUT. Aborts
@@ -1657,13 +2013,24 @@ async function handleSubmit() {
     }
 
     emit('saved')
+    // The preview source only existed to resolve targets during editing; the
+    // original row now carries the final selection, so drop the preview.
+    discardTargetPreviewDraft()
     // Clear before close — otherwise the visible watcher treats the just-saved
     // row as an abandoned temp draft and DELETEs it (loadResources creates the
     // row early at step 2 with tempDsId).
     tempDsId.value = ''
+    credentialModeCommitted.value = false
     visible.value = false
   } catch (e: any) {
-    MessagePlugin.error(e?.message || e?.error || t('datasource.saveFailed'))
+    if (credentialModeCommitted.value) {
+      // The mode switch already landed; only the data source update failed.
+      // Say so plainly: re-opening the editor shows the new mode and the old
+      // (unchanged) resource scope, and saving again applies the new selection.
+      MessagePlugin.error(t('datasource.feishuSystem.modeSavedScopePending'))
+    } else {
+      MessagePlugin.error(e?.message || e?.error || t('datasource.saveFailed'))
+    }
   }
   submitting.value = false
 }
@@ -2217,8 +2584,74 @@ const drawerConfirmText = computed(() => {
       </template>
       <template v-else>
       <h4 class="setting-drawer__section-title">{{ t('datasource.step.resources') }}</h4>
-      <p class="ds-resource-hint">{{ t('datasource.resourceHint') }}</p>
+      <p class="ds-resource-hint">
+        {{ usesSystemFeishuWiki ? t('datasource.feishuSystem.targetHint') : t('datasource.resourceHint') }}
+      </p>
 
+      <!-- Explicit wiki targets: the platform-managed Feishu app is a
+           tenant-wide identity, so this picker never lists spaces. The user
+           names each target (link or token); only those are resolved. -->
+      <div v-if="usesSystemFeishuWiki" class="feishu-target-picker">
+        <label class="drive-folder-input__label required">{{ t('datasource.feishuSystem.targetLabel') }}</label>
+        <div class="drive-folder-input__row">
+          <t-input
+            v-model="feishuTargetInput"
+            :placeholder="t('datasource.feishuSystem.targetPlaceholder')"
+            :status="feishuTargetError ? 'error' : 'default'"
+            :tips="feishuTargetError || t('datasource.feishuSystem.targetTips')"
+            clearable
+            @enter="loadFeishuTarget"
+            @input="feishuTargetError = ''"
+          />
+          <t-button theme="primary" :loading="loadingFeishuTargets" @click="loadFeishuTarget">
+            {{ t('datasource.feishuSystem.targetAdd') }}
+          </t-button>
+        </div>
+
+        <div v-if="restoringFeishuTargets" class="ds-loading-center"><t-loading /></div>
+        <ul v-else-if="feishuTargets.length" class="feishu-target-list" role="list">
+          <li
+            v-for="target in feishuTargets"
+            :key="target.resourceId"
+            class="feishu-target-item"
+            :class="{ 'is-unavailable': target.unavailable }"
+            role="listitem"
+          >
+            <t-icon :name="target.scopeType === 'space' ? 'root-list' : 'file'" size="16px" />
+            <span class="feishu-target-item__name" :title="target.name">{{ target.name }}</span>
+            <t-tag size="small" variant="light">{{ feishuTargetScopeLabel(target) }}</t-tag>
+            <t-tag v-if="target.unavailable" size="small" theme="warning" variant="light">
+              {{ t('datasource.feishuSystem.targetUnavailable') }}
+            </t-tag>
+            <code v-if="target.unavailable" class="feishu-target-item__id">{{ target.resourceId }}</code>
+            <a
+              v-if="target.url && !target.unavailable"
+              :href="target.url"
+              target="_blank"
+              rel="noopener noreferrer"
+              class="feishu-target-item__link"
+              :aria-label="t('datasource.feishuSystem.targetOpen')"
+            >
+              <t-icon name="link" size="14px" />
+            </a>
+            <button
+              type="button"
+              class="feishu-target-item__remove"
+              :aria-label="t('datasource.feishuSystem.targetRemove')"
+              :disabled="loadingFeishuTargets"
+              @click="removeFeishuTarget(target.resourceId)"
+            >
+              <t-icon name="close" size="14px" />
+            </button>
+          </li>
+        </ul>
+        <p v-else-if="!restoringFeishuTargets" class="ds-resource-hint">
+          {{ t('datasource.feishuSystem.targetEmpty') }}
+        </p>
+        <p class="ds-resource-hint">{{ t('datasource.feishuSystem.targetScopeHint') }}</p>
+      </div>
+
+      <template v-if="!usesSystemFeishuWiki">
       <!-- Drive (云盘) root input: shown alongside the tree (not as a switch).
            The user supplies a folder_token (or a Drive folder URL) and clicks
            "load"; the tree below stays as a placeholder until load succeeds.
@@ -2422,6 +2855,7 @@ const drawerConfirmText = computed(() => {
           </a>
         </div>
       </div>
+      </template>
       </template>
     </section>
 
@@ -3039,6 +3473,80 @@ const drawerConfirmText = computed(() => {
   font-size: var(--app-text-sm);
   line-height: 1.5;
   color: var(--td-text-color-placeholder);
+}
+
+/* Explicit wiki targets: the platform-app picker never lists spaces, so the
+   resolved targets are shown as a removable list instead of a tree. */
+.feishu-target-picker {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 12px;
+  border: 1px solid var(--td-border-level-1-color);
+  border-radius: var(--app-radius-sm);
+  background: var(--td-bg-color-container);
+}
+
+.feishu-target-list {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.feishu-target-item {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 8px;
+  border-radius: var(--app-radius-sm);
+  background: var(--td-bg-color-page);
+  font-size: var(--app-text-sm);
+
+  &.is-unavailable {
+    opacity: 0.85;
+    border: 1px dashed var(--td-warning-color);
+  }
+}
+
+.feishu-target-item__name {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  color: var(--td-text-color-primary);
+}
+
+.feishu-target-item__id {
+  font-size: var(--app-text-xs);
+  color: var(--td-text-color-placeholder);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  max-width: 180px;
+}
+
+.feishu-target-item__link,
+.feishu-target-item__remove {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  padding: 2px;
+  border: 0;
+  background: none;
+  color: var(--td-text-color-placeholder);
+  cursor: pointer;
+
+  &:hover {
+    color: var(--td-text-color-primary);
+  }
+}
+
+.feishu-target-item__remove:disabled {
+  cursor: not-allowed;
+  opacity: 0.5;
 }
 
 .resource-picker {

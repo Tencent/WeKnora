@@ -52,6 +52,9 @@ const (
 	// Office opening-password encryption; HTTP and MCP share this stable code.
 	ErrOfficeEncrypted ErrorCode = 2400
 
+	// Distinct from upstream's numeric allocation and the Office encryption code.
+	ErrImportPrerequisiteMissing ErrorCode = 2401
+
 	// Add more error codes here
 )
 

@@ -52,7 +52,7 @@ func (s *DataSourceService) ingestOrdinaryItem(ctx context.Context, ds *types.Da
 	if item.ReplacesSubtree {
 		return false, errors.New("ordinary source subtree replacement requires durable child reconciliation")
 	}
-	if item.ExternalID == "" || (len(item.Content) == 0 && item.URL == "") {
+	if item.ExternalID == "" || (len(item.Content) == 0 && item.URL == "" && !isEmptyGitLabFile(ds, item)) {
 		return false, errors.New("ordinary source requires content or URL and a stable external identity")
 	}
 	repo := s.knowledgeService.GetRepository()
@@ -75,12 +75,12 @@ func (s *DataSourceService) ingestOrdinaryItem(ctx context.Context, ds *types.Da
 		}
 		receipt, err := store.PrepareOrdinarySink(ctx, requested)
 		if err != nil {
-			return err
+			return sourceAdmissionFailure("receipt_prepare", err)
 		}
 		updated = receipt.PreviousID != ""
 		candidate, readErr := repo.GetKnowledgeByID(ctx, ds.TenantID, id)
 		if readErr != nil && !errors.Is(readErr, repository.ErrKnowledgeNotFound) {
-			return readErr
+			return sourceAdmissionFailure("knowledge_lookup", readErr)
 		}
 		if errors.Is(readErr, repository.ErrKnowledgeNotFound) {
 			candidate = nil
@@ -119,7 +119,7 @@ func (s *DataSourceService) ingestOrdinaryItem(ctx context.Context, ds *types.Da
 					ID:       id,
 					Metadata: metadata,
 				})
-			if len(item.Content) > 0 {
+			if len(item.Content) > 0 || isEmptyGitLabFile(ds, item) {
 				fh, fileErr := bytesToFileHeader(item.Content, item.FileName)
 				if fileErr != nil {
 					return fileErr
@@ -135,7 +135,7 @@ func (s *DataSourceService) ingestOrdinaryItem(ctx context.Context, ds *types.Da
 				// authoritative row AND exact durable intent accept the item.
 				candidate, readErr = repo.GetKnowledgeByID(ctx, ds.TenantID, id)
 				if readErr != nil || candidate == nil {
-					return errors.Join(err, readErr)
+					return sourceAdmissionFailure("knowledge_persistence_or_dispatch", errors.Join(err, readErr))
 				}
 			}
 		}
@@ -152,7 +152,7 @@ func (s *DataSourceService) ingestOrdinaryItem(ctx context.Context, ds *types.Da
 		}
 		op, err := dispatch.GetKnowledgeDispatch(ctx, ds.TenantID, id)
 		if err != nil {
-			return err
+			return sourceAdmissionFailure("dispatch_receipt", err)
 		}
 		var intent types.KnowledgeDispatch
 		if err := json.Unmarshal(op.Payload, &intent); err != nil {
@@ -164,7 +164,7 @@ func (s *DataSourceService) ingestOrdinaryItem(ctx context.Context, ds *types.Da
 			return errOrdinarySinkAttention
 		}
 		if err := store.CheckOrdinarySink(ctx, receipt); err != nil {
-			return err
+			return sourceAdmissionFailure("source_receipt_revalidation", err)
 		}
 		// A pending/failed model is owned by its durable processing lane. The
 		// connector cursor can now include new documents, so a later source

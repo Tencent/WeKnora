@@ -181,6 +181,10 @@ func runSyncMode[N any](
 	// Overlapping selected roots can list the same logical document. A matching
 	// completed reparse receipt never needs a second export or embedding pass.
 	reparsedVersions := map[string]string{}
+	// A data source may name a space and a node inside it (or a node and one of
+	// its ancestors). Document identity is the node token, so the second root
+	// must record membership without exporting the same document again.
+	exportedDocuments := map[string]bool{}
 	// Upstream #4736: unchanged nodes earn durable progress too. Unlike the
 	// upstream warning-only callback, an unconfirmed checkpoint is fatal here.
 	checkpointProcessed := func() error {
@@ -237,6 +241,18 @@ func runSyncMode[N any](
 			editTimeStr := ops.EditTime(node)
 			observeDocument(h, resourceID, tok, "discovered")
 			if plan.deferred(resourceID, tok) {
+				continue
+			}
+			// Parent/child-overlapping targets ("space" and "space:node") list
+			// this document more than once. The first root that exported it owns
+			// the content; later roots only record membership so the cursor and
+			// deletion detection stay correct, and no second export is issued.
+			if exportedDocuments[tok] {
+				newTimes[resourceID][tok] = editTimeStr
+				observeDocument(h, resourceID, tok, "unchanged")
+				if err := checkpointProcessed(); err != nil {
+					return nil, err
+				}
 				continue
 			}
 
@@ -403,6 +419,7 @@ func runSyncMode[N any](
 						}
 					}
 					if accepted {
+						exportedDocuments[tok] = true
 						plan.accepted(resourceID, tok)
 					}
 				} else {

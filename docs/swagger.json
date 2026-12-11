@@ -2318,6 +2318,74 @@
                 }
             }
         },
+        "/datasource/{id}/resources/resolve": {
+            "post": {
+                "description": "Resolve wiki space/node targets a user explicitly named (link or token), or restore previously saved resource IDs. Only the named targets are read; the platform application never lists its other reachable spaces. Requires a Feishu wiki source bound to the platform-managed application.",
+                "consumes": [
+                    "application/json"
+                ],
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "DataSource"
+                ],
+                "summary": "Resolve explicitly named resources",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "Data source ID",
+                        "name": "id",
+                        "in": "path",
+                        "required": true
+                    },
+                    {
+                        "description": "Either input (link/token) or resource_ids (saved IDs), not both",
+                        "name": "request",
+                        "in": "body",
+                        "required": true,
+                        "schema": {
+                            "$ref": "#/definitions/github_com_Tencent_WeKnora_internal_types.ResourceTargetRequest"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/github_com_Tencent_WeKnora_internal_types.ResourceTargetResolution"
+                        }
+                    },
+                    "400": {
+                        "description": "Bad Request",
+                        "schema": {
+                            "type": "object",
+                            "additionalProperties": {
+                                "type": "string"
+                            }
+                        }
+                    },
+                    "403": {
+                        "description": "Forbidden",
+                        "schema": {
+                            "type": "object",
+                            "additionalProperties": {
+                                "type": "string"
+                            }
+                        }
+                    },
+                    "404": {
+                        "description": "Not Found",
+                        "schema": {
+                            "type": "object",
+                            "additionalProperties": {
+                                "type": "string"
+                            }
+                        }
+                    }
+                }
+            }
+        },
         "/datasource/{id}/resources": {
             "get": {
                 "description": "List resources available for sync in the external system. Pass parent_id to lazily load the direct children of a resource (used for large hierarchical sources such as Feishu wiki).",
@@ -21723,12 +21791,58 @@
                     "description": "For hierarchical resources (parent ID if applicable)",
                     "type": "string"
                 },
+                "scope_type": {
+                    "description": "ScopeType is set only when the resource was resolved from an explicit target: space for a whole wiki space, node for a wiki node.",
+                    "type": "string"
+                },
                 "type": {
                     "description": "Resource type (document, folder, space, page, etc.)",
                     "type": "string"
                 },
                 "url": {
                     "description": "URL to access in external system",
+                    "type": "string"
+                }
+            }
+        },
+        "github_com_Tencent_WeKnora_internal_types.ResourceTargetRequest": {
+            "type": "object",
+            "properties": {
+                "input": {
+                    "type": "string"
+                },
+                "resource_ids": {
+                    "type": "array",
+                    "items": {
+                        "type": "string"
+                    }
+                }
+            }
+        },
+        "github_com_Tencent_WeKnora_internal_types.ResourceTargetResolution": {
+            "type": "object",
+            "properties": {
+                "resources": {
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/github_com_Tencent_WeKnora_internal_types.Resource"
+                    }
+                },
+                "unresolved": {
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/github_com_Tencent_WeKnora_internal_types.UnresolvedResourceTarget"
+                    }
+                }
+            }
+        },
+        "github_com_Tencent_WeKnora_internal_types.UnresolvedResourceTarget": {
+            "type": "object",
+            "properties": {
+                "reason": {
+                    "type": "string"
+                },
+                "resource_id": {
                     "type": "string"
                 }
             }

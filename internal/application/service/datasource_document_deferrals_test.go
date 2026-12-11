@@ -19,6 +19,8 @@ func TestDocumentDeferralOutcomes(t *testing.T) {
 		{"partial_unsupported", types.SyncResult{Unsupported: 2}, types.SyncLogStatusPartial},
 		{"success", types.SyncResult{Created: 2, Unchanged: 3}, types.SyncLogStatusSuccess},
 		{"failed_only", types.SyncResult{Failed: 1}, types.SyncLogStatusFailed},
+		{"durable_failed_only", types.SyncResult{Failed: 1, DurableItemFailures: 1}, types.SyncLogStatusPartial},
+		{"mixed_unowned_failure", types.SyncResult{Failed: 2, DurableItemFailures: 1}, types.SyncLogStatusFailed},
 		{"partial_failure", types.SyncResult{Failed: 1, Unchanged: 2}, types.SyncLogStatusPartial},
 	} {
 		t.Run(tc.name,
