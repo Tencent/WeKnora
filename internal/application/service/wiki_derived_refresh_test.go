@@ -21,6 +21,56 @@ type derivedRefreshModel struct {
 	hook   func()
 }
 
+func TestWikiDerivedRefreshOutputContract(t *testing.T) {
+	for _, tc := range []struct {
+		name, answer     string
+		supported, valid bool
+	}{
+		{
+			"json_supported",
+			`{"supported":true,"summary":"Current facts","markdown":"# Subject\n\nCurrent verified facts."}`,
+			true, true,
+		},
+		{"json_historical", `{"supported":false,"summary":"","markdown":""}`, false, true},
+		{
+			"fenced_json",
+			"```json\n{\"supported\":true,\"summary\":\"事实\",\"markdown\":\"# 主题\\n\\n当前事实\"}\n```",
+			true, true,
+		},
+		{"legacy_ascii", "SUMMARY: Facts\n# Subject\nCurrent verified facts.", true, true},
+		{"legacy_fullwidth", "  SUMMARY：事实\n# 主题\n当前事实。  ", true, true},
+		{"legacy_historical", "WIKI_SUBJECT_UNSUPPORTED", false, true},
+		{"summary_without_body", "SUMMARY: Facts", false, false},
+		{"missing_support_decision", `{"summary":"Facts","markdown":"# Subject"}`, false, false},
+		{"unsupported_with_prose", `{"supported":false,"summary":"","markdown":"Old unsupported prose"}`, false, false},
+		{"supported_without_body", `{"supported":true,"summary":"Facts","markdown":""}`, false, false},
+		{
+			"extra_fields",
+			`{"supported":true,"summary":"Facts","markdown":"# Subject","sources":["unknown"]}`,
+			false, false,
+		},
+		{"trailing_object", `{"supported":false,"summary":"","markdown":""}{"supported":true}`, false, false},
+		{"unstructured_output", "# Subject\nUnclassified response", false, false},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			supported, summary, body, err := parseWikiDerivedRefreshResult(tc.answer)
+			if !tc.valid {
+				require.ErrorContains(t, err, "wiki_derived_refresh_invalid_output")
+				return
+			}
+			require.NoError(t, err)
+			require.Equal(t, tc.supported, supported)
+			if supported {
+				require.NotEmpty(t, summary)
+				require.NotEmpty(t, body)
+			} else {
+				require.Empty(t, summary)
+				require.Empty(t, body)
+			}
+		})
+	}
+}
+
 func checkDerivedSQLiteRefusal(t *testing.T, db *gorm.DB, old *types.WikiPage, err error) bool {
 	t.Helper()
 	if db.Name() != "sqlite" {
@@ -64,6 +114,23 @@ func TestWikiDerivedRefreshSchedulesOmittedSealedPages(t *testing.T) {
 	require.True(t, updates[0].DerivedRefresh)
 	_, err = svc.wikiService.GetPageBySlug(ctx, "public-two", old.Slug)
 	require.ErrorIs(t, err, repository.ErrWikiPageNotFound, "scheduling metadata must not expose stale prose")
+}
+
+func TestWikiDerivedRefreshKeepsStaleTitleIdentityWithoutReadingBody(t *testing.T) {
+	_, svc, old := wikiPublishedSourceRefreshFixture(t, false)
+	ctx, err := svc.personalWikiProofContext(context.Background(), "public-two", "public-two-doc")
+	require.NoError(t, err)
+	updates := reconcileWikiDerivedRefresh(ctx, WikiPendingOp{KnowledgeID: "public-two-doc"}, []SlugUpdate{
+		{Slug: "concept/another-romanization", Type: old.PageType, Item: extractedItem{Name: " " + old.Title + " "}},
+		{Slug: "entity/different-type", Type: types.WikiPageTypeEntity, Item: extractedItem{Name: old.Title}},
+		{Slug: "concept/distinct-subject", Type: old.PageType, Item: extractedItem{Name: old.Title + " distinct"}},
+	})
+	require.Len(t, updates, 3)
+	require.NotContains(t, []string{updates[0].Slug, updates[1].Slug, updates[2].Slug}, "concept/another-romanization")
+	require.Equal(t, old.Slug, updates[2].Slug)
+	require.True(t, updates[2].DerivedRefresh)
+	_, err = svc.wikiService.GetPageBySlug(ctx, "public-two", old.Slug)
+	require.ErrorIs(t, err, repository.ErrWikiPageNotFound)
 }
 
 // This regression uses only pre-existing APIs and fails on main 1bd713001:
