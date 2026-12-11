@@ -44,6 +44,11 @@ func TestWikiInputTracePostgresBatchDraftPublication(t *testing.T) {
 		Slug: "concept/publication-co", Title: "Verified co-source", Content: "Actual co-source contribution",
 		Status: "published", PageType: "concept", Version: 1, SourceRefs: types.StringArray{"publication-co-source"}}
 	require.NoError(t, repo.Create(coTrace, coPage))
+	// A model input snapshot cannot read output created after it began.
+	// Start a fresh generation which can legitimately consume this co-source.
+	work, _, err = repository.BeginWikiDocumentRefreshGeneration(
+		context.Background(), repo, "public-two", "public-two-doc")
+	require.NoError(t, err)
 	produce, _ := repository.StartWikiInputTrace(repository.WikiMapInputContext(work), "public-two-doc")
 	_, err = repo.GetBySlug(produce, "public-two", coPage.Slug)
 	require.NoError(t, err)
