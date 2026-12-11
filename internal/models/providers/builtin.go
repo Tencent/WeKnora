@@ -30,6 +30,7 @@ func Builtins() []*Definition {
 		newPineconeProvider(),
 		newQianfanProvider(),
 		newQiniuProvider(),
+		newRapidMLXProvider(),
 		newRequestyProvider(),
 		newRuncrateProvider(),
 		newSiliconflowProvider(),
