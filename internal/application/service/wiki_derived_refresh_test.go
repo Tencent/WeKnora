@@ -32,7 +32,11 @@ func TestWikiDerivedRefreshOutputContract(t *testing.T) {
 			true, true,
 		},
 		{"json_historical", `{"supported":false,"summary":"","markdown":""}`, false, true},
-		{"fenced_json", "```json\n{\"supported\":true,\"summary\":\"事实\",\"markdown\":\"# 主题\\n\\n当前事实\"}\n```", true, true},
+		{
+			"fenced_json",
+			"```json\n{\"supported\":true,\"summary\":\"事实\",\"markdown\":\"# 主题\\n\\n当前事实\"}\n```",
+			true, true,
+		},
 		{"legacy_ascii", "SUMMARY: Facts\n# Subject\nCurrent verified facts.", true, true},
 		{"legacy_fullwidth", "  SUMMARY：事实\n# 主题\n当前事实。  ", true, true},
 		{"legacy_historical", "WIKI_SUBJECT_UNSUPPORTED", false, true},
@@ -40,7 +44,11 @@ func TestWikiDerivedRefreshOutputContract(t *testing.T) {
 		{"missing_support_decision", `{"summary":"Facts","markdown":"# Subject"}`, false, false},
 		{"unsupported_with_prose", `{"supported":false,"summary":"","markdown":"Old unsupported prose"}`, false, false},
 		{"supported_without_body", `{"supported":true,"summary":"Facts","markdown":""}`, false, false},
-		{"extra_fields", `{"supported":true,"summary":"Facts","markdown":"# Subject","sources":["unknown"]}`, false, false},
+		{
+			"extra_fields",
+			`{"supported":true,"summary":"Facts","markdown":"# Subject","sources":["unknown"]}`,
+			false, false,
+		},
 		{"trailing_object", `{"supported":false,"summary":"","markdown":""}{"supported":true}`, false, false},
 		{"unstructured_output", "# Subject\nUnclassified response", false, false},
 	} {
