@@ -149,8 +149,12 @@ export default {
         other: {
           title: 'Other settings',
           description: 'Settings in this deployment that are not part of a standard product group.'
-        }
-      },
+        },
+              asr: {
+                  title: 'Speech recognition',
+                  description: 'Configure long-audio transcription: by default the whole file goes to the vendor and over-long files fail; enable chunking to cut, transcribe and merge. Changes apply immediately without a restart.'
+                },
+},
       runtime: {
         title: 'Task Queue Runtime',
         description: 'Live background-queue load and per-process capacity for each isolated worker pool. Includes task details and safe controls; auto-refreshes every 5s.',
@@ -388,8 +392,12 @@ export default {
         },
         model: {
           max_concurrency: 'Default per-model concurrency limit'
-        }
-      },
+        },
+              asr: {
+                  long_audio_chunking_enabled: 'Long-audio chunking',
+                  max_segment_seconds: 'Segment length (seconds)'
+                },
+},
       keyDescriptions: {
         auth: {
           registration_mode: 'Registration mode. Open registration allows anyone to create an account; invitation registration requires a valid invitation link; disabled registration prevents account creation while existing accounts can still accept invitations. Changes take effect immediately.',
@@ -420,8 +428,12 @@ export default {
         },
         model: {
           max_concurrency: 'Default cap on concurrent background (ingestion/enrichment) calls to a single model, keyed by model ID and shared across replicas. Read on every call and applied immediately with no restart. 0 or a negative value disables the default cap (each model still honours its own limit configured in model management). Affects background tasks only, not interactive chat.'
-        }
-      },
+        },
+              asr: {
+                  long_audio_chunking_enabled: 'Cut recordings longer than the vendor ceiling into pieces and transcribe them separately. Off: the whole recording goes to the vendor and an over-long file fails. On: the pieces are transcribed and merged. Read on every transcription, so changes apply immediately without a restart. Default off.',
+                  max_segment_seconds: 'Length of one piece when long-audio chunking is on (30-300 seconds). Only used when the switch above is on; read on every transcription, so changes apply immediately. Default 120 seconds.'
+                },
+},
       enumLabels: {
         auth: {
           registration_mode: {

@@ -7,5 +7,15 @@ export function filterModelsByType(
   allModels: ModelConfig[],
   modelType: ModelSelectorType,
 ): ModelConfig[] {
-  return allModels.filter((m) => modelSupportsType(m, modelType))
+  // A video model is its own row type: unlike VLM (which is served by chat rows
+  // that accept images) it is not selectable from another type's rows.
+  if (modelType === 'VLLM') {
+    return allModels.filter(
+      (m) =>
+        m.type === 'VLLM' ||
+        (m.type === 'KnowledgeQA' && m.parameters?.supports_vision === true),
+    )
+  }
+
+  return allModels.filter((m) => m.type === modelType)
 }

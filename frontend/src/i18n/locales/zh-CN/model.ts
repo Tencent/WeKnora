@@ -206,8 +206,9 @@ export default {
         query_understand_model: '问题理解模型',
         follow_up_model: '追问模型',
         extract_model: '记忆提取模型',
-        unknown: '其他模型配置'
-      }
+        unknown: '其他模型配置',
+              video_model: '视频模型',
+}
     },
     debug: {
       reasoningEffort: '思考强度',
@@ -264,8 +265,11 @@ export default {
         reasoningReturned: '返回推理内容',
         textChars: '转写字符数',
         segmentCount: '分段数量'
-      }
-    },
+      },
+          videoFile: '视频文件',
+      videoPrompt: '视频提示词',
+      videoPromptPlaceholder: '例如：这段视频分几步讲了什么？',
+},
     builtinModels: {
       title: '内置模型',
       description: '内置模型对所有空间可见，敏感信息会被隐藏，且不可编辑或删除。',
@@ -330,9 +334,15 @@ export default {
       embedding: 'Embedding',
       rerank: 'ReRank',
       vllm: '视觉',
-      asr: '语音'
-    }
-  },
+      asr: '语音',
+          video: '视频',
+},
+      video: {
+          title: '视频',
+          desc: '可直接读取整段视频并以文本作答的视频理解模型（「视频」类型）',
+          empty: '还没有视频模型'
+        },
+},
   model: {
     reasoning: {
       levels: {
@@ -506,8 +516,9 @@ export default {
         rerank: '配置用于结果重排序的模型',
         vllm: '配置用于视觉理解和多模态的视觉语言模型',
         asr: '配置用于语音识别和音频转录的语音转文本模型',
-        default: '配置模型信息'
-      }
+        default: '配置模型信息',
+              video: '配置可直接读取整段视频的视频理解模型',
+}
     }
   }
 }

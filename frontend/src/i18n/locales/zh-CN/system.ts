@@ -354,8 +354,12 @@ export default {
           registration_mode: '注册模式。开放注册允许任何人创建账号；仅限邀请注册要求有效邀请链接；禁止注册不允许创建账号，但已有账号仍可接受邀请。保存后立即生效。',
           default_tenant_mode: '公开注册后的空间初始化策略。create_personal 会自动创建个人空间并授予 Owner；tenantless 仅创建账户，用户需要接受邀请或主动创建空间。只影响之后注册的用户。',
           complex_password_enabled: '是否启用复杂密码。开启后密码必须包含大小写字母、数字和特殊字符。修改后立即生效，只影响新注册用户或新密码修改/重置操作。特殊字符包含：{specialChars}'
-        }
-      },
+        },
+              asr: {
+                  long_audio_chunking_enabled: '是否把超过厂商上限的长音频切段后分段转写。关闭时整段音频直接交给厂商，超长会失败；开启后按「单段音频时长」切分并合并结果。每次转写实时读取，修改后立即生效、无需重启。默认关闭。',
+                  max_segment_seconds: '长音频切段的单段时长（秒，30-300）。仅在开启「长音频切段」后生效；每次转写实时读取，修改后立即生效。默认 120 秒。'
+                },
+},
       keyLabels: {
         model: {
           max_concurrency: '模型默认并发上限'
@@ -386,8 +390,12 @@ export default {
           registration_mode: '注册模式',
           default_tenant_mode: '注册默认空间策略',
           complex_password_enabled: '启用复杂密码'
-        }
-      },
+        },
+              asr: {
+                  long_audio_chunking_enabled: '长音频切段',
+                  max_segment_seconds: '单段音频时长（秒）'
+                },
+},
       runtime: {
         title: '任务队列运行时',
         description: '后台任务队列的实时负载，以及各独立 worker 池的每实例并发配置。支持查看任务明细和安全管理，每 5 秒自动刷新。',
@@ -616,8 +624,12 @@ export default {
         access: {
           title: '注册与访问',
           description: '管理注册方式、密码要求和用户创建空间的规则。'
-        }
-      },
+        },
+              asr: {
+                  title: '语音识别',
+                  description: '配置长音频转写：默认整段交给厂商，超过上限会失败；可开启切段后分段转写并合并结果。修改后立即生效，无需重启。'
+                },
+},
       priorityHint: {
         disclosure: '配置来源与优先级',
         tier1: '在此页面保存过的项（带「已覆盖」徽章）— 始终以这里的值为准，环境变量会被忽略。',

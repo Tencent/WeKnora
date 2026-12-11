@@ -115,6 +115,29 @@ type KBModelConfigRequest struct {
 		ModelID  *string `json:"model_id"`
 		Language *string `json:"language"`
 	} `json:"asr_config"`
+	// VideoConfig is optional: nil means "no change", so a client that predates
+	// the video switch cannot turn it off by saving the model configuration.
+	VideoConfig *struct {
+		Enabled              *bool   `json:"enabled"`
+		Mode                 *string `json:"mode"`
+		ModelID              *string `json:"model_id"`
+		Language             *string `json:"language"`
+		MaxFrames            *int    `json:"max_frames"`
+		FrameIntervalSeconds *int    `json:"frame_interval_seconds"`
+		VideoModelID         *string `json:"video_model_id"`
+		DirectInput          *string `json:"direct_input"`
+		DirectPrompt         *string `json:"direct_prompt"`
+		VLMConfig            *struct {
+			Enabled             *bool   `json:"enabled"`
+			ModelID             *string `json:"model_id"`
+			DescriptionLanguage *string `json:"description_language"`
+			CustomInstructions  *string `json:"custom_instructions"`
+			ModelName           *string `json:"model_name"`
+			BaseURL             *string `json:"base_url"`
+			APIKey              *string `json:"api_key"`
+			InterfaceType       *string `json:"interface_type"`
+		} `json:"vlm_config"`
+	} `json:"video_config"`
 
 	// 文档分块配置
 	DocumentSplitting struct {
@@ -398,6 +421,76 @@ func (h *InitializationHandler) UpdateKBConfig(c *gin.Context) {
 	}
 	if req.DocumentSplitting.ChunkOverlap != nil {
 		kb.ChunkingConfig.ChunkOverlap = *req.DocumentSplitting.ChunkOverlap
+
+		// 处理视频解析配置（nil = 保持不变）。模式由服务端归一，前端只表达
+		// 「开/关 + 哪种读法」，避免未知 mode 落库后既不转写也不报错。
+		if req.VideoConfig != nil {
+			v := req.VideoConfig
+			next := types.VideoConfig{}
+			if v.Enabled != nil {
+				next.Enabled = *v.Enabled
+			}
+			if v.Mode != nil {
+				next.Mode = *v.Mode
+			}
+			if v.ModelID != nil {
+				next.ModelID = *v.ModelID
+			}
+			if v.Language != nil {
+				next.Language = *v.Language
+			}
+			if v.MaxFrames != nil {
+				next.MaxFrames = *v.MaxFrames
+			}
+			if v.FrameIntervalSeconds != nil {
+				next.FrameIntervalSeconds = *v.FrameIntervalSeconds
+			}
+			if v.VideoModelID != nil {
+				next.VideoModelID = *v.VideoModelID
+			}
+			if v.DirectInput != nil {
+				next.DirectInput = *v.DirectInput
+			}
+			if v.DirectPrompt != nil {
+				next.DirectPrompt = *v.DirectPrompt
+			}
+			if v.VLMConfig != nil {
+				vc := types.VLMConfig{}
+				if v.VLMConfig.Enabled != nil {
+					vc.Enabled = *v.VLMConfig.Enabled
+				}
+				if v.VLMConfig.ModelID != nil {
+					vc.ModelID = *v.VLMConfig.ModelID
+				}
+				if v.VLMConfig.DescriptionLanguage != nil {
+					vc.DescriptionLanguage = *v.VLMConfig.DescriptionLanguage
+				}
+				if v.VLMConfig.CustomInstructions != nil {
+					vc.CustomInstructions = *v.VLMConfig.CustomInstructions
+				}
+				if v.VLMConfig.ModelName != nil {
+					vc.ModelName = *v.VLMConfig.ModelName
+				}
+				if v.VLMConfig.BaseURL != nil {
+					vc.BaseURL = *v.VLMConfig.BaseURL
+				}
+				if v.VLMConfig.APIKey != nil {
+					vc.APIKey = *v.VLMConfig.APIKey
+				}
+				if v.VLMConfig.InterfaceType != nil {
+					vc.InterfaceType = *v.VLMConfig.InterfaceType
+				}
+				next.VLMConfig = &vc
+			}
+			next.Normalize()
+			probe := *kb
+			probe.VideoConfig = next
+			if next.Enabled && !types.VideoAudioParseEnabled(&probe) {
+				logger.Warn(ctx, "Video parsing enabled without the model its mode needs; videos will stay archived")
+			}
+			kb.VideoConfig = next
+		}
+
 	}
 	if req.DocumentSplitting.Separators != nil {
 		kb.ChunkingConfig.Separators = *req.DocumentSplitting.Separators

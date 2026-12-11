@@ -8332,7 +8332,8 @@
                             "completed",
                             "failed",
                             "cancelled",
-                            "deleting"
+                            "deleting",
+                            "stored"
                         ],
                         "type": "string",
                         "x-agent": true,
@@ -32131,6 +32132,14 @@
                     "type": "string",
                     "x-agent": "vector_store_id"
                 },
+                "video_config": {
+                    "description": "VideoConfig controls video parsing (audio-only transcription today).",
+                    "allOf": [
+                        {
+                            "$ref": "#/definitions/github_com_Tencent_WeKnora_internal_types.VideoConfig"
+                        }
+                    ]
+                },
                 "vlm_config": {
                     "description": "VLM config",
                     "allOf": [
@@ -32239,6 +32248,14 @@
                 "summary_model_id": {
                     "description": "SummaryModelID changes the summary model. nil means no change.",
                     "type": "string"
+                },
+                "video_config": {
+                    "description": "VideoConfig controls video parsing. nil means \"no change\" when\nupdating, mirroring ImageProcessingConfig: a client that predates the\nvideo switch must not turn it off by saving the KB.",
+                    "allOf": [
+                        {
+                            "$ref": "#/definitions/github_com_Tencent_WeKnora_internal_types.VideoConfig"
+                        }
+                    ]
                 },
                 "wiki_config": {
                     "description": "Wiki configuration (only for wiki-enabled knowledge bases)",
@@ -34212,7 +34229,8 @@
                 "Rerank",
                 "KnowledgeQA",
                 "VLLM",
-                "ASR"
+                "ASR",
+                "Video"
             ],
             "x-enum-comments": {
                 "ModelTypeASR": "ASR (Automatic Speech Recognition) model",
@@ -34226,14 +34244,16 @@
                 "Rerank model",
                 "KnowledgeQA model",
                 "VLLM model",
-                "ASR (Automatic Speech Recognition) model"
+                "ASR (Automatic Speech Recognition) model",
+                ""
             ],
             "x-enum-varnames": [
                 "ModelTypeEmbedding",
                 "ModelTypeRerank",
                 "ModelTypeKnowledgeQA",
                 "ModelTypeVLLM",
-                "ModelTypeASR"
+                "ModelTypeASR",
+                "ModelTypeVideo"
             ]
         },
         "github_com_Tencent_WeKnora_internal_types.NamedCount": {
@@ -38074,6 +38094,47 @@
                 }
             }
         },
+        "github_com_Tencent_WeKnora_internal_types.VideoConfig": {
+            "type": "object",
+            "properties": {
+                "direct_input": {
+                    "description": "DirectInput selects how the video reaches the model in the direct mode:\n\"auto\" (or empty) sends files that fit the provider's inline ceiling\nbase64 inside the request and uploads the rest to the vendor's\ntemporary storage, \"base64\" always sends inline and fails rather than\nuploading, \"url\" means the caller supplies the URL, and \"upload\" always\nstages the file in the vendor's storage. Normalize stores the effective\nvalue, so a row saved by this build spells \"auto\" out.",
+                    "type": "string"
+                },
+                "direct_prompt": {
+                    "description": "DirectPrompt is extra guidance appended to the built-in prompt of the\ndirect mode, in the same shape as the frame description instructions: the\nsystem-owned rules (language, output shape, \"do not guess\") still win, so\na knowledge base can steer the summary without breaking what makes it\nindexable.",
+                    "type": "string"
+                },
+                "enabled": {
+                    "description": "Enabled turns on video parsing. Off by default: an existing deployment\nmust behave exactly as before until an operator opts in, and the only\ncost-free outcome is archiving the video.",
+                    "type": "boolean"
+                },
+                "frame_interval_seconds": {
+                    "description": "FrameIntervalSeconds samples one frame every N seconds. Zero derives the\ninterval from the duration and MaxFrames, which keeps short clips dense\nand long ones sparse.",
+                    "type": "integer"
+                },
+                "language": {
+                    "description": "Language is the hint sent to the video's ASR model, in the vendor's\nlanguage code (for example \"zh\"). Empty means auto-detection, the\nvendors' default; it never inherits the audio section's hint.",
+                    "type": "string"
+                },
+                "max_frames": {
+                    "description": "MaxFrames caps how many frames one video contributes. More frames see\nmore of the picture and cost more vision calls; zero keeps the default.",
+                    "type": "integer"
+                },
+                "mode": {
+                    "description": "Mode selects what to read from the video. Empty decodes rows written\nbefore the field existed and means audio_only.",
+                    "type": "string"
+                },
+                "model_id": {
+                    "description": "ModelID is the ASR model used for this knowledge base's videos. It is\nindependent of ASRConfig.ModelID: an empty value means the video has no\nnarration model and is never silently borrowed from the audio section.\nWhen set, it must name an ASR model: a stale or wrong-typed id degrades\nthe video instead of failing the import. Frames do not use it; they use\nthe video section's own VLMConfig.ModelID.",
+                    "type": "string"
+                },
+                "video_model_id": {
+                    "description": "VideoModelID is the video understanding model used by video_direct: a\nVideo row that accepts the whole file and answers in text. It is its own\nfield because it is a third model with a third role — neither the ASR\nmodel that transcribes narration nor the VLM that describes sampled\nframes — and picking one must not redirect the others. Empty means the\ndirect mode has no model, and the mode then archives the video instead of\nborrowing a model the operator did not choose.",
+                    "type": "string"
+                }
+            }
+        },
         "github_com_Tencent_WeKnora_internal_types.VolumeMountConfig": {
             "type": "object",
             "properties": {
@@ -40900,6 +40961,68 @@
                     "description": "存储引擎选择（\"local\" | \"minio\" | \"cos\"），影响文档上传与文档内图片存储，参数从全局设置读取",
                     "type": "string"
                 },
+                "video_config": {
+                    "description": "VideoConfig is optional: nil means \"no change\", so a client that predates\nthe video switch cannot turn it off by saving the model configuration.",
+                    "type": "object",
+                    "properties": {
+                        "direct_input": {
+                            "type": "string"
+                        },
+                        "direct_prompt": {
+                            "type": "string"
+                        },
+                        "enabled": {
+                            "type": "boolean"
+                        },
+                        "frame_interval_seconds": {
+                            "type": "integer"
+                        },
+                        "language": {
+                            "type": "string"
+                        },
+                        "max_frames": {
+                            "type": "integer"
+                        },
+                        "mode": {
+                            "type": "string"
+                        },
+                        "model_id": {
+                            "type": "string"
+                        },
+                        "video_model_id": {
+                            "type": "string"
+                        },
+                        "vlm_config": {
+                            "type": "object",
+                            "properties": {
+                                "api_key": {
+                                    "type": "string"
+                                },
+                                "base_url": {
+                                    "type": "string"
+                                },
+                                "custom_instructions": {
+                                    "type": "string"
+                                },
+                                "description_language": {
+                                    "type": "string"
+                                },
+                                "enabled": {
+                                    "type": "boolean"
+                                },
+                                "interface_type": {
+                                    "type": "string"
+                                },
+                                "model_id": {
+                                    "type": "string"
+                                },
+                                "model_name": {
+                                    "type": "string"
+                                }
+                            }
+                        }
+                    }
+                },
                 "vlm_config": {
                     "type": "object",
                     "properties": {
@@ -41192,6 +41315,14 @@
                 },
                 "vector_store_status": {
                     "type": "string"
+                },
+                "video_config": {
+                    "description": "VideoConfig controls video parsing (audio-only transcription today).",
+                    "allOf": [
+                        {
+                            "$ref": "#/definitions/github_com_Tencent_WeKnora_internal_types.VideoConfig"
+                        }
+                    ]
                 },
                 "vlm_config": {
                     "description": "VLM config",

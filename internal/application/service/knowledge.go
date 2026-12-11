@@ -94,6 +94,13 @@ type knowledgeService struct {
 	// In-memory transfer progress fallbacks for Lite / Desktop mode (no Redis)
 	memKBCloneProgress       sync.Map // taskID -> memProgressEntry[types.KBCloneProgress]
 	memKnowledgeMoveProgress sync.Map // taskID -> memProgressEntry[types.KnowledgeMoveProgress]
+
+	// videoExtractor extracts a video's audio track for ASR. nil means "use the
+	// configured ffmpeg binary"; tests inject a fake so no unit test shells out.
+	videoExtractor videoAudioExtractor
+	// videoFrameExtractor samples still frames for the keyframe modes, with the
+	// same test injection contract as videoExtractor.
+	videoFrameExtractor videoFrameExtractor
 }
 
 const (

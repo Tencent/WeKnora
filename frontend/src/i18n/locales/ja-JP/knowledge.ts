@@ -414,8 +414,14 @@ export default {
     allFilesSkippedNoEngine: '利用可能な解析エンジンがないため、選択したすべてのファイルをスキップしました',
     filesSkippedNoEngine: '利用可能な解析エンジンがないため、{count}件のファイルをスキップしました',
     deleteSuccess: 'ナレッジを削除しました。',
-    chunkLoadFailed: 'チャンクの読み込みに失敗しました'
-  },
+    chunkLoadFailed: 'チャンクの読み込みに失敗しました',
+      videosFilteredParsingDisabled: '{count}件の動画ファイルをスキップしました（動画解析が無効です。ナレッジベース設定 → 動画処理で有効にしてください）',
+    videoModelNotConfigured: '動画解析は有効ですが、現在の方式に必要なモデル（ASR / 視覚 / 動画モデル）が設定されていません。ナレッジベース設定 → 動画処理で設定しない限り、動画のアップロードは拒否されます',
+    archiveNoSummary:
+          'このファイルはインデックスを作成せずにアーカイブされているため、要約はありません。「プレビュー」で元のファイルを再生できます。',
+    statusStored: 'アーカイブのみ・未インデックス',
+    storedHint: 'このファイルはインデックスが作成されていないため、検索結果に表示されません',
+},
   uploadConfirm: {
     imageEmbeddingModel: '画像インデックス用 Embedding モデル',
     imageIndexInherited: '画像インデックスにはナレッジベースの Embedding モデルを使用します。変更はナレッジベース設定で行ってください。',
@@ -912,8 +918,9 @@ export default {
         editor: '編集可能',
         admin: '管理',
         append: '追加',
-        replace: '上書き'
-      }
+        replace: '上書き',
+              stored: 'アーカイブのみ',
+}
     },
     titleCreate: 'ナレッジベースを作成',
     titleEdit: 'ナレッジベース設定',
@@ -937,8 +944,9 @@ export default {
       asr: '音声',
       datasource: 'データソース',
       share: '共有',
-      activity: 'アクティビティ'
-    },
+      activity: 'アクティビティ',
+          video: '動画処理',
+},
     errors: {
       vectorStoreBindingInvalid: '選択したベクトルストアは使用できません。別のストアを選択するか、システムのデフォルトを使用してください。',
       vectorStoreUnavailable: '選択したベクトルストアは現在利用できません。設定 → ベクトルストアで接続設定を確認してください。'
@@ -1644,95 +1652,162 @@ export default {
         imageAttrsOcrConditionsDesc: '観察した属性が以下の条件を満たす場合、その画像に OCR を実行します',
         imagePipelineKbNote: 'デフォルトはナレッジベースの設定に従い、今回のタスク向けに調整できます'
       }
+    },
+    video: {
+      title: '動画処理',
+      description: '動画解析を設定します。解析モードに応じて、ナレーション、映像、その両方、または動画全体（直接読み取り）が検索可能なテキストに変換されます。',
+      label: '動画解析を有効化',
+      desc: '有効にすると動画を文字起こしして検索対象にします。無効の場合は動画を保存するのみで、再生はできますが検索できません。',
+      modeLabel: '解析方式',
+      modeDescription: '動画の解析範囲を選択します。方式ごとに呼び出しコストと出力が異なります。',
+      modeAudioOnly: '音声の文字起こしのみ（軽量）',
+      modeAudioOnlyDesc: 'ナレーションのみを文字起こしし、映像説明は生成しません。動画 1 本につき ASR 呼び出し 1 回で、コストは最小です。',
+      modeKeyframes: 'キーフレームの映像説明',
+      modeKeyframesDesc: '映像説明のみを生成し、ナレーションは文字起こししません。長さに応じて最大 12 フレーム（設定可能）を均等に抽出し、視覚モデルに渡します。',
+      modeAudioKeyframes: '音声 + 映像説明（標準）',
+      modeAudioKeyframesDesc: 'ナレーションの文字起こしと映像説明を同時に実行し、タイムライン上で統合します。出力は最も完全で、コストは最大です（ASR 1 回 + 最大 12 回の視覚呼び出し、フレーム数は設定可能）。',
+      modelLabel: '動画用 ASR モデル',
+      modelDescription: 'このナレッジベースの動画ナレーションにのみ使用します。「音声」で選択したモデルには影響しません。',
+      modelPlaceholder: '動画の文字起こしに使う ASR モデルを選択',
+      asrHint: '動画の文字起こしには専用の ASR モデルが必要です。「音声」とは共用しません。',
+      asrRequired: '動画用 ASR モデルを先に選択してください。未選択の場合、映像説明のみ、または保存のみになります。',
+      languageLabel: '文字起こしの言語',
+      languageDescription: '動画ナレーションの言語ヒントです。空欄の場合は自動検出します。この設定は「音声」の言語設定とは独立しています。',
+      languagePlaceholder: '空欄で自動検出。他の言語コードも入力できます',
+      languageOptions: {
+        zh: '中国語',
+        en: '英語',
+        ja: '日本語',
+        ko: '韓国語',
+        ru: 'ロシア語'
+      },
+      vlmHint: '映像説明にはこの動画セクション専用の視覚モデルを使用します。フレーム数とサンプリング間隔は以下で設定します。',
+      maxFramesLabel: '最大フレーム数',
+      maxFramesDescription: '1 本の動画が視覚モデルに渡すフレーム数の上限（1〜60）。フレーム数を増やすほど多くの場面をカバーしますが、視覚呼び出しのコストも増えます。既定値は 12。',
+      frameIntervalLabel: 'サンプリング間隔（秒）',
+      frameIntervalDescription: 'フレームを抽出する間隔（秒、0〜3600）。0 の場合は動画の長さと最大フレーム数から間隔を自動計算します。',
+      vlmRequired: '動画の映像説明用の視覚モデルが未選択のため、映像説明を生成できず動画は保存のみになります。「動画処理」で選択してください。',
+      vlmPartial: '動画の映像説明用の視覚モデルが未選択のため、今回はナレーションのみ文字起こしし、映像説明はスキップします。',
+      vlmLabel: '映像用視覚モデル（VLM）',
+      vlmDescription: '抽出した動画フレームを説明します。この設定は「画像処理」とは独立しており、画像解析の設定を変更しても動画の出力には影響しません。',
+      vlmPlaceholder: '動画の映像説明に使う視覚モデルを選択',
+      vlmLanguageLabel: '映像説明の言語',
+      vlmLanguageDescription: '生成される映像説明の言語。空の場合はリクエストの言語に従います。',
+      vlmLanguageAuto: '自動（リクエストの言語に従う）',
+      customInstructionsLabel: '映像説明の要件',
+      customInstructionsDescription: '組み込みの映像説明要件の後に追加し、重点的に認識する情報を指定します。組み込みの要件が常に優先され、「判別できない場合は記述せず推測しない」制約は上書きできません。',
+      customInstructionsPlaceholder: '重点的に認識する映像情報を指定します。例：ダイアログのタイトルとエラーメッセージ、右下の透かしは無視。',
+      modeDirect: '動画の直接読み取り（完全理解）',
+      modeDirectDesc: '動画全体を動画理解モデルに渡し、ナレーション、字幕、映像を網羅する説明を 1 回で生成します。出力は最も完全ですが、この方式では動画ファイルをモデル提供元へ送信します。',
+      videoModelLabel: '動画モデル',
+      videoModelDescription: '動画全体の直接読み取りに使用するモデルです。この設定は ASR および映像 VLM とは独立しており、1 つを変更しても残り 2 つには影響しません。',
+      videoModelPlaceholder: '動画理解モデルを選択',
+      videoModelHint: '動画モデルは動画全体を受け取り、テキストで応答します。転送方式は以下の「転送方式」で設定します。',
+      videoModelRequired: '動画モデルを先に選択してください。未選択の場合、直接読み取りに使用できるモデルがなく、動画は保存のみになります。',
+      directFallbackHint: '直接読み取りに失敗した場合は、このページで設定済みの音声認識モデルと映像説明モデルにフォールバックします。どちらも未設定の場合は保存のみになります。',
+      directPromptLabel: '直接読み取りの要件',
+      directPromptDescription: '組み込みプロンプトの後に追加します。出力形式と「判別できない場合は記述しない」制約が引き続き優先されます。',
+      directPromptPlaceholder: '例：章のタイトルを保持し、画面に表示されるすべてのコマンドを列挙する。',
+      directInputLabel: '転送方式',
+      directInputDescription: '動画をモデルへ送信する方式：リクエスト本文へのインライン（base64）、提供元の一時ストレージ、または既存の公開 URL。',
+      directInputCostHint: 'コストとコンプライアンス：base64 インラインは提供元側に一時ファイルを作成しませんが、動画はリクエスト本文とともに送信され、本文サイズの上限に制約されます。一時ストレージ方式は追加のアップロード帯域を使用し、提供元側に一時ファイルが残ります（Alibaba Cloud は 48 時間後に失効）。',
+      directInputAuto: '自動（推奨）',
+      directInputAutoDesc: '動画サイズに応じて自動選択します。インライン上限以内なら base64、超える場合は一時ストレージに切り替えます。',
+      directInputBase64: 'base64 インライン',
+      directInputBase64Desc: '動画をリクエスト本文にエンコードし、第三者の一時ストレージを経由しません。提供元の上限を超える場合はアップロードに切り替えず、そのまま失敗します。',
+      directInputUpload: '一時ストレージへアップロード',
+      directInputUploadDesc: 'モデル提供元の一時ストレージへ先にアップロードして参照します。大容量（上限約 1 GB）に対応しますが、アップロードに時間がかかり、一時ファイルは一定期間保持されます。',
+      directInputUrl: '公開 URL（外部呼び出し）',
+      directInputUrlDesc: '呼び出し元が公開アドレスを提供済みの動画向けです。この画面で取り込んだ動画はローカルファイルのため、この方式を選ぶと直接読み取りは失敗します。',
+    },
+},
+kbSettings: {
+vectorStore: {
+  title: 'ベクトルストア',
+  description: 'このナレッジベースの書き込み先ベクトルストアを選択します。この紐づけは変更できません。既存のナレッジベースを別のストアへ移すには、新しいナレッジベースを作成してインデックスを再作成してください。',
+  loading: 'ベクトルストアを読み込み中...',
+  engineLabel: 'ベクトルストア',
+  engineDesc: 'グローバルのベクトルストア設定からストアを選択します。システムデフォルトのままにすると、ワークスペース全体のRETRIEVE_DRIVERエンジンが使用されます。',
+  boundLabel: '紐づけ済みベクトルストア',
+  systemDefault: 'システムデフォルト',
+  immutableHint: '作成後は変更できません。後から移行するには、目的のストアに紐づけた新しいナレッジベースを作成し、インデックスを再作成してください。',
+  immutableEdit: 'ベクトルストアの紐づけは作成後に変更できません。',
+  unavailableHint: '紐づけられたベクトルストアは現在利用できません。設定 → ベクトルストアで接続設定を確認してください。',
+  goGlobalSettings: 'ベクトルストア設定へ移動'
+},
+storage: {
+  title: 'ストレージエンジン',
+  selectDescription: 'このナレッジベースを紐づけるストレージインスタンスを選択します。',
+  defaultTag: 'デフォルト',
+  instanceLabel: 'ストレージインスタンス',
+  instanceDesc: '同じストレージ種別でも、エンドポイント、バケット、認証情報が異なる複数のインスタンスを持てます。',
+  migrateHint: 'このナレッジベースにはすでにファイルが含まれています。インスタンスを切り替えるにはストレージ移行フローを使用してください。',
+  manageInstances: 'ストレージインスタンスを管理',
+  localStorage: 'ローカルストレージ',
+  loading: '読み込み中...'
+},
+parser: {
+  title: '解析エンジン',
+  description: 'ファイル形式ごとにドキュメントの解析エンジンを選択します。未設定のファイル形式には組み込みの解析エンジンが使用されます。',
+  loading: '読み込み中...',
+  noEngineAvailable: '利用できる解析エンジンがないか、ドキュメント解析サービスが設定されていません。',
+  default: 'デフォルト',
+  goConfig: '設定へ移動 →',
+  noEngine: '利用可能なエンジンがありません',
+  fileTypePdf: 'PDFドキュメント',
+  fileTypeWord: 'Wordドキュメント',
+  fileTypePpt: 'プレゼンテーション',
+  fileTypeExcel: 'Excelスプレッドシート',
+  xlsxFirstRowAsHeader: '先頭行を列見出しとして扱い、各行のコンテキストに保持する',
+  fileTypeEbook: '電子書籍',
+  fileTypeWebArchive: 'Webアーカイブ',
+  fileTypeCsv: 'CSVファイル',
+  fileTypeText: 'プレーンテキスト',
+  fileTypeJson: 'JSONファイル',
+  fileTypeImage: '画像',
+  fileTypeAudiovisual: '音声',
+  engines: {
+    builtin: {
+      name: '組み込み',
+      desc: 'DocReader組み込み解析エンジン（docx/pdf/xlsxなどの複雑な形式に対応）'
+    },
+    simple: {
+      name: 'シンプル',
+      desc: 'シンプルな形式と画像の解析（外部サービス不要）'
+    },
+    anydoc: {
+      name: 'anydoc',
+      desc: 'プロセス内で動作するOfficeドキュメントの解析エンジン（外部サービス不要）'
+    },
+    mineru: {
+      name: 'MinerU',
+      desc: 'MinerUセルフホストサービス'
+    },
+    mineru_cloud: {
+      name: 'MinerU Cloud',
+      desc: 'MinerU Cloud API'
+    },
+    paddleocr_vl: {
+      name: 'PaddleOCR-VL',
+      desc: 'PaddleOCR-VLセルフホストサービス'
+    },
+    paddleocr_vl_cloud: {
+      name: 'PaddleOCR-VL Cloud',
+      desc: 'PaddleOCR-VL Cloud API'
+    },
+    weknoracloud: {
+      name: 'WeKnora Cloud',
+      desc: 'WeKnora Cloudによるドキュメント解析'
+    },
+    markitdown: {
+      name: 'MarkItDown',
+      desc: 'Microsoft MarkItDownコンバータ（PDF/Office/HTMLなど）'
+    },
+    opendataloader: {
+      name: 'OpenDataLoader',
+      desc: 'OpenDataLoader PDF解析エンジン（レイアウト解析。Java 11以上とopendataloader-pdfが必要）'
     }
-  },
-  kbSettings: {
-    vectorStore: {
-      title: 'ベクトルストア',
-      description: 'このナレッジベースの書き込み先ベクトルストアを選択します。この紐づけは変更できません。既存のナレッジベースを別のストアへ移すには、新しいナレッジベースを作成してインデックスを再作成してください。',
-      loading: 'ベクトルストアを読み込み中...',
-      engineLabel: 'ベクトルストア',
-      engineDesc: 'グローバルのベクトルストア設定からストアを選択します。システムデフォルトのままにすると、ワークスペース全体のRETRIEVE_DRIVERエンジンが使用されます。',
-      boundLabel: '紐づけ済みベクトルストア',
-      systemDefault: 'システムデフォルト',
-      immutableHint: '作成後は変更できません。後から移行するには、目的のストアに紐づけた新しいナレッジベースを作成し、インデックスを再作成してください。',
-      immutableEdit: 'ベクトルストアの紐づけは作成後に変更できません。',
-      unavailableHint: '紐づけられたベクトルストアは現在利用できません。設定 → ベクトルストアで接続設定を確認してください。',
-      goGlobalSettings: 'ベクトルストア設定へ移動'
-    },
-    storage: {
-      title: 'ストレージエンジン',
-      selectDescription: 'このナレッジベースを紐づけるストレージインスタンスを選択します。',
-      defaultTag: 'デフォルト',
-      instanceLabel: 'ストレージインスタンス',
-      instanceDesc: '同じストレージ種別でも、エンドポイント、バケット、認証情報が異なる複数のインスタンスを持てます。',
-      migrateHint: 'このナレッジベースにはすでにファイルが含まれています。インスタンスを切り替えるにはストレージ移行フローを使用してください。',
-      manageInstances: 'ストレージインスタンスを管理',
-      localStorage: 'ローカルストレージ',
-      loading: '読み込み中...'
-    },
-    parser: {
-      title: '解析エンジン',
-      description: 'ファイル形式ごとにドキュメントの解析エンジンを選択します。未設定のファイル形式には組み込みの解析エンジンが使用されます。',
-      loading: '読み込み中...',
-      noEngineAvailable: '利用できる解析エンジンがないか、ドキュメント解析サービスが設定されていません。',
-      default: 'デフォルト',
-      goConfig: '設定へ移動 →',
-      noEngine: '利用可能なエンジンがありません',
-      fileTypePdf: 'PDFドキュメント',
-      fileTypeWord: 'Wordドキュメント',
-      fileTypePpt: 'プレゼンテーション',
-      fileTypeExcel: 'Excelスプレッドシート',
-      xlsxFirstRowAsHeader: '先頭行を列見出しとして扱い、各行のコンテキストに保持する',
-      fileTypeEbook: '電子書籍',
-      fileTypeWebArchive: 'Webアーカイブ',
-      fileTypeCsv: 'CSVファイル',
-      fileTypeText: 'プレーンテキスト',
-      fileTypeJson: 'JSONファイル',
-      fileTypeImage: '画像',
-      fileTypeAudiovisual: '音声',
-      engines: {
-        builtin: {
-          name: '組み込み',
-          desc: 'DocReader組み込み解析エンジン（docx/pdf/xlsxなどの複雑な形式に対応）'
-        },
-        simple: {
-          name: 'シンプル',
-          desc: 'シンプルな形式と画像の解析（外部サービス不要）'
-        },
-        anydoc: {
-          name: 'anydoc',
-          desc: 'プロセス内で動作するOfficeドキュメントの解析エンジン（外部サービス不要）'
-        },
-        mineru: {
-          name: 'MinerU',
-          desc: 'MinerUセルフホストサービス'
-        },
-        mineru_cloud: {
-          name: 'MinerU Cloud',
-          desc: 'MinerU Cloud API'
-        },
-        paddleocr_vl: {
-          name: 'PaddleOCR-VL',
-          desc: 'PaddleOCR-VLセルフホストサービス'
-        },
-        paddleocr_vl_cloud: {
-          name: 'PaddleOCR-VL Cloud',
-          desc: 'PaddleOCR-VL Cloud API'
-        },
-        weknoracloud: {
-          name: 'WeKnora Cloud',
-          desc: 'WeKnora Cloudによるドキュメント解析'
-        },
-        markitdown: {
-          name: 'MarkItDown',
-          desc: 'Microsoft MarkItDownコンバータ（PDF/Office/HTMLなど）'
-        },
-        opendataloader: {
-          name: 'OpenDataLoader',
-          desc: 'OpenDataLoader PDF解析エンジン（レイアウト解析。Java 11以上とopendataloader-pdfが必要）'
-        }
-      }
+    }
     }
   },
   faqManager: {

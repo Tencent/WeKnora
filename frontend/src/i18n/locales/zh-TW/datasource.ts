@@ -935,8 +935,10 @@ export default {
       seafile_invalid_response: 'Seafile 回傳了無法解析的回應，請檢查伺服器版本與反向代理設定。',
       seafile_ssrf_blocked: 'Seafile 檔案下載地址被 SSRF 策略攔截，請將 fileserver 網域加入 SSRF_WHITELIST。',
       seafile_fetch_failed: '從 Seafile 獲取檔案失敗，下次同步將重試。'
-    }
-  },
+    },
+      dingtalkStoreUnindexedMedia: '影片僅存檔、不建立索引',
+    dingtalkStoreUnindexedMediaHint: '預設關閉。開啟後，所選範圍內的影片檔案（mp4 / mov / m4v / webm / mkv / avi / wmv / flv）會被下載並作為檔案保留：可以找到、播放與下載，但不會被解析，也不會出現在檢索結果中。關閉時與以往一樣直接跳過。之後若再關閉，下一次完整同步會移除這些存檔副本，與其他取消選取的檔案一致。',
+},
   mcp: {
     testResult: {
       title: '測試結果: {name}',

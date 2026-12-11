@@ -671,8 +671,10 @@ export default {
       seafile_invalid_response: 'Seafileから解析できない応答が返されました。サーバのバージョンとリバースプロキシを確認してください。',
       seafile_ssrf_blocked: 'SeafileのダウンロードURLがSSRFポリシーでブロックされました。fileserverのホストをSSRF_WHITELISTに追加してください。',
       seafile_fetch_failed: 'Seafileからファイルを取得できませんでした。次回の同期で再試行します。'
-    }
-  },
+    },
+      dingtalkStoreUnindexedMedia: '動画をインデックスせずに保存のみ行う',
+    dingtalkStoreUnindexedMediaHint: '既定ではオフです。オンにすると、選択範囲内の動画ファイル（mp4 / mov / m4v / webm / mkv / avi / wmv / flv）をダウンロードしてアーカイブとして保存します。一覧から見つけて再生・ダウンロードできますが、解析は行われず検索結果にも表示されません。オフの場合は従来どおりスキップされます。後でオフにすると、次回のフル同期で保存済みのコピーが削除されます（選択を外した他のファイルと同じ動作です）。',
+},
   integrations: {
     cli: {
       title: 'WeKnora CLI',

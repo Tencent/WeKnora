@@ -887,8 +887,9 @@ export default {
       asr: '音频处理',
       datasource: '数据源',
       share: '共享管理',
-      activity: '活动记录'
-    },
+      activity: '活动记录',
+          video: '视频处理',
+},
     navGroups: {
       basic: '基础',
       processing: '索引与解析',
@@ -934,8 +935,9 @@ export default {
         editor: '可编辑',
         admin: '管理',
         append: '追加',
-        replace: '覆盖'
-      },
+        replace: '覆盖',
+              stored: '仅存档',
+},
       outcomes: {
         accepted: '已受理',
         success: '成功',
@@ -1029,91 +1031,158 @@ export default {
         actor: '发起人',
         outcome: '结果'
       }
+    },
+    video: {
+      title: '视频处理',
+      description: '配置视频解析。按解析方式，视频的旁白、画面、两者或整段视频（直读）将转换为可检索文本。',
+      label: '启用视频解析',
+      desc: '开启后视频将转写为文本并参与检索；关闭时视频仅存档，可播放但不可检索。',
+      modeLabel: '解析方式',
+      modeDescription: '选择视频的解析范围；各方式的调用成本与产出不同。',
+      modeAudioOnly: '仅语音转写（轻量）',
+      modeAudioOnlyDesc: '仅转写旁白，不生成画面描述；每段视频一次 ASR 调用，成本最低。',
+      modeKeyframes: '关键帧画面描述',
+      modeKeyframesDesc: '仅生成画面描述，不转写旁白；按时长均匀抽取最多 12 帧（可配置）交由视觉模型处理。',
+      modeAudioKeyframes: '语音 + 画面描述（标准）',
+      modeAudioKeyframesDesc: '同时执行旁白转写与画面描述，并按时间轴合并；产出最完整，成本最高（一次 ASR + 最多 12 次视觉调用，帧数可配置）。',
+      modelLabel: '视频 ASR 模型',
+      modelDescription: '仅用于本知识库的视频旁白转写，不影响「音频处理」所选模型。',
+      modelPlaceholder: '选择视频转写用的 ASR 模型',
+      asrHint: '视频转写需单独选择 ASR 模型，不与「音频处理」共用。',
+      asrRequired: '请先选择视频 ASR 模型，否则视频仅生成画面描述或仅存档。',
+      languageLabel: '转写语言',
+      languageDescription: '视频旁白的语言提示；留空则自动检测。该配置独立于「音频处理」的语言设置。',
+      languagePlaceholder: '留空自动检测；可输入其他语言代码',
+      languageOptions: {
+        zh: '中文',
+        en: '英语',
+        ja: '日语',
+        ko: '韩语',
+        ru: '俄语'
+      },
+      vlmHint: '画面描述使用「视频处理」页独立的视觉模型；抽帧数与采样间隔可在下方调整。',
+      maxFramesLabel: '最多抽帧数',
+      maxFramesDescription: '单个视频提交给视觉模型的最大帧数（1-60）。帧数越多覆盖的画面越多，视觉调用成本越高；默认 12。',
+      frameIntervalLabel: '采样间隔（秒）',
+      frameIntervalDescription: '每隔多少秒抽取一帧（0-3600）。取 0 时按视频时长与「最多抽帧数」自动计算采样间隔。',
+      vlmRequired: '未选择视频画面视觉模型，无法生成画面描述，视频将保持仅存档；请先在「视频处理」中选择。',
+      vlmPartial: '未选择视频画面视觉模型，本次仅转写旁白，画面描述将被跳过。',
+      vlmLabel: '画面视觉模型（VLM）',
+      vlmDescription: '用于描述抽取的视频画面。该配置独立于「图像处理」，修改图片解析配置不影响视频输出。',
+      vlmPlaceholder: '选择视频画面描述用的视觉模型',
+      vlmLanguageLabel: '画面描述语言',
+      vlmLanguageDescription: '画面描述的生成语言；留空则跟随请求语言。',
+      vlmLanguageAuto: '自动（跟随请求语言）',
+      customInstructionsLabel: '画面描述要求',
+      customInstructionsDescription: '追加到内置画面描述要求之后，用于指定需要重点识别的信息。内置要求始终优先，不可覆盖「看不清就不描述、不猜测」的约束。',
+      customInstructionsPlaceholder: '指定需重点识别的画面信息，例如：弹窗标题与报错文案；忽略右下角水印。',
+      modeDirect: '视频直读（完整理解）',
+      modeDirectDesc: '将整段视频提交给视频理解模型，一次生成覆盖旁白、字幕与画面的描述。产出最完整；此方式会将视频文件传输至模型服务商。',
+      videoModelLabel: '视频模型',
+      videoModelDescription: '用于整段视频直读的模型。该配置与 ASR、画面 VLM 相互独立，修改其中一项不影响其余两项。',
+      videoModelPlaceholder: '选择视频理解模型',
+      videoModelHint: '视频模型接收整段视频并以文本返回；传输方式见下方「传输方式」。',
+      videoModelRequired: '请先选择视频模型，否则直读无可用模型，视频仅存档。',
+      directFallbackHint: '直读失败时回退到本页已配置的语音识别与画面描述模型；两者均未配置时仅存档。',
+      directPromptLabel: '直读要求',
+      directPromptDescription: '追加到内置提示词之后。输出格式与「看不清就不描述」的约束仍然优先。',
+      directPromptPlaceholder: '例如：保留章节标题，并列出画面中出现的全部命令。',
+      directInputLabel: '传输方式',
+      directInputDescription: '视频提交至模型的方式：请求体内联（base64）、服务商临时存储，或已有的公网地址。',
+      directInputCostHint: '成本与合规：base64 内联不在服务商侧生成临时文件，但视频随请求体传输，受请求体大小上限约束；临时存储方式额外占用上传带宽，并在服务商侧保留临时文件（阿里云 48 小时后失效）。',
+      directInputAuto: '自动（推荐）',
+      directInputAutoDesc: '按视频大小自动选择：未超过内联上限时使用 base64，超过时改用临时存储。',
+      directInputBase64: 'base64 内联',
+      directInputBase64Desc: '视频编码至请求体，不经过第三方临时存储；超过服务商上限时直接失败，不会改用上传方式。',
+      directInputUpload: '上传临时存储',
+      directInputUploadDesc: '先上传至模型服务商的临时存储再引用，支持大文件（上限约 1 GB）；上传耗时较长，临时文件会保留一段时间。',
+      directInputUrl: '公网 URL（外部调用）',
+      directInputUrlDesc: '适用于调用方已提供公网地址的视频；本页导入的视频为本地文件，选用此方式将导致直读失败。',
+    },
+},
+knowledgeList: {
+create: '新建知识库',
+subtitle: '管理和组织您的知识库，支持文档型和问答型知识库',
+sharedToOrgs: '已共享给 {count} 个空间',
+uninitializedBanner: '部分知识库尚未初始化，需要先在设置中配置模型信息才能添加知识文档',
+features: {
+  knowledgeGraph: '知识图谱',
+  multimodal: '多模态',
+  questionGeneration: '问题生成',
+  wiki: 'Wiki'
+},
+detail: {
+  title: '共享知识库',
+  sourceType: '来源方式',
+  sourceTypeKbShare: '知识库直接共享到本空间',
+  sourceTypeAgent: '智能体可访问（通过共享智能体可见）',
+  sourceOrg: '来源空间',
+  sourceFromAgent: '智能体',
+  agentKbStrategy: '智能体知识库策略',
+  agentKbStrategyAll: '全部知识库',
+  agentKbStrategySelected: '指定知识库',
+  agentKbStrategyNone: '不使用知识库',
+  sharedAt: '共享时间',
+  myPermission: '我的权限',
+  goToKb: '进入知识库'
+},
+messages: {
+  deleted: '已删除',
+  deleteFailed: '删除失败',
+  duplicateSuccess: '知识库副本已创建（不包含知识内容）',
+  duplicateFailed: '创建知识库副本失败'
+},
+sections: {
+  pinned: '置顶',
+  mine: '我创建的',
+  tenantOthers: '本空间 · 其他成员',
+  tenantReadonly: '本空间 · 仅查看',
+  sharedByMe: '我共享的',
+  sharedEditable: '共享给我 · 可编辑',
+  sharedReadonly: '共享给我 · 仅查看'
+},
+pin: {
+  pin: '置顶',
+  unpin: '取消置顶',
+  pinSuccess: '已置顶',
+  unpinSuccess: '已取消置顶',
+  failed: '操作失败'
+},
+menu: {
+  viewDetails: '查看详情',
+  duplicate: '创建副本'
+},
+delete: {
+  confirmTitle: '删除确认',
+  confirmMessage: '确认要删除知识库"{name}"？删除后不可恢复',
+  confirmButton: '删除'
+},
+empty: {
+  title: '暂无知识库',
+  description: '点击左侧快捷操作"新建知识库"按钮创建第一个知识库',
+  sharedTitle: '暂无共享知识库',
+  sharedDescription: '您可以加入共享空间或请求他人共享知识库给您',
+  favoritesTitle: '暂无收藏',
+  favoritesDescription: '在知识库卡片右上角点击星标即可收藏',
+  recentsTitle: '暂无最近访问',
+  recentsDescription: '最近打开过的知识库会出现在这里'
+}
+},
+manualEditor: {
+assistant: {
+  button: '助手',
+  tooltip: '让助手帮你写',
+  continue: '续写',
+  outline: '生成大纲',
+  polish: '润色全文',
+  summarize: '总结要点',
+  open: '打开助手',
+  prompts: {
+    continue: '接着正文末尾续写一段，与前文衔接。',
+    outline: '根据标题和现有内容，为这篇文档拟一份结构清晰的大纲，写在正文开头。',
+    polish: '润色正文：修正错别字和不通顺的句子，不改变原意，分段修改。',
+    summarize: '总结这篇文档的要点，在对话里回复，不要修改正文。'
     }
-  },
-  knowledgeList: {
-    create: '新建知识库',
-    subtitle: '管理和组织您的知识库，支持文档型和问答型知识库',
-    sharedToOrgs: '已共享给 {count} 个空间',
-    uninitializedBanner: '部分知识库尚未初始化，需要先在设置中配置模型信息才能添加知识文档',
-    features: {
-      knowledgeGraph: '知识图谱',
-      multimodal: '多模态',
-      questionGeneration: '问题生成',
-      wiki: 'Wiki'
-    },
-    detail: {
-      title: '共享知识库',
-      sourceType: '来源方式',
-      sourceTypeKbShare: '知识库直接共享到本空间',
-      sourceTypeAgent: '智能体可访问（通过共享智能体可见）',
-      sourceOrg: '来源空间',
-      sourceFromAgent: '智能体',
-      agentKbStrategy: '智能体知识库策略',
-      agentKbStrategyAll: '全部知识库',
-      agentKbStrategySelected: '指定知识库',
-      agentKbStrategyNone: '不使用知识库',
-      sharedAt: '共享时间',
-      myPermission: '我的权限',
-      goToKb: '进入知识库'
-    },
-    messages: {
-      deleted: '已删除',
-      deleteFailed: '删除失败',
-      duplicateSuccess: '知识库副本已创建（不包含知识内容）',
-      duplicateFailed: '创建知识库副本失败'
-    },
-    sections: {
-      pinned: '置顶',
-      mine: '我创建的',
-      tenantOthers: '本空间 · 其他成员',
-      tenantReadonly: '本空间 · 仅查看',
-      sharedByMe: '我共享的',
-      sharedEditable: '共享给我 · 可编辑',
-      sharedReadonly: '共享给我 · 仅查看'
-    },
-    pin: {
-      pin: '置顶',
-      unpin: '取消置顶',
-      pinSuccess: '已置顶',
-      unpinSuccess: '已取消置顶',
-      failed: '操作失败'
-    },
-    menu: {
-      viewDetails: '查看详情',
-      duplicate: '创建副本'
-    },
-    delete: {
-      confirmTitle: '删除确认',
-      confirmMessage: '确认要删除知识库"{name}"？删除后不可恢复',
-      confirmButton: '删除'
-    },
-    empty: {
-      title: '暂无知识库',
-      description: '点击左侧快捷操作"新建知识库"按钮创建第一个知识库',
-      sharedTitle: '暂无共享知识库',
-      sharedDescription: '您可以加入共享空间或请求他人共享知识库给您',
-      favoritesTitle: '暂无收藏',
-      favoritesDescription: '在知识库卡片右上角点击星标即可收藏',
-      recentsTitle: '暂无最近访问',
-      recentsDescription: '最近打开过的知识库会出现在这里'
-    }
-  },
-  manualEditor: {
-    assistant: {
-      button: '助手',
-      tooltip: '让助手帮你写',
-      continue: '续写',
-      outline: '生成大纲',
-      polish: '润色全文',
-      summarize: '总结要点',
-      open: '打开助手',
-      prompts: {
-        continue: '接着正文末尾续写一段，与前文衔接。',
-        outline: '根据标题和现有内容，为这篇文档拟一份结构清晰的大纲，写在正文开头。',
-        polish: '润色正文：修正错别字和不通顺的句子，不改变原意，分段修改。',
-        summarize: '总结这篇文档的要点，在对话里回复，不要修改正文。'
-      }
     },
     defaultTitlePrefix: '新建文档',
     noDocumentKnowledgeBases: '暂无可用的文档型知识库，请先创建一个文档型知识库',
@@ -1755,8 +1824,14 @@ export default {
       fromOrg: '来自空间',
       sharedAt: '共享于',
       lastUpdated: '最后更新'
-    }
-  },
+    },
+      videosFilteredParsingDisabled: '已跳过 {count} 个视频文件（视频解析未开启，可在知识库设置 → 视频处理里开启）',
+    videoModelNotConfigured: '视频解析已开启，但尚未配置当前方式所需的模型（ASR / 视觉 / 视频模型）；请先在知识库设置 → 视频处理中配置，否则视频上传会被拒绝',
+    archiveNoSummary:
+          '该文件为仅存档条目，未建立索引，因此没有摘要；可在「预览」中播放原文件',
+    statusStored: '仅存档 · 未索引',
+    storedHint: '该文件未建立索引，不会出现在检索结果中',
+},
   imageAttr: {
     contain_text: {
       label: '图中文字量',

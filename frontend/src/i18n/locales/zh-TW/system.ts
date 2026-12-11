@@ -354,8 +354,12 @@ export default {
           registration_mode: '註冊模式。開放註冊允許任何人建立帳號；僅限邀請註冊要求有效邀請連結；禁止註冊不允許建立帳號，但已有帳號仍可接受邀請。儲存後立即生效。',
           default_tenant_mode: '公開註冊後的空間初始化策略。create_personal 會自動建立個人空間並授予 Owner；tenantless 僅建立帳戶，使用者需要接受邀請或主動建立空間。只影響之後註冊的使用者。',
           complex_password_enabled: '是否啟用複雜密碼。開啟後密碼必須包含大小寫字母、數字和特殊字符。修改後立即生效，只影響新註冊使用者或新密碼修改/重設操作。特殊字符包含：{specialChars}'
-        }
-      },
+        },
+              asr: {
+                  long_audio_chunking_enabled: '是否把超過廠商上限的長音訊切段後分段轉寫。關閉時整段音訊直接交給廠商，超長會失敗；開啟後按「單段音訊時長」切分並合併結果。每次轉寫即時讀取，修改後立即生效、無需重啟。預設關閉。',
+                  max_segment_seconds: '長音訊切段的單段時長（秒，30-300）。僅在開啟「長音訊切段」後生效；每次轉寫即時讀取，修改後立即生效。預設 120 秒。'
+                },
+},
       keyLabels: {
         model: {
           max_concurrency: '模型預設併發上限'
@@ -386,8 +390,12 @@ export default {
           registration_mode: '註冊模式',
           default_tenant_mode: '註冊預設空間策略',
           complex_password_enabled: '啟用複雜密碼'
-        }
-      },
+        },
+              asr: {
+                  long_audio_chunking_enabled: '長音訊切段',
+                  max_segment_seconds: '單段音訊時長（秒）'
+                },
+},
       runtime: {
         title: '任務佇列運行時',
         description: '後台任務佇列的實時負載，以及各獨立 worker 池的每實例併發設定。支援查看任務明細和安全管理，每 5 秒自動重新整理。',
@@ -616,8 +624,12 @@ export default {
         access: {
           title: '註冊與存取',
           description: '管理註冊方式、密碼要求及使用者建立空間的規則。'
-        }
-      },
+        },
+              asr: {
+                  title: '語音辨識',
+                  description: '配置長音訊轉寫：預設整段交給廠商，超過上限會失敗；可開啟切段後分段轉寫並合併結果。修改後立即生效，無需重啟。'
+                },
+},
       priorityHint: {
         disclosure: '設定來源與優先級',
         tier1: '在此頁面儲存過的項（帶「已覆蓋」徽章）— 始終以這裡的值為準，環境變數會被忽略。',

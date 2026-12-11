@@ -76,6 +76,13 @@ async function setup(t: TestContext, initialRows: Row[] = [row('doc')]) {
   })
   const messages = { success: t.mock.fn(), error: t.mock.fn(), warning: t.mock.fn(), info: t.mock.fn() }
   const page = f.component(new URL('./KnowledgeBase.vue', import.meta.url), {
+    // The page reads the KB video switch from the loaded detail; the real module
+    // pulls the i18n runtime in at load, so keep it inert in these fixtures.
+    './utils/uploadSources': {
+      UPLOAD_VIDEO_EXTENSIONS: [],
+      isVideoParsingEnabled: () => false,
+      isVideoParsingReady: () => false,
+    },
     'vue-router': { useRoute: () => route, useRouter: () => ({ replace() {} }) },
     'vue-i18n': { useI18n: () => ({ t: (key: string) => key }) },
     'tdesign-vue-next': { MessagePlugin: messages },
