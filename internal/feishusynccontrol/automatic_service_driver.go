@@ -33,6 +33,20 @@ func (s *automaticService) step(ctx context.Context) error {
 	}
 	reprobeAvailable := true // One extra complete health read for this entire Step.
 	proof, err := s.healthWithReadBoundaryReprobe(ctx, &reprobeAvailable)
+	if err != nil && isSystemIdentityBlocked(err) && reprobeAvailable {
+		// A rebuilt container leaves its predecessor's `workers` member behind
+		// forever; the sole-member proof then never holds again. Converge only
+		// provably dead members and re-probe the authoritative read once. Every
+		// stop, permit, queue, source and cursor stays exactly as it is.
+		//
+		// The re-probe is spent only when the roster actually changed; an
+		// identity failure that retired nothing leaves the state byte-identical,
+		// so a second read would add cost without evidence.
+		if retired, retiredErr := s.retireExpiredMembersIfIdentityBlocked(ctx); retiredErr == nil && retired > 0 {
+			reprobeAvailable = false
+			proof, err = s.healthWithReadBoundaryReprobe(ctx, &reprobeAvailable)
+		}
+	}
 	stable := s.stable.observe(time.Now(), proof, err)
 	if err != nil {
 		if s.missingSince.IsZero() {
