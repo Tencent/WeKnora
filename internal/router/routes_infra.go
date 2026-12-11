@@ -345,6 +345,10 @@ func RegisterDataSourceRoutes(
 		ds.POST("/:id/resource-access", g.Viewer(), handler.SourceWriteAccess, handler.ProbeResourceAccess)
 		ds.GET("/:id/resources", g.Viewer(), handler.SourceWriteAccess, handler.ListAvailableResources)
 		ds.POST("/:id/resource-ancestors", g.Viewer(), handler.SourceWriteAccess, handler.ResolveResourceAncestors)
+		// Explicit target resolution for tenant-wide platform credentials: the
+		// caller names a wiki space/node and gets only that back. Must stay
+		// write-gated alongside the picker routes it serves.
+		ds.POST("/:id/resources/resolve", g.Viewer(), handler.SourceWriteAccess, handler.ResolveResources)
 
 		// Sync management — Admin+
 		ds.POST("/:id/sync", g.Viewer(), handler.SourceWriteAccess, handler.ManualSync)

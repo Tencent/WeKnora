@@ -43,6 +43,12 @@ var (
 	ErrTransient   = errors.New("feishu transient failure")
 	ErrPermanent   = errors.New("feishu permanent failure")
 	ErrUnknownAPI  = errors.New("feishu unclassified api failure")
+
+	// ErrWikiIdentityUnconfirmed reports that the provider answered a per-target
+	// read with an identity other than the one requested (or none at all). The
+	// requested target is never adopted as confirmed, and the fault is upstream,
+	// not a permission verdict about the target.
+	ErrWikiIdentityUnconfirmed = errors.New("feishu wiki identity unconfirmed")
 )
 
 // APIError preserves the structured fields needed by retry policy, logging and
