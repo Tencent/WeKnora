@@ -449,8 +449,8 @@ func (r *sourceRegistry) decodeJSONWithPolicy(
 	if r == nil || strings.TrimSpace(raw) == "" {
 		return raw
 	}
-	var value interface{}
-	if err := json.Unmarshal([]byte(raw), &value); err != nil {
+	value, err := decodeJSONUseNumber(raw)
+	if err != nil {
 		return raw
 	}
 	if bareText == nil {
