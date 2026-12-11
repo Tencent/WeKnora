@@ -125,3 +125,83 @@ func TestValidateKBTransferCompatibilityAllowsCrossStorageCloneButBlocksMove(t *
 		"different storage instances",
 	)
 }
+
+func TestValidateTransferVisibilityMatrix(t *testing.T) {
+	members := func(id, creator string) *types.KnowledgeBase {
+		return &types.KnowledgeBase{ID: id, TenantID: 1, CreatorID: creator, Visibility: types.KBVisibilityMembers}
+	}
+	tenant := func(id, creator string) *types.KnowledgeBase {
+		return &types.KnowledgeBase{ID: id, TenantID: 1, CreatorID: creator, Visibility: types.KBVisibilityTenant}
+	}
+	caller := func(userID string, role types.TenantRole) context.Context {
+		return types.WithCaller(context.Background(), types.Caller{TenantID: 1, UserID: userID, Role: role})
+	}
+
+	t.Run("tenant source is unchanged", func(t *testing.T) {
+		require.NoError(t, ValidateTransferVisibility(
+			caller("stranger", types.TenantRoleContributor),
+			tenant("src", "creator"), tenant("dst", "creator"), KBTransferClone, false))
+		require.NoError(t, ValidateTransferVisibility(
+			caller("stranger", types.TenantRoleContributor),
+			tenant("src", "creator"), tenant("dst", "creator"), KBTransferMove, false))
+	})
+
+	t.Run("copy to a new destination inherits and does not need source ownership", func(t *testing.T) {
+		reserved := &types.KnowledgeBase{ID: "reserved", TenantID: 1}
+		require.NoError(t, ValidateTransferVisibility(
+			caller("member", types.TenantRoleContributor),
+			members("src", "creator"), reserved, KBTransferClone, true))
+	})
+
+	t.Run("copy onto an existing destination needs members target and source ownership", func(t *testing.T) {
+		ctx := caller("member", types.TenantRoleContributor)
+		require.ErrorIs(t, ValidateTransferVisibility(
+			ctx, members("src", "creator"), tenant("dst", "member"), KBTransferClone, false),
+			ErrKBTransferVisibilityMismatch)
+		require.ErrorIs(t, ValidateTransferVisibility(
+			ctx, members("src", "creator"), members("dst", "member"), KBTransferClone, false),
+			ErrKBCopyRequiresOwner)
+
+		require.NoError(t, ValidateTransferVisibility(
+			caller("creator", types.TenantRoleContributor),
+			members("src", "creator"), members("dst", "other"), KBTransferClone, false))
+		require.NoError(t, ValidateTransferVisibility(
+			caller("admin", types.TenantRoleAdmin),
+			members("src", "creator"), members("dst", "other"), KBTransferClone, false))
+	})
+
+	t.Run("move from members needs a members destination and source ownership", func(t *testing.T) {
+		require.ErrorIs(t, ValidateTransferVisibility(
+			caller("creator", types.TenantRoleContributor),
+			members("src", "creator"), tenant("dst", "creator"), KBTransferMove, false),
+			ErrKBTransferVisibilityMismatch)
+		require.ErrorIs(t, ValidateTransferVisibility(
+			caller("member", types.TenantRoleContributor),
+			members("src", "creator"), members("dst", "member"), KBTransferMove, false),
+			ErrKBTransferRequiresOwner)
+		require.NoError(t, ValidateTransferVisibility(
+			caller("creator", types.TenantRoleContributor),
+			members("src", "creator"), members("dst", "other"), KBTransferMove, false))
+	})
+
+	t.Run("worker checkpoint keeps the pair rule without a caller identity", func(t *testing.T) {
+		require.ErrorIs(t, ValidateTransferVisibility(
+			context.Background(), members("src", "creator"), tenant("dst", "creator"), KBTransferMove, false),
+			ErrKBTransferVisibilityMismatch)
+		require.NoError(t, ValidateTransferVisibility(
+			context.Background(), members("src", "creator"), members("dst", "creator"), KBTransferMove, false))
+	})
+
+	t.Run("machine allow-list is an explicit grant", func(t *testing.T) {
+		ctx := types.WithTenantAPIKeyScope(
+			caller("system-1", types.TenantRoleViewer),
+			types.TenantAPIKeyScope{KnowledgeBaseIDs: types.StringArray{"src"}})
+		require.NoError(t, ValidateTransferVisibility(
+			ctx, members("src", "creator"), members("dst", "other"), KBTransferClone, false))
+		scopedEmpty := types.WithTenantAPIKeyScope(
+			caller("system-1", types.TenantRoleViewer), types.TenantAPIKeyScope{})
+		require.ErrorIs(t, ValidateTransferVisibility(
+			scopedEmpty, members("src", "creator"), members("dst", "other"), KBTransferClone, false),
+			ErrKBCopyRequiresOwner)
+	})
+}

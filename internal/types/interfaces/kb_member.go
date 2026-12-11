@@ -61,6 +61,20 @@ type KBMemberRepository interface {
 	) (int, error)
 }
 
+// KBMemberSnapshotter snapshots the active member list of one members-only
+// knowledge base onto another resource. It is the narrow copy-path dependency
+// (design §2.3): the copy worker must not depend on the whole member
+// management service.
+type KBMemberSnapshotter interface {
+	// CloneMembersCount copies every active membership of sourceKBID onto
+	// targetKBID inside targetKBID's tenant and returns the number of newly
+	// inserted rows. It is idempotent per subject, so a retried copy reports 0
+	// for rows a previous attempt already wrote.
+	CloneMembersCount(
+		ctx context.Context, sourceKBID, targetKBID string, actor types.Caller,
+	) (int, error)
+}
+
 // KBMemberService is the production KBMemberLookup implementation plus the
 // member management operations used by the (not yet exposed) member API.
 type KBMemberService interface {

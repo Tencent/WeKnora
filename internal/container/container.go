@@ -294,6 +294,11 @@ func BuildContainer(container *dig.Container) *dig.Container {
 	must(container.Provide(func(s *service.KBMemberService) access.KBMemberLookup {
 		return s
 	}))
+	// The copy worker snapshots a members-only KB's member list (design §2.3);
+	// the narrow interface keeps that dependency out of the member API surface.
+	must(container.Provide(func(s *service.KBMemberService) interfaces.KBMemberSnapshotter {
+		return s
+	}))
 	must(container.Invoke(func(members access.KBMemberLookup) {
 		if members == nil {
 			panic("kb ACL: KBMemberLookup is not wired; refusing to start")

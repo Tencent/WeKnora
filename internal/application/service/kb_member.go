@@ -438,42 +438,53 @@ func (s *KBMemberService) RemoveMember(ctx context.Context, kbID, userID string)
 
 // CloneMembers snapshots the active members of a members-only KB onto the KB a
 // copy produced (design §2.3). The target tenant is read from its authoritative
-// row; a KB never moves between tenants.
-//
-// TODO(PR-B2): the copy worker calls this from CopyKnowledgeBase; the caller
-// authority check (creator or workspace Admin, and "copy to an existing target
-// KB" rules) lands with the copy/move policy.
+// row; a KB never moves between tenants. It keeps the error-only interface
+// form; the copy path uses CloneMembersCount for the audit count.
 func (s *KBMemberService) CloneMembers(
 	ctx context.Context, sourceKBID, targetKBID string, actor types.Caller,
 ) error {
+	_, err := s.CloneMembersCount(ctx, sourceKBID, targetKBID, actor)
+	return err
+}
+
+// CloneMembersCount is CloneMembers plus the number of inserted snapshot rows,
+// so the copy path can record kb.members_snapshot_copied with a count
+// (design §9.8). Insertion is idempotent per subject, so a retried copy returns
+// 0 for rows a previous attempt already wrote.
+//
+// The repository snapshot is a single transaction: a failure inserts no
+// partial rows, and the reserved destination is kept so a retried copy task can
+// finish the snapshot instead of hitting a soft-deleted primary key.
+func (s *KBMemberService) CloneMembersCount(
+	ctx context.Context, sourceKBID, targetKBID string, actor types.Caller,
+) (int, error) {
 	if sourceKBID == "" || targetKBID == "" {
-		return errors.New("kb member: empty clone source/target")
+		return 0, errors.New("kb member: empty clone source/target")
 	}
 	if sourceKBID == targetKBID {
-		return errors.New("kb member: clone source and target must differ")
+		return 0, errors.New("kb member: clone source and target must differ")
 	}
 	source, err := s.kbRepo.GetKnowledgeBaseByID(ctx, sourceKBID)
 	if err != nil {
-		return err
+		return 0, err
 	}
 	if source == nil {
-		return repository.ErrKnowledgeBaseNotFound
+		return 0, repository.ErrKnowledgeBaseNotFound
 	}
 	if source.Visibility.Normalize() != types.KBVisibilityMembers {
-		return ErrKBMemberSourceIsMembersOnly
+		return 0, ErrKBMemberSourceIsMembersOnly
 	}
 	target, err := s.kbRepo.GetKnowledgeBaseByID(ctx, targetKBID)
 	if err != nil {
-		return err
+		return 0, err
 	}
 	if target == nil {
-		return repository.ErrKnowledgeBaseNotFound
+		return 0, repository.ErrKnowledgeBaseNotFound
 	}
 	if target.TenantID != source.TenantID {
-		return ErrKBMemberTenantMismatch
+		return 0, ErrKBMemberTenantMismatch
 	}
-	_, err = s.repo.CloneMembers(ctx, source.ID, target.ID, target.TenantID, actor.UserID)
-	return err
+	return s.repo.CloneMembers(ctx, source.ID, target.ID, target.TenantID, actor.UserID)
 }
 
 // EnsureMembersTenantConsistency verifies that every active member row of the

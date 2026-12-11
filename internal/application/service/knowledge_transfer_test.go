@@ -712,7 +712,7 @@ func TestLiteTransferHonorsSyncExecutorRetryMetadata(t *testing.T) {
 		repository.NewKnowledgeBaseRepository(cf.db), cf.repo, cf.chunkRepo,
 		nil, nil, nil, nil, nil, cf.tenants, cf.files,
 		nil, nil, nil, nil, nil, nil, nil, nil, nil, nil, nil,
-		nil)
+		nil, nil)
 	cloneFault := &cloneFaultChunks{ChunkRepository: cf.chunkRepo, fail: true}
 	cf.svc.chunkRepo = cloneFault
 	rawClone, err := json.Marshal(types.KBClonePayload{

@@ -74,9 +74,37 @@ func kbAccessHTTPError(err error) error {
 		return apperrors.NewNotFoundError("knowledge base not found")
 	case stderrors.Is(err, access.ErrForbidden):
 		return apperrors.NewForbiddenError("Permission denied to access this knowledge base")
+	case stderrors.Is(err, access.ErrKBTransferVisibilityMismatch):
+		return kbTransferForbiddenError(
+			"members-only knowledge bases cannot be copied or moved onto a workspace-visible knowledge base",
+			kbTransferReasonVisibilityMismatch,
+		)
+	case stderrors.Is(err, access.ErrKBCopyRequiresOwner):
+		return kbTransferForbiddenError(
+			"only the creator or a workspace admin can copy a members-only knowledge base onto an existing knowledge base",
+			kbTransferReasonCopyRequiresOwner,
+		)
+	case stderrors.Is(err, access.ErrKBTransferRequiresOwner):
+		return kbTransferForbiddenError(
+			"only the creator or a workspace admin can move a members-only knowledge base",
+			kbTransferReasonMoveRequiresOwner,
+		)
 	case stderrors.Is(err, access.ErrInvalidAgentSource):
 		return apperrors.NewBadRequestError("invalid agent_source_tenant_id")
 	default:
 		return err
 	}
+}
+
+// Transfer visibility reasons (§9.3/§9.5). `reason` is stable API surface: the
+// frontend switches on it to render the copy/move guidance.
+const (
+	kbTransferReasonVisibilityMismatch = "kb_transfer_visibility_mismatch"
+	kbTransferReasonCopyRequiresOwner  = "kb_copy_requires_owner"
+	kbTransferReasonMoveRequiresOwner  = "kb_transfer_requires_owner"
+)
+
+func kbTransferForbiddenError(message, reason string) error {
+	return apperrors.NewForbiddenError(message).
+		WithDetails(map[string]any{"reason": reason})
 }

@@ -73,7 +73,7 @@ func newLiteTransferHarness(t *testing.T) *liteTransferHarness {
 		nil, nil, nil, nil, nil,
 		tenantRepository, localFiles, nil, nil,
 		syncExec, nil, nil, nil, nil, nil, nil, nil, nil,
-		nil)
+		nil, nil)
 	chunkSvc := service.NewChunkService(chunkRepository, kgRepository, kbRepository, nil, nil, nil, syncExec, nil)
 	// Lite / Desktop mode: redisClient is nil, tasks execute via SyncTaskExecutor.
 	kgService, err := service.NewKnowledgeService(

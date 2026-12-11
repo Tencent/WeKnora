@@ -55,6 +55,11 @@ type knowledgeBaseService struct {
 	// permission helpers. Wired by the container; nil keeps pre-ACL behaviour
 	// for unit tests (see access.loadKBACL).
 	kbMemberService access.KBMemberLookup
+	// kbMemberCloner snapshots the member list when a members-only KB is
+	// copied (design §2.3). Wired by the container; a nil cloner fails the
+	// snapshot closed instead of producing a copy nobody (not even the
+	// members) can read.
+	kbMemberCloner  interfaces.KBMemberSnapshotter
 	modelService    interfaces.ModelService
 	retrieveEngine  interfaces.RetrieveEngineRegistry
 	ownership       retriever.TenantStoreOwnership
@@ -96,6 +101,7 @@ func NewKnowledgeBaseService(repo interfaces.KnowledgeBaseRepository,
 	resourceCatalog interfaces.ResourceCatalog,
 	wikiRepo interfaces.WikiPageRepository,
 	kbMemberService access.KBMemberLookup,
+	kbMemberCloner interfaces.KBMemberSnapshotter,
 ) interfaces.KnowledgeBaseService {
 	return &knowledgeBaseService{
 		repo:            repo,
@@ -120,6 +126,7 @@ func NewKnowledgeBaseService(repo interfaces.KnowledgeBaseRepository,
 		resourceCatalog: resourceCatalog,
 		wikiRepo:        wikiRepo,
 		kbMemberService: kbMemberService,
+		kbMemberCloner:  kbMemberCloner,
 	}
 }
 
@@ -1549,10 +1556,14 @@ func (s *knowledgeBaseService) CopyKnowledgeBase(ctx context.Context,
 		// Preserve VectorStoreID so the cloned KB lands on the same
 		// physical index. GORM `<-:create` permits the value at INSERT.
 		targetKB = &types.KnowledgeBase{
-			ID:                    destinationID,
-			CreatorID:             creatorID,
-			Name:                  sourceKB.Name,
-			Type:                  sourceKB.Type,
+			ID:        destinationID,
+			CreatorID: creatorID,
+			Name:      sourceKB.Name,
+			Type:      sourceKB.Type,
+			// A copy of a members-only KB stays members-only and gets a new
+			// snapshot of the source members (design §2.3 rule 1); a copy of a
+			// workspace-visible KB keeps the pre-ACL tenant default.
+			Visibility:            sourceKB.Visibility.Normalize(),
 			Description:           sourceKB.Description,
 			TenantID:              tenantID,
 			ChunkingConfig:        sourceKB.ChunkingConfig,
@@ -1579,7 +1590,61 @@ func (s *knowledgeBaseService) CopyKnowledgeBase(ctx context.Context,
 			return nil, nil, err
 		}
 	}
+	// Worker-side visibility re-check against the authoritative rows: the pair
+	// admitted by the HTTP entry point can change (TOCTOU) before the task
+	// runs, and a retried task may find a destination created by a previous
+	// attempt. The grant's create flag is part of the rule set.
+	if err := access.ValidateTransferVisibility(ctx, sourceKB, targetKB, access.KBTransferClone, create); err != nil {
+		return nil, nil, err
+	}
+	if create && sourceKB.Visibility.Normalize() == types.KBVisibilityMembers {
+		if err := s.snapshotMembersOnCopy(ctx, sourceKB, targetKB); err != nil {
+			return nil, nil, err
+		}
+	}
 	return sourceKB, targetKB, nil
+}
+
+// snapshotMembersOnCopy copies the source member list onto a freshly reserved
+// destination (design §2.3 rule 1). It runs after the destination row exists so
+// the repository can fill tenant_id from it, and it is idempotent: a retried
+// copy task snapshots only the rows a previous attempt did not write.
+//
+// A failure is returned to the worker instead of rolling the destination back.
+// The reserved destination ID is part of the admission contract, and deleting
+// the row would leave a soft-deleted primary key that the retried INSERT cannot
+// reuse — the snapshot transaction inserts nothing on failure, so the retry is
+// the correct recovery path.
+func (s *knowledgeBaseService) snapshotMembersOnCopy(
+	ctx context.Context, source, target *types.KnowledgeBase,
+) error {
+	if s.kbMemberCloner == nil {
+		return errors.New("kb copy: member snapshot is not wired")
+	}
+	caller := types.CallerFromContext(ctx)
+	count, err := s.kbMemberCloner.CloneMembersCount(ctx, source.ID, target.ID, caller)
+	if err != nil {
+		return fmt.Errorf("kb copy: snapshot members: %w", err)
+	}
+	details := map[string]any{
+		"source_kb_id": source.ID,
+		"target_kb_id": target.ID,
+		"member_count": count,
+	}
+	if taskID := access.TransferTaskID(ctx); taskID != "" {
+		details["task_id"] = taskID
+	}
+	recordKBActivity(ctx, s.audit, target.TenantID, target.ID,
+		types.AuditActionKBCopiedFromRestricted, "knowledge_base", target.ID,
+		types.AuditOutcomeSuccess, details)
+	recordKBActivity(ctx, s.audit, target.TenantID, target.ID,
+		types.AuditActionKBMembersSnapshotCopied, "knowledge_base", target.ID,
+		types.AuditOutcomeSuccess, map[string]any{
+			"source_kb_id": source.ID,
+			"target_kb_id": target.ID,
+			"count":        count,
+		})
+	return nil
 }
 
 // DuplicateKnowledgeBase creates a new KB from the source KB's settings only.
@@ -1613,6 +1678,9 @@ func (s *knowledgeBaseService) DuplicateKnowledgeBase(
 	targetKB.GeneratedProfile = nil
 	targetKB.ID = uuid.New().String()
 	targetKB.TenantID = tenantID
+	// A duplicate is a fresh settings-only KB, never a restricted copy: it
+	// carries no members and must land workspace-visible (design §2.3 rule 3).
+	targetKB.Visibility = types.KBVisibilityTenant
 	targetKB.Name = s.buildDuplicateKnowledgeBaseName(ctx, tenantID, sourceKB.Name)
 	targetKB.CreatorID = ""
 	if uid, ok := types.UserIDFromContext(ctx); ok && !types.IsSyntheticUserID(uid) {
