@@ -44,7 +44,7 @@ func noteWikiSourceMapFailure(ctx context.Context, stage string, err error) {
 			}
 		}
 	}
-	physicalcall.NoteSourceRecoveryFailure(ctx, stage, reason)
+	physicalcall.NoteSourceRecoveryFailure(ctx, stage, reason, err)
 }
 
 type wikiSavedSourceMap struct {
