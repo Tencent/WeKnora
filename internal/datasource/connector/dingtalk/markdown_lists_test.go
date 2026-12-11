@@ -81,10 +81,10 @@ func TestRenderListIndentsContinuationLines(t *testing.T) {
 	// being trimmed away, matching how these lists appear in real documents.
 	result := renderDocument("测试文档", []json.RawMessage{
 		rawJSON(`{"blockType":"unorderedList","unorderedList":{"list":{"level":1}},"children":[` +
-			`{"blockType":"paragraph","paragraph":{"text":"第一行\n第二行"}}]}`),
+			`{"blockType":"paragraph","paragraph":{"text":"第一行\n第二行\n\n下一段"}}]}`),
 	})
 
-	want := "# 测试文档\n\n  - 第一行\n    第二行\n"
+	want := "# 测试文档\n\n  - 第一行\n    第二行\n\n    下一段\n"
 	if result.Markdown != want {
 		t.Fatalf("Markdown = %q, want %q", result.Markdown, want)
 	}
