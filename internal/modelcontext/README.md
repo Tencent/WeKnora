@@ -105,9 +105,11 @@ rewrites handles in every string, not just declared fields:
   text form (`weknora://kb/<id>`, `weknora://doc/<id>`, `weknora://chunk/<id>`,
   or the page URL). An unknown handle anywhere in the arguments fails closed.
 - Model output (complete and streaming, content and reasoning): `<ref/>`
-  citations expand as before; bare `kb://N`/`doc://N` become `weknora://` URIs,
-  `url://N` becomes the URL, and `chunk://N` becomes a `<kb/>` citation when it
-  is current evidence, otherwise its document URI. Unknown handles are dropped.
+  citations (including the bracketed `[ref ...]` spelling some models emit,
+  with or without the `chunk://` scheme) expand as before; bare `kb://N`/`doc://N`
+  become `weknora://` URIs, `url://N` becomes the URL, and `chunk://N` becomes a
+  `<kb/>` citation when it is current evidence, otherwise its document URI.
+  Unknown handles are dropped.
 - Input: `weknora://` URIs in any message, reasoning or replayed tool call are
   registered as navigation-only handles and shown to the model as handles, so
   a saved instruction round-trips across requests and agents.

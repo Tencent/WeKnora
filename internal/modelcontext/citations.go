@@ -160,11 +160,14 @@ func publicAttr(expression *regexp.Regexp, tag string) string {
 }
 
 var (
-	refTagRE       = regexp.MustCompile(`(?i)<ref\s+id\s*=\s*"([^"]+)"\s*/?>`)
-	refCandidateRE = regexp.MustCompile(`(?is)<ref(?:\s|$)[^>]*(?:>|$)`)
-	modelKBTagRE   = regexp.MustCompile(`(?is)<kb(?:\s|$)[^>]*(?:>|$)`)
-	modelWebTagRE  = regexp.MustCompile(`(?is)<web(?:\s|$)[^>]*(?:>|$)`)
+	refTagRE              = regexp.MustCompile(`(?i)<ref\s+id\s*=\s*"([^"]+)"\s*/?>`)
+	refCandidateRE        = regexp.MustCompile(`(?is)<ref(?:\s|$)[^>]*(?:>|$)`)
+	bracketRefCandidateRE = regexp.MustCompile(`(?is)\[ref(?:\s|\]|$)[^\]]*(?:\]|$)`)
+	modelKBTagRE          = regexp.MustCompile(`(?is)<kb(?:\s|$)[^>]*(?:>|$)`)
+	modelWebTagRE         = regexp.MustCompile(`(?is)<web(?:\s|$)[^>]*(?:>|$)`)
 )
+
+const bracketRefPrefix = "[ref"
 
 var jsonCitationTagRE = regexp.MustCompile(`(?i)^<(?:ref|kb|web)\s+[a-z_]+\s*=\s*\\"`)
 
@@ -209,8 +212,14 @@ func (r *sourceRegistry) ExpandText(text string) string {
 	// by the model, then create canonical tags solely from registered handles.
 	text = modelKBTagRE.ReplaceAllString(text, "")
 	text = modelWebTagRE.ReplaceAllString(text, "")
-	return refCandidateRE.ReplaceAllStringFunc(text, func(tag string) string {
+	text = refCandidateRE.ReplaceAllStringFunc(text, func(tag string) string {
 		return rewriteRefTag(r, tag)
+	})
+	// Some models render the protocol as Markdown-like [ref id="..."] tags
+	// instead of <ref id="..."/>. Treat them as the same citation so a chunk
+	// handle is not leaked to the user as the literal tag text.
+	return bracketRefCandidateRE.ReplaceAllStringFunc(text, func(tag string) string {
+		return rewriteBracketRefTag(r, tag)
 	})
 }
 
@@ -220,7 +229,10 @@ func (r *sourceRegistry) citationTag(handle string) string {
 	if r == nil || !r.citationsEnabled {
 		return ""
 	}
-	handle = canonicalSourceHandle(handle)
+	handle = citationSourceHandle(handle)
+	if handle == "" {
+		return ""
+	}
 	if _, citable := r.citable.Load(handle); !citable {
 		return ""
 	}
@@ -258,13 +270,28 @@ func (d *citationStreamExpander) Feed(chunk string) string {
 	d.pending = ""
 	var out strings.Builder
 	for data != "" {
-		idx := strings.Index(data, "<")
+		angle := strings.IndexByte(data, '<')
+		bracket := bracketRefStart(data)
+		idx := angle
+		if idx < 0 || (bracket >= 0 && bracket < idx) {
+			idx = bracket
+		}
 		if idx < 0 {
 			out.WriteString(data)
 			break
 		}
 		out.WriteString(data[:idx])
 		data = data[idx:]
+		if data[0] == '[' {
+			end := strings.IndexByte(data, ']')
+			if end < 0 {
+				d.pending = data
+				break
+			}
+			out.WriteString(rewriteBracketRefTag(d.registry, data[:end+1]))
+			data = data[end+1:]
+			continue
+		}
 		lower := strings.ToLower(data)
 		if isSourceTagPending(lower) && !strings.Contains(data, ">") {
 			d.pending = data
@@ -294,6 +321,55 @@ func (d *citationStreamExpander) Feed(chunk string) string {
 		data = data[1:]
 	}
 	return out.String()
+}
+
+// bracketRefStart returns the index of a possible [ref ...] citation tag.
+// A trailing fragment that could still grow into "[ref" also counts, so the
+// stream decoder can withhold it until the next provider chunk.
+func bracketRefStart(value string) int {
+	for i := 0; i < len(value); i++ {
+		if value[i] != '[' {
+			continue
+		}
+		rest := value[i:]
+		if len(rest) < len(bracketRefPrefix) {
+			if strings.HasPrefix(bracketRefPrefix, strings.ToLower(rest)) {
+				return i
+			}
+			continue
+		}
+		if !strings.EqualFold(rest[:len(bracketRefPrefix)], bracketRefPrefix) {
+			continue
+		}
+		if len(rest) == len(bracketRefPrefix) {
+			return i
+		}
+		switch rest[len(bracketRefPrefix)] {
+		case ' ', '\t', '\r', '\n', ']', '>':
+			return i
+		}
+	}
+	return -1
+}
+
+// bracketRefToAngle rewrites a bracketed citation into the canonical <ref/>
+// shape understood by rewriteRefTag. Literal bracket text is left untouched.
+func bracketRefToAngle(tag string) string {
+	if !strings.HasPrefix(strings.ToLower(tag), bracketRefPrefix) {
+		return tag
+	}
+	inner := strings.TrimSuffix(tag[len(bracketRefPrefix):], "]")
+	return "<ref" + inner + "/>"
+}
+
+// rewriteBracketRefTag expands one bracketed citation. Tags that do not name a
+// source handle are returned unchanged so a quoted syntax example survives.
+func rewriteBracketRefTag(r *sourceRegistry, tag string) string {
+	angle := bracketRefToAngle(tag)
+	if keepLiteralRef(angle) {
+		return tag
+	}
+	return rewriteRefTag(r, angle)
 }
 
 func isRefTagStart(value string) bool {
@@ -328,6 +404,15 @@ func (d *citationStreamExpander) Flush() string {
 	}
 	pending := d.pending
 	d.pending = ""
+	if strings.HasPrefix(pending, "[") {
+		if !strings.HasPrefix(strings.ToLower(pending), bracketRefPrefix) {
+			return pending
+		}
+		if keepLiteralRef(bracketRefToAngle(pending)) {
+			return pending
+		}
+		return ""
+	}
 	if isSourceTagPending(strings.ToLower(pending)) && !keepLiteralRef(pending) {
 		return ""
 	}
@@ -373,10 +458,24 @@ func keepLiteralRef(tag string) bool {
 	if !ok {
 		return true
 	}
-	if id == "" || canonicalSourceHandle(id) != "" {
+	if id == "" || citationSourceHandle(id) != "" {
 		return false
 	}
 	return true
+}
+
+// citationSourceHandle maps one <ref/> id to the source handle it names.
+// Besides the canonical and legacy spellings, some models emit a bare positive
+// integer for a chunk handle after dropping the chunk:// scheme.
+func citationSourceHandle(id string) string {
+	id = strings.TrimSpace(id)
+	if handle := canonicalSourceHandle(id); handle != "" {
+		return handle
+	}
+	if sourceHandleNumberRE.MatchString(id) {
+		return chunkHandlePrefix + id
+	}
+	return ""
 }
 
 func citedRefID(tag string) (string, bool) {
