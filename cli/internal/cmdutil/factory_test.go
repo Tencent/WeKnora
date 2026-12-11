@@ -447,6 +447,20 @@ func TestBuildClientFromEnv(t *testing.T) {
 		assert.NotNil(t, c)
 	})
 
+	t.Run("WEKNORA_HOST carrying the API base is rejected", func(t *testing.T) {
+		t.Setenv("WEKNORA_TOKEN", "")
+		t.Setenv("WEKNORA_API_KEY", "sk-test")
+		t.Setenv("WEKNORA_HOST", "https://kb.example.com/api/v1")
+		c, handled, err := buildClientFromEnv(emptyCfg)
+		assert.True(t, handled)
+		assert.Nil(t, c)
+		var ce *Error
+		require.ErrorAs(t, err, &ce)
+		assert.Equal(t, CodeInputInvalidArgument, ce.Code)
+		assert.Contains(t, ce.Message, "WEKNORA_HOST")
+		assert.Contains(t, ce.Hint, "/api/v1")
+	})
+
 	t.Run("token set but no host is a typed input error", func(t *testing.T) {
 		t.Setenv("WEKNORA_API_KEY", "")
 		t.Setenv("WEKNORA_TOKEN", "jwt-token")
