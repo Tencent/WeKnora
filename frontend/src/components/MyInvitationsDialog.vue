@@ -57,10 +57,12 @@
           </div>
         </div>
         <div class="invitation-card-actions">
-          <t-button theme="primary" size="small" :loading="acting === row.id" @click="onAccept(row)">
+          <t-button theme="primary" size="small" :loading="isActing(row.id)" :disabled="isActing(row.id)"
+            @click="onAccept(row)">
             {{ $t('tenantInvitation.myInbox.acceptButton') }}
           </t-button>
-          <t-button theme="default" variant="outline" size="small" :loading="acting === row.id" @click="onDecline(row)">
+          <t-button theme="default" variant="outline" size="small" :loading="isActing(row.id)"
+            :disabled="isActing(row.id)" @click="onDecline(row)">
             {{ $t('tenantInvitation.myInbox.declineButton') }}
           </t-button>
         </div>
@@ -69,8 +71,59 @@
   </t-dialog>
 </template>
 
+<script lang="ts">
+import { effectScope, watch as watchAuthSession } from 'vue'
+
+/**
+ * Inbox state that must outlive a single dialog instance (the sidebar can
+ * rebuild the dialog while an accept/decline or a reload is in flight).
+ * One coordinator exists per auth store instance.
+ */
+interface InvitationStoreCoordinator {
+  /** Bumped whenever the signed-in user id or token changes. */
+  sessionEpoch: number
+  /** Rows already accepted/declined in this session; hidden from late reloads. */
+  handledIds: Set<number>
+  /** Mounted dialogs, notified to drop a handled row from their list. */
+  onHandled: Set<(id: number) => void>
+}
+
+interface InvitationSessionSource {
+  user?: { id?: string } | null
+  token?: string | null
+}
+
+const coordinators = new WeakMap<object, InvitationStoreCoordinator>()
+
+function getCoordinator(authStore: InvitationSessionSource): InvitationStoreCoordinator {
+  const existing = coordinators.get(authStore)
+  if (existing) return existing
+  const coord: InvitationStoreCoordinator = {
+    sessionEpoch: 0,
+    handledIds: new Set(),
+    onHandled: new Set(),
+  }
+  coordinators.set(authStore, coord)
+  // Detached scope: keeps observing logout / re-login while every dialog is
+  // unmounted. Watch the id and token as separate sources (not the `user`
+  // object) so refreshFromAuthMe() replacing `user` within the same login
+  // does not count as a new session.
+  effectScope(true).run(() => {
+    watchAuthSession(
+      [() => authStore.user?.id ?? null, () => authStore.token ?? ''],
+      () => {
+        coord.sessionEpoch += 1
+        coord.handledIds.clear()
+      },
+      { flush: 'sync' },
+    )
+  })
+  return coord
+}
+</script>
+
 <script setup lang="ts">
-import { computed, ref, watch } from 'vue'
+import { computed, onBeforeUnmount, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { MessagePlugin } from 'tdesign-vue-next'
 import { useAuthStore } from '@/stores/auth'
@@ -95,11 +148,39 @@ const visibleModel = computed({
 
 const { t, locale } = useI18n()
 const authStore = useAuthStore()
+const coord = getCoordinator(authStore)
 
 const invitations = ref<TenantInvitation[]>([])
 const loading = ref(false)
 const error = ref('')
-const acting = ref<number | null>(null)
+// Rows with an accept/decline request in flight. Tracked per row so one
+// row finishing never clears another row's loading state.
+const actingIds = ref<Set<number>>(new Set())
+// Monotonic token: any bump invalidates every reload() already in flight
+// for this instance (closing the dialog, a newer reload()).
+let reloadSeq = 0
+let isUnmounted = false
+
+function isActing(id: number): boolean {
+  return actingIds.value.has(id)
+}
+
+function setActing(id: number, active: boolean) {
+  const next = new Set(actingIds.value)
+  if (active) next.add(id)
+  else next.delete(id)
+  actingIds.value = next
+}
+
+function currentUserId(): string | null {
+  return authStore.user?.id ?? null
+}
+
+// True while the login session captured at call time is still the active one.
+// The epoch also catches u1 -> null -> u1, which the user id alone cannot.
+function isSameSession(sessionEpoch: number, actorUid: string | null): boolean {
+  return coord.sessionEpoch === sessionEpoch && currentUserId() === actorUid
+}
 
 function roleTagTheme(role: TenantRole): 'primary' | 'warning' | 'success' | 'default' {
   switch (role) {
@@ -133,84 +214,159 @@ function formatDate(s: string): string {
   }
 }
 
+// Loads the inbox. Only the newest call for the same open dialog and the
+// same login session may write local list/error state; anything older,
+// closed, unmounted or from another session is dropped. The shared badge is
+// never written here: the list is offered to the auth store as a snapshot
+// taken at send time, and the store orders it against every other writer.
+// Rows already accepted or declined in this session (coord.handledIds) are
+// filtered out of the response.
 async function reload() {
+  if (isUnmounted || !props.visible) return
+  const actorUid = currentUserId()
+  const sessionEpoch = coord.sessionEpoch
+  const countSeq = authStore.beginPendingInvitationRequest()
+  const seq = ++reloadSeq
+  const isCurrent = () =>
+    !isUnmounted && props.visible && seq === reloadSeq && isSameSession(sessionEpoch, actorUid)
   loading.value = true
   error.value = ''
   try {
     const resp = await listMyInvitations()
+    if (!isCurrent()) return
     if (resp.success && resp.data) {
-      invitations.value = resp.data.invitations
-      authStore.setPendingInvitationCount(
-        invitations.value.filter((i) => i.status === 'pending').length,
+      const visibleRows = resp.data.invitations.filter((i) => !coord.handledIds.has(i.id))
+      invitations.value = visibleRows
+      const pendingVisible = visibleRows.filter((i) => i.status === 'pending')
+      authStore.applyPendingInvitationSnapshot(
+        countSeq,
+        pendingVisible.length,
+        pendingVisible.map((i) => i.id),
       )
     } else {
       error.value = resp.message || t('tenantInvitation.errors.generic')
     }
   } catch (err: any) {
+    if (!isCurrent()) return
     error.value = err?.message || t('tenantInvitation.errors.generic')
   } finally {
-    loading.value = false
+    // The latest request owns `loading`, even if the session changed
+    // meanwhile (its results were discarded above). Superseded requests
+    // must not clear it: a newer reload (or close) takes over.
+    if (!isUnmounted && seq === reloadSeq) loading.value = false
   }
 }
 
+// Drops a handled row from this instance's list. Deliberately leaves
+// `loading` and `reloadSeq` alone: an in-flight reload (possibly a newer one
+// after close + reopen) must still finish on its own; coord.handledIds keeps
+// it from resurrecting the row.
+function onRowHandled(id: number) {
+  invitations.value = invitations.value.filter((x) => x.id !== id)
+}
+
+// Records a successful accept/decline for the current session: hides the row
+// from late reloads, notifies every mounted dialog and lets the auth store
+// adjust and re-verify the shared badge (it decides whether to decrement).
+function commitHandled(id: number, actionStartSeq: number) {
+  coord.handledIds.add(id)
+  authStore.commitPendingInvitationHandled(id, actionStartSeq)
+  for (const listener of Array.from(coord.onHandled)) listener(id)
+}
+
+function toastActionError(err: any) {
+  const status = err?.status
+  if (status === 404) MessagePlugin.error(t('tenantInvitation.errors.notFound'))
+  else if (status === 403) MessagePlugin.error(t('tenantInvitation.errors.forbidden'))
+  else if (status === 409) MessagePlugin.error(err?.message || t('tenantInvitation.errors.notPending'))
+  else MessagePlugin.error(err?.message || t('tenantInvitation.errors.generic'))
+}
+
 async function onAccept(row: TenantInvitation) {
-  acting.value = row.id
+  if (isUnmounted || isActing(row.id)) return
+  const actorUid = currentUserId()
+  const sessionEpoch = coord.sessionEpoch
+  const actionStartSeq = authStore.beginPendingInvitationAction()
+  const sameSession = () => isSameSession(sessionEpoch, actorUid)
+  setActing(row.id, true)
   try {
     const resp = await acceptInvitation(row.id)
     if (resp.success) {
-      invitations.value = invitations.value.filter((x) => x.id !== row.id)
-      authStore.setPendingInvitationCount(Math.max(0, authStore.pendingInvitationCount - 1))
-      await authStore.refreshFromAuthMe()
-      MessagePlugin.success(
-        t('tenantInvitation.myInbox.acceptSuccess', {
-          tenant: row.tenant_name || `#${row.tenant_id}`,
-        }),
-      )
-    } else {
+      if (sameSession()) {
+        // Server-side state changed regardless of dialog lifetime, so keep
+        // the shared badge / auth state in sync even after unmount.
+        commitHandled(row.id, actionStartSeq)
+        try {
+          await authStore.refreshFromAuthMe()
+        } catch {
+          // The invitation is already accepted; a refresh failure is not an accept failure.
+        }
+        if (!isUnmounted && sameSession()) {
+          MessagePlugin.success(
+            t('tenantInvitation.myInbox.acceptSuccess', {
+              tenant: row.tenant_name || `#${row.tenant_id}`,
+            }),
+          )
+        }
+      }
+    } else if (!isUnmounted && sameSession()) {
       MessagePlugin.error(resp.message || t('tenantInvitation.errors.generic'))
     }
   } catch (err: any) {
-    const status = err?.status
-    if (status === 404) MessagePlugin.error(t('tenantInvitation.errors.notFound'))
-    else if (status === 403) MessagePlugin.error(t('tenantInvitation.errors.forbidden'))
-    else if (status === 409) MessagePlugin.error(err?.message || t('tenantInvitation.errors.notPending'))
-    else MessagePlugin.error(err?.message || t('tenantInvitation.errors.generic'))
+    if (!isUnmounted && sameSession()) toastActionError(err)
   } finally {
-    acting.value = null
+    if (!isUnmounted) setActing(row.id, false)
   }
 }
 
 async function onDecline(row: TenantInvitation) {
-  acting.value = row.id
+  if (isUnmounted || isActing(row.id)) return
+  const actorUid = currentUserId()
+  const sessionEpoch = coord.sessionEpoch
+  const actionStartSeq = authStore.beginPendingInvitationAction()
+  const sameSession = () => isSameSession(sessionEpoch, actorUid)
+  setActing(row.id, true)
   try {
     const resp = await declineInvitation(row.id)
     if (resp.success) {
-      invitations.value = invitations.value.filter((x) => x.id !== row.id)
-      authStore.setPendingInvitationCount(Math.max(0, authStore.pendingInvitationCount - 1))
-      MessagePlugin.success(t('tenantInvitation.myInbox.declineSuccess'))
-    } else {
+      if (sameSession()) {
+        commitHandled(row.id, actionStartSeq)
+        if (!isUnmounted) MessagePlugin.success(t('tenantInvitation.myInbox.declineSuccess'))
+      }
+    } else if (!isUnmounted && sameSession()) {
       MessagePlugin.error(resp.message || t('tenantInvitation.errors.generic'))
     }
   } catch (err: any) {
-    const status = err?.status
-    if (status === 404) MessagePlugin.error(t('tenantInvitation.errors.notFound'))
-    else if (status === 403) MessagePlugin.error(t('tenantInvitation.errors.forbidden'))
-    else if (status === 409) MessagePlugin.error(err?.message || t('tenantInvitation.errors.notPending'))
-    else MessagePlugin.error(err?.message || t('tenantInvitation.errors.generic'))
+    if (!isUnmounted && sameSession()) toastActionError(err)
   } finally {
-    acting.value = null
+    if (!isUnmounted) setActing(row.id, false)
   }
 }
 
 // Refetch on every open. Costs one round-trip but the user clicked
 // here specifically to see the latest state; serving stale data
 // would only confuse the empty-state vs "1 invitation" cases.
+// On close, invalidate any in-flight reload immediately.
 watch(
   () => props.visible,
   (v) => {
-    if (v) reload()
+    if (v) {
+      void reload()
+    } else {
+      reloadSeq += 1
+      loading.value = false
+    }
   },
 )
+
+coord.onHandled.add(onRowHandled)
+
+onBeforeUnmount(() => {
+  isUnmounted = true
+  reloadSeq += 1
+  coord.onHandled.delete(onRowHandled)
+  actingIds.value = new Set()
+})
 </script>
 
 <style lang="less" scoped>
