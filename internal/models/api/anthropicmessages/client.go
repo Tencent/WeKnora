@@ -593,6 +593,12 @@ func (c *Client) collectStream(ctx context.Context, body io.Reader) (*types.Chat
 			}
 		}
 	}
+	if err := ctx.Err(); err != nil {
+		return nil, err
+	}
+	if result.FinishReason == types.FinishReasonIncomplete {
+		return nil, fmt.Errorf("read Anthropic SSE response: %w", io.ErrUnexpectedEOF)
+	}
 	result.Content = content.String()
 	result.ReasoningContent = reasoning.String()
 	return result, nil

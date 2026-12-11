@@ -3,6 +3,7 @@ package anthropicmessages
 import (
 	"context"
 	"encoding/json"
+	"io"
 	"net/http"
 	"net/http/httptest"
 	"strings"
@@ -299,6 +300,39 @@ func TestChat_SSEBodyOnNonStream(t *testing.T) {
 	assert.Equal(t, "think", resp.ReasoningContent)
 	assert.Equal(t, "anthropic-messages:s1", resp.ReasoningSignature)
 	require.Len(t, resp.ToolCalls, 1)
+}
+
+func TestChat_IncompleteSSEBodyOnNonStream(t *testing.T) {
+	t.Setenv("SSRF_WHITELIST", "127.0.0.1")
+	partialText := "data: {\"type\":\"content_block_delta\",\"index\":0,\"" +
+		"delta\":{\"type\":\"text_delta\",\"text\":\"partial answer\"}}\n\n"
+	for name, body := range map[string]string{
+		"partial text":      partialText,
+		"partial tool call": truncatedToolStream,
+	} {
+		t.Run(name, func(t *testing.T) {
+			server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+				w.Header().Set("Content-Type", "text/event-stream")
+				_, _ = io.WriteString(w, body)
+			}))
+			defer server.Close()
+
+			c := newClient(t, server.URL, nil)
+			resp, err := c.Chat(t.Context(), []api.Message{{Role: "user", Content: "Hi"}}, nil)
+			require.ErrorIs(t, err, io.ErrUnexpectedEOF)
+			require.Nil(t, resp)
+		})
+	}
+}
+
+func TestCollectStreamCanceled(t *testing.T) {
+	ctx, cancel := context.WithCancel(t.Context())
+	cancel()
+
+	c := newClient(t, "", nil)
+	resp, err := c.collectStream(ctx, strings.NewReader(streamFixture))
+	require.ErrorIs(t, err, context.Canceled)
+	require.Nil(t, resp)
 }
 
 func TestSpecialTokensNeutralized(t *testing.T) {
