@@ -110,3 +110,42 @@ func mergeWikiDerivedMetadata(previous, next types.JSON) (types.JSON, error) {
 	b, err := json.Marshal(meta)
 	return types.JSON(b), err
 }
+
+// Historical dependency evidence is retained atomically with its exact content
+// revision. It never grants current read or generation authority.
+func retainWikiDerivedRevisionProof(
+	tx *gorm.DB, previous *types.WikiPage, revision string, metadata types.JSON,
+) (types.JSON, error) {
+	var seal WikiMCPProvenance
+	if err := tx.Where("page_id=? AND tenant_id=? AND knowledge_base_id=?",
+		previous.ID, previous.TenantID, previous.KnowledgeBaseID).Take(&seal).Error; err != nil {
+		return nil, err
+	}
+	var meta map[string]json.RawMessage
+	if err := json.Unmarshal(metadata, &meta); err != nil {
+		return nil, err
+	}
+	var history []json.RawMessage
+	if raw := meta["wiki_derived_revision_proofs"]; len(raw) > 0 {
+		if err := json.Unmarshal(raw, &history); err != nil {
+			return nil, err
+		}
+	}
+	entry, err := json.Marshal(struct {
+		RevisionID     string            `json:"revision_id"`
+		Version        int               `json:"version"`
+		PageSHA256     string            `json:"page_sha256"`
+		SourceVersions json.RawMessage   `json:"source_versions"`
+		SourceRefs     types.StringArray `json:"source_refs"`
+	}{revision, previous.Version, seal.PageSHA256, json.RawMessage(seal.SourceVersions), previous.SourceRefs})
+	if err != nil {
+		return nil, err
+	}
+	history = append(history, entry)
+	meta["wiki_derived_revision_proofs"], err = json.Marshal(history)
+	if err != nil {
+		return nil, err
+	}
+	data, err := json.Marshal(meta)
+	return types.JSON(data), err
+}

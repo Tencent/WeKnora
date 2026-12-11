@@ -269,6 +269,12 @@ func replacePreservedWikiPage(ctx context.Context, tx *gorm.DB, page *types.Wiki
 	if err != nil {
 		return false, err
 	}
+	if state.refresh[page.Slug].PageID != "" {
+		metadata, err = retainWikiDerivedRevisionProof(tx, &previous, revision.ID, metadata)
+		if err != nil {
+			return false, err
+		}
+	}
 	page.PageMetadata = metadata
 	if len(page.Aliases) == 0 {
 		page.Aliases = append(types.StringArray(nil), previous.Aliases...)

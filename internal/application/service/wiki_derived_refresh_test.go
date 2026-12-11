@@ -2,6 +2,7 @@ package service
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"testing"
 
@@ -93,6 +94,20 @@ func TestWikiDerivedRefreshCurrentSourcesHistoryAndIdempotency(t *testing.T) {
 			var history types.WikiPageRevision
 			require.NoError(t, db.First(&history, "page_id=? AND version=?", old.ID, old.Version).Error)
 			require.Equal(t, old.Content, history.Content)
+			var metadata struct {
+				Proofs []struct {
+					RevisionID     string            `json:"revision_id"`
+					Version        int               `json:"version"`
+					SourceVersions map[string]string `json:"source_versions"`
+					SourceRefs     types.StringArray `json:"source_refs"`
+				} `json:"wiki_derived_revision_proofs"`
+			}
+			require.NoError(t, json.Unmarshal(page.PageMetadata, &metadata))
+			require.Len(t, metadata.Proofs, 1)
+			require.Equal(t, history.ID, metadata.Proofs[0].RevisionID)
+			require.Equal(t, old.Version, metadata.Proofs[0].Version)
+			require.Equal(t, old.SourceRefs, metadata.Proofs[0].SourceRefs)
+			require.NotEmpty(t, metadata.Proofs[0].SourceVersions["public-two-doc"])
 			if unsupported {
 				require.Equal(t, types.WikiPageStatusArchived, page.Status)
 				require.NotContains(t, page.Content, old.Content)
