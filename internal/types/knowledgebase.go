@@ -68,6 +68,25 @@ type KnowledgeBase struct {
 	// Nullable for backward compatibility with rows created before the
 	// RBAC migration backfilled the column to the workspace Owner.
 	CreatorID string `yaml:"creator_id"              json:"creator_id"              gorm:"type:varchar(36);index"`
+	// Visibility controls who inside the owning workspace can read this KB:
+	// "tenant" (default, legacy) or "members" (creator, workspace Owner/Admin,
+	// and explicit kb_members rows only). An empty value is only a
+	// serialisation fallback; authorization loads the authoritative row.
+	Visibility KBVisibility `yaml:"visibility" json:"visibility" gorm:"type:varchar(16);not null;default:'tenant'" extensions:"x-agent"`
+	// MyKBRole is the caller's assigned KB role (viewer/editor/admin) for this
+	// KB, without applying the caller's tenant-role cap. Empty for
+	// tenant-visibility KBs except the creator and workspace Owner/Admin, and
+	// in the tenant state it must not be used to decide write permissions.
+	MyKBRole OrgMemberRole `yaml:"-" json:"my_kb_role,omitempty" gorm:"-"`
+	// MemberCount is the number of explicit kb_members rows (creator not
+	// included), filled by the member-aware response builder only.
+	MemberCount int `yaml:"-" json:"member_count,omitempty" gorm:"-"`
+	// ACLLoaded marks that this row was loaded through a repository method
+	// that reads every column, including Visibility. Synthesised rows leave it
+	// false so that access.ResolveKB/KBPermissions fall back to an
+	// authoritative KBMemberLookup.LoadKBACL instead of trusting the zero
+	// value (review P1-2).
+	ACLLoaded bool `yaml:"-" json:"-" gorm:"-"`
 	// Chunking configuration
 	ChunkingConfig ChunkingConfig `yaml:"chunking_config"         json:"chunking_config"         gorm:"type:json" extensions:"x-agent,x-agent-detail"`
 	// Image processing configuration
@@ -873,12 +892,21 @@ func (f *FAQConfig) Scan(value interface{}) error {
 }
 
 // EnsureDefaults 确保类型与配置具备默认值
+//
+// Visibility defaulting is deliberately limited to presentation/serialisation:
+// an empty visibility is filled with the legacy "tenant" value so responses
+// and UI prefills are well-formed, but it must never be used by an
+// authorization check to decide that a KB is readable — those load the
+// authoritative row through access.KBMemberLookup instead.
 func (kb *KnowledgeBase) EnsureDefaults() {
 	if kb == nil {
 		return
 	}
 	if kb.Type == "" {
 		kb.Type = KnowledgeBaseTypeDocument
+	}
+	if kb.Visibility == "" {
+		kb.Visibility = KBVisibilityTenant
 	}
 	// Clear type-specific configs that don't belong
 	if kb.Type != KnowledgeBaseTypeFAQ {
