@@ -8,6 +8,7 @@ import (
 
 	"github.com/Tencent/WeKnora/internal/application/access"
 	"github.com/Tencent/WeKnora/internal/application/repository"
+	"github.com/Tencent/WeKnora/internal/logger"
 	"github.com/Tencent/WeKnora/internal/types"
 	"github.com/Tencent/WeKnora/internal/types/interfaces"
 )
@@ -38,20 +39,37 @@ var (
 	// ErrKBMemberSourceIsMembersOnly is returned when a clone source/target pair
 	// violates the member snapshot rule (design §2.3, PR-B completes the policy).
 	ErrKBMemberSourceIsMembersOnly = errors.New("kb member: source knowledge base is not members-only")
+
+	// ErrKBMemberNoAuthority is returned when the caller may read the KB (the
+	// route guard already passed) but may not manage its members (design R1):
+	// tenant Owner/Admin, the creator with Contributor+, or a members-state KB
+	// admin member with Contributor+.
+	ErrKBMemberNoAuthority = errors.New("kb member: caller cannot manage members")
+	// ErrKBMemberRoleExceedsGrantor is returned when the requested role is above
+	// the caller's grant ceiling (design R2). Every manager's ceiling is admin
+	// today, so this is a defensive error code for a future tightening.
+	ErrKBMemberRoleExceedsGrantor = errors.New("kb member: role exceeds the grantor's authority")
+	// ErrKBMemberRoleExceedsTenantCap is returned when the requested role is
+	// above what the subject's workspace role can carry (design R3).
+	ErrKBMemberRoleExceedsTenantCap = errors.New("kb member: role exceeds the subject's tenant role cap")
+	// ErrKBVisibilityProbeFailed wraps any sharing-surface probe failure: the
+	// switch fails closed with 503 (design §7.2).
+	ErrKBVisibilityProbeFailed = errors.New("kb visibility: sharing-surface probe failed")
 )
 
 // KBMemberService is the production access.KBMemberLookup implementation and
-// the skeleton of the member management service.
-//
-// PR-A wires it into the authorization chain only: no HTTP route reads or
-// mutates kb_members yet. The management methods carry their input/tenant
-// checks; the full authority matrix (design §6.2 R1–R8) is completed together
-// with the member API in PR-B. Callers must not expose them before that.
+// the member management service behind /knowledge-bases/:id/members and
+// /knowledge-bases/:id/visibility (design §6.2 R1–R8, §7.2, §9).
 type KBMemberService struct {
 	repo         interfaces.KBMemberRepository
 	kbRepo       interfaces.KnowledgeBaseRepository
 	tenantMember interfaces.TenantMemberRepository
 	userRepo     interfaces.UserRepository
+	audit        interfaces.AuditLogService
+	// probe detects sharing surfaces that still reference a KB. A nil probe
+	// makes a tenant→members switch fail closed (503) instead of trusting "no
+	// conflict"; the container always wires one.
+	probe *KBVisibilityProbe
 }
 
 // NewKBMemberService builds the KB ACL service.
@@ -60,8 +78,17 @@ func NewKBMemberService(
 	kbRepo interfaces.KnowledgeBaseRepository,
 	tenantMember interfaces.TenantMemberRepository,
 	userRepo interfaces.UserRepository,
+	probe *KBVisibilityProbe,
+	audit interfaces.AuditLogService,
 ) *KBMemberService {
-	return &KBMemberService{repo: repo, kbRepo: kbRepo, tenantMember: tenantMember, userRepo: userRepo}
+	return &KBMemberService{
+		repo:         repo,
+		kbRepo:       kbRepo,
+		tenantMember: tenantMember,
+		userRepo:     userRepo,
+		probe:        probe,
+		audit:        audit,
+	}
 }
 
 // LoadKBACL returns the authoritative ACL projection of a knowledge base. It
@@ -112,35 +139,37 @@ func (s *KBMemberService) MemberKBIDs(ctx context.Context, tenantID uint64, user
 // ListMembers returns one page of the KB member list, synthesising the creator
 // as the first logical row (design §9.2).
 //
-// TODO(PR-B): authority and tenant_role disclosure follow design §6.2 R1 and
-// Q1 — canManageMembers gates whether tenant_role is returned; the member API
-// wires the permission matrix then.
+// Readability is "can read the KB" (the route guard enforced it); the member
+// list itself is workspace-private, so a cross-tenant reader (org-shared KB)
+// is refused here instead of being shown colleague emails. `tenant_role` is
+// only disclosed to callers that can manage members (design Q1).
 func (s *KBMemberService) ListMembers(
 	ctx context.Context, kbID string, query types.KBMemberListQuery,
 ) (*types.KBMemberPage, error) {
-	kb, err := s.kbRepo.GetKnowledgeBaseByID(ctx, kbID)
+	kb, err := s.loadKB(ctx, kbID)
 	if err != nil {
 		return nil, err
+	}
+	capability, err := s.resolveMemberCapability(ctx, kb)
+	if err != nil {
+		return nil, err
+	}
+	if !capability.SameTenant {
+		return nil, ErrKBMemberNoAuthority
 	}
 	page, pageSize := normalizeKBMemberPaging(query)
-
-	caller := types.CallerFromContext(ctx)
-	canManage := s.canManageMembers(ctx, caller, kb)
-	callerRole, err := s.callerKBRole(ctx, caller, kb)
-	if err != nil {
-		return nil, err
-	}
+	canManage := capability.CanManage
 
 	result := &types.KBMemberPage{
 		Page:     page,
 		PageSize: pageSize,
 		Caller: types.KBMemberCaller{
-			MyKBRole:         callerRole,
+			MyKBRole:         capability.MyKBRole,
 			CanManageMembers: canManage,
 		},
 	}
 	if canManage {
-		result.Caller.TenantRole = caller.Role
+		result.Caller.TenantRole = capability.Caller.Role
 	}
 
 	hasCreator := kb.CreatorID != ""
@@ -238,48 +267,67 @@ func memberPageWindow(page, pageSize int, hasCreator bool) (offset, limit int) {
 	return offset, pageSize
 }
 
-// AddMember grants a stored KB role to a workspace user.
-//
-// TODO(PR-B): full authority matrix (design §6.2 R1–R5, R8), 409 member_exists,
-// 404 user_not_in_workspace mapping and audit action kb.member_added. The
-// checks below are the invariants the data layer must never violate.
+// AddMember grants a stored KB role to a workspace user (design R1–R8).
 func (s *KBMemberService) AddMember(
 	ctx context.Context, kbID string, req *types.AddKBMemberRequest,
-) (*types.KBMember, error) {
+) (*types.KBMemberView, error) {
 	if req == nil {
 		return nil, errors.New("kb member: nil request")
 	}
 	if !isKBMemberRole(req.Role) {
 		return nil, ErrKBMemberInvalidRole
 	}
-	kb, err := s.kbRepo.GetKnowledgeBaseByID(ctx, kbID)
-	if err != nil {
-		return nil, err
-	}
-	if kb == nil {
-		return nil, repository.ErrKnowledgeBaseNotFound
-	}
 	userID := strings.TrimSpace(req.UserID)
 	if userID == "" {
 		return nil, errors.New("kb member: empty user id")
 	}
-	if kb.CreatorID != "" && userID == kb.CreatorID {
-		return nil, ErrKBMemberCreatorProtected
-	}
-	tenantMember, err := s.tenantMember.Get(ctx, userID, kb.TenantID)
+	kb, err := s.loadKB(ctx, kbID)
 	if err != nil {
 		return nil, err
 	}
-	if tenantMember == nil || tenantMember.Status != types.TenantMemberStatusActive {
+	capability, err := s.requireMemberManagement(ctx, kb)
+	if err != nil {
+		return nil, err
+	}
+	// R4: the creator is not a row and can never be added as a regular member.
+	if kb.CreatorID != "" && userID == kb.CreatorID {
+		return nil, ErrKBMemberCreatorProtected
+	}
+	// R7: POST is not idempotent; a duplicate active row is a 409
+	// member_exists even before the role caps are considered (the client
+	// already knows the user is a member).
+	existing, err := s.repo.Get(ctx, kb.ID, types.KBMemberSubjectTypeUser, userID)
+	if err != nil {
+		return nil, err
+	}
+	if existing != nil {
+		return nil, repository.ErrKBMemberExists
+	}
+	// R2: a manager can never grant above their own ceiling.
+	if !capability.GrantCap.IsValid() || !capability.GrantCap.HasPermission(req.Role) {
+		return nil, ErrKBMemberRoleExceedsGrantor
+	}
+	// R6: the subject must be an active member of the KB's own workspace.
+	subject, err := s.tenantMember.Get(ctx, userID, kb.TenantID)
+	if err != nil {
+		return nil, err
+	}
+	if subject == nil || subject.Status != types.TenantMemberStatusActive {
 		return nil, ErrKBMemberNotInWorkspace
 	}
+	// R3: the stored KB role may not exceed what the subject's workspace role
+	// can carry (Viewer→viewer, Contributor→editor, Admin→admin).
+	if access.TenantCap(req.Role, subject.Role) != req.Role {
+		return nil, ErrKBMemberRoleExceedsTenantCap
+	}
+
 	member := &types.KBMember{
 		TenantID:    kb.TenantID,
 		KBID:        kb.ID,
 		SubjectType: types.KBMemberSubjectTypeUser,
 		SubjectID:   userID,
 		Role:        req.Role,
-		CreatedBy:   types.CallerFromContext(ctx).UserID,
+		CreatedBy:   capability.Caller.UserID,
 	}
 	if err := ensureMemberTenantConsistency(kb, member); err != nil {
 		return nil, err
@@ -287,73 +335,114 @@ func (s *KBMemberService) AddMember(
 	if err := s.repo.Create(ctx, member); err != nil {
 		return nil, err
 	}
-	return member, nil
+	s.recordMemberActivity(ctx, kb, types.AuditActionKBMemberAdded, userID, map[string]any{
+		"user_id": userID,
+		"role":    req.Role,
+	})
+	return s.memberView(ctx, member, subject.Role), nil
 }
 
-// UpdateMemberRole changes a member's stored KB role.
-//
-// TODO(PR-B): authority matrix + role caps (design §6.2 R2/R3), same-role PUT
-// returns 200 without audit, 404 member_not_found, audit
-// kb.member_role_changed.
+// UpdateMemberRole changes a member's stored KB role. A same-role PUT is
+// idempotent: 200 with no audit entry (design R8).
 func (s *KBMemberService) UpdateMemberRole(
 	ctx context.Context, kbID, userID string, req *types.UpdateKBMemberRoleRequest,
-) error {
+) (*types.KBMemberView, error) {
 	if req == nil || !isKBMemberRole(req.Role) {
-		return ErrKBMemberInvalidRole
+		return nil, ErrKBMemberInvalidRole
 	}
-	kb, err := s.kbRepo.GetKnowledgeBaseByID(ctx, kbID)
+	userID = strings.TrimSpace(userID)
+	if userID == "" {
+		return nil, repository.ErrKBMemberNotFound
+	}
+	kb, err := s.loadKB(ctx, kbID)
 	if err != nil {
-		return err
+		return nil, err
 	}
-	if kb == nil {
-		return repository.ErrKnowledgeBaseNotFound
+	capability, err := s.requireMemberManagement(ctx, kb)
+	if err != nil {
+		return nil, err
 	}
+	// R4: the creator's implicit admin membership is immutable.
 	if kb.CreatorID != "" && userID == kb.CreatorID {
-		return ErrKBMemberCreatorProtected
+		return nil, ErrKBMemberCreatorProtected
 	}
-	member, err := s.repo.Get(ctx, kbID, types.KBMemberSubjectTypeUser, userID)
+	member, err := s.repo.Get(ctx, kb.ID, types.KBMemberSubjectTypeUser, userID)
 	if err != nil {
-		return err
+		return nil, err
 	}
 	if member == nil {
-		return repository.ErrKBMemberNotFound
+		return nil, repository.ErrKBMemberNotFound
 	}
-	return s.repo.UpdateRole(ctx, member.ID, req.Role)
+	subject, err := s.activeSubject(ctx, kb, userID)
+	if err != nil {
+		return nil, err
+	}
+	// R8: same role is a no-op success and is not audited.
+	if member.Role == req.Role {
+		return s.memberView(ctx, member, subject.Role), nil
+	}
+	// R2: grant ceiling.
+	if !capability.GrantCap.IsValid() || !capability.GrantCap.HasPermission(req.Role) {
+		return nil, ErrKBMemberRoleExceedsGrantor
+	}
+	// R3: subject workspace-role cap.
+	if access.TenantCap(req.Role, subject.Role) != req.Role {
+		return nil, ErrKBMemberRoleExceedsTenantCap
+	}
+	oldRole := member.Role
+	if err := s.repo.UpdateRole(ctx, member.ID, req.Role); err != nil {
+		return nil, err
+	}
+	member.Role = req.Role
+	s.recordMemberActivity(ctx, kb, types.AuditActionKBMemberRoleChanged, userID, map[string]any{
+		"user_id":  userID,
+		"old_role": oldRole,
+		"new_role": req.Role,
+	})
+	return s.memberView(ctx, member, subject.Role), nil
 }
 
-// RemoveMember revokes an explicit membership.
-//
-// TODO(PR-B): authority matrix + audit kb.member_removed; 404
-// member_not_found. The creator has no row and is rejected explicitly (R4).
+// RemoveMember revokes an explicit membership (design R4/R8).
 func (s *KBMemberService) RemoveMember(ctx context.Context, kbID, userID string) error {
-	kb, err := s.kbRepo.GetKnowledgeBaseByID(ctx, kbID)
+	userID = strings.TrimSpace(userID)
+	if userID == "" {
+		return repository.ErrKBMemberNotFound
+	}
+	kb, err := s.loadKB(ctx, kbID)
 	if err != nil {
 		return err
 	}
-	if kb == nil {
-		return repository.ErrKnowledgeBaseNotFound
+	if _, err := s.requireMemberManagement(ctx, kb); err != nil {
+		return err
 	}
+	// R4: the creator has no row and cannot be removed from their own KB.
 	if kb.CreatorID != "" && userID == kb.CreatorID {
 		return ErrKBMemberCreatorProtected
 	}
-	member, err := s.repo.Get(ctx, kbID, types.KBMemberSubjectTypeUser, userID)
+	member, err := s.repo.Get(ctx, kb.ID, types.KBMemberSubjectTypeUser, userID)
 	if err != nil {
 		return err
 	}
 	if member == nil {
 		return repository.ErrKBMemberNotFound
 	}
-	return s.repo.SoftDelete(ctx, member.ID)
+	if err := s.repo.SoftDelete(ctx, member.ID); err != nil {
+		return err
+	}
+	s.recordMemberActivity(ctx, kb, types.AuditActionKBMemberRemoved, userID, map[string]any{
+		"user_id": userID,
+		"role":    member.Role,
+	})
+	return nil
 }
 
 // CloneMembers snapshots the active members of a members-only KB onto the KB a
 // copy produced (design §2.3). The target tenant is read from its authoritative
 // row; a KB never moves between tenants.
 //
-// TODO(PR-B): the copy worker calls this from CopyKnowledgeBase; the caller
+// TODO(PR-B2): the copy worker calls this from CopyKnowledgeBase; the caller
 // authority check (creator or workspace Admin, and "copy to an existing target
-// KB" rules) lands with the copy/move policy. This method only enforces the
-// data invariants and idempotency for worker retries.
+// KB" rules) lands with the copy/move policy.
 func (s *KBMemberService) CloneMembers(
 	ctx context.Context, sourceKBID, targetKBID string, actor types.Caller,
 ) error {
@@ -387,28 +476,6 @@ func (s *KBMemberService) CloneMembers(
 	return err
 }
 
-// SetVisibility is the data-layer visibility switch used by PR-B's
-// PUT /visibility service. It validates the target value and persists it on
-// the authoritative row.
-//
-// TODO(PR-B): shared-surface probe + 409 conflicts (design §7.2), creator
-// backfill, creator/tenant-Admin authority, audit kb.visibility_changed.
-// PR-A exposes no route, so this method is intentionally not wired anywhere.
-func (s *KBMemberService) SetVisibility(ctx context.Context, kbID string, visibility types.KBVisibility) error {
-	if !visibility.IsValid() {
-		return ErrKBMemberInvalidVisibility
-	}
-	kb, err := s.kbRepo.GetKnowledgeBaseByID(ctx, kbID)
-	if err != nil {
-		return err
-	}
-	if kb == nil {
-		return repository.ErrKnowledgeBaseNotFound
-	}
-	kb.Visibility = visibility
-	return s.kbRepo.UpdateKnowledgeBase(ctx, kb)
-}
-
 // EnsureMembersTenantConsistency verifies that every active member row of the
 // KB carries the KB's own tenant_id (design §4.2 invariant). It is exported for
 // the write-path assertions and tests that lock the invariant.
@@ -435,6 +502,81 @@ func (s *KBMemberService) EnsureMembersTenantConsistency(ctx context.Context, kb
 	return nil
 }
 
+// loadKB loads the authoritative KB row for the member API. The repository
+// getter is not tenant-scoped, so callers must compare the caller's tenant with
+// the row's tenant themselves (resolveMemberCapability does).
+func (s *KBMemberService) loadKB(ctx context.Context, kbID string) (*types.KnowledgeBase, error) {
+	kbID = strings.TrimSpace(kbID)
+	if kbID == "" {
+		return nil, repository.ErrKnowledgeBaseNotFound
+	}
+	kb, err := s.kbRepo.GetKnowledgeBaseByID(ctx, kbID)
+	if err != nil {
+		if errors.Is(err, repository.ErrKnowledgeBaseNotFound) {
+			return nil, repository.ErrKnowledgeBaseNotFound
+		}
+		return nil, err
+	}
+	if kb == nil {
+		return nil, repository.ErrKnowledgeBaseNotFound
+	}
+	return kb, nil
+}
+
+// activeSubject loads the subject's active workspace membership or fails with
+// R6's 404 user_not_in_workspace.
+func (s *KBMemberService) activeSubject(
+	ctx context.Context, kb *types.KnowledgeBase, userID string,
+) (*types.TenantMember, error) {
+	subject, err := s.tenantMember.Get(ctx, userID, kb.TenantID)
+	if err != nil {
+		return nil, err
+	}
+	if subject == nil || subject.Status != types.TenantMemberStatusActive {
+		return nil, ErrKBMemberNotInWorkspace
+	}
+	return subject, nil
+}
+
+// memberView projects one stored row as the API view, resolving display fields
+// best-effort (a transient user lookup degrades to user_id only).
+func (s *KBMemberService) memberView(
+	ctx context.Context, member *types.KBMember, tenantRole types.TenantRole,
+) *types.KBMemberView {
+	if member == nil {
+		return nil
+	}
+	view := &types.KBMemberView{
+		UserID:     member.SubjectID,
+		Role:       member.Role,
+		Source:     types.KBMemberViewSourceMember,
+		TenantRole: tenantRole,
+		CreatedBy:  member.CreatedBy,
+		CreatedAt:  member.CreatedAt,
+	}
+	if user, err := s.userRepo.GetUserByID(ctx, member.SubjectID); err == nil {
+		applyKBUserFields(view, user)
+	} else {
+		logger.Warnf(ctx, "kb member view: user lookup failed for %s: %v", member.SubjectID, err)
+	}
+	return view
+}
+
+// recordMemberActivity appends one best-effort audit row for a member mutation.
+// Audit failures never roll back the business mutation (design §9.8/Q6).
+func (s *KBMemberService) recordMemberActivity(
+	ctx context.Context, kb *types.KnowledgeBase, action types.AuditAction,
+	targetID string, details map[string]any,
+) {
+	if kb == nil {
+		return
+	}
+	recordKBActivity(
+		ctx, s.audit, kb.TenantID, kb.ID, action,
+		"kb_member", targetID, types.AuditOutcomeSuccess, details,
+	)
+}
+
 // ensureMemberTenantConsistency asserts that a member row belongs to the KB's
 // tenant before it is persisted. tenant_id is always server-filled from the
 // authoritative KB row.
@@ -449,57 +591,6 @@ func ensureMemberTenantConsistency(kb *types.KnowledgeBase, member *types.KBMemb
 		)
 	}
 	return nil
-}
-
-// canManageMembers reports the basic member-management authority (design R1):
-// workspace Owner/Admin; or the KB creator with Contributor+; or a stored KB
-// admin with Contributor+. The full matrix (grantor caps, subject caps) is
-// enforced by PR-B's member API.
-func (s *KBMemberService) canManageMembers(ctx context.Context, caller types.Caller, kb *types.KnowledgeBase) bool {
-	if kb == nil {
-		return false
-	}
-	caller = caller.Normalize()
-	if caller.Role.HasPermission(types.TenantRoleAdmin) {
-		return true
-	}
-	if !caller.Role.HasPermission(types.TenantRoleContributor) {
-		return false
-	}
-	if caller.UserID != "" && kb.CreatorID == caller.UserID {
-		return true
-	}
-	if kb.Visibility.Normalize() != types.KBVisibilityMembers || caller.UserID == "" {
-		return false
-	}
-	stored, err := s.repo.Get(ctx, kb.ID, types.KBMemberSubjectTypeUser, caller.UserID)
-	return err == nil && stored != nil && stored.Role == types.OrgRoleAdmin
-}
-
-// callerKBRole returns the caller's stored KB role as exposed by my_kb_role
-// (design Q7): creator/tenant Admin report admin; tenant-visibility KBs report
-// "" for everyone else; members-only KBs report the stored role.
-func (s *KBMemberService) callerKBRole(
-	ctx context.Context, caller types.Caller, kb *types.KnowledgeBase,
-) (types.OrgMemberRole, error) {
-	if kb == nil {
-		return "", nil
-	}
-	caller = caller.Normalize()
-	if caller.Role.HasPermission(types.TenantRoleAdmin) {
-		return types.OrgRoleAdmin, nil
-	}
-	if caller.UserID != "" && kb.CreatorID == caller.UserID {
-		return types.OrgRoleAdmin, nil
-	}
-	if kb.Visibility.Normalize() != types.KBVisibilityMembers || caller.UserID == "" {
-		return "", nil
-	}
-	member, err := s.repo.Get(ctx, kb.ID, types.KBMemberSubjectTypeUser, caller.UserID)
-	if err != nil || member == nil {
-		return "", err
-	}
-	return member.Role, nil
 }
 
 // normalizeKBMemberPaging clamps the requested page and page size.

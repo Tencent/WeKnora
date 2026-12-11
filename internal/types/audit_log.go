@@ -196,6 +196,18 @@ const (
 	AuditActionKBShareRemoved           AuditAction = "kb.share_removed"
 	AuditActionWikiContentChanged       AuditAction = "wiki.content_changed"
 
+	// KB ACL member/visibility management (design §9.8). These are
+	// management actions only: authorization overrides are not audited on every
+	// read, per design Q6.
+	AuditActionKBMemberAdded       AuditAction = "kb.member_added"
+	AuditActionKBMemberRoleChanged AuditAction = "kb.member_role_changed"
+	AuditActionKBMemberRemoved     AuditAction = "kb.member_removed"
+	AuditActionKBVisibilityChanged AuditAction = "kb.visibility_changed"
+	// AuditActionKBVisibilitySwitchBlocked records a tenant→members switch
+	// rejected by the D10 sharing-surface probe (design §7.2/§9.8). The
+	// business request fails with 409; the audit row is best-effort.
+	AuditActionKBVisibilitySwitchBlocked AuditAction = "kb.visibility_switch_blocked"
+
 	AuditActionFAQImportStarted   AuditAction = "faq.import_started"
 	AuditActionFAQImportCompleted AuditAction = "faq.import_completed"
 	AuditActionFAQImportFailed    AuditAction = "faq.import_failed"

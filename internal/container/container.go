@@ -279,11 +279,14 @@ func BuildContainer(container *dig.Container) *dig.Container {
 	must(
 		container.Provide(service.NewKBShareService),
 	) // KBShareService must be registered before KnowledgeService and KnowledgeTagService
-	// KB ACL (PR-A: data layer, dormant). The concrete service is published as
-	// both the management interface and the authorization lookup. Every KB
-	// access path (middleware guards, handlers, services, MCP/IM) depends on the
-	// lookup; the startup check below turns a missing wiring into a boot
-	// failure instead of a silent nil fallback.
+	// KB ACL (PR-A data layer + PR-B member/visibility API). The concrete
+	// service is published as both the management interface and the
+	// authorization lookup. Every KB access path (middleware guards, handlers,
+	// services, MCP/IM) depends on the lookup; the startup check below turns a
+	// missing wiring into a boot failure instead of a silent nil fallback.
+	// The visibility probe is what keeps a tenant→members switch from leaving
+	// the KB exposed through a sharing surface (design §7.2, D10).
+	must(container.Provide(service.NewKBVisibilityProbe))
 	must(container.Provide(service.NewKBMemberService))
 	must(container.Provide(func(s *service.KBMemberService) interfaces.KBMemberService {
 		return s
@@ -718,6 +721,7 @@ func BuildContainer(container *dig.Container) *dig.Container {
 	must(container.Provide(handler.NewTenantInvitationHandler))
 	must(container.Provide(handler.NewAuditLogHandler))
 	must(container.Provide(handler.NewKnowledgeBaseHandler))
+	must(container.Provide(handler.NewKBMemberHandler))
 	must(container.Provide(handler.NewGraphSearchHandler))
 	must(container.Provide(handler.NewKnowledgeHandler))
 	must(container.Provide(handler.NewChunkHandler))

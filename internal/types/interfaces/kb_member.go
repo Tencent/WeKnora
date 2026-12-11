@@ -77,12 +77,23 @@ type KBMemberService interface {
 	// ListMembers returns one page of the KB member list. The creator is
 	// synthesised as the first logical row (design §9.2).
 	ListMembers(ctx context.Context, kbID string, query types.KBMemberListQuery) (*types.KBMemberPage, error)
-	// AddMember grants a stored KB role to a workspace user.
-	AddMember(ctx context.Context, kbID string, req *types.AddKBMemberRequest) (*types.KBMember, error)
-	// UpdateMemberRole changes a member's stored KB role.
-	UpdateMemberRole(ctx context.Context, kbID, userID string, req *types.UpdateKBMemberRoleRequest) error
+	// AddMember grants a stored KB role to a workspace user and returns the
+	// created row projected as the API view (design R1–R8).
+	AddMember(ctx context.Context, kbID string, req *types.AddKBMemberRequest) (*types.KBMemberView, error)
+	// UpdateMemberRole changes a member's stored KB role. The same-role case is
+	// idempotent (200 without an audit entry, design R8).
+	UpdateMemberRole(
+		ctx context.Context, kbID, userID string, req *types.UpdateKBMemberRoleRequest,
+	) (*types.KBMemberView, error)
 	// RemoveMember revokes an explicit membership.
 	RemoveMember(ctx context.Context, kbID, userID string) error
+	// SetVisibility switches the KB visibility (design §7.2/§9.4). A
+	// tenant→members switch runs the sharing-surface probe first and fails with
+	// a *KBVisibilityConflictError when any surface still references the KB.
+	// The returned warnings are non-blocking (`all`-scope shared agents).
+	SetVisibility(
+		ctx context.Context, kbID string, visibility types.KBVisibility,
+	) (*types.KnowledgeBase, []types.KBVisibilityWarning, error)
 	// CloneMembers snapshots the active members of one KB onto another
 	// (copy of a members-only KB, design §2.3).
 	CloneMembers(ctx context.Context, sourceKBID, targetKBID string, actor types.Caller) error

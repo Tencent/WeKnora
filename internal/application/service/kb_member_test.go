@@ -19,23 +19,58 @@ type kbMemberTestFixture struct {
 	kbRepo  interfaces.KnowledgeBaseRepository
 	creator string
 	kbID    string
+	// ctx is an authenticated workspace Owner/Admin of tenant 7. Member
+	// management requires a real caller identity (design R1), so tests that
+	// exercise Add/Update/Remove use this context; lookup-only tests keep using
+	// context.Background.
+	ctx context.Context
 }
 
 func newKBMemberTestFixture(t *testing.T) *kbMemberTestFixture {
 	t.Helper()
-	db, err := gorm.Open(sqlite.Open(":memory:"), &gorm.Config{})
+	// Foreign keys are irrelevant for these unit tests and SQLite would reject
+	// some cross-dialect association DDL, so skip constraint generation.
+	db, err := gorm.Open(sqlite.Open(":memory:"), &gorm.Config{
+		DisableForeignKeyConstraintWhenMigrating: true,
+	})
 	require.NoError(t, err)
 	require.NoError(t, db.AutoMigrate(
 		&types.KnowledgeBase{}, &types.KBMember{}, &types.TenantMember{}, &types.User{},
+		&types.Organization{}, &types.KnowledgeBaseShare{}, &types.CustomAgent{},
+		&types.AgentShare{}, &types.EmbedChannel{},
 	))
+	// im_channels has no entry in the central types package (its struct lives
+	// in internal/im); the visibility probe only reads four columns, so the
+	// test schema mirrors exactly those.
+	require.NoError(t, db.Exec(`CREATE TABLE IF NOT EXISTS im_channels (
+		id varchar(36) PRIMARY KEY,
+		tenant_id integer NOT NULL,
+		agent_id varchar(36) NOT NULL,
+		knowledge_base_id varchar(36) DEFAULT '',
+		enabled boolean NOT NULL DEFAULT true,
+		deleted_at datetime
+	)`).Error)
 	kbRepo := apprepo.NewKnowledgeBaseRepository(db)
 	svc := NewKBMemberService(
 		apprepo.NewKBMemberRepository(db),
 		kbRepo,
 		apprepo.NewTenantMemberRepository(db),
 		apprepo.NewUserRepository(db),
+		NewKBVisibilityProbe(
+			apprepo.NewKBShareRepository(db),
+			apprepo.NewCustomAgentRepository(db),
+			apprepo.NewAgentShareRepository(db),
+			apprepo.NewEmbedChannelRepository(db),
+			db,
+		),
+		nil, // audit: best-effort, service tolerates nil
 	)
-	f := &kbMemberTestFixture{db: db, svc: svc, kbRepo: kbRepo, creator: "creator-user"}
+	f := &kbMemberTestFixture{
+		db: db, svc: svc, kbRepo: kbRepo, creator: "creator-user",
+		ctx: types.WithCaller(context.Background(), types.Caller{
+			TenantID: 7, UserID: "workspace-admin", Role: types.TenantRoleAdmin,
+		}),
+	}
 	f.kbID = f.createKB(t, 7, types.KBVisibilityMembers, f.creator)
 	return f
 }
@@ -54,11 +89,18 @@ func (f *kbMemberTestFixture) createKB(
 
 func (f *kbMemberTestFixture) seedWorkspaceUser(t *testing.T, userID string) {
 	t.Helper()
+	f.seedWorkspaceUserWithRole(t, userID, types.TenantRoleContributor)
+}
+
+func (f *kbMemberTestFixture) seedWorkspaceUserWithRole(
+	t *testing.T, userID string, role types.TenantRole,
+) {
+	t.Helper()
 	require.NoError(t, f.db.Create(&types.User{
 		ID: userID, Username: userID, Email: userID + "@example.com", PasswordHash: "x", IsActive: true,
 	}).Error)
 	require.NoError(t, f.db.Create(&types.TenantMember{
-		UserID: userID, TenantID: 7, Role: types.TenantRoleContributor,
+		UserID: userID, TenantID: 7, Role: role,
 		Status: types.TenantMemberStatusActive,
 	}).Error)
 }
@@ -66,7 +108,7 @@ func (f *kbMemberTestFixture) seedWorkspaceUser(t *testing.T, userID string) {
 func (f *kbMemberTestFixture) addMember(t *testing.T, kbID, userID string, role types.OrgMemberRole) {
 	t.Helper()
 	f.seedWorkspaceUser(t, userID)
-	_, err := f.svc.AddMember(context.Background(), kbID, &types.AddKBMemberRequest{UserID: userID, Role: role})
+	_, err := f.svc.AddMember(f.ctx, kbID, &types.AddKBMemberRequest{UserID: userID, Role: role})
 	require.NoError(t, err)
 }
 
@@ -100,7 +142,7 @@ func TestKBMemberServiceLookup(t *testing.T) {
 
 func TestKBMemberServiceAddMemberValidation(t *testing.T) {
 	f := newKBMemberTestFixture(t)
-	ctx := context.Background()
+	ctx := f.ctx
 
 	_, err := f.svc.AddMember(ctx, f.kbID, &types.AddKBMemberRequest{UserID: "user", Role: "superuser"})
 	require.ErrorIs(t, err, ErrKBMemberInvalidRole)
@@ -116,8 +158,16 @@ func TestKBMemberServiceAddMemberValidation(t *testing.T) {
 		UserID: "member-1", Role: types.OrgRoleViewer,
 	})
 	require.NoError(t, err)
-	require.Equal(t, uint64(7), member.TenantID, "tenant_id is filled from the authoritative KB row")
-	require.Equal(t, f.kbID, member.KBID)
+	require.Equal(t, "member-1", member.UserID)
+	require.Equal(t, types.OrgRoleViewer, member.Role)
+	require.Equal(t, types.KBMemberViewSourceMember, member.Source)
+	require.Equal(t, types.TenantRoleContributor, member.TenantRole)
+
+	row, err := f.svc.repo.Get(ctx, f.kbID, types.KBMemberSubjectTypeUser, "member-1")
+	require.NoError(t, err)
+	require.NotNil(t, row)
+	require.Equal(t, uint64(7), row.TenantID, "tenant_id is filled from the authoritative KB row")
+	require.Equal(t, f.kbID, row.KBID)
 
 	_, err = f.svc.AddMember(ctx, f.kbID, &types.AddKBMemberRequest{UserID: "member-1", Role: types.OrgRoleEditor})
 	require.ErrorIs(t, err, apprepo.ErrKBMemberExists)
@@ -127,28 +177,48 @@ func TestKBMemberServiceAddMemberValidation(t *testing.T) {
 
 func TestKBMemberServiceUpdateAndRemoveMember(t *testing.T) {
 	f := newKBMemberTestFixture(t)
-	ctx := context.Background()
-	f.addMember(t, f.kbID, "member-1", types.OrgRoleViewer)
+	ctx := f.ctx
+	// The subject is a workspace Admin so granting KB admin is within the
+	// tenant-role cap (design R3).
+	f.seedWorkspaceUserWithRole(t, "member-1", types.TenantRoleAdmin)
+	_, err := f.svc.AddMember(ctx, f.kbID, &types.AddKBMemberRequest{
+		UserID: "member-1", Role: types.OrgRoleViewer,
+	})
+	require.NoError(t, err)
 
-	require.NoError(t, f.svc.UpdateMemberRole(ctx, f.kbID, "member-1", &types.UpdateKBMemberRoleRequest{
+	view, err := f.svc.UpdateMemberRole(ctx, f.kbID, "member-1", &types.UpdateKBMemberRoleRequest{
 		Role: types.OrgRoleAdmin,
-	}))
+	})
+	require.NoError(t, err)
+	require.Equal(t, types.OrgRoleAdmin, view.Role)
 	role, err := f.svc.MemberRole(ctx, f.kbID, "member-1")
 	require.NoError(t, err)
 	require.Equal(t, types.OrgRoleAdmin, role)
 
-	require.ErrorIs(t, f.svc.UpdateMemberRole(ctx, f.kbID, f.creator, &types.UpdateKBMemberRoleRequest{
+	// R8: same-role PUT is an idempotent success.
+	view, err = f.svc.UpdateMemberRole(ctx, f.kbID, "member-1", &types.UpdateKBMemberRoleRequest{
 		Role: types.OrgRoleAdmin,
-	}), ErrKBMemberCreatorProtected)
-	require.ErrorIs(t, f.svc.UpdateMemberRole(ctx, f.kbID, "missing", &types.UpdateKBMemberRoleRequest{
+	})
+	require.NoError(t, err)
+	require.Equal(t, types.OrgRoleAdmin, view.Role)
+
+	_, err = f.svc.UpdateMemberRole(ctx, f.kbID, f.creator, &types.UpdateKBMemberRoleRequest{
 		Role: types.OrgRoleAdmin,
-	}), apprepo.ErrKBMemberNotFound)
+	})
+	require.ErrorIs(t, err, ErrKBMemberCreatorProtected)
+	_, err = f.svc.UpdateMemberRole(ctx, f.kbID, "missing", &types.UpdateKBMemberRoleRequest{
+		Role: types.OrgRoleAdmin,
+	})
+	require.ErrorIs(t, err, apprepo.ErrKBMemberNotFound)
 
 	require.NoError(t, f.svc.RemoveMember(ctx, f.kbID, "member-1"))
 	role, err = f.svc.MemberRole(ctx, f.kbID, "member-1")
 	require.NoError(t, err)
 	require.Empty(t, role)
 	require.ErrorIs(t, f.svc.RemoveMember(ctx, f.kbID, f.creator), ErrKBMemberCreatorProtected)
+
+	// Removing an already removed member is 404 member_not_found (R8).
+	require.ErrorIs(t, f.svc.RemoveMember(ctx, f.kbID, "member-1"), apprepo.ErrKBMemberNotFound)
 }
 
 func TestKBMemberServiceListMembersPagingAndVisibility(t *testing.T) {
@@ -167,7 +237,13 @@ func TestKBMemberServiceListMembersPagingAndVisibility(t *testing.T) {
 
 	f.addMember(t, f.kbID, "member-1", types.OrgRoleViewer)
 	f.addMember(t, f.kbID, "member-2", types.OrgRoleEditor)
-	f.addMember(t, f.kbID, "member-3", types.OrgRoleAdmin)
+	// member-3 is granted KB admin, which requires the subject to be a
+	// workspace Admin (design R3 tenant-role cap).
+	f.seedWorkspaceUserWithRole(t, "member-3", types.TenantRoleAdmin)
+	_, addErr := f.svc.AddMember(f.ctx, f.kbID, &types.AddKBMemberRequest{
+		UserID: "member-3", Role: types.OrgRoleAdmin,
+	})
+	require.NoError(t, addErr)
 
 	first, err := f.svc.ListMembers(ctx, f.kbID, types.KBMemberListQuery{Page: 1, PageSize: 2})
 	require.NoError(t, err)

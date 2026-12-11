@@ -122,6 +122,14 @@ type AddKBMemberRequest struct {
 	Role OrgMemberRole `json:"role" binding:"required"`
 }
 
+// UpdateKBVisibilityRequest is the body of PUT
+// /knowledge-bases/:id/visibility.
+type UpdateKBVisibilityRequest struct {
+	// Visibility is the target state: tenant (whole workspace) or members
+	// (creator + explicit members only).
+	Visibility KBVisibility `json:"visibility" binding:"required"`
+}
+
 // UpdateKBMemberRoleRequest is the body of PUT
 // /knowledge-bases/:id/members/:user_id.
 type UpdateKBMemberRoleRequest struct {
@@ -160,6 +168,94 @@ const KBMemberViewSourceCreator = "creator"
 
 // KBMemberViewSourceMember marks explicit kb_members rows in KBMemberView.
 const KBMemberViewSourceMember = "member"
+
+// KBVisibilityWarning is one non-blocking notice returned by the visibility
+// switch (design §9.4). The only defined warning today is
+// "shared_agent_all_scope": the switch does not fail for an `all`-scope shared
+// agent, but that agent silently loses access to the KB at runtime because
+// members-only KBs are excluded from every sharing surface (D10).
+type KBVisibilityWarning struct {
+	// Reason is the machine-readable warning code.
+	Reason string `json:"reason"`
+	// AgentID names the shared agent the warning is about, when applicable.
+	AgentID string `json:"agent_id,omitempty"`
+}
+
+// KBVisibilityWarningSharedAgentAllScope is the warning emitted for every
+// shared agent whose KB scope is "all": the agent keeps working for its other
+// KBs but stops exposing this one.
+const KBVisibilityWarningSharedAgentAllScope = "shared_agent_all_scope"
+
+// KBSharedSurfaceRefs enumerates every sharing surface that still references a
+// knowledge base (design §7.2). It is produced by the visibility probe before
+// a tenant→members switch: any entry in the conflict fields blocks the switch
+// with 409, while AllScopeSharedAgents are reported as non-blocking warnings.
+type KBSharedSurfaceRefs struct {
+	// OrgShares is the number of kb_shares rows (organization sharing).
+	OrgShares int `json:"org_shares"`
+	// SharedAgents lists shared agents whose `selected` scope contains the KB.
+	SharedAgents []string `json:"shared_agents"`
+	// AllScopeSharedAgents lists shared agents whose scope is "all"; they lose
+	// the KB at runtime but do not block the switch (design §9.4 warning).
+	AllScopeSharedAgents []string `json:"all_scope_shared_agents"`
+	// EmbedChannels lists enabled embed channels whose agent selects the KB.
+	EmbedChannels []string `json:"embed_channels"`
+	// IMChannels lists IM channels that explicitly reference the KB, either by
+	// binding it as their ingestion KB or through their agent's selected scope.
+	IMChannels []string `json:"im_channels"`
+	// Automations lists automations whose run configuration explicitly names
+	// the KB. The current schema has no KB reference on automations, so this is
+	// always empty; the field is part of the contract for a future schema
+	// extension (design §7.2).
+	Automations []string `json:"automations"`
+}
+
+// HasConflict reports whether any blocking sharing surface references the KB.
+func (r *KBSharedSurfaceRefs) HasConflict() bool {
+	return r != nil && (r.OrgShares > 0 || len(r.SharedAgents) > 0 ||
+		len(r.EmbedChannels) > 0 || len(r.IMChannels) > 0 || len(r.Automations) > 0)
+}
+
+// Reasons returns the blocking conflict categories in the deterministic order
+// the API details use (design §9.3): kb_shared_to_org, shared_agent_conflict,
+// embed_channel_conflict, im_channel_conflict, automation_conflict.
+func (r *KBSharedSurfaceRefs) Reasons() []string {
+	if r == nil {
+		return nil
+	}
+	reasons := make([]string, 0, 5)
+	if r.OrgShares > 0 {
+		reasons = append(reasons, "kb_shared_to_org")
+	}
+	if len(r.SharedAgents) > 0 {
+		reasons = append(reasons, "shared_agent_conflict")
+	}
+	if len(r.EmbedChannels) > 0 {
+		reasons = append(reasons, "embed_channel_conflict")
+	}
+	if len(r.IMChannels) > 0 {
+		reasons = append(reasons, "im_channel_conflict")
+	}
+	if len(r.Automations) > 0 {
+		reasons = append(reasons, "automation_conflict")
+	}
+	return reasons
+}
+
+// Warnings returns the non-blocking warnings of a successful switch.
+func (r *KBSharedSurfaceRefs) Warnings() []KBVisibilityWarning {
+	if r == nil || len(r.AllScopeSharedAgents) == 0 {
+		return nil
+	}
+	warnings := make([]KBVisibilityWarning, 0, len(r.AllScopeSharedAgents))
+	for _, agentID := range r.AllScopeSharedAgents {
+		warnings = append(warnings, KBVisibilityWarning{
+			Reason:  KBVisibilityWarningSharedAgentAllScope,
+			AgentID: agentID,
+		})
+	}
+	return warnings
+}
 
 // KBMemberCaller describes the caller's own relationship to the KB in a member
 // list response.
