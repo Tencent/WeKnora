@@ -1870,6 +1870,7 @@ const sendMsg = async (
         local_browser_enabled: !props.embeddedMode && agentEnabled && useSettingsStoreInstance.isLocalBrowserEnabled && !useBrowserConnectionStore().knownOffline,
         summary_model_id: modelId,
         reasoning_effort: reasoningEffort,
+        retrieval_mode: props.embeddedMode ? undefined : (useSettingsStoreInstance.selectedRetrievalMode || undefined),
         mcp_service_ids: requestMcpServiceIds,
         skill_names: requestSkillNames,
         tag_ids: tagIds,

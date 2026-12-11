@@ -11,6 +11,26 @@
         </div>
 
         <div class="agent-selector-content" @scroll="hideDetailPanel">
+          <!-- 检索模式 -->
+          <div class="agent-group">
+            <div class="agent-group-title agent-group-title--collapsible" @click="toggleRetrievalModes">
+              <span>{{ $t('retrievalMode.groupTitle') }}</span>
+              <span class="retrieval-mode-toggle">
+                <span v-if="activeRetrievalModeLabel" class="retrieval-mode-active">{{ activeRetrievalModeLabel }}</span>
+                {{ modesExpanded ? $t('retrievalMode.collapse') : $t('retrievalMode.expand') }}
+              </span>
+            </div>
+            <template v-if="modesExpanded">
+              <div v-for="mode in retrievalModes" :key="mode.value" class="agent-option"
+                :class="{ selected: settingsStore.selectedRetrievalMode === mode.value }"
+                @mouseenter="onModeOptionEnter(mode, $event)" @mouseleave="onOptionLeave"
+                @click="selectRetrievalMode(mode)">
+                <div class="builtin-icon normal retrieval-mode-icon">{{ mode.icon }}</div>
+                <span class="agent-option-name">{{ $t(mode.labelKey) }}</span>
+              </div>
+            </template>
+          </div>
+
           <!-- 内置智能体 -->
           <div class="agent-group">
             <div class="agent-group-title">{{ $t('agent.builtinAgents') }}</div>
@@ -87,6 +107,24 @@
       @mouseenter="onDetailPanelEnter" @mouseleave="onDetailPanelLeave" @click.stop>
       <div class="agent-detail-panel-inner">
         <div class="agent-detail-content">
+          <template v-if="activeDetail.mode">
+            <div class="detail-header">
+              <div class="builtin-icon normal detail-icon retrieval-mode-icon">{{ activeDetail.mode.icon }}</div>
+              <div class="detail-title-wrap">
+                <div class="detail-title-row">
+                  <span class="detail-name">{{ $t(activeDetail.mode.labelKey) }}</span>
+                </div>
+                <span v-if="isDetailCurrent" class="detail-current">{{ $t('agent.selector.current') }}</span>
+              </div>
+            </div>
+
+            <p class="detail-desc">{{ $t(activeDetail.mode.descKey) }}</p>
+
+            <div class="detail-tags">
+              <span v-for="tag in modeDetailTags" :key="tag" class="detail-tag">{{ tag }}</span>
+            </div>
+          </template>
+          <template v-else>
           <div class="detail-header">
             <template
               v-if="activeDetail.agent.id === BUILTIN_QUICK_ANSWER_ID || activeDetail.agent.id === BUILTIN_SMART_REASONING_ID">
@@ -173,6 +211,7 @@
               <span>{{ activeDetail.sharedMeta.shared_by_username }}</span>
             </div>
           </div>
+          </template>
         </div>
       </div>
     </div>
@@ -190,7 +229,6 @@ import { useOrganizationStore } from '@/stores/organization';
 import { useSettingsStore } from '@/stores/settings';
 import type { SharedAgentInfo } from '@/api/organization';
 import { getRootZoom, rectToCssPx, cssViewportSize } from '@/utils/zoom';
-import { agentUsesMcp } from '../utils/agentMcp';
 import { type ModelConfig } from '@/api/model';
 import {
   getAgentNotReadyReasonKeys,
@@ -201,10 +239,18 @@ import {
 } from '@/utils/agent-readiness';
 import { formatLocalizedList } from '@/utils/format-list';
 import { useChatResourcesStore } from '@/stores/chatResources';
+import { agentUsesMcp } from '../utils/agentMcp';
 import {
   isAgentWebSearchEnabled,
   isAgentWebSearchReady,
 } from '@/utils/agentWebSearch';
+import {
+  RETRIEVAL_MODES,
+  findRetrievalMode,
+  loadRetrievalModesExpanded,
+  saveRetrievalModesExpanded,
+  type RetrievalModeDef,
+} from '@/utils/retrievalModes';
 
 const { t, locale } = useI18n();
 const router = useRouter();
@@ -223,11 +269,28 @@ const props = defineProps<{
 const emit = defineEmits<{
   (e: 'close'): void;
   (e: 'select', agent: CustomAgent, sourceTenantId?: string): void;
+  (e: 'select-retrieval-mode', mode: string): void;
   (e: 'not-ready', agent: CustomAgent, labels: string[], keys: AgentNotReadyReasonKey[], sourceTenantId?: string): void;
 }>();
 
+const retrievalModes = RETRIEVAL_MODES;
+
+const modesExpanded = ref(loadRetrievalModesExpanded());
+
+const activeRetrievalModeLabel = computed(() => {
+  const mode = findRetrievalMode(settingsStore.selectedRetrievalMode);
+  return mode ? t(mode.labelKey) : '';
+});
+
+const toggleRetrievalModes = () => {
+  modesExpanded.value = !modesExpanded.value;
+  saveRetrievalModesExpanded(modesExpanded.value);
+  if (!modesExpanded.value) hideDetailPanel();
+};
+
 type AgentDetailTarget = {
   agent: CustomAgent;
+  mode?: RetrievalModeDef;
   sourceTenantId?: string;
   sharedMeta?: { org_name?: string; shared_by_username?: string; web_search_ready?: boolean };
 };
@@ -280,14 +343,19 @@ const sharedAgentsList = computed<SharedAgentSelection[]>(() =>
 const currentAgentSourceTenantId = computed(() => settingsStore.selectedAgentSourceTenantId ?? null);
 
 const isSharedAgentSelected = (shared: SharedAgentSelection) =>
-  props.currentAgentId === shared.agent.id && currentAgentSourceTenantId.value === String(shared.source_tenant_id);
+  props.currentAgentId === shared.agent.id && currentAgentSourceTenantId.value === String(shared.source_tenant_id)
+  && !settingsStore.selectedRetrievalMode;
 
 const isMyAgentSelected = (agent: CustomAgent) =>
-  props.currentAgentId === agent.id && !currentAgentSourceTenantId.value;
+  props.currentAgentId === agent.id && !currentAgentSourceTenantId.value
+  && !settingsStore.selectedRetrievalMode;
 
 const isDetailCurrent = computed(() => {
   const detail = activeDetail.value;
   if (!detail) return false;
+  if (detail.mode) {
+    return settingsStore.selectedRetrievalMode === detail.mode.value;
+  }
   if (detail.sourceTenantId) {
     return props.currentAgentId === detail.agent.id
       && currentAgentSourceTenantId.value === detail.sourceTenantId;
@@ -297,8 +365,14 @@ const isDetailCurrent = computed(() => {
 
 const activeDetailNotReadyLabels = computed(() => {
   const detail = activeDetail.value;
-  if (!detail) return [];
+  if (!detail || detail.mode) return [];
   return getAgentNotReadyLabels(detail.agent, detail.sourceTenantId);
+});
+
+const modeDetailTags = computed(() => {
+  const detail = activeDetail.value;
+  if (!detail?.mode) return [];
+  return t(detail.mode.tagsKey).split(' · ').filter(Boolean);
 });
 
 const canShowDetailHeaderAction = computed(() => {
@@ -473,6 +547,21 @@ const onOptionEnter = (agent: CustomAgent, event: MouseEvent, sourceTenantId?: s
   scheduleDetailPanelPosition();
 };
 
+const onModeOptionEnter = (mode: RetrievalModeDef, event: MouseEvent) => {
+  clearDetailHideTimer();
+  detailAnchorEl.value = event.currentTarget as HTMLElement;
+  activeDetail.value = {
+    agent: {
+      id: `retrieval-mode-${mode.value}`,
+      name: t(mode.labelKey),
+      is_builtin: true,
+      config: {},
+    } as CustomAgent,
+    mode,
+  };
+  scheduleDetailPanelPosition();
+};
+
 const onSharedOptionEnter = (shared: SharedAgentSelection, event: MouseEvent) => {
   onOptionEnter(shared.agent, event, String(shared.source_tenant_id), {
     org_name: shared.org_name,
@@ -500,6 +589,11 @@ const hideDetailPanel = () => {
   clearDetailHideTimer();
   activeDetail.value = null;
   detailAnchorEl.value = null;
+};
+
+const selectRetrievalMode = (mode: RetrievalModeDef) => {
+  hideDetailPanel();
+  emit('select-retrieval-mode', mode.value);
 };
 
 const selectAgent = (agent: CustomAgent) => {
@@ -706,6 +800,30 @@ watch(activeDetail, (detail) => {
   line-height: 16px;
 }
 
+.agent-group-title--collapsible {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  cursor: pointer;
+  border-radius: 4px;
+  user-select: none;
+
+  &:hover {
+    background: var(--td-bg-color-secondarycontainer);
+  }
+
+  .retrieval-mode-toggle {
+    font-weight: 400;
+    flex-shrink: 0;
+  }
+
+  .retrieval-mode-active {
+    color: var(--td-brand-color);
+    margin-right: 6px;
+  }
+}
+
 .agent-option {
   display: flex;
   align-items: center;
@@ -750,6 +868,15 @@ watch(activeDetail, (detail) => {
   text-overflow: ellipsis;
   white-space: nowrap;
   line-height: 22px;
+}
+
+.retrieval-mode-icon {
+  font-size: 12px;
+  font-weight: 500;
+
+  &.detail-icon {
+    font-size: 14px;
+  }
 }
 
 .shared-tag {

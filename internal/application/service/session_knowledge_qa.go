@@ -110,6 +110,18 @@ func (s *sessionService) KnowledgeQA(
 	// Resolve retrieval tenant scope using shared helper
 	retrievalTenantID := s.resolveRetrievalTenantID(ctx, req)
 
+	// Multimodal retrieval mode restricts the scope to image/audio documents
+	// before targets are built: the KB list is replaced by the explicit set of
+	// matched knowledge IDs so nothing else can be recalled.
+	if req.RetrievalMode == types.RetrievalModeMultimodal {
+		matchedIDs, mmErr := s.restrictToMultimodalKnowledge(ctx, knowledgeBaseIDs, knowledgeIDs)
+		if mmErr != nil {
+			return mmErr
+		}
+		knowledgeBaseIDs = nil
+		knowledgeIDs = matchedIDs
+	}
+
 	// Build unified search targets (computed once, used throughout pipeline)
 	searchTargets, err := s.buildSearchTargets(ctx, retrievalTenantID, knowledgeBaseIDs, knowledgeIDs, req.TagScopes)
 	if err != nil {
@@ -177,6 +189,7 @@ func (s *sessionService) KnowledgeQA(
 	// Apply custom agent overrides (system prompt, temperature, retrieval params,
 	// rewrite, fallback, FAQ strategy, history turns)
 	s.applyAgentOverridesToChatManage(ctx, req.CustomAgent, chatManage)
+	applyRetrievalModeToChatManage(chatManage, req.RetrievalMode)
 	applyRequestReasoningEffort(
 		req.ReasoningEffort, &chatManage.SummaryConfig.Thinking, &chatManage.SummaryConfig.ReasoningEffort,
 	)
@@ -268,6 +281,90 @@ func (s *sessionService) KnowledgeQA(
 
 	logger.Info(ctx, "Knowledge base question answering initiated")
 	return nil
+}
+
+// multimodalRetrievalFileTypes are the image and audio extensions the
+// multimodal retrieval mode searches. SearchKnowledgeInScopes matches them
+// against the stored file name suffix.
+var multimodalRetrievalFileTypes = []string{
+	"jpg", "jpeg", "png", "gif", "bmp", "webp", "tiff", "tif",
+	"mp3", "wav", "m4a", "flac", "ogg", "aac",
+}
+
+// applyRetrievalModeToChatManage turns a retrieval-mode pick into pipeline
+// recall flags. Hybrid and the empty mode keep the normal dual recall.
+func applyRetrievalModeToChatManage(cm *types.ChatManage, mode types.RetrievalMode) {
+	switch mode {
+	case types.RetrievalModeVector:
+		cm.DisableKeywordsMatch = true
+	case types.RetrievalModeKeyword:
+		cm.DisableVectorMatch = true
+	}
+}
+
+// restrictToMultimodalKnowledge resolves the image/audio documents inside the
+// given KB scope. Explicit knowledge IDs are intersected with the matched set;
+// without them every matched document is in scope. A BadRequest error is
+// returned when the scope holds no image or audio at all.
+func (s *sessionService) restrictToMultimodalKnowledge(
+	ctx context.Context,
+	knowledgeBaseIDs []string,
+	knowledgeIDs []string,
+) ([]string, error) {
+	scopes := make([]types.KnowledgeSearchScope, 0, len(knowledgeBaseIDs))
+	seenScope := make(map[string]bool)
+	addScope := func(tenantID uint64, kbID string) {
+		if tenantID == 0 || kbID == "" || seenScope[kbID] {
+			return
+		}
+		seenScope[kbID] = true
+		scopes = append(scopes, types.KnowledgeSearchScope{TenantID: tenantID, KBID: kbID})
+	}
+	for _, kbID := range knowledgeBaseIDs {
+		kb, err := s.knowledgeBaseService.GetKnowledgeBaseByID(ctx, kbID)
+		if err != nil || kb == nil {
+			logger.Warnf(ctx, "multimodal retrieval: skip knowledge base %s: %v", kbID, err)
+			continue
+		}
+		addScope(kb.TenantID, kb.ID)
+	}
+	// A pure @file mention carries no KB id; the search scopes are built from
+	// the mentioned documents' own knowledge bases so an explicitly picked
+	// image or audio file is still found.
+	if len(knowledgeBaseIDs) == 0 && len(knowledgeIDs) > 0 {
+		tenantID, _ := types.TenantIDFromContext(ctx)
+		if items, err := s.knowledgeService.GetKnowledgeBatchWithSharedAccess(ctx, tenantID, knowledgeIDs); err == nil {
+			for _, item := range items {
+				if item != nil {
+					addScope(item.TenantID, item.KnowledgeBaseID)
+				}
+			}
+		}
+	}
+	matched, _, _, err := s.knowledgeService.SearchKnowledgeForScopes(
+		ctx, scopes, "", 0, 500, multimodalRetrievalFileTypes,
+	)
+	if err != nil {
+		return nil, fmt.Errorf("multimodal retrieval scope search: %w", err)
+	}
+	explicit := make(map[string]bool, len(knowledgeIDs))
+	for _, id := range knowledgeIDs {
+		explicit[id] = true
+	}
+	matchedIDs := make([]string, 0, len(matched))
+	for _, k := range matched {
+		if k == nil {
+			continue
+		}
+		if len(explicit) > 0 && !explicit[k.ID] {
+			continue
+		}
+		matchedIDs = append(matchedIDs, k.ID)
+	}
+	if len(matchedIDs) == 0 {
+		return nil, apperrors.NewBadRequestError("当前检索范围内没有图片或音频资料")
+	}
+	return matchedIDs, nil
 }
 
 // selectChatModelID prefers a remote model from an accessible KB, then the
