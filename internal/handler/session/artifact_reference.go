@@ -286,6 +286,198 @@ func walkSegmentDestinations(segment string, fn func(name string)) {
 	}
 }
 
+// rebindStaleHandleAliases re-points Markdown links/images whose destination
+// is a historical resource:// handle at the file this turn delivered when the
+// link label names that newer file.
+//
+// In a multi-turn session the model sometimes emits an earlier turn's
+// res://NNNN alias for a file generated now. Decoding restores the alias to
+// the historical handle, so the raw answer carries the old file's handle
+// under the new file's name. Left alone, the end-of-turn binding attaches
+// the historical artifact to the current message: the answer bubble links
+// the wrong file and the artifact panel shows a duplicate entry.
+//
+// The correction is deliberately narrow. A destination that does not resolve
+// to a known candidate, or a label that does not exactly name a file
+// delivered this turn, is left untouched: an intentional cross-turn
+// reference ("the chart from last turn") keeps binding the historical
+// artifact, and a regenerated file's explicit old-version handle still
+// reaches the old version (label and destination then name the same file,
+// which is not a mismatch). Only a label and a destination that name two
+// different files — the stale-alias shape — move, and they move to the file
+// the model actually named.
+func rebindStaleHandleAliases(content string, produced, candidates types.MessageArtifacts) string {
+	if content == "" || len(produced) == 0 || len(candidates) == 0 {
+		return content
+	}
+	freshByName := make(map[string]types.MessageArtifact, len(produced))
+	for _, artifact := range produced {
+		name := strings.TrimSpace(artifact.FileName)
+		if name == "" {
+			continue
+		}
+		if _, exists := freshByName[name]; exists {
+			continue
+		}
+		freshByName[name] = artifact
+	}
+	knownByURL := make(map[string]types.MessageArtifact, len(candidates))
+	for _, artifact := range candidates {
+		key := strings.TrimSpace(artifact.URL)
+		if key == "" {
+			continue
+		}
+		if _, exists := knownByURL[key]; exists {
+			continue
+		}
+		knownByURL[key] = artifact
+	}
+
+	parts := fencedOrInlineCodeRE.Split(content, -1)
+	if len(parts) == 1 {
+		return rebindStaleHandleAliasesInSegment(content, freshByName, knownByURL)
+	}
+	code := fencedOrInlineCodeRE.FindAllString(content, -1)
+	var out strings.Builder
+	out.Grow(len(content))
+	for i, part := range parts {
+		out.WriteString(rebindStaleHandleAliasesInSegment(part, freshByName, knownByURL))
+		if i < len(code) {
+			out.WriteString(code[i])
+		}
+	}
+	return out.String()
+}
+
+// rebindStaleHandleAliasesInSegment walks every inline Markdown link/image in
+// one non-code segment and re-points the stale-alias ones. Destination
+// scanning mirrors rewriteArtifactReferencesInSegment: matching parentheses
+// rather than a regex, so file names with spaces and parentheses survive.
+func rebindStaleHandleAliasesInSegment(
+	segment string,
+	freshByName, knownByURL map[string]types.MessageArtifact,
+) string {
+	if segment == "" || !strings.Contains(segment, "](") {
+		return segment
+	}
+
+	var out strings.Builder
+	out.Grow(len(segment))
+	cursor := 0
+	for cursor < len(segment) {
+		relative := strings.Index(segment[cursor:], "](")
+		if relative < 0 {
+			break
+		}
+		closeBracket := cursor + relative
+		open := closeBracket + 1
+
+		inner, end, ok := scanLinkDestination(segment, open)
+		if !ok {
+			out.WriteString(segment[cursor : open+1])
+			cursor = open + 1
+			continue
+		}
+		labelStart, hasLabel := linkLabelStart(segment, closeBracket)
+		if !hasLabel {
+			out.WriteString(segment[cursor : open+1])
+			cursor = open + 1
+			continue
+		}
+
+		destination, title := splitDestinationTitle(inner)
+		ref, matched := staleHandleReplacement(
+			destination, segment[labelStart+1:closeBracket], freshByName, knownByURL,
+		)
+		if !matched {
+			out.WriteString(segment[cursor : end+1])
+			cursor = end + 1
+			continue
+		}
+
+		out.WriteString(segment[cursor : open+1])
+		out.WriteString(ref)
+		out.WriteString(title)
+		out.WriteString(")")
+		cursor = end + 1
+	}
+	out.WriteString(segment[cursor:])
+	return out.String()
+}
+
+// linkLabelStart returns the index of the '[' opening the link whose closing
+// ']' sits at closeBracketIndex, and reports false when there is none on the
+// same line. It is hasLinkLabelBefore with the position kept, so the caller
+// can read the label text.
+func linkLabelStart(text string, closeBracketIndex int) (int, bool) {
+	for i := closeBracketIndex - 1; i >= 0; i-- {
+		switch text[i] {
+		case '\n':
+			return 0, false
+		case '[':
+			return i, true
+		}
+	}
+	return 0, false
+}
+
+// staleHandleReplacement decides whether one Markdown destination is a stale
+// alias reuse — a resource:// handle whose artifact's file name differs from
+// the name the link label spells — and returns the reference that replaces it.
+func staleHandleReplacement(
+	destination, label string,
+	freshByName, knownByURL map[string]types.MessageArtifact,
+) (string, bool) {
+	ref := strings.TrimSpace(destination)
+	if decoded, err := url.PathUnescape(ref); err == nil {
+		ref = decoded
+	}
+	ref = strings.TrimSpace(ref)
+	if _, ok := types.ParseResourcePath(ref); !ok {
+		return "", false
+	}
+	old, ok := knownByURL[ref]
+	if !ok {
+		return "", false
+	}
+	name := artifactLabelName(label)
+	if name == "" {
+		return "", false
+	}
+	fresh, ok := freshByName[name]
+	if !ok {
+		// The label names no file delivered this turn: an intentional
+		// cross-turn reference, a caption, or prose. Keep the historical
+		// binding.
+		return "", false
+	}
+	if strings.TrimSpace(old.FileName) == name {
+		// Label and destination name the same file. A regenerated file's
+		// explicit handle deliberately reaches the older version; only a
+		// mismatch between the two names signals stale-alias reuse.
+		return "", false
+	}
+	return artifactReference(fresh), true
+}
+
+// artifactLabelName normalizes a Markdown link label down to the file name it
+// spells, mirroring artifactDestinationName's normalization for destinations.
+func artifactLabelName(label string) string {
+	name := strings.TrimSpace(label)
+	if name == "" {
+		return ""
+	}
+	if decoded, err := url.PathUnescape(name); err == nil {
+		name = decoded
+	}
+	name = strings.TrimSpace(name)
+	name = path.Base(name)
+	if name == "" || name == "." || name == "/" {
+		return ""
+	}
+	return name
+}
+
 // referencedArtifacts returns the candidates the answer body names, in
 // candidate order.
 //
