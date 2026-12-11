@@ -34,7 +34,10 @@
 
         <template v-if="status.device">
           <div class="capabilities">
-            <p v-if="!status.connected" class="capabilities-hint">
+            <p v-if="!status.connected && status.last_error" class="capabilities-hint" role="alert">
+              <t-icon name="error-circle" size="14px" />{{ status.last_error }}
+            </p>
+            <p v-else-if="!status.connected" class="capabilities-hint">
               <t-icon name="time" size="14px" />{{ t('localBrowser.reconnectHint') }}
             </p>
             <p v-else-if="extensionOutdated" class="capabilities-hint" role="status">
@@ -174,7 +177,7 @@ import { useUIStore } from '@/stores/ui'
 import browserLogo from '@/assets/browserskill/logo.png'
 import BrowserSearchPreferences from './BrowserSearchPreferences.vue'
 interface Device { id: string; label: string; last_seen_at: string }
-interface Connection { enabled: boolean; connected: boolean; device?: Device; extension_available: boolean; extension_version?: string }
+interface Connection { enabled: boolean; connected: boolean; device?: Device; extension_available: boolean; extension_version?: string; last_error?: string }
 const { t, locale } = useI18n()
 const browserConnection = useBrowserConnectionStore()
 const uiStore = useUIStore()
@@ -184,7 +187,7 @@ const endpoint = '/api/v1/me/browser'
 const controller = new AbortController()
 let revision = 0
 let alive = true, timer: ReturnType<typeof setTimeout> | undefined, expiry: ReturnType<typeof setTimeout> | undefined, pairExpires = 0
-const MIN_EXTENSION_VERSION = '0.4.1'
+const MIN_EXTENSION_VERSION = '0.6.0'
 const EXTENSION_STORES = [
   { label: 'localBrowser.storeInstall', url: 'https://chromewebstore.google.com/detail/hhcmgoofomhgciiibhipgmgkgnoenaoi' },
   { label: 'localBrowser.edgeStoreInstall', url: 'https://microsoftedge.microsoft.com/addons/detail/browserskill/emacgiaaaiojkkpkddmmdfhmokgmnikg' },
