@@ -236,10 +236,13 @@ export function describeTrigger(trigger: AutomationTrigger, t: Translate, locale
     case 'once':
       return t('automation.schedule.describe.once', { at: formatInZone(trigger.at, trigger.timezone, locale) })
     default: {
-      const every = /^\*\/(\d+) \* \* \* \*$/.exec(form.expr.trim())
-      if (every) return t('automation.schedule.describe.everyMinutes', { n: Number(every[1]) })
-      const hours = /^0 \*\/(\d+) \* \* \*$/.exec(form.expr.trim())
-      if (hours) return t('automation.schedule.describe.everyHours', { n: Number(hours[1]) })
+      // Cron steps restart at each hour or midnight. Only promise a fixed
+      // interval when the last gap is as long as the others.
+      const expr = form.expr.trim()
+      const minutes = Number(/^\*\/(\d+) \* \* \* \*$/.exec(expr)?.[1])
+      if (minutes > 0 && 60 % minutes === 0) return t('automation.schedule.describe.everyMinutes', { n: minutes })
+      const hours = Number(/^0 \*\/(\d+) \* \* \*$/.exec(expr)?.[1])
+      if (hours > 0 && 24 % hours === 0) return t('automation.schedule.describe.everyHours', { n: hours })
       return t('automation.schedule.describe.custom', { expr: form.expr })
     }
   }
