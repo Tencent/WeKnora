@@ -63,6 +63,35 @@ func TestResolvePerRequestMCPScope_SharedAgentAllowsPreset(t *testing.T) {
 	assert.Equal(t, []string{"mcp-a"}, effective)
 }
 
+func TestResolvePerRequestMCPScope_UnsetModeRejectsMention(t *testing.T) {
+	effective, mode := resolvePerRequestMCPScope(
+		[]string{"mcp-a"},
+		nil,
+		"",
+		false,
+	)
+	assert.Empty(t, effective)
+	assert.Equal(t, "none", mode)
+}
+
+func TestResolvePerRequestMCPScope_SharedUnsetModeRejectsMention(t *testing.T) {
+	effective, mode := resolvePerRequestMCPScope(
+		[]string{"mcp-a"},
+		[]string{"mcp-a"},
+		"",
+		true,
+	)
+	assert.Empty(t, effective)
+	assert.Equal(t, "none", mode)
+}
+
+func TestApplyPerRequestMCPScope_UnsetModeDoesNotPin(t *testing.T) {
+	cfg := &types.AgentConfig{MCPSelectionMode: "", MCPServices: []string{"mcp-a"}}
+	applyPerRequestMCPScope(context.Background(), cfg, []string{"mcp-a"}, false, []string{"mcp-a"})
+	assert.Equal(t, "", cfg.MCPSelectionMode)
+	assert.Empty(t, cfg.PinnedMCPServiceIDs)
+}
+
 func TestApplyPerRequestMCPScope_SelectedPinsWithoutNarrowing(t *testing.T) {
 	cfg := &types.AgentConfig{MCPSelectionMode: "selected", MCPServices: []string{"mcp-a", "mcp-b"}}
 	applyPerRequestMCPScope(context.Background(), cfg, []string{"mcp-a", "mcp-b"}, false, []string{"mcp-b"})
