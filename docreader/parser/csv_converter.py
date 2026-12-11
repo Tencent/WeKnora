@@ -15,6 +15,7 @@ def _escape_cell(value: str) -> str:
         .replace("\r\n", "<br />")
         .replace("\n", "<br />")
         .replace("\r", "<br />")
+        .replace("\v", "<br />")
     )
 
 
