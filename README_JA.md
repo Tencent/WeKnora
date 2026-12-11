@@ -416,10 +416,11 @@ make dev-frontend   # フロントエンドを起動（新しいターミナル�
 
 ## 貢献ガイド
 
-[Issue](https://github.com/Tencent/WeKnora/issues) や Pull Request の提出を歓迎します。
+[Issue](https://github.com/Tencent/WeKnora/issues) や Pull Request の提出を歓迎します。PR を作成する前に、[コントリビューションガイド（CONTRIBUTING.md）](./CONTRIBUTING.md)（PR 提出制限、AI エージェント利用規約、ローカルでのセルフレビュー・再テスト要件）をご確認ください。
 
-- **フロー：** Fork → ブランチ作成 → 変更をコミット → PR を作成
+- **フロー：** Fork → ブランチ作成 → 変更をコミット → ローカルレビュー・再テスト → PR を作成
 - **規約：** `gofmt` でコードをフォーマットし、[Conventional Commits](https://www.conventionalcommits.org/) に従う（`feat:` / `fix:` / `docs:` / `test:` / `refactor:`）
+- **ガイドライン：** 詳細は [CONTRIBUTING.md](./CONTRIBUTING.md) を参照してください（24時間あたり最大3件、Open PR 最大20件、メンテナーは対象外。AI エージェントによる一括提出は禁止）
 
 <details>
 <summary><b>変更の検証</b></summary>

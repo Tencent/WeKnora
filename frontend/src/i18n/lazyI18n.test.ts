@@ -68,31 +68,35 @@ test('lazy i18n loads active locale on demand and switches languages cleanly', a
   await setI18nLanguage('zh-CN')
 })
 
-test('embed i18n synchronizes shared utility i18n synchronously and merges full active locale', async () => {
+test('embed i18n syncs slim active locale into shared utility i18n without downloading full main locale', async () => {
   const embedMod = await import('./embed.ts')
 
-  embedMod.applyEmbedLocale('ru-RU')
-  assert.equal(i18n.global.locale.value, 'ru-RU')
-  // Seeded EMBED_MESSAGES are available immediately before awaiting dynamic chunk load.
-  assert.equal(
-    i18n.global.t('embedPublish.copyCode'),
-    embedMod.EMBED_MESSAGES['ru-RU'].embedPublish.copyCode,
-  )
+  assert.equal(isLocaleLoaded('ru-RU'), false)
+  await embedMod.applyEmbedLocale('ru-RU')
+  // Wait a microtask to ensure reactive locale watcher does not trigger main locale download.
+  await Promise.resolve()
 
-  await loadLocaleMessages('ru-RU')
-  // Shared markdown/mermaid/tool/error utilities read from @/i18n on /embed/ too,
-  // and full native locale bundles upgrade English-fallback embed seeds (ko-KR / ru-RU).
+  assert.equal(i18n.global.locale.value, 'ru-RU')
+  assert.equal(
+    isLocaleLoaded('ru-RU'),
+    false,
+    'embed locale switch must not fetch the full main app locale bundle',
+  )
+  // Shared markdown/mermaid/tool/error utilities resolve natively on /embed/ from slim embed bundles.
   assert.notEqual(i18n.global.t('mermaid.diagram'), 'mermaid.diagram')
   assert.notEqual(i18n.global.t('tools.searchKnowledge'), 'tools.searchKnowledge')
+  assert.equal(i18n.global.t('embedPublish.copyCode'), 'Копировать код')
+
+  await embedMod.applyEmbedLocale('ko-KR')
+  assert.equal(i18n.global.t('embedPublish.copyCode'), '코드 복사')
+
+  // If the full main locale is explicitly loaded later, merging still succeeds cleanly.
+  await setI18nLanguage('ru-RU')
+  assert.equal(isLocaleLoaded('ru-RU'), true)
   assert.equal(
     i18n.global.t('embedPublish.copyCode'),
     (LOCALE_BUNDLES['ru-RU'].embedPublish as Record<string, string>).copyCode,
   )
-  assert.equal(i18n.global.t('embedPublish.copyCode'), 'Копировать код')
-
-  embedMod.applyEmbedLocale('ko-KR')
-  await loadLocaleMessages('ko-KR')
-  assert.equal(i18n.global.t('embedPublish.copyCode'), '코드 복사')
 
   await setI18nLanguage('zh-CN')
 })

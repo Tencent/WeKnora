@@ -320,7 +320,7 @@ func TestWikiProgressReclaimFencesEveryOldWorkerMutation(t *testing.T) {
 			t,
 			db.Model(&types.TaskPendingOp{}).Where("id = ?", old.PendingOpID).Update(
 				"claimed_at",
-				time.Now().Add(-2*time.Hour),
+				time.Now().UTC().Add(-2*time.Hour),
 			).Error,
 		)
 		rows, err := queue.ClaimBatch(

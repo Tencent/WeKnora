@@ -102,7 +102,7 @@ func TestWikiProgressSelectedFreshClaimBlocksLateSibling(t *testing.T) {
 		require.Zero(t, late.ClaimEpoch)
 
 		require.NoError(t, db.Model(&types.TaskPendingOp{}).Where("id = ?", first[0].ID).
-			Update("claimed_at", time.Now().Add(-2*time.Hour)).Error)
+			Update("claimed_at", time.Now().UTC().Add(-2*time.Hour)).Error)
 		reclaimed := claimSelectedWikiProgressRows(t, db, "selected")
 		require.Len(t, reclaimed, 2)
 		require.Equal(t, first[0].ID, reclaimed[0].ID)
@@ -124,7 +124,7 @@ func TestWikiProgressSelectedReclaimPreservesReceiptsAndRejectsOldWriter(t *test
 			context.Background(), wikiProgressCommit(oldClaim, "entity/completed"),
 		))
 		require.NoError(t, db.Model(&types.TaskPendingOp{}).Where("id = ?", oldClaim.PendingOpID).
-			Update("claimed_at", time.Now().Add(-2*time.Hour)).Error)
+			Update("claimed_at", time.Now().UTC().Add(-2*time.Hour)).Error)
 		second := claimSelectedWikiProgressRows(t, db, "selected")
 		require.Len(t, second, 1)
 		newClaim := selectedWikiProgressClaim(second[0])

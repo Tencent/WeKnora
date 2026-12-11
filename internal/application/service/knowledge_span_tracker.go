@@ -223,7 +223,7 @@ func (t *spanTracker) touchKnowledgeHeartbeat(ctx context.Context, knowledgeID, 
 	}
 	if err := t.db.WithContext(ctx).Model(&types.Knowledge{}).
 		Where("id = ?", knowledgeID).
-		Update("updated_at", time.Now()).Error; err != nil {
+		Update("updated_at", time.Now().UTC()).Error; err != nil {
 		// Don't log every failure — heartbeat is best-effort and
 		// noisy logs would drown out real errors. Single line at
 		// warn level is enough for ops to spot a chronic outage.

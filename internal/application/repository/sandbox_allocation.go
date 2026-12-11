@@ -9,6 +9,7 @@ import (
 	"gorm.io/gorm"
 	"gorm.io/gorm/clause"
 
+	"github.com/Tencent/WeKnora/internal/database/dialect"
 	"github.com/Tencent/WeKnora/internal/sandbox/workspace"
 	"github.com/Tencent/WeKnora/internal/types"
 	"github.com/Tencent/WeKnora/internal/types/interfaces"
@@ -30,15 +31,12 @@ func NewSandboxAllocationRepository(db *gorm.DB) interfaces.SandboxAllocationRep
 	return &sandboxAllocationRepository{db: db}
 }
 
-// forUpdate adds a row lock where the dialect has one. SQLite serializes
-// writers already.
+// forUpdate adds a row lock on PostgreSQL. SQLite serializes writers already.
 func forUpdate(tx *gorm.DB) *gorm.DB {
-	switch tx.Name() {
-	case "postgres", "mysql":
+	if dialect.IsPostgres(tx) {
 		return tx.Clauses(clause.Locking{Strength: "UPDATE"})
-	default:
-		return tx
 	}
+	return tx
 }
 
 func (r *sandboxAllocationRepository) GetAssignment(
@@ -482,10 +480,11 @@ func (r *sandboxAllocationRepository) ListUserMachinesByOwner(
 func (r *sandboxAllocationRepository) ListEmptyUserMachines(
 	ctx context.Context, emptyBefore time.Time, after interfaces.EmptyMachineCursor, limit int,
 ) ([]*types.SandboxUserMachine, error) {
-	q := r.db.WithContext(ctx).Where("empty_since IS NOT NULL AND empty_since <= ?", emptyBefore)
+	q := r.db.WithContext(ctx).Where("empty_since IS NOT NULL AND empty_since <= ?", emptyBefore.UTC())
 	if !after.EmptySince.IsZero() {
+		afterEmptySince := after.EmptySince.UTC()
 		q = q.Where("(empty_since > ? OR (empty_since = ? AND machine_digest > ?))",
-			after.EmptySince, after.EmptySince, after.Digest)
+			afterEmptySince, afterEmptySince, after.Digest)
 	}
 	var rows []*types.SandboxUserMachine
 	err := q.Order("empty_since").Order("machine_digest").Limit(limit).Find(&rows).Error
@@ -522,7 +521,7 @@ func (r *sandboxAllocationRepository) DeleteUserMachineIfEmptySince(
 		if err != nil || live > 0 {
 			return err
 		}
-		res := tx.Where("machine_digest = ? AND empty_since = ?", digest, emptySince).
+		res := tx.Where("machine_digest = ? AND empty_since = ?", digest, emptySince.UTC()).
 			Delete(&types.SandboxUserMachine{})
 		deleted = res.RowsAffected > 0
 		return res.Error
@@ -619,7 +618,7 @@ func (l *machineReclaimLock) CommitDelete() (bool, error) {
 		l.tx.Rollback()
 		return false, nil
 	}
-	res := l.tx.Where("machine_digest = ? AND empty_since = ?", l.digest, l.emptySince).
+	res := l.tx.Where("machine_digest = ? AND empty_since = ?", l.digest, l.emptySince.UTC()).
 		Delete(&types.SandboxUserMachine{})
 	if res.Error != nil || res.RowsAffected == 0 {
 		l.tx.Rollback()
@@ -660,7 +659,7 @@ func (r *sandboxAllocationRepository) ListDueWorkspaceCleanups(
 	ctx context.Context, now time.Time, limit int,
 ) ([]*types.SessionSandboxAssignment, error) {
 	var rows []*types.SessionSandboxAssignment
-	err := r.db.WithContext(ctx).Where("cleanup_due_at IS NOT NULL AND cleanup_due_at <= ?", now).
+	err := r.db.WithContext(ctx).Where("cleanup_due_at IS NOT NULL AND cleanup_due_at <= ?", now.UTC()).
 		Order("cleanup_due_at").Order("session_id").Limit(limit).Find(&rows).Error
 	return rows, err
 }

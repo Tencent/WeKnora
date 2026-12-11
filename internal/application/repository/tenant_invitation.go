@@ -50,6 +50,9 @@ func (r *tenantInvitationRepository) Create(
 	if inv.Status == "" {
 		inv.Status = types.TenantInvitationStatusPending
 	}
+	if !inv.ExpiresAt.IsZero() {
+		inv.ExpiresAt = inv.ExpiresAt.UTC()
+	}
 	return r.db.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
 		if inv.InviteeUserID != "" {
 			var probe types.TenantInvitation
@@ -253,8 +256,8 @@ func (r *tenantInvitationRepository) MarkStatusIfPending(
 		Where("id = ? AND status = ?", id, types.TenantInvitationStatusPending).
 		Updates(map[string]any{
 			"status":       status,
-			"responded_at": respondedAt,
-			"updated_at":   time.Now(),
+			"responded_at": respondedAt.UTC(),
+			"updated_at":   time.Now().UTC(),
 		})
 	if res.Error != nil {
 		return res.Error
@@ -274,13 +277,14 @@ func (r *tenantInvitationRepository) SweepExpired(
 	ctx context.Context,
 	now time.Time,
 ) (int64, error) {
+	now = now.UTC()
 	res := r.db.WithContext(ctx).
 		Model(&types.TenantInvitation{}).
 		Where("status = ? AND expires_at < ?", types.TenantInvitationStatusPending, now).
 		Updates(map[string]any{
 			"status":       types.TenantInvitationStatusExpired,
 			"responded_at": now,
-			"updated_at":   time.Now(),
+			"updated_at":   time.Now().UTC(),
 		})
 	if res.Error != nil {
 		return 0, res.Error

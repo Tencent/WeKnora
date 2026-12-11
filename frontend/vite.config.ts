@@ -97,20 +97,20 @@ export default defineConfig({
   build: {
     modulePreload: {
       resolveDependencies(_filename, deps, { hostId }) {
-        // Embed iframe bootstraps with token exchange only; defer heavy chat chunks.
+        // Embed iframe bootstraps with token exchange only; defer heavy chat/preview chunks.
         if (hostId?.includes('embed')) {
           return deps.filter((dep) => !(
             dep.includes('vendor-mermaid')
             || dep.includes('vendor-highlight')
             || dep.includes('vendor-markdown')
-            || dep.includes('vendor-tdesign')
+            || dep.includes('embed-tdesign-chat')
             || dep.includes('botmsg')
             || dep.includes('usermsg')
             || dep.includes('EmbedBotMessage')
             || dep.includes('EmbedUserMessage')
             || dep.includes('AgentStreamDisplay')
             || dep.includes('EmbedChatCore')
-            || dep.includes('vendor-markdown')
+            || dep.includes('document-preview')
             || dep.includes('fonts-')
           ))
         }
@@ -124,14 +124,54 @@ export default defineConfig({
       },
       output: {
         manualChunks(id) {
+          // Keep Vite's virtual preload & CJS helpers in the core runtime chunk
+          // so Rollup never hoists them into a heavy lazy chunk like vendor-mermaid.
+          if (id.includes('vite/preload-helper') || id.includes('commonjsHelpers')) {
+            return 'vendor-vue'
+          }
           if (!id.includes('node_modules')) return
-          if (id.includes('mermaid') || id.includes('/dagre') || id.includes('cytoscape')) {
+          // Isolate core runtime & shared utility packages so Rollup never hoists
+          // Vue, lodash-es, DOMPurify, axios, or dayjs into lazy vendor chunks.
+          if (
+            id.includes('/node_modules/vue/')
+            || id.includes('/node_modules/@vue/')
+            || id.includes('/node_modules/vue-router/')
+            || id.includes('/node_modules/pinia/')
+            || id.includes('/node_modules/vue-i18n/')
+            || id.includes('/node_modules/@intlify/')
+            || id.includes('/node_modules/vue-demi/')
+          ) {
+            return 'vendor-vue'
+          }
+          if (
+            id.includes('/node_modules/lodash-es/')
+            || id.includes('/node_modules/lodash/')
+            || id.includes('/node_modules/dompurify/')
+            || id.includes('/node_modules/axios/')
+            || id.includes('/node_modules/dayjs/')
+          ) {
+            return 'vendor-common'
+          }
+          if (
+            !id.includes('?url')
+            && !id.includes('?raw')
+            && (
+              id.includes('/node_modules/mermaid/')
+              || id.includes('/node_modules/@mermaid-js/')
+              || id.includes('/node_modules/dagre')
+              || id.includes('/node_modules/cytoscape')
+              || id.includes('/node_modules/d3-')
+              || id.includes('/node_modules/elkjs/')
+              || id.includes('/node_modules/khroma/')
+              || id.includes('/node_modules/stylis/')
+            )
+          ) {
             return 'vendor-mermaid'
           }
-          if (id.includes('marked') || id.includes('katex')) {
+          if (id.includes('/node_modules/marked') || id.includes('/node_modules/katex/')) {
             return 'vendor-markdown'
           }
-          if (id.includes('highlight.js')) {
+          if (id.includes('/node_modules/highlight.js/')) {
             return 'vendor-highlight'
           }
         },

@@ -79,7 +79,7 @@
 <script setup lang="ts">
 import ChatTimelineIcon from '@/components/ChatTimelineIcon.vue'
 import { computed, inject, onBeforeUnmount, reactive, ref, watch } from 'vue'
-import { MessagePlugin } from 'tdesign-vue-next'
+import { MessagePlugin } from 'tdesign-vue-next/es/message'
 import { useI18n } from 'vue-i18n'
 import { listCredentialVault, submitSecureForm } from '@/api/credentialVault'
 import { resumeSuspendedRunKey } from '@/utils/suspendedRun'

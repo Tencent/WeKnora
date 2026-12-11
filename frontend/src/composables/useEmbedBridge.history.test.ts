@@ -23,9 +23,9 @@ function setup(t: TestContext, framed = false) {
   const api = f.evaluate(readFileSync(new URL('../api/embed/index.ts', import.meta.url), 'utf8'), {
     '@/utils/request': {}, '@/utils/embedBaseUrl': {},
   })
-  const provideToken = (token: string, channel_id = 'channel', origin = 'https://host.example', source = parent) => {
+  const provideToken = (token: string, channel_id = 'channel', origin = 'https://host.example', source = parent, epoch?: number) => {
     f.window.dispatchEvent(Object.assign(new Event('message'), { source, origin,
-      data: { source: 'weknora-host', type: 'provide_token', token, channel_id } }))
+      data: { source: 'weknora-host', type: 'provide_token', token, channel_id, ...(typeof epoch === 'number' ? { epoch } : {}) } }))
   }
   const resetIdentity = (channel_id = 'channel', origin = 'https://host.example', source = parent) => {
     f.window.dispatchEvent(Object.assign(new Event('message'), { source, origin,
@@ -35,7 +35,16 @@ function setup(t: TestContext, framed = false) {
     f.window.dispatchEvent(Object.assign(new Event('message'), { source, origin,
       data: { source: 'weknora-host', type: 'set_context', payload } }))
   }
-  const readyCalls: string[] = []
+  const openWithQuery = (query: string, origin = 'https://host.example', source = parent) => {
+    f.window.dispatchEvent(Object.assign(new Event('message'), { source, origin,
+      data: { source: 'weknora-host', type: 'open_with_query', payload: { query } } }))
+  }
+  const cancelPendingQueries = (channel_id = 'channel', origin = 'https://host.example', source = parent) => {
+    f.window.dispatchEvent(Object.assign(new Event('message'), { source, origin,
+      data: { source: 'weknora-host', type: 'cancel_pending_queries', channel_id } }))
+  }
+  const readyCalls: Array<{ id: string; epoch?: number; visitorSwitched?: boolean }> = []
+  const unloadingCalls: string[] = []
   const history = f.evaluate(readFileSync(new URL('../utils/embedSessionHistory.ts', import.meta.url), 'utf8'), {})
   const scope = { channelId: 'channel', agentId: 'agent', visitorId: 'visitor' }
   history.saveEmbedHistory(scope, [
@@ -67,18 +76,23 @@ function setup(t: TestContext, framed = false) {
       getOrCreateEmbedVisitorId: () => 'visitor', isEmbedSessionToken: api.isEmbedSessionToken,
       onEmbedHostContext: api.onEmbedHostContext,
       onEmbedHostLocale: () => () => {},
+      onEmbedHostOpenWithQuery: api.onEmbedHostOpenWithQuery,
+      onEmbedHostCancelPendingQueries: api.onEmbedHostCancelPendingQueries,
       onEmbedHostResetIdentity: api.onEmbedHostResetIdentity,
       onEmbedHostToken: api.onEmbedHostToken,
       parseEmbedTokenFromLocation: () => '',
       postEmbedBootstrapRequest() {},
-      postEmbedReady(id: string) { readyCalls.push(id) },
+      postEmbedReady(id: string, epoch?: number, opts?: { visitorSwitched?: boolean }) {
+        readyCalls.push({ id, epoch, ...(opts?.visitorSwitched ? { visitorSwitched: true } : {}) })
+      },
+      postEmbedUnloading(id: string) { unloadingCalls.push(id) },
     },
   })
   let bridge!: ReturnType<typeof useEmbedBridge>
   const channel = vue.ref('channel')
   const mounted = f.mount(vue.defineComponent({ setup() { bridge = exports.useEmbedBridge(channel); return {} } }))
-  return { bridge: () => bridge, api, storage, values, loads, readyCalls, channel, close: mounted.close, history,
-    window: f.window, provideToken, resetIdentity, setContext,
+  return { bridge: () => bridge, api, storage, values, loads, readyCalls, unloadingCalls, channel, close: mounted.close, history,
+    window: f.window, provideToken, resetIdentity, setContext, openWithQuery, cancelPendingQueries,
     fixture: f,
     create: (fn: typeof create) => { create = fn },
     load: (fn: typeof load) => { load = fn },
@@ -616,4 +630,104 @@ test('404 on rotated token triggers visitor switch and clears stale hostContext'
   assert.equal(b.visitorId.value, 'user-b')
   assert.equal(b.sessionId.value, 'sess-b')
   assert.deepEqual({ ...b.hostContext.value }, {})
+  assert.equal(f.readyCalls.at(-1)?.visitorSwitched, true)
+})
+
+test('bridge echoes provide_token epoch on ready, buffers open_with_query with hostContext snapshots before async chat mount, and clears pending queries on reset_identity', async t => {
+  const f = setup(t, true)
+  f.provideToken('ems_a', 'channel', 'https://host.example', undefined, 3)
+  await flush()
+
+  const b = f.bridge()
+  assert.deepEqual(f.readyCalls, [{ id: 'channel', epoch: 3 }])
+
+  // Queries arriving immediately after ready (before EmbedChatCore async chunk mounts) are buffered FIFO
+  // and each snapshots hostContext at arrival time so later set_context updates cannot overwrite earlier items.
+  f.setContext({ step: 1, page: '/cart' })
+  f.openWithQuery('First buffered query')
+  f.setContext({ step: 2 })
+  f.openWithQuery('Second buffered query')
+  assert.deepEqual(
+    [...b.pendingHostQueries.value].map(item => ({ query: item.query, context: { ...item.context } })),
+    [
+      { query: 'First buffered query', context: { step: 1, page: '/cart' } },
+      { query: 'Second buffered query', context: { step: 2, page: '/cart' } },
+    ],
+  )
+  const first = b.shiftPendingHostQuery()
+  assert.deepEqual(first && { query: first.query, context: { ...first.context } }, {
+    query: 'First buffered query',
+    context: { step: 1, page: '/cart' },
+  })
+  assert.deepEqual(
+    [...b.pendingHostQueries.value].map(item => ({ query: item.query, context: { ...item.context } })),
+    [{ query: 'Second buffered query', context: { step: 2, page: '/cart' } }],
+  )
+
+  // reset_identity synchronously discards remaining queued queries from the previous user.
+  f.resetIdentity('channel')
+  assert.deepEqual([...b.pendingHostQueries.value], [])
+
+  // Next user's token carries epoch 4 and echoes it on ready.
+  f.provideToken('ems_b', 'channel', 'https://host.example', undefined, 4)
+  await flush()
+  assert.deepEqual(f.readyCalls, [
+    { id: 'channel', epoch: 3 },
+    { id: 'channel', epoch: 4 },
+  ])
+
+  // cancel_pending_queries from host close() drops buffered queries inside iframe.
+  f.openWithQuery('Will be cancelled by close')
+  assert.equal(b.pendingHostQueries.value.length, 1)
+  f.cancelPendingQueries('channel')
+  assert.equal(b.pendingHostQueries.value.length, 0)
+
+  // bfcache-persisted pagehide must NOT emit unloading; real unload (persisted=false) does.
+  f.window.dispatchEvent(Object.assign(new Event('pagehide'), { persisted: true }))
+  assert.deepEqual(f.unloadingCalls, [])
+  f.window.dispatchEvent(Object.assign(new Event('pagehide'), { persisted: false }))
+  assert.deepEqual(f.unloadingCalls, ['channel'])
+})
+
+test('retryBootstrap after a failed silent visitor switch still emits ready with visitorSwitched: true', async t => {
+  const f = setup(t, true)
+  let bListAttempts = 0
+  f.config(async (_id, tok) => ({
+    success: true,
+    data: { agent_id: 'agent', visitor_id: tok === 'ems_a' ? 'user-a' : 'user-b' },
+  }))
+  f.listSessions(async (_id, tok) => {
+    if (tok === 'ems_a') {
+      return {
+        success: true,
+        data: { sessions: [{ id: 'sess-a', sig: 'sig-a', title: 'A', has_messages: true, created_at: '2026-11-30T01:00:00Z', updated_at: '2026-11-30T01:00:00Z' }] },
+      }
+    }
+    bListAttempts++
+    if (bListAttempts === 1) throw new Error('temporary 503')
+    return {
+      success: true,
+      data: { sessions: [{ id: 'sess-b', sig: 'sig-b', title: 'B', has_messages: true, created_at: '2026-11-30T02:00:00Z', updated_at: '2026-11-30T02:00:00Z' }] },
+    }
+  })
+  f.load(async (_id, tok, sid) => {
+    if (tok === 'ems_b' && sid === 'sess-a') throw { $httpStatus: 403 }
+    return { success: true, data: [] }
+  })
+
+  f.provideToken('ems_a', 'channel', 'https://host.example', undefined, 1)
+  await flush()
+  const b = f.bridge()
+  assert.equal(b.sessionId.value, 'sess-a')
+
+  // Silent token rotation switches visitor A -> B, but B's session list fails transiently.
+  f.provideToken('ems_b', 'channel', 'https://host.example', undefined, 1)
+  await flush()
+  assert.ok(b.loadError.value, 'failed visitor-switch bootstrap surfaces retryable loadError')
+
+  // User clicks Retry -> bootstrap succeeds and STILL reports visitorSwitched: true so host drops A's lastContext.
+  await b.retryBootstrap()
+  await flush()
+  assert.equal(b.sessionId.value, 'sess-b')
+  assert.equal(f.readyCalls.at(-1)?.visitorSwitched, true)
 })
