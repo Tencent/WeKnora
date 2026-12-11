@@ -515,6 +515,8 @@ func (c *Client) StopSession(ctx context.Context, sessionID string, messageID st
 
 // SearchKnowledgeRequest knowledge search request
 type SearchKnowledgeRequest struct {
+	// QueryImage carries a base64 image or a base64 data URI for visual search.
+	QueryImage       string          `json:"query_image,omitempty"`
 	Query            string          `json:"query"`                        // Query content
 	KnowledgeBaseID  string          `json:"knowledge_base_id,omitempty"`  // Single knowledge base ID (for backward compatibility)
 	KnowledgeBaseIDs []string        `json:"knowledge_base_ids,omitempty"` // Knowledge base IDs (multi-KB support)
