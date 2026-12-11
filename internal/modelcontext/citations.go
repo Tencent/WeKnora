@@ -162,8 +162,12 @@ func publicAttr(expression *regexp.Regexp, tag string) string {
 var (
 	refTagRE       = regexp.MustCompile(`(?i)<ref\s+id\s*=\s*"([^"]+)"\s*/?>`)
 	refCandidateRE = regexp.MustCompile(`(?is)<ref(?:\s|$)[^>]*(?:>|$)`)
-	modelKBTagRE   = regexp.MustCompile(`(?is)<kb(?:\s|$)[^>]*(?:>|$)`)
-	modelWebTagRE  = regexp.MustCompile(`(?is)<web(?:\s|$)[^>]*(?:>|$)`)
+
+	// bracketRefRE matches the bracket-style citation some models write
+	// instead of the canonical angle form: [ref id="chunk://3"].
+	bracketRefRE  = regexp.MustCompile(`(?i)\[ref\s+id\s*=\s*("([^"]*)"|'([^']*)')\s*\]`)
+	modelKBTagRE  = regexp.MustCompile(`(?is)<kb(?:\s|$)[^>]*(?:>|$)`)
+	modelWebTagRE = regexp.MustCompile(`(?is)<web(?:\s|$)[^>]*(?:>|$)`)
 )
 
 var jsonCitationTagRE = regexp.MustCompile(`(?i)^<(?:ref|kb|web)\s+[a-z_]+\s*=\s*\\"`)
@@ -205,6 +209,7 @@ func (r *sourceRegistry) ExpandText(text string) string {
 	if r == nil || text == "" {
 		return text
 	}
+	text = normalizeBracketRefTags(text)
 	// Public citation tags are output-only. Drop any instance written directly
 	// by the model, then create canonical tags solely from registered handles.
 	text = modelKBTagRE.ReplaceAllString(text, "")
@@ -220,7 +225,11 @@ func (r *sourceRegistry) citationTag(handle string) string {
 	if r == nil || !r.citationsEnabled {
 		return ""
 	}
-	handle = canonicalSourceHandle(handle)
+	if canonical := canonicalSourceHandle(handle); canonical != "" {
+		handle = canonical
+	} else {
+		handle = r.recoverDroppedScheme(handle)
+	}
 	if _, citable := r.citable.Load(handle); !citable {
 		return ""
 	}
@@ -238,6 +247,22 @@ func (r *sourceRegistry) citationTag(handle string) string {
 }
 
 func escapeAttr(value string) string { return html.EscapeString(value) }
+
+// recoverDroppedScheme re-canonizes a citation whose scheme the model dropped:
+// a bare number names the chunk handle, or, when no chunk with that number
+// carries evidence, the web handle (issue #6925).
+func (r *sourceRegistry) recoverDroppedScheme(value string) string {
+	number := strings.TrimSpace(value)
+	if !sourceHandleNumberRE.MatchString(number) {
+		return ""
+	}
+	for _, prefix := range []string{chunkHandlePrefix, webHandlePrefix} {
+		if _, citable := r.citable.Load(prefix + number); citable {
+			return prefix + number
+		}
+	}
+	return ""
+}
 
 // citationStreamExpander prevents partial private <ref/> tags from reaching SSE while
 // preserving normal streaming for all other content.
@@ -258,13 +283,32 @@ func (d *citationStreamExpander) Feed(chunk string) string {
 	d.pending = ""
 	var out strings.Builder
 	for data != "" {
-		idx := strings.Index(data, "<")
+		idx := nextCitationStart(data)
 		if idx < 0 {
 			out.WriteString(data)
 			break
 		}
 		out.WriteString(data[:idx])
 		data = data[idx:]
+		if data[0] == '[' {
+			// Bracket-style citation: rewrite to the canonical angle form
+			// and let the normal ref expansion process it. An incomplete
+			// candidate stays pending, like an unterminated <ref tag. A
+			// complete tag without citation intent is plain text and stays.
+			state, end := scanBracketRef(data)
+			if state == bracketRefPending {
+				d.pending = data
+				break
+			}
+			tag := data[:end]
+			if converted := bracketRefToAngleTag(tag); converted != tag {
+				out.WriteString(rewriteRefTag(d.registry, converted))
+			} else {
+				out.WriteString(tag)
+			}
+			data = data[end:]
+			continue
+		}
 		lower := strings.ToLower(data)
 		if isSourceTagPending(lower) && !strings.Contains(data, ">") {
 			d.pending = data
@@ -328,10 +372,210 @@ func (d *citationStreamExpander) Flush() string {
 	}
 	pending := d.pending
 	d.pending = ""
+	if strings.HasPrefix(pending, "[") {
+		if state, _ := scanBracketRef(pending); state != bracketRefPlainText {
+			// A bracket citation that never closed by end of stream is an
+			// unterminated citation attempt; do not leak the raw markup.
+			return ""
+		}
+	}
 	if isSourceTagPending(strings.ToLower(pending)) && !keepLiteralRef(pending) {
 		return ""
 	}
 	return rewriteRefTag(d.registry, pending)
+}
+
+// nextCitationStart finds the earliest position where citation processing
+// may apply: a "<" that can start a source tag, or a "[" that starts a
+// bracket-style citation candidate. It returns -1 when neither appears.
+func nextCitationStart(data string) int {
+	angle := strings.IndexByte(data, '<')
+	bracket := nextBracketRefStart(data)
+	if angle < 0 || (bracket >= 0 && bracket < angle) {
+		return bracket
+	}
+	return angle
+}
+
+// nextBracketRefStart finds the earliest "[" that starts a bracket-style
+// citation candidate. It returns -1 when none appears.
+func nextBracketRefStart(data string) int {
+	for i := 0; i < len(data); i++ {
+		if data[i] != '[' {
+			continue
+		}
+		if state, _ := scanBracketRef(data[i:]); state != bracketRefPlainText {
+			return i
+		}
+	}
+	return -1
+}
+
+// bracketRefState classifies text beginning at "[" against the bracket-style
+// citation shape.
+type bracketRefState int
+
+const (
+	bracketRefPlainText bracketRefState = iota // not a citation tag; emit literally
+	bracketRefPending                          // may still complete; hold for more input
+	bracketRefDone                             // full tag present; end reports its length
+)
+
+// expectKeyword advances past a case-insensitive keyword inside a bracket
+// citation. matched reports a full match; needMore reports input that ended
+// inside the keyword, so more stream input can still complete it.
+func expectKeyword(text string, i int, keyword string) (next int, matched, needMore bool) {
+	rest := len(text) - i
+	if rest < len(keyword) {
+		return i, false, strings.EqualFold(text[i:], keyword[:rest])
+	}
+	if !strings.EqualFold(text[i:i+len(keyword)], keyword) {
+		return i, false, false
+	}
+	return i + len(keyword), true, false
+}
+
+func isBracketRefSpace(b byte) bool {
+	return b == ' ' || b == '\t' || b == '\r' || b == '\n' || b == '\f' || b == '\v'
+}
+
+// scanBracketRef classifies text that starts at "[" without regular
+// expressions so a stream can stop inside a still-incomplete tag. For
+// bracketRefDone, end reports the length of the complete tag.
+func scanBracketRef(text string) (bracketRefState, int) {
+	i := 1 // past the opening bracket
+	next, matched, needMore := expectKeyword(text, i, "ref")
+	if needMore {
+		return bracketRefPending, 0
+	}
+	if !matched {
+		return bracketRefPlainText, 0
+	}
+	i = next
+	spaces := 0
+	for i < len(text) && isBracketRefSpace(text[i]) {
+		i++
+		spaces++
+	}
+	if i >= len(text) {
+		return bracketRefPending, 0
+	}
+	if spaces == 0 {
+		return bracketRefPlainText, 0
+	}
+	next, matched, needMore = expectKeyword(text, i, "id")
+	if needMore {
+		return bracketRefPending, 0
+	}
+	if !matched {
+		return bracketRefPlainText, 0
+	}
+	i = next
+	for i < len(text) && isBracketRefSpace(text[i]) {
+		i++
+	}
+	if i >= len(text) {
+		return bracketRefPending, 0
+	}
+	if text[i] != '=' {
+		return bracketRefPlainText, 0
+	}
+	i++
+	for i < len(text) && isBracketRefSpace(text[i]) {
+		i++
+	}
+	if i >= len(text) {
+		return bracketRefPending, 0
+	}
+	if text[i] != '"' && text[i] != '\'' {
+		return bracketRefPlainText, 0
+	}
+	quote := text[i]
+	i++
+	end := strings.IndexByte(text[i:], quote)
+	if end < 0 {
+		// A handle value never contains "]", so a "]" while the quote is
+		// still open proves the tag is malformed. Release the candidate as
+		// plain text instead of holding the rest of the answer forever.
+		if strings.IndexByte(text[i:], ']') >= 0 {
+			return bracketRefPlainText, 0
+		}
+		// The id value may still arrive; keep holding. The closing
+		// bracket cannot appear before the quote closes.
+		return bracketRefPending, 0
+	}
+	i += end + 1
+	for i < len(text) && isBracketRefSpace(text[i]) {
+		i++
+	}
+	if i >= len(text) {
+		return bracketRefPending, 0
+	}
+	if text[i] != ']' {
+		return bracketRefPlainText, 0
+	}
+	return bracketRefDone, i + 1
+}
+
+// normalizeBracketRefTags rewrites complete bracket-style citation tags into
+// the canonical angle form so the ref expansion sees one syntax. It scans
+// with the same state machine as the stream expander and drops a candidate
+// that never closes, so ExpandText and the stream agree on incomplete
+// bracket citations the way they already agree on unterminated <ref tags.
+// Only values with citation intent (a scheme, a bare number, or a legacy
+// cN/dN/bN/wN id) are normalized; any other bracket text stays untouched.
+func normalizeBracketRefTags(text string) string {
+	if !strings.Contains(text, "[") {
+		return text
+	}
+	var out strings.Builder
+	for {
+		idx := nextBracketRefStart(text)
+		if idx < 0 {
+			out.WriteString(text)
+			return out.String()
+		}
+		state, end := scanBracketRef(text[idx:])
+		if state == bracketRefPending {
+			// The candidate never closes within this text; drop the
+			// candidate, the same way an unterminated <ref tag is dropped,
+			// and keep everything before it.
+			out.WriteString(text[:idx])
+			return out.String()
+		}
+		out.WriteString(text[:idx])
+		out.WriteString(bracketRefToAngleTag(text[idx : idx+end]))
+		text = text[idx+end:]
+	}
+}
+
+// bracketRefToAngleTag converts one bracket-style citation tag into the
+// canonical angle form. Tags without a citation-shaped id stay unchanged.
+func bracketRefToAngleTag(tag string) string {
+	match := bracketRefRE.FindStringSubmatch(tag)
+	if len(match) != 4 {
+		return tag
+	}
+	value := match[2]
+	if value == "" {
+		value = match[3]
+	}
+	if !bracketRefCitationIntent(value) {
+		return tag
+	}
+	// Escape so the angle form parses back the same value.
+	return `<ref id="` + html.EscapeString(value) + `"/>`
+}
+
+// bracketRefCitationIntent reports whether a bracket citation id names a
+// source the way the model would: with a scheme, a bare handle number whose
+// scheme it dropped, or a legacy cN/dN/bN/wN spelling.
+func bracketRefCitationIntent(value string) bool {
+	if strings.Contains(value, "://") {
+		return true
+	}
+	trimmed := strings.TrimSpace(value)
+	return sourceHandleNumberRE.MatchString(trimmed) || legacySourceHandleRE.MatchString(trimmed)
 }
 
 // rewriteRefTag expands one citation tag. Tags that do not name a source
@@ -374,6 +618,11 @@ func keepLiteralRef(tag string) bool {
 		return true
 	}
 	if id == "" || canonicalSourceHandle(id) != "" {
+		return false
+	}
+	// A bare number is a citation whose scheme the model dropped; treat it
+	// as a citation attempt so citationTag can recover the handle.
+	if sourceHandleNumberRE.MatchString(strings.TrimSpace(id)) {
 		return false
 	}
 	return true
