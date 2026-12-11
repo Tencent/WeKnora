@@ -2187,6 +2187,12 @@ func allFetchedItemsFailedError(result *types.SyncResult) error {
 		result.Deleted != 0 || result.Skipped != 0 || result.Unchanged != 0 {
 		return nil
 	}
+	// These failures already have committed compensation owners. Keep their
+	// failed counts and let normal settlement report partial, including when
+	// a quiet commit retries only the pending file. Unowned failures still abort.
+	if result.DurableItemFailures == result.Failed {
+		return nil
+	}
 
 	detail := ""
 	if len(result.Errors) > 0 {
