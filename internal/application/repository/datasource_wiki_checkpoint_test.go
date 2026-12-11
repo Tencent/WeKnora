@@ -6,6 +6,7 @@ import (
 
 	"github.com/Tencent/WeKnora/internal/testutil/syncdb"
 	"github.com/Tencent/WeKnora/internal/types"
+	"github.com/google/uuid"
 	"github.com/stretchr/testify/require"
 )
 
@@ -37,9 +38,9 @@ func wikiRootCheckpoint(t *testing.T, dialect string) {
 			blob, err := cfg.ToJSON()
 			require.NoError(t, err)
 			checkpoint := types.JSON(`{"connector_cursor":{"space_node_times":{"space:shortcut":{"published-shortcut":"123"}}}}`)
-			ds := &types.DataSource{ID: test.name, TenantID: 1, KnowledgeBaseID: "kb", Type: "feishu", Config: blob, LegacyAccessState: test.state, Status: "active", LastSyncCursor: checkpoint}
+			ds := &types.DataSource{ID: uuid.NewString(), TenantID: 1, KnowledgeBaseID: "kb", Type: "feishu", Config: blob, LegacyAccessState: test.state, Status: "active", LastSyncCursor: checkpoint}
 			require.NoError(t, db.Create(ds).Error)
-			log := &types.SyncLog{ID: test.name, DataSourceID: ds.ID, TenantID: 1, Status: "running", ExecutionClaimed: true, ExecutionGeneration: 7}
+			log := &types.SyncLog{ID: uuid.NewString(), DataSourceID: ds.ID, TenantID: 1, Status: "running", ExecutionClaimed: true, ExecutionGeneration: 7}
 			require.NoError(t, db.Create(log).Error)
 			cfg.ResourceIDs = test.roots
 			if test.changeSecret {
