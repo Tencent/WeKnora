@@ -38,7 +38,8 @@ func TestRequireKBAccessKnownPrivateDenial(t *testing.T) {
 			}{
 				{"private-owner", types.ErrPrivateKnowledgeBase, http.StatusForbidden},
 				{
-					"wrapped-private-owner", fmt.Errorf("lookup: %w", types.ErrPrivateKnowledgeBase), http.StatusForbidden,
+					"wrapped-private-owner",
+					fmt.Errorf("lookup: %w", types.ErrPrivateKnowledgeBase), http.StatusForbidden,
 				},
 				{"database-failure", errors.New("synthetic database unavailable"), http.StatusServiceUnavailable},
 			} {

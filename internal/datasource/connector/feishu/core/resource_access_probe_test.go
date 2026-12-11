@@ -83,7 +83,8 @@ func TestResourceAccessProbeDriveRequiresSelectedParentBinding(t *testing.T) {
 		case strings.Contains(r.URL.Path, "/folder/"):
 			w.WriteHeader(403)
 		case r.URL.Path == "/open-apis/drive/v1/metas/batch_query":
-			_, _ = fmt.Fprint(w, `{"code":0,"data":{"metas":[{"doc_token":"child","doc_type":"file","title":"controlled","latest_modify_time":"100"}]}}`)
+			_, _ = fmt.Fprint(w, `{"code":0,"data":{"metas":[`+
+				`{"doc_token":"child","doc_type":"file","title":"controlled","latest_modify_time":"100"}]}}`)
 		default:
 			t.Errorf("unexpected endpoint %s", r.URL.Path)
 			w.WriteHeader(500)
@@ -107,7 +108,8 @@ func TestResourceAccessProbeWikiRejectsIncorrectSpace(t *testing.T) {
 			w.WriteHeader(500)
 			return
 		}
-		_, _ = fmt.Fprint(w, `{"code":0,"data":{"node":{"node_token":"node","space_id":"actual-space","obj_type":"docx","obj_token":"object"}}}`)
+		_, _ = fmt.Fprint(w, `{"code":0,"data":{"node":{"node_token":"node",`+
+			`"space_id":"actual-space","obj_type":"docx","obj_token":"object"}}}`)
 	}))
 	defer server.Close()
 	client := fastRetryClient(&Config{AppID: "app", AppSecret: "unused", BaseURL: server.URL}, 0)
