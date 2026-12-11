@@ -143,6 +143,13 @@ func (s *wikiPageService) prepareWikiPageForCreate(ctx context.Context, page *ty
 	if page.KnowledgeBaseID == "" {
 		return errors.New("knowledge_base_id is required")
 	}
+	if page.TenantID == 0 {
+		tenantID, ok := types.TenantIDFromContext(ctx)
+		if !ok || tenantID == 0 {
+			return errors.New("workspace context unavailable")
+		}
+		page.TenantID = tenantID
+	}
 	if page.Status == "" {
 		page.Status = types.WikiPageStatusPublished
 	}

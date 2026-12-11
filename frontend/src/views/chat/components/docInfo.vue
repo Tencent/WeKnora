@@ -60,43 +60,45 @@
         </div>
     </div>
 </template>
-<script setup>
+<script setup lang="ts">
 import { computed, ref, reactive } from "vue";
-import { useRouter } from 'vue-router';
+import { useRouter, type LocationQueryRaw } from 'vue-router';
 import { useI18n } from 'vue-i18n';
 import { sanitizeHTML } from '@/utils/security';
 import ContentPopup from './tool-results/ContentPopup.vue';
 import { useChatReferencesDrawer } from '@/composables/useChatReferencesDrawer';
+import type { ChatMessage, StreamKnowledgeReference } from '@/api/chat/streamTypes';
+
+interface DocReferenceGroup {
+    key: string;
+    title: string;
+    knowledgeId?: string;
+    knowledgeBaseId?: string;
+    chunks: StreamKnowledgeReference[];
+}
 
 const router = useRouter();
 const { t } = useI18n();
 const referencesDrawer = useChatReferencesDrawer();
 
-const props = defineProps({
-    content: {
-        type: String,
-        required: false
-    },
-    session: {
-        type: Object,
-        required: false
-    },
-    embeddedMode: {
-        type: Boolean,
-        default: false
-    },
-    timelineMode: {
-        type: Boolean,
-        default: false
-    },
-    contentOnly: {
-        type: Boolean,
-        default: false
+const props = withDefaults(
+    defineProps<{
+        content?: string;
+        session?: Pick<ChatMessage, 'knowledge_references'>;
+        embeddedMode?: boolean;
+        timelineMode?: boolean;
+        contentOnly?: boolean;
+    }>(),
+    {
+        session: () => ({}),
+        embeddedMode: false,
+        timelineMode: false,
+        contentOnly: false,
     }
-});
+);
 
 const showReferBox = ref(false);
-const expandedGroups = reactive({});
+const expandedGroups = reactive<Record<string, boolean>>({});
 
 const referBoxSwitch = () => {
     const refs = props.session?.knowledge_references;
@@ -107,37 +109,39 @@ const referBoxSwitch = () => {
     showReferBox.value = !showReferBox.value;
 };
 
-const toggleGroup = (key) => {
+const toggleGroup = (key: string) => {
     expandedGroups[key] = !expandedGroups[key];
 };
 
-const webSearchRefs = computed(() => {
+const webSearchRefs = computed<StreamKnowledgeReference[]>(() => {
     if (!props.session?.knowledge_references) return [];
-    return props.session.knowledge_references.filter(item => item.chunk_type === 'web_search');
+    return props.session.knowledge_references.filter((item) => item.chunk_type === 'web_search');
 });
 
-const knowledgeRefs = computed(() => {
+const knowledgeRefs = computed<StreamKnowledgeReference[]>(() => {
     if (!props.session?.knowledge_references) return [];
-    return props.session.knowledge_references.filter(item => item.chunk_type !== 'web_search');
+    return props.session.knowledge_references.filter((item) => item.chunk_type !== 'web_search');
 });
 
-const groupedKnowledgeRefs = computed(() => {
+const groupedKnowledgeRefs = computed<DocReferenceGroup[]>(() => {
     const refs = knowledgeRefs.value;
     if (!refs.length) return [];
 
-    const groupMap = new Map();
+    const groupMap = new Map<string, DocReferenceGroup>();
     for (const item of refs) {
-        const key = item.knowledge_id || item.knowledge_title || item.id;
-        if (!groupMap.has(key)) {
-            groupMap.set(key, {
+        const key = String(item.knowledge_id || item.knowledge_title || item.id || '');
+        let group = groupMap.get(key);
+        if (!group) {
+            group = {
                 key,
                 title: item.knowledge_title || item.knowledge_filename || key,
                 knowledgeId: item.knowledge_id,
                 knowledgeBaseId: item.knowledge_base_id,
                 chunks: [],
-            });
+            };
+            groupMap.set(key, group);
         }
-        groupMap.get(key).chunks.push(item);
+        group.chunks.push(item);
     }
     return Array.from(groupMap.values());
 });
@@ -158,22 +162,22 @@ const headerText = computed(() => {
     return t('chat.referencesTitle', { count: total });
 });
 
-const safeProcessContent = (content) => {
+const safeProcessContent = (content?: string): string => {
     if (!content) return '';
     const sanitized = sanitizeHTML(content);
     return sanitized.replace(/\n/g, '<br/>');
 };
 
-const truncateContent = (content, maxLen) => {
+const truncateContent = (content: string | undefined, maxLen: number): string => {
     if (!content) return '';
     const text = content.replace(/\n/g, ' ').trim();
     if (text.length <= maxLen) return text;
     return text.slice(0, maxLen) + '...';
 };
 
-const getDocumentHref = (group) => {
+const getDocumentHref = (group: DocReferenceGroup): string => {
     if (!group.knowledgeBaseId) return '';
-    const query = {};
+    const query: LocationQueryRaw = {};
     if (group.knowledgeId) {
         query.knowledge_id = group.knowledgeId;
     }
@@ -183,7 +187,7 @@ const getDocumentHref = (group) => {
     }).href;
 };
 
-const getWebSearchUrl = (item) => {
+const getWebSearchUrl = (item: StreamKnowledgeReference): string => {
     if (item.metadata?.url) {
         return item.metadata.url;
     }
@@ -193,7 +197,7 @@ const getWebSearchUrl = (item) => {
     return '#';
 };
 
-const getWebSearchDisplayText = (item) => {
+const getWebSearchDisplayText = (item: StreamKnowledgeReference): string => {
     if (item.knowledge_title) {
         return item.knowledge_title;
     }
