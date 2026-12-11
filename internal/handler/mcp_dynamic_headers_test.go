@@ -164,3 +164,33 @@ func TestMCPServiceRejectsUnsafeDynamicHeaders(t *testing.T) {
 		"auth_config":{"dynamic_headers":`+dynamicHeaderMapping+`}}`)
 	require.Equal(t, http.StatusBadRequest, code)
 }
+
+func TestStaleEditorCannotOverwriteDynamicHeaders(t *testing.T) {
+	r := newDynamicHeaderRouter(t)
+	path := "/mcp-services/" + createDynamicHeaderService(t, r)
+	read := func() string {
+		code, svc := sendMCP(t, r, http.MethodGet, path, "")
+		require.Equal(t, http.StatusOK, code)
+		stamp, err := svc.UpdatedAt.MarshalJSON()
+		require.NoError(t, err)
+		return string(stamp)
+	}
+	first, second := read(), read()
+
+	code, _ := sendMCP(t, r, http.MethodPut, path,
+		`{"expected_updated_at":`+second+`,"auth_config":{"dynamic_headers":[]}}`)
+	require.Equal(t, http.StatusOK, code)
+
+	code, _ = sendMCP(t, r, http.MethodPut, path,
+		`{"expected_updated_at":`+first+`,"auth_config":{"dynamic_headers":`+dynamicHeaderMapping+`}}`)
+	require.Equal(t, http.StatusConflict, code, "the first editor read the mapping the second one removed")
+
+	code, _ = sendMCP(t, r, http.MethodPut, path, `{"name":"renamed","auth_config":{"auth_type":"bearer"}}`)
+	require.Equal(t, http.StatusOK, code, "an edit that leaves the mappings out needs no version")
+	code, current := sendMCP(t, r, http.MethodGet, path, "")
+	require.Equal(t, http.StatusOK, code)
+	require.Empty(t, current.AuthConfig.DynamicHeaders)
+
+	code, _ = sendMCP(t, r, http.MethodPut, path, `{"expected_updated_at":"yesterday"}`)
+	require.Equal(t, http.StatusBadRequest, code)
+}

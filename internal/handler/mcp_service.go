@@ -140,6 +140,9 @@ type UpdateMCPServiceRequest struct {
 	Headers        map[string]string            `json:"headers"`
 	AuthConfig     *MCPServiceAuthUpdateRequest `json:"auth_config"`
 	AdvancedConfig *types.MCPAdvancedConfig     `json:"advanced_config"`
+	// The updated_at the client last read. When set, the update fails with 409
+	// if the service has changed since, instead of overwriting that change.
+	ExpectedUpdatedAt *time.Time `json:"expected_updated_at"`
 }
 
 // MCPServiceAuthUpdateRequest is auth_config in an MCP service update. Secrets
@@ -404,6 +407,16 @@ func (h *MCPServiceHandler) UpdateMCPService(c *gin.Context) {
 
 	// Track which fields are being updated
 	updateFields := make(map[string]bool)
+
+	if raw, present := updateData["expected_updated_at"]; present && raw != nil {
+		text, _ := raw.(string)
+		expected, err := time.Parse(time.RFC3339Nano, text)
+		if err != nil {
+			_ = c.Error(errors.NewBadRequestError("expected_updated_at must be an RFC 3339 timestamp"))
+			return
+		}
+		service.UpdatedAt = expected
+	}
 
 	if raw, exists := updateData["usage_instructions"]; exists {
 		instructions, ok := raw.(string)
