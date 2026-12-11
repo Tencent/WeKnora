@@ -145,7 +145,7 @@ function fixture(t: TestContext, embedded: boolean) {
   }
   assert.equal(requests.length, 1)
   assert.equal(requests[0]!.force, false)
-  return { requests, elements, opened, retry, expectState }
+  return { requests, elements, events, opened, retry, expectState }
 }
 
 for (const embedded of [false, true]) {
@@ -237,4 +237,53 @@ for (const embedded of [false, true]) {
       f.expectState('enabled')
     })
   }
+
+  const tagsSelect = (f: ReturnType<typeof fixture>) =>
+    f.elements('t-select').find(el => el.props.placeholder === 'graphSettings.tagsPlaceholder')
+
+  const replaceTags = (select: Host, value: string[]) => {
+    ;(select.props['onUpdate:modelValue'] as (value: string[]) => void)(value)
+    ;(select.props.onChange as (value: string[]) => void)(value)
+  }
+
+  test(`${mode}: comma-separated relation tags are split into separate tags on change`, async t => {
+    const f = fixture(t, embedded)
+    f.requests[0]!.resolve({ graph_database_engine: 'Neo4j' })
+    await flush()
+    f.expectState('enabled')
+    const select = tagsSelect(f)!
+    replaceTags(select, ['Author', 'F,G'])
+    await flush()
+    assert.deepEqual([...select.props.modelValue as string[]], ['Author', 'F', 'G'])
+    const lastEvent = f.events.at(-1) as { tags: string[] }
+    assert.deepEqual([...lastEvent.tags], ['Author', 'F', 'G'])
+    f.events.length = 0
+  })
+
+  test(`${mode}: full-width commas, whitespace and duplicates are normalized in relation tags`, async t => {
+    const f = fixture(t, embedded)
+    f.requests[0]!.resolve({ graph_database_engine: 'Neo4j' })
+    await flush()
+    f.expectState('enabled')
+    const select = tagsSelect(f)!
+    replaceTags(select, ['a，b', ' b ', '', 'a'])
+    await flush()
+    assert.deepEqual([...select.props.modelValue as string[]], ['a', 'b'])
+    const lastEvent = f.events.at(-1) as { tags: string[] }
+    assert.deepEqual([...lastEvent.tags], ['a', 'b'])
+    f.events.length = 0
+  })
+
+  test(`${mode}: already normalized relation tags are not rewritten on change`, async t => {
+    const f = fixture(t, embedded)
+    f.requests[0]!.resolve({ graph_database_engine: 'Neo4j' })
+    await flush()
+    f.expectState('enabled')
+    const select = tagsSelect(f)!
+    replaceTags(select, ['Author', 'Writer'])
+    await flush()
+    assert.deepEqual([...select.props.modelValue as string[]], ['Author', 'Writer'])
+    assert.equal(f.events.length, 1)
+    f.events.length = 0
+  })
 }

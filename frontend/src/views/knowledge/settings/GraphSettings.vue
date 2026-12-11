@@ -424,7 +424,27 @@ const handleEnabledChange = () => {
   handleConfigChange()
 }
 
+// creatable 多选下输入 "A,B" 回车只会得到一个含逗号的 tag（上游 issue #6932）。
+// 值变化时统一按半角/全角逗号拆分，并去除首尾空白、空项与重复项。
+const normalizeRelationTags = (tags: string[]): string[] => {
+  const normalized: string[] = []
+  for (const tag of tags) {
+    for (const part of String(tag).split(/[,，]/)) {
+      const value = part.trim()
+      if (value !== '' && !normalized.includes(value)) {
+        normalized.push(value)
+      }
+    }
+  }
+  return normalized
+}
+
 const handleTagsChange = () => {
+  const tags = localGraphExtract.value.tags || []
+  const normalized = normalizeRelationTags(tags)
+  if (JSON.stringify(normalized) !== JSON.stringify(tags)) {
+    localGraphExtract.value.tags = normalized
+  }
   handleConfigChange()
 }
 
