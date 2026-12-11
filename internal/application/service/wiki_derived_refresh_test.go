@@ -26,7 +26,11 @@ func TestWikiDerivedRefreshOutputContract(t *testing.T) {
 		name, answer     string
 		supported, valid bool
 	}{
-		{"json_supported", `{"supported":true,"summary":"Current facts","markdown":"# Subject\n\nCurrent verified facts."}`, true, true},
+		{
+			"json_supported",
+			`{"supported":true,"summary":"Current facts","markdown":"# Subject\n\nCurrent verified facts."}`,
+			true, true,
+		},
 		{"json_historical", `{"supported":false,"summary":"","markdown":""}`, false, true},
 		{"fenced_json", "```json\n{\"supported\":true,\"summary\":\"事实\",\"markdown\":\"# 主题\\n\\n当前事实\"}\n```", true, true},
 		{"legacy_ascii", "SUMMARY: Facts\n# Subject\nCurrent verified facts.", true, true},

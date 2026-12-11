@@ -23,7 +23,8 @@ Page type: {{.PageType}}
 <current_verified_sources>
 {{.Sources}}
 </current_verified_sources>
-Return one JSON object with exactly these fields: {"supported":true,"summary":"short summary","markdown":"# Page title\n\nSupported current facts."}.
+Return one JSON object with exactly these fields:
+{"supported":true,"summary":"short summary","markdown":"# Page title\n\nSupported current facts."}
 When supported is true, markdown must contain a nonempty page body, even for a document summary.
 An explicit relationship or requirement about the subject is sufficient support, even without a standalone definition.
 Consider multilingual equivalents of the title and slug. Describe only that supported role when details are absent.
