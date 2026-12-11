@@ -24,7 +24,11 @@ func TestConnectorRollbackEmitsSnapshotChanges(t *testing.T) {
 					map[string]interface{}{"project_id": "1", "ref": "main"},
 				}},
 			}
-			old := gitLabCursor(cursor{Projects: map[string]string{"1": "descendant"}})
+			old := gitLabCursor(cursor{
+				Projects: map[string]string{"1": "descendant"},
+				Paths:    map[string][]string{"1": nil},
+				Refs:     map[string]string{"1": "main"},
+			})
 			connector := NewConnector()
 			var items []types.FetchedItem
 			var next *types.SyncCursor
