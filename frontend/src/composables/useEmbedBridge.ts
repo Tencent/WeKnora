@@ -10,13 +10,16 @@ import {
   getOrCreateEmbedVisitorId,
   isEmbedSessionToken,
   listEmbedSessions,
+  onEmbedHostCancelPendingQueries,
   onEmbedHostContext,
   onEmbedHostLocale,
+  onEmbedHostOpenWithQuery,
   onEmbedHostResetIdentity,
   onEmbedHostToken,
   parseEmbedTokenFromLocation,
   postEmbedBootstrapRequest,
   postEmbedReady,
+  postEmbedUnloading,
   type EmbedChannelPublicConfig,
   type EmbedVisitorSessionItem,
 } from '@/api/embed'
@@ -123,6 +126,11 @@ function serverSessionsToHistory(sessions: EmbedVisitorSessionItem[]): EmbedHist
   return entries.sort((a, b) => b.updatedAt - a.updatedAt).slice(0, EMBED_HISTORY_LIMIT)
 }
 
+export interface PendingHostQuery {
+  query: string
+  context: Record<string, unknown>
+}
+
 export function useEmbedBridge(channelId: Ref<string>) {
   const { locale: activeLocale, t } = useI18n()
   const route = useRoute()
@@ -137,6 +145,7 @@ export function useEmbedBridge(channelId: Ref<string>) {
   const awaitingToken = ref(false)
   const bootstrapping = ref(false)
   const hostContext = ref<Record<string, unknown>>({})
+  const pendingHostQueries = ref<PendingHostQuery[]>([])
   const sessionHistory = ref<EmbedHistoryEntry[]>([])
   const sessionBusy = ref(false)
   const historyError = ref('')
@@ -198,11 +207,15 @@ export function useEmbedBridge(channelId: Ref<string>) {
 
   let removeHostListener: (() => void) | null = null
   let removeLocaleListener: (() => void) | null = null
+  let removeOpenQueryListener: (() => void) | null = null
+  let removeCancelPendingListener: (() => void) | null = null
   let removeTokenListener: (() => void) | null = null
   let removeResetListener: (() => void) | null = null
   let bootstrapped = false
   let secureHostChannel = ''
   let hostBootstrap: Promise<void> | undefined
+  let hostTokenEpoch: number | undefined
+  let pendingVisitorSwitchReady = false
   let rotation = 0
   let identityEpoch = 0
   let hostLocalePinned = false
@@ -218,15 +231,31 @@ export function useEmbedBridge(channelId: Ref<string>) {
     || startIdentity !== identityEpoch
     || (expectedRotation !== undefined && expectedRotation !== rotation)
 
+  const shiftPendingHostQuery = (): PendingHostQuery | null => {
+    if (!pendingHostQueries.value.length) return null
+    const [next, ...rest] = pendingHostQueries.value
+    pendingHostQueries.value = rest
+    return next
+  }
+
+  const clearPendingHostQueries = () => {
+    if (pendingHostQueries.value.length) {
+      pendingHostQueries.value = []
+    }
+  }
+
   const bootstrap = async (
     embedToken: string,
     preloadedConfig?: EmbedChannelPublicConfig,
     expectedRotation?: number,
+    providedEpoch?: number,
+    visitorSwitched = false,
   ) => {
     const id = channelId.value
     if (!id || !embedToken) return
     if (!preloadedConfig && bootstrapped) return
     const startIdentity = identityEpoch
+    const readyEpoch = typeof providedEpoch === 'number' ? providedEpoch : hostTokenEpoch
     bootstrapped = true
     loadError.value = ''
     awaitingToken.value = false
@@ -272,7 +301,9 @@ export function useEmbedBridge(channelId: Ref<string>) {
 
       config.value = cfg
       if (cfg.default_locale && !hostLocalePinned) {
-        applyEmbedLocale(cfg.default_locale, activeLocale)
+        void applyEmbedLocale(cfg.default_locale, activeLocale).catch((err) => {
+          console.warn('[WeKnora] Failed to apply channel embed locale:', err)
+        })
       }
 
       const configAgentId = String(cfg.agent_id || '').trim()
@@ -321,7 +352,9 @@ export function useEmbedBridge(channelId: Ref<string>) {
         sessionId.value = resolved.id
         sessionSig.value = resolved.sig
         token.value = apiToken
-        postEmbedReady(id)
+        const switched = visitorSwitched || pendingVisitorSwitchReady
+        pendingVisitorSwitchReady = false
+        postEmbedReady(id, readyEpoch, switched ? { visitorSwitched: true } : undefined)
         return
       }
 
@@ -360,7 +393,9 @@ export function useEmbedBridge(channelId: Ref<string>) {
       sessionSig.value = resolved.sig
       writeStoredSession(id, resolved)
       token.value = apiToken
-      postEmbedReady(id)
+      const switched = visitorSwitched || pendingVisitorSwitchReady
+      pendingVisitorSwitchReady = false
+      postEmbedReady(id, readyEpoch, switched ? { visitorSwitched: true } : undefined)
     } catch (e: unknown) {
       if (startIdentity !== identityEpoch || (expectedRotation !== undefined && expectedRotation !== rotation)) return
       bootstrapped = false
@@ -400,6 +435,7 @@ export function useEmbedBridge(channelId: Ref<string>) {
         agentId: config.value?.agent_id || '', visitorId: visitorId.value,
       }
       sessionHasMessages.value = false
+      clearPendingHostQueries()
       sessionSig.value = next.sig
       sessionId.value = next.id
       if (!isVisitorBound.value) writeStoredSession(id, next)
@@ -428,6 +464,7 @@ export function useEmbedBridge(channelId: Ref<string>) {
       syncHistoryClear()
       if (currentOperation !== operation || id !== channelId.value) return false
       sessionHasMessages.value = false
+      clearPendingHostQueries()
       sessionSig.value = entry.sig
       sessionId.value = entry.id
       if (!isVisitorBound.value) {
@@ -468,8 +505,27 @@ export function useEmbedBridge(channelId: Ref<string>) {
 
     removeLocaleListener = onEmbedHostLocale((locale) => {
       hostLocalePinned = true
-      applyEmbedLocale(locale, activeLocale)
+      void applyEmbedLocale(locale, activeLocale).catch((err) => {
+        console.warn('[WeKnora] Failed to apply host embed locale:', err)
+      })
     })
+
+    if (typeof onEmbedHostOpenWithQuery === 'function') {
+      removeOpenQueryListener = onEmbedHostOpenWithQuery((query) => {
+        if (!token.value || !sessionId.value) return
+        pendingHostQueries.value = [
+          ...pendingHostQueries.value,
+          { query, context: { ...hostContext.value } },
+        ]
+      })
+    }
+
+    if (typeof onEmbedHostCancelPendingQueries === 'function') {
+      removeCancelPendingListener = onEmbedHostCancelPendingQueries((providedChannelId) => {
+        if (!channelId.value || (providedChannelId && providedChannelId !== channelId.value)) return
+        clearPendingHostQueries()
+      })
+    }
 
     removeResetListener = onEmbedHostResetIdentity((providedChannelId) => {
       const id = channelId.value
@@ -479,6 +535,8 @@ export function useEmbedBridge(channelId: Ref<string>) {
       operation++
       rotation++
       identityEpoch++
+      hostTokenEpoch = undefined
+      pendingVisitorSwitchReady = false
       bootstrapped = false
       bootstrapping.value = false
       awaitingToken.value = true
@@ -495,15 +553,19 @@ export function useEmbedBridge(channelId: Ref<string>) {
       visitorId.value = ''
       isVisitorBound.value = false
       hostContext.value = {}
+      clearPendingHostQueries()
       hostBootstrap = undefined
     })
 
-    removeTokenListener = onEmbedHostToken(async (providedToken, providedChannelId) => {
+    removeTokenListener = onEmbedHostToken(async (providedToken, providedChannelId, providedEpoch) => {
       const id = channelId.value
       if (!id || (providedChannelId && providedChannelId !== id)) return
+      if (typeof providedEpoch === 'number') {
+        hostTokenEpoch = providedEpoch
+      }
       if (!bootstrapped) {
         secureHostChannel = isEmbedSessionToken(providedToken) ? id : ''
-        hostBootstrap = bootstrap(providedToken)
+        hostBootstrap = bootstrap(providedToken, undefined, undefined, providedEpoch)
         return
       }
       // Only rotate short-lived credentials supplied by this channel's host.
@@ -532,7 +594,9 @@ export function useEmbedBridge(channelId: Ref<string>) {
         sessionId.value = ''
         sessionSig.value = ''
         hostContext.value = {}
-        hostBootstrap = bootstrap(providedToken, cfgRes.data, attempt)
+        clearPendingHostQueries()
+        pendingVisitorSwitchReady = true
+        hostBootstrap = bootstrap(providedToken, cfgRes.data, attempt, providedEpoch, true)
         await hostBootstrap
       }
 
@@ -588,8 +652,18 @@ export function useEmbedBridge(channelId: Ref<string>) {
     loadError.value = t('embedPublish.missingChannel')
   }
 
+  const onPageHide = (e: PageTransitionEvent) => {
+    // bfcache-persisted pages are frozen, not unloaded; Vue will not remount
+    // on restore so we must keep the host handshake intact.
+    if (e.persisted) return
+    if (channelId.value && typeof postEmbedUnloading === 'function') {
+      postEmbedUnloading(channelId.value)
+    }
+  }
+
   onMounted(() => {
     window.addEventListener('storage', onHistoryStorage)
+    window.addEventListener('pagehide', onPageHide)
     start()
   })
 
@@ -598,10 +672,14 @@ export function useEmbedBridge(channelId: Ref<string>) {
     rotation++
     identityEpoch++
     window.removeEventListener('storage', onHistoryStorage)
+    window.removeEventListener('pagehide', onPageHide)
     removeHostListener?.()
     removeLocaleListener?.()
+    removeOpenQueryListener?.()
+    removeCancelPendingListener?.()
     removeResetListener?.()
     removeTokenListener?.()
+    clearPendingHostQueries()
   })
 
   return {
@@ -615,8 +693,11 @@ export function useEmbedBridge(channelId: Ref<string>) {
     awaitingToken,
     bootstrapping,
     hostContext,
+    pendingHostQueries,
+    shiftPendingHostQuery,
+    clearPendingHostQueries,
     startNewSession,
-    retryBootstrap: () => bootstrap(token.value),
+    retryBootstrap: () => bootstrap(token.value, undefined, undefined, hostTokenEpoch),
     sessionHistory,
     sessionBusy,
     historyError,

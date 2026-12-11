@@ -15,15 +15,24 @@
     :agent-image-upload-enabled="agentImageUploadEnabled"
     :use-session-header-title="useSessionHeaderTitle"
     :host-context="hostContext"
+    :pending-query="pendingQuery"
     @session-title="(title: string) => emit('session-title', title)"
     @messages-state="(has: boolean) => emit('messages-state', has)"
+    @consume-pending-query="emit('consume-pending-query')"
+    @clear-pending-queries="emit('clear-pending-queries')"
   />
 </template>
 
 <script setup lang="ts">
-import { defineAsyncComponent } from 'vue'
+import { defineAsyncComponent, getCurrentInstance } from 'vue'
+import { ensureEmbedChatTDesign } from '@/embed-tdesign'
+import type { PendingHostQuery } from '@/composables/useEmbedBridge'
 
-const EmbedChatCore = defineAsyncComponent(() => import('@/views/embed/EmbedChatCore.vue'))
+const app = getCurrentInstance()?.appContext.app
+const EmbedChatCore = defineAsyncComponent(async () => {
+  await ensureEmbedChatTDesign(app)
+  return import('@/views/embed/EmbedChatCore.vue')
+})
 
 defineProps<{
   sessionId: string
@@ -41,10 +50,13 @@ defineProps<{
   agentImageUploadEnabled?: boolean
   useSessionHeaderTitle?: boolean
   hostContext?: Record<string, unknown>
+  pendingQuery?: PendingHostQuery | null
 }>()
 
 const emit = defineEmits<{
   (e: 'session-title', title: string): void
   (e: 'messages-state', hasMessages: boolean): void
+  (e: 'consume-pending-query'): void
+  (e: 'clear-pending-queries'): void
 }>()
 </script>
