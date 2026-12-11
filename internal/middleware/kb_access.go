@@ -281,6 +281,9 @@ func resolveKBAccess(
 	}
 	kb, err := LookupKBAccessMetadata(ctx, kbService, kbID, requiredPermission)
 	if err != nil {
+		if stderrors.Is(err, types.ErrPrivateKnowledgeBase) {
+			return nil, access.ErrForbidden
+		}
 		if stderrors.Is(err, apprepo.ErrKnowledgeBaseNotFound) {
 			return nil, access.ErrNotFound
 		}
