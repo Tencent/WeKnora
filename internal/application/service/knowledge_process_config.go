@@ -350,6 +350,11 @@ func mergeChunkingConfig(base types.ChunkingConfig, override *types.ChunkingConf
 	if override.ChildChunkSize != 0 {
 		result.ChildChunkSize = override.ChildChunkSize
 	}
+	// ChildChunkOverlap is a pointer: nil keeps the knowledge-base value,
+	// while an explicit 0 disables child overlap for this document only.
+	if override.ChildChunkOverlap != nil {
+		result.ChildChunkOverlap = override.ChildChunkOverlap
+	}
 	if override.Strategy != "" {
 		result.Strategy = override.Strategy
 	}

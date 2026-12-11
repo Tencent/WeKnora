@@ -635,6 +635,53 @@ func TestBuildParentChildConfigs_PropagatesStrategy(t *testing.T) {
 	require.Equal(t, base.Separators, child.Separators)
 }
 
+func TestBuildParentChildConfigs_HonorsExplicitChildOverlap(t *testing.T) {
+	t.Parallel()
+
+	base := chunker.SplitterConfig{
+		ChunkSize:    1000,
+		ChunkOverlap: 100,
+		Separators:   []string{"\n\n", "\n"},
+		Strategy:     chunker.StrategyAuto,
+	}
+	zero := 0
+	cc := types.ChunkingConfig{
+		EnableParentChild: true,
+		ParentChunkSize:   4096,
+		ChildChunkSize:    512,
+		ChildChunkOverlap: &zero,
+	}
+
+	_, child := buildParentChildConfigs(cc, base)
+	require.Equal(t, 0, child.ChunkOverlap,
+		"explicit zero child overlap must not be replaced by the derived childSize/5 default")
+}
+
+func TestMergeChunkingConfig_ChildOverlapPointerSemantics(t *testing.T) {
+	t.Parallel()
+
+	kbOverlap := 40
+	base := types.ChunkingConfig{ChildChunkSize: 384, ChildChunkOverlap: &kbOverlap}
+
+	// A nil override field keeps the knowledge-base value.
+	got := mergeChunkingConfig(base, &types.ChunkingConfigOverride{ChunkingConfig: types.ChunkingConfig{}})
+	require.NotNil(t, got.ChildChunkOverlap)
+	require.Equal(t, kbOverlap, *got.ChildChunkOverlap)
+
+	// An explicit zero overrides it — a plain int field could not express this.
+	zero := 0
+	got = mergeChunkingConfig(base, &types.ChunkingConfigOverride{
+		ChunkingConfig: types.ChunkingConfig{ChildChunkOverlap: &zero},
+	})
+	require.NotNil(t, got.ChildChunkOverlap)
+	require.Equal(t, 0, *got.ChildChunkOverlap)
+
+	// With no value anywhere the field stays nil (= auto childSize/5).
+	got = mergeChunkingConfig(types.ChunkingConfig{ChildChunkSize: 384},
+		&types.ChunkingConfigOverride{ChunkingConfig: types.ChunkingConfig{}})
+	require.Nil(t, got.ChildChunkOverlap)
+}
+
 // A knowledge base can override the OCR action wholesale, and a single upload
 // can override it again on top of what the knowledge base already decided. The
 // built-in action table is complete, so a knowledge base that only flips one

@@ -977,6 +977,9 @@ const initFormData = (type: 'document' | 'faq' = 'document') => {
       enableParentChild: true,
       parentChunkSize: 4096,
       childChunkSize: 384,
+      // undefined = auto: the backend derives child overlap as childSize/5
+      // until the user pins an explicit value in the chunking settings.
+      childChunkOverlap: undefined as number | undefined,
       // New KBs default to the adaptive auto-strategy. User can change in the UI.
       strategy: 'auto' as string,
       tokenLimit: 0,
@@ -1142,6 +1145,9 @@ const loadKBData = async (
         enableParentChild: kb.chunking_config?.enable_parent_child || false,
         parentChunkSize: kb.chunking_config?.parent_chunk_size || 4096,
         childChunkSize: kb.chunking_config?.child_chunk_size || 384,
+        // Keep auto (undefined) instead of materializing the derived value —
+        // the slider tracks child-size changes until explicitly pinned.
+        childChunkOverlap: kb.chunking_config?.child_chunk_overlap ?? undefined,
         // Existing KBs without strategy field render as empty (= legacy behavior).
         // The user has to actively pick a value to opt in to the new tiers.
         strategy: kb.chunking_config?.strategy || '',
@@ -1562,6 +1568,9 @@ const buildSubmitData = () => {
       enable_parent_child: formData.value.chunkingConfig.enableParentChild,
       parent_chunk_size: formData.value.chunkingConfig.parentChunkSize,
       child_chunk_size: formData.value.chunkingConfig.childChunkSize,
+      // undefined (auto) drops out of the JSON payload → backend nil →
+      // derives childSize/5; explicit values (including 0) pass through.
+      child_chunk_overlap: formData.value.chunkingConfig.childChunkOverlap,
       // Adaptive chunking fields are always sent (empty/zero values
       // included) so the user can clear them — backend uses pointer DTOs
       // to distinguish "not in payload" from "explicitly empty".
@@ -1832,6 +1841,7 @@ const doSubmit = async () => {
           enableParentChild: data.chunking_config.enable_parent_child || false,
           parentChunkSize: data.chunking_config.parent_chunk_size || 4096,
           childChunkSize: data.chunking_config.child_chunk_size || 384,
+          childChunkOverlap: data.chunking_config.child_chunk_overlap ?? undefined,
           // Always send strategy / tokenLimit / languages — backend treats
           // empty/0/[] as a valid clear, so we must include them in the
           // payload to let users reset back to defaults.

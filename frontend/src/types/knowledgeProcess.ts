@@ -16,6 +16,8 @@ export interface ChunkingConfigOverride {
   enable_parent_child?: boolean
   parent_chunk_size?: number
   child_chunk_size?: number
+  /** null/absent = auto (child_chunk_size / 5); 0 explicitly disables overlap. */
+  child_chunk_overlap?: number | null
   strategy?: string
   token_limit?: number
   languages?: string[]
