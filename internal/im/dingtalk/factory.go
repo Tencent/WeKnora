@@ -19,6 +19,10 @@ func NewFactory() im.AdapterFactory {
 		clientID := im.GetString(creds, "client_id")
 		clientSecret := im.GetString(creds, "client_secret")
 		cardTemplateID := im.GetString(creds, "card_template_id")
+		quoteAndMention := true
+		if _, configured := creds["quote_and_mention_asker"]; configured {
+			quoteAndMention = im.GetBool(creds, "quote_and_mention_asker")
+		}
 
 		mode := im.ResolveMode(channel, "websocket")
 
@@ -41,6 +45,7 @@ func NewFactory() im.AdapterFactory {
 			})
 
 			adapter := NewAdapter(clientID, clientSecret, cardTemplateID)
+			adapter.disableQuoteAndMention = !quoteAndMention
 			return adapter, wsCancel, nil
 
 		default:

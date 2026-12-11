@@ -50,6 +50,10 @@ type Adapter struct {
 	clientSecret   string
 	cardTemplateID string // optional: enables AI card streaming when set
 
+	// disableQuoteAndMention turns off quoting the inbound message and
+	// @mentioning its sender in group replies. Zero value keeps it enabled.
+	disableQuoteAndMention bool
+
 	// accessToken cache
 	tokenMu    sync.RWMutex
 	token      string
@@ -339,8 +343,9 @@ func parseCallbackMessage(msg *callbackMessage) *im.IncomingMessage {
 	}
 
 	extra := map[string]string{
-		"session_webhook": msg.SessionWebhook,
-		"raw_msgtype":     msg.Msgtype,
+		"session_webhook":         msg.SessionWebhook,
+		"raw_msgtype":             msg.Msgtype,
+		"sender_open_dingtalk_id": msg.SenderID,
 	}
 	incoming := &im.IncomingMessage{
 		Platform:  im.PlatformDingtalk,
@@ -469,8 +474,9 @@ func streamToIncoming(data *chatbot.BotCallbackDataModel, fallbackRobotCode stri
 	}
 
 	extra := map[string]string{
-		"session_webhook": data.SessionWebhook,
-		"raw_msgtype":     data.Msgtype,
+		"session_webhook":         data.SessionWebhook,
+		"raw_msgtype":             data.Msgtype,
+		"sender_open_dingtalk_id": data.SenderId,
 	}
 	incoming := &im.IncomingMessage{
 		Platform:  im.PlatformDingtalk,
@@ -519,12 +525,80 @@ func (a *Adapter) SendReply(ctx context.Context, incoming *im.IncomingMessage, r
 	}
 
 	if sessionWebhook != "" {
-		return a.replyViaSessionWebhook(ctx, sessionWebhook, content)
+		return a.replyViaSessionWebhookForMessage(ctx, sessionWebhook, incoming, content)
 	}
 	return a.replyViaOpenAPI(ctx, incoming, content)
 }
 
+// replyContext captures the inbound message metadata used to turn an ordinary
+// reply into a quoted reply that notifies the asker.
+type replyContext struct {
+	messageID string
+	senderID  string
+	mentionID string
+}
+
+func (a *Adapter) replyContext(incoming *im.IncomingMessage) replyContext {
+	if incoming == nil || a.disableQuoteAndMention {
+		return replyContext{}
+	}
+	ctx := replyContext{messageID: incoming.MessageID}
+	if incoming.Extra != nil {
+		ctx.senderID = incoming.Extra["sender_open_dingtalk_id"]
+	}
+	if incoming.ChatType == im.ChatTypeGroup {
+		ctx.mentionID = incoming.UserID
+	}
+	return ctx
+}
+
+func (ctx replyContext) applyReference(body map[string]interface{}) {
+	if ctx.messageID == "" {
+		return
+	}
+	// DingTalk's reply reference fields. Keep the explicit repliedMessageId
+	// alias as well for clients that expose the API under that name.
+	body["referenceOpenMessageId"] = ctx.messageID
+	body["repliedMessageId"] = ctx.messageID
+	if ctx.senderID != "" {
+		body["srcMsgSendOpenDingTalkId"] = ctx.senderID
+	}
+}
+
+func (ctx replyContext) applyMention(body map[string]interface{}) {
+	if ctx.mentionID == "" {
+		return
+	}
+	body["at"] = map[string]interface{}{
+		"atUserIds": []string{ctx.mentionID},
+		"isAtAll":   false,
+	}
+}
+
+func (ctx replyContext) withMention(content string) string {
+	if ctx.mentionID == "" {
+		return content
+	}
+	mention := "@" + ctx.mentionID
+	if strings.Contains(content, mention) {
+		return content
+	}
+	if strings.TrimSpace(content) == "" {
+		return mention
+	}
+	return mention + "\n\n" + content
+}
+
 func (a *Adapter) replyViaSessionWebhook(ctx context.Context, webhookURL, content string) error {
+	return a.replyViaSessionWebhookForMessage(ctx, webhookURL, nil, content)
+}
+
+func (a *Adapter) replyViaSessionWebhookForMessage(
+	ctx context.Context,
+	webhookURL string,
+	incoming *im.IncomingMessage,
+	content string,
+) error {
 	u, err := url.Parse(webhookURL)
 	if err != nil || u.Scheme != "https" || u.Host != "oapi.dingtalk.com" ||
 		u.User != nil || u.Path != "/robot/sendBySession" {
@@ -533,6 +607,8 @@ func (a *Adapter) replyViaSessionWebhook(ctx context.Context, webhookURL, conten
 	if err := secutils.ValidateURLForSSRF(webhookURL); err != nil {
 		return fmt.Errorf("dingtalk sessionWebhook rejected by SSRF policy: %w", err)
 	}
+	replyCtx := a.replyContext(incoming)
+	content = replyCtx.withMention(content)
 	body := map[string]interface{}{
 		"msgtype": "markdown",
 		"markdown": map[string]string{
@@ -540,6 +616,8 @@ func (a *Adapter) replyViaSessionWebhook(ctx context.Context, webhookURL, conten
 			"text":  content,
 		},
 	}
+	replyCtx.applyReference(body)
+	replyCtx.applyMention(body)
 
 	jsonBody, err := json.Marshal(body)
 	if err != nil {
@@ -574,6 +652,8 @@ func (a *Adapter) replyViaOpenAPI(ctx context.Context, incoming *im.IncomingMess
 		return fmt.Errorf("get access token: %w", err)
 	}
 
+	replyCtx := a.replyContext(incoming)
+	content = replyCtx.withMention(content)
 	msgParam, err := json.Marshal(map[string]string{"title": "Reply", "text": content})
 	if err != nil {
 		return fmt.Errorf("marshal msgParam: %w", err)
@@ -585,6 +665,8 @@ func (a *Adapter) replyViaOpenAPI(ctx context.Context, incoming *im.IncomingMess
 		"msgKey":    "sampleMarkdown",
 		"msgParam":  string(msgParam),
 	}
+	replyCtx.applyReference(body)
+	replyCtx.applyMention(body)
 
 	if incoming.ChatType == im.ChatTypeGroup {
 		apiURL = "https://api.dingtalk.com/v1.0/robot/groupMessages/send"
@@ -945,7 +1027,7 @@ func (a *Adapter) EndStream(ctx context.Context, incoming *im.IncomingMessage, s
 			logger.Warnf(ctx, "[DingTalk] Failed to finalize card stream: %v", err)
 		}
 	} else if sessionWebhook != "" {
-		if err := a.replyViaSessionWebhook(ctx, sessionWebhook, fullContent); err != nil {
+		if err := a.replyViaSessionWebhookForMessage(ctx, sessionWebhook, incoming, fullContent); err != nil {
 			logger.Warnf(ctx, "[DingTalk] Failed to end stream: %v", err)
 		}
 	} else {
