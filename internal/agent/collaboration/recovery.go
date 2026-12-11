@@ -58,9 +58,10 @@ func (r *Runtime) wakeParent(ctx context.Context, scope Scope) {
 		}
 		if g.Status == "active" && g.ParentWait != nil && (g.ParentOwner == "" || time.Now().After(g.ParentLease)) {
 			inputMessage = g.ParentMessageID
-			inputReady, err = r.ParentInput(ctx, scope, inputMessage)
-			if err != nil {
-				return
+			// The steering inbox is optional: a failed read must not mask the durable
+			// wake signals below, an elapsed wait or a new event.
+			if inputReady, err = r.ParentInput(ctx, scope, inputMessage); err != nil {
+				inputReady = false
 			}
 		}
 	}
