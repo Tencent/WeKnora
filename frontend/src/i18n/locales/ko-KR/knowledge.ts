@@ -1100,6 +1100,12 @@ export default {
     }
   },
   manualEditor: {
+    images: {
+      upload: '이미지 업로드',
+      saveFirst: "이미지를 업로드하기 전에 초안을 저장하세요.",
+      invalid: "10 MiB 이하의 PNG, JPEG, GIF 파일을 사용하세요.",
+      failed: "이미지 업로드에 실패했습니다.",
+    },
     assistant: {
       button: '어시스턴트',
       tooltip: '어시스턴트에게 글쓰기 맡기기',

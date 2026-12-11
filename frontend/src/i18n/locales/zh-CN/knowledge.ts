@@ -1100,6 +1100,12 @@ export default {
     }
   },
   manualEditor: {
+    images: {
+      upload: '上传图片',
+      saveFirst: "请先保存草稿，再上传图片。",
+      invalid: "请使用不超过 10 MiB 的 PNG、JPEG 或 GIF 图片。",
+      failed: "图片上传失败。",
+    },
     assistant: {
       button: '助手',
       tooltip: '让助手帮你写',

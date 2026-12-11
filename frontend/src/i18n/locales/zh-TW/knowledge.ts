@@ -1100,6 +1100,12 @@ export default {
     }
   },
   manualEditor: {
+    images: {
+      upload: '上傳圖片',
+      saveFirst: "請先儲存草稿，再上傳圖片。",
+      invalid: "請使用不超過 10 MiB 的 PNG、JPEG 或 GIF 圖片。",
+      failed: "圖片上傳失敗。",
+    },
     assistant: {
       button: '助手',
       tooltip: '讓助手幫你寫',
