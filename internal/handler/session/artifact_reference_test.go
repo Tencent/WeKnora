@@ -280,7 +280,8 @@ func TestRebindStaleHandleAliases(t *testing.T) {
 	}
 
 	// No file delivered this turn: nothing to re-point, content untouched.
-	if got := rebindStaleHandleAliases("![report-v2.md]("+old.URL+")", nil, candidates); got != "![report-v2.md]("+old.URL+")" {
+	noProduced := "![report-v2.md](" + old.URL + ")"
+	if got := rebindStaleHandleAliases(noProduced, nil, candidates); got != noProduced {
 		t.Fatalf("rebindStaleHandleAliases() with no produced artifacts = %q", got)
 	}
 }
