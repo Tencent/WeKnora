@@ -10,6 +10,8 @@ import (
 	"errors"
 	"net/http"
 	"os"
+	"path/filepath"
+	"strconv"
 	"strings"
 	"time"
 
@@ -228,11 +230,72 @@ func extensionPath() string {
 	if p == "" {
 		return ""
 	}
-	info, err := os.Stat(p)
-	if err != nil || !info.Mode().IsRegular() {
+	if info, err := os.Stat(p); err == nil && info.Mode().IsRegular() {
+		return p
+	}
+	// The Docker image names the configured archive inside an ENV line with
+	// the BrowserSkill release version baked in, while build_browserskill.sh
+	// names the produced archive after the pinned release. Serve the newest
+	// sibling archive so an upgraded pin keeps working until the image ENV
+	// catches up.
+	matches, err := filepath.Glob(filepath.Join(filepath.Dir(p), "browser-skill-weknora-*.zip"))
+	if err != nil {
 		return ""
 	}
-	return p
+	var newest string
+	for _, match := range matches {
+		if info, err := os.Stat(match); err != nil || !info.Mode().IsRegular() {
+			continue
+		}
+		if newest == "" || olderExtensionArchive(newest, match) {
+			newest = match
+		}
+	}
+	return newest
+}
+
+// extensionArchiveVersion parses the dotted numeric version of a
+// browser-skill-weknora-<version>.zip path and reports whether it could.
+func extensionArchiveVersion(path string) ([]int, bool) {
+	version := strings.TrimPrefix(strings.TrimSuffix(filepath.Base(path), ".zip"), "browser-skill-weknora-")
+	if version == "" {
+		return nil, false
+	}
+	numbers := make([]int, 0, 3)
+	for _, part := range strings.Split(version, ".") {
+		n, err := strconv.Atoi(part)
+		if err != nil || n < 0 {
+			return nil, false
+		}
+		numbers = append(numbers, n)
+	}
+	return numbers, true
+}
+
+// olderExtensionArchive orders archive paths by version. Names without a
+// parseable version sort before valid ones and ties keep their order.
+func olderExtensionArchive(a, b string) bool {
+	av, aok := extensionArchiveVersion(a)
+	bv, bok := extensionArchiveVersion(b)
+	if aok != bok {
+		return bok
+	}
+	if !aok {
+		return false
+	}
+	for i := range max(len(av), len(bv)) {
+		var x, y int
+		if i < len(av) {
+			x = av[i]
+		}
+		if i < len(bv) {
+			y = bv[i]
+		}
+		if x != y {
+			return x < y
+		}
+	}
+	return false
 }
 
 // DownloadExtension serves the configured extension archive to an authenticated user.

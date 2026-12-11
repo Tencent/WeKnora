@@ -12,6 +12,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"log"
 	"net"
 	"net/http"
 	"net/url"
@@ -472,6 +473,7 @@ func (m *Manager) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	// This keeps identity assignment out of the generic frame forwarding path.
 	reply, extensionVersion, err := relayHandshake(conn, up, browserID)
 	if err != nil {
+		reportHandshakeRejection(conn, err)
 		return
 	}
 	d.mu.Lock()
@@ -556,6 +558,41 @@ func (m *Manager) attach(
 	return up, conn, nil
 }
 
+// handshakeReject carries the daemon's structured handshake error frame.
+// Incompatible protocol peers (for example a 2.0 extension against a 1.x
+// daemon) receive this frame right before the daemon kicks the socket.
+type handshakeReject struct {
+	frame json.RawMessage
+}
+
+func (e *handshakeReject) Error() string {
+	var decoded struct {
+		Error struct {
+			Code    string `json:"code"`
+			Message string `json:"message"`
+		} `json:"error"`
+	}
+	if json.Unmarshal(e.frame, &decoded) == nil && decoded.Error.Code != "" {
+		return "BrowserSkill handshake rejected: " + decoded.Error.Code + ": " + decoded.Error.Message
+	}
+	return "BrowserSkill handshake rejected"
+}
+
+// reportHandshakeRejection logs the daemon's handshake rejection reason and
+// relays the structured error frame to the extension, which classifies error
+// replies to its own handshake request. Without it the reason exists only in
+// the daemon's discarded stdout while the extension sees a bare close and
+// the UI reports a plain offline state.
+func reportHandshakeRejection(conn *websocket.Conn, err error) {
+	var rejected *handshakeReject
+	if !errors.As(err, &rejected) {
+		return
+	}
+	log.Printf("WARN: %v", err)
+	_ = conn.SetWriteDeadline(time.Now().Add(5 * time.Second))
+	_ = conn.WriteMessage(websocket.TextMessage, rejected.frame)
+}
+
 func relayHandshake(conn, up *websocket.Conn, browserID string) ([]byte, string, error) {
 	deadline := time.Now().Add(5 * time.Second)
 	_ = conn.SetReadDeadline(deadline)
@@ -597,8 +634,13 @@ func relayHandshake(conn, up *websocket.Conn, browserID string) ([]byte, string,
 		Error json.RawMessage `json:"error"`
 	}
 	if typ != websocket.TextMessage || json.Unmarshal(reply, &response) != nil ||
-		response.ID != id || response.Result.Protocol == "" ||
-		(len(response.Error) != 0 && string(response.Error) != "null") {
+		response.ID != id {
+		return nil, "", errors.New("BrowserSkill handshake failed")
+	}
+	if len(response.Error) != 0 && string(response.Error) != "null" {
+		return nil, "", &handshakeReject{frame: reply}
+	}
+	if response.Result.Protocol == "" {
 		return nil, "", errors.New("BrowserSkill handshake failed")
 	}
 	// This is the extension's version, not browser.version or protocol_version.
