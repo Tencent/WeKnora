@@ -560,7 +560,7 @@ func BuildContainer(container *dig.Container) *dig.Container {
 		must(container.Invoke(registerLiteModelConcurrencyLimiter))
 	}
 	must(container.Provide(service.NewTemporaryDocumentService))
-	must(container.Invoke(startTemporaryDocumentCleanup))
+	must(container.Provide(service.NewDeletedEmbedStorageCleaner))
 
 	// Chat pipeline components for processing chat requests
 	logger.Debugf(ctx, "[Container] Registering chat pipeline plugins...")
@@ -572,6 +572,8 @@ func BuildContainer(container *dig.Container) *dig.Container {
 	must(container.Provide(service.NewDataSourceService))
 	must(container.Invoke(startDataSourceScheduler))
 	logger.Debugf(ctx, "[Container] Data source sync framework registered")
+	// Storage cleanup resolves MessageService, whose KB service needs the scheduler.
+	must(container.Invoke(startTemporaryDocumentCleanup))
 	must(container.Invoke(startAuditLogRetention))
 	logger.Debugf(ctx, "[Container] Audit log retention runner registered")
 	must(container.Provide(service.NewHousekeepingService))
@@ -2397,9 +2399,11 @@ func startUserMachineGC(gc *sandboxalloc.UserMachineGC, cleaner interfaces.Resou
 }
 
 // startTemporaryDocumentCleanup removes expired session attachments and their
-// extracted images. The durable expiry timestamp is the source of truth; the
-// ticker only controls how quickly storage is reclaimed.
-func startTemporaryDocumentCleanup(svc interfaces.TemporaryDocumentService, cleaner interfaces.ResourceCleaner) {
+// extracted images, plus unreferenced files from deleted Embed sessions.
+// Durable rows are the retry inventory; the ticker controls collection latency.
+func startTemporaryDocumentCleanup(svc interfaces.TemporaryDocumentService,
+	embedStorage *service.DeletedEmbedStorageCleaner, cleaner interfaces.ResourceCleaner,
+) {
 	stop := make(chan struct{})
 	go func() {
 		ticker := time.NewTicker(10 * time.Minute)
@@ -2407,6 +2411,11 @@ func startTemporaryDocumentCleanup(svc interfaces.TemporaryDocumentService, clea
 		for {
 			select {
 			case <-ticker.C:
+				ctx, cancel := context.WithTimeout(context.Background(), 5*time.Minute)
+				if err := embedStorage.Sweep(ctx); err != nil {
+					logger.Warnf(ctx, "[EmbedStorage] cleanup failed: %v", err)
+				}
+				cancel()
 				if err := svc.CleanupExpired(context.Background()); err != nil {
 					logger.Warnf(context.Background(), "[TemporaryDocument] cleanup failed: %v", err)
 				}

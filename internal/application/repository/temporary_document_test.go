@@ -198,3 +198,37 @@ func testExpiredDocumentReferenceRemoval(t *testing.T, db *gorm.DB) {
 	require.Len(t, got, 1, "removing the final live reference returns the document to cleanup")
 	require.Equal(t, "document", got[0].ID)
 }
+
+func TestDeletedEmbedUploadsDoNotWaitForExpiry(t *testing.T) {
+	db, err := gorm.Open(sqlite.Open(":memory:"), &gorm.Config{})
+	require.NoError(t, err)
+	require.NoError(t, db.AutoMigrate(&types.Session{}, &types.Message{}, &types.TemporaryDocument{}))
+	for _, id := range []string{"embed", "web", "live", "shared", "queued", "processing"} {
+		s := &types.Session{ID: id, TenantID: 7}
+		if id != "web" {
+			s.OwnerAuthSource = types.AuthSourceEmbed
+		}
+		if id != "live" {
+			s.DeletedAt = gorm.DeletedAt{Time: time.Now(), Valid: true}
+		}
+		require.NoError(t, db.Session(&gorm.Session{SkipHooks: true}).Create(s).Error)
+		status := types.TemporaryDocumentStatusReady
+		if id == "queued" {
+			status = types.TemporaryDocumentStatusUploaded
+		}
+		if id == "processing" {
+			status = types.TemporaryDocumentStatusProcessing
+		}
+		require.NoError(t, db.Create(&types.TemporaryDocument{
+			ID: id, TenantID: 7, SessionID: id, Status: status, ExpiresAt: time.Now().Add(time.Hour),
+		}).Error)
+	}
+	require.NoError(t, db.Session(&gorm.Session{SkipHooks: true}).Create(&types.Session{ID: "fork", TenantID: 7}).Error)
+	require.NoError(t, db.Create(&types.Message{
+		ID: "fork-msg", SessionID: "fork", Role: "user", Attachments: types.MessageAttachments{{ID: "shared"}},
+	}).Error)
+	rows, err := NewTemporaryDocumentRepository(db).ListExpired(t.Context(), time.Now(), 100)
+	require.NoError(t, err)
+	require.Len(t, rows, 1)
+	require.Equal(t, "embed", rows[0].ID)
+}

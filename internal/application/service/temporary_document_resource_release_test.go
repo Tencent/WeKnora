@@ -162,3 +162,45 @@ func TestTemporaryDocumentKeepsResourceWhenReleaseFails(t *testing.T) {
 	require.NoError(t, err)
 	require.NoError(t, file.Close())
 }
+
+type failOneAttachmentDelete struct {
+	interfaces.FileService
+	blocked string
+	fail    bool
+}
+
+func (f *failOneAttachmentDelete) DeleteFile(ctx context.Context, ref string) error {
+	if f.fail && ref == f.blocked {
+		return errors.New("storage unavailable")
+	}
+	return f.FileService.DeleteFile(ctx, ref)
+}
+
+func TestTemporaryDocumentPartialCleanupRetriesRemovedImages(t *testing.T) {
+	ctx := types.WithExecutionTenant(t.Context(), 7)
+	catalog, _ := newResourceCatalogForTest(t)
+	disk := files.NewLocalFileService(t.TempDir(), "")
+	fs := files.NewResourceCatalogFileService(disk, catalog)
+	source, err := fs.SaveBytes(ctx, []byte("source"), 7, "upload.txt", false)
+	require.NoError(t, err)
+	image, err := fs.SaveBytes(ctx, []byte("image"), 7, "page.png", false)
+	require.NoError(t, err)
+	for _, ref := range []string{source, image} {
+		require.NoError(t, catalog.Bind(
+			ctx, ref, types.ResourceOwnerTemporaryDocument, "doc", types.ResourceRelationSourceFile,
+		))
+	}
+	imageJSON, _ := json.Marshal([]types.TemporaryDocumentImage{{URL: image}})
+	repo := &attachmentLifecycleRepo{docs: map[string]*types.TemporaryDocument{
+		"doc": {ID: "doc", TenantID: 7, SessionID: "s", ResourceRef: source, ImageRefs: imageJSON},
+	}}
+	flaky := &failOneAttachmentDelete{FileService: fs, blocked: source, fail: true}
+	svc := &temporaryDocumentService{repo: repo, fileService: flaky, resourceCatalog: catalog}
+	require.Error(t, svc.Delete(ctx, 7, "s", "doc"))
+	require.NotNil(t, repo.docs["doc"], "partial failure must keep the retry inventory")
+	_, err = catalog.Resolve(ctx, image)
+	require.ErrorIs(t, err, ErrResourceNotFound, "the other resource already completed deletion")
+	flaky.fail = false
+	require.NoError(t, svc.Delete(ctx, 7, "s", "doc"))
+	require.Nil(t, repo.docs["doc"])
+}
