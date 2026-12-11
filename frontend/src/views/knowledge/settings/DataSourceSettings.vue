@@ -231,6 +231,7 @@ onBeforeUnmount(stopPolling)
                     shape="square"
                     size="small"
                     class="ds-card__action-btn"
+                    :aria-label="t('modelSettings.moreActions')"
                     @click.stop
                   >
                     <template #icon><t-icon name="ellipsis" /></template>

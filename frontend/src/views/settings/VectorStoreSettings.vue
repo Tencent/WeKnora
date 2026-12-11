@@ -74,7 +74,8 @@
                       trigger="click"
                       @click="(action: any) => handleAction(action, store)"
                     >
-                      <t-button variant="text" shape="square" size="small" class="store-card__more">
+                      <t-button variant="text" shape="square" size="small" class="store-card__more"
+                        :aria-label="t('modelSettings.moreActions')">
                         <t-icon name="ellipsis" />
                       </t-button>
                     </t-dropdown>
