@@ -256,6 +256,7 @@
                 <t-tooltip v-if="row.status === 'pending' && row.invite_url"
                   :content="$t('tenantInvitation.copyLink')" placement="top">
                   <t-button shape="square" variant="text" size="small"
+                    :aria-label="$t('tenantInvitation.copyLink')"
                     @click="copyText(absoluteInviteURL(row.invite_url))">
                     <template #icon><t-icon name="copy" /></template>
                   </t-button>
@@ -273,7 +274,8 @@
                   :confirm-btn="{ content: $t('tenantInvitation.revoke.confirm'), theme: 'danger' }"
                   :cancel-btn="$t('common.cancel')" placement="left" @confirm="doRevokeInvitation(row)">
                   <t-tooltip :content="$t('tenantInvitation.revoke.button')" placement="top">
-                    <t-button theme="danger" shape="square" variant="text" size="small">
+                    <t-button theme="danger" shape="square" variant="text" size="small"
+                      :aria-label="$t('tenantInvitation.revoke.button')">
                       <template #icon><t-icon name="close" /></template>
                     </t-button>
                   </t-tooltip>
@@ -354,7 +356,8 @@
                   placement="left"
                   @confirm="removeRow(row)">
                   <t-tooltip :content="$t('tenantMember.remove.button')" placement="top">
-                    <t-button theme="danger" shape="square" variant="text" size="small" @click.stop>
+                    <t-button theme="danger" shape="square" variant="text" size="small"
+                      :aria-label="$t('tenantMember.remove.button')" @click.stop>
                       <template #icon><t-icon name="user-clear" /></template>
                     </t-button>
                   </t-tooltip>
