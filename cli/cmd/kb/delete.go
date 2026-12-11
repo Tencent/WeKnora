@@ -51,7 +51,7 @@ without the user's explicit go-ahead — the exit-10 protocol exists
 exactly to guard against unintended deletes.`,
 		Example: `  weknora kb delete kb_abc                      # interactive confirm
   weknora kb delete kb_abc -y                   # no prompt
-  weknora kb delete kb_abc -y --format json     # bare {id, deleted:true} JSON`,
+  weknora kb delete kb_abc -y --format json     # envelope.data = {id, deleted:true}`,
 		Args: cobra.ExactArgs(1),
 		RunE: func(c *cobra.Command, args []string) error {
 			fopts, err := cmdutil.CheckFormatFlag(c)

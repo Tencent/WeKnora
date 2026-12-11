@@ -64,7 +64,7 @@ exactly to guard against unintended deletes.`
 
 const chunkDeleteExample = `  weknora chunk delete chunk_abc --doc doc_xyz                  # interactive confirm
   weknora chunk delete chunk_abc --doc doc_xyz -y               # no prompt
-  weknora chunk delete chunk_abc --doc doc_xyz -y --format json # bare {id, deleted:true} JSON
+  weknora chunk delete chunk_abc --doc doc_xyz -y --format json # envelope.data = {id, deleted:true}
   weknora chunk delete c1 c2 c3 --doc doc_xyz -y                # delete 3 chunks under same doc, keep-going`
 
 // NewCmdDelete builds `weknora chunk delete <chunk-id> [<chunk-id>...] --doc <doc-id>`.
