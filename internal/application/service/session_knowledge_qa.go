@@ -464,7 +464,10 @@ func (s *sessionService) buildSearchTargets(
 	// Track which KBs are fully searched
 	fullKBSet := make(map[string]bool)
 
-	// First pass: batch-fetch KBs, then resolve tenant per ID (tenant scope already set by caller)
+	// First pass: batch-fetch KBs, then resolve tenant per ID (tenant scope already set by caller).
+	// The resolver's KBPermissions is the same effective-role decision as the
+	// §5.6 list filter, so a members-only KB the caller cannot read never
+	// becomes a search target (B2 read path; review P1-4).
 	permissions := kbReadPermissions(ctx, s.kbShareService, s.kbMemberService)
 	kbIDsToFetch := append([]string(nil), knowledgeBaseIDs...)
 	for kbID := range tagIDsByKB {

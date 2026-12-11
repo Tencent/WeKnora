@@ -218,6 +218,151 @@ func effectiveSameTenantRole(
 	return TenantCap(stored, caller.Role), nil
 }
 
+// requestKBACL is the request-scoped cache the list filter uses (design §5.6).
+// It prefetches the caller's members-only KB IDs with one indexed query, so a
+// tenant-scoped list costs at most one extra lookup per listed members-only KB
+// instead of one MemberRole query per KB. It implements KBMemberLookup itself
+// so effectiveSameTenantRole applies unchanged — there is no second policy.
+type requestKBACL struct {
+	members KBMemberLookup
+	acls    map[string]*types.KBAccessRecord
+	aclErrs map[string]error
+	roles   map[string]types.OrgMemberRole
+	roleErr map[string]error
+	// memberIDs is the caller's members-only KB set. memberIDsLoaded stays
+	// false when the prefetch failed, in which case MemberRole falls back to
+	// the underlying lookup.
+	memberIDs       map[string]bool
+	memberIDsLoaded bool
+}
+
+func newRequestKBACL(members KBMemberLookup) *requestKBACL {
+	return &requestKBACL{
+		members: members,
+		acls:    make(map[string]*types.KBAccessRecord),
+		aclErrs: make(map[string]error),
+		roles:   make(map[string]types.OrgMemberRole),
+		roleErr: make(map[string]error),
+	}
+}
+
+// LoadKBACL caches the authoritative ACL projection per KB.
+func (c *requestKBACL) LoadKBACL(ctx context.Context, kbID string) (*types.KBAccessRecord, error) {
+	if acl, ok := c.acls[kbID]; ok {
+		return acl, c.aclErrs[kbID]
+	}
+	if c.members == nil {
+		acl := &types.KBAccessRecord{ID: kbID, Visibility: types.KBVisibilityTenant}
+		c.acls[kbID], c.aclErrs[kbID] = acl, nil
+		return acl, nil
+	}
+	acl, err := c.members.LoadKBACL(ctx, kbID)
+	c.acls[kbID], c.aclErrs[kbID] = acl, err
+	return acl, err
+}
+
+// MemberRole answers from the prefetched membership set when possible.
+func (c *requestKBACL) MemberRole(
+	ctx context.Context, kbID, userID string,
+) (types.OrgMemberRole, error) {
+	if c.memberIDsLoaded && !c.memberIDs[kbID] {
+		return "", nil
+	}
+	if role, ok := c.roles[kbID]; ok {
+		return role, c.roleErr[kbID]
+	}
+	if c.members == nil {
+		// Same legacy fallback as effectiveSameTenantRole: an unwired lookup
+		// predates members-only KBs and cannot return a member role.
+		return types.OrgRoleAdmin, nil
+	}
+	role, err := c.members.MemberRole(ctx, kbID, userID)
+	c.roles[kbID], c.roleErr[kbID] = role, err
+	return role, err
+}
+
+// MemberKBIDs delegates and remembers the result for the prefetch.
+func (c *requestKBACL) MemberKBIDs(
+	ctx context.Context, tenantID uint64, userID string,
+) ([]string, error) {
+	ids, err := c.members.MemberKBIDs(ctx, tenantID, userID)
+	if err != nil {
+		return nil, err
+	}
+	c.memberIDs = make(map[string]bool, len(ids))
+	for _, id := range ids {
+		if id != "" {
+			c.memberIDs[id] = true
+		}
+	}
+	c.memberIDsLoaded = true
+	return ids, nil
+}
+
+func (c *requestKBACL) prefetchMemberKBIDs(ctx context.Context, tenantID uint64, userID string) {
+	if _, err := c.MemberKBIDs(ctx, tenantID, userID); err != nil {
+		// The filter stays correct without the prefetch: MemberRole is then
+		// delegated per KB. A dropped row is always the fail-closed answer.
+		c.memberIDsLoaded = false
+	}
+}
+
+// FilterReadableKnowledgeBases applies the design §5.6 list filter: it keeps
+// only the KBs the caller may read inside tenantID, using the same
+// effectiveSameTenantRole decision as the resolver (no second policy).
+//
+// Filtering applies only to a request that is scoped to the caller's own
+// workspace and has an authenticated user identity:
+//   - worker/system contexts (WithExecutionTenant with no UserID) keep every
+//     row: background tasks are not an end-user read surface and must not lose
+//     rows because no human is attached;
+//   - cross-tenant listings (a shared agent showing its source workspace) keep
+//     every row here; those surfaces are filtered at their own authorization
+//     boundary instead of being mistaken for a same-tenant list;
+//   - machine principals follow the §5.3 rules: full-access/allow-list keys
+//     keep everything the API-key gate allows, an empty-allow-list key loses
+//     members-only KBs;
+//   - synthetic principals (IM/embed) can never be KB members, so members-only
+//     KBs are dropped for them.
+//
+// A row whose ACL or role cannot be resolved is dropped: an unknown answer is
+// never "readable".
+func FilterReadableKnowledgeBases(
+	ctx context.Context, tenantID uint64, kbs []*types.KnowledgeBase, members KBMemberLookup,
+) []*types.KnowledgeBase {
+	caller := types.CallerFromContext(ctx).Normalize()
+	if caller.TenantID == 0 || caller.TenantID != tenantID || caller.UserID == "" {
+		return kbs
+	}
+	cache := newRequestKBACL(members)
+	if members != nil && !types.IsSyntheticUserID(caller.UserID) {
+		cache.prefetchMemberKBIDs(ctx, tenantID, caller.UserID)
+	}
+	var lookup KBMemberLookup
+	if members != nil {
+		lookup = cache
+	}
+	out := make([]*types.KnowledgeBase, 0, len(kbs))
+	for _, kb := range kbs {
+		if kb == nil || (kb.TenantID != 0 && kb.TenantID != tenantID) {
+			continue
+		}
+		if err := types.AuthorizeTenantAPIKeyKnowledgeBases(ctx, kb.ID); err != nil {
+			continue
+		}
+		acl, err := loadKBACL(ctx, lookup, kb)
+		if err != nil {
+			continue
+		}
+		role, err := effectiveSameTenantRole(ctx, caller, acl, lookup)
+		if err != nil || !role.HasPermission(types.OrgRoleViewer) {
+			continue
+		}
+		out = append(out, kb)
+	}
+	return out
+}
+
 // rejectMembersOnlyKB fails closed when a cross-tenant surface (organization
 // share, shared-agent grant) still references a members-only KB. D10 forbids
 // any shared surface from exposing such a KB, so stale sharing data is denied

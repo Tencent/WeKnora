@@ -2296,6 +2296,16 @@ func (h *KnowledgeHandler) GetKnowledgeBatch(c *gin.Context) {
 	}
 	if agentScope != nil {
 		knowledges = filterKnowledgeByAgentScope(knowledges, *agentScope)
+		// P1-3: an `all` scope still covers members-only KBs data-wise; the
+		// handler must drop them here because the branch reads directly from
+		// the agent tenant's store. A lookup failure fails closed (500).
+		filtered, filterErr := newKBMembershipFilter(h.kbMemberService).filterKnowledge(ctx, knowledges)
+		if filterErr != nil {
+			logger.ErrorWithFields(ctx, filterErr, nil)
+			_ = c.Error(errors.NewInternalServerError("Failed to verify knowledge base access"))
+			return
+		}
+		knowledges = filtered
 	}
 
 	if apiKeySet := tenantAPIKeyAllowedKBSet(ctx); apiKeySet != nil {
@@ -3004,14 +3014,12 @@ func (h *KnowledgeHandler) SearchKnowledge(c *gin.Context) {
 			})
 			return
 		}
-		var scopes []types.KnowledgeSearchScope
-		if !scope.IsAll() {
-			for _, kbID := range scope.IDs() {
-				if kbID != "" {
-					scopes = append(scopes, types.KnowledgeSearchScope{TenantID: sourceTenantID, KBID: kbID})
-				}
-			}
-		}
+		// P1-3: the agent scope is authorized at share admission, but a KB that
+		// became members-only afterwards (or a historical stale selection) must
+		// not become a search scope. `all` also lists the source workspace, so
+		// this filter is both an authorization close and a display filter.
+		membership := newKBMembershipFilter(h.kbMemberService)
+		var candidateKBIDs []string
 		if scope.IsAll() {
 			kbs, err := h.kbService.ListKnowledgeBasesByTenantID(ctx, sourceTenantID)
 			if err != nil {
@@ -3021,9 +3029,21 @@ func (h *KnowledgeHandler) SearchKnowledge(c *gin.Context) {
 			}
 			for _, kb := range filterKnowledgeBasesForSharedAgent(kbs, agent) {
 				if kb.Type == types.KnowledgeBaseTypeDocument {
-					scopes = append(scopes, types.KnowledgeSearchScope{TenantID: kb.TenantID, KBID: kb.ID})
+					candidateKBIDs = append(candidateKBIDs, kb.ID)
 				}
 			}
+		} else {
+			candidateKBIDs = scope.IDs()
+		}
+		visibleKBIDs, filterErr := membership.filterKBIDs(ctx, candidateKBIDs)
+		if filterErr != nil {
+			logger.ErrorWithFields(ctx, filterErr, nil)
+			c.Error(errors.NewInternalServerError("Failed to verify knowledge base access"))
+			return
+		}
+		scopes := make([]types.KnowledgeSearchScope, 0, len(visibleKBIDs))
+		for _, kbID := range visibleKBIDs {
+			scopes = append(scopes, types.KnowledgeSearchScope{TenantID: sourceTenantID, KBID: kbID})
 		}
 		scopes = filterKnowledgeSearchScopesForAPIKey(ctx, scopes)
 		if len(scopes) == 0 {

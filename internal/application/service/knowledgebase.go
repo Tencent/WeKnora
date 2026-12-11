@@ -407,6 +407,12 @@ func (s *knowledgeBaseService) ListKnowledgeBases(ctx context.Context) ([]*types
 		return nil, err
 	}
 
+	// A members-only KB is visible only to its creator, workspace admins and
+	// explicit members (design §5.6). Filtering before the count/enrichment
+	// loop keeps per-KB work off rows the caller can never see; worker and
+	// cross-tenant contexts pass through untouched.
+	kbs = s.FilterReadableKnowledgeBases(ctx, tenantID, kbs)
+
 	// Query knowledge count and chunk count for each knowledge base
 	for _, kb := range kbs {
 		kb.EnsureDefaults()
@@ -464,6 +470,11 @@ func (s *knowledgeBaseService) ListKnowledgeBasesByTenantID(ctx context.Context,
 		})
 		return nil, err
 	}
+	// The same §5.6 filter as ListKnowledgeBases. It is a no-op when the caller
+	// belongs to another tenant (shared-agent source-workspace listing) or has
+	// no user identity (worker/system context), so those callers keep their
+	// pre-ACL row set and rely on their own authorization boundary.
+	kbs = s.FilterReadableKnowledgeBases(ctx, tenantID, kbs)
 	for _, kb := range kbs {
 		kb.EnsureDefaults()
 		switch kb.Type {
@@ -491,6 +502,17 @@ func (s *knowledgeBaseService) ListKnowledgeBasesByTenantID(ctx context.Context,
 		s.applyUserKBPins(ctx, tenantID, userID, kbs)
 	}
 	return kbs, nil
+}
+
+// FilterReadableKnowledgeBases keeps only the KBs the caller may read inside
+// tenantID (design §5.6). It delegates to access.FilterReadableKnowledgeBases
+// so the list decision is the resolver's effectiveSameTenantRole and not a
+// second, divergent policy. Callers that must show every row (workers,
+// cross-tenant shared-agent source listings) are detected inside the helper.
+func (s *knowledgeBaseService) FilterReadableKnowledgeBases(
+	ctx context.Context, tenantID uint64, kbs []*types.KnowledgeBase,
+) []*types.KnowledgeBase {
+	return access.FilterReadableKnowledgeBases(ctx, tenantID, kbs, s.kbMemberService)
 }
 
 // FillKnowledgeBaseCounts fills KnowledgeCount, ChunkCount, IsProcessing, ProcessingCount for the given KB using kb.TenantID.
