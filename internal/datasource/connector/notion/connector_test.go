@@ -4,6 +4,7 @@ import (
 	"context"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/Tencent/WeKnora/internal/types"
 	secutils "github.com/Tencent/WeKnora/internal/utils"
@@ -134,29 +135,76 @@ func TestConnectorFetchAll_Database(t *testing.T) {
 		t.Fatal("expected at least 1 item")
 	}
 
-	// The entire database should be synced as a single table knowledge item
-	found := false
-	for _, item := range items {
-		if item.ExternalID == "db-1" {
-			found = true
-			if item.Metadata["object_type"] != "database" {
-				t.Errorf("object_type = %q, want %q", item.Metadata["object_type"], "database")
-			}
-			if item.ContentType != "text/markdown" {
-				t.Errorf("ContentType = %q", item.ContentType)
-			}
-			if len(item.Content) == 0 {
-				t.Error("expected non-empty content")
-			}
-			// Verify it contains table headers
-			contentStr := string(item.Content)
-			if !strings.Contains(contentStr, "| Title |") {
-				t.Errorf("expected table header in content, got: %s", contentStr)
-			}
-		}
+	// A database syncs as one item per record (Tencent/WeKnora#3313), not as
+	// a single table document: the fake database holds one record, so the
+	// sync yields exactly that record's item and no db-1 item.
+	if len(items) != 1 {
+		t.Fatalf("expected 1 per-record item, got %d: %+v", len(items), items)
 	}
-	if !found {
-		t.Error("db-1 not found in items")
+	if items[0].ExternalID != "record-1" {
+		t.Errorf("ExternalID = %q, want record-1", items[0].ExternalID)
+	}
+	if items[0].Metadata["object_type"] != "page" {
+		t.Errorf("object_type = %q, want %q", items[0].Metadata["object_type"], "page")
+	}
+	if items[0].Metadata["database"] != "Test Database" {
+		t.Errorf("database = %q, want %q", items[0].Metadata["database"], "Test Database")
+	}
+	if items[0].ContentType != "text/markdown" {
+		t.Errorf("ContentType = %q", items[0].ContentType)
+	}
+	if len(items[0].Content) == 0 {
+		t.Error("expected non-empty content")
+	}
+	contentStr := string(items[0].Content)
+	if !strings.Contains(contentStr, "Record One") {
+		t.Errorf("expected record title in content, got: %s", contentStr)
+	}
+	if !strings.Contains(contentStr, "Done") {
+		t.Errorf("expected record property in content, got: %s", contentStr)
+	}
+}
+
+// TestConnectorFetchDatabaseIncremental_OnlyChangedRecords covers the
+// incremental half of Tencent/WeKnora#3313: an unchanged record produces no
+// item (previously the whole table document was rebuilt), while a record
+// whose edit time moved produces exactly its own item.
+func TestConnectorFetchDatabaseIncremental_OnlyChangedRecords(t *testing.T) {
+	allowNotionTestServer(t)
+	ts, cfg := fakeNotion()
+	defer ts.Close()
+
+	client, err := newClient(cfg.APIKey, ts.URL)
+	if err != nil {
+		t.Fatalf("newClient() error: %v", err)
+	}
+	c := NewConnector()
+	ctx := context.Background()
+	visited := map[string]bool{}
+
+	unchanged := map[string]time.Time{
+		"record-1": time.Date(2026, 1, 17, 10, 0, 0, 0, time.UTC),
+	}
+	items, _, _, err := c.fetchDatabaseIncremental(ctx, client, "db-1", unchanged, visited)
+	if err != nil {
+		t.Fatalf("fetchDatabaseIncremental() error: %v", err)
+	}
+	if len(items) != 0 {
+		t.Errorf("expected 0 items for unchanged records, got %d", len(items))
+	}
+
+	changed := map[string]time.Time{
+		"record-1": time.Date(2026, 1, 16, 10, 0, 0, 0, time.UTC),
+	}
+	items, _, _, err = c.fetchDatabaseIncremental(ctx, client, "db-1", changed, map[string]bool{})
+	if err != nil {
+		t.Fatalf("fetchDatabaseIncremental() error: %v", err)
+	}
+	if len(items) != 1 {
+		t.Fatalf("expected 1 item for the changed record, got %d", len(items))
+	}
+	if items[0].ExternalID != "record-1" {
+		t.Errorf("ExternalID = %q, want record-1", items[0].ExternalID)
 	}
 }
 

@@ -260,7 +260,11 @@ func TestNotionUnsharedSyncedBlockPreservesHealthyContent(t *testing.T) {
 		}
 		require.Contains(t, byID["page"], "Accessible page content")
 		require.Contains(t, byID["healthy"], "Healthy sibling content")
-		require.Contains(t, byID["db-1"], "Accessible database record body")
+		// A database now syncs as one item per record (Tencent/WeKnora#3313),
+		// so the database record's body lives under its own record ID
+		// instead of under the database container ID.
+		require.Contains(t, byID["rec-db"], "Accessible database record body")
+		require.NotContains(t, byID, "db-1")
 		require.Contains(t, byID["rec-direct"], "Direct record body")
 	}
 
