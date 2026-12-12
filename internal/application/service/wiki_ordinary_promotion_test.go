@@ -131,6 +131,8 @@ func TestWikiInputTracePostgresOrdinaryPromotionKeepsExactInputs(t *testing.T) {
 			rollback := errors.New("fixture rollback")
 			err := db.Transaction(func(tx *gorm.DB) error {
 				require.NoError(t, tx.Exec(mutation).Error)
+				_, readErr := repository.NewWikiPageRepository(tx).GetBySlug(after, "public-two", page.Slug)
+				require.Error(t, readErr, "a reused generation proof must recheck the dispatch witness too")
 				denied := repository.PersonalWikiStore{DB: tx}
 				require.Error(t, denied.RevalidatePages(context.Background(), 1, "public-two", []string{id}, pages))
 				return rollback

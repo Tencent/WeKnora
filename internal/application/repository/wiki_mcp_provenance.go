@@ -386,7 +386,8 @@ func wikiDependenciesSelected(db *gorm.DB, kb string, parsed map[string]bool, se
 				// connector binding and the resource publication proof above.
 				// No TTL or cached authorization is involved.
 				p.Sources[d.ID], p.Epochs[d.ID] = old.Sources[d.ID], old.Epochs[d.ID]
-				if alias := old.SourceAliases[d.ID]; alias != "" {
+				_, witnessed := publishedMetadata[d.ID]
+				if alias := old.SourceAliases[d.ID]; alias != "" && witnessed {
 					if p.SourceAliases == nil {
 						p.SourceAliases = map[string]string{}
 					}
