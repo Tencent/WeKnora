@@ -313,14 +313,14 @@
                       <template v-if="canEdit && tagList.length">
                         <t-dropdown :options="tagDropdownOptions" trigger="click"
                           @click="(data: any) => handleEntryTagChange(entry.id, data.value as string)">
-                          <t-tag size="small" variant="light-outline" class="faq-tag-chip">
-                            <span class="tag-text">{{ getTagName(entry.tag_id) || $t('knowledgeBase.untagged') }}</span>
+                          <t-tag size="small" variant="light-outline" class="faq-tag-chip" :title="getTagName(entry)">
+                            <span class="tag-text">{{ getTagName(entry) }}</span>
                           </t-tag>
                         </t-dropdown>
                       </template>
                       <template v-else>
-                        <t-tag size="small" variant="light-outline" class="faq-tag-chip">
-                          <span class="tag-text">{{ getTagName(entry.tag_id) || $t('knowledgeBase.untagged') }}</span>
+                        <t-tag size="small" variant="light-outline" class="faq-tag-chip" :title="getTagName(entry)">
+                          <span class="tag-text">{{ getTagName(entry) }}</span>
                         </t-tag>
                       </template>
                     </div>
@@ -358,13 +358,12 @@
                     <div class="faq-list-tag" @click.stop>
                       <t-dropdown v-if="canEdit && tagList.length" :options="tagDropdownOptions" trigger="click"
                         @click="(data: any) => handleEntryTagChange(entry.id, data.value as string)">
-                        <t-tag size="small" variant="light" :title="getTagName(entry.tag_id) || $t('knowledgeBase.untagged')">
-                          <span class="faq-list-tag-text">{{ getTagName(entry.tag_id) || $t('knowledgeBase.untagged') }}</span>
+                        <t-tag size="small" variant="light" :title="getTagName(entry)">
+                          <span class="faq-list-tag-text">{{ getTagName(entry) }}</span>
                         </t-tag>
                       </t-dropdown>
-                      <t-tag v-else size="small" variant="light"
-                        :title="getTagName(entry.tag_id) || $t('knowledgeBase.untagged')">
-                        <span class="faq-list-tag-text">{{ getTagName(entry.tag_id) || $t('knowledgeBase.untagged') }}</span>
+                      <t-tag v-else size="small" variant="light" :title="getTagName(entry)">
+                        <span class="faq-list-tag-text">{{ getTagName(entry) }}</span>
                       </t-tag>
                     </div>
                   </div>
@@ -606,10 +605,10 @@
     <!-- Import Dialog -->
     <Teleport to="body">
       <Transition name="modal">
-        <div v-if="importVisible" class="faq-import-overlay" @click.self="importVisible = false">
+        <div v-if="importVisible" class="faq-import-overlay" @click.self="handleCancelImport">
           <div class="faq-import-modal">
             <!-- 关闭按钮 -->
-            <button class="close-btn" @click="importVisible = false" :aria-label="$t('general.close')">
+            <button class="close-btn" :disabled="importState.importing" @click="handleCancelImport" :aria-label="$t('general.close')">
               <svg width="20" height="20" viewBox="0 0 20 20" fill="currentColor">
                 <path d="M15 5L5 15M5 5L15 15" stroke="currentColor" stroke-width="2" stroke-linecap="round" />
               </svg>
@@ -620,7 +619,7 @@
                 <h2 class="import-title">{{ $t('knowledgeEditor.faqImport.title') }}</h2>
               </div>
 
-              <div class="faq-import-content">
+              <div class="faq-import-content" :inert="importState.importing">
                 <!-- 导入模式选择 -->
                 <div class="import-form-item">
                   <label class="import-form-label required">{{ $t('knowledgeEditor.faqImport.modeLabel') }}</label>
@@ -667,37 +666,88 @@
                   </div>
                 </div>
 
-                <!-- 预览区域 -->
-                <div v-if="importState.preview.length" class="import-preview">
+                <p v-if="awaitingKB && !importState.importing" role="status">{{ $t('faqManager.import.importInProgress') }}</p>
+                <p v-if="review.parsing" role="status">{{ $t('knowledgeEditor.faqImport.reading') }}</p>
+                <div v-if="importState.preview.length" ref="previewRef" class="import-preview">
                   <div class="preview-header">
-                    <t-icon name="file-view" size="16px" class="preview-icon" />
-                    <span class="preview-title">
-                      {{ $t('knowledgeEditor.faqImport.previewCount', { count: importState.preview.length }) }}
-                    </span>
+                    <strong>{{ review.format }}</strong>
+                    <span>{{ $t('knowledgeEditor.faqImport.previewCount', { count: importState.preview.length }) }}</span>
+                    <span>{{ $t('knowledgeEditor.faqImport.target') }} {{ kbInfo?.id === props.kbId ? kbInfo.name : '' }} ({{ props.kbId }})</span>
+                  </div>
+                  <div v-if="review.risks.length" class="risk-tools">
+                    <p>{{ $t('knowledgeEditor.faqImport.risks', {
+                      rows: risksByRow.size, cells: review.risks.length, pending: undecided.length,
+                    }) }}</p>
+                    <label>
+                      <input v-model="review.risksOnly" type="checkbox" @change="review.page = 1" />
+                      {{ $t('knowledgeEditor.faqImport.risksOnly') }}
+                    </label>
+                    <t-button v-if="undecided.length" size="small" variant="text" @click="showPending">
+                      {{ $t('knowledgeEditor.faqImport.showPending') }}
+                    </t-button>
+                    <t-button v-if="undecided.length" size="small" variant="outline" @click="splitRemaining">
+                      {{ $t('knowledgeEditor.faqImport.splitRemaining', { count: undecided.length }) }}
+                    </t-button>
                   </div>
                   <div class="preview-list">
-                    <div v-for="(item, index) in importState.preview.slice(0, 5)" :key="index" class="preview-item">
-                      <span class="preview-index">{{ index + 1 }}</span>
-                      <span class="preview-question">{{ item.standard_question }}</span>
-                    </div>
+                    <details v-for="{ index, entry, risks } in previewRows" :key="index" class="preview-item" :open="risks.length > 0">
+                      <summary>{{ index + 1 }} · {{ entry.standard_question }}</summary>
+                      <section v-for="risk in risks" :key="risk.field" class="risk-cell" :data-risk="index + risk.field">
+                        <strong>{{ fieldNames[risk.field] }} · {{ $t('knowledgeEditor.faqImport.original') }}</strong>
+                        <div class="preview-value">{{ risk.raw }}</div>
+                        <div class="risk-options">
+                          <label :class="{ selected: risk.choice === 'keep' }">
+                            <input type="radio" :name="index + risk.field" :checked="risk.choice === 'keep'"
+                              @change="chooseRisk(risk, 'keep')" />
+                            {{ $t('knowledgeEditor.faqImport.keep') }} (1)
+                            <div class="preview-value">{{ risk.raw }}</div>
+                          </label>
+                          <label :class="{ selected: risk.choice === 'split' }">
+                            <input type="radio" :name="index + risk.field" :checked="risk.choice === 'split'"
+                              @change="chooseRisk(risk, 'split')" />
+                            {{ $t('knowledgeEditor.faqImport.split') }} ({{ risk.split.length }})
+                            <ol><li v-for="(text, i) in risk.split" :key="i" class="preview-value">{{ text }}</li></ol>
+                            <small>{{ $t('knowledgeEditor.faqImport.loss', {
+                              separators: risk.split.length + risk.empty - 1, empty: risk.empty, trimmed: risk.trimmed,
+                            }) }}</small>
+                          </label>
+                        </div>
+                      </section>
+                      <div v-for="field in multiFields" :key="field" class="preview-field">
+                        <strong>{{ fieldNames[field] }}</strong>
+                        <span v-if="risks.some(risk => risk.field === field && !risk.choice)">
+                          · {{ $t('knowledgeEditor.faqImport.pendingChoice') }}
+                        </span>
+                        <template v-else>
+                          ({{ entry[field].length }})
+                          <ol><li v-for="(text, i) in entry[field]" :key="i" class="preview-value">{{ text }}</li></ol>
+                        </template>
+                      </div>
+                    </details>
                   </div>
-                  <p v-if="importState.preview.length > 5" class="preview-more">
-                    {{ $t('knowledgeEditor.faqImport.previewMore', { count: importState.preview.length - 5 }) }}
-                  </p>
+                  <t-pagination v-if="previewTotal > previewPageSize" v-model:current="review.page" size="small"
+                    :page-size="previewPageSize" :total="previewTotal" :page-size-options="[]" :total-content="false" />
+                  <p class="import-form-tip">{{ $t('knowledgeEditor.faqImport.cleanup') }}</p>
                 </div>
-
               </div>
 
               <div class="faq-import-footer">
-                <t-button theme="default" variant="outline" @click="handleCancelImport"
-                  :disabled="importState.importing && importState.taskStatus?.status === 'running'">
+                <p v-if="validationError" class="import-error" role="alert">{{ validationError }}</p>
+                <template v-if="importState.preview.length">
+                  <p v-if="importState.mode === 'append'">{{ $t('knowledgeEditor.faqImport.appendWarning') }}</p>
+                  <label v-else class="import-error">
+                    <input v-model="review.replaceConfirmed" type="checkbox" :disabled="importState.importing" />
+                    {{ $t('knowledgeEditor.faqImport.confirmReplace') }}
+                  </label>
+                </template>
+                <t-button theme="default" variant="outline" @click="handleCancelImport" :disabled="importState.importing">
                   {{ $t('common.cancel') }}
                 </t-button>
-                <t-button theme="primary" @click="handleImport" :loading="importState.importing && !importState.taskId"
-                  :disabled="importState.taskStatus?.status === 'running'">
-                  {{ importState.taskStatus?.status === 'success' ? $t('common.close') :
-                    importState.taskStatus?.status === 'failed' ? $t('common.retry') :
-                      $t('knowledgeEditor.faqImport.importButton') }}
+                <t-button :theme="importState.mode === 'replace' ? 'danger' : 'primary'" @click="handleImport"
+                  :loading="importState.importing" :disabled="!canSubmitImport">
+                  {{ importState.mode === 'replace'
+                    ? $t('knowledgeEditor.faqImport.submitReplace', { count: importState.preview.length })
+                    : $t('knowledgeEditor.faqImport.submitAppend', { count: importState.preview.length }) }}
                 </t-button>
               </div>
             </div>
@@ -888,6 +938,13 @@
   </div>
 </template>
 
+<script lang="ts">
+import { shallowReactive } from 'vue'
+
+// A POST can outlive the dialog or even this component. Keep only KB IDs across mounts.
+const awaitingReceipts = shallowReactive(new Set<string>())
+</script>
+
 <script setup lang="ts">
 import { useAssistantDataChange } from '@/utils/assistantDataChange'
 import AssistantActionButton from '@/components/assistant/AssistantActionButton.vue'
@@ -917,7 +974,10 @@ import {
   updateFAQImportResultDisplayStatus,
 } from '@/api/knowledge-base'
 import * as XLSX from 'xlsx'
-import Papa from 'papaparse'
+import {
+  CsvError, encodeFAQCsv, multiFields, parseBooleanField, parseFAQCsv, readFAQExport, splitByDelimiter,
+  type CsvRisk, type FAQEntryPayload,
+} from './faqCsv'
 import FAQTagTooltip from '@/components/FAQTagTooltip.vue'
 import KBInfoPopover from '@/components/KBInfoPopover.vue'
 import KBSwitcherDropdown from '@/components/KBSwitcherDropdown.vue'
@@ -931,12 +991,14 @@ interface FAQEntry {
   knowledge_id: string
   knowledge_base_id: string
   tag_id?: number
+  tag_name?: string
   is_enabled: boolean
   is_recommended: boolean
   standard_question: string
   similar_questions: string[]
   negative_questions: string[]
   answers: string[]
+  answer_strategy: 'all' | 'random'
   updated_at: string
   showMore?: boolean
   score?: number
@@ -946,18 +1008,6 @@ interface FAQEntry {
   similarCollapsed?: boolean
   negativeCollapsed?: boolean
   answersCollapsed?: boolean
-}
-
-interface FAQEntryPayload {
-  standard_question: string
-  similar_questions: string[]
-  negative_questions: string[]
-  answers: string[]
-  tag_id?: number
-  tag_name?: string
-  is_enabled?: boolean
-  is_recommended?: boolean
-  answer_strategy?: 'all' | 'random'
 }
 
 const props = defineProps<{
@@ -1030,6 +1080,7 @@ const canSelectEntries = computed(() => canEdit.value || canManage.value)
 const faqExportOptions = computed(() => [
   { content: t('knowledgeEditor.faqExport.exportCSV'), value: 'export_csv' },
   { content: t('knowledgeEditor.faqExport.exportJSON'), value: 'export_json' },
+  { content: t('knowledgeEditor.faqImport.legacy'), value: 'export_legacy' },
 ])
 
 // FAQ 操作：新建组（新建条目 + 导入）
@@ -1055,6 +1106,9 @@ const handleFaqAction = (data: { value: string }) => {
       break
     case 'export_csv':
       handleExportCSV()
+      break
+    case 'export_legacy':
+      handleExportFAQ('legacy')
       break
     case 'export_json':
       handleExportJSON()
@@ -1363,9 +1417,10 @@ const searchForm = reactive({
   matchCount: 10,
 })
 
-const getTagName = (tagId?: number) => {
-  if (!tagId) return t('knowledgeBase.untagged')
-  return tagMapBySeqId.value[tagId]?.name || t('knowledgeBase.untagged')
+const getTagName = (entry: FAQEntry): string => {
+  if (!entry.tag_id) return t('knowledgeBase.untagged')
+  // The selector contains only the loaded pages matching the current search.
+  return tagMapBySeqId.value[entry.tag_id]?.name || entry.tag_name || t('knowledgeBase.untagged')
 }
 
 const handleTagFilterChange = (tagIds: string[]) => {
@@ -1689,6 +1744,7 @@ const resetEditorForm = () => {
   editorForm.similar_questions = []
   editorForm.negative_questions = []
   editorForm.answers = []
+  editorForm.answer_strategy = undefined
   editorForm.tag_id = undefined
   answerInput.value = ''
   similarInput.value = ''
@@ -1703,6 +1759,7 @@ const openEditor = (entry?: FAQEntry) => {
     editorForm.similar_questions = [...(entry.similar_questions || [])]
     editorForm.negative_questions = [...(entry.negative_questions || [])]
     editorForm.answers = [...(entry.answers || [])]
+    editorForm.answer_strategy = entry.answer_strategy
     editorForm.tag_id = entry.tag_id || undefined
   } else {
     editorMode.value = 'create'
@@ -1784,6 +1841,8 @@ const handleSubmitEntry = async () => {
       await createFAQEntry(props.kbId, payload)
       MessagePlugin.success(t('knowledgeEditor.messages.createSuccess'))
     } else if (currentEntryId.value) {
+      // PUT rebuilds answer metadata and defaults a missing strategy to 'all'.
+      payload.answer_strategy = editorForm.answer_strategy
       await updateFAQEntry(props.kbId, currentEntryId.value, payload)
       MessagePlugin.success(t('knowledgeEditor.messages.updateSuccess'))
     }
@@ -1885,41 +1944,146 @@ const handleMenuDelete = (entry: FAQEntry) => {
   })
 }
 
+const review = reactive({
+  format: '',
+  parsing: false,
+  error: '',
+  risks: [] as CsvRisk[],
+  risksOnly: false,
+  page: 1,
+  replaceConfirmed: false,
+})
+const fieldNames = computed(() => ({
+  answers: t('knowledgeEditor.faq.answers'),
+  similar_questions: t('knowledgeEditor.faq.similarQuestions'),
+  negative_questions: t('knowledgeEditor.faq.negativeQuestions'),
+}))
+const risksByRow = computed(() => {
+  const rows = new Map<number, CsvRisk[]>()
+  for (const risk of review.risks) {
+    if (!rows.has(risk.index)) rows.set(risk.index, [])
+    rows.get(risk.index)?.push(risk)
+  }
+  return rows
+})
+const undecided = computed(() => review.risks.filter(risk => !risk.choice))
+const previewPageSize = 5
+const previewTotal = computed(() => review.risksOnly ? risksByRow.value.size : importState.preview.length)
+const previewRows = computed(() => {
+  const start = (review.page - 1) * previewPageSize
+  const indices = review.risksOnly
+    ? Array.from(risksByRow.value.keys()).slice(start, start + previewPageSize)
+    : importState.preview.slice(start, start + previewPageSize).map((_, i) => start + i)
+  return indices.map(index => ({
+    index, entry: importState.preview[index], risks: risksByRow.value.get(index) ?? [],
+  }))
+})
+const chooseRisk = (risk: CsvRisk, choice: 'split' | 'keep') => {
+  risk.choice = choice
+  importState.preview[risk.index][risk.field] = choice === 'keep' ? [risk.raw] : risk.split
+  review.replaceConfirmed = false
+}
+const previewRef = ref<HTMLElement>()
+const showPending = async () => {
+  const risk = undecided.value[0]
+  if (!risk) return
+  const position = review.risksOnly ? Array.from(risksByRow.value.keys()).indexOf(risk.index) : risk.index
+  review.page = Math.floor(position / previewPageSize) + 1
+  await nextTick()
+  const cell = previewRef.value?.querySelector(`[data-risk="${risk.index}${risk.field}"]`)
+  const details = cell?.closest('details')
+  if (details) details.open = true
+  cell?.querySelector('input')?.focus()
+}
+const splitRemaining = () => {
+  for (const risk of undecided.value) chooseRisk(risk, 'split')
+}
+const validationError = computed(() => {
+  if (review.error) return review.error
+  const index = importState.preview.findIndex((entry, i) =>
+    typeof entry.standard_question !== 'string' || !entry.standard_question.trim()
+    || (!entry.answers.some(answer => typeof answer === 'string' && answer.trim())
+      && !risksByRow.value.get(i)?.some(r => r.field === 'answers' && !r.choice)))
+  if (index < 0) return ''
+  const entry = importState.preview[index]
+  const question = typeof entry.standard_question === 'string' ? entry.standard_question.trim() : ''
+  return t('knowledgeEditor.faqImport.invalidRecord', {
+    index: index + 1, question, column: question ? fieldNames.value.answers : t('knowledgeEditor.faq.standardQuestion'),
+  })
+})
+const awaitingKB = computed(() => awaitingReceipts.has(props.kbId) ? props.kbId : null)
+const restoringTaskId = ref<string | null>(null)
+const canSubmitImport = computed(() => importVisible.value && !!props.kbId && !!importState.file
+  && !awaitingKB.value && !restoringTaskId.value
+  && !review.parsing && !importState.importing && !isImportInProgress.value
+  && importState.preview.length > 0 && !validationError.value && !undecided.value.length
+  && (importState.mode === 'append' || review.replaceConfirmed))
+
+watch(() => importState.mode, () => { review.replaceConfirmed = false }, { flush: 'sync' })
+let selection = 0
+const resetSelection = () => {
+  selection++
+  importState.file = null
+  importState.preview = []
+  review.parsing = false
+  review.format = ''
+  review.error = ''
+  review.risks = []
+  review.risksOnly = false
+  review.page = 1
+  review.replaceConfirmed = false
+  if (fileInputRef.value) fileInputRef.value.value = ''
+}
+
 const openImportDialog = () => {
-  // 如果正在导入，不允许打开导入对话框
-  if (importState.taskStatus?.status === 'running') {
+  if (isImportInProgress.value || importState.importing) {
     MessagePlugin.warning(t('faqManager.import.importInProgress'))
     return
   }
-  stopPolling()
-  importVisible.value = true
-  importState.file = null
-  importState.preview = []
+  resetSelection()
   importState.mode = 'append'
-  // 注意：不清除taskId和taskStatus，以便在关闭对话框后仍能看到进度
-  importState.importing = false
+  importVisible.value = true
 }
 
 const processFile = async (file: File) => {
+  if (importState.importing || !importVisible.value) return
+  resetSelection()
+  const current = selection
   importState.file = file
-
+  review.parsing = true
   try {
-    let parsed: FAQEntryPayload[] = []
-    if (file.name.endsWith('.json')) {
-      parsed = await parseJSONFile(file)
-    } else if (file.name.endsWith('.csv')) {
-      parsed = await parseCSVFile(file)
-    } else if (file.name.endsWith('.xlsx') || file.name.endsWith('.xls')) {
-      parsed = await parseExcelFile(file)
+    const name = file.name.toLowerCase()
+    if (name.endsWith('.csv')) {
+      const text = await file.text()
+      if (current !== selection) return
+      const { entries, risks, format } = parseFAQCsv(text)
+      review.format = format === 'legacy' ? t('knowledgeEditor.faqImport.legacy') : 'CSV v2'
+      review.risks = risks
+      importState.preview = entries
+    } else if (name.endsWith('.json') || name.endsWith('.xlsx') || name.endsWith('.xls')) {
+      const json = name.endsWith('.json')
+      const entries = await (json ? parseJSONFile(file) : parseExcelFile(file))
+      if (current !== selection) return
+      review.format = json ? 'JSON' : 'Excel'
+      importState.preview = entries
     } else {
-      MessagePlugin.warning(t('knowledgeEditor.faqImport.unsupportedFormat'))
-      importState.preview = []
+      review.error = t('knowledgeEditor.faqImport.unsupportedFormat')
       return
     }
-    importState.preview = parsed
-  } catch (error: any) {
-    MessagePlugin.error(error?.message || t('knowledgeEditor.faqImport.parseFailed'))
-    importState.preview = []
+    if (!importState.preview.length) review.error = t('knowledgeEditor.faqImport.previewCount', { count: 0 })
+  } catch (error) {
+    if (current !== selection) return
+    if (error instanceof CsvError && error.conflict) {
+      review.error = t('knowledgeEditor.faqImport.conflictingColumns', { first: error.conflict, second: error.column })
+    } else if (error instanceof CsvError) {
+      review.error = error.record
+        ? t('knowledgeEditor.faqImport.invalidRecord', { index: error.record, question: error.question, column: error.column })
+        : t('knowledgeEditor.faqImport.invalidHeader', { column: error.column })
+    } else {
+      review.error = t('knowledgeEditor.faqImport.parseFailed')
+    }
+  } finally {
+    if (current === selection) review.parsing = false
   }
 }
 
@@ -1943,64 +2107,6 @@ const parseJSONFile = async (file: File): Promise<FAQEntryPayload[]> => {
     throw new Error(t('knowledgeEditor.faqImport.invalidJSON'))
   }
   return data.map(normalizePayload)
-}
-
-const parseCSVFile = async (file: File): Promise<FAQEntryPayload[]> => {
-  const text = await file.text()
-
-  // 使用 papaparse 解析 CSV，自动处理引号、转义、分隔符等
-  return new Promise((resolve, reject) => {
-    Papa.parse(text, {
-      header: true,
-      skipEmptyLines: true,
-      delimiter: '', // 自动检测分隔符（逗号或制表符）
-      quoteChar: '"',
-      escapeChar: '"',
-      transformHeader: (header: string) => {
-        // 移除字段名中的括号和说明，只保留核心字段名
-        const cleaned = header.trim()
-          .replace(/\([^)]*\)/g, '') // 移除括号及内容
-          .trim()
-        // 对于中文字段名，不转换为小写；对于英文字段名，转换为小写
-        return /[\u4e00-\u9fa5]/.test(cleaned) ? cleaned : cleaned.toLowerCase()
-      },
-      complete: (results) => {
-        try {
-          const payloads: FAQEntryPayload[] = []
-          results.data.forEach((row: any) => {
-            const record: Record<string, string> = {}
-            // 将行数据转换为记录对象
-            Object.keys(row).forEach((key) => {
-              record[key] = String(row[key] || '').trim()
-            })
-
-            const isDisabled = parseBooleanField(record['是否停用'], false)
-            const answerAll = parseBooleanField(record['是否全部回复'], false)
-            const notRecommended = parseBooleanField(record['是否禁止被推荐'], false)
-            payloads.push(
-              normalizePayload({
-                standard_question: record['问题'] || record['standard_question'] || record['question'] || '',
-                answers: splitByDelimiter(record['机器人回答'] || record['answers']),
-                similar_questions: splitByDelimiter(record['相似问题'] || record['similar_questions']),
-                negative_questions: splitByDelimiter(record['反例问题'] || record['negative_questions']),
-                tag_id: record['tag_id'] ? Number(record['tag_id']) : undefined,
-                tag_name: record['标签'] || record['分类'] || record['tag_name'] || '',
-                is_enabled: isDisabled !== undefined ? !isDisabled : undefined, // 是否停用：FALSE表示启用，TRUE表示停用，所以取反
-                answer_strategy: answerAll === undefined ? undefined : answerAll ? 'all' : 'random',
-                is_recommended: notRecommended === undefined ? undefined : !notRecommended,
-              }),
-            )
-          })
-          resolve(payloads)
-        } catch (error) {
-          reject(error)
-        }
-      },
-      error: (error: Error) => {
-        reject(new Error(`CSV parse failed: ${error.message}`))
-      },
-    })
-  })
 }
 
 const parseExcelFile = async (file: File): Promise<FAQEntryPayload[]> => {
@@ -2043,37 +2149,6 @@ const parseExcelFile = async (file: File): Promise<FAQEntryPayload[]> => {
   })
 }
 
-const splitByDelimiter = (value?: string) => {
-  if (!value) return []
-  // 只使用 ## 作为分隔符，避免错误分割包含逗号、分号等内容
-  const trimmedValue = value.trim()
-  if (!trimmedValue) return []
-
-  // 如果包含 ## 分隔符，按 ## 分割
-  if (trimmedValue.includes('##')) {
-    return trimmedValue
-      .split('##')
-      .map(item => item.trim())
-      .filter(Boolean)
-  }
-
-  // 如果没有 ## 分隔符，整个值作为一个答案
-  return [trimmedValue]
-}
-
-// 解析布尔字段（支持多种格式：TRUE/FALSE, true/false, 是/否, 1/0等）
-const parseBooleanField = (value?: string, defaultValue: boolean = true): boolean | undefined => {
-  if (!value) return undefined
-  const normalized = value.trim().toUpperCase()
-  if (normalized === 'TRUE' || normalized === '1' || normalized === '是' || normalized === 'YES') {
-    return true
-  }
-  if (normalized === 'FALSE' || normalized === '0' || normalized === '否' || normalized === 'NO') {
-    return false
-  }
-  return defaultValue
-}
-
 const normalizePayload = (payload: Partial<FAQEntryPayload>): FAQEntryPayload => ({
   standard_question: payload.standard_question || '',
   answers: payload.answers?.filter(Boolean) || [],
@@ -2093,17 +2168,33 @@ const stopPolling = () => {
   }
 }
 
+let disposed = false
+let importScope = 0
 const startPolling = (taskId: string) => {
   stopPolling()
+  const scope = importScope
+  const kbId = props.kbId
+  const priorCompleted = getLastCompletedTaskId(kbId)
+  const active = () => {
+    if (scope !== importScope || taskId !== importState.taskId) return false
+    // Another tab may have finished the next batch while this progress GET was in flight.
+    if (!hasNewerImport(kbId, taskId, taskId, priorCompleted)) return true
+    followStoredImport()
+    return false
+  }
   // 保存taskId到localStorage，以便刷新后恢复
   saveTaskIdToStorage(taskId)
 
   // 记录上次已处理数量，用于判断是否需要刷新列表
   let lastProcessed = 0
+  let polling = false
 
   importState.pollingInterval = setInterval(async () => {
+    if (polling || !active()) return
+    polling = true
     try {
       const res: any = await getFAQImportProgress(taskId)
+      if (!active()) return
       const progressData = res?.data
       if (progressData) {
         // 从Redis进度数据中提取状态
@@ -2134,7 +2225,9 @@ const startPolling = (taskId: string) => {
         if (processed > lastProcessed) {
           lastProcessed = processed
           await loadEntries()
+          if (!active()) return
           await loadTags(true)
+          if (!active()) return
         }
 
         // 任务完成或失败，停止轮询（但不自动关闭进度条，让用户手动关闭）
@@ -2156,6 +2249,9 @@ const startPolling = (taskId: string) => {
               parts.push(`${t('faqManager.import.added')}: ${progressData.added_count ?? 0}`)
               parts.push(`${t('faqManager.import.merged')}: ${progressData.merged_count}`)
             }
+            if (progressData.skipped_count > 0) {
+              parts.push(`${t('faqManager.import.skipped')}: ${progressData.skipped_count}`)
+            }
             if (progressData.partial_failed_count > 0) {
               parts.push(`${t('faqManager.import.partialFailed')}: ${progressData.partial_failed_count}`)
             }
@@ -2174,11 +2270,13 @@ const startPolling = (taskId: string) => {
             entrySearchKeyword.value = ''
             overallFAQTotal.value = 0  // Reset to trigger re-fetch
             await loadEntries()
+            if (!active()) return
             await loadTags(true)
+            if (!active()) return
             await loadImportResult() // 加载最新的导入结果统计
             // 任务完成后，3秒后自动关闭进度条
             setTimeout(() => {
-              if (importState.taskStatus?.status === 'success') {
+              if (active() && importState.taskStatus?.status === 'success') {
                 handleCloseProgress()
               }
             }, 3000)
@@ -2189,60 +2287,60 @@ const startPolling = (taskId: string) => {
         }
       }
     } catch (error: any) {
+      if (!active()) return
       console.error('Failed to poll task status:', error)
       // 如果任务不存在或已过期，清除存储
       if (error?.response?.status === 404 || error?.message?.includes('not found')) {
-        clearTaskIdFromStorage()
+        clearTaskIdFromStorage(taskId)
         stopPolling()
         importState.taskId = null
         importState.taskStatus = null
       }
+    } finally {
+      polling = false
     }
   }, 3000) // 每3秒轮询一次
 }
 
 const handleCancelImport = () => {
-  stopPolling()
-  importState.importing = false
-  importState.taskId = null
-  importState.taskStatus = null
+  if (importState.importing) return
   importVisible.value = false
-  // 注意：不清除localStorage，因为任务可能还在进行中
+  resetSelection()
 }
 
 const handleCloseProgress = () => {
   stopPolling()
+  clearTaskIdFromStorage(importState.taskId)
   importState.taskId = null
   importState.taskStatus = null
-  clearTaskIdFromStorage()
 }
 
 // localStorage相关函数
-const getStorageKey = () => {
-  return `faq_import_task_${props.kbId}`
+const getStorageKey = (kbId = props.kbId) => {
+  return `faq_import_task_${kbId}`
 }
 
-const saveTaskIdToStorage = (taskId: string) => {
-  if (!props.kbId) return
+const saveTaskIdToStorage = (taskId: string, kbId = props.kbId) => {
+  if (!kbId) return
   try {
-    localStorage.setItem(getStorageKey(), taskId)
+    localStorage.setItem(getStorageKey(kbId), taskId)
   } catch (error) {
     console.error('Failed to save taskId to localStorage:', error)
   }
 }
 
-const getTaskIdFromStorage = (): string | null => {
-  if (!props.kbId) return null
+const getTaskIdFromStorage = (kbId = props.kbId): string | null => {
+  if (!kbId) return null
   try {
-    return localStorage.getItem(getStorageKey())
+    return localStorage.getItem(getStorageKey(kbId))
   } catch (error) {
     console.error('Failed to get taskId from localStorage:', error)
     return null
   }
 }
 
-const clearTaskIdFromStorage = () => {
-  if (!props.kbId) return
+const clearTaskIdFromStorage = (expected: string | null) => {
+  if (!expected || getTaskIdFromStorage() !== expected) return
   try {
     localStorage.removeItem(getStorageKey())
   } catch (error) {
@@ -2252,14 +2350,20 @@ const clearTaskIdFromStorage = () => {
 
 // 恢复导入任务状态（用于刷新后恢复）
 const restoreImportTask = async () => {
-  if (!props.kbId) return
+  if (disposed || !props.kbId) return
 
   const savedTaskId = getTaskIdFromStorage()
-  if (!savedTaskId) return
+  if (!savedTaskId || restoringTaskId.value === savedTaskId || importState.taskId) return
+  if (savedTaskId === getLastCompletedTaskId()) return
+  const scope = importScope
+  restoringTaskId.value = savedTaskId
+  const active = () => scope === importScope && !importState.taskId
+    && getTaskIdFromStorage() === savedTaskId && getLastCompletedTaskId() !== savedTaskId
 
   try {
     // 查询Redis中的进度状态
     const res: any = await getFAQImportProgress(savedTaskId)
+    if (!active()) return
     const progressData = res?.data
 
     if (progressData) {
@@ -2291,24 +2395,32 @@ const restoreImportTask = async () => {
         startPolling(savedTaskId)
       } else {
         // 任务已完成或失败，清除存储
-        clearTaskIdFromStorage()
+        clearTaskIdFromStorage(savedTaskId)
       }
     } else {
       // 任务不存在，清除存储
-      clearTaskIdFromStorage()
+      clearTaskIdFromStorage(savedTaskId)
     }
   } catch (error: any) {
+    if (!active()) return
     console.error('Failed to restore import task:', error)
     // 如果任务不存在或已过期，清除存储
     if (error?.response?.status === 404 || error?.message?.includes('not found')) {
-      clearTaskIdFromStorage()
+      clearTaskIdFromStorage(savedTaskId)
     }
+  } finally {
+    if (scope === importScope && restoringTaskId.value === savedTaskId) restoringTaskId.value = null
   }
 }
 
+// If the POST owner unmounted, a replacement view can now restore the saved receipt.
+watch(awaitingKB, (waiting, previousKB) => {
+  if (!waiting && previousKB === props.kbId) void restoreImportTask()
+}, { flush: 'sync' })
+
 // localStorage key for last completed task
-const getLastCompletedTaskKey = () => {
-  return `faq_import_last_completed_${props.kbId}`
+const getLastCompletedTaskKey = (kbId = props.kbId) => {
+  return `faq_import_last_completed_${kbId}`
 }
 
 const saveLastCompletedTaskId = (taskId: string) => {
@@ -2320,13 +2432,22 @@ const saveLastCompletedTaskId = (taskId: string) => {
   }
 }
 
-const getLastCompletedTaskId = (): string | null => {
-  if (!props.kbId) return null
+const getLastCompletedTaskId = (kbId = props.kbId): string | null => {
+  if (!kbId) return null
   try {
-    return localStorage.getItem(getLastCompletedTaskKey())
+    return localStorage.getItem(getLastCompletedTaskKey(kbId))
   } catch (error) {
     return null
   }
+}
+
+// The active key disappears after completion. Compare both KB-specific keys to
+// the IDs seen at dispatch, without relying on a task ID's timestamp or format.
+const hasNewerImport = (kbId: string, taskId: string, priorActive: string | null, priorCompleted: string | null) => {
+  const active = getTaskIdFromStorage(kbId)
+  const completed = getLastCompletedTaskId(kbId)
+  return (active !== null && active !== taskId && active !== priorActive)
+    || (completed !== null && completed !== taskId && completed !== priorCompleted && completed !== priorActive)
 }
 
 // 加载持久化的导入结果统计
@@ -2339,8 +2460,10 @@ const loadImportResult = async () => {
     return
   }
 
+  const scope = importScope
   try {
     const res: any = await getFAQImportProgress(lastTaskId)
+    if (scope !== importScope || lastTaskId !== getLastCompletedTaskId()) return
     const data = res?.data
     if (data && data.status === 'completed') {
       // 检查后端返回的 display_status，如果是 close 则不显示
@@ -2370,6 +2493,7 @@ const loadImportResult = async () => {
       importResult.value = null
     }
   } catch (error) {
+    if (scope !== importScope || lastTaskId !== getLastCompletedTaskId()) return
     console.error('Failed to load FAQ import result:', error)
     importResult.value = null
   }
@@ -2411,66 +2535,87 @@ const formatImportTime = (timeStr?: string) => {
 }
 
 const handleImport = async () => {
-  if (!importState.file || !importState.preview.length) {
-    MessagePlugin.warning(t('knowledgeEditor.faqImport.selectFile'))
-    return
-  }
-
-  // 如果任务已完成或失败，关闭对话框
-  if (importState.taskStatus?.status === 'success' || importState.taskStatus?.status === 'failed') {
-    if (importState.taskStatus.status === 'success') {
-      handleCancelImport()
-    } else {
-      // 失败时重试
-      importState.taskId = null
-      importState.taskStatus = null
-      importState.importing = false
-    }
-    return
-  }
-
+  if (!canSubmitImport.value) return
+  const scope = importScope
+  const kbId = props.kbId
+  const { preview: entries, mode, taskId: priorTaskId } = importState
+  const priorStoredId = getTaskIdFromStorage(kbId)
+  const priorCompleted = getLastCompletedTaskId(kbId)
+  awaitingReceipts.add(kbId)
   importState.importing = true
   try {
-    const res: any = await upsertFAQEntries(props.kbId, {
-      entries: importState.preview,
-      mode: importState.mode,
-    })
-
+    const res = await upsertFAQEntries(kbId, { entries, mode })
     const taskId = res?.data?.task_id
-    if (taskId) {
+    // A stale receipt still closes its original dialog, never a new selection.
+    if (taskId && hasNewerImport(kbId, taskId, priorStoredId, priorCompleted)) {
+      if (!disposed && kbId === props.kbId) restoreImportState()
+    } else if (taskId) {
+      if (disposed || kbId !== props.kbId) {
+        saveTaskIdToStorage(taskId, kbId)
+        return
+      }
+      if (importState.taskId && importState.taskId !== priorTaskId) return
       importState.taskId = taskId
       importState.taskStatus = {
-        status: 'pending',
-        progress: 0,
-        total: importState.preview.length,
-        processed: 0,
+        status: 'pending', progress: 0, total: entries.length, processed: 0,
         message: t('faqManager.import.progressHint'),
       }
-      // 开始轮询任务状态
       startPolling(taskId)
-      // 立即关闭导入对话框，进度将在列表页面顶部显示
-      importVisible.value = false
-      // 重置导入对话框状态（但保留taskId和taskStatus用于进度显示）
-      importState.file = null
-      importState.preview = []
-      importState.importing = false
-    } else {
-      // 如果没有返回任务ID，可能是旧版本API，使用同步方式
-      MessagePlugin.success(t('knowledgeEditor.faqImport.importSuccess'))
-      importVisible.value = false
-      await loadEntries()
-      importState.importing = false
     }
-  } catch (error: any) {
-    MessagePlugin.error(error?.message || t('common.operationFailed'))
-    importState.importing = false
-    stopPolling()
+    if (scope !== importScope) return
+    if (!taskId) MessagePlugin.warning(t('knowledgeEditor.faqImport.checkResult'))
+    importVisible.value = false
+    resetSelection()
+    if (!taskId) await loadEntries()
+  } catch {
+    if (scope !== importScope) return
+    review.replaceConfirmed = false
+    MessagePlugin.error(t('common.operationFailed'))
+  } finally {
+    awaitingReceipts.delete(kbId)
+    if (scope === importScope) importState.importing = false
   }
 }
 
-// 组件卸载时清理轮询
-onUnmounted(() => {
+const resetImportScope = () => {
+  importScope++
+  restoringTaskId.value = null
   stopPolling()
+  importState.importing = false
+  importState.taskId = null
+  importState.taskStatus = null
+  importResult.value = null
+  handleCancelImport()
+}
+const restoreImportState = () => {
+  void restoreImportTask()
+  void loadImportResult()
+}
+
+// Drop only this view's stale progress. The shared keys belong to the newer batch.
+const followStoredImport = () => {
+  stopPolling()
+  importState.taskId = null
+  importState.taskStatus = null
+  restoreImportState()
+}
+
+const onImportStorage = (event: StorageEvent) => {
+  if (!props.kbId || event.key !== getLastCompletedTaskKey() || !event.newValue) return
+  if (event.newValue !== getLastCompletedTaskId()) return
+  const active = getTaskIdFromStorage()
+  if (active && active !== event.newValue) return
+  followStoredImport()
+}
+
+// Lock submission for a saved task before the KB metadata request can yield.
+watch(() => props.kbId, () => {
+  resetImportScope()
+  restoreImportState()
+}, { immediate: true, flush: 'sync' })
+onUnmounted(() => {
+  disposed = true
+  resetImportScope()
 })
 
 // 下载示例文件选项
@@ -2478,6 +2623,7 @@ const downloadExampleOptions = computed(() => [
   { content: t('knowledgeEditor.faqImport.downloadExampleJSON'), value: 'json' },
   { content: t('knowledgeEditor.faqImport.downloadExampleCSV'), value: 'csv' },
   { content: t('knowledgeEditor.faqImport.downloadExampleExcel'), value: 'excel' },
+  { content: t('knowledgeEditor.faqImport.legacy'), value: 'legacy' },
 ])
 
 // 示例数据
@@ -2506,6 +2652,11 @@ const handleDownloadExample = (data: { value: string }) => {
       downloadJSONExample()
       break
     case 'csv':
+      downloadV2Csv(exampleData.map(row => ({
+        ...row, answer_strategy: 'random', is_enabled: true, is_recommended: true,
+      })), 'faq_example_v2.csv')
+      break
+    case 'legacy':
       downloadCSVExample()
       break
     case 'excel':
@@ -2528,7 +2679,12 @@ const downloadJSONExample = () => {
   URL.revokeObjectURL(url)
 }
 
-// 下载 CSV 示例
+const downloadV2Csv = (entries: FAQEntryPayload[], filename: string) => {
+  const blob = new Blob([encodeFAQCsv(entries)], { type: 'text/csv;charset=utf-8' })
+  downloadExportBlob(blob, filename)
+}
+
+// 旧版制表符示例
 const downloadCSVExample = () => {
   const headers = ['标签(必填)', '问题(必填)', '相似问题(选填-多个用##分隔)', '反例问题(选填-多个用##分隔)', '机器人回答(必填-多个用##分隔)', '是否全部回复(选填-默认FALSE)', '是否停用(选填-默认FALSE)', '是否禁止被推荐(选填-默认False 可被推荐)']
   const rows = exampleData.map((item) => {
@@ -2585,30 +2741,41 @@ const downloadExcelExample = () => {
 
 // 导出 FAQ 数据
 const exportLoading = ref(false)
-const downloadExportBlob = (blob: Blob, ext: 'csv' | 'json') => {
+const downloadExportBlob = (blob: Blob, filename: string) => {
   const url = URL.createObjectURL(blob)
   const link = document.createElement('a')
   link.href = url
-  link.download = `faq_export_${new Date().toISOString().slice(0, 10)}.${ext}`
+  link.download = filename
   document.body.appendChild(link)
   link.click()
   document.body.removeChild(link)
   URL.revokeObjectURL(url)
 }
-const handleExportFAQ = async (format: 'csv' | 'json') => {
+const handleExportFAQ = async (format: 'csv' | 'json' | 'legacy') => {
   if (!props.kbId) {
     MessagePlugin.warning(t('knowledgeBase.selectKnowledgeBase'))
     return
   }
 
   exportLoading.value = true
+  const date = new Date().toISOString().slice(0, 10)
   try {
-    const blob = await exportFAQEntries(props.kbId, format)
-    downloadExportBlob(blob, format)
+    const blob = await exportFAQEntries(props.kbId, format === 'legacy' ? 'csv' : 'json')
+    if (format === 'csv') {
+      const entries = readFAQExport(await blob.text())
+      downloadV2Csv(entries, `faq_export_v2_${date}.csv`)
+      if (!entries.length) {
+        MessagePlugin.warning(t('knowledgeEditor.faqImport.previewCount', { count: 0 }))
+        return
+      }
+    } else {
+      // Older servers may return legacy CSV even for ?format=json.
+      if (format === 'json' && !Array.isArray(JSON.parse(await blob.text()))) throw new Error('Expected JSON array')
+      downloadExportBlob(blob, `faq_export_${date}.${format === 'legacy' ? 'csv' : 'json'}`)
+    }
     MessagePlugin.success(t('knowledgeEditor.faqExport.exportSuccess'))
-  } catch (error: any) {
-    console.error('Export failed:', error)
-    MessagePlugin.error(t('knowledgeEditor.faqExport.exportFailed'))
+  } catch {
+    MessagePlugin.error(format === 'csv' ? t('knowledgeEditor.faqExport.v2Failed') : t('knowledgeEditor.faqExport.exportFailed'))
   } finally {
     exportLoading.value = false
   }
@@ -2631,11 +2798,6 @@ watch(
 
     if (!newKbId) {
       kbInfo.value = null
-      // kbId变化时，清除之前的任务状态
-      stopPolling()
-      importState.taskId = null
-      importState.taskStatus = null
-      clearTaskIdFromStorage()
       return
     }
 
@@ -2646,8 +2808,6 @@ watch(
 
     loadEntries()
     loadTags(true)
-    // 恢复导入任务状态（如果存在）
-    await restoreImportTask()
   },
   { immediate: true },
 )
@@ -2850,20 +3010,17 @@ useAssistantDataChange((changes) => {
   void loadTags(true)
 }, { areas: ['faq'] })
 
-onMounted(async () => {
+onMounted(() => {
   // Ensure shared knowledge bases are loaded before loading the knowledge list
   orgStore.fetchSharedKnowledgeBases()
   loadKnowledgeList()
   window.addEventListener('resize', handleResize)
-  // 如果已有kbId，恢复导入任务状态
-  if (props.kbId) {
-    await restoreImportTask()
-    await loadImportResult() // 加载导入结果
-  }
+  window.addEventListener('storage', onImportStorage)
 })
 
 onUnmounted(() => {
   window.removeEventListener('resize', handleResize)
+  window.removeEventListener('storage', onImportStorage)
   if (arrangeCardsTimer) {
     clearTimeout(arrangeCardsTimer)
   }
@@ -4282,7 +4439,7 @@ watch(() => entries.value.map(e => ({
 .faq-import-modal {
   position: relative;
   width: 100%;
-  max-width: 600px;
+  max-width: 820px;
   max-height: 90vh;
   background: var(--td-bg-color-container);
   border-radius: var(--app-radius-xl);
@@ -4370,8 +4527,22 @@ watch(() => entries.value.map(e => ({
   border-top: 1px solid var(--td-component-stroke);
   display: flex;
   justify-content: flex-end;
+  flex-wrap: wrap;
   gap: 12px;
   flex-shrink: 0;
+  font-size: var(--app-text-sm);
+
+  p, label {
+    flex-basis: 100%;
+    margin: 0;
+    overflow-wrap: anywhere;
+    max-height: 12vh;
+    overflow-y: auto;
+  }
+}
+
+.import-error {
+  color: var(--td-error-color);
 }
 
 // 导入表单项
@@ -4534,7 +4705,7 @@ watch(() => entries.value.map(e => ({
   margin-top: 8px;
   font-family: var(--app-font-family);
   font-size: var(--app-text-sm);
-  color: var(--td-text-color-disabled);
+  color: var(--td-text-color-secondary);
   line-height: 18px;
 }
 
@@ -4547,82 +4718,80 @@ watch(() => entries.value.map(e => ({
   border-radius: var(--app-radius-md);
 }
 
-.preview-header {
+.preview-header, .risk-tools {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
-  gap: 8px;
+  gap: 8px 16px;
   margin-bottom: 12px;
-  padding-bottom: 12px;
-  border-bottom: 1px solid var(--td-component-stroke);
+  overflow-wrap: anywhere;
 }
 
-.preview-icon {
-  color: var(--td-brand-color);
-  flex-shrink: 0;
-}
-
-.preview-title {
-  font-family: var(--app-font-family);
-  font-size: var(--app-text-base);
-  font-weight: 500;
-  color: var(--td-text-color-primary);
+.risk-tools {
+  p {
+    margin: 0;
+    width: 100%;
+    color: var(--td-text-color-primary);
+    padding-left: 10px;
+    border-left: 3px solid var(--td-warning-color);
+  }
 }
 
 .preview-list {
   display: flex;
   flex-direction: column;
   gap: 8px;
-  margin-bottom: 8px;
+  margin-bottom: 12px;
 }
 
 .preview-item {
-  display: flex;
-  align-items: flex-start;
-  gap: 12px;
-  padding: 10px 12px;
+  padding: 12px;
   background: var(--td-bg-color-container);
   border: 1px solid var(--td-component-stroke);
   border-radius: var(--app-radius-sm);
-  transition: all var(--app-motion-base) ease;
+  overflow-wrap: anywhere;
 
-  &:hover {
-    border-color: var(--td-brand-color);
-    box-shadow: 0 2px 4px color-mix(in srgb, var(--td-brand-color) 8%, transparent);
+  summary {
+    cursor: pointer;
+    font-weight: 500;
+  }
+
+  ol {
+    padding-left: 22px;
+    margin: 0;
   }
 }
 
-.preview-index {
-  flex-shrink: 0;
-  width: 20px;
-  height: 20px;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  background: linear-gradient(135deg, var(--td-brand-color) 0%, var(--td-brand-color-active) 100%);
-  color: var(--td-text-color-anti);
-  border-radius: var(--app-radius-xs);
-  font-family: var(--app-font-family);
-  font-size: var(--app-text-sm);
-  font-weight: 600;
+.preview-field, .risk-cell {
+  margin-top: 12px;
 }
 
-.preview-question {
-  flex: 1;
-  font-family: var(--app-font-family);
-  font-size: var(--app-text-md);
-  color: var(--td-text-color-primary);
-  line-height: 1.5;
-  word-break: break-word;
+.preview-value {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
 }
 
-.preview-more {
+.risk-options {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 240px), 1fr));
+  gap: 8px;
   margin-top: 8px;
-  padding-top: 8px;
-  border-top: 1px solid var(--td-component-stroke);
-  font-family: var(--app-font-family);
-  font-size: var(--app-text-sm);
-  color: var(--td-text-color-secondary);
-  text-align: center;
+
+  label {
+    padding: 10px;
+    border: 1px solid var(--td-component-stroke);
+    border-radius: var(--app-radius-sm);
+    cursor: pointer;
+
+    &.selected {
+      border-color: var(--td-brand-color);
+      background: var(--td-brand-color-light);
+    }
+  }
+
+  small {
+    color: var(--td-text-color-secondary);
+  }
 }
 
 // 响应式布局由 JavaScript 动态计算，这里不需要媒体查询
