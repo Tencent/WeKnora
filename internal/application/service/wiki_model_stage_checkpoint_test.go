@@ -133,7 +133,9 @@ func TestWikiCandidateStagePostgresReusesReorderedPreviousSlugs(t *testing.T) {
 	rc := redis.NewClient(&redis.Options{Addr: server.Addr()})
 	t.Cleanup(func() { _ = rc.Close() })
 	models := &wikiStageModels{model: &types.Model{ID: "capture", TenantID: 1, Name: "checkpoint-model"}}
-	model := &wikiStageChat{templateCaptureChatModel: templateCaptureChatModel{response: `{"entities":[],"concepts":[]}`}}
+	model := &wikiStageChat{
+		templateCaptureChatModel: templateCaptureChatModel{response: `{"entities":[],"concepts":[]}`},
+	}
 	run := func(slugs map[string]bool) {
 		svc := &wikiIngestService{redisClient: rc, modelService: models, wikiService: pages}
 		_, _, _, err := svc.extractCandidateSlugs(begin(), model, "public-two", "public-two-doc", "op-1",
