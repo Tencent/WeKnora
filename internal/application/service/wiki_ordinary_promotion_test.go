@@ -9,6 +9,7 @@ import (
 
 	"github.com/Tencent/WeKnora/internal/application/repository"
 	"github.com/Tencent/WeKnora/internal/types"
+	"github.com/Tencent/WeKnora/internal/types/interfaces"
 	"github.com/google/uuid"
 	"github.com/stretchr/testify/require"
 	"gorm.io/gorm"
@@ -68,7 +69,8 @@ func TestWikiInputTracePostgresOrdinaryPromotionKeepsExactInputs(t *testing.T) {
 	require.NoError(t, pageRepo.Create(traced, page))
 	var sealBefore repository.WikiMCPProvenance
 	require.NoError(t, db.Where("page_id=?", page.ID).Take(&sealBefore).Error)
-	require.NoError(t, repository.NewKnowledgeRepository(db).PromoteOrdinarySink(context.Background(), receipt))
+	sink := repository.NewKnowledgeRepository(db).(interfaces.OrdinarySinkRepository)
+	require.NoError(t, sink.PromoteOrdinarySink(context.Background(), receipt))
 	after, err := begin(db)
 	require.NoError(t, err)
 	newEpoch, newInputs, ok := repository.WikiPhysicalSourceFingerprints(after, []string{id})
@@ -84,9 +86,10 @@ func TestWikiInputTracePostgresOrdinaryPromotionKeepsExactInputs(t *testing.T) {
 	require.NoError(t, db.Where("page_id=?", page.ID).Take(&sealAfter).Error)
 	require.Equal(t, sealBefore, sealAfter)
 	for name, mutation := range map[string]string{
-		"actual content":   "UPDATE chunks SET content=content || ' changed' WHERE knowledge_id='public-two-doc'",
-		"file revision":    "UPDATE knowledges SET file_hash='changed' WHERE id='public-two-doc'",
-		"metadata":         "UPDATE knowledges SET metadata=metadata || '{\"commit_sha\":\"changed\"}' WHERE id='public-two-doc'",
+		"actual content": "UPDATE chunks SET content=content || ' changed' WHERE knowledge_id='public-two-doc'",
+		"file revision":  "UPDATE knowledges SET file_hash='changed' WHERE id='public-two-doc'",
+		"metadata": "UPDATE knowledges SET metadata=metadata || '{\"commit_sha\":\"changed\"}' " +
+			"WHERE id='public-two-doc'",
 		"missing dispatch": "DELETE FROM task_pending_ops WHERE scope='knowledge_dispatch' AND scope_id='public-two-doc'",
 		"wrong dispatch source": "UPDATE task_pending_ops SET payload=jsonb_set(payload,'{source_id}','\"wrong\"') " +
 			"WHERE scope='knowledge_dispatch' AND scope_id='public-two-doc'",
