@@ -1787,7 +1787,10 @@ func (s *wikiIngestService) mapOneDocumentRecovered(
 		updates = reconcileWikiDerivedRefresh(ctx, op, updates)
 		for i := range updates {
 			updates[i].InputTrace = input
-			updates[i].RetryExisting = op.retrying
+			// The exact original Map plan has already completed, even when a
+			// deadline handoff left fail_count unchanged. Current page/source
+			// proofs still decide whether each contribution can be skipped.
+			updates[i].RetryExisting = true
 		}
 		return result, updates, nil
 	}

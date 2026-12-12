@@ -28,6 +28,13 @@ type wikiSourceMapCheckpoint struct {
 	PayloadHash string           `json:"payload_hash"`
 }
 
+// WikiSourceMapStorageAvailable keeps ordinary durable resumption limited to
+// the PostgreSQL implementation. It grants no input or publication authority.
+func WikiSourceMapStorageAvailable(repo interfaces.WikiPageRepository) bool {
+	r, ok := repo.(*wikiPageRepository)
+	return ok && r != nil && r.db != nil && r.db.Name() == "postgres"
+}
+
 func canonicalMapPayload(data []byte) (string, error) {
 	decoder := json.NewDecoder(bytes.NewReader(data))
 	decoder.UseNumber()
