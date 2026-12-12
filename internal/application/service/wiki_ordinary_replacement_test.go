@@ -19,6 +19,7 @@ func TestWikiInputTracePostgresReplacementDoesNotConsumeRetiringVersion(t *testi
 	if os.Getenv("WIKI_HISTORY_POSTGRES_DSN") == "" {
 		t.Skip("requires isolated PostgreSQL")
 	}
+	t.Setenv("KNOWHUB_WIKI_DOCUMENT_SELECTION", "true")
 	t.Setenv("KNOWHUB_WIKI_DOCUMENT_SELECTION_KBS", "public-two")
 	t.Setenv("KNOWHUB_GITLAB_LIVE_AUTHORIZATION", "false")
 	f := wikiPendingRegenerationFixture(t)
