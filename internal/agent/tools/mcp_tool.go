@@ -7,7 +7,9 @@ import (
 	"encoding/hex"
 	"encoding/json"
 	"fmt"
+	"net/http"
 	"reflect"
+	"slices"
 	"sort"
 	"strconv"
 	"strings"
@@ -15,6 +17,7 @@ import (
 	"time"
 
 	"github.com/Tencent/WeKnora/internal/agent/approval"
+	"github.com/Tencent/WeKnora/internal/agent/collaboration"
 	"github.com/Tencent/WeKnora/internal/agent/hitl"
 	"github.com/Tencent/WeKnora/internal/agent/policy"
 	"github.com/Tencent/WeKnora/internal/logger"
@@ -45,6 +48,7 @@ type MCPTool struct {
 	service    *types.MCPService
 	mcpTool    *types.MCPTool
 	mcpManager *mcp.MCPManager
+	lookup     MCPServiceLookup
 	gate       approval.MCPApproval // optional human approval before CallTool (issue #1173)
 	// authWaitTimeoutSeconds carries the agent-level, user-configured OAuth wait
 	// timeout (seconds) applied when a tool call triggers in-conversation auth.
@@ -168,6 +172,39 @@ func (t *MCPTool) callToolTimeout(engineTimeout time.Duration) time.Duration {
 	return engineTimeout
 }
 
+func mcpDynamicMappings(s *types.MCPService) []types.MCPDynamicHeader {
+	if s.AuthConfig == nil || len(s.AuthConfig.DynamicHeaders) == 0 {
+		return nil
+	}
+	return s.AuthConfig.DynamicHeaders
+}
+
+// A prompt, OAuth grant or retry can outlive both the credential and the
+// permission to send it to this endpoint. Never apply a new mapping on a
+// connection opened for the previous configuration.
+func (t *MCPTool) toolHeaderResolver(sessionID string) mcp.ToolHeaderResolver {
+	svc := t.service
+	// Even an initially unmapped service may gain a required header while
+	// a prompt is open. Catalog tools therefore always recheck the service.
+	if t.lookup == nil && len(mcpDynamicMappings(svc)) == 0 {
+		return nil
+	}
+	return func(ctx context.Context) (http.Header, error) {
+		headers, err := t.mcpManager.DynamicHeaders(ctx, svc, sessionID)
+		if err != nil || t.lookup == nil {
+			return headers, err
+		}
+		current, err := t.lookup(ctx, svc.TenantID, svc.ID)
+		if err != nil || current == nil || !current.Enabled || current.ID != svc.ID ||
+			current.TenantID != svc.TenantID ||
+			!slices.Equal(mcpDynamicMappings(current), mcpDynamicMappings(svc)) ||
+			types.MCPConfigFingerprint(current) != types.MCPConfigFingerprint(svc) {
+			return nil, fmt.Errorf("MCP service or header configuration changed or is unavailable; rediscover the tool")
+		}
+		return headers, nil
+	}
+}
+
 // Execute executes the MCP tool
 func (t *MCPTool) Execute(ctx context.Context, args json.RawMessage) (*types.ToolResult, error) {
 	logger.GetLogger(ctx).Infof("Executing MCP tool: %s from service: %s", t.mcpTool.Name, t.service.Name)
@@ -205,6 +242,19 @@ func (t *MCPTool) Execute(ctx context.Context, args json.RawMessage) (*types.Too
 	execMeta, _ := ToolExecFromContext(ctx)
 	callWindowDerived := false
 
+	// Capture only the session identity. A connection, OAuth grant or schema
+	// lookup can outlive a secret, so the client resolves it at each send.
+	resolveHeaders := t.toolHeaderResolver(dynamicHeaderSessionID(ctx, execMeta))
+	checkRequired := func(ctx context.Context) error {
+		for _, mapping := range mcpDynamicMappings(t.service) {
+			if mapping.Required {
+				_, err := resolveHeaders(ctx)
+				return err
+			}
+		}
+		return nil
+	}
+
 	// Human approval gate for dangerous tools (issue #1173)
 	if t.gate != nil {
 		tenantID, _ := types.TenantIDFromContext(ctx)
@@ -238,6 +288,11 @@ func (t *MCPTool) Execute(ctx context.Context, args json.RawMessage) (*types.Too
 				if resumed {
 					decision = t.gate.ResumeDecision(waitCtx, meta.Answered, meta.EventBus)
 				} else {
+					// A new prompt needs its prerequisites. An answered one
+					// must always be consumed, even if a secret expired.
+					if err := checkRequired(ctx); err != nil {
+						return &types.ToolResult{Success: false, Error: err.Error()}, nil
+					}
 					var grant, grantScope string
 					if policy.Pregrantable(action) {
 						grant, grantScope = t.approvalGrant(ctx)
@@ -253,6 +308,7 @@ func (t *MCPTool) Execute(ctx context.Context, args json.RawMessage) (*types.Too
 						}
 					}
 					decision, waitErr = t.gate.RequestAndWait(waitCtx, approval.PendingRequest{
+						MCPBinding:      t.approvalBinding(),
 						Snapshot:        snapshot,
 						SnapshotVersion: snapshotVersion,
 						// The user answers from their own workspace, which differs
@@ -299,6 +355,12 @@ func (t *MCPTool) Execute(ctx context.Context, args json.RawMessage) (*types.Too
 					}, nil
 				}
 				defer t.gate.MarkExecuted(ctx, decision.PendingID)
+				if resumed && !t.matchesApproval(meta.Answered) {
+					return &types.ToolResult{
+						Success: false,
+						Error:   "MCP service or tool changed during approval. Request a new approval before calling.",
+					}, nil
+				}
 				if len(decision.ModifiedArgs) > 0 {
 					args = decision.ModifiedArgs
 					if err := t.ValidateArguments(args); err != nil {
@@ -330,9 +392,17 @@ func (t *MCPTool) Execute(ctx context.Context, args json.RawMessage) (*types.Too
 		}
 	}
 
+	// Avoid opening a connection or prompting for OAuth if the service
+	// cannot be called, including after an approval wait.
+	if err := checkRequired(ctx); err != nil {
+		return &types.ToolResult{Success: false, Error: err.Error()}, nil
+	}
 	isStdio := t.service.TransportType == types.MCPTransportStdio
 	meta := execMeta
 	oauthSess := oauthSessionFromToolExec(ctx, meta).withAuthWaitTimeout(t.authWaitTimeoutSeconds)
+	if oauthSess != nil {
+		oauthSess.ExecTimeout = t.callToolTimeout(oauthSess.ExecTimeout)
+	}
 	toolCallID := ""
 	if meta != nil {
 		toolCallID = meta.ToolCallID
@@ -355,9 +425,10 @@ func (t *MCPTool) Execute(ctx context.Context, args json.RawMessage) (*types.Too
 	// the saved directory this tool was described from.
 	var callClient mcp.MCPClient
 	connectAndCall := func(callCtx context.Context) (*mcp.CallToolResult, error) {
-		client, err := getOrCreateMCPClientWithOAuthRetry(
+		client, callCtx, cancel, err := getOrCreateMCPClientWithOAuthRetry(
 			callCtx, t.mcpManager, t.service, t.gate, oauthSess, t.mcpTool.Name, toolCallID,
 		)
+		defer cancel()
 		if err != nil {
 			return nil, err
 		}
@@ -375,14 +446,15 @@ func (t *MCPTool) Execute(ctx context.Context, args json.RawMessage) (*types.Too
 		if err := hitl.CheckDelegation(callCtx); err != nil {
 			return nil, err
 		}
-		result, err := client.CallTool(callCtx, t.mcpTool.Name, input)
+		result, err := client.CallTool(callCtx, t.mcpTool.Name, input, resolveHeaders)
 		if err != nil && !isStdio && callCtx.Err() == nil && mcp.IsToolCallRetrySafe(err) {
 			logger.GetLogger(callCtx).Warnf("MCP tool call failed, retrying with fresh connection: %v", err)
 			_ = client.Disconnect()
 
-			client, err = getOrCreateMCPClientWithOAuthRetry(
+			client, callCtx, cancel, err = getOrCreateMCPClientWithOAuthRetry(
 				callCtx, t.mcpManager, t.service, t.gate, oauthSess, t.mcpTool.Name, toolCallID,
 			)
+			defer cancel()
 			if err != nil {
 				return nil, err
 			}
@@ -390,7 +462,7 @@ func (t *MCPTool) Execute(ctx context.Context, args json.RawMessage) (*types.Too
 			if err := hitl.CheckDelegation(callCtx); err != nil {
 				return nil, err
 			}
-			result, err = client.CallTool(callCtx, t.mcpTool.Name, input)
+			result, err = client.CallTool(callCtx, t.mcpTool.Name, input, resolveHeaders)
 		}
 		return result, err
 	}
@@ -465,6 +537,20 @@ func (t *MCPTool) Execute(ctx context.Context, args json.RawMessage) (*types.Too
 		Data:    data,
 		Images:  images,
 	}, nil
+}
+
+// dynamicHeaderSessionID is the session whose secrets a call reads. A
+// delegated sub-agent runs in its own session that external callers never
+// see, so it reads the secrets of the conversation that delegated to it. A
+// forked conversation is a new session and starts without secrets.
+func dynamicHeaderSessionID(ctx context.Context, meta *ToolExecContext) string {
+	if b := collaboration.FromContext(ctx); b != nil && b.Child != nil {
+		return b.Scope.SessionID
+	}
+	if meta != nil {
+		return meta.SessionID
+	}
+	return ""
 }
 
 // appendMCPStructuredContent makes structured results visible to the model,
@@ -848,6 +934,7 @@ func RegisterMCPTools(
 				}
 				seen[definition.Name] = true
 				tool := NewMCPTool(service, definition, mcpManager, gate, authWaitTimeoutSeconds)
+				tool.lookup = lookup
 				tool.serverInstructions = directory.instructions
 				tool.serverVersion = directory.server.Version
 				if directory.saved {
@@ -892,9 +979,10 @@ func loadMCPServiceTools(
 	if meta, ok := ToolExecFromContext(ctx); ok && meta != nil {
 		toolCallID = meta.ToolCallID
 	}
-	client, err := getOrCreateMCPClientWithOAuthRetry(
+	client, ctx, done, err := getOrCreateMCPClientWithOAuthRetry(
 		ctx, mcpManager, service, gate, regOAuth, "", toolCallID,
 	)
+	defer done()
 	if err != nil {
 		logger.GetLogger(ctx).Errorf("Failed to create MCP client for service %s: %v", service.Name, err)
 		return nil, err
@@ -921,9 +1009,10 @@ func loadMCPServiceTools(
 			Warnf("Failed to list tools from MCP service %s (will retry with fresh connection): %v", service.Name, err)
 		_ = client.Disconnect()
 
-		client, err = getOrCreateMCPClientWithOAuthRetry(
+		client, ctx, done, err = getOrCreateMCPClientWithOAuthRetry(
 			ctx, mcpManager, service, gate, regOAuth, "", toolCallID,
 		)
+		defer done()
 		if err != nil {
 			logger.GetLogger(ctx).Errorf("Failed to reconnect MCP client for service %s: %v", service.Name, err)
 			return nil, err
@@ -1089,12 +1178,33 @@ func (t *MCPTool) directoryDrift(client mcp.MCPClient) string {
 	return ""
 }
 
-// approvalGrant is what approving a call of this tool may allow for the rest
-// of the session: calls of the same tool while its argument schema stays the
-// same, so a changed tool asks again.
+// A suspended call is rebuilt from the current directory. Keep the original
+// destination and contract bound to both its prompt and any remembered grant.
+// Secret values are deliberately excluded so credentials can rotate.
+func (t *MCPTool) approvalBinding() string {
+	s := t.service
+	raw, _ := json.Marshal([]any{
+		s.TenantID, s.ID, s.TransportType, s.URL, mcpDynamicMappings(s), t.mcpTool.Name, string(t.mcpTool.InputSchema),
+	})
+	sum := sha256.Sum256(raw)
+	return hex.EncodeToString(sum[:])
+}
+
+func (t *MCPTool) matchesApproval(prompt *types.AgentPrompt) bool {
+	var req types.ToolApprovalPromptRequest
+	if len(prompt.Request) != 0 && json.Unmarshal(prompt.Request, &req) != nil {
+		return false
+	}
+	if req.MCPBinding == "" {
+		// Legacy prompts predate dynamic mappings. Only honor one if the
+		// service has not changed since it was issued.
+		return len(mcpDynamicMappings(t.service)) == 0 && !t.service.UpdatedAt.After(prompt.CreatedAt)
+	}
+	return req.MCPBinding == t.approvalBinding()
+}
+
 func (t *MCPTool) approvalGrant(ctx context.Context) (grant, scope string) {
-	sum := sha256.Sum256(t.mcpTool.InputSchema)
-	grant = "mcp:" + t.service.ID + "/" + t.mcpTool.Name + "#" + hex.EncodeToString(sum[:6])
+	grant = "mcp:" + t.service.ID + "/" + t.mcpTool.Name + "#" + t.approvalBinding()[:12]
 	if strings.HasPrefix(types.LanguageFromContextOrDefault(ctx), "zh") {
 		return grant, fmt.Sprintf("调用 %s 的工具 %s", t.service.Name, t.mcpTool.Name)
 	}

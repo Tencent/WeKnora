@@ -3,6 +3,7 @@ package repository
 import (
 	"context"
 	"errors"
+	"time"
 
 	"github.com/Tencent/WeKnora/internal/types"
 	"github.com/Tencent/WeKnora/internal/types/interfaces"
@@ -99,7 +100,6 @@ func (r *mcpServiceRepository) ListByIDs(
 func (r *mcpServiceRepository) Update(ctx context.Context, service *types.MCPService) error {
 	// Build update map with only non-zero fields (except enabled which should always be updated if set)
 	updateMap := make(map[string]interface{})
-	updateMap["updated_at"] = service.UpdatedAt
 
 	// Always include enabled field if it's being updated (service layer ensures it's set correctly)
 	updateMap["enabled"] = service.Enabled
@@ -134,13 +134,19 @@ func (r *mcpServiceRepository) Update(ctx context.Context, service *types.MCPSer
 		updateMap["advanced_config"] = service.AdvancedConfig
 	}
 
-	return r.db.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
+	var updatedAt time.Time
+	err := r.db.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
 		var current types.MCPService
 		err := tx.Clauses(clause.Locking{Strength: "UPDATE"}).
-			Select("id", "url", "transport_type", "auth_config", "headers").
+			Select("id", "url", "transport_type", "auth_config", "headers", "updated_at").
 			Where("id = ? AND tenant_id = ?", service.ID, service.TenantID).First(&current).Error
 		if err != nil {
 			return err
+		}
+		// The service layer merges partial edits into the row it read. An
+		// unrelated edit must not restore a concurrently revoked mapping.
+		if !current.UpdatedAt.Equal(service.UpdatedAt) {
+			return types.ErrMCPServiceChanged
 		}
 		moved := service.TransportType != "" && current.TransportType != service.TransportType
 		if service.URL != nil && (current.URL == nil || *current.URL != *service.URL) {
@@ -151,9 +157,18 @@ func (r *mcpServiceRepository) Update(ctx context.Context, service *types.MCPSer
 				return err
 			}
 		}
+		updatedAt = time.Now().UTC().Truncate(time.Microsecond)
+		if !updatedAt.After(current.UpdatedAt) {
+			updatedAt = current.UpdatedAt.Add(time.Microsecond)
+		}
+		updateMap["updated_at"] = updatedAt
 		return tx.Model(&types.MCPService{}).
 			Where("id = ? AND tenant_id = ?", service.ID, service.TenantID).Updates(updateMap).Error
 	})
+	if err == nil {
+		service.UpdatedAt = updatedAt
+	}
+	return err
 }
 
 // Check the current row under the update lock. A stale credential edit may
@@ -168,7 +183,7 @@ func checkMCPEndpointMove(tx *gorm.DB, current, next *types.MCPService) error {
 	if (next.Headers == nil && len(current.Headers) != 0) || len(next.Headers) > 0 ||
 		(current.AuthConfig != nil && auth == nil) ||
 		(auth != nil && (auth.APIKey != "" || auth.Token != "" || auth.ClientSecret != "" ||
-			len(auth.CustomHeaders) != 0)) {
+			len(auth.CustomHeaders) != 0 || len(auth.DynamicHeaders) != 0)) {
 		return errors.New("reload the MCP service before updating credentials")
 	}
 	// Changing the visible auth mode does not revoke prior users' OAuth grants.

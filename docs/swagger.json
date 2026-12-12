@@ -13073,7 +13073,7 @@
                 }
             },
             "put": {
-                "description": "更新MCP服务配置",
+                "description": "更新 MCP 服务配置。更换地址或传输方式会清除动态请求头映射，需在保存后重新配置。",
                 "consumes": [
                     "application/json"
                 ],
@@ -13127,6 +13127,12 @@
                         "schema": {
                             "$ref": "#/definitions/github_com_Tencent_WeKnora_internal_errors.AppError"
                         }
+                    },
+                    "409": {
+                        "description": "服务已被修改，请重新加载后再保存",
+                        "schema": {
+                            "$ref": "#/definitions/github_com_Tencent_WeKnora_internal_errors.AppError"
+                        }
                     }
                 },
                 "security": [
@@ -13144,7 +13150,7 @@
                     "role": "admin",
                     "target": "mcp_service.get"
                 },
-                "x-agent-hint": "Changes the listed settings of an MCP service; a field left out is kept. Turning a service off stops every agent from using it. Changing url or transport_type drops the API key, token and custom headers saved for the old address, so give the user open_page with mcp_service_id to enter them again; a service that uses OAuth cannot be moved here. Built-in services cannot be changed."
+                "x-agent-hint": "Changes the listed settings of an MCP service. Turning a service off stops every agent from using it. Changing url or transport_type clears dynamic header mappings, API keys, tokens and custom headers. Reconfigure mappings separately via the API. Give the user open_page with mcp_service_id to re-enter credentials. OAuth services cannot be moved here. Built-in services cannot be changed."
             },
             "delete": {
                 "description": "删除指定的MCP服务",
@@ -13262,6 +13268,12 @@
                         "schema": {
                             "$ref": "#/definitions/github_com_Tencent_WeKnora_internal_errors.AppError"
                         }
+                    },
+                    "409": {
+                        "description": "服务已被修改，请重新加载后再保存",
+                        "schema": {
+                            "$ref": "#/definitions/github_com_Tencent_WeKnora_internal_errors.AppError"
+                        }
                     }
                 },
                 "security": [
@@ -13312,6 +13324,12 @@
                     },
                     "404": {
                         "description": "服务不存在",
+                        "schema": {
+                            "$ref": "#/definitions/github_com_Tencent_WeKnora_internal_errors.AppError"
+                        }
+                    },
+                    "409": {
+                        "description": "服务已被修改，请重新加载后再保存",
                         "schema": {
                             "$ref": "#/definitions/github_com_Tencent_WeKnora_internal_errors.AppError"
                         }
@@ -19434,6 +19452,186 @@
                     },
                     "404": {
                         "description": "会话不存在",
+                        "schema": {
+                            "$ref": "#/definitions/github_com_Tencent_WeKnora_internal_errors.AppError"
+                        }
+                    }
+                },
+                "security": [
+                    {
+                        "Bearer": []
+                    },
+                    {
+                        "ApiKeyAuth": []
+                    }
+                ]
+            }
+        },
+        "/sessions/{id}/secrets": {
+            "get": {
+                "description": "仅会话所有者可列出未过期且可解密的密钥名称、更新时间和过期时间。响应不含密钥值。",
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "会话"
+                ],
+                "summary": "列出会话密钥",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "会话ID",
+                        "name": "id",
+                        "in": "path",
+                        "required": true
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "success, data: 以名称为键的 types.SessionSecretStatus",
+                        "schema": {
+                            "type": "object",
+                            "additionalProperties": true
+                        }
+                    },
+                    "404": {
+                        "description": "会话不存在",
+                        "schema": {
+                            "$ref": "#/definitions/github_com_Tencent_WeKnora_internal_errors.AppError"
+                        }
+                    },
+                    "503": {
+                        "description": "服务器未配置 SYSTEM_AES_KEY",
+                        "schema": {
+                            "$ref": "#/definitions/github_com_Tencent_WeKnora_internal_errors.AppError"
+                        }
+                    }
+                },
+                "security": [
+                    {
+                        "Bearer": []
+                    },
+                    {
+                        "ApiKeyAuth": []
+                    }
+                ]
+            }
+        },
+        "/sessions/{id}/secrets/{name}": {
+            "put": {
+                "description": "创建或替换会话的一个只写密钥。在 MCP 服务的 auth_config.dynamic_headers 中映射该名称后，\n调用该服务的工具时以请求头发送此值。仅映射至可信服务，服务不得回显凭据。\n名称为 1-64 个小写字母、数字或下划线。仅会话所有者可调用。",
+                "consumes": [
+                    "application/json"
+                ],
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "会话"
+                ],
+                "summary": "设置会话密钥",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "会话ID",
+                        "name": "id",
+                        "in": "path",
+                        "required": true
+                    },
+                    {
+                        "type": "string",
+                        "description": "密钥名称",
+                        "name": "name",
+                        "in": "path",
+                        "required": true
+                    },
+                    {
+                        "description": "密钥值与可选的过期时间",
+                        "name": "request",
+                        "in": "body",
+                        "required": true,
+                        "schema": {
+                            "$ref": "#/definitions/internal_handler_session.SetSessionSecretRequest"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "success, data: types.SessionSecretStatus（不含值）",
+                        "schema": {
+                            "type": "object",
+                            "additionalProperties": true
+                        }
+                    },
+                    "400": {
+                        "description": "请求参数错误",
+                        "schema": {
+                            "$ref": "#/definitions/github_com_Tencent_WeKnora_internal_errors.AppError"
+                        }
+                    },
+                    "404": {
+                        "description": "会话不存在",
+                        "schema": {
+                            "$ref": "#/definitions/github_com_Tencent_WeKnora_internal_errors.AppError"
+                        }
+                    },
+                    "503": {
+                        "description": "服务器未配置 SYSTEM_AES_KEY",
+                        "schema": {
+                            "$ref": "#/definitions/github_com_Tencent_WeKnora_internal_errors.AppError"
+                        }
+                    }
+                },
+                "security": [
+                    {
+                        "Bearer": []
+                    },
+                    {
+                        "ApiKeyAuth": []
+                    }
+                ]
+            },
+            "delete": {
+                "description": "删除会话的一个密钥。密钥不存在时返回 404。仅会话所有者可调用。",
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "会话"
+                ],
+                "summary": "删除会话密钥",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "会话ID",
+                        "name": "id",
+                        "in": "path",
+                        "required": true
+                    },
+                    {
+                        "type": "string",
+                        "description": "密钥名称",
+                        "name": "name",
+                        "in": "path",
+                        "required": true
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "success: true",
+                        "schema": {
+                            "type": "object",
+                            "additionalProperties": true
+                        }
+                    },
+                    "404": {
+                        "description": "会话或密钥不存在",
+                        "schema": {
+                            "$ref": "#/definitions/github_com_Tencent_WeKnora_internal_errors.AppError"
+                        }
+                    },
+                    "503": {
+                        "description": "服务器未配置 SYSTEM_AES_KEY",
                         "schema": {
                             "$ref": "#/definitions/github_com_Tencent_WeKnora_internal_errors.AppError"
                         }
@@ -26693,6 +26891,13 @@
                         "type": "string"
                     }
                 },
+                "dynamic_headers": {
+                    "description": "DynamicHeaders lists header and session secret names, never values.",
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/github_com_Tencent_WeKnora_internal_types.MCPDynamicHeader"
+                    }
+                },
                 "scopes": {
                     "type": "array",
                     "items": {
@@ -32958,6 +33163,40 @@
                 "MCPAuthAPIKey",
                 "MCPAuthBearer",
                 "MCPAuthOAuth"
+            ]
+        },
+        "github_com_Tencent_WeKnora_internal_types.MCPDynamicHeader": {
+            "type": "object",
+            "properties": {
+                "header": {
+                    "type": "string"
+                },
+                "name": {
+                    "type": "string"
+                },
+                "required": {
+                    "description": "Required makes a call fail, before any approval prompt and without\ncontacting the server, when the session has no value for Name.",
+                    "type": "boolean"
+                },
+                "source": {
+                    "enum": [
+                        "session_secret"
+                    ],
+                    "allOf": [
+                        {
+                            "$ref": "#/definitions/github_com_Tencent_WeKnora_internal_types.MCPDynamicHeaderSource"
+                        }
+                    ]
+                }
+            }
+        },
+        "github_com_Tencent_WeKnora_internal_types.MCPDynamicHeaderSource": {
+            "type": "string",
+            "enum": [
+                "session_secret"
+            ],
+            "x-enum-varnames": [
+                "MCPDynamicHeaderSourceSessionSecret"
             ]
         },
         "github_com_Tencent_WeKnora_internal_types.MCPEnvVars": {
@@ -41674,6 +41913,13 @@
                         "type": "string"
                     }
                 },
+                "dynamic_headers": {
+                    "description": "Session secrets sent as request headers on tool calls",
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/github_com_Tencent_WeKnora_internal_types.MCPDynamicHeader"
+                    }
+                },
                 "scopes": {
                     "type": "array",
                     "items": {
@@ -41709,6 +41955,13 @@
                     "type": "object",
                     "additionalProperties": {
                         "type": "string"
+                    }
+                },
+                "dynamic_headers": {
+                    "description": "Omission keeps the mapping unless the URL or transport changes. An empty list clears it.",
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/github_com_Tencent_WeKnora_internal_types.MCPDynamicHeader"
                     }
                 },
                 "scopes": {
@@ -45040,6 +45293,19 @@
                 "vector_threshold": {
                     "description": "Optional overrides of the tenant retrieval config. Omitted fields keep it.",
                     "type": "number"
+                }
+            }
+        },
+        "internal_handler_session.SetSessionSecretRequest": {
+            "type": "object",
+            "properties": {
+                "expires_at": {
+                    "description": "ExpiresAt (RFC 3339, optional) must be in the future; after it the\nsecret reads as unset.",
+                    "type": "string"
+                },
+                "secret": {
+                    "description": "Secret is the value sent to mapped MCP services; up to 8 KiB, no\ncontrol characters. It is never returned.",
+                    "type": "string"
                 }
             }
         },
