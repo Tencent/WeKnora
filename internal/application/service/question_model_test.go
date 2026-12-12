@@ -161,15 +161,14 @@ func TestInvalidQuestionModelMarksAsyncTraceFailed(t *testing.T) {
 			require.NoError(t, err)
 			tracker.BeginStage(f.ctx, "doc", attempt, types.StagePostProcess, nil)
 			payload := types.QuestionGenerationPayload{
-				KnowledgeID: "doc", KnowledgeBaseID: "kb", TenantID: 7, Attempt: attempt, ChunkIDs: []string{"chunk"},
+				KnowledgeID: "doc", KnowledgeBaseID: "kb", TenantID: 7, Attempt: attempt,
 			}
 			name := "postprocess.question"
 			if path == "batch" {
-				err = f.svc.processQuestionGenerationForChunks(f.ctx, nil, payload)
+				payload.ChunkIDs = []string{"chunk"}
 				name = "postprocess.question.batch[0]"
-			} else {
-				err = f.svc.processQuestionGenerationForKnowledge(f.ctx, nil, payload)
 			}
+			err = f.svc.ProcessQuestionGeneration(f.ctx, questionGenerationTask(t, payload))
 			require.Error(t, err)
 			require.Empty(t, models.chatIDs)
 			var span types.KnowledgeProcessingSpan

@@ -81,10 +81,14 @@ func (s *knowledgeService) updateChunkVector(ctx context.Context, kbID string, c
 			for _, q := range meta.GeneratedQuestions {
 				if strings.TrimSpace(q.Question) != "" {
 					indexInfo = append(indexInfo, &types.IndexInfo{
-						Content: buildKnowledgeIndexContent(knowledge, q.Question), SourceID: types.GeneratedQuestionSourceID(chunk.ID, q.ID),
-						SourceType: types.ChunkSourceType, ChunkID: chunk.ID,
-						KnowledgeID: chunk.KnowledgeID, KnowledgeBaseID: chunk.KnowledgeBaseID,
-						KnowledgeType: sourceKB.Type, IsEnabled: true,
+						Content:         buildKnowledgeIndexContent(knowledge, q.Question),
+						SourceID:        types.GeneratedQuestionSourceID(chunk.ID, q.ID),
+						SourceType:      types.ChunkSourceType,
+						ChunkID:         chunk.ID,
+						KnowledgeID:     chunk.KnowledgeID,
+						KnowledgeBaseID: chunk.KnowledgeBaseID,
+						KnowledgeType:   sourceKB.Type,
+						IsEnabled:       true,
 					})
 				}
 			}

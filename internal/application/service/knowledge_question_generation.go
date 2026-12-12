@@ -26,16 +26,19 @@ import (
 // text chunks, payload.ChunkIDs set) and the legacy whole-knowledge path (kept
 // for tasks enqueued before fan-out shipped, no chunk ids). A lone ChunkID
 // (from an interim per-chunk build) is treated as a one-element batch.
-func (s *knowledgeService) ProcessQuestionGeneration(ctx context.Context, t *asynq.Task) (retErr error) {
+func (s *knowledgeService) ProcessQuestionGeneration(ctx context.Context, t *asynq.Task) error {
 	var payload types.QuestionGenerationPayload
 	if err := json.Unmarshal(t.Payload(), &payload); err != nil {
 		logger.Errorf(ctx, "Failed to unmarshal question generation payload: %v", err)
 		return nil // Don't retry on unmarshal error
 	}
-	if len(payload.ChunkIDs) > 0 || payload.ChunkID != "" {
-		return s.processQuestionGenerationForChunks(ctx, t, payload)
+	if len(payload.ChunkIDs) == 0 && payload.ChunkID != "" {
+		payload.ChunkIDs = []string{payload.ChunkID}
 	}
-	return s.processQuestionGenerationForKnowledge(ctx, t, payload)
+	if len(payload.ChunkIDs) == 0 {
+		return s.processQuestionGenerationForKnowledge(ctx, payload)
+	}
+	return s.processQuestionGenerationForChunks(ctx, payload)
 }
 
 // processQuestionGenerationForChunks generates questions for a batch (window)
@@ -45,18 +48,14 @@ func (s *knowledgeService) ProcessQuestionGeneration(ctx context.Context, t *asy
 // postprocess.question.batch[i] subspan. The payload carries only chunk ids
 // (never content); content is read fresh here, and all questions for the batch
 // are indexed in a single embedding BatchIndex call.
-func (s *knowledgeService) processQuestionGenerationForChunks(ctx context.Context, t *asynq.Task, payload types.QuestionGenerationPayload) (retErr error) {
+func (s *knowledgeService) processQuestionGenerationForChunks(
+	ctx context.Context, payload types.QuestionGenerationPayload,
+) (retErr error) {
 	taskStartedAt := time.Now()
 	retryCount, _ := asynq.GetRetryCount(ctx)
 	maxRetry, _ := asynq.GetMaxRetry(ctx)
 
-	// Normalize the batch: prefer ChunkIDs, fall back to a lone ChunkID
-	// (interim per-chunk build) so those in-flight tasks still run.
 	batchIDs := payload.ChunkIDs
-	if len(batchIDs) == 0 && payload.ChunkID != "" {
-		batchIDs = []string{payload.ChunkID}
-	}
-
 	exitStatus := "success"
 	chunksInBatch := len(batchIDs)
 	chunksProcessed := 0
@@ -141,11 +140,6 @@ func (s *knowledgeService) processQuestionGenerationForChunks(ctx context.Contex
 
 	logger.Infof(ctx, "Processing question generation for knowledge=%s batch=%d chunks=%d",
 		payload.KnowledgeID, payload.BatchIndex, chunksInBatch)
-
-	if chunksInBatch == 0 {
-		exitStatus = "empty_batch"
-		return nil
-	}
 
 	// A newer attempt has superseded this one: skip before opening the span
 	// so we don't read stale chunks and don't drain the new attempt.
@@ -240,14 +234,7 @@ func (s *knowledgeService) processQuestionGenerationForChunks(ctx context.Contex
 		return fmt.Errorf("failed to init retrieve engine: %w", err)
 	}
 
-	questionCount := payload.QuestionCount
-	if questionCount <= 0 {
-		questionCount = 3
-	}
-	if questionCount > 10 {
-		questionCount = 10
-	}
-
+	questionCount := questionGenerationLimit(payload.QuestionCount)
 	customInstructions := questionGenCfg.CustomInstructions
 
 	// Fetch the batch chunks (in payload order) plus the two boundary
@@ -337,18 +324,7 @@ func (s *knowledgeService) processQuestionGenerationForChunks(ctx context.Contex
 			sampleQuestion = previewText(questions[0], 200)
 		}
 
-		generatedQuestions := make([]types.GeneratedQuestion, len(questions))
-		questionRevision := chunk.ContentRevision
-		for j, question := range questions {
-			generatedQuestions[j] = types.GeneratedQuestion{
-				ID:              fmt.Sprintf("q%d", time.Now().UnixNano()+int64(j)),
-				Question:        question,
-				ContentRevision: &questionRevision,
-			}
-		}
-		meta := &types.DocumentChunkMetadata{
-			GeneratedQuestions: generatedQuestions, GeneratedQuestionsRevision: chunk.ContentRevision,
-		}
+		meta := questionTaskMetadata(questions, chunk.ContentRevision)
 		if err := chunk.SetDocumentMetadata(meta); err != nil {
 			logger.Warnf(ctx, "Failed to set document metadata for chunk %s: %v", chunk.ID, err)
 			continue
@@ -357,17 +333,7 @@ func (s *knowledgeService) processQuestionGenerationForChunks(ctx context.Contex
 			logger.Warnf(ctx, "Failed to update chunk %s: %v", chunk.ID, err)
 			continue
 		}
-		for _, gq := range generatedQuestions {
-			indexInfoList = append(indexInfoList, &types.IndexInfo{
-				Content:         buildKnowledgeIndexContent(knowledge, gq.Question),
-				SourceID:        types.GeneratedQuestionSourceID(chunk.ID, gq.ID),
-				SourceType:      types.ChunkSourceType,
-				ChunkID:         chunk.ID,
-				KnowledgeID:     knowledge.ID,
-				KnowledgeBaseID: knowledge.KnowledgeBaseID,
-				IsEnabled:       true,
-			})
-		}
+		indexInfoList = appendQuestionIndexes(indexInfoList, knowledge, chunk.ID, meta.GeneratedQuestions)
 	}
 
 	indexEntriesPrepared = len(indexInfoList)
@@ -383,6 +349,46 @@ func (s *knowledgeService) processQuestionGenerationForChunks(ctx context.Contex
 			len(indexInfoList), payload.KnowledgeID, payload.BatchIndex)
 	}
 	return nil
+}
+
+func questionGenerationLimit(count int) int {
+	if count <= 0 {
+		return 3
+	}
+	return min(count, 10)
+}
+
+// Both asynchronous workers use the same question IDs for stored metadata
+// and retrieval. Manual regeneration keeps its UUIDs and replaces the index.
+func questionTaskMetadata(questions []string, revision int) *types.DocumentChunkMetadata {
+	generated := make([]types.GeneratedQuestion, len(questions))
+	for i, question := range questions {
+		generated[i] = types.GeneratedQuestion{
+			ID:              fmt.Sprintf("q%d", time.Now().UnixNano()+int64(i)),
+			Question:        question,
+			ContentRevision: &revision,
+		}
+	}
+	return &types.DocumentChunkMetadata{
+		GeneratedQuestions: generated, GeneratedQuestionsRevision: revision,
+	}
+}
+
+func appendQuestionIndexes(
+	dst []*types.IndexInfo, knowledge *types.Knowledge, chunkID string, questions []types.GeneratedQuestion,
+) []*types.IndexInfo {
+	for _, q := range questions {
+		dst = append(dst, &types.IndexInfo{
+			Content:         buildKnowledgeIndexContent(knowledge, q.Question),
+			SourceID:        types.GeneratedQuestionSourceID(chunkID, q.ID),
+			SourceType:      types.ChunkSourceType,
+			ChunkID:         chunkID,
+			KnowledgeID:     knowledge.ID,
+			KnowledgeBaseID: knowledge.KnowledgeBaseID,
+			IsEnabled:       true,
+		})
+	}
+	return dst
 }
 
 const (
@@ -573,13 +579,7 @@ func (s *knowledgeService) RegenerateChunkQuestions(
 		return neighbor.Content
 	}
 	config := ResolveProcessConfig(kb, overrides).QuestionGenerationConfig
-	count := config.QuestionCount
-	if count <= 0 {
-		count = 3
-	}
-	if count > 10 {
-		count = 10
-	}
+	count := questionGenerationLimit(config.QuestionCount)
 	questions, err := s.generateQuestionsWithContext(
 		ctx, chatModel, chunk.Content, resolveNeighbor(chunk.PreChunkID),
 		resolveNeighbor(chunk.NextChunkID), knowledge.Title, count, config.CustomInstructions,

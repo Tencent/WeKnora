@@ -246,7 +246,8 @@ func checkSufficientSummaryContent(ctx context.Context, knowledgeID, content str
 	realTextLen := realTextRuneCount(content)
 	if realTextLen < minTextContentRunes {
 		logger.GetLogger(ctx).Warnf(
-			"summary content check: knowledge %s has insufficient text after stripping image markup (real_text_runes=%d, min=%d); skipping LLM call",
+			"summary content check: knowledge %s has insufficient text after stripping image markup "+
+				"(real_text_runes=%d, min=%d); skipping LLM call",
 			knowledgeID, realTextLen, minTextContentRunes,
 		)
 		return errInsufficientSummaryContent
@@ -383,9 +384,10 @@ func (s *knowledgeService) getSummary(ctx context.Context,
 	}
 
 	// Generate summary using AI model
-	summaryPrompt := types.RenderPromptPlaceholders(s.config.Conversation.GenerateSummaryPrompt, types.PlaceholderValues{
-		"language": types.LanguageNameFromContext(ctx),
-	})
+	summaryPrompt := types.RenderPromptPlaceholders(
+		s.config.Conversation.GenerateSummaryPrompt,
+		types.PlaceholderValues{"language": types.LanguageNameFromContext(ctx)},
+	)
 	thinking := false
 	modelCtx := types.WithLLMCallMetadata(ctx, "document_summary", "")
 	summary, err := summaryModel.Chat(modelCtx, []chat.Message{

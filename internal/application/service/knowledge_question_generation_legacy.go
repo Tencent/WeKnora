@@ -16,9 +16,10 @@ import (
 
 // processQuestionGenerationForKnowledge is the legacy whole-knowledge handler:
 // it iterates every text chunk of the knowledge in one task. Retained for
-// in-flight tasks queued before per-chunk fan-out; new enqueues always set
-// payload.ChunkID and take the per-chunk path instead.
-func (s *knowledgeService) processQuestionGenerationForKnowledge(ctx context.Context, t *asynq.Task, payload types.QuestionGenerationPayload) (retErr error) {
+// in-flight tasks queued before batch fan-out. New tasks set ChunkIDs.
+func (s *knowledgeService) processQuestionGenerationForKnowledge(
+	ctx context.Context, payload types.QuestionGenerationPayload,
+) (retErr error) {
 	taskStartedAt := time.Now()
 	retryCount, _ := asynq.GetRetryCount(ctx)
 	maxRetry, _ := asynq.GetMaxRetry(ctx)
@@ -68,7 +69,10 @@ func (s *knowledgeService) processQuestionGenerationForKnowledge(ctx context.Con
 	defer func() {
 		logger.Infof(
 			ctx,
-			"Question generation stats: knowledge=%s kb=%s retry=%d/%d status=%s elapsed=%s chunks(total=%d,text=%d,empty_text=%d) llm(attempt=%d,success=%d,empty=%d,failed=%d) generated_questions=%d chunk_update_failed=%d metadata_set_failed=%d index(prepared=%d,attempted=%v,succeeded=%v)",
+			"Question generation stats: knowledge=%s kb=%s retry=%d/%d status=%s elapsed=%s "+
+				"chunks(total=%d,text=%d,empty_text=%d) llm(attempt=%d,success=%d,empty=%d,failed=%d) "+
+				"generated_questions=%d chunk_update_failed=%d metadata_set_failed=%d "+
+				"index(prepared=%d,attempted=%v,succeeded=%v)",
 			payload.KnowledgeID,
 			payload.KnowledgeBaseID,
 			retryCount,
@@ -135,11 +139,10 @@ func (s *knowledgeService) processQuestionGenerationForKnowledge(ctx context.Con
 			// optional for callers that want to surface a Go error.
 			if exitStatus != "success" || qErr != nil {
 				msg := exitStatus
-				var detailErr error = qErr
 				if qErr != nil {
 					msg = qErr.Error()
 				}
-				s.failPostprocessSubspan(ctx, qSpan, "QUESTION_FAILED", msg, detailErr)
+				s.failPostprocessSubspan(ctx, qSpan, "QUESTION_FAILED", msg, qErr)
 			} else {
 				s.endPostprocessSubspan(ctx, qSpan, out)
 			}
@@ -278,14 +281,7 @@ func (s *knowledgeService) processQuestionGenerationForKnowledge(ctx context.Con
 		return fmt.Errorf("failed to init retrieve engine: %w", err)
 	}
 
-	questionCount := payload.QuestionCount
-	if questionCount <= 0 {
-		questionCount = 3
-	}
-	if questionCount > 10 {
-		questionCount = 10
-	}
-
+	questionCount := questionGenerationLimit(payload.QuestionCount)
 	customInstructions := questionGenCfg.CustomInstructions
 
 	// Collect image info for all text chunks so question generation can
@@ -346,20 +342,7 @@ func (s *knowledgeService) processQuestionGenerationForKnowledge(ctx context.Con
 			sampleQuestion = previewText(questions[0], 200)
 		}
 
-		// Update chunk metadata with unique IDs for each question
-		generatedQuestions := make([]types.GeneratedQuestion, len(questions))
-		questionRevision := chunk.ContentRevision
-		for j, question := range questions {
-			questionID := fmt.Sprintf("q%d", time.Now().UnixNano()+int64(j))
-			generatedQuestions[j] = types.GeneratedQuestion{
-				ID:              questionID,
-				Question:        question,
-				ContentRevision: &questionRevision,
-			}
-		}
-		meta := &types.DocumentChunkMetadata{
-			GeneratedQuestions: generatedQuestions, GeneratedQuestionsRevision: chunk.ContentRevision,
-		}
+		meta := questionTaskMetadata(questions, chunk.ContentRevision)
 		if err := chunk.SetDocumentMetadata(meta); err != nil {
 			chunkMetadataSetFailed++
 			logger.Warnf(ctx, "Failed to set document metadata for chunk %s: %v", chunk.ID, err)
@@ -372,20 +355,7 @@ func (s *knowledgeService) processQuestionGenerationForKnowledge(ctx context.Con
 			logger.Warnf(ctx, "Failed to update chunk %s: %v", chunk.ID, err)
 			continue
 		}
-
-		// Create index entries for generated questions
-		for _, gq := range generatedQuestions {
-			sourceID := types.GeneratedQuestionSourceID(chunk.ID, gq.ID)
-			indexInfoList = append(indexInfoList, &types.IndexInfo{
-				Content:         buildKnowledgeIndexContent(knowledge, gq.Question),
-				SourceID:        sourceID,
-				SourceType:      types.ChunkSourceType,
-				ChunkID:         chunk.ID,
-				KnowledgeID:     knowledge.ID,
-				KnowledgeBaseID: knowledge.KnowledgeBaseID,
-				IsEnabled:       true,
-			})
-		}
+		indexInfoList = appendQuestionIndexes(indexInfoList, knowledge, chunk.ID, meta.GeneratedQuestions)
 		logger.Debugf(ctx, "Generated %d questions for chunk %s", len(questions), chunk.ID)
 	}
 	indexEntriesPrepared = len(indexInfoList)
@@ -399,7 +369,8 @@ func (s *knowledgeService) processQuestionGenerationForKnowledge(ctx context.Con
 			return fmt.Errorf("failed to index questions: %w", err)
 		}
 		indexBatchSucceeded = true
-		logger.Infof(ctx, "Successfully indexed %d generated questions for knowledge: %s", len(indexInfoList), payload.KnowledgeID)
+		logger.Infof(ctx, "Successfully indexed %d generated questions for knowledge: %s",
+			len(indexInfoList), payload.KnowledgeID)
 	}
 
 	return nil
