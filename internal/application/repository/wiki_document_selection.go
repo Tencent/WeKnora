@@ -278,6 +278,9 @@ func beginWikiDocumentGeneration(
 			var seal WikiMCPProvenance
 			if err := db.Where("page_id=? AND tenant_id=? AND knowledge_base_id=?",
 				page.ID, proof.Tenant, kb).Take(&seal).Error; err != nil {
+				if errors.Is(err, gorm.ErrRecordNotFound) {
+					return wikiVerificationError("missing_provenance")
+				}
 				return err
 			}
 			if !isWikiManualSeal(&seal) {

@@ -98,7 +98,8 @@ func TestWikiInputTracePostgresProducerPageUsesFullSealWithoutUnrelatedSourcePro
 			case "missing-seal":
 				require.NoError(t, db.Where("page_id=?", page.ID).Delete(&repository.WikiMCPProvenance{}).Error)
 				counter.documents.Store(0)
-				require.Error(t, types.CheckWikiVerifiedPageRead(db.WithContext(work), page))
+				require.ErrorIs(t, types.CheckWikiVerifiedPageRead(db.WithContext(work), page), repository.ErrWikiMCPUnverified,
+					"missing provenance is not evidence that the page or source was deleted")
 				require.Zero(t, counter.documents.Load())
 			}
 			var current types.WikiPage
