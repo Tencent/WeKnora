@@ -103,12 +103,10 @@ func TestUpdateMCPServiceFromTheConsoleKeepsDynamicHeaders(t *testing.T) {
 	require.Equal(t, http.StatusOK, code)
 	require.Len(t, updated.AuthConfig.DynamicHeaders, 1)
 
-	// Moving the service drops its credentials but keeps the mapping, which
-	// holds names only.
-	code, moved := sendMCP(t, r, http.MethodPut, "/mcp-services/"+id,
-		`{"url":"https://mcp.example.com/v2","auth_config":{"dynamic_headers":null}}`)
+	code, kept := sendMCP(t, r, http.MethodPut, "/mcp-services/"+id,
+		`{"auth_config":{"dynamic_headers":null}}`)
 	require.Equal(t, http.StatusOK, code)
-	require.Len(t, moved.AuthConfig.DynamicHeaders, 1)
+	require.Len(t, kept.AuthConfig.DynamicHeaders, 1)
 
 	code, cleared := sendMCP(t, r, http.MethodPut, "/mcp-services/"+id, `{"auth_config":{"dynamic_headers":[]}}`)
 	require.Equal(t, http.StatusOK, code)
@@ -118,6 +116,25 @@ func TestUpdateMCPServiceFromTheConsoleKeepsDynamicHeaders(t *testing.T) {
 		`{"auth_config":{"dynamic_headers":[{"header":"X-Tenant","source":"session_secret","name":"tenant"}]}}`)
 	require.Equal(t, http.StatusOK, code)
 	require.Equal(t, "X-Tenant", replaced.AuthConfig.DynamicHeaders[0].Header)
+}
+
+func TestMCPServiceMoveDropsDynamicHeaders(t *testing.T) {
+	for name, update := range map[string]string{
+		"origin":    `{"url":"https://new.example.org/mcp"}`,
+		"path":      `{"url":"https://mcp.example.com/v2","auth_config":{"dynamic_headers":null}}`,
+		"transport": `{"transport_type":"sse","auth_config":{"dynamic_headers":` + dynamicHeaderMapping + `}}`,
+	} {
+		t.Run(name, func(t *testing.T) {
+			r := newDynamicHeaderRouter(t)
+			utils.SetSSRFWhitelistFromRaw("mcp.example.com,new.example.org")
+			path := "/mcp-services/" + createDynamicHeaderService(t, r)
+			code, _ := sendMCP(t, r, http.MethodPut, path, update)
+			require.Equal(t, http.StatusOK, code)
+			code, saved := sendMCP(t, r, http.MethodGet, path, "")
+			require.Equal(t, http.StatusOK, code)
+			require.Empty(t, saved.AuthConfig.DynamicHeaders)
+		})
+	}
 }
 
 func TestMCPServiceRejectsUnsafeDynamicHeaders(t *testing.T) {

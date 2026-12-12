@@ -272,18 +272,18 @@ func (s *mcpServiceService) UpdateMCPService(
 			existing.AuthConfig.APIKey = ""
 			existing.AuthConfig.Token = ""
 			existing.AuthConfig.CustomHeaders = nil
+			// Mappings authorize the old destination to receive credentials.
+			// Require a separate edit to opt the new destination in.
+			existing.AuthConfig.DynamicHeaders = nil
 		}
 	}
 
-	// Update timestamp
 	if err := mcp.ValidateServiceOutboundURLs(existing); err != nil {
 		return err
 	}
 	if err := types.ValidateMCPDynamicHeaders(existing); err != nil {
 		return err
 	}
-	existing.UpdatedAt = time.Now()
-
 	if err := s.mcpServiceRepo.Update(ctx, existing); err != nil {
 		logger.GetLogger(ctx).Errorf("Failed to update MCP service: %v", err)
 		return fmt.Errorf("failed to update MCP service: %w", err)
@@ -544,7 +544,6 @@ func (s *mcpServiceService) UpdateMCPCredentials(
 		return existing, nil
 	}
 
-	existing.UpdatedAt = time.Now()
 	if err := s.mcpServiceRepo.Update(ctx, existing); err != nil {
 		return nil, fmt.Errorf("failed to update MCP service: %w", err)
 	}
@@ -601,7 +600,6 @@ func (s *mcpServiceService) ClearMCPCredential(
 		return nil
 	}
 
-	existing.UpdatedAt = time.Now()
 	if err := s.mcpServiceRepo.Update(ctx, existing); err != nil {
 		return fmt.Errorf("failed to update MCP service: %w", err)
 	}

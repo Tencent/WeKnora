@@ -13073,7 +13073,7 @@
                 }
             },
             "put": {
-                "description": "更新MCP服务配置",
+                "description": "更新 MCP 服务配置。更换地址或传输方式会清除动态请求头映射，需在保存后重新配置。",
                 "consumes": [
                     "application/json"
                 ],
@@ -13127,6 +13127,12 @@
                         "schema": {
                             "$ref": "#/definitions/github_com_Tencent_WeKnora_internal_errors.AppError"
                         }
+                    },
+                    "409": {
+                        "description": "服务已被修改，请重新加载后再保存",
+                        "schema": {
+                            "$ref": "#/definitions/github_com_Tencent_WeKnora_internal_errors.AppError"
+                        }
                     }
                 },
                 "security": [
@@ -13144,7 +13150,7 @@
                     "role": "admin",
                     "target": "mcp_service.get"
                 },
-                "x-agent-hint": "Changes the listed settings of an MCP service; a field left out is kept. Turning a service off stops every agent from using it. Changing url or transport_type drops the API key, token and custom headers saved for the old address, so give the user open_page with mcp_service_id to enter them again; a service that uses OAuth cannot be moved here. Built-in services cannot be changed."
+                "x-agent-hint": "Changes the listed settings of an MCP service. Turning a service off stops every agent from using it. Changing url or transport_type clears dynamic header mappings, API keys, tokens and custom headers. Reconfigure mappings separately via the API. Give the user open_page with mcp_service_id to re-enter credentials. OAuth services cannot be moved here. Built-in services cannot be changed."
             },
             "delete": {
                 "description": "删除指定的MCP服务",
@@ -13262,6 +13268,12 @@
                         "schema": {
                             "$ref": "#/definitions/github_com_Tencent_WeKnora_internal_errors.AppError"
                         }
+                    },
+                    "409": {
+                        "description": "服务已被修改，请重新加载后再保存",
+                        "schema": {
+                            "$ref": "#/definitions/github_com_Tencent_WeKnora_internal_errors.AppError"
+                        }
                     }
                 },
                 "security": [
@@ -13312,6 +13324,12 @@
                     },
                     "404": {
                         "description": "服务不存在",
+                        "schema": {
+                            "$ref": "#/definitions/github_com_Tencent_WeKnora_internal_errors.AppError"
+                        }
+                    },
+                    "409": {
+                        "description": "服务已被修改，请重新加载后再保存",
                         "schema": {
                             "$ref": "#/definitions/github_com_Tencent_WeKnora_internal_errors.AppError"
                         }
@@ -19451,7 +19469,7 @@
         },
         "/sessions/{id}/secrets": {
             "get": {
-                "description": "返回会话中有效（未过期）的密钥名称及其更新时间、过期时间，从不返回密钥值。仅会话所有者可调用。",
+                "description": "仅会话所有者可列出未过期且可解密的密钥名称、更新时间和过期时间。响应不含密钥值。",
                 "produces": [
                     "application/json"
                 ],
@@ -19501,7 +19519,7 @@
         },
         "/sessions/{id}/secrets/{name}": {
             "put": {
-                "description": "创建或替换会话的一个只写密钥。在 MCP 服务的 auth_config.dynamic_headers 中映射该名称后，\n调用该服务的工具时会以请求头发送此值；它不会出现在提示词、工具结果、事件或日志中。\n名称为 1-64 个小写字母、数字或下划线。仅会话所有者可调用。",
+                "description": "创建或替换会话的一个只写密钥。在 MCP 服务的 auth_config.dynamic_headers 中映射该名称后，\n调用该服务的工具时以请求头发送此值。仅映射至可信服务，服务不得回显凭据。\n名称为 1-64 个小写字母、数字或下划线。仅会话所有者可调用。",
                 "consumes": [
                     "application/json"
                 ],
@@ -41940,7 +41958,7 @@
                     }
                 },
                 "dynamic_headers": {
-                    "description": "Omitted keeps the stored mapping; an empty list removes it",
+                    "description": "Omission keeps the mapping unless the URL or transport changes. An empty list clears it.",
                     "type": "array",
                     "items": {
                         "$ref": "#/definitions/github_com_Tencent_WeKnora_internal_types.MCPDynamicHeader"

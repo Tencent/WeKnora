@@ -205,7 +205,7 @@ func AttachMCPCatalogs(
 		}
 		resp[i].Catalog = &MCPCatalogSummary{
 			ToolCount: summary.ToolCount,
-			Stale:     summary.ConfigFingerprint != types.MCPConfigFingerprint(service),
+			Stale:     !types.MatchesMCPConfig(service, summary.ConfigFingerprint),
 			SyncedAt:  summary.SyncedAt,
 		}
 	}

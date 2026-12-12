@@ -31,10 +31,11 @@ func newSessionSecretTestService(t *testing.T) (*SessionSecretService, *gorm.DB)
 	require.NoError(t, err)
 	sqlDB.SetMaxOpenConns(1)
 	t.Cleanup(func() { _ = sqlDB.Close() })
-	require.NoError(t, db.AutoMigrate(&types.Session{}, &types.SessionSecret{}))
+	require.NoError(t, db.AutoMigrate(&types.Tenant{}, &types.Session{}, &types.SessionSecret{}))
+	require.NoError(t, db.Create(&[]types.Tenant{{ID: 7}, {ID: 8}}).Error)
 	for _, id := range []string{"s1", "gone"} {
 		require.NoError(t, db.Session(&gorm.Session{SkipHooks: true}).
-			Create(&types.Session{ID: id, TenantID: 7}).Error)
+			Create(&types.Session{ID: id, TenantID: 7, UserID: "alice"}).Error)
 	}
 	require.NoError(t, db.Delete(&types.Session{ID: "gone"}).Error)
 	return NewSessionSecretService(repository.NewSessionSecretRepository(db)), db
@@ -62,7 +63,11 @@ func TestSessionSecretServiceStoresCiphertextAndResolvesPlaintext(t *testing.T) 
 	require.NotContains(t, stored.SecretEncrypted, "looks-encrypted")
 	require.EqualValues(t, 7, stored.TenantID)
 
-	got, err := svc.SessionSecrets(ctx, 7, "s1", []string{"scope_token", "unset"})
+	// A row without the encryption envelope must never supply a value.
+	require.NoError(t, db.Create(&types.SessionSecret{
+		TenantID: 7, SessionID: "s1", Name: "plaintext", SecretEncrypted: "invalid",
+	}).Error)
+	got, err := svc.SessionSecrets(ctx, 7, "s1", []string{"scope_token", "unset", "plaintext"})
 	require.NoError(t, err)
 	require.Equal(t, map[string]string{"scope_token": value}, got)
 	foreign, err := svc.SessionSecrets(ctx, 8, "s1", []string{"scope_token"})
@@ -74,6 +79,30 @@ func TestSessionSecretServiceStoresCiphertextAndResolvesPlaintext(t *testing.T) 
 	require.Len(t, listed, 1)
 	require.True(t, listed["scope_token"].Configured)
 	require.False(t, listed["scope_token"].UpdatedAt.IsZero())
+}
+
+func TestSessionSecretServiceKeyRotationHidesUnreadableSecretsUntilReplaced(t *testing.T) {
+	ctx := t.Context()
+	svc, _ := newSessionSecretTestService(t)
+	require.NoError(t, svc.Set(ctx, 7, "s1", "token", "old", nil))
+
+	t.Setenv("SYSTEM_AES_KEY", "fedcba9876543210fedcba9876543210")
+	require.NoError(t, svc.Set(ctx, 7, "s1", "other", "valid", nil))
+	listed, err := svc.List(ctx, 7, "s1")
+	require.NoError(t, err)
+	require.NotContains(t, listed, "token")
+	require.True(t, listed["other"].Configured)
+	values, err := svc.SessionSecrets(ctx, 7, "s1", []string{"token", "other"})
+	require.NoError(t, err)
+	require.Equal(t, map[string]string{"other": "valid"}, values)
+
+	require.NoError(t, svc.Set(ctx, 7, "s1", "token", "new", nil))
+	listed, err = svc.List(ctx, 7, "s1")
+	require.NoError(t, err)
+	require.True(t, listed["token"].Configured)
+	values, err = svc.SessionSecrets(ctx, 7, "s1", []string{"token"})
+	require.NoError(t, err)
+	require.Equal(t, "new", values["token"])
 }
 
 func TestSessionSecretServiceIgnoresExpiredAndDeletedSessions(t *testing.T) {

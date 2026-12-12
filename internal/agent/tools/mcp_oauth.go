@@ -88,6 +88,8 @@ type oauthWaiter interface {
 
 // getOrCreateMCPClientWithOAuthRetry connects to an MCP service and, when OAuth
 // authorization is required, pauses for the in-conversation prompt before retrying once.
+// Use the returned context for the operation too: the original tool deadline
+// can expire while the user is authorizing. The caller must defer cancel.
 func getOrCreateMCPClientWithOAuthRetry(
 	ctx context.Context,
 	mcpManager *mcp.MCPManager,
@@ -95,20 +97,16 @@ func getOrCreateMCPClientWithOAuthRetry(
 	gate approval.MCPApproval,
 	oauthSess *MCPOAuthSession,
 	mcpToolName, toolCallID string,
-) (mcp.MCPClient, error) {
+) (mcp.MCPClient, context.Context, context.CancelFunc, error) {
 	client, err := mcpManager.GetOrCreateClient(ctx, service)
-	if err == nil {
-		return client, nil
-	}
-	if oauthSess == nil {
-		return nil, err
+	if err == nil || oauthSess == nil {
+		return client, ctx, func() {}, err
 	}
 
 	retryCtx, cancel, ok := waitForMCPOAuthAuthorization(ctx, gate, oauthSess, service, mcpToolName, toolCallID, err)
 	if !ok {
-		return nil, err
+		return nil, ctx, cancel, err
 	}
-	defer cancel()
 
 	// The callback that completed the authorization may have been handled by
 	// another replica, so this one recycles its own connections: this user's,
@@ -118,7 +116,8 @@ func getOrCreateMCPClientWithOAuthRetry(
 	_ = mcpManager.CloseClientsAfterAuthorization(
 		retryCtx, tenantID, service.ID, types.MCPOAuthPrincipalFromContext(retryCtx),
 	)
-	return mcpManager.GetOrCreateClient(retryCtx, service)
+	client, err = mcpManager.GetOrCreateClient(retryCtx, service)
+	return client, retryCtx, cancel, err
 }
 
 func waitForMCPOAuthAuthorization(

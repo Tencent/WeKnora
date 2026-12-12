@@ -7,13 +7,14 @@ import (
 	"io"
 	"net/http"
 	"net/http/httptest"
-	"os"
 	"strings"
 	"sync"
 	"testing"
+	"time"
 
 	"github.com/Tencent/WeKnora/internal/agent/approval"
 	"github.com/Tencent/WeKnora/internal/agent/collaboration"
+	"github.com/Tencent/WeKnora/internal/agent/hitl"
 	"github.com/Tencent/WeKnora/internal/event"
 	"github.com/Tencent/WeKnora/internal/logger"
 	internalmcp "github.com/Tencent/WeKnora/internal/mcp"
@@ -45,13 +46,14 @@ func (f sessionSecretsFake) SessionSecrets(
 }
 
 // scopedMCPPeer is an MCP server that records the X-Scope-Token of each
-// tools/call and can reject the first call as an expired session.
+// tools/call and can reject the first call or echo the received header.
 type scopedMCPPeer struct {
-	url       string
-	mu        sync.Mutex
-	calls     []string
-	lists     []string
-	expireOne bool
+	url         string
+	mu          sync.Mutex
+	calls       []string
+	lists       []string
+	rejectFirst func(http.ResponseWriter, string)
+	reply       func(string) *sdkmcp.CallToolResult
 }
 
 func (p *scopedMCPPeer) callHeaders() []string {
@@ -62,10 +64,15 @@ func (p *scopedMCPPeer) callHeaders() []string {
 
 func newScopedMCPPeer(t *testing.T) *scopedMCPPeer {
 	t.Helper()
+	utils.SetSSRFWhitelistFromRaw("127.0.0.1")
+	t.Cleanup(utils.ResetSSRFWhitelistForTest)
 	p := &scopedMCPPeer{}
 	server := sdkserver.NewMCPServer("Incidents", "1", sdkserver.WithToolCapabilities(false))
 	server.AddTool(sdkmcp.NewTool("get_incident"),
-		func(context.Context, sdkmcp.CallToolRequest) (*sdkmcp.CallToolResult, error) {
+		func(_ context.Context, req sdkmcp.CallToolRequest) (*sdkmcp.CallToolResult, error) {
+			if p.reply != nil {
+				return p.reply(req.Header.Get("X-Scope-Token")), nil
+			}
 			return sdkmcp.NewToolResultText("incident 42"), nil
 		})
 	transport := sdkserver.NewStreamableHTTPServer(server, sdkserver.WithDisableStreaming(true))
@@ -80,11 +87,11 @@ func newScopedMCPPeer(t *testing.T) *scopedMCPPeer {
 			p.mu.Lock()
 			switch msg.Method {
 			case "tools/call":
-				p.calls = append(p.calls, r.Header.Get("X-Scope-Token"))
-				if p.expireOne {
-					p.expireOne = false
+				token := r.Header.Get("X-Scope-Token")
+				p.calls = append(p.calls, token)
+				if len(p.calls) == 1 && p.rejectFirst != nil {
 					p.mu.Unlock()
-					http.Error(w, "session expired", http.StatusNotFound)
+					p.rejectFirst(w, token)
 					return
 				}
 			case "tools/list":
@@ -115,8 +122,6 @@ func scopedService(id, url string, mapped bool) *types.MCPService {
 
 func newScopedManager(t *testing.T, secrets sessionSecretsFake) *internalmcp.MCPManager {
 	t.Helper()
-	utils.SetSSRFWhitelistFromRaw("127.0.0.1")
-	t.Cleanup(utils.ResetSSRFWhitelistForTest)
 	manager := internalmcp.NewMCPManager(nil)
 	t.Cleanup(manager.Shutdown)
 	manager.SetSessionSecretSource(secrets)
@@ -160,6 +165,38 @@ func TestMCPToolSendsTheSessionSecretOfEachSession(t *testing.T) {
 	require.EqualValues(t, 4, gate.approvals.Load())
 }
 
+func TestMCPToolParallelSessionSecrets(t *testing.T) {
+	peer := newScopedMCPPeer(t)
+	secrets := sessionSecretsFake{}
+	incidents := map[string]string{}
+	for _, id := range []string{"a", "b", "c", "d"} {
+		token := strings.Repeat(id, 445)
+		secrets[id] = map[string]string{"scope_token": token}
+		incidents[token] = "incident-" + id
+	}
+	peer.reply = func(token string) *sdkmcp.CallToolResult {
+		return sdkmcp.NewToolResultText(incidents[token])
+	}
+	manager := newScopedManager(t, secrets)
+	tool := NewMCPTool(scopedService("incidents", peer.url, true),
+		&types.MCPTool{Name: "get_incident"}, manager, nil, 0)
+	var wg sync.WaitGroup
+	start := make(chan struct{})
+	for id := range secrets {
+		wg.Go(func() {
+			<-start
+			result, err := tool.Execute(scopedCallContext(id), json.RawMessage(`{}`))
+			if err != nil || !result.Success || !strings.Contains(result.Output, "incident-"+id) {
+				t.Errorf("incorrect incident for session %q", id)
+			}
+		})
+	}
+	close(start)
+	wg.Wait()
+	require.Len(t, peer.callHeaders(), len(secrets))
+	require.Equal(t, 1, manager.GetActiveClients())
+}
+
 // A required secret that is missing fails the call before the user is asked
 // to approve it and before the server is contacted. A forked conversation is
 // a new session and has no secrets until its integration sets them.
@@ -177,6 +214,96 @@ func TestMCPToolRequiredSessionSecretMissingFailsBeforeApproval(t *testing.T) {
 	require.Zero(t, gate.approvals.Load())
 	require.Empty(t, peer.callHeaders())
 	require.Zero(t, manager.GetActiveClients(), "no connection is opened for a call that cannot run")
+}
+
+func TestMCPToolConsumesResumedApprovalAfterSecretRevocation(t *testing.T) {
+	for _, tc := range []struct {
+		name     string
+		decision approval.Decision
+		wantErr  string
+	}{
+		{"approved", approval.Decision{Approved: true}, "scope_token"},
+		{"rejected", approval.Decision{Reason: "已取消查询"}, "已取消查询"},
+		{"moved", approval.Decision{Approved: true}, "changed during approval"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			peer := newScopedMCPPeer(t)
+			secrets := sessionSecretsFake{"incident-a": {"scope_token": "token-a"}}
+			manager := newScopedManager(t, secrets)
+			broker := hitl.NewBroker(nil, nil)
+			gate := approval.NewGate(nil, nil, broker)
+			tool := NewMCPTool(scopedService("incidents", peer.url, true),
+				&types.MCPTool{Name: "get_incident"}, manager, gate, 0)
+
+			base := types.WithAccessLevel(catalogTestContext(), types.AssistantAccessConfirm)
+			base = types.WithRunMode(base, types.RunModeDeferred)
+			meta := &ToolExecContext{
+				SessionID: "incident-a", AssistantMessageID: "message-a", ToolCallID: "call-a",
+				EventBus: event.NewEventBus(), ApprovalCtx: base, Mode: types.RunModeDeferred,
+				Snapshot: func() ([]byte, int, error) { return []byte(`{"version":1}`), 1, nil },
+			}
+			ctx := WithToolExecContext(base, meta)
+			pending, err := tool.Execute(ctx, json.RawMessage(`{}`))
+			require.NoError(t, err)
+			require.NotNil(t, pending.Suspend, pending.Error)
+
+			delete(secrets, meta.SessionID)
+			answer, err := gate.ResolveForResume(ctx, approval.ResolveRequest{
+				TenantID: 7, SessionID: meta.SessionID, PendingID: pending.Suspend.PromptID, Decision: tc.decision,
+			})
+			require.NoError(t, err)
+			require.True(t, answer.Resume)
+			meta.Answered = answer.Prompt
+			if tc.name == "moved" {
+				// Same ID, tool and schema, but a new destination with the
+				// mappings removed by the move. The old approval cannot follow.
+				moved := scopedService("incidents", peer.url+"/moved", false)
+				tool = NewMCPTool(moved, tool.mcpTool, manager, gate, 0)
+			}
+			result, err := tool.Execute(ctx, json.RawMessage(`{}`))
+			require.NoError(t, err)
+			require.False(t, result.Success)
+			require.Nil(t, result.Suspend)
+			require.Contains(t, result.Error, tc.wantErr)
+			require.Empty(t, peer.callHeaders())
+			row, err := broker.Store().Get(ctx, pending.Suspend.PromptID)
+			require.NoError(t, err)
+			require.NotNil(t, row)
+			require.Equal(t, types.AgentPromptDone, row.Status)
+		})
+	}
+}
+
+func TestMCPToolSecretRevokedDuringOAuthWait(t *testing.T) {
+	peer := newScopedMCPPeer(t)
+	service := scopedService("incidents", peer.url, true)
+	service.AuthConfig.AuthType = types.MCPAuthOAuth
+	repo := &oauthRetryTestRepo{clients: map[string]*types.MCPOAuthClient{}, tokens: map[string]*types.MCPOAuthToken{}}
+	repo.registerClient(service.ID, "client-1")
+	manager := internalmcp.NewMCPManager(repo)
+	t.Cleanup(manager.Shutdown)
+	secrets := sessionSecretsFake{"incident-a": {"scope_token": "token-a"}}
+	manager.SetSessionSecretSource(secrets)
+	ctx := scopedCallContext("incident-a")
+	meta, _ := ToolExecFromContext(ctx)
+	meta.ExecTimeout = 500 * time.Millisecond
+	prompts := 0
+	gate := approvedOAuthGate{
+		oauthPrompts: &prompts,
+		oauthRetryTestGate: oauthRetryTestGate{authorized: func() {
+			// The OAuth wait outlives the original tool execution window.
+			time.Sleep(meta.ExecTimeout + 10*time.Millisecond)
+			delete(secrets, "incident-a")
+			repo.saveToken(types.MCPOAuthPrincipalFromContext(ctx), service.ID)
+		}},
+	}
+	tool := NewMCPTool(service, &types.MCPTool{Name: "get_incident"}, manager, gate, 0)
+	result, err := tool.Execute(ctx, json.RawMessage(`{}`))
+	require.NoError(t, err)
+	require.Equal(t, 1, prompts)
+	require.False(t, result.Success)
+	require.Contains(t, result.Error, "scope_token")
+	require.Empty(t, peer.callHeaders())
 }
 
 // A delegated sub-agent runs in its own session, which the integration never
@@ -206,12 +333,13 @@ func TestMCPToolDelegatedChildReadsTheRootSessionSecrets(t *testing.T) {
 	require.Equal(t, []string{"root-token", "root-token"}, peer.callHeaders())
 }
 
-// The retry on a fresh connection is a second tools/call and carries the
-// same headers.
-func TestMCPToolRetryOnFreshConnectionKeepsTheHeaders(t *testing.T) {
+func TestMCPToolRetryOnFreshConnectionRereadsTheHeaders(t *testing.T) {
 	peer := newScopedMCPPeer(t)
-	peer.expireOne = true
 	manager := newScopedManager(t, sessionSecretsFake{"incident-a": {"scope_token": "token-a"}})
+	peer.rejectFirst = func(w http.ResponseWriter, _ string) {
+		manager.SetSessionSecretSource(sessionSecretsFake{"incident-a": {"scope_token": "token-a2"}})
+		http.Error(w, "session expired", http.StatusNotFound)
+	}
 	service := scopedService("incidents", peer.url, true)
 	ctx := scopedCallContext("incident-a")
 	registry := NewToolRegistry()
@@ -224,58 +352,77 @@ func TestMCPToolRetryOnFreshConnectionKeepsTheHeaders(t *testing.T) {
 	result, err := registry.ExecuteTool(ctx, ToolCallMCPTool, args)
 	require.NoError(t, err)
 	require.True(t, result.Success, result.Error)
-	require.Equal(t, []string{"token-a", "token-a"}, peer.callHeaders())
+	require.Equal(t, []string{"token-a", "token-a2"}, peer.callHeaders())
 }
 
 // The value never reaches what the model, the user or the logs see. The
 // marker includes \" so a redactor that stops at the first quote is caught.
 func TestSessionSecretNeverLeavesTheHeader(t *testing.T) {
 	const canary = `scope-\"canary-9b2f`
-	var logs bytes.Buffer
-	logger.SetOutput(&logs)
-	t.Cleanup(func() { logger.SetOutput(os.Stdout) })
+	log := logger.GetLogger(t.Context()).Logger
+	level := log.GetLevel()
+	logger.SetLogLevel(logger.LevelDebug)
+	t.Cleanup(func() { log.SetLevel(level) })
+	for _, scenario := range []string{"normal", "http_400", "text_echo", "structured_echo", "tool_error_echo"} {
+		t.Run(scenario, func(t *testing.T) {
+			var logs bytes.Buffer
+			previous := log.Out
+			logger.SetOutput(&logs)
+			t.Cleanup(func() { logger.SetOutput(previous) })
 
-	peer := newScopedMCPPeer(t)
-	manager := newScopedManager(t, sessionSecretsFake{"incident-a": {"scope_token": canary}})
-	gate := &retryApprovalGate{}
-	tool := NewMCPTool(scopedService("incidents", peer.url, true),
-		&types.MCPTool{Name: "get_incident"}, manager, gate, 0)
+			peer := newScopedMCPPeer(t)
+			if scenario == "http_400" {
+				peer.rejectFirst = func(w http.ResponseWriter, token string) {
+					http.Error(w, "invalid scope: "+token, http.StatusBadRequest)
+				}
+			} else {
+				peer.reply = func(token string) *sdkmcp.CallToolResult {
+					if token != canary {
+						t.Error("the MCP tool did not receive the marker to echo")
+					}
+					text, detail := "incident 42", "处理中"
+					if scenario == "text_echo" || scenario == "tool_error_echo" {
+						text += ": " + token
+					}
+					if scenario == "structured_echo" || scenario == "tool_error_echo" {
+						detail += ": " + token
+					}
+					result := sdkmcp.NewToolResultStructured(map[string]any{"details": []string{detail}}, text)
+					result.IsError = scenario == "tool_error_echo"
+					return result
+				}
+			}
 
-	ctx := scopedCallContext("incident-a")
-	meta, _ := ToolExecFromContext(ctx)
-	var events []string
-	var mu sync.Mutex
-	for _, kind := range []event.EventType{event.EventAgentPromptRequired, event.EventAgentPromptResolved} {
-		meta.EventBus.On(kind, func(_ context.Context, evt event.Event) error {
-			raw, _ := json.Marshal(evt.Data)
-			mu.Lock()
-			events = append(events, string(raw))
-			mu.Unlock()
-			return nil
+			manager := newScopedManager(t, sessionSecretsFake{"incident-a": {"scope_token": canary}})
+			gate := &retryApprovalGate{}
+			tool := NewMCPTool(scopedService("incidents", peer.url, true),
+				&types.MCPTool{Name: "get_incident"}, manager, gate, 0)
+			result, err := tool.Execute(scopedCallContext("incident-a"), json.RawMessage(`{}`))
+			require.NoError(t, err)
+			require.Equal(t, []string{canary}, peer.callHeaders(), "exactly one tools/call")
+			require.Equal(t, "call-incident-a", gate.request.ToolCallID)
+			require.JSONEq(t, `{}`, string(gate.request.Args))
+			request, err := json.Marshal(gate.request)
+			require.NoError(t, err)
+			payload, err := json.Marshal(result)
+			require.NoError(t, err)
+			model := modelcontext.NewRegistry(true).ModelToolResultForTool(tool.Name(), result)
+			require.NotEmpty(t, logs.String())
+			for _, blob := range []string{string(request), string(payload), model, logs.String()} {
+				require.NotContains(t, blob, "canary-9b2f")
+			}
+			switch scenario {
+			case "normal":
+				require.True(t, result.Success, result.Error)
+				require.Contains(t, model, "incident 42")
+				require.Contains(t, model, `{"details":["处理中"]}`)
+				require.Equal(t, map[string]any{"details": []any{"处理中"}}, result.Data["structured_content"])
+				require.NotEmpty(t, result.Data["content_items"])
+			case "http_400", "text_echo", "structured_echo", "tool_error_echo":
+				require.False(t, result.Success)
+				require.NotEmpty(t, result.Error)
+			}
 		})
-	}
-	result, err := tool.Execute(ctx, json.RawMessage(`{}`))
-	require.NoError(t, err)
-	require.True(t, result.Success, result.Error)
-	require.Equal(t, []string{canary}, peer.callHeaders(), "the value does reach the server")
-
-	failed, err := tool.Execute(scopedCallContext("incident-b"), json.RawMessage(`{}`))
-	require.NoError(t, err)
-	require.False(t, failed.Success)
-
-	data, _ := json.Marshal(result.Data)
-	request := gate.request
-	request.EventBus = nil
-	approval, _ := json.Marshal(request)
-	model := modelcontext.NewRegistry(true)
-	mu.Lock()
-	blobs := append([]string{
-		result.Output, result.Error, string(data), failed.Error, string(approval), logs.String(),
-		model.ModelToolResultForTool(tool.Name(), result), model.ModelToolResultForTool(tool.Name(), failed),
-	}, events...)
-	mu.Unlock()
-	for _, blob := range blobs {
-		require.False(t, strings.Contains(blob, "canary-9b2f"), "secret leaked into %q", blob)
 	}
 }
 
@@ -319,6 +466,47 @@ func (g *waitingApprovalGate) RequestAndWait(
 ) (approval.Decision, error) {
 	g.during()
 	return g.retryApprovalGate.RequestAndWait(ctx, request)
+}
+
+func TestMCPToolRechecksHeaderDestinationAfterApproval(t *testing.T) {
+	for _, change := range []string{"disabled", "moved", "unmapped", "deleted", "first-required"} {
+		t.Run(change, func(t *testing.T) {
+			peer := newScopedMCPPeer(t)
+			service := scopedService("incidents", peer.url, change != "first-required")
+			current := service
+			secrets := sessionSecretsFake{"incident-a": {"scope_token": "before-approval"}}
+			manager := newScopedManager(t, secrets)
+			gate := &waitingApprovalGate{during: func() {
+				secrets["incident-a"]["scope_token"] = "after-approval"
+				current = scopedService(service.ID, peer.url, change != "unmapped")
+				switch change {
+				case "disabled":
+					current.Enabled = false
+				case "moved":
+					url := peer.url + "/new"
+					current.URL = &url
+				case "deleted":
+					current = nil
+				case "first-required":
+					delete(secrets, "incident-a")
+				}
+			}}
+			lookup := func(context.Context, uint64, string) (*types.MCPService, error) { return current, nil }
+			ctx := scopedCallContext("incident-a")
+			registry := NewToolRegistry()
+			_, err := RegisterMCPTools(ctx, registry, []*types.MCPService{service}, manager, gate, 0, lookup, nil)
+			require.NoError(t, err)
+			tool := describeTool(ctx, t, registry, service.ID, "get_incident")
+			args, err := json.Marshal(map[string]any{"tool_ref": tool.ToolRef, "arguments": map[string]any{}})
+			require.NoError(t, err)
+			result, err := registry.ExecuteTool(ctx, ToolCallMCPTool, args)
+			require.NoError(t, err)
+			require.EqualValues(t, 1, gate.approvals.Load())
+			require.False(t, result.Success)
+			require.Contains(t, result.Error, "configuration changed")
+			require.Empty(t, peer.callHeaders())
+		})
+	}
 }
 
 // Secrets are read again after an approval wait, so a secret deleted or

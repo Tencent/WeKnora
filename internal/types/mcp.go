@@ -25,6 +25,9 @@ const (
 // ErrMCPOAuthEndpointMove prevents reusing a service identity with another OAuth endpoint.
 var ErrMCPOAuthEndpointMove = errors.New("create a new MCP service to change an OAuth endpoint")
 
+// ErrMCPServiceChanged indicates a concurrent edit during a read/merge/write.
+var ErrMCPServiceChanged = errors.New("MCP service changed, reload it before saving")
+
 // MCPService represents an MCP (Model Context Protocol) service configuration
 type MCPService struct {
 	// UsageInstructions is maintained locally and is not overwritten by directory refresh.

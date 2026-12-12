@@ -54,13 +54,15 @@ func newSessionSecretTestRepo(t *testing.T, backend string) (interfaces.SessionS
 	require.NoError(t, err)
 	sqlDB.SetMaxOpenConns(1)
 	t.Cleanup(func() { require.NoError(t, sqlDB.Close()) })
-	require.NoError(t, db.AutoMigrate(&types.Session{}))
+	require.NoError(t, db.AutoMigrate(&types.Tenant{}, &types.Session{}))
+	require.NoError(t, db.Create(&[]types.Tenant{{ID: 1}, {ID: 2}}).Error)
 	sql, err := migrationFS.ReadFile(migration)
 	require.NoError(t, err)
 	require.NoError(t, db.Exec(string(sql)).Error)
 	for _, id := range []string{"live", "deleted", "other"} {
 		// Session.BeforeCreate assigns a fresh ID, so insert without hooks.
-		require.NoError(t, db.Session(&gorm.Session{SkipHooks: true}).Create(&types.Session{ID: id, TenantID: 1}).Error)
+		require.NoError(t, db.Session(&gorm.Session{SkipHooks: true}).
+			Create(&types.Session{ID: id, TenantID: 1, UserID: "alice"}).Error)
 	}
 	require.NoError(t, db.Delete(&types.Session{ID: "deleted"}).Error)
 	return NewSessionSecretRepository(db), db
@@ -153,9 +155,39 @@ func testSessionSecretPurge(t *testing.T, backend string) {
 	require.NoError(t, repo.Upsert(ctx, secretRow("deleted", "token", "v", nil)))
 	require.NoError(t, repo.Upsert(ctx, secretRow("missing", "token", "v", nil)))
 
+	// Sessions can outlive their workspace or have no owner on legacy rows.
+	sessionID, name := uuid.NewString(), strings.Repeat("x", 64)
+	orphans := []struct {
+		id       string
+		tenantID uint64
+		owner    any
+	}{
+		{sessionID, 2, "alice"},
+		{"missing-workspace", 3, "alice"},
+		{"empty-owner", 1, ""},
+		{"null-owner", 1, nil},
+	}
+	for _, s := range orphans {
+		require.NoError(t, db.Table("sessions").Create(map[string]any{
+			"id": s.id, "tenant_id": s.tenantID, "user_id": s.owner,
+		}).Error)
+		row := secretRow(s.id, name, "v", nil)
+		row.TenantID = s.tenantID
+		require.NoError(t, repo.Upsert(ctx, row))
+	}
+	before, err := repo.Find(ctx, 2, sessionID, nil, now)
+	require.NoError(t, err)
+	require.Len(t, before, 1)
+	require.NoError(t, db.Delete(&types.Tenant{ID: 2}).Error)
+	for _, s := range orphans {
+		got, err := repo.Find(ctx, s.tenantID, s.id, []string{name}, now)
+		require.NoError(t, err)
+		require.Empty(t, got, s.id)
+	}
+
 	purged, err := repo.Purge(ctx, now)
 	require.NoError(t, err)
-	require.EqualValues(t, 3, purged)
+	require.EqualValues(t, 3+len(orphans), purged)
 
 	var left []*types.SessionSecret
 	require.NoError(t, db.Order("name ASC").Find(&left).Error)

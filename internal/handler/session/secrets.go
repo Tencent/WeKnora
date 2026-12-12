@@ -58,12 +58,19 @@ func (h *Handler) ownedSessionForSecrets(c *gin.Context) (*types.Session, bool) 
 		_ = c.Error(errors.NewInternalServerError(err.Error()))
 		return nil, false
 	}
+	// The legacy session read scope includes tenant-wide rows without an
+	// owner. Such rows cannot hold credentials on any one caller's behalf.
+	owner := types.SessionOwnerIDFromContext(ctx)
+	if owner == "" || session == nil || session.UserID != owner {
+		_ = c.Error(errors.NewNotFoundError(errors.ErrSessionNotFound.Error()))
+		return nil, false
+	}
 	return session, true
 }
 
 // ListSessionSecrets godoc
 // @Summary      列出会话密钥
-// @Description  返回会话中有效（未过期）的密钥名称及其更新时间、过期时间，从不返回密钥值。仅会话所有者可调用。
+// @Description  仅会话所有者可列出未过期且可解密的密钥名称、更新时间和过期时间。响应不含密钥值。
 // @Tags         会话
 // @Produce      json
 // @Param        id   path      string  true  "会话ID"
@@ -89,7 +96,7 @@ func (h *Handler) ListSessionSecrets(c *gin.Context) {
 // SetSessionSecret godoc
 // @Summary      设置会话密钥
 // @Description  创建或替换会话的一个只写密钥。在 MCP 服务的 auth_config.dynamic_headers 中映射该名称后，
-// @Description  调用该服务的工具时会以请求头发送此值；它不会出现在提示词、工具结果、事件或日志中。
+// @Description  调用该服务的工具时以请求头发送此值。仅映射至可信服务，服务不得回显凭据。
 // @Description  名称为 1-64 个小写字母、数字或下划线。仅会话所有者可调用。
 // @Tags         会话
 // @Accept       json

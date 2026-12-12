@@ -27,26 +27,14 @@ import (
 // leak its tail.
 const secretMarker = `scope-\"marker-5d1e`
 
-// secretsSessionService returns sessions with their workspace, as the real
-// repository does; secrets are stored under the session's tenant.
-type secretsSessionService struct{ modeSessionService }
-
-func (s secretsSessionService) GetOwnedSession(ctx context.Context, id string) (*types.Session, error) {
-	session, err := s.modeSessionService.GetOwnedSession(ctx, id)
-	if session != nil {
-		session.TenantID = 7
-	}
-	return session, err
-}
-
 type secretsTestEnv struct {
 	db      *gorm.DB
 	secrets *service.SessionSecretService
 	engine  *gin.Engine
+	caller  context.Context
 }
 
-// newSecretsTestEnv serves the secret routes for a caller who owns "mine" and
-// can only read "readonly", over the real service and a SQLite store.
+// Use the real session lookup, including its fallback for legacy ownerless rows.
 func newSecretsTestEnv(t *testing.T) *secretsTestEnv {
 	t.Helper()
 	t.Setenv("SYSTEM_AES_KEY", "0123456789abcdef0123456789abcdef")
@@ -56,16 +44,23 @@ func newSecretsTestEnv(t *testing.T) *secretsTestEnv {
 	require.NoError(t, err)
 	sqlDB.SetMaxOpenConns(1)
 	t.Cleanup(func() { _ = sqlDB.Close() })
-	require.NoError(t, db.AutoMigrate(&types.Session{}, &types.SessionSecret{}))
-	for _, id := range []string{"mine", "readonly"} {
-		require.NoError(t, db.Session(&gorm.Session{SkipHooks: true}).
-			Create(&types.Session{ID: id, TenantID: 7}).Error)
+	require.NoError(t, db.AutoMigrate(&types.Tenant{}, &types.Session{}, &types.SessionSecret{}))
+	require.NoError(t, db.Create(&types.Tenant{ID: 7}).Error)
+	for id, owner := range map[string]any{
+		"mine": "alice", "other": "bob", "empty": "", "null": nil,
+		"api":      types.SessionOwnerAPITenantKeyPrefix + "7:11",
+		"external": types.SessionOwnerAPIExternalUserPrefix + "7:中文用户",
+	} {
+		require.NoError(t, db.Table("sessions").Create(map[string]any{
+			"id": id, "tenant_id": 7, "user_id": owner,
+		}).Error)
 	}
 	secrets := service.NewSessionSecretService(repository.NewSessionSecretRepository(db))
-	h := &Handler{sessionService: secretsSessionService{modeSessionService{
-		owned:    map[string]bool{"mine": true},
-		readOnly: map[string]bool{"readonly": true},
-	}}}
+	h := &Handler{sessionService: service.NewSessionService(
+		nil, repository.NewSessionRepository(db), nil, nil, nil, nil, nil, nil,
+		nil, nil, nil, nil, nil, nil, nil, nil, nil, nil,
+		service.HostSandboxManager{}, nil, nil, nil, nil, nil,
+	)}
 	h.SetSessionSecrets(secrets)
 
 	gin.SetMode(gin.TestMode)
@@ -75,12 +70,14 @@ func newSecretsTestEnv(t *testing.T) *secretsTestEnv {
 	group.GET("/:id/secrets", h.ListSessionSecrets)
 	group.PUT("/:id/secrets/:name", h.SetSessionSecret)
 	group.DELETE("/:id/secrets/:name", h.DeleteSessionSecret)
-	return &secretsTestEnv{db: db, secrets: secrets, engine: engine}
+	ctx := context.WithValue(t.Context(), types.TenantIDContextKey, uint64(7))
+	ctx = context.WithValue(ctx, types.UserIDContextKey, "alice")
+	return &secretsTestEnv{db: db, secrets: secrets, engine: engine, caller: ctx}
 }
 
 func (e *secretsTestEnv) do(t *testing.T, method, path, body string) *httptest.ResponseRecorder {
 	t.Helper()
-	req := httptest.NewRequest(method, "/api/v1/sessions/"+path, bytes.NewBufferString(body))
+	req := httptest.NewRequestWithContext(e.caller, method, "/api/v1/sessions/"+path, bytes.NewBufferString(body))
 	req.Header.Set("Content-Type", "application/json")
 	rec := httptest.NewRecorder()
 	e.engine.ServeHTTP(rec, req)
@@ -96,13 +93,26 @@ func secretBody(t *testing.T, value string, expiresAt *time.Time) string {
 
 func TestSessionSecretRoutesNeverReturnTheValue(t *testing.T) {
 	env := newSecretsTestEnv(t)
-	expiresAt := time.Now().Add(time.Hour).UTC().Truncate(time.Second)
+	testSessionSecretRoundTrip(t, env, "mine")
 
-	rec := env.do(t, http.MethodPut, "mine/secrets/scope_token", secretBody(t, secretMarker, &expiresAt))
+	api := context.WithValue(env.caller, types.UserIDContextKey, "system-7")
+	api = types.WithTenantAPIKeyScope(api, types.TenantAPIKeyScope{KeyID: 11})
+	env.caller = types.WithPrincipal(api, types.Principal{Type: types.PrincipalAPITenant, ID: "7"})
+	testSessionSecretRoundTrip(t, env, "api")
+	env.caller = types.WithPrincipal(api, types.Principal{Type: types.PrincipalAPIExternalUser, ID: "7:中文用户"})
+	testSessionSecretRoundTrip(t, env, "external")
+}
+
+func testSessionSecretRoundTrip(t *testing.T, env *secretsTestEnv, id string) {
+	t.Helper()
+	expiresAt := time.Now().Add(time.Hour).UTC().Truncate(time.Second)
+	path := id + "/secrets/scope_token"
+
+	rec := env.do(t, http.MethodPut, path, secretBody(t, secretMarker, &expiresAt))
 	require.Equal(t, http.StatusOK, rec.Code, rec.Body.String())
 	require.NotContains(t, rec.Body.String(), "marker-5d1e")
 
-	rec = env.do(t, http.MethodGet, "mine/secrets", "")
+	rec = env.do(t, http.MethodGet, id+"/secrets", "")
 	require.Equal(t, http.StatusOK, rec.Code, rec.Body.String())
 	require.NotContains(t, rec.Body.String(), "marker-5d1e")
 	var listed struct {
@@ -113,31 +123,52 @@ func TestSessionSecretRoutesNeverReturnTheValue(t *testing.T) {
 	require.NotNil(t, listed.Data["scope_token"].ExpiresAt)
 	require.True(t, expiresAt.Equal(*listed.Data["scope_token"].ExpiresAt))
 
-	values, err := env.secrets.SessionSecrets(context.Background(), 7, "mine", []string{"scope_token"})
+	values, err := env.secrets.SessionSecrets(env.caller, 7, id, []string{"scope_token"})
 	require.NoError(t, err)
 	require.Equal(t, secretMarker, values["scope_token"])
 
-	rec = env.do(t, http.MethodDelete, "mine/secrets/scope_token", "")
+	rec = env.do(t, http.MethodDelete, path, "")
 	require.Equal(t, http.StatusOK, rec.Code, rec.Body.String())
-	rec = env.do(t, http.MethodDelete, "mine/secrets/scope_token", "")
+	rec = env.do(t, http.MethodDelete, path, "")
 	require.Equal(t, http.StatusNotFound, rec.Code)
 }
 
 func TestSessionSecretRoutesAreOwnerOnly(t *testing.T) {
 	env := newSecretsTestEnv(t)
-	require.NoError(t, env.secrets.Set(context.Background(), 7, "readonly", "token", "v", nil))
-	for _, tc := range []struct{ method, path, body string }{
-		{http.MethodGet, "readonly/secrets", ""},
-		{http.MethodPut, "readonly/secrets/token", secretBody(t, "replaced", nil)},
-		{http.MethodDelete, "readonly/secrets/token", ""},
-		{http.MethodPut, "unknown/secrets/token", secretBody(t, "v", nil)},
-	} {
-		rec := env.do(t, tc.method, tc.path, tc.body)
-		require.Equal(t, http.StatusNotFound, rec.Code, "%s %s", tc.method, tc.path)
+	for _, id := range []string{"mine", "other", "api", "empty", "null"} {
+		require.NoError(t, env.secrets.Set(t.Context(), 7, id, "token", "v", nil))
 	}
-	values, err := env.secrets.SessionSecrets(context.Background(), 7, "readonly", []string{"token"})
-	require.NoError(t, err)
-	require.Equal(t, "v", values["token"], "a reader cannot change or delete the owner's secret")
+	var before, after []types.SessionSecret
+	require.NoError(t, env.db.Order("session_id").Find(&before).Error)
+
+	// Admins may read API sessions in the console, but never their secrets.
+	admin := context.WithValue(env.caller, types.TenantRoleContextKey, types.TenantRoleAdmin)
+	anonymous := context.WithValue(t.Context(), types.TenantIDContextKey, uint64(7))
+	for _, tc := range []struct {
+		caller context.Context
+		id     string
+	}{
+		{admin, "other"},
+		{admin, "api"},
+		{admin, "empty"},
+		{admin, "null"},
+		{admin, "unknown"},
+		{anonymous, "mine"},
+		{anonymous, "empty"},
+	} {
+		env.caller = tc.caller
+		path := tc.id + "/secrets"
+		for _, req := range []struct{ method, path, body string }{
+			{http.MethodGet, path, ""},
+			{http.MethodPut, path + "/token", secretBody(t, "replaced", nil)},
+			{http.MethodDelete, path + "/token", ""},
+		} {
+			rec := env.do(t, req.method, req.path, req.body)
+			require.Equal(t, http.StatusNotFound, rec.Code, "%s %s", req.method, req.path)
+		}
+	}
+	require.NoError(t, env.db.Order("session_id").Find(&after).Error)
+	require.Equal(t, before, after, "denied requests must not change stored secrets")
 }
 
 func TestSetSessionSecretRejectsInvalidInput(t *testing.T) {

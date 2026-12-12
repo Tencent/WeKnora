@@ -188,7 +188,7 @@ type SessionSecretStatus struct {
 
 // SetSessionSecret creates or replaces a write-only secret of a session the
 // caller owns. MCP services whose auth_config.dynamic_headers map name receive
-// the value as a request header on tool calls; the model never sees it.
+// the value as a request header on tool calls. Only map trusted services.
 // expiresAt is optional and must be in the future.
 func (c *Client) SetSessionSecret(
 	ctx context.Context, sessionID, name, secret string, expiresAt *time.Time,
@@ -219,7 +219,7 @@ func (c *Client) DeleteSessionSecret(ctx context.Context, sessionID, name string
 	return parseResponse(resp, nil)
 }
 
-// ListSessionSecrets returns the session's unexpired secrets by name, without values.
+// ListSessionSecrets lists unexpired, decryptable secrets by name, without values.
 func (c *Client) ListSessionSecrets(ctx context.Context, sessionID string) (map[string]SessionSecretStatus, error) {
 	path := fmt.Sprintf("/api/v1/sessions/%s/secrets", url.PathEscape(sessionID))
 	resp, err := c.doRequest(ctx, http.MethodGet, path, nil, nil)

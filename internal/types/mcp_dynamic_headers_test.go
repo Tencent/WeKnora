@@ -1,6 +1,7 @@
 package types
 
 import (
+	"encoding/json"
 	"errors"
 	"fmt"
 	"strings"
@@ -113,4 +114,20 @@ func TestMCPConfigFingerprintIgnoresDynamicHeaders(t *testing.T) {
 	require.Len(t, s.AuthConfig.DynamicHeaders, 1, "the fingerprint must not modify the service")
 	s.AuthConfig.CustomHeaders["X-Static"] = "changed"
 	require.NotEqual(t, before, MCPConfigFingerprint(s))
+}
+
+func TestMCPConfigFingerprintFirstDynamicHeader(t *testing.T) {
+	s := &MCPService{TransportType: MCPTransportHTTPStreamable}
+	before := MCPConfigFingerprint(s)
+	legacy := mcpConfigFingerprint(s, json.RawMessage("{}"))
+	require.NotEqual(t, before, legacy)
+	s.AuthConfig = &MCPAuthConfig{DynamicHeaders: []MCPDynamicHeader{scopeMapping("X-Scope")}}
+	require.Equal(t, before, MCPConfigFingerprint(s))
+	require.True(t, MatchesMCPConfig(s, legacy))
+	s.AuthConfig.DynamicHeaders = nil
+	require.Equal(t, before, MCPConfigFingerprint(s))
+	require.True(t, MatchesMCPConfig(s, legacy))
+	s.AuthConfig.Token = "static"
+	require.False(t, MatchesMCPConfig(s, legacy))
+	require.False(t, MatchesMCPConfig(s, before))
 }

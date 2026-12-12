@@ -2,6 +2,7 @@ package service
 
 import (
 	"context"
+	"strings"
 	"time"
 
 	apperrors "github.com/Tencent/WeKnora/internal/errors"
@@ -65,7 +66,19 @@ func (s *SessionSecretService) Delete(ctx context.Context, sessionID, name strin
 	return s.repo.Delete(ctx, sessionID, name)
 }
 
-// List reports the session's live secrets by name, without values.
+// This table has no legacy plaintext values. Treat unusable ciphertext the
+// same way in the status API and in the tool path, including after key rotation.
+func readSessionSecret(ctx context.Context, secret *types.SessionSecret) string {
+	if strings.HasPrefix(secret.SecretEncrypted, utils.EncPrefix) {
+		if plain, err := utils.DecryptStoredSecret(secret.SecretEncrypted); err == nil {
+			return plain
+		}
+	}
+	logger.Warnf(ctx, "[session-secrets] cannot decrypt secret %q of session %s", secret.Name, secret.SessionID)
+	return ""
+}
+
+// List reports the session's usable secrets by name, without values.
 func (s *SessionSecretService) List(
 	ctx context.Context, tenantID uint64, sessionID string,
 ) (map[string]types.SessionSecretStatus, error) {
@@ -75,6 +88,9 @@ func (s *SessionSecretService) List(
 	}
 	out := make(map[string]types.SessionSecretStatus, len(secrets))
 	for _, secret := range secrets {
+		if readSessionSecret(ctx, secret) == "" {
+			continue
+		}
 		out[secret.Name] = types.SessionSecretStatus{
 			Configured: true, UpdatedAt: secret.UpdatedAt, ExpiresAt: secret.ExpiresAt,
 		}
@@ -95,12 +111,9 @@ func (s *SessionSecretService) SessionSecrets(
 	}
 	out := make(map[string]string, len(secrets))
 	for _, secret := range secrets {
-		plain, err := utils.DecryptStoredSecret(secret.SecretEncrypted)
-		if err != nil {
-			logger.Warnf(ctx, "[session-secrets] cannot decrypt secret %q of session %s", secret.Name, sessionID)
-			continue
+		if plain := readSessionSecret(ctx, secret); plain != "" {
+			out[secret.Name] = plain
 		}
-		out[secret.Name] = plain
 	}
 	return out, nil
 }

@@ -21,9 +21,13 @@ func NewSessionSecretRepository(db *gorm.DB) interfaces.SessionSecretRepository 
 	return &sessionSecretRepository{db: db}
 }
 
-// liveSession matches rows whose session exists and is not soft-deleted.
-const liveSession = `EXISTS (SELECT 1 FROM sessions WHERE sessions.id = session_secrets.session_id ` +
-	`AND sessions.tenant_id = session_secrets.tenant_id AND sessions.deleted_at IS NULL)`
+// Workspace deletion leaves the session rows in place. Use the same check on
+// reads and sweeps so a retired workspace stops supplying secrets immediately.
+const liveSession = `EXISTS (
+	SELECT 1 FROM sessions JOIN tenants ON tenants.id = sessions.tenant_id
+	WHERE sessions.id = session_secrets.session_id AND sessions.tenant_id = session_secrets.tenant_id
+	AND sessions.user_id <> '' AND sessions.deleted_at IS NULL AND tenants.deleted_at IS NULL
+)`
 
 func (r *sessionSecretRepository) Upsert(ctx context.Context, secret *types.SessionSecret) error {
 	row := *secret

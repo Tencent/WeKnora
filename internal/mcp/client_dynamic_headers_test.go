@@ -7,6 +7,7 @@ import (
 	"io"
 	"net/http"
 	"net/http/httptest"
+	"net/url"
 	"sync"
 	"testing"
 	"time"
@@ -20,12 +21,20 @@ import (
 
 // headerRecorder notes the X-Scope-Token header of every JSON-RPC POST by method.
 type headerRecorder struct {
-	mu   sync.Mutex
-	seen map[string][]string
+	mu               sync.Mutex
+	seen             map[string][]string
+	unauthorizedOnce bool
+	requestRetryOnce bool
+	redirectStatus   int
 }
 
 func (r *headerRecorder) wrap(t *testing.T, legacy bool, next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, req *http.Request) {
+		if req.URL.Path == "/login" {
+			t.Error("an MCP request carrying a session secret followed a redirect")
+			w.WriteHeader(http.StatusBadRequest)
+			return
+		}
 		if req.Method == http.MethodPost {
 			body, err := io.ReadAll(req.Body)
 			if err != nil {
@@ -43,7 +52,28 @@ func (r *headerRecorder) wrap(t *testing.T, legacy bool, next http.Handler) http
 				r.seen = map[string][]string{}
 			}
 			r.seen[msg.Method] = append(r.seen[msg.Method], req.Header.Get("X-Scope-Token"))
+			reject := r.unauthorizedOnce && msg.Method == "tools/call" && len(r.seen[msg.Method]) == 1
+			retry := r.requestRetryOnce && msg.Method == "tools/call" && len(r.seen[msg.Method]) == 1
 			r.mu.Unlock()
+			if r.redirectStatus != 0 && msg.Method == "tools/call" {
+				http.Redirect(w, req, "/login", r.redirectStatus)
+				return
+			}
+			if reject {
+				http.Error(w, "authorization required", http.StatusUnauthorized)
+				return
+			}
+			if retry {
+				w.Header().Set("Content-Type", "application/json")
+				_ = json.NewEncoder(w).Encode(map[string]any{
+					"jsonrpc": "2.0", "id": msg.ID,
+					"result": map[string]any{
+						"content": []any{}, "resultType": "input_required",
+						"inputRequests": map[string]any{}, "requestState": "retry",
+					},
+				})
+				return
+			}
 			if legacy && msg.Method == "server/discover" {
 				w.Header().Set("Content-Type", "application/json")
 				_ = json.NewEncoder(w).Encode(map[string]any{
@@ -103,11 +133,14 @@ func TestCallToolSendsHeadersOnTheCallOnly(t *testing.T) {
 			require.NoError(t, err)
 
 			first := http.Header{"X-Scope-Token": {"session-a"}}
-			_, err = c.CallTool(ctx, "echo", map[string]interface{}{}, first)
+			resolve := func(context.Context) (http.Header, error) { return first, nil }
+			_, err = c.CallTool(ctx, "echo", map[string]interface{}{}, resolve)
 			require.NoError(t, err)
 			_, err = c.ListTools(ctx)
 			require.NoError(t, err)
-			_, err = c.CallTool(ctx, "echo", map[string]interface{}{}, http.Header{"X-Scope-Token": {"session-b"}})
+			_, err = c.CallTool(ctx, "echo", map[string]interface{}{}, func(context.Context) (http.Header, error) {
+				return http.Header{"X-Scope-Token": {"session-b"}}, nil
+			})
 			require.NoError(t, err)
 			_, err = c.CallTool(ctx, "echo", map[string]interface{}{}, nil)
 			require.NoError(t, err)
@@ -122,6 +155,108 @@ func TestCallToolSendsHeadersOnTheCallOnly(t *testing.T) {
 				"the caller's headers are not modified")
 			require.Equal(t, 1, manager.GetActiveClients(), "sessions share the service connection")
 		})
+	}
+}
+
+func TestCallToolDoesNotRedirectSessionSecrets(t *testing.T) {
+	utils.SetSSRFWhitelistFromRaw("127.0.0.1")
+	t.Cleanup(utils.ResetSSRFWhitelistForTest)
+	for _, status := range []int{http.StatusFound, http.StatusTemporaryRedirect} {
+		svc, rec := newDynamicHeaderPeer(t, "modern")
+		rec.redirectStatus = status
+		manager := NewMCPManager(nil)
+		t.Cleanup(manager.Shutdown)
+		c, err := manager.GetOrCreateClient(t.Context(), svc)
+		require.NoError(t, err)
+		_, err = c.CallTool(t.Context(), "echo", nil, func(context.Context) (http.Header, error) {
+			return http.Header{"X-Scope-Token": {"private"}}, nil
+		})
+		require.ErrorIs(t, err, ErrToolCallOutcomeUnknown)
+		require.Equal(t, []string{"private"}, rec.values("tools/call"))
+	}
+}
+
+func TestSessionSecretRejectsDowngradedSSEEndpoint(t *testing.T) {
+	origin, err := url.Parse("https://mcp.example/sse")
+	require.NoError(t, err)
+	transport := &toolHeaderTransport{origin: origin}
+	headers := http.Header{"X-Scope-Token": {"private"}}
+	ctx := context.WithValue(t.Context(), toolHeadersKey{}, &toolHeaders{sent: headers})
+	req, err := http.NewRequestWithContext(ctx, http.MethodPost, "http://mcp.example/messages", nil)
+	require.NoError(t, err)
+	req.Header = headers
+	_, err = transport.RoundTrip(req)
+	require.ErrorContains(t, err, "different destination")
+}
+
+func TestCallToolResolvesHeadersOnSDKRetry(t *testing.T) {
+	utils.SetSSRFWhitelistFromRaw("127.0.0.1")
+	t.Cleanup(utils.ResetSSRFWhitelistForTest)
+	for _, required := range []bool{false, true} {
+		svc, rec := newDynamicHeaderPeer(t, "modern")
+		rec.requestRetryOnce = true
+		manager := NewMCPManager(nil)
+		t.Cleanup(manager.Shutdown)
+		c, err := manager.GetOrCreateClient(t.Context(), svc)
+		require.NoError(t, err)
+		_, err = c.CallTool(t.Context(), "echo", nil, func(context.Context) (http.Header, error) {
+			if len(rec.values("tools/call")) == 0 {
+				return http.Header{"X-Scope-Token": {"before-retry"}}, nil
+			}
+			if required {
+				return nil, &MissingSessionSecretError{Service: svc.Name, Names: []string{"scope"}}
+			}
+			return nil, nil
+		})
+		if required {
+			var missing *MissingSessionSecretError
+			require.ErrorAs(t, err, &missing)
+			require.NotErrorIs(t, err, ErrToolCallOutcomeUnknown)
+			require.Equal(t, []string{"before-retry"}, rec.values("tools/call"))
+		} else {
+			require.NoError(t, err)
+			require.Equal(t, []string{"before-retry", ""}, rec.values("tools/call"))
+		}
+	}
+}
+
+func TestCallToolResolvesHeadersAfterOAuthRefresh(t *testing.T) {
+	utils.SetSSRFWhitelistFromRaw("127.0.0.1")
+	t.Cleanup(utils.ResetSSRFWhitelistForTest)
+	for _, required := range []bool{false, true} {
+		svc, seen := newDynamicHeaderPeer(t, "modern")
+		seen.unauthorizedOnce = true
+		runtime, repo, refreshes, closeIssuer := newOAuthLifecycleFixture(t, http.StatusOK, map[string]any{
+			"access_token": "renewed", "token_type": "Bearer", "expires_in": 3600,
+		})
+		t.Cleanup(closeIssuer)
+		repo.tokens[fakeOAuthKey(7, runtime.principal, "svc-1")].ExpiresAt = time.Now().Add(time.Hour)
+		c, err := NewMCPClient(&ClientConfig{Service: svc})
+		require.NoError(t, err)
+		t.Cleanup(func() { _ = c.Disconnect() })
+		require.NoError(t, c.Connect(t.Context()))
+		_, err = c.Initialize(t.Context())
+		require.NoError(t, err)
+		c.(*mcpGoClient).oauth = runtime
+		_, err = c.CallTool(t.Context(), "echo", nil, func(context.Context) (http.Header, error) {
+			if refreshes.Load() == 0 {
+				return http.Header{"X-Scope-Token": {"before-refresh"}}, nil
+			}
+			if required {
+				return nil, &MissingSessionSecretError{Service: svc.Name, Names: []string{"scope"}}
+			}
+			return nil, nil
+		})
+		require.EqualValues(t, 1, refreshes.Load())
+		if required {
+			var missing *MissingSessionSecretError
+			require.ErrorAs(t, err, &missing)
+			require.NotErrorIs(t, err, ErrToolCallOutcomeUnknown)
+			require.Equal(t, []string{"before-refresh"}, seen.values("tools/call"))
+		} else {
+			require.NoError(t, err)
+			require.Equal(t, []string{"before-refresh", ""}, seen.values("tools/call"))
+		}
 	}
 }
 

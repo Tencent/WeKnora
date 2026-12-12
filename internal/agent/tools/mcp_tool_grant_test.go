@@ -21,6 +21,10 @@ func TestMCPGrantKeyFollowsTheToolContract(t *testing.T) {
 
 	assert.Equal(t, key, same)
 	assert.NotEqual(t, key, changed, "a changed input schema needs a fresh approval")
+	url := "https://issues.example/mcp"
+	svc.URL = &url
+	moved, _ := tool(`{"type":"object"}`).approvalGrant(ctx)
+	assert.NotEqual(t, key, moved, "the same tool on a new destination needs a fresh approval")
 	assert.Contains(t, key, "mcp:svc/create_issue#")
 	assert.Contains(t, label, "Tracker")
 }
