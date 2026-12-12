@@ -39,7 +39,7 @@ func TestStreamableHTTPListToolsResponseBody(t *testing.T) {
 		{mode: "delayed deadline signal", wantErr: context.DeadlineExceeded},
 		{mode: "caller cancellation", wantErr: context.Canceled},
 		{mode: "early EOF"},
-		{mode: "HTTP error with stalled body", message: "status 503"},
+		{mode: "HTTP error with stalled body", message: "status 503: service paused"},
 		{mode: "RPC error", message: "directory disabled"},
 	} {
 		t.Run(tc.mode, func(t *testing.T) {
@@ -64,6 +64,7 @@ func TestStreamableHTTPListToolsResponseBody(t *testing.T) {
 				}
 				if tc.mode == "HTTP error with stalled body" {
 					w.WriteHeader(http.StatusServiceUnavailable)
+					_, _ = fmt.Fprint(w, "service paused")
 					w.(http.Flusher).Flush()
 					<-r.Context().Done()
 					return
