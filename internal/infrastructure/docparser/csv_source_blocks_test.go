@@ -36,6 +36,12 @@ func TestCSVReaderSourceRows(t *testing.T) {
 			},
 		},
 		{
+			name: "a multiline header owns the separator and preserves the following blank row",
+			csv:  "\"item\nname\",qty\n\npen,2",
+			rows: []int{1, 3},
+			text: []string{"| item<br />name | qty |\n| --- | --- |\n", "| pen | 2 |\n"},
+		},
+		{
 			name: "consecutive multiline cells occupy one sheet row",
 			csv:  "id,note,remark\n001,\"line1\nline2\",\"line3\nline4\"\n\n002,normal,done\n",
 			rows: []int{1, 2, 4},

@@ -25,18 +25,6 @@ const maxCSVSourceBlocks = 200000
 // Callers should report the failure without retrying the same document.
 var ErrCSVMarkdownTooLarge = errors.New("CSV conversion exceeds maximum Markdown size")
 
-func csvToMarkdown(data []byte) (string, error) {
-	return csvToMarkdownContext(context.Background(), data, maxCSVMarkdownBytes)
-}
-
-func csvToMarkdownContext(ctx context.Context, data []byte, limit int) (string, error) {
-	result, err := csvToMarkdownResult(ctx, data, limit)
-	if err != nil {
-		return "", err
-	}
-	return result.MarkdownContent, nil
-}
-
 func csvToMarkdownResult(ctx context.Context, data []byte, limit int) (*types.ReadResult, error) {
 	if err := ctx.Err(); err != nil {
 		return nil, err
@@ -90,8 +78,7 @@ func csvToMarkdownResult(ctx context.Context, data []byte, limit int) (*types.Re
 	out.Grow(size)
 	reader = newCSVReader(ctx, data)
 	blocks := make([]types.SourceBlock, 0, min(rows, maxCSVSourceBlocks))
-	var inputOffset int64
-	inputLineBreaks, multilineBreaks, pos := 0, 0, 0
+	multilineBreaks, pos := 0, 0
 	for row := 0; row < rows; row++ {
 		if err := ctx.Err(); err != nil {
 			return nil, err
@@ -119,31 +106,7 @@ func csvToMarkdownResult(ctx context.Context, data []byte, limit int) (*types.Re
 			}
 		}
 		out.WriteString(" |\n")
-		if len(blocks) < maxCSVSourceBlocks {
-			// FieldPos counts physical lines, including blank lines skipped by
-			// Read. Subtract only line breaks inside previous records so sheet
-			// row numbers preserve blanks without counting multiline cells twice.
-			startLine, _ := reader.FieldPos(0)
-			sheetRow := startLine - multilineBreaks
-			endOffset := reader.InputOffset()
-			inputLineBreaks += bytes.Count(data[inputOffset:endOffset], []byte{'\n'})
-			endLine := inputLineBreaks
-			if data[endOffset-1] != '\n' {
-				endLine++ // The final record need not end with a newline.
-			}
-			multilineBreaks += endLine - startLine
-			inputOffset = endOffset
-
-			end := pos + utf8.RuneCountInString(out.String()[startByte:])
-			blocks = append(blocks, types.SourceBlock{
-				Start: pos, End: end,
-				Locator: types.SourceLocator{
-					Type: types.SourceLocatorSheet, Mapping: "exact",
-					RowStart: sheetRow, RowEnd: sheetRow,
-				},
-			})
-			pos = end
-		}
+		// The generated separator belongs to the header's source range.
 		if row == 0 {
 			out.WriteByte('|')
 			for col := 0; col < width; col++ {
@@ -155,11 +118,27 @@ func csvToMarkdownResult(ctx context.Context, data []byte, limit int) (*types.Re
 				out.WriteString(" --- |")
 			}
 			out.WriteByte('\n')
-			// The generated separator belongs to the header, not another
-			// sheet row. Keep it covered when citations include the table header.
-			pos += 6*width + 2
-			blocks[0].End = pos
 		}
+		if row >= maxCSVSourceBlocks {
+			continue
+		}
+
+		// FieldPos preserves blank lines. Only newlines inside previous
+		// records count as physical lines without advancing the sheet row.
+		line, _ := reader.FieldPos(0)
+		sheetRow := line - multilineBreaks
+		for _, cell := range record {
+			multilineBreaks += strings.Count(cell, "\n")
+		}
+		end := pos + utf8.RuneCountInString(out.String()[startByte:])
+		blocks = append(blocks, types.SourceBlock{
+			Start: pos, End: end,
+			Locator: types.SourceLocator{
+				Type: types.SourceLocatorSheet, Mapping: "exact",
+				RowStart: sheetRow, RowEnd: sheetRow,
+			},
+		})
+		pos = end
 	}
 	if err := ctx.Err(); err != nil {
 		return nil, err
