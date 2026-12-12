@@ -335,10 +335,12 @@ func (r *taskPendingOpsRepository) claimBatch(
 			// key with SKIP LOCKED so concurrent claimers get disjoint KEY
 			// sets, then map the locked anchors back to their dedup_keys. The
 			// NOT IN subquery drops any key that still has a fresh (non-stale)
-			// claim.
+			// claim. Recheck eligibility on the locked row itself. A concurrent
+			// claim can commit between the anchor scan and the lock, in which
+			// case the old ID alone would still match and consume a LIMIT slot.
 			const anchorSQL = `
 SELECT dedup_key FROM task_pending_ops
-WHERE id IN (
+WHERE (claimed_at IS NULL OR claimed_at < ?) AND id IN (
 	SELECT id FROM (
 		SELECT id, ROW_NUMBER() OVER (PARTITION BY dedup_key ORDER BY fail_count ASC, id ASC) AS rn
 		FROM task_pending_ops
@@ -355,7 +357,7 @@ WHERE id IN (
 ORDER BY fail_count ASC, id ASC
 LIMIT ?
 FOR UPDATE SKIP LOCKED`
-			if err := tx.Raw(anchorSQL,
+			if err := tx.Raw(anchorSQL, staleBefore,
 				taskType, scope, scopeID, knowledgeID, knowledgeID, staleBefore,
 				taskType, scope, scopeID, staleBefore,
 				limit).
