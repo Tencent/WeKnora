@@ -47,7 +47,7 @@ func TestKeywordsRetrieveScoreFunctionCompatibility(t *testing.T) {
 				TagIDs: []string{"tag-test"},
 			}
 			query := `SELECT ` + regexp.QuoteMeta(scoreFunction) + `\(id\) as score,.*` +
-				`FROM "embeddings" WHERE "knowledge_base_id" = \$1.*` +
+				`FROM "embeddings" WHERE .*FROM chunks live .*live.deleted_at IS NULL.*"knowledge_base_id" = \$1.*` +
 				`"knowledge_id" = \$2.*"tag_id" = \$3.*` +
 				`content \|\|\| \$4.*is_enabled IS NULL OR is_enabled = \$5.*` +
 				`ORDER BY "score" DESC LIMIT \$6`

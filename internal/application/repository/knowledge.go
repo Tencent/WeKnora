@@ -799,42 +799,47 @@ func finalizeSubtask(db *gorm.DB, id string) (bool, error) {
 // and post-process starting will NOT get hijacked into finalizing.
 // Returns whether the transition happened.
 func (r *knowledgeRepository) SetFinalizing(
-	ctx context.Context, id string, expectedSubtasks int,
+	ctx context.Context, id string, expectedSubtasks, attempt int,
 ) (bool, error) {
 	if expectedSubtasks < 0 {
 		expectedSubtasks = 0
 	}
 	now := time.Now().UTC()
-	res := r.db.WithContext(ctx).Model(&types.Knowledge{}).
-		Where("id = ? AND parse_status = ?", id, types.ParseStatusProcessing).
-		Updates(map[string]interface{}{
-			"parse_status":           types.ParseStatusFinalizing,
-			"pending_subtasks_count": expectedSubtasks,
-			"error_message":          "",
-			"updated_at":             now,
-		})
-	if res.Error != nil {
-		return false, res.Error
-	}
-	return res.RowsAffected > 0, nil
+	return commitPostProcess(r.db.WithContext(ctx), id, attempt, func(tx *gorm.DB) (bool, error) {
+		res := tx.Model(&types.Knowledge{}).
+			Where("id = ? AND parse_status = ?", id, types.ParseStatusProcessing).
+			Updates(map[string]interface{}{
+				"parse_status":           types.ParseStatusFinalizing,
+				"pending_subtasks_count": expectedSubtasks,
+				"error_message":          "",
+				"updated_at":             now,
+			})
+		return res.RowsAffected > 0, res.Error
+	})
 }
 
 // CompleteProcessingWithoutSubtasks is the zero-enrichment counterpart of
 // SetFinalizing. Keep the state check and completion fields in one write so a
 // concurrent cancel/delete or duplicate delivery cannot be overwritten.
-func (r *knowledgeRepository) CompleteProcessingWithoutSubtasks(ctx context.Context, id string) (bool, error) {
+func (r *knowledgeRepository) CompleteProcessingWithoutSubtasks(
+	ctx context.Context,
+	id string,
+	attempt int,
+) (bool, error) {
 	now := time.Now().UTC()
-	res := r.db.WithContext(ctx).Model(&types.Knowledge{}).
-		Where("id = ? AND parse_status = ?", id, types.ParseStatusProcessing).
-		Updates(map[string]interface{}{
-			"parse_status":           types.ParseStatusCompleted,
-			"summary_status":         types.SummaryStatusNone,
-			"pending_subtasks_count": 0,
-			"error_message":          "",
-			"processed_at":           now,
-			"updated_at":             now,
-		})
-	return res.RowsAffected > 0, res.Error
+	return commitPostProcess(r.db.WithContext(ctx), id, attempt, func(tx *gorm.DB) (bool, error) {
+		res := tx.Model(&types.Knowledge{}).
+			Where("id = ? AND parse_status = ?", id, types.ParseStatusProcessing).
+			Updates(map[string]interface{}{
+				"parse_status":           types.ParseStatusCompleted,
+				"summary_status":         types.SummaryStatusNone,
+				"pending_subtasks_count": 0,
+				"error_message":          "",
+				"processed_at":           now,
+				"updated_at":             now,
+			})
+		return res.RowsAffected > 0, res.Error
+	})
 }
 
 // CountKnowledgeByKnowledgeBaseID counts the number of knowledge items in a knowledge base

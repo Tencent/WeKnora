@@ -556,6 +556,10 @@ func (s *knowledgeService) isKnowledgeSourceReplaced(ctx context.Context, knowle
 // worker still owns the source file. A no-op skip is preferred over rolling
 // file_path back to a blob ReplaceKnowledgeFile may already have deleted.
 func (s *knowledgeService) updateKnowledgeUnlessSourceReplaced(ctx context.Context, knowledge *types.Knowledge) error {
+	if store, ok := s.repo.(repository.KnowledgeIndexStore); ok {
+		_, err := store.SaveParseProgress(ctx, knowledge, attemptFromCtx(ctx), false)
+		return err
+	}
 	if s.isKnowledgeSourceReplaced(ctx, knowledge) {
 		logger.Infof(ctx, "Skip knowledge update for %s: source file was replaced", knowledge.ID)
 		return nil
