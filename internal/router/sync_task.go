@@ -12,6 +12,7 @@ import (
 	"github.com/Tencent/WeKnora/internal/application/service"
 	"github.com/Tencent/WeKnora/internal/logger"
 	"github.com/Tencent/WeKnora/internal/middleware/asynqdl"
+	"github.com/Tencent/WeKnora/internal/runtime"
 	"github.com/Tencent/WeKnora/internal/types"
 	"github.com/Tencent/WeKnora/internal/types/interfaces"
 	"github.com/google/uuid"
@@ -25,6 +26,9 @@ type SyncTaskExecutor struct {
 	mu         sync.RWMutex
 	handlers   map[string]func(context.Context, *asynq.Task) error
 	pendingIDs map[string]struct{}
+	closed     bool
+	stopCh     chan struct{}
+	wg         sync.WaitGroup
 	// onFinalFailure mirrors the asynq dead-letter callback: it runs once a
 	// task exhausts its retries, so a document whose task gave up is marked
 	// failed instead of spinning until the housekeeping sweep.
@@ -34,6 +38,53 @@ type SyncTaskExecutor struct {
 func NewSyncTaskExecutor() *SyncTaskExecutor {
 	return &SyncTaskExecutor{
 		handlers: make(map[string]func(context.Context, *asynq.Task) error),
+		stopCh:   make(chan struct{}),
+	}
+}
+
+// StopWithin rejects new tasks, cancels pending delay/retry waits, and waits
+// up to timeout for in-flight Lite tasks to complete before SQLite/DuckDB close.
+func (e *SyncTaskExecutor) StopWithin(timeout time.Duration) {
+	if e == nil {
+		return
+	}
+	e.mu.Lock()
+	if !e.closed {
+		e.closed = true
+		if e.stopCh != nil {
+			close(e.stopCh)
+		}
+	}
+	e.mu.Unlock()
+
+	done := make(chan struct{})
+	go func() {
+		defer close(done)
+		e.wg.Wait()
+	}()
+	if runtime.WaitFor(done, timeout) {
+		return
+	}
+	logger.Warnf(context.Background(),
+		"[SyncTask] in-flight task still running after %s; continuing shutdown", timeout)
+}
+
+func sleepOrStop(d time.Duration, stopCh <-chan struct{}) bool {
+	if d <= 0 {
+		select {
+		case <-stopCh:
+			return false
+		default:
+			return true
+		}
+	}
+	timer := time.NewTimer(d)
+	defer timer.Stop()
+	select {
+	case <-timer.C:
+		return true
+	case <-stopCh:
+		return false
 	}
 }
 
@@ -143,15 +194,6 @@ func (o syncTaskOptions) attemptContext(ctx context.Context) (context.Context, c
 // Supports ProcessIn / ProcessAt (delay), MaxRetry, Timeout, Deadline and TaskID for
 // parity with asynq, whether they were given here or to asynq.NewTask.
 func (e *SyncTaskExecutor) Enqueue(task *asynq.Task, opts ...asynq.Option) (*asynq.TaskInfo, error) {
-	e.mu.RLock()
-	handler, ok := e.handlers[task.Type()]
-	onFinalFailure := e.onFinalFailure
-	e.mu.RUnlock()
-
-	if !ok {
-		return nil, fmt.Errorf("sync task executor: no handler registered for type %q", task.Type())
-	}
-
 	options := resolveSyncTaskOptions(task, opts)
 	maxRetry := options.maxRetry
 
@@ -162,7 +204,19 @@ func (e *SyncTaskExecutor) Enqueue(task *asynq.Task, opts ...asynq.Option) (*asy
 		// Task IDs stay reserved through delays and retries, matching Redis
 		// queue acceptance. Queue scoping allows the same ID in another pool.
 		idKey = options.queue + "\x00" + taskID
-		e.mu.Lock()
+	}
+
+	e.mu.Lock()
+	if e.closed {
+		e.mu.Unlock()
+		return nil, errors.New("sync task executor is shutting down")
+	}
+	handler, ok := e.handlers[task.Type()]
+	if !ok {
+		e.mu.Unlock()
+		return nil, fmt.Errorf("sync task executor: no handler registered for type %q", task.Type())
+	}
+	if idKey != "" {
 		if _, exists := e.pendingIDs[idKey]; exists {
 			e.mu.Unlock()
 			return nil, asynq.ErrTaskIDConflict
@@ -171,8 +225,17 @@ func (e *SyncTaskExecutor) Enqueue(task *asynq.Task, opts ...asynq.Option) (*asy
 			e.pendingIDs = make(map[string]struct{})
 		}
 		e.pendingIDs[idKey] = struct{}{}
-		e.mu.Unlock()
 	}
+	if e.stopCh == nil {
+		e.stopCh = make(chan struct{})
+	}
+	stopCh := e.stopCh
+	onFinalFailure := e.onFinalFailure
+	// Add to WaitGroup while holding e.mu and e.closed==false so StopWithin's
+	// wg.Wait() can never race a concurrent Enqueue's wg.Add(1).
+	e.wg.Add(1)
+	e.mu.Unlock()
+
 	info := &asynq.TaskInfo{
 		ID:    taskID,
 		Queue: "sync",
@@ -180,6 +243,7 @@ func (e *SyncTaskExecutor) Enqueue(task *asynq.Task, opts ...asynq.Option) (*asy
 	}
 
 	go func() {
+		defer e.wg.Done()
 		if idKey != "" {
 			defer func() {
 				e.mu.Lock()
@@ -188,7 +252,9 @@ func (e *SyncTaskExecutor) Enqueue(task *asynq.Task, opts ...asynq.Option) (*asy
 			}()
 		}
 		if options.delay > 0 {
-			time.Sleep(options.delay)
+			if !sleepOrStop(options.delay, stopCh) {
+				return
+			}
 		}
 
 		// Tag as a background worker execution so the per-model concurrency
@@ -208,7 +274,9 @@ func (e *SyncTaskExecutor) Enqueue(task *asynq.Task, opts ...asynq.Option) (*asy
 				}
 				logger.Infof(ctx, "[SyncTask] Retrying task type=%s id=%s attempt=%d/%d backoff=%s",
 					task.Type(), taskID, attempt, maxRetry, backoff)
-				time.Sleep(backoff)
+				if !sleepOrStop(backoff, stopCh) {
+					return
+				}
 			}
 
 			var cancel context.CancelFunc

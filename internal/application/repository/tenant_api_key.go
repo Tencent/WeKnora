@@ -21,6 +21,13 @@ func NewTenantAPIKeyRepository(db *gorm.DB) interfaces.TenantAPIKeyRepository {
 }
 
 func (r *tenantAPIKeyRepository) CreateAPIKey(ctx context.Context, key *types.TenantAPIKey) error {
+	if key != nil {
+		key.ExpiresAt = normalizeTimePtrUTC(key.ExpiresAt)
+		key.LastUsedAt = normalizeTimePtrUTC(key.LastUsedAt)
+		key.RevokedAt = normalizeTimePtrUTC(key.RevokedAt)
+		key.CreatedAt = normalizeTimeUTC(key.CreatedAt)
+		key.UpdatedAt = normalizeTimeUTC(key.UpdatedAt)
+	}
 	return r.db.WithContext(ctx).Create(key).Error
 }
 
@@ -70,7 +77,7 @@ func (r *tenantAPIKeyRepository) UpdateAPIKey(
 			"full_access":        update.FullAccess,
 			"knowledge_base_ids": update.KnowledgeBaseIDs,
 			"capabilities":       update.Capabilities,
-			"expires_at":         update.ExpiresAt,
+			"expires_at":         normalizeTimePtrUTC(update.ExpiresAt),
 		})
 	if res.Error != nil {
 		return nil, res.Error
@@ -164,8 +171,9 @@ func (r *tenantAPIKeyRepository) ListKeysWithPlaceholderHash(
 }
 
 func (r *tenantAPIKeyRepository) UpdateAPIKeyLastUsed(ctx context.Context, id uint64, at time.Time) error {
+	atUTC := normalizeTimeUTC(at)
 	return r.db.WithContext(ctx).
 		Model(&types.TenantAPIKey{}).
 		Where("id = ? AND revoked_at IS NULL", id).
-		Update("last_used_at", &at).Error
+		Update("last_used_at", &atUTC).Error
 }

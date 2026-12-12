@@ -20,6 +20,10 @@ import (
 
 const defaultResourceGrantTTL = 2 * time.Hour
 
+// ErrResourceNotFound indicates a resource:// handle does not resolve to an
+// active stored resource (either never existed or already marked deleted).
+var ErrResourceNotFound = errors.New("resource not found")
+
 type resourceCatalog struct {
 	repo          interfaces.ResourceRepository
 	storage       interfaces.StorageBackendRepository
@@ -169,7 +173,7 @@ func (s *resourceCatalog) Resolve(ctx context.Context, reference string) (*types
 		return nil, err
 	}
 	if resource == nil {
-		return nil, fmt.Errorf("resource not found")
+		return nil, ErrResourceNotFound
 	}
 	return resource, nil
 }
@@ -483,7 +487,7 @@ func (s *resourceCatalog) ResolveAccessGrant(ctx context.Context, token string) 
 		return nil, err
 	}
 	if resource == nil {
-		return nil, fmt.Errorf("resource not found")
+		return nil, ErrResourceNotFound
 	}
 	return resource, nil
 }

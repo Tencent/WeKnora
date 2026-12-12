@@ -347,16 +347,14 @@ func (s *knowledgeService) resolveFileService(ctx context.Context, kb *types.Kno
 
 	provider := kb.GetStorageProvider()
 
-	tenant, _ := ctx.Value(types.TenantInfoContextKey).(*types.Tenant)
-	backendID := ""
-	if kb.StorageBackendID != nil {
-		backendID = strings.TrimSpace(*kb.StorageBackendID)
-	}
+	tenant := s.resolveTenantForStorage(ctx, kb.TenantID)
+	backendID := storageBackendID(kb.StorageBackendID)
 	if s.storageResolver != nil && tenant != nil {
 		baseDir := strings.TrimSpace(os.Getenv("LOCAL_STORAGE_BASE_DIR"))
 		svc, resolvedProvider, err := s.storageResolver.ResolveFileService(ctx, tenant, backendID, provider, baseDir)
 		if err == nil && svc != nil {
-			logger.Infof(ctx, "[storage] resolveFileService selected instance: kb=%s backend=%s provider=%s", kb.ID, backendID, resolvedProvider)
+			logger.Infof(ctx, "[storage] resolveFileService selected instance: kb=%s backend=%s provider=%s",
+				kb.ID, backendID, resolvedProvider)
 			return svc
 		}
 		if err != nil {
@@ -367,7 +365,7 @@ func (s *knowledgeService) resolveFileService(ctx context.Context, kb *types.Kno
 		provider = strings.ToLower(strings.TrimSpace(tenant.StorageEngineConfig.DefaultProvider))
 	}
 
-	if provider == "" || tenant == nil || tenant.StorageEngineConfig == nil {
+	if provider == "" || tenant == nil || !tenantHasProviderConfig(tenant.StorageEngineConfig, provider) {
 		logger.Infof(ctx, "[storage] resolveFileService fallback default: kb=%s provider=%q tenant_cfg=%v",
 			kb.ID, provider, tenant != nil && tenant.StorageEngineConfig != nil)
 		return s.fileSvc
@@ -377,49 +375,272 @@ func (s *knowledgeService) resolveFileService(ctx context.Context, kb *types.Kno
 	baseDir := strings.TrimSpace(os.Getenv("LOCAL_STORAGE_BASE_DIR"))
 	svc, resolvedProvider, err := filesvc.NewFileServiceFromStorageConfig(provider, sec, baseDir)
 	if err != nil {
-		logger.Errorf(ctx, "Failed to create %s file service from tenant config: %v, falling back to default", provider, err)
+		logger.Errorf(ctx,
+			"Failed to create %s file service from tenant config: %v, falling back to default",
+			provider, err)
 		return s.fileSvc
 	}
 	logger.Infof(ctx, "[storage] resolveFileService selected: kb=%s provider=%s", kb.ID, resolvedProvider)
-	return svc
+	return filesvc.NewResourceCatalogFileService(svc, s.resourceCatalog)
 }
 
-// resolveFileServiceForPath is like resolveFileService but adds a safety check:
-// if the resolved provider doesn't match what the filePath implies, fall back to
-// the provider inferred from the file path. This protects historical data when
-// tenant/KB config changes but files were stored under the old provider.
-func (s *knowledgeService) resolveFileServiceForPath(ctx context.Context, kb *types.KnowledgeBase, filePath string) interfaces.FileService {
-	// A resource:// reference belongs to the tenant that registered it. Shared
-	// KB requests use the viewer's effective tenant in ctx, which can otherwise
-	// select the wrong storage backend and pass the resource URL to local disk.
-	if _, ok := types.ParseResourcePath(filePath); ok && s.resourceCatalog != nil && s.storageResolver != nil && s.tenantRepo != nil {
-		resource, err := s.resourceCatalog.Resolve(ctx, filePath)
-		if err == nil && resource != nil {
-			ownerTenant, tenantErr := s.tenantRepo.GetTenantByID(ctx, resource.TenantID)
-			if tenantErr == nil && ownerTenant != nil {
-				baseDir := strings.TrimSpace(os.Getenv("LOCAL_STORAGE_BASE_DIR"))
-				if resolved, _, resolveErr := s.storageResolver.ResolveFileService(ctx, ownerTenant, resource.StorageBackendID, resource.Provider, baseDir); resolveErr == nil && resolved != nil {
-					return resolved
-				} else if resolveErr != nil {
-					logger.Warnf(ctx, "[storage] failed to resolve resource owner backend: resource=%s tenant=%d err=%v", resource.Handle, resource.TenantID, resolveErr)
+// errorFileService surfaces an explicit storage backend resolution error to
+// callers instead of silently falling back to an unrelated backend.
+type errorFileService struct {
+	err error
+}
+
+func (e errorFileService) CheckConnectivity(context.Context) error { return e.err }
+
+func (e errorFileService) SaveFile(context.Context, *multipart.FileHeader, uint64, string) (string, error) {
+	return "", e.err
+}
+
+func (e errorFileService) SaveBytes(context.Context, []byte, uint64, string, bool) (string, error) {
+	return "", e.err
+}
+
+func (e errorFileService) GetFile(context.Context, string) (io.ReadCloser, error) { return nil, e.err }
+func (e errorFileService) GetFileURL(context.Context, string) (string, error)     { return "", e.err }
+func (e errorFileService) DeleteFile(context.Context, string) error               { return e.err }
+
+func (e errorFileService) CopyFile(context.Context, string, uint64, string) (string, error) {
+	return "", e.err
+}
+
+func isUnresolvedFileService(svc interfaces.FileService) (bool, error) {
+	if ef, ok := svc.(errorFileService); ok {
+		return true, ef.err
+	}
+	return false, nil
+}
+
+// resolveStrictKBFileService behaves like resolveFileService, except when kb
+// is explicitly bound to a concrete StorageBackendID and s.storageResolver is
+// available: a resolution error fails loudly instead of silently writing cloned
+// objects into global storage.
+func (s *knowledgeService) resolveStrictKBFileService(
+	ctx context.Context,
+	kb *types.KnowledgeBase,
+) (interfaces.FileService, error) {
+	if kb != nil && s.storageResolver != nil {
+		if backendID := storageBackendID(kb.StorageBackendID); backendID != "" {
+			tenant := s.resolveTenantForStorage(ctx, kb.TenantID)
+			if tenant == nil {
+				return nil, fmt.Errorf("workspace context missing for storage backend %s", backendID)
+			}
+			baseDir := strings.TrimSpace(os.Getenv("LOCAL_STORAGE_BASE_DIR"))
+			svc, _, err := s.storageResolver.ResolveFileService(
+				ctx, tenant, backendID, kb.GetStorageProvider(), baseDir,
+			)
+			if err != nil {
+				return nil, err
+			}
+			if svc == nil {
+				return nil, fmt.Errorf("storage backend %s unavailable", backendID)
+			}
+			return svc, nil
+		}
+	}
+	return s.resolveFileService(ctx, kb), nil
+}
+
+// resolveFileServiceForPath resolves the exact FileService for filePath,
+// honoring self-describing resource:// and storage://<backendID>/ paths first.
+func (s *knowledgeService) resolveFileServiceForPath(
+	ctx context.Context,
+	kb *types.KnowledgeBase,
+	filePath string,
+) interfaces.FileService {
+	return s.newPathFileServiceResolver(ctx, kb, nil)(filePath)
+}
+
+// newPathFileServiceResolver returns a per-operation cached path resolver.
+// Caching by (tenantID, backendID, provider) avoids constructing new cloud SDK
+// clients (and HeadBucket/BucketExists RPCs) on every image/file in a loop,
+// and short-circuits directly to fallback when a resource already lives on
+// kb's own bound backend.
+func (s *knowledgeService) newPathFileServiceResolver(
+	ctx context.Context,
+	kb *types.KnowledgeBase,
+	fallback interfaces.FileService,
+) func(filePath string) interfaces.FileService {
+	baseDir := strings.TrimSpace(os.Getenv("LOCAL_STORAGE_BASE_DIR"))
+	kbBackend := ""
+	kbTenantID := uint64(0)
+	if kb != nil {
+		kbBackend = storageBackendID(kb.StorageBackendID)
+		kbTenantID = kb.TenantID
+	}
+	cache := make(map[string]cachedResolvedFileService)
+
+	getFallback := func() interfaces.FileService {
+		if fallback == nil {
+			fallback = s.resolveFileService(ctx, kb)
+		}
+		return fallback
+	}
+
+	resolveCached := func(
+		tenant *types.Tenant,
+		backendID, provider string,
+	) (interfaces.FileService, string, error) {
+		backendID = strings.TrimSpace(backendID)
+		provider = strings.ToLower(strings.TrimSpace(provider))
+		// Only short-circuit to fallback when it is a verified backend-scoped
+		// service (not an unscoped fallback to process-global s.fileSvc).
+		if fallback != nil && fallback != s.fileSvc && backendID != "" && kbBackend != "" &&
+			backendID == kbBackend && (kbTenantID == 0 || tenant.ID == kbTenantID) {
+			return fallback, kb.GetStorageProvider(), nil
+		}
+		key := fmt.Sprintf("r|%d|%s|%s", tenant.ID, backendID, provider)
+		if cached, ok := cache[key]; ok {
+			return cached.svc, cached.provider, nil
+		}
+		resolved, resolvedProvider, err := s.storageResolver.ResolveFileService(
+			ctx, tenant, backendID, provider, baseDir,
+		)
+		if err != nil {
+			return nil, resolvedProvider, err
+		}
+		resolvedProvider = strings.ToLower(strings.TrimSpace(resolvedProvider))
+		if resolved != nil {
+			cache[key] = cachedResolvedFileService{svc: resolved, provider: resolvedProvider}
+		}
+		return resolved, resolvedProvider, nil
+	}
+
+	resolveTenantCfg := func(tenant *types.Tenant, provider string) interfaces.FileService {
+		provider = strings.ToLower(strings.TrimSpace(provider))
+		if tenant == nil || !tenantHasProviderConfig(tenant.StorageEngineConfig, provider) {
+			return nil
+		}
+		key := fmt.Sprintf("cfg|%d|%s", tenant.ID, provider)
+		if cached, ok := cache[key]; ok {
+			return cached.svc
+		}
+		inner, resolvedProv, err := filesvc.NewFileServiceFromStorageConfig(
+			provider, tenant.StorageEngineConfig, baseDir,
+		)
+		if err != nil || inner == nil {
+			return nil
+		}
+		wrapped := filesvc.NewResourceCatalogFileService(inner, s.resourceCatalog)
+		cache[key] = cachedResolvedFileService{svc: wrapped, provider: resolvedProv}
+		return wrapped
+	}
+
+	return func(filePath string) interfaces.FileService {
+		if _, ok := types.ParseResourcePath(filePath); ok && s.resourceCatalog != nil && s.storageResolver != nil {
+			var (
+				resource *types.StoredResource
+				err      error
+			)
+			if binder, ok := s.resourceCatalog.(interfaces.ResourceStorageBindingResolver); ok {
+				resource, err = binder.ResolveStorageBinding(ctx, filePath)
+			} else {
+				resource, err = s.resourceCatalog.Resolve(ctx, filePath)
+			}
+			if err != nil {
+				logger.Warnf(ctx,
+					"[storage] failed to resolve resource binding: ref=%s err=%v", filePath, err,
+				)
+				return errorFileService{err: err}
+			}
+			if resource != nil {
+				if kbTenantID != 0 && resource.TenantID != 0 && resource.TenantID != kbTenantID {
+					logger.Warnf(ctx,
+						"[storage] blocked cross-tenant resource access: resource=%s resource_tenant=%d kb_tenant=%d",
+						resource.Handle, resource.TenantID, kbTenantID,
+					)
+					return errorFileService{err: fmt.Errorf("resource belongs to another tenant")}
+				}
+				ownerTenant := s.resolveTenantForStorage(ctx, resource.TenantID)
+				if ownerTenant != nil {
+					backendID := strings.TrimSpace(resource.StorageBackendID)
+					provider := strings.ToLower(strings.TrimSpace(resource.Provider))
+					if backendID == "" {
+						if parsedID, inner, scoped := types.ParseStorageBackendPath(resource.PhysicalPath); scoped {
+							backendID = parsedID
+							if provider == "" {
+								provider = types.ParseProviderScheme(inner)
+							}
+						}
+					}
+					if backendID != "" {
+						resolved, _, resolveErr := resolveCached(ownerTenant, backendID, provider)
+						if resolveErr == nil && resolved != nil {
+							return resolved
+						}
+						logger.Warnf(ctx,
+							"[storage] failed to resolve resource backend: resource=%s backend=%s err=%v",
+							resource.Handle, backendID, resolveErr,
+						)
+						if resolveErr == nil {
+							resolveErr = fmt.Errorf("storage backend %s unavailable", backendID)
+						}
+						return errorFileService{err: resolveErr}
+					}
+					if provider != "" {
+						resolved, resolvedProv, resolveErr := resolveCached(ownerTenant, "", provider)
+						if resolveErr == nil && resolved != nil &&
+							(resolvedProv == "" || resolvedProv == provider) {
+							return resolved
+						}
+						if cfgSvc := resolveTenantCfg(ownerTenant, provider); cfgSvc != nil {
+							return cfgSvc
+						}
+						if globalStorageProviderMatches(provider) {
+							return s.fileSvc
+						}
+					}
 				}
 			}
 		}
-	}
 
-	if backendID, inner, ok := types.ParseStorageBackendPath(filePath); ok && s.storageResolver != nil {
-		tenant, _ := ctx.Value(types.TenantInfoContextKey).(*types.Tenant)
-		if tenant != nil {
-			provider := types.ParseProviderScheme(inner)
-			baseDir := strings.TrimSpace(os.Getenv("LOCAL_STORAGE_BASE_DIR"))
-			if resolved, _, err := s.storageResolver.ResolveFileService(ctx, tenant, backendID, provider, baseDir); err == nil {
-				return resolved
-			} else {
-				logger.Warnf(ctx, "[storage] failed to resolve backend from file path: backend=%s err=%v", backendID, err)
+		if backendID, inner, ok := types.ParseStorageBackendPath(filePath); ok && s.storageResolver != nil {
+			if tenant := s.resolveTenantForStorage(ctx, kbTenantID); tenant != nil {
+				provider := types.ParseProviderScheme(inner)
+				resolved, _, err := resolveCached(tenant, backendID, provider)
+				if err == nil && resolved != nil {
+					return resolved
+				}
+				logger.Warnf(ctx,
+					"[storage] failed to resolve backend from file path: backend=%s err=%v", backendID, err,
+				)
+				if err == nil {
+					err = fmt.Errorf("storage backend %s unavailable", backendID)
+				}
+				return errorFileService{err: err}
 			}
 		}
+
+		return s.guardFileServiceProviderMismatch(ctx, kb, getFallback(), filePath)
 	}
-	svc := s.resolveFileService(ctx, kb)
+}
+
+func (s *knowledgeService) resolveTenantForStorage(ctx context.Context, tenantID uint64) *types.Tenant {
+	ctxTenant, _ := ctx.Value(types.TenantInfoContextKey).(*types.Tenant)
+	if tenantID == 0 {
+		return ctxTenant
+	}
+	if ctxTenant != nil && ctxTenant.ID == tenantID {
+		return ctxTenant
+	}
+	if s.tenantRepo != nil {
+		if loaded, err := s.tenantRepo.GetTenantByID(ctx, tenantID); err == nil && loaded != nil {
+			return loaded
+		}
+	}
+	return &types.Tenant{ID: tenantID}
+}
+
+func (s *knowledgeService) guardFileServiceProviderMismatch(
+	ctx context.Context,
+	kb *types.KnowledgeBase,
+	svc interfaces.FileService,
+	filePath string,
+) interfaces.FileService {
 	if filePath == "" {
 		return svc
 	}
@@ -429,10 +650,22 @@ func (s *knowledgeService) resolveFileServiceForPath(ctx context.Context, kb *ty
 		return svc
 	}
 
-	configured := kb.GetStorageProvider()
+	configured := ""
+	kbTenantID := uint64(0)
+	hasConcreteBackend := false
+	if kb != nil {
+		configured = kb.GetStorageProvider()
+		kbTenantID = kb.TenantID
+		hasConcreteBackend = storageBackendID(kb.StorageBackendID) != ""
+	}
+	// When a KB is bound to a concrete StorageBackendID without an explicit
+	// StorageProviderConfig, do not discard its backend based on unrelated
+	// tenant/env DefaultProvider.
+	if configured == "" && hasConcreteBackend {
+		return svc
+	}
 	if configured == "" {
-		tenant, _ := ctx.Value(types.TenantInfoContextKey).(*types.Tenant)
-		if tenant != nil && tenant.StorageEngineConfig != nil {
+		if tenant := s.resolveTenantForStorage(ctx, kbTenantID); tenant != nil && tenant.StorageEngineConfig != nil {
 			configured = strings.ToLower(strings.TrimSpace(tenant.StorageEngineConfig.DefaultProvider))
 		}
 	}
@@ -441,8 +674,10 @@ func (s *knowledgeService) resolveFileServiceForPath(ctx context.Context, kb *ty
 	}
 
 	if configured != "" && configured != inferred {
-		logger.Warnf(ctx, "[storage] FilePath format mismatch: configured=%s inferred=%s filePath=%s, using global fallback",
-			configured, inferred, filePath)
+		logger.Warnf(ctx,
+			"[storage] FilePath format mismatch: configured=%s inferred=%s filePath=%s, using global fallback",
+			configured, inferred, filePath,
+		)
 		return s.fileSvc
 	}
 	return svc

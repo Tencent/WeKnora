@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 
+	"github.com/Tencent/WeKnora/internal/database/dialect"
 	"github.com/Tencent/WeKnora/internal/types"
 	"gorm.io/gorm"
 	"gorm.io/gorm/clause"
@@ -30,7 +31,7 @@ func (r *mcpServiceRepository) GetMetadata(
 }
 
 func metadataToolCountExpr(db *gorm.DB) string {
-	if db.Name() == "postgres" {
+	if dialect.IsPostgres(db) {
 		return "jsonb_array_length(tools)"
 	}
 	return "json_array_length(tools)"
@@ -71,8 +72,8 @@ func (r *mcpServiceRepository) SaveMetadata(
 
 	var stored *types.MCPMetadata
 	err := r.db.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
-		// PostgreSQL holds the service row through commit. SQLite refuses to
-		// write through an outdated read transaction if another writer won.
+		// PostgreSQL holds the service row through commit. SQLite reserves
+		// the writer at BEGIN IMMEDIATE for file-backed databases.
 		if err := checkConnection(tx.Clauses(clause.Locking{Strength: "SHARE"})); err != nil {
 			return err
 		}

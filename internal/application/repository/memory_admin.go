@@ -127,9 +127,9 @@ func (r *memoryRepository) ClearSubjectMemory(ctx context.Context, scope interfa
 		removed = result.RowsAffected
 		// The existing legacy cursor is also the forget cutoff. Advance it and
 		// session cursors monotonically so future messages cannot replay history.
-		cutoff := time.Now()
+		cutoff := time.Now().UTC()
 		if subject.ExtractCursor != nil && subject.ExtractCursor.After(cutoff) {
-			cutoff = *subject.ExtractCursor
+			cutoff = subject.ExtractCursor.UTC()
 		}
 		subject.ExtractCursor = &cutoff
 		// Preserve legacy queue IDs as drained progress rows too, so redelivered
@@ -148,7 +148,7 @@ func (r *memoryRepository) ClearSubjectMemory(ctx context.Context, scope interfa
 			"consolidated_at": nil, "forced_consolidated_at": nil,
 			"extraction_state": types.MemoryExtractionState{Generation: uuid.NewString()},
 			"extract_cursor":   cutoff, "pending_sessions": types.MemoryPendingSessions{},
-			"extract_scheduled_at": nil, "updated_at": time.Now(),
+			"extract_scheduled_at": nil, "updated_at": time.Now().UTC(),
 		}).Error
 	})
 	if err != nil {

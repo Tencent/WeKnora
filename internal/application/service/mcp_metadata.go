@@ -118,6 +118,16 @@ func (s *mcpServiceService) commitMCPMetadata(
 	instructions, serverName, serverVersion, serverDescription string,
 	started time.Time,
 ) (*types.MCPMetadata, error) {
+	seen := make(map[string]bool)
+	for _, tool := range listed {
+		if tool == nil || tool.Name == "" || seen[tool.Name] {
+			return nil, types.ErrMCPMetadataInvalidTools
+		}
+		seen[tool.Name] = true
+	}
+	if listed == nil {
+		listed = []*types.MCPTool{}
+	}
 	snapshot := &types.MCPMetadata{
 		TenantID:          tenant,
 		ServiceID:         service.ID,
@@ -129,16 +139,6 @@ func (s *mcpServiceService) commitMCPMetadata(
 		ServerVersion:     serverVersion,
 		ServerDescription: serverDescription,
 		SyncedAt:          started,
-	}
-	seen := make(map[string]bool)
-	for _, tool := range snapshot.Tools {
-		if tool == nil || tool.Name == "" || seen[tool.Name] {
-			return nil, types.ErrMCPMetadataInvalidTools
-		}
-		seen[tool.Name] = true
-	}
-	if snapshot.Tools == nil {
-		snapshot.Tools = []*types.MCPTool{}
 	}
 	raw, err := json.Marshal(snapshot)
 	if err != nil {

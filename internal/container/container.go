@@ -10,7 +10,6 @@ import (
 	"fmt"
 	"io"
 	"net"
-	"net/url"
 	"os"
 	"path/filepath"
 	"slices"
@@ -20,7 +19,6 @@ import (
 
 	modelruntime "github.com/Tencent/WeKnora/internal/models/runtime"
 
-	sqlite_vec "github.com/asg017/sqlite-vec-go-bindings/cgo"
 	_ "github.com/duckdb/duckdb-go/v2"
 	esv7 "github.com/elastic/go-elasticsearch/v7"
 	"github.com/elastic/go-elasticsearch/v8"
@@ -33,7 +31,6 @@ import (
 	"go.uber.org/dig"
 	"google.golang.org/grpc"
 	"gorm.io/driver/postgres"
-	"gorm.io/driver/sqlite"
 	"gorm.io/gorm"
 
 	"github.com/Tencent/WeKnora/internal/agent/approval"
@@ -142,6 +139,10 @@ func BuildContainer(container *dig.Container) *dig.Container {
 	must(container.Provide(initRedisClient))
 	must(container.Provide(initAntsPool))
 
+	// Register core infrastructure cleanups first so LIFO Cleanup() closes
+	// Database and Redis last, after every worker and scheduler has stopped.
+	must(container.Invoke(registerDatabaseCleanup))
+	must(container.Invoke(registerRedisCleanup))
 	must(container.Invoke(registerLangfuseCleanup))
 
 	// Register goroutine pool cleanup handler
@@ -154,12 +155,16 @@ func BuildContainer(container *dig.Container) *dig.Container {
 	// External service clients
 	logger.Debugf(ctx, "[Container] Registering external service clients...")
 	must(container.Provide(initDocReaderClient))
+	must(container.Invoke(registerDocReaderCleanup))
 	must(container.Provide(docparser.NewImageResolver))
 	must(container.Provide(initOllamaService))
 	must(container.Provide(initNeo4jClient))
-	must(container.Provide(stream.NewStreamManager))
+	must(container.Invoke(registerNeo4jCleanup))
+	must(container.Provide(stream.NewStreamManagerWithRedis))
+	must(container.Invoke(registerStreamManagerCleanup))
 	logger.Debugf(ctx, "[Container] Initializing DuckDB...")
 	must(container.Provide(NewDuckDB))
+	must(container.Invoke(registerDuckDBCleanup))
 	logger.Debugf(ctx, "[Container] DuckDB registered")
 
 	// Data repositories layer
@@ -518,9 +523,11 @@ func BuildContainer(container *dig.Container) *dig.Container {
 	must(container.Provide(service.NewSandboxDesktopService))
 
 	logger.Debugf(ctx, "[Container] Registering task enqueuer...")
+	must(container.Provide(router.NewAsynqController))
 	redisAvailable := os.Getenv("REDIS_ADDR") != ""
 	if redisAvailable {
 		must(container.Provide(router.NewAsyncqClient, dig.As(new(interfaces.TaskEnqueuer))))
+		must(container.Invoke(registerTaskEnqueuerCleanup))
 		// Dedicated pools guarantee capacity for each stage. The shared pool
 		// additionally subscribes to core/enrichment queues to provide elastic
 		// borrowing while post-process and maintenance remain hard-isolated.
@@ -742,6 +749,7 @@ func BuildContainer(container *dig.Container) *dig.Container {
 		collaboration *service.AgentCollaboration, automations *service.AutomationService,
 		sessionService interfaces.SessionService,
 		messages *handler.MessageHandler, gate *approval.Gate, streams interfaces.StreamManager,
+		cleaner interfaces.ResourceCleaner,
 	) {
 		rewind.SetSuspendedRuns(runs)
 		sessions.SetSuspendedRuns(broker, runs)
@@ -774,6 +782,10 @@ func BuildContainer(container *dig.Container) *dig.Container {
 		mcp.SetScheduledPromptRouter(automations.HandlesPrompt)
 		collaboration.Runtime.Start(context.Background())
 		automations.Start(context.Background())
+		cleaner.RegisterWithName("AutomationService", func() error {
+			automations.StopWithin(cleanupStepTimeout)
+			return nil
+		})
 	}))
 	// Start only after the delegation close hook is installed.
 	must(container.Invoke(startAgentPromptReaper))
@@ -823,6 +835,7 @@ func BuildContainer(container *dig.Container) *dig.Container {
 		must(container.Invoke(router.RunAsynqServer))
 	} else {
 		must(container.Invoke(router.RegisterSyncHandlers))
+		must(container.Invoke(registerSyncTaskExecutorCleanup))
 	}
 	// Wiki operation rows are durable, while their wake-up triggers may be
 	// lost across a process restart (always in Lite mode, and in Redis mode if
@@ -1002,6 +1015,7 @@ func initRedisClient() (*redis.Client, error) {
 
 	_, err = client.Ping(context.Background()).Result()
 	if err != nil {
+		_ = client.Close()
 		return nil, fmt.Errorf("连接Redis失败: %w", err)
 	}
 
@@ -1018,27 +1032,40 @@ func initRedisClient() (*redis.Client, error) {
 //   - Configured database connection
 //   - Error if connection fails
 func initDatabase(cfg *config.Config) (*gorm.DB, error) {
-	var dialector gorm.Dialector
+	gormCfg := &gorm.Config{
+		NowFunc: func() time.Time {
+			return time.Now().UTC()
+		},
+		Logger: newGormLogger(os.Stdout),
+	}
+
+	var db *gorm.DB
+	var err error
 	var migrateDSN string
 	var sqliteDBPath string
 	switch os.Getenv("DB_DRIVER") {
-	case "postgres":
+	case database.DialectPostgres:
+		sslMode, sslErr := database.ResolvePostgresSSLMode()
+		if sslErr != nil {
+			return nil, sslErr
+		}
+
 		// DSN for GORM (key-value format)
-		gormDSN := fmt.Sprintf(
-			"host=%s port=%s user=%s password=%s dbname=%s sslmode=%s TimeZone=UTC",
+		gormDSN := database.BuildPostgresGORMDSN(
 			os.Getenv("DB_HOST"),
 			os.Getenv("DB_PORT"),
 			os.Getenv("DB_USER"),
 			os.Getenv("DB_PASSWORD"),
 			os.Getenv("DB_NAME"),
-			"disable",
+			sslMode,
 		)
-		dialector = postgres.Open(gormDSN)
-
-		// DSN for golang-migrate (URL format)
-		// URL-encode password to handle special characters like !@#
-		dbPassword := os.Getenv("DB_PASSWORD")
-		encodedPassword := url.QueryEscape(dbPassword)
+		db, err = gorm.Open(postgres.Open(gormDSN), gormCfg)
+		if err != nil {
+			if db != nil {
+				_ = database.CloseDB(db)
+			}
+			return nil, err
+		}
 
 		// Check if postgres is in RETRIEVE_DRIVER to determine skip_embedding
 		retrieveDriver := strings.Split(os.Getenv("RETRIEVE_DRIVER"), ",")
@@ -1048,77 +1075,64 @@ func initDatabase(cfg *config.Config) (*gorm.DB, error) {
 		}
 		logger.Infof(context.Background(), "Skip embedding: %s", skipEmbedding)
 
-		migrateDSN = fmt.Sprintf(
-			"postgres://%s:%s@%s:%s/%s?sslmode=disable&options=-c%%20app.skip_embedding=%s",
+		// DSN for golang-migrate (URL format with escaped credentials)
+		migrateDSN = database.BuildPostgresURL(
 			os.Getenv("DB_USER"),
-			encodedPassword, // Use encoded password
+			os.Getenv("DB_PASSWORD"),
 			os.Getenv("DB_HOST"),
 			os.Getenv("DB_PORT"),
 			os.Getenv("DB_NAME"),
+			sslMode,
 			skipEmbedding,
 		)
 
 		// Debug log (don't log password)
-		logger.Infof(context.Background(), "DB Config: user=%s host=%s port=%s dbname=%s",
+		logger.Infof(context.Background(), "DB Config: user=%s host=%s port=%s dbname=%s sslmode=%s",
 			os.Getenv("DB_USER"),
 			os.Getenv("DB_HOST"),
 			os.Getenv("DB_PORT"),
 			os.Getenv("DB_NAME"),
+			sslMode,
 		)
-	case "sqlite":
+	case database.DialectSQLite:
 		dbPath := os.Getenv("DB_PATH")
 		if dbPath == "" {
 			dbPath = "./data/weknora.db"
 		}
-		if dir := filepath.Dir(dbPath); dir != "." && dir != "" {
-			if err := os.MkdirAll(dir, 0o755); err != nil {
-				return nil, fmt.Errorf("failed to create SQLite data directory %s: %w", dir, err)
+		dbPath = database.ResolveSQLiteStartupPath(dbPath)
+		if fsPath := database.SQLiteFilePathForMkdir(dbPath); fsPath != "" {
+			if dir := filepath.Dir(fsPath); dir != "." && dir != "" {
+				if mkErr := os.MkdirAll(dir, 0o755); mkErr != nil {
+					return nil, fmt.Errorf("failed to create SQLite data directory %s: %w", dir, mkErr)
+				}
 			}
 		}
-		sqlite_vec.Auto()
-		dsn := dbPath + "?_journal_mode=WAL&_busy_timeout=5000&_foreign_keys=on"
-		dialector = sqlite.Open(dsn)
+		db, err = database.OpenSQLite(dbPath, gormCfg)
+		if err != nil {
+			return nil, err
+		}
 		sqliteDBPath = dbPath
 		migrateDSN = "sqlite3://" + dbPath
 		logger.Infof(context.Background(), "DB Config: driver=sqlite path=%s", dbPath)
 	default:
 		return nil, fmt.Errorf("unsupported database driver: %s", os.Getenv("DB_DRIVER"))
 	}
-	db, err := gorm.Open(dialector, &gorm.Config{
-		NowFunc: func() time.Time {
-			return time.Now().UTC()
-		},
-		Logger: newGormLogger(os.Stdout),
-	})
-	if err != nil {
-		return nil, err
-	}
 
-	// Sanity check: dialect-specific code in services (notably the
-	// vector_stores delete guard) compares Dialector.Name() to "postgres" /
-	// "sqlite" string literals. A future driver swap that produces a
-	// different name (e.g., a wrapper dialect for managed PG) would silently
-	// fall back to the SQLite path, dropping the row-level X-lock. Catching
-	// the mismatch at startup is loud and inexpensive.
-	if name := db.Dialector.Name(); name != "postgres" && name != "sqlite" {
+	// Sanity check: dialect-specific code across repositories and services
+	// (e.g. database.IsPostgres / database.IsSQLite) matches the active
+	// GORM dialector name against "postgres" / "sqlite". A future driver
+	// swap with a different name would silently take the wrong branch.
+	if !database.IsPostgres(db) && !database.IsSQLite(db) {
+		_ = database.CloseDB(db)
 		return nil, fmt.Errorf(
 			"unsupported gorm dialector %q; expected postgres or sqlite "+
-				"(see vectorStoreService.isPostgres for impact)", name)
+				"(see database.IsPostgres for impact)", database.DialectName(db))
 	}
 
-	if os.Getenv("DB_DRIVER") == "sqlite" {
-		sqlDB, err := db.DB()
-		if err != nil {
-			return nil, fmt.Errorf("failed to get underlying sql.DB: %w", err)
-		}
-		if err := sqlDB.Ping(); err != nil {
-			return nil, fmt.Errorf("failed to ping SQLite database: %w", err)
-		}
-	}
-
-	// Run database migrations automatically (optional, can be disabled via env var)
-	// To disable auto-migration, set AUTO_MIGRATE=false
-	// To enable auto-recovery from dirty state, set AUTO_RECOVER_DIRTY=true
+	// Run database migrations automatically (optional, can be disabled via env var).
+	// Set AUTO_MIGRATE=false when schemas are managed externally (e.g. initContainer/DBA).
+	// Migration failures abort startup by default so traffic is never served against
+	// a stale or dirty schema; set ALLOW_MIGRATION_FAILURE=true only for emergency recovery.
 	if os.Getenv("AUTO_MIGRATE") != "false" {
 		logger.Infof(context.Background(), "Running database migrations...")
 
@@ -1131,8 +1145,16 @@ func initDatabase(cfg *config.Config) (*gorm.DB, error) {
 		// Run base migrations (all versioned migrations including embeddings)
 		// The embeddings migration will be conditionally executed based on skip_embedding parameter in DSN
 		if err := database.RunMigrationsWithOptions(migrateDSN, migrationOpts); err != nil {
-			// Log warning but don't fail startup - migrations might be handled externally
-			logger.Warnf(context.Background(), "Database migration failed: %v", err)
+			if !strings.EqualFold(strings.TrimSpace(os.Getenv("ALLOW_MIGRATION_FAILURE")), "true") {
+				_ = database.CloseDB(db)
+				return nil, fmt.Errorf(
+					"database migration failed "+
+						"(set AUTO_MIGRATE=false for external migrations or "+
+						"ALLOW_MIGRATION_FAILURE=true to bypass): %w",
+					err,
+				)
+			}
+			logger.Warnf(context.Background(), "Database migration failed (ALLOW_MIGRATION_FAILURE=true): %v", err)
 			logger.Warnf(
 				context.Background(),
 				"Continuing with application startup. Please run migrations manually if needed.",
@@ -1156,23 +1178,18 @@ func initDatabase(cfg *config.Config) (*gorm.DB, error) {
 		logger.Infof(context.Background(), "Auto-migration is disabled (AUTO_MIGRATE=false)")
 	}
 
-	// Get underlying SQL DB object
-	sqlDB, err := db.DB()
-	if err != nil {
-		return nil, err
-	}
-
-	// Configure connection pool parameters
-	if os.Getenv("DB_DRIVER") == "sqlite" {
-		// SQLite only supports one concurrent writer even in WAL mode.
-		// Limiting to a single open connection serialises all DB access and
-		// prevents "database is locked" errors from concurrent goroutines.
-		sqlDB.SetMaxOpenConns(1)
-	} else {
+	// Configure PostgreSQL connection pool parameters (SQLite write/read pools
+	// are configured inside database.OpenSQLite).
+	if !database.IsSQLite(db) {
+		sqlDB, err := db.DB()
+		if err != nil {
+			_ = database.CloseDB(db)
+			return nil, err
+		}
 		sqlDB.SetMaxIdleConns(10)
 		applyDBMaxOpenConns(context.Background(), sqlDB)
+		sqlDB.SetConnMaxLifetime(time.Duration(10) * time.Minute)
 	}
-	sqlDB.SetConnMaxLifetime(time.Duration(10) * time.Minute)
 
 	return db, nil
 }
@@ -1280,7 +1297,7 @@ func migrateLegacyStorageBackends(db *gorm.DB) {
 								"config":     desired.Config,
 								"source":     desired.Source,
 								"status":     desired.Status,
-								"updated_at": time.Now(),
+								"updated_at": time.Now().UTC(),
 							}).
 							Error
 					}
@@ -1344,7 +1361,7 @@ func migrateLegacyStorageBackends(db *gorm.DB) {
 // because older code assigned seq_id via application-level MAX()+1, which could
 // advance values past the DB sequence counter and cause duplicate key errors.
 func syncSequences(db *gorm.DB) {
-	if db.Dialector.Name() != "postgres" {
+	if !database.IsPostgres(db) {
 		return
 	}
 	pairs := [][2]string{
@@ -1898,6 +1915,87 @@ func initAntsPool(cfg *config.Config) (*ants.Pool, error) {
 	return ants.NewPool(poolSizeInt, ants.WithPreAlloc(true))
 }
 
+func registerDatabaseCleanup(db *gorm.DB, cleaner interfaces.ResourceCleaner) {
+	if db == nil || cleaner == nil {
+		return
+	}
+	cleaner.RegisterWithName("Database", func() error {
+		return database.CloseDB(db)
+	})
+}
+
+func registerRedisCleanup(rdb *redis.Client, cleaner interfaces.ResourceCleaner) {
+	if rdb == nil || cleaner == nil {
+		return
+	}
+	cleaner.RegisterWithName("Redis", func() error {
+		return rdb.Close()
+	})
+}
+
+func registerDocReaderCleanup(reader interfaces.DocumentReader, cleaner interfaces.ResourceCleaner) {
+	if reader == nil || cleaner == nil {
+		return
+	}
+	if closer, ok := reader.(io.Closer); ok {
+		cleaner.RegisterWithName("DocReader", func() error {
+			return closer.Close()
+		})
+	}
+}
+
+func registerNeo4jCleanup(driver neo4j.Driver, cleaner interfaces.ResourceCleaner) {
+	if driver == nil || cleaner == nil {
+		return
+	}
+	cleaner.RegisterWithName("Neo4j", func() error {
+		ctx, cancel := context.WithTimeout(context.Background(), cleanupStepTimeout)
+		defer cancel()
+		return driver.Close(ctx)
+	})
+}
+
+func registerStreamManagerCleanup(streams interfaces.StreamManager, cleaner interfaces.ResourceCleaner) {
+	if streams == nil || cleaner == nil {
+		return
+	}
+	if closer, ok := streams.(io.Closer); ok {
+		cleaner.RegisterWithName("StreamManager", func() error {
+			return closer.Close()
+		})
+	}
+}
+
+func registerDuckDBCleanup(duckDB *sql.DB, cleaner interfaces.ResourceCleaner) {
+	if duckDB == nil || cleaner == nil {
+		return
+	}
+	cleaner.RegisterWithName("DuckDB", func() error {
+		return duckDB.Close()
+	})
+}
+
+func registerTaskEnqueuerCleanup(enqueuer interfaces.TaskEnqueuer, cleaner interfaces.ResourceCleaner) {
+	if enqueuer == nil || cleaner == nil {
+		return
+	}
+	if closer, ok := enqueuer.(io.Closer); ok {
+		cleaner.RegisterWithName("AsynqClient", func() error {
+			return closer.Close()
+		})
+	}
+}
+
+func registerSyncTaskExecutorCleanup(exec *router.SyncTaskExecutor, cleaner interfaces.ResourceCleaner) {
+	if exec == nil || cleaner == nil {
+		return
+	}
+	cleaner.RegisterWithName("SyncTaskExecutor", func() error {
+		exec.StopWithin(cleanupStepTimeout)
+		return nil
+	})
+}
+
 // registerPoolCleanup registers the goroutine pool for cleanup
 // Ensures proper cleanup of the goroutine pool when application shuts down
 // Parameters:
@@ -2158,7 +2256,12 @@ func initConnectorRegistry() (*datasource.ConnectorRegistry, error) {
 }
 
 // startDataSourceScheduler starts the data source cron scheduler and registers cleanup.
-func startDataSourceScheduler(scheduler *datasource.Scheduler, cleaner interfaces.ResourceCleaner) {
+func startDataSourceScheduler(
+	scheduler *datasource.Scheduler,
+	rdb *redis.Client,
+	cleaner interfaces.ResourceCleaner,
+) {
+	scheduler.WithRedis(rdb)
 	if err := scheduler.Start(context.Background()); err != nil {
 		logger.Warnf(context.Background(), "[Container] data source scheduler start failed: %v", err)
 	}
@@ -2246,7 +2349,7 @@ func startAgentPromptReaper(runs *service.SuspendedRunService, cleaner interface
 		for {
 			select {
 			case <-ticker.C:
-				if _, err := runs.Reap(context.Background(), time.Now()); err != nil {
+				if _, err := runs.Reap(context.Background(), time.Now().UTC()); err != nil {
 					logger.Warnf(context.Background(), "[AgentPromptReaper] reap failed: %v", err)
 				}
 			case <-stop:
