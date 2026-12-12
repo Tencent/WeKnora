@@ -12,6 +12,12 @@ import (
 // need not have a generation context. Every subsequent reader must still check
 // the original complete closure against current authorization and versions.
 func readUnchangedWikiSeal(db *gorm.DB, page *types.WikiPage) (*WikiMCPProvenance, error) {
+	// Legacy Lite stores can have Wiki pages without the Personal proof schema.
+	// They have no evidence to retain. PostgreSQL/schema probe failures still
+	// propagate through the actual proof query rather than becoming a fallback.
+	if db.Name() == "sqlite" && !db.Migrator().HasTable(&WikiMCPProvenance{}) {
+		return nil, nil
+	}
 	var seal WikiMCPProvenance
 	err := db.Where("page_id=? AND tenant_id=? AND knowledge_base_id=?", page.ID, page.TenantID,
 		page.KnowledgeBaseID).Take(&seal).Error

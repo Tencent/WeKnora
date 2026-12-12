@@ -17,7 +17,8 @@ func TestWikiInputTracePostgresBookkeepingRetainsOnlyExistingUnchangedProof(t *t
 		t.Skip("requires isolated PostgreSQL mutation triggers")
 	}
 	for _, scenario := range []string{
-		"backlink", "folder-cache", "missing-proof", "invalid-proof", "signed-field", "source-changed", "source-revoked",
+		"backlink", "folder-cache", "missing-proof", "invalid-proof",
+		"signed-field", "source-changed", "source-revoked",
 	} {
 		t.Run(scenario, func(t *testing.T) {
 			t.Setenv("KNOWHUB_WIKI_DOCUMENT_SELECTION_KBS", "public-two")
@@ -41,9 +42,10 @@ func TestWikiInputTracePostgresBookkeepingRetainsOnlyExistingUnchangedProof(t *t
 			var sources map[string]string
 			require.NoError(t, json.Unmarshal([]byte(before.SourceVersions), &sources))
 			require.Len(t, sources, 2, "the transitive input cannot be dropped")
-			if scenario == "missing-proof" {
+			switch scenario {
+			case "missing-proof":
 				require.NoError(t, db.Where("page_id=?", page.ID).Delete(&repository.WikiMCPProvenance{}).Error)
-			} else if scenario == "invalid-proof" {
+			case "invalid-proof":
 				require.NoError(t, db.Model(&repository.WikiMCPProvenance{}).
 					Where("page_id=?", page.ID).Update("page_sha256", "invalid").Error)
 			}
@@ -61,7 +63,12 @@ func TestWikiInputTracePostgresBookkeepingRetainsOnlyExistingUnchangedProof(t *t
 				backlinks := repo.(interface {
 					UpdateBacklink(context.Context, string, string, string, bool) error
 				})
-				require.NoError(t, backlinks.UpdateBacklink(maintenance, "public-two", page.Slug, "concept/incoming", true))
+				require.NoError(t, backlinks.UpdateBacklink(
+					maintenance, "public-two", page.Slug, "concept/incoming", true))
+				if scenario == "backlink" {
+					require.NoError(t, backlinks.UpdateBacklink(
+						maintenance, "public-two", page.Slug, "concept/incoming", false))
+				}
 			}
 			var after repository.WikiMCPProvenance
 			err = db.Where("page_id=?", page.ID).Take(&after).Error
@@ -72,10 +79,11 @@ func TestWikiInputTracePostgresBookkeepingRetainsOnlyExistingUnchangedProof(t *t
 				require.NoError(t, err)
 				require.Equal(t, before, after, "retain the exact row, complete closure and source versions")
 			}
-			if scenario == "source-changed" {
+			switch scenario {
+			case "source-changed":
 				require.NoError(t, db.Model(&types.Knowledge{}).Where("id=?", "bookkeeping-co-source").
 					Update("title", "Changed source version").Error)
-			} else if scenario == "source-revoked" {
+			case "source-revoked":
 				require.NoError(t, db.Model(&types.Knowledge{}).Where("id=?", "bookkeeping-co-source").
 					Update("enable_status", "disabled").Error)
 			}
