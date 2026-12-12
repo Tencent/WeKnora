@@ -1,0 +1,44 @@
+name: KB content contribution permissions
+
+on:
+  pull_request:
+    paths:
+      - internal/router/routes_knowledge.go
+      - internal/router/rbac.go
+      - internal/router/knowledge_content_write_test.go
+      - internal/handler/knowledge.go
+      - frontend/src/stores/upload*
+      - frontend/src/components/UploadConfirmHost.vue
+      - frontend/src/views/knowledge/KnowledgeBase.vue
+      - frontend/src/api/knowledge-base/index.ts
+      - .github/workflows/kb-content-write.yml
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  permissions:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v6
+      - uses: actions/setup-go@v6
+        with:
+          go-version: '1.26.9'
+          cache: true
+      - name: Content and security regression
+        run: |
+          go test -tags sqlite_fts5 -count=1 -timeout=10m ./internal/application/access ./internal/middleware ./internal/handler ./internal/router -run 'TestKnowledgeContentWrite|TestBodyKBOwnership|TestRequireRole|Test.*KBAccess|Test.*APIKey|Test.*Personal.*(Admission|Route|Scope)|TestKnowledgeDeletionMetadata|Test.*Knowledge.*(Folder|Tag|Reparse|Ownership)'
+          go test -tags sqlite_fts5 -count=1 -timeout=5m ./internal/application/service -run 'TestCreateKnowledgeFromFile|TestKnowledgeSubmitter|TestMergeKnowledgeMetadataPreservesSubmitter'
+      - uses: actions/setup-node@v6
+        with:
+          node-version: '22'
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
+      - name: Frontend permission and queue regression
+        working-directory: frontend
+        run: |
+          npm ci --ignore-scripts --no-audit --no-fund
+          npm test -- src/stores/uploadQueue.test.ts src/stores/uploadTasksState.test.ts src/stores/uploadTasksCore.test.ts src/stores/uploadReliability.test.ts src/utils/kbPermission.test.ts
+          npm run build

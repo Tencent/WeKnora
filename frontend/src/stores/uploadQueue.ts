@@ -183,6 +183,18 @@ export function createUploadQueue(items: UploadItem[], batches: UploadBatch[], d
         item.businessCode = outcome.businessCode
         item.requestId = outcome.requestId
         item.uncertain = outcome.uncertain
+        if (outcome.httpStatus === 403) {
+          // Stop queued siblings after denial. A manual retry performs fresh
+          // admission through the store before sending any file bytes.
+          for (const pending of items) {
+            if (pending.transfer === 'queued' && batchOf(pending)?.kbId === batch.kbId) {
+              pending.transfer = 'failed'
+              pending.httpStatus = 403
+              pending.error = outcome.message
+            }
+          }
+          if (typeof window !== 'undefined') window.dispatchEvent(new CustomEvent('kbContentPermissionChanged', { detail: { kbId: batch.kbId } }))
+        }
       }
     }
     deps.onTransferEnd(batch.kbId, { uploaded: item.transfer === 'uploaded', settled: !isBusy(batch.kbId) })

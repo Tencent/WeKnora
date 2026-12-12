@@ -1,6 +1,6 @@
 import { filesHaveSameContents } from './uploadVerification'
 import { defineStore } from 'pinia'
-import { batchQueryKnowledge, uploadKnowledgeFile, reparseKnowledge, listKnowledgeFiles, downKnowledgeDetails } from '@/api/knowledge-base/index'
+import { requireKBContentWrite, batchQueryKnowledge, uploadKnowledgeFile, reparseKnowledge, listKnowledgeFiles, downKnowledgeDetails } from '@/api/knowledge-base/index'
 import { useAuthStore } from './auth'
 import type { KnowledgeStatusRow } from './uploadQueue'
 import { createUploadTasks } from './uploadTasksCore'
@@ -20,7 +20,13 @@ export const useUploadTasksStore = defineStore('uploadTasks', () => {
   const auth = useAuthStore()
 
   return createUploadTasks({
-    upload: (batch, payload, onProgress, signal) => uploadKnowledgeFile(
+    upload: async (batch, payload, onProgress, signal) => {
+      const owner = `${auth.user?.id}:${auth.effectiveTenantId}`
+      await requireKBContentWrite(batch.kbId)
+      if (signal.aborted || owner !== `${auth.user?.id}:${auth.effectiveTenantId}`) {
+        throw { status: 403, message: '上传所属账号或空间已切换，请重新选择文件' }
+      }
+      return uploadKnowledgeFile(
       batch.kbId,
       {
         file: payload.file,
@@ -33,8 +39,14 @@ export const useUploadTasksStore = defineStore('uploadTasks', () => {
         onProgress(event.progress ?? (event.total ? (event.loaded ?? 0) / event.total : 0))
       },
       { signal },
-    ),
-    reparse: (batch, id) => reparseKnowledge(id, { process_config: batch.processConfig }),
+      )
+    },
+    reparse: async (batch, id) => {
+      const owner = `${auth.user?.id}:${auth.effectiveTenantId}`
+      await requireKBContentWrite(batch.kbId)
+      if (owner !== `${auth.user?.id}:${auth.effectiveTenantId}`) throw { status: 403, message: '账号或空间已切换' }
+      return reparseKnowledge(id, { process_config: batch.processConfig })
+    },
     verifyUpload: async (batch, payload) => {
       // Name/size alone are not identity. Compare the original bytes with the
       // downloaded candidate, using existing permission-checked APIs.

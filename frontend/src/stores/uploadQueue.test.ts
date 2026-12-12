@@ -75,6 +75,21 @@ function setup(overrides: Partial<UploadQueueDeps> = {}) {
   return { items, batches, calls, ends, statusRows, clock, queue, batch, byName }
 }
 
+test('403 stops queued files in that KB and does not automatically retry', async () => {
+  const s = setup({ concurrency: 1 })
+  s.queue.add(s.batch(), [
+    { file: file('one.md') }, { file: file('two.md') }, { file: file('three.md') },
+  ])
+  assert.equal(s.calls.length, 1)
+  s.calls[0].reject({ status: 403, kind: 'network' })
+  await flush()
+  assert.equal(s.calls.length, 1)
+  assert.ok(s.items.every(item => item.transfer === 'failed' && item.httpStatus === 403))
+  assert.ok(s.items.every(item => !item.uncertain))
+  s.queue.add(s.batch('other-kb'), [{ file: file('other.md') }])
+  assert.equal(s.calls.length, 2, 'other knowledge bases remain independent')
+})
+
 test('runs at most `concurrency` transfers and starts the next as one settles', async () => {
   const { calls, ends, queue, batch, byName } = setup()
   queue.add(batch(), [{ file: file('a', 100) }, { file: file('b', 200) }, { file: file('c', 300) }])

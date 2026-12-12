@@ -29,6 +29,7 @@ const chatResources = useChatResourcesStore();
 const editorResources = useEditorResourcesStore();
 const router = useRouter();
 import {
+  requireKBContentWrite,
   batchQueryKnowledge,
   listKnowledgeTags,
   updateKnowledgeTagBatch,
@@ -325,22 +326,44 @@ const isViaShare = computed(() => !!currentSharedKb.value);
 // cross-tenant grant as the single source of truth.
 const effectiveKBPermission = computed(() => orgStore.getKBPermission(kbId.value) || kbInfo.value?.my_permission || '');
 
-// Can edit: when accessed via an organization share, ONLY the share grant
-// counts — even if the current user happens to be the original creator of
-// the KB. The backend's RBAC middleware authorizes based on the active
-// tenant, not on creator_id, so a creator viewing their own KB from a
-// different tenant context will be 403'd on write. Otherwise: KB creator
-// (any role) or tenant Admin+ in the home tenant.
-//
-// A resolved cross-tenant permission (org share or shared-agent visibility,
-// already capped server-side by effective = min(share, org_role, tenant_role))
-// outranks every local signal: without this priority rule a personal-workspace
-// admin browsing a read-only shared KB saw edit entries that only led to 403s
-// (#3098).
-//
-// hasRole('contributor') is intentionally NOT here — being a Contributor
-// in a tenant does not by itself grant edit on someone else's KB.
-const canEdit = computed(() => {
+// Ordinary document contribution is resolved by the backend using the same
+// guards as upload. Management/FAQ/Wiki keep their existing permissions.
+const contentWriteAllowed = ref(false);
+let contentPermissionVersion = 0;
+const refreshContentPermission = async () => {
+  const version = ++contentPermissionVersion;
+  const target = kbId.value;
+  if (!target || !kbInfo.value || kbLoading.value) {
+    contentWriteAllowed.value = false;
+    return;
+  }
+  try {
+    await requireKBContentWrite(target);
+    if (version === contentPermissionVersion && target === kbId.value) contentWriteAllowed.value = true;
+  } catch {
+    if (version === contentPermissionVersion) contentWriteAllowed.value = false;
+  }
+};
+watch([kbId, kbInfo, kbLoading, () => authStore.user?.id, () => authStore.effectiveTenantId,
+  () => authStore.currentTenantRole, effectiveKBPermission], () => {
+    contentWriteAllowed.value = false;
+    void refreshContentPermission();
+  }, { flush: 'sync' });
+const onContentPermissionChanged = () => { void refreshContentPermission(); };
+let contentPermissionTimer: ReturnType<typeof setInterval> | undefined;
+onMounted(() => {
+  window.addEventListener('focus', onContentPermissionChanged);
+  window.addEventListener('kbContentPermissionChanged', onContentPermissionChanged);
+  contentPermissionTimer = setInterval(onContentPermissionChanged, 30000);
+});
+onUnmounted(() => {
+  ++contentPermissionVersion;
+  clearInterval(contentPermissionTimer);
+  window.removeEventListener('focus', onContentPermissionChanged);
+  window.removeEventListener('kbContentPermissionChanged', onContentPermissionChanged);
+});
+const canEditManagedContent = computed(() => {
+  if (!kbInfo.value || kbLoading.value || !authStore.hasRole('contributor')) return false;
   const permission = effectiveKBPermission.value;
   if (permission) return permissionCanEditKB(permission);
   if (isViaShare.value) return orgStore.canEditKB(kbId.value, false);
@@ -348,6 +371,8 @@ const canEdit = computed(() => {
   if (authStore.hasRole('admin')) return true;
   return orgStore.canEditKB(kbId.value, false);
 });
+
+const canEdit = computed(() => isFAQ.value ? canEditManagedContent.value : contentWriteAllowed.value);
 
 // Can manage (delete, settings, etc.): same permission-first rule. For
 // shared KBs only an 'admin' share grant qualifies — editor/viewer (and
@@ -2524,7 +2549,7 @@ const handleKBEditorSuccess = (kbIdValue: string) => {
       <!-- Wiki Browser / Graph (shown when wiki or graph tab is active) -->
       <div v-if="isWiki && (activeKbTab === 'wiki' || activeKbTab === 'graph')" class="wiki-main-area">
         <WikiBrowser v-if="kbId" :knowledge-base-id="kbId" :view="activeKbTab === 'graph' ? 'graph' : 'browser'"
-          :can-edit="canEdit" @open-source-doc="openSourceDoc" @status-change="onWikiStatusChange"
+          :can-edit="canEditManagedContent" @open-source-doc="openSourceDoc" @status-change="onWikiStatusChange"
           @view-graph="onViewWikiInGraph" />
       </div>
 
@@ -2536,7 +2561,7 @@ const handleKBEditorSuccess = (kbIdValue: string) => {
       <template v-if="activeKbTab === 'documents' || (!isWiki && activeKbTab !== 'gallery')">
         <div class="knowledge-main">
           <KbFolderTree v-if="showFolderTree && !folderTreeCollapsed" :tree="folderTree" :selected-path="selectedFolderPath"
-            :loading="folderTreeLoading" :can-edit="canEdit" :root-label="kbInfo?.name"
+            :loading="folderTreeLoading" :can-edit="canEdit" :can-delete="canEditManagedContent" :root-label="kbInfo?.name"
             @select="handleFolderSelect" @update:collapsed="handleFolderTreeCollapsedChange"
             @rename="handleFolderRename" @create="openFolderCreate" @move="openFolderMove" @delete-empty="handleFolderDelete" />
           <div class="tag-content">
@@ -2680,6 +2705,7 @@ const handleKBEditorSuccess = (kbIdValue: string) => {
                       </button>
                     </t-tooltip>
                   </div>
+                  <span v-if="!canEdit && !kbLoading" class="permission-hint">当前账号没有此知识库的上传或编辑权限，请联系空间管理员</span>
                   <div v-if="canEdit" class="doc-filter-actions">
                     <KbUploadSourceDropdown ref="uploadSourceRef" :accept-file-types="acceptFileTypes"
                       :supported-file-types="[...supportedFileTypes]" include-manual include-feishu trigger-icon="add" :trigger-label="t('knowledgeBase.addDocument')"
@@ -2813,7 +2839,7 @@ const handleKBEditorSuccess = (kbIdValue: string) => {
 
       <!-- DocContent drawer (shared by documents tab and wiki source refs) -->
       <FeishuImportDialog v-model:visible="feishuVisible" :kb-id="kbId" :initial-url="feishuInitialURL" @imported="loadKnowledgeFiles(kbId)" />
-      <DocContent ref="docContentRef" :visible="isCardDetails" :details="details" :canEditKB="canEdit"
+      <DocContent ref="docContentRef" :visible="isCardDetails" :details="details" :canEditKB="canEditManagedContent"
         :canDownloadKB="canDownloadKnowledge" :kbId="kbId"
         @closeDoc="closeDoc" @getDoc="getDoc" @summaryStateChange="syncDocumentSummaryState">
       </DocContent>

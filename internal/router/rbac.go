@@ -16,6 +16,12 @@ import (
 // CHOOSING THE RIGHT GUARD (read this before adding a new route)
 // ==============================================================
 //
+// KnowHub document contribution is an explicit exception to the upstream
+// ownership matrix below: file/URL/manual ingestion, folders, document edits,
+// tags, moves and reparsing use Contributor + KBAccessWrite. KB administration,
+// sharing, infrastructure and existing deletion policies are unchanged. A
+// Contributor role alone never grants access to another workspace's KB.
+//
 // The four role-only guards (Viewer / Contributor / Admin / Owner) ask
 // "what is the caller's role in this tenant?". The two ownership
 // guards (OwnedKBOrAdmin / OwnedAgentOrAdmin and the per-sub-resource

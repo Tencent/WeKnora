@@ -267,6 +267,10 @@ export function classifyUploadResult(result: any): UploadOutcome {
   if (code !== undefined) failure.businessCode = code
   const requestId = result?.request_id ?? result?.requestId
   if (requestId) failure.requestId = requestId
+  if (failure.httpStatus === 403) {
+    failure.message = '当前账号没有此知识库的上传或编辑权限，请联系空间管理员'
+    return failure
+  }
   if (result?.kind === 'timeout' || result?.kind === 'network' || result?.code === 'ECONNABORTED') failure.uncertain = true
   return failure
 }
