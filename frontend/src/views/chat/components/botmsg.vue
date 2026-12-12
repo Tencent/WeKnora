@@ -49,7 +49,8 @@
             <!-- 直接渲染完整内容，避免切分导致的问题，样式与 thinking 一致 -->
             <!-- 只有当有实际内容时才显示包围框 -->
             <div class="content-wrapper" v-if="hasActualContent">
-                <div class="ai-markdown-template markdown-content" v-stable-html="renderedHTML">
+                <div class="ai-markdown-template markdown-content" v-stable-html="renderedHTML"
+                    @click="handleWikiClick" @auxclick.middle="handleWikiClick">
                 </div>
             </div>
             <!-- 复制和添加到知识库按钮 - 非 Agent 模式下显示 -->
@@ -147,6 +148,8 @@
 </template>
 <script setup lang="ts">
 import { onMounted, onBeforeUnmount, watch, computed, ref, nextTick, onUpdated } from 'vue';
+import { useRouter } from 'vue-router';
+import { pageLinkLocation } from '@/utils/assistantPageLink';
 import 'katex/dist/katex.min.css';
 import docInfo from './docInfo.vue';
 import deepThink from './deepThink.vue';
@@ -225,6 +228,7 @@ const emit = defineEmits<{
     (e: 'ask-assistant', messageId: string): void;
 }>();
 const { t } = useI18n()
+const router = useRouter();
 const uiStore = useUIStore();
 const parentMd = ref<HTMLElement | null>(null)
 const reviewUrl = ref('')
@@ -503,6 +507,65 @@ const handleAddToKnowledge = () => {
 
     MessagePlugin.info(t('chat.editorOpened'));
 };
+
+const handleWikiClick = (event: MouseEvent) => {
+    const link = event.target instanceof Element && event.target.closest('a.citation-wiki');
+    if (!link) return;
+    event.preventDefault();
+    event.stopPropagation();
+    if (props.embeddedMode) return;
+
+    const slug = link.getAttribute('data-slug')?.trim();
+    const kbId = wikiKnowledgeBaseId();
+    if (!slug || !kbId) {
+        MessagePlugin.warning(t('agentStream.citation.noKbForWiki'));
+        return;
+    }
+    const location = pageLinkLocation({
+        display_type: 'open_page', page: 'wiki', label: link.textContent || slug,
+        knowledge_base_id: kbId, wiki_slug: slug,
+    });
+    if (location) window.open(router.resolve(location).href, '_blank', 'noopener,noreferrer');
+};
+
+function wikiKnowledgeBaseId(): string | undefined {
+    // A later change to the composer selection must not retarget an old answer.
+    // Use this message's sources and the outgoing request captured for this turn.
+    const request = props.session.debugRequest;
+    if (request && (!props.sessionId || request.sessionId !== props.sessionId)) return;
+    const body = request?.method === 'POST' ? request.body : null;
+    const { knowledge_base_ids: bases = [], tag_ids: tags = [], knowledge_ids: files = [],
+        mentioned_items: mentions = [] } = body || {};
+    if (!Array.isArray(bases) || !Array.isArray(tags) || !Array.isArray(files) || !Array.isArray(mentions)) return;
+
+    const ids = new Set<string>();
+    const addId = (id: unknown): boolean => {
+        if (typeof id !== 'string' || !id.trim()) return false;
+        ids.add(id.trim());
+        return true;
+    };
+    for (const ref of props.session.knowledge_references || []) {
+        if (ref.chunk_type !== 'web_search' && !addId(ref.knowledge_base_id)) return;
+    }
+    if (!bases.every(addId)) return;
+
+    // File and tag scopes are independent of whole-library selections. Every
+    // selected ID needs a mention of the same kind with a known owner.
+    const pending = { file: new Set<unknown>(files), tag: new Set<unknown>(tags) };
+    const items: unknown[] = [...mentions, ...(props.session.mentioned_items || [])];
+    for (const item of items) {
+        if (!item || typeof item !== 'object' || !('type' in item)) return;
+        if (item.type === 'kb') {
+            if (!('id' in item) || !addId(item.id)) return;
+        } else if (item.type === 'file' || item.type === 'tag') {
+            if (!('id' in item) || typeof item.id !== 'string' || !item.id.trim()) return;
+            if (!('kb_id' in item) || !addId(item.kb_id)) return;
+            pending[item.type].delete(item.id);
+        }
+    }
+    if (pending.file.size || pending.tag.size || ids.size !== 1) return;
+    return ids.values().next().value;
+}
 
 // 处理 markdown-content 中图片的点击事件
 const handleMarkdownImageClick = (e: MouseEvent) => {

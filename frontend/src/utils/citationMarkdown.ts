@@ -202,23 +202,26 @@ export function preprocessCitationTags(
 
 const HTML_PLACEHOLDER_RE = /@@WEKNORA_HTML_PLACEHOLDER_(\d+)@@/g
 
-/** Protect citation HTML from markdown parser; restore after marked.parse. */
+/** Protect citation targets and wiki alias pipes before escaping and GFM table parsing. */
 export function extractCitationHtmlPlaceholders(
   contentStr: string,
   refs?: CitationKnowledgeRef[] | null,
-): { content: string; htmlSnippets: string[] } {
+): { content: string; htmlSnippets: string[]; rawSnippets: string[] } {
   const htmlSnippets: string[] = []
-  const storeHtml = (html: string): string => {
+  const rawSnippets: string[] = []
+  const storeCitation = (raw: string): string => {
     const idx = htmlSnippets.length
-    htmlSnippets.push(html)
+    rawSnippets.push(raw)
+    htmlSnippets.push(preprocessCitationTags(raw, refs))
     return `@@WEKNORA_HTML_PLACEHOLDER_${idx}@@`
   }
 
   const content = contentStr
-    .replace(KB_WEB_TAG_RE, (match) => storeHtml(preprocessCitationTags(match, refs)))
-    .replace(/\[\[([^\]]+)\]\]/g, (match) => storeHtml(preprocessCitationTags(match, refs)))
+    .replace(KB_WEB_TAG_RE, storeCitation)
+    // Do not span code delimiters or lines, or consume an escaped opening bracket.
+    .replace(/\\[\\[]|\[\[[^\]`\n]+\]\]/g, match => match.startsWith('[') ? storeCitation(match) : match)
 
-  return { content, htmlSnippets }
+  return { content, htmlSnippets, rawSnippets }
 }
 
 export function restoreCitationHtmlPlaceholders(html: string, htmlSnippets: string[]): string {
