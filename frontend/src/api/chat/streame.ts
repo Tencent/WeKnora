@@ -127,6 +127,12 @@ interface StreamPostBody extends Record<string, unknown> {
   assistant_access?: AssistantAccessLevel
 }
 
+interface StreamRun {
+  done: Promise<void>
+  retryOnDisconnect: boolean
+  terminal: boolean
+}
+
 export function useStream() {
   // 响应式状态
   const output = ref('')              // 显示内容
@@ -135,12 +141,19 @@ export function useStream() {
   const error = ref<string | null>(null)// 错误信息
   const lastStreamRequest = ref<StreamRequestMeta | null>(null)
   let controller = new AbortController()
-  let streamGeneration = 0
+  let current: StreamRun | undefined
 
   // 启动流式请求
-  const startStream = async (params: StreamStartParams) => {
-    const myGeneration = ++streamGeneration
+  const startStream = (params: StreamStartParams, { retryOnDisconnect = true } = {}) => {
+    const run = { done: Promise.resolve(), retryOnDisconnect, terminal: false }
+    current = run
+    run.done = send(params, run)
+    return run.done
+  }
+
+  const send = async (params: StreamStartParams, run: StreamRun) => {
     const streamAbort = controller
+    const isCurrent = () => current === run && !streamAbort.signal.aborted
     // 重置状态
     output.value = '';
     error.value = null;
@@ -151,8 +164,10 @@ export function useStream() {
     const apiUrl = getApiBaseUrl();
     
     const embedToken = params.embed_token;
-    const token = embedToken || localStorage.getItem('weknora_token');
-    if (!token) {
+    const embedRoute = params.url.startsWith('/api/v1/embed/');
+    const visitorReplay = embedRoute && params.method === 'GET' && !!params.resume_pending_id;
+    const token = embedRoute ? embedToken : (embedToken || localStorage.getItem('weknora_token'));
+    if (!token || (visitorReplay && !params.embed_session_sig)) {
       error.value = i18n.global.t('error.tokenNotFound');
       stopStream();
       return;
@@ -177,13 +192,12 @@ export function useStream() {
     const requestID = generateRandomString(12);
     let firstAnswerLogged = false;
     let receivedAssistantId = '';
-    let receivedTerminal = false;
     let reconnectAttempts = 0;
     let streamMethod = params.method;
     // Never repeat an accepted POST: recovery attaches to its persisted message.
-    const canReconnect = () => !embedToken && receivedAssistantId && !receivedTerminal &&
+    const canReconnect = () => !embedToken && receivedAssistantId && !run.terminal &&
       (params.url === '/api/v1/agent-chat' || params.url === '/api/v1/sessions/continue-stream') &&
-      myGeneration === streamGeneration && !streamAbort.signal.aborted;
+      isCurrent();
 
 
     try {
@@ -292,7 +306,9 @@ export function useStream() {
         const idle = new Promise<never>((_, reject) => { rejectIdle = reject; });
         const armIdle = () => {
           clearTimeout(idleTimer);
-          if (!canReconnect()) return;
+          // A caller managing its own reattach also needs a bounded wait for
+          // the initial HTTP headers, before a replay has yielded any events.
+          if (run.terminal || (run.retryOnDisconnect && !visitorReplay && !canReconnect())) return;
           idleTimer = setTimeout(() => {
             rejectIdle(new Error('stream heartbeat timed out'));
             connection.abort();
@@ -326,23 +342,23 @@ export function useStream() {
           if (!res.ok) throw new Error(`HTTP ${res.status}`);
           // A reopened turn already knows its persisted message ID. Arm
           // recovery before the first replay event can be interrupted.
-          if (params.method === 'GET' && params.url === '/api/v1/sessions/continue-stream') {
+          if (params.method === 'GET' && (params.url === '/api/v1/sessions/continue-stream' || visitorReplay)) {
             receivedAssistantId = String(params.query || '');
             armIdle();
           }
           console.log(`[TTFB] response:headers request_id=${requestID} elapsed_ms=${(performance.now() - sentAt).toFixed(1)}`);
-          if (myGeneration === streamGeneration) isLoading.value = false;
+          if (isCurrent()) isLoading.value = false;
         },
 
         onmessage: (ev) => {
-          if (myGeneration !== streamGeneration) return
+          if (!isCurrent()) return
           const parsed = JSON.parse(ev.data) as ChatStreamChunk;
           reconnectAttempts = 0;
           if (parsed?.response_type === 'agent_query' && typeof parsed.assistant_message_id === 'string') {
             receivedAssistantId = parsed.assistant_message_id;
           }
           if (parsed?.response_type === 'complete' || parsed?.response_type === 'stop' || parsed?.response_type === 'error') {
-            receivedTerminal = true;
+            run.terminal = true;
           }
           armIdle();
           if (parsed?.response_type === 'heartbeat') return;
@@ -369,8 +385,11 @@ export function useStream() {
           // POST may still be open waiting for the session title. Both share one
           // controller, so only the current stream may stop it; otherwise the
           // old connection closing cuts the follow-up off mid-answer.
-          if (canReconnect()) throw new Error('stream closed before the turn completed');
-          if (myGeneration === streamGeneration) stopStream();
+          if (!isCurrent()) return;
+          if (canReconnect() || (visitorReplay && !run.terminal)) {
+            throw new Error('stream closed before the turn completed');
+          }
+          stopStream();
         },
           })]);
         } finally {
@@ -380,13 +399,13 @@ export function useStream() {
         }
       };
 
-      while (myGeneration === streamGeneration && !streamAbort.signal.aborted) {
+      while (isCurrent()) {
         try {
           await runStreamWithAuthRetry({
             run: runStream,
             initialToken: token,
             isEmbed: Boolean(embedToken),
-            isCurrent: () => myGeneration === streamGeneration && !streamAbort.signal.aborted,
+            isCurrent,
             refreshAccessToken: () => refreshAccessTokenShared({
               messages: {
                 pleaseRelogin: i18n.global.t('error.pleaseRelogin'),
@@ -397,7 +416,7 @@ export function useStream() {
           });
           break;
         } catch (err) {
-          if (!canReconnect() || isStreamAuthError(err) || reconnectAttempts >= 8) throw err;
+          if (!run.retryOnDisconnect || !canReconnect() || isStreamAuthError(err) || reconnectAttempts >= 8) throw err;
           reconnectAttempts++;
           // The server may still be restarting. A stop/new turn invalidates
           // this retry before it can attach or change visible state.
@@ -410,7 +429,8 @@ export function useStream() {
             const timer = setTimeout(done, Math.min(1000 * 2 ** (reconnectAttempts - 1), 5000));
             streamAbort.signal.addEventListener('abort', done, { once: true });
           });
-          if (myGeneration !== streamGeneration || streamAbort.signal.aborted) return;
+          if (!isCurrent()) return;
+          if (!run.retryOnDisconnect) throw err;
           if (streamMethod !== 'GET') {
             streamMethod = 'GET';
             url = `${apiUrl}/api/v1/sessions/continue-stream/${encodeURIComponent(params.session_id)}?message_id=${encodeURIComponent(receivedAssistantId)}`;
@@ -420,7 +440,7 @@ export function useStream() {
     } catch (err) {
       // A superseded stream failing must not surface as the current error or
       // abort the stream that replaced it (see onclose).
-      if (myGeneration !== streamGeneration) return
+      if (!isCurrent()) return
       error.value = err instanceof Error ? err.message : String(err)
       stopStream()
     }
@@ -435,11 +455,27 @@ export function useStream() {
 
   // 停止流
   const stopStream = () => {
-    streamGeneration++
     controller.abort();
     controller = new AbortController(); // 重置控制器（如需重新发起）
     isStreaming.value = false;
     isLoading.value = false;
+  }
+
+  // Keep consuming the old connection (including metadata after complete), but
+  // leave reconnecting to the caller that knows which segment now owns the run.
+  const drainStream = async (timeoutMs: number): Promise<boolean> => {
+    const run = current
+    if (!run) return true
+    run.retryOnDisconnect = false
+    let timer: ReturnType<typeof setTimeout> | undefined
+    try {
+      return await Promise.race([
+        run.done.then(() => run.terminal && !error.value),
+        new Promise<boolean>(resolve => { timer = setTimeout(() => resolve(false), timeoutMs) }),
+      ])
+    } finally {
+      clearTimeout(timer)
+    }
   }
 
   // 组件卸载时自动清理
@@ -452,6 +488,7 @@ export function useStream() {
     error,
     lastStreamRequest,
     onChunk,
+    drainStream,
     startStream,     // 启动流
     stopStream       // 手动停止
   }

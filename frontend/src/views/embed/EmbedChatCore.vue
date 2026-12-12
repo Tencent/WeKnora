@@ -139,9 +139,10 @@ import ChatReferencesDrawer from '@/components/ChatReferencesDrawer.vue'
 import PendingPromptDock from '@/views/chat/components/PendingPromptDock.vue'
 import { providePromptDock } from '@/composables/usePromptDock'
 import { provideChatReferencesDrawer } from '@/composables/useChatReferencesDrawer'
-import { useEmbedChatSession } from '@/composables/useEmbedChatSession'
+import { EMBED_HISTORY_FALLBACK_MS, useEmbedChatSession } from '@/composables/useEmbedChatSession'
 import type { PendingHostQuery } from '@/composables/useEmbedBridge'
-import { isAwaitingInput } from '@/composables/useChatStreamHandler'
+import { isAwaitingInput, isPromptCard, type ChatMessage } from '@/composables/useChatStreamHandler'
+import { persistedAssistantId } from '@/utils/steerStreamFork'
 import FollowUpSuggestions from '@/components/chat/FollowUpSuggestions.vue'
 import MessageTimestamp from '@/components/chat/MessageTimestamp.vue'
 import { shouldShowConversationTimestamp } from '@/utils/messageTimestamp'
@@ -278,6 +279,8 @@ const {
   messagesList,
   loading,
   isReplying,
+  isFollowing,
+  followResumedRun,
   historyLoading,
   scrollContainer,
   userHasScrolledUp,
@@ -404,59 +407,67 @@ const onStopGeneration = () => {
 }
 
 const isMounted = ref(false)
-const hasAwaitingInput = computed(() =>
-  messagesList.some((msg) => msg.role === 'assistant' && isAwaitingInput(msg)),
-)
-let awaitingRecheckFor: PendingHostQuery | null = null
+// A resumed run owns the turn even while the previous SSE connection drains.
+const queuedTurn = computed(() => {
+  const pending = props.pendingQuery
+  if (!pending || !isMounted.value || historyLoading.value || isReplying.value || isFollowing.value) return
+  const assistants = messagesList.filter(msg => msg.role === 'assistant')
+  // A failed continuation releases the input but does not finish the turn.
+  // A restored, still-running turn also has no local stream to wait for.
+  const last = assistants.at(-1)
+  const blockedBy = assistants.find(isAwaitingInput) ?? (last?.is_completed === false ? last : undefined)
+  return { pending, blockedBy, sessionId: props.sessionId }
+})
 
-const recheckAwaitingInputStatus = async (pending: PendingHostQuery) => {
-  const awaitingMsg = messagesList.find((msg) => msg.role === 'assistant' && isAwaitingInput(msg))
-  const awaitingId = String(awaitingMsg?.id || '')
-  const targetSessionId = props.sessionId
-  if (!awaitingId || !targetSessionId) return
-  try {
-    const res = await getEmbedMessageList(
-      props.channelId, props.token, targetSessionId, 20, undefined, props.sessionSig,
-    )
-    if (props.sessionId !== targetSessionId || props.pendingQuery !== pending) return
-    const batch = res?.data as Record<string, unknown>[] | undefined
-    const latest = batch?.find((m) => String(m?.id || '') === awaitingId)
-    if (latest && !isAwaitingInput(latest)) {
-      reloadHistory()
-    }
-  } catch {
-    // Keep protecting the awaiting turn on transient errors.
-  }
-}
-
-watch(
-  () => [
-    props.pendingQuery,
-    isMounted.value,
-    historyLoading.value,
-    isReplying.value,
-    hasAwaitingInput.value,
-  ] as const,
-  ([pending, mounted, loadingHistory, replying, awaitingInput]) => {
-    if (!mounted || loadingHistory || replying || !pending) return
-    if (awaitingInput) {
-      if (awaitingRecheckFor !== pending) {
-        awaitingRecheckFor = pending
-        void recheckAwaitingInputStatus(pending)
-      }
-      return
-    }
-    awaitingRecheckFor = null
+watch(queuedTurn, (turn, _, onCleanup) => {
+  if (!turn) return
+  const { pending, blockedBy, sessionId } = turn
+  if (!blockedBy) {
     const text = (pending.query || '').trim()
     emit('consume-pending-query')
-    if (!text) return
-    void sendMsg(text, {
+    if (text) void sendMsg(text, {
       webSearchEnabled: webSearchEnabled.value,
       hostContextOverride: pending.context,
     })
-  },
-  { flush: 'post' },
-)
+    return
+  }
+
+  const messageId = persistedAssistantId(blockedBy)
+  if (!messageId || !sessionId) return
+  const promptId = blockedBy.agentEventStream?.filter(e =>
+    isPromptCard(e) && e.suspended && !e.resolved && !e.delegated_task,
+  ).at(-1)?.pending_id
+  const deadline = Date.now() + EMBED_HISTORY_FALLBACK_MS
+  let retry: ReturnType<typeof setTimeout> | undefined
+  onCleanup(() => clearTimeout(retry))
+  const recheck = async () => {
+    try {
+      const res = await getEmbedMessageList(
+        props.channelId, props.token, sessionId, 20, undefined, props.sessionSig,
+      )
+      // A local answer, new host query or session change invalidates the lookup.
+      if (queuedTurn.value !== turn) return
+      const latest = (res?.data as ChatMessage[] | undefined)?.find(m => m.id === messageId)
+      if (!latest) return
+      if (isAwaitingInput(latest)) {
+        const nextId = latest.pending_prompt?.id
+        if (nextId && nextId !== blockedBy.pending_prompt?.id &&
+          !blockedBy.agentEventStream?.some(e => e.pending_id === nextId)) reloadHistory()
+        return
+      }
+      if (latest.is_completed) return reloadHistory()
+      if (promptId && isAwaitingInput(blockedBy)) return void followResumedRun(promptId)
+      // Without a prompt card we cannot attach. Wait for a saved answer instead.
+      if (latest.is_completed === false && Date.now() < deadline) retry = setTimeout(recheck, 2000)
+    } catch {
+      // Keep protecting the awaiting turn on transient errors.
+    }
+  }
+  if (isAwaitingInput(blockedBy)) void recheck()
+  else retry = setTimeout(recheck, 2000)
+}, { flush: 'post' })
+
+onUnmounted(() => { isMounted.value = false })
 
 onMounted(() => {
   isMounted.value = true
