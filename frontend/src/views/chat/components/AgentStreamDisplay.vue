@@ -1028,12 +1028,14 @@ const sanitizeForDisplay = (text: string): string => {
     const parts = rest.split('_');
     return parts.map((p: string) => p.charAt(0).toUpperCase() + p.slice(1)).join(' ');
   });
-  result = result.replace(ID_LABEL_RE, '');
-  result = result.replace(UUID_RE, '');
-  // Remove empty inline code like `` or ` ` while preserving triple-backtick
-  // fenced code blocks (```). Without the lookaround the greedy pair match
-  // would eat two of the three fence backticks and break code block rendering.
-  result = result.replace(/(?<!`)`[ \t]*`(?!`)/g, '');
+  // Find paired double ticks before an ID-only span becomes an empty ``.
+  // Redact IDs everywhere, but keep nonempty pairs and triple-tick fences.
+  const parts = result.split(/((?<!`)``(?!`)(?:[^`]|`(?!`))+``(?!`))/g);
+  result = parts.map((part, index) => {
+    const cleaned = part.replace(ID_LABEL_RE, '').replace(UUID_RE, '');
+    if (index % 2) return cleaned.slice(2, -2).trim() ? cleaned : '';
+    return cleaned.replace(/(?<!`)`[ \t]*`(?!`)/g, '');
+  }).join('');
   result = result.replace(/\(\s*\)/g, '');
   return result;
 };

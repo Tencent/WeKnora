@@ -1,6 +1,9 @@
 import assert from 'node:assert/strict'
+import { readFileSync } from 'node:fs'
 import test from 'node:test'
+import vm from 'node:vm'
 import { marked } from 'marked'
+import ts from 'typescript'
 
 import {
   applyStreamingTailFade,
@@ -45,6 +48,229 @@ test('replaceIncompleteImageWithPlaceholder hides an unfinished streaming image'
     replaceIncompleteImageWithPlaceholder('before ![chart](local://bucket/path'),
     'before <span class="streaming-image-loading"><span class="streaming-image-loading__skeleton"></span></span>',
   )
+})
+
+test('image placeholders follow the outer label and never expose a partial URL', () => {
+  const prefix = '前文 `![` ![第一张](https://example.org/first.png) '
+  for (const label of ['架构图 [v2]', '`config` 示例', '右括号 \\] 示例', '右括号 \\) 示例']) {
+    const start = `![${label}](https://example.org/img.png`
+    const partial = renderEmphasisSample(prefix + start, true)
+    assert.equal(partial.match(/class="streaming-image-loading"/g)?.length, 1, label)
+    assert.doesNotMatch(partial, /img\.png|<a\b/)
+    assert.ok(partial.includes('前文 <code>![</code> <img src="https://example.org/first.png"'))
+    for (const streaming of [true, false]) {
+      const html = renderEmphasisSample(prefix + start + ') 后文', streaming)
+      assert.equal(html.match(/<img /g)?.length, 2)
+      assert.match(html, /<img src="https:\/\/example\.org\/img\.png"[^>]*> 后文/)
+      assert.doesNotMatch(html, /streaming-image-loading/)
+    }
+  }
+  const literal = renderEmphasisSample('\\![示例] 以及 `![图](https://example.org/img.png` 后文', true)
+  assert.ok(literal.includes('![示例] 以及 <code>![图](https://example.org/img.png</code> 后文'))
+  assert.doesNotMatch(literal, /streaming-image-loading|<a\b/)
+  const next = renderEmphasisSample('![未闭合 ![图](https://example.org/img.png) 后文', true)
+  assert.ok(next.includes('<img src="https://example.org/img.png" alt="图"> 后文'))
+  const escaped = '![图](https://example.org/file\\)v2.png'
+  assert.match(renderEmphasisSample(escaped, true), /streaming-image-loading/)
+  assert.ok(renderEmphasisSample(escaped + ') 后文', true).includes('file)v2.png" alt="图"> 后文'))
+  assert.match(renderEmphasisSample(escaped + ' 后文 `raw`', true), /后文 <code>raw<\/code>/)
+})
+
+test('streaming image titles stay hidden until the outer parenthesis closes', () => {
+  const start = '前文 ![架构图 [v2]](https://example.org/img.png'
+  for (const title of ['"说明"', "'图 (v2)'", '(说明)', '"双\\"引号"', "'单\\'引号'", '(右\\)括号)']) {
+    for (let length = 0; length <= title.length; length++) {
+      const frame = start + ' ' + title.slice(0, length)
+      const html = renderEmphasisSample(frame, true)
+      assert.equal(html.match(/class="streaming-image-loading"/g)?.length, 1, frame)
+      assert.doesNotMatch(html, /example\.org|<a\b|<img\b/)
+    }
+    const full = start + ' ' + title + ') 后文 (说明)'
+    for (const streaming of [true, false]) {
+      const html = renderEmphasisSample(full, streaming)
+      assert.match(html, /<img src="https:\/\/example\.org\/img\.png"[^>]* title="[^"]+"> 后文 \(说明\)/)
+      assert.doesNotMatch(html, /streaming-image-loading/)
+    }
+  }
+  const mixed = '`![图](url "标题"` ![一](one.png) (正文) ![二](two.png\t"标题" '
+  const partial = renderEmphasisSample(mixed, true)
+  assert.ok(partial.includes('<code>![图](url &quot;标题&quot;</code> <img src="one.png" alt="一"> (正文)'))
+  assert.match(partial, /streaming-image-loading/)
+  assert.doesNotMatch(partial, /two\.png/)
+  assert.match(renderEmphasisSample(mixed + ') 后文', true), /<img src="two.png" alt="二" title="标题"> 后文/)
+  for (const path of ['file(v2).png', 'file\\)v2.png']) {
+    const frame = `![图](https://example.org/${path} "局部`
+    assert.match(renderEmphasisSample(frame, true), /streaming-image-loading/)
+    assert.match(renderEmphasisSample(frame + '") 后文', true), /\.png" alt="图" title="局部"> 后文/)
+  }
+})
+
+test('streaming images keep folded titles and angle-bracket destinations hidden until closed', () => {
+  let source = ''
+  const images = [
+    ['前文 ![图](https://example.org/img.png', '\n  ', '"示', '例"', ') 后文一。'],
+    ['\n\n前文 ![图](<https://example.org/image', ' one.png', '>', ') 后文二。'],
+    ['\n\n前文 ![图](https://example.org/plain.png "第一行', '\n第二行', '"', ') 后文三。'],
+  ]
+  for (const [index, chunks] of images.entries()) {
+    for (const [step, chunk] of chunks.entries()) {
+      source += chunk
+      const html = renderEmphasisSample(source, true)
+      const pending = step < chunks.length - 1
+      assert.equal((html.match(/class="streaming-image-loading"/g) || []).length, pending ? 1 : 0, source)
+      assert.equal((html.match(/<img /g) || []).length, pending ? index : index + 1, source)
+      assert.doesNotMatch(html.replace(/<img [^>]*>/g, ''), /<a\b|https:\/\//)
+    }
+  }
+  for (const streaming of [true, false]) {
+    const html = renderEmphasisSample(source, streaming)
+    assert.match(html, /title="示例"> 后文一。/)
+    assert.match(html, /image%20one\.png" alt="图"> 后文二。/)
+    assert.match(html, /title="第一行\n第二行"> 后文三。/)
+  }
+})
+
+test('agent and quick-answer display cleanup preserves paired double backticks', () => {
+  const component = readFileSync(new URL('../views/chat/components/AgentStreamDisplay.vue', import.meta.url), 'utf8')
+  const start = component.indexOf('const TOOL_NAME_KEYS:')
+  const end = component.indexOf('const rootElement =', start)
+  assert.ok(start >= 0 && end > start)
+  const sanitizeForDisplay: (text: string) => string = vm.runInNewContext(
+    ts.transpile(component.slice(start, end), { target: ts.ScriptTarget.ES2022 }) + '\nsanitizeForDisplay',
+  )
+  const render = (source: string, streaming: boolean) => stripFadeTail(renderChatMarkdown(source, {
+    renderer: createChatMarkdownRenderer(),
+    escapeMarkdown: sanitizeForDisplay,
+    sanitizeHtml: String,
+    streaming,
+  }))
+  const prefix = '示例 ``a` [[products]] !['
+  assert.equal(render(prefix, true), '<p>示例 <code>a` [[products]] ![</code></p>\n')
+  assert.equal(render(prefix + '`', true), '<p>示例 <code>a` [[products]] ![</code></p>\n')
+  for (const streaming of [true, false]) {
+    assert.equal(render(prefix + '`` 后文', streaming), '<p>示例 <code>a` [[products]] ![</code> 后文</p>\n')
+    assert.equal(render('示例 ``![`` 即可。', streaming), '<p>示例 <code>![</code> 即可。</p>\n')
+    assert.equal(render('示例 ``a\n[[products]] ![`` 后文', streaming), '<p>示例 <code>a [[products]] ![</code> 后文</p>\n')
+    assert.ok(render('```toml\n[[products]]\n```', streaming).includes('<code class="language-toml">[[products]]'))
+  }
+  assert.equal(sanitizeForDisplay('前 `` 后'), '前  后')
+  assert.equal(sanitizeForDisplay('前 ` ` 后'), '前  后')
+  assert.equal(sanitizeForDisplay(`前 \`chunk_id: ${SAMPLE_CHUNK_A}\` 后`), '前  后')
+  assert.equal(sanitizeForDisplay(`前 \`${SAMPLE_CHUNK_A}\` 及 \`${SAMPLE_CHUNK_B}\` 后`), '前  及  后')
+  const mixed = `前 \`${SAMPLE_CHUNK_A}\` 后 \`\`a\` [[products]] ![\`\` 后文`
+  assert.equal(render(mixed, false), '<p>前  后 <code>a` [[products]] ![</code> 后文</p>\n')
+  assert.equal(sanitizeForDisplay('``ID ' + SAMPLE_CHUNK_A + '``'), '``ID ``')
+  for (const gap of [' ', '   ', '\t', ' \t ']) {
+    let source = ''
+    for (const chunk of ['示例 `', '`', '[[products]] ![', '`', gap, '示例', '`', '` 后文']) {
+      source += chunk
+      const html = render(source, true)
+      assert.doesNotMatch(html, /citation-wiki|streaming-image-loading|WEKNORA_HTML_PLACEHOLDER/, source)
+      if (source.includes('[[')) assert.ok(html.includes('<code>[[products]] !['), source)
+    }
+    const expected = `<code>[[products]] ![\`${gap}示例</code> 后文`
+    for (const streaming of [true, false]) {
+      const html = render(source + ' [[guide/setup|配置说明]]', streaming)
+      assert.ok(html.includes(expected))
+      assert.match(html, /data-slug="guide\/setup">配置说明<\/a>/)
+    }
+  }
+})
+
+for (const streaming of [true, false]) {
+  const phase = streaming ? 'streaming' : 'completed'
+  test(`${phase} answers keep image prefixes in code and the following prose`, () => {
+    const inline = renderEmphasisSample('检查前缀 `![` 即可。', streaming)
+    assert.equal(inline, '<p>检查前缀 <code>![</code> 即可。</p>\n')
+
+    const source = ['```javascript', 'const image = line.startsWith("![")', '```', '', '下文介绍替代方案']
+    const html = renderEmphasisSample(source.join('\n'), streaming)
+    assert.match(html, /<code class="language-javascript">const image = line\.startsWith\(&quot;!\[&quot;\)\n<\/code>/)
+    assert.match(html, /<\/pre>\s*<p>下文介绍替代方案<\/p>/)
+    assert.doesNotMatch(html, /streaming-image-loading/)
+  })
+
+  test(`${phase} answers keep Python and TOML literal alongside a real wiki link`, () => {
+    const source = ['`x = [[1, 2]]`', '', '```toml', '[[products]]', '```', '', '[[guide/setup|配置说明]]']
+    const html = renderEmphasisSample(source.join('\n'), streaming)
+    assert.ok(html.includes('<code>x = [[1, 2]]</code>'))
+    assert.ok(html.includes('<code class="language-toml">[[products]]\n</code>'))
+    assert.equal(html.match(/citation-wiki/g)?.length, 1)
+    assert.match(html, /data-slug="guide\/setup">配置说明<\/a>/)
+    assert.doesNotMatch(html, /WEKNORA_HTML_PLACEHOLDER/)
+  })
+}
+
+test('streaming code stays literal before its closing delimiter and images resume in prose', () => {
+  for (const source of ['示例 `![', '示例 ``a` [[products]] ![', '~~~toml\n[[products]] ![', '````md\n```\n![']) {
+    const html = renderEmphasisSample(source, true)
+    assert.match(html, /<code[^>]*>[^<]*!\[\n?<\/code>/, source)
+    assert.doesNotMatch(html, /streaming-image-loading|citation-wiki|WEKNORA_HTML_PLACEHOLDER/, source)
+  }
+
+  const prefix = '示例 `![` 和 `[[products]]`\n\n'
+  for (const tail of ['![图', '![图](https://example.org/im']) {
+    const html = renderEmphasisSample(prefix + tail, true)
+    assert.ok(html.includes('<code>![</code> 和 <code>[[products]]</code>'))
+    assert.equal(html.match(/class="streaming-image-loading"/g)?.length, 1)
+    assert.doesNotMatch(html, /example\.org/)
+  }
+  const html = renderEmphasisSample(prefix + '![图](https://example.org/img.png)\n\n下文介绍替代方案', true)
+  assert.ok(html.includes('<img src="https://example.org/img.png" alt="图">'))
+  assert.match(html, /下文介绍替代方案/)
+  assert.doesNotMatch(html, /streaming-image-loading/)
+})
+
+test('wiki aliases preserve GFM table columns and agent citation targets', () => {
+  const uuid = '12345678-0000-4000-8000-123456789012'
+  const source = [
+    '| 文档 | 版本 |', '| --- | --- |', '| [[guide/setup|配置说明]] | 2026 |', '',
+    `[[articles/${uuid}|Wiki]] <kb doc="Guide" chunk_id="${uuid}"/>`,
+  ].join('\n')
+  for (const streaming of [true, false]) {
+    const html = stripFadeTail(renderChatMarkdown(source, {
+      renderer: createChatMarkdownRenderer(),
+      streaming,
+      escapeMarkdown: text => text.replaceAll(uuid, ''),
+      sanitizeHtml: String,
+    }))
+    assert.match(html, /data-slug="guide\/setup">配置说明<\/a><\/td>\s*<td>2026<\/td>/)
+    assert.ok(html.includes(`data-slug="articles/${uuid}">Wiki</a>`))
+    assert.ok(html.includes(`data-chunk-id="${uuid}"`))
+  }
+})
+
+test('the code renderer receives the literal source alongside wiki links and math', () => {
+  const code = '[[products]]\nname = "Steel & Glass"'
+  const source = ['```toml', code, '```', '', '[[guide/setup|A & B]] \\(x+1\\)'].join('\n')
+  const received: string[] = []
+  const html = renderChatMarkdown(source, {
+    renderer: createChatMarkdownRenderer({
+      codeRenderer(token) {
+        received.push(token.text)
+        return '<pre>highlighted</pre>'
+      },
+    }),
+    escapeMarkdown: String,
+    sanitizeHtml: String,
+  })
+  assert.deepEqual(received, [code])
+  assert.ok(html.includes('data-slug="guide/setup">A &amp; B</a>'))
+  assert.match(html, /class="katex"/)
+})
+
+test('escaped prose stays literal next to real links and quoted code', () => {
+  const source = [
+    '> ~~~toml', '> [[products]]', '> ![', '> ~~~', '',
+    '\\[[products]] [docs](https://example.org) [[guide/setup|配置说明]] \\![',
+  ].join('\n')
+  for (const streaming of [true, false]) {
+    const html = renderEmphasisSample(source, streaming)
+    assert.ok(html.includes('<code class="language-toml">[[products]]\n![\n</code>'))
+    assert.ok(html.includes('[[products]] <a href="https://example.org">docs</a>'))
+    assert.ok(html.includes('data-slug="guide/setup">配置说明</a> !['))
+    assert.doesNotMatch(html, /streaming-image-loading/)
+  }
 })
 
 test('normalizeFullwidthMarkdownImageParentheses repairs localized image delimiters', () => {
