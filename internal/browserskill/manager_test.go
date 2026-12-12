@@ -149,12 +149,12 @@ func TestNativeDaemonRelay(t *testing.T) {
 			"method": "system.handshake",
 			"params": map[string]any{
 				"client":                  "browser-skill-extension",
-				"version":                 "0.2.1",
-				"protocol_version":        "1.1",
+				"version":                 bundledExtensionVersion,
+				"protocol_version":        "2.0",
 				"instance_id":             "aabbccdd",
 				"browser":                 map[string]any{"name": "chrome", "version": "125"},
 				"label":                   "Protocol fixture",
-				"min_compatible_protocol": "1.0",
+				"min_compatible_protocol": "2.0",
 			},
 		},
 	)
@@ -168,8 +168,8 @@ func TestNativeDaemonRelay(t *testing.T) {
 	if handshake["error"] != nil {
 		t.Fatalf("handshake: %v", handshake)
 	}
-	if version := m.Status(scope, "").ExtensionVersion; version != "0.2.1" {
-		t.Fatalf("extension version = %q, want 0.2.1", version)
+	if version := m.Status(scope, "").ExtensionVersion; version != bundledExtensionVersion {
+		t.Fatalf("extension version = %q, want %s", version, bundledExtensionVersion)
 	}
 	calls := make(chan map[string]any, 20)
 	var starts atomic.Int32
@@ -357,6 +357,42 @@ func TestNativeDaemonRelay(t *testing.T) {
 		"Origin": []string{"chrome-extension://" + strings.Repeat("a", 32)},
 	}); err == nil {
 		t.Fatal("revoked credential accepted")
+	}
+}
+
+func TestCallRequiresExplicitControlReceipts(t *testing.T) {
+	m := NewManager()
+	s := Scope{1, "control"}
+	m.devices[s.key()] = &device{
+		runtime: &daemon{home: t.TempDir()},
+		conn:    &websocket.Conn{},
+		ready:   true,
+		expires: time.Now().Add(time.Minute),
+		tasks:   map[string]*task{"chat": {id: "sess-1", selected: true}},
+	}
+	for _, method := range []string{
+		"navigate", "navigate_back", "navigate_forward", "reload", "window_resize", "emulate", "tab_close",
+		"click", "fill", "press", "hover", "wheel", "scroll_to", "select", "evaluate", "focus", "blur", "observe",
+	} {
+		t.Run(method, func(t *testing.T) {
+			params := map[string]any{"context_id": "  ", "observation_id": "obs"}
+			if method == "observe" {
+				params["probe_hover"] = true
+			}
+			_, err := m.Call(t.Context(), s, "chat", method, params)
+			var denied *RPCError
+			require.ErrorAs(t, err, &denied)
+			require.Equal(t, "permission_denied", denied.Code)
+			require.JSONEq(t, `{"reason":"cooperation_sync_required","effect_state":"none"}`, string(denied.Data))
+		})
+	}
+	for _, params := range []map[string]any{
+		{"context_id": " c1 "},
+		{"context_id": "original", "observation_id": "o12"},
+		{"observation_id": "obs"},
+	} {
+		_, err := m.Call(t.Context(), s, "chat", "navigate", params)
+		require.ErrorContains(t, err, "permission_denied")
 	}
 }
 

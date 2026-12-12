@@ -92,6 +92,8 @@ Workflow:
   An explicit stop, user_aborted or WeKnora pause still requires user intervention.
   If the BrowserSkill overlay was stopped/held, the user must first return control
   with Resume in the browser, then Continue operation in the conversation preview.
+  After resuming an interrupted task, call cooperate action:sync on the affected
+  tab before any further action. Inspect what already happened and decide anew.
   Optional control_policy:strict on the first sync uses one action per context;
   depends_on is available only with that policy. Policy stays fixed for the session.
 - Observe for page text and refs. After navigation, tab switches or significant DOM changes,

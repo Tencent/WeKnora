@@ -18,6 +18,7 @@ import (
 	"net/url"
 	"os"
 	"path/filepath"
+	"regexp"
 	"strings"
 	"sync"
 	"time"
@@ -74,6 +75,7 @@ type task struct {
 	idle                          bool
 	id                            string
 	selected, paused              bool
+	strictControl                 bool
 	starting                      bool
 	stopping                      bool
 	forgotten                     bool
@@ -740,9 +742,7 @@ func rpc(ctx context.Context, d *device, method string, params any) (json.RawMes
 	line, err := bufio.NewReader(io.LimitReader(conn, maxFrame)).ReadBytes('\n')
 	if err != nil {
 		if method != "cancel" {
-			cancelCtx, cancel := context.WithTimeout(context.Background(), 2*time.Second)
-			defer cancel()
-			_, _ = rpc(cancelCtx, d, "cancel", map[string]any{"rpc_id": id})
+			cancelRPC(d, id)
 		}
 		return nil, errors.New("browser command interrupted or timed out; do not replay actions automatically")
 	}
@@ -764,10 +764,21 @@ func rpc(ctx context.Context, d *device, method string, params any) (json.RawMes
 		return nil, errors.New("invalid BrowserSkill response ID")
 	}
 	if reply.Error != nil {
+		// A dialog response suspends the original operation in 2.0. Cancel
+		// that RPC before releasing its handle, leaving the decision to the user.
+		if reply.Error.Code == "dialog_pending" && method != "cancel" {
+			cancelRPC(d, id)
+		}
 		reply.Error.BoundDetails()
 		return nil, reply.Error
 	}
 	return reply.Result, nil
+}
+
+func cancelRPC(d *device, id string) {
+	ctx, cancel := context.WithTimeout(context.Background(), 2*time.Second)
+	defer cancel()
+	_, _ = rpc(ctx, d, "cancel", map[string]any{"rpc_id": id})
 }
 
 // checkLastTabClose prevents Chrome from removing the Agent Window as a side
@@ -852,6 +863,57 @@ var methods = map[string]bool{
 	"request_help":        true,
 }
 
+// 2.0 expands CLI aliases from its session cache. The gateway returns the
+// extension's original IDs, so these aliases are never caller evidence here.
+var cliReceiptAlias = regexp.MustCompile(`^[co][1-9][0-9]*$`)
+
+func missingControlReceipt(method string, params map[string]any) bool {
+	contextID, _ := params["context_id"].(string)
+	observationID, _ := params["observation_id"].(string)
+	contextID = strings.TrimSpace(contextID)
+	if cliReceiptAlias.MatchString(contextID) || cliReceiptAlias.MatchString(strings.TrimSpace(observationID)) {
+		return true
+	}
+	if contextID != "" {
+		return false
+	}
+	// The daemon can inject a target context, but never an observation.
+	// A bare navigation, close or viewport operation needs both on a live
+	// page. Only the extension knows if this tab is blank or needs recovery.
+	switch method {
+	case "navigate", "navigate_back", "navigate_forward", "reload", "tab_close", "window_resize", "emulate":
+		return params["observation_id"] != nil || params["expect"] != nil || params["depends_on"] != nil
+	case "observe":
+		return params["probe_hover"] == true
+	case "click", "fill", "press", "hover", "wheel", "scroll_to", "select", "evaluate", "focus", "blur":
+		return true
+	}
+	return false
+}
+
+// Sync may automatically release an idle hold in 2.0. Read the same tab's
+// status first so a browser-side Hold still requires explicit hand-back.
+func controlHeld(ctx context.Context, d *device, id string, tabID any) (bool, error) {
+	params := map[string]any{"session_id": id, "action": "status"}
+	if tabID != nil {
+		params["tab_id"] = tabID
+	}
+	raw, err := rpc(ctx, d, "tool.cooperate", params)
+	if err != nil {
+		return false, err
+	}
+	var control struct {
+		Stopped bool `json:"stopped"`
+		State   struct {
+			Mode string `json:"mode"`
+		} `json:"state"`
+	}
+	if err := json.Unmarshal(raw, &control); err != nil {
+		return false, err
+	}
+	return control.Stopped || control.State.Mode == "held", nil
+}
+
 // Call serializes authorized automation commands within a conversation task.
 func (m *Manager) Call(
 	ctx context.Context,
@@ -916,6 +978,25 @@ func (m *Manager) Call(
 			return nil, errors.New("local browser was interrupted; ask the user to resume")
 		}
 	}
+	if missingControlReceipt(method, params) {
+		d.mu.Unlock()
+		return nil, &RPCError{
+			Code:    "permission_denied",
+			Message: "Inspect the cooperate sync result and pass its context_id and any required observation_id",
+			Data:    json.RawMessage(`{"reason":"cooperation_sync_required","effect_state":"none"}`),
+		}
+	}
+	// A script with expect can bypass the upstream observation check in
+	// target mode. Strict mode already consumes its context on every action.
+	if method == "evaluate" && !t.strictControl {
+		if observation, _ := params["observation_id"].(string); strings.TrimSpace(observation) == "" {
+			d.mu.Unlock()
+			return nil, &RPCError{
+				Code: "permission_denied", Message: "Pass the original observation_id from cooperate sync for scripts",
+				Data: json.RawMessage(`{"reason":"observation_required","effect_state":"none"}`),
+			}
+		}
+	}
 	t.idle = false
 	t.action, t.actionStarted, t.actionFinished, t.lastError = method, time.Now(), time.Time{}, ""
 	if method == "navigate" {
@@ -975,13 +1056,9 @@ func (m *Manager) Call(
 		// the user's explicit Continue action, including for legacy callers.
 		delete(clean, "completion_criteria")
 	}
-	clean["session_id"] = id
-	if method == "wait_ms" {
-		// WaitMsParams never had a session_id field: 0.4.1 silently ignored
-		// the injected one, while 0.6.0 enables deny_unknown_fields on every
-		// tool params struct and fails the call as InvalidParams. Waits are
-		// bound through the request meta scope, so the field is redundant.
-		delete(clean, "session_id")
+	// wait_ms is a daemon-local timer. Its only accepted field is duration_ms.
+	if method != "wait_ms" {
+		clean["session_id"] = id
 	}
 	if helping {
 		// Keep all transports inside the same bounded human-wait budget.
@@ -996,6 +1073,17 @@ func (m *Manager) Call(
 	}
 	var result json.RawMessage
 	var err error
+	syncing := method == "cooperate" && clean["action"] == "sync"
+	if syncing {
+		var held bool
+		held, err = controlHeld(callCtx, d, id, clean["tab_id"])
+		if err == nil && held {
+			err = &RPCError{
+				Code: "permission_denied", Message: "Return control in the BrowserSkill browser overlay before syncing",
+				Data: json.RawMessage(`{"reason":"control_held","effect_state":"none"}`),
+			}
+		}
+	}
 	if method == "tab_close" {
 		err = checkLastTabClose(callCtx, d, id, clean["tab_id"])
 	}
@@ -1033,8 +1121,12 @@ func (m *Manager) Call(
 		Error    string          `json:"error_text"`
 		OK       *bool           `json:"ok"`
 		Failure  json.RawMessage `json:"error"`
+		Policy   string          `json:"control_policy"`
 	}
 	if json.Unmarshal(result, &page) == nil {
+		if syncing && err == nil && t.id == id {
+			t.strictControl = page.Policy == "strict"
+		}
 		if page.FinalURL != "" {
 			t.pageURL = statusPageURL(page.FinalURL)
 		} else if page.URL != "" {
@@ -1069,7 +1161,8 @@ func interruptedCommand(err error) bool {
 	}
 	var rpcErr *RPCError
 	if errors.As(err, &rpcErr) &&
-		(rpcErr.Code == "timeout" || rpcErr.Code == "cancelled" || rpcErr.Code == "user_aborted") {
+		(rpcErr.Code == "timeout" || rpcErr.Code == "cancelled" || rpcErr.Code == "user_aborted" ||
+			rpcErr.Code == "dialog_pending") {
 		return true
 	}
 	return strings.Contains(err.Error(), "user_aborted") ||
@@ -1213,25 +1306,27 @@ func (m *Manager) Control(ctx context.Context, s Scope, session, action string) 
 			break
 		}
 	}
-	if err == nil && id != "" && action == "resume" {
-		// A passive read cannot release a BrowserSkill hold/stop. Only
-		// the user's Resume action in the browser can return that authority.
-		var status json.RawMessage
-		status, err = rpc(lifecycleCtx, d, "tool.cooperate", map[string]any{"session_id": id, "action": "status"})
+	if id != "" && action == "resume" {
+		var held bool
 		if err == nil {
-			var control struct {
-				Stopped bool `json:"stopped"`
-				State   struct {
-					Mode string `json:"mode"`
-				} `json:"state"`
+			held, err = controlHeld(lifecycleCtx, d, id, nil)
+		}
+		if held {
+			err = &RPCError{
+				Code: "task_paused",
+				Message: "Resume control in the BrowserSkill browser overlay first, " +
+					"then click Continue operation in the conversation preview",
 			}
-			if err = json.Unmarshal(status, &control); err == nil && (control.Stopped || control.State.Mode == "held") {
-				err = &RPCError{
-					Code: "task_paused",
-					Message: "Resume control in the BrowserSkill browser overlay first, " +
-						"then click Continue operation in the conversation preview",
-				}
-			}
+		}
+		// Chrome error pages cannot supply frames even for status. The user
+		// explicitly resumed. The extension still checks recovery operations.
+		var rpcErr *RPCError
+		var failure struct {
+			Reason string `json:"reason"`
+		}
+		if errors.As(err, &rpcErr) && rpcErr.Code == "permission_denied" &&
+			json.Unmarshal(rpcErr.Data, &failure) == nil && failure.Reason == "page_load_failed" {
+			err = nil
 		}
 	}
 	d.mu.Lock()
@@ -1256,6 +1351,7 @@ func (m *Manager) Control(ctx context.Context, s Scope, session, action string) 
 			return errors.New("invalid task response")
 		}
 		t.id = reply.ID
+		t.strictControl = false
 	}
 	if t.epoch == epoch {
 		t.paused = false
@@ -1387,6 +1483,7 @@ func (m *Manager) forgetLocal(s Scope, sessions []string) {
 			// A session.start already in flight can still create a window. Wait
 			// for its ID and cancellation cleanup before asking upstream to stop.
 			var id string
+			var generation uint64
 			for {
 				d.mu.Lock()
 				if d.tasks[session] != original {
@@ -1394,7 +1491,7 @@ func (m *Manager) forgetLocal(s Scope, sessions []string) {
 					return
 				}
 				busy := original.starting || len(original.calls) > 0
-				id = original.id
+				id, generation = original.id, d.generation
 				d.mu.Unlock()
 				if !busy {
 					break
@@ -1406,12 +1503,12 @@ func (m *Manager) forgetLocal(s Scope, sessions []string) {
 				}
 			}
 			if id != "" {
-				if _, err := rpc(ctx, d, "session.stop", map[string]any{"session_id": id, "all": false}); err != nil {
+				if err := stopBrowserSession(ctx, d, session, original, id, generation); err != nil {
 					return
 				}
 			}
 			d.mu.Lock()
-			if t := d.tasks[session]; t == original && t.id == id {
+			if t := d.tasks[session]; t == original && (t.id == id || t.id == "") {
 				if err := m.store.clearTask(ctx, s, session); err == nil {
 					delete(d.tasks, session)
 				}
