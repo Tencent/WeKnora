@@ -68,7 +68,7 @@ func EnsureWikiPersonalHandoff(
 		}
 		// Reject private spaces, changed source bindings and unreceipted output
 		// before creating a durable work item, including during repair/backfill.
-		selection, _, err := selectWikiDocumentInputs(tx, kb, tenant)
+		selection, _, err := selectWikiGenerationInputs(tx, kb, tenant)
 		if err != nil {
 			return err
 		}
