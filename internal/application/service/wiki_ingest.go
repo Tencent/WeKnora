@@ -1096,6 +1096,20 @@ func (s *wikiIngestService) claimSelectedWikiWithOwnership(
 	return s.decodeClaimedWikiRows(ctx, kbID, rows)
 }
 
+func (s *wikiIngestService) claimWikiRecoveryWithOwnership(
+	ctx context.Context, kb, knowledge, plan string,
+) ([]WikiPendingOp, []int64, map[int64]time.Time, error) {
+	claimer, ok := s.pendingRepo.(interfaces.TaskPendingOpsWikiRecoveryClaimer)
+	if !ok {
+		return nil, nil, nil, errors.New("wiki source recovery claims are unavailable")
+	}
+	rows, err := claimer.ClaimWikiSourceRecovery(ctx, kb, knowledge, plan, time.Now().Add(-wikiClaimStaleAfter))
+	if err != nil {
+		return nil, nil, nil, err
+	}
+	return s.decodeClaimedWikiRows(ctx, kb, rows)
+}
+
 // decodeClaimedWikiRows preserves native ownership and shutdown cleanup in both modes.
 func (s *wikiIngestService) decodeClaimedWikiRows(
 	ctx context.Context, kbID string, rows []*types.TaskPendingOp,

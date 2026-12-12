@@ -249,8 +249,13 @@ func (r *taskPendingOpsRepository) PeekBatch(
 		limit = 1000
 	}
 	var ops []*types.TaskPendingOp
+	guard, guardArgs, err := wikiRecoveryClaimGuard(ctx, taskType, scope, "")
+	if err != nil {
+		return nil, err
+	}
 	if err := r.db.WithContext(ctx).
 		Where("task_type = ? AND scope = ? AND scope_id = ?", taskType, scope, scopeID).
+		Where(guard, guardArgs...).
 		Order("fail_count ASC, id ASC").
 		Limit(limit).
 		Find(&ops).Error; err != nil {
@@ -300,7 +305,7 @@ func (r *taskPendingOpsRepository) ClaimBatch(
 	limit int,
 	staleBefore time.Time,
 ) ([]*types.TaskPendingOp, error) {
-	return r.claimBatch(ctx, taskType, scope, scopeID, limit, staleBefore, "")
+	return r.claimBatch(ctx, taskType, scope, scopeID, limit, staleBefore, "", "")
 }
 
 // ClaimKnowledge shares automatic claims' anchor locks and whole-key exclusion.
@@ -311,12 +316,27 @@ func (r *taskPendingOpsRepository) ClaimKnowledge(
 	if knowledgeID == "" {
 		return nil, errors.New("task pending ops: knowledge_id is required")
 	}
-	return r.claimBatch(ctx, taskType, scope, scopeID, 1, staleBefore, knowledgeID)
+	return r.claimBatch(ctx, taskType, scope, scopeID, 1, staleBefore, knowledgeID, "")
+}
+
+// ClaimWikiSourceRecovery retains the ordinary whole-key lock while claiming
+// only the exact operation bound to this persisted operator plan.
+func (r *taskPendingOpsRepository) ClaimWikiSourceRecovery(
+	ctx context.Context, kb, knowledge, plan string, staleBefore time.Time,
+) ([]*types.TaskPendingOp, error) {
+	if knowledge == "" || len(plan) != 64 {
+		return nil, errors.New("source recovery claim requires an exact source and plan")
+	}
+	return r.claimBatch(ctx, types.TypeWikiIngest, "knowledge_base", kb, 1, staleBefore, knowledge, plan)
 }
 
 func (r *taskPendingOpsRepository) claimBatch(
-	ctx context.Context, taskType, scope, scopeID string, limit int, staleBefore time.Time, knowledgeID string,
+	ctx context.Context, taskType, scope, scopeID string, limit int, staleBefore time.Time, knowledgeID, plan string,
 ) ([]*types.TaskPendingOp, error) {
+	guard, guardArgs, err := wikiRecoveryClaimGuard(ctx, taskType, scope, plan)
+	if err != nil {
+		return nil, err
+	}
 	if limit <= 0 {
 		limit = 1
 	}
@@ -325,7 +345,7 @@ func (r *taskPendingOpsRepository) claimBatch(
 	}
 	now := time.Now()
 	var claimed []*types.TaskPendingOp
-	err := r.db.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
+	err = r.db.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
 		// 1. Pick up to `limit` distinct dedup_keys to claim: least-failed
 		//    first, oldest first within the same fail_count. A failed op keeps
 		//    its original id AND its original position, so ordering purely by
@@ -349,6 +369,7 @@ WHERE id IN (
 		FROM task_pending_ops
 		WHERE task_type = ? AND scope = ? AND scope_id = ?
 			AND (? = '' OR dedup_key = ?)
+			AND %s
 			AND (claimed_at IS NULL OR claimed_at < ?)
 			AND dedup_key NOT IN (
 				SELECT dedup_key FROM task_pending_ops
@@ -360,10 +381,10 @@ WHERE id IN (
 ORDER BY fail_count ASC, id ASC
 LIMIT ?
 FOR UPDATE SKIP LOCKED`
-			if err := tx.Raw(anchorSQL,
-				taskType, scope, scopeID, knowledgeID, knowledgeID, staleBefore,
-				taskType, scope, scopeID, staleBefore,
-				limit).
+			args := []any{taskType, scope, scopeID, knowledgeID, knowledgeID}
+			args = append(args, guardArgs...)
+			args = append(args, staleBefore, taskType, scope, scopeID, staleBefore, limit)
+			if err := tx.Raw(fmt.Sprintf(anchorSQL, guard), args...).
 				Scan(&keys).Error; err != nil {
 				return err
 			}
@@ -375,6 +396,7 @@ FOR UPDATE SKIP LOCKED`
 			if err := tx.Model(&types.TaskPendingOp{}).
 				Where("task_type = ? AND scope = ? AND scope_id = ?", taskType, scope, scopeID).
 				Where("? = '' OR dedup_key = ?", knowledgeID, knowledgeID).
+				Where(guard, guardArgs...).
 				Where("(claimed_at IS NULL OR claimed_at < ?)", staleBefore).
 				Where("dedup_key NOT IN (?)", freshKeys).
 				Group("dedup_key").
@@ -396,6 +418,7 @@ FOR UPDATE SKIP LOCKED`
 		if err := tx.Model(&types.TaskPendingOp{}).
 			Where("task_type = ? AND scope = ? AND scope_id = ?", taskType, scope, scopeID).
 			Where("dedup_key IN ?", keys).
+			Where(guard, guardArgs...).
 			Where("(claimed_at IS NULL OR claimed_at < ?)", staleBefore).
 			Order("id ASC").
 			Pluck("id", &ids).Error; err != nil {
@@ -569,13 +592,18 @@ func (r *taskPendingOpsRepository) PendingCount(
 func (r *taskPendingOpsRepository) ClaimableCount(
 	ctx context.Context, taskType, scope, scopeID string, staleBefore time.Time,
 ) (int64, error) {
+	guard, guardArgs, err := wikiRecoveryClaimGuard(ctx, taskType, scope, "")
+	if err != nil {
+		return 0, err
+	}
 	freshKeys := r.db.WithContext(ctx).Model(&types.TaskPendingOp{}).
 		Select("dedup_key").
 		Where("task_type = ? AND scope = ? AND scope_id = ?", taskType, scope, scopeID).
 		Where("claimed_at IS NOT NULL AND claimed_at >= ?", staleBefore)
 	var n int64
-	err := r.db.WithContext(ctx).Model(&types.TaskPendingOp{}).
+	err = r.db.WithContext(ctx).Model(&types.TaskPendingOp{}).
 		Where("task_type = ? AND scope = ? AND scope_id = ?", taskType, scope, scopeID).
+		Where(guard, guardArgs...).
 		Where("claimed_at IS NULL OR claimed_at < ?", staleBefore).
 		Where("dedup_key NOT IN (?)", freshKeys).
 		Distinct("dedup_key").Count(&n).Error

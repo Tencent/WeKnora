@@ -540,7 +540,11 @@ func (s *wikiIngestService) processWikiIngest(ctx context.Context, t *asynq.Task
 	var peekedIDs []int64
 	var claimOwnership map[int64]time.Time
 	var loadErr error
-	if payload.KnowledgeID != "" {
+	if payload.RecoveryPlanID != "" {
+		pendingOps, peekedIDs, claimOwnership, loadErr = s.claimWikiRecoveryWithOwnership(
+			ctx, payload.KnowledgeBaseID, payload.KnowledgeID, payload.RecoveryPlanID,
+		)
+	} else if payload.KnowledgeID != "" {
 		pendingOps, peekedIDs, claimOwnership, loadErr = s.claimSelectedWikiWithOwnership(
 			ctx, payload.KnowledgeBaseID, payload.KnowledgeID,
 		)
