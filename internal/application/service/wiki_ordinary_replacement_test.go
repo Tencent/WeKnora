@@ -23,8 +23,10 @@ func TestWikiInputTracePostgresReplacementDoesNotConsumeRetiringVersion(t *testi
 	f := wikiPendingRegenerationFixture(t)
 	f.PreparePublished(t)
 	db := f.DB
-	ds := &types.DataSource{ID: "replacement-source", TenantID: 1, KnowledgeBaseID: "public-two",
-		Type: "gitlab", Status: "active", LegacyAccessState: "unmanaged", Config: types.JSON(`{}`)}
+	ds := &types.DataSource{
+		ID: "replacement-source", TenantID: 1, KnowledgeBaseID: "public-two",
+		Type: "gitlab", Status: "active", LegacyAccessState: "unmanaged", Config: types.JSON(`{}`),
+	}
 	require.NoError(t, db.Create(ds).Error)
 	const oldID, nextID, external = "public-two-doc", "replacement-doc", "project:branch:file"
 	oldMeta, err := json.Marshal(map[string]string{"datasource_id": ds.ID, "external_id": external})
@@ -35,37 +37,51 @@ func TestWikiInputTracePostgresReplacementDoesNotConsumeRetiringVersion(t *testi
 	before, _, err := repository.BeginWikiDocumentRefreshGeneration(context.Background(), repo, "public-two")
 	require.NoError(t, err)
 	oldTrace, _ := repository.StartWikiInputTrace(before, oldID)
-	page := &types.WikiPage{ID: "prior-version-page", TenantID: 1, KnowledgeBaseID: "public-two",
+	page := &types.WikiPage{
+		ID: "prior-version-page", TenantID: 1, KnowledgeBaseID: "public-two",
 		Slug: "concept/prior-version", Title: "Prior", Content: "Synthetic previous-version fact",
-		Status: "published", PageType: "concept", Version: 1, SourceRefs: types.StringArray{oldID}}
+		Status: "published", PageType: "concept", Version: 1, SourceRefs: types.StringArray{oldID},
+	}
 	require.NoError(t, repo.Create(oldTrace, page))
 	var oldSeal repository.WikiMCPProvenance
 	require.NoError(t, db.Where("page_id=?", page.ID).Take(&oldSeal).Error)
 	addWikiSelectionDocument(t, db, nextID, "gitlab", "finalizing", "enabled")
-	metadata, err := json.Marshal(map[string]string{"datasource_id": ds.ID,
-		"external_id": "ordinary-candidate:" + nextID, "sink_external_id": external,
-		"sink_protocol": "ordinary-v1", "sink_previous_id": oldID})
+	metadata, err := json.Marshal(map[string]string{
+		"datasource_id": ds.ID,
+		"external_id":   "ordinary-candidate:" + nextID, "sink_external_id": external,
+		"sink_protocol": "ordinary-v1", "sink_previous_id": oldID,
+	})
 	require.NoError(t, err)
 	require.NoError(t, db.Exec("UPDATE knowledges SET metadata=?::jsonb,file_hash='new-content',"+
 		"file_path='synthetic/next' WHERE id=?", string(metadata), nextID).Error)
-	intent := types.KnowledgeDispatch{PayloadVersion: 1, SourceID: ds.ID,
+	intent := types.KnowledgeDispatch{
+		PayloadVersion: 1, SourceID: ds.ID,
 		ExternalID: "ordinary-candidate:" + nextID, AttemptID: "exact-attempt", Revision: "new-content",
-		Task: types.DocumentProcessPayload{TenantID: 1, KnowledgeBaseID: "public-two", KnowledgeID: nextID,
-			FilePath: "synthetic/next", DispatchID: "document-" + nextID, Attempt: 1}}
+		Task: types.DocumentProcessPayload{
+			TenantID: 1, KnowledgeBaseID: "public-two", KnowledgeID: nextID,
+			FilePath: "synthetic/next", DispatchID: "document-" + nextID, Attempt: 1,
+		},
+	}
 	payload, err := json.Marshal(intent)
 	require.NoError(t, err)
-	require.NoError(t, db.Create(&types.TaskPendingOp{TenantID: 1, Scope: types.KnowledgeDispatchScope,
+	require.NoError(t, db.Create(&types.TaskPendingOp{
+		TenantID: 1, Scope: types.KnowledgeDispatchScope,
 		ScopeID: nextID, TaskType: types.TypeDocumentProcess, DedupKey: intent.Task.DispatchID,
-		Op: "completed", Payload: payload}).Error)
-	receipt := &types.OrdinarySinkReceipt{TenantID: 1, KnowledgeBaseID: "public-two", DataSourceID: ds.ID,
-		ExternalID: external, KnowledgeID: nextID, PreviousID: oldID}
+		Op: "completed", Payload: payload,
+	}).Error)
+	receipt := &types.OrdinarySinkReceipt{
+		TenantID: 1, KnowledgeBaseID: "public-two", DataSourceID: ds.ID,
+		ExternalID: external, KnowledgeID: nextID, PreviousID: oldID,
+	}
 	payload, err = json.Marshal(receipt)
 	require.NoError(t, err)
 	keyInput, err := json.Marshal([]string{"1", "public-two", ds.ID, external})
 	require.NoError(t, err)
-	owner := &types.TaskPendingOp{TenantID: 1, Scope: "ordinary_sink", ScopeID: ds.ID,
+	owner := &types.TaskPendingOp{
+		TenantID: 1, Scope: "ordinary_sink", ScopeID: ds.ID,
 		TaskType: "source_accept", DedupKey: uuid.NewSHA1(uuid.NameSpaceURL, keyInput).String(),
-		Op: "accepted", Payload: payload}
+		Op: "accepted", Payload: payload,
+	}
 	require.NoError(t, db.Create(owner).Error)
 	ctx, selected, err := repository.BeginWikiDocumentRefreshGeneration(
 		context.Background(), repo, "public-two", nextID,
@@ -76,7 +92,8 @@ func TestWikiInputTracePostgresReplacementDoesNotConsumeRetiringVersion(t *testi
 	require.Equal(t, "ordinary_version_superseded", selected.Skipped[oldID])
 	traced, _ := repository.StartWikiInputTrace(ctx, nextID)
 	nextPage := *page
-	nextPage.ID, nextPage.Slug, nextPage.SourceRefs = "next-version-page", "concept/next-version", types.StringArray{nextID}
+	nextPage.ID, nextPage.Slug = "next-version-page", "concept/next-version"
+	nextPage.SourceRefs = types.StringArray{nextID}
 	nextPage.Content = "Synthetic current-version fact"
 	require.NoError(t, repo.Create(traced, &nextPage))
 	var seal repository.WikiMCPProvenance
