@@ -1585,9 +1585,16 @@ func (s *wikiIngestService) processWikiFinalize(ctx context.Context, t *asynq.Ta
 	}
 
 	synthesisModelID := ""
-	firstAddFinalize, firstAddLookupErr := s.hasFirstAddPages(ctx, payload.KnowledgeBaseID, affectedSlugs)
-	if firstAddLookupErr != nil {
-		return fmt.Errorf("wiki finalize dependency lookup: %w", firstAddLookupErr)
+	firstAddFinalize := false
+	if !s.personalWikiProofEnabled() {
+		// Proof-backed finalization below already requires a synthesis model
+		// and a fresh generation proof regardless of first-add markers. Do not
+		// read every affected body just to compute an unused marker flag.
+		var firstAddLookupErr error
+		firstAddFinalize, firstAddLookupErr = s.hasFirstAddPages(ctx, payload.KnowledgeBaseID, affectedSlugs)
+		if firstAddLookupErr != nil {
+			return fmt.Errorf("wiki finalize dependency lookup: %w", firstAddLookupErr)
+		}
 	}
 	ctx, finalizePostErrors := withWikiPostErrors(ctx)
 	// Every durable finalize must retain its rows on an actual generation
