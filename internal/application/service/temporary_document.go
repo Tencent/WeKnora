@@ -48,6 +48,7 @@ type sessionAttachmentLookup interface {
 type temporaryDocumentService struct {
 	repo               interfaces.TemporaryDocumentRepository
 	fileService        interfaces.FileService
+	storageResolver    interfaces.StorageBackendResolver
 	resourceCatalog    interfaces.ResourceCatalog
 	documentReader     interfaces.DocumentReader
 	imageResolver      *docparser.ImageResolver
@@ -60,6 +61,7 @@ type temporaryDocumentService struct {
 func NewTemporaryDocumentService(
 	repo interfaces.TemporaryDocumentRepository,
 	fileService interfaces.FileService,
+	storageResolver interfaces.StorageBackendResolver,
 	resourceCatalog interfaces.ResourceCatalog,
 	documentReader interfaces.DocumentReader,
 	imageResolver *docparser.ImageResolver,
@@ -69,8 +71,9 @@ func NewTemporaryDocumentService(
 	messages interfaces.MessageRepository,
 ) interfaces.TemporaryDocumentService {
 	return &temporaryDocumentService{
-		repo: repo, fileService: fileService, resourceCatalog: resourceCatalog,
-		documentReader: documentReader, imageResolver: imageResolver,
+		repo: repo, fileService: fileService, storageResolver: storageResolver,
+		resourceCatalog: resourceCatalog,
+		documentReader:  documentReader, imageResolver: imageResolver,
 		modelService: modelService, tenantService: tenantService, taskEnqueuer: taskEnqueuer,
 		sessionAttachments: messages,
 	}
@@ -130,7 +133,10 @@ func (s *temporaryDocumentService) Create(
 	storageName := fmt.Sprintf("chat_attachment_%s%s", uuid.NewString()[:12], ext)
 	// CleanupExpired owns the lifetime. A provider's auto-expiring bucket
 	// cannot distinguish an abandoned upload from a sent conversation file.
-	resourceRef, err := s.fileService.SaveBytes(ctx, data, tenantID, storageName, false)
+	// Bytes go to the workspace's default storage instance, not the
+	// process-global backend built from STORAGE_TYPE.
+	writeService := s.resolveTenantDefaultFileService(ctx, tenantID)
+	resourceRef, err := writeService.SaveBytes(ctx, data, tenantID, storageName, false)
 	if err != nil {
 		return nil, fmt.Errorf("save attachment: %w", err)
 	}
@@ -143,13 +149,13 @@ func (s *temporaryDocumentService) Create(
 		ProcessingOptions: types.JSON(optionsJSON),
 	}
 	if err := s.repo.Create(ctx, document); err != nil {
-		_ = s.releaseResource(ctx, document.ID, resourceRef)
+		_ = s.releaseResource(ctx, tenantID, document.ID, resourceRef)
 		return nil, fmt.Errorf("create attachment record: %w", err)
 	}
 	if s.resourceCatalog != nil {
 		if err := s.resourceCatalog.Bind(ctx, resourceRef, types.ResourceOwnerTemporaryDocument, document.ID, types.ResourceRelationSourceFile); err != nil {
 			_ = s.repo.DeleteScoped(ctx, tenantID, sessionID, document.ID)
-			_ = s.releaseResource(ctx, document.ID, resourceRef)
+			_ = s.releaseResource(ctx, tenantID, document.ID, resourceRef)
 			return nil, fmt.Errorf("bind attachment resource: %w", err)
 		}
 	}
@@ -211,7 +217,10 @@ func (s *temporaryDocumentService) OpenFile(ctx context.Context, tenantID uint64
 	if document == nil {
 		return nil, "", fmt.Errorf("attachment not found")
 	}
-	file, err := s.fileService.GetFile(ctx, document.ResourceRef)
+	// The reference may live on a workspace storage instance (content-
+	// deduplicated uploads, legacy rows), so resolve before reading.
+	fileSvc := s.resolveFileServiceForRef(ctx, tenantID, document.ResourceRef)
+	file, err := fileSvc.GetFile(ctx, document.ResourceRef)
 	if err != nil {
 		return nil, "", err
 	}
@@ -278,7 +287,7 @@ func (s *temporaryDocumentService) Delete(ctx context.Context, tenantID uint64, 
 		refs[ref.URL] = struct{}{}
 	}
 	for ref := range refs {
-		if err := s.releaseResource(ctx, document.ID, ref); err != nil {
+		if err := s.releaseResource(ctx, document.TenantID, document.ID, ref); err != nil {
 			logger.Warnf(ctx, "keeping attachment resource after cleanup failure: document_id=%s err=%v",
 				document.ID, err)
 		}
@@ -289,10 +298,13 @@ func (s *temporaryDocumentService) Delete(ctx context.Context, tenantID uint64, 
 // A content-deduplicated image can also belong to another attachment or a
 // knowledge entry. Drop only this document's claim, including on rollback;
 // an unreadable binding count must never authorize deleting shared bytes.
-func (s *temporaryDocumentService) releaseResource(ctx context.Context, documentID, ref string) error {
+func (s *temporaryDocumentService) releaseResource(ctx context.Context, tenantID uint64, documentID, ref string) error {
 	if ref == "" {
 		return nil
 	}
+	// Resolve the owning storage instance while the catalog binding still
+	// exists; Release drops this document's claim before the bytes go away.
+	fileSvc := s.resolveFileServiceForRef(ctx, tenantID, ref)
 	if s.resourceCatalog != nil {
 		remaining, err := s.resourceCatalog.Release(ctx, ref, types.ResourceOwnerTemporaryDocument, documentID)
 		if err != nil {
@@ -302,7 +314,7 @@ func (s *temporaryDocumentService) releaseResource(ctx context.Context, document
 			return nil
 		}
 	}
-	return s.fileService.DeleteFile(ctx, ref)
+	return fileSvc.DeleteFile(ctx, ref)
 }
 
 func temporaryDocumentImageRefs(raw types.JSON) []types.TemporaryDocumentImage {
