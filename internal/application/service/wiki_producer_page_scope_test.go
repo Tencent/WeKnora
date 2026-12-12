@@ -47,7 +47,8 @@ func TestWikiInputTracePostgresProducerPageUsesFullSealWithoutUnrelatedSourcePro
 			counter := &producerPageSourceProbes{Interface: logger.Discard}
 			db := types.EnableLegacyReadGuards(f.DB.Session(&gorm.Session{Logger: counter}))
 			repo := repository.NewWikiPageRepository(db)
-			work, _, err := repository.BeginWikiDocumentRefreshGeneration(context.Background(), repo, "public-two", "public-two-doc")
+			work, _, err := repository.BeginWikiDocumentRefreshGeneration(
+				context.Background(), repo, "public-two", "public-two-doc")
 			require.NoError(t, err)
 			coTrace, _ := repository.StartWikiInputTrace(work, "producer-co-source")
 			coPage := &types.WikiPage{
@@ -56,7 +57,8 @@ func TestWikiInputTracePostgresProducerPageUsesFullSealWithoutUnrelatedSourcePro
 				PageType: "concept", Version: 1, SourceRefs: types.StringArray{"producer-co-source"},
 			}
 			require.NoError(t, repo.Create(coTrace, coPage))
-			work, _, err = repository.BeginWikiDocumentRefreshGeneration(context.Background(), repo, "public-two", "public-two-doc")
+			work, _, err = repository.BeginWikiDocumentRefreshGeneration(
+				context.Background(), repo, "public-two", "public-two-doc")
 			require.NoError(t, err)
 			produce, _ := repository.StartWikiInputTrace(repository.WikiMapInputContext(work), "public-two-doc")
 			_, err = repo.GetBySlug(produce, "public-two", coPage.Slug)
@@ -76,10 +78,12 @@ func TestWikiInputTracePostgresProducerPageUsesFullSealWithoutUnrelatedSourcePro
 			counter.unrelated.Store(0)
 			counter.documents.Store(0)
 			require.NoError(t, types.CheckWikiVerifiedPageRead(db.WithContext(work), page))
-			require.Zero(t, counter.unrelated.Load(), "page reads must not probe documents outside the complete producer seal")
+			require.Zero(t, counter.unrelated.Load(),
+				"page reads must not probe documents outside the complete producer seal")
 			switch scenario {
 			case "unrelated-source":
-				require.NoError(t, db.Model(&types.Knowledge{}).Where("id=?", "unrelated-producer-doc").Update("enable_status", "disabled").Error)
+				require.NoError(t, db.Model(&types.Knowledge{}).
+					Where("id=?", "unrelated-producer-doc").Update("enable_status", "disabled").Error)
 				require.NoError(t, types.CheckWikiVerifiedPageRead(db.WithContext(work), page))
 				// Reading an unaffected page does not narrow generation or
 				// publication authority: the original full write fence remains.
@@ -87,7 +91,8 @@ func TestWikiInputTracePostgresProducerPageUsesFullSealWithoutUnrelatedSourcePro
 				require.True(t, handled)
 				require.Error(t, err)
 			case "transitive-source":
-				require.NoError(t, db.Model(&types.Knowledge{}).Where("id=?", "producer-co-source").Update("enable_status", "disabled").Error)
+				require.NoError(t, db.Model(&types.Knowledge{}).
+					Where("id=?", "producer-co-source").Update("enable_status", "disabled").Error)
 				require.Error(t, types.CheckWikiVerifiedPageRead(db.WithContext(work), page))
 			case "tampered-page":
 				changed := *page
@@ -98,7 +103,8 @@ func TestWikiInputTracePostgresProducerPageUsesFullSealWithoutUnrelatedSourcePro
 			case "missing-seal":
 				require.NoError(t, db.Where("page_id=?", page.ID).Delete(&repository.WikiMCPProvenance{}).Error)
 				counter.documents.Store(0)
-				require.ErrorIs(t, types.CheckWikiVerifiedPageRead(db.WithContext(work), page), repository.ErrWikiMCPUnverified,
+				require.ErrorIs(t, types.CheckWikiVerifiedPageRead(db.WithContext(work), page),
+					repository.ErrWikiMCPUnverified,
 					"missing provenance is not evidence that the page or source was deleted")
 				require.Zero(t, counter.documents.Load())
 			}
