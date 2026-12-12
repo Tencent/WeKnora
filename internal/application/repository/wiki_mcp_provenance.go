@@ -36,6 +36,7 @@ type (
 		Tenant           uint64
 		KB               string
 		Sources          map[string]string
+		SourceAliases    map[string]string
 		EmptySources     map[string]bool
 		NoWikiSources    map[string]int
 		Epochs           map[string]string
@@ -281,6 +282,10 @@ func wikiDependenciesSelected(db *gorm.DB, kb string, parsed map[string]bool, se
 	}
 	versions := newWikiEpochVersions(db, kb, anchor.TenantID, versionIDs)
 	sourceInputs := newWikiSourceInputs(db, versionIDs)
+	publishedMetadata, err := wikiOrdinaryPublishedMetadata(db, p.Tenant, kb, docs)
+	if err != nil {
+		return nil, err
+	}
 	var liveGitLab map[string]map[string]interface{}
 	if wikiGitLabLiveAuthorization() {
 		liveGitLab, err = wikiGitLabBindings(db, p.Tenant, kb, docs)
@@ -381,6 +386,13 @@ func wikiDependenciesSelected(db *gorm.DB, kb string, parsed map[string]bool, se
 				// connector binding and the resource publication proof above.
 				// No TTL or cached authorization is involved.
 				p.Sources[d.ID], p.Epochs[d.ID] = old.Sources[d.ID], old.Epochs[d.ID]
+				_, witnessed := publishedMetadata[d.ID]
+				if alias := old.SourceAliases[d.ID]; alias != "" && witnessed {
+					if p.SourceAliases == nil {
+						p.SourceAliases = map[string]string{}
+					}
+					p.SourceAliases[d.ID] = alias
+				}
 				if n, noWiki := old.NoWikiSources[d.ID]; noWiki {
 					if p.NoWikiSources == nil {
 						p.NoWikiSources = map[string]int{}
@@ -427,6 +439,17 @@ func wikiDependenciesSelected(db *gorm.DB, kb string, parsed map[string]bool, se
 			p.EmptySources[d.ID] = true
 		}
 		p.Sources[d.ID] = wikiDigest([]any{identity, inputs})
+		if original, witnessed := publishedMetadata[d.ID]; witnessed {
+			// Keep the canonical current digest unchanged: seals created after
+			// publication must remain valid too. The only alternate is computed
+			// from the complete current inputs and the immutable routing alias.
+			identity["connector_metadata"] = original
+			if p.SourceAliases == nil {
+				p.SourceAliases = map[string]string{}
+			}
+			p.SourceAliases[d.ID] = wikiDigest([]any{identity, inputs})
+			identity["connector_metadata"] = string(d.Metadata)
+		}
 		if n, noWiki := wikiInsufficientPlainText(inputs); noWiki {
 			if p.NoWikiSources == nil {
 				p.NoWikiSources = map[string]int{}
@@ -614,7 +637,7 @@ func verifyWikiSeal(
 		if allowed != nil && !allowed[id] {
 			return wikiVerificationError("unauthorized_source")
 		}
-		if current && p.Sources[id] != version {
+		if current && p.Sources[id] != version && (p.Sources[id] == "" || p.SourceAliases[id] != version) {
 			return wikiVerificationError("source_version_changed")
 		}
 	}
