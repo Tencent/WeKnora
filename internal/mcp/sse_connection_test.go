@@ -21,7 +21,7 @@ import (
 
 const sseTestBudget = 150 * time.Millisecond
 
-func newBoundedSSETestConnection(t *testing.T, handler http.HandlerFunc) *boundedSSEConnection {
+func newBoundedSSETestConnection(t *testing.T, handler http.HandlerFunc) *discoverTransport {
 	t.Helper()
 	server := httptest.NewServer(handler)
 	t.Cleanup(server.Close)
@@ -33,7 +33,7 @@ func newBoundedSSETestConnection(t *testing.T, handler http.HandlerFunc) *bounde
 	require.NoError(t, err)
 	c := &boundedSSEConnection{SSE: sse, timeout: sseTestBudget}
 	t.Cleanup(func() { require.NoError(t, c.Close()) })
-	return c
+	return &discoverTransport{HTTPConnection: c, timeout: sseTestBudget}
 }
 
 func TestSSEStartupBudgetAndCancellation(t *testing.T) {
@@ -145,7 +145,7 @@ func testSSERPCBudget(t *testing.T, mode string) {
 	}
 }
 
-func sendSSETestOperation(ctx context.Context, c *boundedSSEConnection, mode string) error {
+func sendSSETestOperation(ctx context.Context, c *discoverTransport, mode string) error {
 	if mode == "notification" {
 		return c.SendNotification(ctx, sdk.JSONRPCNotification{
 			JSONRPC: "2.0", Notification: sdk.Notification{Method: "notifications/initialized"},

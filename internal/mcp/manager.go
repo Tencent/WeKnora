@@ -279,7 +279,7 @@ func (m *MCPManager) connectClient(
 func (m *MCPManager) initializeClient(
 	ctx context.Context, service *types.MCPService, client MCPClient, errPrefix string,
 ) error {
-	initTimeout := min(service.ConnectionTimeout(), 60*time.Second)
+	initTimeout := min(serviceTimeout(service), 60*time.Second)
 	initCtx, initCancel := context.WithTimeout(ctx, initTimeout)
 	defer initCancel()
 

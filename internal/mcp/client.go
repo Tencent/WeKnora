@@ -89,7 +89,8 @@ type mcpGoClient struct {
 // transport failures so a temporary outage does not permanently select legacy.
 type discoverTransport struct {
 	transport.HTTPConnection
-	failed atomic.Bool
+	timeout time.Duration
+	failed  atomic.Bool
 	// probeOnly stops the SDK's legacy fallback from opening a second session.
 	probeOnly atomic.Bool
 }
@@ -102,7 +103,27 @@ func (t *discoverTransport) SendRequest(
 	if request.Method == string(mcp.MethodInitialize) && t.probeOnly.Load() {
 		return nil, errDiscoverProbeOnly
 	}
+	// Bound the POST and the wait for its final event, without expiring the
+	// persistent SSE connection. An HTTP client timeout only stops body reads.
+	ctx, cancel := context.WithTimeout(ctx, t.timeout)
+	defer cancel()
 	response, err := t.HTTPConnection.SendRequest(ctx, request)
+	// mcp-go v1.1.1 has no sentinel for its SSE timer or a closed response
+	// channel. Only translate these cases, leaving HTTP and RPC errors intact.
+	switch {
+	case response == nil && (err == nil || err.Error() == "unexpected nil response"):
+		if cause := ctx.Err(); cause != nil {
+			err = cause
+		} else if deadline, ok := ctx.Deadline(); ok && !time.Now().Before(deadline) {
+			// The HTTP client timer can fire before the context callback.
+			err = context.DeadlineExceeded
+		}
+	case err != nil && ctx.Err() == context.Canceled && !errors.Is(err, context.Canceled):
+		// A rejected Streamable HTTP response may omit the body read error.
+		err = errors.Join(err, context.Canceled)
+	case err != nil && strings.HasPrefix(err.Error(), "timeout waiting for SSE response after "):
+		err = context.DeadlineExceeded
+	}
 	if request.Method == string(mcp.MethodServerDiscover) {
 		// JSON-RPC errors, including method-not-found, are valid peer answers
 		// and must remain under the SDK's protocol negotiation policy.
@@ -126,34 +147,6 @@ func (t *discoverTransport) SetConnectionLostHandler(handler func(error)) {
 func (t *discoverTransport) RequiresLegacyProtocol() bool {
 	legacy, ok := t.HTTPConnection.(interface{ RequiresLegacyProtocol() bool })
 	return ok && legacy.RequiresLegacyProtocol()
-}
-
-type boundedStreamableHTTPConnection struct {
-	*transport.StreamableHTTP
-	timeout time.Duration
-}
-
-func (c *boundedStreamableHTTPConnection) SendRequest(
-	ctx context.Context, request transport.JSONRPCRequest,
-) (*transport.JSONRPCResponse, error) {
-	// The SDK must see the service deadline while it waits for the final SSE
-	// event. An http.Client timeout alone only interrupts the body reader.
-	ctx, cancel := context.WithTimeout(ctx, c.timeout)
-	defer cancel()
-	response, err := c.StreamableHTTP.SendRequest(ctx, request)
-	// mcp-go v1.1.1 drops SSE read errors when its response channel closes.
-	// It exposes no sentinel. Only recover a cancellation for that SDK error.
-	if err != nil && err.Error() == "unexpected nil response" {
-		if cause := ctx.Err(); cause != nil {
-			return nil, cause
-		}
-		// The HTTP client's timer can interrupt the body after the request
-		// deadline but before the context timer's callback runs.
-		if deadline, _ := ctx.Deadline(); !time.Now().Before(deadline) {
-			return nil, context.DeadlineExceeded
-		}
-	}
-	return response, err
 }
 
 // applyAuthHeaders injects the auth header for the SELECTED strategy only —
@@ -240,7 +233,7 @@ func NewMCPClient(config *ClientConfig) (MCPClient, error) {
 	}
 
 	// Create HTTP client with timeout
-	timeout := config.Service.ConnectionTimeout()
+	timeout := serviceTimeout(config.Service)
 
 	clientCfg := secutils.DefaultSSRFSafeHTTPClientConfig()
 	clientCfg.SameOriginRedirectsOnly = true
@@ -301,11 +294,10 @@ func NewMCPClient(config *ClientConfig) (MCPClient, error) {
 		if useOAuth {
 			options = append(options, transport.WithHTTPOAuth(oauthConfig))
 		}
-		streamable, err := transport.NewStreamableHTTP(*config.Service.URL, options...)
+		connection, err = transport.NewStreamableHTTP(*config.Service.URL, options...)
 		if err != nil {
 			return nil, fmt.Errorf("failed to create HTTP streamable client: %w", err)
 		}
-		connection = &boundedStreamableHTTPConnection{StreamableHTTP: streamable, timeout: timeout}
 	case types.MCPTransportStdio:
 		// Stdio transport is disabled for security reasons (potential command injection vulnerabilities)
 		return nil, fmt.Errorf("stdio transport is disabled for security reasons; please use SSE or HTTP Streamable transport instead")
@@ -313,7 +305,7 @@ func NewMCPClient(config *ClientConfig) (MCPClient, error) {
 		return nil, ErrUnsupportedTransport
 	}
 
-	discovery := &discoverTransport{HTTPConnection: connection}
+	discovery := &discoverTransport{HTTPConnection: connection, timeout: timeout}
 	mcpClient := client.NewClient(discovery, client.WithDiscoverTimeout(discoverProbeTimeout(config.Service)))
 	instance := &mcpGoClient{
 		service:   config.Service,
@@ -343,11 +335,18 @@ func NewMCPClient(config *ClientConfig) (MCPClient, error) {
 	return instance, nil
 }
 
+func serviceTimeout(service *types.MCPService) time.Duration {
+	if service.AdvancedConfig != nil && service.AdvancedConfig.Timeout > 0 {
+		return time.Duration(service.AdvancedConfig.Timeout) * time.Second
+	}
+	return time.Duration(types.GetDefaultAdvancedConfig().Timeout) * time.Second
+}
+
 // Each of at most two probes gets a quarter of the service timeout, capped at
 // 2.5s: together they use at most half the budget and 5s, leaving time for
 // legacy handshakes even with a 1s service timeout.
 func discoverProbeTimeout(service *types.MCPService) time.Duration {
-	return min(service.ConnectionTimeout()/4, 2500*time.Millisecond)
+	return min(serviceTimeout(service)/4, 2500*time.Millisecond)
 }
 
 // buildOAuthConfig returns the OAuth configuration for an OAuth-enabled MCP

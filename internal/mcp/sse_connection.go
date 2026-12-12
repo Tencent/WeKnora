@@ -4,7 +4,6 @@ import (
 	"context"
 	"io"
 	"net/http"
-	"strings"
 	"sync"
 	"time"
 
@@ -78,34 +77,6 @@ func (c *boundedSSEConnection) Start(ctx context.Context) error {
 		cancel(err)
 	}
 	return err
-}
-
-func (c *boundedSSEConnection) SendRequest(
-	ctx context.Context, request transport.JSONRPCRequest,
-) (*transport.JSONRPCResponse, error) {
-	ctx, cancel := context.WithTimeout(ctx, c.timeout)
-	defer cancel()
-	// Includes both POST acknowledgement and waiting for its SSE response.
-	response, err := c.SSE.SendRequest(ctx, request)
-	// After draining the POST body, mcp-go v1.1.1 can see an elapsed
-	// deadline before the context timer runs and return (nil, ctx.Err()).
-	if response == nil && err == nil {
-		if ctxErr := ctx.Err(); ctxErr != nil {
-			return nil, ctxErr
-		}
-		if deadline, ok := ctx.Deadline(); ok && !time.Now().Before(deadline) {
-			return nil, context.DeadlineExceeded
-		}
-	}
-	// mcp-go v1.1.1 races its own response timer against ctx.Done(). Only
-	// that timer returns this untyped error. HTTP and RPC errors stay intact.
-	if err != nil && strings.HasPrefix(err.Error(), "timeout waiting for SSE response after ") {
-		if ctx.Err() != nil {
-			return nil, ctx.Err()
-		}
-		return nil, context.DeadlineExceeded
-	}
-	return response, err
 }
 
 func (c *boundedSSEConnection) SendNotification(ctx context.Context, notification sdk.JSONRPCNotification) error {

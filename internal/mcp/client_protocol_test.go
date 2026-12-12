@@ -584,6 +584,23 @@ func TestOutboundProtocolNegotiation(t *testing.T) {
 	}
 }
 
+func TestListToolsPreservesCanceledRejection(t *testing.T) {
+	ctx, cancel := context.WithCancel(t.Context())
+	defer cancel()
+	// Streamable HTTP can return the rejection without the body read error
+	// when the caller cancels after the status and part of the body arrived.
+	rejection := errors.New("request failed with status 503: service paused")
+	send := func(context.Context, transport.JSONRPCRequest) (*transport.JSONRPCResponse, error) {
+		cancel()
+		return nil, rejection
+	}
+	c := newProtocolTestClient(t, 1, send)
+	c.initialized.Store(true)
+	_, err := c.ListTools(ctx)
+	require.ErrorIs(t, err, rejection)
+	require.ErrorIs(t, err, context.Canceled)
+}
+
 func TestInitializeErrorAtDeadline(t *testing.T) {
 	utils.SetSSRFWhitelistFromRaw("127.0.0.1")
 	t.Cleanup(utils.ResetSSRFWhitelistForTest)
