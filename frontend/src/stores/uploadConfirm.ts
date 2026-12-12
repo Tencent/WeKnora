@@ -20,6 +20,7 @@ export interface UploadConfirmReparseSource {
 
 export interface UploadConfirmResult {
   processConfig: KnowledgeProcessOverrides
+  skipWiki?: boolean
   mode: UploadConfirmMode
   tagIds?: string[]
   files?: File[]

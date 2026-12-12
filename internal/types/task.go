@@ -310,6 +310,7 @@ type DocumentProcessPayload struct {
 	URL                      string   `json:"url,omitempty"`       // URL（URL导入时使用）
 	FileURL                  string   `json:"file_url,omitempty"`  // 文件资源链接（file_url导入时使用）
 	Passages                 []string `json:"passages,omitempty"`  // 文本段落（文本导入时使用）
+	SkipWiki                 bool     `json:"skip_wiki,omitempty"`
 	EnableMultimodel         bool     `json:"enable_multimodel"`
 	EnableQuestionGeneration bool     `json:"enable_question_generation"` // 是否启用问题生成
 	QuestionCount            int      `json:"question_count,omitempty"`   // 每个chunk生成的问题数量
@@ -530,6 +531,7 @@ type ManualProcessPayload struct {
 	KnowledgeBaseID string `json:"knowledge_base_id"`
 	Content         string `json:"content"`      // cleaned markdown content
 	NeedCleanup     bool   `json:"need_cleanup"` // true for update, false for create
+	SkipWiki        bool   `json:"skip_wiki,omitempty"`
 	Language        string `json:"language,omitempty"`
 }
 
@@ -542,6 +544,7 @@ type ImageMultimodalPayload struct {
 	ChunkID         string `json:"chunk_id"`         // parent text chunk
 	ImageURL        string `json:"image_url"`        // provider:// URL (e.g. local://..., minio://...)
 	ImageLocalPath  string `json:"image_local_path"` // deprecated: kept for backward compat with in-flight tasks
+	SkipWiki        bool   `json:"skip_wiki,omitempty"`
 	// CounterBatch identifies the fan-out that owns the pending image counter.
 	// Empty retains compatibility with tasks queued before batch fencing.
 	CounterBatch string `json:"counter_batch,omitempty"`
@@ -599,6 +602,7 @@ type KnowledgePostProcessPayload struct {
 	TenantID        uint64 `json:"tenant_id"`
 	KnowledgeID     string `json:"knowledge_id"`
 	KnowledgeBaseID string `json:"knowledge_base_id"`
+	SkipWiki        bool   `json:"skip_wiki,omitempty"`
 	Language        string `json:"language,omitempty"` // Request locale for {{language}} in prompt templates
 	Attempt         int    `json:"attempt,omitempty"`
 }

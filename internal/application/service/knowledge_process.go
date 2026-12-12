@@ -3157,14 +3157,13 @@ func (s *knowledgeService) RegenerateKnowledgeSummary(
 	return knowledge, nil
 }
 
-// ReparseKnowledge deletes existing document content and re-parses the knowledge asynchronously.
-// This method reuses the logic from UpdateManualKnowledge for resource cleanup and async parsing.
+// ReparseKnowledge asynchronously rebuilds the document with the requested options.
 func (s *knowledgeService) ReparseKnowledge(
 	ctx context.Context,
 	knowledgeID string,
-	processOverrides *types.KnowledgeProcessOverrides,
+	options *types.ReparseKnowledgeOptions,
 ) (*types.Knowledge, error) {
-	return s.reparseKnowledge(ctx, knowledgeID, processOverrides, false)
+	return s.reparseKnowledge(ctx, knowledgeID, options, false)
 }
 
 // reparseKnowledge implements ReparseKnowledge. tasksDequeued tells it the
@@ -3174,7 +3173,7 @@ func (s *knowledgeService) ReparseKnowledge(
 func (s *knowledgeService) reparseKnowledge(
 	ctx context.Context,
 	knowledgeID string,
-	processOverrides *types.KnowledgeProcessOverrides,
+	options *types.ReparseKnowledgeOptions,
 	tasksDequeued bool,
 ) (*types.Knowledge, error) {
 	logger.Info(ctx, "Start re-parsing knowledge")
@@ -3191,6 +3190,10 @@ func (s *knowledgeService) reparseKnowledge(
 	// dialog), validate them against this knowledge's file type, then persist
 	// to metadata so both this call's enqueue and the worker re-read the same
 	// config. nil keeps whatever was stored at upload time.
+	if options == nil {
+		options = &types.ReparseKnowledgeOptions{}
+	}
+	processOverrides := options.ProcessConfig
 	if processOverrides != nil {
 		if err := ValidateProcessOverrides(ctx, kb, processOverrides, reparseFileTypes(existing)); err != nil {
 			return nil, err
@@ -3297,6 +3300,7 @@ func (s *knowledgeService) reparseKnowledge(
 			return nil, err
 		}
 
+		ctx = withSkipWiki(ctx, options.SkipWiki)
 		if _, err := s.enqueueManualProcessing(ctx, existing, manualContent, true); err != nil {
 			logger.Errorf(ctx, "Failed to enqueue manual reparse task: %v", err)
 			s.markKnowledgeEnqueueFailed(ctx, existing)
@@ -3351,6 +3355,7 @@ func (s *knowledgeService) reparseKnowledge(
 			FilePath:                 existing.FilePath,
 			FileName:                 existing.FileName,
 			FileType:                 getFileType(existing.FileName),
+			SkipWiki:                 options.SkipWiki,
 			EnableMultimodel:         enableMultimodel,
 			EnableQuestionGeneration: enableQuestionGeneration,
 			QuestionCount:            questionCount,
@@ -3405,6 +3410,7 @@ func (s *knowledgeService) reparseKnowledge(
 			FileURL:                  existing.Source,
 			FileName:                 existing.FileName,
 			FileType:                 existing.FileType,
+			SkipWiki:                 options.SkipWiki,
 			EnableMultimodel:         enableMultimodel,
 			EnableQuestionGeneration: enableQuestionGeneration,
 			QuestionCount:            questionCount,
@@ -3456,6 +3462,7 @@ func (s *knowledgeService) reparseKnowledge(
 			KnowledgeID:              existing.ID,
 			KnowledgeBaseID:          existing.KnowledgeBaseID,
 			URL:                      existing.Source,
+			SkipWiki:                 options.SkipWiki,
 			EnableMultimodel:         enableMultimodel,
 			EnableQuestionGeneration: enableQuestionGeneration,
 			QuestionCount:            questionCount,
@@ -4035,6 +4042,7 @@ func (s *knowledgeService) ProcessManualUpdate(ctx context.Context, t *asynq.Tas
 		logger.Warnf(ctx, "ProcessManualUpdate: OpenAttempt failed for %s: %v", knowledge.ID, err)
 	}
 	ctx = withAttempt(ctx, attempt)
+	ctx = withSkipWiki(ctx, payload.SkipWiki)
 
 	// Cleanup old resources (indexes, chunks, graph) for update operations
 	if payload.NeedCleanup {
@@ -4209,6 +4217,7 @@ func (s *knowledgeService) ProcessDocument(ctx context.Context, t *asynq.Task) e
 		}
 	}
 	ctx = withAttempt(ctx, attempt)
+	ctx = withSkipWiki(ctx, payload.SkipWiki)
 
 	// 检查多模态配置（仅对文件导入）
 	if payload.FilePath != "" && !payload.EnableMultimodel && IsImageType(payload.FileType) {
@@ -4998,6 +5007,7 @@ func (s *knowledgeService) enqueueImageMultimodalTasks(
 			Language:            lang,
 			ImageSourceType:     imageSourceType,
 			Attempt:             attempt,
+			SkipWiki:            skipWikiFromCtx(ctx),
 			ImageIndex:          idx,
 			CounterBatch:        counterBatch,
 			SourceLocators:      img.SourceLocators,
@@ -5161,6 +5171,7 @@ func (s *knowledgeService) enqueueKnowledgePostProcessTask(
 		KnowledgeBaseID: knowledge.KnowledgeBaseID,
 		Language:        types.LanguageFromContextOrDefault(ctx),
 		Attempt:         attemptFromCtx(ctx),
+		SkipWiki:        skipWikiFromCtx(ctx),
 	}
 	langfuse.InjectTracing(ctx, &payload)
 	payloadBytes, err := json.Marshal(payload)
@@ -5209,7 +5220,7 @@ func (s *knowledgeService) ProcessKnowledgeListReparse(ctx context.Context, t *a
 	ctx = context.WithValue(ctx, types.TenantInfoContextKey, tenant)
 
 	outcome, err := runKnowledgeListReparseSubmissions(ids, func(id string) error {
-		_, err := s.ReparseKnowledge(ctx, id, payload.ProcessConfig)
+		_, err := s.ReparseKnowledge(ctx, id, &types.ReparseKnowledgeOptions{ProcessConfig: payload.ProcessConfig})
 		return err
 	})
 	logger.Infof(ctx, "Knowledge list reparse task finished: %d submitted, %d failed",

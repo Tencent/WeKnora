@@ -557,6 +557,67 @@ func TestBatchReparseKeepsIndexedContentSearchableUntilWorkerSwapsIt(t *testing.
 		"extracted image removed in v2 must be deleted during swap")
 }
 
+func TestReparseSkipWikiOnlyAffectsOneAttempt(t *testing.T) {
+	h := newReparseE2EHarness(t)
+	require.NoError(t, h.db.AutoMigrate(&types.TaskPendingOp{}, &types.WikiPage{}))
+	h.kb.IndexingStrategy.WikiEnabled = true
+	require.NoError(t, h.db.Save(h.kb).Error)
+	h.svc.taskPendingRepo = repository.NewTaskPendingOpsRepository(h.db)
+	h.svc.wikiRepo = repository.NewWikiPageRepository(h.db)
+	post := NewKnowledgePostProcessService(h.svc.repo, &inlineLifecycleKBService{kb: h.kb},
+		h.svc.chunkService, h.svc.chunkRepo, h.queue, h.svc.taskPendingRepo, nil, h.svc.spanTracker)
+	doc, _ := h.ingestPDF("doc", "spec.pdf", "old content", "")
+	page := types.WikiPage{
+		ID: "page", TenantID: h.tenant.ID, KnowledgeBaseID: h.kb.ID,
+		Slug: "concept/spec", Content: "curated content", SourceRefs: types.StringArray{doc.ID},
+	}
+	require.NoError(t, h.db.Create(&page).Error)
+
+	reparse := func(opts *types.ReparseKnowledgeOptions, content string) {
+		t.Helper()
+		_, err := h.svc.ReparseKnowledge(h.writeCtx(), doc.ID, opts)
+		require.NoError(t, err)
+		tasks := h.queue.takeTasks(types.TypeDocumentProcess)
+		require.Len(t, tasks, 1)
+		h.docReader.markdown = content
+		require.NoError(t, h.svc.ProcessDocument(context.Background(), tasks[0]))
+		tasks = h.queue.takeTasks(types.TypeKnowledgePostProcess)
+		require.Len(t, tasks, 1)
+		require.NoError(t, post.Handle(context.Background(), tasks[0]))
+	}
+
+	reparse(&types.ReparseKnowledgeOptions{
+		SkipWiki: true, ProcessConfig: &types.KnowledgeProcessOverrides{SummaryEnabled: processConfigBoolPtr(false)},
+	}, "updatedtoken6944")
+	require.Empty(t, h.queue.takeTasks(types.TypeWikiIngest))
+	var ops []types.TaskPendingOp
+	require.NoError(t, h.db.Find(&ops).Error)
+	require.Empty(t, ops)
+	var stored types.Knowledge
+	require.NoError(t, h.db.First(&stored, "id = ?", doc.ID).Error)
+	require.Equal(t, types.ParseStatusCompleted, stored.ParseStatus)
+	require.Zero(t, stored.PendingSubtasksCount)
+	require.NotContains(t, string(stored.Metadata), "skip_wiki")
+	var wikiSpan types.KnowledgeProcessingSpan
+	require.NoError(t, h.db.First(&wikiSpan, "knowledge_id = ? AND name = ?", doc.ID, "postprocess.wiki").Error)
+	require.Equal(t, types.SpanStatusSkipped, wikiSpan.Status)
+	hits := h.vectorSearchWithModel(h.kb.EmbeddingModelID, "updatedtoken6944")
+	require.Len(t, hits, 1)
+	require.Contains(t, hits[0].Content, "updatedtoken6944")
+	var kept types.WikiPage
+	require.NoError(t, h.db.First(&kept, "id = ?", page.ID).Error)
+	require.Equal(t, page.Content, kept.Content)
+	require.Equal(t, page.SourceRefs, kept.SourceRefs)
+
+	// The second request reuses the stored summary choice, but can generate Wiki again.
+	reparse(nil, "nextrevision6944")
+	require.Empty(t, h.queue.takeTasks(types.TypeSummaryGeneration))
+	require.Len(t, h.queue.takeTasks(types.TypeWikiIngest), 1)
+	require.NoError(t, h.db.Find(&ops).Error)
+	require.Len(t, ops, 1)
+	require.Equal(t, doc.ID, ops[0].DedupKey)
+}
+
 // TestReparseParseFailurePreservesPreviousSearchableContent reproduces the
 // failure variant from #5002: DocReader goes down after reparse submission and
 // ProcessDocument exhausts its retries. The row records ParseStatus=failed with

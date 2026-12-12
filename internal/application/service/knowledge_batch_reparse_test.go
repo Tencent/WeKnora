@@ -175,7 +175,8 @@ func TestReparseKnowledgePreservesOrChangesSummaryChoice(t *testing.T) {
 			ctx := context.WithValue(context.Background(), types.TenantIDContextKey, uint64(7))
 			ctx, err := access.WithKBTaskWrite(ctx, kb, 7)
 			require.NoError(t, err)
-			got, err := svc.ReparseKnowledge(ctx, knowledge.ID, tc.overrides)
+			opts := &types.ReparseKnowledgeOptions{ProcessConfig: tc.overrides}
+			got, err := svc.ReparseKnowledge(ctx, knowledge.ID, opts)
 			require.NoError(t, err)
 			require.Equal(t, []string{types.TypeManualProcess}, queue.taskTypes)
 			overrides, err := got.ProcessOverrides()

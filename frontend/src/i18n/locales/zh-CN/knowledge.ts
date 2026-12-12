@@ -1389,6 +1389,7 @@ export default {
     confirmReparse: '确认并重新解析',
     reparseSource: '待重新解析文档',
     reparseHint: '将沿用上次解析的配置，可在此调整',
+    generateWiki: '本次生成 Wiki',
     manualCharCount: '{count} 个字符',
     pdfForceScanned: {
       label: '按扫描件解析 PDF',

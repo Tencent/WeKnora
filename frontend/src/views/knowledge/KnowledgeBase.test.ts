@@ -1,11 +1,16 @@
 import assert from 'node:assert/strict'
 import test, { type TestContext } from 'node:test'
 import * as vue from 'vue'
+import { createPinia } from 'pinia'
+import { useUploadConfirmStore } from '../../stores/uploadConfirm.ts'
+import * as imageProcessing from '../../utils/imageProcessingConfig.ts'
 import * as stall from '../../utils/knowledgeProcessingStall.ts'
 import { change, fixture, flush } from '../../test-utils/vueFixture.ts'
 
 async function setup(t: TestContext, translate = (key: string, _params?: unknown) => key) {
   const f = fixture(t)
+  const upload = useUploadConfirmStore(createPinia())
+  const reparseKnowledge = t.mock.fn()
   const route = vue.reactive({ params: { kbId: 'kb' }, query: {} })
   const hook = {
     cardList: vue.ref([{ id: 'doc', parse_status: 'completed' }]), total: vue.ref(1), moreIndex: vue.ref(-1),
@@ -34,7 +39,7 @@ async function setup(t: TestContext, translate = (key: string, _params?: unknown
       fetchKnowledgeBaseById, rawKnowledgeBases: [], async ensureKnowledgeBases() {},
     }) },
     '@/stores/editorResources': { useEditorResourcesStore: () => ({ parserEngines: [], async ensureParserEngines() {} }) },
-    '@/stores/uploadConfirm': { useUploadConfirmStore: () => ({}) },
+    '@/stores/uploadConfirm': { useUploadConfirmStore: () => upload },
     '@/stores/uploadTasks': { useUploadTasksStore: () => ({}) },
     '@/hooks/useMarqueeSelect': { useMarqueeSelect: () => ({}) },
     '@/composables/useAssistantPageContext': { useAssistantPageContext() {} },
@@ -42,6 +47,7 @@ async function setup(t: TestContext, translate = (key: string, _params?: unknown
     '@/utils/knowledgeDeletion': { waitForKnowledgeDeletion }, '@/utils/knowledgeTrace': {},
     '@/utils/knowledgeProcessingStall': stall, '@/api/wiki': {}, '@/api/knowledge-base': {},
     '@/api/knowledge-base/index': {
+      reparseKnowledge, getKnowledgeDetails: async () => ({ success: false }),
       listKnowledgeFolders, listKnowledgeTags: async () => ({ data: { data: [], total: 0 } }),
       batchReparseKnowledge: async () => ({ success: true }),
       batchQueryKnowledge,
@@ -54,9 +60,47 @@ async function setup(t: TestContext, translate = (key: string, _params?: unknown
   fetchKnowledgeBaseById.mock.resetCalls()
   return {
     ...f, ...page, route, hook, listKnowledgeFolders, fetchKnowledgeBaseById, waitForKnowledgeDeletion, batchQueryKnowledge,
-    settleDeletion: () => settle(),
+    settleDeletion: () => settle(), upload, reparseKnowledge,
   }
 }
+
+test('single-document reparse skips Wiki once without saving the choice in process_config', async t => {
+  const f = await setup(t)
+  const { vm: dialog } = f.component(new URL('./components/UploadConfirmDialog.vue', import.meta.url), {
+    'vue-i18n': { useI18n: () => ({ t: (key: string) => key }) },
+    'tdesign-vue-next': {}, '@/utils/files': {}, '../utils/uploadSources': {}, '@/utils/imageAttrDisplay': {},
+    '@/stores/chatResources': { useChatResourcesStore: () => ({}) },
+    '@/stores/editorResources': { useEditorResourcesStore: () => ({}) },
+    '@/stores/ui': { useUIStore: () => ({}) },
+    '@/utils/imageProcessingConfig': imageProcessing,
+    '@/api/knowledge-base': { mergeImageActions: () => ({ ocr: { on: [] } }) },
+  }, { visible: false, kbInfo: null, onConfirm: f.upload.resolveConfirm })
+
+  f.vm.kbInfo = { indexing_strategy: { wiki_enabled: true } }
+  const doc = { id: 'doc', parse_status: 'completed', metadata: { process_overrides: { summary_enabled: false } } }
+  for (const skip of [true, false]) {
+    const pending = f.vm.confirmRebuildKnowledge(0, doc)
+    await flush()
+    const { visible, mode, kbInfo, reparse } = f.upload
+    Object.assign(dialog.$.props, { visible, mode, kbInfo, reparsePreview: reparse })
+    await vue.nextTick()
+    assert.equal(dialog.generateWiki, true)
+    if (skip) dialog.generateWiki = false
+    dialog.handleConfirm()
+    dialog.$.props.visible = false
+    await pending
+    const [id, body] = f.reparseKnowledge.mock.calls.at(-1)!.arguments
+    assert.equal(id, 'doc')
+    assert.equal(body.skip_wiki, skip || undefined)
+    assert.equal(body.process_config.summary_enabled, false)
+    assert.ok(!('skip_wiki' in body.process_config))
+  }
+  dialog.$.props.kbInfo = { indexing_strategy: { wiki_enabled: true }, wiki_config: { auto_generate: false } }
+  dialog.$.props.visible = true
+  await vue.nextTick()
+  assert.equal(dialog.generateWiki, false)
+  assert.equal(dialog.canGenerateWiki, false)
+})
 
 test('batch assistant actions include only explicitly selected IDs and disable single-document comparison', async t => {
   const f = await setup(t, (key, params) => JSON.stringify({ key, params }))

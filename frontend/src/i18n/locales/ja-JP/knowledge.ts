@@ -478,6 +478,7 @@ export default {
     confirmReparse: '確定して再解析',
     reparseSource: '再解析するドキュメント',
     reparseHint: '前回の解析設定を引き継ぎます。ここで変更できます',
+    generateWiki: '今回の再解析で Wiki を生成',
     manualCharCount: '{count}文字'
   },
   knowledgeStages: {
