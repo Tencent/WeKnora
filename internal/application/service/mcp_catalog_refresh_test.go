@@ -10,6 +10,7 @@ import (
 
 	"github.com/Tencent/WeKnora/internal/agent/tools"
 	"github.com/Tencent/WeKnora/internal/application/repository"
+	"github.com/Tencent/WeKnora/internal/database"
 	"github.com/Tencent/WeKnora/internal/mcp"
 	"github.com/Tencent/WeKnora/internal/types"
 	"github.com/Tencent/WeKnora/internal/types/interfaces"
@@ -24,15 +25,18 @@ import (
 
 func newCatalogRefreshRepository(t *testing.T) (*gorm.DB, interfaces.MCPServiceRepository) {
 	t.Helper()
-	db, err := gorm.Open(sqlite.Open(filepath.Join(t.TempDir(), "catalog.db")+"?_journal_mode=WAL"), &gorm.Config{})
+	db, err := database.OpenSQLite(filepath.Join(t.TempDir(), "catalog.db"), nil)
 	require.NoError(t, err)
-	sqlDB, err := db.DB()
-	require.NoError(t, err)
-	t.Cleanup(func() { require.NoError(t, sqlDB.Close()) })
+	return db, setupCatalogRefreshRepository(t, db)
+}
+
+func setupCatalogRefreshRepository(t *testing.T, db *gorm.DB) interfaces.MCPServiceRepository {
+	t.Helper()
+	t.Cleanup(func() { require.NoError(t, database.CloseDB(db)) })
 	require.NoError(t, db.AutoMigrate(
 		&types.MCPService{}, &types.MCPMetadata{}, &types.MCPOAuthClient{}, &types.MCPOAuthToken{},
 	))
-	return db, repository.NewMCPServiceRepository(db)
+	return repository.NewMCPServiceRepository(db)
 }
 
 func TestMCPCatalogRefreshRejectsConcurrentConnectionChange(t *testing.T) {
@@ -163,10 +167,54 @@ func TestMCPMetadataSaveRollsBackOnReadbackFailure(t *testing.T) {
 	require.True(t, got.SyncedAt.Equal(now))
 }
 
-func TestMCPMetadataSaveRejectsSQLiteConcurrentEdit(t *testing.T) {
+func TestMCPMetadataSaveSerializesSQLiteConnectionEdit(t *testing.T) {
+	db, repo := newCatalogRefreshRepository(t)
+	writer, err := db.DB()
+	require.NoError(t, err)
+	ctx, cancel := context.WithTimeout(t.Context(), 5*time.Second)
+	defer cancel()
+	oldURL, newURL := "https://old.example/mcp", "https://new.example/mcp"
+	source := &types.MCPService{ID: "orders", TenantID: 1, Enabled: true, URL: &oldURL}
+	require.NoError(t, repo.Create(ctx, source))
+	metadata := NewMCPServiceService(repo, nil, nil).(interfaces.MCPMetadataService)
+
+	// Start a settings edit after the connection check. The production pool
+	// has one writer, so wait only until the edit queues, never for its commit.
+	edited := make(chan error, 1)
+	started := false
+	afterRead := db.Callback().Query().After("gorm:query")
+	require.NoError(t, afterRead.Register("test:queue_edit", func(tx *gorm.DB) {
+		if started || tx.Statement.Table != "mcp_services" {
+			return
+		}
+		started = true
+		change := *source
+		change.URL = &newURL
+		waits := writer.Stats().WaitCount
+		go func() { edited <- repo.Update(ctx, &change) }()
+		require.Eventually(t, func() bool { return writer.Stats().WaitCount > waits }, 2*time.Second, time.Millisecond)
+	}))
+	err = metadata.PersistMCPMetadata(ctx, 1, source, []*types.MCPTool{{Name: "old_tool"}},
+		"", types.MCPServerInfo{}, time.Now())
+	require.NoError(t, err)
+	require.True(t, started)
+	require.NoError(t, <-edited)
+	stored, err := metadata.GetMCPMetadata(ctx, 1, source.ID)
+	require.NoError(t, err)
+	require.NotNil(t, stored)
+	require.True(t, stored.Stale)
+	require.Equal(t, types.MCPConfigFingerprint(source), stored.ConfigFingerprint)
+}
+
+func TestMCPMetadataSaveRejectsConcurrentEditWithDeferredWAL(t *testing.T) {
 	for _, edit := range []string{"url", "disable", "delete"} {
 		t.Run(edit, func(t *testing.T) {
-			db, repo := newCatalogRefreshRepository(t)
+			// With deferred transactions an independent writer can win between
+			// the read and upsert. This exercises the post-rollback recheck.
+			path := filepath.Join(t.TempDir(), "catalog.db")
+			db, err := gorm.Open(sqlite.Open(path+"?_journal_mode=WAL"), &gorm.Config{})
+			require.NoError(t, err)
+			repo := setupCatalogRefreshRepository(t, db)
 			ctx := t.Context()
 			oldURL, newURL := "https://old.example/mcp", "https://new.example/mcp"
 			source := &types.MCPService{ID: "orders", TenantID: 1, Enabled: true, URL: &oldURL}
