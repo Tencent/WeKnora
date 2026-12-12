@@ -98,6 +98,7 @@ export default {
     installExtension: 'BrowserSkill 설치',
     storeInstall: 'Chrome 웹 스토어',
     edgeStoreInstall: 'Edge 추가 기능',
+    checkExtension: '확장 프로그램 업데이트 확인',
     extensionMinVersion: 'BrowserSkill v{version} 이상이 필요합니다. Chrome과 Edge를 지원합니다.',
     extensionOutdated: '확장 프로그램 v{current}이(가) 오래되었습니다. v{version} 이상으로 업데이트하세요.',
     manualInstall: '수동 설치 (대안)',

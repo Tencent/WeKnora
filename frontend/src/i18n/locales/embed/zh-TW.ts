@@ -985,6 +985,7 @@ export default {
     "browserAction": "瀏覽器操作",
     "capabilitiesTitle": "智慧代理可以",
     "captureScreenshot": "截取網頁畫面",
+    "checkExtension": "檢查並更新擴充功能",
     "clickPage": "點擊元素",
     "closeTab": "關閉分頁",
     "commandBusy": "上一條瀏覽器操作尚未結束，請等待完成後繼續。",

@@ -116,45 +116,58 @@ func TestHandshakeRejectErrorMessage(t *testing.T) {
 		"BrowserSkill handshake rejected")
 }
 
-func TestExtensionPathFallsBackToNewestSiblingArchive(t *testing.T) {
-	dir := t.TempDir()
-	writeArchive := func(name string) {
-		require.NoError(t, os.WriteFile(filepath.Join(dir, name), []byte("zip"), 0o600))
+func TestBundledExtensionMatchesRelease(t *testing.T) {
+	data, err := os.ReadFile("../../scripts/browserskill-release.json")
+	require.NoError(t, err)
+	var release struct {
+		Extension struct {
+			Version string `json:"version"`
+		} `json:"extension"`
 	}
-	writeArchive("browser-skill-weknora-0.6.0.zip")
-	writeArchive("browser-skill-weknora-0.4.1.zip")
-	writeArchive("browser-skill-weknora-0.10.0.zip")
-	writeArchive("browser-skill-weknora-unversioned.zip")
-	writeArchive("unrelated.zip")
-	t.Setenv("BROWSERSKILL_EXTENSION_PATH", filepath.Join(dir, "browser-skill-weknora-0.5.0.zip"))
-	require.Equal(t, filepath.Join(dir, "browser-skill-weknora-0.10.0.zip"), extensionPath(),
-		"the newest release archive wins over the missing configured path")
+	require.NoError(t, json.Unmarshal(data, &release))
+	require.Equal(t, release.Extension.Version, bundledExtensionVersion)
 }
 
-func TestExtensionPathPrefersConfiguredArchive(t *testing.T) {
-	dir := t.TempDir()
-	configured := filepath.Join(dir, "custom", "pairing.zip")
-	require.NoError(t, os.MkdirAll(filepath.Dir(configured), 0o700))
-	require.NoError(t, os.WriteFile(configured, []byte("zip"), 0o600))
-	require.NoError(t, os.WriteFile(filepath.Join(dir, "browser-skill-weknora-0.6.0.zip"), []byte("zip"), 0o600))
-	t.Setenv("BROWSERSKILL_EXTENSION_PATH", configured)
-	require.Equal(t, configured, extensionPath())
-}
-
-func TestExtensionPathEmptyWithoutAnyArchive(t *testing.T) {
-	dir := t.TempDir()
-	t.Setenv("BROWSERSKILL_EXTENSION_PATH", filepath.Join(dir, "browser-skill-weknora-0.6.0.zip"))
-	require.Empty(t, extensionPath())
-}
-
-func TestOlderExtensionArchiveOrdering(t *testing.T) {
-	name := func(version string) string {
-		return "browser-skill-weknora-" + version + ".zip"
+func TestDownloadExtensionAfterUpgrade(t *testing.T) {
+	old := "browser-skill-weknora-0.4.1.zip"
+	current := "browser-skill-weknora-" + bundledExtensionVersion + ".zip"
+	m := NewManager()
+	m.binary = "bsk"
+	t.Cleanup(m.Close)
+	for _, tc := range []struct {
+		name, configured string
+		archives         []string
+		want             string
+	}{
+		{"clean upgrade", old, []string{current}, current},
+		{"in place", old, []string{old, current, "browser-skill-weknora-0.10.0.zip"}, current},
+		{"old only", old, []string{old}, ""},
+		{"missing pin", current, []string{old}, ""},
+		{"custom", "custom.zip", []string{"custom.zip", current}, "custom.zip"},
+		{"missing custom", "custom.zip", []string{current}, ""},
+		{"disabled", "", []string{current}, ""},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			dir := t.TempDir()
+			for _, archive := range tc.archives {
+				require.NoError(t, os.WriteFile(filepath.Join(dir, archive), []byte(archive), 0o600))
+			}
+			configured := tc.configured
+			if configured != "" {
+				configured = filepath.Join(dir, configured)
+			}
+			t.Setenv("BROWSERSKILL_EXTENSION_PATH", configured)
+			status, err := m.Account(t.Context(), Scope{1, "用户"})
+			require.NoError(t, err)
+			require.Equal(t, tc.want != "", status.ExtensionAvailable)
+			w := httptest.NewRecorder()
+			m.DownloadExtension(w, httptest.NewRequest(http.MethodGet, "/api/v1/me/browser/extension", nil))
+			if tc.want == "" {
+				require.Equal(t, http.StatusNotFound, w.Code)
+				return
+			}
+			require.Equal(t, http.StatusOK, w.Code)
+			require.Equal(t, tc.want, w.Body.String())
+		})
 	}
-	require.True(t, olderExtensionArchive(name("0.4.1"), name("0.6.0")))
-	require.True(t, olderExtensionArchive(name("0.6.0"), name("0.10.0")), "numeric, not lexical")
-	require.False(t, olderExtensionArchive(name("0.6.0"), name("0.6")))
-	require.True(t, olderExtensionArchive(name("unversioned"), name("0.6.0")))
-	require.False(t, olderExtensionArchive(name("0.6.0"), name("unversioned")))
-	require.False(t, olderExtensionArchive(name("0.6.0"), name("0.6.0")))
 }
