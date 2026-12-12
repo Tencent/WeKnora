@@ -150,7 +150,7 @@ func TestFinalizeSubtask_Concurrent_ExactlyOnePromote(t *testing.T) {
 	const n = 20
 	id := insertProcessingKnowledge(t, db)
 
-	transitioned, err := repo.SetFinalizing(ctx, id, n)
+	transitioned, err := repo.SetFinalizing(ctx, id, n, 0)
 	require.NoError(t, err)
 	require.True(t, transitioned, "SetFinalizing should transition processing -> finalizing")
 
@@ -190,7 +190,7 @@ func TestFinalizeSubtask_PartialDecrement_StaysFinalizing(t *testing.T) {
 	ctx := context.Background()
 
 	id := insertProcessingKnowledge(t, db)
-	_, err := repo.SetFinalizing(ctx, id, 3)
+	_, err := repo.SetFinalizing(ctx, id, 3, 0)
 	require.NoError(t, err)
 
 	for i := 0; i < 2; i++ {
@@ -214,7 +214,7 @@ func TestFinalizeSubtask_DecrementClampedAtZero(t *testing.T) {
 	ctx := context.Background()
 
 	id := insertProcessingKnowledge(t, db)
-	_, err := repo.SetFinalizing(ctx, id, 1)
+	_, err := repo.SetFinalizing(ctx, id, 1, 0)
 	require.NoError(t, err)
 
 	// First decrement drains the only slot and promotes.
@@ -265,7 +265,7 @@ func TestFinalizeSubtask_FailedPromoteRollsBackDecrement(t *testing.T) {
 	repo := NewKnowledgeRepository(db).(*knowledgeRepository)
 	ctx := context.Background()
 	id := insertProcessingKnowledge(t, db)
-	_, err := repo.SetFinalizing(ctx, id, 1)
+	_, err := repo.SetFinalizing(ctx, id, 1, 0)
 	require.NoError(t, err)
 	require.NoError(t, db.Exec(`
 		CREATE TRIGGER refuse_promote BEFORE UPDATE OF parse_status ON knowledges
@@ -307,7 +307,7 @@ func TestSetFinalizingAndFinalizeSubtask_ClearStaleErrorMessage(t *testing.T) {
 		id,
 	).Error)
 
-	transitioned, err := repo.SetFinalizing(ctx, id, 1)
+	transitioned, err := repo.SetFinalizing(ctx, id, 1, 0)
 	require.NoError(t, err)
 	require.True(t, transitioned)
 	assert.Empty(t, reloadKnowledgeErrorMessage(t, db, id),
@@ -342,7 +342,7 @@ func TestUpdateKnowledge_DoesNotClobberPendingCounter(t *testing.T) {
 	ctx := context.Background()
 
 	id := insertProcessingKnowledge(t, db)
-	_, err := repo.SetFinalizing(ctx, id, 5)
+	_, err := repo.SetFinalizing(ctx, id, 5, 0)
 	require.NoError(t, err)
 
 	// Step 2: caller A snapshots the row with counter=5 in memory.
@@ -381,7 +381,7 @@ func TestUpdateKnowledge_PendingCounterOmittedOnReset(t *testing.T) {
 	ctx := context.Background()
 
 	id := insertProcessingKnowledge(t, db)
-	_, err := repo.SetFinalizing(ctx, id, 7)
+	_, err := repo.SetFinalizing(ctx, id, 7, 0)
 	require.NoError(t, err)
 
 	loaded, err := repo.GetKnowledgeByID(ctx, 1, id)
@@ -499,7 +499,7 @@ func TestCompleteProcessingWithoutSubtasks(t *testing.T) {
 			require.NoError(t, db.Exec(
 				`UPDATE knowledges SET summary_status = 'pending', error_message = 'old error' WHERE id = ?`, id,
 			).Error)
-			completed, err := repo.CompleteProcessingWithoutSubtasks(context.Background(), id)
+			completed, err := repo.CompleteProcessingWithoutSubtasks(context.Background(), id, 0)
 			require.NoError(t, err)
 			require.Equal(t, tc.want, completed)
 			status, count := reloadKnowledgeRow(t, db, id)
@@ -510,7 +510,7 @@ func TestCompleteProcessingWithoutSubtasks(t *testing.T) {
 				require.Zero(t, count)
 				require.Equal(t, types.SummaryStatusNone, summary)
 				require.Empty(t, reloadKnowledgeErrorMessage(t, db, id))
-				completed, err = repo.CompleteProcessingWithoutSubtasks(context.Background(), id)
+				completed, err = repo.CompleteProcessingWithoutSubtasks(context.Background(), id, 0)
 				require.NoError(t, err)
 				require.False(t, completed, "duplicate delivery must not complete twice")
 			} else {

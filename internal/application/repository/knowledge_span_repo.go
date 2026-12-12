@@ -6,6 +6,7 @@ import (
 	"time"
 
 	"github.com/Tencent/WeKnora/internal/common"
+	"github.com/Tencent/WeKnora/internal/database/dialect"
 	"github.com/Tencent/WeKnora/internal/types"
 	"gorm.io/gorm"
 	"gorm.io/gorm/clause"
@@ -16,12 +17,13 @@ import (
 //
 //   - Upsert covers Begin/End/Fail/Skip — every state transition routes
 //     through the same write so the row stays internally consistent.
-//   - NextAttempt allocates a new attempt for re-parses without touching
+//   - CreateRoot allocates a new attempt for re-parses without touching
 //     historical rows. Old attempts stay queryable for post-mortem.
 //   - ListByAttempt is the only read path; the handler builds the tree
 //     in memory rather than recursing through the DB.
 type KnowledgeSpanRepository interface {
 	Upsert(ctx context.Context, row *types.KnowledgeProcessingSpan) error
+	CreateRoot(ctx context.Context, root *types.KnowledgeProcessingSpan, expected *types.Knowledge) error
 	NextAttempt(ctx context.Context, knowledgeID string) (int, error)
 	LatestAttempt(ctx context.Context, knowledgeID string) (int, error)
 	ListByAttempt(ctx context.Context, knowledgeID string, attempt int) ([]types.KnowledgeProcessingSpan, error)
@@ -126,6 +128,71 @@ func (r *knowledgeSpanRepository) Upsert(ctx context.Context, row *types.Knowled
 		},
 		DoUpdates: clause.AssignmentColumns(cols),
 	}).Create(row).Error
+}
+
+// lockParseAttempt serializes allocation and publication. Use the same key
+// as migration 140's span insertion fence. On SQLite take the writer lock
+// before reading MAX, even when the first attempt has no row yet.
+func lockParseAttempt(tx *gorm.DB, id string) error {
+	if dialect.IsSQLite(tx) {
+		return tx.Exec("UPDATE knowledge_processing_spans SET attempt = attempt WHERE 1 = 0").Error
+	}
+	return tx.Exec(`SELECT pg_advisory_xact_lock(hashtextextended(
+        ? || 'knowledge_processing_spans'::regclass::oid::text || ':' || ?, 0))`,
+		wikiSourceAttemptFenceNamespace, id).Error
+}
+
+// CreateRoot allocates the attempt and inserts its root in the same transaction.
+func (r *knowledgeSpanRepository) CreateRoot(
+	ctx context.Context,
+	root *types.KnowledgeProcessingSpan,
+	expected *types.Knowledge,
+) error {
+	return r.db.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
+		if err := lockParseAttempt(tx, root.KnowledgeID); err != nil {
+			return err
+		}
+		// A producer may have been paused between saving a revision and
+		// scheduling it. Never let that stale producer supersede a newer edit.
+		if expected != nil {
+			if root.Metadata == nil {
+				root.Metadata = types.JSONMap{}
+			}
+			root.Metadata["versioned_handoff"] = true
+			var current types.Knowledge
+			if err := tx.Clauses(clause.Locking{Strength: "UPDATE"}).Where(
+				"id = ? AND tenant_id = ? AND knowledge_base_id = ?",
+				root.KnowledgeID, expected.TenantID, expected.KnowledgeBaseID).
+				Take(&current).Error; err != nil {
+				return err
+			}
+			if current.FilePath != expected.FilePath || current.Source != expected.Source ||
+				current.ParseStatus == types.ParseStatusDeleting ||
+				(current.ParseStatus == types.ParseStatusCancelled && expected.ParseStatus != current.ParseStatus) {
+				return errors.New("knowledge source changed before enqueue")
+			}
+			if expected.IsManual() {
+				a, err := expected.ManualMetadata()
+				if err != nil {
+					return err
+				}
+				b, err := current.ManualMetadata()
+				if err != nil {
+					return err
+				}
+				if a == nil || b == nil || *a != *b {
+					return errors.New("manual revision changed before enqueue")
+				}
+			}
+		}
+		spans := knowledgeSpanRepository{db: tx}
+		n, err := spans.NextAttempt(ctx, root.KnowledgeID)
+		if err != nil {
+			return err
+		}
+		root.Attempt = n
+		return spans.Upsert(ctx, root)
+	})
 }
 
 func (r *knowledgeSpanRepository) NextAttempt(ctx context.Context, knowledgeID string) (int, error) {

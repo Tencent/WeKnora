@@ -47,7 +47,7 @@ func TestChunkExtractCompletionDoesNotDrainNewParseAttempt(t *testing.T) {
 			require.NoError(t, db.Model(&types.Knowledge{}).Where("id = ?", "doc").Updates(map[string]interface{}{
 				"parse_status": types.ParseStatusProcessing, "pending_subtasks_count": 0,
 			}).Error)
-			seeded, err := svc.repo.SetFinalizing(ctx, "doc", 2)
+			seeded, err := svc.repo.SetFinalizing(ctx, "doc", 2, 0)
 			require.NoError(t, err)
 			require.True(t, seeded)
 		},
@@ -89,6 +89,7 @@ func TestPostProcessShortfallUsesResolvedParseAttempt(t *testing.T) {
 	ctx := context.Background()
 	service, db := newKnowledgeSharedAccessService(t, nil)
 	require.NoError(t, db.Exec(spanTrackerTestDDL).Error)
+	require.NoError(t, db.AutoMigrate(&types.TaskPendingOp{}))
 	seedKnowledge(t, db, &types.Knowledge{
 		ID: "doc", TenantID: 7, KnowledgeBaseID: "kb", Type: "file", ParseStatus: types.ParseStatusProcessing,
 	})
@@ -104,7 +105,7 @@ func TestPostProcessShortfallUsesResolvedParseAttempt(t *testing.T) {
 		require.NoError(t, db.Model(&types.Knowledge{}).Where("id = ?", "doc").Updates(map[string]interface{}{
 			"parse_status": types.ParseStatusProcessing, "pending_subtasks_count": 0,
 		}).Error)
-		seeded, err := service.repo.SetFinalizing(ctx, "doc", 2)
+		seeded, err := service.repo.SetFinalizing(ctx, "doc", 2, 0)
 		require.NoError(t, err)
 		require.True(t, seeded)
 	}}

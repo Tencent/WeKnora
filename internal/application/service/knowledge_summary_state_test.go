@@ -191,6 +191,7 @@ func TestCancelKnowledgeParseClosesUnfinishedSummary(t *testing.T) {
 // of "processing", so it must be failed on the spot.
 func TestTriggerManualProcessingFailsEmptyContent(t *testing.T) {
 	db := setupKnowledgeSharedAccessDB(t)
+	require.NoError(t, db.AutoMigrate(&types.KnowledgeProcessingSpan{}, &types.TaskPendingOp{}))
 	seed := summaryKnowledge()
 	seed.ParseStatus = types.ParseStatusProcessing
 	seed.Type = types.KnowledgeTypeManual

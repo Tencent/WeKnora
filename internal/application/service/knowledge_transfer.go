@@ -24,6 +24,7 @@ type knowledgeTransferState struct {
 	Mode         string                     `json:"mode,omitempty"`
 	WikiChunkIDs []string                   `json:"wiki_chunk_ids,omitempty"`
 	WikiSummary  string                     `json:"wiki_summary,omitempty"`
+	ParseAttempt int                        `json:"parse_attempt,omitempty"`
 	Phase        string                     `json:"phase"`
 }
 

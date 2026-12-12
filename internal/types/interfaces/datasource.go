@@ -133,6 +133,13 @@ type SyncLogRepository interface {
 	// Update updates an existing sync log entry
 	Update(ctx context.Context, log *types.SyncLog) error
 
+	// TouchRunningSync records worker acceptance before the first connector call.
+	TouchRunningSync(ctx context.Context, log *types.SyncLog) (bool, error)
+
+	// FinishUnqueuedSync settles an untouched log and, for a manual sync,
+	// records the error only if the source still matches the submitted snapshot.
+	FinishUnqueuedSync(ctx context.Context, log *types.SyncLog, source *types.DataSource) error
+
 	// UpdateResult updates only fields produced by a sync run.
 	UpdateResult(ctx context.Context, log *types.SyncLog) error
 

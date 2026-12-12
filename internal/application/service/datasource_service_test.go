@@ -243,6 +243,16 @@ func (r *processSyncSyncLogRepo) Update(_ context.Context, log *types.SyncLog) e
 	return nil
 }
 
+func (r *processSyncSyncLogRepo) TouchRunningSync(context.Context, *types.SyncLog) (bool, error) {
+	return true, nil
+}
+
+func (r *processSyncSyncLogRepo) FinishUnqueuedSync(
+	ctx context.Context, log *types.SyncLog, _ *types.DataSource,
+) error {
+	return r.Update(ctx, log)
+}
+
 func (r *processSyncSyncLogRepo) UpdateResult(_ context.Context, log *types.SyncLog) error {
 	return r.Update(context.Background(), log)
 }

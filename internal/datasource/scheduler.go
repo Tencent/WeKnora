@@ -608,21 +608,19 @@ func (s *Scheduler) triggerSync(dataSourceID string, tenantID uint64) {
 		asynq.TaskID(taskID),
 	)
 	if err != nil {
-		if err == asynq.ErrTaskIDConflict {
-			logger.Infof(ctx, "[Scheduler] sync already enqueued by another instance for ds=%s", dataSourceID)
-			syncLog.Status = types.SyncLogStatusCanceled
-			now := time.Now().UTC()
-			syncLog.FinishedAt = &now
-			syncLog.ErrorMessage = "deduplicated: another instance enqueued first"
-			_ = s.syncLogRepo.Update(ctx, syncLog)
-			return
-		}
-		logger.Errorf(ctx, "[Scheduler] failed to enqueue sync task for ds=%s: %v", dataSourceID, err)
-		syncLog.Status = types.SyncLogStatusFailed
 		now := time.Now().UTC()
 		syncLog.FinishedAt = &now
-		syncLog.ErrorMessage = fmt.Sprintf("enqueue failed: %v", err)
-		_ = s.syncLogRepo.Update(ctx, syncLog)
+		if err == asynq.ErrTaskIDConflict {
+			syncLog.Status = types.SyncLogStatusCanceled
+			syncLog.ErrorMessage = "deduplicated: another instance enqueued first"
+		} else {
+			logger.Errorf(ctx, "[Scheduler] failed to enqueue sync task for ds=%s: %v", dataSourceID, err)
+			syncLog.Status = types.SyncLogStatusFailed
+			syncLog.ErrorMessage = fmt.Sprintf("enqueue failed: %v", err)
+		}
+		if saveErr := s.syncLogRepo.FinishUnqueuedSync(ctx, syncLog, nil); saveErr != nil {
+			logger.Errorf(ctx, "[Scheduler] failed to settle sync %s: %v", syncLog.ID, saveErr)
+		}
 		return
 	}
 

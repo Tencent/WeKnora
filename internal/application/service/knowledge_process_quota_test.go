@@ -12,19 +12,15 @@ import (
 	"github.com/stretchr/testify/require"
 )
 
-// quotaChunkRepo records whether chunks were deleted after processChunks
-// wrote them; the delete at the start of processChunks is the idempotent
-// cleanup of a previous attempt and does not count.
+// quotaChunkRepo records any mutation of the existing SQL chunks.
 type quotaChunkRepo struct {
 	interfaces.ChunkRepository
-	created             bool
-	deletesAfterCreated int
+	created bool
+	deletes int
 }
 
 func (r *quotaChunkRepo) DeleteChunksByKnowledgeID(context.Context, uint64, string) error {
-	if r.created {
-		r.deletesAfterCreated++
-	}
+	r.deletes++
 	return nil
 }
 
@@ -76,11 +72,7 @@ func newQuotaTestService(
 	}
 }
 
-// A knowledge that fails the storage quota check (or cannot re-read the
-// tenant for it) must not leave the chunks written just before the check
-// active under a failed knowledge — the BatchIndex failure path already
-// removes them, and the quota branches have to do the same.
-func TestProcessChunksDeletesChunksWhenStorageQuotaCheckFails(t *testing.T) {
+func TestProcessChunksKeepsChunksWhenStorageQuotaCheckFails(t *testing.T) {
 	for _, tc := range []struct {
 		name      string
 		tenant    *types.Tenant
@@ -129,9 +121,8 @@ func TestProcessChunksDeletesChunksWhenStorageQuotaCheckFails(t *testing.T) {
 				[]types.ParsedChunk{{Content: "body", Seq: 0, Start: 0, End: 4}}))
 
 			require.Equal(t, types.ParseStatusFailed, knowledge.ParseStatus)
-			require.True(t, chunkRepo.created, "the quota check runs after the chunks are written")
-			require.Equal(t, 1, chunkRepo.deletesAfterCreated,
-				"the chunks written for this attempt must be deleted when it fails")
+			require.False(t, chunkRepo.created)
+			require.Zero(t, chunkRepo.deletes)
 			require.Empty(t, retrieveEngine.indexed, "a failed quota check must not index anything")
 		})
 	}

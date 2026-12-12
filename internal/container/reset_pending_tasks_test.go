@@ -18,6 +18,7 @@ import (
 const resetPendingKnowledgeDDL = `
 CREATE TABLE IF NOT EXISTS knowledges (
     profile TEXT,
+    tenant_id INTEGER NOT NULL DEFAULT 0,
     id              VARCHAR(64) PRIMARY KEY,
     parse_status    VARCHAR(32) NOT NULL DEFAULT 'pending',
     summary_status  VARCHAR(32) NOT NULL DEFAULT 'none',
@@ -389,4 +390,44 @@ func TestRecoverPendingWikiTasks_RecreatesOneTriggerPerLaneAndKB(t *testing.T) {
 	var remaining int64
 	require.NoError(t, db.Model(&types.TaskPendingOp{}).Count(&remaining).Error)
 	assert.Equal(t, int64(4), remaining)
+}
+
+func TestResetPendingTasks_ProtectsOnlyCurrentPostProcessHandoff(t *testing.T) {
+	db := setupResetPendingDB(t)
+	t.Setenv("REDIS_ADDR", "")
+	for _, id := range []string{"current", "stale", "other-tenant"} {
+		require.NoError(
+			t,
+			db.Exec("INSERT INTO knowledges(id,tenant_id,parse_status) VALUES (?,7,'processing')", id).Error,
+		)
+		attempt := 1
+		if id == "stale" {
+			attempt = 2
+		}
+		require.NoError(
+			t,
+			db.Exec(`INSERT INTO knowledge_processing_spans(knowledge_id,attempt,span_id,name,kind,status)
+        VALUES (?,?,'root','knowledge_processing','root','running')`, id, attempt).Error,
+		)
+		tenant := 7
+		if id == "other-tenant" {
+			tenant = 8
+		}
+		require.NoError(
+			t,
+			db.Exec(`INSERT INTO task_pending_ops (tenant_id,task_type,scope,scope_id,op,dedup_key,payload)
+        VALUES (?,?,?,?,'publish','1','{}')`,
+				tenant, types.TypeKnowledgePostProcess, types.TaskScopeKnowledge, id).Error,
+		)
+	}
+	resetPendingTasks(db)
+	var stillRunning []string
+	require.NoError(
+		t,
+		db.Table("knowledges").
+			Where("parse_status = ?", types.ParseStatusProcessing).
+			Pluck("id", &stillRunning).
+			Error,
+	)
+	require.Equal(t, []string{"current"}, stillRunning)
 }
