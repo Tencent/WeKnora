@@ -1589,7 +1589,13 @@ func failedDocument(
 	reason := "DingTalk document could not be read; retry on the next sync"
 	if errors.Is(err, errDocumentTooLarge) {
 		reasonCode = "dingtalk_document_too_large"
-		reason = "DingTalk file exceeds the 64 MiB download limit; skipped for this sync. Compress or split the file."
+		// The limit is WeKnora's own sync download cap, and it is configurable,
+		// so the reason quotes the numbers from the failed transfer instead of
+		// a fixed size that would read like a DingTalk platform restriction.
+		reason = fmt.Sprintf(
+			"File exceeds WeKnora's sync download limit and was skipped for this sync (%v). Compress or split the file.",
+			err,
+		)
 	}
 	return types.FetchedItem{
 		ExternalID:       document.ID,
