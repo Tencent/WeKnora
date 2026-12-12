@@ -75,25 +75,51 @@ func (s *wikiIngestService) wikiSourceMapKey(
 	op WikiPendingOp,
 	batch *WikiBatchContext,
 ) (string, error) {
-	if payload.RecoveryPlanID == "" {
-		return "", nil
-	}
 	pages, ok := s.wikiService.(*wikiPageService)
 	if !ok {
+		if payload.RecoveryPlanID == "" {
+			return "", nil
+		}
 		noteWikiSourceMapFailure(ctx, "map_repository", repository.ErrWikiCheckpointUnavailable)
 		return "", repository.ErrWikiCheckpointUnavailable
 	}
 	fingerprint, ok := resolvedWikiCheckpointModel(model)
 	if !ok {
+		if payload.RecoveryPlanID == "" {
+			return "", nil
+		}
 		noteWikiSourceMapFailure(ctx, "map_model_identity", repository.ErrWikiCheckpointUnavailable)
 		return "", repository.ErrWikiCheckpointUnavailable
 	}
-	var metadata physicalcall.Metadata
-	physicalcall.ApplySourceRecovery(ctx, &metadata)
-	if metadata.RecoveryPlanID != payload.RecoveryPlanID || metadata.RecoveryKnowledgeID != op.KnowledgeID ||
-		len(metadata.RecoverySourceVersion) != 64 {
-		noteWikiSourceMapFailure(ctx, "map_plan_identity", repository.ErrWikiMCPInputsChanged)
-		return "", repository.ErrWikiMCPInputsChanged
+	namespace, sourceVersion := "wiki-source-map-v1", ""
+	if payload.RecoveryPlanID != "" {
+		var metadata physicalcall.Metadata
+		physicalcall.ApplySourceRecovery(ctx, &metadata)
+		if metadata.RecoveryPlanID != payload.RecoveryPlanID || metadata.RecoveryKnowledgeID != op.KnowledgeID ||
+			len(metadata.RecoverySourceVersion) != 64 {
+			noteWikiSourceMapFailure(ctx, "map_plan_identity", repository.ErrWikiMCPInputsChanged)
+			return "", repository.ErrWikiMCPInputsChanged
+		}
+		sourceVersion = metadata.RecoverySourceVersion
+	} else {
+		// A deadline/worker handoff need not increment fail_count. Bind the
+		// complete Map plan to the same original operation and verified source
+		// content, then restore its actual transitive receipt on every use.
+		if op.dbID <= 0 || !repository.WikiSourceMapStorageAvailable(pages.repo) {
+			return "", nil
+		}
+		tenant, kb, _, proved := repository.WikiModelCheckpointScope(ctx)
+		if !proved {
+			return "", nil
+		}
+		if tenant != payload.TenantID || kb != payload.KnowledgeBaseID {
+			return "", repository.ErrWikiMCPInputsChanged
+		}
+		_, content, valid := repository.WikiPhysicalSourceFingerprints(ctx, []string{op.KnowledgeID})
+		if !valid {
+			return "", repository.ErrWikiMCPInputsChanged
+		}
+		namespace, sourceVersion = "wiki-ordinary-source-map-v1", content
 	}
 	manual, err := repository.WikiSourceManualIntent(ctx, pages.repo)
 	if err != nil {
@@ -101,8 +127,8 @@ func (s *wikiIngestService) wikiSourceMapKey(
 		return "", err
 	}
 	return physicalDigest([]any{
-		"wiki-source-map-v1", payload.TenantID, payload.KnowledgeBaseID, op.KnowledgeID, op.dbID, op.Attempt,
-		metadata.RecoverySourceVersion, fingerprint, manual, types.ResolveLanguageName(ctx, op.Language),
+		namespace, payload.TenantID, payload.KnowledgeBaseID, op.KnowledgeID, op.dbID, op.Attempt,
+		sourceVersion, fingerprint, manual, types.ResolveLanguageName(ctx, op.Language),
 		batch.ContentInstructions, batch.ExtractionInstructions, batch.ExtractionGranularity,
 		agent.WikiSummaryPrompt, agent.WikiCandidateSlugPrompt,
 		agent.WikiChunkCitationPrompt, agent.WikiKnowledgeExtractPrompt,
