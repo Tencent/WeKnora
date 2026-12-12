@@ -97,6 +97,8 @@ func (s *pageContextWikiService) ListIssues(_ context.Context, kbID, _, _ string
 // do not resolve are dropped one by one instead of discarding the context.
 func TestResolvePageContextInfo(t *testing.T) {
 	svc := &agentService{
+		documentACL:    fixtureDocumentACL{ids: []string{"doc-in", "doc-elsewhere"}},
+		derivedChecker: toolSurfaceDerivedChecker{},
 		knowledgeService: &tagTargetKnowledgeService{knowledges: []*types.Knowledge{
 			{ID: "doc-in", KnowledgeBaseID: "kb-a", Title: "Corners"},
 			{ID: "doc-elsewhere", KnowledgeBaseID: "kb-b", Title: "Other"},
@@ -207,6 +209,7 @@ func TestResolvePageContextWikiScope(t *testing.T) {
 				page.SourceRefs = types.StringArray{tc.source + "|Source"}
 			}
 			svc := &agentService{
+				derivedChecker: toolSurfaceDerivedChecker{},
 				knowledgeService: &pageContextKnowledgeService{tags: map[string][]*types.KnowledgeTag{
 					"tagged": {{ID: "tag"}},
 				}, err: tc.tagErr},
@@ -335,6 +338,15 @@ func (*pageContextMessageService) GetMessage(_ context.Context, sessionID, id st
 	return &types.Message{
 		ID: id, SessionID: sessionID, RequestID: "r-2", Role: "assistant", AgentID: "agent-1",
 		Content: "Use the handbook.",
+		ExecutionContext: types.MessageExecutionContext{
+			DocumentProvenance: &types.MessageDocumentProvenance{
+				Version: types.MessageDocumentSourceVersion,
+				Sources: []types.ToolDocumentSource{
+					{KnowledgeBaseID: "kb-1", KnowledgeID: "k-1"},
+					{KnowledgeBaseID: "kb-1", KnowledgeID: "k-2"},
+				},
+			},
+		},
 		KnowledgeReferences: types.References{
 			{KnowledgeID: "k-1", KnowledgeBaseID: "kb-1", KnowledgeTitle: "Handbook"},
 			{KnowledgeID: "k-1", KnowledgeBaseID: "kb-1", KnowledgeTitle: "Handbook"},
@@ -360,6 +372,7 @@ func TestResolveAssistantPageContext(t *testing.T) {
 		modelService:      &pageContextModelService{},
 		mcpServiceService: &pageContextMCPService{},
 		messageService:    &pageContextMessageService{},
+		documentACL:       fixtureDocumentACL{ids: []string{"k-1", "k-2"}},
 	}
 	ctx := types.WithCaller(context.Background(), types.Caller{TenantID: 1, UserID: "u1"})
 	page := &types.PageContext{
@@ -391,6 +404,11 @@ func TestResolveAssistantPageContext(t *testing.T) {
 	assert.Nil(t, info.Model)
 	assert.Nil(t, info.MCPService)
 	assert.Nil(t, info.Message, "a message in a session the caller cannot read is dropped")
+
+	svc.documentACL = fixtureDocumentACL{ids: []string{"k-1"}}
+	info = svc.resolvePageContextInfo(ctx, page, nil, nil, true)
+	require.NotNil(t, info)
+	assert.Nil(t, info.Message, "revoking one source removes the quoted answer")
 }
 
 // The open view and the selection are what the user sees; they are bounded

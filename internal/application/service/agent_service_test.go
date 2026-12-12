@@ -5,6 +5,7 @@ import (
 	"errors"
 	"os"
 	"path/filepath"
+	"slices"
 	"testing"
 	"time"
 
@@ -682,8 +683,10 @@ func TestRegisterOperationToolsHonorsSuperuserBypass(t *testing.T) {
 
 type fixtureDocumentACL struct{ ids []string }
 
-func (f fixtureDocumentACL) Scope(context.Context, string) ([]string, error)     { return f.ids, nil }
-func (f fixtureDocumentACL) Check(context.Context, string, string) (bool, error) { return true, nil }
+func (f fixtureDocumentACL) Scope(context.Context, string) ([]string, error) { return f.ids, nil }
+func (f fixtureDocumentACL) Check(_ context.Context, _, id string) (bool, error) {
+	return slices.Contains(f.ids, id), nil
+}
 
 func TestGetKnowledgeBaseInfos_SharedKnowledgeBaseUsesSourceTenant(t *testing.T) {
 	const (

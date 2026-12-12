@@ -15,7 +15,7 @@ import (
 func TestPostgresMigrations(t *testing.T) {
 	dsn, source := os.Getenv("WEKNORA_ACL_TEST_DSN"), os.Getenv("WEKNORA_ACL_MIGRATION_DIR")
 	if dsn == "" || source == "" {
-		t.Skip("run tests/integration/test_migration_runner.sh")
+		t.Skip("run scripts/test-document-acl.sh")
 	}
 	db, err := gorm.Open(postgres.Open(dsn), &gorm.Config{})
 	if err != nil {

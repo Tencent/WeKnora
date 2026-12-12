@@ -49,7 +49,7 @@ import { useI18n } from 'vue-i18n'
 import ACLSubjectSelector from './ACLSubjectSelector.vue'
 import DocumentACLStatus from './DocumentACLStatus.vue'
 import { getDocumentACL, updateDocumentACL } from './documentAclApi'
-import { difference, accessWarning, hasChanges, buildUpdate, type ACLState, type ACLSubject } from './model'
+import { aclErrorKey, difference, accessWarning, hasChanges, buildUpdate, type ACLState, type ACLSubject } from './model'
 import { aclMessages } from './locales'
 
 const props = defineProps<{ visible: boolean; kbId?: string; documentId: string; documentTitle: string; tenantId: number; userId: string }>()
@@ -90,8 +90,7 @@ async function load() {
   } catch (e) {
     if (current !== generation) return
     reloadRequired.value = true
-    const status = (e as { status?: number })?.status
-    error.value = t(status === 404 ? 'gone' : status === 403 ? 'forbidden' : 'loadFailed')
+    error.value = t(aclErrorKey(e, 'loadFailed'))
   } finally { if (current === generation) loading.value = false }
 }
 async function save() {
@@ -111,10 +110,9 @@ async function save() {
     emit('update:visible', false)
   } catch (e: unknown) {
     if (current !== generation) return
-    const failure = e as { status?: number; message?: string }
-    const busy = failure?.status === 409 && ['knowledge base copy in progress', 'document move in progress'].includes(failure.message ?? '')
-    reloadRequired.value = !busy && (failure?.status === 409 || failure?.status === 403 || failure?.status === 404)
-    error.value = t(busy ? 'busy' : failure?.status === 404 ? 'gone' : failure?.status === 409 ? 'conflict' : failure?.status === 403 ? 'forbidden' : 'saveFailed')
+    const key = aclErrorKey(e, 'saveFailed')
+    reloadRequired.value = key === 'conflict' || key === 'forbidden' || key === 'gone'
+    error.value = t(key)
   } finally { if (current === generation) saving.value = false }
 }
 function close() {

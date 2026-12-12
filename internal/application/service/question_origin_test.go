@@ -98,6 +98,7 @@ func (s *questionOriginKBService) GetKnowledgeBaseByID(_ context.Context, id str
 
 func TestResolveQuestionOriginInfo(t *testing.T) {
 	svc := &agentService{
+		documentACL: fixtureDocumentACL{ids: []string{"doc-in", "doc-elsewhere", "doc-c"}},
 		knowledgeService: &tagTargetKnowledgeService{knowledges: []*types.Knowledge{
 			{ID: "doc-in", KnowledgeBaseID: "kb-a", Title: "Corners"},
 			{ID: "doc-elsewhere", KnowledgeBaseID: "kb-b", Title: "Other"},
@@ -138,6 +139,11 @@ func TestResolveQuestionOriginInfo(t *testing.T) {
 	require.NotNil(t, info)
 	assert.Equal(t, "Files", info.KnowledgeBaseName)
 	require.NotNil(t, info.Document)
+
+	svc.documentACL = fixtureDocumentACL{}
+	info = resolve("kb-a", "doc-in")
+	require.NotNil(t, info)
+	assert.Nil(t, info.Document, "revoking the source drops its title")
 
 	assert.Nil(t, resolve("kb-b", "doc-elsewhere"), "a base outside the search targets must be dropped")
 	assert.Nil(t, svc.resolveQuestionOriginInfo(ctx, nil, targets, kbInfos))

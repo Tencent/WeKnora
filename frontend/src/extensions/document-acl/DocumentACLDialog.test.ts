@@ -170,3 +170,18 @@ test('bulk preview skips ineligible rows and requires a fresh review of conflict
   await f.confirm(); await f.click('apply')
   assert.deepEqual(writes, [['a', 4], ['b', 4], ['b', 8]])
 })
+
+test('bulk changes distinguish a busy document from a stale policy', async t => {
+  const targets = ['copy', 'move', 'changed'].map(id => ({ id, title: id }))
+  const f = await fixture(async () => restricted, async id => {
+    const message = id === 'copy' ? 'knowledge base copy in progress'
+      : id === 'move' ? 'document move in progress' : 'document ACL version conflict'
+    throw { status: 409, message }
+  }, targets)
+  t.after(f.close)
+  await f.change()
+  await f.click('preview')
+  await f.click('apply')
+  const errors = all(f.root).filter(el => el.type === 'span' && el.props.class === 'error')
+  assert.deepEqual(errors.map(textOf), ['busy', 'busy', 'conflict'])
+})

@@ -46,6 +46,15 @@ export interface ACLListStatus extends Pick<ACLState, 'mode' | 'status' | 'expir
   can_manage: boolean
 }
 
+export function aclErrorKey(error: unknown, fallback: 'loadFailed' | 'saveFailed') {
+  const failure = error as { status?: number; message?: string } | null
+  if (failure?.status === 403) return 'forbidden'
+  if (failure?.status === 404) return 'gone'
+  if (failure?.status !== 409) return fallback
+  return failure.message === 'knowledge base copy in progress' || failure.message === 'document move in progress'
+    ? 'busy' : 'conflict'
+}
+
 export function accessWarning(mode: ACLUpdate['mode'], subjects: ACLSubject[], userId: string) {
   if (mode === 'inherit') return 'restoreWarning'
   if (!subjects.length) return 'emptyWarning'

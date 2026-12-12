@@ -68,7 +68,7 @@ import { useI18n } from 'vue-i18n'
 import ACLSubjectSelector from './ACLSubjectSelector.vue'
 import { aclMessages } from './locales'
 import { getDocumentACL, listDocumentSubjects, updateDocumentACL } from './documentAclApi'
-import { buildUpdate, planChange, subjectKey, type ACLState, type ACLSubject, type ACLUpdate, type BatchAction, type BatchTarget } from './model'
+import { aclErrorKey, buildUpdate, planChange, subjectKey, type ACLState, type ACLSubject, type ACLUpdate, type BatchAction, type BatchTarget } from './model'
 
 const props = defineProps<{ targets: BatchTarget[]; tenantId: number; kbId: string; userId: string }>()
 const emit = defineEmits<{ close: []; refresh: [] }>()
@@ -149,10 +149,6 @@ function close() {
   if (step.value !== 'result' && (chosen.value.length || step.value === 'preview')) discard.value = true
   else emit('close')
 }
-function failure(e: unknown, fallback: string) {
-  const status = (e as {status?: number})?.status
-  return status === 403 ? 'forbidden' : status === 404 ? 'gone' : status === 409 ? 'conflict' : fallback
-}
 async function read(row: Row) {
   if (row.skip) return
   row.state = undefined
@@ -163,7 +159,7 @@ async function read(row: Row) {
     if (!Array.isArray(state.subjects) || (state.mode === 'inherit' && state.subjects.length)) throw new Error('invalid ACL')
     buildUpdate(state, state.mode, state.subjects)
     row.state = state
-  } catch (e) { row.error = failure(e, 'loadFailed') }
+  } catch (e) { row.error = aclErrorKey(e, 'loadFailed') }
 }
 async function load() {
   loading.value = true
@@ -207,7 +203,7 @@ async function save() {
       if (result.mode !== update.mode || !Number.isSafeInteger(result.version) || result.version <= update.expected_version) throw new Error('invalid response')
       row.frozen = { update, added: plan.added, removed: plan.removed }
       row.saved = true
-    } catch (e) { row.error = failure(e, 'saveFailed') }
+    } catch (e) { row.error = aclErrorKey(e, 'saveFailed') }
   }
   if (disposed) return
   saving.value = false

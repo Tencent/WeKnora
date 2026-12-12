@@ -15,7 +15,7 @@ import (
 func TestPostgresAccessAndRevocation(t *testing.T) {
 	dsn := os.Getenv("WEKNORA_ACL_TEST_DSN")
 	if dsn == "" {
-		t.Skip("run tests/integration/test_repository.sh")
+		t.Skip("run scripts/test-document-acl.sh")
 	}
 	db, err := gorm.Open(postgres.Open(dsn), &gorm.Config{})
 	if err != nil {
@@ -140,7 +140,7 @@ func TestPostgresAccessAndRevocation(t *testing.T) {
 func TestPostgresExternalAccessLifecycle(t *testing.T) {
 	dsn := os.Getenv("WEKNORA_ACL_TEST_DSN")
 	if dsn == "" {
-		t.Skip("run tests/integration/test_repository.sh")
+		t.Skip("run scripts/test-document-acl.sh")
 	}
 	db, err := gorm.Open(postgres.Open(dsn), &gorm.Config{})
 	if err != nil {
