@@ -21,6 +21,8 @@ func TestWikiInputTracePostgresRecoveryPlanCannotEscapeOrdinaryClaims(t *testing
 	}
 	f := wikiPendingRegenerationFixture(t)
 	f.PreparePublished(t)
+	require.NoError(t, f.DB.Exec("UPDATE chunks SET content=? WHERE knowledge_id='public-two-doc'",
+		strings.Repeat("Synthetic evidence for the bounded source claim test. ", 20)).Error)
 	require.NoError(t, f.DB.Exec("UPDATE knowledges SET parse_status='finalizing',pending_subtasks_count=1 "+
 		"WHERE id='public-two-doc'").Error)
 	ctx := context.WithValue(context.Background(), types.TenantIDContextKey, uint64(1))
