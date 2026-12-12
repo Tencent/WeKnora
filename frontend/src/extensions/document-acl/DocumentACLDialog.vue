@@ -1,58 +1,50 @@
 <template>
-  <t-dialog class="acl-editor-dialog" placement="center" :close-on-esc-keydown="true" width="min(540px, 94vw)" :visible="mounted && visible" :header="t('title')"
-    :close-on-overlay-click="false" :close-btn="!saving" destroy-on-close @close="close">
+  <t-dialog class="acl-editor-dialog" placement="center" :close-on-esc-keydown="true" width="min(440px, 94vw)"
+    :visible="mounted && visible" :close-on-overlay-click="false" :close-btn="!saving" destroy-on-close @close="close">
+    <template #header>
+      <div class="acl-header">
+        <span class="acl-heading"><t-icon name="lock-on" size="16px" />{{ t('title') }}</span>
+        <span class="acl-subtitle" :title="documentTitle">{{ documentTitle }}</span>
+      </div>
+    </template>
     <div class="acl-dialog">
-      <strong class="acl-document">{{ documentTitle }}</strong>
-      <div class="acl-body">
-        <p v-if="loading">{{ t('loading') }}</p>
-        <template v-else-if="state">
-          <p class="acl-hint">{{ t('current') }} · <DocumentACLStatus :state="state" /></p>
-          <template v-if="state.mode === 'external'">
-            <p>{{ t('externalHint') }}</p>
-            <ACLSubjectSelector :tenant-id="tenantId" :subjects="subjects" disabled />
-          </template>
-          <template v-else>
-            <t-radio-group v-model="mode" :disabled="saving">
-              <t-radio value="inherit">{{ t('inherit') }}</t-radio>
-              <t-radio value="restricted">{{ t('restricted') }}</t-radio>
-            </t-radio-group>
-            <p class="acl-hint">{{ mode === 'inherit' ? t('inheritHint') : t('restrictedHint') }}</p>
-            <template v-if="mode === 'restricted'">
-              <ACLSubjectSelector :tenant-id="tenantId" :user-id="userId" :document-id="documentId" :kb-id="kbId"
-                :subjects="subjects" :disabled="saving" @update:subjects="subjects = $event" />
-            </template>
-          </template>
-        </template>
-      </div>
-      <p class="acl-hint" v-if="changed && mode === 'restricted'">{{ t('delta', { added: delta.added.length, removed: delta.removed.length }) }}</p>
-      <div v-if="warning" class="acl-warning">
-        <t-checkbox v-model="confirmed" :disabled="saving">{{ t(warning) }}</t-checkbox>
-        <p v-if="mode === 'restricted'" class="acl-hint">{{ t('recovery') }}</p>
-      </div>
-      <p v-if="error" class="acl-error" role="alert">{{ error }}</p>
+      <span v-if="loading" role="status">{{ t('loading') }}</span>
+      <template v-else-if="state?.mode === 'external'">
+        <DocumentACLStatus :state="state" />
+        <span>{{ t('externalHint') }}</span>
+        <ACLSubjectSelector :tenant-id="tenantId" :subjects="subjects" readonly />
+      </template>
+      <template v-else-if="state">
+        <span class="acl-field-label">{{ t('who') }}</span>
+        <t-radio-group v-model="mode" :disabled="saving" :aria-label="t('who')">
+          <t-radio value="inherit">{{ t('inherit') }}</t-radio>
+          <t-radio value="restricted">{{ t('restricted') }}</t-radio>
+        </t-radio-group>
+        <ACLSubjectSelector v-if="mode === 'restricted'" :tenant-id="tenantId" :user-id="userId" :document-id="documentId"
+          :kb-id="kbId" :subjects="subjects" :disabled="saving" @update:subjects="subjects = $event" />
+      </template>
+      <span v-if="error" class="acl-error" role="alert">{{ error }}</span>
     </div>
     <template #footer>
-      <div v-if="discard" class="acl-footer" role="alert">
-        <span>{{ t('unsaved') }}</span>
-        <t-button variant="outline" theme="danger" @click="emit('update:visible', false)">{{ t('discard') }}</t-button>
-        <t-button @click="discard = false">{{ t('continueEditing') }}</t-button>
-      </div>
-      <div v-else class="acl-footer">
+      <div class="acl-footer">
+        <span v-if="state && mode === 'restricted'" class="acl-count">{{ t('selected', { count: memberCount }) }}</span>
         <t-button v-if="reloadRequired && !saving" variant="text" @click="load">{{ t('reload') }}</t-button>
-        <t-button variant="outline" :disabled="saving" @click="close">{{ t(state?.mode === 'external' ? 'close' : 'cancel') }}</t-button>
-        <t-button v-if="state && state.mode !== 'external'" theme="primary" :loading="saving" :disabled="!canSave" @click="save">{{ t('save') }}</t-button>
+        <t-button variant="outline" theme="default" :disabled="saving" @click="close">{{ t(state?.mode === 'external' ? 'close' : 'cancel') }}</t-button>
+        <t-button v-if="state && state.mode !== 'external'" theme="primary" :loading="saving" :disabled="!canSave" @click="save()">{{ t('save') }}</t-button>
       </div>
     </template>
   </t-dialog>
+  <ACLRiskConfirm :visible="confirming" :warnings="warning ? [warning] : []" @cancel="confirming = false" @confirm="save(true)" />
 </template>
 
 <script setup lang="ts">
 import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
+import ACLRiskConfirm from './ACLRiskConfirm.vue'
 import ACLSubjectSelector from './ACLSubjectSelector.vue'
 import DocumentACLStatus from './DocumentACLStatus.vue'
 import { getDocumentACL, updateDocumentACL } from './documentAclApi'
-import { aclErrorKey, difference, accessWarning, hasChanges, buildUpdate, type ACLState, type ACLSubject } from './model'
+import { aclErrorKey, initialSubjects, accessWarning, hasChanges, buildUpdate, type ACLState, type ACLSubject } from './model'
 import { aclMessages } from './locales'
 
 const props = defineProps<{ visible: boolean; kbId?: string; documentId: string; documentTitle: string; tenantId: number; userId: string }>()
@@ -64,25 +56,23 @@ const subjects = ref<ACLSubject[]>([])
 const loading = ref(false)
 const saving = ref(false)
 const error = ref('')
-const confirmed = ref(false)
+const confirming = ref(false)
 const reloadRequired = ref(false)
-const discard = ref(false)
 // TDesign installs its Escape handler on the transition to visible.
 const mounted = ref(false)
 onMounted(() => { mounted.value = true })
-const delta = computed(() => difference(state.value?.subjects ?? [], subjects.value))
+const memberCount = computed(() => subjects.value.filter(s => s.type === 'user').length)
 const changed = computed(() => state.value && hasChanges(state.value, mode.value, subjects.value))
-const warning = computed(() => changed.value ? accessWarning(mode.value, subjects.value, props.userId) : '')
-const canSave = computed(() => changed.value && !saving.value && !loading.value && !reloadRequired.value && (!warning.value || confirmed.value))
-watch([mode, subjects], () => { confirmed.value = false; discard.value = false }, { flush: 'sync' })
+const warning = computed(() => changed.value && state.value ? accessWarning(mode.value, subjects.value, props.userId, state.value) : '')
+const canSave = computed(() => changed.value && !saving.value && !loading.value && !reloadRequired.value)
+watch([mode, subjects], () => { confirming.value = false }, { flush: 'sync' })
 let generation = 0
 
 async function load() {
   const current = ++generation
   state.value = null
-  discard.value = false
   reloadRequired.value = false
-  confirmed.value = false
+  confirming.value = false
   error.value = ''
   if (!props.visible || !props.documentId) return
   loading.value = true
@@ -92,15 +82,20 @@ async function load() {
     if (!['inherit', 'restricted', 'external'].includes(loaded.mode) || !Array.isArray(loaded.subjects) || !Number.isSafeInteger(loaded.version) || loaded.version < 0) throw new Error('invalid ACL response')
     state.value = loaded
     mode.value = loaded.mode === 'restricted' ? 'restricted' : 'inherit'
-    subjects.value = loaded.subjects.map(subject => ({ ...subject }))
+    subjects.value = initialSubjects(props.userId, loaded)
   } catch (e) {
     if (current !== generation) return
     reloadRequired.value = true
     error.value = t(aclErrorKey(e, 'loadFailed'))
   } finally { if (current === generation) loading.value = false }
 }
-async function save() {
-  if (!state.value || !canSave.value) return
+async function save(approved = false) {
+  if (!state.value || !canSave.value || approved !== confirming.value) return
+  if (warning.value && !approved) {
+    confirming.value = true
+    return
+  }
+  confirming.value = false
   error.value = ''
   const current = generation
   const id = props.documentId
@@ -122,23 +117,14 @@ async function save() {
   } finally { if (current === generation) saving.value = false }
 }
 function close() {
-  if (saving.value) return
-  if (changed.value) discard.value = true
-  else emit('update:visible', false)
+  if (!saving.value && !confirming.value) emit('update:visible', false)
 }
 watch(() => [props.visible, props.kbId, props.documentId, props.userId, props.tenantId] as const, () => { saving.value = false; void load() }, { immediate: true })
 onBeforeUnmount(() => { generation++ })
 </script>
 
-<style src="./acl-editor-dialog.css"></style>
 <style scoped>
-.acl-dialog { display: grid; gap: 14px; grid-template-columns: minmax(0, 1fr); }
-.acl-document { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
-.acl-body { display: grid; gap: 10px; grid-template-columns: minmax(0, 1fr); }
-.acl-warning { padding: 10px; border-radius: var(--td-radius-default); background: var(--td-warning-color-1); }
-.acl-warning .acl-hint { margin: 4px 0 0 24px; font-size: var(--app-text-sm); }
+.acl-dialog { display: grid; gap: 12px; grid-template-columns: minmax(0, 1fr); }
 .acl-dialog :deep(.t-radio-group) { display: flex; flex-wrap: wrap; gap: 8px; }
-.acl-dialog :deep(.t-checkbox__label) { white-space: normal; }
-.acl-hint { color: var(--td-text-color-secondary); margin: 0; }
-.acl-error { color: var(--td-error-color); margin: 0; }
+.acl-error { color: var(--td-error-color); }
 </style>

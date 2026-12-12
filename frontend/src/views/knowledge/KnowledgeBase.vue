@@ -1910,6 +1910,7 @@ const enqueueUploads = (
   files: File[],
   options: {
     processConfig?: KnowledgeProcessOverrides;
+    canManageDocumentACL?: boolean;
     documentACL?: UploadConfirmResult['documentACL'];
     tagIds?: string[];
     /** Destination folder confirmed in the upload dialog; '' is the root. */
@@ -1925,6 +1926,7 @@ const enqueueUploads = (
     targetFolder,
     tagIds: options.tagIds,
     processConfig: options.processConfig,
+    canManageDocumentACL: options.canManageDocumentACL,
     documentACL: options.documentACL,
     uploads: files.map(file => ({ file, fileName: buildUploadFileName(file, targetFolder) })),
   });
@@ -1990,6 +1992,7 @@ const handleUploadConfirmResult = async (result: UploadConfirmResult) => {
   if (files.length > 0) {
     enqueueUploads(files, {
       processConfig,
+      canManageDocumentACL: result.canManageDocumentACL,
       documentACL: result.documentACL,
       tagIds,
       targetFolder: result.targetFolder || ROOT_FOLDER_PATH,

@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
-import { planChange, accessWarning, hasChanges, buildUpdate, subjectKey, type ACLState } from './model.ts'
+import { initialSubjects, isManagementDisabled, planChange, accessWarning, hasChanges, buildUpdate, subjectKey, type ACLState } from './model.ts'
 
 const state: ACLState = { mode: 'restricted', status: 'active', version: 3, subjects: [{ type: 'user', id: 'a' }] }
 
@@ -47,5 +47,20 @@ test('batch operations preserve other grants and use each snapshot version', () 
   assert.equal(planChange(inherited, 'replace', [b]).update?.expected_version, 0)
   for (const action of ['add', 'remove', 'inherit', 'replace'] as const) {
     assert.equal(planChange({ ...initial, mode: 'external' }, action, [a]).update, undefined)
+  }
+})
+
+test('editing an existing restriction never adds the editor or warns about an already absent grant', () => {
+  assert.deepEqual(initialSubjects('me'), [{ type: 'user', id: 'me' }])
+  assert.deepEqual(initialSubjects('me', state), state.subjects)
+  assert.deepEqual(initialSubjects('me', { ...state, subjects: [] }), [])
+  assert.equal(accessWarning('restricted', [...state.subjects, { type: 'user', id: 'b' }], 'me', state), '')
+  assert.equal(accessWarning('restricted', [], 'me', state), 'emptyWarning')
+})
+
+test('only an unregistered management route allows uploads without access options', () => {
+  assert.equal(isManagementDisabled({ status: 404, message: '404 page not found' }), true)
+  for (const error of [undefined, new Error(), { status: 403 }, { status: 404 }, { status: 503 }]) {
+    assert.equal(isManagementDisabled(error), false)
   }
 })

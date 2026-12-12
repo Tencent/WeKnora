@@ -357,7 +357,7 @@ onBeforeUnmount(() => {
               @retry="store.retryItem"
               @open="openItem"
             >
-              <t-button v-if="group.batch.documentACL && item.transfer === 'uploaded' && item.knowledgeId"
+              <t-button v-if="group.batch.canManageDocumentACL && item.transfer === 'uploaded' && item.knowledgeId"
                 size="small" theme="primary" variant="text" :aria-label="aclT('settings') + ' · ' + item.name"
                 @click.stop="editing = { id: item.knowledgeId, title: item.name, kbId: group.batch.kbId }">
                 {{ aclT('settings') }}

@@ -21,6 +21,7 @@ export interface UploadConfirmReparseSource {
 
 export interface UploadConfirmResult {
   processConfig: KnowledgeProcessOverrides
+  canManageDocumentACL?: boolean
   documentACL?: { mode: 'restricted'; subjects: ACLSubject[] }
   mode: UploadConfirmMode
   tagIds?: string[]

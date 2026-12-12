@@ -55,10 +55,26 @@ export function aclErrorKey(error: unknown, fallback: 'loadFailed' | 'saveFailed
     ? 'busy' : 'conflict'
 }
 
-export function accessWarning(mode: ACLUpdate['mode'], subjects: ACLSubject[], userId: string) {
+// With management disabled Gin has no upload-options route. A registered
+// route also returns 404 (empty body) for missing or unavailable KBs.
+export function isManagementDisabled(error: unknown): boolean {
+  const response = error as { status?: number; message?: string } | null
+  return response?.status === 404 && response.message === '404 page not found'
+}
+
+// An inherited document has no explicit list. Start a new draft with the
+// editor selected, but never change an existing restriction, even an empty one.
+export function initialSubjects(userId: string, state?: ACLState): ACLSubject[] {
+  if (state && state.mode !== 'inherit') return state.subjects.map(s => ({ ...s }))
+  return userId ? [{ type: 'user', id: userId }] : []
+}
+
+export function accessWarning(mode: ACLUpdate['mode'], subjects: ACLSubject[], userId: string, before?: ACLState) {
   if (mode === 'inherit') return 'restoreWarning'
   if (!subjects.length) return 'emptyWarning'
-  return subjects.some(s => s.type === 'user' && s.id === userId) ? '' : 'selfWarning'
+  const includesMe = (list: ACLSubject[]) => list.some(s => s.type === 'user' && s.id === userId)
+  if (before?.mode === 'restricted' && !includesMe(before.subjects)) return ''
+  return includesMe(subjects) ? '' : 'selfWarning'
 }
 
 export function hasChanges(state: ACLState, mode: ACLUpdate['mode'], subjects: ACLSubject[]) {

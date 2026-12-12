@@ -24,7 +24,7 @@ const textOf = (el: Host): string => el.text + el.children.map(textOf).join('')
 const settle = async () => { for (let i = 0; i < 5; i++) { await Promise.resolve(); await vue.nextTick() } }
 
 test('adds active members and removes selected subjects without changing other grants', async t => {
-  const props = vue.reactive<{ tenantId: number; documentId?: string; subjects: model.ACLSubject[] }>({ tenantId: 7, subjects: [{ type: 'external_group', id: 'group', identity_namespace: 'corp' }] })
+  const props = vue.reactive<{ tenantId: number; documentId?: string; subjects: model.ACLSubject[] }>({ tenantId: 7, subjects: [] })
   const calls: number[] = []
   const documentCalls: Array<[string, string, number, string]> = []
   const exports: { default?: vue.Component } = {}
@@ -50,80 +50,58 @@ test('adds active members and removes selected subjects without changing other g
   } })
   const root = node('root')
   const app = renderer.createApp({ setup: () => () => vue.h(exports.default!, { ...props, 'onUpdate:subjects': (value: model.ACLSubject[]) => { props.subjects = value } }) })
-  for (const [name, tag] of [['t-input', 'input'], ['t-button', 'button'], ['t-select', 'select']]) app.component(name!, vue.defineComponent({ inheritAttrs: false, setup: (_p, { slots, attrs }) => () => vue.h(tag!, attrs, slots.default?.()) }))
+  for (const [name, tag] of [['t-checkbox', 'checkbox'], ['t-icon', 'icon'], ['t-input', 'input'], ['t-button', 'button'], ['t-select', 'select']]) app.component(name!, vue.defineComponent({ inheritAttrs: false, setup: (_p, { slots, attrs }) => () => vue.h(tag!, attrs, slots.default?.()) }))
   app.mount(root); t.after(() => app.unmount()); await new Promise(resolve => setTimeout(resolve, 250)); await settle()
   assert.deepEqual(calls, [7]); assert.equal(all(root).some(el => textOf(el) === 'Suspended'), false)
-  const add = all(root).find(el => el.type === 'button' && el.props['aria-label'] === 'add Alice'); assert.ok(add); await add.props.onClick(); await settle()
-  assert.deepEqual(JSON.parse(JSON.stringify(props.subjects)), [{ type: 'external_group', id: 'group', identity_namespace: 'corp' }, { type: 'user', id: 'u1' }])
-  const remove = all(root).find(el => el.type === 'button' && String(el.props['aria-label']).startsWith('remove subjectExternalGroup')); assert.ok(remove); await remove.props.onClick(); await settle()
-  assert.deepEqual(JSON.parse(JSON.stringify(props.subjects)), [{ type: 'user', id: 'u1' }])
+  const checkbox = (name: string) => {
+    const el = all(root).find(el => el.type === 'checkbox' && el.props['aria-label'] === name)
+    assert.ok(el, name)
+    return el
+  }
+  const toggle = async (name: string) => { checkbox(name).props.onChange(); await settle() }
+  const waitForLoad = async () => { await vue.nextTick(); await new Promise(resolve => setTimeout(resolve, 250)); await settle() }
+  await toggle('Alice')
+  assert.equal(checkbox('Alice').props.checked, true)
+  assert.equal(all(root).some(el => el.props.class === 'acl-advanced'), false)
 
-  // The same picker is scoped to the document after creation. An empty
-  // filtered page can still have more results in the native directory.
+  // A filtered page can be empty even when more candidates are available.
   props.documentId = 'doc-1'
-  await vue.nextTick()
-  await new Promise(resolve => setTimeout(resolve, 250))
-  await settle()
-  assert.deepEqual(calls, [7])
-  assert.deepEqual(documentCalls, [['doc-1', 'user', 1, '']])
+  await waitForLoad()
   const more = all(root).find(el => el.type === 'button' && textOf(el) === 'more')
   assert.ok(more)
   await more.props.onClick()
   await settle()
   assert.deepEqual(documentCalls, [['doc-1', 'user', 1, ''], ['doc-1', 'user', 2, '']])
-  const addDocumentUser = all(root).find(el => el.type === 'button' && el.props['aria-label'] === 'add Document candidate')
-  assert.ok(addDocumentUser)
-  await addDocumentUser.props.onClick()
-  await settle()
-  assert.deepEqual(JSON.parse(JSON.stringify(props.subjects)), [{ type: 'user', id: 'u1' }, { type: 'user', id: 'u3' }])
-
+  await toggle('Document candidate')
   const search = all(root).find(el => el.type === 'input')
   assert.ok(search)
   search.props['onUpdate:modelValue']('  bob  ')
-  await vue.nextTick()
-  await new Promise(resolve => setTimeout(resolve, 250))
-  await settle()
+  await waitForLoad()
   assert.deepEqual(documentCalls.at(-1), ['doc-1', 'user', 1, 'bob'])
+  assert.equal(all(root).some(el => el.type === 'checkbox'), false)
+  search.props['onUpdate:modelValue']('')
+  await waitForLoad()
+  assert.equal(checkbox('Document candidate').props.checked, true)
 
-  assert.ok(all(root).some(el => el.props['aria-label'] === 'remove Document candidate'))
+  all(root).find(el => el.props.class === 'acl-advanced')!.props.onClick()
+  await waitForLoad()
+  await toggle('api_key')
   const kindPicker = all(root).find(el => el.type === 'select')
   assert.ok(kindPicker)
-  for (const kind of ['api_key', 'mcp_endpoint'] as const) {
-    kindPicker.props['onUpdate:modelValue'](kind)
-    await vue.nextTick()
-    await new Promise(resolve => setTimeout(resolve, 250))
-    await settle()
-    assert.deepEqual(documentCalls.at(-1), ['doc-1', kind, 1, 'bob'])
-    const candidate = all(root).find(el => el.type === 'button' && el.props['aria-label'] === `add ${kind}`)
-    assert.ok(candidate)
-    await candidate.props.onClick()
-    await settle()
-  }
-  assert.deepEqual(JSON.parse(JSON.stringify(props.subjects)), [
-    { type: 'user', id: 'u1' }, { type: 'user', id: 'u3' },
-    { type: 'api_key', id: 'u3' }, { type: 'mcp_endpoint', id: 'u3' },
-  ])
-  const removeKey = all(root).find(el => el.type === 'button' && String(el.props['aria-label']).startsWith('remove subjectAPIKey'))
-  assert.ok(removeKey)
-  await removeKey.props.onClick()
-  await settle()
-  assert.deepEqual(JSON.parse(JSON.stringify(props.subjects)), [
-    { type: 'user', id: 'u1' }, { type: 'user', id: 'u3' }, { type: 'mcp_endpoint', id: 'u3' },
-  ])
-
+  kindPicker.props['onUpdate:modelValue']('mcp_endpoint')
+  await waitForLoad()
+  await toggle('mcp_endpoint')
+  await toggle('mcp_endpoint')
   kindPicker.props['onUpdate:modelValue']('external_group')
-  await vue.nextTick()
-  await new Promise(resolve => setTimeout(resolve, 250))
-  await settle()
-  for (const namespace of ['corp:a', 'corp:b']) {
-    const entry = all(root).find(el => el.type === 'button' && el.props['aria-label'] === `add ${namespace} · team`)
-    assert.ok(entry)
-    await entry.props.onClick()
-    await settle()
-  }
-  assert.deepEqual(JSON.parse(JSON.stringify(props.subjects.slice(-2))), [
+  await waitForLoad()
+  for (const namespace of ['corp:a', 'corp:b']) await toggle(namespace + ' · team')
+  assert.deepEqual(JSON.parse(JSON.stringify(props.subjects)), [
+    { type: 'user', id: 'u1' }, { type: 'user', id: 'u3' }, { type: 'api_key', id: 'u3' },
     { type: 'external_group', id: 'team', identity_namespace: 'corp:a' },
     { type: 'external_group', id: 'team', identity_namespace: 'corp:b' },
   ])
-
+  all(root).find(el => el.type === 'button' && textOf(el) === 'subjectUser')!.props.onClick()
+  await waitForLoad()
+  assert.equal(textOf(all(root).find(el => el.props.class === 'acl-badge')!), '3')
+  assert.equal(checkbox('Document candidate').props.checked, true)
 })

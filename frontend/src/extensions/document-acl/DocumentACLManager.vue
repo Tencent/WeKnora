@@ -30,7 +30,8 @@
     </div>
   </t-dialog>
   <DocumentACLBatchDialog v-if="batch" :targets="batch.items" :tenant-id="batch.tenant" :kb-id="kbId"
-    :user-id="auth.user?.id || ''" @close="finishBatch" @refresh="batch.saved = true; emit('saved')" />
+    :user-id="auth.user?.id || ''" @close="finishBatch"
+    @saved="count => MessagePlugin.success(t('batchSaved', { count }))" @refresh="batch.saved = true; emit('saved')" />
   <DocumentACLDialog :kb-id="kbId" v-if="target" :visible="true" :user-id="auth.user?.id || ''" :tenant-id="target.tenant"
     :document-id="target.id" :document-title="target.title" @update:visible="target = null" @saved="saved" />
 </template>
@@ -157,7 +158,7 @@ function openBatch(ids: Set<string>) {
   })
   batch.value = { items, tenant, fromDirectory: false, saved: false }
 }
-defineExpose({ open, canBatch, openBatch, batchLabel: computed(() => t('batchTitle')) })
+defineExpose({ open, canBatch, openBatch, batchLabel: computed(() => t('batchAction')) })
 
 watch([() => props.kbId, () => auth.user?.id, () => auth.effectiveTenantId], async ([kb], _, onCleanup) => {
   let stale = false

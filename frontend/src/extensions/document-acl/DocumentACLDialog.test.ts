@@ -35,13 +35,19 @@ async function fixture(get: (id: string) => Promise<model.ACLState>, put: (id: s
     if (name === './model') return model
     if (name === './locales') return { aclMessages: {} }
     if (name === './documentAclApi') return { getDocumentACL: get, updateDocumentACL: put }
+    if (name === './ACLRiskConfirm.vue') return { __esModule: true, default: vue.defineComponent({ inheritAttrs: false, setup: (_, { attrs }) => () => vue.h('risk', attrs) }) }
     if (name === './DocumentACLStatus.vue') return { __esModule: true, default: vue.defineComponent({ props: ['state'], setup: p => () => vue.h('status', { mode: p.state.mode }) }) }
     if (name === './ACLSubjectSelector.vue') return { __esModule: true, default: vue.defineComponent({ props: ['subjects', 'documentId'], emits: ['update:subjects'], setup: (p, { emit }) => () => vue.h('selector', { subjects: p.subjects, documentId: p.documentId, onSelect: (value: model.ACLSubject[]) => emit('update:subjects', value) }) }) }
     throw new Error(name)
   } })
   const root = node('root')
-  const app = renderer.createApp({ setup: () => () => vue.h(exports.default!, { ...props, ...(targets ? { targets, kbId: 'kb' } : {}), 'onUpdate:visible': (v: boolean) => { props.visible = v }, onSaved: (v: model.ACLState) => saved.push(v) }) })
-  for (const [name, tag] of [['t-checkbox', 'checkbox'], ['t-button', 'button'], ['t-radio-group', 'radio-group'], ['t-radio', 'radio'], ['t-radio-button', 'radio-button']]) app.component(name!, vue.defineComponent({ inheritAttrs: false, setup: (_p, { slots, attrs }) => () => vue.h(tag!, attrs, slots.default?.()) }))
+  const app = renderer.createApp({ setup: () => () => vue.h(exports.default!, {
+    ...(targets
+      ? { targets, kbId: 'kb', userId: props.userId, tenantId: props.tenantId, onClose: () => { props.visible = false } }
+      : { ...props, 'onUpdate:visible': (v: boolean) => { props.visible = v } }),
+    onSaved: (v: model.ACLState) => saved.push(v),
+  }) })
+  for (const [name, tag] of [['t-select', 'select'], ['t-icon', 'icon'], ['t-button', 'button'], ['t-radio-group', 'radio-group'], ['t-radio', 'radio'], ['t-radio-button', 'radio-button']]) app.component(name!, vue.defineComponent({ inheritAttrs: false, setup: (_p, { slots, attrs }) => () => vue.h(tag!, attrs, slots.default?.()) }))
   app.component('t-dialog', vue.defineComponent({
     inheritAttrs: false,
     setup: (_p, { slots, attrs }) => () => vue.h('dialog', attrs, [
@@ -53,7 +59,7 @@ async function fixture(get: (id: string) => Promise<model.ACLState>, put: (id: s
   if (targets) await settle()
   const find = (predicate: (el: Host) => boolean) => { const el = all(root).find(predicate); assert.ok(el); return el }
   const click = async (label: string) => { await find(el => el.type === 'button' && textOf(el) === label).props.onClick(); await settle() }
-  const confirm = async () => { find(el => el.type === 'checkbox').props['onUpdate:modelValue'](true); await settle() }
+  const confirm = async () => { await find(el => el.type === 'risk' && el.props.visible).props.onConfirm(); await settle() }
   const change = async () => { find(el => el.type === 'selector').props.onSelect([...restricted.subjects, { type: 'user', id: 'other' }]); await settle() }
   return { props, root, saved, find, click, confirm, change, close: () => app.unmount() }
 }
@@ -65,7 +71,7 @@ test('saves explicit empty access with the loaded version', async t => {
   assert.equal(selector.props.documentId, 'doc-a')
   await selector.props.onSelect([]); await settle(); await f.click('save')
   assert.equal(sent, undefined)
-  await f.confirm(); await f.click('save')
+  await f.confirm()
   assert.deepEqual(JSON.parse(JSON.stringify(sent)), { mode: 'restricted', expected_version: 4, subjects: [] }); assert.equal(f.saved[0]?.version, 5); assert.equal(f.props.visible, false)
 })
 test('saves machine and external subjects with their type and namespace', async t => {
@@ -79,8 +85,8 @@ test('saves machine and external subjects with their type and namespace', async 
   t.after(f.close)
   await f.find(el => el.type === 'selector').props.onSelect(subjects)
   await settle()
-  await f.confirm()
   await f.click('save')
+  await f.confirm()
   assert.deepEqual(JSON.parse(JSON.stringify(sent)), { mode: 'restricted', expected_version: 4, subjects })
 })
 test('external access is read only and version conflicts stay open', async t => {
@@ -106,8 +112,13 @@ test('no-op saves are skipped and risk confirmation expires when the selection c
   const selector = f.find(el => el.type === 'selector')
   selector.props.onSelect([{ type: 'user', id: 'other' }])
   await settle()
-  await f.confirm()
+  await f.click('save')
+  const risk = f.find(el => el.type === 'risk' && el.props.visible)
+  assert.deepEqual(Array.from(risk.props.warnings), ['selfWarning'])
   selector.props.onSelect([])
+  await settle()
+  assert.equal(risk.props.visible, false)
+  await risk.props.onConfirm()
   await settle()
   await f.click('save')
   assert.equal(calls, 0)
@@ -116,7 +127,6 @@ test('no-op saves are skipped and risk confirmation expires when the selection c
   await f.click('save')
   assert.equal(calls, 0)
   await f.confirm()
-  await f.click('save')
   assert.equal(f.saved[0]?.mode, 'inherit')
   assert.deepEqual(Array.from(f.saved[0]!.subjects), [])
 })
@@ -135,31 +145,42 @@ test('transient save errors keep the draft and allow retry without a reload', as
   assert.equal(f.saved[0]?.subjects.length, 2)
 })
 
-test('cancel protects unsaved changes and allows continuing or explicitly discarding', async t => {
-  const f = await fixture(async () => restricted, async () => { throw new Error('unexpected write') })
-  t.after(f.close)
-  await f.change(); await f.click('cancel')
-  assert.equal(f.props.visible, true)
-  await f.click('continueEditing')
-  assert.equal(f.find(el => el.type === 'selector').props.subjects.length, 2)
-  await f.click('cancel'); await f.click('discard')
-  assert.equal(f.props.visible, false)
-  assert.equal(f.saved.length, 0)
+test('cancel, close and Escape discard edits directly, with actions in the fixed footer', async t => {
+  for (const targets of [undefined, [{ id: 'doc-a', title: 'A' }]]) {
+    for (const trigger of ['cancel', 'close-btn', 'esc']) {
+      const f = await fixture(async () => restricted, async () => { throw new Error('unexpected write') }, targets)
+      t.after(f.close)
+      await f.change()
+      const footer = f.find(el => el.type === 'footer')
+      assert.deepEqual(all(footer).filter(el => el.type === 'button').map(textOf), ['cancel', targets ? 'apply' : 'save'])
+      if (trigger === 'cancel') await f.click('cancel')
+      else f.find(el => el.type === 'dialog').props.onClose({ trigger })
+      await settle()
+      assert.equal(f.props.visible, false)
+      assert.equal(f.saved.length, 0)
+    }
+  }
 })
 
-test('the close icon puts unsaved choices outside the scrollable body in both editors', async t => {
+test('new restrictions preselect me and batch replacement requires confirmation', async t => {
   for (const targets of [undefined, [{ id: 'doc-a', title: 'A' }]]) {
-    const f = await fixture(async () => restricted, async () => { throw new Error('unexpected write') }, targets)
+    let writes = 0
+    const f = await fixture(async () => ({ ...restricted, mode: 'inherit', subjects: [] }), async (_, value) => {
+      writes++
+      return { mode: value.mode, version: 5 }
+    }, targets)
     t.after(f.close)
-    await f.change()
-    f.find(el => el.type === 'dialog').props.onClose({ trigger: 'close-btn' })
+    if (targets) assert.equal(f.find(el => el.type === 'select').props.modelValue, 'replace')
+    else f.find(el => el.type === 'radio-group').props['onUpdate:modelValue']('restricted')
     await settle()
-    const footer = f.find(el => el.type === 'footer')
-    assert.match(textOf(footer), /unsaved/)
-    assert.deepEqual(all(footer).filter(el => el.type === 'button').map(textOf), ['discard', 'continueEditing'])
-    await f.click('continueEditing')
-    assert.equal(f.find(el => el.type === 'selector').props.subjects.length, 2)
-    assert.equal(f.saved.length, 0)
+    assert.deepEqual(JSON.parse(JSON.stringify(f.find(el => el.type === 'selector').props.subjects)), restricted.subjects)
+    await f.click(targets ? 'apply' : 'save')
+    if (targets) {
+      assert.equal(writes, 0)
+      await f.confirm()
+    }
+    assert.equal(writes, 1)
+    assert.equal(f.props.visible, false)
   }
 })
 
@@ -181,7 +202,7 @@ test('bulk preview skips ineligible rows and requires a fresh review of conflict
   }, targets)
   t.after(f.close)
   f.find(el => el.type === 'selector').props.onSelect([{ type: 'user', id: 'other' }])
-  await settle(); await f.click('preview')
+  await settle(); await f.click('details')
   assert.deepEqual(reads, ['a', 'b', 'c', 'd'])
   assert.equal(writes.length, 0)
   await f.click('apply')
@@ -189,8 +210,6 @@ test('bulk preview skips ineligible rows and requires a fresh review of conflict
   await f.click('retry')
   assert.deepEqual(reads, ['a', 'b', 'c', 'd', 'b'])
   await f.click('apply')
-  assert.equal(writes.length, 2)
-  await f.confirm(); await f.click('apply')
   assert.deepEqual(writes, [['a', 4], ['b', 4], ['b', 8]])
 })
 
@@ -203,8 +222,30 @@ test('bulk changes distinguish a busy document from a stale policy', async t => 
   }, targets)
   t.after(f.close)
   await f.change()
-  await f.click('preview')
   await f.click('apply')
-  const errors = all(f.root).filter(el => el.type === 'span' && el.props.class === 'error')
+  const errors = all(f.root).filter(el => el.type === 'span' && el.props.class === 'error' && !el.props.role)
   assert.deepEqual(errors.map(textOf), ['busy', 'busy', 'conflict'])
+})
+
+test('bulk removal of the last grant and restoration each need one confirmation', async t => {
+  for (const op of ['remove', 'inherit']) {
+    const writes: model.ACLUpdate[] = []
+    const f = await fixture(async () => restricted, async (_, update) => {
+      writes.push(update)
+      return { mode: update.mode, version: 5 }
+    }, [{ id: 'a', title: 'A' }])
+    t.after(f.close)
+    f.find(el => el.type === 'select').props['onUpdate:modelValue'](op)
+    await settle()
+    if (op === 'remove') f.find(el => el.type === 'selector').props.onSelect(restricted.subjects)
+    await settle()
+    await f.click('apply')
+    assert.equal(writes.length, 0)
+    const risk = f.find(el => el.type === 'risk' && el.props.visible)
+    assert.deepEqual(Array.from(risk.props.warnings), [op === 'remove' ? 'emptyWarning' : 'restoreWarning'])
+    await f.confirm()
+    assert.equal(writes.length, 1)
+    assert.equal(writes[0]?.mode, op === 'remove' ? 'restricted' : 'inherit')
+    assert.equal(writes[0]?.subjects.length, 0)
+  }
 })
