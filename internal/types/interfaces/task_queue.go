@@ -101,6 +101,13 @@ type TaskPendingOpsKnowledgeClaimer interface {
 		staleBefore time.Time) ([]*types.TaskPendingOp, error)
 }
 
+// TaskPendingOpsWikiRecoveryClaimer claims only a persisted plan's original
+// operation. It grants no source authority and does not relax the model budget.
+type TaskPendingOpsWikiRecoveryClaimer interface {
+	ClaimWikiSourceRecovery(ctx context.Context, kb, knowledge, plan string,
+		staleBefore time.Time) ([]*types.TaskPendingOp, error)
+}
+
 // TaskPendingOpsScopeCleaner is an optional extension for callers that need
 // to discard every durable pending operation owned by a deleted scope. It is
 // intentionally separate from TaskPendingOpsRepository so alternate queue
