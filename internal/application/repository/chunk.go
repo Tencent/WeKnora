@@ -846,7 +846,10 @@ func (r *chunkRepository) DeleteUnindexedChunks(
 	return chunks, nil
 }
 
-// ListAllFAQChunksByKnowledgeID lists all FAQ chunks for a knowledge ID (only essential fields for efficiency)
+// ListAllFAQChunksByKnowledgeID lists all FAQ chunks for a knowledge ID.
+// Loads the fields the FAQ replace planner compares (content hash, tag,
+// operational flags and FAQ metadata) so unchanged entries are reused instead
+// of being mistaken for changed ones; omits heavy content columns.
 // Uses batch query to handle large datasets
 func (r *chunkRepository) ListAllFAQChunksByKnowledgeID(
 	ctx context.Context,
@@ -860,7 +863,7 @@ func (r *chunkRepository) ListAllFAQChunksByKnowledgeID(
 	for {
 		var batchChunks []*types.Chunk
 		if err := r.db.WithContext(ctx).
-			Select("id, content_hash").
+			Select("id, content_hash, tag_id, is_enabled, flags, metadata").
 			Where("tenant_id = ? AND knowledge_id = ? AND chunk_type = ?", tenantID, knowledgeID, types.ChunkTypeFAQ).
 			Offset(offset).
 			Limit(batchSize).
