@@ -2,13 +2,13 @@ package repository
 
 import (
 	"context"
-	"encoding/json"
 	"errors"
 	"fmt"
 	"strings"
 	"time"
 
 	"github.com/Tencent/WeKnora/internal/common"
+	"github.com/Tencent/WeKnora/internal/database/dialect"
 	"github.com/Tencent/WeKnora/internal/types"
 	"github.com/Tencent/WeKnora/internal/types/interfaces"
 	"gorm.io/gorm"
@@ -84,7 +84,7 @@ func (r *chunkRepository) CreateChunks(ctx context.Context, chunks []*types.Chun
 		// pre-assigned from MAX(seq_id). Doing it inside the write transaction
 		// keeps the read and the insert on the same connection.
 		// PostgreSQL uses a DB sequence — skip to avoid duplicate key races.
-		if tx.Name() == "sqlite" {
+		if dialect.IsSQLite(tx) {
 			if err := types.AssignChunkSeqIDs(tx, chunks); err != nil {
 				return fmt.Errorf("failed to assign chunk seq_ids: %w", err)
 			}
@@ -303,8 +303,8 @@ func (r *chunkRepository) listPagedChunks(
 			}
 
 			// FAQ type: search based on searchField
-			// 根据数据库类型使用不同的 JSON 查询语法
-			isPostgres := db.Dialector.Name() == "postgres"
+			// Use PostgreSQL JSONB operators or SQLite JSON functions.
+			isPostgres := dialect.IsPostgres(db)
 
 			switch searchField {
 			case "standard_question":
@@ -312,8 +312,6 @@ func (r *chunkRepository) listPagedChunks(
 				if isPostgres {
 					db = db.Where("metadata->>'standard_question' ILIKE ? ESCAPE ?", like, likeEscapeChar)
 				} else {
-					// MySQL: metadata->>'$.standard_question' (MySQL 5.7.13+)
-					// 也可以用 JSON_UNQUOTE(JSON_EXTRACT(metadata, '$.standard_question'))
 					db = db.Where("metadata->>'$.standard_question' LIKE ? ESCAPE ?", like, likeEscapeChar)
 				}
 			case "similar_questions":
@@ -337,7 +335,7 @@ func (r *chunkRepository) listPagedChunks(
 					db = db.Where("(content ILIKE ? ESCAPE ? OR metadata::text ILIKE ? ESCAPE ?)",
 						like, likeEscapeChar, like, likeEscapeChar)
 				} else {
-					db = db.Where("(content LIKE ? ESCAPE ? OR CAST(metadata AS CHAR) LIKE ? ESCAPE ?)",
+					db = db.Where("(content LIKE ? ESCAPE ? OR CAST(metadata AS TEXT) LIKE ? ESCAPE ?)",
 						like, likeEscapeChar, like, likeEscapeChar)
 				}
 			}
@@ -637,7 +635,7 @@ func (r *chunkRepository) UpdateChunks(ctx context.Context, chunks []*types.Chun
 			batch := chunks[start:end]
 
 			var err error
-			if tx.Name() == "postgres" {
+			if dialect.IsPostgres(tx) {
 				err = updateChunksPostgres(tx, batch)
 			} else {
 				err = updateChunksRowByRow(tx, batch)
@@ -721,7 +719,7 @@ func (r *chunkRepository) UpdateChunkFieldsByIDs(
 		updates[column] = value
 	}
 	if _, ok := updates["updated_at"]; !ok {
-		updates["updated_at"] = time.Now()
+		updates["updated_at"] = time.Now().UTC()
 	}
 
 	return r.db.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
@@ -1050,28 +1048,14 @@ func (r *chunkRepository) FindFAQChunkWithDuplicateQuestion(
 			},
 			excludeChunkID)
 
-	switch r.db.Name() {
-	case "mysql":
-		// MySQL 5.7+: JSON_EXTRACT for standard_question, JSON_CONTAINS for similar_questions
-		parts := []string{
-			"JSON_UNQUOTE(JSON_EXTRACT(metadata, '$.standard_question')) IN ?",
-		}
-		args := []interface{}{questions}
-		for _, q := range questions {
-			parts = append(parts,
-				"JSON_CONTAINS(metadata, ?, '$.similar_questions')")
-			jsonVal, _ := json.Marshal(q)
-			args = append(args, string(jsonVal))
-		}
-		db = db.Where(strings.Join(parts, " OR "), args...)
-	case "postgres":
+	if dialect.IsPostgres(r.db) {
 		db = db.Where(
 			"(metadata->>'standard_question' IN ? OR EXISTS ("+
 				"SELECT 1 FROM jsonb_array_elements_text("+
 				"COALESCE(metadata->'similar_questions', '[]'::jsonb)) elem "+
 				"WHERE elem.value IN ?))",
 			questions, questions)
-	default: // sqlite
+	} else {
 		db = db.Where(
 			"(json_extract(metadata, '$.standard_question') IN ? OR EXISTS ("+
 				"SELECT 1 FROM json_each("+
@@ -1198,7 +1182,7 @@ func (r *chunkRepository) UpdateChunkFlagsBatch(
 	}
 
 	nowFunc := "NOW()"
-	if r.db.Dialector.Name() == "sqlite" {
+	if dialect.IsSQLite(r.db) {
 		nowFunc = "datetime('now')"
 	}
 	sql := fmt.Sprintf(`
@@ -1252,7 +1236,7 @@ func (r *chunkRepository) UpdateChunkFieldsByTagID(
 
 	// Build update query
 	updates := map[string]interface{}{
-		"updated_at": time.Now(),
+		"updated_at": time.Now().UTC(),
 	}
 
 	if isEnabled != nil {
@@ -1499,13 +1483,8 @@ func (r *chunkRepository) ListRecommendedFAQChunks(
 	}
 	query = query.Where("("+strings.Join(scopeClauses, " OR ")+")", scopeArgs...)
 
-	orderClause := "RANDOM()"
-	if r.db.Dialector.Name() == "mysql" {
-		orderClause = "RAND()"
-	}
-
 	if err := query.
-		Order(orderClause).
+		Order("RANDOM()").
 		Limit(limit).
 		Find(&chunks).Error; err != nil {
 		return nil, err
@@ -1545,33 +1524,22 @@ func (r *chunkRepository) ListRecentDocumentChunksWithQuestions(
 		baseQuery = baseQuery.Where("knowledge_base_id IN ?", kbIDs)
 	}
 
-	orderClause := "RANDOM()"
-	if r.db.Dialector.Name() == "mysql" {
-		orderClause = "RAND()"
-	}
-
 	// Query chunks that have non-empty generated_questions in metadata
-	switch r.db.Name() {
-	case "postgres":
+	if dialect.IsPostgres(r.db) {
 		if err := baseQuery.
-			Where("metadata IS NOT NULL AND metadata::text != '{}' AND jsonb_array_length(COALESCE(metadata->'generated_questions', '[]'::jsonb)) > 0").
-			Order(orderClause).
+			Where(
+				"metadata IS NOT NULL AND metadata::text != '{}' AND " +
+					"jsonb_array_length(COALESCE(metadata->'generated_questions', '[]'::jsonb)) > 0",
+			).
+			Order("RANDOM()").
 			Limit(limit).
 			Find(&chunks).Error; err != nil {
 			return nil, err
 		}
-	case "mysql":
-		if err := baseQuery.
-			Where("metadata IS NOT NULL AND JSON_LENGTH(JSON_EXTRACT(metadata, '$.generated_questions')) > 0").
-			Order(orderClause).
-			Limit(limit).
-			Find(&chunks).Error; err != nil {
-			return nil, err
-		}
-	default: // sqlite
+	} else {
 		if err := baseQuery.
 			Where("metadata IS NOT NULL AND json_array_length(json_extract(metadata, '$.generated_questions')) > 0").
-			Order(orderClause).
+			Order("RANDOM()").
 			Limit(limit).
 			Find(&chunks).Error; err != nil {
 			return nil, err

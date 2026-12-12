@@ -71,7 +71,7 @@ const props = defineProps<{
 }>();
 
 const emit = defineEmits<{
-  (e: 'acl-saved'): void;
+  (e: 'open-acl', item: KnowledgeItem): void;
   (e: 'open', item: KnowledgeItem): void;
   (e: 'toggle-row', id: string, checked: boolean, shiftKey: boolean): void;
   (e: 'toggle-all', checked: boolean): void;
@@ -337,8 +337,8 @@ const handleAction = (action: 'download' | 'edit' | 'reparse' | 'cancel-parse' |
             <div class="row-title-line">
               <button type="button" class="row-file-name" :title="item.description ? `${item.file_name}\n${item.description}` : item.file_name"
                 @click.stop="emit('open', item)">{{ item.file_name }}</button>
-              <DocumentACLControl v-if="item.document_acl" :state="item.document_acl" :document-id="item.id"
-                :document-title="item.original_file_name || item.file_name || item.id" @saved="emit('acl-saved')" />
+              <DocumentACLControl v-if="item.document_acl" :state="item.document_acl"
+                :document-title="item.original_file_name || item.file_name || item.id" @open="emit('open-acl', item)" />
             </div>
             <span class="row-file-meta">
               <span class="row-source"><t-icon :name="getSourceInfo(item).icon" />{{ getSourceInfo(item).label }}</span>
@@ -418,6 +418,7 @@ const handleAction = (action: 'download' | 'edit' | 'reparse' | 'cancel-parse' |
                   <span>{{ t('knowledgeBase.tagEditDialogHeading') }}</span>
                 </button>
                 <DocumentActionMenu
+                  @access="moreOpen = null; emit('open-acl', item)"
                   :item="item"
                   :can-download="canDownload"
                   :can-mutate-knowledge="canMutateKnowledge"

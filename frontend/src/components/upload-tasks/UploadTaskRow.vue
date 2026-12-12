@@ -107,6 +107,7 @@ const handleRowClick = () => {
       </span>
       <span class="row-meta" :title="reason || undefined">{{ meta }}</span>
     </span>
+    <slot />
     <span class="row-end">
       <span class="row-status" :class="{ 'has-action': !!action }" aria-hidden="true">
         <ProgressRing v-if="phase === 'uploading'" :value="ratio" :size="20" :stroke="2.5" />

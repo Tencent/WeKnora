@@ -19,6 +19,8 @@ type wikiWritePageTool struct {
 	routes           *WikiRouteResolver
 	searchTargets    types.SearchTargets
 	scopeEnforced    bool
+	kbTenantIDs      map[string]uint64
+	tenantEnforced   bool
 }
 
 // NewWikiWritePageTool creates a new wiki_write_page tool
@@ -90,6 +92,21 @@ func NewWikiWritePageTool(
 func (t *wikiWritePageTool) WithSearchTargets(searchTargets types.SearchTargets) *wikiWritePageTool {
 	t.searchTargets = searchTargets
 	t.scopeEnforced = true
+	return t
+}
+
+// WithKnowledgeBaseTenants binds already-authorized writable knowledge bases
+// to their owning workspaces. A shared KB may be writable by a caller from a
+// different workspace, so page ownership must come from the target KB rather
+// than from the execution tenant.
+func (t *wikiWritePageTool) WithKnowledgeBaseTenants(tenantIDs map[string]uint64) *wikiWritePageTool {
+	t.kbTenantIDs = make(map[string]uint64, len(tenantIDs))
+	for kbID, tenantID := range tenantIDs {
+		if kbID != "" && tenantID != 0 {
+			t.kbTenantIDs[kbID] = tenantID
+		}
+	}
+	t.tenantEnforced = true
 	return t
 }
 
@@ -207,7 +224,18 @@ func (t *wikiWritePageTool) Execute(ctx context.Context, args json.RawMessage) (
 		action = "updated"
 	} else {
 		// Create
+		tenantID := uint64(0)
+		if t.tenantEnforced {
+			tenantID = t.kbTenantIDs[kbID]
+			if tenantID == 0 {
+				return &types.ToolResult{
+					Success: false,
+					Error:   "Failed to resolve wiki target workspace",
+				}, nil
+			}
+		}
 		newPage := &types.WikiPage{
+			TenantID:        tenantID,
 			KnowledgeBaseID: kbID,
 			Slug:            params.Slug,
 			Title:           params.Title,

@@ -122,7 +122,7 @@ func (r *tenantSandboxConfigRepository) Update(
 			"description":  e.Description,
 			"sandbox_type": e.SandboxType,
 			"config":       e.Config,
-			"updated_at":   time.Now(),
+			"updated_at":   time.Now().UTC(),
 		}).Error
 }
 
@@ -147,6 +147,7 @@ var ErrSandboxConfigCordoned = errors.New("sandbox config is being modified by a
 func (r *tenantSandboxConfigRepository) SetCordon(
 	ctx context.Context, tenantID uint64, id string, at time.Time,
 ) error {
+	at = at.UTC()
 	result := r.db.WithContext(ctx).
 		Model(&types.TenantSandboxConfigEntity{}).
 		Where("tenant_id = ? AND id = ?", tenantID, id).
@@ -166,8 +167,8 @@ func (r *tenantSandboxConfigRepository) RefreshCordon(
 ) error {
 	result := r.db.WithContext(ctx).
 		Model(&types.TenantSandboxConfigEntity{}).
-		Where("tenant_id = ? AND id = ? AND cordoned_at = ?", tenantID, id, previous).
-		Update("cordoned_at", next)
+		Where("tenant_id = ? AND id = ? AND cordoned_at = ?", tenantID, id, previous.UTC()).
+		Update("cordoned_at", next.UTC())
 	if result.Error != nil {
 		return result.Error
 	}
@@ -191,6 +192,6 @@ func (r *tenantSandboxConfigRepository) ClearCordonIf(
 ) error {
 	return r.db.WithContext(ctx).
 		Model(&types.TenantSandboxConfigEntity{}).
-		Where("tenant_id = ? AND id = ? AND cordoned_at = ?", tenantID, id, at).
+		Where("tenant_id = ? AND id = ? AND cordoned_at = ?", tenantID, id, at.UTC()).
 		Update("cordoned_at", nil).Error
 }

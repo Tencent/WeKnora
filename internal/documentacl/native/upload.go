@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"io"
 	"net/http"
+	"strconv"
 	"strings"
 
 	"github.com/Tencent/WeKnora/internal/application/access"
@@ -24,6 +25,7 @@ type uploadAccess struct {
 // RegisterUploads reuses the original upload handlers and native KB write guards.
 // A separate path prevents an older server from ignoring a restricted upload.
 func (h *ManagementHTTP) RegisterUploads(group *gin.RouterGroup, fileHandler, urlHandler gin.HandlerFunc) {
+	group.GET("/restricted", h.restrictedReferences)
 	group.GET("/upload-options", func(c *gin.Context) {
 		ctx := c.Request.Context()
 		if h.UploadBases == nil {
@@ -113,4 +115,31 @@ func CanReuseUpload(ctx context.Context, kb, id string) bool {
 	}
 	ok, err := CheckBatchIDs(ctx, kb, []string{id})
 	return err == nil && ok
+}
+
+func (h *ManagementHTTP) restrictedReferences(c *gin.Context) {
+	c.Header("Cache-Control", "private, no-store")
+	page, err := strconv.Atoi(c.DefaultQuery("page", "1"))
+	if err != nil || page < 1 || page > 1000000 {
+		respondError(c, store.ErrInvalid)
+		return
+	}
+	if h.UploadBases == nil || h.Summaries == nil {
+		c.AbortWithStatus(http.StatusServiceUnavailable)
+		return
+	}
+	ctx := c.Request.Context()
+	kb, err := h.UploadBases.GetKnowledgeBaseByIDOnly(ctx, c.Param("id"))
+	if err != nil || kb == nil || kb.ID != c.Param("id") || !canRestrictUpload(ctx, kb) {
+		c.AbortWithStatus(http.StatusForbidden)
+		return
+	}
+	caller := types.CallerFromContext(ctx)
+	items, more, err := h.Summaries.RestrictedReferences(ctx, int64(kb.TenantID), kb.ID, caller.UserID,
+		caller.Role.HasPermission(types.TenantRoleAdmin), page)
+	if err != nil {
+		respondError(c, err)
+		return
+	}
+	c.JSON(http.StatusOK, gin.H{"items": items, "has_more": more})
 }

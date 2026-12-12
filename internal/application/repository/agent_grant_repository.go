@@ -46,11 +46,14 @@ func (r *agentGrantRepository) SaveGrant(ctx context.Context, grant *types.Agent
 	if grant.Risk == "" {
 		grant.Risk = "write"
 	}
-	now := time.Now()
+	now := time.Now().UTC()
 	if grant.CreatedAt.IsZero() {
 		grant.CreatedAt = now
+	} else {
+		grant.CreatedAt = grant.CreatedAt.UTC()
 	}
 	grant.UpdatedAt = now
+	grant.ExpiresAt = normalizeTimePtrUTC(grant.ExpiresAt)
 	err := r.db.WithContext(ctx).Clauses(clause.OnConflict{
 		Columns: []clause.Column{
 			{Name: "tenant_id"}, {Name: "user_id"}, {Name: "scope"}, {Name: "scope_id"}, {Name: "grant_key"},
@@ -75,7 +78,7 @@ func (r *agentGrantRepository) SaveGrant(ctx context.Context, grant *types.Agent
 
 func (r *agentGrantRepository) TouchGrant(ctx context.Context, id string, at time.Time) error {
 	return r.db.WithContext(ctx).Model(&types.AgentGrant{}).Where("id = ?", id).
-		UpdateColumn("last_used_at", at).Error
+		UpdateColumn("last_used_at", normalizeTimeUTC(at)).Error
 }
 
 func (r *agentGrantRepository) ListGrants(
@@ -96,9 +99,10 @@ func (r *agentGrantRepository) ListGrants(
 func (r *agentGrantRepository) RevokeGrant(
 	ctx context.Context, tenantID uint64, userID, id string, at time.Time,
 ) (bool, error) {
+	atUTC := normalizeTimeUTC(at)
 	res := r.db.WithContext(ctx).Model(&types.AgentGrant{}).
 		Where("id = ? AND tenant_id = ? AND user_id = ? AND revoked_at IS NULL", id, tenantID, userID).
-		Updates(map[string]interface{}{"revoked_at": at, "updated_at": at})
+		Updates(map[string]interface{}{"revoked_at": atUTC, "updated_at": atUTC})
 	if res.Error != nil {
 		return false, fmt.Errorf("revoke agent grant: %w", res.Error)
 	}

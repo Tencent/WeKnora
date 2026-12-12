@@ -158,19 +158,33 @@
 
             <div class="config-panel">
               <div class="content-wrapper upload-confirm-content">
-                  <div v-show="activeSection === 'tags'" class="section">
-                    <div v-if="aclAvailable && (localFiles.length || localUrls.length)" class="section-content">
-                      <div class="section-header"><h2 class="section-title">{{ aclT('uploadTitle') }}</h2></div>
-                      <t-radio-group v-model="aclMode">
-                        <t-radio value="inherit">{{ aclT('inherit') }}</t-radio>
-                        <t-radio value="restricted">{{ aclT('restricted') }}</t-radio>
-                      </t-radio-group>
-                      <p class="field-hint">{{ aclMode === 'restricted' ? aclT('restrictedHint') : aclT('inheritHint') }}</p>
-                      <template v-if="aclMode === 'restricted'">
-                        <ACLSubjectSelector :tenant-id="aclTenant" :subjects="aclSubjects" @update:subjects="aclSubjects = $event" @load-error="aclLoadError = true" />
-                        <p v-if="aclLoadError" class="field-hint field-hint--error">{{ aclT('loadFailed') }}</p>
+                  <div v-if="aclAvailable || aclPending || aclLoadError" v-show="activeSection === 'access'" class="section">
+                    <div class="section-content">
+                      <div class="section-header">
+                        <h2 class="section-title">{{ aclT('uploadTitle') }}</h2>
+                        <p class="section-desc">{{ aclT('batch', {count: batchItemCount}) }}</p>
+                      </div>
+                      <p v-if="aclPending" role="status">{{ aclT('loading') }}</p>
+                      <p v-else-if="aclLoadError" role="alert">{{ aclT('optionsFailed') }}
+                        <t-button variant="text" @click="loadACLOptions">{{ aclT('reload') }}</t-button>
+                      </p>
+                      <template v-else>
+                        <t-radio-group v-model="aclMode">
+                          <t-radio value="inherit">{{ aclT('inherit') }}</t-radio>
+                          <t-radio value="restricted">{{ aclT('restricted') }}</t-radio>
+                        </t-radio-group>
+                        <p class="field-hint">{{ aclMode === 'restricted' ? aclT('restrictedHint') : aclT('inheritHint') }}</p>
+                        <template v-if="aclMode === 'restricted'">
+                          <ACLSubjectSelector :tenant-id="aclTenant" :user-id="aclUserId" :subjects="aclSubjects" @update:subjects="aclSubjects = $event" />
+                          <div v-if="aclWarning" class="acl-warning">
+                            <t-checkbox v-model="aclConfirmed">{{ aclT(aclWarning) }}</t-checkbox>
+                            <p class="field-hint">{{ aclT('recovery') }}</p>
+                          </div>
+                        </template>
                       </template>
                     </div>
+                  </div>
+                  <div v-show="activeSection === 'tags'" class="section">
                     <div class="section-content">
                       <div class="section-header">
                         <h2 class="section-title">{{ t('uploadConfirm.tabTags') }}</h2>
@@ -678,7 +692,9 @@
 
 <script setup lang="ts">
 import { ref, computed, watch, nextTick } from 'vue'
-import { get } from '@/utils/request'
+import { getUploadOptions } from '@/extensions/document-acl/documentAclApi'
+import { accessWarning } from '@/extensions/document-acl/model'
+import { useAuthStore } from '@/stores/auth'
 import ACLSubjectSelector from '@/extensions/document-acl/ACLSubjectSelector.vue'
 import type { ACLSubject } from '@/extensions/document-acl/model'
 import { aclMessages } from '@/extensions/document-acl/locales'
@@ -730,7 +746,7 @@ async function loadImageAttrSchema(kbId: string) {
   }
 }
 
-type ConfigSectionKey = 'tags' | 'parser' | 'chunking' | 'multimodal' | 'asr' | 'summary' | 'question' | 'graph'
+type ConfigSectionKey = 'access' | 'tags' | 'parser' | 'chunking' | 'multimodal' | 'asr' | 'summary' | 'question' | 'graph'
 type IssueSectionKey = 'multimodal' | 'asr'
 
 interface ChunkingUIConfig {
@@ -842,26 +858,39 @@ const aclSubjects = ref<ACLSubject[]>([])
 const aclAvailable = ref(false)
 const aclTenant = ref(0)
 const aclLoadError = ref(false)
+const aclPending = ref(false)
+const aclConfirmed = ref(false)
+const aclUserId = computed(() => useAuthStore().user?.id || '')
+const aclWarning = computed(() => aclMode.value === 'restricted' ? accessWarning(aclMode.value, aclSubjects.value, aclUserId.value) : '')
+watch([aclMode, aclSubjects, aclUserId], () => { aclConfirmed.value = false }, { flush: 'sync' })
 let aclGeneration = 0
 async function loadACLOptions() {
   const current = ++aclGeneration
   aclAvailable.value = false
+  aclPending.value = false
   aclMode.value = 'inherit'
   aclSubjects.value = []
   aclLoadError.value = false
-  if (props.mode !== 'file' || !props.kbInfo?.id) return
+  if (!props.visible || props.mode !== 'file' || !props.kbInfo?.id) return
+  aclPending.value = true
   try {
-    const options = await get<{can_restrict: boolean; tenant_id: number}>(`/api/v1/extensions/document-acl/knowledge-bases/${encodeURIComponent(props.kbInfo.id)}/upload-options`)
-    if (current === aclGeneration && props.visible && options.can_restrict && options.tenant_id > 0) {
-      aclTenant.value = options.tenant_id
-      aclAvailable.value = true
+    const options = await getUploadOptions(props.kbInfo.id)
+    if (current !== aclGeneration) return
+    aclTenant.value = options.tenant_id
+    aclAvailable.value = options.can_restrict
+  } catch (e) {
+    if (current !== aclGeneration) return
+    // 404 is the native build with management disabled. Other failures must
+    // not silently submit sensitive files through the ordinary upload route.
+    aclLoadError.value = ![403, 404].includes((e as { status?: number })?.status ?? 0)
+  } finally {
+    if (current === aclGeneration) {
+      aclPending.value = false
+      if (aclLoadError.value) activeSection.value = 'access'
+      else if (!aclAvailable.value && activeSection.value === 'access') activeSection.value = 'tags'
     }
-  } catch { /* The unextended upstream upload remains available. */ }
+  }
 }
-watch(() => [props.visible, props.kbInfo?.id] as const, ([visible]) => {
-  if (visible) void loadACLOptions()
-  else aclGeneration++
-}, { immediate: true })
 
 const localFiles = ref<File[]>([])
 const localUrls = ref<string[]>([])
@@ -871,6 +900,7 @@ const tagsLoading = ref(false)
 const tagsLoadFailed = ref(false)
 const chunkingMoreOpen = ref(false)
 const activeSection = ref<ConfigSectionKey>('tags')
+watch([() => props.visible, () => props.kbInfo?.id, () => props.mode], () => { void loadACLOptions() }, { immediate: true })
 const uiState = ref<UploadUIState>(createDefaultUIState())
 // Destination folder for this batch. Pre-filled from the sidebar tree, but
 // editable here so browsing a folder never silently decides where files land.
@@ -1128,6 +1158,9 @@ const navItems = computed(() => {
   }
 
   if (props.mode !== 'reparse') {
+    if (aclAvailable.value || aclPending.value || aclLoadError.value) {
+      push('access', 'lock-on', aclT('title'), aclLoadError.value || (!!aclWarning.value && !aclConfirmed.value))
+    }
     push('tags', 'tag', t('uploadConfirm.tabTags'))
   }
   push('parser', 'file-search', t('settings.parserEngine'))
@@ -1157,6 +1190,10 @@ function getSectionNavStatus(
   issue?: boolean,
 ): { status: string; statusTone?: 'warning' | 'error' | 'muted' } {
   switch (key) {
+    case 'access':
+      if (aclPending.value) return { status: aclT('loading') }
+      if (aclLoadError.value) return { status: aclT('reload'), statusTone: 'error' }
+      return { status: aclMode.value === 'inherit' ? aclT('inheritShort') : aclT('count', { count: aclSubjects.value.length }) }
     case 'tags':
       if (selectedTagIds.value.length === 0) {
         return { status: t('uploadConfirm.summaryNoTags'), statusTone: 'muted' }
@@ -1235,7 +1272,8 @@ function getSectionNavStatus(
 }
 
 const canConfirm = computed(() => {
-  if (aclMode.value === 'restricted' && (aclLoadError.value || !aclAvailable.value)) return false
+  if (aclPending.value || aclLoadError.value) return false
+  if (aclMode.value === 'restricted' && (!aclAvailable.value || (aclWarning.value && !aclConfirmed.value))) return false
   if (props.mode === 'file' && batchItemCount.value === 0) return false
   if (props.mode === 'manual' && !props.manualPreview?.content?.trim()) return false
   if (hasImages.value) {
@@ -1258,7 +1296,7 @@ function getDefaultSection(): ConfigSectionKey {
   if (props.mode === 'reparse') return 'parser'
   if (issueSectionKeys.value.has('multimodal')) return 'multimodal'
   if (issueSectionKeys.value.has('asr')) return 'asr'
-  return 'tags'
+  return aclAvailable.value || aclPending.value || aclLoadError.value ? 'access' : 'tags'
 }
 
 function goToSection(key: ConfigSectionKey) {
@@ -1688,6 +1726,7 @@ const handleCancel = () => {
 const imagePipelineInvalid = ref(false)
 
 const handleConfirm = () => {
+  if (!canConfirm.value) return
   if (props.mode === 'file' && batchItemCount.value === 0) {
     MessagePlugin.warning(t('uploadConfirm.noItems'))
     return
@@ -1712,7 +1751,7 @@ const handleConfirm = () => {
     emit('confirm', {
       processConfig,
       mode: 'file',
-      documentACL: aclMode.value === 'restricted' && aclAvailable.value ? { mode: 'restricted', subjects: aclSubjects.value.map(subject => ({ ...subject })) } : undefined,
+      documentACL: aclMode.value === 'restricted' ? { mode: 'restricted', subjects: aclSubjects.value.map(subject => ({ ...subject })) } : undefined,
       tagIds: [...selectedTagIds.value],
       files: [...localFiles.value],
       urls: [...localUrls.value],
@@ -1724,6 +1763,14 @@ const handleConfirm = () => {
 </script>
 
 <style lang="less" scoped>
+.acl-warning {
+  margin-top: 12px;
+  padding: 10px;
+  background: var(--td-warning-color-1);
+  border-radius: var(--td-radius-default);
+  :deep(.t-checkbox__label) { white-space: normal; }
+}
+
 // 图片属性面板（可观察属性 / OCR 触发条件 / 观察失败兜底）
 // 文案全部来自后端属性注册表（人话名 + 每个取值的含义），前端只做翻译覆盖，
 // 因此新增属性无需改这里。与知识库编辑器同款：铺在所在设置区里、不套独立底色块。

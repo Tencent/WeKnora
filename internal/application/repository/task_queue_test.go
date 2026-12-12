@@ -985,13 +985,13 @@ func TestTaskPendingOps_DrainUnclaimedAndReleaseSparesLiveDocuments(t *testing.T
 	} {
 		require.NoError(t, repo.Enqueue(ctx, op))
 	}
-	staleBefore := time.Now().Add(-time.Hour)
+	staleBefore := time.Now().UTC().Add(-time.Hour)
 	claim := func(where string, at time.Time) {
-		require.NoError(t, db.Exec(`UPDATE task_pending_ops SET claimed_at = ? WHERE `+where, at).Error)
+		require.NoError(t, db.Exec(`UPDATE task_pending_ops SET claimed_at = ? WHERE `+where, at.UTC()).Error)
 	}
 	claim(`dedup_key = 'k-stale'`, staleBefore.Add(-time.Minute))
-	claim(`id = (SELECT MIN(id) FROM task_pending_ops WHERE dedup_key = 'k-live')`, time.Now())
-	claim(`dedup_key = 'k-retract-live' AND op = 'retract'`, time.Now())
+	claim(`id = (SELECT MIN(id) FROM task_pending_ops WHERE dedup_key = 'k-live')`, time.Now().UTC())
+	claim(`dedup_key = 'k-retract-live' AND op = 'retract'`, time.Now().UTC())
 	insertFinalizingKnowledge(t, db, "k-unclaimed", 1)
 	insertFinalizingKnowledge(t, db, "k-stale", 2)
 	insertFinalizingKnowledge(t, db, "k-live", 1)
@@ -1057,14 +1057,14 @@ func TestTaskPendingOps_DiscardUnclaimedPreservesLiveKeys(t *testing.T) {
 	} {
 		require.NoError(t, repo.Enqueue(ctx, op))
 	}
-	staleBefore := time.Now().Add(-time.Hour)
+	staleBefore := time.Now().UTC().Add(-time.Hour)
 	require.NoError(t, db.Exec(
 		`UPDATE task_pending_ops SET claimed_at = ? WHERE dedup_key = 'k-stale'`,
 		staleBefore.Add(-time.Minute),
 	).Error)
 	require.NoError(t, db.Exec(
 		`UPDATE task_pending_ops SET claimed_at = ? WHERE dedup_key = 'k-live' AND op = 'retract'`,
-		time.Now(),
+		time.Now().UTC(),
 	).Error)
 
 	require.NoError(t, discarder.DiscardUnclaimed(
@@ -1094,7 +1094,7 @@ func TestTaskPendingOps_ClaimableCountMatchesClaimBatch(t *testing.T) {
 	repo := NewTaskPendingOpsRepository(db)
 	counter := repo.(interfaces.TaskPendingOpsClaimableCounter)
 	ctx := context.Background()
-	staleBefore := time.Now().Add(-time.Hour)
+	staleBefore := time.Now().UTC().Add(-time.Hour)
 	for _, key := range []string{"ready", "ready", "stale", "stale", "busy", "busy"} {
 		require.NoError(t, repo.Enqueue(ctx,
 			makePendingOp("wiki:ingest", "knowledge_base", "kb-1", "ingest", key, nil)))
@@ -1102,7 +1102,7 @@ func TestTaskPendingOps_ClaimableCountMatchesClaimBatch(t *testing.T) {
 	require.NoError(t, db.Model(&types.TaskPendingOp{}).Where("dedup_key = ?", "stale").
 		Update("claimed_at", staleBefore.Add(-time.Second)).Error)
 	require.NoError(t, db.Model(&types.TaskPendingOp{}).Where("dedup_key = ?", "busy").
-		Update("claimed_at", time.Now()).Error)
+		Update("claimed_at", time.Now().UTC()).Error)
 	// An unclaimed late sibling of a busy key is not eligible on its own.
 	require.NoError(t, repo.Enqueue(ctx,
 		makePendingOp("wiki:ingest", "knowledge_base", "kb-1", "retract", "busy", nil)))
@@ -1110,7 +1110,7 @@ func TestTaskPendingOps_ClaimableCountMatchesClaimBatch(t *testing.T) {
 	other := makePendingOp("wiki:ingest", "knowledge_base", "other-kb", "ingest", "ready", nil)
 	require.NoError(t, repo.Enqueue(ctx, other))
 	require.NoError(t, db.Model(&types.TaskPendingOp{}).Where("scope_id = ?", "other-kb").
-		Update("claimed_at", time.Now()).Error)
+		Update("claimed_at", time.Now().UTC()).Error)
 	n, err := counter.ClaimableCount(ctx, "wiki:ingest", "knowledge_base", "kb-1", staleBefore)
 	require.NoError(t, err)
 	require.Equal(t, int64(2), n)

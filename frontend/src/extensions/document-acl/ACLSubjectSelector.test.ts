@@ -85,6 +85,7 @@ test('adds active members and removes selected subjects without changing other g
   await settle()
   assert.deepEqual(documentCalls.at(-1), ['doc-1', 'user', 1, 'bob'])
 
+  assert.ok(all(root).some(el => el.props['aria-label'] === 'remove Document candidate'))
   const kindPicker = all(root).find(el => el.type === 'select')
   assert.ok(kindPicker)
   for (const kind of ['api_key', 'mcp_endpoint'] as const) {

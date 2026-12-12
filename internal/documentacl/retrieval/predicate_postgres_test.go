@@ -72,31 +72,22 @@ INSERT INTO embeddings VALUES
 			t.Fatal(err)
 		}
 	}
-	audit := func(*gorm.DB, store.ExternalChange) error { return nil }
-	update := store.ExternalUpdate{
-		TenantID: 1, KnowledgeBaseID: "pred-kb", KnowledgeID: "pred-external",
-		SourceID: "source", ExternalDocumentID: "remote", IdentityNamespace: group.Namespace,
-		Actor: "connector", Status: policy.Pending,
-	}
-	version, err := repo.UpdateExternal(ctx, update, audit)
-	if err != nil {
-		t.Fatal(err)
-	}
-	expires := time.Now().Add(time.Hour)
-	update.Status = policy.Active
-	update.ExpectedVersion = version
-	update.SourceRevision = "rev1"
-	update.ExpiresAt = &expires
-	update.Grants = []policy.Subject{group}
-	if _, err := repo.UpdateExternal(ctx, update, audit); err != nil {
-		t.Fatal(err)
-	}
-	update.Status = policy.Pending
-	update.ExpectedVersion = 0
-	update.KnowledgeID = "pred-pending"
-	update.ExternalDocumentID = "remote-pending"
-	update.ExpiresAt, update.Grants = nil, nil
-	if _, err := repo.UpdateExternal(ctx, update, audit); err != nil {
+	if err := db.Exec(`
+INSERT INTO acl_document_policies
+  (tenant_id,knowledge_id,mode,status,source_id,source_revision,synced_at,expires_at)
+  VALUES (1,'pred-external','external','active','source','v1',now(),now()+interval '1 hour');
+INSERT INTO acl_external_bindings
+  (tenant_id,knowledge_id,knowledge_base_id,source_id,external_document_id,identity_namespace)
+  VALUES (1,'pred-external','pred-kb','source','remote','example:office');
+INSERT INTO acl_document_grants (tenant_id,knowledge_id,subject_type,subject_id,identity_namespace)
+  VALUES (1,'pred-external','external_group','team','example:office');
+INSERT INTO acl_document_policies
+  (tenant_id,knowledge_id,mode,status,source_id,source_revision,synced_at,expires_at)
+  VALUES (1,'pred-pending','external','pending','source','v1',now(),now()+interval '1 hour');
+INSERT INTO acl_external_bindings
+  (tenant_id,knowledge_id,knowledge_base_id,source_id,external_document_id,identity_namespace)
+  VALUES (1,'pred-pending','pred-kb','source','remote-pending','example:office');
+`).Error; err != nil {
 		t.Fatal(err)
 	}
 	predicate, err := NewPostgresPredicate([]Target{{KnowledgeBaseID: "pred-kb", TenantID: 1}}, p)

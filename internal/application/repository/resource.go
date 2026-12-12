@@ -103,7 +103,7 @@ func (r *resourceRepository) GetActiveByContentHash(
 
 func (r *resourceRepository) MarkDeleted(ctx context.Context, id string) error {
 	return r.db.WithContext(ctx).Model(&types.StoredResource{}).Where("id = ?", id).
-		Updates(map[string]interface{}{"state": types.ResourceStateDeleted, "deleted_at": time.Now()}).Error
+		Updates(map[string]interface{}{"state": types.ResourceStateDeleted, "deleted_at": time.Now().UTC()}).Error
 }
 
 func (r *resourceRepository) CreateBinding(ctx context.Context, binding *types.ResourceBinding) error {
@@ -144,6 +144,15 @@ func (r *resourceRepository) ListHandlesByOwner(
 }
 
 func (r *resourceRepository) CreateGrant(ctx context.Context, grant *types.ResourceAccessGrant) error {
+	if grant != nil {
+		if !grant.ExpiresAt.IsZero() {
+			grant.ExpiresAt = grant.ExpiresAt.UTC()
+		}
+		if grant.RevokedAt != nil {
+			t := grant.RevokedAt.UTC()
+			grant.RevokedAt = &t
+		}
+	}
 	return r.db.WithContext(ctx).Create(grant).Error
 }
 
@@ -154,7 +163,7 @@ func (r *resourceRepository) GetValidGrant(
 ) (*types.ResourceAccessGrant, error) {
 	var grant types.ResourceAccessGrant
 	err := r.db.WithContext(ctx).
-		Where("token_hash = ? AND revoked_at IS NULL AND expires_at > ?", tokenHash, now).
+		Where("token_hash = ? AND revoked_at IS NULL AND expires_at > ?", tokenHash, now.UTC()).
 		First(&grant).Error
 	if errors.Is(err, gorm.ErrRecordNotFound) {
 		return nil, nil
@@ -167,6 +176,6 @@ func (r *resourceRepository) GetValidGrant(
 // for the same resource and window from re-creating the row and reviving access.
 func (r *resourceRepository) DeleteExpiredGrants(ctx context.Context, before time.Time) error {
 	return r.db.WithContext(ctx).
-		Where("expires_at <= ?", before).
+		Where("expires_at <= ?", before.UTC()).
 		Delete(&types.ResourceAccessGrant{}).Error
 }

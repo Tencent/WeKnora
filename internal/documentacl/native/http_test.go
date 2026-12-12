@@ -139,3 +139,42 @@ func TestManagementHTTP(t *testing.T) {
 		t.Fatalf("unavailable: %d %s", unavailable.Code, unavailable.Body.String())
 	}
 }
+
+func TestRestrictedUpdateRequiresExplicitGrants(t *testing.T) {
+	manager := &fakeHTTPManager{}
+	h := NewManagementHTTP(
+		fakeKnowledgeReader{&types.Knowledge{ID: "doc", TenantID: 1, KnowledgeBaseID: "kb"}},
+		manager, fakeHTTPEffective{},
+	)
+	router := gin.New()
+	h.Register(router.Group("/api/v1/extensions/document-acl"))
+	for _, body := range []string{
+		`{"mode":"restricted","expected_version":2}`,
+		`{"mode":"restricted","expected_version":2,"subjects":null}`,
+	} {
+		invalid := httptest.NewRecorder()
+		url := "/api/v1/extensions/document-acl/documents/doc"
+		router.ServeHTTP(invalid, httptest.NewRequest(http.MethodPut, url, strings.NewReader(body)))
+		if invalid.Code != http.StatusBadRequest || manager.updates != 0 {
+			t.Fatalf("implicit empty grants: %d, writes: %d", invalid.Code, manager.updates)
+		}
+	}
+}
+
+func TestManagementRejectsChangedKnowledgeBase(t *testing.T) {
+	manager := &fakeHTTPManager{}
+	h := NewManagementHTTP(
+		fakeKnowledgeReader{&types.Knowledge{ID: "doc", TenantID: 1, KnowledgeBaseID: "new"}},
+		manager, fakeHTTPEffective{},
+	)
+	router := gin.New()
+	h.Register(router.Group("/acl"))
+	for _, method := range []string{http.MethodGet, http.MethodPut} {
+		w := httptest.NewRecorder()
+		body := strings.NewReader(`{"mode":"inherit","expected_version":0,"subjects":[]}`)
+		router.ServeHTTP(w, httptest.NewRequest(method, "/acl/documents/doc?expected_kb_id=old", body))
+		if w.Code != http.StatusNotFound || manager.updates != 0 {
+			t.Fatalf("%s after move: %d, writes: %d", method, w.Code, manager.updates)
+		}
+	}
+}

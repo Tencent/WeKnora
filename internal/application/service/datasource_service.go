@@ -16,7 +16,6 @@ import (
 	"github.com/Tencent/WeKnora/internal/application/access"
 	apprepo "github.com/Tencent/WeKnora/internal/application/repository"
 	"github.com/Tencent/WeKnora/internal/datasource"
-	documentaclnative "github.com/Tencent/WeKnora/internal/documentacl/native"
 	werrors "github.com/Tencent/WeKnora/internal/errors"
 	"github.com/Tencent/WeKnora/internal/logger"
 	"github.com/Tencent/WeKnora/internal/tracing/langfuse"
@@ -426,11 +425,16 @@ func (s *DataSourceService) ValidateConnection(ctx context.Context, dsID string)
 		return err
 	}
 
-	// Clear error if it was previously in error state
+	// Clear error if it was previously in error state and re-register its cron
+	// schedule (mirrors the sync-recovery path so peers restore scheduling too).
 	if ds.Status == types.DataSourceStatusError {
 		ds.Status = types.DataSourceStatusActive
 		ds.ErrorMessage = ""
-		_ = s.dsRepo.Update(ctx, ds)
+		if uerr := s.dsRepo.Update(ctx, ds); uerr == nil && s.scheduler != nil {
+			if serr := s.scheduler.AddOrUpdate(ds); serr != nil {
+				logger.Warnf(ctx, "failed to restore cron after connection validation for ds=%s: %v", ds.ID, serr)
+			}
+		}
 	}
 
 	return nil
@@ -733,7 +737,6 @@ func (s *DataSourceService) ProcessSync(ctx context.Context, task *asynq.Task) e
 	if err != nil {
 		return fmt.Errorf("%w: data source KB does not belong to its tenant", asynq.SkipRetry)
 	}
-	ctx = documentaclnative.WithReferenceSource(ctx, ds)
 	wasPaused := ds.Status == types.DataSourceStatusPaused
 
 	// Get connector
@@ -1875,23 +1878,6 @@ func (s *DataSourceService) ingestItem(ctx context.Context, ds *types.DataSource
 		metadata["source_url"] = sourceURL
 	}
 
-	var reference *documentaclnative.ReferenceConnector
-	if ds.Type == documentaclnative.ReferenceConnectorType {
-		registered, err := s.connectorRegistry.Get(ds.Type)
-		if err != nil {
-			return false, err
-		}
-		var ok bool
-		reference, ok = registered.(*documentaclnative.ReferenceConnector)
-		if !ok {
-			return false, errors.New("reference ACL connector is not configured")
-		}
-		ctx, err = reference.PrepareImport(ctx, item)
-		if err != nil {
-			return false, err
-		}
-	}
-
 	// Existing items are replaced through a short DB transaction. Validation and
 	// file storage must succeed before the previous row or resources are retired.
 	isUpdate := false
@@ -1902,11 +1888,6 @@ func (s *DataSourceService) ingestItem(ctx context.Context, ds *types.DataSource
 			return false, fmt.Errorf("check existing datasource knowledge: %w", err)
 		}
 		if existing != nil {
-			if reference != nil {
-				sameContent := existing.FileHash == calculateStr(string(item.Content)) &&
-					existing.FileName == item.FileName
-				return true, reference.RefreshImported(ctx, existing.ID, item, sameContent)
-			}
 			// Conflict strategy "skip" (跳过已存在): the item already exists in
 			// the KB, so leave it untouched and report the conflict as a skip
 			// via the shared DuplicateKnowledgeError path (Tencent/WeKnora#4640 —
@@ -1944,7 +1925,7 @@ func (s *DataSourceService) ingestItem(ctx context.Context, ds *types.DataSource
 		if err != nil {
 			return isUpdate, fmt.Errorf("build file header: %w", err)
 		}
-		created, err := s.knowledgeService.CreateKnowledgeFromFile(
+		if _, err := s.knowledgeService.CreateKnowledgeFromFile(
 			ctx,
 			ds.KnowledgeBaseID,
 			fh,
@@ -1954,8 +1935,7 @@ func (s *DataSourceService) ingestItem(ctx context.Context, ds *types.DataSource
 			tagIDs,        // auto-tag from data source
 			channel,
 			nil,
-		)
-		if err != nil {
+		); err != nil {
 			var dupErr *types.DuplicateKnowledgeError
 			if errors.As(err, &dupErr) && dupIsSameNode(dupErr, item) {
 				// Identical content is already present in the KB under THIS node's
@@ -1964,9 +1944,6 @@ func (s *DataSourceService) ingestItem(ctx context.Context, ds *types.DataSource
 				s.sweepStaleSubtree(ctx, ds, item)
 			}
 			return isUpdate, err
-		}
-		if reference != nil {
-			return isUpdate, reference.RefreshImported(ctx, created.ID, item, true)
 		}
 		s.sweepStaleSubtree(ctx, ds, item)
 		return isUpdate, nil

@@ -345,6 +345,7 @@ export default {
   modelSettings: {
     title: 'モデル設定',
     description: 'ローカルのOllamaやリモートAPIなど、さまざまな種類のAIモデルを管理します',
+    moreActions: 'その他の操作',
     typeShort: {
       chat: 'チャット',
       embedding: '埋め込み',

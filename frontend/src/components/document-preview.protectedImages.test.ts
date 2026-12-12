@@ -174,7 +174,7 @@ async function mountDocumentPreview(opts: {
     require(name: string) {
       if (name === 'vue') return require('vue')
       if (name === 'vue-i18n') return { useI18n: () => ({ t: (k: string) => k }) }
-      if (name === 'highlight.js') return { default: { highlightAuto: (s: string) => ({ value: s }), getLanguage: () => false, highlight: (s: string) => ({ value: s }) } }
+      if (name === '@/utils/highlight') return { highlightCode: (s: string, lang?: string) => ({ html: s, language: lang || 'plaintext' }) }
       if (name.endsWith('.css')) return {}
       if (name === '@/utils/security') {
         return {

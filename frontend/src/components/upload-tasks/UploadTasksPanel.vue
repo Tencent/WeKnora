@@ -14,6 +14,9 @@ import {
 } from '@/stores/uploadTasksState'
 import { formatFileSize } from '@/utils/files'
 import { aclMessages } from '@/extensions/document-acl/locales'
+import { MessagePlugin } from 'tdesign-vue-next'
+import DocumentACLDialog from '@/extensions/document-acl/DocumentACLDialog.vue'
+import { useAuthStore } from '@/stores/auth'
 import ProgressRing from './ProgressRing.vue'
 import UploadTaskRow from './UploadTaskRow.vue'
 
@@ -26,6 +29,16 @@ const route = useRoute()
 const router = useRouter()
 const store = useUploadTasksStore()
 const { items, batches, summary, visible, collapsed } = storeToRefs(store)
+
+const auth = useAuthStore()
+const editing = ref<{ id: string; title: string; kbId: string } | null>(null)
+watch([() => auth.user?.id, () => auth.effectiveTenantId], () => { editing.value = null }, { flush: 'sync' })
+
+function accessSaved() {
+  if (!editing.value) return
+  MessagePlugin.success(aclT('saved'))
+  window.dispatchEvent(new CustomEvent('knowledgeFileUploaded', { detail: { kbId: editing.value.kbId } }))
+}
 
 const hovering = ref(false)
 const filter = ref<'all' | 'issues'>('all')
@@ -197,7 +210,7 @@ let dismissTimer: ReturnType<typeof setTimeout> | null = null
 
 const finishedCleanly = computed(() => {
   const s = summary.value
-  return s.stage === 'done' && s.ready > 0 && issueCount.value === 0
+  return s.stage === 'done' && s.ready > 0 && issueCount.value === 0 && !s.accepted && !editing.value
 })
 
 watch([finishedCleanly, hovering], ([clean, hover]) => {
@@ -343,7 +356,13 @@ onBeforeUnmount(() => {
               @cancel="store.cancelItem"
               @retry="store.retryItem"
               @open="openItem"
-            />
+            >
+              <t-button v-if="group.batch.documentACL && item.transfer === 'uploaded' && item.knowledgeId"
+                size="small" theme="primary" variant="text" :aria-label="aclT('settings') + ' · ' + item.name"
+                @click.stop="editing = { id: item.knowledgeId, title: item.name, kbId: group.batch.kbId }">
+                {{ aclT('settings') }}
+              </t-button>
+            </UploadTaskRow>
           </template>
         </div>
 
@@ -366,6 +385,10 @@ onBeforeUnmount(() => {
       </div>
     </section>
   </Transition>
+  <DocumentACLDialog v-if="editing && auth.user && auth.effectiveTenantId"
+    :visible="true" :tenant-id="auth.effectiveTenantId" :user-id="auth.user.id"
+    :kb-id="editing.kbId" :document-id="editing.id" :document-title="editing.title"
+    @update:visible="editing = null" @saved="accessSaved" />
 </template>
 
 <style scoped lang="less">

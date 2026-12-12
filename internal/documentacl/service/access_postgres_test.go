@@ -188,28 +188,27 @@ func TestPostgresExternalAccessLifecycle(t *testing.T) {
 			t.Fatalf("%s: scope=%#v want=%v err=%v", stage, scope, want, err)
 		}
 	}
-	audit := func(*gorm.DB, store.ExternalChange) error { return nil }
-	update := store.ExternalUpdate{
-		TenantID:           1,
-		KnowledgeBaseID:    "lifecycle-kb",
-		KnowledgeID:        "lifecycle-doc",
-		SourceID:           "source",
-		ExternalDocumentID: "remote",
-		IdentityNamespace:  "corp",
-		Actor:              "connector",
-		Status:             policy.Pending,
-	}
-	if _, err := repository.UpdateExternal(ctx, update, audit); err != nil {
+	if err := db.Exec(`
+INSERT INTO acl_document_policies
+  (tenant_id,knowledge_id,mode,status,source_id,source_revision,synced_at,expires_at)
+  VALUES (1,'lifecycle-doc','external','pending','source','v1',now(),now()+interval '1 hour');
+INSERT INTO acl_external_bindings
+  (tenant_id,knowledge_id,knowledge_base_id,source_id,external_document_id,identity_namespace)
+  VALUES (1,'lifecycle-doc','lifecycle-kb','source','remote','corp');
+`).Error; err != nil {
 		t.Fatal(err)
 	}
 	check("pending", false)
 	expiry := now.Add(time.Hour)
-	update.ExpectedVersion = 1
-	update.Status = policy.Active
-	update.SourceRevision = "revision-1"
-	update.ExpiresAt = &expiry
-	update.Grants = []policy.Subject{{Type: policy.ExternalGroup, ID: "engineering", Namespace: "corp"}}
-	if _, err := repository.UpdateExternal(ctx, update, audit); err != nil {
+	if err := db.Exec(
+		"UPDATE acl_document_policies SET status='active', expires_at=? WHERE knowledge_id='lifecycle-doc'", expiry,
+	).Error; err != nil {
+		t.Fatal(err)
+	}
+	if err := db.Exec(`
+INSERT INTO acl_document_grants (tenant_id,knowledge_id,subject_type,subject_id,identity_namespace)
+  VALUES (1,'lifecycle-doc','external_group','engineering','corp');
+`).Error; err != nil {
 		t.Fatal(err)
 	}
 	check("active", true)
@@ -228,11 +227,9 @@ func TestPostgresExternalAccessLifecycle(t *testing.T) {
 	now = expiry.Add(time.Second)
 	check("expired", false)
 	now = time.Now()
-	update.ExpectedVersion = 2
-	update.Status = policy.Status("error")
-	update.ExpiresAt = nil
-	update.Grants = nil
-	if _, err := repository.UpdateExternal(ctx, update, audit); err != nil {
+	if err := db.Exec(`
+UPDATE acl_document_policies SET status='error', expires_at=NULL WHERE knowledge_id='lifecycle-doc';
+`).Error; err != nil {
 		t.Fatal(err)
 	}
 	check("sync failed", false)

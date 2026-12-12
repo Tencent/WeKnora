@@ -79,3 +79,9 @@ func PresentList(ctx context.Context, tenant uint64, kb string, docs []*types.Kn
 	}
 	return result, nil
 }
+
+// ManagementSummaries also provides a management-only policy directory.
+type ManagementSummaries interface {
+	SummaryReader
+	RestrictedReferences(context.Context, int64, string, string, bool, int) ([]store.RestrictedReference, bool, error)
+}

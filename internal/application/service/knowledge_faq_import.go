@@ -2898,12 +2898,13 @@ func (s *knowledgeService) GetFAQImportProgress(ctx context.Context, taskID stri
 		return nil, fmt.Errorf("failed to unmarshal FAQ import progress: %w", err)
 	}
 
-	// If task is completed, enrich with persisted result fields from database
-	if progress.Status == types.FAQImportStatusCompleted && progress.KnowledgeID != "" {
+	// The database keeps only the latest actual import result for the knowledge base.
+	if progress.Status == types.FAQImportStatusCompleted && !progress.DryRun && progress.KnowledgeID != "" {
 		tenantID := ctx.Value(types.TenantIDContextKey).(uint64)
 		knowledge, err := s.repo.GetKnowledgeByID(ctx, tenantID, progress.KnowledgeID)
 		if err == nil && knowledge != nil {
-			if result, err := knowledge.GetLastFAQImportResult(); err == nil && result != nil {
+			result, err := knowledge.GetLastFAQImportResult()
+			if err == nil && result != nil && result.TaskID == taskID {
 				progress.SuccessCount = result.SuccessCount
 				progress.FailedCount = result.FailedCount
 				progress.PartialFailedCount = result.PartialFailedCount

@@ -1414,7 +1414,7 @@ func (s *agentService) registerTools(
 	var wikiKBIDs []string
 	derivedChecker := s.derivedAuthorization()
 	derivedScope := make(map[string]bool)
-	checkedDerived := make(map[string]bool)
+	wikiKBTenantIDs := make(map[string]uint64)
 	wikiRoutes := tools.NewWikiRouteResolver()
 	for _, target := range config.SearchTargets {
 		if target == nil || target.KnowledgeBaseID == "" {
@@ -1428,8 +1428,8 @@ func (s *agentService) registerTools(
 			hasVectorKB = true
 		}
 		if kb.IsGraphEnabled() || kb.IsWikiEnabled() {
-			if !checkedDerived[kb.ID] {
-				checkedDerived[kb.ID] = true
+			if _, checked := derivedScope[kb.ID]; !checked {
+				derivedScope[kb.ID] = false
 				if derivedChecker != nil {
 					allowed, err := derivedChecker.CheckDerived(ctx, kb.ID)
 					derivedScope[kb.ID] = err == nil && allowed
@@ -1441,6 +1441,9 @@ func (s *agentService) registerTools(
 			}
 			if derivedScope[kb.ID] && kb.IsWikiEnabled() {
 				wikiKBIDs = append(wikiKBIDs, kb.ID)
+				if kb.TenantID != 0 {
+					wikiKBTenantIDs[kb.ID] = kb.TenantID
+				}
 			}
 		}
 	}
@@ -1470,6 +1473,12 @@ func (s *agentService) registerTools(
 	// caller may edit, so a viewer share (or the caller's own agent pointed at
 	// one) cannot become a write path into another workspace's wiki.
 	writableWikiKBIDs := intersectStrings(wikiKBIDs, config.WritableKBIDs)
+	writableWikiKBTenantIDs := make(map[string]uint64, len(writableWikiKBIDs))
+	for _, kbID := range writableWikiKBIDs {
+		if tenantID := wikiKBTenantIDs[kbID]; tenantID != 0 {
+			writableWikiKBTenantIDs[kbID] = tenantID
+		}
+	}
 	if len(writableWikiKBIDs) == 0 {
 		allowedTools = withoutWikiWriteTools(allowedTools)
 	}
@@ -1713,7 +1722,8 @@ func (s *agentService) registerTools(
 		case tools.ToolWikiWritePage:
 			toolToRegister = tools.NewWikiWritePageTool(
 				s.wikiPageService, writableWikiKBIDs, s.knowledgeService, wikiRoutes,
-			).WithSearchTargets(config.SearchTargets)
+			).WithKnowledgeBaseTenants(writableWikiKBTenantIDs).
+				WithSearchTargets(config.SearchTargets)
 		case tools.ToolWikiReplaceText:
 			toolToRegister = tools.NewWikiReplaceTextTool(
 				s.wikiPageService, writableWikiKBIDs, s.knowledgeService, wikiRoutes,
