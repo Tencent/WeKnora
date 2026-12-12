@@ -77,7 +77,8 @@ func TestWikiInputTracePostgresOrdinaryMapResumesZeroFailureHandoff(t *testing.T
 	require.JSONEq(t, string(row.Payload), string(kept.Payload))
 	for _, change := range []string{"operation", "attempt", "model", "instructions"} {
 		t.Run(change, func(t *testing.T) {
-			changedOp, changedBatch, changedModel := op, *batch, *model
+			changedOp, changedModel := op, *model
+			changedBatch := &WikiBatchContext{ContentInstructions: batch.ContentInstructions}
 			switch change {
 			case "operation":
 				changedOp.dbID++
@@ -88,7 +89,7 @@ func TestWikiInputTracePostgresOrdinaryMapResumesZeroFailureHandoff(t *testing.T
 			case "instructions":
 				changedBatch.ContentInstructions = "Changed verified instruction"
 			}
-			changedKey, err := service().wikiSourceMapKey(resumed, &changedModel, payload, changedOp, &changedBatch)
+			changedKey, err := service().wikiSourceMapKey(resumed, &changedModel, payload, changedOp, changedBatch)
 			require.NoError(t, err)
 			require.NotEqual(t, key, changedKey)
 		})
