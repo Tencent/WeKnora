@@ -182,6 +182,12 @@ func beginWikiDocumentGeneration(
 			if !retain {
 				selection.IsolatedPages++
 			}
+			// A normal publication may discover unrelated historical failures.
+			// Retain their exact rows without turning that observation into new
+			// source/model admission. Explicit isolation owns regeneration work.
+			if retain {
+				continue
+			}
 			for _, ref := range page.SourceRefs {
 				id := types.WikiSourceKnowledgeID(ref)
 				if !selection.Eligible[id] {
@@ -219,18 +225,21 @@ func beginWikiDocumentGeneration(
 				}
 			}
 		}
-		// Only the same original operations are restored when their document
-		// becomes eligible again. Payloads, attempts and retry counts survive.
-		for id := range selection.Eligible {
-			if err := tx.Model(&types.TaskPendingOp{}).
-				Where("tenant_id=? AND scope='wiki_skipped_ops' AND scope_id=? AND "+
-					"task_type='wiki:ingest' AND op='ingest' AND dedup_key=? AND "+
-					"claimed_at IS NULL", anchor.TenantID, kb, id).Where(wikiRestoreNoLiveDuplicate).
-				Update("scope", "knowledge_base").Error; err != nil {
-				return err
+		// Explicit isolation may restore the same original operations when
+		// their document becomes eligible. Ordinary updates cannot release
+		// parked recovery work. Payloads, attempts and retry counts survive.
+		if !retain {
+			for id := range selection.Eligible {
+				if err := tx.Model(&types.TaskPendingOp{}).
+					Where("tenant_id=? AND scope='wiki_skipped_ops' AND scope_id=? AND "+
+						"task_type='wiki:ingest' AND op='ingest' AND dedup_key=? AND "+
+						"claimed_at IS NULL", anchor.TenantID, kb, id).Where(wikiRestoreNoLiveDuplicate).
+					Update("scope", "knowledge_base").Error; err != nil {
+					return err
+				}
 			}
 		}
-		if len(selection.Eligible) > 0 {
+		if !retain && len(selection.Eligible) > 0 {
 			if err := tx.Model(&types.TaskPendingOp{}).
 				Where("tenant_id=? AND scope='wiki_waiting_finalize' AND scope_id=? AND "+
 					"task_type='wiki:finalize' AND claimed_at IS NULL", anchor.TenantID, kb).
