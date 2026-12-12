@@ -281,6 +281,10 @@ func wikiDependenciesSelected(db *gorm.DB, kb string, parsed map[string]bool, se
 	}
 	versions := newWikiEpochVersions(db, kb, anchor.TenantID, versionIDs)
 	sourceInputs := newWikiSourceInputs(db, versionIDs)
+	publishedMetadata, err := wikiOrdinaryPublishedMetadata(db, p.Tenant, kb, docs)
+	if err != nil {
+		return nil, err
+	}
 	var liveGitLab map[string]map[string]interface{}
 	if wikiGitLabLiveAuthorization() {
 		liveGitLab, err = wikiGitLabBindings(db, p.Tenant, kb, docs)
@@ -411,6 +415,9 @@ func wikiDependenciesSelected(db *gorm.DB, kb string, parsed map[string]bool, se
 		if connectorProof != "" {
 			identity["connector_proof"] = connectorProof
 			identity["connector_metadata"] = string(d.Metadata)
+			if original, witnessed := publishedMetadata[d.ID]; witnessed {
+				identity["connector_metadata"] = original
+			}
 		}
 		if len(inputs) == 0 {
 			if connectorProof == "" {
