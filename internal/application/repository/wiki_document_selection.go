@@ -270,6 +270,32 @@ func beginWikiDocumentGeneration(
 		ids := selection.Eligible
 		if knowledge != "" {
 			ids = map[string]bool{knowledge: true}
+		} else if page != nil {
+			// A page read needs every input in its producer seal, not every
+			// unrelated document eligible for this generation. Validate the
+			// complete seal against the original authority before probing any
+			// selected source. The batch-wide mutation fence is unchanged.
+			var seal WikiMCPProvenance
+			if err := db.Where("page_id=? AND tenant_id=? AND knowledge_base_id=?",
+				page.ID, proof.Tenant, kb).Take(&seal).Error; err != nil {
+				if errors.Is(err, gorm.ErrRecordNotFound) {
+					return wikiVerificationError("missing_provenance")
+				}
+				return err
+			}
+			if !isWikiManualSeal(&seal) {
+				if err := verifyWikiSeal(page, proof, &seal, selection.Eligible, true); err != nil {
+					return err
+				}
+				var sources map[string]string
+				if json.Unmarshal([]byte(seal.SourceVersions), &sources) != nil || len(sources) > 2048 {
+					return ErrWikiMCPUnverified
+				}
+				ids = make(map[string]bool, len(sources))
+				for id := range sources {
+					ids[id] = true
+				}
+			}
 		}
 		fresh, err := wikiDependenciesSelected(db, kb, nil, ids, proof)
 		if err != nil {
