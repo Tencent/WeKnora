@@ -6,46 +6,102 @@ import (
 	"testing"
 )
 
+const (
+	fixtureXMLDecl = `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>`
+
+	fixtureCTNS   = "http://schemas.openxmlformats.org/package/2006/content-types"
+	fixtureRelNS  = "http://schemas.openxmlformats.org/package/2006/relationships"
+	fixtureWordNS = "http://schemas.openxmlformats.org/wordprocessingml/2006/main"
+	fixtureCoreNS = "http://schemas.openxmlformats.org/package/2006/metadata/core-properties"
+	fixtureSNS    = "http://schemas.openxmlformats.org/spreadsheetml/2006/main"
+	fixtureDNS    = "http://schemas.openxmlformats.org/drawingml/2006/spreadsheetDrawing"
+
+	fixtureRelsContentType  = "application/vnd.openxmlformats-package.relationships+xml"
+	fixtureSheetContentType = "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet.main+xml"
+)
+
+func fixtureRels() string {
+	return fixtureXMLDecl + `<Relationships xmlns="` + fixtureRelNS + `"></Relationships>`
+}
+
+func fixtureDocument() string {
+	return fixtureXMLDecl + `<document xmlns="` + fixtureWordNS + `"></document>`
+}
+
+func fixtureCore() string {
+	return fixtureXMLDecl +
+		`<cp:coreProperties xmlns:cp="` + fixtureCoreNS + `" ` +
+		`xmlns:dcterms="http://purl.org/dc/terms/" ` +
+		`xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance">` +
+		`<dcterms:created xsi:type="dcterms:W3CDTF">2026-12-11T22:58:07Z</dcterms:created>` +
+		`</cp:coreProperties>`
+}
+
+func fixtureOuterContentTypes() string {
+	return fixtureXMLDecl +
+		`<Types xmlns="` + fixtureCTNS + `">` +
+		`<Default Extension="xml" ContentType="application/xml"/>` +
+		`<Default Extension="rels" ContentType="` + fixtureRelsContentType + `"/>` +
+		`</Types>`
+}
+
+func fixtureInnerContentTypes() string {
+	return fixtureXMLDecl +
+		`<Types xmlns="` + fixtureCTNS + `">` +
+		`<Default Extension="xml" ContentType="application/xml"/>` +
+		`<Default Extension="rels" ContentType="` + fixtureRelsContentType + `"/>` +
+		`<Override PartName="/xl/workbook.xml" ContentType="` + fixtureSheetContentType + `"/>` +
+		`</Types>`
+}
+
+func fixtureWorkbook() string {
+	return fixtureXMLDecl + `<workbook xmlns="` + fixtureSNS + `"></workbook>`
+}
+
+func fixtureDrawing(descr, colOff string) string {
+	return fixtureXMLDecl +
+		`<xdr:wsDr xmlns:xdr="` + fixtureDNS + `">` +
+		`<xdr:twoCellAnchor><xdr:from><xdr:colOff>` + colOff + `</xdr:colOff></xdr:from>` +
+		`<xdr:pic><xdr:nvPicPr>` +
+		`<xdr:cNvPr id="2" name="Picture 2" descr="` + descr + `"></xdr:cNvPr>` +
+		`</xdr:nvPicPr></xdr:pic></xdr:twoCellAnchor></xdr:wsDr>`
+}
+
+func writeFixtureEntry(t *testing.T, zw *zip.Writer, name, body string) {
+	t.Helper()
+	fw, err := zw.Create(name)
+	if err != nil {
+		t.Fatalf("create %s: %v", name, err)
+	}
+	if _, err := fw.Write([]byte(body)); err != nil {
+		t.Fatalf("write %s: %v", name, err)
+	}
+}
+
 // buildDOCXWithDrawing assembles a minimal snapshot-comparable DOCX whose
 // embedded workbook carries one drawing with the given descr and colOff.
 func buildDOCXWithDrawing(t *testing.T, descr, colOff string) []byte {
 	t.Helper()
-	const (
-		ctNS   = "http://schemas.openxmlformats.org/package/2006/content-types"
-		relNS  = "http://schemas.openxmlformats.org/package/2006/relationships"
-		wordNS = "http://schemas.openxmlformats.org/wordprocessingml/2006/main"
-		coreNS = "http://schemas.openxmlformats.org/package/2006/metadata/core-properties"
-		sNS    = "http://schemas.openxmlformats.org/spreadsheetml/2006/main"
-		dNS    = "http://schemas.openxmlformats.org/drawingml/2006/spreadsheetDrawing"
-	)
-	outer := map[string]string{
-		"[Content_Types].xml": `<?xml version="1.0" encoding="UTF-8" standalone="yes"?><Types xmlns="` + ctNS + `"><Default Extension="xml" ContentType="application/xml"/><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/></Types>`,
-		"_rels/.rels":         `<?xml version="1.0" encoding="UTF-8" standalone="yes"?><Relationships xmlns="` + relNS + `"></Relationships>`,
-		"word/document.xml":   `<?xml version="1.0" encoding="UTF-8" standalone="yes"?><document xmlns="` + wordNS + `"></document>`,
-		"docProps/core.xml":   `<?xml version="1.0" encoding="UTF-8" standalone="yes"?><cp:coreProperties xmlns:cp="` + coreNS + `" xmlns:dcterms="http://purl.org/dc/terms/" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"><dcterms:created xsi:type="dcterms:W3CDTF">2026-12-11T22:58:07Z</dcterms:created></cp:coreProperties>`,
-	}
-	inner := map[string]string{
-		"[Content_Types].xml":      `<?xml version="1.0" encoding="UTF-8" standalone="yes"?><Types xmlns="` + ctNS + `"><Default Extension="xml" ContentType="application/xml"/><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Override PartName="/xl/workbook.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet.main+xml"/></Types>`,
-		"_rels/.rels":              `<?xml version="1.0" encoding="UTF-8" standalone="yes"?><Relationships xmlns="` + relNS + `"></Relationships>`,
-		"xl/workbook.xml":          `<?xml version="1.0" encoding="UTF-8" standalone="yes"?><workbook xmlns="` + sNS + `"></workbook>`,
-		"xl/drawings/drawing1.xml": `<?xml version="1.0" encoding="UTF-8" standalone="yes"?><xdr:wsDr xmlns:xdr="` + dNS + `"><xdr:twoCellAnchor><xdr:from><xdr:colOff>` + colOff + `</xdr:colOff></xdr:from><xdr:pic><xdr:nvPicPr><xdr:cNvPr id="2" name="Picture 2" descr="` + descr + `"></xdr:cNvPr></xdr:nvPicPr></xdr:pic></xdr:twoCellAnchor></xdr:wsDr>`,
-	}
 	var xlsx bytes.Buffer
 	xw := zip.NewWriter(&xlsx)
-	for name, body := range inner {
-		fw, _ := xw.Create(name)
-		fw.Write([]byte(body))
+	writeFixtureEntry(t, xw, "[Content_Types].xml", fixtureInnerContentTypes())
+	writeFixtureEntry(t, xw, "_rels/.rels", fixtureRels())
+	writeFixtureEntry(t, xw, "xl/workbook.xml", fixtureWorkbook())
+	writeFixtureEntry(t, xw, "xl/drawings/drawing1.xml", fixtureDrawing(descr, colOff))
+	if err := xw.Close(); err != nil {
+		t.Fatalf("close embedded workbook: %v", err)
 	}
-	xw.Close()
 
-	outer["word/embeddings/Microsoft_Excel_Worksheet1.xlsx"] = string(xlsx.Bytes())
 	var docx bytes.Buffer
 	dw := zip.NewWriter(&docx)
-	for name, body := range outer {
-		fw, _ := dw.Create(name)
-		fw.Write([]byte(body))
+	writeFixtureEntry(t, dw, "[Content_Types].xml", fixtureOuterContentTypes())
+	writeFixtureEntry(t, dw, "_rels/.rels", fixtureRels())
+	writeFixtureEntry(t, dw, "word/document.xml", fixtureDocument())
+	writeFixtureEntry(t, dw, "docProps/core.xml", fixtureCore())
+	writeFixtureEntry(t, dw, "word/embeddings/Microsoft_Excel_Worksheet1.xlsx", xlsx.String())
+	if err := dw.Close(); err != nil {
+		t.Fatalf("close docx: %v", err)
 	}
-	dw.Close()
 	return docx.Bytes()
 }
 
