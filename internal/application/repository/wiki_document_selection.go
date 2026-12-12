@@ -96,7 +96,7 @@ func beginWikiDocumentGeneration(
 			return err
 		}
 		var err error
-		selection, proof, err = selectWikiDocumentInputs(tx, kb, anchor.TenantID)
+		selection, proof, err = selectWikiGenerationInputs(tx, kb, anchor.TenantID)
 		if err != nil {
 			return err
 		}
@@ -539,12 +539,25 @@ func RecheckWikiSkippedOperations(
 	return targets, nil
 }
 
-// selectWikiDocumentInputs is shared by the read-only operator preview and
-// worker admission. It never updates diagnostics, pages or queue rows.
+// Read authority is independent of a pending replacement's future publication.
 func selectWikiDocumentInputs(
 	tx *gorm.DB,
 	kb string,
 	tenant uint64,
+) (*WikiDocumentSelection, *wikiGenerationProof, error) {
+	return selectWikiInputs(tx, kb, tenant, false)
+}
+
+// Generation and its operator preview exclude proved retiring predecessors.
+// Neither selector updates diagnostics, pages or queue rows.
+func selectWikiGenerationInputs(
+	tx *gorm.DB, kb string, tenant uint64,
+) (*WikiDocumentSelection, *wikiGenerationProof, error) {
+	return selectWikiInputs(tx, kb, tenant, true)
+}
+
+func selectWikiInputs(
+	tx *gorm.DB, kb string, tenant uint64, generation bool,
 ) (*WikiDocumentSelection, *wikiGenerationProof, error) {
 	selection := &WikiDocumentSelection{Eligible: map[string]bool{}, Skipped: map[string]string{}}
 	var proof *wikiGenerationProof
@@ -557,9 +570,13 @@ func selectWikiDocumentInputs(
 	if len(docs) > 2048 {
 		return nil, nil, ErrWikiMCPUnverified
 	}
-	replaced, err := wikiOrdinaryReplacedInputs(tx, tenant, kb)
-	if err != nil {
-		return nil, nil, err
+	replaced := map[string]bool{}
+	if generation {
+		var err error
+		replaced, err = wikiOrdinaryReplacedInputs(tx, tenant, kb)
+		if err != nil {
+			return nil, nil, err
+		}
 	}
 	// Prove the complete ready set once before isolating individual failures.
 	// Most KBs contain only valid publications plus ordinary pending uploads;

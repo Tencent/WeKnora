@@ -54,7 +54,7 @@ func PreviewWikiDocumentSelection(
 		if err := checkWikiMCPEpochCoverage(tx); err != nil {
 			return err
 		}
-		selection, proof, err := selectWikiDocumentInputs(tx, kb, tenant)
+		selection, proof, err := selectWikiGenerationInputs(tx, kb, tenant)
 		if err != nil {
 			return err
 		}

@@ -8,6 +8,7 @@ import (
 	"testing"
 
 	"github.com/Tencent/WeKnora/internal/application/repository"
+	fixture "github.com/Tencent/WeKnora/internal/testutil/documentaccess"
 	"github.com/Tencent/WeKnora/internal/types"
 	"github.com/google/uuid"
 	"github.com/stretchr/testify/require"
@@ -18,6 +19,7 @@ func TestWikiInputTracePostgresReplacementDoesNotConsumeRetiringVersion(t *testi
 	if os.Getenv("WIKI_HISTORY_POSTGRES_DSN") == "" {
 		t.Skip("requires isolated PostgreSQL")
 	}
+	t.Setenv("KNOWHUB_WIKI_DOCUMENT_SELECTION", "true")
 	t.Setenv("KNOWHUB_WIKI_DOCUMENT_SELECTION_KBS", "public-two")
 	t.Setenv("KNOWHUB_GITLAB_LIVE_AUTHORIZATION", "false")
 	f := wikiPendingRegenerationFixture(t)
@@ -115,6 +117,20 @@ func TestWikiInputTracePostgresReplacementDoesNotConsumeRetiringVersion(t *testi
 	require.NoError(t, db.First(&currentOwner, owner.ID).Error)
 	require.Equal(t, owner.Payload, currentOwner.Payload)
 	require.Equal(t, "accepted", currentOwner.Op)
+	preview, err := repository.PreviewWikiDocumentSelection(context.Background(), db, 1, "public-two")
+	require.NoError(t, err)
+	require.NotContains(t, preview.EligibleDocuments, oldID, "operator generation preview must agree with the worker")
+	// The browser's verified reader shares source selection code, but it must
+	// keep independent read authority for the still-live predecessor.
+	guarded := types.EnableLegacyReadGuards(db)
+	browserRepo := repository.NewWikiPageRepository(guarded)
+	web := types.WithLegacyReadScope(fixture.Web("A", 1))
+	browser, err := repository.BeginVerifiedWikiBrowserRead(web, browserRepo, "public-two")
+	require.NoError(t, err)
+	oldPage, err := browserRepo.GetBySlug(browser, "public-two", page.Slug)
+	require.NoError(t, err, "generation replacement eligibility must not revoke browser reads")
+	require.Equal(t, page.Content, oldPage.Content)
+	require.NoError(t, types.CheckLegacyReadScope(guarded.WithContext(browser)))
 	for name, sql := range map[string]string{
 		"unaccepted": "UPDATE task_pending_ops SET op='pending' WHERE scope='ordinary_sink'",
 		"wrong dispatch revision": "UPDATE task_pending_ops SET payload=jsonb_set(payload,'{revision}','\"wrong\"') " +
