@@ -3,9 +3,12 @@ package browserskill
 import (
 	"context"
 	"encoding/json"
+	"fmt"
+	"net"
 	"net/http"
 	"net/http/httptest"
 	"os"
+	"path/filepath"
 	"strings"
 	"sync/atomic"
 	"testing"
@@ -146,12 +149,12 @@ func TestNativeDaemonRelay(t *testing.T) {
 			"method": "system.handshake",
 			"params": map[string]any{
 				"client":                  "browser-skill-extension",
-				"version":                 "0.2.1",
-				"protocol_version":        "1.1",
+				"version":                 bundledExtensionVersion,
+				"protocol_version":        "2.0",
 				"instance_id":             "aabbccdd",
 				"browser":                 map[string]any{"name": "chrome", "version": "125"},
 				"label":                   "Protocol fixture",
-				"min_compatible_protocol": "1.0",
+				"min_compatible_protocol": "2.0",
 			},
 		},
 	)
@@ -165,8 +168,8 @@ func TestNativeDaemonRelay(t *testing.T) {
 	if handshake["error"] != nil {
 		t.Fatalf("handshake: %v", handshake)
 	}
-	if version := m.Status(scope, "").ExtensionVersion; version != "0.2.1" {
-		t.Fatalf("extension version = %q, want 0.2.1", version)
+	if version := m.Status(scope, "").ExtensionVersion; version != bundledExtensionVersion {
+		t.Fatalf("extension version = %q, want %s", version, bundledExtensionVersion)
 	}
 	calls := make(chan map[string]any, 20)
 	var starts atomic.Int32
@@ -355,4 +358,97 @@ func TestNativeDaemonRelay(t *testing.T) {
 	}); err == nil {
 		t.Fatal("revoked credential accepted")
 	}
+}
+
+func TestCallRequiresExplicitControlReceipts(t *testing.T) {
+	m := NewManager()
+	s := Scope{1, "control"}
+	m.devices[s.key()] = &device{
+		runtime: &daemon{home: t.TempDir()},
+		conn:    &websocket.Conn{},
+		ready:   true,
+		expires: time.Now().Add(time.Minute),
+		tasks:   map[string]*task{"chat": {id: "sess-1", selected: true}},
+	}
+	for _, method := range []string{
+		"navigate", "navigate_back", "navigate_forward", "reload", "window_resize", "emulate", "tab_close",
+		"click", "fill", "press", "hover", "wheel", "scroll_to", "select", "evaluate", "focus", "blur", "observe",
+	} {
+		t.Run(method, func(t *testing.T) {
+			params := map[string]any{"context_id": "  ", "observation_id": "obs"}
+			if method == "observe" {
+				params["probe_hover"] = true
+			}
+			_, err := m.Call(t.Context(), s, "chat", method, params)
+			var denied *RPCError
+			require.ErrorAs(t, err, &denied)
+			require.Equal(t, "permission_denied", denied.Code)
+			require.JSONEq(t, `{"reason":"cooperation_sync_required","effect_state":"none"}`, string(denied.Data))
+		})
+	}
+	for _, params := range []map[string]any{
+		{"context_id": " c1 "},
+		{"context_id": "original", "observation_id": "o12"},
+		{"observation_id": "obs"},
+	} {
+		_, err := m.Call(t.Context(), s, "chat", "navigate", params)
+		require.ErrorContains(t, err, "permission_denied")
+	}
+}
+
+// The pinned daemon rejects unknown fields in tool params (0.6.0 enables
+// serde deny_unknown_fields on every params struct), so inspect the exact
+// params Call() forwards instead of trusting a successful round trip.
+func TestWaitMsCallForwardsOnlyDuration(t *testing.T) {
+	home, err := os.MkdirTemp("", "bsk-call-")
+	require.NoError(t, err)
+	t.Cleanup(func() { _ = os.RemoveAll(home) })
+	require.NoError(t, os.Mkdir(filepath.Join(home, "run"), 0o700))
+	listener, err := net.Listen("unix", filepath.Join(home, "run", "daemon.sock"))
+	require.NoError(t, err)
+	t.Cleanup(func() { _ = listener.Close() })
+	forwarded := make(chan map[string]any, 1)
+	served := make(chan error, 1)
+	go func() {
+		conn, err := listener.Accept()
+		if err != nil {
+			served <- err
+			return
+		}
+		defer func() { _ = conn.Close() }()
+		var request struct {
+			ID     string         `json:"id"`
+			Method string         `json:"method"`
+			Params map[string]any `json:"params"`
+		}
+		if err := json.NewDecoder(conn).Decode(&request); err != nil {
+			served <- err
+			return
+		}
+		if request.Method != "tool.wait_ms" {
+			served <- fmt.Errorf("daemon received %q, want tool.wait_ms", request.Method)
+			return
+		}
+		forwarded <- request.Params
+		served <- json.NewEncoder(conn).Encode(rpcReply{
+			ID:     request.ID,
+			Result: json.RawMessage(`{"waited_ms":250}`),
+		})
+	}()
+
+	// No store keeps routing local; the socket above stands in for the daemon.
+	m := NewManager()
+	s := Scope{1, "wait-ms"}
+	m.devices[s.key()] = &device{
+		runtime: &daemon{home: home},
+		conn:    &websocket.Conn{},
+		ready:   true,
+		expires: time.Now().Add(time.Minute),
+		tasks:   map[string]*task{"chat": {id: "sess-1", selected: true}},
+	}
+	_, err = m.Call(context.Background(), s, "chat", "wait_ms", map[string]any{"duration_ms": 250})
+	require.NoError(t, err)
+	require.NoError(t, <-served)
+	require.Equal(t, map[string]any{"duration_ms": float64(250)}, <-forwarded,
+		"wait_ms must not carry the injected session_id: WaitMsParams rejects unknown fields")
 }

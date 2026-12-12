@@ -98,6 +98,7 @@ export default {
     installExtension: 'Install BrowserSkill',
     storeInstall: 'Chrome Web Store',
     edgeStoreInstall: 'Edge Add-ons',
+    checkExtension: 'Check for extension updates',
     extensionMinVersion: 'Requires BrowserSkill v{version} or later. Works with Chrome and Edge.',
     extensionOutdated: 'Extension v{current} is out of date. Update to v{version} or later.',
     manualInstall: 'Install manually (alternative)',

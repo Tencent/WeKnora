@@ -63,6 +63,9 @@ func TestBrowserErrorRecoveryHints(t *testing.T) {
 	for _, tc := range []struct{ method, code, data, hint string }{
 		{"tab_close", "permission_denied", `{"reason":"last_tab_requires_placeholder"}`, "The close was not sent"},
 		{"click", "permission_denied", `{"reason":"cooperation_sync_required"}`, "action:sync"},
+		{"cooperate", "permission_denied", `{"reason":"page_load_failed","effect_state":"none"}`, "navigate_back"},
+		{"navigate", "permission_denied", `{"reason":"uncertain_prior_effect","effect_state":"none"}`, "action:sync"},
+		{"click", "dialog_pending", `{"reason":"dialog_pending"}`, "Do not replay"},
 		{"click", "permission_denied", `{"reason":"control_context_invalid"}`, "actual context_id"},
 		{"evaluate", "permission_denied", `{"reason":"observation_required"}`, "observation_id"},
 		{"click", "permission_denied", `{"reason":"human_intervention"}`, "action:wait"},

@@ -73,11 +73,13 @@
           </div>
         </template>
 
-        <ol v-else class="setup-steps">
+        <!-- Incompatible extensions fail the handshake before a connected version is available. -->
+        <ol v-if="!status.device || !status.connected || extensionOutdated" class="setup-steps">
           <li>
-            <span class="step-index">1</span>
+            <span v-if="!status.device" class="step-index">1</span>
+            <t-icon v-else name="info-circle" size="18px" />
             <div class="step-copy">
-              <strong>{{ t('localBrowser.usageStep1Title') }}</strong>
+              <strong>{{ t(status.device ? 'localBrowser.checkExtension' : 'localBrowser.usageStep1Title') }}</strong>
               <p>{{ t('localBrowser.extensionMinVersion', { version: MIN_EXTENSION_VERSION }) }}</p>
               <details class="install-guide">
                 <summary>{{ t('localBrowser.manualInstall') }}<t-icon name="chevron-down" size="12px" /></summary>
@@ -100,7 +102,7 @@
               </a>
             </div>
           </li>
-          <li>
+          <li v-if="!status.device">
             <span class="step-index">2</span>
             <div class="step-copy">
               <strong>{{ t('localBrowser.pairBrowser') }}</strong>
@@ -184,7 +186,7 @@ const endpoint = '/api/v1/me/browser'
 const controller = new AbortController()
 let revision = 0
 let alive = true, timer: ReturnType<typeof setTimeout> | undefined, expiry: ReturnType<typeof setTimeout> | undefined, pairExpires = 0
-const MIN_EXTENSION_VERSION = '0.4.1'
+const MIN_EXTENSION_VERSION = '0.6.0'
 const EXTENSION_STORES = [
   { label: 'localBrowser.storeInstall', url: 'https://chromewebstore.google.com/detail/hhcmgoofomhgciiibhipgmgkgnoenaoi' },
   { label: 'localBrowser.edgeStoreInstall', url: 'https://microsoftedge.microsoft.com/addons/detail/browserskill/emacgiaaaiojkkpkddmmdfhmokgmnikg' },

@@ -985,6 +985,7 @@ export default {
     "browserAction": "Действие браузера",
     "capabilitiesTitle": "Агент может",
     "captureScreenshot": "Сделать снимок страницы",
+    "checkExtension": "Проверить обновления расширения",
     "clickPage": "Нажать на элемент",
     "closeTab": "Закрыть вкладку",
     "commandBusy": "Предыдущая команда ещё выполняется. Дождитесь завершения.",
