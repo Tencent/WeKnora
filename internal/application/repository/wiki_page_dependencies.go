@@ -100,6 +100,14 @@ func (r *wikiPageRepository) guardedWikiWrite(
 			if err != nil {
 				return err
 			}
+			var unchangedSeal *WikiMCPProvenance
+			_, producing := ctx.Value(wikiGenerationProofKey{}).(*wikiGenerationProof)
+			if !mutatesBody && !producing {
+				unchangedSeal, err = readUnchangedWikiSeal(tx, &manualBefore)
+				if err != nil {
+					return err
+				}
+			}
 			var publicationSeal *WikiMCPProvenance
 			if !mutatesBody && manualBefore.Status == types.WikiPageStatusDraft &&
 				page.Status == types.WikiPageStatusPublished {
@@ -142,6 +150,9 @@ func (r *wikiPageRepository) guardedWikiWrite(
 				return err
 			}
 			if err := sealWikiMCPMutation(tx, ctx, &saved); err != nil {
+				return err
+			}
+			if err := retainUnchangedWikiSeal(tx, &saved, unchangedSeal); err != nil {
 				return err
 			}
 			if publicationSeal != nil {
