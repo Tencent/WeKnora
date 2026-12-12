@@ -15,6 +15,7 @@ import (
 	"github.com/Tencent/WeKnora/internal/application/repository"
 	"github.com/Tencent/WeKnora/internal/application/service"
 	"github.com/Tencent/WeKnora/internal/config"
+	documentaclnative "github.com/Tencent/WeKnora/internal/documentacl/native"
 	"github.com/Tencent/WeKnora/internal/errors"
 	apperrors "github.com/Tencent/WeKnora/internal/errors"
 	"github.com/Tencent/WeKnora/internal/logger"
@@ -1504,6 +1505,16 @@ func (h *KnowledgeBaseHandler) CopyKnowledgeBase(c *gin.Context) {
 		_ = c.Error(errors.NewForbiddenError("No permission to copy this knowledge base"))
 		return
 	}
+	allowed, err := documentaclnative.CheckKnowledgeBaseTransfer(ctx, req.SourceID)
+	if err != nil {
+		_ = c.Error(errors.NewServiceUnavailableError("cannot verify document ACL for copy"))
+		return
+	}
+	if !allowed {
+		_ = c.Error(errors.NewForbiddenError("knowledge bases containing restricted documents cannot be copied"))
+		return
+	}
+
 	taskID := req.TaskID
 	if taskID == "" {
 		taskID = utils.GenerateTaskID("kb_clone", caller.TenantID, req.SourceID)
@@ -1538,6 +1549,17 @@ func (h *KnowledgeBaseHandler) CopyKnowledgeBase(c *gin.Context) {
 					nil
 			}); err != nil {
 			_ = c.Error(errors.NewForbiddenError("No permission to replace this knowledge base's contents"))
+			return
+		}
+		allowed, err := documentaclnative.CheckKnowledgeBaseTransfer(ctx, req.TargetID)
+		if err != nil {
+			_ = c.Error(errors.NewServiceUnavailableError("cannot verify document ACL for copy target"))
+			return
+		}
+		if !allowed {
+			_ = c.Error(
+				errors.NewForbiddenError("knowledge bases containing restricted documents cannot be overwritten"),
+			)
 			return
 		}
 		tenant, _ := ctx.Value(types.TenantInfoContextKey).(*types.Tenant)

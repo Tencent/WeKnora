@@ -946,6 +946,21 @@ func (r *memoryRepository) BumpDocAffinity(
 func (r *memoryRepository) DocAffinity(
 	ctx context.Context, scope interfaces.MemoryScope, knowledgeIDs []string,
 ) (map[string]int, error) {
+	rows, err := r.DocAffinityWithSources(ctx, scope, knowledgeIDs)
+	if err != nil || len(knowledgeIDs) == 0 {
+		return nil, err
+	}
+	affinity := make(map[string]int, len(rows))
+	for _, row := range rows {
+		affinity[row.KnowledgeID] = row.Hits
+	}
+	return affinity, nil
+}
+
+// DocAffinityWithSources returns the source knowledge base for ACL checks.
+func (r *memoryRepository) DocAffinityWithSources(
+	ctx context.Context, scope interfaces.MemoryScope, knowledgeIDs []string,
+) ([]*types.MemoryDocAffinity, error) {
 	if len(knowledgeIDs) == 0 {
 		return nil, nil
 	}
@@ -957,11 +972,7 @@ func (r *memoryRepository) DocAffinity(
 	if err != nil {
 		return nil, err
 	}
-	affinity := make(map[string]int, len(rows))
-	for _, row := range rows {
-		affinity[row.KnowledgeID] = row.Hits
-	}
-	return affinity, nil
+	return rows, nil
 }
 
 func (r *memoryRepository) TopDocAffinity(
@@ -1014,7 +1025,7 @@ func (r *memoryRepository) ListFamiliarDocs(
 		limit = 50
 	}
 	var rows []*types.MemoryDocAffinity
-	err := query.Order("hits DESC, last_used_at DESC").
+	err := query.Order("hits DESC, last_used_at DESC, id ASC").
 		Limit(limit).Offset(offset).Find(&rows).Error
 	if err != nil {
 		return nil, 0, err

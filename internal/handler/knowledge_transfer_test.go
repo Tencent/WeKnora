@@ -9,6 +9,7 @@ import (
 	"testing"
 
 	"github.com/Tencent/WeKnora/internal/config"
+	documentaclnative "github.com/Tencent/WeKnora/internal/documentacl/native"
 	"github.com/Tencent/WeKnora/internal/middleware"
 	"github.com/Tencent/WeKnora/internal/types"
 	"github.com/Tencent/WeKnora/internal/types/interfaces"
@@ -81,7 +82,11 @@ func TestCopyAdmissionReservesDestinationAndPreservesCreator(t *testing.T) {
 		asynqClient:      q,
 	}
 	r := transferHandlerRouter(nil)
-	r.POST("/transfer", h.CopyKnowledgeBase)
+	r.POST(
+		"/transfer",
+		documentaclnative.NewDocumentGuard(nil, nil, aclHandlerTestAuthorization{}).BatchContext(),
+		h.CopyKnowledgeBase,
+	)
 	w := transferRequest(r, `{"source_id":"source"}`)
 	require.Equal(t, 200, w.Code, w.Body.String())
 	require.NotNil(t, q.task)
@@ -107,7 +112,11 @@ func TestCopyAdmissionRequiresExistingDestinationOwnership(t *testing.T) {
 		asynqClient:      q,
 	}
 	r := transferHandlerRouter(nil)
-	r.POST("/transfer", h.CopyKnowledgeBase)
+	r.POST(
+		"/transfer",
+		documentaclnative.NewDocumentGuard(nil, nil, aclHandlerTestAuthorization{}).BatchContext(),
+		h.CopyKnowledgeBase,
+	)
 	w := transferRequest(r, `{"source_id":"source","target_id":"target"}`)
 	require.Equal(t, 403, w.Code, w.Body.String())
 	require.Nil(t, q.task)
@@ -129,7 +138,11 @@ func TestCopyAdmissionKeepsManageCapabilityForNewDestination(t *testing.T) {
 					KnowledgeBaseIDs: types.StringArray{"source"},
 				},
 			)
-			r.POST("/transfer", h.CopyKnowledgeBase)
+			r.POST(
+				"/transfer",
+				documentaclnative.NewDocumentGuard(nil, nil, aclHandlerTestAuthorization{}).BatchContext(),
+				h.CopyKnowledgeBase,
+			)
 			w := transferRequest(r, `{"source_id":"source"}`)
 			if capability == "manage_kbs" {
 				require.Equal(t, 200, w.Code, w.Body.String())
@@ -158,7 +171,11 @@ func TestMoveAdmissionDeduplicatesIDsAndRequiresBothKBs(t *testing.T) {
 		r := transferHandlerRouter(
 			&types.TenantAPIKeyScope{Capabilities: types.StringArray{"ingest"}, KnowledgeBaseIDs: ids},
 		)
-		r.POST("/transfer", h.MoveKnowledge)
+		r.POST(
+			"/transfer",
+			documentaclnative.NewDocumentGuard(nil, nil, aclHandlerTestAuthorization{}).BatchContext(),
+			h.MoveKnowledge,
+		)
 		w := transferRequest(
 			r,
 			`{"source_kb_id":"source","target_kb_id":"target","knowledge_ids":["doc","doc"],"mode":"reuse_vectors"}`,

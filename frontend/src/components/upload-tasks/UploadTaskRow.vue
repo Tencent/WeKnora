@@ -4,6 +4,7 @@ import { useI18n } from 'vue-i18n'
 import { formatFileSize, getFileIcon } from '@/utils/files'
 import { itemPhase, type UploadItem } from '@/stores/uploadTasksState'
 import ProgressRing from './ProgressRing.vue'
+import { aclMessages } from '@/extensions/document-acl/locales'
 
 const props = defineProps<{ item: UploadItem }>()
 const emit = defineEmits<{
@@ -13,6 +14,7 @@ const emit = defineEmits<{
 }>()
 
 const { t } = useI18n()
+const { t: aclT } = useI18n({ useScope: 'local', messages: aclMessages, fallbackLocale: 'en-US' })
 
 const phase = computed(() => itemPhase(props.item))
 /** Folder uploads repeat names like README.md; the subfolder tells them apart. */
@@ -24,6 +26,7 @@ type RowAction = 'cancel' | 'retry' | 'open'
 
 const action = computed<RowAction | null>(() => {
   const { item } = props
+  if (item.parseStatus === 'acl-uploaded') return null
   switch (phase.value) {
     case 'waiting':
     case 'uploading':
@@ -63,6 +66,7 @@ const meta = computed(() => {
     case 'parsing':
       return t(item.parseStatus === 'processing' ? 'uploadTasks.phaseParsing' : 'uploadTasks.phasePending')
     case 'ready':
+      if (item.parseStatus === 'acl-uploaded') return aclT('uploadAccepted')
       return t(item.parseStatus === 'finalizing' ? 'uploadTasks.phaseFinalizing' : 'uploadTasks.phaseReady')
     case 'failed': {
       const label = t(item.transfer === 'failed' ? 'uploadTasks.phaseUploadFailed' : 'uploadTasks.phaseParseFailed')
@@ -103,6 +107,7 @@ const handleRowClick = () => {
       </span>
       <span class="row-meta" :title="reason || undefined">{{ meta }}</span>
     </span>
+    <slot />
     <span class="row-end">
       <span class="row-status" :class="{ 'has-action': !!action }" aria-hidden="true">
         <ProgressRing v-if="phase === 'uploading'" :value="ratio" :size="20" :stroke="2.5" />

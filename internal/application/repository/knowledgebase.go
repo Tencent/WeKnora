@@ -3,14 +3,22 @@ package repository
 import (
 	"context"
 	"errors"
+	"slices"
 	"time"
 
+	aclservice "github.com/Tencent/WeKnora/internal/documentacl/service"
+	aclstore "github.com/Tencent/WeKnora/internal/documentacl/store"
 	"github.com/Tencent/WeKnora/internal/types"
 	"github.com/Tencent/WeKnora/internal/types/interfaces"
+	"github.com/jackc/pgx/v5"
+	"gorm.io/driver/postgres"
 	"gorm.io/gorm"
 )
 
 var ErrKnowledgeBaseNotFound = errors.New("knowledge base not found")
+
+// ErrRestrictedKnowledgeBaseCopy is returned when a knowledge base copy would include restricted documents.
+var ErrRestrictedKnowledgeBaseCopy = errors.New("knowledge base contains restricted documents")
 
 // knowledgeBaseRepository implements the KnowledgeBaseRepository interface
 type knowledgeBaseRepository struct {
@@ -20,6 +28,74 @@ type knowledgeBaseRepository struct {
 // NewKnowledgeBaseRepository creates a new knowledge base repository
 func NewKnowledgeBaseRepository(db *gorm.DB) interfaces.KnowledgeBaseRepository {
 	return &knowledgeBaseRepository{db: db}
+}
+
+// AcquireKnowledgeBaseCopyGuard coordinates an active clone with policy writers.
+// Use a dedicated PostgreSQL connection so copy operations can continue using
+// the application's pool even when its connection limit is one.
+func (r *knowledgeBaseRepository) AcquireKnowledgeBaseCopyGuard(
+	ctx context.Context,
+	tenantID uint64,
+	source, target string,
+) (func(), error) {
+	if r.db.Name() != "postgres" {
+		return func() {}, nil
+	}
+	driver, ok := r.db.Dialector.(*postgres.Dialector)
+	if !ok || driver.DSN == "" {
+		return nil, errors.New("PostgreSQL connection unavailable for knowledge base copy")
+	}
+	conn, err := pgx.Connect(ctx, driver.DSN)
+	if err != nil {
+		return nil, err
+	}
+	release := func() {
+		cleanupCtx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+		defer cancel()
+		_ = conn.Close(cleanupCtx)
+	}
+	tx, err := conn.Begin(ctx)
+	if err != nil {
+		release()
+		return nil, err
+	}
+	ids := []string{source, target}
+	slices.Sort(ids)
+	for _, kb := range ids {
+		var locked bool
+		err := tx.QueryRow(ctx, "SELECT pg_try_advisory_xact_lock(hashtextextended($1, 0))",
+			aclstore.KnowledgeBaseCopyLockKey(int64(tenantID), kb)).Scan(&locked)
+		if err != nil {
+			release()
+			return nil, err
+		}
+		if !locked {
+			release()
+			return nil, aclstore.ErrKnowledgeBaseCopyInProgress
+		}
+	}
+	return release, nil
+}
+
+// RequireUnrestrictedKnowledgeBaseCopy reuses the document ACL admission policy
+// for workers, which do not carry the HTTP authorization guard.
+func (r *knowledgeBaseRepository) RequireUnrestrictedKnowledgeBaseCopy(
+	ctx context.Context,
+	tenantID uint64,
+	kbID string,
+) error {
+	if r.db.Name() != "postgres" {
+		return nil
+	}
+	authorizer := aclservice.New(aclstore.New(r.db), time.Now)
+	allowed, err := authorizer.KnowledgeBaseUnrestrictedForTransfer(ctx, int64(tenantID), kbID)
+	if err != nil {
+		return err
+	}
+	if !allowed {
+		return ErrRestrictedKnowledgeBaseCopy
+	}
+	return nil
 }
 
 // CreateKnowledgeBase creates a new knowledge base

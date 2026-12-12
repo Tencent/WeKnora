@@ -1,4 +1,6 @@
 <script setup lang="ts">
+import DocumentACLControl from '@/extensions/document-acl/DocumentACLControl.vue';
+import type { ACLListStatus } from '@/extensions/document-acl/model';
 import { computed, onBeforeUnmount, onMounted, ref } from 'vue';
 import { useI18n } from 'vue-i18n';
 import { formatFileSize } from '@/utils/files';
@@ -16,6 +18,7 @@ interface Tag {
 }
 
 interface KnowledgeItem {
+  document_acl?: ACLListStatus;
   id: string;
   file_name: string;
   original_file_name?: string;
@@ -68,6 +71,7 @@ const props = defineProps<{
 }>();
 
 const emit = defineEmits<{
+  (e: 'open-acl', item: KnowledgeItem): void;
   (e: 'open', item: KnowledgeItem): void;
   (e: 'toggle-row', id: string, checked: boolean, shiftKey: boolean): void;
   (e: 'toggle-all', checked: boolean): void;
@@ -333,6 +337,8 @@ const handleAction = (action: 'download' | 'edit' | 'reparse' | 'cancel-parse' |
             <div class="row-title-line">
               <button type="button" class="row-file-name" :title="item.description ? `${item.file_name}\n${item.description}` : item.file_name"
                 @click.stop="emit('open', item)">{{ item.file_name }}</button>
+              <DocumentACLControl v-if="item.document_acl" :state="item.document_acl"
+                :document-title="item.original_file_name || item.file_name || item.id" @open="emit('open-acl', item)" />
             </div>
             <span class="row-file-meta">
               <span class="row-source"><t-icon :name="getSourceInfo(item).icon" />{{ getSourceInfo(item).label }}</span>
@@ -412,6 +418,7 @@ const handleAction = (action: 'download' | 'edit' | 'reparse' | 'cancel-parse' |
                   <span>{{ t('knowledgeBase.tagEditDialogHeading') }}</span>
                 </button>
                 <DocumentActionMenu
+                  @access="moreOpen = null; emit('open-acl', item)"
                   :item="item"
                   :can-download="canDownload"
                   :can-mutate-knowledge="canMutateKnowledge"

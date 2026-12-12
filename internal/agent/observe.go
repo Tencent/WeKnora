@@ -1104,6 +1104,8 @@ func (e *AgentEngine) appendToolResults(
 
 	// Add tool result messages (role: "tool", following OpenAI format)
 	for _, toolCall := range step.ToolCalls {
+		e.recordDocumentSources(toolCall.Result)
+		e.answerSourcesKnown = e.answerSourcesKnown && knownAnswerToolInputs(toolCall)
 		resultContent := e.modelContext.ModelToolResultForTool(toolCall.Name, toolCall.Result)
 
 		toolMsg := chat.Message{

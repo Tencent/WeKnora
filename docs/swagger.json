@@ -39904,6 +39904,9 @@
                 "channel": {
                     "type": "string"
                 },
+                "document_acl": {
+                    "type": "object"
+                },
                 "enable_multimodel": {
                     "type": "boolean"
                 },

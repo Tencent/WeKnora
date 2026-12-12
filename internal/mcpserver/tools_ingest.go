@@ -124,6 +124,9 @@ func (s *Server) handleUpdateDocument(ctx context.Context, req mcp.CallToolReque
 	if err != nil {
 		return mcp.NewToolResultError(err.Error()), nil
 	}
+	if err := s.checkDocumentACL(ctx, kb.ID, existing.ID); err != nil {
+		return mcp.NewToolResultError("document unavailable"), nil
+	}
 	ctx, err = s.scopedKBContext(ctx, kb, types.OrgRoleEditor)
 	if err != nil {
 		return mcp.NewToolResultError(err.Error()), nil
@@ -159,6 +162,9 @@ func (s *Server) handleDeleteDocument(ctx context.Context, req mcp.CallToolReque
 	existing, kb, err := s.knowledgeInScope(ctx, ep, knowledgeID)
 	if err != nil {
 		return mcp.NewToolResultError(err.Error()), nil
+	}
+	if err := s.checkDocumentACL(ctx, kb.ID, existing.ID); err != nil {
+		return mcp.NewToolResultError("document unavailable"), nil
 	}
 	ctx, err = s.scopedKBContext(ctx, kb, types.OrgRoleEditor)
 	if err != nil {

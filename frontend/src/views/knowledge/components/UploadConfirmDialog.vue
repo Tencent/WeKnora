@@ -158,6 +158,27 @@
 
             <div class="config-panel">
               <div class="content-wrapper upload-confirm-content">
+                  <div v-if="aclAvailable || aclPending || aclLoadError" v-show="activeSection === 'access'" class="section">
+                    <div class="section-content">
+                      <div class="section-header">
+                        <h2 class="section-title">{{ aclT('uploadTitle') }}</h2>
+                        <p v-if="batchItemCount > 1" class="section-desc">{{ aclT('batch', {count: batchItemCount}) }}</p>
+                      </div>
+                      <p v-if="aclPending" role="status">{{ aclT('loading') }}</p>
+                      <p v-else-if="aclLoadError" role="alert">{{ aclT('optionsFailed') }}
+                        <t-button variant="text" @click="loadACLOptions">{{ aclT('reload') }}</t-button>
+                      </p>
+                      <template v-else>
+                        <t-radio-group v-model="aclMode">
+                          <t-radio value="inherit">{{ aclT('inherit') }}</t-radio>
+                          <t-radio value="restricted">{{ aclT('restricted') }}</t-radio>
+                        </t-radio-group>
+                        <div v-if="aclMode === 'restricted'" class="acl-picker">
+                          <ACLSubjectSelector :tenant-id="aclTenant" :user-id="aclUserId" :subjects="aclSubjects" @update:subjects="aclSubjects = $event" />
+                        </div>
+                      </template>
+                    </div>
+                  </div>
                   <div v-show="activeSection === 'tags'" class="section">
                     <div class="section-content">
                       <div class="section-header">
@@ -652,7 +673,7 @@
                 <t-button theme="default" variant="outline" @click="handleCancel">
                   {{ t('uploadConfirm.cancel') }}
                 </t-button>
-                <t-button theme="primary" :disabled="!canConfirm" @click="handleConfirm">
+                <t-button theme="primary" :disabled="!canConfirm" @click="handleConfirm()">
                   {{ confirmButtonText }}
                 </t-button>
               </footer>
@@ -662,10 +683,19 @@
       </div>
     </Transition>
   </Teleport>
+  <ACLRiskConfirm :visible="aclConfirming" :warnings="aclWarning ? [aclWarning] : []"
+    @cancel="aclConfirming = false" @confirm="handleConfirm(true)" />
 </template>
 
 <script setup lang="ts">
 import { ref, computed, watch, nextTick } from 'vue'
+import { getUploadOptions } from '@/extensions/document-acl/documentAclApi'
+import { accessWarning, initialSubjects, isManagementDisabled } from '@/extensions/document-acl/model'
+import { useAuthStore } from '@/stores/auth'
+import ACLRiskConfirm from '@/extensions/document-acl/ACLRiskConfirm.vue'
+import ACLSubjectSelector from '@/extensions/document-acl/ACLSubjectSelector.vue'
+import type { ACLSubject } from '@/extensions/document-acl/model'
+import { aclMessages } from '@/extensions/document-acl/locales'
 import { useI18n } from 'vue-i18n'
 import { MessagePlugin } from 'tdesign-vue-next'
 import ModelSelector from '@/components/ModelSelector.vue'
@@ -714,7 +744,7 @@ async function loadImageAttrSchema(kbId: string) {
   }
 }
 
-type ConfigSectionKey = 'tags' | 'parser' | 'chunking' | 'multimodal' | 'asr' | 'summary' | 'question' | 'graph'
+type ConfigSectionKey = 'access' | 'tags' | 'parser' | 'chunking' | 'multimodal' | 'asr' | 'summary' | 'question' | 'graph'
 type IssueSectionKey = 'multimodal' | 'asr'
 
 interface ChunkingUIConfig {
@@ -820,6 +850,46 @@ const embeddingTakesImages = computed(() => {
   // A shared model may be absent from the model list; the backend resolves it.
   return !model || !!model.capabilities?.input?.includes('image')
 })
+const { t: aclT } = useI18n({ useScope: 'local', messages: aclMessages, fallbackLocale: 'en-US' })
+const aclMode = ref<'inherit' | 'restricted'>('inherit')
+const aclSubjects = ref<ACLSubject[]>([])
+const aclAvailable = ref(false)
+const aclTenant = ref(0)
+const aclLoadError = ref(false)
+const aclPending = ref(false)
+const aclConfirming = ref(false)
+const aclUserId = computed(() => useAuthStore().user?.id || '')
+const aclWarning = computed(() => aclMode.value === 'restricted' ? accessWarning(aclMode.value, aclSubjects.value, aclUserId.value) : '')
+watch([aclMode, aclSubjects, aclUserId], () => { aclConfirming.value = false }, { flush: 'sync' })
+let aclGeneration = 0
+async function loadACLOptions() {
+  const current = ++aclGeneration
+  aclAvailable.value = false
+  aclPending.value = false
+  aclConfirming.value = false
+  aclMode.value = 'inherit'
+  aclSubjects.value = []
+  aclLoadError.value = false
+  if (!props.visible || props.mode !== 'file' || !props.kbInfo?.id) return
+  aclPending.value = true
+  try {
+    const options = await getUploadOptions(props.kbInfo.id)
+    if (current !== aclGeneration) return
+    aclTenant.value = options.tenant_id
+    aclAvailable.value = options.can_restrict
+    if (options.can_restrict) aclSubjects.value = initialSubjects(aclUserId.value)
+  } catch (e) {
+    if (current !== aclGeneration) return
+    aclLoadError.value = !isManagementDisabled(e)
+  } finally {
+    if (current === aclGeneration) {
+      aclPending.value = false
+      if (aclLoadError.value) activeSection.value = 'access'
+      else if (!aclAvailable.value && activeSection.value === 'access') activeSection.value = 'tags'
+    }
+  }
+}
+
 const localFiles = ref<File[]>([])
 const localUrls = ref<string[]>([])
 const availableTags = ref<Array<{ id: string; name: string }>>([])
@@ -828,6 +898,7 @@ const tagsLoading = ref(false)
 const tagsLoadFailed = ref(false)
 const chunkingMoreOpen = ref(false)
 const activeSection = ref<ConfigSectionKey>('tags')
+watch([() => props.visible, () => props.kbInfo?.id, () => props.mode, aclUserId], () => { void loadACLOptions() }, { immediate: true })
 const uiState = ref<UploadUIState>(createDefaultUIState())
 // Destination folder for this batch. Pre-filled from the sidebar tree, but
 // editable here so browsing a folder never silently decides where files land.
@@ -1085,6 +1156,9 @@ const navItems = computed(() => {
   }
 
   if (props.mode !== 'reparse') {
+    if (aclAvailable.value || aclPending.value || aclLoadError.value) {
+      push('access', 'lock-on', aclT('title'), aclLoadError.value)
+    }
     push('tags', 'tag', t('uploadConfirm.tabTags'))
   }
   push('parser', 'file-search', t('settings.parserEngine'))
@@ -1114,6 +1188,10 @@ function getSectionNavStatus(
   issue?: boolean,
 ): { status: string; statusTone?: 'warning' | 'error' | 'muted' } {
   switch (key) {
+    case 'access':
+      if (aclPending.value) return { status: aclT('loading') }
+      if (aclLoadError.value) return { status: aclT('reload'), statusTone: 'error' }
+      return { status: aclMode.value === 'inherit' ? aclT('inheritShort') : aclT('selected', { count: aclSubjects.value.length }) }
     case 'tags':
       if (selectedTagIds.value.length === 0) {
         return { status: t('uploadConfirm.summaryNoTags'), statusTone: 'muted' }
@@ -1192,6 +1270,8 @@ function getSectionNavStatus(
 }
 
 const canConfirm = computed(() => {
+  if (aclPending.value || aclLoadError.value) return false
+  if (aclMode.value === 'restricted' && !aclAvailable.value) return false
   if (props.mode === 'file' && batchItemCount.value === 0) return false
   if (props.mode === 'manual' && !props.manualPreview?.content?.trim()) return false
   if (hasImages.value) {
@@ -1214,7 +1294,7 @@ function getDefaultSection(): ConfigSectionKey {
   if (props.mode === 'reparse') return 'parser'
   if (issueSectionKeys.value.has('multimodal')) return 'multimodal'
   if (issueSectionKeys.value.has('asr')) return 'asr'
-  return 'tags'
+  return aclAvailable.value || aclPending.value || aclLoadError.value ? 'access' : 'tags'
 }
 
 function goToSection(key: ConfigSectionKey) {
@@ -1643,7 +1723,9 @@ const handleCancel = () => {
 // 面板报上来的「选中的方案一个动作都没开」；多模态开启时阻止确认。
 const imagePipelineInvalid = ref(false)
 
-const handleConfirm = () => {
+const handleConfirm = (approved = false) => {
+  if (!canConfirm.value || approved !== aclConfirming.value) return
+  aclConfirming.value = false
   if (props.mode === 'file' && batchItemCount.value === 0) {
     MessagePlugin.warning(t('uploadConfirm.noItems'))
     return
@@ -1654,6 +1736,10 @@ const handleConfirm = () => {
     return
   }
 
+  if (aclWarning.value && !approved) {
+    aclConfirming.value = true
+    return
+  }
   const processConfig = buildProcessOverrides()
   if (props.mode === 'manual' && props.manualPreview) {
     emit('confirm', {
@@ -1668,6 +1754,8 @@ const handleConfirm = () => {
     emit('confirm', {
       processConfig,
       mode: 'file',
+      canManageDocumentACL: aclAvailable.value,
+      documentACL: aclMode.value === 'restricted' ? { mode: 'restricted', subjects: aclSubjects.value.map(subject => ({ ...subject })) } : undefined,
       tagIds: [...selectedTagIds.value],
       files: [...localFiles.value],
       urls: [...localUrls.value],
@@ -1679,6 +1767,8 @@ const handleConfirm = () => {
 </script>
 
 <style lang="less" scoped>
+.acl-picker { margin-top: 12px; max-width: 440px; }
+
 // 图片属性面板（可观察属性 / OCR 触发条件 / 观察失败兜底）
 // 文案全部来自后端属性注册表（人话名 + 每个取值的含义），前端只做翻译覆盖，
 // 因此新增属性无需改这里。与知识库编辑器同款：铺在所在设置区里、不套独立底色块。
@@ -2518,6 +2608,9 @@ const handleConfirm = () => {
 }
 
 @media (max-width: 800px) {
+  .close-btn { top: 8px; right: 8px; }
+  .sidebar-header { padding-right: 48px; }
+
   .upload-confirm-container {
     flex-direction: column;
   }
@@ -2569,6 +2662,19 @@ const handleConfirm = () => {
     flex-direction: column;
     gap: 12px;
   }
+}
+
+// Leave room for the scrollable settings and fixed footer in short windows.
+@media (max-width: 800px) and (max-height: 600px) {
+  .upload-confirm-modal { height: calc(100dvh - 20px); }
+  .sidebar-header { gap: 4px; padding: 8px 48px 6px 12px; }
+  .files-panel { max-height: min(32dvh, 120px); }
+  .files-list-wrap { padding: 0 8px; }
+  .file-item { padding-block: 3px; }
+  .settings-sidebar-header { display: none; }
+  .settings-nav { padding: 4px 8px; }
+  .nav-item { padding: 5px 8px; }
+  .content-wrapper, .modal-footer { padding: 8px 12px; }
 }
 
 .modal-enter-active,

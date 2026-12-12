@@ -16,6 +16,7 @@ import (
 	"github.com/Tencent/WeKnora/internal/agent/operations"
 	"github.com/Tencent/WeKnora/internal/application/service"
 	"github.com/Tencent/WeKnora/internal/config"
+	documentaclnative "github.com/Tencent/WeKnora/internal/documentacl/native"
 	"github.com/Tencent/WeKnora/internal/handler"
 	"github.com/Tencent/WeKnora/internal/handler/session"
 	"github.com/Tencent/WeKnora/internal/logger"
@@ -36,6 +37,10 @@ type RouterParams struct {
 	UserService                  interfaces.UserService
 	KBService                    interfaces.KnowledgeBaseService
 	KnowledgeService             interfaces.KnowledgeService
+	DocumentACLManagement        *documentaclnative.ManagementHTTP
+	DocumentACL                  *documentaclnative.ContentAccess
+	DocumentACLFile              *documentaclnative.DocumentFileAccess
+	DocumentACLList              *documentaclnative.RetrievalAccess
 	ChunkService                 interfaces.ChunkService
 	SessionService               interfaces.SessionService
 	MessageService               interfaces.MessageService
@@ -181,7 +186,7 @@ func NewRouter(params RouterParams) *gin.Engine {
 	RegisterIMRoutes(r, params.IMHandler)
 
 	// Web embed 公开路由（使用 publish token 鉴权，不走全局 Auth）
-	RegisterEmbedPublicRoutes(
+	registerEmbedPublicRoutesWithACL(
 		r,
 		params.EmbedChannelHandler,
 		params.EmbedChannelService,
@@ -189,6 +194,7 @@ func NewRouter(params RouterParams) *gin.Engine {
 		params.RedisClient,
 		params.FileService,
 		params.StorageBackendResolver,
+		params.DocumentACLFile,
 		params.ResourceCatalog,
 	)
 
@@ -198,7 +204,14 @@ func NewRouter(params RouterParams) *gin.Engine {
 
 	// Short-lived capability URLs for IM and other clients that cannot attach
 	// WeKnora authentication headers.
-	serveResourceGrants(r, params.ResourceCatalog, params.TenantService, params.FileService, params.StorageBackendResolver)
+	serveResourceGrants(
+		r,
+		params.ResourceCatalog,
+		params.TenantService,
+		params.FileService,
+		params.StorageBackendResolver,
+		params.DocumentACLFile.LegacyScope(),
+	)
 
 	// Sandbox terminal WebSocket (self-authenticated via a short-lived
 	// query ticket — see RegisterSandboxTerminalRoutes; browsers cannot set
@@ -214,10 +227,16 @@ func NewRouter(params RouterParams) *gin.Engine {
 	r.Use(middleware.Auth(params.TenantService, params.UserService, params.TenantMemberService, params.TenantAPIKeyService, params.Config))
 
 	// 文件服务：统一代理本地/MinIO/COS/TOS存储后端（需要认证）
-	serveFilesWithResources(r, params.FileService, params.StorageBackendResolver, params.ResourceCatalog)
+	serveFilesWithResources(
+		r,
+		params.FileService,
+		params.StorageBackendResolver,
+		params.ResourceCatalog,
+		params.DocumentACLFile,
+	)
 
 	// Presigned file access: no auth required, signature-verified.
-	servePresignedFiles(r, params.TenantService, params.StorageBackendResolver)
+	servePresignedFiles(r, params.TenantService, params.StorageBackendResolver, params.DocumentACLFile.LegacyScope())
 
 	// Diagnostic preview of presigned URLs (Admin only, behind auth middleware).
 	servePresignedPreview(r, params.Config, params.StorageBackendResolver, params.ResourceCatalog)
@@ -255,12 +274,37 @@ func NewRouter(params RouterParams) *gin.Engine {
 			params.AgentShareService,
 		)
 
+		rbacGuards.documentACL = documentaclnative.NewDocumentGuard(
+			params.KnowledgeService,
+			params.ChunkService,
+			params.DocumentACL,
+		)
+		rbacGuards.documentListACL = documentaclnative.NewListGuard(params.DocumentACLList)
+
 		// API-key gate: single authority for X-API-Key principals. Runs
 		// first on every /api/v1 route (JWT sessions pass straight
 		// through) and denies any route not explicitly declared via the
 		// apiKeyGroup helpers. Must be attached BEFORE the Register* calls
 		// so that sub-groups inherit it.
 		v1.Use(rbacGuards.apiKeyAuthorizer.Middleware())
+
+		// Local development opt-in. Undeclared API-key routes are denied by
+		// the native authorizer. Management also requires a web principal.
+		if os.Getenv("DOCUMENT_ACL_LOCAL_MANAGEMENT") == "true" && params.DocumentACLManagement != nil {
+			params.DocumentACLManagement.Register(v1.Group("/extensions/document-acl"))
+			rbacGuards.documentListACL.WithSummaries(params.DocumentACLManagement.Summaries)
+			uploads := v1.Group(
+				"/extensions/document-acl/knowledge-bases/:id",
+				rbacGuards.OwnedKBOrAdmin(),
+				rbacGuards.KBAccessWrite("id"),
+				rbacGuards.ACLBatch(),
+			)
+			params.DocumentACLManagement.RegisterUploads(
+				uploads,
+				params.KnowledgeHandler.CreateKnowledgeFromFile,
+				params.KnowledgeHandler.CreateKnowledgeFromURL,
+			)
+		}
 
 		RegisterAuthRoutes(v1, params.AuthHandler, rbacGuards, params.RedisClient, params.ResourceCleaner)
 		RegisterTenantRoutes(v1, params.TenantHandler, params.TenantMemberHandler, params.TenantInvitationHandler, params.AuditLogHandler, rbacGuards)
@@ -274,6 +318,16 @@ func NewRouter(params RouterParams) *gin.Engine {
 		serveKBScopedFiles(
 			v1,
 			rbacGuards,
+			params.TenantService,
+			params.FileService,
+			params.StorageBackendResolver,
+			params.DocumentACLFile,
+			params.ResourceCatalog,
+		)
+		serveDocumentScopedFiles(
+			v1,
+			rbacGuards,
+			params.DocumentACLFile,
 			params.TenantService,
 			params.FileService,
 			params.StorageBackendResolver,
@@ -297,6 +351,7 @@ func NewRouter(params RouterParams) *gin.Engine {
 			params.KBShareService,
 			params.KBService,
 			params.KnowledgeService,
+			params.DocumentACLFile,
 		)
 		RegisterKnowledgeTagRoutes(v1, params.TagHandler, rbacGuards)
 		RegisterKnowledgeRoutes(v1, params.KnowledgeHandler, rbacGuards)

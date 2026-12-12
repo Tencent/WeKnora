@@ -1,4 +1,5 @@
 import { computed, reactive, ref, watch, type WatchSource } from 'vue'
+import type { ACLSubject } from '@/extensions/document-acl/model'
 import type { KnowledgeProcessOverrides } from '@/types/knowledgeProcess'
 import {
   createListRefreshThrottle,
@@ -36,6 +37,8 @@ export interface EnqueueUploadsInput {
   kbName: string
   targetFolder?: string
   tagIds?: string[]
+  canManageDocumentACL?: boolean
+  documentACL?: { mode: 'restricted'; subjects: ACLSubject[] }
   processConfig?: KnowledgeProcessOverrides
   uploads: UploadPayload[]
 }
@@ -90,6 +93,8 @@ export function createUploadTasks(deps: UploadTasksDeps) {
       targetFolder: input.targetFolder || '',
       tagIds: input.tagIds && input.tagIds.length > 0 ? [...input.tagIds] : undefined,
       processConfig: input.processConfig,
+      canManageDocumentACL: input.canManageDocumentACL,
+      documentACL: input.documentACL ? { mode: input.documentACL.mode, subjects: input.documentACL.subjects.map(subject => ({ ...subject })) } : undefined,
     }, input.uploads)
     visible.value = true
     collapsed.value = false

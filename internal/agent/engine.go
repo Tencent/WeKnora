@@ -42,6 +42,11 @@ type AgentEngine struct {
 	config               *types.AgentConfig
 	toolRegistry         *agenttools.ToolRegistry
 	chatModel            chat.Chat
+	checkDocumentAccess  func(context.Context, string, string) (bool, error)
+	documentSources      map[types.ToolDocumentSource]struct{}
+	historicalDocuments  []types.ToolDocumentSource
+	recordAnswerSources  bool
+	answerSourcesKnown   bool
 	eventBus             *event.EventBus
 	knowledgeBasesInfo   []*KnowledgeBaseInfo    // Detailed knowledge base information for prompt
 	selectedDocs         []*SelectedDocumentInfo // User-selected documents (via @ mention)
@@ -478,11 +483,7 @@ func (e *AgentEngine) Execute(
 			ID:        generateEventID("error"),
 			Type:      event.EventError,
 			SessionID: sessionID,
-			Data: event.ErrorData{
-				Error:     err.Error(),
-				Stage:     "agent_execution",
-				SessionID: sessionID,
-			},
+			Data:      agentExecutionError(sessionID, err),
 		})
 		finishAgentSpan(agentSpan, state, err)
 		return nil, err
@@ -649,6 +650,7 @@ func (e *AgentEngine) finishStalledTurn(
 	response *types.ChatResponse,
 	truncated bool,
 ) {
+	e.answerSourcesKnown = false
 	// Text that arrived alongside tool calls is a preamble — "let me look that
 	// up" — from a round that meant to keep working. Presenting it as the final
 	// answer would show an opening line and call the turn finished, so the
@@ -710,7 +712,7 @@ func (e *AgentEngine) executeLoop(
 	tools []chat.Tool,
 	sessionID string,
 	messageID string,
-) (*types.AgentState, error) {
+) (_ *types.AgentState, runErr error) {
 	if e.collaboration != nil {
 		var stop func()
 		ctx, stop = e.collaboration.Start(ctx)
@@ -735,6 +737,9 @@ func (e *AgentEngine) executeLoop(
 			return
 		}
 		completionEmitted = true
+		if runErr != nil || ctx.Err() != nil {
+			e.answerSourcesKnown = false
+		}
 		e.emitCompletionEvent(context.WithoutCancel(ctx), state, sessionID, messageID, startTime)
 	}
 	defer emitCompletion()
@@ -1235,6 +1240,7 @@ func (e *AgentEngine) runReActIteration(
 					Done:    true,
 				},
 			})
+			e.answerSourcesKnown = false
 			state.FinalAnswer = fallback
 			state.IsComplete = true
 			state.RoundSteps = append(state.RoundSteps, verdict.step)
@@ -1285,6 +1291,7 @@ func (e *AgentEngine) runReActIteration(
 					Query:                   e.progress.query,
 					ImageURLs:               e.progress.imageURLs,
 					UserMessages:            e.progress.userMessages,
+					DocumentSources:         e.snapshotDocumentSources(nil),
 					CompletedSteps:          append([]types.AgentStep(nil), state.RoundSteps...),
 					KnowledgeRefs:           state.KnowledgeRefs,
 					CurrentRound:            state.CurrentRound + 1,
@@ -1293,6 +1300,9 @@ func (e *AgentEngine) runReActIteration(
 				intermediate := verdict.step
 				intermediate.IntermediateAnswer = true
 				checkpoint.CompletedSteps = append(checkpoint.CompletedSteps, intermediate)
+				if err := e.checkModelDocuments(ctx); err != nil {
+					return iterOutcomeBreak, err
+				}
 				data, err := json.Marshal(checkpoint)
 				if err != nil {
 					return iterOutcomeBreak, err
@@ -1334,6 +1344,9 @@ func (e *AgentEngine) runReActIteration(
 					Data: event.AgentFinalAnswerData{Content: verdict.finalAnswer, Truncated: verdict.truncated},
 				},
 			)
+		}
+		if verdict.truncated || response.FinishReason == "content_filter" {
+			e.answerSourcesKnown = false
 		}
 		state.FinalAnswer = verdict.finalAnswer
 		state.IsComplete = true

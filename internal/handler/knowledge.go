@@ -16,6 +16,7 @@ import (
 	"github.com/Tencent/WeKnora/internal/application/repository"
 	"github.com/Tencent/WeKnora/internal/application/service"
 	"github.com/Tencent/WeKnora/internal/config"
+	documentaclnative "github.com/Tencent/WeKnora/internal/documentacl/native"
 	"github.com/Tencent/WeKnora/internal/errors"
 	"github.com/Tencent/WeKnora/internal/filetransport"
 	"github.com/Tencent/WeKnora/internal/logger"
@@ -360,7 +361,7 @@ func (h *KnowledgeHandler) CreateKnowledgeFromFile(c *gin.Context) {
 	logger.Info(ctx, "Start creating knowledge from file")
 
 	// Validate access to the knowledge base (only owner or admin/editor can create)
-	_, kbID, effectiveTenantID, permission, err := h.validateKnowledgeBaseAccess(c)
+	kb, kbID, effectiveTenantID, permission, err := h.validateKnowledgeBaseAccess(c)
 	if err != nil {
 		c.Error(err)
 		return
@@ -404,6 +405,16 @@ func (h *KnowledgeHandler) CreateKnowledgeFromFile(c *gin.Context) {
 	}
 	if filepath.Separator == '\\' {
 		file.Filename = recoverWindowsMultipartFilename(file)
+	}
+
+	ctx, err = documentaclnative.PrepareUpload(ctx, kb, c.PostFormArray("document_acl"))
+	if err != nil {
+		if err == documentaclnative.ErrRetrievalUnavailable {
+			_ = c.Error(errors.NewForbiddenError("cannot set initial document permissions"))
+		} else {
+			_ = c.Error(errors.NewBadRequestError("invalid initial document permissions"))
+		}
+		return
 	}
 
 	// Get custom filename if provided (for folder uploads with path)
@@ -496,6 +507,10 @@ func (h *KnowledgeHandler) CreateKnowledgeFromFile(c *gin.Context) {
 		return
 	}
 
+	if documentaclnative.HasInitialACL(ctx) {
+		c.JSON(http.StatusOK, gin.H{"success": true, "data": gin.H{"id": knowledge.ID}})
+		return
+	}
 	logger.Infof(
 		ctx,
 		"Knowledge created successfully, ID: %s, title: %s",
@@ -520,6 +535,7 @@ type CreateKnowledgeFromURLRequest struct {
 	TagIDs        []string                         `json:"tag_ids"`
 	Channel       string                           `json:"channel"`
 	ProcessConfig *types.KnowledgeProcessOverrides `json:"process_config"`
+	DocumentACL   json.RawMessage                  `json:"document_acl"`
 }
 
 // CreateKnowledgeFromURL godoc
@@ -543,7 +559,7 @@ func (h *KnowledgeHandler) CreateKnowledgeFromURL(c *gin.Context) {
 	logger.Info(ctx, "Start creating knowledge from URL")
 
 	// Validate access to the knowledge base (only owner or admin/editor can create)
-	_, kbID, effectiveTenantID, permission, err := h.validateKnowledgeBaseAccess(c)
+	kb, kbID, effectiveTenantID, permission, err := h.validateKnowledgeBaseAccess(c)
 	if err != nil {
 		c.Error(err)
 		return
@@ -561,6 +577,20 @@ func (h *KnowledgeHandler) CreateKnowledgeFromURL(c *gin.Context) {
 	if err := c.ShouldBindJSON(&req); err != nil {
 		logger.Error(ctx, "Failed to parse URL request", err)
 		c.Error(errors.NewBadRequestError(err.Error()))
+		return
+	}
+
+	var aclFields []string
+	if len(req.DocumentACL) != 0 {
+		aclFields = []string{string(req.DocumentACL)}
+	}
+	ctx, err = documentaclnative.PrepareUpload(ctx, kb, aclFields)
+	if err != nil {
+		if err == documentaclnative.ErrRetrievalUnavailable {
+			_ = c.Error(errors.NewForbiddenError("cannot set initial document permissions"))
+		} else {
+			_ = c.Error(errors.NewBadRequestError("invalid initial document permissions"))
+		}
 		return
 	}
 
@@ -598,6 +628,11 @@ func (h *KnowledgeHandler) CreateKnowledgeFromURL(c *gin.Context) {
 		}
 		logger.ErrorWithFields(ctx, err, nil)
 		c.Error(errors.NewInternalServerError(err.Error()))
+		return
+	}
+
+	if documentaclnative.HasInitialACL(ctx) {
+		c.JSON(http.StatusCreated, gin.H{"success": true, "data": gin.H{"id": knowledge.ID}})
 		return
 	}
 
@@ -1137,6 +1172,11 @@ func (h *KnowledgeHandler) ListKnowledge(c *gin.Context) {
 
 	// Update context with effective tenant ID for shared KB access
 	ctx = types.WithExecutionTenant(c.Request.Context(), effectiveTenantID)
+	aclIDs, err := documentaclnative.ListScopeIDs(ctx, effectiveTenantID, kbID)
+	if err != nil {
+		_ = c.Error(errors.NewServiceUnavailableError("cannot verify document ACL scope"))
+		return
+	}
 
 	// Parse pagination parameters from query string
 	var pagination types.Pagination
@@ -1147,11 +1187,13 @@ func (h *KnowledgeHandler) ListKnowledge(c *gin.Context) {
 	}
 
 	filter := types.KnowledgeListFilter{
-		TagIDs:      parseCommaSeparatedTagIDs(c.Query("tag_ids")),
-		Keyword:     c.Query("keyword"),
-		FileType:    c.Query("file_type"),
-		ParseStatus: c.Query("parse_status"),
-		Source:      c.Query("source"),
+		ACLScoped:       true,
+		ACLKnowledgeIDs: aclIDs,
+		TagIDs:          parseCommaSeparatedTagIDs(c.Query("tag_ids")),
+		Keyword:         c.Query("keyword"),
+		FileType:        c.Query("file_type"),
+		ParseStatus:     c.Query("parse_status"),
+		Source:          c.Query("source"),
 		SortBy: types.KnowledgeListSortField(
 			c.DefaultQuery("sort_by", string(types.KnowledgeListSortByCreatedAt)),
 		),
@@ -1224,6 +1266,21 @@ func (h *KnowledgeHandler) ListKnowledge(c *gin.Context) {
 		return
 	}
 
+	if result == nil {
+		_ = c.Error(errors.NewServiceUnavailableError("cannot verify document ACL result"))
+		return
+	}
+	documents, ok := result.Data.([]*types.Knowledge)
+	if !ok {
+		_ = c.Error(errors.NewServiceUnavailableError("cannot verify document ACL result"))
+		return
+	}
+	presented, presentErr := documentaclnative.PresentList(ctx, effectiveTenantID, kbID, documents)
+	if presentErr != nil || documentaclnative.RecheckList(ctx, effectiveTenantID, kbID, documents) != nil {
+		_ = c.Error(errors.NewServiceUnavailableError("document ACL changed during list; retry"))
+		return
+	}
+
 	logger.Infof(
 		ctx,
 		"Knowledge list retrieved successfully, knowledge base ID: %s, total: %d",
@@ -1232,7 +1289,7 @@ func (h *KnowledgeHandler) ListKnowledge(c *gin.Context) {
 	)
 	c.JSON(http.StatusOK, gin.H{
 		"success":   true,
-		"data":      result.Data,
+		"data":      presented,
 		"total":     result.Total,
 		"page":      result.Page,
 		"page_size": result.PageSize,
@@ -1613,11 +1670,20 @@ func (h *KnowledgeHandler) ListKnowledgeFolders(c *gin.Context) {
 		return
 	}
 	ctx = types.WithExecutionTenant(c.Request.Context(), effectiveTenantID)
+	if _, err := documentaclnative.ListScopeIDs(ctx, effectiveTenantID, kbID); err != nil {
+		_ = c.Error(errors.NewServiceUnavailableError("cannot verify document ACL scope"))
+		return
+	}
 
 	tree, err := h.kgService.ListKnowledgeFolderTree(ctx, kbID)
 	if err != nil {
 		logger.ErrorWithFields(ctx, err, nil)
 		c.Error(errors.NewInternalServerError(err.Error()))
+		return
+	}
+
+	if tree == nil || documentaclnative.RecheckList(ctx, effectiveTenantID, kbID, nil) != nil {
+		_ = c.Error(errors.NewServiceUnavailableError("document ACL changed during folder listing; retry"))
 		return
 	}
 
@@ -1685,6 +1751,16 @@ func (h *KnowledgeHandler) MoveKnowledgeToFolder(c *gin.Context) {
 	// handler must confirm every entry belongs to the requested knowledge base.
 	if err := h.requireKnowledgeInKB(ctx, effectiveTenantID, kbID, ids); err != nil {
 		c.Error(err)
+		return
+	}
+
+	allowed, err := documentaclnative.CheckBatchTransferIDs(ctx, kbID, ids)
+	if err != nil {
+		_ = c.Error(errors.NewServiceUnavailableError("cannot verify document ACL for folder move"))
+		return
+	}
+	if !allowed {
+		_ = c.Error(errors.NewForbiddenError("restricted documents cannot be moved"))
 		return
 	}
 
@@ -1756,6 +1832,19 @@ func (h *KnowledgeHandler) RenameKnowledgeFolder(c *gin.Context) {
 		return
 	}
 	ctx = types.WithExecutionTenant(c.Request.Context(), effectiveTenantID)
+
+	source := types.NormalizeKnowledgeFolderPath(req.From)
+	if source != "" && source != types.NormalizeKnowledgeFolderPath(req.To) {
+		allowed, err := documentaclnative.CheckFolderTransfer(ctx, kbID, source)
+		if err != nil {
+			_ = c.Error(errors.NewServiceUnavailableError("cannot verify document ACL for folder rename"))
+			return
+		}
+		if !allowed {
+			_ = c.Error(errors.NewForbiddenError("folders containing restricted documents cannot be moved"))
+			return
+		}
+	}
 
 	affected, err := h.kgService.RenameKnowledgeFolder(ctx, kbID, req.From, req.To)
 	if err != nil {
@@ -1993,6 +2082,16 @@ func (h *KnowledgeHandler) BatchDeleteKnowledge(c *gin.Context) {
 		}
 	}
 
+	allowed, err := documentaclnative.CheckBatchIDs(ctx, kbID, ids)
+	if err != nil {
+		_ = c.Error(errors.NewServiceUnavailableError("cannot verify document ACL for batch"))
+		return
+	}
+	if !allowed {
+		_ = c.Error(errors.NewForbiddenError("document ACL access denied"))
+		return
+	}
+
 	taskID, err := h.enqueueKnowledgeListDelete(ctx, effectiveTenantID, kbID, ids)
 	if err != nil {
 		logger.Errorf(ctx, "Failed to enqueue batch knowledge delete task: %v", err)
@@ -2124,6 +2223,11 @@ func (h *KnowledgeHandler) DownloadKnowledgeFile(c *gin.Context) {
 
 	file, filename, err := h.kgService.GetKnowledgeFile(effCtx, id)
 	if err != nil {
+		var appErr *errors.AppError
+		if goerrors.As(err, &appErr) {
+			_ = c.Error(appErr)
+			return
+		}
 		logger.ErrorWithFields(ctx, err, nil)
 		c.Error(errors.NewInternalServerError("Failed to retrieve file").WithDetails(err.Error()))
 		return
@@ -2167,6 +2271,11 @@ func (h *KnowledgeHandler) PreviewKnowledgeFile(c *gin.Context) {
 
 	file, filename, err := h.kgService.GetKnowledgeFile(effCtx, id)
 	if err != nil {
+		var appErr *errors.AppError
+		if goerrors.As(err, &appErr) {
+			_ = c.Error(appErr)
+			return
+		}
 		logger.ErrorWithFields(ctx, err, nil)
 		c.Error(errors.NewInternalServerError("Failed to retrieve file").WithDetails(err.Error()))
 		return
@@ -2294,6 +2403,11 @@ func (h *KnowledgeHandler) GetKnowledgeBatch(c *gin.Context) {
 		knowledges = filterKnowledgesByKBAllowSet(knowledges, allowedKBSet)
 	}
 
+	knowledges, err = documentaclnative.FilterBatch(ctx, knowledges)
+	if err != nil {
+		_ = c.Error(errors.NewServiceUnavailableError("cannot verify document ACL for batch"))
+		return
+	}
 	h.attachLastActivity(ctx, knowledges)
 
 	logger.Infof(ctx, "Batch knowledge retrieval successful, requested count: %d, returned count: %d",
@@ -2846,6 +2960,22 @@ func (h *KnowledgeHandler) UpdateKnowledgeTagBatch(c *gin.Context) {
 		return
 	}
 
+	ids := make([]string, 0, len(req.Updates))
+	for id := range req.Updates {
+		ids = append(ids, id)
+	}
+	if len(ids) > 0 {
+		allowed, err := documentaclnative.CheckBatchIDs(ctx, authorizedKBID, ids)
+		if err != nil {
+			_ = c.Error(errors.NewServiceUnavailableError("cannot verify document ACL for batch"))
+			return
+		}
+		if !allowed {
+			_ = c.Error(errors.NewForbiddenError("document ACL access denied"))
+			return
+		}
+	}
+
 	if err := h.kgService.UpdateKnowledgeTagBatch(ctx, authorizedKBID, req.Updates); err != nil {
 		logger.ErrorWithFields(ctx, err, nil)
 		c.Error(err)
@@ -3241,6 +3371,16 @@ func (h *KnowledgeHandler) MoveKnowledge(c *gin.Context) {
 		}
 	}
 
+	allowed, err := documentaclnative.CheckBatchTransferIDs(ctx, req.SourceKBID, req.KnowledgeIDs)
+	if err != nil {
+		_ = c.Error(errors.NewServiceUnavailableError("cannot verify document ACL for move"))
+		return
+	}
+	if !allowed {
+		_ = c.Error(errors.NewForbiddenError("restricted documents cannot be moved"))
+		return
+	}
+
 	// Create move payload
 	payload := types.KnowledgeMovePayload{
 		TenantID:     tenantID.(uint64),
@@ -3480,6 +3620,16 @@ func (h *KnowledgeHandler) BatchReparseKnowledge(c *gin.Context) {
 					secutils.SanitizeForLog(k.ID), secutils.SanitizeForLog(kbID))))
 			return
 		}
+	}
+
+	allowed, err := documentaclnative.CheckBatchIDs(ctx, kbID, ids)
+	if err != nil {
+		_ = c.Error(errors.NewServiceUnavailableError("cannot verify document ACL for batch"))
+		return
+	}
+	if !allowed {
+		_ = c.Error(errors.NewForbiddenError("document ACL access denied"))
+		return
 	}
 
 	taskID, err := h.enqueueKnowledgeListReparse(ctx, effectiveTenantID, kbID, ids, req.ProcessConfig)

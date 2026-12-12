@@ -15,6 +15,7 @@ import (
 	"github.com/Tencent/WeKnora/internal/application/repository"
 	"github.com/Tencent/WeKnora/internal/application/service/retriever"
 	"github.com/Tencent/WeKnora/internal/config"
+	documentaclnative "github.com/Tencent/WeKnora/internal/documentacl/native"
 	werrors "github.com/Tencent/WeKnora/internal/errors"
 	"github.com/Tencent/WeKnora/internal/infrastructure/docparser"
 	"github.com/Tencent/WeKnora/internal/logger"
@@ -69,6 +70,7 @@ type knowledgeService struct {
 	fileSvc         interfaces.FileService
 	storageResolver interfaces.StorageBackendResolver
 	resourceCatalog interfaces.ResourceCatalog
+	documentFiles   *documentaclnative.DocumentFileAccess
 	modelService    interfaces.ModelService
 	task            interfaces.TaskEnqueuer
 	taskInspector   interfaces.TaskInspector
@@ -131,6 +133,7 @@ func NewKnowledgeService(
 	taskPendingRepo interfaces.TaskPendingOpsRepository,
 	spanTracker SpanTracker,
 	audit interfaces.AuditLogService,
+	documentFiles *documentaclnative.DocumentFileAccess,
 ) (interfaces.KnowledgeService, error) {
 	return &knowledgeService{
 		config:          config,
@@ -146,6 +149,7 @@ func NewKnowledgeService(
 		fileSvc:         fileSvc,
 		storageResolver: storageResolver,
 		resourceCatalog: resourceCatalog,
+		documentFiles:   documentFiles,
 		modelService:    modelService,
 		task:            task,
 		taskInspector:   taskInspector,
@@ -745,6 +749,9 @@ func (s *knowledgeService) MoveKnowledgeToFolder(ctx context.Context,
 	}
 	tenantID := rows[0].TenantID
 	affected, err := s.repo.UpdateKnowledgeFolderPath(ctx, tenantID, kbID, ids, normalized)
+	if errors.Is(err, repository.ErrRestrictedFolderChange) {
+		return 0, werrors.NewForbiddenError("restricted documents cannot be moved")
+	}
 	if err != nil {
 		logger.Errorf(ctx, "Failed to move knowledge to folder %q: %v", normalized, err)
 		return 0, err
@@ -791,6 +798,9 @@ func (s *knowledgeService) RenameKnowledgeFolder(ctx context.Context,
 	}
 	tenantID := kb.TenantID
 	affected, err := s.repo.RenameKnowledgeFolderPath(ctx, tenantID, kbID, source, target)
+	if errors.Is(err, repository.ErrRestrictedFolderChange) {
+		return 0, werrors.NewForbiddenError("folders containing restricted documents cannot be moved")
+	}
 	if err != nil {
 		logger.Errorf(ctx, "Failed to rename folder %q to %q: %v", source, target, err)
 		return 0, err
@@ -840,14 +850,59 @@ func (s *knowledgeService) GetKnowledgeFile(ctx context.Context, id string) (io.
 		return io.NopCloser(strings.NewReader(content)), filename, nil
 	}
 
-	// Resolve KB-level file service with FilePath fallback protection
+	reference := knowledge.FilePath
+	if reference == "" {
+		return nil, "", werrors.NewNotFoundError("document has no original file")
+	}
+	filePath := reference
+	var resource *types.StoredResource
+	if _, registered := types.ParseResourcePath(reference); registered {
+		if s.resourceCatalog == nil {
+			return nil, "", werrors.NewServiceUnavailableError("document resource catalog unavailable")
+		}
+		resource, err = s.resolveFileResource(ctx, reference)
+		if err != nil || resource == nil || resource.TenantID != knowledge.TenantID {
+			return nil, "", werrors.NewForbiddenError("document file access denied")
+		}
+		filePath = resource.PhysicalPath
+	}
+	if owner := secutils.ParseTenantIDFromStoragePath(filePath); owner != 0 && owner != knowledge.TenantID {
+		return nil, "", werrors.NewForbiddenError("document file access denied")
+	}
+	if err := s.checkOriginalFileAccess(ctx, knowledge.ID, filePath); err != nil {
+		return nil, "", err
+	}
+
+	// Route the checked physical path through the backend selected by the
+	// same resource snapshot, so the handle is not resolved again when opened.
 	kb, _ := s.kbService.GetKnowledgeBaseByID(ctx, knowledge.KnowledgeBaseID)
-	file, err := s.resolveFileServiceForPath(ctx, kb, knowledge.FilePath).GetFile(ctx, knowledge.FilePath)
+	fileService := s.newPathFileServiceResolverWithResource(ctx, kb, nil, resource)(reference)
+	file, err := fileService.GetFile(ctx, filePath)
 	if err != nil {
+		return nil, "", err
+	}
+	if err := s.checkOriginalFileAccess(ctx, knowledge.ID, filePath); err != nil {
+		_ = file.Close()
 		return nil, "", err
 	}
 
 	return file, knowledge.FileName, nil
+}
+
+func (s *knowledgeService) checkOriginalFileAccess(ctx context.Context, id, filePath string) error {
+	allowed, err := s.documentFiles.Check(ctx, id, filePath)
+	if err != nil {
+		var appErr *werrors.AppError
+		if errors.As(err, &appErr) {
+			return appErr
+		}
+		logger.ErrorWithFields(ctx, err, map[string]interface{}{"knowledge_id": id})
+		return werrors.NewServiceUnavailableError("document file access unavailable")
+	}
+	if !allowed {
+		return werrors.NewForbiddenError("document file access denied")
+	}
+	return nil
 }
 
 func (s *knowledgeService) UpdateKnowledge(ctx context.Context, knowledge *types.Knowledge) error {

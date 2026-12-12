@@ -1,7 +1,12 @@
 <script setup lang="ts">
 import { computed } from 'vue';
 
+import { useI18n } from 'vue-i18n';
+import { aclMessages } from '@/extensions/document-acl/locales';
+const { t: aclT } = useI18n({ useScope: 'local', messages: aclMessages, fallbackLocale: 'en-US' });
+
 interface KnowledgeItem {
+  document_acl?: { can_manage: boolean };
   id: string;
   file_name?: string;
   title?: string;
@@ -19,6 +24,7 @@ const props = defineProps<{
 }>();
 
 const emit = defineEmits<{
+  (e: 'access'): void;
   (e: 'download'): void;
   (e: 'edit'): void;
   (e: 'view-trace'): void;
@@ -41,6 +47,10 @@ const fileName = computed(() => props.item.file_name || props.item.title || prop
 </script>
 
 <template>
+  <button v-if="item.document_acl?.can_manage" type="button" class="card-menu-item" @click.stop="emit('access')">
+    <t-icon class="icon" name="lock-on" />
+    <span>{{ aclT('settings') }}</span>
+  </button>
   <!-- 下载原始文档 -->
   <div
     v-if="canDownload && (item.type === 'file' || item.type === 'manual')"

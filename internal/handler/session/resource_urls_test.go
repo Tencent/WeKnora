@@ -296,3 +296,28 @@ func indexOf(haystack, needle string) int {
 	}
 	return -1
 }
+
+func TestEmitStreamEvent_DiscardsHeldContentOnDocumentAccessChange(t *testing.T) {
+	rewriter := publicStreamRewriter()
+	ctx := t.Context()
+	c, recorder := newTestGinContext(t, "?resource_urls=public")
+	for _, kind := range []types.ResponseType{types.ResponseTypeAnswer, types.ResponseTypeThinking} {
+		held := buildStreamResponseFor(ctx, interfaces.StreamEvent{
+			ID: "fragment", Type: kind, Content: "sent ![fig](resource://xifDo7",
+		}, "req-1", rewriter)
+		require.Equal(t, "sent ", held.Content)
+	}
+
+	emitStreamEvent(ctx, c, interfaces.StreamEvent{
+		ID: "err-1", Type: types.ResponseTypeError, Content: "knowledge document access changed", Done: true,
+		Data: map[string]interface{}{"error_code": event.ErrorCodeDocumentAccessChanged},
+	}, "req-1", rewriter)
+	emitStreamEvent(ctx, c, interfaces.StreamEvent{
+		ID: "complete-1", Type: types.ResponseTypeComplete, Done: true,
+	}, "req-1", rewriter)
+
+	body := recorder.Body.String()
+	assert.Contains(t, body, "knowledge document access changed")
+	assert.NotContains(t, body, "resource://xifDo7")
+	assert.Contains(t, body, `"response_type":"complete"`)
+}

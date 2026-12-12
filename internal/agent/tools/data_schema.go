@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"fmt"
 
+	documentaclnative "github.com/Tencent/WeKnora/internal/documentacl/native"
 	"github.com/Tencent/WeKnora/internal/types"
 	"github.com/Tencent/WeKnora/internal/types/interfaces"
 	"github.com/Tencent/WeKnora/internal/utils"
@@ -29,6 +30,7 @@ type DataSchemaTool struct {
 	targetChunkTypes []types.ChunkType
 	searchTargets    types.SearchTargets
 	scopeEnforced    bool
+	documentACL      documentaclnative.ContentChecker
 }
 
 // WithSearchTargets enables Agent request-scope authorization. An Agent turn
@@ -37,6 +39,12 @@ type DataSchemaTool struct {
 func (t *DataSchemaTool) WithSearchTargets(searchTargets types.SearchTargets) *DataSchemaTool {
 	t.searchTargets = searchTargets
 	t.scopeEnforced = true
+	return t
+}
+
+// WithDocumentACL binds DataSchema to the active caller permissions in Agent scope.
+func (t *DataSchemaTool) WithDocumentACL(checker documentaclnative.ContentChecker) *DataSchemaTool {
+	t.documentACL = checker
 	return t
 }
 
@@ -53,7 +61,7 @@ func NewDataSchemaTool(knowledgeService interfaces.KnowledgeService, chunkRepo i
 }
 
 // Execute executes the tool logic
-func (t *DataSchemaTool) Execute(ctx context.Context, args json.RawMessage) (*types.ToolResult, error) {
+func (t *DataSchemaTool) Execute(ctx context.Context, args json.RawMessage) (result *types.ToolResult, err error) {
 	var input DataSchemaInput
 	if err := json.Unmarshal(args, &input); err != nil {
 		return &types.ToolResult{
@@ -64,7 +72,6 @@ func (t *DataSchemaTool) Execute(ctx context.Context, args json.RawMessage) (*ty
 
 	// Get knowledge to get TenantID (use IDOnly to support cross-tenant shared KB)
 	var knowledge *types.Knowledge
-	var err error
 	if t.scopeEnforced {
 		knowledge, err = authorizeKnowledgeInSearchTargets(ctx, t.searchTargets, input.KnowledgeID, t.knowledgeService)
 	} else {
@@ -78,6 +85,19 @@ func (t *DataSchemaTool) Execute(ctx context.Context, args json.RawMessage) (*ty
 			Success: false,
 			Error:   fmt.Sprintf("Failed to get knowledge '%s': %v", input.KnowledgeID, err),
 		}, err
+	}
+
+	var sources []types.ToolDocumentSource
+	if t.scopeEnforced {
+		sources = []types.ToolDocumentSource{{KnowledgeBaseID: knowledge.KnowledgeBaseID, KnowledgeID: knowledge.ID}}
+		if !documentaclnative.DocumentSourcesAllowed(ctx, sources, t.documentACL) {
+			return unavailableTableDocument()
+		}
+		defer func() {
+			if !documentaclnative.DocumentSourcesAllowed(ctx, sources, t.documentACL) {
+				result, err = unavailableTableDocument()
+			}
+		}()
 	}
 
 	// Get chunks for the knowledge ID using ChunkRepository
@@ -131,11 +151,17 @@ func (t *DataSchemaTool) Execute(ctx context.Context, args json.RawMessage) (*ty
 	)
 
 	return &types.ToolResult{
-		Success: true,
-		Output:  output,
+		Success:         true,
+		Output:          output,
+		DocumentSources: sources,
 		Data: map[string]interface{}{
 			"summary": summaryContent,
 			"columns": columnContent,
 		},
 	}, nil
+}
+
+func unavailableTableDocument() (*types.ToolResult, error) {
+	err := documentaclnative.ErrRetrievalUnavailable
+	return &types.ToolResult{Success: false, Error: err.Error()}, err
 }

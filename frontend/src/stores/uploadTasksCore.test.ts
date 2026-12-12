@@ -67,3 +67,17 @@ test('a new batch drops earlier batches that finished cleanly', async () => {
   assert.deepEqual(tasks.items.map(item => item.name), ['next'])
   assert.equal(tasks.batches.length, 1)
 })
+
+test('inherited and restricted uploads both retain the post-upload editor capability', () => {
+  const { tasks } = setup()
+  const input = { kbId: 'kb1', kbName: 'KB', canManageDocumentACL: true, uploads: [{ file: file('a') }] }
+  tasks.enqueue(input)
+  assert.equal(tasks.batches[0].canManageDocumentACL, true)
+  assert.equal(tasks.batches[0].documentACL, undefined)
+  const subjects = [{ type: 'user' as const, id: 'u1' }]
+  tasks.enqueue({ ...input, uploads: [{ file: file('b') }], documentACL: { mode: 'restricted', subjects } })
+  subjects.length = 0
+  assert.equal(tasks.batches[1].canManageDocumentACL, true)
+  assert.deepEqual(tasks.batches[1].documentACL?.subjects, [{ type: 'user', id: 'u1' }])
+  tasks.cancelAll()
+})

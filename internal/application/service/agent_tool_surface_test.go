@@ -26,8 +26,15 @@ func (s *toolSurfaceKBService) GetKnowledgeBasesByIDsOnly(
 	return []*types.KnowledgeBase{s.kb}, nil
 }
 
+type toolSurfaceDerivedChecker struct{}
+
+func (toolSurfaceDerivedChecker) CheckDerived(context.Context, string) (bool, error) {
+	return true, nil
+}
+
 func newToolSurfaceService(kb *types.KnowledgeBase) *agentService {
 	return &agentService{
+		derivedChecker:       toolSurfaceDerivedChecker{},
 		knowledgeBaseService: &toolSurfaceKBService{fakeAgentKnowledgeBaseService{kb: kb}},
 		knowledgeService:     &fakeAgentKnowledgeService{},
 	}

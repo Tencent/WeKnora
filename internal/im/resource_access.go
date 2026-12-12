@@ -39,7 +39,10 @@ func (s *Service) authorizeOutboundResource(
 		return access.ErrForbidden
 	}
 	if owner == tenant.ID {
-		return secutils.ValidateStoragePathTenant(physical, owner)
+		if err := secutils.ValidateStoragePathTenant(physical, owner); err != nil {
+			return err
+		}
+		return s.checkOutboundDocumentFile(ctx, owner, physical)
 	}
 	bindings, ok := s.resourceCatalog.(interface {
 		interfaces.KBResourceLookup
@@ -68,11 +71,26 @@ func (s *Service) authorizeOutboundResource(
 		if err != nil {
 			continue
 		}
-		if _, err := access.ResolveKBFile(ctx, grant, kbID, reference, s.resourceCatalog, bindings); err == nil {
-			return nil
+		if file, err := access.ResolveKBFile(ctx, grant, kbID, reference, s.resourceCatalog, bindings); err == nil {
+			return s.checkOutboundDocumentFile(ctx, file.OwnerTenantID, file.Path)
 		}
 	}
 	return access.ErrForbidden
+}
+
+// Check the current document policy before minting a client-facing URL.
+func (s *Service) checkOutboundDocumentFile(ctx context.Context, owner uint64, path string) error {
+	if s.documentFiles == nil {
+		return nil
+	}
+	allowed, err := s.documentFiles.CheckTenantFile(ctx, owner, path)
+	if err != nil {
+		return err
+	}
+	if !allowed {
+		return access.ErrForbidden
+	}
+	return nil
 }
 
 func outboundKBInScope(agent *types.CustomAgent, kbIDs []string, kbID string) bool {

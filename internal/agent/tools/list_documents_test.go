@@ -3,6 +3,7 @@ package tools
 import (
 	"context"
 	"encoding/json"
+	"reflect"
 	"strings"
 	"testing"
 	"time"
@@ -52,6 +53,12 @@ func TestListDocumentsRendersRowsForModelAndUI(t *testing.T) {
 	res, err := tool.Execute(context.Background(), json.RawMessage(`{"knowledge_base_id":"kb-1","page_size":2}`))
 	if err != nil || !res.Success {
 		t.Fatalf("res=%+v err=%v", res, err)
+	}
+	if want := []types.ToolDocumentSource{
+		{KnowledgeBaseID: "kb-1", KnowledgeID: "doc-a"},
+		{KnowledgeBaseID: "kb-1", KnowledgeID: "doc-b"},
+	}; !reflect.DeepEqual(res.DocumentSources, want) {
+		t.Fatalf("model authorization sources = %+v, want %+v", res.DocumentSources, want)
 	}
 	rows, _ := res.Data["documents"].([]map[string]interface{})
 	if len(rows) != 2 || rows[0]["knowledge_id"] != "doc-a" || rows[0]["is_faq"] != false {

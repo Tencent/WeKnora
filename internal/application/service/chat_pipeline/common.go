@@ -154,6 +154,7 @@ func loadAndProcessHistory(
 			// Historical references are carried separately in KnowledgeReferences
 			// and can be re-merged into this turn's freshly rendered context.
 			h.Query = message.Content
+			h.HasUnverifiedInput = len(message.Images) != 0 || len(message.Attachments) != 0
 			if strings.TrimSpace(h.Query) == "" && (len(message.Images) > 0 || len(message.Attachments) > 0) {
 				h.Query = types.UploadOnlyQuestion(types.LanguageFromContextOrDefault(ctx))
 			}
@@ -167,6 +168,7 @@ func loadAndProcessHistory(
 		} else {
 			h.Answer = regThinkTags.ReplaceAllString(message.Content, "")
 			h.KnowledgeReferences = message.KnowledgeReferences
+			h.DocumentProvenance = message.ExecutionContext.DocumentProvenance
 		}
 		historyMap[message.RequestID] = h
 	}

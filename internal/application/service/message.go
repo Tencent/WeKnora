@@ -9,7 +9,9 @@ import (
 	"strings"
 	"time"
 
+	documentaclnative "github.com/Tencent/WeKnora/internal/documentacl/native"
 	"github.com/Tencent/WeKnora/internal/logger"
+	"github.com/Tencent/WeKnora/internal/models/rerank"
 	"github.com/Tencent/WeKnora/internal/types"
 	"github.com/Tencent/WeKnora/internal/types/interfaces"
 	secutils "github.com/Tencent/WeKnora/internal/utils"
@@ -32,6 +34,7 @@ type messageService struct {
 	modelService   interfaces.ModelService         // Service for model operations (rerank model)
 	suggestionRepo interfaces.MessageSuggestionRepository
 	historyRedis   *redis.Client
+	documentACL    documentaclnative.ContentChecker
 }
 
 // NewMessageService creates a new message service instance with the required repositories
@@ -44,6 +47,31 @@ func NewMessageService(messageRepo interfaces.MessageRepository,
 	suggestionRepo interfaces.MessageSuggestionRepository,
 	historyRedis *redis.Client,
 ) interfaces.MessageService {
+	return NewMessageServiceWithDocumentACL(
+		messageRepo,
+		sessionRepo,
+		tenantService,
+		kbService,
+		knowService,
+		modelService,
+		suggestionRepo,
+		historyRedis,
+		nil,
+	)
+}
+
+// NewMessageServiceWithDocumentACL wires document permission checks into message searches.
+func NewMessageServiceWithDocumentACL(
+	messageRepo interfaces.MessageRepository,
+	sessionRepo interfaces.SessionRepository,
+	tenantService interfaces.TenantService,
+	kbService interfaces.KnowledgeBaseService,
+	knowService interfaces.KnowledgeService,
+	modelService interfaces.ModelService,
+	suggestionRepo interfaces.MessageSuggestionRepository,
+	historyRedis *redis.Client,
+	documentACL *documentaclnative.ContentAccess,
+) interfaces.MessageService {
 	return &messageService{
 		messageRepo:    messageRepo,
 		sessionRepo:    sessionRepo,
@@ -53,6 +81,7 @@ func NewMessageService(messageRepo interfaces.MessageRepository,
 		modelService:   modelService,
 		suggestionRepo: suggestionRepo,
 		historyRedis:   historyRedis,
+		documentACL:    documentACL,
 	}
 }
 
@@ -427,7 +456,21 @@ func (s *messageService) IndexMessageToKB(ctx context.Context, userQuery string,
 			return nil
 		}
 		ctx = context.WithValue(ctx, types.TenantInfoContextKey, tenant)
-		passage := fmt.Sprintf("[Session: %s]\nQ: %s\nA: %s", sessionID, userQuery, assistantAnswer)
+		if _, err := s.chatHistoryKB(ctx, tenantID, cfg.KnowledgeBaseID); err != nil {
+			return err
+		}
+		message, err := s.messageRepo.GetMessage(ctx, sessionID, messageID)
+		if err != nil {
+			return err
+		}
+		if !s.historyAnswerAllowed(ctx, message) || message.ID != messageID || message.SessionID != sessionID {
+			return nil
+		}
+		content := strings.TrimSpace(regThinkIndex.ReplaceAllString(message.Content, ""))
+		if content != assistantAnswer {
+			return nil
+		}
+		passage := fmt.Sprintf("[Session: %s]\nQ: %s\nA: %s", sessionID, userQuery, content)
 		knowledge, err := s.knowService.CreateKnowledgeFromPassage(ctx, cfg.KnowledgeBaseID, []string{passage}, "")
 		if err != nil {
 			return err
@@ -623,9 +666,11 @@ func (s *messageService) SearchMessages(ctx context.Context, params *types.Messa
 	// session list is. Sessions are per-user state, and a workspace-wide
 	// keyword search over them let any viewer read a colleague's private
 	// conversations, which is not something a search box should be able to do.
-	if params.OwnerID == "" {
-		params.OwnerID = types.SessionOwnerIDFromContext(ctx)
+	owner := types.SessionOwnerIDFromContext(ctx)
+	if owner == "" || (params.OwnerID != "" && params.OwnerID != owner) {
+		return &types.MessageSearchResult{Items: []*types.MessageSearchGroupItem{}}, nil
 	}
+	params.OwnerID = owner
 
 	// Set defaults
 	if params.Mode == "" {
@@ -646,6 +691,17 @@ func (s *messageService) SearchMessages(ctx context.Context, params *types.Messa
 		if err != nil {
 			logger.Errorf(ctx, "Keyword search failed: %v", err)
 			return nil, err
+		}
+		matched := convertKeywordResults(keywordResults)
+		verified, err := s.authorizedSearchPairs(ctx, matched)
+		if err != nil {
+			return nil, err
+		}
+		keywordResults = keywordResults[:0]
+		for _, item := range verified {
+			if item.MatchType == "keyword" {
+				keywordResults = append(keywordResults, &item.MessageWithSession)
+			}
 		}
 		logger.Infof(ctx, "Keyword search found %d results", len(keywordResults))
 	}
@@ -683,7 +739,10 @@ func (s *messageService) SearchMessages(ctx context.Context, params *types.Messa
 	}
 
 	// Step 4: Fetch partner messages (Q&A counterparts) to ensure complete pairs
-	items = s.fetchPartnerMessages(ctx, items)
+	items, err = s.authorizedSearchPairs(ctx, items)
+	if err != nil {
+		return nil, err
+	}
 
 	// Step 5: Group by request_id to merge Q&A pairs
 	grouped := groupByRequestID(items)
@@ -742,18 +801,23 @@ func (s *messageService) vectorSearchViaKB(ctx context.Context, params *types.Me
 		return nil, nil // Chat history KB not configured, skip vector search
 	}
 
-	// Read global retrieval config for search parameters
+	tenantID := types.MustTenantIDFromContext(ctx)
+	if _, err := s.chatHistoryKB(ctx, tenantID, cfg.KnowledgeBaseID); err != nil {
+		return nil, err
+	}
 	rc := s.getRetrievalConfig(ctx)
 
 	// Use KB HybridSearch with vector-only mode (keyword search is done separately on the messages table)
 	searchParams := types.SearchParams{
-		QueryText:            params.Query,
-		MatchCount:           rc.GetEffectiveEmbeddingTopK(),
-		VectorThreshold:      rc.GetEffectiveVectorThreshold(),
-		DisableKeywordsMatch: true, // We handle keyword search separately on the messages table
+		QueryText:             params.Query,
+		MatchCount:            rc.GetEffectiveEmbeddingTopK(),
+		VectorThreshold:       rc.GetEffectiveVectorThreshold(),
+		DisableKeywordsMatch:  true, // We handle keyword search separately on the messages table
+		SkipContextEnrichment: true,
 	}
 
-	kbResults, err := s.kbService.HybridSearch(ctx, cfg.KnowledgeBaseID, searchParams)
+	indexCtx := documentaclnative.WithSystemIndex(ctx, cfg.KnowledgeBaseID)
+	kbResults, err := s.kbService.HybridSearch(indexCtx, cfg.KnowledgeBaseID, searchParams)
 	if err != nil {
 		return nil, fmt.Errorf("KB hybrid search failed: %w", err)
 	}
@@ -762,18 +826,19 @@ func (s *messageService) vectorSearchViaKB(ctx context.Context, params *types.Me
 		return nil, nil
 	}
 
-	// Rerank results if a rerank model is configured
-	kbResults = s.rerankResults(ctx, rc, params.Query, kbResults)
-	if len(kbResults) == 0 {
-		return nil, nil
-	}
-
 	// Map KB search results back to messages via knowledge_id
 	knowledgeIDs := make([]string, 0, len(kbResults))
 	scoreByKnowledgeID := make(map[string]float64)
 	for _, r := range kbResults {
-		knowledgeIDs = append(knowledgeIDs, r.KnowledgeID)
-		scoreByKnowledgeID[r.KnowledgeID] = r.Score
+		if r == nil || r.KnowledgeBaseID != cfg.KnowledgeBaseID || r.KnowledgeID == "" {
+			continue
+		}
+		if score, seen := scoreByKnowledgeID[r.KnowledgeID]; !seen || r.Score > score {
+			scoreByKnowledgeID[r.KnowledgeID] = r.Score
+			if !seen {
+				knowledgeIDs = append(knowledgeIDs, r.KnowledgeID)
+			}
+		}
 	}
 
 	// Look up messages by their knowledge_id
@@ -790,10 +855,13 @@ func (s *messageService) vectorSearchViaKB(ctx context.Context, params *types.Me
 
 	var results []*types.MessageSearchResultItem
 	for _, msg := range messages {
-		if len(sessionFilter) > 0 && !sessionFilter[msg.SessionID] {
+		if msg == nil || msg.Role != "assistant" || (len(sessionFilter) > 0 && !sessionFilter[msg.SessionID]) {
 			continue
 		}
-		score := scoreByKnowledgeID[msg.KnowledgeID]
+		score, matched := scoreByKnowledgeID[msg.KnowledgeID]
+		if !matched {
+			continue
+		}
 		results = append(results, &types.MessageSearchResultItem{
 			MessageWithSession: *msg,
 			Score:              score,
@@ -806,19 +874,53 @@ func (s *messageService) vectorSearchViaKB(ctx context.Context, params *types.Me
 		return results[i].Score > results[j].Score
 	})
 
+	results, err = s.restrictToOwnedSessions(ctx, tenantID, params.OwnerID, results)
+	if err != nil {
+		return nil, err
+	}
+	var reranker rerank.Reranker
+	if rc.RerankModelID != "" && len(results) != 0 {
+		reranker, err = s.modelService.GetRerankModel(ctx, rc.RerankModelID)
+		if err != nil {
+			logger.Warnf(ctx, "Failed to load history reranker: %v", err)
+		}
+	}
+	verified, err := s.authorizedSearchPairs(ctx, results)
+	if err != nil {
+		return nil, err
+	}
+	// Reranking consumes the authorized current messages. Indexed passages
+	// can be stale and must never be passed through as answer content.
+	rerankInput := make([]*types.SearchResult, 0, len(verified))
+	byMessage := make(map[string]*types.MessageSearchResultItem)
+	for _, item := range verified {
+		if item.MatchType != "vector" {
+			continue
+		}
+		byMessage[item.ID] = item
+		rerankInput = append(rerankInput, &types.SearchResult{
+			ID: item.ID, Score: item.Score, Content: regThinkIndex.ReplaceAllString(item.Content, ""),
+		})
+	}
+	results = results[:0]
+	for _, hit := range s.rerankResults(ctx, reranker, rc, params.Query, rerankInput) {
+		item := byMessage[hit.ID]
+		item.Score = hit.Score
+		results = append(results, item)
+	}
 	return results, nil
 }
 
 // rerankResults applies rerank model to search results if configured.
 // Returns reranked + filtered results, or original results if rerank is unavailable.
-func (s *messageService) rerankResults(ctx context.Context, rc *types.RetrievalConfig, query string, results []*types.SearchResult) []*types.SearchResult {
-	if rc == nil || rc.RerankModelID == "" || len(results) == 0 {
-		return results
-	}
-
-	reranker, err := s.modelService.GetRerankModel(ctx, rc.RerankModelID)
-	if err != nil {
-		logger.Warnf(ctx, "Failed to get rerank model %s, skipping rerank: %v", rc.RerankModelID, err)
+func (s *messageService) rerankResults(
+	ctx context.Context,
+	reranker rerank.Reranker,
+	rc *types.RetrievalConfig,
+	query string,
+	results []*types.SearchResult,
+) []*types.SearchResult {
+	if reranker == nil || len(results) == 0 {
 		return results
 	}
 
@@ -840,7 +942,7 @@ func (s *messageService) rerankResults(ctx context.Context, rc *types.RetrievalC
 
 	var reranked []*types.SearchResult
 	for _, rr := range rankResults {
-		if rr.Index >= len(results) {
+		if rr.Index < 0 || rr.Index >= len(results) {
 			continue
 		}
 		if rr.RelevanceScore < threshold {
@@ -928,70 +1030,86 @@ func rrfMerge(keywordResults []*types.MessageWithSession, vectorResults []*types
 	return items
 }
 
-// fetchPartnerMessages looks at the search results and, for each request_id that
-// has only one role (Q-only or A-only), fetches the partner message from DB so
-// that groupByRequestID can produce complete Q&A pairs.
-func (s *messageService) fetchPartnerMessages(ctx context.Context, items []*types.MessageSearchResultItem) []*types.MessageSearchResultItem {
-	// Collect request_ids and track which roles we already have
-	type roleSet struct {
-		hasUser      bool
-		hasAssistant bool
-	}
-	seen := make(map[string]*roleSet)
-	existingIDs := make(map[string]bool)
+func (s *messageService) historyAnswerAllowed(ctx context.Context, message *types.Message) bool {
+	return message != nil && message.Role == "assistant" && message.IsCompleted &&
+		message.RunState == "" && !message.DeletedAt.Valid &&
+		documentaclnative.HistoryDocumentsAllowed(ctx, message.ExecutionContext.DocumentProvenance, s.documentACL)
+}
+
+// Reconstruct the complete exchange from storage, even when both roles
+// already matched. Additional messages in the same turn can invalidate it.
+func (s *messageService) authorizedSearchPairs(
+	ctx context.Context, items []*types.MessageSearchResultItem,
+) ([]*types.MessageSearchResultItem, error) {
+	requestsBySession := make(map[string][]string)
+	requests := make(map[string]bool)
+	matched := make(map[string]*types.MessageSearchResultItem, len(items))
 	for _, item := range items {
-		existingIDs[item.ID] = true
-		if item.RequestID == "" || item.SessionID == "" {
-			continue
-		}
 		key := searchPairKey(item.SessionID, item.RequestID)
-		rs, ok := seen[key]
-		if !ok {
-			rs = &roleSet{}
-			seen[key] = rs
-		}
-		if item.Role == "user" {
-			rs.hasUser = true
-		} else if item.Role == "assistant" {
-			rs.hasAssistant = true
-		}
-	}
-
-	needBySession := make(map[string][]string)
-	for key, rs := range seen {
-		if rs.hasUser && rs.hasAssistant {
+		if item.SessionID == "" || item.RequestID == "" {
 			continue
 		}
-		sessionID, rid, ok := strings.Cut(key, "\x00")
-		if !ok || sessionID == "" || rid == "" {
-			continue
+		matched[item.ID] = item
+		if !requests[key] {
+			requestsBySession[item.SessionID] = append(requestsBySession[item.SessionID], item.RequestID)
+			requests[key] = true
 		}
-		needBySession[sessionID] = append(needBySession[sessionID], rid)
 	}
-	if len(needBySession) == 0 {
-		return items
-	}
-
-	for sessionID, rids := range needBySession {
-		partners, err := s.messageRepo.GetMessagesByRequestIDs(ctx, sessionID, rids)
+	canonical := make(map[string]*types.MessageSearchResultItem)
+	var partners []*types.MessageSearchResultItem
+	hasAnswer := make(map[string]bool)
+	hasMatch := make(map[string]bool)
+	excluded := make(map[string]bool)
+	for sessionID, requestIDs := range requestsBySession {
+		messages, err := s.messageRepo.GetMessagesByRequestIDs(ctx, sessionID, requestIDs)
 		if err != nil {
-			logger.Warnf(ctx, "Failed to fetch partner messages: %v", err)
-			return items
+			return nil, err
 		}
-		for _, p := range partners {
-			if existingIDs[p.ID] {
+		for _, message := range messages {
+			key := searchPairKey(message.SessionID, message.RequestID)
+			if message.SessionID != sessionID || message.DeletedAt.Valid || !requests[key] {
 				continue
 			}
-			existingIDs[p.ID] = true
-			items = append(items, &types.MessageSearchResultItem{
-				MessageWithSession: *p,
-				Score:              0, // partner is not directly matched
-				MatchType:          "",
-			})
+			switch message.Role {
+			case "assistant":
+				hasAnswer[key] = true
+				excluded[key] = excluded[key] || !s.historyAnswerAllowed(ctx, &message.Message)
+			case "user":
+				excluded[key] = excluded[key] || len(message.Images) > 0 || len(message.Attachments) > 0
+			default:
+				continue
+			}
+			item := &types.MessageSearchResultItem{MessageWithSession: *message}
+			canonical[message.ID] = item
+			if original := matched[message.ID]; original != nil &&
+				original.SessionID == message.SessionID && original.RequestID == message.RequestID &&
+				(original.MatchType == "keyword" || original.KnowledgeID == message.KnowledgeID) {
+				hasMatch[key] = true
+				item.MatchType, item.Score = original.MatchType, original.Score
+			} else {
+				partners = append(partners, item)
+			}
 		}
 	}
-
-	return items
+	keep := func(item *types.MessageSearchResultItem) bool {
+		if item == nil {
+			return false
+		}
+		key := searchPairKey(item.SessionID, item.RequestID)
+		return hasMatch[key] && hasAnswer[key] && !excluded[key]
+	}
+	filtered := make([]*types.MessageSearchResultItem, 0, len(canonical))
+	for _, item := range items {
+		if current := canonical[item.ID]; keep(current) {
+			filtered = append(filtered, current)
+		}
+	}
+	for _, partner := range partners {
+		if keep(partner) {
+			filtered = append(filtered, partner)
+		}
+	}
+	return filtered, nil
 }
 
 // groupByRequestID merges individual message search results into Q&A pairs
@@ -1014,10 +1132,11 @@ func groupByRequestID(items []*types.MessageSearchResultItem) []*types.MessageSe
 		if !exists {
 			g = &groupState{
 				item: &types.MessageSearchGroupItem{
-					RequestID:    item.RequestID,
-					SessionID:    item.SessionID,
-					SessionTitle: item.SessionTitle,
-					CreatedAt:    item.CreatedAt,
+					DocumentSources: []types.ToolDocumentSource{},
+					RequestID:       item.RequestID,
+					SessionID:       item.SessionID,
+					SessionTitle:    item.SessionTitle,
+					CreatedAt:       item.CreatedAt,
 				},
 				order: nextOrder,
 			}
@@ -1031,6 +1150,9 @@ func groupByRequestID(items []*types.MessageSearchResultItem) []*types.MessageSe
 			g.item.QueryContent = item.Content
 		case "assistant":
 			g.item.AnswerContent = item.Content
+			if proof := item.ExecutionContext.DocumentProvenance; proof != nil {
+				g.item.DocumentSources = append(g.item.DocumentSources, proof.Sources...)
+			}
 		}
 
 		// Keep the best score and merge match types

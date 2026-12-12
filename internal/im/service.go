@@ -8,12 +8,14 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"maps"
 	"mime/multipart"
 	"net/http"
 	"os"
 	"path/filepath"
 	"reflect"
 	"regexp"
+	"slices"
 	"strings"
 	"sync"
 	"sync/atomic"
@@ -22,6 +24,7 @@ import (
 
 	agenttools "github.com/Tencent/WeKnora/internal/agent/tools"
 	"github.com/Tencent/WeKnora/internal/config"
+	documentaclnative "github.com/Tencent/WeKnora/internal/documentacl/native"
 	apperrors "github.com/Tencent/WeKnora/internal/errors"
 	"github.com/Tencent/WeKnora/internal/event"
 	"github.com/Tencent/WeKnora/internal/infrastructure/docparser"
@@ -179,6 +182,18 @@ func imQAFailureReply(err error) string {
 	return imErrorFallback
 }
 
+// canPublishIMReply rechecks the sources already certified by the QA producer.
+func (s *Service) canPublishIMReply(
+	ctx context.Context,
+	proof *types.MessageDocumentProvenance,
+	observed ...types.ToolDocumentSource,
+) bool {
+	if proof != nil {
+		return documentaclnative.HistoryDocumentsAllowed(ctx, proof, s.replyDocuments)
+	}
+	return documentaclnative.DocumentSourcesAllowed(ctx, observed, s.replyDocuments)
+}
+
 // cleanIMContent applies all IM-specific content transformations:
 //  1. Collapse <image> XML blocks back to plain markdown
 //  2. Strip <kb/> and <web/> citation tags
@@ -332,6 +347,8 @@ type Service struct {
 	documentReader  interfaces.DocumentReader
 	storageResolver interfaces.StorageBackendResolver
 	resourceCatalog interfaces.ResourceCatalog
+	documentFiles   *documentaclnative.DocumentFileAccess
+	replyDocuments  documentaclnative.ContentChecker
 
 	// cmdRegistry holds all registered slash-commands.
 	cmdRegistry *CommandRegistry
@@ -763,6 +780,9 @@ func applyIMCompleteDataToMessage(msg *types.Message, data event.AgentCompleteDa
 	}
 	msg.IsCompleted = true
 	msg.AgentDurationMs = data.TotalDurationMs
+	if data.DocumentProvenance != nil {
+		msg.ExecutionContext.DocumentProvenance = data.DocumentProvenance
+	}
 	if usage, ok := data.Usage.(*types.TokenUsage); ok && usage != nil {
 		msg.Usage = usage
 	}
@@ -776,6 +796,18 @@ func applyIMCompleteDataToMessage(msg *types.Message, data event.AgentCompleteDa
 	if steps := sanitizeIMAgentSteps(data.AgentSteps); len(steps) > 0 {
 		msg.AgentSteps = steps
 	}
+}
+
+// revokedIMAnswer provides a content-free completion without mutating the
+// message that the QA producer may still be updating.
+func revokedIMAnswer(message *types.Message) *types.Message {
+	safe := *message
+	safe.Content = imErrorFallback
+	safe.KnowledgeReferences = types.References{}
+	safe.ExecutionContext.DocumentProvenance = nil
+	safe.AgentSteps = types.AgentSteps{}
+	safe.IsCompleted = true
+	return &safe
 }
 
 // waitForIMAgentComplete blocks until EventAgentComplete, ctx cancellation, or timeout.
@@ -877,6 +909,8 @@ func NewService(
 	storageResolver interfaces.StorageBackendResolver,
 	resourceCatalog interfaces.ResourceCatalog,
 	kbShareService interfaces.KBShareService,
+	documentFiles *documentaclnative.DocumentFileAccess,
+	replyDocuments *documentaclnative.ContentAccess,
 ) *Service {
 	// Resolve IM configuration with defaults.
 	workers, maxQueue, maxPerUser, globalMaxWorkers, rlWindow, rlMax := resolveIMConfig(appCfg)
@@ -903,6 +937,8 @@ func NewService(
 		documentReader:   documentReader,
 		storageResolver:  storageResolver,
 		resourceCatalog:  resourceCatalog,
+		documentFiles:    documentFiles,
+		replyDocuments:   replyDocuments,
 		kbShareService:   kbShareService,
 		oauthManager:     oauthManager,
 		cmdRegistry:      registry,
@@ -2018,19 +2054,29 @@ func (s *Service) executeQARequest(req *qaRequest) {
 	}
 
 	// Non-streaming fallback: collect full answer then send.
-	answer, err := s.runQA(ctx, req.session, req.msg.Content, req.agent, kbIDs, attachments, imageURLs, req.userKey, req.msg.Quote)
+	answer, proof, err := s.runQA(
+		ctx,
+		req.session,
+		req.msg.Content,
+		req.agent,
+		kbIDs,
+		attachments,
+		imageURLs,
+		req.userKey,
+		req.msg.Quote,
+	)
 	if err != nil {
 		logger.Errorf(ctx, "[IM] QA failed: %v, sending fallback reply", err)
 		answer = imQAFailureReply(err)
 	}
 
 	outCtx := imOutboundContext(ctx)
-	reply := &ReplyMessage{
-		Content: formatIMOutboundAnswerOrFallback(outCtx, answer,
-			s.newOutboundFileServiceResolver(req.tenant, req.agent, kbIDs)),
-		IsFinal: true,
+	content := formatIMOutboundAnswerOrFallback(outCtx, answer,
+		s.newOutboundFileServiceResolver(req.tenant, req.agent, kbIDs))
+	if !s.canPublishIMReply(outCtx, proof) {
+		content = imErrorFallback
 	}
-	if err := req.adapter.SendReply(outCtx, req.msg, reply); err != nil {
+	if err := req.adapter.SendReply(outCtx, req.msg, &ReplyMessage{Content: content, IsFinal: true}); err != nil {
 		logger.Errorf(ctx, "[IM] Send reply failed: %v", err)
 		return
 	}
@@ -2064,7 +2110,7 @@ func (s *Service) handleMessageFullOutput(
 		)
 	}
 
-	answer, qaErr := s.runQA(
+	answer, proof, qaErr := s.runQA(
 		ctx, session, msg.Content, customAgent, kbIDs, attachments, imageURLs, userKey, msg.Quote,
 	)
 	if qaErr != nil {
@@ -2078,6 +2124,9 @@ func (s *Service) handleMessageFullOutput(
 	finalContent := formatIMOutboundAnswerOrFallback(outCtx, answer,
 		s.newOutboundFileServiceResolver(tenant, customAgent, kbIDs))
 
+	if !s.canPublishIMReply(outCtx, proof) {
+		finalContent = imErrorFallback
+	}
 	finalizeErr := streamer.FinalizeStream(outCtx, msg, streamID, finalContent)
 	if finalizeErr != nil {
 		logger.Warnf(ctx, "[IM] FinalizeStream failed for full output: %v", finalizeErr)
@@ -2091,6 +2140,9 @@ func (s *Service) handleMessageFullOutput(
 	// user still receives the answer instead of being left on "thinking".
 	var fallbackErr error
 	if finalizeErr != nil {
+		if !s.canPublishIMReply(outCtx, proof) {
+			finalContent = imErrorFallback
+		}
 		fallbackErr = adapter.SendReply(outCtx, msg, &ReplyMessage{Content: finalContent, IsFinal: true})
 		if fallbackErr != nil {
 			logger.Errorf(ctx, "[IM] Plain reply fallback after full-output finalize failure failed: %v", fallbackErr)
@@ -2547,9 +2599,10 @@ func (s *Service) handleMessageStream(ctx context.Context, msg *IncomingMessage,
 		agentDone       bool
 		assistantMsg    *types.Message
 
-		seenToolCalls = make(map[string]bool)
-		agentToolIdx  = make(map[string]int)
-		pipelineIdx   = make(map[string]int)
+		documentSources = make(map[types.ToolDocumentSource]struct{})
+		seenToolCalls   = make(map[string]bool)
+		agentToolIdx    = make(map[string]int)
+		pipelineIdx     = make(map[string]int)
 
 		agentToolSteps    []IMToolStep
 		pipelineToolSteps []IMToolStep
@@ -2562,6 +2615,7 @@ func (s *Service) handleMessageStream(ctx context.Context, msg *IncomingMessage,
 		mcpAuthServices []imMCPAuthService
 		mcpAuthSeen     = make(map[string]bool)
 	)
+	var documentAccessChanged atomic.Bool
 	closeDone := func() { closeOnce.Do(func() { close(done) }) }
 	closeComplete := func() { completeOnce.Do(func() { close(completeDone) }) }
 
@@ -2616,6 +2670,9 @@ func (s *Service) handleMessageStream(ctx context.Context, msg *IncomingMessage,
 		}
 
 		bufMu.Lock()
+		if data.DocumentProvenance != nil {
+			assistantMsg.ExecutionContext.DocumentProvenance = data.DocumentProvenance
+		}
 		if useAgent && !agentDone {
 			if data.Content != "" {
 				agentLiveAnswer.WriteString(data.Content)
@@ -2638,6 +2695,9 @@ func (s *Service) handleMessageStream(ctx context.Context, msg *IncomingMessage,
 		data, ok := evt.Data.(event.ErrorData)
 		if !ok {
 			return nil
+		}
+		if data.ErrorCode == event.ErrorCodeDocumentAccessChanged {
+			documentAccessChanged.Store(true)
 		}
 		logger.Errorf(ctx, "[IM] QA stream error: %s", data.Error)
 		bufMu.Lock()
@@ -2746,10 +2806,14 @@ func (s *Service) handleMessageStream(ctx context.Context, msg *IncomingMessage,
 		if !ok {
 			return nil
 		}
+		bufMu.Lock()
+		for _, source := range data.DocumentSources {
+			documentSources[source] = struct{}{}
+		}
 		if !isToolVisibleToUser(data.ToolName) {
+			bufMu.Unlock()
 			return nil
 		}
-		bufMu.Lock()
 		if !useAgent && IsRAGPipelineToolName(data.ToolName) {
 			upsertIMToolStep(&pipelineToolSteps, pipelineIdx, data.ToolCallID, func(step *IMToolStep) {
 				step.ToolName = data.ToolName
@@ -2859,9 +2923,13 @@ func (s *Service) handleMessageStream(ctx context.Context, msg *IncomingMessage,
 	fileResolver := s.newOutboundFileServiceResolver(tenant, customAgent, kbIDs)
 
 	flush := func() {
+		if documentAccessChanged.Load() {
+			return
+		}
 		bufMu.Lock()
 		parts := getStreamParts()
 		agentRunning := useAgent && !agentDone
+		sources := slices.Collect(maps.Keys(documentSources))
 		bufMu.Unlock()
 
 		displaySource := FormatIMIntermediateFromParts(parts, agentRunning)
@@ -2874,6 +2942,14 @@ func (s *Service) handleMessageStream(ctx context.Context, msg *IncomingMessage,
 		}
 
 		display := cleanIMContent(ctx, displaySource, fileResolver)
+		if !s.canPublishIMReply(ctx, nil, sources...) {
+			documentAccessChanged.Store(true)
+			qaCancel()
+			return
+		}
+		if documentAccessChanged.Load() {
+			return
+		}
 		if err := streamer.UpdateStreamContent(ctx, msg, streamID, display); err != nil {
 			logger.Warnf(ctx, "[IM] UpdateStreamContent failed: %v", err)
 		}
@@ -2909,8 +2985,16 @@ loop:
 	answer := resolvedAnswer
 	finalErr := qaErr
 	noVisibleContent := !streamedAny && strings.TrimSpace(resolvedAnswer) == ""
+	proof := assistantMsg.ExecutionContext.DocumentProvenance
+	sources := slices.Collect(maps.Keys(documentSources))
 	authServices := append([]imMCPAuthService(nil), mcpAuthServices...)
 	bufMu.Unlock()
+
+	if documentAccessChanged.Load() {
+		parts = IMStreamParts{}
+		noVisibleContent = true
+		authServices = nil
+	}
 
 	outCtx := imOutboundContext(ctx)
 	finalDisplay := cleanIMContent(outCtx, FormatIMFinalFromParts(parts), fileResolver)
@@ -2929,6 +3013,10 @@ loop:
 		answer = appendIMAuthNotice(answer, notice)
 	}
 
+	if !s.canPublishIMReply(outCtx, proof, sources...) || documentAccessChanged.Load() {
+		documentAccessChanged.Store(true)
+		finalDisplay = imErrorFallback
+	}
 	finalizeErr := streamer.FinalizeStream(outCtx, msg, streamID, finalDisplay)
 	if finalizeErr != nil {
 		logger.Warnf(ctx, "[IM] FinalizeStream failed: %v", finalizeErr)
@@ -2944,6 +3032,10 @@ loop:
 	// answer in the database while the user only sees intermediate progress.
 	var fallbackErr error
 	if finalizeErr != nil {
+		if !s.canPublishIMReply(outCtx, proof, sources...) || documentAccessChanged.Load() {
+			documentAccessChanged.Store(true)
+			finalDisplay = imErrorFallback
+		}
 		fallbackErr = adapter.SendReply(outCtx, msg, &ReplyMessage{Content: finalDisplay, IsFinal: true})
 		if fallbackErr != nil {
 			logger.Errorf(ctx, "[IM] Plain reply fallback after stream finalize failure failed: %v", fallbackErr)
@@ -2954,9 +3046,16 @@ loop:
 		answer = imNoAnswerFallback
 	}
 
-	assistantMsg.Content = answer
-	assistantMsg.IsCompleted = true
-	if err := s.messageService.UpdateMessage(outCtx, assistantMsg); err != nil {
+	messageToSave := assistantMsg
+	if documentAccessChanged.Load() {
+		bufMu.Lock()
+		messageToSave = revokedIMAnswer(assistantMsg)
+		bufMu.Unlock()
+		answer = messageToSave.Content
+	}
+	messageToSave.Content = answer
+	messageToSave.IsCompleted = true
+	if err := s.messageService.UpdateMessage(outCtx, messageToSave); err != nil {
 		logger.Warnf(ctx, "[IM] Failed to update assistant message: %v", err)
 	}
 
@@ -2968,23 +3067,55 @@ loop:
 }
 
 // fallbackNonStream is used when streaming initialization fails.
-func (s *Service) fallbackNonStream(ctx context.Context, msg *IncomingMessage, session *types.Session, customAgent *types.CustomAgent, kbIDs []string, attachments types.MessageAttachments, imageURLs []string, adapter Adapter, userKey string, tenant *types.Tenant) error {
-	answer, err := s.runQA(ctx, session, msg.Content, customAgent, kbIDs, attachments, imageURLs, userKey, msg.Quote)
+func (s *Service) fallbackNonStream(
+	ctx context.Context,
+	msg *IncomingMessage,
+	session *types.Session,
+	customAgent *types.CustomAgent,
+	kbIDs []string,
+	attachments types.MessageAttachments,
+	imageURLs []string,
+	adapter Adapter,
+	userKey string,
+	tenant *types.Tenant,
+) error {
+	answer, proof, err := s.runQA(
+		ctx,
+		session,
+		msg.Content,
+		customAgent,
+		kbIDs,
+		attachments,
+		imageURLs,
+		userKey,
+		msg.Quote,
+	)
 	if err != nil {
 		logger.Errorf(ctx, "[IM] QA fallback failed: %v", err)
 		answer = imQAFailureReply(err)
 	}
 
 	outCtx := imOutboundContext(ctx)
-	return adapter.SendReply(outCtx, msg, &ReplyMessage{
-		Content: formatIMOutboundAnswerOrFallback(outCtx, answer,
-			s.newOutboundFileServiceResolver(tenant, customAgent, kbIDs)),
-		IsFinal: true,
-	})
+	content := formatIMOutboundAnswerOrFallback(outCtx, answer,
+		s.newOutboundFileServiceResolver(tenant, customAgent, kbIDs))
+	if !s.canPublishIMReply(outCtx, proof) {
+		content = imErrorFallback
+	}
+	return adapter.SendReply(outCtx, msg, &ReplyMessage{Content: content, IsFinal: true})
 }
 
-// runQA executes the WeKnora QA pipeline and returns the full answer text.
-func (s *Service) runQA(ctx context.Context, session *types.Session, query string, customAgent *types.CustomAgent, kbIDs []string, attachments types.MessageAttachments, imageURLs []string, userKey string, quote *QuotedMessage) (string, error) {
+// runQA executes the QA pipeline and returns the answer with its certified document sources.
+func (s *Service) runQA(
+	ctx context.Context,
+	session *types.Session,
+	query string,
+	customAgent *types.CustomAgent,
+	kbIDs []string,
+	attachments types.MessageAttachments,
+	imageURLs []string,
+	userKey string,
+	quote *QuotedMessage,
+) (string, *types.MessageDocumentProvenance, error) {
 	// Cancellable context (no hard deadline): each agent round has its own
 	// LLMCallTimeout. The context can still be cancelled by /stop.
 	ctx, cancel := context.WithCancel(ctx)
@@ -2995,7 +3126,9 @@ func (s *Service) runQA(ctx context.Context, session *types.Session, query strin
 	// Thread-safe answer collection
 	var answerMu sync.Mutex
 	var answerBuilder strings.Builder
+	var assistantMsg *types.Message
 	var qaErr error
+	var documentAccessChanged atomic.Bool
 	var mcpAuthServices []imMCPAuthService
 	mcpAuthSeen := make(map[string]bool)
 	done := make(chan struct{})
@@ -3012,6 +3145,9 @@ func (s *Service) runQA(ctx context.Context, session *types.Session, query strin
 		}
 		answerMu.Lock()
 		answerBuilder.WriteString(data.Content)
+		if data.DocumentProvenance != nil {
+			assistantMsg.ExecutionContext.DocumentProvenance = data.DocumentProvenance
+		}
 		answerMu.Unlock()
 		if data.Done {
 			closeDone()
@@ -3023,6 +3159,9 @@ func (s *Service) runQA(ctx context.Context, session *types.Session, query strin
 		data, ok := evt.Data.(event.ErrorData)
 		if !ok {
 			return nil
+		}
+		if data.ErrorCode == event.ErrorCodeDocumentAccessChanged {
+			documentAccessChanged.Store(true)
 		}
 		logger.Errorf(ctx, "[IM] QA error: %s", data.Error)
 		answerMu.Lock()
@@ -3058,13 +3197,13 @@ func (s *Service) runQA(ctx context.Context, session *types.Session, query strin
 	// Create user message so it appears in conversation history
 	userMsg, err := s.messageService.CreateMessage(ctx, createIMUserMessagePayload(session.ID, query, requestID, attachments))
 	if err != nil {
-		return "", fmt.Errorf("create user message: %w", err)
+		return "", nil, fmt.Errorf("create user message: %w", err)
 	}
 
 	// Create a placeholder assistant message
-	assistantMsg, err := s.messageService.CreateMessage(ctx, createIMAssistantMessagePayload(session.ID, requestID))
+	assistantMsg, err = s.messageService.CreateMessage(ctx, createIMAssistantMessagePayload(session.ID, requestID))
 	if err != nil {
-		return "", fmt.Errorf("create assistant message: %w", err)
+		return "", nil, fmt.Errorf("create assistant message: %w", err)
 	}
 
 	eventBus.On(event.EventAgentReferences, func(ctx context.Context, evt event.Event) error {
@@ -3136,13 +3275,28 @@ func (s *Service) runQA(ctx context.Context, session *types.Session, query strin
 		}
 	}()
 
-	// Wait for completion or cancellation (e.g., /stop)
+	// Wait for completion or cancellation (e.g., /stop).
+	cancelled := false
 	select {
 	case <-done:
 		if useAgent {
 			waitForIMAgentComplete(ctx, completeDone, session.ID)
 		}
 	case <-ctx.Done():
+		cancelled = true
+	}
+
+	answerMu.Lock()
+	if documentAccessChanged.Load() {
+		safe := revokedIMAnswer(assistantMsg)
+		answerMu.Unlock()
+		if err := s.messageService.UpdateMessage(context.WithoutCancel(ctx), safe); err != nil {
+			logger.Warnf(ctx, "[IM] Failed to update revoked assistant message: %v", err)
+		}
+		return "", nil, errors.New(event.DocumentAccessChangedMessage)
+	}
+	if cancelled {
+		answerMu.Unlock()
 		// Mark assistant message as completed to avoid dangling incomplete records
 		assistantMsg.Content = imCancelledFallback
 		assistantMsg.IsCompleted = true
@@ -3150,17 +3304,17 @@ func (s *Service) runQA(ctx context.Context, session *types.Session, query strin
 		if updateErr := s.messageService.UpdateMessage(context.WithoutCancel(ctx), assistantMsg); updateErr != nil {
 			logger.Warnf(ctx, "[IM] Failed to update cancelled assistant message: %v", updateErr)
 		}
-		return "", fmt.Errorf("QA cancelled: %w", ctx.Err())
+		return "", nil, fmt.Errorf("QA cancelled: %w", ctx.Err())
 	}
 
-	answerMu.Lock()
 	answer := answerBuilder.String()
+	proof := assistantMsg.ExecutionContext.DocumentProvenance
 	qaError := qaErr
 	authServices := append([]imMCPAuthService(nil), mcpAuthServices...)
 	answerMu.Unlock()
 
 	if answer == "" && qaError != nil {
-		return "", qaError
+		return "", nil, qaError
 	}
 	if answer == "" {
 		answer = imNoAnswerFallback
@@ -3177,7 +3331,7 @@ func (s *Service) runQA(ctx context.Context, session *types.Session, query strin
 	}
 
 	// Return raw answer — callers apply cleanIMContent with the appropriate FileService.
-	return answer, nil
+	return answer, proof, nil
 }
 
 // ── CRUD operations for IM channels ──

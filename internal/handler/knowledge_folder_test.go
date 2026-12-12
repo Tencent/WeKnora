@@ -10,10 +10,26 @@ import (
 
 	"github.com/gin-gonic/gin"
 
+	documentaclnative "github.com/Tencent/WeKnora/internal/documentacl/native"
 	"github.com/Tencent/WeKnora/internal/middleware"
 	"github.com/Tencent/WeKnora/internal/types"
 	"github.com/Tencent/WeKnora/internal/types/interfaces"
 )
+
+type aclHandlerTestAuthorization struct{}
+
+func (aclHandlerTestAuthorization) Scope(context.Context, string) ([]string, error) { return nil, nil }
+func (aclHandlerTestAuthorization) Check(context.Context, string, string) (bool, error) {
+	return true, nil
+}
+
+func (aclHandlerTestAuthorization) CheckTransfer(context.Context, string, string) (bool, error) {
+	return true, nil
+}
+
+func (aclHandlerTestAuthorization) CheckKnowledgeBaseTransfer(context.Context, string) (bool, error) {
+	return true, nil
+}
 
 type stubFolderKBService struct {
 	interfaces.KnowledgeBaseService
@@ -58,11 +74,13 @@ func newFolderRouter(kg interfaces.KnowledgeService) *gin.Engine {
 	r.Use(func(c *gin.Context) {
 		c.Set(types.TenantIDContextKey.String(), uint64(1))
 		c.Set(types.UserIDContextKey.String(), "u-test")
+		c.Request = c.Request.WithContext(context.WithValue(c.Request.Context(), types.TenantIDContextKey, uint64(1)))
 		c.Next()
 	})
 	h := &KnowledgeHandler{kbService: &stubFolderKBService{}, kgService: kg}
-	r.GET("/knowledge-bases/:id/knowledge", h.ListKnowledge)
-	r.GET("/knowledge-bases/:id/knowledge/folders", h.ListKnowledgeFolders)
+	guard := documentaclnative.NewListGuard(aclHandlerTestAuthorization{})
+	r.GET("/knowledge-bases/:id/knowledge", guard.KnowledgeBase("id"), h.ListKnowledge)
+	r.GET("/knowledge-bases/:id/knowledge/folders", guard.KnowledgeBase("id"), h.ListKnowledgeFolders)
 	return r
 }
 

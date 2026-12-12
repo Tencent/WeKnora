@@ -80,6 +80,14 @@ type fakeKBRepo struct {
 	createErr error
 }
 
+func (*fakeKBRepo) AcquireKnowledgeBaseCopyGuard(context.Context, uint64, string, string) (func(), error) {
+	return func() {}, nil
+}
+
+func (*fakeKBRepo) RequireUnrestrictedKnowledgeBaseCopy(context.Context, uint64, string) error {
+	return nil
+}
+
 func (r *fakeKBRepo) UpdateKnowledgeBaseGeneratedProfile(
 	_ context.Context, id string, profile *types.KnowledgeBaseProfile,
 ) error {

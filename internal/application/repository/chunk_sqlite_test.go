@@ -661,3 +661,39 @@ func TestCreateChunks_PreservesExplicitEnabledState(t *testing.T) {
 		})
 	}
 }
+
+func TestChunkChildrenStayWithinParentDocument(t *testing.T) {
+	db := setupChunkTestDB(t)
+	repo := NewChunkRepository(db)
+	ctx := context.Background()
+
+	parent := makeChunk("kb", "doc", types.ChunkTypeText)
+	valid := makeChunk("kb", "doc", types.ChunkTypeImageOCR)
+	otherDocument := makeChunk("kb", "other-doc", types.ChunkTypeImageOCR)
+	otherBase := makeChunk("other-kb", "doc", types.ChunkTypeImageOCR)
+	otherTenant := makeChunk("kb", "doc", types.ChunkTypeImageOCR)
+	otherTenant.TenantID = 2
+	deletedChild := makeChunk("kb", "doc", types.ChunkTypeImageOCR)
+	children := []*types.Chunk{valid, otherDocument, otherBase, otherTenant, deletedChild}
+	for _, child := range children {
+		child.ParentChunkID = parent.ID
+	}
+	require.NoError(t, repo.CreateChunks(ctx, append(children, parent)))
+	require.NoError(t, db.Delete(deletedChild).Error)
+
+	parents := []string{parent.ID}
+	batch, err := repo.ListChunksByParentIDs(ctx, parent.TenantID, parents)
+	require.NoError(t, err)
+	require.Len(t, batch, 1)
+	assert.Equal(t, valid.ID, batch[0].ID)
+
+	shared, err := repo.ListChunksByParentIDsOnly(ctx, parents)
+	require.NoError(t, err)
+	require.Len(t, shared, 1)
+	assert.Equal(t, valid.ID, shared[0].ID)
+
+	require.NoError(t, db.Delete(parent).Error)
+	shared, err = repo.ListChunksByParentIDsOnly(ctx, parents)
+	require.NoError(t, err)
+	require.Empty(t, shared)
+}

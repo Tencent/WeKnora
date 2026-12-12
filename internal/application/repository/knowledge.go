@@ -8,12 +8,17 @@ import (
 	"time"
 
 	"github.com/Tencent/WeKnora/internal/common"
+	documentaclnative "github.com/Tencent/WeKnora/internal/documentacl/native"
 	"github.com/Tencent/WeKnora/internal/types"
 	"github.com/Tencent/WeKnora/internal/types/interfaces"
 	"gorm.io/gorm"
+	"gorm.io/gorm/clause"
 )
 
 var ErrKnowledgeNotFound = errors.New("knowledge not found")
+
+// ErrRestrictedFolderChange is returned when a folder operation would affect restricted documents.
+var ErrRestrictedFolderChange = errors.New("restricted documents cannot be moved")
 
 // likeEscapeChar is the SQL ESCAPE character paired with escapeLikeKeyword.
 const likeEscapeChar = `\`
@@ -66,8 +71,12 @@ func normalizeKnowledgeTimes(knowledge *types.Knowledge) {
 func (r *knowledgeRepository) CreateKnowledge(ctx context.Context, knowledge *types.Knowledge) error {
 	knowledge.ErrorMessage = common.CleanInvalidUTF8(knowledge.ErrorMessage)
 	normalizeKnowledgeTimes(knowledge)
-	err := r.db.WithContext(ctx).Create(knowledge).Error
-	return err
+	return r.db.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
+		if err := tx.Create(knowledge).Error; err != nil {
+			return err
+		}
+		return documentaclnative.RecordCreatedKnowledge(ctx, tx, knowledge)
+	})
 }
 
 // GetKnowledgeByID gets knowledge
@@ -132,10 +141,29 @@ func (r *knowledgeRepository) ListKnowledgeProfileRows(
 	return rows, nil
 }
 
+// aclKnowledgeIDValues binds the ACL scope without one parameter per document.
+func aclKnowledgeIDValues(db *gorm.DB, ids []string) any {
+	switch db.Name() {
+	case "postgres":
+		return gorm.Expr("SELECT jsonb_array_elements_text(CAST(? AS jsonb))", types.StringArray(ids))
+	case "sqlite":
+		return gorm.Expr("SELECT value FROM json_each(CAST(? AS TEXT))", types.StringArray(ids))
+	default:
+		return ids
+	}
+}
+
 // applyKnowledgeListFilter applies the optional filter dimensions of
 // KnowledgeListFilter to a GORM query. Tenant / knowledge base scoping must be
 // applied by the caller before invoking this helper.
 func applyKnowledgeListFilter(query *gorm.DB, filter types.KnowledgeListFilter) *gorm.DB {
+	if filter.ACLScoped {
+		if len(filter.ACLKnowledgeIDs) == 0 {
+			query = query.Where("1 = 0")
+		} else {
+			query = query.Where("knowledges.id IN (?)", aclKnowledgeIDValues(query, filter.ACLKnowledgeIDs))
+		}
+	}
 	if len(filter.TagIDs) > 0 {
 		query = query.Where(
 			"knowledges.id IN (SELECT knowledge_id FROM knowledge_tag_relations WHERE tag_id IN (?))",
@@ -272,13 +300,23 @@ func (r *knowledgeRepository) ListKnowledgeFolderCounts(
 	kbID string,
 ) ([]*types.KnowledgeFolderCount, error) {
 	var counts []*types.KnowledgeFolderCount
-	if err := r.db.WithContext(ctx).
+	ids, scoped, err := documentaclnative.OptionalListScopeIDs(ctx, tenantID, kbID)
+	if err != nil {
+		return nil, err
+	}
+	query := r.db.WithContext(ctx).
 		Model(&types.Knowledge{}).
 		Select("folder_path AS folder_path, COUNT(*) AS count").
 		Where("tenant_id = ? AND knowledge_base_id = ? AND parse_status <> ?",
-			tenantID, kbID, types.ParseStatusDeleting).
-		Group("folder_path").
-		Find(&counts).Error; err != nil {
+			tenantID, kbID, types.ParseStatusDeleting)
+	if scoped {
+		if len(ids) == 0 {
+			query = query.Where("1 = 0")
+		} else {
+			query = query.Where("id IN (?)", aclKnowledgeIDValues(query, ids))
+		}
+	}
+	if err := query.Group("folder_path").Find(&counts).Error; err != nil {
 		return nil, err
 	}
 	return counts, nil
@@ -298,15 +336,42 @@ func (r *knowledgeRepository) UpdateKnowledgeFolderPath(
 	if len(ids) == 0 {
 		return 0, nil
 	}
-	result := r.db.WithContext(ctx).
-		Model(&types.Knowledge{}).
-		Where("tenant_id = ? AND knowledge_base_id = ? AND id IN (?)", tenantID, kbID, ids).
-		Updates(map[string]interface{}{"folder_path": folderPath, "updated_at": time.Now().UTC()})
-	if result.Error != nil {
-		return 0, result.Error
-	}
-	return result.RowsAffected, nil
+	var affected int64
+	err := r.db.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
+		query := tx.Model(&types.Knowledge{}).
+			Where("tenant_id = ? AND knowledge_base_id = ? AND id IN (?)", tenantID, kbID, ids)
+		var lockedIDs []string
+		postgres := tx.Name() == "postgres"
+		if postgres {
+			// Take the document locks before checking policy. An ACL writer
+			// uses the same locks, so the update sees its committed changes.
+			if err := query.Session(&gorm.Session{}).Order("id").
+				Clauses(clause.Locking{Strength: "UPDATE"}).Pluck("id", &lockedIDs).Error; err != nil {
+				return err
+			}
+			if len(lockedIDs) == 0 {
+				return nil
+			}
+			query = query.Where("id IN (?)", lockedIDs).Where(unrestrictedFolderChange)
+		}
+		result := query.Updates(map[string]interface{}{"folder_path": folderPath, "updated_at": time.Now().UTC()})
+		if result.Error != nil {
+			return result.Error
+		}
+		if postgres && result.RowsAffected != int64(len(lockedIDs)) {
+			return ErrRestrictedFolderChange
+		}
+		affected = result.RowsAffected
+		return nil
+	})
+	return affected, err
 }
+
+const unrestrictedFolderChange = `NOT acl_protected AND NOT EXISTS (
+	SELECT 1 FROM acl_document_policies p
+	WHERE p.tenant_id = knowledges.tenant_id AND p.knowledge_id = knowledges.id
+	  AND (p.mode <> 'inherit' OR p.status <> 'active')
+)`
 
 // RenameKnowledgeFolderPath rewrites folder_path for a folder and every folder
 // below it, which is how a folder rename or move is applied. Renaming onto an
@@ -322,36 +387,42 @@ func (r *knowledgeRepository) RenameKnowledgeFolderPath(
 		return 0, errors.New("source folder path is required")
 	}
 
-	// The rewrite is done row by row rather than with SQL string functions so it
-	// behaves identically on PostgreSQL and SQLite.
-	var rows []*types.Knowledge
-	if err := r.db.WithContext(ctx).
-		Select("id", "folder_path").
-		Where("tenant_id = ? AND knowledge_base_id = ? AND (folder_path = ? OR folder_path LIKE ? ESCAPE ?)",
-			tenantID, kbID, from, escapeLikeKeyword(from)+"/%", likeEscapeChar).
-		Find(&rows).Error; err != nil {
-		return 0, err
-	}
-	if len(rows) == 0 {
-		return 0, nil
-	}
-
-	// Group by destination so each distinct rewrite is a single UPDATE.
-	byTarget := map[string][]string{}
-	for _, row := range rows {
-		suffix := strings.TrimPrefix(row.FolderPath, from)
-		byTarget[types.NormalizeKnowledgeFolderPath(to+suffix)] = append(
-			byTarget[types.NormalizeKnowledgeFolderPath(to+suffix)], row.ID)
-	}
-
 	var affected int64
 	err := r.db.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
+		postgres := tx.Name() == "postgres"
+		scope := tx.Model(&types.Knowledge{}).
+			Where("tenant_id = ? AND knowledge_base_id = ?", tenantID, kbID)
+		query := scope.Session(&gorm.Session{}).Select("id", "folder_path").
+			Where("(folder_path = ? OR folder_path LIKE ? ESCAPE ?)", from, escapeLikeKeyword(
+				from,
+			)+"/%", likeEscapeChar)
+		if postgres {
+			// Lock the entire source subtree before issuing any rewrites.
+			query = query.Order("id").Clauses(clause.Locking{Strength: "UPDATE"})
+		}
+		var rows []*types.Knowledge
+		if err := query.Find(&rows).Error; err != nil {
+			return err
+		}
+
+		// Group by destination so each distinct rewrite is a single UPDATE.
+		byTarget := map[string][]string{}
+		for _, row := range rows {
+			suffix := strings.TrimPrefix(row.FolderPath, from)
+			target := types.NormalizeKnowledgeFolderPath(to + suffix)
+			byTarget[target] = append(byTarget[target], row.ID)
+		}
 		for target, targetIDs := range byTarget {
-			result := tx.Model(&types.Knowledge{}).
-				Where("tenant_id = ? AND knowledge_base_id = ? AND id IN (?)", tenantID, kbID, targetIDs).
-				Updates(map[string]interface{}{"folder_path": target, "updated_at": time.Now().UTC()})
+			update := scope.Session(&gorm.Session{}).Where("id IN (?)", targetIDs)
+			if postgres {
+				update = update.Where(unrestrictedFolderChange)
+			}
+			result := update.Updates(map[string]interface{}{"folder_path": target, "updated_at": time.Now().UTC()})
 			if result.Error != nil {
 				return result.Error
+			}
+			if postgres && result.RowsAffected != int64(len(targetIDs)) {
+				return ErrRestrictedFolderChange
 			}
 			affected += result.RowsAffected
 		}

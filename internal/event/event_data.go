@@ -3,6 +3,8 @@ package event
 import (
 	"encoding/json"
 	"time"
+
+	"github.com/Tencent/WeKnora/internal/types"
 )
 
 // EventData contains common event data structures for different stages
@@ -62,6 +64,12 @@ type ChatData struct {
 	IsStream    bool                   `json:"is_stream"`
 	Extra       map[string]interface{} `json:"extra,omitempty"`
 }
+
+// ErrorCodeDocumentAccessChanged marks an interrupted document-backed stream.
+const ErrorCodeDocumentAccessChanged = "document_access_changed"
+
+// DocumentAccessChangedMessage is shown when a document-backed stream can no longer verify access.
+const DocumentAccessChangedMessage = "knowledge document access changed or could not be verified"
 
 // ErrorData represents error event data
 type ErrorData struct {
@@ -141,7 +149,10 @@ type AgentQueryData struct {
 type AgentCompleteData struct {
 	// Artifacts contains runtime-delivered child files (types.MessageArtifacts).
 	// Internal only: stream handlers publish sanitized metadata after persistence.
-	Artifacts       interface{}            `json:"-"`
+	Artifacts interface{} `json:"-"`
+
+	DocumentProvenance *types.MessageDocumentProvenance `json:"-"`
+
 	SessionID       string                 `json:"session_id"`
 	TotalSteps      int                    `json:"total_steps"`
 	FinalAnswer     string                 `json:"final_answer"`
@@ -186,6 +197,8 @@ type AgentToolCallData struct {
 
 // AgentToolResultData represents agent tool execution result data
 type AgentToolResultData struct {
+	DocumentSources []types.ToolDocumentSource `json:"-"`
+
 	ToolCallID string                 `json:"tool_call_id"` // Tool call ID for tracking
 	ToolName   string                 `json:"tool_name"`
 	Output     string                 `json:"output"`
@@ -211,6 +224,7 @@ type MemoryRecalledData struct {
 
 // AgentFinalAnswerData represents final answer streaming data
 type AgentFinalAnswerData struct {
+	DocumentProvenance *types.MessageDocumentProvenance `json:"-"`
 	// Replace retracts only this event ID after explicit provider protocol evidence.
 	Replace    bool   `json:"replace,omitempty"`
 	Content    string `json:"content"`

@@ -358,12 +358,13 @@ func (h *AgentStreamHandler) handleToolResult(ctx context.Context, evt event.Eve
 
 	// Append event to stream
 	if err := h.streamManager.AppendEvent(h.ctx, h.sessionID, h.assistantMessageID, interfaces.StreamEvent{
-		ID:        evt.ID,
-		Type:      responseType,
-		Content:   content,
-		Done:      false,
-		Timestamp: time.Now(),
-		Data:      metadata,
+		ID:              evt.ID,
+		Type:            responseType,
+		Content:         content,
+		Done:            false,
+		Timestamp:       time.Now(),
+		Data:            metadata,
+		DocumentSources: data.DocumentSources,
 	}); err != nil {
 		logger.GetLogger(h.ctx).Error("Append tool result event to stream failed", "error", err)
 	}
@@ -792,6 +793,9 @@ func (h *AgentStreamHandler) handleError(ctx context.Context, evt event.Event) e
 		"stage": data.Stage,
 		"error": data.Error,
 	}
+	if data.ErrorCode != "" {
+		metadata["error_code"] = data.ErrorCode
+	}
 
 	// Append error event to stream
 	if err := h.streamManager.AppendEvent(h.ctx, h.sessionID, h.assistantMessageID, interfaces.StreamEvent{
@@ -887,6 +891,9 @@ func (h *AgentStreamHandler) handleComplete(ctx context.Context, evt event.Event
 		} else {
 			h.assistantMessage.RunState = ""
 			h.assistantMessage.IsCompleted = true
+		}
+		if data.DocumentProvenance != nil {
+			h.assistantMessage.ExecutionContext.DocumentProvenance = data.DocumentProvenance
 		}
 		h.assistantMessage.AgentDurationMs = data.TotalDurationMs
 

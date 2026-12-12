@@ -122,7 +122,6 @@ const docxContainer = ref<HTMLElement | null>(null);
 const imageNaturalWidth = ref(0);
 const imageNaturalHeight = ref(0);
 let loadedForId = '';
-let resolvedKnowledgeBaseId = '';
 let markdownImageGeneration = 0;
 let markdownImageUrls: string[] = [];
 
@@ -412,14 +411,6 @@ async function renderMarkdown(blob: Blob, generation: number, sourceKey: string)
           const res = await getKnowledgeDetails(id);
           const data = res?.data || res;
           if (!data || typeof data !== 'object') return null;
-          if (
-            generation === markdownImageGeneration &&
-            getPreviewSourceKey() === sourceKey &&
-            typeof data.knowledge_base_id === 'string' &&
-            data.knowledge_base_id.trim()
-          ) {
-            resolvedKnowledgeBaseId = data.knowledge_base_id.trim();
-          }
           return {
             knowledgeBaseId: data.knowledge_base_id || '',
             folderPath: data.folder_path || '',
@@ -463,11 +454,12 @@ function onImageLoad(e: Event) {
   imageNaturalHeight.value = img.naturalHeight;
 }
 
-async function resolveMarkdownFileAccess(
-  sourceKey: string,
-  generation: number,
-): Promise<ProtectedFileAccessContext | undefined> {
-  const kbId = (props.knowledgeBaseId || resolvedKnowledgeBaseId || '').trim();
+function resolveMarkdownFileAccess(): ProtectedFileAccessContext | undefined {
+  const knowledgeId = (props.knowledgeId || '').trim();
+  if (knowledgeId) {
+    return { mode: 'document', knowledgeId };
+  }
+  const kbId = (props.knowledgeBaseId || '').trim();
   if (kbId) {
     return { mode: 'knowledgeBase', kbId };
   }
@@ -475,24 +467,6 @@ async function resolveMarkdownFileAccess(
   const messageId = (props.messageId || '').trim();
   if (sessionId && messageId) {
     return { mode: 'message', sessionId, messageId };
-  }
-  const knowledgeId = (props.knowledgeId || '').trim();
-  if (!knowledgeId || !previewContent.value?.querySelector('img[data-protected-src]')) {
-    return undefined;
-  }
-  try {
-    const res = await getKnowledgeDetails(knowledgeId);
-    if (generation !== markdownImageGeneration || getPreviewSourceKey() !== sourceKey) {
-      return undefined;
-    }
-    const data = res?.data || res;
-    const fetchedKbId = typeof data?.knowledge_base_id === 'string' ? data.knowledge_base_id.trim() : '';
-    if (fetchedKbId) {
-      resolvedKnowledgeBaseId = fetchedKbId;
-      return { mode: 'knowledgeBase', kbId: fetchedKbId };
-    }
-  } catch {
-    // Fall through to the default auth plane if metadata cannot be loaded.
   }
   return undefined;
 }
@@ -502,10 +476,7 @@ async function hydratePreviewMarkdownImages(sourceKey: string, generation: numbe
   if (generation !== markdownImageGeneration || getPreviewSourceKey() !== sourceKey || !previewContent.value) {
     return;
   }
-  const access = await resolveMarkdownFileAccess(sourceKey, generation);
-  if (generation !== markdownImageGeneration || getPreviewSourceKey() !== sourceKey || !previewContent.value) {
-    return;
-  }
+  const access = resolveMarkdownFileAccess();
   await hydrateProtectedFileImages(previewContent.value, access);
   // Markdown artifacts can embed same-workspace images that appear only inside
   // the artifact body (not in message.Content / AgentSteps). The message proxy
@@ -732,7 +703,6 @@ function cleanup() {
   imageNaturalWidth.value = 0;
   imageNaturalHeight.value = 0;
   loadedForId = '';
-  resolvedKnowledgeBaseId = '';
   if (docxContainer.value) {
     docxContainer.value.innerHTML = '';
   }

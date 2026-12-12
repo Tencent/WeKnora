@@ -125,6 +125,41 @@ func TestRetrievalProgressEmitsSingleToolCallAndResult(t *testing.T) {
 // the fallback, which never sees a retrieved chunk. Reporting the raw hits as
 // the result count claimed context the answer did not have — and offered a row
 // with no references behind it.
+func TestRetrievalProgressScopesDocumentDerivedRewrite(t *testing.T) {
+	source := types.ToolDocumentSource{KnowledgeBaseID: "kb", KnowledgeID: "doc"}
+	for _, tc := range []struct {
+		name    string
+		history []types.ToolDocumentSource
+		memory  []types.ToolDocumentSource
+		want    string
+	}{
+		{name: "document-free", history: []types.ToolDocumentSource{}, want: "rewritten query"},
+		{name: "document history", history: []types.ToolDocumentSource{source}, want: "user question"},
+		{name: "document affinity", memory: []types.ToolDocumentSource{source}, want: "user question"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			bus := &recordingEventBus{}
+			turn := &types.ChatManage{
+				PipelineRequest: types.PipelineRequest{SessionID: "session", Query: "user question"},
+				PipelineContext: types.PipelineContext{EventBus: bus},
+				PipelineState:   types.PipelineState{RewriteQuery: "rewritten query"},
+			}
+			turn.MemoryDocumentSources = tc.memory
+			if tc.history != nil {
+				turn.History = []*types.History{{DocumentProvenance: &types.MessageDocumentProvenance{
+					Version: types.MessageDocumentSourceVersion,
+					Sources: tc.history,
+				}}}
+			}
+			require.NotNil(t, BeginRetrievalProgress(t.Context(), turn))
+			require.Len(t, bus.events, 1)
+			call, ok := bus.events[0].Data.(event.AgentToolCallData)
+			require.True(t, ok)
+			require.Equal(t, tc.want, call.Arguments["query"])
+		})
+	}
+}
+
 func TestRetrievalProgressReportsNoResultsWhenPipelineFellBack(t *testing.T) {
 	bus := &recordingEventBus{}
 	cm := &types.ChatManage{

@@ -6,6 +6,7 @@ import (
 	"strings"
 	"time"
 
+	documentaclnative "github.com/Tencent/WeKnora/internal/documentacl/native"
 	"github.com/Tencent/WeKnora/internal/logger"
 	"github.com/Tencent/WeKnora/internal/types"
 	"github.com/Tencent/WeKnora/internal/types/interfaces"
@@ -60,7 +61,8 @@ func (c *webResultCompressor) Compress(
 			KeywordThreshold: 0.2,
 			MatchCount:       matchCount,
 		}
-		refs, err := c.kbSvc.HybridSearch(ctx, state.TempKBID, params)
+		indexCtx := documentaclnative.WithSystemIndex(ctx, state.TempKBID)
+		refs, err := c.kbSvc.HybridSearch(indexCtx, state.TempKBID, params)
 		if err != nil {
 			logger.Warnf(ctx, "hybrid search failed for temp KB: %v", err)
 			continue
@@ -77,8 +79,8 @@ func (c *webResultCompressor) ensureTempKB(
 	ctx context.Context, state *types.WebSearchCompressionState, cfg *types.WebSearchConfig,
 ) error {
 	if strings.TrimSpace(state.TempKBID) != "" {
-		_, err := c.kbSvc.GetKnowledgeBaseByID(ctx, state.TempKBID)
-		if err == nil {
+		kb, err := c.kbSvc.GetKnowledgeBaseByID(ctx, state.TempKBID)
+		if err == nil && kb != nil && kb.IsTemporary && strings.HasPrefix(kb.Name, "tmp-websearch-") {
 			return nil
 		}
 		logger.Warnf(ctx, "Temp KB %s not available, recreating: %v", state.TempKBID, err)

@@ -259,7 +259,7 @@ async function mountDocumentPreview(opts: {
   return { props, container, dispose: () => app.unmount() }
 }
 
-test('DocumentPreview hydrates shared-KB markdown images via KB-scoped proxy, not /files', async t => {
+test('DocumentPreview hydrates document markdown images through the document ACL proxy', async t => {
   const requests: string[] = []
   t.after(installBrowserEnv(async (url) => {
     requests.push(url)
@@ -279,42 +279,31 @@ test('DocumentPreview hydrates shared-KB markdown images via KB-scoped proxy, no
 
   assert.equal(detailCalls, 0, 'explicit knowledgeBaseId should not make an extra metadata call')
   assert.deepEqual(requests, [
-    `/api/v1/knowledge-bases/${SHARED_KB_A}/files?file_path=${encodeURIComponent(IMAGE_A)}`,
+    `/api/v1/knowledge/doc-1/files?file_path=${encodeURIComponent(IMAGE_A)}`,
   ])
   assert.match(mounted.container.images[0].src, /^blob:/)
 })
 
-test('DocumentPreview resolves knowledge_base_id lazily when caller only passes knowledgeId and drops stale responses', async t => {
+test('DocumentPreview uses the document ACL proxy with only a document ID', async t => {
   const requests: string[] = []
-  t.after(installBrowserEnv(async (url) => {
+  t.after(installBrowserEnv(async url => {
     requests.push(url)
     return new Response(new Blob(['png'], { type: 'image/png' }), { status: 200 })
   }))
 
-  const slowDocADetails = deferred<any>()
-  const fastDocBDetails = deferred<any>()
+  let detailCalls = 0
   const mounted = await mountDocumentPreview({
-    initialProps: { knowledgeId: 'doc-a' },
-    previewKnowledgeFile: async (id) => new Blob(
-      [id === 'doc-a' ? `![图A](${IMAGE_A})` : `![图B](${IMAGE_B})`],
-      { type: 'text/markdown' },
-    ),
-    getKnowledgeDetails: (id) => id === 'doc-a' ? slowDocADetails.promise : fastDocBDetails.promise,
+    initialProps: { knowledgeId: 'doc-without-kb' },
+    previewKnowledgeFile: async () => new Blob([`![图](${IMAGE_A})`], { type: 'text/markdown' }),
+    getKnowledgeDetails: async () => {
+      detailCalls++
+      return { data: { knowledge_base_id: SHARED_KB_A } }
+    },
   })
   t.after(mounted.dispose)
 
-  // Switch to doc-b before doc-a metadata resolves; doc-b resolves first, then
-  // doc-a resolves late and must not trigger a fetch for doc-a's stale KB.
-  mounted.props.knowledgeId = 'doc-b'
-  await flush()
-  fastDocBDetails.resolve({ data: { knowledge_base_id: SHARED_KB_B } })
-  await flush()
-  slowDocADetails.resolve({ data: { knowledge_base_id: SHARED_KB_A } })
-  await flush()
-
-  assert.deepEqual(requests, [
-    `/api/v1/knowledge-bases/${SHARED_KB_B}/files?file_path=${encodeURIComponent(IMAGE_B)}`,
-  ])
+  assert.equal(detailCalls, 0, 'a protected image already has its document scope')
+  assert.deepEqual(requests, [`/api/v1/knowledge/doc-without-kb/files?file_path=${encodeURIComponent(IMAGE_A)}`])
   assert.match(mounted.container.images[0].src, /^blob:/)
 })
 
@@ -351,7 +340,7 @@ test('DocumentPreview discards a late Markdown download after switching document
 
   assert.equal(mounted.container.innerHTML, htmlAfterB, 'late doc-a download must not replace doc-b HTML')
   assert.deepEqual(requests, [
-    `/api/v1/knowledge-bases/${SHARED_KB_B}/files?file_path=${encodeURIComponent(IMAGE_F)}`,
+    `/api/v1/knowledge/doc-fast-b/files?file_path=${encodeURIComponent(IMAGE_F)}`,
   ])
 })
 

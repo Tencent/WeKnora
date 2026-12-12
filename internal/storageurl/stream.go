@@ -207,6 +207,16 @@ func runeStart(s string, idx int) int {
 	return idx
 }
 
+// DiscardAll drops unreleased fragments without resolving or emitting them.
+func (s *StreamRewriter) DiscardAll() {
+	if !s.Enabled() {
+		return
+	}
+	s.mu.Lock()
+	clear(s.held)
+	s.mu.Unlock()
+}
+
 // FlushAll releases every held tail, rewritten, keyed by stream. Callers use it
 // when a stream ends without a terminal chunk (for example a client
 // disconnect) so buffered content is not silently dropped.

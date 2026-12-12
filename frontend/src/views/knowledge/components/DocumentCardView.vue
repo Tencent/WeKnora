@@ -1,4 +1,6 @@
 <script setup lang="ts">
+import DocumentACLControl from '@/extensions/document-acl/DocumentACLControl.vue';
+import type { ACLListStatus } from '@/extensions/document-acl/model';
 import { ref, computed, nextTick, onBeforeUnmount, watch } from 'vue';
 import { useI18n } from 'vue-i18n';
 import { formatFileSize } from '@/utils/files';
@@ -12,6 +14,7 @@ import { shownStall } from '@/utils/knowledgeProcessingStall';
 import type { FolderEntry } from '../folderTree';
 
 interface KnowledgeCard {
+  document_acl?: ACLListStatus;
   id: string;
   knowledge_base_id?: string;
   parse_status: string;
@@ -69,6 +72,7 @@ const props = defineProps<{
 }>();
 
 const emit = defineEmits<{
+  (e: 'open-acl', item: KnowledgeCard): void;
   (e: 'open', item: KnowledgeCard): void;
   (e: 'toggle-checkbox', id: string, checked: boolean, ctx?: { e?: Event }): void;
   (e: 'menu-visible-change', visible: boolean, item: KnowledgeCard): void;
@@ -382,6 +386,8 @@ const handleAction = (action: 'download' | 'edit' | 'view-trace' | 'reparse' | '
           </div>
           <button type="button" class="card-content-title" :title="item.file_name"
             @click.stop="onCardClick(item)">{{ item.file_name }}</button>
+          <DocumentACLControl v-if="item.document_acl" :state="item.document_acl"
+            :document-title="item.original_file_name || item.file_name || item.id" @open="emit('open-acl', item)" />
           <div v-if="(canEdit || canDownload) && batchMode" class="card-nav-check" @click.stop>
             <t-checkbox
               class="card-select-checkbox"
@@ -430,6 +436,7 @@ const handleAction = (action: 'download' | 'edit' | 'view-trace' | 'reparse' | '
                   <span>{{ t('knowledgeBase.tagEditDialogHeading') }}</span>
                 </button>
                 <DocumentActionMenu
+                  @access="activeMenuIndex = -1; emit('open-acl', item)"
                   :item="item"
                   :can-download="canDownload"
                   :can-mutate-knowledge="canMutateKnowledge"

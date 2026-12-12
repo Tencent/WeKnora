@@ -85,9 +85,10 @@ func (r *Result) Freed() int {
 
 // Compactor summarizes conversation history into a checkpoint.
 type Compactor struct {
-	chatModel chat.Chat
-	estimator *agenttoken.Estimator
-	settings  Settings
+	chatModel           chat.Chat
+	checkModelAdmission func(context.Context) error
+	estimator           *agenttoken.Estimator
+	settings            Settings
 }
 
 // New builds a compactor. It returns nil when compaction cannot run, so the
@@ -97,6 +98,11 @@ func New(chatModel chat.Chat, estimator *agenttoken.Estimator, settings Settings
 		return nil
 	}
 	return &Compactor{chatModel: chatModel, estimator: estimator, settings: settings.Normalize()}
+}
+
+// SetModelAdmissionCheck installs the check used before each summarizer request.
+func (c *Compactor) SetModelAdmissionCheck(check func(context.Context) error) {
+	c.checkModelAdmission = check
 }
 
 // Settings returns the normalized settings, including the derived threshold.
@@ -131,6 +137,13 @@ func (c *Compactor) Compact(
 	summary, prefixDegraded := c.appendTurnPrefix(ctx, prep, history)
 	if err := ctx.Err(); err != nil {
 		return nil, err
+	}
+	// A refused summarizer request must not publish its fallback archive as
+	// a checkpoint while document access is unavailable.
+	if c.checkModelAdmission != nil {
+		if err := c.checkModelAdmission(ctx); err != nil {
+			return nil, err
+		}
 	}
 	summary += prep.fileOps.format()
 	compacted := Apply(messages, prep, summary)
@@ -260,6 +273,11 @@ func (c *Compactor) streamSummary(
 			return err
 		}
 		return context.Cause(callCtx)
+	}
+	if c.checkModelAdmission != nil {
+		if err := c.checkModelAdmission(callCtx); err != nil {
+			return "", "", err
+		}
 	}
 	stream, err := c.chatModel.ChatStream(callCtx, messages, opts)
 	if err != nil {

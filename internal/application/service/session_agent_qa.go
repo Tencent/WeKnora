@@ -216,13 +216,21 @@ func (s *sessionService) AgentQA(
 	// AgentSteps on each historical assistant message are expanded into proper
 	// assistant_with_tool_calls + tool messages so the model can see what was
 	// tried last turn — except final_answer, which is replayed as the trailing
-	// canonical assistant message. History is sized by the window, not by a
-	// turn count: compaction and its persisted checkpoints keep it in bounds.
+	// canonical assistant message. History replay uses the model's available
+	// context window and reads only turns with verifiable sources.
 	var llmContext []chat.Message
+	var historyACL *agentHistoryAuthorization
+	if s.eventManager.HistorySourcesRequired() {
+		historyACL = &agentHistoryAuthorization{
+			allowed: func(proof *types.MessageDocumentProvenance) bool {
+				return s.eventManager.HistoryDocumentsAllowed(ctx, proof)
+			},
+		}
+	}
 	if agentConfig.MultiTurnEnabled {
 		budget := agent.HistoryTokenBudget(agentConfig)
-		llmContext, agentConfig.ContextTokenScale, err = LoadAgentHistory(
-			ctx, s.messageRepo, sessionID, budget, agentConfig.RetainRetrievalHistory,
+		llmContext, agentConfig.ContextTokenScale, err = loadAgentHistory(
+			ctx, s.messageRepo, sessionID, budget, agentConfig.RetainRetrievalHistory, historyACL,
 		)
 		if err != nil {
 			logger.Warnf(ctx, "Failed to load agent history from DB: %v, continuing without history", err)
@@ -372,11 +380,31 @@ func (s *sessionService) AgentQA(
 		}
 	}
 
-	// A compaction that ends on a stored turn is written back onto it, so the
-	// next turn loads the summary instead of summarizing the same history
-	// again. Without multi-turn there is no stored history to end on.
-	if agentConfig.MultiTurnEnabled {
+	// Persist the native compaction checkpoint only for verified history
+	// without documents. Resume snapshots have their own input history.
+	if historyACL == nil && agentConfig.MultiTurnEnabled {
 		engine.SetContextCheckpointSink(messageCheckpointSink{repo: s.messageRepo, sessionID: sessionID})
+	} else if historyACL != nil && req.Resume == nil && len(llmContext) != 0 && len(historyACL.sources) == 0 {
+		engine.SetContextCheckpointSink(
+			messageCheckpointSink{repo: s.messageRepo, sessionID: sessionID, documentFree: true},
+		)
+	}
+
+	// The engine rechecks admitted history sources before each model round.
+	if historyACL != nil && len(historyACL.sources) != 0 {
+		aware, ok := engine.(interface {
+			AddHistoricalDocumentSources([]types.ToolDocumentSource)
+		})
+		if !ok {
+			return fmt.Errorf("agent cannot verify historical document access")
+		}
+		aware.AddHistoricalDocumentSources(historyACL.sources)
+	}
+
+	if recorder, ok := engine.(interface{ EnableAnswerSourceRecording() }); ok && historyACL != nil &&
+		len(req.ImageURLs) == 0 && req.ImageDescription == "" && req.QuotedContext == "" &&
+		len(req.Attachments) == 0 && len(stagedAttachments) == 0 && !agentConfig.SkillsEnabled {
+		recorder.EnableAnswerSourceRecording()
 	}
 
 	var agentQuery string

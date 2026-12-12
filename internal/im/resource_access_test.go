@@ -3,8 +3,12 @@ package im
 import (
 	"context"
 	"errors"
+	"sync/atomic"
 	"testing"
 
+	"github.com/Tencent/WeKnora/internal/application/access"
+	documentaclnative "github.com/Tencent/WeKnora/internal/documentacl/native"
+	"github.com/Tencent/WeKnora/internal/documentacl/store"
 	"github.com/Tencent/WeKnora/internal/types"
 	"github.com/Tencent/WeKnora/internal/types/interfaces"
 	"github.com/stretchr/testify/require"
@@ -99,4 +103,30 @@ func TestIMResourceAccessRechecksSharingWithCachedStorage(t *testing.T) {
 	require.NoError(t, f.db.Where("id = ?", "share").Delete(&types.KnowledgeBaseShare{}).Error)
 	require.Equal(t, content, cleanIMContent(f.context(), content, resolver),
 		"a cached storage client must not bypass a revoked share on the next stream update")
+}
+
+type imDocumentAccess struct{ allowed atomic.Bool }
+
+func newIMDocumentAccess(allowed bool) *imDocumentAccess {
+	a := &imDocumentAccess{}
+	a.allowed.Store(allowed)
+	return a
+}
+
+func (a *imDocumentAccess) Check(_ context.Context, kb, document string) (bool, error) {
+	return a.allowed.Load() && kb == "shared-kb" && document == "shared-doc", nil
+}
+
+func TestIMOutboundResourceRechecksDocumentACL(t *testing.T) {
+	fixture := newIMResourceStorageFixture(t)
+	service, _, _, _ := newFullOutputHarness("")
+	fixture.wire(service)
+	documentAccess := newIMDocumentAccess(true)
+	service.documentFiles = documentaclnative.NewDocumentFileAccess(nil, store.New(fixture.db), documentAccess)
+	ctx := fixture.context()
+	reference := fixture.refs[2]
+	require.NoError(t, service.authorizeOutboundResource(ctx, fixture.tenant, nil, nil, reference))
+
+	documentAccess.allowed.Store(false)
+	require.ErrorIs(t, service.authorizeOutboundResource(ctx, fixture.tenant, nil, nil, reference), access.ErrForbidden)
 }

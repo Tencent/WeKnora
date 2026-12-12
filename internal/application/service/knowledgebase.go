@@ -613,6 +613,10 @@ func (s *knowledgeBaseService) UpdateKnowledgeBase(ctx context.Context,
 		return nil, err
 	}
 
+	if kb.IsTemporary {
+		return nil, apperrors.NewForbiddenError("System-managed knowledge base cannot be modified")
+	}
+
 	changedFields := make([]string, 0, 3)
 	profileWasEnabled := kb.ProfileConfig.IsEnabled()
 	if kb.Name != name {
@@ -1472,6 +1476,13 @@ func (s *knowledgeBaseService) CopyKnowledgeBase(ctx context.Context,
 	if sourceKB == nil || sourceKB.ID != srcKB || sourceKB.TenantID != tenantID {
 		return nil, nil, access.ErrForbidden
 	}
+	documentACL, err := requireKnowledgeBaseCopyACL(s.repo)
+	if err != nil {
+		return nil, nil, err
+	}
+	if err := documentACL.RequireUnrestrictedKnowledgeBaseCopy(ctx, tenantID, sourceKB.ID); err != nil {
+		return nil, nil, cloneScopeError(err)
+	}
 	sourceCopy := *sourceKB
 	sourceKB = &sourceCopy
 	sourceKB.EnsureDefaults()
@@ -1485,6 +1496,9 @@ func (s *knowledgeBaseService) CopyKnowledgeBase(ctx context.Context,
 		targetKB.EnsureDefaults()
 		if err := access.RequireKBTransfer(ctx, sourceKB, targetKB, access.KBTransferClone); err != nil {
 			return nil, nil, err
+		}
+		if err := documentACL.RequireUnrestrictedKnowledgeBaseCopy(ctx, tenantID, targetKB.ID); err != nil {
+			return nil, nil, cloneScopeError(err)
 		}
 		tenant, _ := ctx.Value(types.TenantInfoContextKey).(*types.Tenant)
 		if err := access.ValidateKBTransferCompatibility(sourceKB,
@@ -1546,6 +1560,31 @@ func (s *knowledgeBaseService) CopyKnowledgeBase(ctx context.Context,
 		}
 	}
 	return sourceKB, targetKB, nil
+}
+
+// knowledgeBaseCopyACL is required only by knowledge-base copy operations.
+type knowledgeBaseCopyACL interface {
+	AcquireKnowledgeBaseCopyGuard(
+		ctx context.Context,
+		tenantID uint64,
+		source, target string,
+	) (release func(), err error)
+	RequireUnrestrictedKnowledgeBaseCopy(ctx context.Context, tenantID uint64, kbID string) error
+}
+
+func requireKnowledgeBaseCopyACL(repo interfaces.KnowledgeBaseRepository) (knowledgeBaseCopyACL, error) {
+	guard, ok := repo.(knowledgeBaseCopyACL)
+	if !ok {
+		return nil, fmt.Errorf("document ACL unavailable for knowledge base copy: %w", asynq.SkipRetry)
+	}
+	return guard, nil
+}
+
+func cloneScopeError(err error) error {
+	if errors.Is(err, repository.ErrRestrictedKnowledgeBaseCopy) {
+		return fmt.Errorf("%w: %w", err, asynq.SkipRetry)
+	}
+	return err
 }
 
 // DuplicateKnowledgeBase creates a new KB from the source KB's settings only.

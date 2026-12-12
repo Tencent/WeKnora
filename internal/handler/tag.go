@@ -7,6 +7,7 @@ import (
 	"net/http"
 	"strconv"
 
+	documentaclnative "github.com/Tencent/WeKnora/internal/documentacl/native"
 	"github.com/Tencent/WeKnora/internal/errors"
 	"github.com/Tencent/WeKnora/internal/logger"
 	"github.com/Tencent/WeKnora/internal/types"
@@ -89,6 +90,11 @@ func (h *TagHandler) getChunksBySeqIDs(ctx context.Context, tenantID uint64, seq
 func (h *TagHandler) ListTags(c *gin.Context) {
 	ctx := c.Request.Context()
 	kbID := secutils.SanitizeForLog(c.Param("id"))
+	tenantID := types.MustTenantIDFromContext(ctx)
+	if _, err := documentaclnative.ListScopeIDs(ctx, tenantID, kbID); err != nil {
+		_ = c.Error(errors.NewServiceUnavailableError("cannot verify document ACL scope"))
+		return
+	}
 
 	var page types.Pagination
 	if err := c.ShouldBindQuery(&page); err != nil {
@@ -103,6 +109,10 @@ func (h *TagHandler) ListTags(c *gin.Context) {
 	if err != nil {
 		logger.ErrorWithFields(ctx, err, nil)
 		c.Error(err)
+		return
+	}
+	if tags == nil || documentaclnative.RecheckList(ctx, tenantID, kbID, nil) != nil {
+		_ = c.Error(errors.NewServiceUnavailableError("document ACL changed during tag listing; retry"))
 		return
 	}
 

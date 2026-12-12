@@ -8,6 +8,7 @@ import (
 	"net/http/httptest"
 	"testing"
 
+	documentaclnative "github.com/Tencent/WeKnora/internal/documentacl/native"
 	"github.com/Tencent/WeKnora/internal/middleware"
 	"github.com/Tencent/WeKnora/internal/types"
 	"github.com/Tencent/WeKnora/internal/types/interfaces"
@@ -134,7 +135,11 @@ func TestSharedAgentScopesAgreeAcrossListSearchAndBatch(t *testing.T) {
 			})
 			r.GET("/kbs", bh.ListKnowledgeBases)
 			r.GET("/search", kh.SearchKnowledge)
-			r.GET("/batch", kh.GetKnowledgeBatch)
+			r.GET(
+				"/batch",
+				documentaclnative.NewDocumentGuard(nil, nil, aclHandlerTestAuthorization{}).BatchContext(),
+				kh.GetKnowledgeBatch,
+			)
 			for _, path := range []string{"/kbs", "/search", "/batch"} {
 				w := httptest.NewRecorder()
 				r.ServeHTTP(

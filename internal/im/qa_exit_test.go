@@ -57,7 +57,7 @@ func startQAExitHandler(
 			result <- qaExitResult{answer: final, err: err}
 			return
 		}
-		answer, err := service.runQA(ctx, session, "question", customAgent, nil, nil, nil, "user", nil)
+		answer, _, err := service.runQA(ctx, session, "question", customAgent, nil, nil, nil, "user", nil)
 		if err != nil {
 			answer = imQAFailureReply(err)
 		}
@@ -118,6 +118,20 @@ func TestIMQAAgentReturnClosesReply(t *testing.T) {
 			{
 				name: "initialization error", err: errors.New("model unavailable"), failed: true,
 				want: imQAFailureReply(errors.New("QA execution error: model unavailable")),
+			},
+			{
+				name: "document access changed", failed: true, want: imErrorFallback,
+				events: []event.Event{
+					{Type: event.EventAgentFinalAnswer, Data: event.AgentFinalAnswerData{
+						Content: "document-backed draft",
+					}},
+					{Type: event.EventAgentComplete, Data: event.AgentCompleteData{
+						FinalAnswer: "document-backed draft",
+					}},
+					{Type: event.EventError, Data: event.ErrorData{
+						Error: event.DocumentAccessChangedMessage, ErrorCode: event.ErrorCodeDocumentAccessChanged,
+					}},
+				},
 			},
 			{
 				name: "error event", failed: true,

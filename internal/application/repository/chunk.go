@@ -235,6 +235,48 @@ func (r *chunkRepository) ListPagedChunksByKnowledgeID(
 	knowledgeType string,
 	isEnabled *bool,
 ) ([]*types.Chunk, int64, error) {
+	return r.listPagedChunks(ctx, tenantID, "", knowledgeID, page, chunkType,
+		tagIDs, keyword, searchField, sortOrder, knowledgeType, isEnabled)
+}
+
+// ListReadableDocumentChunks applies document ownership before counting and paging.
+func (r *chunkRepository) ListReadableDocumentChunks(
+	ctx context.Context, tenantID uint64, knowledgeBaseID, knowledgeID string,
+	page *types.Pagination, chunkTypes []types.ChunkType,
+) ([]*types.Chunk, int64, error) {
+	if knowledgeBaseID == "" || knowledgeID == "" {
+		return nil, 0, errors.New("missing chunk document scope")
+	}
+	isEnabled := true
+	return r.listPagedChunks(
+		ctx,
+		tenantID,
+		knowledgeBaseID,
+		knowledgeID,
+		page,
+		chunkTypes,
+		nil,
+		"",
+		"",
+		"",
+		"",
+		&isEnabled,
+	)
+}
+
+func (r *chunkRepository) listPagedChunks(
+	ctx context.Context,
+	tenantID uint64,
+	knowledgeBaseID, knowledgeID string,
+	page *types.Pagination,
+	chunkType []types.ChunkType,
+	tagIDs []string,
+	keyword string,
+	searchField string,
+	sortOrder string,
+	knowledgeType string,
+	isEnabled *bool,
+) ([]*types.Chunk, int64, error) {
 	var chunks []*types.Chunk
 	var total int64
 	keyword = strings.TrimSpace(keyword)
@@ -242,6 +284,9 @@ func (r *chunkRepository) ListPagedChunksByKnowledgeID(
 	baseFilter := func(db *gorm.DB) *gorm.DB {
 		db = db.Where("tenant_id = ? AND knowledge_id = ? AND chunk_type IN (?) AND status in (?)",
 			tenantID, knowledgeID, chunkType, []int{int(types.ChunkStatusIndexed), int(types.ChunkStatusDefault)})
+		if knowledgeBaseID != "" {
+			db = db.Where("knowledge_base_id = ?", knowledgeBaseID)
+		}
 		if len(tagIDs) > 0 {
 			db = db.Where("tag_id IN ?", tagIDs)
 		}
@@ -338,6 +383,16 @@ func (r *chunkRepository) ListPagedChunksByKnowledgeID(
 	return chunks, total, nil
 }
 
+func (r *chunkRepository) documentChunkChildren(ctx context.Context) *gorm.DB {
+	// A parent link is valid only within the document that owns both chunks.
+	return r.db.WithContext(ctx).Table("chunks AS child").Select("child.*").
+		Joins(`JOIN chunks AS parent ON parent.id = child.parent_chunk_id
+			AND parent.tenant_id = child.tenant_id
+			AND parent.knowledge_base_id = child.knowledge_base_id
+			AND parent.knowledge_id = child.knowledge_id
+			AND parent.deleted_at IS NULL`)
+}
+
 func (r *chunkRepository) ListChunkByParentID(
 	ctx context.Context,
 	tenantID uint64,
@@ -362,11 +417,38 @@ func (r *chunkRepository) ListChunkNeighbors(
 	after int,
 	chunkTypes []types.ChunkType,
 ) ([]*types.Chunk, error) {
+	return r.listChunkNeighbors(ctx, tenantID, "", knowledgeID, chunkIndex, before, after, chunkTypes)
+}
+
+// ListDocumentChunkNeighbors applies document ownership before taking neighboring chunks.
+func (r *chunkRepository) ListDocumentChunkNeighbors(
+	ctx context.Context, tenantID uint64, knowledgeBaseID, knowledgeID string,
+	chunkIndex, before, after int, chunkTypes []types.ChunkType,
+) ([]*types.Chunk, error) {
+	if knowledgeBaseID == "" || knowledgeID == "" {
+		return nil, errors.New("missing chunk document scope")
+	}
+	return r.listChunkNeighbors(ctx, tenantID, knowledgeBaseID, knowledgeID, chunkIndex, before, after, chunkTypes)
+}
+
+func (r *chunkRepository) listChunkNeighbors(
+	ctx context.Context,
+	tenantID uint64,
+	knowledgeBaseID, knowledgeID string,
+	chunkIndex int,
+	before int,
+	after int,
+	chunkTypes []types.ChunkType,
+) ([]*types.Chunk, error) {
 	base := func() *gorm.DB {
-		return r.db.WithContext(ctx).
+		query := r.db.WithContext(ctx).
 			Where("tenant_id = ? AND knowledge_id = ? AND chunk_type IN (?) AND status in (?) AND is_enabled = ?",
 				tenantID, knowledgeID, chunkTypes,
 				[]int{int(types.ChunkStatusIndexed), int(types.ChunkStatusDefault)}, true)
+		if knowledgeBaseID != "" {
+			query = query.Where("knowledge_base_id = ?", knowledgeBaseID)
+		}
+		return query
 	}
 	var preceding, following []*types.Chunk
 	if before > 0 {
@@ -397,8 +479,8 @@ func (r *chunkRepository) ListChunksByParentIDs(
 		return nil, nil
 	}
 	var chunks []*types.Chunk
-	if err := r.db.WithContext(ctx).
-		Where("tenant_id = ? AND parent_chunk_id IN ?", tenantID, parentIDs).
+	if err := r.documentChunkChildren(ctx).
+		Where("child.tenant_id = ? AND child.parent_chunk_id IN ?", tenantID, parentIDs).
 		Find(&chunks).Error; err != nil {
 		return nil, err
 	}
@@ -415,8 +497,8 @@ func (r *chunkRepository) ListChunksByParentIDsOnly(
 		return nil, nil
 	}
 	var chunks []*types.Chunk
-	if err := r.db.WithContext(ctx).
-		Where("parent_chunk_id IN ?", parentIDs).
+	if err := r.documentChunkChildren(ctx).
+		Where("child.parent_chunk_id IN ?", parentIDs).
 		Find(&chunks).Error; err != nil {
 		return nil, err
 	}
@@ -472,13 +554,22 @@ func (r *chunkRepository) SaveChunkRevision(
 	})
 }
 
+func (r *chunkRepository) chunkRevisionsForOwner(ctx context.Context, tenantID uint64, chunkID string) *gorm.DB {
+	// Revisions retain the original knowledge base after a same-tenant move.
+	return r.db.WithContext(ctx).Table("chunk_revisions AS snapshot").Select("snapshot.*").
+		Joins(`JOIN chunks AS current_chunk ON current_chunk.id = snapshot.chunk_id
+			AND current_chunk.tenant_id = snapshot.tenant_id
+			AND current_chunk.knowledge_id = snapshot.knowledge_id
+			AND current_chunk.deleted_at IS NULL`).
+		Where("snapshot.tenant_id = ? AND snapshot.chunk_id = ?", tenantID, chunkID)
+}
+
 func (r *chunkRepository) ListChunkRevisions(
 	ctx context.Context, tenantID uint64, chunkID string,
 ) ([]*types.ChunkRevision, error) {
 	var revisions []*types.ChunkRevision
-	err := r.db.WithContext(ctx).
-		Where("tenant_id = ? AND chunk_id = ?", tenantID, chunkID).
-		Order("revision DESC").Find(&revisions).Error
+	err := r.chunkRevisionsForOwner(ctx, tenantID, chunkID).
+		Order("snapshot.revision DESC").Find(&revisions).Error
 	return revisions, err
 }
 
@@ -486,8 +577,8 @@ func (r *chunkRepository) GetChunkRevision(
 	ctx context.Context, tenantID uint64, chunkID string, revision int,
 ) (*types.ChunkRevision, error) {
 	var item types.ChunkRevision
-	err := r.db.WithContext(ctx).
-		Where("tenant_id = ? AND chunk_id = ? AND revision = ?", tenantID, chunkID, revision).
+	err := r.chunkRevisionsForOwner(ctx, tenantID, chunkID).
+		Where("snapshot.revision = ?", revision).
 		First(&item).Error
 	return &item, err
 }

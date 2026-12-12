@@ -11,6 +11,7 @@ import (
 // as a plugin that can be registered to EventManager
 type PluginChatCompletion struct {
 	modelService interfaces.ModelService // Interface for model operations
+	documentACL  modelDocumentChecker
 }
 
 // NewPluginChatCompletion creates a new PluginChatCompletion instance
@@ -18,6 +19,7 @@ type PluginChatCompletion struct {
 func NewPluginChatCompletion(eventManager *EventManager, modelService interfaces.ModelService) *PluginChatCompletion {
 	res := &PluginChatCompletion{
 		modelService: modelService,
+		documentACL:  eventManager.documentACL,
 	}
 	eventManager.Register(res)
 	return res
@@ -50,6 +52,9 @@ func (p *PluginChatCompletion) OnEvent(
 	pipelineInfo(ctx, "Completion", "messages_ready", map[string]interface{}{
 		"message_count": len(chatManage.History) + 2,
 	})
+	if err := checkAnswerDocuments(ctx, chatManage, p.documentACL); err != nil {
+		return ErrModelCall.WithError(err)
+	}
 	chatMessages, modelContext := prepareMessagesWithModelContext(ctx, chatManage)
 	chatMessages = modelContext.EncodeMessages(chatMessages)
 	reportModelContextLeaks(ctx, "Completion", modelContext, chatMessages)
@@ -65,6 +70,9 @@ func (p *PluginChatCompletion) OnEvent(
 			"chat_model": chatManage.ChatModelID,
 			"error":      err.Error(),
 		})
+		return ErrModelCall.WithError(err)
+	}
+	if err := checkAnswerDocuments(ctx, chatManage, p.documentACL); err != nil {
 		return ErrModelCall.WithError(err)
 	}
 	modelContext.DecodeResponse(chatResponse)

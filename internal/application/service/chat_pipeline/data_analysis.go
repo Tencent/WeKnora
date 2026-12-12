@@ -4,6 +4,7 @@ import (
 	"context"
 	"database/sql"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"slices"
 	"strings"
@@ -18,6 +19,7 @@ import (
 )
 
 type PluginDataAnalysis struct {
+	documentACL          modelDocumentChecker
 	modelService         interfaces.ModelService
 	knowledgeBaseService interfaces.KnowledgeBaseService
 	knowledgeService     interfaces.KnowledgeService
@@ -40,6 +42,7 @@ func NewPluginDataAnalysis(
 	storageResolver interfaces.StorageBackendResolver,
 ) *PluginDataAnalysis {
 	p := &PluginDataAnalysis{
+		documentACL:          eventManager.documentACL,
 		modelService:         modelService,
 		knowledgeBaseService: knowledgeBaseService,
 		knowledgeService:     knowledgeService,
@@ -84,12 +87,23 @@ func (p *PluginDataAnalysis) OnEvent(
 	// 2. Ask LLM if data analysis is needed
 	// We only process the first data file for now to avoid complexity
 	targetFile := dataFiles[0]
+	source := types.ToolDocumentSource{
+		KnowledgeID: targetFile.KnowledgeID, KnowledgeBaseID: targetFile.KnowledgeBaseID,
+	}
+	checkAccess := func() error { return checkModelDocuments(ctx, []*types.SearchResult{targetFile}, p.documentACL) }
+	if err := checkAccess(); err != nil {
+		return ErrModelCall.WithError(err)
+	}
 
 	// Get Knowledge details to get file path
 	knowledge, err := p.knowledgeService.GetKnowledgeByID(ctx, targetFile.KnowledgeID)
 	if err != nil {
 		logger.Errorf(ctx, "Failed to get knowledge %s: %v", targetFile.KnowledgeID, err)
 		return next()
+	}
+
+	if knowledge == nil || knowledge.ID != source.KnowledgeID || knowledge.KnowledgeBaseID != source.KnowledgeBaseID {
+		return ErrModelCall.WithError(errModelDocumentAccess)
 	}
 
 	// Initialize DataAnalysisTool
@@ -102,10 +116,14 @@ func (p *PluginDataAnalysis) OnEvent(
 	// Load data into DuckDB
 	schema, err := tool.LoadFromKnowledge(ctx, knowledge)
 	if err != nil {
+		if accessErr := checkAccess(); accessErr != nil {
+			return ErrModelCall.WithError(accessErr)
+		}
 		logger.Errorf(ctx, "Failed to get data schema: %v", err)
 		chatManage.DataAnalysisFailure = &types.DataAnalysisFailure{
-			FileName: knowledge.FileName,
-			Reason:   "failed to load tabular file for SQL analysis",
+			FileName:       knowledge.FileName,
+			DocumentSource: source,
+			Reason:         "failed to load tabular file for SQL analysis",
 		}
 		return next()
 	}
@@ -115,7 +133,10 @@ func (p *PluginDataAnalysis) OnEvent(
 		return ErrGetChatModel.WithError(err)
 	}
 
-	toolResult, err := runDataAnalysis(ctx, chatModel, tool, knowledge.ID, chatManage.Query, schema)
+	toolResult, err := runDataAnalysis(ctx, chatModel, tool, knowledge.ID, chatManage.Query, schema, checkAccess)
+	if errors.Is(err, errModelDocumentAccess) {
+		return ErrModelCall.WithError(err)
+	}
 	if err != nil {
 		// The analysis is optional for the answer, so the pipeline continues,
 		// but a failed plan is a real signal (bad SQL contract, model drift,
@@ -127,8 +148,9 @@ func (p *PluginDataAnalysis) OnEvent(
 			"error":        err.Error(),
 		})
 		chatManage.DataAnalysisFailure = &types.DataAnalysisFailure{
-			FileName: knowledge.FileName,
-			Reason:   "SQL query planning or execution failed",
+			FileName:       knowledge.FileName,
+			DocumentSource: source,
+			Reason:         "SQL query planning or execution failed",
 		}
 		return next()
 	}
@@ -147,6 +169,7 @@ func (p *PluginDataAnalysis) OnEvent(
 		Score:                   1.0,
 		MatchType:               types.MatchTypeDataAnalysis,
 		KnowledgeID:             knowledge.ID,
+		KnowledgeBaseID:         knowledge.KnowledgeBaseID,
 		KnowledgeTitle:          knowledge.Title,
 		KnowledgeFilename:       knowledge.FileName,
 		KnowledgeDescription:    knowledge.Description,
@@ -207,6 +230,7 @@ func runDataAnalysis(
 	knowledgeID string,
 	query string,
 	schema *tools.TableSchema,
+	checkAccess func() error,
 ) (*types.ToolResult, error) {
 	formatSchema := utils.GenerateSchema[dataAnalysisPlan]()
 	modelCtx := types.WithLLMCallMetadata(ctx, "data_analysis_plan", "")
@@ -220,7 +244,13 @@ func runDataAnalysis(
 	const maxAttempts = 2
 	var lastErr error
 	for attempt := 1; attempt <= maxAttempts; attempt++ {
+		if err := checkAccess(); err != nil {
+			return nil, err
+		}
 		response, err := chatModel.Chat(modelCtx, messages, opts)
+		if accessErr := checkAccess(); accessErr != nil {
+			return nil, accessErr
+		}
 		if err != nil {
 			return nil, fmt.Errorf("plan generation failed: %w", err)
 		}
@@ -237,6 +267,9 @@ func runDataAnalysis(
 			return nil, fmt.Errorf("failed to encode tool arguments: %w", err)
 		}
 		result, execErr := executor.Execute(ctx, args)
+		if accessErr := checkAccess(); accessErr != nil {
+			return nil, accessErr
+		}
 		if execErr == nil && result != nil && result.Success {
 			return result, nil
 		}

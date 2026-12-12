@@ -295,6 +295,8 @@ type RetrievalContext struct {
 	Interests []string
 	// Documents are titles they rely on, as vocabulary for the rewriter.
 	Documents []string
+	// DocumentSources authorizes the document titles in this context.
+	DocumentSources []types.ToolDocumentSource
 	// Items are the memories behind the above, so the UI can show what
 	// influenced retrieval instead of it happening invisibly.
 	Items []*types.MemoryItem

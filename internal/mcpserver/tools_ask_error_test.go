@@ -48,6 +48,12 @@ func (s *failingAskSessionService) reply(ctx context.Context, bus *event.EventBu
 		return bus.EmitAndWait(ctx, event.Event{
 			Type: event.EventError, Data: event.ErrorData{Error: failure.Error()},
 		})
+	case "acl":
+		return bus.EmitAndWait(ctx, event.Event{
+			Type: event.EventError, Data: event.ErrorData{
+				Error: event.DocumentAccessChangedMessage, ErrorCode: event.ErrorCodeDocumentAccessChanged,
+			},
+		})
 	case "return":
 		return failure
 	default:
@@ -86,6 +92,7 @@ func TestAskReportsFailuresAfterPartialAnswer(t *testing.T) {
 			{name: "event error after partial answer", partial: true, failure: "event"},
 			{name: "returned error after partial answer", partial: true, failure: "return"},
 			{name: "error without an answer", failure: "event"},
+			{name: "revocation after partial answer", partial: true, failure: "acl"},
 			{name: "normal completion", partial: true},
 		} {
 			t.Run(mode.name+"/"+tc.name, func(t *testing.T) {
@@ -124,14 +131,22 @@ func TestAskReportsFailuresAfterPartialAnswer(t *testing.T) {
 				if tc.failure != "" {
 					content := result["content"].([]any)
 					text := content[0].(map[string]any)["text"].(string)
-					require.Contains(t, text, mode.name+" provider stream failed")
+					if tc.failure == "acl" {
+						require.Contains(t, text, event.DocumentAccessChangedMessage)
+						require.NotContains(t, text, "answer fragment")
+					} else {
+						require.Contains(t, text, mode.name+" provider stream failed")
+					}
 				} else {
 					structured := result["structuredContent"].(map[string]any)
 					require.Equal(t, mode.name+" answer fragment", structured["answer"])
 				}
 				require.NotNil(t, messages.updated)
 				require.True(t, messages.updated.IsCompleted, "errors still finalize the message")
-				if tc.partial {
+				if tc.failure == "acl" {
+					require.Contains(t, messages.updated.Content, event.DocumentAccessChangedMessage)
+					require.Empty(t, messages.updated.KnowledgeReferences)
+				} else if tc.partial {
 					require.Equal(t, mode.name+" answer fragment", messages.updated.Content)
 					require.Len(t, messages.updated.KnowledgeReferences, 1)
 				}
