@@ -687,6 +687,7 @@ func (s *knowledgeService) cloneFAQKnowledgeBase(
 ) (retErr error) {
 	srcByID, dstByID, err := s.preflightFAQClone(ctx, srcKB, dstKB)
 	if err != nil {
+		handleError(progress, errors.New("FAQ clone preflight failed"), "Failed to validate FAQ clone")
 		return err
 	}
 
@@ -728,35 +729,6 @@ func (s *knowledgeService) cloneFAQKnowledgeBase(
 		handleError(progress, err, "Failed to calculate FAQ chunk difference")
 		return err
 	}
-	// Validate the complete diff, including matched status/tag updates, before
-	// any tag creation, index deletion or chunk write. A stored-but-unindexed
-	// destination from a failed delivery must be replaced, not counted as done.
-	for _, id := range diff.ChunksToAdd {
-		if srcByID[id] == nil {
-			return fmt.Errorf("FAQ source diff escaped transfer scope")
-		}
-	}
-	for _, id := range diff.ChunksToDelete {
-		if dstByID[id] == nil {
-			return fmt.Errorf("FAQ target diff escaped transfer scope")
-		}
-	}
-	matched := make([]types.FAQChunkSyncPair, 0, len(diff.MatchedPairs))
-	for _, pair := range diff.MatchedPairs {
-		src, dst := srcByID[pair.SrcChunkID], dstByID[pair.DstChunkID]
-		if src == nil || dst == nil {
-			return fmt.Errorf("FAQ matched diff escaped transfer scope")
-		}
-		if dst.Status != int(types.ChunkStatusIndexed) {
-			diff.ChunksToAdd = append(diff.ChunksToAdd, src.ID)
-			diff.ChunksToDelete = append(diff.ChunksToDelete, dst.ID)
-		} else {
-			matched = append(matched, pair)
-		}
-	}
-	diff.MatchedPairs = matched
-	chunksToAdd := diff.ChunksToAdd
-	chunksToDelete := diff.ChunksToDelete
 
 	tagIDMapping := map[string]string{}
 	resolveFAQTag := func(srcTagID string) string {
@@ -769,6 +741,13 @@ func (s *knowledgeService) cloneFAQKnowledgeBase(
 		return s.getOrCreateTagInTarget(ctx, srcKB.TenantID, dstKB.TenantID, dstKB.ID, srcTagID, tagIDMapping)
 	}
 
+	diff, err = reconcileFAQCloneDiff(diff, srcByID, dstByID, resolveFAQTag)
+	if err != nil {
+		handleError(progress, err, "Failed to validate FAQ clone content")
+		return err
+	}
+	chunksToAdd := diff.ChunksToAdd
+	chunksToDelete := diff.ChunksToDelete
 	syncPlan, err := s.buildFAQStatusSyncPlan(ctx, srcKB.TenantID, dstKB.TenantID, diff.MatchedPairs, resolveFAQTag)
 	if err != nil {
 		logger.Errorf(ctx, "Failed to build FAQ status sync plan: %v", err)
@@ -959,6 +938,11 @@ func (s *knowledgeService) cloneFAQKnowledgeBase(
 			logger.Errorf(ctx, "Failed to create FAQ chunks: %v", err)
 			handleError(progress, err, "Failed to create FAQ entries")
 			return err
+		}
+		// GORM applies the recommended default to zero flags during insert.
+		// Restore the source value for indexing and the final status update.
+		for j, chunk := range newChunks {
+			chunk.Flags = srcChunks[j].Flags
 		}
 		s.bindChunkResources(ctx, dstKB.TenantID, dstKnowledge.ID, newChunks)
 
