@@ -1389,6 +1389,7 @@ export default {
     confirmReparse: 'Подтвердить и обработать заново',
     reparseSource: 'Документ для повторной обработки',
     reparseHint: 'Используются настройки прошлой обработки; их можно изменить здесь',
+    generateWiki: 'Создать Wiki при этой обработке',
     manualCharCount: '{count} символов',
     pdfForceScanned: {
       label: 'Разбор PDF как сканированного документа',

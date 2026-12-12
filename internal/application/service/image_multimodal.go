@@ -1113,6 +1113,7 @@ func (s *ImageMultimodalService) enqueueKnowledgePostProcessTask(
 		TenantID:        payload.TenantID,
 		KnowledgeID:     payload.KnowledgeID,
 		KnowledgeBaseID: payload.KnowledgeBaseID,
+		SkipWiki:        payload.SkipWiki,
 		Language:        payload.Language,
 		// Lets post-process skip itself when a reparse superseded the run.
 		Attempt: payload.Attempt,

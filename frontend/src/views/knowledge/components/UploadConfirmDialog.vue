@@ -649,6 +649,10 @@
                 </div>
 
               <footer class="modal-footer">
+                <label v-if="mode === 'reparse' && kbInfo?.indexing_strategy?.wiki_enabled" class="reparse-wiki">
+                  <t-switch v-model="generateWiki" :disabled="!canGenerateWiki" :aria-label="t('uploadConfirm.generateWiki')" />
+                  {{ t('uploadConfirm.generateWiki') }}
+                </label>
                 <t-button theme="default" variant="outline" @click="handleCancel">
                   {{ t('uploadConfirm.cancel') }}
                 </t-button>
@@ -824,6 +828,8 @@ const localFiles = ref<File[]>([])
 const localUrls = ref<string[]>([])
 const availableTags = ref<Array<{ id: string; name: string }>>([])
 const selectedTagIds = ref<string[]>([])
+const canGenerateWiki = computed(() => !!props.kbInfo?.indexing_strategy?.wiki_enabled && props.kbInfo?.wiki_config?.auto_generate !== false)
+const generateWiki = ref(false)
 const tagsLoading = ref(false)
 const tagsLoadFailed = ref(false)
 const chunkingMoreOpen = ref(false)
@@ -1525,6 +1531,7 @@ watch(
     destinationPickerVisible.value = false
     initFromKbInfo(props.kbInfo)
     if (props.mode === 'reparse') {
+      generateWiki.value = canGenerateWiki.value
       applyOverridesToState(props.reparsePreview?.processOverrides)
     }
     activeSection.value = getDefaultSection()
@@ -1663,7 +1670,12 @@ const handleConfirm = () => {
       manual: { ...props.manualPreview, tagIds: [...selectedTagIds.value] },
     })
   } else if (props.mode === 'reparse' && props.reparsePreview) {
-    emit('confirm', { processConfig, mode: 'reparse', reparse: { ...props.reparsePreview } })
+    emit('confirm', {
+      processConfig,
+      mode: 'reparse',
+      reparse: { ...props.reparsePreview },
+      skipWiki: canGenerateWiki.value && !generateWiki.value,
+    })
   } else {
     emit('confirm', {
       processConfig,
@@ -2507,8 +2519,17 @@ const handleConfirm = () => {
   width: 100%;
 }
 
+.reparse-wiki {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-right: auto;
+  font-size: var(--app-text-md);
+}
+
 .modal-footer {
   display: flex;
+  flex-wrap: wrap;
   flex-shrink: 0;
   justify-content: flex-end;
   gap: 12px;

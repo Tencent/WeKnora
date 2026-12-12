@@ -325,6 +325,14 @@ type ManualKnowledgeMetadata struct {
 	UpdatedAt string `json:"updated_at"`
 }
 
+// ReparseKnowledgeOptions applies to a single document reparse.
+type ReparseKnowledgeOptions struct {
+	// ProcessConfig overrides the processing options stored at upload time.
+	ProcessConfig *KnowledgeProcessOverrides `json:"process_config"`
+	// SkipWiki skips automatic Wiki generation for this attempt only.
+	SkipWiki bool `json:"skip_wiki,omitempty"`
+}
+
 // ManualKnowledgePayload represents the payload for manual knowledge operations.
 type ManualKnowledgePayload struct {
 	// Document title.

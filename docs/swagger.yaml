@@ -13318,6 +13318,9 @@ definitions:
         - $ref: '#/definitions/github_com_Tencent_WeKnora_internal_types.KnowledgeProcessOverrides'
         description: ProcessConfig overrides the processing options stored at upload
           time.
+      skip_wiki:
+        description: SkipWiki skips automatic Wiki generation for this attempt only.
+        type: boolean
     type: object
   internal_handler.ResetUserPasswordRequest:
     properties:

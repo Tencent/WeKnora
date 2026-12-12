@@ -2582,10 +2582,7 @@ func (h *KnowledgeHandler) UpdateManualKnowledge(c *gin.Context) {
 }
 
 // ReparseKnowledgeRequest is the optional body of POST /knowledge/{id}/reparse.
-type ReparseKnowledgeRequest struct {
-	// ProcessConfig overrides the processing options stored at upload time.
-	ProcessConfig *types.KnowledgeProcessOverrides `json:"process_config"`
-}
+type ReparseKnowledgeRequest = types.ReparseKnowledgeOptions
 
 // ReparseKnowledge godoc
 // @Summary      重新解析知识
@@ -2629,21 +2626,17 @@ func (h *KnowledgeHandler) ReparseKnowledge(c *gin.Context) {
 		return
 	}
 
-	// Optional per-reparse parse config override. Empty body keeps the
-	// overrides stored at upload time.
-	var processOverrides *types.KnowledgeProcessOverrides
+	var req ReparseKnowledgeRequest
 	if c.Request.ContentLength != 0 {
-		var req ReparseKnowledgeRequest
 		if err := c.ShouldBindJSON(&req); err != nil {
 			logger.Error(ctx, "Failed to parse reparse request body", err)
 			c.Error(errors.NewBadRequestError("Invalid reparse request body").WithDetails(err.Error()))
 			return
 		}
-		processOverrides = req.ProcessConfig
 	}
 
 	// Call service to reparse knowledge
-	knowledge, err = h.kgService.ReparseKnowledge(effCtx, id, processOverrides)
+	knowledge, err = h.kgService.ReparseKnowledge(effCtx, id, &req)
 	if err != nil {
 		if appErr, ok := errors.IsAppError(err); ok {
 			c.Error(appErr)

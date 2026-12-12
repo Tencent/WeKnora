@@ -1389,6 +1389,7 @@ export default {
     confirmReparse: '확인 후 재파싱',
     reparseSource: '재파싱할 문서',
     reparseHint: '이전 파싱 설정을 사용하며 여기서 조정할 수 있습니다',
+    generateWiki: '이번 재파싱에서 Wiki 생성',
     manualCharCount: '{count}자',
     pdfForceScanned: {
       label: '스캔 PDF로 파싱',

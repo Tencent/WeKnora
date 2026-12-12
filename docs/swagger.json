@@ -42749,6 +42749,10 @@
                             "$ref": "#/definitions/github_com_Tencent_WeKnora_internal_types.KnowledgeProcessOverrides"
                         }
                     ]
+                },
+                "skip_wiki": {
+                    "description": "SkipWiki skips automatic Wiki generation for this attempt only.",
+                    "type": "boolean"
                 }
             }
         },

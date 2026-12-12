@@ -478,6 +478,7 @@ export default {
     confirmReparse: 'Confirm and reparse',
     reparseSource: 'Document to reparse',
     reparseHint: 'Reuses the last parse settings; adjust them here',
+    generateWiki: 'Generate Wiki for this rebuild',
     manualCharCount: '{count} characters'
   },
   knowledgeStages: {

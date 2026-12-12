@@ -216,7 +216,7 @@ func (s *KnowledgePostProcessService) Handle(ctx context.Context, task *asynq.Ta
 	willSpawnSummary := eff.SummaryEnabled && len(textChunks) > 0
 	willSpawnQuestion := len(textChunks) > 0 && kb.NeedsEmbeddingModel() &&
 		eff.QuestionGenerationConfig.Enabled
-	willSpawnWiki := kb.IsWikiAutoGenerateEnabled() && len(textChunks) > 0
+	willSpawnWiki := kb.IsWikiAutoGenerateEnabled() && !payload.SkipWiki && len(textChunks) > 0
 	willSpawnAutoTag := kb.Type == types.KnowledgeBaseTypeDocument &&
 		kb.AutoTagConfig != nil && kb.AutoTagConfig.Enabled && len(textChunks) > 0
 	enqueuedAutoTag := false
@@ -269,10 +269,12 @@ func (s *KnowledgePostProcessService) Handle(ctx context.Context, task *asynq.Ta
 	wikiSlotOwned := false
 
 	switch {
-	case knowledge.ParseStatus == types.ParseStatusFinalizing && kb.IndexingStrategy.WikiEnabled:
+	case knowledge.ParseStatus == types.ParseStatusFinalizing && kb.IndexingStrategy.WikiEnabled && !payload.SkipWiki:
 		// A previous delivery may have persisted the Wiki op but failed to
 		// enqueue its KB-scoped trigger. Retry only the trigger: appending a
 		// second pending op would duplicate durable work and its finalizer.
+		// If the KB switched to manual mode, the worker drains the existing
+		// op without generating pages. A skipped reparse never owned an op.
 		if err := enqueueWikiIngestTrigger(ctx, s.taskEnqueuer, payload.TenantID, payload.KnowledgeBaseID); err != nil {
 			s.tracker().FailSpanRetryable(ctx, postSpan, "WIKI_TRIGGER_ENQUEUE_FAILED", err.Error(), err)
 			return fmt.Errorf("retry wiki ingest trigger: %w", err)
@@ -450,6 +452,10 @@ func (s *KnowledgePostProcessService) Handle(ctx context.Context, task *asynq.Ta
 		} else if wikiSlotOwned {
 			logger.Infof(ctx, "[KnowledgePostProcess] Enqueued wiki ingest task for %s", payload.KnowledgeID)
 		}
+	} else if payload.SkipWiki && kb.IsWikiAutoGenerateEnabled() {
+		// Document progress treats a missing Wiki span as unfinished work.
+		wikiSpan := s.tracker().BeginSubSpan(ctx, postSpan, "postprocess.wiki", types.SpanKindSubSpan, nil)
+		s.tracker().SkipSpan(ctx, wikiSpan, "skipped on reparse")
 	}
 
 	// Reconcile the seeded counter against what was actually enqueued.
