@@ -860,7 +860,7 @@ func (r *chunkRepository) ListAllFAQChunksByKnowledgeID(
 	for {
 		var batchChunks []*types.Chunk
 		if err := r.db.WithContext(ctx).
-			Select("id, content_hash").
+			Select("id, knowledge_id, knowledge_base_id, tag_id, content, is_enabled, flags, metadata, content_hash").
 			Where("tenant_id = ? AND knowledge_id = ? AND chunk_type = ?", tenantID, knowledgeID, types.ChunkTypeFAQ).
 			Offset(offset).
 			Limit(batchSize).
