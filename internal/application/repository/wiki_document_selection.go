@@ -557,6 +557,10 @@ func selectWikiDocumentInputs(
 	if len(docs) > 2048 {
 		return nil, nil, ErrWikiMCPUnverified
 	}
+	replaced, err := wikiOrdinaryReplacedInputs(tx, tenant, kb)
+	if err != nil {
+		return nil, nil, err
+	}
 	// Prove the complete ready set once before isolating individual failures.
 	// Most KBs contain only valid publications plus ordinary pending uploads;
 	// repeating the KB-level dependency preflight for every ready document
@@ -564,6 +568,8 @@ func selectWikiDocumentInputs(
 	ready := map[string]bool{}
 	for _, doc := range docs {
 		switch {
+		case replaced[doc.ID]:
+			selection.Skipped[doc.ID] = "ordinary_version_superseded"
 		case doc.EnableStatus != "enabled":
 			selection.Skipped[doc.ID] = "document_disabled"
 		case doc.ParseStatus != "completed" && doc.ParseStatus != "finalizing":
@@ -588,6 +594,8 @@ func selectWikiDocumentInputs(
 	for _, doc := range docs {
 		reason := ""
 		switch {
+		case replaced[doc.ID]:
+			reason = "ordinary_version_superseded"
 		case doc.EnableStatus != "enabled":
 			reason = "document_disabled"
 		case doc.ParseStatus != "completed" && doc.ParseStatus != "finalizing":
