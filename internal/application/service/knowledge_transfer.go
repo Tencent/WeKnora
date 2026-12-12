@@ -3,13 +3,16 @@ package service
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"sort"
 
 	"github.com/Tencent/WeKnora/internal/application/access"
+	"github.com/Tencent/WeKnora/internal/application/repository"
 	"github.com/Tencent/WeKnora/internal/application/service/retriever"
 	"github.com/Tencent/WeKnora/internal/logger"
 	"github.com/Tencent/WeKnora/internal/types"
+	"github.com/google/uuid"
 	"github.com/hibiken/asynq"
 )
 
@@ -541,4 +544,138 @@ func (s *knowledgeService) cleanupMovedSourceWiki(ctx context.Context, knowledge
 		refs[id] = true
 	}
 	return s.cleanupWikiReferences(ctx, &old, refs)
+}
+
+func (s *knowledgeService) cloneKnowledge(
+	ctx context.Context,
+	src *types.Knowledge,
+	targetKB *types.KnowledgeBase,
+) (err error) {
+	sourceKB, err := knowledgeWriteKB(ctx, s.kbService, src)
+	if err != nil {
+		return err
+	}
+	if err := access.RequireKBTransfer(ctx, sourceKB, targetKB, access.KBTransferClone); err != nil {
+		return err
+	}
+	if src.ParseStatus != types.ParseStatusCompleted {
+		return fmt.Errorf("source knowledge %s is not completed", src.ID)
+	}
+	if _, err := s.transferChunks(ctx, src, sourceKB.ID); err != nil {
+		return err
+	}
+	dst := &types.Knowledge{
+		ID:               uuid.NewString(),
+		TenantID:         targetKB.TenantID,
+		KnowledgeBaseID:  targetKB.ID,
+		Type:             src.Type,
+		Channel:          src.Channel,
+		Title:            src.Title,
+		Description:      src.Description,
+		Profile:          src.Profile.Clone(),
+		Source:           src.Source,
+		ParseStatus:      "processing",
+		EnableStatus:     "disabled",
+		EmbeddingModelID: targetKB.EmbeddingModelID,
+		FileName:         src.FileName,
+		FolderPath:       src.FolderPath,
+		FileType:         src.FileType,
+		FileSize:         src.FileSize,
+		FileHash:         src.FileHash,
+		FilePath:         src.FilePath,
+		StorageSize:      0,
+		Metadata:         src.Metadata,
+		CustomMetadata:   src.CustomMetadata,
+	}
+
+	state := knowledgeTransferState{
+		TaskID:    access.TransferTaskID(ctx),
+		Operation: access.KBTransferClone,
+		SourceKB:  sourceKB.ID,
+		TargetKB:  targetKB.ID,
+		SourceID:  src.ID,
+		Phase:     "cloning",
+	}
+	if err := setTransferState(dst, state); err != nil {
+		return err
+	}
+
+	// Deep-copy the source document file into an object owned by the destination
+	// knowledge. Without this the clone only shares the source's storage path, so
+	// deleting the source knowledge would destroy the clone's file too. The new
+	// object is tracked for cleanup if the clone fails downstream.
+	var copiedFilePaths []string
+	if src.FilePath != "" {
+		srcKB, kbErr := s.kbService.GetKnowledgeBaseByID(ctx, src.KnowledgeBaseID)
+		if kbErr != nil {
+			return fmt.Errorf("clone knowledge: failed to load source knowledge base: %w", kbErr)
+		}
+		srcSvc := s.resolveFileServiceForPath(ctx, srcKB, src.FilePath)
+		dstSvc, dstErr := s.resolveStrictKBFileService(ctx, targetKB)
+		if dstErr != nil {
+			return fmt.Errorf("clone knowledge: failed to resolve destination storage backend: %w", dstErr)
+		}
+		newPath, copyErr := copyOwnedObject(
+			ctx, srcSvc, dstSvc, src.FilePath, targetKB.TenantID, dst.ID,
+			s.resourceCatalog, types.ResourceRelationSourceFile)
+		if copyErr != nil {
+			return fmt.Errorf("clone knowledge file copy failed: %w", copyErr)
+		}
+		dst.FilePath = newPath
+		copiedFilePaths = append(copiedFilePaths, newPath)
+	}
+
+	defer func() {
+		if err == nil {
+			return
+		}
+		stored, loadErr := s.repo.GetKnowledgeByID(ctx, dst.TenantID, dst.ID)
+		if errors.Is(loadErr, repository.ErrKnowledgeNotFound) {
+			dstFallback := s.resolveFileService(ctx, targetKB)
+			cleanupCopiedObjectsWithResolver(
+				ctx,
+				s.newPathFileServiceResolver(ctx, targetKB, dstFallback),
+				knowledgeResourceOwners(s.resourceCatalog, dst.ID),
+				copiedFilePaths,
+			)
+			return
+		}
+		// An uncertain save/read must not delete objects that may be referenced.
+		if loadErr != nil || stored == nil || validateTransferKnowledge(stored, targetKB) != nil {
+			return
+		}
+		marker, markerErr := transferState(stored)
+		if markerErr != nil || !matchesTransfer(ctx, marker, sourceKB, targetKB, access.KBTransferClone, src.ID, "") ||
+			stored.ParseStatus == types.ParseStatusCompleted {
+			return
+		}
+		before, after := *stored, *stored
+		after.ParseStatus = types.ParseStatusFailed
+		after.ErrorMessage = err.Error()
+		_ = s.repo.UpdateKnowledgeForTransfer(ctx, &before, &after)
+	}()
+	if err = s.repo.CreateKnowledge(ctx, dst); err != nil {
+		return err
+	}
+	// Create timestamps can be rounded by the database before the first CAS.
+	persisted, err := s.repo.GetKnowledgeByID(ctx, dst.TenantID, dst.ID)
+	if err != nil {
+		return err
+	}
+	if err := validateTransferKnowledge(persisted, targetKB); err != nil {
+		return err
+	}
+	dst.UpdatedAt = persisted.UpdatedAt
+	if err = s.CloneChunk(ctx, src, dst); err != nil {
+		return err
+	}
+	before := *dst
+	state.Phase = "done"
+	if err = setTransferState(dst, state); err != nil {
+		return err
+	}
+	dst.ParseStatus = types.ParseStatusCompleted
+	dst.EnableStatus = "enabled"
+	dst.StorageSize = src.StorageSize
+	return s.repo.UpdateKnowledgeForTransfer(ctx, &before, dst)
 }
