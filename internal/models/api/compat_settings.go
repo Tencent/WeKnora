@@ -54,6 +54,9 @@ type OpenAICompletionsCompat struct {
 	ToolCallExtraFields          []string        `json:"tool_call_extra_fields,omitempty"`
 	ExtraBody                    map[string]any  `json:"extra_body,omitempty"`
 	ReasoningFields              []string        `json:"reasoning_fields,omitempty"`
+	// ThinkingBudgets maps graded levels to a token budget when the vendor
+	// carries intensity through the budget field instead of reasoning_effort.
+	ThinkingBudgets map[ReasoningEffort]int `json:"thinking_budgets,omitempty"`
 }
 
 // OpenAICompletionsSettings is the resolved (fully defaulted) form.
@@ -116,6 +119,10 @@ type OpenAICompletionsSettings struct {
 	// ReasoningFields are the delta keys that carry thinking text, in
 	// priority order.
 	ReasoningFields []string
+	// ThinkingBudgets maps graded levels to a budget when the vendor has no
+	// reasoning_effort field but still accepts a token budget. The explicit
+	// Options.ThinkingBudgetTokens wins over this map.
+	ThinkingBudgets map[ReasoningEffort]int `json:"thinking_budgets,omitempty"`
 }
 
 // DefaultOpenAICompletions is the protocol baseline: plain OpenAI semantics.

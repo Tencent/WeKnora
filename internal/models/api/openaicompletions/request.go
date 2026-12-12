@@ -375,6 +375,12 @@ func (c *Client) applyThinking(body map[string]any, opts *api.Options, stream bo
 	if enabled && opts != nil && s.ThinkingBudgetField != "" {
 		budget = opts.ThinkingBudgetTokens
 	}
+	if budget == 0 && enabled && level.Graded() && !s.SupportsReasoningEffort &&
+		s.ThinkingBudgetField != "" {
+		// Vendors without reasoning_effort grade thinking through the token
+		// budget, so resolve the requested level through the catalog map.
+		budget = s.ThinkingBudgets[level]
+	}
 	if effort != "" && s.ThinkingBudgetExcludesEffort {
 		// The two fields are mutually exclusive on this vendor and sending
 		// both is an error; the graded level wins because it is what the

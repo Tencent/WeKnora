@@ -1011,6 +1011,33 @@
         "compat": {
           "unsupported_reason": "Alibaba's other recognition models take a public file URL or run as asynchronous tasks; only qwen3-asr-flash accepts the audio in the request"
         }
+      },
+      {
+        "id": "qwen4-35b-a3b",
+        "name": "Qwen4 35B A3B",
+        "reasoning": true,
+        "input": [
+          "text"
+        ],
+        "source": "https://help.aliyun.com/zh/model-studio/deep-thinking",
+        "compat": {
+          "thinking_always_send": true,
+          "thinking_disable_on_non_stream": true,
+          "thinking_budget_field": "thinking_budget",
+          "supports_reasoning_effort": false,
+          "thinking_budgets": {
+            "minimal": 512,
+            "low": 1024,
+            "medium": 2048,
+            "high": 4096
+          }
+        },
+        "thinking_levels": {
+          "minimal": "minimal",
+          "low": "low",
+          "medium": "medium",
+          "high": "high"
+        }
       }
     ],
     "anthropic": [
