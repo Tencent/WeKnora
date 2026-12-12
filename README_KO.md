@@ -426,10 +426,11 @@ make dev-frontend   # 프론트엔드 시작 (새 터미널)
 
 ## 기여하기
 
-[Issue](https://github.com/Tencent/WeKnora/issues) 또는 Pull Request를 환영합니다.
+[Issue](https://github.com/Tencent/WeKnora/issues) 또는 Pull Request를 환영합니다. PR을 열기 전에 [기여 가이드(CONTRIBUTING.md)](./CONTRIBUTING.md)(PR 제출 횟수 제한, AI 에이전트 기여 규정, 로컬 셀프 리뷰 및 재테스트 요구 사항)를 먼저 확인해 주세요.
 
-- **절차:** Fork → 브랜치 생성 → 변경사항 커밋 → PR 생성
+- **절차:** Fork → 브랜치 생성 → 변경사항 커밋 → 로컬 셀프 리뷰 및 재테스트 → PR 생성
 - **규칙:** `gofmt`로 코드 포맷팅, [Conventional Commits](https://www.conventionalcommits.org/) 준수 (`feat:` / `fix:` / `docs:` / `test:` / `refactor:`)
+- **가이드라인:** 자세한 내용은 [CONTRIBUTING.md](./CONTRIBUTING.md)를 참고하세요(24시간당 최대 3개, Open PR 최대 20개, 메인테이너 예외; AI 에이전트 대량 PR 제출 금지)
 
 <details>
 <summary><b>변경 사항 검증</b></summary>

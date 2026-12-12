@@ -244,45 +244,79 @@ func TestList_CategoryPathFilterMatchesOnSQLite(t *testing.T) {
 	assert.Equal(t, "entity/in-people", got[0].Slug)
 }
 
-func TestList_QuerySearchesSQLiteTextFieldsAndEscapesWildcards(t *testing.T) {
-	db := setupWikiPagesTestDB(t)
+func assertWikiListKeywordSearch(t *testing.T, db *gorm.DB) {
+	t.Helper()
 	repo := NewWikiPageRepository(db)
 	ctx := context.Background()
 
-	title := makeWikiPage("kb-search", "entity/title", types.WikiPageTypeEntity, types.WikiPageStatusPublished)
-	title.Title = "SQLite Search Guide"
-	content := makeWikiPage("kb-search", "entity/content", types.WikiPageTypeEntity, types.WikiPageStatusPublished)
-	content.Title = "Content page"
-	content.Content = "The important phrase is stored in CONTENT."
-	alias := makeWikiPage("kb-search", "entity/alias", types.WikiPageTypeEntity, types.WikiPageStatusPublished)
-	alias.Title = "Alias page"
-	alias.Aliases = types.StringArray{"SQLiteAlias"}
-	wildcard := makeWikiPage("kb-search", "entity/wildcard", types.WikiPageTypeEntity, types.WikiPageStatusPublished)
-	wildcard.Title = "literal_%_token"
-	for _, page := range []*types.WikiPage{title, content, alias, wildcard} {
+	const kbID = "kb-search"
+	makePage := func(kb, slug, title, content string, aliases ...string) *types.WikiPage {
+		page := makeWikiPage(kb, slug, types.WikiPageTypeEntity, types.WikiPageStatusPublished)
+		page.Title = title
+		page.Content = content
+		if len(aliases) > 0 {
+			page.Aliases = types.StringArray(aliases)
+		}
+		return page
+	}
+
+	nullAliasPage := makePage(kbID, "entity/null-alias", "空别名标题", "包含独立密钥词组")
+	for _, page := range []*types.WikiPage{
+		makePage(kbID, "entity/zh-title", "数据安全管理系统设计文档", "普通正文"),
+		makePage(kbID, "entity/zh-content", "架构概述", "本文阐述合规审计与数据治理方案"),
+		makePage(kbID, "entity/zh-alias", "规范条目", "普通正文", "安全别名规范"),
+		makePage(kbID, "entity/en-title", "Wiki Search Guide", ""),
+		makePage(kbID, "entity/en-content", "Content page", "The important phrase is stored in CONTENT."),
+		makePage(kbID, "entity/en-alias", "Alias page", "", "LegacyAlias"),
+		makePage(kbID, "entity/multi-term-en", "Backup", "Use encryption at rest"),
+		makePage(kbID, "entity/multi-term-en-decoy", "Backup only", "Plain storage without crypto"),
+		makePage(kbID, "entity/multi-term-zh", "数据安全架构", "包含权限分层与密钥轮换机制"),
+		makePage(kbID, "entity/wildcard", `Usage is 100%_done\path`, ""),
+		makePage(kbID, "entity/wildcard-decoy", `Usage is 100XYdone\path`, ""),
+		nullAliasPage,
+		makePage("other-kb", "entity/other-kb", "数据安全管理系统设计文档", "本文阐述合规审计与数据治理方案", "安全别名规范"),
+	} {
 		require.NoError(t, db.Create(page).Error)
 	}
+	require.NoError(t, db.Exec("UPDATE wiki_pages SET aliases = NULL WHERE id = ?", nullAliasPage.ID).Error)
 
 	for _, tc := range []struct {
 		query string
 		slug  string
 	}{
-		{query: "search guide", slug: "entity/title"},
-		{query: "important phrase", slug: "entity/content"},
-		{query: "sqlitealias", slug: "entity/alias"},
-		{query: "literal_%", slug: "entity/wildcard"},
+		{query: "数据安全管理系统", slug: "entity/zh-title"},
+		{query: "  数据安全管理系统  ", slug: "entity/zh-title"},
+		{query: "合规审计", slug: "entity/zh-content"},
+		{query: "安全别名", slug: "entity/zh-alias"},
+		{query: "search guide", slug: "entity/en-title"},
+		{query: "important phrase", slug: "entity/en-content"},
+		{query: "legacyalias", slug: "entity/en-alias"},
+		{query: "backup encryption", slug: "entity/multi-term-en"},
+		{query: "数据安全 密钥轮换", slug: "entity/multi-term-zh"},
+		{query: `100%_done\path`, slug: "entity/wildcard"},
+		{query: "独立密钥词组", slug: "entity/null-alias"},
 	} {
-		pages, total, err := repo.List(ctx, &types.WikiPageListRequest{
-			KnowledgeBaseID: "kb-search",
-			Query:           tc.query,
-			Page:            1,
-			PageSize:        10,
+		t.Run(tc.slug+"/"+tc.query, func(t *testing.T) {
+			pages, total, err := repo.List(ctx, &types.WikiPageListRequest{
+				KnowledgeBaseID: kbID,
+				Query:           tc.query,
+				Page:            1,
+				PageSize:        10,
+			})
+			require.NoError(t, err)
+			assert.Equal(t, int64(1), total, tc.query)
+			require.Len(t, pages, 1, tc.query)
+			assert.Equal(t, tc.slug, pages[0].Slug, tc.query)
 		})
-		require.NoError(t, err)
-		assert.Equal(t, int64(1), total, tc.query)
-		require.Len(t, pages, 1, tc.query)
-		assert.Equal(t, tc.slug, pages[0].Slug, tc.query)
 	}
+}
+
+func TestList_QuerySearchesSQLiteTextFieldsAndEscapesWildcards(t *testing.T) {
+	assertWikiListKeywordSearch(t, setupWikiPagesTestDB(t))
+}
+
+func TestList_QuerySearchesPostgresTextFieldsAndEscapesWildcards(t *testing.T) {
+	assertWikiListKeywordSearch(t, setupWikiSnapshotPostgresDB(t))
 }
 
 // TestFolderTree_CRUDAndChildListing exercises the wiki_folders repository:
@@ -1177,4 +1211,217 @@ func TestWikiPageRepositoryGetOrCreate(t *testing.T) {
 	ghost := makeWikiPage("kb-does-not-exist", "entity/ghost", types.WikiPageTypeEntity, types.WikiPageStatusPublished)
 	_, _, err = repo.GetOrCreate(ctx, ghost)
 	require.ErrorIs(t, err, ErrKnowledgeBaseNotFound)
+}
+
+func TestListBySourceRefAndSlugs_MatchesBareAndTitledRefs(t *testing.T) {
+	for _, backend := range []string{"sqlite", "postgres"} {
+		t.Run(backend, func(t *testing.T) {
+			var db *gorm.DB
+			if backend == "postgres" {
+				db = setupWikiSnapshotPostgresDB(t)
+			} else {
+				db = setupWikiPagesTestDB(t)
+			}
+			repo := NewWikiPageRepository(db)
+			ctx := context.Background()
+
+			const (
+				kbID      = "kb-source-refs"
+				targetKID = "doc_1%a"
+			)
+
+			bare := makeWikiPage(kbID, "entity/bare", types.WikiPageTypeEntity, types.WikiPageStatusPublished)
+			bare.SourceRefs = types.StringArray{targetKID}
+
+			titled := makeWikiPage(kbID, "entity/titled", types.WikiPageTypeEntity, types.WikiPageStatusPublished)
+			titled.SourceRefs = types.StringArray{
+				"doc-other|Other",
+				targetKID + "|中文标题 | With Pipe",
+			}
+
+			decoyWildcard := makeWikiPage(
+				kbID, "entity/decoy-wildcard", types.WikiPageTypeEntity, types.WikiPageStatusPublished,
+			)
+			decoyWildcard.SourceRefs = types.StringArray{"docX100a|Decoy"}
+
+			decoyPrefix := makeWikiPage(
+				kbID, "entity/decoy-prefix", types.WikiPageTypeEntity, types.WikiPageStatusPublished,
+			)
+			decoyPrefix.SourceRefs = types.StringArray{targetKID + "-extra|Prefix Decoy"}
+
+			decoyCase := makeWikiPage(
+				kbID, "entity/decoy-case", types.WikiPageTypeEntity, types.WikiPageStatusPublished,
+			)
+			decoyCase.SourceRefs = types.StringArray{strings.ToUpper(targetKID) + "|Case Decoy"}
+
+			decoyTitle := makeWikiPage(
+				kbID, "entity/decoy-title", types.WikiPageTypeEntity, types.WikiPageStatusPublished,
+			)
+			decoyTitle.SourceRefs = types.StringArray{"doc-unrelated|Mentions " + targetKID + "|fake"}
+
+			jsonNull := makeWikiPage(kbID, "entity/json-null", types.WikiPageTypeEntity, types.WikiPageStatusPublished)
+			emptyRefs := makeWikiPage(kbID, "entity/empty", types.WikiPageTypeEntity, types.WikiPageStatusPublished)
+			emptyRefs.SourceRefs = types.StringArray{}
+
+			sqlNull := makeWikiPage(kbID, "entity/sql-null", types.WikiPageTypeEntity, types.WikiPageStatusPublished)
+
+			deleted := makeWikiPage(kbID, "entity/deleted", types.WikiPageTypeEntity, types.WikiPageStatusPublished)
+			deleted.SourceRefs = types.StringArray{targetKID + "|Deleted"}
+
+			otherKB := makeWikiPage(
+				"kb-other", "entity/other-kb", types.WikiPageTypeEntity, types.WikiPageStatusPublished,
+			)
+			otherKB.SourceRefs = types.StringArray{targetKID + "|Other KB"}
+
+			for _, p := range []*types.WikiPage{
+				bare, titled, decoyWildcard, decoyPrefix, decoyCase, decoyTitle,
+				jsonNull, emptyRefs, sqlNull, deleted, otherKB,
+			} {
+				require.NoError(t, db.Create(p).Error)
+			}
+			require.NoError(t, db.Exec("UPDATE wiki_pages SET source_refs = NULL WHERE id = ?", sqlNull.ID).Error)
+			require.NoError(t, db.Delete(deleted).Error)
+
+			wantSlugs := []string{bare.Slug, titled.Slug}
+			if backend == "sqlite" {
+				// Seed rows covering padded refs, SQLite TEXT storage class,
+				// non-array JSON, and corrupted JSON so json_each() stays resilient.
+				padded := makeWikiPage(
+					kbID, "entity/padded", types.WikiPageTypeEntity, types.WikiPageStatusPublished,
+				)
+				padded.SourceRefs = types.StringArray{" " + targetKID + " |Padded Title"}
+				textRow := makeWikiPage(
+					kbID, "entity/text-stored", types.WikiPageTypeEntity, types.WikiPageStatusPublished,
+				)
+				nonArray := makeWikiPage(
+					kbID, "entity/non-array", types.WikiPageTypeEntity, types.WikiPageStatusPublished,
+				)
+				malformed := makeWikiPage(
+					kbID, "entity/malformed", types.WikiPageTypeEntity, types.WikiPageStatusPublished,
+				)
+				for _, p := range []*types.WikiPage{padded, textRow, nonArray, malformed} {
+					require.NoError(t, db.Create(p).Error)
+				}
+				require.NoError(t, db.Exec(
+					"UPDATE wiki_pages SET source_refs = ? WHERE id = ?",
+					`["`+targetKID+`|Stored As Text"]`, textRow.ID,
+				).Error)
+				require.NoError(t, db.Exec(
+					"UPDATE wiki_pages SET source_refs = ? WHERE id = ?",
+					`{"unexpected":"object"}`, nonArray.ID,
+				).Error)
+				require.NoError(t, db.Exec(
+					"UPDATE wiki_pages SET source_refs = ? WHERE id = ?",
+					`not-valid-json`, malformed.ID,
+				).Error)
+				wantSlugs = append(wantSlugs, padded.Slug, textRow.Slug)
+			}
+
+			pages, err := repo.ListBySourceRef(ctx, kbID, targetKID)
+			require.NoError(t, err)
+			gotPageSlugs := make([]string, 0, len(pages))
+			for _, p := range pages {
+				gotPageSlugs = append(gotPageSlugs, p.Slug)
+				assert.NotEmpty(t, p.SourceRefs, "scanned source_refs must survive for %s", p.Slug)
+			}
+			assert.ElementsMatch(t, wantSlugs, gotPageSlugs)
+
+			slugs, err := repo.ListSlugsBySourceRef(ctx, kbID, targetKID)
+			require.NoError(t, err)
+			assert.ElementsMatch(t, wantSlugs, slugs)
+
+			// Empty or absent knowledge IDs return empty without error.
+			emptyPages, err := repo.ListBySourceRef(ctx, kbID, "")
+			require.NoError(t, err)
+			assert.Empty(t, emptyPages)
+
+			emptySlugs, err := repo.ListSlugsBySourceRef(ctx, kbID, "")
+			require.NoError(t, err)
+			assert.Empty(t, emptySlugs)
+
+			missingPages, err := repo.ListBySourceRef(ctx, kbID, "doc-does-not-exist")
+			require.NoError(t, err)
+			assert.Empty(t, missingPages)
+		})
+	}
+}
+
+func TestListSummariesByKnowledgeIDs_MatchesBareAndTitledRefs(t *testing.T) {
+	for _, backend := range []string{"sqlite", "postgres"} {
+		t.Run(backend, func(t *testing.T) {
+			var db *gorm.DB
+			if backend == "postgres" {
+				db = setupWikiSnapshotPostgresDB(t)
+			} else {
+				db = setupWikiPagesTestDB(t)
+			}
+			repo := NewWikiPageRepository(db)
+			ctx := context.Background()
+
+			const kbID = "kb-summary-refs"
+
+			sumBare := makeWikiPage(kbID, "summary/doc-1", types.WikiPageTypeSummary, types.WikiPageStatusPublished)
+			sumBare.Content = "summary content 1"
+			sumBare.SourceRefs = types.StringArray{"doc-1"}
+
+			sumTitled := makeWikiPage(kbID, "summary/doc-2", types.WikiPageTypeSummary, types.WikiPageStatusPublished)
+			sumTitled.Content = "summary content 2"
+			sumTitled.SourceRefs = types.StringArray{"doc-2|Second Doc | v2", "doc-3|Third Doc"}
+
+			sumArchived := makeWikiPage(
+				kbID, "summary/archived", types.WikiPageTypeSummary, types.WikiPageStatusArchived,
+			)
+			sumArchived.Content = "archived content"
+			sumArchived.SourceRefs = types.StringArray{"doc-archived|Archived"}
+
+			entitySame := makeWikiPage(kbID, "entity/doc-1", types.WikiPageTypeEntity, types.WikiPageStatusPublished)
+			entitySame.Content = "entity content must not be returned"
+			entitySame.SourceRefs = types.StringArray{"doc-1|Doc One"}
+
+			sumNull := makeWikiPage(kbID, "summary/null", types.WikiPageTypeSummary, types.WikiPageStatusPublished)
+			sumSQLNull := makeWikiPage(
+				kbID, "summary/sql-null", types.WikiPageTypeSummary, types.WikiPageStatusPublished,
+			)
+
+			otherKB := makeWikiPage(
+				"kb-other", "summary/other-kb", types.WikiPageTypeSummary, types.WikiPageStatusPublished,
+			)
+			otherKB.Content = "other kb content"
+			otherKB.SourceRefs = types.StringArray{"doc-other-kb|Other KB"}
+
+			for _, p := range []*types.WikiPage{
+				sumBare, sumTitled, sumArchived, entitySame, sumNull, sumSQLNull, otherKB,
+			} {
+				require.NoError(t, db.Create(p).Error)
+			}
+			require.NoError(t, db.Exec("UPDATE wiki_pages SET source_refs = NULL WHERE id = ?", sumSQLNull.ID).Error)
+
+			// Multi-ID lookup exercises the IN ? branch on SQLite and OR clauses on PostgreSQL.
+			got, err := repo.ListSummariesByKnowledgeIDs(
+				ctx, kbID,
+				[]string{"", "doc-1", "doc-2", "doc-1", "doc-archived", "doc-other-kb", "doc-missing"},
+			)
+			require.NoError(t, err)
+			assert.Equal(t, map[string]string{
+				"doc-1": "summary content 1",
+				"doc-2": "summary content 2",
+			}, got)
+
+			// Single-ID lookup exercises the = ? branch on SQLite.
+			single, err := repo.ListSummariesByKnowledgeIDs(ctx, kbID, []string{"doc-3"})
+			require.NoError(t, err)
+			assert.Equal(t, map[string]string{
+				"doc-3": "summary content 2",
+			}, single)
+
+			// Empty / blank inputs short-circuit cleanly.
+			none, err := repo.ListSummariesByKnowledgeIDs(ctx, kbID, nil)
+			require.NoError(t, err)
+			assert.Nil(t, none)
+
+			blank, err := repo.ListSummariesByKnowledgeIDs(ctx, kbID, []string{""})
+			require.NoError(t, err)
+			assert.Nil(t, blank)
+		})
+	}
 }

@@ -161,3 +161,22 @@ func TestSystemHMACKeyConfiguration(t *testing.T) {
 		})
 	}
 }
+
+func TestAmbiguousStoragePathsCannotAuthorizeOrSign(t *testing.T) {
+	t.Setenv("SYSTEM_SIGNING_KEY", "synthetic-test-signing-key")
+	for _, p := range []string{
+		"storage:///17/local://23/file", "storage:/17/local://23/file", "storage://a/storage://17/local://23/file",
+		"local://17/../23/file", "local://other/17/file", "local://17//file", `local://17/..\23/file`,
+		"unknown://17/file", " storage://17/local://23/file",
+	} {
+		assert.Zero(t, ParseTenantIDFromStoragePath(p), p)
+		assert.Error(t, ValidateStoragePathTenant(p, 17), p)
+		_, err := SignFileURL("https://example.com", p, 17, time.Hour)
+		assert.Error(t, err, p)
+		// Even a valid MAC issued before the fix must not revive an ambiguous path.
+		expires := time.Now().Add(time.Hour).Unix()
+		sig := signPayload(SystemHMACKey(), p, 17, expires)
+		assert.False(t, VerifyFileURLSig(p, 17, strconv.FormatInt(expires, 10), sig), p)
+	}
+	assert.Error(t, ValidateKBScopedStoragePath("local://17/docs/17/exports/file", 17))
+}

@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
 import test from 'node:test'
+import ts from 'typescript'
 import { computed, ref } from 'vue'
 import { historyHasMoreAfterAttempt } from '../../utils/historyPagination'
 
@@ -81,6 +82,7 @@ function fixture(
     sessionActivity: { detach() {}, update() {} },
     activitySessionId: ref('A'),
     stopStream() {},
+    promptFollow: { isFollowing: ref(false) },
     referencesDrawer: { close() {} },
     fullContent: ref(''),
     recoverPollTimer: null,
@@ -124,9 +126,10 @@ function fixture(
   const after = block('    onAfterMsgList: async () => {', '    onAgentQuery: ')
     .replace('    onAfterMsgList: ', 'const afterHistory = ')
     .replace(/,\s*$/, ';\n')
-  const code =
-    block('const currentSession = ref(null);', 'const isAutomationSession = ') +
-    block('const loadSessionAndHydrate = ', 'const inputFieldRef = ref();') +
+  const body =
+    block('const normalizeRouteParam = ', 'const inheritedChildTabs = ') +
+    block('const currentSession = ref', 'const isAutomationSession = ') +
+    block('const loadSessionAndHydrate = ', 'const inputFieldRef = ref') +
     block('const hydrateSteerQueue = ', 'const {\n    findLastMessage,') +
     block('watch([() => route.params]', 'const scrollFollow = ') +
     block('const getmsgList = ', '// 发送消息') +
@@ -134,7 +137,11 @@ function fixture(
     block('const handleSessionMutation = ', 'onBeforeMount(') +
     block('const sendMsg = ', '    const reasoningEffort = ') +
     'recordSend(value); };\n' +
-    block('const clearData = ', '</script>') +
+    block('const clearData = ', '</script>')
+  const code =
+    ts.transpileModule(body, {
+      compilerOptions: { target: ts.ScriptTarget.ES2022 },
+    }).outputText +
     '\nreturn { currentSession, loadSessionAndHydrate, getmsgList, afterHistory, hydrateSteerQueue, handleSessionMutation, sendMsg, clearData };'
   const page = new Function(...Object.keys(context), code)(...Object.values(context))
   afterHistory = page.afterHistory
@@ -400,6 +407,18 @@ test('embedded disposal prevents its pending history from resuming a stream', as
   })
   await old
   assert.deepEqual(f.rows, [])
+  assert.deepEqual(f.streams, [])
+})
+
+test('history cannot replace a prompt-specific replay with a generic stream', async () => {
+  const f = fixture({
+    messages: async () => ({
+      data: [{ id: 'reply-A', role: 'assistant', is_completed: false, created_at: 'now' }],
+    }),
+  })
+  f.context.promptFollow.isFollowing.value = true
+  await f.page.getmsgList({ session_id: 'A' })
+  assert.deepEqual(f.errors, [])
   assert.deepEqual(f.streams, [])
 })
 

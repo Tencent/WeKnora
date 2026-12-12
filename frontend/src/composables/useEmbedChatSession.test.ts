@@ -4,6 +4,7 @@ import test, { type TestContext } from 'node:test'
 import * as vue from 'vue'
 import { fixture, flush } from '../test-utils/vueFixture'
 import * as historyPagination from '../utils/historyPagination'
+import * as embedSessionHistory from '../utils/embedSessionHistory'
 import * as suspendedRun from '../utils/suspendedRun'
 import * as embedContext from '../utils/embedContext'
 import * as finalContent from '../utils/finalArtifactContent'
@@ -52,6 +53,7 @@ function setup(t: TestContext, load: (session: string, before?: string) => Promi
       if (key === suspendedRun.resumeSuspendedRunKey) follow = value
     } },
     'vue-i18n': i18n, '@/composables/useChatStreamHandler': handler,
+    '@/utils/embedSessionHistory': embedSessionHistory,
     '@/utils/historyPagination': historyPagination, '@/utils/suspendedRun': suspendedRun,
     '@/utils/steerStreamFork': steering,
     '@/utils/embedContext': embedContext, '@/utils/embedFile': {}, '@/utils/embedToast': { embedToast: (s: string) => errors.push(s) },
@@ -295,7 +297,7 @@ test('a failed signed handle releases the composer with an error and no host not
   let count = 0
   const f = setup(t, async () => {
     if (++count === 1) return []
-    throw { $httpStatus: 403 }
+    throw { response: { status: 403 } }
   })
   await f.ask()
   f.follow('p1')

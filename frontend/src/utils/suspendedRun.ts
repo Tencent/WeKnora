@@ -1,6 +1,7 @@
-import type { InjectionKey, Ref } from 'vue'
+import { computed, shallowRef, type InjectionKey } from 'vue'
 import type { useChatStreamHandler, UseChatStreamHandlerOptions } from '../composables/useChatStreamHandler'
-import { persistedAssistantId, type ChatMessage } from './steerStreamFork'
+import type { ChatMessage, StreamStartParams, useStream } from '../api/chat/streame'
+import { persistedAssistantId } from './steerStreamFork'
 
 /**
  * Provided by a chat view: re-attaches to a suspended run after its prompt was
@@ -10,12 +11,12 @@ export const resumeSuspendedRunKey: InjectionKey<(pendingId: string) => void> = 
 
 /** The history API returns pages oldest first. The requested turn can be on
  * an earlier page after the user has steered a long-running conversation. */
-export async function findPromptHistoryRow<T extends { id?: unknown; created_at?: unknown }>(
+async function findPromptHistoryRow(
   messageId: string,
   pageSize: number,
-  loadPage: (before: string) => Promise<T[]>,
+  loadPage: (before: string) => Promise<ChatMessage[]>,
   isCurrent: () => boolean,
-): Promise<T | undefined> {
+): Promise<ChatMessage | undefined> {
   let before = ''
   while (isCurrent()) {
     const rows = await loadPage(before)
@@ -31,14 +32,11 @@ export async function findPromptHistoryRow<T extends { id?: unknown; created_at?
 type FollowOptions = Pick<UseChatStreamHandlerOptions, 'messagesList' | 'isReplying' | 'loading' | 'currentAssistantMessageId'> &
   Pick<ReturnType<typeof useChatStreamHandler>, 'findResumablePrompt' | 'prepareResumedMessage' | 'restorePromptHistory'> & {
     getSessionId: () => string
-    getVersion: () => number
-    isStreaming: Ref<boolean>
-    error: Ref<string | null>
-    drainStream: (timeoutMs: number) => Promise<boolean>
-    closeStream: () => void
+    getVersion: () => unknown
+    stream: Pick<ReturnType<typeof useStream>, 'isStreaming' | 'error' | 'drainStream' | 'startStream' | 'stopStream'>
     pageSize: () => number
     loadPage: (sessionId: string, before: string) => Promise<ChatMessage[]>
-    attach: (sessionId: string, messageId: string, pendingId: string) => Promise<void>
+    replayEndpoint: () => Pick<StreamStartParams, 'url' | 'embed_token' | 'embed_session_sig' | 'embed_visitor_id'>
     onFailure: (reason: string | null) => void
     /** How long a history-capable client can still follow a run after SSE becomes unavailable. */
     historyFallbackMs?: number
@@ -49,10 +47,11 @@ type FollowOptions = Pick<UseChatStreamHandlerOptions, 'messagesList' | 'isReply
 /** A successful answer POST may arrive before the previous SSE reaches EOF.
  * The views supply their authenticated endpoints and use the same handoff. */
 export function createSuspendedRunFollow(o: FollowOptions) {
+  const { stream } = o
   const followed = new Set<string>()
-  let owner: { sessionId: string; version: number } | undefined
-  const isFollowing = () => !!owner && owner.sessionId === o.getSessionId() && owner.version === o.getVersion()
-  const cancel = () => { owner = undefined }
+  const owner = shallowRef<{ sessionId: string; version: unknown }>()
+  const isFollowing = computed(() => owner.value !== undefined)
+  const cancel = () => { owner.value = undefined }
   const reset = () => { cancel(); followed.clear() }
   const settle = () => {
     o.isReplying.value = false
@@ -64,15 +63,15 @@ export function createSuspendedRunFollow(o: FollowOptions) {
     const sessionId = o.getSessionId()
     const messageId = persistedAssistantId(o.findResumablePrompt(pendingId, sessionId))
     if (!sessionId || !messageId || followed.has(pendingId)) return
-    if (o.isStreaming.value && !o.isReplying.value) {
+    if (stream.isStreaming.value && !o.isReplying.value) {
       const lastAssistant = o.messagesList.filter(row => row.role === 'assistant').at(-1)
       if (persistedAssistantId(lastAssistant) !== messageId) return
     }
 
     followed.add(pendingId)
     const run = { sessionId, version: o.getVersion() }
-    owner = run
-    const isCurrent = () => owner === run && isFollowing()
+    owner.value = run
+    const isCurrent = () => owner.value === run && run.sessionId === o.getSessionId() && run.version === o.getVersion()
     const historyDeadline = Date.now() + (o.historyFallbackMs ?? 0)
     const displayedPrompts = new Set<string>()
     let followingHistory = false
@@ -96,7 +95,7 @@ export function createSuspendedRunFollow(o: FollowOptions) {
         o.onFailure(null)
         return true
       }
-      const pending = row.pending_prompt as { id?: string } | undefined
+      const pending = row.pending_prompt
       const awaiting = row.run_state === 'awaiting_input'
       if (awaiting ? pending?.id && pending.id !== pendingId : row.is_completed) {
         const restored = o.restorePromptHistory(row, pendingId, false)
@@ -109,10 +108,10 @@ export function createSuspendedRunFollow(o: FollowOptions) {
       // live. If the GET failed, display it without waiting for suspension.
       // A hot answer has resumed:false, so this same follow must stay alive.
       if (useVisitorHistory && !awaiting && Array.isArray(row.prompt_history)) {
-        const open = row.prompt_history.filter(p => p?.id && p.id !== pendingId &&
-          p.status === 'pending' && !displayedPrompts.has(p.id))
+        const open = row.prompt_history.filter(p => p.status === 'pending').map(p => p.id)
+          .filter((id): id is string => typeof id === 'string' && !!id && id !== pendingId && !displayedPrompts.has(id))
         if (open.length && o.restorePromptHistory(row, pendingId, false)) {
-          open.forEach(p => displayedPrompts.add(p.id))
+          open.forEach(id => displayedPrompts.add(id))
           followingHistory = true
           return false
         }
@@ -123,11 +122,11 @@ export function createSuspendedRunFollow(o: FollowOptions) {
 
     try {
       // Keep a late title or tool result; a stuck old connection cannot hold up the answer.
-      const clean = await o.drainStream(5000)
+      const clean = await stream.drainStream(5000)
       if (!isCurrent()) return
       const current = o.findResumablePrompt(pendingId, sessionId)
       if (!current) return
-      if (!clean) o.closeStream()
+      if (!clean) stream.stopStream()
       o.prepareResumedMessage(current, pendingId)
       if (!clean && await recover(true)) return
 
@@ -135,9 +134,11 @@ export function createSuspendedRunFollow(o: FollowOptions) {
       for (let attempt = 0; isCurrent(); attempt++) {
         o.isReplying.value = true
         o.currentAssistantMessageId.value = messageId
-        await o.attach(sessionId, messageId, pendingId)
+        await stream.startStream({
+          ...o.replayEndpoint(), session_id: sessionId, query: messageId, method: 'GET', resume_pending_id: pendingId,
+        }, { retryOnDisconnect: false })
         if (!isCurrent()) return
-        if (!o.error.value) {
+        if (!stream.error.value) {
           if (!clean) await recover(false)
           return
         }
@@ -157,10 +158,10 @@ export function createSuspendedRunFollow(o: FollowOptions) {
       }
       if (isCurrent()) {
         settle()
-        o.onFailure(o.error.value)
+        o.onFailure(stream.error.value)
       }
     } finally {
-      if (owner === run) cancel()
+      if (owner.value === run) cancel()
     }
   }
   return { follow, cancel, reset, isFollowing }

@@ -273,6 +273,8 @@ type MemorySearchResult struct {
 	// Available is false when memory is off at any level — workspace, user or
 	// the agent handling this request.
 	Available bool
+	// ReadFailed reports that the candidate query failed after memory was enabled.
+	ReadFailed bool
 	// Items are the matches, most relevant first.
 	Items []*types.MemoryItem
 }
@@ -322,7 +324,7 @@ type MemoryService interface {
 	Recall(ctx context.Context, query string) MemoryRecall
 	// SearchMemory ranks the user's stored memories against an arbitrary
 	// query, for callers that need to reach past what Recall's per-turn budget
-	// admitted. Like Recall it performs no LLM call and never errors.
+	// admitted. Candidate read failures are reported in the result.
 	SearchMemory(ctx context.Context, query string, limit int) MemorySearchResult
 	// MemoryAvailable reports whether this request may read memory at all:
 	// the workspace switch, the user's own opt out and the agent's preference

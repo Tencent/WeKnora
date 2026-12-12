@@ -425,11 +425,16 @@ func (s *DataSourceService) ValidateConnection(ctx context.Context, dsID string)
 		return err
 	}
 
-	// Clear error if it was previously in error state
+	// Clear error if it was previously in error state and re-register its cron
+	// schedule (mirrors the sync-recovery path so peers restore scheduling too).
 	if ds.Status == types.DataSourceStatusError {
 		ds.Status = types.DataSourceStatusActive
 		ds.ErrorMessage = ""
-		_ = s.dsRepo.Update(ctx, ds)
+		if uerr := s.dsRepo.Update(ctx, ds); uerr == nil && s.scheduler != nil {
+			if serr := s.scheduler.AddOrUpdate(ds); serr != nil {
+				logger.Warnf(ctx, "failed to restore cron after connection validation for ds=%s: %v", ds.ID, serr)
+			}
+		}
 	}
 
 	return nil

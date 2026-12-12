@@ -61,7 +61,7 @@ func (r *messageSuggestionRepository) AcquireGeneration(
 	candidate *types.MessageSuggestionSet,
 	regenerate bool,
 ) (*types.MessageSuggestionSet, bool, error) {
-	now := time.Now()
+	now := time.Now().UTC()
 	leaseUntil := now.Add(3 * time.Minute)
 	candidate.Status = types.SuggestionStatusGenerating
 	candidate.LeaseUntil = &leaseUntil

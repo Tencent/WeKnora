@@ -55,7 +55,7 @@ func (s *DocumentProgressService) StartWiki(
 		Where(s.wikiAutoGenerateSQL()).
 		Where(`NOT EXISTS(SELECT 1 FROM task_pending_ops held WHERE held.task_type=p.task_type
 			AND held.scope=p.scope AND held.scope_id=p.scope_id AND held.dedup_key=p.dedup_key
-			AND held.claimed_at>=?)`, time.Now().Add(-wikiClaimStaleAfter))
+			AND held.claimed_at>=?)`, time.Now().UTC().Add(-wikiClaimStaleAfter))
 	if request.KnowledgeID != "" {
 		query = query.Where("k.id=?", request.KnowledgeID)
 	}

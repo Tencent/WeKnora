@@ -118,11 +118,18 @@ func (h *MCPOAuthHandler) AuthorizeURL(c *gin.Context) {
 		c.Error(errors.NewBadRequestError(err.Error()))
 		return
 	}
-	req.RedirectURI = strings.TrimSpace(req.RedirectURI)
-	if req.RedirectURI == "" {
-		c.Error(errors.NewValidationError("redirect_uri is required"))
+	// The redirect is registered with the authorization server and stored for
+	// every later user of this service, so it may only name this deployment's
+	// own callback. The client picks the value; the server decides whether it
+	// is admissible.
+	redirectURI, err := mcp.ValidateRedirectURI(req.RedirectURI, mcp.RedirectContext{
+		Origin: strings.TrimSpace(c.GetHeader("Origin")),
+	})
+	if err != nil {
+		_ = c.Error(errors.NewValidationError(err.Error()))
 		return
 	}
+	req.RedirectURI = redirectURI
 	if req.FrontendRedirect == "" {
 		req.FrontendRedirect = mcpFrontendRedirectDefault(h.cfg)
 	}

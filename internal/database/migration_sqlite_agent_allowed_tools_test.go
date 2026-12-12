@@ -83,10 +83,14 @@ func decodeAllowedTools(t *testing.T, raw string) []string {
 
 func TestSQLiteMigrationsKeepAgentToolsWhenAnEmptyListMeansNone(t *testing.T) {
 	repoRoot := sqliteRepoRoot(t)
-	chdirAndRestore(t, copySQLiteMigrationsThrough(t, repoRoot, 34))
+	legacyRoot := copySQLiteMigrationsThrough(t, repoRoot, 34)
 	dbPath := filepath.Join(t.TempDir(), "upgrade-agent-tools.db")
 	opts := MigrationOptions{SQLiteDBPath: dbPath}
-	require.NoError(t, RunMigrationsWithOptions("sqlite3://unused", opts))
+	legacyOpts := MigrationOptions{
+		SQLiteDBPath:  dbPath,
+		MigrationsDir: filepath.Join(legacyRoot, "migrations", "sqlite"),
+	}
+	require.NoError(t, RunMigrationsWithOptions("sqlite3://unused", legacyOpts))
 	db := openSQLiteDB(t, dbPath)
 	for id, config := range agentToolListRows {
 		_, err := db.Exec(`INSERT INTO custom_agents (id, name, tenant_id, config) VALUES (?, ?, 1, ?)`,
@@ -94,7 +98,6 @@ func TestSQLiteMigrationsKeepAgentToolsWhenAnEmptyListMeansNone(t *testing.T) {
 		require.NoError(t, err)
 	}
 
-	chdirAndRestore(t, repoRoot)
 	require.NoError(t, RunMigrationsWithOptions("sqlite3://unused", opts))
 	requireAgentToolListsUpgraded(t, db, `SELECT config FROM custom_agents WHERE id = ?`)
 }

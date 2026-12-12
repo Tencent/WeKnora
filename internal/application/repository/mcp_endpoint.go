@@ -70,7 +70,7 @@ func (r *mcpEndpointRepository) Delete(ctx context.Context, tenantID uint64, id 
 }
 
 func (r *mcpEndpointRepository) TouchLastUsed(ctx context.Context, id string) error {
-	now := time.Now()
+	now := time.Now().UTC()
 	return r.db.WithContext(ctx).
 		Model(&types.MCPEndpoint{}).
 		Where("id = ?", id).

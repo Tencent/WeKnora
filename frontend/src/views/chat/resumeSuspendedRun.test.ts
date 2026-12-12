@@ -29,19 +29,21 @@ function page({
   const calls: string[] = []
   const canceled = { value: false }
   const context = {
-    session_id: session, chatLoadVersion: 1, isStreaming: { value: true },
+    session_id: session, chatLoadVersion: 1,
     findResumablePrompt: () => canceled.value ? undefined : message, messagesList: [message],
     currentAssistantMessageId: { value: 'M' }, isReplying: replying, loading: { value: false },
     limit: { value: 1 }, createSuspendedRunFollow,
-    drainStream: drain, closeStream: () => calls.push('detach'),
+    stream: {
+      error, isStreaming: { value: true }, drainStream: drain, stopStream: () => calls.push('detach'),
+      startStream: async (req: any) => { attached.push(req); error.value = await attach(req.resume_pending_id) },
+    },
     prepareResumedMessage: () => calls.push('prepare'),
-    getMessageList: async ({ created_at }: any) => ({ data: await history(created_at) }),
+    fetchMessageList: async ({ created_at }: any) => ({ data: await history(created_at) }),
     restorePromptHistory: (row: any, pending: string, replay: boolean) => {
       restored.push([row, pending, replay])
       return message
     },
-    openStream: async (req: any) => { attached.push(req); error.value = await attach(req.resume_pending_id) },
-    error, MessagePlugin: { error: (e: string) => errors.push(e) }, t: (k: string) => k,
+    MessagePlugin: { error: (e: string) => errors.push(e) }, t: (k: string) => k,
   }
   const { follow, revisit, stop } = new Function(...Object.keys(context),
     pageCallback + '\nreturn { follow: promptFollow.follow, revisit() { chatLoadVersion++ }, stop: promptFollow.cancel }')(...Object.values(context))

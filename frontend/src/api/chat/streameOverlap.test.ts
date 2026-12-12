@@ -311,7 +311,7 @@ test('draining a suspended stream delivers its title after complete and waits fo
   let stream!: ReturnType<typeof useStream>
   await renderToString(createSSRApp({ setup() { stream = useStream(); return () => null } }))
   const base = transport.calls.length
-  const events: string[] = []
+  const events: Array<string | undefined> = []
   stream.onChunk(data => events.push(data.response_type))
   const run = stream.startStream({ session_id: 's', query: 'q', method: 'POST', url: '/api/v1/agent-chat' })
   const post = await nextCall(base + 1)

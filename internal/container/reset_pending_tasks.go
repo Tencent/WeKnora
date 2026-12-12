@@ -36,7 +36,7 @@ func resetPendingTasks(db *gorm.DB) {
 
 	var staleCutoff time.Time
 	if distributed {
-		staleCutoff = time.Now().Add(-resetPendingStaleWindow)
+		staleCutoff = time.Now().UTC().Add(-resetPendingStaleWindow)
 	}
 
 	// Resolve Lite-mode orphaned knowledge rows first. A finalizing row whose
@@ -121,7 +121,7 @@ func resetPendingTasks(db *gorm.DB) {
 	}
 
 	// 3. Reset data source sync tasks
-	now := time.Now()
+	now := time.Now().UTC()
 	resultSync := stuckSyncLogQuery(db, distributed, staleCutoff).Updates(map[string]interface{}{
 		"status":        types.SyncLogStatusFailed,
 		"error_message": "Sync interrupted due to application restart",

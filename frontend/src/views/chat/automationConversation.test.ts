@@ -60,10 +60,13 @@ test('automation history does not offer fork or rewind actions that lead back to
   const fork = source.slice(source.indexOf('function forkAffordanceOf('), source.indexOf('// One pass over the transcript'))
   const rewind = source.slice(source.indexOf('function canRewindMessage('), source.indexOf('const FORK_PREFILL_KEY'))
   for (const automation of [true, false]) {
-    const actions = runInNewContext(`${fork}\n${rewind}\n({ forkAffordanceOf, canRewindMessage })`, {
-      isAutomationSession: { value: automation }, messagesList: [],
-      rewindableIds: { value: new Set(['message']) }, resolveForkAffordance: () => ({ canFork: true }),
-    })
+    const actions = runInNewContext(
+      ts.transpile(`${fork}\n${rewind}\n({ forkAffordanceOf, canRewindMessage })`),
+      {
+        isAutomationSession: { value: automation }, messagesList: [],
+        rewindableIds: { value: new Set(['message']) }, forkableIds: { value: new Set(['message']) },
+      },
+    )
     assert.equal(actions.forkAffordanceOf('message').canFork, !automation)
     assert.equal(actions.canRewindMessage('message'), !automation)
   }

@@ -203,14 +203,9 @@ func (h *Handler) ContinueStream(c *gin.Context) {
 			// Send new events
 			streamCompletedNow := false
 			for _, evt := range newEvents {
-				if pendingID != "" {
-					if next := eventResumeID(evt); next != "" && next != pendingID {
-						// Another prompt resumed before this poll. Its client reads that segment.
-						if streamCompletedNow {
-							sendCompletionEvent(c, message.RequestID)
-						}
-						return
-					}
+				if next := eventResumeID(evt); pendingID != "" && next != "" && next != pendingID {
+					// Another prompt resumed before this poll. Its client reads that segment.
+					return
 				}
 				// Check for completion event
 				if evt.Type == "complete" {

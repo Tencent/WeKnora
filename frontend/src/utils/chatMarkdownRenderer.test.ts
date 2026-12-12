@@ -633,6 +633,29 @@ test('renderChatMarkdown preserves chunk UUIDs when escapeMarkdown strips UUIDs 
   assert.match(html, new RegExp(`data-chunk-id="${chunkId}"`))
 })
 
+test('renderChatMarkdown actually applies escapeMarkdown to the parsed source', () => {
+  const renderer = createChatMarkdownRenderer()
+  // The agent stream passes its tool-name / UUID redactor as escapeMarkdown. If
+  // the rendered output ignores it, that sanitizer silently does nothing.
+  const html = renderChatMarkdown(
+    '调用 search_knowledge 后返回 knowledge_id: 11111111-2222-4333-8444-555555555555',
+    {
+      renderer,
+      escapeMarkdown: (text) => text
+        .replaceAll('search_knowledge', '搜索知识库')
+        .replace(/\bknowledge_id\s*[:=]\s*/gi, '')
+        .replace(/[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}/gi, ''),
+      sanitizeHtml: (value) => value,
+      streaming: false,
+    },
+  )
+
+  assert.match(html, /搜索知识库/)
+  assert.doesNotMatch(html, /search_knowledge/)
+  assert.doesNotMatch(html, /knowledge_id/)
+  assert.doesNotMatch(html, /11111111-2222-4333-8444-555555555555/)
+})
+
 test('renderChatMarkdown resolves indexed chunk_id when knowledge references are provided', () => {
   const renderer = createChatMarkdownRenderer({
     imageRenderer: ({ href, text }) => `<img src="${href}" alt="${text}">`,

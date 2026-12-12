@@ -114,7 +114,7 @@
         v-model:web-search-enabled="webSearchEnabled"
         :show-file-upload-toggle="showFileUploadToggle"
         @send-msg="onSendMsg"
-        @stop-generation="handleStopGeneration"
+        @stop-generation="onStopGeneration"
       />
     </div>
     <ChatReferencesDrawer embedded-mode />
@@ -126,9 +126,9 @@ import { computed, onMounted, onUnmounted, ref, toRef, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import {
   ensureEmbedMessageSuggestions,
+  getEmbedMessageList,
   getEmbedMessageSuggestions,
   getEmbedSuggestedQuestions,
-  onEmbedHostOpenWithQuery,
   recordEmbedMessageSuggestionEvent,
   type SuggestedQuestion,
 } from '@/api/embed'
@@ -139,8 +139,10 @@ import ChatReferencesDrawer from '@/components/ChatReferencesDrawer.vue'
 import PendingPromptDock from '@/views/chat/components/PendingPromptDock.vue'
 import { providePromptDock } from '@/composables/usePromptDock'
 import { provideChatReferencesDrawer } from '@/composables/useChatReferencesDrawer'
-import { useEmbedChatSession } from '@/composables/useEmbedChatSession'
-import { isAwaitingInput } from '@/composables/useChatStreamHandler'
+import { EMBED_HISTORY_FALLBACK_MS, useEmbedChatSession } from '@/composables/useEmbedChatSession'
+import type { PendingHostQuery } from '@/composables/useEmbedBridge'
+import { isAwaitingInput, isPromptCard, type ChatMessage } from '@/composables/useChatStreamHandler'
+import { persistedAssistantId } from '@/utils/steerStreamFork'
 import FollowUpSuggestions from '@/components/chat/FollowUpSuggestions.vue'
 import MessageTimestamp from '@/components/chat/MessageTimestamp.vue'
 import { shouldShowConversationTimestamp } from '@/utils/messageTimestamp'
@@ -168,11 +170,14 @@ const props = defineProps<{
   agentImageUploadEnabled?: boolean
   useSessionHeaderTitle?: boolean
   hostContext?: Record<string, unknown>
+  pendingQuery?: PendingHostQuery | null
 }>()
 
 const emit = defineEmits<{
   (e: 'session-title', title: string): void
   (e: 'messages-state', hasMessages: boolean): void
+  (e: 'consume-pending-query'): void
+  (e: 'clear-pending-queries'): void
 }>()
 
 const { t } = useI18n()
@@ -274,6 +279,8 @@ const {
   messagesList,
   loading,
   isReplying,
+  isFollowing,
+  followResumedRun,
   historyLoading,
   scrollContainer,
   userHasScrolledUp,
@@ -284,6 +291,7 @@ const {
   scrollToBottom,
   onClickScrollToBottom,
   sendMsg,
+  reloadHistory,
   handleStopGeneration,
   setSuggestionAttribution,
 } = useEmbedChatSession({
@@ -393,18 +401,77 @@ const dismissFollowUps = (message: Record<string, unknown>, set: MessageSuggesti
   recordFollowUpEvent(set, 'dismiss')
 }
 
-let removeOpenQueryListener: (() => void) | null = null
+const onStopGeneration = () => {
+  emit('clear-pending-queries')
+  handleStopGeneration()
+}
 
-onMounted(() => {
-  fetchSuggestedQuestions()
-  removeOpenQueryListener = onEmbedHostOpenWithQuery((query) => {
-    if (isReplying.value) return
-    void sendMsg(query, { webSearchEnabled: webSearchEnabled.value })
-  })
+const isMounted = ref(false)
+// A resumed run owns the turn even while the previous SSE connection drains.
+const queuedTurn = computed(() => {
+  const pending = props.pendingQuery
+  if (!pending || !isMounted.value || historyLoading.value || isReplying.value || isFollowing.value) return
+  const assistants = messagesList.filter(msg => msg.role === 'assistant')
+  // A failed continuation releases the input but does not finish the turn.
+  // A restored, still-running turn also has no local stream to wait for.
+  const last = assistants.at(-1)
+  const blockedBy = assistants.find(isAwaitingInput) ?? (last?.is_completed === false ? last : undefined)
+  return { pending, blockedBy, sessionId: props.sessionId }
 })
 
-onUnmounted(() => {
-  removeOpenQueryListener?.()
+watch(queuedTurn, (turn, _, onCleanup) => {
+  if (!turn) return
+  const { pending, blockedBy, sessionId } = turn
+  if (!blockedBy) {
+    const text = (pending.query || '').trim()
+    emit('consume-pending-query')
+    if (text) void sendMsg(text, {
+      webSearchEnabled: webSearchEnabled.value,
+      hostContextOverride: pending.context,
+    })
+    return
+  }
+
+  const messageId = persistedAssistantId(blockedBy)
+  if (!messageId || !sessionId) return
+  const promptId = blockedBy.agentEventStream?.filter(e =>
+    isPromptCard(e) && e.suspended && !e.resolved && !e.delegated_task,
+  ).at(-1)?.pending_id
+  const deadline = Date.now() + EMBED_HISTORY_FALLBACK_MS
+  let retry: ReturnType<typeof setTimeout> | undefined
+  onCleanup(() => clearTimeout(retry))
+  const recheck = async () => {
+    try {
+      const res = await getEmbedMessageList(
+        props.channelId, props.token, sessionId, 20, undefined, props.sessionSig,
+      )
+      // A local answer, new host query or session change invalidates the lookup.
+      if (queuedTurn.value !== turn) return
+      const latest = (res?.data as ChatMessage[] | undefined)?.find(m => m.id === messageId)
+      if (!latest) return
+      if (isAwaitingInput(latest)) {
+        const nextId = latest.pending_prompt?.id
+        if (nextId && nextId !== blockedBy.pending_prompt?.id &&
+          !blockedBy.agentEventStream?.some(e => e.pending_id === nextId)) reloadHistory()
+        return
+      }
+      if (latest.is_completed) return reloadHistory()
+      if (promptId && isAwaitingInput(blockedBy)) return void followResumedRun(promptId)
+      // Without a prompt card we cannot attach. Wait for a saved answer instead.
+      if (latest.is_completed === false && Date.now() < deadline) retry = setTimeout(recheck, 2000)
+    } catch {
+      // Keep protecting the awaiting turn on transient errors.
+    }
+  }
+  if (isAwaitingInput(blockedBy)) void recheck()
+  else retry = setTimeout(recheck, 2000)
+}, { flush: 'post' })
+
+onUnmounted(() => { isMounted.value = false })
+
+onMounted(() => {
+  isMounted.value = true
+  fetchSuggestedQuestions()
 })
 
 watch(

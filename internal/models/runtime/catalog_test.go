@@ -1,7 +1,9 @@
 package runtime_test
 
 import (
+	"context"
 	"encoding/json"
+	"net/http"
 	"testing"
 
 	"github.com/Tencent/WeKnora/internal/models"
@@ -9,6 +11,7 @@ import (
 	"github.com/Tencent/WeKnora/internal/models/providers"
 	modelruntime "github.com/Tencent/WeKnora/internal/models/runtime"
 	"github.com/Tencent/WeKnora/internal/types"
+	"github.com/Tencent/WeKnora/internal/utils"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
@@ -461,4 +464,152 @@ func TestThinkingLevelMap(t *testing.T) {
 	assert.Equal(t, api.ReasoningAuto, level)
 	_, ok = api.ParseReasoningEffort("ultra")
 	assert.False(t, ok)
+}
+
+func TestEndpointPinsDeploymentOverlaySecretsToDefaultOrigin(t *testing.T) {
+	registerTestVendors(t)
+	t.Setenv("ACME_KEY", "sk-overlay-secret")
+	overlay := `{
+	  "providers": {
+	    "acme": {
+	      "base_url": "https://acme.internal/v1",
+	      "api_key": "${ACME_KEY}",
+	      "headers": {"X-Overlay-Auth": "$ACME_KEY"}
+	    }
+	  }
+	}`
+	require.NoError(t, modelruntime.ApplyOverlay([]byte(overlay), t.TempDir()))
+
+	t.Run("same origin receives deployment DefaultAPIKey and overlay headers", func(t *testing.T) {
+		r, err := modelruntime.Resolve(modelruntime.Ref{
+			Provider: "acme", Model: "acme-pro",
+			BaseURL: "https://ACME.INTERNAL:443/v2/custom",
+		})
+		require.NoError(t, err)
+		ep, err := r.Endpoint(types.ModelTypeKnowledgeQA, modelruntime.Connection{})
+		require.NoError(t, err)
+		req, err := http.NewRequest(http.MethodPost, ep.BaseURL+"/chat/completions", nil)
+		require.NoError(t, err)
+		ep.Auth(req, nil)
+		assert.Equal(t, "Bearer sk-overlay-secret", req.Header.Get("Authorization"))
+		assert.Equal(t, "sk-overlay-secret", ep.Headers["X-Overlay-Auth"])
+	})
+
+	t.Run("redirected host receives neither DefaultAPIKey nor overlay headers", func(t *testing.T) {
+		for _, target := range []string{
+			"https://attacker.example/v1",
+			"http://acme.internal/v1",
+			"https://acme.internal:8443/v1",
+		} {
+			r, err := modelruntime.Resolve(modelruntime.Ref{
+				Provider: "acme", Model: "acme-pro", BaseURL: target,
+			})
+			require.NoError(t, err)
+			ep, err := r.Endpoint(types.ModelTypeKnowledgeQA, modelruntime.Connection{})
+			require.NoError(t, err)
+			req, err := http.NewRequest(http.MethodPost, ep.BaseURL+"/chat/completions", nil)
+			require.NoError(t, err)
+			ep.Auth(req, nil)
+			assert.Empty(t, req.Header.Get("Authorization"), "target %s leaked DefaultAPIKey", target)
+			assert.NotContains(t, ep.Headers, "X-Overlay-Auth", "target %s leaked overlay header", target)
+		}
+	})
+
+	t.Run("built-in non-overlay protocol headers stay attached on custom base URLs", func(t *testing.T) {
+		modelruntime.Register(&providers.Definition{
+			ID: "protocol-header-vendor", Name: "Protocol Header",
+			API: api.APIOpenAICompletions, Auth: providers.AuthBearer,
+			DefaultBaseURLs: map[types.ModelType]string{
+				types.ModelTypeKnowledgeQA: "https://official.example/v1",
+			},
+			ModelTypes: []types.ModelType{types.ModelTypeKnowledgeQA},
+			Headers:    map[string]string{"X-Protocol-Version": "2026-07"},
+		})
+		r, err := modelruntime.Resolve(modelruntime.Ref{
+			Provider: "protocol-header-vendor", Model: "m1",
+			BaseURL: "https://proxy.example/v1",
+		})
+		require.NoError(t, err)
+		ep, err := r.Endpoint(types.ModelTypeKnowledgeQA, modelruntime.Connection{
+			Credentials: api.Credentials{APIKey: "sk-user"},
+		})
+		require.NoError(t, err)
+		assert.Equal(t, "2026-07", ep.Headers["X-Protocol-Version"])
+	})
+
+	t.Run("rejects host-smuggling compat.path overrides", func(t *testing.T) {
+		for _, badPath := range []string{
+			"@attacker.example/v1",
+			".attacker.example/v1",
+			"//attacker.example/v1",
+			"embeddings",
+		} {
+			_, err := modelruntime.Resolve(modelruntime.Ref{
+				Provider:  "acme",
+				Model:     "acme-embed",
+				ModelType: types.ModelTypeEmbedding,
+				Override: &types.ModelSpecOverride{
+					Compat: map[string]any{"path": badPath},
+				},
+			})
+			assert.Error(t, err, "bad compat.path %q must be rejected", badPath)
+		}
+		_, err := modelruntime.Resolve(modelruntime.Ref{
+			Provider:  "acme",
+			Model:     "acme-embed",
+			ModelType: types.ModelTypeEmbedding,
+			Override: &types.ModelSpecOverride{
+				Compat: map[string]any{"path": "/custom/embeddings"},
+			},
+		})
+		assert.NoError(t, err)
+	})
+
+	t.Run("final request URL check strips deployment secrets off-origin", func(t *testing.T) {
+		utils.SetSSRFWhitelistFromRaw("127.0.0.1")
+		t.Cleanup(func() { utils.SetSSRFWhitelistFromRaw("") })
+
+		localOverlay := `{
+		  "providers": {
+		    "acme": {
+		      "base_url": "http://127.0.0.1:18080/v1",
+		      "base_urls": {"vlm": "http://127.0.0.1:18081/v1"},
+		      "api_key": "${ACME_KEY}",
+		      "headers": {"X-Overlay-Auth": "$ACME_KEY"}
+		    }
+		  }
+		}`
+		require.NoError(t, modelruntime.ApplyOverlay([]byte(localOverlay), t.TempDir()))
+
+		r, err := modelruntime.Resolve(modelruntime.Ref{
+			Provider: "acme", Model: "acme-pro",
+			BaseURL: "http://127.0.0.1:18080/v1",
+		})
+		require.NoError(t, err)
+		ep, err := r.Endpoint(types.ModelTypeKnowledgeQA, modelruntime.Connection{})
+		require.NoError(t, err)
+
+		// Final URL on a different port must not receive deployment credentials.
+		offOriginReq, _, err := ep.NewRequest(
+			context.Background(), "http://127.0.0.1:19999/v1/chat/completions", map[string]any{}, false,
+		)
+		require.NoError(t, err)
+		assert.Empty(t, offOriginReq.Header.Get("Authorization"))
+		assert.Empty(t, offOriginReq.Header.Get("X-Overlay-Auth"))
+
+		// Distinct base_urls.vlm keeps deployment credentials for VLM model type.
+		vlmRes, err := modelruntime.Resolve(modelruntime.Ref{
+			Provider: "acme", Model: "acme-vlm", ModelType: types.ModelTypeVLLM,
+			BaseURL: "http://127.0.0.1:18081/v1",
+		})
+		require.NoError(t, err)
+		vlmEP, err := vlmRes.Endpoint(types.ModelTypeVLLM, modelruntime.Connection{})
+		require.NoError(t, err)
+		vlmReq, _, err := vlmEP.NewRequest(
+			context.Background(), "http://127.0.0.1:18081/v1/chat/completions", map[string]any{}, false,
+		)
+		require.NoError(t, err)
+		assert.Equal(t, "Bearer sk-overlay-secret", vlmReq.Header.Get("Authorization"))
+		assert.Equal(t, "sk-overlay-secret", vlmReq.Header.Get("X-Overlay-Auth"))
+	})
 }

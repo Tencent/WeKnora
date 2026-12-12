@@ -209,10 +209,27 @@ func sessionIDParam(c *gin.Context) string {
 	return c.Param("id")
 }
 
+var supportedFileTypeAliases = map[string][]string{
+	"doc":  {"docx", "wps"},
+	"docx": {"doc", "wps"},
+	"wps":  {"doc", "docx"},
+	"xls":  {"xlsx"},
+	"xlsx": {"xls"},
+	"jpg":  {"jpeg", "png"},
+	"jpeg": {"jpg", "png"},
+	"png":  {"jpg", "jpeg"},
+}
+
 func containsFileType(supported []string, ext string) bool {
 	for _, item := range supported {
-		if strings.TrimPrefix(strings.ToLower(strings.TrimSpace(item)), ".") == ext {
+		norm := strings.TrimPrefix(strings.ToLower(strings.TrimSpace(item)), ".")
+		if norm == ext {
 			return true
+		}
+		for _, alias := range supportedFileTypeAliases[norm] {
+			if alias == ext {
+				return true
+			}
 		}
 	}
 	return false
