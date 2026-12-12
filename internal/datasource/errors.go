@@ -22,6 +22,11 @@ var (
 	ErrInvalidConfig      = errors.New("invalid configuration")
 	ErrInvalidCredentials = errors.New("invalid credentials")
 
+	// Source-side throttling. A connector returns this when the source refused
+	// the call because of a rate limit rather than a permission problem, so a
+	// caller can retry later instead of reporting broken credentials.
+	ErrRateLimited = errors.New("rate limited by source")
+
 	// Sync errors
 	ErrSyncFailed       = errors.New("sync operation failed")
 	ErrSyncCanceled     = errors.New("sync operation was canceled")
