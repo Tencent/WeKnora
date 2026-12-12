@@ -610,7 +610,7 @@ func (s *Scheduler) triggerSync(dataSourceID string, tenantID uint64) {
 	if err != nil {
 		now := time.Now().UTC()
 		syncLog.FinishedAt = &now
-		if err == asynq.ErrTaskIDConflict {
+		if errors.Is(err, asynq.ErrTaskIDConflict) {
 			syncLog.Status = types.SyncLogStatusCanceled
 			syncLog.ErrorMessage = "deduplicated: another instance enqueued first"
 		} else {
