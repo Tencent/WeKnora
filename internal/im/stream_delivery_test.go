@@ -109,7 +109,7 @@ func TestIMPreservesDocumentProvenanceForHistory(t *testing.T) {
 			service, adapter, _, _ := newFullOutputHarness("")
 			messages := &deliveryMessageService{}
 			service.messageService = messages
-			service.replyDocuments = &imDocumentAccess{allowed: true}
+			service.replyDocuments = newIMDocumentAccess(true)
 			service.sessionService = &exitSessionService{run: func(ctx context.Context, bus *event.EventBus) error {
 				return bus.Emit(ctx, tc.completion)
 			}}
@@ -160,7 +160,7 @@ func TestIMFinalDeliveryRechecksDocumentProof(t *testing.T) {
 		} {
 			t.Run(mode+"/"+tc.name, func(t *testing.T) {
 				service, adapter, _, _ := newFullOutputHarness("")
-				service.replyDocuments = &imDocumentAccess{allowed: tc.allowed}
+				service.replyDocuments = newIMDocumentAccess(tc.allowed)
 				service.sessionService = &exitSessionService{run: func(ctx context.Context, bus *event.EventBus) error {
 					return bus.Emit(
 						ctx,

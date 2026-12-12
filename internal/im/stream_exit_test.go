@@ -401,7 +401,7 @@ func TestIMRechecksToolDocumentSourcesBeforeStreamUpdate(t *testing.T) {
 		defer close(release)
 
 		service, _, _, _ := newFullOutputHarness("")
-		documentAccess := &imDocumentAccess{allowed: true}
+		documentAccess := newIMDocumentAccess(true)
 		service.replyDocuments = documentAccess
 		service.sessionService = &streamExitSessionService{run: func(ctx context.Context, bus *event.EventBus) error {
 			if err := bus.Emit(ctx, event.Event{Type: event.EventAgentToolResult, Data: event.AgentToolResultData{
@@ -432,7 +432,7 @@ func TestIMRechecksToolDocumentSourcesBeforeStreamUpdate(t *testing.T) {
 		require.NotEmpty(t, delivered)
 		require.Contains(t, delivered[len(delivered)-1], "document-backed content")
 
-		documentAccess.allowed = false
+		documentAccess.allowed.Store(false)
 		time.Sleep(streamFlushInterval + time.Millisecond)
 		synctest.Wait()
 		afterRevocation, final, ended := sender.snapshot()
