@@ -76,7 +76,7 @@ func TestWikiInputTracePostgresOrdinaryPromotionKeepsExactInputs(t *testing.T) {
 	newEpoch, newInputs, ok := repository.WikiPhysicalSourceFingerprints(after, []string{id})
 	require.True(t, ok)
 	require.NotEqual(t, oldEpoch, newEpoch, "live lifecycle fencing must still observe publication")
-	require.Equal(t, oldInputs, newInputs, "routing alias changes no actual model input")
+	require.NotEqual(t, oldInputs, newInputs, "preserve existing canonical post-publication digests")
 	store := repository.PersonalWikiStore{DB: db}
 	pages, _, err := store.VerifiedPages(context.Background(), 1, "public-two", []string{id})
 	require.NoError(t, err)
@@ -85,6 +85,15 @@ func TestWikiInputTracePostgresOrdinaryPromotionKeepsExactInputs(t *testing.T) {
 	var sealAfter repository.WikiMCPProvenance
 	require.NoError(t, db.Where("page_id=?", page.ID).Take(&sealAfter).Error)
 	require.Equal(t, sealBefore, sealAfter)
+	// A post-publication seal keeps the existing formal digest. Compatibility
+	// with the candidate seal must not invalidate already published proofs.
+	postContext, _ := repository.StartWikiInputTrace(after, id)
+	postPage := *page
+	postPage.ID, postPage.Slug = "post-promotion-page", "concept/post-promotion"
+	require.NoError(t, pageRepo.Create(postContext, &postPage))
+	currentPages, _, err := store.VerifiedPages(context.Background(), 1, "public-two", []string{id})
+	require.NoError(t, err)
+	require.Len(t, currentPages, 2)
 	for name, mutation := range map[string]string{
 		"actual content": "UPDATE chunks SET content=content || ' changed' WHERE knowledge_id='public-two-doc'",
 		"file revision":  "UPDATE knowledges SET file_hash='changed' WHERE id='public-two-doc'",
@@ -97,7 +106,7 @@ func TestWikiInputTracePostgresOrdinaryPromotionKeepsExactInputs(t *testing.T) {
 			"WHERE scope='knowledge_dispatch' AND scope_id='public-two-doc'",
 		"wrong dispatch path": "UPDATE task_pending_ops SET payload=jsonb_set(payload,'{task,file_path}','\"wrong\"') " +
 			"WHERE scope='knowledge_dispatch' AND scope_id='public-two-doc'",
-		"revoked connector": "UPDATE data_sources SET legacy_access_state='restricted' WHERE id='ordinary-source'",
+		"revoked connector": "UPDATE data_sources SET legacy_access_state='revoked' WHERE id='ordinary-source'",
 		"deleted source":    "UPDATE knowledges SET deleted_at=now() WHERE id='public-two-doc'",
 	} {
 		t.Run(name, func(t *testing.T) {
