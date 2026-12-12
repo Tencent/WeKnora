@@ -977,6 +977,8 @@ export default {
       synthesisModelLabel: 'Wiki生成モデル',
       synthesisModelPlaceholder: 'Wiki生成に使用するLLMモデルを選択',
       synthesisModelTip: '未設定の場合は要約モデルが使用されます',
+      semanticSearchLabel: 'Wiki のセマンティック検索',
+      semanticSearchTip: 'ナレッジベースのベクトルインデックスで関連ページを検索します。ベクトルインデックスと埋め込みモデルが必要です。',
       autoGenerateLabel: 'Wikiページを自動生成',
       autoGenerateTip: '無効にしてもWikiページの閲覧と手動編集は利用できますが、ドキュメント処理でLLMによるページの生成や更新は行われません',
       extractionGranularityLabel: '抽出の粒度',

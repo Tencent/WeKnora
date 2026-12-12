@@ -9,6 +9,7 @@ import (
 	"sort"
 	"strings"
 	"sync"
+	"time"
 	"unicode/utf8"
 
 	"github.com/Tencent/WeKnora/internal/application/repository"
@@ -108,6 +109,7 @@ func renderIndexOverviewForAgent(resp *types.WikiIndexResponse) string {
 //   - TagIDs: OPTIONAL whitelist of document tags. When non-empty, a wiki page
 //     is only surfaced if at least one of its SourceRefs belongs to any tag.
 type WikiScope struct {
+	SemanticSearch  bool
 	KnowledgeBaseID string
 	KnowledgeIDs    []string
 	TagIDs          []string
@@ -1140,7 +1142,9 @@ func NewWikiSearchTool(
 				"Returns page slugs with summaries; read a page with wiki_read_page.\n"+
 				"query is a case-insensitive POSIX regular expression (for example \"stardust|skyvault\" matches "+
 				"either term); text that is not a valid regular expression, such as \"C++\", is matched literally. "+
-				"Set regex=false to force a literal match. Pass knowledge_base_ids to restrict the search.",
+				"Set regex=false to force a literal match. Plain queries can also recall related pages "+
+				"in opted-in KBs. "+
+				"Pass knowledge_base_ids to restrict the search.",
 			json.RawMessage(`{
   "type": "object",
   "properties": {
@@ -1176,7 +1180,7 @@ func NewWikiSearchTool(
 	}
 }
 
-func (t *wikiSearchTool) Execute(ctx context.Context, args json.RawMessage) (*types.ToolResult, error) {
+func (t *wikiSearchTool) Execute(ctx context.Context, args json.RawMessage) (result *types.ToolResult, err error) {
 	var params struct {
 		Query            any      `json:"query"`
 		Queries          any      `json:"queries"` // legacy alias
@@ -1250,6 +1254,21 @@ func (t *wikiSearchTool) Execute(ctx context.Context, args json.RawMessage) (*ty
 	}
 	var hitSpans []wikiSearchHitSpan
 	var searchErrors []string
+	var semanticFallbackKBs, semanticEmptyKBs []string
+	defer func() {
+		if result == nil || !result.Success {
+			return
+		}
+		if len(semanticEmptyKBs) > 0 {
+			result.Data["semantic_empty_kbs"] = dedupNonEmptyStrings(semanticEmptyKBs)
+		}
+		if len(semanticFallbackKBs) > 0 {
+			result.Data["semantic_fallback_kbs"] = dedupNonEmptyStrings(semanticFallbackKBs)
+		}
+	}()
+	// Bound the optional work across the whole batch, including multiple queries and knowledge bases.
+	semanticCtx, stopSemantic := context.WithTimeout(ctx, 5*time.Second)
+	defer stopSemantic()
 	successfulSearchCalls := 0
 	// Per-slug list of KB IDs that produced a match. Multiple KBs may share a
 	// slug when the agent has several wiki KBs in scope, so we keep the full list.
@@ -1276,16 +1295,16 @@ func (t *wikiSearchTool) Execute(ctx context.Context, args json.RawMessage) (*ty
 			if kbID == "" {
 				continue
 			}
-			// A document- or tag-scoped search filters pages after the store
-			// returns them, so asking for exactly limit pages let
-			// out-of-scope pages fill the page and hide in-scope ones ranked
-			// just below. Over-fetch, then keep the first limit in scope.
+			hybrid := sc.SemanticSearch && params.Regex == nil && regexp.QuoteMeta(query) == query
+			// Leave room for the two page rankings to overlap below the requested output cutoff.
 			fetchLimit := params.Limit
-			if _, hasKnowledgeFilter := scopeKnowledgeFilter(sc); hasKnowledgeFilter || len(sc.TagIDs) > 0 {
-				fetchLimit = max(params.Limit, min(params.Limit*wikiScopedSearchOverfetch, wikiScopedSearchMaxFetch))
+			if hybrid {
+				fetchLimit = min(max(3*params.Limit, 10), wikiScopedSearchMaxFetch)
 			}
-			kept := 0
-			var pages []*types.WikiPage
+			if _, pinned := scopeKnowledgeFilter(sc); pinned || len(sc.TagIDs) > 0 {
+				fetchLimit = max(fetchLimit, min(params.Limit*wikiScopedSearchOverfetch, wikiScopedSearchMaxFetch))
+			}
+			var pages, semantic []*types.WikiPage
 			var err error
 			if literal {
 				pages, err = t.wikiService.SearchPagesLiteral(ctx, kbID, query, fetchLimit)
@@ -1296,31 +1315,57 @@ func (t *wikiSearchTool) Execute(ctx context.Context, args json.RawMessage) (*ty
 				searchErrors = append(searchErrors, fmt.Sprintf("Wiki search %q failed in KB %s: %v", query, kbID, err))
 				continue
 			}
+			if hybrid {
+				semantic, err = t.wikiService.SearchSemanticPages(semanticCtx, kbID, query, fetchLimit)
+				if ctx.Err() != nil {
+					return nil, ctx.Err()
+				}
+				if err != nil {
+					logger.Warnf(ctx, "Wiki semantic search unavailable for KB %s: %v", kbID, err)
+					semanticFallbackKBs = append(semanticFallbackKBs, kbID)
+					semantic = nil
+				} else if len(semantic) == 0 {
+					semanticEmptyKBs = append(semanticEmptyKBs, kbID)
+				}
+			}
 			successfulSearchCalls++
-			for _, p := range pages {
-				if p == nil || kept >= params.Limit {
-					continue
-				}
-				passesScope, scopeErr := pagePassesWikiScope(ctx, p, sc, fetchTags)
-				if scopeErr != nil {
-					searchErrors = append(searchErrors, fmt.Sprintf(
-						"Failed to validate Wiki search result %q in KB %s: %v", p.Slug, kbID, scopeErr,
-					))
-					continue
-				}
-				if !passesScope {
-					filteredCount++
-					continue
+			// Apply the same provenance rules before assigning ranks to either channel.
+			// Reuse the decision when both channels return the same page.
+			checked := make(map[string]bool)
+			eligible := func(p *types.WikiPage) bool {
+				if p == nil {
+					return false
 				}
 				if p.KnowledgeBaseID != "" && p.KnowledgeBaseID != kbID {
 					searchErrors = append(searchErrors, fmt.Sprintf(
 						"Wiki search result %q returned KB %s while resolving allowed KB %s",
-						p.Slug, p.KnowledgeBaseID, kbID,
-					))
-					continue
+						p.Slug, p.KnowledgeBaseID, kbID))
+					return false
 				}
+				if allowed, ok := checked[p.ID]; ok && p.ID != "" {
+					return allowed
+				}
+				allowed, scopeErr := pagePassesWikiScope(ctx, p, sc, fetchTags)
+				if scopeErr != nil {
+					searchErrors = append(searchErrors, fmt.Sprintf(
+						"Failed to validate Wiki search result %q in KB %s: %v", p.Slug, kbID, scopeErr))
+					allowed = false
+				} else if !allowed {
+					filteredCount++
+				}
+				if p.ID != "" {
+					checked[p.ID] = allowed
+				}
+				return allowed
+			}
+			if len(semantic) > 0 {
+				pages = fuseWikiPages(query, visibleWikiPages(pages, fetchLimit, eligible),
+					visibleWikiPages(semantic, fetchLimit, eligible))
+			} else {
+				pages = visibleWikiPages(pages, params.Limit, eligible)
+			}
+			for _, p := range pages[:min(params.Limit, len(pages))] {
 				actualKBID := kbID
-				kept++
 				allHits = append(allHits, searchHit{page: p, kbID: actualKBID})
 				t.routes.rememberPage(p, actualKBID)
 				foundKBs[p.Slug] = append(foundKBs[p.Slug], actualKBID)

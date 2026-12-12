@@ -1402,6 +1402,7 @@ func (s *agentService) registerTools(
 	var wikiKBIDs []string
 	wikiKBTenantIDs := make(map[string]uint64)
 	wikiRoutes := tools.NewWikiRouteResolver()
+	semanticWikiKBs := make(map[string]bool)
 	for _, target := range config.SearchTargets {
 		if target == nil || target.KnowledgeBaseID == "" {
 			continue
@@ -1417,6 +1418,7 @@ func (s *agentService) registerTools(
 			hasGraphKB = true
 		}
 		if kb.IsWikiEnabled() {
+			semanticWikiKBs[kb.ID] = kb.IsWikiSemanticSearchEnabled()
 			wikiKBIDs = append(wikiKBIDs, kb.ID)
 			if kb.TenantID != 0 {
 				wikiKBTenantIDs[kb.ID] = kb.TenantID
@@ -1425,6 +1427,9 @@ func (s *agentService) registerTools(
 	}
 	wikiKBIDs = dedupStrings(wikiKBIDs)
 	wikiScopes := tools.NewWikiScopesFromSearchTargets(config.SearchTargets, wikiKBIDs)
+	for i := range wikiScopes {
+		wikiScopes[i].SemanticSearch = semanticWikiKBs[wikiScopes[i].KnowledgeBaseID]
+	}
 	// Narrow to the KBs that survived scope resolution. Build a fresh slice
 	// rather than truncating in place, so the argument passed above can never
 	// be overwritten through a shared backing array.
