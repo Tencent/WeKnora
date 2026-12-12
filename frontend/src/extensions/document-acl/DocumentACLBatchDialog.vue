@@ -1,5 +1,5 @@
 <template>
-  <t-dialog :close-on-esc-keydown="true" visible width="min(650px, 95vw)" :header="t('batchTitle')" :footer="false"
+  <t-dialog class="acl-editor-dialog" placement="center" :close-on-esc-keydown="true" :visible="mounted" width="min(650px, 95vw)" :header="t('batchTitle')"
     :close-on-overlay-click="false" :close-btn="!saving" @close="close">
     <div class="acl-batch">
       <p v-if="loading" role="status">{{ t('loading') }} · {{ rows.length }} / {{ targets.length }}</p>
@@ -44,12 +44,16 @@
         </div>
         <p v-if="step === 'preview' && !pending.length" class="hint">{{ t('nothingToSave') }}</p>
         <p v-if="step === 'result' && totals.failed" class="error" role="alert">{{ t('retryHint') }}</p>
-        <div v-if="discard" class="actions" role="alert">
+      </template>
+    </div>
+    <template #footer>
+      <template v-if="!loading">
+        <div v-if="discard" class="acl-footer" role="alert">
           <span>{{ t('unsaved') }}</span>
           <t-button theme="danger" variant="outline" @click="emit('close')">{{ t('discard') }}</t-button>
           <t-button @click="discard = false">{{ t('continueEditing') }}</t-button>
         </div>
-        <div v-else class="actions">
+        <div v-else class="acl-footer">
           <t-button variant="outline" :disabled="saving" @click="close">{{ t(step === 'result' ? 'close' : 'cancel') }}</t-button>
           <t-button v-if="step === 'preview'" variant="outline" :disabled="saving" @click="step = 'edit'">{{ t('back') }}</t-button>
           <t-button v-if="totals.failed && !saving" variant="outline" @click="retry">{{ t('retry', { count: totals.failed }) }}</t-button>
@@ -58,12 +62,12 @@
             :disabled="!!warnings.length && !confirmed" @click="save">{{ t('apply', { count: pending.length }) }}</t-button>
         </div>
       </template>
-    </div>
+    </template>
   </t-dialog>
 </template>
 
 <script setup lang="ts">
-import { computed, onBeforeUnmount, ref, watch } from 'vue'
+import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import ACLSubjectSelector from './ACLSubjectSelector.vue'
 import { aclMessages } from './locales'
@@ -84,6 +88,9 @@ const loading = ref(false)
 const saving = ref(false)
 const confirmed = ref(false)
 const discard = ref(false)
+// TDesign installs its Escape handler on the transition to visible.
+const mounted = ref(false)
+onMounted(() => { mounted.value = true })
 let disposed = false
 onBeforeUnmount(() => { disposed = true })
 
@@ -213,10 +220,9 @@ async function save() {
 void load()
 </script>
 
+<style src="./acl-editor-dialog.css"></style>
 <style scoped>
 .acl-batch, .batch-body, .risks { display: grid; gap: 12px; grid-template-columns: minmax(0, 1fr); }
-.acl-batch { max-height: 74vh; overflow: auto; }
-.batch-body { overflow: auto; max-height: 48vh; }
 .acl-batch p { margin: 0; }
 .acl-batch :deep(.t-radio-group) { display: flex; flex-wrap: wrap; }
 .acl-batch :deep(.t-checkbox__label) { white-space: normal; overflow-wrap: anywhere; }
@@ -225,7 +231,5 @@ void load()
 .success { color: var(--td-success-color); }
 .risks { padding: 12px; gap: 6px; background: var(--td-warning-color-1); border-radius: var(--td-radius-default); }
 .change { padding: 10px 0; border-top: 1px solid var(--td-component-border); overflow-wrap: anywhere; }
-.line, .actions { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
-.line { justify-content: space-between; }
-.actions { justify-content: flex-end; }
+.line { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; justify-content: space-between; }
 </style>

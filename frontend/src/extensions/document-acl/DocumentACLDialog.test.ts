@@ -41,7 +41,14 @@ async function fixture(get: (id: string) => Promise<model.ACLState>, put: (id: s
   } })
   const root = node('root')
   const app = renderer.createApp({ setup: () => () => vue.h(exports.default!, { ...props, ...(targets ? { targets, kbId: 'kb' } : {}), 'onUpdate:visible': (v: boolean) => { props.visible = v }, onSaved: (v: model.ACLState) => saved.push(v) }) })
-  for (const [name, tag] of [['t-checkbox', 'checkbox'], ['t-dialog', 'dialog'], ['t-button', 'button'], ['t-radio-group', 'radio-group'], ['t-radio', 'radio'], ['t-radio-button', 'radio-button']]) app.component(name!, vue.defineComponent({ inheritAttrs: false, setup: (_p, { slots, attrs }) => () => vue.h(tag!, attrs, slots.default?.()) }))
+  for (const [name, tag] of [['t-checkbox', 'checkbox'], ['t-button', 'button'], ['t-radio-group', 'radio-group'], ['t-radio', 'radio'], ['t-radio-button', 'radio-button']]) app.component(name!, vue.defineComponent({ inheritAttrs: false, setup: (_p, { slots, attrs }) => () => vue.h(tag!, attrs, slots.default?.()) }))
+  app.component('t-dialog', vue.defineComponent({
+    inheritAttrs: false,
+    setup: (_p, { slots, attrs }) => () => vue.h('dialog', attrs, [
+      vue.h('body', slots.default?.()),
+      vue.h('footer', slots.footer?.()),
+    ]),
+  }))
   app.mount(root); await settle()
   if (targets) await settle()
   const find = (predicate: (el: Host) => boolean) => { const el = all(root).find(predicate); assert.ok(el); return el }
@@ -138,6 +145,22 @@ test('cancel protects unsaved changes and allows continuing or explicitly discar
   await f.click('cancel'); await f.click('discard')
   assert.equal(f.props.visible, false)
   assert.equal(f.saved.length, 0)
+})
+
+test('the close icon puts unsaved choices outside the scrollable body in both editors', async t => {
+  for (const targets of [undefined, [{ id: 'doc-a', title: 'A' }]]) {
+    const f = await fixture(async () => restricted, async () => { throw new Error('unexpected write') }, targets)
+    t.after(f.close)
+    await f.change()
+    f.find(el => el.type === 'dialog').props.onClose({ trigger: 'close-btn' })
+    await settle()
+    const footer = f.find(el => el.type === 'footer')
+    assert.match(textOf(footer), /unsaved/)
+    assert.deepEqual(all(footer).filter(el => el.type === 'button').map(textOf), ['discard', 'continueEditing'])
+    await f.click('continueEditing')
+    assert.equal(f.find(el => el.type === 'selector').props.subjects.length, 2)
+    assert.equal(f.saved.length, 0)
+  }
 })
 
 test('bulk preview skips ineligible rows and requires a fresh review of conflicts', async t => {

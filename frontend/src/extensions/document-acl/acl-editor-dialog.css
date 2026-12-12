@@ -1,0 +1,41 @@
+/* Keep the header and footer in view when the list of subjects grows. */
+.acl-editor-dialog .t-dialog__position.t-dialog--center {
+  padding: 12px 0;
+}
+.acl-editor-dialog .t-dialog {
+  display: flex;
+  flex-direction: column;
+  max-height: calc(100vh - 24px);
+  max-height: calc(100dvh - 24px);
+}
+.acl-editor-dialog .t-dialog__body {
+  min-height: 0;
+  overflow-y: auto;
+}
+.acl-editor-dialog .t-dialog__header,
+.acl-editor-dialog .t-dialog__footer {
+  flex: none;
+}
+.acl-editor-dialog .t-dialog__footer {
+  padding-top: 0;
+}
+.acl-editor-dialog .acl-footer {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 8px;
+}
+.acl-editor-dialog .acl-footer[role="alert"] {
+  background: var(--td-warning-color-1);
+  padding: 8px;
+  border-radius: var(--td-radius-default);
+}
+.acl-editor-dialog .acl-footer > span {
+  margin-inline-end: auto;
+}
+@media (max-height: 640px), (max-width: 480px) {
+  .acl-editor-dialog .t-dialog {
+    padding: 16px;
+  }
+}

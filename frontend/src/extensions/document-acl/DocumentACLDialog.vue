@@ -1,5 +1,6 @@
 <template>
-  <t-dialog :close-on-esc-keydown="true" width="min(540px, 94vw)" :visible="visible" :header="t('title')" :footer="false" :close-on-overlay-click="false" destroy-on-close @close="close">
+  <t-dialog class="acl-editor-dialog" placement="center" :close-on-esc-keydown="true" width="min(540px, 94vw)" :visible="mounted && visible" :header="t('title')"
+    :close-on-overlay-click="false" :close-btn="!saving" destroy-on-close @close="close">
     <div class="acl-dialog">
       <strong class="acl-document">{{ documentTitle }}</strong>
       <div class="acl-body">
@@ -29,6 +30,8 @@
         <p v-if="mode === 'restricted'" class="acl-hint">{{ t('recovery') }}</p>
       </div>
       <p v-if="error" class="acl-error" role="alert">{{ error }}</p>
+    </div>
+    <template #footer>
       <div v-if="discard" class="acl-footer" role="alert">
         <span>{{ t('unsaved') }}</span>
         <t-button variant="outline" theme="danger" @click="emit('update:visible', false)">{{ t('discard') }}</t-button>
@@ -39,12 +42,12 @@
         <t-button variant="outline" :disabled="saving" @click="close">{{ t(state?.mode === 'external' ? 'close' : 'cancel') }}</t-button>
         <t-button v-if="state && state.mode !== 'external'" theme="primary" :loading="saving" :disabled="!canSave" @click="save">{{ t('save') }}</t-button>
       </div>
-    </div>
+    </template>
   </t-dialog>
 </template>
 
 <script setup lang="ts">
-import { computed, onBeforeUnmount, ref, watch } from 'vue'
+import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import ACLSubjectSelector from './ACLSubjectSelector.vue'
 import DocumentACLStatus from './DocumentACLStatus.vue'
@@ -64,6 +67,9 @@ const error = ref('')
 const confirmed = ref(false)
 const reloadRequired = ref(false)
 const discard = ref(false)
+// TDesign installs its Escape handler on the transition to visible.
+const mounted = ref(false)
+onMounted(() => { mounted.value = true })
 const delta = computed(() => difference(state.value?.subjects ?? [], subjects.value))
 const changed = computed(() => state.value && hasChanges(state.value, mode.value, subjects.value))
 const warning = computed(() => changed.value ? accessWarning(mode.value, subjects.value, props.userId) : '')
@@ -124,15 +130,15 @@ watch(() => [props.visible, props.kbId, props.documentId, props.userId, props.te
 onBeforeUnmount(() => { generation++ })
 </script>
 
+<style src="./acl-editor-dialog.css"></style>
 <style scoped>
-.acl-dialog { max-height: 72vh; overflow: auto; display: grid; gap: 14px; grid-template-columns: minmax(0, 1fr); }
+.acl-dialog { display: grid; gap: 14px; grid-template-columns: minmax(0, 1fr); }
 .acl-document { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
-.acl-body { display: grid; gap: 10px; max-height: 49vh; overflow: auto; grid-template-columns: minmax(0, 1fr); }
+.acl-body { display: grid; gap: 10px; grid-template-columns: minmax(0, 1fr); }
 .acl-warning { padding: 10px; border-radius: var(--td-radius-default); background: var(--td-warning-color-1); }
 .acl-warning .acl-hint { margin: 4px 0 0 24px; font-size: var(--app-text-sm); }
 .acl-dialog :deep(.t-radio-group) { display: flex; flex-wrap: wrap; gap: 8px; }
 .acl-dialog :deep(.t-checkbox__label) { white-space: normal; }
 .acl-hint { color: var(--td-text-color-secondary); margin: 0; }
 .acl-error { color: var(--td-error-color); margin: 0; }
-.acl-footer { display: flex; flex-wrap: wrap; align-items: center; justify-content: flex-end; gap: 8px; }
 </style>
