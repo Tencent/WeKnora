@@ -113,3 +113,42 @@ func TestWikiDedupStageCheckpointRejectsMalformedAndTruncatedResults(t *testing.
 	require.True(t, validWikiModelStageResult("wiki_summary", large, (3<<20)-1024),
 		"Redis's optional cache size must not reject a valid durable result")
 }
+
+func TestWikiCandidateStagePostgresReusesReorderedPreviousSlugs(t *testing.T) {
+	if os.Getenv("WIKI_HISTORY_POSTGRES_DSN") == "" {
+		t.Skip("requires isolated PostgreSQL")
+	}
+	t.Setenv("KNOWHUB_WIKI_DOCUMENT_SELECTION_KBS", "public-two")
+	f := wikiPendingRegenerationFixture(t)
+	f.PreparePublished(t)
+	pages := &wikiPageService{repo: repository.NewWikiPageRepository(f.DB)}
+	begin := func() context.Context {
+		ctx, _, err := repository.BeginWikiDocumentRefreshGeneration(context.Background(), pages.repo, "public-two")
+		require.NoError(t, err)
+		ctx = context.WithValue(ctx, types.TenantIDContextKey, uint64(1))
+		ctx, _ = repository.StartWikiInputTrace(ctx, "public-two-doc")
+		return physicalcall.WithSourceRecovery(ctx, strings.Repeat("a", 64), "public-two-doc", strings.Repeat("b", 64))
+	}
+	server := miniredis.RunT(t)
+	rc := redis.NewClient(&redis.Options{Addr: server.Addr()})
+	t.Cleanup(func() { _ = rc.Close() })
+	models := &wikiStageModels{model: &types.Model{ID: "capture", TenantID: 1, Name: "checkpoint-model"}}
+	model := &wikiStageChat{
+		templateCaptureChatModel: templateCaptureChatModel{response: `{"entities":[],"concepts":[]}`},
+	}
+	run := func(slugs map[string]bool) {
+		svc := &wikiIngestService{redisClient: rc, modelService: models, wikiService: pages}
+		_, _, _, err := svc.extractCandidateSlugs(begin(), model, "public-two", "public-two-doc", "op-1",
+			"A document with unchanged source inputs.", "English", slugs, &WikiBatchContext{})
+		require.NoError(t, err)
+	}
+	run(map[string]bool{"entity/z": true, "concept/b": true, "entity/a": true})
+	require.Equal(t, 1, model.calls)
+	server.FlushAll()
+	for i := 0; i < 32; i++ {
+		run(map[string]bool{"entity/a": true, "concept/b": true, "entity/z": true})
+	}
+	require.Equal(t, 1, model.calls, "worker replacement and Redis loss must reuse the exact persisted candidate stage")
+	run(map[string]bool{"entity/a": true, "concept/b": true, "entity/new": true})
+	require.Equal(t, 2, model.calls, "a genuinely changed prior page set must not reuse the old result")
+}
