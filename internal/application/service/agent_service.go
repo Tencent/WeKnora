@@ -1417,8 +1417,8 @@ func (s *agentService) registerTools(
 			hasGraphKB = true
 		}
 		if kb.IsWikiEnabled() {
-			wikiKBIDs = append(wikiKBIDs, kb.ID)
 			semanticWikiKBs[kb.ID] = kb.IsWikiSemanticSearchEnabled()
+			wikiKBIDs = append(wikiKBIDs, kb.ID)
 		}
 	}
 	wikiKBIDs = dedupStrings(wikiKBIDs)
