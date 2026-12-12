@@ -33,12 +33,16 @@ type pgRepository struct {
 	// buildHNSWIndex is the work ensureHNSWIndex runs in the background;
 	// tests swap it for a recorder.
 	buildHNSWIndex func(dimension int)
+	// exactSearchMaxRows enables exact (sequential) vector search when the
+	// filtered candidate set has at most this many rows; 0 disables it
+	// (PG_VECTOR_EXACT_SEARCH_MAX_ROWS). See vector_exact.go.
+	exactSearchMaxRows int
 }
 
 // NewPostgresRetrieveEngineRepository creates a new PostgreSQL retriever repository
 func NewPostgresRetrieveEngineRepository(db *gorm.DB) interfaces.RetrieveEngineRepository {
 	logger.GetLogger(context.Background()).Info("[Postgres] Initializing PostgreSQL retriever engine repository")
-	repo := &pgRepository{db: db, autoIndex: autoHNSWIndexEnabled()}
+	repo := &pgRepository{db: db, autoIndex: autoHNSWIndexEnabled(), exactSearchMaxRows: exactSearchMaxRowsFromEnv()}
 	repo.buildHNSWIndex = repo.buildHNSWIndexInBackground
 	return repo
 }
@@ -469,6 +473,15 @@ func (g *pgRepository) VectorRetrieve(ctx context.Context,
 	// `embedding::halfvec(%d)` cast on both sides of `<=>` is therefore NOT
 	// redundant — it is the only way to make the HNSW index get used at all.
 	// See: pgvector issues #702, #835 and ParadeDB "indexing-expressions" docs.
+	//
+	// Exception: when the filtered candidate set is small (see vector_exact.go),
+	// the ORDER BY expression gets a `+ 0` so it no longer matches the indexed
+	// expression and the planner does an exact scan over the filtered rows.
+	exact := g.useExactVectorSearch(ctx, whereClause, allVars[1:])
+	orderExpr := fmt.Sprintf("embedding::halfvec(%[1]d) <=> $1::halfvec(%[1]d)", dimension)
+	if exact {
+		orderExpr = "(" + orderExpr + ") + 0"
+	}
 	subqueryLimitParam := len(allVars) + 1
 	thresholdParam := len(allVars) + 2
 	finalLimitParam := len(allVars) + 3
@@ -483,13 +496,13 @@ func (g *pgRepository) VectorRetrieve(ctx context.Context,
 				embedding::halfvec(%[1]d) <=> $1::halfvec(%[1]d) as distance
 			FROM embeddings
 			%[2]s
-			ORDER BY embedding::halfvec(%[1]d) <=> $1::halfvec(%[1]d)
+			ORDER BY %[6]s
 			LIMIT $%[3]d
 		) AS candidates
 		WHERE distance <= $%[4]d
 		ORDER BY distance ASC
 		LIMIT $%[5]d
-	`, dimension, whereClause, subqueryLimitParam, thresholdParam, finalLimitParam)
+	`, dimension, whereClause, subqueryLimitParam, thresholdParam, finalLimitParam, orderExpr)
 
 	allVars = append(allVars, expandedTopK)       // LIMIT in subquery
 	allVars = append(allVars, 1-params.Threshold) // Distance threshold
@@ -508,31 +521,37 @@ func (g *pgRepository) VectorRetrieve(ctx context.Context,
 
 	var embeddingDBList []pgVectorWithScore
 	var retryWithoutHNSWSettings bool
+	var err error
 
-	err := g.db.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
-		if err := tx.Exec(fmt.Sprintf("SET LOCAL hnsw.ef_search = %d", efSearch)).Error; err != nil {
-			// Treat as non-fatal: pgvector should always expose this GUC, but if
-			// for any reason it does not we still want the query to run (just
-			// with default recall). We must rollback first because a failed
-			// statement aborts the transaction in PostgreSQL.
-			logger.GetLogger(ctx).Warnf("[Postgres] Failed to set hnsw.ef_search=%d: %v", efSearch, err)
-			retryWithoutHNSWSettings = strings.Contains(err.Error(), "hnsw.ef_search")
-			return err
-		}
-		// pgvector >= 0.8 supports iterative scan, which keeps pulling more
-		// candidates from HNSW until the post-filter (knowledge_base_id /
-		// knowledge_id / tag_id / is_enabled) yields enough rows. Without it,
-		// HNSW returns at most ef_search candidates and the outer filter may
-		// silently lose recall when the filter is selective.
-		// Best-effort: ignore failure on older pgvector versions.
-		if err := tx.Exec("SET LOCAL hnsw.iterative_scan = strict_order").Error; err != nil {
-			logger.GetLogger(ctx).Debugf("[Postgres] hnsw.iterative_scan not available: %v", err)
-			retryWithoutHNSWSettings = strings.Contains(err.Error(), "hnsw.iterative_scan")
-			// abort transaction and let the fallback path below handle it.
-			return err
-		}
-		return tx.Raw(querySQL, allVars...).Scan(&embeddingDBList).Error
-	})
+	if exact {
+		// No HNSW settings needed: the index is not used.
+		err = g.db.WithContext(ctx).Raw(querySQL, allVars...).Scan(&embeddingDBList).Error
+	} else {
+		err = g.db.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
+			if err := tx.Exec(fmt.Sprintf("SET LOCAL hnsw.ef_search = %d", efSearch)).Error; err != nil {
+				// Treat as non-fatal: pgvector should always expose this GUC, but if
+				// for any reason it does not we still want the query to run (just
+				// with default recall). We must rollback first because a failed
+				// statement aborts the transaction in PostgreSQL.
+				logger.GetLogger(ctx).Warnf("[Postgres] Failed to set hnsw.ef_search=%d: %v", efSearch, err)
+				retryWithoutHNSWSettings = strings.Contains(err.Error(), "hnsw.ef_search")
+				return err
+			}
+			// pgvector >= 0.8 supports iterative scan, which keeps pulling more
+			// candidates from HNSW until the post-filter (knowledge_base_id /
+			// knowledge_id / tag_id / is_enabled) yields enough rows. Without it,
+			// HNSW returns at most ef_search candidates and the outer filter may
+			// silently lose recall when the filter is selective.
+			// Best-effort: ignore failure on older pgvector versions.
+			if err := tx.Exec("SET LOCAL hnsw.iterative_scan = strict_order").Error; err != nil {
+				logger.GetLogger(ctx).Debugf("[Postgres] hnsw.iterative_scan not available: %v", err)
+				retryWithoutHNSWSettings = strings.Contains(err.Error(), "hnsw.iterative_scan")
+				// abort transaction and let the fallback path below handle it.
+				return err
+			}
+			return tx.Raw(querySQL, allVars...).Scan(&embeddingDBList).Error
+		})
+	}
 
 	// Fallback: if the transaction failed because of an unsupported GUC (e.g.
 	// older pgvector that doesn't have hnsw.ef_search or hnsw.iterative_scan),
