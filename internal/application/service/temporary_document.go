@@ -73,7 +73,7 @@ func NewTemporaryDocumentService(
 	return &temporaryDocumentService{
 		repo: repo, fileService: fileService, storageResolver: storageResolver,
 		resourceCatalog: resourceCatalog,
-		documentReader: documentReader, imageResolver: imageResolver,
+		documentReader:  documentReader, imageResolver: imageResolver,
 		modelService: modelService, tenantService: tenantService, taskEnqueuer: taskEnqueuer,
 		sessionAttachments: messages,
 	}
