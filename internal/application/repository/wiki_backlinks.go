@@ -43,6 +43,14 @@ func (r *wikiPageRepository) UpdateBacklink(ctx context.Context, kb, target, sou
 					}
 					proved = true
 				}
+			} else {
+				seal, err := readUnchangedWikiSeal(tx, &page)
+				if err != nil {
+					return err
+				}
+				if seal != nil {
+					originalSeal, proved = *seal, true
+				}
 			}
 			if add {
 				page.InLinks = append(page.InLinks, source)
