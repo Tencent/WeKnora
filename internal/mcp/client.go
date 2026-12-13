@@ -89,7 +89,8 @@ type mcpGoClient struct {
 // transport failures so a temporary outage does not permanently select legacy.
 type discoverTransport struct {
 	transport.HTTPConnection
-	failed atomic.Bool
+	timeout time.Duration
+	failed  atomic.Bool
 	// probeOnly stops the SDK's legacy fallback from opening a second session.
 	probeOnly atomic.Bool
 }
@@ -102,7 +103,27 @@ func (t *discoverTransport) SendRequest(
 	if request.Method == string(mcp.MethodInitialize) && t.probeOnly.Load() {
 		return nil, errDiscoverProbeOnly
 	}
+	// Bound the POST and the wait for its final event, without expiring the
+	// persistent SSE connection. An HTTP client timeout only stops body reads.
+	ctx, cancel := context.WithTimeout(ctx, t.timeout)
+	defer cancel()
 	response, err := t.HTTPConnection.SendRequest(ctx, request)
+	// mcp-go v1.1.1 has no sentinel for its SSE timer or a closed response
+	// channel. Only translate these cases, leaving HTTP and RPC errors intact.
+	switch {
+	case response == nil && (err == nil || err.Error() == "unexpected nil response"):
+		if cause := ctx.Err(); cause != nil {
+			err = cause
+		} else if deadline, ok := ctx.Deadline(); ok && !time.Now().Before(deadline) {
+			// The HTTP client timer can fire before the context callback.
+			err = context.DeadlineExceeded
+		}
+	case err != nil && ctx.Err() == context.Canceled && !errors.Is(err, context.Canceled):
+		// A rejected Streamable HTTP response may omit the body read error.
+		err = errors.Join(err, context.Canceled)
+	case err != nil && strings.HasPrefix(err.Error(), "timeout waiting for SSE response after "):
+		err = context.DeadlineExceeded
+	}
 	if request.Method == string(mcp.MethodServerDiscover) {
 		// JSON-RPC errors, including method-not-found, are valid peer answers
 		// and must remain under the SDK's protocol negotiation policy.
@@ -247,6 +268,7 @@ func NewMCPClient(config *ClientConfig) (MCPClient, error) {
 		// separately without putting an expiration on the event stream.
 		sseHTTPClient := *httpClient
 		sseHTTPClient.Timeout = 0
+		sseHTTPClient.Transport = ssePostTransport{base: httpClient.Transport}
 		options := []transport.ClientOption{
 			transport.WithHTTPClient(&sseHTTPClient),
 			transport.WithHeaders(headers),
@@ -283,7 +305,7 @@ func NewMCPClient(config *ClientConfig) (MCPClient, error) {
 		return nil, ErrUnsupportedTransport
 	}
 
-	discovery := &discoverTransport{HTTPConnection: connection}
+	discovery := &discoverTransport{HTTPConnection: connection, timeout: timeout}
 	mcpClient := client.NewClient(discovery, client.WithDiscoverTimeout(discoverProbeTimeout(config.Service)))
 	instance := &mcpGoClient{
 		service:   config.Service,
@@ -317,7 +339,7 @@ func serviceTimeout(service *types.MCPService) time.Duration {
 	if service.AdvancedConfig != nil && service.AdvancedConfig.Timeout > 0 {
 		return time.Duration(service.AdvancedConfig.Timeout) * time.Second
 	}
-	return 30 * time.Second
+	return time.Duration(types.GetDefaultAdvancedConfig().Timeout) * time.Second
 }
 
 // Each of at most two probes gets a quarter of the service timeout, capped at
@@ -485,8 +507,10 @@ func (c *mcpGoClient) Initialize(ctx context.Context) (*InitializeResult, error)
 
 	result, err := oauthCall(ctx, c, func() (*mcp.InitializeResult, error) {
 		result, err := c.client.Initialize(ctx, req)
-		if ctx.Err() != nil {
-			return nil, ctx.Err()
+		// A deadline can expire while the transport reads an HTTP rejection.
+		// Keep that error, but honor an explicit cancellation or a late success.
+		if ctxErr := ctx.Err(); ctxErr != nil && (ctxErr == context.Canceled || err == nil) {
+			return nil, ctxErr
 		}
 		return result, err
 	})

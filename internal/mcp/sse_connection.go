@@ -2,12 +2,52 @@ package mcp
 
 import (
 	"context"
+	"io"
+	"net/http"
 	"sync"
 	"time"
 
 	"github.com/mark3labs/mcp-go/client/transport"
 	sdk "github.com/mark3labs/mcp-go/mcp"
 )
+
+// mcp-go v1.1.1 reads the entire SSE POST acknowledgement before checking
+// its HTTP status. A failed read must not hide a rejection already received.
+type ssePostTransport struct {
+	base http.RoundTripper
+}
+
+func (t ssePostTransport) RoundTrip(req *http.Request) (*http.Response, error) {
+	resp, err := t.base.RoundTrip(req)
+	if err != nil || req.Method != http.MethodPost || resp.StatusCode < http.StatusBadRequest {
+		return resp, err
+	}
+	if resp.StatusCode == http.StatusUnauthorized {
+		// The SDK uses WWW-Authenticate and does not need the challenge body.
+		_ = resp.Body.Close()
+		resp.Body = http.NoBody
+		resp.ContentLength = 0
+	} else {
+		resp.Body = sseErrorBody{ReadCloser: resp.Body, ctx: req.Context()}
+	}
+	return resp, nil
+}
+
+// The SDK includes this body in its HTTP error. Preserve any diagnostic text
+// received (including session errors), even if the rest never arrives.
+// An explicit caller cancellation still propagates its original read error.
+type sseErrorBody struct {
+	io.ReadCloser
+	ctx context.Context
+}
+
+func (b sseErrorBody) Read(p []byte) (int, error) {
+	n, err := b.ReadCloser.Read(p)
+	if err != nil && b.ctx.Err() != context.Canceled {
+		return n, io.EOF
+	}
+	return n, err
+}
 
 // boundedSSEConnection separates establishment and RPC budgets from the
 // persistent event stream. Embedding SSE preserves its optional transport hooks.
@@ -37,15 +77,6 @@ func (c *boundedSSEConnection) Start(ctx context.Context) error {
 		cancel(err)
 	}
 	return err
-}
-
-func (c *boundedSSEConnection) SendRequest(
-	ctx context.Context, request transport.JSONRPCRequest,
-) (*transport.JSONRPCResponse, error) {
-	ctx, cancel := context.WithTimeout(ctx, c.timeout)
-	defer cancel()
-	// Includes both POST acknowledgement and waiting for its SSE response.
-	return c.SSE.SendRequest(ctx, request)
 }
 
 func (c *boundedSSEConnection) SendNotification(ctx context.Context, notification sdk.JSONRPCNotification) error {
