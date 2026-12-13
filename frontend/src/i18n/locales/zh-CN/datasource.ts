@@ -67,7 +67,6 @@ export default {
     descriptionPlaceholder: '请输入服务描述',
     transportType: '传输类型',
     serviceUrl: '服务 URL',
-    endpointChangeWarning: '更换地址或传输方式会清除已保存的密钥、令牌和请求头。保存后请重新填写。已有 OAuth 授权的服务请新建。',
     serviceUrlPlaceholder: 'https://example.com/mcp',
     enableService: '启用服务',
     authConfig: '认证配置',
@@ -681,6 +680,10 @@ export default {
     guideStep1_seafile: '登录 Seafile，确认账号至少拥有一个未加密资料库的读取权限',
     guideStep2_seafile: '在「设置 → Web API 令牌」中生成或重新生成令牌',
     guideStep3_seafile: '回到这里填入新令牌并点重新加载',
+    noResourcesDesc_tapd: '当前凭据没有可访问的 TAPD 项目',
+    guideStep1_tapd: '在 TAPD「公司管理 → 开放集成 → API 账号管理」申请 API 账号（或使用开放平台 Access Token）',
+    guideStep2_tapd: '确认账号对目标项目有访问权限；若列举不到项目，填写用户昵称或公司 ID',
+    guideStep3_tapd: '回到这里重新测试连接并加载资源',
     permissionDocLink: '查看飞书知识库权限配置文档',
     syncScheduleLabel: '同步频率',
     conflictLabel: '冲突策略',
@@ -812,7 +815,16 @@ export default {
       feedUrls: '订阅源地址',
       feedUrlsHint: '每行一个 RSS / Atom 订阅源地址，支持同时填写多个',
       authHeaders: '自定义请求头（可选）',
-      authHeadersHint: '用于访问私有订阅源，每行一个，格式为「名称: 值」，例如 Authorization: Bearer xxxx'
+      authHeadersHint: '用于访问私有订阅源，每行一个，格式为「名称: 值」，例如 Authorization: Bearer xxxx',
+      tapdApiUser: 'API 账号',
+      tapdApiUserHint: 'TAPD 企业版「公司管理 → 开放集成 → API 账号管理」申请；与 Access Token 二选一',
+      tapdApiPassword: 'API 密码',
+      tapdAccessToken: 'Access Token（可选）',
+      tapdAccessTokenHint: '开放平台 OAuth Access Token，可替代 API 账号；个人 Token 会过期，长期同步建议使用 API 账号',
+      tapdNick: '用户昵称（可选）',
+      tapdNickHint: '使用 API 账号列举参与项目时填写；留空则按 API 账号本身查询',
+      tapdCompanyId: '公司 ID（可选）',
+      tapdCompanyIdHint: '填写后按公司列举全部项目；留空则只列出账号参与的项目',
     },
     confluence: {
       cloudFolderLimitation: 'Confluence Cloud 暂不支持在此列出空间顶层文件夹等容器下的页面；选择整个空间仍会同步它们。'
@@ -830,7 +842,8 @@ export default {
       rss: '同步 RSS / Atom 订阅源中的文章',
       gitlab: '同步 GitLab 项目中的文件',
       nextcloud: '通过 WebDAV 同步 Nextcloud 中的目录与文件',
-      seafile: '同步 Seafile 资料库中的目录与文件'
+      seafile: '同步 Seafile 资料库中的目录与文件',
+      tapd: '同步 TAPD 的 Wiki 文档、需求、缺陷、任务与项目文档',
     },
     connector: {
       feishu: '飞书',
@@ -845,7 +858,8 @@ export default {
       rss: 'RSS / Atom 订阅',
       gitlab: 'GitLab',
       nextcloud: 'Nextcloud',
-      seafile: 'Seafile'
+      seafile: 'Seafile',
+      tapd: 'TAPD'
     },
     logDetail: {
       startTime: '开始时间',
@@ -919,6 +933,15 @@ export default {
       invalid_url: '链接无效或被安全策略拦截',
       invalid_json_content: 'JSON 文件内容为空或格式无效',
       storage_quota_exceeded: '存储空间配额已满',
+      tapd_auth_or_permission: 'TAPD 凭据无效或账号无权访问该项目',
+      tapd_rate_limited: 'TAPD 接口限流，稍后会自动重试',
+      tapd_not_found: 'TAPD 资源不存在或已被删除',
+      tapd_api_error: 'TAPD 接口返回错误（{code}）',
+      tapd_sync_failed: '拉取 TAPD 内容失败',
+      tapd_document_download_failed: 'TAPD 项目文档下载失败',
+      tapd_document_login_required: 'TAPD 文档下载被重定向到登录页，请使用企业 API 账号',
+      tapd_document_too_large: 'TAPD 文件超过大小上限，已跳过',
+      tapd_unsupported_file: '不支持的文件类型，已跳过',
       nextcloud_permission_denied: '无权访问该 Nextcloud 文件，请检查账号权限。',
       nextcloud_not_found: 'Nextcloud 文件在扫描后消失，下次同步将重试。',
       nextcloud_file_too_large: 'Nextcloud 文件超过 MAX_FILE_SIZE_MB 限制。',

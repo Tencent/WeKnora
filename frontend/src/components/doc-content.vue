@@ -944,6 +944,7 @@ const channelLabelMap: Record<string, string> = {
   seafile: 'knowledgeBase.channelSeafile',
   nextcloud: 'knowledgeBase.channelNextcloud',
   confluence: 'knowledgeBase.channelConfluence',
+  tapd: 'knowledgeBase.channelTAPD',
   // Drive (云盘) connectors get their own channel so Drive docs show
   // "飞书云盘" / "Lark 云盘", distinct from the wiki connector's "飞书".
   feishu_drive: 'knowledgeBase.channelFeishuDrive',
@@ -2112,8 +2113,8 @@ const handleChunkPageChange = (pageInfo: { current: number }) => {
           </div>
 
           <div v-else-if="viewMode === 'preview'">
-            <DocumentPreview :knowledgeId="details.id" :knowledgeBaseId="props.kbId" :fileType="details.file_type"
-              :fileName="details.title" :active="viewMode === 'preview'" />
+            <DocumentPreview :knowledgeId="details.id" :fileType="details.file_type" :fileName="details.title"
+              :active="viewMode === 'preview'" />
           </div>
         </section>
       </div>

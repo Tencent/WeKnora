@@ -100,7 +100,6 @@ export default {
     descriptionPlaceholder: 'Enter service description',
     transportType: 'Transport Type',
     serviceUrl: 'Service URL',
-    endpointChangeWarning: 'Changing the URL or transport clears saved keys, tokens and request headers. Enter them again after saving. For a service with OAuth grants, create a new service.',
     serviceUrlPlaceholder: 'https://example.com/mcp',
     enableService: 'Enable Service',
     authConfig: 'Authentication',
@@ -426,6 +425,10 @@ export default {
     guideStep1_seafile: 'Sign in to Seafile and confirm the account can read at least one unencrypted library',
     guideStep2_seafile: 'Generate or regenerate the token under "Settings → Web API token"',
     guideStep3_seafile: 'Come back, enter the new token and click Retry',
+    noResourcesDesc_tapd: 'The credentials cannot access any TAPD project',
+    guideStep1_tapd: 'Request an API account under TAPD Company Admin → Open Integration → API Account Management (or use an open-platform access token)',
+    guideStep2_tapd: 'Confirm the account can access the target project; if no projects appear, set the user nick or company ID',
+    guideStep3_tapd: 'Come back, test the connection again and reload resources',
     permissionDocLink: 'View Feishu wiki permission docs',
     syncScheduleLabel: 'Sync schedule',
     conflictLabel: 'Conflict strategy',
@@ -488,7 +491,8 @@ export default {
       ima: 'Tencent IMA',
       gitlab: 'GitLab',
       nextcloud: 'Nextcloud',
-      seafile: 'Seafile'
+      seafile: 'Seafile',
+      tapd: 'TAPD'
     },
     connectorDesc: {
       feishu: 'Sync documents, spreadsheets and files from Feishu Wiki',
@@ -503,7 +507,8 @@ export default {
       ima: 'Sync documents, notes and files from Tencent IMA knowledge bases (AI sessions and video parses are not supported)',
       gitlab: 'Sync files from GitLab projects',
       nextcloud: 'Sync folders and files from Nextcloud over WebDAV',
-      seafile: 'Sync folders and files from Seafile libraries'
+      seafile: 'Sync folders and files from Seafile libraries',
+      tapd: 'Sync TAPD wiki pages, stories, bugs, tasks and project documents',
     },
     drive: {
       folderTokenLabel: 'Drive folder token',
@@ -543,7 +548,16 @@ export default {
       feedUrls: 'Feed URLs',
       feedUrlsHint: 'One RSS / Atom feed URL per line; multiple feeds are supported.',
       authHeaders: 'Custom headers (optional)',
-      authHeadersHint: 'For private feeds. One per line in "Name: Value" form, e.g. Authorization: Bearer xxxx'
+      authHeadersHint: 'For private feeds. One per line in "Name: Value" form, e.g. Authorization: Bearer xxxx',
+      tapdApiUser: 'API account',
+      tapdApiUserHint: 'Request it under TAPD Company Admin → Open Integration → API Account Management; use either this or an access token',
+      tapdApiPassword: 'API password',
+      tapdAccessToken: 'Access Token (optional)',
+      tapdAccessTokenHint: 'OAuth access token from the TAPD open platform. Personal tokens expire, so prefer an API account for long-running syncs',
+      tapdNick: 'User nick (optional)',
+      tapdNickHint: 'Used to list the projects the API account participates in; defaults to the API account itself',
+      tapdCompanyId: 'Company ID (optional)',
+      tapdCompanyIdHint: 'When set, lists every project of the company instead of only the projects the account participates in',
     },
     confluence: {
       cloudFolderLimitation: 'Confluence Cloud cannot list pages stored directly under top-level folders in this space; selecting the whole space still syncs them.'
@@ -655,6 +669,15 @@ export default {
       invalid_url: 'Invalid or unsafe URL',
       invalid_json_content: 'Invalid or empty JSON file content',
       storage_quota_exceeded: 'Storage quota exceeded',
+      tapd_auth_or_permission: 'TAPD credentials are invalid or the account cannot access this project',
+      tapd_rate_limited: 'TAPD rate limit exceeded; retrying later',
+      tapd_not_found: 'The TAPD resource no longer exists',
+      tapd_api_error: 'TAPD returned an error ({code})',
+      tapd_sync_failed: 'Failed to fetch content from TAPD',
+      tapd_document_download_failed: 'Failed to download the TAPD project document',
+      tapd_document_login_required: 'The TAPD document download was redirected to the login page; use an enterprise API account',
+      tapd_document_too_large: 'The TAPD file exceeds the size limit and was skipped',
+      tapd_unsupported_file: 'Unsupported file type; skipped',
       nextcloud_permission_denied: 'Access to the Nextcloud file was denied; check account permissions.',
       nextcloud_not_found: 'The Nextcloud file disappeared after listing; the next sync retries it.',
       nextcloud_file_too_large: 'The Nextcloud file exceeds MAX_FILE_SIZE_MB.',

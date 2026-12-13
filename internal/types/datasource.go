@@ -44,6 +44,7 @@ const (
 	ConnectorTypeIMA         = "ima"
 	ConnectorTypeSeafile     = "seafile"
 	ConnectorTypeNextcloud   = "nextcloud"
+	ConnectorTypeTAPD        = "tapd"
 
 	// Sync modes
 	SyncModeIncremental = "incremental"
