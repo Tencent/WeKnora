@@ -101,6 +101,11 @@ func TestParsePublicationFencesWritersAndCompletion(t *testing.T) {
 			require.NoError(t, err)
 			require.True(t, result.Applied)
 			require.EqualValues(t, 86, result.StorageDelta)
+			published, err := repo.GetKnowledgeByID(ctx, 1, id)
+			require.NoError(t, err)
+			failed, err := store.FailExhaustedParse(ctx, published, 2, "broker retries exhausted")
+			require.NoError(t, err)
+			require.False(t, failed, "durable handoff must survive a broker failure")
 			result, err = publish(2)
 			require.NoError(t, err)
 			require.False(t, result.Applied)
@@ -277,6 +282,9 @@ func TestParsePublicationFencesReplacedFilesAndImages(t *testing.T) {
 				KnowledgeID: doc.ID, Kind: types.SpanKindRoot, SpanID: uuid.NewString(),
 				Name: "knowledge_processing", Status: types.SpanStatusRunning,
 			}
+			// A heartbeat during upload changes the timestamp, not the source.
+			require.NoError(t, db.Model(&types.Knowledge{}).Where("id = ?", doc.ID).
+				UpdateColumn("updated_at", time.Now().Add(time.Hour)).Error)
 			_, err = store.InstallFileSource(ctx, doc, root, map[string]any{
 				"file_path": "current.pdf", "parse_status": types.ParseStatusPending,
 			})
@@ -373,6 +381,55 @@ func TestParsePublicationLegacyWorkersCannotCommitToNewAttempt(t *testing.T) {
 			require.NoError(t, err)
 			require.False(t, promoted)
 			require.Equal(t, 1, count)
+		})
+	}
+}
+
+func TestParsePublicationReparseRespectsCancellationAndManualRevision(t *testing.T) {
+	for _, backend := range []string{"sqlite", "postgres"} {
+		t.Run(backend, func(t *testing.T) {
+			ctx := context.Background()
+			db := publicationDB(t, backend)
+			require.NoError(t, db.AutoMigrate(&types.TaskPendingOp{}))
+			repo := NewKnowledgeRepository(db)
+			store := repo.(KnowledgeIndexStore)
+			id := seedFinalizerKnowledge(t, db)
+			root := func() *types.KnowledgeProcessingSpan {
+				return &types.KnowledgeProcessingSpan{
+					KnowledgeID: id, Kind: types.SpanKindRoot, SpanID: uuid.NewString(),
+					Name: "knowledge_processing", Status: types.SpanStatusRunning,
+				}
+			}
+			doc, err := repo.GetKnowledgeByID(ctx, 1, id)
+			require.NoError(t, err)
+			doc.Type = types.KnowledgeTypeManual
+			require.NoError(t, doc.SetManualMetadata(types.NewManualKnowledgeMetadata(
+				"初稿", types.ManualKnowledgeStatusPublish, 1)))
+			require.NoError(t, repo.UpdateKnowledge(ctx, doc))
+			require.NoError(t, repo.UpdateKnowledgeColumn(ctx, id, "parse_status", types.ParseStatusCancelled))
+			require.Error(t, store.BeginReparse(ctx, doc, root()))
+			cancelled, err := repo.GetKnowledgeByID(ctx, 1, id)
+			require.NoError(t, err)
+			require.Equal(t, types.ParseStatusCancelled, cancelled.ParseStatus)
+			active := root()
+			require.NoError(t, store.BeginReparse(ctx, cancelled, active))
+			require.Equal(t, 1, active.Attempt)
+			manual, err := repo.GetKnowledgeByID(ctx, 1, id)
+			require.NoError(t, err)
+			require.Equal(t, types.ParseStatusPending, manual.ParseStatus)
+			old := *manual
+			require.NoError(t, manual.SetManualMetadata(types.NewManualKnowledgeMetadata(
+				"定稿", types.ManualKnowledgeStatusPublish, 2)))
+			require.NoError(t, repo.UpdateKnowledge(ctx, manual))
+			old.ParseStatus = types.ParseStatusProcessing
+			applied, err := store.SaveParseProgress(ctx, &old, active.Attempt)
+			require.NoError(t, err)
+			require.False(t, applied, "stale worker resumed in the edit-to-enqueue window")
+			require.NoError(t, repo.UpdateKnowledgeColumn(ctx, id, "parse_status", types.ParseStatusCancelled))
+			manual.ParseStatus = types.ParseStatusProcessing
+			applied, err = store.SaveParseProgress(ctx, manual, active.Attempt)
+			require.NoError(t, err)
+			require.False(t, applied, "cancellation after opening the root wins")
 		})
 	}
 }

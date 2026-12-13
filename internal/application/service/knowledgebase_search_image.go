@@ -198,10 +198,8 @@ func countDroppedImages(hits []*types.IndexWithScore, retriever types.RetrieverT
 	return n
 }
 
-// refillPastDroppedImages gives back, in res, the room dropped image rows took in a
-// group's document pools: stale image rows in the vector pool, and every
-// image row in the keyword pool. An image row's Content is its caption, so
-// it matches a keyword query wherever the caption's own chunk does.
+// refillDocumentPools restores space taken up by stale image rows and
+// remote index entries whose chunks are not currently published.
 //
 // No engine filters rows by source type, so filterImageHits drops these rows
 // only after the engine has cut its ranking at TopK; enough of them ranked
@@ -222,7 +220,7 @@ func countDroppedImages(hits []*types.IndexWithScore, retriever types.RetrieverT
 // already had.
 //
 // The FAQ search never needs this, since its index holds no images.
-func refillPastDroppedImages(ctx context.Context, g *storeGroup,
+func refillDocumentPools(ctx context.Context, g *storeGroup,
 	params []types.RetrieveParams, res []*types.RetrieveResult,
 ) {
 	for _, retriever := range []types.RetrieverType{types.VectorRetrieverType, types.KeywordsRetrieverType} {
@@ -230,39 +228,80 @@ func refillPastDroppedImages(ctx context.Context, g *storeGroup,
 	}
 }
 
-// refillPool refills, in res, the document pool of one retriever type, as
-// refillPastDroppedImages describes.
+// Remote engines cut their rankings before SQL publication can be checked.
+// SQL engines already exclude missing chunks inside their retrieval query.
+func publishedHits(ctx context.Context, g *storeGroup, rr *types.RetrieveResult) ([]*types.IndexWithScore, error) {
+	if g.published == nil || len(rr.Results) == 0 || rr.RetrieverEngineType == types.PostgresRetrieverEngineType ||
+		rr.RetrieverEngineType == types.SQLiteRetrieverEngineType {
+		return rr.Results, nil
+	}
+	ids := make([]string, 0, len(rr.Results))
+	for _, h := range rr.Results {
+		if h != nil {
+			ids = append(ids, h.ChunkID)
+		}
+	}
+	live, err := g.published.PublishedChunkIDs(ctx, g.OwnerTenantID, g.KBIDs, ids)
+	if err != nil {
+		return nil, err
+	}
+	kept := make([]*types.IndexWithScore, 0, len(ids))
+	for _, hit := range rr.Results {
+		if hit != nil && live[hit.ChunkID] {
+			kept = append(kept, hit)
+		}
+	}
+	return kept, nil
+}
+
 func refillPool(ctx context.Context, g *storeGroup, retriever types.RetrieverType,
 	params []types.RetrieveParams, res []*types.RetrieveResult,
 ) {
-	set := slices.IndexFunc(res, func(rr *types.RetrieveResult) bool {
-		return rr != nil && rr.RetrieverType == retriever && countDroppedImages(rr.Results, retriever, g) > 0
-	})
 	param := slices.IndexFunc(params, func(p types.RetrieveParams) bool {
 		return p.RetrieverType == retriever && p.KnowledgeType == ""
 	})
-	if set < 0 || param < 0 {
+	if param < 0 || params[param].TopK <= 0 {
 		return
 	}
 	p := params[param]
+	// A group may also have a separate FAQ pool for the same retriever.
+	set := slices.IndexFunc(res, func(rr *types.RetrieveResult) bool {
+		if rr == nil || rr.RetrieverType != retriever || len(rr.Results) == 0 {
+			return false
+		}
+		return len(p.KnowledgeBaseIDs) == 0 || slices.ContainsFunc(rr.Results, func(hit *types.IndexWithScore) bool {
+			return hit != nil && slices.Contains(p.KnowledgeBaseIDs, hit.KnowledgeBaseID)
+		})
+	})
+	if set < 0 {
+		return
+	}
 	want := p.TopK
-	refilled := false
+	pool := res[set]
 	for {
-		hits := res[set].Results
-		dropped := countDroppedImages(hits, retriever, g)
-		if len(hits) < p.TopK || len(hits)-dropped >= want || p.TopK >= maxRetrievalPoolSize {
-			break
+		full := len(pool.Results) >= p.TopK
+		hits, err := publishedHits(ctx, g, pool)
+		if err != nil {
+			// The final hydration still verifies each ID. Never replace a
+			// successfully checked pool with an unverified larger response.
+			logger.Warnf(ctx, "Cannot verify remote chunk publication: %v", err)
+			return
+		}
+		n := len(hits) - countDroppedImages(hits, retriever, g)
+		if p.TopK > want {
+			hits = keepFirstKept(hits, want, retriever, g)
+		}
+		pool.Results = hits
+		res[set] = pool
+		if !full || n >= want || p.TopK >= maxRetrievalPoolSize || pool.Error != nil {
+			return
 		}
 		p.TopK = min(2*p.TopK, maxRetrievalPoolSize)
 		more, ok := refillSearch(ctx, g, p)
 		if !ok {
-			break
+			return
 		}
-		res[set] = more
-		refilled = true
-	}
-	if refilled {
-		res[set].Results = keepFirstKept(res[set].Results, want, retriever, g)
+		pool = more
 	}
 }
 
@@ -283,7 +322,7 @@ func refillSearch(ctx context.Context, g *storeGroup, p types.RetrieveParams) (*
 			"store_kind": storeKindLabel(g.StoreID),
 			"retriever":  p.RetrieverType,
 			"top_k":      p.TopK,
-		}, fmt.Sprintf("image row refill incomplete, keeping the smaller pool: %v", err))
+		}, fmt.Sprintf("document pool refill incomplete, keeping the smaller pool: %v", err))
 		return nil, false
 	}
 	return more[0], true

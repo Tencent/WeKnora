@@ -1,6 +1,7 @@
 package repository
 
 import (
+	"bytes"
 	"context"
 	"errors"
 	"fmt"
@@ -23,6 +24,8 @@ type KnowledgeIndexStore interface {
 	InstallFileSource(ctx context.Context, k *types.Knowledge, root *types.KnowledgeProcessingSpan,
 		values map[string]any) (FileRetirement, error)
 	RestoreFileSource(ctx context.Context, k *types.Knowledge, path string, attempt int, values map[string]any) error
+	BeginReparse(ctx context.Context, k *types.Knowledge, root *types.KnowledgeProcessingSpan) error
+	FailExhaustedParse(ctx context.Context, k *types.Knowledge, attempt int, message string) (bool, error)
 	SaveParseProgress(ctx context.Context, k *types.Knowledge, attempt int) (bool, error)
 	SaveAttemptSummary(ctx context.Context, k *types.Knowledge, attempt int,
 		create *types.Chunk, updates []*types.Chunk) (bool, error)
@@ -93,15 +96,6 @@ func (r *knowledgeRepository) withParseOwner(ctx context.Context, k *types.Knowl
 			return err
 		}
 		allowed := []string{types.ParseStatusPending, types.ParseStatusProcessing, types.ParseStatusFailed}
-		if k.ParseStatus == types.ParseStatusPending {
-			// Only a user-requested reparse can reopen a terminal row.
-			allowed = append(
-				allowed,
-				types.ParseStatusCompleted,
-				types.ParseStatusFinalizing,
-				types.ParseStatusCancelled,
-			)
-		}
 		var current types.Knowledge
 		err = tx.Clauses(clause.Locking{Strength: "UPDATE"}).
 			Where("tenant_id = ? AND knowledge_base_id = ? AND id = ?", k.TenantID, k.KnowledgeBaseID, k.ID).
@@ -113,8 +107,9 @@ func (r *knowledgeRepository) withParseOwner(ctx context.Context, k *types.Knowl
 		if err != nil {
 			return err
 		}
-		if current.FilePath != k.FilePath || current.Source != k.Source {
-			return nil
+		matches, err := sameParseSource(k, &current)
+		if err != nil || !matches {
+			return err
 		}
 		var count int64
 		if err := tx.Model(&types.TaskPendingOp{}).
@@ -128,6 +123,59 @@ func (r *knowledgeRepository) withParseOwner(ctx context.Context, k *types.Knowl
 		}
 		return apply(tx, &current)
 	})
+}
+
+// BeginReparse commits the new attempt, pending status and Wiki cleanup
+// under the same locks. A cancellation can never land between these writes.
+func (r *knowledgeRepository) BeginReparse(
+	ctx context.Context, k *types.Knowledge, root *types.KnowledgeProcessingSpan,
+) error {
+	if root.KnowledgeID != k.ID {
+		return errors.New("parse root does not belong to document")
+	}
+	return r.db.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
+		spans := knowledgeSpanRepository{db: tx}
+		if err := spans.CreateRoot(ctx, root, k); err != nil {
+			return err
+		}
+		if err := retireWikiIngest(ctx, tx, k); err != nil {
+			return err
+		}
+		if err := tx.Model(&types.Knowledge{}).
+			Where("tenant_id = ? AND knowledge_base_id = ? AND id = ?", k.TenantID, k.KnowledgeBaseID, k.ID).
+			Updates(map[string]any{
+				"parse_status": types.ParseStatusPending, "pending_subtasks_count": 0,
+				"error_message": "", "updated_at": time.Now().UTC(),
+			}).Error; err != nil {
+			return err
+		}
+		_, err := spans.CancelOpenSpansBeforeAttempt(ctx, k.ID, root.Attempt,
+			"ATTEMPT_SUPERSEDED", "superseded by a newer parse attempt")
+		return err
+	})
+}
+
+// FailExhaustedParse preserves an unacknowledged handoff even on the last
+// broker delivery. Recovery will enqueue it again with a fresh task ID.
+func (r *knowledgeRepository) FailExhaustedParse(
+	ctx context.Context, k *types.Knowledge, attempt int, message string,
+) (bool, error) {
+	failed := false
+	err := r.db.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
+		valid, err := lockDeliveryAttempt(tx, k.ID, attempt)
+		if err != nil || !valid {
+			return err
+		}
+		q := tx.Model(&types.Knowledge{}).
+			Where("tenant_id = ? AND knowledge_base_id = ? AND id = ?", k.TenantID, k.KnowledgeBaseID, k.ID).
+			Where("parse_status = ? AND updated_at = ?", k.ParseStatus, k.UpdatedAt)
+		res := ExcludePendingPostProcess(q).Updates(map[string]any{
+			"parse_status": types.ParseStatusFailed, "error_message": common.CleanInvalidUTF8(message),
+		})
+		failed = res.RowsAffected == 1
+		return res.Error
+	})
+	return failed && err == nil, err
 }
 
 // FailPendingParse does not downgrade a delivery that actually reached a worker.
@@ -161,6 +209,19 @@ func (r *knowledgeRepository) InstallFileSource(
 		if err := spans.CreateRoot(ctx, root, k); err != nil {
 			return err
 		}
+		// CreateRoot locked and checked the path and source. Heartbeats
+		// change updated_at during uploads. Compare the actual upload inputs
+		// and debit the size visible now, not the pre-upload snapshot.
+		var current types.Knowledge
+		if err := tx.Where("tenant_id = ? AND knowledge_base_id = ? AND id = ?",
+			k.TenantID, k.KnowledgeBaseID, k.ID).Take(&current).Error; err != nil {
+			return err
+		}
+		if current.FileHash != k.FileHash || current.FileName != k.FileName ||
+			current.FolderPath != k.FolderPath || current.Title != k.Title ||
+			current.EmbeddingModelID != k.EmbeddingModelID || !bytes.Equal(current.Metadata, k.Metadata) {
+			return errors.New("source changed during file replacement")
+		}
 		values["storage_size"] = 0
 		values["description"] = ""
 		values["profile"] = nil
@@ -171,8 +232,8 @@ func (r *knowledgeRepository) InstallFileSource(
 		values["processed_at"] = nil
 		values["pending_subtasks_count"] = 0
 		res := tx.Model(&types.Knowledge{}).
-			Where("id = ? AND tenant_id = ? AND knowledge_base_id = ? AND file_path = ? AND updated_at = ?",
-				k.ID, k.TenantID, k.KnowledgeBaseID, k.FilePath, k.UpdatedAt).Updates(values)
+			Where("id = ? AND tenant_id = ? AND knowledge_base_id = ? AND file_path = ?",
+				k.ID, k.TenantID, k.KnowledgeBaseID, k.FilePath).Updates(values)
 		if res.Error != nil {
 			return res.Error
 		}
@@ -187,7 +248,7 @@ func (r *knowledgeRepository) InstallFileSource(
 		if err := retireIndexChunks(ctx, tx, k, &retired.ChunkIDs); err != nil {
 			return err
 		}
-		if err := applyIndexStorageDelta(tx, k.TenantID, -k.StorageSize); err != nil {
+		if err := applyIndexStorageDelta(tx, k.TenantID, -current.StorageSize); err != nil {
 			return err
 		}
 		_, err := spans.CancelOpenSpansBeforeAttempt(ctx, k.ID, root.Attempt,
@@ -336,12 +397,6 @@ func (r *knowledgeRepository) SaveParseProgress(
 		values := map[string]any{
 			"parse_status": k.ParseStatus, "error_message": common.CleanInvalidUTF8(k.ErrorMessage),
 			"updated_at": time.Now().UTC(),
-		}
-		if k.ParseStatus == types.ParseStatusPending {
-			values["pending_subtasks_count"] = 0
-			if err := retireWikiIngest(ctx, tx, current); err != nil {
-				return err
-			}
 		}
 		// Preserve user edits while filling in previously missing URL metadata.
 		if k.ParseStatus == types.ParseStatusProcessing {
@@ -717,8 +772,9 @@ func (r *knowledgeRepository) PublishTableChunks(
 		if err != nil {
 			return err
 		}
-		if current.FilePath != k.FilePath || current.Source != k.Source {
-			return nil
+		matches, err := sameParseSource(k, &current)
+		if err != nil || !matches {
+			return err
 		}
 		var count int64
 		if err := tx.Model(&types.Chunk{}).

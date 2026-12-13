@@ -142,6 +142,27 @@ func lockParseAttempt(tx *gorm.DB, id string) error {
 		wikiSourceAttemptFenceNamespace, id).Error
 }
 
+// A manual edit commits its content before enqueue. A worker holding the
+// previous revision must stop even if the new root has not been opened yet.
+func sameParseSource(expected, current *types.Knowledge) (bool, error) {
+	if current.FilePath != expected.FilePath || current.Source != expected.Source ||
+		current.IsManual() != expected.IsManual() {
+		return false, nil
+	}
+	if !expected.IsManual() {
+		return true, nil
+	}
+	a, err := expected.ManualMetadata()
+	if err != nil {
+		return false, err
+	}
+	b, err := current.ManualMetadata()
+	if err != nil {
+		return false, err
+	}
+	return a != nil && b != nil && *a == *b, nil
+}
+
 // CreateRoot allocates the attempt and inserts its root in the same transaction.
 func (r *knowledgeSpanRepository) CreateRoot(
 	ctx context.Context,
@@ -166,23 +187,16 @@ func (r *knowledgeSpanRepository) CreateRoot(
 				Take(&current).Error; err != nil {
 				return err
 			}
-			if current.FilePath != expected.FilePath || current.Source != expected.Source ||
-				current.ParseStatus == types.ParseStatusDeleting ||
+			matches, err := sameParseSource(expected, &current)
+			if err != nil {
+				return err
+			}
+			if !matches && expected.IsManual() {
+				return errors.New("manual revision changed before enqueue")
+			}
+			if !matches || current.ParseStatus == types.ParseStatusDeleting ||
 				(current.ParseStatus == types.ParseStatusCancelled && expected.ParseStatus != current.ParseStatus) {
 				return errors.New("knowledge source changed before enqueue")
-			}
-			if expected.IsManual() {
-				a, err := expected.ManualMetadata()
-				if err != nil {
-					return err
-				}
-				b, err := current.ManualMetadata()
-				if err != nil {
-					return err
-				}
-				if a == nil || b == nil || *a != *b {
-					return errors.New("manual revision changed before enqueue")
-				}
 			}
 		}
 		spans := knowledgeSpanRepository{db: tx}

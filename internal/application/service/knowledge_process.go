@@ -3203,6 +3203,12 @@ func (s *knowledgeService) reparseKnowledge(
 			s.currentAttemptSuperseded(ctx, existing.ID) {
 			return nil, errors.New("file replacement superseded")
 		}
+	} else if store, ok := s.repo.(repository.KnowledgeIndexStore); ok {
+		root := newParseRoot(existing.ID, "")
+		if err := store.BeginReparse(ctx, existing, root); err != nil {
+			return nil, fmt.Errorf("begin reparse for %s: %w", existing.ID, err)
+		}
+		reparseAttempt = root.Attempt
 	} else if root, n, err := s.tracker().OpenAttempt(ctx, existing.ID, "", existing); err == nil && root != nil {
 		reparseAttempt = n
 	} else if err != nil {
@@ -3241,26 +3247,13 @@ func (s *knowledgeService) reparseKnowledge(
 		resetKnowledgeForReparse(existing, kb)
 	}
 
-	// InstallFileSource has already made the complete transition under
-	// lock. Reopening it here could undo a concurrent user cancellation.
-	if !installed {
-		if store, ok := s.repo.(repository.KnowledgeIndexStore); ok {
-			// An earlier publication may have finished between our read and the
-			// allocation of this attempt. Never restore the stale size or source.
-			applied, err := store.SaveParseProgress(ctx, existing, reparseAttempt)
-			if err != nil {
-				return nil, err
-			}
-			if !applied {
-				return nil, fmt.Errorf("knowledge %s changed during reparse", existing.ID)
-			}
-		} else {
-			if err := s.repo.UpdateKnowledge(ctx, existing); err != nil {
-				return nil, err
-			}
-			if err := s.repo.UpdateKnowledgeColumn(ctx, existing.ID, "pending_subtasks_count", 0); err != nil {
-				return nil, err
-			}
+	// SQL stores have already committed pending with the new attempt.
+	if !versioned {
+		if err := s.repo.UpdateKnowledge(ctx, existing); err != nil {
+			return nil, err
+		}
+		if err := s.repo.UpdateKnowledgeColumn(ctx, existing.ID, "pending_subtasks_count", 0); err != nil {
+			return nil, err
 		}
 	}
 

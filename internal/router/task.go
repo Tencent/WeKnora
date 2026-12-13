@@ -530,15 +530,6 @@ func newDeadLetterKnowledgeFailer(ks interfaces.KnowledgeService, tracker servic
 		}
 		// The row belongs to a newer run (a reparse cancelled this task or
 		// raced it): failing it would kill a run that is still healthy.
-		if tracker != nil && probe.Attempt <= 0 {
-			latest := tracker.LatestAttempt(ctx, probe.KnowledgeID)
-			if store, ok := repo.(repository.KnowledgeIndexStore); ok && latest > 0 {
-				allowed, err := store.AllowLegacyPostProcess(ctx, probe.KnowledgeID, latest)
-				if err != nil || !allowed {
-					return
-				}
-			}
-		}
 		if tracker != nil && probe.Attempt > 0 &&
 			tracker.LatestAttempt(ctx, probe.KnowledgeID) > probe.Attempt {
 			logger.Infof(ctx, "dead-letter callback: attempt %d of knowledge %s superseded, leaving row alone",
@@ -546,10 +537,19 @@ func newDeadLetterKnowledgeFailer(ks interfaces.KnowledgeService, tracker servic
 			return
 		}
 		errMsg := truncateKnowledgeErrorMessage("task " + t.Type() + " exhausted retries: " + taskErr.Error())
-		before, after := *row, *row
-		after.ParseStatus = types.ParseStatusFailed
-		after.ErrorMessage = errMsg
-		if err := repo.UpdateKnowledgeForTransfer(ctx, &before, &after); err != nil {
+		if store, ok := repo.(repository.KnowledgeIndexStore); ok {
+			var failed bool
+			failed, err = store.FailExhaustedParse(ctx, row, probe.Attempt, errMsg)
+			if err == nil && !failed {
+				return
+			}
+		} else {
+			after := *row
+			after.ParseStatus = types.ParseStatusFailed
+			after.ErrorMessage = errMsg
+			err = repo.UpdateKnowledgeForTransfer(ctx, row, &after)
+		}
+		if err != nil {
 			logger.Warnf(
 				ctx,
 				"dead-letter callback: knowledge %s changed or failed to update: %v",
