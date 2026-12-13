@@ -131,7 +131,7 @@ test('Markdown caller handles prototype names, missing titles and explicit label
       assert.ok(html.includes(`>${require('marked').marked.parseInline(slug)}</a>`))
       assert.match(f.vm.renderMarkdown(`[[${slug}|Explicit label]]`), />Explicit label<\/a>/)
     }
-    f.vm.pages = [{ slug: 'concept/loaded', title: 'Loaded title' }]
+    f.vm.sidebar = { pages: [{ slug: 'concept/loaded', title: 'Loaded title' }] }
     assert.match(f.vm.renderMarkdown('[[concept/loaded]] [[concept/missing]]'), />Loaded title<\/a>.*>missing<\/a>/)
     f.respond(page('current', JSON.parse('{"constructor":"构造函数","__proto__":"原型"}')))
     await f.vm.refreshSelectedPage()

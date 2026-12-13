@@ -194,6 +194,7 @@ import WikiEmptyState from './WikiEmptyState.vue'
 import WikiMarkdownBody from './WikiMarkdownBody.vue'
 import { wikiPageTypeLabel } from './wikiPageTypes'
 import { GRAPH_DETAIL_MAX } from './wikiGraphLayout'
+import { useWikiPageSearch } from './useWikiPageSearch'
 import { useWikiGraphCanvas } from './useWikiGraphCanvas'
 
 const props = defineProps<{
@@ -922,70 +923,25 @@ async function growFrontier() {
   }
 }
 
-// graphSearchOptions drives the search select dropdown. When the input is
-// empty we fall back to the overview top-500 snapshot so users can still
-// browse the most-connected pages without typing — matching the old
-// client-filter UX. Once the user types we switch to a remote full-text
-// search against the wiki API so the dropdown can reach pages that sit
-// outside the canvas (up to the whole 4万-page KB).
-const graphSearchOptions = ref<{ label: string; value: string }[]>([])
-const graphSearchLoading = ref(false)
-let graphSearchDebounce: ReturnType<typeof setTimeout> | null = null
-let graphSearchSeq = 0
-
-// graphSearchDefaultOptions is the snapshot of "global top-500 by link_count"
-// used as the empty-keyword default. We populate it lazily from the first
-// overview fetch and keep it across ego-mode navigations so drilling into
-// a neighborhood doesn't shrink the search surface back to the ego subgraph.
+// The overview is the default list even when the canvas shows an ego graph.
 const graphSearchDefaultOptions = ref<{ label: string; value: string }[]>([])
-
-// Expose the empty-state list to the template too, so the initial popup
-// open (before the user types) renders the snapshot immediately. Using a
-// computed keeps graphSearchOptions.value representing "current keyword
-// results" without having to remember which list is active.
-const graphSearchEffectiveOptions = computed(() => {
-  return graphSearchOptions.value.length > 0
-    ? graphSearchOptions.value
-    : graphSearchDefaultOptions.value
-})
-
-function setGraphSearchDefaultFromNodes(nodes: { slug: string; title: string }[] | undefined) {
-  if (!nodes) return
-  graphSearchDefaultOptions.value = nodes.map(n => ({ label: n.title, value: n.slug }))
+function setGraphSearchDefaultFromNodes(nodes: WikiGraphData['nodes'] = []) {
+  graphSearchDefaultOptions.value = nodes.map(node => ({ label: node.title, value: node.slug }))
 }
 
-async function handleGraphRemoteSearch(keyword: string) {
-  const q = (keyword || '').trim()
-  if (graphSearchDebounce) {
-    clearTimeout(graphSearchDebounce)
-    graphSearchDebounce = null
-  }
-  if (!q) {
-    // No keyword — clear keyword-specific results; the computed
-    // graphSearchEffectiveOptions will fall back to the top-500 snapshot.
-    graphSearchOptions.value = []
-    graphSearchLoading.value = false
-    return
-  }
-  graphSearchLoading.value = true
-  // Snapshot a monotonic sequence number so stale responses (user kept
-  // typing while an earlier request was still in flight) don't overwrite
-  // newer results with older ones.
-  const seq = ++graphSearchSeq
-  graphSearchDebounce = setTimeout(async () => {
-    try {
-      const res = await searchWikiPages(props.knowledgeBaseId, q, 20)
-      if (seq !== graphSearchSeq) return
-      const pages: WikiPage[] = (res as any)?.data?.pages || (res as any)?.pages || []
-      graphSearchOptions.value = pages.map(p => ({ label: p.title, value: p.slug }))
-    } catch (e) {
-      if (seq !== graphSearchSeq) return
-      console.error('Wiki search failed:', e)
-      graphSearchOptions.value = []
-    } finally {
-      if (seq === graphSearchSeq) graphSearchLoading.value = false
-    }
-  }, 200)
+const {
+  results: graphSearchResults, loading: graphSearchLoading, search, reset: resetSearch,
+} = useWikiPageSearch(query => searchWikiPages(props.knowledgeBaseId, query, 20), 200)
+
+const graphSearchOptions = computed(() =>
+  graphSearchResults.value?.map(page => ({ label: page.title, value: page.slug })) ?? [],
+)
+const graphSearchEffectiveOptions = computed(() =>
+  graphSearchResults.value === null ? graphSearchDefaultOptions.value : graphSearchOptions.value,
+)
+
+function handleGraphRemoteSearch(keyword: string) {
+  search(keyword || '')
 }
 
 // handleGraphSearchSelect is the single entry point every "jump to this
@@ -1052,11 +1008,9 @@ watch(() => props.active, (active, _, onCleanup) => {
   if (!active) return
   onCleanup(() => {
     viewSession++
-    graphSearchSeq++
-    if (graphSearchDebounce) clearTimeout(graphSearchDebounce)
+    resetSearch()
     clearTimeout(routeTimer)
     clearTimeout(clearSearchTimer)
-    graphSearchLoading.value = false
     graphLoading.value = false
     graphSearchValue.value = ''
     disposeCanvas()
