@@ -157,14 +157,10 @@
           </template>
         </div>
 
-        <div v-if="!graphReady" class="wiki-reader-empty wiki-graph-empty">
-          <t-loading v-if="graphLoading" />
-          <div v-else class="wiki-empty-icon">
-            <t-icon name="chart-bubble" size="48px" />
-          </div>
-          <p class="wiki-empty-desc">{{ graphLoading ? $t('knowledgeEditor.wikiBrowser.graphEmpty') :
-            $t('knowledgeEditor.wikiBrowser.graphNoData') }}</p>
-        </div>
+        <WikiEmptyState v-if="!graphReady" class="wiki-reader-empty wiki-graph-empty"
+          icon="chart-bubble" :loading="graphLoading"
+          :description="graphLoading ? $t('knowledgeEditor.wikiBrowser.graphEmpty') :
+            $t('knowledgeEditor.wikiBrowser.graphNoData')" />
 
         <!-- Graph page detail drawer -->
         <t-drawer v-model:visible="graphDrawerVisible" :header="graphDrawerPage?.title || ''" size="480px"
@@ -194,8 +190,8 @@
             <div v-if="graphDrawerNeighborHint" class="wiki-drawer-neighbor-hint" style="margin-bottom: 16px;">
               {{ graphDrawerNeighborHint }}
             </div>
-            <div ref="drawerBodyRef" class="wiki-reader-body" v-html="graphDrawerContent"
-              @click="handleGraphDrawerClick"></div>
+            <WikiMarkdownBody :html="graphDrawerContent" :knowledge-base-id="knowledgeBaseId"
+              @navigate="handleGraphSearchSelect" @preview-image="openImagePreview" />
           </template>
         </t-drawer>
       </div>
@@ -242,9 +238,8 @@
                 <span>{{ formatDate(page.updated_at) }}</span>
               </div>
             </div>
-            <div v-if="searchResults.length === 0 && !loading" class="wiki-empty-state">
-              <p class="wiki-empty-desc">{{ $t('knowledgeEditor.wikiBrowser.searchNoResults') || '没有找到匹配的页面' }}</p>
-            </div>
+            <WikiEmptyState v-if="searchResults.length === 0 && !loading"
+              :description="$t('knowledgeEditor.wikiBrowser.searchNoResults') || '没有找到匹配的页面'" />
           </template>
 
           <template v-else>
@@ -416,13 +411,9 @@
             </div>
 
             <!-- Empty state -->
-            <div v-if="!hasContentPages && !loading" class="wiki-empty-state">
-              <div class="wiki-empty-icon">
-                <t-icon name="file-unknown" size="36px" />
-              </div>
-              <p class="wiki-empty-title">{{ $t('knowledgeEditor.wikiBrowser.emptyTitle') }}</p>
-              <p class="wiki-empty-desc">{{ $t('knowledgeEditor.wikiBrowser.emptyDesc') }}</p>
-            </div>
+            <WikiEmptyState v-if="!hasContentPages && !loading" icon="file-unknown" icon-size="36px"
+              :title="$t('knowledgeEditor.wikiBrowser.emptyTitle')"
+              :description="$t('knowledgeEditor.wikiBrowser.emptyDesc')" />
           </template>
         </div>
       </aside>
@@ -601,9 +592,8 @@
               </div>
 
               <!-- Content -->
-              <div v-if="!editingPage" ref="readerBodyRef" class="wiki-reader-body" v-html="renderedContent"
-                @click="handleContentClick">
-              </div>
+              <WikiMarkdownBody v-if="!editingPage" :html="renderedContent" :knowledge-base-id="knowledgeBaseId"
+                @navigate="navigateToSlug" @preview-image="openImagePreview" />
 
               <!-- Inline markdown editor (canEdit only). Saves are guarded by
                    the page version captured at edit start; the backend answers
@@ -656,7 +646,7 @@
                  at the bottom auto-appends the next directory section
                  (Summary → Entity → Concept → …) as the user scrolls
                  near the end. [[wiki-link]] clicks inside the rendered
-                 body are handled by handleContentClick just like a
+                 body are handled by WikiMarkdownBody just like a
                  regular wiki page. -->
             <template v-else-if="activeSystemView === 'index'">
               <div class="wiki-reader-header">
@@ -667,35 +657,25 @@
                   </t-tag>
                 </div>
               </div>
-              <div v-if="indexLoading && !indexMarkdown" class="wiki-reader-empty">
-                <p class="wiki-empty-title">{{ $t('knowledgeEditor.wikiBrowser.loading') }}</p>
-              </div>
+              <WikiEmptyState v-if="indexLoading && !indexMarkdown" class="wiki-reader-empty"
+                :title="$t('knowledgeEditor.wikiBrowser.loading')" />
               <template v-else-if="indexMarkdown">
-                <div ref="indexBodyRef" class="wiki-reader-body wiki-index-body" v-html="renderedIndexMarkdown"
-                  @click="handleContentClick"></div>
+                <WikiMarkdownBody class="wiki-index-body" :html="renderedIndexMarkdown"
+                  :knowledge-base-id="knowledgeBaseId" @navigate="navigateToSlug" @preview-image="openImagePreview" />
                 <div v-if="indexHasMore" ref="indexSentinelRef" class="wiki-index-sentinel">
                   <span v-if="indexLoading" class="wiki-index-loading">
                     {{ $t('knowledgeEditor.wikiBrowser.loading') }}
                   </span>
                 </div>
               </template>
-              <div v-else-if="!indexLoading" class="wiki-reader-empty">
-                <p class="wiki-empty-title">{{ $t('knowledgeEditor.wikiBrowser.indexEmpty') }}</p>
-              </div>
+              <WikiEmptyState v-else-if="!indexLoading" class="wiki-reader-empty"
+                :title="$t('knowledgeEditor.wikiBrowser.indexEmpty')" />
             </template>
 
             <!-- No page selected -->
-            <div v-else class="wiki-reader-empty">
-              <div class="wiki-empty-icon">
-                <t-icon name="browse" size="48px" />
-              </div>
-              <p class="wiki-empty-title" v-if="hasContentPages">{{ $t('knowledgeEditor.wikiBrowser.selectPageHint') }}
-              </p>
-              <template v-else>
-                <p class="wiki-empty-title">{{ $t('knowledgeEditor.wikiBrowser.emptyTitle') }}</p>
-                <p class="wiki-empty-desc">{{ $t('knowledgeEditor.wikiBrowser.emptyDesc') }}</p>
-              </template>
-            </div>
+            <WikiEmptyState v-else class="wiki-reader-empty" icon="browse"
+              :title="hasContentPages ? $t('knowledgeEditor.wikiBrowser.selectPageHint') : $t('knowledgeEditor.wikiBrowser.emptyTitle')"
+              :description="hasContentPages ? '' : $t('knowledgeEditor.wikiBrowser.emptyDesc')" />
           </div>
         </div>
       </div>
@@ -833,8 +813,9 @@ import { ensureLiteralSingleTildeOnGlobalMarked } from '@/utils/markedLiteralTil
 import { MessagePlugin } from 'tdesign-vue-next'
 import WikiDocumentRecovery from './WikiDocumentRecovery.vue'
 import { RecycleScroller } from 'vue-virtual-scroller'
-import { hydrateProtectedFileImages, sanitizeMarkdownHTML } from '@/utils/security'
-import type { ProtectedFileAccessContext } from '@/utils/protectedFileAccess'
+import { sanitizeMarkdownHTML } from '@/utils/security'
+import WikiMarkdownBody from './WikiMarkdownBody.vue'
+import WikiEmptyState from './WikiEmptyState.vue'
 import picturePreview from '@/components/picture-preview.vue'
 import WikiFolderActions from './WikiFolderActions.vue'
 import WikiRevisionDrawer from './WikiRevisionDrawer.vue'
@@ -843,7 +824,7 @@ import {
   expandWikiDirectoryPath,
 } from './wikiDirectoryState'
 import { resolveWikiBacklinkTitle } from './wikiBacklinkTitles'
-import { createWikiMarkdownRenderer, renderWikiMermaid } from './wikiMermaid'
+import { createWikiMarkdownRenderer } from './wikiMermaid'
 import { buildGraphLayout, graphNodeRadius, stepGraphLayout, visibleGraphLabels, graphPointBounds, initialGraphViewport, graphClusterOutline, graphLandmarkTitle, graphDetailSlugs, graphDetailLevelForSlug, GRAPH_DETAIL_MAX, type GraphBounds, type GraphCluster, type LayoutPlacement } from './wikiGraphLayout'
 import { getKnowledgeDetails } from '@/api/knowledge-base'
 import { useAssistantStore } from '@/stores/assistant'
@@ -912,12 +893,6 @@ const emit = defineEmits<{
   (e: 'view-graph', slug: string): void
 }>()
 
-// Wiki content can reference objects owned by the KB's source tenant (shared
-// KBs), which the tenant-scoped /files proxy rejects as cross-tenant.
-const kbFileAccess = computed<ProtectedFileAccessContext>(() => ({
-  mode: 'knowledgeBase',
-  kbId: props.knowledgeBaseId,
-}))
 const pages = ref<WikiPage[]>([])
 const selectedPage = ref<WikiPage | null>(null)
 
@@ -995,7 +970,7 @@ const touchedDirectories = ref<Set<string>>(new Set())
 // We deliberately avoid keeping a parallel structured list + a parallel
 // markdown buffer; the markdown is the single source of truth the reader
 // renders, and [[wiki-link]] clicks flow through the same
-// handleContentClick as regular page bodies.
+// WikiMarkdownBody as regular page bodies.
 const indexMarkdown = ref('')
 const indexLoading = ref(false)
 const indexAvailable = ref(false)
@@ -1005,7 +980,6 @@ const indexAvailable = ref(false)
 // advance to the following section only when the current one runs out.
 const indexSections = ref<Record<string, { loaded: boolean; cursor: string; total: number }>>({})
 const indexSectionIdx = ref(0)
-const indexBodyRef = ref<HTMLElement | null>(null)
 const indexSentinelRef = ref<HTMLElement | null>(null)
 let indexObserver: IntersectionObserver | null = null
 
@@ -1057,8 +1031,6 @@ const graphData = ref<WikiGraphData | null>(null)
 const searchQuery = ref('')
 const graphSearchValue = ref('')
 const graphRef = ref<HTMLElement | null>(null)
-const readerBodyRef = ref<HTMLElement | null>(null)
-const drawerBodyRef = ref<HTMLElement | null>(null)
 const loading = ref(false)
 const graphLoading = ref(false)
 const graphReady = ref(false)
@@ -1679,18 +1651,15 @@ const graphStatusCard = computed((): { icon: string; title: string; primary: str
 const imagePreviewVisible = ref(false)
 const imagePreviewUrl = ref('')
 
+function openImagePreview(url: string) {
+  imagePreviewUrl.value = url
+  imagePreviewVisible.value = true
+}
+
 function closeImagePreview() {
   imagePreviewVisible.value = false
   imagePreviewUrl.value = ''
 }
-
-watch(graphDrawerContent, async () => {
-  await nextTick()
-  if (drawerBodyRef.value) {
-    await hydrateProtectedFileImages(drawerBodyRef.value, kbFileAccess.value)
-    await renderWikiMermaid(drawerBodyRef.value)
-  }
-})
 
 function renderMarkdown(content: string): string {
   // Pre-process wiki links [[slug|name]] to custom HTML tags
@@ -1712,21 +1681,6 @@ async function openGraphDrawer(slug: string) {
     graphDrawerVisible.value = true
   } catch (e) {
     console.error(`Failed to load page ${slug}:`, e)
-  }
-}
-
-function handleGraphDrawerClick(e: MouseEvent) {
-  const target = e.target as HTMLElement
-  if (target.classList.contains('wiki-content-link')) {
-    e.preventDefault()
-    const slug = target.getAttribute('data-slug')
-    if (slug) handleGraphSearchSelect(slug)
-  } else if (target.tagName.toLowerCase() === 'img') {
-    e.preventDefault()
-    imagePreviewUrl.value = target.getAttribute('src') || ''
-    if (imagePreviewUrl.value) {
-      imagePreviewVisible.value = true
-    }
   }
 }
 
@@ -2208,42 +2162,6 @@ const indexHasMore = computed(() => {
   if (indexSectionIdx.value >= INDEX_SECTION_ORDER.length) return false
   return true
 })
-
-async function refreshReaderBody() {
-  await nextTick()
-  if (readerBodyRef.value) {
-    await hydrateProtectedFileImages(readerBodyRef.value, kbFileAccess.value)
-    await renderWikiMermaid(readerBodyRef.value)
-  }
-}
-
-watch(renderedContent, refreshReaderBody)
-
-// Index body may contain image markdown from an LLM-generated intro;
-// hydrate the same way as regular page content so protected URLs
-// resolve. Also re-applied after every loadMore append.
-watch(renderedIndexMarkdown, async () => {
-  await nextTick()
-  if (indexBodyRef.value) {
-    await hydrateProtectedFileImages(indexBodyRef.value, kbFileAccess.value)
-    await renderWikiMermaid(indexBodyRef.value)
-  }
-})
-
-function handleContentClick(e: MouseEvent) {
-  const target = e.target as HTMLElement
-  if (target.classList.contains('wiki-content-link')) {
-    e.preventDefault()
-    const slug = target.getAttribute('data-slug')
-    if (slug) navigateToSlug(slug)
-  } else if (target.tagName.toLowerCase() === 'img') {
-    e.preventDefault()
-    imagePreviewUrl.value = target.getAttribute('src') || ''
-    if (imagePreviewUrl.value) {
-      imagePreviewVisible.value = true
-    }
-  }
-}
 
 // WIKI_SIDEBAR_PAGE_SIZE is the per-type fetch batch. Small enough that
 // the initial paint is snappy even on a big KB, large enough that the
@@ -2860,7 +2778,7 @@ function appendIndexDirectoryLines(items: WikiIndexEntryDTO[]): string {
 //
 // Rendering is append-only markdown rather than a structured list so
 // the viewer feels like a regular wiki page — [[wiki-link]] clicks flow
-// through handleContentClick just like every other page body. Entries
+// through WikiMarkdownBody just like every other page body. Entries
 // are rendered as plain lines (not list items) so the reader doesn't
 // carry list bullets next to every link.
 async function loadMoreIndexSection() {
@@ -3069,13 +2987,6 @@ async function loadStats() {
 // --- Manual page editing / version management ---------------------------
 
 const editingPage = ref(false)
-
-// The reader body is `v-if="!editingPage"`, so saving or cancelling an edit
-// mounts a fresh element whose protected images and diagrams are pending again;
-// renderedContent may not change (cancel), so refresh the body when editing ends.
-watch(editingPage, (editing) => {
-  if (!editing) refreshReaderBody()
-})
 
 const savingPage = ref(false)
 const editForm = ref({ title: '', summary: '', content: '' })
@@ -5328,13 +5239,6 @@ watch(searchQuery, (val) => {
 watch(() => props.view, (v) => {
   if (v === 'graph') {
     loadGraph()
-  } else if (v === 'browser') {
-    nextTick(async () => {
-      if (readerBodyRef.value && renderedContent.value) {
-        await hydrateProtectedFileImages(readerBodyRef.value, kbFileAccess.value)
-        await renderWikiMermaid(readerBodyRef.value)
-      }
-    })
   }
 })
 
@@ -6303,198 +6207,6 @@ onUnmounted(() => {
 
 // Wiki reader styles are for the knowledge-base document surface only.
 // Chat answer Markdown styles are centralized in components/css/chat-markdown.less.
-.wiki-reader-body {
-  line-height: 1.6;
-  font-size: var(--app-text-base);
-  color: var(--td-text-color-primary);
-
-  :deep(pre.mermaid) {
-    margin: 12px 0;
-    padding: 12px;
-    background: transparent;
-    text-align: center;
-    overflow-x: auto;
-
-    svg {
-      max-width: 100%;
-      height: auto;
-    }
-  }
-
-  :deep(h1) {
-    font-size: var(--app-text-4xl);
-    margin: 28px 0 16px;
-    font-weight: 600;
-    line-height: 1.4;
-  }
-
-  :deep(h2) {
-    font-size: var(--app-text-2xl);
-    margin: 24px 0 12px;
-    font-weight: 600;
-    line-height: 1.4;
-  }
-
-  :deep(h3) {
-    font-size: var(--app-text-xl);
-    margin: 20px 0 10px;
-    font-weight: 600;
-    line-height: 1.5;
-  }
-
-  :deep(h4),
-  :deep(h5),
-  :deep(h6) {
-    font-size: var(--app-text-base);
-    margin: 16px 0 8px;
-    font-weight: 600;
-    line-height: 1.5;
-  }
-
-  :deep(p) {
-    margin: 0 0 14px;
-  }
-
-  :deep(ul),
-  :deep(ol) {
-    margin: 0 0 14px;
-    padding-left: 24px;
-  }
-
-  :deep(li) {
-    margin-bottom: 6px;
-    line-height: 1.6;
-  }
-
-  :deep(li > p) {
-    margin-bottom: 6px;
-  }
-
-  :deep(blockquote) {
-    margin: 0 0 14px;
-    padding: 10px 16px;
-    background: var(--td-bg-color-secondarycontainer);
-    border-left: 4px solid var(--td-component-border);
-    border-radius: 0 4px 4px 0;
-    color: var(--td-text-color-secondary);
-  }
-
-  :deep(code) {
-    font-family: var(--app-font-family-mono);
-    font-size: var(--app-text-md);
-    padding: 2px 4px;
-    background: var(--td-bg-color-secondarycontainer);
-    border-radius: var(--app-radius-xs);
-    color: var(--td-brand-color);
-  }
-
-  :deep(pre) {
-    margin: 0 0 14px;
-    padding: 12px 16px;
-    background: var(--td-bg-color-secondarycontainer);
-    border-radius: var(--app-radius-sm);
-    overflow-x: auto;
-
-    code {
-      padding: 0;
-      background: transparent;
-      color: inherit;
-    }
-  }
-
-  :deep(p:has(img)) {
-    text-align: center;
-    color: var(--td-text-color-secondary);
-    font-size: var(--app-text-md);
-    margin-top: 16px;
-    margin-bottom: 24px;
-
-    img {
-      max-width: 100%;
-      max-height: 400px;
-      object-fit: contain;
-      border-radius: var(--app-radius-sm);
-      display: block;
-      margin: 0 auto 8px;
-      cursor: zoom-in;
-      transition: opacity var(--app-motion-base);
-
-      &:hover {
-        opacity: 0.9;
-      }
-    }
-  }
-
-  :deep(a.wiki-content-link) {
-    color: var(--td-brand-color);
-    text-decoration: none;
-    border-bottom: 1px dashed var(--td-brand-color);
-    cursor: pointer;
-    font-weight: 500;
-
-    &:hover {
-      border-bottom-style: solid;
-      text-decoration: none !important;
-    }
-  }
-
-  // ── Markdown tables (GFM) ──
-  // Use `width: fit-content` so tables shrink to their content instead of
-  // always stretching to fill the reader column, while still respecting
-  // `max-width: 100%` and allowing horizontal scrolling for wide tables.
-  :deep(table) {
-    display: block;
-    width: fit-content;
-    max-width: 100%;
-    overflow-x: auto;
-    margin: 0 0 16px;
-    border-collapse: collapse;
-    font-size: var(--app-text-md);
-    line-height: 1.55;
-    background: var(--td-bg-color-container);
-    border: 1px solid var(--td-component-stroke);
-    border-radius: var(--app-radius-sm);
-    -webkit-overflow-scrolling: touch;
-  }
-
-  :deep(table thead) {
-    background: var(--td-bg-color-secondarycontainer);
-  }
-
-  :deep(table th),
-  :deep(table td) {
-    padding: 8px 12px;
-    border-bottom: 1px solid var(--td-component-stroke);
-    border-right: 1px solid var(--td-component-stroke);
-    text-align: left;
-    vertical-align: top;
-    word-break: break-word;
-  }
-
-  :deep(table th) {
-    font-weight: 600;
-    color: var(--td-text-color-primary);
-    white-space: nowrap;
-  }
-
-  :deep(table th:last-child),
-  :deep(table td:last-child) {
-    border-right: none;
-  }
-
-  :deep(table tbody tr:last-child td) {
-    border-bottom: none;
-  }
-
-  :deep(table tbody tr:hover) {
-    background: var(--td-bg-color-secondarycontainer);
-  }
-
-  :deep(table code) {
-    font-size: var(--app-text-sm);
-  }
-}
-
 .wiki-reader-footer {
   margin-top: 32px;
   padding-top: 18px;
@@ -6540,17 +6252,6 @@ onUnmounted(() => {
   }
 }
 
-// ── Empty states ──
-.wiki-empty-state,
-.wiki-reader-empty {
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  justify-content: center;
-  padding: 60px 20px;
-  text-align: center;
-}
-
 // ── Index overview (system view) ──
 // The index view renders as markdown through the same pipeline as a
 // normal wiki page, so it inherits .wiki-reader-body styling automatically.
@@ -6568,31 +6269,6 @@ onUnmounted(() => {
 
 .wiki-index-loading {
   opacity: 0.7;
-}
-
-.wiki-empty-icon {
-  width: 64px;
-  height: 64px;
-  border-radius: 50%;
-  background: var(--td-bg-color-secondarycontainer);
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  margin-bottom: 16px;
-  color: var(--td-text-color-placeholder);
-}
-
-.wiki-empty-title {
-  font-size: var(--app-text-base);
-  font-weight: 500;
-  color: var(--td-text-color-secondary);
-  margin: 0 0 4px;
-}
-
-.wiki-empty-desc {
-  font-size: var(--app-text-md);
-  color: var(--td-text-color-placeholder);
-  margin: 0;
 }
 
 // ── Graph ──
