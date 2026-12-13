@@ -195,6 +195,7 @@ func BuildContainer(container *dig.Container) *dig.Container {
 	must(container.Provide(repository.NewAgentPromptRepository))
 	must(container.Provide(repository.NewAgentGrantRepository))
 	must(container.Provide(repository.NewCredentialVaultRepository))
+	must(container.Provide(repository.NewSessionSecretRepository))
 	must(container.Provide(repository.NewAgentRunSuspensionRepository))
 	must(container.Provide(repository.NewMCPOAuthRepository))
 	must(container.Provide(repository.NewTenantSandboxConfigRepository))
@@ -271,6 +272,11 @@ func BuildContainer(container *dig.Container) *dig.Container {
 	must(container.Provide(service.NewTenantInvitationService))
 	must(container.Provide(service.NewAuditLogService))
 	must(container.Provide(service.NewAuditLogRetentionRunner))
+	must(container.Provide(service.NewSessionSecretService))
+	must(container.Provide(service.NewSessionSecretRetentionRunner))
+	must(container.Invoke(func(m *mcp.MCPManager, secrets *service.SessionSecretService) {
+		m.SetSessionSecretSource(secrets)
+	}))
 	must(container.Provide(service.NewKnowledgeBaseService))
 	must(container.Provide(service.NewGraphSearchService))
 	must(container.Provide(service.NewOrganizationService))
@@ -572,6 +578,7 @@ func BuildContainer(container *dig.Container) *dig.Container {
 	logger.Debugf(ctx, "[Container] Data source sync framework registered")
 	must(container.Invoke(startAuditLogRetention))
 	logger.Debugf(ctx, "[Container] Audit log retention runner registered")
+	must(container.Invoke(startSessionSecretRetention))
 	must(container.Provide(service.NewHousekeepingService))
 	must(container.Invoke(startHousekeepingService))
 	logger.Debugf(ctx, "[Container] Knowledge housekeeping runner registered")
@@ -735,6 +742,9 @@ func BuildContainer(container *dig.Container) *dig.Container {
 			WithGrants(grants).WithSecureForms(secureForms)
 	}))
 	must(container.Provide(handler.NewCredentialVaultHandler))
+	must(container.Invoke(func(sessions *session.Handler, secrets *service.SessionSecretService) {
+		sessions.SetSessionSecrets(secrets)
+	}))
 	must(container.Invoke(func(agents interfaces.AgentService, handles *credential.HandleStore) {
 		if handles == nil {
 			return
@@ -2413,6 +2423,18 @@ func startTemporaryDocumentCleanup(svc interfaces.TemporaryDocumentService, clea
 	}()
 	cleaner.RegisterWithName("TemporaryDocumentCleanup", func() error {
 		close(stop)
+		return nil
+	})
+}
+
+// startSessionSecretRetention starts the hourly sweep of expired and orphaned
+// session secrets and stops it on shutdown.
+func startSessionSecretRetention(
+	runner *service.SessionSecretRetentionRunner, cleaner interfaces.ResourceCleaner,
+) {
+	runner.Start()
+	cleaner.RegisterWithName("SessionSecretRetentionRunner", func() error {
+		runner.StopWithin(cleanupStepTimeout)
 		return nil
 	})
 }
