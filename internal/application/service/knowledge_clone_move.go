@@ -14,6 +14,7 @@ import (
 	"time"
 
 	"github.com/Tencent/WeKnora/internal/application/access"
+	"github.com/Tencent/WeKnora/internal/application/repository"
 	"github.com/Tencent/WeKnora/internal/application/service/retriever"
 	werrors "github.com/Tencent/WeKnora/internal/errors"
 	"github.com/Tencent/WeKnora/internal/logger"
@@ -1645,10 +1646,16 @@ func (s *knowledgeService) moveKnowledgeReparse(
 		return fmt.Errorf("move state unavailable")
 	}
 	state.Phase = "reparse_pending"
-	if err := setTransferState(knowledge, *state); err != nil {
-		return err
+	setAttempt := func(attempt int) error {
+		state.ParseAttempt = attempt
+		return setTransferState(knowledge, *state)
 	}
-	if err := s.repo.UpdateKnowledgeForTransfer(ctx, &before, knowledge); err != nil {
+	if store, ok := s.repo.(repository.KnowledgeIndexStore); ok {
+		err = store.CheckpointMovedParse(ctx, &before, knowledge, newParseRoot(knowledge.ID, ""), setAttempt)
+	} else if err = setAttempt(0); err == nil {
+		err = s.repo.UpdateKnowledgeForTransfer(ctx, &before, knowledge)
+	}
+	if err != nil {
 		return err
 	}
 	if err := s.cleanupMovedSourceWiki(ctx, knowledge, sourceKB, targetKB); err != nil {
@@ -1674,6 +1681,11 @@ func (s *knowledgeService) enqueueMovedKnowledge(
 		}
 	}
 	tenantID := knowledge.TenantID
+	state, err := transferState(knowledge)
+	if err != nil || state == nil {
+		return errors.New("move state unavailable")
+	}
+	ctx = withAttempt(ctx, state.ParseAttempt)
 	taskID := "move-reparse:" + access.TransferTaskID(ctx) + ":" + knowledge.ID
 	// 3. Enqueue document processing task with target KB's configuration
 	if knowledge.IsManual() {
@@ -1708,6 +1720,7 @@ func (s *knowledgeService) enqueueMovedKnowledge(
 
 		lang := types.LanguageFromContextOrDefault(ctx)
 		taskPayload := types.DocumentProcessPayload{
+			Attempt:                  state.ParseAttempt,
 			TenantID:                 tenantID,
 			KnowledgeID:              knowledge.ID,
 			KnowledgeBaseID:          targetKB.ID,

@@ -167,6 +167,9 @@ func deleteExtractedImagesWithResolver(
 	}
 	logger.Infof(ctx, "Deleting %d extracted images", len(imageURLs))
 	for _, url := range imageURLs {
+		if ctx.Err() != nil {
+			return
+		}
 		if isExternalHTTPURL(url) {
 			continue
 		}
