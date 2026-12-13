@@ -35,6 +35,27 @@ func removeParseIndexes(
 	}
 }
 
+func (s *knowledgeService) retireParseGraph(ctx context.Context, k *types.Knowledge) {
+	if s.graphEngine == nil || s.currentAttemptSuperseded(ctx, k.ID) || s.isKnowledgeSourceReplaced(ctx, k) {
+		return
+	}
+	ctx, cancel := context.WithTimeout(ctx, 30*time.Second)
+	defer cancel()
+	remove := func() error {
+		ns := types.NameSpace{KnowledgeBase: k.KnowledgeBaseID, Knowledge: k.ID}
+		return s.graphEngine.DelGraph(ctx, []types.NameSpace{ns})
+	}
+	var err error
+	if store, ok := s.repo.(repository.KnowledgeIndexStore); ok {
+		err = store.WithGraphAttempt(ctx, k.ID, attemptFromCtx(ctx), remove)
+	} else {
+		err = remove()
+	}
+	if err != nil {
+		logger.Warnf(ctx, "Delete retired graph for %s: %v", k.ID, err)
+	}
+}
+
 func (s *knowledgeService) startProcessing(
 	ctx context.Context,
 	k *types.Knowledge,
@@ -44,16 +65,24 @@ func (s *knowledgeService) startProcessing(
 	// Pre-upgrade tasks carry no attempt. New tasks always reuse the number
 	// assigned before enqueue, including retries on a different worker.
 	if attempt <= 0 {
-		_, n, err := s.tracker().OpenAttempt(ctx, k.ID, trace)
-		if err != nil {
-			return ctx, false, err
+		if store, ok := s.repo.(repository.KnowledgeIndexStore); ok {
+			n, err := store.AdoptLegacyParse(ctx, k, newParseRoot(k.ID, trace))
+			if err != nil || n == 0 {
+				return ctx, false, err
+			}
+			attempt = n
+		} else {
+			_, n, err := s.tracker().OpenAttempt(ctx, k.ID, trace)
+			if err != nil {
+				return ctx, false, err
+			}
+			attempt = n
 		}
-		attempt = n
 	}
 	ctx = withAttempt(ctx, attempt)
 	markKnowledgeProcessing(k, time.Now())
 	if store, ok := s.repo.(repository.KnowledgeIndexStore); ok {
-		saved, err := store.SaveParseProgress(ctx, k, attempt, false)
+		saved, err := store.SaveParseProgress(ctx, k, attempt)
 		return ctx, saved, err
 	}
 	return ctx, true, s.updateKnowledgeUnlessSourceReplaced(ctx, k)
@@ -127,7 +156,7 @@ func dispatchImage(queue interfaces.TaskEnqueuer, op *types.TaskPendingOp) error
 		asynq.TaskID(
 			fmt.Sprintf("knowledge:image:%d:%d", op.ID, op.ClaimEpoch),
 		),
-		asynq.MaxRetry(3),
+		asynq.MaxRetry(maxImageRetries),
 		asynq.Timeout(30*time.Minute),
 	))
 	return err

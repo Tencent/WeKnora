@@ -264,15 +264,19 @@ func TestPostProcessHandoffWaitsForDistinctImages(t *testing.T) {
 	started, err = store.StartImage(ctx, &b)
 	require.NoError(t, err)
 	require.True(t, started)
-	require.Equal(t, replay.ClaimEpoch, b.ClaimEpoch)
-	require.NoError(t, worker.checkAndFinalizeAllImages(ctx, b))
+	require.Greater(t, b.ClaimEpoch, replay.ClaimEpoch)
+	started, err = store.StartImage(ctx, &replay)
+	require.NoError(t, err)
+	require.False(t, started, "the replay cannot steal an in-flight image")
 	require.NoError(t, worker.checkAndFinalizeAllImages(ctx, replay))
+	require.Empty(t, h.queue.takeTasks(types.TypeKnowledgePostProcess))
+	require.NoError(t, worker.indexChunks(ctx, b, imageChunks(b), nil, types.JSONMap{}))
 	require.Len(t, h.queue.takeTasks(types.TypeKnowledgePostProcess), 1)
 	_, _, err = h.svc.spanTracker.OpenAttempt(ctx, doc.ID, "", doc)
 	require.NoError(t, err)
 	require.NoError(t, worker.indexChunks(ctx, b, imageChunks(b), nil, types.JSONMap{}))
 	require.NoError(t, h.db.Model(&types.Chunk{}).Where("chunk_type = ?", types.ChunkTypeImageOCR).Count(&count).Error)
-	require.EqualValues(t, 1, count)
+	require.EqualValues(t, 2, count)
 }
 
 func TestPostProcessHandoffOldManualProducerCannotSupersedeNewEdit(t *testing.T) {

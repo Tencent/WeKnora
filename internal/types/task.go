@@ -536,8 +536,9 @@ type ManualProcessPayload struct {
 
 // ImageMultimodalPayload represents the image multimodal processing task payload.
 type ImageMultimodalPayload struct {
-	PendingOpID int64 `json:"pending_op_id,omitempty"`
-	ClaimEpoch  int64 `json:"claim_epoch,omitempty"`
+	PendingOpID   int64 `json:"pending_op_id,omitempty"`
+	ClaimEpoch    int64 `json:"claim_epoch,omitempty"`
+	PriorFailures int   `json:"-"` // Read from the durable slot on acquisition, never from the broker.
 	TracingContext
 	TenantID        uint64 `json:"tenant_id"`
 	KnowledgeID     string `json:"knowledge_id"`

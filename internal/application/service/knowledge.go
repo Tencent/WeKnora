@@ -557,7 +557,7 @@ func (s *knowledgeService) isKnowledgeSourceReplaced(ctx context.Context, knowle
 // file_path back to a blob ReplaceKnowledgeFile may already have deleted.
 func (s *knowledgeService) updateKnowledgeUnlessSourceReplaced(ctx context.Context, knowledge *types.Knowledge) error {
 	if store, ok := s.repo.(repository.KnowledgeIndexStore); ok {
-		_, err := store.SaveParseProgress(ctx, knowledge, attemptFromCtx(ctx), false)
+		_, err := store.SaveParseProgress(ctx, knowledge, attemptFromCtx(ctx))
 		return err
 	}
 	if s.isKnowledgeSourceReplaced(ctx, knowledge) {

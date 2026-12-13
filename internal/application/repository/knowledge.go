@@ -720,6 +720,12 @@ func (r *knowledgeRepository) FinalizeSubtask(
 				return nil
 			}
 		}
+		if attempt <= 0 {
+			valid, err := lockDeliveryAttempt(tx, id, attempt)
+			if err != nil || !valid {
+				return err
+			}
+		}
 		var err error
 		promoted, err = finalizeSubtask(tx, id)
 		return err

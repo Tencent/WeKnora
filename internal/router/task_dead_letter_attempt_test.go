@@ -49,7 +49,7 @@ func TestDeadLetterCallbackRespectsSupersededAttempt(t *testing.T) {
 	sqlDB, err := db.DB()
 	require.NoError(t, err)
 	t.Cleanup(func() { require.NoError(t, sqlDB.Close()) })
-	require.NoError(t, db.AutoMigrate(&types.Knowledge{}))
+	require.NoError(t, db.AutoMigrate(&types.Knowledge{}, &types.KnowledgeProcessingSpan{}))
 	repo := repository.NewKnowledgeRepository(db)
 
 	for _, tc := range []struct {
@@ -67,11 +67,18 @@ func TestDeadLetterCallbackRespectsSupersededAttempt(t *testing.T) {
 		// Legacy payloads without an attempt cannot be compared, so the row
 		// is still failed (and no span is finalized).
 		{id: "legacy", payloadAttempt: 0, latestAttempt: 3, wantFailed: true},
+		{id: "legacy-over-versioned", payloadAttempt: 0, latestAttempt: 3, wantFailed: false},
 	} {
 		t.Run(tc.id, func(t *testing.T) {
 			require.NoError(t, db.Create(&types.Knowledge{
 				ID: tc.id, TenantID: 7, KnowledgeBaseID: "kb", ParseStatus: types.ParseStatusProcessing,
 			}).Error)
+			if tc.id == "legacy-over-versioned" {
+				require.NoError(t, db.Create(&types.KnowledgeProcessingSpan{
+					KnowledgeID: tc.id, Attempt: tc.latestAttempt, SpanID: "root", Kind: types.SpanKindRoot,
+					Metadata: types.JSONMap{"versioned_handoff": true},
+				}).Error)
+			}
 			tracker := &attemptTracker{latest: tc.latestAttempt}
 			callback := newDeadLetterKnowledgeFailer(transferFailureKnowledge{repo: repo}, tracker)
 			payload, err := json.Marshal(deadLetterKnowledgePayload{

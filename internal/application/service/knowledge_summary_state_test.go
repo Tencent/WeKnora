@@ -135,6 +135,7 @@ func (s *cancellingChunkService) ListChunksByKnowledgeID(context.Context, string
 
 func TestProcessSummaryGenerationKeepsCancelThatLandedMidRun(t *testing.T) {
 	db := setupKnowledgeSharedAccessDB(t)
+	require.NoError(t, db.AutoMigrate(&types.KnowledgeProcessingSpan{}))
 	seed := summaryKnowledge()
 	seed.PendingSubtasksCount = 1
 	seedKnowledge(t, db, seed)

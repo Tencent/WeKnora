@@ -13,6 +13,7 @@ import (
 	"time"
 	"unicode/utf8"
 
+	"github.com/Tencent/WeKnora/internal/application/repository"
 	"github.com/Tencent/WeKnora/internal/application/service"
 	"github.com/Tencent/WeKnora/internal/common"
 	"github.com/Tencent/WeKnora/internal/logger"
@@ -529,6 +530,15 @@ func newDeadLetterKnowledgeFailer(ks interfaces.KnowledgeService, tracker servic
 		}
 		// The row belongs to a newer run (a reparse cancelled this task or
 		// raced it): failing it would kill a run that is still healthy.
+		if tracker != nil && probe.Attempt <= 0 {
+			latest := tracker.LatestAttempt(ctx, probe.KnowledgeID)
+			if store, ok := repo.(repository.KnowledgeIndexStore); ok && latest > 0 {
+				allowed, err := store.AllowLegacyPostProcess(ctx, probe.KnowledgeID, latest)
+				if err != nil || !allowed {
+					return
+				}
+			}
+		}
 		if tracker != nil && probe.Attempt > 0 &&
 			tracker.LatestAttempt(ctx, probe.KnowledgeID) > probe.Attempt {
 			logger.Infof(ctx, "dead-letter callback: attempt %d of knowledge %s superseded, leaving row alone",

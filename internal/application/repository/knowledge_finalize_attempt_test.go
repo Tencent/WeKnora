@@ -189,11 +189,13 @@ func TestFinalizeSubtaskAttemptCheckSerializesWithNewSeedPostgres(t *testing.T) 
 }
 
 func TestFinalizeSubtaskAttemptLookupFailureDoesNotRelease(t *testing.T) {
-	db := setupKnowledgeTestDB(t) // No spans table: simulate a failed ownership read.
+	db := setupKnowledgeTestDB(t)
 	id := insertProcessingKnowledge(t, db)
 	repo := NewKnowledgeRepository(db)
 	_, err := repo.SetFinalizing(context.Background(), id, 2, 0)
 	require.NoError(t, err)
+	// Simulate an ownership read failure after the slots were allocated.
+	require.NoError(t, db.Migrator().DropTable(&types.KnowledgeProcessingSpan{}))
 	_, _, err = repo.FinalizeSubtask(context.Background(), id, 1)
 	require.Error(t, err)
 	var count int

@@ -18,12 +18,19 @@ import (
 type KnowledgeIndexStore interface {
 	CheckpointMovedParse(ctx context.Context, before, after *types.Knowledge,
 		root *types.KnowledgeProcessingSpan, setAttempt func(int) error) error
+	AdoptLegacyParse(ctx context.Context, k *types.Knowledge, root *types.KnowledgeProcessingSpan) (int, error)
 	AllowLegacyPostProcess(ctx context.Context, id string, attempt int) (bool, error)
-	SwapFileSource(ctx context.Context, k *types.Knowledge, path string, values map[string]any) error
-	SaveParseProgress(ctx context.Context, k *types.Knowledge, attempt int, replaced bool) (bool, error)
+	InstallFileSource(ctx context.Context, k *types.Knowledge, root *types.KnowledgeProcessingSpan,
+		values map[string]any) (FileRetirement, error)
+	RestoreFileSource(ctx context.Context, k *types.Knowledge, path string, attempt int, values map[string]any) error
+	SaveParseProgress(ctx context.Context, k *types.Knowledge, attempt int) (bool, error)
+	SaveAttemptSummary(ctx context.Context, k *types.Knowledge, attempt int,
+		create *types.Chunk, updates []*types.Chunk) (bool, error)
+	WithGraphAttempt(ctx context.Context, id string, attempt int, mutate func() error) error
 	FailPendingParse(ctx context.Context, k *types.Knowledge, attempt int) error
 	PublishTableChunks(ctx context.Context, k *types.Knowledge, attempt int, chunks []*types.Chunk) (bool, error)
 	StartImage(ctx context.Context, p *types.ImageMultimodalPayload) (bool, error)
+	ReleaseImage(ctx context.Context, p types.ImageMultimodalPayload) error
 	FinishImage(ctx context.Context, p types.ImageMultimodalPayload,
 		chunks []*types.Chunk) (*types.TaskPendingOp, bool, error)
 	PublishKnowledgeIndex(ctx context.Context, k *types.Knowledge, attempt int,
@@ -132,33 +139,197 @@ func (r *knowledgeRepository) FailPendingParse(ctx context.Context, k *types.Kno
 	})
 }
 
-// SwapFileSource fences both installing and rolling back a replacement. A
-// late failure must never restore an old path over a later replacement.
-func (r *knowledgeRepository) SwapFileSource(
-	ctx context.Context, k *types.Knowledge, path string, values map[string]any,
-) error {
-	q := r.db.WithContext(ctx).Model(&types.Knowledge{}).
-		Where("id = ? AND tenant_id = ? AND knowledge_base_id = ? AND file_path = ?",
-			k.ID, k.TenantID, k.KnowledgeBaseID, path)
-	if path == k.FilePath {
-		q = q.Where("updated_at = ?", k.UpdatedAt)
-	} else {
-		q = q.Where("parse_status IN ?", []string{types.ParseStatusPending, types.ParseStatusFailed})
+// FileRetirement captures exactly the old source's assets before another
+// replacement can publish to the same document ID.
+type FileRetirement struct {
+	Applied   bool
+	ChunkIDs  []string
+	ImageInfo []string
+}
+
+// InstallFileSource retires the previous file immediately, unlike an in-place
+// reparse. Never run document-wide cleanup after releasing this lock.
+func (r *knowledgeRepository) InstallFileSource(
+	ctx context.Context, k *types.Knowledge, root *types.KnowledgeProcessingSpan, values map[string]any,
+) (FileRetirement, error) {
+	var retired FileRetirement
+	if root.KnowledgeID != k.ID {
+		return retired, errors.New("parse root does not belong to replaced document")
 	}
-	res := q.Updates(values)
+	err := r.db.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
+		spans := knowledgeSpanRepository{db: tx}
+		if err := spans.CreateRoot(ctx, root, k); err != nil {
+			return err
+		}
+		values["storage_size"] = 0
+		values["description"] = ""
+		values["profile"] = nil
+		values["summary_status"] = types.SummaryStatusNone
+		if err := retireWikiIngest(ctx, tx, k); err != nil {
+			return err
+		}
+		values["processed_at"] = nil
+		values["pending_subtasks_count"] = 0
+		res := tx.Model(&types.Knowledge{}).
+			Where("id = ? AND tenant_id = ? AND knowledge_base_id = ? AND file_path = ? AND updated_at = ?",
+				k.ID, k.TenantID, k.KnowledgeBaseID, k.FilePath, k.UpdatedAt).Updates(values)
+		if res.Error != nil {
+			return res.Error
+		}
+		if res.RowsAffected != 1 {
+			return errors.New("source changed during file replacement")
+		}
+		if err := tx.Model(&types.Chunk{}).
+			Where("tenant_id = ? AND knowledge_id = ? AND image_info <> ''", k.TenantID, k.ID).
+			Pluck("image_info", &retired.ImageInfo).Error; err != nil {
+			return err
+		}
+		if err := retireIndexChunks(ctx, tx, k, &retired.ChunkIDs); err != nil {
+			return err
+		}
+		if err := applyIndexStorageDelta(tx, k.TenantID, -k.StorageSize); err != nil {
+			return err
+		}
+		_, err := spans.CancelOpenSpansBeforeAttempt(ctx, k.ID, root.Attempt,
+			"ATTEMPT_SUPERSEDED", "superseded by a replaced file")
+		retired.Applied = err == nil
+		return err
+	})
+	return retired, err
+}
+
+// RestoreFileSource may undo only the installation that failed to enqueue.
+// A new reparse can own the very same path.
+func (r *knowledgeRepository) RestoreFileSource(
+	ctx context.Context, k *types.Knowledge, path string, attempt int, values map[string]any,
+) error {
+	return r.db.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
+		valid, err := lockCurrentAttempt(tx, k.ID, attempt)
+		if err != nil {
+			return err
+		}
+		if !valid {
+			return errors.New("file replacement superseded")
+		}
+		res := tx.Model(&types.Knowledge{}).
+			Where("id = ? AND tenant_id = ? AND knowledge_base_id = ? AND file_path = ?",
+				k.ID, k.TenantID, k.KnowledgeBaseID, path).
+			Where("parse_status IN ?", []string{types.ParseStatusPending, types.ParseStatusFailed}).
+			Updates(values)
+		if res.Error != nil {
+			return res.Error
+		}
+		if res.RowsAffected != 1 {
+			return errors.New("source changed during file replacement")
+		}
+		return nil
+	})
+}
+
+func retireIndexChunks(ctx context.Context, tx *gorm.DB, k *types.Knowledge, ids *[]string) error {
+	if err := tx.Model(&types.Chunk{}).Where("tenant_id = ? AND knowledge_id = ?", k.TenantID, k.ID).
+		Pluck("id", ids).Error; err != nil {
+		return err
+	}
+	return (&chunkRepository{db: tx}).DeleteChunksByKnowledgeID(ctx, k.TenantID, k.ID)
+}
+
+func applyIndexStorageDelta(tx *gorm.DB, tenantID uint64, delta int64) error {
+	if delta == 0 {
+		return nil
+	}
+	q := tx.Model(&types.Tenant{}).Where("id = ?", tenantID)
+	if delta > 0 {
+		q = q.Where("storage_quota <= 0 OR storage_used + ? <= storage_quota", delta)
+	}
+	res := q.UpdateColumn("storage_used",
+		gorm.Expr("CASE WHEN storage_used + ? < 0 THEN 0 ELSE storage_used + ? END", delta, delta))
 	if res.Error != nil {
 		return res.Error
 	}
 	if res.RowsAffected != 1 {
-		return errors.New("source changed during file replacement")
+		return errors.New("tenant missing or storage quota exceeded during publication")
 	}
 	return nil
+}
+
+// Wiki ingest is keyed by document, not attempt. Scrub it only while the
+// pending transition still owns the document. Retracts must survive.
+func retireWikiIngest(ctx context.Context, tx *gorm.DB, k *types.Knowledge) error {
+	return (&taskPendingOpsRepository{db: tx}).DeleteByDedupKey(ctx, types.TypeWikiIngest,
+		types.TaskScopeKnowledgeBase, k.KnowledgeBaseID, k.ID, "ingest")
+}
+
+// Graph nodes are identified by document ID. Keep the attempt fence until
+// each bounded mutation finishes so a newer root cannot publish in between.
+func (r *knowledgeRepository) WithGraphAttempt(
+	ctx context.Context, id string, attempt int, mutate func() error,
+) error {
+	return r.db.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
+		valid, err := lockDeliveryAttempt(tx, id, attempt)
+		if err != nil || !valid {
+			return err
+		}
+		return mutate()
+	})
+}
+
+// SaveAttemptSummary prevents a late LLM response (including a retryable
+// failure) from overwriting the replacement document's profile.
+func (r *knowledgeRepository) SaveAttemptSummary(
+	ctx context.Context, k *types.Knowledge, attempt int, create *types.Chunk, updates []*types.Chunk,
+) (bool, error) {
+	saved := false
+	err := r.db.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
+		valid, err := lockDeliveryAttempt(tx, k.ID, attempt)
+		if err != nil || !valid {
+			return err
+		}
+		res := tx.Model(&types.Knowledge{}).
+			Where("tenant_id = ? AND knowledge_base_id = ? AND id = ?", k.TenantID, k.KnowledgeBaseID, k.ID).
+			Updates(map[string]any{
+				"description": k.Description, "profile": k.Profile,
+				"summary_status": k.SummaryStatus, "updated_at": k.UpdatedAt,
+			})
+		if res.Error != nil || res.RowsAffected != 1 {
+			return res.Error
+		}
+		if create != nil {
+			if create.TenantID != k.TenantID || create.KnowledgeID != k.ID ||
+				create.KnowledgeBaseID != k.KnowledgeBaseID || create.ChunkType != types.ChunkTypeSummary {
+				return errors.New("summary chunk does not belong to published document")
+			}
+			if err := (&chunkRepository{db: tx}).CreateChunks(ctx, []*types.Chunk{create}); err != nil {
+				return err
+			}
+		}
+		for _, c := range updates {
+			// Save would insert a missing chunk, reviving a retired summary.
+			res := tx.Model(&types.Chunk{}).
+				Where("tenant_id = ? AND knowledge_base_id = ?", k.TenantID, k.KnowledgeBaseID).
+				Where("knowledge_id = ?", k.ID).
+				Where("id = ? AND chunk_type = ?", c.ID, types.ChunkTypeSummary).
+				Updates(map[string]any{
+					"content": c.Content, "source_content": c.SourceContent,
+					"is_enabled": c.IsEnabled, "updated_at": c.UpdatedAt,
+				})
+			if res.Error != nil {
+				return res.Error
+			}
+			if res.RowsAffected != 1 {
+				return errors.New("summary chunk changed during refresh")
+			}
+		}
+		saved = true
+		return nil
+	})
+	return saved && err == nil, err
 }
 
 // SaveParseProgress only updates worker-owned columns. A stale worker must not
 // restore old source metadata, quota, enablement or a user-edited title.
 func (r *knowledgeRepository) SaveParseProgress(
-	ctx context.Context, k *types.Knowledge, attempt int, replaced bool,
+	ctx context.Context, k *types.Knowledge, attempt int,
 ) (bool, error) {
 	saved := false
 	err := r.withParseOwner(ctx, k, attempt, func(tx *gorm.DB, current *types.Knowledge) error {
@@ -168,11 +339,8 @@ func (r *knowledgeRepository) SaveParseProgress(
 		}
 		if k.ParseStatus == types.ParseStatusPending {
 			values["pending_subtasks_count"] = 0
-			if replaced {
-				values["storage_size"] = k.StorageSize
-				values["description"] = ""
-				values["processed_at"] = nil
-				values["embedding_model_id"] = k.EmbeddingModelID
+			if err := retireWikiIngest(ctx, tx, current); err != nil {
+				return err
 			}
 		}
 		// Preserve user edits while filling in previously missing URL metadata.
@@ -217,14 +385,10 @@ func (r *knowledgeRepository) PublishKnowledgeIndex(
 				return errors.New("chunk does not belong to published document")
 			}
 		}
-		if err := tx.Model(&types.Chunk{}).Where("tenant_id = ? AND knowledge_id = ?", k.TenantID, k.ID).
-			Pluck("id", &result.Retired).Error; err != nil {
+		if err := retireIndexChunks(ctx, tx, k, &result.Retired); err != nil {
 			return err
 		}
 		repo := chunkRepository{db: tx}
-		if err := repo.DeleteChunksByKnowledgeID(ctx, k.TenantID, k.ID); err != nil {
-			return err
-		}
 		// Superseded-row GC compares replacement.created_at to old.deleted_at.
 		now := time.Now().UTC()
 		for _, c := range chunks {
@@ -235,23 +399,13 @@ func (r *knowledgeRepository) PublishKnowledgeIndex(
 			return fmt.Errorf("publish chunks: %w", err)
 		}
 		result.StorageDelta = k.StorageSize - current.StorageSize
-		if delta := result.StorageDelta; delta != 0 {
-			q := tx.Model(&types.Tenant{}).Where("id = ?", k.TenantID)
-			if delta > 0 {
-				q = q.Where("storage_quota <= 0 OR storage_used + ? <= storage_quota", delta)
-			}
-			res := q.UpdateColumn("storage_used",
-				gorm.Expr("CASE WHEN storage_used + ? < 0 THEN 0 ELSE storage_used + ? END", delta, delta))
-			if res.Error != nil {
-				return res.Error
-			}
-			if res.RowsAffected != 1 {
-				return errors.New("tenant missing or storage quota exceeded during publication")
-			}
+		if err := applyIndexStorageDelta(tx, k.TenantID, result.StorageDelta); err != nil {
+			return err
 		}
 		values := map[string]any{
 			"storage_size": k.StorageSize, "parse_status": k.ParseStatus, "summary_status": k.SummaryStatus,
-			"enable_status": k.EnableStatus, "embedding_model_id": k.EmbeddingModelID, "description": k.Description,
+			"enable_status": k.EnableStatus, "embedding_model_id": k.EmbeddingModelID,
+			"description": k.Description, "profile": k.Profile,
 			"processed_at": k.ProcessedAt, "updated_at": now, "error_message": k.ErrorMessage,
 		}
 		if k.Type == "file_url" && downloadedPath != "" {
@@ -297,6 +451,45 @@ func (r *knowledgeRepository) PublishKnowledgeIndex(
 	return result, err
 }
 
+// AdoptLegacyParse decides ownership under the same lock as CreateRoot.
+// A pre-upgrade retry can reuse its adopted root, but must never allocate a
+// newer attempt over a task that already has an explicit version.
+func (r *knowledgeRepository) AdoptLegacyParse(
+	ctx context.Context, k *types.Knowledge, root *types.KnowledgeProcessingSpan,
+) (int, error) {
+	var attempt int
+	err := r.db.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
+		if err := lockParseAttempt(tx, k.ID); err != nil {
+			return err
+		}
+		var latest types.KnowledgeProcessingSpan
+		if err := tx.Select("attempt", "metadata").
+			Where("knowledge_id = ? AND kind = ?", k.ID, types.SpanKindRoot).
+			Order("attempt DESC").Limit(1).Find(&latest).Error; err != nil {
+			return err
+		}
+		if latest.Metadata["versioned_handoff"] == true {
+			if latest.Metadata["adopted_legacy"] == true {
+				attempt = latest.Attempt
+			}
+			return nil
+		}
+		spans := knowledgeSpanRepository{db: tx}
+		if root.Metadata == nil {
+			root.Metadata = types.JSONMap{}
+		}
+		root.Metadata["adopted_legacy"] = true
+		if err := spans.CreateRoot(ctx, root, k); err != nil {
+			return err
+		}
+		attempt = root.Attempt
+		_, err := spans.CancelOpenSpansBeforeAttempt(ctx, k.ID, attempt,
+			"ATTEMPT_SUPERSEDED", "superseded by a legacy parse")
+		return err
+	})
+	return attempt, err
+}
+
 // AllowLegacyPostProcess prevents a pre-upgrade task from borrowing a
 // versioned root while it is still building a replacement index.
 func (r *knowledgeRepository) AllowLegacyPostProcess(ctx context.Context, id string, attempt int) (bool, error) {
@@ -306,19 +499,33 @@ func (r *knowledgeRepository) AllowLegacyPostProcess(ctx context.Context, id str
 	return root.Metadata["versioned_handoff"] != true, err
 }
 
+// Unversioned deliveries can finish pre-upgrade work only. Recheck under
+// the root lock even if a service already checked before doing slow work.
+func lockDeliveryAttempt(tx *gorm.DB, id string, attempt int) (bool, error) {
+	if attempt > 0 {
+		return lockCurrentAttempt(tx, id, attempt)
+	}
+	if err := lockParseAttempt(tx, id); err != nil {
+		return false, err
+	}
+	ctx := tx.Statement.Context
+	latest, err := (&knowledgeSpanRepository{db: tx}).LatestAttempt(ctx, id)
+	if err != nil || latest == 0 {
+		return err == nil, err
+	}
+	return (&knowledgeRepository{db: tx}).AllowLegacyPostProcess(ctx, id, latest)
+}
+
 // commitPostProcess acknowledges the outbox entry in the same transaction as
 // the processing -> finalizing/completed CAS. An enqueue ACK alone cannot
 // guarantee delivery, particularly when Lite restarts with an empty queue.
 func commitPostProcess(db *gorm.DB, id string, attempt int, apply func(*gorm.DB) (bool, error)) (bool, error) {
 	var promoted bool
 	err := db.Transaction(func(tx *gorm.DB) error {
-		if attempt > 0 {
-			valid, err := lockCurrentAttempt(tx, id, attempt)
-			if err != nil || !valid {
-				return err
-			}
+		valid, err := lockDeliveryAttempt(tx, id, attempt)
+		if err != nil || !valid {
+			return err
 		}
-		var err error
 		promoted, err = apply(tx)
 		if err != nil || !promoted || attempt <= 0 {
 			return err
@@ -352,22 +559,63 @@ func pendingImages(db *gorm.DB, p types.ImageMultimodalPayload) *gorm.DB {
 // StartImage fences replays and extends the delivery lease over the image
 // handler's 30-minute timeout. Older deliveries must not drain the new lease.
 func (r *knowledgeRepository) StartImage(ctx context.Context, p *types.ImageMultimodalPayload) (bool, error) {
-	// A broker backlog may outlast several delivery leases. A queued copy can
-	// take the current lease until a worker actually starts that delivery.
+	// A backlogged delivery may take a newer waiting lease. Always issue a new
+	// epoch on start, including to the newest delivery. No queued payload can
+	// then acknowledge the worker's slot or bypass its in-flight deadline.
 	now := time.Now().UTC()
 	var claimed types.TaskPendingOp
 	q := pendingImages(r.db.WithContext(ctx), *p).Model(&claimed)
-	res := q.Clauses(clause.Returning{Columns: []clause.Column{{Name: "claim_epoch"}}}).
-		Where("id = ? AND (claim_epoch = ? OR (claim_epoch > ? AND claimed_at <= ?))",
-			p.PendingOpID, p.ClaimEpoch, p.ClaimEpoch, now).
+	res := q.Clauses(clause.Returning{Columns: []clause.Column{{Name: "claim_epoch"}, {Name: "fail_count"}}}).
+		Where("id = ? AND claim_epoch >= ? AND (claimed_at IS NULL OR claimed_at <= ?)",
+			p.PendingOpID, p.ClaimEpoch, now).
 		Where(`EXISTS (SELECT 1 FROM knowledges k WHERE k.id = ? AND k.tenant_id = ?
         AND k.knowledge_base_id = ? AND k.deleted_at IS NULL AND k.parse_status = ?)`,
 			p.KnowledgeID, p.TenantID, p.KnowledgeBaseID, types.ParseStatusProcessing).
-		UpdateColumn("claimed_at", now.Add(30*time.Minute))
+		UpdateColumns(map[string]any{
+			"claimed_at": now.Add(30 * time.Minute), "claim_epoch": gorm.Expr("claim_epoch + 1"),
+		})
 	if res.RowsAffected == 1 {
 		p.ClaimEpoch = claimed.ClaimEpoch
+		p.PriorFailures = claimed.FailCount
 	}
 	return res.RowsAffected == 1, res.Error
+}
+
+// ReleaseImage allows a broker retry immediately. A crash instead leaves the
+// slot leased until recovery. Count failed executions, never time in the queue.
+func (r *knowledgeRepository) ReleaseImage(ctx context.Context, p types.ImageMultimodalPayload) error {
+	return pendingImages(r.db.WithContext(ctx), p).
+		Where("id = ? AND claim_epoch = ?", p.PendingOpID, p.ClaimEpoch).
+		UpdateColumns(map[string]any{
+			"claimed_at": time.Now().UTC(), "claim_epoch": gorm.Expr("claim_epoch + 1"),
+			"fail_count": gorm.Expr("fail_count + 1"),
+		}).Error
+}
+
+// A pre-upgrade image may be halfway through OCR when a new parse starts.
+// Check its source again under the publication lock, including older payloads
+// that carry no attempt. Their original fan-in still lives in Redis.
+func lockImageAttempt(tx *gorm.DB, p types.ImageMultimodalPayload) (bool, error) {
+	if p.PendingOpID != 0 {
+		return lockCurrentAttempt(tx, p.KnowledgeID, p.Attempt)
+	}
+	if err := lockParseAttempt(tx, p.KnowledgeID); err != nil {
+		return false, err
+	}
+	ctx := tx.Statement.Context
+	latest, err := (&knowledgeSpanRepository{db: tx}).LatestAttempt(ctx, p.KnowledgeID)
+	if err != nil || (p.Attempt > 0 && latest != p.Attempt) {
+		return false, err
+	}
+	allowed, err := (&knowledgeRepository{db: tx}).AllowLegacyPostProcess(ctx, p.KnowledgeID, latest)
+	if err != nil || !allowed || p.ChunkID == "" {
+		return allowed, err
+	}
+	var parents int64
+	err = tx.Model(&types.Chunk{}).
+		Where("id = ? AND knowledge_id = ? AND knowledge_base_id = ? AND tenant_id = ?",
+			p.ChunkID, p.KnowledgeID, p.KnowledgeBaseID, p.TenantID).Count(&parents).Error
+	return parents == 1, err
 }
 
 // FinishImage deletes exactly one durable slot. The last one makes the
@@ -380,7 +628,7 @@ func (r *knowledgeRepository) FinishImage(
 	var ready *types.TaskPendingOp
 	applied := false
 	err := r.db.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
-		valid, err := lockCurrentAttempt(tx, p.KnowledgeID, p.Attempt)
+		valid, err := lockImageAttempt(tx, p)
 		if err != nil || !valid {
 			return err
 		}
@@ -394,10 +642,12 @@ func (r *knowledgeRepository) FinishImage(
 		if err != nil {
 			return err
 		}
-		res := pendingImages(tx, p).Where("id = ? AND claim_epoch = ?", p.PendingOpID, p.ClaimEpoch).
-			Delete(&types.TaskPendingOp{})
-		if res.Error != nil || res.RowsAffected == 0 {
-			return res.Error
+		if p.PendingOpID != 0 {
+			res := pendingImages(tx, p).Where("id = ? AND claim_epoch = ?", p.PendingOpID, p.ClaimEpoch).
+				Delete(&types.TaskPendingOp{})
+			if res.Error != nil || res.RowsAffected == 0 {
+				return res.Error
+			}
 		}
 		for _, c := range chunks {
 			if c == nil || c.TenantID != p.TenantID || c.KnowledgeID != p.KnowledgeID ||
@@ -409,6 +659,10 @@ func (r *knowledgeRepository) FinishImage(
 			if err := (&chunkRepository{db: tx}).CreateChunks(ctx, chunks); err != nil {
 				return err
 			}
+		}
+		if p.PendingOpID == 0 {
+			applied = true
+			return nil
 		}
 		var count int64
 		if err := pendingImages(tx, p).Count(&count).Error; err != nil || count > 0 {

@@ -105,7 +105,7 @@ func TestParsePublicationFencesWritersAndCompletion(t *testing.T) {
 			require.NoError(t, err)
 			require.False(t, result.Applied)
 			doc.ParseStatus = types.ParseStatusFailed
-			saved, err := store.SaveParseProgress(ctx, doc, 2, false)
+			saved, err := store.SaveParseProgress(ctx, doc, 2)
 			require.NoError(t, err)
 			require.False(t, saved)
 			var tenant types.Tenant
@@ -153,7 +153,7 @@ func TestParsePublicationGuardsTableSummariesAndLateErrors(t *testing.T) {
 			doc.ParseStatus = types.ParseStatusFailed
 			doc.ErrorMessage = "queue timeout"
 			require.NoError(t, store.FailPendingParse(ctx, doc, 2))
-			saved, err := store.SaveParseProgress(ctx, doc, 1, false)
+			saved, err := store.SaveParseProgress(ctx, doc, 1)
 			require.NoError(t, err)
 			require.False(t, saved)
 			current, err := repo.GetKnowledgeByID(ctx, 1, id)
@@ -247,6 +247,17 @@ func TestParsePublicationFencesReplacedFilesAndImages(t *testing.T) {
 			started, err := store.StartImage(ctx, &p)
 			require.NoError(t, err)
 			require.True(t, started)
+			prior := p
+			require.NoError(t, store.ReleaseImage(ctx, p))
+			started, err = store.StartImage(ctx, &p)
+			require.NoError(t, err)
+			require.True(t, started)
+			require.Equal(t, 1, p.PriorFailures)
+			require.Greater(t, p.ClaimEpoch, prior.ClaimEpoch)
+			require.NoError(t, store.ReleaseImage(ctx, prior))
+			started, err = store.StartImage(ctx, &prior)
+			require.NoError(t, err)
+			require.False(t, started)
 			seedFinalizerSpan(t, db, id, 2)
 			late := &types.Chunk{
 				ID: uuid.NewString(), TenantID: 1, KnowledgeBaseID: doc.KnowledgeBaseID,
@@ -262,15 +273,106 @@ func TestParsePublicationFencesReplacedFilesAndImages(t *testing.T) {
 
 			doc, err = repo.GetKnowledgeByID(ctx, 1, id)
 			require.NoError(t, err)
-			require.NoError(t, store.SwapFileSource(ctx, doc, doc.FilePath, map[string]any{
+			root := &types.KnowledgeProcessingSpan{
+				KnowledgeID: doc.ID, Kind: types.SpanKindRoot, SpanID: uuid.NewString(),
+				Name: "knowledge_processing", Status: types.SpanStatusRunning,
+			}
+			_, err = store.InstallFileSource(ctx, doc, root, map[string]any{
 				"file_path": "current.pdf", "parse_status": types.ParseStatusPending,
-			}))
-			require.Error(t, store.SwapFileSource(ctx, doc, "superseded.pdf", map[string]any{
+			})
+			require.NoError(t, err)
+			require.Error(t, store.RestoreFileSource(ctx, doc, "superseded.pdf", root.Attempt, map[string]any{
 				"file_path": "retired.pdf",
 			}))
 			current, err := repo.GetKnowledgeByID(ctx, 1, id)
 			require.NoError(t, err)
 			require.Equal(t, "current.pdf", current.FilePath)
+		})
+	}
+}
+
+func TestParsePublicationLegacyWorkersCannotCommitToNewAttempt(t *testing.T) {
+	for _, backend := range []string{"sqlite", "postgres"} {
+		t.Run(backend, func(t *testing.T) {
+			ctx := context.Background()
+			db := publicationDB(t, backend)
+			require.NoError(t, db.AutoMigrate(&types.TaskPendingOp{}, &types.Chunk{}))
+			id := seedFinalizerKnowledge(t, db)
+			repo := NewKnowledgeRepository(db)
+			store := repo.(KnowledgeIndexStore)
+			doc, err := repo.GetKnowledgeByID(ctx, 1, id)
+			require.NoError(t, err)
+			root := func() *types.KnowledgeProcessingSpan {
+				return &types.KnowledgeProcessingSpan{
+					KnowledgeID: id, Kind: types.SpanKindRoot, SpanID: uuid.NewString(),
+					Name: "knowledge_processing", Status: types.SpanStatusRunning,
+				}
+			}
+			seedFinalizerSpan(t, db, id, 1)
+			for range 2 {
+				legacy, err := store.AdoptLegacyParse(ctx, doc, root())
+				require.NoError(t, err)
+				require.Equal(t, 2, legacy, "retry must reuse the adopted attempt")
+			}
+			active := root()
+			require.NoError(t, NewKnowledgeSpanRepository(db).CreateRoot(ctx, active, doc))
+			require.Equal(t, 3, active.Attempt)
+			legacy, err := store.AdoptLegacyParse(ctx, doc, root())
+			require.NoError(t, err)
+			require.Zero(t, legacy)
+			wiki := &types.TaskPendingOp{
+				TenantID: doc.TenantID, TaskType: types.TypeWikiIngest, Scope: types.TaskScopeKnowledgeBase,
+				ScopeID: doc.KnowledgeBaseID, DedupKey: id, Op: "ingest", Payload: []byte("{}"),
+			}
+			require.NoError(t, db.Create(wiki).Error)
+			doc.ParseStatus = types.ParseStatusPending
+			applied, err := store.SaveParseProgress(ctx, doc, 2)
+			require.NoError(t, err)
+			require.False(t, applied)
+			require.NoError(t, db.First(&types.TaskPendingOp{}, wiki.ID).Error)
+			require.NoError(t, store.WithGraphAttempt(ctx, id, 2, func() error {
+				t.Fatal("stale cleanup reached the graph")
+				return nil
+			}))
+			summary := &types.Chunk{
+				ID: uuid.NewString(), TenantID: doc.TenantID, KnowledgeBaseID: doc.KnowledgeBaseID,
+				KnowledgeID: id, ChunkType: types.ChunkTypeSummary, Content: "current",
+			}
+			doc.Description = "current"
+			applied, err = store.SaveAttemptSummary(ctx, doc, active.Attempt, summary, nil)
+			require.NoError(t, err)
+			require.True(t, applied)
+			doc.Description, summary.Content = "refreshed", "refreshed"
+			applied, err = store.SaveAttemptSummary(ctx, doc, active.Attempt, nil, []*types.Chunk{summary})
+			require.NoError(t, err)
+			require.True(t, applied)
+			doc.Description, summary.Content = "stale", "stale"
+			for _, attempt := range []int{0, 2} {
+				applied, err = store.SaveAttemptSummary(ctx, doc, attempt, nil, []*types.Chunk{summary})
+				require.NoError(t, err)
+				require.False(t, applied)
+			}
+			var current types.Chunk
+			require.NoError(t, db.First(&current, "id = ?", summary.ID).Error)
+			require.Equal(t, "refreshed", current.Content)
+			fresh, err := repo.GetKnowledgeByID(ctx, doc.TenantID, id)
+			require.NoError(t, err)
+			require.Equal(t, "refreshed", fresh.Description)
+			_, applied, err = store.FinishImage(ctx, types.ImageMultimodalPayload{
+				TenantID: 1, KnowledgeID: id, KnowledgeBaseID: doc.KnowledgeBaseID,
+			}, nil)
+			require.NoError(t, err)
+			require.False(t, applied)
+			ok, err := repo.SetFinalizing(ctx, id, 1, 0)
+			require.NoError(t, err)
+			require.False(t, ok)
+			ok, err = repo.SetFinalizing(ctx, id, 1, active.Attempt)
+			require.NoError(t, err)
+			require.True(t, ok)
+			count, promoted, err := repo.FinalizeSubtask(ctx, id, 0)
+			require.NoError(t, err)
+			require.False(t, promoted)
+			require.Equal(t, 1, count)
 		})
 	}
 }

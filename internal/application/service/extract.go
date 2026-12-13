@@ -379,13 +379,30 @@ func (s *ChunkExtractService) Handle(ctx context.Context, t *asynq.Task) error {
 	for _, node := range graph.Node {
 		node.Chunks = []string{chunk.ID}
 	}
-	if err = s.graphEngine.AddGraph(ctx,
-		types.NameSpace{KnowledgeBase: chunk.KnowledgeBaseID, Knowledge: chunk.KnowledgeID},
-		[]*types.GraphData{graph},
-	); err != nil {
+	graphCtx, cancel := context.WithTimeout(ctx, 30*time.Second)
+	defer cancel()
+	added := false
+	add := func() error {
+		ns := types.NameSpace{KnowledgeBase: chunk.KnowledgeBaseID, Knowledge: chunk.KnowledgeID}
+		if err := s.graphEngine.AddGraph(graphCtx, ns, []*types.GraphData{graph}); err != nil {
+			return err
+		}
+		added = true
+		return nil
+	}
+	if store, ok := s.knowledgeRepo.(repository.KnowledgeIndexStore); ok {
+		err = store.WithGraphAttempt(graphCtx, chunk.KnowledgeID, p.Attempt, add)
+	} else {
+		err = add()
+	}
+	if err != nil {
 		logger.Errorf(ctx, "failed to add graph: %v", err)
 		handleErr = err
 		return err
+	}
+	if !added {
+		graphOut["skipped"] = "attempt_superseded"
+		return nil
 	}
 	graphOut["nodes_added"] = len(graph.Node)
 	graphOut["relations_added"] = len(graph.Relation)
