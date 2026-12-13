@@ -985,6 +985,7 @@ export default {
     "browserAction": "浏览器操作",
     "capabilitiesTitle": "智能体可以",
     "captureScreenshot": "截取网页画面",
+    "checkExtension": "检查并更新扩展",
     "clickPage": "点击元素",
     "closeTab": "关闭标签页",
     "commandBusy": "上一条浏览器操作尚未结束，请等待完成后继续。",

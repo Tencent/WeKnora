@@ -985,6 +985,7 @@ export default {
     "browserAction": "Browser action",
     "capabilitiesTitle": "Your agent can",
     "captureScreenshot": "Capture screenshot",
+    "checkExtension": "Check for extension updates",
     "clickPage": "Click element",
     "closeTab": "Close tab",
     "commandBusy": "The previous browser command is still running. Wait before continuing.",
