@@ -410,6 +410,7 @@ import { ensureLiteralSingleTildeOnGlobalMarked } from '@/utils/markedLiteralTil
 import { MessagePlugin } from 'tdesign-vue-next'
 import WikiDocumentRecovery from './WikiDocumentRecovery.vue'
 import WikiSidebar from './WikiSidebar.vue'
+import { useWikiReaderNavigation } from './useWikiReaderNavigation'
 import { sanitizeMarkdownHTML } from '@/utils/security'
 import WikiMarkdownBody from './WikiMarkdownBody.vue'
 import WikiEmptyState from './WikiEmptyState.vue'
@@ -476,7 +477,22 @@ const emit = defineEmits<{
 
 const sidebar = ref<InstanceType<typeof WikiSidebar> | null>(null)
 const hasContentPages = computed(() => sidebar.value?.hasContentPages ?? false)
-const selectedPage = ref<WikiPage | null>(null)
+
+const {
+  selectedPage, activeSystemView, navHistory, navFromSystemView, navigating,
+  pageIssues, showIssuesBox, loadPageIssues, navigateToSlug, refreshSelectedPage,
+  clearSelection, openIndexView, goBack,
+} = useWikiReaderNavigation({
+  async fetchPage(slug) {
+    const res = await getWikiPage(props.knowledgeBaseId, slug)
+    return res.data ?? res
+  },
+  async fetchIssues(slug) {
+    const res = await listWikiIssues(props.knowledgeBaseId, slug, 'pending')
+    return res.data ?? res ?? []
+  },
+  ensureIndex,
+})
 
 // Index view state. The reader renders an incrementally-built markdown
 // string rather than a structured list — opening the view loads intro
@@ -510,12 +526,7 @@ const INDEX_SECTION_ORDER = [
   'synthesis',
   'comparison',
 ] as const
-// activeSystemView lets the reader toggle between a regular wiki page and the
-// virtual index overview. Entering the index clears the selected page, and
-// picking a page clears the system view flag.
-const activeSystemView = ref<'' | 'index'>('')
 
-const pageIssues = ref<WikiPageIssue[]>([])
 const readingAssistantActions = computed(() => {
   const source = JSON.stringify({ knowledge_base_id: props.knowledgeBaseId, wiki_slug: selectedPage.value?.slug });
   return [
@@ -524,7 +535,6 @@ const readingAssistantActions = computed(() => {
     { key: 'faq', label: t('assistant.actions.extractFaq'), query: t('assistant.prompts.extractFaq', { source }) },
   ];
 })
-const showIssuesBox = ref(false)
 useAssistantPageContext(() => {
   const page = selectedPage.value
   if (!page) return null
@@ -561,8 +571,7 @@ async function navigateToSlugAndFix(slug: string) {
   if (props.view === 'graph') {
     void graphView.value?.selectPage(slug)
   } else {
-    await navigateToSlug(slug)
-    showIssuesBox.value = true
+    if (await navigateToSlug(slug)) showIssuesBox.value = true
   }
 }
 
@@ -577,15 +586,6 @@ async function handleGlobalIssueIgnore(issueId: string) {
     console.error('Failed to update issue status:', e)
   }
 }
-
-const navHistory = ref<WikiPage[]>([])
-// navFromSystemView remembers that the user was viewing the Index when they
-// clicked into a slug, so goBack can restore it
-// once the page-level history stack is empty. We keep this parallel to
-// navHistory rather than widening its element type — navHistory is
-// consumed everywhere as `WikiPage[]` and that contract stays cleaner
-// if the system-view sentinel lives in its own ref.
-const navFromSystemView = ref<'' | 'index'>('')
 
 // Pipeline ingest stores source_refs as bare knowledge IDs (see wiki_ingest_batch)
 // so filenames do not leak into LLM citation strings. Resolve titles for display.
@@ -757,23 +757,15 @@ async function loadIndex() {
   }
 }
 
-// openIndexView switches the reader into the markdown-rendered index
-// overview. Re-uses the intro already fetched during loadPages(); only
-// re-fetches on first ever open or if a prior attempt failed.
-async function openIndexView() {
-  selectedPage.value = null
-  activeSystemView.value = 'index'
-  if (!indexMarkdown.value) {
-    indexLoading.value = true
-    try {
-      await loadIndex()
-    } finally {
-      indexLoading.value = false
-    }
+// The pinned index normally has its intro by the time the reader opens.
+async function ensureIndex() {
+  if (indexMarkdown.value || indexLoading.value) return
+  indexLoading.value = true
+  try {
+    await loadIndex()
+  } finally {
+    indexLoading.value = false
   }
-  // Observer is mounted/unmounted from a watch on activeSystemView
-  // + indexSentinelRef below, so nothing else to do here — entering
-  // the view is a render-time concern.
 }
 
 function appendIndexDirectoryLines(items: WikiIndexEntryDTO[]): string {
@@ -926,7 +918,7 @@ onUnmounted(() => {
 
 async function loadPages() {
   await Promise.all([loadIndex(), sidebar.value?.reload()])
-  if (selectedPage.value || activeSystemView.value) return
+  if (unmounted || navigating.value || selectedPage.value || activeSystemView.value) return
   const slug = route.query.slug
   if (typeof slug === 'string' && slug) {
     void navigateToSlug(slug)
@@ -934,11 +926,14 @@ async function loadPages() {
     void openIndexView()
   }
 }
+
+let unmounted = false
 let statsTimer: ReturnType<typeof setInterval> | null = null
 
 async function loadStats() {
   try {
     const res = await getWikiStats(props.knowledgeBaseId)
+    if (unmounted) return
     stats.value = (res as any).data || res as any
     void recoveryPanel.value?.refresh(!!statsTimer && !stats.value?.pending_tasks && !stats.value?.is_active)
 
@@ -1016,7 +1011,8 @@ function cancelEditPage() {
 
 async function savePageEdit(versionOverride?: number) {
   if (!selectedPage.value) return
-  const slug = selectedPage.value.slug
+  const page = selectedPage.value
+  const slug = page.slug
   savingPage.value = true
   try {
     const res = await updateWikiPage(props.knowledgeBaseId, slug, {
@@ -1026,13 +1022,15 @@ async function savePageEdit(versionOverride?: number) {
       version: versionOverride ?? editBaseVersion.value,
     })
     const updated = ((res as any).data || res) as WikiPage
+    sidebar.value?.updatePageTitle(slug, updated.title)
+    if (selectedPage.value !== page) return
     // Updates omit the display-only titles; retain the current detail map.
     selectedPage.value = { ...selectedPage.value, ...updated }
     editingPage.value = false
     editConflictVersion.value = null
-    sidebar.value?.updatePageTitle(slug, updated.title)
     MessagePlugin.success(t('knowledgeEditor.wikiBrowser.editSaveSuccess'))
   } catch (e: any) {
+    if (selectedPage.value !== page) return
     // The request interceptor rejects with a flattened { status, message,
     // ...body } object, so the conflict payload sits on `e` directly.
     if (e?.status === 409) {
@@ -1051,7 +1049,9 @@ async function savePageEdit(versionOverride?: number) {
 async function overwriteSavePage() {
   if (!selectedPage.value) return
   try {
-    const res = await getWikiPage(props.knowledgeBaseId, selectedPage.value.slug)
+    const page = selectedPage.value
+    const res = await getWikiPage(props.knowledgeBaseId, page.slug)
+    if (unmounted || selectedPage.value !== page || !editingPage.value) return
     const latest = ((res as any).data || res) as WikiPage
     await savePageEdit(latest.version)
   } catch (e) {
@@ -1063,8 +1063,7 @@ async function overwriteSavePage() {
 // reloadLatestIntoEditor resolves an edit conflict by discarding the local
 // draft and re-opening the editor on the server's current content.
 async function reloadLatestIntoEditor() {
-  await refreshSelectedPage()
-  startEditPage()
+  if (await refreshSelectedPage()) startEditPage()
 }
 
 async function confirmDeletePage() {
@@ -1073,9 +1072,8 @@ async function confirmDeletePage() {
   try {
     await deleteWikiPage(props.knowledgeBaseId, slug)
     MessagePlugin.success(t('knowledgeEditor.wikiBrowser.deletePageSuccess'))
-    selectedPage.value = null
-    editingPage.value = false
-    loadPages()
+    if (selectedPage.value?.slug === slug) clearSelection()
+    void loadPages()
   } catch (e: any) {
     MessagePlugin.error(e?.message || t('knowledgeEditor.wikiBrowser.deletePageFailed'))
   }
@@ -1087,6 +1085,7 @@ function openRevisionDrawer() {
 }
 
 function onPageReverted(page: WikiPage) {
+  if (selectedPage.value?.slug !== page.slug) return
   selectedPage.value = page
   editingPage.value = false
   sidebar.value?.updatePageTitle(page.slug, page.title)
@@ -1186,87 +1185,9 @@ function editSourceTheme(source?: string): 'primary' | 'success' | 'warning' | '
   }
 }
 
-// Refresh the currently selected page's content without touching navigation history
-async function refreshSelectedPage() {
-  if (!selectedPage.value) return
-  const slug = selectedPage.value.slug
-  try {
-    const res = await getWikiPage(props.knowledgeBaseId, slug)
-    selectedPage.value = (res as any).data || res as any
-    await loadPageIssues(slug)
-  } catch (e) {
-    console.error(`Failed to refresh wiki page ${slug}:`, e)
-  }
+function selectPage(page: WikiPage) {
+  return navigateToSlug(page.slug)
 }
-
-async function loadPageIssues(slug: string) {
-  try {
-    const res = await listWikiIssues(props.knowledgeBaseId, slug, 'pending')
-    pageIssues.value = (res as any).data || res as any || []
-    showIssuesBox.value = false
-  } catch (e) {
-    console.error('Failed to load wiki issues:', e)
-    pageIssues.value = []
-    showIssuesBox.value = false
-  }
-}
-
-async function selectPage(page: WikiPage) {
-  try {
-    if (selectedPage.value && selectedPage.value.id !== page.id) {
-      navHistory.value.push(selectedPage.value)
-    } else if (!selectedPage.value && activeSystemView.value) {
-      // Jumping out of a system view (Index / Log) onto a page.
-      // navHistory only holds WikiPages, so we stash the origin
-      // system view separately; goBack restores it when the history
-      // stack is empty.
-      navFromSystemView.value = activeSystemView.value
-    }
-    activeSystemView.value = ''
-    const res = await getWikiPage(props.knowledgeBaseId, page.slug)
-    selectedPage.value = (res as any).data || res as any
-    await loadPageIssues(page.slug)
-  } catch (e) {
-    console.error('Failed to load wiki page:', e)
-  }
-}
-
-async function navigateToSlug(slug: string) {
-  try {
-    if (selectedPage.value && selectedPage.value.slug !== slug) {
-      navHistory.value.push(selectedPage.value)
-    } else if (!selectedPage.value && activeSystemView.value) {
-      // Clicking a [[slug]] from inside Index / Log — same rationale
-      // as selectPage above: record the system-view origin so the
-      // reader's back arrow can return to it.
-      navFromSystemView.value = activeSystemView.value
-    }
-    activeSystemView.value = ''
-    const res = await getWikiPage(props.knowledgeBaseId, slug)
-    selectedPage.value = (res as any).data || res as any
-    await loadPageIssues(slug)
-  } catch (e) {
-    console.error(`Failed to navigate to ${slug}:`, e)
-  }
-}
-
-function goBack() {
-  const prev = navHistory.value.pop()
-  if (prev) {
-    selectedPage.value = prev
-    loadPageIssues(prev.slug)
-    return
-  }
-  // History stack is empty but we remember the page was opened from
-  // a system view — restore that instead of leaving the reader empty.
-  if (navFromSystemView.value) {
-    const view = navFromSystemView.value
-    navFromSystemView.value = ''
-    selectedPage.value = null
-    if (view === 'index') openIndexView()
-  }
-}
-
 async function handleIssueIgnore(issueId: string) {
   try {
     await updateWikiIssueStatus(props.knowledgeBaseId, issueId, 'ignored')
@@ -1310,7 +1231,7 @@ function slugDisplayName(slug: string): string {
 
 watch(() => route.query.slug, (newSlug) => {
   if (newSlug && typeof newSlug === 'string') {
-    if (!selectedPage.value || selectedPage.value.slug !== newSlug) {
+    if (navigating.value || selectedPage.value?.slug !== newSlug) {
       if (props.view === 'graph') {
         void graphView.value?.selectPage(newSlug)
       } else {
@@ -1334,6 +1255,7 @@ onMounted(() => {
 })
 
 onUnmounted(() => {
+  unmounted = true
   if (statsTimer) {
     clearInterval(statsTimer)
   }
