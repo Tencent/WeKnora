@@ -160,7 +160,12 @@ func sameParseSource(expected, current *types.Knowledge) (bool, error) {
 	if err != nil {
 		return false, err
 	}
-	return a != nil && b != nil && *a == *b, nil
+	// An old, empty manual document still needs to record a parsing
+	// failure. It must not match a newly persisted revision.
+	if a == nil || b == nil {
+		return a == nil && b == nil, nil
+	}
+	return *a == *b, nil
 }
 
 // CreateRoot allocates the attempt and inserts its root in the same transaction.
@@ -191,7 +196,7 @@ func (r *knowledgeSpanRepository) CreateRoot(
 			if err != nil {
 				return err
 			}
-			if !matches && expected.IsManual() {
+			if expected.IsManual() && (!matches || len(expected.Metadata) == 0) {
 				return errors.New("manual revision changed before enqueue")
 			}
 			if !matches || current.ParseStatus == types.ParseStatusDeleting ||

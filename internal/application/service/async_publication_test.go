@@ -180,12 +180,23 @@ func TestPostProcessHandoffSurvivesQueueFailureAndRestart(t *testing.T) {
 	require.NoError(t, json.Unmarshal(retries[0].Payload(), &payload))
 	require.Equal(t, doc.ID, payload.KnowledgeID)
 	require.Equal(t, 2, payload.Attempt)
+	tracker := h.svc.tracker()
+	stage := tracker.BeginStage(ctx, doc.ID, payload.Attempt, types.StagePostProcess, nil)
+	require.NotNil(t, stage)
+	tracker.FailSpanRetryable(types.WithTaskRetryMetadata(ctx, 3, 3), stage, "COMPLETION_FAILED", "commit failed", nil)
+	status, _, _ := rootSpan(t, h.db, doc.ID, payload.Attempt)
+	require.Equal(t, types.SpanStatusRunning, status)
+	stage = tracker.BeginStage(ctx, doc.ID, payload.Attempt, types.StagePostProcess, nil)
 	ok, err := h.svc.repo.CompleteProcessingWithoutSubtasks(ctx, doc.ID, payload.Attempt)
 	require.NoError(t, err)
 	require.True(t, ok)
 	var pending int64
 	require.NoError(t, h.db.Model(&types.TaskPendingOp{}).Where("scope_id = ?", doc.ID).Count(&pending).Error)
 	require.Zero(t, pending)
+	tracker.EndSpan(ctx, stage, nil)
+	tracker.FinalizeAttempt(ctx, doc.ID, payload.Attempt, types.SpanStatusDone, nil, "", "")
+	status, _, _ = rootSpan(t, h.db, doc.ID, payload.Attempt)
+	require.Equal(t, types.SpanStatusDone, status)
 }
 
 func TestPostProcessHandoffWaitsForDistinctImages(t *testing.T) {

@@ -27,6 +27,7 @@ import (
 	"context"
 	"crypto/sha256"
 	"fmt"
+	"strconv"
 	"strings"
 	"sync"
 	"time"
@@ -162,7 +163,8 @@ type SpanTracker interface {
 
 type spanTracker struct {
 	repo repository.KnowledgeSpanRepository
-	// db is held purely for the heartbeat side-channel: every span
+	// db also checks for durable retries on the last broker delivery.
+	// For the heartbeat side-channel, every span
 	// state transition pokes knowledge.updated_at so the housekeeping
 	// sweep can tell "actively running long stage" from "abandoned".
 	// nil-safe — when missing (test harness) the heartbeat is skipped.
@@ -517,7 +519,18 @@ func (t *spanTracker) FailSpan(ctx context.Context, span *Span, errorCode, error
 func (t *spanTracker) FailSpanRetryable(
 	ctx context.Context, span *Span, errorCode, errorMessage string, errorDetail error,
 ) {
-	t.failSpan(ctx, span, errorCode, errorMessage, errorDetail, attemptStillHasRetry(ctx))
+	willRetry := attemptStillHasRetry(ctx)
+	if !willRetry && t.db != nil && span != nil && span.Name == types.StagePostProcess {
+		// The broker can exhaust its retries while the SQL handoff is still
+		// pending. Keep the root open so recovery can finish this attempt.
+		var count int64
+		err := t.db.WithContext(ctx).Model(&types.TaskPendingOp{}).
+			Where("task_type = ? AND scope = ? AND scope_id = ? AND op = ? AND dedup_key = ?",
+				types.TypeKnowledgePostProcess, types.TaskScopeKnowledge, span.KnowledgeID,
+				"publish", strconv.Itoa(span.Attempt)).Count(&count).Error
+		willRetry = err == nil && count > 0
+	}
+	t.failSpan(ctx, span, errorCode, errorMessage, errorDetail, willRetry)
 }
 
 func (t *spanTracker) failSpan(
