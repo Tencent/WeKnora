@@ -391,7 +391,7 @@ func (s *ChunkExtractService) Handle(ctx context.Context, t *asynq.Task) error {
 		return nil
 	}
 	if store, ok := s.knowledgeRepo.(repository.KnowledgeIndexStore); ok {
-		err = store.WithGraphAttempt(graphCtx, chunk.KnowledgeID, p.Attempt, add)
+		err = store.WithAttemptMutation(graphCtx, chunk.KnowledgeID, p.Attempt, add)
 	} else {
 		err = add()
 	}
@@ -531,8 +531,9 @@ func (s *DataTableSummaryService) Handle(ctx context.Context, t *asynq.Task) err
 		return err
 	}
 
-	// Versioned summaries may finish after the next main index swap.
-	if payload.Attempt > 0 {
+	// Pre-upgrade tasks can finish after a newer main index swap too.
+	// Validate their source under the same lock before publishing.
+	if _, ok := s.knowledgeService.GetRepository().(repository.KnowledgeIndexStore); ok || payload.Attempt > 0 {
 		return s.publishTableSummary(ctx, resources, chunks, payload.Attempt)
 	}
 	// 4. 索引到向量数据库

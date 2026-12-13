@@ -5,10 +5,13 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"hash/maphash"
 	"strconv"
+	"sync"
 	"time"
 
 	"github.com/Tencent/WeKnora/internal/common"
+	"github.com/Tencent/WeKnora/internal/database/dialect"
 	"github.com/Tencent/WeKnora/internal/types"
 	"gorm.io/gorm"
 	"gorm.io/gorm/clause"
@@ -24,12 +27,15 @@ type KnowledgeIndexStore interface {
 	InstallFileSource(ctx context.Context, k *types.Knowledge, root *types.KnowledgeProcessingSpan,
 		values map[string]any) (FileRetirement, error)
 	RestoreFileSource(ctx context.Context, k *types.Knowledge, path string, attempt int, values map[string]any) error
-	BeginReparse(ctx context.Context, k *types.Knowledge, root *types.KnowledgeProcessingSpan) error
+	BeginReparse(ctx context.Context, k *types.Knowledge, root *types.KnowledgeProcessingSpan,
+		overrides *types.KnowledgeProcessOverrides) error
+	CancelParse(ctx context.Context, k *types.Knowledge, attempt int, values map[string]any) error
 	FailExhaustedParse(ctx context.Context, k *types.Knowledge, attempt int, message string) (bool, error)
 	SaveParseProgress(ctx context.Context, k *types.Knowledge, attempt int) (bool, error)
 	SaveAttemptSummary(ctx context.Context, k *types.Knowledge, attempt int,
 		create *types.Chunk, updates []*types.Chunk) (bool, error)
-	WithGraphAttempt(ctx context.Context, id string, attempt int, mutate func() error) error
+	WithAttemptMutation(ctx context.Context, id string, attempt int, mutate func() error) error
+	RetireImages(ctx context.Context, id string, attempt int, remove func()) error
 	FailPendingParse(ctx context.Context, k *types.Knowledge, attempt int) error
 	PublishTableChunks(ctx context.Context, k *types.Knowledge, attempt int, chunks []*types.Chunk) (bool, error)
 	StartImage(ctx context.Context, p *types.ImageMultimodalPayload) (bool, error)
@@ -129,7 +135,9 @@ func (r *knowledgeRepository) withParseOwner(ctx context.Context, k *types.Knowl
 // under the same locks. A cancellation can never land between these writes.
 func (r *knowledgeRepository) BeginReparse(
 	ctx context.Context, k *types.Knowledge, root *types.KnowledgeProcessingSpan,
+	overrides *types.KnowledgeProcessOverrides,
 ) error {
+	defer r.lockLiteImages(k.ID)()
 	if root.KnowledgeID != k.ID {
 		return errors.New("parse root does not belong to document")
 	}
@@ -141,17 +149,59 @@ func (r *knowledgeRepository) BeginReparse(
 		if err := retireWikiIngest(ctx, tx, k); err != nil {
 			return err
 		}
+		values := map[string]any{
+			"parse_status": types.ParseStatusPending, "pending_subtasks_count": 0,
+			"error_message": "", "updated_at": time.Now().UTC(),
+		}
+		if overrides != nil {
+			// The locked row owns the manual body and unrelated metadata.
+			// Merge only the requested settings after validating the revision.
+			var current types.Knowledge
+			if err := tx.Select("metadata").Where("id = ? AND tenant_id = ?", k.ID, k.TenantID).
+				Take(&current).Error; err != nil {
+				return err
+			}
+			if err := current.SetProcessOverrides(overrides); err != nil {
+				return err
+			}
+			values["metadata"] = current.Metadata
+		}
 		if err := tx.Model(&types.Knowledge{}).
 			Where("tenant_id = ? AND knowledge_base_id = ? AND id = ?", k.TenantID, k.KnowledgeBaseID, k.ID).
-			Updates(map[string]any{
-				"parse_status": types.ParseStatusPending, "pending_subtasks_count": 0,
-				"error_message": "", "updated_at": time.Now().UTC(),
-			}).Error; err != nil {
+			Updates(values).Error; err != nil {
 			return err
 		}
 		_, err := spans.CancelOpenSpansBeforeAttempt(ctx, k.ID, root.Attempt,
 			"ATTEMPT_SUPERSEDED", "superseded by a newer parse attempt")
 		return err
+	})
+}
+
+// CancelParse removes the Wiki slot under the same fence as the cancellation.
+// Queue cleanup outside SQL must use the captured attempt as its upper bound.
+func (r *knowledgeRepository) CancelParse(
+	ctx context.Context, k *types.Knowledge, attempt int, values map[string]any,
+) error {
+	return r.db.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
+		valid, err := lockCurrentAttempt(tx, k.ID, attempt)
+		if err != nil {
+			return err
+		}
+		if !valid {
+			return errors.New("parse changed before cancellation")
+		}
+		res := tx.Model(&types.Knowledge{}).
+			Where("tenant_id = ? AND knowledge_base_id = ? AND id = ?", k.TenantID, k.KnowledgeBaseID, k.ID).
+			Where("parse_status NOT IN ?", []string{
+				types.ParseStatusCompleted, types.ParseStatusFailed, types.ParseStatusDeleting,
+			}).Updates(values)
+		if res.Error != nil {
+			return res.Error
+		}
+		if res.RowsAffected != 1 {
+			return errors.New("knowledge changed before cancellation")
+		}
+		return retireWikiIngest(ctx, tx, k)
 	})
 }
 
@@ -201,6 +251,7 @@ func (r *knowledgeRepository) InstallFileSource(
 	ctx context.Context, k *types.Knowledge, root *types.KnowledgeProcessingSpan, values map[string]any,
 ) (FileRetirement, error) {
 	var retired FileRetirement
+	defer r.lockLiteImages(k.ID)()
 	if root.KnowledgeID != k.ID {
 		return retired, errors.New("parse root does not belong to replaced document")
 	}
@@ -321,9 +372,43 @@ func retireWikiIngest(ctx context.Context, tx *gorm.DB, k *types.Knowledge) erro
 		types.TaskScopeKnowledgeBase, k.KnowledgeBaseID, k.ID, "ingest")
 }
 
-// Graph nodes are identified by document ID. Keep the attempt fence until
+// Lite has one process and a single SQLite writer. The resource catalog
+// itself needs that writer to release bindings, so use bounded local locks
+// for the gap between checking the attempt and deleting the image bytes.
+var (
+	liteImageLocks [256]sync.Mutex
+	liteImageSeed  = maphash.MakeSeed()
+)
+
+func (r *knowledgeRepository) lockLiteImages(id string) func() {
+	if !dialect.IsSQLite(r.db) {
+		return func() {}
+	}
+	lock := &liteImageLocks[maphash.String(liteImageSeed, id)%uint64(len(liteImageLocks))]
+	lock.Lock()
+	return lock.Unlock
+}
+
+// RetireImages prevents a new parse from reusing a content-addressed handle
+// while the previous attempt is releasing the same document's binding.
+func (r *knowledgeRepository) RetireImages(ctx context.Context, id string, attempt int, remove func()) error {
+	if !dialect.IsSQLite(r.db) {
+		return r.WithAttemptMutation(ctx, id, attempt, func() error {
+			remove()
+			return nil
+		})
+	}
+	defer r.lockLiteImages(id)()
+	latest, err := (&knowledgeSpanRepository{db: r.db}).LatestAttempt(ctx, id)
+	if err == nil && latest == attempt {
+		remove()
+	}
+	return err
+}
+
+// Graph nodes and image bindings are keyed by document ID. Keep the attempt fence until
 // each bounded mutation finishes so a newer root cannot publish in between.
-func (r *knowledgeRepository) WithGraphAttempt(
+func (r *knowledgeRepository) WithAttemptMutation(
 	ctx context.Context, id string, attempt int, mutate func() error,
 ) error {
 	return r.db.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
@@ -392,6 +477,10 @@ func (r *knowledgeRepository) SaveAttemptSummary(
 func (r *knowledgeRepository) SaveParseProgress(
 	ctx context.Context, k *types.Knowledge, attempt int,
 ) (bool, error) {
+	// A moved or pre-upgrade worker can enter without BeginReparse.
+	if k.ParseStatus == types.ParseStatusProcessing {
+		defer r.lockLiteImages(k.ID)()
+	}
 	saved := false
 	err := r.withParseOwner(ctx, k, attempt, func(tx *gorm.DB, current *types.Knowledge) error {
 		values := map[string]any{
@@ -755,7 +844,7 @@ func (r *knowledgeRepository) PublishTableChunks(
 ) (bool, error) {
 	applied := false
 	err := r.db.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
-		valid, err := lockCurrentAttempt(tx, k.ID, attempt)
+		valid, err := lockDeliveryAttempt(tx, k.ID, attempt)
 		if err != nil || !valid {
 			return err
 		}

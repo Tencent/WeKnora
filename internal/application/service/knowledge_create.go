@@ -330,6 +330,20 @@ func (s *knowledgeService) CreateKnowledgeFromURL(ctx context.Context,
 		title, tagIDs, channel, processOverrides, nil)
 }
 
+// Duplicate imports only move an existing URL to the top of the list.
+// The lookup snapshot may predate a reparse, cancellation or file change.
+func (s *knowledgeService) touchDuplicateURL(ctx context.Context, k *types.Knowledge) (*types.Knowledge, error) {
+	now := time.Now()
+	if err := s.repo.UpdateKnowledgeColumns(ctx, k.ID, map[string]any{
+		"created_at": now,
+		"updated_at": now,
+	}); err != nil {
+		return nil, err
+	}
+	k.CreatedAt, k.UpdatedAt = now, now
+	return k, types.NewDuplicateURLError(k)
+}
+
 func (s *knowledgeService) createKnowledgeFromURL(ctx context.Context,
 	kbID string, rawURL string, fileName string, fileType string, enableMultimodel *bool,
 	title string, tagIDs []string, channel string,
@@ -391,13 +405,7 @@ func (s *knowledgeService) createKnowledgeFromURL(ctx context.Context,
 	if exists {
 		logger.Infof(ctx, "URL already exists: %s", url)
 		// Update creation time for existing knowledge
-		existingKnowledge.CreatedAt = time.Now()
-		existingKnowledge.UpdatedAt = time.Now()
-		if err := s.repo.UpdateKnowledge(ctx, existingKnowledge); err != nil {
-			logger.Errorf(ctx, "Failed to update existing knowledge: %v", err)
-			return nil, err
-		}
-		return existingKnowledge, types.NewDuplicateURLError(existingKnowledge)
+		return s.touchDuplicateURL(ctx, existingKnowledge)
 	}
 
 	// Check storage quota
@@ -628,13 +636,7 @@ func (s *knowledgeService) createKnowledgeFromFileURLWithReplacement(
 	}
 	if exists {
 		logger.Infof(ctx, "File URL already exists: %s", fileURL)
-		existingKnowledge.CreatedAt = time.Now()
-		existingKnowledge.UpdatedAt = time.Now()
-		if err := s.repo.UpdateKnowledge(ctx, existingKnowledge); err != nil {
-			logger.Errorf(ctx, "Failed to update existing knowledge: %v", err)
-			return nil, err
-		}
-		return existingKnowledge, types.NewDuplicateURLError(existingKnowledge)
+		return s.touchDuplicateURL(ctx, existingKnowledge)
 	}
 
 	// Check storage quota

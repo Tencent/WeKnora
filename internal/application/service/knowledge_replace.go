@@ -286,10 +286,7 @@ func (s *knowledgeService) cleanupRetiredFile(
 	urls := slices.DeleteFunc(collectImageURLs(ctx, retired.ImageInfo), func(url string) bool {
 		return url == path || url == old.FilePath
 	})
-	if len(urls) > 0 {
-		deleteExtractedImagesWithResolver(ctx, s.newPathFileServiceResolver(ctx, kb, s.resolveFileService(ctx, kb)),
-			knowledgeResourceOwners(s.resourceCatalog, old.ID), urls)
-	}
+	s.retireParseImages(ctx, kb, old.ID, urls)
 	s.retireParseGraph(ctx, current)
 }
 

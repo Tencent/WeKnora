@@ -976,14 +976,7 @@ func (s *knowledgeService) processChunks(ctx context.Context,
 				filtered = append(filtered, url)
 			}
 		}
-		if len(filtered) > 0 {
-			deleteExtractedImagesWithResolver(
-				ctx,
-				s.newPathFileServiceResolver(ctx, kb, s.resolveFileService(ctx, kb)),
-				knowledgeResourceOwners(s.resourceCatalog, knowledge.ID),
-				filtered,
-			)
-		}
+		s.retireParseImages(ctx, kb, knowledge.ID, filtered)
 	}
 
 	// A parallel summary job used to race the swap and have its new table
@@ -3127,10 +3120,9 @@ func (s *knowledgeService) reparseKnowledge(
 	}
 	tenantID := existing.TenantID
 
-	// When the caller supplies new overrides (e.g. via the reparse confirm
-	// dialog), validate them against this knowledge's file type, then persist
-	// to metadata so both this call's enqueue and the worker re-read the same
-	// config. nil keeps whatever was stored at upload time.
+	// Validate before opening a new attempt. SQL commits the overrides
+	// with the attempt after checking the current manual revision.
+	requestedOverrides := processOverrides
 	if processOverrides != nil {
 		if err := ValidateProcessOverrides(ctx, kb, processOverrides, reparseFileTypes(existing)); err != nil {
 			return nil, err
@@ -3139,9 +3131,10 @@ func (s *knowledgeService) reparseKnowledge(
 			logger.Errorf(ctx, "Failed to set process overrides on reparse: %v", err)
 			return nil, err
 		}
-		if err := s.repo.UpdateKnowledgeColumn(ctx, existing.ID, "metadata", existing.Metadata); err != nil {
-			logger.Errorf(ctx, "Failed to persist process overrides on reparse: %v", err)
-			return nil, err
+		if !versioned {
+			if err := s.repo.UpdateKnowledgeColumn(ctx, existing.ID, "metadata", existing.Metadata); err != nil {
+				return nil, err
+			}
 		}
 	}
 
@@ -3205,7 +3198,7 @@ func (s *knowledgeService) reparseKnowledge(
 		}
 	} else if store, ok := s.repo.(repository.KnowledgeIndexStore); ok {
 		root := newParseRoot(existing.ID, "")
-		if err := store.BeginReparse(ctx, existing, root); err != nil {
+		if err := store.BeginReparse(ctx, existing, root, requestedOverrides); err != nil {
 			return nil, fmt.Errorf("begin reparse for %s: %w", existing.ID, err)
 		}
 		reparseAttempt = root.Attempt
@@ -3258,11 +3251,7 @@ func (s *knowledgeService) reparseKnowledge(
 	}
 
 	if versioned && inFlight && reparseAttempt > 0 {
-		if inspector, ok := s.taskInspector.(interface {
-			CancelTasksBeforeAttempt(context.Context, string, int)
-		}); ok {
-			inspector.CancelTasksBeforeAttempt(ctx, existing.ID, reparseAttempt)
-		}
+		s.dequeueBeforeAttempt(ctx, existing.ID, reparseAttempt)
 	}
 
 	if existing.IsManual() {
@@ -3473,6 +3462,8 @@ func (s *knowledgeService) CancelKnowledgeParse(
 	ctx context.Context, knowledgeID string,
 ) (*types.Knowledge, error) {
 	tenantID := ctx.Value(types.TenantIDContextKey).(uint64)
+	store, versioned := s.repo.(repository.KnowledgeIndexStore)
+	attempt := s.tracker().LatestAttempt(ctx, knowledgeID)
 	existing, err := s.repo.GetKnowledgeByID(ctx, tenantID, knowledgeID)
 	if err != nil {
 		logger.Errorf(ctx, "CancelKnowledgeParse: failed to load knowledge: %v", err)
@@ -3486,7 +3477,11 @@ func (s *knowledgeService) CancelKnowledgeParse(
 	case types.ParseStatusCancelled:
 		// Idempotent — still attempt the dequeue in case earlier calls
 		// raced an enqueue, but skip the row update / span close path.
-		s.dequeueKnowledgeTasks(ctx, knowledgeID)
+		if versioned {
+			s.dequeueBeforeAttempt(ctx, knowledgeID, attempt+1)
+		} else {
+			s.dequeueKnowledgeTasks(ctx, knowledgeID)
+		}
 		return existing, nil
 	case types.ParseStatusCompleted, types.ParseStatusFailed:
 		return nil, werrors.NewBadRequestError("解析已结束，无法取消")
@@ -3508,14 +3503,20 @@ func (s *knowledgeService) CancelKnowledgeParse(
 	// the row back to completed. Persisted partial data is left in
 	// place — the user can reuse it on the next reparse attempt.
 	now := time.Now()
-	if err := s.repo.UpdateKnowledgeColumns(ctx, existing.ID, map[string]interface{}{
+	values := map[string]any{
 		"parse_status":           types.ParseStatusCancelled,
 		"error_message":          "用户已取消解析",
 		"pending_subtasks_count": 0,
 		// The summary task is dequeued (or will bail) with the rest.
 		"summary_status": summaryStatusClosedExpr(types.SummaryStatusNone),
 		"updated_at":     now,
-	}); err != nil {
+	}
+	if versioned {
+		err = store.CancelParse(ctx, existing, attempt, values)
+	} else {
+		err = s.repo.UpdateKnowledgeColumns(ctx, existing.ID, values)
+	}
+	if err != nil {
 		logger.Errorf(ctx, "CancelKnowledgeParse: failed to mark knowledge cancelled: %v", err)
 		return nil, err
 	}
@@ -3536,26 +3537,30 @@ func (s *knowledgeService) CancelKnowledgeParse(
 	// because workers exit via their abort-guard without ever calling
 	// FailSpan on their own subspan. Best-effort: nil tracker / missing
 	// attempt no-ops.
-	if attempt := s.tracker().LatestAttempt(ctx, knowledgeID); attempt > 0 {
+	if attempt > 0 {
 		s.tracker().AbortAttempt(ctx, knowledgeID, attempt,
 			"USER_CANCELLED", "用户已取消解析", "用户已取消解析")
 	}
 
-	// Best-effort dequeue. Failures here don't block the cancel — the
-	// downstream tasks will still self-abort at their entry guards.
-	s.dequeueKnowledgeTasks(ctx, knowledgeID)
-	// Wiki ingest lives in its own per-KB pending queue (task_pending_ops)
-	// rather than asynq, so dequeueKnowledgeTasks above can't see it.
-	// Mirror the deletion path's scrub so a cancelled knowledge doesn't
-	// get picked up by the next 30s batch and burn a wiki LLM call on a
-	// doc the user already abandoned. The in-flight worker would skip it
-	// at isWikiKnowledgeAborted anyway, but scrubbing avoids waking the
-	// batch in the first place.
-	s.scrubWikiPendingIngest(ctx, existing.KnowledgeBaseID, knowledgeID, "cancel")
+	// A reparse may have been admitted after CancelParse committed.
+	if versioned {
+		s.dequeueBeforeAttempt(ctx, knowledgeID, attempt+1)
+	} else {
+		s.dequeueKnowledgeTasks(ctx, knowledgeID)
+		s.scrubWikiPendingIngest(ctx, existing.KnowledgeBaseID, knowledgeID, "cancel")
+	}
 	recordKBActivity(ctx, s.audit, tenantID, existing.KnowledgeBaseID, types.AuditActionKnowledgeParseCanceled,
 		"knowledge", existing.ID, types.AuditOutcomeCanceled,
 		map[string]any{"title": existing.Title, "type": existing.Type})
 	return existing, nil
+}
+
+func (s *knowledgeService) dequeueBeforeAttempt(ctx context.Context, id string, attempt int) {
+	if inspector, ok := s.taskInspector.(interface {
+		CancelTasksBeforeAttempt(context.Context, string, int)
+	}); ok {
+		inspector.CancelTasksBeforeAttempt(ctx, id, attempt)
+	}
 }
 
 // dequeueKnowledgeTasks asks the task inspector to remove any queued

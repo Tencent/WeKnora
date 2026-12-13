@@ -168,6 +168,7 @@ func TestCancelKnowledgeParseClosesUnfinishedSummary(t *testing.T) {
 	for _, test := range tests {
 		t.Run(test.summary, func(t *testing.T) {
 			db := setupKnowledgeSharedAccessDB(t)
+			require.NoError(t, db.AutoMigrate(&types.KnowledgeProcessingSpan{}, &types.TaskPendingOp{}))
 			seed := summaryKnowledge()
 			seed.SummaryStatus = test.summary
 			seed.PendingSubtasksCount = 2

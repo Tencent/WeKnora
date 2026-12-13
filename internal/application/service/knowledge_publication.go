@@ -35,6 +35,27 @@ func removeParseIndexes(
 	}
 }
 
+func (s *knowledgeService) retireParseImages(
+	ctx context.Context, kb *types.KnowledgeBase, id string, urls []string,
+) {
+	if len(urls) == 0 {
+		return
+	}
+	ctx, cancel := context.WithTimeout(ctx, 30*time.Second)
+	defer cancel()
+	resolver := s.newPathFileServiceResolver(ctx, kb, s.resolveFileService(ctx, kb))
+	remove := func() {
+		deleteExtractedImagesWithResolver(ctx, resolver, knowledgeResourceOwners(s.resourceCatalog, id), urls)
+	}
+	if store, ok := s.repo.(repository.KnowledgeIndexStore); ok {
+		if err := store.RetireImages(ctx, id, attemptFromCtx(ctx), remove); err != nil {
+			logger.Warnf(ctx, "Retire images for %s: %v", id, err)
+		}
+		return
+	}
+	remove()
+}
+
 func (s *knowledgeService) retireParseGraph(ctx context.Context, k *types.Knowledge) {
 	if s.graphEngine == nil || s.currentAttemptSuperseded(ctx, k.ID) || s.isKnowledgeSourceReplaced(ctx, k) {
 		return
@@ -47,7 +68,7 @@ func (s *knowledgeService) retireParseGraph(ctx context.Context, k *types.Knowle
 	}
 	var err error
 	if store, ok := s.repo.(repository.KnowledgeIndexStore); ok {
-		err = store.WithGraphAttempt(ctx, k.ID, attemptFromCtx(ctx), remove)
+		err = store.WithAttemptMutation(ctx, k.ID, attemptFromCtx(ctx), remove)
 	} else {
 		err = remove()
 	}

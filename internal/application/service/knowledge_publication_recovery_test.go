@@ -206,3 +206,26 @@ func TestImagePublicationSettlesAfterHandlerDeadline(t *testing.T) {
 	require.NoError(t, worker.checkAndFinalizeAllImages(ctx, p))
 	require.Len(t, h.queue.takeTasks(types.TypeKnowledgePostProcess), 1)
 }
+
+func TestReparseSurvivesDuplicateURLTouch(t *testing.T) {
+	h := newReparseE2EHarness(t)
+	for _, kind := range []string{"url", "file_url"} {
+		t.Run(kind, func(t *testing.T) {
+			ctx := h.writeCtx()
+			stale := &types.Knowledge{
+				ID: uuid.NewString(), Type: kind, TenantID: h.tenant.ID, KnowledgeBaseID: h.kb.ID,
+				Source: "https://example.org/guide", ParseStatus: types.ParseStatusCompleted,
+			}
+			require.NoError(t, h.db.Create(stale).Error)
+			store := h.svc.repo.(repository.KnowledgeIndexStore)
+			require.NoError(t, store.BeginReparse(ctx, stale, newParseRoot(stale.ID, ""), nil))
+			before := stale.CreatedAt
+			_, err := h.svc.touchDuplicateURL(ctx, stale)
+			require.Error(t, err)
+			current, err := h.svc.repo.GetKnowledgeByID(ctx, stale.TenantID, stale.ID)
+			require.NoError(t, err)
+			require.Equal(t, types.ParseStatusPending, current.ParseStatus)
+			require.True(t, current.CreatedAt.After(before))
+		})
+	}
+}

@@ -338,7 +338,16 @@ func TestParsePublicationLegacyWorkersCannotCommitToNewAttempt(t *testing.T) {
 			require.NoError(t, err)
 			require.False(t, applied)
 			require.NoError(t, db.First(&types.TaskPendingOp{}, wiki.ID).Error)
-			require.NoError(t, store.WithGraphAttempt(ctx, id, 2, func() error {
+			table := &types.Chunk{
+				ID: uuid.NewString(), KnowledgeID: id, KnowledgeBaseID: doc.KnowledgeBaseID,
+				TenantID: 1, Content: "previous table", ChunkType: types.ChunkTypeTableSummary,
+			}
+			for _, n := range []int{0, 2, active.Attempt} {
+				ok, err := store.PublishTableChunks(ctx, doc, n, []*types.Chunk{table})
+				require.NoError(t, err)
+				require.Equal(t, n == active.Attempt, ok)
+			}
+			require.NoError(t, store.WithAttemptMutation(ctx, id, 2, func() error {
 				t.Fatal("stale cleanup reached the graph")
 				return nil
 			}))
@@ -407,12 +416,12 @@ func TestParsePublicationReparseRespectsCancellationAndManualRevision(t *testing
 				"初稿", types.ManualKnowledgeStatusPublish, 1)))
 			require.NoError(t, repo.UpdateKnowledge(ctx, doc))
 			require.NoError(t, repo.UpdateKnowledgeColumn(ctx, id, "parse_status", types.ParseStatusCancelled))
-			require.Error(t, store.BeginReparse(ctx, doc, root()))
+			require.Error(t, store.BeginReparse(ctx, doc, root(), nil))
 			cancelled, err := repo.GetKnowledgeByID(ctx, 1, id)
 			require.NoError(t, err)
 			require.Equal(t, types.ParseStatusCancelled, cancelled.ParseStatus)
 			active := root()
-			require.NoError(t, store.BeginReparse(ctx, cancelled, active))
+			require.NoError(t, store.BeginReparse(ctx, cancelled, active, nil))
 			require.Equal(t, 1, active.Attempt)
 			manual, err := repo.GetKnowledgeByID(ctx, 1, id)
 			require.NoError(t, err)
@@ -425,11 +434,79 @@ func TestParsePublicationReparseRespectsCancellationAndManualRevision(t *testing
 			applied, err := store.SaveParseProgress(ctx, &old, active.Attempt)
 			require.NoError(t, err)
 			require.False(t, applied, "stale worker resumed in the edit-to-enqueue window")
+			on := true
+			overrides := &types.KnowledgeProcessOverrides{SummaryEnabled: &on}
+			require.NoError(t, old.SetProcessOverrides(overrides))
+			require.ErrorContains(t, store.BeginReparse(ctx, &old, root(), overrides), "revision changed")
+			fresh, err := repo.GetKnowledgeByID(ctx, 1, id)
+			require.NoError(t, err)
+			meta, err := fresh.ManualMetadata()
+			require.NoError(t, err)
+			require.Equal(t, "定稿", meta.Content)
 			require.NoError(t, repo.UpdateKnowledgeColumn(ctx, id, "parse_status", types.ParseStatusCancelled))
 			manual.ParseStatus = types.ParseStatusProcessing
 			applied, err = store.SaveParseProgress(ctx, manual, active.Attempt)
 			require.NoError(t, err)
 			require.False(t, applied, "cancellation after opening the root wins")
+			fresh, err = repo.GetKnowledgeByID(ctx, 1, id)
+			require.NoError(t, err)
+			next := root()
+			require.NoError(t, store.BeginReparse(ctx, fresh, next, overrides))
+			require.Error(t, store.CancelParse(ctx, fresh, active.Attempt, map[string]any{
+				"parse_status": types.ParseStatusCancelled,
+			}))
+			fresh, err = repo.GetKnowledgeByID(ctx, 1, id)
+			require.NoError(t, err)
+			require.Equal(t, types.ParseStatusPending, fresh.ParseStatus)
+			cfg, err := fresh.ProcessOverrides()
+			require.NoError(t, err)
+			require.Equal(t, &on, cfg.SummaryEnabled)
+		})
+	}
+}
+
+func TestParsePublicationImageCleanupCannotCrossNewRoot(t *testing.T) {
+	for _, backend := range []string{"sqlite", "postgres"} {
+		t.Run(backend, func(t *testing.T) {
+			ctx := context.Background()
+			db := publicationDB(t, backend)
+			require.NoError(t, db.AutoMigrate(&types.TaskPendingOp{}))
+			id := seedFinalizerKnowledge(t, db)
+			seedFinalizerSpan(t, db, id, 1)
+			repo := NewKnowledgeRepository(db)
+			store := repo.(KnowledgeIndexStore)
+			doc, err := repo.GetKnowledgeByID(ctx, 1, id)
+			require.NoError(t, err)
+			started := make(chan struct{})
+			done := make(chan error, 1)
+			root := &types.KnowledgeProcessingSpan{
+				KnowledgeID: id, Kind: types.SpanKindRoot, SpanID: uuid.NewString(),
+				Name: "knowledge_processing", Status: types.SpanStatusRunning,
+			}
+			removed := false
+			err = store.RetireImages(ctx, id, 1, func() {
+				// A resource release needs a separate write to the catalog.
+				require.NoError(t, db.Model(&types.Knowledge{}).Where("id = ?", id).
+					UpdateColumn("updated_at", time.Now().UTC()).Error)
+				go func() {
+					close(started)
+					done <- store.BeginReparse(ctx, doc, root, nil)
+				}()
+				<-started
+				select {
+				case result := <-done:
+					t.Fatalf("new root opened during resource release: %v", result)
+				case <-time.After(50 * time.Millisecond):
+				}
+				removed = true
+			})
+			require.NoError(t, err)
+			require.True(t, removed)
+			require.NoError(t, <-done)
+			require.Equal(t, 2, root.Attempt)
+			require.NoError(t, store.RetireImages(ctx, id, 1, func() {
+				t.Fatal("stale cleanup could remove reused image")
+			}))
 		})
 	}
 }
