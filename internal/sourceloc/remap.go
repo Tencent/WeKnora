@@ -125,8 +125,15 @@ func RemapBlocks(blocks []types.SourceBlock, oldText, newText string) []types.So
 	// interpolation can manufacture a location for deleted or changed content.
 	oldRunes := []rune(oldText)
 	units := make([]Unit, 0, len(blocks))
-	for _, b := range blocks {
+	for i, b := range blocks {
 		if b.Start < 0 || b.End > len(oldRunes) || b.End <= b.Start {
+			continue
+		}
+		// Align emits the regions of a single match consecutively. Count the
+		// original span once when looking for that text in the rewritten file.
+		if i > 0 && b.Start == blocks[i-1].Start && b.End == blocks[i-1].End {
+			last := &units[len(units)-1]
+			last.ExtraLocators = append(last.ExtraLocators, b.Locator)
 			continue
 		}
 		text := normalizeMarkdown(string(oldRunes[b.Start:b.End])).text

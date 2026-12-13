@@ -2,6 +2,7 @@ package docparser
 
 import (
 	"encoding/json"
+	"strconv"
 	"strings"
 	"unicode/utf8"
 
@@ -24,8 +25,9 @@ type paddleOCRVLLayout struct {
 	Width          float64 `json:"width"`
 	Height         float64 `json:"height"`
 	ParsingResList []struct {
-		BlockContent string    `json:"block_content"`
-		BlockBBox    []float64 `json:"block_bbox"`
+		BlockContent string          `json:"block_content"`
+		BlockBBox    []float64       `json:"block_bbox"`
+		GroupID      json.RawMessage `json:"group_id"`
 	} `json:"parsing_res_list"`
 }
 
@@ -44,26 +46,53 @@ func paddleOCRVLPageUnits(pageNumber int, page paddleOCRVLPage) []sourceloc.Unit
 	var layout paddleOCRVLLayout
 	if len(page.PrunedResult) > 0 && json.Unmarshal(page.PrunedResult, &layout) == nil &&
 		layout.Width > 0 && layout.Height > 0 && len(layout.ParsingResList) > 0 {
-		units := make([]sourceloc.Unit, 0, len(layout.ParsingResList))
-		for _, b := range layout.ParsingResList {
-			loc := pageOnly
-			if len(b.BlockBBox) == 4 && b.BlockBBox[2] > b.BlockBBox[0] && b.BlockBBox[3] > b.BlockBBox[1] {
-				loc.BBox = []float64{
-					clampUnit(b.BlockBBox[0] / layout.Width), clampUnit(b.BlockBBox[1] / layout.Height),
-					clampUnit(b.BlockBBox[2] / layout.Width), clampUnit(b.BlockBBox[3] / layout.Height),
-				}
-			}
-			units = append(units, sourceloc.Unit{
-				Text:    minerUHTMLTagRe.ReplaceAllString(b.BlockContent, " "),
-				Locator: loc,
-			})
-		}
-		return units
+		return layout.units(pageOnly)
 	}
 	var units []sourceloc.Unit
 	for _, para := range strings.Split(page.Markdown.Text, "\n\n") {
 		if strings.TrimSpace(para) != "" {
 			units = append(units, sourceloc.Unit{Text: para, Locator: pageOnly})
+		}
+	}
+	return units
+}
+
+func (layout *paddleOCRVLLayout) units(page types.SourceLocator) []sourceloc.Unit {
+	units := make([]sourceloc.Unit, 0, len(layout.ParsingResList))
+	owners := make(map[int]int) // unit index, or -1 for a group with multiple text blocks
+	continuations := make(map[int][]types.SourceLocator)
+	for _, b := range layout.ParsingResList {
+		loc := page
+		if len(b.BlockBBox) == 4 {
+			x0, y0 := clampUnit(b.BlockBBox[0]/layout.Width), clampUnit(b.BlockBBox[1]/layout.Height)
+			x1, y1 := clampUnit(b.BlockBBox[2]/layout.Width), clampUnit(b.BlockBBox[3]/layout.Height)
+			if x1 > x0 && y1 > y0 {
+				loc.BBox = []float64{x0, y0, x1, y1}
+			}
+		}
+		// An absent or unrecognized optional ID must not invalidate the page's boxes.
+		id, err := strconv.Atoi(string(b.GroupID))
+		grouped := err == nil && id >= 0
+		if strings.TrimSpace(b.BlockContent) == "" {
+			if grouped && loc.BBox != nil {
+				continuations[id] = append(continuations[id], loc)
+			}
+			continue
+		}
+		if grouped {
+			if _, exists := owners[id]; exists {
+				owners[id] = -1
+			} else {
+				owners[id] = len(units)
+			}
+		}
+		units = append(units, sourceloc.Unit{Text: minerUHTMLTagRe.ReplaceAllString(b.BlockContent, " "), Locator: loc})
+	}
+	// Paddle can put a merged paragraph's text in one column while retaining
+	// separate, empty layout blocks for its other columns.
+	for id, locs := range continuations {
+		if i, ok := owners[id]; ok && i >= 0 {
+			units[i].ExtraLocators = locs
 		}
 	}
 	return units
