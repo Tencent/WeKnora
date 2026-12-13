@@ -9,6 +9,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/Tencent/WeKnora/internal/application/repository"
 	"github.com/Tencent/WeKnora/internal/application/service/retriever"
 	"github.com/Tencent/WeKnora/internal/logger"
 	"github.com/Tencent/WeKnora/internal/types"
@@ -40,16 +41,38 @@ func applyRetryableSummaryFailureState(
 // a reparse that landed meanwhile. Over a reparse it put "finalizing" on the
 // new run's "processing" row, whose post-process then found the row no
 // longer processing, skipped its fan-out and left it stuck.
-func (s *knowledgeService) saveSummaryState(ctx context.Context, knowledge *types.Knowledge) error {
-	if knowledge.UpdatedAt.IsZero() {
-		knowledge.UpdatedAt = time.Now()
+func (s *knowledgeService) saveSummaryState(ctx context.Context, k *types.Knowledge) error {
+	return s.saveSummary(ctx, k, nil, nil)
+}
+
+func (s *knowledgeService) saveSummary(
+	ctx context.Context, k *types.Knowledge, create *types.Chunk, updates []*types.Chunk,
+) error {
+	if k.UpdatedAt.IsZero() {
+		k.UpdatedAt = time.Now()
 	}
-	return s.repo.UpdateKnowledgeColumns(ctx, knowledge.ID, map[string]interface{}{
-		"description":    knowledge.Description,
-		"profile":        knowledge.Profile,
-		"summary_status": knowledge.SummaryStatus,
-		"updated_at":     knowledge.UpdatedAt,
-	})
+	if store, ok := s.repo.(repository.KnowledgeIndexStore); ok {
+		saved, err := store.SaveAttemptSummary(ctx, k, attemptFromCtx(ctx), create, updates)
+		if err == nil && !saved {
+			return ErrSummaryRefreshStale
+		}
+		return err
+	}
+	if err := s.repo.UpdateKnowledgeColumns(ctx, k.ID, map[string]any{
+		"description": k.Description, "profile": k.Profile,
+		"summary_status": k.SummaryStatus, "updated_at": k.UpdatedAt,
+	}); err != nil {
+		return err
+	}
+	for _, c := range updates {
+		if err := s.chunkRepo.UpdateChunk(ctx, c); err != nil {
+			return err
+		}
+	}
+	if create != nil {
+		return s.chunkRepo.CreateChunks(ctx, []*types.Chunk{create})
+	}
+	return nil
 }
 
 // ProcessSummaryGeneration handles async summary generation task
@@ -75,11 +98,12 @@ func (s *knowledgeService) ProcessSummaryGeneration(ctx context.Context, t *asyn
 			payload.Attempt, payload.KnowledgeID)
 		return nil
 	}
+	ctx = withAttempt(ctx, payload.Attempt)
 	if payload.Refresh {
 		var err error
 		ctx, err = restoreSummaryRefreshTenantInfo(ctx, s.tenantRepo, payload.TenantID)
 		if err == nil {
-			_, err = s.RegenerateKnowledgeSummary(ctx, payload.KnowledgeID)
+			_, err = s.regenerateKnowledgeSummary(ctx, payload.KnowledgeID)
 		}
 		if err != nil {
 			if errors.Is(err, ErrSummaryRefreshStale) {
@@ -181,7 +205,10 @@ func (s *knowledgeService) ProcessSummaryGeneration(ctx context.Context, t *asyn
 	knowledge.SummaryStatus = types.SummaryStatusProcessing
 	knowledge.UpdatedAt = time.Now()
 	if err := s.saveSummaryState(ctx, knowledge); err != nil {
-		logger.Warnf(ctx, "Failed to update summary status to processing: %v", err)
+		if errors.Is(err, ErrSummaryRefreshStale) {
+			return nil
+		}
+		return err
 	}
 
 	// Helper function to mark summary as failed
@@ -347,14 +374,9 @@ func (s *knowledgeService) ProcessSummaryGeneration(ctx context.Context, t *asyn
 	// without hopping to the knowledge-detail page. Capped to keep
 	// span rows compact.
 	summaryOut["summary_preview"] = previewText(summary, 240)
-	if err := s.saveSummaryState(ctx, knowledge); err != nil {
-		logger.Errorf(ctx, "Failed to update knowledge description: %v", err)
-		summaryErr = err
-		return fmt.Errorf("failed to update knowledge: %w", err)
-	}
-
 	// Create summary chunk and index it — only when RAG indexing is enabled.
 	// Wiki-only KBs don't need summary chunks in the vector index.
+	var summaryChunk *types.Chunk
 	if strings.TrimSpace(summary) != "" && kb.NeedsEmbeddingModel() {
 		// Get max chunk index
 		maxChunkIndex := 0
@@ -369,7 +391,7 @@ func (s *knowledgeService) ProcessSummaryGeneration(ctx context.Context, t *asyn
 		// unreliable signal (e.g. "MX5280.pdf" for a scanned legal letter)
 		// and surfacing them in retrieved RAG context can re-introduce the
 		// hallucination vector this branch is meant to close.
-		summaryChunk := &types.Chunk{
+		summaryChunk = &types.Chunk{
 			ID:              uuid.New().String(),
 			TenantID:        knowledge.TenantID,
 			KnowledgeID:     knowledge.ID,
@@ -384,14 +406,16 @@ func (s *knowledgeService) ProcessSummaryGeneration(ctx context.Context, t *asyn
 			ChunkType:       types.ChunkTypeSummary,
 			ParentChunkID:   textChunks[0].ID,
 		}
-
-		// Save summary chunk
-		if err := s.chunkRepo.CreateChunks(ctx, []*types.Chunk{summaryChunk}); err != nil {
-			logger.Errorf(ctx, "Failed to create summary chunk: %v", err)
-			summaryErr = err
-			return fmt.Errorf("failed to create summary chunk: %w", err)
+	}
+	if err := s.saveSummary(ctx, knowledge, summaryChunk, nil); err != nil {
+		if errors.Is(err, ErrSummaryRefreshStale) {
+			summaryOut["skipped"] = "attempt_superseded"
+			return nil
 		}
-
+		summaryErr = err
+		return fmt.Errorf("save document summary: %w", err)
+	}
+	if summaryChunk != nil {
 		// Index summary chunk
 		tenantInfo, err := s.tenantRepo.GetTenantByID(ctx, payload.TenantID)
 		if err != nil {
@@ -445,6 +469,12 @@ func (s *knowledgeService) ProcessSummaryGeneration(ctx context.Context, t *asyn
 // summary chunk(s), then reindexes only those summary chunks. It is
 // intentionally idempotent.
 func (s *knowledgeService) RegenerateKnowledgeSummary(
+	ctx context.Context, knowledgeID string,
+) (*types.Knowledge, error) {
+	return s.regenerateKnowledgeSummary(withAttempt(ctx, s.tracker().LatestAttempt(ctx, knowledgeID)), knowledgeID)
+}
+
+func (s *knowledgeService) regenerateKnowledgeSummary(
 	ctx context.Context, knowledgeID string,
 ) (*types.Knowledge, error) {
 	tenantID := types.MustTenantIDFromContext(ctx)
@@ -549,12 +579,10 @@ func (s *knowledgeService) RegenerateKnowledgeSummary(
 	knowledge.Profile = summaryResult.Profile
 	knowledge.SummaryStatus = types.SummaryStatusCompleted
 	knowledge.UpdatedAt = time.Now()
-	if err := s.saveSummaryState(ctx, knowledge); err != nil {
-		return nil, err
-	}
-	summaryChunkContent := buildSummaryChunkContent(summary, summaryResult.Profile)
-	defer func() { _ = requestKnowledgeBaseProfileRefresh(ctx, s.task, kb, false) }()
+	var create *types.Chunk
+	var updates []*types.Chunk
 	if kb.NeedsEmbeddingModel() {
+		summaryChunkContent := buildSummaryChunkContent(summary, summaryResult.Profile)
 		maxIndex := 0
 		for _, chunk := range allChunks {
 			if chunk.ChunkIndex > maxIndex {
@@ -572,30 +600,31 @@ func (s *knowledgeService) RegenerateKnowledgeSummary(
 		if err != nil {
 			return nil, err
 		}
-		summaryChunks := make([]*types.Chunk, 0, len(existingSummaries))
-		for _, chunk := range existingSummaries {
+		updates = existingSummaries
+		for _, chunk := range updates {
 			chunk.Content = summaryChunkContent
 			chunk.SourceContent = chunk.Content
 			chunk.IsEnabled = true
 			chunk.UpdatedAt = time.Now()
-			if err := s.chunkRepo.UpdateChunk(ctx, chunk); err != nil {
-				return nil, err
-			}
-			summaryChunks = append(summaryChunks, chunk)
 		}
-		if len(summaryChunks) == 0 {
-			summaryChunk := &types.Chunk{
+		if len(updates) == 0 {
+			create = &types.Chunk{
 				ID: uuid.NewString(), TenantID: tenantID, KnowledgeID: knowledge.ID,
 				KnowledgeBaseID: knowledge.KnowledgeBaseID, Content: summaryChunkContent,
 				ChunkIndex: maxIndex + 1, IsEnabled: true, ChunkType: types.ChunkTypeSummary,
 				ParentChunkID: textChunks[0].ID, CreatedAt: time.Now(), UpdatedAt: time.Now(),
 			}
-			if err := s.chunkRepo.CreateChunks(ctx, []*types.Chunk{summaryChunk}); err != nil {
-				return nil, err
-			}
-			summaryChunks = append(summaryChunks, summaryChunk)
 		}
-		if err := s.updateChunkVector(ctx, knowledge.KnowledgeBaseID, summaryChunks); err != nil {
+	}
+	if err := s.saveSummary(ctx, knowledge, create, updates); err != nil {
+		return nil, err
+	}
+	defer func() { _ = requestKnowledgeBaseProfileRefresh(ctx, s.task, kb, false) }()
+	if create != nil {
+		updates = []*types.Chunk{create}
+	}
+	if len(updates) > 0 {
+		if err := s.updateChunkVector(ctx, knowledge.KnowledgeBaseID, updates); err != nil {
 			return nil, err
 		}
 	}

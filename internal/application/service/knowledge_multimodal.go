@@ -257,8 +257,6 @@ func (s *knowledgeService) enqueueImageMultimodalTasks(
 		return nil
 	}
 
-	attempt := attemptFromCtx(ctx)
-	lang := types.LanguageFromContextOrDefault(ctx)
 	redisKey := multimodalPendingKey(knowledge.ID)
 	counterBatch := uuid.NewString()
 	// The counter has to be seeded BEFORE the first task is enqueued: an image
@@ -270,6 +268,32 @@ func (s *knowledgeService) enqueueImageMultimodalTasks(
 		return fmt.Errorf("seed multimodal counter for %s: %w", knowledge.ID, err)
 	}
 
+	ops, err := buildImageTasks(ctx, knowledge, kb, images, chunks, metadata, counterBatch)
+	if err != nil {
+		return err
+	}
+	enqueued := 0
+	for _, op := range ops {
+		task := asynq.NewTask(types.TypeImageMultimodal, op.Payload,
+			asynq.Queue(types.QueueMultimodal), asynq.MaxRetry(3), asynq.Timeout(30*time.Minute))
+		if _, err := s.task.Enqueue(task); err != nil {
+			logger.Warnf(ctx, "Failed to enqueue image multimodal task for %s: %v", knowledge.ID, err)
+			continue
+		}
+		enqueued++
+		logger.Infof(ctx, "Enqueued image:multimodal task for %s", knowledge.ID)
+	}
+
+	return s.releaseUnownedMultimodalSlots(
+		ctx, knowledge, redisKey, counterBatch, len(images), enqueued,
+	)
+}
+
+func buildImageTasks(ctx context.Context, knowledge *types.Knowledge, kb *types.KnowledgeBase,
+	images []docparser.StoredImage, chunks []types.ParsedChunk, metadata map[string]string, counterBatch string,
+) ([]*types.TaskPendingOp, error) {
+	attempt := attemptFromCtx(ctx)
+	lang := types.LanguageFromContextOrDefault(ctx)
 	// Resolve the image pipeline settings once for the whole fan-out: the image
 	// action policy and the pipeline switch travel with each task so the worker
 	// needs no second config lookup, and so a task keeps the policy it was
@@ -287,7 +311,7 @@ func (s *knowledgeService) enqueueImageMultimodalTasks(
 		}
 	}
 
-	enqueued := 0
+	ops := make([]*types.TaskPendingOp, 0, len(images))
 	for idx, img := range images {
 		// Match image to the ParsedChunk whose content contains the image URL.
 		// ChunkID was populated by processChunks with the real DB UUID.
@@ -322,23 +346,12 @@ func (s *knowledgeService) enqueueImageMultimodalTasks(
 		langfuse.InjectTracing(ctx, &payload)
 		payloadBytes, err := json.Marshal(payload)
 		if err != nil {
-			logger.Warnf(ctx, "Failed to marshal image multimodal payload: %v", err)
-			continue
+			return nil, err
 		}
 
-		task := asynq.NewTask(types.TypeImageMultimodal, payloadBytes,
-			asynq.Queue(types.QueueMultimodal), asynq.MaxRetry(3), asynq.Timeout(30*time.Minute))
-		if _, err := s.task.Enqueue(task); err != nil {
-			logger.Warnf(ctx, "Failed to enqueue image multimodal task for %s: %v", img.ServingURL, err)
-			continue
-		}
-		enqueued++
-		logger.Infof(ctx, "Enqueued image:multimodal task for %s", img.ServingURL)
+		ops = append(ops, &types.TaskPendingOp{Payload: payloadBytes})
 	}
-
-	return s.releaseUnownedMultimodalSlots(
-		ctx, knowledge, redisKey, counterBatch, len(images), enqueued,
-	)
+	return ops, nil
 }
 
 // releaseUnownedMultimodalSlots settles the multimodal fan-in counter against

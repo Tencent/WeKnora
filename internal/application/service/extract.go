@@ -137,6 +137,7 @@ func NewDataTableSummaryTask(
 	embeddingModel string,
 ) error {
 	taskPayload := DataTableSummaryPayload{
+		Attempt:        attemptFromCtx(ctx),
 		TenantID:       tenantID,
 		KnowledgeID:    knowledgeID,
 		SummaryModel:   summaryModel,
@@ -378,13 +379,30 @@ func (s *ChunkExtractService) Handle(ctx context.Context, t *asynq.Task) error {
 	for _, node := range graph.Node {
 		node.Chunks = []string{chunk.ID}
 	}
-	if err = s.graphEngine.AddGraph(ctx,
-		types.NameSpace{KnowledgeBase: chunk.KnowledgeBaseID, Knowledge: chunk.KnowledgeID},
-		[]*types.GraphData{graph},
-	); err != nil {
+	graphCtx, cancel := context.WithTimeout(ctx, 30*time.Second)
+	defer cancel()
+	added := false
+	add := func() error {
+		ns := types.NameSpace{KnowledgeBase: chunk.KnowledgeBaseID, Knowledge: chunk.KnowledgeID}
+		if err := s.graphEngine.AddGraph(graphCtx, ns, []*types.GraphData{graph}); err != nil {
+			return err
+		}
+		added = true
+		return nil
+	}
+	if store, ok := s.knowledgeRepo.(repository.KnowledgeIndexStore); ok {
+		err = store.WithAttemptMutation(graphCtx, chunk.KnowledgeID, p.Attempt, add)
+	} else {
+		err = add()
+	}
+	if err != nil {
 		logger.Errorf(ctx, "failed to add graph: %v", err)
 		handleErr = err
 		return err
+	}
+	if !added {
+		graphOut["skipped"] = "attempt_superseded"
+		return nil
 	}
 	graphOut["nodes_added"] = len(graph.Node)
 	graphOut["relations_added"] = len(graph.Relation)
@@ -419,6 +437,7 @@ func (s *ChunkExtractService) Handle(ctx context.Context, t *asynq.Task) error {
 
 // DataTableExtractPayload represents the table extract task payload
 type DataTableSummaryPayload struct {
+	Attempt int `json:"attempt,omitempty"`
 	types.TracingContext
 	TenantID       uint64 `json:"tenant_id"`
 	KnowledgeID    string `json:"knowledge_id"`
@@ -512,6 +531,11 @@ func (s *DataTableSummaryService) Handle(ctx context.Context, t *asynq.Task) err
 		return err
 	}
 
+	// Pre-upgrade tasks can finish after a newer main index swap too.
+	// Validate their source under the same lock before publishing.
+	if _, ok := s.knowledgeService.GetRepository().(repository.KnowledgeIndexStore); ok || payload.Attempt > 0 {
+		return s.publishTableSummary(ctx, resources, chunks, payload.Attempt)
+	}
 	// 4. 索引到向量数据库
 	if err := s.indexToVectorDB(ctx, chunks, resources.retrieveEngine, resources.embeddingModel); err != nil {
 		s.cleanupOnFailure(ctx, resources, chunks, err)
@@ -752,12 +776,7 @@ func (s *DataTableSummaryService) buildChunks(resources *extractionResources, ta
 
 // indexToVectorDB 将chunks索引到向量数据库
 // 思路：批量构建索引信息，统一索引，更新状态
-func (s *DataTableSummaryService) indexToVectorDB(
-	ctx context.Context,
-	chunks []*types.Chunk,
-	engine *retriever.CompositeRetrieveEngine,
-	embedder embedding.Embedder,
-) error {
+func tableIndexInfo(chunks []*types.Chunk) []*types.IndexInfo {
 	// 构建索引信息列表
 	indexInfoList := make([]*types.IndexInfo, 0, len(chunks))
 	for _, chunk := range chunks {
@@ -772,7 +791,45 @@ func (s *DataTableSummaryService) indexToVectorDB(
 		})
 	}
 
-	// 保存到数据库
+	return indexInfoList
+}
+
+func (s *DataTableSummaryService) publishTableSummary(
+	ctx context.Context,
+	r *extractionResources,
+	chunks []*types.Chunk,
+	attempt int,
+) error {
+	store, ok := s.knowledgeService.GetRepository().(repository.KnowledgeIndexStore)
+	if !ok {
+		return errors.New("missing table summary store")
+	}
+	ids := make([]string, 0, len(chunks))
+	for _, c := range chunks {
+		ids = append(ids, c.ID)
+		c.Status = int(types.ChunkStatusIndexed)
+	}
+	var applied bool
+	defer func() {
+		if !applied {
+			removeParseIndexes(ctx, r.retrieveEngine, ids, r.embeddingModel.GetDimensions(), r.knowledgeBase.Type)
+		}
+	}()
+	if err := r.retrieveEngine.BatchIndex(ctx, r.embeddingModel, tableIndexInfo(chunks)); err != nil {
+		return err
+	}
+	var err error
+	applied, err = store.PublishTableChunks(ctx, r.knowledge, attempt, chunks)
+	return err
+}
+
+func (s *DataTableSummaryService) indexToVectorDB(
+	ctx context.Context,
+	chunks []*types.Chunk,
+	engine *retriever.CompositeRetrieveEngine,
+	embedder embedding.Embedder,
+) error {
+	indexInfoList := tableIndexInfo(chunks)
 	if err := s.chunkService.CreateChunks(ctx, chunks); err != nil {
 		logger.Errorf(ctx, "failed to create chunks: %v", err)
 		return err
