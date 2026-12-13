@@ -11,6 +11,8 @@ function page(slug: string, titles: Record<string, string> = {}) {
 
 async function fixture(t: TestContext, overrides: {
   getWikiPage?: (id: string, slug: string) => Promise<unknown>
+  updateWikiPage?: () => Promise<unknown>
+  deleteWikiPage?: () => Promise<void>
   listWikiIssues?: (id: string, slug: string) => Promise<unknown>
 } = {}) {
   const calls: { name: string; args: any[] }[] = []
@@ -212,3 +214,97 @@ test('returning to the index cancels a pending page fetch and clears its history
     assert.equal(f.vm.navHistory.length, 0)
   } finally { f.close() }
 })
+
+test('a late refresh cannot replace a newer selection or its history', async t => {
+  const old = deferred<ReturnType<typeof page>>()
+  const { vm } = await fixture(t, {
+    getWikiPage: async (_, slug) => slug === 'first' ? old.promise : page(slug),
+  })
+  vm.selectedPage = page('first')
+  const refreshing = vm.refreshSelectedPage()
+  await vm.navigateToSlug('second')
+  old.resolve({ ...page('first'), title: '旧请求' })
+  await refreshing
+  assert.equal(vm.selectedPage.slug, 'second')
+  vm.goBack()
+  assert.equal(vm.selectedPage.title, 'first')
+})
+
+for (const conflict of [false, true]) {
+  test(`same-page background refresh preserves a pending edit's ${conflict ? 'conflict' : 'success'}`, async t => {
+    const save = deferred<void>()
+    const { vm } = await fixture(t, {
+      getWikiPage: async (_, slug) => page(slug),
+      updateWikiPage: async () => {
+        await save.promise
+        if (conflict) throw { status: 409, current_version: 7 }
+        return { ...page('first'), title: '已保存', version: 2 }
+      },
+    })
+    await vm.navigateToSlug('first')
+    vm.startEditPage()
+    const pending = vm.savePageEdit()
+    await vm.refreshSelectedPage()
+    save.resolve()
+    await pending
+    assert.equal(vm.editingPage, conflict)
+    if (conflict) assert.equal(vm.editConflictVersion, 7)
+    else assert.equal(vm.selectedPage.title, '已保存')
+  })
+}
+
+test('a late version lookup cannot overwrite a newer draft on the same page', async t => {
+  const version = deferred<ReturnType<typeof page>>()
+  const { vm, calls } = await fixture(t, { getWikiPage: () => version.promise })
+  vm.selectedPage = page('first')
+  await nextTick()
+  vm.startEditPage()
+  const pending = vm.overwriteSavePage()
+  vm.cancelEditPage()
+  vm.startEditPage()
+  vm.editForm.title = '新草稿'
+  version.resolve(page('first'))
+  await pending
+  assert.equal(calls.length, 0)
+  assert.equal(vm.editingPage, true)
+})
+
+test('a late reload after resolving a conflict cannot reopen a canceled editor', async t => {
+  const latest = deferred<ReturnType<typeof page>>()
+  const { vm } = await fixture(t, { getWikiPage: () => latest.promise })
+  vm.selectedPage = page('first')
+  await nextTick()
+  vm.startEditPage()
+  const pending = vm.reloadLatestIntoEditor()
+  vm.cancelEditPage()
+  latest.resolve(page('first'))
+  await pending
+  assert.equal(vm.editingPage, false)
+})
+
+for (const deleteFirst of [false, true]) {
+  test(`deleting a page ${deleteFirst ? 'before' : 'after'} navigation resolves never restores it`, async t => {
+    const deletion = deferred<void>()
+    const next = deferred<ReturnType<typeof page>>()
+    const { vm } = await fixture(t, {
+      getWikiPage: async (_, slug) => slug === 'second' ? next.promise : page(slug),
+      deleteWikiPage: () => deletion.promise,
+    })
+    await vm.navigateToSlug('first')
+    const deleting = vm.confirmDeletePage()
+    const navigating = vm.navigateToSlug('second')
+    if (deleteFirst) {
+      deletion.resolve()
+      await deleting
+    }
+    next.resolve(page('second'))
+    await navigating
+    if (!deleteFirst) deletion.resolve()
+    await deleting
+    await flush()
+    assert.equal(vm.selectedPage?.slug, 'second')
+    assert.equal(vm.navHistory.length, 0)
+    vm.goBack()
+    assert.notEqual(vm.selectedPage?.slug, 'first')
+  })
+}

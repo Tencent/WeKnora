@@ -481,7 +481,7 @@ const hasContentPages = computed(() => sidebar.value?.hasContentPages ?? false)
 const {
   selectedPage, activeSystemView, navHistory, navFromSystemView, navigating,
   pageIssues, showIssuesBox, loadPageIssues, navigateToSlug, refreshSelectedPage,
-  clearSelection, openIndexView, goBack,
+  removePage, openIndexView, goBack,
 } = useWikiReaderNavigation({
   async fetchPage(slug) {
     const res = await getWikiPage(props.knowledgeBaseId, slug)
@@ -1009,28 +1009,34 @@ function cancelEditPage() {
   editConflictVersion.value = null
 }
 
+// A refresh may replace the page object during an edit. Reopening the
+// editor, even for the same slug, always creates a separate draft.
+function isCurrentEdit(slug: string, draft: typeof editForm.value) {
+  return !unmounted && editingPage.value && editForm.value === draft && selectedPage.value?.slug === slug
+}
+
 async function savePageEdit(versionOverride?: number) {
-  if (!selectedPage.value) return
-  const page = selectedPage.value
-  const slug = page.slug
+  if (!selectedPage.value || !editingPage.value || savingPage.value) return
+  const slug = selectedPage.value.slug
+  const draft = editForm.value
   savingPage.value = true
   try {
     const res = await updateWikiPage(props.knowledgeBaseId, slug, {
-      title: editForm.value.title,
-      summary: editForm.value.summary,
-      content: editForm.value.content,
+      title: draft.title,
+      summary: draft.summary,
+      content: draft.content,
       version: versionOverride ?? editBaseVersion.value,
     })
     const updated = ((res as any).data || res) as WikiPage
     sidebar.value?.updatePageTitle(slug, updated.title)
-    if (selectedPage.value !== page) return
+    if (!selectedPage.value || !isCurrentEdit(slug, draft)) return
     // Updates omit the display-only titles; retain the current detail map.
     selectedPage.value = { ...selectedPage.value, ...updated }
     editingPage.value = false
     editConflictVersion.value = null
     MessagePlugin.success(t('knowledgeEditor.wikiBrowser.editSaveSuccess'))
   } catch (e: any) {
-    if (selectedPage.value !== page) return
+    if (!isCurrentEdit(slug, draft)) return
     // The request interceptor rejects with a flattened { status, message,
     // ...body } object, so the conflict payload sits on `e` directly.
     if (e?.status === 409) {
@@ -1047,14 +1053,16 @@ async function savePageEdit(versionOverride?: number) {
 // server's current version (last write wins, but the loser's version stays
 // in the revision history, so nothing is destroyed).
 async function overwriteSavePage() {
-  if (!selectedPage.value) return
+  if (!selectedPage.value || !editingPage.value) return
+  const slug = selectedPage.value.slug
+  const draft = editForm.value
   try {
-    const page = selectedPage.value
-    const res = await getWikiPage(props.knowledgeBaseId, page.slug)
-    if (unmounted || selectedPage.value !== page || !editingPage.value) return
+    const res = await getWikiPage(props.knowledgeBaseId, slug)
+    if (!isCurrentEdit(slug, draft)) return
     const latest = ((res as any).data || res) as WikiPage
     await savePageEdit(latest.version)
   } catch (e) {
+    if (!isCurrentEdit(slug, draft)) return
     console.error('Failed to fetch latest version for overwrite save:', e)
     MessagePlugin.error(t('knowledgeEditor.wikiBrowser.editSaveFailed'))
   }
@@ -1063,7 +1071,10 @@ async function overwriteSavePage() {
 // reloadLatestIntoEditor resolves an edit conflict by discarding the local
 // draft and re-opening the editor on the server's current content.
 async function reloadLatestIntoEditor() {
-  if (await refreshSelectedPage()) startEditPage()
+  if (!selectedPage.value || !editingPage.value) return
+  const slug = selectedPage.value.slug
+  const draft = editForm.value
+  if (await refreshSelectedPage() && isCurrentEdit(slug, draft)) startEditPage()
 }
 
 async function confirmDeletePage() {
@@ -1072,7 +1083,7 @@ async function confirmDeletePage() {
   try {
     await deleteWikiPage(props.knowledgeBaseId, slug)
     MessagePlugin.success(t('knowledgeEditor.wikiBrowser.deletePageSuccess'))
-    if (selectedPage.value?.slug === slug) clearSelection()
+    removePage(slug)
     void loadPages()
   } catch (e: any) {
     MessagePlugin.error(e?.message || t('knowledgeEditor.wikiBrowser.deletePageFailed'))
@@ -1871,3 +1882,5 @@ onUnmounted(() => {
   }
 }
 </style>
+
+<style lang="less" src="@/components/css/wiki-graph-drawer.less"></style>

@@ -418,7 +418,7 @@ const hasContentPages = computed(() => {
 
 // Search results overlay the paged directory without resetting its scroll state.
 const searchQuery = ref('')
-const { results: searchResults, loading: searchLoading, search } = useWikiPageSearch(
+const { results: searchResults, loading: searchLoading, search, reset: resetSearch } = useWikiPageSearch(
   query => searchWikiPages(props.knowledgeBaseId, query), 300,
 )
 watch(searchQuery, query => search(query), { flush: 'sync' })
@@ -1349,6 +1349,9 @@ async function loadPagesForType(
 
 // Load the first tree page in each tab. The flat view fetches only its active tab.
 async function reload() {
+  // A mutation can also change which pages match the current filter.
+  resetSearch()
+  if (searchQuery.value.trim()) search(searchQuery.value, true)
   loading.value = true
   try {
     for (const tab of CONTENT_TABS) ensureBucket(tab)
@@ -1380,6 +1383,9 @@ async function reload() {
 // updateSidebarPageTitle patches the already-loaded sidebar entries in place
 // after a rename so the tree reflects the edit without a full reload.
 function updateSidebarPageTitle(slug: string, title: string) {
+  for (const p of searchResults.value ?? []) {
+    if (p.slug === slug) p.title = title
+  }
   for (const p of pages.value) {
     if (p.slug === slug) p.title = title
   }

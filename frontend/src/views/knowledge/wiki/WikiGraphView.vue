@@ -1022,4 +1022,3 @@ defineExpose({ reload: loadGraph, selectPage: handleGraphSearchSelect })
 </script>
 
 <style scoped lang="less" src="./wikiGraphView.less"></style>
-<style lang="less" src="@/components/css/wiki-graph-drawer.less"></style>

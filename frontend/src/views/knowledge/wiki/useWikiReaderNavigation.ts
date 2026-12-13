@@ -1,4 +1,4 @@
-import { onScopeDispose, ref } from 'vue'
+import { computed, onScopeDispose, ref } from 'vue'
 import type { WikiPage, WikiPageIssue } from '@/api/wiki'
 
 interface ReaderSource {
@@ -16,14 +16,15 @@ export function useWikiReaderNavigation({ fetchPage, fetchIssues, ensureIndex }:
   const navFromSystemView = ref<'' | 'index'>('')
   const pageIssues = ref<WikiPageIssue[]>([])
   const showIssuesBox = ref(false)
-  const navigating = ref(false)
+  const pendingSlug = ref('')
+  const navigating = computed(() => !!pendingSlug.value)
   let pageRequest = 0
   let issueRequest = 0
 
   function invalidate() {
     ++pageRequest
     ++issueRequest
-    navigating.value = false
+    pendingSlug.value = ''
   }
   onScopeDispose(invalidate)
 
@@ -50,7 +51,7 @@ export function useWikiReaderNavigation({ fetchPage, fetchIssues, ensureIndex }:
 
   async function navigateToSlug(slug: string) {
     const id = ++pageRequest
-    navigating.value = true
+    pendingSlug.value = slug
     try {
       const page = await fetchPage(slug)
       if (id !== pageRequest) return false
@@ -67,7 +68,7 @@ export function useWikiReaderNavigation({ fetchPage, fetchIssues, ensureIndex }:
       if (id === pageRequest) console.error(`Failed to navigate to ${slug}:`, error)
       return false
     } finally {
-      if (id === pageRequest) navigating.value = false
+      if (id === pageRequest) pendingSlug.value = ''
     }
   }
 
@@ -87,15 +88,24 @@ export function useWikiReaderNavigation({ fetchPage, fetchIssues, ensureIndex }:
     }
   }
 
-  function clearSelection() {
+  // DELETE may finish on either side of a newer navigation. Remove the
+  // deleted entry in both cases, but let a different destination finish.
+  function removePage(slug: string) {
+    navHistory.value = navHistory.value.filter(page => page.slug !== slug)
+    if (pendingSlug.value === slug) {
+      ++pageRequest
+      pendingSlug.value = ''
+    }
+    if (selectedPage.value?.slug !== slug) return
+    ++issueRequest
+    display(null)
+  }
+
+  async function openIndexView() {
     invalidate()
     display(null)
     navHistory.value = []
     navFromSystemView.value = ''
-  }
-
-  async function openIndexView() {
-    clearSelection()
     activeSystemView.value = 'index'
     await ensureIndex()
   }
@@ -114,6 +124,6 @@ export function useWikiReaderNavigation({ fetchPage, fetchIssues, ensureIndex }:
   return {
     selectedPage, activeSystemView, navHistory, navFromSystemView, navigating,
     pageIssues, showIssuesBox, loadPageIssues, navigateToSlug, refreshSelectedPage,
-    clearSelection, openIndexView, goBack,
+    removePage, openIndexView, goBack,
   }
 }
