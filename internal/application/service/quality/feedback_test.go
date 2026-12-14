@@ -183,3 +183,46 @@ func TestResumeDoesNotShareMoreThanThePreview(t *testing.T) {
 	require.NotContains(t, string(projection), "0.81")
 	require.NotEqual(t, initial.ScopeHash, mixed.ScopeHash)
 }
+
+// With no drain, the producer must stop at the queue limit without doing I/O.
+// Losing the diagnostic store later must not affect an already completed answer.
+func TestCollectorDropsWithoutBlockingAndRecovers(t *testing.T) {
+	s, db, a := qualityFixture(t)
+	ctx := t.Context()
+	_, err := s.SetSampling(ctx, a, Write{"start", 0}, Sampling{"summary"})
+	require.NoError(t, err)
+	c := s.deps.Collector
+	finish := func() {
+		call, rec := trace.Start(ctx, TraceKey(a.Tenant), false, false)
+		call = trace.Begin(call, "quick", "用户提问")
+		trace.Scope(call, "kb", []string{"kb"}, 1)
+		trace.Record(call, trace.Stage{Kind: "embedding", Elapsed: 200}, 0, nil, nil)
+		h := Capture{collector: c, recorder: rec, row: repo.Trace{
+			Row: repo.NewRow(a.Tenant), Source: "web", ActorKey: a.key(), SessionID: "s", MessageID: "m",
+		}}
+		h.Finish("completed")
+	}
+	for range cap(c.q) + 1 {
+		finish()
+	}
+	require.Len(t, c.q, cap(c.q))
+	require.EqualValues(t, 1, c.Dropped())
+	cancelled, stop := context.WithCancel(ctx)
+	stop()
+	c.flush(cancelled, <-c.q)
+	require.EqualValues(t, 9, c.Dropped())
+	require.EqualValues(t, 8, c.window.failed)
+	for len(c.q) > 0 {
+		c.flush(ctx, <-c.q)
+	}
+	require.Zero(t, c.queued.Load())
+	require.EqualValues(t, cap(c.q)-8, c.window.stored)
+	key := stageLabel{"quick", "embedding", "ok"}
+	require.EqualValues(t, cap(c.q)-8, c.window.stages[key].timed)
+	c.emit()
+	require.Nil(t, c.window.stages)
+	require.EqualValues(t, 9, c.window.previousDrops)
+	var answer string
+	require.NoError(t, db.Raw("SELECT content FROM messages WHERE id='m'").Scan(&answer).Error)
+	require.Equal(t, "never-copy", answer)
+}
