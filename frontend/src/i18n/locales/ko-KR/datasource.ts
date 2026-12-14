@@ -653,7 +653,6 @@ export default {
       searchPlaceholder: '드라이브 파일 및 온라인 문서 이름으로 검색',
       rateLimited: '드라이브 요청이 너무 많습니다. 잠시 후 다시 시도해 주세요.',
       search: '검색',
-      recent: '최근에 본 항목',
       spaces: '드라이브 공간',
       space: '공간',
       folder: '폴더',

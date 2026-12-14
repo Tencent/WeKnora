@@ -653,7 +653,6 @@ export default {
       searchPlaceholder: '按名称搜索微盘文件和在线文档',
       rateLimited: '微盘请求过于频繁，请稍后重试。',
       search: '搜索',
-      recent: '最近浏览',
       spaces: '微盘空间',
       space: '空间',
       folder: '文件夹',

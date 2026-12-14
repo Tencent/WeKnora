@@ -398,7 +398,6 @@ export default {
       searchPlaceholder: 'ドライブのファイルやオンライン文書を名前で検索',
       rateLimited: 'ドライブのリクエスト数が上限に達しました。しばらくしてから再試行してください。',
       search: '検索',
-      recent: '最近表示した項目',
       spaces: 'ドライブスペース',
       space: 'スペース',
       folder: 'フォルダー',

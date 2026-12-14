@@ -27,8 +27,8 @@ type syncRun struct {
 	lastSave      time.Time
 }
 
-// FetchStream starts only from explicit selections. Recent files and search
-// are picker views, never sync scopes. No disappearance implies deletion.
+// FetchStream starts only from explicit selections. Search results do not
+// define a sync scope. No disappearance implies deletion.
 func (c *Connector) FetchStream(
 	ctx context.Context, cfg *types.DataSourceConfig, old *types.SyncCursor, h datasource.StreamHandler,
 ) (*types.SyncCursor, error) {

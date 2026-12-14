@@ -398,7 +398,6 @@ export default {
       searchPlaceholder: 'Search Drive files and online documents by name',
       rateLimited: 'WeCom Drive is rate limiting requests. Please try again later.',
       search: 'Search',
-      recent: 'Recently viewed',
       spaces: 'Drive spaces',
       space: 'Space',
       folder: 'Folder',

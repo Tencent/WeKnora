@@ -143,7 +143,7 @@ export function listResources(id: string, parentId?: string) {
 }
 
 // Only connectors with cursor support opt into the paginated response.
-export function listResourcePage(id: string, parentId?: string, cursor?: string, signal?: AbortSignal) {
+export function listResourcePage(id: string, parentId: string, cursor?: string, signal?: AbortSignal) {
   return get<{ resources: Resource[]; next_cursor?: string }>(`/api/v1/datasource/${id}/resources`, {
     params: { parent_id: parentId, page_size: 100, cursor },
     signal,
