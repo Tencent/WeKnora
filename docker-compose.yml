@@ -587,7 +587,11 @@ services:
   # The parser and app only ever mount this credential read-only.
   docreader-auth-init:
     image: wechatopenai/weknora-docreader:${WEKNORA_VERSION:-latest}
-    entrypoint: ["/app/.venv/bin/python", "-I", "-S", "/app/docreader/init_token.py"]
+    # Fail closed with an actionable message when the image predates DocReader
+    # request auth (added after v0.9.1): such images lack init_token.py and the
+    # bare python entrypoint would only print a confusing errno. Images that
+    # carry the file keep the original exec behavior unchanged.
+    entrypoint: ["/bin/sh", "-c", "if [ -f /app/docreader/init_token.py ]; then exec /app/.venv/bin/python -I -S /app/docreader/init_token.py; else echo 'ERROR: the docreader image predates DocReader request auth and lacks /app/docreader/init_token.py, so docreader-auth-init cannot run with this compose file. Pull a newer wechatopenai/weknora-docreader image, build matching images from source (./scripts/start_all.sh does this automatically), or check out the release tag matching your images (e.g. git checkout v0.9.1).' >&2; exit 1; fi"]
     network_mode: none
     read_only: true
     cap_drop: [ALL]
