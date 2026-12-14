@@ -492,7 +492,7 @@ func TestStreamToIncoming_AudioUsesRecognition(t *testing.T) {
 }
 
 func TestFinalizeStream_ReturnsCardUpdateError(t *testing.T) {
-	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
 		http.Error(w, `{"code":"boom"}`, http.StatusInternalServerError)
 	}))
 	defer srv.Close()
@@ -511,6 +511,7 @@ func TestFinalizeStream_ReturnsCardUpdateError(t *testing.T) {
 	}()
 
 	if err := a.FinalizeStream(context.Background(), &im.IncomingMessage{}, "d1", "final"); err == nil {
-		t.Fatal("FinalizeStream returned nil although the final card update failed; caller cannot fall back to a plain reply")
+		t.Fatal("FinalizeStream returned nil although the final card update failed; " +
+			"caller cannot fall back to a plain reply")
 	}
 }

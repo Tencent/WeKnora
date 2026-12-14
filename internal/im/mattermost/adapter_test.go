@@ -198,7 +198,7 @@ func TestParseFileIDs(t *testing.T) {
 func TestFinalizeStream_ReturnsEditError(t *testing.T) {
 	withMattermostSSRFWhitelist(t, "127.0.0.1")
 
-	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
 		http.Error(w, `{"message":"post not found"}`, http.StatusNotFound)
 	}))
 	defer srv.Close()
