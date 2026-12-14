@@ -31,6 +31,7 @@ import (
 	"github.com/Tencent/WeKnora/internal/storageurl"
 	"github.com/Tencent/WeKnora/internal/types"
 	"github.com/Tencent/WeKnora/internal/types/interfaces"
+	"github.com/Tencent/WeKnora/internal/utils"
 	"github.com/google/uuid"
 	"github.com/redis/go-redis/v9"
 	"gorm.io/gorm"
@@ -1641,7 +1642,7 @@ func sameChannelRuntimeConfig(cached, fresh *IMChannel) bool {
 		equalChannelCredentials(cached.Credentials, fresh.Credentials)
 }
 
-func equalChannelCredentials(left, right types.JSON) bool {
+func equalChannelCredentials(left, right Credentials) bool {
 	var leftValue, rightValue any
 	if err := json.Unmarshal(left, &leftValue); err != nil {
 		return string(left) == string(right)
@@ -2317,7 +2318,7 @@ func imInitialSessionTitle(msg *IncomingMessage, identityTitle func(*IncomingMes
 }
 
 // resolveUserSession finds or creates a ChannelSession keyed by (platform, user_id, chat_id, tenant_id, agent_id).
-// This is the original session resolution strategy.
+// Only mappings with an empty thread_id belong to user mode.
 //
 // Invariant: a cache miss creates a brand-new session — we never attach a second
 // mapping to an existing session. The session-list source filter (repository
@@ -2325,7 +2326,9 @@ func imInitialSessionTitle(msg *IncomingMessage, identityTitle func(*IncomingMes
 // re-maps an existing session, that JOIN needs a one-row-per-session guard.
 func (s *Service) resolveUserSession(ctx context.Context, msg *IncomingMessage, tenantID uint64, agentID string, imChannelID string) (*ChannelSession, error) {
 	var cs ChannelSession
-	result := s.db.Where("platform = ? AND user_id = ? AND chat_id = ? AND tenant_id = ? AND agent_id = ? AND deleted_at IS NULL",
+	result := s.db.Where(
+		"platform = ? AND user_id = ? AND chat_id = ? AND tenant_id = ? "+
+			"AND agent_id = ? AND thread_id = '' AND deleted_at IS NULL",
 		string(msg.Platform), msg.UserID, msg.ChatID, tenantID, agentID).
 		First(&cs)
 
@@ -2369,7 +2372,9 @@ func (s *Service) resolveUserSession(ctx context.Context, msg *IncomingMessage, 
 			logger.Warnf(ctx, "[IM] Failed to clean up orphaned session %s: %v", createdSession.ID, delErr)
 		}
 		var existing ChannelSession
-		if findErr := s.db.Where("platform = ? AND user_id = ? AND chat_id = ? AND tenant_id = ? AND agent_id = ? AND deleted_at IS NULL",
+		if findErr := s.db.Where(
+			"platform = ? AND user_id = ? AND chat_id = ? AND tenant_id = ? "+
+				"AND agent_id = ? AND thread_id = '' AND deleted_at IS NULL",
 			string(msg.Platform), msg.UserID, msg.ChatID, tenantID, agentID).
 			First(&existing).Error; findErr != nil {
 			return nil, fmt.Errorf("create channel session: %w (lookup fallback: %v)", err, findErr)
@@ -3188,9 +3193,8 @@ func (s *Service) ListChannelsByAgent(agentID string, tenantID uint64) ([]IMChan
 }
 
 // ChannelWithAgent augments an IMChannel summary with its owning agent's display name.
-// Credentials are intentionally omitted so this type is safe to return from a
-// tenant-scoped list endpoint; callers that need credentials must use the
-// per-agent endpoint which enforces the same tenant scope anyway.
+// Credentials are intentionally omitted so this type is safe to return from the
+// tenant-scoped list endpoint.
 type ChannelWithAgent struct {
 	ID          string    `json:"id"`
 	TenantID    uint64    `json:"tenant_id"`
@@ -3234,6 +3238,9 @@ func (s *Service) ListChannelsByTenant(ctx context.Context, tenantID uint64) ([]
 		return nil, err
 	}
 	relocalizeBuiltinChannelAgentNames(ctx, rows)
+	for i := range rows {
+		rows[i].BotIdentity = sanitizeBotIdentityForResponse(rows[i].BotIdentity)
+	}
 	return rows, nil
 }
 
@@ -3318,10 +3325,96 @@ func (s *Service) UpdateChannel(channel *IMChannel) error {
 	if err := s.checkDuplicateBot(channel, channel.ID); err != nil {
 		return err
 	}
-	if err := s.db.Save(channel).Error; err != nil {
+	if err := channel.BeforeSave(s.db); err != nil {
 		return err
 	}
+	now := time.Now()
+	// Use a tenant- and soft-delete-scoped UPDATE rather than gorm.Save so a
+	// concurrent DELETE cannot be resurrected by gorm.Save's upsert fallback.
+	res := s.db.Model(&IMChannel{}).
+		Where("id = ? AND tenant_id = ? AND deleted_at IS NULL", channel.ID, channel.TenantID).
+		UpdateColumns(map[string]any{
+			"name":              channel.Name,
+			"mode":              channel.Mode,
+			"output_mode":       channel.OutputMode,
+			"locale":            channel.Locale,
+			"session_mode":      channel.SessionMode,
+			"knowledge_base_id": channel.KnowledgeBaseID,
+			"enabled":           channel.Enabled,
+			"agent_id":          channel.AgentID,
+			"bot_identity":      channel.BotIdentity,
+			"credentials":       channel.Credentials,
+			"updated_at":        now,
+		})
+	if res.Error != nil {
+		return res.Error
+	}
+	if res.RowsAffected == 0 {
+		return gorm.ErrRecordNotFound
+	}
+	channel.UpdatedAt = now
 	// Restart channel: stop old, start new if enabled
+	s.StopChannel(channel.ID)
+	if channel.Enabled {
+		if err := s.StartChannel(channel); err != nil {
+			logger.Warnf(context.Background(), "[IM] Updated channel %s but failed to restart: %v", channel.ID, err)
+		}
+	}
+	s.publishChannelConfigChange(channel.ID)
+	return nil
+}
+
+// UpdateChannelMetadata updates non-credential fields on an existing channel
+// without touching credentials in the database. This prevents metadata-only
+// edits from clobbering encrypted credentials (or concurrent credential
+// rotations) when SYSTEM_AES_KEY is temporarily unavailable or rotated.
+// When modeChanged is true and credentials are readable, bot_identity is also
+// recomputed and checked for duplicates.
+func (s *Service) UpdateChannelMetadata(channel *IMChannel, modeChanged bool) error {
+	if err := validateChannelTransport(channel); err != nil {
+		return err
+	}
+	if channel.SessionMode == "" {
+		channel.SessionMode = string(SessionModeUser)
+	}
+	if err := channel.validateSessionMode(); err != nil {
+		return err
+	}
+	if err := channel.normalizeAndValidateLocale(); err != nil {
+		return err
+	}
+
+	now := time.Now()
+	cols := map[string]any{
+		"name":              channel.Name,
+		"mode":              channel.Mode,
+		"output_mode":       channel.OutputMode,
+		"locale":            channel.Locale,
+		"session_mode":      channel.SessionMode,
+		"knowledge_base_id": channel.KnowledgeBaseID,
+		"enabled":           channel.Enabled,
+		"agent_id":          channel.AgentID,
+		"updated_at":        now,
+	}
+	if modeChanged && imCredentialsConfigured(channel.Credentials) {
+		if err := s.checkDuplicateBot(channel, channel.ID); err != nil {
+			return err
+		}
+		channel.BotIdentity = channel.computeBotIdentity()
+		cols["bot_identity"] = channel.BotIdentity
+	}
+
+	res := s.db.Model(&IMChannel{}).
+		Where("id = ? AND tenant_id = ? AND deleted_at IS NULL", channel.ID, channel.TenantID).
+		UpdateColumns(cols)
+	if res.Error != nil {
+		return res.Error
+	}
+	if res.RowsAffected == 0 {
+		return gorm.ErrRecordNotFound
+	}
+	channel.UpdatedAt = now
+
 	s.StopChannel(channel.ID)
 	if channel.Enabled {
 		if err := s.StartChannel(channel); err != nil {
@@ -3376,9 +3469,22 @@ func (s *Service) ToggleChannel(channelID string, tenantID uint64) (*IMChannel, 
 		return nil, err
 	}
 	ch.Enabled = !ch.Enabled
-	if err := s.db.Save(&ch).Error; err != nil {
-		return nil, err
+	now := time.Now()
+	// Update only enabled/updated_at so toggling never rewrites or blanks
+	// encrypted credentials (even if SYSTEM_AES_KEY was temporarily rotated).
+	res := s.db.Model(&IMChannel{}).
+		Where("id = ? AND tenant_id = ? AND deleted_at IS NULL", channelID, tenantID).
+		UpdateColumns(map[string]any{
+			"enabled":    ch.Enabled,
+			"updated_at": now,
+		})
+	if res.Error != nil {
+		return nil, res.Error
 	}
+	if res.RowsAffected == 0 {
+		return nil, gorm.ErrRecordNotFound
+	}
+	ch.UpdatedAt = now
 	if ch.Enabled {
 		if err := s.StartChannel(&ch); err != nil {
 			logger.Warnf(context.Background(), "[IM] Failed to start channel %s after enable: %v", ch.ID, err)
@@ -3395,14 +3501,14 @@ func (s *Service) ToggleChannel(channelID string, tenantID uint64) (*IMChannel, 
 // The DB unique index on bot_identity serves as an additional safety net.
 // excludeID is the channel's own ID (for updates); pass "" for new channels.
 func (s *Service) checkDuplicateBot(channel *IMChannel, excludeID string) error {
-	// Compute bot_identity the same way the BeforeSave hook will
-	botKey := channel.computeBotIdentity()
-	if botKey == "" {
+	// Match both canonical and any legacy bot_identity representations.
+	botKeys := channel.candidateBotIdentities()
+	if len(botKeys) == 0 {
 		return nil
 	}
 
 	var existing IMChannel
-	query := s.db.Where("bot_identity = ? AND deleted_at IS NULL", botKey)
+	query := s.db.Where("bot_identity IN ? AND deleted_at IS NULL", botKeys)
 	if excludeID != "" {
 		query = query.Where("id != ?", excludeID)
 	}
@@ -3412,7 +3518,17 @@ func (s *Service) checkDuplicateBot(channel *IMChannel, excludeID string) error 
 		}
 		return fmt.Errorf("check duplicate bot: %w", err)
 	}
-	return fmt.Errorf("duplicate_bot: this bot is already bound to channel %q (%s); each bot can only be connected to one channel", existing.Name, existing.ID)
+	if existing.TenantID != channel.TenantID {
+		return fmt.Errorf(
+			"duplicate_bot: this bot is already bound to another channel; " +
+				"each bot can only be connected to one channel",
+		)
+	}
+	return fmt.Errorf(
+		"duplicate_bot: this bot is already bound to channel %q (%s); "+
+			"each bot can only be connected to one channel",
+		existing.Name, existing.ID,
+	)
 }
 
 // ── File message handling ──────────────────────────────────────────────
@@ -3421,15 +3537,6 @@ func (s *Service) checkDuplicateBot(channel *IMChannel, excludeID string) error 
 // configured knowledge base asynchronously. The user receives a notification
 // at the start and end of processing.
 // ────────────────────────────────────────────────────────────────────────
-
-// supportedKBFileExts is the set of file extensions that can be saved to a knowledge base.
-var supportedKBFileExts = map[string]bool{
-	"pdf": true, "txt": true, "docx": true, "doc": true,
-	"md": true, "markdown": true,
-	"png": true, "jpg": true, "jpeg": true, "gif": true,
-	"csv": true, "xlsx": true, "xls": true,
-	"pptx": true, "ppt": true,
-}
 
 // fileMessageQAContent turns a file-only platform event into a valid QA query.
 // IM adapters intentionally leave Content empty for file/image messages, while
@@ -3465,7 +3572,8 @@ func (s *Service) processDownloadedFileToKnowledgeBase(ctx context.Context, chan
 
 	fileName := file.fileName
 	ext := fileExtension(fileName)
-	if !supportedKBFileExts[ext] {
+	// Share the upload policy so IM does not silently discard supported formats.
+	if !utils.IsSupportedImportExtension(ext) {
 		logger.Infof(ctx, "[IM] Unsupported file type after download: %s (file=%s)", ext, fileName)
 		return
 	}

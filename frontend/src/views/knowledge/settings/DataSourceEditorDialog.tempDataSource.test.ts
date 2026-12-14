@@ -53,6 +53,8 @@ async function fixture({
   createResult = { id: 'temp-one' } as any,
   createFails = false,
   listFails = null as Error | null,
+  validationGate = undefined as Promise<void> | undefined,
+  updateGate = undefined as Promise<void> | undefined,
   // How many leading creates to hold open, so a test can act while the request
   // is still in flight (closing or reopening the drawer) and answer it later.
   deferCreates = 0,
@@ -91,17 +93,23 @@ async function fixture({
     },
     async updateDataSource(id: string, data: any) {
       calls.push({ method: 'updateDataSource', args: [id, JSON.parse(JSON.stringify(data))] })
+      await updateGate
     },
     async listResources(id: string, parentId?: string) {
       resourceCalls.push(parentId ?? id)
       if (state.listFails) throw state.listFails
       return { data: resources }
     },
+    async listResourcePage(id: string, parentId?: string) {
+      resourceCalls.push(parentId ?? id)
+      if (state.listFails) throw state.listFails
+      return { resources }
+    },
     async resolveResourceAncestors() { return { data: { ancestors: [] } } },
     async deleteDataSource(id: string) { deletes.push(id) },
     async triggerSync() {},
     async validateConnection() {},
-    async validateCredentials() {},
+    async validateCredentials() { await validationGate },
     async putDataSourceCredentials() {},
     async deleteDataSourceCredentials() {},
   }
@@ -133,7 +141,7 @@ async function fixture({
       if (name === '@/api/datasource') return api
       return { default: {} }
     },
-    URL, console: vmConsole,
+    URL, AbortController, console: vmConsole,
   })
   const component = exports.default
   component.render = () => null
@@ -578,6 +586,114 @@ test('reopening the drawer while a create is in flight gives the new session its
     assert.deepEqual(f.deletes, ['temp-one'])
     assert.deepEqual(f.resourceCalls, ['temp-two'])
     assert.deepEqual(f.messages, [])
+  } finally { f.close() }
+})
+
+for (const action of ['close', 'change bot', 'go back', 'unmount']) {
+  test(`WeCom validation cannot advance or create a draft after ${action}`, async () => {
+    let release!: () => void
+    const validationGate = new Promise<void>(resolve => { release = resolve })
+    const f = await fixture({ validationGate })
+    try {
+      f.vm.selectType(f.vm.connectorDefs.find((item: any) => item.type === 'wecom_drive'))
+      f.vm.form.config.credentials = { bot_id: 'one', bot_secret: 'secret' }
+      await nextTick()
+      const pending = f.vm.nextStep()
+      assert.equal(f.vm.testing, true)
+      if (action === 'close') f.props.visible = false
+      if (action === 'change bot') f.vm.form.config.credentials.bot_id = 'two'
+      if (action === 'go back') f.vm.prevStep()
+      if (action === 'unmount') f.close()
+      await nextTick()
+      release()
+      await pending
+      assert.equal(f.vm.step, action === 'go back' ? 0 : 1)
+      assert.equal(f.vm.testResult, '')
+      assert.equal(f.vm.testing, false)
+      assert.equal(f.creates(), 0)
+      assert.deepEqual(f.resourceCalls, [])
+    } finally { if (action !== 'unmount') f.close() }
+  })
+}
+
+test('unmounting the WeCom picker cleans up drafts before or after a create resolves', async () => {
+  for (const deferCreates of [0, 1]) {
+    const f = await fixture({ deferCreates })
+    f.vm.selectType(f.vm.connectorDefs.find((item: any) => item.type === 'wecom_drive'))
+    f.vm.form.config.credentials = { bot_id: 'one', bot_secret: 'secret' }
+    await nextTick()
+    f.vm.step = 2
+    const load = f.vm.loadWecom()
+    if (!deferCreates) await load
+    f.close()
+    f.releaseCreate()
+    await load
+    assert.deepEqual(f.deletes, ['temp-one'])
+    assert.equal(f.vm.tempDsId, '')
+  }
+})
+
+test('unmounting during WeCom activation does not delete the source being saved', async () => {
+  let release!: () => void
+  const updateGate = new Promise<void>(resolve => { release = resolve })
+  const f = await fixture({ updateGate, resources: [{ external_id: 'doc:1', name: 'Plan', type: 'doc' }] })
+  f.vm.selectType(f.vm.connectorDefs.find((item: any) => item.type === 'wecom_drive'))
+  f.vm.form.config.credentials = { bot_id: 'one', bot_secret: 'secret' }
+  await f.vm.nextStep()
+  await new Promise(resolve => setImmediate(resolve))
+  f.vm.toggleWecomResource('doc:1', f.vm.resources[0])
+  await f.vm.nextStep()
+  const submitted = f.vm.handleSubmit()
+  await new Promise(resolve => setImmediate(resolve))
+  assert.equal(f.calls.at(-1)?.args[1].status, 'active')
+  f.close()
+  release()
+  await submitted
+  assert.deepEqual(f.deletes, [])
+})
+
+test('a WeCom bot change invalidates in-flight draft creation and preserves the new preview', async () => {
+  const f = await fixture({ deferCreates: 1 })
+  try {
+    f.vm.selectType(f.vm.connectorDefs.find((item: any) => item.type === 'wecom_drive'))
+    f.vm.form.config.credentials = { bot_id: 'one', bot_secret: 'secret' }
+    await nextTick()
+    f.vm.step = 2
+    const first = f.vm.loadWecom()
+    f.vm.prevStep()
+    f.vm.form.config.credentials.bot_id = 'two'
+    await nextTick()
+    f.state.createResult = { id: 'temp-two' }
+    f.vm.step = 2
+    const second = f.vm.loadWecom('spaces', [])
+    f.releaseCreate()
+    await Promise.all([first, second])
+    assert.equal(f.creates(), 2)
+    assert.equal(f.vm.tempDsId, 'temp-two')
+    assert.deepEqual(f.deletes, ['temp-one'])
+    assert.deepEqual(f.resourceCalls, ['spaces'])
+  } finally { f.close() }
+})
+
+test('WeCom retry preserves the selected scope and retries the failed query through the same draft', async () => {
+  const f = await fixture({ resources: [{ external_id: 'doc:1', name: 'Plan', type: 'doc' }] })
+  try {
+    f.vm.selectType(f.vm.connectorDefs.find((item: any) => item.type === 'wecom_drive'))
+    f.vm.form.config.credentials = { bot_id: 'one', bot_secret: 'secret' }
+    await f.vm.nextStep()
+    await new Promise(resolve => setImmediate(resolve))
+    f.vm.toggleWecomResource('doc:1', f.vm.resources[0])
+    f.state.listFails = new Error('Authorization expired')
+    f.vm.wecomKeyword = 'Team'
+    await f.vm.searchWecom()
+    assert.equal(f.vm.wecomLoadError, 'Authorization expired')
+    assert.equal(f.vm.resources.length, 0)
+    f.state.listFails = null
+    await f.vm.loadWecomPage()
+    assert.equal(f.vm.wecomLoadError, '')
+    assert.equal(f.creates(), 1)
+    assert.deepEqual(f.resourceCalls, ['temp-one', 'search:Team', 'search:Team'])
+    assert.deepEqual([...f.vm.selectedResourceIds], ['doc:1'])
   } finally { f.close() }
 })
 

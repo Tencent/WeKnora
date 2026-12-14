@@ -4,9 +4,12 @@ import (
 	"context"
 	"encoding/json"
 	"mime/multipart"
+	"slices"
 	"strings"
 	"time"
 
+	"github.com/Tencent/WeKnora/internal/application/repository"
+	"github.com/Tencent/WeKnora/internal/application/service/retriever"
 	werrors "github.com/Tencent/WeKnora/internal/errors"
 	"github.com/Tencent/WeKnora/internal/logger"
 	"github.com/Tencent/WeKnora/internal/types"
@@ -22,9 +25,9 @@ import (
 // Object storage is not transactional, so the steps are ordered to keep the
 // row pointing at a file that exists:
 //  1. save the new file under a fresh storage path;
-//  2. dequeue any in-flight parse of the previous source;
-//  3. point the row at the new file and mark it pending in one UPDATE;
-//  4. ReparseKnowledge cleans the old chunks/index/graph and enqueues parsing;
+//  2. check the parser before retiring anything;
+//  3. install the source, retire chunks and allocate the new attempt atomically;
+//  4. remove retired index entries and enqueue parsing;
 //  5. only after that succeeds, delete the old file.
 //
 // If step 3 fails the new file is discarded, unless a re-read shows the write
@@ -145,10 +148,18 @@ func (s *knowledgeService) ReplaceKnowledgeFile(ctx context.Context,
 		previousMetadata = types.JSON("{}") // metadata is NOT NULL; an empty JSON writes NULL
 	}
 
-	// Drop queued parse tasks of the previous source before the row
-	// points at the new file. The new TypeDocumentProcess task is
-	// enqueued later by ReparseKnowledge.
-	s.dequeueKnowledgeTasks(cleanupCtx, existing.ID)
+	store, versioned := s.repo.(repository.KnowledgeIndexStore)
+	if versioned {
+		candidate := *existing
+		candidate.FilePath, candidate.FileName, candidate.FileType = newPath, safeFileName, fileType
+		candidate.Metadata = newMetadata
+		if err := s.preflightReparseEngine(ctx, &candidate, ResolveProcessConfig(kb, overrides)); err != nil {
+			s.discardReplacementFile(cleanupCtx, fileSvc, existing.TenantID, existing.ID, newPath)
+			return nil, err
+		}
+	} else {
+		s.dequeueKnowledgeTasks(cleanupCtx, existing.ID)
+	}
 
 	sourceColumns := map[string]interface{}{
 		"title":         title,
@@ -164,45 +175,78 @@ func (s *knowledgeService) ReplaceKnowledgeFile(ctx context.Context,
 		"error_message": "",
 		"updated_at":    time.Now(),
 	}
-	if err := s.repo.UpdateKnowledgeColumns(ctx, existing.ID, sourceColumns); err != nil {
+	var retired repository.FileRetirement
+	var attempt int
+	if versioned {
+		root := newParseRoot(existing.ID, "")
+		sourceColumns["embedding_model_id"] = kb.EmbeddingModelID
+		retired, err = store.InstallFileSource(ctx, existing, root, sourceColumns)
+		attempt = root.Attempt
+	} else {
+		err = s.repo.UpdateKnowledgeColumns(ctx, existing.ID, sourceColumns)
+	}
+	if err != nil {
 		current, readErr := s.repo.GetKnowledgeByID(cleanupCtx, existing.TenantID, existing.ID)
-		if readErr != nil || current == nil || current.FilePath != newPath {
+		if readErr != nil || current == nil || current.FilePath != newPath || (versioned && !retired.Applied) {
 			logger.Errorf(ctx, "Failed to point knowledge %s at its replacement file: %v", existing.ID, err)
-			s.discardReplacementFile(cleanupCtx, fileSvc, existing.TenantID, existing.ID, newPath)
+			// An ambiguous COMMIT may already have made this file a newer
+			// replacement's rollback target.
+			if !retired.Applied {
+				s.discardReplacementFile(cleanupCtx, fileSvc, existing.TenantID, existing.ID, newPath)
+			}
 			return nil, err
 		}
 		logger.Warnf(ctx, "Source update for knowledge %s reported an error after committing; continuing reparse: %v",
 			existing.ID, err)
 	}
 
-	reparsed, err := s.reparseKnowledge(ctx, existing.ID, nil, true)
+	if versioned {
+		ctx = withAttempt(ctx, attempt)
+		s.cleanupRetiredFile(ctx, existing, kb, newPath, retired)
+	}
+	restore := func(values map[string]any) error {
+		if versioned {
+			return store.RestoreFileSource(cleanupCtx, existing, newPath, attempt, values)
+		}
+		return s.repo.UpdateKnowledgeColumns(cleanupCtx, existing.ID, values)
+	}
+	reparsed, err := s.reparseKnowledge(ctx, existing.ID, nil, newPath)
 	if err != nil {
 		logger.Errorf(ctx, "Reparse after replacing the file of knowledge %s failed, restoring source: %v",
 			existing.ID, err)
-		if rerr := s.repo.UpdateKnowledgeColumns(cleanupCtx, existing.ID, map[string]interface{}{
-			"title":         existing.Title,
-			"file_name":     existing.FileName,
-			"folder_path":   existing.FolderPath,
-			"file_type":     existing.FileType,
-			"file_size":     existing.FileSize,
-			"file_hash":     existing.FileHash,
-			"file_path":     existing.FilePath,
-			"metadata":      previousMetadata,
-			"parse_status":  types.ParseStatusFailed,
-			"error_message": "File replacement failed; reparse to rebuild the index",
-			"updated_at":    time.Now(),
+		if rerr := restore(map[string]interface{}{
+			"title":              existing.Title,
+			"file_name":          existing.FileName,
+			"folder_path":        existing.FolderPath,
+			"file_type":          existing.FileType,
+			"file_size":          existing.FileSize,
+			"file_hash":          existing.FileHash,
+			"file_path":          existing.FilePath,
+			"embedding_model_id": existing.EmbeddingModelID,
+			"metadata":           previousMetadata,
+			"parse_status":       types.ParseStatusFailed,
+			"error_message":      "File replacement failed; reparse to rebuild the index",
+			"updated_at":         time.Now(),
 		}); rerr != nil {
+			// A newer replacement owns this file now and may still roll back
+			// to it. Only the owner may discard its installed source.
 			logger.Errorf(ctx, "Failed to restore the source of knowledge %s: %v", existing.ID, rerr)
+		} else {
+			s.discardReplacementFile(cleanupCtx, fileSvc, existing.TenantID, existing.ID, newPath)
 		}
-		s.discardReplacementFile(cleanupCtx, fileSvc, existing.TenantID, existing.ID, newPath)
 		return nil, err
 	}
 
-	if existing.FilePath != newPath {
+	if existing.FilePath != newPath && existing.FilePath != "" {
 		oldFileSvc := s.resolveFileServiceForPath(cleanupCtx, kb, existing.FilePath)
-		if err := oldFileSvc.DeleteFile(cleanupCtx, existing.FilePath); err != nil {
-			logger.Warnf(ctx, "Failed to delete replaced file %s of knowledge %s: %v",
+		if bad, err := isUnresolvedFileService(oldFileSvc); bad {
+			logger.Warnf(ctx, "Failed to resolve backend for replaced file %s of knowledge %s: %v",
 				existing.FilePath, existing.ID, err)
+		} else if knowledgeResourceOwners(s.resourceCatalog, existing.ID).deletable(cleanupCtx, existing.FilePath) {
+			if err := oldFileSvc.DeleteFile(cleanupCtx, existing.FilePath); err != nil {
+				logger.Warnf(ctx, "Failed to delete replaced file %s of knowledge %s: %v",
+					existing.FilePath, existing.ID, err)
+			}
 		}
 	}
 	recordKBActivity(ctx, s.audit, existing.TenantID, existing.KnowledgeBaseID, types.AuditActionKnowledgeUpdated,
@@ -211,6 +255,39 @@ func (s *knowledgeService) ReplaceKnowledgeFile(ctx context.Context,
 			"processing_status": "pending", "trigger": kbActivityTrigger(ctx),
 		})
 	return reparsed, nil
+}
+
+// The database has already retired these IDs and charged the storage delta.
+// A slow external store must never cause a second deletion by knowledge ID.
+func (s *knowledgeService) cleanupRetiredFile(
+	ctx context.Context, old *types.Knowledge, kb *types.KnowledgeBase, path string, retired repository.FileRetirement,
+) {
+	if len(retired.ChunkIDs) > 0 && old.EmbeddingModelID != "" {
+		model, err := s.modelService.GetEmbeddingModel(ctx, old.EmbeddingModelID)
+		if err == nil {
+			var engine *retriever.CompositeRetrieveEngine
+			engine, err = retriever.CreateRetrieveEngineForKB(
+				ctx, s.retrieveEngine, s.ownership, old.TenantID, kb.VectorStoreID)
+			if err == nil {
+				removeParseIndexes(ctx, engine, retired.ChunkIDs, model.GetDimensions(), kb.Type)
+			}
+		}
+		if err != nil {
+			logger.Warnf(ctx, "Resolve retired file index for %s: %v", old.ID, err)
+		}
+	}
+	// Graph and resource bindings use the document namespace, so skip their
+	// best-effort cleanup if another replacement has already taken ownership.
+	current, err := s.repo.GetKnowledgeByID(ctx, old.TenantID, old.ID)
+	if err != nil || current == nil || current.FilePath != path || current.ParseStatus != types.ParseStatusPending ||
+		s.currentAttemptSuperseded(ctx, old.ID) {
+		return
+	}
+	urls := slices.DeleteFunc(collectImageURLs(ctx, retired.ImageInfo), func(url string) bool {
+		return url == path || url == old.FilePath
+	})
+	s.retireParseImages(ctx, kb, old.ID, urls)
+	s.retireParseGraph(ctx, current)
 }
 
 func knowledgeCustomNameRelocates(customFileName string) bool {
