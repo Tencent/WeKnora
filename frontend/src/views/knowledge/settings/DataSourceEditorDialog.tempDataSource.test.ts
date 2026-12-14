@@ -131,6 +131,10 @@ async function fixture({
         }
       }
       if (name === '@/api/datasource') return api
+      // The dialog localises its load errors through this module; the
+      // generic stub below would erase its named exports.
+      if (name === './datasourceErrorText') return require('./datasourceErrorText')
+      if (name === './resourceList') return require('./resourceList')
       return { default: {} }
     },
     URL, console: vmConsole,
@@ -292,7 +296,7 @@ test('a failed create is not remembered and is retried', async () => {
     assert.equal(f.creates(), 1)
     assert.equal(f.vm.tempDsId, '')
     assert.deepEqual(f.resourceCalls, [])
-    assert.deepEqual(f.messages, ['create failed'])
+    assert.deepEqual(f.messages, ['datasource.loadError.unknown'])
     assert.equal(f.vm.loadingResources, false)
 
     f.state.createFails = false
@@ -300,7 +304,7 @@ test('a failed create is not remembered and is retried', async () => {
     assert.equal(f.creates(), 2)
     assert.equal(f.vm.tempDsId, 'temp-one')
     assert.deepEqual(f.resourceCalls, ['temp-one'])
-    assert.deepEqual(f.messages, ['create failed'])
+    assert.deepEqual(f.messages, ['datasource.loadError.unknown'])
   } finally { f.close() }
 })
 
@@ -419,7 +423,7 @@ test('a Drive root load whose draft create fails reports it and keeps no draft',
     f.vm.driveFolderToken = 'folderTokenSynthetic'
     f.state.createFails = true
     await f.vm.loadDriveRoot()
-    assert.deepEqual(f.messages, ['create failed'])
+    assert.deepEqual(f.messages, ['datasource.loadError.unknown'])
     assert.equal(f.vm.tempDsId, '')
     assert.deepEqual(f.resourceCalls, [])
     assert.equal(f.vm.driveRootLoaded, false)
