@@ -277,9 +277,14 @@ func verified(tx *gorm.DB, a Actor, c repo.Case, rep repo.Repair, checked repo.R
 		r.RepairID != rep.ID || r.KBID != c.KBID || r.Purpose != "verify" || r.Verdict != "passed" {
 		return ErrConflict
 	}
-	var out Summary
+	// Recompute the entire suite with current source authorization. The
+	// serialized pass result alone cannot authorize closing a case.
+	out, status, verdict, err := report(tx, a, r)
+	if err != nil || status != "succeeded" || verdict != "passed" {
+		return ErrConflict
+	}
 	var required []Member
-	if json.Unmarshal(r.Report, &out) != nil || json.Unmarshal(rep.RequiredTests, &required) != nil {
+	if json.Unmarshal(rep.RequiredTests, &required) != nil {
 		return ErrConflict
 	}
 	for _, m := range required {

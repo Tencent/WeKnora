@@ -94,7 +94,8 @@ func validateRun(a Actor, in *RunInput) error {
 		if arm == nil {
 			continue
 		}
-		if !allowed(arm.Source, "", "current") || (arm.Model != "") != (in.Mode == "quick_answer") ||
+		if !allowed(arm.Source, "", "current") ||
+			(arm.Model != "") != (in.Mode == "quick_answer" && in.Purpose == "compare") ||
 			(arm.Index != nil) != (in.Mode == "index") {
 			return ErrInvalid
 		}
@@ -132,6 +133,14 @@ func (s *Service) prepare(ctx context.Context, a Actor, p RunInput) (repo.Run, [
 		RepeatCount:   p.Repeat,
 		Status:        "queued",
 		Verdict:       "inconclusive",
+	}
+	// Only comparisons may override the model. A verification follows the
+	// same default single-base fast-answer resolver as an online request.
+	if p.Purpose == "verify" && p.Mode == "quick_answer" {
+		p.Baseline.Model, err = s.defaultAnswerModel(ctx, r.KBID)
+		if err != nil {
+			return r, nil, err
+		}
 	}
 	arms := []*Arm{&p.Baseline, p.Candidate}
 	var frozen []Frozen
@@ -322,6 +331,47 @@ func (s *Service) StartRun(ctx context.Context, a Actor, w Write, p RunInput) (R
 	return receipt, err
 }
 
+// A run is only as current as every source in the suite. Revalidate the
+// whole page in one query, even for questions outside a repair's minimum set.
+// A session transfer cannot keep the original owner's authorization alive.
+func maskRevokedRuns(db *gorm.DB, tenant uint64, runs []repo.Run) error {
+	if len(runs) == 0 {
+		return nil
+	}
+	ids := make([]string, len(runs))
+	for i, r := range runs {
+		ids[i] = r.ID
+	}
+	visible := liveSources(db, tenant).
+		Joins("JOIN sessions AS s ON s.tenant_id=f.tenant_id AND s.id=f.session_id").
+		Select("q.id AS source_id,s.user_id AS owner_id,f.actor_key AS original")
+	var refs []struct{ RunID, OwnerID, Original string }
+	err := db.Table("quality_run_items AS i").
+		Select("DISTINCT i.run_id,consent.owner_id,consent.original").
+		Joins("LEFT JOIN quality_test_versions AS v ON v.tenant_id=i.tenant_id AND v.test_id=i.test_id "+
+			"AND v.rev=i.test_rev AND v.revoked_at IS NULL").
+		Joins("LEFT JOIN (?) AS consent ON consent.source_id=v.source_id", visible).
+		Where("i.tenant_id=? AND i.run_id IN ? AND (v.id IS NULL OR COALESCE(v.source_id,'')<>'')", tenant, ids).
+		Scan(&refs).Error
+	if err != nil {
+		return err
+	}
+	invalid := map[string]bool{}
+	for _, ref := range refs {
+		if ref.OwnerID == "" || (Actor{Tenant: tenant, User: ref.OwnerID}).key() != ref.Original {
+			invalid[ref.RunID] = true
+		}
+	}
+	for i, r := range runs {
+		if invalid[r.ID] || r.Status == "revoked" {
+			runs[i].Status = "revoked"
+			runs[i].Verdict = "revoked"
+			runs[i].Report = nil
+		}
+	}
+	return nil
+}
+
 func runFor(db *gorm.DB, a Actor, id string, lock bool) (repo.Run, error) {
 	var r repo.Run
 	if !evaluations(a) {
@@ -337,7 +387,11 @@ func runFor(db *gorm.DB, a Actor, id string, lock bool) (repo.Run, error) {
 	if !owned(db, a.Tenant, r.KBID) {
 		return repo.Run{}, ErrMissing
 	}
-	return r, nil
+	rows := []repo.Run{r}
+	if err := maskRevokedRuns(db, a.Tenant, rows); err != nil {
+		return repo.Run{}, err
+	}
+	return rows[0], nil
 }
 
 // Runs lists historical runs for the selected knowledge base.
@@ -350,7 +404,14 @@ func (s *Service) Runs(ctx context.Context, a Actor, f Filter) (Page[repo.Run], 
 	if f.State != "" {
 		query = query.Where("status=?", f.State)
 	}
-	return page(query, f, func(r repo.Run) repo.Row { return r.Row })
+	out, err := page(query, f, func(r repo.Run) repo.Row { return r.Row })
+	if err == nil {
+		err = maskRevokedRuns(db, a.Tenant, out.Rows)
+	}
+	if err != nil {
+		return Page[repo.Run]{}, err
+	}
+	return out, nil
 }
 
 // Progress reports the current run and counts by item status.

@@ -5,6 +5,9 @@ import (
 	"testing"
 
 	"github.com/stretchr/testify/require"
+	"gorm.io/gorm"
+
+	"github.com/Tencent/WeKnora/internal/application/repository"
 
 	repo "github.com/Tencent/WeKnora/internal/application/repository/quality"
 	"github.com/Tencent/WeKnora/internal/types"
@@ -14,14 +17,16 @@ import (
 type conditionalEditor struct {
 	interfaces.ChunkService
 	calls       int
+	writeCtx    context.Context
 	id, content string
 	expected    int
 }
 
 func (e *conditionalEditor) UpdateDocumentChunk(
-	_ context.Context, id string, content *string, _ *bool, expected *int,
+	ctx context.Context, id string, content *string, _ *bool, expected *int,
 ) (*types.Chunk, error) {
 	e.calls++
+	e.writeCtx = ctx
 	e.id, e.content, e.expected = id, *content, *expected
 	return &types.Chunk{ID: id}, nil
 }
@@ -88,4 +93,22 @@ func TestApplyRequiresLiveApprovalAndDoesNotReplayDomainWrite(t *testing.T) {
 	require.Equal(t, "target", editor.id)
 	require.Equal(t, "上限 200 元。", editor.content)
 	require.Equal(t, rev, editor.expected)
+	// Resume from the reservation at the actual domain write boundary.
+	require.NoError(t, db.Transaction(func(tx *gorm.DB) error { return repo.CheckEdit(editor.writeCtx, tx) }))
+	writeChunk := func() error {
+		return repository.NewChunkRepository(db).SaveChunkRevision(editor.writeCtx, &types.Chunk{
+			ID: "target", TenantID: 41, Content: editor.content, ContentRevision: 4,
+		}, &types.ChunkRevision{}, 3)
+	}
+	require.NoError(t, db.Exec("UPDATE chunks SET content_revision=4 WHERE id='source'").Error)
+	require.ErrorIs(t, writeChunk(), ErrStale)
+	require.NoError(t, db.Exec("UPDATE chunks SET content_revision=3 WHERE id='source'").Error)
+	_, err = s.SetFeedback(ctx, a, Write{"withdraw", 1}, "s", "m", nil)
+	require.NoError(t, err)
+	require.ErrorIs(t, writeChunk(), ErrStale)
+	require.ErrorIs(t, repository.NewWikiPageRepository(db).UpdateWithRevision(
+		editor.writeCtx, &types.WikiPage{ID: "target", TenantID: a.Tenant}, nil), ErrStale)
+	var actual string
+	require.NoError(t, db.Raw("SELECT content FROM chunks WHERE id='target'").Scan(&actual).Error)
+	require.Equal(t, "上限 300 元。", actual)
 }

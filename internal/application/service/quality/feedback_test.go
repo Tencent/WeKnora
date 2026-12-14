@@ -226,3 +226,24 @@ func TestCollectorDropsWithoutBlockingAndRecovers(t *testing.T) {
 	require.NoError(t, db.Raw("SELECT content FROM messages WHERE id='m'").Scan(&answer).Error)
 	require.Equal(t, "never-copy", answer)
 }
+
+// The sweep selected N before a new share committed N+1.
+func TestExpirationDoesNotRevokeANewerShare(t *testing.T) {
+	s, db, a := qualityFixture(t)
+	ctx := t.Context()
+	v := Vote{Vote: "down", Share: Share{Enabled: true, Target: "kb", Question: "报销时限"}}
+	first, err := s.SetFeedback(ctx, a, Write{"first", 0}, "s", "m", &v)
+	require.NoError(t, err)
+	var expired repo.Feedback
+	require.NoError(t, db.Take(&expired).Error)
+	v.Share.Question = "报销的最新时限"
+	_, err = s.SetFeedback(ctx, a, Write{"second", first.Version}, "s", "m", &v)
+	require.NoError(t, err)
+	require.NoError(t, db.Transaction(func(tx *gorm.DB) error { return expireFeedback(tx, expired) }))
+	inbox, err := s.Cases(ctx, a, Filter{KB: "kb"})
+	require.NoError(t, err)
+	require.Len(t, inbox.Rows, 1)
+	var src repo.Source
+	require.NoError(t, db.Where("revoked_at IS NULL").Take(&src).Error)
+	require.Equal(t, first.Version+1, src.FeedbackVersion)
+}

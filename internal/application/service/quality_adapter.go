@@ -151,6 +151,15 @@ func (a *qualityAdapter) tool(ctx context.Context, p quality.Plan) ([]*types.Sea
 	return results, nil
 }
 
+func (a *qualityAdapter) DefaultAnswerModel(ctx context.Context, kb string) (string, error) {
+	id, owner, err := a.s.resolveChatModelID(ctx, &types.QARequest{}, []string{kb}, nil)
+	tenant, ok := types.TenantIDFromContext(ctx)
+	if err != nil || !ok || owner != tenant {
+		return "", quality.ErrUnavailable
+	}
+	return id, nil
+}
+
 func (a *qualityAdapter) GenerationHash() string {
 	cfg := a.s.cfg.Conversation
 	return quality.Fingerprint(

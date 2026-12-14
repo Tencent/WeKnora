@@ -149,6 +149,27 @@ If the evidence is insufficient return {}.`,
 	}, nil
 }
 
+func validateEdit(tx *gorm.DB, c repo.Case, rep repo.Repair, draft Proposal) error {
+	locked := tx.Clauses(clause.Locking{Strength: "UPDATE"})
+	target, err := targetAt(locked, c, rep.Kind, rep.TargetRef)
+	if err != nil || !target.Ready || target.Revision != rep.BaseRev {
+		return ErrStale
+	}
+	for _, ref := range draft.Evidence {
+		var chunk types.Chunk
+		if ref.Chunk == "" || ref.Revision == nil ||
+			repo.ByID(tx.Clauses(clause.Locking{Strength: "UPDATE"}), c.TenantID, ref.Chunk).
+				Where("knowledge_id=? AND knowledge_base_id=? AND is_enabled", ref.Document, c.KBID).
+				Take(&chunk).Error != nil ||
+			chunk.ContentRevision != *ref.Revision ||
+			quoteHash(chunk.Content) != ref.QuoteHash {
+			return ErrStale
+		}
+	}
+
+	return nil
+}
+
 // Apply dispatches an approved, conditional edit to the resource owner.
 // Reserve the approved change first. Never reissue a domain write from a
 // replayed receipt, even after a timeout. An uncertain outcome stays in
@@ -178,20 +199,25 @@ func (s *Service) Apply(ctx context.Context, a Actor, w Write, id string, p Appl
 			!allowed(rep.Kind, "chunk", "wiki") {
 			return Receipt{}, ErrInvalid
 		}
-		locked := tx.Clauses(clause.Locking{Strength: "UPDATE"})
-		target, err := targetAt(locked, c, rep.Kind, rep.TargetRef)
-		if err != nil || !target.Ready || target.Revision != p.Revision {
-			return Receipt{}, ErrStale
+		if err := validateEdit(tx, c, rep, draft); err != nil {
+			return Receipt{}, err
 		}
-		for _, ref := range draft.Evidence {
-			var chunk types.Chunk
-			if ref.Chunk == "" || ref.Revision == nil || repo.ByID(tx, a.Tenant, ref.Chunk).
-				Where("knowledge_id=? AND knowledge_base_id=? AND is_enabled", ref.Document, c.KBID).
-				Take(&chunk).Error != nil || chunk.ContentRevision != *ref.Revision ||
-				quoteHash(chunk.Content) != ref.QuoteHash {
-				return Receipt{}, ErrStale
+		editCtx := repo.WithEditCheck(ctx, func(writeTx *gorm.DB) error {
+			// Serialize against withdrawal at the domain write, after the reservation
+			// transaction has released its locks. Recheck independent evidence as well.
+			var active repo.Repair
+			locked := writeTx.Clauses(clause.Locking{Strength: "UPDATE"})
+			if err := repo.ByID(locked, a.Tenant, rep.ID).
+				Where("state=? AND version=? AND reviewer_id=?", "applying", rep.Version+1, a.User).
+				Take(&active).Error; err != nil {
+				return ErrStale
 			}
-		}
+			live, _, err := requireCase(writeTx, a, active.CaseID)
+			if err != nil || live.Status != "fixing" || live.AssigneeID != a.User || live.Version != c.Version {
+				return ErrStale
+			}
+			return validateEdit(writeTx, live, active, draft)
+		})
 		q := repo.ByID(tx, a.Tenant, rep.TargetRef).Where("knowledge_base_id=?", c.KBID)
 		if rep.Kind == "chunk" {
 			var chunk types.Chunk
@@ -203,7 +229,7 @@ func (s *Service) Apply(ctx context.Context, a Actor, w Write, id string, p Appl
 			}
 			text := strings.Replace(chunk.Content, draft.Original, draft.Text, 1)
 			apply = func() error {
-				_, err := s.deps.Chunks.UpdateDocumentChunk(ctx, chunk.ID, &text, nil, &chunk.ContentRevision)
+				_, err := s.deps.Chunks.UpdateDocumentChunk(editCtx, chunk.ID, &text, nil, &chunk.ContentRevision)
 				return err
 			}
 		} else {
@@ -214,7 +240,7 @@ func (s *Service) Apply(ctx context.Context, a Actor, w Write, id string, p Appl
 			if strings.Count(page.Content, draft.Original) != 1 {
 				return Receipt{}, ErrStale
 			}
-			edit := types.WithWikiPageWriteSnapshot(types.WithWikiEditSource(ctx, types.WikiEditSourceAgent), &page)
+			edit := types.WithWikiPageWriteSnapshot(types.WithWikiEditSource(editCtx, types.WikiEditSourceAgent), &page)
 			page.Content = strings.Replace(page.Content, draft.Original, draft.Text, 1)
 			apply = func() error { _, err := s.deps.Wiki.UpdatePage(edit, &page); return err }
 		}

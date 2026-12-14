@@ -69,10 +69,7 @@ func sweepExpired(db *gorm.DB, now time.Time) error {
 	}
 	for _, f := range expired {
 		if err := db.Transaction(func(tx *gorm.DB) error {
-			if err := revokeFeedback(tx, f); err != nil {
-				return err
-			}
-			return repo.ByID(tx, f.TenantID, f.ID).Where("version=?", f.Version).Delete(&repo.Feedback{}).Error
+			return expireFeedback(tx, f)
 		}); err != nil {
 			return err
 		}
@@ -118,6 +115,16 @@ func sweepExpired(db *gorm.DB, now time.Time) error {
 		Where("report IS NOT NULL AND expires_at<=?", now).
 		Updates(map[string]any{"report": nil, "status": "expired"}).
 		Error
+}
+
+// Claim only the expired version. A user may have shared again between the
+// sweep's query and this transaction.
+func expireFeedback(tx *gorm.DB, f repo.Feedback) error {
+	removed := repo.ByID(tx, f.TenantID, f.ID).Where("version=?", f.Version).Delete(&repo.Feedback{})
+	if removed.Error != nil || removed.RowsAffected == 0 {
+		return removed.Error
+	}
+	return revokeFeedback(tx, f)
 }
 
 func liveTurn(db *gorm.DB, alias string) *gorm.DB {

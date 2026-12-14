@@ -26,7 +26,7 @@ onMounted(() => {
   if (features.index || features.answers) void run(async () => { models.value = await listModels() })
 })
 function model(i: number) {
-  if (answer.value) return { answer_model_id: arms.value[i].answer_model_id }
+  if (answer.value && compare) return { answer_model_id: arms.value[i].answer_model_id }
   return index.value ? { index: arms.value[i].index } : {}
 }
 function start() {
@@ -56,7 +56,10 @@ function start() {
       <label>{{ l('重复次数', 'Repeats') }}<input v-model.number="repeat" required type="number" min="1" max="3" /></label>
     </div>
     <p v-if="index" class="qs-note">{{ l('每题需限定一个可读取的文本或 Markdown 文档，使用 final 阶段，不加标签。临时索引随任务释放。', 'Scope each test to one readable text or Markdown document, use final and no tags. Temporary indexes are released after execution.') }}</p>
-    <div v-if="index || answer" class="qs-grid">
+    <p v-if="answer && !compare" class="qs-note">
+      {{ l('复测使用该知识库当前默认的快问模型。模型变化后必须重新验证。', 'Verification uses the current default quick-answer model for this library. A model change requires another run.') }}
+    </p>
+    <div v-if="index || (answer && compare)" class="qs-grid">
       <div v-for="(arm,i) in arms.slice(0,compare ? 2 : 1)" :key="i" class="qs-stack">
         <strong>{{ i ? l('候选', 'Candidate') : l('基线', 'Baseline') }}</strong>
         <label v-if="answer">{{ l('回答模型', 'Answer model') }}

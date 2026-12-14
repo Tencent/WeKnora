@@ -72,3 +72,21 @@ func joinedTurns(tx *gorm.DB, t uint64) *gorm.DB {
 		Where("m.role = 'assistant'").
 		Where("COALESCE(s.kind, '') = ''")
 }
+
+type editCheckKey struct{}
+
+// WithEditCheck attaches a precondition to the one resource write authorized
+// by an approved change. The callback runs inside the revision transaction.
+func WithEditCheck(ctx context.Context, check func(*gorm.DB) error) context.Context {
+	return context.WithValue(ctx, editCheckKey{}, check)
+}
+
+// CheckEdit reruns the optional approval check on the transaction that
+// will write the content. Regular resource edits have no quality dependency.
+func CheckEdit(ctx context.Context, tx *gorm.DB) error {
+	check, _ := ctx.Value(editCheckKey{}).(func(*gorm.DB) error)
+	if check == nil {
+		return nil
+	}
+	return check(tx.Session(&gorm.Session{NewDB: true, Logger: logger.Default.LogMode(logger.Silent)}))
+}

@@ -166,6 +166,12 @@ func (s *Service) current(ctx context.Context, a Actor, r repo.Run) (bool, error
 			f.Generation != answerFingerprint(s.deps.Runner) {
 			return false, nil
 		}
+		if r.Purpose == "verify" {
+			active, err := s.defaultAnswerModel(ctx, r.KBID)
+			if err != nil || active != f.Model {
+				return false, err
+			}
+		}
 	}
 	return live.Hash == frozen.Hash && live.Ready == frozen.Ready, nil
 }

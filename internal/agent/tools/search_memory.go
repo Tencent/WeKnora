@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"strings"
 
+	"github.com/Tencent/WeKnora/internal/retrieval/trace"
 	"github.com/Tencent/WeKnora/internal/types"
 	"github.com/Tencent/WeKnora/internal/types/interfaces"
 )
@@ -116,6 +117,7 @@ func (t *SearchMemoryTool) Execute(
 		limit = types.MemorySearchMaxItems
 	}
 
+	trace.Personal(ctx)
 	result := t.memoryService.SearchMemory(ctx, query, limit)
 	if result.ReadFailed {
 		return &types.ToolResult{Success: false, Error: "Could not read long-term memory"}, nil

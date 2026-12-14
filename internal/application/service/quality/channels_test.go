@@ -4,6 +4,7 @@ import (
 	"context"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/google/uuid"
 	"github.com/stretchr/testify/require"
@@ -34,6 +35,7 @@ func TestIMFeedbackBindsTheTurnToItsQuestionerAndDeduplicatesEvents(t *testing.T
 	require.NoError(t, db.Find(&receipts).Error)
 	require.Len(t, receipts, 1)
 	code := receipts[0].ExternalID
+	require.NoError(t, db.Model(&receipts[0]).UpdateColumn("expires_at", time.Now().UTC().Add(day)).Error)
 	tip, err := s.IMVote(owner, ch, "command1", "s", nil)
 	require.NoError(t, err)
 	require.Contains(t, tip, code+" 0")
@@ -47,6 +49,11 @@ func TestIMFeedbackBindsTheTurnToItsQuestionerAndDeduplicatesEvents(t *testing.T
 	again, err := s.IMVote(owner, ch, "command4", "s", down)
 	require.NoError(t, err)
 	require.Equal(t, first, again)
+	var renewed repo.ChannelReceipt
+	var active repo.Feedback
+	require.NoError(t, db.Take(&renewed).Error)
+	require.NoError(t, db.Take(&active).Error)
+	require.True(t, renewed.ExpiresAt.Equal(active.ExpiresAt))
 	t.Setenv("WEKNORA_QUALITY_IM", "")
 	tip, err = s.IMVote(owner, ch, "check-off", "s", nil)
 	require.NoError(t, err)

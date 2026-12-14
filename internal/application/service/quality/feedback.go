@@ -270,6 +270,19 @@ func (s *Service) SetFeedback(
 				return Receipt{}, err
 			}
 		}
+		if v != nil && strings.HasPrefix(a.Channel, "im:") {
+			// Keep the questioner's withdrawal credential for the lifetime of the vote.
+			res := repo.Scoped(tx.Model(&repo.ChannelReceipt{}), a.Tenant).
+				Where("channel_id=? AND session_id=? AND actor_key=? AND message_id=? AND expires_at>?",
+					a.Channel, session, a.key(), message, time.Now().UTC()).
+				UpdateColumn("expires_at", next.ExpiresAt)
+			if res.Error != nil {
+				return Receipt{}, res.Error
+			}
+			if res.RowsAffected == 0 {
+				return Receipt{}, ErrMissing
+			}
+		}
 		if old.ShareState == "shared" {
 			if err := revokeFeedback(tx, old); err != nil {
 				return Receipt{}, err

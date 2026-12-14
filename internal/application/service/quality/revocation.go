@@ -59,7 +59,7 @@ func eraseTraces(tx *gorm.DB, f repo.Feedback) error {
 func revokeFeedback(tx *gorm.DB, f repo.Feedback) error {
 	var sources []repo.Source
 	if err := repo.Scoped(tx, f.TenantID).
-		Where("feedback_id=? AND revoked_at IS NULL", f.ID).
+		Where("feedback_id=? AND feedback_version=? AND revoked_at IS NULL", f.ID, f.Version).
 		Find(&sources).
 		Error; err != nil {
 		return err
@@ -105,6 +105,9 @@ func revokeSource(tx *gorm.DB, s repo.Source) error {
 		}
 		items := func() *gorm.DB {
 			return repo.Scoped(tx.Model(&repo.Item{}), t).Where("test_id=? AND test_rev=?", v.TestID, v.Rev)
+		}
+		if err := invalidateLinkedVerifications(tx, t, s.CaseID, items().Select("run_id")); err != nil {
+			return err
 		}
 		if err := repo.Scoped(tx.Model(&repo.Run{}), t).
 			Where("id IN (?)", items().Select("run_id")).
@@ -166,6 +169,55 @@ func revokeSource(tx *gorm.DB, s repo.Source) error {
 	}
 	c.Version++
 	return addEvent(tx, Actor{Tenant: t}, c, from, "revoked", s.ID, "")
+}
+
+// A revoked question can also have been required by another case's suite.
+// Keep the independent edit but withdraw the verification it depended on.
+func invalidateLinkedVerifications(tx *gorm.DB, t uint64, sourceCase string, runs *gorm.DB) error {
+	var linked []repo.Repair
+	if err := repo.Scoped(tx, t).
+		Where("case_id<>? AND verification_run_id IN (?)", sourceCase, runs).
+		Where("state IN ?", []string{"verified", "applied"}).
+		Find(&linked).Error; err != nil {
+		return err
+	}
+	for _, rep := range linked {
+		if err := cas(
+			tx,
+			&repo.Repair{},
+			rep.Row,
+			map[string]any{"state": "applied", "verification_run_id": ""},
+		); err != nil {
+			return err
+		}
+		if rep.State != "verified" {
+			continue
+		}
+		var c repo.Case
+		if err := repo.ByID(tx, t, rep.CaseID).Take(&c).Error; err != nil {
+			return err
+		}
+		if c.Status != "resolved" {
+			continue
+		}
+		var closing repo.Event
+		if err := repo.Scoped(tx, t).Where("case_id=? AND action=? AND to_state=?", c.ID, "transition", "resolved").
+			Order("seq DESC").Take(&closing).Error; err != nil {
+			return err
+		}
+		if closing.RefID != rep.ID {
+			continue
+		}
+		if err := cas(tx, &repo.Case{}, c.Row, map[string]any{"status": "verifying"}); err != nil {
+			return err
+		}
+		c.Version++
+		c.Status = "verifying"
+		if err := addEvent(tx, Actor{Tenant: t}, c, "resolved", "verification_revoked", rep.ID, ""); err != nil {
+			return err
+		}
+	}
+	return nil
 }
 
 func checkChannelAnswers(tx *gorm.DB, a Actor, session string, messages []string) error {

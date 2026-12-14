@@ -25,7 +25,20 @@ type Answer struct {
 // second prompt builder or an agent with tools.
 type Generator interface {
 	GenerationHash() string
+	DefaultAnswerModel(context.Context, string) (string, error)
 	Answer(context.Context, Plan, string, bool) (Answer, error)
+}
+
+func (s *Service) defaultAnswerModel(ctx context.Context, kb string) (string, error) {
+	g, ok := s.deps.Runner.(Generator)
+	if !ok {
+		return "", ErrUnavailable
+	}
+	id, err := g.DefaultAnswerModel(ctx, kb)
+	if err != nil || id == "" {
+		return "", ErrUnavailable
+	}
+	return id, nil
 }
 
 func answerFingerprint(r Runner) string {

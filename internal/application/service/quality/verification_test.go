@@ -26,7 +26,15 @@ func (m answerModels) GetModelByID(ctx context.Context, id string) (*types.Model
 type answerFixture struct {
 	fixtureRunner
 	generation string
+	model      string
 	text       string
+}
+
+func (f *answerFixture) DefaultAnswerModel(context.Context, string) (string, error) {
+	if f.model != "" {
+		return f.model, nil
+	}
+	return "answer", nil
 }
 
 func (f *answerFixture) GenerationHash() string { return f.generation }
@@ -151,20 +159,47 @@ func TestIncidentRepairAndAnswerVerification(t *testing.T) {
 	_, err = s.TransitionRepair(ctx, a, Write{"new-approval", list[0].Repair.Version}, rep.ID,
 		Approval{To: "relabel", Revision: list[0].Current.Revision, Relabel: &members[0]})
 	require.NoError(t, err)
+	// A second required question comes from a different incident. It is not
+	// included in the repair's own minimum list.
+	require.NoError(t, db.Exec(`INSERT INTO messages (id,request_id,session_id,role,content,is_completed)
+		VALUES ('b','other','s','assistant','other',true)`).Error)
+	share.Question = "会务安排的住宿也需要审批吗？"
+	second, err := s.SetFeedback(ctx, a, Write{"share-b", 0}, "s", "b", &Vote{Vote: "down", Share: share})
+	require.NoError(t, err)
+	var source repo.Source
+	require.NoError(t, db.Where("feedback_id=?", second.ID).Take(&source).Error)
+	extra := spec
+	extra.Question = share.Question
+	secondTest, err := s.SaveTest(
+		ctx,
+		a,
+		Write{"extra", 0},
+		"",
+		TestInput{Spec: extra, Case: source.CaseID, Source: source.ID},
+	)
+	require.NoError(t, err)
+	members = append(members, Member{ID: secondTest.ID, Rev: 1, Required: true})
 	_, err = s.SaveSuite(ctx, a, Write{"new-suite", 1}, suite.ID, SuiteInput{Name: "财务修订", KB: "kb", Members: members})
 	require.NoError(t, err)
 	start := RunInput{
-		Suite: suite.ID, Revision: 1, Profile: retrieval.Quick, Mode: "quick_answer", Baseline: Arm{Model: "answer"},
+		Suite: suite.ID, Revision: 1, Profile: retrieval.Quick, Mode: "quick_answer",
 		Repeat: 1, Repair: rep.ID, Purpose: "verify",
 	}
 	_, err = s.StartRun(ctx, a, Write{"wrong-suite", 0}, start)
 	require.ErrorIs(t, err, ErrConflict)
 	start.Revision = 2
+	start.Baseline.Model = "other"
+	_, err = s.StartRun(ctx, a, Write{"wrong-model", 0}, start)
+	require.ErrorIs(t, err, ErrInvalid)
+	start.Baseline.Model = ""
 	run, err := s.StartRun(ctx, a, Write{"run", 0}, start)
 	require.NoError(t, err)
 	s.dispatch(ctx)
 	require.Len(t, q.tasks, 1)
 	require.NoError(t, s.Handle(ctx, q.tasks[0]))
+	s.dispatch(ctx)
+	require.Len(t, q.tasks, 2)
+	require.NoError(t, s.Handle(ctx, q.tasks[1]))
 	s.dispatch(ctx)
 	progress, err := s.Run(ctx, a, run.ID)
 	require.NoError(t, err)
@@ -173,7 +208,7 @@ func TestIncidentRepairAndAnswerVerification(t *testing.T) {
 	require.ErrorIs(t, advance("verified"), ErrConflict)
 	items, err := s.Items(ctx, a, run.ID, Filter{})
 	require.NoError(t, err)
-	require.Len(t, items.Rows, 1)
+	require.Len(t, items.Rows, 2)
 	var result Result
 	require.NoError(t, json.Unmarshal(items.Rows[0].Result, &result))
 	require.Equal(t, "pass", result.Score.Verdict)
@@ -196,12 +231,50 @@ func TestIncidentRepairAndAnswerVerification(t *testing.T) {
 	require.ErrorIs(t, assess(review), ErrConflict)
 	review.Round = 1
 	require.NoError(t, assess(review))
+	progress, err = s.Run(ctx, a, run.ID)
+	require.NoError(t, err)
+	_, err = s.Review(ctx, a, Write{"review2", progress.Run.Version}, run.ID, items.Rows[1].ID, review)
+	require.NoError(t, err)
+	removeB := func() {
+		require.NoError(t, db.Exec("UPDATE messages SET deleted_at=CURRENT_TIMESTAMP WHERE id='b'").Error)
+	}
+	restoreB := func() { require.NoError(t, db.Exec("UPDATE messages SET deleted_at=NULL WHERE id='b'").Error) }
+	removeB()
+	hidden, err := s.Run(ctx, a, run.ID)
+	require.NoError(t, err)
+	require.Equal(t, "revoked", hidden.Run.Verdict)
+	require.Empty(t, hidden.Run.Report)
+	history, err := s.Runs(ctx, a, Filter{KB: "kb"})
+	require.NoError(t, err)
+	require.Equal(t, "revoked", history.Rows[0].Verdict)
+	require.ErrorIs(t, advance("verified"), ErrConflict)
+	restoreB()
+	runner.model = "changed"
+	require.ErrorIs(t, advance("verified"), ErrStale)
+	runner.model = "answer"
 	runner.generation = "policy2"
 	require.ErrorIs(t, advance("verified"), ErrStale)
 	runner.generation = "policy1"
 	require.NoError(t, advance("verified"))
+	removeB()
+	_, err = s.TransitionCase(ctx, a, Write{"stale", view().Case.Version}, id, Transition{To: "resolved", Ref: rep.ID})
+	require.ErrorIs(t, err, ErrConflict)
+	restoreB()
 	step("resolved", rep.ID)
 	require.Equal(t, "resolved", view().Case.Status)
+	t.Run("withdrawal reopens dependent verification", func(t *testing.T) {
+		tx := db.Begin()
+		require.NoError(t, tx.Error)
+		defer tx.Rollback()
+		require.NoError(t, revokeSource(tx, source))
+		reopened, _, err := requireCase(tx, a, id)
+		require.NoError(t, err)
+		require.Equal(t, "verifying", reopened.Status)
+		var repair repo.Repair
+		require.NoError(t, repo.ByID(tx, a.Tenant, rep.ID).Take(&repair).Error)
+		require.Empty(t, repair.VerificationRunID)
+		require.Equal(t, "applied", repair.State)
+	})
 	_, err = s.TransitionCase(
 		ctx,
 		a,
