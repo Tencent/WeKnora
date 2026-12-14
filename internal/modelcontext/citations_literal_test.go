@@ -138,6 +138,11 @@ func TestRegisteredCitationInsideCodeStaysLiteral(t *testing.T) {
 			want: "```html\n<ref id=\"chunk://1\"/>\n```not-a-close\n<ref id=\"chunk://1\"/>\n```",
 		},
 		{
+			name: "backslash after fence-like content does not close",
+			in:   "```html\n<ref id=\"chunk://1\"/>\n```\\\n<ref id=\"chunk://1\"/>\n```",
+			want: "```html\n<ref id=\"chunk://1\"/>\n```\\\n<ref id=\"chunk://1\"/>\n```",
+		},
+		{
 			name: "escaped backtick does not open inline code",
 			in:   "示例是 \\`<ref id=\"chunk://1\"/>",
 			want: "示例是 \\`<kb doc=\"Doc\" chunk_id=\"chunk-1\" />",

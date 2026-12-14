@@ -407,6 +407,7 @@ func (s *citationMarkdownState) consumeText(text string) {
 			}
 		case '\\':
 			s.backslashRunLen++
+			s.fenceCandidate = false
 			s.lineStart = false
 		default:
 			s.backslashRunLen = 0
