@@ -90,7 +90,7 @@ func reviewed(result Result, spec Spec, decision ReviewInput) bool {
 		return false
 	}
 	if answer == nil {
-		return true
+		return !result.Degraded && result.Score.Verdict == "pass"
 	}
 	return decision.Behavior == spec.Expect.Behavior && answer.Invalid == 0 && !answer.Truncated &&
 		!slices.Contains(decision.Facts, false) && !slices.Contains(decision.Forbidden, true) &&
@@ -102,7 +102,7 @@ func verdictOf(it repo.Item, v Result, spec Spec, reviews []repo.Review, out *Su
 	if it.Status != "succeeded" || v.Degraded {
 		return "inconclusive"
 	}
-	if v.Answer == nil && len(reviews) == 0 {
+	if v.Answer == nil {
 		return v.Score.Verdict
 	}
 	if len(reviews) == 0 {
@@ -342,12 +342,11 @@ func (s *Service) Review(ctx context.Context, a Actor, w Write, id, item string,
 		if json.Unmarshal(test.Version.Spec, &spec) != nil || json.Unmarshal(it.Result, &v) != nil || time.Since(it.UpdatedAt) > 30*day {
 			return Receipt{}, ErrConflict
 		}
-		if v.Answer != nil {
-			if !allowed(p.Behavior, "abstain", "answer", "clarify") || len(p.Facts) != len(spec.Expect.Facts) || len(p.Forbidden) != len(spec.Expect.Forbidden) ||
-				len(p.Supported) != len(v.Answer.Citations) || len(p.Grounded) != len(spec.Expect.Facts) {
-				return Receipt{}, ErrInvalid
-			}
-		} else if p.Behavior != "" || len(p.Facts)+len(p.Grounded)+len(p.Forbidden)+len(p.Supported) > 0 {
+		if v.Answer == nil || r.Mode != "quick_answer" || v.Degraded {
+			return Receipt{}, ErrConflict
+		}
+		if !allowed(p.Behavior, "abstain", "answer", "clarify") || len(p.Facts) != len(spec.Expect.Facts) || len(p.Forbidden) != len(spec.Expect.Forbidden) ||
+			len(p.Supported) != len(v.Answer.Citations) || len(p.Grounded) != len(spec.Expect.Facts) {
 			return Receipt{}, ErrInvalid
 		}
 		if p.Decision == "pass" && !reviewed(v, spec, p) {
@@ -360,6 +359,10 @@ func (s *Service) Review(ctx context.Context, a Actor, w Write, id, item string,
 		out, _, verdict, err := report(tx, a, r)
 		if err != nil {
 			return Receipt{}, err
+		}
+		var manifest Manifest
+		if json.Unmarshal(r.Manifest, &manifest) != nil || !manifest.Ready {
+			verdict = "inconclusive"
 		}
 		return Receipt{review.ID, r.Version + 1}, cas(tx, &repo.Run{}, r.Row, map[string]any{"report": data(out), "verdict": verdict})
 	})

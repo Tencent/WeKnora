@@ -772,6 +772,7 @@ func (s *sessionService) KnowledgeQAByEvent(ctx context.Context,
 		}
 
 		if err == chatpipeline.ErrSearchNothing {
+			retrieval.Rows(ctx, "final", nil)
 			common.PipelineWarn(ctx, "Pipeline", "stage_fallback", map[string]interface{}{
 				"event":       string(eventType),
 				"duration_ms": stageDuration.Milliseconds(),
@@ -1017,6 +1018,7 @@ func (s *sessionService) runRetrievalStages(ctx context.Context, chatManage *typ
 		stageSpan.Finish(nil, nil, spanErr)
 
 		if err == chatpipeline.ErrSearchNothing {
+			retrieval.Rows(ctx, "final", nil)
 			logger.Warnf(ctx, "Event %v triggered, search result is empty", event)
 			return []*types.SearchResult{}, nil
 		}

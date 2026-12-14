@@ -96,8 +96,8 @@ func (s *Service) Propose(ctx context.Context, a Actor, w Write, id string, p Pr
 	if err != nil {
 		return Receipt{}, err
 	}
-	for _, e := range p.Evidence {
-		if err := s.validateAnchor(ctx, a.Tenant, c.KBID, e); err != nil {
+	for i := range p.Evidence {
+		if _, err := s.resolveAnchor(ctx, a.Tenant, c.KBID, &p.Evidence[i], true); err != nil {
 			return Receipt{}, err
 		}
 	}
@@ -208,13 +208,42 @@ func bindVerification(tx *gorm.DB, a Actor, r repo.Run, items []repo.Item) error
 	}
 	return cas(tx, &repo.Repair{}, repair.Row, map[string]any{"verification_run_id": r.ID})
 }
-func verified(tx *gorm.DB, a Actor, c repo.Case, rep repo.Repair) error {
+
+// Check the live corpus outside the mutation transaction (Lite may have a
+// single database connection). Recheck the run version under the row lock.
+func (s *Service) verification(ctx context.Context, a Actor, id string) (repo.Row, error) {
+	if !evaluations(a) {
+		return repo.Row{}, ErrDenied
+	}
+	db := s.deps.Store.DB(ctx)
+	var rep repo.Repair
+	if err := lookup(repo.ByID(db, a.Tenant, id).Take(&rep)); err != nil {
+		return repo.Row{}, err
+	}
+	c, _, err := requireCase(db, a, rep.CaseID)
+	if err != nil || c.AssigneeID != a.User {
+		return repo.Row{}, ErrMissing
+	}
+	if rep.VerificationRunID == "" {
+		return repo.Row{}, ErrConflict
+	}
+	r, err := runFor(db, a, rep.VerificationRunID, false)
+	if err != nil || r.KBID != c.KBID || r.RepairID != rep.ID || r.Verdict != "passed" || r.Purpose != "verify" {
+		return repo.Row{}, ErrConflict
+	}
+	if live, err := s.current(isolated(ctx), a, r); err != nil || !live {
+		return repo.Row{}, ErrStale
+	}
+	return r.Row, nil
+}
+func verified(tx *gorm.DB, a Actor, c repo.Case, rep repo.Repair, checked repo.Row) error {
 	target, err := targetAt(tx, c, rep.Kind, rep.TargetRef)
 	if err != nil || target.Revision != rep.AppliedRev || !target.Ready {
 		return ErrStale
 	}
 	r, err := runFor(tx, a, rep.VerificationRunID, true)
-	if err != nil || r.RepairID != rep.ID || r.KBID != c.KBID || r.Status != "succeeded" || r.Purpose != "verify" || r.Verdict != "passed" {
+	if err != nil || r.ID != checked.ID || r.Version != checked.Version || r.Status != "succeeded" ||
+		r.RepairID != rep.ID || r.KBID != c.KBID || r.Purpose != "verify" || r.Verdict != "passed" {
 		return ErrConflict
 	}
 	var out Summary
@@ -249,6 +278,14 @@ func verified(tx *gorm.DB, a Actor, c repo.Case, rep repo.Repair) error {
 func (s *Service) TransitionRepair(ctx context.Context, a Actor, w Write, id string, p Approval) (Receipt, error) {
 	if !evaluations(a) {
 		return Receipt{}, ErrDenied
+	}
+	var checked repo.Row
+	if p.To == "verified" {
+		var err error
+		checked, err = s.verification(ctx, a, id)
+		if err != nil {
+			return Receipt{}, err
+		}
 	}
 	return s.write(ctx, a, w, "repair_transition", id, p, func(tx *gorm.DB) (Receipt, error) {
 		var rep repo.Repair
@@ -295,7 +332,7 @@ func (s *Service) TransitionRepair(ctx context.Context, a Actor, w Write, id str
 				if c.Status != "verifying" {
 					return Receipt{}, ErrConflict
 				}
-				if err := verified(tx, a, c, rep); err != nil {
+				if err := verified(tx, a, c, rep, checked); err != nil {
 					return Receipt{}, err
 				}
 			case "reverted":

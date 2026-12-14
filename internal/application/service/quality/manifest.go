@@ -59,7 +59,12 @@ func (s *Service) corpus(ctx context.Context, a Actor, id, profile string, model
 	}
 	h := sha256.New()
 	enc := json.NewEncoder(h)
-	if enc.Encode([]any{kb.ID, kb.Type, kb.EmbeddingModelID, kb.UpdatedAt, kb.VectorStoreID, kb.ChunkingConfig, kb.FAQConfig, m.Models, m.Engine}) != nil {
+	defaults, _, err := s.ResolvePolicy(ctx, a.Tenant, Probe{Profile: profile}, false)
+	if err != nil {
+		return m, err
+	}
+	if enc.Encode([]any{kb.ID, kb.Type, kb.EmbeddingModelID, kb.UpdatedAt, kb.VectorStoreID,
+		kb.ChunkingConfig, kb.FAQConfig, m.Models, m.Engine, defaults}) != nil {
 		return m, ErrConflict
 	}
 	db := s.deps.Store.DB(ctx)
@@ -137,5 +142,11 @@ func (s *Service) current(ctx context.Context, a Actor, r repo.Run) (bool, error
 	if err != nil {
 		return false, err
 	}
-	return live.Hash == frozen.Hash, nil
+	if r.Mode == "quick_answer" {
+		var f Frozen
+		if json.Unmarshal(r.Baseline, &f) != nil || f.Generation == "" || f.Generation != answerFingerprint(s.deps.Runner) {
+			return false, nil
+		}
+	}
+	return live.Hash == frozen.Hash && live.Ready == frozen.Ready, nil
 }

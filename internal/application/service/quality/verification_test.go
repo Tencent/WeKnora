@@ -1,0 +1,185 @@
+package quality
+
+import (
+	"context"
+	"encoding/json"
+	"testing"
+
+	"github.com/stretchr/testify/require"
+
+	"github.com/Tencent/WeKnora/internal/retrieval"
+	"github.com/Tencent/WeKnora/internal/retrieval/trace"
+	"github.com/Tencent/WeKnora/internal/types"
+	"github.com/Tencent/WeKnora/internal/types/interfaces"
+)
+
+type answerModels struct{ modelStub }
+
+func (m answerModels) GetModelByID(ctx context.Context, id string) (*types.Model, error) {
+	if id == "answer" {
+		return &types.Model{ID: id, Type: types.ModelTypeKnowledgeQA, TenantID: 41}, nil
+	}
+	return m.modelStub.GetModelByID(ctx, id)
+}
+
+type answerFixture struct {
+	fixtureRunner
+	generation string
+	text       string
+}
+
+func (f *answerFixture) GenerationHash() string { return f.generation }
+func (f *answerFixture) Answer(ctx context.Context, p Plan, model string, effective bool) (Answer, error) {
+	if !types.PrivateEvaluation(ctx) || model != "answer" || effective {
+		return Answer{}, ErrDenied
+	}
+	retrieval.ObserveScope(ctx, p.Targets, p.Effective)
+	rows := []*types.SearchResult{{ID: "clause", KnowledgeID: "doc", KnowledgeBaseID: "kb", ContentRevision: 3}}
+	retrieval.Rows(ctx, "final", rows)
+	retrieval.Rows(ctx, "context_prepared", rows)
+	trace.Mark(ctx, "model_context_sent", "ok", 1, 1)
+	return Answer{Text: f.text}, nil
+}
+
+type evidenceFixture struct{ interfaces.ChunkService }
+
+func (evidenceFixture) GetChunkByID(_ context.Context, id string) (*types.Chunk, error) {
+	return &types.Chunk{ID: id, TenantID: 41, KnowledgeBaseID: "kb", KnowledgeID: "doc", Content: "财务特批",
+		ContentRevision: 3, StartAt: 3, EndAt: 7, IsEnabled: true}, nil
+}
+
+func TestIncidentRepairAndAnswerVerification(t *testing.T) {
+	t.Setenv("WEKNORA_QUALITY_ANSWERS", "41")
+	s, db, a := qualityFixture(t)
+	ctx := context.Background()
+	s.deps.KBs = kbStub{}
+	s.deps.Tenants = tenantStub{}
+	s.deps.Documents = docStub{}
+	s.deps.Chunks = evidenceFixture{}
+	s.deps.Users = userStub{}
+	s.deps.Members = memberStub{}
+	s.deps.Models = answerModels{}
+	q := &queueStub{}
+	s.deps.Tasks = q
+	runner := &answerFixture{generation: "policy1", text: `需经财务特批。<kb kb_id="kb" chunk_id="clause"/>`}
+	s.deps.Runner = runner
+	share := Share{Enabled: true, Target: "kb", Question: "主办方订房，超标部分可否报销？"}
+	_, err := s.SetFeedback(ctx, a, Write{"share", 0}, "s", "m", &Vote{Vote: "down", Share: share})
+	require.NoError(t, err)
+	inbox, err := s.Cases(ctx, a, Filter{KB: "kb"})
+	require.NoError(t, err)
+	require.Len(t, inbox.Rows, 1)
+	id := inbox.Rows[0].ID
+	view := func() Detail {
+		c, err := s.Case(ctx, a, id, false)
+		require.NoError(t, err)
+		return c
+	}
+	step := func(to, ref string) {
+		_, err := s.TransitionCase(ctx, a, Write{"transition-" + to, view().Case.Version}, id, Transition{To: to, Ref: ref})
+		require.NoError(t, err, to)
+	}
+	d := "answer"
+	expected := []Anchor{{Document: "doc", Chunk: "clause"}}
+	_, err = s.Triage(ctx, a, Write{"triage", view().Case.Version}, id, Triage{Diagnosis: &d, Assignee: &a.User, Expected: &expected})
+	require.NoError(t, err)
+	c := view()
+	var pinned []Anchor
+	require.NoError(t, json.Unmarshal(c.Case.Expected, &pinned))
+	require.Equal(t, 3, *pinned[0].Revision)
+	require.Equal(t, quoteHash("财务特批"), pinned[0].QuoteHash)
+	step("triaged", "")
+	step("fixing", "")
+	spec := Spec{
+		Question: share.Question, Scope: Scope{KBs: []string{"kb"}}, Cohort: "incident", Severity: "critical",
+		Expect: Expectation{Behavior: "answer", Facts: []string{"需要财务特批"}, Forbidden: []string{"一律可以报销"},
+			Evidence: EvidenceSet{All: []Group{{Any: pinned}}}},
+	}
+	test, err := s.SaveTest(ctx, a, Write{"test", 0}, "", TestInput{Spec: spec, Case: id, Source: c.Sources[0].ID})
+	require.NoError(t, err)
+	members := []Member{{ID: test.ID, Rev: 1, Required: true}}
+	suite, err := s.SaveSuite(ctx, a, Write{"suite", 0}, "", SuiteInput{Name: "财务制度", KB: "kb", Members: members})
+	require.NoError(t, err)
+	rep, err := s.Propose(ctx, a, Write{"proposal", view().Case.Version}, id, Proposal{
+		Kind: "policy", Target: "kb", Tests: members, Text: "提高召回数", Evidence: pinned,
+	})
+	require.NoError(t, err)
+	advance := func(to string) error {
+		list, err := s.Repairs(ctx, a, id)
+		require.NoError(t, err)
+		require.Len(t, list, 1)
+		_, err = s.TransitionRepair(ctx, a, Write{"action-" + to, list[0].Repair.Version}, rep.ID,
+			Approval{To: to, Revision: list[0].Current.Revision})
+		return err
+	}
+	require.NoError(t, advance("reviewed"))
+	require.ErrorIs(t, advance("applied"), ErrConflict)
+	require.NoError(t, db.Exec(`UPDATE tenants SET retrieval_config='{"embedding_top_k":40}' WHERE id=41`).Error)
+	require.NoError(t, advance("applied"))
+	step("verifying", rep.ID)
+	start := RunInput{Suite: suite.ID, Revision: 1, Profile: retrieval.Quick, Mode: "quick_answer", Baseline: Arm{Model: "answer"},
+		Repeat: 1, Repair: rep.ID, Purpose: "verify"}
+	run, err := s.StartRun(ctx, a, Write{"run", 0}, start)
+	require.NoError(t, err)
+	s.dispatch(ctx)
+	require.Len(t, q.tasks, 1)
+	require.NoError(t, s.Handle(ctx, q.tasks[0]))
+	s.dispatch(ctx)
+	progress, err := s.Run(ctx, a, run.ID)
+	require.NoError(t, err)
+	require.Equal(t, "succeeded", progress.Run.Status)
+	require.Equal(t, "inconclusive", progress.Run.Verdict)
+	require.ErrorIs(t, advance("verified"), ErrConflict)
+	items, err := s.Items(ctx, a, run.ID, Filter{})
+	require.NoError(t, err)
+	require.Len(t, items.Rows, 1)
+	var result Result
+	require.NoError(t, json.Unmarshal(items.Rows[0].Result, &result))
+	require.Equal(t, "pass", result.Score.Verdict)
+	require.Len(t, result.Answer.Citations, 1)
+	assess := func(p ReviewInput) error {
+		_, err := s.Review(ctx, a, Write{"review", progress.Run.Version}, run.ID, items.Rows[0].ID, p)
+		return err
+	}
+	review := ReviewInput{Decision: "pass", Behavior: "answer", Round: 1, Facts: []bool{true}, Grounded: []bool{true},
+		Forbidden: []bool{false}, Supported: []bool{true}}
+	review.Forbidden[0] = true
+	require.ErrorIs(t, assess(review), ErrConflict, "correct retrieval cannot excuse a false claim")
+	review.Forbidden[0] = false
+	review.Supported[0] = false
+	require.ErrorIs(t, assess(review), ErrConflict, "a reference can be present without supporting the claim")
+	review.Supported[0] = true
+	require.NoError(t, assess(review))
+	runner.generation = "policy2"
+	require.ErrorIs(t, advance("verified"), ErrStale)
+	runner.generation = "policy1"
+	require.NoError(t, advance("verified"))
+	step("resolved", rep.ID)
+	require.Equal(t, "resolved", view().Case.Status)
+	_, err = s.TransitionCase(ctx, a, Write{"reopen", view().Case.Version}, id, Transition{To: "open", Reason: "regression"})
+	require.NoError(t, err)
+	require.Equal(t, "open", view().Case.Status)
+	_, err = s.SetFeedback(ctx, a, Write{"undo", 1}, "s", "m", nil)
+	require.NoError(t, err)
+	_, err = s.Test(ctx, a, test.ID, 1)
+	require.ErrorIs(t, err, ErrMissing)
+	items, err = s.Items(ctx, a, run.ID, Filter{})
+	require.NoError(t, err)
+	require.Empty(t, items.Rows[0].Result)
+}
+
+func TestReviewRejectsWrongBehaviorAndUnsentCitation(t *testing.T) {
+	spec := Spec{Expect: Expectation{Behavior: "clarify"}}
+	r := Result{Answer: &Answer{Citations: []trace.Evidence{{Chunk: "ref"}}}}
+	require.False(t, reviewed(r, spec, ReviewInput{Decision: "pass", Behavior: "answer", Supported: []bool{true}}))
+	runner := &answerFixture{generation: "x", text: `<kb kb_id="other" chunk_id="clause"/><kb chunk_id="invented"/>`}
+	s := New(Dependencies{Runner: runner})
+	ctx := types.WithCaller(context.Background(), types.Caller{TenantID: 41})
+	p := Plan{Profile: retrieval.Quick, Targets: types.SearchTargets{{TenantID: 41, KnowledgeBaseID: "kb"}}}
+	spec.Assert = Assertion{Stage: "final", K: 5, Match: "none"}
+	got, err := s.runAnswer(ctx, Actor{Tenant: 41}, spec, p, Frozen{Arm: Arm{Model: "answer"}, Generation: "x"}, []int{5})
+	require.NoError(t, err)
+	require.Equal(t, 2, got.Answer.Invalid)
+	require.Empty(t, got.Answer.Citations)
+	require.False(t, reviewed(got, spec, ReviewInput{Decision: "pass", Behavior: "clarify"}))
+}

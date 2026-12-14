@@ -9,6 +9,7 @@ import (
 	"time"
 
 	"gorm.io/gorm"
+	"gorm.io/gorm/clause"
 
 	repo "github.com/Tencent/WeKnora/internal/application/repository/quality"
 	"github.com/Tencent/WeKnora/internal/models/chat"
@@ -81,15 +82,12 @@ func (s *Service) Draft(ctx context.Context, a Actor, id string, p DraftInput) (
 		return empty, ErrInvalid
 	}
 	var evidence []string
-	for _, ref := range p.Evidence {
-		if ref.Chunk == "" {
-			return empty, ErrInvalid
-		}
-		if err := s.validateAnchor(ctx, a.Tenant, c.KBID, ref); err != nil {
+	for i := range p.Evidence {
+		chunk, err := s.resolveAnchor(ctx, a.Tenant, c.KBID, &p.Evidence[i], true)
+		if err != nil {
 			return empty, err
 		}
-		chunk, err := s.deps.Chunks.GetChunkByID(ctx, ref.Chunk)
-		if err != nil || chunk == nil || !chunk.IsEnabled || !validText(chunk.Content, 4096) {
+		if chunk == nil || !validText(chunk.Content, 4096) {
 			return empty, ErrInvalid
 		}
 		evidence = append(evidence, chunk.Content)
@@ -158,13 +156,17 @@ func (s *Service) Apply(ctx context.Context, a Actor, w Write, id string, p Appl
 		if json.Unmarshal(rep.Draft, &draft) != nil || draft.Original == "" || len(draft.Evidence) == 0 || !allowed(rep.Kind, "chunk", "wiki") {
 			return Receipt{}, ErrInvalid
 		}
-		target, err := targetAt(tx, c, rep.Kind, rep.TargetRef)
+		locked := tx.Clauses(clause.Locking{Strength: "UPDATE"})
+		target, err := targetAt(locked, c, rep.Kind, rep.TargetRef)
 		if err != nil || !target.Ready || target.Revision != p.Revision {
 			return Receipt{}, ErrStale
 		}
 		for _, ref := range draft.Evidence {
 			var chunk types.Chunk
-			if ref.Chunk == "" || ref.Revision == nil || repo.ByID(tx, a.Tenant, ref.Chunk).Where("knowledge_id=? AND knowledge_base_id=? AND is_enabled", ref.Document, c.KBID).Take(&chunk).Error != nil || chunk.ContentRevision != *ref.Revision {
+			if ref.Chunk == "" || ref.Revision == nil || repo.ByID(tx, a.Tenant, ref.Chunk).
+				Where("knowledge_id=? AND knowledge_base_id=? AND is_enabled", ref.Document, c.KBID).
+				Take(&chunk).Error != nil || chunk.ContentRevision != *ref.Revision ||
+				quoteHash(chunk.Content) != ref.QuoteHash {
 				return Receipt{}, ErrStale
 			}
 		}

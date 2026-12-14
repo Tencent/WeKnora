@@ -197,8 +197,8 @@ func (s *Service) Triage(ctx context.Context, a Actor, w Write, id string, p Tri
 		if len(*p.Expected) > 20 {
 			return Receipt{}, ErrInvalid
 		}
-		for _, e := range *p.Expected {
-			if err := s.validateAnchor(ctx, a.Tenant, c.KBID, e); err != nil {
+		for i := range *p.Expected {
+			if _, err := s.resolveAnchor(ctx, a.Tenant, c.KBID, &(*p.Expected)[i], true); err != nil {
 				return Receipt{}, err
 			}
 		}
@@ -229,6 +229,14 @@ func (s *Service) Triage(ctx context.Context, a Actor, w Write, id string, p Tri
 }
 
 func (s *Service) TransitionCase(ctx context.Context, a Actor, w Write, id string, p Transition) (Receipt, error) {
+	var checked repo.Row
+	if p.To == "resolved" {
+		var err error
+		checked, err = s.verification(ctx, a, p.Ref)
+		if err != nil {
+			return Receipt{}, err
+		}
+	}
 	return s.write(ctx, a, w, "case_transition", id, p, func(tx *gorm.DB) (Receipt, error) {
 		c, sources, err := requireCase(tx, a, id)
 		if err != nil {
@@ -276,7 +284,7 @@ func (s *Service) TransitionCase(ctx context.Context, a Actor, w Write, id strin
 				return Receipt{}, ErrConflict
 			}
 			if p.To == "resolved" {
-				if err := verified(tx, a, c, rep); err != nil {
+				if err := verified(tx, a, c, rep, checked); err != nil {
 					return Receipt{}, err
 				}
 			}

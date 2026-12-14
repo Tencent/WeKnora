@@ -217,7 +217,7 @@ func (s *Service) RunProbe(ctx context.Context, a Actor, p Probe) (ProbeResult, 
 		return ProbeResult{}, err
 	}
 	for _, e := range p.Expected {
-		if err := s.validateAnchor(ctx, a.Tenant, p.Scope.KBs[0], e); err != nil {
+		if _, err := s.resolveAnchor(ctx, a.Tenant, p.Scope.KBs[0], &e, false); err != nil {
 			return ProbeResult{}, err
 		}
 	}
@@ -236,25 +236,40 @@ func (s *Service) RunProbe(ctx context.Context, a Actor, p Probe) (ProbeResult, 
 	return result, nil
 }
 
-func (s *Service) validateAnchor(ctx context.Context, tenant uint64, kb string, e Anchor) error {
+// Resolve evidence using the authoritative document and chunk. Never trust a
+// client-supplied quote fingerprint or locator. Probes can inspect disabled
+// evidence, while stored expectations must refer to an enabled revision.
+func (s *Service) resolveAnchor(ctx context.Context, tenant uint64, kb string, e *Anchor, pin bool) (*types.Chunk, error) {
 	if e.Document == "" || len(e.Document) > 36 || len(e.Chunk) > 36 {
-		return ErrInvalid
+		return nil, ErrInvalid
 	}
 	docs, err := s.deps.Documents.GetKnowledgeBatch(ctx, tenant, []string{e.Document})
-	if err != nil || len(docs) != 1 || docs[0].KnowledgeBaseID != kb {
-		return ErrMissing
+	if err != nil || len(docs) != 1 || docs[0] == nil || docs[0].ID != e.Document ||
+		docs[0].TenantID != tenant || docs[0].KnowledgeBaseID != kb {
+		return nil, ErrMissing
 	}
 	if e.Chunk == "" {
-		return nil
+		if e.Revision != nil || e.Locator != nil || e.QuoteHash != "" {
+			return nil, ErrInvalid
+		}
+		return nil, nil
 	}
 	c, err := s.deps.Chunks.GetChunkByID(ctx, e.Chunk)
-	if err != nil || c == nil || c.KnowledgeBaseID != kb || c.TenantID != tenant || c.KnowledgeID != e.Document {
-		return ErrMissing
+	if err != nil || c == nil || c.ID != e.Chunk || c.KnowledgeBaseID != kb ||
+		c.TenantID != tenant || c.KnowledgeID != e.Document || pin && !c.IsEnabled {
+		return nil, ErrMissing
 	}
-	if e.Revision != nil && c.ContentRevision != *e.Revision {
-		return ErrStale
+	hash := quoteHash(c.Content)
+	if e.Revision != nil && c.ContentRevision != *e.Revision || e.QuoteHash != "" && e.QuoteHash != hash {
+		return nil, ErrStale
 	}
-	return nil
+	if pin {
+		rev := c.ContentRevision
+		e.Revision = &rev
+		e.QuoteHash = hash
+		e.Locator = &Locator{Start: c.StartAt, End: c.EndAt}
+	}
+	return c, nil
 }
 
 func (s *Service) run(ctx context.Context, a Actor, p Plan) (ProbeResult, error) {

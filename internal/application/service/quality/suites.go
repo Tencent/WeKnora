@@ -120,32 +120,10 @@ func (s *Service) validateSpec(ctx context.Context, a Actor, v *Spec) error {
 		if len(g.Any) == 0 || total > 30 {
 			return ErrInvalid
 		}
-		for i, e := range g.Any {
-			if err := s.validateAnchor(ctx, a.Tenant, v.Scope.KBs[0], e); err != nil {
+		for i := range g.Any {
+			if _, err := s.resolveAnchor(ctx, a.Tenant, v.Scope.KBs[0], &g.Any[i], true); err != nil {
 				return err
 			}
-			if e.Chunk == "" {
-				if e.Revision != nil || e.Locator != nil || e.QuoteHash != "" {
-					return ErrInvalid
-				}
-				continue
-			}
-			chunk, err := s.deps.Chunks.GetChunkByID(ctx, e.Chunk)
-			if err != nil || chunk == nil || chunk.TenantID != a.Tenant || chunk.KnowledgeID != e.Document || chunk.KnowledgeBaseID != v.Scope.KBs[0] || !chunk.IsEnabled {
-				return ErrMissing
-			}
-			if e.Revision != nil && *e.Revision != chunk.ContentRevision {
-				return ErrStale
-			}
-			anchor := &g.Any[i]
-			rev := chunk.ContentRevision
-			anchor.Revision = &rev
-			hash := quoteHash(chunk.Content)
-			if e.QuoteHash != "" && e.QuoteHash != hash {
-				return ErrStale
-			}
-			anchor.QuoteHash = hash
-			anchor.Locator = &Locator{Start: chunk.StartAt, End: chunk.EndAt}
 		}
 	}
 	return nil

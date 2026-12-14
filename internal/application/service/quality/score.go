@@ -4,6 +4,7 @@ import (
 	"slices"
 
 	"github.com/Tencent/WeKnora/internal/application/service/metric"
+	"github.com/Tencent/WeKnora/internal/retrieval"
 	"github.com/Tencent/WeKnora/internal/retrieval/trace"
 	"github.com/Tencent/WeKnora/internal/types"
 )
@@ -98,7 +99,9 @@ func orderedRows(snapshot trace.Snapshot, kind string) (Ranking, string) {
 			if stage.Truncated || stage.Status == "degraded" || stage.Status == "failed" {
 				return nil, "degraded"
 			}
-			selected := stage.Kind == kind && stage.Status != "skipped"
+			// The agent's final list is the one left after its output budget.
+			output := kind == "final" && call.Profile == retrieval.AgentTool && stage.Kind == "tool_output"
+			selected := (stage.Kind == kind || output) && stage.Status != "skipped"
 			if selected {
 				if found || stage.Output > 500 || stage.Output < 0 {
 					return nil, "ambiguous_stage"
