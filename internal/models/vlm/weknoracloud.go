@@ -233,3 +233,7 @@ func (v *WeKnoraCloudVLM) effectiveModelName() string {
 
 func (v *WeKnoraCloudVLM) GetModelName() string { return v.modelName }
 func (v *WeKnoraCloudVLM) GetModelID() string   { return v.modelID }
+
+// MultiContentDropsImages is always false: this client posts image_url parts
+// itself instead of going through the multi-content switch.
+func (v *WeKnoraCloudVLM) MultiContentDropsImages() bool { return false }

@@ -278,6 +278,19 @@ func (s *ImageMultimodalService) Handle(ctx context.Context, task *asynq.Task) (
 	} else {
 		imgOut["vlm_model_id"] = "legacy_inline"
 	}
+	// A KB stores its VLM by id and resolves the row live, so a stale
+	// snapshot is not the failure mode; what silently eats the image is the
+	// row's wire compat (supports_multi_content=false flattens rich content
+	// to text in the request builder). Record the filter on the image span —
+	// "captions describe gray slabs while every span is green" is not
+	// attributable from the trace without it.
+	if vlmDropsImageParts(vlmModel) {
+		imgOut["vlm_images_filtered_by_compat"] = true
+		logger.Warnf(ctx,
+			"[ImageMultimodal] VLM model %s resolves supports_multi_content=false; "+
+				"image parts are dropped from VLM requests for knowledge base %s",
+			vlmModel.GetModelID(), payload.KnowledgeBaseID)
+	}
 
 	handleErr = wrapSkipRetry(s.processImage(ctx, &payload, vlmModel, vlmCfg, tracker, imgOut))
 	return handleErr
@@ -1031,6 +1044,20 @@ func (s *ImageMultimodalService) indexImageVector(
 	}
 	logger.Infof(ctx, "[ImageMultimodal] Indexed image vector chunk %s for image %s", chunk.ID, payload.ImageURL)
 	return "indexed"
+}
+
+// vlmImagePartFilter is the optional capability the VLM implementations
+// expose for the silent-image-loss check (see vlm.RemoteAPIVLM).
+type vlmImagePartFilter interface{ MultiContentDropsImages() bool }
+
+// vlmDropsImageParts reports whether this VLM instance's wire settings
+// flatten rich content to plain text, discarding image parts. Implementations
+// without the capability (and the test doubles) read as "not filtered".
+func vlmDropsImageParts(model vlm.VLM) bool {
+	if p, ok := model.(vlmImagePartFilter); ok {
+		return p.MultiContentDropsImages()
+	}
+	return false
 }
 
 // resolveVLM creates a vlm.VLM instance for the given knowledge base,

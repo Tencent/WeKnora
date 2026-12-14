@@ -11,6 +11,7 @@ import (
 	"time"
 
 	"github.com/Tencent/WeKnora/internal/logger"
+	"github.com/Tencent/WeKnora/internal/models/api/openaicompletions"
 	"github.com/Tencent/WeKnora/internal/models/chat"
 	"github.com/Tencent/WeKnora/internal/models/imageprep"
 	"github.com/Tencent/WeKnora/internal/types"
@@ -65,6 +66,12 @@ type RemoteAPIVLM struct {
 	modelID     string
 	chat        chat.Chat
 	temperature float64
+	// dropsImages records whether the resolved wire settings flatten rich
+	// content to plain text, discarding image parts (Chat Completions
+	// supports_multi_content=false). Exposed through MultiContentDropsImages
+	// so callers can surface the silent loss instead of debugging
+	// "captions describe nothing" from a green trace.
+	dropsImages bool
 }
 
 // NewRemoteAPIVLM creates a remote-API backed VLM instance.
@@ -103,13 +110,28 @@ func NewRemoteAPIVLM(config *Config) (*RemoteAPIVLM, error) {
 	if err != nil {
 		return nil, err
 	}
+	// Only the Chat Completions client exposes a settings accessor; other
+	// protocols either take content blocks natively or reject them visibly,
+	// so an assertion miss reads as "images are not silently filtered".
+	dropsImages := false
+	if settings, ok := client.(interface {
+		Settings() openaicompletions.Config
+	}); ok {
+		dropsImages = !settings.Settings().Settings.SupportsMultiContent
+	}
 	return &RemoteAPIVLM{
 		modelName:   config.ModelName,
 		modelID:     config.ModelID,
 		chat:        client,
 		temperature: temp,
+		dropsImages: dropsImages,
 	}, nil
 }
+
+// MultiContentDropsImages reports whether every Predict call silently loses
+// its images: the resolved Chat Completions settings flatten rich content to
+// plain text before the request goes out.
+func (v *RemoteAPIVLM) MultiContentDropsImages() bool { return v.dropsImages }
 
 // Predict sends images with a text prompt through the chat client.
 func (v *RemoteAPIVLM) Predict(ctx context.Context, imgBytesList [][]byte, prompt string) (string, error) {

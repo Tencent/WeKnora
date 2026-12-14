@@ -18,6 +18,16 @@ type langfuseVLM struct {
 func (l *langfuseVLM) GetModelName() string { return l.inner.GetModelName() }
 func (l *langfuseVLM) GetModelID() string   { return l.inner.GetModelID() }
 
+// MultiContentDropsImages forwards the capability probe so wrappers stay
+// transparent to the silent-image-loss check. Implementations without the
+// probe read as "not filtered".
+func (l *langfuseVLM) MultiContentDropsImages() bool {
+	if p, ok := l.inner.(interface{ MultiContentDropsImages() bool }); ok {
+		return p.MultiContentDropsImages()
+	}
+	return false
+}
+
 func (l *langfuseVLM) Predict(ctx context.Context, imgBytes [][]byte, prompt string) (string, error) {
 	return l.PredictWithOptions(ctx, imgBytes, prompt, nil)
 }

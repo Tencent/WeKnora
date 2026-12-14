@@ -89,3 +89,7 @@ func (v *OllamaVLM) PredictWithOptions(
 
 func (v *OllamaVLM) GetModelName() string { return v.modelName }
 func (v *OllamaVLM) GetModelID() string   { return v.modelID }
+
+// MultiContentDropsImages is always false: the Ollama client sends images
+// natively and never flattens them away.
+func (v *OllamaVLM) MultiContentDropsImages() bool { return false }

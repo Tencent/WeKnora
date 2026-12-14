@@ -21,6 +21,16 @@ type concurrencyVLM struct {
 func (w *concurrencyVLM) GetModelName() string { return w.inner.GetModelName() }
 func (w *concurrencyVLM) GetModelID() string   { return w.inner.GetModelID() }
 
+// MultiContentDropsImages forwards the capability probe so wrappers stay
+// transparent to the silent-image-loss check. Implementations without the
+// probe read as "not filtered".
+func (w *concurrencyVLM) MultiContentDropsImages() bool {
+	if p, ok := w.inner.(interface{ MultiContentDropsImages() bool }); ok {
+		return p.MultiContentDropsImages()
+	}
+	return false
+}
+
 func (w *concurrencyVLM) Predict(ctx context.Context, imgBytes [][]byte, prompt string) (string, error) {
 	return w.PredictWithOptions(ctx, imgBytes, prompt, nil)
 }

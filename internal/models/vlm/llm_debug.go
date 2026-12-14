@@ -36,6 +36,16 @@ func (d *debugVLM) call(
 func (d *debugVLM) GetModelName() string { return d.inner.GetModelName() }
 func (d *debugVLM) GetModelID() string   { return d.inner.GetModelID() }
 
+// MultiContentDropsImages forwards the capability probe so wrappers stay
+// transparent to the silent-image-loss check. Implementations without the
+// probe read as "not filtered".
+func (d *debugVLM) MultiContentDropsImages() bool {
+	if p, ok := d.inner.(interface{ MultiContentDropsImages() bool }); ok {
+		return p.MultiContentDropsImages()
+	}
+	return false
+}
+
 func logVLMDebug(ctx context.Context, model string, imgBytes [][]byte, prompt string, response string, callErr error, dur time.Duration) {
 	if !logger.LLMDebugEnabled() {
 		return

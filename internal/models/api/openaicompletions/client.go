@@ -35,6 +35,45 @@ func (c *Client) GetModelName() string { return c.cfg.Endpoint.Model }
 // GetModelID returns WeKnora's model identifier.
 func (c *Client) GetModelID() string { return c.cfg.Endpoint.ModelID }
 
+// warnDroppedImages logs the image inputs a multi-content-flattening request
+// silently discards. When supports_multi_content is false the request builder
+// flattens rich content to plain text: image parts never reach the wire and
+// the model answers a text-only prompt ("describe this image" without the
+// image). Downstream that reads as a green span and a useless caption, which
+// is exactly the failure mode that made mis-configured VLM pipelines nearly
+// impossible to attribute. The warning names the model and the exact part
+// count so the mis-configured row is findable from the log alone.
+func (c *Client) warnDroppedImages(ctx context.Context, messages []api.Message) {
+	if c.cfg.Settings.SupportsMultiContent {
+		return
+	}
+	dropped := countImageParts(messages)
+	if dropped == 0 {
+		return
+	}
+	logger.Warnf(ctx,
+		"[LLM Request] Model %s resolves supports_multi_content=false; "+
+			"dropping %d image part(s) from this request (a text-only request is sent)",
+		c.cfg.Endpoint.Model, dropped)
+}
+
+// countImageParts mirrors the request builder's image accounting: image_url
+// parts on any message's MultiContent plus the user turn's Images field.
+func countImageParts(messages []api.Message) int {
+	count := 0
+	for _, msg := range messages {
+		for _, part := range msg.MultiContent {
+			if part.Type == "image_url" && part.ImageURL != nil {
+				count++
+			}
+		}
+		if msg.Role == "user" {
+			count += len(msg.Images)
+		}
+	}
+	return count
+}
+
 // Settings exposes the resolved settings (diagnostics, tests).
 func (c *Client) Settings() Config { return c.cfg }
 
@@ -44,6 +83,7 @@ func (c *Client) send(
 	ctx context.Context, messages []api.Message, opts *api.Options, stream bool,
 ) (*http.Response, []byte, error) {
 	opts = api.WithSessionCacheKey(ctx, opts)
+	c.warnDroppedImages(ctx, messages)
 	body, err := c.BuildRequestBody(messages, opts, stream)
 	if err != nil {
 		return nil, nil, err
