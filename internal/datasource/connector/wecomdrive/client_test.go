@@ -14,6 +14,7 @@ import (
 	"testing/synctest"
 	"time"
 
+	"github.com/Tencent/WeKnora/internal/datasource"
 	"github.com/stretchr/testify/require"
 )
 
@@ -37,6 +38,7 @@ func TestClientAuthenticationAndRefresh(t *testing.T) {
 	for _, expiredAgain := range []bool{false, true} {
 		t.Run(fmt.Sprintf("expired_again=%t", expiredAgain), func(t *testing.T) {
 			c := newClient("robot", "private-secret")
+			c.gate = &requestGate{}
 			var auth, calls int
 			c.http.Transport = clientTransport(func(r *http.Request) (*http.Response, error) {
 				require.Equal(t, "https", r.URL.Scheme)
@@ -97,6 +99,7 @@ func TestClientPoll(t *testing.T) {
 		synctest.Test(t, func(t *testing.T) {
 			start := time.Now()
 			c := newClient("robot", "secret")
+			c.gate = &requestGate{}
 			c.token = "issued"
 			requests := 0
 			c.http.Transport = clientTransport(func(r *http.Request) (*http.Response, error) {
@@ -143,6 +146,7 @@ func TestClientPollStops(t *testing.T) {
 		synctest.Test(t, func(t *testing.T) {
 			start := time.Now()
 			c := newClient("robot", "secret")
+			c.gate = &requestGate{}
 			c.token = "issued"
 			ctx, cancel := context.WithCancel(t.Context())
 			defer cancel()
@@ -186,6 +190,7 @@ func TestClientRejectsUnsafeAndMalformedResponses(t *testing.T) {
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			c := newClient("robot", "private")
+			c.gate = &requestGate{}
 			c.token = "private-token"
 			c.maxResponseBytes = 256
 			c.http.Transport = clientTransport(func(r *http.Request) (*http.Response, error) {
@@ -209,6 +214,7 @@ func TestClientRejectsUnsafeAndMalformedResponses(t *testing.T) {
 func TestClientPollUsesServerTimeout(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
 		c := newClient("robot", "secret")
+		c.gate = &requestGate{}
 		c.token = "issued"
 		start := time.Now()
 		c.http.Transport = clientTransport(func(r *http.Request) (*http.Response, error) {
@@ -224,5 +230,149 @@ func TestClientPollUsesServerTimeout(t *testing.T) {
 		})
 		require.NoError(t, c.call(t.Context(), "/disk/files/download", struct{}{}, &struct{}{}))
 		require.Equal(t, 130*time.Second, time.Since(start))
+	})
+}
+
+func TestClientRetriesRateLimitsAtEachLayer(t *testing.T) {
+	for _, tc := range []struct {
+		name    string
+		limited *http.Response
+	}{
+		{"http", &http.Response{StatusCode: 429, Body: http.NoBody}},
+		{"envelope", clientResponse(map[string]int{"errcode": 850005})},
+		{"gateway", clientGatewayResponse(`{"error":{"code":850005}}`)},
+		{"service", clientGatewayResponse(`{"result":"{\"errcode\":850005}"}`)},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			synctest.Test(t, func(t *testing.T) {
+				c := newClient("robot", "secret")
+				c.gate = &requestGate{interval: requestInterval}
+				c.token = "issued"
+				start := time.Now()
+				calls := 0
+				c.http.Transport = clientTransport(func(r *http.Request) (*http.Response, error) {
+					calls++
+					require.Equal(t, "/cli/disk/files/list", r.URL.Path)
+					body, err := io.ReadAll(r.Body)
+					require.NoError(t, err)
+					require.JSONEq(t, `{"payload":"{\"cursor\":\"page2\"}"}`, string(body))
+					if calls == 1 {
+						return tc.limited, nil
+					}
+					return clientGatewayResponse(`{"result":"{\"count\":42}"}`), nil
+				})
+				var out struct{ Count int }
+				require.NoError(t, c.call(t.Context(), "/disk/files/list", map[string]string{"cursor": "page2"}, &out))
+				require.Equal(t, 42, out.Count)
+				require.Equal(t, 2, calls)
+				require.Equal(t, 30*time.Second, time.Since(start))
+			})
+		})
+	}
+}
+
+func TestClientRateLimitDuringAuthAndPoll(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		c := newClient("robot", "secret")
+		c.gate = &requestGate{interval: requestInterval}
+		start := time.Now()
+		var auth, submissions, polls int
+		c.http.Transport = clientTransport(func(r *http.Request) (*http.Response, error) {
+			switch r.URL.Path {
+			case authPath:
+				auth++
+				var body struct{ Time int64 }
+				require.NoError(t, json.NewDecoder(r.Body).Decode(&body))
+				require.Equal(t, time.Now().Unix(), body.Time)
+				if auth == 1 {
+					return clientResponse(map[string]int{"errcode": 850005}), nil
+				}
+				return clientResponse(map[string]string{"token": "issued"}), nil
+			case "/cli/disk/files/download":
+				submissions++
+				return clientGatewayResponse(`{"taskid":"job"}`), nil
+			default:
+				require.Equal(t, "/cli/task/query", r.URL.Path)
+				polls++
+				if polls == 1 {
+					return clientResponse(map[string]int{"errcode": 850005}), nil
+				}
+				return clientGatewayResponse(`{"long_task_poll":{"done":true},"result":"{}"}`), nil
+			}
+		})
+		require.NoError(t, c.call(t.Context(), "/disk/files/download", struct{}{}, &struct{}{}))
+		require.Equal(t, 2, auth)
+		require.Equal(t, 1, submissions)
+		require.Equal(t, 2, polls)
+		require.Equal(t, 60*time.Second+requestInterval, time.Since(start))
+	})
+}
+
+func TestClientRateLimitSharedByBotAndCancelable(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		gate := &requestGate{interval: requestInterval}
+		c := newClient("bot", "secret")
+		c.gate = gate
+		c.token = "issued"
+		start := time.Now()
+		var attempts, notices int
+		c.onRetry = func(attempt int, delay time.Duration) {
+			notices++
+			require.Equal(t, notices, attempt)
+			require.Equal(t, 30*time.Second, delay)
+		}
+		c.http.Transport = clientTransport(func(*http.Request) (*http.Response, error) {
+			attempts++
+			return clientResponse(map[string]any{"errcode": 850005, "errmsg": "private"}), nil
+		})
+		err := c.call(t.Context(), "/disk/files/list", struct{}{}, &struct{}{})
+		require.ErrorIs(t, err, datasource.ErrRateLimited)
+		require.NotContains(t, err.Error(), "private")
+		require.Equal(t, 3, attempts)
+		require.Equal(t, 2, notices)
+		require.Equal(t, 60*time.Second, time.Since(start))
+
+		// A new picker or task for the same bot observes the last cooldown.
+		other := newClient("other", "secret")
+		other.gate = gate
+		same := newClient("bot", "new-secret")
+		same.gate = gate
+		var sent int
+		send := func() error { sent++; return nil }
+		require.NoError(t, other.withRateLimit(t.Context(), false, send))
+		require.Equal(t, 60*time.Second, time.Since(start))
+		ctx, cancel := context.WithTimeout(t.Context(), 2*time.Second)
+		defer cancel()
+		require.ErrorIs(t, same.withRateLimit(ctx, false, send), context.DeadlineExceeded)
+		require.Equal(t, 1, sent)
+		require.NoError(t, same.withRateLimit(t.Context(), false, send))
+		require.Equal(t, 90*time.Second, time.Since(start))
+		require.NoError(t, c.withRateLimit(t.Context(), false, send))
+		require.Equal(t, 90*time.Second+requestInterval, time.Since(start))
+	})
+}
+
+func TestPollDeadlineDuringRateLimitPreservesBothErrors(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		c := newClient("robot", "secret")
+		c.gate = &requestGate{interval: requestInterval}
+		c.token = "issued"
+		calls := 0
+		c.http.Transport = clientTransport(func(*http.Request) (*http.Response, error) {
+			calls++
+			switch calls {
+			case 1:
+				return clientGatewayResponse(`{"taskid":"job"}`), nil
+			case 2:
+				return clientGatewayResponse(`{"long_task_poll":{"done":false,"task_timeout":60}}`), nil
+			default:
+				return clientResponse(map[string]int{"errcode": 850005}), nil
+			}
+		})
+		err := c.call(t.Context(), "/disk/files/download", struct{}{}, &struct{}{})
+		require.ErrorIs(t, err, context.DeadlineExceeded)
+		require.ErrorIs(t, err, datasource.ErrRateLimited)
+		require.NoError(t, t.Context().Err())
+		require.Equal(t, 4, calls)
 	})
 }

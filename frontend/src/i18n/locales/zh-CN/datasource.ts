@@ -651,6 +651,7 @@ export default {
       replaceHint: '更换机器人凭证后需重新选择同步内容。',
       scopeHint: '勾选空间或文件夹会同步其下的内容，包括后续新增的文件。点击名称可逐层查看。',
       searchPlaceholder: '按名称搜索微盘文件和在线文档',
+      rateLimited: '微盘请求过于频繁，请稍后重试。',
       search: '搜索',
       recent: '最近浏览',
       spaces: '微盘空间',

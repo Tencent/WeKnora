@@ -21,6 +21,7 @@ const (
 	apiHost                     = "https://qyapi.weixin.qq.com"
 	authPath                    = "/cgi-bin/aibot/cli/get_cli_config"
 	tokenExpired       apiError = 853004
+	rateLimited        apiError = 850005
 	defaultPollTimeout          = 120 * time.Second
 	minPollDelay                = 500 * time.Millisecond
 )
@@ -31,12 +32,18 @@ type apiError int64
 
 func (e apiError) Error() string { return fmt.Sprintf("WeCom API error %d", int64(e)) }
 
+func (e apiError) Is(target error) bool {
+	return e == rateLimited && target == datasource.ErrRateLimited
+}
+
 var errNetwork = errors.New("WeCom network request failed")
 
 type client struct {
 	http             *http.Client
 	botID, secret    string
 	maxResponseBytes int64
+	gate             *requestGate
+	onRetry          func(attempt int, delay time.Duration)
 	mu               sync.Mutex
 	token            string
 }
@@ -45,7 +52,7 @@ func newClient(botID, secret string) *client {
 	h := datasource.NewConnectorHTTPClient(120 * time.Second)
 	h.CheckRedirect = func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }
 	return &client{
-		http: h, botID: botID, secret: secret,
+		http: h, botID: botID, secret: secret, gate: driveRequests,
 		// Allow a base64-encoded file and the nested JSON envelopes.
 		maxResponseBytes: (utils.GetMaxFileSize()+2)/3*4 + (1 << 20),
 	}
@@ -64,22 +71,29 @@ func (c *client) bearer(ctx context.Context, rejected string) (string, error) {
 	if c.token != "" && c.token != rejected {
 		return c.token, nil
 	}
-	now := time.Now()
-	var random [4]byte
-	rand.Read(random[:])
-	nonce := fmt.Sprintf("cli_%d_%x", now.UnixMilli(), random)
-	signature := sha256.Sum256([]byte(fmt.Sprintf("%s%s%d%s", c.secret, c.botID, now.Unix(), nonce)))
-	resp, err := c.post(ctx, authPath, "", "", map[string]any{
-		"bot_id": c.botID, "time": now.Unix(), "nonce": nonce,
-		"signature": fmt.Sprintf("%x", signature), "bind_source": 1,
+	err := c.withRateLimit(ctx, true, func() error {
+		// Sign each attempt after waiting so the timestamp and nonce are fresh.
+		now := time.Now()
+		var random [4]byte
+		rand.Read(random[:])
+		nonce := fmt.Sprintf("cli_%d_%x", now.UnixMilli(), random)
+		signature := sha256.Sum256([]byte(fmt.Sprintf("%s%s%d%s", c.secret, c.botID, now.Unix(), nonce)))
+		resp, err := c.post(ctx, authPath, "", "", map[string]any{
+			"bot_id": c.botID, "time": now.Unix(), "nonce": nonce,
+			"signature": fmt.Sprintf("%x", signature), "bind_source": 1,
+		})
+		if err != nil {
+			return err
+		}
+		if resp.Token == "" {
+			return errors.New("WeCom bot authentication returned no token")
+		}
+		c.token = resp.Token
+		return nil
 	})
 	if err != nil {
 		return "", fmt.Errorf("WeCom bot authentication: %w", err)
 	}
-	if resp.Token == "" {
-		return "", errors.New("WeCom bot authentication returned no token")
-	}
-	c.token = resp.Token
 	return c.token, nil
 }
 
@@ -114,6 +128,9 @@ func (c *client) post(ctx context.Context, path, token, taskID string, body any)
 		return nil, errNetwork
 	}
 	defer func() { _ = resp.Body.Close() }()
+	if resp.StatusCode == http.StatusTooManyRequests {
+		return nil, rateLimited
+	}
 	if resp.StatusCode < 200 || resp.StatusCode >= 300 {
 		return nil, fmt.Errorf("WeCom HTTP status %d", resp.StatusCode)
 	}
@@ -156,6 +173,7 @@ func (s apiStatus) check() error {
 
 type gatewayResult struct {
 	apiStatus
+	raw      []byte
 	Result   string `json:"result"`
 	TaskID   string `json:"taskid"`
 	PollMode int    `json:"poll_mode"`
@@ -169,15 +187,32 @@ type gatewayResult struct {
 func (c *client) gateway(
 	ctx context.Context, path, token, taskID string, body map[string]string,
 ) (*gatewayResult, error) {
-	resp, err := c.post(ctx, "/cli"+path, token, taskID, body)
-	if err != nil {
-		return nil, err
-	}
-	var data gatewayResult
-	if json.Unmarshal([]byte(resp.Results), &data) != nil {
-		return nil, errors.New("invalid WeCom results_json")
-	}
-	return &data, data.check()
+	var data *gatewayResult
+	err := c.withRateLimit(ctx, false, func() error {
+		resp, err := c.post(ctx, "/cli"+path, token, taskID, body)
+		if err != nil {
+			return err
+		}
+		data = &gatewayResult{}
+		if json.Unmarshal([]byte(resp.Results), data) != nil {
+			return errors.New("invalid WeCom results_json")
+		}
+		if err := data.check(); err != nil {
+			return err
+		}
+		// Task creation and incomplete polls need not have a service result.
+		if data.Poll != nil && !data.Poll.Done || data.Poll == nil && data.TaskID != "" {
+			return nil
+		}
+		data.raw = []byte(data.Result)
+		data.Result = ""
+		var status *apiStatus
+		if json.Unmarshal(data.raw, &status) != nil || status == nil {
+			return errors.New("invalid WeCom result")
+		}
+		return status.check()
+	})
+	return data, err
 }
 
 func (c *client) call(ctx context.Context, path string, params any, output any) error {
@@ -195,16 +230,6 @@ func (c *client) call(ctx context.Context, path string, params any, output any) 
 		if err == nil && data.TaskID != "" {
 			data, err = c.poll(ctx, path, token, data)
 		}
-		// The gateway and the service can each return an independent error.
-		var raw []byte
-		if err == nil {
-			raw = []byte(data.Result)
-			var status *apiStatus
-			if json.Unmarshal(raw, &status) != nil || status == nil {
-				return errors.New("invalid WeCom result")
-			}
-			err = status.check()
-		}
 		if err == tokenExpired && rejected == "" {
 			rejected = token
 			continue
@@ -212,7 +237,7 @@ func (c *client) call(ctx context.Context, path string, params any, output any) 
 		if err != nil {
 			return fmt.Errorf("WeCom %s: %w", path, err)
 		}
-		if json.Unmarshal(raw, output) != nil {
+		if json.Unmarshal(data.raw, output) != nil {
 			return fmt.Errorf("unexpected WeCom %s response format", path)
 		}
 		return nil

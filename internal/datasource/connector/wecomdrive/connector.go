@@ -20,7 +20,10 @@ type Connector struct {
 	newClient func(string, string) *client
 }
 
-var _ datasource.ItemFailureIsolatingConnector = (*Connector)(nil)
+var (
+	_ datasource.ItemFailureIsolatingConnector = (*Connector)(nil)
+	_ datasource.PagedResourceConnector        = (*Connector)(nil)
+)
 
 // NewConnector constructs a WeCom Drive connector.
 func NewConnector() *Connector { return &Connector{newClient: newClient} }
@@ -77,11 +80,15 @@ func validateSelection(cfg *types.DataSourceConfig) error {
 		default:
 			return fmt.Errorf("%w: unknown WeCom Drive resource type", datasource.ErrInvalidConfig)
 		}
-		if id == "" || strings.ContainsAny(id, " \t\n\r:?#") {
+		if !validDriveID(id) {
 			return fmt.Errorf("%w: invalid WeCom Drive ID", datasource.ErrInvalidConfig)
 		}
 	}
 	return nil
+}
+
+func validDriveID(id string) bool {
+	return id != "" && !strings.ContainsAny(id, " \t\n\r:?#")
 }
 
 // The picker and sync cursor use disk IDs. Online content APIs require the
@@ -149,20 +156,47 @@ type pagination struct {
 	Next string `json:"next_cursor"`
 }
 
-func (p pagination) advance(params map[string]any, seen map[string]bool) error {
-	if p.Next == "" || seen[p.Next] {
+func (p pagination) checkCursor(seen map[string]bool) error {
+	if strings.TrimSpace(p.Next) == "" || seen[p.Next] {
 		return errors.New("WeCom returned an invalid pagination cursor")
 	}
 	seen[p.Next] = true
+	return nil
+}
+
+func (p pagination) advance(params map[string]any, seen map[string]bool) error {
+	if err := p.checkCursor(seen); err != nil {
+		return err
+	}
 	params["cursor"] = p.Next
 	return nil
 }
 
-// List exactly one level. A missing or unsupported folder scope must never
-// turn a selected subtree into a sync of the user's recent files.
-func (c *client) list(ctx context.Context, parent string) ([]diskItem, error) {
+const maxDrivePageSize = 100
+
+// listFilesPage returns one upstream page. A page containing only unsupported
+// files can be empty and still have a continuation cursor.
+func (c *client) listFilesPage(ctx context.Context, parent, cursor string, pageSize int) ([]diskItem, string, error) {
+	return c.readFilesPage(ctx, parent, cursor, pageSize, map[string]bool{cursor: true})
+}
+
+// A missing or unsupported folder scope must never turn a selected subtree
+// into a sync of the user's recent files. Validate the entire page before
+// exposing any of its children, and reject cursor cycles across a traversal.
+func (c *client) readFilesPage(
+	ctx context.Context, parent, cursor string, pageSize int, seen map[string]bool,
+) ([]diskItem, string, error) {
+	if pageSize < 0 || pageSize > maxDrivePageSize || (cursor != "" && strings.TrimSpace(cursor) == "") {
+		return nil, "", datasource.ErrInvalidConfig
+	}
+	if pageSize == 0 {
+		pageSize = maxDrivePageSize
+	}
 	endpoint := "/disk/files/list"
-	params := map[string]any{"limit": 100}
+	params := map[string]any{"limit": pageSize}
+	if cursor != "" {
+		params["cursor"] = cursor
+	}
 	var folderID string
 	switch {
 	case parent == "":
@@ -172,44 +206,76 @@ func (c *client) list(ctx context.Context, parent string) ([]diskItem, error) {
 	case strings.HasPrefix(parent, "search:"):
 		keyword := strings.TrimSpace(strings.TrimPrefix(parent, "search:"))
 		if keyword == "" {
-			return nil, datasource.ErrInvalidConfig
+			return nil, "", datasource.ErrInvalidConfig
 		}
 		endpoint = "/disk/files/search"
 		params["keywords"] = []string{keyword}
 	case strings.HasPrefix(parent, "folder:"), strings.HasPrefix(parent, "space:"):
 		_, folderID, _ = strings.Cut(parent, ":")
-		if folderID == "" {
-			return nil, datasource.ErrInvalidConfig
+		if !validDriveID(folderID) {
+			return nil, "", datasource.ErrInvalidConfig
 		}
 		params["scope"], params["folder_id"] = "folder_children", folderID
 	default:
-		return nil, datasource.ErrInvalidConfig
+		return nil, "", datasource.ErrInvalidConfig
 	}
+	var page struct {
+		pagination
+		Files []diskItem `json:"files"`
+	}
+	if err := c.call(ctx, endpoint, params, &page); err != nil {
+		return nil, "", err
+	}
+	if page.More {
+		if err := page.checkCursor(seen); err != nil {
+			return nil, "", err
+		}
+	} else {
+		page.Next = ""
+	}
+	items := page.Files[:0]
+	for _, f := range page.Files {
+		if (parent == "spaces" && f.Type != "space") || (folderID != "" && f.FolderID != folderID) {
+			return nil, "", errors.New("WeCom did not confirm the requested Drive scope")
+		}
+		if f.normalize() {
+			items = append(items, f)
+		}
+	}
+	return items, page.Next, nil
+}
+
+// list collects an entire level for legacy callers without pagination.
+func (c *client) list(ctx context.Context, parent string) ([]diskItem, error) {
 	var items []diskItem
 	seen := map[string]bool{}
-	for {
-		var page struct {
-			pagination
-			Files []diskItem `json:"files"`
-		}
-		if err := c.call(ctx, endpoint, params, &page); err != nil {
+	for cursor := ""; ; {
+		files, next, err := c.readFilesPage(ctx, parent, cursor, maxDrivePageSize, seen)
+		if err != nil {
 			return nil, err
 		}
-		for _, f := range page.Files {
-			if (parent == "spaces" && f.Type != "space") || (folderID != "" && f.FolderID != folderID) {
-				return nil, errors.New("WeCom did not confirm the requested Drive scope")
-			}
-			if f.normalize() {
-				items = append(items, f)
-			}
-		}
-		if !page.More {
+		items = append(items, files...)
+		if next == "" {
 			return items, nil
 		}
-		if err := page.advance(params, seen); err != nil {
-			return nil, err
-		}
+		cursor = next
 	}
+}
+
+// ListResourcesPage returns one level of the picker in bounded pages.
+func (c *Connector) ListResourcesPage(
+	ctx context.Context, cfg *types.DataSourceConfig, parent, cursor string, pageSize int,
+) ([]types.Resource, string, error) {
+	api, err := c.connect(cfg)
+	if err != nil {
+		return nil, "", err
+	}
+	defer api.http.CloseIdleConnections()
+	files, next, err := api.listFilesPage(ctx, parent, cursor, pageSize)
+	if err != nil {
+		return nil, "", err
+	}
+	return pickerResources(files), next, nil
 }
 
 // ListResources returns recent files, visible spaces, search hits or a single directory.
@@ -225,6 +291,10 @@ func (c *Connector) ListResources(
 	if err != nil {
 		return nil, err
 	}
+	return pickerResources(files), nil
+}
+
+func pickerResources(files []diskItem) []types.Resource {
 	resources := make([]types.Resource, 0, len(files))
 	seen := map[string]bool{}
 	for _, f := range files {
@@ -237,7 +307,7 @@ func (c *Connector) ListResources(
 			ModifiedAt: wecomTime(f.Updated), Metadata: map[string]any{"path": f.folder()},
 		})
 	}
-	return resources, nil
+	return resources
 }
 
 // ResolveResourceAncestors is unused because the picker retains selections across searches.

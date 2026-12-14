@@ -108,25 +108,30 @@ export function getDataSource(id: string) {
   return get(`/api/v1/datasource/${id}`)
 }
 
+// Validation can wait for WeCom rate-limit retries, including on draft writes.
+function validationRequestConfig(type?: string) {
+  return type === 'wecom_drive' ? { timeout: 120000 } : undefined
+}
+
 export function createDataSource(data: Partial<DataSource>) {
-  return post('/api/v1/datasource', data)
+  return post('/api/v1/datasource', data, validationRequestConfig(data.type))
 }
 
 export function updateDataSource(id: string, data: Partial<DataSource>) {
-  return put(`/api/v1/datasource/${id}`, data)
+  return put(`/api/v1/datasource/${id}`, data, validationRequestConfig(data.type))
 }
 
 export function deleteDataSource(id: string) {
   return del(`/api/v1/datasource/${id}`)
 }
 
-export function validateConnection(id: string) {
-  return post(`/api/v1/datasource/${id}/validate`, {})
+export function validateConnection(id: string, type?: string) {
+  return post(`/api/v1/datasource/${id}/validate`, {}, validationRequestConfig(type))
 }
 
 // Validate credentials without persisting (during creation or credential replacement).
 export function validateCredentials(type: string, credentials: Record<string, any>) {
-  return post('/api/v1/datasource/validate-credentials', { type, credentials })
+  return post('/api/v1/datasource/validate-credentials', { type, credentials }, validationRequestConfig(type))
 }
 
 // listResources lists selectable resources for a data source. Pass parentId to
@@ -135,6 +140,15 @@ export function validateCredentials(type: string, credentials: Record<string, an
 export function listResources(id: string, parentId?: string) {
   const query = parentId ? `?parent_id=${encodeURIComponent(parentId)}` : ''
   return get(`/api/v1/datasource/${id}/resources${query}`, { timeout: 120000 })
+}
+
+// Only connectors with cursor support opt into the paginated response.
+export function listResourcePage(id: string, parentId?: string, cursor?: string, signal?: AbortSignal) {
+  return get<{ resources: Resource[]; next_cursor?: string }>(`/api/v1/datasource/${id}/resources`, {
+    params: { parent_id: parentId, page_size: 100, cursor },
+    signal,
+    timeout: 120000,
+  })
 }
 
 // resolveResourceAncestors returns the ExternalIDs of every parent that must be
@@ -152,8 +166,8 @@ export function pauseDataSource(id: string) {
   return post(`/api/v1/datasource/${id}/pause`, {})
 }
 
-export function resumeDataSource(id: string) {
-  return post(`/api/v1/datasource/${id}/resume`, {})
+export function resumeDataSource(id: string, type?: string) {
+  return post(`/api/v1/datasource/${id}/resume`, {}, validationRequestConfig(type))
 }
 
 export function getSyncLogs(id: string, limit = 20, offset = 0) {
@@ -175,8 +189,9 @@ export interface DataSourceCredentialsResponse {
 export async function putDataSourceCredentials(
   id: string,
   credentials: Record<string, unknown>,
+  type?: string,
 ): Promise<DataSourceCredentialsResponse> {
-  const response: any = await put(`/api/v1/datasource/${id}/credentials`, { credentials })
+  const response: any = await put(`/api/v1/datasource/${id}/credentials`, { credentials }, validationRequestConfig(type))
   return (response.data ?? response) as DataSourceCredentialsResponse
 }
 

@@ -439,6 +439,10 @@ func (s *DataSourceService) ValidateConnection(ctx context.Context, dsID string)
 
 	// Validate connection
 	if err := connector.Validate(ctx, config); err != nil {
+		if errors.Is(err, datasource.ErrRateLimited) {
+			// A temporary quota error must not disable scheduled syncs.
+			return err
+		}
 		// Update data source with error
 		ds.Status = types.DataSourceStatusError
 		ds.ErrorMessage = err.Error()
@@ -461,29 +465,50 @@ func (s *DataSourceService) ValidateConnection(ctx context.Context, dsID string)
 	return nil
 }
 
+func (s *DataSourceService) resourceConnector(
+	ctx context.Context, dsID string,
+) (datasource.Connector, *types.DataSourceConfig, error) {
+	ds, err := s.GetDataSource(ctx, dsID)
+	if err != nil {
+		return nil, nil, err
+	}
+	connector, err := s.connectorRegistry.Get(ds.Type)
+	if err != nil {
+		return nil, nil, err
+	}
+	config, err := ds.ParseConfig()
+	if err != nil {
+		return nil, nil, datasource.ErrInvalidConfig
+	}
+	return connector, config, nil
+}
+
+// ListAvailableResourcesPage requests only the specified page, never falling
+// back to an unbounded listing when a caller requested a bounded response.
+func (s *DataSourceService) ListAvailableResourcesPage(
+	ctx context.Context, dsID, parentID, cursor string, pageSize int,
+) ([]types.Resource, string, error) {
+	connector, config, err := s.resourceConnector(ctx, dsID)
+	if err != nil {
+		return nil, "", err
+	}
+	paged, ok := connector.(datasource.PagedResourceConnector)
+	if !ok {
+		return nil, "", datasource.ErrInvalidConfig
+	}
+	return paged.ListResourcesPage(ctx, config, parentID, cursor, pageSize)
+}
+
 // ListAvailableResources lists resources available for sync in the external system.
 // parentID enables lazy (on-demand) loading of hierarchical resources: pass "" to
 // list the top level, or a resource's ExternalID to list only its direct children.
 func (s *DataSourceService) ListAvailableResources(
 	ctx context.Context, dsID string, parentID string,
 ) ([]types.Resource, error) {
-	ds, err := s.GetDataSource(ctx, dsID)
+	connector, config, err := s.resourceConnector(ctx, dsID)
 	if err != nil {
 		return nil, err
 	}
-
-	// Get connector
-	connector, err := s.connectorRegistry.Get(ds.Type)
-	if err != nil {
-		return nil, err
-	}
-
-	// Parse configuration
-	config, err := ds.ParseConfig()
-	if err != nil {
-		return nil, datasource.ErrInvalidConfig
-	}
-
 	// List resources
 	resources, err := connector.ListResources(ctx, config, parentID)
 	if err != nil {
@@ -503,21 +528,10 @@ func (s *DataSourceService) ResolveResourceAncestors(
 		return []string{}, nil
 	}
 
-	ds, err := s.GetDataSource(ctx, dsID)
+	connector, config, err := s.resourceConnector(ctx, dsID)
 	if err != nil {
 		return nil, err
 	}
-
-	connector, err := s.connectorRegistry.Get(ds.Type)
-	if err != nil {
-		return nil, err
-	}
-
-	config, err := ds.ParseConfig()
-	if err != nil {
-		return nil, datasource.ErrInvalidConfig
-	}
-
 	ancestors, err := connector.ResolveResourceAncestors(ctx, config, resourceIDs)
 	if err != nil {
 		logger.Errorf(ctx, "failed to resolve resource ancestors: %v", err)
@@ -1545,7 +1559,7 @@ func (s *DataSourceService) processSyncStreaming(
 		// resumes the upgraded pass from its checkpoint.
 		forceFull = true
 	}
-	attempt, _ := asynq.GetRetryCount(ctx)
+	attempt, maxRetry := taskRetryState(ctx)
 	startCursor, err := streamStartCursor(ds, forceFull, attempt)
 	if err != nil {
 		logger.Errorf(ctx, "failed to parse sync cursor: %v", err)
@@ -1554,11 +1568,26 @@ func (s *DataSourceService) processSyncStreaming(
 		return err
 	}
 
+	// Throttling can interrupt a full sync before its first checkpoint.
+	// Drive stamps LastSyncTime only after finishing a traversal. Never
+	// resume a full sync from the preceding completed round.
+	if forceFull && ds.Type == types.ConnectorTypeWecomDrive && startCursor != nil &&
+		!startCursor.LastSyncTime.IsZero() && startCursor.LastSyncTime.Before(syncLog.StartedAt) {
+		startCursor = nil
+	}
+
 	isolateItemFailures := false
 	if iso, ok := sc.(datasource.ItemFailureIsolatingConnector); ok && iso.IsolatesItemIngestFailures() {
 		isolateItemFailures = true
 	}
 	result := &types.SyncResult{}
+	if ds.Type == types.ConnectorTypeWecomDrive && attempt > 0 && syncLog.Status == types.SyncLogStatusRunning {
+		// The resumed scan skips accepted fingerprints. Retain their counts,
+		// while letting this attempt re-evaluate failures.
+		result.Created, result.Updated = syncLog.ItemsCreated, syncLog.ItemsUpdated
+		result.Skipped = syncLog.ItemsSkipped
+		result.Total = result.Created + result.Updated + result.Skipped
+	}
 	handler := &streamSyncHandler{
 		svc:                 s,
 		ds:                  ds,
@@ -1592,12 +1621,19 @@ func (s *DataSourceService) processSyncStreaming(
 		abortErrMsg = fmt.Sprintf("Fetch failed: %v", fetchErr)
 	}
 	if fetchErr != nil {
-		// Progress so far is already checkpointed onto ds.LastSyncCursor; leave
-		// it in place so the Asynq retry resumes from there. Persist counts.
+		// Keep the checkpoint and the running log while the queue retries.
+		// The scheduler uses that log to avoid starting an overlapping sync.
+		limited := errors.Is(fetchErr, datasource.ErrRateLimited)
+		if limited && attempt < maxRetry {
+			logger.Warnf(ctx, "data source rate limited, awaiting retry: ds=%s", ds.ID)
+			return fetchErr
+		}
 		logger.Errorf(ctx, "streaming sync failed: %v", fetchErr)
 		resultJSON, _ := result.ToJSON()
+		// A temporary quota error must not take an active source off its schedule.
+		preserveStatus := wasPaused || limited
 		s.updateSyncRunResult(ctx, ds, syncLog, result, resultJSON,
-			types.SyncLogStatusFailed, abortErrMsg, wasPaused)
+			types.SyncLogStatusFailed, abortErrMsg, preserveStatus)
 		return fetchErr
 	}
 
@@ -1709,7 +1745,7 @@ func (s *DataSourceService) updateSyncRunResult(
 	resultJSON types.JSON,
 	status string,
 	errorMessage string,
-	wasPaused bool,
+	preserveStatus bool,
 ) error {
 	syncLog.ItemsTotal = result.Total
 	syncLog.ItemsCreated = result.Created
@@ -1727,14 +1763,12 @@ func (s *DataSourceService) updateSyncRunResult(
 	}
 
 	priorStatus := ds.Status
-	if status == types.SyncLogStatusFailed {
-		if !wasPaused {
+	if !preserveStatus {
+		if status == types.SyncLogStatusFailed {
 			ds.Status = types.DataSourceStatusError
+		} else {
+			ds.Status = types.DataSourceStatusActive
 		}
-	} else if wasPaused {
-		ds.Status = types.DataSourceStatusPaused
-	} else {
-		ds.Status = types.DataSourceStatusActive
 	}
 	ds.ErrorMessage = errorMessage
 	dsResultJSON := resultJSON

@@ -994,3 +994,81 @@ func TestIngestItem_URLCreationMetadataAttachFailure(t *testing.T) {
 	require.Error(t, err)
 	assert.Contains(t, err.Error(), "attach datasource metadata")
 }
+
+type throttledDrive struct {
+	draftTestConnector
+	startCursors []*types.SyncCursor
+}
+
+func (c *throttledDrive) FetchStream(
+	ctx context.Context, _ *types.DataSourceConfig, cursor *types.SyncCursor, h datasource.StreamHandler,
+) (*types.SyncCursor, error) {
+	c.startCursors = append(c.startCursors, cursor)
+	if cursor != nil {
+		return cursor, c.contentError
+	}
+	if err := h.Checkpoint(ctx, &types.SyncCursor{ConnectorCursor: map[string]any{"file:1": "accepted"}}); err != nil {
+		return nil, err
+	}
+	return nil, c.contentError
+}
+
+func TestWecomDriveRateLimitKeepsScheduleAndCheckpoint(t *testing.T) {
+	for _, status := range []string{types.DataSourceStatusActive, types.DataSourceStatusPaused} {
+		t.Run(status, func(t *testing.T) {
+			svc, ds, _, log := newResyncHarness(t, nil, &resyncStreamConnector{})
+			ds.Type, ds.Status = types.ConnectorTypeWecomDrive, status
+			cfg := &types.DataSourceConfig{Type: ds.Type, ResourceIDs: []string{"space:team"}}
+			var err error
+			ds.Config, err = cfg.ToJSON()
+			require.NoError(t, err)
+			c := &throttledDrive{draftTestConnector: draftTestConnector{
+				connectorType: ds.Type, contentError: fmt.Errorf("list: %w", datasource.ErrRateLimited),
+			}}
+			require.NoError(t, svc.connectorRegistry.Register(c))
+			repo := &recordingDSRepo{kbDeleteDSRepo: *newKBDeleteDSRepo(ds.KnowledgeBaseID, ds)}
+			svc.dsRepo = repo
+			require.ErrorIs(t, svc.ValidateConnection(t.Context(), ds.ID), datasource.ErrRateLimited)
+			require.Equal(t, status, ds.Status)
+
+			payload, err := json.Marshal(types.DataSourceSyncPayload{
+				DataSourceID: ds.ID, TenantID: ds.TenantID, SyncLogID: log.ID,
+			})
+			require.NoError(t, err)
+			task := asynq.NewTask(types.TypeDataSourceSync, payload)
+			ds.SyncMode = types.SyncModeFull
+			// The initial attempt was throttled before any checkpoint. Only
+			// the previous sync's completed cursor is available on redelivery.
+			ds.LastSyncCursor, err = (&types.SyncCursor{
+				LastSyncTime: log.StartedAt.Add(-time.Hour), ConnectorCursor: map[string]any{"file:1": "old"},
+			}).ToJSON()
+			require.NoError(t, err)
+			err = svc.ProcessSync(types.WithTaskRetryMetadata(t.Context(), 1, 2), task)
+			require.ErrorIs(t, err, datasource.ErrRateLimited)
+			require.Equal(t, types.SyncLogStatusRunning, log.Status)
+			require.Nil(t, log.FinishedAt)
+			require.Len(t, repo.updated, 1)
+
+			// A full sync in Lite must resume its own checkpoint on redelivery.
+			log.ItemsCreated, log.ItemsFailed = 1, 1
+			err = svc.ProcessSync(types.WithTaskRetryMetadata(t.Context(), 2, 2), task)
+			require.ErrorIs(t, err, datasource.ErrRateLimited)
+			require.Len(t, c.startCursors, 2)
+			require.Nil(t, c.startCursors[0])
+			require.NotNil(t, c.startCursors[1])
+			require.Equal(t, "accepted", c.startCursors[1].ConnectorCursor["file:1"])
+			require.Equal(t, types.SyncLogStatusFailed, log.Status)
+			require.NotNil(t, log.FinishedAt)
+			require.Equal(t, 1, log.ItemsCreated)
+			require.Equal(t, 1, log.ItemsTotal)
+			require.Zero(t, log.ItemsFailed)
+			require.Len(t, repo.updated, 2)
+			saved := repo.updated[1]
+			require.Equal(t, status, saved.Status)
+			require.Nil(t, saved.LastSyncAt)
+			cursor, err := saved.ParseSyncCursor()
+			require.NoError(t, err)
+			require.Equal(t, "accepted", cursor.ConnectorCursor["file:1"])
+		})
+	}
+}

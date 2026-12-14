@@ -17641,6 +17641,12 @@ paths:
             additionalProperties:
               type: string
             type: object
+        "429":
+          description: Too Many Requests
+          schema:
+            additionalProperties:
+              type: string
+            type: object
       summary: Create a new data source
       tags:
       - DataSource
@@ -17725,6 +17731,12 @@ paths:
             additionalProperties:
               type: string
             type: object
+        "429":
+          description: Too Many Requests
+          schema:
+            additionalProperties:
+              type: string
+            type: object
       summary: Update a data source
       tags:
       - DataSource
@@ -17764,6 +17776,10 @@ paths:
             $ref: '#/definitions/github_com_Tencent_WeKnora_internal_errors.AppError'
         "404":
           description: 数据源不存在
+          schema:
+            $ref: '#/definitions/github_com_Tencent_WeKnora_internal_errors.AppError'
+        "429":
+          description: 数据源请求频率受限
           schema:
             $ref: '#/definitions/github_com_Tencent_WeKnora_internal_errors.AppError'
       security:
@@ -17942,6 +17958,16 @@ paths:
         name: parent_id
         type: string
         x-agent: true
+      - description: 'WeCom Drive: request a page of 1-100 items, returning {resources,
+          next_cursor?} instead of an array'
+        in: query
+        name: page_size
+        type: integer
+      - description: 'WeCom Drive: opaque next_cursor from the same parent; page size
+          defaults to 100'
+        in: query
+        name: cursor
+        type: string
       produces:
       - application/json
       responses:
@@ -17953,6 +17979,12 @@ paths:
             type: array
         "400":
           description: Bad Request
+          schema:
+            additionalProperties:
+              type: string
+            type: object
+        "429":
+          description: Too Many Requests
           schema:
             additionalProperties:
               type: string
@@ -17986,6 +18018,12 @@ paths:
             $ref: '#/definitions/internal_handler.DataSourceStatusResponse'
         "400":
           description: Bad Request
+          schema:
+            additionalProperties:
+              type: string
+            type: object
+        "429":
+          description: Too Many Requests
           schema:
             additionalProperties:
               type: string
@@ -18101,6 +18139,12 @@ paths:
             additionalProperties:
               type: string
             type: object
+        "429":
+          description: Too Many Requests
+          schema:
+            additionalProperties:
+              type: string
+            type: object
       summary: 测试数据源连接
       tags:
       - DataSource
@@ -18181,6 +18225,12 @@ paths:
             type: object
         "400":
           description: Bad Request
+          schema:
+            additionalProperties:
+              type: string
+            type: object
+        "429":
+          description: Too Many Requests
           schema:
             additionalProperties:
               type: string

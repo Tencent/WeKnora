@@ -64,10 +64,18 @@ func (c *client) read(ctx context.Context, f diskItem, limit int64) ([]byte, err
 			return nil, err
 		}
 		content, err := data.bytes(true)
-		if err == nil && data.Size > 0 && int64(len(content)) != data.Size {
-			return nil, errors.New("WeCom download size mismatch")
+		if err != nil {
+			return nil, err
 		}
-		return content, err
+		// A download can omit its size. Never checkpoint a truncated body
+		// against the original file's size and modification time.
+		for _, expected := range []int64{f.Size, data.Size} {
+			if expected > 0 && int64(len(content)) != expected {
+				return nil, fmt.Errorf("WeCom download size mismatch (expected %d bytes, received %d)",
+					expected, len(content))
+			}
+		}
+		return content, nil
 	}
 	docID := f.DocID
 	if docID == "" {

@@ -396,6 +396,7 @@ export default {
       replaceHint: 'After replacing bot credentials, select what to sync again.',
       scopeHint: 'Select a space or folder to sync its contents, including future additions. Click its name to browse.',
       searchPlaceholder: 'Search Drive files and online documents by name',
+      rateLimited: 'WeCom Drive is rate limiting requests. Please try again later.',
       search: 'Search',
       recent: 'Recently viewed',
       spaces: 'Drive spaces',
