@@ -364,16 +364,44 @@ const chatEmphasis: MarkedExtension = {
   },
 }
 
-const BARE_URL_BOUNDARY =
-  /[\s<、。〈〉《》「」『』【】〔〕〖〗〘〙〚〛！＂＇（），．：；？［］｛｝｡｢｣､“”‘’…—]|@@WEKNORA_HTML_PLACEHOLDER_\d+@@/
+const bareUrlPairs = new Map([
+  ['（', '）'], ['［', '］'], ['｛', '｝'], ['【', '】'], ['《', '》'], ['〈', '〉'],
+  ['「', '」'], ['『', '』'], ['“', '”'], ['‘', '’'], ['〔', '〕'], ['｢', '｣'],
+])
+const bareUrlClosers = new Set(bareUrlPairs.values())
+const bareUrlCjkRightContext =
+  /^[\p{Script=Han}\p{Script=Hiragana}\p{Script=Katakana}\p{Script=Hangul}]/u
+
+function bareUrlEnd(raw: string): number {
+  const citation = raw.search(/@@WEKNORA_HTML_PLACEHOLDER_\d+@@/)
+  const candidate = citation < 0 ? raw : raw.slice(0, citation)
+  // Keep paired marks and their contents in the destination. An unmatched
+  // closing mark belongs to the surrounding prose, not the URL.
+  const expected: string[] = []
+  for (let i = 0; i < candidate.length; i++) {
+    const char = candidate[i]
+    const closer = bareUrlPairs.get(char)
+    if (closer) {
+      expected.push(closer)
+    } else if (bareUrlClosers.has(char)) {
+      if (expected.pop() !== char) return i
+    } else if (!expected.length && /[。，！？；：、]/.test(char)) {
+      if (i === candidate.length - 1) return i
+      // Only sentence punctuation followed by CJK text is a mid-token break.
+      if (/[。，！？]/.test(char) && bareUrlCjkRightContext.test(candidate.slice(i + 1))) return i
+    }
+  }
+  return candidate.length
+}
 
 const chatBareUrl: MarkedExtension = {
   tokenizer: {
     url(src) {
       if (!/^(?:https?:\/\/|www\.)/i.test(src)) return false
-      const boundary = src.search(BARE_URL_BOUNDARY)
-      if (boundary === -1) return false
-      return Tokenizer.prototype.url.call(this, src.slice(0, boundary))
+      const token = Tokenizer.prototype.url.call(this, src)
+      if (!token) return token
+      const end = bareUrlEnd(token.raw)
+      return end === token.raw.length ? token : Tokenizer.prototype.url.call(this, token.raw.slice(0, end))
     },
   },
 }

@@ -976,6 +976,23 @@ test('bare URLs retain Chinese path and query text in their destinations', () =>
   }
 })
 
+for (const url of ['https://example.com/wiki/版本１：安装', 'https://example.com/search?q=“知识库”']) {
+  test(`bare URL preserves fullwidth punctuation in ${url}`, () => {
+    for (const suffix of ['', '。下一句']) {
+      const html = stripFadeTail(renderChatMarkdown(url + suffix, bareUrlRenderOptions()))
+      assert.equal(html.trim(), `<p><a href="${encodeURI(url)}">${url}</a>${suffix}</p>`)
+    }
+  })
+}
+
+test('paired punctuation stays in a bare URL but an outer closing mark and citation stay outside', () => {
+  const url = 'https://example.com/wiki/条目（“甲，乙”）'
+  const source = `（${url}）<kb doc="${SAMPLE_DOC}" chunk_id="${SAMPLE_CHUNK_A}" />`
+  const html = stripFadeTail(renderChatMarkdown(source, bareUrlRenderOptions()))
+  assert.ok(html.includes(`（<a href="${encodeURI(url)}">${url}</a>）<span class="citation citation-kb"`))
+  assert.ok(html.includes(`data-chunk-id="${SAMPLE_CHUNK_A}"`))
+})
+
 test('bare URL inside HTML quote entities leaves the closing quote outside', () => {
   const html = stripFadeTail(renderChatMarkdown('&quot;https://example.com/a&quot;', bareUrlRenderOptions()))
   assert.equal(html.trim(), '<p>&quot;<a href="https://example.com/a">https://example.com/a</a>&quot;</p>')
