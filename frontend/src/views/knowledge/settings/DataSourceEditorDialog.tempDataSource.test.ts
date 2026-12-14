@@ -581,6 +581,51 @@ test('reopening the drawer while a create is in flight gives the new session its
   } finally { f.close() }
 })
 
+test('a WeCom bot change invalidates in-flight draft creation and preserves the new preview', async () => {
+  const f = await fixture({ deferCreates: 1 })
+  try {
+    f.vm.selectType(f.vm.connectorDefs.find((item: any) => item.type === 'wecom_drive'))
+    f.vm.form.config.credentials = { bot_id: 'one', bot_secret: 'secret' }
+    await nextTick()
+    f.vm.step = 2
+    const first = f.vm.loadWecom()
+    f.vm.prevStep()
+    f.vm.form.config.credentials.bot_id = 'two'
+    await nextTick()
+    f.state.createResult = { id: 'temp-two' }
+    f.vm.step = 2
+    const second = f.vm.loadWecom('spaces', [])
+    f.releaseCreate()
+    await Promise.all([first, second])
+    assert.equal(f.creates(), 2)
+    assert.equal(f.vm.tempDsId, 'temp-two')
+    assert.deepEqual(f.deletes, ['temp-one'])
+    assert.deepEqual(f.resourceCalls, ['spaces'])
+  } finally { f.close() }
+})
+
+test('WeCom retry preserves the selected scope and retries the failed query through the same draft', async () => {
+  const f = await fixture({ resources: [{ external_id: 'doc:1', name: 'Plan', type: 'doc' }] })
+  try {
+    f.vm.selectType(f.vm.connectorDefs.find((item: any) => item.type === 'wecom_drive'))
+    f.vm.form.config.credentials = { bot_id: 'one', bot_secret: 'secret' }
+    await f.vm.nextStep()
+    await new Promise(resolve => setImmediate(resolve))
+    f.vm.toggleWecomResource('doc:1', f.vm.resources[0])
+    f.state.listFails = new Error('Authorization expired')
+    f.vm.wecomKeyword = 'Team'
+    await f.vm.searchWecom()
+    assert.equal(f.vm.wecomLoadError, 'Authorization expired')
+    assert.equal(f.vm.resources.length, 0)
+    f.state.listFails = null
+    await f.vm.loadWecom()
+    assert.equal(f.vm.wecomLoadError, '')
+    assert.equal(f.creates(), 1)
+    assert.deepEqual(f.resourceCalls, ['temp-one', 'search:Team', 'search:Team'])
+    assert.deepEqual([...f.vm.selectedResourceIds], ['doc:1'])
+  } finally { f.close() }
+})
+
 test('a skipped create leaves a diagnostic behind', async () => {
   const f = await fixture({ resources: TREE_RESOURCES })
   try {

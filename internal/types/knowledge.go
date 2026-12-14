@@ -26,6 +26,7 @@ const (
 	ChannelBrowserExtension = "browser_extension" // Browser extension / plugin
 	ChannelWechat           = "wechat"            // WeChat
 	ChannelWecom            = "wecom"             // WeCom (企业微信)
+	ChannelWecomDrive       = "wecom_drive"       // WeCom Drive (企业微信微盘)
 	ChannelFeishu           = "feishu"            // Feishu / Lark
 	ChannelFeishuDrive      = "feishu_drive"      // Feishu Drive (云盘)
 	ChannelLarkDrive        = "lark_drive"        // Lark Drive (international)

@@ -957,6 +957,7 @@ export default {
     "channelWeb": "Web",
     "channelWechat": "WeChat",
     "channelWecom": "WeCom",
+    "channelWecomDrive": "WeCom ドライブ",
     "urlSource": "取得元URL"
   },
   "knowledgeEditor": {

@@ -32,6 +32,7 @@
 | Confluence | `confluence` | Server / Data Center 或 Cloud 空间中的页面 |
 | 语雀 | `yuque` | 知识库文档 |
 | 钉钉文档 | `dingtalk` | 知识库、文件夹与在线文档 |
+| 企业微信微盘 | `wecom_drive` | 授权可见的微盘空间、文件夹、普通文件、在线文档、在线表格与智能表格 |
 | 腾讯 IMA | `ima` | 知识库中的文件与笔记 |
 | GitLab | `gitlab` | 仓库指定分支/标签下的目录 |
 | Seafile | `seafile` | 资料库中的目录与文件 |
@@ -262,6 +263,40 @@ Server/DC PAT 适用于 Confluence 7.9 及以上版本，可在个人设置的 P
 - **失败与恢复**：资源失效不阻断其他范围；失败范围和正文失败文档保留旧版本以便重试。任一范围无法完整扫描时暂缓删除，并保留待核对记录。失效的单独选择需要检查权限或重新选择。
 - **删除开关**：开启同步删除才移除确认在源端删除的本地知识；不可访问的资源不会直接视为已删除。
 
+#### 企业微信微盘（`connector/wecomdrive/`）
+
+连接器使用企业微信智能机器人的 **Bot ID 和 Secret**，按 [企业微信官方 CLI](https://github.com/WecomTeam/wecom-cli) 使用的协议直接请求企微服务。WeKnora 服务端无需安装 CLI。该协议的可用能力由企微动态下发，可能随服务版本变化。
+
+**授权和首次同步**
+
+1. 在企业微信客户端依次打开「工作台 → 智能机器人 → 创建机器人 → 手动创建」。选择「API 模式 → 使用长连接」，保存 Bot ID 和 Secret，设置可见范围并保存机器人。详见[获取机器人凭据](https://open.work.weixin.qq.com/help2/pc/cat?doc_id=21677)。
+2. 打开「智能机器人 → 管理」，编辑该机器人，在「可使用权限 → 去授权」启用「搜索与获取微盘文件内容」和「搜索与获取文档内容」。企业开启审批时，需等管理员批准。详见[企微授权与审批说明](https://open.work.weixin.qq.com/help2/pc/21676)。
+3. 在目标知识库的「数据源」中选择「企业微信微盘」，填写凭据并测试连接。此步骤验证机器人和微盘列表权限。在线文档权限在读取具体文档时检验。
+4. 从「最近浏览」「微盘空间」或关键词搜索结果中勾选至少一项。建议先选一个小文件夹，手动同步，确认普通文件、在线文档和表格内容均可检索后再扩大范围并开启定时同步。
+
+**同步范围与权限**
+
+- 只能看到企微返回给当前授权身份的资源。空间和文件夹会递归同步后续新增内容。单独勾选文件只跟踪该文件。搜索用于选取文件，后续的搜索命中不会自动加入范围。空间列表依赖企微支持 `visible_spaces` 和 `folder_children`，若授权账号无法浏览空间，可尝试从最近浏览或搜索结果单选文件。
+- **导入后由知识库权限控制访问**。连接器不复制微盘成员权限。取消勾选、撤销授权或源端删除都不会自动删除知识库中的副本。请先确认目标知识库的可见范围，必要时从知识库移除已导入内容。
+- 授权过期后需在企微重新授权并重试。更换 Bot ID 时会暂停旧范围，重新选取并保存后才恢复同步。凭据写入沿用数据源的加密配置，部署时应设置 `SYSTEM_AES_KEY`。
+
+**内容与增量更新**
+
+| 来源 | 同步方式 |
+| --- | --- |
+| 普通文件 | 下载知识库支持的文件格式，按路径、大小和修改时间判断变更。无可靠时间时按内容比较 |
+| 在线文档 | 读取 Markdown 正文 |
+| 在线表格 | 按工作表读取 CSV 数据，以工作表名分节，合并为一份 Markdown |
+| 智能表格 | 按子表分页读取授权可见记录，保留字段名和显示值。仪表盘、图片和附件正文不导入 |
+
+在线文档和表格每次增量同步会读取内容并比较摘要，只有路径或内容变化才重新入库。工作簿为空、工作表或记录页读取失败时会跳过整份表格，保留原有版本。单文件失败可在同步日志中查看，后续同步会重试。在线幻灯片、智能主页、收集表等类型暂不支持。
+
+**本地只读验证**
+
+在已安装 Go 的 macOS 或 Linux 终端中，从仓库根目录运行 `./scripts/test_wecom_drive.sh`，按提示输入 Bot ID 和 Secret。脚本会先列出可见空间。输入编号可浏览目录、预览选中的在线文档或表格。输入 `u` 可粘贴企微在线文档链接，独立验证正文读取权限。脚本只使用链接中的文档 ID，忽略分享参数。输入 `q` 查看各项结果并退出。
+
+脚本不会写入知识库或下载普通文件。终端会显示资源名称及最多 500 个字符的内容预览，请勿公开含有企业数据的终端记录。
+
 #### RSS / Atom（`connector/rss/`）
 
 - **配置**：`feed_urls`（换行/逗号分隔，多条去重）存放在 **Settings**（非机密，UI 可直接编辑）；`auth_headers`（`Name: Value` 每行一条，仅附加在 feed 请求上、绝不发给第三方文章页）存放在 **Credentials** 并加密。`HasConfiguredCredentials` 对 RSS 特判：只有 `auth_headers` 才算已配置凭据。
@@ -335,7 +370,7 @@ flowchart LR
   - 重复文件（`DuplicateKnowledgeError`）计为 Skipped，不算失败；
   - 每个条目自动带上 metadata：`external_id`、`source_resource_id`、`datasource_id` 以及连接器附加的 metadata。若源端提供时间，还保存 UTC RFC3339 格式的 `source_created_at` / `source_updated_at`；它们表示源文档时间，与 WeKnora 的 created_at/updated_at 分开。
 - **自动打标**：`resolveAutoTagIDs` 按数据源名称在目标 KB 中 FindOrCreate 一个标签，所有同步条目自动挂上，便于在 KB 中识别来源；打标失败不阻断同步。
-- **结果状态**：按条目独立跟踪游标的流式连接器（Feishu/Lark、Seafile、Nextcloud、Confluence）实现 `ItemFailureIsolatingConnector`，单个条目的入库失败会被隔离（不推进该条目游标以便后续重试，连续失败达到上限或配额超限等全局异常仍立即中止），不会阻塞同目录其余文件或新增目录；增量轮次若存在游标命中的未变更条目，残留的单条失败仍记为 `partial` 并保持定时同步活跃。全部条目失败且无未变更/非阻断条目 → `failed`（`allFetchedItemsFailedError`）；RSS 部分 feed 失败（`PartialFetchError`）或存在单条失败文档 → `partial`；其余 → `success`。失败样本以 `SyncItemError` 形式最多保留 100 条。
+- **结果状态**：按条目独立跟踪游标的流式连接器（Feishu/Lark、Seafile、Nextcloud、Confluence、企业微信微盘）实现 `ItemFailureIsolatingConnector`，单个条目的入库失败会被隔离（不推进该条目游标以便后续重试，连续失败达到上限或配额超限等全局异常仍立即中止），不会阻塞同目录其余文件或新增目录；增量轮次若存在游标命中的未变更条目，残留的单条失败仍记为 `partial` 并保持定时同步活跃。全部条目失败且无未变更/非阻断条目 → `failed`（`allFetchedItemsFailedError`）；RSS 部分 feed 失败（`PartialFetchError`）或存在单条失败文档 → `partial`；其余 → `success`。失败样本以 `SyncItemError` 形式最多保留 100 条。
 - 抓取失败时若连接器返回了新游标（如 RSS），仍会持久化游标，避免瞬时故障后被迫全量重抓。
 
 ```mermaid
@@ -471,7 +506,7 @@ type StreamingConnector interface {
 }
 ```
 
-任务超时后可从最近的 checkpoint 继续处理。Asynq 同步任务超时为 2 小时，流式路径按条目推进，避免缓存全部文件正文。Feishu/Lark（知识库与云盘）、GitLab 和 Confluence 连接器实现了 `StreamingConnector`；Feishu/Lark、Seafile、Nextcloud 和 Confluence 另实现 `FullStreamingConnector`，全量同步也能对账删除。钉钉目前走 batch `FetchAll`/`FetchIncremental`/`FetchAllFromCursor`，超大知识库建议使用增量模式以免一次装入全部 Markdown。
+任务超时后可从最近的 checkpoint 继续处理。Asynq 同步任务超时为 2 小时，流式路径按条目推进，避免缓存全部文件正文。Feishu/Lark（知识库与云盘）、GitLab、企业微信微盘和 Confluence 连接器实现了 `StreamingConnector`；Feishu/Lark、Seafile、Nextcloud 和 Confluence 另实现 `FullStreamingConnector`，全量同步也能对账删除。钉钉目前走 batch `FetchAll`/`FetchIncremental`/`FetchAllFromCursor`，超大知识库建议使用增量模式以免一次装入全部 Markdown。
 
 #### ConnectorRegistry：注册与查找
 
@@ -491,9 +526,10 @@ registry.Register(rssConnector.NewConnector())                      // rss
 registry.Register(gitlabConnector.NewConnector())                   // gitlab
 registry.Register(seafileConnector.NewConnector())                  // seafile
 registry.Register(nextcloudConnector.NewConnector())                // nextcloud
+registry.Register(wecomdriveConnector.NewConnector())               // wecom_drive
 ```
 
-> 注意：`connector.go` 中的 `ConnectorMetadataRegistry` 仍包含尚未实现的连接器（GitHub、Google Drive、OneDrive、Web Crawler、Slack、IMAP 等）。当前实际注册可用的类型为：`feishu`、`lark`、`feishu_drive`、`lark_drive`、`notion`、`confluence`、`yuque`、`dingtalk`、`ima`、`rss`、`gitlab`、`seafile`、`nextcloud`。未注册类型在创建数据源时会被 `connectorRegistry.Get()` 以 `ErrConnectorNotFound` 拒绝。
+> 注意：`connector.go` 中的 `ConnectorMetadataRegistry` 仍包含尚未实现的连接器（GitHub、Google Drive、OneDrive、Web Crawler、Slack、IMAP 等）。当前实际注册可用的类型为：`feishu`、`lark`、`feishu_drive`、`lark_drive`、`notion`、`confluence`、`yuque`、`dingtalk`、`ima`、`rss`、`gitlab`、`seafile`、`nextcloud`、`wecom_drive`。未注册类型在创建数据源时会被 `connectorRegistry.Get()` 以 `ErrConnectorNotFound` 拒绝。
 
 ### 数据模型（internal/types/datasource.go）
 

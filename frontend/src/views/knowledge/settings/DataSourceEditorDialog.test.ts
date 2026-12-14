@@ -32,6 +32,8 @@ async function fixture({
   resources = [],
   dataSource = null,
   detailDataSource = null,
+  updateFails = false,
+  syncGate,
 }: {
   configured?: boolean
   create?: boolean
@@ -40,6 +42,8 @@ async function fixture({
   resources?: any[]
   dataSource?: any
   detailDataSource?: any
+  updateFails?: boolean
+  syncGate?: Promise<void>
 } = {}) {
   const calls: Array<{ method: string; args: any[] }> = []
   const warnings: string[] = []
@@ -47,6 +51,7 @@ async function fixture({
   const api = {
     async validateCredentials(type: string, credentials: Record<string, string>) {
       calls.push({ method: 'validateCredentials', args: [type, { ...credentials }] })
+      if (type === 'wecom_drive') return
       if (type !== 'confluence' && credentials.access_token !== 'rotated-token') throw new Error('gitlab API /user: status 401')
     },
     async validateConnection(id: string) {
@@ -55,6 +60,7 @@ async function fixture({
     },
     async updateDataSource(id: string, data: any) {
       calls.push({ method: 'updateDataSource', args: [id, JSON.parse(JSON.stringify(data))] })
+      if (updateFails) throw new Error('update failed')
       // The main update endpoint deliberately preserves stored credentials.
     },
     async putDataSourceCredentials(id: string, credentials: Record<string, string>) {
@@ -64,6 +70,13 @@ async function fixture({
     async createDataSource(data: any) {
       calls.push({ method: 'createDataSource', args: [JSON.parse(JSON.stringify(data))] })
       return { data: { id: 'source-temp' } }
+    },
+    async deleteDataSource(id: string) {
+      calls.push({ method: 'deleteDataSource', args: [id] })
+    },
+    async triggerSync(id: string) {
+      calls.push({ method: 'triggerSync', args: [id] })
+      await syncGate
     },
     // Lazy picker: the first call lists roots, later calls list one level.
     async listResources(id: string, parentId?: string) {
@@ -94,6 +107,7 @@ async function fixture({
   }
   const props = reactive({
     visible: false, kbId: 'kb-one',
+    onRefresh: () => calls.push({ method: 'refresh', args: [] }),
     dataSource: create ? null : dataSource || {
       id: 'source-one', name: 'GitLab', type,
       credentials: { credentials: { configured } },
@@ -208,6 +222,234 @@ test('new GitLab data sources continue to test credentials without persistence',
     await f.vm.testConnection()
     assert.equal(f.vm.testResult, 'success')
     assert.deepEqual(f.calls.map(call => call.method), ['validateCredentials'])
+  } finally { f.close() }
+})
+
+const wecomCredentials = { bot_id: 'bot-one', bot_secret: 'example-secret' }
+const wecomResources = [
+  { external_id: 'doc:1', type: 'doc', name: 'Handbook', metadata: { path: 'Docs' } },
+  { external_id: 'space:2', type: 'space', name: 'Design', parent_id: 'spaces', has_children: true },
+  { external_id: 'folder:3', type: 'folder', name: 'Planning', parent_id: 'space:2', has_children: true },
+  { external_id: 'sheet:4', type: 'sheet', name: 'Estimates', parent_id: 'folder:3' },
+  { external_id: 'file:5', type: 'file', name: 'Report.pdf', parent_id: 'search:Report', metadata: { path: 'Archive' } },
+  { external_id: 'smartsheet:6', type: 'smartsheet', name: 'Team', parent_id: 'search:Team' },
+]
+
+test('WeCom Drive requires credentials and an explicit selection spanning spaces, folders and searches', async () => {
+  const f = await fixture({ create: true, resources: wecomResources })
+  try {
+    const { vm } = f
+    const def = vm.connectorDefs.find((item: any) => item.type === 'wecom_drive')
+    assert.ok(def.available)
+    assert.deepEqual([...def.fields].map((field: any) => field.key), ['bot_id', 'bot_secret'])
+    assert.equal(def.fields[1].secret, true)
+    vm.selectType(def)
+    await vm.nextStep()
+    vm.form.config.credentials.bot_id = wecomCredentials.bot_id
+    await vm.nextStep()
+    assert.equal(vm.step, 1)
+    assert.equal(f.calls.length, 0)
+    vm.form.config.credentials.bot_secret = wecomCredentials.bot_secret
+    await vm.nextStep()
+    await flush()
+    assert.equal(vm.step, 2)
+    assert.equal(f.calls[1].args[0].status, 'paused')
+    assert.equal(f.calls[1].args[0].sync_deletions, false)
+    assert.deepEqual(f.calls[1].args[0].config.credentials, wecomCredentials)
+    assert.deepEqual(f.calls[2].args, ['source-temp', undefined])
+    await vm.nextStep()
+    assert.equal(vm.step, 2)
+    assert.equal(f.warnings.at(-1), 'datasource.wecomDrive.selectionRequired')
+    const selectFirst = () => vm.toggleWecomResource(vm.resources[0].external_id, vm.resources[0])
+    selectFirst()
+    await vm.loadWecom('spaces', [])
+    selectFirst()
+    await vm.loadWecom('spaces', [vm.resources[0]])
+    selectFirst()
+    await vm.loadWecom('spaces', [...vm.wecomFolders, vm.resources[0]])
+    selectFirst()
+    vm.wecomKeyword = '  Report '
+    await vm.searchWecom()
+    selectFirst()
+    vm.wecomKeyword = 'Team'
+    await vm.searchWecom()
+    selectFirst()
+    assert.equal(vm.selectedResourceIds.length, 6)
+    vm.toggleWecomResource('space:2')
+    vm.toggleWecomResource('folder:3')
+    assert.equal(vm.selectedResourceIds.length, 4)
+    assert.deepEqual(f.calls.map(c => c.method), [
+      'validateCredentials', 'createDataSource', ...Array(6).fill('listResources'),
+    ])
+    await vm.nextStep()
+    assert.equal(vm.step, 3)
+    await vm.handleSubmit()
+    const update = f.calls.at(-2)!
+    assert.equal(update.method, 'updateDataSource')
+    assert.equal(update.args[0], 'source-temp')
+    assert.equal(update.args[1].sync_deletions, false)
+    assert.deepEqual(update.args[1].config, {
+      credentials: {},
+      resource_ids: ['doc:1', 'sheet:4', 'file:5', 'smartsheet:6'],
+      settings: { wecom_names: {
+        'doc:1': { name: 'Handbook', path: 'Docs' },
+        'sheet:4': { name: 'Estimates' },
+        'file:5': { name: 'Report.pdf', path: 'Archive' },
+        'smartsheet:6': { name: 'Team' },
+      } },
+    })
+    assert.deepEqual(f.calls.at(-1), { method: 'triggerSync', args: ['source-temp'] })
+  } finally { f.close() }
+})
+
+const savedWecom = {
+  id: 'saved-bot', type: 'wecom_drive', name: 'Drive',
+  credentials: { credentials: { configured: true } },
+  config: {
+    resource_ids: ['space:2', 'file:5'],
+    settings: { wecom_names: { 'space:2': { name: 'Design' }, 'file:5': { name: 'Report.pdf', path: 'Archive' } } },
+  },
+}
+
+test('WeCom Drive keeps saved selections outside recent results and restores them on cancelling a replacement', async () => {
+  const f = await fixture({ dataSource: savedWecom, resources: wecomResources })
+  try {
+    const { vm } = f
+    await vm.nextStep()
+    await flush()
+    assert.deepEqual(f.calls, [{ method: 'listResources', args: ['saved-bot', undefined] }])
+    assert.deepEqual([...vm.selectedResourceIds], ['space:2', 'file:5'])
+    assert.equal(vm.wecomNames['file:5'].path, 'Archive')
+    vm.prevStep()
+    vm.enterReplaceCredentials()
+    vm.form.config.credentials = { ...wecomCredentials }
+    await vm.nextStep()
+    await flush()
+    assert.deepEqual([...vm.selectedResourceIds], [])
+    assert.deepEqual(f.calls.at(-1), { method: 'listResources', args: ['source-temp', undefined] })
+    vm.prevStep()
+    vm.cancelReplaceCredentials()
+    assert.deepEqual(f.calls.at(-1), { method: 'deleteDataSource', args: ['source-temp'] })
+    assert.deepEqual([...vm.selectedResourceIds], ['space:2', 'file:5'])
+    await vm.nextStep()
+    await flush()
+    assert.deepEqual(f.calls.at(-1), { method: 'listResources', args: ['saved-bot', undefined] })
+    assert.ok(!f.calls.some(c => c.method === 'putDataSourceCredentials' || c.method === 'updateDataSource'))
+  } finally { f.close() }
+})
+
+test('WeCom Drive previews replacement credentials separately and saves the new scope on the original source', async () => {
+  const f = await fixture({ dataSource: savedWecom, resources: wecomResources })
+  try {
+    const { vm } = f
+    vm.enterReplaceCredentials()
+    vm.form.config.credentials = { ...wecomCredentials }
+    await vm.nextStep()
+    await flush()
+    assert.deepEqual(f.calls[1].args[0].config, { credentials: wecomCredentials, resource_ids: [], settings: {} })
+    assert.deepEqual(f.calls[2], { method: 'listResources', args: ['source-temp', undefined] })
+    vm.toggleWecomResource('doc:1', vm.resources[0])
+    await vm.nextStep()
+    await vm.handleSubmit()
+    await flush()
+    assert.deepEqual(f.calls[3], { method: 'putDataSourceCredentials', args: ['saved-bot', wecomCredentials] })
+    assert.equal(f.calls[4].method, 'updateDataSource')
+    assert.equal(f.calls[4].args[0], 'saved-bot')
+    assert.deepEqual(f.calls[4].args[1].config, {
+      credentials: {}, resource_ids: ['doc:1'], settings: { wecom_names: { 'doc:1': { name: 'Handbook', path: 'Docs' } } },
+    })
+    assert.deepEqual(f.calls[5], { method: 'deleteDataSource', args: ['source-temp'] })
+  } finally { f.close() }
+})
+
+test('a failed scope update after bot rotation cannot restore the old bot selection', async () => {
+  const f = await fixture({ dataSource: savedWecom, resources: wecomResources, updateFails: true })
+  try {
+    const { vm } = f
+    vm.enterReplaceCredentials()
+    vm.form.config.credentials = { ...wecomCredentials }
+    await vm.nextStep()
+    await flush()
+    vm.toggleWecomResource('doc:1', vm.resources[0])
+    await vm.nextStep()
+    await vm.handleSubmit()
+    assert.equal(vm.step, 3)
+    vm.prevStep()
+    vm.prevStep()
+    vm.enterReplaceCredentials()
+    vm.cancelReplaceCredentials()
+    assert.deepEqual([...vm.selectedResourceIds], ['doc:1'])
+    assert.equal(vm.wecomNames['doc:1'].name, 'Handbook')
+    assert.deepEqual(f.calls.slice(-2), [
+      { method: 'deleteDataSource', args: ['source-temp'] },
+      { method: 'refresh', args: [] },
+    ])
+  } finally { f.close() }
+})
+
+test('switching from Drive through WeCom drops the cached root when discarding its draft', async () => {
+  const f = await fixture({ create: true, resources: [{ external_id: 'root:file1', name: 'Note', type: 'file' }] })
+  try {
+    const { vm } = f
+    const select = (type: string) => vm.selectType(vm.connectorDefs.find((item: any) => item.type === type))
+    select('feishu_drive')
+    vm.driveFolderToken = 'root'
+    await vm.loadDriveRoot()
+    assert.equal(vm.driveRootLoaded, true)
+    select('wecom_drive')
+    assert.deepEqual(f.calls.at(-1), { method: 'deleteDataSource', args: ['source-temp'] })
+    select('feishu_drive')
+    assert.equal(vm.driveRootLoaded, false)
+    assert.equal(vm.driveFolderToken, '')
+    assert.equal(vm.tempDsId, '')
+    assert.equal(vm.form.sync_deletions, true)
+  } finally { f.close() }
+})
+
+test('closing during the first sync cannot delete the activated WeCom source', async () => {
+  let release!: () => void
+  const syncGate = new Promise<void>(resolve => { release = resolve })
+  const f = await fixture({ create: true, resources: wecomResources, syncGate })
+  try {
+    const { vm } = f
+    vm.selectType(vm.connectorDefs.find((item: any) => item.type === 'wecom_drive'))
+    vm.form.config.credentials = { ...wecomCredentials }
+    await vm.nextStep()
+    await flush()
+    vm.toggleWecomResource('doc:1', vm.resources[0])
+    await vm.nextStep()
+    const submitted = vm.handleSubmit()
+    await flush()
+    assert.deepEqual(f.calls.at(-1), { method: 'triggerSync', args: ['source-temp'] })
+    vm.handleClose()
+    assert.equal(vm.visible, true)
+    assert.equal(vm.tempDsId, '')
+    vm.visible = false
+    await nextTick()
+    release()
+    await submitted
+    assert.ok(!f.calls.some(c => c.method === 'deleteDataSource'))
+  } finally { f.close() }
+})
+
+test('changing the bot while creating a WeCom Drive source drops the stale draft and selection', async () => {
+  const f = await fixture({ create: true, resources: wecomResources })
+  try {
+    const { vm } = f
+    vm.selectType(vm.connectorDefs.find((item: any) => item.type === 'wecom_drive'))
+    vm.form.config.credentials = { ...wecomCredentials }
+    await vm.nextStep()
+    await flush()
+    vm.toggleWecomResource('doc:1', vm.resources[0])
+    vm.prevStep()
+    vm.form.config.credentials.bot_secret = 'second-secret'
+    await nextTick()
+    assert.deepEqual(f.calls.at(-1), { method: 'deleteDataSource', args: ['source-temp'] })
+    assert.deepEqual([...vm.selectedResourceIds], [])
+    await vm.nextStep()
+    await flush()
+    assert.equal(f.calls.at(-2)?.method, 'createDataSource')
+    assert.equal(f.calls.at(-2)?.args[0].config.credentials.bot_secret, 'second-secret')
   } finally { f.close() }
 })
 
