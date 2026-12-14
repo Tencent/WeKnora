@@ -3,6 +3,7 @@ package embedding
 import (
 	"context"
 	"fmt"
+	"strings"
 	"time"
 
 	"github.com/Tencent/WeKnora/internal/logger"
@@ -18,7 +19,26 @@ type OllamaEmbedder struct {
 	dimensions                int
 	modelID                   string
 	supportsDimensionOverride bool
+	keepAlive                 *ollamaapi.Duration
 	EmbedderPooler
+}
+
+// parseOllamaEmbeddingKeepAlive leaves the server policy untouched when unset.
+// A finite duration is preferred; -1 and 0 retain Ollama's explicit pin/unload
+// semantics. Do not silently turn a malformed negative duration into a pin.
+func parseOllamaEmbeddingKeepAlive(value string) (*ollamaapi.Duration, error) {
+	value = strings.TrimSpace(value)
+	if value == "" {
+		return nil, nil
+	}
+	if value == "-1" {
+		return &ollamaapi.Duration{Duration: -1}, nil
+	}
+	duration, err := time.ParseDuration(value)
+	if err != nil || duration < 0 {
+		return nil, fmt.Errorf("invalid Ollama embedding keep_alive: use a non-negative duration (e.g. 30m), 0, or -1")
+	}
+	return &ollamaapi.Duration{Duration: duration}, nil
 }
 
 // OllamaEmbedRequest represents an Ollama embedding request
@@ -44,10 +64,6 @@ func NewOllamaEmbedder(baseURL,
 ) (*OllamaEmbedder, error) {
 	if modelName == "" {
 		modelName = "nomic-embed-text"
-	}
-
-	if truncatePromptTokens == 0 {
-		truncatePromptTokens = 511
 	}
 
 	return &OllamaEmbedder{
@@ -93,19 +109,29 @@ func (e *OllamaEmbedder) BatchEmbed(ctx context.Context, texts []string) ([][]fl
 
 	// Create request
 	req := &ollamaapi.EmbedRequest{
-		Model:   e.modelName,
-		Input:   texts,
-		Options: make(map[string]interface{}),
+		Model:     e.modelName,
+		Input:     texts,
+		KeepAlive: e.keepAlive,
+		Options:   make(map[string]interface{}),
 	}
 	if e.supportsDimensionOverride && e.dimensions > 0 {
 		req.Dimensions = e.dimensions
 	}
 
-	// Set truncation parameters
+	// Set truncation parameters.
+	//
+	// truncate_prompt_tokens > 0 caps the input at that many tokens (num_ctx).
+	// truncate_prompt_tokens == 0 means "no explicit cap", the same meaning the
+	// OpenAI-compatible client gives it: Ollama truncates at the model's own
+	// context instead of failing on long input. Previously 0 was silently turned
+	// into 511, so long-context embedders such as bge-m3 (8192) only ever saw the
+	// first 511 tokens of each chunk. Chunks that share their first 511 tokens
+	// (table rows under the same header, repeated templates) then received
+	// identical vectors, which hurts exact search and HNSW recall alike.
+	truncate := true
+	req.Truncate = &truncate
 	if e.truncatePromptTokens > 0 {
 		req.Options["num_ctx"] = e.truncatePromptTokens
-		truncate := true
-		req.Truncate = &truncate
 	}
 
 	// Send request

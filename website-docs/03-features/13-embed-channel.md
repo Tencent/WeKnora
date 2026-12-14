@@ -85,7 +85,7 @@ publish token 只保存在业务后端，页面通过 `data-token-endpoint` 指�
 
 宿主页（loader）与 iframe 内嵌入页之间通过 `postMessage` 通信，双方都做严格的 Origin 校验（loader 只向推导出的 `embedOrigin` 发消息，绝不使用 `*`；嵌入页对首个可信消息做 origin 固定 —— 见 `frontend/src/composables/useEmbedBridge.ts`）：
 
-- 宿主 → iframe（`source: "weknora-host"`）：`provide_token`（下发 token）、`set_context`、`set_locale`、`open_with_query`；
+- 宿主 → iframe（`source: "weknora-host"`）：`provide_token`（下发 token）、`reset_identity`（注销/切换账号时立即清空当前访客视图与上下文）、`set_context`、`set_locale`、`open_with_query`；
 - iframe → 宿主（`source: "weknora-embed"`）：`ready`、`bootstrap_request`（请求 token）、`message_sent`、`message_received`。
 
 ## 本浏览器的对话历史
@@ -140,6 +140,28 @@ A 网站嵌入 B 的 WeKnora 时，白名单填 A。标准 Nginx 使用 `/api/v1
 ```
 
 实现见 `internal/application/service/embed_session.go` 的 `IssueSessionToken`：随机 32 字节 base64 加 `ems_` 前缀，写入 Redis，TTL 30 分钟。
+
+#### 多用户 / 多租户宿主系统的访客隔离（Host-Bound Visitor）
+
+若宿主系统有独立登录态，并希望在同一浏览器切换账号时**严格隔离对话历史与 MCP OAuth 凭据**、且同一账号重新登录或换设备后**自动恢复自己的历史会话**，业务后端可在调用 `/exchange` 时传入当前已认证用户的确定性短标识（不超过 128 字符，无控制字符），支持 JSON 请求体 `{"visitor_id": "<user_id>"}` 或请求头 `X-Embed-Visitor: <user_id>`（两者同时提供且不一致时返回 400）：
+
+```json
+POST /api/v1/embed/:channel_id/exchange
+Authorization: Embed em_xxx
+Origin: https://your-site.example.com
+Content-Type: application/json
+
+{ "visitor_id": "tenant_a:user_123" }
+```
+
+> **安全前置要求**：启用绑定访客隔离的渠道**必须仅使用安全模式**（`publish_token` 仅保存在业务后端，切勿在同一渠道的页面 HTML 中直接暴露 `data-token="em_..."`）。如果同一宿主系统服务多个业务租户，建议在业务后端将 `visitor_id` 构造为渠道内全局唯一标识（如 `<host_tenant_id>:<host_user_id>`），并在未登录时直接返回 401，不要回退为空字符串。
+
+绑定访客后的行为：
+
+- **强身份绑定与独立命名空间**：`ems_` 在 Redis 中绑定 `(channel_id, visitor_id)`；服务端以 `EmbedUserPrincipal(tenantID, channelID, visitorID)`（`embed_user:<tenant>:<channel>:<visitor>`）作为会话属主与 MCP OAuth Principal，与匿名浏览器头 `embed_visitor:*` 完全隔离，并忽略浏览器侧任意伪造的 `X-Embed-Visitor` 请求头；
+- **严格隔离**：会话签名（v3 绑定访客签名）与数据库属主双校验，不同 `visitor_id` 之间、以及匿名令牌与绑定访客之间均不可互相读写或删除会话，也不会串用 `mcp_oauth_tokens`；
+- **历史恢复**：`GET /api/v1/embed/:channel_id/config` 会回传当前绑定令牌的 `visitor_id`，前端通过 `GET /api/v1/embed/:channel_id/sessions`（仅接受绑定访客的 `ems_` 令牌）拉取该访客在此渠道的历史会话与签名句柄，不再依赖浏览器 `localStorage`；
+- **SPA 注销 / 切换账号**：单页应用在注销或切换账号后调用 `await WeKnora.refreshToken()`（或重新 `WeKnora.init(...)`），挂件会先向 iframe 发送 `reset_identity` 立即清空上一用户的聊天视图与 `hostContext`，再拉取新 token 并等待新用户会话就绪。
 
 ### 匿名会话建立
 

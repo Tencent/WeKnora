@@ -55,7 +55,14 @@ func TestDatabaseQuerySharedTenantScope(t *testing.T) {
 		{Type: types.SearchTargetTypeKnowledgeBase, KnowledgeBaseID: "shared-kb", TenantID: 2},
 		{Type: types.SearchTargetTypeKnowledgeBase, KnowledgeBaseID: "own-kb", TenantID: 1},
 	})
-	secured, err := tool.validateAndSecureSQL("SELECT c.id FROM chunks c ORDER BY c.id", 1)
+	const sampled = "SELECT 1 FROM chunks TABLESAMPLE SYSTEM (5)"
+	if secured, err := tool.validateAndSecureSQL(sampled, 1); err == nil || secured != "" {
+		t.Fatalf("sampled table produced SQL %q, error %v", secured, err)
+	}
+	// TABLESAMPLE inside a quoted identifier is an ordinary table alias.
+	secured, err := tool.validateAndSecureSQL(
+		`SELECT "TABLESAMPLE".id FROM chunks AS "TABLESAMPLE" ORDER BY "TABLESAMPLE".id`, 1,
+	)
 	if err != nil {
 		t.Fatal(err)
 	}

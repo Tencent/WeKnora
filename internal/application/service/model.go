@@ -350,16 +350,21 @@ func (s *modelService) UpdateModel(ctx context.Context, model *types.Model) erro
 		})
 		return err
 	}
-	if existingModel != nil && existingModel.IsBuiltin {
-		if !types.IsSystemAdminFromContext(ctx) {
-			logger.Warnf(ctx, "Non-system-admin attempted to update builtin model: %s", model.ID)
-			return apperrors.NewForbiddenError("only system administrators can update builtin models")
+	if existingModel != nil {
+		if existingModel.IsBuiltin {
+			if !types.IsSystemAdminFromContext(ctx) {
+				logger.Warnf(ctx, "Non-system-admin attempted to update builtin model: %s", model.ID)
+				return apperrors.NewForbiddenError("only system administrators can update builtin models")
+			}
+			// A UI edit is an explicit runtime override. Clear YAML ownership so
+			// the startup reconciler does not silently replace the saved values.
+			model.TenantID = existingModel.TenantID
+			model.IsBuiltin = true
+			model.ManagedBy = ""
+		} else if types.IsSystemAdminBuiltinOnlyFromContext(ctx) {
+			logger.Warnf(ctx, "SystemAdmin without workspace admin role attempted to update tenant model: %s", model.ID)
+			return apperrors.NewForbiddenError("only workspace administrators can update workspace models")
 		}
-		// A UI edit is an explicit runtime override. Clear YAML ownership so
-		// the startup reconciler does not silently replace the saved values.
-		model.TenantID = existingModel.TenantID
-		model.IsBuiltin = true
-		model.ManagedBy = ""
 	}
 
 	// Update model in repository
@@ -392,9 +397,14 @@ func (s *modelService) UpdateModelCredentials(
 	if existing == nil {
 		return nil, ErrModelNotFound
 	}
-	if existing.IsBuiltin && !types.IsSystemAdminFromContext(ctx) {
+	if existing.IsBuiltin {
+		if !types.IsSystemAdminFromContext(ctx) {
+			return nil, apperrors.NewForbiddenError(
+				"only system administrators can modify builtin model credentials")
+		}
+	} else if types.IsSystemAdminBuiltinOnlyFromContext(ctx) {
 		return nil, apperrors.NewForbiddenError(
-			"only system administrators can modify builtin model credentials")
+			"only workspace administrators can modify workspace model credentials")
 	}
 
 	changed := false
@@ -430,9 +440,14 @@ func (s *modelService) ClearModelCredential(ctx context.Context, id, field strin
 	if existing == nil {
 		return ErrModelNotFound
 	}
-	if existing.IsBuiltin && !types.IsSystemAdminFromContext(ctx) {
+	if existing.IsBuiltin {
+		if !types.IsSystemAdminFromContext(ctx) {
+			return apperrors.NewForbiddenError(
+				"only system administrators can modify builtin model credentials")
+		}
+	} else if types.IsSystemAdminBuiltinOnlyFromContext(ctx) {
 		return apperrors.NewForbiddenError(
-			"only system administrators can modify builtin model credentials")
+			"only workspace administrators can modify workspace model credentials")
 	}
 
 	changed := false

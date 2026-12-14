@@ -53,6 +53,15 @@ func (r *fakeDataSourceRepo) Update(_ context.Context, ds *types.DataSource) err
 	return nil
 }
 
+func (r *fakeDataSourceRepo) UpdateStatus(_ context.Context, id, status string) error {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	if ds, ok := r.dataSources[id]; ok {
+		ds.Status = status
+	}
+	return nil
+}
+
 func (r *fakeDataSourceRepo) UpdateSyncState(ctx context.Context, ds *types.DataSource) error {
 	return r.Update(ctx, ds)
 }
@@ -119,6 +128,16 @@ func (r *fakeSyncLogRepo) Update(_ context.Context, log *types.SyncLog) error {
 	defer r.mu.Unlock()
 	r.logs[log.ID] = log
 	return nil
+}
+
+func (r *fakeSyncLogRepo) TouchRunningSync(context.Context, *types.SyncLog) (bool, error) {
+	return true, nil
+}
+
+func (r *fakeSyncLogRepo) FinishUnqueuedSync(
+	ctx context.Context, log *types.SyncLog, _ *types.DataSource,
+) error {
+	return r.Update(ctx, log)
 }
 
 func (r *fakeSyncLogRepo) UpdateResult(ctx context.Context, log *types.SyncLog) error {

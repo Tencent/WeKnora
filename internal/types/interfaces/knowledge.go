@@ -226,6 +226,8 @@ type KnowledgeService interface {
 	ProcessKnowledgeListDelete(ctx context.Context, t *asynq.Task) error
 	// ProcessKnowledgeListReparse handles Asynq knowledge list reparse tasks
 	ProcessKnowledgeListReparse(ctx context.Context, t *asynq.Task) error
+	// ProcessKnowledgeListReembed handles Asynq knowledge list re-embed tasks
+	ProcessKnowledgeListReembed(ctx context.Context, t *asynq.Task) error
 	// GetKBCloneProgress retrieves the progress of a knowledge base clone task
 	GetKBCloneProgress(ctx context.Context, taskID string) (*types.KBCloneProgress, error)
 	// SaveKBCloneProgress saves the progress of a knowledge base clone task
@@ -339,10 +341,10 @@ type KnowledgeRepository interface {
 	// "finalizing" and writes the initial pending_subtasks_count. Returns
 	// whether the transition took place (false when the row's parse_status
 	// was no longer "processing", e.g. user cancelled / deleted in flight).
-	SetFinalizing(ctx context.Context, id string, expectedSubtasks int) (bool, error)
+	SetFinalizing(ctx context.Context, id string, expectedSubtasks, attempt int) (bool, error)
 	// CompleteProcessingWithoutSubtasks atomically completes a still-processing
 	// document that has no enrichment tasks, without overriding cancel/delete.
-	CompleteProcessingWithoutSubtasks(ctx context.Context, id string) (bool, error)
+	CompleteProcessingWithoutSubtasks(ctx context.Context, id string, attempt int) (bool, error)
 	// CountKnowledgeByKnowledgeBaseID counts the number of knowledge items in a knowledge base.
 	CountKnowledgeByKnowledgeBaseID(ctx context.Context, tenantID uint64, kbID string) (int64, error)
 	// CountAllKnowledgeByKnowledgeBaseID includes entries still marked deleting.

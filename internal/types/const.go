@@ -74,8 +74,13 @@ const (
 	WikiShrinkAllowedContextKey ContextKey = "WikiShrinkAllowed"
 	// LanguageContextKey is the context key for user language preference (e.g. "zh-CN", "en-US")
 	LanguageContextKey ContextKey = "Language"
-	// EmbedVisitorContextKey is the anonymous visitor id for embed OAuth isolation.
+	// EmbedVisitorContextKey is the visitor id for embed OAuth isolation.
 	EmbedVisitorContextKey ContextKey = "EmbedVisitorID"
+	// EmbedBoundVisitorContextKey is the host-verified visitor id bound to an
+	// ems_ session token at /exchange. Distinct from EmbedVisitorContextKey so
+	// handlers can distinguish server-verified identity from the untrusted
+	// client X-Embed-Visitor header.
+	EmbedBoundVisitorContextKey ContextKey = "EmbedBoundVisitorID"
 	// EmbedChannelContextKey stores the authenticated embed channel (an
 	// *EmbedChannel) on the request context. Declared here rather than in the
 	// middleware that authenticates it, for the same reason as
@@ -93,6 +98,11 @@ const (
 	LangfuseTraceContextKey ContextKey = "LangfuseTrace"
 	// SystemAdminContextKey is the context key indicating whether the user is a system administrator
 	SystemAdminContextKey ContextKey = "SystemAdmin"
+	// SystemAdminBuiltinOnlyContextKey marks requests that passed a
+	// RequireRoleOrSystemAdmin route gate solely via SystemAdmin authority
+	// without satisfying the workspace role floor. Handlers/services on those
+	// routes must restrict such callers to platform built-in resources only.
+	SystemAdminBuiltinOnlyContextKey ContextKey = "SystemAdminBuiltinOnly"
 	// BackgroundTaskContextKey marks a context whose model calls originate from
 	// an asynq background worker (document parse / summary / question / graph /
 	// multimodal enrichment) rather than a user-facing HTTP request. The chat
