@@ -226,19 +226,7 @@ func (s *sessionService) KnowledgeQA(
 			Build()
 	} else {
 		// RAG — dynamically assemble based on feature flags.
-		pipeline = types.NewPipelineBuilder().
-			AddIf(hasHistory, types.LOAD_HISTORY).
-			Add(types.MEMORY_RECALL).
-			Add(types.QUERY_UNDERSTAND).
-			Add(types.CHUNK_SEARCH_PARALLEL).
-			Add(types.CHUNK_RERANK).
-			AddIf(webSearchEnabled, types.WEB_FETCH).
-			Add(types.CHUNK_MERGE).
-			Add(types.FILTER_TOP_K).
-			AddIf(chatManage.DataAnalysisEnabled, types.DATA_ANALYSIS).
-			Add(types.INTO_CHAT_MESSAGE).
-			Add(types.CHAT_COMPLETION_STREAM).
-			Build()
+		pipeline = knowledgeRAGPlan(chatManage, false, false, true)
 	}
 
 	logger.Infof(ctx, "Assembled pipeline (%d stages), hasKB=%v, webSearch=%v, history=%v",
@@ -1004,6 +992,11 @@ func (s *sessionService) runKnowledgeSearchPipeline(
 		types.FILTER_TOP_K, // Filter top K results
 	}
 
+	return s.runRetrievalStages(ctx, chatManage, searchEvents)
+}
+
+func (s *sessionService) runRetrievalStages(ctx context.Context, chatManage *types.ChatManage,
+	searchEvents []types.EventType) ([]*types.SearchResult, error) {
 	logger.Infof(ctx, "Trigger search event list: %v", searchEvents)
 
 	for _, event := range searchEvents {
@@ -1028,6 +1021,9 @@ func (s *sessionService) runKnowledgeSearchPipeline(
 		}
 
 		if err != nil {
+			if err.Err == nil {
+				return nil, fmt.Errorf("retrieval failed at %s: %s", event, err.ErrorType)
+			}
 			logger.Errorf(ctx, "Event triggering failed, event: %v, error type: %s, description: %s, error: %v",
 				event, err.ErrorType, err.Description, err.Err)
 			return nil, err.Err

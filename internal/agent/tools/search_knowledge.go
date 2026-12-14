@@ -126,6 +126,15 @@ type SearchKnowledgeTool struct {
 	// contextImages attaches the images of results found by an image's own
 	// vector, for a model that can see them; see WithContextImages.
 	contextImages bool
+	// Only set on a dedicated read-only probe instance. Never persisted in tool arguments.
+	probe    *types.RetrievalConfig
+	observed func([]*types.SearchResult)
+}
+
+func (t *SearchKnowledgeTool) WithProbe(cfg types.RetrievalConfig, observe func([]*types.SearchResult)) *SearchKnowledgeTool {
+	t.probe = &cfg
+	t.observed = observe
+	return t
 }
 
 // WithContextImages attaches to the result the images of the results that
@@ -356,7 +365,15 @@ func (t *SearchKnowledgeTool) Execute(ctx context.Context, args json.RawMessage)
 	if omitted > 0 {
 		result.Data["omitted_for_budget"] = omitted
 	}
-	t.attachContextImages(ctx, result, final[:len(final)-omitted])
+	shown := final[:len(final)-omitted]
+	if t.observed != nil {
+		rows := make([]*types.SearchResult, 0, len(shown))
+		for _, hit := range shown {
+			rows = append(rows, hit.SearchResult)
+		}
+		t.observed(rows)
+	}
+	t.attachContextImages(ctx, result, shown)
 	if len(searchFailures) > 0 {
 		result.Data["partial_failures"] = searchFailures
 	}
@@ -596,6 +613,9 @@ func annotateModeFallback(data map[string]interface{}, requested string, kbModes
 // retrievalParams resolves the candidate pool size and recall thresholds from
 // the global configuration, with hard-coded fallbacks.
 func (t *SearchKnowledgeTool) retrievalParams(limit int) (topK int, vectorThreshold, keywordThreshold float64) {
+	if p := t.probe; p != nil {
+		return max(p.EmbeddingTopK, limit), p.VectorThreshold, p.KeywordThreshold
+	}
 	if t.config != nil && t.config.Conversation != nil {
 		topK = t.config.Conversation.EmbeddingTopK
 		vectorThreshold = t.config.Conversation.VectorThreshold
@@ -963,6 +983,9 @@ func faqMetadataFromResult(result *types.SearchResult) (*types.FAQChunkMetadata,
 }
 
 func (t *SearchKnowledgeTool) rerankThreshold() float64 {
+	if t.probe != nil {
+		return t.probe.RerankThreshold
+	}
 	if t.config != nil && t.config.Conversation != nil && t.config.Conversation.RerankThreshold > 0 {
 		return t.config.Conversation.RerankThreshold
 	}

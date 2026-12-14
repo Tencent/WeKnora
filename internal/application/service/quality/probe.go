@@ -1,0 +1,341 @@
+package quality
+
+import (
+	"context"
+	"slices"
+	"strings"
+	"time"
+	"unicode/utf8"
+
+	"github.com/Tencent/WeKnora/internal/retrieval"
+	"github.com/Tencent/WeKnora/internal/retrieval/trace"
+	"github.com/Tencent/WeKnora/internal/types"
+)
+
+type Scope struct {
+	KBs       []string         `json:"knowledge_base_ids"`
+	Documents []string         `json:"knowledge_ids,omitempty"`
+	Tags      []types.TagScope `json:"tag_scopes,omitempty"`
+}
+
+type Anchor struct {
+	Document  string   `json:"knowledge_id"`
+	Chunk     string   `json:"chunk_id,omitempty"`
+	Revision  *int     `json:"revision,omitempty"`
+	QuoteHash string   `json:"quote_hash,omitempty"`
+	Locator   *Locator `json:"locator,omitempty"`
+}
+type Locator struct {
+	Section string `json:"section,omitempty"`
+	Start   int    `json:"start,omitempty"`
+	End     int    `json:"end,omitempty"`
+}
+
+type Probe struct {
+	Profile   string    `json:"profile"`
+	Query     string    `json:"query"`
+	Mode      string    `json:"mode,omitempty"`
+	Limit     int       `json:"limit,omitempty"`
+	Scope     Scope     `json:"scope"`
+	Expected  []Anchor  `json:"expected,omitempty"`
+	Overrides Overrides `json:"overrides"`
+}
+
+type Plan struct {
+	Query     string
+	Profile   string
+	Targets   types.SearchTargets
+	Effective Policy
+}
+type Runner interface {
+	Defaults(context.Context, string, *types.RetrievalConfig) (Policy, error)
+	Retrieve(context.Context, Plan) ([]*types.SearchResult, error)
+}
+
+type Diagnosis struct {
+	Expected Anchor `json:"expected"`
+	Status   string `json:"status"`
+	Path     []int  `json:"path,omitempty"`
+	Reason   string `json:"reason,omitempty"`
+}
+type Preview struct {
+	trace.Evidence
+	Excerpt string `json:"excerpt"`
+}
+type ProbeResult struct {
+	Profile   string         `json:"executed_profile"`
+	Policy    Policy         `json:"effective"`
+	Hash      string         `json:"config_hash"`
+	Ignored   []string       `json:"ignored,omitempty"`
+	Trace     trace.Snapshot `json:"trace"`
+	Results   []Preview      `json:"results,omitempty"`
+	Diagnosis []Diagnosis    `json:"diagnoses,omitempty"`
+}
+
+func validIDs(ids []string, maxCount int) bool {
+	if len(ids) > maxCount {
+		return false
+	}
+	for i, id := range ids {
+		if id == "" || id != strings.TrimSpace(id) || len(id) > 36 || slices.Contains(ids[:i], id) {
+			return false
+		}
+	}
+	return true
+}
+
+// ResolveScope is deliberately strict: a missing file is never treated as
+// "select all", and a tag-only match cannot restore a failed file lookup.
+func (s *Service) ResolveScope(ctx context.Context, tenant uint64, scope Scope) (types.SearchTargets, error) {
+	if len(scope.KBs) != 1 || !validIDs(scope.KBs, 1) || !validIDs(scope.Documents, 50) || len(scope.Tags) > 1 {
+		return nil, ErrInvalid
+	}
+	kb, err := s.OwnKB(ctx, tenant, scope.KBs[0])
+	if err != nil {
+		return nil, err
+	}
+	target := &types.SearchTarget{TenantID: tenant, KnowledgeBaseID: kb.ID, Type: types.SearchTargetTypeKnowledgeBase}
+	ids := slices.Clone(scope.Documents)
+	if len(ids) > 0 {
+		docs, err := s.deps.Documents.GetKnowledgeBatch(ctx, tenant, ids)
+		if err != nil || len(docs) != len(ids) {
+			return nil, ErrMissing
+		}
+		for _, doc := range docs {
+			if doc == nil || doc.KnowledgeBaseID != kb.ID || doc.TenantID != tenant {
+				return nil, ErrMissing
+			}
+		}
+	}
+	if len(scope.Tags) > 0 {
+		tags := scope.Tags[0].TagIDs
+		if scope.Tags[0].KnowledgeBaseID != kb.ID || len(tags) == 0 || !validIDs(tags, 20) {
+			return nil, ErrInvalid
+		}
+		authorized, err := s.deps.Tags.GetByIDs(ctx, tenant, tags)
+		if err != nil || len(authorized) != len(tags) {
+			return nil, ErrMissing
+		}
+		for _, tag := range authorized {
+			if tag == nil || tag.KnowledgeBaseID != kb.ID || tag.TenantID != tenant {
+				return nil, ErrMissing
+			}
+		}
+		target.ScopeTagIDs = slices.Clone(tags)
+		target.DisableRecallThresholds = true
+		if kb.Type == types.KnowledgeBaseTypeFAQ {
+			target.TagIDs = tags
+		} else {
+			selected, err := s.deps.Documents.ListKnowledgeIDsByTagIDs(ctx, tenant, kb.ID, tags)
+			if err != nil {
+				return nil, ErrUnavailable
+			}
+			if len(ids) > 0 {
+				ids = slices.DeleteFunc(ids, func(id string) bool { return !slices.Contains(selected, id) })
+			} else {
+				ids = selected
+			}
+			if len(ids) == 0 {
+				return nil, ErrMissing
+			}
+			if len(ids) > 500 {
+				return nil, ErrInvalid
+			}
+		}
+	}
+	if len(ids) > 0 {
+		slices.Sort(ids)
+		target.KnowledgeIDs = ids
+		target.Type = types.SearchTargetTypeKnowledge
+		target.DisableRecallThresholds = true
+	}
+	return types.SearchTargets{target}, nil
+}
+
+func (s *Service) ResolvePolicy(ctx context.Context, tenant uint64, p Probe, explicit bool) (Policy, []string, error) {
+	t, err := s.deps.Tenants.GetTenantByID(ctx, tenant)
+	if err != nil || t == nil {
+		return Policy{}, nil, ErrMissing
+	}
+	cfg, err := s.deps.Runner.Defaults(ctx, p.Profile, t.RetrievalConfig)
+	if err != nil {
+		return Policy{}, nil, ErrUnavailable
+	}
+	if p.Mode != "" {
+		cfg.Mode = p.Mode
+	}
+	if p.Limit != 0 {
+		cfg.Limit = p.Limit
+	}
+	ignored, err := cfg.Apply(p.Overrides, p.Profile, explicit)
+	if err != nil {
+		return Policy{}, nil, err
+	}
+	if cfg.RerankEnabled {
+		model, err := s.deps.Models.GetModelByID(ctx, cfg.RerankModelID)
+		if err != nil || model == nil || model.Type != types.ModelTypeRerank {
+			return Policy{}, nil, ErrMissing
+		}
+	}
+	return cfg, ignored, nil
+}
+
+func (s *Service) RunProbe(ctx context.Context, a Actor, p Probe) (ProbeResult, error) {
+	if !FeaturesFor(a.Tenant).Studio {
+		return ProbeResult{}, ErrMissing
+	}
+	if !a.Role.HasPermission(types.TenantRoleAdmin) {
+		return ProbeResult{}, ErrDenied
+	}
+	s.mu.Lock()
+	if s.probes[a.Tenant] >= 2 {
+		s.mu.Unlock()
+		return ProbeResult{}, ErrBusy
+	}
+	s.probes[a.Tenant]++
+	s.mu.Unlock()
+	defer func() {
+		s.mu.Lock()
+		s.probes[a.Tenant]--
+		if s.probes[a.Tenant] == 0 {
+			delete(s.probes, a.Tenant)
+		}
+		s.mu.Unlock()
+	}()
+	ctx, cancel := context.WithTimeout(isolated(ctx), 45*time.Second)
+	defer cancel()
+	p.Query = strings.TrimSpace(p.Query)
+	if p.Profile == "" {
+		p.Profile = retrieval.SearchAPI
+	}
+	if p.Query == "" || utf8.RuneCountInString(p.Query) > 2048 || len(p.Expected) > 20 ||
+		(p.Profile != retrieval.SearchAPI && p.Profile != retrieval.AgentTool && p.Profile != retrieval.Quick) {
+		return ProbeResult{}, ErrInvalid
+	}
+	targets, err := s.ResolveScope(ctx, a.Tenant, p.Scope)
+	if err != nil {
+		return ProbeResult{}, err
+	}
+	for _, e := range p.Expected {
+		if err := s.validateAnchor(ctx, a.Tenant, p.Scope.KBs[0], e); err != nil {
+			return ProbeResult{}, err
+		}
+	}
+	cfg, ignored, err := s.ResolvePolicy(ctx, a.Tenant, p, targets.HasRecallThresholdOverride())
+	if err != nil {
+		return ProbeResult{}, err
+	}
+	result, err := s.run(ctx, a, Plan{Query: p.Query, Profile: p.Profile, Targets: targets, Effective: cfg})
+	if err != nil {
+		return ProbeResult{}, err
+	}
+	result.Ignored = ignored
+	for _, e := range p.Expected {
+		result.Diagnosis = append(result.Diagnosis, Diagnose(result.Trace, targets[0], e))
+	}
+	return result, nil
+}
+
+func (s *Service) validateAnchor(ctx context.Context, tenant uint64, kb string, e Anchor) error {
+	if e.Document == "" || len(e.Document) > 36 || len(e.Chunk) > 36 {
+		return ErrInvalid
+	}
+	docs, err := s.deps.Documents.GetKnowledgeBatch(ctx, tenant, []string{e.Document})
+	if err != nil || len(docs) != 1 || docs[0].KnowledgeBaseID != kb {
+		return ErrMissing
+	}
+	if e.Chunk == "" {
+		return nil
+	}
+	c, err := s.deps.Chunks.GetChunkByID(ctx, e.Chunk)
+	if err != nil || c == nil || c.KnowledgeBaseID != kb || c.TenantID != tenant || c.KnowledgeID != e.Document {
+		return ErrMissing
+	}
+	if e.Revision != nil && c.ContentRevision != *e.Revision {
+		return ErrStale
+	}
+	return nil
+}
+
+func (s *Service) run(ctx context.Context, a Actor, p Plan) (ProbeResult, error) {
+	ctx, r := trace.Start(isolated(ctx), TraceKey(a.Tenant), true, true)
+	ctx = retrieval.WithFusion(retrieval.WithProfile(ctx, p.Profile), p.Effective.RetrievalConfig)
+	if p.Profile != retrieval.AgentTool {
+		ctx = trace.Begin(ctx, p.Profile, p.Query)
+	}
+	rows, err := s.deps.Runner.Retrieve(ctx, p)
+	snapshot, _ := r.Seal()
+	if err != nil || ctx.Err() != nil {
+		return ProbeResult{}, ErrUnavailable
+	}
+	result := ProbeResult{Profile: p.Profile, Policy: p.Effective, Hash: Fingerprint(p.Effective), Trace: snapshot}
+	if len(p.Targets) != 1 || snapshot.SingleKB != p.Targets[0].KnowledgeBaseID {
+		return ProbeResult{}, ErrMissing
+	}
+	if _, err := s.OwnKB(ctx, a.Tenant, snapshot.SingleKB); err != nil {
+		return ProbeResult{}, err
+	}
+	for _, row := range rows {
+		if row == nil || row.KnowledgeBaseID != snapshot.SingleKB {
+			return ProbeResult{}, ErrMissing
+		}
+		preview := []rune(row.Content)
+		result.Results = append(result.Results, Preview{Evidence: retrieval.ResultNode(row).Evidence,
+			Excerpt: string(preview[:min(len(preview), 320)])})
+	}
+	return result, nil
+}
+
+// Diagnose is conservative about absence: a partial or sampled trace can
+// establish a hit but can't establish that an unseen candidate was rejected.
+func Diagnose(s trace.Snapshot, target *types.SearchTarget, e Anchor) Diagnosis {
+	d := Diagnosis{Expected: e, Status: "unknown"}
+	if len(target.KnowledgeIDs) > 0 && !slices.Contains(target.KnowledgeIDs, e.Document) {
+		d.Status = "out_of_scope"
+		return d
+	}
+	if s.Coverage != "detail" || s.Truncated || s.Partial {
+		return d
+	}
+	seenPool := false
+	kept := make(map[int]bool)
+	for _, call := range s.Calls {
+		for _, stage := range call.Stages {
+			if stage.Truncated {
+				return Diagnosis{Expected: e, Status: "unknown"}
+			}
+			if stage.Kind == "vector" || stage.Kind == "keyword" || stage.Kind == "store" {
+				seenPool = true
+			}
+			for _, n := range stage.Nodes {
+				hit := n.Document == e.Document && (e.Chunk == "" || e.Chunk == n.Chunk)
+				for _, parent := range n.Parents {
+					if kept[parent] {
+						hit = true
+					}
+				}
+				if !hit {
+					continue
+				}
+				if e.Revision != nil && stage.Kind == "materialize" && n.Out > 0 && n.Revision != *e.Revision {
+					return Diagnosis{Expected: e, Status: "stale"}
+				}
+				d.Path = append(d.Path, n.ID)
+				if n.Out > 0 {
+					kept[n.ID] = true
+					if stage.Kind == "final" || stage.Kind == "tool_output" {
+						d.Status = "selected"
+						d.Reason = ""
+					}
+				} else if n.Reason != "" && d.Status != "selected" {
+					d.Status = "dropped"
+					d.Reason = n.Reason
+				}
+			}
+		}
+	}
+	if len(d.Path) == 0 && seenPool {
+		d.Status = "not_returned"
+	}
+	return d
+}
