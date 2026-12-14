@@ -298,7 +298,7 @@ WeMM 的模板已经包含所需特殊 token，保留 vLLM 的 `add_special_toke
 
 ## 内置厂商
 
-内置 31 个厂商，另可通过 Ollama 接入本地模型。各厂商支持的模型类型如下（✓ 表示支持）：
+内置 32 个厂商，另可通过 Ollama 接入本地模型。各厂商支持的模型类型如下（✓ 表示支持）：
 
 | 厂商 | ID | 对话 | 向量 | 重排 | 视觉 | 语音 |
 | --- | --- | :-: | :-: | :-: | :-: | :-: |
@@ -326,6 +326,7 @@ WeMM 的模板已经包含所需特殊 token，保留 vLLM 的 `add_special_toke
 | LiteLLM | `litellm` | ✓ | ✓ | ✓ | ✓ | ✓ |
 | Requesty | `requesty` | ✓ | ✓ | | ✓ | ✓ |
 | Runcrate | `runcrate` | ✓ | ✓ | | ✓ | |
+| Hopscotch | `hopscotch` | ✓ | | | | |
 | Jina | `jina` | | ✓ | ✓ | | |
 | NVIDIA | `nvidia` | ✓ | ✓ | ✓ | ✓ | |
 | Novita AI | `novita` | ✓ | ✓ | ✓ | ✓ | |
@@ -388,6 +389,30 @@ Runcrate 是提供 OpenAI 兼容推理 API 的 GPU 云，默认地址为 `https:
 
 思考强度通过 `reasoning_effort` 发送，关闭思考时发送 `none`；GLM-5.3、GLM-5.3 Flash、
 Qwen3.8 Flash 和 gpt-oss 120B 的思考无法关闭，目录中不提供「关闭」档位。
+
+### Hopscotch
+
+Hopscotch 是 OpenAI 兼容的 LLM 路由，默认地址为 `https://api.hopscotchlabs.ai/v1`，仅提供对话模型。
+模型 ID 带服务商前缀（如 `z-ai/glm-5.3`、`google-aistudio/gemini-4-neon`），不带前缀的 ID 会被拒绝。
+Hopscotch 不提供向量接口，知识库的向量模型需选择其他厂商。
+接入说明见 [Hopscotch 文档](https://docs.hopscotchlabs.ai/integrations/overview)。
+
+通过 `POST /api/v1/models` 创建对话模型时，请求体示例：
+
+```json
+{
+  "name": "z-ai/glm-5.3",
+  "type": "KnowledgeQA",
+  "source": "remote",
+  "parameters": {
+    "provider": "hopscotch",
+    "base_url": "https://api.hopscotchlabs.ai/v1",
+    "api_key": "your-hopscotch-api-key"
+  }
+}
+```
+
+思考强度通过 `reasoning_effort` 发送；`anthropic/*` 模型会忽略该字段。
 
 ## 设置空间默认模型 {#workspace-defaults}
 
