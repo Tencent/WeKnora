@@ -5,6 +5,7 @@ interface Context {
   session: string
   identity: string
   embed?: Channel
+  withdrawOnly?: boolean
 }
 type Row = { role?: string; id?: unknown; assistant_message_id?: unknown; is_completed?: boolean; steerForked?: boolean; run_state?: string }
 
@@ -26,6 +27,8 @@ export function provideFeedback(messages: Row[], context: () => Context | null) 
   let abort = new AbortController()
   let base = ''
   let channel = web
+  let withdrawOnly = false
+  let visible = new Set<string>()
 
   function clear() {
     abort.abort()
@@ -36,6 +39,8 @@ export function provideFeedback(messages: Row[], context: () => Context | null) 
     pending.clear()
     saving.clear()
     channel = web
+    withdrawOnly = false
+    visible.clear()
     base = ''
   }
 
@@ -48,8 +53,8 @@ export function provideFeedback(messages: Row[], context: () => Context | null) 
         const rows = await submit<Feedback[]>(base + '/feedback-query', { message_ids: batch }, { channel, signal: abort.signal })
         if (current !== generation.value) return
         for (const row of rows) {
-          if (batch.includes(row.message_id) && row.version >= (states.get(row.message_id)?.version ?? 0)) {
-            states.set(row.message_id, row)
+          if (visible.has(row.message_id) && batch.includes(row.message_id) && row.version >= (states.get(row.message_id)?.version ?? 0)) {
+            states.set(row.message_id, withdrawOnly ? { ...row, withdraw_only: true } : row)
           }
         }
       } catch (e) {
@@ -76,16 +81,18 @@ export function provideFeedback(messages: Row[], context: () => Context | null) 
     base = '/sessions/' + encodeURIComponent(value.session)
     try {
       const flags = value.embed ? undefined : await query<Features>('/features', abort.signal)
-      if (current === generation.value) enabled.value = Boolean(value.embed || flags?.feedback || flags?.withdrawal)
+      if (current !== generation.value) return
+      withdrawOnly = value.embed ? Boolean(value.withdrawOnly) : !flags?.feedback
+      enabled.value = Boolean(value.embed || flags?.feedback || flags?.withdrawal)
     } catch {
       if (current === generation.value) clear()
     }
   }, { immediate: true, flush: 'sync' })
 
   watch(() => enabled.value ? messages.map(feedbackID).filter(Boolean) : [], ids => {
-    const present = new Set(ids)
-    for (const id of states.keys()) if (!present.has(id)) states.delete(id)
-    if (enabled.value) void load([...present].filter(id => !states.has(id) && !pending.has(id)))
+    visible = new Set(ids)
+    for (const id of states.keys()) if (!visible.has(id)) states.delete(id)
+    if (enabled.value) void load([...visible].filter(id => !states.has(id) && !pending.has(id)))
   }, { immediate: true })
 
   function path(id: string) { return base + '/messages/' + encodeURIComponent(id) }
@@ -99,7 +106,7 @@ export function provideFeedback(messages: Row[], context: () => Context | null) 
       const r = await submit(path(id) + '/feedback', vote ? { vote, reasons, share } : {}, {
         channel, version: old.version, method: vote ? 'put' : 'delete', signal: abort.signal,
       })
-      if (current !== generation.value) return
+      if (current !== generation.value || !visible.has(id)) return
       states.set(id, { message_id: id, version: r.version, vote, reasons, withdraw_only: old.withdraw_only,
         share_state: share.enabled ? 'shared' : 'private' })
     } catch (e) {

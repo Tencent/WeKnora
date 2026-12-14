@@ -9,7 +9,7 @@ import (
 	"github.com/Tencent/WeKnora/internal/types"
 )
 
-// Score omits non-finite values that cannot be represented in JSON.
+// Score reports one ranking cutoff with one-based evidence group numbers.
 type Score struct {
 	Verdict string  `json:"verdict"`
 	K       int     `json:"k"`

@@ -319,6 +319,7 @@ providePromptDock(messagesList)
 provideFeedback(messagesList, () => props.sessionSig ? {
   session: props.sessionId,
   identity: props.visitorId || props.sessionId,
+  withdrawOnly: !props.feedback,
   embed: { root: '/api/v1/embed/' + encodeURIComponent(props.channelId), headers: embedSessionHeaders(props.token, props.sessionSig, props.visitorId) },
 } : null)
 

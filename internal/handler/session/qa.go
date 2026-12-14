@@ -761,9 +761,10 @@ func mergeKnowledgeTargets(requestKBIDs []string, requestKnowledgeIDs []string, 
 	return kbIDs, knowledgeIDs
 }
 
-// sseStreamContext holds the context for SSE streaming
+// SetRetrievalCollector attaches the optional online diagnostics sink.
 func (h *Handler) SetRetrievalCollector(c *quality.Collector) { h.collector = c }
 
+// sseStreamContext holds the context for SSE streaming.
 type sseStreamContext struct {
 	capture          *quality.Capture
 	eventBus         *event.EventBus

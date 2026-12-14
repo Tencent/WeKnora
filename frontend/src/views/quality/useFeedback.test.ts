@@ -82,3 +82,31 @@ test('a conflicting write reloads the receipt and a deleted turn removes the con
   await assert.rejects(result.save('0','',[],{enabled:false}), e => e === 404)
   assert.equal(result.states.size, 0)
 })
+
+test('a removed answer stays cleared when a batch response arrives later', async t => {
+  let resolve!: (v: unknown) => void
+  const pending = new Promise(r => { resolve = r })
+  const { result, rows } = mount(t, () => pending)
+  await flush()
+  rows.shift()
+  await flush()
+  resolve([{ message_id:'0', version:1, vote:'down' }])
+  await flush()
+  assert.equal(result.states.size, 0)
+})
+
+test('Embed can withdraw an existing vote even with new votes switched off', async t => {
+  const methods: string[] = []
+  const { result, chat } = mount(t, (url: string, _body, opts) => {
+    if (url.endsWith('/feedback-query')) return [{ message_id:'0', version:1, vote:'down' }]
+    methods.push(opts.method)
+    return { version:2 }
+  })
+  chat.value = { ...chat.value, ...{ embed: { root:'/embed', headers:{} }, withdrawOnly:true } }
+  await flush()
+  assert.equal(result.states.get('0')?.withdraw_only, true)
+  await result.save('0','up',[],{enabled:false})
+  await result.save('0','',[],{enabled:false})
+  assert.deepEqual(methods, ['delete'])
+  assert.equal(result.states.get('0')?.vote, '')
+})
