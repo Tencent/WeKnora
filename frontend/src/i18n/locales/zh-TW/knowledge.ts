@@ -1526,6 +1526,7 @@ export default {
     channelYuque: '語雀',
     channelGitLab: 'GitLab',
     channelNextcloud: 'Nextcloud',
+    channelWecomDrive: '企業微信微盤',
     channelSeafile: 'Seafile',
     channelIma: '騰訊 IMA',
     channelUpload: '上傳',

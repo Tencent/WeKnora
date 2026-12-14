@@ -64,6 +64,22 @@ type MCPAuthConfig struct {
 	APIKey        string            `json:"api_key,omitempty"`
 	Token         string            `json:"token,omitempty"`
 	CustomHeaders map[string]string `json:"custom_headers,omitempty"`
+	// DynamicHeaders sends session secrets as request headers on tool calls.
+	// Updates preserve omitted mappings unless the URL or transport changes.
+	// After a move, configure mappings in a separate update.
+	// An empty slice is omitted from JSON like an unset one, so this type
+	// cannot clear the list; send "dynamic_headers": [] in the updates map.
+	DynamicHeaders []MCPDynamicHeader `json:"dynamic_headers,omitempty"`
+}
+
+// MCPDynamicHeader maps a session secret to a request header. Source is
+// "session_secret"; Name is the secret's name. With Required, a tool call
+// fails without contacting the server when the session has no such secret.
+type MCPDynamicHeader struct {
+	Header   string `json:"header"`
+	Source   string `json:"source"`
+	Name     string `json:"name"`
+	Required bool   `json:"required,omitempty"`
 }
 
 // MCPAdvancedConfig represents advanced configuration for MCP service

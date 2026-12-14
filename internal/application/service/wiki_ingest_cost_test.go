@@ -305,13 +305,6 @@ func TestWikiFinalizeDoesNotRepeatIndex(t *testing.T) {
 			&types.WikiIngestPageProgress{},
 		),
 	)
-	require.NoError(
-		t,
-		db.Exec(
-			"CREATE TABLE knowledge_processing_spans (id VARCHAR(64) PRIMARY KEY,"+
-				" knowledge_id VARCHAR(128), attempt INTEGER)",
-		).Error,
-	)
 	s.progressRepo = s.pendingRepo.(interfaces.WikiIngestProgressRepository)
 	task := seedWikiLookupTask(t, s, db, "kb-1", "k-1")
 	_, err := s.wikiService.CreatePage(

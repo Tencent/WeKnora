@@ -491,7 +491,8 @@ var ToolCapabilityRequirements = map[string]ToolRequirement{
 能力枚举为 `vector` / `keyword` / `wiki` / `graph` / `faq`。由此派生：
 
 - `DeriveKBFilterForAgent(agentMode, allowedTools)`：Agent 编辑器/`@` 菜单里可选 KB 的过滤谓词；`quick-answer` 模式隐式要求 `vector|keyword`；
-- `KBSatisfiesToolRequirements`：后端最后防线——绕过前端的客户端也无法把不兼容 KB 塞给工具；
+- `KBSatisfiesToolRequirements` 判断单个知识库能否为所选工具提供能力。文档阅读工具仅在没有其他主要工具提出能力要求时参与候选库筛选。
+- `ToolRequirement.SatisfiedBy` 在注册时逐个检查工具。当前检索范围必须满足 `AllOf` 中的每一项，且在 `AnyOf` 非空时至少满足其中一项。
 - `ToolsConsumeFiles`：决定聊天输入框是否展示 `@file` 列表。
 
 **运行时启停逻辑**（`agent_service.go` 的 `registerTools`）：
@@ -499,7 +500,7 @@ var ToolCapabilityRequirements = map[string]ToolRequirement{
 1. 起点是 `config.AllowedTools`（用户可编辑的白名单，preset 只做初始填充），经 `EffectiveAllowedTools` 解析：未设置/null 回退 `DefaultAllowedTools()`，显式空数组不回退；旧工具名自动映射；共享智能体的只读调用、或作用域内没有可写 Wiki 库时，移除 Wiki 写工具（`wiki_write_page`、`wiki_replace_text`、`wiki_rename_page`、`wiki_delete_page`、`wiki_flag_issue`、`wiki_update_issue`）；
 2. 若本轮**没有任何知识检索 scope**（Pure Agent 模式），过滤掉全部 KB/Wiki/数据工具；若同时未开 Web 搜索，连 `todo_write` 也一并去掉；
 3. 按运行时开关注入：开启联网搜索时追加 `web_search` + `web_fetch`，记忆可用时追加 `search_memory`（白名单里写了也会先剔除）；
-4. **硬安全网**：扫描 `SearchTargets` 中各 KB 的真实能力——没有 wiki KB 就丢弃全部 wiki 工具；没有 vector/keyword KB 就丢弃 `search_knowledge`、`query_knowledge_graph`、`database_query`，此时若也没有 wiki KB 还会丢弃 `read_document`、`list_documents`；没有启用图谱的 KB 就丢弃 `query_knowledge_graph`（防止配置陈旧：先勾了 wiki 工具、后换成非 wiki KB）；
+4. 从本轮 `SearchTargets` 中成功解析的知识库汇总能力，按工具目录中的声明筛选工具。仅启用图谱的库可使用 `query_knowledge_graph`。`search_knowledge`、`database_query`、`data_analysis` 和 `data_schema` 需要向量或关键词索引。仅启用 Wiki 的库仍支持 `read_document` 和 `list_documents`。工具执行时仍须遵守具体的知识库、文档和标签范围。
 5. 去重后逐个实例化并注册；MCP 工具按 `MCPSelectionMode`（all/selected/none）另行注册；沙箱 shell/文件工具按会话能力注册（有 `shell_exec` 时不再注册 `list_sandbox_files`），`read_file` 再叠加技能、网页和会话附件数据源（附件读取不要求沙箱）；`local_browser` 与技能安装器的文件工具走各自的注册条件；旧技能工具名仅作兼容识别，不再注册。
 
 ### 记忆与上下文压缩 {#_4-记忆与上下文压缩}

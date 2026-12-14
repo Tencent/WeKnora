@@ -123,7 +123,20 @@ func (h *HousekeepingService) Start(ctx context.Context) error {
 	if h.started {
 		return nil
 	}
+	// Delivery is independent of the optional stalled-job sweeper.
+	if h.task != nil {
+		if _, err := h.cron.AddFunc(
+			"0 * * * * *",
+			func() { h.rearmPostProcess(context.Background()) },
+		); err != nil {
+			return err
+		}
+	}
 	if !housekeepingEnabled() {
+		if h.task != nil {
+			h.cron.Start()
+			h.started = true
+		}
 		logger.Infof(ctx, "[Housekeeping] disabled via WEKNORA_HOUSEKEEPING_ENABLED=false")
 		return nil
 	}
@@ -194,7 +207,7 @@ func (h *HousekeepingService) runSweep(ctx context.Context) {
 	// visibly. Housekeeping promotes both states to 'failed' once the
 	// span heartbeat is older than the threshold.
 	var candidates []types.Knowledge
-	if err := h.db.WithContext(ctx).
+	if err := apprepo.ExcludePendingPostProcess(h.db.WithContext(ctx)).
 		Where("parse_status IN ? AND updated_at < ?",
 			[]string{types.ParseStatusPending, types.ParseStatusProcessing, types.ParseStatusFinalizing}, cutoff).
 		Find(&candidates).Error; err != nil {
@@ -524,9 +537,8 @@ func (h *HousekeepingService) recoverStalled(
 	for _, k := range stuck {
 		site := sites[k.ID]
 		msg := stallMessage(k, site, heartbeat, threshold)
-		res := h.db.WithContext(ctx).Model(&types.Knowledge{}).
-			Where("id = ? AND parse_status IN ?", k.ID,
-				[]string{types.ParseStatusPending, types.ParseStatusProcessing, types.ParseStatusFinalizing}).
+		res := apprepo.ExcludePendingPostProcess(h.db.WithContext(ctx).Model(&types.Knowledge{})).
+			Where("id = ? AND parse_status = ? AND updated_at = ?", k.ID, k.ParseStatus, k.UpdatedAt).
 			Updates(map[string]interface{}{
 				"parse_status":           types.ParseStatusFailed,
 				"error_message":          msg,

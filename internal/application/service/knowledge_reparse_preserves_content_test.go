@@ -214,6 +214,7 @@ func newReparseE2EHarness(t *testing.T) *reparseE2EHarness {
 		&types.Knowledge{},
 		&types.Chunk{},
 		&types.ChunkRevision{},
+		&types.TaskPendingOp{},
 		&types.StoredResource{},
 		&types.ResourceBinding{},
 		&types.ResourceAccessGrant{},
@@ -522,6 +523,7 @@ func TestBatchReparseKeepsIndexedContentSearchableUntilWorkerSwapsIt(t *testing.
 	err = h.svc.ProcessDocument(retry0Ctx, reparseTasks[0])
 	require.ErrorContains(t, err, "429 rate limit")
 
+	require.Len(t, h.vectorSearchWithModel("embed-4d", "alphauniquev1token"), 1)
 	var afterRetry0Tenant types.Tenant
 	require.NoError(t, h.db.First(&afterRetry0Tenant, "id = ?", h.tenant.ID).Error)
 	require.Equal(t, indexedDoc.StorageSize, afterRetry0Tenant.StorageUsed,
@@ -559,7 +561,7 @@ func TestBatchReparseKeepsIndexedContentSearchableUntilWorkerSwapsIt(t *testing.
 
 func TestReparseSkipWikiOnlyAffectsOneAttempt(t *testing.T) {
 	h := newReparseE2EHarness(t)
-	require.NoError(t, h.db.AutoMigrate(&types.TaskPendingOp{}, &types.WikiPage{}))
+	require.NoError(t, h.db.AutoMigrate(&types.WikiPage{}))
 	h.kb.IndexingStrategy.WikiEnabled = true
 	require.NoError(t, h.db.Save(h.kb).Error)
 	h.svc.taskPendingRepo = repository.NewTaskPendingOpsRepository(h.db)
@@ -583,6 +585,16 @@ func TestReparseSkipWikiOnlyAffectsOneAttempt(t *testing.T) {
 		require.NoError(t, h.svc.ProcessDocument(context.Background(), tasks[0]))
 		tasks = h.queue.takeTasks(types.TypeKnowledgePostProcess)
 		require.Len(t, tasks, 1)
+		if opts != nil && opts.SkipWiki {
+			// Simulate a lost delivery. Recovery must replay only the current
+			// attempt and preserve its one-off choice in the durable payload.
+			require.NoError(t, h.db.Model(&types.TaskPendingOp{}).
+				Where("scope_id = ?", doc.ID).UpdateColumn("claimed_at", nil).Error)
+			recovery := HousekeepingService{db: h.db, task: h.queue}
+			recovery.rearmPostProcess(context.Background())
+			tasks = h.queue.takeTasks(types.TypeKnowledgePostProcess)
+			require.Len(t, tasks, 1)
+		}
 		require.NoError(t, post.Handle(context.Background(), tasks[0]))
 	}
 

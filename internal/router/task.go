@@ -13,6 +13,7 @@ import (
 	"time"
 	"unicode/utf8"
 
+	"github.com/Tencent/WeKnora/internal/application/repository"
 	"github.com/Tencent/WeKnora/internal/application/service"
 	"github.com/Tencent/WeKnora/internal/common"
 	"github.com/Tencent/WeKnora/internal/logger"
@@ -536,10 +537,19 @@ func newDeadLetterKnowledgeFailer(ks interfaces.KnowledgeService, tracker servic
 			return
 		}
 		errMsg := truncateKnowledgeErrorMessage("task " + t.Type() + " exhausted retries: " + taskErr.Error())
-		before, after := *row, *row
-		after.ParseStatus = types.ParseStatusFailed
-		after.ErrorMessage = errMsg
-		if err := repo.UpdateKnowledgeForTransfer(ctx, &before, &after); err != nil {
+		if store, ok := repo.(repository.KnowledgeIndexStore); ok {
+			var failed bool
+			failed, err = store.FailExhaustedParse(ctx, row, probe.Attempt, errMsg)
+			if err == nil && !failed {
+				return
+			}
+		} else {
+			after := *row
+			after.ParseStatus = types.ParseStatusFailed
+			after.ErrorMessage = errMsg
+			err = repo.UpdateKnowledgeForTransfer(ctx, row, &after)
+		}
+		if err != nil {
 			logger.Warnf(
 				ctx,
 				"dead-letter callback: knowledge %s changed or failed to update: %v",
