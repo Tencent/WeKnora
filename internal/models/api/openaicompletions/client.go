@@ -78,6 +78,9 @@ func (c *Client) Chat(ctx context.Context, messages []api.Message, opts *api.Opt
 		if api.IsMultimodalNotSupportedError(err) {
 			logger.Warnf(ctx, "[LLM Request] Model %s does not support multimodal, retrying without images",
 				c.cfg.Endpoint.Model)
+			if retryErr := api.BeforeRetry(ctx, err); retryErr != nil {
+				return nil, retryErr
+			}
 			resp, _, err = c.send(ctx, api.StripImagesFromMessages(messages), opts, false)
 		}
 		if err != nil {
@@ -108,6 +111,10 @@ func (c *Client) ChatStream(
 		if api.IsMultimodalNotSupportedError(err) {
 			logger.Warnf(ctx, "[LLM Stream] Model %s does not support multimodal, retrying without images",
 				c.cfg.Endpoint.Model)
+			if retryErr := api.BeforeRetry(ctx, err); retryErr != nil {
+				cancel()
+				return nil, retryErr
+			}
 			resp, data, err = c.send(ctx, api.StripImagesFromMessages(messages), opts, true)
 		}
 		if err != nil {

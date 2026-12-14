@@ -42,12 +42,12 @@ func vlmHTTPTimeout() time.Duration {
 	return defaultTimeout
 }
 
-// vlmMaxTokens returns the completion budget for a single VLM request, read
+// MaxTokens returns the completion budget for a single VLM request, read
 // from the VLM_MAX_TOKENS env var when set (and positive), falling back to
 // defaultMaxToks otherwise. The budget covers thinking tokens as well, so a
 // reasoning vision model can exhaust the default on a dense page and fail OCR
 // with finish_reason=length; this makes the cap adjustable without a rebuild.
-func vlmMaxTokens() int {
+func MaxTokens() int {
 	if v := strings.TrimSpace(os.Getenv("VLM_MAX_TOKENS")); v != "" {
 		if tokens, err := strconv.Atoi(v); err == nil && tokens > 0 {
 			return tokens
@@ -145,7 +145,7 @@ func (v *RemoteAPIVLM) PredictWithOptions(
 	logger.Infof(ctx, "[VLM] Calling chat protocol, model=%s, numImages=%d, totalImageSize=%d",
 		v.modelName, len(imgBytesList), totalImageSize)
 
-	maxTokens := vlmMaxTokens()
+	maxTokens := MaxTokens()
 	chatOpts := &chat.ChatOptions{
 		Temperature: v.temperature,
 		MaxTokens:   maxTokens,

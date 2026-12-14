@@ -27,6 +27,8 @@ func (s *sessionService) KnowledgeQA(
 	req *types.QARequest,
 	eventBus *event.EventBus,
 ) error {
+	ctx = types.WithModelAgent(ctx, req.CustomAgent)
+	ctx = types.WithSessionID(ctx, req.Session.ID)
 	webSearchEnabled := resolveWebSearchEnabled(req)
 	logger.Infof(
 		ctx,

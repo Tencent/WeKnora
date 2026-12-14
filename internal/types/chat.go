@@ -339,6 +339,9 @@ const FinishReasonIncomplete = "incomplete"
 const StreamEndedEarlyError = "the model's response ended before it finished (connection interrupted)"
 
 type StreamResponse struct {
+	// Internal transport information for routing and agent retry decisions.
+	StreamCause         error                  `json:"-" swaggerignore:"true"`
+	NoReplay            bool                   `json:"-" swaggerignore:"true"`
 	ID                  string                 `json:"id"`
 	ResponseType        ResponseType           `json:"response_type"`
 	Content             string                 `json:"content"`

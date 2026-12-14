@@ -231,6 +231,7 @@ func (s *AutomationService) runOnce(ctx context.Context, run *types.AutomationRu
 		}
 		return failed(err.Error())
 	}
+	ctx = types.WithModelActivity(ctx, types.ModelActivity{Source: "automation", AutomationID: a.ID, TaskID: run.ID})
 	agentConfig, err := s.runnableAssistant(ctx)
 	if err != nil {
 		return runOutcome{status: types.AutomationRunFailed, reason: err.Error(), pause: err.Error()}

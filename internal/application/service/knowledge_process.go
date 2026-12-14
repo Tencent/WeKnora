@@ -319,6 +319,12 @@ func (s *knowledgeService) processChunks(ctx context.Context,
 	kb *types.KnowledgeBase, knowledge *types.Knowledge, chunks []types.ParsedChunk,
 	opts ...ProcessChunksOptions,
 ) error {
+	activity := types.ModelActivityFromContext(ctx)
+	activity.KBID, activity.KBOwner, activity.DocumentID = kb.ID, kb.TenantID, knowledge.ID
+	if activity.Source == "" {
+		activity.Source = "ingestion"
+	}
+	ctx = types.WithModelActivity(ctx, activity)
 	// Get options
 	var options ProcessChunksOptions
 	if len(opts) > 0 {

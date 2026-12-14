@@ -33,6 +33,7 @@ type Client struct {
 func New(cfg Config) *Client { return &Client{cfg: cfg} }
 
 type response struct {
+	Usage  api.EmbeddingUsage `json:"usage"`
 	Output struct {
 		Embeddings []struct {
 			// The position field is `index`. DashScope's *text* embedding API
@@ -109,6 +110,7 @@ func (c *Client) post(ctx context.Context, body map[string]any, want int) ([][]f
 	if err != nil {
 		return nil, err
 	}
+	decoded.Usage.Record(ctx)
 	// DashScope reports some failures in the body with a 200.
 	if decoded.Code != "" {
 		return nil, fmt.Errorf("DashScope embedding error %s: %s", decoded.Code, decoded.Message)

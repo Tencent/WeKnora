@@ -50,7 +50,8 @@ var contextCloneAcrossDetach = map[ContextKey]bool{
 	TenantAPIKeyScopeContextKey: true,
 	// Display identity for which API key initiated work. Not a grant; dropping
 	// it would only lose activity attribution on detached goroutines.
-	AuditAPIKeyContextKey: true,
+	AuditAPIKeyContextKey:   true,
+	ModelActivityContextKey: true,
 
 	// Session scope. SessionTenantID re-scopes session/message lookups, while
 	// SandboxTenantID keys the session→sandbox binding to the session owner

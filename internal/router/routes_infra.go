@@ -367,3 +367,12 @@ func RegisterWeKnoraCloudRoutes(r *gin.RouterGroup, handler *handler.WeKnoraClou
 	g.apiKeyRoute(r, http.MethodPost, "/weknoracloud/credentials", apiKeyManageModels(apiKeyFullAccess()), g.Admin(), handler.SaveCredentials)
 	g.apiKeyRoute(r, http.MethodGet, "/models/weknoracloud/status", apiKeyManageModels(apiKeyFullAccess()), g.Viewer(), handler.Status)
 }
+
+// RegisterModelGovernance registers administrator-only routes without API-key access.
+func RegisterModelGovernance(r *gin.RouterGroup, h *handler.ModelGovernanceHandler, g *rbacGuards) {
+	controls := r.Group("/model-governance", g.Admin())
+	controls.GET("/policy", h.Policy)
+	controls.PUT("/policy", h.Save)
+	controls.GET("/usage", h.Usage)
+	r.GET("/system/admin/model-usage", g.SystemAdmin(), h.Platform)
+}

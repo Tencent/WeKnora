@@ -14,6 +14,7 @@ import (
 	"github.com/Tencent/WeKnora/internal/application/repository"
 	"github.com/Tencent/WeKnora/internal/application/service/retriever"
 	"github.com/Tencent/WeKnora/internal/logger"
+	"github.com/Tencent/WeKnora/internal/modelgov"
 	"github.com/Tencent/WeKnora/internal/models/api"
 	"github.com/Tencent/WeKnora/internal/models/embedding"
 	"github.com/Tencent/WeKnora/internal/models/imageprep"
@@ -81,6 +82,7 @@ func buildVLMOCRPrompt(sourceType string, _ types.VLMConfig) string {
 // It reads images from storage (via FileService for provider:// URLs),
 // performs OCR and VLM caption, and creates child chunks.
 type ImageMultimodalService struct {
+	governance     *modelgov.Service
 	chunkService   interfaces.ChunkService
 	modelService   interfaces.ModelService
 	kbService      interfaces.KnowledgeBaseService
@@ -115,6 +117,7 @@ type ImageMultimodalService struct {
 }
 
 func NewImageMultimodalService(
+	governance *modelgov.Service,
 	chunkService interfaces.ChunkService,
 	modelService interfaces.ModelService,
 	kbService interfaces.KnowledgeBaseService,
@@ -132,6 +135,7 @@ func NewImageMultimodalService(
 	docReader interfaces.DocumentReader,
 ) interfaces.TaskHandler {
 	return &ImageMultimodalService{
+		governance:      governance,
 		chunkService:    chunkService,
 		modelService:    modelService,
 		kbService:       kbService,
@@ -1090,6 +1094,13 @@ func (s *ImageMultimodalService) resolveVLM(ctx context.Context, kbID, knowledge
 
 	// Legacy: create VLM from inline config
 	model, err := vlm.NewVLMFromLegacyConfig(vlmCfg, s.ollamaService)
+	if err == nil {
+		ref := &types.Model{
+			ID: "legacy-vlm:" + kbID, Name: vlmCfg.ModelName, Type: types.ModelTypeVLLM,
+			Parameters: types.ModelParameters{BaseURL: vlmCfg.BaseURL},
+		}
+		model = s.governance.Vision(kb.TenantID, ref, model)
+	}
 	return model, vlmCfg, err
 }
 
