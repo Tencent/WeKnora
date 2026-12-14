@@ -9,6 +9,7 @@
     :kb-ids="kbIds"
     :welcome-message="welcomeMessage"
     :show-suggested-questions="showSuggestedQuestions"
+    :feedback="feedback"
     :allow-web-search="allowWebSearch"
     :agent-web-search-enabled="agentWebSearchEnabled"
     :allow-file-upload="allowFileUpload"
@@ -44,6 +45,7 @@ defineProps<{
   kbIds: string[]
   welcomeMessage?: string
   showSuggestedQuestions?: boolean
+  feedback?: boolean
   allowWebSearch?: boolean
   agentWebSearchEnabled?: boolean
   allowFileUpload?: boolean

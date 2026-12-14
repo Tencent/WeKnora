@@ -63,6 +63,7 @@ function settingsFixture(t: TestContext, options: { canEdit?: boolean; deferLoad
   const compiled = f.evaluate(script, {
     vue,
     '@/components/ModelSelector.vue': { default: {} },
+    '@/views/quality/Entry.vue': { default: {} },
     'vue-i18n': { useI18n: () => ({ t: (key: string) => key }) },
     'tdesign-vue-next': {
       MessagePlugin: {

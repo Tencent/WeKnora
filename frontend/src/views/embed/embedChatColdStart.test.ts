@@ -176,6 +176,8 @@ function createColdStartFixture(opts: {
     if (spec === 'vue') return require('vue')
     if (spec === 'vue-i18n') return { useI18n: () => ({ t: (k: string) => k }) }
     if (spec === '@/api/embed') return embedApiStub
+    if (spec === '@/views/quality/AnswerFeedback.vue') return passthroughStub('AnswerFeedback')
+    if (spec === '@/views/quality/useFeedback') return { feedbackID: () => '', provideFeedback: () => {} }
     if (spec === '@/api/chat/streame') return streamStub
     if (spec === '@/utils/embedToast') return { embedToast: () => {} }
     if (spec === '@/composables/useStickyBottomOnResize') return { useStickyBottomOnResize: () => {} }

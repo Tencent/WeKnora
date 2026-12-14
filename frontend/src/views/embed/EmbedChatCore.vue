@@ -73,6 +73,7 @@
               :embed-session-sig="sessionSig"
               :embed-visitor-id="visitorId"
             />
+            <AnswerFeedback v-if="feedback && feedbackID(session)" embed :id="feedbackID(session)" question="" />
             <FollowUpSuggestions v-if="!session.suggestionsDismissed"
               :suggestion-set="session.suggestionSet as any"
               :loading="Boolean(session.suggestionLoading)"
@@ -124,7 +125,10 @@
 <script setup lang="ts">
 import { computed, onMounted, onUnmounted, ref, toRef, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
+import AnswerFeedback from '@/views/quality/AnswerFeedback.vue'
+import { feedbackID, provideFeedback } from '@/views/quality/useFeedback'
 import {
+  embedSessionHeaders,
   ensureEmbedMessageSuggestions,
   getEmbedMessageList,
   getEmbedMessageSuggestions,
@@ -163,6 +167,7 @@ const props = defineProps<{
   kbIds: string[]
   welcomeMessage?: string
   showSuggestedQuestions?: boolean
+  feedback?: boolean
   allowWebSearch?: boolean
   agentWebSearchEnabled?: boolean
   allowFileUpload?: boolean
@@ -310,6 +315,11 @@ const {
   onMessagesLoaded: loadPersistedFollowUps,
 })
 providePromptDock(messagesList)
+provideFeedback(messagesList, () => props.feedback ? {
+  session: props.sessionId,
+  identity: props.visitorId || props.sessionId,
+  embed: { root: '/api/v1/embed/' + encodeURIComponent(props.channelId), headers: embedSessionHeaders(props.token, props.sessionSig, props.visitorId) },
+} : null)
 
 const welcomeText = computed(() => props.welcomeMessage?.trim() || '')
 const hasWelcomeText = computed(() => welcomeText.value.length > 0)

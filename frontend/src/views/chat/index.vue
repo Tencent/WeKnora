@@ -140,6 +140,8 @@
                                     @ask-assistant="handleAskAssistant"
                                     @render-complete-change="(ready) => handleAnswerRenderComplete(session, ready)">
                                 </botmsg>
+                                <AnswerFeedback v-if="!embeddedMode && !isAutomationSession && session.answerFullyRendered && feedbackID(session)"
+                                    :id="feedbackID(session)" :question="getUserQuery(index)" />
                                 <FollowUpSuggestions v-if="!isAutomationSession && session.answerFullyRendered && !session.steerForked && !session.suggestionsDismissed"
                                     :suggestion-set="session.suggestionSet"
                                     :loading="session.suggestionLoading"
@@ -247,6 +249,9 @@ import {
     pendingComposerApprovals,
 } from './components/hostApproval';
 import botmsg from './components/botmsg.vue';
+import { useAuthStore } from '@/stores/auth';
+import AnswerFeedback from '@/views/quality/AnswerFeedback.vue';
+import { provideFeedback, feedbackID } from '@/views/quality/useFeedback';
 import usermsg from './components/usermsg.vue';
 import { getMessageList, getSession, forkSession, rewindSession } from "@/api/chat/index";
 import type { ChatMessage, ChatMessageImage, ChatSessionDetail } from '@/api/chat/streamTypes';
@@ -552,6 +557,11 @@ const inputFieldRef = ref<InstanceType<typeof InputField> | null>(null);
 const created_at = ref('');
 const limit = ref(20);
 const messagesList = reactive<ChatMessage[]>([]);
+const feedbackAuth = useAuthStore()
+provideFeedback(messagesList, () => {
+    if (props.embeddedMode || !feedbackAuth.isLoggedIn || !feedbackAuth.user?.id) return null
+    return { session: session_id.value, identity: JSON.stringify([feedbackAuth.effectiveTenantId, feedbackAuth.user.id]) }
+})
 provide(childAgentTaskLookupKey, task => findChildAgentTask(messagesList, task));
 const promptDock = providePromptDock(messagesList);
 watch(promptDock.focusRequest, () => childTabs.select(''), { flush: 'sync' });

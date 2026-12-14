@@ -1,6 +1,6 @@
 <template>
   <div class="retrieval-settings">
-    <h2 class="settings-title">{{ t('retrievalSettings.title') }}</h2>
+    <h2 class="settings-title">{{ t('retrievalSettings.title') }} <QualityEntry v-if="canEdit" /></h2>
     <div class="settings-tabs" role="tablist" :aria-label="t('retrievalSettings.title')">
       <button v-for="(tab, index) in tabs" :id="`retrieval-tab-${tab.key}`" :key="tab.key"
         type="button" class="settings-tab" :class="{ 'is-active': activeTab === tab.key }"
@@ -148,6 +148,7 @@ const pendingRetrievalSaves = new Map<number | null, Promise<unknown>>()
 import { reactive, computed, onMounted, onUnmounted, nextTick, ref, watch } from 'vue'
 import { MessagePlugin } from 'tdesign-vue-next'
 import { useI18n } from 'vue-i18n'
+import QualityEntry from '@/views/quality/Entry.vue'
 import ModelSelector from '@/components/ModelSelector.vue'
 import {
   getTenantRetrievalConfig,
