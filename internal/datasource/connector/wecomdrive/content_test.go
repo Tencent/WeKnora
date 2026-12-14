@@ -192,3 +192,34 @@ func TestEmptyWorkbookKeepsPreviousContent(t *testing.T) {
 		})
 	}
 }
+
+func TestDriveTruncatedDownloadRemainsRetryable(t *testing.T) {
+	downloads := 0
+	c := mockDrive(t, func(endpoint string, _ map[string]any) any {
+		if endpoint == "/disk/files/list" {
+			return map[string]any{"files": []diskItem{{
+				ID: "a", FolderID: "f", Type: "file", Name: "data.csv", Size: 4, Updated: "2026-01-02 03:04:05",
+			}}}
+		}
+		require.Equal(t, "/disk/files/download", endpoint)
+		downloads++
+		if downloads == 1 {
+			return map[string]string{"file_path": "YWJj"}
+		}
+		return map[string]string{"file_content": "a,b\n"}
+	})
+	cfg := config("folder:f")
+	items, cursor, err := c.FetchIncremental(t.Context(), cfg, nil)
+	require.NoError(t, err)
+	require.Len(t, items, 1)
+	require.Empty(t, items[0].Content)
+	require.Contains(t, items[0].Metadata["error"], "size mismatch")
+	require.Empty(t, cursor.ConnectorCursor)
+
+	items, cursor, err = c.FetchIncremental(t.Context(), cfg, cursor)
+	require.NoError(t, err)
+	require.Equal(t, 2, downloads)
+	require.Len(t, items, 1)
+	require.Equal(t, "a,b\n", string(items[0].Content))
+	require.Contains(t, cursor.ConnectorCursor, "file:a")
+}

@@ -80,12 +80,21 @@ func (c *Connector) FetchStream(
 		}
 	}
 	next.LastSyncTime = time.Now().UTC()
-	if run.pending > 0 {
-		if err := h.Checkpoint(ctx, next); err != nil {
-			return nil, err
-		}
+	if err := run.checkpoint(ctx); err != nil {
+		return nil, err
 	}
 	return next, ctx.Err()
+}
+
+func (r *syncRun) checkpoint(ctx context.Context) error {
+	if r.pending == 0 {
+		return nil
+	}
+	if err := r.handler.Checkpoint(ctx, r.cursor); err != nil {
+		return err
+	}
+	r.pending, r.lastSave = 0, time.Now()
+	return nil
 }
 
 func (r *syncRun) visit(ctx context.Context, f diskItem, root string) error {
@@ -98,20 +107,31 @@ func (r *syncRun) visit(ctx context.Context, f diskItem, root string) error {
 	}
 	r.seen[key] = true
 	if f.directory() {
-		children, err := r.api.list(ctx, key)
-		if err != nil {
-			r.listingFailed = true
-			return r.failed(ctx, f, root, err)
-		}
-		for _, child := range children {
-			if child.Path == "" && f.Name != "" {
-				child.Path = f.folder() + "/" + datasource.SanitizeFileName(f.Name) + "/" + child.Name
+		cursors := map[string]bool{}
+		for cursor := ""; ; {
+			children, next, err := r.api.readFilesPage(ctx, key, cursor, maxDrivePageSize, cursors)
+			if err != nil {
+				r.listingFailed = true
+				return r.failed(ctx, f, root, err)
 			}
-			if err := r.visit(ctx, child, root); err != nil {
+			for _, child := range children {
+				if child.Path == "" && f.Name != "" {
+					child.Path = f.folder() + "/" + datasource.SanitizeFileName(f.Name) + "/" + child.Name
+				}
+				if err := r.visit(ctx, child, root); err != nil {
+					return err
+				}
+			}
+			if next == "" {
+				return nil
+			}
+			// A later page can fail independently. Persist the accepted files
+			// before fetching it, even if the last batch was small.
+			if err := r.checkpoint(ctx); err != nil {
 				return err
 			}
+			cursor = next
 		}
-		return nil
 	}
 	if key == root {
 		// A directly selected leaf needs fresh metadata. Directory listings
@@ -170,10 +190,7 @@ func (r *syncRun) visit(ctx context.Context, f diskItem, root string) error {
 	r.cursor.ConnectorCursor[key] = fingerprint
 	r.pending++
 	if r.pending >= 25 || time.Since(r.lastSave) >= 30*time.Second {
-		if err := r.handler.Checkpoint(ctx, r.cursor); err != nil {
-			return err
-		}
-		r.pending, r.lastSave = 0, time.Now()
+		return r.checkpoint(ctx)
 	}
 	return nil
 }
@@ -187,8 +204,13 @@ func (r *syncRun) failed(ctx context.Context, f diskItem, root string, cause err
 	if errors.Is(cause, errTooLarge) {
 		item.Metadata["error_reason_code"] = "wecom_drive_file_too_large"
 	}
-	if err := r.handler.Emit(ctx, item); !errors.Is(err, datasource.ErrItemIngestFailed) {
+	if err := r.handler.Emit(ctx, item); err != nil && !errors.Is(err, datasource.ErrItemIngestFailed) {
 		return err
+	}
+	// Stop using this bot once the client exhausts its bounded retries.
+	// Keep progress for the task retry.
+	if errors.Is(cause, rateLimited) {
+		return errors.Join(cause, r.checkpoint(ctx))
 	}
 	return nil
 }

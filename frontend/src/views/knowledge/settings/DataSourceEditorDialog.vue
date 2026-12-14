@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { ref, computed, watch } from 'vue'
+import { ref, computed, watch, onBeforeUnmount } from 'vue'
 import { MessagePlugin } from 'tdesign-vue-next'
 import { useI18n } from 'vue-i18n'
 import {
@@ -10,6 +10,7 @@ import {
   validateConnection,
   validateCredentials,
   listResources,
+  listResourcePage,
   resolveResourceAncestors,
   deleteDataSource,
   putDataSourceCredentials,
@@ -630,9 +631,19 @@ const wecomKeyword = ref('')
 const wecomRoot = ref('')
 const wecomFolders = ref<Resource[]>([])
 const wecomLoadError = ref('')
+const wecomNextCursor = ref<string>()
+const wecomListedIds = new Set<string>()
+let wecomRequest: AbortController | undefined
 const wecomNames = ref<Record<string, { name: string; path?: string }>>({})
 let wecomBeforeReplace: { ids: string[]; names: typeof wecomNames.value } | undefined
 const savingWecom = computed(() => form.value.type === 'wecom_drive' && submitting.value)
+
+function dataSourceError(error: { $httpStatus?: number; message?: string; error?: string }, fallback = '') {
+  if (form.value.type === 'wecom_drive' && error?.$httpStatus === 429) {
+    return t('datasource.wecomDrive.rateLimited')
+  }
+  return error?.message || error?.error || fallback
+}
 
 function discardDraft(draft: typeof tempDsId) {
   const id = draft.value
@@ -640,10 +651,15 @@ function discardDraft(draft: typeof tempDsId) {
   if (id) return deleteDataSource(id).catch(() => { /* best-effort cleanup */ })
 }
 
+function cancelWecomRequest() {
+  if (!wecomRequest) return
+  wecomRequest.abort()
+  wecomRequest = undefined
+  loadingResources.value = false
+}
+
 function resetWecomPicker(saved?: typeof wecomBeforeReplace) {
-  // Invalidate any in-flight listing or draft creation for the previous bot.
-  drawerSession++
-  tempDsPromise = null
+  invalidateDrawerSession()
   discardDraft(isEdit.value ? wecomPreviewId : tempDsId)
   loadingResources.value = false
   resources.value = []
@@ -651,31 +667,52 @@ function resetWecomPicker(saved?: typeof wecomBeforeReplace) {
   wecomRoot.value = ''
   wecomFolders.value = []
   wecomLoadError.value = ''
+  wecomNextCursor.value = undefined
+  wecomListedIds.clear()
   selectedResourceIds.value = saved?.ids || []
   wecomNames.value = saved?.names || {}
 }
 
-async function loadWecom(root = wecomRoot.value, folders = wecomFolders.value) {
-  if (loadingResources.value) return
-  const ownSession = drawerSession
-  loadingResources.value = true
+function loadWecom(root = wecomRoot.value, folders = wecomFolders.value) {
+  if (wecomRequest && root === wecomRoot.value &&
+    folders.at(-1)?.external_id === wecomFolders.value.at(-1)?.external_id) return
+  cancelWecomRequest()
   resources.value = []
-  wecomLoadError.value = ''
+  wecomListedIds.clear()
+  wecomNextCursor.value = undefined
   wecomRoot.value = root
   wecomFolders.value = folders
-  const parent = folders.at(-1)?.external_id || root
+  return loadWecomPage()
+}
+
+async function loadWecomPage() {
+  if (wecomRequest) return
+  wecomRequest = new AbortController()
+  const { signal } = wecomRequest
+  loadingResources.value = true
+  wecomLoadError.value = ''
+  const parent = wecomFolders.value.at(-1)?.external_id || wecomRoot.value
   try {
     const dsId = await ensureTempDataSource()
-    if (!dsId || ownSession !== drawerSession) return
-    const res = await listResources(dsId, parent || undefined)
-    if (ownSession !== drawerSession) return
-    resources.value = res?.data || res || []
+    if (!dsId || signal.aborted) return
+    const page = await listResourcePage(dsId, parent || undefined, wecomNextCursor.value, signal)
+    if (signal.aborted) return
+    for (const item of page.resources) {
+      if (wecomListedIds.has(item.external_id)) continue
+      wecomListedIds.add(item.external_id)
+      resources.value.push(item)
+    }
+    // A filtered page may have no visible items. Only the cursor indicates completion.
+    wecomNextCursor.value = page.next_cursor
   } catch (e: any) {
-    if (ownSession === drawerSession) {
-      wecomLoadError.value = e?.message || e?.error || t('datasource.resourceLoadFailed')
+    if (!signal.aborted) {
+      wecomLoadError.value = dataSourceError(e, t('datasource.resourceLoadFailed'))
     }
   } finally {
-    if (ownSession === drawerSession) loadingResources.value = false
+    if (!signal.aborted) {
+      wecomRequest = undefined
+      loadingResources.value = false
+    }
   }
 }
 
@@ -952,18 +989,32 @@ const displayedCredentialFields = computed(() => {
 // then be closed — or reopened with a different form.
 let drawerSession = 0
 let tempDsPromise: Promise<string> | null = null
+let keepWecomPaused = false
 
-watch(visible, (v) => {
-  // Both edges start a new session: opening begins one, closing ends it.
+function invalidateDrawerSession() {
+  cancelWecomRequest()
   drawerSession++
+  testing.value = false
   // A create from the session that was just left is not something a session
   // starting now may join, so the shared slot is emptied on both edges.
   tempDsPromise = null
-  if (!v) {
-    if (!isEdit.value) discardDraft(tempDsId)
-    discardDraft(wecomPreviewId)
-    return
-  }
+}
+
+function closeDrawerSession() {
+  invalidateDrawerSession()
+  if (!isEdit.value && !savingWecom.value) discardDraft(tempDsId)
+  discardDraft(wecomPreviewId)
+}
+
+onBeforeUnmount(() => {
+  if (form.value.type === 'wecom_drive') closeDrawerSession()
+})
+
+watch(visible, (v) => {
+  if (!v) return closeDrawerSession()
+  invalidateDrawerSession()
+  // Replacing a bot may temporarily pause an active source while its scope is reset.
+  keepWecomPaused = props.dataSource?.type === 'wecom_drive' && props.dataSource.status === 'paused'
   step.value = isEdit.value ? 1 : 0
   testResult.value = ''
   testErrorMsg.value = ''
@@ -1060,7 +1111,8 @@ watch(
       testErrorMsg.value = ''
     }
   },
-  { deep: true },
+  // Invalidate old credentials before a validation can start for the new ones.
+  { deep: true, flush: 'sync' },
 )
 
 watch(
@@ -1136,6 +1188,8 @@ async function testConnection() {
     }
   }
 
+  const ownSession = drawerSession
+  const current = () => ownSession === drawerSession && (form.value.type !== 'wecom_drive' || step.value === 1)
   testing.value = true
   testResult.value = ''
   testErrorMsg.value = ''
@@ -1150,7 +1204,7 @@ async function testConnection() {
           knowledge_base_id: props.kbId,
         } as any)
       }
-      await validateConnection(tempDsId.value)
+      await validateConnection(tempDsId.value, form.value.type)
     } else {
       const creds = { ...form.value.config.credentials }
       if (form.value.type === 'rss') {
@@ -1159,14 +1213,18 @@ async function testConnection() {
       }
       await validateCredentials(form.value.type, creds)
     }
+    if (!current()) return false
     testResult.value = 'success'
     MessagePlugin.success(t('datasource.testSuccess'))
+    return true
   } catch (e: any) {
+    if (!current()) return false
     testResult.value = 'error'
-    testErrorMsg.value = e?.message || e?.error || ''
+    testErrorMsg.value = dataSourceError(e)
     MessagePlugin.error(t('datasource.testFailed'))
+  } finally {
+    if (ownSession === drawerSession) testing.value = false
   }
-  testing.value = false
 }
 
 // --- Load resources ---
@@ -1521,8 +1579,7 @@ async function nextStep() {
   if (step.value === 1) {
     if (!validateStep1Fields()) return
     if (needsConnectionTest() && testResult.value !== 'success') {
-      await testConnection()
-      if ((testResult.value as string) !== 'success') return
+      if (!await testConnection()) return
     }
   }
   if (step.value === 2 && isDriveConnector(form.value.type)) {
@@ -1622,14 +1679,14 @@ async function commitCredentialsIfNeeded(dsId: string): Promise<boolean> {
   )
   if (filled.length === 0) return true
   try {
-    await putDataSourceCredentials(dsId, Object.fromEntries(filled))
+    await putDataSourceCredentials(dsId, Object.fromEntries(filled), form.value.type)
     credentialsConfigured.value = true
     replaceCredentialsMode.value = false
     form.value.config.credentials = {}
     rssAuthHeaders.value = []
     return true
   } catch (e: any) {
-    MessagePlugin.error(e?.message || e?.error || t('credential.saveFailed'))
+    MessagePlugin.error(dataSourceError(e, t('credential.saveFailed')))
     return false
   }
 }
@@ -1654,7 +1711,7 @@ async function handleSubmit() {
         ...form.value,
         config: buildConfigPayload(),
         knowledge_base_id: props.kbId,
-        status: 'active',
+        status: keepWecomPaused ? 'paused' : 'active',
       } as any)
     } else {
       const res = await createDataSource({
@@ -1667,7 +1724,7 @@ async function handleSubmit() {
       dataSourceId = created.id
     }
 
-    // The row is active. Closing during the first sync must not discard it.
+    // The row has been saved. Closing during the first sync must not discard it.
     tempDsId.value = ''
     if (isEdit.value) {
       // The parent reloads the source list as soon as it receives "saved".
@@ -1691,7 +1748,7 @@ async function handleSubmit() {
       await discardDraft(wecomPreviewId)
       emit('refresh')
     }
-    MessagePlugin.error(e?.message || e?.error || t('datasource.saveFailed'))
+    MessagePlugin.error(dataSourceError(e, t('datasource.saveFailed')))
   }
   submitting.value = false
 }
@@ -2249,38 +2306,32 @@ const drawerConfirmText = computed(() => {
             clearable
             @enter="searchWecom"
           />
-          <t-button :loading="loadingResources" @click="searchWecom">{{ t('datasource.wecomDrive.search') }}</t-button>
+          <t-button @click="searchWecom">{{ t('datasource.wecomDrive.search') }}</t-button>
         </div>
         <div class="wecom-tabs">
           <t-button
             v-for="tab in ['', 'spaces']" :key="tab"
             variant="text" size="small" :theme="wecomRoot === tab ? 'primary' : 'default'"
-            :disabled="loadingResources" @click="loadWecom(tab, [])"
+            @click="loadWecom(tab, [])"
           >
             {{ tab ? t('datasource.wecomDrive.spaces') : t('datasource.wecomDrive.recent') }}
           </t-button>
           <t-button
             v-if="wecomRoot.startsWith('search:')" variant="text" size="small" theme="primary"
-            :disabled="loadingResources" @click="loadWecom(wecomRoot, [])"
+            @click="loadWecom(wecomRoot, [])"
           >
             {{ t('datasource.wecomDrive.search') }} · {{ wecomRoot.slice(7) }}
           </t-button>
           <template v-for="(folder, index) in wecomFolders" :key="folder.external_id">
             <t-icon name="chevron-right" />
             <t-button
-              variant="text" size="small" :disabled="loadingResources"
+              variant="text" size="small"
               @click="loadWecom(wecomRoot, wecomFolders.slice(0, index + 1))"
             >{{ folder.name }}</t-button>
           </template>
         </div>
         <div class="resource-picker">
-          <div v-if="loadingResources" class="ds-loading-center"><t-loading /></div>
-          <div v-else-if="wecomLoadError" class="ds-resource-empty">
-            <p class="ds-empty-desc">{{ wecomLoadError }}</p>
-            <t-button variant="text" theme="primary" @click="loadWecom()">{{ t('common.retry') }}</t-button>
-          </div>
-          <div v-else-if="!resources.length" class="ds-resource-empty">{{ t('common.noResult') }}</div>
-          <div v-else class="resource-picker__list">
+          <div v-if="resources.length" class="resource-picker__list">
             <div
               v-for="r in resources" :key="r.external_id"
               class="resource-picker__row wecom-row"
@@ -2307,6 +2358,14 @@ const drawerConfirmText = computed(() => {
                 <t-icon v-if="r.has_children" name="chevron-right" />
               </button>
             </div>
+          </div>
+          <div v-else-if="loadingResources && !wecomNextCursor" class="ds-loading-center"><t-loading /></div>
+          <div v-else-if="!wecomLoadError && !wecomNextCursor" class="ds-resource-empty">{{ t('common.noResult') }}</div>
+          <div v-if="wecomLoadError || wecomNextCursor" class="wecom-pagination">
+            <span v-if="wecomLoadError" role="alert">{{ wecomLoadError }}</span>
+            <t-button variant="text" theme="primary" :loading="loadingResources" @click="loadWecomPage">
+              {{ wecomLoadError ? t('common.retry') : t('common.loadMore') }}
+            </t-button>
           </div>
         </div>
         <div class="resource-picker__count">{{ t('knowledgeBase.selectedCount', { count: selectedResourceIds.length }) }}</div>
@@ -3146,6 +3205,13 @@ const drawerConfirmText = computed(() => {
   overflow-x: auto;
   flex-shrink: 0;
   gap: 2px;
+}
+
+.wecom-pagination {
+  flex-shrink: 0;
+  text-align: center;
+  color: var(--td-text-color-secondary);
+  font-size: var(--app-text-sm);
 }
 
 .resource-picker__row.wecom-row {

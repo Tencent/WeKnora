@@ -5,9 +5,11 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"maps"
 	"net/http"
 	"strings"
 	"testing"
+	"testing/synctest"
 
 	"github.com/stretchr/testify/require"
 
@@ -21,6 +23,7 @@ func mockDrive(t *testing.T, reply func(string, map[string]any) any) *Connector 
 	t.Helper()
 	return &Connector{newClient: func(id, secret string) *client {
 		api := newClient(id, secret)
+		api.gate = &requestGate{}
 		api.http.Transport = clientTransport(func(req *http.Request) (*http.Response, error) {
 			if req.URL.Path == authPath {
 				return clientResponse(map[string]string{"token": "test-token"}), nil
@@ -119,6 +122,62 @@ func TestDiscovery(t *testing.T) {
 	require.Equal(t, "sheet:r2", recent[1].ExternalID)
 }
 
+func TestPickerReadsOnePageEvenWhenFiltered(t *testing.T) {
+	calls := 0
+	c := mockDrive(t, func(endpoint string, params map[string]any) any {
+		calls++
+		require.Equal(t, "/disk/files/list", endpoint)
+		require.Equal(t, "folder_children", params["scope"])
+		require.Equal(t, "team", params["folder_id"])
+		require.Equal(t, float64(2), params["limit"])
+		if calls == 1 {
+			require.NotContains(t, params, "cursor")
+			return map[string]any{
+				"files":    []diskItem{{Type: "file", ID: "a", Name: "temp.zip", FolderID: "team"}},
+				"has_more": true, "next_cursor": "opaque+/=",
+			}
+		}
+		require.Equal(t, "opaque+/=", params["cursor"])
+		file := diskItem{Type: "file", ID: "b", Name: "team.csv", FolderID: "team"}
+		return map[string]any{"files": []diskItem{file, file}, "has_more": false, "next_cursor": "stale"}
+	})
+	files, next, err := c.ListResourcesPage(t.Context(), config(), "space:team", "", 2)
+	require.NoError(t, err)
+	require.Equal(t, 1, calls)
+	require.Empty(t, files)
+	require.Equal(t, "opaque+/=", next)
+	files, next, err = c.ListResourcesPage(t.Context(), config(), "space:team", next, 2)
+	require.NoError(t, err)
+	require.Equal(t, 2, calls)
+	require.Len(t, files, 1)
+	require.Equal(t, "file:b", files[0].ExternalID)
+	require.Empty(t, next)
+}
+
+func TestPickerRejectsInvalidPageOrParent(t *testing.T) {
+	c := mockDrive(t, func(_ string, params map[string]any) any {
+		require.Equal(t, float64(100), params["limit"])
+		require.Equal(t, "loop", params["cursor"])
+		return map[string]any{"has_more": true, "next_cursor": "loop"}
+	})
+	for _, tc := range []struct {
+		parent, cursor string
+		size           int
+	}{
+		{"folder:", "", 10},
+		{"space:a:b", "", 10},
+		{"search: ", "", 10},
+		{"spaces", " ", 10},
+		{"", "", -1},
+		{"", "", 101},
+	} {
+		_, _, err := c.ListResourcesPage(t.Context(), config(), tc.parent, tc.cursor, tc.size)
+		require.ErrorIs(t, err, datasource.ErrInvalidConfig)
+	}
+	_, _, err := c.ListResourcesPage(t.Context(), config(), "spaces", "loop", 0)
+	require.ErrorContains(t, err, "invalid pagination cursor")
+}
+
 func TestScopeAndPaginationAreCheckedBeforeIngest(t *testing.T) {
 	for _, response := range []map[string]any{
 		{"files": []diskItem{{ID: "other", Type: "file", Name: "secret.txt", FolderID: "unrelated"}}},
@@ -213,6 +272,7 @@ type ingestHandler struct {
 	collector
 	reject error
 	saved  int
+	cursor *types.SyncCursor
 }
 
 func (h *ingestHandler) Emit(ctx context.Context, item types.FetchedItem) error {
@@ -224,6 +284,9 @@ func (h *ingestHandler) Emit(ctx context.Context, item types.FetchedItem) error 
 
 func (h *ingestHandler) Checkpoint(_ context.Context, cur *types.SyncCursor) error {
 	h.saved = len(cur.ConnectorCursor)
+	snapshot := *cur
+	snapshot.ConnectorCursor = maps.Clone(cur.ConnectorCursor)
+	h.cursor = &snapshot
 	return nil
 }
 
@@ -324,4 +387,123 @@ func TestTemporaryFolderErrorRetainsFileFingerprint(t *testing.T) {
 	retry, _, err := c.FetchIncremental(t.Context(), cfg, partial)
 	require.NoError(t, err)
 	require.Empty(t, retry)
+}
+
+func TestSyncCommitsPagesBeforeListingMore(t *testing.T) {
+	a := diskItem{ID: "a", Type: "file", Name: "a.txt", FolderID: "f", Updated: "2026-01-02 03:04:05"}
+	b := diskItem{ID: "b", Type: "file", Name: "b.txt", FolderID: "f", Updated: a.Updated}
+	var downloads []string
+	var h ingestHandler
+	var lastPage map[string]any
+	c := mockDrive(t, func(endpoint string, params map[string]any) any {
+		if endpoint == "/disk/files/download" {
+			downloads = append(downloads, params["file_id"].(string))
+			return map[string]string{"file_content": "hello"}
+		}
+		require.Equal(t, "/disk/files/list", endpoint)
+		require.Equal(t, "f", params["folder_id"])
+		require.Equal(t, float64(100), params["limit"])
+		switch params["cursor"] {
+		case nil:
+			return map[string]any{"files": []diskItem{a}, "has_more": true, "next_cursor": "one"}
+		case "one":
+			require.NotZero(t, h.saved, "first page should already be checkpointed")
+			return map[string]any{"has_more": true, "next_cursor": "two"}
+		default:
+			require.Equal(t, "two", params["cursor"])
+			if lastPage != nil {
+				return lastPage
+			}
+			return map[string]any{"files": []diskItem{a, b}}
+		}
+	})
+	cfg := config("folder:f")
+	cur, err := c.FetchStream(t.Context(), cfg, nil, &h)
+	require.NoError(t, err)
+	require.Equal(t, []string{"a", "b"}, downloads)
+	require.Len(t, cur.ConnectorCursor, 2)
+
+	// A valid entry followed by a scope violation or a cursor cycle should
+	// invalidate only that page, including the seemingly valid first entry.
+	bad := diskItem{ID: "bad", Type: "file", Name: "bad.txt", FolderID: "other"}
+	for i, page := range []map[string]any{
+		{"error": map[string]int{"code": 403}},
+		{"files": []diskItem{b, bad}},
+		{"files": []diskItem{b}, "has_more": true, "next_cursor": "one"},
+	} {
+		h = ingestHandler{}
+		downloads = nil
+		a.Updated = fmt.Sprintf("2026-01-02 03:05:%02d", i)
+		b.Updated = a.Updated
+		lastPage = page
+		partial, err := c.FetchStream(t.Context(), cfg, cur, &h)
+		require.NoError(t, err)
+		require.Equal(t, []string{"a"}, downloads)
+		require.Len(t, h.items, 1)
+		require.NotEqual(t, cur.ConnectorCursor["file:a"], partial.ConnectorCursor["file:a"])
+		require.Equal(t, cur.ConnectorCursor["file:b"], partial.ConnectorCursor["file:b"])
+		require.Equal(t, partial.ConnectorCursor, h.cursor.ConnectorCursor)
+		cur = partial
+	}
+	lastPage = nil
+	downloads = nil
+	_, err = c.FetchStream(t.Context(), cfg, cur, &h)
+	require.NoError(t, err)
+	require.Equal(t, []string{"b"}, downloads)
+}
+
+func TestSyncStopsOnRateLimitAndResumesAcceptedFiles(t *testing.T) {
+	for _, blocked := range []string{"list", "get", "download"} {
+		t.Run(blocked, func(t *testing.T) {
+			synctest.Test(t, func(t *testing.T) {
+				a := diskItem{ID: "a", Type: "file", Name: "a.txt", FolderID: "f", Updated: "2026-01-02 03:04:05"}
+				b := diskItem{ID: "b", Type: "file", Name: "b.txt", FolderID: "f", Updated: a.Updated}
+				throttled := true
+				var attempts int
+				var downloads []string
+				c := mockDrive(t, func(endpoint string, p map[string]any) any {
+					if endpoint == "/disk/files/list" && p["cursor"] == nil {
+						return map[string]any{"files": []diskItem{a}, "has_more": true, "next_cursor": "next"}
+					}
+					if throttled && endpoint == "/disk/files/"+blocked && p["file_id"] != "a" {
+						attempts++
+						return map[string]any{"errcode": rateLimited}
+					}
+					switch endpoint {
+					case "/disk/files/list":
+						require.Equal(t, "next", p["cursor"])
+						return map[string]any{"files": []diskItem{b}}
+					case "/disk/files/get":
+						id := p["file_id"].(string)
+						require.True(t, id == "a" || id == "b", "must not request later siblings")
+						return map[string]any{"file": map[string]diskItem{"a": a, "b": b}[id]}
+					case "/disk/files/download":
+						downloads = append(downloads, p["file_id"].(string))
+						return map[string]string{"file_content": "hello"}
+					}
+					t.Fatalf("unexpected endpoint %s", endpoint)
+					return nil
+				})
+				cfg := config("file:a", "file:b", "file:later")
+				if blocked == "list" {
+					cfg = config("folder:f", "file:later")
+				}
+				h := &ingestHandler{reject: datasource.ErrItemIngestFailed}
+				_, err := c.FetchStream(t.Context(), cfg, nil, h)
+				require.ErrorIs(t, err, rateLimited)
+				require.ErrorIs(t, err, datasource.ErrRateLimited)
+				require.Equal(t, 1+maxRateRetries, attempts)
+				require.Equal(t, []string{"a"}, downloads)
+				require.Equal(t, 1, h.saved)
+				require.Contains(t, h.cursor.ConnectorCursor, "file:a")
+
+				throttled = false
+				cfg.ResourceIDs = cfg.ResourceIDs[:len(cfg.ResourceIDs)-1]
+				cur, err := c.FetchStream(t.Context(), cfg, h.cursor, h)
+				require.NoError(t, err)
+				require.Len(t, cur.ConnectorCursor, 2)
+				require.Equal(t, []string{"a", "b"}, downloads)
+			})
+		})
+	}
 }

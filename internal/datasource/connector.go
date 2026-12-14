@@ -51,6 +51,16 @@ type Connector interface {
 	FetchIncremental(ctx context.Context, config *types.DataSourceConfig, cursor *types.SyncCursor) ([]types.FetchedItem, *types.SyncCursor, error)
 }
 
+// PagedResourceConnector exposes a single page for interactive browsing.
+// A non-empty next cursor indicates more pages, even when all items in this
+// page were filtered out. The cursor belongs to the same source and parent.
+type PagedResourceConnector interface {
+	Connector
+	ListResourcesPage(
+		ctx context.Context, config *types.DataSourceConfig, parentID, cursor string, pageSize int,
+	) ([]types.Resource, string, error)
+}
+
 // ValidateCredentials uses a discovery-only check when the connector offers one.
 // Other connectors use their regular configuration validation.
 func ValidateCredentials(ctx context.Context, connector Connector, config *types.DataSourceConfig) error {

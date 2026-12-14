@@ -651,6 +651,7 @@ export default {
       replaceHint: '봇 인증 정보를 교체하면 동기화할 항목을 다시 선택해야 합니다.',
       scopeHint: '공간이나 폴더를 선택하면 나중에 추가되는 파일도 동기화됩니다. 이름을 클릭하면 내용을 볼 수 있습니다.',
       searchPlaceholder: '드라이브 파일 및 온라인 문서 이름으로 검색',
+      rateLimited: '드라이브 요청이 너무 많습니다. 잠시 후 다시 시도해 주세요.',
       search: '검색',
       recent: '최근에 본 항목',
       spaces: '드라이브 공간',
