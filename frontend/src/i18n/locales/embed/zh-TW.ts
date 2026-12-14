@@ -957,6 +957,7 @@ export default {
     "channelWeb": "網頁端",
     "channelWechat": "微信",
     "channelWecom": "企業微信",
+    "channelWecomDrive": "企業微信微盤",
     "urlSource": "來源網址"
   },
   "knowledgeEditor": {
