@@ -371,6 +371,9 @@ const bareUrlPairs = new Map([
 const bareUrlClosers = new Set(bareUrlPairs.values())
 const bareUrlCjkRightContext =
   /^[\p{Script=Han}\p{Script=Hiragana}\p{Script=Katakana}\p{Script=Hangul}]/u
+// A following path segment, query, fragment or parameter is evidence that
+// the text after the punctuation still belongs to the URL.
+const bareUrlContinuation = /^[\p{L}\p{M}\p{N}._~%+-]+(?:[/?#]|&(?:amp;)?[\w.-]+=)/u
 
 function bareUrlEnd(raw: string): number {
   const citation = raw.search(/@@WEKNORA_HTML_PLACEHOLDER_\d+@@/)
@@ -386,9 +389,11 @@ function bareUrlEnd(raw: string): number {
     } else if (bareUrlClosers.has(char)) {
       if (expected.pop() !== char) return i
     } else if (!expected.length && /[。，！？；：、]/.test(char)) {
-      if (i === candidate.length - 1) return i
-      // Only sentence punctuation followed by CJK text is a mid-token break.
-      if (/[。，！？]/.test(char) && bareUrlCjkRightContext.test(candidate.slice(i + 1))) return i
+      if (i === candidate.length - 1 || bareUrlClosers.has(candidate[i + 1])) return i
+      if (/[。，！？]/.test(char)) {
+        const rest = candidate.slice(i + 1)
+        if (bareUrlCjkRightContext.test(rest) && !bareUrlContinuation.test(rest)) return i
+      }
     }
   }
   return candidate.length

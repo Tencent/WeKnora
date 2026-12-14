@@ -970,9 +970,16 @@ test('bare URL stops at a directly adjacent citation placeholder', () => {
 })
 
 test('bare URLs retain Chinese path and query text in their destinations', () => {
-  for (const url of ['https://zh.wikipedia.org/wiki/知识库', 'https://example.cn/search?q=知识库']) {
+  for (const url of [
+    'https://zh.wikipedia.org/wiki/知识库',
+    'https://example.cn/search?q=知识库',
+    'https://example.com/wiki/甲，乙/详情',
+    'https://example.com/search?q=甲，乙&lang=zh',
+    'https://example.com/wiki/你好！世界#说明',
+  ]) {
     const html = stripFadeTail(renderChatMarkdown(`${url}。下一句`, bareUrlRenderOptions()))
-    assert.equal(html.trim(), `<p><a href="${encodeURI(url)}">${url}</a>。下一句</p>`)
+    const label = url.replaceAll('&', '&amp;')
+    assert.equal(html.trim(), `<p><a href="${encodeURI(url)}">${label}</a>。下一句</p>`)
   }
 })
 
@@ -1007,9 +1014,12 @@ test('bare URLs with uppercase and mixed-case schemes stop before CJK punctuatio
 })
 
 test('bare URL stops before a fullwidth full stop', () => {
-  const html = stripFadeTail(renderChatMarkdown('见 https://example.com/a。下一句', bareUrlRenderOptions()))
-  assert.match(html, /href="https:\/\/example\.com\/a"/)
-  assert.match(html, /<\/a>。下一句/)
+  const url = 'https://example.com/a'
+  for (const suffix of ['。下一句', '。”', '，再看https://example.org/b']) {
+    const html = stripFadeTail(renderChatMarkdown(`见 ${url}${suffix}`, bareUrlRenderOptions()))
+    assert.ok(html.includes(`<a href="${url}">${url}</a>${suffix[0]}`))
+    if (suffix === '。下一句') assert.match(html, /<\/a>。下一句/)
+  }
 })
 
 test('bare URL inside ASCII parens excludes the closing paren', () => {
