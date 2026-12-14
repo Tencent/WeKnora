@@ -1396,9 +1396,9 @@ func (s *agentService) registerTools(
 		allowedTools = withoutWikiWriteTools(allowedTools)
 	}
 
-	// ---- Capability detection from SearchTargets ----
-	var hasVectorKB bool
-	var hasGraphKB bool
+	// Only resolved search targets contribute capabilities. The snapshot can
+	// also contain KBs used solely for the prompt.
+	var scopeCaps types.KBCapabilities
 	var wikiKBIDs []string
 	wikiKBTenantIDs := make(map[string]uint64)
 	wikiRoutes := tools.NewWikiRouteResolver()
@@ -1406,17 +1406,22 @@ func (s *agentService) registerTools(
 		if target == nil || target.KnowledgeBaseID == "" {
 			continue
 		}
-		kb, err := snapshot.resolve(ctx, target.KnowledgeBaseID, false)
-		if err != nil {
+		// Legacy callers pair an untyped target with an explicit KB ID.
+		// An empty document target must never inherit that whole-KB scope.
+		legacyKB := target.Type == "" && slices.Contains(config.KnowledgeBases, target.KnowledgeBaseID)
+		if !legacyKB && !types.HasKnowledgeRetrievalScope(types.SearchTargets{target}, nil, nil) {
 			continue
 		}
-		if kb.IsVectorEnabled() || kb.IsKeywordEnabled() {
-			hasVectorKB = true
+		kb, err := snapshot.resolve(ctx, target.KnowledgeBaseID, false)
+		if err != nil || kb == nil {
+			continue
 		}
-		if kb.IsGraphEnabled() {
-			hasGraphKB = true
-		}
-		if kb.IsWikiEnabled() {
+		caps := kb.Capabilities()
+		scopeCaps.Vector = scopeCaps.Vector || caps.Vector
+		scopeCaps.Keyword = scopeCaps.Keyword || caps.Keyword
+		scopeCaps.Graph = scopeCaps.Graph || caps.Graph
+		scopeCaps.FAQ = scopeCaps.FAQ || caps.FAQ
+		if caps.Wiki {
 			wikiKBIDs = append(wikiKBIDs, kb.ID)
 			if kb.TenantID != 0 {
 				wikiKBTenantIDs[kb.ID] = kb.TenantID
@@ -1433,7 +1438,7 @@ func (s *agentService) registerTools(
 		scopedWikiKBIDs = append(scopedWikiKBIDs, scope.KnowledgeBaseID)
 	}
 	wikiKBIDs = scopedWikiKBIDs
-	hasWikiKB := len(wikiKBIDs) > 0
+	scopeCaps.Wiki = len(wikiKBIDs) > 0
 	// Search targets only need read access. Wiki mutations stay on the KBs the
 	// caller may edit, so a viewer share (or the caller's own agent pointed at
 	// one) cannot become a write path into another workspace's wiki.
@@ -1448,42 +1453,9 @@ func (s *agentService) registerTools(
 		allowedTools = withoutWikiWriteTools(allowedTools)
 	}
 
-	// Filter out knowledge base tools if no knowledge scope is configured for this turn.
-	hasKnowledge := agentHasKnowledgeScope(config)
-	if !hasKnowledge {
-		filteredTools := make([]string, 0)
-		kbTools := map[string]bool{
-			tools.ToolSearchKnowledge:     true,
-			tools.ToolReadDocument:        true,
-			tools.ToolListDocuments:       true,
-			tools.ToolQueryKnowledgeGraph: true,
-			tools.ToolDatabaseQuery:       true,
-			tools.ToolDataAnalysis:        true,
-			tools.ToolDataSchema:          true,
-			// Wiki tools also require at least one KB in scope.
-			tools.ToolWikiReadPage:    true,
-			tools.ToolWikiSearch:      true,
-			tools.ToolWikiFlagIssue:   true,
-			tools.ToolWikiWritePage:   true,
-			tools.ToolWikiReplaceText: true,
-			tools.ToolWikiRenamePage:  true,
-			tools.ToolWikiDeletePage:  true,
-			tools.ToolWikiReadIssue:   true,
-			tools.ToolWikiUpdateIssue: true,
-		}
-
-		// If no knowledge and no web search, also disable todo_write (not useful for simple chat)
-		if !config.WebSearchEnabled {
-			kbTools[tools.ToolTodoWrite] = true
-		}
-
-		for _, toolName := range allowedTools {
-			if !kbTools[toolName] {
-				filteredTools = append(filteredTools, toolName)
-			}
-		}
-		allowedTools = filteredTools
-		logger.Infof(ctx, "Pure Agent Mode: Knowledge base tools filtered out, remaining: %v", allowedTools)
+	// Simple chat without a knowledge scope or web search skips planning.
+	if !agentHasKnowledgeScope(config) && !config.WebSearchEnabled {
+		allowedTools = withoutString(allowedTools, tools.ToolTodoWrite)
 	}
 
 	// Web capabilities follow the runtime switch even if a saved allowlist names them.
@@ -1522,85 +1494,16 @@ func (s *agentService) registerTools(
 		logger.Infof(ctx, "search_memory not registered: long-term memory is off for this request")
 	}
 
-	// Tool capability sets — used by the hard safety nets below to drop tools
-	// whose runtime prerequisite (a matching KB surface) is missing.
-	//
-	// NOTE: ragToolSet must stay in sync with frontend `knowledgeBaseTools`
-	// in AgentEditorModal.vue. These are *all* tools that retrieve/inspect
-	// content from RAG-style knowledge bases.
-	ragToolSet := map[string]bool{
-		tools.ToolSearchKnowledge:     true,
-		tools.ToolQueryKnowledgeGraph: true,
-		tools.ToolDatabaseQuery:       true,
-	}
-	// Document readers work on stored chunks, which every KB writes whatever
-	// its indexing strategy, so a wiki-only scope keeps them: they are how a
-	// wiki reader checks the source documents a page cites.
-	documentToolSet := map[string]bool{
-		tools.ToolReadDocument:  true,
-		tools.ToolListDocuments: true,
-	}
-	allWikiToolSet := map[string]bool{
-		tools.ToolWikiReadPage:    true,
-		tools.ToolWikiSearch:      true,
-		tools.ToolWikiFlagIssue:   true,
-		tools.ToolWikiWritePage:   true,
-		tools.ToolWikiReplaceText: true,
-		tools.ToolWikiRenamePage:  true,
-		tools.ToolWikiDeletePage:  true,
-		tools.ToolWikiReadIssue:   true,
-		tools.ToolWikiUpdateIssue: true,
-	}
-
-	// Hard safety nets: drop tools whose runtime prerequisite is missing.
-	// This guards against stale configs where e.g. the user ticked wiki tools
-	// earlier but later swapped in a non-wiki KB (or vice versa for RAG).
-	if !hasWikiKB {
-		filtered := make([]string, 0, len(allowedTools))
-		dropped := make([]string, 0)
-		for _, t := range allowedTools {
-			if allWikiToolSet[t] {
-				dropped = append(dropped, t)
-				continue
-			}
-			filtered = append(filtered, t)
-		}
-		allowedTools = filtered
-		if len(dropped) > 0 {
-			logger.Warnf(ctx, "Dropped wiki tools %v because no wiki-capable KB is in scope", dropped)
-		}
-	}
-	if !hasVectorKB {
-		filtered := make([]string, 0, len(allowedTools))
-		dropped := make([]string, 0)
-		for _, t := range allowedTools {
-			if ragToolSet[t] || (documentToolSet[t] && !hasWikiKB) {
-				dropped = append(dropped, t)
-				continue
-			}
-			filtered = append(filtered, t)
-		}
-		allowedTools = filtered
-		if len(dropped) > 0 {
-			logger.Warnf(ctx, "Dropped RAG tools %v because no RAG-capable KB is in scope", dropped)
-		}
-	}
-	// The graph tool only answers on graph-enabled bases; offering it on a
-	// scope without one produced degraded plain-search results and a tool
-	// the model kept trying. It follows the graph capability instead.
-	if !hasGraphKB {
-		if trimmed := withoutString(allowedTools, tools.ToolQueryKnowledgeGraph); len(trimmed) != len(allowedTools) {
-			allowedTools = trimmed
-			logger.Infof(ctx, "Dropped query_knowledge_graph because no graph-enabled KB is in scope")
-		}
-	}
-
 	// Deduplicate while preserving original order.
 	allowedTools = dedupStrings(allowedTools)
 
 	// logger.Infof(ctx, "Registering tools: %v, webSearchEnabled: %v", allowedTools, config.WebSearchEnabled)
 	// Register each allowed tool
 	for _, toolName := range allowedTools {
+		if !tools.ToolCapabilityRequirements[toolName].SatisfiedBy(scopeCaps) {
+			logger.Infof(ctx, "Skipping %s because its knowledge base requirements are not met", toolName)
+			continue
+		}
 		var toolToRegister types.Tool
 
 		switch toolName {
