@@ -41,7 +41,7 @@ func (l *langfuseChat) Chat(ctx context.Context, messages []Message, opts *ChatO
 	var usage *langfuse.TokenUsage
 	var output interface{}
 	if resp != nil {
-		usage = convertUsage(&resp.Usage)
+		usage = langfuse.ModelUsage(&resp.Usage)
 		output = buildLangfuseGenerationOutput(
 			resp.Content, resp.ReasoningContent, resp.FinishReason, resp.ToolCalls,
 		)
@@ -123,7 +123,7 @@ func (l *langfuseChat) ChatStream(ctx context.Context, messages []Message, opts 
 		output := buildLangfuseGenerationOutput(
 			string(contentBuf), string(reasoningBuf), finishReason, toolCalls,
 		)
-		gen.Finish(output, convertUsage(usage), streamErr)
+		gen.Finish(output, langfuse.ModelUsage(usage), streamErr)
 	}()
 	return wrapped, nil
 }
@@ -265,24 +265,6 @@ func buildLangfuseModelParams(opts *ChatOptions) map[string]interface{} {
 		return nil
 	}
 	return params
-}
-
-func convertUsage(u *types.TokenUsage) *langfuse.TokenUsage {
-	if u == nil {
-		return nil
-	}
-	if u.PromptTokens == 0 && u.CompletionTokens == 0 && u.TotalTokens == 0 {
-		return nil
-	}
-	return &langfuse.TokenUsage{
-		Input:      u.PromptTokens,
-		Output:     u.CompletionTokens,
-		Total:      u.TotalTokens,
-		CacheRead:  u.CacheReadTokens,
-		CacheWrite: u.CacheWriteTokens,
-		CacheMiss:  u.CacheMissTokens,
-		Unit:       "TOKENS",
-	}
 }
 
 // wrapChatLangfuse wraps a Chat in a Langfuse-aware decorator when the
