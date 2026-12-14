@@ -3,6 +3,7 @@ package retriever
 import (
 	"context"
 	"fmt"
+	"math"
 	"regexp"
 	"slices"
 	"strings"
@@ -83,6 +84,11 @@ func (v *KeywordsVectorHybridRetrieveEngineService) Index(ctx context.Context,
 		if err != nil {
 			return err
 		}
+		if !usableEmbedding(embedding) {
+			logger.Warnf(ctx, "retriever: embed returned an unusable vector, source_id=%s chunk_id=%s",
+				indexInfo.SourceID, indexInfo.ChunkID)
+			return fmt.Errorf("embedding model returned an unusable vector for chunk %s", indexInfo.ChunkID)
+		}
 		embeddingMap[indexInfo.SourceID] = embedding
 	}
 	params["embedding"] = embeddingMap
@@ -150,6 +156,13 @@ func (v *KeywordsVectorHybridRetrieveEngineService) BatchIndex(ctx context.Conte
 			if len(embeddings) != len(window) {
 				return fmt.Errorf("embedding model returned %d embeddings for %d inputs", len(embeddings), len(window))
 			}
+			for i, vec := range embeddings {
+				if !usableEmbedding(vec) {
+					logger.Warnf(ctx, "retriever: batch embed returned an unusable vector at position %d, source_id=%s",
+						i, window[i].SourceID)
+					return fmt.Errorf("embedding model returned an unusable vector for chunk %s", window[i].ChunkID)
+				}
+			}
 			chunks := utils.ChunkSlice(window, batchSize)
 			if err := v.concurrentBatchSave(ctx, chunks, embeddings, batchSize); err != nil {
 				return err
@@ -213,6 +226,25 @@ func batchEmbedWithBackoff(ctx context.Context, embedder embedding.Embedder, con
 		}
 	}
 	return embeddings, err
+}
+
+// usableEmbedding rejects values cosine distance cannot compare. It mirrors the
+// memory subsystem's check from #5875: persisting a NaN, infinite, or
+// zero-norm vector would either fail the PostgreSQL vector-column write or
+// leave a value semantic recall can never match.
+func usableEmbedding(vector []float32) bool {
+	if len(vector) == 0 {
+		return false
+	}
+	var norm float64
+	for _, value := range vector {
+		value64 := float64(value)
+		if math.IsNaN(value64) || math.IsInf(value64, 0) {
+			return false
+		}
+		norm += value64 * value64
+	}
+	return norm > 0
 }
 
 // sanitizeForEmbedding caps content length at safetyMaxChars characters so

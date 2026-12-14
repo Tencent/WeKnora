@@ -47,7 +47,9 @@ func (e *windowEmbedder) BatchEmbedWithPool(
 		if err != nil {
 			return nil, err
 		}
-		vectors[i] = []float32{float32(n)}
+		// Offset by 1 so no fake vector is zero-norm now that the write path
+		// rejects zero-norm vectors (real embedders never return one).
+		vectors[i] = []float32{float32(n) + 1}
 	}
 	e.repo.expectedSaved += len(texts)
 	if e.short {
@@ -76,7 +78,7 @@ func (r *windowRepository) BatchSave(_ context.Context, rows []*types.IndexInfo,
 	for _, row := range rows {
 		n, _ := strconv.Atoi(row.Content)
 		vector := vectors[row.SourceID]
-		if len(vector) != 1 || vector[0] != float32(n) {
+		if len(vector) != 1 || vector[0] != float32(n)+1 {
 			return fmt.Errorf("wrong vector for %s: %v", row.SourceID, vector)
 		}
 		if r.seen[row.SourceID] {
@@ -180,7 +182,8 @@ func TestBatchIndexVectorsPreservesPrecomputedWindows(t *testing.T) {
 	rows := windowRows(437)
 	vectors := make([][]float32, len(rows))
 	for i := range vectors {
-		vectors[i] = []float32{float32(i)}
+		// Offset by 1: zero-norm vectors are now rejected by the write path.
+		vectors[i] = []float32{float32(i) + 1}
 	}
 	// A nil model proves that precomputed image vectors never call the text model.
 	if err := engine.BatchIndexVectors(context.Background(), nil, rows, vectors); err != nil {
