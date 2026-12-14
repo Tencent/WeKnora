@@ -236,7 +236,7 @@ test('new GitLab data sources continue to test credentials without persistence',
 
 const wecomCredentials = { bot_id: 'bot-one', bot_secret: 'example-secret' }
 const wecomResources = [
-  { external_id: 'doc:1', type: 'doc', name: 'Handbook', metadata: { path: 'Docs' } },
+  { external_id: 'doc:1', type: 'doc', name: 'Handbook', parent_id: 'space:2', metadata: { path: 'Docs' } },
   { external_id: 'space:2', type: 'space', name: 'Design', parent_id: 'spaces', has_children: true },
   { external_id: 'folder:3', type: 'folder', name: 'Planning', parent_id: 'space:2', has_children: true },
   { external_id: 'sheet:4', type: 'sheet', name: 'Estimates', parent_id: 'folder:3' },
@@ -265,17 +265,16 @@ test('WeCom Drive requires credentials and an explicit selection spanning spaces
     assert.equal(f.calls[1].args[0].status, 'paused')
     assert.equal(f.calls[1].args[0].sync_deletions, false)
     assert.deepEqual(f.calls[1].args[0].config.credentials, wecomCredentials)
-    assert.deepEqual(f.calls[2].args, ['source-temp', undefined, undefined])
+    assert.deepEqual(f.calls[2].args, ['source-temp', 'spaces', undefined])
     await vm.nextStep()
     assert.equal(vm.step, 2)
     assert.equal(f.warnings.at(-1), 'datasource.wecomDrive.selectionRequired')
     const selectFirst = () => vm.toggleWecomResource(vm.resources[0].external_id, vm.resources[0])
     selectFirst()
-    await vm.loadWecom('spaces', [])
-    selectFirst()
     await vm.loadWecom('spaces', [vm.resources[0]])
     selectFirst()
-    await vm.loadWecom('spaces', [...vm.wecomFolders, vm.resources[0]])
+    vm.toggleWecomResource(vm.resources[1].external_id, vm.resources[1])
+    await vm.loadWecom('spaces', [...vm.wecomFolders, vm.resources[1]])
     selectFirst()
     vm.wecomKeyword = '  Report '
     await vm.searchWecom()
@@ -288,7 +287,7 @@ test('WeCom Drive requires credentials and an explicit selection spanning spaces
     vm.toggleWecomResource('folder:3')
     assert.equal(vm.selectedResourceIds.length, 4)
     assert.deepEqual(f.calls.map(c => c.method), [
-      'validateCredentials', 'createDataSource', ...Array(6).fill('listResourcePage'),
+      'validateCredentials', 'createDataSource', ...Array(5).fill('listResourcePage'),
     ])
     await vm.nextStep()
     assert.equal(vm.step, 3)
@@ -393,8 +392,8 @@ test('WeCom Drive cancels a pending page on navigation and ignores its late resp
     release()
     await oldPage
     assert.deepEqual(f.calls.map(c => c.args), [
-      ['saved-bot', undefined, undefined],
-      ['saved-bot', undefined, 'old'],
+      ['saved-bot', 'spaces', undefined],
+      ['saved-bot', 'spaces', 'old'],
       ['saved-bot', 'search:Team', undefined],
     ])
     assert.equal(vm.wecomRoot, 'search:Team')
@@ -405,13 +404,39 @@ test('WeCom Drive cancels a pending page on navigation and ignores its late resp
   } finally { f.close() }
 })
 
-test('WeCom Drive keeps saved selections outside recent results and restores them on cancelling a replacement', async () => {
+test('WeCom Drive clears the active search and its cursor when returning to spaces', async () => {
+  const f = await fixture({
+    dataSource: savedWecom,
+    async loadPage(parent) {
+      if (parent === 'search:Team') return { resources: [wecomResources[5]], next_cursor: 'search-page' }
+      assert.equal(parent, 'spaces')
+      return { resources: [wecomResources[1]] }
+    },
+  })
+  try {
+    const { vm } = f
+    vm.wecomKeyword = 'Team'
+    await vm.searchWecom()
+    assert.equal(vm.wecomNextCursor, 'search-page')
+    vm.toggleWecomResource(vm.resources[0].external_id, vm.resources[0])
+    vm.wecomKeyword = '  '
+    await vm.searchWecom()
+    assert.equal(vm.wecomRoot, 'spaces')
+    assert.equal(vm.wecomKeyword, '')
+    assert.equal(vm.wecomNextCursor, undefined)
+    assert.deepEqual(f.calls.at(-1)?.args, ['saved-bot', 'spaces', undefined])
+    assert.deepEqual([...vm.resources].map(r => r.external_id), ['space:2'])
+    assert.deepEqual([...vm.selectedResourceIds], ['space:2', 'file:5', 'smartsheet:6'])
+  } finally { f.close() }
+})
+
+test('WeCom Drive keeps saved selections outside the root and restores them on cancelling a replacement', async () => {
   const f = await fixture({ dataSource: savedWecom, resources: wecomResources })
   try {
     const { vm } = f
     await vm.nextStep()
     await flush()
-    assert.deepEqual(f.calls, [{ method: 'listResourcePage', args: ['saved-bot', undefined, undefined] }])
+    assert.deepEqual(f.calls, [{ method: 'listResourcePage', args: ['saved-bot', 'spaces', undefined] }])
     assert.deepEqual([...vm.selectedResourceIds], ['space:2', 'file:5'])
     assert.equal(vm.wecomNames['file:5'].path, 'Archive')
     vm.prevStep()
@@ -420,14 +445,14 @@ test('WeCom Drive keeps saved selections outside recent results and restores the
     await vm.nextStep()
     await flush()
     assert.deepEqual([...vm.selectedResourceIds], [])
-    assert.deepEqual(f.calls.at(-1), { method: 'listResourcePage', args: ['source-temp', undefined, undefined] })
+    assert.deepEqual(f.calls.at(-1), { method: 'listResourcePage', args: ['source-temp', 'spaces', undefined] })
     vm.prevStep()
     vm.cancelReplaceCredentials()
     assert.deepEqual(f.calls.at(-1), { method: 'deleteDataSource', args: ['source-temp'] })
     assert.deepEqual([...vm.selectedResourceIds], ['space:2', 'file:5'])
     await vm.nextStep()
     await flush()
-    assert.deepEqual(f.calls.at(-1), { method: 'listResourcePage', args: ['saved-bot', undefined, undefined] })
+    assert.deepEqual(f.calls.at(-1), { method: 'listResourcePage', args: ['saved-bot', 'spaces', undefined] })
     assert.ok(!f.calls.some(c => c.method === 'putDataSourceCredentials' || c.method === 'updateDataSource'))
   } finally { f.close() }
 })
@@ -438,6 +463,7 @@ test('saving changes to an initially paused WeCom Drive keeps the schedule pause
     const { vm } = f
     await vm.nextStep()
     await flush()
+    await vm.loadWecom('spaces', [vm.resources[0]])
     vm.toggleWecomResource('doc:1', vm.resources[0])
     await vm.nextStep()
     await vm.handleSubmit()
@@ -458,21 +484,22 @@ test('WeCom Drive previews replacement credentials separately and saves the new 
     await vm.nextStep()
     await flush()
     assert.deepEqual(f.calls[1].args[0].config, { credentials: wecomCredentials, resource_ids: [], settings: {} })
-    assert.deepEqual(f.calls[2], { method: 'listResourcePage', args: ['source-temp', undefined, undefined] })
+    assert.deepEqual(f.calls[2], { method: 'listResourcePage', args: ['source-temp', 'spaces', undefined] })
+    await vm.loadWecom('spaces', [vm.resources[0]])
     vm.toggleWecomResource('doc:1', vm.resources[0])
     await vm.nextStep()
     // A status refresh can observe the temporary pause between credentials and scope writes.
     source.status = 'paused'
     await vm.handleSubmit()
     await flush()
-    assert.deepEqual(f.calls[3], { method: 'putDataSourceCredentials', args: ['saved-bot', wecomCredentials, 'wecom_drive'] })
-    assert.equal(f.calls[4].method, 'updateDataSource')
-    assert.equal(f.calls[4].args[0], 'saved-bot')
-    assert.equal(f.calls[4].args[1].status, 'active')
-    assert.deepEqual(f.calls[4].args[1].config, {
+    assert.deepEqual(f.calls[4], { method: 'putDataSourceCredentials', args: ['saved-bot', wecomCredentials, 'wecom_drive'] })
+    assert.equal(f.calls[5].method, 'updateDataSource')
+    assert.equal(f.calls[5].args[0], 'saved-bot')
+    assert.equal(f.calls[5].args[1].status, 'active')
+    assert.deepEqual(f.calls[5].args[1].config, {
       credentials: {}, resource_ids: ['doc:1'], settings: { wecom_names: { 'doc:1': { name: 'Handbook', path: 'Docs' } } },
     })
-    assert.deepEqual(f.calls[5], { method: 'deleteDataSource', args: ['source-temp'] })
+    assert.deepEqual(f.calls[6], { method: 'deleteDataSource', args: ['source-temp'] })
   } finally { f.close() }
 })
 
@@ -484,6 +511,7 @@ test('a failed scope update after bot rotation cannot restore the old bot select
     vm.form.config.credentials = { ...wecomCredentials }
     await vm.nextStep()
     await flush()
+    await vm.loadWecom('spaces', [vm.resources[0]])
     vm.toggleWecomResource('doc:1', vm.resources[0])
     await vm.nextStep()
     await vm.handleSubmit()
@@ -530,7 +558,7 @@ test('closing during the first sync cannot delete the activated WeCom source', a
     vm.form.config.credentials = { ...wecomCredentials }
     await vm.nextStep()
     await flush()
-    vm.toggleWecomResource('doc:1', vm.resources[0])
+    vm.toggleWecomResource('space:2', vm.resources[0])
     await vm.nextStep()
     const submitted = vm.handleSubmit()
     await flush()
@@ -554,7 +582,7 @@ test('changing the bot while creating a WeCom Drive source drops the stale draft
     vm.form.config.credentials = { ...wecomCredentials }
     await vm.nextStep()
     await flush()
-    vm.toggleWecomResource('doc:1', vm.resources[0])
+    vm.toggleWecomResource('space:2', vm.resources[0])
     vm.prevStep()
     vm.form.config.credentials.bot_secret = 'second-secret'
     await nextTick()

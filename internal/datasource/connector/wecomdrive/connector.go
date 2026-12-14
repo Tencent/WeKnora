@@ -54,7 +54,7 @@ func (c *Connector) ValidateCredentials(ctx context.Context, cfg *types.DataSour
 		return err
 	}
 	defer api.http.CloseIdleConnections()
-	params := map[string]any{"scope": "recent_files", "limit": 1}
+	params := map[string]any{"scope": "visible_spaces", "limit": 1}
 	if err := api.call(ctx, "/disk/files/list", params, &struct{}{}); err != nil {
 		return fmt.Errorf("check WeCom bot credentials and Drive authorization: %w", err)
 	}
@@ -180,9 +180,8 @@ func (c *client) listFilesPage(ctx context.Context, parent, cursor string, pageS
 	return c.readFilesPage(ctx, parent, cursor, pageSize, map[string]bool{cursor: true})
 }
 
-// A missing or unsupported folder scope must never turn a selected subtree
-// into a sync of the user's recent files. Validate the entire page before
-// exposing any of its children, and reject cursor cycles across a traversal.
+// Validate the entire page before exposing any children. A folder request
+// must stay within the selected subtree even if the server ignores its scope.
 func (c *client) readFilesPage(
 	ctx context.Context, parent, cursor string, pageSize int, seen map[string]bool,
 ) ([]diskItem, string, error) {
@@ -198,10 +197,9 @@ func (c *client) readFilesPage(
 		params["cursor"] = cursor
 	}
 	var folderID string
+	listSpaces := parent == "" || parent == "spaces"
 	switch {
-	case parent == "":
-		params["scope"] = "recent_files"
-	case parent == "spaces":
+	case listSpaces:
 		params["scope"] = "visible_spaces"
 	case strings.HasPrefix(parent, "search:"):
 		keyword := strings.TrimSpace(strings.TrimPrefix(parent, "search:"))
@@ -235,7 +233,7 @@ func (c *client) readFilesPage(
 	}
 	items := page.Files[:0]
 	for _, f := range page.Files {
-		if (parent == "spaces" && f.Type != "space") || (folderID != "" && f.FolderID != folderID) {
+		if (listSpaces && f.Type != "space") || (folderID != "" && f.FolderID != folderID) {
 			return nil, "", errors.New("WeCom did not confirm the requested Drive scope")
 		}
 		if f.normalize() {
@@ -278,7 +276,7 @@ func (c *Connector) ListResourcesPage(
 	return pickerResources(files), next, nil
 }
 
-// ListResources returns recent files, visible spaces, search hits or a single directory.
+// ListResources returns visible spaces at the root, search hits or a single directory.
 func (c *Connector) ListResources(
 	ctx context.Context, cfg *types.DataSourceConfig, parent string,
 ) ([]types.Resource, error) {

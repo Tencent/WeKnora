@@ -653,7 +653,6 @@ export default {
       searchPlaceholder: '依名稱搜尋微盤檔案和線上文件',
       rateLimited: '微盤請求過於頻繁，請稍後重試。',
       search: '搜尋',
-      recent: '最近瀏覽',
       spaces: '微盤空間',
       space: '空間',
       folder: '資料夾',

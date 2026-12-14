@@ -692,7 +692,7 @@ test('WeCom retry preserves the selected scope and retries the failed query thro
     await f.vm.loadWecomPage()
     assert.equal(f.vm.wecomLoadError, '')
     assert.equal(f.creates(), 1)
-    assert.deepEqual(f.resourceCalls, ['temp-one', 'search:Team', 'search:Team'])
+    assert.deepEqual(f.resourceCalls, ['spaces', 'search:Team', 'search:Team'])
     assert.deepEqual([...f.vm.selectedResourceIds], ['doc:1'])
   } finally { f.close() }
 })

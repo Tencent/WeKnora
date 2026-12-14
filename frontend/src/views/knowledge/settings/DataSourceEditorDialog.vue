@@ -628,7 +628,7 @@ const tempDsId = ref('')
 // Keep its paused preview separate from the ID used for the final update.
 const wecomPreviewId = ref('')
 const wecomKeyword = ref('')
-const wecomRoot = ref('')
+const wecomRoot = ref('spaces')
 const wecomFolders = ref<Resource[]>([])
 const wecomLoadError = ref('')
 const wecomNextCursor = ref<string>()
@@ -664,7 +664,7 @@ function resetWecomPicker(saved?: typeof wecomBeforeReplace) {
   loadingResources.value = false
   resources.value = []
   wecomKeyword.value = ''
-  wecomRoot.value = ''
+  wecomRoot.value = 'spaces'
   wecomFolders.value = []
   wecomLoadError.value = ''
   wecomNextCursor.value = undefined
@@ -674,6 +674,7 @@ function resetWecomPicker(saved?: typeof wecomBeforeReplace) {
 }
 
 function loadWecom(root = wecomRoot.value, folders = wecomFolders.value) {
+  if (root === 'spaces' && !folders.length) wecomKeyword.value = ''
   if (wecomRequest && root === wecomRoot.value &&
     folders.at(-1)?.external_id === wecomFolders.value.at(-1)?.external_id) return
   cancelWecomRequest()
@@ -695,7 +696,7 @@ async function loadWecomPage() {
   try {
     const dsId = await ensureTempDataSource()
     if (!dsId || signal.aborted) return
-    const page = await listResourcePage(dsId, parent || undefined, wecomNextCursor.value, signal)
+    const page = await listResourcePage(dsId, parent, wecomNextCursor.value, signal)
     if (signal.aborted) return
     for (const item of page.resources) {
       if (wecomListedIds.has(item.external_id)) continue
@@ -718,7 +719,7 @@ async function loadWecomPage() {
 
 function searchWecom() {
   const keyword = wecomKeyword.value.trim()
-  return loadWecom(keyword ? `search:${keyword}` : '', [])
+  return loadWecom(keyword ? `search:${keyword}` : 'spaces', [])
 }
 
 function toggleWecomResource(id: string, resource?: Resource) {
@@ -2304,17 +2305,17 @@ const drawerConfirmText = computed(() => {
             v-model="wecomKeyword"
             :placeholder="t('datasource.wecomDrive.searchPlaceholder')"
             clearable
+            @clear="loadWecom('spaces', [])"
             @enter="searchWecom"
           />
           <t-button @click="searchWecom">{{ t('datasource.wecomDrive.search') }}</t-button>
         </div>
-        <div class="wecom-tabs">
+        <div class="wecom-path-nav">
           <t-button
-            v-for="tab in ['', 'spaces']" :key="tab"
-            variant="text" size="small" :theme="wecomRoot === tab ? 'primary' : 'default'"
-            @click="loadWecom(tab, [])"
+            variant="text" size="small" :theme="wecomRoot === 'spaces' ? 'primary' : 'default'"
+            @click="loadWecom('spaces', [])"
           >
-            {{ tab ? t('datasource.wecomDrive.spaces') : t('datasource.wecomDrive.recent') }}
+            {{ t('datasource.wecomDrive.spaces') }}
           </t-button>
           <t-button
             v-if="wecomRoot.startsWith('search:')" variant="text" size="small" theme="primary"
@@ -3193,7 +3194,7 @@ const drawerConfirmText = computed(() => {
 }
 
 .wecom-search,
-.wecom-tabs,
+.wecom-path-nav,
 .wecom-entry,
 .wecom-selected__row {
   display: flex;
@@ -3201,7 +3202,7 @@ const drawerConfirmText = computed(() => {
   gap: 8px;
 }
 
-.wecom-tabs {
+.wecom-path-nav {
   overflow-x: auto;
   flex-shrink: 0;
   gap: 2px;
