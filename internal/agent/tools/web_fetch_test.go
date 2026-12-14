@@ -466,6 +466,66 @@ func TestWebFetchRestoresExactSnapshotAfterEviction(t *testing.T) {
 	require.False(t, result.Success)
 	require.Contains(t, result.Output, "snapshot_expired")
 	require.Equal(t, 1, fetcher.callCount[u])
+	// A continuation retry after the expiry still must not redownload: two
+	// versions of the page are never spliced together.
+	result, err = tool.Execute(t.Context(), webFetchArgs(WebFetchItem{URL: u, Offset: 4}))
+	require.NoError(t, err)
+	require.False(t, result.Success)
+	require.Contains(t, result.Output, "snapshot_expired")
+	require.Equal(t, 1, fetcher.callCount[u])
+	// The documented recovery is an explicit restart at offset 0: the failed
+	// read must drop the stale URL→path entry so the restart reaches the
+	// fetcher for the changed page instead of reopening the dead snapshot.
+	result, err = tool.Execute(t.Context(), webFetchArgs(WebFetchItem{URL: u}))
+	require.NoError(t, err)
+	require.True(t, result.Success)
+	assert.Equal(t, "网页已经发生变化", result.Data["results"].([]map[string]interface{})[0]["raw_content"])
+	require.Equal(t, 2, fetcher.callCount[u])
+	// The fresh snapshot supports character continuations again.
+	result, err = tool.Execute(t.Context(), webFetchArgs(WebFetchItem{URL: u, Offset: 4}))
+	require.NoError(t, err)
+	require.True(t, result.Success)
+	assert.Equal(t, "发生变化", result.Data["results"].([]map[string]interface{})[0]["raw_content"])
+	require.Equal(t, 2, fetcher.callCount[u])
+}
+
+func TestWebFetchOffsetZeroReadHandlesDeadStoredSnapshot(t *testing.T) {
+	store := &memoryWebPages{pages: map[string]string{}}
+	fetcher := newStubWebContentFetcher(map[string]string{}, nil)
+	tool := NewWebFetchTool(fetcher).WithPageSource(store)
+	const u = "https://example.com/expired"
+	fetcher.contents[u] = "first version"
+	result, err := tool.Execute(t.Context(), webFetchArgs(WebFetchItem{URL: u}))
+	require.NoError(t, err)
+	require.True(t, result.Success)
+	// Evict the in-memory snapshot; the stored copy stays readable. An
+	// offset-0 read restores the stored snapshot without redownload.
+	tool.mu.Lock()
+	delete(tool.pages, u)
+	tool.mu.Unlock()
+	result, err = tool.Execute(t.Context(), webFetchArgs(WebFetchItem{URL: u}))
+	require.NoError(t, err)
+	require.True(t, result.Success)
+	assert.Equal(t, "first version", result.Data["results"].([]map[string]interface{})[0]["raw_content"])
+	require.Equal(t, 1, fetcher.callCount[u])
+	// Kill the stored copy and evict again. The first offset-0 attempt
+	// reports the expired snapshot without reaching the fetcher.
+	tool.mu.Lock()
+	delete(tool.pages, u)
+	tool.mu.Unlock()
+	store.pages = map[string]string{}
+	fetcher.contents[u] = "second version"
+	result, err = tool.Execute(t.Context(), webFetchArgs(WebFetchItem{URL: u}))
+	require.NoError(t, err)
+	require.False(t, result.Success)
+	require.Contains(t, result.Output, "snapshot_expired")
+	require.Equal(t, 1, fetcher.callCount[u])
+	// The immediate retry fetches a fresh copy from the origin.
+	result, err = tool.Execute(t.Context(), webFetchArgs(WebFetchItem{URL: u}))
+	require.NoError(t, err)
+	require.True(t, result.Success)
+	assert.Equal(t, "second version", result.Data["results"].([]map[string]interface{})[0]["raw_content"])
+	require.Equal(t, 2, fetcher.callCount[u])
 }
 
 func TestWebFetchPermanentFailureIsNotDownloadedAgain(t *testing.T) {

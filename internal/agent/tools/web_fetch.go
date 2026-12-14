@@ -205,6 +205,15 @@ func (t *WebFetchTool) completeStore(ctx context.Context, rawURL, path string, f
 					t.failures[rawURL] = flight.err
 					t.failureOrder = append(t.failureOrder, rawURL)
 				}
+				// Only a failed stored-snapshot read produces snapshot_expired
+				// here, and it leaves the stale URL→path entry in place. Drop it
+				// so the documented offset-0 restart reaches the fetcher for a
+				// fresh copy instead of reopening the same unreadable path
+				// forever. Continuations keep failing with snapshot_expired, so
+				// two versions of a page are never spliced.
+				if code == webfetch.ErrorSnapshotExpired && path != "" {
+					delete(t.saved, rawURL)
+				}
 			}
 		}
 	}
