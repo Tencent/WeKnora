@@ -12,12 +12,14 @@ import (
 	"github.com/Tencent/WeKnora/internal/types"
 )
 
+// Scope limits a probe to an owned base and optional document and tag filters.
 type Scope struct {
 	KBs       []string         `json:"knowledge_base_ids"`
 	Documents []string         `json:"knowledge_ids,omitempty"`
 	Tags      []types.TagScope `json:"tag_scopes,omitempty"`
 }
 
+// Anchor identifies expected evidence across document or passage revisions.
 type Anchor struct {
 	Document  string   `json:"knowledge_id"`
 	Chunk     string   `json:"chunk_id,omitempty"`
@@ -25,12 +27,15 @@ type Anchor struct {
 	QuoteHash string   `json:"quote_hash,omitempty"`
 	Locator   *Locator `json:"locator,omitempty"`
 }
+
+// Locator describes a source span used to rebind evidence after splitting.
 type Locator struct {
 	Section string `json:"section,omitempty"`
 	Start   int    `json:"start,omitempty"`
 	End     int    `json:"end,omitempty"`
 }
 
+// Probe requests one isolated retrieval with optional expected evidence.
 type Probe struct {
 	Profile   string    `json:"profile"`
 	Query     string    `json:"query"`
@@ -41,27 +46,35 @@ type Probe struct {
 	Overrides Overrides `json:"overrides"`
 }
 
+// Plan carries the authorized targets and resolved settings into the runner.
 type Plan struct {
 	Query     string
 	Profile   string
 	Targets   types.SearchTargets
 	Effective Policy
 }
+
+// Runner adapts production retrieval to a read-only experiment.
 type Runner interface {
 	Defaults(context.Context, string, *types.RetrievalConfig) (Policy, error)
 	Retrieve(context.Context, Plan) ([]*types.SearchResult, error)
 }
 
+// Diagnosis identifies where confirmed evidence was retained or lost.
 type Diagnosis struct {
 	Expected Anchor `json:"expected"`
 	Status   string `json:"status"`
 	Path     []int  `json:"path,omitempty"`
 	Reason   string `json:"reason,omitempty"`
 }
+
+// Preview exposes a bounded excerpt of an authorized result.
 type Preview struct {
 	trace.Evidence
 	Excerpt string `json:"excerpt"`
 }
+
+// ProbeResult reports the effective settings, ranked evidence and decision trace.
 type ProbeResult struct {
 	Profile   string         `json:"executed_profile"`
 	Policy    Policy         `json:"effective"`
@@ -152,6 +165,7 @@ func (s *Service) ResolveScope(ctx context.Context, tenant uint64, scope Scope) 
 	return types.SearchTargets{target}, nil
 }
 
+// ResolvePolicy computes request-local settings without modifying tenant defaults.
 func (s *Service) ResolvePolicy(ctx context.Context, tenant uint64, p Probe, explicit bool) (Policy, []string, error) {
 	t, err := s.deps.Tenants.GetTenantByID(ctx, tenant)
 	if err != nil || t == nil {
@@ -180,6 +194,7 @@ func (s *Service) ResolvePolicy(ctx context.Context, tenant uint64, p Probe, exp
 	return cfg, ignored, nil
 }
 
+// RunProbe validates the scope before admitting a time-limited experiment.
 func (s *Service) RunProbe(ctx context.Context, a Actor, p Probe) (ProbeResult, error) {
 	if !FeaturesFor(a.Tenant).Studio {
 		return ProbeResult{}, ErrMissing
@@ -239,7 +254,13 @@ func (s *Service) RunProbe(ctx context.Context, a Actor, p Probe) (ProbeResult, 
 // Resolve evidence using the authoritative document and chunk. Never trust a
 // client-supplied quote fingerprint or locator. Probes can inspect disabled
 // evidence, while stored expectations must refer to an enabled revision.
-func (s *Service) resolveAnchor(ctx context.Context, tenant uint64, kb string, e *Anchor, pin bool) (*types.Chunk, error) {
+func (s *Service) resolveAnchor(
+	ctx context.Context,
+	tenant uint64,
+	kb string,
+	e *Anchor,
+	pin bool,
+) (*types.Chunk, error) {
 	if e.Document == "" || len(e.Document) > 36 || len(e.Chunk) > 36 {
 		return nil, ErrInvalid
 	}
@@ -295,8 +316,10 @@ func (s *Service) run(ctx context.Context, a Actor, p Plan) (ProbeResult, error)
 			return ProbeResult{}, ErrMissing
 		}
 		preview := []rune(row.Content)
-		result.Results = append(result.Results, Preview{Evidence: retrieval.ResultNode(row).Evidence,
-			Excerpt: string(preview[:min(len(preview), 320)])})
+		result.Results = append(result.Results, Preview{
+			Evidence: retrieval.ResultNode(row).Evidence,
+			Excerpt:  string(preview[:min(len(preview), 320)]),
+		})
 	}
 	return result, nil
 }

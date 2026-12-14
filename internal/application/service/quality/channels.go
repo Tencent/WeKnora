@@ -18,23 +18,32 @@ func imActor(ctx context.Context, channel string) (Actor, error) {
 	p, _ := types.PrincipalFromContext(ctx)
 	prefix := fmt.Sprintf("%d:%s:", t, channel)
 	platform, user, found := strings.Cut(strings.TrimPrefix(p.ID, prefix), ":")
-	if !ok || t == 0 || channel == "" || len(channel) > 36 || p.Type != types.PrincipalIMUser || !strings.HasPrefix(p.ID, prefix) || !found || platform == "" || user == "" || types.PrincipalAuthSourceFromContext(ctx) != types.AuthSourceIM || !FeaturesFor(t).IM {
+	if !ok || t == 0 || channel == "" || len(channel) > 36 || p.Type != types.PrincipalIMUser ||
+		!strings.HasPrefix(p.ID, prefix) ||
+		!found ||
+		platform == "" ||
+		user == "" ||
+		types.PrincipalAuthSourceFromContext(ctx) != types.AuthSourceIM {
 		return Actor{}, ErrDenied
 	}
 	return Actor{Tenant: t, Channel: "im:" + channel, User: p.StorageID()}, nil
 }
 
+// RecordIM links an answered IM event to its authenticated sender.
 func (s *Service) RecordIM(ctx context.Context, channel, event, session, message string) {
 	a, err := imActor(ctx, channel)
-	if err != nil || event == "" || session == "" || message == "" {
+	if err != nil || !acceptsVotes(a) || event == "" || session == "" || message == "" {
 		return
 	}
-	row := repo.ChannelReceipt{Row: repo.NewRow(a.Tenant), SessionID: session, MessageID: message, ChannelID: a.Channel, ActorKey: a.key(),
-		EventKey: Fingerprint([]string{session, a.key(), event}), ExpiresAt: time.Now().UTC().Add(90 * day)}
+	row := repo.ChannelReceipt{
+		Row: repo.NewRow(a.Tenant), SessionID: session, MessageID: message, ChannelID: a.Channel, ActorKey: a.key(),
+		EventKey: Fingerprint([]string{session, a.key(), event}), ExpiresAt: time.Now().UTC().Add(90 * day),
+	}
 	row.ExternalID = Fingerprint(row.ID)[:12]
 	s.deps.Store.DB(ctx).Clauses(clause.OnConflict{DoNothing: true}).Create(&row)
 }
 
+// IMVote resolves a receipt in the sender's channel before reading or changing a vote.
 // An explicit code and version avoid attaching an old event to the newest
 // answer. This works on adapters that never return an outbound message ID.
 func (s *Service) IMVote(ctx context.Context, channel, event, session string, args []string) (string, error) {
@@ -42,7 +51,13 @@ func (s *Service) IMVote(ctx context.Context, channel, event, session string, ar
 	if err != nil || event == "" {
 		return "", ErrDenied
 	}
-	db := repo.Scoped(s.deps.Store.DB(ctx), a.Tenant).Where("session_id=? AND channel_id=? AND actor_key=? AND expires_at>?", session, a.Channel, a.key(), time.Now().UTC())
+	db := repo.Scoped(s.deps.Store.DB(ctx), a.Tenant).
+		Where("session_id=? AND channel_id=? AND actor_key=? AND expires_at>?", session,
+			a.Channel, a.key(), time.Now().UTC())
+	if len(args) == 0 && !acceptsVotes(a) {
+		db = db.Where("message_id IN (?)", feedbackRows(s.deps.Store.DB(ctx), a, session).Model(&repo.Feedback{}).
+			Select("message_id").Where("vote<>'' AND expires_at>?", time.Now().UTC()))
+	}
 	if len(args) > 0 {
 		if len(args) != 3 || !allowed(args[0], "up", "down", "undo") || len(args[1]) != 12 {
 			return "", ErrInvalid
@@ -58,8 +73,15 @@ func (s *Service) IMVote(ctx context.Context, channel, event, session string, ar
 		return "", err
 	}
 	version := states[0].Version
+	if len(args) == 0 && states[0].WithdrawOnly {
+		return fmt.Sprintf("已停止收集评价。发送 /feedback undo %s %d 可撤回。", row.ExternalID, version), nil
+	}
 	if len(args) == 0 {
-		return fmt.Sprintf("评价你最近提问收到的回答。发送 /feedback up %s %d 赞同，将 up 换成 down 或 undo 可点踩或撤回。", row.ExternalID, version), nil
+		return fmt.Sprintf(
+			"评价你最近提问收到的回答。发送 /feedback up %s %d 赞同，将 up 换成 down 或 undo 可点踩或撤回。",
+			row.ExternalID,
+			version,
+		), nil
 	}
 	wanted, err := strconv.Atoi(args[2])
 	if err != nil || wanted < 0 {

@@ -840,7 +840,9 @@ func BuildContainer(container *dig.Container) *dig.Container {
 	must(container.Invoke(registerIMService))
 	must(container.Provide(handler.NewIMHandler))
 	must(container.Provide(handler.NewEmbedChannelHandler))
-	must(container.Invoke(func(h *handler.EmbedChannelHandler, service *quality.Service) { h.SetAnswerFeedback(service) }))
+	must(container.Invoke(func(h *handler.EmbedChannelHandler, service *quality.Service) {
+		h.SetAnswerFeedback(service)
+	}))
 	must(container.Provide(handler.NewMCPEndpointHandler))
 	must(container.Provide(handler.NewWeKnoraCloudHandler))
 	logger.Debugf(ctx, "[Container] HTTP handlers registered")

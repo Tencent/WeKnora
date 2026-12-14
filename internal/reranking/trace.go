@@ -12,13 +12,16 @@ import (
 // Use the same input positions as candidate pruning, the model and MMR.
 // Duplicate chunks from different branches must not steal one another's score.
 func traceSelection(ctx context.Context, input []*types.SearchResult, res *Result, opts Options,
-	candidates, sorted []int, elapsed time.Duration) {
+	candidates, sorted []int, elapsed time.Duration,
+) {
 	if !trace.Enabled(ctx) {
 		return
 	}
-	stage := trace.Stage{Kind: "rerank_select", Input: len(input), Output: len(res.Results),
+	stage := trace.Stage{
+		Kind: "rerank_select", Input: len(input), Output: len(res.Results),
 		Limit: opts.TopK, Threshold: trace.Score(res.Diagnostics.EffectiveThreshold),
-		Status: string(res.Diagnostics.Outcome), Elapsed: elapsed.Microseconds()}
+		Status: string(res.Diagnostics.Outcome), Elapsed: elapsed.Microseconds(),
+	}
 	if res.Diagnostics.Outcome == types.RerankOutcomeModelError {
 		stage.Status = "degraded"
 	}
@@ -54,7 +57,8 @@ func traceSelection(ctx context.Context, input []*types.SearchResult, res *Resul
 		case stage.Status == "degraded":
 			n.Reason = "model_error_fallback"
 		case n.Out > 0:
-			if row := res.Results[n.Out-1]; row != nil && row.Metadata[types.MetadataKeptBy] == types.KeptByImageVector {
+			if row := res.Results[n.Out-1]; row != nil &&
+				row.Metadata[types.MetadataKeptBy] == types.KeptByImageVector {
 				n.Reason = "image_vector_fallback"
 			}
 		case !candidate:

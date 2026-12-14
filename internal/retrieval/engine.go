@@ -19,6 +19,7 @@ import (
 	"github.com/Tencent/WeKnora/internal/types"
 )
 
+// Entrypoint profiles and supported search modes.
 const (
 	Quick     = "quick"
 	SearchAPI = "search_api"
@@ -31,9 +32,12 @@ const (
 
 type profileKey struct{}
 
+// WithProfile tags a request with its entrypoint for gradual rollout.
 func WithProfile(ctx context.Context, profile string) context.Context {
 	return context.WithValue(ctx, profileKey{}, profile)
 }
+
+// Profile resolves the selected entrypoint or the supplied fallback.
 func Profile(ctx context.Context, fallback string) string {
 	if p, ok := ctx.Value(profileKey{}).(string); ok {
 		return p
@@ -41,6 +45,7 @@ func Profile(ctx context.Context, fallback string) string {
 	return fallback
 }
 
+// Enabled checks the entrypoint and optional tenant restriction.
 // Each ingress can be migrated or rolled back independently, e.g.
 // quick@12,agent_tool. A request only ever dispatches one executor.
 func Enabled(ctx context.Context, profile string) bool {
@@ -58,6 +63,7 @@ func Enabled(ctx context.Context, profile string) bool {
 	return false
 }
 
+// Backend performs model resolution, embedding and scoped hybrid search.
 type Backend interface {
 	ResolveEmbeddingModelKeys(context.Context, []*types.KnowledgeBase) map[string]string
 	GetQueryEmbedding(context.Context, string, string) ([]float32, error)
@@ -68,6 +74,7 @@ type imageEmbedder interface {
 	GetQueryImageEmbedding(context.Context, string, []byte) ([]float32, error)
 }
 
+// Request describes authorized targets and the caller's retrieval semantics.
 type Request struct {
 	Query   string
 	Image   []byte
@@ -80,10 +87,13 @@ type Request struct {
 	Params types.SearchParams
 }
 
+// Hit associates each search result with its executed mode.
 type Hit struct {
 	Row  *types.SearchResult
 	Mode string
 }
+
+// Batch distinguishes successful hits, partial failures and keyword fallbacks.
 type Batch struct {
 	Hits      []Hit
 	Calls     int
@@ -92,6 +102,7 @@ type Batch struct {
 	Err       error
 }
 
+// Engine shares grouped recall scheduling while leaving ranking to the caller.
 type Engine struct{ Backend Backend }
 
 type target struct {
@@ -107,6 +118,7 @@ type execution struct {
 	request Request
 }
 
+// Retrieve executes the authorized target groups and joins their results.
 func (e Engine) Retrieve(ctx context.Context, r Request) Batch {
 	x := execution{backend: e.Backend, request: r}
 	bases := make(map[string]*types.KnowledgeBase, len(r.Bases))
@@ -215,8 +227,10 @@ func (x *execution) group(ctx context.Context, g []target, resolved bool) {
 			p.DisableVectorMatch = true
 		} else {
 			p.QueryEmbedding = v
-			trace.Record(ctx, trace.Stage{Kind: "embedding", Input: len(g), Output: 1,
-				Elapsed: time.Since(start).Microseconds()}, 0, nil, nil)
+			trace.Record(ctx, trace.Stage{
+				Kind: "embedding", Input: len(g), Output: 1,
+				Elapsed: time.Since(start).Microseconds(),
+			}, 0, nil, nil)
 		}
 	}
 	var calls sync.WaitGroup
@@ -265,7 +279,8 @@ func (x *execution) keywordFallback(g []target, cause error) []target {
 			x.Unlock()
 			t.mode = Keyword
 		case "":
-			if t.kb != nil && (t.kb.Type == types.KnowledgeBaseTypeFAQ || (!t.kb.IsKeywordEnabled() && t.kb.IsVectorEnabled())) {
+			if t.kb != nil &&
+				(t.kb.Type == types.KnowledgeBaseTypeFAQ || (!t.kb.IsKeywordEnabled() && t.kb.IsVectorEnabled())) {
 				x.failed([]string{id}, fmt.Errorf("knowledge base %s has no keyword fallback: %w", id, cause))
 				continue
 			}
@@ -285,7 +300,21 @@ func (x *execution) search(ctx context.Context, ids []string, mode string, p typ
 		p.DisableVectorMatch = mode == Keyword
 		p.DisableKeywordsMatch = mode == Semantic
 	}
+	var start time.Time
+	if trace.Enabled(ctx) {
+		start = time.Now()
+	}
 	rows, err := x.backend.HybridSearch(ctx, ids[0], p)
+	if !start.IsZero() {
+		status := "ok"
+		if err != nil {
+			status = "failed"
+		}
+		trace.Record(ctx, trace.Stage{
+			Kind: "hybrid_search", Input: len(ids), Output: len(rows),
+			Status: status, Elapsed: time.Since(start).Microseconds(),
+		}, 0, nil, nil)
+	}
 	if err != nil {
 		x.failed(ids, err)
 		return

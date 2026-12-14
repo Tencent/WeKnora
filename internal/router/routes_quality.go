@@ -6,6 +6,7 @@ import (
 	"github.com/Tencent/WeKnora/internal/handler"
 )
 
+// RegisterQualityRoutes registers Web-only feedback and tenant administration endpoints.
 // No API key group: even run_evaluations / full_access on the legacy API
 // does not grant access to end-user submissions.
 func RegisterQualityRoutes(v1 *gin.RouterGroup, h *handler.QualityHandler, g *rbacGuards) {

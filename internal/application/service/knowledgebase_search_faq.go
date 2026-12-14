@@ -2,9 +2,8 @@ package service
 
 import (
 	"context"
-	"strings"
-
 	"slices"
+	"strings"
 
 	"github.com/Tencent/WeKnora/internal/application/service/retriever"
 	apperrors "github.com/Tencent/WeKnora/internal/errors"

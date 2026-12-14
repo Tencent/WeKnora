@@ -12,23 +12,32 @@ import (
 	repo "github.com/Tencent/WeKnora/internal/application/repository/quality"
 )
 
+// Group accepts any one of its alternative source anchors.
 type Group struct {
 	Any []Anchor `json:"any_of"`
 }
+
+// EvidenceSet lists the groups needed for full evidence coverage.
 type EvidenceSet struct {
 	All []Group `json:"all_of"`
 }
+
+// Expectation describes required facts, disallowed claims and expected behavior.
 type Expectation struct {
 	Behavior  string      `json:"behavior"`
 	Facts     []string    `json:"required_facts,omitempty"`
 	Forbidden []string    `json:"forbidden_claims,omitempty"`
 	Evidence  EvidenceSet `json:"evidence"`
 }
+
+// Assertion sets a retrieval condition at a specified stage and rank cutoff.
 type Assertion struct {
 	Stage string `json:"stage"`
 	K     int    `json:"k"`
 	Match string `json:"match"`
 }
+
+// Spec freezes the question, evidence and acceptance criteria.
 type Spec struct {
 	Question   string      `json:"question"`
 	Scope      Scope       `json:"scope"`
@@ -39,29 +48,41 @@ type Spec struct {
 	Group      string      `json:"group,omitempty"`
 	QueryInput string      `json:"query_input,omitempty"`
 }
+
+// TestInput describes the next revision of a regression question.
 type TestInput struct {
 	Spec
 	Case        string `json:"case_id,omitempty"`
 	Source      string `json:"source_id,omitempty"`
 	Independent bool   `json:"independently_rewritten,omitempty"`
 }
+
+// Member pins a question revision and its required status.
 type Member struct {
 	ID       string `json:"test_id"`
 	Rev      int    `json:"rev"`
 	Required bool   `json:"required"`
 }
+
+// SuiteInput defines a named set of question revisions.
 type SuiteInput struct {
 	KB      string   `json:"kb_id"`
 	Name    string   `json:"name"`
 	Members []Member `json:"members"`
 }
+
+// Revision selects the stored version of a test or suite.
 type Revision struct {
 	Rev int `form:"rev"`
 }
+
+// TestDetail pairs a test head with the selected question snapshot.
 type TestDetail struct {
 	Test    repo.Test        `json:"test"`
 	Version repo.TestVersion `json:"snapshot"`
 }
+
+// SuiteDetail pairs a suite head with its selected membership snapshot.
 type SuiteDetail struct {
 	Suite   repo.Suite        `json:"suite"`
 	Version repo.SuiteVersion `json:"snapshot"`
@@ -74,9 +95,12 @@ func (s *Service) validateSpec(ctx context.Context, a Actor, v *Spec) error {
 		return ErrDenied
 	}
 	v.Question = strings.TrimSpace(v.Question)
-	if v.Question == "" || !validText(v.Question, 2048) || !allowed(v.Expect.Behavior, "answer", "clarify", "abstain") ||
-		!allowed(v.Severity, "normal", "high", "critical", "low") || !allowed(v.Cohort, "holdout", "tuning", "control", "incident") ||
-		!validText(v.Group, 96) || !allowed(v.QueryInput, "", "original", "effective") {
+	if v.Question == "" || !validText(v.Question, 2048) ||
+		!allowed(v.Expect.Behavior, "answer", "clarify", "abstain") ||
+		!allowed(v.Severity, "normal", "high", "critical", "low") ||
+		!allowed(v.Cohort, "holdout", "tuning", "control", "incident") ||
+		!validText(v.Group, 96) ||
+		!allowed(v.QueryInput, "", "original", "effective") {
 		return ErrInvalid
 	}
 	facts := slices.Concat(v.Expect.Facts, v.Expect.Forbidden)
@@ -109,9 +133,11 @@ func (s *Service) validateSpec(ctx context.Context, a Actor, v *Spec) error {
 	if assert.K == 0 {
 		assert.K = 5
 	}
-	if assert.K < 1 || assert.K > 200 || !allowed(assert.Stage, "final", "rerank_select", "tool_output", "context_prepared") ||
+	if assert.K < 1 || assert.K > 200 ||
+		!allowed(assert.Stage, "final", "rerank_select", "tool_output", "context_prepared") ||
 		!allowed(assert.Match, "none", "all_groups", "any_group", "empty", "exclude") ||
-		len(groups) == 0 && !allowed(assert.Match, "none", "empty") || len(groups) > 0 && assert.Match == "empty" {
+		len(groups) == 0 && !allowed(assert.Match, "none", "empty") ||
+		len(groups) > 0 && assert.Match == "empty" {
 		return ErrInvalid
 	}
 	total := 0
@@ -130,6 +156,7 @@ func (s *Service) validateSpec(ctx context.Context, a Actor, v *Spec) error {
 }
 func quoteHash(text string) string { return Fingerprint(strings.Join(strings.Fields(text), " ")) }
 
+// SaveTest validates a question before appending an immutable revision.
 func (s *Service) SaveTest(ctx context.Context, a Actor, w Write, id string, p TestInput) (Receipt, error) {
 	raw := Fingerprint(p)
 	if err := s.validateSpec(ctx, a, &p.Spec); err != nil {
@@ -140,7 +167,7 @@ func (s *Service) SaveTest(ctx context.Context, a Actor, w Write, id string, p T
 		if !owned(tx, a.Tenant, kb) {
 			return Receipt{}, ErrMissing
 		}
-		test := repo.Test{Row: repo.NewRow(a.Tenant), KBID: kb, CaseID: p.Case, State: "approved", CurrentRev: 1}
+		var test repo.Test
 		if id != "" {
 			if err := lookup(repo.ByID(tx, a.Tenant, id).Where("kb_id=?", kb).Take(&test)); err != nil {
 				return Receipt{}, err
@@ -165,7 +192,10 @@ func (s *Service) SaveTest(ctx context.Context, a Actor, w Write, id string, p T
 			// Serialize test derivation and withdrawal. Withdrawal also scrubs
 			// versions created after the case was first read.
 			var src repo.Source
-			if err := repo.ByID(tx.Clauses(clause.Locking{Strength: "UPDATE"}), a.Tenant, source).Where("revoked_at IS NULL").Take(&src).Error; err != nil {
+			if err := repo.ByID(tx.Clauses(clause.Locking{Strength: "UPDATE"}), a.Tenant, source).
+				Where("revoked_at IS NULL").
+				Take(&src).
+				Error; err != nil {
 				return Receipt{}, ErrMissing
 			}
 			if p.Independent {
@@ -179,6 +209,7 @@ func (s *Service) SaveTest(ctx context.Context, a Actor, w Write, id string, p T
 			return Receipt{}, ErrInvalid
 		}
 		if id == "" {
+			test = repo.Test{Row: repo.NewRow(a.Tenant), KBID: kb, CaseID: p.Case, State: "approved", CurrentRev: 1}
 			if err := tx.Create(&test).Error; err != nil {
 				return Receipt{}, err
 			}
@@ -188,10 +219,19 @@ func (s *Service) SaveTest(ctx context.Context, a Actor, w Write, id string, p T
 				return Receipt{}, err
 			}
 		}
-		v := repo.TestVersion{Row: repo.NewRow(a.Tenant), TestID: test.ID, Rev: test.CurrentRev, SourceID: source, Hash: Fingerprint(p.Spec), Spec: data(p.Spec), ApprovedBy: a.User}
+		v := repo.TestVersion{
+			Row:        repo.NewRow(a.Tenant),
+			TestID:     test.ID,
+			Rev:        test.CurrentRev,
+			SourceID:   source,
+			Hash:       Fingerprint(p.Spec),
+			Spec:       data(p.Spec),
+			ApprovedBy: a.User,
+		}
 		return Receipt{test.ID, v.Rev}, tx.Create(&v).Error
 	})
 }
+
 func loadTest(db *gorm.DB, a Actor, id string, rev int) (TestDetail, error) {
 	var d TestDetail
 	if !evaluations(a) {
@@ -206,7 +246,9 @@ func loadTest(db *gorm.DB, a Actor, id string, rev int) (TestDetail, error) {
 	if rev == 0 {
 		rev = d.Test.CurrentRev
 	}
-	if err := lookup(repo.Scoped(db, a.Tenant).Where("test_id=? AND rev=? AND revoked_at IS NULL", id, rev).Take(&d.Version)); err != nil {
+	if err := lookup(
+		repo.Scoped(db, a.Tenant).Where("test_id=? AND rev=? AND revoked_at IS NULL", id, rev).Take(&d.Version),
+	); err != nil {
 		return TestDetail{}, err
 	}
 	if src := d.Version.SourceID; src != "" {
@@ -217,6 +259,8 @@ func loadTest(db *gorm.DB, a Actor, id string, rev int) (TestDetail, error) {
 	}
 	return d, nil
 }
+
+// Test rechecks the linked consent before returning a question.
 func (s *Service) Test(ctx context.Context, a Actor, id string, rev int) (TestDetail, error) {
 	d, err := loadTest(s.deps.Store.DB(ctx), a, id, rev)
 	if err == nil {
@@ -224,6 +268,8 @@ func (s *Service) Test(ctx context.Context, a Actor, id string, rev int) (TestDe
 	}
 	return d, err
 }
+
+// Tests lists the visible regression questions of one base.
 func (s *Service) Tests(ctx context.Context, a Actor, f Filter) (Page[repo.Test], error) {
 	db := s.deps.Store.DB(ctx)
 	if !evaluations(a) || !owned(db, a.Tenant, f.KB) {
@@ -231,6 +277,8 @@ func (s *Service) Tests(ctx context.Context, a Actor, f Filter) (Page[repo.Test]
 	}
 	return page(repo.Scoped(db, a.Tenant).Where("kb_id=?", f.KB), f, func(t repo.Test) repo.Row { return t.Row })
 }
+
+// SaveSuite validates members and cohort separation before freezing the set.
 func (s *Service) SaveSuite(ctx context.Context, a Actor, w Write, id string, p SuiteInput) (Receipt, error) {
 	if !evaluations(a) {
 		return Receipt{}, ErrDenied
@@ -257,7 +305,10 @@ func (s *Service) SaveSuite(ctx context.Context, a Actor, w Write, id string, p 
 			if json.Unmarshal(d.Version.Spec, &spec) != nil {
 				return Receipt{}, ErrConflict
 			}
-			for _, group := range []string{"q:" + quoteHash(spec.Question), "case:" + d.Test.CaseID, "group:" + spec.Group} {
+			for _, group := range []string{
+				"q:" + quoteHash(spec.Question),
+				"case:" + d.Test.CaseID, "group:" + spec.Group,
+			} {
 				if strings.HasSuffix(group, ":") {
 					continue
 				}
@@ -267,8 +318,9 @@ func (s *Service) SaveSuite(ctx context.Context, a Actor, w Write, id string, p 
 				cohorts[group] = spec.Cohort
 			}
 		}
-		suite := repo.Suite{Row: repo.NewRow(a.Tenant), Name: p.Name, KBID: p.KB, CurrentRev: 1}
+		var suite repo.Suite
 		if id == "" {
+			suite = repo.Suite{Row: repo.NewRow(a.Tenant), Name: p.Name, KBID: p.KB, CurrentRev: 1}
 			if err := tx.Create(&suite).Error; err != nil {
 				return Receipt{}, err
 			}
@@ -280,14 +332,26 @@ func (s *Service) SaveSuite(ctx context.Context, a Actor, w Write, id string, p 
 				return Receipt{}, ErrStale
 			}
 			suite.CurrentRev++
-			if err := cas(tx, &repo.Suite{}, suite.Row, map[string]any{"name": p.Name, "current_rev": suite.CurrentRev}); err != nil {
+			if err := cas(
+				tx,
+				&repo.Suite{},
+				suite.Row,
+				map[string]any{"name": p.Name, "current_rev": suite.CurrentRev},
+			); err != nil {
 				return Receipt{}, err
 			}
 		}
-		ver := repo.SuiteVersion{Row: repo.NewRow(a.Tenant), SuiteID: suite.ID, Rev: suite.CurrentRev, Members: data(p.Members), Hash: Fingerprint(p.Members)}
+		ver := repo.SuiteVersion{
+			Row:     repo.NewRow(a.Tenant),
+			SuiteID: suite.ID,
+			Rev:     suite.CurrentRev,
+			Members: data(p.Members),
+			Hash:    Fingerprint(p.Members),
+		}
 		return Receipt{suite.ID, ver.Rev}, tx.Create(&ver).Error
 	})
 }
+
 func loadSuite(db *gorm.DB, a Actor, id string, rev int) (SuiteDetail, error) {
 	var d SuiteDetail
 	if !evaluations(a) {
@@ -307,9 +371,13 @@ func loadSuite(db *gorm.DB, a Actor, id string, rev int) (SuiteDetail, error) {
 	}
 	return d, nil
 }
+
+// Suite returns the selected suite snapshot.
 func (s *Service) Suite(ctx context.Context, a Actor, id string, rev int) (SuiteDetail, error) {
 	return loadSuite(s.deps.Store.DB(ctx), a, id, rev)
 }
+
+// Suites lists test sets belonging to the selected knowledge base.
 func (s *Service) Suites(ctx context.Context, a Actor, f Filter) (Page[repo.Suite], error) {
 	db := s.deps.Store.DB(ctx)
 	if !evaluations(a) || !owned(db, a.Tenant, f.KB) {

@@ -503,6 +503,8 @@ definitions:
     type: object
   github_com_Tencent_WeKnora_internal_application_service_quality.Approval:
     properties:
+      relabel:
+        $ref: '#/definitions/github_com_Tencent_WeKnora_internal_application_service_quality.Member'
       revision:
         type: string
       to:
@@ -595,6 +597,8 @@ definitions:
       index:
         type: boolean
       studio:
+        type: boolean
+      withdrawal:
         type: boolean
     type: object
   github_com_Tencent_WeKnora_internal_application_service_quality.FeedbackQuery:
@@ -18812,6 +18816,33 @@ paths:
       summary: Test connection with raw credentials (no persistence)
       tags:
       - DataSource
+  /embed/{channel_id}/sessions/{session_id}/feedback-query:
+    post:
+      parameters:
+      - description: 嵌入渠道
+        in: path
+        name: channel_id
+        required: true
+        type: string
+      - description: 会话标识
+        in: path
+        name: session_id
+        required: true
+        type: string
+      - description: 助手消息列表
+        in: body
+        name: request
+        required: true
+        schema:
+          $ref: '#/definitions/github_com_Tencent_WeKnora_internal_application_service_quality.FeedbackQuery'
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/internal_handler.DataResponse'
+      summary: 批量读取已验证嵌入会话的本人评价
+      tags:
+      - Embed
   /embed/{channel_id}/sessions/{session_id}/messages/{message_id}/feedback:
     delete:
       parameters:

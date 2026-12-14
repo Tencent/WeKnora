@@ -1959,7 +1959,8 @@ func (s *Service) persistIMLastRequestState(ctx context.Context, sessionID, agen
 func (s *Service) executeQARequest(req *qaRequest) {
 	ctx := req.ctx
 	if s.feedback != nil && req.msg.UserID != "" && req.msg.MessageID != "" {
-		ctx = context.WithValue(ctx, feedbackOriginKey{}, feedbackOrigin{channel: req.channelID, event: req.msg.MessageID})
+		ctx = context.WithValue(ctx, feedbackOriginKey{},
+			feedbackOrigin{channel: req.channelID, event: req.msg.MessageID})
 	}
 	defer req.cancel()
 

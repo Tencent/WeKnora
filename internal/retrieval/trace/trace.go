@@ -14,6 +14,7 @@ import (
 	"time"
 )
 
+// Persisted schema version and encoded record size limits.
 const (
 	SchemaVersion = 1
 	OnlineBytes   = 128 << 10
@@ -21,6 +22,7 @@ const (
 	maxStages     = 128
 )
 
+// Evidence identifies a passage without carrying its text.
 type Evidence struct {
 	KB       string `json:"kb_id,omitempty"`
 	Document string `json:"knowledge_id,omitempty"`
@@ -29,6 +31,7 @@ type Evidence struct {
 	Kind     string `json:"kind,omitempty"`
 }
 
+// Node links a candidate decision to earlier stages of the invocation.
 type Node struct {
 	Evidence
 	ID      int      `json:"id"`
@@ -40,6 +43,7 @@ type Node struct {
 	Reason  string   `json:"reason,omitempty"`
 }
 
+// Score omits non-finite values that cannot be represented in JSON.
 func Score(v float64) *float64 {
 	if math.IsNaN(v) || math.IsInf(v, 0) {
 		return nil
@@ -47,6 +51,7 @@ func Score(v float64) *float64 {
 	return &v
 }
 
+// Stage records counts and optional bounded candidate decisions.
 type Stage struct {
 	Kind      string         `json:"kind"`
 	Branch    int            `json:"branch_id"`
@@ -61,6 +66,7 @@ type Stage struct {
 	Truncated bool           `json:"truncated,omitempty"`
 }
 
+// Invocation separates independent retrieval calls within one turn.
 type Invocation struct {
 	ID         int     `json:"id"`
 	Profile    string  `json:"profile"`
@@ -70,6 +76,7 @@ type Invocation struct {
 	Stages     []Stage `json:"stages"`
 }
 
+// Snapshot captures the recorded coverage and its completeness limits.
 type Snapshot struct {
 	Schema       int          `json:"schema_version"`
 	Coverage     string       `json:"coverage"`
@@ -82,6 +89,7 @@ type Snapshot struct {
 	SingleKB string `json:"single_owned_kb_id,omitempty"`
 }
 
+// Recorder serializes branch updates until the first terminal callback.
 type Recorder struct {
 	mu                                                    sync.Mutex
 	data                                                  Snapshot
@@ -116,7 +124,11 @@ func get(ctx context.Context) handle {
 	h, _ := ctx.Value(contextKey{}).(handle)
 	return h
 }
+
+// Enabled reports whether this request has a recorder.
 func Enabled(ctx context.Context) bool { return get(ctx).root != nil }
+
+// Detail reports whether per-candidate decisions are requested for this call.
 func Detail(ctx context.Context) bool {
 	h := get(ctx)
 	return h.root != nil && h.call > 0 && h.root.data.Coverage == "detail"
@@ -146,6 +158,7 @@ func Begin(ctx context.Context, profile, query string) context.Context {
 	return context.WithValue(ctx, contextKey{}, h)
 }
 
+// Branch assigns a fresh identity to a parallel search path.
 func Branch(ctx context.Context) context.Context {
 	h := get(ctx)
 	if h.root == nil {
@@ -195,6 +208,7 @@ func Scope(ctx context.Context, ownedKB string, targets, policy any) {
 	call.PolicyHash = r.hash(params)
 }
 
+// Personal prevents a turn with personalized context from being shared as diagnostics.
 func Personal(ctx context.Context) {
 	if r := get(ctx).root; r != nil {
 		r.mu.Lock()
@@ -231,6 +245,9 @@ func Record(ctx context.Context, s Stage, n int, makeNode func(int) Node, link f
 	r.stageCount++
 	s.Branch = h.branch
 	if r.data.Coverage == "detail" && makeNode != nil {
+		if capacity := min(n, r.maxRows, r.budget/96); capacity > 0 {
+			s.Nodes = make([]Node, 0, capacity)
+		}
 		for i := 0; i < n; i++ {
 			if i >= r.maxRows || r.budget <= 0 {
 				s.Truncated = true
@@ -263,16 +280,18 @@ func Record(ctx context.Context, s Stage, n int, makeNode func(int) Node, link f
 	c.Stages = append(c.Stages, s)
 }
 
+// Mark records a stage outcome without individual candidates.
 func Mark(ctx context.Context, kind, status string, in, out int) {
 	Record(ctx, Stage{Kind: kind, Status: status, Input: in, Output: out}, 0, nil, nil)
 }
 
+// Summary retains stage counts and drops candidate identities.
 func (s Snapshot) Summary() Snapshot {
 	s.Coverage = "summary"
 	calls := make([]Invocation, len(s.Calls))
 	for i, c := range s.Calls {
 		calls[i] = c
-		calls[i].Stages = nil
+		calls[i].Stages = make([]Stage, 0, len(c.Stages))
 		for _, stage := range c.Stages {
 			stage.Nodes = nil
 			calls[i].Stages = append(calls[i].Stages, stage)

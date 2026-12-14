@@ -2,11 +2,11 @@ package service
 
 import (
 	"context"
-
-	stderrors "errors"
 	"fmt"
 	"strings"
 	"time"
+
+	stderrors "errors"
 
 	"github.com/Tencent/WeKnora/internal/retrieval"
 
@@ -998,7 +998,8 @@ func (s *sessionService) runKnowledgeSearchPipeline(
 }
 
 func (s *sessionService) runRetrievalStages(ctx context.Context, chatManage *types.ChatManage,
-	searchEvents []types.EventType) ([]*types.SearchResult, error) {
+	searchEvents []types.EventType,
+) ([]*types.SearchResult, error) {
 	logger.Infof(ctx, "Trigger search event list: %v", searchEvents)
 
 	for _, event := range searchEvents {
@@ -1193,7 +1194,8 @@ func (s *sessionService) renderFallbackPrompt(ctx context.Context, chatManage *t
 // associated with the current pipeline. This gives the LLM visibility into KB contents
 // when vector/keyword search returns empty (e.g., broad browse queries).
 func (s *sessionService) buildKBDocumentListing(ctx context.Context, chatManage *types.ChatManage) string {
-	if types.PrivateEvaluation(ctx) && (len(chatManage.KnowledgeIDs) > 0 || chatManage.SearchTargets.HasRecallThresholdOverride()) {
+	if types.PrivateEvaluation(ctx) &&
+		(len(chatManage.KnowledgeIDs) > 0 || chatManage.SearchTargets.HasRecallThresholdOverride()) {
 		return ""
 	}
 	// Collect unique KB IDs from search targets

@@ -9,6 +9,7 @@ import (
 
 	"github.com/Tencent/WeKnora/internal/config"
 	"github.com/Tencent/WeKnora/internal/models/chat"
+	"github.com/Tencent/WeKnora/internal/retrieval/trace"
 	"github.com/Tencent/WeKnora/internal/types"
 	"github.com/Tencent/WeKnora/internal/types/interfaces"
 )
@@ -347,6 +348,7 @@ func (p *PluginQueryUnderstand) memoryBackground(ctx context.Context, chatManage
 	if memCtx.Empty() {
 		return ""
 	}
+	trace.Personal(ctx)
 
 	var b strings.Builder
 	b.WriteString("\n\n<asker_background note=\"背景仅用于消解指代和补全检索词，不要当作问题的一部分\">")

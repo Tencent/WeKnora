@@ -11,8 +11,10 @@ import (
 	"github.com/Tencent/WeKnora/internal/types"
 )
 
+// QualityHandler serves authenticated quality requests.
 type QualityHandler struct{ service *quality.Service }
 
+// NewQualityHandler binds the HTTP adapter to the quality service.
 func NewQualityHandler(service *quality.Service) *QualityHandler { return &QualityHandler{service} }
 
 // Strict decoding prevents an unsupported experimental option from silently
@@ -74,6 +76,9 @@ func (h *QualityHandler) QualityFeatures(c *gin.Context) {
 		return
 	}
 	f := quality.FeaturesFor(a.Tenant)
+	if !f.Feedback {
+		f.Withdrawal = h.service.HasVotes(c.Request.Context(), a)
+	}
 	if !a.Role.HasPermission(types.TenantRoleAdmin) {
 		f.Drafts = false
 		f.Apply = false

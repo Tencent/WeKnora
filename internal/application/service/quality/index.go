@@ -23,8 +23,14 @@ import (
 	"github.com/Tencent/WeKnora/internal/types"
 )
 
+// Fusion returns isolated experiment settings or the production fallback.
 type Fusion interface {
-	Fuse(context.Context, [][]*types.IndexWithScore, [][]*types.IndexWithScore, *types.RetrievalConfig) []*types.IndexWithScore
+	Fuse(
+		context.Context,
+		[][]*types.IndexWithScore,
+		[][]*types.IndexWithScore,
+		*types.RetrievalConfig,
+	) []*types.IndexWithScore
 }
 
 const maxSource = 256 << 10
@@ -35,18 +41,21 @@ func (s *Service) source(ctx context.Context, a Actor, scope Scope) (string, err
 	}
 	id := scope.Documents[0]
 	docs, err := s.deps.Documents.GetKnowledgeBatch(ctx, a.Tenant, []string{id})
-	if err != nil || len(docs) != 1 || docs[0] == nil || docs[0].TenantID != a.Tenant || docs[0].KnowledgeBaseID != scope.KBs[0] || docs[0].ID != id {
+	if err != nil || len(docs) != 1 || docs[0] == nil || docs[0].TenantID != a.Tenant ||
+		docs[0].KnowledgeBaseID != scope.KBs[0] ||
+		docs[0].ID != id {
 		return "", ErrMissing
 	}
 	doc := docs[0]
-	if doc.ParseStatus != "completed" || doc.EnableStatus != "enabled" || !doc.IsManual() && !allowed(strings.ToLower(doc.FileType), "txt", "md", "markdown") {
+	if doc.ParseStatus != "completed" || doc.EnableStatus != "enabled" ||
+		!doc.IsManual() && !allowed(strings.ToLower(doc.FileType), "txt", "md", "markdown") {
 		return "", ErrInvalid
 	}
 	reader, _, err := s.deps.Documents.GetKnowledgeFile(ctx, id)
 	if err != nil {
 		return "", err
 	}
-	defer reader.Close()
+	defer func() { _ = reader.Close() }()
 	raw, err := io.ReadAll(io.LimitReader(reader, maxSource+1))
 	if err != nil {
 		return "", err
@@ -71,7 +80,15 @@ func validVector(v []float32, dim int) bool {
 
 // One connection to a fresh private :memory: database per arm and attempt.
 // The SQLite retriever never receives a production DB or a live collection ID.
-func (s *Service) runIndex(ctx context.Context, a Actor, spec Spec, p Plan, f Frozen, ks []int, it repo.Item) (Result, error) {
+func (s *Service) runIndex(
+	ctx context.Context,
+	a Actor,
+	spec Spec,
+	p Plan,
+	f Frozen,
+	ks []int,
+	it repo.Item,
+) (Result, error) {
 	fusion, ok := s.deps.Runner.(Fusion)
 	if !ok || f.Index == nil {
 		return Result{}, ErrInvalid
@@ -88,25 +105,43 @@ func (s *Service) runIndex(ctx context.Context, a Actor, spec Spec, p Plan, f Fr
 	if json.Unmarshal(r.Manifest, &m) != nil || m.Files[spec.Scope.Documents[0]] != Fingerprint(source) {
 		return Result{}, ErrStale
 	}
-	parts, _ := chunker.SplitWithDiagnostics(source, chunker.SplitterConfig{ChunkSize: f.Index.Size, ChunkOverlap: f.Index.Overlap, Separators: []string{"\n\n", "\n", "。", " "}})
+	parts, _ := chunker.SplitWithDiagnostics(
+		source,
+		chunker.SplitterConfig{
+			ChunkSize:    f.Index.Size,
+			ChunkOverlap: f.Index.Overlap,
+			Separators:   []string{"\n\n", "\n", "。", " "},
+		},
+	)
 	if len(parts) == 0 || len(parts) > 128 {
 		return Result{}, ErrInvalid
 	}
-	ledger := repo.Resource{Row: repo.NewRow(a.Tenant), RunID: it.RunID, Arm: it.Arm, Backend: "sqlite_memory", Namespace: uuid.NewString(),
-		ResourceRef: it.ID, OwnershipToken: it.LeaseToken, State: "building", ExpiresAt: time.Now().UTC().Add(10 * time.Minute)}
+	ledger := repo.Resource{
+		Row:            repo.NewRow(a.Tenant),
+		RunID:          it.RunID,
+		Arm:            it.Arm,
+		Backend:        "sqlite_memory",
+		Namespace:      uuid.NewString(),
+		ResourceRef:    it.ID,
+		OwnershipToken: it.LeaseToken,
+		State:          "building",
+		ExpiresAt:      time.Now().UTC().Add(10 * time.Minute),
+	}
 	if err := s.deps.Store.DB(ctx).Create(&ledger).Error; err != nil {
 		return Result{}, err
 	}
 	defer func() {
 		cleanup, cancel := context.WithTimeout(context.Background(), 2*time.Second)
 		defer cancel()
-		repo.ByID(s.deps.Store.DB(cleanup), a.Tenant, ledger.ID).Where("ownership_token=? AND namespace=?", it.LeaseToken, ledger.Namespace).Delete(&repo.Resource{})
+		repo.ByID(s.deps.Store.DB(cleanup), a.Tenant, ledger.ID).
+			Where("ownership_token=? AND namespace=?", it.LeaseToken, ledger.Namespace).
+			Delete(&repo.Resource{})
 	}()
 	private, err := database.OpenSQLite(":memory:", &gorm.Config{Logger: logger.Default.LogMode(logger.Silent)})
 	if err != nil {
 		return Result{}, err
 	}
-	defer database.CloseDB(private)
+	defer func() { _ = database.CloseDB(private) }()
 	store := lite.NewSQLiteRetrieveEngineRepository(private)
 	if !private.Migrator().HasTable("lite_embeddings_fts") {
 		return Result{}, ErrConflict
@@ -148,14 +183,34 @@ func (s *Service) runIndex(ctx context.Context, a Actor, spec Spec, p Plan, f Fr
 			key := uuid.NewString()
 			lookup[key] = part
 			byID[key] = vectors[j]
-			indices = append(indices, &types.IndexInfo{ID: key, SourceID: key, ChunkID: key, SourceType: types.ChunkSourceType, KnowledgeID: docID, KnowledgeBaseID: ledger.Namespace, Content: part.Content, IsEnabled: true})
+			indices = append(
+				indices,
+				&types.IndexInfo{
+					ID:              key,
+					SourceID:        key,
+					ChunkID:         key,
+					SourceType:      types.ChunkSourceType,
+					KnowledgeID:     docID,
+					KnowledgeBaseID: ledger.Namespace,
+					Content:         part.Content,
+					IsEnabled:       true,
+				},
+			)
 		}
 		if err := store.BatchSave(ctx, indices, map[string]any{"embedding": byID}); err != nil {
 			return Result{}, err
 		}
 	}
 	cfg := p.Effective
-	hits, err := store.Retrieve(ctx, types.RetrieveParams{Query: p.Query, Embedding: qvec, KnowledgeBaseIDs: []string{ledger.Namespace}, TopK: cfg.EmbeddingTopK})
+	hits, err := store.Retrieve(
+		ctx,
+		types.RetrieveParams{
+			Query:            p.Query,
+			Embedding:        qvec,
+			KnowledgeBaseIDs: []string{ledger.Namespace},
+			TopK:             cfg.EmbeddingTopK,
+		},
+	)
 	if err != nil {
 		return Result{}, err
 	}
@@ -177,14 +232,34 @@ func (s *Service) runIndex(ctx context.Context, a Actor, spec Spec, p Plan, f Fr
 		if !ok || item.KnowledgeBaseID != ledger.Namespace {
 			return Result{}, ErrConflict
 		}
-		rows = append(rows, &types.SearchResult{ID: item.ChunkID, Content: part.Content, Score: item.Score, KnowledgeID: docID, KnowledgeBaseID: ledger.Namespace})
+		rows = append(
+			rows,
+			&types.SearchResult{
+				ID:              item.ChunkID,
+				Content:         part.Content,
+				Score:           item.Score,
+				KnowledgeID:     docID,
+				KnowledgeBaseID: ledger.Namespace,
+			},
+		)
 	}
 	if cfg.RerankEnabled && len(rows) > 0 {
 		model, err := s.deps.Models.GetRerankModel(ctx, cfg.RerankModelID)
 		if err != nil {
 			return Result{}, err
 		}
-		ranked := reranking.Rerank(ctx, model, p.Query, rows, reranking.Options{TopK: cfg.RerankTopK, Threshold: cfg.RerankThreshold, MaxCandidates: max(reranking.DefaultMaxCandidates, cfg.RerankTopK), FallbackMinScore: reranking.FallbackMinScore(true)})
+		ranked := reranking.Rerank(
+			ctx,
+			model,
+			p.Query,
+			rows,
+			reranking.Options{
+				TopK:             cfg.RerankTopK,
+				Threshold:        cfg.RerankThreshold,
+				MaxCandidates:    max(reranking.DefaultMaxCandidates, cfg.RerankTopK),
+				FallbackMinScore: reranking.FallbackMinScore(true),
+			},
+		)
 		if ranked.Diagnostics.Outcome == types.RerankOutcomeModelError {
 			return Result{}, ErrUnavailable
 		}
@@ -212,7 +287,8 @@ func mapRanges(source string, spec Spec, parts []chunker.Chunk) (Ranking, error)
 	id := spec.Scope.Documents[0]
 	rows := make(Ranking, len(parts))
 	for i, part := range parts {
-		if part.Start < 0 || part.End > len(chars) || part.End <= part.Start || part.Content != string(chars[part.Start:part.End]) {
+		if part.Start < 0 || part.End > len(chars) || part.End <= part.Start ||
+			part.Content != string(chars[part.Start:part.End]) {
 			return nil, ErrStale
 		}
 		rows[i] = []trace.Evidence{{Document: id, KB: spec.Scope.KBs[0]}}
@@ -230,7 +306,8 @@ func mapRanges(source string, spec Spec, parts []chunker.Chunk) (Ranking, error)
 				return nil, ErrStale
 			}
 			quote := string(chars[loc.Start:loc.End])
-			if quoteHash(quote) != anchor.QuoteHash || strings.Index(source, quote) != strings.LastIndex(source, quote) {
+			if quoteHash(quote) != anchor.QuoteHash ||
+				strings.Index(source, quote) != strings.LastIndex(source, quote) {
 				return nil, ErrStale
 			}
 			covered := make([]bool, loc.End-loc.Start)
@@ -239,7 +316,15 @@ func mapRanges(source string, spec Spec, parts []chunker.Chunk) (Ranking, error)
 					covered[j-loc.Start] = true
 				}
 				if !slices.Contains(covered, false) {
-					rows[i] = append(rows[i], trace.Evidence{Document: id, KB: spec.Scope.KBs[0], Chunk: anchor.Chunk, Revision: *anchor.Revision})
+					rows[i] = append(
+						rows[i],
+						trace.Evidence{
+							Document: id,
+							KB:       spec.Scope.KBs[0],
+							Chunk:    anchor.Chunk,
+							Revision: *anchor.Revision,
+						},
+					)
 					break
 				}
 			}

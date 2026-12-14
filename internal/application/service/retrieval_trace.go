@@ -10,7 +10,8 @@ import (
 )
 
 func traceRawPool(ctx context.Context, g *storeGroup, params []types.RetrieveParams,
-	phase string, rr *types.RetrieveResult, elapsed time.Duration) {
+	phase string, rr *types.RetrieveResult, elapsed time.Duration,
+) {
 	if !trace.Enabled(ctx) {
 		return
 	}
@@ -93,7 +94,8 @@ func traceFAQ(ctx context.Context, original, kept []*types.IndexWithScore) {
 }
 
 func traceMaterialized(ctx context.Context, in []*types.IndexWithScore, out []*types.SearchResult,
-	reasons map[*types.IndexWithScore]string, limit int) {
+	reasons map[*types.IndexWithScore]string, limit int,
+) {
 	if !trace.Enabled(ctx) {
 		return
 	}

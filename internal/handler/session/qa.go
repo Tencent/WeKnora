@@ -898,7 +898,8 @@ func (h *Handler) setupSSEStream(reqCtx *qaRequestContext, generateTitle bool, m
 		h.writeRunResumedEvent(reqCtx.ctx, reqCtx.sessionID, reqCtx.assistantMessage.ID, reqCtx.resume.Prompt.ID)
 	}
 
-	asyncCtx, streamCtx.capture = h.collector.Begin(asyncCtx, reqCtx.ctx, reqCtx.session, reqCtx.assistantMessage.ID, reqCtx.query, mode == qaModeAgent)
+	asyncCtx, streamCtx.capture = h.collector.Begin(asyncCtx, reqCtx.ctx, reqCtx.session,
+		reqCtx.assistantMessage.ID, reqCtx.query, mode == qaModeAgent)
 	streamCtx.asyncCtx = asyncCtx
 	if streamCtx.capture != nil {
 		eventBus.On(event.EventError, func(context.Context, event.Event) error { streamCtx.capture.Fail(); return nil })
@@ -907,7 +908,10 @@ func (h *Handler) setupSSEStream(reqCtx *qaRequestContext, generateTitle bool, m
 	h.setupStopEventHandler(eventBus, reqCtx.sessionID, reqCtx.session.TenantID, reqCtx.assistantMessage, cancel)
 
 	if streamCtx.capture != nil {
-		eventBus.On(event.EventStop, func(context.Context, event.Event) error { streamCtx.capture.Finish("stopped"); return nil })
+		eventBus.On(event.EventStop, func(context.Context, event.Event) error {
+			streamCtx.capture.Finish("stopped")
+			return nil
+		})
 	}
 
 	// Watch for stop events independently of the client SSE connection so a

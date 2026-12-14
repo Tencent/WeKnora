@@ -14,6 +14,7 @@ import (
 	"github.com/Tencent/WeKnora/internal/types"
 )
 
+// SharePreview summarizes the diagnostic coverage available for explicit consent.
 // Only this descriptor goes to the user. Neither the trace ID nor a candidate
 // can be supplied by the client.
 type SharePreview struct {
@@ -24,6 +25,7 @@ type SharePreview struct {
 	traces    []string
 }
 
+// PreviewShare checks the caller's answer and what may be shared.
 func (s *Service) PreviewShare(ctx context.Context, a Actor, session, message string) (SharePreview, error) {
 	if !FeaturesFor(a.Tenant).Feedback || a.Channel != "" {
 		return SharePreview{}, ErrMissing
@@ -35,11 +37,17 @@ func (s *Service) PreviewShare(ctx context.Context, a Actor, session, message st
 	p, _, err := previewFor(db, a, session, message)
 	return p, err
 }
+
 func previewFor(tx *gorm.DB, a Actor, session, message string) (SharePreview, types.JSON, error) {
 	hidden := SharePreview{Coverage: "redacted"}
 	var rows []repo.Trace
 	now := time.Now().UTC()
-	if err := repo.Scoped(tx, a.Tenant).Where("session_id=? AND message_id=? AND actor_key=? AND expires_at>?", session, message, a.key(), now).Order("created_at, id").Limit(9).Find(&rows).Error; err != nil {
+	if err := repo.Scoped(tx, a.Tenant).
+		Where("session_id=? AND message_id=? AND actor_key=? AND expires_at>?", session, message, a.key(), now).
+		Order("created_at, id").
+		Limit(9).
+		Find(&rows).
+		Error; err != nil {
 		return hidden, nil, err
 	}
 	if len(rows) == 0 {
@@ -57,7 +65,11 @@ func previewFor(tx *gorm.DB, a Actor, session, message string) (SharePreview, ty
 			return hidden, nil, nil
 		}
 		var details []repo.TraceDetail
-		if err := repo.Scoped(tx, a.Tenant).Where("trace_id=? AND expires_at>?", row.ID, now).Order("invocation_id").Find(&details).Error; err != nil {
+		if err := repo.Scoped(tx, a.Tenant).
+			Where("trace_id=? AND expires_at>?", row.ID, now).
+			Order("invocation_id").
+			Find(&details).
+			Error; err != nil {
 			return hidden, nil, err
 		}
 		var snap trace.Snapshot
@@ -92,7 +104,13 @@ func previewFor(tx *gorm.DB, a Actor, session, message string) (SharePreview, ty
 		p.traces = append(p.traces, row.ID)
 		snapshots = append(snapshots, snap)
 	}
-	p.ScopeHash = Fingerprint(scopes)
+	// Consent is for one disclosure level across the entire resumed answer.
+	if p.Coverage == "summary" {
+		for i := range snapshots {
+			snapshots[i] = snapshots[i].Summary()
+		}
+	}
+	p.ScopeHash = Fingerprint([]any{scopes, p.Coverage})
 	projected := data(snapshots)
 	if len(projected) > trace.OnlineBytes || !visibleProjection(tx, a.Tenant, kb, snapshots) {
 		return hidden, nil, nil
@@ -139,7 +157,12 @@ func visibleProjection(tx *gorm.DB, t uint64, kb string, snaps []trace.Snapshot)
 	}
 	if len(chunks) > 0 {
 		var rows []types.Chunk
-		if err := repo.Scoped(tx.Model(&types.Chunk{}), t).Select("id, knowledge_id, content_revision").Where("id IN ? AND knowledge_base_id=? AND is_enabled", slices.Collect(maps.Keys(chunks)), kb).Find(&rows).Error; err != nil || len(rows) != len(chunks) {
+		if err := repo.Scoped(tx.Model(&types.Chunk{}), t).
+			Select("id, knowledge_id, content_revision").
+			Where("id IN ? AND knowledge_base_id=? AND is_enabled", slices.Collect(maps.Keys(chunks)), kb).
+			Find(&rows).
+			Error; err != nil ||
+			len(rows) != len(chunks) {
 			return false
 		}
 		for _, r := range rows {
@@ -154,5 +177,10 @@ func visibleProjection(tx *gorm.DB, t uint64, kb string, snaps []trace.Snapshot)
 		return true
 	}
 	var count int64
-	return len(docs) <= 500 && repo.Scoped(tx.Model(&types.Knowledge{}), t).Where("id IN ? AND knowledge_base_id=?", slices.Collect(maps.Keys(docs)), kb).Count(&count).Error == nil && count == int64(len(docs))
+	return len(docs) <= 500 &&
+		repo.Scoped(tx.Model(&types.Knowledge{}), t).
+			Where("id IN ? AND knowledge_base_id=?", slices.Collect(maps.Keys(docs)), kb).
+			Count(&count).
+			Error == nil &&
+		count == int64(len(docs))
 }

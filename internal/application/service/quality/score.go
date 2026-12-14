@@ -9,6 +9,7 @@ import (
 	"github.com/Tencent/WeKnora/internal/types"
 )
 
+// Score omits non-finite values that cannot be represented in JSON.
 type Score struct {
 	Verdict string  `json:"verdict"`
 	K       int     `json:"k"`
@@ -21,22 +22,28 @@ type Score struct {
 	Covered []int   `json:"covered"`
 	Reason  string  `json:"reason,omitempty"`
 }
-type Ranking [][]trace.Evidence
-type Result struct {
-	Config   string  `json:"config_hash"`
-	Scope    string  `json:"scope_hash"`
-	Elapsed  int64   `json:"elapsed_ms"`
-	Calls    int     `json:"retrieval_calls"`
-	Score    Score   `json:"score"`
-	AtK      []Score `json:"at_k,omitempty"`
-	Rows     Ranking `json:"rows,omitempty"`
-	Answer   *Answer `json:"answer,omitempty"`
-	Degraded bool    `json:"degraded,omitempty"`
-}
+type (
+	// Ranking preserves all result positions, including unrelated and duplicate hits.
+	Ranking [][]trace.Evidence
+
+	// Result records observations for one arm without changing the test specification.
+	Result struct {
+		Config   string  `json:"config_hash"`
+		Scope    string  `json:"scope_hash"`
+		Elapsed  int64   `json:"elapsed_ms"`
+		Calls    int     `json:"retrieval_calls"`
+		Score    Score   `json:"score"`
+		AtK      []Score `json:"at_k,omitempty"`
+		Rows     Ranking `json:"rows,omitempty"`
+		Answer   *Answer `json:"answer,omitempty"`
+		Degraded bool    `json:"degraded,omitempty"`
+	}
+)
 
 func matches(e Anchor, row []trace.Evidence) bool {
 	return slices.ContainsFunc(row, func(n trace.Evidence) bool {
-		return n.Document == e.Document && (e.Chunk == "" || n.Chunk == e.Chunk && (e.Revision == nil || n.Revision == *e.Revision))
+		return n.Document == e.Document &&
+			(e.Chunk == "" || n.Chunk == e.Chunk && (e.Revision == nil || n.Revision == *e.Revision))
 	})
 }
 
@@ -119,7 +126,13 @@ func orderedRows(snapshot trace.Snapshot, kind string) (Ranking, string) {
 				}
 				for _, id := range node.Parents {
 					for _, e := range parents[id] {
-						if !slices.ContainsFunc(evidence, func(other trace.Evidence) bool { return other.Document == e.Document && other.Chunk == e.Chunk }) {
+						if !slices.ContainsFunc(
+							evidence,
+							func(other trace.Evidence) bool {
+								return other.Document == e.Document &&
+									other.Chunk == e.Chunk
+							},
+						) {
 							evidence = append(evidence, e)
 						}
 					}
@@ -142,6 +155,7 @@ func orderedRows(snapshot trace.Snapshot, kind string) (Ranking, string) {
 	}
 	return rows, ""
 }
+
 func evaluate(spec Spec, p ProbeResult, ks []int) Result {
 	rows, why := orderedRows(p.Trace, spec.Assert.Stage)
 	result := Result{Config: p.Hash, Calls: len(p.Trace.Calls), Rows: rows}

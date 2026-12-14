@@ -12,6 +12,7 @@ import (
 	"github.com/Tencent/WeKnora/internal/retrieval"
 )
 
+// Manifest fingerprints the visible corpus and model configuration for drift detection.
 // The live search stores have no common snapshot API. A matching revision
 // manifest detects drift but never grants automatic publication permission.
 type Manifest struct {
@@ -39,7 +40,13 @@ type chunkVersion struct {
 }
 
 func (s *Service) corpus(ctx context.Context, a Actor, id, profile string, models []string) (Manifest, error) {
-	m := Manifest{Consistency: "best_effort", Ready: true, Models: map[string]string{}, Scope: map[string]string{}, Engine: retrieval.Enabled(ctx, profile)}
+	m := Manifest{
+		Consistency: "best_effort",
+		Ready:       true,
+		Models:      map[string]string{},
+		Scope:       map[string]string{},
+		Engine:      retrieval.Enabled(ctx, profile),
+	}
 	kb, err := s.OwnKB(ctx, a.Tenant, id)
 	if err != nil {
 		return m, err
@@ -55,7 +62,9 @@ func (s *Service) corpus(ctx context.Context, a Actor, id, profile string, model
 		if err != nil || model == nil || model.ID != modelID {
 			return m, ErrMissing
 		}
-		m.Models[modelID] = Fingerprint([]any{model.ID, model.Type, model.Status, model.Name, model.Source, model.UpdatedAt})
+		m.Models[modelID] = Fingerprint(
+			[]any{model.ID, model.Type, model.Status, model.Name, model.Source, model.UpdatedAt},
+		)
 	}
 	h := sha256.New()
 	enc := json.NewEncoder(h)
@@ -63,14 +72,21 @@ func (s *Service) corpus(ctx context.Context, a Actor, id, profile string, model
 	if err != nil {
 		return m, err
 	}
-	if enc.Encode([]any{kb.ID, kb.Type, kb.EmbeddingModelID, kb.UpdatedAt, kb.VectorStoreID,
-		kb.ChunkingConfig, kb.FAQConfig, m.Models, m.Engine, defaults}) != nil {
+	if enc.Encode([]any{
+		kb.ID, kb.Type, kb.EmbeddingModelID, kb.UpdatedAt, kb.VectorStoreID,
+		kb.ChunkingConfig, kb.FAQConfig, m.Models, m.Engine, defaults,
+	}) != nil {
 		return m, ErrConflict
 	}
 	db := s.deps.Store.DB(ctx)
 	var docs []documentVersion
-	if err := repo.Scoped(db.Table("knowledges"), a.Tenant).Select("id, file_hash, parse_status, enable_status, embedding_model_id, updated_at").
-		Where("knowledge_base_id=? AND deleted_at IS NULL", id).Order("id").Limit(501).Find(&docs).Error; err != nil {
+	if err := repo.Scoped(db.Table("knowledges"), a.Tenant).
+		Select("id, file_hash, parse_status, enable_status, embedding_model_id, updated_at").
+		Where("knowledge_base_id=? AND deleted_at IS NULL", id).
+		Order("id").
+		Limit(501).
+		Find(&docs).
+		Error; err != nil {
 		return m, err
 	}
 	if len(docs) > 500 {
@@ -80,7 +96,8 @@ func (s *Service) corpus(ctx context.Context, a Actor, id, profile string, model
 	var tags []struct{ KnowledgeID, TagID string }
 	if err := db.Table("knowledge_tag_relations AS rel").Select("rel.knowledge_id, rel.tag_id").
 		Joins("JOIN knowledges AS k ON k.id=rel.knowledge_id").
-		Where("k.tenant_id=? AND k.knowledge_base_id=? AND k.deleted_at IS NULL", a.Tenant, id).Order("rel.knowledge_id, rel.tag_id").Limit(20001).Find(&tags).Error; err != nil {
+		Where("k.tenant_id=? AND k.knowledge_base_id=? AND k.deleted_at IS NULL", a.Tenant, id).
+		Order("rel.knowledge_id, rel.tag_id").Limit(20001).Find(&tags).Error; err != nil {
 		return m, err
 	}
 	if len(tags) > 20000 {
@@ -104,7 +121,7 @@ func (s *Service) corpus(ctx context.Context, a Actor, id, profile string, model
 	if err != nil {
 		return m, err
 	}
-	defer rows.Close()
+	defer func() { _ = rows.Close() }()
 	size := 0
 	for rows.Next() {
 		var row chunkVersion
@@ -129,6 +146,7 @@ func (s *Service) corpus(ctx context.Context, a Actor, id, profile string, model
 	m.Hash = hex.EncodeToString(h.Sum(nil))
 	return m, nil
 }
+
 func (s *Service) current(ctx context.Context, a Actor, r repo.Run) (bool, error) {
 	var frozen Manifest
 	if json.Unmarshal(r.Manifest, &frozen) != nil {
@@ -144,7 +162,8 @@ func (s *Service) current(ctx context.Context, a Actor, r repo.Run) (bool, error
 	}
 	if r.Mode == "quick_answer" {
 		var f Frozen
-		if json.Unmarshal(r.Baseline, &f) != nil || f.Generation == "" || f.Generation != answerFingerprint(s.deps.Runner) {
+		if json.Unmarshal(r.Baseline, &f) != nil || f.Generation == "" ||
+			f.Generation != answerFingerprint(s.deps.Runner) {
 			return false, nil
 		}
 	}

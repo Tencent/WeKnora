@@ -12,7 +12,8 @@ const result = props.item.result!
 const answer = result.answer
 const expect = spec.expect
 const decision = ref('inconclusive')
-const round = ref(1)
+const latest = props.item.review_round || 0
+const round = ref(latest || 1)
 const behavior = ref('')
 const facts = ref((expect.required_facts || []).map(() => false))
 const grounded = ref(facts.value.slice())
@@ -81,7 +82,8 @@ function save() {
         <button type="button" class="link" :disabled="!a.chunk_id || busy" @click="inspect(a)">{{ a.chunk_id }}</button>
       </div>
       <div class="qs-grid">
-        <label>{{ l('复核轮次', 'Review round') }}<input v-model.number="round" type="number" min="1" max="10" required /></label>
+        <label>{{ l('复核轮次', 'Review round') }}<input v-model.number="round" type="number" :min="latest || 1" :max="Math.min(10,latest+1)" required /></label>
+        <p class="qs-muted">{{ l('首轮出现分歧时可进入下一轮。复核需要两位不同评审员在同一轮给出一致判断。', 'Start a new round for disputed results. A new round requires matching findings from two different reviewers.') }}</p>
         <label>{{ l('结论', 'Decision') }}<select v-model="decision"><option v-for="v in ['inconclusive','pass','fail']" :key="v">{{ v }}</option></select></label>
       </div>
       <p v-if="error" role="alert">{{ error }}</p>

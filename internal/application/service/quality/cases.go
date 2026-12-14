@@ -15,6 +15,7 @@ import (
 	"github.com/Tencent/WeKnora/internal/types"
 )
 
+// Filter restricts a cursor page to an authorized subset of records.
 type Filter struct {
 	KB        string `form:"kb_id"`
 	State     string `form:"status"`
@@ -30,6 +31,8 @@ type cursor struct {
 	At time.Time
 	ID string
 }
+
+// Page carries an ordered batch and a continuation cursor.
 type Page[T any] struct {
 	Rows []T    `json:"rows"`
 	Next string `json:"next,omitempty"`
@@ -66,6 +69,7 @@ func admin(a Actor) bool {
 	return a.Channel == "" && a.Role.HasPermission(types.TenantRoleAdmin) && FeaturesFor(a.Tenant).Studio
 }
 
+// Cases lists cases for a single owned knowledge base.
 func (s *Service) Cases(ctx context.Context, a Actor, f Filter) (Page[repo.Case], error) {
 	db := s.deps.Store.DB(ctx)
 	if !admin(a) || !owned(db, a.Tenant, f.KB) {
@@ -76,7 +80,10 @@ func (s *Service) Cases(ctx context.Context, a Actor, f Filter) (Page[repo.Case]
 		visible = visible.Where("q.projection_state=?", f.Source)
 	}
 	q := repo.Scoped(db, a.Tenant).Where("kb_id=? AND EXISTS (?)", f.KB, visible)
-	for column, v := range map[string]string{"severity": f.Severity, "diagnosis": f.Diagnosis, "status": f.State, "symptom": f.Symptom, "assignee_id": f.Assignee} {
+	for column, v := range map[string]string{
+		"severity": f.Severity, "diagnosis": f.Diagnosis,
+		"status": f.State, "symptom": f.Symptom, "assignee_id": f.Assignee,
+	} {
 		if v != "" {
 			q = q.Where(column+" = ?", v)
 		}
@@ -91,7 +98,8 @@ func (s *Service) Cases(ctx context.Context, a Actor, f Filter) (Page[repo.Case]
 	}
 	var owners []struct{ CaseID, OwnerID, Original string }
 	if err := liveSources(db, a.Tenant).Select("q.case_id,s.user_id AS owner_id,f.actor_key AS original").
-		Joins("JOIN sessions AS s ON s.id=f.session_id AND s.tenant_id=f.tenant_id").Where("q.case_id IN ?", ids).Scan(&owners).Error; err != nil {
+		Joins("JOIN sessions AS s ON s.id=f.session_id AND s.tenant_id=f.tenant_id").
+		Where("q.case_id IN ?", ids).Scan(&owners).Error; err != nil {
 		return Page[repo.Case]{}, err
 	}
 	visibleIDs := map[string]bool{}
@@ -104,6 +112,7 @@ func (s *Service) Cases(ctx context.Context, a Actor, f Filter) (Page[repo.Case]
 	return out, nil
 }
 
+// Submission contains only the fields released by the person sharing a vote.
 type Submission struct {
 	ID         string     `json:"id"`
 	State      string     `json:"projection_state"`
@@ -111,6 +120,8 @@ type Submission struct {
 	Content    types.JSON `json:"submission,omitempty"`
 	Projection types.JSON `json:"projection,omitempty"`
 }
+
+// Detail reports whether per-candidate decisions are requested for this call.
 type Detail struct {
 	Case     repo.Case    `json:"case"`
 	Sources  []Submission `json:"sources"`
@@ -138,6 +149,7 @@ func requireCase(tx *gorm.DB, a Actor, id string) (repo.Case, []repo.Source, err
 	return c, sources, nil
 }
 
+// Case reads a case after checking current visibility of its sources.
 func (s *Service) Case(ctx context.Context, a Actor, id string, evidence bool) (Detail, error) {
 	db := s.deps.Store.DB(ctx)
 	c, sources, err := requireCase(db, a, id)
@@ -145,7 +157,12 @@ func (s *Service) Case(ctx context.Context, a Actor, id string, evidence bool) (
 		return Detail{}, err
 	}
 	out := Detail{Case: c}
-	if err := repo.Scoped(db, a.Tenant).Where("case_id=?", id).Order("seq DESC").Limit(100).Find(&out.Timeline).Error; err != nil {
+	if err := repo.Scoped(db, a.Tenant).
+		Where("case_id=?", id).
+		Order("seq DESC").
+		Limit(100).
+		Find(&out.Timeline).
+		Error; err != nil {
 		return Detail{}, err
 	}
 	for _, src := range sources {
@@ -166,26 +183,47 @@ func (s *Service) Case(ctx context.Context, a Actor, id string, evidence bool) (
 	return out, nil
 }
 
+// Triage describes the classification, ownership and evidence for a case.
 type Triage struct {
 	Assignee  *string   `json:"assignee_id,omitempty"`
 	Diagnosis *string   `json:"diagnosis,omitempty"`
 	Severity  *string   `json:"severity,omitempty"`
 	Expected  *[]Anchor `json:"expected,omitempty"`
 }
+
+// Transition requests a case state change against a known revision.
 type Transition struct {
 	To     string `json:"to"`
 	Reason string `json:"reason,omitempty"`
 	Ref    string `json:"ref_id,omitempty"`
 }
 
+// Triage updates the classification and validates evidence against live records.
 func (s *Service) Triage(ctx context.Context, a Actor, w Write, id string, p Triage) (Receipt, error) {
 	if (p == Triage{}) || p.Severity != nil && !allowed(*p.Severity, "low", "normal", "high", "critical") ||
-		p.Diagnosis != nil && !allowed(*p.Diagnosis, "insufficient", "scope", "chunk", "recall", "fusion", "rerank", "budget", "citation", "answer", "content", "service", "permission", "unknown") {
+		p.Diagnosis != nil &&
+			!allowed(
+				*p.Diagnosis,
+				"insufficient",
+				"scope",
+				"chunk",
+				"recall",
+				"fusion",
+				"rerank",
+				"budget",
+				"citation",
+				"answer",
+				"content",
+				"service",
+				"permission",
+				"unknown",
+			) {
 		return Receipt{}, ErrInvalid
 	}
 	if p.Assignee != nil && *p.Assignee != "" {
 		m, err := s.deps.Members.GetMembership(ctx, *p.Assignee, a.Tenant)
-		if err != nil || m == nil || m.Status != types.TenantMemberStatusActive || !m.Role.HasPermission(types.TenantRoleAdmin) {
+		if err != nil || m == nil || m.Status != types.TenantMemberStatusActive ||
+			!m.Role.HasPermission(types.TenantRoleAdmin) {
 			return Receipt{}, ErrMissing
 		}
 	}
@@ -220,7 +258,17 @@ func (s *Service) Triage(ctx context.Context, a Actor, w Write, id string, p Tri
 		if p.Expected != nil {
 			c.Expected = data(*p.Expected)
 		}
-		if err := cas(tx, &repo.Case{}, c.Row, map[string]any{"assignee_id": c.AssigneeID, "severity": c.Severity, "diagnosis": c.Diagnosis, "expected": c.Expected}); err != nil {
+		if err := cas(
+			tx,
+			&repo.Case{},
+			c.Row,
+			map[string]any{
+				"assignee_id": c.AssigneeID,
+				"severity":    c.Severity,
+				"diagnosis":   c.Diagnosis,
+				"expected":    c.Expected,
+			},
+		); err != nil {
 			return Receipt{}, err
 		}
 		c.Version++
@@ -228,6 +276,7 @@ func (s *Service) Triage(ctx context.Context, a Actor, w Write, id string, p Tri
 	})
 }
 
+// TransitionCase applies a permitted transition and records it in the timeline.
 func (s *Service) TransitionCase(ctx context.Context, a Actor, w Write, id string, p Transition) (Receipt, error) {
 	var checked repo.Row
 	if p.To == "resolved" {
@@ -245,11 +294,30 @@ func (s *Service) TransitionCase(ctx context.Context, a Actor, w Write, id strin
 		if c.Version != w.Version {
 			return Receipt{}, ErrStale
 		}
-		if len(p.Ref) > 36 || !allowed(p.Reason, "", "duplicate", "not_knowledge", "invalid", "regression", "failed", "verified", "reopen") {
+		if len(p.Ref) > 36 ||
+			!allowed(
+				p.Reason,
+				"",
+				"duplicate",
+				"not_knowledge",
+				"invalid",
+				"regression",
+				"failed",
+				"verified",
+				"reopen",
+			) {
 			return Receipt{}, ErrInvalid
 		}
 		next := map[string][]string{
-			"open": {"triaged", "dismissed"}, "triaged": {"fixing", "dismissed"}, "fixing": {"verifying", "dismissed"}, "verifying": {"fixing", "resolved"}, "resolved": {"open"}, "dismissed": {"open"},
+			"open": {
+				"triaged",
+				"dismissed",
+			},
+			"triaged":   {"fixing", "dismissed"},
+			"fixing":    {"verifying", "dismissed"},
+			"verifying": {"fixing", "resolved"},
+			"resolved":  {"open"},
+			"dismissed": {"open"},
 		}
 		if !allowed(p.To, next[c.Status]...) {
 			return Receipt{}, ErrConflict
@@ -280,7 +348,9 @@ func (s *Service) TransitionCase(ctx context.Context, a Actor, w Write, id strin
 				state = "verified"
 				c.OpenKey = nil
 			}
-			if err := lookup(repo.ByID(tx, a.Tenant, p.Ref).Where("case_id=? AND state=?", id, state).Take(&rep)); err != nil {
+			if err := lookup(
+				repo.ByID(tx, a.Tenant, p.Ref).Where("case_id=? AND state=?", id, state).Take(&rep),
+			); err != nil {
 				return Receipt{}, ErrConflict
 			}
 			if p.To == "resolved" {
@@ -297,9 +367,15 @@ func (s *Service) TransitionCase(ctx context.Context, a Actor, w Write, id strin
 				return Receipt{}, ErrConflict
 			}
 			if sh.Include {
-				key := Fingerprint([]string{c.KBID, sh.ScopeHash, strings.Join(strings.Fields(sh.Question), " "), c.Symptom})
+				key := Fingerprint(
+					[]string{c.KBID, sh.ScopeHash, strings.Join(strings.Fields(sh.Question), " "), c.Symptom},
+				)
 				var n int64
-				if err := repo.Scoped(tx.Model(&repo.Case{}), a.Tenant).Where("kb_id=? AND open_key=?", c.KBID, key).Count(&n).Error; err != nil || n != 0 {
+				if err := repo.Scoped(tx.Model(&repo.Case{}), a.Tenant).
+					Where("kb_id=? AND open_key=?", c.KBID, key).
+					Count(&n).
+					Error; err != nil ||
+					n != 0 {
 					return Receipt{}, ErrConflict
 				}
 				c.OpenKey = &key

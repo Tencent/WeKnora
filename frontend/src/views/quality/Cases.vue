@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { computed, onMounted, reactive, ref } from 'vue'
-import type { Anchor, Detail, Incident, Proposal, RepairView, Test } from '@/api/quality'
+import type { Anchor, Detail, Incident, Member, Proposal, RepairView, Test, TestDetail } from '@/api/quality'
 import { diagnostics, levels, pathID, useWorkspace } from './workspace'
 import { reasons } from './useLabels'
 import TraceView from './TraceView.vue'
@@ -112,6 +112,25 @@ function propose(suggest = false) {
       .map(v => ({ test_id: v.id, rev: v.current_rev, required: true }))
     await send(path(c.id) + '/repairs', { ...proposal.value, evidence: c.expected || [], required_tests: required }, c.version)
     await show(c.id)
+  })
+}
+function reapprove(v: RepairView, member: Member) {
+  void run(async () => {
+    const url = '/tests/' + pathID(member.test_id)
+    const [pinned, latest] = await Promise.all([
+      read<TestDetail>(url + '?rev=' + member.rev), read<TestDetail>(url),
+    ])
+    if (latest.snapshot.rev <= member.rev) {
+      error.value = l('先在回归评测中打开该题，仅更新证据并保存新版本。', 'Edit only the evidence and save a new revision in Evaluations first.')
+      return
+    }
+    const diff = [latest.snapshot.spec.question, 'v' + member.rev + ' → v' + latest.snapshot.rev,
+      JSON.stringify(pinned.snapshot.spec.expect.evidence), JSON.stringify(latest.snapshot.spec.expect.evidence)]
+    if (!window.confirm([l('核实新证据并解除旧复测关联？请重新保存套件并复测。', 'Approve new evidence and unlink prior verification? Update the suite and verify again.'), ...diff].join('\n'))) return
+    await send('/repairs/' + pathID(v.repair.id) + '/transitions', {
+      to: 'relabel', revision: v.current.revision, relabel: { ...member, required:true, rev:latest.snapshot.rev },
+    }, v.repair.version)
+    await show(incident.value!.id)
   })
 }
 function transition(r: RepairView, to: string) {
@@ -226,6 +245,11 @@ function transition(r: RepairView, to: string) {
             <div v-if="v.repair.draft?.original" class="quote danger">− {{ v.repair.draft.original }}</div>
             <div v-if="v.repair.draft" class="quote">＋ {{ v.repair.draft.text }}</div>
             <small>{{ v.repair.draft?.base_rev?.slice(0,10) }} → {{ v.current.revision?.slice(0,10) }} · {{ v.current.ready ? l('可用','Ready') : l('未就绪','Not ready') }}</small>
+            <div v-for="m in v.repair.required_tests" :key="m.test_id" class="qs-line">
+              <small>{{ l('必测题', 'Required') }} · {{ m.test_id }} · v{{ m.rev }}</small>
+              <button v-if="v.repair.state === 'applied' && incident.status === 'verifying'" class="link"
+                :disabled="busy" @click="reapprove(v,m)">{{ l('核准新证据版本', 'Reapprove evidence') }}</button>
+            </div>
             <div class="qs-line">
               <button v-for="key in actions[v.repair.state]" :key="key" :disabled="busy" @click="transition(v,key)">→ {{ key }}</button>
               <button v-if="features.apply && v.repair.state === 'reviewed' && v.repair.draft?.original && ['chunk','wiki'].includes(v.repair.kind)" :disabled="busy" @click="transition(v, 'apply')">{{ l('写入已审批的修改', 'Apply approved edit') }}</button>

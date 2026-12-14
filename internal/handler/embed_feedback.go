@@ -10,7 +10,20 @@ import (
 	"github.com/Tencent/WeKnora/internal/types"
 )
 
+// SetAnswerFeedback installs the session-bound feedback service.
 func (h *EmbedChannelHandler) SetAnswerFeedback(s *quality.Service) { h.quality = s }
+
+// EmbedFeedbackQuery godoc
+// @Summary 批量读取已验证嵌入会话的本人评价
+// @Tags Embed
+// @Param channel_id path string true "嵌入渠道"
+// @Param session_id path string true "会话标识"
+// @Param request body quality.FeedbackQuery true "助手消息列表"
+// @Success 200 {object} handler.DataResponse
+// @Router /embed/{channel_id}/sessions/{session_id}/feedback-query [post]
+func (h *EmbedChannelHandler) EmbedFeedbackQuery(c *gin.Context) {
+	h.EmbedFeedback(c)
+}
 
 // EmbedFeedback godoc
 // @Summary 提交或撤回已验证嵌入会话的本人评价
@@ -28,7 +41,7 @@ func (h *EmbedChannelHandler) EmbedFeedback(c *gin.Context) {
 	ctx := c.Request.Context()
 	ch, ok := middleware.EmbedChannelFromContext(ctx)
 	p, auth := types.PrincipalFromContext(ctx)
-	if !ok || !auth || h.quality == nil || !quality.FeaturesFor(ch.TenantID).Embed || types.PrincipalAuthSourceFromContext(ctx) != types.AuthSourceEmbed ||
+	if !ok || !auth || h.quality == nil || types.PrincipalAuthSourceFromContext(ctx) != types.AuthSourceEmbed ||
 		p.Type != types.PrincipalEmbedUser && p.Type != types.PrincipalEmbedSession {
 		qualityResponse(c, 0, nil, quality.ErrMissing)
 		return

@@ -2,12 +2,11 @@ package chatpipeline
 
 import (
 	"context"
-
-	"github.com/Tencent/WeKnora/internal/retrieval/trace"
-
 	"fmt"
 	"strings"
 	"sync"
+
+	"github.com/Tencent/WeKnora/internal/retrieval/trace"
 
 	"github.com/Tencent/WeKnora/internal/retrieval"
 
@@ -70,7 +69,8 @@ func (p *PluginSearch) OnEvent(ctx context.Context,
 	if trace.Enabled(ctx) {
 		retrieval.ObserveScope(ctx, chatManage.SearchTargets, []any{
 			chatManage.EmbeddingTopK, chatManage.VectorThreshold, chatManage.KeywordThreshold, chatManage.RerankModelID,
-			chatManage.RerankTopK, chatManage.RerankThreshold, chatManage.DisableVectorMatch, chatManage.DisableKeywordsMatch,
+			chatManage.RerankTopK, chatManage.RerankThreshold,
+			chatManage.DisableVectorMatch, chatManage.DisableKeywordsMatch,
 		})
 		if chatManage.WebSearchEnabled || len(chatManage.History) > 0 {
 			trace.Personal(ctx)
@@ -576,6 +576,7 @@ func (p *PluginSearch) searchByTargets(
 						}
 						recordError(fmt.Errorf("knowledge base %s has no keyword fallback: %w", target.KnowledgeBaseID, err))
 					}
+					trace.Mark(ctx, "embedding", "degraded", len(targets), len(searchableTargets))
 					pipelineWarn(ctx, "Search", "group_embed_degrade_keyword", map[string]interface{}{
 						"model_key":        modelKey,
 						"kb_id":            targets[0].KnowledgeBaseID,
@@ -666,6 +667,9 @@ func (p *PluginSearch) searchByTargets(
 	pipelineInfo(ctx, "Search", "kb_result_summary", map[string]interface{}{
 		"total_hits": len(results),
 	})
+	if firstErr != nil {
+		trace.Mark(ctx, "targets", "partial", len(chatManage.SearchTargets), len(results))
+	}
 	return results, firstErr
 }
 

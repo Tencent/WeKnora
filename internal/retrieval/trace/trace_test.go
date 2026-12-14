@@ -42,7 +42,13 @@ func TestScopeCanOnlyNarrow(t *testing.T) {
 	for _, id := range []string{"a", "b", "a"} {
 		Scope(c, id, id, 1)
 	}
-	Record(c, Stage{Kind: "test", Input: 2, Output: 1}, 2, func(int) Node { panic("summary must not build detail") }, nil)
+	Record(
+		c,
+		Stage{Kind: "test", Input: 2, Output: 1},
+		2,
+		func(int) Node { panic("summary must not build detail") },
+		nil,
+	)
 	s, _ := r.Seal()
 	if s.SingleKB != "" || s.Calls[0].Stages[0].Output != 1 {
 		t.Fatal("mixed scope")

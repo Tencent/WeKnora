@@ -26,20 +26,27 @@ func qualityFixture(t *testing.T) (*Service, *gorm.DB, Actor) {
 	require.NoError(t, database.RunMigrationsWithOptions("", database.MigrationOptions{SQLiteDBPath: path}))
 	db, err := database.OpenSQLite(path, &gorm.Config{})
 	require.NoError(t, err)
-	t.Cleanup(func() { database.CloseDB(db) })
+	t.Cleanup(func() { require.NoError(t, database.CloseDB(db)) })
 	for _, stmt := range []string{
 		"INSERT INTO tenants (id,name,business) VALUES (41,'demo','test')",
 		"INSERT INTO users (id,username,email,password_hash,tenant_id) VALUES ('user','tester','local','x',41)",
 		"INSERT INTO tenant_members (user_id,tenant_id,role) VALUES ('user',41,'admin')",
 		"INSERT INTO sessions (id,tenant_id,user_id,owner_auth_source) VALUES ('s',41,'user','web')",
-		"INSERT INTO messages (id,request_id,session_id,role,content,is_completed) VALUES ('m','r','s','assistant','never-copy',true),('u','r','s','user','secret',true),('i','r','s','assistant','pending',false)",
-		"INSERT INTO knowledge_bases (id,name,tenant_id,embedding_model_id,summary_model_id) VALUES ('kb','kb',41,'e','s')",
+		"INSERT INTO messages (id,request_id,session_id,role,content,is_completed) " +
+			"VALUES " +
+			"('m','r','s','assistant','never-copy',true),('u','r','s','user','secret'," +
+			"true),('i','r','s','assistant','pending',false)",
+		"INSERT INTO knowledge_bases " +
+			"(id,name,tenant_id,embedding_model_id,summary_model_id) VALUES " +
+			"('kb','kb',41,'e','s')",
 	} {
 		require.NoError(t, db.Exec(stmt).Error)
 	}
 	store := repo.New(db)
-	return New(Dependencies{Store: store, Collector: NewCollector(store)}), db, Actor{Tenant: 41, User: "user", Role: types.TenantRoleAdmin}
+	svc := New(Dependencies{Store: store, Collector: NewCollector(store)})
+	return svc, db, Actor{Tenant: 41, User: "user", Role: types.TenantRoleAdmin}
 }
+
 func TestConsentReceiptAndWithdrawal(t *testing.T) {
 	s, db, a := qualityFixture(t)
 	ctx := context.Background()
@@ -94,6 +101,7 @@ func TestConsentReceiptAndWithdrawal(t *testing.T) {
 	require.Equal(t, 3, second.Version)
 	require.NoError(t, sweepExpired(db, time.Now().UTC().Add(100*day)))
 }
+
 func TestProjectTraceAndEraseDeletedMessage(t *testing.T) {
 	s, db, a := qualityFixture(t)
 	ctx := context.Background()
@@ -103,13 +111,17 @@ func TestProjectTraceAndEraseDeletedMessage(t *testing.T) {
 	tr, r := trace.Start(ctx, TraceKey(a.Tenant), false, false)
 	tr = trace.Begin(tr, "quick", "not-persisted")
 	trace.Scope(tr, "kb", []string{"kb"}, 1)
-	capture := &Capture{collector: q, recorder: r, row: repo.Trace{Row: repo.NewRow(41), Source: "web", ActorKey: a.key(), SessionID: "s", MessageID: "m"}}
+	capture := &Capture{
+		collector: q,
+		recorder:  r,
+		row:       repo.Trace{Row: repo.NewRow(41), Source: "web", ActorKey: a.key(), SessionID: "s", MessageID: "m"},
+	}
 	capture.Finish("completed")
 	capture.Finish("failed")
 	require.Len(t, q.q, 1)
 	b := <-q.q
 	require.NotContains(t, string(b.row.Summary), "not-persisted")
-	require.NoError(t, db.Transaction(func(tx *gorm.DB) error { return persistTrace(tx, b) }))
+	require.NoError(t, db.Transaction(func(tx *gorm.DB) error { return persistTrace(tx, &b) }))
 	p, err := s.PreviewShare(ctx, a, "s", "m")
 	require.NoError(t, err)
 	require.True(t, p.Available)
@@ -129,4 +141,45 @@ func TestProjectTraceAndEraseDeletedMessage(t *testing.T) {
 	var n int64
 	require.NoError(t, db.Model(&repo.Trace{}).Count(&n).Error)
 	require.Zero(t, n)
+}
+
+func TestResumeDoesNotShareMoreThanThePreview(t *testing.T) {
+	s, db, a := qualityFixture(t)
+	ctx := context.Background()
+	_, err := s.SetSampling(ctx, a, Write{"sample", 0}, Sampling{"sampled"})
+	require.NoError(t, err)
+	q := s.deps.Collector
+	add := func(detail bool) {
+		c, r := trace.Start(ctx, TraceKey(a.Tenant), detail, false)
+		c = trace.Begin(c, "agent_tool", "secret")
+		trace.Scope(c, "kb", []string{"kb"}, 1)
+		trace.Record(c, trace.Stage{Kind: "vector", Input: 1, Output: 1}, 1, func(int) trace.Node {
+			return trace.Node{Score: trace.Score(.81), Out: 1}
+		}, nil)
+		h := Capture{
+			collector: q,
+			recorder:  r,
+			row: repo.Trace{
+				Row:       repo.NewRow(a.Tenant),
+				Source:    "web",
+				ActorKey:  a.key(),
+				SessionID: "s",
+				MessageID: "m",
+			},
+		}
+		h.Finish("completed")
+		q.flush(ctx, <-q.q)
+	}
+	add(true)
+	initial, projection, err := previewFor(db, a, "s", "m")
+	require.NoError(t, err)
+	require.Equal(t, "detail", initial.Coverage)
+	require.Contains(t, string(projection), "0.81")
+	add(false)
+	mixed, projection, err := previewFor(db, a, "s", "m")
+	require.NoError(t, err)
+	require.Equal(t, "summary", mixed.Coverage)
+	require.NotContains(t, string(projection), "nodes")
+	require.NotContains(t, string(projection), "0.81")
+	require.NotEqual(t, initial.ScopeHash, mixed.ScopeHash)
 }

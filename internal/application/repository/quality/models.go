@@ -6,6 +6,7 @@ import (
 	"github.com/Tencent/WeKnora/internal/types"
 )
 
+// Row identifies a versioned record within one tenant.
 type Row struct {
 	TenantID  uint64    `json:"-" gorm:"column:tenant_id;primaryKey;autoIncrement:false"`
 	ID        string    `json:"id" gorm:"column:id;primaryKey;autoIncrement:false"`
@@ -14,6 +15,7 @@ type Row struct {
 	UpdatedAt time.Time `json:"updated_at" gorm:"column:updated_at"`
 }
 
+// Trace stores a bounded summary for one execution of an assistant turn.
 type Trace struct {
 	Row
 	SessionID     string     `json:"session_id" gorm:"column:session_id"`
@@ -28,8 +30,10 @@ type Trace struct {
 	ExpiresAt     time.Time  `json:"expires_at" gorm:"column:expires_at"`
 }
 
+// TableName maps Trace to the retrieval_traces table.
 func (Trace) TableName() string { return "retrieval_traces" }
 
+// TraceDetail holds a short-lived, text-free decision graph for one invocation.
 type TraceDetail struct {
 	Row
 	TraceID       string    `json:"trace_id" gorm:"column:trace_id"`
@@ -39,8 +43,10 @@ type TraceDetail struct {
 	ExpiresAt     time.Time `json:"expires_at" gorm:"column:expires_at"`
 }
 
+// TableName maps TraceDetail to the retrieval_trace_details table.
 func (TraceDetail) TableName() string { return "retrieval_trace_details" }
 
+// Feedback records one actor's current vote or withdrawal tombstone.
 type Feedback struct {
 	Row
 	SessionID  string     `json:"session_id" gorm:"column:session_id"`
@@ -53,8 +59,10 @@ type Feedback struct {
 	ExpiresAt  time.Time  `json:"expires_at" gorm:"column:expires_at"`
 }
 
+// TableName maps Feedback to the answer_feedback table.
 func (Feedback) TableName() string { return "answer_feedback" }
 
+// Case tracks triage and verification for one knowledge base.
 type Case struct {
 	Row
 	KBID       string     `json:"kb_id" gorm:"column:kb_id"`
@@ -67,8 +75,10 @@ type Case struct {
 	OpenKey    *string    `json:"-" gorm:"column:open_key"`
 }
 
+// TableName maps Case to the quality_cases table.
 func (Case) TableName() string { return "quality_cases" }
 
+// Source ties the consented projection to the exact version of the vote.
 type Source struct {
 	Row
 	CaseID           string     `json:"case_id" gorm:"column:case_id"`
@@ -82,8 +92,10 @@ type Source struct {
 	RevokedAt        *time.Time `json:"revoked_at" gorm:"column:revoked_at"`
 }
 
+// TableName maps Source to the quality_case_sources table.
 func (Source) TableName() string { return "quality_case_sources" }
 
+// Event records an auditable case or repair transition.
 type Event struct {
 	Row
 	CaseID     string `json:"case_id" gorm:"column:case_id"`
@@ -96,8 +108,10 @@ type Event struct {
 	ReasonCode string `json:"reason_code" gorm:"column:reason_code"`
 }
 
+// TableName maps Event to the quality_case_events table.
 func (Event) TableName() string { return "quality_case_events" }
 
+// Operation binds an idempotency key to a request fingerprint and receipt.
 type Operation struct {
 	Row
 	ActorKey      string    `json:"-" gorm:"column:actor_key"`
@@ -110,8 +124,10 @@ type Operation struct {
 	ExpiresAt     time.Time `json:"expires_at" gorm:"column:expires_at"`
 }
 
+// TableName maps Operation to the quality_operations table.
 func (Operation) TableName() string { return "quality_operations" }
 
+// Test holds the mutable head of a regression question.
 type Test struct {
 	Row
 	KBID       string `json:"kb_id" gorm:"column:kb_id"`
@@ -120,8 +136,10 @@ type Test struct {
 	CurrentRev int    `json:"current_rev" gorm:"column:current_rev"`
 }
 
+// TableName maps Test to the quality_tests table.
 func (Test) TableName() string { return "quality_tests" }
 
+// TestVersion freezes the scope, assertions and evidence of a regression question.
 type TestVersion struct {
 	Row
 	TestID     string     `json:"test_id" gorm:"column:test_id"`
@@ -133,8 +151,10 @@ type TestVersion struct {
 	RevokedAt  *time.Time `json:"revoked_at" gorm:"column:revoked_at"`
 }
 
+// TableName maps TestVersion to the quality_test_versions table.
 func (TestVersion) TableName() string { return "quality_test_versions" }
 
+// Suite tracks the latest revision of a named test set.
 type Suite struct {
 	Row
 	KBID       string `json:"kb_id" gorm:"column:kb_id"`
@@ -142,8 +162,10 @@ type Suite struct {
 	CurrentRev int    `json:"current_rev" gorm:"column:current_rev"`
 }
 
+// TableName maps Suite to the quality_suites table.
 func (Suite) TableName() string { return "quality_suites" }
 
+// SuiteVersion pins each member to a specific question revision.
 type SuiteVersion struct {
 	Row
 	SuiteID string     `json:"suite_id" gorm:"column:suite_id"`
@@ -152,8 +174,10 @@ type SuiteVersion struct {
 	Hash    string     `json:"hash" gorm:"column:hash"`
 }
 
+// TableName maps SuiteVersion to the quality_suite_versions table.
 func (SuiteVersion) TableName() string { return "quality_suite_versions" }
 
+// Run persists a frozen evaluation plan, its deadline and its verdict.
 type Run struct {
 	Row
 	KBID          string     `json:"kb_id" gorm:"column:kb_id"`
@@ -178,25 +202,30 @@ type Run struct {
 	Deadline      time.Time  `json:"deadline" gorm:"column:deadline"`
 }
 
+// TableName maps Run to the quality_runs table.
 func (Run) TableName() string { return "quality_runs" }
 
+// Item represents one execution of one question, arm and repetition.
 type Item struct {
 	Row
-	RunID      string     `json:"run_id" gorm:"column:run_id"`
-	TestID     string     `json:"test_id" gorm:"column:test_id"`
-	TestRev    int        `json:"test_rev" gorm:"column:test_rev"`
-	Arm        string     `json:"arm" gorm:"column:arm"`
-	RepeatNo   int        `json:"repeat_no" gorm:"column:repeat_no"`
-	Status     string     `json:"status" gorm:"column:status"`
-	Attempt    int        `json:"attempt" gorm:"column:attempt"`
-	LeaseToken string     `json:"-" gorm:"column:lease_token"`
-	LeaseUntil *time.Time `json:"lease_until" gorm:"column:lease_until"`
-	Result     types.JSON `json:"result" gorm:"column:result"`
-	ErrorCode  string     `json:"error_code" gorm:"column:error_code"`
+	ReviewRound int        `json:"review_round,omitempty" gorm:"-"`
+	RunID       string     `json:"run_id" gorm:"column:run_id"`
+	TestID      string     `json:"test_id" gorm:"column:test_id"`
+	TestRev     int        `json:"test_rev" gorm:"column:test_rev"`
+	Arm         string     `json:"arm" gorm:"column:arm"`
+	RepeatNo    int        `json:"repeat_no" gorm:"column:repeat_no"`
+	Status      string     `json:"status" gorm:"column:status"`
+	Attempt     int        `json:"attempt" gorm:"column:attempt"`
+	LeaseToken  string     `json:"-" gorm:"column:lease_token"`
+	LeaseUntil  *time.Time `json:"lease_until" gorm:"column:lease_until"`
+	Result      types.JSON `json:"result" gorm:"column:result"`
+	ErrorCode   string     `json:"error_code" gorm:"column:error_code"`
 }
 
+// TableName maps Item to the quality_run_items table.
 func (Item) TableName() string { return "quality_run_items" }
 
+// Slot serializes runs for a tenant across workers.
 type Slot struct {
 	Row
 	SlotType   string    `json:"slot_type" gorm:"column:slot_type"`
@@ -207,8 +236,10 @@ type Slot struct {
 	LeaseUntil time.Time `json:"lease_until" gorm:"column:lease_until"`
 }
 
+// TableName maps Slot to the quality_run_slots table.
 func (Slot) TableName() string { return "quality_run_slots" }
 
+// Review records a single reviewer's findings in one round.
 type Review struct {
 	Row
 	ItemID        string     `json:"item_id" gorm:"column:item_id"`
@@ -220,8 +251,10 @@ type Review struct {
 	ExpiresAt     time.Time  `json:"expires_at" gorm:"column:expires_at"`
 }
 
+// TableName maps Review to the quality_item_reviews table.
 func (Review) TableName() string { return "quality_item_reviews" }
 
+// Repair binds a case to the old and applied target revisions.
 type Repair struct {
 	Row
 	CaseID            string     `json:"case_id" gorm:"column:case_id"`
@@ -236,8 +269,10 @@ type Repair struct {
 	ReviewerID        string     `json:"reviewer_id" gorm:"column:reviewer_id"`
 }
 
+// TableName maps Repair to the quality_repairs table.
 func (Repair) TableName() string { return "quality_repairs" }
 
+// Resource registers the owner and expiry of a temporary index experiment.
 type Resource struct {
 	Row
 	RunID          string    `json:"run_id" gorm:"column:run_id"`
@@ -250,8 +285,10 @@ type Resource struct {
 	ExpiresAt      time.Time `json:"expires_at" gorm:"column:expires_at"`
 }
 
+// TableName maps Resource to the quality_experiment_resources table.
 func (Resource) TableName() string { return "quality_experiment_resources" }
 
+// ChannelReceipt ties an IM event to its original questioner and assistant answer.
 type ChannelReceipt struct {
 	Row
 	ChannelID  string    `json:"channel_id" gorm:"column:channel_id"`
@@ -263,11 +300,14 @@ type ChannelReceipt struct {
 	ExpiresAt  time.Time `json:"expires_at" gorm:"column:expires_at"`
 }
 
+// TableName maps ChannelReceipt to the quality_channel_receipts table.
 func (ChannelReceipt) TableName() string { return "quality_channel_receipts" }
 
+// Setting stores tenant-specific online capture preferences.
 type Setting struct {
 	Row
 	Mode string `json:"mode" gorm:"column:mode"`
 }
 
+// TableName maps Setting to the quality_settings table.
 func (Setting) TableName() string { return "quality_settings" }

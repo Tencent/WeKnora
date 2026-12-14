@@ -11,7 +11,10 @@ import (
 func TestQualityAtKPreservesUnrelatedAndRepeatedRows(t *testing.T) {
 	c := trace.Evidence{Document: "C"}
 	rows := Ranking{{{Document: "A"}}, {{Document: "B"}}, {c}, {c}}
-	spec := Spec{Assert: Assertion{Match: "all_groups"}, Expect: Expectation{Evidence: EvidenceSet{All: []Group{{Any: []Anchor{{Document: "C"}}}}}}}
+	spec := Spec{
+		Assert: Assertion{Match: "all_groups"},
+		Expect: Expectation{Evidence: EvidenceSet{All: []Group{{Any: []Anchor{{Document: "C"}}}}}},
+	}
 	require.False(t, scoreAt(spec, rows, 2).Hit)
 	score := scoreAt(spec, rows, 3)
 	require.Equal(t, 1., score.Recall)

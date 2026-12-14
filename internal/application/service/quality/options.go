@@ -7,6 +7,7 @@ import (
 	"github.com/Tencent/WeKnora/internal/types"
 )
 
+// Overrides distinguishes omitted settings from explicit zero values.
 type Overrides struct {
 	EmbeddingTopK    *int     `json:"embedding_top_k,omitempty"`
 	RerankTopK       *int     `json:"rerank_top_k,omitempty"`
@@ -20,6 +21,7 @@ type Overrides struct {
 	KeywordWeight    *float64 `json:"rrf_keyword_weight,omitempty"`
 }
 
+// Policy holds the effective retrieval settings for one profile.
 type Policy struct {
 	types.RetrievalConfig
 	Mode          string `json:"mode"`
@@ -33,8 +35,11 @@ func assign[T any](target *T, value *T) {
 	}
 }
 
-func finiteBetween(x float64, min, max float64) bool { return x >= min && x <= max && !math.IsNaN(x) }
+func finiteBetween(x float64, lower, upper float64) bool {
+	return x >= lower && x <= upper && !math.IsNaN(x)
+}
 
+// Apply validates overrides and identifies adjustments made by the profile.
 func (p *Policy) Apply(o Overrides, profile string, explicit bool) ([]string, error) {
 	assign(&p.EmbeddingTopK, o.EmbeddingTopK)
 	assign(&p.RerankTopK, o.RerankTopK)

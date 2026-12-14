@@ -88,10 +88,10 @@ async function save(vote: Feedback['vote']) {
 </script>
 
 <template>
-  <div v-if="state" class="quality-vote">
-    <button type="button" :aria-label="label('有帮助', 'Helpful')" :aria-pressed="state.vote === 'up'"
+  <div v-if="state && (!state.withdraw_only || state.vote)" class="quality-vote">
+    <button v-if="!state.withdraw_only" type="button" :aria-label="label('有帮助', 'Helpful')" :aria-pressed="state.vote === 'up'"
       :disabled="busy" @click="save(state.vote === 'up' ? '' : 'up')"><ThumbUpIcon /></button>
-    <button type="button" :aria-label="label('没有帮助', 'Not helpful')" :aria-pressed="state.vote === 'down'"
+    <button v-if="!state.withdraw_only" type="button" :aria-label="label('没有帮助', 'Not helpful')" :aria-pressed="state.vote === 'down'"
       :disabled="busy" @click="state.vote === 'down' ? save('') : down()"><ThumbDownIcon /></button>
     <span v-if="state.share_state === 'shared'">{{ label('已分享', 'Shared') }}</span>
     <button v-if="state.vote" type="button" class="withdraw" :disabled="busy" @click="save('')">

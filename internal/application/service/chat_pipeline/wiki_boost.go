@@ -2,7 +2,6 @@ package chatpipeline
 
 import (
 	"context"
-
 	"sort"
 
 	"github.com/Tencent/WeKnora/internal/retrieval"

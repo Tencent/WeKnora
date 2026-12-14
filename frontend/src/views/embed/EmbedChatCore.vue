@@ -73,7 +73,7 @@
               :embed-session-sig="sessionSig"
               :embed-visitor-id="visitorId"
             />
-            <AnswerFeedback v-if="feedback && feedbackID(session)" embed :id="feedbackID(session)" question="" />
+            <AnswerFeedback v-if="feedbackID(session)" embed :id="feedbackID(session)" question="" />
             <FollowUpSuggestions v-if="!session.suggestionsDismissed"
               :suggestion-set="session.suggestionSet as any"
               :loading="Boolean(session.suggestionLoading)"
@@ -315,7 +315,8 @@ const {
   onMessagesLoaded: loadPersistedFollowUps,
 })
 providePromptDock(messagesList)
-provideFeedback(messagesList, () => props.feedback ? {
+// Existing ratings remain withdrawable when the channel stops accepting new votes.
+provideFeedback(messagesList, () => props.sessionSig ? {
   session: props.sessionId,
   identity: props.visitorId || props.sessionId,
   embed: { root: '/api/v1/embed/' + encodeURIComponent(props.channelId), headers: embedSessionHeaders(props.token, props.sessionSig, props.visitorId) },

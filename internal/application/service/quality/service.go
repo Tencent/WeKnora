@@ -23,6 +23,7 @@ import (
 	"github.com/Tencent/WeKnora/internal/types/interfaces"
 )
 
+// Public errors carry stable codes without SQL, model or user data.
 var (
 	ErrInvalid     = errors.New("invalid_quality_request")
 	ErrDenied      = errors.New("quality_access_denied")
@@ -33,7 +34,9 @@ var (
 	ErrBusy        = errors.New("quality_busy")
 )
 
+// Features describes the capabilities enabled for one tenant.
 type Features struct {
+	Withdrawal bool `json:"withdrawal,omitempty"`
 	Drafts     bool `json:"drafts"`
 	Apply      bool `json:"apply"`
 	Studio     bool `json:"studio"`
@@ -45,6 +48,7 @@ type Features struct {
 	IM         bool `json:"im"`
 }
 
+// FeaturesFor resolves dependent feature flags for the selected tenant.
 // Tenant filters are checked server-side on every request, including workers.
 func FeaturesFor(tenant uint64) Features {
 	if tenant == 0 {
@@ -62,11 +66,21 @@ func FeaturesFor(tenant uint64) Features {
 	studio := enabled("STUDIO")
 	feedback := enabled("FEEDBACK")
 	evaluation := studio && enabled("EVALUATION")
-	return Features{Drafts: evaluation && enabled("DRAFTS"), Apply: evaluation && enabled("APPLY"), Studio: studio, Feedback: feedback, Evaluation: evaluation,
-		Answers: evaluation && enabled("ANSWERS"), Index: evaluation && enabled("INDEX"),
-		Embed: feedback && enabled("EMBED"), IM: feedback && enabled("IM")}
+	return Features{
+		Drafts: evaluation &&
+			enabled("DRAFTS"),
+		Apply:      evaluation && enabled("APPLY"),
+		Studio:     studio,
+		Feedback:   feedback,
+		Evaluation: evaluation,
+		Answers:    evaluation && enabled("ANSWERS"),
+		Index:      evaluation && enabled("INDEX"),
+		Embed:      feedback && enabled("EMBED"),
+		IM:         feedback && enabled("IM"),
+	}
 }
 
+// Dependencies groups the production adapters used by the quality service.
 type Dependencies struct {
 	dig.In
 	Store     *repo.Store
@@ -85,6 +99,8 @@ type Dependencies struct {
 	Users     interfaces.UserService
 	Audit     interfaces.AuditLogService
 }
+
+// Service coordinates authorized feedback, diagnosis and evaluation.
 type Service struct {
 	deps    Dependencies
 	mu      sync.Mutex
@@ -94,10 +110,18 @@ type Service struct {
 	done    chan struct{}
 }
 
+// New constructs the service without starting its dispatcher.
 func New(d Dependencies) *Service {
-	return &Service{deps: d, probes: make(map[uint64]int), pending: make(chan struct{}, 1), stop: make(chan struct{}), done: make(chan struct{})}
+	return &Service{
+		deps:    d,
+		probes:  make(map[uint64]int),
+		pending: make(chan struct{}, 1),
+		stop:    make(chan struct{}),
+		done:    make(chan struct{}),
+	}
 }
 
+// Actor identifies a verified Web principal or a channel-scoped voter.
 type Actor struct {
 	Tenant  uint64
 	User    string
@@ -126,6 +150,7 @@ func (s *Service) Web(ctx context.Context, role types.TenantRole) (Actor, error)
 	return Actor{Tenant: t, User: uid, Role: m.Role}, nil
 }
 
+// OwnKB requires an owned, non-temporary document or FAQ base.
 func (s *Service) OwnKB(ctx context.Context, tenant uint64, id string) (*types.KnowledgeBase, error) {
 	if id == "" || len(id) > 36 {
 		return nil, ErrInvalid
@@ -138,6 +163,7 @@ func (s *Service) OwnKB(ctx context.Context, tenant uint64, id string) (*types.K
 	return kb, nil
 }
 
+// Fingerprint hashes structured configuration for reproducibility checks.
 func Fingerprint(value any) string {
 	raw, err := json.Marshal(value)
 	if err != nil {
@@ -147,6 +173,7 @@ func Fingerprint(value any) string {
 	return hex.EncodeToString(hash[:])
 }
 
+// TraceKey derives a tenant-specific HMAC key or disables online capture.
 func TraceKey(tenant uint64) []byte {
 	key := os.Getenv("WEKNORA_QUALITY_FINGERPRINT_KEY")
 	if len(key) < 32 {

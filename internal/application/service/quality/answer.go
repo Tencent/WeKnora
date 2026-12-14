@@ -9,7 +9,9 @@ import (
 	"github.com/Tencent/WeKnora/internal/retrieval/trace"
 )
 
+// Answer contains the generated text and references matched to the model input.
 type Answer struct {
+	Sent      bool             `json:"sent"`
 	Text      string           `json:"text"`
 	Fallback  bool             `json:"fallback"`
 	Truncated bool             `json:"truncated"`
@@ -18,6 +20,7 @@ type Answer struct {
 	Invalid   int              `json:"invalid_citations"`
 }
 
+// Generator runs an isolated answer through the production generation pipeline.
 // Generation is coupled to the production pipeline implementation, never a
 // second prompt builder or an agent with tools.
 type Generator interface {
@@ -31,6 +34,7 @@ func answerFingerprint(r Runner) string {
 	}
 	return ""
 }
+
 func (s *Service) runAnswer(ctx context.Context, a Actor, spec Spec, p Plan, f Frozen, ks []int) (Result, error) {
 	g, ok := s.deps.Runner.(Generator)
 	if !ok || g.GenerationHash() != f.Generation {
@@ -58,6 +62,7 @@ func (s *Service) runAnswer(ctx context.Context, a Actor, spec Spec, p Plan, f F
 			}
 		}
 		if reason == "" && sent {
+			answer.Sent = true
 			for _, row := range rows {
 				if len(row) == 0 || row[0].KB != snapshot.SingleKB {
 					return Result{}, ErrMissing
@@ -68,7 +73,8 @@ func (s *Service) runAnswer(ctx context.Context, a Actor, spec Spec, p Plan, f F
 	}
 	for _, citation := range modelcontext.PublicChunkReferences(answer.Text) {
 		i := slices.IndexFunc(answer.Sources, func(e trace.Evidence) bool {
-			return e.Chunk != "" && e.Chunk == citation.ChunkID && (citation.KnowledgeBaseID == "" || citation.KnowledgeBaseID == e.KB)
+			return e.Chunk != "" && e.Chunk == citation.ChunkID &&
+				(citation.KnowledgeBaseID == "" || citation.KnowledgeBaseID == e.KB)
 		})
 		if i < 0 {
 			answer.Invalid++

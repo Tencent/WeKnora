@@ -13,6 +13,7 @@ import (
 	"gorm.io/gorm/clause"
 
 	repo "github.com/Tencent/WeKnora/internal/application/repository/quality"
+	"github.com/Tencent/WeKnora/internal/logger"
 	"github.com/Tencent/WeKnora/internal/types"
 )
 
@@ -32,6 +33,8 @@ func (s *Service) wake() {
 	default:
 	}
 }
+
+// Start dispatches persisted work and recovers expired leases.
 func (s *Service) Start() {
 	go func() {
 		defer close(s.done)
@@ -51,6 +54,8 @@ func (s *Service) Start() {
 	}()
 	s.wake()
 }
+
+// Close stops new dispatch and waits briefly for the loop to exit.
 func (s *Service) Close() error {
 	close(s.stop)
 	select {
@@ -60,42 +65,53 @@ func (s *Service) Close() error {
 		return errors.New("quality dispatcher shutdown timed out")
 	}
 }
+
 func dbClock(tx *gorm.DB) (time.Time, error) {
 	var unix int64
 	q := "SELECT floor(extract(epoch FROM clock_timestamp()))::bigint"
-	if tx.Dialector.Name() == "sqlite" {
+	if tx.Name() == "sqlite" {
 		q = "SELECT CAST(strftime('%s','now') AS INTEGER)"
 	}
 	err := tx.Raw(q).Scan(&unix).Error
 	return time.Unix(unix, 0).UTC(), err
 }
+
 func itemsFor(tx *gorm.DB, r repo.Run) *gorm.DB {
 	return repo.Scoped(tx.Model(&repo.Item{}), r.TenantID).Where("run_id=?", r.ID)
 }
+
 func release(tx *gorm.DB, r repo.Run) error {
 	return repo.Scoped(tx, r.TenantID).Where("run_id=?", r.ID).Delete(&repo.Slot{}).Error
 }
+
 func terminate(tx *gorm.DB, r repo.Run, status, reason string) error {
 	if err := cas(tx, &repo.Run{}, r.Row, map[string]any{"status": status, "verdict": "blocked"}); err != nil {
 		return err
 	}
 	if err := itemsFor(tx, r).Where("status IN ?", []string{"pending", "running"}).Updates(map[string]any{
-		"status": status, "error_code": reason, "lease_token": "", "lease_until": nil}).Error; err != nil {
+		"status": status, "error_code": reason, "lease_token": "", "lease_until": nil,
+	}).Error; err != nil {
 		return err
 	}
 	return release(tx, r)
 }
+
 func (s *Service) dispatch(ctx context.Context) {
 	db := s.deps.Store.DB(ctx)
 	var runs []repo.Run
-	if err := db.Where("status IN ?", []string{"queued", "running", "cancelling"}).Order("updated_at").Limit(100).Find(&runs).Error; err != nil {
+	if err := db.Where("status IN ?", []string{"queued", "running", "cancelling"}).
+		Order("updated_at").
+		Limit(100).
+		Find(&runs).
+		Error; err != nil {
 		return
 	}
 	for _, r := range runs {
 		if ctx.Err() != nil {
 			return
 		}
-		if r.Status == "cancelling" || time.Now().After(r.Deadline) || !FeaturesFor(r.TenantID).Evaluation || !owned(db, r.TenantID, r.KBID) {
+		if r.Status == "cancelling" || time.Now().After(r.Deadline) || !FeaturesFor(r.TenantID).Evaluation ||
+			!owned(db, r.TenantID, r.KBID) {
 			status, why := "cancelled", "cancelled"
 			if r.Status != "cancelling" {
 				status, why = "failed", "disabled_or_deadline"
@@ -104,7 +120,14 @@ func (s *Service) dispatch(ctx context.Context) {
 			continue
 		}
 		var items []repo.Item
-		if err := itemsFor(db, r).Where("status IN ?", []string{"pending", "running"}).Order("created_at,id").Limit(1).Find(&items).Error; err != nil {
+		if err := itemsFor(
+			db,
+			r,
+		).Where("status IN ?", []string{"pending", "running"}).
+			Order("created_at,id").
+			Limit(1).
+			Find(&items).
+			Error; err != nil {
 			continue
 		}
 		if len(items) == 0 {
@@ -119,9 +142,16 @@ func (s *Service) dispatch(ctx context.Context) {
 		// An enqueue failure is recoverable. In particular Lite can exit
 		// between commit and this call. Persistent claims arbitrate duplicates.
 		task := asynq.NewTask(types.TypeQualityEvaluate, data(t))
-		_, _ = s.deps.Tasks.Enqueue(task, asynq.Queue(types.QueueMaintenance), asynq.TaskID("quality-"+item.ID+"-"+strconv.Itoa(item.Attempt)), asynq.Timeout(6*time.Minute), asynq.MaxRetry(0))
+		_, _ = s.deps.Tasks.Enqueue(
+			task,
+			asynq.Queue(types.QueueMaintenance),
+			asynq.TaskID("quality-"+item.ID+"-"+strconv.Itoa(item.Attempt)),
+			asynq.Timeout(6*time.Minute),
+			asynq.MaxRetry(0),
+		)
 	}
 }
+
 func (s *Service) owner(ctx context.Context, r repo.Run) (context.Context, Actor, error) {
 	a := Actor{Tenant: r.TenantID, User: r.OwnerID}
 	f := FeaturesFor(a.Tenant)
@@ -133,7 +163,8 @@ func (s *Service) owner(ctx context.Context, r repo.Run) (context.Context, Actor
 		return ctx, a, ErrDenied
 	}
 	m, err := s.deps.Members.GetMembership(ctx, a.User, a.Tenant)
-	if err != nil || m == nil || m.Status != types.TenantMemberStatusActive || !m.Role.HasPermission(types.TenantRoleAdmin) {
+	if err != nil || m == nil || m.Status != types.TenantMemberStatusActive ||
+		!m.Role.HasPermission(types.TenantRoleAdmin) {
 		return ctx, a, ErrDenied
 	}
 	tenant, err := s.deps.Tenants.GetTenantByID(ctx, a.Tenant)
@@ -147,7 +178,10 @@ func (s *Service) owner(ctx context.Context, r repo.Run) (context.Context, Actor
 	ctx = context.WithValue(ctx, types.TenantInfoContextKey, tenant)
 	ctx = context.WithValue(ctx, types.UserContextKey, u)
 	ctx = types.WithCaller(ctx, types.Caller{TenantID: a.Tenant, UserID: a.User, Role: a.Role})
-	ctx = types.WithPrincipal(ctx, types.Principal{Type: types.PrincipalWebUser, ID: a.User, ActingVia: "quality:" + r.ID})
+	ctx = types.WithPrincipal(
+		ctx,
+		types.Principal{Type: types.PrincipalWebUser, ID: a.User, ActingVia: "quality:" + r.ID},
+	)
 	if _, err := s.OwnKB(ctx, a.Tenant, r.KBID); err != nil {
 		return ctx, a, err
 	}
@@ -159,21 +193,35 @@ func (s *Service) owner(ctx context.Context, r repo.Run) (context.Context, Actor
 func claim(tx *gorm.DB, t ticket) (repo.Run, repo.Item, error) {
 	var r repo.Run
 	var it repo.Item
-	if err := repo.ByID(tx.Clauses(clause.Locking{Strength: "UPDATE"}), t.Tenant, t.Run).Where("status IN ?", []string{"queued", "running"}).Take(&r).Error; err != nil {
+	if err := repo.ByID(tx.Clauses(clause.Locking{Strength: "UPDATE"}), t.Tenant, t.Run).
+		Where("status IN ?", []string{"queued", "running"}).
+		Take(&r).
+		Error; err != nil {
 		return r, it, err
 	}
 	now, err := dbClock(tx)
 	if err != nil || now.After(r.Deadline) {
 		return r, it, ErrConflict
 	}
-	if err := itemsFor(tx, r).Where("status IN ?", []string{"pending", "running"}).Order("created_at,id").Take(&it).Error; err != nil {
+	if err := itemsFor(
+		tx,
+		r,
+	).Where("status IN ?", []string{"pending", "running"}).
+		Order("created_at,id").
+		Take(&it).
+		Error; err != nil {
 		return r, it, err
 	}
 	if it.TestID != t.Test || it.RepeatNo != t.Repeat || it.LeaseUntil != nil && it.LeaseUntil.After(now) {
 		return r, it, ErrConflict
 	}
 	if it.Attempt >= 3 {
-		return r, repo.Item{}, cas(tx, &repo.Item{}, it.Row, map[string]any{"status": "failed", "error_code": "attempt_limit", "lease_token": "", "lease_until": nil})
+		return r, repo.Item{}, cas(
+			tx,
+			&repo.Item{},
+			it.Row,
+			map[string]any{"status": "failed", "error_code": "attempt_limit", "lease_token": "", "lease_until": nil},
+		)
 	}
 	if r.Status == "queued" {
 		if err := cas(tx, &repo.Run{}, r.Row, map[string]any{"status": "running"}); err != nil {
@@ -184,7 +232,12 @@ func claim(tx *gorm.DB, t ticket) (repo.Run, repo.Item, error) {
 	}
 	token := uuid.NewString()
 	until := now.Add(lease)
-	err = cas(tx, &repo.Item{}, it.Row, map[string]any{"lease_until": until, "lease_token": token, "attempt": it.Attempt + 1, "status": "running"})
+	err = cas(
+		tx,
+		&repo.Item{},
+		it.Row,
+		map[string]any{"lease_until": until, "lease_token": token, "attempt": it.Attempt + 1, "status": "running"},
+	)
 	it.LeaseToken = token
 	it.LeaseUntil = &until
 	it.Attempt++
@@ -192,10 +245,14 @@ func claim(tx *gorm.DB, t ticket) (repo.Run, repo.Item, error) {
 	it.Version++
 	return r, it, err
 }
+
 func holder(tx *gorm.DB, it repo.Item, now time.Time) *gorm.DB {
-	return repo.ByID(tx.Model(&repo.Item{}), it.TenantID, it.ID).Where("run_id=? AND status='running' AND lease_token=? AND lease_until>?", it.RunID, it.LeaseToken, now).
-		Where("EXISTS (?)", repo.ByID(tx.Model(&repo.Run{}), it.TenantID, it.RunID).Select("1").Where("status='running' AND deadline>?", now))
+	return repo.ByID(tx.Model(&repo.Item{}), it.TenantID, it.ID).
+		Where("run_id=? AND status='running' AND lease_token=? AND lease_until>?", it.RunID, it.LeaseToken, now).
+		Where("EXISTS (?)", repo.ByID(tx.Model(&repo.Run{}), it.TenantID, it.RunID).
+			Select("1").Where("status='running' AND deadline>?", now))
 }
+
 func (s *Service) heartbeat(ctx context.Context, cancel context.CancelFunc, it repo.Item, done chan struct{}) {
 	defer close(done)
 	ticker := time.NewTicker(30 * time.Second)
@@ -219,6 +276,7 @@ func (s *Service) heartbeat(ctx context.Context, cancel context.CancelFunc, it r
 		}
 	}
 }
+
 func commitItem(tx *gorm.DB, it repo.Item, result Result, reason string) error {
 	now, err := dbClock(tx)
 	if err != nil {
@@ -250,6 +308,8 @@ func commitItem(tx *gorm.DB, it repo.Item, result Result, reason string) error {
 	}
 	return nil
 }
+
+// Handle claims adjacent arms and commits only while holding a valid lease.
 func (s *Service) Handle(ctx context.Context, task *asynq.Task) error {
 	var t ticket
 	if json.Unmarshal(task.Payload(), &t) != nil || t.Tenant == 0 || t.Run == "" || t.Test == "" || t.Repeat < 1 {
@@ -264,6 +324,16 @@ func (s *Service) Handle(ctx context.Context, task *asynq.Task) error {
 		if err != nil || item.ID == "" {
 			return nil
 		}
+		retries := 0
+		if item.Attempt > 1 {
+			retries = 1
+		}
+		emitQualityMetric(
+			logger.Fields{
+				"quality_queue_age_seconds":  max(0, time.Since(item.CreatedAt).Seconds()),
+				"quality_item_retries_total": retries,
+			},
+		)
 		callCtx, cancel := context.WithTimeout(ctx, 150*time.Second)
 		done := make(chan struct{})
 		go s.heartbeat(callCtx, cancel, item, done)
@@ -302,10 +372,13 @@ func (s *Service) execute(ctx context.Context, r repo.Run, it repo.Item) (Result
 	if it.Arm == "candidate" {
 		raw = r.Candidate
 	}
-	if json.Unmarshal(raw, &f) != nil || json.Unmarshal(r.Manifest, &m) != nil || json.Unmarshal(r.Metrics, &metrics) != nil || json.Unmarshal(d.Version.Spec, &spec) != nil {
+	if json.Unmarshal(raw, &f) != nil || json.Unmarshal(r.Manifest, &m) != nil ||
+		json.Unmarshal(r.Metrics, &metrics) != nil ||
+		json.Unmarshal(d.Version.Spec, &spec) != nil {
 		return Result{}, "invalid_snapshot"
 	}
-	if it.Arm == "candidate" && json.Unmarshal(r.Baseline, &other) == nil && f.hash(it.TestID) == other.hash(it.TestID) {
+	if it.Arm == "candidate" && json.Unmarshal(r.Baseline, &other) == nil &&
+		f.hash(it.TestID) == other.hash(it.TestID) {
 		return Result{}, "no_effect"
 	}
 	targets, err := s.ResolveScope(ctx, a.Tenant, spec.Scope)

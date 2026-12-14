@@ -4799,6 +4799,47 @@
                 "x-agent-hint": "Test a saved data source using its stored credentials; no credentials are accepted or returned."
             }
         },
+        "/embed/{channel_id}/sessions/{session_id}/feedback-query": {
+            "post": {
+                "tags": [
+                    "Embed"
+                ],
+                "summary": "批量读取已验证嵌入会话的本人评价",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "嵌入渠道",
+                        "name": "channel_id",
+                        "in": "path",
+                        "required": true
+                    },
+                    {
+                        "type": "string",
+                        "description": "会话标识",
+                        "name": "session_id",
+                        "in": "path",
+                        "required": true
+                    },
+                    {
+                        "description": "助手消息列表",
+                        "name": "request",
+                        "in": "body",
+                        "required": true,
+                        "schema": {
+                            "$ref": "#/definitions/github_com_Tencent_WeKnora_internal_application_service_quality.FeedbackQuery"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/internal_handler.DataResponse"
+                        }
+                    }
+                }
+            }
+        },
         "/embed/{channel_id}/sessions/{session_id}/messages/{message_id}/feedback": {
             "put": {
                 "tags": [
@@ -28418,6 +28459,9 @@
         "github_com_Tencent_WeKnora_internal_application_service_quality.Approval": {
             "type": "object",
             "properties": {
+                "relabel": {
+                    "$ref": "#/definitions/github_com_Tencent_WeKnora_internal_application_service_quality.Member"
+                },
                 "revision": {
                     "type": "string"
                 },
@@ -28559,6 +28603,9 @@
                     "type": "boolean"
                 },
                 "studio": {
+                    "type": "boolean"
+                },
+                "withdrawal": {
                     "type": "boolean"
                 }
             }

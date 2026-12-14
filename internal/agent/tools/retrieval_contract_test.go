@@ -22,21 +22,25 @@ type degradedKB struct {
 func (*degradedKB) GetKnowledgeBasesByIDsOnly(context.Context, []string) ([]*types.KnowledgeBase, error) {
 	return []*types.KnowledgeBase{kbWithIndexes("a", true, true, ""), kbWithIndexes("b", true, true, "")}, nil
 }
+
 func (*degradedKB) ResolveEmbeddingModelKeys(context.Context, []*types.KnowledgeBase) map[string]string {
 	return map[string]string{"a": "shared", "b": "shared"}
 }
+
 func (s *degradedKB) GetQueryEmbedding(context.Context, string, string) ([]float32, error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	s.calls++
 	return nil, errors.New("unavailable")
 }
+
 func (s *degradedKB) HybridSearch(_ context.Context, _ string, p types.SearchParams) ([]*types.SearchResult, error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	s.params = append(s.params, p)
 	return []*types.SearchResult{{ID: "1", KnowledgeBaseID: "a", KnowledgeID: "doc", Content: "财务部特批", Score: .9}}, nil
 }
+
 func TestRetrievalToolContract(t *testing.T) {
 	for _, profiles := range []string{"", "agent_tool"} {
 		t.Run("profiles="+profiles, func(t *testing.T) {

@@ -2,7 +2,6 @@ package logger
 
 import (
 	"context"
-
 	"fmt"
 	"os"
 	"path/filepath"

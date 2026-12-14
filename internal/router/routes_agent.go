@@ -259,7 +259,7 @@ func RegisterEmbedPublicRoutes(
 		embed.POST("/knowledge-chat/:session_id", embedHandler.EmbedKnowledgeChat)
 		embed.POST("/agent-chat/:session_id", embedHandler.EmbedAgentChat)
 		embed.GET("/messages/:session_id/load", embedHandler.EmbedLoadMessages)
-		embed.POST("/sessions/:session_id/feedback-query", embedHandler.EmbedFeedback)
+		embed.POST("/sessions/:session_id/feedback-query", embedHandler.EmbedFeedbackQuery)
 		embed.PUT("/sessions/:session_id/messages/:message_id/feedback", embedHandler.EmbedFeedback)
 		embed.DELETE("/sessions/:session_id/messages/:message_id/feedback", embedHandler.EmbedFeedback)
 		embed.POST("/sessions/:session_id/stop", embedHandler.EmbedStopSession)

@@ -2,7 +2,6 @@ package langfuse
 
 import (
 	"context"
-
 	"encoding/json"
 	"time"
 

@@ -17,10 +17,12 @@ import (
 	"github.com/Tencent/WeKnora/internal/types"
 )
 
+// Sampling selects disabled, summary or sampled detail capture.
 type Sampling struct {
 	Mode string `json:"mode"`
 }
 
+// Sampling returns the tenant setting, defaulting to off.
 func (s *Service) Sampling(ctx context.Context, a Actor) (repo.Setting, error) {
 	if !FeaturesFor(a.Tenant).Studio {
 		return repo.Setting{}, ErrMissing
@@ -33,6 +35,7 @@ func (s *Service) Sampling(ctx context.Context, a Actor) (repo.Setting, error) {
 	return r, err
 }
 
+// SetSampling persists the new mode and refreshes the local cache.
 func (s *Service) SetSampling(ctx context.Context, a Actor, w Write, opt Sampling) (Receipt, error) {
 	if !FeaturesFor(a.Tenant).Studio {
 		return Receipt{}, ErrMissing
@@ -62,8 +65,10 @@ func (s *Service) SetSampling(ctx context.Context, a Actor, w Write, opt Samplin
 	return out, err
 }
 
+// Collector buffers bounded online snapshots without making chat wait for storage.
 type Collector struct {
 	store      *repo.Store
+	window     traceWindow
 	modes      atomic.Pointer[map[uint64]string]
 	q          chan batch
 	queued     atomic.Int64
@@ -71,10 +76,13 @@ type Collector struct {
 	stop, done chan struct{}
 }
 type batch struct {
-	row   repo.Trace
-	calls []repo.TraceDetail
-	bytes int64
+	stored, capped bool
+	row            repo.Trace
+	calls          []repo.TraceDetail
+	bytes          int64
 }
+
+// Capture saves the input identities before in-place merging.
 type Capture struct {
 	collector *Collector
 	recorder  *trace.Recorder
@@ -82,9 +90,11 @@ type Capture struct {
 	failed    atomic.Bool
 }
 
+// NewCollector creates a bounded, initially inactive collector.
 func NewCollector(store *repo.Store) *Collector {
 	return &Collector{store: store, q: make(chan batch, 128), stop: make(chan struct{}), done: make(chan struct{})}
 }
+
 func (c *Collector) refresh(ctx context.Context) {
 	var all []repo.Setting
 	modes := map[uint64]string{}
@@ -97,7 +107,11 @@ func (c *Collector) refresh(ctx context.Context) {
 	}
 	c.modes.Store(&modes)
 }
+
+// Start refreshes settings and drains the queue in the background.
 func (c *Collector) Start() { go c.loop() }
+
+// Close allows a bounded time for the pending writes to finish.
 func (c *Collector) Close() error {
 	close(c.stop)
 	select {
@@ -107,11 +121,18 @@ func (c *Collector) Close() error {
 		return errors.New("quality collector shutdown timed out")
 	}
 }
+
+// Dropped returns the process-local count of lost captures.
 func (c *Collector) Dropped() uint64 { return c.dropped.Load() }
 
 // Begin performs no I/O. The original authenticated principal must match
 // this turn's actual session. Never use the effective owner of a shared agent.
-func (c *Collector) Begin(ctx, origin context.Context, s *types.Session, message, query string, agent bool) (context.Context, *Capture) {
+func (c *Collector) Begin(
+	ctx, origin context.Context,
+	s *types.Session,
+	message, query string,
+	agent bool,
+) (context.Context, *Capture) {
 	if c == nil || s == nil || message == "" || c.modes.Load() == nil || types.PrivateEvaluation(ctx) {
 		return ctx, nil
 	}
@@ -121,8 +142,11 @@ func (c *Collector) Begin(ctx, origin context.Context, s *types.Session, message
 	}
 	p, ok := types.PrincipalFromContext(origin)
 	tid, _ := types.TenantIDFromContext(origin)
-	if !ok || p.Type != types.PrincipalWebUser || p.ID == "" || p.ID != s.UserID || p.ActingVia != "" || tid != s.TenantID ||
-		types.PrincipalAuthSourceFromContext(origin) != types.AuthSourceWeb || types.SessionRequiresAdminConsoleRead(s, "") || s.Kind != "" {
+	if !ok || p.Type != types.PrincipalWebUser || p.ID == "" || p.ID != s.UserID ||
+		p.ActingVia != "" || tid != s.TenantID ||
+		types.PrincipalAuthSourceFromContext(origin) != types.AuthSourceWeb ||
+		types.SessionRequiresAdminConsoleRead(s, "") ||
+		s.Kind != "" {
 		return ctx, nil
 	}
 	key := TraceKey(tid)
@@ -131,7 +155,7 @@ func (c *Collector) Begin(ctx, origin context.Context, s *types.Session, message
 	}
 	a := Actor{Tenant: tid, User: p.ID}
 	row := repo.Trace{Row: repo.NewRow(tid), SessionID: s.ID, MessageID: message, Source: "web", ActorKey: a.key()}
-	hash := sha256.Sum256([]byte(row.ID))
+	hash := sha256.Sum256([]byte(a.key() + "\x00" + s.ID))
 	detail := mode == "sampled" && binary.BigEndian.Uint32(hash[:4])%100 < 5
 	ctx, r := trace.Start(ctx, key, detail, false)
 	if !agent {
@@ -140,11 +164,14 @@ func (c *Collector) Begin(ctx, origin context.Context, s *types.Session, message
 	return ctx, &Capture{collector: c, recorder: r, row: row}
 }
 
+// Fail marks the turn failed even if the stream closes normally.
 func (h *Capture) Fail() {
 	if h != nil {
 		h.failed.Store(true)
 	}
 }
+
+// Finish seals once, applies privacy rules and enqueues without blocking.
 func (h *Capture) Finish(status string) {
 	if h == nil {
 		return
@@ -191,7 +218,17 @@ func (h *Capture) Finish(status string) {
 	if snap.Coverage == "detail" {
 		for _, call := range snap.Calls {
 			payload := data(call)
-			b.calls = append(b.calls, repo.TraceDetail{Row: repo.NewRow(b.row.TenantID), TraceID: b.row.ID, InvocationID: call.ID, SchemaVersion: snap.Schema, Payload: payload, ExpiresAt: now.Add(day)})
+			b.calls = append(
+				b.calls,
+				repo.TraceDetail{
+					Row:           repo.NewRow(b.row.TenantID),
+					TraceID:       b.row.ID,
+					InvocationID:  call.ID,
+					SchemaVersion: snap.Schema,
+					Payload:       payload,
+					ExpiresAt:     now.Add(day),
+				},
+			)
 			b.bytes += int64(len(payload))
 		}
 	}
@@ -209,6 +246,7 @@ func (h *Capture) Finish(status string) {
 
 func (c *Collector) loop() {
 	defer close(c.done)
+	defer c.emit()
 	refresh := time.NewTicker(30 * time.Second)
 	sweep := time.NewTicker(5 * time.Minute)
 	defer refresh.Stop()
@@ -228,6 +266,7 @@ func (c *Collector) loop() {
 		case b := <-c.q:
 			c.flush(context.Background(), b)
 		case <-refresh.C:
+			c.emit()
 			ctx, cancel := context.WithTimeout(context.Background(), 2*time.Second)
 			c.refresh(ctx)
 			cancel()
@@ -238,6 +277,7 @@ func (c *Collector) loop() {
 		}
 	}
 }
+
 func (c *Collector) flush(parent context.Context, b batch) {
 	values := []batch{b}
 	for len(values) < 8 && len(c.q) > 0 {
@@ -248,18 +288,36 @@ func (c *Collector) flush(parent context.Context, b batch) {
 	}
 	ctx, cancel := context.WithTimeout(parent, time.Second)
 	defer cancel()
-	if err := c.store.DB(ctx).Transaction(func(tx *gorm.DB) error {
-		for _, v := range values {
-			if err := persistTrace(tx, v); err != nil {
+	start := time.Now()
+	err := c.store.DB(ctx).Transaction(func(tx *gorm.DB) error {
+		for i := range values {
+			if err := persistTrace(tx, &values[i]); err != nil {
 				return err
 			}
 		}
 		return nil
-	}); err != nil {
+	})
+	c.window.flushes++
+	c.window.duration += time.Since(start)
+	if err != nil {
+		c.window.failed += uint64(len(values))
 		c.dropped.Add(uint64(len(values)))
+		return
+	}
+	for _, v := range values {
+		switch {
+		case v.stored:
+			c.window.observe(v)
+		case v.capped:
+			c.dropped.Add(1)
+			c.window.capped++
+		default:
+			c.window.excluded++
+		}
 	}
 }
-func persistTrace(tx *gorm.DB, b batch) error {
+
+func persistTrace(tx *gorm.DB, b *batch) error {
 	r := b.row
 	t := r.TenantID
 	// Lock against concurrent withdrawal and serialize the per-tenant cap.
@@ -275,7 +333,10 @@ func persistTrace(tx *gorm.DB, b batch) error {
 	if r.Status == "suspended" {
 		q = webTurns(tx, t).Where("m.run_state=?", types.MessageRunStateAwaitingInput)
 	}
-	if err := q.Select("s.user_id,s.description").Where("s.id=? AND m.id=?", r.SessionID, r.MessageID).Scan(&owner).Error; err != nil {
+	if err := q.Select("s.user_id,s.description").
+		Where("s.id=? AND m.id=?", r.SessionID, r.MessageID).
+		Scan(&owner).
+		Error; err != nil {
 		return err
 	}
 	actor := Actor{Tenant: t, User: owner.UserID}
@@ -283,10 +344,19 @@ func persistTrace(tx *gorm.DB, b batch) error {
 		return nil
 	}
 	var n int64
-	if err := feedbackRows(tx, actor, r.SessionID).Model(&repo.Feedback{}).Where("message_id=?", r.MessageID).Count(&n).Error; err != nil || n > 0 {
+	if err := feedbackRows(
+		tx,
+		actor,
+		r.SessionID,
+	).Model(&repo.Feedback{}).
+		Where("message_id=?", r.MessageID).
+		Count(&n).
+		Error; err != nil ||
+		n > 0 {
 		return err
 	}
 	if err := repo.Scoped(tx.Model(&repo.Trace{}), t).Count(&n).Error; err != nil || n >= 70000 {
+		b.capped = n >= 70000
 		return err
 	}
 	if len(b.calls) > 0 {
@@ -295,16 +365,23 @@ func persistTrace(tx *gorm.DB, b batch) error {
 		}
 		if cfg.Mode != "sampled" || int(n)+len(b.calls) > 500 {
 			b.calls = nil
+			b.bytes = int64(len(r.Summary))
 			r.Coverage = "summary"
 		}
 	}
 	var prev []repo.Trace
-	if err := repo.Scoped(tx, t).Where("message_id=? AND session_id=? AND actor_key=?", r.MessageID, r.SessionID, r.ActorKey).Order("created_at DESC, id DESC").Limit(1).Find(&prev).Error; err != nil {
+	if err := repo.Scoped(tx, t).
+		Where("message_id=? AND session_id=? AND actor_key=?", r.MessageID, r.SessionID, r.ActorKey).
+		Order("created_at DESC, id DESC").
+		Limit(1).
+		Find(&prev).
+		Error; err != nil {
 		return err
 	}
 	if len(prev) > 0 {
 		r.ParentTraceID = prev[0].ID
 	}
+	b.stored = true
 	if err := tx.Create(&r).Error; err != nil {
 		return err
 	}

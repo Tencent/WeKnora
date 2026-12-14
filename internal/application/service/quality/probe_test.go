@@ -15,9 +15,21 @@ func TestEffectivePolicy(t *testing.T) {
 	negative := -1.2
 	k := 10
 	base := Policy{Mode: retrieval.Hybrid, RerankEnabled: true, RetrievalConfig: types.RetrievalConfig{
-		RerankModelID: "model", EmbeddingTopK: 3, RerankTopK: 3, VectorThreshold: 0.5, KeywordThreshold: 0.4, RRFK: 60, RRFVectorWeight: 1, RRFKeywordWeight: 1}}
+		RerankModelID:    "model",
+		EmbeddingTopK:    3,
+		RerankTopK:       3,
+		VectorThreshold:  0.5,
+		KeywordThreshold: 0.4,
+		RRFK:             60,
+		RRFVectorWeight:  1,
+		RRFKeywordWeight: 1,
+	}}
 	p := base
-	ignored, err := p.Apply(Overrides{VectorThreshold: &zero, RerankTopK: &k, RerankThreshold: &negative}, retrieval.Quick, false)
+	ignored, err := p.Apply(
+		Overrides{VectorThreshold: &zero, RerankTopK: &k, RerankThreshold: &negative},
+		retrieval.Quick,
+		false,
+	)
 	require.NoError(t, err)
 	require.Equal(t, []string{"raised_recall_k"}, ignored)
 	require.Equal(t, zero, p.VectorThreshold)
@@ -29,6 +41,7 @@ func TestEffectivePolicy(t *testing.T) {
 	_, err = p.Apply(Overrides{VectorWeight: &zero}, retrieval.Quick, false)
 	require.ErrorIs(t, err, ErrInvalid)
 }
+
 func TestDiagnoseKeepsLineageAndDoesNotInferFromSamples(t *testing.T) {
 	target := &types.SearchTarget{KnowledgeBaseID: "kb"}
 	e := Anchor{Document: "doc", Chunk: "c"}

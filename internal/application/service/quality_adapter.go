@@ -32,6 +32,7 @@ func knowledgeRAGPlan(cm *types.ChatManage, isolated, effective, answer bool) []
 
 type qualityAdapter struct{ s *sessionService }
 
+// NewQualityRunner connects probes to production retrieval and answer generation.
 func NewQualityRunner(sessions interfaces.SessionService) (quality.Runner, error) {
 	s, ok := sessions.(*sessionService)
 	if !ok {
@@ -40,7 +41,11 @@ func NewQualityRunner(sessions interfaces.SessionService) (quality.Runner, error
 	return &qualityAdapter{s}, nil
 }
 
-func (a *qualityAdapter) Defaults(ctx context.Context, profile string, rc *types.RetrievalConfig) (quality.Policy, error) {
+func (a *qualityAdapter) Defaults(
+	ctx context.Context,
+	profile string,
+	rc *types.RetrievalConfig,
+) (quality.Policy, error) {
 	s := a.s
 	cfg := s.cfg.Conversation
 	model, _, err := resolveRerankModelID(ctx, s.modelService, "", rc)
@@ -102,11 +107,17 @@ func probeChat(p quality.Plan) *types.ChatManage {
 	cfg := p.Effective
 	return &types.ChatManage{
 		PipelineRequest: types.PipelineRequest{
-			Query: p.Query, TenantID: p.Targets[0].TenantID,
-			KnowledgeBaseIDs: p.Targets.GetAllKnowledgeBaseIDs(), KnowledgeIDs: p.Targets[0].KnowledgeIDs,
-			SearchTargets: p.Targets,
-			EmbeddingTopK: cfg.EmbeddingTopK, VectorThreshold: cfg.VectorThreshold, KeywordThreshold: cfg.KeywordThreshold,
-			RerankTopK: cfg.RerankTopK, RerankThreshold: cfg.RerankThreshold, RerankModelID: cfg.RerankModelID,
+			Query:            p.Query,
+			TenantID:         p.Targets[0].TenantID,
+			KnowledgeBaseIDs: p.Targets.GetAllKnowledgeBaseIDs(),
+			KnowledgeIDs:     p.Targets[0].KnowledgeIDs,
+			SearchTargets:    p.Targets,
+			EmbeddingTopK:    cfg.EmbeddingTopK,
+			VectorThreshold:  cfg.VectorThreshold,
+			KeywordThreshold: cfg.KeywordThreshold,
+			RerankTopK:       cfg.RerankTopK,
+			RerankThreshold:  cfg.RerankThreshold,
+			RerankModelID:    cfg.RerankModelID,
 		},
 		PipelineState: types.PipelineState{RewriteQuery: p.Query},
 	}
@@ -122,8 +133,14 @@ func (a *qualityAdapter) tool(ctx context.Context, p quality.Plan) ([]*types.Sea
 		}
 	}
 	var results []*types.SearchResult
-	t := tools.NewSearchKnowledgeTool(a.s.knowledgeBaseService, a.s.knowledgeService, a.s.chunkService,
-		p.Targets, model, a.s.cfg).WithProbe(p.Effective.RetrievalConfig, func(rows []*types.SearchResult) { results = rows })
+	t := tools.NewSearchKnowledgeTool(
+		a.s.knowledgeBaseService,
+		a.s.knowledgeService,
+		a.s.chunkService,
+		p.Targets,
+		model,
+		a.s.cfg,
+	).WithProbe(p.Effective.RetrievalConfig, func(rows []*types.SearchResult) { results = rows })
 	input, _ := json.Marshal(tools.SearchKnowledgeInput{
 		Query: p.Query, Limit: p.Effective.Limit, Mode: p.Effective.Mode,
 	})
@@ -136,9 +153,27 @@ func (a *qualityAdapter) tool(ctx context.Context, p quality.Plan) ([]*types.Sea
 
 func (a *qualityAdapter) GenerationHash() string {
 	cfg := a.s.cfg.Conversation
-	return quality.Fingerprint([]any{"quick-answer-v1", cfg.Summary, cfg.EnableRewrite, cfg.EnableQueryExpansion, cfg.RewritePromptSystem, cfg.RewritePromptUser, cfg.FallbackStrategy, cfg.FallbackPrompt, cfg.FallbackResponse})
+	return quality.Fingerprint(
+		[]any{
+			"quick-answer-v1",
+			cfg.Summary,
+			cfg.EnableRewrite,
+			cfg.EnableQueryExpansion,
+			cfg.RewritePromptSystem,
+			cfg.RewritePromptUser,
+			cfg.FallbackStrategy,
+			cfg.FallbackPrompt,
+			cfg.FallbackResponse,
+		},
+	)
 }
-func (a *qualityAdapter) Answer(ctx context.Context, p quality.Plan, model string, effective bool) (quality.Answer, error) {
+
+func (a *qualityAdapter) Answer(
+	ctx context.Context,
+	p quality.Plan,
+	model string,
+	effective bool,
+) (quality.Answer, error) {
 	if !types.PrivateEvaluation(ctx) || len(p.Targets) != 1 || p.Profile != retrieval.Quick {
 		return quality.Answer{}, quality.ErrDenied
 	}
@@ -154,7 +189,14 @@ func (a *qualityAdapter) Answer(ctx context.Context, p quality.Plan, model strin
 	cm.FallbackStrategy = types.FallbackStrategy(cfg.FallbackStrategy)
 	cm.FallbackResponse = cfg.FallbackResponse
 	cm.FallbackPrompt = cfg.FallbackPrompt
-	cm.SummaryConfig = types.SummaryConfig{Prompt: cfg.Summary.Prompt, ContextTemplate: cfg.Summary.ContextTemplate, Temperature: cfg.Summary.Temperature, NoMatchPrefix: cfg.Summary.NoMatchPrefix, MaxCompletionTokens: cfg.Summary.MaxCompletionTokens, Thinking: cfg.Summary.Thinking}
+	cm.SummaryConfig = types.SummaryConfig{
+		Prompt:              cfg.Summary.Prompt,
+		ContextTemplate:     cfg.Summary.ContextTemplate,
+		Temperature:         cfg.Summary.Temperature,
+		NoMatchPrefix:       cfg.Summary.NoMatchPrefix,
+		MaxCompletionTokens: cfg.Summary.MaxCompletionTokens,
+		Thinking:            cfg.Summary.Thinking,
+	}
 	cm.Language = types.LanguageNameFromContext(ctx)
 	bus := event.NewEventBus()
 	cm.EventBus = bus.AsEventBusInterface()
@@ -207,6 +249,10 @@ func (a *qualityAdapter) Answer(ctx context.Context, p quality.Plan, model strin
 	}
 }
 
-func (a *qualityAdapter) Fuse(ctx context.Context, vector, keyword [][]*types.IndexWithScore, cfg *types.RetrievalConfig) []*types.IndexWithScore {
+func (a *qualityAdapter) Fuse(
+	ctx context.Context,
+	vector, keyword [][]*types.IndexWithScore,
+	cfg *types.RetrievalConfig,
+) []*types.IndexWithScore {
 	return fuseOrDeduplicate(ctx, vector, keyword, cfg)
 }

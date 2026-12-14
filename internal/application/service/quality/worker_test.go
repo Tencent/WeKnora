@@ -35,8 +35,18 @@ func (kbStub) GetKnowledgeBaseByIDAndTenant(_ context.Context, id string, t uint
 type docStub struct{ interfaces.KnowledgeService }
 
 func (docStub) GetKnowledgeBatch(context.Context, uint64, []string) ([]*types.Knowledge, error) {
-	return []*types.Knowledge{{ID: "doc", TenantID: 41, KnowledgeBaseID: "kb", Type: "manual", ParseStatus: "completed", EnableStatus: "enabled"}}, nil
+	return []*types.Knowledge{
+		{
+			ID:              "doc",
+			TenantID:        41,
+			KnowledgeBaseID: "kb",
+			Type:            "manual",
+			ParseStatus:     "completed",
+			EnableStatus:    "enabled",
+		},
+	}, nil
 }
+
 func (docStub) GetKnowledgeFile(context.Context, string) (io.ReadCloser, string, error) {
 	return io.NopCloser(strings.NewReader(strings.Repeat("差旅住宿标准，特批以外按照财务制度执行。\n", 10))), "demo.md", nil
 }
@@ -64,6 +74,7 @@ type modelStub struct{ interfaces.ModelService }
 func (modelStub) GetModelByID(_ context.Context, id string) (*types.Model, error) {
 	return &types.Model{ID: id, TenantID: 41, Type: types.ModelTypeEmbedding}, nil
 }
+
 func (modelStub) GetEmbeddingModel(context.Context, string) (embedding.Embedder, error) {
 	return embedStub{}, nil
 }
@@ -82,8 +93,18 @@ func (embedStub) BatchEmbed(_ context.Context, texts []string) ([][]float32, err
 type fixtureRunner struct{ calls int }
 
 func (*fixtureRunner) Defaults(context.Context, string, *types.RetrievalConfig) (Policy, error) {
-	return Policy{Mode: retrieval.Hybrid, RetrievalConfig: types.RetrievalConfig{EmbeddingTopK: 10, RerankTopK: 3, RRFK: 60, RRFVectorWeight: 1, RRFKeywordWeight: 1}}, nil
+	return Policy{
+		Mode: retrieval.Hybrid,
+		RetrievalConfig: types.RetrievalConfig{
+			EmbeddingTopK:    10,
+			RerankTopK:       3,
+			RRFK:             60,
+			RRFVectorWeight:  1,
+			RRFKeywordWeight: 1,
+		},
+	}, nil
 }
+
 func (r *fixtureRunner) Retrieve(ctx context.Context, p Plan) ([]*types.SearchResult, error) {
 	if !types.PrivateEvaluation(ctx) {
 		return nil, ErrDenied
@@ -97,7 +118,12 @@ func (r *fixtureRunner) Retrieve(ctx context.Context, p Plan) ([]*types.SearchRe
 	retrieval.Rows(ctx, "final", rows)
 	return rows, nil
 }
-func (*fixtureRunner) Fuse(_ context.Context, v, k [][]*types.IndexWithScore, _ *types.RetrievalConfig) []*types.IndexWithScore {
+
+func (*fixtureRunner) Fuse(
+	_ context.Context,
+	v, k [][]*types.IndexWithScore,
+	_ *types.RetrievalConfig,
+) []*types.IndexWithScore {
 	if len(v) > 0 && len(k) > 0 {
 		return v[0]
 	}
@@ -110,6 +136,7 @@ func (q *queueStub) Enqueue(t *asynq.Task, _ ...asynq.Option) (*asynq.TaskInfo, 
 	q.tasks = append(q.tasks, t)
 	return &asynq.TaskInfo{}, nil
 }
+
 func runFixture(t *testing.T, mode string) (*Service, *gorm.DB, Actor, Receipt) {
 	t.Helper()
 	ctx := context.Background()
@@ -122,7 +149,16 @@ func runFixture(t *testing.T, mode string) (*Service, *gorm.DB, Actor, Receipt) 
 	s.deps.Models = modelStub{}
 	s.deps.Tasks = &queueStub{}
 	s.deps.Runner = &fixtureRunner{}
-	spec := Spec{Question: "住宿标准", Scope: Scope{KBs: []string{"kb"}}, Cohort: "holdout", Severity: "critical", Expect: Expectation{Behavior: "answer", Evidence: EvidenceSet{All: []Group{{Any: []Anchor{{Document: "doc"}}}}}}}
+	spec := Spec{
+		Question: "住宿标准",
+		Scope:    Scope{KBs: []string{"kb"}},
+		Cohort:   "holdout",
+		Severity: "critical",
+		Expect: Expectation{
+			Behavior: "answer",
+			Evidence: EvidenceSet{All: []Group{{Any: []Anchor{{Document: "doc"}}}}},
+		},
+	}
 	k := 5
 	base := Arm{Source: "current"}
 	candidate := Arm{Overrides: Overrides{RerankTopK: &k}}
@@ -134,12 +170,32 @@ func runFixture(t *testing.T, mode string) (*Service, *gorm.DB, Actor, Receipt) 
 	}
 	td, err := s.SaveTest(ctx, a, Write{"save", 0}, "", TestInput{Spec: spec})
 	require.NoError(t, err)
-	suite, err := s.SaveSuite(ctx, a, Write{"suite", 0}, "", SuiteInput{KB: "kb", Name: "回归", Members: []Member{{td.ID, td.Version, true}}})
+	suite, err := s.SaveSuite(
+		ctx,
+		a,
+		Write{"suite", 0},
+		"",
+		SuiteInput{KB: "kb", Name: "回归", Members: []Member{{td.ID, td.Version, true}}},
+	)
 	require.NoError(t, err)
-	run, err := s.StartRun(ctx, a, Write{"start", 0}, RunInput{Suite: suite.ID, Revision: suite.Version, Profile: retrieval.SearchAPI, Mode: mode, Baseline: base, Candidate: &candidate, Repeat: 1})
+	run, err := s.StartRun(
+		ctx,
+		a,
+		Write{"start", 0},
+		RunInput{
+			Suite:     suite.ID,
+			Revision:  suite.Version,
+			Profile:   retrieval.SearchAPI,
+			Mode:      mode,
+			Baseline:  base,
+			Candidate: &candidate,
+			Repeat:    1,
+		},
+	)
 	require.NoError(t, err)
 	return s, db, a, run
 }
+
 func executeFixture(t *testing.T, s *Service, a Actor, receipt Receipt) Summary {
 	t.Helper()
 	ctx := context.Background()
@@ -161,12 +217,14 @@ func executeFixture(t *testing.T, s *Service, a Actor, receipt Receipt) Summary 
 	require.Equal(t, 2, summary.Executed)
 	return summary
 }
+
 func TestPairedWorkerAndRedelivery(t *testing.T) {
 	s, _, a, r := runFixture(t, "retrieval")
 	out := executeFixture(t, s, a, r)
 	require.Equal(t, 1, out.Gains)
 	require.Equal(t, 2, s.deps.Runner.(*fixtureRunner).calls)
 }
+
 func TestExpiredLeaseAndCancelledWorkerCannotCommit(t *testing.T) {
 	s, db, a, r := runFixture(t, "retrieval")
 	ctx := context.Background()
@@ -176,11 +234,17 @@ func TestExpiredLeaseAndCancelledWorkerCannotCommit(t *testing.T) {
 	require.NoError(t, json.Unmarshal(q.tasks[0].Payload(), &ticket))
 	capture := func() repo.Item {
 		var it repo.Item
-		require.NoError(t, db.Transaction(func(tx *gorm.DB) error { var err error; _, it, err = claim(tx, ticket); return err }))
+		require.NoError(
+			t,
+			db.Transaction(func(tx *gorm.DB) error { var err error; _, it, err = claim(tx, ticket); return err }),
+		)
 		return it
 	}
 	old := capture()
-	require.NoError(t, repo.ByID(db.Model(&repo.Item{}), 41, old.ID).Update("lease_until", time.Now().UTC().Add(-day)).Error)
+	require.NoError(
+		t,
+		repo.ByID(db.Model(&repo.Item{}), 41, old.ID).Update("lease_until", time.Now().UTC().Add(-day)).Error,
+	)
 	next := capture()
 	require.NotEqual(t, old.LeaseToken, next.LeaseToken)
 	require.ErrorIs(t, commitItem(db, old, Result{}, ""), ErrStale)
@@ -192,9 +256,29 @@ func TestExpiredLeaseAndCancelledWorkerCannotCommit(t *testing.T) {
 	require.NoError(t, err)
 	require.Equal(t, "cancelled", status.Run.Status)
 }
+
 func TestMapContinuousRange(t *testing.T) {
 	rev := 0
-	spec := Spec{Scope: Scope{KBs: []string{"kb"}, Documents: []string{"doc"}}, Expect: Expectation{Evidence: EvidenceSet{All: []Group{{Any: []Anchor{{Document: "doc", Chunk: "x", Revision: &rev, Locator: &Locator{Start: 1, End: 4}, QuoteHash: quoteHash("乙丙丁")}}}}}}}
+	spec := Spec{
+		Scope: Scope{KBs: []string{"kb"}, Documents: []string{"doc"}},
+		Expect: Expectation{
+			Evidence: EvidenceSet{
+				All: []Group{
+					{
+						Any: []Anchor{
+							{
+								Document:  "doc",
+								Chunk:     "x",
+								Revision:  &rev,
+								Locator:   &Locator{Start: 1, End: 4},
+								QuoteHash: quoteHash("乙丙丁"),
+							},
+						},
+					},
+				},
+			},
+		},
+	}
 	parts := []chunker.Chunk{{Content: "甲乙", End: 2}, {Content: "丙丁", Start: 2, End: 4}}
 	rows, err := mapRanges("甲乙丙丁", spec, parts)
 	require.NoError(t, err)

@@ -2,7 +2,6 @@ package service
 
 import (
 	"context"
-
 	"fmt"
 
 	"github.com/Tencent/WeKnora/internal/retrieval/trace"

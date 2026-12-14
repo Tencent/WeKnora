@@ -394,7 +394,10 @@ func citedRefID(tag string) (string, bool) {
 func PublicChunkReferences(text string) []ChunkReference {
 	var refs []ChunkReference
 	for _, tag := range publicKBTagRE.FindAllString(text, -1) {
-		refs = append(refs, ChunkReference{ChunkID: publicAttr(chunkAttrRE, tag), KnowledgeBaseID: publicAttr(publicKBAttrRE, tag)})
+		refs = append(refs, ChunkReference{
+			ChunkID:         publicAttr(chunkAttrRE, tag),
+			KnowledgeBaseID: publicAttr(publicKBAttrRE, tag),
+		})
 	}
 	return refs
 }

@@ -2,9 +2,6 @@ package tools
 
 import (
 	"context"
-
-	"github.com/Tencent/WeKnora/internal/retrieval/trace"
-
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -14,6 +11,8 @@ import (
 	"strings"
 	"sync"
 	"unicode/utf8"
+
+	"github.com/Tencent/WeKnora/internal/retrieval/trace"
 
 	"github.com/Tencent/WeKnora/internal/retrieval"
 
@@ -132,7 +131,11 @@ type SearchKnowledgeTool struct {
 	observed func([]*types.SearchResult)
 }
 
-func (t *SearchKnowledgeTool) WithProbe(cfg types.RetrievalConfig, observe func([]*types.SearchResult)) *SearchKnowledgeTool {
+// WithProbe binds overrides and a result observer to this isolated tool instance.
+func (t *SearchKnowledgeTool) WithProbe(
+	cfg types.RetrievalConfig,
+	observe func([]*types.SearchResult),
+) *SearchKnowledgeTool {
 	t.probe = &cfg
 	t.observed = observe
 	return t
@@ -264,8 +267,14 @@ func (t *SearchKnowledgeTool) Execute(ctx context.Context, args json.RawMessage)
 	}
 	topK, vectorThreshold, keywordThreshold := t.retrievalParams(retrievalLimit)
 	if trace.Enabled(ctx) {
-		retrieval.ObserveScope(ctx, t.searchTargets, []any{mode, limit, topK, vectorThreshold, keywordThreshold, t.rerankThreshold()})
-		retrieval.ObserveScope(ctx, searchTargets, []any{mode, limit, topK, vectorThreshold, keywordThreshold, t.rerankThreshold()})
+		retrieval.ObserveScope(ctx, t.searchTargets, []any{
+			mode, limit, topK, vectorThreshold,
+			keywordThreshold, t.rerankThreshold(),
+		})
+		retrieval.ObserveScope(ctx, searchTargets, []any{
+			mode, limit, topK, vectorThreshold,
+			keywordThreshold, t.rerankThreshold(),
+		})
 	}
 	logger.Infof(ctx,
 		"[Tool][SearchKnowledge] query=%q mode=%s limit=%d top_k=%d targets=%d kbs=%d",
@@ -659,13 +668,18 @@ func (t *SearchKnowledgeTool) concurrentSearchByTargets(
 		}
 		batch := (retrieval.Engine{Backend: t.knowledgeBaseService}).Retrieve(ctx, retrieval.Request{
 			Query: query, Targets: searchTargets, Bases: kbList, Mode: mode, Modes: modes,
-			Params: types.SearchParams{MatchCount: topK, VectorThreshold: vectorThreshold, KeywordThreshold: keywordThreshold},
+			Params: types.SearchParams{
+				MatchCount:      topK,
+				VectorThreshold: vectorThreshold, KeywordThreshold: keywordThreshold,
+			},
 		})
 		rows := make([]*searchResultWithMeta, 0, len(batch.Hits))
 		for _, hit := range batch.Hits {
 			id := hit.Row.KnowledgeBaseID
-			rows = append(rows, &searchResultWithMeta{SearchResult: hit.Row, SourceQuery: query, QueryType: hit.Mode,
-				KnowledgeBaseID: id, KnowledgeBaseType: kbTypeMap[id]})
+			rows = append(rows, &searchResultWithMeta{
+				SearchResult: hit.Row, SourceQuery: query, QueryType: hit.Mode,
+				KnowledgeBaseID: id, KnowledgeBaseType: kbTypeMap[id],
+			})
 		}
 		return rows, batch.Failures, batch.Calls, batch.Fallbacks
 	}

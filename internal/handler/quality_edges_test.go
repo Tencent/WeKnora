@@ -2,6 +2,7 @@ package handler_test
 
 import (
 	"context"
+	"encoding/json"
 	"fmt"
 	"net/http"
 	"net/http/httptest"
@@ -92,8 +93,10 @@ func newQualityHTTP(t *testing.T, db *gorm.DB) *qualityHTTP {
 	keys := service.NewTenantAPIKeyService(repository.NewTenantAPIKeyRepository(db))
 	store := repo.New(db)
 	f := &qualityHTTP{db: db, collector: quality.NewCollector(store), owner: strings.Repeat("甲", 36)}
-	f.worker = quality.New(quality.Dependencies{Store: store, Collector: f.collector, Members: members,
-		Users: users, Tenants: tenants, KBs: repository.NewKnowledgeBaseRepository(db)})
+	f.worker = quality.New(quality.Dependencies{
+		Store: store, Collector: f.collector, Members: members,
+		Users: users, Tenants: tenants, KBs: repository.NewKnowledgeBaseRepository(db),
+	})
 	f.Handler = router.NewRouter(router.RouterParams{
 		Config: cfg, SystemHandler: &handler.SystemHandler{}, QualityHandler: handler.NewQualityHandler(f.worker),
 		TenantService: tenants, TenantMemberService: members, UserService: users, TenantAPIKeyService: keys,
@@ -104,7 +107,10 @@ func newQualityHTTP(t *testing.T, db *gorm.DB) *qualityHTTP {
 	login := func(id, role string) string {
 		u := &types.User{ID: id, TenantID: 41, IsActive: true, Username: role, Email: role + "@example.test"}
 		require.NoError(t, db.Create(u).Error)
-		require.NoError(t, db.Exec("INSERT INTO tenant_members (user_id,tenant_id,role) VALUES (?,41,?)", id, role).Error)
+		require.NoError(
+			t,
+			db.Exec("INSERT INTO tenant_members (user_id,tenant_id,role) VALUES (?,41,?)", id, role).Error,
+		)
 		token, _, err := users.GenerateTokens(t.Context(), u)
 		require.NoError(t, err)
 		return token
@@ -180,6 +186,7 @@ func TestQualityEdges(t *testing.T) {
 			t.Run("concurrent", f.concurrent)
 			t.Run("withdraw", f.withdraw)
 			t.Run("transfer", f.transfer)
+			t.Run("versions", f.versions)
 			t.Run("logout", f.logout)
 		})
 	}
@@ -343,11 +350,15 @@ func (f *qualityHTTP) withdraw(t *testing.T) {
 
 	// Simulate a crashed worker that still holds the one per-tenant slot.
 	until := time.Now().UTC().Add(time.Minute)
-	version := repo.TestVersion{Row: repo.NewRow(41), TestID: uuid.NewString(), Rev: 1,
-		SourceID: src.ID, Spec: src.Submission}
+	version := repo.TestVersion{
+		Row: repo.NewRow(41), TestID: uuid.NewString(), Rev: 1,
+		SourceID: src.ID, Spec: src.Submission,
+	}
 	run := repo.Run{Row: repo.NewRow(41), Status: "running", KBID: "kb", Deadline: until, ExpiresAt: until}
-	item := repo.Item{Row: repo.NewRow(41), RunID: run.ID, TestID: version.TestID, TestRev: 1,
-		Status: "running", RepeatNo: 1, Attempt: 1, LeaseToken: uuid.NewString(), LeaseUntil: &until}
+	item := repo.Item{
+		Row: repo.NewRow(41), RunID: run.ID, TestID: version.TestID, TestRev: 1,
+		Status: "running", RepeatNo: 1, Attempt: 1, LeaseToken: uuid.NewString(), LeaseUntil: &until,
+	}
 	slot := repo.Slot{Row: repo.NewRow(41), SlotType: "run", RunID: run.ID, LeaseUntil: until}
 	for _, v := range []any{&version, &run, &item, &slot} {
 		require.NoError(t, f.db.Create(v).Error)
@@ -391,4 +402,38 @@ func (f *qualityHTTP) withdraw(t *testing.T) {
 	require.Empty(t, snapshot.Spec)
 	require.NotNil(t, snapshot.RevokedAt)
 	checkQuality(t, f.request(f.other, "PATCH", detail, "triage", 1, triage), 404)
+}
+
+// This chain uses the real DTO decoder, ETags and database primary keys.
+func (f *qualityHTTP) versions(t *testing.T) {
+	post := func(path, key string, version int, input string) quality.Receipt {
+		t.Helper()
+		response := f.request(f.other, "POST", path, key, version, input)
+		var envelope struct {
+			Data quality.Receipt `json:"data"`
+		}
+		require.NoError(t, json.Unmarshal([]byte(checkQuality(t, response, 200)), &envelope))
+		require.NotEmpty(t, envelope.Data.ID)
+		require.Equal(t, version+1, envelope.Data.Version)
+		return envelope.Data
+	}
+	body := `{"question":"差旅提问","scope":{"knowledge_base_ids":["kb"]},"expect":{"behavior":"clarify"},
+ "cohort":"holdout","severity":"normal"}`
+	test := post("/tests", "first-test", 0, body)
+	members := fmt.Sprintf(`{"name":"多语言问答","kb_id":"kb","members":[{"test_id":%q,"rev":1,"required":true}]}`, test.ID)
+	suite := post("/suites", "first-suite", 0, members)
+	next := strings.Replace(body, "差旅提问", "问题二", 1)
+	path := "/tests/" + test.ID + "/versions"
+	require.Equal(t, test.ID, post(path, "second-test", 1, next).ID)
+	checkQuality(t, f.request(f.other, "POST", path, "stale-test", 1, body), 412)
+	suitePath := "/suites/" + suite.ID + "/versions"
+	input := strings.Replace(members, `"rev":1`, `"rev":2`, 1)
+	require.Equal(t, suite.ID, post(suitePath, "second-suite", 1, input).ID)
+	require.Contains(t, checkQuality(t, f.request(f.other, "GET", "/tests/"+test.ID+"?rev=1", "", 0, ""), 200), "差旅提问")
+	require.Contains(t, checkQuality(t, f.request(f.other, "GET", "/tests/"+test.ID, "", 0, ""), 200), "问题二")
+	require.Contains(
+		t,
+		checkQuality(t, f.request(f.other, "GET", "/suites/"+suite.ID+"?rev=1", "", 0, ""), 200),
+		`"rev":1`,
+	)
 }

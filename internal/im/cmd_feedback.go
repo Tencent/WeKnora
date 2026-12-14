@@ -13,14 +13,17 @@ type AnswerFeedback interface {
 	RecordIM(context.Context, string, string, string, string)
 	IMVote(context.Context, string, string, string, []string) (string, error)
 }
-type feedbackOriginKey struct{}
-type feedbackOrigin struct{ channel, event string }
-type feedbackCommand struct{ service AnswerFeedback }
+type (
+	feedbackOriginKey struct{}
+	feedbackOrigin    struct{ channel, event string }
+	feedbackCommand   struct{ service AnswerFeedback }
+)
 
 func (feedbackCommand) Name() string { return "feedback" }
 func (feedbackCommand) Description() string {
 	return "查看本人最近回答的评价码，提交或撤回评价"
 }
+
 func (c feedbackCommand) Execute(ctx context.Context, cmd *CommandContext, args []string) (*CommandResult, error) {
 	if cmd.Incoming.UserID == "" || cmd.Incoming.MessageID == "" || cmd.Session == nil {
 		return &CommandResult{Content: "无法验证评价来源。"}, nil
@@ -31,12 +34,15 @@ func (c feedbackCommand) Execute(ctx context.Context, cmd *CommandContext, args 
 	}
 	return &CommandResult{Content: result}, nil
 }
+
+// SetAnswerFeedback connects IM commands to sender-bound feedback.
 func (s *Service) SetAnswerFeedback(service AnswerFeedback) {
 	s.feedback = service
 	if s.cmdRegistry != nil && service != nil {
 		s.cmdRegistry.Register(feedbackCommand{service})
 	}
 }
+
 func (s *Service) rememberAnswer(ctx context.Context, m *types.Message) {
 	if s.feedback == nil || m == nil {
 		return

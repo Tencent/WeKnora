@@ -17,6 +17,7 @@ import (
 	"github.com/Tencent/WeKnora/internal/models/chat"
 	"github.com/Tencent/WeKnora/internal/models/rerank"
 	modelruntime "github.com/Tencent/WeKnora/internal/models/runtime"
+	"github.com/Tencent/WeKnora/internal/retrieval/trace"
 	"github.com/Tencent/WeKnora/internal/types"
 	secutils "github.com/Tencent/WeKnora/internal/utils"
 )
@@ -228,6 +229,9 @@ func (s *sessionService) AgentQA(
 			logger.Warnf(ctx, "Failed to load agent history from DB: %v, continuing without history", err)
 			llmContext = []chat.Message{}
 		}
+		if len(llmContext) > 0 {
+			trace.Personal(ctx)
+		}
 		logger.Infof(ctx, "Loaded %d history messages from DB (budget=%d tokens, token scale=%.2f)",
 			len(llmContext), budget, agentConfig.ContextTokenScale)
 	} else {
@@ -326,6 +330,7 @@ func (s *sessionService) AgentQA(
 	if s.memoryService != nil {
 		recall := s.memoryService.Recall(memoryCtx, req.Query)
 		if recall.Prompt != "" {
+			trace.Personal(ctx)
 			engine.SetMemoryPrompt(recall.Prompt)
 			used := types.UsedMemoriesFromItems(recall.Items)
 			if err := eventBus.Emit(ctx, event.Event{

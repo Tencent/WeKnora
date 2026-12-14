@@ -2,7 +2,6 @@ package chatpipeline
 
 import (
 	"context"
-
 	"strings"
 
 	"github.com/Tencent/WeKnora/internal/retrieval"

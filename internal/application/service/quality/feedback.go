@@ -14,6 +14,7 @@ import (
 	"github.com/Tencent/WeKnora/internal/types"
 )
 
+// Share contains the caller's explicit selection of text and diagnostic data.
 type Share struct {
 	Enabled   bool   `json:"enabled"`
 	Question  string `json:"question,omitempty"`
@@ -24,20 +25,26 @@ type Share struct {
 	ScopeHash string `json:"scope_hash,omitempty"`
 }
 
+// Vote combines the rating with an optional consented projection.
 type Vote struct {
 	Vote    string   `json:"vote"`
 	Reasons []string `json:"reasons"`
 	Share   Share    `json:"share"`
 }
+
+// FeedbackQuery batches message IDs from the same session.
 type FeedbackQuery struct {
 	Messages []string `json:"message_ids"`
 }
+
+// State exposes only the calling actor's vote and revision.
 type State struct {
-	Message    string     `json:"message_id"`
-	Version    int        `json:"version"`
-	Vote       string     `json:"vote"`
-	Reasons    types.JSON `json:"reasons"`
-	ShareState string     `json:"share_state"`
+	WithdrawOnly bool       `json:"withdraw_only,omitempty"`
+	Message      string     `json:"message_id"`
+	Version      int        `json:"version"`
+	Vote         string     `json:"vote"`
+	Reasons      types.JSON `json:"reasons"`
+	ShareState   string     `json:"share_state"`
 }
 
 const day = 24 * time.Hour
@@ -48,15 +55,20 @@ func (a Actor) channelID() string {
 	}
 	return a.Channel
 }
+
 func webAnswers(tx *gorm.DB, t uint64) *gorm.DB {
 	return webTurns(tx, t).Where("m.is_completed AND COALESCE(m.run_state, '') = ''")
 }
+
 func webTurns(tx *gorm.DB, t uint64) *gorm.DB {
 	return repo.Turns(tx, t).
 		Joins("JOIN users AS u ON u.id = s.user_id AND u.is_active AND u.deleted_at IS NULL").
-		Joins("JOIN tenant_members AS tm ON tm.tenant_id = s.tenant_id AND tm.user_id = s.user_id AND tm.status = 'active' AND tm.deleted_at IS NULL").
-		Where("s.owner_auth_source IN ? AND NOT EXISTS (SELECT 1 FROM im_channel_sessions im WHERE im.session_id = s.id)", []string{"", types.AuthSourceWeb})
+		Joins("JOIN tenant_members AS tm ON tm.tenant_id = s.tenant_id AND tm.user_id = "+
+			"s.user_id AND tm.status = 'active' AND tm.deleted_at IS NULL").
+		Where("s.owner_auth_source IN ? AND NOT EXISTS (SELECT 1 FROM im_channel_sessions im "+
+			"WHERE im.session_id = s.id)", []string{"", types.AuthSourceWeb})
 }
+
 func checkAnswers(tx *gorm.DB, a Actor, session string, messages []string) error {
 	if a.User == "" || session == "" || len(session) > 36 || len(messages) == 0 || !validIDs(messages, 50) {
 		return ErrInvalid
@@ -65,7 +77,13 @@ func checkAnswers(tx *gorm.DB, a Actor, session string, messages []string) error
 		return checkChannelAnswers(tx, a, session, messages)
 	}
 	var sessions []types.Session
-	if err := webAnswers(tx, a.Tenant).Select("s.user_id,s.description").Where("s.id = ? AND s.user_id = ? AND m.id IN ?", session, a.User, messages).Scan(&sessions).Error; err != nil {
+	if err := webAnswers(
+		tx,
+		a.Tenant,
+	).Select("s.user_id,s.description").
+		Where("s.id = ? AND s.user_id = ? AND m.id IN ?", session, a.User, messages).
+		Scan(&sessions).
+		Error; err != nil {
 		return err
 	}
 	if len(sessions) != len(messages) || types.SessionRequiresAdminConsoleRead(&sessions[0], "") {
@@ -75,12 +93,38 @@ func checkAnswers(tx *gorm.DB, a Actor, session string, messages []string) error
 }
 
 func feedbackRows(tx *gorm.DB, a Actor, session string) *gorm.DB {
-	return repo.Scoped(tx, a.Tenant).Where("session_id=? AND actor_key=? AND channel_id=?", session, a.key(), a.channelID())
+	return repo.Scoped(tx, a.Tenant).
+		Where("session_id=? AND actor_key=? AND channel_id=?", session, a.key(), a.channelID())
 }
-func (s *Service) Feedback(ctx context.Context, a Actor, session string, messages []string) ([]State, error) {
-	if !FeaturesFor(a.Tenant).Feedback {
-		return nil, ErrMissing
+
+func acceptsVotes(a Actor) bool {
+	f := FeaturesFor(a.Tenant)
+	switch {
+	case a.Channel == "":
+		return f.Feedback
+	case strings.HasPrefix(a.Channel, "embed:"):
+		return f.Embed
+	case strings.HasPrefix(a.Channel, "im:"):
+		return f.IM
+	default:
+		return false
 	}
+}
+
+// HasVotes keeps withdrawal available when new votes are disabled.
+// The user may have existing votes even after an administrator switches
+// off new feedback. Do not disclose other users' votes or channel activity.
+func (s *Service) HasVotes(ctx context.Context, a Actor) bool {
+	var rows []repo.Row
+	err := repo.Scoped(s.deps.Store.DB(ctx).Model(&repo.Feedback{}), a.Tenant).
+		Select("id").Where("actor_key=? AND channel_id=? AND vote<>'' AND expires_at>?",
+		a.key(), a.channelID(), time.Now().UTC()).Limit(1).Scan(&rows).Error
+	return err == nil && len(rows) > 0
+}
+
+// Feedback reads a bounded set of votes after validating every message.
+func (s *Service) Feedback(ctx context.Context, a Actor, session string, messages []string) ([]State, error) {
+	withdrawOnly := !acceptsVotes(a)
 	db := s.deps.Store.DB(ctx)
 	if err := checkAnswers(db, a, session, messages); err != nil {
 		return nil, err
@@ -107,6 +151,7 @@ func (s *Service) Feedback(ctx context.Context, a Actor, session string, message
 	for _, id := range messages {
 		st := byID[id]
 		st.Message = id
+		st.WithdrawOnly = withdrawOnly
 		out = append(out, st)
 	}
 	return out, nil
@@ -127,13 +172,24 @@ func (v Vote) valid() bool {
 	if !sh.Enabled {
 		return sh == (Share{})
 	}
-	return v.Vote == "down" && strings.TrimSpace(sh.Question) != "" && validText(sh.Question, 2048) && validText(sh.Answer, 2048) && validText(sh.Comment, 500) && len(sh.Target) <= 36 && len(sh.ScopeHash) <= 64
+	return v.Vote == "down" && strings.TrimSpace(sh.Question) != "" && validText(sh.Question, 2048) &&
+		validText(sh.Answer, 2048) &&
+		validText(sh.Comment, 500) &&
+		len(sh.Target) <= 36 &&
+		len(sh.ScopeHash) <= 64
 }
 
+// SetFeedback updates a vote and invalidates any superseded consent atomically.
 // A nil vote is a withdrawal. Keep the last version as a tombstone, so a
 // delayed retry cannot silently restore consent.
-func (s *Service) SetFeedback(ctx context.Context, a Actor, w Write, session, message string, v *Vote) (Receipt, error) {
-	if !FeaturesFor(a.Tenant).Feedback && v != nil {
+func (s *Service) SetFeedback(
+	ctx context.Context,
+	a Actor,
+	w Write,
+	session, message string,
+	v *Vote,
+) (Receipt, error) {
+	if v != nil && !acceptsVotes(a) {
 		return Receipt{}, ErrMissing
 	}
 	if v != nil && (!v.valid() || a.Channel != "" && v.Share.Enabled) {
@@ -151,7 +207,9 @@ func (s *Service) SetFeedback(ctx context.Context, a Actor, w Write, session, me
 	return s.write(ctx, a, w, op, Fingerprint([]string{session, message}), v, func(tx *gorm.DB) (Receipt, error) {
 		// Same lock order as late trace persistence.
 		var settings []repo.Setting
-		if err := repo.ByID(tx.Clauses(clause.Locking{Strength: "UPDATE"}), a.Tenant, "sampling").Find(&settings).Error; err != nil {
+		if err := repo.ByID(tx.Clauses(clause.Locking{Strength: "UPDATE"}), a.Tenant, "sampling").
+			Find(&settings).
+			Error; err != nil {
 			return Receipt{}, err
 		}
 		if err := checkAnswers(tx, a, session, []string{message}); err != nil {
@@ -169,7 +227,15 @@ func (s *Service) SetFeedback(ctx context.Context, a Actor, w Write, session, me
 		if old.Vote == "" && v == nil {
 			return Receipt{old.ID, old.Version}, nil
 		}
-		next := repo.Feedback{Row: old.Row, SessionID: session, MessageID: message, ChannelID: a.channelID(), ActorKey: a.key(), ShareState: "private", ExpiresAt: time.Now().UTC().Add(90 * day)}
+		next := repo.Feedback{
+			Row:        old.Row,
+			SessionID:  session,
+			MessageID:  message,
+			ChannelID:  a.channelID(),
+			ActorKey:   a.key(),
+			ShareState: "private",
+			ExpiresAt:  time.Now().UTC().Add(90 * day),
+		}
 		next.Version++
 		if v == nil {
 			next.ShareState = "withdrawn"
@@ -190,7 +256,17 @@ func (s *Service) SetFeedback(ctx context.Context, a Actor, w Write, session, me
 				return Receipt{}, ErrStale
 			}
 		} else {
-			if err := cas(tx, &repo.Feedback{}, old.Row, map[string]any{"vote": next.Vote, "reasons": next.Reasons, "share_state": next.ShareState, "expires_at": next.ExpiresAt}); err != nil {
+			if err := cas(
+				tx,
+				&repo.Feedback{},
+				old.Row,
+				map[string]any{
+					"vote":        next.Vote,
+					"reasons":     next.Reasons,
+					"share_state": next.ShareState,
+					"expires_at":  next.ExpiresAt,
+				},
+			); err != nil {
 				return Receipt{}, err
 			}
 		}
@@ -247,7 +323,14 @@ func shareVote(tx *gorm.DB, a Actor, f repo.Feedback, v Vote) error {
 		fp := Fingerprint([]string{kb, sh.ScopeHash, strings.Join(strings.Fields(sh.Question), " "), symptom})
 		key = &fp
 	}
-	c := repo.Case{Row: repo.NewRow(a.Tenant), KBID: kb, OpenKey: key, Status: "open", Severity: "normal", Symptom: symptom}
+	c := repo.Case{
+		Row:      repo.NewRow(a.Tenant),
+		KBID:     kb,
+		OpenKey:  key,
+		Status:   "open",
+		Severity: "normal",
+		Symptom:  symptom,
+	}
 	db := tx.Clauses(clause.OnConflict{DoNothing: true}).Create(&c)
 	if db.Error != nil {
 		return db.Error
@@ -263,7 +346,17 @@ func shareVote(tx *gorm.DB, a Actor, f repo.Feedback, v Vote) error {
 		}
 	}
 	sh.Target = kb
-	source := repo.Source{Row: repo.NewRow(a.Tenant), CaseID: c.ID, FeedbackID: f.ID, FeedbackVersion: f.Version, Submission: data(sh), TraceIDs: data(traces), ProjectionState: state, SharedProjection: projection, ExpiresAt: time.Now().UTC().Add(30 * day)}
+	source := repo.Source{
+		Row:              repo.NewRow(a.Tenant),
+		CaseID:           c.ID,
+		FeedbackID:       f.ID,
+		FeedbackVersion:  f.Version,
+		Submission:       data(sh),
+		TraceIDs:         data(traces),
+		ProjectionState:  state,
+		SharedProjection: projection,
+		ExpiresAt:        time.Now().UTC().Add(30 * day),
+	}
 	if err := tx.Create(&source).Error; err != nil {
 		return err
 	}
@@ -280,11 +373,28 @@ func shareVote(tx *gorm.DB, a Actor, f repo.Feedback, v Vote) error {
 
 func owned(tx *gorm.DB, t uint64, kb string) bool {
 	var count int64
-	return kb != "" && repo.ByID(tx.Model(&types.KnowledgeBase{}), t, kb).Where("NOT is_temporary AND type IN ?", []string{"", "document", "faq"}).Count(&count).Error == nil && count == 1
+	return kb != "" &&
+		repo.ByID(tx.Model(&types.KnowledgeBase{}), t, kb).
+			Where("NOT is_temporary AND type IN ?", []string{"", "document", "faq"}).
+			Count(&count).
+			Error == nil &&
+		count == 1
 }
 
 func addEvent(tx *gorm.DB, a Actor, c repo.Case, from, action, ref, reason string) error {
-	return tx.Create(&repo.Event{Row: repo.NewRow(a.Tenant), CaseID: c.ID, Seq: c.Version, ActorKey: a.key(), Action: action, RefID: ref, ReasonCode: reason, FromState: from, ToState: c.Status}).Error
+	return tx.Create(
+		&repo.Event{
+			Row:        repo.NewRow(a.Tenant),
+			CaseID:     c.ID,
+			Seq:        c.Version,
+			ActorKey:   a.key(),
+			Action:     action,
+			RefID:      ref,
+			ReasonCode: reason,
+			FromState:  from,
+			ToState:    c.Status,
+		},
+	).Error
 }
 
 func allowed(s string, values ...string) bool { return slices.Contains(values, s) }

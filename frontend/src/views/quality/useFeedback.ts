@@ -75,8 +75,8 @@ export function provideFeedback(messages: Row[], context: () => Context | null) 
     channel = value.embed ?? web
     base = '/sessions/' + encodeURIComponent(value.session)
     try {
-      const on = value.embed || (await query<Features>('/features', abort.signal)).feedback
-      if (current === generation.value) enabled.value = Boolean(on)
+      const flags = value.embed ? undefined : await query<Features>('/features', abort.signal)
+      if (current === generation.value) enabled.value = Boolean(value.embed || flags?.feedback || flags?.withdrawal)
     } catch {
       if (current === generation.value) clear()
     }
@@ -92,7 +92,7 @@ export function provideFeedback(messages: Row[], context: () => Context | null) 
   function preview(id: string) { return query<SharePreview>(path(id) + '/share-preview', abort.signal) }
   async function save(id: string, vote: Feedback['vote'], reasons: string[], share: Share) {
     const old = states.get(id)
-    if (!old || saving.has(id)) return
+    if (!old || saving.has(id) || (old.withdraw_only && vote)) return
     saving.add(id)
     const current = generation.value
     try {
@@ -100,7 +100,8 @@ export function provideFeedback(messages: Row[], context: () => Context | null) 
         channel, version: old.version, method: vote ? 'put' : 'delete', signal: abort.signal,
       })
       if (current !== generation.value) return
-      states.set(id, { message_id: id, version: r.version, vote, reasons, share_state: share.enabled ? 'shared' : 'private' })
+      states.set(id, { message_id: id, version: r.version, vote, reasons, withdraw_only: old.withdraw_only,
+        share_state: share.enabled ? 'shared' : 'private' })
     } catch (e) {
       if (current !== generation.value) return
       if (expired(e)) clear()

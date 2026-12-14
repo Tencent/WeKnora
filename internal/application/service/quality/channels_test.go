@@ -15,6 +15,8 @@ import (
 func TestIMFeedbackBindsTheTurnToItsQuestionerAndDeduplicatesEvents(t *testing.T) {
 	s, db, _ := qualityFixture(t)
 	t.Setenv("WEKNORA_QUALITY_IM", "41")
+	// IM creates a shared session with no Web owner. Only its verified receipt identifies a questioner.
+	require.NoError(t, db.Exec("UPDATE sessions SET user_id='', owner_auth_source='unknown' WHERE id='s'").Error)
 	ch := uuid.NewString()
 	participant := func(name string) context.Context {
 		ctx := context.WithValue(context.Background(), types.TenantIDContextKey, uint64(41))
@@ -45,8 +47,13 @@ func TestIMFeedbackBindsTheTurnToItsQuestionerAndDeduplicatesEvents(t *testing.T
 	again, err := s.IMVote(owner, ch, "command4", "s", down)
 	require.NoError(t, err)
 	require.Equal(t, first, again)
+	t.Setenv("WEKNORA_QUALITY_IM", "")
+	tip, err = s.IMVote(owner, ch, "check-off", "s", nil)
+	require.NoError(t, err)
+	require.Contains(t, tip, "undo "+code+" 1")
 	_, err = s.IMVote(owner, ch, "command5", "s", []string{"undo", code, "1"})
 	require.NoError(t, err)
+	t.Setenv("WEKNORA_QUALITY_IM", "41")
 	_, err = s.IMVote(owner, ch, "command6", "s", down)
 	require.ErrorIs(t, err, ErrStale)
 	_, err = s.IMVote(owner, ch, "command4", "s", down)
@@ -66,7 +73,11 @@ func TestEmbedFeedbackBoundVisitorDoesNotTrustHeaderOrSessionAlone(t *testing.T)
 	ctx := context.Background()
 	channel := uuid.NewString()
 	t.Setenv("WEKNORA_QUALITY_EMBED", "41")
-	owner := Actor{Tenant: 41, Channel: "embed:" + channel, User: types.EmbedUserPrincipal(41, channel, "中文访客ID").StorageID()}
+	owner := Actor{
+		Tenant:  41,
+		Channel: "embed:" + channel,
+		User:    types.EmbedUserPrincipal(41, channel, "中文访客ID").StorageID(),
+	}
 	require.NoError(t, db.Exec("UPDATE sessions SET user_id=?,description=?,owner_auth_source='embed' WHERE id='s'",
 		owner.User, types.EmbedSessionMarkerPrefix+channel).Error)
 	v := &Vote{Vote: "down"}
@@ -83,6 +94,10 @@ func TestEmbedFeedbackBoundVisitorDoesNotTrustHeaderOrSessionAlone(t *testing.T)
 	v.Share = Share{Enabled: true, Target: "kb", Question: "不可分享"}
 	_, err = s.SetFeedback(ctx, owner, Write{"share", receipt.Version}, "s", "m", v)
 	require.ErrorIs(t, err, ErrInvalid)
-	_, err = s.SetFeedback(ctx, owner, Write{"undo", receipt.Version}, "s", "m", nil)
+	t.Setenv("WEKNORA_QUALITY_EMBED", "")
+	rows, err := s.Feedback(ctx, owner, "s", []string{"m"})
+	require.NoError(t, err)
+	require.True(t, rows[0].WithdrawOnly)
+	_, err = s.SetFeedback(ctx, owner, Write{"undo", rows[0].Version}, "s", "m", nil)
 	require.NoError(t, err)
 }

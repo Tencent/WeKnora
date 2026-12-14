@@ -119,7 +119,10 @@ onMounted(() => run(refresh))
             {{ l('回答通过', 'Answers passed') }} {{ report.answers.passed }}/{{ report.answers.reviewed }} ·
             {{ l('引用支持率', 'Citation support') }} {{ percentage(report.answers.supported,report.answers.citations) }} ·
             {{ l('事实有据率', 'Facts grounded') }} {{ percentage(report.answers.grounded,report.answers.facts) }} ·
-            {{ l('误拒答', 'False refusals') }} {{ report.answers.false_refusals }}
+            {{ l('入模证据覆盖率', 'Evidence groups sent') }} {{ percentage(report.answers.covered_groups,report.answers.sent_groups) }} ·
+            {{ l('正确拒答率', 'Correct refusal rate') }} {{ percentage(report.answers.correct_refusals,report.answers.unanswerable) }} ·
+            {{ l('澄清通过率', 'Correct clarification rate') }} {{ percentage(report.answers.clarified,report.answers.needs_clarification) }} ·
+            {{ l('误拒答率', 'False refusal rate') }} {{ percentage(report.answers.false_refusals,report.answers.answerable) }}
           </p>
           <div class="qs-scroll">
             <table>

@@ -5,6 +5,7 @@ import type { RetrievalConfig } from '@/api/retrieval'
 export interface Features {
   studio: boolean
   feedback: boolean
+  withdrawal?: boolean
   evaluation: boolean
   answers: boolean
   index: boolean
@@ -73,6 +74,7 @@ export interface Share {
   include_diagnostics?: boolean
 }
 export interface Feedback {
+  withdraw_only?: boolean
   message_id: string
   version: number
   vote: 'up' | 'down' | ''
@@ -124,7 +126,7 @@ export interface Proposal {
   required_tests: Member[]
 }
 export interface RepairView {
-  repair: RecordID & { state: string; kind: string; target_ref: string; draft?: Proposal; verification_run_id?: string }
+  repair: RecordID & { state: string; kind: string; target_ref: string; draft?: Proposal; required_tests: Member[]; verification_run_id?: string }
   current: { revision: string; ready: boolean }
 }
 export interface Pair { test_id: string; repeat: number; baseline: string; candidate?: string; regression: boolean; required: boolean; cohort: string; severity: string }
@@ -134,7 +136,10 @@ export interface Report {
   p50_ms: number; p95_ms: number
   ranking: Record<string, {n: number; hit: number; recall: number; mrr: number; ndcg: number}>
   pairs: Pair[]
-  answers?: { reviewed: number; passed: number; citations: number; supported: number; facts: number; grounded: number; false_refusals: number }
+  answers?: { reviewed: number; passed: number; citations: number; supported: number; facts: number; grounded: number; false_refusals: number
+    answerable: number; unanswerable: number; correct_refusals: number; needs_clarification: number; clarified: number
+    covered_groups: number; sent_groups: number
+  }
 }
 export interface Run extends RecordID {
   mode: string; profile: string; purpose: string; status: string; verdict: string; report?: Report
@@ -144,6 +149,7 @@ export interface Run extends RecordID {
   candidate?: { effective: Record<string, Policy> }
 }
 export interface ResultItem extends RecordID {
+  review_round?: number
   test_id: string; test_rev: number; repeat_no: number; arm: string; status: string; error_code: string
   result?: {
     score: { k: number; verdict: string; reason: string; depth: number; recall: number; rr: number; ndcg: number }

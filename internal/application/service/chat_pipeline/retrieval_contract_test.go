@@ -2,10 +2,12 @@ package chatpipeline
 
 import (
 	"context"
+	"errors"
 	"testing"
 
 	"github.com/stretchr/testify/require"
 
+	"github.com/Tencent/WeKnora/internal/retrieval/trace"
 	"github.com/Tencent/WeKnora/internal/types"
 )
 
@@ -29,8 +31,10 @@ func TestRetrievalScopeContract(t *testing.T) {
 					SearchTargets: types.SearchTargets{
 						{Type: types.SearchTargetTypeKnowledgeBase, KnowledgeBaseID: "a"},
 						{Type: types.SearchTargetTypeKnowledgeBase, KnowledgeBaseID: "b"},
-						{Type: types.SearchTargetTypeKnowledge, KnowledgeBaseID: "c", KnowledgeIDs: []string{"一份资料"},
-							ScopeTagIDs: []string{"制度"}, DisableRecallThresholds: true},
+						{
+							Type: types.SearchTargetTypeKnowledge, KnowledgeBaseID: "c", KnowledgeIDs: []string{"一份资料"},
+							ScopeTagIDs: []string{"制度"}, DisableRecallThresholds: true,
+						},
 						{Type: types.SearchTargetTypeKnowledge, KnowledgeBaseID: "d"},
 						{Type: types.SearchTargetTypeKnowledgeBase, KnowledgeBaseID: "d", TagIDs: []string{"faq"}},
 					},
@@ -54,6 +58,37 @@ func TestRetrievalScopeContract(t *testing.T) {
 				require.True(t, params.SkipContextEnrichment)
 				require.Equal(t, "住宿超标", params.QueryText)
 			}
+		})
+	}
+}
+
+type embeddingOutage struct{ *imageQuerySearchKBService }
+
+func (*embeddingOutage) GetQueryEmbedding(context.Context, string, string) ([]float32, error) {
+	return nil, errors.New("offline")
+}
+
+func TestRetrievalEmbeddingFallbackCannotPassVerification(t *testing.T) {
+	for _, profile := range []string{"", "quick"} {
+		t.Run("profiles="+profile, func(t *testing.T) {
+			t.Setenv("WEKNORA_RETRIEVAL_ENGINE_PROFILES", profile)
+			kb := &embeddingOutage{&imageQuerySearchKBService{
+				kbs: map[string]*types.KnowledgeBase{"kb": imageSearchKB("kb")}, keys: map[string]string{"kb": "model"},
+				results: []*types.SearchResult{{ID: "hit", KnowledgeBaseID: "kb", KnowledgeID: "doc"}},
+			}}
+			p := &PluginSearch{knowledgeBaseService: kb}
+			ctx, r := trace.Start(context.Background(), nil, true, true)
+			ctx = trace.Begin(ctx, "quick", "问")
+			cm := &types.ChatManage{PipelineRequest: types.PipelineRequest{
+				SearchTargets: types.SearchTargets{{Type: types.SearchTargetTypeKnowledgeBase, KnowledgeBaseID: "kb"}},
+				EmbeddingTopK: 5,
+			}, PipelineState: types.PipelineState{RewriteQuery: "问"}}
+			rows, err := p.searchByTargets(ctx, cm)
+			require.NoError(t, err)
+			require.Len(t, rows, 1)
+			require.True(t, kb.params["kb"].DisableVectorMatch)
+			snap, _ := r.Seal()
+			require.True(t, snap.Partial, "keyword fallback may answer but is not a valid full retrieval measurement")
 		})
 	}
 }

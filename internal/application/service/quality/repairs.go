@@ -13,6 +13,7 @@ import (
 	"github.com/Tencent/WeKnora/internal/types"
 )
 
+// Proposal describes a suggested fix and the tests that must pass afterward.
 // Proposals are never indexed and do not confer write permission on their
 // targets. An editor link does not count as evidence that a change landed.
 type Proposal struct {
@@ -24,14 +25,21 @@ type Proposal struct {
 	Evidence []Anchor `json:"evidence"`
 	Tests    []Member `json:"required_tests"`
 }
+
+// Approval requests a specific reviewed repair transition.
 type Approval struct {
-	To       string `json:"to"`
-	Revision string `json:"revision"`
+	Relabel  *Member `json:"relabel,omitempty"`
+	To       string  `json:"to"`
+	Revision string  `json:"revision"`
 }
+
+// Target reports a resource revision and whether it is ready for verification.
 type Target struct {
 	Revision string `json:"revision"`
 	Ready    bool   `json:"ready"`
 }
+
+// RepairView shows each proposed repair alongside the current target state.
 type RepairView struct {
 	Repair  repo.Repair `json:"repair"`
 	Current Target      `json:"current"`
@@ -53,7 +61,9 @@ func targetAt(tx *gorm.DB, c repo.Case, kind, id string) (Target, error) {
 		if (chunk.ChunkType == types.ChunkTypeFAQ) != (kind == "faq") {
 			return out, ErrInvalid
 		}
-		out.Revision = Fingerprint([]any{chunk.ID, chunk.ContentRevision, chunk.Content, chunk.Metadata, chunk.IsEnabled})
+		out.Revision = Fingerprint(
+			[]any{chunk.ID, chunk.ContentRevision, chunk.Content, chunk.Metadata, chunk.IsEnabled},
+		)
 		out.Ready = chunk.IndexStatus == "ready" && chunk.IsEnabled
 	case "document":
 		var doc types.Knowledge
@@ -85,11 +95,13 @@ func targetAt(tx *gorm.DB, c repo.Case, kind, id string) (Target, error) {
 	return out, nil
 }
 
+// Propose pins the current target and required test revisions.
 func (s *Service) Propose(ctx context.Context, a Actor, w Write, id string, p Proposal) (Receipt, error) {
 	if !evaluations(a) {
 		return Receipt{}, ErrDenied
 	}
-	if len(p.Tests) == 0 || len(p.Tests) > 50 || strings.TrimSpace(p.Text) == "" || !validText(p.Text, 8000) || len(p.Evidence) > 10 {
+	if len(p.Tests) == 0 || len(p.Tests) > 50 || strings.TrimSpace(p.Text) == "" || !validText(p.Text, 8000) ||
+		len(p.Evidence) > 10 {
 		return Receipt{}, ErrInvalid
 	}
 	c, _, err := requireCase(s.deps.Store.DB(ctx), a, id)
@@ -145,7 +157,16 @@ func (s *Service) Propose(ctx context.Context, a Actor, w Write, id string, p Pr
 			return Receipt{}, ErrStale
 		}
 		p.Before = target.Revision
-		rep := repo.Repair{Row: repo.NewRow(a.Tenant), CaseID: c.ID, Kind: p.Kind, TargetRef: p.Target, BaseRev: target.Revision, Draft: data(p), RequiredTests: data(p.Tests), State: "draft"}
+		rep := repo.Repair{
+			Row:           repo.NewRow(a.Tenant),
+			CaseID:        c.ID,
+			Kind:          p.Kind,
+			TargetRef:     p.Target,
+			BaseRev:       target.Revision,
+			Draft:         data(p),
+			RequiredTests: data(p.Tests),
+			State:         "draft",
+		}
 		if err := tx.Create(&rep).Error; err != nil {
 			return Receipt{}, err
 		}
@@ -156,6 +177,8 @@ func (s *Service) Propose(ctx context.Context, a Actor, w Write, id string, p Pr
 		return Receipt{rep.ID, rep.Version}, addEvent(tx, a, c, c.Status, "proposal", rep.ID, "")
 	})
 }
+
+// Repairs loads the case's fixes with current resource readiness.
 func (s *Service) Repairs(ctx context.Context, a Actor, id string) ([]RepairView, error) {
 	db := s.deps.Store.DB(ctx)
 	if !evaluations(a) {
@@ -166,7 +189,12 @@ func (s *Service) Repairs(ctx context.Context, a Actor, id string) ([]RepairView
 		return nil, err
 	}
 	var list []repo.Repair
-	if err := repo.Scoped(db, a.Tenant).Where("case_id=?", id).Order("created_at DESC").Limit(50).Find(&list).Error; err != nil {
+	if err := repo.Scoped(db, a.Tenant).
+		Where("case_id=?", id).
+		Order("created_at DESC").
+		Limit(50).
+		Find(&list).
+		Error; err != nil {
 		return nil, err
 	}
 	out := []RepairView{}
@@ -183,7 +211,9 @@ func (s *Service) Repairs(ctx context.Context, a Actor, id string) ([]RepairView
 
 func bindVerification(tx *gorm.DB, a Actor, r repo.Run, items []repo.Item) error {
 	var repair repo.Repair
-	if err := lookup(repo.ByID(tx.Clauses(clause.Locking{Strength: "UPDATE"}), a.Tenant, r.RepairID).Take(&repair)); err != nil {
+	if err := lookup(
+		repo.ByID(tx.Clauses(clause.Locking{Strength: "UPDATE"}), a.Tenant, r.RepairID).Take(&repair),
+	); err != nil {
 		return err
 	}
 	c, _, err := requireCase(tx, a, repair.CaseID)
@@ -236,6 +266,7 @@ func (s *Service) verification(ctx context.Context, a Actor, id string) (repo.Ro
 	}
 	return r.Row, nil
 }
+
 func verified(tx *gorm.DB, a Actor, c repo.Case, rep repo.Repair, checked repo.Row) error {
 	target, err := targetAt(tx, c, rep.Kind, rep.TargetRef)
 	if err != nil || target.Revision != rep.AppliedRev || !target.Ready {
@@ -261,7 +292,9 @@ func verified(tx *gorm.DB, a Actor, c repo.Case, rep repo.Repair, checked repo.R
 		if json.Unmarshal(d.Version.Spec, &spec) != nil {
 			return ErrConflict
 		}
-		if r.Mode != "quick_answer" && (allowed(c.Diagnosis, "citation", "answer") || spec.Expect.Behavior != "answer" || len(spec.Expect.Facts)+len(spec.Expect.Forbidden) > 0) {
+		if r.Mode != "quick_answer" &&
+			(allowed(c.Diagnosis, "citation", "answer") || spec.Expect.Behavior != "answer" ||
+				len(spec.Expect.Facts)+len(spec.Expect.Forbidden) > 0) {
 			return ErrConflict
 		}
 		for _, p := range out.Pairs {
@@ -275,9 +308,52 @@ func verified(tx *gorm.DB, a Actor, c repo.Case, rep repo.Repair, checked repo.R
 	}
 	return nil
 }
+
+// A repair to a cited chunk changes its revision. An explicit reapproval
+// may move that same test to newer evidence, without relaxing the question,
+// scope, assertions, cohort or expected behavior. Keep the original proposal.
+func relabel(tx *gorm.DB, a Actor, rep repo.Repair, next Member) ([]Member, error) {
+	var required []Member
+	if json.Unmarshal(rep.RequiredTests, &required) != nil {
+		return nil, ErrConflict
+	}
+	idx := slices.IndexFunc(required, func(m Member) bool { return m.ID == next.ID })
+	if idx < 0 || next.Rev <= required[idx].Rev || !next.Required {
+		return nil, ErrInvalid
+	}
+	before, err := loadTest(tx, a, next.ID, required[idx].Rev)
+	if err != nil {
+		return nil, err
+	}
+	after, err := loadTest(tx, a, next.ID, next.Rev)
+	if err != nil {
+		return nil, err
+	}
+	if after.Test.CurrentRev != next.Rev || before.Version.SourceID != after.Version.SourceID {
+		return nil, ErrStale
+	}
+	var old, newSpec Spec
+	if json.Unmarshal(before.Version.Spec, &old) != nil || json.Unmarshal(after.Version.Spec, &newSpec) != nil {
+		return nil, ErrConflict
+	}
+	if Fingerprint(old.Expect.Evidence) == Fingerprint(newSpec.Expect.Evidence) {
+		return nil, ErrInvalid
+	}
+	old.Expect.Evidence = newSpec.Expect.Evidence
+	if Fingerprint(old) != Fingerprint(newSpec) {
+		return nil, ErrConflict
+	}
+	required[idx] = next
+	return required, nil
+}
+
+// TransitionRepair rechecks the target and verification before advancing the repair.
 func (s *Service) TransitionRepair(ctx context.Context, a Actor, w Write, id string, p Approval) (Receipt, error) {
 	if !evaluations(a) {
 		return Receipt{}, ErrDenied
+	}
+	if (p.To == "relabel") != (p.Relabel != nil) {
+		return Receipt{}, ErrInvalid
 	}
 	var checked repo.Row
 	if p.To == "verified" {
@@ -289,7 +365,9 @@ func (s *Service) TransitionRepair(ctx context.Context, a Actor, w Write, id str
 	}
 	return s.write(ctx, a, w, "repair_transition", id, p, func(tx *gorm.DB) (Receipt, error) {
 		var rep repo.Repair
-		if err := lookup(repo.ByID(tx.Clauses(clause.Locking{Strength: "UPDATE"}), a.Tenant, id).Take(&rep)); err != nil {
+		if err := lookup(
+			repo.ByID(tx.Clauses(clause.Locking{Strength: "UPDATE"}), a.Tenant, id).Take(&rep),
+		); err != nil {
 			return Receipt{}, err
 		}
 		if rep.Version != w.Version {
@@ -303,7 +381,16 @@ func (s *Service) TransitionRepair(ctx context.Context, a Actor, w Write, id str
 			return Receipt{}, ErrDenied
 		}
 		next := map[string][]string{
-			"draft": {"reviewed", "rejected", "stale"}, "reviewed": {"applied", "rejected", "stale"}, "applying": {"applied", "failed", "stale"}, "applied": {"verified", "failed", "reverted", "stale"}, "verified": {"reverted", "stale"}, "failed": {"reverted"},
+			"draft": {
+				"reviewed",
+				"rejected",
+				"stale",
+			},
+			"reviewed": {"applied", "rejected", "stale"},
+			"applying": {"applied", "failed", "stale"},
+			"applied":  {"verified", "failed", "reverted", "stale", "relabel"},
+			"verified": {"reverted", "stale"},
+			"failed":   {"reverted"},
 		}
 		if !allowed(p.To, next[rep.State]...) {
 			return Receipt{}, ErrConflict
@@ -328,6 +415,18 @@ func (s *Service) TransitionRepair(ctx context.Context, a Actor, w Write, id str
 					return Receipt{}, ErrConflict
 				}
 				changes["applied_rev"] = target.Revision
+			case "relabel":
+				if c.Status != "verifying" || !target.Ready || target.Revision != rep.AppliedRev {
+					return Receipt{}, ErrStale
+				}
+				required, err := relabel(tx, a, rep, *p.Relabel)
+				if err != nil {
+					return Receipt{}, err
+				}
+				changes["state"] = "applied"
+				changes["required_tests"] = data(required)
+				changes["verification_run_id"] = ""
+				changes["reviewer_id"] = a.User
 			case "verified":
 				if c.Status != "verifying" {
 					return Receipt{}, ErrConflict

@@ -2,7 +2,6 @@ package chatpipeline
 
 import (
 	"context"
-
 	"fmt"
 	"strings"
 

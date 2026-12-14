@@ -27,6 +27,7 @@ func ObserveScope(ctx context.Context, targets types.SearchTargets, policy any) 
 	trace.Scope(ctx, id, targets, policy)
 }
 
+// Parent returns a previous stage link only for recorded nodes.
 func Parent(id int) []int {
 	if id > 0 {
 		return []int{id}
@@ -34,6 +35,7 @@ func Parent(id int) []int {
 	return nil
 }
 
+// IndexNode projects a raw index hit into the text-free trace format.
 func IndexNode(h *types.IndexWithScore) trace.Node {
 	if h == nil {
 		return trace.Node{}
@@ -44,13 +46,16 @@ func IndexNode(h *types.IndexWithScore) trace.Node {
 	}
 }
 
+// ResultNode projects a materialized hit into the text-free trace format.
 func ResultNode(h *types.SearchResult) trace.Node {
 	if h == nil {
 		return trace.Node{}
 	}
 	return trace.Node{
-		Evidence: trace.Evidence{KB: h.KnowledgeBaseID, Document: h.KnowledgeID, Chunk: h.ID,
-			Revision: h.ContentRevision, Kind: h.ChunkType},
+		Evidence: trace.Evidence{
+			KB: h.KnowledgeBaseID, Document: h.KnowledgeID, Chunk: h.ID,
+			Revision: h.ContentRevision, Kind: h.ChunkType,
+		},
 		Score: trace.Score(h.Score), Parents: Parent(h.TraceNodeID),
 	}
 }
@@ -96,11 +101,13 @@ func Rows(ctx context.Context, kind string, rows []*types.SearchResult) {
 		})
 }
 
+// Inputs retains pre-merge identities for linking consolidated results.
 type Inputs struct {
 	nodes []trace.Node
 	count int
 }
 
+// Capture saves the input identities before in-place merging.
 func Capture(ctx context.Context, rows []*types.SearchResult) Inputs {
 	input := Inputs{count: len(rows)}
 	if !trace.Detail(ctx) {
@@ -124,8 +131,10 @@ func (in Inputs) Merge(ctx context.Context, rows []*types.SearchResult) {
 	for _, n := range in.nodes {
 		parents[n.Chunk] = append(parents[n.Chunk], n.Parents...)
 	}
-	trace.Record(ctx, trace.Stage{Kind: "merge", Input: in.count, Output: len(rows),
-		Truncated: trace.Detail(ctx) && len(in.nodes) < in.count}, len(rows), func(i int) trace.Node {
+	trace.Record(ctx, trace.Stage{
+		Kind: "merge", Input: in.count, Output: len(rows),
+		Truncated: trace.Detail(ctx) && len(in.nodes) < in.count,
+	}, len(rows), func(i int) trace.Node {
 		row := rows[i]
 		n := ResultNode(row)
 		n.Out = i + 1
@@ -170,6 +179,7 @@ func WithFusion(ctx context.Context, cfg types.RetrievalConfig) context.Context 
 	return context.WithValue(ctx, fusionKey{}, cfg)
 }
 
+// Fusion returns isolated experiment settings or the production fallback.
 func Fusion(ctx context.Context, fallback *types.RetrievalConfig) *types.RetrievalConfig {
 	if cfg, ok := ctx.Value(fusionKey{}).(types.RetrievalConfig); ok {
 		return &cfg
