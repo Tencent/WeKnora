@@ -7,6 +7,7 @@ import (
 	"encoding/json"
 	stderrors "errors"
 	"fmt"
+	"github.com/Tencent/WeKnora/internal/application/service/quality"
 	"net/http"
 	"os"
 	"path/filepath"
@@ -759,7 +760,10 @@ func mergeKnowledgeTargets(requestKBIDs []string, requestKnowledgeIDs []string, 
 }
 
 // sseStreamContext holds the context for SSE streaming
+func (h *Handler) SetRetrievalCollector(c *quality.Collector) { h.collector = c }
+
 type sseStreamContext struct {
+	capture          *quality.Capture
 	eventBus         *event.EventBus
 	streamHandler    *AgentStreamHandler
 	asyncCtx         context.Context
@@ -892,8 +896,17 @@ func (h *Handler) setupSSEStream(reqCtx *qaRequestContext, generateTitle bool, m
 		h.writeRunResumedEvent(reqCtx.ctx, reqCtx.sessionID, reqCtx.assistantMessage.ID, reqCtx.resume.Prompt.ID)
 	}
 
+	asyncCtx, streamCtx.capture = h.collector.Begin(asyncCtx, reqCtx.ctx, reqCtx.session, reqCtx.assistantMessage.ID, reqCtx.query, mode == qaModeAgent)
+	streamCtx.asyncCtx = asyncCtx
+	if streamCtx.capture != nil {
+		eventBus.On(event.EventError, func(context.Context, event.Event) error { streamCtx.capture.Fail(); return nil })
+	}
 	// Setup stop event handler
 	h.setupStopEventHandler(eventBus, reqCtx.sessionID, reqCtx.session.TenantID, reqCtx.assistantMessage, cancel)
+
+	if streamCtx.capture != nil {
+		eventBus.On(event.EventStop, func(context.Context, event.Event) error { streamCtx.capture.Finish("stopped"); return nil })
+	}
 
 	// Watch for stop events independently of the client SSE connection so a
 	// user-requested stop reliably cancels generation even when the client
@@ -2295,6 +2308,11 @@ func (h *Handler) completeStreamAssistantMessage(
 			})
 		}
 		return
+	}
+	if streamCtx.assistantMessage.IsCompleted {
+		streamCtx.capture.Finish("completed")
+	} else {
+		streamCtx.capture.Finish("suspended")
 	}
 	if streamCtx.streamHandler != nil {
 		if err := streamCtx.streamHandler.publishCompletion(ctx); err != nil {

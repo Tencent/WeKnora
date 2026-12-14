@@ -18,6 +18,7 @@ import (
 	"github.com/sirupsen/logrus"
 	"go.uber.org/dig"
 
+	repo "github.com/Tencent/WeKnora/internal/application/repository/quality"
 	"github.com/Tencent/WeKnora/internal/types"
 	"github.com/Tencent/WeKnora/internal/types/interfaces"
 )
@@ -66,6 +67,8 @@ func FeaturesFor(tenant uint64) Features {
 
 type Dependencies struct {
 	dig.In
+	Store     *repo.Store
+	Collector *Collector
 	Runner    Runner
 	Members   interfaces.TenantMemberService
 	KBs       interfaces.KnowledgeBaseRepository
@@ -86,9 +89,10 @@ type Service struct {
 func New(d Dependencies) *Service { return &Service{deps: d, probes: make(map[uint64]int)} }
 
 type Actor struct {
-	Tenant uint64
-	User   string
-	Role   types.TenantRole
+	Tenant  uint64
+	User    string
+	Channel string
+	Role    types.TenantRole
 }
 
 // Web enforces active membership even if the compatibility RBAC middleware

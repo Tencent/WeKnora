@@ -1,0 +1,127 @@
+package quality
+
+import (
+	"time"
+
+	"gorm.io/gorm"
+
+	repo "github.com/Tencent/WeKnora/internal/application/repository/quality"
+)
+
+// A deleted user, message, session or revoked sharing decision takes effect
+// immediately. Never depend on the expiry sweep when deciding visibility.
+func liveSources(tx *gorm.DB, t uint64) *gorm.DB {
+	return tx.Table("quality_case_sources AS q").
+		Joins("JOIN answer_feedback AS f ON f.tenant_id=q.tenant_id AND f.id=q.feedback_id AND f.version=q.feedback_version").
+		Where("q.tenant_id=? AND q.revoked_at IS NULL AND q.expires_at>? AND f.share_state='shared' AND f.channel_id='web'", t, time.Now().UTC()).
+		Where("EXISTS (?)", webAnswers(tx, t).Select("1").Where("s.id=f.session_id AND m.id=f.message_id"))
+}
+
+func getSources(tx *gorm.DB, t uint64, id string) ([]repo.Source, error) {
+	var rows []struct {
+		repo.Source
+		OwnerID  string
+		Original string
+	}
+	if err := liveSources(tx, t).Select("q.*, s.user_id AS owner_id, f.actor_key AS original").
+		Joins("JOIN sessions AS s ON s.id=f.session_id AND s.tenant_id=f.tenant_id").Where("q.case_id=?", id).
+		Order("q.created_at DESC").Limit(100).Scan(&rows).Error; err != nil {
+		return nil, err
+	}
+	var out []repo.Source
+	for _, r := range rows {
+		if (Actor{Tenant: t, User: r.OwnerID}).key() == r.Original {
+			out = append(out, r.Source)
+		}
+	}
+	return out, nil
+}
+
+func eraseTraces(tx *gorm.DB, f repo.Feedback) error {
+	sel := func() *gorm.DB {
+		return repo.Scoped(tx.Model(&repo.Trace{}), f.TenantID).Where("actor_key=? AND session_id=? AND message_id=?", f.ActorKey, f.SessionID, f.MessageID)
+	}
+	if err := repo.Scoped(tx, f.TenantID).Where("trace_id IN (?)", sel().Select("id")).Delete(&repo.TraceDetail{}).Error; err != nil {
+		return err
+	}
+	return sel().Delete(&repo.Trace{}).Error
+}
+
+func revokeFeedback(tx *gorm.DB, f repo.Feedback) error {
+	var sources []repo.Source
+	if err := repo.Scoped(tx, f.TenantID).Where("feedback_id=? AND revoked_at IS NULL", f.ID).Find(&sources).Error; err != nil {
+		return err
+	}
+	for _, src := range sources {
+		if err := revokeSource(tx, src); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+func revokeSource(tx *gorm.DB, s repo.Source) error {
+	t := s.TenantID
+	now := time.Now().UTC()
+	if err := cas(tx, &s, s.Row, map[string]any{"revoked_at": now, "submission": nil, "shared_projection": nil, "trace_ids": nil, "projection_state": "revoked"}); err != nil {
+		return err
+	}
+	var versions []repo.TestVersion
+	if err := repo.Scoped(tx, t).Where("source_id=? AND revoked_at IS NULL", s.ID).Find(&versions).Error; err != nil {
+		return err
+	}
+	for _, v := range versions {
+		if err := cas(tx, &v, v.Row, map[string]any{"spec": nil, "hash": "", "revoked_at": now}); err != nil {
+			return err
+		}
+		if err := repo.ByID(tx.Model(&repo.Test{}), t, v.TestID).Where("current_rev=?", v.Rev).Updates(map[string]any{"state": "revoked", "version": gorm.Expr("version + 1")}).Error; err != nil {
+			return err
+		}
+		items := func() *gorm.DB {
+			return repo.Scoped(tx.Model(&repo.Item{}), t).Where("test_id=? AND test_rev=?", v.TestID, v.Rev)
+		}
+		if err := repo.Scoped(tx.Model(&repo.Run{}), t).Where("id IN (?)", items().Select("run_id")).Updates(map[string]any{"status": "revoked", "verdict": "revoked", "report": nil, "version": gorm.Expr("version + 1")}).Error; err != nil {
+			return err
+		}
+		if err := repo.Scoped(tx, t).Where("item_id IN (?)", items().Select("id")).Delete(&repo.Review{}).Error; err != nil {
+			return err
+		}
+		if err := items().Updates(map[string]any{"result": nil, "status": "revoked", "lease_token": "", "lease_until": nil}).Error; err != nil {
+			return err
+		}
+	}
+	if err := repo.Scoped(tx.Model(&repo.Repair{}), t).Where("case_id=?", s.CaseID).Updates(map[string]any{"draft": nil, "state": "revoked", "version": gorm.Expr("version + 1")}).Error; err != nil {
+		return err
+	}
+	var c repo.Case
+	if err := repo.ByID(tx, t, s.CaseID).Take(&c).Error; err != nil {
+		return err
+	}
+	var n int64
+	if err := liveSources(tx, t).Where("q.case_id=?", c.ID).Count(&n).Error; err != nil {
+		return err
+	}
+	from := c.Status
+	changes := map[string]any{}
+	if n == 0 {
+		c.Status = "revoked"
+		changes = map[string]any{"open_key": nil, "expected": nil, "status": c.Status, "diagnosis": "", "assignee_id": ""}
+	}
+	if err := cas(tx, &repo.Case{}, c.Row, changes); err != nil {
+		return err
+	}
+	c.Version++
+	return addEvent(tx, Actor{Tenant: t}, c, from, "revoked", s.ID, "")
+}
+
+func checkChannelAnswers(tx *gorm.DB, a Actor, session string, messages []string) error {
+	var n int64
+	if err := repo.LiveAnswers(tx, a.Tenant).Where("s.id=? AND m.id IN ?", session, messages).
+		Where("EXISTS (?)", repo.Scoped(tx.Model(&repo.ChannelReceipt{}), a.Tenant).Select("1").
+			Where("channel_id=? AND actor_key=? AND session_id=s.id AND message_id=m.id AND expires_at>?", a.Channel, a.key(), time.Now().UTC())).Count(&n).Error; err != nil {
+		return err
+	}
+	if n != int64(len(messages)) {
+		return ErrMissing
+	}
+	return nil
+}

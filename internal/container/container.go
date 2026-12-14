@@ -38,6 +38,7 @@ import (
 	"github.com/Tencent/WeKnora/internal/agent/operations"
 	"github.com/Tencent/WeKnora/internal/agent/tools"
 	"github.com/Tencent/WeKnora/internal/application/repository"
+	qualitystore "github.com/Tencent/WeKnora/internal/application/repository/quality"
 	dorisRepo "github.com/Tencent/WeKnora/internal/application/repository/retriever/doris"
 	elasticsearchRepoV7 "github.com/Tencent/WeKnora/internal/application/repository/retriever/elasticsearch/v7"
 	elasticsearchRepoV8 "github.com/Tencent/WeKnora/internal/application/repository/retriever/elasticsearch/v8"
@@ -295,6 +296,8 @@ func BuildContainer(container *dig.Container) *dig.Container {
 	must(container.Provide(service.NewDatasetService))
 	must(container.Provide(service.NewEvaluationService))
 	must(container.Provide(service.NewQualityRunner))
+	must(container.Provide(qualitystore.New))
+	must(container.Provide(quality.NewCollector))
 	must(container.Provide(quality.New))
 	must(container.Provide(service.NewUserService))
 	must(container.Provide(service.NewSystemSettingService))
@@ -857,6 +860,11 @@ func BuildContainer(container *dig.Container) *dig.Container {
 	// persistence succeeded immediately before trigger enqueue failed). Re-arm
 	// them only after the matching handlers are ready.
 	must(container.Invoke(recoverPendingWikiTasks))
+	must(container.Invoke(func(h *session.Handler, collector *quality.Collector, cleaner interfaces.ResourceCleaner) {
+		h.SetRetrievalCollector(collector)
+		collector.Start()
+		cleaner.RegisterWithName("RetrievalCollector", collector.Close)
+	}))
 
 	// BrowserSkill is registered when its manager is constructed, which is
 	// early, so reverse-order cleanup would run it last. Force the manager
