@@ -4,13 +4,15 @@ import (
 	"context"
 
 	"encoding/json"
-	"github.com/Tencent/WeKnora/internal/types"
 	"time"
 
-	"github.com/Tencent/WeKnora/internal/logger"
+	"github.com/Tencent/WeKnora/internal/types"
+
 	"go.opentelemetry.io/otel/attribute"
 	"go.opentelemetry.io/otel/codes"
 	"go.opentelemetry.io/otel/trace"
+
+	"github.com/Tencent/WeKnora/internal/logger"
 )
 
 // Trace represents an active root observation. A Trace is conceptually one

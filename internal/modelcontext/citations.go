@@ -388,3 +388,13 @@ func citedRefID(tag string) (string, bool) {
 	}
 	return "", false
 }
+
+// PublicChunkReferences extracts navigation handles from decoded output.
+// A decoded handle alone does not establish that a claim is supported.
+func PublicChunkReferences(text string) []ChunkReference {
+	var refs []ChunkReference
+	for _, tag := range publicKBTagRE.FindAllString(text, -1) {
+		refs = append(refs, ChunkReference{ChunkID: publicAttr(chunkAttrRE, tag), KnowledgeBaseID: publicAttr(publicKBAttrRE, tag)})
+	}
+	return refs
+}

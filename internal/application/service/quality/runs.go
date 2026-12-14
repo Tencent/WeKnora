@@ -1,0 +1,342 @@
+package quality
+
+import (
+	"context"
+	"encoding/json"
+	"slices"
+	"time"
+
+	"gorm.io/gorm"
+	"gorm.io/gorm/clause"
+
+	repo "github.com/Tencent/WeKnora/internal/application/repository/quality"
+	"github.com/Tencent/WeKnora/internal/retrieval"
+)
+
+type Metrics struct {
+	Version string `json:"version"`
+	K       []int  `json:"k"`
+}
+type IndexPlan struct {
+	Embedding string `json:"embedding_model_id"`
+	Size      int    `json:"chunk_size"`
+	Overlap   int    `json:"chunk_overlap"`
+}
+type Arm struct {
+	Source    string     `json:"source,omitempty"`
+	Overrides Overrides  `json:"overrides"`
+	Model     string     `json:"answer_model_id,omitempty"`
+	Index     *IndexPlan `json:"index,omitempty"`
+}
+type RunInput struct {
+	Suite     string  `json:"suite_id"`
+	Revision  int     `json:"suite_rev"`
+	Mode      string  `json:"mode"`
+	Profile   string  `json:"profile"`
+	Baseline  Arm     `json:"baseline"`
+	Candidate *Arm    `json:"candidate,omitempty"`
+	Purpose   string  `json:"purpose,omitempty"`
+	Repair    string  `json:"repair_id,omitempty"`
+	Repeat    int     `json:"repeat"`
+	Metrics   Metrics `json:"metrics"`
+}
+type Frozen struct {
+	Arm
+	Effective  map[string]Policy   `json:"effective"`
+	Ignored    map[string][]string `json:"ignored"`
+	Generation string              `json:"generation_hash,omitempty"`
+}
+
+func (f Frozen) hash(id string) string {
+	return Fingerprint([]any{f.Effective[id], f.Index, f.Model, f.Generation})
+}
+func validateRun(a Actor, in *RunInput) error {
+	if !evaluations(a) {
+		return ErrDenied
+	}
+	flags := FeaturesFor(a.Tenant)
+	if in.Purpose == "" {
+		in.Purpose = "compare"
+	}
+	if in.Metrics.Version == "" {
+		in.Metrics.Version = "quality-v1"
+	}
+	if len(in.Metrics.K) == 0 {
+		in.Metrics.K = []int{3, 5, 10}
+	}
+	if len(in.Metrics.K) > 8 || in.Metrics.Version != "quality-v1" || in.Revision < 1 || in.Repeat < 1 || in.Repeat > 3 ||
+		!allowed(in.Mode, "retrieval", "quick_answer", "index") || !allowed(in.Profile, retrieval.SearchAPI, retrieval.Quick, retrieval.AgentTool) ||
+		!allowed(in.Purpose, "compare", "verify") || in.Mode == "quick_answer" && (!flags.Answers || in.Profile != retrieval.Quick) ||
+		in.Mode == "index" && (!flags.Index || in.Profile != retrieval.SearchAPI || in.Purpose != "compare") ||
+		in.Purpose == "compare" && (in.Candidate == nil || in.Repair != "") ||
+		in.Purpose == "verify" && (in.Candidate != nil || in.Repair == "" || in.Baseline.Overrides != (Overrides{})) {
+		return ErrInvalid
+	}
+	for i, k := range in.Metrics.K {
+		if k < 1 || k > 200 || slices.Contains(in.Metrics.K[:i], k) {
+			return ErrInvalid
+		}
+	}
+	for _, arm := range []*Arm{&in.Baseline, in.Candidate} {
+		if arm == nil {
+			continue
+		}
+		if !allowed(arm.Source, "", "current") || (arm.Model != "") != (in.Mode == "quick_answer") || (arm.Index != nil) != (in.Mode == "index") {
+			return ErrInvalid
+		}
+		if idx := arm.Index; idx != nil && (idx.Size < 64 || idx.Size > 4096 || idx.Overlap < 0 || idx.Overlap > idx.Size/2 || idx.Embedding == "") {
+			return ErrInvalid
+		}
+	}
+	return nil
+}
+func (s *Service) prepare(ctx context.Context, a Actor, p RunInput) (repo.Run, []repo.Item, error) {
+	var r repo.Run
+	db := s.deps.Store.DB(ctx)
+	suite, err := loadSuite(db, a, p.Suite, p.Revision)
+	if err != nil {
+		return r, nil, err
+	}
+	var members []Member
+	if json.Unmarshal(suite.Version.Members, &members) != nil || len(members) == 0 {
+		return r, nil, ErrConflict
+	}
+	r = repo.Run{Row: repo.NewRow(a.Tenant), KBID: suite.Suite.KBID, OwnerID: a.User, SuiteID: p.Suite, SuiteRev: p.Revision, Mode: p.Mode, Profile: p.Profile, Purpose: p.Purpose, RepairID: p.Repair, MetricVersion: p.Metrics.Version, Metrics: data(p.Metrics), RepeatCount: p.Repeat, Status: "queued", Verdict: "inconclusive"}
+	arms := []*Arm{&p.Baseline, p.Candidate}
+	var frozen []Frozen
+	var models []string
+	for _, arm := range arms {
+		if arm == nil {
+			continue
+		}
+		f := Frozen{Arm: *arm, Effective: map[string]Policy{}, Ignored: map[string][]string{}}
+		if arm.Model != "" {
+			model, err := s.deps.Models.GetModelByID(ctx, arm.Model)
+			if err != nil || model == nil || string(model.Type) != "KnowledgeQA" {
+				return r, nil, ErrMissing
+			}
+			models = append(models, arm.Model)
+			f.Generation = answerFingerprint(s.deps.Runner)
+			if f.Generation == "" {
+				return r, nil, ErrUnavailable
+			}
+		}
+		if arm.Index != nil {
+			model, err := s.deps.Models.GetModelByID(ctx, arm.Index.Embedding)
+			if err != nil || model == nil || string(model.Type) != "Embedding" {
+				return r, nil, ErrMissing
+			}
+			models = append(models, arm.Index.Embedding)
+		}
+		frozen = append(frozen, f)
+	}
+	if len(members)*len(frozen)*p.Repeat > 300 {
+		return r, nil, ErrInvalid
+	}
+	scopes := map[string]string{}
+	files := map[string]string{}
+	effects := 0
+	items := []repo.Item{}
+	for i, m := range members {
+		d, err := loadTest(db, a, m.ID, m.Rev)
+		if err != nil || d.Test.KBID != r.KBID {
+			return r, nil, ErrMissing
+		}
+		var spec Spec
+		if json.Unmarshal(d.Version.Spec, &spec) != nil {
+			return r, nil, ErrConflict
+		}
+		if err := s.validateSpec(ctx, a, &spec); err != nil {
+			return r, nil, err
+		}
+		targets, err := s.ResolveScope(ctx, a.Tenant, spec.Scope)
+		if err != nil {
+			return r, nil, err
+		}
+		scopes[m.ID] = Fingerprint(targets)
+		if p.Mode == "index" && (len(spec.Scope.Documents) != 1 || len(spec.Scope.Tags) != 0 || spec.Assert.Stage != "final") {
+			return r, nil, ErrInvalid
+		}
+		if p.Mode == "index" && files[spec.Scope.Documents[0]] == "" {
+			if len(files) >= 10 {
+				return r, nil, ErrBusy
+			}
+			src, err := s.source(ctx, a, spec.Scope)
+			if err != nil {
+				return r, nil, err
+			}
+			files[spec.Scope.Documents[0]] = Fingerprint(src)
+		}
+		for j := range frozen {
+			f := &frozen[j]
+			cfg, ignored, err := s.ResolvePolicy(ctx, a.Tenant, Probe{Profile: p.Profile, Overrides: f.Overrides}, targets.HasRecallThresholdOverride())
+			if err != nil {
+				return r, nil, err
+			}
+			f.Effective[m.ID] = cfg
+			if len(ignored) > 0 {
+				f.Ignored[m.ID] = ignored
+			}
+			if cfg.RerankEnabled {
+				models = append(models, cfg.RerankModelID)
+			}
+		}
+		if len(frozen) == 1 || frozen[0].hash(m.ID) != frozen[1].hash(m.ID) {
+			effects++
+		}
+		for rep := 1; rep <= p.Repeat; rep++ {
+			for j := range frozen {
+				arm := []string{"baseline", "candidate"}[(i+j+rep-1)%len(frozen)]
+				items = append(items, repo.Item{Row: repo.NewRow(a.Tenant), RunID: r.ID, TestID: m.ID, TestRev: m.Rev, Arm: arm, RepeatNo: rep, Status: "pending"})
+			}
+		}
+	}
+	manifest, err := s.corpus(ctx, a, r.KBID, p.Profile, models)
+	if err != nil {
+		return r, nil, err
+	}
+	manifest.Files = files
+	manifest.Scope = scopes
+	manifest.Suite = suite.Version.Hash
+	r.Manifest = data(manifest)
+	r.Baseline = data(frozen[0])
+	if len(frozen) > 1 {
+		r.Candidate = data(frozen[1])
+	}
+	if effects == 0 {
+		r.Status = "succeeded"
+		r.Verdict = "no_effect"
+		items = nil
+	}
+	now := time.Now().UTC()
+	r.ExpiresAt = now.Add(90 * day)
+	r.Deadline = now.Add(45 * time.Minute)
+	return r, items, nil
+}
+
+func createRun(tx *gorm.DB, a Actor, r repo.Run, items []repo.Item) (Receipt, error) {
+	if !owned(tx, a.Tenant, r.KBID) {
+		return Receipt{}, ErrMissing
+	}
+	if r.RepairID != "" {
+		if err := bindVerification(tx, a, r, items); err != nil {
+			return Receipt{}, err
+		}
+	}
+	if r.Status == "queued" {
+		slot := repo.Slot{Row: repo.NewRow(a.Tenant), SlotType: "run", RunID: r.ID, LeaseUntil: r.Deadline}
+		db := tx.Clauses(clause.OnConflict{DoNothing: true}).Create(&slot)
+		if db.Error != nil {
+			return Receipt{}, db.Error
+		}
+		if db.RowsAffected != 1 {
+			return Receipt{}, ErrBusy
+		}
+	}
+	if err := tx.Create(&r).Error; err != nil {
+		return Receipt{}, err
+	}
+	// Preserve the planned alternating order even on SQLite, where all
+	// timestamps in one bulk insert would otherwise be identical.
+	start := time.Now().UTC()
+	for i := range items {
+		items[i].CreatedAt = start.Add(time.Duration(i) * time.Microsecond)
+	}
+	if len(items) > 0 {
+		if err := tx.CreateInBatches(&items, 40).Error; err != nil {
+			return Receipt{}, err
+		}
+	}
+	return Receipt{r.ID, r.Version}, nil
+}
+
+func (s *Service) StartRun(ctx context.Context, a Actor, w Write, p RunInput) (Receipt, error) {
+	if err := validateRun(a, &p); err != nil {
+		return Receipt{}, err
+	}
+	r, items, err := s.prepare(isolated(ctx), a, p)
+	if err != nil {
+		return Receipt{}, err
+	}
+	receipt, err := s.write(ctx, a, w, "run", p.Suite, p, func(tx *gorm.DB) (Receipt, error) { return createRun(tx, a, r, items) })
+	if err == nil {
+		s.wake()
+	}
+	return receipt, err
+}
+
+func runFor(db *gorm.DB, a Actor, id string, lock bool) (repo.Run, error) {
+	var r repo.Run
+	if !evaluations(a) {
+		return r, ErrDenied
+	}
+	query := repo.ByID(db, a.Tenant, id)
+	if lock {
+		query = query.Clauses(clause.Locking{Strength: "UPDATE"})
+	}
+	if err := lookup(query.Take(&r)); err != nil {
+		return r, err
+	}
+	if !owned(db, a.Tenant, r.KBID) {
+		return repo.Run{}, ErrMissing
+	}
+	return r, nil
+}
+func (s *Service) Runs(ctx context.Context, a Actor, f Filter) (Page[repo.Run], error) {
+	db := s.deps.Store.DB(ctx)
+	if !evaluations(a) || !owned(db, a.Tenant, f.KB) {
+		return Page[repo.Run]{}, ErrMissing
+	}
+	query := repo.Scoped(db, a.Tenant).Where("kb_id=?", f.KB)
+	if f.State != "" {
+		query = query.Where("status=?", f.State)
+	}
+	return page(query, f, func(r repo.Run) repo.Row { return r.Row })
+}
+
+type Progress struct {
+	Run    repo.Run       `json:"run"`
+	Counts map[string]int `json:"counts"`
+}
+
+func (s *Service) Run(ctx context.Context, a Actor, id string) (Progress, error) {
+	db := s.deps.Store.DB(ctx)
+	r, err := runFor(db, a, id, false)
+	if err != nil {
+		return Progress{}, err
+	}
+	var stats []struct {
+		Status string
+		Total  int
+	}
+	err = repo.Scoped(db.Model(&repo.Item{}), a.Tenant).Select("status, count(*) AS total").Where("run_id=?", id).Group("status").Scan(&stats).Error
+	out := Progress{Run: r, Counts: map[string]int{}}
+	for _, stat := range stats {
+		out.Counts[stat.Status] = stat.Total
+	}
+	return out, err
+}
+
+func (s *Service) Items(ctx context.Context, a Actor, id string, f Filter) (Page[repo.Item], error) {
+	db := s.deps.Store.DB(ctx)
+	r, err := runFor(db, a, id, false)
+	if err != nil {
+		return Page[repo.Item]{}, err
+	}
+	q := repo.Scoped(db, a.Tenant).Where("run_id=?", id)
+	if f.State != "" {
+		q = q.Where("status=?", f.State)
+	}
+	out, err := page(q, f, func(it repo.Item) repo.Row { return it.Row })
+	if err != nil {
+		return Page[repo.Item]{}, err
+	}
+	for i, v := range out.Rows {
+		if _, err := loadTest(db, a, v.TestID, v.TestRev); err != nil || r.Status == "revoked" || time.Since(v.UpdatedAt) > 30*day {
+			out.Rows[i].Result = nil
+			out.Rows[i].ErrorCode = "unavailable"
+		}
+	}
+	s.audit(ctx, a, "run_items", id)
+	return out, nil
+}

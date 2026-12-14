@@ -3,9 +3,10 @@ package chatpipeline
 import (
 	"context"
 
-	"github.com/Tencent/WeKnora/internal/retrieval/trace"
 	"math"
 	"sort"
+
+	"github.com/Tencent/WeKnora/internal/retrieval/trace"
 
 	"github.com/Tencent/WeKnora/internal/logger"
 	"github.com/Tencent/WeKnora/internal/types"

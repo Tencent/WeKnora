@@ -3,9 +3,10 @@ package service
 import (
 	"context"
 	"fmt"
-	"github.com/Tencent/WeKnora/internal/retrieval/trace"
 	"slices"
 	"time"
+
+	"github.com/Tencent/WeKnora/internal/retrieval/trace"
 
 	"github.com/Tencent/WeKnora/internal/logger"
 	"github.com/Tencent/WeKnora/internal/tracing/langfuse"

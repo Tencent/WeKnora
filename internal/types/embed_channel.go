@@ -114,6 +114,7 @@ type EmbedFileScope struct {
 
 // EmbedChannelPublicConfig is returned to anonymous embed clients (no secrets).
 type EmbedChannelPublicConfig struct {
+	Feedback               bool     `json:"feedback,omitempty"`
 	ChannelID              string   `json:"channel_id"`
 	Name                   string   `json:"name"`
 	DisplayTitle           string   `json:"display_title"`

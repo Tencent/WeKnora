@@ -1,7 +1,10 @@
 package quality
 
 import (
+	"strings"
 	"time"
+
+	"github.com/Tencent/WeKnora/internal/types"
 
 	"gorm.io/gorm"
 
@@ -82,6 +85,9 @@ func revokeSource(tx *gorm.DB, s repo.Source) error {
 		if err := repo.Scoped(tx.Model(&repo.Run{}), t).Where("id IN (?)", items().Select("run_id")).Updates(map[string]any{"status": "revoked", "verdict": "revoked", "report": nil, "version": gorm.Expr("version + 1")}).Error; err != nil {
 			return err
 		}
+		if err := repo.Scoped(tx, t).Where("run_id IN (?)", items().Select("run_id")).Delete(&repo.Slot{}).Error; err != nil {
+			return err
+		}
 		if err := repo.Scoped(tx, t).Where("item_id IN (?)", items().Select("id")).Delete(&repo.Review{}).Error; err != nil {
 			return err
 		}
@@ -114,8 +120,22 @@ func revokeSource(tx *gorm.DB, s repo.Source) error {
 }
 
 func checkChannelAnswers(tx *gorm.DB, a Actor, session string, messages []string) error {
+	if strings.HasPrefix(a.Channel, "embed:") {
+		var n int64
+		if err := repo.LiveAnswers(tx, a.Tenant).Where("s.id=? AND m.id IN ? AND s.user_id=? AND s.description=?", session, messages, a.User, types.EmbedSessionMarkerPrefix+strings.TrimPrefix(a.Channel, "embed:")).Count(&n).Error; err != nil {
+			return err
+		}
+		if n != int64(len(messages)) {
+			return ErrMissing
+		}
+		return nil
+	}
+	if !strings.HasPrefix(a.Channel, "im:") {
+		return ErrDenied
+	}
 	var n int64
 	if err := repo.LiveAnswers(tx, a.Tenant).Where("s.id=? AND m.id IN ?", session, messages).
+		Where("EXISTS (SELECT 1 FROM im_channel_sessions im WHERE im.im_channel_id=? AND im.session_id=s.id AND im.tenant_id=s.tenant_id AND im.deleted_at IS NULL)", strings.TrimPrefix(a.Channel, "im:")).
 		Where("EXISTS (?)", repo.Scoped(tx.Model(&repo.ChannelReceipt{}), a.Tenant).Select("1").
 			Where("channel_id=? AND actor_key=? AND session_id=s.id AND message_id=m.id AND expires_at>?", a.Channel, a.key(), time.Now().UTC())).Count(&n).Error; err != nil {
 		return err

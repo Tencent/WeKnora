@@ -3,14 +3,15 @@ package quality
 import (
 	"time"
 
-	repo "github.com/Tencent/WeKnora/internal/application/repository/quality"
 	"gorm.io/gorm"
+
+	repo "github.com/Tencent/WeKnora/internal/application/repository/quality"
 )
 
 // Process bounded batches. Authorization always checks the live records;
 // the sweep only reclaims space and redacts dependent snapshots.
 func sweepExpired(db *gorm.DB, now time.Time) error {
-	for _, model := range []any{&repo.TraceDetail{}, &repo.Operation{}, &repo.ChannelReceipt{}, &repo.Review{}} {
+	for _, model := range []any{&repo.Resource{}, &repo.TraceDetail{}, &repo.Operation{}, &repo.ChannelReceipt{}, &repo.Review{}} {
 		var rows []repo.Row
 		if err := db.Model(model).Select("tenant_id,id").Where("expires_at<=?", now).Order("expires_at").Limit(500).Scan(&rows).Error; err != nil {
 			return err

@@ -4,9 +4,10 @@ import (
 	"cmp"
 	"context"
 
-	"github.com/Tencent/WeKnora/internal/retrieval"
 	"math"
 	"slices"
+
+	"github.com/Tencent/WeKnora/internal/retrieval"
 
 	"github.com/Tencent/WeKnora/internal/logger"
 	"github.com/Tencent/WeKnora/internal/types"

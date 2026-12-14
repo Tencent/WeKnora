@@ -3,8 +3,9 @@ package chatpipeline
 import (
 	"context"
 
-	"github.com/Tencent/WeKnora/internal/retrieval"
 	"strings"
+
+	"github.com/Tencent/WeKnora/internal/retrieval"
 
 	"github.com/Tencent/WeKnora/internal/logger"
 	"github.com/Tencent/WeKnora/internal/modelcontext"

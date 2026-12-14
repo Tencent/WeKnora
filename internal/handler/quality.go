@@ -75,6 +75,8 @@ func (h *QualityHandler) QualityFeatures(c *gin.Context) {
 	}
 	f := quality.FeaturesFor(a.Tenant)
 	if !a.Role.HasPermission(types.TenantRoleAdmin) {
+		f.Drafts = false
+		f.Apply = false
 		f.Studio = false
 		f.Evaluation = false
 		f.Answers = false

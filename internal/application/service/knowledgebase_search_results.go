@@ -4,8 +4,9 @@ import (
 	"context"
 
 	"encoding/json"
-	"github.com/Tencent/WeKnora/internal/retrieval/trace"
 	"slices"
+
+	"github.com/Tencent/WeKnora/internal/retrieval/trace"
 
 	"github.com/Tencent/WeKnora/internal/logger"
 	"github.com/Tencent/WeKnora/internal/searchutil"

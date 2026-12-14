@@ -33,6 +33,11 @@ import (
 	"gorm.io/driver/postgres"
 	"gorm.io/gorm"
 
+	"github.com/tencent/vectordatabase-sdk-go/tcvectordb"
+	"github.com/weaviate/weaviate-go-client/v5/weaviate"
+	"github.com/weaviate/weaviate-go-client/v5/weaviate/auth"
+	wgrpc "github.com/weaviate/weaviate-go-client/v5/weaviate/grpc"
+
 	"github.com/Tencent/WeKnora/internal/agent/approval"
 	"github.com/Tencent/WeKnora/internal/agent/hitl"
 	"github.com/Tencent/WeKnora/internal/agent/operations"
@@ -107,10 +112,6 @@ import (
 	"github.com/Tencent/WeKnora/internal/types"
 	"github.com/Tencent/WeKnora/internal/types/interfaces"
 	secutils "github.com/Tencent/WeKnora/internal/utils"
-	"github.com/tencent/vectordatabase-sdk-go/tcvectordb"
-	"github.com/weaviate/weaviate-go-client/v5/weaviate"
-	"github.com/weaviate/weaviate-go-client/v5/weaviate/auth"
-	wgrpc "github.com/weaviate/weaviate-go-client/v5/weaviate/grpc"
 )
 
 // BuildContainer constructs the dependency injection container
@@ -299,6 +300,7 @@ func BuildContainer(container *dig.Container) *dig.Container {
 	must(container.Provide(qualitystore.New))
 	must(container.Provide(quality.NewCollector))
 	must(container.Provide(quality.New))
+	must(container.Provide(func(s *quality.Service) interfaces.TaskHandler { return s }, dig.Name("qualityEvaluate")))
 	must(container.Provide(service.NewUserService))
 	must(container.Provide(service.NewSystemSettingService))
 	must(container.Provide(service.NewModelCatalogService))
@@ -834,9 +836,11 @@ func BuildContainer(container *dig.Container) *dig.Container {
 	// IM integration
 	logger.Debugf(ctx, "[Container] Registering IM integration...")
 	must(container.Provide(imPkg.NewService))
+	must(container.Invoke(func(im *imPkg.Service, service *quality.Service) { im.SetAnswerFeedback(service) }))
 	must(container.Invoke(registerIMService))
 	must(container.Provide(handler.NewIMHandler))
 	must(container.Provide(handler.NewEmbedChannelHandler))
+	must(container.Invoke(func(h *handler.EmbedChannelHandler, service *quality.Service) { h.SetAnswerFeedback(service) }))
 	must(container.Provide(handler.NewMCPEndpointHandler))
 	must(container.Provide(handler.NewWeKnoraCloudHandler))
 	logger.Debugf(ctx, "[Container] HTTP handlers registered")
@@ -860,6 +864,10 @@ func BuildContainer(container *dig.Container) *dig.Container {
 	// persistence succeeded immediately before trigger enqueue failed). Re-arm
 	// them only after the matching handlers are ready.
 	must(container.Invoke(recoverPendingWikiTasks))
+	must(container.Invoke(func(s *quality.Service, cleaner interfaces.ResourceCleaner) {
+		s.Start()
+		cleaner.RegisterWithName("QualityScheduler", s.Close)
+	}))
 	must(container.Invoke(func(h *session.Handler, collector *quality.Collector, cleaner interfaces.ResourceCleaner) {
 		h.SetRetrievalCollector(collector)
 		collector.Start()

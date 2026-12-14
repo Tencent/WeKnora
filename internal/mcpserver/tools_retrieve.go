@@ -4,14 +4,16 @@ import (
 	"context"
 
 	"encoding/json"
-	"github.com/Tencent/WeKnora/internal/retrieval"
 	"regexp"
 	"strings"
 	"unicode"
 
+	"github.com/Tencent/WeKnora/internal/retrieval"
+
+	"github.com/mark3labs/mcp-go/mcp"
+
 	"github.com/Tencent/WeKnora/internal/agent/tools"
 	"github.com/Tencent/WeKnora/internal/types"
-	"github.com/mark3labs/mcp-go/mcp"
 )
 
 const (

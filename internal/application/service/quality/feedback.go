@@ -139,6 +139,11 @@ func (s *Service) SetFeedback(ctx context.Context, a Actor, w Write, session, me
 	if v != nil && (!v.valid() || a.Channel != "" && v.Share.Enabled) {
 		return Receipt{}, ErrInvalid
 	}
+	// Validate even a request that replays a committed receipt. Its owner
+	// or the visibility of this turn may have changed since the first write.
+	if err := checkAnswers(s.deps.Store.DB(ctx), a, session, []string{message}); err != nil {
+		return Receipt{}, err
+	}
 	op := "feedback"
 	if v == nil {
 		op = "withdraw"

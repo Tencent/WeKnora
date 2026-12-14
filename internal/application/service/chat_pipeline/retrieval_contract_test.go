@@ -2,9 +2,11 @@ package chatpipeline
 
 import (
 	"context"
-	"github.com/Tencent/WeKnora/internal/types"
-	"github.com/stretchr/testify/require"
 	"testing"
+
+	"github.com/stretchr/testify/require"
+
+	"github.com/Tencent/WeKnora/internal/types"
 )
 
 // Compare the actual backend requests, including the absence of a filter,

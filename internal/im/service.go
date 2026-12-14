@@ -20,6 +20,10 @@ import (
 	"time"
 	"unicode/utf8"
 
+	"github.com/google/uuid"
+	"github.com/redis/go-redis/v9"
+	"gorm.io/gorm"
+
 	agenttools "github.com/Tencent/WeKnora/internal/agent/tools"
 	"github.com/Tencent/WeKnora/internal/config"
 	apperrors "github.com/Tencent/WeKnora/internal/errors"
@@ -32,9 +36,6 @@ import (
 	"github.com/Tencent/WeKnora/internal/types"
 	"github.com/Tencent/WeKnora/internal/types/interfaces"
 	"github.com/Tencent/WeKnora/internal/utils"
-	"github.com/google/uuid"
-	"github.com/redis/go-redis/v9"
-	"gorm.io/gorm"
 )
 
 const (
@@ -303,6 +304,7 @@ type inflightEntry struct {
 // 4. Calls the WeKnora QA pipeline for normal messages
 // 5. Collects the streaming answer and sends it back via the Adapter
 type Service struct {
+	feedback       AnswerFeedback
 	db             *gorm.DB
 	sessionService interfaces.SessionService
 	messageService interfaces.MessageService
@@ -1956,6 +1958,9 @@ func (s *Service) persistIMLastRequestState(ctx context.Context, sessionID, agen
 // It is called by qaQueue workers and must not block indefinitely.
 func (s *Service) executeQARequest(req *qaRequest) {
 	ctx := req.ctx
+	if s.feedback != nil && req.msg.UserID != "" && req.msg.MessageID != "" {
+		ctx = context.WithValue(ctx, feedbackOriginKey{}, feedbackOrigin{channel: req.channelID, event: req.msg.MessageID})
+	}
 	defer req.cancel()
 
 	// Track in-flight request so /stop can cancel it.
@@ -2958,6 +2963,8 @@ loop:
 	assistantMsg.IsCompleted = true
 	if err := s.messageService.UpdateMessage(outCtx, assistantMsg); err != nil {
 		logger.Warnf(ctx, "[IM] Failed to update assistant message: %v", err)
+	} else {
+		s.rememberAnswer(ctx, assistantMsg)
 	}
 
 	if finalizeErr != nil && fallbackErr != nil {
@@ -3174,6 +3181,8 @@ func (s *Service) runQA(ctx context.Context, session *types.Session, query strin
 	assistantMsg.IsCompleted = true
 	if err := s.messageService.UpdateMessage(ctx, assistantMsg); err != nil {
 		logger.Warnf(ctx, "[IM] Failed to update assistant message: %v", err)
+	} else {
+		s.rememberAnswer(ctx, assistantMsg)
 	}
 
 	// Return raw answer — callers apply cleanIMContent with the appropriate FileService.

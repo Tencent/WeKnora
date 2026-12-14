@@ -5,9 +5,10 @@ import (
 
 	stderrors "errors"
 	"fmt"
-	"github.com/Tencent/WeKnora/internal/retrieval"
 	"strings"
 	"time"
+
+	"github.com/Tencent/WeKnora/internal/retrieval"
 
 	"github.com/Tencent/WeKnora/internal/agent/tools"
 	chatpipeline "github.com/Tencent/WeKnora/internal/application/service/chat_pipeline"
@@ -1190,6 +1191,9 @@ func (s *sessionService) renderFallbackPrompt(ctx context.Context, chatManage *t
 // associated with the current pipeline. This gives the LLM visibility into KB contents
 // when vector/keyword search returns empty (e.g., broad browse queries).
 func (s *sessionService) buildKBDocumentListing(ctx context.Context, chatManage *types.ChatManage) string {
+	if types.PrivateEvaluation(ctx) && (len(chatManage.KnowledgeIDs) > 0 || chatManage.SearchTargets.HasRecallThresholdOverride()) {
+		return ""
+	}
 	// Collect unique KB IDs from search targets
 	kbIDs := make(map[string]struct{})
 	for _, t := range chatManage.SearchTargets {

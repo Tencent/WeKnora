@@ -4,12 +4,13 @@ import (
 	"context"
 
 	"fmt"
-	"github.com/Tencent/WeKnora/internal/types"
 	"os"
 	"path/filepath"
 	"strings"
 	"sync"
 	"time"
+
+	"github.com/Tencent/WeKnora/internal/types"
 )
 
 var llmDebug struct {

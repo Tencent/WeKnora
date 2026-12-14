@@ -483,6 +483,473 @@ definitions:
         type: string
         x-agent: true
     type: object
+  github_com_Tencent_WeKnora_internal_application_service_quality.Anchor:
+    properties:
+      chunk_id:
+        type: string
+      knowledge_id:
+        type: string
+      locator:
+        $ref: '#/definitions/github_com_Tencent_WeKnora_internal_application_service_quality.Locator'
+      quote_hash:
+        type: string
+      revision:
+        type: integer
+    type: object
+  github_com_Tencent_WeKnora_internal_application_service_quality.ApplyRequest:
+    properties:
+      revision:
+        type: string
+    type: object
+  github_com_Tencent_WeKnora_internal_application_service_quality.Approval:
+    properties:
+      revision:
+        type: string
+      to:
+        type: string
+    type: object
+  github_com_Tencent_WeKnora_internal_application_service_quality.Arm:
+    properties:
+      answer_model_id:
+        type: string
+      index:
+        $ref: '#/definitions/github_com_Tencent_WeKnora_internal_application_service_quality.IndexPlan'
+      overrides:
+        $ref: '#/definitions/github_com_Tencent_WeKnora_internal_application_service_quality.Overrides'
+      source:
+        type: string
+    type: object
+  github_com_Tencent_WeKnora_internal_application_service_quality.Assertion:
+    properties:
+      k:
+        type: integer
+      match:
+        type: string
+      stage:
+        type: string
+    type: object
+  github_com_Tencent_WeKnora_internal_application_service_quality.Diagnosis:
+    properties:
+      expected:
+        $ref: '#/definitions/github_com_Tencent_WeKnora_internal_application_service_quality.Anchor'
+      path:
+        items:
+          type: integer
+        type: array
+      reason:
+        type: string
+      status:
+        type: string
+    type: object
+  github_com_Tencent_WeKnora_internal_application_service_quality.DraftInput:
+    properties:
+      evidence:
+        items:
+          $ref: '#/definitions/github_com_Tencent_WeKnora_internal_application_service_quality.Anchor'
+        type: array
+      kind:
+        type: string
+      model_id:
+        type: string
+      target_ref:
+        type: string
+    type: object
+  github_com_Tencent_WeKnora_internal_application_service_quality.EvidenceSet:
+    properties:
+      all_of:
+        items:
+          $ref: '#/definitions/github_com_Tencent_WeKnora_internal_application_service_quality.Group'
+        type: array
+    type: object
+  github_com_Tencent_WeKnora_internal_application_service_quality.Expectation:
+    properties:
+      behavior:
+        type: string
+      evidence:
+        $ref: '#/definitions/github_com_Tencent_WeKnora_internal_application_service_quality.EvidenceSet'
+      forbidden_claims:
+        items:
+          type: string
+        type: array
+      required_facts:
+        items:
+          type: string
+        type: array
+    type: object
+  github_com_Tencent_WeKnora_internal_application_service_quality.Features:
+    properties:
+      answers:
+        type: boolean
+      apply:
+        type: boolean
+      drafts:
+        type: boolean
+      embed:
+        type: boolean
+      evaluation:
+        type: boolean
+      feedback:
+        type: boolean
+      im:
+        type: boolean
+      index:
+        type: boolean
+      studio:
+        type: boolean
+    type: object
+  github_com_Tencent_WeKnora_internal_application_service_quality.FeedbackQuery:
+    properties:
+      message_ids:
+        items:
+          type: string
+        type: array
+    type: object
+  github_com_Tencent_WeKnora_internal_application_service_quality.Group:
+    properties:
+      any_of:
+        items:
+          $ref: '#/definitions/github_com_Tencent_WeKnora_internal_application_service_quality.Anchor'
+        type: array
+    type: object
+  github_com_Tencent_WeKnora_internal_application_service_quality.IndexPlan:
+    properties:
+      chunk_overlap:
+        type: integer
+      chunk_size:
+        type: integer
+      embedding_model_id:
+        type: string
+    type: object
+  github_com_Tencent_WeKnora_internal_application_service_quality.Locator:
+    properties:
+      end:
+        type: integer
+      section:
+        type: string
+      start:
+        type: integer
+    type: object
+  github_com_Tencent_WeKnora_internal_application_service_quality.Member:
+    properties:
+      required:
+        type: boolean
+      rev:
+        type: integer
+      test_id:
+        type: string
+    type: object
+  github_com_Tencent_WeKnora_internal_application_service_quality.Metrics:
+    properties:
+      k:
+        items:
+          type: integer
+        type: array
+      version:
+        type: string
+    type: object
+  github_com_Tencent_WeKnora_internal_application_service_quality.Overrides:
+    properties:
+      embedding_top_k:
+        type: integer
+      keyword_threshold:
+        type: number
+      rerank_enabled:
+        type: boolean
+      rerank_model_id:
+        type: string
+      rerank_threshold:
+        type: number
+      rerank_top_k:
+        type: integer
+      rrf_k:
+        type: integer
+      rrf_keyword_weight:
+        type: number
+      rrf_vector_weight:
+        type: number
+      vector_threshold:
+        type: number
+    type: object
+  github_com_Tencent_WeKnora_internal_application_service_quality.Policy:
+    properties:
+      embedding_top_k:
+        description: 'EmbeddingTopK is the maximum number of chunks returned by vector
+          search (default: 50)'
+        type: integer
+      keyword_threshold:
+        description: 'KeywordThreshold is the minimum keyword match score (0-1, default:
+          0.3)'
+        type: number
+      limit:
+        type: integer
+      mode:
+        type: string
+      rerank_enabled:
+        type: boolean
+      rerank_model_id:
+        description: RerankModelID is the ID of the rerank model to use (required
+          for search)
+        type: string
+      rerank_threshold:
+        description: 'RerankThreshold is the minimum rerank score (-10 to 10, default:
+          0.2)'
+        type: number
+      rerank_top_k:
+        description: 'RerankTopK is the maximum number of results after reranking
+          (default: 10)'
+        type: integer
+      rrf_k:
+        description: |-
+          RRFK is the smoothing constant of Reciprocal Rank Fusion. Larger values
+          flatten the curve, reducing the bias towards top-1 results.
+          Default: 60. Sensible range: 30..100 depending on corpus size.
+        type: integer
+      rrf_keyword_weight:
+        description: 'RRFKeywordWeight is the keyword counterpart. Default: 0.3.'
+        type: number
+      rrf_vector_weight:
+        description: |-
+          RRFVectorWeight is the weight applied to the vector retriever inside RRF.
+          RRFVectorWeight + RRFKeywordWeight should usually sum to 1.0 but the math
+          works for any positive weights. Default: 0.7.
+        type: number
+      vector_threshold:
+        description: 'VectorThreshold is the minimum vector similarity score (0-1,
+          default: 0.15)'
+        type: number
+    type: object
+  github_com_Tencent_WeKnora_internal_application_service_quality.Preview:
+    properties:
+      chunk_id:
+        type: string
+      excerpt:
+        type: string
+      kb_id:
+        type: string
+      kind:
+        type: string
+      knowledge_id:
+        type: string
+      revision:
+        type: integer
+    type: object
+  github_com_Tencent_WeKnora_internal_application_service_quality.Probe:
+    properties:
+      expected:
+        items:
+          $ref: '#/definitions/github_com_Tencent_WeKnora_internal_application_service_quality.Anchor'
+        type: array
+      limit:
+        type: integer
+      mode:
+        type: string
+      overrides:
+        $ref: '#/definitions/github_com_Tencent_WeKnora_internal_application_service_quality.Overrides'
+      profile:
+        type: string
+      query:
+        type: string
+      scope:
+        $ref: '#/definitions/github_com_Tencent_WeKnora_internal_application_service_quality.Scope'
+    type: object
+  github_com_Tencent_WeKnora_internal_application_service_quality.ProbeResult:
+    properties:
+      config_hash:
+        type: string
+      diagnoses:
+        items:
+          $ref: '#/definitions/github_com_Tencent_WeKnora_internal_application_service_quality.Diagnosis'
+        type: array
+      effective:
+        $ref: '#/definitions/github_com_Tencent_WeKnora_internal_application_service_quality.Policy'
+      executed_profile:
+        type: string
+      ignored:
+        items:
+          type: string
+        type: array
+      results:
+        items:
+          $ref: '#/definitions/github_com_Tencent_WeKnora_internal_application_service_quality.Preview'
+        type: array
+      trace:
+        $ref: '#/definitions/github_com_Tencent_WeKnora_internal_retrieval_trace.Snapshot'
+    type: object
+  github_com_Tencent_WeKnora_internal_application_service_quality.Proposal:
+    properties:
+      base_rev:
+        type: string
+      evidence:
+        items:
+          $ref: '#/definitions/github_com_Tencent_WeKnora_internal_application_service_quality.Anchor'
+        type: array
+      kind:
+        type: string
+      original:
+        type: string
+      required_tests:
+        items:
+          $ref: '#/definitions/github_com_Tencent_WeKnora_internal_application_service_quality.Member'
+        type: array
+      target_ref:
+        type: string
+      text:
+        type: string
+    type: object
+  github_com_Tencent_WeKnora_internal_application_service_quality.ReviewInput:
+    properties:
+      behavior:
+        type: string
+      decision:
+        type: string
+      forbidden_claims:
+        items:
+          type: boolean
+        type: array
+      grounded:
+        items:
+          type: boolean
+        type: array
+      required_facts:
+        items:
+          type: boolean
+        type: array
+      round:
+        type: integer
+      supported:
+        items:
+          type: boolean
+        type: array
+    type: object
+  github_com_Tencent_WeKnora_internal_application_service_quality.RunInput:
+    properties:
+      baseline:
+        $ref: '#/definitions/github_com_Tencent_WeKnora_internal_application_service_quality.Arm'
+      candidate:
+        $ref: '#/definitions/github_com_Tencent_WeKnora_internal_application_service_quality.Arm'
+      metrics:
+        $ref: '#/definitions/github_com_Tencent_WeKnora_internal_application_service_quality.Metrics'
+      mode:
+        type: string
+      profile:
+        type: string
+      purpose:
+        type: string
+      repair_id:
+        type: string
+      repeat:
+        type: integer
+      suite_id:
+        type: string
+      suite_rev:
+        type: integer
+    type: object
+  github_com_Tencent_WeKnora_internal_application_service_quality.Sampling:
+    properties:
+      mode:
+        type: string
+    type: object
+  github_com_Tencent_WeKnora_internal_application_service_quality.Scope:
+    properties:
+      knowledge_base_ids:
+        items:
+          type: string
+        type: array
+      knowledge_ids:
+        items:
+          type: string
+        type: array
+      tag_scopes:
+        items:
+          $ref: '#/definitions/github_com_Tencent_WeKnora_internal_types.TagScope'
+        type: array
+    type: object
+  github_com_Tencent_WeKnora_internal_application_service_quality.Share:
+    properties:
+      answer:
+        type: string
+      comment:
+        type: string
+      enabled:
+        type: boolean
+      include_diagnostics:
+        type: boolean
+      question:
+        type: string
+      scope_hash:
+        type: string
+      target_kb_id:
+        type: string
+    type: object
+  github_com_Tencent_WeKnora_internal_application_service_quality.SuiteInput:
+    properties:
+      kb_id:
+        type: string
+      members:
+        items:
+          $ref: '#/definitions/github_com_Tencent_WeKnora_internal_application_service_quality.Member'
+        type: array
+      name:
+        type: string
+    type: object
+  github_com_Tencent_WeKnora_internal_application_service_quality.TestInput:
+    properties:
+      case_id:
+        type: string
+      cohort:
+        type: string
+      expect:
+        $ref: '#/definitions/github_com_Tencent_WeKnora_internal_application_service_quality.Expectation'
+      group:
+        type: string
+      independently_rewritten:
+        type: boolean
+      query_input:
+        type: string
+      question:
+        type: string
+      retrieval_assertion:
+        $ref: '#/definitions/github_com_Tencent_WeKnora_internal_application_service_quality.Assertion'
+      scope:
+        $ref: '#/definitions/github_com_Tencent_WeKnora_internal_application_service_quality.Scope'
+      severity:
+        type: string
+      source_id:
+        type: string
+    type: object
+  github_com_Tencent_WeKnora_internal_application_service_quality.Transition:
+    properties:
+      reason:
+        type: string
+      ref_id:
+        type: string
+      to:
+        type: string
+    type: object
+  github_com_Tencent_WeKnora_internal_application_service_quality.Triage:
+    properties:
+      assignee_id:
+        type: string
+      diagnosis:
+        type: string
+      expected:
+        items:
+          $ref: '#/definitions/github_com_Tencent_WeKnora_internal_application_service_quality.Anchor'
+        type: array
+      severity:
+        type: string
+    type: object
+  github_com_Tencent_WeKnora_internal_application_service_quality.Vote:
+    properties:
+      reasons:
+        items:
+          type: string
+        type: array
+      share:
+        $ref: '#/definitions/github_com_Tencent_WeKnora_internal_application_service_quality.Share'
+      vote:
+        type: string
+    type: object
   github_com_Tencent_WeKnora_internal_config.PromptTemplate:
     properties:
       content:
@@ -1410,6 +1877,104 @@ definitions:
           $ref: '#/definitions/github_com_Tencent_WeKnora_internal_models_api.ReasoningEffort'
         type: array
         x-agent: true
+    type: object
+  github_com_Tencent_WeKnora_internal_retrieval_trace.Invocation:
+    properties:
+      config_hash:
+        type: string
+      id:
+        type: integer
+      profile:
+        type: string
+      query_fingerprint:
+        type: string
+      scope_hash:
+        type: string
+      stages:
+        items:
+          $ref: '#/definitions/github_com_Tencent_WeKnora_internal_retrieval_trace.Stage'
+        type: array
+    type: object
+  github_com_Tencent_WeKnora_internal_retrieval_trace.Node:
+    properties:
+      chunk_id:
+        type: string
+      id:
+        type: integer
+      kb_id:
+        type: string
+      kind:
+        type: string
+      knowledge_id:
+        type: string
+      model_score:
+        type: number
+      parent_ids:
+        items:
+          type: integer
+        type: array
+      rank_in:
+        type: integer
+      rank_out:
+        type: integer
+      reason:
+        type: string
+      revision:
+        type: integer
+      score:
+        type: number
+    type: object
+  github_com_Tencent_WeKnora_internal_retrieval_trace.Snapshot:
+    properties:
+      coverage:
+        type: string
+      elapsed_us:
+        type: integer
+      invocations:
+        items:
+          $ref: '#/definitions/github_com_Tencent_WeKnora_internal_retrieval_trace.Invocation'
+        type: array
+      partial:
+        type: boolean
+      personalized:
+        type: boolean
+      schema_version:
+        type: integer
+      single_owned_kb_id:
+        description: SingleKB is never accepted from the client. Mixed scope cannot
+          be shared.
+        type: string
+      truncated:
+        type: boolean
+    type: object
+  github_com_Tencent_WeKnora_internal_retrieval_trace.Stage:
+    properties:
+      branch_id:
+        type: integer
+      elapsed_us:
+        type: integer
+      input_count:
+        type: integer
+      kind:
+        type: string
+      limit:
+        type: integer
+      nodes:
+        items:
+          $ref: '#/definitions/github_com_Tencent_WeKnora_internal_retrieval_trace.Node'
+        type: array
+      output_count:
+        type: integer
+      reason_counts:
+        additionalProperties:
+          type: integer
+        type: object
+      status:
+        type: string
+      threshold:
+        type: number
+      truncated:
+        type: boolean
     type: object
   github_com_Tencent_WeKnora_internal_types.APIKeyScopeType:
     enum:
@@ -9059,6 +9624,15 @@ definitions:
         type: string
       temp_region:
         type: string
+    type: object
+  github_com_Tencent_WeKnora_internal_types.TagScope:
+    properties:
+      knowledge_base_id:
+        type: string
+      tag_ids:
+        items:
+          type: string
+        type: array
     type: object
   github_com_Tencent_WeKnora_internal_types.Tenant:
     properties:
@@ -18238,6 +18812,57 @@ paths:
       summary: Test connection with raw credentials (no persistence)
       tags:
       - DataSource
+  /embed/{channel_id}/sessions/{session_id}/messages/{message_id}/feedback:
+    delete:
+      parameters:
+      - description: 嵌入渠道
+        in: path
+        name: channel_id
+        required: true
+        type: string
+      - description: 会话标识
+        in: path
+        name: session_id
+        required: true
+        type: string
+      - description: 助手消息标识
+        in: path
+        name: message_id
+        required: true
+        type: string
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/internal_handler.DataResponse'
+      summary: 提交或撤回已验证嵌入会话的本人评价
+      tags:
+      - Embed
+    put:
+      parameters:
+      - description: 嵌入渠道
+        in: path
+        name: channel_id
+        required: true
+        type: string
+      - description: 会话标识
+        in: path
+        name: session_id
+        required: true
+        type: string
+      - description: 助手消息标识
+        in: path
+        name: message_id
+        required: true
+        type: string
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/internal_handler.DataResponse'
+      summary: 提交或撤回已验证嵌入会话的本人评价
+      tags:
+      - Embed
   /evaluation/:
     get:
       consumes:
@@ -26459,6 +27084,1070 @@ paths:
       summary: 搜索可加入的空间
       tags:
       - 组织管理
+  /quality/cases:
+    get:
+      parameters:
+      - in: query
+        name: assignee_id
+        type: string
+      - in: query
+        name: cursor
+        type: string
+      - in: query
+        name: diagnosis
+        type: string
+      - in: query
+        name: kb_id
+        type: string
+      - in: query
+        name: limit
+        type: integer
+      - in: query
+        name: severity
+        type: string
+      - in: query
+        name: source
+        type: string
+      - in: query
+        name: status
+        type: string
+      - in: query
+        name: symptom
+        type: string
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/internal_handler.DataResponse'
+      security:
+      - Bearer: []
+      summary: 按库查询分享案例
+      tags:
+      - 检索与质量
+  /quality/cases/{id}:
+    get:
+      parameters:
+      - description: 资源标识
+        in: path
+        name: id
+        required: true
+        type: string
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/internal_handler.DataResponse'
+      security:
+      - Bearer: []
+      summary: 查看分享案例和时间线
+      tags:
+      - 检索与质量
+    patch:
+      consumes:
+      - application/json
+      parameters:
+      - description: 资源标识
+        in: path
+        name: id
+        required: true
+        type: string
+      - description: 请求
+        in: body
+        name: request
+        required: true
+        schema:
+          $ref: '#/definitions/github_com_Tencent_WeKnora_internal_application_service_quality.Triage'
+      - description: 请求幂等键
+        in: header
+        name: Idempotency-Key
+        required: true
+        type: string
+      - description: 带双引号的资源版本
+        in: header
+        name: If-Match
+        required: true
+        type: string
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/internal_handler.DataResponse'
+      security:
+      - Bearer: []
+      summary: 分诊案例
+      tags:
+      - 检索与质量
+  /quality/cases/{id}/drafts:
+    post:
+      consumes:
+      - application/json
+      parameters:
+      - description: 资源标识
+        in: path
+        name: id
+        required: true
+        type: string
+      - description: 请求
+        in: body
+        name: request
+        required: true
+        schema:
+          $ref: '#/definitions/github_com_Tencent_WeKnora_internal_application_service_quality.DraftInput'
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/internal_handler.DataResponse'
+      security:
+      - Bearer: []
+      summary: 生成基于已选证据的内容差异
+      tags:
+      - 检索与质量
+  /quality/cases/{id}/evidence:
+    get:
+      parameters:
+      - description: 资源标识
+        in: path
+        name: id
+        required: true
+        type: string
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/internal_handler.DataResponse'
+      security:
+      - Bearer: []
+      summary: 查看案例的授权证据投影
+      tags:
+      - 检索与质量
+  /quality/cases/{id}/repairs:
+    get:
+      parameters:
+      - description: 资源标识
+        in: path
+        name: id
+        required: true
+        type: string
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/internal_handler.DataResponse'
+      security:
+      - Bearer: []
+      summary: 查看关联修复和目标版本
+      tags:
+      - 检索与质量
+    post:
+      consumes:
+      - application/json
+      parameters:
+      - description: 资源标识
+        in: path
+        name: id
+        required: true
+        type: string
+      - description: 请求
+        in: body
+        name: request
+        required: true
+        schema:
+          $ref: '#/definitions/github_com_Tencent_WeKnora_internal_application_service_quality.Proposal'
+      - description: 请求幂等键
+        in: header
+        name: Idempotency-Key
+        required: true
+        type: string
+      - description: 带双引号的资源版本
+        in: header
+        name: If-Match
+        required: true
+        type: string
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/internal_handler.DataResponse'
+      security:
+      - Bearer: []
+      summary: 提交修复建议
+      tags:
+      - 检索与质量
+  /quality/cases/{id}/transitions:
+    post:
+      consumes:
+      - application/json
+      parameters:
+      - description: 资源标识
+        in: path
+        name: id
+        required: true
+        type: string
+      - description: 请求
+        in: body
+        name: request
+        required: true
+        schema:
+          $ref: '#/definitions/github_com_Tencent_WeKnora_internal_application_service_quality.Transition'
+      - description: 请求幂等键
+        in: header
+        name: Idempotency-Key
+        required: true
+        type: string
+      - description: 带双引号的资源版本
+        in: header
+        name: If-Match
+        required: true
+        type: string
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/internal_handler.DataResponse'
+      security:
+      - Bearer: []
+      summary: 变更案例状态
+      tags:
+      - 检索与质量
+  /quality/features:
+    get:
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            allOf:
+            - $ref: '#/definitions/internal_handler.DataResponse'
+            - properties:
+                data:
+                  $ref: '#/definitions/github_com_Tencent_WeKnora_internal_application_service_quality.Features'
+              type: object
+      security:
+      - Bearer: []
+      summary: 查看当前空间可用的问答质量能力
+      tags:
+      - 检索与质量
+  /quality/probes:
+    post:
+      consumes:
+      - application/json
+      parameters:
+      - description: 已授权的查询与实验参数
+        in: body
+        name: request
+        required: true
+        schema:
+          $ref: '#/definitions/github_com_Tencent_WeKnora_internal_application_service_quality.Probe'
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            allOf:
+            - $ref: '#/definitions/internal_handler.DataResponse'
+            - properties:
+                data:
+                  $ref: '#/definitions/github_com_Tencent_WeKnora_internal_application_service_quality.ProbeResult'
+              type: object
+      security:
+      - Bearer: []
+      summary: 执行一次只读检索诊断
+      tags:
+      - 检索与质量
+  /quality/repairs/{id}/apply:
+    post:
+      consumes:
+      - application/json
+      parameters:
+      - description: 资源标识
+        in: path
+        name: id
+        required: true
+        type: string
+      - description: 请求
+        in: body
+        name: request
+        required: true
+        schema:
+          $ref: '#/definitions/github_com_Tencent_WeKnora_internal_application_service_quality.ApplyRequest'
+      - description: 请求幂等键
+        in: header
+        name: Idempotency-Key
+        required: true
+        type: string
+      - description: 带双引号的资源版本
+        in: header
+        name: If-Match
+        required: true
+        type: string
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/internal_handler.DataResponse'
+      security:
+      - Bearer: []
+      summary: 按批准版本调用分块或 Wiki 编辑器
+      tags:
+      - 检索与质量
+  /quality/repairs/{id}/transitions:
+    post:
+      consumes:
+      - application/json
+      parameters:
+      - description: 资源标识
+        in: path
+        name: id
+        required: true
+        type: string
+      - description: 请求
+        in: body
+        name: request
+        required: true
+        schema:
+          $ref: '#/definitions/github_com_Tencent_WeKnora_internal_application_service_quality.Approval'
+      - description: 请求幂等键
+        in: header
+        name: Idempotency-Key
+        required: true
+        type: string
+      - description: 带双引号的资源版本
+        in: header
+        name: If-Match
+        required: true
+        type: string
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/internal_handler.DataResponse'
+      security:
+      - Bearer: []
+      summary: 审批或核验修复版本
+      tags:
+      - 检索与质量
+  /quality/runs:
+    get:
+      parameters:
+      - in: query
+        name: assignee_id
+        type: string
+      - in: query
+        name: cursor
+        type: string
+      - in: query
+        name: diagnosis
+        type: string
+      - in: query
+        name: kb_id
+        type: string
+      - in: query
+        name: limit
+        type: integer
+      - in: query
+        name: severity
+        type: string
+      - in: query
+        name: source
+        type: string
+      - in: query
+        name: status
+        type: string
+      - in: query
+        name: symptom
+        type: string
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/internal_handler.DataResponse'
+      security:
+      - Bearer: []
+      summary: 查询运行列表
+      tags:
+      - 检索与质量
+    post:
+      consumes:
+      - application/json
+      parameters:
+      - description: 请求
+        in: body
+        name: request
+        required: true
+        schema:
+          $ref: '#/definitions/github_com_Tencent_WeKnora_internal_application_service_quality.RunInput'
+      - description: 请求幂等键
+        in: header
+        name: Idempotency-Key
+        required: true
+        type: string
+      produces:
+      - application/json
+      responses:
+        "202":
+          description: Accepted
+          schema:
+            $ref: '#/definitions/internal_handler.DataResponse'
+      security:
+      - Bearer: []
+      summary: 冻结版本并提交评测
+      tags:
+      - 检索与质量
+  /quality/runs/{id}:
+    get:
+      parameters:
+      - description: 资源标识
+        in: path
+        name: id
+        required: true
+        type: string
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/internal_handler.DataResponse'
+      security:
+      - Bearer: []
+      summary: 读取运行报告和进度
+      tags:
+      - 检索与质量
+  /quality/runs/{id}/cancel:
+    post:
+      parameters:
+      - description: 资源标识
+        in: path
+        name: id
+        required: true
+        type: string
+      - description: 请求幂等键
+        in: header
+        name: Idempotency-Key
+        required: true
+        type: string
+      - description: 带双引号的资源版本
+        in: header
+        name: If-Match
+        required: true
+        type: string
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/internal_handler.DataResponse'
+      security:
+      - Bearer: []
+      summary: 停止评测
+      tags:
+      - 检索与质量
+  /quality/runs/{id}/items:
+    get:
+      parameters:
+      - description: 资源标识
+        in: path
+        name: id
+        required: true
+        type: string
+      - in: query
+        name: assignee_id
+        type: string
+      - in: query
+        name: cursor
+        type: string
+      - in: query
+        name: diagnosis
+        type: string
+      - in: query
+        name: kb_id
+        type: string
+      - in: query
+        name: limit
+        type: integer
+      - in: query
+        name: severity
+        type: string
+      - in: query
+        name: source
+        type: string
+      - in: query
+        name: status
+        type: string
+      - in: query
+        name: symptom
+        type: string
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/internal_handler.DataResponse'
+      security:
+      - Bearer: []
+      summary: 查询逐题结果
+      tags:
+      - 检索与质量
+  /quality/runs/{id}/items/{item_id}/reviews:
+    post:
+      consumes:
+      - application/json
+      parameters:
+      - description: 资源标识
+        in: path
+        name: id
+        required: true
+        type: string
+      - description: 资源标识
+        in: path
+        name: item_id
+        required: true
+        type: string
+      - description: 请求
+        in: body
+        name: request
+        required: true
+        schema:
+          $ref: '#/definitions/github_com_Tencent_WeKnora_internal_application_service_quality.ReviewInput'
+      - description: 请求幂等键
+        in: header
+        name: Idempotency-Key
+        required: true
+        type: string
+      - description: 带双引号的资源版本
+        in: header
+        name: If-Match
+        required: true
+        type: string
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/internal_handler.DataResponse'
+      security:
+      - Bearer: []
+      summary: 复核评测结果
+      tags:
+      - 检索与质量
+  /quality/runs/{id}/retry:
+    post:
+      parameters:
+      - description: 资源标识
+        in: path
+        name: id
+        required: true
+        type: string
+      - description: 请求幂等键
+        in: header
+        name: Idempotency-Key
+        required: true
+        type: string
+      - description: 带双引号的资源版本
+        in: header
+        name: If-Match
+        required: true
+        type: string
+      produces:
+      - application/json
+      responses:
+        "202":
+          description: Accepted
+          schema:
+            $ref: '#/definitions/internal_handler.DataResponse'
+      security:
+      - Bearer: []
+      summary: 按原快照新建重试运行
+      tags:
+      - 检索与质量
+  /quality/sampling:
+    get:
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/internal_handler.DataResponse'
+      security:
+      - Bearer: []
+      summary: 查看诊断采样设置
+      tags:
+      - 检索与质量
+    put:
+      consumes:
+      - application/json
+      parameters:
+      - description: 请求
+        in: body
+        name: request
+        required: true
+        schema:
+          $ref: '#/definitions/github_com_Tencent_WeKnora_internal_application_service_quality.Sampling'
+      - description: 请求幂等键
+        in: header
+        name: Idempotency-Key
+        required: true
+        type: string
+      - description: 带双引号的资源版本
+        in: header
+        name: If-Match
+        required: true
+        type: string
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/internal_handler.DataResponse'
+      security:
+      - Bearer: []
+      summary: 设置当前空间的诊断采样策略
+      tags:
+      - 检索与质量
+  /quality/sessions/{id}/feedback-query:
+    post:
+      consumes:
+      - application/json
+      parameters:
+      - description: 资源标识
+        in: path
+        name: id
+        required: true
+        type: string
+      - description: 请求
+        in: body
+        name: request
+        required: true
+        schema:
+          $ref: '#/definitions/github_com_Tencent_WeKnora_internal_application_service_quality.FeedbackQuery'
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/internal_handler.DataResponse'
+      security:
+      - Bearer: []
+      summary: 批量获取本人评价
+      tags:
+      - 检索与质量
+  /quality/sessions/{id}/messages/{message_id}/feedback:
+    delete:
+      parameters:
+      - description: 资源标识
+        in: path
+        name: id
+        required: true
+        type: string
+      - description: 资源标识
+        in: path
+        name: message_id
+        required: true
+        type: string
+      - description: 请求幂等键
+        in: header
+        name: Idempotency-Key
+        required: true
+        type: string
+      - description: 带双引号的资源版本
+        in: header
+        name: If-Match
+        required: true
+        type: string
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/internal_handler.DataResponse'
+      security:
+      - Bearer: []
+      summary: 撤回本人评价和分享
+      tags:
+      - 检索与质量
+    get:
+      parameters:
+      - description: 资源标识
+        in: path
+        name: id
+        required: true
+        type: string
+      - description: 资源标识
+        in: path
+        name: message_id
+        required: true
+        type: string
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/internal_handler.DataResponse'
+      security:
+      - Bearer: []
+      summary: 获取本人评价
+      tags:
+      - 检索与质量
+    put:
+      consumes:
+      - application/json
+      parameters:
+      - description: 资源标识
+        in: path
+        name: id
+        required: true
+        type: string
+      - description: 资源标识
+        in: path
+        name: message_id
+        required: true
+        type: string
+      - description: 请求
+        in: body
+        name: request
+        required: true
+        schema:
+          $ref: '#/definitions/github_com_Tencent_WeKnora_internal_application_service_quality.Vote'
+      - description: 请求幂等键
+        in: header
+        name: Idempotency-Key
+        required: true
+        type: string
+      - description: 带双引号的资源版本
+        in: header
+        name: If-Match
+        required: true
+        type: string
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/internal_handler.DataResponse'
+      security:
+      - Bearer: []
+      summary: 提交本人评价和选填分享
+      tags:
+      - 检索与质量
+  /quality/sessions/{id}/messages/{message_id}/share-preview:
+    get:
+      parameters:
+      - description: 资源标识
+        in: path
+        name: id
+        required: true
+        type: string
+      - description: 资源标识
+        in: path
+        name: message_id
+        required: true
+        type: string
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/internal_handler.DataResponse'
+      security:
+      - Bearer: []
+      summary: 预览可分享的诊断范围
+      tags:
+      - 检索与质量
+  /quality/suites:
+    get:
+      parameters:
+      - in: query
+        name: assignee_id
+        type: string
+      - in: query
+        name: cursor
+        type: string
+      - in: query
+        name: diagnosis
+        type: string
+      - in: query
+        name: kb_id
+        type: string
+      - in: query
+        name: limit
+        type: integer
+      - in: query
+        name: severity
+        type: string
+      - in: query
+        name: source
+        type: string
+      - in: query
+        name: status
+        type: string
+      - in: query
+        name: symptom
+        type: string
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/internal_handler.DataResponse'
+      security:
+      - Bearer: []
+      summary: 查询题集列表
+      tags:
+      - 检索与质量
+    post:
+      consumes:
+      - application/json
+      parameters:
+      - description: 请求
+        in: body
+        name: request
+        required: true
+        schema:
+          $ref: '#/definitions/github_com_Tencent_WeKnora_internal_application_service_quality.SuiteInput'
+      - description: 请求幂等键
+        in: header
+        name: Idempotency-Key
+        required: true
+        type: string
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/internal_handler.DataResponse'
+      security:
+      - Bearer: []
+      summary: 创建题集
+      tags:
+      - 检索与质量
+  /quality/suites/{id}:
+    get:
+      parameters:
+      - description: 资源标识
+        in: path
+        name: id
+        required: true
+        type: string
+      - in: query
+        name: rev
+        type: integer
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/internal_handler.DataResponse'
+      security:
+      - Bearer: []
+      summary: 查询题集版本
+      tags:
+      - 检索与质量
+  /quality/suites/{id}/versions:
+    post:
+      consumes:
+      - application/json
+      parameters:
+      - description: 资源标识
+        in: path
+        name: id
+        required: true
+        type: string
+      - description: 请求
+        in: body
+        name: request
+        required: true
+        schema:
+          $ref: '#/definitions/github_com_Tencent_WeKnora_internal_application_service_quality.SuiteInput'
+      - description: 请求幂等键
+        in: header
+        name: Idempotency-Key
+        required: true
+        type: string
+      - description: 带双引号的资源版本
+        in: header
+        name: If-Match
+        required: true
+        type: string
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/internal_handler.DataResponse'
+      security:
+      - Bearer: []
+      summary: 追加题集版本
+      tags:
+      - 检索与质量
+  /quality/tests:
+    get:
+      parameters:
+      - in: query
+        name: assignee_id
+        type: string
+      - in: query
+        name: cursor
+        type: string
+      - in: query
+        name: diagnosis
+        type: string
+      - in: query
+        name: kb_id
+        type: string
+      - in: query
+        name: limit
+        type: integer
+      - in: query
+        name: severity
+        type: string
+      - in: query
+        name: source
+        type: string
+      - in: query
+        name: status
+        type: string
+      - in: query
+        name: symptom
+        type: string
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/internal_handler.DataResponse'
+      security:
+      - Bearer: []
+      summary: 查询题目列表
+      tags:
+      - 检索与质量
+    post:
+      consumes:
+      - application/json
+      parameters:
+      - description: 请求
+        in: body
+        name: request
+        required: true
+        schema:
+          $ref: '#/definitions/github_com_Tencent_WeKnora_internal_application_service_quality.TestInput'
+      - description: 请求幂等键
+        in: header
+        name: Idempotency-Key
+        required: true
+        type: string
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/internal_handler.DataResponse'
+      security:
+      - Bearer: []
+      summary: 创建题目
+      tags:
+      - 检索与质量
+  /quality/tests/{id}:
+    get:
+      parameters:
+      - description: 资源标识
+        in: path
+        name: id
+        required: true
+        type: string
+      - in: query
+        name: rev
+        type: integer
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/internal_handler.DataResponse'
+      security:
+      - Bearer: []
+      summary: 查询题目版本
+      tags:
+      - 检索与质量
+  /quality/tests/{id}/versions:
+    post:
+      consumes:
+      - application/json
+      parameters:
+      - description: 资源标识
+        in: path
+        name: id
+        required: true
+        type: string
+      - description: 请求
+        in: body
+        name: request
+        required: true
+        schema:
+          $ref: '#/definitions/github_com_Tencent_WeKnora_internal_application_service_quality.TestInput'
+      - description: 请求幂等键
+        in: header
+        name: Idempotency-Key
+        required: true
+        type: string
+      - description: 带双引号的资源版本
+        in: header
+        name: If-Match
+        required: true
+        type: string
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/internal_handler.DataResponse'
+      security:
+      - Bearer: []
+      summary: 追加题目版本
+      tags:
+      - 检索与质量
   /sandbox-configs:
     get:
       description: List workspace sandbox backend configs with credentials masked.

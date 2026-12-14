@@ -4,8 +4,9 @@ import (
 	"context"
 
 	"fmt"
-	"github.com/Tencent/WeKnora/internal/retrieval/trace"
 	"strings"
+
+	"github.com/Tencent/WeKnora/internal/retrieval/trace"
 
 	"github.com/Tencent/WeKnora/internal/reranking"
 	"github.com/Tencent/WeKnora/internal/tracing/langfuse"

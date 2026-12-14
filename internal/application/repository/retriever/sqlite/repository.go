@@ -9,13 +9,14 @@ import (
 	"time"
 	"unicode"
 
+	sqlite_vec "github.com/asg017/sqlite-vec-go-bindings/cgo"
+	"github.com/google/uuid"
+	"gorm.io/gorm"
+
 	"github.com/Tencent/WeKnora/internal/common"
 	"github.com/Tencent/WeKnora/internal/logger"
 	"github.com/Tencent/WeKnora/internal/types"
 	"github.com/Tencent/WeKnora/internal/types/interfaces"
-	sqlite_vec "github.com/asg017/sqlite-vec-go-bindings/cgo"
-	"github.com/google/uuid"
-	"gorm.io/gorm"
 )
 
 // sqliteEmbedding stores metadata alongside the vec0 virtual table rows
@@ -73,7 +74,9 @@ func NewSQLiteRetrieveEngineRepository(db *gorm.DB) interfaces.RetrieveEngineRep
 			logger.GetLogger(context.Background()).Errorf("[SQLite] Failed to initialize FTS5 index: %v", err)
 		}
 	}
-	enableImageChunkIndexes(db)
+	if repo.hasChunks {
+		enableImageChunkIndexes(db)
+	}
 
 	repo.ensureExistingVecTables()
 

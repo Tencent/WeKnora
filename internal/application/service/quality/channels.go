@@ -1,0 +1,78 @@
+package quality
+
+import (
+	"context"
+	"fmt"
+	"strconv"
+	"strings"
+	"time"
+
+	"gorm.io/gorm/clause"
+
+	repo "github.com/Tencent/WeKnora/internal/application/repository/quality"
+	"github.com/Tencent/WeKnora/internal/types"
+)
+
+func imActor(ctx context.Context, channel string) (Actor, error) {
+	t, ok := types.TenantIDFromContext(ctx)
+	p, _ := types.PrincipalFromContext(ctx)
+	prefix := fmt.Sprintf("%d:%s:", t, channel)
+	platform, user, found := strings.Cut(strings.TrimPrefix(p.ID, prefix), ":")
+	if !ok || t == 0 || channel == "" || len(channel) > 36 || p.Type != types.PrincipalIMUser || !strings.HasPrefix(p.ID, prefix) || !found || platform == "" || user == "" || types.PrincipalAuthSourceFromContext(ctx) != types.AuthSourceIM || !FeaturesFor(t).IM {
+		return Actor{}, ErrDenied
+	}
+	return Actor{Tenant: t, Channel: "im:" + channel, User: p.StorageID()}, nil
+}
+
+func (s *Service) RecordIM(ctx context.Context, channel, event, session, message string) {
+	a, err := imActor(ctx, channel)
+	if err != nil || event == "" || session == "" || message == "" {
+		return
+	}
+	row := repo.ChannelReceipt{Row: repo.NewRow(a.Tenant), SessionID: session, MessageID: message, ChannelID: a.Channel, ActorKey: a.key(),
+		EventKey: Fingerprint([]string{session, a.key(), event}), ExpiresAt: time.Now().UTC().Add(90 * day)}
+	row.ExternalID = Fingerprint(row.ID)[:12]
+	s.deps.Store.DB(ctx).Clauses(clause.OnConflict{DoNothing: true}).Create(&row)
+}
+
+// An explicit code and version avoid attaching an old event to the newest
+// answer. This works on adapters that never return an outbound message ID.
+func (s *Service) IMVote(ctx context.Context, channel, event, session string, args []string) (string, error) {
+	a, err := imActor(ctx, channel)
+	if err != nil || event == "" {
+		return "", ErrDenied
+	}
+	db := repo.Scoped(s.deps.Store.DB(ctx), a.Tenant).Where("session_id=? AND channel_id=? AND actor_key=? AND expires_at>?", session, a.Channel, a.key(), time.Now().UTC())
+	if len(args) > 0 {
+		if len(args) != 3 || !allowed(args[0], "up", "down", "undo") || len(args[1]) != 12 {
+			return "", ErrInvalid
+		}
+		db = db.Where("external_id=?", args[1])
+	}
+	var row repo.ChannelReceipt
+	if err := lookup(db.Order("created_at DESC").Take(&row)); err != nil {
+		return "", err
+	}
+	states, err := s.Feedback(ctx, a, session, []string{row.MessageID})
+	if err != nil {
+		return "", err
+	}
+	version := states[0].Version
+	if len(args) == 0 {
+		return fmt.Sprintf("评价你最近提问收到的回答。发送 /feedback up %s %d 赞同，将 up 换成 down 或 undo 可点踩或撤回。", row.ExternalID, version), nil
+	}
+	wanted, err := strconv.Atoi(args[2])
+	if err != nil || wanted < 0 {
+		return "", ErrInvalid
+	}
+	var v *Vote
+	if args[0] != "undo" {
+		v = &Vote{Vote: args[0]}
+	}
+	w := Write{Token: Fingerprint([]string{a.Channel, a.key(), event}), Version: wanted}
+	receipt, err := s.SetFeedback(ctx, a, w, session, row.MessageID, v)
+	if err != nil {
+		return "", err
+	}
+	return fmt.Sprintf("评价操作已处理。发送 /feedback undo %s %d 可撤回。", row.ExternalID, receipt.Version), nil
+}

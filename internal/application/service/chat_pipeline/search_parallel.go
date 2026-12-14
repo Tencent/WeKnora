@@ -2,6 +2,7 @@ package chatpipeline
 
 import (
 	"context"
+
 	"github.com/Tencent/WeKnora/internal/retrieval"
 	"github.com/Tencent/WeKnora/internal/retrieval/trace"
 

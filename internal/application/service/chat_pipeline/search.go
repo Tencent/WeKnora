@@ -6,9 +6,10 @@ import (
 	"github.com/Tencent/WeKnora/internal/retrieval/trace"
 
 	"fmt"
-	"github.com/Tencent/WeKnora/internal/retrieval"
 	"strings"
 	"sync"
+
+	"github.com/Tencent/WeKnora/internal/retrieval"
 
 	"github.com/Tencent/WeKnora/internal/config"
 	"github.com/Tencent/WeKnora/internal/logger"

@@ -96,6 +96,9 @@ func (s *Service) write(ctx context.Context, a Actor, w Write, op, target string
 			if err := repo.Scoped(tx, a.Tenant).Where("actor_key=? AND operation=? AND target_key=? AND token=?", key.ActorKey, op, key.TargetKey, key.Token).Take(&prior).Error; err != nil {
 				return err
 			}
+			if err := authorizeReplay(tx, a, op, target, prior.ResourceID); err != nil {
+				return err
+			}
 			if prior.PayloadHash != key.PayloadHash {
 				return ErrConflict
 			}
@@ -117,4 +120,42 @@ func (s *Service) write(ctx context.Context, a Actor, w Write, op, target string
 		s.audit(ctx, a, op, out.ID)
 	}
 	return out, err
+}
+
+// A receipt proves the original commit, not continuing authorization.
+func authorizeReplay(tx *gorm.DB, a Actor, op, target, id string) error {
+	switch op {
+	case "triage", "case_transition", "propose":
+		_, _, err := requireCase(tx, a, target)
+		return err
+	case "repair_transition", "apply":
+		var r repo.Repair
+		if err := lookup(repo.ByID(tx, a.Tenant, target).Take(&r)); err != nil {
+			return err
+		}
+		_, _, err := requireCase(tx, a, r.CaseID)
+		return err
+	case "test":
+		_, err := loadTest(tx, a, id, 0)
+		return err
+	case "suite":
+		_, err := loadSuite(tx, a, id, 0)
+		return err
+	case "run", "retry", "cancel":
+		r, err := runFor(tx, a, id, false)
+		if err != nil {
+			return err
+		}
+		if r.Status == "revoked" {
+			return ErrMissing
+		}
+	case "review":
+		var it repo.Item
+		if err := lookup(repo.ByID(tx, a.Tenant, target).Take(&it)); err != nil {
+			return err
+		}
+		_, err := loadTest(tx, a, it.TestID, it.TestRev)
+		return err
+	}
+	return nil
 }

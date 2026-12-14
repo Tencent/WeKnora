@@ -340,7 +340,7 @@ func (p *PluginQueryUnderstand) buildPrompts(
 // excludes no knowledge base: a stale note about last quarter's project must
 // not be able to make this quarter's documents unreachable.
 func (p *PluginQueryUnderstand) memoryBackground(ctx context.Context, chatManage *types.ChatManage) string {
-	if p.memoryService == nil {
+	if types.PrivateEvaluation(ctx) || p.memoryService == nil {
 		return ""
 	}
 	memCtx := p.memoryService.RetrievalContextFor(ctx)

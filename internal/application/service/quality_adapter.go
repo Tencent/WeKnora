@@ -4,9 +4,11 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"sync"
 
 	"github.com/Tencent/WeKnora/internal/agent/tools"
 	"github.com/Tencent/WeKnora/internal/application/service/quality"
+	"github.com/Tencent/WeKnora/internal/event"
 	"github.com/Tencent/WeKnora/internal/models/rerank"
 	"github.com/Tencent/WeKnora/internal/reranking"
 	"github.com/Tencent/WeKnora/internal/retrieval"
@@ -130,4 +132,81 @@ func (a *qualityAdapter) tool(ctx context.Context, p quality.Plan) ([]*types.Sea
 		return nil, quality.ErrUnavailable
 	}
 	return results, nil
+}
+
+func (a *qualityAdapter) GenerationHash() string {
+	cfg := a.s.cfg.Conversation
+	return quality.Fingerprint([]any{"quick-answer-v1", cfg.Summary, cfg.EnableRewrite, cfg.EnableQueryExpansion, cfg.RewritePromptSystem, cfg.RewritePromptUser, cfg.FallbackStrategy, cfg.FallbackPrompt, cfg.FallbackResponse})
+}
+func (a *qualityAdapter) Answer(ctx context.Context, p quality.Plan, model string, effective bool) (quality.Answer, error) {
+	if !types.PrivateEvaluation(ctx) || len(p.Targets) != 1 || p.Profile != retrieval.Quick {
+		return quality.Answer{}, quality.ErrDenied
+	}
+	cm := probeChat(p)
+	cfg := a.s.cfg.Conversation
+	cm.ChatModelID = model
+	cm.ChatModelTenantID = cm.TenantID
+	cm.HistoryLoaded = true
+	cm.EnableRewrite = cfg.EnableRewrite && !effective
+	cm.EnableQueryExpansion = cfg.EnableQueryExpansion && !effective
+	cm.RewritePromptSystem = cfg.RewritePromptSystem
+	cm.RewritePromptUser = cfg.RewritePromptUser
+	cm.FallbackStrategy = types.FallbackStrategy(cfg.FallbackStrategy)
+	cm.FallbackResponse = cfg.FallbackResponse
+	cm.FallbackPrompt = cfg.FallbackPrompt
+	cm.SummaryConfig = types.SummaryConfig{Prompt: cfg.Summary.Prompt, ContextTemplate: cfg.Summary.ContextTemplate, Temperature: cfg.Summary.Temperature, NoMatchPrefix: cfg.Summary.NoMatchPrefix, MaxCompletionTokens: cfg.Summary.MaxCompletionTokens, Thinking: cfg.Summary.Thinking}
+	cm.Language = types.LanguageNameFromContext(ctx)
+	bus := event.NewEventBus()
+	cm.EventBus = bus.AsEventBusInterface()
+	var mu sync.Mutex
+	done := make(chan error, 1)
+	var answer quality.Answer
+	ended := false
+	end := func(err error) {
+		if !ended {
+			ended = true
+			done <- err
+		}
+	}
+	bus.On(event.EventError, func(context.Context, event.Event) error {
+		mu.Lock()
+		defer mu.Unlock()
+		end(quality.ErrUnavailable)
+		return nil
+	})
+	bus.On(event.EventAgentFinalAnswer, func(_ context.Context, evt event.Event) error {
+		mu.Lock()
+		defer mu.Unlock()
+		chunk, ok := evt.Data.(event.AgentFinalAnswerData)
+		if !ok || ended {
+			return nil
+		}
+		if chunk.Replace {
+			answer.Text = ""
+		}
+		if len(answer.Text)+len(chunk.Content) > 64<<10 {
+			end(quality.ErrInvalid)
+			return nil
+		}
+		answer.Text += chunk.Content
+		answer.Fallback = answer.Fallback || chunk.IsFallback
+		answer.Truncated = answer.Truncated || chunk.Truncated
+		if chunk.Done {
+			end(nil)
+		}
+		return nil
+	})
+	if err := a.s.KnowledgeQAByEvent(ctx, cm, knowledgeRAGPlan(cm, true, effective, true)); err != nil {
+		return quality.Answer{}, err
+	}
+	select {
+	case err := <-done:
+		return answer, err
+	case <-ctx.Done():
+		return quality.Answer{}, ctx.Err()
+	}
+}
+
+func (a *qualityAdapter) Fuse(ctx context.Context, vector, keyword [][]*types.IndexWithScore, cfg *types.RetrievalConfig) []*types.IndexWithScore {
+	return fuseOrDeduplicate(ctx, vector, keyword, cfg)
 }

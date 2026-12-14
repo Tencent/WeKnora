@@ -5,18 +5,20 @@ import (
 
 	"errors"
 	"fmt"
-	"github.com/Tencent/WeKnora/internal/retrieval/trace"
 	"os"
 	"strconv"
 	"sync"
 	"time"
+
+	"github.com/Tencent/WeKnora/internal/retrieval/trace"
+
+	"golang.org/x/sync/errgroup"
 
 	"github.com/Tencent/WeKnora/internal/application/service/retriever"
 	apperrors "github.com/Tencent/WeKnora/internal/errors"
 	"github.com/Tencent/WeKnora/internal/logger"
 	"github.com/Tencent/WeKnora/internal/types"
 	secutils "github.com/Tencent/WeKnora/internal/utils"
-	"golang.org/x/sync/errgroup"
 )
 
 // Default fan-out limits. Tuned for current production sizing: at most 4

@@ -34,6 +34,8 @@ var (
 )
 
 type Features struct {
+	Drafts     bool `json:"drafts"`
+	Apply      bool `json:"apply"`
 	Studio     bool `json:"studio"`
 	Feedback   bool `json:"feedback"`
 	Evaluation bool `json:"evaluation"`
@@ -60,7 +62,7 @@ func FeaturesFor(tenant uint64) Features {
 	studio := enabled("STUDIO")
 	feedback := enabled("FEEDBACK")
 	evaluation := studio && enabled("EVALUATION")
-	return Features{Studio: studio, Feedback: feedback, Evaluation: evaluation,
+	return Features{Drafts: evaluation && enabled("DRAFTS"), Apply: evaluation && enabled("APPLY"), Studio: studio, Feedback: feedback, Evaluation: evaluation,
 		Answers: evaluation && enabled("ANSWERS"), Index: evaluation && enabled("INDEX"),
 		Embed: feedback && enabled("EMBED"), IM: feedback && enabled("IM")}
 }
@@ -68,7 +70,10 @@ func FeaturesFor(tenant uint64) Features {
 type Dependencies struct {
 	dig.In
 	Store     *repo.Store
+	Tasks     interfaces.TaskEnqueuer
 	Collector *Collector
+	Wiki      interfaces.WikiPageService
+
 	Runner    Runner
 	Members   interfaces.TenantMemberService
 	KBs       interfaces.KnowledgeBaseRepository
@@ -81,12 +86,17 @@ type Dependencies struct {
 	Audit     interfaces.AuditLogService
 }
 type Service struct {
-	deps   Dependencies
-	mu     sync.Mutex
-	probes map[uint64]int
+	deps    Dependencies
+	mu      sync.Mutex
+	probes  map[uint64]int
+	pending chan struct{}
+	stop    chan struct{}
+	done    chan struct{}
 }
 
-func New(d Dependencies) *Service { return &Service{deps: d, probes: make(map[uint64]int)} }
+func New(d Dependencies) *Service {
+	return &Service{deps: d, probes: make(map[uint64]int), pending: make(chan struct{}, 1), stop: make(chan struct{}), done: make(chan struct{})}
+}
 
 type Actor struct {
 	Tenant  uint64

@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/base64"
 	"encoding/json"
+	"slices"
 	"strings"
 	"time"
 
@@ -80,7 +81,27 @@ func (s *Service) Cases(ctx context.Context, a Actor, f Filter) (Page[repo.Case]
 			q = q.Where(column+" = ?", v)
 		}
 	}
-	return page(q, f, func(c repo.Case) repo.Row { return c.Row })
+	out, err := page(q, f, func(c repo.Case) repo.Row { return c.Row })
+	if err != nil || len(out.Rows) == 0 {
+		return out, err
+	}
+	ids := make([]string, len(out.Rows))
+	for i, row := range out.Rows {
+		ids[i] = row.ID
+	}
+	var owners []struct{ CaseID, OwnerID, Original string }
+	if err := liveSources(db, a.Tenant).Select("q.case_id,s.user_id AS owner_id,f.actor_key AS original").
+		Joins("JOIN sessions AS s ON s.id=f.session_id AND s.tenant_id=f.tenant_id").Where("q.case_id IN ?", ids).Scan(&owners).Error; err != nil {
+		return Page[repo.Case]{}, err
+	}
+	visibleIDs := map[string]bool{}
+	for _, owner := range owners {
+		if (Actor{Tenant: a.Tenant, User: owner.OwnerID}).key() == owner.Original {
+			visibleIDs[owner.CaseID] = true
+		}
+	}
+	out.Rows = slices.DeleteFunc(out.Rows, func(c repo.Case) bool { return !visibleIDs[c.ID] })
+	return out, nil
 }
 
 type Submission struct {
@@ -253,6 +274,11 @@ func (s *Service) TransitionCase(ctx context.Context, a Actor, w Write, id strin
 			}
 			if err := lookup(repo.ByID(tx, a.Tenant, p.Ref).Where("case_id=? AND state=?", id, state).Take(&rep)); err != nil {
 				return Receipt{}, ErrConflict
+			}
+			if p.To == "resolved" {
+				if err := verified(tx, a, c, rep); err != nil {
+					return Receipt{}, err
+				}
 			}
 		case "open":
 			if !allowed(p.Reason, "regression", "reopen") {
