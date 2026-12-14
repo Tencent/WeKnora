@@ -157,6 +157,8 @@ type MatchedImage struct {
 
 // SearchResult represents the search result
 type SearchResult struct {
+	// TraceNodeID is request-local and must never become part of a stored citation.
+	TraceNodeID int `json:"-" gorm:"-" swaggerignore:"true"`
 	// CitationSources retains independently citeable bodies after context expansion.
 	CitationSources []*SearchResult `json:"-" gorm:"-"`
 	// ID

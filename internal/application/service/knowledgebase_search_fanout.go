@@ -2,8 +2,10 @@ package service
 
 import (
 	"context"
+
 	"errors"
 	"fmt"
+	"github.com/Tencent/WeKnora/internal/retrieval/trace"
 	"os"
 	"strconv"
 	"sync"
@@ -135,6 +137,7 @@ func (s *knowledgeBaseService) retrieveFromStores(
 // image rules (filterImageHits), refilling the document vector and keyword
 // pools when they contain unpublished chunks or stale image rows.
 func retrieveGroup(ctx context.Context, g *storeGroup) ([]*types.RetrieveResult, error) {
+	ctx = trace.Branch(ctx)
 	params := paramsWithTopK(g)
 	res, err := retrieveObservedImagePool(ctx, g, params, "initial")
 	res, err = retainPartialResults(ctx, g, res, err)

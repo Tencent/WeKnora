@@ -11,6 +11,7 @@ import (
 	"sort"
 	"strconv"
 	"strings"
+	"time"
 	"unicode/utf8"
 
 	"github.com/Tencent/WeKnora/internal/logger"
@@ -126,6 +127,9 @@ func Rerank(
 	defer func() { recordSelection(ctx, results, res, opts, scoredAsImage) }()
 
 	candidateIdx := make([]int, 0, len(results))
+	var sortedIdx []int
+	start := time.Now()
+	defer func() { traceSelection(ctx, results, res, opts, candidateIdx, sortedIdx, time.Since(start)) }()
 	for i, r := range results {
 		if r == nil {
 			continue
@@ -213,7 +217,7 @@ func Rerank(
 		return PreBoostScore(sa) > PreBoostScore(sb)
 	})
 	res.Scored = make([]*types.SearchResult, len(order))
-	sortedIdx := make([]int, len(order))
+	sortedIdx = make([]int, len(order))
 	for i, o := range order {
 		res.Scored[i] = scored[o]
 		sortedIdx[i] = scoredIdx[o]

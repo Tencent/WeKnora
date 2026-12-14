@@ -2,7 +2,9 @@ package chatpipeline
 
 import (
 	"context"
+
 	"fmt"
+	"github.com/Tencent/WeKnora/internal/retrieval/trace"
 	"strings"
 
 	"github.com/Tencent/WeKnora/internal/reranking"
@@ -78,6 +80,7 @@ func (p *PluginRerank) OnEvent(ctx context.Context,
 		return next()
 	}
 	if chatManage.RerankModelID == "" {
+		trace.Mark(ctx, "rerank", "skipped", len(chatManage.SearchResult), len(chatManage.SearchResult))
 		diag.Outcome = types.RerankOutcomeNoModel
 		pipelineWarn(ctx, "Rerank", "skip", map[string]interface{}{
 			"reason": "empty_model_id",
@@ -90,6 +93,7 @@ func (p *PluginRerank) OnEvent(ctx context.Context,
 	// as the search APIs do, rather than failing every turn of the session.
 	rerankModel, err := p.modelService.GetRerankModel(ctx, chatManage.RerankModelID)
 	if err != nil {
+		trace.Mark(ctx, "rerank", "degraded", len(chatManage.SearchResult), len(chatManage.SearchResult))
 		diag.Outcome = types.RerankOutcomeModelUnavailable
 		diag.Error = err.Error()
 		pipelineWarn(ctx, "Rerank", "get_model_fallback", map[string]interface{}{

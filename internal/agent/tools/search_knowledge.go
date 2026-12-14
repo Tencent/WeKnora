@@ -2,9 +2,13 @@ package tools
 
 import (
 	"context"
+
+	"github.com/Tencent/WeKnora/internal/retrieval/trace"
+
 	"encoding/json"
 	"errors"
 	"fmt"
+	"github.com/Tencent/WeKnora/internal/retrieval"
 	"math"
 	"regexp"
 	"sort"
@@ -227,6 +231,7 @@ func (t *SearchKnowledgeTool) Execute(ctx context.Context, args json.RawMessage)
 		}, fmt.Errorf("no search targets available")
 	}
 
+	ctx = trace.Begin(ctx, retrieval.Profile(ctx, retrieval.AgentTool), query)
 	kbIDs := searchTargets.GetAllKnowledgeBaseIDs()
 	kbList, err := t.knowledgeBaseService.GetKnowledgeBasesByIDsOnly(ctx, kbIDs)
 	if err != nil {
@@ -248,6 +253,10 @@ func (t *SearchKnowledgeTool) Execute(ctx context.Context, args json.RawMessage)
 		retrievalLimit = searchKnowledgeMaxLimit
 	}
 	topK, vectorThreshold, keywordThreshold := t.retrievalParams(retrievalLimit)
+	if trace.Enabled(ctx) {
+		retrieval.ObserveScope(ctx, t.searchTargets, []any{mode, limit, topK, vectorThreshold, keywordThreshold, t.rerankThreshold()})
+		retrieval.ObserveScope(ctx, searchTargets, []any{mode, limit, topK, vectorThreshold, keywordThreshold, t.rerankThreshold()})
+	}
 	logger.Infof(ctx,
 		"[Tool][SearchKnowledge] query=%q mode=%s limit=%d top_k=%d targets=%d kbs=%d",
 		query, mode, limit, topK, len(searchTargets), len(kbIDs))
@@ -256,6 +265,15 @@ func (t *SearchKnowledgeTool) Execute(ctx context.Context, args json.RawMessage)
 		kbModes, searchTargets, kbList, topK, vectorThreshold, keywordThreshold, kbTypeMap)
 	// A hybrid search that ran keyword-only is reported like any other mode
 	// fallback, so an empty result is not read as "no semantic match".
+	if len(embedFallbacks) > 0 {
+		if kbModes == nil {
+			kbModes = make(map[string]kbSearchMode)
+		}
+		trace.Mark(ctx, "mode_fallback", "degraded", len(searchTargets), len(embedFallbacks))
+	}
+	if len(searchFailures) > 0 {
+		trace.Mark(ctx, "tool_search", "partial", searchCalls, searchCalls-len(searchFailures))
+	}
 	for kbID, reason := range embedFallbacks {
 		kbModes[kbID] = kbSearchMode{mode: SearchModeKeyword, fallback: true, reason: reason}
 	}
@@ -269,6 +287,7 @@ func (t *SearchKnowledgeTool) Execute(ctx context.Context, args json.RawMessage)
 	}
 
 	deduplicated := t.deduplicateResultsForRerank(allResults)
+	traceToolCut(ctx, "dedup", "duplicate", allResults, deduplicated, 0)
 
 	ranked := deduplicated
 	rerankRejected := 0
@@ -290,11 +309,13 @@ func (t *SearchKnowledgeTool) Execute(ctx context.Context, args json.RawMessage)
 	ranked, keptOutside := splitKeptOutsideTopK(ranked)
 	if len(ranked) > 0 {
 		if selected := selectMMR(ctx, ranked, min(len(ranked), retrievalLimit)); len(selected) > 0 {
+			traceToolCut(ctx, "tool_mmr", "mmr_not_selected", ranked, selected, retrievalLimit)
 			ranked = selected
 		}
 	}
 
 	final := t.deduplicateResults(ranked)
+	traceToolCut(ctx, "tool_dedup", "duplicate", ranked, final, 0)
 	sort.Slice(final, func(i, j int) bool {
 		if final[i].Score != final[j].Score {
 			return final[i].Score > final[j].Score
@@ -306,6 +327,7 @@ func (t *SearchKnowledgeTool) Execute(ctx context.Context, args json.RawMessage)
 		keptOutside = t.matchingPattern(ctx, keptOutside)
 	}
 	if len(final) > limit {
+		traceToolCut(ctx, "tool_limit", "outside_top_k", final, final[:limit], limit)
 		final = final[:limit]
 	}
 	if len(keptOutside) > 0 {
@@ -330,6 +352,7 @@ func (t *SearchKnowledgeTool) Execute(ctx context.Context, args json.RawMessage)
 	}
 
 	result, omitted := t.formatWithinBudget(ctx, final, kbIDs, query, mode)
+	traceToolCut(ctx, "tool_output", "omitted_for_budget", final, final[:len(final)-omitted], limit)
 	if omitted > 0 {
 		result.Data["omitted_for_budget"] = omitted
 	}
@@ -345,6 +368,22 @@ func (t *SearchKnowledgeTool) Execute(ctx context.Context, args json.RawMessage)
 		result.Output = emptySearchStatement(query, result.Data, len(kbIDs))
 	}
 	return result, nil
+}
+
+func traceToolCut(ctx context.Context, kind, reason string, before, after []*searchResultWithMeta, limit int) {
+	if !trace.Enabled(ctx) {
+		return
+	}
+	unwrap := func(rows []*searchResultWithMeta) []*types.SearchResult {
+		out := make([]*types.SearchResult, 0, len(rows))
+		for _, row := range rows {
+			if row != nil {
+				out = append(out, row.SearchResult)
+			}
+		}
+		return out
+	}
+	retrieval.Cut(ctx, kind, reason, unwrap(before), unwrap(after), limit)
 }
 
 // splitKeptOutsideTopK separates the results kept outside the rerank top-k
@@ -592,6 +631,23 @@ func (t *SearchKnowledgeTool) concurrentSearchByTargets(
 	vectorThreshold, keywordThreshold float64,
 	kbTypeMap map[string]string,
 ) (_ []*searchResultWithMeta, failures []string, calls int, embedFallbacks map[string]string) {
+	if retrieval.Enabled(ctx, retrieval.Profile(ctx, retrieval.AgentTool)) {
+		modes := make(map[string]string, len(kbModes))
+		for id, m := range kbModes {
+			modes[id] = m.mode
+		}
+		batch := (retrieval.Engine{Backend: t.knowledgeBaseService}).Retrieve(ctx, retrieval.Request{
+			Query: query, Targets: searchTargets, Bases: kbList, Mode: mode, Modes: modes,
+			Params: types.SearchParams{MatchCount: topK, VectorThreshold: vectorThreshold, KeywordThreshold: keywordThreshold},
+		})
+		rows := make([]*searchResultWithMeta, 0, len(batch.Hits))
+		for _, hit := range batch.Hits {
+			id := hit.Row.KnowledgeBaseID
+			rows = append(rows, &searchResultWithMeta{SearchResult: hit.Row, SourceQuery: query, QueryType: hit.Mode,
+				KnowledgeBaseID: id, KnowledgeBaseType: kbTypeMap[id]})
+		}
+		return rows, batch.Failures, batch.Calls, batch.Fallbacks
+	}
 	// Filter out non-searchable KBs (wiki-only / graph-only). Feeding a
 	// wiki-only KB into HybridSearch causes spurious "model ID cannot be
 	// empty" errors because such KBs have no EmbeddingModelID configured.

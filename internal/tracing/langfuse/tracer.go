@@ -2,7 +2,9 @@ package langfuse
 
 import (
 	"context"
+
 	"encoding/json"
+	"github.com/Tencent/WeKnora/internal/types"
 	"time"
 
 	"github.com/Tencent/WeKnora/internal/logger"
@@ -88,7 +90,7 @@ type SpanOptions struct {
 // under the same trace in LiteFuse. The returned *Trace is non-nil even when
 // disabled (methods are no-ops), so callers don't need nil checks.
 func (m *Manager) StartTrace(ctx context.Context, opts TraceOptions) (context.Context, *Trace) {
-	if !m.Enabled() {
+	if !m.Enabled() || types.PrivateEvaluation(ctx) {
 		return ctx, &Trace{manager: m}
 	}
 	name := opts.Name
@@ -184,7 +186,7 @@ func (m *Manager) ResumeTrace(ctx context.Context, traceID, parentSpanID string)
 // this, child spans (e.g. a summary generation) start a fresh root and orphan
 // off the HTTP trace.
 func (m *Manager) reestablishParentSpan(ctx context.Context) context.Context {
-	if !m.Enabled() {
+	if !m.Enabled() || types.PrivateEvaluation(ctx) {
 		return ctx
 	}
 	if sp := trace.SpanFromContext(ctx); sp.IsRecording() {
@@ -215,7 +217,7 @@ func (m *Manager) StartChildSpan(ctx context.Context, opts SpanOptions) (context
 }
 
 func (m *Manager) startSpan(ctx context.Context, opts SpanOptions, createTrace bool) (context.Context, *Span) {
-	if !m.Enabled() {
+	if !m.Enabled() || types.PrivateEvaluation(ctx) {
 		return ctx, &Span{manager: m}
 	}
 	ctx = m.reestablishParentSpan(ctx)
@@ -271,7 +273,7 @@ func (s *Span) Finish(output interface{}, metadata map[string]interface{}, err e
 // ctx (or a newly auto-created trace). If a parent span is present on ctx,
 // the generation attaches under it via the OTel span context.
 func (m *Manager) StartGeneration(ctx context.Context, opts GenerationOptions) (context.Context, *Generation) {
-	if !m.Enabled() {
+	if !m.Enabled() || types.PrivateEvaluation(ctx) {
 		return ctx, &Generation{manager: m, model: opts.Model, name: opts.Name}
 	}
 	ctx = m.reestablishParentSpan(ctx)

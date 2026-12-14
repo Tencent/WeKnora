@@ -2,6 +2,8 @@ package chatpipeline
 
 import (
 	"context"
+	"github.com/Tencent/WeKnora/internal/retrieval"
+	"github.com/Tencent/WeKnora/internal/retrieval/trace"
 
 	"github.com/Tencent/WeKnora/internal/config"
 	"github.com/Tencent/WeKnora/internal/logger"
@@ -132,6 +134,7 @@ func (p *PluginSearchParallel) OnEvent(ctx context.Context,
 			Name: "entity_search",
 			Run: func() *PluginError {
 				if len(chatManage.Entity) == 0 {
+					trace.Mark(ctx, "graph", "skipped", 0, 0)
 					pipelineInfo(ctx, "SearchParallel", "entity_search_skip", map[string]interface{}{
 						"reason": "no_entities",
 					})
@@ -152,9 +155,17 @@ func (p *PluginSearchParallel) OnEvent(ctx context.Context,
 
 	errs := RunParallel(tasks...)
 
+	if len(chatManage.Entity) > 0 {
+		retrieval.Rows(ctx, "graph", entityCM.SearchResult)
+	}
+	if len(errs) > 0 {
+		trace.Mark(ctx, "parallel", "partial", len(tasks), len(tasks)-len(errs))
+	}
 	// Merge results from both searches
 	chatManage.SearchResult = append(chunkCM.SearchResult, entityCM.SearchResult...)
+	before := chatManage.SearchResult
 	chatManage.SearchResult = removeDuplicateResults(chatManage.SearchResult)
+	retrieval.Cut(ctx, "dedup", "duplicate", before, chatManage.SearchResult, 0)
 
 	for name, err := range errs {
 		logger.Warnf(ctx, "[SearchParallel] %s error: %v", name, err.Err)

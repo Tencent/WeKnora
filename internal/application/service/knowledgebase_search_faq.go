@@ -68,6 +68,7 @@ func (s *knowledgeBaseService) applyFAQPostProcessing(
 		}
 	}
 	result := s.filterByNegativeQuestions(ctx, chunks, params.QueryText, faqKBIDs)
+	traceFAQ(ctx, chunks, result)
 	logger.Infof(ctx, "Result count after negative question filtering: %d", len(result))
 	return result, nil
 }
@@ -194,6 +195,7 @@ func (s *knowledgeBaseService) iterativeRetrieveWithDeduplication(ctx context.Co
 			}
 			uniqueChunks = append(uniqueChunks, result)
 		}
+		traceFAQ(ctx, fused, uniqueChunks)
 
 		logger.Infof(
 			ctx,

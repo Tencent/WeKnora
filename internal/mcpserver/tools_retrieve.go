@@ -2,7 +2,9 @@ package mcpserver
 
 import (
 	"context"
+
 	"encoding/json"
+	"github.com/Tencent/WeKnora/internal/retrieval"
 	"regexp"
 	"strings"
 	"unicode"
@@ -210,7 +212,7 @@ func (s *Server) runSearchKnowledgeWithFilter(
 		callArgs["limit"] = limit
 	}
 	args, _ := json.Marshal(callArgs)
-	res, execErr := tool.Execute(ctx, args)
+	res, execErr := tool.Execute(retrieval.WithProfile(ctx, retrieval.MCPTool), args)
 	return toolResultFromAgentTool(res, execErr), nil
 }
 

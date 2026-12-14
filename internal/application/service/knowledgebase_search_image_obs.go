@@ -3,7 +3,9 @@ package service
 import (
 	"context"
 	"fmt"
+	"github.com/Tencent/WeKnora/internal/retrieval/trace"
 	"slices"
+	"time"
 
 	"github.com/Tencent/WeKnora/internal/logger"
 	"github.com/Tencent/WeKnora/internal/tracing/langfuse"
@@ -18,11 +20,24 @@ const imageRecallSampleLimit = 10
 func retrieveObservedImagePool(ctx context.Context, g *storeGroup, params []types.RetrieveParams, phase string) (
 	[]*types.RetrieveResult, error,
 ) {
+	start := time.Now()
 	res, err := g.Engine.Retrieve(ctx, params)
+	elapsed := time.Since(start)
+	if err != nil {
+		status := "failed"
+		if len(res) > 0 {
+			status = "partial"
+		}
+		trace.Mark(ctx, "store", status, len(params), len(res))
+	}
+	if err == nil && len(res) == 0 {
+		trace.Mark(ctx, "store", "empty", len(params), 0)
+	}
 	for _, rr := range res {
 		if rr == nil {
 			continue
 		}
+		traceRawPool(ctx, g, params, phase, rr, elapsed)
 		out := summarizeImagePool(rr, g)
 		requests := make([]map[string]interface{}, 0, len(params))
 		for _, p := range params {

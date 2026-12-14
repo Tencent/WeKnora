@@ -2,8 +2,10 @@ package service
 
 import (
 	"context"
+
 	stderrors "errors"
 	"fmt"
+	"github.com/Tencent/WeKnora/internal/retrieval"
 	"strings"
 	"time"
 
@@ -993,6 +995,7 @@ func (s *sessionService) runKnowledgeSearchPipeline(
 		return []*types.SearchResult{}, nil
 	}
 
+	ctx = retrieval.WithProfile(ctx, retrieval.SearchAPI)
 	// Use specific event list, only including retrieval-related events, not LLM summarization
 	searchEvents := []types.EventType{
 		types.CHUNK_SEARCH, // Vector search

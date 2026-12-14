@@ -3,6 +3,8 @@ package service
 import (
 	"cmp"
 	"context"
+
+	"github.com/Tencent/WeKnora/internal/retrieval"
 	"math"
 	"slices"
 
@@ -58,7 +60,9 @@ func flattenLists(lists [][]*types.IndexWithScore) []*types.IndexWithScore {
 // retrievalCfg may be nil — defaults are then used for RRF parameters.
 func fuseOrDeduplicate(
 	ctx context.Context, vectorLists, keywordLists [][]*types.IndexWithScore, retrievalCfg *types.RetrievalConfig,
-) []*types.IndexWithScore {
+) (out []*types.IndexWithScore) {
+	retrievalCfg = retrieval.Fusion(ctx, retrievalCfg)
+	defer func() { traceFusion(ctx, vectorLists, keywordLists, out) }()
 	if len(keywordLists) == 0 {
 		// Vector-only: keep original embedding scores (important for FAQ)
 		result := deduplicateByScore(flattenLists(vectorLists))

@@ -2,7 +2,11 @@ package chatpipeline
 
 import (
 	"context"
+
+	"github.com/Tencent/WeKnora/internal/retrieval/trace"
+
 	"fmt"
+	"github.com/Tencent/WeKnora/internal/retrieval"
 	"strings"
 	"sync"
 
@@ -62,6 +66,15 @@ func (p *PluginSearch) ActivationEvents() []types.EventType {
 func (p *PluginSearch) OnEvent(ctx context.Context,
 	eventType types.EventType, chatManage *types.ChatManage, next func() *PluginError,
 ) *PluginError {
+	if trace.Enabled(ctx) {
+		retrieval.ObserveScope(ctx, chatManage.SearchTargets, []any{
+			chatManage.EmbeddingTopK, chatManage.VectorThreshold, chatManage.KeywordThreshold, chatManage.RerankModelID,
+			chatManage.RerankTopK, chatManage.RerankThreshold, chatManage.DisableVectorMatch, chatManage.DisableKeywordsMatch,
+		})
+		if chatManage.WebSearchEnabled || len(chatManage.History) > 0 {
+			trace.Personal(ctx)
+		}
+	}
 	// Check if we have search targets or web search enabled
 	hasKBTargets := types.HasKnowledgeRetrievalScope(
 		chatManage.SearchTargets,
@@ -140,6 +153,7 @@ func (p *PluginSearch) OnEvent(ctx context.Context,
 	// If recall is low, attempt query expansion with keyword-focused search
 	if chatManage.EnableQueryExpansion && len(chatManage.SearchResult) < max(1, chatManage.EmbeddingTopK) {
 		expResults := p.runQueryExpansion(ctx, chatManage)
+		retrieval.Rows(ctx, "expansion", expResults)
 		if len(expResults) > 0 {
 			chatManage.SearchResult = append(chatManage.SearchResult, expResults...)
 		}
@@ -196,8 +210,7 @@ func removeDuplicateResults(results []*types.SearchResult) []*types.SearchResult
 		if sig != "" {
 			if firstChunk, exists := contentSig[sig]; exists {
 				logger.Debugf(context.Background(),
-					"Dedup: chunk %s removed due to content signature (dup of %s, sig prefix: %.50s...)",
-					r.ID, firstChunk.ID, sig)
+					"Dedup: chunk %s removed due to content signature (dup of %s)", r.ID, firstChunk.ID)
 				searchutil.InheritImageEvidence(firstChunk, r)
 				continue
 			}
@@ -453,6 +466,21 @@ func (p *PluginSearch) searchByTargets(
 		})
 	}
 
+	if retrieval.Enabled(ctx, retrieval.Profile(ctx, retrieval.Quick)) {
+		batch := (retrieval.Engine{Backend: p.knowledgeBaseService}).Retrieve(ctx, retrieval.Request{
+			Query: queryText, Image: chatManage.QueryImage, Targets: chatManage.SearchTargets, Bases: kbList,
+			Params: types.SearchParams{
+				VectorThreshold: chatManage.VectorThreshold, KeywordThreshold: chatManage.KeywordThreshold,
+				MatchCount: chatManage.EmbeddingTopK, DisableVectorMatch: chatManage.DisableVectorMatch,
+				DisableKeywordsMatch: chatManage.DisableKeywordsMatch,
+			},
+		})
+		var hits []*types.SearchResult
+		for _, hit := range batch.Hits {
+			hits = append(hits, hit.Row)
+		}
+		return hits, batch.Err
+	}
 	// Resolve actual model identities (name + endpoint + configured dimension)
 	// so that cross-tenant KBs backed by the same vector space share one
 	// embedding computation.

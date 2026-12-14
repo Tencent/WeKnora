@@ -2,7 +2,9 @@ package service
 
 import (
 	"context"
+
 	"encoding/json"
+	"github.com/Tencent/WeKnora/internal/retrieval/trace"
 	"slices"
 
 	"github.com/Tencent/WeKnora/internal/logger"
@@ -32,6 +34,10 @@ func (s *knowledgeBaseService) processSearchResultsAtRevisions(
 
 	tenantID := types.MustTenantIDFromContext(ctx)
 
+	var reasons map[*types.IndexWithScore]string
+	if trace.Detail(ctx) {
+		reasons = make(map[*types.IndexWithScore]string)
+	}
 	chunks = chunks[:min(len(chunks), maxRetrievalPoolSize)]
 	knowledgeIDs := make([]string, 0, len(chunks))
 	seenKnowledge := make(map[string]bool, len(chunks))
@@ -56,12 +62,16 @@ func (s *knowledgeBaseService) processSearchResultsAtRevisions(
 	for _, chunk := range chunks {
 		knowledge := knowledgeMap[chunk.KnowledgeID]
 		if knowledge == nil || knowledge.ParseStatus == types.ParseStatusCancelled {
+			if reasons != nil {
+				reasons[chunk] = "document_unavailable"
+			}
 			continue
 		}
 		candidates = append(candidates, chunk)
 		chunkIDs = append(chunkIDs, chunk.ChunkID)
 	}
 	if len(candidates) == 0 {
+		traceMaterialized(ctx, chunks, nil, reasons, primaryLimit)
 		return nil, nil
 	}
 
@@ -90,11 +100,20 @@ func (s *knowledgeBaseService) processSearchResultsAtRevisions(
 	for _, candidate := range candidates {
 		chunk := candidateMap[candidate.ChunkID]
 		if !s.isSearchableChunk(chunk) || chunkMap[candidate.ChunkID] != nil {
+			if reasons != nil {
+				reasons[candidate] = "chunk_unavailable"
+				if chunkMap[candidate.ChunkID] != nil {
+					reasons[candidate] = "duplicate"
+				}
+			}
 			continue
 		}
 		// A rerank score describes the scored revision. A changed chunk must
 		// neither consume a primary slot nor seed context enrichment.
 		if expected, ok := expectedRevisions[chunk.ID]; ok && expected != chunk.ContentRevision {
+			if reasons != nil {
+				reasons[candidate] = "stale_revision"
+			}
 			continue
 		}
 		selected = append(selected, candidate)
@@ -141,6 +160,7 @@ func (s *knowledgeBaseService) processSearchResultsAtRevisions(
 
 	// Build final search results
 	searchResults := s.assembleSearchResults(ctx, selected, chunkMap, selectedKnowledge, index, skipEnrichment)
+	traceMaterialized(ctx, chunks, searchResults, reasons, primaryLimit)
 
 	// Results can come from org-shared KBs owned by another workspace; the
 	// chunks above were already permission checked, so look up their image

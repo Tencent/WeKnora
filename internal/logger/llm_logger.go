@@ -2,7 +2,9 @@ package logger
 
 import (
 	"context"
+
 	"fmt"
+	"github.com/Tencent/WeKnora/internal/types"
 	"os"
 	"path/filepath"
 	"strings"
@@ -89,7 +91,7 @@ func LLMDebugEnabled() bool {
 // LLMDebugLog writes a complete model call record to a per-request log file.
 // All calls sharing the same request_id are appended to the same file.
 func LLMDebugLog(ctx context.Context, record *LLMCallRecord) {
-	if !llmDebug.enabled || record == nil {
+	if !llmDebug.enabled || record == nil || types.PrivateEvaluation(ctx) {
 		return
 	}
 

@@ -80,6 +80,7 @@ type RetrieverEngineParams struct {
 
 // IndexWithScore represents the index with score
 type IndexWithScore struct {
+	TraceNodeID int `json:"-" gorm:"-" swaggerignore:"true"`
 	// ID
 	ID string
 	// Content
