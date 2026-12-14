@@ -44,9 +44,16 @@ func newResolutionService(t *testing.T) *Service {
 	require.NoError(t, err)
 	root, err := filepath.Abs(filepath.Join("..", "..", "migrations", "sqlite"))
 	require.NoError(t, err)
-	m, err := migrate.NewWithDatabaseInstance("file://"+root, "sqlite3", driver)
+	// The file source parses this as a URL, so a raw Windows path ("E:\...")
+	// would be read as host:port and rejected; keep the separators portable.
+	m, err := migrate.NewWithDatabaseInstance("file://"+filepath.ToSlash(root), "sqlite3", driver)
 	require.NoError(t, err)
-	t.Cleanup(func() { _, _ = m.Close() })
+	t.Cleanup(func() {
+		_, _ = m.Close()
+		// Windows cannot delete the temp directory while the sqlite handle is
+		// still open, and the failed cleanup fails the test.
+		_ = sqlDB.Close()
+	})
 	require.NoError(t, m.Up())
 	return &Service{db: db, sessionService: &resolutionSessionService{db: db}}
 }

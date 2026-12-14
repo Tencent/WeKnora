@@ -257,11 +257,7 @@ func openMigrateInstance(dsn string, opts MigrationOptions) (*migrate.Migrate, *
 	}
 
 	if opts.MigrationsDir != "" {
-		sourceURL := opts.MigrationsDir
-		if !strings.HasPrefix(sourceURL, "file://") {
-			sourceURL = "file://" + filepath.ToSlash(sourceURL)
-		}
-		m, err := migrate.NewWithDatabaseInstance(sourceURL, dbName, dbDriver)
+		m, err := migrate.NewWithDatabaseInstance(fileSourceURL(opts.MigrationsDir), dbName, dbDriver)
 		if err != nil {
 			_ = dbDriver.Close()
 			return nil, nil, fmt.Errorf("failed to create migrate instance: %w", err)
@@ -287,6 +283,26 @@ func openMigrateInstance(dsn string, opts MigrationOptions) (*migrate.Migrate, *
 		return nil, nil, fmt.Errorf("failed to create migrate instance: %w", err)
 	}
 	return m, sqliteSQLDB, nil
+}
+
+// fileSourceURL converts a local migrations directory into the URL the
+// golang-migrate file source accepts.
+//
+// The source driver runs the URL through net/url and then rejoins Host+Path,
+// so the platform separator has to be gone before that parse: a raw Windows
+// directory such as `E:\repo\migrations` becomes `file://E:\repo\migrations`,
+// where everything after the drive letter is read as a port, and loading fails
+// with `invalid port ":\repo\migrations" after host`. On POSIX the leading
+// slash already supplies the empty host, which is why the same concatenation
+// silently works there.
+//
+// A value that already carries a source scheme is passed through untouched so
+// callers can still hand in a URL of their own.
+func fileSourceURL(dir string) string {
+	if strings.Contains(dir, "://") {
+		return dir
+	}
+	return "file://" + filepath.ToSlash(dir)
 }
 
 // RunMigrationsWithOptions executes all pending database migrations with custom options
