@@ -72,7 +72,7 @@ func qualityPostgres(t *testing.T) *gorm.DB {
 	require.NoError(t, db.AutoMigrate(&types.Tenant{}, &types.User{}, &types.AuthToken{}, &types.TenantMember{},
 		&types.TenantAPIKey{}, &types.Session{}, &types.Message{}, &types.KnowledgeBase{}))
 	require.NoError(t, db.Exec("CREATE TABLE im_channel_sessions(session_id varchar(36))").Error)
-	script, err := migrations.VersionedFS.ReadFile("versioned/000145_retrieval_quality.up.sql")
+	script, err := migrations.VersionedFS.ReadFile("versioned/000146_retrieval_quality.up.sql")
 	require.NoError(t, err)
 	require.NoError(t, db.Exec(string(script)).Error)
 	return db
