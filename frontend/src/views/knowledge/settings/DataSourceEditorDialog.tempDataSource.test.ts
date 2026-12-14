@@ -131,6 +131,11 @@ async function fixture({
         }
       }
       if (name === '@/api/datasource') return api
+      // The dialog localises its load errors through this module; the
+      // generic stub below would erase its named exports.
+      if (name === './datasourceErrorText') return require('./datasourceErrorText')
+      if (name === './resourceList') return require('./resourceList')
+      if (name === './dingtalk/dingtalkResources') return require('./dingtalk/dingtalkResources')
       return { default: {} }
     },
     URL, console: vmConsole,
