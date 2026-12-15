@@ -21,6 +21,7 @@ function fixture(generate: () => Promise<string> = async () => 'Query logs by mo
   const warnings: string[] = []
   const successes: string[] = []
   const errors: string[] = []
+  const serviceUpdates: Array<Record<string, any>> = []
   const timers = new Map<number, () => Promise<void>>()
   const popups: Array<{ closed: boolean; close: () => void }> = []
   let nextTimer = 0
@@ -68,10 +69,16 @@ function fixture(generate: () => Promise<string> = async () => 'Query logs by mo
     parentNode: () => null, nextSibling: () => null,
   })
   const instance = ref<any>()
-  const app = renderer.createApp({ render: () => h(component, { ...props, ref: instance }) })
+  const app = renderer.createApp({
+    render: () => h(component, {
+      ...props,
+      onServiceUpdated: (svc: unknown) => serviceUpdates.push(plain(svc)),
+      ref: instance,
+    }),
+  })
   app.mount({})
   let mounted = true
-  return { vm: instance.value, props, updates, warnings, successes, errors, timers, popups, close: () => { if (mounted) { mounted = false; app.unmount() } } }
+  return { vm: instance.value, props, updates, warnings, successes, errors, serviceUpdates, timers, popups, close: () => { if (mounted) { mounted = false; app.unmount() } } }
 }
 
 function deferred<T>() {
@@ -545,13 +552,45 @@ test('an editor opened before another editor moved the service does not move it 
   const server = fakeServer([])
   const stale = await openEditor(server)
   try {
-    await server.other({ url: 'https://moved.example.com/mcp' })
+    await server.other({ url: 'https://moved.example.com/mcp', transport_type: 'http-streamable' })
     await server.other({ auth_config: { dynamic_headers: storedMappings } })
     stale.vm.formData.name = 'Renamed'
     assert.notEqual(await stale.vm.saveConnection(), null)
     assert.equal('url' in server.sent[0] || 'transport_type' in server.sent[0], false)
     assert.equal(server.stored.url, 'https://moved.example.com/mcp')
     assert.equal(server.mappings().length, 2, 'the mappings added after the move survive')
+    assert.equal(stale.vm.formData.url, 'https://moved.example.com/mcp', 'untouched URL follows the saved service')
+    assert.equal(stale.vm.formData.transport_type, 'http-streamable', 'untouched transport follows the saved service')
+    assert.equal(stale.vm.endpointChanged, false)
+
+    stale.vm.formData.name = 'Renamed again'
+    assert.notEqual(await stale.vm.saveConnection(), null)
+    assert.equal('url' in server.sent[1] || 'transport_type' in server.sent[1], false)
+    assert.equal(server.stored.url, 'https://moved.example.com/mcp')
+    assert.equal(server.mappings().length, 2, 'a second save in the same drawer does not roll back the move')
+  } finally { stale.close() }
+})
+
+test('a 409 conflict after another editor moved the service reloads untouched endpoint before retry', async () => {
+  const server = fakeServer()
+  const stale = await openEditor(server)
+  try {
+    await server.other({ url: 'https://moved.example.com/mcp', transport_type: 'http-streamable' })
+    await server.other({ auth_config: { dynamic_headers: [{ header: 'X-New', source: 'session_secret', name: 'new_secret' }] } })
+    stale.vm.formData.dynamic_headers[0].required = false
+    assert.equal(await stale.vm.saveConnection(), null)
+    assert.deepEqual(stale.warnings, ['mcpServiceDialog.toasts.conflict'])
+    assert.equal(stale.vm.formData.url, 'https://moved.example.com/mcp')
+    assert.equal(stale.vm.formData.transport_type, 'http-streamable')
+    assert.equal(stale.vm.endpointChanged, false)
+    assert.equal(stale.serviceUpdates.at(-1)?.updated_at, server.stored.updated_at)
+
+    stale.vm.addDynamicHeader()
+    Object.assign(stale.vm.formData.dynamic_headers[1], { header: 'X-Extra', name: 'extra' })
+    assert.notEqual(await stale.vm.saveConnection(), null)
+    assert.equal('url' in server.sent[1] || 'transport_type' in server.sent[1], false)
+    assert.equal(server.stored.url, 'https://moved.example.com/mcp')
+    assert.deepEqual(server.mappings().map((m: any) => m.header), ['X-New', 'X-Extra'])
   } finally { stale.close() }
 })
 
@@ -565,6 +604,8 @@ test('moving the service from a stale drawer is refused like a stale mapping edi
     assert.equal(server.sent[0].expected_updated_at, '2026-01-01T00:00:01Z')
     assert.equal(server.mappings().length, 2)
     assert.deepEqual(stale.warnings, ['mcpServiceDialog.toasts.conflict'])
+    assert.equal(stale.vm.formData.url, 'https://other.example.com/mcp', 'an edited URL stays intact after conflict reload')
+    assert.equal(stale.vm.dynamicHeadersClearedOnMove, true)
   } finally { stale.close() }
 })
 
@@ -584,9 +625,37 @@ test('a credential saved in the drawer does not make its next mapping edit confl
   const f = await openEditor(server)
   try {
     await f.vm.credentialApi.save({ api_key: 'k' })
+    assert.equal(f.serviceUpdates.at(-1)?.updated_at, server.stored.updated_at, 'parent list gets the fresh version')
     f.vm.removeDynamicHeader(1)
     assert.notEqual(await f.vm.saveConnection(), null)
     assert.equal(server.mappings().length, 1)
+  } finally { f.close() }
+})
+
+test('a late credential refresh or conflict reload cannot overwrite a switched service', async () => {
+  const pending = deferred<any>()
+  const server = fakeServer([])
+  const f = fixture(undefined, 0, {
+    updateMCPService: server.update,
+    putMCPCredentials: server.putMCPCredentials,
+    getMCPService: () => pending.promise,
+  })
+  try {
+    f.props.service = server.read()
+    await nextTick()
+    f.vm.formRef = { validate: async () => true }
+
+    const savingCred = f.vm.credentialApi.save({ api_key: 'k' })
+    f.props.service = {
+      id: 'three', name: 'Other', transport_type: 'sse', url: 'https://example.com/mcp',
+      auth_config: { auth_type: '', dynamic_headers: [] }, updated_at: '2026-01-01T00:00:99Z',
+    } as any
+    await nextTick()
+    pending.resolve({ ...server.read(), updated_at: '2026-01-01T00:00:02Z' })
+    await savingCred
+
+    assert.equal(f.vm.loaded.updatedAt, '2026-01-01T00:00:99Z')
+    assert.equal(f.serviceUpdates.at(-1)?.id, 'two')
   } finally { f.close() }
 })
 

@@ -481,6 +481,9 @@ interface Emits {
   // Emitted after a successful create; carries the newly created service so
   // the parent can transition the drawer to edit mode without closing it.
   (e: 'created', service: MCPService): void
+  // Emitted when a server snapshot is read outside a full save (credential
+  // edits or 409 reloads) so the parent list keeps a fresh updated_at.
+  (e: 'serviceUpdated', service: MCPService): void
 }
 
 const props = defineProps<Props>()
@@ -493,6 +496,7 @@ const metadataBusy = ref(false)
 const toolsSynced = ref(false)
 const generatingUsage = ref(false)
 let usageGeneration = 0
+let syncGeneration = 0
 const formRef = ref<FormInstanceFunctions>()
 const submitting = ref(false)
 const { t, locale } = useI18n()
@@ -616,13 +620,23 @@ const sameMappings = (a: MCPDynamicHeader[] | undefined, b: MCPDynamicHeader[]) 
   JSON.stringify(normalizeDynamicHeaders(a)) === JSON.stringify(b)
 
 // Make a service the base of later edits and show the mappings it holds.
-function loadFromServer(service: MCPService | null | undefined) {
+// When syncing an open drawer after a save or conflict, bring an untouched
+// URL or transport along too so a move made elsewhere does not look like a
+// move back on the next save.
+function loadFromServer(service: MCPService | null | undefined, syncUntouchedEndpoint = false) {
+  const prev = loaded.value
+  const urlUntouched = syncUntouchedEndpoint && normalizedUrl.value === prev.url
+  const transportUntouched = syncUntouchedEndpoint && formData.value.transport_type === prev.transportType
   const mappings = normalizeDynamicHeaders(service?.auth_config?.dynamic_headers)
   loaded.value = {
     updatedAt: service?.updated_at,
     url: (service?.url ?? '').trim(),
     transportType: service?.transport_type ?? '',
     mappings,
+  }
+  if (service && urlUntouched) formData.value.url = service.url || ''
+  if (service && transportUntouched && (service.transport_type === 'sse' || service.transport_type === 'http-streamable')) {
+    formData.value.transport_type = service.transport_type
   }
   formData.value.dynamic_headers = mappings.map((item) => ({ ...item }))
 }
@@ -633,8 +647,11 @@ const dynamicHeadersEdited = () => !sameMappings(collectDynamicHeaders(), loaded
 // the endpoint and mappings are still the ones the drawer loaded; otherwise
 // keep the old one so the next edit of them is refused, not applied.
 async function followCredentialChange(id: string) {
+  const generation = syncGeneration
   try {
     const latest = await getMCPService(id)
+    emit('serviceUpdated', latest)
+    if (generation !== syncGeneration || !props.visible || currentService.value?.id !== id) return
     const base = loaded.value
     if ((latest.url ?? '').trim() === base.url && latest.transport_type === base.transportType &&
       sameMappings(latest.auth_config?.dynamic_headers, base.mappings)) {
@@ -1088,7 +1105,7 @@ const resetForm = () => {
 watch(
   () => [props.visible, props.service] as const,
   ([visible, service], previous) => {
-    if (!visible) { cancelOAuthRequests(); usageGeneration++; generatingUsage.value = false; return }
+    if (!visible) { cancelOAuthRequests(); usageGeneration++; syncGeneration++; generatingUsage.value = false; return }
     const opening = !previous?.[0]
     if (!opening && service?.id && savedService.value?.id === service.id) {
       savedService.value = service
@@ -1096,6 +1113,7 @@ watch(
     }
     cancelOAuthRequests()
     usageGeneration++
+    syncGeneration++
     generatingUsage.value = false
     savedService.value = service
     step.value = service?.id ? (props.initialStep ?? 0) : 0
@@ -1220,21 +1238,28 @@ async function saveConnection(): Promise<MCPService | null> {
   catch { MessagePlugin.warning(t('mcpServiceDialog.rules.urlInvalid')); return null }
   const dynamicError = showDynamicHeaders.value ? dynamicHeadersError() : ''
   if (dynamicError) { MessagePlugin.warning(dynamicError); return null }
+  const id = currentService.value?.id
+  const generation = syncGeneration
   submitting.value = true
   try {
-    const id = currentService.value?.id
     const saved = id ? await updateMCPService(id, buildPayload(false)) : await createMCPService(buildPayload(true))
+    if (generation !== syncGeneration) {
+      emit('serviceUpdated', saved)
+      return null
+    }
+    syncGeneration++
     savedService.value = saved
     // Show what the server kept: a move drops every mapping, and a list left
     // out of the save may have been changed by someone else.
-    loadFromServer(saved)
+    loadFromServer(saved, true)
     emit('created', saved)
     return saved
   } catch (error: any) {
+    if (generation !== syncGeneration) return null
     const rejection = readDynamicHeaderRejection(error)
     if (error?.status === 409) {
-      await reloadAfterConflict()
-      MessagePlugin.warning(t('mcpServiceDialog.toasts.conflict'))
+      await reloadAfterConflict(id, generation)
+      if (generation === syncGeneration) MessagePlugin.warning(t('mcpServiceDialog.toasts.conflict'))
     } else if (rejection) {
       dynamicHeaderRejection.value = rejection
       MessagePlugin.warning(rejection.message)
@@ -1244,15 +1269,16 @@ async function saveConnection(): Promise<MCPService | null> {
 }
 
 // Rebase the drawer on the service as it is now, so the next save is checked
-// against the current version instead of failing again. Other fields keep
-// what the user typed.
-async function reloadAfterConflict() {
-  const id = currentService.value?.id
+// against the current version instead of failing again. Untouched endpoint
+// fields follow the server; fields the user edited stay intact.
+async function reloadAfterConflict(id: string | undefined, generation: number) {
   if (!id) return
   try {
     const latest = await getMCPService(id)
+    emit('serviceUpdated', latest)
+    if (generation !== syncGeneration || !props.visible || currentService.value?.id !== id) return
     savedService.value = latest
-    loadFromServer(latest)
+    loadFromServer(latest, true)
   } catch {
     // The old version stays, so the next save reports the conflict again.
   }
@@ -1282,7 +1308,7 @@ async function handleGenerateUsage() {
 
 watch(isOAuth, (enabled) => { if (!enabled) cancelOAuthRequests() })
 
-onBeforeUnmount(() => { cancelOAuthRequests(); usageGeneration++ })
+onBeforeUnmount(() => { cancelOAuthRequests(); usageGeneration++; syncGeneration++ })
 
 const handleSubmit = async () => {
   const id = currentService.value?.id
@@ -1296,13 +1322,19 @@ const handleSubmit = async () => {
     MessagePlugin.warning(t('mcpMetadata.syncRequired'))
     return
   }
+  const generation = syncGeneration
   submitting.value = true
   try {
-    await updateMCPService(id, { usage_instructions: instructions })
+    const saved = await updateMCPService(id, { usage_instructions: instructions })
+    if (generation !== syncGeneration) {
+      if (saved) emit('serviceUpdated', saved)
+      return
+    }
     MessagePlugin.success(t('mcpServiceDialog.toasts.updated'))
     emit('success')
-  } catch (error) { MessagePlugin.error(t('mcpServiceDialog.toasts.updateFailed')) }
-  finally { submitting.value = false }
+  } catch (error) {
+    if (generation === syncGeneration) MessagePlugin.error(t('mcpServiceDialog.toasts.updateFailed'))
+  } finally { submitting.value = false }
 }
 
 const handleClose = () => {
