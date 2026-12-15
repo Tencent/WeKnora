@@ -1,5 +1,5 @@
--- Migration: 000057_kb_members
--- SQLite counterpart of the PostgreSQL 000143 migration. SQLite 3.46 (the
+-- Migration: 000059_kb_members
+-- SQLite counterpart of the PostgreSQL 000145 migration. SQLite 3.46 (the
 -- version bundled in the CI driver, mattn/go-sqlite3 v1.14.24) supports both
 -- partial unique indexes and ADD COLUMN ... CHECK, so the schema matches
 -- PostgreSQL exactly.

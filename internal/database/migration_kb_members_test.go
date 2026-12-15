@@ -15,9 +15,9 @@ import (
 )
 
 const (
-	kbMembersSQLiteBaseVersion     = 57
-	kbMembersSQLiteVersion         = 58
-	kbMembersPostgresMigrationName = "000144_kb_members"
+	kbMembersSQLiteBaseVersion     = 58
+	kbMembersSQLiteVersion         = 59
+	kbMembersPostgresMigrationName = "000145_kb_members"
 )
 
 // TestSQLiteKBMembersMigrationRoundTrip upgrades a real main schema from the

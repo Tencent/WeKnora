@@ -1,4 +1,4 @@
--- Migration: 000143_kb_members
+-- Migration: 000145_kb_members
 -- KB-level access control, data layer only (PR-A): the column defaults to
 -- 'tenant' so every existing KB keeps its current workspace-wide visibility,
 -- and kb_members stays empty until the member management API ships.
