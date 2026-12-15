@@ -97,11 +97,29 @@ func (r *ToolRegistry) mcpCatalog() *MCPCatalog {
 	return nil
 }
 
+type mcpExposureMode uint8
+
+const (
+	mcpUnprepared mcpExposureMode = iota
+	mcpDeferred
+	mcpDirect
+	mcpProxyOnly
+)
+
+func (m mcpExposureMode) publishesFunctions() bool {
+	return m == mcpDeferred || m == mcpDirect
+}
+
 // PrepareMCPTools advertises sources up front, loading full functions only after
 // describe. This is application-level deferred loading via ordinary functions.
 // Production readers use persisted metadata and perform no upstream discovery.
 func (r *ToolRegistry) PrepareMCPTools(ctx context.Context) {
-	r.prepareMCPToolsWithMode(ctx, mcpStartupGrace, false)
+	r.prepareMCPToolsWithMode(ctx, mcpStartupGrace, mcpDeferred)
+}
+
+// PrepareMCPToolsProxyOnly keeps schemas in discovery results and calls tools by reference.
+func (r *ToolRegistry) PrepareMCPToolsProxyOnly(ctx context.Context) {
+	r.prepareMCPToolsWithMode(ctx, mcpStartupGrace, mcpProxyOnly)
 }
 
 // PrepareMCPToolsDirect is the full-exposure compatibility path.
@@ -110,17 +128,15 @@ func (r *ToolRegistry) PrepareMCPToolsDirect(ctx context.Context) {
 }
 
 func (r *ToolRegistry) prepareMCPTools(ctx context.Context, grace time.Duration) {
-	r.prepareMCPToolsWithMode(ctx, grace, true)
+	r.prepareMCPToolsWithMode(ctx, grace, mcpDirect)
 }
 
-func (r *ToolRegistry) prepareMCPToolsWithMode(ctx context.Context, grace time.Duration, direct bool) {
+func (r *ToolRegistry) prepareMCPToolsWithMode(ctx context.Context, grace time.Duration, mode mcpExposureMode) {
 	c := r.mcpCatalog()
 	if c == nil || c.authorize(ctx) != nil {
 		return
 	}
-	r.mcpPrepared, r.mcpDirect = true, direct
-	discovery := r.tools[ToolDiscoverMCPTools].(*MCPDiscoverTool)
-	discovery.directExposure, discovery.advertiseSources = direct, true
+	c.exposure = mode
 	c.preloadOnce.Do(func() {
 		c.preloadDone = make(chan struct{})
 		go func() {
@@ -242,15 +258,10 @@ func (r *ToolRegistry) RememberMCPHistory(messages []chat.Message) {
 // No network discovery occurs here. Policy checks remain fresh even when the
 // metadata snapshot is cached. Call only when parallel tool execution is idle.
 func (r *ToolRegistry) RefreshMCPTools(ctx context.Context) {
-	if !r.mcpPrepared {
-		return
-	}
 	c := r.mcpCatalog()
-	if c == nil {
+	if c == nil || c.exposure == mcpUnprepared {
 		return
 	}
-	// Keep the proxy executable for history, but do not offer an empty call
-	// surface to the model. Publish it only alongside a usable full definition.
 	r.deferred[ToolCallMCPTool] = true
 	for name, tool := range r.tools {
 		if _, ok := tool.(*MCPRegisteredTool); ok {
@@ -260,6 +271,9 @@ func (r *ToolRegistry) RefreshMCPTools(ctx context.Context) {
 	}
 	if c.authorize(ctx) != nil {
 		return
+	}
+	if c.exposure == mcpProxyOnly {
+		r.deferred[ToolCallMCPTool] = false
 	}
 	ids := make([]string, 0, len(c.servers))
 	for id := range c.servers {
@@ -286,7 +300,14 @@ func (r *ToolRegistry) RefreshMCPTools(ctx context.Context) {
 			continue
 		}
 		for _, tool := range visible {
-			if !r.mcpDirect && !c.advertised(tool) {
+			if c.exposure == mcpProxyOnly {
+				ref := mcpToolRef(tool)
+				if _, restored := c.historyRefs.Load(ref); restored {
+					c.described.Store(ref, true)
+				}
+				continue
+			}
+			if c.exposure == mcpDeferred && !c.advertised(tool) {
 				continue
 			}
 			c.rememberAdvertised(tool)
