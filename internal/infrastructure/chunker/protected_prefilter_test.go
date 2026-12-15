@@ -68,7 +68,8 @@ func TestProtectedPatternsRequiredLiteralIsNecessary(t *testing.T) {
 	}
 	for i, pat := range protectedPatterns {
 		if pat.required == "" {
-			t.Errorf("pattern %d (%s) has no required literal; every protected pattern must declare one", i, pat.pattern)
+			t.Errorf("pattern %d (%s) has no required literal; every protected pattern must declare one",
+				i, pat.pattern)
 			continue
 		}
 		for _, text := range corpus {
@@ -120,7 +121,8 @@ func TestProtectedSpansPrefilterIsTransparent(t *testing.T) {
 	docs := []string{
 		"",
 		"  \n\t\n",
-		"A paragraph.\n\nAnother paragraph with a much longer body of prose that will\nneed to be split across several chunks.\n",
+		"A paragraph.\n\nAnother paragraph with a much longer body of prose that will\n" +
+			"need to be split across several chunks.\n",
 		strings.Repeat("plain text line without markup\n", 200),
 		"# Heading\n\n| col1 | col2 |\n|------|------|\n| a    | b    |\n\nAfter table.\n",
 		"```python\nprint('hi')\n```\n\n`inline` and [a](b) and ![c](d)\n",

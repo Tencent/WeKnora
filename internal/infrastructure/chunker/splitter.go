@@ -148,15 +148,20 @@ func (p protectedPattern) mayMatch(text string) bool {
 // Each pattern's required literal must be present in every match; see
 // protectedPattern.
 var protectedPatterns = []protectedPattern{
-	{regexp.MustCompile(`(?s)\$\$.*?\$\$`), "$$"}, // LaTeX block math
+	// LaTeX block math.
+	{regexp.MustCompile(`(?s)\$\$.*?\$\$`), "$$"},
 	// Markdown images / links: single line, bounded so a stray OCR '['
 	// cannot swallow a paragraph (CommonMark forbids blank-line spans).
 	{regexp.MustCompile(`!\[[^\]\n]{0,200}\]\([^)\n]{1,500}\)`), "!["},
 	{regexp.MustCompile(`\[[^\]\n]{1,200}\]\([^)\n]{1,500}\)`), "]("},
-	{regexp.MustCompile("(?m)[ ]*(?:\\|[^|\\n]*)+\\|[\\r\\n]+\\s*(?:\\|\\s*:?-{3,}:?\\s*)+\\|[\\r\\n]+"), "|"}, // Table header+separator
-	{regexp.MustCompile("(?m)[ ]*(?:\\|[^|\\n]*)+\\|[\\r\\n]+"), "|"},                                          // Table rows
-	{regexp.MustCompile("(?s)```(?:\\w+)?[\\r\\n].*?```"), "```"},                                              // Fenced code blocks
-	{regexp.MustCompile("`[^`\\r\\n]+`"), "`"},                                                                 // Markdown inline code
+	// Table header + separator row.
+	{regexp.MustCompile("(?m)[ ]*(?:\\|[^|\\n]*)+\\|[\\r\\n]+\\s*(?:\\|\\s*:?-{3,}:?\\s*)+\\|[\\r\\n]+"), "|"},
+	// Table body rows.
+	{regexp.MustCompile("(?m)[ ]*(?:\\|[^|\\n]*)+\\|[\\r\\n]+"), "|"},
+	// Fenced code blocks.
+	{regexp.MustCompile("(?s)```(?:\\w+)?[\\r\\n].*?```"), "```"},
+	// Markdown inline code.
+	{regexp.MustCompile("`[^`\\r\\n]+`"), "`"},
 }
 
 type span struct {
