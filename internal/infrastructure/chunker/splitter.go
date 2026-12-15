@@ -155,9 +155,9 @@ var protectedPatterns = []protectedPattern{
 	{regexp.MustCompile(`!\[[^\]\n]{0,200}\]\([^)\n]{1,500}\)`), "!["},
 	{regexp.MustCompile(`\[[^\]\n]{1,200}\]\([^)\n]{1,500}\)`), "]("},
 	// Table header + separator row.
-	{regexp.MustCompile("(?m)[ ]*(?:\\|[^|\\n]*)+\\|[\\r\\n]+\\s*(?:\\|\\s*:?-{3,}:?\\s*)+\\|[\\r\\n]+"), "|"},
+	{regexp.MustCompile(`(?m)[ ]*(?:\|[^|\n]*)+\|[\r\n]+\s*(?:\|\s*:?-{3,}:?\s*)+\|[\r\n]+`), "|"},
 	// Table body rows.
-	{regexp.MustCompile("(?m)[ ]*(?:\\|[^|\\n]*)+\\|[\\r\\n]+"), "|"},
+	{regexp.MustCompile(`(?m)[ ]*(?:\|[^|\n]*)+\|[\r\n]+`), "|"},
 	// Fenced code blocks.
 	{regexp.MustCompile("(?s)```(?:\\w+)?[\\r\\n].*?```"), "```"},
 	// Markdown inline code.
