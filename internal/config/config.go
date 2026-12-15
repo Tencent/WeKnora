@@ -64,6 +64,8 @@ type AgentConfig struct {
 	// become before its next use re-lists it from the server. 0 means default
 	// 3600 (1 hour); a negative value turns the age check off.
 	MCPDirectoryMaxAgeSeconds int `yaml:"mcp_directory_max_age_seconds" json:"mcp_directory_max_age_seconds"`
+	// MCPProxyOnly keeps discovered schemas in tool results instead of publishing new functions.
+	MCPProxyOnly bool `yaml:"mcp_proxy_only" json:"mcp_proxy_only"`
 }
 
 // Defaults for suspendable agent prompts.
@@ -903,6 +905,9 @@ func applyAgentEnvOverrides(cfg *Config) {
 		} else if d, err := time.ParseDuration(value + "s"); err == nil {
 			cfg.Agent.MCPDirectoryMaxAgeSeconds = int(d.Seconds())
 		}
+	}
+	if enabled, err := strconv.ParseBool(strings.TrimSpace(os.Getenv("WEKNORA_AGENT_MCP_PROXY_ONLY"))); err == nil {
+		cfg.Agent.MCPProxyOnly = enabled
 	}
 	if value := strings.TrimSpace(os.Getenv("WEKNORA_AGENT_PROMPT_SUSPEND")); value != "" {
 		enabled := strings.EqualFold(value, "true")
