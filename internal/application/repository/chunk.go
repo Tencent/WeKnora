@@ -131,6 +131,25 @@ func (r *chunkRepository) GetChunkBySeqID(ctx context.Context, tenantID uint64, 
 	return &chunk, nil
 }
 
+// PublishedChunkIDs checks remote search candidates without reading the
+// (potentially large) chunk bodies. GORM excludes soft-deleted chunks.
+func (r *chunkRepository) PublishedChunkIDs(
+	ctx context.Context, tenantID uint64, kbIDs, ids []string,
+) (map[string]bool, error) {
+	var live []string
+	if err := r.db.WithContext(ctx).Model(&types.Chunk{}).
+		Where("tenant_id = ? AND knowledge_base_id IN ? AND id IN ?", tenantID, kbIDs, ids).
+		Where("is_enabled = ? AND COALESCE(index_status, '') NOT IN ?", true, []string{"processing", "failed"}).
+		Pluck("id", &live).Error; err != nil {
+		return nil, err
+	}
+	result := make(map[string]bool, len(live))
+	for _, id := range live {
+		result[id] = true
+	}
+	return result, nil
+}
+
 // ListChunksByID retrieves multiple chunks by their IDs
 func (r *chunkRepository) ListChunksByID(
 	ctx context.Context, tenantID uint64, ids []string,

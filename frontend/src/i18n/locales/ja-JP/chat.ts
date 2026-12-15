@@ -98,6 +98,7 @@ export default {
     installExtension: 'BrowserSkill をインストール',
     storeInstall: 'Chrome ウェブストア',
     edgeStoreInstall: 'Edge アドオン',
+    checkExtension: '拡張機能の更新を確認',
     extensionMinVersion: 'BrowserSkill v{version} 以降が必要です。Chrome と Edge に対応しています。',
     extensionOutdated: '拡張機能 v{current} は古いバージョンです。v{version} 以降に更新してください。',
     manualInstall: '手動インストール（代替手段）',
