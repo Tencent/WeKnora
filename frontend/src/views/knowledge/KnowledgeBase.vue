@@ -380,14 +380,6 @@ const canDownloadKnowledge = computed(() => {
 const knowledgeList = ref<Array<{ id: string; name: string; type?: string }>>([]);
 let { cardList, total, moreIndex, details, getKnowled, onVisibleChange: _onVisibleChange, getCardDetails, getfDetails } = useKnowledgeBase(kbId.value)
 
-const showKbDetailContextualGuide = computed(() => {
-  return Boolean(kbId.value)
-    && !isFAQ.value
-    && canEdit.value
-    && !docListLoading.value
-    && cardList.value.length === 0;
-});
-
 const onVisibleChange = (visible: boolean) => {
   _onVisibleChange(visible);
   if (!visible) {
@@ -917,6 +909,21 @@ const folderEmptyState = computed<'search' | 'subfolders' | 'folder' | 'none'>((
   if (isFiltering.value) return 'search';
   if (folderSubfolderDocumentCount.value > 0) return 'subfolders';
   return hasFolders.value || selectedFolderPath.value ? 'folder' : 'none';
+});
+
+// The onboarding guide's first step claims "the knowledge base is still empty",
+// so it may fire only when the whole base is empty — an empty folder view is
+// not enough, because a root whose documents all live in sub-folders lists
+// nothing here. The tree's recursive total is that whole-base truth; while it
+// has not loaded (or failed to) the claim cannot be verified, so the guide
+// stays away instead of risking it.
+const showKbDetailContextualGuide = computed(() => {
+  return Boolean(kbId.value)
+    && !isFAQ.value
+    && canEdit.value
+    && !docListLoading.value
+    && cardList.value.length === 0
+    && folderTree.value?.total_document_count === 0;
 });
 
 const filterParams = computed(() => {
