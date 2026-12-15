@@ -124,6 +124,28 @@ test('neutralize and rewrite leave indented code images unchanged', async () => 
   assert.match(rewritten.markdown, /\t!\[example\]\(images\/b\.png\)/)
 })
 
+test('preview resolves a relative image with brackets in its alt text', async () => {
+  const markdown = '![Latency [ms]](images/latency.png "P95")'
+  const deps = fakeDeps({
+    folderPath: '',
+    listFiles: async () => ({
+      rows: [{ id: 'chart', fileName: 'latency.png', folderPath: 'images' }],
+      total: 1,
+    }),
+  })
+
+  assert.equal(neutralizeRelativePreviewImages(markdown), `![Latency [ms]](${PREVIEW_IMAGE_PLACEHOLDER} "P95")`)
+  const rewritten = await rewriteKnowledgeMarkdownImages(markdown, 'doc', deps)
+  assert.equal(rewritten.markdown, '![Latency [ms]](blob:preview-chart "P95")')
+  const html = renderDocumentPreviewMarkdown(rewritten.markdown, value => value)
+  assert.match(html, /<img src="blob:preview-chart"/)
+})
+
+test('preview treats brackets in inline code as literal parts of an image label', () => {
+  const markdown = '![Press `[`](keys.png)'
+  assert.equal(neutralizeRelativePreviewImages(markdown), '![Press `[`](' + PREVIEW_IMAGE_PLACEHOLDER + ')')
+})
+
 test('preview resolves a balanced parenthesized filename with an image title', async () => {
   const markdown = '![chart](images/chart(2026).png "Annual chart")'
   const deps = fakeDeps({
