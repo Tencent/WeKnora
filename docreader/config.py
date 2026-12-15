@@ -69,6 +69,10 @@ class DocReaderConfig:
     odl_hybrid_mode: str
     odl_hybrid_fallback: bool
     odl_markdown_with_html: bool
+    odl_max_images: int
+    odl_max_image_mb: int
+    odl_max_total_image_mb: int
+    odl_max_content_chars: int
     html_main_content: bool
     pdf_render_max_workers: int
     pdf_render_parallelism: int
@@ -122,6 +126,19 @@ def load_config() -> DocReaderConfig:
     odl_markdown_with_html = _get_bool(
         ["DOCREADER_ODL_MARKDOWN_WITH_HTML"], False
     )
+    # OpenDataLoader image/content safety caps. Layout engines can emit one
+    # image file per detected element, page watermarks included — a 47MB PDF
+    # was observed producing ~100k image files, and loading all of them as
+    # base64 OOM-killed the docreader container (#7012). Only images actually
+    # referenced by the generated markdown are loaded, identical content is
+    # deduplicated, and these caps bound whatever is left. 0 for content
+    # chars means unlimited.
+    odl_max_images = _get_int(["DOCREADER_ODL_MAX_IMAGES"], 500)
+    odl_max_image_mb = _get_int(["DOCREADER_ODL_MAX_IMAGE_MB"], 10)
+    odl_max_total_image_mb = _get_int(["DOCREADER_ODL_MAX_TOTAL_IMAGE_MB"], 100)
+    odl_max_content_chars = max(
+        0, _get_int(["DOCREADER_ODL_MAX_CONTENT_CHARS"], 0)
+    )
     # Index only the main content of an uploaded HTML file, the way the URL
     # import path already does (trafilatura with a full-page fallback). It is
     # off by default on purpose, so upgrading never changes what a knowledge
@@ -170,6 +187,10 @@ def load_config() -> DocReaderConfig:
         odl_hybrid_mode=odl_hybrid_mode,
         odl_hybrid_fallback=odl_hybrid_fallback,
         odl_markdown_with_html=odl_markdown_with_html,
+        odl_max_images=odl_max_images,
+        odl_max_image_mb=odl_max_image_mb,
+        odl_max_total_image_mb=odl_max_total_image_mb,
+        odl_max_content_chars=odl_max_content_chars,
         html_main_content=html_main_content,
         pdf_render_max_workers=pdf_render_max_workers,
         pdf_render_parallelism=pdf_render_parallelism,
@@ -206,6 +227,10 @@ def dump_config(mask_secrets: bool = True) -> Dict[str, Any]:
         "DOCREADER_ODL_HYBRID_MODE": cfg.odl_hybrid_mode,
         "DOCREADER_ODL_HYBRID_FALLBACK": cfg.odl_hybrid_fallback,
         "DOCREADER_ODL_MARKDOWN_WITH_HTML": cfg.odl_markdown_with_html,
+        "DOCREADER_ODL_MAX_IMAGES": cfg.odl_max_images,
+        "DOCREADER_ODL_MAX_IMAGE_MB": cfg.odl_max_image_mb,
+        "DOCREADER_ODL_MAX_TOTAL_IMAGE_MB": cfg.odl_max_total_image_mb,
+        "DOCREADER_ODL_MAX_CONTENT_CHARS": cfg.odl_max_content_chars,
         "DOCREADER_HTML_MAIN_CONTENT": cfg.html_main_content,
         "DOCREADER_PDF_RENDER_MAX_WORKERS": cfg.pdf_render_max_workers,
         "DOCREADER_PDF_RENDER_PARALLELISM": cfg.pdf_render_parallelism,

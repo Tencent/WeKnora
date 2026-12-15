@@ -11,6 +11,7 @@ Hybrid mode (``docling-fast``, etc.) needs a running
 from __future__ import annotations
 
 import base64
+import hashlib
 import html
 import logging
 import os
@@ -19,7 +20,7 @@ import shutil
 import tempfile
 import urllib.error
 import urllib.request
-from typing import Any, Dict, Mapping, Optional, Tuple
+from typing import Any, Callable, Dict, Iterable, Mapping, Optional, Tuple
 
 from docreader.config import CONFIG
 from docreader.models.document import Document
@@ -181,20 +182,24 @@ def _canonical_image_ref(abs_path: str, output_dir: str) -> str:
     return f"images/{name}"
 
 
-def _collect_images_under_output(output_dir: str) -> Dict[str, str]:
-    """Collect every extracted image under the convert output tree."""
-    images: Dict[str, str] = {}
+def _list_image_refs(output_dir: str) -> Dict[str, str]:
+    """Map canonical ref -> absolute path for extracted images (no file reads).
+
+    OpenDataLoader can emit one file per detected layout element — a 47MB PDF
+    with per-page watermarks was seen producing ~100k image files (#7012).
+    Only their paths are needed to rewrite markdown references, so file bytes
+    stay on disk until a ref is known to be referenced by the markdown.
+    Duplicate canonical refs keep the first path found.
+    """
+    ref_paths: Dict[str, str] = {}
     for root, _, files in os.walk(output_dir):
         for name in files:
             if not name.lower().endswith(_IMAGE_SUFFIXES):
                 continue
             abs_path = os.path.join(root, name)
             ref = _canonical_image_ref(abs_path, output_dir)
-            if ref in images:
-                continue
-            with open(abs_path, "rb") as f:
-                images[ref] = base64.b64encode(f.read()).decode("utf-8")
-    return images
+            ref_paths.setdefault(ref, abs_path)
+    return ref_paths
 
 
 def _register_image_alias(aliases: Dict[str, str], alias: str, canonical: str) -> None:
@@ -203,10 +208,10 @@ def _register_image_alias(aliases: Dict[str, str], alias: str, canonical: str) -
         aliases[key] = canonical
 
 
-def _build_path_alias_map(images: Dict[str, str]) -> Dict[str, str]:
+def _build_path_alias_map(refs: Iterable[str]) -> Dict[str, str]:
     """Map ODL markdown spellings (angle brackets, entities, basenames) to dict keys."""
     aliases: Dict[str, str] = {}
-    for ref in images:
+    for ref in refs:
         base = os.path.basename(ref)
         variants = [
             ref,
@@ -222,7 +227,26 @@ def _build_path_alias_map(images: Dict[str, str]) -> Dict[str, str]:
     return aliases
 
 
-def _resolve_image_ref(url: str, aliases: Dict[str, str]) -> Optional[str]:
+def _numbered_image_index(aliases: Dict[str, str]) -> list:
+    """Build the sorted ``(number, ref)`` index for ``imageFile<N>`` refs.
+
+    Extracted once per rewrite pass: rebuilding it per unresolved URL would
+    cost O(refs) each on element-split documents with six-digit file counts.
+    """
+    numbered = []
+    for ref in {aliases[k] for k in aliases}:
+        m = _IMAGE_FILE_NUM_RE.match(os.path.basename(ref))
+        if m:
+            numbered.append((int(m.group(1)), ref))
+    numbered.sort(key=lambda x: x[0])
+    return numbered
+
+
+def _resolve_image_ref(
+    url: str,
+    aliases: Dict[str, str],
+    numbered_index: Optional[Callable[[], list]] = None,
+) -> Optional[str]:
     key = _normalize_odl_image_url(url)
     if not key or key.startswith("data:"):
         return None
@@ -235,12 +259,7 @@ def _resolve_image_ref(url: str, aliases: Dict[str, str]) -> Optional[str]:
     m = _IMAGE_FILE_NUM_RE.match(base)
     if m:
         num = int(m.group(1))
-        numbered = []
-        for ref in {aliases[k] for k in aliases}:
-            bm = _IMAGE_FILE_NUM_RE.match(os.path.basename(ref))
-            if bm:
-                numbered.append((int(bm.group(1)), ref))
-        numbered.sort(key=lambda x: x[0])
+        numbered = numbered_index() if numbered_index else _numbered_image_index(aliases)
         for n, ref in numbered:
             if n == num:
                 return ref
@@ -249,22 +268,137 @@ def _resolve_image_ref(url: str, aliases: Dict[str, str]) -> Optional[str]:
     return None
 
 
-def _rewrite_markdown_image_refs(
-    markdown: str, images: Dict[str, str]
-) -> str:
-    if not images:
-        return markdown
-    aliases = _build_path_alias_map(images)
+def _referenced_image_refs(markdown: str, refs: Iterable[str]) -> Tuple[str, list]:
+    """Rewrite markdown image URLs to canonical refs without reading files.
+
+    Returns the rewritten markdown plus the canonical refs it references, in
+    first-appearance order. Only paths are touched here, so a huge on-disk
+    image tree never enters memory during the rewrite.
+    """
+    aliases = _build_path_alias_map(refs)
+    cache = {"numbered": None}
+
+    def numbered_index() -> list:
+        if cache["numbered"] is None:
+            cache["numbered"] = _numbered_image_index(aliases)
+        return cache["numbered"]
+
+    referenced: list = []
+    seen = set()
 
     def repl(match: re.Match[str]) -> str:
         alt, raw_url = match.group(1), match.group(2)
         url = raw_url.strip().split()[0] if raw_url else ""
-        canonical = _resolve_image_ref(url, aliases)
+        canonical = _resolve_image_ref(url, aliases, numbered_index)
+        if canonical is None:
+            return match.group(0)
+        if canonical not in seen:
+            seen.add(canonical)
+            referenced.append(canonical)
+        return f"![{alt}]({canonical})"
+
+    return _MD_IMAGE_RE.sub(repl, markdown), referenced
+
+
+def _rewrite_markdown_image_refs(markdown: str, images: Dict[str, str]) -> str:
+    """Rewrite markdown image URLs against a loaded ``{ref: data}`` dict."""
+    text, _ = _referenced_image_refs(markdown, images.keys())
+    return text
+
+
+def _apply_image_ref_aliases(markdown: str, dup_aliases: Dict[str, str]) -> str:
+    """Point duplicate image refs at the canonical ref kept in ``images``.
+
+    Repeated content (the same watermark extracted once per page) keeps one
+    stored copy; every duplicate markdown ref is rewritten to that canonical
+    ref so downstream storage sees a single image.
+    """
+    if not dup_aliases:
+        return markdown
+
+    def repl(match: re.Match[str]) -> str:
+        alt, raw_url = match.group(1), match.group(2)
+        url = raw_url.strip().split()[0] if raw_url else ""
+        canonical = dup_aliases.get(_normalize_odl_image_url(url))
         if canonical is None:
             return match.group(0)
         return f"![{alt}]({canonical})"
 
     return _MD_IMAGE_RE.sub(repl, markdown)
+
+
+def _load_referenced_images(
+    refs: Iterable[str],
+    ref_paths: Mapping[str, str],
+    *,
+    max_images: int,
+    max_image_bytes: int,
+    max_total_bytes: int,
+) -> Tuple[Dict[str, str], Dict[str, str], Dict[str, int]]:
+    """Load only referenced image files, deduped by content and capped.
+
+    Returns ``(images, dup_aliases, stats)`` where ``images`` maps each kept
+    ref to its base64 payload and ``dup_aliases`` maps refs whose bytes equal
+    a previously kept ref to that canonical ref. The count and total-size
+    caps bound the payload; oversize or over-budget refs are skipped and
+    their markdown refs stay unresolved rather than OOMing the container.
+    """
+    images: Dict[str, str] = {}
+    dup_aliases: Dict[str, str] = {}
+    owner_by_digest: Dict[bytes, str] = {}
+    stats = {
+        "referenced": 0,
+        "kept": 0,
+        "deduped": 0,
+        "skipped_oversize": 0,
+        "skipped_cap": 0,
+    }
+    total_bytes = 0
+    for ref in refs:
+        stats["referenced"] += 1
+        path = ref_paths.get(ref)
+        if path is None:
+            continue
+        if len(images) >= max_images:
+            stats["skipped_cap"] += 1
+            continue
+        try:
+            size = os.path.getsize(path)
+        except OSError:
+            continue
+        if size > max_image_bytes:
+            stats["skipped_oversize"] += 1
+            logger.warning(
+                "OpenDataLoaderParser: skipping oversized image %s "
+                "(%d bytes > %d limit)",
+                ref,
+                size,
+                max_image_bytes,
+            )
+            continue
+        if total_bytes + size > max_total_bytes:
+            stats["skipped_cap"] += 1
+            continue
+        with open(path, "rb") as f:
+            data = f.read()
+        digest = hashlib.blake2b(data, digest_size=16).digest()
+        owner = owner_by_digest.get(digest)
+        if owner is not None:
+            dup_aliases[ref] = owner
+            stats["deduped"] += 1
+            continue
+        owner_by_digest[digest] = ref
+        images[ref] = base64.b64encode(data).decode("utf-8")
+        total_bytes += size
+        stats["kept"] += 1
+    if stats["skipped_cap"]:
+        logger.warning(
+            "OpenDataLoaderParser: dropped %d referenced image(s) beyond "
+            "count/total-size caps (kept=%d)",
+            stats["skipped_cap"],
+            stats["kept"],
+        )
+    return images, dup_aliases, stats
 
 
 def _run_convert(
@@ -347,8 +481,16 @@ class OpenDataLoaderParser(BaseParser):
                 with open(md_path, encoding="utf-8", errors="replace") as f:
                     text = f.read()
 
-                images = _collect_images_under_output(tmp_dir)
-                text = _rewrite_markdown_image_refs(text, images)
+                ref_paths = _list_image_refs(tmp_dir)
+                text, referenced = _referenced_image_refs(text, ref_paths)
+                images, dup_aliases, img_stats = _load_referenced_images(
+                    referenced,
+                    ref_paths,
+                    max_images=CONFIG.odl_max_images,
+                    max_image_bytes=CONFIG.odl_max_image_mb << 20,
+                    max_total_bytes=CONFIG.odl_max_total_image_mb << 20,
+                )
+                text = _apply_image_ref_aliases(text, dup_aliases)
 
         if len(text.strip()) < _MIN_CHARS_PER_PAGE:
             logger.info(
@@ -362,11 +504,30 @@ class OpenDataLoaderParser(BaseParser):
                 file_name=self.file_name, file_type=self.file_type
             ).parse_into_text(content)
 
+        max_chars = CONFIG.odl_max_content_chars
+        if max_chars > 0 and len(text) > max_chars:
+            logger.warning(
+                "OpenDataLoaderParser: %s content truncated from %d to %d "
+                "chars (DOCREADER_ODL_MAX_CONTENT_CHARS=%d)",
+                self.file_name,
+                len(text),
+                max_chars,
+                max_chars,
+            )
+            text = text[:max_chars]
+
         logger.info(
-            "OpenDataLoaderParser: %s -> content_len=%d images=%d",
+            "OpenDataLoaderParser: %s -> content_len=%d images=%d "
+            "(referenced=%d kept=%d deduped=%d oversize_skipped=%d "
+            "cap_skipped=%d)",
             self.file_name,
             len(text),
             len(images),
+            img_stats["referenced"],
+            img_stats["kept"],
+            img_stats["deduped"],
+            img_stats["skipped_oversize"],
+            img_stats["skipped_cap"],
         )
         return Document(
             content=text,
