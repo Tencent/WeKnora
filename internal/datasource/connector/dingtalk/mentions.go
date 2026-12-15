@@ -1,0 +1,228 @@
+package dingtalk
+
+import (
+	"context"
+	"encoding/json"
+	"errors"
+	"io"
+	"os"
+	"os/exec"
+	"strings"
+	"time"
+
+	"github.com/Tencent/WeKnora/internal/types"
+)
+
+// Only a server operator may select a local DWS profile. A data source cannot
+// request a different profile or extend its allowed list of documents.
+func mentionProfiles(ctx context.Context, operator string) (map[string]string, error) {
+	raw := os.Getenv("DINGTALK_MENTION_PROFILES")
+	tenant, ok := types.TenantIDFromContext(ctx)
+	if raw == "" || !ok || tenant == 0 {
+		return nil, nil
+	}
+	var scopes []struct {
+		Tenant   uint64 `json:"tenant_id"`
+		Operator string `json:"operator_id"`
+		Node     string `json:"node_id"`
+		Profile  string `json:"profile"`
+	}
+	invalid := errors.New("invalid DINGTALK_MENTION_PROFILES")
+	if err := json.Unmarshal([]byte(raw), &scopes); err != nil {
+		return nil, invalid
+	}
+	profiles := make(map[string]string)
+	for _, scope := range scopes {
+		if scope.Tenant != tenant || scope.Operator != operator {
+			continue
+		}
+		if scope.Node == "" || strings.TrimSpace(scope.Profile) == "" ||
+			strings.Contains(scope.Profile, ",") || profiles[scope.Node] != "" {
+			return nil, invalid
+		}
+		profiles[scope.Node] = scope.Profile
+	}
+	return profiles, nil
+}
+
+// The Blocks API may omit mentions entirely. Read JSONML only after the normal
+// Blocks request has succeeded, and never put CLI output in sync errors.
+func supplementMentions(ctx context.Context, profile, nodeID string, blocks []json.RawMessage) error {
+	run, cancel := context.WithTimeout(ctx, 30*time.Second)
+	defer cancel()
+	cmd := exec.CommandContext(run, "dws", "--profile="+profile, "doc", "block", "list",
+		"--node="+nodeID, "--content-format=jsonml", "--format=json")
+	stdout, err := cmd.StdoutPipe()
+	if err != nil {
+		return err
+	}
+	if err := cmd.Start(); err != nil {
+		if ctx.Err() != nil {
+			return ctx.Err()
+		}
+		return errors.New("cannot start dws for DingTalk mentions")
+	}
+	data, err := io.ReadAll(io.LimitReader(stdout, maxResponseBytes+1))
+	if err != nil || len(data) > maxResponseBytes {
+		cancel()
+		_ = cmd.Wait()
+		return errors.New("incomplete or oversized DingTalk JSONML response")
+	}
+	if err := cmd.Wait(); err != nil {
+		if ctx.Err() != nil {
+			return ctx.Err()
+		}
+		return errors.New("DingTalk mention lookup failed; check dws access and profile")
+	}
+	return mergeMentions(blocks, data)
+}
+
+var errAlignment = errors.New("DingTalk JSONML does not match document blocks")
+
+func mergeMentions(blocks []json.RawMessage, data []byte) error {
+	var doc struct {
+		Success    bool
+		HasMore    bool
+		TotalCount int
+		Blocks     []struct {
+			BlockID string
+			JSONML  string
+		}
+	}
+	if json.Unmarshal(data, &doc) != nil || !doc.Success || doc.HasMore ||
+		doc.TotalCount != len(blocks) || len(doc.Blocks) != len(blocks) {
+		return errAlignment
+	}
+	for i, src := range doc.Blocks {
+		if !strings.Contains(src.JSONML, "mention") {
+			continue
+		}
+		var base struct {
+			ID string
+			block
+		}
+		if json.Unmarshal(blocks[i], &base) != nil || base.ID == "" || base.ID != src.BlockID {
+			return errAlignment
+		}
+		if base.BlockType != "paragraph" && base.BlockType != "table" {
+			continue
+		}
+		var root []any
+		if json.Unmarshal([]byte(src.JSONML), &root) != nil || len(root) < 2 {
+			return errAlignment
+		}
+		switch base.BlockType {
+		case "paragraph":
+			if root[0] != "p" {
+				return errAlignment
+			}
+			original := base.Paragraph.Text
+			if len(base.Children) > 0 {
+				// Never replace formatted content with a flattened version.
+				var plain strings.Builder
+				for _, child := range base.Children {
+					var part inline
+					if json.Unmarshal(child, &part) != nil {
+						return errAlignment
+					}
+					plain.WriteString(part.Text)
+				}
+				original = plain.String()
+				if renderInlines(base.Children, 0, map[string]struct{}{}) != escapeText(original) {
+					return errAlignment
+				}
+			}
+			text, err := mentionText(root, original)
+			if err != nil {
+				return err
+			}
+			if text == original {
+				continue
+			}
+			base.Paragraph.Text, base.Children = text, nil
+		case "table":
+			rows := parseTableCells(base.Table.Cells)
+			if root[0] != "table" || len(root)-2 != len(rows) {
+				return errAlignment
+			}
+			for r, row := range rows {
+				tr, ok := root[r+2].([]any)
+				if !ok || len(tr) != len(row)+2 || tr[0] != "tr" {
+					return errAlignment
+				}
+				for c, original := range row {
+					cell, ok := tr[c+2].([]any)
+					if !ok || len(cell) < 2 || cell[0] != "tc" {
+						return errAlignment
+					}
+					value, err := mentionText(cell, original)
+					if err != nil {
+						return err
+					}
+					row[c] = value
+				}
+			}
+			base.Table.Cells, _ = json.Marshal(rows)
+		}
+		encoded, err := json.Marshal(base)
+		if err != nil {
+			return err
+		}
+		blocks[i] = encoded
+	}
+	return nil
+}
+
+// Only use display names. Neither login IDs nor other attributes belong in
+// Markdown, item metadata, or diagnostics.
+func mentionText(root []any, original string) (string, error) {
+	var plain, full strings.Builder
+	var walk func([]any, int) error
+	walk = func(node []any, depth int) error {
+		if len(node) < 2 || depth > maxRenderDepth {
+			return errAlignment
+		}
+		attrs, hasAttrs := node[1].(map[string]any)
+		if node[0] == "span" && attrs["data-type"] == "mention" {
+			name, _ := attrs["name"].(string)
+			name = strings.TrimSpace(strings.TrimLeft(strings.TrimSpace(name), "@"))
+			if name == "" || strings.ContainsAny(name, "\r\n\x00") {
+				return errAlignment
+			}
+			full.WriteString("@" + name)
+			return nil
+		}
+		if node[0] == "p" && full.Len() > 0 {
+			plain.WriteByte('\n')
+			full.WriteByte('\n')
+		}
+		start := 1
+		if hasAttrs {
+			start = 2
+		}
+		for _, child := range node[start:] {
+			switch x := child.(type) {
+			case string:
+				plain.WriteString(x)
+				full.WriteString(x)
+			case []any:
+				if err := walk(x, depth+1); err != nil {
+					return err
+				}
+			default:
+				return errAlignment
+			}
+		}
+		return nil
+	}
+	if err := walk(root, 0); err != nil {
+		return "", err
+	}
+	if strings.TrimSpace(original) == strings.TrimSpace(full.String()) {
+		return original, nil
+	}
+	if strings.TrimSpace(original) != strings.TrimSpace(plain.String()) {
+		return "", errAlignment
+	}
+	return full.String(), nil
+}
