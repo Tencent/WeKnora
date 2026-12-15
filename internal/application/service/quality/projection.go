@@ -54,7 +54,8 @@ func previewFor(tx *gorm.DB, a Actor, session, message string) (SharePreview, ty
 		return SharePreview{Coverage: "manual_no_trace"}, nil, nil
 	}
 	kb := rows[0].KBID
-	if len(rows) > 8 || rows[0].ParentTraceID != "" || !owned(tx, a.Tenant, kb) {
+	if rows[len(rows)-1].Status == "suspended" || len(rows) > 8 ||
+		rows[0].ParentTraceID != "" || !owned(tx, a.Tenant, kb) {
 		return hidden, nil, nil
 	}
 	p := SharePreview{KB: kb, Available: true, Coverage: "detail"}
@@ -94,7 +95,7 @@ func previewFor(tx *gorm.DB, a Actor, session, message string) (SharePreview, ty
 		}
 		for j := range snap.Calls {
 			call := &snap.Calls[j]
-			if call.ScopeHash == "" {
+			if call.ScopeHash == "" || snap.Truncated && len(call.Stages) == 0 {
 				return hidden, nil, nil
 			}
 			scopes = append(scopes, call.ScopeHash)
@@ -141,10 +142,17 @@ func visibleProjection(tx *gorm.DB, t uint64, kb string, snaps []trace.Snapshot)
 						if old.Document != "" && n.Document != "" && n.Document != old.Document {
 							return false
 						}
-						if old.Revision != 0 && n.Revision != 0 && old.Revision != n.Revision {
+						if old.Revision != nil && n.Revision != nil && *old.Revision != *n.Revision {
 							return false
 						}
-						if old.Revision == 0 {
+						raw := allowed(stage.Kind, "vector", "keyword",
+							"vector_refill", "keyword_refill", "store", "fusion", "faq") ||
+							stage.Kind == "materialize" && n.Out == 0
+						if n.Revision == nil && !raw {
+							// Before revision zero was explicit a first edit could silently change a hit.
+							return false
+						}
+						if old.Revision == nil {
 							chunks[n.Chunk] = n.Evidence
 						}
 					}
@@ -167,7 +175,8 @@ func visibleProjection(tx *gorm.DB, t uint64, kb string, snaps []trace.Snapshot)
 		}
 		for _, r := range rows {
 			e := chunks[r.ID]
-			if e.Document != "" && e.Document != r.KnowledgeID || e.Revision != 0 && e.Revision != r.ContentRevision {
+			if e.Document != "" && e.Document != r.KnowledgeID ||
+				e.Revision != nil && *e.Revision != r.ContentRevision {
 				return false
 			}
 			docs[r.KnowledgeID] = true

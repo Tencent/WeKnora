@@ -42,6 +42,7 @@ watch([() => q.generation.value, () => props.id], () => {
 
 function down() {
   reset()
+  question.value = props.question
   dialog.value?.showModal()
 }
 
@@ -51,7 +52,6 @@ async function prepare() {
   target.value = ''
   preview.value = undefined
   if (!sharing.value) return
-  question.value = props.question
   try {
     const { listKnowledgeBases } = await import('@/api/knowledge-base')
     if (stamp !== seq) return
@@ -80,6 +80,10 @@ async function save(vote: Feedback['vote']) {
     if (stamp === seq) dialog.value?.close()
   } catch (e) {
     if (stamp !== seq) return
+    if (shared && [409, 412].includes(statusOf(e))) {
+      await prepare()
+      if (stamp + 1 !== seq || error.value) return
+    }
     error.value = [409, 412].includes(statusOf(e))
       ? label('评价或证据范围已变化，请重新确认。', 'Feedback or evidence changed. Please confirm again.')
       : label('提交失败，请重试。', 'Could not save. Try again.')
@@ -107,7 +111,7 @@ async function save(vote: Feedback['vote']) {
           </label>
         </div>
         <label v-if="!embed">
-          <input v-model="sharing" type="checkbox" @change="prepare" />
+          <input v-model="sharing" type="checkbox" @change="prepare()" />
           {{ label('提交问题给空间维护者', 'Share a question with workspace admins') }}
         </label>
         <small>{{ label('默认只提交评价和原因。', 'Only your rating and reasons are sent by default.') }}</small>

@@ -5,10 +5,12 @@ import (
 	"encoding/base64"
 	"encoding/json"
 	"slices"
+	"strconv"
 	"strings"
 	"time"
 
 	"gorm.io/gorm"
+	"gorm.io/gorm/clause"
 
 	repo "github.com/Tencent/WeKnora/internal/application/repository/quality"
 	"github.com/Tencent/WeKnora/internal/retrieval/trace"
@@ -17,6 +19,9 @@ import (
 
 // Filter restricts a cursor page to an authorized subset of records.
 type Filter struct {
+	Case      string `form:"case_id"`
+	Test      string `form:"test_id"`
+	Repeat    int    `form:"repeat_no"`
 	KB        string `form:"kb_id"`
 	State     string `form:"status"`
 	Severity  string `form:"severity"`
@@ -349,7 +354,8 @@ func (s *Service) TransitionCase(ctx context.Context, a Actor, w Write, id strin
 				c.OpenKey = nil
 			}
 			if err := lookup(
-				repo.ByID(tx, a.Tenant, p.Ref).Where("case_id=? AND state=?", id, state).Take(&rep),
+				repo.ByID(tx.Clauses(clause.Locking{Strength: "UPDATE"}), a.Tenant, p.Ref).
+					Where("case_id=? AND state=?", id, state).Take(&rep),
 			); err != nil {
 				return Receipt{}, ErrConflict
 			}
@@ -387,6 +393,20 @@ func (s *Service) TransitionCase(ctx context.Context, a Actor, w Write, id strin
 			return Receipt{}, err
 		}
 		c.Version++
-		return Receipt{c.ID, c.Version}, addEvent(tx, a, c, from, "transition", p.Ref, p.Reason)
+		if err := addEvent(tx, a, c, from, "transition", p.Ref, p.Reason); err != nil {
+			return Receipt{}, err
+		}
+		if p.To == "resolved" {
+			// Preserve the closing report version even when an invalidation later unbinds the repair.
+			if err := cas(tx, &repo.Case{}, c.Row, map[string]any{}); err != nil {
+				return Receipt{}, err
+			}
+			c.Version++
+			version := "v" + strconv.Itoa(checked.Version)
+			if err := addEvent(tx, a, c, c.Status, "verification_bound", checked.ID, version); err != nil {
+				return Receipt{}, err
+			}
+		}
+		return Receipt{c.ID, c.Version}, nil
 	})
 }

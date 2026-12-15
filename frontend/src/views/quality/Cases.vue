@@ -3,6 +3,7 @@ import { computed, onMounted, reactive, ref } from 'vue'
 import type { Anchor, Detail, Incident, Member, Proposal, RepairView, Test, TestDetail } from '@/api/quality'
 import { diagnostics, levels, pathID, useWorkspace } from './workspace'
 import { reasons } from './useLabels'
+import EvidencePicker from './EvidencePicker.vue'
 import TraceView from './TraceView.vue'
 
 const { kb, open, seed, user, busy, error, label: l, run, list, read, send, features } = useWorkspace()
@@ -14,6 +15,17 @@ const detail = ref<Detail>()
 const evidence = ref<Detail>()
 const repairs = ref<RepairView[]>([])
 const tests = ref<Test[]>([])
+const testCursor = ref('')
+async function addTests(caseID = '', cursor = '') {
+  const page = await list<Test>('/tests', { case_id: caseID }, cursor)
+  const used = new Set(tests.value.map(t => t.id))
+  tests.value.push(...page.rows.filter(t => t.state === 'approved' && !used.has(t.id)))
+  if (!caseID) testCursor.value = page.next || ''
+  return page.next
+}
+function loadMoreTests() {
+  void run(async () => { await addTests('', testCursor.value) })
+}
 const incident = computed(() => detail.value?.case)
 const edit = reactive({ diagnosis: '', severity: '', assignee_id: '', expected: [] as Anchor[] })
 const doc = ref('')
@@ -29,7 +41,7 @@ const next: Record<string, string[]> = {
 }
 const actions: Record<string, string[]> = {
   draft: ['reviewed', 'rejected', 'stale'], reviewed: ['applied', 'rejected', 'stale'],
-  applying: ['applied', 'failed', 'stale'], applied: ['verified', 'failed', 'reverted'], verified: ['reverted'],
+  applying: ['applied', 'failed', 'stale'], applied: ['verified', 'failed', 'reverted', 'stale'], verified: ['reverted','stale'],
 }
 function blankProposal(): Proposal {
   return { kind: 'chunk', target_ref: '', text: '', evidence: [], required_tests: [] }
@@ -49,6 +61,8 @@ async function show(id: string) {
   detail.value = undefined
   evidence.value = undefined
   repairs.value = []
+  tests.value = []
+  testCursor.value = ''
   related.value = []
   proposal.value = blankProposal()
   doc.value = chunk.value = duplicate.value = ''
@@ -61,8 +75,9 @@ async function show(id: string) {
   if (features.evaluation) {
     repairs.value = await read<RepairView[]>(path(id) + '/repairs')
     if (row.status === 'fixing') {
-      const page = await list<Test>('/tests')
-      tests.value = page.rows.filter(t => t.state === 'approved')
+      let after: string | undefined
+      do { after = await addTests(id, after) } while (after)
+      await addTests()
       related.value = tests.value.filter(t => t.case_id === id).map(t => t.id)
     }
   }
@@ -134,6 +149,7 @@ function reapprove(v: RepairView, member: Member) {
   })
 }
 function transition(r: RepairView, to: string) {
+  if (to === 'reverify' && !window.confirm(l('解除当前验证并重新打开关联案例？', 'Clear the verification and reopen the linked case?'))) return
   if (to === 'apply' && !window.confirm(l('确认把已审批的差异写入当前知识库？发布后请检查索引并登记实际版本。', 'Write the approved change to this knowledge base? Check the index and register the resulting version afterwards.'))) return
   void run(async () => {
     const current = { revision: r.current.revision }
@@ -210,6 +226,7 @@ function transition(r: RepairView, to: string) {
           <button :disabled="busy" @click="run(async () => { evidence = await read(path(incident!.id) + '/evidence') })">{{ l('查看已分享的历史诊断', 'Show shared historical evidence') }}</button>
           <template v-for="source in evidence?.sources" :key="source.id">
             <small v-if="!source.projection?.length">{{ l('无可见历史证据', 'No visible historical evidence') }} · {{ source.projection_state }}</small>
+            <small v-if="source.projection?.length">{{ l('历史诊断 · 仅展示当时获准分享的检索阶段', 'Historical diagnostics · shared stages only') }}</small>
             <TraceView v-for="(snap, i) in source.projection" :key="i" :trace="snap" />
           </template>
         </section>
@@ -222,6 +239,7 @@ function transition(r: RepairView, to: string) {
               <label>{{ l('负责人 ID', 'Assignee ID') }}<input v-model="edit.assignee_id" /></label>
             </div>
             <h3>{{ l('期望证据', 'Expected sources') }}</h3>
+            <EvidencePicker @pick="edit.expected.push($event)" />
             <div v-for="(item, i) in edit.expected" :key="i" class="qs-line"><code>{{ item.knowledge_id }} / {{ item.chunk_id }}</code><button class="link" @click="edit.expected.splice(i, 1)">×</button></div>
             <div class="qs-line"><input v-model="doc" class="grow" :placeholder="l('文档 ID', 'Document ID')" /><input class="grow" v-model="chunk" :placeholder="l('片段 ID', 'Chunk ID')" /><button :disabled="!doc" @click="addAnchor">＋</button></div>
             <button class="primary" :disabled="busy" @click="save">{{ l('保存分诊信息', 'Save triage') }}</button>
@@ -234,7 +252,10 @@ function transition(r: RepairView, to: string) {
             <button v-for="key in next[incident.status]" :key="key" :disabled="busy" @click="move(key)">{{ incident.status }} → {{ key }}</button>
           </div>
           <details><summary>{{ l('处理记录', 'Timeline') }}</summary>
-            <div v-for="evt in detail.timeline" :key="evt.seq" class="qs-title"><span>{{ evt.action }} · {{ evt.to_state }} {{ evt.reason_code }}</span><small>{{ new Date(evt.created_at).toLocaleString() }}</small></div>
+            <div v-for="evt in detail.timeline" :key="evt.seq" class="qs-title"><span>{{ evt.action }} · {{ evt.to_state }} {{ evt.reason_code }}</span>
+              <button v-if="evt.action === 'verification_bound' && evt.ref_id && features.evaluation" class="link"
+                @click="open('runs', { incident, run:evt.ref_id })">{{ l('关单报告', 'Closing report') }} · {{ evt.ref_id.slice(0,8) }}</button>
+              <small>{{ new Date(evt.created_at).toLocaleString() }}</small></div>
           </details>
         </section>
         <section v-if="features.evaluation && (incident.status === 'fixing' || repairs.length)" class="qs-card qs-stack">
@@ -248,13 +269,16 @@ function transition(r: RepairView, to: string) {
             <div v-for="m in v.repair.required_tests" :key="m.test_id" class="qs-line">
               <small>{{ l('必测题', 'Required') }} · {{ m.test_id }} · v{{ m.rev }}</small>
               <button v-if="v.repair.state === 'applied' && incident.status === 'verifying'" class="link"
+                :disabled="busy" @click="open('runs', { incident, editTest:m.test_id })">{{ l('重新标注', 'Relabel') }}</button>
+              <button v-if="v.repair.state === 'applied' && incident.status === 'verifying'" class="link"
                 :disabled="busy" @click="reapprove(v,m)">{{ l('核准新证据版本', 'Reapprove evidence') }}</button>
             </div>
             <div class="qs-line">
               <button v-for="key in actions[v.repair.state]" :key="key" :disabled="busy" @click="transition(v,key)">→ {{ key }}</button>
               <button v-if="features.apply && v.repair.state === 'reviewed' && v.repair.draft?.original && ['chunk','wiki'].includes(v.repair.kind)" :disabled="busy" @click="transition(v, 'apply')">{{ l('写入已审批的修改', 'Apply approved edit') }}</button>
               <button v-if="v.repair.state === 'applied' && incident.status === 'fixing'" class="primary" @click="move('verifying', v.repair.id)">{{ l('进入验证', 'Begin verification') }}</button>
-              <button v-if="v.repair.state === 'applied' && incident.status === 'verifying'" @click="open('runs', { repair:v.repair.id, incident })">{{ l('创建复测', 'Verify current version') }}</button>
+              <button v-if="v.repair.state === 'applied' && incident.status === 'verifying'" @click="open('runs', { repair:v.repair.id, requiredTests:v.repair.required_tests, incident })">{{ l('创建复测', 'Verify current version') }}</button>
+              <button v-if="v.repair.state === 'verified' && ['resolved','verifying'].includes(incident.status)" :disabled="busy" @click="transition(v,'reverify')">{{ l('解除验证并重新复测', 'Reopen for verification') }}</button>
               <button v-if="v.repair.verification_run_id" @click="open('runs',{ run:v.repair.verification_run_id, incident })">{{ l('查看复测报告', 'View report') }}</button>
               <button v-if="v.repair.state === 'verified' && incident.status === 'verifying'" class="primary" @click="move('resolved', v.repair.id)">{{ l('确认解决', 'Resolve') }}</button>
             </div>
@@ -275,6 +299,7 @@ function transition(r: RepairView, to: string) {
             <div class="qs-list">
               <label v-for="t in tests" :key="t.id" class="check"><input type="checkbox" :value="t.id" v-model="related" />{{ t.id }} · v{{ t.current_rev }}</label>
             </div>
+            <button v-if="testCursor" type="button" :disabled="busy" @click="loadMoreTests">{{ l('加载更多对照题', 'Load more controls') }}</button>
             <button :disabled="busy || !related.length">{{ l('提交审批', 'Submit for approval') }}</button>
           </form>
         </section>

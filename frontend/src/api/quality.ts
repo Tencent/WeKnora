@@ -54,7 +54,9 @@ export interface Trace {
   invocations?: { id: number; profile: string; stages: Stage[] | null }[]
 }
 export type Policy = Partial<RetrievalConfig> & { rerank_enabled?: boolean }
+export interface ToolExecution { requested_mode: string; mode: string; limit: number; fallback?: string }
 export interface Probe {
+  tool?: ToolExecution
   executed_profile: string
   effective: Policy
   config_hash: string
@@ -94,7 +96,7 @@ export interface Incident extends RecordID {
 export interface Detail {
   case: Incident
   sources: { id: string; submission?: Share; projection_state: string; projection?: Trace[]; expires_at: string }[]
-  timeline: { seq: number; action: string; to_state: string; reason_code: string; created_at: string }[]
+  timeline: { seq: number; ref_id?: string; action: string; to_state: string; reason_code: string; created_at: string }[]
 }
 export interface Member { test_id: string; rev: number; required: boolean }
 export interface Spec {
@@ -129,8 +131,12 @@ export interface RepairView {
   repair: RecordID & { state: string; kind: string; target_ref: string; draft?: Proposal; required_tests: Member[]; verification_run_id?: string }
   current: { revision: string; ready: boolean }
 }
-export interface Pair { test_id: string; repeat: number; baseline: string; candidate?: string; regression: boolean; required: boolean; cohort: string; severity: string }
+export interface Frozen { effective: Record<string, Policy>; ignored?: Record<string, string[]> }
+export interface RunPreview { planned: number; executable: number; unchanged: number; ready: boolean; baseline: Frozen; candidate?: Frozen }
+export interface Pair { rev: number; test_id: string; repeat: number; baseline: string; candidate?: string; regression: boolean; required: boolean; cohort: string; severity: string }
 export interface Report {
+  unchanged?: number
+  arms?: Record<string, { n: number; p50_ms: number; p95_ms: number; answers?: Report['answers'] }>
   planned: number; executed: number; comparable: number; judged: number
   gains: number; losses: number; failures: number; degraded: number; inconclusive: number
   p50_ms: number; p95_ms: number
@@ -149,9 +155,13 @@ export interface Run extends RecordID {
   candidate?: { effective: Record<string, Policy> }
 }
 export interface ResultItem extends RecordID {
+  question?: string
   review_round?: number
   test_id: string; test_rev: number; repeat_no: number; arm: string; status: string; error_code: string
   result?: {
+    degraded?: boolean
+    tool?: ToolExecution
+    stages?: {kind: string; status: string; output_count: number; ranking_hash: string}[]
     score: { k: number; verdict: string; reason: string; depth: number; recall: number; rr: number; ndcg: number }
     answer?: { text: string; citations?: Anchor[]; sent_evidence?: Anchor[]; invalid_citations: number; truncated: boolean; fallback: boolean }
     rows?: Anchor[][]

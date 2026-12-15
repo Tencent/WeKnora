@@ -4,7 +4,7 @@ import type { Node, Stage, Trace } from '@/api/quality'
 import { useLabels } from './useLabels'
 
 const props = defineProps<{ trace: Trace; path?: number[] }>()
-const emit = defineEmits<{ select: [Node] }>()
+const emit = defineEmits<{ select: [Node?] }>()
 const l = useLabels()
 const selected = ref<Stage>()
 const selectedNode = ref<Node>()
@@ -27,7 +27,7 @@ const nodes = computed(() => [...(stage.value?.nodes || [])].sort((a, b) => Numb
         <thead><tr><th>{{ l('阶段', 'Stage') }}</th><th>{{ l('状态', 'Status') }}</th><th>{{ l('输入 → 输出', 'In → out') }}</th><th>ms</th></tr></thead>
         <tbody>
           <tr v-for="(v, i) in stages" :key="i" :class="{ active: stage === v }">
-            <td><button class="link" @click="selected = v">{{ v.branch_id }} · {{ v.kind }}</button></td>
+            <td><button class="link" @click="selected = v; selectedNode = undefined; emit('select')">{{ v.branch_id }} · {{ v.kind }}</button></td>
             <td>{{ v.status }}{{ v.truncated ? ' …' : '' }}</td>
             <td><span>{{ v.input_count }} → {{ v.output_count }}</span></td>
             <td>{{ v.elapsed_us == null ? '—' : (v.elapsed_us / 1000).toFixed(1) }}</td>

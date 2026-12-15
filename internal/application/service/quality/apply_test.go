@@ -59,9 +59,20 @@ func TestApplyRequiresLiveApprovalAndDoesNotReplayDomainWrite(t *testing.T) {
 	draft := Proposal{Original: "300", Text: "200", Evidence: []Anchor{{
 		Document: "doc", Chunk: "source", Revision: &rev, QuoteHash: quoteHash("驻场上限 200 元。"),
 	}}}
+	s.deps.KBs = kbStub{}
+	var src repo.Source
+	require.NoError(t, db.Where("case_id=?", c.ID).Take(&src).Error)
+	test, err := s.SaveTest(ctx, a, Write{"approve-test", 0}, "", TestInput{
+		Case: c.ID, Source: src.ID, Spec: Spec{
+			Question: share.Question, Scope: Scope{KBs: []string{"kb"}}, Cohort: "incident",
+			Severity: "normal", Expect: Expectation{Behavior: "clarify"},
+		},
+	})
+	require.NoError(t, err)
 	rep := repo.Repair{
 		Row: repo.NewRow(a.Tenant), CaseID: c.ID, Kind: "chunk", TargetRef: "target",
-		State: "draft", BaseRev: current.Revision, Draft: data(draft), RequiredTests: data([]Member{}),
+		State: "draft", BaseRev: current.Revision, Draft: data(draft),
+		RequiredTests: data([]Member{{ID: test.ID, Rev: test.Version, Required: true}}),
 	}
 	require.NoError(t, db.Create(&rep).Error)
 	req := ApplyRequest{Revision: current.Revision}

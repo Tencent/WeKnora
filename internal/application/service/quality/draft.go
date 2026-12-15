@@ -149,7 +149,10 @@ If the evidence is insufficient return {}.`,
 	}, nil
 }
 
-func validateEdit(tx *gorm.DB, c repo.Case, rep repo.Repair, draft Proposal) error {
+func validateEdit(tx *gorm.DB, a Actor, c repo.Case, rep repo.Repair, draft Proposal) error {
+	if !repairSourcesLive(tx, a, c, rep) {
+		return ErrMissing
+	}
 	locked := tx.Clauses(clause.Locking{Strength: "UPDATE"})
 	target, err := targetAt(locked, c, rep.Kind, rep.TargetRef)
 	if err != nil || !target.Ready || target.Revision != rep.BaseRev {
@@ -199,7 +202,7 @@ func (s *Service) Apply(ctx context.Context, a Actor, w Write, id string, p Appl
 			!allowed(rep.Kind, "chunk", "wiki") {
 			return Receipt{}, ErrInvalid
 		}
-		if err := validateEdit(tx, c, rep, draft); err != nil {
+		if err := validateEdit(tx, a, c, rep, draft); err != nil {
 			return Receipt{}, err
 		}
 		editCtx := repo.WithEditCheck(ctx, func(writeTx *gorm.DB) error {
@@ -216,7 +219,7 @@ func (s *Service) Apply(ctx context.Context, a Actor, w Write, id string, p Appl
 			if err != nil || live.Status != "fixing" || live.AssigneeID != a.User || live.Version != c.Version {
 				return ErrStale
 			}
-			return validateEdit(writeTx, live, active, draft)
+			return validateEdit(writeTx, a, live, active, draft)
 		})
 		q := repo.ByID(tx, a.Tenant, rep.TargetRef).Where("knowledge_base_id=?", c.KBID)
 		if rep.Kind == "chunk" {

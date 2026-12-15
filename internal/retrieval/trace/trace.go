@@ -27,7 +27,7 @@ type Evidence struct {
 	KB       string `json:"kb_id,omitempty"`
 	Document string `json:"knowledge_id,omitempty"`
 	Chunk    string `json:"chunk_id,omitempty"`
-	Revision int    `json:"revision,omitempty"`
+	Revision *int   `json:"revision,omitempty"`
 	Kind     string `json:"kind,omitempty"`
 }
 

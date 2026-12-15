@@ -251,6 +251,15 @@ func TestExpiredLeaseAndCancelledWorkerCannotCommit(t *testing.T) {
 	_, err := s.Cancel(ctx, a, Write{"cancel", 2}, r.ID)
 	require.NoError(t, err)
 	require.ErrorIs(t, commitItem(db, next, Result{}, ""), ErrStale)
+	acknowledgeCancellation(db, old)
+	s.dispatch(ctx)
+	pending, err := s.Run(ctx, a, r.ID)
+	require.NoError(t, err)
+	require.Equal(t, "cancelling", pending.Run.Status)
+	var slots int64
+	require.NoError(t, db.Model(&repo.Slot{}).Where("run_id=?", r.ID).Count(&slots).Error)
+	require.EqualValues(t, 1, slots)
+	acknowledgeCancellation(db, next)
 	s.dispatch(ctx)
 	status, err := s.Run(ctx, a, r.ID)
 	require.NoError(t, err)
@@ -282,7 +291,7 @@ func TestMapContinuousRange(t *testing.T) {
 	parts := []chunker.Chunk{{Content: "甲乙", End: 2}, {Content: "丙丁", Start: 2, End: 4}}
 	rows, err := mapRanges("甲乙丙丁", spec, parts)
 	require.NoError(t, err)
-	require.Equal(t, trace.Evidence{Document: "doc", Chunk: "x", KB: "kb"}, rows[1][1])
+	require.Equal(t, trace.Evidence{Document: "doc", Chunk: "x", KB: "kb", Revision: &rev}, rows[1][1])
 	_, err = mapRanges("甲乙丙丁乙丙丁", spec, parts)
 	require.ErrorIs(t, err, ErrStale)
 }

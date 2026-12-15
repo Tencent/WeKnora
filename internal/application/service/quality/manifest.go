@@ -16,6 +16,7 @@ import (
 // The live search stores have no common snapshot API. A matching revision
 // manifest detects drift but never grants automatic publication permission.
 type Manifest struct {
+	Revision    string            `json:"revision_hash,omitempty"`
 	Files       map[string]string `json:"files,omitempty"`
 	Hash        string            `json:"hash"`
 	Documents   int               `json:"documents"`
@@ -40,6 +41,14 @@ type chunkVersion struct {
 }
 
 func (s *Service) corpus(ctx context.Context, a Actor, id, profile string, models []string) (Manifest, error) {
+	return s.scanCorpus(ctx, a, id, profile, models, true)
+}
+
+// Per-item preflight reads only identifiers, revisions, readiness and settings.
+// Hash the actual text at admission, finalization, retry and every closing check.
+func (s *Service) scanCorpus(
+	ctx context.Context, a Actor, id, profile string, models []string, full bool,
+) (Manifest, error) {
 	m := Manifest{
 		Consistency: "best_effort",
 		Ready:       true,
@@ -74,7 +83,7 @@ func (s *Service) corpus(ctx context.Context, a Actor, id, profile string, model
 	}
 	if enc.Encode([]any{
 		kb.ID, kb.Type, kb.EmbeddingModelID, kb.UpdatedAt, kb.VectorStoreID,
-		kb.ChunkingConfig, kb.FAQConfig, m.Models, m.Engine, defaults,
+		kb.ChunkingConfig, kb.FAQConfig, kb.IndexingStrategy, m.Models, m.Engine, defaults,
 	}) != nil {
 		return m, ErrConflict
 	}
@@ -114,8 +123,15 @@ func (s *Service) corpus(ctx context.Context, a Actor, id, profile string, model
 			return m, err
 		}
 	}
+	revision := sha256.New()
+	revision.Write(h.Sum(nil))
+	meta := json.NewEncoder(revision)
+	columns := "id, knowledge_id, tag_id, content_revision, index_status, is_enabled, updated_at"
+	if full {
+		columns += ", content"
+	}
 	query := repo.Scoped(db.Table("chunks"), a.Tenant).
-		Select("id, knowledge_id, tag_id, content, content_revision, index_status, is_enabled, updated_at").
+		Select(columns).
 		Where("knowledge_base_id=? AND deleted_at IS NULL", id).Order("id").Limit(20001)
 	rows, err := query.Rows()
 	if err != nil {
@@ -136,18 +152,31 @@ func (s *Service) corpus(ctx context.Context, a Actor, id, profile string, model
 		if row.IndexStatus != "ready" && row.IsEnabled {
 			m.Ready = false
 		}
-		if err := enc.Encode(row); err != nil {
+		if full {
+			if err := enc.Encode(row); err != nil {
+				return m, err
+			}
+		}
+		row.Content = ""
+		if err := meta.Encode(row); err != nil {
 			return m, err
 		}
 	}
 	if err := rows.Err(); err != nil {
 		return m, err
 	}
-	m.Hash = hex.EncodeToString(h.Sum(nil))
+	m.Revision = hex.EncodeToString(revision.Sum(nil))
+	if full {
+		m.Hash = hex.EncodeToString(h.Sum(nil))
+	}
 	return m, nil
 }
 
 func (s *Service) current(ctx context.Context, a Actor, r repo.Run) (bool, error) {
+	return s.checkManifest(ctx, a, r, true)
+}
+
+func (s *Service) checkManifest(ctx context.Context, a Actor, r repo.Run, full bool) (bool, error) {
 	var frozen Manifest
 	if json.Unmarshal(r.Manifest, &frozen) != nil {
 		return false, ErrUnavailable
@@ -156,7 +185,8 @@ func (s *Service) current(ctx context.Context, a Actor, r repo.Run) (bool, error
 	for id := range frozen.Models {
 		models = append(models, id)
 	}
-	live, err := s.corpus(ctx, a, r.KBID, r.Profile, models)
+	full = full || frozen.Revision == ""
+	live, err := s.scanCorpus(ctx, a, r.KBID, r.Profile, models, full)
 	if err != nil {
 		return false, err
 	}
@@ -172,6 +202,9 @@ func (s *Service) current(ctx context.Context, a Actor, r repo.Run) (bool, error
 				return false, err
 			}
 		}
+	}
+	if !full {
+		return live.Revision == frozen.Revision && live.Ready == frozen.Ready, nil
 	}
 	return live.Hash == frozen.Hash && live.Ready == frozen.Ready, nil
 }

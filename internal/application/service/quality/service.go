@@ -74,7 +74,7 @@ func FeaturesFor(tenant uint64) Features {
 		Feedback:   feedback,
 		Evaluation: evaluation,
 		Answers:    evaluation && enabled("ANSWERS"),
-		Index:      evaluation && enabled("INDEX"),
+		Index:      evaluation && enabled("INDEX") && indexAvailable(),
 		Embed:      feedback && enabled("EMBED"),
 		IM:         feedback && enabled("IM"),
 	}
@@ -102,6 +102,7 @@ type Dependencies struct {
 
 // Service coordinates authorized feedback, diagnosis and evaluation.
 type Service struct {
+	indexes experimentIndexes
 	deps    Dependencies
 	mu      sync.Mutex
 	probes  map[uint64]int

@@ -1,12 +1,14 @@
 package quality
 
 import (
+	"encoding/json"
 	"strings"
 	"time"
 
 	"github.com/Tencent/WeKnora/internal/types"
 
 	"gorm.io/gorm"
+	"gorm.io/gorm/clause"
 
 	repo "github.com/Tencent/WeKnora/internal/application/repository/quality"
 )
@@ -20,6 +22,22 @@ func liveSources(tx *gorm.DB, t uint64) *gorm.DB {
 		Where("q.tenant_id=? AND q.revoked_at IS NULL AND q.expires_at>? AND "+
 			"f.share_state='shared' AND f.channel_id='web'", t, time.Now().UTC()).
 		Where("EXISTS (?)", webAnswers(tx, t).Select("1").Where("s.id=f.session_id AND m.id=f.message_id"))
+}
+
+// Authorization is independent of the display page. A busy case may have
+// hundreds of later submissions while this exact version is still authorized.
+func authorizedSource(tx *gorm.DB, a Actor, kb, caseID, source string) bool {
+	if caseID == "" || source == "" || !admin(a) {
+		return false
+	}
+	var row struct{ OwnerID, Original string }
+	found := liveSources(tx, a.Tenant).
+		Joins("JOIN sessions s ON s.id=f.session_id AND s.tenant_id=f.tenant_id").
+		Joins("JOIN quality_cases c ON c.id=q.case_id AND c.tenant_id=q.tenant_id").
+		Select("s.user_id AS owner_id, f.actor_key AS original").
+		Where("q.id=? AND q.case_id=? AND c.kb_id=?", source, caseID, kb).Scan(&row)
+	return found.Error == nil && found.RowsAffected == 1 &&
+		(Actor{Tenant: a.Tenant, User: row.OwnerID}).key() == row.Original
 }
 
 func getSources(tx *gorm.DB, t uint64, id string) ([]repo.Source, error) {
@@ -140,7 +158,9 @@ func revokeSource(tx *gorm.DB, s repo.Source) error {
 	}
 	if err := repo.Scoped(tx.Model(&repo.Repair{}), t).
 		Where("case_id=?", s.CaseID).
-		Updates(map[string]any{"draft": nil, "state": "revoked", "version": gorm.Expr("version + 1")}).
+		Updates(map[string]any{
+			"draft": nil, "state": "revoked", "verification_run_id": "", "version": gorm.Expr("version + 1"),
+		}).
 		Error; err != nil {
 		return err
 	}
@@ -154,6 +174,15 @@ func revokeSource(tx *gorm.DB, s repo.Source) error {
 	}
 	from := c.Status
 	changes := map[string]any{}
+	// The case's own drafts were erased above. With surviving submissions
+	// it can be repaired again, but no erased repair can keep it resolved.
+	if n > 0 && allowed(c.Status, "resolved", "verifying") {
+		c.Status = "fixing"
+		changes["status"] = c.Status
+		if from == "resolved" {
+			changes["open_key"] = availableOpenKey(tx, c)
+		}
+	}
 	if n == 0 {
 		c.Status = "revoked"
 		changes = map[string]any{
@@ -175,49 +204,84 @@ func revokeSource(tx *gorm.DB, s repo.Source) error {
 // Keep the independent edit but withdraw the verification it depended on.
 func invalidateLinkedVerifications(tx *gorm.DB, t uint64, sourceCase string, runs *gorm.DB) error {
 	var linked []repo.Repair
-	if err := repo.Scoped(tx, t).
+	if err := repo.Scoped(tx.Clauses(clause.Locking{Strength: "UPDATE"}), t).
 		Where("case_id<>? AND verification_run_id IN (?)", sourceCase, runs).
 		Where("state IN ?", []string{"verified", "applied"}).
 		Find(&linked).Error; err != nil {
 		return err
 	}
 	for _, rep := range linked {
-		if err := cas(
-			tx,
-			&repo.Repair{},
-			rep.Row,
-			map[string]any{"state": "applied", "verification_run_id": ""},
-		); err != nil {
-			return err
-		}
-		if rep.State != "verified" {
-			continue
-		}
-		var c repo.Case
-		if err := repo.ByID(tx, t, rep.CaseID).Take(&c).Error; err != nil {
-			return err
-		}
-		if c.Status != "resolved" {
-			continue
-		}
-		var closing repo.Event
-		if err := repo.Scoped(tx, t).Where("case_id=? AND action=? AND to_state=?", c.ID, "transition", "resolved").
-			Order("seq DESC").Take(&closing).Error; err != nil {
-			return err
-		}
-		if closing.RefID != rep.ID {
-			continue
-		}
-		if err := cas(tx, &repo.Case{}, c.Row, map[string]any{"status": "verifying"}); err != nil {
-			return err
-		}
-		c.Version++
-		c.Status = "verifying"
-		if err := addEvent(tx, Actor{Tenant: t}, c, "resolved", "verification_revoked", rep.ID, ""); err != nil {
+		if err := withdrawVerification(tx, rep, "verification_revoked"); err != nil {
 			return err
 		}
 	}
 	return nil
+}
+
+// Only the exact verification referenced by the latest closure may reopen it.
+// A historical run becoming invalid must not undo a subsequent repair.
+func withdrawVerification(tx *gorm.DB, rep repo.Repair, reason string) error {
+	if err := cas(
+		tx,
+		&repo.Repair{},
+		rep.Row,
+		map[string]any{"state": "applied", "verification_run_id": ""},
+	); err != nil {
+		return err
+	}
+	if rep.State != "verified" {
+		return nil
+	}
+	return reopenVerifiedCase(tx, rep, reason)
+}
+
+// When a later incident already holds the key, leave both histories intact.
+func availableOpenKey(tx *gorm.DB, c repo.Case) *string {
+	sources, err := getSources(tx, c.TenantID, c.ID)
+	if err != nil || len(sources) == 0 {
+		return nil
+	}
+	var sh Share
+	if json.Unmarshal(sources[0].Submission, &sh) != nil || !sh.Include {
+		return nil
+	}
+	key := Fingerprint([]string{c.KBID, sh.ScopeHash, strings.Join(strings.Fields(sh.Question), " "), c.Symptom})
+	var count int64
+	if repo.Scoped(tx.Model(&repo.Case{}), c.TenantID).
+		Where("kb_id=? AND open_key=?", c.KBID, key).Count(&count).Error != nil || count > 0 {
+		return nil
+	}
+	return &key
+}
+
+func reopenVerifiedCase(tx *gorm.DB, rep repo.Repair, reason string) error {
+	t := rep.TenantID
+	var c repo.Case
+	if err := repo.ByID(tx, t, rep.CaseID).Take(&c).Error; err != nil {
+		return err
+	}
+	if c.Status != "resolved" {
+		return nil
+	}
+	var closing repo.Event
+	if err := repo.Scoped(tx, t).Where("case_id=? AND action=? AND to_state=?", c.ID, "transition", "resolved").
+		Order("seq DESC").Take(&closing).Error; err != nil {
+		return err
+	}
+	if closing.RefID != rep.ID {
+		return nil
+	}
+	next := "verifying"
+	if reason == "repair_invalidated" {
+		next = "fixing"
+	}
+	changes := map[string]any{"status": next, "open_key": availableOpenKey(tx, c)}
+	if err := cas(tx, &repo.Case{}, c.Row, changes); err != nil {
+		return err
+	}
+	c.Version++
+	c.Status = next
+	return addEvent(tx, Actor{Tenant: t}, c, "resolved", reason, rep.ID, "")
 }
 
 func checkChannelAnswers(tx *gorm.DB, a Actor, session string, messages []string) error {

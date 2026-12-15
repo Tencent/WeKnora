@@ -48,10 +48,19 @@ type Probe struct {
 
 // Plan carries the authorized targets and resolved settings into the runner.
 type Plan struct {
+	Tool      *ToolExecution
 	Query     string
 	Profile   string
 	Targets   types.SearchTargets
 	Effective Policy
+}
+
+// ToolExecution carries only bounded, server-defined tool metadata.
+type ToolExecution struct {
+	Requested string `json:"requested_mode"`
+	Mode      string `json:"mode"`
+	Limit     int    `json:"limit"`
+	Fallback  string `json:"fallback,omitempty"`
 }
 
 // Runner adapts production retrieval to a read-only experiment.
@@ -76,6 +85,7 @@ type Preview struct {
 
 // ProbeResult reports the effective settings, ranked evidence and decision trace.
 type ProbeResult struct {
+	Tool      *ToolExecution `json:"tool,omitempty"`
 	Profile   string         `json:"executed_profile"`
 	Policy    Policy         `json:"effective"`
 	Hash      string         `json:"config_hash"`
@@ -184,6 +194,35 @@ func (s *Service) ResolvePolicy(ctx context.Context, tenant uint64, p Probe, exp
 	ignored, err := cfg.Apply(p.Overrides, p.Profile, explicit)
 	if err != nil {
 		return Policy{}, nil, err
+	}
+	if p.Profile == retrieval.AgentTool && len(p.Scope.KBs) == 1 {
+		kb, err := s.OwnKB(ctx, tenant, p.Scope.KBs[0])
+		if err != nil {
+			return Policy{}, nil, err
+		}
+		vector, keyword := kb.IsVectorEnabled(), kb.IsKeywordEnabled() && kb.Type != types.KnowledgeBaseTypeFAQ
+		switch {
+		case vector && !keyword:
+			cfg.ResolvedMode = retrieval.Semantic
+		case keyword && !vector:
+			cfg.ResolvedMode = retrieval.Keyword
+		default:
+			cfg.ResolvedMode = cfg.Mode
+		}
+		if cfg.ResolvedMode != cfg.Mode {
+			ignored = append(ignored, "single_index_"+cfg.ResolvedMode)
+		}
+		if cfg.ResolvedMode != retrieval.Hybrid {
+			if p.Overrides.RRFK != nil || p.Overrides.VectorWeight != nil || p.Overrides.KeywordWeight != nil {
+				ignored = append(ignored, "single_mode_no_fusion")
+			}
+			if cfg.ResolvedMode == retrieval.Semantic && p.Overrides.KeywordThreshold != nil {
+				ignored = append(ignored, "no_keyword_recall")
+			}
+			if cfg.ResolvedMode == retrieval.Keyword && !cfg.RerankEnabled && p.Overrides.VectorThreshold != nil {
+				ignored = append(ignored, "no_vector_recall")
+			}
+		}
 	}
 	if cfg.RerankEnabled {
 		model, err := s.deps.Models.GetModelByID(ctx, cfg.RerankModelID)
@@ -299,12 +338,26 @@ func (s *Service) run(ctx context.Context, a Actor, p Plan) (ProbeResult, error)
 	if p.Profile != retrieval.AgentTool {
 		ctx = trace.Begin(ctx, p.Profile, p.Query)
 	}
+	if p.Profile == retrieval.AgentTool {
+		p.Tool = &ToolExecution{Requested: p.Effective.Mode, Mode: p.Effective.Mode, Limit: p.Effective.Limit}
+	}
 	rows, err := s.deps.Runner.Retrieve(ctx, p)
 	snapshot, _ := r.Seal()
 	if err != nil || ctx.Err() != nil {
 		return ProbeResult{}, ErrUnavailable
 	}
-	result := ProbeResult{Profile: p.Profile, Policy: p.Effective, Hash: Fingerprint(p.Effective), Trace: snapshot}
+	if p.Tool != nil {
+		if p.Tool.Mode == retrieval.Hybrid && p.Effective.ResolvedMode != "" &&
+			p.Effective.ResolvedMode != retrieval.Hybrid {
+			p.Tool.Mode = p.Effective.ResolvedMode
+			p.Tool.Fallback = "single_index"
+		}
+		p.Effective.ResolvedMode = p.Tool.Mode
+	}
+	result := ProbeResult{
+		Profile: p.Profile, Policy: p.Effective, Hash: Fingerprint(p.Effective.comparable()),
+		Trace: snapshot, Tool: p.Tool,
+	}
 	if len(p.Targets) != 1 || snapshot.SingleKB != p.Targets[0].KnowledgeBaseID {
 		return ProbeResult{}, ErrMissing
 	}
@@ -355,7 +408,8 @@ func Diagnose(s trace.Snapshot, target *types.SearchTarget, e Anchor) Diagnosis 
 				if !hit {
 					continue
 				}
-				if e.Revision != nil && stage.Kind == "materialize" && n.Out > 0 && n.Revision != *e.Revision {
+				if e.Revision != nil && stage.Kind == "materialize" && n.Out > 0 &&
+					(n.Revision == nil || *n.Revision != *e.Revision) {
 					return Diagnosis{Expected: e, Status: "stale"}
 				}
 				d.Path = append(d.Path, n.ID)

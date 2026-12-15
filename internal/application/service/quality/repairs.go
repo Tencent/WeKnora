@@ -178,6 +178,22 @@ func (s *Service) Propose(ctx context.Context, a Actor, w Write, id string, p Pr
 	})
 }
 
+// Drafts may incorporate any required version, including a control linked to
+// another submission. A surviving source in the same case is insufficient.
+func repairSourcesLive(tx *gorm.DB, a Actor, c repo.Case, rep repo.Repair) bool {
+	var tests []Member
+	if json.Unmarshal(rep.RequiredTests, &tests) != nil || len(tests) == 0 {
+		return false
+	}
+	for _, m := range tests {
+		d, err := loadTest(tx, a, m.ID, m.Rev)
+		if err != nil || d.Test.KBID != c.KBID {
+			return false
+		}
+	}
+	return true
+}
+
 // Repairs loads the case's fixes with current resource readiness.
 func (s *Service) Repairs(ctx context.Context, a Actor, id string) ([]RepairView, error) {
 	db := s.deps.Store.DB(ctx)
@@ -200,7 +216,7 @@ func (s *Service) Repairs(ctx context.Context, a Actor, id string) ([]RepairView
 	out := []RepairView{}
 	for _, r := range list {
 		current, err := targetAt(db, c, r.Kind, r.TargetRef)
-		if err != nil {
+		if err != nil || !repairSourcesLive(db, a, c, r) {
 			r.Draft = nil
 		}
 		out = append(out, RepairView{r, current})
@@ -209,7 +225,14 @@ func (s *Service) Repairs(ctx context.Context, a Actor, id string) ([]RepairView
 	return out, nil
 }
 
-func bindVerification(tx *gorm.DB, a Actor, r repo.Run, items []repo.Item) error {
+func retrievalSufficient(c repo.Case, d TestDetail) bool {
+	var spec Spec
+	return json.Unmarshal(d.Version.Spec, &spec) == nil &&
+		!allowed(c.Diagnosis, "citation", "answer") && spec.Expect.Behavior == "answer" &&
+		len(spec.Expect.Facts)+len(spec.Expect.Forbidden) == 0
+}
+
+func checkVerification(tx *gorm.DB, a Actor, r repo.Run, items []repo.Item, bind bool) error {
 	var repair repo.Repair
 	if err := lookup(
 		repo.ByID(tx.Clauses(clause.Locking{Strength: "UPDATE"}), a.Tenant, r.RepairID).Take(&repair),
@@ -231,10 +254,32 @@ func bindVerification(tx *gorm.DB, a Actor, r repo.Run, items []repo.Item) error
 	if json.Unmarshal(repair.RequiredTests, &required) != nil || len(required) == 0 {
 		return ErrConflict
 	}
+	suite, err := loadSuite(tx, a, r.SuiteID, r.SuiteRev)
+	var pinned []Member
+	if err != nil || json.Unmarshal(suite.Version.Members, &pinned) != nil {
+		return ErrConflict
+	}
 	for _, m := range required {
+		if r.Mode != "quick_answer" {
+			d, err := loadTest(tx, a, m.ID, m.Rev)
+			if err != nil {
+				return err
+			}
+			if !retrievalSufficient(c, d) {
+				return ErrConflict
+			}
+		}
+		if !slices.ContainsFunc(pinned, func(test Member) bool {
+			return test.ID == m.ID && test.Rev == m.Rev && test.Required
+		}) {
+			return ErrConflict
+		}
 		if !slices.ContainsFunc(items, func(it repo.Item) bool { return it.TestID == m.ID && it.TestRev == m.Rev }) {
 			return ErrConflict
 		}
+	}
+	if !bind {
+		return nil
 	}
 	return cas(tx, &repo.Repair{}, repair.Row, map[string]any{"verification_run_id": r.ID})
 }
@@ -293,13 +338,7 @@ func verified(tx *gorm.DB, a Actor, c repo.Case, rep repo.Repair, checked repo.R
 		if err != nil {
 			return ErrMissing
 		}
-		var spec Spec
-		if json.Unmarshal(d.Version.Spec, &spec) != nil {
-			return ErrConflict
-		}
-		if r.Mode != "quick_answer" &&
-			(allowed(c.Diagnosis, "citation", "answer") || spec.Expect.Behavior != "answer" ||
-				len(spec.Expect.Facts)+len(spec.Expect.Forbidden) > 0) {
+		if r.Mode != "quick_answer" && !retrievalSufficient(c, d) {
 			return ErrConflict
 		}
 		for _, p := range out.Pairs {
@@ -385,6 +424,9 @@ func (s *Service) TransitionRepair(ctx context.Context, a Actor, w Write, id str
 		if c.AssigneeID != a.User {
 			return Receipt{}, ErrDenied
 		}
+		if !allowed(p.To, "reverted", "stale", "rejected", "failed") && !repairSourcesLive(tx, a, c, rep) {
+			return Receipt{}, ErrMissing
+		}
 		next := map[string][]string{
 			"draft": {
 				"reviewed",
@@ -394,7 +436,7 @@ func (s *Service) TransitionRepair(ctx context.Context, a Actor, w Write, id str
 			"reviewed": {"applied", "rejected", "stale"},
 			"applying": {"applied", "failed", "stale"},
 			"applied":  {"verified", "failed", "reverted", "stale", "relabel"},
-			"verified": {"reverted", "stale"},
+			"verified": {"reverted", "stale", "reverify"},
 			"failed":   {"reverted"},
 		}
 		if !allowed(p.To, next[rep.State]...) {
@@ -420,6 +462,12 @@ func (s *Service) TransitionRepair(ctx context.Context, a Actor, w Write, id str
 					return Receipt{}, ErrConflict
 				}
 				changes["applied_rev"] = target.Revision
+			case "reverify":
+				if !allowed(c.Status, "verifying", "resolved") || target.Revision != rep.AppliedRev || !target.Ready {
+					return Receipt{}, ErrStale
+				}
+				changes["state"] = "applied"
+				changes["verification_run_id"] = ""
 			case "relabel":
 				if c.Status != "verifying" || !target.Ready || target.Revision != rep.AppliedRev {
 					return Receipt{}, ErrStale
@@ -452,6 +500,19 @@ func (s *Service) TransitionRepair(ctx context.Context, a Actor, w Write, id str
 			return Receipt{}, err
 		}
 		c.Version++
-		return Receipt{rep.ID, rep.Version + 1}, addEvent(tx, a, c, c.Status, "repair_"+p.To, rep.ID, "")
+		if err := addEvent(tx, a, c, c.Status, "repair_"+p.To, rep.ID, ""); err != nil {
+			return Receipt{}, err
+		}
+		if rep.State == "verified" && c.Status == "resolved" {
+			// Marking the actual closing repair stale or reverted invalidates its assurance.
+			reason := "repair_invalidated"
+			if p.To == "reverify" {
+				reason = "verification_requested"
+			}
+			if err := reopenVerifiedCase(tx, rep, reason); err != nil {
+				return Receipt{}, err
+			}
+		}
+		return Receipt{rep.ID, rep.Version + 1}, nil
 	})
 }

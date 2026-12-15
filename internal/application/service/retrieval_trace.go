@@ -113,7 +113,7 @@ func traceMaterialized(ctx context.Context, in []*types.IndexWithScore, out []*t
 			}
 			if n.Out = rank[n.Chunk]; n.Out > 0 {
 				row := out[n.Out-1]
-				n.Revision = row.ContentRevision
+				n.Revision = new(row.ContentRevision)
 				n.Kind = row.ChunkType
 			} else {
 				n.Reason = "outside_primary_slots"

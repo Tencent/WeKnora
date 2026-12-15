@@ -93,6 +93,12 @@ func (p *PluginSearchParallel) ActivationEvents() []types.EventType {
 func (p *PluginSearchParallel) OnEvent(ctx context.Context,
 	eventType types.EventType, chatManage *types.ChatManage, next func() *PluginError,
 ) *PluginError {
+	// History is intentionally absent on branch clones. Classify the original turn first.
+	if len(chatManage.History) > 0 || chatManage.MemoryPrompt != "" || len(chatManage.UsedMemories) > 0 ||
+		chatManage.QuotedContext != "" || chatManage.ImageDescription != "" ||
+		chatManage.WebSearchEnabled || len(chatManage.Attachments) > 0 || len(chatManage.Images) > 0 {
+		trace.Personal(ctx)
+	}
 	// Intent-based skip: query-understand step determined KB retrieval is unnecessary
 	if !chatManage.NeedsRetrieval() {
 		pipelineInfo(ctx, "SearchParallel", "skip", map[string]interface{}{
@@ -157,7 +163,11 @@ func (p *PluginSearchParallel) OnEvent(ctx context.Context,
 	errs := RunParallel(tasks...)
 
 	if len(chatManage.Entity) > 0 {
-		retrieval.Rows(ctx, "graph", entityCM.SearchResult)
+		status := "ok"
+		if entityCM.GraphDegraded {
+			status = "degraded"
+		}
+		retrieval.RowsWithStatus(ctx, "graph", status, entityCM.SearchResult)
 	}
 	if len(errs) > 0 {
 		trace.Mark(ctx, "parallel", "partial", len(tasks), len(tasks)-len(errs))

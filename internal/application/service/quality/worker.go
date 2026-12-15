@@ -58,6 +58,7 @@ func (s *Service) Start() {
 // Close stops new dispatch and waits briefly for the loop to exit.
 func (s *Service) Close() error {
 	close(s.stop)
+	s.indexes.release("")
 	select {
 	case <-s.done:
 		return nil
@@ -116,7 +117,21 @@ func (s *Service) dispatch(ctx context.Context) {
 			if r.Status != "cancelling" {
 				status, why = "failed", "disabled_or_deadline"
 			}
+			// Keep the tenant slot until an active external request has stopped or
+			// its lease has expired. The heartbeat cancels work for a cancelling run.
+			if r.Status == "cancelling" {
+				now, err := dbClock(db)
+				if err != nil {
+					continue
+				}
+				var active int64
+				if itemsFor(db, r).Where("status=? AND lease_until>?", "running", now).
+					Count(&active).Error != nil || active > 0 {
+					continue
+				}
+			}
 			_ = db.Transaction(func(tx *gorm.DB) error { return terminate(tx, r, status, why) })
+			s.indexes.release(r.ID)
 			continue
 		}
 		var items []repo.Item
@@ -309,6 +324,16 @@ func commitItem(tx *gorm.DB, it repo.Item, result Result, reason string) error {
 	return nil
 }
 
+// Once the external call has returned, an obsolete worker may acknowledge
+// cancellation only for its own lease. It can never release a replacement lease.
+func acknowledgeCancellation(db *gorm.DB, it repo.Item) {
+	repo.ByID(db.Model(&repo.Item{}), it.TenantID, it.ID).
+		Where("status=? AND lease_token=?", "running", it.LeaseToken).
+		Where("EXISTS (?)", repo.ByID(db.Model(&repo.Run{}), it.TenantID, it.RunID).
+			Select("1").Where("status=?", "cancelling")).
+		Updates(map[string]any{"status": "cancelled", "lease_token": "", "lease_until": nil, "error_code": "cancelled"})
+}
+
 // Handle claims adjacent arms and commits only while holding a valid lease.
 func (s *Service) Handle(ctx context.Context, task *asynq.Task) error {
 	var t ticket
@@ -341,9 +366,12 @@ func (s *Service) Handle(ctx context.Context, task *asynq.Task) error {
 		cancel()
 		<-done
 		if err := db.Transaction(func(tx *gorm.DB) error { return commitItem(tx, item, result, why) }); err != nil {
+			acknowledgeCancellation(db, item)
+			s.indexes.release(r.ID)
 			return nil
 		}
 		if why == "denied" || why == "stale" {
+			s.indexes.release(r.ID)
 			_ = db.Transaction(func(tx *gorm.DB) error { return terminate(tx, r, "failed", why) })
 			return nil
 		}
@@ -385,7 +413,7 @@ func (s *Service) execute(ctx context.Context, r repo.Run, it repo.Item) (Result
 	if err != nil || Fingerprint(targets) != m.Scope[it.TestID] {
 		return Result{}, "stale"
 	}
-	if ok, err := s.current(ctx, a, r); err != nil || !ok {
+	if ok, err := s.checkManifest(ctx, a, r, false); err != nil || !ok {
 		return Result{}, "stale"
 	}
 	if err := s.validateSpec(ctx, a, &spec); err != nil {
@@ -427,7 +455,10 @@ func (s *Service) execute(ctx context.Context, r repo.Run, it repo.Item) (Result
 	if _, err := loadTest(s.deps.Store.DB(ctx), a, it.TestID, it.TestRev); err != nil {
 		return Result{}, "revoked"
 	}
-	result.Config = f.hash(it.TestID)
+	if result.Tool != nil {
+		plan.Effective.ResolvedMode = result.Tool.Mode
+	}
+	result.Config = f.executionHash(plan.Effective)
 	result.Scope = m.Scope[it.TestID]
 	result.Elapsed = time.Since(started).Milliseconds()
 	if len(data(result)) > 256<<10 {

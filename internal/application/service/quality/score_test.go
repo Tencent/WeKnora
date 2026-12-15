@@ -27,3 +27,14 @@ func TestQualityAtKPreservesUnrelatedAndRepeatedRows(t *testing.T) {
 	require.Equal(t, 1., scoreAt(spec, rows, 3).Recall)
 	require.Less(t, scoreAt(spec, rows, 3).NDCG, .5)
 }
+
+func TestMergedDuplicateCannotEarnAnotherRankingGain(t *testing.T) {
+	spec := Spec{Assert: Assertion{Match: "all_groups"}, Expect: Expectation{Evidence: EvidenceSet{All: []Group{
+		{Any: []Anchor{{Document: "C"}}}, {Any: []Anchor{{Document: "D"}}},
+	}}}}
+	merged := []trace.Evidence{{Document: "C"}, {Document: "D"}}
+	once := scoreAt(spec, Ranking{merged}, 2)
+	twice := scoreAt(spec, Ranking{merged, merged}, 2)
+	require.Equal(t, 1.0, twice.Recall)
+	require.Equal(t, once.NDCG, twice.NDCG)
+}

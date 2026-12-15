@@ -3,6 +3,7 @@ package quality
 import (
 	"context"
 	"encoding/json"
+	"strconv"
 	"testing"
 
 	"github.com/stretchr/testify/require"
@@ -75,8 +76,8 @@ func TestIncidentRepairAndAnswerVerification(t *testing.T) {
 	runner := &answerFixture{generation: "policy1", text: `需经财务特批。<kb kb_id="kb" chunk_id="clause"/>`}
 	s.deps.Runner = runner
 	share := Share{Enabled: true, Target: "kb", Question: "主办方订房，超标部分可否报销？"}
-	_, err := s.SetFeedback(ctx, a, Write{"share", 0}, "s", "m", &Vote{Vote: "down", Share: share})
-	require.NoError(t, err)
+	submit := incidentSubmissions(t, s, db, a, share.Question)
+	first := submit("m")
 	inbox, err := s.Cases(ctx, a, Filter{KB: "kb"})
 	require.NoError(t, err)
 	require.Len(t, inbox.Rows, 1)
@@ -122,6 +123,9 @@ func TestIncidentRepairAndAnswerVerification(t *testing.T) {
 	}
 	test, err := s.SaveTest(ctx, a, Write{"test", 0}, "", TestInput{Spec: spec, Case: id, Source: c.Sources[0].ID})
 	require.NoError(t, err)
+	// The case remains visible if the required question's original source is withdrawn.
+	require.Equal(t, first.CaseID, submit("also").CaseID)
+	require.Len(t, view().Sources, 2)
 	members := []Member{{ID: test.ID, Rev: 1, Required: true}}
 	suite, err := s.SaveSuite(ctx, a, Write{"suite", 0}, "", SuiteInput{Name: "财务制度", KB: "kb", Members: members})
 	require.NoError(t, err)
@@ -129,6 +133,22 @@ func TestIncidentRepairAndAnswerVerification(t *testing.T) {
 		Kind: "policy", Target: "kb", Tests: members, Text: "提高召回数", Evidence: pinned,
 	})
 	require.NoError(t, err)
+	t.Run("a surviving submission cannot expose an expired draft", func(t *testing.T) {
+		tx := db.Begin()
+		require.NoError(t, tx.Error)
+		defer tx.Rollback()
+		deps := s.deps
+		deps.Store = repo.New(tx)
+		svc := New(deps)
+		require.NoError(t, tx.Exec("UPDATE messages SET deleted_at=CURRENT_TIMESTAMP WHERE id='m'").Error)
+		rows, err := svc.Repairs(ctx, a, id)
+		require.NoError(t, err)
+		require.Len(t, rows, 1)
+		require.Empty(t, rows[0].Repair.Draft)
+		_, err = svc.TransitionRepair(ctx, a, Write{"invalid-review", rows[0].Repair.Version}, rep.ID,
+			Approval{To: "reviewed", Revision: rows[0].Current.Revision})
+		require.ErrorIs(t, err, ErrMissing)
+	})
 	advance := func(to string) error {
 		list, err := s.Repairs(ctx, a, id)
 		require.NoError(t, err)
@@ -192,6 +212,23 @@ func TestIncidentRepairAndAnswerVerification(t *testing.T) {
 	_, err = s.StartRun(ctx, a, Write{"wrong-model", 0}, start)
 	require.ErrorIs(t, err, ErrInvalid)
 	start.Baseline.Model = ""
+	wrongMode := start
+	wrongMode.Mode = "retrieval"
+	_, err = s.PreviewRun(ctx, a, wrongMode)
+	require.ErrorIs(t, err, ErrConflict)
+	optional := append([]Member(nil), members...)
+	optional[0].Required = false
+	optionalInput := SuiteInput{Name: "非必测", KB: "kb", Members: optional}
+	optionalSuite, err := s.SaveSuite(ctx, a, Write{"optional", 0}, "", optionalInput)
+	require.NoError(t, err)
+	invalid := start
+	invalid.Suite, invalid.Revision = optionalSuite.ID, 1
+	_, err = s.PreviewRun(ctx, a, invalid)
+	require.ErrorIs(t, err, ErrConflict)
+	_, err = s.StartRun(ctx, a, Write{"optional-run", 0}, invalid)
+	require.ErrorIs(t, err, ErrConflict)
+	_, err = s.PreviewRun(ctx, a, start)
+	require.NoError(t, err)
 	run, err := s.StartRun(ctx, a, Write{"run", 0}, start)
 	require.NoError(t, err)
 	s.dispatch(ctx)
@@ -231,9 +268,14 @@ func TestIncidentRepairAndAnswerVerification(t *testing.T) {
 	require.ErrorIs(t, assess(review), ErrConflict)
 	review.Round = 1
 	require.NoError(t, assess(review))
-	progress, err = s.Run(ctx, a, run.ID)
-	require.NoError(t, err)
-	_, err = s.Review(ctx, a, Write{"review2", progress.Run.Version}, run.ID, items.Rows[1].ID, review)
+	// Another item can still be reviewed from the same page. Older clients
+	// without the item version must first refresh their stale run version.
+	secondWrite := Write{"review2", progress.Run.Version}
+	_, err = s.Review(ctx, a, secondWrite, run.ID, items.Rows[1].ID, review)
+	require.ErrorIs(t, err, ErrStale)
+	secondReview := review
+	secondReview.ItemVersion = items.Rows[1].Version
+	last, err := s.Review(ctx, a, secondWrite, run.ID, items.Rows[1].ID, secondReview)
 	require.NoError(t, err)
 	removeB := func() {
 		require.NoError(t, db.Exec("UPDATE messages SET deleted_at=CURRENT_TIMESTAMP WHERE id='b'").Error)
@@ -261,20 +303,86 @@ func TestIncidentRepairAndAnswerVerification(t *testing.T) {
 	require.ErrorIs(t, err, ErrConflict)
 	restoreB()
 	step("resolved", rep.ID)
-	require.Equal(t, "resolved", view().Case.Status)
-	t.Run("withdrawal reopens dependent verification", func(t *testing.T) {
+	closed := view()
+	require.Equal(t, "resolved", closed.Case.Status)
+	require.NotEmpty(t, closed.Timeline)
+	bound := closed.Timeline[0]
+	require.Equal(t, "verification_bound", bound.Action)
+	require.Equal(t, run.ID, bound.RefID)
+	require.Equal(t, "v"+strconv.Itoa(last.Version), bound.ReasonCode)
+	t.Run("request verification again after closure", func(t *testing.T) {
 		tx := db.Begin()
 		require.NoError(t, tx.Error)
 		defer tx.Rollback()
-		require.NoError(t, revokeSource(tx, source))
-		reopened, _, err := requireCase(tx, a, id)
+		deps := s.deps
+		deps.Store = repo.New(tx)
+		svc := New(deps)
+		repairs, err := svc.Repairs(ctx, a, id)
 		require.NoError(t, err)
-		require.Equal(t, "verifying", reopened.Status)
-		var repair repo.Repair
-		require.NoError(t, repo.ByID(tx, a.Tenant, rep.ID).Take(&repair).Error)
-		require.Empty(t, repair.VerificationRunID)
-		require.Equal(t, "applied", repair.State)
+		_, err = svc.TransitionRepair(ctx, a, Write{"reverify", repairs[0].Repair.Version}, rep.ID,
+			Approval{To: "reverify", Revision: repairs[0].Current.Revision})
+		require.NoError(t, err)
+		pending, err := svc.Case(ctx, a, id, false)
+		require.NoError(t, err)
+		require.Equal(t, "verifying", pending.Case.Status)
+		require.NotNil(t, pending.Case.OpenKey)
+		require.Contains(t, pending.Timeline, bound)
 	})
+	// Roll back each operation to exercise the same resolved case independently.
+	for _, tc := range []struct {
+		name, withdraw, verdict, repair, status string
+	}{
+		{"other incident withdrawn", "b", "revoked", "applied", "verifying"},
+		{"required source withdrawn", "m", "revoked", "revoked", "fixing"},
+		{"same round disagreement", "", "inconclusive", "applied", "verifying"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			tx := db.Begin()
+			require.NoError(t, tx.Error)
+			defer tx.Rollback()
+			deps := s.deps
+			deps.Store = repo.New(tx)
+			svc := New(deps)
+			if tc.withdraw != "" {
+				_, err := svc.SetFeedback(ctx, a, Write{"withdraw", 1}, "s", tc.withdraw, nil)
+				require.NoError(t, err)
+			} else {
+				other := a
+				other.User = "admin2"
+				require.NoError(t, tx.Exec(`INSERT INTO users (id,username,email,password_hash,tenant_id)
+					VALUES ('admin2','admin2','admin2','x',41)`).Error)
+				require.NoError(t, tx.Exec(`INSERT INTO tenant_members (user_id,tenant_id,role)
+					VALUES ('admin2',41,'admin')`).Error)
+				dispute := review
+				dispute.Decision = "fail"
+				dispute.ItemVersion = items.Rows[0].Version
+				w := Write{"dispute", last.Version}
+				_, err := svc.Review(ctx, other, w, run.ID, items.Rows[0].ID, dispute)
+				require.ErrorIs(t, err, ErrStale)
+				latest, err := svc.Items(ctx, other, run.ID, Filter{})
+				require.NoError(t, err)
+				require.Len(t, latest.Rows, 2)
+				require.Equal(t, items.Rows[0].ID, latest.Rows[0].ID)
+				require.Equal(t, items.Rows[0].UpdatedAt, latest.Rows[0].UpdatedAt)
+				dispute.ItemVersion = latest.Rows[0].Version
+				_, err = svc.Review(ctx, other, w, run.ID, items.Rows[0].ID, dispute)
+				require.NoError(t, err)
+			}
+			after, err := svc.Run(ctx, a, run.ID)
+			require.NoError(t, err)
+			require.Equal(t, tc.verdict, after.Run.Verdict)
+			repairs, err := svc.Repairs(ctx, a, id)
+			require.NoError(t, err)
+			require.Len(t, repairs, 1)
+			require.Equal(t, tc.repair, repairs[0].Repair.State)
+			reopened, err := svc.Case(ctx, a, id, false)
+			require.NoError(t, err)
+			require.Equal(t, tc.status, reopened.Case.Status)
+			require.NotNil(t, reopened.Case.OpenKey)
+			require.Empty(t, repairs[0].Repair.VerificationRunID)
+			require.Contains(t, reopened.Timeline, bound)
+		})
+	}
 	_, err = s.TransitionCase(
 		ctx,
 		a,

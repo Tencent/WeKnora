@@ -9,6 +9,7 @@ import (
 	"time"
 
 	"gorm.io/gorm"
+	"gorm.io/gorm/clause"
 
 	repo "github.com/Tencent/WeKnora/internal/application/repository/quality"
 	"github.com/Tencent/WeKnora/internal/logger"
@@ -52,8 +53,18 @@ type Pair struct {
 	Regression bool   `json:"regression"`
 }
 
+// ArmStats reports independent costs and human judgments for each arm.
+type ArmStats struct {
+	N       int            `json:"n"`
+	P50     int64          `json:"p50_ms"`
+	P95     int64          `json:"p95_ms"`
+	Answers *AnswerMetrics `json:"answers,omitempty"`
+}
+
 // Summary reports coverage, regressions and counts that explain each denominator.
 type Summary struct {
+	Unchanged    int                   `json:"unchanged"`
+	Arms         map[string]*ArmStats  `json:"arms,omitempty"`
 	Planned      int                   `json:"planned"`
 	Executed     int                   `json:"executed"`
 	Comparable   int                   `json:"comparable"`
@@ -91,13 +102,14 @@ type AnswerMetrics struct {
 
 // ReviewInput records the observed behavior and per-claim findings for one answer.
 type ReviewInput struct {
-	Decision  string `json:"decision"`
-	Behavior  string `json:"behavior,omitempty"`
-	Facts     []bool `json:"required_facts,omitempty"`
-	Forbidden []bool `json:"forbidden_claims,omitempty"`
-	Supported []bool `json:"supported,omitempty"`
-	Grounded  []bool `json:"grounded,omitempty"`
-	Round     int    `json:"round"`
+	ItemVersion int    `json:"item_version,omitempty"`
+	Decision    string `json:"decision"`
+	Behavior    string `json:"behavior,omitempty"`
+	Facts       []bool `json:"required_facts,omitempty"`
+	Forbidden   []bool `json:"forbidden_claims,omitempty"`
+	Supported   []bool `json:"supported,omitempty"`
+	Grounded    []bool `json:"grounded,omitempty"`
+	Round       int    `json:"round"`
 }
 
 func reviewed(result Result, spec Spec, decision ReviewInput) bool {
@@ -220,7 +232,9 @@ func summarize(
 	specs map[string]Spec,
 	reviews map[string][]repo.Review,
 ) (Summary, string, string) {
-	out := Summary{Planned: len(items), Metrics: map[string]*Aggregate{}, Reasons: map[string]int{}}
+	out := Summary{
+		Arms: map[string]*ArmStats{}, Planned: len(items), Metrics: map[string]*Aggregate{}, Reasons: map[string]int{},
+	}
 	if r.Mode == "quick_answer" {
 		out.Answers = &AnswerMetrics{}
 	}
@@ -229,6 +243,10 @@ func summarize(
 		rep int
 	}
 	pairs := map[identity]*Pair{}
+	// Only complete pairs may contribute to comparative ranking means.
+	scores := map[identity]map[string][]Score{}
+	actualConfigs := map[identity]string{}
+	byArm := map[string][]int64{}
 	var times []int64
 	status := "succeeded"
 	verdict := "passed"
@@ -244,35 +262,55 @@ func summarize(
 				Severity: spec.Severity,
 			}
 		}
+		if it.Status == "skipped" && it.ErrorCode == "no_effect" {
+			pairs[key].A, pairs[key].B = "no_effect", "no_effect"
+			continue
+		}
 		var v Result
 		if it.Status != "succeeded" || json.Unmarshal(it.Result, &v) != nil {
 			out.Failures++
 			out.Reasons[it.ErrorCode]++
 		} else {
+			if r.Purpose == "compare" && v.Tool != nil && v.Config != "" {
+				if actualConfigs[key] == v.Config {
+					pairs[key].A, pairs[key].B = "no_effect", "no_effect"
+				}
+				actualConfigs[key] = v.Config
+			}
 			out.Executed++
 			times = append(times, v.Elapsed)
+			byArm[it.Arm] = append(byArm[it.Arm], v.Elapsed)
+			stats := out.Arms[it.Arm]
+			if stats == nil {
+				stats = &ArmStats{}
+				if r.Mode == "quick_answer" {
+					stats.Answers = &AnswerMetrics{}
+				}
+				out.Arms[it.Arm] = stats
+			}
+			stats.N++
+			if stats.Answers != nil {
+				verdictOf(it, v, spec, reviews[it.ID], &Summary{Answers: stats.Answers})
+			}
 			if v.Degraded {
 				out.Degraded++
 			}
 			if v.Score.Reason != "" {
 				out.Reasons[v.Score.Reason]++
 			}
-			if spec.Assert.Match == "all_groups" || spec.Assert.Match == "any_group" {
-				for _, score := range v.AtK {
-					k := it.Arm + "@" + strconv.Itoa(score.K)
-					if out.Metrics[k] == nil {
-						out.Metrics[k] = &Aggregate{}
-					}
-					out.Metrics[k].add(score)
+			if !v.Degraded && allowed(spec.Assert.Match, "all_groups", "any_group") {
+				if scores[key] == nil {
+					scores[key] = map[string][]Score{}
 				}
+				scores[key][it.Arm] = v.AtK
 			}
+		}
+		if pairs[key].B == "no_effect" {
+			continue
 		}
 		val := verdictOf(it, v, spec, reviews[it.ID], &out)
 		if !allowed(val, "pass", "fail") {
 			val = "inconclusive"
-			out.Inconclusive++
-		} else {
-			out.Judged++
 		}
 		if it.Arm == "baseline" {
 			pairs[key].A = val
@@ -285,6 +323,12 @@ func summarize(
 		if out.Executed == 0 {
 			status = "failed"
 		}
+	}
+	for arm, durations := range byArm {
+		slices.Sort(durations)
+		stats := out.Arms[arm]
+		stats.P50 = durations[(len(durations)-1)/2]
+		stats.P95 = durations[int(math.Ceil(float64(len(durations))*.95))-1]
 	}
 	if len(times) > 0 {
 		slices.Sort(times)
@@ -299,6 +343,34 @@ func summarize(
 				continue
 			}
 			p.Required = m.Required
+			if p.B == "no_effect" {
+				out.Unchanged++
+				out.Reasons["no_effect"]++
+				if (m.Required || p.Severity == "critical") && verdict == "passed" {
+					verdict = "inconclusive"
+				}
+				out.Pairs = append(out.Pairs, *p)
+				continue
+			}
+			for _, v := range []string{p.A, p.B} {
+				if allowed(v, "pass", "fail") {
+					out.Judged++
+				} else if v != "" {
+					out.Inconclusive++
+				}
+			}
+			ranked := scores[identity{m.ID, rep}]
+			if r.Purpose != "compare" || len(ranked["baseline"]) > 0 && len(ranked["candidate"]) > 0 {
+				for arm, values := range ranked {
+					for _, score := range values {
+						k := arm + "@" + strconv.Itoa(score.K)
+						if out.Metrics[k] == nil {
+							out.Metrics[k] = &Aggregate{}
+						}
+						out.Metrics[k].add(score)
+					}
+				}
+			}
 			actual := p.A
 			if r.Purpose == "compare" {
 				actual = p.B
@@ -376,6 +448,7 @@ func report(tx *gorm.DB, a Actor, r repo.Run) (Summary, string, string, error) {
 }
 
 func (s *Service) finalize(ctx context.Context, r repo.Run) {
+	defer s.indexes.release(r.ID)
 	db := s.deps.Store.DB(ctx)
 	ctx, a, err := s.owner(ctx, r)
 	valid := false
@@ -419,11 +492,17 @@ func (s *Service) Review(ctx context.Context, a Actor, w Write, id, item string,
 		return Receipt{}, ErrInvalid
 	}
 	return s.write(ctx, a, w, "review", item, p, func(tx *gorm.DB) (Receipt, error) {
+		// Close, withdraw and review all serialize on the repair before the run.
+		var linked []repo.Repair
+		if err := repo.Scoped(tx.Clauses(clause.Locking{Strength: "UPDATE"}), a.Tenant).
+			Where("verification_run_id=?", id).Find(&linked).Error; err != nil {
+			return Receipt{}, err
+		}
 		r, err := runFor(tx, a, id, true)
 		if err != nil {
 			return Receipt{}, err
 		}
-		if w.Version != r.Version {
+		if p.ItemVersion == 0 && w.Version != r.Version {
 			return Receipt{}, ErrStale
 		}
 		if !allowed(r.Status, "succeeded", "partial") {
@@ -432,6 +511,9 @@ func (s *Service) Review(ctx context.Context, a Actor, w Write, id, item string,
 		var it repo.Item
 		if err := lookup(itemsFor(tx, r).Where("id=? AND status='succeeded'", item).Take(&it)); err != nil {
 			return Receipt{}, err
+		}
+		if p.ItemVersion != 0 && p.ItemVersion != it.Version {
+			return Receipt{}, ErrStale
 		}
 		test, err := loadTest(tx, a, it.TestID, it.TestRev)
 		if err != nil {
@@ -479,6 +561,16 @@ func (s *Service) Review(ctx context.Context, a Actor, w Write, id, item string,
 		if err := tx.Create(&review).Error; err != nil {
 			return Receipt{}, ErrConflict
 		}
+		// Keep the result's expiry anchored at execution time. Updating updated_at
+		// for a review would both extend retention and reorder cursor pages.
+		changed := repo.ByID(tx.Model(&repo.Item{}), a.Tenant, it.ID).Where("version=?", it.Version).
+			UpdateColumn("version", it.Version+1)
+		if changed.Error != nil {
+			return Receipt{}, changed.Error
+		}
+		if changed.RowsAffected != 1 {
+			return Receipt{}, ErrStale
+		}
 		out, _, verdict, err := report(tx, a, r)
 		if err != nil {
 			return Receipt{}, err
@@ -486,6 +578,16 @@ func (s *Service) Review(ctx context.Context, a Actor, w Write, id, item string,
 		var manifest Manifest
 		if json.Unmarshal(r.Manifest, &manifest) != nil || !manifest.Ready {
 			verdict = "inconclusive"
+		}
+		if verdict != "passed" && r.Purpose == "verify" && r.RepairID != "" {
+			for _, rep := range linked {
+				if rep.ID != r.RepairID || rep.State != "verified" {
+					continue
+				}
+				if err := withdrawVerification(tx, rep, "verification_disputed"); err != nil {
+					return Receipt{}, err
+				}
+			}
 		}
 		changes := map[string]any{"report": data(out), "verdict": verdict}
 		return Receipt{review.ID, r.Version + 1}, cas(tx, &repo.Run{}, r.Row, changes)
@@ -551,6 +653,9 @@ func (s *Service) Retry(ctx context.Context, a Actor, w Write, id string) (Recei
 			Arm:      v.Arm,
 			RepeatNo: v.RepeatNo,
 			Status:   "pending",
+		}
+		if v.ErrorCode == "no_effect" {
+			items[i].Status, items[i].ErrorCode = "skipped", "no_effect"
 		}
 	}
 	out, err := s.write(ctx, a, w, "retry", id, nil, func(tx *gorm.DB) (Receipt, error) {

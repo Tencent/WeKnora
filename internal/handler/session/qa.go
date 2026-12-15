@@ -901,6 +901,9 @@ func (h *Handler) setupSSEStream(reqCtx *qaRequestContext, generateTitle bool, m
 
 	asyncCtx, streamCtx.capture = h.collector.Begin(asyncCtx, reqCtx.ctx, reqCtx.session,
 		reqCtx.assistantMessage.ID, reqCtx.query, mode == qaModeAgent)
+	if reqCtx.resume != nil {
+		streamCtx.capture.Resume(reqCtx.resume.Prompt.ID)
+	}
 	streamCtx.asyncCtx = asyncCtx
 	if streamCtx.capture != nil {
 		eventBus.On(event.EventError, func(context.Context, event.Event) error { streamCtx.capture.Fail(); return nil })
@@ -2318,6 +2321,8 @@ func (h *Handler) completeStreamAssistantMessage(
 	}
 	if streamCtx.assistantMessage.IsCompleted {
 		streamCtx.capture.Finish("completed")
+	} else if streamCtx.streamHandler != nil && streamCtx.streamHandler.Suspension() != nil {
+		streamCtx.capture.Suspend(streamCtx.streamHandler.Suspension().PromptID)
 	} else {
 		streamCtx.capture.Finish("suspended")
 	}

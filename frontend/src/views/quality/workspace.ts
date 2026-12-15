@@ -1,5 +1,6 @@
 import { inject, onScopeDispose, ref, type InjectionKey } from 'vue'
-import { query, statusOf, submit, type Anchor, type Features, type Incident, type Library, type Page, type Policy, type RecordID, type Scope } from '@/api/quality'
+import { query, statusOf, submit, type Anchor, type Features, type Incident, type Library, type Page, type Policy, type RecordID, type Scope, type Member, type TestDetail } from '@/api/quality'
+import { generateUUID } from '@/api/embed'
 import { useLabels } from './useLabels'
 
 export type Tab = 'probe' | 'cases' | 'runs'
@@ -12,6 +13,11 @@ export interface Seed {
   repair?: string
   run?: string
   profile?: string
+  mode?: string
+  limit?: number
+  derived?: TestDetail
+  editTest?: string
+  requiredTests?: Member[]
   overrides?: Policy
 }
 export interface Workspace {
@@ -53,8 +59,22 @@ export function useWorkspace() {
     }
   }
   function read<T>(url: string) { return query<T>(url, signal) }
-  function send<T = RecordID>(url: string, payload: unknown, version?: number, method?: 'post' | 'put' | 'patch') {
-    return submit<T>(url, payload, { version, method, signal })
+  // An ambiguous network failure may have committed. Retry the identical intent
+  // with its original key. Keep this state local to the mounted form.
+  let pending: { intent: string; key: string } | undefined
+  async function send<T = RecordID>(url: string, payload: unknown, version?: number, method?: 'post' | 'put' | 'patch') {
+    const intent = JSON.stringify([method, url, version, payload])
+    if (pending?.intent !== intent) pending = { intent, key: generateUUID() }
+    const write = pending
+    try {
+      const response = await submit<T>(url, payload, { version, method, signal, key: write.key })
+      if (pending === write) pending = undefined
+      return response
+    } catch (e) {
+      const status = statusOf(e)
+      if (pending === write && status >= 400 && status < 500 && status !== 408) pending = undefined
+      throw e
+    }
   }
   async function list<T>(path: string, filters: Record<string, string> = {}, next = '') {
     const params = new URLSearchParams({ ...filters, kb_id: ws.kb.id, limit: '100', cursor: next })

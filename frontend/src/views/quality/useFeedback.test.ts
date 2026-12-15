@@ -16,6 +16,7 @@ function mount(t: TestContext, submit: (...args: any[]) => unknown, count = 1) {
   const compiled = f.evaluate('const { AbortController } = require("web");\n' + source, {
     vue, '@/api/quality': api, web: { AbortController },
   })
+  assert.equal(compiled.feedbackID({ id: 'unpersisted', role: 'assistant', is_completed: true, persistence_error: 'write failed' }), '')
   const chat = vue.ref({ session: 'first', identity: '中文用户' })
   const rows = vue.reactive(Array.from({ length: count }, (_, i) => ({
     id: String(i), role: 'assistant', is_completed: true,

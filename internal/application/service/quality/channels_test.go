@@ -25,9 +25,10 @@ func TestIMFeedbackBindsTheTurnToItsQuestionerAndDeduplicatesEvents(t *testing.T
 		return types.WithPrincipalAuthSource(types.WithPrincipal(ctx, p), types.AuthSourceIM)
 	}
 	owner, other := participant("提问者-"+uuid.NewString()), participant("同群其他人")
-	require.NoError(t, db.Exec(`INSERT INTO im_channel_sessions
+	const bind = `INSERT INTO im_channel_sessions
    (id,platform,user_id,chat_id,session_id,tenant_id,im_channel_id)
-   VALUES (?,'feishu','user','群聊','s',41,?)`, uuid.NewString(), ch).Error)
+   VALUES (?,'feishu','user','群聊',?,41,?)`
+	require.NoError(t, db.Exec(bind, uuid.NewString(), "s", ch).Error)
 	event := strings.Repeat("中文事件-"+uuid.NewString(), 3)
 	s.RecordIM(owner, ch, event, "s", "m")
 	s.RecordIM(owner, ch, event, "s", "m")
@@ -70,9 +71,42 @@ func TestIMFeedbackBindsTheTurnToItsQuestionerAndDeduplicatesEvents(t *testing.T
 	require.Len(t, rows, 1)
 	require.Equal(t, "withdrawn", rows[0].ShareState)
 	require.Equal(t, 2, rows[0].Version)
+
+	// /clear soft-deletes the channel binding. The next command arrives in a fresh session.
+	_, err = s.IMVote(owner, ch, "new-vote", "s", []string{"down", code, "2"})
+	require.NoError(t, err)
 	require.NoError(t, db.Exec("UPDATE im_channel_sessions SET deleted_at=CURRENT_TIMESTAMP").Error)
 	_, err = s.IMVote(owner, ch, "command7", "s", nil)
 	require.ErrorIs(t, err, ErrMissing)
+	next := uuid.NewString()
+	require.NoError(t, db.Exec(`INSERT INTO sessions (id,tenant_id,user_id,owner_auth_source)
+		VALUES (?,41,'','unknown')`, next).Error)
+	require.NoError(t, db.Exec(bind, uuid.NewString(), next, ch).Error)
+	undo := []string{"undo", code, "3"}
+	_, err = s.IMVote(other, ch, "other", next, undo)
+	require.ErrorIs(t, err, ErrMissing)
+	require.NoError(t, db.Model(&renewed).UpdateColumn("expires_at", time.Now().UTC().Add(-day)).Error)
+	_, err = s.IMVote(owner, ch, "expired", next, undo)
+	require.ErrorIs(t, err, ErrMissing)
+	require.NoError(t, db.Model(&renewed).UpdateColumn("expires_at", active.ExpiresAt).Error)
+	_, err = s.IMVote(owner, ch, "change", next, []string{"up", code, "3"})
+	require.ErrorIs(t, err, ErrMissing)
+	_, err = s.IMVote(owner, ch, "stale", next, []string{"undo", code, "2"})
+	require.ErrorIs(t, err, ErrStale)
+	_, err = s.IMVote(owner, ch, "after-clear", next, undo)
+	require.NoError(t, err)
+	_, err = s.IMVote(owner, ch, "restore", next, []string{"down", code, "4"})
+	require.ErrorIs(t, err, ErrMissing)
+	require.NoError(t, db.Find(&rows).Error)
+	require.Len(t, rows, 1)
+	require.Equal(t, active.ID, rows[0].ID)
+	require.Equal(t, "s", rows[0].SessionID)
+	require.Empty(t, rows[0].Vote)
+	require.Equal(t, "withdrawn", rows[0].ShareState)
+	require.Equal(t, 4, rows[0].Version)
+	var op repo.Operation
+	require.NoError(t, db.Where("operation=?", "withdraw_im").Order("created_at DESC").Take(&op).Error)
+	require.Equal(t, rows[0].Version, op.ResultVersion)
 }
 
 func TestEmbedFeedbackBoundVisitorDoesNotTrustHeaderOrSessionAlone(t *testing.T) {

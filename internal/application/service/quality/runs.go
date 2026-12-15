@@ -28,6 +28,8 @@ type IndexPlan struct {
 
 // Arm defines one side of a retrieval or answer experiment.
 type Arm struct {
+	Mode      string     `json:"mode,omitempty"`
+	Limit     int        `json:"limit,omitempty"`
 	Source    string     `json:"source,omitempty"`
 	Overrides Overrides  `json:"overrides"`
 	Model     string     `json:"answer_model_id,omitempty"`
@@ -57,7 +59,11 @@ type Frozen struct {
 }
 
 func (f Frozen) hash(id string) string {
-	return Fingerprint([]any{f.Effective[id], f.Index, f.Model, f.Generation})
+	return f.executionHash(f.Effective[id])
+}
+
+func (f Frozen) executionHash(p Policy) string {
+	return Fingerprint([]any{p.comparable(), f.Index, f.Model, f.Generation})
 }
 
 func validateRun(a Actor, in *RunInput) error {
@@ -93,6 +99,9 @@ func validateRun(a Actor, in *RunInput) error {
 	for _, arm := range []*Arm{&in.Baseline, in.Candidate} {
 		if arm == nil {
 			continue
+		}
+		if (in.Profile != retrieval.AgentTool || in.Purpose == "verify") && (arm.Mode != "" || arm.Limit != 0) {
+			return ErrInvalid
 		}
 		if !allowed(arm.Source, "", "current") ||
 			(arm.Model != "") != (in.Mode == "quick_answer" && in.Purpose == "compare") ||
@@ -213,7 +222,7 @@ func (s *Service) prepare(ctx context.Context, a Actor, p RunInput) (repo.Run, [
 			cfg, ignored, err := s.ResolvePolicy(
 				ctx,
 				a.Tenant,
-				Probe{Profile: p.Profile, Overrides: f.Overrides},
+				Probe{Profile: p.Profile, Scope: spec.Scope, Overrides: f.Overrides, Mode: f.Mode, Limit: f.Limit},
 				targets.HasRecallThresholdOverride(),
 			)
 			if err != nil {
@@ -227,7 +236,12 @@ func (s *Service) prepare(ctx context.Context, a Actor, p RunInput) (repo.Run, [
 				models = append(models, cfg.RerankModelID)
 			}
 		}
-		if len(frozen) == 1 || frozen[0].hash(m.ID) != frozen[1].hash(m.ID) {
+		// Persist both placeholders for revocation and report lineage. The worker
+		// dispatches neither side when this question sees identical settings.
+		status, reason := "pending", ""
+		if len(frozen) == 2 && frozen[0].hash(m.ID) == frozen[1].hash(m.ID) {
+			status, reason = "skipped", "no_effect"
+		} else {
 			effects++
 		}
 		for rep := 1; rep <= p.Repeat; rep++ {
@@ -242,7 +256,7 @@ func (s *Service) prepare(ctx context.Context, a Actor, p RunInput) (repo.Run, [
 						TestRev:  m.Rev,
 						Arm:      arm,
 						RepeatNo: rep,
-						Status:   "pending",
+						Status:   status, ErrorCode: reason,
 					},
 				)
 			}
@@ -263,7 +277,6 @@ func (s *Service) prepare(ctx context.Context, a Actor, p RunInput) (repo.Run, [
 	if effects == 0 {
 		r.Status = "succeeded"
 		r.Verdict = "no_effect"
-		items = nil
 	}
 	now := time.Now().UTC()
 	r.ExpiresAt = now.Add(90 * day)
@@ -275,8 +288,32 @@ func createRun(tx *gorm.DB, a Actor, r repo.Run, items []repo.Item) (Receipt, er
 	if !owned(tx, a.Tenant, r.KBID) {
 		return Receipt{}, ErrMissing
 	}
+	// Serialize admission with withdrawal and recheck consent inside this transaction.
+	// Even all-skipped runs keep their pinned lineage for later revocation.
+	pinned := map[string]int{}
+	for _, it := range items {
+		pinned[it.TestID] = it.TestRev
+	}
+	ids := make([]string, 0, len(pinned))
+	for id := range pinned {
+		ids = append(ids, id)
+	}
+	slices.Sort(ids)
+	for _, id := range ids {
+		var v repo.TestVersion
+		if err := repo.Scoped(tx.Clauses(clause.Locking{Strength: "UPDATE"}), a.Tenant).
+			Where("test_id=? AND rev=? AND revoked_at IS NULL", id, pinned[id]).Take(&v).Error; err != nil {
+			return Receipt{}, ErrMissing
+		}
+		if v.SourceID != "" {
+			d, err := loadTest(tx, a, id, pinned[id])
+			if err != nil || d.Test.KBID != r.KBID {
+				return Receipt{}, ErrMissing
+			}
+		}
+	}
 	if r.RepairID != "" {
-		if err := bindVerification(tx, a, r, items); err != nil {
+		if err := checkVerification(tx, a, r, items, true); err != nil {
 			return Receipt{}, err
 		}
 	}
@@ -305,6 +342,55 @@ func createRun(tx *gorm.DB, a Actor, r repo.Run, items []repo.Item) (Receipt, er
 		}
 	}
 	return Receipt{r.ID, r.Version}, nil
+}
+
+// RunPreview shows the exact settings after scope overrides, without reserving
+// a run slot, binding a repair or issuing any model requests.
+type RunPreview struct {
+	Planned    int     `json:"planned"`
+	Executable int     `json:"executable"`
+	Unchanged  int     `json:"unchanged"`
+	Ready      bool    `json:"ready"`
+	Baseline   Frozen  `json:"baseline"`
+	Candidate  *Frozen `json:"candidate,omitempty"`
+}
+
+// PreviewRun validates the request without persisting or executing the plan.
+func (s *Service) PreviewRun(ctx context.Context, a Actor, p RunInput) (RunPreview, error) {
+	var out RunPreview
+	if err := validateRun(a, &p); err != nil {
+		return out, err
+	}
+	r, items, err := s.prepare(isolated(ctx), a, p)
+	if err != nil {
+		return out, err
+	}
+	if r.RepairID != "" {
+		if err := s.deps.Store.DB(ctx).Transaction(func(tx *gorm.DB) error {
+			return checkVerification(tx, a, r, items, false)
+		}); err != nil {
+			return out, err
+		}
+	}
+	var manifest Manifest
+	if json.Unmarshal(r.Manifest, &manifest) != nil || json.Unmarshal(r.Baseline, &out.Baseline) != nil {
+		return out, ErrConflict
+	}
+	out.Ready = manifest.Ready
+	out.Planned = len(out.Baseline.Effective) * p.Repeat
+	if p.Candidate != nil {
+		if json.Unmarshal(r.Candidate, &out.Candidate) != nil {
+			return out, ErrConflict
+		}
+		out.Planned *= 2
+	}
+	for _, item := range items {
+		if item.Status == "pending" {
+			out.Executable++
+		}
+	}
+	out.Unchanged = (out.Planned - out.Executable) / 2
+	return out, nil
 }
 
 // StartRun persists the evaluation plan and reserves its tenant slot.
@@ -416,8 +502,9 @@ func (s *Service) Runs(ctx context.Context, a Actor, f Filter) (Page[repo.Run], 
 
 // Progress reports the current run and counts by item status.
 type Progress struct {
-	Run    repo.Run       `json:"run"`
-	Counts map[string]int `json:"counts"`
+	Questions map[string]string `json:"questions,omitempty"`
+	Run       repo.Run          `json:"run"`
+	Counts    map[string]int    `json:"counts"`
 }
 
 // Run returns the current evaluation state with its authorized report.
@@ -438,10 +525,40 @@ func (s *Service) Run(ctx context.Context, a Actor, id string) (Progress, error)
 		Scan(&stats).
 		Error
 	out := Progress{Run: r, Counts: map[string]int{}}
+	// Only enrich this response. Never persist shared question text in the report.
+	// runFor above masks the whole report when any current consent has expired.
+	if err == nil && len(r.Report) > 0 && r.Status != "revoked" {
+		var previews []struct {
+			TestID string
+			Spec   []byte
+		}
+		err = db.Table("quality_run_items AS i").Select("DISTINCT i.test_id,v.spec").
+			Joins("JOIN quality_test_versions AS v ON v.test_id=i.test_id "+
+				"AND v.tenant_id=i.tenant_id AND v.rev=i.test_rev").
+			Where("i.tenant_id=? AND i.run_id=? AND i.updated_at>? AND v.revoked_at IS NULL",
+				a.Tenant, r.ID, time.Now().UTC().Add(-30*day)).
+			Scan(&previews).Error
+		if err != nil {
+			return Progress{}, err
+		}
+		out.Questions = map[string]string{}
+		for _, preview := range previews {
+			out.Questions[preview.TestID] = questionPreview(preview.Spec)
+		}
+	}
 	for _, stat := range stats {
 		out.Counts[stat.Status] = stat.Total
 	}
 	return out, err
+}
+
+func questionPreview(spec []byte) string {
+	var preview struct{ Question string }
+	if json.Unmarshal(spec, &preview) != nil {
+		return ""
+	}
+	text := []rune(preview.Question)
+	return string(text[:min(len(text), 96)])
 }
 
 // Items redacts expired results and checks the current test source before display.
@@ -454,6 +571,12 @@ func (s *Service) Items(ctx context.Context, a Actor, id string, f Filter) (Page
 	q := repo.Scoped(db, a.Tenant).Where("run_id=?", id)
 	if f.State != "" {
 		q = q.Where("status=?", f.State)
+	}
+	if f.Test != "" {
+		q = q.Where("test_id=?", f.Test)
+	}
+	if f.Repeat != 0 {
+		q = q.Where("repeat_no=?", f.Repeat)
 	}
 	out, err := page(q, f, func(it repo.Item) repo.Row { return it.Row })
 	if err != nil {
@@ -479,7 +602,7 @@ func (s *Service) Items(ctx context.Context, a Actor, id string, f Filter) (Page
 		}
 	}
 	for i, v := range out.Rows {
-		if _, err := loadTest(
+		if detail, err := loadTest(
 			db,
 			a,
 			v.TestID,
@@ -490,6 +613,7 @@ func (s *Service) Items(ctx context.Context, a Actor, id string, f Filter) (Page
 			out.Rows[i].ErrorCode = "unavailable"
 		} else {
 			out.Rows[i].ReviewRound = rounds[v.ID]
+			out.Rows[i].Question = questionPreview(detail.Version.Spec)
 		}
 	}
 	s.audit(ctx, a, "run_items", id)

@@ -1,6 +1,6 @@
 <template>
   <div class="retrieval-settings">
-    <h2 class="settings-title">{{ t('retrievalSettings.title') }} <QualityEntry v-if="canEdit" /></h2>
+    <h2 class="settings-title">{{ t('retrievalSettings.title') }} <QualityEntry v-if="canEdit" :kb-id="kbId" @click="emit('openQuality')" /></h2>
     <div class="settings-tabs" role="tablist" :aria-label="t('retrievalSettings.title')">
       <button v-for="(tab, index) in tabs" :id="`retrieval-tab-${tab.key}`" :key="tab.key"
         type="button" class="settings-tab" :class="{ 'is-active': activeTab === tab.key }"
@@ -157,6 +157,8 @@ import {
 } from '@/api/retrieval'
 import { useAuthStore } from '@/stores/auth'
 
+defineProps<{ kbId?: string }>()
+const emit = defineEmits<{ openQuality: [] }>()
 const { t } = useI18n()
 const authStore = useAuthStore()
 const activeTab = ref('recall')

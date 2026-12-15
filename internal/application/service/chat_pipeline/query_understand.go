@@ -94,9 +94,13 @@ func (p *PluginQueryUnderstand) OnEvent(ctx context.Context,
 		historyList = p.loadHistory(ctx, chatManage)
 	}
 
+	if len(historyList) > 0 {
+		trace.Personal(ctx)
+	}
 	// --- Select the appropriate model ---
 	rewriteModel, useImages := p.selectModel(ctx, chatManage, hasImages)
 	if rewriteModel == nil {
+		trace.Mark(ctx, "rewrite", "degraded", 1, 0)
 		pipelineError(ctx, "QueryUnderstand", "get_model", map[string]interface{}{
 			"session_id": chatManage.SessionID,
 		})
@@ -131,6 +135,7 @@ func (p *PluginQueryUnderstand) OnEvent(ctx context.Context,
 		Thinking:            &thinking,
 	})
 	if err != nil {
+		trace.Mark(ctx, "rewrite", "degraded", 1, 0)
 		pipelineError(ctx, "QueryUnderstand", "model_call", map[string]interface{}{
 			"session_id": chatManage.SessionID,
 			"error":      err.Error(),
@@ -139,7 +144,9 @@ func (p *PluginQueryUnderstand) OnEvent(ctx context.Context,
 	}
 
 	// --- Parse structured output ---
-	p.parseOutput(chatManage, response.Content)
+	if response == nil || !p.parseOutput(chatManage, response.Content) {
+		trace.Mark(ctx, "rewrite", "degraded", 1, 0)
+	}
 
 	// Persist image description asynchronously — this DB write does not affect
 	// the current pipeline result, so it can run in the background.
@@ -386,10 +393,10 @@ func (p *PluginQueryUnderstand) memoryBackground(ctx context.Context, chatManage
 // image description from the model's structured JSON output.
 //
 // Expected format: {"rewrite_query":"...","intent":"kb_search","image_description":"..."}
-func (p *PluginQueryUnderstand) parseOutput(chatManage *types.ChatManage, raw string) {
+func (p *PluginQueryUnderstand) parseOutput(chatManage *types.ChatManage, raw string) bool {
 	content := strings.TrimSpace(raw)
 	if content == "" {
-		return
+		return false
 	}
 
 	output, ok := parseStructuredQueryOutput(content)
@@ -404,10 +411,11 @@ func (p *PluginQueryUnderstand) parseOutput(chatManage *types.ChatManage, raw st
 		}
 		chatManage.Intent = output.Intent
 		chatManage.ImageDescription = strings.TrimSpace(output.ImageDescription)
-		return
+		return true
 	}
 
 	// On parse failure, keep the original query and intent.
+	return false
 }
 
 // salvageFieldPattern captures a JSON string field and its value, closed or

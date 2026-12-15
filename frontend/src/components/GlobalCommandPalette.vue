@@ -33,7 +33,7 @@
                 :aria-label="t('commandPalette.hotkey.esc')" @click="settingsVisible = false">
                 <t-icon name="close" size="16px" />
               </button>
-              <RetrievalSettings />
+              <RetrievalSettings :kb-id="activeKbScope?.id" @open-quality="commandPaletteStore.closePalette()" />
             </div>
           </template>
         </t-popup>

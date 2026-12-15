@@ -28,22 +28,25 @@ type (
 
 	// Result records observations for one arm without changing the test specification.
 	Result struct {
-		Config   string  `json:"config_hash"`
-		Scope    string  `json:"scope_hash"`
-		Elapsed  int64   `json:"elapsed_ms"`
-		Calls    int     `json:"retrieval_calls"`
-		Score    Score   `json:"score"`
-		AtK      []Score `json:"at_k,omitempty"`
-		Rows     Ranking `json:"rows,omitempty"`
-		Answer   *Answer `json:"answer,omitempty"`
-		Degraded bool    `json:"degraded,omitempty"`
+		Stages   []StageResult  `json:"stages,omitempty"`
+		Tool     *ToolExecution `json:"tool,omitempty"`
+		Config   string         `json:"config_hash"`
+		Scope    string         `json:"scope_hash"`
+		Elapsed  int64          `json:"elapsed_ms"`
+		Calls    int            `json:"retrieval_calls"`
+		Score    Score          `json:"score"`
+		AtK      []Score        `json:"at_k,omitempty"`
+		Rows     Ranking        `json:"rows,omitempty"`
+		Answer   *Answer        `json:"answer,omitempty"`
+		Degraded bool           `json:"degraded,omitempty"`
 	}
 )
 
 func matches(e Anchor, row []trace.Evidence) bool {
 	return slices.ContainsFunc(row, func(n trace.Evidence) bool {
 		return n.Document == e.Document &&
-			(e.Chunk == "" || n.Chunk == e.Chunk && (e.Revision == nil || n.Revision == *e.Revision))
+			(e.Chunk == "" || n.Chunk == e.Chunk &&
+				(e.Revision == nil || n.Revision != nil && *n.Revision == *e.Revision))
 	})
 }
 
@@ -61,7 +64,6 @@ func scoreAt(spec Spec, rows Ranking, k int) Score {
 		gt[i] = i + 1
 	}
 	input := types.MetricInput{RetrievalGT: [][]int{gt}}
-	credited := map[int]bool{}
 	for i, row := range rows[:min(k, len(rows))] {
 		label := -i - 1
 		for j, g := range groups {
@@ -70,10 +72,9 @@ func scoreAt(spec Spec, rows Ranking, k int) Score {
 			}
 			if !slices.Contains(s.Covered, j+1) {
 				s.Covered = append(s.Covered, j+1)
-			}
-			if !credited[j] && label < 0 {
-				credited[j] = true
-				label = j + 1
+				if label < 0 {
+					label = j + 1
+				}
 			}
 		}
 		input.RetrievalIDs = append(input.RetrievalIDs, label)
@@ -156,9 +157,38 @@ func orderedRows(snapshot trace.Snapshot, kind string) (Ranking, string) {
 	return rows, ""
 }
 
+// StageResult compares ranked evidence without persisting private trace nodes.
+type StageResult struct {
+	Kind    string `json:"kind"`
+	Status  string `json:"status"`
+	Output  int    `json:"output_count"`
+	Ranking string `json:"ranking_hash"`
+}
+
+func stageResults(s trace.Snapshot) []StageResult {
+	var stages []StageResult
+	for _, call := range s.Calls {
+		for _, stage := range call.Stages {
+			// Branch IDs and timings vary between executions. Compare only the
+			// observed ranks and evidence, without treating scheduling as a change.
+			var ranked []string
+			for _, node := range stage.Nodes {
+				if node.Out > 0 {
+					ranked = append(ranked, Fingerprint([]any{node.Out, node.Evidence}))
+				}
+			}
+			slices.Sort(ranked)
+			stages = append(stages, StageResult{stage.Kind, stage.Status, stage.Output, Fingerprint(ranked)})
+		}
+	}
+	return stages
+}
+
 func evaluate(spec Spec, p ProbeResult, ks []int) Result {
 	rows, why := orderedRows(p.Trace, spec.Assert.Stage)
-	result := Result{Config: p.Hash, Calls: len(p.Trace.Calls), Rows: rows}
+	result := Result{
+		Config: p.Hash, Tool: p.Tool, Calls: len(p.Trace.Calls), Rows: rows, Stages: stageResults(p.Trace),
+	}
 	if why != "" {
 		result.Score = Score{K: spec.Assert.K, Verdict: "inconclusive", Reason: why}
 		result.Degraded = why == "partial_trace" || why == "degraded"

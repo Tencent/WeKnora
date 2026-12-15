@@ -208,6 +208,7 @@ func (Run) TableName() string { return "quality_runs" }
 // Item represents one execution of one question, arm and repetition.
 type Item struct {
 	Row
+	Question    string     `json:"question,omitempty" gorm:"-"`
 	ReviewRound int        `json:"review_round,omitempty" gorm:"-"`
 	RunID       string     `json:"run_id" gorm:"column:run_id"`
 	TestID      string     `json:"test_id" gorm:"column:test_id"`

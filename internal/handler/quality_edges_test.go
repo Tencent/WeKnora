@@ -187,6 +187,7 @@ func TestQualityEdges(t *testing.T) {
 			t.Run("withdraw", f.withdraw)
 			t.Run("transfer", f.transfer)
 			t.Run("versions", f.versions)
+			t.Run("derived", f.derived)
 			t.Run("logout", f.logout)
 		})
 	}
@@ -404,31 +405,32 @@ func (f *qualityHTTP) withdraw(t *testing.T) {
 	checkQuality(t, f.request(f.other, "PATCH", detail, "triage", 1, triage), 404)
 }
 
+func (f *qualityHTTP) postVersion(t *testing.T, path, key string, version int, input string) quality.Receipt {
+	t.Helper()
+	response := f.request(f.other, "POST", path, key, version, input)
+	var envelope struct {
+		Data quality.Receipt `json:"data"`
+	}
+	require.NoError(t, json.Unmarshal([]byte(checkQuality(t, response, 200)), &envelope))
+	require.NotEmpty(t, envelope.Data.ID)
+	require.Equal(t, version+1, envelope.Data.Version)
+	return envelope.Data
+}
+
 // This chain uses the real DTO decoder, ETags and database primary keys.
 func (f *qualityHTTP) versions(t *testing.T) {
-	post := func(path, key string, version int, input string) quality.Receipt {
-		t.Helper()
-		response := f.request(f.other, "POST", path, key, version, input)
-		var envelope struct {
-			Data quality.Receipt `json:"data"`
-		}
-		require.NoError(t, json.Unmarshal([]byte(checkQuality(t, response, 200)), &envelope))
-		require.NotEmpty(t, envelope.Data.ID)
-		require.Equal(t, version+1, envelope.Data.Version)
-		return envelope.Data
-	}
 	body := `{"question":"差旅提问","scope":{"knowledge_base_ids":["kb"]},"expect":{"behavior":"clarify"},
  "cohort":"holdout","severity":"normal"}`
-	test := post("/tests", "first-test", 0, body)
+	test := f.postVersion(t, "/tests", "first-test", 0, body)
 	members := fmt.Sprintf(`{"name":"多语言问答","kb_id":"kb","members":[{"test_id":%q,"rev":1,"required":true}]}`, test.ID)
-	suite := post("/suites", "first-suite", 0, members)
+	suite := f.postVersion(t, "/suites", "first-suite", 0, members)
 	next := strings.Replace(body, "差旅提问", "问题二", 1)
 	path := "/tests/" + test.ID + "/versions"
-	require.Equal(t, test.ID, post(path, "second-test", 1, next).ID)
+	require.Equal(t, test.ID, f.postVersion(t, path, "second-test", 1, next).ID)
 	checkQuality(t, f.request(f.other, "POST", path, "stale-test", 1, body), 412)
 	suitePath := "/suites/" + suite.ID + "/versions"
 	input := strings.Replace(members, `"rev":1`, `"rev":2`, 1)
-	require.Equal(t, suite.ID, post(suitePath, "second-suite", 1, input).ID)
+	require.Equal(t, suite.ID, f.postVersion(t, suitePath, "second-suite", 1, input).ID)
 	require.Contains(t, checkQuality(t, f.request(f.other, "GET", "/tests/"+test.ID+"?rev=1", "", 0, ""), 200), "差旅提问")
 	require.Contains(t, checkQuality(t, f.request(f.other, "GET", "/tests/"+test.ID, "", 0, ""), 200), "问题二")
 	require.Contains(
@@ -436,4 +438,62 @@ func (f *qualityHTTP) versions(t *testing.T) {
 		checkQuality(t, f.request(f.other, "GET", "/suites/"+suite.ID+"?rev=1", "", 0, ""), 200),
 		`"rev":1`,
 	)
+}
+
+func (f *qualityHTTP) derived(t *testing.T) {
+	path := f.turn(t)
+	checkQuality(t, f.request(f.auth, "PUT", path, "share-original", 0, sharedVote), 200)
+	src := f.source(t)
+	const input = `{"question":"住宿上限是多少？","scope":{"knowledge_base_ids":["kb"]},
+		"expect":{"behavior":"clarify"},"cohort":"incident","severity":"normal",%s}`
+	link := fmt.Sprintf(`"case_id":%q,"source_id":%q`, src.CaseID, src.ID)
+	original := f.postVersion(t, "/tests", "original", 0, fmt.Sprintf(input, link))
+
+	// A report can supply just the pinned question, without copying case or source IDs.
+	derive := func(rev int) string {
+		return fmt.Sprintf(input, fmt.Sprintf(`"derived_from":{"test_id":%q,"rev":%d}`, original.ID, rev))
+	}
+	body := derive(original.Version)
+	checkQuality(t, f.request(f.auth, "POST", "/tests", "viewer", 0, body), 403)
+	derived := f.postVersion(t, "/tests", "derived", 0, body)
+	require.NotEqual(t, original.ID, derived.ID)
+	checkQuality(t, f.request(f.other, "POST", "/tests", "unpinned", 0, derive(0)), 400)
+	checkQuality(t, f.request(f.other, "POST", "/tests", "missing-rev", 0, derive(original.Version+1)), 404)
+	for _, id := range []string{original.ID, derived.ID} {
+		res := checkQuality(t, f.request(f.other, "GET", "/tests/"+id+"?rev=1", "", 0, ""), 200)
+		require.Contains(t, res, `"case_id":"`+src.CaseID+`"`)
+		require.Contains(t, res, `"source_id":"`+src.ID+`"`)
+	}
+	// The authorized question preview is response-only and invalidated with the report,
+	// including an all-skipped comparison that never acquired a worker slot.
+	until := time.Now().UTC().Add(time.Hour)
+	run := repo.Run{
+		Row: repo.NewRow(41), KBID: "kb", Status: "succeeded", Verdict: "inconclusive",
+		Report: types.JSON("{}"), ExpiresAt: until, Deadline: until,
+	}
+	require.NoError(t, f.db.Create(&run).Error)
+	for _, arm := range []string{"baseline", "candidate"} {
+		row := repo.Item{
+			Row: repo.NewRow(41), RunID: run.ID, TestID: derived.ID, TestRev: 1,
+			Status: "skipped", ErrorCode: "no_effect", Arm: arm, RepeatNo: 3,
+		}
+		require.NoError(t, f.db.Create(&row).Error)
+	}
+	url := "/runs/" + run.ID
+	pair := url + "/items?test_id=" + derived.ID + "&repeat_no=3"
+	for _, link := range []string{url, pair} {
+		res := checkQuality(t, f.request(f.other, "GET", link, "", 0, ""), 200)
+		require.Contains(t, res, "住宿上限是多少")
+	}
+	checkQuality(t, f.request(f.auth, "DELETE", path, "withdraw-original", 1, ""), 200)
+	for _, link := range []string{url, pair} {
+		res := checkQuality(t, f.request(f.other, "GET", link, "", 0, ""), 200)
+		require.NotContains(t, res, "住宿上限是多少")
+	}
+	for _, id := range []string{original.ID, derived.ID} {
+		checkQuality(t, f.request(f.other, "GET", "/tests/"+id+"?rev=1", "", 0, ""), 404)
+	}
+	for _, key := range []string{"derived", "derive-again"} {
+		checkQuality(t, f.request(f.other, "POST", "/tests", key, 0, body), 404)
+	}
 }

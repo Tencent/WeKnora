@@ -7,11 +7,11 @@ interface Context {
   embed?: Channel
   withdrawOnly?: boolean
 }
-type Row = { role?: string; id?: unknown; assistant_message_id?: unknown; is_completed?: boolean; steerForked?: boolean; run_state?: string }
+type Row = { role?: string; id?: unknown; assistant_message_id?: unknown; is_completed?: boolean; steerForked?: boolean; run_state?: string; persistence_error?: string }
 
 export function feedbackID(m: Row) {
   const id = m.assistant_message_id || m.id
-  return typeof id === 'string' && id.length <= 36 && m.role === 'assistant' && m.is_completed && !m.steerForked && !m.run_state ? id : ''
+  return typeof id === 'string' && id.length <= 36 && m.role === 'assistant' && m.is_completed && !m.steerForked && !m.run_state && !m.persistence_error ? id : ''
 }
 
 export const answerFeedback: InjectionKey<ReturnType<typeof provideFeedback>> = Symbol('answerFeedback')

@@ -148,6 +148,15 @@ func (a *qualityAdapter) tool(ctx context.Context, p quality.Plan) ([]*types.Sea
 	if err != nil || result == nil || !result.Success {
 		return nil, quality.ErrUnavailable
 	}
+	// Never copy arbitrary backend errors, tool text or provider metadata into a report.
+	if mode, ok := result.Data["mode"].(string); ok && p.Tool != nil && mode != p.Tool.Requested {
+		switch mode {
+		case retrieval.Semantic:
+			p.Tool.Mode, p.Tool.Fallback = mode, "no_keyword_index"
+		case retrieval.Keyword:
+			p.Tool.Mode, p.Tool.Fallback = mode, "vector_unavailable"
+		}
+	}
 	return results, nil
 }
 

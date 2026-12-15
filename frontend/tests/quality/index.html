@@ -1,0 +1,32 @@
+<!doctype html>
+<html lang="zh-CN">
+<head><meta charset="UTF-8"><title>Retrieval studio browser tests</title></head>
+<body>
+  <div id="app"></div>
+  <script type="module">
+    import { createApp } from 'vue'
+    import { createPinia } from 'pinia'
+    import { createMemoryHistory, createRouter, RouterView } from 'vue-router'
+    import i18n, { setI18nLanguage } from '@/i18n'
+    import { useAuthStore } from '@/stores/auth'
+    import Studio from '@/views/quality/Studio.vue'
+
+    const router = createRouter({
+      history: createMemoryHistory(),
+      routes: [
+        { path: '/', name: 'quality', component: Studio },
+        { path: '/libraries', name: 'knowledgeBaseList', component: RouterView },
+        { path: '/libraries/:kbId', name: 'knowledgeBaseDetail', component: RouterView },
+      ],
+    })
+    const app = createApp(RouterView).use(createPinia()).use(i18n).use(router)
+    useAuthStore().$patch({
+      token: 'fixture', user: { id: '评审员' }, tenant: { id: 42 },
+      memberships: [{ tenant_id: 42, role: 'admin' }],
+    })
+    await setI18nLanguage('zh-CN')
+    await router.isReady()
+    app.mount('#app')
+  </script>
+</body>
+</html>

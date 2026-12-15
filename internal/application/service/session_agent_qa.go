@@ -384,6 +384,11 @@ func (s *sessionService) AgentQA(
 		engine.SetContextCheckpointSink(messageCheckpointSink{repo: s.messageRepo, sessionID: sessionID})
 	}
 
+	// A first turn can already contain private context supplied outside the query.
+	if len(req.ImageURLs) > 0 || req.ImageDescription != "" || req.QuotedContext != "" ||
+		len(req.Attachments) > 0 || len(stagedAttachments) > 0 {
+		trace.Personal(ctx)
+	}
 	var agentQuery string
 	var agentImageURLs []string
 	if req.Resume == nil {

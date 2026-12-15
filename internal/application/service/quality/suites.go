@@ -52,9 +52,10 @@ type Spec struct {
 // TestInput describes the next revision of a regression question.
 type TestInput struct {
 	Spec
-	Case        string `json:"case_id,omitempty"`
-	Source      string `json:"source_id,omitempty"`
-	Independent bool   `json:"independently_rewritten,omitempty"`
+	Derived     *Member `json:"derived_from,omitempty"`
+	Case        string  `json:"case_id,omitempty"`
+	Source      string  `json:"source_id,omitempty"`
+	Independent bool    `json:"independently_rewritten,omitempty"`
 }
 
 // Member pins a question revision and its required status.
@@ -167,6 +168,21 @@ func (s *Service) SaveTest(ctx context.Context, a Actor, w Write, id string, p T
 		if !owned(tx, a.Tenant, kb) {
 			return Receipt{}, ErrMissing
 		}
+		// A copied question is pinned to the exact version displayed in the report.
+		// Re-read its consent in this transaction, including when a form was left open.
+		if parent := p.Derived; parent != nil {
+			if id != "" || parent.Rev < 1 || parent.ID == "" || len(parent.ID) > 36 || p.Independent {
+				return Receipt{}, ErrInvalid
+			}
+			src, err := loadTest(tx, a, parent.ID, parent.Rev)
+			if err != nil || src.Test.KBID != kb {
+				return Receipt{}, ErrMissing
+			}
+			if p.Case != "" && p.Case != src.Test.CaseID || p.Source != "" && p.Source != src.Version.SourceID {
+				return Receipt{}, ErrConflict
+			}
+			p.Case, p.Source = src.Test.CaseID, src.Version.SourceID
+		}
 		var test repo.Test
 		if id != "" {
 			if err := lookup(repo.ByID(tx, a.Tenant, id).Where("kb_id=?", kb).Take(&test)); err != nil {
@@ -175,25 +191,25 @@ func (s *Service) SaveTest(ctx context.Context, a Actor, w Write, id string, p T
 			if test.Version != w.Version {
 				return Receipt{}, ErrStale
 			}
-			if test.CaseID != p.Case || test.State == "revoked" {
+			current, err := loadTest(tx, a, id, test.CurrentRev)
+			if err != nil {
+				return Receipt{}, err
+			}
+			if test.CaseID != p.Case || test.State == "revoked" ||
+				p.Source != current.Version.SourceID || p.Independent {
 				return Receipt{}, ErrConflict
 			}
 		}
 		source := p.Source
-		if p.Case != "" {
-			c, sources, err := requireCase(tx, a, p.Case)
-			if err != nil || c.KBID != kb {
-				return Receipt{}, ErrMissing
-			}
-			i := slices.IndexFunc(sources, func(src repo.Source) bool { return src.ID == source })
-			if i < 0 {
+		if p.Case != "" && (source != "" || id == "" && p.Derived == nil) {
+			if !authorizedSource(tx, a, kb, p.Case, source) {
 				return Receipt{}, ErrMissing
 			}
 			// Serialize test derivation and withdrawal. Withdrawal also scrubs
 			// versions created after the case was first read.
 			var src repo.Source
 			if err := repo.ByID(tx.Clauses(clause.Locking{Strength: "UPDATE"}), a.Tenant, source).
-				Where("revoked_at IS NULL").
+				Where("case_id=? AND revoked_at IS NULL", p.Case).
 				Take(&src).
 				Error; err != nil {
 				return Receipt{}, ErrMissing
@@ -204,6 +220,7 @@ func (s *Service) SaveTest(ctx context.Context, a Actor, w Write, id string, p T
 					return Receipt{}, ErrInvalid
 				}
 				source = ""
+				p.Case = ""
 			}
 		} else if p.Source != "" || p.Independent {
 			return Receipt{}, ErrInvalid
@@ -251,11 +268,8 @@ func loadTest(db *gorm.DB, a Actor, id string, rev int) (TestDetail, error) {
 	); err != nil {
 		return TestDetail{}, err
 	}
-	if src := d.Version.SourceID; src != "" {
-		_, sources, err := requireCase(db, a, d.Test.CaseID)
-		if err != nil || !slices.ContainsFunc(sources, func(v repo.Source) bool { return v.ID == src }) {
-			return TestDetail{}, ErrMissing
-		}
+	if src := d.Version.SourceID; src != "" && !authorizedSource(db, a, d.Test.KBID, d.Test.CaseID, src) {
+		return TestDetail{}, ErrMissing
 	}
 	return d, nil
 }
@@ -275,7 +289,11 @@ func (s *Service) Tests(ctx context.Context, a Actor, f Filter) (Page[repo.Test]
 	if !evaluations(a) || !owned(db, a.Tenant, f.KB) {
 		return Page[repo.Test]{}, ErrMissing
 	}
-	return page(repo.Scoped(db, a.Tenant).Where("kb_id=?", f.KB), f, func(t repo.Test) repo.Row { return t.Row })
+	query := repo.Scoped(db, a.Tenant).Where("kb_id=?", f.KB)
+	if f.Case != "" {
+		query = query.Where("case_id=?", f.Case)
+	}
+	return page(query, f, func(t repo.Test) repo.Row { return t.Row })
 }
 
 // SaveSuite validates members and cohort separation before freezing the set.

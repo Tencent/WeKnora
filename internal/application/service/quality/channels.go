@@ -7,6 +7,7 @@ import (
 	"strings"
 	"time"
 
+	"gorm.io/gorm"
 	"gorm.io/gorm/clause"
 
 	repo "github.com/Tencent/WeKnora/internal/application/repository/quality"
@@ -51,6 +52,11 @@ func (s *Service) IMVote(ctx context.Context, channel, event, session string, ar
 	if err != nil || event == "" {
 		return "", ErrDenied
 	}
+	// A clear rotates the session mapping, not the sender's withdrawal right.
+	// Resolve only explicit undo by receipt. No historical session is exposed.
+	if len(args) == 3 && args[0] == "undo" {
+		return s.undoIM(ctx, a, event, args[1], args[2])
+	}
 	db := repo.Scoped(s.deps.Store.DB(ctx), a.Tenant).
 		Where("session_id=? AND channel_id=? AND actor_key=? AND expires_at>?", session,
 			a.Channel, a.key(), time.Now().UTC())
@@ -59,7 +65,7 @@ func (s *Service) IMVote(ctx context.Context, channel, event, session string, ar
 			Select("message_id").Where("vote<>'' AND expires_at>?", time.Now().UTC()))
 	}
 	if len(args) > 0 {
-		if len(args) != 3 || !allowed(args[0], "up", "down", "undo") || len(args[1]) != 12 {
+		if len(args) != 3 || !allowed(args[0], "up", "down") || len(args[1]) != 12 {
 			return "", ErrInvalid
 		}
 		db = db.Where("external_id=?", args[1])
@@ -87,14 +93,51 @@ func (s *Service) IMVote(ctx context.Context, channel, event, session string, ar
 	if err != nil || wanted < 0 {
 		return "", ErrInvalid
 	}
-	var v *Vote
-	if args[0] != "undo" {
-		v = &Vote{Vote: args[0]}
-	}
+	v := &Vote{Vote: args[0]}
 	w := Write{Token: Fingerprint([]string{a.Channel, a.key(), event}), Version: wanted}
 	receipt, err := s.SetFeedback(ctx, a, w, session, row.MessageID, v)
 	if err != nil {
 		return "", err
 	}
 	return fmt.Sprintf("评价操作已处理。发送 /feedback undo %s %d 可撤回。", row.ExternalID, receipt.Version), nil
+}
+
+// A valid, unexpired sender-bound receipt authorizes tombstoning exactly one
+// private vote. It cannot authorize reading the answer, creating a vote or sharing.
+func (s *Service) undoIM(ctx context.Context, a Actor, event, code, version string) (string, error) {
+	n, err := strconv.Atoi(version)
+	if err != nil || n < 0 || len(code) != 12 {
+		return "", ErrInvalid
+	}
+	w := Write{Token: Fingerprint([]string{a.Channel, a.key(), event}), Version: n}
+	_, err = s.write(ctx, a, w, "withdraw_im", code, nil, func(tx *gorm.DB) (Receipt, error) {
+		var row repo.ChannelReceipt
+		now := time.Now().UTC()
+		if err := lookup(repo.Scoped(tx, a.Tenant).
+			Where("channel_id=? AND actor_key=? AND external_id=? AND expires_at>?", a.Channel, a.key(), code, now).
+			Take(&row)); err != nil {
+			return Receipt{}, err
+		}
+		var vote repo.Feedback
+		if err := lookup(feedbackRows(tx, a, row.SessionID).Where("message_id=? AND expires_at>?", row.MessageID, now).
+			Take(&vote)); err != nil {
+			return Receipt{}, err
+		}
+		if vote.Version != n {
+			return Receipt{}, ErrStale
+		}
+		if vote.Vote == "" {
+			return Receipt{vote.ID, vote.Version}, nil
+		}
+		if err := cas(tx, &repo.Feedback{}, vote.Row, map[string]any{
+			"vote": "", "reasons": nil, "share_state": "withdrawn",
+		}); err != nil {
+			return Receipt{}, err
+		}
+		return Receipt{vote.ID, vote.Version + 1}, nil
+	})
+	if err != nil {
+		return "", err
+	}
+	return "评价已撤回。", nil
 }

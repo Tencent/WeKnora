@@ -8,6 +8,7 @@ import (
 	"sync/atomic"
 	"time"
 
+	"github.com/google/uuid"
 	"gorm.io/gorm"
 	"gorm.io/gorm/clause"
 
@@ -171,8 +172,28 @@ func (h *Capture) Fail() {
 	}
 }
 
+// Both sides of a suspension know the prompt even on different replicas.
+// Never substitute the most recently flushed segment for a missing parent.
+func (h *Capture) suspensionID(prompt string) string {
+	return uuid.NewSHA1(uuid.NameSpaceOID, []byte(Fingerprint([]any{
+		h.row.TenantID, h.row.ActorKey, h.row.SessionID, h.row.MessageID, prompt,
+	}))).String()
+}
+
+// Resume binds this segment to the exact prompt that started it, before capture is published.
+func (h *Capture) Resume(prompt string) {
+	if h != nil {
+		h.row.ParentTraceID = h.suspensionID(prompt)
+	}
+}
+
+// Suspend assigns a stable identity to a pending segment.
+func (h *Capture) Suspend(prompt string) { h.finish("suspended", prompt) }
+
 // Finish seals once, applies privacy rules and enqueues without blocking.
-func (h *Capture) Finish(status string) {
+func (h *Capture) Finish(status string) { h.finish(status, "") }
+
+func (h *Capture) finish(status, prompt string) {
 	if h == nil {
 		return
 	}
@@ -181,6 +202,9 @@ func (h *Capture) Finish(status string) {
 		return
 	}
 	b := batch{row: h.row}
+	if prompt != "" {
+		b.row.ID = h.suspensionID(prompt)
+	}
 	if h.failed.Load() {
 		status = "failed"
 	}
@@ -209,7 +233,14 @@ func (h *Capture) Finish(status string) {
 		if longest < 0 {
 			summary.Calls = nil
 		} else {
-			summary.Calls[longest].Stages = nil
+			stages := summary.Calls[longest].Stages
+			// Keep the beginning and the final decision, trimming the middle first.
+			if len(stages) > 2 {
+				stages = append(stages[:len(stages)/2], stages[len(stages)-1])
+			} else {
+				stages = stages[:len(stages)-1]
+			}
+			summary.Calls[longest].Stages = stages
 		}
 		raw = data(summary)
 	}
@@ -378,7 +409,7 @@ func persistTrace(tx *gorm.DB, b *batch) error {
 		Error; err != nil {
 		return err
 	}
-	if len(prev) > 0 {
+	if r.ParentTraceID == "" && len(prev) > 0 {
 		r.ParentTraceID = prev[0].ID
 	}
 	b.stored = true

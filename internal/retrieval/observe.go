@@ -54,7 +54,7 @@ func ResultNode(h *types.SearchResult) trace.Node {
 	return trace.Node{
 		Evidence: trace.Evidence{
 			KB: h.KnowledgeBaseID, Document: h.KnowledgeID, Chunk: h.ID,
-			Revision: h.ContentRevision, Kind: h.ChunkType,
+			Revision: new(h.ContentRevision), Kind: h.ChunkType,
 		},
 		Score: trace.Score(h.Score), Parents: Parent(h.TraceNodeID),
 	}
@@ -89,10 +89,15 @@ func Cut(ctx context.Context, kind, reason string, before, after []*types.Search
 // Rows records a materialized list. Keep a separate snapshot before changing
 // scores, replacing parents, or sorting in place.
 func Rows(ctx context.Context, kind string, rows []*types.SearchResult) {
+	RowsWithStatus(ctx, kind, "ok", rows)
+}
+
+// RowsWithStatus keeps partial hits and the status of their producing branch together.
+func RowsWithStatus(ctx context.Context, kind, status string, rows []*types.SearchResult) {
 	if !trace.Enabled(ctx) {
 		return
 	}
-	trace.Record(ctx, trace.Stage{Kind: kind, Input: len(rows), Output: len(rows)}, len(rows),
+	trace.Record(ctx, trace.Stage{Kind: kind, Status: status, Input: len(rows), Output: len(rows)}, len(rows),
 		func(i int) trace.Node { n := ResultNode(rows[i]); n.Out = i + 1; return n },
 		func(i, id int) {
 			if rows[i] != nil {

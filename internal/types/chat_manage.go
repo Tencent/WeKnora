@@ -198,9 +198,10 @@ func (c *ChatManage) RecordRetrievalCut(stage string, candidates int) {
 // PipelineState holds mutable intermediate data that plugins read and write
 // as the pipeline progresses.
 type PipelineState struct {
-	RewriteQuery string      `json:"rewrite_query,omitempty"`
-	Intent       QueryIntent `json:"intent,omitempty"`
-	History      []*History  `json:"history,omitempty"`
+	GraphDegraded bool        `json:"-"` // Optional graph lookup failed while ordinary retrieval continued.
+	RewriteQuery  string      `json:"rewrite_query,omitempty"`
+	Intent        QueryIntent `json:"intent,omitempty"`
+	History       []*History  `json:"history,omitempty"`
 	// HistoryLoaded records that History was fetched this turn, so an empty
 	// History (a first turn) is not fetched again by a later stage.
 	HistoryLoaded bool `json:"-"`

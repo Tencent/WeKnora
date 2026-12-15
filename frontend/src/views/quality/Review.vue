@@ -1,19 +1,21 @@
 <script setup lang="ts">
 import { ref } from 'vue'
 import { getChunkByIdOnly } from '@/api/knowledge-base'
-import type { Anchor, Run, ResultItem, TestDetail } from '@/api/quality'
+import { statusOf, type Anchor, type Run, type ResultItem, type TestDetail } from '@/api/quality'
 import { pathID, useWorkspace } from './workspace'
 
 const props = defineProps<{ current: Run; detail: TestDetail; item: ResultItem; blind: boolean }>()
 const emit = defineEmits<{ reviewed: [] }>()
-const { run, send, label: l, kb, busy, error, open } = useWorkspace()
+const { run, send, label: l, kb, busy, error, open, list, read, invalidate } = useWorkspace()
 const spec = props.detail.snapshot.spec
 const result = props.item.result!
 const answer = result.answer
 const expect = spec.expect
 const decision = ref('inconclusive')
-const latest = props.item.review_round || 0
-const round = ref(latest || 1)
+const latest = ref(props.item.review_round || 0)
+const round = ref(latest.value || 1)
+const version = ref(props.item.version)
+const drifted = ref(false)
 const behavior = ref('')
 const facts = ref((expect.required_facts || []).map(() => false))
 const grounded = ref(facts.value.slice())
@@ -25,16 +27,42 @@ function inspect(a: Anchor) {
   passage.value = ''
   void run(async () => {
     const res = await getChunkByIdOnly(pathID(a.chunk_id!))
-    if (res.data?.knowledge_base_id === kb.id && res.data?.knowledge_id === a.knowledge_id) {
-      passage.value = res.data.content
+    if (res.data?.id !== a.chunk_id || res.data?.knowledge_base_id !== kb.id || res.data?.knowledge_id !== a.knowledge_id) {
+      invalidate(404)
+      return
     }
+    if (a.revision != null && res.data.content_revision !== a.revision) drifted.value = true
+    passage.value = res.data.content
   })
 }
 function save() {
-  const input = { decision:decision.value, behavior:behavior.value, round:round.value,
+  if (decision.value === 'pass' && drifted.value) return
+  const input = { item_version:version.value, decision:decision.value, behavior:behavior.value, round:round.value,
     required_facts:facts.value, grounded:grounded.value, forbidden_claims:forbidden.value, supported:supported.value }
   void run(async () => {
-    await send('/runs/' + pathID(props.current.id) + '/items/' + pathID(props.item.id) + '/reviews', input, props.current.version)
+    const path = '/runs/' + pathID(props.current.id) + '/items'
+    try {
+      await send(path + '/' + pathID(props.item.id) + '/reviews', input, props.current.version)
+    } catch (e) {
+      if (statusOf(e) !== 412) throw e
+      const item = props.item
+      const [page, pinned] = await Promise.all([
+        list<ResultItem>(path, { test_id: item.test_id, repeat_no: String(item.repeat_no) }),
+        read<TestDetail>('/tests/' + pathID(item.test_id) + '?rev=' + item.test_rev),
+      ])
+      const fresh = page.rows.find(row => row.id === item.id && row.test_rev === item.test_rev)
+      if (!fresh?.result || !fresh.version || pinned.snapshot.rev !== item.test_rev ||
+        pinned.snapshot.source_id !== props.detail.snapshot.source_id ||
+        JSON.stringify(fresh.result.answer) !== JSON.stringify(answer)) {
+        invalidate(410)
+        return
+      }
+      version.value = fresh.version
+      latest.value = fresh.review_round || 0
+      round.value = Math.max(round.value, latest.value)
+      error.value = l('该回答有新评审。已重新核对来源并保留你的选择，请检查轮次后再提交。', 'Another review arrived. Source rechecked and selections kept. Check the round before resubmitting.')
+      return
+    }
     emit('reviewed')
   })
 }
@@ -52,9 +80,10 @@ function save() {
           <button v-for="a in row" :key="a.chunk_id || a.knowledge_id" :disabled="!a.chunk_id || busy" class="link" @click="inspect(a)">{{ a.knowledge_id }} / {{ a.chunk_id }}</button>
         </div>
       </details>
-      <button v-if="current.mode !== 'index'" @click="open('probe',{question:spec.question,scope:spec.scope,profile:current.profile,anchor:expect.evidence.all_of?.[0]?.any_of[0]})">{{ l('用当前配置调试', 'Probe current settings') }}</button>
+      <button v-if="current.mode !== 'index'" @click="open('probe',{derived: detail, mode: result.tool?.requested_mode, limit: result.tool?.limit, question:spec.question,scope:spec.scope,profile:current.profile,anchor:expect.evidence.all_of?.[0]?.any_of[0]})">{{ l('用当前配置调试', 'Probe current settings') }}</button>
     </template>
-    <form v-if="answer && ['succeeded','partial'].includes(current.status)" class="qs-stack" @submit.prevent="save">
+    <p v-if="answer && result.degraded" class="qs-note warn">{{ l('本次回答涉及降级，无法人工判定，请查看原因并复测。', 'Degraded answer. Check the reason and rerun before review.') }} {{ result.score.reason }}</p>
+    <form v-else-if="answer && ['succeeded','partial'].includes(current.status)" class="qs-stack" @submit.prevent="save">
       <p class="quote">{{ answer.text }}</p>
       <p v-if="answer.invalid_citations || answer.truncated || answer.fallback" class="qs-note warn">
         {{ l('无效引用', 'Invalid citations') }} {{ answer.invalid_citations }} · {{ answer.truncated ? l('回答已截断', 'Truncated') : '' }} {{ answer.fallback ? l('兜底回答', 'Fallback') : '' }}
@@ -87,8 +116,9 @@ function save() {
         <label>{{ l('结论', 'Decision') }}<select v-model="decision"><option v-for="v in ['inconclusive','pass','fail']" :key="v">{{ v }}</option></select></label>
       </div>
       <p v-if="error" role="alert">{{ error }}</p>
-      <button class="primary" :disabled="busy">{{ l('提交人工评审', 'Submit review') }}</button>
+      <button class="primary" :disabled="busy || (drifted && decision === 'pass')">{{ l('提交人工评审', 'Submit review') }}</button>
     </form>
+    <p v-if="drifted" class="qs-note warn">{{ l('原文已更新，当前内容无法证明运行时的回答。请重新标注并复测。', 'Source changed since the run. Relabel and rerun before approval.') }}</p>
     <p v-if="passage" class="quote">{{ passage }}</p>
   </section>
 </template>

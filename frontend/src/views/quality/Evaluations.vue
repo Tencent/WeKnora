@@ -11,13 +11,21 @@ const tests = ref<Test[]>([])
 const suites = ref<Suite[]>([])
 const runs = ref<Run[]>([])
 const cursors = ref({ tests:'', suites:'', runs:'' })
-const active = ref<'test' | 'suite' | 'launch' | 'report'>(seed.question ? 'test' : seed.repair ? 'launch' : 'report')
+const active = ref<'test' | 'suite' | 'launch' | 'report'>(seed.question ? 'test' : seed.repair ? 'suite' : 'report')
 const test = ref<TestDetail>()
 const suite = ref<SuiteDetail>()
-const selection = ref<Member[]>([])
+const required = seed.requiredTests ?? []
+const pending = ref<Member[]>([])
+const selection = ref<Member[]>(required.map(m => ({ ...m, required: true })))
+const absent = computed(() => required.filter(m => !suite.value?.snapshot.members.some(v => v.test_id === m.test_id && v.rev === m.rev && v.required)))
+function supplement() {
+  for (const m of [...pending.value, ...required]) select(m.test_id, m.rev, true)
+  active.value = 'suite'
+}
 const title = ref('')
 const report = ref(seed.run || '')
 const nonce = ref(0)
+const fresh = ref(false)
 const nav = computed(() => [
   ['test', l('题目', 'Tests')], ['suite', l('套件', 'Suites')], ['launch', l('运行', 'Launch')], ['report', l('报告', 'Reports')],
 ] as [typeof active.value, string][])
@@ -25,10 +33,16 @@ async function load<T>(key: keyof typeof cursors.value, target: T[], more = fals
   const page = await list<T>('/' + key, {}, more ? cursors.value[key] : '')
   if (!more) target.length = 0
   target.push(...page.rows)
+  if (key === 'runs' && runs.value.some(v => v.id === report.value && v.status === 'revoked')) report.value = ''
   cursors.value[key] = page.next || ''
 }
 onMounted(() => run(async () => {
   await Promise.all([load('tests', tests.value), load('suites', suites.value), load('runs', runs.value)])
+  if (seed.editTest) {
+    test.value = await read<TestDetail>('/tests/' + pathID(seed.editTest))
+    active.value = 'test'
+    return
+  }
   if (!report.value && runs.value.length) report.value = runs.value[0].id
   if (!tests.value.length && !seed.run && !seed.repair) active.value = 'test'
 }))
@@ -36,6 +50,7 @@ function edit(row?: Test) {
   void run(async () => {
     test.value = row ? await read<TestDetail>('/tests/' + pathID(row.id)) : undefined
     active.value = 'test'
+    fresh.value = !row
     nonce.value++
   })
 }
@@ -44,9 +59,16 @@ function select(id: string, rev: number, value: boolean) {
   if (value) selection.value.push({ test_id: id, rev, required: true })
 }
 function saved(row: RecordID) {
+  if (seed.editTest === row.id && seed.incident) {
+    open('cases', { incident:seed.incident })
+    return
+  }
+  pending.value = [...pending.value.filter(m => m.test_id !== row.id), { test_id: row.id, rev: row.version, required: true }]
   select(row.id, row.version, true)
   active.value = 'suite'
   test.value = undefined
+  fresh.value = true
+  nonce.value++
   void run(async () => load('tests', tests.value))
 }
 async function choose(row?: RecordID, launch = false) {
@@ -54,12 +76,14 @@ async function choose(row?: RecordID, launch = false) {
   title.value = suite.value?.suite.name || ''
   selection.value = suite.value?.snapshot.members.map(m => ({ ...m })) || []
   active.value = launch ? 'launch' : 'suite'
+  if (!row) supplement()
 }
 function save() {
   void run(async () => {
     const current = suite.value?.suite
     const out = await send(current ? '/suites/' + pathID(current.id) + '/versions' : '/suites',
       { name: title.value, kb_id: kb.id, members: selection.value }, current?.version)
+    pending.value = []
     await Promise.all([load('suites', suites.value), choose(out, true)])
   })
 }
@@ -108,9 +132,11 @@ function show(id: string) {
         <button v-if="cursors.suites" :disabled="busy" @click="run(() => load('suites',suites,true))">{{ l('更多套件', 'More suites') }}</button>
       </template>
     </aside>
-    <TestEditor v-if="active === 'test'" :key="nonce" :detail="test" @saved="saved" />
+    <TestEditor v-if="active === 'test'" :key="nonce" :detail="test" :fresh="fresh" @saved="saved" />
     <form v-else-if="active === 'suite'" class="qs-card qs-stack" @submit.prevent="save">
       <h2>{{ suite ? l('更新套件版本', 'Revise suite') : l('创建评测套件', 'Create suite') }}</h2>
+      <p v-if="required.length" class="qs-note">{{ l('已登记的必测版本', 'Required versions') }} · {{ required.length }} · {{ l('可继续加入稳定对照题。', 'Add stable controls as needed.') }}</p>
+      <button v-if="suite && (pending.length || absent.length)" type="button" @click="supplement">{{ l('并入刚保存的题目和必测版本', 'Add saved tests and required versions') }}</button>
       <label>{{ l('套件名称', 'Suite name') }}<input v-model.trim="title" maxlength="96" required /></label>
       <h3>{{ l('已选题目', 'Pinned revisions') }} · {{ selection.length }} / 100</h3>
       <div v-for="m in selection" :key="m.test_id" class="qs-line">
@@ -128,6 +154,11 @@ function show(id: string) {
       <button v-if="cursors.tests" type="button" :disabled="busy" @click="run(() => load('tests',tests,true))">{{ l('更多题目', 'More tests') }}</button>
       <button class="primary" :disabled="busy || !selection.length || selection.length > 100">{{ l('保存版本并配置评测', 'Save revision and configure run') }}</button>
     </form>
+    <div v-else-if="active === 'launch' && suite && absent.length" class="qs-card qs-stack">
+      <strong>{{ l('套件缺少必测版本', 'Missing required versions') }}</strong>
+      <code v-for="m in absent" :key="m.test_id">{{ m.test_id }} · v{{ m.rev }}</code>
+      <button @click="supplement">{{ l('补齐并检查套件', 'Add required tests and review suite') }}</button>
+    </div>
     <RunEditor v-else-if="active === 'launch' && suite" :key="suite.suite.id" :suite="suite" @started="show" />
     <Report v-else-if="active === 'report' && report" :key="report" :id="report" @started="show" />
     <div v-else class="qs-card qs-empty">

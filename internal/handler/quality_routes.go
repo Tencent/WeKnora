@@ -573,6 +573,8 @@ func (h *QualityHandler) Runs(c *gin.Context) {
 
 // StartRun godoc
 // @Summary 冻结版本并提交评测
+// @Param preview query bool false "只检查生效配置与执行数量，不创建任务"
+// @Success 200 {object} handler.DataResponse "预检结果"
 // @Tags 检索与质量
 // @Produce json
 // @Security Bearer
@@ -594,6 +596,11 @@ func (h *QualityHandler) StartRun(c *gin.Context) {
 	}
 	w, ok := qualityWrite(c, false)
 	if !ok {
+		return
+	}
+	if c.Query("preview") == "true" {
+		out, err := h.service.PreviewRun(ctx, a, p)
+		qualityResponse(c, 200, out, err)
 		return
 	}
 	out, err := h.service.StartRun(ctx, a, w, p)

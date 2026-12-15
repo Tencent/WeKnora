@@ -364,6 +364,7 @@ func (a *Adapter) EndStream(ctx context.Context, incoming *im.IncomingMessage, s
 
 	if err := a.client.PatchPostMessage(ctx, postID, full); err != nil {
 		logger.Warnf(ctx, "[Mattermost] EndStream patch failed: %v", err)
+		return err
 	}
 	logger.Infof(ctx, "[Mattermost] Streaming ended: post_id=%s", postID)
 	return nil

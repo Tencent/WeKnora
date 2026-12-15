@@ -17801,6 +17801,11 @@
                     },
                     {
                         "type": "string",
+                        "name": "case_id",
+                        "in": "query"
+                    },
+                    {
+                        "type": "string",
                         "name": "cursor",
                         "in": "query"
                     },
@@ -17817,6 +17822,11 @@
                     {
                         "type": "integer",
                         "name": "limit",
+                        "in": "query"
+                    },
+                    {
+                        "type": "integer",
+                        "name": "repeat_no",
                         "in": "query"
                     },
                     {
@@ -17837,6 +17847,11 @@
                     {
                         "type": "string",
                         "name": "symptom",
+                        "in": "query"
+                    },
+                    {
+                        "type": "string",
+                        "name": "test_id",
                         "in": "query"
                     }
                 ],
@@ -18393,6 +18408,11 @@
                     },
                     {
                         "type": "string",
+                        "name": "case_id",
+                        "in": "query"
+                    },
+                    {
+                        "type": "string",
                         "name": "cursor",
                         "in": "query"
                     },
@@ -18409,6 +18429,11 @@
                     {
                         "type": "integer",
                         "name": "limit",
+                        "in": "query"
+                    },
+                    {
+                        "type": "integer",
+                        "name": "repeat_no",
                         "in": "query"
                     },
                     {
@@ -18429,6 +18454,11 @@
                     {
                         "type": "string",
                         "name": "symptom",
+                        "in": "query"
+                    },
+                    {
+                        "type": "string",
+                        "name": "test_id",
                         "in": "query"
                     }
                 ],
@@ -18459,6 +18489,12 @@
                 "summary": "冻结版本并提交评测",
                 "parameters": [
                     {
+                        "type": "boolean",
+                        "description": "只检查生效配置与执行数量，不创建任务",
+                        "name": "preview",
+                        "in": "query"
+                    },
+                    {
                         "description": "请求",
                         "name": "request",
                         "in": "body",
@@ -18476,6 +18512,12 @@
                     }
                 ],
                 "responses": {
+                    "200": {
+                        "description": "预检结果",
+                        "schema": {
+                            "$ref": "#/definitions/internal_handler.DataResponse"
+                        }
+                    },
                     "202": {
                         "description": "Accepted",
                         "schema": {
@@ -18594,6 +18636,11 @@
                     },
                     {
                         "type": "string",
+                        "name": "case_id",
+                        "in": "query"
+                    },
+                    {
+                        "type": "string",
                         "name": "cursor",
                         "in": "query"
                     },
@@ -18610,6 +18657,11 @@
                     {
                         "type": "integer",
                         "name": "limit",
+                        "in": "query"
+                    },
+                    {
+                        "type": "integer",
+                        "name": "repeat_no",
                         "in": "query"
                     },
                     {
@@ -18630,6 +18682,11 @@
                     {
                         "type": "string",
                         "name": "symptom",
+                        "in": "query"
+                    },
+                    {
+                        "type": "string",
+                        "name": "test_id",
                         "in": "query"
                     }
                 ],
@@ -19093,6 +19150,11 @@
                     },
                     {
                         "type": "string",
+                        "name": "case_id",
+                        "in": "query"
+                    },
+                    {
+                        "type": "string",
                         "name": "cursor",
                         "in": "query"
                     },
@@ -19109,6 +19171,11 @@
                     {
                         "type": "integer",
                         "name": "limit",
+                        "in": "query"
+                    },
+                    {
+                        "type": "integer",
+                        "name": "repeat_no",
                         "in": "query"
                     },
                     {
@@ -19129,6 +19196,11 @@
                     {
                         "type": "string",
                         "name": "symptom",
+                        "in": "query"
+                    },
+                    {
+                        "type": "string",
+                        "name": "test_id",
                         "in": "query"
                     }
                 ],
@@ -19304,6 +19376,11 @@
                     },
                     {
                         "type": "string",
+                        "name": "case_id",
+                        "in": "query"
+                    },
+                    {
+                        "type": "string",
                         "name": "cursor",
                         "in": "query"
                     },
@@ -19320,6 +19397,11 @@
                     {
                         "type": "integer",
                         "name": "limit",
+                        "in": "query"
+                    },
+                    {
+                        "type": "integer",
+                        "name": "repeat_no",
                         "in": "query"
                     },
                     {
@@ -19340,6 +19422,11 @@
                     {
                         "type": "string",
                         "name": "symptom",
+                        "in": "query"
+                    },
+                    {
+                        "type": "string",
+                        "name": "test_id",
                         "in": "query"
                     }
                 ],
@@ -28479,6 +28566,12 @@
                 "index": {
                     "$ref": "#/definitions/github_com_Tencent_WeKnora_internal_application_service_quality.IndexPlan"
                 },
+                "limit": {
+                    "type": "integer"
+                },
+                "mode": {
+                    "type": "string"
+                },
                 "overrides": {
                     "$ref": "#/definitions/github_com_Tencent_WeKnora_internal_application_service_quality.Overrides"
                 },
@@ -28740,6 +28833,9 @@
                 "mode": {
                     "type": "string"
                 },
+                "order_only": {
+                    "type": "boolean"
+                },
                 "rerank_enabled": {
                     "type": "boolean"
                 },
@@ -28754,6 +28850,9 @@
                 "rerank_top_k": {
                     "description": "RerankTopK is the maximum number of results after reranking (default: 10)",
                     "type": "integer"
+                },
+                "resolved_mode": {
+                    "type": "string"
                 },
                 "rrf_k": {
                     "description": "RRFK is the smoothing constant of Reciprocal Rank Fusion. Larger values\nflatten the curve, reducing the bias towards top-1 results.\nDefault: 60. Sensible range: 30..100 depending on corpus size.",
@@ -28855,6 +28954,9 @@
                         "$ref": "#/definitions/github_com_Tencent_WeKnora_internal_application_service_quality.Preview"
                     }
                 },
+                "tool": {
+                    "$ref": "#/definitions/github_com_Tencent_WeKnora_internal_application_service_quality.ToolExecution"
+                },
                 "trace": {
                     "$ref": "#/definitions/github_com_Tencent_WeKnora_internal_retrieval_trace.Snapshot"
                 }
@@ -28912,6 +29014,9 @@
                     "items": {
                         "type": "boolean"
                     }
+                },
+                "item_version": {
+                    "type": "integer"
                 },
                 "required_facts": {
                     "type": "array",
@@ -29048,6 +29153,9 @@
                 "cohort": {
                     "type": "string"
                 },
+                "derived_from": {
+                    "$ref": "#/definitions/github_com_Tencent_WeKnora_internal_application_service_quality.Member"
+                },
                 "expect": {
                     "$ref": "#/definitions/github_com_Tencent_WeKnora_internal_application_service_quality.Expectation"
                 },
@@ -29073,6 +29181,23 @@
                     "type": "string"
                 },
                 "source_id": {
+                    "type": "string"
+                }
+            }
+        },
+        "github_com_Tencent_WeKnora_internal_application_service_quality.ToolExecution": {
+            "type": "object",
+            "properties": {
+                "fallback": {
+                    "type": "string"
+                },
+                "limit": {
+                    "type": "integer"
+                },
+                "mode": {
+                    "type": "string"
+                },
+                "requested_mode": {
                     "type": "string"
                 }
             }

@@ -71,3 +71,17 @@ func TestHandleMessageStreamFinalDelivery(t *testing.T) {
 		})
 	}
 }
+
+func TestStreamReceiptRequiresFinalDelivery(t *testing.T) {
+	err := errors.New("failed")
+	for _, tc := range []struct {
+		final, end, fallback error
+		want                 bool
+	}{
+		{nil, nil, nil, true}, {nil, err, nil, false}, {err, nil, err, false}, {err, err, nil, true},
+	} {
+		if got := streamDelivered(tc.final, tc.end, tc.fallback); got != tc.want {
+			t.Errorf("receipt eligibility %v for %+v", got, tc)
+		}
+	}
+}

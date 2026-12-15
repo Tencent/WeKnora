@@ -40,7 +40,7 @@ func sweepExpired(db *gorm.DB, now time.Time) error {
 	}
 	var removed []repo.Trace
 	if err := db.Table("retrieval_traces AS r").
-		Where("r.expires_at<=? OR NOT EXISTS (?)", now, liveTurn(db, "r")).
+		Where("r.expires_at<=? OR NOT EXISTS (?)", now, existingTurn(db, "r")).
 		Limit(500).
 		Find(&removed).
 		Error; err != nil {
@@ -61,7 +61,7 @@ func sweepExpired(db *gorm.DB, now time.Time) error {
 	}
 	var expired []repo.Feedback
 	if err := db.Table("answer_feedback AS f").
-		Where("f.expires_at<=? OR NOT EXISTS (?)", now, liveTurn(db, "f")).
+		Where("f.expires_at<=? OR NOT EXISTS (?)", now, existingTurn(db, "f").Where("m.is_completed")).
 		Limit(100).
 		Find(&expired).
 		Error; err != nil {
@@ -127,9 +127,11 @@ func expireFeedback(tx *gorm.DB, f repo.Feedback) error {
 	return revokeFeedback(tx, f)
 }
 
-func liveTurn(db *gorm.DB, alias string) *gorm.DB {
+// A resumed turn is incomplete and no longer waiting for input. Only deletion
+// or expiry can retire its earlier trace segments while generation continues.
+func existingTurn(db *gorm.DB, alias string) *gorm.DB {
 	return db.Table("sessions AS s").Select("1").Joins("JOIN messages m ON m.session_id=s.id AND m.deleted_at IS NULL").
 		Joins("JOIN tenants t ON t.id=s.tenant_id AND t.deleted_at IS NULL").
-		Where("s.deleted_at IS NULL AND m.role='assistant' AND (m.is_completed OR m.run_state='awaiting_input')").
+		Where("s.deleted_at IS NULL AND m.role='assistant'").
 		Where("s.tenant_id=" + alias + ".tenant_id AND s.id=" + alias + ".session_id AND m.id=" + alias + ".message_id")
 }

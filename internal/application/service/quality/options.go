@@ -26,6 +26,8 @@ type Policy struct {
 	types.RetrievalConfig
 	Mode          string `json:"mode"`
 	Limit         int    `json:"limit,omitempty"`
+	ResolvedMode  string `json:"resolved_mode,omitempty"`
+	OrderOnly     bool   `json:"order_only,omitempty"`
 	RerankEnabled bool   `json:"rerank_enabled"`
 }
 
@@ -81,6 +83,7 @@ func (p *Policy) Apply(o Overrides, profile string, explicit bool) ([]string, er
 		}
 		p.RerankTopK = p.Limit
 		if p.Mode == retrieval.Keyword {
+			p.OrderOnly = p.RerankEnabled
 			p.RerankThreshold = 0
 			ignored = append(ignored, "order_only")
 		}
@@ -95,4 +98,27 @@ func (p *Policy) Apply(o Overrides, profile string, explicit bool) ([]string, er
 		ignored = append(ignored, "raised_recall_k")
 	}
 	return ignored, nil
+}
+
+// Matching policies may have different requests. Preserve both for execution:
+// the agent orders keyword results without applying a rerank threshold, even
+// when the KB falls back to semantic recall.
+func (p Policy) comparable() Policy {
+	if p.ResolvedMode != "" {
+		p.Mode = p.ResolvedMode
+	}
+	p.ResolvedMode = ""
+	switch p.Mode {
+	case retrieval.Semantic:
+		p.KeywordThreshold = 0
+	case retrieval.Keyword:
+		// A reranker still uses the vector threshold to score image hits.
+		if !p.RerankEnabled {
+			p.VectorThreshold = 0
+		}
+	default:
+		return p
+	}
+	p.RRFK, p.RRFVectorWeight, p.RRFKeywordWeight = 0, 0, 0
+	return p
 }
