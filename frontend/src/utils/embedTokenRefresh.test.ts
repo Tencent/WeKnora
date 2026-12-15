@@ -1,169 +1,155 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
 
-import {
-  createEmbedTokenRefresher,
-  EMBED_TOKEN_DEFAULT_TTL_SECONDS,
-} from './embedTokenRefresh.ts'
+import { createEmbedTokenRefresher } from './embedTokenRefresh.ts'
 
-/** Timer double: records delays, fires callbacks on demand. */
-function createClock() {
-  let nextId = 1
-  const pending = new Map<number, { callback: () => void; delayMs: number }>()
-  const delays: number[] = []
+function setup(
+  mint: () => Promise<{ token: string; expiresIn: number }> = async () => ({
+    token: 'ems_renewed',
+    expiresIn: 1800,
+  }),
+  expiresIn = 120,
+) {
+  let now = 1_000_000
+  let mints = 0
+  const applied: string[] = []
+  const refresher = createEmbedTokenRefresher({
+    initial: { token: 'ems_original', expiresIn, receivedAt: now },
+    mint: () => {
+      mints++
+      return mint()
+    },
+    apply: (token) => applied.push(token),
+    now: () => now,
+  })
   return {
-    delays,
-    schedule(callback: () => void, delayMs: number) {
-      const id = nextId++
-      pending.set(id, { callback, delayMs })
-      delays.push(delayMs)
-      return id
-    },
-    cancel(handle: unknown) {
-      pending.delete(handle as number)
-    },
-    fire() {
-      const due = [...pending.values()]
-      pending.clear()
-      for (const timer of due) timer.callback()
-      return flush()
-    },
-    get pendingCount() {
-      return pending.size
-    },
+    refresher,
+    applied,
+    advance: (seconds: number) => { now += seconds * 1000 },
+    get mints() { return mints },
   }
 }
 
-/** Let promise continuations queued by a fired timer run to completion. */
-async function flush() {
-  for (let i = 0; i < 5; i++) await new Promise((resolve) => setImmediate(resolve))
-}
+test('an idle iframe never schedules or mints a token', (t) => {
+  const unexpectedTimer = () => assert.fail('idle token renewal must not schedule a timer')
+  t.mock.method(globalThis, 'setTimeout', unexpectedTimer)
+  t.mock.method(globalThis, 'setInterval', unexpectedTimer)
 
-test('arms at 80% of the advertised lifetime', () => {
-  const clock = createClock()
-  createEmbedTokenRefresher({ mint: async () => ({ token: 't', expiresIn: 0 }), apply: () => {}, ...clock })
-    .arm(1800)
-  assert.deepEqual(clock.delays, [1440 * 1000])
+  const h = setup()
+  h.advance(3 * 60 * 60)
+
+  assert.equal(h.mints, 0)
+  assert.deepEqual(h.applied, [])
+  h.refresher.stop()
 })
 
-test('falls back to the backend idle window when the server omits expires_in', () => {
-  const clock = createClock()
-  createEmbedTokenRefresher({ mint: async () => ({ token: 't', expiresIn: 0 }), apply: () => {}, ...clock })
-    .arm(0)
-  assert.deepEqual(clock.delays, [Math.floor(EMBED_TOKEN_DEFAULT_TTL_SECONDS * 0.8) * 1000])
+test('uses a fresh token and renews on demand within 30 seconds of expiry', async () => {
+  const h = setup()
+  h.advance(89)
+  assert.equal(await h.refresher.getToken(), 'ems_original')
+  assert.equal(h.mints, 0)
+
+  h.advance(2)
+  assert.equal(await h.refresher.getToken(), 'ems_renewed')
+  assert.equal(await h.refresher.getToken(), 'ems_renewed')
+  assert.equal(h.mints, 1)
+  assert.deepEqual(h.applied, ['ems_renewed'])
 })
 
-test('never refreshes sooner than the floor', () => {
-  const clock = createClock()
-  createEmbedTokenRefresher({ mint: async () => ({ token: 't', expiresIn: 0 }), apply: () => {}, ...clock })
-    .arm(10)
-  assert.deepEqual(clock.delays, [30_000])
+test('treats a zero or invalid advertised lifetime as 30 minutes', async () => {
+  const h = setup(async () => ({ token: 'ems_renewed', expiresIn: Number.NaN }), 0)
+  h.advance(1769)
+  assert.equal(await h.refresher.getToken(), 'ems_original')
+  assert.equal(h.mints, 0)
+
+  h.advance(32)
+  assert.equal(await h.refresher.getToken(), 'ems_renewed')
+  h.advance(1769)
+  assert.equal(await h.refresher.getToken(), 'ems_renewed')
+  assert.equal(h.mints, 1, 'a replacement with missing lifetime should also remain fresh for the fallback window')
 })
 
-test('a timed renewal stores the new token and re-arms with the new lifetime', async () => {
-  const clock = createClock()
-  const applied: string[] = []
-  createEmbedTokenRefresher({
-    mint: async () => ({ token: 'ems_renewed', expiresIn: 600 }),
-    apply: (token) => applied.push(token),
-    ...clock,
-  }).arm(1800)
+test('renews a rejected current token but reuses a different unexpired replacement', async () => {
+  const h = setup(async () => ({ token: 'ems_renewed', expiresIn: 60 }))
 
-  await clock.fire()
-
-  assert.deepEqual(applied, ['ems_renewed'])
-  assert.equal(clock.pendingCount, 1, 'the renewed token must be scheduled too')
-  assert.deepEqual(clock.delays, [1440 * 1000, 480 * 1000])
+  assert.equal(await h.refresher.getToken('ems_original'), 'ems_renewed')
+  h.advance(45)
+  assert.equal(await h.refresher.getToken('ems_original'), 'ems_renewed')
+  assert.equal(h.mints, 1, 'a late 401 for the original token must not trigger another exchange')
 })
 
-test('concurrent renewals share a single mint', async () => {
-  const clock = createClock()
-  let mints = 0
-  const refresher = createEmbedTokenRefresher({
-    mint: async () => {
-      mints++
-      return { token: `ems_${mints}`, expiresIn: 1800 }
-    },
-    apply: () => {},
-    ...clock,
-  })
+test('concurrent preflight and rejected-token requests share one exchange', async () => {
+  let finishMint!: (token: { token: string; expiresIn: number }) => void
+  const pending = new Promise<{ token: string; expiresIn: number }>((resolve) => { finishMint = resolve })
+  const h = setup(() => pending)
+  h.advance(121)
 
-  const [first, second] = await Promise.all([refresher.renew(), refresher.renew()])
+  const first = h.refresher.getToken()
+  const later = h.refresher.getToken('ems_original')
+  finishMint({ token: 'ems_renewed', expiresIn: 1800 })
 
-  assert.equal(mints, 1)
-  assert.equal(first, 'ems_1')
-  assert.equal(second, 'ems_1')
+  assert.deepEqual(await Promise.all([first, later]), ['ems_renewed', 'ems_renewed'])
+  assert.equal(h.mints, 1)
+  assert.deepEqual(h.applied, ['ems_renewed'])
 })
 
-test('a failed renewal keeps the previous token, reports it, and can be retried', async () => {
-  const clock = createClock()
-  const applied: string[] = []
-  const errors: unknown[] = []
-  let attempt = 0
-  const refresher = createEmbedTokenRefresher({
-    mint: async () => {
-      attempt++
-      if (attempt === 1) throw new Error('exchange failed')
-      return { token: 'ems_second_try', expiresIn: 1800 }
-    },
-    apply: (token) => applied.push(token),
-    onError: (error) => errors.push(error),
-    ...clock,
-  })
+test('falls back after a transient exchange failure only while the old token remains usable', async () => {
+  const h = setup(async () => { throw new Error('exchange failed') })
+  h.advance(95)
 
-  await assert.rejects(() => refresher.renew(), /exchange failed/)
-  await flush()
-
-  assert.deepEqual(applied, [], 'a failed mint must not replace a working token')
-  assert.equal(errors.length, 1)
-  assert.equal(clock.pendingCount, 0, 'a failure must not schedule a retry storm')
-
-  assert.equal(await refresher.renew(), 'ems_second_try')
-  assert.deepEqual(applied, ['ems_second_try'])
-  assert.equal(clock.pendingCount, 1, 'a successful retry re-arms the timer')
+  assert.equal(await h.refresher.getToken(), 'ems_original')
+  h.advance(26)
+  await assert.rejects(() => h.refresher.getToken(), /exchange failed/)
+  assert.equal(h.mints, 2)
+  assert.deepEqual(h.applied, [])
 })
 
-test('a renewal that returns no token is treated as a failure', async () => {
-  const clock = createClock()
-  const refresher = createEmbedTokenRefresher({
-    mint: async () => ({ token: '', expiresIn: 1800 }),
-    apply: () => assert.fail('an empty token must never be applied'),
-    ...clock,
-  })
+test('a token that expires while exchange is pending is not used as fallback', async () => {
+  let failMint!: (error: Error) => void
+  const pending = new Promise<never>((_resolve, reject) => { failMint = reject })
+  const h = setup(() => pending)
+  h.advance(95)
 
-  await assert.rejects(() => refresher.renew(), /no token/)
+  const checking = assert.rejects(h.refresher.getToken(), /exchange failed/)
+  h.advance(26)
+  failMint(new Error('exchange failed'))
+  await checking
+  assert.deepEqual(h.applied, [])
 })
 
-test('stop cancels the timer and rejects further renewals', async () => {
-  const clock = createClock()
-  let mints = 0
-  const refresher = createEmbedTokenRefresher({
-    mint: async () => {
-      mints++
-      return { token: 'ems_late', expiresIn: 1800 }
-    },
-    apply: () => {},
-    ...clock,
-  })
+test('does not fall back to an explicitly rejected token or accept an empty replacement', async () => {
+  const h = setup(async () => ({ token: '', expiresIn: 1800 }))
 
-  refresher.arm(1800)
-  refresher.stop()
-
-  assert.equal(clock.pendingCount, 0)
-  await assert.rejects(() => refresher.renew(), /stopped/)
-  assert.equal(mints, 0)
+  await assert.rejects(() => h.refresher.getToken('ems_original'))
+  assert.equal(h.mints, 1)
+  assert.deepEqual(h.applied, [])
 })
 
-test('arming again replaces the pending timer instead of stacking', () => {
-  const clock = createClock()
-  const refresher = createEmbedTokenRefresher({
-    mint: async () => ({ token: 't', expiresIn: 1800 }),
-    apply: () => {},
-    ...clock,
-  })
+test('stop prevents applying a completed exchange and further minting', async () => {
+  let finishMint!: (token: { token: string; expiresIn: number }) => void
+  const pending = new Promise<{ token: string; expiresIn: number }>((resolve) => { finishMint = resolve })
+  const h = setup(() => pending)
 
-  refresher.arm(1800)
-  refresher.arm(1800)
+  const exchange = Promise.allSettled([h.refresher.getToken('ems_original')])
+  h.refresher.stop()
+  finishMint({ token: 'ems_late', expiresIn: 1800 })
+  await exchange
+  await assert.rejects(() => h.refresher.getToken('ems_original'))
 
-  assert.equal(clock.pendingCount, 1)
+  assert.equal(h.mints, 1)
+  assert.deepEqual(h.applied, [])
+})
+
+test('a rejected token is no longer a fallback for a concurrent preflight', async () => {
+  let failMint!: (error: Error) => void
+  const pending = new Promise<never>((_resolve, reject) => { failMint = reject })
+  const h = setup(() => pending)
+  h.advance(95)
+
+  const preflight = assert.rejects(h.refresher.getToken(), /exchange failed/)
+  const replay = assert.rejects(h.refresher.getToken('ems_original'), /exchange failed/)
+  failMint(new Error('exchange failed'))
+
+  await Promise.all([preflight, replay])
+  assert.equal(h.mints, 1)
 })

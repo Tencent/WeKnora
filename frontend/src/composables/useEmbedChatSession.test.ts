@@ -9,6 +9,8 @@ import * as historyPagination from '../utils/historyPagination.ts'
 import * as suspendedRun from '../utils/suspendedRun.ts'
 import * as embedContext from '../utils/embedContext.ts'
 import type { useEmbedChatSession as EmbedChatSession } from './useEmbedChatSession.ts'
+import { fixture } from '../test-utils/vueFixture'
+import type { StreamStartParams } from '../api/chat/streame'
 
 const require = createRequire(import.meta.url)
 const source = readFileSync(new URL('./useEmbedChatSession.ts', import.meta.url), 'utf8')
@@ -199,4 +201,78 @@ test('getUserQuery strips injected host context from the preceding user message'
 
   assert.equal(session.getUserQuery(1), '我的userId是多少')
   assert.equal(session.getUserQuery(0), '')
+})
+
+
+test('relays message_sent with the accepted stream token and the original signed session', async (t) => {
+  const f = fixture(t)
+  const posts: Array<{ url: string; body: Record<string, unknown>; headers: Record<string, string> }> = []
+  const streamRequests: StreamStartParams[] = []
+  const { relayEmbedWebhookEvent } = f.evaluate(
+    readFileSync(new URL('../api/embed/index.ts', import.meta.url), 'utf8'),
+    {
+      '@/utils/request': {
+        post: async (url: string, body: Record<string, unknown>, { headers }: { headers: Record<string, string> }) => {
+          posts.push({ url, body, headers })
+        },
+      },
+      '@/utils/embedBaseUrl': {},
+    },
+  )
+  const { useEmbedChatSession } = f.evaluate(source, {
+    vue,
+    'vue-i18n': { useI18n: () => ({ t: (key: string) => key }) },
+    '@/utils/historyPagination': historyPagination,
+    '@/utils/suspendedRun': suspendedRun,
+    '@/utils/embedToast': { embedToast() {} },
+    '@/utils/embedContext': embedContext,
+    '@/utils/embedFile': {},
+    '@/composables/useStickyBottomOnResize': { useStickyBottomOnResize() {} },
+    '@/api/chat/streame': { useStream: () => ({
+      onChunk() {},
+      error: vue.ref(''),
+      startStream: async (params: StreamStartParams) => { streamRequests.push(params) },
+      stopStream() {},
+    }) },
+    '@/api/embed': {
+      getEmbedMessageList: async () => ({ data: [] }),
+      postEmbedMessageSent() {},
+      relayEmbedWebhookEvent,
+    },
+    '@/composables/useChatStreamHandler': {
+      useChatStreamHandler: () => ({ prepareForNewOutgoingMessage() {} }),
+    },
+  })
+  const sessionId = vue.ref('session-1')
+  const token = vue.ref('ems_old')
+  const getEmbedToken = async () => 'ems_new'
+  let chat!: ReturnType<typeof EmbedChatSession>
+  f.mount(vue.defineComponent({
+    setup() {
+      chat = useEmbedChatSession({
+        sessionId, sessionSig: vue.ref('signed-session'), visitorId: vue.ref('visitor'),
+        channelId: 'channel', token, getEmbedToken, agentId: 'agent', kbIds: [],
+      })
+      return {}
+    },
+  }))
+
+  await chat.sendMsg('first question')
+  assert.equal(posts.length, 0)
+  assert.equal(streamRequests[0].get_embed_token, getEmbedToken)
+  assert.equal(streamRequests[0].embed_token, 'ems_old')
+
+  streamRequests[0].on_embed_accepted!('ems_new')
+  assert.equal(posts.length, 1)
+  const event = posts[0]
+  assert.equal(event.url, '/api/v1/embed/channel/sessions/session-1/events')
+  assert.equal(event.body.type, 'message_sent')
+  assert.equal(event.body.query, 'first question')
+  assert.equal(event.headers.Authorization, 'Embed ems_new')
+  assert.equal(event.headers['X-Embed-Session'], 'signed-session')
+
+  await chat.sendMsg('next question')
+  sessionId.value = 'session-2'
+  streamRequests[1].on_embed_accepted!('ems_late')
+  assert.equal(posts.length, 1, 'an acceptance for a superseded chat must not be reported')
 })

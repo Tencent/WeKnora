@@ -7,14 +7,31 @@ import { renderToString } from 'vue/server-renderer'
 
 let server: ViteDevServer
 let useStream: typeof import('./streame').useStream
-let transport: { requests: Array<{ url: string; options: { body: string } }> }
+let transport: {
+  requests: Array<{ url: string; options: { body: string; headers: Record<string, string> } }>
+  statuses: number[]
+}
 const originalStorage = Object.getOwnPropertyDescriptor(globalThis, 'localStorage')
 before(async () => {
   Object.defineProperty(globalThis, 'localStorage', { configurable: true, value: {
     getItem: (key: string) => key === 'weknora_token' ? 'test-token' : null,
   } })
   const mocks: Record<string, string> = {
-    '@microsoft/fetch-event-source': `export const requests = []; export async function fetchEventSource(url, options) { requests.push({url, options}); }`,
+    '@microsoft/fetch-event-source': `
+      export const requests = [];
+      export const statuses = [];
+      export async function fetchEventSource(url, options) {
+        requests.push({ url, options });
+        const status = statuses.shift();
+        if (status === undefined) return;
+        const headers = { 'Content-Type': status === 200 ? 'text/event-stream' : 'application/json' };
+        try {
+          await options.onopen(new Response(null, { status, headers }));
+        } catch (error) {
+          options.onerror(error);
+        }
+      }
+    `,
     '@/utils/index': `export const generateRandomString = () => 'test-request';`,
     '@/i18n': `export default { global: { t: key => key, locale: { value: 'zh-CN' } } };`,
   }
@@ -111,4 +128,66 @@ test('SSE body carries an agent-only page context', async () => {
     assert.deepEqual(body.page_context, { agent_id: 'agent-a' })
     assert.equal(body.assistant_scope, undefined)
   } finally { stream.stopStream() }
+})
+
+for (const replayStatus of [200, 401]) {
+  test(`embedded SSE accepts only a successful handshake after a 401 (replay ${replayStatus})`, async () => {
+    let stream!: ReturnType<typeof useStream>
+    await renderToString(createSSRApp({ setup() { stream = useStream(); return () => null } }))
+    const requestOffset = transport.requests.length
+    const rejectedTokens: Array<string | undefined> = []
+    const acceptedTokens: string[] = []
+    transport.statuses.push(401, replayStatus)
+    try {
+      await stream.startStream({
+        session_id: 'session', query: 'question', method: 'POST', url: '/api/v1/embed/channel/agent-chat',
+        embed_token: 'ems_snapshot', embed_session_sig: 'signed-session',
+        get_embed_token: async (rejectedToken) => {
+          rejectedTokens.push(rejectedToken)
+          return rejectedToken ? 'ems_renewed' : 'ems_expired'
+        },
+        on_embed_accepted: (token) => acceptedTokens.push(token),
+      })
+
+      assert.deepEqual(rejectedTokens, [undefined, 'ems_expired'])
+      const requests = transport.requests.slice(requestOffset)
+      assert.deepEqual(requests.map(({ options }) => options.headers.Authorization), ['Embed ems_expired', 'Embed ems_renewed'])
+      assert.deepEqual(requests.map(({ options }) => options.headers['X-Embed-Session']), ['signed-session', 'signed-session'])
+      assert.deepEqual(requests.map(({ url }) => url), Array(2).fill('/api/v1/embed/channel/agent-chat/session'))
+      assert.deepEqual(acceptedTokens, replayStatus === 200 ? ['ems_renewed'] : [])
+      assert.equal(stream.error.value, replayStatus === 200 ? null : 'HTTP 401')
+    } finally {
+      transport.statuses.length = 0
+      stream.stopStream()
+    }
+  })
+}
+
+test('a canceled embedded preflight does not open a stream when its token arrives', async () => {
+  let stream!: ReturnType<typeof useStream>
+  await renderToString(createSSRApp({ setup() { stream = useStream(); return () => null } }))
+  const requestOffset = transport.requests.length
+  const acceptedTokens: string[] = []
+  let signalTokenRequested!: () => void
+  let resolveToken!: (token: string) => void
+  const tokenRequested = new Promise<void>((resolve) => { signalTokenRequested = resolve })
+  const pendingToken = new Promise<string>((resolve) => { resolveToken = resolve })
+
+  const pendingStream = stream.startStream({
+    session_id: 'session', query: 'question', method: 'POST', url: '/api/v1/embed/channel/agent-chat',
+    embed_token: 'ems_snapshot',
+    get_embed_token: () => {
+      signalTokenRequested()
+      return pendingToken
+    },
+    on_embed_accepted: (token) => acceptedTokens.push(token),
+  })
+  await Promise.race([tokenRequested, pendingStream])
+  stream.stopStream()
+  resolveToken('ems_renewed')
+  await pendingStream
+
+  assert.equal(transport.requests.length, requestOffset)
+  assert.deepEqual(acceptedTokens, [])
+  assert.equal(stream.error.value, null)
 })

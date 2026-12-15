@@ -159,7 +159,7 @@ const props = defineProps<{
   visitorId: string
   channelId: string
   token: string
-  renewToken?: () => Promise<string>
+  getEmbedToken?: (rejectedToken?: string) => Promise<string>
   agentId: string
   kbIds: string[]
   welcomeMessage?: string
@@ -298,7 +298,7 @@ const {
   visitorId: visitorIdRef,
   channelId: props.channelId,
   token: toRef(props, 'token'),
-  renewToken: props.renewToken,
+  getEmbedToken: props.getEmbedToken,
   agentId: props.agentId,
   kbIds: props.kbIds,
   allowWebSearch: props.allowWebSearch,

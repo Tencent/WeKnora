@@ -1,107 +1,59 @@
-/**
- * Keeps a static-mode embed widget's short-lived session token alive.
- *
- * The widget trades its publish token for an `ems_` session token, and the
- * exchange endpoint is the only one that accepts a publish token — the backend
- * refuses to mint a session token from a session token, so that a holder of one
- * cannot renew it indefinitely (see ExchangeEmbedSession). Nothing else in the
- * page can mint a replacement either, which means an open widget is stuck with
- * whatever it exchanged at load time. The session token carries a 30-minute
- * idle TTL, so the first message sent after a longer pause 401s (#5174).
- *
- * Secure-mode integrations already solve this in weknora-widget.js: refresh at
- * 80% of the lifetime and hand the new token to the iframe. The iframe is the
- * only place that holds the publish token in the plain (`data-token`) case, so
- * the same cadence has to happen here.
- */
+const DEFAULT_TTL_SECONDS = 30 * 60
+const REFRESH_LEEWAY_MS = 30_000
 
-/** Refresh once this fraction of the lifetime has elapsed. */
-export const EMBED_TOKEN_REFRESH_RATIO = 0.8
-
-/** Never refresh sooner than this, however short the advertised lifetime. */
-export const EMBED_TOKEN_MIN_REFRESH_DELAY_MS = 30_000
-
-/** Assumed lifetime when the server does not report one. Matches the backend TTL. */
-export const EMBED_TOKEN_DEFAULT_TTL_SECONDS = 30 * 60
-
-export interface EmbedTokenMintResult {
+interface EmbedTokenMintResult {
   token: string
   expiresIn: number
 }
 
-export interface EmbedTokenRefresherOptions {
-  /** Mint a fresh session token. Called at most once per refresh, however many callers ask. */
+interface EmbedTokenRefresherOptions {
+  initial: EmbedTokenMintResult & { receivedAt: number }
   mint: () => Promise<EmbedTokenMintResult>
-  /** Store the minted token where requests read it from. */
   apply: (token: string) => void
-  /** Observe refresh failures. The refresher keeps the previous token; the caller's 401 path retries. */
-  onError?: (error: unknown) => void
-  schedule?: (callback: () => void, delayMs: number) => unknown
-  cancel?: (handle: unknown) => void
+  now?: () => number
 }
 
-export interface EmbedTokenRefresher {
-  /** (Re)start the timer for a token that expires in `expiresInSec` seconds. */
-  arm: (expiresInSec: number) => void
-  /** Renew now. Concurrent callers share one mint. */
-  renew: () => Promise<string>
-  /** Cancel the timer and reject further renewals. */
-  stop: () => void
+function expiresAt(expiresIn: number, receivedAt: number): number {
+  const seconds = Number.isFinite(expiresIn) && expiresIn > 0 ? expiresIn : DEFAULT_TTL_SECONDS
+  return receivedAt + seconds * 1000
 }
 
-export function createEmbedTokenRefresher(options: EmbedTokenRefresherOptions): EmbedTokenRefresher {
-  const schedule = options.schedule ?? ((callback, delayMs) => setTimeout(callback, delayMs))
-  const cancel = options.cancel ?? ((handle) => clearTimeout(handle as ReturnType<typeof setTimeout>))
-  let timer: unknown = null
+export function createEmbedTokenRefresher({ initial, mint, apply, now = Date.now }: EmbedTokenRefresherOptions) {
+  let token = initial.token
+  let deadline = expiresAt(initial.expiresIn, initial.receivedAt)
   let inflight: Promise<string> | null = null
   let stopped = false
 
-  const clearTimer = () => {
-    if (timer === null) return
-    cancel(timer)
-    timer = null
-  }
+  const getToken = async (rejectedToken?: string): Promise<string> => {
+    if (stopped) throw new Error('embed token refresher stopped')
 
-  const arm = (expiresInSec: number) => {
-    clearTimer()
-    if (stopped) return
-    const seconds = Number(expiresInSec) > 0 ? Number(expiresInSec) : EMBED_TOKEN_DEFAULT_TTL_SECONDS
-    const delayMs = Math.max(
-      Math.floor(seconds * EMBED_TOKEN_REFRESH_RATIO),
-      EMBED_TOKEN_MIN_REFRESH_DELAY_MS / 1000,
-    ) * 1000
-    timer = schedule(() => {
-      timer = null
-      // A failed refresh keeps the old token; the next 401 renews again.
-      renew().catch(() => undefined)
-    }, delayMs)
-  }
+    if (token === rejectedToken) deadline = 0
+    const minimumLifetime = rejectedToken === undefined ? REFRESH_LEEWAY_MS : 0
+    if (deadline - now() > minimumLifetime) return token
 
-  const renew = (): Promise<string> => {
-    if (stopped) return Promise.reject(new Error('embed token refresher stopped'))
-    if (inflight) return inflight
-    inflight = (async () => {
-      try {
-        const minted = await options.mint()
-        if (!minted?.token) throw new Error('embed token refresh returned no token')
+    if (!inflight) {
+      inflight = (async () => {
+        const next = await mint()
         if (stopped) throw new Error('embed token refresher stopped')
-        options.apply(minted.token)
-        arm(minted.expiresIn)
-        return minted.token
-      } catch (error) {
-        options.onError?.(error)
-        throw error
-      } finally {
-        inflight = null
-      }
-    })()
-    return inflight
+        if (!next.token) throw new Error('embed token refresh returned no token')
+        token = next.token
+        deadline = expiresAt(next.expiresIn, now())
+        apply(token)
+        return token
+      })().finally(() => { inflight = null })
+    }
+
+    try {
+      return await inflight
+    } catch (error) {
+      // A proactive exchange can fail while the current credential is still usable.
+      if (!stopped && rejectedToken === undefined && now() < deadline) return token
+      throw error
+    }
   }
 
-  const stop = () => {
-    stopped = true
-    clearTimer()
+  return {
+    getToken,
+    stop() { stopped = true },
   }
-
-  return { arm, renew, stop }
 }

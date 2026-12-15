@@ -29,7 +29,7 @@ import {
   embedHistoryStorageKey, embedHistoryRevisionKey, readEmbedHistoryRevision, type EmbedHistoryEntry,
 } from '@/utils/embedSessionHistory'
 import { applyEmbedLocale, readEmbedLocaleFromUrl, syncEmbedLocaleFromUrl } from '@/i18n/embed'
-import { createEmbedTokenRefresher, type EmbedTokenRefresher } from '@/utils/embedTokenRefresh'
+import { createEmbedTokenRefresher } from '@/utils/embedTokenRefresh'
 
 // Persist the chat session id per channel so a page refresh resumes the same
 // conversation (and its history) instead of silently starting a new session.
@@ -221,39 +221,39 @@ export function useEmbedBridge(channelId: Ref<string>) {
   let identityEpoch = 0
   let hostLocalePinned = false
 
-  // A plain (`data-token`) integration hands the widget the long-lived publish
-  // token, and the exchange endpoint is the only one that accepts it — the
-  // session token it returns cannot mint a replacement for itself. That token
-  // also expires after 30 idle minutes, so the widget renews on the same
-  // 80%-of-lifetime cadence weknora-widget.js already uses for secure mode,
-  // and the streaming handshake retries once with the result (#5174).
-  let publishToken = ''
-  let tokenRefresher: EmbedTokenRefresher | null = null
+  let tokenRefresher: ReturnType<typeof createEmbedTokenRefresher> | null = null
   const stopSessionRefresh = () => {
     tokenRefresher?.stop()
     tokenRefresher = null
-    publishToken = ''
   }
-  const armSessionRefresh = (expiresIn: number) => {
-    if (!publishToken) return
-    if (!tokenRefresher) {
-      const channel = channelId.value
-      const source = publishToken
-      tokenRefresher = createEmbedTokenRefresher({
-        mint: async () => {
-          const res = await exchangeEmbedSession(channel, source)
-          const minted = String(res?.data?.session_token || '')
-          if (!minted) throw new Error('embed session exchange returned no token')
-          return { token: minted, expiresIn: Number(res?.data?.expires_in) || 0 }
-        },
-        apply: (next) => { token.value = next },
-      })
-    }
-    tokenRefresher.arm(expiresIn)
+
+  const applySessionToken = (
+    channel: string,
+    tokenValue: string,
+    publishToken: string,
+    grant?: { expiresIn: number; receivedAt: number },
+  ) => {
+    stopSessionRefresh()
+    token.value = tokenValue
+    // Host-supplied short-lived tokens are renewed by the host.
+    if (!grant) return
+    tokenRefresher = createEmbedTokenRefresher({
+      initial: { token: tokenValue, ...grant },
+      mint: async () => {
+        const res = await exchangeEmbedSession(channel, publishToken)
+        return {
+          token: res?.data?.session_token || '',
+          expiresIn: Number(res?.data?.expires_in) || 0,
+        }
+      },
+      apply: (next) => { token.value = next },
+    })
   }
-  const renewSessionToken = async (): Promise<string> => {
-    if (!tokenRefresher) throw new Error('embed token refresh unavailable')
-    return tokenRefresher.renew()
+
+  const getEmbedToken = async (rejectedToken?: string): Promise<string> => {
+    if (tokenRefresher) return tokenRefresher.getToken(rejectedToken)
+    if (rejectedToken !== undefined || !token.value) throw new Error('embed token refresh unavailable')
+    return token.value
   }
 
   if (typeof window !== 'undefined') {
@@ -301,18 +301,16 @@ export function useEmbedBridge(channelId: Ref<string>) {
 
     try {
       let apiToken = embedToken
-      let sessionExpiresIn = 0
+      let grant: { expiresIn: number; receivedAt: number } | undefined
       // Secure mode: the host already handed us a short-lived session token
       // (minted server-side from the publish token). Use it directly — the
       // exchange endpoint only accepts publish tokens and would reject this.
       if (!preloadedConfig && !isEmbedSessionToken(embedToken)) {
-        // Only this branch holds a publish token, so only it can renew.
-        publishToken = embedToken
         try {
           const exchangeRes = await exchangeEmbedSession(id, embedToken)
           if (exchangeRes?.data?.session_token) {
             apiToken = exchangeRes.data.session_token
-            sessionExpiresIn = Number(exchangeRes.data.expires_in) || 0
+            grant = { expiresIn: Number(exchangeRes.data.expires_in) || 0, receivedAt: Date.now() }
           } else if (!import.meta.env.DEV) {
             // Fail closed in production: a missing session token must not silently
             // fall back to the long-lived publish token.
@@ -392,10 +390,9 @@ export function useEmbedBridge(channelId: Ref<string>) {
         sessionHistory.value = historyEntries
         sessionId.value = resolved.id
         sessionSig.value = resolved.sig
-        token.value = apiToken
+        applySessionToken(id, apiToken, embedToken, grant)
         const switched = visitorSwitched || pendingVisitorSwitchReady
         pendingVisitorSwitchReady = false
-        armSessionRefresh(sessionExpiresIn)
         postEmbedReady(id, readyEpoch, switched ? { visitorSwitched: true } : undefined)
         return
       }
@@ -434,10 +431,9 @@ export function useEmbedBridge(channelId: Ref<string>) {
       sessionId.value = resolved.id
       sessionSig.value = resolved.sig
       writeStoredSession(id, resolved)
-      token.value = apiToken
+      applySessionToken(id, apiToken, embedToken, grant)
       const switched = visitorSwitched || pendingVisitorSwitchReady
       pendingVisitorSwitchReady = false
-      armSessionRefresh(sessionExpiresIn)
       postEmbedReady(id, readyEpoch, switched ? { visitorSwitched: true } : undefined)
     } catch (e: unknown) {
       if (startIdentity !== identityEpoch || (expectedRotation !== undefined && expectedRotation !== rotation)) return
@@ -461,13 +457,15 @@ export function useEmbedBridge(channelId: Ref<string>) {
   // successful response. Failed or stale requests must leave the current chat intact.
   const startNewSession = async (): Promise<boolean> => {
     const id = channelId.value
-    const apiToken = token.value
-    if (!id || !apiToken || sessionBusy.value) return false
+    if (!id || !token.value || sessionBusy.value) return false
     syncHistoryClear()
     const currentOperation = ++operation
     sessionBusy.value = true
     historyError.value = ''
     try {
+      const apiToken = await getEmbedToken()
+      syncHistoryClear()
+      if (currentOperation !== operation || id !== channelId.value) return false
       const sessionRes = await createEmbedSession(id, apiToken)
       const newId = sessionRes?.data?.id || ''
       if (!newId) throw new Error('missing session')
@@ -498,11 +496,13 @@ export function useEmbedBridge(channelId: Ref<string>) {
     if (!entry) return false
     if (targetId === sessionId.value) return true
     const id = channelId.value
-    const apiToken = token.value
     const currentOperation = ++operation
     sessionBusy.value = true
     historyError.value = ''
     try {
+      const apiToken = await getEmbedToken()
+      syncHistoryClear()
+      if (currentOperation !== operation || id !== channelId.value) return false
       await getEmbedMessageList(id, apiToken, entry.id, 1, undefined, entry.sig)
       syncHistoryClear()
       if (currentOperation !== operation || id !== channelId.value) return false
@@ -729,7 +729,7 @@ export function useEmbedBridge(channelId: Ref<string>) {
 
   return {
     token,
-    renewToken: renewSessionToken,
+    getEmbedToken,
     config,
     sessionId,
     sessionSig,
