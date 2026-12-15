@@ -121,7 +121,7 @@ describe('Retrieval studio', { skip }, () => {
     await serveAPI(page, errors)
     await page.goto(server.resolvedUrls.local[0] + 'tests/quality/index.html')
     await click('回归评测')
-    await page.getByRole('button', { name: /test-A.*baseline/ }).click()
+    await page.getByRole('button', { name: /基线方案.*test-A/ }).click()
     await click('用当前配置调试')
     assert.equal(await page.getByLabel('检索问题').inputValue(), question)
   })
@@ -283,7 +283,7 @@ describe('Retrieval studio', { skip }, () => {
       return route.fulfill({ json: { success: true, data: { id: 'ok', version } } })
     })
     await click('回归评测')
-    await page.getByRole('button', { name: /test-A.*baseline/ }).click()
+    await page.getByRole('button', { name: /基线方案.*test-A/ }).click()
     const choice = page.getByLabel('实际行为')
     await choice.selectOption('clarify')
     await click('提交人工评审')
@@ -306,5 +306,76 @@ describe('Retrieval studio', { skip }, () => {
     const key = failed.headers()['idempotency-key']
     assert.match(key, /^[!-~]{1,96}$/)
     assert.equal(retry.headers()['idempotency-key'], key)
+  })
+
+  test('editing query after a probe keeps prior results behind a stale-settings banner until rerun', async () => {
+    await click('运行检索')
+    await page.getByText('摘要 clauseA').waitFor()
+    await page.getByLabel('检索问题').fill('修改后的新问题')
+    await page.getByText('左侧检索条件已变更，下方仍为上一次结果。').waitFor()
+    assert.ok(await page.getByText('摘要 clauseA').isVisible())
+    assert.equal(await button('保存为回归题').count(), 0)
+    await click('重新运行')
+    await page.getByText('摘要 clauseA').waitFor()
+    assert.equal(await page.getByText('左侧检索条件已变更，下方仍为上一次结果。').count(), 0)
+    assert.equal(await button('保存为回归题').count(), 1)
+  })
+
+  test('report retry uses ConfirmDialog instead of window.confirm and starts a new run', async () => {
+    let confirmed = false
+    page.on('dialog', () => { confirmed = true })
+    await page.route('**/api/v1/quality/runs/run-A', route => route.fulfill({ json: { success: true, data: {
+      counts: { failed: 1 },
+      run: { id: 'run-A', version: 2, status: 'failed', verdict: 'failed', purpose: 'compare',
+        profile: 'quick', mode: 'retrieval', manifest: { ready: true } },
+    } } }))
+    await page.route('**/api/v1/quality/runs/run-A/retry', route => route.fulfill({ json: { success: true, data: { id: 'run-A', version: 3 } } }))
+    await click('回归评测')
+    await click('重新运行')
+    const modal = page.getByRole('dialog', { name: '重新运行全部题目' })
+    await modal.waitFor()
+    const [req] = await Promise.all([
+      page.waitForRequest(r => r.method() === 'POST' && r.url().endsWith('/api/v1/quality/runs/run-A/retry')),
+      modal.getByRole('button', { name: '确认重试', exact: true }).click(),
+    ])
+    assert.equal(req.headers()['if-match'], '"2"')
+    assert.equal(confirmed, false, 'Must not invoke browser native window.confirm')
+  })
+
+  test('entering without a kb query preserves probe seed on first transition to regression test', async () => {
+    await page.goto(server.resolvedUrls.local[0] + 'tests/quality/index.html')
+    await page.getByLabel('检索问题').fill('默认知识库首进测试')
+    await click('运行检索')
+    await page.getByRole('article').first().getByRole('button', { name: '设为期望证据' }).click()
+    await click('保存为回归题')
+    const saved = (await save()).postDataJSON()
+    assert.equal(saved.question, '默认知识库首进测试')
+    assert.deepEqual(saved.expect.evidence.all_of, [{ any_of: [anchor('clauseA')] }])
+  })
+
+  test('drawer expected-evidence action pins content_revision zero from loaded passage', async () => {
+    await page.route('**/api/v1/chunks/by-id/clauseB', route => route.fulfill({
+      json: { success: true, data: { ...passage('clauseB'), content_revision: 0 } },
+    }))
+    await click('运行检索')
+    await click('#2 · clauseB')
+    const drawer = page.getByRole('dialog', { name: '差旅规定 📄' })
+    await drawer.getByText(passage('clauseB').content, { exact: true }).waitFor()
+    await drawer.getByRole('button', { name: '设为期望证据', exact: true }).click()
+    await drawer.getByRole('button', { name: '关闭抽屉', exact: true }).click()
+    await click('保存为回归题')
+    const saved = (await save()).postDataJSON()
+    assert.deepEqual(saved.expect.evidence.all_of, [{ any_of: [{ ...anchor('clauseB'), revision: 0 }] }])
+  })
+
+  test('report response from a different knowledge base invalidates the workspace', async () => {
+    await page.route('**/api/v1/quality/runs/run-A', route => route.fulfill({ json: { success: true, data: {
+      counts: {},
+      run: { id: 'run-A', kb_id: 'other-kb', version: 1, status: 'succeeded', verdict: 'passed',
+        purpose: 'compare', profile: 'quick', mode: 'retrieval', manifest: { ready: true } },
+    } } }))
+    await click('回归评测')
+    await button('重新加载').waitFor()
+    assert.equal(await page.getByText('运行报告').count(), 0)
   })
 })

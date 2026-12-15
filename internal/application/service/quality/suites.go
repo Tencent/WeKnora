@@ -293,7 +293,101 @@ func (s *Service) Tests(ctx context.Context, a Actor, f Filter) (Page[repo.Test]
 	if f.Case != "" {
 		query = query.Where("case_id=?", f.Case)
 	}
-	return page(query, f, func(t repo.Test) repo.Row { return t.Row })
+	out, err := page(query, f, func(t repo.Test) repo.Row { return t.Row })
+	if err != nil || len(out.Rows) == 0 {
+		return out, err
+	}
+	if err := enrichTestPreviews(db, a, f.KB, out.Rows); err != nil {
+		return Page[repo.Test]{}, err
+	}
+	for _, row := range out.Rows {
+		if row.Question != "" {
+			s.audit(ctx, a, "test_view", row.ID)
+		}
+	}
+	return out, nil
+}
+
+// enrichTestPreviews attaches current-revision question summaries only when
+// the revision is unrevoked and any linked submission consent is still live.
+func enrichTestPreviews(db *gorm.DB, a Actor, kb string, rows []repo.Test) error {
+	wantRev := make(map[string]int, len(rows))
+	ids := make([]string, 0, len(rows))
+	for _, row := range rows {
+		if row.State == "approved" && row.CurrentRev > 0 {
+			wantRev[row.ID] = row.CurrentRev
+			ids = append(ids, row.ID)
+		}
+	}
+	if len(ids) == 0 {
+		return nil
+	}
+	type verRow struct {
+		TestID   string
+		Rev      int
+		SourceID string
+		Spec     []byte
+	}
+	var raw []verRow
+	if err := repo.Scoped(db.Model(&repo.TestVersion{}), a.Tenant).
+		Select("test_id,rev,source_id,spec").
+		Where("test_id IN ? AND revoked_at IS NULL", ids).
+		Scan(&raw).Error; err != nil {
+		return err
+	}
+	current := make(map[string]verRow, len(ids))
+	sourceIDs := make([]string, 0)
+	for _, v := range raw {
+		if wantRev[v.TestID] != v.Rev {
+			continue
+		}
+		current[v.TestID] = v
+		if v.SourceID != "" {
+			sourceIDs = append(sourceIDs, v.SourceID)
+		}
+	}
+	liveBySource := map[string]string{}
+	if len(sourceIDs) > 0 {
+		var owners []struct {
+			SourceID string
+			CaseID   string
+			OwnerID  string
+			Original string
+		}
+		if err := liveSources(db, a.Tenant).
+			Joins("JOIN sessions AS s ON s.id=f.session_id AND s.tenant_id=f.tenant_id").
+			Joins("JOIN quality_cases AS c ON c.id=q.case_id AND c.tenant_id=q.tenant_id").
+			Select("q.id AS source_id,q.case_id,s.user_id AS owner_id,f.actor_key AS original").
+			Where("q.id IN ? AND c.kb_id=?", sourceIDs, kb).
+			Scan(&owners).Error; err != nil {
+			return err
+		}
+		for _, o := range owners {
+			if (Actor{Tenant: a.Tenant, User: o.OwnerID}).key() == o.Original {
+				liveBySource[o.SourceID] = o.CaseID
+			}
+		}
+	}
+	for i := range rows {
+		v, ok := current[rows[i].ID]
+		if !ok {
+			continue
+		}
+		if v.SourceID != "" && (rows[i].CaseID == "" || liveBySource[v.SourceID] != rows[i].CaseID) {
+			continue
+		}
+		var meta struct {
+			Severity string `json:"severity"`
+			Cohort   string `json:"cohort"`
+		}
+		if json.Unmarshal(v.Spec, &meta) != nil {
+			continue
+		}
+		rows[i].Question = questionPreview(v.Spec)
+		rows[i].Severity = meta.Severity
+		rows[i].Cohort = meta.Cohort
+	}
+	return nil
 }
 
 // SaveSuite validates members and cohort separation before freezing the set.

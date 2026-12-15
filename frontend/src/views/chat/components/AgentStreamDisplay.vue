@@ -578,6 +578,7 @@
                 </t-tooltip>
                 <ChatRequestInfoButton v-if="showRequestInfo && isConversationDone" :session="session"
                   :session-id="sessionId" />
+                <slot v-if="event === pinnedAnswerEvent" name="toolbar-extra" />
                 <transition name="follow-up-toolbar-loading">
                   <span v-if="!embeddedMode && followUpLoading" class="answer-toolbar__follow-up-loading" role="status"
                     aria-live="polite">
@@ -714,9 +715,6 @@
           </div>
         </div>
       </template>
-      <div v-if="showRequestInfo && isConversationDone && !hasDoneAnswerContent" class="answer-toolbar">
-        <ChatRequestInfoButton :session="session" :session-id="sessionId" />
-      </div>
       <!-- One live tail node shares the timeline trunk, icon alignment and shimmer. -->
       <div v-if="showAgentActivityIndicator || childActivity" class="tree-child tree-child-last streaming-loading-node" role="status" aria-live="polite">
         <div class="tree-branch"></div>
@@ -731,6 +729,11 @@
           </div>
         </div>
       </div>
+    </div>
+
+    <div v-if="(showRequestInfo || $slots['toolbar-extra']) && isConversationDone && !hasDoneAnswerContent" class="answer-toolbar">
+      <ChatRequestInfoButton v-if="showRequestInfo" :session="session" :session-id="sessionId" />
+      <slot name="toolbar-extra" />
     </div>
 
   </div>

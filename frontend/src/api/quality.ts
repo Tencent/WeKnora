@@ -84,6 +84,7 @@ export interface Feedback {
   share_state: string
 }
 export interface Incident extends RecordID {
+  question?: string
   kb_id: string
   diagnosis: string
   severity: string
@@ -114,7 +115,14 @@ export interface Spec {
   group?: string
   query_input?: string
 }
-export interface Test extends RecordID { state: string; current_rev: number; case_id: string }
+export interface Test extends RecordID {
+  question?: string
+  severity?: string
+  cohort?: string
+  state: string
+  current_rev: number
+  case_id: string
+}
 export interface TestDetail { test: Test; snapshot: { spec: Spec; rev: number; source_id: string } }
 export interface Suite extends RecordID { current_rev: number; name: string }
 export interface SuiteDetail { suite: Suite; snapshot: { members: Member[]; rev: number } }
@@ -148,6 +156,7 @@ export interface Report {
   }
 }
 export interface Run extends RecordID {
+  kb_id?: string
   mode: string; profile: string; purpose: string; status: string; verdict: string; report?: Report
   repair_id: string; suite_id: string; suite_rev: number; parent_run_id: string; created_at: string
   manifest: { consistency: string; hash: string; ready: boolean }

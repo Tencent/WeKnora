@@ -101,19 +101,39 @@ func (s *Service) Cases(ctx context.Context, a Actor, f Filter) (Page[repo.Case]
 	for i, row := range out.Rows {
 		ids[i] = row.ID
 	}
-	var owners []struct{ CaseID, OwnerID, Original string }
-	if err := liveSources(db, a.Tenant).Select("q.case_id,s.user_id AS owner_id,f.actor_key AS original").
+	var owners []struct {
+		CaseID     string
+		OwnerID    string
+		Original   string
+		Submission []byte
+	}
+	if err := liveSources(db, a.Tenant).
+		Select("q.case_id,s.user_id AS owner_id,f.actor_key AS original,q.submission").
 		Joins("JOIN sessions AS s ON s.id=f.session_id AND s.tenant_id=f.tenant_id").
-		Where("q.case_id IN ?", ids).Scan(&owners).Error; err != nil {
+		Where("q.case_id IN ?", ids).
+		Order("q.created_at DESC,q.id DESC").
+		Scan(&owners).Error; err != nil {
 		return Page[repo.Case]{}, err
 	}
 	visibleIDs := map[string]bool{}
+	previews := map[string]string{}
 	for _, owner := range owners {
 		if (Actor{Tenant: a.Tenant, User: owner.OwnerID}).key() == owner.Original {
 			visibleIDs[owner.CaseID] = true
+			if _, ok := previews[owner.CaseID]; !ok {
+				if text := questionPreview(owner.Submission); text != "" {
+					previews[owner.CaseID] = text
+				}
+			}
 		}
 	}
 	out.Rows = slices.DeleteFunc(out.Rows, func(c repo.Case) bool { return !visibleIDs[c.ID] })
+	for i := range out.Rows {
+		if text := previews[out.Rows[i].ID]; text != "" {
+			out.Rows[i].Question = text
+			s.audit(ctx, a, "case_view", out.Rows[i].ID)
+		}
+	}
 	return out, nil
 }
 

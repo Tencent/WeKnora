@@ -11,6 +11,7 @@ import (
 	repo "github.com/Tencent/WeKnora/internal/application/repository/quality"
 	"github.com/Tencent/WeKnora/internal/retrieval/trace"
 	"github.com/Tencent/WeKnora/internal/types"
+	"github.com/Tencent/WeKnora/internal/types/interfaces"
 )
 
 // Only submissions with the same confirmed diagnostic scope can merge.
@@ -117,4 +118,87 @@ func TestQuestionRevisionCannotSwitchConsentWithinCase(t *testing.T) {
 		_, err = s.Test(ctx, a, test.ID, rev)
 		require.ErrorIs(t, err, ErrMissing)
 	}
+}
+
+type auditSpy struct {
+	interfaces.AuditLogService
+	entries []struct {
+		action string
+		target string
+	}
+}
+
+func (a *auditSpy) Log(_ context.Context, entry *types.AuditLog) error {
+	a.entries = append(a.entries, struct {
+		action string
+		target string
+	}{string(entry.Action), entry.TargetID})
+	return nil
+}
+
+func TestListPreviewsRespectLiveConsentAndTransfer(t *testing.T) {
+	s, db, a := qualityFixture(t)
+	spy := &auditSpy{}
+	s.deps.Audit = spy
+	s.deps.KBs = kbStub{}
+	ctx := t.Context()
+	sharedQ := "主办方统一订房超出标准怎么办？"
+	submit := incidentSubmissions(t, s, db, a, sharedQ)
+	src := submit("m")
+
+	casesPage, err := s.Cases(ctx, a, Filter{KB: "kb"})
+	require.NoError(t, err)
+	require.Len(t, casesPage.Rows, 1)
+	require.Equal(t, sharedQ, casesPage.Rows[0].Question)
+	require.Contains(t, spy.entries, struct{ action, target string }{"quality.case_view", src.CaseID})
+
+	linkedSpec := Spec{
+		Question: sharedQ, Scope: Scope{KBs: []string{"kb"}}, Cohort: "incident",
+		Severity: "high", Expect: Expectation{Behavior: "clarify"},
+	}
+	linked, err := s.SaveTest(ctx, a, Write{"linked", 0}, "", TestInput{
+		Spec: linkedSpec, Case: src.CaseID, Source: src.ID,
+	})
+	require.NoError(t, err)
+
+	indepQ := "独立编写的常规报销题"
+	indepSpec := Spec{
+		Question: indepQ, Scope: Scope{KBs: []string{"kb"}}, Cohort: "control",
+		Severity: "normal", Expect: Expectation{Behavior: "clarify"},
+	}
+	indep, err := s.SaveTest(ctx, a, Write{"indep", 0}, "", TestInput{Spec: indepSpec})
+	require.NoError(t, err)
+
+	spy.entries = nil
+	testsPage, err := s.Tests(ctx, a, Filter{KB: "kb"})
+	require.NoError(t, err)
+	byID := map[string]repo.Test{}
+	for _, row := range testsPage.Rows {
+		byID[row.ID] = row
+	}
+	require.Equal(t, sharedQ, byID[linked.ID].Question)
+	require.Equal(t, "high", byID[linked.ID].Severity)
+	require.Equal(t, "incident", byID[linked.ID].Cohort)
+	require.Equal(t, indepQ, byID[indep.ID].Question)
+	require.Equal(t, "control", byID[indep.ID].Cohort)
+	require.Contains(t, spy.entries, struct{ action, target string }{"quality.test_view", linked.ID})
+	require.Contains(t, spy.entries, struct{ action, target string }{"quality.test_view", indep.ID})
+
+	// Transferring session ownership must hide the case and strip the linked test preview.
+	spy.entries = nil
+	require.NoError(t, db.Exec(`UPDATE sessions SET user_id='other-user' WHERE id='s'`).Error)
+	casesAfter, err := s.Cases(ctx, a, Filter{KB: "kb"})
+	require.NoError(t, err)
+	require.Empty(t, casesAfter.Rows)
+	testsAfter, err := s.Tests(ctx, a, Filter{KB: "kb"})
+	require.NoError(t, err)
+	byID = map[string]repo.Test{}
+	for _, row := range testsAfter.Rows {
+		byID[row.ID] = row
+	}
+	require.Empty(t, byID[linked.ID].Question)
+	require.Empty(t, byID[linked.ID].Cohort)
+	require.Equal(t, indepQ, byID[indep.ID].Question)
+	require.NotContains(t, spy.entries, struct{ action, target string }{"quality.test_view", linked.ID})
+	require.Contains(t, spy.entries, struct{ action, target string }{"quality.test_view", indep.ID})
 }

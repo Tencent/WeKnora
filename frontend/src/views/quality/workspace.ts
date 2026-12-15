@@ -9,9 +9,11 @@ export interface Seed {
   scope?: Scope
   anchor?: Anchor
   incident?: Incident
+  caseId?: string
   source?: string
   repair?: string
   run?: string
+  sub?: 'test' | 'suite' | 'launch' | 'report'
   profile?: string
   mode?: string
   limit?: number
@@ -25,7 +27,11 @@ export interface Workspace {
   user: string
   features: Features
   seed: Seed
+  docNames: Record<string, string>
+  rememberDocs: (items: { id: string; title?: string; file_name?: string; name?: string }[]) => void
+  docName: (id?: string) => string
   open: (tab: Tab, seed?: Seed) => void
+  syncQuery: (patch: Record<string, string | undefined>) => void
   invalidate: (status: number) => void
 }
 export const workspace: InjectionKey<Workspace> = Symbol('quality-workspace')
@@ -94,3 +100,4 @@ export const diagnostics = ['scope', 'chunk', 'recall', 'fusion', 'rerank', 'bud
 export const levels = ['low', 'normal', 'high', 'critical']
 export function lines(s: string) { return s.split('\n').map(v => v.trim()).filter(Boolean) }
 export function percentage(n: number, d = 1) { return d ? (100 * n / d).toFixed(1) + '%' : '—' }
+export function shortID(id?: string, len = 8) { return id ? (id.length > len ? id.slice(0, len) : id) : '—' }

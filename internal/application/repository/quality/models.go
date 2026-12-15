@@ -65,6 +65,7 @@ func (Feedback) TableName() string { return "answer_feedback" }
 // Case tracks triage and verification for one knowledge base.
 type Case struct {
 	Row
+	Question   string     `json:"question,omitempty" gorm:"-"`
 	KBID       string     `json:"kb_id" gorm:"column:kb_id"`
 	Status     string     `json:"status" gorm:"column:status"`
 	Severity   string     `json:"severity" gorm:"column:severity"`
@@ -130,6 +131,9 @@ func (Operation) TableName() string { return "quality_operations" }
 // Test holds the mutable head of a regression question.
 type Test struct {
 	Row
+	Question   string `json:"question,omitempty" gorm:"-"`
+	Severity   string `json:"severity,omitempty" gorm:"-"`
+	Cohort     string `json:"cohort,omitempty" gorm:"-"`
 	KBID       string `json:"kb_id" gorm:"column:kb_id"`
 	CaseID     string `json:"case_id" gorm:"column:case_id"`
 	State      string `json:"state" gorm:"column:state"`

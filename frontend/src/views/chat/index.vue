@@ -139,9 +139,11 @@
                                     @rewind="handleRewind"
                                     @ask-assistant="handleAskAssistant"
                                     @render-complete-change="(ready) => handleAnswerRenderComplete(session, ready)">
+                                    <template #toolbar-extra>
+                                        <AnswerFeedback v-if="!embeddedMode && !isAutomationSession && session.answerFullyRendered && feedbackID(session)"
+                                            inline :id="feedbackID(session)" :question="getUserQuery(index)" />
+                                    </template>
                                 </botmsg>
-                                <AnswerFeedback v-if="!embeddedMode && !isAutomationSession && session.answerFullyRendered && feedbackID(session)"
-                                    :id="feedbackID(session)" :question="getUserQuery(index)" />
                                 <FollowUpSuggestions v-if="!isAutomationSession && session.answerFullyRendered && !session.steerForked && !session.suggestionsDismissed"
                                     :suggestion-set="session.suggestionSet"
                                     :loading="session.suggestionLoading"
