@@ -91,7 +91,7 @@ type contentBlock struct {
 	Input        json.RawMessage `json:"input,omitempty"`
 	ToolUseID    string          `json:"tool_use_id,omitempty"`
 	Content      any             `json:"content,omitempty"`
-	Thinking     string          `json:"thinking,omitempty"`
+	Thinking     *string         `json:"thinking,omitempty"`
 	Signature    string          `json:"signature,omitempty"`
 	Data         string          `json:"data,omitempty"`
 	Source       *imageSource    `json:"source,omitempty"`
@@ -428,7 +428,7 @@ func replayThinkingBlocks(msg api.Message) []contentBlock {
 						continue
 					}
 					blocks = append(blocks, contentBlock{
-						Type: "thinking", Thinking: b.Thinking, Signature: b.Signature,
+						Type: "thinking", Thinking: api.StringPtr(b.Thinking), Signature: b.Signature,
 					})
 				case "redacted_thinking":
 					blocks = append(blocks, contentBlock{Type: "redacted_thinking", Data: b.Data})
@@ -448,9 +448,9 @@ func replayThinkingBlocks(msg api.Message) []contentBlock {
 		}
 	}
 	sig := api.SignatureFor(api.APIAnthropicMessages, msg.ReasoningSignature)
-	if msg.ReasoningContent != "" && sig != "" {
+	if sig != "" {
 		blocks = append(blocks, contentBlock{
-			Type: "thinking", Thinking: msg.ReasoningContent, Signature: sig,
+			Type: "thinking", Thinking: api.StringPtr(msg.ReasoningContent), Signature: sig,
 		})
 	}
 	return blocks
