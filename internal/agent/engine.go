@@ -1107,6 +1107,7 @@ func (e *AgentEngine) runReActIteration(
 		Iteration:            state.CurrentRound,
 		Thought:              response.Content,
 		ReasoningContent:     response.ReasoningContent,
+		ReplayModelKey:       response.ReplayModelKey,
 		ReasoningSignature:   response.ReasoningSignature,
 		ReasoningMetadata:    response.ReasoningMetadata,
 		ToolCalls:            make([]types.ToolCall, 0),
@@ -1153,6 +1154,7 @@ func (e *AgentEngine) runReActIteration(
 			chat.Message{
 				Role: "assistant", Content: response.Content,
 				ReasoningContent:   response.ReasoningContent,
+				ReplayModelKey:     response.ReplayModelKey,
 				ReasoningSignature: response.ReasoningSignature,
 				ReasoningMetadata:  response.ReasoningMetadata,
 			},
@@ -1255,6 +1257,7 @@ func (e *AgentEngine) runReActIteration(
 					Role:               "assistant",
 					Content:            verdict.finalAnswer,
 					ReasoningContent:   response.ReasoningContent,
+					ReplayModelKey:     response.ReplayModelKey,
 					ReasoningSignature: response.ReasoningSignature,
 					ReasoningMetadata:  response.ReasoningMetadata,
 				})

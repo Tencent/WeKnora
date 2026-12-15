@@ -135,8 +135,11 @@ func (s *Service) begin(ctx context.Context, t target, reservation usage, seq se
 	}
 	a := &ticket{target: t, hold: reservation, service: s, rate: t.rate, event: t.event(ctx, s.now())}
 	e := &a.event
+	if seq.primary != "" {
+		e.PrimaryID, e.TriggerReason = seq.primary, seq.reason
+	}
 	if seq.attempt > 0 {
-		e.PrimaryID, e.CallID, e.Attempt, e.TriggerReason = seq.primary, seq.callID, seq.attempt+1, seq.reason
+		e.CallID, e.Attempt = seq.callID, seq.attempt+1
 	}
 	var rejected error
 	err := s.db.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
@@ -145,7 +148,7 @@ func (s *Service) begin(ctx context.Context, t target, reservation usage, seq se
 			return err
 		}
 		a.revision = p.Revision
-		if t.kind == "chat" && e.Source != "shared" && e.Source != "debug" {
+		if t.kind == "chat" && e.Source != "shared" && !t.fixed && !fixedModel(ctx) {
 			for _, r := range p.Routes {
 				if r.Primary == e.PrimaryID {
 					a.route = r

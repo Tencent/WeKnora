@@ -177,7 +177,7 @@ func (v *vision) PredictWithOptions(
 	ctx context.Context, imgs [][]byte, prompt string, opts *vlm.PredictOptions,
 ) (string, error) {
 	n := textTokens(prompt) + 1024*len(imgs)
-	return measure(ctx, v.meter, estimate(n, vlm.MaxTokens()), func(c context.Context) (string, error) {
+	return measure(ctx, v.meter, estimate(n, vlm.OutputLimit(v.VLM, opts)), func(c context.Context) (string, error) {
 		return v.VLM.PredictWithOptions(c, imgs, prompt, opts)
 	}, func(out string) usage { return estimate(n, textTokens(out)) })
 }

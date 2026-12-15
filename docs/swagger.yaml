@@ -1750,6 +1750,10 @@ definitions:
           must accompany ReasoningContent on replay (Anthropic signatures,
           OpenAI Responses encrypted reasoning items).
         type: string
+      replay_model_key:
+        description: ReplayModelKey binds signed assistant state to the backup model
+          and endpoint.
+        type: string
       thought:
         description: LLM's reasoning/thinking (Think phase)
         type: string

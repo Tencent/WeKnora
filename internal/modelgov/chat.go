@@ -5,6 +5,8 @@ import (
 	"errors"
 	"io"
 	"net"
+	"slices"
+	"strings"
 	"time"
 	"unicode/utf8"
 
@@ -86,7 +88,14 @@ func (s *Service) Chat(ctx context.Context, tenant uint64, m *types.Model, c cha
 	}
 	primary := describe(tenant, m, "chat")
 	primary.shared = shared(ctx, tenant)
+	primary.fixed = primary.shared || fixedModel(ctx)
 	return &governedChat{c, s, primary, build}
+}
+
+// Both model lookup and invocation may narrow routing. A later context
+// with less attribution must never re-enable failover.
+func fixedModel(ctx context.Context) bool {
+	return types.PrivateEvaluation(ctx) || types.ModelActivityFromContext(ctx).Source == "debug"
 }
 
 type request struct {
@@ -97,14 +106,18 @@ type request struct {
 	images, opaque bool
 	seq            sequence
 	backups        []string
+	replayKey      string
 }
 
-func (g *governedChat) request(msgs []chat.Message, opts *chat.ChatOptions) *request {
+func (g *governedChat) request(
+	ctx context.Context, msgs []chat.Message, opts *chat.ChatOptions,
+) (*request, error) {
+	var issuer string
 	r := &request{owner: g, messages: msgs, opts: opts}
 	for _, m := range msgs {
 		r.input += 4 + textTokens(m.Content, m.ReasoningContent, m.Name, m.ToolCallID) + 1024*len(m.Images)
 		r.images = r.images || len(m.Images) > 0
-		r.opaque = r.opaque || m.ReasoningSignature != "" || len(m.ReasoningMetadata) > 0
+		opaque := m.ReasoningSignature != "" || len(m.ReasoningMetadata) > 0
 		for _, part := range m.MultiContent {
 			r.input += textTokens(part.Text)
 			if part.ImageURL != nil || part.Type == "image_url" {
@@ -113,8 +126,19 @@ func (g *governedChat) request(msgs []chat.Message, opts *chat.ChatOptions) *req
 			}
 		}
 		for _, tc := range m.ToolCalls {
-			r.opaque = r.opaque || len(tc.ProviderMetadata) > 0
+			opaque = opaque || len(tc.ProviderMetadata) > 0
 			r.input += textTokens(tc.Function.Arguments, tc.Function.Name)
+		}
+		if opaque {
+			key := m.ReplayModelKey
+			if key == "" {
+				key = g.primary.replayKey
+			}
+			if issuer != "" && issuer != key {
+				return nil, ErrConflict
+			}
+			issuer = key
+			r.opaque = true
 		}
 	}
 	if opts != nil {
@@ -123,7 +147,45 @@ func (g *governedChat) request(msgs []chat.Message, opts *chat.ChatOptions) *req
 			r.input += textTokens(tool.Function.Name, tool.Function.Description, string(tool.Function.Parameters))
 		}
 	}
-	return r
+	if issuer != "" && issuer != g.primary.replayKey {
+		if err := r.pinBackup(ctx, issuer); err != nil {
+			return nil, err
+		}
+	}
+	return r, nil
+}
+
+// A tool result must go back to the model that signed the preceding call,
+// even after a restart or primary recovery. Truncate the route at that model
+// so an inactive or incompatible issuer can never advance to another backup.
+// Admission rechecks the policy revision and route under the workspace lock.
+func (r *request) pinBackup(ctx context.Context, key string) error {
+	_, id, ok := strings.Cut(key, ":")
+	if !ok || id == "" {
+		return ErrConflict
+	}
+	g := r.owner
+	if g.primary.fixed || fixedModel(ctx) || shared(ctx, g.primary.tenant) {
+		return ErrConflict
+	}
+	p, err := g.svc.Policy(ctx, g.primary.tenant)
+	if err != nil {
+		return err
+	}
+	for _, route := range p.Routes {
+		if route.Primary != g.primary.id {
+			continue
+		}
+		i := slices.Index(route.Backups, id)
+		if i < 0 {
+			break
+		}
+		r.replayKey = key
+		r.backups = route.Backups[:i+1]
+		r.seq = sequence{primary: route.Primary, step: i + 1, revision: p.Revision, reason: "continuation"}
+		return nil
+	}
+	return ErrConflict
 }
 
 func textTokens(texts ...string) int {
@@ -144,6 +206,10 @@ func (r *request) canRetry(ctx context.Context, err error) bool {
 	r.seq.reason = reason
 	r.seq.step++
 	return true
+}
+
+func (t target) fits(input, output int) bool {
+	return (t.window <= 0 || input <= t.window-output) && (t.maxOutput <= 0 || output <= t.maxOutput)
 }
 
 type chatAttempt struct {
@@ -172,9 +238,11 @@ func (r *request) next(ctx context.Context) (chat.Chat, *chatAttempt, error) {
 				return nil, nil, errors.New("no active backup chat model")
 			}
 			t = describe(t.tenant, m, "chat")
+			if r.replayKey != "" && r.replayKey != t.replayKey {
+				return nil, nil, ErrConflict
+			}
 			budget := r.opts.CompletionBudget()
-			if (r.images && !t.vision) || (t.window > 0 && r.input+budget > t.window) ||
-				(t.maxOutput > 0 && budget > t.maxOutput) {
+			if (r.images && !t.vision) || !t.fits(r.input, budget) {
 				if r.seq.step < len(r.backups) {
 					r.seq.step++
 					continue
@@ -190,9 +258,16 @@ func (r *request) next(ctx context.Context) (chat.Chat, *chatAttempt, error) {
 				return nil, nil, err
 			}
 		}
-		output := r.opts.CompletionBudget()
+		output := chat.OutputLimit(c, r.opts)
 		if output <= 0 {
 			output = t.maxOutput
+		}
+		if r.seq.step > 0 && !t.fits(r.input, output) {
+			if r.seq.step < len(r.backups) {
+				r.seq.step++
+				continue
+			}
+			return nil, nil, errors.New("no compatible backup chat model")
 		}
 		if output <= 0 {
 			output = 4096
@@ -201,9 +276,10 @@ func (r *request) next(ctx context.Context) (chat.Chat, *chatAttempt, error) {
 		a, err := g.svc.begin(ctx, t, estimate(r.input, output), r.seq)
 		if a != nil {
 			r.seq.attempt = a.event.Attempt
+			r.seq.callID = a.event.CallID
 		}
 		if a != nil && r.seq.step == 0 {
-			r.seq.callID, r.seq.primary, r.seq.revision = a.event.ID, t.id, a.revision
+			r.seq.primary, r.seq.revision = t.id, a.revision
 			r.backups = a.route.Backups
 		}
 		if err != nil {
@@ -244,7 +320,10 @@ func (r *request) withRetries(ctx context.Context, current **ticket) context.Con
 func (g *governedChat) Chat(
 	ctx context.Context, msgs []chat.Message, opts *chat.ChatOptions,
 ) (*types.ChatResponse, error) {
-	r := g.request(msgs, opts)
+	r, err := g.request(ctx, msgs, opts)
+	if err != nil {
+		return nil, err
+	}
 	for {
 		c, a, err := r.next(ctx)
 		if err != nil {
@@ -271,10 +350,20 @@ func (g *governedChat) Chat(
 			}
 		}
 		a.finish(ctx, u, err)
+		if resp != nil && a.event.PrimaryID != a.event.ModelID &&
+			hasProviderState(resp.ReasoningSignature, resp.ReasoningMetadata, resp.ToolCalls) {
+			resp.ReplayModelKey = a.target.replayKey
+		}
 		if resp != nil || !r.canRetry(ctx, err) {
 			return resp, err
 		}
 	}
+}
+
+func hasProviderState(signature string, metadata types.ProviderMetadata, calls []types.LLMToolCall) bool {
+	return signature != "" || len(metadata) > 0 || slices.ContainsFunc(calls, func(c types.LLMToolCall) bool {
+		return len(c.ProviderMetadata) > 0
+	})
 }
 
 func toolTokens(calls []types.LLMToolCall) int {
@@ -333,7 +422,10 @@ func (r *request) start(ctx context.Context) (*stream, error) {
 func (g *governedChat) ChatStream(ctx context.Context, msgs []chat.Message, opts *chat.ChatOptions) (
 	<-chan types.StreamResponse, error,
 ) {
-	r := g.request(msgs, opts)
+	r, err := g.request(ctx, msgs, opts)
+	if err != nil {
+		return nil, err
+	}
 	s, err := r.start(ctx)
 	if err != nil {
 		return nil, err
@@ -437,6 +529,13 @@ func (s *stream) forward(ctx context.Context, out chan<- types.StreamResponse, i
 				}
 			}
 			done = done || (frame.Done && frame.ResponseType != types.ResponseTypeThinking)
+			if s.a.event.PrimaryID != s.a.event.ModelID {
+				signature, _ := frame.Data["reasoning_signature"].(string)
+				metadata, _ := frame.Data["reasoning_metadata"].(types.ProviderMetadata)
+				if hasProviderState(signature, metadata, frame.ToolCalls) {
+					frame.ReplayModelKey = s.a.target.replayKey
+				}
+			}
 			// The route owns retries. A higher-level agent must not replay a
 			// committed turn through a freshly opened circuit.
 			if s.a.route.Threshold > 0 {

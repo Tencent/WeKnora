@@ -2,6 +2,8 @@ package modelgov
 
 import (
 	"context"
+	"crypto/sha256"
+	"encoding/hex"
 	"encoding/json"
 	"math"
 	"strconv"
@@ -65,7 +67,8 @@ type target struct {
 	tenant                   uint64
 	id, name, provider, kind string
 	rate                     Price
-	vision, shared           bool
+	vision, shared, fixed    bool
+	replayKey                string
 	window, maxOutput        int
 }
 
@@ -73,6 +76,13 @@ func describe(tenant uint64, m *types.Model, kind string) target {
 	t := target{
 		tenant: tenant, id: m.ID, name: m.Name, provider: m.Parameters.Provider, kind: kind,
 		vision: m.Parameters.SupportsVision,
+	}
+	// Model IDs survive in-place edits. Bind signed continuations to the
+	// issuer's destination without persisting the URL or credentials.
+	if kind == "chat" {
+		identity, _ := json.Marshal([]any{tenant, m.ID, m.Name, m.Source, m.Parameters.Provider, m.Parameters.BaseURL})
+		digest := sha256.Sum256(identity)
+		t.replayKey = hex.EncodeToString(digest[:]) + ":" + m.ID
 	}
 	t.window, t.maxOutput = m.Parameters.ContextWindow, m.Parameters.MaxOutputTokens
 	if m.Source == types.ModelSourceLocal {
