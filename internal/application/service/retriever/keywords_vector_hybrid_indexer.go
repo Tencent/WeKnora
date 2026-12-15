@@ -4,6 +4,13 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"net/http"
+	"regexp"
+	"slices"
+	"strings"
+	"time"
+	"unicode/utf8"
+
 	"github.com/Tencent/WeKnora/internal/logger"
 	"github.com/Tencent/WeKnora/internal/models/api"
 	"github.com/Tencent/WeKnora/internal/models/embedding"
@@ -11,12 +18,6 @@ import (
 	"github.com/Tencent/WeKnora/internal/types"
 	"github.com/Tencent/WeKnora/internal/types/interfaces"
 	"golang.org/x/sync/errgroup"
-	"net/http"
-	"regexp"
-	"slices"
-	"strings"
-	"time"
-	"unicode/utf8"
 )
 
 // safetyMaxChars is an absolute upper bound for any single embedding input.
@@ -190,6 +191,7 @@ func filterEmbeddable(ctx context.Context, indexInfoList []*types.IndexInfo) []*
 	return kept
 }
 
+// ErrEmbeddingGone indicates that the embedding provider returned HTTP 410 Gone.
 var ErrEmbeddingGone = errors.New("embedding model is no longer available")
 
 // batchEmbedWithBackoff calls BatchEmbedWithPool with exponential backoff on
