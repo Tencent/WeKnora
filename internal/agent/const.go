@@ -81,6 +81,22 @@ const (
 	// model is told to re-issue the call, writes an even longer one, and hits
 	// the cap again. Without this the turn burns its whole round budget.
 	maxConsecutiveLengthRounds = 3
+
+	// maxRepeatedToolCallRounds is how many rounds in a row that only re-run
+	// tool calls with a name+arguments pair already executed earlier in the
+	// turn are tolerated before the model is nudged to answer from the
+	// evidence it already has. A round that executes at least one first-time
+	// call breaks the streak, so genuine exploration never counts: only
+	// cycling between a few read-only calls — viewing the same page, listing
+	// the same tool catalog — round after round until the iteration budget
+	// burns down without an answer does.
+	maxRepeatedToolCallRounds = 4
+
+	// maxRepeatedToolCallRoundsBeforeStop ends the turn when the re-read
+	// streak survives the nudge: the loop breaks and the final answer is
+	// synthesized from the tool results collected so far, the same recovery
+	// path the iteration budget uses.
+	maxRepeatedToolCallRoundsBeforeStop = 8
 )
 
 // truncatedAnswerFallback is delivered when every attempt at this turn was cut

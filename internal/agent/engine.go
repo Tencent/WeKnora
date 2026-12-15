@@ -556,7 +556,8 @@ func (e *AgentEngine) withinIterationBudget(round int) bool {
 
 // loopGuards is the per-turn state the ReAct loop uses to notice it is not
 // making progress. The counters cover empty answers, repeated answers,
-// completion-token cutoffs, and identical failed tool calls.
+// completion-token cutoffs, identical failed tool calls, and rounds that only
+// re-run already-executed tool calls.
 type loopGuards struct {
 	// emptyRetries counts nudges sent after a stop with no content.
 	emptyRetries         int
@@ -578,6 +579,34 @@ type loopGuards struct {
 	failedToolCallSignature    string
 	consecutiveFailedToolCalls int
 	failedToolCallNudged       bool
+	// seenToolSignatures records every executed tool-call signature (name plus
+	// canonical arguments) so calls that re-run an earlier call can be
+	// recognized. It grows with the turn's executed calls, which stays small
+	// next to the message history those calls already produced.
+	seenToolSignatures map[string]struct{}
+	// repeatedToolRounds counts rounds in a row whose tool calls all re-ran
+	// signatures seen earlier in the turn. A round that executes at least one
+	// first-time call breaks the streak. At maxRepeatedToolCallRounds the
+	// model is nudged to answer from the evidence collected so far; at
+	// maxRepeatedToolCallRoundsBeforeStop the turn ends the same way an
+	// exhausted iteration budget does.
+	repeatedToolRounds int
+	toolLoopNudged     bool
+}
+
+// toolCallSignature identifies a tool call by model-facing name and canonical
+// arguments, so both no-progress guards agree on what "the same call" means.
+// ok is false for calls without a usable name or arguments; callers decide how
+// to treat those.
+func toolCallSignature(call types.ToolCall) (signature string, ok bool) {
+	if call.Name == "" {
+		return "", false
+	}
+	args, err := json.Marshal(call.Args)
+	if err != nil {
+		return "", false
+	}
+	return call.Name + "\x00" + string(args), true
 }
 
 // recordFailedToolCall tracks consecutive failures of the same model-facing
@@ -587,16 +616,11 @@ func (g *loopGuards) recordFailedToolCall(call types.ToolCall) (string, int, boo
 		g.resetFailedToolCallStreak()
 		return "", 0, false
 	}
-	if call.Name == "" {
+	signature, ok := toolCallSignature(call)
+	if !ok {
 		g.resetFailedToolCallStreak()
 		return "", 0, false
 	}
-	args, err := json.Marshal(call.Args)
-	if err != nil {
-		g.resetFailedToolCallStreak()
-		return "", 0, false
-	}
-	signature := call.Name + "\x00" + string(args)
 	if signature != g.failedToolCallSignature {
 		g.failedToolCallSignature = signature
 		g.consecutiveFailedToolCalls = 1
@@ -615,6 +639,24 @@ func (g *loopGuards) resetFailedToolCallStreak() {
 	g.failedToolCallSignature = ""
 	g.consecutiveFailedToolCalls = 0
 	g.failedToolCallNudged = false
+}
+
+// recordToolCall marks one executed call's signature as seen and reports
+// whether it had already been executed earlier in the turn. Both successful
+// and failed calls register: a call that returned an error is not new
+// information either, and re-issuing it after a different call in between is
+// the same no-progress pattern the failed-call streak cannot see.
+func (g *loopGuards) recordToolCall(call types.ToolCall) bool {
+	signature, ok := toolCallSignature(call)
+	if !ok {
+		return false
+	}
+	if g.seenToolSignatures == nil {
+		g.seenToolSignatures = make(map[string]struct{})
+	}
+	_, repeated := g.seenToolSignatures[signature]
+	g.seenToolSignatures[signature] = struct{}{}
+	return repeated
 }
 
 // closeAnswerStream emits the Done:true marker for an answer that is actually
@@ -1386,11 +1428,15 @@ func (e *AgentEngine) runReActIteration(
 	var (
 		failedToolName     string
 		failedToolAttempts int
+		repeatedToolCalls  int
 	)
 	for _, toolCall := range step.ToolCalls {
 		if name, attempts, shouldNudge := guards.recordFailedToolCall(toolCall); shouldNudge {
 			failedToolName = name
 			failedToolAttempts = attempts
+		}
+		if guards.recordToolCall(toolCall) {
+			repeatedToolCalls++
 		}
 	}
 
@@ -1407,6 +1453,53 @@ func (e *AgentEngine) runReActIteration(
 			failedToolName, failedToolAttempts,
 		)
 		*messagesPtr = append(*messagesPtr, chat.Message{Role: "user", Content: guidance})
+	}
+
+	// A round that only re-ran tool calls already executed earlier in the
+	// turn produced no new information. The failed-call streak cannot catch
+	// this: every call succeeds (or differs), so the streak keeps resetting
+	// while the model cycles between a few read-only calls — viewing the same
+	// page, listing the same tool catalog — until the whole iteration budget
+	// is spent without an answer. One round with a first-time call breaks the
+	// streak, so genuine exploration never trips the guard.
+	if repeatedToolCalls > 0 {
+		guards.repeatedToolRounds++
+		if guards.repeatedToolRounds >= maxRepeatedToolCallRoundsBeforeStop {
+			logger.Warnf(ctx, "[Agent][Round-%d] Detected tool call loop: %d consecutive rounds only "+
+				"re-ran already-executed tool calls despite the guidance; stopping",
+				round, guards.repeatedToolRounds)
+			common.PipelineWarn(ctx, "Agent", "repeated_tool_call_stop", map[string]interface{}{
+				"iteration":            state.CurrentRound,
+				"round":                round,
+				"repeated_tool_rounds": guards.repeatedToolRounds,
+			})
+			if e.collaborationOwnsFailure(ctx) {
+				return iterOutcomeBreak, fmt.Errorf("collaboration stopped after repeated tool calls without progress")
+			}
+			// Leave IsComplete unset: executeLoop answers from the evidence
+			// the loop did collect, exactly as it does when the iteration
+			// budget runs out, instead of dropping the turn on a fallback.
+			return iterOutcomeBreak, nil
+		}
+		if guards.repeatedToolRounds >= maxRepeatedToolCallRounds && !guards.toolLoopNudged {
+			guards.toolLoopNudged = true
+			logger.Warnf(ctx, "[Agent][Round-%d] %d consecutive rounds only re-ran already-executed "+
+				"tool calls; asking the model to answer from the collected evidence",
+				round, guards.repeatedToolRounds)
+			guidance := fmt.Sprintf(
+				"The last %d rounds only repeated tool calls with the same name and arguments that were "+
+					"already executed earlier in this turn, without producing new information. Do not keep "+
+					"re-reading the same state. Provide the final answer now based on the evidence already "+
+					"collected; if that evidence is not enough to answer, say so explicitly instead of "+
+					"repeating the same calls. Only call tools again with a genuinely different tool or "+
+					"different arguments.",
+				guards.repeatedToolRounds,
+			)
+			*messagesPtr = append(*messagesPtr, chat.Message{Role: "user", Content: guidance})
+		}
+	} else {
+		guards.repeatedToolRounds = 0
+		guards.toolLoopNudged = false
 	}
 	common.PipelineInfo(ctx, "Agent", "round_end", map[string]interface{}{
 		"iteration":   state.CurrentRound,
