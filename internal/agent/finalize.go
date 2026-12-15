@@ -250,17 +250,29 @@ func (e *AgentEngine) compactFinalAnswerContext(
 	return compacted, e.finalAnswerInputTokens(compacted, notice) < before
 }
 
-// handleMaxIterations generates a final answer when the agent loop exhausted all iterations
-// without the LLM producing a natural stop. Completion still persists the
-// fallback and prior steps on failure, while the error remains observable.
+// handleMaxIterations generates a final answer when the agent loop exhausted
+// all iterations without the LLM producing a natural stop, or when the
+// repeated-tool-call guard stopped the turn early (stopCause non-empty).
+// Completion still persists the fallback and prior steps on failure, while
+// the error remains observable.
 func (e *AgentEngine) handleMaxIterations(
 	ctx context.Context, query string, state *types.AgentState, sessionID string, messages []chat.Message,
+	stopCause string,
 ) error {
-	logger.Info(ctx, "Reached max iterations, generating final answer")
-	common.PipelineWarn(ctx, "Agent", "max_iterations_reached", map[string]interface{}{
-		"iterations": state.CurrentRound,
-		"max":        e.config.MaxIterations,
-	})
+	if stopCause == "" {
+		logger.Info(ctx, "Reached max iterations, generating final answer")
+		common.PipelineWarn(ctx, "Agent", "max_iterations_reached", map[string]interface{}{
+			"iterations": state.CurrentRound,
+			"max":        e.config.MaxIterations,
+		})
+	} else {
+		logger.Info(ctx, "Tool call loop guard stopped the turn early, generating final answer from collected evidence")
+		common.PipelineWarn(ctx, "Agent", "tool_loop_forced_stop", map[string]interface{}{
+			"iterations": state.CurrentRound,
+			"max":        e.config.MaxIterations,
+			"cause":      stopCause,
+		})
+	}
 
 	// Stream final answer generation through EventBus
 	if err := e.streamFinalAnswerToEventBus(ctx, query, state, sessionID, messages); err != nil {

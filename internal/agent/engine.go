@@ -592,6 +592,10 @@ type loopGuards struct {
 	// exhausted iteration budget does.
 	repeatedToolRounds int
 	toolLoopNudged     bool
+	// toolLoopStopped records that the repeated-tool-call guard, not the
+	// iteration budget, ended the loop. The final synthesis uses it to
+	// report the real cause instead of claiming max iterations was reached.
+	toolLoopStopped bool
 }
 
 // toolCallSignature identifies a tool call by model-facing name and canonical
@@ -869,7 +873,11 @@ loop:
 		if e.collaboration != nil && e.collaboration.Child == nil && e.collaborationOwnsFailure(ctx) {
 			return state, fmt.Errorf("parent iteration budget exhausted; remaining delegated work was cancelled")
 		}
-		if err := e.handleMaxIterations(ctx, query, state, sessionID, messages); err != nil {
+		stopCause := ""
+		if guards.toolLoopStopped {
+			stopCause = loopStopCauseRepeatedToolCalls
+		}
+		if err := e.handleMaxIterations(ctx, query, state, sessionID, messages, stopCause); err != nil {
 			return state, err
 		}
 	}
@@ -1455,16 +1463,21 @@ func (e *AgentEngine) runReActIteration(
 		*messagesPtr = append(*messagesPtr, chat.Message{Role: "user", Content: guidance})
 	}
 
-	// A round that only re-ran tool calls already executed earlier in the
-	// turn produced no new information. The failed-call streak cannot catch
-	// this: every call succeeds (or differs), so the streak keeps resetting
-	// while the model cycles between a few read-only calls — viewing the same
-	// page, listing the same tool catalog — until the whole iteration budget
-	// is spent without an answer. One round with a first-time call breaks the
-	// streak, so genuine exploration never trips the guard.
-	if repeatedToolCalls > 0 {
+	// A round whose every tool call re-ran a signature already executed
+	// earlier in the turn produced no new information. The failed-call streak
+	// cannot catch this: every call succeeds (or differs), so the streak
+	// keeps resetting while the model cycles between a few read-only calls —
+	// viewing the same page, listing the same tool catalog — until the whole
+	// iteration budget is spent without an answer. A round containing at
+	// least one first-time call breaks the streak, so genuine exploration
+	// never trips the guard — including a re-read paired with fresh calls in
+	// the same round (verify-after-action). Calls without a usable signature
+	// count as non-repeats, so a round containing one is never an all-repeat
+	// round.
+	if len(step.ToolCalls) > 0 && repeatedToolCalls == len(step.ToolCalls) {
 		guards.repeatedToolRounds++
 		if guards.repeatedToolRounds >= maxRepeatedToolCallRoundsBeforeStop {
+			guards.toolLoopStopped = true
 			logger.Warnf(ctx, "[Agent][Round-%d] Detected tool call loop: %d consecutive rounds only "+
 				"re-ran already-executed tool calls despite the guidance; stopping",
 				round, guards.repeatedToolRounds)

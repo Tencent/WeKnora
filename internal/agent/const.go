@@ -97,6 +97,12 @@ const (
 	// synthesized from the tool results collected so far, the same recovery
 	// path the iteration budget uses.
 	maxRepeatedToolCallRoundsBeforeStop = 8
+
+	// loopStopCauseRepeatedToolCalls is the stopCause handleMaxIterations
+	// receives when the turn was ended by the repeated-tool-call guard
+	// instead of the iteration budget, so observability can tell the two
+	// recovery paths apart.
+	loopStopCauseRepeatedToolCalls = "repeated_tool_calls"
 )
 
 // truncatedAnswerFallback is delivered when every attempt at this turn was cut
