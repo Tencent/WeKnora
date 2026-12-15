@@ -2,19 +2,21 @@ package retriever
 
 import (
 	"context"
+	"errors"
 	"fmt"
-	"regexp"
-	"slices"
-	"strings"
-	"time"
-	"unicode/utf8"
-
 	"github.com/Tencent/WeKnora/internal/logger"
+	"github.com/Tencent/WeKnora/internal/models/api"
 	"github.com/Tencent/WeKnora/internal/models/embedding"
 	"github.com/Tencent/WeKnora/internal/models/utils"
 	"github.com/Tencent/WeKnora/internal/types"
 	"github.com/Tencent/WeKnora/internal/types/interfaces"
 	"golang.org/x/sync/errgroup"
+	"net/http"
+	"regexp"
+	"slices"
+	"strings"
+	"time"
+	"unicode/utf8"
 )
 
 // safetyMaxChars is an absolute upper bound for any single embedding input.
@@ -188,6 +190,8 @@ func filterEmbeddable(ctx context.Context, indexInfoList []*types.IndexInfo) []*
 	return kept
 }
 
+var ErrEmbeddingGone = errors.New("embedding model is no longer available")
+
 // batchEmbedWithBackoff calls BatchEmbedWithPool with exponential backoff on
 // transient failures (200 / 400 / 800 / 1600 / 3200 ms). It returns the last
 // embedding result on success or the last error if every attempt failed.
@@ -201,6 +205,10 @@ func batchEmbedWithBackoff(ctx context.Context, embedder embedding.Embedder, con
 		embeddings, err = embedder.BatchEmbedWithPool(ctx, embedder, contentList)
 		if err == nil {
 			return embeddings, nil
+		}
+		var httpErr *api.HTTPError
+		if errors.As(err, &httpErr) && httpErr.StatusCode == http.StatusGone {
+			return nil, fmt.Errorf("%w: %w", ErrEmbeddingGone, err)
 		}
 		logger.Errorf(ctx, "BatchEmbedWithPool attempt %d/%d failed: %v", attempt+1, embedRetryAttempts, err)
 		if attempt+1 < embedRetryAttempts {

@@ -9,6 +9,7 @@ import (
 	"sync"
 	"testing"
 
+	"github.com/Tencent/WeKnora/internal/models/api"
 	"github.com/Tencent/WeKnora/internal/models/embedding"
 	"github.com/Tencent/WeKnora/internal/types"
 )
@@ -204,5 +205,23 @@ func TestBatchIndexRejectsIncompleteWindowVectorsBeforeSaving(t *testing.T) {
 	}
 	if repo.saved != 0 || model.calls != 1 {
 		t.Fatalf("saved %d rows with %d model calls after incomplete vectors", repo.saved, model.calls)
+	}
+}
+func TestEmbeddingGoneStopsRetry(t *testing.T) {
+	model := &windowEmbedder{
+		failCall: 1,
+		err:      &api.HTTPError{StatusCode: 410},
+	}
+
+	_, err := batchEmbedWithBackoff(
+		context.Background(), model, []string{"Hello"},
+	)
+
+	if !errors.Is(err, ErrEmbeddingGone) {
+		t.Fatal("expected ErrEmbeddingGone")
+	}
+
+	if model.calls != 1 {
+		t.Fatalf("expected 1 attempt, got %d", model.calls)
 	}
 }
