@@ -642,6 +642,26 @@ export default {
       addProject: '新增專案',
       projectRequired: '請至少新增一個 GitLab 專案'
     },
+    wecomDrive: {
+      botId: 'Bot ID',
+      botSecret: 'Secret',
+      setup: '在企業微信「工作台 → 智慧機器人 → 建立機器人 → 手動建立」選擇「API 模式 → 使用長連線」，取得 Bot ID 和 Secret。',
+      authorization: '編輯機器人，在「可使用權限 → 去授權」啟用「搜尋與取得微盤檔案內容」和「搜尋與取得文件內容」。部分企業需管理員核准。權限到期後請重新授權。',
+      permissionsGuide: '查看授權說明',
+      replaceHint: '更換機器人憑證後需重新選擇同步內容。',
+      scopeHint: '勾選空間或資料夾會同步其中的內容，包括後續新增的檔案。按一下名稱可逐層瀏覽。',
+      searchPlaceholder: '依名稱搜尋微盤檔案和線上文件',
+      rateLimited: '微盤請求過於頻繁，請稍後重試。',
+      search: '搜尋',
+      spaces: '微盤空間',
+      space: '空間',
+      folder: '資料夾',
+      doc: '線上文件',
+      sheet: '線上試算表',
+      smartsheet: '智慧表格',
+      selectionRequired: '請至少勾選一項同步內容',
+      syncHint: '同步後依知識庫權限控管存取。微盤中的刪除與權限變更不會自動移除已同步的內容。'
+    },
     nextcloud: {
       baseUrl: 'Nextcloud 位址',
       baseUrlHint: '填寫安裝位址，如 https://nextcloud.example.com/cloud，不含 /remote.php/dav。私有網路部署請使用現有的 SSRF_WHITELIST 設定。',
@@ -818,6 +838,7 @@ export default {
       cloudFolderLimitation: 'Confluence Cloud 暫不支援在此列出空間頂層資料夾等容器下的頁面；選擇整個空間仍會同步它們。'
     },
     connectorDesc: {
+      wecom_drive: '同步現有微盤空間、資料夾、檔案、線上文件與試算表',
       feishu: '同步飛書知識庫中的文件、表格、檔案',
       lark: '同步 Lark 知識庫中的文件、表格、檔案（飛書國際版）',
       feishu_drive: '同步飛書雲盤資料夾中的文件、表格、檔案',
@@ -833,6 +854,7 @@ export default {
       seafile: '同步 Seafile 資料庫中的目錄與檔案'
     },
     connector: {
+      wecom_drive: '企業微信微盤',
       feishu: '飛書',
       lark: 'Lark（飛書國際版）',
       feishu_drive: '飛書雲盤',
@@ -919,6 +941,7 @@ export default {
       invalid_url: '連結無效或遭安全策略攔截',
       invalid_json_content: 'JSON 檔案內容為空或格式無效',
       storage_quota_exceeded: '儲存空間配額已滿',
+      wecom_drive_file_too_large: '企業微信微盤檔案超過 MAX_FILE_SIZE_MB 限制。',
       nextcloud_permission_denied: '無權存取該 Nextcloud 檔案，請檢查帳號權限。',
       nextcloud_not_found: 'Nextcloud 檔案在掃描後消失，下次同步將重試。',
       nextcloud_file_too_large: 'Nextcloud 檔案超過 MAX_FILE_SIZE_MB 限制。',

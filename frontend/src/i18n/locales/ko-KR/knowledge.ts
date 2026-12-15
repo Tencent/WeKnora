@@ -1525,6 +1525,7 @@ export default {
     channelYuque: 'Yuque',
     channelGitLab: 'GitLab',
     channelNextcloud: 'Nextcloud',
+    channelWecomDrive: 'WeCom 드라이브',
     channelSeafile: 'Seafile',
     channelIma: 'Tencent IMA',
     channelUpload: '업로드',

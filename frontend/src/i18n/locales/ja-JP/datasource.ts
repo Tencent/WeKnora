@@ -387,6 +387,26 @@ export default {
       addProject: 'プロジェクトを追加',
       projectRequired: 'GitLabプロジェクトを1つ以上追加してください'
     },
+    wecomDrive: {
+      botId: 'Bot ID',
+      botSecret: 'Secret',
+      setup: 'WeCom の「ワークベンチ → スマートボット → ボットを作成 → 手動作成」で API モードと常時接続を選び、Bot ID と Secret を取得します。',
+      authorization: 'ボットを編集し、「利用可能な権限 → 承認」でドライブファイルと文書の両方に対して検索と内容の取得を許可します。組織によっては管理者の承認が必要です。期限が切れた場合は再承認してください。',
+      permissionsGuide: '承認手順を見る',
+      replaceHint: 'ボットの認証情報を変更した後は、同期対象を選び直してください。',
+      scopeHint: 'スペースまたはフォルダーを選択すると、今後追加されるファイルも含めて中身を同期します。名前をクリックして中身を確認できます。',
+      searchPlaceholder: 'ドライブのファイルやオンライン文書を名前で検索',
+      rateLimited: 'ドライブのリクエスト数が上限に達しました。しばらくしてから再試行してください。',
+      search: '検索',
+      spaces: 'ドライブスペース',
+      space: 'スペース',
+      folder: 'フォルダー',
+      doc: '文書',
+      sheet: 'スプレッドシート',
+      smartsheet: 'スマートシート',
+      selectionRequired: '同期する項目を 1 つ以上選択してください',
+      syncHint: '同期後はナレッジベースの権限が適用されます。ドライブで項目を削除したり権限を変更したりしても、同期済みの内容は自動的に削除されません。'
+    },
     nextcloud: {
       baseUrl: 'Nextcloud URL',
       baseUrlHint: 'https://nextcloud.example.com/cloud のようなインストール先を指定します。/remote.php/dav は含めません。プライベート環境では既存の SSRF_WHITELIST を設定してください。',
@@ -476,6 +496,7 @@ export default {
       docsFailedSummary: '{n}件のドキュメントの同期に失敗しました'
     },
     connector: {
+      wecom_drive: 'WeCom ドライブ',
       feishu: 'Feishu',
       lark: 'Lark',
       feishu_drive: 'Feishu Drive',
@@ -491,6 +512,7 @@ export default {
       seafile: 'Seafile'
     },
     connectorDesc: {
+      wecom_drive: 'ドライブスペース、フォルダー、ファイル、オンライン文書、スプレッドシートを同期',
       feishu: 'Feishu Wikiからドキュメント、スプレッドシート、ファイルを同期します',
       lark: 'Lark Wiki（Feishu国際版）からドキュメント、スプレッドシート、ファイルを同期します',
       feishu_drive: 'Feishu Driveのフォルダからドキュメント、スプレッドシート、ファイルを同期します',
@@ -655,6 +677,7 @@ export default {
       invalid_url: 'URL が無効または安全ポリシーによりブロックされました',
       invalid_json_content: 'JSON ファイルが空または形式が無効です',
       storage_quota_exceeded: 'ストレージ容量の上限を超過しました',
+      wecom_drive_file_too_large: 'WeCom ドライブのファイルが MAX_FILE_SIZE_MB を超えています。',
       nextcloud_permission_denied: 'Nextcloud ファイルへのアクセスが拒否されました。権限を確認してください。',
       nextcloud_not_found: '一覧取得後に Nextcloud ファイルが消失しました。次回再試行します。',
       nextcloud_file_too_large: 'Nextcloud ファイルが MAX_FILE_SIZE_MB を超えています。',
