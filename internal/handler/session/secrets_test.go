@@ -59,7 +59,7 @@ func newSecretsTestEnv(t *testing.T) *secretsTestEnv {
 	h := &Handler{sessionService: service.NewSessionService(
 		nil, repository.NewSessionRepository(db), nil, nil, nil, nil, nil, nil,
 		nil, nil, nil, nil, nil, nil, nil, nil, nil, nil,
-		service.HostSandboxManager{}, nil, nil, nil, nil, nil,
+		service.HostSandboxManager{}, nil, nil, nil, nil, nil, nil,
 	)}
 	h.SetSessionSecrets(secrets)
 
