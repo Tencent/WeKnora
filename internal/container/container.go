@@ -1555,6 +1555,15 @@ func newEnvMilvusClient(ctx context.Context, cfg *milvusclient.ClientConfig) (*m
 	return milvusclient.New(ctx, cfg)
 }
 
+// Client creation may fail before either cluster probe runs. Only retry
+// lookup failures that can clear without changing the configured address.
+func retryableOpenSearchError(err error) bool {
+	return errors.Is(err, openSearchRepo.ErrTransport) ||
+		errors.Is(err, openSearchRepo.ErrCircuitBreaker) ||
+		errors.Is(err, secutils.ErrSSRFHostResolution) ||
+		errors.Is(err, context.DeadlineExceeded)
+}
+
 func initRetrieveEngineRegistry(
 	db *gorm.DB, cfg *config.Config, auditSvc interfaces.AuditLogService,
 	storeRepo interfaces.VectorStoreRepository, engineFactory interfaces.EngineFactory,
@@ -1639,20 +1648,13 @@ func initRetrieveEngineRegistry(
 			build := func(ctx context.Context) (interfaces.RetrieveEngineService, error) {
 				return createOpenSearchEngine(ctx, *store, auditSink)
 			}
-			engine, err := func() (interfaces.RetrieveEngineService, error) {
-				startupCtx, cancel := context.WithTimeout(context.Background(), retriever.EngineBuildTimeout)
-				defer cancel()
-				return build(startupCtx)
-			}()
+			startupCtx, cancel := context.WithTimeout(context.Background(), retriever.EngineBuildTimeout)
+			engine, err := build(startupCtx)
+			cancel()
 			if err != nil {
 				log.Errorf("Create opensearch repository failed: %v", err)
-				permanent := errors.Is(err, openSearchRepo.ErrConfigInvalid) ||
-					errors.Is(err, openSearchRepo.ErrVersionUnsupported) ||
-					errors.Is(err, openSearchRepo.ErrAuth)
-				if !permanent {
-					if concreteReg, ok := registry.(*retriever.RetrieveEngineRegistry); ok {
-						concreteReg.RetryEnvEngineOnLookup(store.EngineType, build)
-					}
+				if reg, ok := registry.(*retriever.RetrieveEngineRegistry); ok && retryableOpenSearchError(err) {
+					reg.RetryEnvEngineOnLookup(store.EngineType, retryableOpenSearchError, build)
 				}
 			} else if err := registry.Register(engine); err != nil {
 				log.Errorf("Register opensearch retrieve engine failed: %v", err)

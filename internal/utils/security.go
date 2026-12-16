@@ -340,7 +340,11 @@ func isIPLikeHostname(hostname string) bool {
 	return false
 }
 
-// isSSRFSafeURL validates a URL to prevent SSRF attacks
+// ErrSSRFHostResolution distinguishes a failed DNS lookup from a policy
+// rejection. A retry must repeat the entire address validation.
+var ErrSSRFHostResolution = errors.New("DNS resolution failed")
+
+// checkSSRFSafeURL validates a URL to prevent SSRF attacks
 // It checks for:
 // - Valid http/https protocol
 // - Private IP addresses (10.x.x.x, 172.16-31.x.x, 192.168.x.x)
@@ -348,46 +352,46 @@ func isIPLikeHostname(hostname string) bool {
 // - Link-local addresses (169.254.x.x, fe80::)
 // - Cloud metadata endpoints
 // - Reserved hostnames (localhost, *.local, etc.)
-func isSSRFSafeURL(rawURL string) (bool, string) {
+func checkSSRFSafeURL(rawURL string) error {
 	if rawURL == "" {
-		return false, "URL is empty"
+		return errors.New("URL is empty")
 	}
 
 	// Check URL length
 	if len(rawURL) > 2048 {
-		return false, "URL exceeds maximum length"
+		return errors.New("URL exceeds maximum length")
 	}
 
 	// Parse URL
 	parsed, err := url.Parse(rawURL)
 	if err != nil {
-		return false, fmt.Sprintf("invalid URL format: %v", err)
+		return fmt.Errorf("invalid URL format: %v", err)
 	}
 
 	// Only allow http and https
 	scheme := strings.ToLower(parsed.Scheme)
 	if scheme != "http" && scheme != "https" {
-		return false, fmt.Sprintf("invalid scheme: %s (only http/https allowed)", scheme)
+		return fmt.Errorf("invalid scheme: %s (only http/https allowed)", scheme)
 	}
 
 	// Extract hostname
 	hostname := parsed.Hostname()
 	if hostname == "" {
-		return false, "URL has no hostname"
+		return errors.New("URL has no hostname")
 	}
 	hostnameLower := strings.ToLower(hostname)
 
 	// Check against restricted hostnames
 	for _, restricted := range restrictedHostnames {
 		if hostnameLower == restricted {
-			return false, fmt.Sprintf("hostname %s is restricted", hostname)
+			return fmt.Errorf("hostname %s is restricted", hostname)
 		}
 	}
 
 	// Check against restricted hostname suffixes
 	for _, suffix := range restrictedHostSuffixes {
 		if strings.HasSuffix(hostnameLower, suffix) {
-			return false, fmt.Sprintf("hostname suffix %s is restricted", suffix)
+			return fmt.Errorf("hostname suffix %s is restricted", suffix)
 		}
 	}
 
@@ -398,13 +402,13 @@ func isSSRFSafeURL(rawURL string) (bool, string) {
 	// before this function is called.
 	ip := net.ParseIP(hostname)
 	if ip != nil {
-		return false, "direct IP address access is not allowed, use domain name or add to SSRF_WHITELIST"
+		return errors.New("direct IP address access is not allowed, use domain name or add to SSRF_WHITELIST")
 	}
 
 	// Also check for IP addresses in various formats that ParseIP might not catch
 	// e.g., octal (0177.0.0.1), hex (0x7f.0.0.1), decimal (2130706433)
 	if isIPLikeHostname(hostname) {
-		return false, "IP-like hostname format is not allowed"
+		return errors.New("IP-like hostname format is not allowed")
 	}
 
 	// Check for suspicious port numbers before resolving the host. The port
@@ -414,24 +418,25 @@ func isSSRFSafeURL(rawURL string) (bool, string) {
 	// (or a restricted-IP verdict) and the caller loses the actionable reason.
 	port := parsed.Port()
 	if restrictedPorts[port] {
-		return false, fmt.Sprintf("port %s is blocked for security reasons", port)
+		return fmt.Errorf("port %s is blocked for security reasons", port)
 	}
 
 	// Perform DNS resolution to check the resolved IP
 	// This prevents DNS rebinding attacks where a domain resolves to internal IPs
 	ips, err := net.LookupIP(hostname)
 	if err != nil {
-		return false, fmt.Sprintf("DNS resolution failed for hostname %s: cannot verify if it resolves to safe IP", hostname)
+		return fmt.Errorf("%w for hostname %s: cannot verify if it resolves to safe IP",
+			ErrSSRFHostResolution, hostname)
 	}
 
 	// Check if any resolved IP is restricted
 	for _, resolvedIP := range ips {
 		if restricted, reason := isRestrictedIP(resolvedIP); restricted {
-			return false, fmt.Sprintf("hostname %s resolves to restricted IP %s: %s", hostname, resolvedIP.String(), reason)
+			return fmt.Errorf("hostname %s resolves to restricted IP %s: %s", hostname, resolvedIP.String(), reason)
 		}
 	}
 
-	return true, ""
+	return nil
 }
 
 // IsValidImageURL 验证图片 URL 是否安全
@@ -880,7 +885,7 @@ func SSRFSafeDialContext(ctx context.Context, network, addr string) (net.Conn, e
 	}
 
 	// Whitelisted hosts bypass all dial-time SSRF checks, consistent with
-	// ValidateURLForSSRF which skips isSSRFSafeURL for whitelisted hosts.
+	// ValidateURLForSSRF which skips checkSSRFSafeURL for whitelisted hosts.
 	// NOTE: This intentionally relaxes DNS-rebinding protection for whitelisted
 	// hosts. Admins must ensure whitelisted domains are under their control.
 	if IsSystemProxy(addr) || IsSSRFWhitelisted(host) {
@@ -961,7 +966,7 @@ func SSRFSafeDialContext(ctx context.Context, network, addr string) (net.Conn, e
 //   - An IPv6 address: "2001:db8::1"
 //   - A CIDR range (v4 or v6): "10.0.0.0/8", "2001:db8::/32"
 //
-// Whitelisted entries bypass the normal SSRF checks performed by isSSRFSafeURL.
+// Whitelisted entries bypass the normal SSRF checks performed by checkSSRFSafeURL.
 
 var (
 	// ssrfWhitelistOnce protects the cold-start ENV-only path. Once
@@ -1335,7 +1340,7 @@ func parseHostForHint(rawURL string) (string, error) {
 
 // ValidateURLForSSRF is the centralised entry-point that all handlers should
 // call to validate a user-supplied URL. It first checks the SSRF_WHITELIST;
-// whitelisted hosts skip the full isSSRFSafeURL check.
+// whitelisted hosts skip the full checkSSRFSafeURL check.
 //
 // rawURL may be a full URL ("https://example.com/v1") or a bare host/host:port
 // (for cases like ReconnectDocReader). If a scheme is missing the function
@@ -1382,8 +1387,8 @@ func ValidateURLForSSRF(rawURL string) error {
 	}
 
 	// Delegate to the full SSRF validation (uses the normalised URL).
-	if safe, reason := isSSRFSafeURL(normalized); !safe {
-		return fmt.Errorf("SSRF validation failed: %s", reason)
+	if err := checkSSRFSafeURL(normalized); err != nil {
+		return fmt.Errorf("SSRF validation failed: %w", err)
 	}
 	return nil
 }

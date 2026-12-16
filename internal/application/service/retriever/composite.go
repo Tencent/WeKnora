@@ -90,7 +90,7 @@ func (c *CompositeRetrieveEngine) Retrieve(ctx context.Context,
 // on-demand env-engine recovery without changing interfaces.RetrieveEngineRegistry.
 // Other/wrapped implementations fall back to GetRetrieveEngineService.
 type ctxRetrieveEngineLookup interface {
-	getRetrieveEngineService(ctx context.Context, repoType types.RetrieverEngineType) (interfaces.RetrieveEngineService, error)
+	getRetrieveEngineService(context.Context, types.RetrieverEngineType) (interfaces.RetrieveEngineService, error)
 }
 
 // NewCompositeRetrieveEngine creates a new composite retrieve engine with the given parameters

@@ -132,10 +132,10 @@ func NewRepository(
 	}
 
 	if err := probeVersion(ctx, client); err != nil {
-		return nil, err // already wraps ErrVersionUnsupported / ErrTransport
+		return nil, err // already wraps ErrVersionUnsupported / ErrAuth / ErrTransport
 	}
 	if err := probeKNNPlugin(ctx, client); err != nil {
-		return nil, err // already wraps ErrConfigInvalid / ErrTransport
+		return nil, err // already wraps ErrConfigInvalid / ErrAuth / ErrTransport
 	}
 
 	r := &Repository{
@@ -250,7 +250,7 @@ func (r *Repository) Support() []types.RetrieverType {
 func probeVersion(ctx context.Context, client *osapi.Client) error {
 	resp, err := client.Info(ctx, nil)
 	if err != nil {
-		return fmt.Errorf("opensearch: cluster info: %w", wrapTransport(err))
+		return fmt.Errorf("opensearch: cluster info: %w", wrapProbeError(resp.Inspect().Response, err))
 	}
 	distribution := resp.Version.Distribution
 	number := resp.Version.Number
@@ -311,7 +311,7 @@ func probeKNNPlugin(ctx context.Context, client *osapi.Client) error {
 	// CatPluginsResp with .Plugins []CatPluginResp already parsed.
 	resp, err := client.Cat.Plugins(ctx, &osapi.CatPluginsReq{})
 	if err != nil {
-		return fmt.Errorf("opensearch: cat plugins: %w", wrapTransport(err))
+		return fmt.Errorf("opensearch: cat plugins: %w", wrapProbeError(resp.Inspect().Response, err))
 	}
 
 	// Group by node, verify every distinct node has opensearch-knn.
@@ -345,6 +345,15 @@ func probeKNNPlugin(ctx context.Context, client *osapi.Client) error {
 	return nil
 }
 
+// A proxy can return a plain-text or HTML authentication error. In that
+// case the SDK returns a decoding error but still exposes the HTTP status.
+func wrapProbeError(resp *opensearch.Response, err error) error {
+	if resp != nil && (resp.StatusCode == http.StatusUnauthorized || resp.StatusCode == http.StatusForbidden) {
+		return ErrAuth
+	}
+	return wrapTransport(err)
+}
+
 // wrapTransport classifies a raw transport error into one of the
 // driver's sentinel errors based on HTTP status ONLY. The cluster-side
 // error message (err.Error()) is intentionally NOT included in the
@@ -358,8 +367,7 @@ func probeKNNPlugin(ctx context.Context, client *osapi.Client) error {
 //   - 429 + knn_circuit_breaker_exception → ErrCircuitBreaker
 //   - 5xx / network / timeout → ErrTransport
 //
-// This is the ONE place in the package that maps wire errors to
-// sentinels; downstream functions just propagate.
+// Cluster probes also check the raw HTTP status in wrapProbeError.
 func wrapTransport(err error) error {
 	if err == nil {
 		return nil

@@ -5,6 +5,7 @@ import (
 	"database/sql"
 	"fmt"
 	"net"
+	"net/url"
 	"strconv"
 	"strings"
 	"time"
@@ -137,16 +138,25 @@ func validateRuntimeVectorStoreAddresses(store types.VectorStore) error {
 func createOpenSearchEngine(
 	ctx context.Context, store types.VectorStore, auditSink openSearchRepo.AuditSink,
 ) (interfaces.RetrieveEngineService, error) {
+	storeID := store.ID
+	if types.IsEnvStoreID(storeID) {
+		// The SDK accepts bare host:port strings and out-of-range ports at
+		// construction, then reports a transport error on every probe.
+		u, err := url.Parse(store.ConnectionConfig.Addr)
+		if err != nil || u.Hostname() == "" || (u.Scheme != "http" && u.Scheme != "https") {
+			return nil, fmt.Errorf("OPENSEARCH_ADDR must be an HTTP(S) URL: %w", openSearchRepo.ErrConfigInvalid)
+		}
+		if port := u.Port(); port != "" {
+			if n, err := strconv.ParseUint(port, 10, 16); err != nil || n == 0 {
+				return nil, fmt.Errorf("invalid OPENSEARCH_ADDR port: %w", openSearchRepo.ErrConfigInvalid)
+			}
+		}
+		// Env stores share the cluster without a per-store index prefix.
+		storeID = ""
+	}
 	client, err := openSearchRepo.NewOpenSearchClient(&store.ConnectionConfig)
 	if err != nil {
 		return nil, fmt.Errorf("create opensearch client: %w", err)
-	}
-	// Env stores share the cluster without a per-store index prefix; DB stores
-	// fold their (>=16-char) ID into the index name. NewRepository enforces the
-	// length rule, so map env-store IDs to "".
-	storeID := store.ID
-	if types.IsEnvStoreID(storeID) {
-		storeID = ""
 	}
 	repo, err := openSearchRepo.NewRepository(ctx, client, storeID, &store.IndexConfig,
 		openSearchRepo.WithAuditSink(auditSink))
