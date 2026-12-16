@@ -83,6 +83,13 @@ type TaskInspector interface {
 	WorkerServerStats(ctx context.Context) (stats []types.WorkerServerStat, supported bool, err error)
 }
 
+// KnowledgeTaskCleaner signals active workers now and drains queued deliveries
+// in the background. Each document maps to an exclusive attempt limit captured
+// at cancellation. Zero is reserved for a document known to be gone.
+type KnowledgeTaskCleaner interface {
+	ScheduleKnowledgeCleanup(ctx context.Context, tenantID uint64, beforeAttempts map[string]int)
+}
+
 // KnowledgeBaseTaskCanceller is the optional queue-cleanup capability used
 // when a knowledge base is deleted. It is separate from TaskInspector so
 // lightweight test doubles and queue backends that cannot inspect tasks do
