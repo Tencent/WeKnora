@@ -319,8 +319,8 @@ func TestTrackRepeatedToolRound_PendingAttachmentDoesNotCountAsFailure(t *testin
 		Name: "read_file",
 		Args: map[string]interface{}{"path": "attachment://doc"},
 		Result: &types.ToolResult{
-			AttachmentParsingPending: true,
-			Error:                    "still being parsed",
+			WaitPending: true,
+			Error:       "still being parsed",
 		},
 	}
 	for i := 0; i <= maxRepeatedToolRounds; i++ {

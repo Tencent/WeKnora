@@ -392,8 +392,10 @@ type Cleanable interface {
 type ToolResult struct {
 	// ShellOutputDigest excludes timing and transient IDs from otherwise identical shell output.
 	ShellOutputDigest *[sha256.Size]byte `json:"-"`
-	// AttachmentParsingPending signals that read_file should be retried after background parsing.
-	AttachmentParsingPending bool `json:"-"`
+	// WaitPending means a blocking wait elapsed while external work was still pending.
+	WaitPending bool `json:"-"`
+	// PollPending is a nonblocking status check. Repeated polls still need a limit.
+	PollPending bool `json:"-"`
 	// OutputFiles holds sandbox references for this live result only. History
 	// uses the final answer's persistent resource references instead.
 	// A non-nil empty slice means output inspection found no eligible changes;

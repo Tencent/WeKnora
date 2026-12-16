@@ -104,6 +104,37 @@ func TestToolLoopBatchProgress(t *testing.T) {
 	}
 }
 
+func TestToolLoopPendingProgressHasFiniteGrace(t *testing.T) {
+	engine := newTestEngine(t, nil)
+	var g toolLoopGuard
+	poll := types.ToolCall{
+		Name: "run_operation", Args: map[string]any{"operation": "knowledge_base.get_copy_progress"},
+		Result: &types.ToolResult{Success: true, PollPending: true, Output: "pending"},
+	}
+	observe := func(calls ...types.ToolCall) (bool, types.ToolLoopStopReason) {
+		msgs := engine.appendToolResults(nil, types.AgentStep{ToolCalls: calls})
+		return g.observe(calls, msgs, false)
+	}
+	for _, status := range []string{"pending", "processing"} {
+		poll.Result.Output = status
+		for i := 0; i < maxPendingPollRounds; i++ {
+			notice, stop := observe(poll)
+			require.Equal(t, i == pendingPollNoticeAt, notice)
+			require.Empty(t, stop)
+		}
+	}
+	_, stop := observe(poll)
+	require.Equal(t, types.ToolLoopNoProgress, stop)
+
+	// Adding an unrelated repeated write to the batch must not buy more retries.
+	g = toolLoopGuard{}
+	write := types.ToolCall{Name: "edit", Result: &types.ToolResult{Error: "failed"}}
+	for i := 1; i <= maxRepeatedToolRounds; i++ {
+		_, stop = observe(poll, write)
+		require.Equal(t, i == maxRepeatedToolRounds, stop != "")
+	}
+}
+
 func TestToolLoopIgnoresDiagnosticChurn(t *testing.T) {
 	for _, mode := range []string{"failure", "success", "intermittent"} {
 		t.Run(mode, func(t *testing.T) {

@@ -84,12 +84,12 @@ func (g *toolLoopGuard) observe(
 	}
 	round := sha256.New()
 	current := make([]toolObservation, 0, min(len(calls), recentToolCalls))
-	allRepeated, allFailed := true, true
+	allRepeated, allFailed, allPolling := true, true, true
 	for i, call := range calls {
 		r := call.Result
 		// These waits make progress outside the reply. A rejected wait or
 		// a wait with no child must still be bounded like any other call.
-		if r != nil && (r.AttachmentParsingPending || (waitingForChild && call.Name == "wait_agent" && r.Success)) {
+		if r != nil && (r.WaitPending || (waitingForChild && call.Name == "wait_agent" && r.Success)) {
 			*g = toolLoopGuard{}
 			return false, ""
 		}
@@ -97,6 +97,7 @@ func (g *toolLoopGuard) observe(
 		obs := observeToolCall(call.Name, args, messages[i+1].Content, r)
 		allRepeated = allRepeated && g.unchanged(obs)
 		allFailed = allFailed && (r == nil || !r.Success)
+		allPolling = allPolling && r != nil && r.Success && r.PollPending
 		if len(calls)-i <= recentToolCalls {
 			current = append(current, obs)
 		}
@@ -122,13 +123,19 @@ func (g *toolLoopGuard) observe(
 	} else {
 		g.repeated, g.notified = 0, false
 	}
-	if g.identical >= maxRepeatedToolRounds || g.repeated >= maxCyclicToolRounds {
+	warn := g.identical >= repeatedToolRoundNoticeAt || g.repeated >= cyclicToolRoundNoticeAt
+	exhausted := g.identical >= maxRepeatedToolRounds || g.repeated >= maxCyclicToolRounds
+	if allPolling {
+		warn = g.repeated >= pendingPollNoticeAt
+		exhausted = g.repeated >= maxPendingPollRounds
+	}
+	if exhausted {
 		if allFailed {
 			return false, types.ToolLoopRepeatedFailures
 		}
 		return false, types.ToolLoopNoProgress
 	}
-	if !g.notified && (g.identical >= repeatedToolRoundNoticeAt || g.repeated >= cyclicToolRoundNoticeAt) {
+	if !g.notified && warn {
 		g.notified = true
 		return true, ""
 	}

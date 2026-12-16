@@ -92,6 +92,11 @@ const (
 	// with no new results, after the initial observations of each call.
 	cyclicToolRoundNoticeAt = 4
 	maxCyclicToolRounds     = 8
+
+	// Dedicated progress reads can return an unchanged queued/running state
+	// for longer. They return immediately, so a stuck job still needs a bound.
+	pendingPollNoticeAt  = 12
+	maxPendingPollRounds = 24
 )
 
 // truncatedAnswerFallback is delivered when every attempt at this turn was cut
