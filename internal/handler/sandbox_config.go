@@ -43,9 +43,12 @@ type sandboxTemplateQueryRequest struct {
 
 // QueryTemplates returns the templates visible through an unsaved workspace
 // connection. ensure_standard / ensure_desktop start a build only when that
-// WeKnora template is missing (from the published Hub image); replace_standard
-// / replace_desktop rebuild it so a new spec (DNS, image) can take effect.
-// Replace requires config_id.
+// WeKnora template is missing and the catalog does not already show a failed
+// first-party template: a terminally failed build waits for the explicit
+// replace action so queries cannot trigger one build after another (issue
+// #7028).
+// replace_standard / replace_desktop rebuild it so a new spec (DNS, image)
+// can take effect. Replace requires config_id or the unsaved config payload.
 func (h *SandboxConfigHandler) QueryTemplates(c *gin.Context) {
 	if h.liteHidden(c, false) {
 		return

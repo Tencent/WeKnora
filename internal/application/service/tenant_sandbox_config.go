@@ -745,13 +745,17 @@ func (s *TenantSandboxConfigService) Get(
 func (s *TenantSandboxConfigService) QueryTemplates(
 	ctx context.Context, tenantID uint64, in SandboxTemplateQueryInput,
 ) (*SandboxTemplateCatalog, error) {
-	if in.ReplaceStandard && strings.TrimSpace(in.ConfigID) == "" {
+	// A rebuild needs the connection to rebuild from: either the stored row
+	// (config_id) or the unsaved payload the wizard is holding (config). An
+	// unsaved config has no row yet, which must not dead-end the first-time
+	// setup now that a failed build needs the explicit replace action.
+	if in.ReplaceStandard && in.Config == nil && strings.TrimSpace(in.ConfigID) == "" {
 		return nil, apperrors.NewBadRequestError(
-			"config_id is required to rebuild the standard template")
+			"config_id or config is required to rebuild the standard template")
 	}
-	if in.ReplaceDesktop && strings.TrimSpace(in.ConfigID) == "" {
+	if in.ReplaceDesktop && in.Config == nil && strings.TrimSpace(in.ConfigID) == "" {
 		return nil, apperrors.NewBadRequestError(
-			"config_id is required to rebuild the desktop template")
+			"config_id or config is required to rebuild the desktop template")
 	}
 	var existing *types.TenantSandboxConfig
 	if strings.TrimSpace(in.ConfigID) != "" {
@@ -852,7 +856,20 @@ func (s *TenantSandboxConfigService) QueryTemplates(
 	// template already exists, so a catalog refresh cannot apply a new DNS or
 	// image spec — replace_standard / replace_desktop remains the explicit
 	// rebuild.
-	wantStandard := in.ReplaceStandard || (in.EnsureStandard && usable == nil)
+	//
+	// A terminally failed build must not re-enter the build flow on ensure
+	// either: the wizard attaches ensure_standard to every status poll, so an
+	// automatic rebuild here would submit a fresh build task each polling
+	// cycle (issue #7028). The failed card is reported as-is instead;
+	// rebuilding it is the explicit replace_standard action. Docker is exempt:
+	// its template is an image pull whose replace action is this same call, so
+	// suppression would buy no loop protection while breaking pull retries.
+	autoEnsure := in.EnsureStandard && usable == nil
+	if autoEnsure && merged.SandboxType != string(sandbox.SandboxTypeDocker) &&
+		hasFailedStandardTemplate(result.Templates) {
+		autoEnsure = false
+	}
+	wantStandard := in.ReplaceStandard || autoEnsure
 	if wantStandard {
 		op := "ensure"
 		if in.ReplaceStandard {
@@ -906,7 +923,14 @@ func (s *TenantSandboxConfigService) QueryTemplates(
 		result.DesktopTemplateID = usableDesktop.ID
 	}
 	oldDesktopIDs := desktopTemplateIDs(result.Templates)
-	wantDesktop := in.ReplaceDesktop || (in.EnsureDesktop && usableDesktop == nil)
+	// Same poll-loop guard as the standard template above: a failed desktop
+	// build waits for the explicit replace_desktop action.
+	autoEnsureDesktop := in.EnsureDesktop && usableDesktop == nil
+	if autoEnsureDesktop && merged.SandboxType != string(sandbox.SandboxTypeDocker) &&
+		hasFailedDesktopTemplate(result.Templates) {
+		autoEnsureDesktop = false
+	}
+	wantDesktop := in.ReplaceDesktop || autoEnsureDesktop
 	if wantDesktop {
 		desktopCatalog, ok := any(client).(sandbox.RemoteDesktopTemplateCatalog)
 		if !ok {
@@ -1178,9 +1202,33 @@ func hasUsableTemplate(items []sandbox.RemoteTemplate) bool {
 	return false
 }
 
+// hasFailedStandardTemplate reports whether the catalog already shows a
+// first-party CLI template whose build terminally failed. Such a build only
+// gets better through an explicit rebuild, never by re-running ensure on the
+// next catalog refresh.
+func hasFailedStandardTemplate(items []sandbox.RemoteTemplate) bool {
+	for i := range items {
+		if items[i].Standard && sandbox.IsTemplateBuildFailed(items[i].Status) {
+			return true
+		}
+	}
+	return false
+}
+
+// hasFailedDesktopTemplate is hasFailedStandardTemplate for the desktop
+// sibling.
+func hasFailedDesktopTemplate(items []sandbox.RemoteTemplate) bool {
+	for i := range items {
+		if items[i].Desktop && sandbox.IsTemplateBuildFailed(items[i].Status) {
+			return true
+		}
+	}
+	return false
+}
+
 // pickStandardTemplate returns the WeKnora template the UI should preselect, or
 // nil when the cluster has none that could ever spawn a sandbox. A failed build
-// is skipped so the caller can reprovision instead of offering it.
+// is skipped so the wizard can offer the explicit rebuild instead.
 func pickStandardTemplate(items []sandbox.RemoteTemplate) *sandbox.RemoteTemplate {
 	var best *sandbox.RemoteTemplate
 	for i := range items {

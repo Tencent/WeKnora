@@ -737,30 +737,31 @@ func TestQueryTemplatesProvisionsPerClusterIndependently(t *testing.T) {
 	require.Equal(t, int32(2), client.ensureCalls.Load())
 }
 
-// A cluster whose only WeKnora template failed to build must be reprovisioned,
-// not reported as already equipped.
-func TestQueryTemplatesReprovisionsOverFailedStandardTemplate(t *testing.T) {
+// A failed build must not be silently rebuilt by the next ensure: the wizard
+// attaches ensure_standard to every status poll, so an automatic rebuild here
+// would submit a fresh build task every cycle (issue #7028). The failed card
+// is reported instead and rebuilding stays the explicit replace action.
+func TestQueryTemplatesDoesNotRebuildFailedStandardTemplateOnEnsure(t *testing.T) {
 	client := &stubProviderClient{
 		templates: []sandbox.RemoteTemplate{
 			{ID: "tpl-broken", Name: "weknora", Status: "failed", Standard: true, Error: "no space left"},
 		},
-		ensured: &sandbox.RemoteTemplate{
-			ID: "tpl-broken", Name: "weknora", Status: "building", Standard: true,
-		},
 	}
 	svc := newTestConfigService(t, &fakeConfigRepo{}, client, stubAgentRepo{})
 
-	result, err := svc.QueryTemplates(context.Background(), 7, SandboxTemplateQueryInput{
-		Config:         e2bCfg("key-a", "https://api.e2b.app", "e2b.app", "", 300),
-		EnsureStandard: true,
-	})
+	for range 2 { // a second poll must not change the answer
+		result, err := svc.QueryTemplates(context.Background(), 7, SandboxTemplateQueryInput{
+			Config:         e2bCfg("key-a", "https://api.e2b.app", "e2b.app", "", 300),
+			EnsureStandard: true,
+		})
 
-	require.NoError(t, err)
-	require.Equal(t, int32(1), client.ensureCalls.Load())
-	require.True(t, result.Provisioned)
-	require.Equal(t, "tpl-broken", result.StandardTemplateID)
-	require.Len(t, result.Templates, 1, "a rebuild must not add a catalog entry")
-	require.Equal(t, "building", result.Templates[0].Status)
+		require.NoError(t, err)
+		require.Equal(t, int32(0), client.ensureCalls.Load())
+		require.False(t, result.Provisioned)
+		require.Empty(t, result.StandardTemplateID, "a failed template must not be preselected")
+		require.Len(t, result.Templates, 1)
+		require.Equal(t, "no space left", result.Templates[0].Error)
+	}
 }
 
 // Without EnsureStandard the catalog is read-only, so a failed template is
@@ -782,13 +783,12 @@ func TestQueryTemplatesReportsFailedStandardTemplateWithoutEnsure(t *testing.T) 
 	require.Equal(t, "no space left", result.Templates[0].Error)
 }
 
-// EnsureStandard that cannot recover must still return the catalog: a 500
-// would hide the provider's lastError and stop the wizard from polling.
+// An ensure that fails synchronously on a cluster without any WeKnora
+// template (e.g. the provider rejects the build outright) must still return
+// the catalog: a 500 would hide the provider's lastError and stop the wizard
+// from showing the failed card.
 func TestQueryTemplatesSurfacesFailedEnsureWithoutProvisioning(t *testing.T) {
 	client := &stubProviderClient{
-		templates: []sandbox.RemoteTemplate{
-			{ID: "tpl-broken", Name: "weknora", Status: "failed", Standard: true, Error: "TOOMANYREQUESTS"},
-		},
 		ensured: &sandbox.RemoteTemplate{
 			ID: "tpl-broken", Name: "weknora", Status: "failed", Standard: true, Error: "TOOMANYREQUESTS",
 		},
@@ -807,7 +807,9 @@ func TestQueryTemplatesSurfacesFailedEnsureWithoutProvisioning(t *testing.T) {
 	require.Equal(t, "TOOMANYREQUESTS", result.Templates[0].Error)
 }
 
-func TestQueryTemplatesReplaceStandardRequiresConfigID(t *testing.T) {
+// A rebuild needs a connection to rebuild from: the stored row (config_id)
+// or the unsaved payload (config). Neither is an error.
+func TestQueryTemplatesReplaceStandardRequiresConfigIDOrConfig(t *testing.T) {
 	client := &stubProviderClient{
 		templates: []sandbox.RemoteTemplate{
 			{ID: "tpl-old", Name: "weknora", Status: "ready", Standard: true},
@@ -819,11 +821,89 @@ func TestQueryTemplatesReplaceStandardRequiresConfigID(t *testing.T) {
 	svc := newTestConfigService(t, &fakeConfigRepo{}, client, stubAgentRepo{})
 
 	_, err := svc.QueryTemplates(context.Background(), 7, SandboxTemplateQueryInput{
-		Config:          e2bCfg("key-a", "https://api.e2b.app", "e2b.app", "", 300),
 		ReplaceStandard: true,
 	})
 	require.Error(t, err)
 	require.Equal(t, int32(0), client.replaceCalls.Load())
+}
+
+// Recovery from a failed build stays available through the explicit
+// replace_standard action the wizard's rebuild button sends.
+func TestQueryTemplatesReplaceRebuildsOverFailedStandardTemplate(t *testing.T) {
+	stored := e2bCfg("key-a", "https://api.e2b.app", "e2b.app", "tpl-broken", 300)
+	repo := &fakeConfigRepo{entity: &types.TenantSandboxConfigEntity{
+		ID: "cfg-a", TenantID: 7, SandboxType: "e2b", Config: stored,
+	}}
+	client := &stubProviderClient{
+		templates: []sandbox.RemoteTemplate{
+			{ID: "tpl-broken", Name: "weknora", Status: "failed", Standard: true, Error: "no space left"},
+		},
+		replaced: &sandbox.RemoteTemplate{
+			ID: "tpl-broken", Name: "weknora", Status: "building", Standard: true,
+		},
+	}
+	svc := newTestConfigService(t, repo, client, stubAgentRepo{})
+
+	result, err := svc.QueryTemplates(context.Background(), 7, SandboxTemplateQueryInput{
+		ConfigID:        "cfg-a",
+		ReplaceStandard: true,
+	})
+
+	require.NoError(t, err)
+	require.Equal(t, int32(1), client.replaceCalls.Load())
+	require.True(t, result.Provisioned)
+	require.Equal(t, "tpl-broken", result.StandardTemplateID)
+}
+
+// The first-time wizard has no stored row yet; its unsaved payload must be a
+// valid rebuild source, otherwise a failed first build could not be retried
+// after the poll-loop guard stopped automatic rebuilds.
+func TestQueryTemplatesReplaceWithoutStoredConfigRebuilds(t *testing.T) {
+	client := &stubProviderClient{
+		templates: []sandbox.RemoteTemplate{
+			{ID: "tpl-broken", Name: "weknora", Status: "failed", Standard: true, Error: "no space left"},
+		},
+		replaced: &sandbox.RemoteTemplate{
+			ID: "tpl-broken", Name: "weknora", Status: "building", Standard: true,
+		},
+	}
+	svc := newTestConfigService(t, &fakeConfigRepo{}, client, stubAgentRepo{})
+
+	result, err := svc.QueryTemplates(context.Background(), 7, SandboxTemplateQueryInput{
+		Config:          e2bCfg("key-a", "https://api.e2b.app", "e2b.app", "", 300),
+		ReplaceStandard: true,
+	})
+
+	require.NoError(t, err)
+	require.Equal(t, int32(1), client.replaceCalls.Load())
+	require.True(t, result.Provisioned)
+	require.Equal(t, "tpl-broken", result.StandardTemplateID)
+}
+
+// The desktop template gets the same poll-loop guard: ensure_desktop must not
+// silently rebuild over a failed desktop build; replace_desktop stays the
+// explicit recovery.
+func TestQueryTemplatesDoesNotRebuildFailedDesktopTemplateOnEnsure(t *testing.T) {
+	client := &stubProviderClient{
+		templates: []sandbox.RemoteTemplate{
+			{ID: "tpl-weknora", Name: "weknora", Status: "ready", Standard: true},
+			{
+				ID: "tpl-desktop", Name: "weknora-desktop", Status: "failed", Desktop: true,
+				Error: "hub missing main-desktop",
+			},
+		},
+	}
+	svc := newTestConfigService(t, &fakeConfigRepo{}, client, stubAgentRepo{})
+
+	result, err := svc.QueryTemplates(context.Background(), 7, SandboxTemplateQueryInput{
+		Config:        e2bCfg("key-a", "https://api.e2b.app", "e2b.app", "", 300),
+		EnsureDesktop: true,
+	})
+
+	require.NoError(t, err)
+	require.Equal(t, int32(0), client.ensureDesktopCalls.Load())
+	require.Empty(t, result.DesktopTemplateID, "a failed template must not be preselected")
+	require.Equal(t, "tpl-weknora", result.StandardTemplateID)
 }
 
 func TestQueryTemplatesReplaceStandardPersistsNewTemplateID(t *testing.T) {
@@ -1118,8 +1198,11 @@ func TestQueryTemplatesEnsureAndReplaceDoNotShareSingleflight(t *testing.T) {
 		ID: "cfg-a", TenantID: 7, SandboxType: "e2b", Config: stored,
 	}}
 	client := &stubProviderClient{
+		// A usable catalog entry that is not the standard template keeps the
+		// ensure path armed: a failed WeKnora template would suppress it (see
+		// the poll-loop guard).
 		templates: []sandbox.RemoteTemplate{
-			{ID: "tpl-broken", Name: "weknora", Status: "failed", Standard: true},
+			{ID: "tpl-custom", Name: "custom", Status: "ready"},
 		},
 		ensureDelay: 80 * time.Millisecond,
 		ensured: &sandbox.RemoteTemplate{
