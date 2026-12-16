@@ -573,6 +573,8 @@ builtin_models:
 | `model_overrides` | 按 ID 修补已有条目（如 `context_window`、`max_output_tokens`） |
 | `icon` | 内联 `<svg …>` 字符串，或相对于叠加文件所在目录的 `.svg` 路径；不接受绝对路径、不能越出该目录、不超过 256 KB（图标会以 data URI 下发给所有能打开模型页的人） |
 
+同一个模型有多个协议入口时，目录条目的 `compat` 作用于其主协议。`alternate_compat` 按协议名称指定其他入口的兼容参数。例如，MiniMax-M4 的 OpenAI Chat 入口使用 `reasoning_effort`，`/anthropic` 入口使用 `output_config.effort`。两者均支持 `low`、`medium`、`high`、`xhigh`、`max`。选择自动时沿用厂商默认的 `max`。单个模型行显式保存的 `spec.compat` 优先于当前入口的目录参数。
+
 叠加在启动时整体校验后生效：出现未知键、非法鉴权方式或无法解析的模型条目时，整份叠加都不生效，启动日志输出 `Load models catalog overlay failed`，服务继续使用内置目录。目前不监听文件变更，修改后需重启服务。运行时不会从外部拉取模型数据，字段名、思考格式这类行为事实由人维护。
 
 叠加只改变厂商定义和模型目录；每个模型仍单独保存自己的 URL、API Key、额外字段和 `spec`，不会修改已有模型的 ID 或引用关系。

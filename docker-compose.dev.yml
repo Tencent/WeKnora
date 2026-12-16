@@ -246,9 +246,12 @@ services:
     image: wechatopenai/weknora-docreader:${WEKNORA_VERSION:-latest}
     container_name: WeKnora-docreader-dev
     ports:
-      - "${DOCREADER_PORT:-50051}:50051"
-    volumes:
-      - docreader-tmp-dev:/tmp/docreader
+      - "127.0.0.1:${DOCREADER_PORT:-50051}:50051"
+    read_only: true
+    cap_drop: [ALL]
+    security_opt: [no-new-privileges:true]
+    tmpfs:
+      - /tmp:rw,nosuid,nodev,size=1g,mode=1777
     environment:
       # ========== 基础 ==========
       - TZ=${TZ:-Asia/Shanghai}
@@ -267,6 +270,7 @@ services:
       - GRPC_TLS_SERVER_NAME=${GRPC_TLS_SERVER_NAME:-}
       # true 时强制要求客户端证书（mTLS）
       - GRPC_MTLS_REQUIRE_CLIENT_CERT=${GRPC_MTLS_REQUIRE_CLIENT_CERT:-false}
+      - DOCREADER_ALLOW_UNAUTHENTICATED=${DOCREADER_ALLOW_UNAUTHENTICATED:-false}
       - GRPC_AUTH_TOKEN=${GRPC_AUTH_TOKEN:-}
       # ========== gRPC 服务参数 ==========
       - DOCREADER_GRPC_MAX_WORKERS=${DOCREADER_GRPC_MAX_WORKERS:-4}
@@ -339,7 +343,7 @@ services:
       retries: 3
       start_period: 60s
     networks:
-      - WeKnora-network-dev
+      - docreader-network-dev
     restart: unless-stopped
     extra_hosts:
       - "host.docker.internal:host-gateway"
@@ -362,7 +366,7 @@ services:
       # ODL_HYBRID_EXTRA_ARGS="--force-ocr" (needs EasyOCR + libGL in image).
       - ODL_HYBRID_EXTRA_ARGS=${ODL_HYBRID_EXTRA_ARGS:---no-ocr}
     networks:
-      - WeKnora-network-dev
+      - docreader-network-dev
     restart: unless-stopped
 
   dex:
@@ -581,6 +585,8 @@ services:
 
 
 networks:
+  docreader-network-dev:
+    driver: bridge
   WeKnora-network-dev:
     driver: bridge
 
@@ -592,7 +598,6 @@ volumes:
   qdrant_data_dev:
   opensearch_data_dev:
   milvus_data_dev:
-  docreader-tmp-dev:
   langfuse_clickhouse_data_dev:
   langfuse_clickhouse_logs_dev:
   langfuse_minio_data_dev:

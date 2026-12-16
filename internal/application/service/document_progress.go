@@ -8,6 +8,7 @@ import (
 	"time"
 	"unicode/utf8"
 
+	"github.com/Tencent/WeKnora/internal/database/dialect"
 	"github.com/Tencent/WeKnora/internal/types"
 	"github.com/Tencent/WeKnora/internal/types/interfaces"
 	"gorm.io/gorm"
@@ -96,7 +97,7 @@ const documentAttemptSQL = `(SELECT COALESCE(MAX(a.attempt),0)
  FROM knowledge_processing_spans a WHERE a.knowledge_id=k.id)`
 
 func (s *DocumentProgressService) jsonText(column, key string) string {
-	if s.db.Name() == "sqlite" {
+	if dialect.IsSQLite(s.db) {
 		return "json_extract(" + column + ",'$." + key + "')"
 	}
 	return column + "->>'" + key + "'"
@@ -134,7 +135,7 @@ func (s *DocumentProgressService) wikiAutoGenerateSQL() string {
 	enabled := "COALESCE(CAST(" + s.jsonText("kb.indexing_strategy", "wiki_enabled") +
 		" AS TEXT), 'false') IN ('true','1')"
 	var autoGen string
-	if s.db.Name() == "sqlite" {
+	if dialect.IsSQLite(s.db) {
 		autoGen = "CASE WHEN kb.wiki_config IS NULL OR TRIM(kb.wiki_config)='' THEN 'true' " +
 			"ELSE COALESCE(CAST(json_extract(kb.wiki_config,'$.auto_generate') AS TEXT), 'true') " +
 			"END NOT IN ('false','0')"
@@ -324,7 +325,7 @@ func (s *DocumentProgressService) list(
 		Retries int
 		Claimed int
 	}
-	stale := time.Now().Add(-wikiClaimStaleAfter)
+	stale := time.Now().UTC().Add(-wikiClaimStaleAfter)
 	if err := s.db.WithContext(ctx).Table("knowledges k").
 		Select(`k.id,COUNT(*) AS pending,MAX(p.fail_count) AS retries,
 			MAX(CASE WHEN p.claimed_at>=? OR EXISTS(SELECT 1 FROM task_pending_ops held

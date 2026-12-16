@@ -36,6 +36,7 @@ const (
 	ConnectorTypeGoogleDrive = "google_drive"
 	ConnectorTypeOneDrive    = "onedrive"
 	ConnectorTypeDingTalk    = "dingtalk"
+	ConnectorTypeWecomDrive  = "wecom_drive"
 	ConnectorTypeWebCrawler  = "web_crawler"
 	ConnectorTypeSlack       = "slack"
 	ConnectorTypeIMAP        = "imap"

@@ -569,29 +569,41 @@ func TestApplyKnowledgeProcessOverrides_NoOverridesSkipsImportGate(t *testing.T)
 }
 
 func TestMergeParserEngineOverrides(t *testing.T) {
-	t.Parallel()
-
-	// 1. Both nil/empty
-	merged := MergeParserEngineOverrides(nil, nil)
-	require.Empty(t, merged)
-
-	// 2. Tenant only
-	merged = MergeParserEngineOverrides(map[string]string{"k1": "v1"}, nil)
-	require.Equal(t, map[string]string{"k1": "v1"}, merged)
-
-	// 3. Upload only
-	merged = MergeParserEngineOverrides(nil, map[string]string{"k2": "v2"})
-	require.Equal(t, map[string]string{"k2": "v2"}, merged)
-
-	// 4. Overlap priority (upload override should take priority over tenant config)
-	tenant := map[string]string{"k1": "tenant_val", "k2": "v2"}
-	upload := map[string]string{"k1": "upload_val", "k3": "v3"}
-	merged = MergeParserEngineOverrides(tenant, upload)
-	require.Equal(t, map[string]string{
-		"k1": "upload_val",
-		"k2": "v2",
-		"k3": "v3",
-	}, merged)
+	tenant := map[string]string{
+		"mineru_endpoint":       "https://trusted.example",
+		"mineru_server_api_key": "fixture",
+		"pdf_force_scanned":     "false",
+	}
+	merged, err := MergeParserEngineOverrides(tenant, map[string]string{
+		"pdf_force_scanned": "true", "xlsx_percent_as_text": "true",
+	})
+	require.NoError(t, err)
+	require.Equal(t, "true", merged["pdf_force_scanned"])
+	require.Equal(t, "false", tenant["pdf_force_scanned"])
+	require.Equal(t, "fixture", merged["mineru_server_api_key"])
+	require.Equal(t, "https://trusted.example", merged["mineru_endpoint"])
+	empty, err := MergeParserEngineOverrides(nil, nil)
+	require.NoError(t, err)
+	require.NotNil(t, empty)
+	for _, key := range []string{
+		"mineru_endpoint", "mineru_vlm_server_url", "paddleocr_vl_cloud_base_url",
+		"paddleocr_vl_cloud_token", "odl_hybrid_url", "future_endpoint",
+	} {
+		t.Run(key, func(t *testing.T) {
+			o := &types.KnowledgeProcessOverrides{
+				ParserEngineOverrides: map[string]string{key: "https://other.example"},
+			}
+			kb := &types.KnowledgeBase{}
+			require.Error(t, ValidateProcessOverrides(context.Background(), kb, o, nil))
+			_, err := resolveFileImportProcessConfig(context.Background(), kb, "pdf", o, nil)
+			require.Error(t, err)
+			_, err = ApplyKnowledgeProcessOverrides(context.Background(), kb, &types.Knowledge{}, o, nil, nil)
+			require.Error(t, err)
+			got, err := MergeParserEngineOverrides(tenant, o.ParserEngineOverrides)
+			require.Error(t, err)
+			require.Nil(t, got)
+		})
+	}
 }
 
 func TestBuildParentChildConfigs_PropagatesStrategy(t *testing.T) {

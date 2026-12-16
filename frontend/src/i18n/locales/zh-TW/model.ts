@@ -182,6 +182,7 @@ export default {
     description: '管理不同類型的 AI 模型，支援 Ollama 本地模型和遠程 API',
     copySuffix: ' 副本',
     builtinTag: '內建',
+    moreActions: '更多操作',
     confirmDelete: '確定刪除模型「{name}」嗎？',
     usage: {
       title: '模型無法刪除',

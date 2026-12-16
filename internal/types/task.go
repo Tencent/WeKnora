@@ -442,6 +442,11 @@ type KBDeletePayload struct {
 	// soft-delete) so the async worker can resolve the right store. nil means
 	// the KB had no binding — falls back to EffectiveEngines.
 	VectorStoreID *string `json:"vector_store_id,omitempty"`
+	// StorageBackendID and StorageProvider snapshot the KB's storage binding
+	// before soft-delete so the async worker removes physical files and
+	// extracted images from the exact backend the KB used.
+	StorageBackendID *string `json:"storage_backend_id,omitempty"`
+	StorageProvider  string  `json:"storage_provider,omitempty"`
 }
 
 // KnowledgeListDeletePayload represents the batch knowledge delete task payload
@@ -518,6 +523,7 @@ type KnowledgeMoveProgress struct {
 // ManualProcessPayload represents the manual knowledge processing task payload.
 // Used for both create (publish) and update operations.
 type ManualProcessPayload struct {
+	Attempt int `json:"attempt,omitempty"`
 	TracingContext
 	RequestId       string `json:"request_id"`
 	TenantID        uint64 `json:"tenant_id"`
@@ -530,6 +536,9 @@ type ManualProcessPayload struct {
 
 // ImageMultimodalPayload represents the image multimodal processing task payload.
 type ImageMultimodalPayload struct {
+	PendingOpID   int64 `json:"pending_op_id,omitempty"`
+	ClaimEpoch    int64 `json:"claim_epoch,omitempty"`
+	PriorFailures int   `json:"-"` // Read from the durable slot on acquisition, never from the broker.
 	TracingContext
 	TenantID        uint64 `json:"tenant_id"`
 	KnowledgeID     string `json:"knowledge_id"`

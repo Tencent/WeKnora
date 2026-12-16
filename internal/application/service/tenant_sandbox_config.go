@@ -473,6 +473,17 @@ func (s *TenantSandboxConfigService) ReleaseUserMachine(
 	return nil
 }
 
+func mergeSandboxSettings(next, existing *types.TenantSandboxConfig) (*types.TenantSandboxConfig, error) {
+	if err := sandbox.CheckPrivateEndpointPolicy(next); err != nil {
+		return nil, err
+	}
+	merged, err := types.MergeSandboxConfigForUpdate(next, existing)
+	if err != nil {
+		return nil, apperrors.NewBadRequestError(err.Error())
+	}
+	return merged, nil
+}
+
 // SanitizeSandboxConfig resolves redacted secrets and validates the payload
 // before it can be persisted.
 func SanitizeSandboxConfig(
@@ -481,7 +492,10 @@ func SanitizeSandboxConfig(
 	if incoming == nil {
 		return nil, nil
 	}
-	merged := types.MergeSandboxConfigForUpdate(incoming, existing)
+	merged, err := mergeSandboxSettings(incoming, existing)
+	if err != nil {
+		return nil, err
+	}
 
 	if merged.SandboxType != "" {
 		parsed, err := sandbox.ParseSandboxType(merged.SandboxType)
@@ -726,9 +740,13 @@ func (s *TenantSandboxConfigService) QueryTemplates(
 		}
 		existing = entity.Config
 	}
-	merged := types.MergeSandboxConfigForUpdate(in.Config, existing)
-	if merged == nil {
-		merged = types.MergeSandboxConfigForUpdate(existing, nil)
+	next := in.Config
+	if next == nil {
+		next, existing = existing, nil
+	}
+	merged, err := mergeSandboxSettings(next, existing)
+	if err != nil {
+		return nil, err
 	}
 	if merged == nil {
 		return nil, apperrors.NewBadRequestError("sandbox config is required")

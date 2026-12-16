@@ -19,15 +19,15 @@
 //	sub := tracker.BeginSubSpan(ctx, parentSpan, "multimodal.image[0]", types.SpanKindGeneration, input)
 //	  // ...
 //
-// All operations are best-effort: a DB error is logged and swallowed so a
-// tracker hiccup never breaks the parsing pipeline. Knowledge.parse_status
-// remains the authoritative source of truth for completion.
+// Allocating an attempt establishes ownership of the parse. Later progress
+// events are best-effort. Knowledge.parse_status remains authoritative for completion.
 package service
 
 import (
 	"context"
 	"crypto/sha256"
 	"fmt"
+	"strconv"
 	"strings"
 	"sync"
 	"time"
@@ -89,7 +89,11 @@ type SpanTracker interface {
 	// OpenAttempt creates a new root span for (knowledgeID,
 	// nextAttempt) and returns its number plus the root *Span. Call
 	// at the start of a parse / reparse, before any other Begin*.
-	OpenAttempt(ctx context.Context, knowledgeID, langfuseTraceID string) (root *Span, attempt int, err error)
+	OpenAttempt(
+		ctx context.Context,
+		knowledgeID, langfuseTraceID string,
+		expected ...*types.Knowledge,
+	) (root *Span, attempt int, err error)
 
 	// LatestAttempt returns the highest attempt number recorded for
 	// the knowledge, or 0 if it's never been parsed. Used by the API
@@ -159,7 +163,8 @@ type SpanTracker interface {
 
 type spanTracker struct {
 	repo repository.KnowledgeSpanRepository
-	// db is held purely for the heartbeat side-channel: every span
+	// db also checks for durable retries on the last broker delivery.
+	// For the heartbeat side-channel, every span
 	// state transition pokes knowledge.updated_at so the housekeeping
 	// sweep can tell "actively running long stage" from "abandoned".
 	// nil-safe — when missing (test harness) the heartbeat is skipped.
@@ -223,7 +228,7 @@ func (t *spanTracker) touchKnowledgeHeartbeat(ctx context.Context, knowledgeID, 
 	}
 	if err := t.db.WithContext(ctx).Model(&types.Knowledge{}).
 		Where("id = ?", knowledgeID).
-		Update("updated_at", time.Now()).Error; err != nil {
+		Update("updated_at", time.Now().UTC()).Error; err != nil {
 		// Don't log every failure — heartbeat is best-effort and
 		// noisy logs would drown out real errors. Single line at
 		// warn level is enough for ops to spot a chronic outage.
@@ -254,13 +259,41 @@ func (t *spanTracker) takeStart(spanID string) (time.Time, bool) {
 	return v, ok
 }
 
-func (t *spanTracker) OpenAttempt(ctx context.Context, knowledgeID, langfuseTraceID string) (*Span, int, error) {
-	attempt, err := t.repo.NextAttempt(ctx, knowledgeID)
-	if err != nil {
+func newParseRoot(knowledgeID, langfuseTraceID string) *types.KnowledgeProcessingSpan {
+	now := time.Now()
+	meta := types.JSONMap{}
+	if langfuseTraceID != "" {
+		// The frontend renders a "open in Langfuse" link from this.
+		meta["langfuse_trace_id"] = langfuseTraceID
+	}
+	return &types.KnowledgeProcessingSpan{
+		KnowledgeID: knowledgeID,
+		SpanID:      newSpanID(),
+		Name:        "knowledge_processing",
+		Kind:        types.SpanKindRoot,
+		Status:      types.SpanStatusRunning,
+		Metadata:    meta,
+		StartedAt:   &now,
+	}
+}
+
+func (t *spanTracker) OpenAttempt(
+	ctx context.Context,
+	knowledgeID, langfuseTraceID string,
+	expected ...*types.Knowledge,
+) (*Span, int, error) {
+	row := newParseRoot(knowledgeID, langfuseTraceID)
+	rootID, now := row.SpanID, *row.StartedAt
+	var source *types.Knowledge
+	if len(expected) > 0 {
+		source = expected[0]
+	}
+	if err := t.repo.CreateRoot(ctx, row, source); err != nil {
 		return nil, 0, err
 	}
+	attempt := row.Attempt
 	// A new attempt supersedes every earlier one: close whatever the previous
-	// attempt left open before opening the new root. A failure path that marks
+	// attempt left open after allocating the new root. A failure path that marks
 	// the row terminal without finalizing its attempt leaves a "running" root
 	// behind; housekeeping's stall sweep never revisits a terminal row, so
 	// without this the old run would appear to progress alongside the new one
@@ -275,27 +308,6 @@ func (t *spanTracker) OpenAttempt(ctx context.Context, knowledgeID, langfuseTrac
 				"[SpanTracker] cancelled %d superseded open span(s) for kid=%s before attempt %d",
 				n, knowledgeID, attempt)
 		}
-	}
-	now := time.Now()
-	rootID := newSpanID()
-	meta := types.JSONMap{}
-	if langfuseTraceID != "" {
-		// The frontend renders a "open in Langfuse" link from this.
-		meta["langfuse_trace_id"] = langfuseTraceID
-	}
-	row := &types.KnowledgeProcessingSpan{
-		KnowledgeID: knowledgeID,
-		Attempt:     attempt,
-		SpanID:      rootID,
-		Name:        "knowledge_processing",
-		Kind:        types.SpanKindRoot,
-		Status:      types.SpanStatusRunning,
-		Metadata:    meta,
-		StartedAt:   &now,
-	}
-	if err := t.repo.Upsert(ctx, row); err != nil {
-		logger.Warnf(ctx, "[SpanTracker] OpenAttempt failed kid=%s: %v", knowledgeID, err)
-		return nil, attempt, err
 	}
 	t.recordStart(rootID, now)
 	t.touchKnowledgeHeartbeat(ctx, knowledgeID, types.SpanKindRoot)
@@ -507,7 +519,18 @@ func (t *spanTracker) FailSpan(ctx context.Context, span *Span, errorCode, error
 func (t *spanTracker) FailSpanRetryable(
 	ctx context.Context, span *Span, errorCode, errorMessage string, errorDetail error,
 ) {
-	t.failSpan(ctx, span, errorCode, errorMessage, errorDetail, attemptStillHasRetry(ctx))
+	willRetry := attemptStillHasRetry(ctx)
+	if !willRetry && t.db != nil && span != nil && span.Name == types.StagePostProcess {
+		// The broker can exhaust its retries while the SQL handoff is still
+		// pending. Keep the root open so recovery can finish this attempt.
+		var count int64
+		err := t.db.WithContext(ctx).Model(&types.TaskPendingOp{}).
+			Where("task_type = ? AND scope = ? AND scope_id = ? AND op = ? AND dedup_key = ?",
+				types.TypeKnowledgePostProcess, types.TaskScopeKnowledge, span.KnowledgeID,
+				"publish", strconv.Itoa(span.Attempt)).Count(&count).Error
+		willRetry = err == nil && count > 0
+	}
+	t.failSpan(ctx, span, errorCode, errorMessage, errorDetail, willRetry)
 }
 
 func (t *spanTracker) failSpan(
@@ -913,7 +936,7 @@ func (t *spanTracker) AbortAttempt(ctx context.Context, knowledgeID string, atte
 // noopSpanTracker collapses every method to a no-op for tests/lite.
 type noopSpanTracker struct{}
 
-func (noopSpanTracker) OpenAttempt(_ context.Context, _, _ string) (*Span, int, error) {
+func (noopSpanTracker) OpenAttempt(_ context.Context, _, _ string, _ ...*types.Knowledge) (*Span, int, error) {
 	return nil, 0, nil
 }
 func (noopSpanTracker) LatestAttempt(_ context.Context, _ string) int { return 0 }

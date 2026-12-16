@@ -244,45 +244,79 @@ func TestList_CategoryPathFilterMatchesOnSQLite(t *testing.T) {
 	assert.Equal(t, "entity/in-people", got[0].Slug)
 }
 
-func TestList_QuerySearchesSQLiteTextFieldsAndEscapesWildcards(t *testing.T) {
-	db := setupWikiPagesTestDB(t)
+func assertWikiListKeywordSearch(t *testing.T, db *gorm.DB) {
+	t.Helper()
 	repo := NewWikiPageRepository(db)
 	ctx := context.Background()
 
-	title := makeWikiPage("kb-search", "entity/title", types.WikiPageTypeEntity, types.WikiPageStatusPublished)
-	title.Title = "SQLite Search Guide"
-	content := makeWikiPage("kb-search", "entity/content", types.WikiPageTypeEntity, types.WikiPageStatusPublished)
-	content.Title = "Content page"
-	content.Content = "The important phrase is stored in CONTENT."
-	alias := makeWikiPage("kb-search", "entity/alias", types.WikiPageTypeEntity, types.WikiPageStatusPublished)
-	alias.Title = "Alias page"
-	alias.Aliases = types.StringArray{"SQLiteAlias"}
-	wildcard := makeWikiPage("kb-search", "entity/wildcard", types.WikiPageTypeEntity, types.WikiPageStatusPublished)
-	wildcard.Title = "literal_%_token"
-	for _, page := range []*types.WikiPage{title, content, alias, wildcard} {
+	const kbID = "kb-search"
+	makePage := func(kb, slug, title, content string, aliases ...string) *types.WikiPage {
+		page := makeWikiPage(kb, slug, types.WikiPageTypeEntity, types.WikiPageStatusPublished)
+		page.Title = title
+		page.Content = content
+		if len(aliases) > 0 {
+			page.Aliases = types.StringArray(aliases)
+		}
+		return page
+	}
+
+	nullAliasPage := makePage(kbID, "entity/null-alias", "空别名标题", "包含独立密钥词组")
+	for _, page := range []*types.WikiPage{
+		makePage(kbID, "entity/zh-title", "数据安全管理系统设计文档", "普通正文"),
+		makePage(kbID, "entity/zh-content", "架构概述", "本文阐述合规审计与数据治理方案"),
+		makePage(kbID, "entity/zh-alias", "规范条目", "普通正文", "安全别名规范"),
+		makePage(kbID, "entity/en-title", "Wiki Search Guide", ""),
+		makePage(kbID, "entity/en-content", "Content page", "The important phrase is stored in CONTENT."),
+		makePage(kbID, "entity/en-alias", "Alias page", "", "LegacyAlias"),
+		makePage(kbID, "entity/multi-term-en", "Backup", "Use encryption at rest"),
+		makePage(kbID, "entity/multi-term-en-decoy", "Backup only", "Plain storage without crypto"),
+		makePage(kbID, "entity/multi-term-zh", "数据安全架构", "包含权限分层与密钥轮换机制"),
+		makePage(kbID, "entity/wildcard", `Usage is 100%_done\path`, ""),
+		makePage(kbID, "entity/wildcard-decoy", `Usage is 100XYdone\path`, ""),
+		nullAliasPage,
+		makePage("other-kb", "entity/other-kb", "数据安全管理系统设计文档", "本文阐述合规审计与数据治理方案", "安全别名规范"),
+	} {
 		require.NoError(t, db.Create(page).Error)
 	}
+	require.NoError(t, db.Exec("UPDATE wiki_pages SET aliases = NULL WHERE id = ?", nullAliasPage.ID).Error)
 
 	for _, tc := range []struct {
 		query string
 		slug  string
 	}{
-		{query: "search guide", slug: "entity/title"},
-		{query: "important phrase", slug: "entity/content"},
-		{query: "sqlitealias", slug: "entity/alias"},
-		{query: "literal_%", slug: "entity/wildcard"},
+		{query: "数据安全管理系统", slug: "entity/zh-title"},
+		{query: "  数据安全管理系统  ", slug: "entity/zh-title"},
+		{query: "合规审计", slug: "entity/zh-content"},
+		{query: "安全别名", slug: "entity/zh-alias"},
+		{query: "search guide", slug: "entity/en-title"},
+		{query: "important phrase", slug: "entity/en-content"},
+		{query: "legacyalias", slug: "entity/en-alias"},
+		{query: "backup encryption", slug: "entity/multi-term-en"},
+		{query: "数据安全 密钥轮换", slug: "entity/multi-term-zh"},
+		{query: `100%_done\path`, slug: "entity/wildcard"},
+		{query: "独立密钥词组", slug: "entity/null-alias"},
 	} {
-		pages, total, err := repo.List(ctx, &types.WikiPageListRequest{
-			KnowledgeBaseID: "kb-search",
-			Query:           tc.query,
-			Page:            1,
-			PageSize:        10,
+		t.Run(tc.slug+"/"+tc.query, func(t *testing.T) {
+			pages, total, err := repo.List(ctx, &types.WikiPageListRequest{
+				KnowledgeBaseID: kbID,
+				Query:           tc.query,
+				Page:            1,
+				PageSize:        10,
+			})
+			require.NoError(t, err)
+			assert.Equal(t, int64(1), total, tc.query)
+			require.Len(t, pages, 1, tc.query)
+			assert.Equal(t, tc.slug, pages[0].Slug, tc.query)
 		})
-		require.NoError(t, err)
-		assert.Equal(t, int64(1), total, tc.query)
-		require.Len(t, pages, 1, tc.query)
-		assert.Equal(t, tc.slug, pages[0].Slug, tc.query)
 	}
+}
+
+func TestList_QuerySearchesSQLiteTextFieldsAndEscapesWildcards(t *testing.T) {
+	assertWikiListKeywordSearch(t, setupWikiPagesTestDB(t))
+}
+
+func TestList_QuerySearchesPostgresTextFieldsAndEscapesWildcards(t *testing.T) {
+	assertWikiListKeywordSearch(t, setupWikiSnapshotPostgresDB(t))
 }
 
 // TestFolderTree_CRUDAndChildListing exercises the wiki_folders repository:

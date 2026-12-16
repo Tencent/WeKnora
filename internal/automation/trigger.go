@@ -139,7 +139,7 @@ func (s *Schedule) Next(after time.Time) *time.Time {
 
 // Upcoming is the next n firing times after after.
 func (s *Schedule) Upcoming(after time.Time, n int) []time.Time {
-	var out []time.Time
+	out := []time.Time{}
 	for len(out) < n {
 		next := s.Next(after)
 		if next == nil {

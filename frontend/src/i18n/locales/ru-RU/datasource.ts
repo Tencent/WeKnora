@@ -67,6 +67,7 @@ export default {
     descriptionPlaceholder: 'Введите описание сервиса',
     transportType: 'Тип транспорта',
     serviceUrl: 'URL сервиса',
+    endpointChangeWarning: 'При изменении URL или транспорта сохранённые ключи, токены и заголовки запросов удаляются. Введите их заново после сохранения. При наличии разрешений OAuth создайте новый сервис.',
     serviceUrlPlaceholder: 'https://example.com/mcp',
     enableService: 'Включить сервис',
     authConfig: 'Аутентификация',
@@ -641,6 +642,26 @@ export default {
       addProject: 'Добавить проект',
       projectRequired: 'Добавьте хотя бы один проект GitLab'
     },
+    wecomDrive: {
+      botId: 'Bot ID',
+      botSecret: 'Secret',
+      setup: 'В WeCom откройте «Рабочая панель → Умные боты → Создать бота → Вручную». Выберите режим API с постоянным подключением и получите Bot ID и Secret.',
+      authorization: 'В настройках бота откройте «Доступные разрешения → Авторизовать». Разрешите поиск и чтение как файлов Диска, так и документов. В некоторых организациях требуется одобрение администратора. По истечении срока доступа предоставьте его снова.',
+      permissionsGuide: 'Инструкция по авторизации',
+      replaceHint: 'После замены учётных данных бота выберите объекты синхронизации заново.',
+      scopeHint: 'При выборе пространства или папки синхронизируется всё содержимое, включая новые файлы. Чтобы открыть папку или пространство, нажмите на название.',
+      searchPlaceholder: 'Поиск файлов Диска и онлайн-документов по названию',
+      rateLimited: 'Слишком много запросов к Диску WeCom. Повторите попытку позже.',
+      search: 'Поиск',
+      spaces: 'Пространства Диска',
+      space: 'Пространство',
+      folder: 'Папка',
+      doc: 'Документ',
+      sheet: 'Таблица',
+      smartsheet: 'Умная таблица',
+      selectionRequired: 'Выберите хотя бы один объект для синхронизации',
+      syncHint: 'После синхронизации доступ определяют права базы знаний. Удаление объектов или изменение прав на Диске не удаляет синхронизированные материалы автоматически.'
+    },
     nextcloud: {
       baseUrl: 'URL Nextcloud',
       baseUrlHint: 'Укажите адрес установки, например https://nextcloud.example.com/cloud, без /remote.php/dav. Для частной сети используйте существующий SSRF_WHITELIST.',
@@ -826,6 +847,7 @@ export default {
       cloudFolderLimitation: 'Confluence Cloud пока не может показать здесь страницы из папок верхнего уровня пространства; при выборе всего пространства они будут синхронизированы.'
     },
     connectorDesc: {
+      wecom_drive: 'Синхронизация пространств, папок, файлов, онлайн-документов и таблиц WeCom Диска',
       feishu: 'Синхронизация документов, таблиц и файлов из Feishu Wiki',
       lark: 'Синхронизация документов, таблиц и файлов из Lark Wiki',
       feishu_drive: 'Синхронизация документов, таблиц и файлов из папки Feishu Drive',
@@ -842,6 +864,7 @@ export default {
       seafile: 'Синхронизация папок и файлов из библиотек Seafile'
     },
     connector: {
+      wecom_drive: 'WeCom Диск',
       feishu: 'Feishu (Фэйшу)',
       lark: 'Lark',
       feishu_drive: 'Feishu Drive',
@@ -931,6 +954,7 @@ export default {
       invalid_url: 'Недопустимый или небезопасный URL',
       invalid_json_content: 'Файл JSON пуст или имеет неверный формат',
       storage_quota_exceeded: 'Превышена квота хранилища',
+      wecom_drive_file_too_large: 'Файл WeCom Диска превышает ограничение MAX_FILE_SIZE_MB.',
       nextcloud_permission_denied: 'Нет доступа к файлу Nextcloud. Проверьте права учётной записи.',
       nextcloud_not_found: 'Файл Nextcloud исчез после получения списка. Следующая синхронизация повторит попытку.',
       nextcloud_file_too_large: 'Файл Nextcloud превышает ограничение MAX_FILE_SIZE_MB.',

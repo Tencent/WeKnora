@@ -26,7 +26,10 @@ function harness(overrides = {}) {
     MessagePlugin: { info() {}, error() {} }, t: key => key,
     console: { error() {} }, ...overrides,
   }
-  const actions = vm.runInNewContext(`${handlers}\n({ handleSteerMsg, handlePromoteSteer, handleRetrySteer, handleRemoveSteer })`, state)
+  const actions = vm.runInNewContext(
+    ts.transpile(`${handlers}\n({ handleSteerMsg, handlePromoteSteer, handleRetrySteer, handleRemoveSteer })`),
+    state,
+  )
   return { ...actions, state }
 }
 
@@ -121,8 +124,8 @@ function receiveInjection(h, steerId, userId) {
   vm.runInNewContext(receipt, {
     messagesList: h.state.messagesList,
     message: h.state.messagesList.findLast(m => m.role === 'assistant'),
-    dataPayload: { steer_id: steerId, user_message_id: userId, content: '写到Docx' },
-    data: {}, dataId: 'request', replaySegments: new Map(),
+    data: { response_type: 'user_message_injected', data: { steer_id: steerId, user_message_id: userId, content: '写到Docx' } },
+    dataId: 'request', replaySegments: new Map(),
     forkAfterInjectedUser, persistedAssistantId, log() {}, emitMessageCreated() {}, onAgentChunkBound() {},
     onUserMessageInjected(id) {
       const index = h.state.steerQueue.value.findIndex(item => item.steer_id === id)

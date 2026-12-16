@@ -749,6 +749,11 @@ definitions:
         additionalProperties:
           type: string
         type: object
+      dynamic_headers:
+        description: DynamicHeaders lists header and session secret names, never values.
+        items:
+          $ref: '#/definitions/github_com_Tencent_WeKnora_internal_types.MCPDynamicHeader'
+        type: array
       scopes:
         items:
           type: string
@@ -1024,7 +1029,7 @@ definitions:
       updated_at:
         type: string
     type: object
-  github_com_Tencent_WeKnora_internal_im.IMChannel:
+  github_com_Tencent_WeKnora_internal_im.IMChannelSummary:
     properties:
       agent_id:
         type: string
@@ -1032,10 +1037,8 @@ definitions:
         type: string
       created_at:
         type: string
-      credentials:
-        type: object
-      deleted_at:
-        $ref: '#/definitions/gorm.DeletedAt'
+      credentials_configured:
+        type: boolean
       enabled:
         type: boolean
       id:
@@ -1158,6 +1161,12 @@ definitions:
         items:
           type: string
         type: array
+      alternate_compat:
+        additionalProperties:
+          type: object
+        description: AlternateCompat maps each additional wire protocol to its own
+          compat object.
+        type: object
       api:
         $ref: '#/definitions/github_com_Tencent_WeKnora_internal_models_api.API'
       compat:
@@ -5514,7 +5523,7 @@ definitions:
         description: |-
           ParserEngineOverrides passes key-value configuration to docreader parsers
           (e.g. pdf_force_scanned=true). Merged with workspace-level overrides in the
-          parse pipeline; per-upload values take priority on conflict.
+          parse pipeline. Only document processing options are accepted here.
         type: object
       parser_engine_rules:
         items:
@@ -5730,6 +5739,29 @@ definitions:
     - MCPAuthAPIKey
     - MCPAuthBearer
     - MCPAuthOAuth
+  github_com_Tencent_WeKnora_internal_types.MCPDynamicHeader:
+    properties:
+      header:
+        type: string
+      name:
+        type: string
+      required:
+        description: |-
+          Required makes a call fail, before any approval prompt and without
+          contacting the server, when the session has no value for Name.
+        type: boolean
+      source:
+        allOf:
+        - $ref: '#/definitions/github_com_Tencent_WeKnora_internal_types.MCPDynamicHeaderSource'
+        enum:
+        - session_secret
+    type: object
+  github_com_Tencent_WeKnora_internal_types.MCPDynamicHeaderSource:
+    enum:
+    - session_secret
+    type: string
+    x-enum-varnames:
+    - MCPDynamicHeaderSourceSessionSecret
   github_com_Tencent_WeKnora_internal_types.MCPEnvVars:
     additionalProperties:
       type: string
@@ -10156,6 +10188,46 @@ definitions:
         type: string
         x-agent: wiki_synthesis_model_id
     type: object
+  github_com_Tencent_WeKnora_internal_types.WikiDocument:
+    properties:
+      fail_count:
+        type: integer
+      knowledge_id:
+        type: string
+      last_error:
+        type: string
+      model_calls:
+        type: integer
+      page_retries:
+        type: integer
+      pages_done:
+        type: integer
+      pages_total:
+        type: integer
+      parse_status:
+        type: string
+      reported_calls:
+        type: integer
+      title:
+        type: string
+      tokens:
+        type: integer
+      wiki_status:
+        type: string
+      wiki_updated_at:
+        type: string
+    type: object
+  github_com_Tencent_WeKnora_internal_types.WikiDocumentList:
+    properties:
+      documents:
+        items:
+          $ref: '#/definitions/github_com_Tencent_WeKnora_internal_types.WikiDocument'
+        type: array
+      failed_total:
+        type: integer
+      total:
+        type: integer
+    type: object
   github_com_Tencent_WeKnora_internal_types.WikiExtractionGranularity:
     enum:
     - focused
@@ -12490,6 +12562,11 @@ definitions:
         additionalProperties:
           type: string
         type: object
+      dynamic_headers:
+        description: Session secrets sent as request headers on tool calls
+        items:
+          $ref: '#/definitions/github_com_Tencent_WeKnora_internal_types.MCPDynamicHeader'
+        type: array
       scopes:
         items:
           type: string
@@ -12515,6 +12592,12 @@ definitions:
         additionalProperties:
           type: string
         type: object
+      dynamic_headers:
+        description: Omission keeps the mapping unless the URL or transport changes.
+          An empty list clears it.
+        items:
+          $ref: '#/definitions/github_com_Tencent_WeKnora_internal_types.MCPDynamicHeader'
+        type: array
       scopes:
         items:
           type: string
@@ -12673,6 +12756,14 @@ definitions:
         type: string
       modelName:
         type: string
+      modelType:
+        allOf:
+        - $ref: '#/definitions/github_com_Tencent_WeKnora_internal_types.ModelType'
+        description: ModelType selects the remote connection probe and defaults to
+          KnowledgeQA.
+        enum:
+        - KnowledgeQA
+        - VLLM
       provider:
         type: string
       source:
@@ -13225,6 +13316,14 @@ definitions:
         type: string
       modelName:
         type: string
+      modelType:
+        allOf:
+        - $ref: '#/definitions/github_com_Tencent_WeKnora_internal_types.ModelType'
+        description: ModelType selects the remote connection probe and defaults to
+          KnowledgeQA.
+        enum:
+        - KnowledgeQA
+        - VLLM
       provider:
         type: string
       source:
@@ -13799,7 +13898,7 @@ definitions:
   internal_handler.UpdateIMChannelResponse:
     properties:
       data:
-        $ref: '#/definitions/github_com_Tencent_WeKnora_internal_im.IMChannel'
+        $ref: '#/definitions/github_com_Tencent_WeKnora_internal_im.IMChannelSummary'
     type: object
   internal_handler.UpdateKnowledgeBaseRequest:
     properties:
@@ -13979,6 +14078,18 @@ definitions:
       message:
         type: string
         x-agent: true
+    type: object
+  internal_handler.WikiRetryRequest:
+    properties:
+      knowledge_ids:
+        items:
+          type: string
+        type: array
+    type: object
+  internal_handler.WikiRetryResponse:
+    properties:
+      requeued:
+        type: integer
     type: object
   internal_handler.WikiSearchHit:
     properties:
@@ -14881,6 +14992,19 @@ definitions:
         description: Optional overrides of the tenant retrieval config. Omitted fields
           keep it.
         type: number
+    type: object
+  internal_handler_session.SetSessionSecretRequest:
+    properties:
+      expires_at:
+        description: |-
+          ExpiresAt (RFC 3339, optional) must be in the future; after it the
+          secret reads as unset.
+        type: string
+      secret:
+        description: |-
+          Secret is the value sent to mapped MCP services; up to 8 KiB, no
+          control characters. It is never returned.
+        type: string
     type: object
   internal_handler_session.SteerMessageRequest:
     properties:
@@ -17517,6 +17641,12 @@ paths:
             additionalProperties:
               type: string
             type: object
+        "429":
+          description: Too Many Requests
+          schema:
+            additionalProperties:
+              type: string
+            type: object
       summary: Create a new data source
       tags:
       - DataSource
@@ -17601,6 +17731,12 @@ paths:
             additionalProperties:
               type: string
             type: object
+        "429":
+          description: Too Many Requests
+          schema:
+            additionalProperties:
+              type: string
+            type: object
       summary: Update a data source
       tags:
       - DataSource
@@ -17640,6 +17776,10 @@ paths:
             $ref: '#/definitions/github_com_Tencent_WeKnora_internal_errors.AppError'
         "404":
           description: 数据源不存在
+          schema:
+            $ref: '#/definitions/github_com_Tencent_WeKnora_internal_errors.AppError'
+        "429":
+          description: 数据源请求频率受限
           schema:
             $ref: '#/definitions/github_com_Tencent_WeKnora_internal_errors.AppError'
       security:
@@ -17818,6 +17958,16 @@ paths:
         name: parent_id
         type: string
         x-agent: true
+      - description: 'WeCom Drive: request a page of 1-100 items, returning {resources,
+          next_cursor?} instead of an array'
+        in: query
+        name: page_size
+        type: integer
+      - description: 'WeCom Drive: opaque next_cursor from the same parent; page size
+          defaults to 100'
+        in: query
+        name: cursor
+        type: string
       produces:
       - application/json
       responses:
@@ -17829,6 +17979,12 @@ paths:
             type: array
         "400":
           description: Bad Request
+          schema:
+            additionalProperties:
+              type: string
+            type: object
+        "429":
+          description: Too Many Requests
           schema:
             additionalProperties:
               type: string
@@ -17862,6 +18018,12 @@ paths:
             $ref: '#/definitions/internal_handler.DataSourceStatusResponse'
         "400":
           description: Bad Request
+          schema:
+            additionalProperties:
+              type: string
+            type: object
+        "429":
+          description: Too Many Requests
           schema:
             additionalProperties:
               type: string
@@ -17977,6 +18139,12 @@ paths:
             additionalProperties:
               type: string
             type: object
+        "429":
+          description: Too Many Requests
+          schema:
+            additionalProperties:
+              type: string
+            type: object
       summary: 测试数据源连接
       tags:
       - DataSource
@@ -18057,6 +18225,12 @@ paths:
             type: object
         "400":
           description: Bad Request
+          schema:
+            additionalProperties:
+              type: string
+            type: object
+        "429":
+          description: Too Many Requests
           schema:
             additionalProperties:
               type: string
@@ -18821,7 +18995,8 @@ paths:
     post:
       consumes:
       - application/json
-      description: 检查远程API模型连接是否正常
+      description: 检查远程 API 模型连接。modelType=VLLM 时发送合成图片，收到完整的非空回复才标记为可用。省略 modelType
+        时检查聊天模型。
       parameters:
       - description: 模型检查请求
         in: body
@@ -22204,6 +22379,50 @@ paths:
       summary: Auto-fix wiki issues
       tags:
       - Wiki
+  /knowledgebase/{kb_id}/wiki/documents:
+    get:
+      description: |-
+        Source ingestion and Wiki results are reported separately.
+        Filter failed to locate recoverable Wiki dead letters.
+      parameters:
+      - description: Knowledge base ID
+        in: path
+        name: kb_id
+        required: true
+        type: string
+      - description: Wiki status
+        enum:
+        - failed
+        - partial
+        - pending
+        - running
+        - completed
+        - skipped
+        - not_started
+        in: query
+        name: status
+        type: string
+      - description: Page number
+        in: query
+        name: page
+        type: integer
+      - description: Page size (1-100)
+        in: query
+        name: page_size
+        type: integer
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/github_com_Tencent_WeKnora_internal_types.WikiDocumentList'
+      security:
+      - Bearer: []
+      - ApiKeyAuth: []
+      summary: List source document Wiki results
+      tags:
+      - Wiki
   /knowledgebase/{kb_id}/wiki/folders:
     get:
       description: Retrieve the direct child folders of a parent folder (parent_id
@@ -22633,6 +22852,10 @@ paths:
         in: query
         name: status
         type: string
+      - description: Source document ID
+        in: query
+        name: source_ref
+        type: string
       - description: Full-text search
         in: query
         name: query
@@ -22852,6 +23075,38 @@ paths:
         target: knowledge_base.get
       x-agent-hint: Use when wiki.lint reports link problems that do not match the
         page content.
+  /knowledgebase/{kb_id}/wiki/retry:
+    post:
+      consumes:
+      - application/json
+      description: |-
+        Restores up to 100 failed documents and schedules the existing Wiki worker.
+        Duplicate requests reuse pending work. Chunks, indexes, and existing Wiki pages are retained.
+      parameters:
+      - description: Knowledge base ID
+        in: path
+        name: kb_id
+        required: true
+        type: string
+      - description: Source document IDs
+        in: body
+        name: request
+        required: true
+        schema:
+          $ref: '#/definitions/internal_handler.WikiRetryRequest'
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/internal_handler.WikiRetryResponse'
+      security:
+      - Bearer: []
+      - ApiKeyAuth: []
+      summary: Retry failed Wiki operations without reparsing source documents
+      tags:
+      - Wiki
   /knowledgebase/{kb_id}/wiki/revert:
     post:
       consumes:
@@ -23413,7 +23668,7 @@ paths:
     put:
       consumes:
       - application/json
-      description: 更新MCP服务配置
+      description: 更新 MCP 服务配置。更换地址或传输方式会清除动态请求头映射，需在保存后重新配置。
       parameters:
       - description: MCP服务ID
         in: path
@@ -23443,6 +23698,10 @@ paths:
           description: 请求参数错误
           schema:
             $ref: '#/definitions/github_com_Tencent_WeKnora_internal_errors.AppError'
+        "409":
+          description: 服务已被修改，请重新加载后再保存
+          schema:
+            $ref: '#/definitions/github_com_Tencent_WeKnora_internal_errors.AppError'
       security:
       - Bearer: []
       - ApiKeyAuth: []
@@ -23455,12 +23714,12 @@ paths:
         risk: write
         role: admin
         target: mcp_service.get
-      x-agent-hint: Changes the listed settings of an MCP service; a field left out
-        is kept. Turning a service off stops every agent from using it. Changing url
-        or transport_type drops the API key, token and custom headers saved for the
-        old address, so give the user open_page with mcp_service_id to enter them
-        again; a service that uses OAuth cannot be moved here. Built-in services cannot
-        be changed.
+      x-agent-hint: Changes the listed settings of an MCP service. Turning a service
+        off stops every agent from using it. Changing url or transport_type clears
+        dynamic header mappings, API keys, tokens and custom headers. Reconfigure
+        mappings separately via the API. Give the user open_page with mcp_service_id
+        to re-enter credentials. OAuth services cannot be moved here. Built-in services
+        cannot be changed.
   /mcp-services/{id}/credentials:
     put:
       consumes:
@@ -23499,6 +23758,10 @@ paths:
           description: 服务不存在
           schema:
             $ref: '#/definitions/github_com_Tencent_WeKnora_internal_errors.AppError'
+        "409":
+          description: 服务已被修改，请重新加载后再保存
+          schema:
+            $ref: '#/definitions/github_com_Tencent_WeKnora_internal_errors.AppError'
       security:
       - Bearer: []
       - ApiKeyAuth: []
@@ -23530,6 +23793,10 @@ paths:
             $ref: '#/definitions/github_com_Tencent_WeKnora_internal_errors.AppError'
         "404":
           description: 服务不存在
+          schema:
+            $ref: '#/definitions/github_com_Tencent_WeKnora_internal_errors.AppError'
+        "409":
+          description: 服务已被修改，请重新加载后再保存
           schema:
             $ref: '#/definitions/github_com_Tencent_WeKnora_internal_errors.AppError'
       security:
@@ -27297,6 +27564,123 @@ paths:
       - Bearer: []
       - ApiKeyAuth: []
       summary: 取消置顶会话
+      tags:
+      - 会话
+  /sessions/{id}/secrets:
+    get:
+      description: 仅会话所有者可列出未过期且可解密的密钥名称、更新时间和过期时间。响应不含密钥值。
+      parameters:
+      - description: 会话ID
+        in: path
+        name: id
+        required: true
+        type: string
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: 'success, data: 以名称为键的 types.SessionSecretStatus'
+          schema:
+            additionalProperties: true
+            type: object
+        "404":
+          description: 会话不存在
+          schema:
+            $ref: '#/definitions/github_com_Tencent_WeKnora_internal_errors.AppError'
+        "503":
+          description: 服务器未配置 SYSTEM_AES_KEY
+          schema:
+            $ref: '#/definitions/github_com_Tencent_WeKnora_internal_errors.AppError'
+      security:
+      - Bearer: []
+      - ApiKeyAuth: []
+      summary: 列出会话密钥
+      tags:
+      - 会话
+  /sessions/{id}/secrets/{name}:
+    delete:
+      description: 删除会话的一个密钥。密钥不存在时返回 404。仅会话所有者可调用。
+      parameters:
+      - description: 会话ID
+        in: path
+        name: id
+        required: true
+        type: string
+      - description: 密钥名称
+        in: path
+        name: name
+        required: true
+        type: string
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: 'success: true'
+          schema:
+            additionalProperties: true
+            type: object
+        "404":
+          description: 会话或密钥不存在
+          schema:
+            $ref: '#/definitions/github_com_Tencent_WeKnora_internal_errors.AppError'
+        "503":
+          description: 服务器未配置 SYSTEM_AES_KEY
+          schema:
+            $ref: '#/definitions/github_com_Tencent_WeKnora_internal_errors.AppError'
+      security:
+      - Bearer: []
+      - ApiKeyAuth: []
+      summary: 删除会话密钥
+      tags:
+      - 会话
+    put:
+      consumes:
+      - application/json
+      description: |-
+        创建或替换会话的一个只写密钥。在 MCP 服务的 auth_config.dynamic_headers 中映射该名称后，
+        调用该服务的工具时以请求头发送此值。仅映射至可信服务，服务不得回显凭据。
+        名称为 1-64 个小写字母、数字或下划线。仅会话所有者可调用。
+      parameters:
+      - description: 会话ID
+        in: path
+        name: id
+        required: true
+        type: string
+      - description: 密钥名称
+        in: path
+        name: name
+        required: true
+        type: string
+      - description: 密钥值与可选的过期时间
+        in: body
+        name: request
+        required: true
+        schema:
+          $ref: '#/definitions/internal_handler_session.SetSessionSecretRequest'
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: 'success, data: types.SessionSecretStatus（不含值）'
+          schema:
+            additionalProperties: true
+            type: object
+        "400":
+          description: 请求参数错误
+          schema:
+            $ref: '#/definitions/github_com_Tencent_WeKnora_internal_errors.AppError'
+        "404":
+          description: 会话不存在
+          schema:
+            $ref: '#/definitions/github_com_Tencent_WeKnora_internal_errors.AppError'
+        "503":
+          description: 服务器未配置 SYSTEM_AES_KEY
+          schema:
+            $ref: '#/definitions/github_com_Tencent_WeKnora_internal_errors.AppError'
+      security:
+      - Bearer: []
+      - ApiKeyAuth: []
+      summary: 设置会话密钥
       tags:
       - 会话
   /sessions/{id}/steer:

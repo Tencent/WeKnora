@@ -98,6 +98,11 @@ const (
 	LangfuseTraceContextKey ContextKey = "LangfuseTrace"
 	// SystemAdminContextKey is the context key indicating whether the user is a system administrator
 	SystemAdminContextKey ContextKey = "SystemAdmin"
+	// SystemAdminBuiltinOnlyContextKey marks requests that passed a
+	// RequireRoleOrSystemAdmin route gate solely via SystemAdmin authority
+	// without satisfying the workspace role floor. Handlers/services on those
+	// routes must restrict such callers to platform built-in resources only.
+	SystemAdminBuiltinOnlyContextKey ContextKey = "SystemAdminBuiltinOnly"
 	// BackgroundTaskContextKey marks a context whose model calls originate from
 	// an asynq background worker (document parse / summary / question / graph /
 	// multimodal enrichment) rather than a user-facing HTTP request. The chat

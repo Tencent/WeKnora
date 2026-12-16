@@ -26,7 +26,11 @@ func (r *optionalSummaryKnowledgeRepo) UpdateKnowledgeColumn(
 	return nil
 }
 
-func (r *optionalSummaryKnowledgeRepo) CompleteProcessingWithoutSubtasks(context.Context, string) (bool, error) {
+func (r *optionalSummaryKnowledgeRepo) CompleteProcessingWithoutSubtasks(
+	context.Context,
+	string,
+	int,
+) (bool, error) {
 	if r.completionErr != nil {
 		return false, r.completionErr
 	}
