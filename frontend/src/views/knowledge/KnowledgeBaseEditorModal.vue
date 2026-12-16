@@ -571,8 +571,24 @@
         <DataSourceSettings :kb-id="activeKbId" @count="dsCount = $event" />
       </div>
 
-      <!-- 共享设置（仅编辑模式） -->
-      <div v-if="editorMode === 'edit' && activeKbId && currentSection === 'share'" class="section">
+      <!-- 成员与权限（仅编辑模式；KB ACL v2 / frontend PR-F2 read-only slice） -->
+      <div v-if="editorMode === 'edit' && activeKbId && kbVisibilityKnown && currentSection === 'members'" class="section">
+        <KBMemberSettings
+          :kb-id="activeKbId"
+          :visibility="kbVisibility"
+          :tenant-role="editorTenantRole"
+          :kb-creator-id="kbCreatorId"
+          :current-user-id="authStore.user?.id || ''"
+          :active="currentSection === 'members'"
+          @update:memberCount="kbMemberCount = $event"
+          @update:visibility="handleKBVisibilityUpdated"
+          @need-reload-kb="refreshKBDataAfterMemberChange"
+          @not-found="handleMemberSettingsNotFound"
+        />
+      </div>
+
+      <!-- 共享设置（仅编辑模式；members 态由数据驱动隐藏，见 navItems） -->
+      <div v-if="editorMode === 'edit' && activeKbId && kbVisibility !== 'members' && currentSection === 'share'" class="section">
         <KBShareSettings :kb-id="activeKbId" :can-share="canShareKB" />
       </div>
 
@@ -673,11 +689,14 @@ import KBAdvancedSettings from './settings/KBAdvancedSettings.vue'
 import ModelSelector from '@/components/ModelSelector.vue'
 import GraphSettings from './settings/GraphSettings.vue'
 import KBShareSettings from './settings/KBShareSettings.vue'
+import KBMemberSettings from './settings/KBMemberSettings.vue'
 import DataSourceSettings from './settings/DataSourceSettings.vue'
 import KnowledgeBaseActivitySettings from './settings/KnowledgeBaseActivitySettings.vue'
 import ImagePipelineSettings from './ImagePipelineSettings.vue'
 import { useI18n } from 'vue-i18n'
 import AssistantActionButton from '@/components/assistant/AssistantActionButton.vue'
+import { canManageMembers, type TenantRoleLike } from '@/utils/kbMemberRole'
+import type { KBMemberRole, KBVisibility } from '@/api/knowledge-base/members'
 
 const uiStore = useUIStore()
 const authStore = useAuthStore()
@@ -777,6 +796,17 @@ const dsCount = ref(0)
 // only tenant Admin+ can mutate their share settings.
 const kbCreatorId = ref<string>('')
 const kbTenantId = ref<number>(0)
+// KB ACL v2 fields of GET /knowledge-bases/:id (frontend PR-F2/M1):
+//   visibility   -> members tab + share-tab hiding (also the data-driven gate)
+//   my_kb_role   -> effective KB role while visibility=members
+//   member_count -> members tab badge / copy (no nav badge in v2)
+// `visibility` doubles as the feature gate: a response without it (legacy
+// backend, or the cross-tenant shared-KB view that strips these fields) must
+// render no member UI at all (design v2 §1.4/§8.3).
+const kbVisibility = ref<KBVisibility>('tenant')
+const kbVisibilityKnown = ref(false)
+const kbMyKbRole = ref<KBMemberRole | ''>('')
+const kbMemberCount = ref<number | undefined>(undefined)
 
 // Backend gate for /knowledge-bases/:id/shares (POST/PUT/DELETE) is
 // g.OwnedKBOrAdmin(): only the KB creator or tenant Admin+ may mutate
@@ -793,6 +823,48 @@ const canShareKB = computed(() => {
 const isKbOwner = computed(() => {
   const userId = authStore.user?.id || ''
   return Boolean(kbCreatorId.value && userId && kbCreatorId.value === userId)
+})
+
+// Tenant role as the pure helpers expect it (the auth store exposes a plain
+// string; '' means memberships have not loaded yet).
+const editorTenantRole = computed<TenantRoleLike>(
+  () => (authStore.currentTenantRole as TenantRoleLike) || '',
+)
+
+// Who may manage the members of this KB (R1, design v2 §3.1). The list endpoint
+// re-derives the same authority server-side and its `caller.can_manage_members`
+// wins inside KBMemberSettings; this copy only gates the navigation entry.
+const canManageMembersInEditor = computed(() =>
+  canManageMembers(
+    editorTenantRole.value,
+    kbVisibility.value,
+    kbMyKbRole.value,
+    isKbOwner.value,
+  ),
+)
+
+// PR-F3 hooks: visibility switches / self-demotions may change creator backfill
+// and `my_kb_role`, so the parent refreshes the KB payload on demand.
+const refreshKBDataAfterMemberChange = () => {
+  if (activeKbId.value) void loadKBData(activeKbId.value)
+}
+
+const handleKBVisibilityUpdated = (value: KBVisibility) => {
+  kbVisibility.value = value
+  kbVisibilityKnown.value = true
+  refreshKBDataAfterMemberChange()
+}
+
+const handleMemberSettingsNotFound = () => {
+  currentSection.value = 'basic'
+}
+
+// Members-only KBs hide the share tab; when the payload reports `members` while
+// the share section is open (deep link / assistant action), bounce to members.
+watch(kbVisibility, (value) => {
+  if (value === 'members' && currentSection.value === 'share') {
+    currentSection.value = 'members'
+  }
 })
 
 const canViewActivity = computed(() => {
@@ -821,9 +893,9 @@ const DEFAULT_CHUNKING_PRESET = {
   enableParentChild: true,
 } as const
 
-// 这些分区的操作在点击时即时生效（共享 / 数据源 / 活动记录），不经过底部「保存」，
+// 这些分区的操作在点击时即时生效（共享 / 成员 / 数据源 / 活动记录），不经过底部「保存」，
 // 因此底部只显示「关闭」并提示，避免用户以为需要再点保存或以为「取消」能撤销。
-const INSTANT_SECTIONS = new Set(['datasource', 'share', 'activity'])
+const INSTANT_SECTIONS = new Set(['datasource', 'share', 'activity', 'members'])
 const isInstantSection = computed(() => INSTANT_SECTIONS.has(currentSection.value))
 
 const navItems = computed(() => {
@@ -851,7 +923,18 @@ const navItems = computed(() => {
       items.push({ key: 'datasource', icon: 'cloud-download', label: t('knowledgeEditor.sidebar.datasource'), badge: dsCount.value || undefined })
     }
   }
-  if (editorMode.value === 'edit' && activeKbId.value && !authStore.isLiteMode) {
+  if (
+    editorMode.value === 'edit'
+    && activeKbId.value
+    && !authStore.isLiteMode
+    && kbVisibilityKnown.value
+    && canManageMembersInEditor.value
+  ) {
+    items.push({ key: 'members', icon: 'usergroup', label: t('knowledgeEditor.sidebar.members') })
+  }
+  // Members-only KBs cannot be shared to spaces (backend D10 / design v2 §2.4):
+  // hide the tab entirely instead of letting the user hit a 409 kb_not_shareable.
+  if (editorMode.value === 'edit' && activeKbId.value && !authStore.isLiteMode && kbVisibility.value !== 'members') {
     items.push({ key: 'share', icon: 'share', label: t('knowledgeEditor.sidebar.share') })
   }
   if (canViewActivity.value) {
@@ -884,7 +967,8 @@ const navGroups = computed(() => {
     {
       key: 'integration',
       label: t('knowledgeEditor.navGroups.integration'),
-      items: pickItems(['share']),
+      // Members before sharing: the members tab is the new home of the KB ACL.
+      items: pickItems(['members', 'share']),
     },
     {
       key: 'management',
@@ -1116,6 +1200,19 @@ const loadKBData = async (
     generatedProfile.value = (kb as any).generated_profile || null
     kbCreatorId.value = (kb as any).creator_id || ''
     kbTenantId.value = Number((kb as any).tenant_id || 0)
+    // KB ACL v2 fields (PR-B backend). A missing/unknown visibility keeps the
+    // data gate closed: no members tab, no share hiding (legacy behaviour).
+    const rawVisibility = (kb as any).visibility as KBVisibility | undefined
+    kbVisibility.value = rawVisibility === 'members' ? 'members' : 'tenant'
+    kbVisibilityKnown.value = rawVisibility === 'members' || rawVisibility === 'tenant'
+    const rawMyKbRole = (kb as any).my_kb_role as KBMemberRole | '' | undefined
+    kbMyKbRole.value = rawMyKbRole === 'admin' || rawMyKbRole === 'editor' || rawMyKbRole === 'viewer'
+      ? rawMyKbRole
+      : ''
+    const rawMemberCount = (kb as any).member_count
+    kbMemberCount.value = typeof rawMemberCount === 'number' && rawMemberCount >= 0
+      ? rawMemberCount
+      : undefined
 
     // 设置表单数据
     const kbType = (kb.type as 'document' | 'faq') || 'document'
@@ -1939,6 +2036,10 @@ const resetState = () => {
   chunkingDirty.value = false
   kbCreatorId.value = ''
   kbTenantId.value = 0
+  kbVisibility.value = 'tenant'
+  kbVisibilityKnown.value = false
+  kbMyKbRole.value = ''
+  kbMemberCount.value = undefined
 }
 
 // 关闭弹窗

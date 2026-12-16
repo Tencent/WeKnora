@@ -2,11 +2,45 @@ import assert from 'node:assert/strict'
 import test, { type TestContext } from 'node:test'
 import * as vue from 'vue'
 import * as stall from '../../utils/knowledgeProcessingStall.ts'
+import * as kbMemberRole from '../../utils/kbMemberRole.ts'
+import * as kbPermission from '../../utils/kbPermission.ts'
 import { change, fixture, flush } from '../../test-utils/vueFixture.ts'
 
-async function setup(t: TestContext, translate = (key: string, _params?: unknown) => key) {
+type SetupOverrides = {
+  auth?: Record<string, unknown>
+  orgStore?: Record<string, unknown>
+  /** Extra mocks for `@/api/knowledge-base` (move targets / move request). */
+  api?: Record<string, unknown>
+}
+
+/** Mirrors `kbMemberErrorReason` (F1 unit-tested) for the transfer 403 token. */
+function reasonOf(err: any): string {
+  const status = err?.status
+  const reason = err?.error?.details?.reason
+  if (reason === 'kb_transfer_visibility_mismatch') return 'transferVisibilityMismatch'
+  if (reason === 'kb_copy_requires_owner') return 'copyRequiresOwner'
+  if (reason === 'kb_not_found' || reason === 'kb_not_visible' || reason === 'not_own_workspace') return 'notFound'
+  if (status === 403) return 'forbidden'
+  if (status === 404) return 'notFound'
+  if (status === 409) return 'blockedUnknown'
+  if (status === 503) return 'serviceUnavailable'
+  if (typeof status === 'number' && status >= 500) return 'server'
+  return 'network'
+}
+
+async function setup(
+  t: TestContext,
+  translate = (key: string, _params?: unknown) => key,
+  overrides: SetupOverrides = {},
+) {
   const f = fixture(t)
   const route = vue.reactive({ params: { kbId: 'kb' }, query: {} })
+  const auth = overrides.auth ?? { hasRole: () => true }
+  const orgStore = overrides.orgStore ?? {
+    sharedKnowledgeBases: [],
+    getKBPermission: () => 'owner',
+  }
+  const messages: Array<{ type: string; message: string }> = []
   const hook = {
     cardList: vue.ref([{ id: 'doc', parse_status: 'completed' }]), total: vue.ref(1), moreIndex: vue.ref(-1),
     details: vue.reactive({ id: 'doc' }), getKnowled: t.mock.fn(async (_query?: { page: number }, _kbId?: string) => {}),
@@ -25,11 +59,18 @@ async function setup(t: TestContext, translate = (key: string, _params?: unknown
   const page = f.component(new URL('./KnowledgeBase.vue', import.meta.url), {
     'vue-router': { useRoute: () => route, useRouter: () => ({ replace() {} }) },
     'vue-i18n': { useI18n: () => ({ t: translate }) },
-    'tdesign-vue-next': { MessagePlugin: { success() {}, error() {}, info() {}, warning() {} } },
+    'tdesign-vue-next': {
+      MessagePlugin: {
+        success: (message: string) => messages.push({ type: 'success', message }),
+        error: (message: string) => messages.push({ type: 'error', message }),
+        info: (message: string) => messages.push({ type: 'info', message }),
+        warning: (message: string) => messages.push({ type: 'warning', message }),
+      },
+    },
     '@/hooks/useKnowledgeBase': () => hook,
     '@/stores/ui': { useUIStore: () => ({ clearSelectedTagIds() {} }) },
-    '@/stores/organization': { useOrganizationStore: () => ({ sharedKnowledgeBases: [], getKBPermission: () => 'owner' }) },
-    '@/stores/auth': { useAuthStore: () => ({ hasRole: () => true }) },
+    '@/stores/organization': { useOrganizationStore: () => orgStore },
+    '@/stores/auth': { useAuthStore: () => auth },
     '@/stores/chatResources': { useChatResourcesStore: () => ({
       fetchKnowledgeBaseById, rawKnowledgeBases: [], async ensureKnowledgeBases() {},
     }) },
@@ -38,9 +79,16 @@ async function setup(t: TestContext, translate = (key: string, _params?: unknown
     '@/stores/uploadTasks': { useUploadTasksStore: () => ({}) },
     '@/hooks/useMarqueeSelect': { useMarqueeSelect: () => ({}) },
     '@/composables/useAssistantPageContext': { useAssistantPageContext() {} },
-    '@/utils/kbPermission': { permissionCanEditKB: () => true, permissionCanManageKB: () => true },
+    '@/utils/kbPermission': {
+      ...kbPermission,
+      permissionCanEditKB: () => true,
+      permissionCanManageKB: () => true,
+    },
     '@/utils/knowledgeDeletion': { waitForKnowledgeDeletion }, '@/utils/knowledgeTrace': {},
-    '@/utils/knowledgeProcessingStall': stall, '@/api/wiki': {}, '@/api/knowledge-base': {},
+    '@/utils/knowledgeProcessingStall': stall, '@/api/wiki': {},
+    '@/api/knowledge-base': overrides.api ?? {},
+    '@/api/knowledge-base/members': { kbMemberErrorReason: reasonOf },
+    '@/utils/kbMemberRole': kbMemberRole,
     '@/api/knowledge-base/index': {
       listKnowledgeFolders, listKnowledgeTags: async () => ({ data: { data: [], total: 0 } }),
       batchReparseKnowledge: async () => ({ success: true }),
@@ -54,6 +102,7 @@ async function setup(t: TestContext, translate = (key: string, _params?: unknown
   fetchKnowledgeBaseById.mock.resetCalls()
   return {
     ...f, ...page, route, hook, listKnowledgeFolders, fetchKnowledgeBaseById, waitForKnowledgeDeletion, batchQueryKnowledge,
+    messages,
     settleDeletion: () => settle(),
   }
 }
@@ -327,4 +376,227 @@ test('does not loop on an empty page and retries the same page on scroll', async
   f.vm.handleScroll()
   await flush()
   assert.deepEqual(f.hook.getKnowled.mock.calls.map(call => call.arguments[0]?.page), [2, 2])
+})
+
+// --- KB ACL v2 (frontend PR-F2 / design v2 §3.3): member list entry ---------
+//
+// The detail page renders the standalone "manage members" entry only for a
+// members-only KB `admin` who cannot open the KB settings modal; creator /
+// tenant admin keep the settings entry, and the tenant-viewer + KB-admin
+// combination (review P1-7 ④) must never surface either entry.
+
+const ROLE_LEVELS: Record<string, number> = { viewer: 10, contributor: 20, admin: 30, owner: 40 }
+
+function roleAuth(role: string, userId = 'u-member') {
+  return {
+    currentTenantRole: role,
+    isLiteMode: false,
+    user: { id: userId },
+    hasRole: (min: string) => (ROLE_LEVELS[role] ?? 0) >= (ROLE_LEVELS[min] ?? 0),
+  }
+}
+
+function membersKb(overrides: Record<string, unknown> = {}) {
+  return {
+    id: 'kb',
+    type: 'document',
+    visibility: 'members',
+    my_kb_role: 'admin',
+    creator_id: 'u-creator',
+    ...overrides,
+  }
+}
+
+const NO_SHARE_ORG_STORE = () => ({
+  sharedKnowledgeBases: [],
+  getKBPermission: () => '',
+  canManageKB: () => false,
+  canEditKB: () => true,
+})
+
+test('a members-only KB admin member gets the standalone manage-members entry', async t => {
+  const f = await setup(t, undefined, {
+    auth: roleAuth('contributor'),
+    orgStore: NO_SHARE_ORG_STORE(),
+  })
+  f.vm.kbInfo = membersKb()
+  await flush()
+  assert.equal(f.vm.canManageKBMembersHere, true)
+  assert.equal(f.vm.canManage, false, 'KB admin members must not open KB settings')
+  assert.equal(f.vm.canOpenMemberManage, true)
+  assert.equal(f.vm.membersOnlyBadgeVisible, true)
+})
+
+test('a tenant viewer holding my_kb_role=admin can manage nothing (P1-7④ regression)', async t => {
+  const f = await setup(t, undefined, {
+    auth: roleAuth('viewer'),
+    orgStore: NO_SHARE_ORG_STORE(),
+  })
+  f.vm.kbInfo = membersKb()
+  await flush()
+  assert.equal(f.vm.canManageKBMembersHere, false)
+  assert.equal(f.vm.canOpenMemberManage, false)
+  assert.equal(f.vm.canManage, false)
+})
+
+test('creator keeps the settings entry instead of the standalone member entry', async t => {
+  const f = await setup(t, undefined, {
+    auth: roleAuth('contributor', 'u-creator'),
+    orgStore: NO_SHARE_ORG_STORE(),
+  })
+  f.vm.kbInfo = membersKb()
+  await flush()
+  assert.equal(f.vm.canManageKBMembersHere, true)
+  assert.equal(f.vm.canManage, true)
+  assert.equal(f.vm.canOpenMemberManage, false)
+})
+
+test('a tenant admin keeps the settings entry instead of the standalone member entry', async t => {
+  const f = await setup(t, undefined, {
+    auth: roleAuth('admin'),
+    orgStore: { ...NO_SHARE_ORG_STORE(), getKBPermission: () => 'owner' },
+  })
+  f.vm.kbInfo = membersKb()
+  await flush()
+  assert.equal(f.vm.canManageKBMembersHere, true)
+  assert.equal(f.vm.canManage, true)
+  assert.equal(f.vm.canOpenMemberManage, false)
+})
+
+test('a tenant KB without a members-only badge renders no member UI', async t => {
+  const f = await setup(t, undefined, {
+    auth: roleAuth('contributor'),
+    orgStore: NO_SHARE_ORG_STORE(),
+  })
+  f.vm.kbInfo = { id: 'kb', type: 'document', creator_id: 'u-creator' }
+  await flush()
+  assert.equal(f.vm.canManageKBMembersHere, false)
+  assert.equal(f.vm.canOpenMemberManage, false)
+  assert.equal(f.vm.membersOnlyBadgeVisible, false)
+})
+
+// --- KB ACL v2 (frontend PR-F3 / design v2 §2.11): move-out guard ------------
+//
+// A members-only KB may only move documents into another members-only KB, and
+// only the creator (tenant Contributor+) or a tenant Owner/Admin may move at
+// all. Tenant KBs keep the previous behaviour. The 403 fallback maps the
+// backend `kb_transfer_visibility_mismatch` into the member-panel copy instead
+// of the generic "move failed" toast.
+
+test('a members-only KB hides move-out from an ordinary KB admin member', async t => {
+  const f = await setup(t, undefined, {
+    auth: roleAuth('contributor'),
+    orgStore: NO_SHARE_ORG_STORE(),
+  })
+  f.vm.kbInfo = membersKb()
+  await flush()
+  assert.equal(f.vm.canMutateKnowledge, true, 'content writes still allowed')
+  assert.equal(f.vm.canMoveDocumentOut, false)
+})
+
+test('the creator of a members-only KB keeps the move-out entry', async t => {
+  const f = await setup(t, undefined, {
+    auth: roleAuth('contributor', 'u-creator'),
+    orgStore: NO_SHARE_ORG_STORE(),
+  })
+  f.vm.kbInfo = membersKb()
+  await flush()
+  assert.equal(f.vm.canMoveDocumentOut, true)
+})
+
+test('a tenant admin keeps the members-only KB move-out entry', async t => {
+  const f = await setup(t, undefined, {
+    auth: roleAuth('admin'),
+    orgStore: NO_SHARE_ORG_STORE(),
+  })
+  f.vm.kbInfo = membersKb()
+  await flush()
+  assert.equal(f.vm.canMoveDocumentOut, true)
+})
+
+test('a tenant KB keeps the legacy contributor move-out behaviour', async t => {
+  const f = await setup(t, undefined, {
+    auth: roleAuth('contributor'),
+    orgStore: NO_SHARE_ORG_STORE(),
+  })
+  f.vm.kbInfo = { id: 'kb', type: 'document', creator_id: 'u-creator' }
+  await flush()
+  assert.equal(f.vm.canMoveDocumentOut, true)
+})
+
+test('a tenant viewer cannot move documents out of a tenant KB', async t => {
+  const f = await setup(t, undefined, {
+    auth: roleAuth('viewer'),
+    orgStore: NO_SHARE_ORG_STORE(),
+  })
+  f.vm.kbInfo = { id: 'kb', type: 'document', creator_id: 'u-creator' }
+  await flush()
+  assert.equal(f.vm.canMoveDocumentOut, false)
+})
+
+test('members-only move targets are filtered to members-only/unknown visibility', async t => {
+  const listMoveTargets = t.mock.fn(async () => ({
+    data: [
+      { id: 't-tenant', name: 'tenant', visibility: 'tenant' },
+      { id: 't-members', name: 'members', visibility: 'members' },
+      // Field not deployed yet: kept so the backend 403 remains the fallback.
+      { id: 't-unknown', name: 'unknown' },
+    ],
+  }))
+  const f = await setup(t, undefined, {
+    auth: roleAuth('contributor', 'u-creator'),
+    orgStore: NO_SHARE_ORG_STORE(),
+    api: { listMoveTargets },
+  })
+  f.vm.kbInfo = membersKb()
+  await flush()
+
+  await f.vm.handleMoveKnowledge({ id: 'doc', parse_status: 'completed' })
+  assert.equal(listMoveTargets.mock.callCount(), 1)
+  assert.equal(f.vm.moveMenuMode, 'targets')
+  assert.deepEqual(
+    Array.from(f.vm.moveTargetKbs, (target: any) => target.id),
+    ['t-members', 't-unknown'],
+  )
+})
+
+test('a members-only KB with no legal target does not enter the target step', async t => {
+  const listMoveTargets = t.mock.fn(async () => ({
+    data: [{ id: 't-tenant', name: 'tenant', visibility: 'tenant' }],
+  }))
+  const f = await setup(t, undefined, {
+    auth: roleAuth('contributor', 'u-creator'),
+    orgStore: NO_SHARE_ORG_STORE(),
+    api: { listMoveTargets },
+  })
+  f.vm.kbInfo = membersKb()
+  await flush()
+
+  await f.vm.handleMoveKnowledge({ id: 'doc', parse_status: 'completed' })
+  assert.equal(f.vm.moveMenuMode, 'normal')
+  assert.equal(f.vm.moveTargetKbs.length, 0)
+  assert.equal(f.messages.at(-1)?.message, 'knowledgeEditor.members.moveVisibilityMismatch')
+})
+
+test('a 403 kb_transfer_visibility_mismatch keeps the move menu open with the member copy', async t => {
+  const moveKnowledge = t.mock.fn(async () => {
+    throw { status: 403, error: { code: 1002, details: { reason: 'kb_transfer_visibility_mismatch' } } }
+  })
+  const f = await setup(t, undefined, {
+    auth: roleAuth('contributor', 'u-creator'),
+    orgStore: NO_SHARE_ORG_STORE(),
+    api: { moveKnowledge },
+  })
+  f.vm.kbInfo = membersKb()
+  await flush()
+  f.vm.moveSelectedTargetId = 't-tenant'
+  f.vm.moveSelectedTargetName = 'tenant'
+  f.vm.moveMenuMode = 'confirm'
+  f.vm.moveMode = 'reuse_vectors'
+
+  await f.vm.handleMoveConfirm()
+  assert.equal(moveKnowledge.mock.callCount(), 1)
+  assert.equal(f.vm.moveSubmitting, false)
+  assert.equal(f.vm.moveMenuMode, 'confirm', 'menu stays open so the user can pick again')
+  assert.equal(f.messages.at(-1)?.message, 'knowledgeEditor.members.moveVisibilityMismatch')
 })

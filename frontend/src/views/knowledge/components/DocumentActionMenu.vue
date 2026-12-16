@@ -9,14 +9,23 @@ interface KnowledgeItem {
   parse_status?: string;
 }
 
-const props = defineProps<{
+const props = withDefaults(defineProps<{
   item: KnowledgeItem;
   canDownload: boolean;
   canMutateKnowledge: boolean;
+  /**
+   * Move-to-another-KB guard (KB ACL v2 / design v2 §2.11). Defaults to true so
+   * every existing call site keeps its behaviour; the detail page passes
+   * `false` for a members-only KB the caller cannot transfer out of.
+   */
+  canMoveDocument?: boolean;
   traceVisible: boolean;
   /** Whether the knowledge base has a folder structure to file documents into. */
   foldersAvailable?: boolean;
-}>();
+}>(), {
+  canMoveDocument: true,
+  foldersAvailable: false,
+});
 
 const emit = defineEmits<{
   (e: 'download'): void;
@@ -99,8 +108,12 @@ const fileName = computed(() => props.item.file_name || props.item.title || prop
     <span>{{ $t('knowledgeBase.moveToFolder.action') }}</span>
   </div>
 
-  <!-- 移动到其他知识库 -->
-  <div v-if="canMutateKnowledge" class="doc-action-menu-item" @click.stop="emit('move')">
+  <!-- 移动到其他知识库（members 态非 creator/租户 Admin 隐藏，见 canMoveDocument） -->
+  <div
+    v-if="canMutateKnowledge && canMoveDocument"
+    class="doc-action-menu-item"
+    @click.stop="emit('move')"
+  >
     <t-icon class="icon" name="swap" />
     <span>{{ $t('knowledgeBase.moveDocument') }}</span>
   </div>
