@@ -136,6 +136,10 @@ func (s *knowledgeBaseService) GetRepository() interfaces.KnowledgeBaseRepositor
 func (s *knowledgeBaseService) CreateKnowledgeBase(ctx context.Context,
 	kb *types.KnowledgeBase,
 ) (*types.KnowledgeBase, error) {
+	if n, tooLong := types.NameTooLong(kb.Name); tooLong {
+		return nil, apperrors.NewBadRequestError(fmt.Sprintf(
+			"name is %d characters; the maximum is %d", n, types.MaxNameRunes))
+	}
 	// Generate UUID and set creation timestamps
 	if kb.ID == "" {
 		kb.ID = uuid.New().String()
@@ -603,6 +607,11 @@ func (s *knowledgeBaseService) UpdateKnowledgeBase(ctx context.Context,
 	}
 
 	logger.Infof(ctx, "Updating knowledge base, ID: %s, name: %s", id, name)
+
+	if n, tooLong := types.NameTooLong(name); tooLong {
+		return nil, apperrors.NewBadRequestError(fmt.Sprintf(
+			"name is %d characters; the maximum is %d", n, types.MaxNameRunes))
+	}
 
 	// Get existing knowledge base
 	kb, err := s.repo.GetKnowledgeBaseByID(ctx, id)
