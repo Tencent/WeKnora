@@ -39,6 +39,109 @@ func TestResolveProcessConfig_OverridesChunkSize(t *testing.T) {
 	require.Equal(t, 50, eff.ChunkingConfig.ChunkOverlap)
 }
 
+func TestUploadChunkSizeBounds(t *testing.T) {
+	t.Parallel()
+
+	kb := &types.KnowledgeBase{ID: "kb", ChunkingConfig: types.ChunkingConfig{ChunkSize: 768}}
+	for _, tc := range []struct{ size, want int }{
+		{-1, 0}, {0, 768}, {1, 0}, {99, 0}, {100, 100}, {10000, 10000}, {10001, 0},
+	} {
+		t.Run(strconv.Itoa(tc.size), func(t *testing.T) {
+			repo := &createKnowledgeFileRepoStub{}
+			files := &createKnowledgeFileServiceStub{}
+			tasks := &createKnowledgeTaskEnqueuerStub{}
+			svc := &knowledgeService{
+				repo: repo, fileSvc: files, task: tasks, kbService: &createKnowledgeFileKBServiceStub{kb: kb},
+			}
+			overrides := &types.KnowledgeProcessOverrides{ChunkingConfig: &types.ChunkingConfigOverride{
+				ChunkingConfig: types.ChunkingConfig{ChunkSize: tc.size},
+			}}
+			ctx := newCreateKnowledgeFileContext()
+			doc, err := svc.CreateKnowledgeFromFile(ctx, kb.ID, newMultipartFileHeader(t, "说明.txt", "正文"),
+				nil, nil, "", nil, "", overrides)
+			if tc.want == 0 {
+				requireChunkSizeError(t, err)
+				require.Zero(t, files.saveCalls)
+				require.Zero(t, repo.createCalls)
+				require.Zero(t, tasks.calls)
+				return
+			}
+			require.NoError(t, err)
+			require.Equal(t, 1, tasks.calls)
+			stored, err := doc.ProcessOverrides()
+			require.NoError(t, err)
+			require.Equal(t, tc.want, ResolveProcessConfig(kb, stored).ChunkingConfig.ChunkSize)
+		})
+	}
+}
+
+func requireChunkSizeError(t *testing.T, err error) {
+	t.Helper()
+	var appErr *werrors.AppError
+	require.ErrorAs(t, err, &appErr)
+	require.Equal(t, werrors.ErrBadRequest, appErr.Code)
+	require.Contains(t, appErr.Message, "chunk_size")
+}
+
+func TestInvalidChunkSizeRejectedBeforeSavingOverrides(t *testing.T) {
+	t.Parallel()
+	kb := &types.KnowledgeBase{}
+	doc := &types.Knowledge{}
+	overrides := &types.KnowledgeProcessOverrides{ChunkingConfig: &types.ChunkingConfigOverride{
+		ChunkingConfig: types.ChunkingConfig{ChunkSize: 1},
+	}}
+	_, err := ApplyKnowledgeProcessOverrides(t.Context(), kb, doc, overrides, nil, nil)
+	requireChunkSizeError(t, err)
+	require.Empty(t, doc.Metadata)
+	requireChunkSizeError(t, ValidateProcessOverrides(t.Context(), kb, overrides, []string{"txt"}))
+}
+
+func TestKnowledgeBaseChunkSizeBounds(t *testing.T) {
+	t.Parallel()
+	repo := newFakeKBRepo()
+	svc := &knowledgeBaseService{repo: repo}
+	ctx := ctxWithTenant(1)
+	_, err := svc.CreateKnowledgeBase(ctx, &types.KnowledgeBase{ChunkingConfig: types.ChunkingConfig{ChunkSize: 1}})
+	requireChunkSizeError(t, err)
+	require.Empty(t, repo.rows)
+
+	kb, err := svc.CreateKnowledgeBase(ctx, &types.KnowledgeBase{
+		Name: "手册", ChunkingConfig: types.ChunkingConfig{ChunkSize: 100},
+	})
+	require.NoError(t, err)
+	cfg := &types.KnowledgeBaseConfig{ChunkingConfig: types.ChunkingConfig{ChunkSize: 10001}}
+	_, err = svc.UpdateKnowledgeBase(ctx, kb.ID, "改名", "", cfg, nil)
+	requireChunkSizeError(t, err)
+	require.Equal(t, "手册", repo.rows[kb.ID].Name)
+	require.Equal(t, 100, repo.rows[kb.ID].ChunkingConfig.ChunkSize)
+}
+
+func TestStoredChunkSizeBoundsAtIngestion(t *testing.T) {
+	t.Parallel()
+
+	// A PATCH to an unrelated field carries forward the old chunk_size.
+	repo := newFakeKBRepo()
+	svc := &knowledgeBaseService{repo: repo}
+	legacy := types.ChunkingConfig{ChunkSize: 1}
+	repo.rows["kb"] = &types.KnowledgeBase{ID: "kb", TenantID: 1, ChunkingConfig: legacy}
+	kb, err := svc.UpdateKnowledgeBase(ctxWithTenant(1), "kb", "改名", "", &types.KnowledgeBaseConfig{
+		ChunkingConfig: legacy,
+	}, nil)
+	require.NoError(t, err)
+	eff, err := ApplyKnowledgeProcessOverrides(t.Context(), kb, &types.Knowledge{}, &types.KnowledgeProcessOverrides{
+		SummaryEnabled: processConfigBoolPtr(false),
+	}, nil, nil)
+	require.NoError(t, err)
+	require.Equal(t, 100, buildSplitterConfigFromChunking(eff.ChunkingConfig).ChunkSize)
+	require.Equal(t, 1, kb.ChunkingConfig.ChunkSize)
+
+	stored := &types.KnowledgeProcessOverrides{ChunkingConfig: &types.ChunkingConfigOverride{
+		ChunkingConfig: types.ChunkingConfig{ChunkSize: 10001},
+	}}
+	resolved := ResolveProcessConfig(kb, stored)
+	require.Equal(t, 10000, buildSplitterConfigFromChunking(resolved.ChunkingConfig).ChunkSize)
+}
+
 func TestResolveProcessConfig_OverrideTogglesParentChild(t *testing.T) {
 	t.Parallel()
 

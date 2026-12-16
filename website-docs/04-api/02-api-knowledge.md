@@ -27,7 +27,7 @@
 | `description` | string | 否 | 描述 |
 | `type` | string | 否 | `document`（默认）/`faq`/`wiki` |
 | `embedding_model_id` | string | 否 | Embedding 模型 ID |
-| `chunking_config` | object | 否 | 分块配置（chunk_size/overlap/separators/strategy…） |
+| `chunking_config` | object | 否 | 分块配置。`chunk_size` 取 100～10000 个字符（含两端）。创建时省略或传 `0` 使用默认值。 |
 | `image_processing_config` | object | 否 | 图片处理配置：`model_id` / `image_pipeline`（`default`、`smartocr`）/ `image_pipeline_params` / `image_attrs_enabled`（兼容字段）/ `image_actions`（`{ ocr: { on: [...], on_unobserved: bool } }`）/ `image_vector_enabled`（图片向量索引与召回，默认 false，见[知识库功能](../03-features/02-knowledge-base.md)） |
 | `vlm_config` | object | 否 | 图片理解配置：`enabled`（默认 false）与 `model_id`（已创建的多模态模型 ID）须同时设置才能启用；可选 `description_language`、`custom_instructions`（≤4000 字） |
 | `storage_provider_config` | object | 否 | 存储配置 |
@@ -349,7 +349,7 @@ multipart/form-data 字段：
 | `summary_enabled` | bool | true | 是否为本次导入的文档生成摘要；关闭后解析、索引及其他处理照常执行 |
 | `parser_engine_rules` | []object | 知识库配置 | 省略或传 `null` 时沿用知识库规则；显式传 `[]` 时，本次导入或重解析使用各文件类型的默认引擎。非空数组覆盖知识库规则。 |
 | `parser_engine_overrides` | map[string]string | 空 | 仅支持文档处理选项，如 `pdf_force_scanned` 和 `xlsx_percent_as_text`。解析服务地址和凭据由工作区配置，上传或重新解析时传入会被拒绝 |
-| `chunking_config` | object | 知识库配置 | 分块参数。文档级 `token_limit` 省略或为 `null` 时沿用知识库预算，显式传 `0` 时关闭预算并使用字符分块大小。正值覆盖估算 Token 预算。 |
+| `chunking_config` | object | 知识库配置 | 文档级 `chunk_size` 省略或传 `0` 时沿用知识库设置，其他值须在 100～10000 之间，否则返回 HTTP 400。`token_limit` 省略或为 `null` 时沿用知识库预算，显式传 `0` 时关闭预算并使用字符分块大小。正值覆盖估算 Token 预算。 |
 | `enable_multimodel` / `vlm_config` / `asr_config` | - | 知识库配置 | 多模态与语音识别 |
 | `question_generation_config` | object | 知识库配置 | 问题生成 |
 | `graph_enabled` / `extract_config` | - | 知识库配置 | 图谱抽取 |

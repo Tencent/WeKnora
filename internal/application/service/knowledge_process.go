@@ -206,6 +206,11 @@ func (s *knowledgeService) failKnowledgeAtEmbedding(
 // buildSplitterConfigFromChunking normalizes effective chunking settings with
 // the shared chunker defaults.
 func buildSplitterConfigFromChunking(cc types.ChunkingConfig) chunker.SplitterConfig {
+	// KB defaults and document overrides stored before validation can still
+	// reach workers on reparse. Bound them here without rewriting the record.
+	if cc.ChunkSize > 0 {
+		cc.ChunkSize = min(max(cc.ChunkSize, minChunkSize), maxChunkSize)
+	}
 	return chunker.NormalizeSplitterConfig(chunker.SplitterConfig{
 		ChunkSize:    cc.ChunkSize,
 		ChunkOverlap: cc.ChunkOverlap,
