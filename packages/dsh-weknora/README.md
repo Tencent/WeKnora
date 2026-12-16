@@ -74,7 +74,7 @@ Mounting two deployments is two rows with two prefixes:
 
 | Tool | WeKnora endpoint | What the model gets |
 |---|---|---|
-| `weknora_list_knowledge_bases` | `GET /knowledge-bases` | Knowledge base names and ids, to report what exists or to narrow a later search |
+| `weknora_list_knowledge_bases` | `GET /knowledge-bases` + `GET /shared-knowledge-bases` | Workspace and shared bases with names, ids and sharing organizations when available |
 | `weknora_search` | `POST /knowledge-search` + `GET /knowledge/search` | Ranked passages verbatim, each with a `knowledge_id`, score and chunk index, plus any document the query names |
 | `weknora_read_document` | `GET /chunks/:knowledge_id` + `GET /knowledge/:id` | One document's passages reassembled in order, led by its title and summary, with paging |
 | `weknora_ask` | `POST /sessions` (new sessions only), then `POST /knowledge-chat/:id` or `POST /agent-chat/:id` | WeKnora's own answer, its citations, the server-side tools it used, and a resumable `session_id` |
@@ -85,10 +85,14 @@ is the document called X* — by matching passage content and document names in 
 title additionally reports the documents it names, so a document whose wording differs from its own title is still
 reachable.
 
-Scope works without configuration. An unscoped call is refused by the retrieval endpoint and answered from nothing by
-the RAG one, so when `knowledgeBaseIds` is empty the plugin resolves every knowledge base the credential can see and
-uses all of them, resolving that list once per process and sharing it between `weknora_search` and `weknora_ask`.
-Making the model choose first would be worse: knowledge bases are frequently named too poorly to choose between.
+When you name a knowledge base, the agent can call `weknora_list_knowledge_bases` with the optional `name`
+argument to get exact matches, then pass the unique id in `knowledge_base_ids` to search or ask. With no
+match or several matches, the tool prompts the agent to ask for clarification. Omit `name` for the full list.
+Each call refreshes the list. A 403 or 404 from the shared endpoint returns a warning alongside workspace results.
+
+With no explicit scope or configured `knowledgeBaseIds`, search and RAG use the workspace list from
+`GET /knowledge-bases`, cached once per process. To include a shared base by default, add its id to
+`knowledgeBaseIds` alongside any other bases you want to search.
 
 `weknora_ask` delegates the whole question to WeKnora. Reserve it for broad or synthesis questions spanning many
 documents, where retrieving passages yourself would take several rounds — it runs another model server-side, so it is
@@ -130,7 +134,7 @@ The shipped configuration layer also reads `WEKNORA_RESOURCE_URLS` (`public` or 
 | `baseUrl` | `http://localhost:8080/api/v1` | `/api/v1` is appended when missing |
 | `apiKey` | unset | `X-API-Key`; unset means an unauthenticated deployment |
 | `tenantId` | unset | `X-Tenant-ID`, required for platform-scoped keys |
-| `knowledgeBaseIds` | `[]` | Default scope when a call names none; empty means every knowledge base the credential can see |
+| `knowledgeBaseIds` | `[]` | Default scope for search and RAG. Empty uses the workspace list |
 | `agentId` | unset | Sends `weknora_ask` to the ReAct pipeline |
 | `maxResults` | `8` | Also the ceiling for `max_results` and for cited references |
 | `maxChunkChars` | `1200` | Per-passage character budget |
