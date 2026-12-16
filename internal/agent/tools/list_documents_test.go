@@ -86,6 +86,27 @@ func TestListDocumentsKeywordFilterAndEmptyStatement(t *testing.T) {
 	}
 }
 
+func TestListDocumentsEmptyPageKeepsTotalContext(t *testing.T) {
+	tool := newListDocumentsFixture()
+	// Two documents match "alpha"; page 2 at page_size 2 is empty but the
+	// search itself matched, so the model must not be told there is no match.
+	res, err := tool.Execute(context.Background(),
+		json.RawMessage(`{"knowledge_base_id":"kb-1","keyword":"alpha","page":2,"page_size":2}`))
+	if err != nil || !res.Success {
+		t.Fatalf("res=%+v err=%v", res, err)
+	}
+	if res.Data["total_docs"] != int64(2) {
+		t.Fatalf("total_docs = %+v", res.Data)
+	}
+	if strings.Contains(res.Output, "No documents matching") {
+		t.Fatalf("empty page misreported as no match: %s", res.Output)
+	}
+	if !strings.Contains(res.Output, `total="2"`) || !strings.Contains(res.Output, `page="2"`) ||
+		!strings.Contains(res.Output, `keyword="alpha"`) {
+		t.Fatalf("empty page must keep total/page/keyword context: %s", res.Output)
+	}
+}
+
 func TestListDocumentsPinnedDocumentsPageAndCountOnlyInScope(t *testing.T) {
 	tool := newListDocumentsFixture()
 	tool.searchTargets = types.SearchTargets{{
