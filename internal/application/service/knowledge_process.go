@@ -671,13 +671,16 @@ func (s *knowledgeService) processChunks(ctx context.Context,
 			if aborted, status := s.isKnowledgeAborted(ctx, knowledge.TenantID, knowledge.ID); aborted {
 				return abortRetryErr(ctx, knowledge.ID, status)
 			}
-			// Map vector store / embedding rate-limit errors to a
-			// stable code so the UI can offer "retry later" hints.
+			// Map vector store / embedding errors to a stable code so
+			// the UI can offer actionable hints.
+			isPermanentEmbedding := errors.Is(err, retriever.ErrPermanentEmbedding)
 			code := werrors.ErrCodeVectorStoreWriteFailed
-			if isLikelyRateLimitError(err) {
+			if isPermanentEmbedding {
+				code = werrors.ErrCodeEmbeddingProviderFail
+			} else if isLikelyRateLimitError(err) {
 				code = werrors.ErrCodeEmbeddingRateLimit
 			}
-			if summaryTaskWillRetry(ctx) {
+			if !isPermanentEmbedding && summaryTaskWillRetry(ctx) {
 				s.failStageRetryable(ctx, knowledge.ID, types.StageEmbedding,
 					code, "batch index failed", err)
 				return fmt.Errorf("batch index: %w", err)

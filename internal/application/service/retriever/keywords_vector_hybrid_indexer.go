@@ -17,6 +17,7 @@ import (
 	"github.com/Tencent/WeKnora/internal/models/utils"
 	"github.com/Tencent/WeKnora/internal/types"
 	"github.com/Tencent/WeKnora/internal/types/interfaces"
+	ollamaapi "github.com/ollama/ollama/api"
 	"golang.org/x/sync/errgroup"
 )
 
@@ -84,6 +85,9 @@ func (v *KeywordsVectorHybridRetrieveEngineService) Index(ctx context.Context,
 		}
 		embedding, err := embedder.Embed(ctx, embeddingInput)
 		if err != nil {
+			if isPermanentEmbeddingError(err) {
+				return fmt.Errorf("%w: %w", ErrPermanentEmbedding, err)
+			}
 			return err
 		}
 		embeddingMap[indexInfo.SourceID] = embedding
@@ -191,8 +195,36 @@ func filterEmbeddable(ctx context.Context, indexInfoList []*types.IndexInfo) []*
 	return kept
 }
 
-// ErrEmbeddingGone indicates that the embedding provider returned HTTP 410 Gone.
-var ErrEmbeddingGone = errors.New("embedding model is no longer available")
+// ErrPermanentEmbedding indicates that the embedding provider rejected the
+// request with a non-retryable client error (HTTP 4xx other than 408/429).
+var ErrPermanentEmbedding = errors.New("embedding request failed permanently")
+
+func embeddingHTTPStatus(err error) (int, bool) {
+	var httpErr *api.HTTPError
+	if errors.As(err, &httpErr) && httpErr != nil {
+		return httpErr.StatusCode, true
+	}
+	var ollamaStatus ollamaapi.StatusError
+	if errors.As(err, &ollamaStatus) {
+		return ollamaStatus.StatusCode, true
+	}
+	var ollamaAuth ollamaapi.AuthorizationError
+	if errors.As(err, &ollamaAuth) {
+		return ollamaAuth.StatusCode, true
+	}
+	return 0, false
+}
+
+func isPermanentEmbeddingError(err error) bool {
+	statusCode, ok := embeddingHTTPStatus(err)
+	if !ok {
+		return false
+	}
+	return statusCode >= http.StatusBadRequest &&
+		statusCode < http.StatusInternalServerError &&
+		statusCode != http.StatusRequestTimeout &&
+		statusCode != http.StatusTooManyRequests
+}
 
 // batchEmbedWithBackoff calls BatchEmbedWithPool with exponential backoff on
 // transient failures (200 / 400 / 800 / 1600 / 3200 ms). It returns the last
@@ -208,9 +240,8 @@ func batchEmbedWithBackoff(ctx context.Context, embedder embedding.Embedder, con
 		if err == nil {
 			return embeddings, nil
 		}
-		var httpErr *api.HTTPError
-		if errors.As(err, &httpErr) && httpErr.StatusCode == http.StatusGone {
-			return nil, fmt.Errorf("%w: %w", ErrEmbeddingGone, err)
+		if isPermanentEmbeddingError(err) {
+			return nil, fmt.Errorf("%w: %w", ErrPermanentEmbedding, err)
 		}
 		logger.Errorf(ctx, "BatchEmbedWithPool attempt %d/%d failed: %v", attempt+1, embedRetryAttempts, err)
 		if attempt+1 < embedRetryAttempts {
