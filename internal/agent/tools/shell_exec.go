@@ -34,6 +34,7 @@ package tools
 
 import (
 	"context"
+	"crypto/sha256"
 	"encoding/base64"
 	"encoding/json"
 	"fmt"
@@ -718,6 +719,7 @@ func (t *ShellExecTool) Execute(ctx context.Context, args json.RawMessage) (*typ
 	visibleOutput := b.String()
 	outputWithoutTiming, _ := truncateShellStream(
 		visibleOutput[:timingStart]+visibleOutput[timingEnd:], maxShellExecVisibleBytes)
+	outputDigest := sha256.Sum256([]byte(outputWithoutTiming))
 	visibleOutput, totalTruncated := truncateShellStream(visibleOutput, maxShellExecVisibleBytes)
 	truncated = truncated || errorTruncated || totalTruncated
 
@@ -760,12 +762,12 @@ func (t *ShellExecTool) Execute(ctx context.Context, args json.RawMessage) (*typ
 		sessionID, res.ExitCode, res.Duration, res.Killed, truncated)
 
 	return &types.ToolResult{
-		Success:                  res.Error == "" && !res.Killed,
-		Error:                    errorText,
-		Output:                   visibleOutput,
-		ShellOutputWithoutTiming: outputWithoutTiming,
-		OutputFiles:              outputFiles,
-		Data:                     resultData,
+		Success:           res.Error == "" && !res.Killed,
+		Error:             errorText,
+		Output:            visibleOutput,
+		ShellOutputDigest: &outputDigest,
+		OutputFiles:       outputFiles,
+		Data:              resultData,
 	}, nil
 }
 

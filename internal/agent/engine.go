@@ -2,9 +2,7 @@ package agent
 
 import (
 	"context"
-	"crypto/sha256"
 	"encoding/base64"
-	"encoding/hex"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -558,8 +556,7 @@ func (e *AgentEngine) withinIterationBudget(round int) bool {
 
 // loopGuards is the per-turn state the ReAct loop uses to notice it is not
 // making progress. The counters cover empty answers, repeated answers,
-// completion-token cutoffs, identical failed tool calls, and tool rounds that
-// repeat the same calls and results.
+// completion-token cutoffs and tool calls that stop yielding new evidence.
 type loopGuards struct {
 	// emptyRetries counts nudges sent after a stop with no content.
 	emptyRetries         int
@@ -576,135 +573,7 @@ type loopGuards struct {
 	// consecutiveLength counts rounds in a row that the provider cut off at
 	// the completion-token cap.
 	consecutiveLength int
-	// failedToolCallSignature and consecutiveFailedToolCalls track identical
-	// failed calls across rounds. A single guidance message is sent per streak.
-	failedToolCallSignature    string
-	consecutiveFailedToolCalls int
-	failedToolCallNudged       bool
-	// lastToolRound fingerprints the previous tool round (calls and results)
-	// and repeatedToolRounds counts how many rounds in a row matched it.
-	lastToolRound      string
-	repeatedToolRounds int
-}
-
-// recordFailedToolCall tracks consecutive failures of the same model-facing
-// tool name and arguments. A successful or different call breaks the streak.
-func (g *loopGuards) recordFailedToolCall(call types.ToolCall) (string, int, bool) {
-	if call.Result != nil && (call.Result.Success || call.Result.AttachmentParsingPending) {
-		g.resetFailedToolCallStreak()
-		return "", 0, false
-	}
-	if call.Name == "" {
-		g.resetFailedToolCallStreak()
-		return "", 0, false
-	}
-	args, err := json.Marshal(call.Args)
-	if err != nil {
-		g.resetFailedToolCallStreak()
-		return "", 0, false
-	}
-	signature := call.Name + "\x00" + string(args)
-	if signature != g.failedToolCallSignature {
-		g.failedToolCallSignature = signature
-		g.consecutiveFailedToolCalls = 1
-		g.failedToolCallNudged = false
-	} else {
-		g.consecutiveFailedToolCalls++
-	}
-	if g.consecutiveFailedToolCalls >= maxConsecutiveFailedToolCalls && !g.failedToolCallNudged {
-		g.failedToolCallNudged = true
-		return call.Name, g.consecutiveFailedToolCalls, true
-	}
-	return "", g.consecutiveFailedToolCalls, false
-}
-
-func (g *loopGuards) resetFailedToolCallStreak() {
-	g.failedToolCallSignature = ""
-	g.consecutiveFailedToolCalls = 0
-	g.failedToolCallNudged = false
-}
-
-// toolRoundSignature fingerprints a tool round by each call's name and
-// arguments and everything in its result that can reach the model: output,
-// error, structured data, images or their descriptions, and output files.
-// Two rounds with the same signature asked for the same thing and learned
-// nothing new, ignoring shell execution timing.
-func toolRoundSignature(calls []types.ToolCall) string {
-	type entry struct {
-		Name    string                 `json:"n"`
-		Args    map[string]interface{} `json:"a"`
-		Success bool                   `json:"s"`
-		Output  string                 `json:"o"`
-		Error   string                 `json:"e"`
-		Data    map[string]interface{} `json:"d,omitempty"`
-		Images  []string               `json:"i,omitempty"`
-		// ImageDescriptions, ImageDetail and ImageFocus reach a model that
-		// cannot view Images, in place of the images themselves.
-		ImageDescriptions []string `json:"id,omitempty"`
-		ImageDetail       string   `json:"idt,omitempty"`
-		ImageFocus        string   `json:"ifc,omitempty"`
-		// No omitempty: nil (not inspected) and empty (inspected, none found)
-		// render differently to the model.
-		OutputFiles []string `json:"f"`
-	}
-	entries := make([]entry, 0, len(calls))
-	for _, tc := range calls {
-		en := entry{Name: tc.Name, Args: tc.Args}
-		if r := tc.Result; r != nil {
-			en.Success, en.Output, en.Error = r.Success, r.Output, r.Error
-			en.Data, en.Images, en.OutputFiles = r.Data, r.Images, r.OutputFiles
-			en.ImageDescriptions, en.ImageDetail, en.ImageFocus = r.ImageDescriptions, r.ImageDetail, r.ImageFocus
-			if r.ShellOutputWithoutTiming != "" {
-				en.Output = r.ShellOutputWithoutTiming
-				en.Data = make(map[string]interface{}, len(r.Data))
-				for key, value := range r.Data {
-					// The visible byte counts include the duration line too.
-					switch key {
-					case "duration_ms", "visible_original_bytes", "visible_returned_bytes",
-						"total_truncated", "truncated":
-					default:
-						en.Data[key] = value
-					}
-				}
-			}
-		}
-		entries = append(entries, en)
-	}
-	data, err := json.Marshal(entries)
-	if err != nil {
-		return ""
-	}
-	// Images are base64 data URIs; keep only a digest between rounds.
-	sum := sha256.Sum256(data)
-	return hex.EncodeToString(sum[:])
-}
-
-// trackRepeatedToolRound records a finished tool round and returns how many
-// rounds in a row have now produced the same signature. A round that cannot
-// be fingerprinted breaks the streak.
-func (g *loopGuards) trackRepeatedToolRound(calls []types.ToolCall) int {
-	// wait_agent's progress reaches the model outside its result: the runtime
-	// injects child messages separately, and a timeout returns the same flags
-	// every time while children keep running. Its waiting is bounded by the
-	// collaboration runtime. Attachment parsing likewise progresses in the
-	// background, and read_file explicitly asks the model to keep waiting.
-	for _, tc := range calls {
-		if tc.Name == "wait_agent" || (tc.Result != nil && tc.Result.AttachmentParsingPending) {
-			g.lastToolRound, g.repeatedToolRounds = "", 0
-			return 0
-		}
-	}
-	signature := toolRoundSignature(calls)
-	if signature == "" || len(calls) == 0 {
-		g.lastToolRound, g.repeatedToolRounds = "", 0
-		return 0
-	}
-	if signature == g.lastToolRound {
-		g.repeatedToolRounds++
-	} else {
-		g.lastToolRound, g.repeatedToolRounds = signature, 1
-	}
-	return g.repeatedToolRounds
+	tools             toolLoopGuard
 }
 
 // closeAnswerStream emits the Done:true marker for an answer that is actually
@@ -917,7 +786,7 @@ loop:
 		if e.collaboration != nil && e.collaboration.Child == nil && e.collaborationOwnsFailure(ctx) {
 			return state, fmt.Errorf("parent iteration budget exhausted; remaining delegated work was cancelled")
 		}
-		if err := e.handleMaxIterations(ctx, query, state, sessionID, messages); err != nil {
+		if err := e.synthesizeFinalAnswer(ctx, query, state, sessionID, messages); err != nil {
 			return state, err
 		}
 	}
@@ -939,6 +808,28 @@ const (
 	// iterOutcomeBreak exits the loop (final answer, stuck loop, or end).
 	iterOutcomeBreak
 )
+
+// deliverRoundInputs is shared by round start and the last check before
+// stopping a tool loop. Input arriving during tool execution needs a turn too.
+func (e *AgentEngine) deliverRoundInputs(
+	ctx context.Context, state *types.AgentState, messages *[]chat.Message, sessionID, messageID string,
+) (bool, error) {
+	before := len(*messages)
+	e.drainSteerMessages(ctx, state, messages, sessionID, messageID)
+	if e.collaboration != nil {
+		events, err := e.collaboration.Poll(ctx)
+		if err != nil {
+			return false, err
+		}
+		e.deliverCollaborationEvents(messages, events, len(state.RoundSteps), false)
+		e.holdCollaborationAnswer, err = e.collaboration.PendingAnswer(ctx)
+		if err != nil {
+			return false, err
+		}
+	}
+	e.injectBackground(ctx, state, messages, false)
+	return len(*messages) > before, nil
+}
 
 // runReActIteration executes one ReAct step: think → analyze → act → observe.
 // Extracted from executeLoop so the whole iteration body can live inside a
@@ -1018,29 +909,21 @@ func (e *AgentEngine) runReActIteration(
 		currentTokens = e.tokenEstimator.EstimateMessages(managed)
 	}
 
-	// Mid-run steering: drain any user messages queued while the previous
-	// round was thinking/executing tools. Runs after compression (injected
-	// text stays inside the protected tail) and before lastSentMsgCount is
-	// updated (the injected text counts as new delta tokens for the next
-	// call), so the very next LLM call sees the user's addition.
-	e.drainSteerMessages(ctx, state, messagesPtr, sessionID, assistantMessageID)
-	if e.collaboration != nil {
-		events, err := e.collaboration.Poll(ctx)
-		if err != nil {
-			return iterOutcomeBreak, err
-		}
-		e.deliverCollaborationEvents(messagesPtr, events, len(state.RoundSteps), false)
-		e.holdCollaborationAnswer, err = e.collaboration.PendingAnswer(ctx)
-		if err != nil {
-			return iterOutcomeBreak, err
+	// Inject after compaction so new input stays in the protected tail. A
+	// correction or newly delivered result also invalidates any pending hint.
+	injected, err := e.deliverRoundInputs(ctx, state, messagesPtr, sessionID, assistantMessageID)
+	if err != nil {
+		return iterOutcomeBreak, err
+	}
+	if injected {
+		guards.tools = toolLoopGuard{}
+		if guards.pendingRuntimeNotice == repeatedToolRoundNotice {
+			guards.pendingRuntimeNotice = ""
 		}
 	}
 	if guards.childAnswerRevised {
 		tools = nil
 	}
-	// Background-work context rides the same boundary for the same reasons,
-	// after the user's own messages.
-	e.injectBackground(ctx, state, messagesPtr, false)
 
 	logger.Infof(ctx, "[Agent][Round-%d/%s] Starting: %d messages, %d tools, est_tokens=%d",
 		round, e.maxIterationsDisplay(), len(*messagesPtr), len(tools), currentTokens)
@@ -1162,8 +1045,7 @@ func (e *AgentEngine) runReActIteration(
 	// round, which used to land in the else branch and reset the counter, so
 	// the guard could never fire on the one shape that needs it most (#3446).
 	if len(response.ToolCalls) == 0 {
-		guards.resetFailedToolCallStreak()
-		guards.lastToolRound, guards.repeatedToolRounds = "", 0
+		guards.tools = toolLoopGuard{}
 		if guards.sawPlainRound && response.Content == guards.lastResponseContent {
 			guards.consecutiveSameContent++
 		} else {
@@ -1476,53 +1358,39 @@ func (e *AgentEngine) runReActIteration(
 	}
 	toolCallCount = len(step.ToolCalls)
 
-	// 4. Observe: Add tool results to messages and write to context
-	var (
-		failedToolName     string
-		failedToolAttempts int
-	)
-	for _, toolCall := range step.ToolCalls {
-		if name, attempts, shouldNudge := guards.recordFailedToolCall(toolCall); shouldNudge {
-			failedToolName = name
-			failedToolAttempts = attempts
-		}
-	}
-
+	// 4. Observe the complete batch, including the replies used for synthesis.
 	state.RoundSteps = append(state.RoundSteps, step)
+	start := len(*messagesPtr)
 	*messagesPtr = e.appendToolResults(*messagesPtr, step)
 	*messagesPtr = e.appendToolImages(ctx, *messagesPtr, step)
-	if failedToolName != "" {
-		logger.Warnf(ctx, "[Agent][Round-%d] Repeated failed call to %q (%d attempts); "+
-			"asking the model to change strategy", round, failedToolName, failedToolAttempts)
-		guidance := fmt.Sprintf(
-			"The tool %q has failed %d consecutive times with identical arguments. "+
-				"Do not call it again with those arguments. Switch to a different tool "+
-				"or use another approach to complete the task.",
-			failedToolName, failedToolAttempts,
-		)
-		*messagesPtr = append(*messagesPtr, chat.Message{Role: "user", Content: guidance})
+	if err := ctx.Err(); err != nil {
+		return iterOutcomeBreak, err
 	}
-
-	// Detect stuck tool loops: rounds that re-run the same calls and get the
-	// same results back. The plain-round guard above resets on every tool
-	// round, so without this a successful but fruitless call repeats until
-	// MaxIterations, which never comes when iterations are unlimited.
-	if repeats := guards.trackRepeatedToolRound(step.ToolCalls); repeats >= maxRepeatedToolRounds {
-		logger.Warnf(ctx,
-			"[Agent][Round-%d] Detected stuck tool loop: same calls and results repeated %d times, stopping",
-			round, repeats)
-		if e.collaborationOwnsFailure(ctx) {
-			return iterOutcomeBreak, fmt.Errorf("collaboration stopped after repeated tool calls without progress")
-		}
-		// The round's text was a preamble to more tool work, so say why the
-		// turn stopped instead of the generic fallback.
-		e.finishStalledTurn(ctx, state, sessionID, &types.ChatResponse{Content: repeatedToolRoundsStoppedAnswer}, false)
-		return iterOutcomeBreak, nil
-	} else if repeats == repeatedToolRoundNoticeAt && failedToolName == "" {
-		// A failed identical call already got its own guidance above.
-		logger.Warnf(ctx, "[Agent][Round-%d] Same tool calls and results repeated %d times, notifying model",
-			round, repeats)
+	notify, stop := guards.tools.observe(step.ToolCalls, (*messagesPtr)[start:], e.holdCollaborationAnswer)
+	if notify {
+		logger.Warnf(ctx, "[Agent][Round-%d] Repeated tool calls, asking the model to change approach", round)
 		guards.pendingRuntimeNotice = repeatedToolRoundNotice
+	}
+	if stop != "" {
+		injected, err := e.deliverRoundInputs(ctx, state, messagesPtr, sessionID, assistantMessageID)
+		if err != nil {
+			return iterOutcomeBreak, err
+		}
+		if injected {
+			guards.tools = toolLoopGuard{}
+			if !e.withinIterationBudget(state.CurrentRound+1) && e.steerOverruns < maxSteerOverruns {
+				e.steerOverruns++
+				e.allowSteerOverrun = true
+			}
+			return iterOutcomeNext, nil
+		}
+		if e.collaborationOwnsFailure(ctx) {
+			return iterOutcomeBreak, fmt.Errorf("collaboration stopped after %s", stop)
+		}
+		// End tool use. executeLoop will synthesize once from the live transcript.
+		state.ToolLoopStop = stop
+		state.CurrentRound++
+		return iterOutcomeBreak, nil
 	}
 
 	common.PipelineInfo(ctx, "Agent", "round_end", map[string]interface{}{

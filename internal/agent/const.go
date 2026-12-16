@@ -70,10 +70,6 @@ const (
 	// rounds are the clearest stuck loop there is.
 	maxRepeatedResponseRounds = 2
 
-	// maxConsecutiveFailedToolCalls is the number of identical failed tool
-	// calls allowed before the model is asked to switch tools or strategies.
-	maxConsecutiveFailedToolCalls = 3
-
 	// maxConsecutiveLengthRounds is how many rounds in a row may be cut off at
 	// the completion-token cap before the loop gives up. A truncated answer
 	// already ends the turn (analyzeResponse Case 2), so reaching this limit
@@ -91,6 +87,11 @@ const (
 	// maxRepeatedToolRounds is where the turn is stopped if the model keeps
 	// repeating after the notice. Unlimited iterations otherwise never end it.
 	maxRepeatedToolRounds = 6
+
+	// Alternating or reordered calls are weaker evidence. Count only rounds
+	// with no new results, after the initial observations of each call.
+	cyclicToolRoundNoticeAt = 4
+	maxCyclicToolRounds     = 8
 )
 
 // truncatedAnswerFallback is delivered when every attempt at this turn was cut
@@ -112,19 +113,15 @@ const emptyResponseRetryNotice = "<runtime_event>\n" +
 	"existing task from the current state. Tools and waiting remain available; " +
 	"provide a final response when the task is ready to conclude.\"}\n</runtime_event>"
 
-// repeatedToolRoundNotice tells the model its last rounds re-ran the same
-// calls with the same results, so repeating them again will not help.
+// One transient hint covers both failed retries and successful cycles.
 const repeatedToolRoundNotice = "<runtime_event>\n" +
-	"{\"source\":\"runtime\",\"type\":\"repeated_tool_calls\",\"message\":\"The last " +
-	"tool rounds ran the same calls and returned the same results. Repeating them " +
-	"will not produce new information. Change the approach, or give a final " +
-	"response based on what has already been gathered.\"}\n</runtime_event>"
+	`{"source":"runtime","type":"repeated_tool_calls","message":"Recent tool calls keep failing or returning ` +
+	`unchanged results. Do not repeat them with the same arguments. Try a different approach or answer from ` +
+	`the available evidence, explaining what remains unverified."}` + "\n</runtime_event>"
 
-// repeatedToolRoundsStoppedAnswer is delivered when the repeated-tool guard
-// ends the turn, so the user learns why instead of seeing a generic failure.
-const repeatedToolRoundsStoppedAnswer = "I stopped because I kept running the same tool calls " +
-	"and getting the same results, without making progress. Try rephrasing the request " +
-	"or giving more specific details."
+// Used only if tool-free synthesis itself fails.
+const repeatedToolRoundsStoppedAnswer = "I stopped because repeated tool calls made no progress. " +
+	"I could not produce a final answer from the available results."
 
 func toolExecutionTimeout(toolName string, arguments ...string) time.Duration {
 	if toolName == "local_browser" && len(arguments) > 0 {

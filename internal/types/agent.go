@@ -2,6 +2,7 @@ package types
 
 import (
 	"context"
+	"crypto/sha256"
 	"database/sql/driver"
 	"encoding/json"
 	"strings"
@@ -389,8 +390,8 @@ type Cleanable interface {
 
 // ToolResult represents the result of a tool execution
 type ToolResult struct {
-	// ShellOutputWithoutTiming is the shell summary used only for loop detection.
-	ShellOutputWithoutTiming string `json:"-"`
+	// ShellOutputDigest excludes timing and transient IDs from otherwise identical shell output.
+	ShellOutputDigest *[sha256.Size]byte `json:"-"`
 	// AttachmentParsingPending signals that read_file should be retried after background parsing.
 	AttachmentParsingPending bool `json:"-"`
 	// OutputFiles holds sandbox references for this live result only. History
@@ -582,8 +583,19 @@ func (s *AgentStep) GetObservations() []string {
 	return observations
 }
 
+// ToolLoopStopReason is set only when the engine forcibly ends tool use.
+// An ordinary answer after a warning, or a spent iteration budget, leaves it empty.
+type ToolLoopStopReason string
+
+// Tool loop stops distinguish repeated errors from unchanged successful or mixed results.
+const (
+	ToolLoopRepeatedFailures ToolLoopStopReason = "repeated tool failures"
+	ToolLoopNoProgress       ToolLoopStopReason = "repeated tool calls without progress"
+)
+
 // AgentState tracks the execution state of an agent across iterations
 type AgentState struct {
+	ToolLoopStop         ToolLoopStopReason    `json:"-"`
 	PendingSteerMessages []string              `json:"-"`
 	PendingBackground    []BackgroundInjection `json:"-"`
 	CurrentRound         int                   `json:"current_round"`  // Current round number

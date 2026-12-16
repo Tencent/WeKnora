@@ -497,6 +497,7 @@ func (s *AutomationService) agentQA(
 	}
 	var mu sync.Mutex
 	var runErr error
+	var toolLoopStop types.ToolLoopStopReason
 	var suspended *types.PromptSuspension
 	var usage *types.TokenUsage
 	completed := false
@@ -508,6 +509,7 @@ func (s *AutomationService) agentQA(
 		mu.Lock()
 		defer mu.Unlock()
 		completed = true
+		toolLoopStop = data.ToolLoopStop
 		if u, ok := data.Usage.(*types.TokenUsage); ok {
 			usage = u
 		}
@@ -586,6 +588,9 @@ func (s *AutomationService) agentQA(
 		out.status, out.promptID = types.AutomationRunAwaitingApproval, suspended.PromptID
 	case err != nil:
 		out.status, out.reason = types.AutomationRunFailed, err.Error()
+	case toolLoopStop != "":
+		// A useful summary of partial work does not establish task success.
+		out.status, out.reason = types.AutomationRunFailed, string(toolLoopStop)
 	default:
 		out.status = types.AutomationRunSucceeded
 	}
