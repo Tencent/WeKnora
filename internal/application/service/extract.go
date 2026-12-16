@@ -282,27 +282,48 @@ func (s *ChunkExtractService) Handle(ctx context.Context, t *asynq.Task) error {
 		}
 	}()
 
-	// Short-circuit when the parent knowledge has been cancelled / deleted.
-	// Each graph extract is per-chunk and runs one LLM call — the most
-	// expensive enrichment fan-out in the pipeline. Skipping on cancel
-	// is the whole point of the finalizing-state machinery above.
-	if p.KnowledgeID != "" && s.knowledgeRepo != nil {
-		if k, kerr := s.knowledgeRepo.GetKnowledgeByIDOnly(ctx, p.KnowledgeID); kerr == nil && k != nil {
-			switch k.ParseStatus {
-			case types.ParseStatusCancelled, types.ParseStatusDeleting:
-				logger.Infof(ctx, "graph extract: knowledge %s aborted (%s), skipping chunk %s",
-					p.KnowledgeID, k.ParseStatus, p.ChunkID)
-				graphOut["skipped"] = "knowledge_" + k.ParseStatus
-				return nil
-			}
+	// Load the parent once for both the abort check and document overrides.
+	// Legacy payloads only identify the parent after the chunk lookup.
+	var processOverrides *types.KnowledgeProcessOverrides
+	loadParent := func(id string) bool {
+		if id == "" || s.knowledgeRepo == nil {
+			return true
 		}
+		k, err := s.knowledgeRepo.GetKnowledgeByIDOnly(ctx, id)
+		if errors.Is(err, repository.ErrKnowledgeNotFound) || (err == nil && k == nil) {
+			graphOut["skipped"] = "knowledge_not_found"
+			return false
+		}
+		if err != nil {
+			handleErr = fmt.Errorf("get knowledge %s: %w", id, err)
+			return false
+		}
+		if k.ParseStatus == types.ParseStatusCancelled || k.ParseStatus == types.ParseStatusDeleting {
+			graphOut["skipped"] = "knowledge_" + k.ParseStatus
+			return false
+		}
+		processOverrides, _ = k.ProcessOverrides()
+		return true
+	}
+	if !loadParent(p.KnowledgeID) {
+		return handleErr
 	}
 
 	chunk, err := s.chunkRepo.GetChunkByID(ctx, p.TenantID, p.ChunkID)
+	if errors.Is(err, repository.ErrChunkNotFound) {
+		// The chunk was removed (document deleted or re-parsed); retrying
+		// cannot bring it back.
+		logger.Infof(ctx, "graph extract: chunk %s no longer exists, skipping", p.ChunkID)
+		graphOut["skipped"] = "chunk_not_found"
+		return nil
+	}
 	if err != nil {
 		logger.Errorf(ctx, "failed to get chunk: %v", err)
 		handleErr = err
 		return err
+	}
+	if p.KnowledgeID == "" && !loadParent(chunk.KnowledgeID) {
+		return handleErr
 	}
 	// Capture chunk content shape on output — lets traces answer "WHAT
 	// did the LLM call see?" without joining back to the chunk store.
@@ -312,22 +333,16 @@ func (s *ChunkExtractService) Handle(ctx context.Context, t *asynq.Task) error {
 		graphOut["chunk_preview"] = previewText(chunk.Content, 200)
 	}
 	kb, err := s.knowledgeBaseRepo.GetKnowledgeBaseByID(ctx, chunk.KnowledgeBaseID)
+	if errors.Is(err, repository.ErrKnowledgeBaseNotFound) {
+		graphOut["skipped"] = "knowledge_base_not_found"
+		return nil
+	}
 	if err != nil {
 		logger.Errorf(ctx, "failed to get knowledge base: %v", err)
 		handleErr = err
 		return err
 	}
 
-	var processOverrides *types.KnowledgeProcessOverrides
-	knowledgeID := p.KnowledgeID
-	if knowledgeID == "" {
-		knowledgeID = chunk.KnowledgeID
-	}
-	if knowledgeID != "" && s.knowledgeRepo != nil {
-		if k, kerr := s.knowledgeRepo.GetKnowledgeByIDOnly(ctx, knowledgeID); kerr == nil && k != nil {
-			processOverrides, _ = k.ProcessOverrides()
-		}
-	}
 	extractCfg := ResolveProcessConfig(kb, processOverrides).ExtractConfig
 	if !extractCfg.Enabled {
 		logger.Warnf(ctx, "extract config not enabled")
@@ -370,10 +385,13 @@ func (s *ChunkExtractService) Handle(ctx context.Context, t *asynq.Task) error {
 	}
 
 	chunk, err = s.chunkRepo.GetChunkByID(ctx, p.TenantID, p.ChunkID)
-	if err != nil {
-		logger.Warnf(ctx, "graph ignore chunk %s: %v", p.ChunkID, err)
+	if errors.Is(err, repository.ErrChunkNotFound) {
 		graphOut["skipped"] = "chunk_disappeared"
 		return nil
+	}
+	if err != nil {
+		handleErr = fmt.Errorf("recheck chunk %s: %w", p.ChunkID, err)
+		return handleErr
 	}
 
 	for _, node := range graph.Node {
