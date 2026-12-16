@@ -79,14 +79,7 @@ func (s *sessionService) KnowledgeQA(
 	}
 
 	// Initialize ChatManage defaults from config.yaml
-	summaryConfig := types.SummaryConfig{
-		Prompt:              s.cfg.Conversation.Summary.Prompt,
-		ContextTemplate:     s.cfg.Conversation.Summary.ContextTemplate,
-		Temperature:         s.cfg.Conversation.Summary.Temperature,
-		NoMatchPrefix:       s.cfg.Conversation.Summary.NoMatchPrefix,
-		MaxCompletionTokens: s.cfg.Conversation.Summary.MaxCompletionTokens,
-		Thinking:            s.cfg.Conversation.Summary.Thinking,
-	}
+	summaryConfig := summaryConfigFromConfig(s.cfg.Conversation.Summary)
 	fallbackStrategy := types.FallbackStrategy(s.cfg.Conversation.FallbackStrategy)
 	if fallbackStrategy == "" {
 		fallbackStrategy = types.FallbackStrategyFixed
