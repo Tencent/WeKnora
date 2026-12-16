@@ -2,6 +2,7 @@ package service
 
 import (
 	"context"
+	"fmt"
 	"strconv"
 	"strings"
 
@@ -10,7 +11,21 @@ import (
 	"github.com/Tencent/WeKnora/internal/types"
 )
 
-const xlsxFirstRowAsHeaderOverride = "xlsx_first_row_as_header"
+const (
+	xlsxFirstRowAsHeaderOverride = "xlsx_first_row_as_header"
+	minChunkSize                 = 100
+	maxChunkSize                 = 10000
+)
+
+// ValidateChunkSize enforces the KB API's character range. Zero inherits the
+// KB setting on upload and selects the splitter default on KB creation.
+func ValidateChunkSize(size int) error {
+	if size != 0 && (size < minChunkSize || size > maxChunkSize) {
+		msg := fmt.Sprintf("chunk_size must be between %d and %d", minChunkSize, maxChunkSize)
+		return werrors.NewBadRequestError(msg)
+	}
+	return nil
+}
 
 func applyParserRuleOverrides(
 	overrides map[string]string,
@@ -189,7 +204,7 @@ func resolveFileImportProcessConfig(
 	}
 
 	if processOverrides != nil {
-		if err := validateUploadParserOptions(processOverrides.ParserEngineOverrides); err != nil {
+		if err := validateUploadOptions(processOverrides); err != nil {
 			return eff, err
 		}
 		if err := validateEffectiveProcessOverrides(eff, []string{fileType}); err != nil {
@@ -212,7 +227,7 @@ func ValidateProcessOverrides(
 	if overrides == nil {
 		return nil
 	}
-	if err := validateUploadParserOptions(overrides.ParserEngineOverrides); err != nil {
+	if err := validateUploadOptions(overrides); err != nil {
 		return err
 	}
 	return validateEffectiveProcessOverrides(ResolveProcessConfig(kb, overrides), fileTypes)
@@ -271,7 +286,7 @@ func ApplyKnowledgeProcessOverrides(
 	if processOverrides == nil {
 		return eff, nil
 	}
-	if err := validateUploadParserOptions(processOverrides.ParserEngineOverrides); err != nil {
+	if err := validateUploadOptions(processOverrides); err != nil {
 		return eff, err
 	}
 	if err := validateEffectiveProcessOverrides(eff, fileTypes); err != nil {
@@ -387,6 +402,17 @@ func mergeExtractConfig(base types.ExtractConfig, override *types.ExtractConfig)
 		result.CustomInstructions = override.CustomInstructions
 	}
 	return result
+}
+
+// Validate only submitted options so an unrelated override can still inherit
+// an older KB setting. Workers bound legacy sizes when building the splitter.
+func validateUploadOptions(overrides *types.KnowledgeProcessOverrides) error {
+	if overrides.ChunkingConfig != nil {
+		if err := ValidateChunkSize(overrides.ChunkingConfig.ChunkSize); err != nil {
+			return err
+		}
+	}
+	return validateUploadParserOptions(overrides.ParserEngineOverrides)
 }
 
 // Uploads may tune document formatting. Connection details, secrets and any
