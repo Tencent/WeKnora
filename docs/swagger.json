@@ -39392,6 +39392,13 @@
                     "description": "IngestMapParallel sets the errgroup limit for the Map phase\n(per-document extraction + summary + chunk citation) WITHIN one batch.\n0 falls back to 10. Bound by the LLM provider's concurrency limit and\nthe worker's outbound HTTP pool. Remember it multiplies with the number\nof concurrent batches (IngestMaxInflight).",
                     "type": "integer"
                 },
+                "ingest_max_content_chars": {
+                    "description": "IngestMaxContentChars sets the per-call rune window for the wiki LLM\nphases that read whole documents (Pass 0 candidate extraction and\nthe document summary page). 0 falls back to the hard-coded default\n(32768). Longer documents are split into ordered segments and\nprocessed via Map-Reduce with full coverage — nothing is truncated\n— so this knob trades prompt size, latency and cost per document\nagainst the number of LLM calls per ingest. Entity/concept pages\n(built from chunks, with citations) are unaffected.",
+                    "type": "integer",
+                    "maximum": 1000000,
+                    "minimum": 1000,
+                    "x-agent": "wiki_max_content_chars"
+                },
                 "ingest_max_inflight": {
                     "description": "IngestMaxInflight caps how many ingest batches for THIS KB may run\nconcurrently in the shared wiki worker pool (standard/Redis mode\nonly). 0 falls back to the hard-coded default (4). Since Phase 3\nremoved the exclusive per-KB lock, one KB's backlog could otherwise\nmonopolize the whole pool during a bulk import and starve other KBs;\nthis knob trades a single KB's peak throughput for cross-KB fairness.\nSet it \u003e= the wiki pool size to effectively disable the cap.",
                     "type": "integer"

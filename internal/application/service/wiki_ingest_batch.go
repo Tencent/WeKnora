@@ -244,8 +244,12 @@ func (s *wikiIngestService) newWikiBatchContext(
 		extractionInstructions = wikiConfig.ExtractionInstructions
 		maxPagesPerIngest = wikiConfig.MaxPagesPerIngest
 	}
+	// Nil-safe: the method falls back to the hard-coded default window for
+	// nil configs and non-positive values.
+	maxContentChars := wikiConfig.IngestMaxContentCharsOrDefault(maxContentForWiki)
 	return &WikiBatchContext{
 		MaxPagesPerIngest: maxPagesPerIngest,
+		MaxContentChars:   maxContentChars,
 		SlugTitle: func(ctx context.Context, slug string) string {
 			m := resolveSlugs(ctx, []string{slug})
 			return m[slug]
@@ -1686,9 +1690,17 @@ func (s *wikiIngestService) mapOneDocument(
 		return nil, nil, nil
 	}
 
-	segments := splitWikiContentSegments(content, maxContentForWiki)
-	logger.Infof(ctx, "wiki ingest: doc %s chunks=%d content_len(raw=%d,segments=%d)",
-		knowledgeID, len(chunks), rawRuneCount, len(segments))
+	// The per-call rune window is KB-configurable: WikiConfig
+	// .IngestMaxContentChars overrides the hard-coded default so large KBs
+	// can trade bigger prompts for fewer segments. Coverage stays complete
+	// either way — content is split into ordered segments, never truncated.
+	window := maxContentForWiki
+	if batchCtx != nil && batchCtx.MaxContentChars > 0 {
+		window = batchCtx.MaxContentChars
+	}
+	segments := splitWikiContentSegments(content, window)
+	logger.Infof(ctx, "wiki ingest: doc %s chunks=%d content_len(raw=%d,segments=%d,window=%d)",
+		knowledgeID, len(chunks), rawRuneCount, len(segments), window)
 
 	docTitle := knowledgeID
 	if kn, err := s.knowledgeSvc.GetKnowledgeByIDOnly(ctx, knowledgeID); err == nil && kn != nil && kn.Title != "" {
@@ -2081,6 +2093,7 @@ func (s *wikiIngestService) mapOneDocument(
 		"chunks":               len(chunks),
 		"content_raw_chars":    rawRuneCount,
 		"content_segments":     len(segments),
+		"content_window_chars": window,
 		"summary_merge_rounds": summaryMergeRounds,
 		"candidate_slugs":      len(slugItems),
 		"cited_chunks":         len(citedChunkSet),

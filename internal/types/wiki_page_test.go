@@ -59,6 +59,26 @@ func TestWikiConfigValueScan(t *testing.T) {
 	}
 }
 
+func TestWikiConfigIngestMaxContentCharsOrDefault(t *testing.T) {
+	const fallback = 32768
+	var nilConfig *WikiConfig
+	if got := nilConfig.IngestMaxContentCharsOrDefault(fallback); got != fallback {
+		t.Errorf("nil config: got %d, want fallback %d", got, fallback)
+	}
+	unset := WikiConfig{}
+	if got := unset.IngestMaxContentCharsOrDefault(fallback); got != fallback {
+		t.Errorf("unset field: got %d, want fallback %d", got, fallback)
+	}
+	negative := WikiConfig{IngestMaxContentChars: -5}
+	if got := negative.IngestMaxContentCharsOrDefault(fallback); got != fallback {
+		t.Errorf("negative field: got %d, want fallback %d", got, fallback)
+	}
+	configured := WikiConfig{IngestMaxContentChars: 100000}
+	if got := configured.IngestMaxContentCharsOrDefault(fallback); got != 100000 {
+		t.Errorf("configured field: got %d, want 100000", got)
+	}
+}
+
 func TestWikiConfigScanNil(t *testing.T) {
 	var config WikiConfig
 	if err := config.Scan(nil); err != nil {

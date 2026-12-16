@@ -43,7 +43,10 @@ var ErrWikiIngestConcurrent = errors.New("concurrent wiki task active")
 const (
 	// maxContentForWiki bounds the rune budget per whole-document LLM call.
 	// Documents exceeding this window are partitioned into ordered segments
-	// and processed via Map-Reduce (extract + summarize) rather than truncated.
+	// and processed via Map-Reduce (extract + summarize) rather than
+	// truncated. It is the default for WikiConfig.IngestMaxContentChars,
+	// which KBs can raise per knowledge base (resolved in
+	// newWikiBatchContext).
 	maxContentForWiki = 32768
 
 	// --- Phase 3: concurrent per-KB batches (standard/Redis mode) ---------
@@ -1545,6 +1548,14 @@ type docIngestResult struct {
 // would also work but mutex keeps the surface small).
 type WikiBatchContext struct {
 	MaxPagesPerIngest int
+
+	// MaxContentChars is the rune window for whole-document LLM calls:
+	// documents longer than this are split into ordered segments and
+	// processed via Map-Reduce with full coverage — nothing is truncated.
+	// Resolved once per batch from WikiConfig.IngestMaxContentChars;
+	// newWikiBatchContext substitutes the hard-coded default for unset
+	// configs, so it is never zero.
+	MaxContentChars int
 
 	// SlugTitle resolves a slug to its current title (or "" if missing).
 	// Backed by ListBySlugs; cache is populated as callers ask, so we

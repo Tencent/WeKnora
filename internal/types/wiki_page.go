@@ -588,6 +588,16 @@ type WikiConfig struct {
 	// this knob trades a single KB's peak throughput for cross-KB fairness.
 	// Set it >= the wiki pool size to effectively disable the cap.
 	IngestMaxInflight int `yaml:"ingest_max_inflight" json:"ingest_max_inflight,omitempty"`
+
+	// IngestMaxContentChars sets the per-call rune window for the wiki LLM
+	// phases that read whole documents (Pass 0 candidate extraction and the
+	// document summary page). 0 falls back to the hard-coded default
+	// (32768). Longer documents are split into ordered segments and
+	// processed via Map-Reduce with full coverage — nothing is truncated —
+	// so this knob trades prompt size, latency and cost per document
+	// against the number of LLM calls per ingest. Entity/concept pages
+	// (built from chunks, with citations) are unaffected.
+	IngestMaxContentChars int `yaml:"ingest_max_content_chars" json:"ingest_max_content_chars,omitempty" minimum:"1000" maximum:"1000000" extensions:"x-agent=wiki_max_content_chars"`
 }
 
 // IsAutoGenerateEnabled preserves automatic generation for configurations saved
@@ -631,6 +641,15 @@ func (c *WikiConfig) IngestMaxInflightOrDefault(fallback int) int {
 		return fallback
 	}
 	return c.IngestMaxInflight
+}
+
+// IngestMaxContentCharsOrDefault returns IngestMaxContentChars when set
+// (> 0), otherwise the hard-coded fallback.
+func (c *WikiConfig) IngestMaxContentCharsOrDefault(fallback int) int {
+	if c == nil || c.IngestMaxContentChars <= 0 {
+		return fallback
+	}
+	return c.IngestMaxContentChars
 }
 
 // Value implements the driver.Valuer interface

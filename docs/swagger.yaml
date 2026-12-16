@@ -10401,6 +10401,20 @@ definitions:
           the worker's outbound HTTP pool. Remember it multiplies with the number
           of concurrent batches (IngestMaxInflight).
         type: integer
+      ingest_max_content_chars:
+        description: |-
+          IngestMaxContentChars sets the per-call rune window for the wiki LLM
+          phases that read whole documents (Pass 0 candidate extraction and
+          the document summary page). 0 falls back to the hard-coded default
+          (32768). Longer documents are split into ordered segments and
+          processed via Map-Reduce with full coverage — nothing is truncated
+          — so this knob trades prompt size, latency and cost per document
+          against the number of LLM calls per ingest. Entity/concept pages
+          (built from chunks, with citations) are unaffected.
+        maximum: 1000000
+        minimum: 1000
+        type: integer
+        x-agent: wiki_max_content_chars
       ingest_max_inflight:
         description: |-
           IngestMaxInflight caps how many ingest batches for THIS KB may run
