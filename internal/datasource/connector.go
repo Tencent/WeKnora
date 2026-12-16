@@ -1,7 +1,9 @@
 package datasource
 
 import (
+	"cmp"
 	"context"
+	"slices"
 
 	"github.com/Tencent/WeKnora/internal/types"
 )
@@ -390,24 +392,19 @@ var ConnectorMetadataRegistry = map[string]ConnectorMetadata{
 	},
 }
 
-// ListAvailableConnectors returns all available connector metadata
-// sorted by priority
-func ListAvailableConnectors() []ConnectorMetadata {
-	metadata := make([]ConnectorMetadata, 0, len(ConnectorMetadataRegistry))
-	for _, meta := range ConnectorMetadataRegistry {
-		metadata = append(metadata, meta)
-	}
-
-	// Sort by priority (insertion sort for simplicity)
-	for i := 1; i < len(metadata); i++ {
-		key := metadata[i]
-		j := i - 1
-		for j >= 0 && metadata[j].Priority > key.Priority {
-			metadata[j+1] = metadata[j]
-			j--
+// Metadata returns display metadata for the registered connectors, sorted by
+// priority. ConnectorMetadataRegistry also describes planned connectors that
+// have no implementation; those are left out so clients are only offered
+// types that CreateDataSource accepts.
+func (r *ConnectorRegistry) Metadata() []ConnectorMetadata {
+	metadata := make([]ConnectorMetadata, 0, len(r.connectors))
+	for connectorType, meta := range ConnectorMetadataRegistry {
+		if _, registered := r.connectors[connectorType]; registered {
+			metadata = append(metadata, meta)
 		}
-		metadata[j+1] = key
 	}
-
+	slices.SortFunc(metadata, func(a, b ConnectorMetadata) int {
+		return cmp.Or(cmp.Compare(a.Priority, b.Priority), cmp.Compare(a.Type, b.Type))
+	})
 	return metadata
 }

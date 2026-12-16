@@ -168,7 +168,7 @@ func TestDataSourceSyncPatchPersistsFalseAndManualSchedule(t *testing.T) {
 }`),
 	}
 	require.NoError(t, repo.Create(context.Background(), original))
-	h := NewDataSourceHandler(svc, kb)
+	h := NewDataSourceHandler(svc, kb, nil)
 	router := newDataSourceTestRouter(h)
 	router.PATCH("/datasource/:id/sync-settings", h.PatchSyncSettings)
 	response := settingsRequest(
@@ -380,7 +380,7 @@ func TestDataSourceSyncPatchPreservesConcurrentPauseAndProgress(t *testing.T) {
 			"sync_schedule": "",
 		}).Error)
 	}}
-	h := NewDataSourceHandler(svc, kb)
+	h := NewDataSourceHandler(svc, kb, nil)
 	router := newDataSourceTestRouter(h)
 	router.PATCH("/datasource/:id/sync-settings", h.PatchSyncSettings)
 	response := settingsRequest(router, "PATCH", "/datasource/ds/sync-settings", `{"sync_mode":"full"}`)
@@ -413,8 +413,8 @@ func TestDataSourceResourcePatchRejectsConcurrentConfigChange(t *testing.T) {
 	svc := &interleavedDataSourceService{DataSourceService: base, afterRead: func() {
 		require.NoError(t, db.Model(&types.DataSource{}).Where("id = ?", "ds").Update("config", newConfig).Error)
 	}}
-	router := newDataSourceTestRouter(NewDataSourceHandler(svc, kb))
-	h := NewDataSourceHandler(svc, kb)
+	router := newDataSourceTestRouter(NewDataSourceHandler(svc, kb, nil))
+	h := NewDataSourceHandler(svc, kb, nil)
 	router.PATCH("/datasource/:id/sync-settings", h.PatchSyncSettings)
 	response := settingsRequest(router, "PATCH", "/datasource/ds/sync-settings", `{"resource_ids":["requested"]}`)
 	require.Equal(t, http.StatusConflict, response.Code, response.Body.String())
