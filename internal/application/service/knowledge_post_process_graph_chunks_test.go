@@ -239,23 +239,36 @@ func TestKnowledgePostProcessGraphEnqueueSelection(t *testing.T) {
 	}, queue.taskTypes)
 	assert.Equal(t, 3, repo.expectedSubtasks, "summary plus two graph extract slots")
 
-	for _, status := range []string{types.ParseStatusCancelled, types.ParseStatusFinalizing} {
-		t.Run("worker interrupted while "+status, func(t *testing.T) {
-			ctx, cancel := context.WithCancel(context.Background())
+	for _, tc := range []struct {
+		name, status string
+		failSecond   bool
+	}{
+		{"user cancelled", types.ParseStatusCancelled, false},
+		{"timeout with full handoff", types.ParseStatusFinalizing, false},
+		{"timeout with partial handoff", types.ParseStatusFinalizing, true},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			ctx, cancel := context.WithCancel(types.WithTaskRetryMetadata(context.Background(), 3, 3))
 			defer cancel()
 			repo.knowledge.ParseStatus = types.ParseStatusProcessing
 			counter := &graphReleaseCounter{wikiEnqueueFailureKnowledgeRepo: repo}
-			queue := &cancelGraphQueue{cancel: func() {
-				repo.knowledge.ParseStatus = status
+			queue := &cancelGraphQueue{failSecond: tc.failSecond, cancel: func() {
+				repo.knowledge.ParseStatus = tc.status
 				cancel()
 			}}
 			service.knowledgeRepo, service.taskEnqueuer = counter, queue
 			err := service.Handle(ctx, asynq.NewTask(types.TypeKnowledgePostProcess, payload))
-			if status == types.ParseStatusCancelled {
+			if tc.failSecond {
+				require.ErrorIs(t, err, context.Canceled)
+				require.Equal(t, []string{"ocr-scanned"}, queue.extractChunkIDs)
+				require.Equal(t, 1, counter.released)
+				return
+			}
+			if tc.status == types.ParseStatusCancelled {
 				require.NoError(t, err)
 				require.Equal(t, []string{"ocr-scanned"}, queue.extractChunkIDs)
 			} else {
-				require.ErrorIs(t, err, context.Canceled)
+				require.NoError(t, err, "a completed handoff must not fail the document on the last delivery")
 				require.Equal(t, []string{"ocr-scanned", "text-prose"}, queue.extractChunkIDs)
 			}
 			require.Zero(t, counter.released)
@@ -275,10 +288,14 @@ func (r *graphReleaseCounter) FinalizeSubtask(context.Context, string, int) (int
 
 type cancelGraphQueue struct {
 	wikiEnqueueFailureTaskQueue
-	cancel context.CancelFunc
+	cancel     context.CancelFunc
+	failSecond bool
 }
 
 func (q *cancelGraphQueue) Enqueue(task *asynq.Task, opts ...asynq.Option) (*asynq.TaskInfo, error) {
+	if q.failSecond && task.Type() == types.TypeChunkExtract && len(q.extractChunkIDs) == 1 {
+		return nil, context.Canceled
+	}
 	info, err := q.wikiEnqueueFailureTaskQueue.Enqueue(task, opts...)
 	if task.Type() == types.TypeChunkExtract {
 		q.cancel()

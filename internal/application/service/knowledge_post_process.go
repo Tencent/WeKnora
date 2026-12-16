@@ -523,13 +523,19 @@ func (s *KnowledgePostProcessService) Handle(ctx context.Context, task *asynq.Ta
 						payload.KnowledgeID, err)
 				}
 			}
+			if err := ctx.Err(); err != nil {
+				return err
+			}
 		}
 	}
 
-	// A worker timeout also cancels the context. Preserve the error rather
-	// than marking an interrupted fan-out successful.
-	if err := ctx.Err(); err != nil {
-		return err
+	// Once every counted slot has an owner, a worker timeout alone must
+	// not send this delivery to dead letter and fail the live document.
+	// Bound the remaining bookkeeping and still report a failed Wiki trigger.
+	if ctx.Err() != nil {
+		var cancel context.CancelFunc
+		ctx, cancel = context.WithTimeout(context.WithoutCancel(ctx), finalizeSubtaskDetachedTimeout)
+		defer cancel()
 	}
 
 	postOutput := types.JSONMap{
