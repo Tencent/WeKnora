@@ -203,7 +203,9 @@ func (o KnowledgeProcessOverrides) MarshalJSON() ([]byte, error) {
 		o.Questions = &DocumentQuestions{Enabled: &c.Enabled, QuestionCount: c.QuestionCount}
 	}
 	if c := o.ExtractConfig; o.Extraction == nil && c != nil {
-		o.Extraction = &DocumentExtraction{Enabled: &c.Enabled, Text: c.Text, Tags: c.Tags, Nodes: c.Nodes, Relations: c.Relations}
+		o.Extraction = &DocumentExtraction{
+			Enabled: &c.Enabled, Text: c.Text, Tags: c.Tags, Nodes: c.Nodes, Relations: c.Relations,
+		}
 	}
 	return json.Marshal(plain(o))
 }
@@ -1012,7 +1014,8 @@ func (r BatchUpdateKnowledgeTagsRequest) MarshalJSON() ([]byte, error) {
 
 // CreateManualKnowledge creates a knowledge entry from manual Markdown content.
 func (c *Client) CreateManualKnowledge(ctx context.Context, knowledgeBaseID string, request *CreateManualKnowledgeRequest) (*Knowledge, error) {
-	if request != nil && request.ProcessConfig != nil && !strings.EqualFold(strings.TrimSpace(request.Status), "publish") {
+	if request != nil && request.ProcessConfig != nil &&
+		!strings.EqualFold(strings.TrimSpace(request.Status), "publish") {
 		return nil, errors.New("manual document processing settings require status publish")
 	}
 	path := fmt.Sprintf("/api/v1/knowledge-bases/%s/knowledge/manual", knowledgeBaseID)
@@ -1038,7 +1041,8 @@ func (c *Client) CreateManualKnowledge(ctx context.Context, knowledgeBaseID stri
 
 // UpdateManualKnowledge updates a manual Markdown knowledge entry.
 func (c *Client) UpdateManualKnowledge(ctx context.Context, knowledgeID string, request *UpdateManualKnowledgeRequest) (*Knowledge, error) {
-	if request != nil && request.ProcessConfig != nil && !strings.EqualFold(strings.TrimSpace(request.Status), "publish") {
+	if request != nil && request.ProcessConfig != nil &&
+		!strings.EqualFold(strings.TrimSpace(request.Status), "publish") {
 		return nil, errors.New("manual document processing settings require status publish")
 	}
 	path := fmt.Sprintf("/api/v1/knowledge/manual/%s", knowledgeID)

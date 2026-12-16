@@ -83,8 +83,10 @@ func TestReparseDocumentSettings(t *testing.T) {
 	}{
 		{nil, ""},
 		{&KnowledgeProcessOverrides{}, `{"process_config":{}}`},
-		{&KnowledgeProcessOverrides{VLMConfig: &VLMConfig{ModelID: "vision", Enabled: true}},
-			`{"process_config":{"vlm_config":{"enabled":true,"model_id":"vision"}}}`},
+		{
+			&KnowledgeProcessOverrides{VLMConfig: &VLMConfig{ModelID: "vision", Enabled: true}},
+			`{"process_config":{"vlm_config":{"enabled":true,"model_id":"vision"}}}`,
+		},
 	} {
 		server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 			body, err := io.ReadAll(r.Body)
@@ -102,7 +104,16 @@ func TestReparseDocumentSettings(t *testing.T) {
 }
 
 func TestDocumentSettingsRoundTripAndManualPublication(t *testing.T) {
-	raw := `{"vlm_config":{"model_id":"vision"},"chunking_config":{"chunk_overlap":0},"asr_config":{"language":"zh"},"question_generation_config":{"question_count":4},"extract_config":{"tags":[]},"image_vector_enabled":false,"image_pipeline":"smartocr","image_pipeline_params":{"enabled":false}}`
+	raw := `{
+		"vlm_config":{"model_id":"vision"},
+		"chunking_config":{"chunk_overlap":0},
+		"asr_config":{"language":"zh"},
+		"question_generation_config":{"question_count":4},
+		"extract_config":{"tags":[]},
+		"image_vector_enabled":false,
+		"image_pipeline":"smartocr",
+		"image_pipeline_params":{"enabled":false}
+	}`
 	var settings KnowledgeProcessOverrides
 	var want map[string]any
 	if err := json.Unmarshal([]byte(raw), &settings); err != nil {
@@ -111,7 +122,8 @@ func TestDocumentSettingsRoundTripAndManualPublication(t *testing.T) {
 	if err := json.Unmarshal([]byte(raw), &want); err != nil {
 		t.Fatal(err)
 	}
-	if settings.Vision == nil || settings.Chunking == nil || settings.Vision.Enabled != nil || settings.Chunking.ChunkOverlap == nil {
+	if settings.Vision == nil || settings.Chunking == nil ||
+		settings.Vision.Enabled != nil || settings.Chunking.ChunkOverlap == nil {
 		t.Fatal("lost sparse settings")
 	}
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
@@ -135,13 +147,19 @@ func TestDocumentSettingsRoundTripAndManualPublication(t *testing.T) {
 	if _, err := c.ReparseKnowledgeWithConfig(t.Context(), "doc", &settings); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := c.CreateManualKnowledge(t.Context(), "kb", &CreateManualKnowledgeRequest{Status: "publish", Content: "手册", ProcessConfig: &settings}); err != nil {
+	if _, err := c.CreateManualKnowledge(t.Context(), "kb", &CreateManualKnowledgeRequest{
+		Status: "publish", Content: "手册", ProcessConfig: &settings,
+	}); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := c.UpdateManualKnowledge(t.Context(), "doc", &UpdateManualKnowledgeRequest{Status: "publish", Content: "新版", ProcessConfig: &settings}); err != nil {
+	if _, err := c.UpdateManualKnowledge(t.Context(), "doc", &UpdateManualKnowledgeRequest{
+		Status: "publish", Content: "新版", ProcessConfig: &settings,
+	}); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := c.UpdateManualKnowledge(t.Context(), "doc", &UpdateManualKnowledgeRequest{Content: "未发布", ProcessConfig: &settings}); err == nil {
+	if _, err := c.UpdateManualKnowledge(t.Context(), "doc", &UpdateManualKnowledgeRequest{
+		Content: "未发布", ProcessConfig: &settings,
+	}); err == nil {
 		t.Fatal("silently created a draft")
 	}
 }
