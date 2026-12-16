@@ -1468,14 +1468,22 @@ async function loadTemplates(opts: {
   if (!opts.silent) templatesLoading.value = true
   templatesError.value = ''
   try {
-    // Cube/E2B: listing ensures the published CLI image when it is missing.
-    // Desktop is opt-in: XFCE images are much heavier, so they are created
-    // only when the admin clicks the desktop offer row.
+    // Cube/E2B: an interactive listing ensures the published CLI image when it
+    // is missing. Silent status polling must stay read-only: a failed previous
+    // build leaves no usable template, so re-sending ensure_standard would
+    // create a fresh build on every poll. Desktop is opt-in: XFCE images are
+    // much heavier and are created only when the admin clicks the offer row.
     const ensureFirstParty = isRemoteBackend.value
     const res = await querySandboxTemplates({
       config: collectPayload(),
       config_id: effectiveRecord.value?.id,
-      ensure_standard: opts.ensureStandard || (ensureFirstParty && !opts.replaceStandard && !opts.replaceDesktop && !opts.ensureDesktop),
+      ensure_standard: Boolean(opts.ensureStandard || (
+        ensureFirstParty
+        && !opts.silent
+        && !opts.replaceStandard
+        && !opts.replaceDesktop
+        && !opts.ensureDesktop
+      )),
       ensure_desktop: Boolean(opts.ensureDesktop),
       replace_standard: opts.replaceStandard,
       replace_desktop: opts.replaceDesktop,
