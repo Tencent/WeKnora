@@ -313,7 +313,7 @@ func isMarkdownTableSeparator(line string) bool {
 	cells := strings.Split(inner, "|")
 	// Require at least two columns for pipe-less GFM separators ("--- | ---")
 	// or an outer-piped single-column separator ("| --- |").
-	if len(cells) < 2 && !(strings.HasPrefix(trimmed, "|") && strings.HasSuffix(trimmed, "|")) {
+	if len(cells) < 2 && (!strings.HasPrefix(trimmed, "|") || !strings.HasSuffix(trimmed, "|")) {
 		return false
 	}
 	hasDash := false
