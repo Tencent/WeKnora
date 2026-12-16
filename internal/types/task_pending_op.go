@@ -5,6 +5,9 @@ import (
 	"time"
 )
 
+// TaskFAQSyncFields identifies pending FAQ tag and enabled-state index writes.
+const TaskFAQSyncFields = "faq:sync_fields"
+
 // TaskPendingOp is one entry in the generic task pending queue
 // (`task_pending_ops`). The queue is the durable replacement for the
 // Redis-list-backed `wiki:pending:<kbID>` queue: rows survive restarts

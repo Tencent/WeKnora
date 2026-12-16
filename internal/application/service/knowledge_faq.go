@@ -6,6 +6,7 @@ import (
 	"encoding/hex"
 	"encoding/json"
 	"fmt"
+	"maps"
 	"slices"
 	"strings"
 	"sync"
@@ -15,6 +16,7 @@ import (
 	werrors "github.com/Tencent/WeKnora/internal/errors"
 	"github.com/Tencent/WeKnora/internal/logger"
 	"github.com/Tencent/WeKnora/internal/types"
+	"github.com/Tencent/WeKnora/internal/types/interfaces"
 	secutils "github.com/Tencent/WeKnora/internal/utils"
 	"github.com/google/uuid"
 )
@@ -691,13 +693,31 @@ func (s *knowledgeService) UpdateFAQEntryFieldsBatch(ctx context.Context,
 	}
 	tenantID := ctx.Value(types.TenantIDContextKey).(uint64)
 
-	enabledUpdates := make(map[string]bool)
-	tagUpdates := make(map[string]string)
-
 	plan, err := s.planFAQFields(ctx, kb, req)
 	if err != nil {
 		return err
 	}
+	changes, err := newFAQFieldChanges(req, plan)
+	if err != nil {
+		return err
+	}
+	if err := s.commitFAQFields(ctx, kb, changes, func(tx interfaces.ChunkRepository) error {
+		return applyFAQFields(ctx, tx, kb, req, plan, changes)
+	}); err != nil {
+		return err
+	}
+	recordKBActivity(ctx, s.audit, tenantID, kb.ID, types.AuditActionKnowledgeUpdated,
+		"faq_entry", "", types.AuditOutcomeSuccess,
+		map[string]any{"count": len(req.ByID), "tag_groups": len(req.ByTag), "batch": true})
+
+	return nil
+}
+
+func applyFAQFields(ctx context.Context, tx interfaces.ChunkRepository, kb *types.KnowledgeBase,
+	req *types.FAQEntryFieldsBatchUpdate, plan *faqFieldPlan, changes *faqFieldChanges,
+) error {
+	enabledUpdates, tagUpdates := changes.enabled, changes.tags
+	tenantID := kb.TenantID
 	excludeUUIDs := plan.excludeIDs
 
 	// Handle ByTag updates first (by tag seq_id)
@@ -730,7 +750,7 @@ func (s *knowledgeService) UpdateFAQEntryFieldsBatch(ctx context.Context,
 			}
 
 			// Update all chunks with this tag
-			affectedIDs, err := s.chunkRepo.UpdateChunkFieldsByTagID(
+			affectedIDs, err := tx.UpdateChunkFieldsByTagID(
 				ctx, tenantID, kb.ID, tag.ID,
 				update.IsEnabled, setFlags, clearFlags, newTagUUID, excludeUUIDs,
 			)
@@ -773,19 +793,18 @@ func (s *knowledgeService) UpdateFAQEntryFieldsBatch(ctx context.Context,
 
 		setFlags := make(map[string]types.ChunkFlags)
 		clearFlags := make(map[string]types.ChunkFlags)
-		chunksToUpdate := make([]*types.Chunk, 0)
+		enabledIDs := make(map[bool][]string)
+		tagIDs := make(map[string][]string)
 
 		for _, entrySeqID := range sortedFAQIDs(req.ByID) {
 			update := req.ByID[entrySeqID]
 			chunk := chunkBySeqID[entrySeqID]
 
-			needUpdate := false
-
 			// Handle IsEnabled
 			if update.IsEnabled != nil && chunk.IsEnabled != *update.IsEnabled {
 				chunk.IsEnabled = *update.IsEnabled
 				enabledUpdates[chunk.ID] = *update.IsEnabled
-				needUpdate = true
+				enabledIDs[chunk.IsEnabled] = append(enabledIDs[chunk.IsEnabled], chunk.ID)
 			}
 
 			// Handle IsRecommended (via Flags)
@@ -810,52 +829,31 @@ func (s *knowledgeService) UpdateFAQEntryFieldsBatch(ctx context.Context,
 				if chunk.TagID != newTagID {
 					chunk.TagID = newTagID
 					tagUpdates[chunk.ID] = newTagID
-					needUpdate = true
+					tagIDs[newTagID] = append(tagIDs[newTagID], chunk.ID)
 				}
 			}
-
-			if needUpdate {
-				chunk.UpdatedAt = time.Now()
-				chunksToUpdate = append(chunksToUpdate, chunk)
+		}
+		// A concurrent field edit must not be overwritten by the preflight snapshot.
+		for _, enabled := range []bool{false, true} {
+			if ids := enabledIDs[enabled]; len(ids) > 0 {
+				fields := map[string]any{"is_enabled": enabled}
+				if err := tx.UpdateChunkFieldsByIDs(ctx, tenantID, ids, fields); err != nil {
+					return err
+				}
 			}
 		}
-
-		// Batch update chunks (for IsEnabled and TagID)
-		if len(chunksToUpdate) > 0 {
-			if err := s.chunkRepo.UpdateChunks(ctx, chunksToUpdate); err != nil {
+		for _, tag := range slices.Sorted(maps.Keys(tagIDs)) {
+			if err := tx.UpdateChunkFieldsByIDs(ctx, tenantID, tagIDs[tag], map[string]any{"tag_id": tag}); err != nil {
 				return err
 			}
 		}
-
 		// Batch update flags (for IsRecommended)
 		if len(setFlags) > 0 || len(clearFlags) > 0 {
-			if err := s.chunkRepo.UpdateChunkFlagsBatch(ctx, tenantID, kb.ID, setFlags, clearFlags); err != nil {
+			if err := tx.UpdateChunkFlagsBatch(ctx, tenantID, kb.ID, setFlags, clearFlags); err != nil {
 				return err
 			}
 		}
 	}
-
-	// Sync to retriever engines
-	if len(enabledUpdates) > 0 || len(tagUpdates) > 0 {
-		retrieveEngine, err := retriever.CreateRetrieveEngineForKB(
-			ctx, s.retrieveEngine, s.ownership, tenantID, kb.VectorStoreID)
-		if err != nil {
-			return err
-		}
-		if len(enabledUpdates) > 0 {
-			if err := retrieveEngine.BatchUpdateChunkEnabledStatus(ctx, enabledUpdates); err != nil {
-				return err
-			}
-		}
-		if len(tagUpdates) > 0 {
-			if err := retrieveEngine.BatchUpdateChunkTagID(ctx, tagUpdates); err != nil {
-				return err
-			}
-		}
-	}
-	recordKBActivity(ctx, s.audit, tenantID, kb.ID, types.AuditActionKnowledgeUpdated,
-		"faq_entry", "", types.AuditOutcomeSuccess,
-		map[string]any{"count": len(req.ByID), "tag_groups": len(req.ByTag), "batch": true})
 
 	return nil
 }
@@ -887,24 +885,13 @@ func (s *knowledgeService) UpdateFAQEntryTag(ctx context.Context, kbID string, e
 		resolvedTagID = tag.ID
 	}
 
-	// Check if tag actually changed
 	if chunk.TagID == resolvedTagID {
-		return nil
+		return s.syncPendingFAQFields(ctx, kb, []string{chunk.ID})
 	}
-
-	chunk.TagID = resolvedTagID
-	chunk.UpdatedAt = time.Now()
-	if err := s.chunkRepo.UpdateChunk(ctx, chunk); err != nil {
-		return err
-	}
-
-	// Sync tag update to retriever engines
-	retrieveEngine, err := retriever.CreateRetrieveEngineForKB(
-		ctx, s.retrieveEngine, s.ownership, tenantID, kb.VectorStoreID)
-	if err != nil {
-		return err
-	}
-	return retrieveEngine.BatchUpdateChunkTagID(ctx, map[string]string{chunk.ID: resolvedTagID})
+	tags := map[string]string{chunk.ID: resolvedTagID}
+	return s.commitFAQFields(ctx, kb, &faqFieldChanges{tags: tags}, func(tx interfaces.ChunkRepository) error {
+		return tx.UpdateChunkFieldsByIDs(ctx, tenantID, []string{chunk.ID}, map[string]any{"tag_id": resolvedTagID})
+	})
 }
 
 // UpdateFAQEntryTagBatch updates tags for FAQ entries in batch.

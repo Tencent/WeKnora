@@ -58,3 +58,19 @@ func TestTagFieldUpdatesReturnAllAffectedChunks(t *testing.T) {
 		})
 	}
 }
+
+func TestTagFieldUpdatesExcludeSkippedRows(t *testing.T) {
+	db := setupChunkTestDB(t)
+	for _, id := range []string{"updated", "skipped"} {
+		require.NoError(t, db.Create(&types.Chunk{
+			ID: id, TenantID: 7, KnowledgeBaseID: "kb", ChunkType: types.ChunkTypeFAQ, TagID: "tag",
+		}).Error)
+	}
+	require.NoError(t, db.Exec(`CREATE TRIGGER skip_one BEFORE UPDATE ON chunks
+		WHEN OLD.id='skipped' BEGIN SELECT RAISE(IGNORE); END`).Error)
+	next := "next"
+	ids, err := NewChunkRepository(db).UpdateChunkFieldsByTagID(
+		context.Background(), 7, "kb", "tag", nil, 0, 0, &next, nil)
+	require.NoError(t, err)
+	require.Equal(t, []string{"updated"}, ids)
+}

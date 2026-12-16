@@ -12,6 +12,7 @@ import (
 	"github.com/Tencent/WeKnora/internal/types"
 	"github.com/Tencent/WeKnora/internal/types/interfaces"
 	"gorm.io/gorm"
+	"gorm.io/gorm/clause"
 )
 
 var ErrChunkRevisionConflict = errors.New("chunk revision conflict")
@@ -1147,21 +1148,6 @@ func (r *chunkRepository) UpdateChunkFieldsByTagID(
 	if isEnabled == nil && setFlags == 0 && clearFlags == 0 && newTagID == nil {
 		return nil, nil
 	}
-	// Return every affected entry, including tag-only and flag-only changes.
-	// Callers use these IDs for index synchronization and subsequent patches.
-	var affectedIDs []string
-	selection := r.db.WithContext(ctx).Model(&types.Chunk{}).
-		Where("tenant_id = ? AND knowledge_base_id = ? AND chunk_type = ?", tenantID, kbID, types.ChunkTypeFAQ)
-	if tagID != "" {
-		selection = selection.Where("tag_id = ?", tagID)
-	}
-	if len(excludeIDs) > 0 {
-		selection = selection.Where("id NOT IN ?", excludeIDs)
-	}
-	if err := selection.Pluck("id", &affectedIDs).Error; err != nil {
-		return nil, err
-	}
-
 	// Build update query
 	updates := map[string]interface{}{
 		"updated_at": time.Now().UTC(),
@@ -1176,7 +1162,11 @@ func (r *chunkRepository) UpdateChunkFieldsByTagID(
 		updates["tag_id"] = *newTagID
 	}
 
-	query := r.db.WithContext(ctx).Model(&types.Chunk{}).
+	// Use the rows actually updated. A separate selection could become stale
+	// before the UPDATE, losing the pending operation for a newly matched row.
+	var affected []types.Chunk
+	query := r.db.WithContext(ctx).Model(&affected).
+		Clauses(clause.Returning{Columns: []clause.Column{{Name: "id"}}}).
 		Where("tenant_id = ? AND knowledge_base_id = ? AND chunk_type = ?",
 			tenantID, kbID, types.ChunkTypeFAQ)
 
@@ -1204,6 +1194,10 @@ func (r *chunkRepository) UpdateChunkFieldsByTagID(
 		return nil, err
 	}
 
+	affectedIDs := make([]string, 0, len(affected))
+	for i := range affected {
+		affectedIDs = append(affectedIDs, affected[i].ID)
+	}
 	return affectedIDs, nil
 }
 

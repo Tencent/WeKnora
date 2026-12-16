@@ -3,17 +3,19 @@ package service
 import (
 	"context"
 	"fmt"
-	"time"
+	"maps"
+	"slices"
 
-	"github.com/Tencent/WeKnora/internal/application/service/retriever"
 	"github.com/Tencent/WeKnora/internal/logger"
 	"github.com/Tencent/WeKnora/internal/types"
+	"github.com/Tencent/WeKnora/internal/types/interfaces"
 )
 
 type faqStatusSyncPlan struct {
-	Pairs   []types.FAQChunkSyncPair
-	SrcByID map[string]*types.FAQChunkStatus
-	DstByID map[string]*types.FAQChunkStatus
+	Pairs        []types.FAQChunkSyncPair
+	UnchangedIDs []string
+	SrcByID      map[string]*types.FAQChunkStatus
+	DstByID      map[string]*types.FAQChunkStatus
 }
 
 func (s *knowledgeService) buildFAQStatusSyncPlan(
@@ -39,6 +41,7 @@ func (s *knowledgeService) buildFAQStatusSyncPlan(
 	if err != nil {
 		return nil, err
 	}
+	var unchanged []string
 	pairs := make([]types.FAQChunkSyncPair, 0)
 	for _, p := range matched {
 		src, dst := srcByID[p.SrcChunkID], dstByID[p.DstChunkID]
@@ -51,9 +54,11 @@ func (s *knowledgeService) buildFAQStatusSyncPlan(
 		}
 		if types.FAQChunkNeedsStatusSync(src, dst, mappedTag) {
 			pairs = append(pairs, p)
+		} else {
+			unchanged = append(unchanged, p.DstChunkID)
 		}
 	}
-	return &faqStatusSyncPlan{Pairs: pairs, SrcByID: srcByID, DstByID: dstByID}, nil
+	return &faqStatusSyncPlan{Pairs: pairs, UnchangedIDs: unchanged, SrcByID: srcByID, DstByID: dstByID}, nil
 }
 
 func (s *knowledgeService) syncFAQChunkStatusBatch(
@@ -64,14 +69,13 @@ func (s *knowledgeService) syncFAQChunkStatusBatch(
 	resolveTag func(srcTagID string) string,
 ) error {
 	if len(pairs) == 0 {
-		return nil
+		return s.syncPendingFAQFields(ctx, dstKB, slices.Collect(maps.Keys(dstByID)))
 	}
 	tenantID := types.MustTenantIDFromContext(ctx)
 	enabledUpdates := make(map[string]bool)
 	recommendedUpdates := make(map[string]bool)
 	tagUpdates := make(map[string]string)
-	rows := make([]*types.Chunk, 0, len(pairs))
-	metadataIDs := make([]string, 0)
+	patches := make(map[string]map[string]any)
 
 	for _, p := range pairs {
 		src, dst := srcByID[p.SrcChunkID], dstByID[p.DstChunkID]
@@ -85,11 +89,12 @@ func (s *knowledgeService) syncFAQChunkStatusBatch(
 		if !types.FAQChunkNeedsStatusSync(src, dst, mappedTag) {
 			continue
 		}
-		rows = append(rows, &types.Chunk{
-			ID: dst.ID, IsEnabled: src.IsEnabled, Flags: src.Flags,
-			TagID: mappedTag, UpdatedAt: time.Now(),
-		})
+		fields := make(map[string]any)
+		if dst.Flags != src.Flags {
+			fields["flags"] = int(src.Flags)
+		}
 		if dst.IsEnabled != src.IsEnabled {
+			fields["is_enabled"] = src.IsEnabled
 			enabledUpdates[dst.ID] = src.IsEnabled
 		}
 		srcRec := src.Flags.HasFlag(types.ChunkFlagRecommended)
@@ -98,73 +103,33 @@ func (s *knowledgeService) syncFAQChunkStatusBatch(
 			recommendedUpdates[dst.ID] = srcRec
 		}
 		if mappedTag != dst.TagID {
+			fields["tag_id"] = mappedTag
 			tagUpdates[dst.ID] = mappedTag
 		}
 		if types.NormalizeAnswerStrategy(src.AnswerStrategy) != types.NormalizeAnswerStrategy(dst.AnswerStrategy) {
-			metadataIDs = append(metadataIDs, dst.ID)
+			patched, err := types.PatchFAQAnswerStrategy(dst.Metadata, src.Metadata)
+			if err != nil {
+				return fmt.Errorf("patch answer_strategy for %s: %w", dst.ID, err)
+			}
+			fields["metadata"] = patched
 		}
+		patches[dst.ID] = fields
 	}
-	for _, row := range rows {
-		// These are status-only snapshots. UpdateChunks also writes content and
-		// indexing status, which are absent here and must remain unchanged.
-		fields := map[string]interface{}{
-			"is_enabled": row.IsEnabled, "flags": int(row.Flags), "tag_id": row.TagID,
+	changes := &faqFieldChanges{enabled: enabledUpdates, tags: tagUpdates}
+	if err := s.commitFAQFields(ctx, dstKB, changes, func(tx interfaces.ChunkRepository) error {
+		for _, id := range slices.Sorted(maps.Keys(patches)) {
+			if err := tx.UpdateChunkFieldsByIDs(ctx, tenantID, []string{id}, patches[id]); err != nil {
+				return err
+			}
 		}
-		if err := s.chunkRepo.UpdateChunkFieldsByIDs(ctx, tenantID, []string{row.ID}, fields); err != nil {
-			return err
-		}
-	}
-	for _, dstID := range metadataIDs {
-		src := srcForDst(pairs, srcByID, dstID)
-		dst := dstByID[dstID]
-		if src == nil || dst == nil {
-			continue
-		}
-		patched, err := types.PatchFAQAnswerStrategy(dst.Metadata, src.Metadata)
-		if err != nil {
-			return fmt.Errorf("patch answer_strategy for %s: %w", dstID, err)
-		}
-		full, err := s.chunkRepo.GetChunkByID(ctx, tenantID, dstID)
-		if err != nil {
-			return err
-		}
-		full.Metadata = patched
-		full.UpdatedAt = time.Now()
-		if err := s.chunkRepo.UpdateChunk(ctx, full); err != nil {
-			return err
-		}
-	}
-	if len(enabledUpdates) == 0 && len(tagUpdates) == 0 && len(recommendedUpdates) == 0 {
 		return nil
-	}
-	engine, err := retriever.CreateRetrieveEngineForKB(
-		ctx, s.retrieveEngine, s.ownership, tenantID, dstKB.VectorStoreID)
-	if err != nil {
+	}); err != nil {
 		return err
-	}
-	if len(enabledUpdates) > 0 {
-		if err := engine.BatchUpdateChunkEnabledStatus(ctx, enabledUpdates); err != nil {
-			return err
-		}
-	}
-	if len(tagUpdates) > 0 {
-		if err := engine.BatchUpdateChunkTagID(ctx, tagUpdates); err != nil {
-			return err
-		}
 	}
 	if len(recommendedUpdates) > 0 {
 		// Vector-store recommended flag sync is not yet available on all backends in
 		// this branch; DB flags were already updated above.
 		logger.Warnf(ctx, "FAQ clone sync: skipped vector recommended update for %d chunks (DB flags updated)", len(recommendedUpdates))
-	}
-	return nil
-}
-
-func srcForDst(pairs []types.FAQChunkSyncPair, srcByID map[string]*types.FAQChunkStatus, dstID string) *types.FAQChunkStatus {
-	for _, p := range pairs {
-		if p.DstChunkID == dstID {
-			return srcByID[p.SrcChunkID]
-		}
 	}
 	return nil
 }
