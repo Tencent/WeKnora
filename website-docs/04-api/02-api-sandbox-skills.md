@@ -26,7 +26,7 @@
 | DELETE | `/sandbox-configs/:id` | 可选 `force=true`；200 `{success:true}` |
 | GET | `/sandbox-configs/:id/sandboxes` | 200 `{success,data:SandboxInventory}`，包含占用和关联智能体 |
 | PUT | `/sandbox-configs/workspace-policy` | `{"scripts_disabled":true}`；返回 success/workspace_scripts_disabled |
-| POST | `/sandbox-configs/templates/query` | `{config,config_id?,ensure_standard?,replace_standard?,ensure_desktop?,replace_desktop?}`；查询远端模板，可创建/替换标准模板或桌面模板，replace 需要 config_id |
+| POST | `/sandbox-configs/templates/query` | `{config,config_id?,ensure_standard?,replace_standard?,ensure_desktop?,replace_desktop?}`；查询远端模板，`ensure_*` 仅在模板缺失且上次构建不在未决态（构建中/已失败/未分配 ID 即失败）时创建，未决态模板需用 `replace_*` 显式重建（轮询不带 `ensure_*`），失败尝试会在响应中标注归属（无 ID 时合成失败卡片），构建达 ready 的未决尝试即使未被重新归类也采纳为本方模板并清零记忆，replace 需要 `config_id` 或未保存的 `config` |
 
 ConfigResponse 为 `{id,name,description,sandbox_type,config,created_at,updated_at}`，凭据脱敏。编辑时以保存的配置为基础更新；脱敏占位值保留旧凭据，`skill_image` 由安装服务维护，客户端不能替换。
 
