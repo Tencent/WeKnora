@@ -13,18 +13,22 @@ import (
 
 // pgVector defines the database model for vector embeddings storage
 type pgVector struct {
-	ID              uint                `json:"id"                gorm:"primarykey"`
-	CreatedAt       time.Time           `json:"created_at"        gorm:"column:created_at"`
-	UpdatedAt       time.Time           `json:"updated_at"        gorm:"column:updated_at"`
-	SourceID        string              `json:"source_id"         gorm:"column:source_id;not null"`
-	SourceType      int                 `json:"source_type"       gorm:"column:source_type;not null"`
-	ChunkID         string              `json:"chunk_id"          gorm:"column:chunk_id"`
-	KnowledgeID     string              `json:"knowledge_id"      gorm:"column:knowledge_id"`
-	KnowledgeBaseID string              `json:"knowledge_base_id" gorm:"column:knowledge_base_id"`
-	TagID           string              `json:"tag_id"            gorm:"column:tag_id;index"`
-	Content         string              `json:"content"           gorm:"column:content;not null"`
-	Dimension       int                 `json:"dimension"         gorm:"column:dimension;not null"`
-	Embedding       pgvector.HalfVector `json:"embedding"         gorm:"column:embedding;not null"`
+	ID              uint      `json:"id"                gorm:"primarykey"`
+	CreatedAt       time.Time `json:"created_at"        gorm:"column:created_at"`
+	UpdatedAt       time.Time `json:"updated_at"        gorm:"column:updated_at"`
+	SourceID        string    `json:"source_id"         gorm:"column:source_id;not null"`
+	SourceType      int       `json:"source_type"       gorm:"column:source_type;not null"`
+	ChunkID         string    `json:"chunk_id"          gorm:"column:chunk_id"`
+	KnowledgeID     string    `json:"knowledge_id"      gorm:"column:knowledge_id"`
+	KnowledgeBaseID string    `json:"knowledge_base_id" gorm:"column:knowledge_base_id"`
+	TagID           string    `json:"tag_id"            gorm:"column:tag_id;index"`
+	Content         string    `json:"content"           gorm:"column:content;not null"`
+	Dimension       int       `json:"dimension"         gorm:"column:dimension;not null"`
+	// Pointer so a keyword-only workspace stores NULL: the column is nullable
+	// (000002_embeddings.up.sql) and an empty halfvec fails to insert
+	// (SQLSTATE 22000). Vector search filters on dimension, so dimension 0
+	// rows never surface there.
+	Embedding *pgvector.HalfVector `json:"embedding"         gorm:"column:embedding"`
 	// No GORM default tag: GORM swaps a zero bool for the tag's default on
 	// insert, which indexed disabled chunks as enabled. Writers always set it.
 	IsEnabled bool `json:"is_enabled"        gorm:"column:is_enabled;index"`
@@ -70,11 +74,15 @@ func toDBVectorEmbedding(indexInfo *types.IndexInfo, additionalParams map[string
 		Content:         common.CleanInvalidUTF8(indexInfo.Content),
 		IsEnabled:       indexInfo.IsEnabled,
 	}
-	// Add embedding data if available in additionalParams
+	// Add embedding data if available in additionalParams. A source without
+	// a vector (keyword-only workspace) keeps Embedding nil and dimension 0.
 	if additionalParams != nil && slices.Contains(slices.Collect(maps.Keys(additionalParams)), "embedding") {
 		if embeddingMap, ok := additionalParams["embedding"].(map[string][]float32); ok {
-			pgVector.Embedding = pgvector.NewHalfVector(embeddingMap[indexInfo.SourceID])
-			pgVector.Dimension = len(pgVector.Embedding.Slice())
+			if embedding := embeddingMap[indexInfo.SourceID]; len(embedding) > 0 {
+				halfVec := pgvector.NewHalfVector(embedding)
+				pgVector.Embedding = &halfVec
+				pgVector.Dimension = len(halfVec.Slice())
+			}
 		}
 	}
 	// Get is_enabled from additionalParams if available
