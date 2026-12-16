@@ -1671,16 +1671,12 @@ func (s *wikiIngestService) mapOneDocument(
 		reconstructEnrichedContent(ctx, s.chunkRepo, payload.TenantID, chunks),
 		chunks,
 	)
-	rawRuneCount := len([]rune(content))
-	if len([]rune(content)) > maxContentForWiki {
-		content = string([]rune(content)[:maxContentForWiki])
-	}
-	logger.Infof(ctx, "wiki ingest: doc %s chunks=%d content_len(raw=%d,truncated=%d)", knowledgeID, len(chunks), rawRuneCount, len([]rune(content)))
+	rawRuneCount := utf8.RuneCountInString(content)
 
 	// Refuse to run LLM-based extraction when the document carries no real
 	// text — e.g. a scanned PDF whose pages were converted to images but where
-	// VLM OCR produced nothing usable. Without this guard the LLM would have
-	// only image markup left and would happily fabricate entities/concepts.
+	// VLM OCR produced nothing usable. Checked against the full reconstructed
+	// text so image-heavy opening pages don't mask later textual pages.
 	if !hasSufficientTextContent(content) {
 		logger.Warnf(ctx,
 			"wiki ingest: doc %s has insufficient text content after stripping image markup (raw_len=%d), skipping LLM extraction",
@@ -1689,6 +1685,10 @@ func (s *wikiIngestService) mapOneDocument(
 		s.tracker().SkipSpan(ctx, wikiSpan, "insufficient_text_content")
 		return nil, nil, nil
 	}
+
+	segments := splitWikiContentSegments(content, maxContentForWiki)
+	logger.Infof(ctx, "wiki ingest: doc %s chunks=%d content_len(raw=%d,segments=%d)",
+		knowledgeID, len(chunks), rawRuneCount, len(segments))
 
 	docTitle := knowledgeID
 	if kn, err := s.knowledgeSvc.GetKnowledgeByIDOnly(ctx, knowledgeID); err == nil && kn != nil && kn.Title != "" {
@@ -1723,10 +1723,13 @@ func (s *wikiIngestService) mapOneDocument(
 	)
 	logger.Infof(ctx, "wiki ingest: pass 0 — extracting candidate slugs for %s", knowledgeID)
 	extractSpan := s.tracker().BeginSubSpan(ctx, wikiSpan, "postprocess.wiki.extract", types.SpanKindSubSpan, types.JSONMap{
-		"content_chars": utf8.RuneCountInString(content),
-		"old_pages":     len(oldPageSlugs),
+		"content_chars":    rawRuneCount,
+		"content_segments": len(segments),
+		"old_pages":        len(oldPageSlugs),
 	})
-	extractedEntities, extractedConcepts, slugItems, err = s.extractCandidateSlugs(ctx, chatModel, payload.KnowledgeBaseID, content, lang, oldPageSlugs, batchCtx)
+	extractedEntities, extractedConcepts, slugItems, err = s.extractCandidateSlugs(
+		ctx, chatModel, payload.KnowledgeBaseID, segments, lang, oldPageSlugs, batchCtx,
+	)
 	if err != nil {
 		if errors.Is(err, errWikiModelStopped) || ctx.Err() != nil {
 			s.tracker().FailSpan(ctx, extractSpan, "EXTRACT_FAILED", err.Error(), err)
@@ -1735,7 +1738,9 @@ func (s *wikiIngestService) mapOneDocument(
 		}
 		logger.Warnf(ctx, "wiki ingest: pass 0 failed for %s (%v) — falling back to legacy extractor", knowledgeID, err)
 		pass0Failed = true
-		extractedEntities, extractedConcepts, slugItems, err = s.extractEntitiesAndConceptsNoUpsert(ctx, chatModel, payload.KnowledgeBaseID, content, lang, oldPageSlugs, batchCtx)
+		extractedEntities, extractedConcepts, slugItems, err = s.extractEntitiesAndConceptsNoUpsert(
+			ctx, chatModel, payload.KnowledgeBaseID, segments, lang, oldPageSlugs, batchCtx,
+		)
 		if err != nil {
 			logger.Warnf(ctx, "wiki ingest: legacy fallback also failed for %s: %v", knowledgeID, err)
 			s.tracker().FailSpan(ctx, extractSpan, "EXTRACT_FAILED", err.Error(), err)
@@ -1751,11 +1756,13 @@ func (s *wikiIngestService) mapOneDocument(
 		"concepts_preview": previewExtractedItems(extractedConcepts, 8),
 	})
 
-	// Build slug listing for Summary's wiki-link input.
+	// Build a deterministically ordered slug listing for Summary's wiki-link
+	// input so multi-segment summary prompts share a byte-identical prefix.
 	var summaryExtractedPages []string
 	for slug := range slugItems {
 		summaryExtractedPages = append(summaryExtractedPages, slug)
 	}
+	sort.Strings(summaryExtractedPages)
 	// Wiki summary slug is derived from the knowledge ID rather than the
 	// docTitle (which is typically the upload filename). Filename-based slugs
 	// like "summary/mx5280-pdf" expose the filename in cross-link contexts
@@ -1779,19 +1786,21 @@ func (s *wikiIngestService) mapOneDocument(
 	// run them in parallel. Summary handles wiki-link injection; classification
 	// attaches concrete chunk IDs to each candidate slug.
 	var (
-		summaryContent string
-		summaryErr     error
-		citations      map[string][]string
-		newSlugs       []newSlugFromCitation
-		batchCount     int
+		summaryContent     string
+		summaryMergeRounds int
+		summaryErr         error
+		citations          map[string][]string
+		newSlugs           []newSlugFromCitation
+		batchCount         int
 	)
 
 	// Both calls run in parallel goroutines under the same wikiSpan
 	// parent — their subspans will visually overlap in the trace view,
 	// which correctly reflects their wall-clock concurrency.
 	summarySpan := s.tracker().BeginSubSpan(ctx, wikiSpan, "postprocess.wiki.summary", types.SpanKindSubSpan, types.JSONMap{
-		"content_chars":   utf8.RuneCountInString(content),
-		"extracted_slugs": len(summaryExtractedPages),
+		"content_chars":    rawRuneCount,
+		"content_segments": len(segments),
+		"extracted_slugs":  len(summaryExtractedPages),
 	})
 	var classifySpan *Span
 	if !pass0Failed {
@@ -1805,19 +1814,17 @@ func (s *wikiIngestService) mapOneDocument(
 	wg.Add(2)
 	go func() {
 		defer wg.Done()
-		summaryContent, summaryErr = s.generateWithTemplate(ctx, chatModel, agent.WikiSummaryPrompt, map[string]string{
-			"Content":            content,
-			"Language":           lang,
-			"ExtractedSlugs":     slugListing,
-			"CustomInstructions": batchCtx.ContentInstructions,
-			"InstructionScope":   "wiki_content",
-		})
+		summaryContent, summaryMergeRounds, summaryErr = s.generateDocumentSummary(
+			ctx, chatModel, segments, lang, slugListing, batchCtx,
+		)
 		if summaryErr != nil {
 			s.tracker().FailSpan(ctx, summarySpan, "SUMMARY_FAILED", summaryErr.Error(), summaryErr)
 		} else {
 			sumLine, sumBody := splitSummaryLine(summaryContent)
 			s.tracker().EndSpan(ctx, summarySpan, types.JSONMap{
 				"chars":        utf8.RuneCountInString(summaryContent),
+				"segments":     len(segments),
+				"merge_rounds": summaryMergeRounds,
 				"summary_line": previewText(sumLine, 160),
 				"body_preview": previewText(sumBody, 320),
 			})
@@ -2070,20 +2077,23 @@ func (s *wikiIngestService) mapOneDocument(
 	// "wiki processing for this knowledge" time the user sees in the
 	// trace viewer, not just the LLM extraction slice.
 	mapStats := types.JSONMap{
-		"doc_title":        previewText(docTitle, 120),
-		"chunks":           len(chunks),
-		"candidate_slugs":  len(slugItems),
-		"cited_chunks":     len(citedChunkSet),
-		"uncited_slugs":    uncited,
-		"new_slugs":        len(newSlugs),
-		"updates":          len(updates),
-		"reparse_slugs":    reparseOverlap,
-		"preserved_slugs":  preservedCount,
-		"extracted_pages":  len(extractedPages),
-		"summary_chars":    utf8.RuneCountInString(docSummary),
-		"pass0_fallback":   pass0Failed,
-		"classify_batches": batchCount,
-		"summary_preview":  previewText(docSummaryLine, 160),
+		"doc_title":            previewText(docTitle, 120),
+		"chunks":               len(chunks),
+		"content_raw_chars":    rawRuneCount,
+		"content_segments":     len(segments),
+		"summary_merge_rounds": summaryMergeRounds,
+		"candidate_slugs":      len(slugItems),
+		"cited_chunks":         len(citedChunkSet),
+		"uncited_slugs":        uncited,
+		"new_slugs":            len(newSlugs),
+		"updates":              len(updates),
+		"reparse_slugs":        reparseOverlap,
+		"preserved_slugs":      preservedCount,
+		"extracted_pages":      len(extractedPages),
+		"summary_chars":        utf8.RuneCountInString(docSummary),
+		"pass0_fallback":       pass0Failed,
+		"classify_batches":     batchCount,
+		"summary_preview":      previewText(docSummaryLine, 160),
 	}
 
 	return &docIngestResult{
@@ -2100,46 +2110,39 @@ func (s *wikiIngestService) extractEntitiesAndConceptsNoUpsert(
 	ctx context.Context,
 	chatModel chat.Chat,
 	kbID string,
-	content, lang string,
+	segments []string,
+	lang string,
 	oldPageSlugs map[string]bool,
 	batchCtx *WikiBatchContext,
 ) ([]extractedItem, []extractedItem, map[string]extractedItem, error) {
-	// Only entity/* and concept/* slugs are relevant for LLM slug-continuity —
-	// summary slugs are code-generated from the knowledge ID and never appear
-	// in the extraction output, so including them just wastes tokens and risks
-	// confusing the model.
-	var prevSlugsText string
-	if len(oldPageSlugs) > 0 {
-		var sb strings.Builder
-		for slug := range oldPageSlugs {
-			if !strings.HasPrefix(slug, "entity/") && !strings.HasPrefix(slug, "concept/") {
-				continue
+	prevSlugsText := formatPreviousSlugs(oldPageSlugs)
+	extractionInstructions := ""
+	if batchCtx != nil {
+		extractionInstructions = batchCtx.ExtractionInstructions
+	}
+
+	entities, concepts, err := s.extractCombinedAcrossSegments(
+		ctx, segments, oldPageSlugs, true,
+		func(callCtx context.Context, segContent string) (string, error) {
+			raw, callErr := s.generateWithTemplate(
+				callCtx, chatModel, agent.WikiKnowledgeExtractPrompt,
+				map[string]string{
+					"Content":            segContent,
+					"Language":           lang,
+					"PreviousSlugs":      prevSlugsText,
+					"CustomInstructions": extractionInstructions,
+					"InstructionScope":   "wiki_extraction",
+				},
+			)
+			if callErr != nil {
+				return "", fmt.Errorf("combined extraction failed: %w", callErr)
 			}
-			fmt.Fprintf(&sb, "- %s\n", slug)
-		}
-		prevSlugsText = sb.String()
-	}
-	if prevSlugsText == "" {
-		prevSlugsText = "(none — this is a new document)"
-	}
-
-	extractionJSON, err := s.generateWithTemplate(ctx, chatModel, agent.WikiKnowledgeExtractPrompt, map[string]string{
-		"Content":            content,
-		"Language":           lang,
-		"PreviousSlugs":      prevSlugsText,
-		"CustomInstructions": batchCtx.ExtractionInstructions,
-		"InstructionScope":   "wiki_extraction",
-	})
+			return raw, nil
+		},
+		nil,
+	)
 	if err != nil {
-		return nil, nil, nil, fmt.Errorf("combined extraction failed: %w", err)
-	}
-
-	extractionJSON = cleanLLMJSON(extractionJSON)
-
-	var result combinedExtraction
-	if err := json.Unmarshal([]byte(extractionJSON), &result); err != nil {
-		logger.Warnf(ctx, "wiki ingest: failed to parse combined extraction JSON: %v\nRaw: %s", err, extractionJSON)
-		return nil, nil, nil, fmt.Errorf("parse combined extraction JSON: %w", err)
+		return nil, nil, nil, err
 	}
 
 	// Dedup pre-filter is dispatched against the wiki page repo via
@@ -2147,23 +2150,23 @@ func (s *wikiIngestService) extractEntitiesAndConceptsNoUpsert(
 	// lands the dedup pre-filter degrades to "no dedup" which is the
 	// safe default — the LLM merge call simply doesn't get a candidate
 	// list and the items pass through unchanged.
-	result.Entities, result.Concepts = s.deduplicateExtractedBatch(
-		ctx, chatModel, kbID, result.Entities, result.Concepts, batchCtx,
+	entities, concepts = s.deduplicateExtractedBatch(
+		ctx, chatModel, kbID, entities, concepts, batchCtx,
 	)
 
-	slugItems := make(map[string]extractedItem)
-	for _, item := range result.Entities {
+	slugItems := make(map[string]extractedItem, len(entities)+len(concepts))
+	for _, item := range entities {
 		if item.Slug != "" && item.Name != "" {
 			slugItems[item.Slug] = item
 		}
 	}
-	for _, item := range result.Concepts {
+	for _, item := range concepts {
 		if item.Slug != "" && item.Name != "" {
 			slugItems[item.Slug] = item
 		}
 	}
 
-	return result.Entities, result.Concepts, slugItems, nil
+	return entities, concepts, slugItems, nil
 }
 
 // resolveSlugUpdateLanguage picks the language the editor prompt should write
