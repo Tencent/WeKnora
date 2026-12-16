@@ -921,15 +921,18 @@ func (s *knowledgeService) reparseKnowledge(
 			logger.Errorf(ctx, "Failed to set process overrides on reparse: %v", err)
 			return nil, err
 		}
-		if !versioned {
-			if err := s.repo.UpdateKnowledgeColumn(ctx, existing.ID, "metadata", existing.Metadata); err != nil {
-				return nil, err
-			}
+	} else {
+		processOverrides, err = existing.ProcessOverrides()
+		if err != nil {
+			return nil, fmt.Errorf("read document settings: %w", err)
 		}
 	}
-
-	processOverrides, _ = existing.ProcessOverrides()
 	reparseEff := ResolveProcessConfig(kb, processOverrides)
+	if requestedOverrides == nil && !replacing {
+		if err := validateEffectiveProcessOverrides(reparseEff, reparseFileTypes(existing)); err != nil {
+			return nil, err
+		}
+	}
 
 	var manualContent string
 	if existing.IsManual() {
@@ -965,6 +968,12 @@ func (s *knowledgeService) reparseKnowledge(
 	// For an in-place reparse (!replacing), nothing is deleted here: the
 	// previous content stays searchable until processChunks swaps it out once
 	// the replacement has been parsed (#5002).
+
+	if !versioned && requestedOverrides != nil {
+		if err := s.repo.UpdateKnowledgeColumn(ctx, existing.ID, "metadata", existing.Metadata); err != nil {
+			return nil, err
+		}
+	}
 
 	// A knowledge-wide purge can race and cancel a newer reparse.
 	// Defer cancellation until the new attempt is known for SQL stores.
@@ -1122,6 +1131,7 @@ func (s *knowledgeService) reparseKnowledge(
 			KnowledgeID:              existing.ID,
 			KnowledgeBaseID:          existing.KnowledgeBaseID,
 			FileURL:                  existing.Source,
+			MultimodalFromDocument:   true,
 			FileName:                 existing.FileName,
 			FileType:                 existing.FileType,
 			EnableMultimodel:         enableMultimodel,
@@ -1173,6 +1183,7 @@ func (s *knowledgeService) reparseKnowledge(
 			KnowledgeID:              existing.ID,
 			KnowledgeBaseID:          existing.KnowledgeBaseID,
 			URL:                      existing.Source,
+			MultimodalFromDocument:   true,
 			EnableMultimodel:         enableMultimodel,
 			EnableQuestionGeneration: enableQuestionGeneration,
 			QuestionCount:            questionCount,
@@ -1487,6 +1498,19 @@ func (s *knowledgeService) ProcessManualUpdate(ctx context.Context, t *asynq.Tas
 	return s.triggerManualProcessing(ctx, kb, knowledge, payload.Content, true)
 }
 
+// Acknowledge a permanent configuration error only after saving it.
+// A transient storage error must leave the job eligible for retry.
+func (s *knowledgeService) failDocumentSettings(ctx context.Context, k *types.Knowledge, cause error) error {
+	if err := s.failIndexBuild(ctx, k, cause); err != nil {
+		return fmt.Errorf("save document configuration failure: %w", err)
+	}
+	if attempt := attemptFromCtx(ctx); attempt > 0 {
+		s.tracker().FinalizeAttempt(ctx, k.ID, attempt,
+			types.SpanStatusFailed, nil, "INVALID_PROCESS_CONFIG", cause.Error())
+	}
+	return nil
+}
+
 // ProcessDocument handles Asynq document processing tasks
 func (s *knowledgeService) ProcessDocument(ctx context.Context, t *asynq.Task) error {
 	var payload types.DocumentProcessPayload
@@ -1604,7 +1628,7 @@ func (s *knowledgeService) ProcessDocument(ctx context.Context, t *asynq.Task) e
 		return fmt.Errorf("invalid processing scope: %v: %w", err, asynq.SkipRetry)
 	}
 
-	processOverrides, _ := knowledge.ProcessOverrides()
+	processOverrides, configErr := knowledge.QueuedProcessOverrides(&payload)
 	eff := ResolveProcessConfig(kb, processOverrides)
 
 	// Re-check abort status right before flipping to "processing" — closes
@@ -1633,24 +1657,20 @@ func (s *knowledgeService) ProcessDocument(ctx context.Context, t *asynq.Task) e
 	if s.isKnowledgeSourceReplaced(ctx, knowledge) {
 		return nil
 	}
-	// 检查多模态配置（仅对文件导入）
-	if payload.FilePath != "" && !payload.EnableMultimodel && IsImageType(payload.FileType) {
-		logger.GetLogger(ctx).WithField("knowledge_id", knowledge.ID).
-			WithField("error", ErrImageNotParse).Errorf("processDocument image without enable multimodel")
-		knowledge.ParseStatus = "failed"
-		knowledge.ErrorMessage = ErrImageNotParse.Error()
-		knowledge.UpdatedAt = time.Now()
-		return s.updateKnowledgeUnlessSourceReplaced(ctx, knowledge)
+	if configErr != nil {
+		return s.failDocumentSettings(ctx, knowledge, configErr)
 	}
-
-	// 检查音频ASR配置（仅对文件导入）
-	if payload.FilePath != "" && IsAudioType(payload.FileType) && !eff.ASRConfig.IsASREnabled() {
-		logger.GetLogger(ctx).WithField("knowledge_id", knowledge.ID).
-			Errorf("processDocument audio without ASR model configured")
-		knowledge.ParseStatus = "failed"
-		knowledge.ErrorMessage = "上传音频文件需要设置ASR语音识别模型"
-		knowledge.UpdatedAt = time.Now()
-		return s.updateKnowledgeUnlessSourceReplaced(ctx, knowledge)
+	// The inherited model can disappear between admission and execution.
+	if eff.EnableMultimodel && !eff.VLMConfig.IsEnabled() {
+		return s.failDocumentSettings(ctx, knowledge, errors.New("multimodal processing requires a VLM model"))
+	}
+	if payload.FilePath != "" || payload.FileURL != "" {
+		if !eff.EnableMultimodel && IsImageType(payload.FileType) {
+			return s.failDocumentSettings(ctx, knowledge, ErrImageNotParse)
+		}
+		if IsAudioType(payload.FileType) && !eff.ASRConfig.IsASREnabled() {
+			return s.failDocumentSettings(ctx, knowledge, errors.New("上传音频文件需要设置ASR语音识别模型"))
+		}
 	}
 
 	// 视频文件不再支持入库解析
@@ -1774,8 +1794,8 @@ func (s *knowledgeService) ProcessDocument(ctx context.Context, t *asynq.Task) e
 			start = end
 		}
 		passageOpts := ProcessChunksOptions{
-			EnableQuestionGeneration: payload.EnableQuestionGeneration,
-			QuestionCount:            payload.QuestionCount,
+			EnableQuestionGeneration: eff.QuestionGenerationConfig.Enabled,
+			QuestionCount:            eff.QuestionGenerationConfig.QuestionCount,
 		}
 		return s.processChunks(ctx, kb, knowledge, passageChunks, passageOpts)
 	} else {
@@ -1961,9 +1981,9 @@ func (s *knowledgeService) ProcessDocument(ctx context.Context, t *asynq.Task) e
 
 	multimodalImages := imagesForMultimodal(storedImages)
 	processOpts := ProcessChunksOptions{
-		EnableQuestionGeneration: payload.EnableQuestionGeneration,
-		QuestionCount:            payload.QuestionCount,
-		EnableMultimodel:         payload.EnableMultimodel,
+		EnableQuestionGeneration: eff.QuestionGenerationConfig.Enabled,
+		QuestionCount:            eff.QuestionGenerationConfig.QuestionCount,
+		EnableMultimodel:         eff.EnableMultimodel,
 		StoredImages:             multimodalImages,
 	}
 	if payload.FileURL != "" {
@@ -2073,15 +2093,16 @@ func (s *knowledgeService) convert(
 	if processOverrides, err := knowledge.ProcessOverrides(); err == nil && processOverrides != nil {
 		uploadOverrides = processOverrides.ParserEngineOverrides
 	}
-	mergedOverrides, mergeErr := MergeParserEngineOverrides(tenantOverrides, uploadOverrides)
+	mergedOverrides, mergeErr := documentParserOptions(tenantOverrides, uploadOverrides, eff.ChunkingConfig, fileType)
 	if mergeErr != nil {
 		// Retrying the same stored configuration cannot make it safe.
-		_, _ = s.failKnowledge(ctx, knowledge, true, "%v", mergeErr)
+		if err := s.failIndexBuild(ctx, knowledge, mergeErr); err != nil {
+			return nil, err
+		}
 		s.failStage(ctx, knowledge.ID, types.StageDocReader,
 			werrors.ErrCodeDocReaderParseFailed, mergeErr.Error(), mergeErr)
 		return nil, nil
 	}
-	applyParserRuleOverrides(mergedOverrides, eff.ChunkingConfig, fileType)
 	if err := validateParserEngineOverrideURLs(mergedOverrides); err != nil {
 		logger.Errorf(ctx, "Parser endpoint rejected for SSRF protection: %v", err)
 		knowledge.ParseStatus = "failed"
@@ -2318,11 +2339,11 @@ func (s *knowledgeService) preflightReparseEngine(
 	if po, err := knowledge.ProcessOverrides(); err == nil && po != nil {
 		uploadOverrides = po.ParserEngineOverrides
 	}
-	overrides, err := MergeParserEngineOverrides(s.getParserEngineOverridesFromContext(ctx), uploadOverrides)
+	overrides, err := documentParserOptions(
+		s.getParserEngineOverridesFromContext(ctx), uploadOverrides, eff.ChunkingConfig, fileType)
 	if err != nil {
 		return err
 	}
-	applyParserRuleOverrides(overrides, eff.ChunkingConfig, fileType)
 
 	engine := eff.ChunkingConfig.ResolveParserEngine(fileType)
 	if isURL {

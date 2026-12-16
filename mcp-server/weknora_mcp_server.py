@@ -345,7 +345,7 @@ class WeKnoraClient:
         self,
         kb_id: str,
         file_path: str,
-        enable_multimodel: bool = True,
+        enable_multimodel: bool | None = None,
         file_name: str = "",
     ) -> Dict:
         """Create knowledge from a local file with optional multimodal processing.
@@ -356,7 +356,9 @@ class WeKnoraClient:
         safe_path = resolve_upload_file_path(file_path)
         with open(safe_path, "rb") as f:
             files = {"file": f}
-            data = {"enable_multimodel": str(enable_multimodel).lower()}
+            data = {}
+            if enable_multimodel is not None:
+                data["enable_multimodel"] = str(enable_multimodel).lower()
             if file_name:
                 data["fileName"] = file_name
             # Temporarily remove Content-Type header for multipart/form-data request
@@ -376,13 +378,12 @@ class WeKnoraClient:
             return response.json()
 
     def create_knowledge_from_url(
-        self, kb_id: str, url: str, enable_multimodel: bool = True
+        self, kb_id: str, url: str, enable_multimodel: bool | None = None
     ) -> Dict:
         """Create knowledge from a web URL with optional multimodal processing"""
-        data = {
-            "url": url,  # Web URL to fetch and process
-            "enable_multimodel": enable_multimodel,  # Enable image/multimodal extraction
-        }
+        data: Dict[str, Any] = {"url": url}
+        if enable_multimodel is not None:
+            data["enable_multimodel"] = enable_multimodel
         return self._request(
             "POST", f"/knowledge-bases/{kb_id}/knowledge/url", json=data
         )
@@ -877,7 +878,7 @@ def hybrid_search(
 def create_knowledge_from_file(
     kb_id: str,
     file_path: str,
-    enable_multimodel: bool = True,
+    enable_multimodel: bool | None = None,
     file_name: str = "",
 ) -> dict:
     """Create knowledge from a local file on the server filesystem.
@@ -896,7 +897,7 @@ def create_knowledge_from_file(
 def create_knowledge_from_url(
     kb_id: str,
     url: str,
-    enable_multimodel: bool = True,
+    enable_multimodel: bool | None = None,
 ) -> dict:
     """Create knowledge from a web URL."""
     return client.create_knowledge_from_url(kb_id, url, enable_multimodel)

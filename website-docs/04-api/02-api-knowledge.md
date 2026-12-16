@@ -625,7 +625,15 @@ curl -X PUT $BASE/api/v1/knowledge/manual/k-1 -H "Authorization: Bearer $TOKEN" 
 
 ### POST /api/v1/knowledge/:id/reparse
 
-用途：重新解析知识。权限同上。请求体（可选）：`{"process_config":{...}}`。
+重新解析知识的权限同上。请求体可省略。
+
+| 请求 | 处理方式 |
+| --- | --- |
+| 不传 `process_config` | 保留文档的单独设置，其他字段读取当前知识库配置。 |
+| `{"process_config":{}}` | 清除文档的单独设置，恢复默认值。 |
+| `{"process_config":{"chunking_config":{"chunk_overlap":0}}}` | 用提交的字段替换文档原有的整组单独设置。此例将分块重叠设为 0，分块大小等其他字段跟随知识库。 |
+
+同一文档需要保留的单独设置应一起提交。可从文档详情的 `metadata.process_overrides` 读取。
 
 也支持 `POST /api/v1/knowledge-bases/:id/knowledge/:knowledge_id/reparse`：`:id` 为知识库 ID，`:knowledge_id` 为知识 ID。权限与原接口一致，知识必须属于 URL 指定的知识库，否则返回 400。
 

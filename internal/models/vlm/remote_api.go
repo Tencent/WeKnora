@@ -11,6 +11,7 @@ import (
 	"time"
 
 	"github.com/Tencent/WeKnora/internal/logger"
+	"github.com/Tencent/WeKnora/internal/models/api"
 	"github.com/Tencent/WeKnora/internal/models/chat"
 	"github.com/Tencent/WeKnora/internal/models/imageprep"
 	"github.com/Tencent/WeKnora/internal/types"
@@ -172,10 +173,15 @@ func (v *RemoteAPIVLM) PredictWithOptions(
 			Type: "image_url", ImageURL: &chat.ImageURL{URL: dataURI},
 		})
 	}
+	// A connection probe can supply just a text prompt.
+	if len(imgBytesList) > 0 && totalImageSize == 0 {
+		return "", &api.RejectedError{Reason: "VLM request requires a non-empty image"}
+	}
 	logger.Infof(ctx, "[VLM] Calling chat protocol, model=%s, numImages=%d, totalImageSize=%d",
 		v.modelName, len(imgBytesList), totalImageSize)
 
 	chatOpts := v.options(opts)
+	chatOpts.RequireImageInput = totalImageSize > 0
 	ctx, cancel := context.WithTimeout(ctx, vlmHTTPTimeout())
 	defer cancel()
 	resp, err := v.chat.Chat(ctx, []chat.Message{{Role: "user", MultiContent: parts}}, chatOpts)
