@@ -367,6 +367,36 @@ func TestEnvEngineRetryDiscardsReplacedBuild(t *testing.T) {
 	}
 }
 
+func TestEnvEngineRetryFinishesAfterCallerTimeout(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		reg := NewRetrieveEngineRegistry(nil, nil).(*RetrieveEngineRegistry)
+		kind := types.OpenSearchRetrieverEngineType
+		engine := newMock(kind)
+		var calls int
+		reg.RetryEnvEngineOnLookup(kind, nil, func(ctx context.Context) (interfaces.RetrieveEngineService, error) {
+			calls++
+			// Both cluster probes are within the transport timeout, but together
+			// they take longer than one lookup is allowed to wait.
+			for range 2 {
+				select {
+				case <-time.After(6 * time.Second):
+				case <-ctx.Done():
+					return nil, ctx.Err()
+				}
+			}
+			return engine, nil
+		})
+		start := time.Now()
+		_, err := reg.GetRetrieveEngineService(kind)
+		require.ErrorIs(t, err, ErrVectorStoreUnavailable)
+		require.Equal(t, EngineBuildTimeout, time.Since(start))
+		got, err := reg.GetRetrieveEngineService(kind)
+		require.NoError(t, err)
+		require.Same(t, engine, got)
+		require.Equal(t, 1, calls)
+	})
+}
+
 func TestEnvEngineRetryBoundsWaitForSlowClient(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
 		reg := NewRetrieveEngineRegistry(nil, nil).(*RetrieveEngineRegistry)

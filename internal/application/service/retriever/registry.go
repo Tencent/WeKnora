@@ -14,14 +14,18 @@ import (
 	"github.com/Tencent/WeKnora/internal/types/interfaces"
 )
 
-// EngineBuildTimeout bounds a single on-demand engine construction. It is
-// exported because callers that budget a sequence of resolutions need to size
-// their own ceiling above one build; leaving the two coupled only by a comment
-// invites them to drift apart.
+// EngineBuildTimeout bounds a DB-backed store build and the wait for an
+// env engine lookup. Callers resolving several engines can use this value
+// to set a deadline that allows time for each lookup.
 //
 // Not every engine constructor observes the context it is handed, so this
 // bounds the ones that dial eagerly rather than every possible backend.
 const EngineBuildTimeout = 10 * time.Second
+
+// The shared OpenSearch recovery can outlive an individual lookup. Allow
+// both sequential cluster probes their 30s response-header timeout without
+// extending the startup, caller, or DB-backed store deadlines.
+const envEngineBuildTimeout = time.Minute
 
 // rebuildCooldown throttles rebuild attempts for a store whose engine just
 // failed to build. Without it a backend that stays down costs a full build
@@ -223,7 +227,7 @@ func (r *RetrieveEngineRegistry) getRetrieveEngineService(
 		if retry == nil {
 			return svc, err
 		}
-		buildCtx, cancel := context.WithTimeout(context.WithoutCancel(ctx), EngineBuildTimeout)
+		buildCtx, cancel := context.WithTimeout(context.WithoutCancel(ctx), envEngineBuildTimeout)
 		defer cancel()
 		built, again, buildErr := retry.attempt(buildCtx, kind)
 		return r.finishEnvBuild(buildCtx, kind, retry, built, buildErr, again)

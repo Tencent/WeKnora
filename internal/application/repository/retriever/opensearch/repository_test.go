@@ -1279,18 +1279,24 @@ func TestWrapTransport_GenericErrorYieldsTransport(t *testing.T) {
 	}
 }
 
-func TestClusterProbesRecognizeProxyAuthErrors(t *testing.T) {
+func TestClusterProbesClassifyProxyErrors(t *testing.T) {
 	t.Parallel()
-	for _, status := range []int{http.StatusUnauthorized, http.StatusForbidden} {
+	for status, want := range map[int]error{
+		http.StatusUnauthorized:       ErrAuth,
+		http.StatusForbidden:          ErrAuth,
+		http.StatusNotFound:           ErrConfigInvalid,
+		http.StatusMethodNotAllowed:   ErrConfigInvalid,
+		http.StatusServiceUnavailable: ErrTransport,
+	} {
 		t.Run(http.StatusText(status), func(t *testing.T) {
 			ts := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
-				http.Error(w, "authentication required by proxy", status)
+				http.Error(w, "proxy error", status)
 			}))
 			defer ts.Close()
 			client := newTestClient(t, ts.URL)
 			for _, probe := range []func(context.Context, *osapi.Client) error{probeVersion, probeKNNPlugin} {
-				if err := probe(t.Context(), client); !errors.Is(err, ErrAuth) {
-					t.Errorf("HTTP %d: expected ErrAuth, got %v", status, err)
+				if err := probe(t.Context(), client); !errors.Is(err, want) {
+					t.Errorf("HTTP %d: expected %v, got %v", status, want, err)
 				}
 			}
 		})

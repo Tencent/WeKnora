@@ -132,7 +132,7 @@ func NewRepository(
 	}
 
 	if err := probeVersion(ctx, client); err != nil {
-		return nil, err // already wraps ErrVersionUnsupported / ErrAuth / ErrTransport
+		return nil, err // already wraps ErrVersionUnsupported / ErrConfigInvalid / ErrAuth / ErrTransport
 	}
 	if err := probeKNNPlugin(ctx, client); err != nil {
 		return nil, err // already wraps ErrConfigInvalid / ErrAuth / ErrTransport
@@ -345,11 +345,17 @@ func probeKNNPlugin(ctx context.Context, client *osapi.Client) error {
 	return nil
 }
 
-// A proxy can return a plain-text or HTML authentication error. In that
-// case the SDK returns a decoding error but still exposes the HTTP status.
+// A proxy can return plain text or HTML. Even on an SDK decoding error,
+// the HTTP status distinguishes routing and authentication errors from outages.
 func wrapProbeError(resp *opensearch.Response, err error) error {
-	if resp != nil && (resp.StatusCode == http.StatusUnauthorized || resp.StatusCode == http.StatusForbidden) {
-		return ErrAuth
+	if resp != nil {
+		switch resp.StatusCode {
+		case http.StatusUnauthorized, http.StatusForbidden:
+			return ErrAuth
+		case http.StatusNotFound, http.StatusMethodNotAllowed:
+			// These fixed cluster endpoints do not depend on any user index.
+			return fmt.Errorf("probe endpoint returned HTTP %d: %w", resp.StatusCode, ErrConfigInvalid)
+		}
 	}
 	return wrapTransport(err)
 }
