@@ -41,7 +41,9 @@ import (
 var ErrWikiIngestConcurrent = errors.New("concurrent wiki task active")
 
 const (
-	// maxContentForWiki limits the document content sent to LLM for wiki generation
+	// maxContentForWiki bounds the rune budget per whole-document LLM call.
+	// Documents exceeding this window are partitioned into ordered segments
+	// and processed via Map-Reduce (extract + summarize) rather than truncated.
 	maxContentForWiki = 32768
 
 	// --- Phase 3: concurrent per-KB batches (standard/Redis mode) ---------
@@ -3115,6 +3117,10 @@ func wikiPromptPurpose(promptTpl string) string {
 		return "wiki_candidate_slug"
 	case agent.WikiSummaryPrompt:
 		return "wiki_summary"
+	case agent.WikiSummarySegmentPrompt:
+		return "wiki_summary_segment"
+	case agent.WikiSummaryMergePrompt:
+		return "wiki_summary_merge"
 	case agent.WikiKnowledgeExtractPrompt:
 		return "wiki_knowledge_extract"
 	case agent.WikiTaxonomyPlanPrompt:
