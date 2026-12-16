@@ -1139,6 +1139,245 @@ definitions:
       state:
         type: string
     type: object
+  github_com_Tencent_WeKnora_internal_modelgov.Balance:
+    properties:
+      alert:
+        type: boolean
+      block:
+        type: boolean
+      limit:
+        type: integer
+      metric:
+        type: string
+      period:
+        type: string
+      scope:
+        type: string
+      target:
+        type: string
+      used:
+        type: integer
+      warn_percent:
+        type: integer
+    type: object
+  github_com_Tencent_WeKnora_internal_modelgov.Budget:
+    properties:
+      block:
+        type: boolean
+      limit:
+        type: integer
+      metric:
+        type: string
+      period:
+        type: string
+      scope:
+        type: string
+      target:
+        type: string
+      warn_percent:
+        type: integer
+    type: object
+  github_com_Tencent_WeKnora_internal_modelgov.Circuit:
+    properties:
+      failures:
+        type: integer
+      model_id:
+        type: string
+      until_ms:
+        type: integer
+    type: object
+  github_com_Tencent_WeKnora_internal_modelgov.Event:
+    properties:
+      agent_id:
+        type: string
+      api_key_id:
+        type: string
+      attempt:
+        type: integer
+      audio_ms:
+        type: integer
+      automation_id:
+        type: string
+      cache_read:
+        type: integer
+      cache_write:
+        type: integer
+      call_id:
+        type: string
+      channel_id:
+        type: string
+      cost_micros:
+        type: integer
+      currency:
+        type: string
+      data_source_id:
+        type: string
+      day:
+        type: string
+      document_id:
+        type: string
+      duration_ms:
+        type: integer
+      id:
+        type: string
+      input_tokens:
+        type: integer
+      kb_id:
+        type: string
+      kind:
+        type: string
+      model_id:
+        type: string
+      model_name:
+        type: string
+      output_tokens:
+        type: integer
+      primary_id:
+        type: string
+      principal:
+        type: string
+      provider:
+        type: string
+      purpose:
+        type: string
+      quality:
+        type: string
+      reason:
+        type: string
+      reserved_micros:
+        type: integer
+      reserved_tokens:
+        type: integer
+      session_id:
+        type: string
+      source:
+        type: string
+      started_ms:
+        type: integer
+      status:
+        type: string
+      task_id:
+        type: string
+      tenant_id:
+        type: integer
+      total_tokens:
+        type: integer
+      trigger_reason:
+        type: string
+    type: object
+  github_com_Tencent_WeKnora_internal_modelgov.Policy:
+    properties:
+      budgets:
+        items:
+          $ref: '#/definitions/github_com_Tencent_WeKnora_internal_modelgov.Budget'
+        type: array
+      prices:
+        additionalProperties:
+          $ref: '#/definitions/github_com_Tencent_WeKnora_internal_modelgov.Price'
+        type: object
+      revision:
+        type: integer
+      routes:
+        items:
+          $ref: '#/definitions/github_com_Tencent_WeKnora_internal_modelgov.Route'
+        type: array
+      tenant_id:
+        type: integer
+    type: object
+  github_com_Tencent_WeKnora_internal_modelgov.Price:
+    properties:
+      cache_read:
+        type: number
+      cache_write:
+        type: number
+      currency:
+        type: string
+      input:
+        type: number
+      output:
+        type: number
+      per_call:
+        type: number
+    type: object
+  github_com_Tencent_WeKnora_internal_modelgov.Report:
+    properties:
+      balances:
+        items:
+          $ref: '#/definitions/github_com_Tencent_WeKnora_internal_modelgov.Balance'
+        type: array
+      circuits:
+        items:
+          $ref: '#/definitions/github_com_Tencent_WeKnora_internal_modelgov.Circuit'
+        type: array
+      daily:
+        items:
+          $ref: '#/definitions/github_com_Tencent_WeKnora_internal_modelgov.Totals'
+        type: array
+      from:
+        type: string
+      groups:
+        items:
+          $ref: '#/definitions/github_com_Tencent_WeKnora_internal_modelgov.Totals'
+        type: array
+      recent:
+        items:
+          $ref: '#/definitions/github_com_Tencent_WeKnora_internal_modelgov.Event'
+        type: array
+      tenant_id:
+        type: integer
+      until:
+        type: string
+    type: object
+  github_com_Tencent_WeKnora_internal_modelgov.Route:
+    properties:
+      backups:
+        items:
+          type: string
+        type: array
+      cooldown:
+        type: integer
+      primary:
+        type: string
+      threshold:
+        type: integer
+      timeout:
+        type: integer
+    type: object
+  github_com_Tencent_WeKnora_internal_modelgov.Totals:
+    properties:
+      audio_ms:
+        type: integer
+      blocked:
+        type: integer
+      cache_read:
+        type: integer
+      cache_write:
+        type: integer
+      calls:
+        type: integer
+      cost_micros:
+        type: integer
+      currency:
+        type: string
+      estimated:
+        type: integer
+      failed:
+        type: integer
+      fallbacks:
+        type: integer
+      input_tokens:
+        type: integer
+      key:
+        type: string
+      output_tokens:
+        type: integer
+      pending:
+        type: integer
+      total_tokens:
+        type: integer
+      unknown:
+        type: integer
+    type: object
   github_com_Tencent_WeKnora_internal_models.ModelCost:
     properties:
       cache_read:
@@ -1510,6 +1749,10 @@ definitions:
           ReasoningSignature / ReasoningMetadata are the provider artifacts that
           must accompany ReasoningContent on replay (Anthropic signatures,
           OpenAI Responses encrypted reasoning items).
+        type: string
+      replay_model_key:
+        description: ReplayModelKey binds signed assistant state to the backup model
+          and endpoint.
         type: string
       thought:
         description: LLM's reasoning/thinking (Think phase)
@@ -25136,6 +25379,113 @@ paths:
         said, each with its session_id. Matching is by meaning only when message indexing
         is on (see message.chat_history_stats); otherwise words must appear verbatim,
         so retry with the user's exact wording before concluding nothing matches.
+  /model-governance/policy:
+    get:
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            allOf:
+            - $ref: '#/definitions/internal_handler.DataResponse'
+            - properties:
+                data:
+                  $ref: '#/definitions/github_com_Tencent_WeKnora_internal_modelgov.Policy'
+              type: object
+        "403":
+          description: Forbidden
+          schema:
+            $ref: '#/definitions/github_com_Tencent_WeKnora_internal_errors.AppError'
+      security:
+      - Bearer: []
+      summary: Read workspace model budgets, prices and failover routes
+      tags:
+      - Model governance
+    put:
+      consumes:
+      - application/json
+      parameters:
+      - description: Current tenant, revision and full policy
+        in: body
+        name: policy
+        required: true
+        schema:
+          $ref: '#/definitions/github_com_Tencent_WeKnora_internal_modelgov.Policy'
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            allOf:
+            - $ref: '#/definitions/internal_handler.DataResponse'
+            - properties:
+                data:
+                  $ref: '#/definitions/github_com_Tencent_WeKnora_internal_modelgov.Policy'
+              type: object
+        "400":
+          description: Bad Request
+          schema:
+            $ref: '#/definitions/github_com_Tencent_WeKnora_internal_errors.AppError'
+        "403":
+          description: Forbidden
+          schema:
+            $ref: '#/definitions/github_com_Tencent_WeKnora_internal_errors.AppError'
+        "409":
+          description: Conflict
+          schema:
+            $ref: '#/definitions/github_com_Tencent_WeKnora_internal_errors.AppError'
+      security:
+      - Bearer: []
+      summary: Replace workspace model policies at the supplied revision
+      tags:
+      - Model governance
+  /model-governance/usage:
+    get:
+      parameters:
+      - description: UTC date, inclusive
+        in: query
+        name: from
+        type: string
+      - description: UTC date, exclusive
+        in: query
+        name: until
+        type: string
+      - description: Group by model, kind, purpose, source, principal, agent, channel,
+          task or kb
+        in: query
+        name: group
+        type: string
+      - description: Model ID
+        in: query
+        name: model
+        type: string
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            allOf:
+            - $ref: '#/definitions/internal_handler.DataResponse'
+            - properties:
+                data:
+                  $ref: '#/definitions/github_com_Tencent_WeKnora_internal_modelgov.Report'
+              type: object
+        "400":
+          description: Bad Request
+          schema:
+            $ref: '#/definitions/github_com_Tencent_WeKnora_internal_errors.AppError'
+        "403":
+          description: Forbidden
+          schema:
+            $ref: '#/definitions/github_com_Tencent_WeKnora_internal_errors.AppError'
+      security:
+      - Bearer: []
+      summary: Workspace model usage, budget alerts and recent attempts
+      tags:
+      - Model governance
   /models:
     get:
       consumes:
@@ -29224,6 +29574,42 @@ paths:
       summary: Preview a model catalog overlay
       tags:
       - 系统管理
+  /system/admin/model-usage:
+    get:
+      parameters:
+      - description: UTC date, inclusive
+        in: query
+        name: from
+        type: string
+      - description: UTC date, exclusive
+        in: query
+        name: until
+        type: string
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            allOf:
+            - $ref: '#/definitions/internal_handler.DataResponse'
+            - properties:
+                data:
+                  $ref: '#/definitions/github_com_Tencent_WeKnora_internal_modelgov.Report'
+              type: object
+        "400":
+          description: Bad Request
+          schema:
+            $ref: '#/definitions/github_com_Tencent_WeKnora_internal_errors.AppError'
+        "403":
+          description: Forbidden
+          schema:
+            $ref: '#/definitions/github_com_Tencent_WeKnora_internal_errors.AppError'
+      security:
+      - Bearer: []
+      summary: Cross-workspace model totals without individual activity
+      tags:
+      - Model governance
   /system/admin/promote:
     post:
       consumes:

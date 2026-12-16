@@ -481,8 +481,10 @@ type BackgroundInjection struct {
 
 // AgentStep represents one iteration of the ReAct loop
 type AgentStep struct {
-	Iteration int    `json:"iteration"` // Iteration number (0-indexed)
-	Thought   string `json:"thought"`   // LLM's reasoning/thinking (Think phase)
+	// ReplayModelKey binds signed assistant state to the backup model and endpoint.
+	ReplayModelKey string `json:"replay_model_key,omitempty"`
+	Iteration      int    `json:"iteration"` // Iteration number (0-indexed)
+	Thought        string `json:"thought"`   // LLM's reasoning/thinking (Think phase)
 	// Progress is user-facing commentary from a non-terminal round. Thought stays intact for model replay.
 	Progress        string `json:"progress,omitempty"`
 	ProgressEventID string `json:"progress_event_id,omitempty"`

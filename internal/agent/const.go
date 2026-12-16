@@ -145,9 +145,11 @@ var transientErrorMarkers = []string{
 // "max_tokens 5000" or a request id with 429 inside it does not read as one.
 var transientStatusPattern = regexp.MustCompile(`\b(408|429|500|502|503|504|529)\b`)
 
+var errRoutedStream = errors.New("model route finished")
+
 // isTransientError checks whether an error is likely transient and worth retrying.
 func isTransientError(err error) bool {
-	if err == nil || errors.Is(err, context.Canceled) {
+	if err == nil || errors.Is(err, context.Canceled) || errors.Is(err, errRoutedStream) {
 		return false
 	}
 	// Typed errors decide on their own: a 400 whose body happens to mention
