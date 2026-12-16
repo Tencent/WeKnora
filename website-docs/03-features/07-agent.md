@@ -312,7 +312,7 @@ flowchart TB
 #### 主循环：executeLoop 与 runReActIteration {#_2-2-主循环-executeloop-与-runreactiteration}
 
 ```go
-for state.CurrentRound < e.config.MaxIterations {
+for e.withinIterationBudget(state.CurrentRound) || e.allowSteerOverrun {
     // ctx 取消检查 → 若已有工具结果则抢救性合成最终答案
     outcome, iterErr := e.runReActIteration(...)
     switch outcome {
@@ -321,8 +321,8 @@ for state.CurrentRound < e.config.MaxIterations {
     case iterOutcomeNext:     state.CurrentRound++
     }
 }
-if !state.IsComplete && ctx.Err() == nil {
-    e.handleMaxIterations(ctx, query, state, sessionID) // 兜底合成最终答案
+if !state.IsComplete && ctx.Err() == nil && state.Suspended == nil {
+    e.synthesizeFinalAnswer(ctx, query, state, sessionID, messages) // 兜底合成最终答案
 }
 ```
 
@@ -343,7 +343,7 @@ if !state.IsComplete && ctx.Err() == nil {
 
 - `finish_reason == "content_filter"` 且无工具调用 → 终止，答案为被过滤的内容或固定的道歉话术；
 - 自然停止（`isNaturalStopFinishReason`：`stop` / `end_turn` / `stop_sequence`）且无工具调用 → **Agent 结束**，纯文本回复即最终答案（**没有专门的 final_answer 工具**；历史数据中遗留的 `final_answer` 工具调用会在重放时被 `filterNonTerminalToolCalls` 过滤掉）；
-- 自然停止但内容为空 → 追加一条 nudge 用户消息 `"Please provide your complete answer now as plain text."` 重试，最多 `maxEmptyResponseRetries = 2` 次（返回 `iterOutcomeContinue`，不消耗轮次）；重试期间不发出终态答案事件，重试耗尽才以固定 fallback 文案作为唯一的最终答案；
+- 自然停止但内容为空 → 通过一次性运行时提示重试，最多 `maxEmptyResponseRetries = 2` 次（返回 `iterOutcomeContinue`，不消耗轮次）；重试期间不发出终态答案事件，重试耗尽才以固定 fallback 文案作为唯一的最终答案；
 - 因输出上限截断（`finish_reason` 为 `length` / `max_tokens` / `max_output_tokens`）且有正文、无工具调用 → 交付截断前的正文并结束本轮，答案事件与 `AgentStep` 带 `truncated` 标记；截断时没有正文（只有思考内容）则按空回复重试；连续 `maxConsecutiveLengthRounds = 3` 轮截断（通常截在工具调用参数里）时停止，没有正文则返回固定提示，建议缩小问题或调大 `max_completion_tokens`；
 - 即将自然停止时若有用户追加的 `inject` 消息，本轮回复作为中间回答保留，智能体读取追加内容后继续；此时已到迭代上限也允许多跑一轮（`maxSteerOverruns = 1`）。
 
@@ -356,7 +356,16 @@ if !state.IsComplete && ctx.Err() == nil {
 - 单个工具执行超时 `defaultToolExecTimeout = 60s`；`shell_exec` 为 `shellExecToolTimeout = 10m5s`（略长于命令自身 600s 上限，以便返回结构化超时结果），`web_fetch` 为共享页面预算加 5s（默认 3m5s，`WEKNORA_WEB_FETCH_TIMEOUT`），`local_browser` 的人工接管步骤使用单独的等待时长；`ToolExecContext` 中额外携带不带该超时的 `ApprovalCtx`，供 MCP 人工审批/OAuth 等合法长等待使用；
 - 发射 `EventAgentToolCall`（含中文 display name 的 hint，如 `搜索网页("...")`）、`EventAgentToolResult`、`EventAgentTool` 事件。工具执行失败同样以 `tool_result` 发给客户端（`success: false` 与 `error`），不再作为 `error` 事件，智能体会根据错误继续处理。
 
-**④ Observe（观察）**：`appendToolResults`（`internal/agent/observe.go`）按 OpenAI 协议把本轮追加进消息数组：一条带 `tool_calls` 的 assistant 消息 + 每个结果一条 `role:"tool"` 消息（内容经 `modelContext.ModelToolResultForTool` 别名化）。随后 `state.CurrentRound++` 进入下一轮。
+**④ Observe（观察）**：`appendToolResults`（`internal/agent/observe.go`）按 OpenAI 协议把本轮追加进消息数组：一条带 `tool_calls` 的 assistant 消息 + 每个结果一条 `role:"tool"` 消息（内容经 `modelContext.ModelToolResultForTool` 别名化）。引擎根据整轮结果判断是否继续。一次回复内的多个调用只计一轮。
+
+即使 `max_iterations=-1`，引擎也会检查工具调用是否持续重复。它只保留最近 64 次调用的摘要和上一轮的整体摘要。失败按工具名和参数识别，请求 ID 等错误详情变化不影响计数。成功还会比较返回给模型的证据，包括图片和文件，忽略 Shell 执行耗时。
+
+- 连续 3 轮调用和结果相同，下一次模型请求会收到一次运行时提示。连续 6 轮相同就停止调用工具。
+- 交替调用或调整顺序时，只有整轮都在重复之前的结果才累计。连续 4 个这样的轮次后提示，达到 8 个就停止。两种检测在同一段重复期间只提示一次。
+- 整轮只查询正在进行的复制、移动、解析、同步、模型下载或技能安装任务时，连续 12 轮没有进度变化才提示，达到 24 轮后停止。已结束的任务和明确停滞的解析仍按普通调用处理。
+- 新参数、新结果、用户追加指令、协作消息和后台通知都会让模型重新判断。等待附件解析、运行中的子任务或浏览器交还控制权时会重置计数。参数错误的等待仍然计入失败。
+
+普通会话停止调用工具后，引擎用已有证据生成答复，说明还缺哪些信息。自动化任务保留答复和用量，并将强制结束的运行记为 `failed`。模型收到提示后自行完成的任务沿用原有完成状态。
 
 #### 终止条件汇总与最大迭代 {#_2-3-终止条件汇总与最大迭代}
 
@@ -370,7 +379,8 @@ if !state.IsComplete && ctx.Err() == nil {
 | 卡死检测 | 连续 2 轮相同内容且无工具调用 | 重复的内容本身 |
 | 用户取消 / 超时 | ctx.Done()；若已有工具结果则抢救合成 | 合成答案或保留部分步骤 |
 | LLM 不可恢复失败 | 重试耗尽；有工具结果 → 降级合成，否则报错 | 合成答案 / 错误事件 |
-| 达到最大迭代 | `CurrentRound == MaxIterations`（`max_iterations` 为负数时不限轮数） | `handleMaxIterations` → `streamFinalAnswerToEventBus` 合成 |
+| 工具调用持续重复 | 连续 6 轮相同，或连续 8 轮都没有新结果。仅查询进行中的任务时允许连续 24 轮无变化 | 禁用工具，用现有证据合成答复。已委派任务的协作运行按失败路径退出 |
+| 达到最大迭代 | `CurrentRound == MaxIterations`（`max_iterations` 为负数时不限轮数） | `synthesizeFinalAnswer` → `streamFinalAnswerToEventBus` 合成 |
 
 最大迭代次数的多层默认值：
 
@@ -378,15 +388,15 @@ if !state.IsComplete && ctx.Err() == nil {
 - `CustomAgent.EnsureDefaults`：未配置时为 10（`internal/types/custom_agent.go`）;
 - 内置 Agent：智能推理 50、数据分析师 30、Wiki 问答/修订 30（`config/builtin_agents.yaml`）。
 
-达到上限后 `handleMaxIterations` 通过 `internal/agent/finalize.go` 沿用当前消息列表，保留原消息角色、图片和工具调用配对，并追加收尾请求生成最终答案；这次调用不提供工具，设置 `tool_choice=none` 并关闭 thinking。
+达到上限或工具调用持续重复后，`internal/agent/finalize.go` 中的 `synthesizeFinalAnswer` 沿用当前消息列表，保留原消息角色、图片和工具调用配对，并追加收尾请求生成最终答案。这次调用不提供工具，设置 `tool_choice=none` 并关闭 thinking。
 
 #### ReAct 循环流程图 {#_2-4-react-循环流程图}
 
 ```mermaid
 flowchart TD
     START(["Execute 入口"]) --> INIT["构建 system prompt + 历史消息 + 工具定义"]
-    INIT --> CHECK{"CurrentRound < MaxIterations？"}
-    CHECK -- "否" --> MAXED["handleMaxIterations：<br/>用工具结果合成最终答案"]
+    INIT --> CHECK{"还有迭代预算或可追加一轮？"}
+    CHECK -- "否" --> MAXED["synthesizeFinalAnswer<br/>禁用工具，合成最终答案"]
     MAXED --> DONE(["EventAgentComplete"])
     CHECK -- "是" --> CANCEL{"ctx 已取消？"}
     CANCEL -- "是，且已有工具结果" --> SALVAGE["抢救合成最终答案"] --> DONE
@@ -400,11 +410,14 @@ flowchart TD
     ANALYZE -- "自然停止且内容非空" --> FINAL["纯文本回复 = 最终答案"] --> DONE
     ANALYZE -- "输出上限截断且有正文" --> FINAL
     ANALYZE -- "自然停止但内容为空" --> EMPTY{"空回复重试 <= 2？"}
-    EMPTY -- "是" --> NUDGE["追加 nudge 用户消息<br/>（iterOutcomeContinue，不消耗轮次）"] --> THINK
+    EMPTY -- "是" --> NUDGE["发送运行时提示<br/>（iterOutcomeContinue，不消耗轮次）"] --> THINK
     EMPTY -- "否" --> FALLBACK["固定 fallback 文案"] --> DONE
     ANALYZE -- "有工具调用" --> ACT["Act：执行工具调用<br/>（可并行，单工具 60s 超时）"]
     ACT --> OBSERVE["Observe：assistant+tool 消息入上下文，<br/>必要时注入图片输出要求"]
-    OBSERVE --> NEXT["CurrentRound++"] --> CHECK
+    OBSERVE --> LOOP{"工具重复达到停止阈值<br/>且没有新输入？"}
+    LOOP -- "否" --> NEXT["CurrentRound++"] --> CHECK
+    LOOP -- "是，普通会话" --> MAXED
+    LOOP -- "是，已有委派任务" --> FAILED["报告协作失败"] --> DONE
 ```
 
 ### 内置工具全解 {#_3-内置工具全解}
