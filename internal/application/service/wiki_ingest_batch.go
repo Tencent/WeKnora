@@ -1871,6 +1871,10 @@ func (s *wikiIngestService) mapOneDocument(
 
 	// Reserve one slot for the required document summary. Choose the same
 	// slugs for identical candidates regardless of model or map iteration order.
+	// This is a deterministic safety cap, NOT an importance-based selection;
+	// firing it is loud (warn log + omitted_pages stat) because routine
+	// truncation signals a misconfigured scope or a pathological document.
+	omittedByPageCap := 0
 	if limit := batchCtx.MaxPagesPerIngest; limit > 0 && len(slugItems) >= limit {
 		slugs := make([]string, 0, len(slugItems))
 		for slug := range slugItems {
@@ -1895,6 +1899,11 @@ func (s *wikiIngestService) mapOneDocument(
 		for _, slug := range omitted {
 			delete(slugItems, slug)
 		}
+		omittedByPageCap = len(omitted)
+		logger.Warnf(ctx,
+			"wiki ingest: page cap omitted %d candidate(s) for knowledge %s "+
+				"(limit=%d; deterministic alphabetical selection, not importance-based)",
+			omittedByPageCap, knowledgeID, limit)
 	}
 
 	// extractedPages records every wiki page this document materialized
@@ -2076,6 +2085,7 @@ func (s *wikiIngestService) mapOneDocument(
 		"cited_chunks":     len(citedChunkSet),
 		"uncited_slugs":    uncited,
 		"new_slugs":        len(newSlugs),
+		"omitted_pages":    omittedByPageCap,
 		"updates":          len(updates),
 		"reparse_slugs":    reparseOverlap,
 		"preserved_slugs":  preservedCount,

@@ -190,6 +190,9 @@ If the <content> block above is empty, contains only image references with no ex
 ### Extraction Scope (Granularity: {{.Granularity}})
 {{.GranularityGuidance}}
 
+If <wiki_extraction_business_instructions> are present, they define the extraction scope and TAKE PRECEDENCE
+over this preset wherever they conflict.
+
 ### Slug Continuity Rules
 If previous slugs are provided above, you MUST follow these rules:
 - If an entity or concept from the previous extraction still exists in the current document, **reuse its exact slug** from the previous list. Do NOT generate a new slug for the same thing.
@@ -271,8 +274,20 @@ For each candidate slug (listed in <candidate_slugs> below), select the chunk ID
 - A chunk CAN be cited by multiple candidates if it genuinely discusses multiple of them.
 - If a chunk is overly long or mixes unrelated topics, still cite it for every candidate it discusses.
 
+### Extraction scope for new items
+The scope rules below govern ONLY which new items may be added under "new_slugs" (Secondary task). They do NOT
+change the Primary task: cite chunks for every existing candidate that substantively discusses it, regardless of
+scope.
+
+{{.GranularityGuidance}}
+
+If <wiki_extraction_business_instructions> are present, they define the extraction scope and TAKE PRECEDENCE
+over this preset wherever they conflict.
+
 ### Secondary task: new slugs
-If this batch reveals a significant entity/concept that is **NOT** in <candidate_slugs>, you may add it under "new_slugs" so it gets incorporated. Only add genuinely new, substantively-discussed items. Do NOT rediscover items already listed in <candidate_slugs> — reuse their slug if they are already candidates.
+If this batch reveals an entity/concept that is **NOT** in <candidate_slugs> AND satisfies the extraction scope
+above, you may add it under "new_slugs" so it gets incorporated. Do NOT add items that fail the scope rules. Do NOT
+rediscover items already listed in <candidate_slugs> — reuse their slug if they are already candidates.
 
 Each new slug must include:
 - "type": "entity" or "concept"
@@ -527,21 +542,24 @@ If no items match any existing pages, return: {"merges": {}}
 Output ONLY valid JSON. Example:
 {"merges": {"entity/acme-corporation": "entity/acme-corp", "concept/rag": "concept/retrieval-augmented-generation"}}`
 
-// Granularity guidance blocks injected into WikiCandidateSlugPrompt. The
-// pipeline resolves a KnowledgeBase's configured granularity to one of these
-// strings via WikiGranularityGuidance().
+// Granularity guidance blocks injected into the extraction prompts
+// (WikiCandidateSlugPrompt, WikiChunkCitationPrompt).
+// The pipeline resolves a KnowledgeBase's configured granularity to one of
+// these strings via WikiGranularityGuidance().
 //
-// The three levels form a spectrum from "only the document's main subjects"
-// to "every named thing you see". Moving down the list monotonically
-// increases the candidate slug count, the downstream chunk-citation cost,
-// and the noise-to-signal ratio of the wiki index.
+// The three levels are significance-threshold presets on a spectrum from
+// "only the document's main subjects" to "every named thing you see". They
+// define WHAT qualifies for extraction, never HOW MANY items to emit: the
+// candidate count is a natural result of document content × threshold, and
+// every qualifying item must be extracted. Quantity/cost control belongs to
+// WikiConfig.MaxPagesPerIngest, a deterministic code-level safety cap applied
+// after extraction — not to numeric quotas inside these prompts.
 const (
-	WikiGranularityGuidanceFocused = `**FOCUSED mode — aggressive pruning.**
-Extract ONLY the document's primary subjects: the handful of entities/concepts that this document is fundamentally ABOUT.
+	WikiGranularityGuidanceFocused = `**FOCUSED mode — primary subjects only.**
+Extract ONLY the document's primary subjects: the entities/concepts that this document is fundamentally ABOUT.
 
 INCLUDE:
 - The document's main subject(s) — e.g. for a resume: the person and their named projects; for an announcement: the announcing organization and the event/product being announced; for a product page: the product itself and its maker.
-- At most 3-7 items total across entities and concepts combined.
 
 EXCLUDE (even if named explicitly):
 - Technology stacks / libraries / frameworks mentioned in passing (e.g. a resume listing "Spring Boot, MySQL, Redis" — do NOT extract these).
@@ -582,9 +600,10 @@ Use this mode when the knowledge base functions as a technical glossary rather t
 )
 
 // WikiGranularityGuidance returns the guidance text to inject into the
-// WikiCandidateSlugPrompt template for the given granularity. Accepts the
-// raw string value stored in WikiConfig.ExtractionGranularity; callers do
-// NOT need to Normalize() first — unknown values fall through to standard.
+// extraction prompt templates (candidate slugs, chunk citation) for the
+// given granularity. Accepts the raw string value stored in
+// WikiConfig.ExtractionGranularity; callers do NOT need to Normalize()
+// first — unknown values fall through to standard.
 func WikiGranularityGuidance(granularity string) string {
 	switch granularity {
 	case "focused":
