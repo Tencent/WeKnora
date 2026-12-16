@@ -1,12 +1,104 @@
 package service
 
 import (
+	"context"
 	"testing"
 
+	"github.com/Tencent/WeKnora/internal/application/repository"
+	"github.com/Tencent/WeKnora/internal/models/embedding"
 	"github.com/Tencent/WeKnora/internal/types"
 	"github.com/Tencent/WeKnora/internal/types/interfaces"
 	"github.com/stretchr/testify/require"
 )
+
+type faqBatchIndexHook struct {
+	parentChildRetrieveEngine
+	onIndex func() error
+	retired []string
+}
+
+func (*faqBatchIndexHook) EstimateStorageSize(
+	context.Context, embedding.Embedder, []*types.IndexInfo, []types.RetrieverType,
+) int64 {
+	return 27
+}
+
+func (e *faqBatchIndexHook) BatchIndex(
+	ctx context.Context, model embedding.Embedder, infos []*types.IndexInfo, kinds []types.RetrieverType,
+) error {
+	if err := e.parentChildRetrieveEngine.BatchIndex(ctx, model, infos, kinds); err != nil {
+		return err
+	}
+	return e.onIndex()
+}
+
+func (e *faqBatchIndexHook) DeleteByChunkIDList(_ context.Context, ids []string, _ int, _ string) error {
+	e.retired = append(e.retired, ids...)
+	return nil
+}
+
+func TestFAQImportCommitsOnlyToLiveDocument(t *testing.T) {
+	for _, state := range []string{"live", "deleted", "deleting"} {
+		t.Run(state, func(t *testing.T) {
+			f := newFAQWriteFixture(t)
+			sqlDB, err := f.db.DB()
+			require.NoError(t, err)
+			t.Cleanup(func() { require.NoError(t, sqlDB.Close()) })
+			require.NoError(t, f.db.AutoMigrate(&types.Tenant{}))
+			require.NoError(t, f.db.Create(&types.Tenant{ID: 7}).Error)
+			f.svc.tenantRepo = repository.NewTenantRepository(f.db)
+			engine := &faqBatchIndexHook{onIndex: func() error {
+				switch state {
+				case "deleted":
+					return f.db.Where("id = ?", "faq").Delete(&types.Knowledge{}).Error
+				case "deleting":
+					return f.db.Model(&types.Knowledge{}).Where("id = ?", "faq").
+						UpdateColumn("parse_status", types.ParseStatusDeleting).Error
+				}
+				return nil
+			}}
+			f.svc.retrieveEngine = &fakeFanoutRegistry{
+				byStore: map[string]interfaces.RetrieveEngineService{*f.kb.VectorStoreID: engine},
+			}
+			f.svc.modelService = parentChildModelService{embedder: parentChildEmbedder{}}
+			f.svc.chunkService = &chunkService{
+				chunkRepository: f.chunks, knowledgeRepo: f.svc.repo,
+				kbRepository: &imageReaderKBRepo{kb: f.kb},
+			}
+			progress := &types.FAQImportProgress{TaskID: "import", KBID: f.kb.ID, KnowledgeID: "faq"}
+			processErr := f.svc.executeFAQImport(f.ctx, progress.TaskID, f.kb.ID, &types.FAQBatchUpsertPayload{
+				Mode:    types.FAQBatchModeAppend,
+				Entries: []types.FAQEntryPayload{{StandardQuestion: "new FAQ", Answers: []string{"answer"}, TagID: 11}},
+			}, f.kb.TenantID, 0, progress)
+			require.Len(t, engine.indexed, 1)
+			var tenant types.Tenant
+			require.NoError(t, f.db.First(&tenant, 7).Error)
+			doc, err := f.svc.repo.GetKnowledgeByID(f.ctx, 7, "faq")
+			if state == "live" {
+				require.NoError(t, processErr)
+				require.NoError(t, err)
+				require.Equal(t, int64(27), tenant.StorageUsed)
+				require.Equal(t, tenant.StorageUsed, doc.StorageSize)
+				require.Empty(t, engine.retired)
+				return
+			}
+			require.ErrorIs(t, processErr, repository.ErrKnowledgeNotFound)
+			require.Zero(t, tenant.StorageUsed)
+			if state == "deleted" {
+				require.ErrorIs(t, err, repository.ErrKnowledgeNotFound)
+			} else {
+				require.NoError(t, err)
+				require.Equal(t, types.ParseStatusDeleting, doc.ParseStatus)
+				require.Zero(t, doc.StorageSize)
+			}
+			require.Equal(t, []string{engine.indexed[0].ChunkID}, engine.retired)
+			_, err = f.chunks.GetChunkByID(f.ctx, 7, engine.retired[0])
+			require.ErrorIs(t, err, repository.ErrChunkNotFound)
+			_, err = f.chunks.GetChunkByID(f.ctx, 7, "one")
+			require.NoError(t, err)
+		})
+	}
+}
 
 func TestFAQImportPreservesEnabledStateInStorageAndIndex(t *testing.T) {
 	for _, mode := range []string{types.FAQBatchModeAppend, types.FAQBatchModeReplace} {

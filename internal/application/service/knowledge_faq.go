@@ -209,7 +209,7 @@ func (s *knowledgeService) CreateFAQEntry(ctx context.Context,
 
 	// 索引chunk：交互式创建给索引步骤设硬上限，避免 embedding 抖动把请求拖长
 	indexCtx, cancelIndex := context.WithTimeout(ctx, faqCreateIndexBudget)
-	indexErr := s.indexFAQChunks(indexCtx, kb, faqKnowledge, []*types.Chunk{chunk}, embeddingModel, true, false)
+	indexErr := s.indexFAQChunks(indexCtx, kb, faqKnowledge, []*types.Chunk{chunk}, embeddingModel, faqIndexNewEntry)
 	cancelIndex()
 	if indexErr != nil {
 		// 如果索引失败，删除已创建的chunk。回滚失败会留下一条 stored 状态的
@@ -444,7 +444,7 @@ func (s *knowledgeService) UpdateFAQEntry(ctx context.Context,
 		// 删除该条目的全部旧索引（含已移除的相似问），再整体重建。
 		// 同一 SourceID 重建索引并非所有引擎都会覆盖（ES v8、Qdrant 每次写入
 		// 生成新文档 ID），不先删会留下过期内容。
-		err := s.indexFAQChunks(ctx, kb, faqKnowledge, []*types.Chunk{chunk}, embeddingModel, false, true)
+		err := s.indexFAQChunks(ctx, kb, faqKnowledge, []*types.Chunk{chunk}, embeddingModel, faqIndexUpdate)
 		if err != nil {
 			return nil, err
 		}
@@ -602,7 +602,7 @@ func (s *knowledgeService) AddSimilarQuestions(ctx context.Context,
 	} else {
 		// Combined mode, re-index the whole entry. Delete first: not every
 		// engine overwrites an existing SourceID on re-index.
-		err := s.indexFAQChunks(ctx, kb, faqKnowledge, []*types.Chunk{chunk}, embeddingModel, false, true)
+		err := s.indexFAQChunks(ctx, kb, faqKnowledge, []*types.Chunk{chunk}, embeddingModel, faqIndexUpdate)
 		if err != nil {
 			return nil, err
 		}

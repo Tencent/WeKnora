@@ -969,7 +969,7 @@ func (s *knowledgeService) cloneFAQKnowledgeBase(
 
 		// Index in vector store using existing method
 		// This will index standard question + similar questions based on FAQConfig
-		if err := s.indexFAQChunks(ctx, dstKB, dstKnowledge, newChunks, embeddingModel, false, false); err != nil {
+		if err := s.indexFAQChunks(ctx, dstKB, dstKnowledge, newChunks, embeddingModel, faqIndexClone); err != nil {
 			logger.Errorf(ctx, "Failed to index FAQ chunks: %v", err)
 			handleError(progress, err, "Failed to index FAQ entries")
 			return err

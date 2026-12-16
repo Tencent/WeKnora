@@ -104,6 +104,45 @@ func TestFAQImportDoesNotRetryDeletedTenant(t *testing.T) {
 	require.Zero(t, f.chunks.writes)
 }
 
+func TestFAQImportTargetGoneBeforeDelivery(t *testing.T) {
+	for _, lite := range []bool{false, true} {
+		t.Run(fmt.Sprintf("lite=%t", lite), func(t *testing.T) {
+			f := newFAQAdmissionFixture(t)
+			if lite {
+				f.svc.redisClient = nil
+			}
+			f.svc.fileSvc = &faqEntryLoadFiles{}
+			accepted := f.enqueue(t, "reused", 1)
+			var p types.FAQImportPayload
+			require.NoError(t, json.Unmarshal(accepted.Payload(), &p))
+			p.Entries, p.EntriesURL = nil, filepath.Join(t.TempDir(), "entries.json")
+			require.NoError(t, os.WriteFile(p.EntriesURL, []byte("[]"), 0o600))
+			require.NoError(t, f.db.Where("id = ?", p.KnowledgeID).Delete(&types.Knowledge{}).Error)
+			run := func(payload types.FAQImportPayload) {
+				err := f.svc.ProcessFAQImport(f.ctx, asynq.NewTask(types.TypeFAQImport, mustWriteJSON(t, payload)))
+				require.ErrorIs(t, err, asynq.SkipRetry)
+			}
+			stale := p
+			stale.InstanceID = "previous"
+			run(stale)
+			require.FileExists(t, p.EntriesURL)
+			lock, err := f.svc.getRunningFAQImportInfo(f.ctx, p.KBID)
+			require.NoError(t, err)
+			require.NotNil(t, lock)
+			require.Equal(t, p.InstanceID, lock.InstanceID)
+			run(p)
+			progress, err := f.svc.GetFAQImportProgress(f.ctx, p.TaskID)
+			require.NoError(t, err)
+			require.Equal(t, types.FAQImportStatusFailed, progress.Status)
+			lock, err = f.svc.getRunningFAQImportInfo(f.ctx, p.KBID)
+			require.NoError(t, err)
+			require.Nil(t, lock)
+			require.NoFileExists(t, p.EntriesURL)
+			require.Zero(t, f.chunks.writes)
+		})
+	}
+}
+
 type countingErrorEmbedder struct {
 	parentChildEmbedder
 	err   error
