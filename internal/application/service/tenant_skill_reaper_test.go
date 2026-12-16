@@ -7,7 +7,9 @@ import (
 	"errors"
 	"net"
 	"net/http"
+	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"sync"
 	"testing"
@@ -22,7 +24,12 @@ import (
 func TestSkillMaintenanceReclaimsIdleDockerSandboxes(t *testing.T) {
 	sandbox.ClearDockerBackendEnabledOverride()
 	t.Setenv(sandbox.DockerBackendEnabledEnv, "true")
-	socket := filepath.Join(t.TempDir(), "engine.sock")
+	t.Setenv("WEKNORA_SANDBOX_ALLOW_PRIVATE_ENDPOINTS", "true")
+	// t.TempDir includes the full test name, exceeding macOS's Unix socket path limit.
+	dir, err := os.MkdirTemp("", "wk-")
+	require.NoError(t, err)
+	t.Cleanup(func() { _ = os.RemoveAll(dir) })
+	socket := filepath.Join(dir, "engine.sock")
 	listener, err := net.Listen("unix", socket)
 	require.NoError(t, err)
 	now := time.Now()
@@ -35,7 +42,15 @@ func TestSkillMaintenanceReclaimsIdleDockerSandboxes(t *testing.T) {
 		},
 		{
 			ID: "idle-legacy", State: "running",
+			Created: now.Add(-3 * time.Hour).Unix(), Labels: map[string]string{managed: "true"},
+		},
+		{
+			ID: "legacy-within-longer-ttl", State: "running",
 			Created: now.Add(-time.Hour).Unix(), Labels: map[string]string{managed: "true"},
+		},
+		{
+			ID: "stat-error", State: "running",
+			Created: now.Add(-3 * time.Hour).Unix(), Labels: map[string]string{managed: "true"},
 		},
 		{
 			ID: "recently-used", State: "running",
@@ -56,6 +71,8 @@ func TestSkillMaintenanceReclaimsIdleDockerSandboxes(t *testing.T) {
 			if !strings.Contains(r.URL.Query().Get("filters"), managed+"=true") {
 				t.Error("Docker list is missing the managed-container filter")
 			}
+			mu.Lock()
+			defer mu.Unlock()
 			if err := json.NewEncoder(w).Encode(containers); err != nil {
 				t.Error(err)
 			}
@@ -65,11 +82,22 @@ func TestSkillMaintenanceReclaimsIdleDockerSandboxes(t *testing.T) {
 				t.Error(err)
 			}
 			w.Header().Set("X-Docker-Container-Path-Stat", base64.StdEncoding.EncodeToString(stat))
+		case strings.HasSuffix(r.URL.Path, "/stat-error/archive"):
+			w.WriteHeader(http.StatusInternalServerError)
+		case strings.HasSuffix(r.URL.Path, "/json"):
+			id := filepath.Base(filepath.Dir(r.URL.Path))
+			if err := json.NewEncoder(w).Encode(container.InspectResponse{
+				ID: id, State: &container.State{Status: "running", Running: true},
+			}); err != nil {
+				t.Error(err)
+			}
 		case r.Method == http.MethodHead && strings.HasSuffix(r.URL.Path, "/archive"):
 			w.WriteHeader(http.StatusNotFound)
 		case r.Method == http.MethodDelete:
 			mu.Lock()
-			removed = append(removed, filepath.Base(r.URL.Path))
+			id := filepath.Base(r.URL.Path)
+			removed = append(removed, id)
+			containers = slices.DeleteFunc(containers, func(c container.Summary) bool { return c.ID == id })
 			mu.Unlock()
 			w.WriteHeader(http.StatusNoContent)
 		default:
@@ -85,6 +113,16 @@ func TestSkillMaintenanceReclaimsIdleDockerSandboxes(t *testing.T) {
 		SandboxType: "docker",
 		Docker: &types.DockerSandboxConfig{
 			Host: "unix://" + socket, Image: "weknora/sandbox:base", IdleTTLSeconds: 1800,
+		},
+	}
+	// Different connection policies on the same daemon must agree on the
+	// fallback TTL. A labeled container still follows its own shorter TTL.
+	fx.configs.extra = &types.TenantSandboxConfigEntity{
+		SandboxType: "docker", Config: &types.TenantSandboxConfig{
+			SandboxType: "docker", AllowPrivateEndpoints: true,
+			Docker: &types.DockerSandboxConfig{
+				Host: "unix://" + dir + "/./engine.sock", Image: "weknora/sandbox:base", IdleTTLSeconds: 7200,
+			},
 		},
 	}
 	// Run the registered maintenance jobs without waiting for the next
@@ -1064,6 +1102,7 @@ func (r *reaperSkillStore) ListSkillsByCatalog(context.Context, uint64, string) 
 
 type reaperConfigStore struct {
 	entity *types.TenantSandboxConfigEntity
+	extra  *types.TenantSandboxConfigEntity
 }
 
 func (r *reaperConfigStore) GetByID(
@@ -1081,6 +1120,9 @@ func (r *reaperConfigStore) ListAll(_ context.Context) ([]*types.TenantSandboxCo
 		return nil, nil
 	}
 	cp := *r.entity
+	if r.extra != nil {
+		return []*types.TenantSandboxConfigEntity{&cp, r.extra}, nil
+	}
 	return []*types.TenantSandboxConfigEntity{&cp}, nil
 }
 

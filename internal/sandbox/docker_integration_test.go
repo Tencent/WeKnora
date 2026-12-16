@@ -1337,3 +1337,51 @@ func TestDockerUserMachineSharesContainerAndIsolatesDirectories(t *testing.T) {
 	}
 	requireDockerContainerGone(t, ctx, idA)
 }
+
+// Exercise only our own container, never sweep the developer's entire daemon.
+func TestDockerIdleSweepDuringExecIntegration(t *testing.T) {
+	cfg := dockerIntegrationConfig(t)
+	cfg.DockerNetworkMode = "none"
+	docker, err := NewDockerRemoteClient(cfg)
+	if err != nil {
+		t.Fatal(err)
+	}
+	handle := dockerIntegrationHandle(t, docker)
+	ctx := t.Context()
+	summary, err := docker.Get(ctx, handle.ID())
+	if err != nil {
+		t.Fatal(err)
+	}
+	sweeper := newDockerIdleSweeper(docker, cfg.DockerIdleTTL)
+	// Advance only the sweep clock past the TTL while the command is running.
+	// The exit marker should then move the same clock back inside the TTL.
+	var checked, reclaim bool
+	result, err := docker.Exec(ctx, handle, RemoteExecRequest{
+		Command: "sh",
+		Args:    []string{"-c", "echo ready; sleep 2; exit 23"},
+		Timeout: 15 * time.Second,
+		OnOutput: func(stream string, _ []byte) {
+			if stream != "stdout" || checked {
+				return
+			}
+			start := sweeper.lastActivity(ctx, *summary)
+			now := start.Add(sweeper.ttlFor(*summary) + 500*time.Millisecond)
+			sweeper.now = func() time.Time { return now }
+			checked = !start.IsZero() && sweeper.overdueBy(ctx, *summary) > 0
+			reclaim = sweeper.canReclaim(ctx, *summary)
+		},
+	})
+	if err != nil || result.ExitCode != 23 {
+		t.Fatalf("wrapper lost command exit status: result=%+v err=%v", result, err)
+	}
+	if !checked || reclaim {
+		t.Fatalf("expired marker during active exec: checked=%t reclaim=%t", checked, reclaim)
+	}
+	if sweeper.overdueBy(ctx, *summary) > 0 {
+		t.Fatal("command completion did not refresh the idle interval")
+	}
+	sweeper.now = func() time.Time { return time.Now().Add(2 * cfg.DockerIdleTTL) }
+	if !sweeper.canReclaim(ctx, *summary) {
+		t.Fatal("finished exec still blocks idle reclamation")
+	}
+}

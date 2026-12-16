@@ -28,6 +28,7 @@ import (
 
 	"github.com/Tencent/WeKnora/internal/logger"
 	"github.com/Tencent/WeKnora/internal/types"
+	cerrdefs "github.com/containerd/errdefs"
 	"github.com/moby/moby/client"
 )
 
@@ -38,6 +39,11 @@ const dockerIdleTTLLabel = "com.weknora.sandbox.idle-ttl-seconds"
 // dockerSweepBudget bounds one sweep so a wedged daemon cannot leave a
 // goroutine hanging around forever.
 const dockerSweepBudget = 2 * time.Minute
+
+// Detached PTYs can survive a failed terminal teardown. Give live execs an
+// extra idle interval, bounded so a shell without heartbeats cannot pin a
+// container forever. Longer foreground commands also refresh the marker.
+const dockerExecIdleGrace = DefaultDockerIdleTTL
 
 // Prevent overlapping maintenance runs from sweeping the same endpoint while
 // the previous pass still has time left in its budget.
@@ -70,6 +76,7 @@ func SweepDockerIdleContainers(ctx context.Context, configs []*types.TenantSandb
 		return
 	}
 	sweepers := make(map[string]*dockerIdleSweeper)
+	legacyTTL := make(map[string]time.Duration)
 	for _, row := range configs {
 		if row == nil || row.SandboxType != string(SandboxTypeDocker) || row.Config == nil {
 			continue
@@ -87,14 +94,20 @@ func SweepDockerIdleContainers(ctx context.Context, configs []*types.TenantSandb
 			logger.Warnf(ctx, "[sandbox] docker idle sweep: build client for config %s: %v", row.ID, err)
 			continue
 		}
-		key := adapter.settings.Endpoint.key()
-		// Legacy containers without a label use the longest configured TTL
-		// for this endpoint so a shorter policy cannot reclaim them early.
-		if previous := sweepers[key]; previous == nil || previous.ttl < cfg.DockerIdleTTL {
+		// Credentials and dial policies must stay separate, but clients of
+		// the same daemon can see the same unlabeled legacy containers.
+		endpoint := adapter.settings.Endpoint
+		legacyTTL[endpoint.Host] = max(legacyTTL[endpoint.Host], cfg.DockerIdleTTL)
+		key := endpoint.key()
+		if old := sweepers[key]; old == nil || old.client.settings.HTTPTimeout < adapter.settings.HTTPTimeout {
 			sweepers[key] = newDockerIdleSweeper(adapter, cfg.DockerIdleTTL)
 		}
 	}
 	for _, sweeper := range sweepers {
+		if !DockerBackendEnabled() {
+			return
+		}
+		sweeper.ttl = legacyTTL[sweeper.client.settings.Endpoint.Host]
 		sweeper.run(ctx)
 	}
 }
@@ -144,15 +157,11 @@ func (s *dockerIdleSweeper) sweep(ctx context.Context) (int, error) {
 			return reclaimed, ctx.Err()
 		default:
 		}
-		if !s.isIdle(ctx, summary) {
+		if !s.canReclaim(ctx, summary) {
 			continue
 		}
-		// Re-check immediately before deleting. Listing every container and
-		// stat'ing each one takes long enough on a busy daemon that a session
-		// can be resumed in between, and deleting it then destroys a sandbox
-		// the user is actively working in.
-		if !s.isIdle(ctx, summary) {
-			continue
+		if !DockerBackendEnabled() {
+			return reclaimed, nil
 		}
 		if err := s.client.Delete(ctx, summary.ID); err != nil {
 			// One undeletable container must not stop the sweep; the next
@@ -165,20 +174,44 @@ func (s *dockerIdleSweeper) sweep(ctx context.Context) (int, error) {
 	return reclaimed, nil
 }
 
-// isIdle decides whether one container has gone unused for longer than the
-// TTL it was created with.
-func (s *dockerIdleSweeper) isIdle(ctx context.Context, summary RemoteSandboxSummary) bool {
-	ttl := s.ttlFor(summary)
-	if ttl <= 0 {
+// canReclaim checks for live execs only on expired candidates. A command
+// can outlive its TTL, even when another replica started it. Re-read the
+// marker after inspect to catch commands that just started or finished.
+func (s *dockerIdleSweeper) canReclaim(ctx context.Context, summary RemoteSandboxSummary) bool {
+	if s.overdueBy(ctx, summary) <= 0 {
 		return false
+	}
+	info, err := s.client.api.ContainerInspect(ctx, summary.ID, client.ContainerInspectOptions{})
+	if err != nil {
+		if !cerrdefs.IsNotFound(err) {
+			logger.Warnf(ctx, "[sandbox] docker idle sweep: inspect %s: %v", summary.ID, err)
+		}
+		return false
+	}
+	if info.Container.ID != summary.ID || info.Container.State == nil {
+		return false
+	}
+	overdue := s.overdueBy(ctx, summary)
+	if len(info.Container.ExecIDs) != 0 {
+		return overdue > dockerExecIdleGrace
+	}
+	return overdue > 0
+}
+
+// overdueBy returns a positive duration only when the marker confirms expiry.
+func (s *dockerIdleSweeper) overdueBy(ctx context.Context, summary RemoteSandboxSummary) time.Duration {
+	ttl := s.ttlFor(summary)
+	now := s.now().UTC()
+	// A freshly created container may still have its snapshot's old marker
+	// before the entrypoint gets a chance to touch it.
+	if ttl <= 0 || now.Sub(summary.StartedAt) <= ttl {
+		return 0
 	}
 	lastUsed := s.lastActivity(ctx, summary)
-	if lastUsed.IsZero() {
-		// Neither a marker nor a creation timestamp: treating that as idle
-		// would risk deleting a sandbox that is merely unreadable right now.
-		return false
+	if lastUsed.IsZero() || !lastUsed.Before(now) {
+		return 0
 	}
-	return s.now().UTC().Sub(lastUsed) > ttl
+	return now.Sub(lastUsed) - ttl
 }
 
 // ttlFor prefers the TTL stamped on the container at creation over this
@@ -207,19 +240,23 @@ func (s *dockerIdleSweeper) lastActivity(
 ) time.Time {
 	stat, err := s.client.api.ContainerStatPath(ctx, summary.ID,
 		client.ContainerStatPathOptions{Path: dockerActivityMarker})
-	if err == nil && !stat.Stat.Mtime.IsZero() {
-		marker := stat.Stat.Mtime.UTC()
-		if marker.After(s.now().UTC().Add(dockerActivityClockSkew)) {
-			logger.Warnf(ctx,
-				"[sandbox] docker idle sweep: container %s reports activity at %s, "+
-					"which is in the future; falling back to its start time",
-				summary.ID, marker.Format(time.RFC3339),
-			)
-		} else {
-			return marker
-		}
+	if cerrdefs.IsNotFound(err) {
+		return summary.StartedAt.UTC()
 	}
-	return summary.StartedAt.UTC()
+	if err != nil {
+		logger.Warnf(ctx, "[sandbox] docker idle sweep: read activity for %s: %v", summary.ID, err)
+		return time.Time{}
+	}
+	marker := stat.Stat.Mtime.UTC()
+	if marker.After(s.now().UTC().Add(dockerActivityClockSkew)) {
+		logger.Warnf(ctx,
+			"[sandbox] docker idle sweep: container %s reports activity at %s, "+
+				"which is in the future; falling back to its start time",
+			summary.ID, marker.Format(time.RFC3339),
+		)
+		return summary.StartedAt.UTC()
+	}
+	return marker
 }
 
 // dockerActivityClockSkew is how far ahead of WeKnora the daemon's clock may

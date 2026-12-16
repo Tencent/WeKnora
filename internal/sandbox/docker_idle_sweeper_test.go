@@ -18,8 +18,13 @@ func newSweeperFixture(
 	containers []container.Summary,
 ) (*dockerIdleSweeper, *fakeDockerEngine) {
 	t.Helper()
+	isolateDockerEnabled(t)
+	t.Setenv(DockerBackendEnabledEnv, "true")
 	engine := newFakeDockerEngine()
 	engine.list = containers
+	for _, item := range containers {
+		engine.inspect[item.ID] = container.InspectResponse{ID: item.ID, State: &container.State{Status: item.State}}
+	}
 	docker := newTestDockerClient(t, engine)
 	sweeper := newDockerIdleSweeper(docker, ttl)
 	sweeper.now = func() time.Time { return now }
@@ -202,4 +207,60 @@ func TestDockerIdleSweeperContinuesAfterDeleteFailure(t *testing.T) {
 	require.NoError(t, err)
 	require.Zero(t, reclaimed)
 	require.Len(t, engine.removed, 2, "every candidate is attempted")
+}
+
+func TestDockerIdleSweeperRequiresConfirmedInactivity(t *testing.T) {
+	now := time.Now().UTC()
+	for _, tc := range []struct {
+		name  string
+		setup func(*fakeDockerEngine)
+	}{
+		{"exec outlives TTL", func(e *fakeDockerEngine) {
+			info := e.inspect["busy"]
+			info.ExecIDs = []string{"long-running"}
+			e.inspect["busy"] = info
+		}},
+		{"disabled during inspect", func(e *fakeDockerEngine) {
+			e.inspectHook = func(id string) (container.InspectResponse, error) {
+				SetDockerBackendEnabled(false)
+				return e.inspect[id], nil
+			}
+		}},
+		{"inspect timeout", func(e *fakeDockerEngine) { e.inspectErr = context.DeadlineExceeded }},
+		{"stat timeout", func(e *fakeDockerEngine) { e.statErr = context.DeadlineExceeded }},
+		{"invalid marker", func(e *fakeDockerEngine) { e.statResult[dockerActivityMarker] = container.PathStat{} }},
+		{"stat fails on recheck", func(e *fakeDockerEngine) {
+			e.inspectHook = func(id string) (container.InspectResponse, error) {
+				e.statErr = context.DeadlineExceeded
+				return e.inspect[id], nil
+			}
+		}},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			sweeper, engine := newSweeperFixture(t, time.Minute, now, []container.Summary{
+				{ID: "busy", State: "running", Created: now.Add(-time.Hour).Unix()},
+			})
+			engine.statResult[dockerActivityMarker] = container.PathStat{Mtime: now.Add(-5 * time.Minute)}
+			tc.setup(engine)
+			n, err := sweeper.sweep(t.Context())
+			require.NoError(t, err)
+			require.Zero(t, n)
+			require.Empty(t, engine.removed)
+		})
+	}
+}
+
+func TestDockerIdleSweeperReapsOrphanTerminalButProtectsNewSnapshot(t *testing.T) {
+	now := time.Now().UTC()
+	sweeper, engine := newSweeperFixture(t, time.Minute, now, []container.Summary{
+		{ID: "orphan", State: "running", Created: now.Add(-time.Hour).Unix()},
+		{ID: "snapshot", State: "created", Created: now.Unix()},
+	})
+	info := engine.inspect["orphan"]
+	info.ExecIDs = []string{"disconnected-pty"}
+	engine.inspect["orphan"] = info
+	engine.statResult[dockerActivityMarker] = container.PathStat{Mtime: now.Add(-time.Hour)}
+	_, err := sweeper.sweep(t.Context())
+	require.NoError(t, err)
+	require.Equal(t, []string{"orphan"}, engine.removed)
 }

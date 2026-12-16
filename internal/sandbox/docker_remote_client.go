@@ -44,6 +44,7 @@ import (
 	"io"
 	"os"
 	"path"
+	"path/filepath"
 	"strconv"
 	"strings"
 	"sync"
@@ -112,6 +113,13 @@ func NewDockerRemoteClient(cfg *Config) (*DockerRemoteClient, error) {
 		return nil, err
 	}
 	settings.Endpoint.Host = api.DaemonHost()
+	// Match local socket aliases for admission and legacy TTL selection.
+	// The actual dialer and its connection pool keep the configured address.
+	if socket, ok := strings.CutPrefix(settings.Endpoint.Host, "unix://"); ok {
+		if resolved, err := filepath.EvalSymlinks(socket); err == nil {
+			settings.Endpoint.Host = "unix://" + resolved
+		}
+	}
 	return newDockerRemoteClientWithAPI(withDockerRPCTimeout(api, settings.HTTPTimeout), settings), nil
 }
 
@@ -722,6 +730,13 @@ func (c *DockerRemoteClient) Exec(
 		return nil, dockerError("Exec", err)
 	}
 
+	// KeepAlive runs a short no-op exec, which never enters this branch.
+	// Canceling execCtx on every return also stops the heartbeat.
+	if timeout > dockerExecIdleGrace {
+		startTerminalTTLRefresh(execCtx, nil, dockerExecIdleGrace, func(ctx context.Context) error {
+			return c.KeepAlive(ctx, handle, dockerExecIdleGrace)
+		})
+	}
 	start := time.Now()
 	stdout, stderr, err := c.streamExec(execCtx, created.ID, req.Stdin, req.OnOutput)
 	if err != nil {
@@ -842,17 +857,20 @@ func dockerExecCommand(req RemoteExecRequest, timeout time.Duration) []string {
 	if seconds == "0" {
 		seconds = "1"
 	}
-	touch := "touch " + dockerActivityMarker + " 2>/dev/null || true; "
+	// Start the idle interval at completion, even on a non-zero exit. The
+	// shell must stay around to run its EXIT trap and preserve timeout's status.
+	const touch = "touch " + dockerActivityMarker + " 2>/dev/null || true"
+	wrapper := touch + "; trap '" + touch + "' EXIT; timeout -s KILL " + seconds
 	if req.Shell {
 		return []string{
 			"/bin/sh", "-c",
-			touch + `exec timeout -s KILL ` + seconds + ` /bin/bash --noprofile --norc -c "$1"`,
+			wrapper + ` /bin/bash --noprofile --norc -c "$1"`,
 			"weknora-exec", req.Command,
 		}
 	}
 	argv := []string{
 		"/bin/sh", "-c",
-		touch + `exec timeout -s KILL ` + seconds + ` "$@"`,
+		wrapper + ` "$@"`,
 		"weknora-exec", req.Command,
 	}
 	return append(argv, req.Args...)
