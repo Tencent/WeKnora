@@ -1583,8 +1583,8 @@ func (s *knowledgeService) executeFAQImport(ctx context.Context, taskID string, 
 
 		// 索引chunks
 		indexStartTime := time.Now()
-		// 注意：如果索引失败，defer中的recovery机制会自动回滚已创建的chunks和索引数据
 		if err := s.indexFAQChunks(ctx, kb, faqKnowledge, chunks, embeddingModel, true, false); err != nil {
+			s.rollbackUnindexedFAQBatch(ctx, kb, tenantID, chunkIds, embeddingModel)
 			return fmt.Errorf("failed to index chunks: %w", err)
 		}
 		indexDuration := time.Since(indexStartTime)
@@ -1670,6 +1670,39 @@ func (s *knowledgeService) executeFAQImport(ctx context.Context, taskID string, 
 	return nil
 }
 
+// rollbackUnindexedFAQBatch removes SQL chunks and any partial composite-engine
+// index entries created for a batch whose indexing failed, without touching
+// storage quotas (which are adjusted only after BatchIndex succeeds).
+func (s *knowledgeService) rollbackUnindexedFAQBatch(
+	ctx context.Context,
+	kb *types.KnowledgeBase,
+	tenantID uint64,
+	chunkIDs []string,
+	embeddingModel embedding.Embedder,
+) {
+	if len(chunkIDs) == 0 {
+		return
+	}
+	cleanupCtx, cancel := context.WithTimeout(context.WithoutCancel(ctx), 5*time.Second)
+	defer cancel()
+	if tenantInfo, ok := cleanupCtx.Value(types.TenantInfoContextKey).(*types.Tenant); ok &&
+		tenantInfo != nil && embeddingModel != nil {
+		retrieveEngine, err := retriever.CreateRetrieveEngineForKB(
+			cleanupCtx, s.retrieveEngine, s.ownership, tenantInfo.ID, kb.VectorStoreID,
+		)
+		if err == nil {
+			if delErr := retrieveEngine.DeleteByChunkIDList(
+				cleanupCtx, chunkIDs, embeddingModel.GetDimensions(), types.KnowledgeTypeFAQ,
+			); delErr != nil {
+				logger.Warnf(cleanupCtx, "Failed to rollback partial FAQ batch indices: %v", delErr)
+			}
+		}
+	}
+	if delErr := s.chunkRepo.DeleteChunks(cleanupCtx, tenantID, chunkIDs); delErr != nil {
+		logger.Warnf(cleanupCtx, "Failed to rollback unindexed FAQ chunks: %v", delErr)
+	}
+}
+
 // updateFAQImportProgressStatus updates the FAQ import progress in Redis
 func (s *knowledgeService) updateFAQImportProgressStatus(
 	ctx context.Context,
@@ -1715,10 +1748,9 @@ func (s *knowledgeService) updateFAQImportProgressStatus(
 	return s.saveFAQImportProgress(ctx, existingProgress)
 }
 
-// cleanupFAQEntriesFileOnFinalFailure 在任务最终失败时清理对象存储中的 entries 文件
-// 只有当 retryCount >= maxRetry 时才执行清理，否则重试时还需要使用这个文件
-func (s *knowledgeService) cleanupFAQEntriesFileOnFinalFailure(ctx context.Context, entriesURL string, retryCount, maxRetry int) {
-	if entriesURL == "" || retryCount < maxRetry {
+// cleanupFAQEntriesFile deletes the staged FAQ entries object from storage.
+func (s *knowledgeService) cleanupFAQEntriesFile(ctx context.Context, entriesURL string) {
+	if entriesURL == "" || s.fileSvc == nil {
 		return
 	}
 	if err := s.fileSvc.DeleteFile(ctx, entriesURL); err != nil {
@@ -1726,6 +1758,17 @@ func (s *knowledgeService) cleanupFAQEntriesFileOnFinalFailure(ctx context.Conte
 	} else {
 		logger.Infof(ctx, "Deleted FAQ entries file from object storage on final failure: %s", entriesURL)
 	}
+}
+
+// cleanupFAQEntriesFileOnFinalFailure 在任务最终失败时清理对象存储中的 entries 文件
+// 只有当 retryCount >= maxRetry 时才执行清理，否则重试时还需要使用这个文件
+func (s *knowledgeService) cleanupFAQEntriesFileOnFinalFailure(
+	ctx context.Context, entriesURL string, retryCount, maxRetry int,
+) {
+	if retryCount < maxRetry {
+		return
+	}
+	s.cleanupFAQEntriesFile(ctx, entriesURL)
 }
 
 // runningFAQImportInfo stores the task ID and enqueued timestamp for uniquely identifying a task instance
@@ -2297,6 +2340,9 @@ func (s *knowledgeService) ProcessFAQImport(ctx context.Context, t *asynq.Task) 
 	// 获取任务重试信息，用于判断是否是最后一次重试
 	retryCount, _ := asynq.GetRetryCount(ctx)
 	maxRetry, _ := asynq.GetMaxRetry(ctx)
+	if retried, limit, ok := types.TaskRetryMetadataFromContext(ctx); ok {
+		retryCount, maxRetry = retried, limit
+	}
 	isLastRetry := retryCount >= maxRetry
 
 	tenantInfo, err := s.tenantRepo.GetTenantByID(ctx, payload.TenantID)
@@ -2506,14 +2552,30 @@ func (s *knowledgeService) ProcessFAQImport(ctx context.Context, t *asynq.Task) 
 	// 执行FAQ导入（传入已处理的偏移量，用于进度计算）
 	if err := s.executeFAQImport(ctx, payload.TaskID, payload.KBID, faqPayload, payload.TenantID, progress.FailedCount+processedCount, progress); err != nil {
 		logger.Errorf(ctx, "FAQ import task failed: %s, error: %v", payload.TaskID, err)
-		// 如果是最后一次重试，更新状态为失败
-		if isLastRetry {
-			if updateErr := s.updateFAQImportProgressStatus(ctx, payload.TaskID, payload.InstanceID, payload.EnqueuedAt, types.FAQImportStatusFailed, 0, originalTotalEntries, len(validEntries), "导入失败", err.Error()); updateErr != nil {
+		// 最后一次重试或不可重试的永久性错误时，更新状态为失败并清理临时文件
+		isPermanentFailure := errors.Is(err, retriever.ErrPermanentEmbedding)
+		if isLastRetry || isPermanentFailure {
+			failedProcessed := progress.FailedCount + processedCount
+			if latest, getErr := s.GetFAQImportProgress(ctx, payload.TaskID); getErr == nil &&
+				latest != nil && latest.Processed > failedProcessed {
+				failedProcessed = latest.Processed
+			}
+			updateErr := s.updateFAQImportProgressStatus(
+				ctx, payload.TaskID, payload.InstanceID, payload.EnqueuedAt,
+				types.FAQImportStatusFailed, 0, originalTotalEntries, failedProcessed, "导入失败", err.Error(),
+			)
+			if updateErr != nil {
 				logger.Errorf(ctx, "Failed to update task status to failed: %v", updateErr)
 			}
-			s.recordFAQImportKBActivity(ctx, &payload, progress, originalTotalEntries, types.AuditActionFAQImportFailed, types.AuditOutcomeFailed)
+			s.recordFAQImportKBActivity(
+				ctx, &payload, progress, originalTotalEntries,
+				types.AuditActionFAQImportFailed, types.AuditOutcomeFailed,
+			)
+			s.cleanupFAQEntriesFile(ctx, payload.EntriesURL)
 		}
-		s.cleanupFAQEntriesFileOnFinalFailure(ctx, payload.EntriesURL, retryCount, maxRetry)
+		if isPermanentFailure {
+			return fmt.Errorf("%w: %w", asynq.SkipRetry, err)
+		}
 		return fmt.Errorf("FAQ import failed: %w", err)
 	}
 
