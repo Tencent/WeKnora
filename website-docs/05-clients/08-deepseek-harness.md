@@ -31,7 +31,7 @@ dsh web
 
 指定库名时，Agent 可以通过列表工具的可选参数 `name` 精确匹配，再将唯一匹配的 ID 传给 search 或 ask。找不到或重名时，工具会提示 Agent 请用户确认。
 
-未指定范围且未配置 `knowledgeBaseIds` 时，search 和 RAG 问答使用当前空间的知识库列表，进程内缓存。要将共享库纳入默认范围，请在 `knowledgeBaseIds` 中配置所需的库 ID。配置 agentId 后 ask 走 Agent 流程，知识范围由该 Agent 在服务端解析。
+未指定范围且未配置 `knowledgeBaseIds` 时，search 和 RAG 问答会合并当前空间和共享知识库，按 ID 去重。当前空间列表在进程内缓存，共享列表每次重新获取。若已指定或配置库 ID，插件不会自动追加其他库。自定义 Agent 的默认范围仍由服务端决定。
 
 ## Profile 配置
 

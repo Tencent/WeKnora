@@ -25,7 +25,7 @@ dsh plugin --profile web add ./packages/dsh-weknora
 ```sh
 export WEKNORA_BASE_URL=https://weknora.example.com   # 或 http://localhost:8080
 export WEKNORA_API_KEY=sk-...                          # 需要 `retrieve` 能力（用 ask 还需要 `chat`）
-export WEKNORA_KNOWLEDGE_BASE_IDS=kb-123,kb-456        # 可选的默认知识库范围
+# export WEKNORA_KNOWLEDGE_BASE_IDS=kb-123,kb-456        # 可选的默认知识库范围
 export WEKNORA_RESOURCE_URLS=public                    # 默认；改成 `handle` 则保留内部文件引用
 dsh web
 ```
@@ -85,8 +85,10 @@ patch 是整块替换该行的 `config`，所以要保留的字段需要一并�
 将唯一匹配的 ID 传给检索或问答工具。找不到或有重名时，工具会提示 Agent 请你确认。省略 `name` 可列出全部库。
 每次列举都会重新获取共享列表。共享接口返回 403 或 404 时，工具会提示共享列表不可用，并保留当前空间的结果。
 
-没有指定范围且未配置 `knowledgeBaseIds` 时，检索和 RAG 问答仍使用 `GET /knowledge-bases` 返回的当前空间列表，
-每个进程缓存一次。要默认检索共享库，请将其 ID 和其他需要检索的库 ID 一起填入 `knowledgeBaseIds`。
+没有指定范围且未配置 `knowledgeBaseIds` 时，检索和普通 RAG 问答会同时查询当前空间和共享给该凭据的知识库，按库 ID 去重。
+当前空间列表在进程内缓存，共享列表每次重新读取，新增分享和撤权在下次调用时生效。共享列表接口返回 403 或 404 时，
+仍可检索当前空间的库。如果已设置 `WEKNORA_KNOWLEDGE_BASE_IDS` 或在配置中指定默认 ID，则仅使用配置范围。
+要自动包含所有可用共享库，请清空默认 ID 并重新加载插件。
 
 `weknora_ask` 把整个问题委派给 WeKnora。它适合跨多篇文档、需要综合的宽泛问题，也就是自己检索要来回好几轮的场景；它在服务端
 再跑一个模型，所以慢，而且返回的是结论而非支撑结论的证据。配了 `agentId` 时它不会自己填范围：自定义 Agent 会按自己的知识库
@@ -123,7 +125,7 @@ handle 模式，之后也一直用 handle。
 | `baseUrl` | `http://localhost:8080/api/v1` | 缺少 `/api/v1` 时自动补全 |
 | `apiKey` | 未设置 | `X-API-Key`；不设表示部署无鉴权 |
 | `tenantId` | 未设置 | `X-Tenant-ID`，平台级 Key 必填 |
-| `knowledgeBaseIds` | `[]` | 检索和 RAG 问答的默认范围。留空时使用当前空间列表 |
+| `knowledgeBaseIds` | `[]` | 检索和 RAG 问答的默认范围。留空时包含当前空间和共享库 |
 | `agentId` | 未设置 | 让 `weknora_ask` 走 ReAct 流水线 |
 | `maxResults` | `8` | 同时是 `max_results` 与引用条数的上限 |
 | `maxChunkChars` | `1200` | 单个片段的字符预算 |

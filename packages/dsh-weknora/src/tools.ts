@@ -158,29 +158,33 @@ export function createTools(client: WeknoraClient, config: ResolvedConfig): Tool
   const name = (suffix: string): string => `${config.toolPrefix}_${suffix}`
   const scopeNote = config.knowledgeBaseIds.length > 0
     ? ` Searches knowledge base(s) ${config.knowledgeBaseIds.join(', ')} unless you name others.`
-    : ' Defaults to workspace knowledge bases.'
+    : ' Defaults to workspace and shared knowledge bases.'
   const namedBaseNote = config.tools.listKnowledgeBases
-    ? `For a named knowledge base, MUST call ${name('list_knowledge_bases')} with its exact name first. `
-      + 'Set knowledge_base_ids to the unique matching id. If there is no unique match, ask for clarification '
-      + 'without searching. '
+    ? `If the user explicitly names a knowledge base (e.g. “《X》知识库”), MUST call ${name('list_knowledge_bases')} `
+      + 'with that exact name first. Pass the unique matching id in knowledge_base_ids or ask for clarification. '
+      + 'Otherwise call this tool with query alone. Never treat a project or topic in the question as a base name. '
     : ''
 
-  // An unscoped call reaches WeKnora as a refusal on the retrieval route and as
-  // an answer grounded in nothing on the RAG route, so an unconfigured
-  // deployment resolves the workspace set once and reuses it. Making the
-  // model pick a scope first is worse: knowledge bases are often named too
-  // poorly to choose between, and fanning out across them is cheap while they
-  // share a vector store.
-  let everyId: Promise<string[]> | undefined
+  // Keep the workspace cache, but never cache a share across calls. A grant
+  // or revocation must affect the next unscoped search or RAG question.
+  let workspaceIds: Promise<string[]> | undefined
   const allKnowledgeBaseIds = async (signal: AbortSignal): Promise<string[]> => {
-    everyId ??= client.listKnowledgeBases(signal).then(
-      bases => bases.map(kb => typeof kb.id === 'string' ? kb.id : '').filter(id => id !== ''),
+    workspaceIds ??= client.listKnowledgeBases(signal).then(
+      bases => bases.flatMap(kb => typeof kb.id === 'string' && kb.id.trim() ? [kb.id] : []),
       (error: unknown) => {
-        everyId = undefined
+        workspaceIds = undefined
         throw error
       },
     )
-    return await everyId
+    const [workspace, shared] = await Promise.all([workspaceIds, client.listSharedKnowledgeBases(signal)])
+    if (shared === undefined && workspace.length === 0) {
+      throw new Error('Shared knowledge bases unavailable and no workspace knowledge bases found. Check the API key scope.')
+    }
+    const ids = new Set(workspace)
+    for (const kb of shared ?? []) {
+      if (kb.id) ids.add(kb.id)
+    }
+    return [...ids]
   }
   const resolveScope = async (requested: string[], knowledgeIds: string[], signal: AbortSignal): Promise<string[]> => {
     if (requested.length > 0) return requested
@@ -194,12 +198,12 @@ export function createTools(client: WeknoraClient, config: ResolvedConfig): Tool
   if (config.tools.listKnowledgeBases) {
     definitions.push({
       name: name('list_knowledge_bases'),
-      description: 'Look up a WeKnora knowledge base by name before search or ask, including shared bases. '
-        + 'Omit name to list all available bases.',
+      description: 'First step for an explicitly named knowledge base (e.g. “《X》知识库”). Resolve its id across '
+        + 'workspace and shared bases. Omit name to list all bases. For ordinary questions use search directly.',
       parameters: {
         type: 'object',
         properties: {
-          name: { type: 'string', description: 'Exact knowledge base name as given by the user, without quotes.' },
+          name: { type: 'string', description: 'Explicit knowledge base name without quotes. Never infer it from the topic.' },
         },
         additionalProperties: false,
       },

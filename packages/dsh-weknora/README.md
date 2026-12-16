@@ -26,7 +26,7 @@ Then point it at your deployment. The shipped configuration layer reads environm
 ```sh
 export WEKNORA_BASE_URL=https://weknora.example.com   # or http://localhost:8080
 export WEKNORA_API_KEY=sk-...                          # a WeKnora API key with `retrieve` (+ `chat` for ask)
-export WEKNORA_KNOWLEDGE_BASE_IDS=kb-123,kb-456        # optional default scope
+# export WEKNORA_KNOWLEDGE_BASE_IDS=kb-123,kb-456        # optional default scope
 export WEKNORA_RESOURCE_URLS=public                    # default; `handle` keeps internal file refs
 dsh web
 ```
@@ -90,9 +90,11 @@ argument to get exact matches, then pass the unique id in `knowledge_base_ids` t
 match or several matches, the tool prompts the agent to ask for clarification. Omit `name` for the full list.
 Each call refreshes the list. A 403 or 404 from the shared endpoint returns a warning alongside workspace results.
 
-With no explicit scope or configured `knowledgeBaseIds`, search and RAG use the workspace list from
-`GET /knowledge-bases`, cached once per process. To include a shared base by default, add its id to
-`knowledgeBaseIds` alongside any other bases you want to search.
+With no explicit scope or configured `knowledgeBaseIds`, search and RAG include workspace and shared bases,
+deduplicated by id. The workspace list is cached per process. Each unscoped call refreshes shares so grants
+and revocations take effect on the next call. A 403 or 404 on the shared endpoint leaves workspace retrieval
+available. To use automatic discovery, clear any default ids in `WEKNORA_KNOWLEDGE_BASE_IDS` or the profile
+and reload the plugin. Configured defaults remain limited to the ids you supply.
 
 `weknora_ask` delegates the whole question to WeKnora. Reserve it for broad or synthesis questions spanning many
 documents, where retrieving passages yourself would take several rounds — it runs another model server-side, so it is
@@ -134,7 +136,7 @@ The shipped configuration layer also reads `WEKNORA_RESOURCE_URLS` (`public` or 
 | `baseUrl` | `http://localhost:8080/api/v1` | `/api/v1` is appended when missing |
 | `apiKey` | unset | `X-API-Key`; unset means an unauthenticated deployment |
 | `tenantId` | unset | `X-Tenant-ID`, required for platform-scoped keys |
-| `knowledgeBaseIds` | `[]` | Default scope for search and RAG. Empty uses the workspace list |
+| `knowledgeBaseIds` | `[]` | Default scope for search and RAG. Empty includes workspace and shared bases |
 | `agentId` | unset | Sends `weknora_ask` to the ReAct pipeline |
 | `maxResults` | `8` | Also the ceiling for `max_results` and for cited references |
 | `maxChunkChars` | `1200` | Per-passage character budget |

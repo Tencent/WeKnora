@@ -164,16 +164,69 @@ test('search rejects a missing query before touching the network', async () => {
   await assert.rejects(byName.get('weknora_search').execute({}, exec), /"query" is required/)
 })
 
-// WeKnora answers 400 when a retrieval names no knowledge base, document or
-// tag. Rather than make the model choose a scope it has no basis to choose,
-// an unconfigured deployment searches the workspace knowledge bases.
+test('unscoped search and RAG retrieve from shares even without workspace bases or a list tool', async () => {
+  const { byName, mock } = await toolset({ tools: { listKnowledgeBases: false } }, {
+    owned: [], shared: [{ share_id: 'share-1', knowledge_base: { id: 'kb-product' } }],
+  })
+  const args = { query: '默认的检索阈值是多少' }
+  const search = await call(byName.get('weknora_search'), args)
+  const ask = await call(byName.get('weknora_ask'), args)
+  assert.equal(search.value.results[0].knowledge_id, 'doc-retrieval-pipeline')
+  assert.ok(ask.value.references.some(hit => hit.knowledge_id === 'doc-retrieval-pipeline'))
+  const calls = mock.requests.filter(r => /knowledge-(search|chat)/.test(r.path))
+  assert.deepEqual(calls.map(r => r.body.knowledge_base_ids), [['kb-product'], ['kb-product']])
+})
+
+test('default scope tracks new and revoked shares without duplicate ids or a restart', async () => {
+  const shared = []
+  const { byName, mock } = await toolset({}, { owned: [{ id: 'kb-ops' }], shared })
+  const args = { query: '默认的检索阈值是多少' }
+  const search = byName.get('weknora_search')
+  assert.deepEqual((await call(search, args)).value.knowledge_base_ids, ['kb-ops'])
+  for (const id of ['kb-ops', 'kb-product', 'kb-product']) shared.push({ knowledge_base: { id } })
+  assert.deepEqual((await call(search, args)).value.knowledge_base_ids, ['kb-ops', 'kb-product'])
+  await call(byName.get('weknora_ask'), args)
+  shared.length = 0
+  await call(byName.get('weknora_ask'), args)
+  const chats = mock.requests.filter(r => r.path.startsWith('/api/v1/knowledge-chat/'))
+  assert.deepEqual(chats.map(r => r.body.knowledge_base_ids), [['kb-ops', 'kb-product'], ['kb-ops']])
+  assert.deepEqual((await call(search, args)).value.knowledge_base_ids, ['kb-ops'])
+})
+
+test('unavailable share discovery preserves workspace retrieval and fails clearly without it', async () => {
+  const args = { query: '默认的检索阈值是多少' }
+  const workspace = await toolset()
+  workspace.mock.fail('/api/v1/shared-knowledge-bases', 404)
+  const search = await call(workspace.byName.get('weknora_search'), args)
+  assert.deepEqual(search.value.knowledge_base_ids, ['kb-product', 'kb-ops'])
+  const empty = await toolset({}, { owned: [] })
+  empty.mock.fail('/api/v1/shared-knowledge-bases', 403)
+  await assert.rejects(call(empty.byName.get('weknora_ask'), args), /Shared knowledge bases unavailable/)
+  assert.ok(!empty.mock.requests.some(r => r.method === 'POST'))
+})
+
+test('configured, explicit, document and agent scopes skip share discovery', async () => {
+  const args = { query: '混合检索' }
+  const { byName, mock } = await toolset()
+  await call(byName.get('weknora_search'), { ...args, knowledge_ids: ['doc-retrieval-pipeline'] })
+  await call(byName.get('weknora_ask'), { ...args, agent_id: 'agent-42' })
+  const configured = await toolset({ knowledgeBaseIds: ['kb-ops'] })
+  for (const method of ['weknora_search', 'weknora_ask']) {
+    await call(byName.get(method), { ...args, knowledge_base_ids: ['kb-product'] })
+    await call(configured.byName.get(method), args)
+  }
+  for (const request of [...mock.requests, ...configured.mock.requests]) {
+    assert.notEqual(request.path, '/api/v1/shared-knowledge-bases')
+  }
+})
+
 test('search spans workspace knowledge bases when none is configured', async () => {
   const { byName, mock } = await toolset()
   const { value } = await call(byName.get('weknora_search'), { query: '默认的检索阈值是多少' })
   assert.deepEqual(value.knowledge_base_ids, ['kb-product', 'kb-ops'])
   const retrieval = mock.requests.find(request => request.path === '/api/v1/knowledge-search')
   assert.deepEqual(retrieval.body.knowledge_base_ids, ['kb-product', 'kb-ops'])
-  assert.match(byName.get('weknora_search').description, /workspace knowledge bases/)
+  assert.match(byName.get('weknora_search').description, /workspace and shared knowledge bases/)
 })
 
 // A deployment can hold dozens of knowledge bases; spelling every id out on
@@ -186,7 +239,7 @@ test('a wide scope is named by count rather than spelled out', async () => {
   assert.deepEqual(value.knowledge_base_ids, ['kb-a', 'kb-b', 'kb-c', 'kb-d'], 'the ids stay in the canonical value')
 })
 
-test('the resolved full scope is fetched once and reused', async () => {
+test('the workspace list is fetched once and reused', async () => {
   const { byName, mock } = await toolset()
   await call(byName.get('weknora_search'), { query: '混合检索 向量' })
   await call(byName.get('weknora_search'), { query: '部署 方式' })
@@ -352,12 +405,12 @@ test('ask resolves its own scope when none is configured', async () => {
   assert.doesNotMatch(text, /没有检索到/)
 })
 
-test('ask reuses the scope search already resolved', async () => {
+test('ask reuses the workspace list but refreshes shares after search', async () => {
   const { byName, mock } = await toolset()
   await call(byName.get('weknora_search'), { query: '混合检索 向量' })
   await call(byName.get('weknora_ask'), { query: '默认的检索阈值是多少' })
   const listings = mock.requests.filter(request => request.path === '/api/v1/knowledge-bases')
-  assert.ok(!mock.requests.some(r => r.path === '/api/v1/shared-knowledge-bases'))
+  assert.equal(mock.requests.filter(r => r.path === '/api/v1/shared-knowledge-bases').length, 2)
   assert.equal(listings.length, 1, 'search and ask must share the resolved scope')
 })
 
