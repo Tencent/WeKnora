@@ -10713,6 +10713,15 @@ definitions:
       content:
         description: Full markdown content
         type: string
+      contribution_version:
+        description: |-
+          Incremented atomically with the affected source sections. Once a hub,
+          keep using source updates even when it shrinks below the threshold.
+        type: integer
+      contributions:
+        items:
+          $ref: '#/definitions/github_com_Tencent_WeKnora_internal_types.WikiPageContribution'
+        type: array
       created_at:
         description: Creation time
         type: string
@@ -10827,6 +10836,13 @@ definitions:
           category_path, and title. It keeps large directory listings cheap to sort.
         type: string
     type: object
+  github_com_Tencent_WeKnora_internal_types.WikiPageContribution:
+    properties:
+      content:
+        type: string
+      knowledge_id:
+        type: string
+    type: object
   github_com_Tencent_WeKnora_internal_types.WikiPageDetail:
     properties:
       aliases:
@@ -10857,6 +10873,15 @@ definitions:
       content:
         description: Full markdown content
         type: string
+      contribution_version:
+        description: |-
+          Incremented atomically with the affected source sections. Once a hub,
+          keep using source updates even when it shrinks below the threshold.
+        type: integer
+      contributions:
+        items:
+          $ref: '#/definitions/github_com_Tencent_WeKnora_internal_types.WikiPageContribution'
+        type: array
       created_at:
         description: Creation time
         type: string

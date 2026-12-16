@@ -308,3 +308,31 @@ for (const deleteFirst of [false, true]) {
     assert.notEqual(vm.selectedPage?.slug, 'first')
   })
 }
+
+test('shared page notes stay outside the editable root and follow the selected page', async t => {
+  const f = await fixture(t)
+  try {
+    const note = { knowledge_id: 'doc', content: '独立来源 🧪' }
+    f.respond({
+      ...page('hub'), content: '手动正文', source_refs: ['doc|原始文档'],
+      contribution_version: 1, contributions: [note],
+    })
+    await f.vm.selectPage({ id: 'hub', slug: 'hub' })
+    await nextTick()
+    assert.equal(f.vm.sourceNoteTitles.get('doc'), '原始文档')
+    f.vm.startEditPage()
+    assert.equal(f.vm.editForm.content, '手动正文')
+    await f.vm.savePageEdit()
+    const payload = f.calls.find(call => call.name === 'updateWikiPage')?.args[2]
+    assert.ok(payload)
+    assert.equal(payload.content, '手动正文')
+    assert.equal(payload.contributions, undefined)
+    f.respond(page('ordinary'))
+    await f.vm.selectPage({ id: 'ordinary', slug: 'ordinary' })
+    await nextTick()
+    assert.equal(f.vm.sourceNoteTitles.size, 0)
+    assert.equal(f.vm.selectedPage.contributions, undefined)
+  } finally {
+    f.close()
+  }
+})

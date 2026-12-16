@@ -967,6 +967,7 @@ export default {
       "filterEntity": "エンティティ",
       "filterSummary": "要約",
       "filterSynthesis": "総合",
+      "sources": "出典ドキュメント",
       "version": "v{ver}",
       "viewInGraph": "グラフで表示"
     }

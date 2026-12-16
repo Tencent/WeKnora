@@ -44,6 +44,9 @@ func stripWikiPageInlineChunkCitations(page *types.WikiPage) {
 // 快照必须与数据库原值一致，不能用展示层规范化后的正文作保存前提。
 type wikiPageRawReadKey struct{}
 
+// Batch lookups need identity, body or links, never the assembled reading view.
+type wikiSkipSourceNotesKey struct{}
+
 // wikiPageService implements the WikiPageService interface
 type wikiPageService struct {
 	repo            interfaces.WikiPageRepository
@@ -181,6 +184,11 @@ func (s *wikiPageService) UpdatePage(ctx context.Context, page *types.WikiPage) 
 	existing, err := s.repo.GetBySlug(ctx, page.KnowledgeBaseID, page.Slug)
 	if err != nil {
 		return nil, fmt.Errorf("get existing page: %w", err)
+	}
+	// Ordinary editors carry a metadata snapshot too. A source update can
+	// commit between the handler read and this read without bumping Version.
+	if page.ContributionVersion != existing.ContributionVersion {
+		return nil, repository.ErrWikiPageConflict
 	}
 	// 先拒绝过期模型结果，避免把并发修改误判成行数保护失败。
 	// 仓储会在短事务内再次核对，覆盖这里检查之后的写入竞态。
@@ -516,10 +524,10 @@ func (s *wikiPageService) GetPageBySlug(ctx context.Context, kbID string, slug s
 	if err != nil {
 		return nil, err
 	}
-	if raw, _ := ctx.Value(wikiPageRawReadKey{}).(bool); !raw {
-		stripWikiPageInlineChunkCitations(page)
+	if raw, _ := ctx.Value(wikiPageRawReadKey{}).(bool); raw {
+		return page, nil
 	}
-	return page, nil
+	return s.pageDetail(ctx, page)
 }
 
 // GetPageByID retrieves a wiki page by its ID
@@ -527,6 +535,18 @@ func (s *wikiPageService) GetPageByID(ctx context.Context, id string) (*types.Wi
 	page, err := s.repo.GetByID(ctx, id)
 	if err != nil {
 		return nil, err
+	}
+	return s.pageDetail(ctx, page)
+}
+
+func (s *wikiPageService) pageDetail(ctx context.Context, page *types.WikiPage) (*types.WikiPage, error) {
+	_, internalRead := ctx.Value(wikiSkipSourceNotesKey{}).(bool)
+	if !internalRead && page != nil && page.ContributionVersion > 0 {
+		contributions, err := s.repo.ListPageContributions(ctx, page)
+		if err != nil {
+			return nil, err
+		}
+		page.Contributions = contributions
 	}
 	stripWikiPageInlineChunkCitations(page)
 	return page, nil
@@ -572,13 +592,11 @@ func (s *wikiPageService) DeletePage(ctx context.Context, kbID string, slug stri
 		return err
 	}
 
-	// Remove inbound link references from pages this page links to
-	s.removeInLinks(ctx, page.TenantID, kbID, slug, page.OutLinks)
-
-	// Delete the page
 	if err := s.repo.Delete(ctx, kbID, slug); err != nil {
 		return err
 	}
+	// A stale rename/delete must not remove links of a still-live page.
+	s.removeInLinks(types.WithWikiPageWriteSnapshot(ctx, nil), page.TenantID, kbID, slug, page.OutLinks)
 
 	// Drop the snapshot history too: the page is gone from every read path,
 	// so its revisions are unreachable rows holding full content bodies.

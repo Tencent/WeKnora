@@ -39,6 +39,19 @@ type WikiProgressClaim struct {
 	SourceAttempt int
 }
 
+// WikiIngestMapStep stores one usable model response until the task drains.
+// It never authorizes a page write. Only the final plan assigns slugs.
+type WikiIngestMapStep struct {
+	PendingOpID   int64          `gorm:"primaryKey;autoIncrement:false"`
+	SourceAttempt int            `gorm:"primaryKey;autoIncrement:false"`
+	RequestHash   string         `gorm:"primaryKey;type:varchar(64)"`
+	Payload       []byte         `json:"-" gorm:"not null"`
+	PendingOp     *TaskPendingOp `json:"-" gorm:"foreignKey:PendingOpID;references:ID;constraint:OnDelete:CASCADE"`
+}
+
+// TableName returns the table used for per-request checkpoints.
+func (WikiIngestMapStep) TableName() string { return "wiki_ingest_map_steps" }
+
 // WikiIngestPlan 保存不可变的 Map 输出和最终页面分配；具体 JSON 版本由服务层解释。
 type WikiIngestPlan struct {
 	LockWaits       int
@@ -87,8 +100,10 @@ type WikiIngestPlanState struct {
 
 // WikiPageProgressCommit 仅授权一个 slug 的本批贡献与页面写入原子提交。
 type WikiPageProgressCommit struct {
-	Claims []WikiProgressClaim
-	Slug   string
+	// Nonempty only on the source-scoped write path. Empty content deletes a section.
+	Contributions []WikiPageContribution
+	Claims        []WikiProgressClaim
+	Slug          string
 }
 
 type wikiPageProgressCommitKey struct{}
@@ -112,6 +127,12 @@ func WithWikiPageProgressCommit(ctx context.Context, commit *WikiPageProgressCom
 		return context.WithValue(ctx, wikiPageProgressCommitKey{}, (*WikiPageProgressCommit)(nil))
 	}
 	copyCommit := *commit
+	copyCommit.Contributions = append([]WikiPageContribution(nil), commit.Contributions...)
+	for i := range copyCommit.Contributions {
+		c := &copyCommit.Contributions[i]
+		c.Page = nil
+		c.ChunkRefs = append(StringArray{}, c.ChunkRefs...)
+	}
 	copyCommit.Claims = append([]WikiProgressClaim(nil), commit.Claims...)
 	return context.WithValue(ctx, wikiPageProgressCommitKey{}, &copyCommit)
 }
@@ -135,6 +156,7 @@ func WikiPageProgressSnapshot(page *WikiPage) (string, error) {
 	}
 	snapshot := *page
 	snapshot.ProgressSnapshot = ""
+	snapshot.Contributions = nil
 	snapshot.CreatedAt = time.Time{}
 	snapshot.UpdatedAt = time.Time{}
 	snapshot.DeletedAt.Time = time.Time{}
