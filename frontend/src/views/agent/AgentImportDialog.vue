@@ -1,10 +1,11 @@
 <template>
   <t-dialog
-    :visible="true"
+    :visible="props.visible"
     :header="t('agent.transfer.import')"
     :confirm-btn="{ content: t('agent.transfer.create'), disabled: !canCreate, loading: saving }"
     :aria-label="t('agent.transfer.import')"
     :close-on-overlay-click="false"
+    destroy-on-close
     placement="center"
     role="dialog"
     aria-modal="true"
@@ -32,25 +33,60 @@
           <p v-if="draft.config.context_template" class="agent-import__description">{{ draft.config.context_template }}</p>
         </details>
         <p>{{ t('agent.transfer.mapping') }}</p>
-        <label class="agent-import__field">
-          {{ t('agent.transfer.chatModel') }} · {{ draft.model || t('agent.transfer.unknown') }}
-          <t-select v-model="mapping.model" :options="resourceOptions(resources.models, 'KnowledgeQA')"
-            :placeholder="t('agent.transfer.choose')" :disabled="saving" filterable />
-        </label>
-        <label v-if="draft.rerankModel !== null" class="agent-import__field">
-          {{ t('agent.transfer.rerankModel') }} · {{ draft.rerankModel || t('agent.transfer.unknown') }}
-          <t-select v-model="mapping.rerankModel" :options="resourceOptions(resources.models, 'Rerank')"
-            :placeholder="t('agent.transfer.choose')" :disabled="saving" filterable />
-        </label>
-        <label v-for="(kb, index) in draft.knowledgeBases" :key="index" class="agent-import__field">
-          {{ t('agent.transfer.knowledgeBase') }} {{ index + 1 }} · {{ kb.name || t('agent.transfer.unknown') }}
-          <t-select v-model="mapping.knowledgeBases[index]" :options="resourceOptions(resources.knowledgeBases, kb.kind)"
-            :placeholder="t('agent.transfer.choose')" :disabled="saving" filterable />
-        </label>
+        <div class="agent-import__field">
+          <span>{{ t('agent.transfer.chatModel') }} · {{ draft.model || t('agent.transfer.unknown') }}</span>
+          <t-select
+            :model-value="mapping.model || undefined"
+            :options="resourceOptions(resources.models, 'KnowledgeQA')"
+            :placeholder="t('agent.transfer.choose')"
+            :disabled="saving"
+            filterable
+            @update:model-value="setChatModel"
+          />
+        </div>
+        <div v-if="draft.rerankModel !== null" class="agent-import__field">
+          <span>{{ t('agent.transfer.rerankModel') }} · {{ draft.rerankModel || t('agent.transfer.unknown') }}</span>
+          <t-select
+            :model-value="mapping.rerankModel || undefined"
+            :options="resourceOptions(resources.models, 'Rerank')"
+            :placeholder="t('agent.transfer.optionalSkip')"
+            :disabled="saving"
+            clearable
+            filterable
+            @update:model-value="setRerankModel"
+          />
+        </div>
+        <div v-for="(kb, index) in draft.knowledgeBases" :key="index" class="agent-import__field">
+          <span>{{ t('agent.transfer.knowledgeBase') }} {{ index + 1 }} · {{ kb.name || t('agent.transfer.unknown') }}</span>
+          <t-select
+            :model-value="mapping.knowledgeBases[index] || undefined"
+            :options="kbResourceOptions(resources.knowledgeBases, kb.kind)"
+            :placeholder="t('agent.transfer.optionalSkip')"
+            :disabled="saving"
+            clearable
+            filterable
+            @update:model-value="(value: unknown) => setKnowledgeBase(index, value)"
+          />
+        </div>
         <p v-if="duplicateKnowledgeBases" role="alert" class="agent-import__error">{{ t('agent.transfer.duplicateKnowledgeBases') }}</p>
-        <t-checkbox v-if="draft.usesAllKnowledgeBases" v-model="mapping.useAllKnowledgeBases" :disabled="saving">
-          {{ t('agent.transfer.useAll') }}
-        </t-checkbox>
+        <div v-if="draft.usesAllKnowledgeBases" class="agent-import__field">
+          <span>{{ t('agent.transfer.knowledgeBase') }}</span>
+          <t-radio-group v-model="allKbScopeChoice" :disabled="saving" class="agent-import__radio-group">
+            <t-radio value="none">{{ t('agent.transfer.useNone') }}</t-radio>
+            <t-radio value="all">{{ t('agent.transfer.useAll') }}</t-radio>
+          </t-radio-group>
+        </div>
+        <div v-if="showAccessLevel" class="agent-import__field">
+          <span>{{ t('agent.transfer.accessLevel') }}</span>
+          <t-select
+            v-model="mapping.accessLevel"
+            :options="accessLevelOptions"
+            :disabled="saving"
+          />
+        </div>
+        <p v-if="omittedTools.length" role="status" class="agent-import__warning">
+          {{ t('agent.transfer.omittedTools', { tools: omittedTools.join(', ') }) }}
+        </p>
         <p>{{ t('agent.transfer.scope') }}</p>
       </template>
     </div>
@@ -63,11 +99,15 @@ import { useI18n } from 'vue-i18n'
 import { createAgent, listAgents } from '../../api/agent'
 import { useAuthStore } from '../../stores/auth'
 import {
-  createImportedAgentRequest, matchingResources, maxAgentFileBytes, parseAgentFile, suggestAgentMapping,
+  AGENT_ACCESS_LEVELS, createImportedAgentRequest, effectiveAgentMode, extractErrorMessage,
+  matchingKnowledgeBases, matchingResources, maxAgentFileBytes, parseAgentFile,
+  pruneUnavailableMapping, resolveImportedAllowedTools, suggestAgentMapping,
   type AgentFile, type AgentResource, type AgentResourceMapping, type AgentResources,
+  type KnowledgeReference,
 } from './agentPortability'
 import { loadAgentResources } from './agentPortabilityResources'
 
+const props = defineProps<{ visible: boolean }>()
 const emit = defineEmits<{ close: []; imported: [] }>()
 const { t } = useI18n()
 const auth = useAuthStore()
@@ -89,30 +129,121 @@ const duplicateKnowledgeBases = computed(() => {
   const ids = mapping.value?.knowledgeBases.filter(Boolean) ?? []
   return ids.length !== new Set(ids).size
 })
+const allKbScopeChoice = computed<'none' | 'all'>({
+  get: () => (mapping.value?.useAllKnowledgeBases ? 'all' : 'none'),
+  set: value => {
+    if (mapping.value) mapping.value.useAllKnowledgeBases = value === 'all'
+  },
+})
+const showAccessLevel = computed(() =>
+  draft.value ? effectiveAgentMode(draft.value.config.agent_mode) === 'smart-reasoning' : false,
+)
+const accessLevelOptions = computed(() =>
+  AGENT_ACCESS_LEVELS.map(level => ({
+    value: level,
+    label: t(`assistant.access.levels.${level}.label`),
+  })),
+)
+const omittedTools = computed(() => {
+  if (!draft.value || !resources.value) return []
+  return resolveImportedAllowedTools(
+    draft.value.config.allowed_tools,
+    resources.value.availableTools,
+    resources.value.switchManagedTools,
+  ).omittedTools
+})
 const canCreate = computed(() => {
   const { value: file } = draft
   return file && mapping.value && resources.value && !nameTaken.value && !loading.value && !saving.value
     && !!createImportedAgentRequest(file, name.value, mapping.value, resources.value)
 })
 
-watch([() => auth.currentTenantId, () => auth.user?.id], () => {
+function resetState() {
   generation++
-  emit('close')
+  fileName.value = ''
+  draft.value = null
+  resources.value = null
+  mapping.value = null
+  names.value = []
+  name.value = ''
+  error.value = ''
+  loading.value = false
+  saving.value = false
+}
+
+function readSelectedTenantStorage(): string {
+  try {
+    return localStorage.getItem('weknora_selected_tenant_id') ?? ''
+  } catch {
+    return ''
+  }
+}
+
+let openedStorageTenant = readSelectedTenantStorage()
+
+function abortForWorkspaceSwitch() {
+  resetState()
+  if (props.visible) emit('close')
+}
+
+function onStorageChange(event: StorageEvent) {
+  if (event.key === null || event.key === 'weknora_selected_tenant_id' || event.key === 'weknora_token') {
+    if (readSelectedTenantStorage() !== openedStorageTenant || event.key === 'weknora_token' || event.key === null) {
+      abortForWorkspaceSwitch()
+    }
+  }
+}
+
+window.addEventListener('storage', onStorageChange)
+
+watch(() => props.visible, visible => {
+  if (visible) {
+    openedStorageTenant = readSelectedTenantStorage()
+  } else {
+    resetState()
+  }
 }, { flush: 'sync' })
-onBeforeUnmount(() => { generation++ })
+watch([() => auth.effectiveTenantId, () => auth.user?.id], () => {
+  openedStorageTenant = readSelectedTenantStorage()
+  abortForWorkspaceSwitch()
+}, { flush: 'sync' })
+onBeforeUnmount(() => {
+  generation++
+  window.removeEventListener('storage', onStorageChange)
+})
 
 function onVisibilityChange(visible: boolean) {
   if (!visible && !saving.value) emit('close')
 }
 
-function resourceOptions(list: AgentResource[], kind: AgentResource['kind'] | null) {
-  const options = matchingResources(list, kind)
+function setChatModel(value: unknown) {
+  if (mapping.value) mapping.value.model = typeof value === 'string' ? value : ''
+}
+
+function setRerankModel(value: unknown) {
+  if (mapping.value) mapping.value.rerankModel = typeof value === 'string' ? value : ''
+}
+
+function setKnowledgeBase(index: number, value: unknown) {
+  if (mapping.value) mapping.value.knowledgeBases[index] = typeof value === 'string' ? value : ''
+}
+
+function formatOptions(options: AgentResource[]) {
   const label = (resource: AgentResource) => resource.label || resource.name
   return options.map(resource => ({
     value: resource.id,
     label: options.some(other => other.id !== resource.id && label(other) === label(resource))
       ? `${label(resource)} · ${resource.id.slice(-8)}` : label(resource),
   }))
+}
+
+function resourceOptions(list: AgentResource[], kind: AgentResource['kind'] | null) {
+  return formatOptions(matchingResources(list, kind))
+}
+
+function kbResourceOptions(list: AgentResource[], kind: KnowledgeReference['kind']) {
+  const mode = effectiveAgentMode(draft.value?.config.agent_mode)
+  return formatOptions(matchingKnowledgeBases(list, kind, mode))
 }
 
 async function selectFile(event: Event) {
@@ -137,21 +268,28 @@ async function selectFile(event: Event) {
       parsed = parseAgentFile(await file.text())
     } catch (cause) {
       if (request === generation) {
-        error.value = t(cause instanceof Error && cause.message === 'version'
+        error.value = t(extractErrorMessage(cause) === 'version'
           ? 'agent.transfer.unsupportedVersion' : 'agent.transfer.invalidFile')
       }
       return
     }
+    if (readSelectedTenantStorage() !== openedStorageTenant) {
+      abortForWorkspaceSwitch()
+      return
+    }
     if (request !== generation) return
-    const [available, agents] = await Promise.all([loadAgentResources(), listAgents()])
-    if (request !== generation) return
-    names.value = agents.data.map(agent => agent.name)
+    const [available, agents] = await Promise.all([loadAgentResources({ includeTools: true }), listAgents()])
+    if (request !== generation || readSelectedTenantStorage() !== openedStorageTenant) {
+      if (readSelectedTenantStorage() !== openedStorageTenant) abortForWorkspaceSwitch()
+      return
+    }
+    names.value = Array.isArray(agents?.data) ? agents.data.map(agent => agent.name) : []
     resources.value = available
     mapping.value = suggestAgentMapping(parsed, available)
     name.value = parsed.name
     draft.value = parsed
-  } catch {
-    if (request === generation) error.value = t('agent.transfer.loadFailed')
+  } catch (cause) {
+    if (request === generation) error.value = extractErrorMessage(cause) || t('agent.transfer.loadFailed')
   } finally {
     if (request === generation) loading.value = false
   }
@@ -159,26 +297,38 @@ async function selectFile(event: Event) {
 
 async function submit() {
   if (!canCreate.value || !draft.value || !mapping.value) return
+  if (readSelectedTenantStorage() !== openedStorageTenant) {
+    abortForWorkspaceSwitch()
+    return
+  }
   const request = generation
   saving.value = true
   error.value = ''
   try {
-    const [available, agents] = await Promise.all([loadAgentResources(), listAgents()])
-    if (request !== generation) return
+    const [available, agents] = await Promise.all([loadAgentResources({ includeTools: true }), listAgents()])
+    if (request !== generation || readSelectedTenantStorage() !== openedStorageTenant) {
+      if (readSelectedTenantStorage() !== openedStorageTenant) abortForWorkspaceSwitch()
+      return
+    }
     resources.value = available
-    names.value = agents.data.map(agent => agent.name)
+    names.value = Array.isArray(agents?.data) ? agents.data.map(agent => agent.name) : []
     if (nameTaken.value) return
     const payload = createImportedAgentRequest(draft.value, name.value, mapping.value, available)
     if (!payload) {
+      mapping.value = pruneUnavailableMapping(draft.value, mapping.value, available).mapping
       error.value = t('agent.transfer.mappingChanged')
+      return
+    }
+    if (readSelectedTenantStorage() !== openedStorageTenant) {
+      abortForWorkspaceSwitch()
       return
     }
     const result = await createAgent(payload)
     if (request !== generation) return
-    if (!result.data) throw new Error('Agent was not created')
+    if (!result?.data) throw new Error('')
     emit('imported')
-  } catch {
-    if (request === generation) error.value = t('agent.transfer.createFailed')
+  } catch (cause) {
+    if (request === generation) error.value = extractErrorMessage(cause) || t('agent.transfer.createFailed')
   } finally {
     if (request === generation) saving.value = false
   }
@@ -205,8 +355,13 @@ async function submit() {
   flex-wrap: wrap;
   gap: 8px;
 }
+.agent-import__radio-group {
+  display: grid;
+  gap: 6px;
+}
 .agent-import p { margin: 0; }
 .agent-import__error { color: var(--td-error-color); }
+.agent-import__warning { color: var(--td-warning-color); }
 .agent-import__description {
   max-height: 144px;
   overflow: auto;

@@ -12,7 +12,7 @@
               <ResourceListToolbar v-if="authStore.isLiteMode" hide-scopes v-model="spaceSelection" v-model:query="keyword" />
               <ResourceSortControl v-model="selectedResourceSort" />
               <t-button v-if="authStore.hasRole('contributor')" variant="text" theme="default" size="small"
-                class="header-action-btn" @click="importVisible = true">
+                class="header-action-btn" @click="handleOpenImport">
                 <template #icon><t-icon name="upload" size="18px" /></template>
                 {{ $t('agent.transfer.import') }}
               </t-button>
@@ -734,7 +734,7 @@
     </Transition>
 
     <AssistantCreateDialog v-model:visible="assistantCreateVisible" kind="agent" @manual="handleCreateAgent" />
-    <AgentImportDialog v-if="importVisible" @close="importVisible = false" @imported="handleImported" />
+    <AgentImportDialog :visible="importVisible" @close="importVisible = false" @imported="handleImported" />
 
     <!-- 智能体编辑器弹窗 -->
     <AgentEditorModal :visible="editorVisible" :mode="editorMode" :agent="editingAgent"
@@ -770,7 +770,7 @@ import { useMenuStore } from '@/stores/menu'
 import type { SharedAgentInfo, OrganizationSharedAgentItem } from '@/api/organization'
 import AgentEditorModal from './AgentEditorModal.vue'
 import AgentImportDialog from './AgentImportDialog.vue'
-import { exportAgentFile, maxAgentFileBytes } from './agentPortability'
+import { exportAgentFile, exportAgentFilename, extractErrorMessage, maxAgentFileBytes } from './agentPortability'
 import { loadAgentResources } from './agentPortabilityResources'
 import AssistantCreateDialog from '@/components/assistant/AssistantCreateDialog.vue'
 import { useAssistantStore } from '@/stores/assistant'
@@ -803,7 +803,7 @@ const router = useRouter()
 const authStore = useAuthStore()
 const importVisible = ref(false)
 let exportGeneration = 0
-watch([() => authStore.currentTenantId, () => authStore.user?.id], () => { exportGeneration++ }, { flush: 'sync' })
+watch([() => authStore.effectiveTenantId, () => authStore.user?.id], () => { exportGeneration++ }, { flush: 'sync' })
 const assistantStore = useAssistantStore()
 const assistantCreateVisible = ref(false)
 const uiStore = useUIStore()
@@ -1512,6 +1512,15 @@ const handleCopy = (agent: AgentWithUI) => {
   })
 }
 
+function handleOpenImport() {
+  if (modelsReadyLoaded.value && !isReadyForAgent.value) {
+    MessagePlugin.warning(t('contextualGuide.tenantModels.needChatModelFirst'))
+    uiStore.openSettings('models')
+    return
+  }
+  importVisible.value = true
+}
+
 async function handleExport(agent: AgentWithUI) {
   if (agent.is_builtin || !canManageAgent(agent)) return
   openMoreAgentId.value = null
@@ -1519,6 +1528,7 @@ async function handleExport(agent: AgentWithUI) {
   try {
     const [{ data: saved }, resources] = await Promise.all([getAgentById(agent.id), loadAgentResources()])
     if (request !== exportGeneration) return
+    if (!saved) throw new Error('')
     let config = saved.config
     const systemRef = !config.system_prompt && config.system_prompt_id
     const contextRef = !config.context_template && config.context_template_id
@@ -1527,7 +1537,7 @@ async function handleExport(agent: AgentWithUI) {
       if (request !== exportGeneration) return
       config = hydrateAgentPromptRefs(config, templates)
       if ((systemRef && !config.system_prompt) || (contextRef && !config.context_template)) {
-        throw new Error('A referenced prompt template is unavailable')
+        throw new Error('')
       }
     }
     const blob = new Blob([JSON.stringify(exportAgentFile({ ...saved, config }, resources), null, 2)], {
@@ -1540,7 +1550,7 @@ async function handleExport(agent: AgentWithUI) {
     const url = URL.createObjectURL(blob)
     const link = document.createElement('a')
     link.href = url
-    link.download = 'weknora-agent.json'
+    link.download = exportAgentFilename(saved.name)
     document.body.append(link)
     try {
       link.click()
@@ -1548,8 +1558,10 @@ async function handleExport(agent: AgentWithUI) {
       link.remove()
       setTimeout(() => URL.revokeObjectURL(url), 1000)
     }
-  } catch {
-    if (request === exportGeneration) MessagePlugin.error(t('agent.transfer.exportFailed'))
+  } catch (cause) {
+    if (request === exportGeneration) {
+      MessagePlugin.error(extractErrorMessage(cause) || t('agent.transfer.exportFailed'))
+    }
   }
 }
 
