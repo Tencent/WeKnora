@@ -1408,9 +1408,15 @@ func (s *knowledgeService) executeFAQImport(ctx context.Context, taskID string, 
 	if err != nil {
 		return fmt.Errorf("failed to get embedding model: %w", err)
 	}
-	faqKnowledge, err := s.ensureFAQKnowledge(ctx, tenantID, kb)
+	// Validation and file download can outlive the original FAQ document.
+	// Never create a new container or apply a replacement to a successor.
+	faqKnowledge, err := s.repo.GetKnowledgeByID(ctx, tenantID, progress.KnowledgeID)
 	if err != nil {
 		return err
+	}
+	if faqKnowledge == nil || faqKnowledge.ID != progress.KnowledgeID || faqKnowledge.TenantID != tenantID ||
+		faqKnowledge.KnowledgeBaseID != kbID || faqKnowledge.Type != types.KnowledgeTypeFAQ {
+		return fmt.Errorf("FAQ import target changed: %w", asynq.SkipRetry)
 	}
 
 	// 获取索引模式
@@ -2553,7 +2559,11 @@ func (s *knowledgeService) ProcessFAQImport(ctx context.Context, t *asynq.Task) 
 	if err := s.executeFAQImport(ctx, payload.TaskID, payload.KBID, faqPayload, payload.TenantID, progress.FailedCount+processedCount, progress); err != nil {
 		logger.Errorf(ctx, "FAQ import task failed: %s, error: %v", payload.TaskID, err)
 		// 最后一次重试或不可重试的永久性错误时，更新状态为失败并清理临时文件
-		isPermanentFailure := errors.Is(err, retriever.ErrPermanentEmbedding)
+		// The FAQ document can disappear after the initial scope check.
+		// Settle the import and release its file and lock on the same path as
+		// other permanent failures, including on the first delivery.
+		isPermanentFailure := errors.Is(err, retriever.ErrPermanentEmbedding) || errors.Is(err, asynq.SkipRetry) ||
+			errors.Is(err, repository.ErrKnowledgeNotFound) || errors.Is(err, repository.ErrKnowledgeBaseNotFound)
 		if isLastRetry || isPermanentFailure {
 			failedProcessed := progress.FailedCount + processedCount
 			if latest, getErr := s.GetFAQImportProgress(ctx, payload.TaskID); getErr == nil &&
@@ -2573,7 +2583,7 @@ func (s *knowledgeService) ProcessFAQImport(ctx context.Context, t *asynq.Task) 
 			)
 			s.cleanupFAQEntriesFile(ctx, payload.EntriesURL)
 		}
-		if isPermanentFailure {
+		if isPermanentFailure && !errors.Is(err, asynq.SkipRetry) {
 			return fmt.Errorf("%w: %w", asynq.SkipRetry, err)
 		}
 		return fmt.Errorf("FAQ import failed: %w", err)

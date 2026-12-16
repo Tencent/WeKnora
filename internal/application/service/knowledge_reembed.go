@@ -9,6 +9,7 @@ import (
 
 	"github.com/hibiken/asynq"
 
+	"github.com/Tencent/WeKnora/internal/application/repository"
 	"github.com/Tencent/WeKnora/internal/application/service/retriever"
 	"github.com/Tencent/WeKnora/internal/logger"
 	"github.com/Tencent/WeKnora/internal/models/embedding"
@@ -65,6 +66,9 @@ func (s *knowledgeService) ProcessKnowledgeListReembed(ctx context.Context, t *a
 func (s *knowledgeService) reembedKnowledge(ctx context.Context, knowledgeID string) error {
 	tenantID := types.MustTenantIDFromContext(ctx)
 	knowledge, err := s.repo.GetKnowledgeByID(ctx, tenantID, knowledgeID)
+	if errors.Is(err, repository.ErrKnowledgeNotFound) {
+		return nil
+	}
 	if err != nil {
 		return err
 	}
@@ -74,6 +78,9 @@ func (s *knowledgeService) reembedKnowledge(ctx context.Context, knowledgeID str
 		return nil
 	}
 	kb, err := s.kbService.GetKnowledgeBaseByID(ctx, knowledge.KnowledgeBaseID)
+	if errors.Is(err, repository.ErrKnowledgeBaseNotFound) {
+		return nil
+	}
 	if err != nil {
 		return err
 	}
@@ -133,6 +140,10 @@ func (s *knowledgeService) reembedWindows(
 			continue
 		}
 		if err := reindex(current); err != nil {
+			// updateChunkVector reloads the KB and document in every window.
+			if errors.Is(err, repository.ErrKnowledgeNotFound) || errors.Is(err, repository.ErrKnowledgeBaseNotFound) {
+				return nil
+			}
 			return err
 		}
 	}

@@ -238,4 +238,50 @@ func TestKnowledgePostProcessGraphEnqueueSelection(t *testing.T) {
 		types.TypeChunkExtract,
 	}, queue.taskTypes)
 	assert.Equal(t, 3, repo.expectedSubtasks, "summary plus two graph extract slots")
+
+	for _, status := range []string{types.ParseStatusCancelled, types.ParseStatusFinalizing} {
+		t.Run("worker interrupted while "+status, func(t *testing.T) {
+			ctx, cancel := context.WithCancel(context.Background())
+			defer cancel()
+			repo.knowledge.ParseStatus = types.ParseStatusProcessing
+			counter := &graphReleaseCounter{wikiEnqueueFailureKnowledgeRepo: repo}
+			queue := &cancelGraphQueue{cancel: func() {
+				repo.knowledge.ParseStatus = status
+				cancel()
+			}}
+			service.knowledgeRepo, service.taskEnqueuer = counter, queue
+			err := service.Handle(ctx, asynq.NewTask(types.TypeKnowledgePostProcess, payload))
+			if status == types.ParseStatusCancelled {
+				require.NoError(t, err)
+				require.Equal(t, []string{"ocr-scanned"}, queue.extractChunkIDs)
+			} else {
+				require.ErrorIs(t, err, context.Canceled)
+				require.Equal(t, []string{"ocr-scanned", "text-prose"}, queue.extractChunkIDs)
+			}
+			require.Zero(t, counter.released)
+		})
+	}
+}
+
+type graphReleaseCounter struct {
+	*wikiEnqueueFailureKnowledgeRepo
+	released int
+}
+
+func (r *graphReleaseCounter) FinalizeSubtask(context.Context, string, int) (int, bool, error) {
+	r.released++
+	return 0, false, nil
+}
+
+type cancelGraphQueue struct {
+	wikiEnqueueFailureTaskQueue
+	cancel context.CancelFunc
+}
+
+func (q *cancelGraphQueue) Enqueue(task *asynq.Task, opts ...asynq.Option) (*asynq.TaskInfo, error) {
+	info, err := q.wikiEnqueueFailureTaskQueue.Enqueue(task, opts...)
+	if task.Type() == types.TypeChunkExtract {
+		q.cancel()
+	}
+	return info, err
 }

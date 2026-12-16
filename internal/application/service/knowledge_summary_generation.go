@@ -106,6 +106,9 @@ func (s *knowledgeService) ProcessSummaryGeneration(ctx context.Context, t *asyn
 			_, err = s.regenerateKnowledgeSummary(ctx, payload.KnowledgeID)
 		}
 		if err != nil {
+			if errors.Is(err, repository.ErrKnowledgeNotFound) || errors.Is(err, repository.ErrKnowledgeBaseNotFound) {
+				return nil
+			}
 			if errors.Is(err, ErrSummaryRefreshStale) {
 				logger.Infof(ctx, "Discarding stale summary refresh for knowledge %s", payload.KnowledgeID)
 				return nil

@@ -38,7 +38,7 @@ func TestFAQImportPreservesEnabledStateInStorageAndIndex(t *testing.T) {
 				},
 				{StandardQuestion: "default FAQ", Answers: []string{"default answer"}, TagID: 11},
 			}
-			progress := &types.FAQImportProgress{TaskID: "enabled-import", KBID: f.kb.ID}
+			progress := &types.FAQImportProgress{TaskID: "enabled-import", KBID: f.kb.ID, KnowledgeID: "faq"}
 			require.NoError(t, f.svc.executeFAQImport(f.ctx, progress.TaskID, f.kb.ID,
 				&types.FAQBatchUpsertPayload{Mode: mode, Entries: entries}, f.kb.TenantID, 0, progress))
 			var saved []types.Chunk
