@@ -703,6 +703,26 @@ class OpenDataLoaderParserTest(unittest.TestCase):
         stream.close()
         self.assertFalse(os.path.exists(stream_dirs[0]))
 
+    @mock.patch("docreader.parser.opendataloader_parser.opendataloader_available")
+    @mock.patch("docreader.parser.opendataloader_parser._run_convert")
+    def test_parse_accepts_file_name_over_255_bytes(self, mock_convert, mock_avail):
+        mock_avail.return_value = (True, "")
+
+        def fake_convert(pdf_path, output_dir, image_dir, overrides=None):
+            stem = os.path.splitext(os.path.basename(pdf_path))[0]
+            with open(os.path.join(output_dir, f"{stem}.md"), "w") as f:
+                f.write("# Long title\n\nBody text long enough to skip the scan fallback.\n")
+
+        mock_convert.side_effect = fake_convert
+
+        # 284 characters / 844 bytes: over the 255 limit whether the filesystem
+        # counts bytes (ext4) or characters (APFS).
+        long_name = "保险条款" * 70 + ".pdf"
+        self.assertGreater(len(long_name), 255)
+        parser = OpenDataLoaderParser(file_name=long_name, file_type="pdf")
+        doc = parser.parse_into_text(b"%PDF-1.4 fake")
+        self.assertIn("# Long title", doc.content)
+
     @mock.patch("docreader.parser.opendataloader_parser.shutil.which", return_value=None)
     def test_availability_requires_java(self, _which):
         with mock.patch(
