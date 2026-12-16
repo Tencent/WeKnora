@@ -53,12 +53,43 @@ func registerOperationAreas(v1 *gin.RouterGroup, g *rbacGuards) {
 func TestBuiltinOperationsMatchRegisteredRoutes(t *testing.T) {
 	gin.SetMode(gin.TestMode)
 	engine := gin.New()
-	g := newRBACGuards(nil, nil, nil, nil, nil, nil, nil, nil, nil, nil, nil)
+	g := newRBACGuards(nil, nil, nil, nil, nil, nil, nil, nil, nil, nil, nil, nil)
 	registerOperationAreas(engine.Group("/api/v1"), g)
 
 	if missing := missingOperationRoutes(engine, operations.Builtin()); len(missing) > 0 {
 		t.Fatalf("operations without a route: %v", missing)
 	}
+}
+
+// operationProbeKBLookup serves an authoritative tenant-visibility KB owned by
+// the probe caller, so the state-aware KBContentWrite guard can run on the
+// content routes (it needs the KB row and the knowledge/chunk chain to decide
+// between tenant and members-only behaviour).
+type operationProbeKBLookup struct{}
+
+func (operationProbeKBLookup) GetKnowledgeBaseByID(
+	_ context.Context, id string,
+) (*types.KnowledgeBase, error) {
+	return &types.KnowledgeBase{
+		ID: id, TenantID: 1, CreatorID: "probe-user",
+		Visibility: types.KBVisibilityTenant, ACLLoaded: true,
+	}, nil
+}
+
+type operationProbeKnowledgeLookup struct{}
+
+func (operationProbeKnowledgeLookup) GetKnowledgeByIDOnly(
+	_ context.Context, id string,
+) (*types.Knowledge, error) {
+	return &types.Knowledge{ID: id, KnowledgeBaseID: "probe-kb", TenantID: 1}, nil
+}
+
+type operationProbeChunkLookup struct{}
+
+func (operationProbeChunkLookup) GetChunkByIDOnly(
+	_ context.Context, id string,
+) (*types.Chunk, error) {
+	return &types.Chunk{ID: id, KnowledgeBaseID: "probe-kb", KnowledgeID: "probe-knowledge"}, nil
 }
 
 // TestBuiltinOperationRolesMatchRouteGuards calls every operation's route
@@ -83,6 +114,12 @@ func TestBuiltinOperationRolesMatchRouteGuards(t *testing.T) {
 		chunkKBCreator:         owner,
 		chunkKBCreatorFromID:   owner,
 		wikiKBCreator:          owner,
+		// The KBContentWrite family resolves the resource chain before the
+		// ownership decision, so the probe needs the same lookups production
+		// routes have.
+		kbService:        operationProbeKBLookup{},
+		knowledgeService: operationProbeKnowledgeLookup{},
+		chunkService:     operationProbeChunkLookup{},
 	}
 
 	var role types.TenantRole

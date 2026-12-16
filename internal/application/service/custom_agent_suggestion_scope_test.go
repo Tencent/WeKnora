@@ -200,7 +200,7 @@ func TestReadableSuggestionKnowledgeIDs(t *testing.T) {
 	sharedRun := access.WithSharedAgent(caller, &types.CustomAgent{
 		ID: "agent", TenantID: 84,
 		Config: types.CustomAgentConfig{KBSelectionMode: "selected", KnowledgeBases: []string{"agent-kb"}},
-	})
+	}, nil)
 	assert.Equal(t, []string{"own-doc", "scoped-doc"}, svc.readableSuggestionKnowledgeIDs(sharedRun, ids))
 
 	// Follow-up generation moves execution into the agent's workspace; with

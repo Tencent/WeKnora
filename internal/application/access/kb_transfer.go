@@ -2,6 +2,7 @@ package access
 
 import (
 	"context"
+	"errors"
 	"fmt"
 
 	"github.com/Tencent/WeKnora/internal/types"
@@ -14,6 +15,23 @@ type KBTransferOperation string
 const (
 	KBTransferClone KBTransferOperation = "clone"
 	KBTransferMove  KBTransferOperation = "move"
+)
+
+// Transfer visibility errors carry the stable §9.3/§9.5 reasons the API maps to
+// 403. They are plain sentinels so both the HTTP entry points and the worker
+// checkpoints can recognise them.
+var (
+	// ErrKBTransferVisibilityMismatch means a members-only source is being
+	// copied or moved onto a workspace-visible destination (design §2.3 rules
+	// 2–3): that would widen the audience without an explicit member grant.
+	ErrKBTransferVisibilityMismatch = errors.New("kb_transfer_visibility_mismatch")
+	// ErrKBCopyRequiresOwner means a members-only source is being copied onto
+	// an existing destination by someone other than its creator or a workspace
+	// Owner/Admin (design §2.3 rule 2, reason kb_copy_requires_owner).
+	ErrKBCopyRequiresOwner = errors.New("kb_copy_requires_owner")
+	// ErrKBTransferRequiresOwner means a move would need source-owner authority
+	// (creator or workspace Owner/Admin) that the caller does not have.
+	ErrKBTransferRequiresOwner = errors.New("kb_transfer_requires_owner")
 )
 
 type kbTransferGrant struct {
@@ -39,6 +57,9 @@ func WithKBTransfer(
 		return ctx, ErrForbidden
 	}
 	if err := validateTransferPair(source, target, caller.TenantID, operation, create); err != nil {
+		return ctx, err
+	}
+	if err := ValidateTransferVisibility(ctx, source, target, operation, create); err != nil {
 		return ctx, err
 	}
 	if err := transferAPIScope(ctx, source.ID, target.ID, operation, create); err != nil {
@@ -70,6 +91,9 @@ func WithKBTransferTask(
 		return ctx, ErrForbidden
 	}
 	if err := validateTransferPair(source, target, expectedTenant, operation, create); err != nil {
+		return ctx, err
+	}
+	if err := ValidateTransferVisibility(ctx, source, target, operation, create); err != nil {
 		return ctx, err
 	}
 	ctx = types.WithExecutionTenant(ctx, expectedTenant)
@@ -112,6 +136,9 @@ func RequireKBTransfer(ctx context.Context, source, target *types.KnowledgeBase,
 		return ErrForbidden
 	}
 	if err := validateTransferPair(source, target, grant.tenant, operation, grant.create); err != nil {
+		return err
+	}
+	if err := ValidateTransferVisibility(ctx, source, target, operation, grant.create); err != nil {
 		return err
 	}
 	if grant.source != source.ID || grant.target != target.ID {
@@ -181,6 +208,87 @@ func transferAPIScope(
 		return ErrForbidden
 	}
 	return nil
+}
+
+// ValidateTransferVisibility enforces the members-only transfer rules of
+// design §2.3 for both HTTP admission and worker checkpoints:
+//
+//   - a workspace-visible (tenant) source keeps the pre-ACL behaviour: any
+//     copy/move the caller is otherwise allowed to perform stays allowed;
+//   - copying a members-only source onto a NEW destination is allowed: the
+//     destination inherits visibility=members and the members are snapshotted
+//     (the snapshot is the worker's job, not this check);
+//   - copying a members-only source onto an EXISTING destination requires that
+//     destination to be members-only too and the caller to be the source
+//     creator or a workspace Owner/Admin. Anything else would either widen the
+//     audience (tenant destination) or republish another owner's restricted KB;
+//   - moving a members-only source requires a members-only destination and
+//     source-owner authority for the same reasons.
+//
+// The KB rows are the authoritative repository rows in both the handler and the
+// worker, so visibility is read from the row without a second lookup. A caller
+// without a human identity (worker/system executed task, API-key task
+// initiator) passes the authority part: admission already applied the machine
+// rules and the worker still re-checks the visibility pair against the
+// persisted rows, closing the TOCTOU window that matters here.
+func ValidateTransferVisibility(
+	ctx context.Context, source, target *types.KnowledgeBase,
+	operation KBTransferOperation, create bool,
+) error {
+	if source == nil || target == nil {
+		return ErrForbidden
+	}
+	if source.Visibility.Normalize() != types.KBVisibilityMembers {
+		return nil
+	}
+	switch operation {
+	case KBTransferClone:
+		if create {
+			// A reserved destination may already exist on a retried task: it
+			// must still be members-only, so a partially applied copy can never
+			// turn into a workspace-visible one.
+			if target.Visibility.IsValid() && target.Visibility != types.KBVisibilityMembers {
+				return ErrKBTransferVisibilityMismatch
+			}
+			return nil
+		}
+		if target.Visibility.Normalize() != types.KBVisibilityMembers {
+			return ErrKBTransferVisibilityMismatch
+		}
+		if !transferCallerOwnsSource(ctx, source) {
+			return ErrKBCopyRequiresOwner
+		}
+	case KBTransferMove:
+		if target.Visibility.Normalize() != types.KBVisibilityMembers {
+			return ErrKBTransferVisibilityMismatch
+		}
+		if !transferCallerOwnsSource(ctx, source) {
+			return ErrKBTransferRequiresOwner
+		}
+	default:
+		return ErrForbidden
+	}
+	return nil
+}
+
+// transferCallerOwnsSource reports whether the caller may republish (copy onto
+// an existing destination / move) another user's members-only KB: the creator
+// itself, a workspace Owner/Admin, or a machine principal whose allow-list is
+// an explicit KB grant (design §5.3). A context without a human identity is a
+// worker checkpoint: admission already decided and the persisted visibility
+// pair is still enforced by the caller.
+func transferCallerOwnsSource(ctx context.Context, source *types.KnowledgeBase) bool {
+	caller := types.CallerFromContext(ctx).Normalize()
+	if caller.Role.HasPermission(types.TenantRoleAdmin) {
+		return true
+	}
+	if scope, ok := types.TenantAPIKeyScopeFromContext(ctx); ok {
+		return scope.FullAccess || scope.IsKnowledgeBaseRestricted()
+	}
+	if caller.UserID == "" || types.IsSyntheticUserID(caller.UserID) {
+		return true
+	}
+	return source.CreatorID != "" && source.CreatorID == caller.UserID
 }
 
 // ValidateKBTransferCompatibility is shared by synchronous admission and task

@@ -792,7 +792,7 @@ func (h *Handler) setupSSEStream(reqCtx *qaRequestContext, generateTitle bool, m
 		if tenant, err := h.tenantService.GetTenantByID(reqCtx.ctx, reqCtx.effectiveTenantID); err == nil && tenant != nil {
 			baseCtx = types.WithExecutionTenant(reqCtx.ctx, reqCtx.effectiveTenantID)
 			if reqCtx.customAgent != nil {
-				baseCtx = access.WithSharedAgent(baseCtx, reqCtx.customAgent)
+				baseCtx = access.WithSharedAgent(baseCtx, reqCtx.customAgent, h.kbMemberService)
 			}
 			baseCtx = context.WithValue(baseCtx, types.TenantInfoContextKey, tenant)
 			logger.Infof(

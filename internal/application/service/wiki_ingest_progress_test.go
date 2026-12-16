@@ -192,7 +192,7 @@ func newWikiIngestProgressService(t *testing.T, db *gorm.DB) *wikiIngestService 
 	require.True(t, ok)
 	knowledge := apprepo.NewKnowledgeRepository(db)
 	pages := &wikiIngestProgressPages{
-		WikiPageService: NewWikiPageService(apprepo.NewWikiPageRepository(db), nil, nil, nil, nil, nil),
+		WikiPageService: NewWikiPageService(apprepo.NewWikiPageRepository(db), nil, nil, nil, nil, nil, nil),
 		createCalls:     make(map[string]int), updateCalls: make(map[string]int),
 		finishCalls: make(map[string]int), commitWasCleared: true,
 	}

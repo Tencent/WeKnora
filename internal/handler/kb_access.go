@@ -26,13 +26,14 @@ func resolvedKBAccess(c *gin.Context, kbID string, required types.OrgMemberRole)
 // resolve a single KB in route middleware. It always enforces access, preserving
 // the handler checks even when the middleware's RBAC rollout flag is disabled.
 func resolveHandlerKBAccess(c *gin.Context, kbID string, kbService middleware.KBLookup,
-	shares interfaces.KBShareService, agents interfaces.AgentShareService,
+	shares interfaces.KBShareService, agents interfaces.AgentShareService, members access.KBMemberLookup,
 ) (*access.KBAccess, error) {
-	return resolveHandlerKBAccessFor(c, kbID, kbService, shares, agents, types.OrgRoleViewer)
+	return resolveHandlerKBAccessFor(c, kbID, kbService, shares, agents, types.OrgRoleViewer, members)
 }
 
 func resolveHandlerKBAccessFor(c *gin.Context, kbID string, kbService middleware.KBLookup,
 	shares interfaces.KBShareService, agents interfaces.AgentShareService, required types.OrgMemberRole,
+	members access.KBMemberLookup,
 ) (*access.KBAccess, error) {
 	ctx := c.Request.Context()
 	request := middleware.KBAccessRequest(c)
@@ -56,7 +57,7 @@ func resolveHandlerKBAccessFor(c *gin.Context, kbID string, kbService middleware
 		logger.ErrorWithFields(ctx, err, nil)
 		return nil, apperrors.NewInternalServerError(err.Error())
 	}
-	grant, err := access.ResolveKB(ctx, request, kb, required, shares, agents)
+	grant, err := access.ResolveKB(ctx, request, kb, required, shares, agents, members)
 	if err == nil {
 		// Preserve authorization for body-based routes without changing the
 		// execution tenant until the handler performs its resource operation.
@@ -73,9 +74,38 @@ func kbAccessHTTPError(err error) error {
 		return apperrors.NewNotFoundError("knowledge base not found")
 	case stderrors.Is(err, access.ErrForbidden):
 		return apperrors.NewForbiddenError("Permission denied to access this knowledge base")
+	case stderrors.Is(err, access.ErrKBTransferVisibilityMismatch):
+		return kbTransferForbiddenError(
+			"members-only knowledge bases cannot be copied or moved onto a workspace-visible knowledge base",
+			kbTransferReasonVisibilityMismatch,
+		)
+	case stderrors.Is(err, access.ErrKBCopyRequiresOwner):
+		return kbTransferForbiddenError(
+			"only the creator or a workspace admin can copy a members-only knowledge base "+
+				"onto an existing knowledge base",
+			kbTransferReasonCopyRequiresOwner,
+		)
+	case stderrors.Is(err, access.ErrKBTransferRequiresOwner):
+		return kbTransferForbiddenError(
+			"only the creator or a workspace admin can move a members-only knowledge base",
+			kbTransferReasonMoveRequiresOwner,
+		)
 	case stderrors.Is(err, access.ErrInvalidAgentSource):
 		return apperrors.NewBadRequestError("invalid agent_source_tenant_id")
 	default:
 		return err
 	}
+}
+
+// Transfer visibility reasons (§9.3/§9.5). `reason` is stable API surface: the
+// frontend switches on it to render the copy/move guidance.
+const (
+	kbTransferReasonVisibilityMismatch = "kb_transfer_visibility_mismatch"
+	kbTransferReasonCopyRequiresOwner  = "kb_copy_requires_owner"
+	kbTransferReasonMoveRequiresOwner  = "kb_transfer_requires_owner"
+)
+
+func kbTransferForbiddenError(message, reason string) error {
+	return apperrors.NewForbiddenError(message).
+		WithDetails(map[string]any{"reason": reason})
 }

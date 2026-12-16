@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"strings"
 
+	"github.com/Tencent/WeKnora/internal/logger"
 	"github.com/Tencent/WeKnora/internal/types"
 	"github.com/Tencent/WeKnora/internal/types/interfaces"
 	secutils "github.com/Tencent/WeKnora/internal/utils"
@@ -102,6 +103,11 @@ func ResolveKBFile(
 // document of a KB the channel's agent can retrieve from — the same scope the
 // chunk proxy applies — and it is always executed under the resource-owning
 // tenant.
+//
+// A members-only KB is never an anonymous surface (design §2.4): bindings into
+// such KBs are dropped before the access decision, and a resource whose only
+// bindings are members-only is indistinguishable from a missing one (404). A
+// lookup failure (including an unwired tenant-wide lookup) is a denial.
 func ResolveEmbedFile(
 	ctx context.Context,
 	tenantID uint64,
@@ -110,6 +116,7 @@ func ResolveEmbedFile(
 	catalog FileCatalog,
 	bindings interfaces.KBResourceLookup,
 	tenantBindings interfaces.TenantKBResourceLookup,
+	members KBMemberLookup,
 ) (FileAccess, error) {
 	// Refuse before touching storage: a channel that may serve nothing must
 	// not even reveal whether a reference exists.
@@ -142,16 +149,33 @@ func ResolveEmbedFile(
 		if tenantBindings == nil {
 			return FileAccess{}, ErrForbidden
 		}
-		bound, err := tenantBindings.IsReferencedByTenantKnowledgeBase(ctx, tenantID, reference)
+		kbIDs, err := tenantBindings.ListKnowledgeBaseIDsReferencedByTenant(ctx, tenantID, reference)
 		if err != nil {
-			return FileAccess{}, fmt.Errorf("check embed file binding: %w", err)
-		}
-		if !bound {
+			// Fail closed without revealing whether the object exists.
 			return FileAccess{}, ErrForbidden
 		}
+		if len(kbIDs) == 0 {
+			return FileAccess{}, ErrForbidden
+		}
+		visible, err := embedVisibleKBs(ctx, members, kbIDs)
+		if err != nil {
+			return FileAccess{}, ErrForbidden
+		}
+		if len(visible) == 0 {
+			// The only bindings are members-only KBs: the anonymous surface
+			// must answer 404, exactly as for an unknown resource.
+			return FileAccess{}, ErrNotFound
+		}
 	} else {
+		visible, err := embedVisibleKBs(ctx, members, scope.KnowledgeBaseIDs)
+		if err != nil {
+			return FileAccess{}, ErrForbidden
+		}
+		if len(visible) == 0 {
+			return FileAccess{}, ErrNotFound
+		}
 		bound := false
-		for _, kbID := range scope.KnowledgeBaseIDs {
+		for _, kbID := range visible {
 			ok, err := bindings.IsReferencedByKnowledgeBase(ctx, tenantID, kbID, reference)
 			if err != nil {
 				return FileAccess{}, fmt.Errorf("check embed file binding: %w", err)
@@ -167,6 +191,55 @@ func ResolveEmbedFile(
 	}
 	file.OwnerTenantID = tenantID
 	return file, nil
+}
+
+// embedVisibleKBs drops members-only KBs from the anonymous file surface. A
+// nil lookup keeps pre-ACL behaviour for unit-test callers; the production
+// container always wires one, so the anonymous path is fail closed there.
+func embedVisibleKBs(
+	ctx context.Context, members KBMemberLookup, kbIDs []string,
+) ([]string, error) {
+	if members == nil {
+		return kbIDs, nil
+	}
+	return FilterMembersOnlyKBs(ctx, members, kbIDs)
+}
+
+// messageFileKBBindingAllowed is the review P1-5 rule for a same-tenant message
+// resource: when the catalog proves the file is bound into one or more live
+// knowledge documents, the caller must be able to read at least one of those
+// KBs right now (membership changes therefore revoke historical access). A
+// catalog that cannot enumerate bindings (a legacy/custom wiring) keeps the
+// previous behaviour and logs; a lookup failure denies.
+func messageFileKBBindingAllowed(
+	ctx context.Context, catalog FileCatalog, members KBMemberLookup,
+	reference, messageID string, ownerTenantID uint64,
+) bool {
+	bindings, ok := catalog.(interfaces.MessageFileBindingLookup)
+	if !ok {
+		logger.Warnf(ctx,
+			"message file: resource catalog cannot resolve KB bindings; keeping legacy access (message=%s)",
+			secutils.SanitizeForLog(messageID))
+		return true
+	}
+	origins, err := bindings.GetMessageFileBindings(ctx, ownerTenantID, reference, messageID)
+	if err != nil {
+		logger.Warnf(ctx, "message file: KB binding lookup failed; denying access: %v", err)
+		return false
+	}
+	if origins == nil || len(origins.KnowledgeBaseIDs) == 0 {
+		// The file is not bound to any knowledge document: the message-scoped
+		// ownership checks above are the whole authorization.
+		return true
+	}
+	permissions := NewKBPermissions(ctx, nil, members)
+	for _, kbID := range origins.KnowledgeBaseIDs {
+		allowed, checkErr := permissions.Check(kbID, ownerTenantID, types.OrgRoleViewer)
+		if checkErr == nil && allowed {
+			return true
+		}
+	}
+	return false
 }
 
 // artifactRefState says whether a reference names one of this message's
@@ -285,6 +358,14 @@ func AuthorizeMessageFile(ctx context.Context, message *types.Message, reference
 	if message.Role == "user" && owner != caller.TenantID {
 		return FileAccess{}, ErrForbidden
 	}
+	// Review P1-5: a same-workspace message can still quote a members-only KB
+	// resource from before the user was removed. The message proxy must re-ask
+	// the KB authorization for the files it serves, otherwise "removed from the
+	// KB" would not revoke access through old messages.
+	if owner == caller.TenantID && resource != nil &&
+		!messageFileKBBindingAllowed(ctx, catalog, kbShares.Members, reference, message.ID, owner) {
+		return FileAccess{}, ErrForbidden
+	}
 	if kbShares.Bindings == nil {
 		kbShares.Bindings, _ = catalog.(interfaces.KBResourceLookup)
 	}
@@ -318,6 +399,10 @@ func AuthorizeMessageFile(ctx context.Context, message *types.Message, reference
 			allowed := origins.MessageArtifact
 			scope := types.NewSharedAgentKBScope(agent)
 			for _, kbID := range origins.KnowledgeBaseIDs {
+				// A members-only KB is not a shared surface (D10).
+				if membersOnly, mErr := kbShares.kbMembersOnly(ctx, kbID); mErr != nil || membersOnly {
+					continue
+				}
 				if scope.Allows(kbID, owner) && types.AuthorizeTenantAPIKeyKnowledgeBases(ctx, kbID) == nil {
 					allowed = true
 				}
@@ -361,6 +446,13 @@ func ResolveMessageArtifact(ctx context.Context, message *types.Message, index i
 	}
 	if (resource != nil && resource.TenantID == caller.TenantID) ||
 		(resource == nil && secutils.ValidateStoragePathTenant(file.Path, caller.TenantID) == nil) {
+		// Same-tenant artifacts are session-owned, but a resource bound into a
+		// knowledge document is still governed by that KB's current membership
+		// (review P1-5).
+		if resource != nil && !messageFileKBBindingAllowed(
+			ctx, catalog, kbShares.Members, artifact.URL, message.ID, caller.TenantID) {
+			return FileAccess{}, ErrForbidden
+		}
 		file.OwnerTenantID = caller.TenantID
 		file.Filename = artifact.FileName
 		return file, nil

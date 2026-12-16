@@ -22,7 +22,7 @@ func (s *wikiPageCreateRepoStub) Create(_ context.Context, page *types.WikiPage)
 
 func TestCreateWikiPageUsesAuthorizedContextForMissingTenant(t *testing.T) {
 	repo := &wikiPageCreateRepoStub{}
-	svc := NewWikiPageService(repo, nil, nil, nil, nil, nil)
+	svc := NewWikiPageService(repo, nil, nil, nil, nil, nil, nil)
 	page := &types.WikiPage{
 		KnowledgeBaseID: "foreign-kb",
 		Slug:            "concept/new",
@@ -43,7 +43,7 @@ func TestCreateWikiPageUsesAuthorizedContextForMissingTenant(t *testing.T) {
 
 func TestCreateWikiPageRejectsMissingContextTenant(t *testing.T) {
 	repo := &wikiPageCreateRepoStub{}
-	svc := NewWikiPageService(repo, nil, nil, nil, nil, nil)
+	svc := NewWikiPageService(repo, nil, nil, nil, nil, nil, nil)
 	page := &types.WikiPage{
 		KnowledgeBaseID: "kb-1",
 		Slug:            "concept/new",
@@ -62,7 +62,7 @@ func TestCreateWikiPageRejectsMissingContextTenant(t *testing.T) {
 
 func TestCreateWikiPageKeepsExplicitTenant(t *testing.T) {
 	repo := &wikiPageCreateRepoStub{}
-	svc := NewWikiPageService(repo, nil, nil, nil, nil, nil)
+	svc := NewWikiPageService(repo, nil, nil, nil, nil, nil, nil)
 	page := &types.WikiPage{
 		TenantID:        7,
 		KnowledgeBaseID: "kb-1",

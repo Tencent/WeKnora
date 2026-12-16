@@ -40,10 +40,13 @@ type customAgentService struct {
 	chunkRepo      interfaces.ChunkRepository
 	kbService      interfaces.KnowledgeBaseService
 	kbShareService interfaces.KBShareService
-	wikiPageRepo   interfaces.WikiPageRepository
-	tagRepo        interfaces.KnowledgeTagRepository
-	knowledgeRepo  interfaces.KnowledgeRepository
-	agentShareRepo interfaces.AgentShareRepository
+	// kbMemberService resolves members-only KB visibility in agent KB scope
+	// checks. Wired by the container; nil keeps pre-ACL behaviour for tests.
+	kbMemberService access.KBMemberLookup
+	wikiPageRepo    interfaces.WikiPageRepository
+	tagRepo         interfaces.KnowledgeTagRepository
+	knowledgeRepo   interfaces.KnowledgeRepository
+	agentShareRepo  interfaces.AgentShareRepository
 }
 
 // NewCustomAgentService creates a new custom agent service
@@ -56,16 +59,18 @@ func NewCustomAgentService(
 	tagRepo interfaces.KnowledgeTagRepository,
 	knowledgeRepo interfaces.KnowledgeRepository,
 	agentShareRepo interfaces.AgentShareRepository,
+	kbMemberService access.KBMemberLookup,
 ) interfaces.CustomAgentService {
 	return &customAgentService{
-		repo:           repo,
-		chunkRepo:      chunkRepo,
-		kbService:      kbService,
-		kbShareService: kbShareService,
-		wikiPageRepo:   wikiPageRepo,
-		tagRepo:        tagRepo,
-		knowledgeRepo:  knowledgeRepo,
-		agentShareRepo: agentShareRepo,
+		repo:            repo,
+		chunkRepo:       chunkRepo,
+		kbService:       kbService,
+		kbShareService:  kbShareService,
+		wikiPageRepo:    wikiPageRepo,
+		tagRepo:         tagRepo,
+		knowledgeRepo:   knowledgeRepo,
+		agentShareRepo:  agentShareRepo,
+		kbMemberService: kbMemberService,
 	}
 }
 
@@ -1189,7 +1194,7 @@ func (s *customAgentService) readableSuggestionKnowledgeIDs(ctx context.Context,
 	if len(knowledgeIDs) > maxSuggestionKnowledgeIDs {
 		knowledgeIDs = knowledgeIDs[:maxSuggestionKnowledgeIDs]
 	}
-	permissions := access.NewKBPermissions(ctx, s.kbShareService)
+	permissions := access.NewKBPermissions(ctx, s.kbShareService, s.kbMemberService)
 	readable := make([]string, 0, len(knowledgeIDs))
 	for _, id := range knowledgeIDs {
 		knowledge, err := s.knowledgeRepo.GetKnowledgeByIDOnly(ctx, id)
@@ -1267,7 +1272,7 @@ func (s *customAgentService) groupKBIDsByEffectiveTenant(
 			kbByID[kb.ID] = kb
 		}
 	}
-	permissions := access.NewKBPermissions(ctx, s.kbShareService)
+	permissions := access.NewKBPermissions(ctx, s.kbShareService, s.kbMemberService)
 	for _, kbID := range kbIDs {
 		kb := kbByID[kbID]
 		if kb == nil {

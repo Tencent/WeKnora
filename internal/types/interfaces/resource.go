@@ -42,14 +42,16 @@ type ResourceRepository interface {
 		tenantID uint64,
 		kbID, resourceID string,
 	) (bool, error)
-	// IsReferencedByTenantKnowledgeBase requires a live knowledge binding into
-	// any KB of the tenant (kbID == "" semantics of IsReferencedByKnowledgeBase
-	// without naming one KB).
-	IsReferencedByTenantKnowledgeBase(
+	// ListKnowledgeBaseIDsReferencedByTenant returns the distinct live KB ids
+	// a registered resource is bound into through knowledge documents of the
+	// tenant. Callers enumerate (then filter) because finding "at least one
+	// visible KB" is stricter than "bound to any KB": a members-only binding
+	// must not authorize an anonymous surface.
+	ListKnowledgeBaseIDsReferencedByTenant(
 		ctx context.Context,
 		tenantID uint64,
 		resourceID string,
-	) (bool, error)
+	) ([]string, error)
 	GetMessageFileBindings(
 		ctx context.Context,
 		tenantID uint64,
@@ -129,13 +131,16 @@ type KBResourceLookup interface {
 	IsReferencedByKnowledgeBase(ctx context.Context, tenantID uint64, kbID, reference string) (bool, error)
 }
 
-// TenantKBResourceLookup extends KBResourceLookup with a KB-agnostic check for
-// callers that cannot enumerate the eligible KBs (an embed agent whose KB
-// selection is "all"). It is a separate interface so existing KB-scoped
-// callers keep the narrower contract; callers must assert it and fail closed.
+// TenantKBResourceLookup extends KBResourceLookup with a KB-agnostic
+// enumeration for callers that cannot name the eligible KBs (an embed agent
+// whose selection is "all"). The caller filters the returned KBs by its own
+// authorization (the embed surface drops members-only ones) and fails closed
+// when the lookup is unavailable.
 type TenantKBResourceLookup interface {
 	KBResourceLookup
-	IsReferencedByTenantKnowledgeBase(ctx context.Context, tenantID uint64, reference string) (bool, error)
+	ListKnowledgeBaseIDsReferencedByTenant(
+		ctx context.Context, tenantID uint64, reference string,
+	) ([]string, error)
 }
 
 // MessageFileBindingLookup resolves explicit KB and message-artifact bindings.

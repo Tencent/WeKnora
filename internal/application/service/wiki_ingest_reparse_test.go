@@ -327,7 +327,7 @@ func TestWikiSourceRefFlowsEndToEndOnSQLite(t *testing.T) {
 
 	wikiRepo := repository.NewWikiPageRepository(db)
 	pendingRepo := repository.NewTaskPendingOpsRepository(db)
-	wikiSvc := NewWikiPageService(wikiRepo, nil, nil, nil, nil, nil)
+	wikiSvc := NewWikiPageService(wikiRepo, nil, nil, nil, nil, nil, nil)
 
 	createPage := func(slug, pageType, content string, refs types.StringArray) *types.WikiPage {
 		t.Helper()

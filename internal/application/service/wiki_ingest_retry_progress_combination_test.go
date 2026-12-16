@@ -139,7 +139,7 @@ func (f *retryProgressFixture) reduce(ctx context.Context, slug string) error {
 // compete 用独立的普通页面服务提交另一作者的内容和来源；旧模型输出必须由产品拒绝。
 func (f *retryProgressFixture) compete(slug string, attempt int) error {
 	ctx := context.Background()
-	pages := NewWikiPageService(apprepo.NewWikiPageRepository(f.db), nil, nil, nil, nil, nil)
+	pages := NewWikiPageService(apprepo.NewWikiPageRepository(f.db), nil, nil, nil, nil, nil, nil)
 	page, err := pages.GetPageBySlug(ctx, wikiIngestProgressTestKB, slug)
 	if err != nil {
 		return err

@@ -339,9 +339,12 @@ CREATE INDEX IF NOT EXISTS idx_auth_tokens_token_type ON auth_tokens(token_type)
 CREATE INDEX IF NOT EXISTS idx_auth_tokens_expires_at ON auth_tokens(expires_at);
 
 -- tenant_members carries the per-(user, tenant) TenantRole used by the
--- tenant-level RBAC introduced in #1303. SQLite does not support partial
--- indexes the same way Postgres does, so we use a plain unique index on
--- (user_id, tenant_id) — soft-deleted rows are filtered by the GORM scope.
+-- tenant-level RBAC introduced in #1303. SQLite 3.46 (the version bundled in
+-- the CI driver, mattn/go-sqlite3 v1.14.24) does support partial unique
+-- indexes; tenant_members keeps this plain unique index on
+-- (user_id, tenant_id) as a historical choice, with soft-deleted rows
+-- filtered by the GORM scope. New tables (for example kb_members, 000057)
+-- use partial unique indexes instead.
 CREATE TABLE IF NOT EXISTS tenant_members (
     id INTEGER PRIMARY KEY AUTOINCREMENT,
     user_id VARCHAR(36) NOT NULL,

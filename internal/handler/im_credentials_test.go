@@ -84,7 +84,7 @@ func setupIMHandlerTestEnv(t *testing.T, tenantID uint64, agentID string) (*gin.
 			agentID: {ID: agentID, TenantID: tenantID, Name: "测试智能体"},
 		},
 	}
-	imSvc := im.NewService(db, nil, nil, nil, agentSvc, nil, nil, nil, nil, nil, nil, nil, nil, nil, nil, nil)
+	imSvc := im.NewService(db, nil, nil, nil, agentSvc, nil, nil, nil, nil, nil, nil, nil, nil, nil, nil, nil, nil)
 	t.Cleanup(imSvc.Stop)
 
 	h := NewIMHandler(imSvc)

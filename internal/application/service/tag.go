@@ -7,6 +7,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/Tencent/WeKnora/internal/application/access"
 	"github.com/Tencent/WeKnora/internal/application/service/retriever"
 	werrors "github.com/Tencent/WeKnora/internal/errors"
 	"github.com/Tencent/WeKnora/internal/logger"
@@ -29,8 +30,11 @@ type knowledgeTagService struct {
 	modelService   interfaces.ModelService
 	task           interfaces.TaskEnqueuer
 	kbShareService interfaces.KBShareService
-	tenantRepo     interfaces.TenantRepository
-	audit          interfaces.AuditLogService
+	// kbMemberService resolves members-only KB visibility in read checks.
+	// Wired by the container; nil keeps pre-ACL behaviour for unit tests.
+	kbMemberService access.KBMemberLookup
+	tenantRepo      interfaces.TenantRepository
+	audit           interfaces.AuditLogService
 }
 
 // NewKnowledgeTagService creates a new tag service.
@@ -46,19 +50,21 @@ func NewKnowledgeTagService(
 	kbShareService interfaces.KBShareService,
 	tenantRepo interfaces.TenantRepository,
 	audit interfaces.AuditLogService,
+	kbMemberService access.KBMemberLookup,
 ) (interfaces.KnowledgeTagService, error) {
 	return &knowledgeTagService{
-		kbService:      kbService,
-		repo:           repo,
-		knowledgeRepo:  knowledgeRepo,
-		chunkRepo:      chunkRepo,
-		retrieveEngine: retrieveEngine,
-		ownership:      ownership,
-		modelService:   modelService,
-		task:           task,
-		kbShareService: kbShareService,
-		tenantRepo:     tenantRepo,
-		audit:          audit,
+		kbService:       kbService,
+		repo:            repo,
+		knowledgeRepo:   knowledgeRepo,
+		chunkRepo:       chunkRepo,
+		retrieveEngine:  retrieveEngine,
+		ownership:       ownership,
+		modelService:    modelService,
+		task:            task,
+		kbShareService:  kbShareService,
+		kbMemberService: kbMemberService,
+		tenantRepo:      tenantRepo,
+		audit:           audit,
 	}, nil
 }
 
@@ -82,7 +88,7 @@ func (s *knowledgeTagService) ListTags(
 		return nil, err
 	}
 
-	effectiveTenantID, err := resolveKBReadTenant(ctx, kb, s.kbShareService)
+	effectiveTenantID, err := resolveKBReadTenant(ctx, kb, s.kbShareService, s.kbMemberService)
 	if err != nil {
 		return nil, err
 	}

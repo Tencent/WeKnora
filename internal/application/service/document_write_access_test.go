@@ -310,7 +310,7 @@ func TestDocumentAndChunkWritesRequireOperationGrant(t *testing.T) {
 		types.OrgRoleViewer,
 		nil,
 		nil,
-	)
+		nil)
 	require.NoError(t, err)
 	ctx = grant.Context(ctx)
 	row, _ := f.chunkRepo.GetChunkByID(f.ctx, 7, "chunk")

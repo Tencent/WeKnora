@@ -101,7 +101,7 @@ func newBuiltinModelTestHarness(t *testing.T) *builtinModelTestHarness {
 		c.Next()
 	})
 
-	g := newRBACGuards(cfg, nil, nil, nil, nil, nil, nil, nil, nil, nil, nil)
+	g := newRBACGuards(cfg, nil, nil, nil, nil, nil, nil, nil, nil, nil, nil, nil)
 	v1 := engine.Group("/api/v1")
 	v1.Use(g.apiKeyAuthorizer.Middleware())
 	RegisterInitializationRoutes(v1, initHandler, g)

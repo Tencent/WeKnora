@@ -8,6 +8,7 @@ import (
 	"github.com/gin-gonic/gin"
 	"github.com/redis/go-redis/v9"
 
+	"github.com/Tencent/WeKnora/internal/application/access"
 	"github.com/Tencent/WeKnora/internal/embedpolicy"
 	"github.com/Tencent/WeKnora/internal/handler"
 	"github.com/Tencent/WeKnora/internal/middleware"
@@ -239,6 +240,7 @@ func RegisterEmbedPublicRoutes(
 	redisClient *redis.Client,
 	fileService interfaces.FileService,
 	storageResolver interfaces.StorageBackendResolver,
+	kbMembers access.KBMemberLookup,
 	resourceCatalogs ...interfaces.ResourceCatalog,
 ) {
 	if embedHandler == nil || embedService == nil {
@@ -274,7 +276,8 @@ func RegisterEmbedPublicRoutes(
 		// only proves the publish token; the handler additionally requires the
 		// object to be a live knowledge document of a KB this channel's agent
 		// can retrieve from, and marks the response private.
-		embed.GET("/files", newEmbedFileServeHandler(embedService, fileService, storageResolver, resourceCatalogs...))
+		embed.GET("/files", newEmbedFileServeHandler(
+			embedService, fileService, storageResolver, kbMembers, resourceCatalogs...))
 	}
 }
 

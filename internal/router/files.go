@@ -232,6 +232,7 @@ func newEmbedFileServeHandler(
 	embedService interfaces.EmbedChannelService,
 	globalFileService interfaces.FileService,
 	storageResolver interfaces.StorageBackendResolver,
+	members access.KBMemberLookup,
 	resourceCatalogs ...interfaces.ResourceCatalog,
 ) gin.HandlerFunc {
 	resourceCatalog := firstResourceCatalog(resourceCatalogs)
@@ -260,7 +261,7 @@ func newEmbedFileServeHandler(
 		// selection, and the KB bindings can all change while a page is open.
 		scope := embedService.EmbedFileScope(ctx, channel)
 		file, err := access.ResolveEmbedFile(
-			ctx, channel.TenantID, scope, rawPath, resourceCatalog, bindings, tenantBindings)
+			ctx, channel.TenantID, scope, rawPath, resourceCatalog, bindings, tenantBindings, members)
 		if err != nil {
 			logger.Warnf(ctx, "[Router] embed files denied: channel_id=%s file_path=%q err=%v",
 				channel.ID, rawPath, err)
@@ -579,6 +580,7 @@ func serveMessageScopedFiles(
 	kbShareService interfaces.KBShareService,
 	kbService interfaces.KnowledgeBaseService,
 	knowledgeService interfaces.KnowledgeService,
+	kbMembers access.KBMemberLookup,
 ) {
 	g.apiKeyRoute(
 		r,
@@ -597,6 +599,7 @@ func serveMessageScopedFiles(
 				ShareGuard: kbShareService,
 				KBs:        kbService,
 				Knowledges: knowledgeService,
+				Members:    kbMembers,
 			},
 		),
 	)
