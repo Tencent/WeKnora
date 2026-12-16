@@ -69,6 +69,7 @@ export const DOMAIN_BY_NAMESPACE: Readonly<Record<string, LocaleDomain>> = {
 
   // agents, agent editor, streaming timeline & automations
   agent: 'agent',
+  agentUseAccess: 'agent',
   agentEditor: 'agent',
   agentStream: 'agent',
   agentSettings: 'agent',
