@@ -109,12 +109,16 @@ func (c *Client) Chat(ctx context.Context, messages []api.Message, opts *api.Opt
 		// the compatibility surface of vendors whose text-only models do
 		// not, and the other three clients already degrade this way.
 		if api.IsMultimodalNotSupportedError(err) {
-			logger.Warnf(ctx, "[LLM Request] Model %s does not support multimodal, retrying without images",
-				c.cfg.Endpoint.Model)
-			if retryErr := api.BeforeRetry(ctx, err); retryErr != nil {
-				return nil, retryErr
+			if opts != nil && opts.RequireImages {
+				err = api.RejectedRequiredImage(c.cfg.Endpoint.Model, err)
+			} else {
+				logger.Warnf(ctx, "[LLM Request] Model %s does not support multimodal, retrying without images",
+					c.cfg.Endpoint.Model)
+				if retryErr := api.BeforeRetry(ctx, err); retryErr != nil {
+					return nil, retryErr
+				}
+				resp, err = c.send(ctx, api.StripImagesFromMessages(messages), opts, false)
 			}
-			resp, err = c.send(ctx, api.StripImagesFromMessages(messages), opts, false)
 		}
 		if err != nil {
 			return nil, err
@@ -147,13 +151,17 @@ func (c *Client) ChatStream(
 	resp, err := c.send(ctx, messages, opts, true)
 	if err != nil {
 		if api.IsMultimodalNotSupportedError(err) {
-			logger.Warnf(ctx, "[LLM Stream] Model %s does not support multimodal, retrying without images",
-				c.cfg.Endpoint.Model)
-			if retryErr := api.BeforeRetry(ctx, err); retryErr != nil {
-				cancel()
-				return nil, retryErr
+			if opts != nil && opts.RequireImages {
+				err = api.RejectedRequiredImage(c.cfg.Endpoint.Model, err)
+			} else {
+				logger.Warnf(ctx, "[LLM Stream] Model %s does not support multimodal, retrying without images",
+					c.cfg.Endpoint.Model)
+				if retryErr := api.BeforeRetry(ctx, err); retryErr != nil {
+					cancel()
+					return nil, retryErr
+				}
+				resp, err = c.send(ctx, api.StripImagesFromMessages(messages), opts, true)
 			}
-			resp, err = c.send(ctx, api.StripImagesFromMessages(messages), opts, true)
 		}
 		if err != nil {
 			cancel()

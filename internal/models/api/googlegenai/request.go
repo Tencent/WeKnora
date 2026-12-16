@@ -278,6 +278,9 @@ func guessImageMIME(ref string) string {
 // URL. It returns nested maps so golden tests can inspect it.
 func (c *Client) buildBody(messages []api.Message, opts *api.Options) (map[string]any, error) {
 	s := c.cfg.Settings
+	if err := api.ValidateRequiredImages(c.cfg.Endpoint.Model, messages, opts); err != nil {
+		return nil, err
+	}
 	system, contents := c.convertMessages(messages)
 	if contents == nil {
 		// "contents" is required and must be an array: a nil slice marshals to

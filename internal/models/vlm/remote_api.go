@@ -156,6 +156,7 @@ func (v *RemoteAPIVLM) PredictWithOptions(
 ) (string, error) {
 	parts := []chat.MessageContentPart{{Type: "text", Text: prompt}}
 	totalImageSize := 0
+	imageCount := 0
 	for _, imgBytes := range imgBytesList {
 		if len(imgBytes) == 0 {
 			continue
@@ -166,6 +167,7 @@ func (v *RemoteAPIVLM) PredictWithOptions(
 			imgBytes = img.Data
 		}
 		totalImageSize += len(imgBytes)
+		imageCount++
 		dataURI := fmt.Sprintf("data:%s;base64,%s",
 			detectImageMIME(imgBytes), base64.StdEncoding.EncodeToString(imgBytes))
 		parts = append(parts, chat.MessageContentPart{
@@ -176,6 +178,11 @@ func (v *RemoteAPIVLM) PredictWithOptions(
 		v.modelName, len(imgBytesList), totalImageSize)
 
 	chatOpts := v.options(opts)
+	// A VLM answer is only a caption or OCR result if the model saw the
+	// image. When images are attached, forbid the text-only fallback (and
+	// any compat flattening): an endpoint that rejects image input must
+	// fail the call, not return a description of a prompt it never saw.
+	chatOpts.RequireImages = imageCount > 0
 	ctx, cancel := context.WithTimeout(ctx, vlmHTTPTimeout())
 	defer cancel()
 	resp, err := v.chat.Chat(ctx, []chat.Message{{Role: "user", MultiContent: parts}}, chatOpts)

@@ -83,6 +83,12 @@ type Options struct {
 	// When the model accepts temperature, the request sends 0. Zero on an
 	// ordinary call still means unset.
 	Isolated bool `json:"-"`
+	// RequireImages marks a call whose answer is only meaningful if the model
+	// actually received its images (captioning, OCR). Protocol clients must
+	// not satisfy it with a text-only request: a configuration that flattens
+	// images and a vendor rejection that would trigger the text-only retry
+	// both fail instead. Ordinary chat leaves it false and keeps the fallback.
+	RequireImages bool `json:"-"`
 }
 
 // CompletionBudget is the single per-call generation cap. MaxTokens and

@@ -218,6 +218,9 @@ func (c *Client) OutputLimit(opts *api.Options) int {
 // the encoded JSON is alphabetical, which keeps golden tests stable.
 func (c *Client) buildBody(messages []api.Message, opts *api.Options, stream bool) (map[string]any, error) {
 	s := c.cfg.Settings
+	if err := api.ValidateRequiredImages(c.cfg.Endpoint.Model, messages, opts); err != nil {
+		return nil, err
+	}
 	instructions, input := c.convertMessages(messages)
 	if opts != nil && opts.RuntimeNotice != "" {
 		input = append(input, inputMessage{Type: "message", Role: "developer", Content: opts.RuntimeNotice})

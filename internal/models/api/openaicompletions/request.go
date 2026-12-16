@@ -201,6 +201,13 @@ const metadataReasoningDetails = "reasoning_details"
 // the encoded JSON is alphabetical, which keeps golden tests stable.
 func (c *Client) buildBody(messages []api.Message, opts *api.Options, stream bool) (map[string]any, error) {
 	s := c.cfg.Settings
+	if err := api.ValidateRequiredImages(c.cfg.Endpoint.Model, messages, opts); err != nil {
+		return nil, err
+	}
+	if opts != nil && opts.RequireImages && !s.SupportsMultiContent && api.HasImageInput(messages) {
+		return nil, api.DroppedRequiredImage(c.cfg.Endpoint.Model,
+			"is configured with supports_multi_content=false, which would flatten the image parts to text")
+	}
 	wireMessages := c.convertMessages(messages)
 	if opts != nil && opts.RuntimeNotice != "" {
 		wireMessages = append(

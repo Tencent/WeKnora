@@ -121,6 +121,55 @@ func IsMultimodalNotSupportedError(err error) bool {
 	return errors.As(err, &httpErr) && httpErr.StatusCode == http.StatusBadRequest
 }
 
+// ErrImagesRequired is returned when a call marked Options.RequireImages
+// would reach the model without its images (or with no image at all). The
+// caller must treat it as a failed image task rather than index a text-only
+// answer produced without seeing the image.
+var ErrImagesRequired = errors.New("image input required")
+
+// HasImageInput reports whether messages carry at least one image, either in
+// the legacy Images list or as an image_url part of MultiContent.
+func HasImageInput(messages []Message) bool {
+	for _, msg := range messages {
+		if len(msg.Images) > 0 {
+			return true
+		}
+		for _, part := range msg.MultiContent {
+			if part.Type == "image_url" || part.ImageURL != nil {
+				return true
+			}
+		}
+	}
+	return false
+}
+
+// ValidateRequiredImages guards a request that declares Options.RequireImages:
+// it must still carry an image at the protocol boundary. Protocol clients call
+// it before building the wire request so a caller that lost its images cannot
+// quietly turn an image task into a text prompt.
+func ValidateRequiredImages(model string, messages []Message, opts *Options) error {
+	if opts == nil || !opts.RequireImages {
+		return nil
+	}
+	if !HasImageInput(messages) {
+		return fmt.Errorf("%w: model %s received a request with no images", ErrImagesRequired, model)
+	}
+	return nil
+}
+
+// RejectedRequiredImage wraps a vendor error that rejected a request whose
+// caller required image input. Protocol clients return it instead of retrying
+// the request without images.
+func RejectedRequiredImage(model string, err error) error {
+	return fmt.Errorf("%w: model %s rejected the image request: %w", ErrImagesRequired, model, err)
+}
+
+// DroppedRequiredImage reports that a client configuration would have removed
+// the images the caller required before sending.
+func DroppedRequiredImage(model, detail string) error {
+	return fmt.Errorf("%w: model %s %s", ErrImagesRequired, model, detail)
+}
+
 // StripImagesFromMessages returns a copy of messages with all image data removed.
 //
 // Images travel in two shapes: the Images list (chat history, Ollama) and

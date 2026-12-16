@@ -207,6 +207,9 @@ func (c *Client) outputLimit(opts *api.Options, plan thinkingPlan) int {
 // BuildRequestBody is the golden-test entry point.
 func (c *Client) BuildRequestBody(messages []api.Message, opts *api.Options, stream bool) (map[string]any, error) {
 	s := c.cfg.Settings
+	if err := api.ValidateRequiredImages(c.cfg.Endpoint.Model, messages, opts); err != nil {
+		return nil, err
+	}
 	body := map[string]any{"model": c.cfg.Endpoint.Model}
 	if stream {
 		body["stream"] = true
