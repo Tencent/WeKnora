@@ -1388,7 +1388,8 @@ export default {
     titleReparse: '重新解析確認',
     confirmReparse: '確認並重新解析',
     reparseSource: '待重新解析文件',
-    reparseHint: '將沿用上次解析的設定，可在此調整',
+    reparseHint: '預設沿用知識庫目前的設定，保留此文件的個別設定。',
+    resetToKb: '還原為知識庫設定',
     manualCharCount: '{count} 個字符',
     pdfForceScanned: {
       label: '按掃描件解析 PDF',

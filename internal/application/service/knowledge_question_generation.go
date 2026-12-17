@@ -207,6 +207,12 @@ func (s *knowledgeService) processQuestionGenerationForChunks(
 
 	processOverrides, _ := knowledge.ProcessOverrides()
 	questionGenCfg := ResolveProcessConfig(kb, processOverrides).QuestionGenerationConfig
+	if !questionGenCfg.Enabled {
+		exitStatus = "question_generation_disabled"
+		s.tracker().SkipSpan(ctx, qSpan, exitStatus)
+		qSpan = nil // The deferred failure handler must not overwrite the skipped result.
+		return nil
+	}
 	questionModelID, err := resolveQuestionGenerationModel(ctx, s.modelService, kb, processOverrides)
 	if err != nil {
 		exitStatus = "question_model_invalid"
@@ -244,7 +250,7 @@ func (s *knowledgeService) processQuestionGenerationForChunks(
 		return fmt.Errorf("failed to init retrieve engine: %w", err)
 	}
 
-	questionCount := questionGenerationLimit(payload.QuestionCount)
+	questionCount := questionGenerationLimit(questionGenCfg.QuestionCount)
 	customInstructions := questionGenCfg.CustomInstructions
 
 	// Fetch the batch chunks (in payload order) plus the two boundary

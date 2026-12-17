@@ -7,6 +7,7 @@ import (
 	"strings"
 
 	werrors "github.com/Tencent/WeKnora/internal/errors"
+	"github.com/Tencent/WeKnora/internal/infrastructure/chunker"
 	"github.com/Tencent/WeKnora/internal/logger"
 	"github.com/Tencent/WeKnora/internal/types"
 )
@@ -82,32 +83,55 @@ func ResolveProcessConfig(kb *types.KnowledgeBase, overrides *types.KnowledgePro
 	if overrides.ParserEngineRules != nil {
 		eff.ChunkingConfig.ParserEngineRules = overrides.ParserEngineRules
 	}
+	if o := overrides.VLMConfig; o != nil {
+		cfg := &eff.VLMConfig
+		if o.ModelID != "" || o.ModelName != "" || o.BaseURL != "" {
+			// Never combine a supplied endpoint with credentials inherited from the KB.
+			// A legacy inline KB can be enabled by its endpoint alone.
+			// Keep its effective switch when moving to a model ID.
+			cfg.Enabled = eff.EnableMultimodel
+			cfg.ModelID = o.ModelID
+			cfg.ModelName, cfg.BaseURL = o.ModelName, o.BaseURL
+			cfg.APIKey, cfg.InterfaceType = o.APIKey, o.InterfaceType
+		}
+		if o.Enabled != nil {
+			cfg.Enabled = *o.Enabled
+			eff.EnableMultimodel = cfg.Enabled
+		}
+		if o.DescriptionLanguage != "" {
+			cfg.DescriptionLanguage = o.DescriptionLanguage
+		}
+		if o.CustomInstructions != "" {
+			cfg.CustomInstructions = o.CustomInstructions
+		}
+	}
 	if overrides.EnableMultimodel != nil {
 		eff.EnableMultimodel = *overrides.EnableMultimodel
+		eff.VLMConfig.Enabled = eff.EnableMultimodel
 	}
-	if overrides.VLMConfig != nil {
-		base := eff.VLMConfig
-		eff.VLMConfig = *overrides.VLMConfig
-		if eff.VLMConfig.DescriptionLanguage == "" {
-			eff.VLMConfig.DescriptionLanguage = base.DescriptionLanguage
+	if o := overrides.ASRConfig; o != nil {
+		if o.Enabled != nil {
+			eff.ASRConfig.Enabled = *o.Enabled
 		}
-		if eff.VLMConfig.CustomInstructions == "" {
-			eff.VLMConfig.CustomInstructions = base.CustomInstructions
+		if o.ModelID != "" {
+			eff.ASRConfig.ModelID = o.ModelID
+		}
+		if o.Language != "" {
+			eff.ASRConfig.Language = o.Language
 		}
 	}
-	if overrides.ASRConfig != nil {
-		eff.ASRConfig = *overrides.ASRConfig
-	}
-	if overrides.QuestionGenerationConfig != nil {
-		base := eff.QuestionGenerationConfig
-		eff.QuestionGenerationConfig = *overrides.QuestionGenerationConfig
-		if strings.TrimSpace(eff.QuestionGenerationConfig.ModelID) == "" {
-			eff.QuestionGenerationConfig.ModelID = base.ModelID
-		} else {
-			eff.QuestionGenerationConfig.ModelID = strings.TrimSpace(eff.QuestionGenerationConfig.ModelID)
+	if o := overrides.QuestionGenerationConfig; o != nil {
+		if o.Enabled != nil {
+			eff.QuestionGenerationConfig.Enabled = *o.Enabled
 		}
-		if eff.QuestionGenerationConfig.CustomInstructions == "" {
-			eff.QuestionGenerationConfig.CustomInstructions = base.CustomInstructions
+		if id := strings.TrimSpace(o.ModelID); id != "" {
+			eff.QuestionGenerationConfig.ModelID = id
+		}
+		if o.QuestionCount != 0 {
+			eff.QuestionGenerationConfig.QuestionCount = o.QuestionCount
+		}
+		if o.CustomInstructions != "" {
+			eff.QuestionGenerationConfig.CustomInstructions = o.CustomInstructions
 		}
 	}
 	if overrides.GraphEnabled != nil {
@@ -182,6 +206,20 @@ func validateDefaultFileImportRequirements(
 	return nil
 }
 
+// withMultimodalFlag keeps the old top-level upload flag on the document too.
+// Workers re-read the document on every attempt instead of trusting a queued default.
+func withMultimodalFlag(o *types.KnowledgeProcessOverrides, enabled *bool) *types.KnowledgeProcessOverrides {
+	if enabled == nil || (o != nil && o.EnableMultimodel != nil) {
+		return o
+	}
+	var result types.KnowledgeProcessOverrides
+	if o != nil {
+		result = *o
+	}
+	result.EnableMultimodel = enabled
+	return &result
+}
+
 // resolveFileImportProcessConfig is the single gate every file import passes
 // through: it rejects unsupported extensions, enforces the VLM/ASR
 // prerequisites for the resolved type, and returns the effective processing
@@ -192,16 +230,12 @@ func resolveFileImportProcessConfig(
 	kb *types.KnowledgeBase,
 	fileType string,
 	processOverrides *types.KnowledgeProcessOverrides,
-	enableMultimodel *bool,
 ) (types.EffectiveProcessConfig, error) {
 	if err := validateImportFileType(fileType); err != nil {
 		return types.EffectiveProcessConfig{}, err
 	}
 
 	eff := ResolveProcessConfig(kb, processOverrides)
-	if enableMultimodel != nil && (processOverrides == nil || processOverrides.EnableMultimodel == nil) {
-		eff.EnableMultimodel = *enableMultimodel
-	}
 
 	if processOverrides != nil {
 		if err := validateUploadOptions(processOverrides); err != nil {
@@ -248,7 +282,7 @@ func validateEffectiveProcessOverrides(eff types.EffectiveProcessConfig, fileTyp
 	}
 
 	if hasImage {
-		if !eff.VLMConfig.IsEnabled() {
+		if !eff.EnableMultimodel || !eff.VLMConfig.IsEnabled() {
 			return werrors.NewImportPrerequisiteError("上传图片文件需要设置VLM模型")
 		}
 	}
@@ -263,6 +297,9 @@ func validateEffectiveProcessOverrides(eff types.EffectiveProcessConfig, fileTyp
 	if eff.EnableMultimodel {
 		if err := ValidateImagePipelineParams(eff.ImagePipelineID, eff.ImagePipelineParams); err != nil {
 			return werrors.NewBadRequestError(err.Error())
+		}
+		if !eff.VLMConfig.IsEnabled() {
+			return werrors.NewImportPrerequisiteError("启用多模态处理需要设置VLM模型")
 		}
 	}
 
@@ -279,10 +316,8 @@ func ApplyKnowledgeProcessOverrides(
 	fileTypes []string,
 	enableMultimodel *bool,
 ) (types.EffectiveProcessConfig, error) {
+	processOverrides = withMultimodalFlag(processOverrides, enableMultimodel)
 	eff := ResolveProcessConfig(kb, processOverrides)
-	if enableMultimodel != nil && (processOverrides == nil || processOverrides.EnableMultimodel == nil) {
-		eff.EnableMultimodel = *enableMultimodel
-	}
 	if processOverrides == nil {
 		return eff, nil
 	}
@@ -347,18 +382,22 @@ func mergeChunkingConfig(base types.ChunkingConfig, override *types.ChunkingConf
 	if override.ChunkSize != 0 {
 		result.ChunkSize = override.ChunkSize
 	}
-	if override.ChunkOverlap != 0 {
-		result.ChunkOverlap = override.ChunkOverlap
+	if override.ChunkOverlap != nil {
+		result.ChunkOverlap = *override.ChunkOverlap
+		// The splitter treats a pair of zeroes as unset.
+		if result.ChunkSize == 0 && result.ChunkOverlap == 0 {
+			result.ChunkSize = chunker.DefaultChunkSize
+		}
 	}
-	if len(override.Separators) > 0 {
+	if override.Separators != nil {
 		result.Separators = override.Separators
 	}
-	if len(override.ParserEngineRules) > 0 {
+	if override.ParserEngineRules != nil {
 		result.ParserEngineRules = override.ParserEngineRules
 	}
-	// EnableParentChild is authoritative: callers send a full chunking snapshot,
-	// so an explicit false must be able to turn parent-child off (not just on).
-	result.EnableParentChild = override.EnableParentChild
+	if override.EnableParentChild != nil {
+		result.EnableParentChild = *override.EnableParentChild
+	}
 	if override.ParentChunkSize != 0 {
 		result.ParentChunkSize = override.ParentChunkSize
 	}
@@ -371,7 +410,7 @@ func mergeChunkingConfig(base types.ChunkingConfig, override *types.ChunkingConf
 	if override.TokenLimit != nil {
 		result.TokenLimit = *override.TokenLimit
 	}
-	if len(override.Languages) > 0 {
+	if override.Languages != nil {
 		result.Languages = override.Languages
 	}
 	if override.TableMetadataInstructions != "" {
@@ -380,22 +419,24 @@ func mergeChunkingConfig(base types.ChunkingConfig, override *types.ChunkingConf
 	return result
 }
 
-func mergeExtractConfig(base types.ExtractConfig, override *types.ExtractConfig) types.ExtractConfig {
+func mergeExtractConfig(base types.ExtractConfig, override *types.ExtractConfigOverride) types.ExtractConfig {
 	if override == nil {
 		return base
 	}
 	result := base
-	result.Enabled = override.Enabled
+	if override.Enabled != nil {
+		result.Enabled = *override.Enabled
+	}
 	if override.Text != "" {
 		result.Text = override.Text
 	}
-	if len(override.Tags) > 0 {
+	if override.Tags != nil {
 		result.Tags = override.Tags
 	}
-	if len(override.Nodes) > 0 {
+	if override.Nodes != nil {
 		result.Nodes = override.Nodes
 	}
-	if len(override.Relations) > 0 {
+	if override.Relations != nil {
 		result.Relations = override.Relations
 	}
 	if override.CustomInstructions != "" {
@@ -434,6 +475,19 @@ func validateUploadParserOptions(options map[string]string) error {
 		}
 	}
 	return nil
+}
+
+func documentParserOptions(
+	tenant, document map[string]string, config types.ChunkingConfig, fileType string,
+) (map[string]string, error) {
+	// Apply the effective engine rule above workspace defaults, then give
+	// explicit document options (including a false Excel header switch) priority.
+	rules := make(map[string]string)
+	applyParserRuleOverrides(rules, config, fileType)
+	for key, value := range document {
+		rules[key] = value
+	}
+	return MergeParserEngineOverrides(tenant, rules)
 }
 
 // MergeParserEngineOverrides checks again at execution time. Old records,

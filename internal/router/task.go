@@ -558,7 +558,11 @@ func newDeadLetterKnowledgeFailer(ks interfaces.KnowledgeService, tracker servic
 			return
 		}
 		if _, ok := taskTypesAffectingKnowledgeStatus[t.Type()]; !ok {
-			return
+			// Only exhaustion of the final legacy handoff strands the
+			// parent. An individual model failure still counts as settled.
+			if t.Type() != types.TypeImageMultimodal || !errors.Is(taskErr, service.ErrImagePostProcessHandoff) {
+				return
+			}
 		}
 		var probe deadLetterKnowledgePayload
 		if err := json.Unmarshal(t.Payload(), &probe); err != nil || probe.KnowledgeID == "" ||

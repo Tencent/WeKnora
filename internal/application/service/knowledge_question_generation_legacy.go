@@ -220,6 +220,15 @@ func (s *knowledgeService) processQuestionGenerationForKnowledge(
 		}
 	}
 
+	processOverrides, _ := knowledge.ProcessOverrides()
+	questionGenCfg := ResolveProcessConfig(kb, processOverrides).QuestionGenerationConfig
+	if !questionGenCfg.Enabled {
+		exitStatus = "question_generation_disabled"
+		s.tracker().SkipSpan(ctx, qSpan, exitStatus)
+		qSpan = nil // The deferred failure handler must not overwrite the skipped result.
+		return nil
+	}
+
 	// Get text chunks for this knowledge
 	chunks, err := s.chunkService.ListChunksByKnowledgeID(ctx, payload.KnowledgeID)
 	if err != nil {
@@ -254,8 +263,6 @@ func (s *knowledgeService) processQuestionGenerationForKnowledge(
 	})
 
 	// Initialize chat model
-	processOverrides, _ := knowledge.ProcessOverrides()
-	questionGenCfg := ResolveProcessConfig(kb, processOverrides).QuestionGenerationConfig
 	questionModelID, err := resolveQuestionGenerationModel(ctx, s.modelService, kb, processOverrides)
 	if err != nil {
 		exitStatus = "question_model_invalid"
@@ -294,7 +301,7 @@ func (s *knowledgeService) processQuestionGenerationForKnowledge(
 		return fmt.Errorf("failed to init retrieve engine: %w", err)
 	}
 
-	questionCount := questionGenerationLimit(payload.QuestionCount)
+	questionCount := questionGenerationLimit(questionGenCfg.QuestionCount)
 	customInstructions := questionGenCfg.CustomInstructions
 
 	// Collect image info for all text chunks so question generation can

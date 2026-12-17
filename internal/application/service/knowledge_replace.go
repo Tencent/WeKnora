@@ -97,7 +97,7 @@ func (s *knowledgeService) ReplaceKnowledgeFile(ctx context.Context,
 	if err != nil {
 		return nil, err
 	}
-	if _, err := resolveFileImportProcessConfig(ctx, kb, fileType, overrides, nil); err != nil {
+	if _, err := resolveFileImportProcessConfig(ctx, kb, fileType, overrides); err != nil {
 		return nil, err
 	}
 

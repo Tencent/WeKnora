@@ -591,6 +591,14 @@ const batchTagPreSelectedIds = computed(() => {
 const BATCH_REPARSE_ACK_TIMEOUT_MS = 12000;
 const pendingReparseAck = new Map<string, ReturnType<typeof setTimeout>>();
 // 等待结束后仍保留重建版本，避免迟到的旧查询再次被当成当前结果。
+const uploadConfirmStore = useUploadConfirmStore();
+let documentDialogRequest = 0;
+const invalidateDocumentDialog = () => {
+  documentDialogRequest++;
+  if (uploadConfirmStore.visible && ['file', 'reparse'].includes(uploadConfirmStore.mode)) {
+    uploadConfirmStore.rejectConfirm();
+  }
+};
 const reparseVersionById = new Map<string, number>();
 
 const clearReparseAck = (id: string) => {
@@ -1255,6 +1263,7 @@ watch(activeKbTab, (tab) => {
 })
 
 watch(() => kbId.value, (newKbId, oldKbId) => {
+  if (newKbId !== oldKbId) invalidateDocumentDialog();
   if (!newKbId) {
     tagRequestSeq++;
     cancelTagSearchDebounce();
@@ -1471,6 +1480,7 @@ onMounted(() => {
 });
 
 onUnmounted(() => {
+  invalidateDocumentDialog();
   window.removeEventListener('knowledgeFileUploaded', handleFileUploaded as EventListener);
   window.removeEventListener('openURLImportDialog', handleOpenURLImportDialog as EventListener);
   window.removeEventListener('weknora:knowledge-file-drop', handleKnowledgeFileDrop as EventListener);
@@ -1889,8 +1899,6 @@ const ensureDocumentKbReady = () => {
   return true;
 };
 
-const uploadConfirmStore = useUploadConfirmStore();
-
 const uploadTasksStore = useUploadTasksStore();
 
 // Hands the batch to the global upload queue, which runs the transfers,
@@ -1918,11 +1926,11 @@ const enqueueUploads = (
 };
 
 const executeUrlImport = async (
+  targetKbId: string,
   url: string,
   processConfig?: KnowledgeProcessOverrides,
   tagIds?: string[],
 ) => {
-  const targetKbId = kbId.value;
   if (!targetKbId) {
     MessagePlugin.error(t('error.missingKbId'));
     return;
@@ -1980,14 +1988,17 @@ const handleUploadConfirmResult = async (result: UploadConfirmResult) => {
     });
   }
 
+  const targetKbId = kbId.value;
   for (const url of urls) {
-    await executeUrlImport(url, processConfig, tagIds);
+    await executeUrlImport(targetKbId, url, processConfig, tagIds);
   }
 };
 
 const openUploadConfirmDialog = async (files: File[], urls: string[] = []) => {
-  if (!kbInfo.value) return;
+  const target = kbId.value;
+  if (!target || kbInfo.value?.id !== target || uploadConfirmStore.visible) return;
   if (files.length === 0 && urls.length === 0) return;
+  const request = ++documentDialogRequest;
   try {
     const result = await uploadConfirmStore.open({
       mode: 'file',
@@ -2002,7 +2013,9 @@ const openUploadConfirmDialog = async (files: File[], urls: string[] = []) => {
       targetFolder: selectedFolderPath.value,
       folderOptions: folderOptions.value,
     });
-    await handleUploadConfirmResult(result);
+    if (isCurrentKb(target) && request === documentDialogRequest && canEdit.value) {
+      await handleUploadConfirmResult(result);
+    }
   } catch {
     // cancelled
   }
@@ -2100,35 +2113,42 @@ const confirmRebuildKnowledge = async (index: number, item: KnowledgeCard) => {
   }
   closeCardMoreMenu(index);
 
-  // No KB context to seed the dialog defaults — fall back to a direct reparse
-  // that reuses the overrides stored at upload time.
-  if (!kbInfo.value) {
-    await submitReparse(item.id);
+  if (uploadConfirmStore.visible) return;
+  // List metadata may still contain an old full upload form. Only the
+  // document detail supplies reusable choices, including an explicit reset.
+  const target = kbId.value;
+  const request = ++documentDialogRequest;
+  const current = () => isCurrentKb(target) && request === documentDialogRequest && canEdit.value;
+  let detail: any;
+  let kb: any;
+  try {
+    [detail, kb] = await Promise.all([
+      getKnowledgeDetails(item.id),
+      chatResources.fetchKnowledgeBaseById(target, true),
+    ]);
+  } catch {
+    if (current()) MessagePlugin.error(t('knowledgeBase.rebuildFailed'));
     return;
   }
-
-  // Prefill the confirm dialog with the overrides this doc was last parsed with.
-  let processOverrides: KnowledgeProcessOverrides | null = item.metadata?.process_overrides ?? null;
-  let fileName = item.file_name || item.title || '';
-  let fileType = item.file_type || '';
-  try {
-    const detail: any = await getKnowledgeDetails(item.id);
-    if (detail?.success && detail.data) {
-      processOverrides = detail.data.metadata?.process_overrides ?? processOverrides;
-      fileName = detail.data.file_name || detail.data.title || fileName;
-      fileType = detail.data.file_type || fileType;
-    }
-  } catch {
-    // fall back to the list item's fields
+  if (!current()) return;
+  const doc = detail?.data;
+  if (!detail?.success || doc?.id !== item.id || doc.knowledge_base_id !== target || kb?.id !== target) {
+    MessagePlugin.error(t('knowledgeBase.rebuildFailed'));
+    return;
   }
 
   try {
     const result = await uploadConfirmStore.open({
       mode: 'reparse',
-      kbInfo: kbInfo.value,
-      reparse: { knowledgeId: item.id, fileName, fileType, processOverrides },
+      kbInfo: kb,
+      reparse: {
+        knowledgeId: item.id,
+        fileName: doc.file_name || doc.title || item.file_name || item.title,
+        fileType: doc.file_type || item.file_type,
+        processOverrides: doc.metadata?.process_overrides,
+      },
     });
-    if (result.mode === 'reparse' && result.reparse) {
+    if (current() && result.mode === 'reparse' && result.reparse?.knowledgeId === item.id) {
       await submitReparse(result.reparse.knowledgeId, result.processConfig);
     }
   } catch {
