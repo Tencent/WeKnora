@@ -14,6 +14,7 @@ import {
 } from '@/utils/knowledgeTrace'
 import { resolveTimelineHeaderStatus, shouldShowProcessingError } from '@/utils/knowledgeProcessingStatus'
 import { shownStall, stalledMinutes, STALLED_POLL_INTERVAL_MS } from '@/utils/knowledgeProcessingStall'
+import { deferredWindow, DEFERRED_POLL_INTERVAL_MS, type DeferredWindow } from '@/utils/knowledgeProcessingWindow'
 import { axisGridStepPct, buildAxisTicks, computeTraceAxis } from '@/utils/traceAxis'
 import type { KnowledgeProcessOverrides } from '@/types/knowledgeProcess'
 
@@ -39,6 +40,9 @@ interface SpansResponse {
   last_activity_at?: string
   // Server verdict once quiet past the stall hint: 'queued' or 'stalled'.
   stall_state?: string
+  // Set while enrichment work waits for the configured execution window.
+  deferred_until?: string
+  execution_window?: string
 }
 
 // IMPORTANT: Vue 3 coerces missing Boolean props to `false`, NOT
@@ -530,11 +534,21 @@ async function onManualRefresh() {
 
 const cancelling = ref(false)
 
+// Waiting for the execution window is a deliberate pause, not a stall: the
+// latest attempt reports it so the header and banner can say so while the
+// stall hints stay quiet.
+const deferred = computed<DeferredWindow | null>(() => {
+  const d = data.value
+  if (!d || d.attempt !== (d.latest_attempt || d.attempt)) return null
+  return deferredWindow(d, new Date(nowTick.value))
+})
+
 // Minutes the latest attempt has gone without progress; 0 unless it looks
-// stuck. Historical attempts are never "stalled".
+// stuck. Historical attempts and window-deferred rows are never "stalled".
 const stalledMin = computed<number>(() => {
   const d = data.value
   if (!d || d.attempt !== (d.latest_attempt || d.attempt)) return 0
+  if (deferred.value) return 0
   return stalledMinutes(d, nowTick.value)
 })
 
@@ -647,6 +661,9 @@ onMounted(() => {
       if (!shouldPollNow()) return
       // Nothing is moving on a stalled trace; check back less often.
       if (stalledMin.value > 0 && Date.now() - lastFetchedAt.value < STALLED_POLL_INTERVAL_MS) return
+      // Waiting for the execution window can last hours; check back at a
+      // slower cadence until it opens.
+      if (deferred.value && Date.now() - lastFetchedAt.value < DEFERRED_POLL_INTERVAL_MS) return
       fetchSpans()
     }, POLL_INTERVAL_MS)
   }
@@ -1269,11 +1286,17 @@ const headerStatus = computed(() => {
 })
 
 const headerStatusText = computed(() => {
+  if (deferred.value) {
+    return deferred.value.window
+      ? t('knowledgeBase.statusDeferredWithWindow', { window: deferred.value.window })
+      : t('knowledgeBase.statusDeferred')
+  }
   const s = headerStatus.value
   return s ? localizedStatus(s) : ''
 })
 
 const headerStatusTheme = computed(() => {
+  if (deferred.value) return 'default'
   switch (headerStatus.value) {
     case 'done':
     case 'completed':
@@ -1695,7 +1718,16 @@ const processConfigLines = computed<string[]>(() => {
             </button>
           </div>
 
-          <div v-if="shownStall(data?.stall_state, stalledMin) === 'queued'" class="kp-stall kp-stall-queued"
+          <div v-if="deferred" class="kp-stall kp-stall-queued" role="status">
+            <t-icon name="time" size="16px" class="kp-stall-icon" />
+            <div class="kp-stall-body">
+              <div class="kp-stall-title">{{ deferred.window
+                ? t('knowledgeBase.statusDeferredWithWindow', { window: deferred.window })
+                : t('knowledgeBase.statusDeferred') }}</div>
+              <div class="kp-stall-hint">{{ t('knowledgeBase.deferredHint', { time: deferred.resume }) }}</div>
+            </div>
+          </div>
+          <div v-else-if="shownStall(data?.stall_state, stalledMin) === 'queued'" class="kp-stall kp-stall-queued"
             role="status">
             <t-icon name="time" size="16px" class="kp-stall-icon" />
             <div class="kp-stall-body">

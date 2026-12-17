@@ -1545,6 +1545,10 @@ type KnowledgeCard = {
   stalled_minutes?: number;
   // Server verdict on a quiet row: 'queued' (backlogged) or 'stalled'.
   stall_state?: string;
+  // Set while enrichment work waits for the configured execution window:
+  // when it resumes, and the window spec it waits for.
+  deferred_until?: string;
+  execution_window?: string;
 };
 // needsStatusPolling decides whether a card row is still "in flight"
 // enough that the doc list should keep refreshing it. Keep in sync with
@@ -1622,6 +1626,8 @@ const updateStatus = (analyzeList: KnowledgeCard[], delay = STATUS_POLL_INTERVAL
           card.last_activity_at = item.last_activity_at;
           card.stall_state = item.stall_state;
           card.stalled_minutes = stalledMinutes({ parse_status: parseStatus, last_activity_at: item.last_activity_at });
+          card.deferred_until = item.deferred_until;
+          card.execution_window = item.execution_window;
 
           if (card.parse_status !== parseStatus ||
             card.summary_status !== item.summary_status ||

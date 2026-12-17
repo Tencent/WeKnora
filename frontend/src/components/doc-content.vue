@@ -29,6 +29,7 @@ import DocumentFileIcon from '@/views/knowledge/components/DocumentFileIcon.vue'
 import KnowledgeProcessingTimeline from '@/components/knowledge-processing-timeline.vue';
 import { resolveKnowledgeDownloadFileName } from '@/views/knowledge/knowledgeDownloadFileName';
 import { isKnownPreviewableExt, resolveFilePreviewExt } from '@/utils/filePreview';
+import { deferredWindow, DEFERRED_POLL_INTERVAL_MS } from '@/utils/knowledgeProcessingWindow';
 
 const { t } = useI18n();
 const authStore = useAuthStore();
@@ -210,6 +211,10 @@ const showSummarySection = computed(() =>
   || Boolean(props.details?.id && canEditContent.value),
 );
 
+// Summary work deferred to the execution window: say so instead of showing a
+// spinner that would never finish before the window opens.
+const detailsDeferred = computed(() => deferredWindow(props.details || {}));
+
 // Mermaid 初始化计数器，用于生成唯一ID
 let mermaidRenderCount = 0;
 const props = defineProps(["visible", "details", "knowledgeType", "sourceInfo", "canEditKB", "canDownloadKB", "parse_status", "kbId"]);
@@ -261,6 +266,8 @@ const scheduleSummaryStatusPoll = () => {
 
   const knowledgeID = props.details.id;
   const generation = summaryStatusPollGeneration;
+  // Deferred summary work will not land until the window opens, so poll slowly.
+  const delay = detailsDeferred.value ? DEFERRED_POLL_INTERVAL_MS : 1500;
   summaryStatusPollTimer = setTimeout(async () => {
     summaryStatusPollTimer = null;
     if (generation !== summaryStatusPollGeneration || !props.visible || props.details?.id !== knowledgeID) return;
@@ -269,6 +276,8 @@ const scheduleSummaryStatusPoll = () => {
       if (generation !== summaryStatusPollGeneration || props.details?.id !== knowledgeID) return;
       if (result?.success && result.data) {
         applySummaryState(result.data.summary_status, result.data.description);
+        props.details.deferred_until = result.data.deferred_until || '';
+        props.details.execution_window = result.data.execution_window || '';
       }
     } catch {
       // Keep the current status visible and retry while the drawer remains open.
@@ -277,7 +286,7 @@ const scheduleSummaryStatusPoll = () => {
       isSummaryStatusInFlight(props.details?.summary_status)) {
       scheduleSummaryStatusPoll();
     }
-  }, 1500);
+  }, delay);
 };
 
 watch(
@@ -1775,7 +1784,13 @@ const handleChunkPageChange = (pageInfo: { current: number }) => {
             </div>
           </div>
           <div v-else class="summary_loading">
-            <template v-if="details.summary_status === 'pending' || details.summary_status === 'processing'">
+            <template v-if="detailsDeferred">
+              <t-icon name="time" size="18px" />
+              <span>{{ detailsDeferred.window
+                ? $t('knowledgeBase.statusDeferredWithWindow', { window: detailsDeferred.window })
+                : $t('knowledgeBase.statusDeferred') }}</span>
+            </template>
+            <template v-else-if="details.summary_status === 'pending' || details.summary_status === 'processing'">
               <t-loading size="small" />
               <span>{{ $t('knowledgeBase.generatingSummary') }}</span>
             </template>

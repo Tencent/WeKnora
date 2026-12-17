@@ -7,6 +7,7 @@ import DocumentFileIcon from './DocumentFileIcon.vue';
 import DocumentActionMenu from './DocumentActionMenu.vue';
 import FolderPickerMenu, { type FolderOption } from './FolderPickerMenu.vue';
 import { shownStall } from '@/utils/knowledgeProcessingStall';
+import { deferredWindow } from '@/utils/knowledgeProcessingWindow';
 import type { FolderEntry } from '../folderTree';
 
 interface Tag {
@@ -33,6 +34,8 @@ interface KnowledgeItem {
   isMore?: boolean;
   stalled_minutes?: number;
   stall_state?: string;
+  deferred_until?: string;
+  execution_window?: string;
 }
 
 const props = defineProps<{
@@ -135,6 +138,19 @@ interface StatusInfo {
   hint?: string;
 }
 const computeStatus = (item: KnowledgeItem): StatusInfo => {
+  // Deliberately deferred to the execution window: not progressing right now,
+  // but not stalled or backlogged either — say so before the stall verdicts.
+  const deferred = deferredWindow(item);
+  if (deferred) {
+    return {
+      label: deferred.window
+        ? t('knowledgeBase.statusDeferredWithWindow', { window: deferred.window })
+        : t('knowledgeBase.statusDeferred'),
+      theme: 'default',
+      icon: 'time',
+      hint: t('knowledgeBase.deferredHint', { time: deferred.resume }),
+    };
+  }
   const stall = shownStall(item.stall_state, item.stalled_minutes);
   if (stall === 'queued') {
     return {
