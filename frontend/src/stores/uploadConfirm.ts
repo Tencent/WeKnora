@@ -12,14 +12,15 @@ export interface UploadConfirmManualSource {
 }
 
 export interface UploadConfirmReparseSource {
-  knowledgeId: string
+  knowledgeId?: string
+  batch?: { count: number; skipped: number; fileTypes: string[] }
   fileName?: string
   fileType?: string
   processOverrides?: KnowledgeProcessOverrides | null
 }
 
 export interface UploadConfirmResult {
-  processConfig: KnowledgeProcessOverrides
+  processConfig?: KnowledgeProcessOverrides
   mode: UploadConfirmMode
   tagIds?: string[]
   files?: File[]

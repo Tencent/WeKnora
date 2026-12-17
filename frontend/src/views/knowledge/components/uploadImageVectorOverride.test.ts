@@ -19,7 +19,7 @@ const compiled = ts.transpileModule(script, {
   compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022 },
 }).outputText
 
-function fixture(kbInfo: any) {
+function fixture(kbInfo: any, props: Record<string, unknown> = {}) {
   const exports: any = {}
   runInNewContext(compiled, {
     exports, console,
@@ -41,7 +41,7 @@ function fixture(kbInfo: any) {
     parentNode: () => null, nextSibling: () => null,
   })
   let vm: any
-  const app = renderer.createApp({ setup: () => () => h(exports.default, { visible: false, kbInfo, ref: (value: any) => { vm = value } }) })
+  const app = renderer.createApp({ setup: () => () => h(exports.default, { visible: false, kbInfo, ...props, ref: (value: any) => { vm = value } }) })
   app.mount({})
   vm.initFromKbInfo(kbInfo)
   return { vm, dispose: () => app.unmount() }
@@ -140,5 +140,35 @@ test('reparse inherits KB parameters when the document has no pipeline selection
       f.vm.applyOverridesToState(overrides)
       assert.deepEqual(JSON.parse(JSON.stringify(f.vm.buildProcessOverrides().image_pipeline_params)), params)
     }
+  } finally { f.dispose() }
+})
+
+test('重新解析在知识库与文档设置之间切换并隔离本次编辑', () => {
+  const kb = { chunking_config: { child_chunk_size: 512 } }
+  const f = fixture(kb, { mode: 'reparse', reparsePreview: { processOverrides: { chunking_config: { child_chunk_size: 256 } } } })
+  try {
+    assert.equal(f.vm.reparseSource, 'kb')
+    assert.equal(f.vm.buildProcessOverrides().chunking_config.child_chunk_size, 512)
+    f.vm.setReparseSource('previous')
+    assert.equal(f.vm.buildProcessOverrides().chunking_config.child_chunk_size, 256)
+    f.vm.uiState.chunkingConfig.childChunkSize = 768
+    assert.equal(f.vm.buildProcessOverrides().chunking_config.child_chunk_size, 768)
+    assert.equal(kb.chunking_config.child_chunk_size, 512)
+    f.vm.setReparseSource('kb')
+    assert.equal(f.vm.buildProcessOverrides().chunking_config.child_chunk_size, 512)
+  } finally { f.dispose() }
+})
+
+test('批量保留每篇设置时确认结果省略 processConfig', () => {
+  const results: any[] = []
+  const f = fixture({}, { mode: 'reparse', reparsePreview: { batch: { count: 2, skipped: 1, fileTypes: ['pdf', 'md'] } },
+    onConfirm: (value: unknown) => results.push(value) })
+  try {
+    assert.equal(f.vm.hasPdf, false, '混选文档时不能向所有文件统一强制 PDF 扫描')
+    f.vm.setReparseSource('each')
+    assert.equal(f.vm.canConfirm, true)
+    f.vm.handleConfirm()
+    assert.equal(results.length, 1)
+    assert.equal('processConfig' in results[0], false)
   } finally { f.dispose() }
 })

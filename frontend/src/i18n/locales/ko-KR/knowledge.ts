@@ -1388,6 +1388,12 @@ export default {
     titleReparse: '재파싱 확인',
     confirmReparse: '확인 후 재파싱',
     reparseSource: '재파싱할 문서',
+    reparseKb: '현재 지식 베이스 설정',
+    reparsePrevious: '이 문서의 이전 설정',
+    reparseEach: '각 문서의 이전 설정 유지',
+    reparseCounts: '대상 {count}개, 건너뜀 {skipped}개',
+    reparseSaveHint: '확인하면 선택한 문서에 설정을 저장합니다.',
+    reparseLoadFailed: '설정을 불러오지 못했습니다. 다시 시도하세요.',
     reparseHint: '이전 파싱 설정을 사용하며 여기서 조정할 수 있습니다',
     manualCharCount: '{count}자',
     pdfForceScanned: {

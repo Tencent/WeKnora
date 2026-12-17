@@ -68,13 +68,14 @@ async function setup(t: TestContext, initialRows: Row[] = [row('doc')]) {
   })
   let holdSubmission = false
   const submissions: Array<{ kb: string; ids: string[]; result: ReturnType<typeof deferred<{ success: boolean }>> }> = []
-  const batchReparseKnowledge = t.mock.fn((kb: string, ids: string[]) => {
+  const batchReparseKnowledge = t.mock.fn((kb: string, ids: string[], _config?: unknown) => {
     const result = deferred<{ success: boolean }>()
     submissions.push({ kb, ids: [...ids], result })
     if (!holdSubmission) result.resolve({ success: true })
     return result.promise
   })
   const messages = { success: t.mock.fn(), error: t.mock.fn(), warning: t.mock.fn(), info: t.mock.fn() }
+  const open = t.mock.fn(async (_options: any): Promise<any> => ({ mode: 'reparse' }))
   const page = f.component(new URL('./KnowledgeBase.vue', import.meta.url), {
     'vue-router': { useRoute: () => route, useRouter: () => ({ replace() {} }) },
     'vue-i18n': { useI18n: () => ({ t: (key: string) => key }) },
@@ -88,7 +89,7 @@ async function setup(t: TestContext, initialRows: Row[] = [row('doc')]) {
       rawKnowledgeBases: [], async ensureKnowledgeBases() {},
     }) },
     '@/stores/editorResources': { useEditorResourcesStore: () => ({ parserEngines: [], async ensureParserEngines() {} }) },
-    '@/stores/uploadConfirm': { useUploadConfirmStore: () => ({}) },
+    '@/stores/uploadConfirm': { useUploadConfirmStore: () => ({ open }) },
     '@/stores/uploadTasks': { useUploadTasksStore: () => ({}) },
     '@/hooks/useMarqueeSelect': { useMarqueeSelect: () => ({}) },
     '@/composables/useAssistantPageContext': { useAssistantPageContext() {} },
@@ -120,7 +121,7 @@ async function setup(t: TestContext, initialRows: Row[] = [row('doc')]) {
   }
   return {
     ...f, ...page, route, hook, queries, submissions, messages, batchQueryKnowledge, batchReparseKnowledge,
-    submit, respond,
+    submit, respond, open,
     setScope(kb: string, folder: string, data: Row[]) { scopes.set(kb + '/' + folder, data) },
     autoReply() { autoReply = true },
     holdSubmission() { holdSubmission = true },
@@ -673,3 +674,21 @@ for (const destination of ['folder', 'knowledge base'] as const) {
     assertBoundedQueries(f.queries)
   })
 }
+
+test('批量设置取消保留勾选，确认后仅对可解析项发送选定设置', async t => {
+  const f = await setup(t, [row('pdf'), row('md'), row('busy', 'processing')])
+  Object.assign(f.hook.cardList.value[0], { file_type: 'pdf' })
+  Object.assign(f.hook.cardList.value[1], { file_type: 'md' })
+  const ids = ['pdf', 'md', 'busy']
+  f.open.mock.mockImplementationOnce(async () => { throw new Error('cancelled') })
+  await f.submit(ids)
+  assert.equal(f.submissions.length, 0)
+  assert.deepEqual([...f.vm.selectedIds], ids)
+  assert.deepEqual(structuredClone(f.open.mock.calls[0].arguments[0].reparse.batch),
+    { count: 2, skipped: 1, fileTypes: ['pdf', 'md'] })
+  const config = { chunking_config: { child_chunk_size: 768 } }
+  f.open.mock.mockImplementationOnce(async () => ({ mode: 'reparse', processConfig: config }))
+  await f.submit(ids)
+  assert.deepEqual([...f.submissions[0].ids], ['pdf', 'md'])
+  assert.deepEqual(f.batchReparseKnowledge.mock.calls[0].arguments[2], config)
+})

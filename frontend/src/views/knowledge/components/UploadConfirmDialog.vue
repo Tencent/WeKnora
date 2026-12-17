@@ -2,7 +2,7 @@
   <Teleport to="body">
     <Transition name="modal">
       <div v-if="dialogVisible" class="upload-confirm-overlay">
-        <div class="upload-confirm-modal" role="dialog" :aria-label="dialogTitle">
+        <div class="upload-confirm-modal" :class="{ 'keep-each-modal': keepEach }" role="dialog" :aria-label="dialogTitle">
           <button class="close-btn" type="button" :aria-label="t('general.close')" @click="handleCancel">
             <svg width="20" height="20" viewBox="0 0 20 20" fill="currentColor" aria-hidden="true">
               <path d="M15 5L5 15M5 5L15 15" stroke="currentColor" stroke-width="2" stroke-linecap="round" />
@@ -71,10 +71,17 @@
                   </p>
                 </div>
                 <div v-else-if="mode === 'reparse' && reparsePreview" class="manual-source-panel">
-                  <p class="manual-source-title" :title="reparsePreview.fileName">
+                  <p v-if="reparsePreview.batch" class="manual-source-title">
+                    {{ t('uploadConfirm.reparseCounts', reparsePreview.batch) }}
+                  </p>
+                  <p v-else class="manual-source-title" :title="reparsePreview.fileName">
                     {{ reparsePreview.fileName || t('uploadConfirm.reparseSource') }}
                   </p>
-                  <p class="manual-source-meta">{{ t('uploadConfirm.reparseHint') }}</p>
+                  <label v-for="option in reparseOptions" :key="option.value" class="reparse-option">
+                    <input type="radio" name="reparse-source" :checked="reparseSource === option.value"
+                      @change="setReparseSource(option.value)" /> {{ option.label }}
+                  </label>
+                  <p v-if="reparsePreview.batch && !keepEach" class="manual-source-meta">{{ t('uploadConfirm.reparseSaveHint') }}</p>
                 </div>
                 <ul v-else-if="mode === 'file' && batchItemCount > 0" class="files-list">
                   <li v-for="(url, index) in localUrls" :key="`url-${url}-${index}`" class="file-item">
@@ -122,7 +129,7 @@
               </div>
             </aside>
 
-            <aside class="settings-sidebar">
+            <aside v-if="!keepEach" class="settings-sidebar">
               <div class="settings-sidebar-header">
                 <h2 class="settings-sidebar-title">{{ t('uploadConfirm.parseConfig') }}</h2>
               </div>
@@ -157,7 +164,7 @@
             </aside>
 
             <div class="config-panel">
-              <div class="content-wrapper upload-confirm-content">
+              <div v-if="!keepEach" class="content-wrapper upload-confirm-content">
                   <div v-show="activeSection === 'tags'" class="section">
                     <div class="section-content">
                       <div class="section-header">
@@ -964,8 +971,9 @@ const batchFileExts = computed(() => {
     }
   }
   if (props.mode === 'reparse') {
-    const ext = (props.reparsePreview?.fileType || '').toLowerCase()
-    if (ext) set.add(ext)
+    for (const ext of props.reparsePreview?.batch?.fileTypes ?? [props.reparsePreview?.fileType]) {
+      if (ext) set.add(ext.toLowerCase())
+    }
   }
   for (const url of localUrls.value) {
     const ext = getExtFromUrl(url)
@@ -978,7 +986,13 @@ const batchFileExts = computed(() => {
   return [...set]
 })
 
-const hasPdf = computed(() => batchFileExts.value.includes('pdf'))
+// The batch API sends one override to every document. Offer PDF-only overrides
+// for a uniform reparse only when every selected document is known to be a PDF.
+const hasPdf = computed(() => {
+  const types = props.reparsePreview?.batch?.fileTypes
+  if (props.mode === 'reparse' && types) return types.length > 0 && types.every(type => type.toLowerCase() === 'pdf')
+  return batchFileExts.value.includes('pdf')
+})
 
 const chunkingStrategyOptions = computed(() => [
   { label: t('knowledgeEditor.chunking.strategies.auto.label'), value: 'auto' },
@@ -1191,7 +1205,29 @@ function getSectionNavStatus(
   }
 }
 
+type ReparseSource = 'kb' | 'previous' | 'each'
+const reparseSource = ref<ReparseSource>('kb')
+const keepEach = computed(() => props.mode === 'reparse' && reparseSource.value === 'each')
+const reparseOptions = computed(() => {
+  const options: { value: ReparseSource; label: string }[] = [
+    { value: 'kb', label: t('uploadConfirm.reparseKb') },
+  ]
+  if (props.reparsePreview?.batch) options.unshift({ value: 'each', label: t('uploadConfirm.reparseEach') })
+  else if (props.reparsePreview?.processOverrides) options.push({ value: 'previous', label: t('uploadConfirm.reparsePrevious') })
+  return options
+})
+function setReparseSource(source: ReparseSource) {
+  reparseSource.value = source
+  imagePipelineInvalid.value = false
+  if (source === 'each') return
+  initFromKbInfo(JSON.parse(JSON.stringify(props.kbInfo)))
+  const previous = props.reparsePreview?.processOverrides
+  if (source === 'previous' && previous) applyOverridesToState(JSON.parse(JSON.stringify(previous)))
+  activeSection.value = getDefaultSection()
+}
+
 const canConfirm = computed(() => {
+  if (keepEach.value) return true
   if (props.mode === 'file' && batchItemCount.value === 0) return false
   if (props.mode === 'manual' && !props.manualPreview?.content?.trim()) return false
   if (hasImages.value) {
@@ -1276,7 +1312,7 @@ function initFromKbInfo(kb: any) {
       enableParentChild: kb.chunking_config?.enable_parent_child ?? false,
       parentChunkSize: kb.chunking_config?.parent_chunk_size || 4096,
       childChunkSize: kb.chunking_config?.child_chunk_size || 384,
-      strategy: kb.chunking_config?.strategy || 'auto',
+      strategy: kb.chunking_config?.strategy || (props.mode === 'reparse' ? 'legacy' : 'auto'),
       tokenLimit: kb.chunking_config?.token_limit || 0,
       languages: kb.chunking_config?.languages || [],
       tableMetadataInstructions: kb.chunking_config?.table_metadata_instructions || '',
@@ -1301,7 +1337,7 @@ function initFromKbInfo(kb: any) {
       language: kb.asr_config?.language || '',
     },
     questionGenerationConfig: {
-      enabled: kb.question_generation_config?.enabled ?? true,
+      enabled: kb.question_generation_config?.enabled ?? (props.mode !== 'reparse'),
       questionCount: kb.question_generation_config?.question_count || 3,
       customInstructions: kb.question_generation_config?.custom_instructions || '',
     },
@@ -1369,6 +1405,9 @@ function buildProcessOverrides(): KnowledgeProcessOverrides {
       language: state.asrConfig.language,
     },
     question_generation_config: {
+      ...(props.mode === 'reparse' && reparseSource.value === 'previous' && {
+        model_id: props.reparsePreview?.processOverrides?.question_generation_config?.model_id,
+      }),
       enabled: state.questionGenerationConfig.enabled,
       question_count: state.questionGenerationConfig.questionCount,
       custom_instructions: state.questionGenerationConfig.customInstructions,
@@ -1523,10 +1562,8 @@ watch(
     localTargetFolder.value = props.mode === 'file' ? (props.targetFolder || '') : ''
     pendingFolderPaths.value = []
     destinationPickerVisible.value = false
-    initFromKbInfo(props.kbInfo)
-    if (props.mode === 'reparse') {
-      applyOverridesToState(props.reparsePreview?.processOverrides)
-    }
+    if (props.mode === 'reparse') setReparseSource(props.reparsePreview?.batch ? 'each' : 'kb')
+    else initFromKbInfo(props.kbInfo)
     activeSection.value = getDefaultSection()
     chunkingMoreOpen.value = false
     loadModels()
@@ -1644,6 +1681,11 @@ const handleCancel = () => {
 const imagePipelineInvalid = ref(false)
 
 const handleConfirm = () => {
+  if (keepEach.value && props.reparsePreview?.batch) {
+    emit('confirm', { mode: 'reparse', reparse: props.reparsePreview })
+    emit('update:visible', false)
+    return
+  }
   if (props.mode === 'file' && batchItemCount.value === 0) {
     MessagePlugin.warning(t('uploadConfirm.noItems'))
     return
@@ -1679,6 +1721,13 @@ const handleConfirm = () => {
 </script>
 
 <style lang="less" scoped>
+.upload-confirm-modal.keep-each-modal {
+  width: min(460px, 95vw); height: auto;
+  .upload-confirm-container { flex: none; flex-direction: column; }
+  .files-panel { width: auto; max-height: none; }
+  .config-panel, .manual-source-panel, .files-list-wrap { flex: none; }
+}
+.reparse-option { display: block; margin: 8px 0; cursor: pointer; }
 // 图片属性面板（可观察属性 / OCR 触发条件 / 观察失败兜底）
 // 文案全部来自后端属性注册表（人话名 + 每个取值的含义），前端只做翻译覆盖，
 // 因此新增属性无需改这里。与知识库编辑器同款：铺在所在设置区里、不套独立底色块。
