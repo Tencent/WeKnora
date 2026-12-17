@@ -91,6 +91,8 @@ python dataset/qa_dataset.py show \
 
 从完整数据集中创建代表性样本。
 
+样本保留与所选查询关联的全部文段。每 5 个不同的关联文段会从其余文段中随机补充 1 个，数量不足时仅补充剩余的文段。补充文段不会改变相关性标注。
+
 ```bash
 python dataset/qa_dataset.py sample [选项]
 ```
