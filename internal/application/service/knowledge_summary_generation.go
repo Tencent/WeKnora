@@ -106,6 +106,9 @@ func (s *knowledgeService) ProcessSummaryGeneration(ctx context.Context, t *asyn
 			_, err = s.regenerateKnowledgeSummary(ctx, payload.KnowledgeID)
 		}
 		if err != nil {
+			if errors.Is(err, repository.ErrKnowledgeNotFound) || errors.Is(err, repository.ErrKnowledgeBaseNotFound) {
+				return nil
+			}
 			if errors.Is(err, ErrSummaryRefreshStale) {
 				logger.Infof(ctx, "Discarding stale summary refresh for knowledge %s", payload.KnowledgeID)
 				return nil
@@ -138,8 +141,8 @@ func (s *knowledgeService) ProcessSummaryGeneration(ctx context.Context, t *asyn
 		// "Terminal" is keyed on the value RETURNED to asynq, not on
 		// summaryErr: several branches record a failure on the span
 		// (summaryErr != nil) yet deliberately `return nil` so asynq does
-		// NOT retry (e.g. insufficient text content, KB/knowledge fetch
-		// failures). Those are terminal and must drain — keying on
+		// NOT retry (e.g. insufficient text content or a deleted parent).
+		// Those are terminal and must drain — keying on
 		// summaryErr would skip them and leave the row stuck in
 		// "finalizing". When we DO return an error asynq will retry, so
 		// we only drain on the final attempt.
@@ -164,10 +167,13 @@ func (s *knowledgeService) ProcessSummaryGeneration(ctx context.Context, t *asyn
 
 	// Get knowledge base
 	kb, err := s.kbService.GetKnowledgeBaseByID(ctx, payload.KnowledgeBaseID)
+	if errors.Is(err, repository.ErrKnowledgeBaseNotFound) {
+		return nil
+	}
 	if err != nil {
 		logger.Errorf(ctx, "Failed to get knowledge base: %v", err)
 		summaryErr = err
-		return nil
+		return err
 	}
 	// Capture the resolved model id on the span output the moment we
 	// know it — debugging "summary stage took 60s" benefits hugely from
@@ -185,10 +191,13 @@ func (s *knowledgeService) ProcessSummaryGeneration(ctx context.Context, t *asyn
 
 	// Get knowledge
 	knowledge, err := s.repo.GetKnowledgeByID(ctx, payload.TenantID, payload.KnowledgeID)
+	if errors.Is(err, repository.ErrKnowledgeNotFound) {
+		return nil
+	}
 	if err != nil {
 		logger.Errorf(ctx, "Failed to get knowledge: %v", err)
 		summaryErr = err
-		return nil
+		return err
 	}
 	// Short-circuit when the user cancelled parsing or the row is being deleted.
 	if knowledge != nil {
@@ -224,9 +233,15 @@ func (s *knowledgeService) ProcessSummaryGeneration(ctx context.Context, t *asyn
 	chunks, err := s.chunkService.ListChunksByKnowledgeID(ctx, payload.KnowledgeID)
 	if err != nil {
 		logger.Errorf(ctx, "Failed to get chunks: %v", err)
-		markSummaryFailed()
+		if errors.Is(err, repository.ErrChunkNotFound) || errors.Is(err, repository.ErrKnowledgeNotFound) {
+			markSummaryFailed()
+			return nil
+		}
+		if isFinalAsynqAttempt(ctx) {
+			markSummaryFailed()
+		}
 		summaryErr = err
-		return nil
+		return err
 	}
 
 	// Filter text chunks only

@@ -3,6 +3,7 @@ package service
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"os"
 	"regexp"
@@ -11,6 +12,7 @@ import (
 	"time"
 
 	"github.com/Tencent/WeKnora/internal/agent/tools"
+	"github.com/Tencent/WeKnora/internal/application/repository"
 	"github.com/Tencent/WeKnora/internal/application/service/retriever"
 	werrors "github.com/Tencent/WeKnora/internal/errors"
 	"github.com/Tencent/WeKnora/internal/logger"
@@ -168,19 +170,27 @@ func (s *knowledgeService) processQuestionGenerationForChunks(
 	}
 
 	kb, err := s.kbService.GetKnowledgeBaseByID(ctx, payload.KnowledgeBaseID)
-	if err != nil {
+	if errors.Is(err, repository.ErrKnowledgeBaseNotFound) {
 		exitStatus = "kb_not_found"
+		return nil
+	}
+	if err != nil {
+		exitStatus = "kb_read_failed"
 		logger.Errorf(ctx, "Failed to get knowledge base: %v", err)
 		qErr = err
-		return nil
+		return err
 	}
 
 	knowledge, err := s.repo.GetKnowledgeByID(ctx, payload.TenantID, payload.KnowledgeID)
-	if err != nil {
+	if errors.Is(err, repository.ErrKnowledgeNotFound) {
 		exitStatus = "knowledge_not_found"
+		return nil
+	}
+	if err != nil {
+		exitStatus = "knowledge_read_failed"
 		logger.Errorf(ctx, "Failed to get knowledge: %v", err)
 		qErr = err
-		return nil
+		return err
 	}
 	// Short-circuit when the user cancelled parsing or the row is being
 	// deleted — batched fan-out means we get this check for free on every
@@ -241,31 +251,28 @@ func (s *knowledgeService) processQuestionGenerationForChunks(
 	// neighbors so we can rebuild the same surrounding context the legacy
 	// loop used, all enriched with image OCR / caption info. A vanished
 	// chunk degrades gracefully (skipped / empty context).
-	getChunk := func(id string) *types.Chunk {
+	ids := make([]string, len(batchIDs)+2)
+	copy(ids, batchIDs)
+	ids[len(batchIDs)], ids[len(batchIDs)+1] = payload.PrevChunkID, payload.NextChunkID
+	chunks := make([]*types.Chunk, len(ids))
+	infoIDs := make([]string, 0, len(ids))
+	for i, id := range ids {
 		if id == "" {
-			return nil
+			continue
 		}
-		c, gerr := s.chunkRepo.GetChunkByID(ctx, payload.TenantID, id)
-		if gerr != nil {
-			return nil
+		chunk, err := s.chunkRepo.GetChunkByID(ctx, payload.TenantID, id)
+		if errors.Is(err, repository.ErrChunkNotFound) {
+			continue
 		}
-		return c
+		if err != nil {
+			exitStatus, qErr = "chunk_read_failed", err
+			return err
+		}
+		chunks[i] = chunk
+		infoIDs = append(infoIDs, id)
 	}
-	batchChunks := make([]*types.Chunk, len(batchIDs))
-	for i, id := range batchIDs {
-		batchChunks[i] = getChunk(id)
-	}
-	prevChunk := getChunk(payload.PrevChunkID)
-	nextChunk := getChunk(payload.NextChunkID)
-
-	infoIDs := make([]string, 0, len(batchIDs)+2)
-	infoIDs = append(infoIDs, batchIDs...)
-	if payload.PrevChunkID != "" {
-		infoIDs = append(infoIDs, payload.PrevChunkID)
-	}
-	if payload.NextChunkID != "" {
-		infoIDs = append(infoIDs, payload.NextChunkID)
-	}
+	batchChunks := chunks[:len(batchIDs)]
+	prevChunk, nextChunk := chunks[len(batchIDs)], chunks[len(batchIDs)+1]
 	imageInfoMap := searchutil.CollectImageInfoByChunkIDs(ctx, s.chunkRepo, payload.TenantID, infoIDs)
 	enrich := func(c *types.Chunk) string {
 		if c == nil {
@@ -313,7 +320,11 @@ func (s *knowledgeService) processQuestionGenerationForChunks(
 			continue
 		}
 		latestChunk, latestErr := s.chunkRepo.GetChunkByID(ctx, payload.TenantID, chunk.ID)
-		if latestErr != nil || latestChunk.ContentRevision != generationRevision {
+		if latestErr != nil && !errors.Is(latestErr, repository.ErrChunkNotFound) {
+			exitStatus, qErr = "chunk_read_failed", latestErr
+			return latestErr
+		}
+		if latestChunk == nil || latestErr != nil || latestChunk.ContentRevision != generationRevision {
 			logger.Infof(ctx, "Skipping stale generated questions for chunk %s (revision changed)", chunk.ID)
 			continue
 		}

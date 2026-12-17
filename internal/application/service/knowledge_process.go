@@ -836,6 +836,9 @@ func (s *knowledgeService) processChunks(ctx context.Context,
 		})
 		if len(imageOps) > 0 {
 			for _, op := range imageOps {
+				if err := ctx.Err(); err != nil {
+					return err // Undispatched images are backed by durable pending ops.
+				}
 				if err := dispatchImage(s.task, op); err != nil {
 					logger.Warnf(ctx, "Image task %d deferred to durable recovery: %v", op.ID, err)
 				}
@@ -1041,7 +1044,7 @@ func (s *knowledgeService) reparseKnowledge(
 	}
 
 	if versioned && inFlight && reparseAttempt > 0 {
-		s.dequeueBeforeAttempt(ctx, existing.ID, reparseAttempt)
+		s.dequeueBeforeAttempt(ctx, existing.TenantID, existing.ID, reparseAttempt)
 	}
 
 	if existing.IsManual() {
@@ -1239,7 +1242,7 @@ func resetKnowledgeForReparse(knowledge *types.Knowledge, kb *types.KnowledgeBas
 //     existing ReparseKnowledge API, which overwrites status back to pending.
 //   - Any in-flight worker reads the new status at its next checkpoint and
 //     bails (see processChunks / ProcessDocument / downstream handlers).
-//   - The asynq inspector (if available) dequeues pending / scheduled / retry
+//   - The asynq inspector (if available) schedules cleanup of queued
 //     tasks for this knowledge_id across all queues used by the pipeline
 //     and signals active workers to stop. Lite mode (no Redis) skips the
 //     dequeue step — the checkpoint-based abort is the only stop signal there.
@@ -1250,6 +1253,20 @@ func resetKnowledgeForReparse(knowledge *types.Knowledge, kb *types.KnowledgeBas
 //   - ParseStatusDeleting: a delete is in progress; cancel cannot supersede it.
 func (s *knowledgeService) CancelKnowledgeParse(
 	ctx context.Context, knowledgeID string,
+) (*types.Knowledge, error) {
+	return s.cancelKnowledgeParse(ctx, knowledgeID, nil)
+}
+
+// CancelKnowledgeParseAttempt rejects a stale runtime task selection instead
+// of cancelling a reparse that was started after the selected task.
+func (s *knowledgeService) CancelKnowledgeParseAttempt(
+	ctx context.Context, knowledgeID string, attempt int,
+) (*types.Knowledge, error) {
+	return s.cancelKnowledgeParse(ctx, knowledgeID, &attempt)
+}
+
+func (s *knowledgeService) cancelKnowledgeParse(
+	ctx context.Context, knowledgeID string, selectedAttempt *int,
 ) (*types.Knowledge, error) {
 	tenantID := ctx.Value(types.TenantIDContextKey).(uint64)
 	store, versioned := s.repo.(repository.KnowledgeIndexStore)
@@ -1263,15 +1280,40 @@ func (s *knowledgeService) CancelKnowledgeParse(
 		return nil, werrors.NewNotFoundError("knowledge not found")
 	}
 
+	// Pre-upgrade tasks carry attempt=0 in JSON and may be adopted into a
+	// numbered root span stamped with adopted_legacy=true. Reject explicit
+	// versioned parses (including attempt 1) so stale task clicks cannot cancel them.
+	if selectedAttempt != nil && *selectedAttempt != attempt {
+		adopted := false
+		if *selectedAttempt == 0 && attempt > 0 && versioned {
+			var checkErr error
+			adopted, checkErr = store.IsAdoptedLegacyAttempt(ctx, knowledgeID, attempt)
+			if checkErr != nil {
+				return nil, checkErr
+			}
+		}
+		if !adopted {
+			return nil, werrors.NewConflictError("解析任务已变更，请刷新后重试")
+		}
+	}
+
+	// Keep the cutoff from the attempt seen by CancelParse. Looking it up
+	// again in the background could cancel a newly admitted reparse.
+	cancelTasks := func() {
+		if versioned {
+			s.dequeueBeforeAttempt(ctx, tenantID, knowledgeID, attempt+1)
+		} else if cleaner, ok := s.taskInspector.(interfaces.KnowledgeTaskCleaner); ok {
+			cleaner.ScheduleKnowledgeCleanup(ctx, tenantID, map[string]int{knowledgeID: attempt + 1})
+		} else {
+			s.dequeueKnowledgeTasks(ctx, knowledgeID)
+		}
+	}
+
 	switch existing.ParseStatus {
 	case types.ParseStatusCancelled:
 		// Idempotent — still attempt the dequeue in case earlier calls
 		// raced an enqueue, but skip the row update / span close path.
-		if versioned {
-			s.dequeueBeforeAttempt(ctx, knowledgeID, attempt+1)
-		} else {
-			s.dequeueKnowledgeTasks(ctx, knowledgeID)
-		}
+		cancelTasks()
 		return existing, nil
 	case types.ParseStatusCompleted, types.ParseStatusFailed:
 		return nil, werrors.NewBadRequestError("解析已结束，无法取消")
@@ -1332,11 +1374,8 @@ func (s *knowledgeService) CancelKnowledgeParse(
 			"USER_CANCELLED", "用户已取消解析", "用户已取消解析")
 	}
 
-	// A reparse may have been admitted after CancelParse committed.
-	if versioned {
-		s.dequeueBeforeAttempt(ctx, knowledgeID, attempt+1)
-	} else {
-		s.dequeueKnowledgeTasks(ctx, knowledgeID)
+	cancelTasks()
+	if !versioned {
 		s.scrubWikiPendingIngest(ctx, existing.KnowledgeBaseID, knowledgeID, "cancel")
 	}
 	recordKBActivity(ctx, s.audit, tenantID, existing.KnowledgeBaseID, types.AuditActionKnowledgeParseCanceled,
@@ -1345,7 +1384,11 @@ func (s *knowledgeService) CancelKnowledgeParse(
 	return existing, nil
 }
 
-func (s *knowledgeService) dequeueBeforeAttempt(ctx context.Context, id string, attempt int) {
+func (s *knowledgeService) dequeueBeforeAttempt(ctx context.Context, tenantID uint64, id string, attempt int) {
+	if cleaner, ok := s.taskInspector.(interfaces.KnowledgeTaskCleaner); ok && tenantID > 0 {
+		cleaner.ScheduleKnowledgeCleanup(ctx, tenantID, map[string]int{id: attempt})
+		return
+	}
 	if inspector, ok := s.taskInspector.(interface {
 		CancelTasksBeforeAttempt(context.Context, string, int)
 	}); ok {
