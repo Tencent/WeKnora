@@ -31,7 +31,7 @@
 | `primary` | 已封窗，用主库（终态） | ❌ |
 | `dedicated` | 已启用独立库（终态） | ❌ |
 
-`000145_tenant_workspace_store`（sqlite `000059`）在加 `workspace_store_config` 的同时加 `data_store_mode` 并回填，把存量 workspace 全部置为终态，功能上线前已存在的空间默认不开放。
+`000146_tenant_workspace_store`（sqlite `000060`）在加 `workspace_store_config` 的同时加 `data_store_mode` 并回填，把存量 workspace 全部置为终态，功能上线前已存在的空间默认不开放。
 
 - **封窗**：`knowledgeBaseRepository.CreateKnowledgeBase` 在同一事务里先 `UPDATE tenants SET data_store_mode='primary' WHERE id=? AND data_store_mode IS NULL`，再插入 KB。所有建库路径（含临时 KB、评测 KB）都汇聚到这一个落点，因此"创建过"以这个标记为准，删除 KB 不会重开窗口。
 - **绑定**：`WorkspaceStoreHandler.bindLocked` 用 `WHERE ... AND data_store_mode IS NULL` 的 CAS 同时写入 `workspace_store_config`（AES-GCM 加密，`json:"-"`）和 `dedicated`。两个 CAS 更新同一行：PG 在 READ COMMITTED 下拿到行锁后重新校验谓词，SQLite 单写者，恰好一个成功。没有 KB/chunk 计数、没有 `FOR UPDATE` 手工锁、没有租户域表扫描。

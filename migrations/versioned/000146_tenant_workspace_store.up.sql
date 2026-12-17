@@ -1,4 +1,4 @@
--- Migration 000145: optional workspace-owned PostgreSQL for the knowledge
+-- Migration 000146: optional workspace-owned PostgreSQL for the knowledge
 -- content plane, plus the one-way decision about where that content lives.
 -- workspace_store_config is stored encrypted at rest by ConnectionConfig.Value
 -- (AES-GCM for password/api_key) and never returned by a JSON endpoint.
