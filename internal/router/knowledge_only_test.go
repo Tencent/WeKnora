@@ -48,6 +48,7 @@ func TestKnowledgeOnlyRoutesAndCapabilities(t *testing.T) {
 				"GET /api/v1/sessions", "GET /api/v1/agents", "GET /api/v1/skills", "GET /api/v1/automations",
 				"GET /api/v1/shared-agents", "GET /api/v1/organizations/:id/agent-shares",
 				"GET /api/v1/sessions/:id/sandbox/terminal", "POST /api/v1/local-browser/extension/authorize",
+				"GET /api/v1/sandbox-configs", "POST /api/v1/sandbox-configs/:id/skills", "GET /api/v1/me/browser",
 			} {
 				require.Equal(t, !tc.knowledgeOnly, paths[route], route)
 			}
