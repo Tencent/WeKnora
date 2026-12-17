@@ -48,6 +48,20 @@ const (
 // active two-line table header is carried onto the continuation segment so
 // every segment preserves column semantics while staying within maxRunes.
 func splitWikiContentSegments(content string, maxRunes int) []string {
+	return splitWikiSegments(content, maxRunes, false)
+}
+
+const (
+	wikiExtractionTargetRunes = 4096
+	wikiExtractionMaxRunes    = 8192
+	wikiExtractionOverlap     = 512
+)
+
+func splitWikiExtractionDocument(content string) []string {
+	return splitWikiSegments(content, wikiExtractionMaxRunes, true)
+}
+
+func splitWikiSegments(content string, maxRunes int, candidates bool) []string {
 	if maxRunes <= 0 || utf8.RuneCountInString(content) <= maxRunes {
 		return []string{content}
 	}
@@ -83,7 +97,14 @@ func splitWikiContentSegments(content string, maxRunes int) []string {
 			break
 		}
 
-		cut := chooseSegmentCut(remaining, prefixEnd)
+		heading := false
+		if candidates {
+			prefixEnd, heading = candidateBoundary(remaining, prefixEnd, carriedRunes)
+		}
+		cut := prefixEnd
+		if !heading {
+			cut = chooseSegmentCut(remaining, prefixEnd)
+		}
 		cut = pullBackBetweenTableHeaderAndSep(remaining, cut)
 		chunk := carriedHeader + remaining[:cut]
 		segments = append(segments, chunk)
@@ -98,7 +119,62 @@ func splitWikiContentSegments(content string, maxRunes int) []string {
 		}
 	}
 
+	if candidates {
+		// Apply overlap after splitting so it never shifts later boundaries.
+		for i := len(segments) - 1; i > 0; i-- {
+			prev, next := segments[i-1], segments[i]
+			if startsWikiHeading(next) || startsWithTableDataRow(next) {
+				continue
+			}
+			n := min(wikiExtractionOverlap, maxRunes-utf8.RuneCountInString(next))
+			if n <= 0 {
+				continue
+			}
+			runes := []rune(prev)
+			suffix := string(runes[max(0, len(runes)-n):])
+			if strings.ContainsAny(suffix, "|<>") || strings.ContainsAny(next[:min(len(next), 64)], "|<>") {
+				continue
+			}
+			segments[i] = suffix + next
+		}
+	}
 	return segments
+}
+
+func startsWikiHeading(s string) bool {
+	line, _, _ := strings.Cut(s, "\n")
+	line = strings.TrimSpace(line)
+	n := len(line) - len(strings.TrimLeft(line, "#"))
+	return n >= 1 && n <= 6 && n < len(line) && (line[n] == ' ' || line[n] == '\t')
+}
+
+// Prefer topic boundaries, but let a complete enriched image use the hard
+// limit when it spans the target. The common splitter handles table headers.
+func candidateBoundary(s string, limit, header int) (int, bool) {
+	target := byteOffsetAtRunes(s, wikiExtractionTargetRunes-header)
+	spans, open := findOuterImageSpans(s, limit)
+	minPos := byteOffsetAtRunes(s, wikiExtractionTargetRunes/2)
+	fence := ""
+	for pos := 0; pos <= limit; {
+		line, _, _ := strings.Cut(s[pos:], "\n")
+		trim := strings.TrimSpace(line)
+		if !posInsideAnySpan(pos, spans) && (open < 0 || pos < open) {
+			if strings.HasPrefix(trim, "```") || strings.HasPrefix(trim, "~~~") {
+				if fence == "" {
+					fence = trim[:3]
+				} else if strings.HasPrefix(trim, fence) {
+					fence = ""
+				}
+			} else if fence == "" && pos >= minPos && startsWikiHeading(line) {
+				return pos, true
+			}
+		}
+		pos += len(line) + 1
+	}
+	if posInsideAnySpan(target, spans) || open >= 0 && open < target {
+		return limit, false
+	}
+	return min(target, limit), false
 }
 
 // byteOffsetAtRunes returns the byte index after at most maxRunes runes in s.
@@ -553,7 +629,9 @@ func (s *wikiIngestService) extractCombinedAcrossSegments(
 				if err := fctx.Err(); err != nil {
 					return err
 				}
-				raw, err := fallbackOne(fctx, segContent)
+				// Stop scheduling on failure, but drain started requests before the
+				// legacy pass can coalesce with a canceled call for the same segment.
+				raw, err := fallbackOne(ctx, segContent)
 				if err != nil {
 					return err
 				}

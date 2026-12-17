@@ -78,6 +78,7 @@ func (s *wikiIngestService) extractCandidateSlugs(
 	lang string,
 	oldPageSlugs map[string]bool,
 	batchCtx *WikiBatchContext,
+	saved *wikiCandidateCheckpoint,
 ) ([]extractedItem, []extractedItem, map[string]extractedItem, error) {
 	prevSlugsText := formatPreviousSlugs(oldPageSlugs)
 	granularity := types.WikiExtractionStandard
@@ -88,10 +89,9 @@ func (s *wikiIngestService) extractCandidateSlugs(
 	}
 	granularityGuidance := agent.WikiGranularityGuidance(string(granularity))
 
-	entities, concepts, err := s.extractCombinedAcrossSegments(
-		ctx, segments, oldPageSlugs, false,
-		func(callCtx context.Context, segContent string) (string, error) {
-			raw, callErr := s.generateWithTemplate(callCtx, chatModel, agent.WikiCandidateSlugPrompt, map[string]string{
+	primary := func(callCtx context.Context, segContent string) (string, error) {
+		raw, callErr := s.generateWithTemplateResult(
+			callCtx, chatModel, agent.WikiCandidateSlugPrompt, map[string]string{
 				"Content":             segContent,
 				"Language":            lang,
 				"PreviousSlugs":       prevSlugsText,
@@ -99,12 +99,30 @@ func (s *wikiIngestService) extractCandidateSlugs(
 				"GranularityGuidance": granularityGuidance,
 				"CustomInstructions":  extractionInstructions,
 				"InstructionScope":    "wiki_extraction",
+			},
+		)
+		if callErr != nil {
+			return "", fmt.Errorf("candidate slug extraction failed: %w", callErr)
+		}
+		if isLengthStopFinishReason(raw.FinishReason) {
+			return "", fmt.Errorf("candidate extraction truncated")
+		}
+		return raw.Content, nil
+	}
+	if meter, ok := ctx.Value(wikiMeterKey{}).(wikiMeter); ok && len(meter.claims) == 1 {
+		claim := meter.claims[0]
+		signature := candidateSignature(segments, chatModel.GetModelID(), chatModel.GetModelName(), lang, prevSlugsText,
+			string(granularity), granularityGuidance, extractionInstructions, agent.WikiCandidateSlugPrompt)
+		retry := meter.batch.attempts[claim.PendingOpID] > 1
+		primary = resumeWikiCandidates(saved, signature, retry, oldPageSlugs, primary,
+			func(ctx context.Context, data json.RawMessage) error {
+				saveCtx, cancel := wikiIngestCleanupContext(ctx)
+				defer cancel()
+				return meter.batch.repo.SaveWikiCandidates(saveCtx, claim, data)
 			})
-			if callErr != nil {
-				return "", fmt.Errorf("candidate slug extraction failed: %w", callErr)
-			}
-			return raw, nil
-		},
+	}
+	entities, concepts, err := s.extractCombinedAcrossSegments(
+		ctx, segments, oldPageSlugs, false, primary,
 		func(callCtx context.Context, segContent string) (string, error) {
 			raw, callErr := s.generateWithTemplate(
 				callCtx, chatModel, agent.WikiKnowledgeExtractPrompt,

@@ -1686,7 +1686,8 @@ func (s *wikiIngestService) mapOneDocument(
 		return nil, nil, nil
 	}
 
-	segments := splitWikiContentSegments(content, maxContentForWiki)
+	segments := splitWikiExtractionDocument(content)
+	summarySegments := splitWikiContentSegments(content, maxContentForWiki)
 	logger.Infof(ctx, "wiki ingest: doc %s chunks=%d content_len(raw=%d,segments=%d)",
 		knowledgeID, len(chunks), rawRuneCount, len(segments))
 
@@ -1728,10 +1729,11 @@ func (s *wikiIngestService) mapOneDocument(
 		"old_pages":        len(oldPageSlugs),
 	})
 	extractedEntities, extractedConcepts, slugItems, err = s.extractCandidateSlugs(
-		ctx, chatModel, payload.KnowledgeBaseID, segments, lang, oldPageSlugs, batchCtx,
+		ctx, chatModel, payload.KnowledgeBaseID, segments, lang, oldPageSlugs, batchCtx, op.Candidates,
 	)
 	if err != nil {
-		if errors.Is(err, errWikiModelStopped) || ctx.Err() != nil {
+		// A whole-document fallback would discard successful siblings and bypass claim failures.
+		if errors.Is(err, errWikiCandidateCheckpoint) || errors.Is(err, errWikiModelStopped) || ctx.Err() != nil {
 			s.tracker().FailSpan(ctx, extractSpan, "EXTRACT_FAILED", err.Error(), err)
 			s.tracker().FailSpan(ctx, wikiSpan, "EXTRACT_FAILED", err.Error(), err)
 			return nil, nil, err
@@ -1799,7 +1801,7 @@ func (s *wikiIngestService) mapOneDocument(
 	// which correctly reflects their wall-clock concurrency.
 	summarySpan := s.tracker().BeginSubSpan(ctx, wikiSpan, "postprocess.wiki.summary", types.SpanKindSubSpan, types.JSONMap{
 		"content_chars":    rawRuneCount,
-		"content_segments": len(segments),
+		"content_segments": len(summarySegments),
 		"extracted_slugs":  len(summaryExtractedPages),
 	})
 	var classifySpan *Span
@@ -1815,7 +1817,7 @@ func (s *wikiIngestService) mapOneDocument(
 	go func() {
 		defer wg.Done()
 		summaryContent, summaryMergeRounds, summaryErr = s.generateDocumentSummary(
-			ctx, chatModel, segments, lang, slugListing, batchCtx,
+			ctx, chatModel, summarySegments, lang, slugListing, batchCtx,
 		)
 		if summaryErr != nil {
 			s.tracker().FailSpan(ctx, summarySpan, "SUMMARY_FAILED", summaryErr.Error(), summaryErr)
@@ -1823,7 +1825,7 @@ func (s *wikiIngestService) mapOneDocument(
 			sumLine, sumBody := splitSummaryLine(summaryContent)
 			s.tracker().EndSpan(ctx, summarySpan, types.JSONMap{
 				"chars":        utf8.RuneCountInString(summaryContent),
-				"segments":     len(segments),
+				"segments":     len(summarySegments),
 				"merge_rounds": summaryMergeRounds,
 				"summary_line": previewText(sumLine, 160),
 				"body_preview": previewText(sumBody, 320),
