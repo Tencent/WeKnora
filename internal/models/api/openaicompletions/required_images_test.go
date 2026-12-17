@@ -25,7 +25,7 @@ func imageMessage() []api.Message {
 
 func rejectingImageServer(t *testing.T, calls *atomic.Int32) *httptest.Server {
 	t.Helper()
-	return httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+	return httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
 		calls.Add(1)
 		w.WriteHeader(http.StatusBadRequest)
 		_, _ = w.Write([]byte(`{"error":{"message":"image input is not supported by this model"}}`))
