@@ -3,7 +3,6 @@ package service
 import (
 	"context"
 	"encoding/json"
-	"errors"
 	"testing"
 
 	"github.com/Tencent/WeKnora/internal/application/access"
@@ -72,7 +71,6 @@ type writeIndexSpy struct {
 	interfaces.RetrieveEngineService
 	enabled map[string]bool
 	tags    map[string]string
-	tagErr  error
 }
 
 func (*writeIndexSpy) EngineType() types.RetrieverEngineType {
@@ -89,9 +87,6 @@ func (s *writeIndexSpy) BatchUpdateChunkEnabledStatus(_ context.Context, values 
 }
 
 func (s *writeIndexSpy) BatchUpdateChunkTagID(_ context.Context, values map[string]string) error {
-	if s.tagErr != nil {
-		return s.tagErr
-	}
 	s.tags = values
 	return nil
 }
@@ -111,9 +106,7 @@ func newFAQWriteFixture(t *testing.T) *faqWriteFixture {
 	t.Helper()
 	db, err := gorm.Open(sqlite.Open("file:"+t.Name()+"?mode=memory&cache=shared"), &gorm.Config{})
 	require.NoError(t, err)
-	require.NoError(t, db.AutoMigrate(
-		&types.TaskPendingOp{}, &types.Knowledge{}, &types.Chunk{}, &types.KnowledgeTag{},
-	))
+	require.NoError(t, db.AutoMigrate(&types.Knowledge{}, &types.Chunk{}, &types.KnowledgeTag{}))
 	store := "write-store"
 	kb := &types.KnowledgeBase{ID: "kb", TenantID: 7, Type: types.KnowledgeBaseTypeFAQ, VectorStoreID: &store}
 	lookup := &writeKBLookup{kb: kb}
@@ -121,8 +114,7 @@ func newFAQWriteFixture(t *testing.T) *faqWriteFixture {
 	deletes := &writeChunkDeleter{}
 	index := &writeIndexSpy{}
 	svc := &knowledgeService{
-		taskPendingRepo: repository.NewTaskPendingOpsRepository(db),
-		kbService:       lookup, chunkRepo: chunks, chunkService: deletes,
+		kbService: lookup, chunkRepo: chunks, chunkService: deletes,
 		tagRepo: repository.NewKnowledgeTagRepository(db), repo: repository.NewKnowledgeRepository(db),
 		retrieveEngine: &fakeFanoutRegistry{byStore: map[string]interfaces.RetrieveEngineService{store: index}},
 		ownership:      &fakeOwnership{owned: map[string]uint64{store: 7}},
@@ -447,43 +439,4 @@ func TestDataSourceTagCreationReceivesOnlyItsTaskKBGrant(t *testing.T) {
 		access.RequireKBWrite(tags.ctx, &types.KnowledgeBase{ID: h.ds.KnowledgeBaseID, TenantID: h.ds.TenantID}),
 	)
 	require.Error(t, access.RequireKBWrite(tags.ctx, &types.KnowledgeBase{ID: "other", TenantID: h.ds.TenantID}))
-}
-
-func TestFAQTagRetryAfterIndexFailure(t *testing.T) {
-	for _, tc := range []struct {
-		name  string
-		want  string
-		apply func(*faqWriteFixture) error
-	}{
-		{"assign", "next", func(f *faqWriteFixture) error {
-			next := int64(12)
-			return f.svc.UpdateFAQEntryTagBatch(f.ctx, "kb", map[int64]*int64{1: &next})
-		}},
-		{"clear", "", func(f *faqWriteFixture) error {
-			return f.svc.UpdateFAQEntryTagBatch(f.ctx, "kb", map[int64]*int64{1: nil})
-		}},
-		{"single", "next", func(f *faqWriteFixture) error {
-			next := "next"
-			return f.svc.UpdateFAQEntryTag(f.ctx, "kb", "one", &next)
-		}},
-	} {
-		t.Run(tc.name, func(t *testing.T) {
-			f := newFAQWriteFixture(t)
-			db, err := f.db.DB()
-			require.NoError(t, err)
-			t.Cleanup(func() { require.NoError(t, db.Close()) })
-			f.index.tagErr = errors.New("tag index unavailable")
-			require.ErrorIs(t, tc.apply(f), f.index.tagErr)
-			committed, err := f.chunks.GetChunkByID(f.ctx, 7, "one")
-			require.NoError(t, err)
-			require.Equal(t, tc.want, committed.TagID)
-			require.Empty(t, f.index.tags)
-			f.index.tagErr = nil
-			require.NoError(t, tc.apply(f))
-			require.Equal(t, map[string]string{"one": tc.want}, f.index.tags)
-			after, err := f.chunks.GetChunkByID(f.ctx, 7, "one")
-			require.NoError(t, err)
-			require.Equal(t, committed.UpdatedAt, after.UpdatedAt, "retry should only repair the index")
-		})
-	}
 }

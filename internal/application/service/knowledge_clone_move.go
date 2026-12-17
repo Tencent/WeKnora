@@ -777,13 +777,6 @@ func (s *knowledgeService) cloneFAQKnowledgeBase(
 		return err
 	}
 	chunksToUpdate := syncPlan.Pairs
-	// A previous clone may have committed all SQL changes before its index write failed.
-	if len(syncPlan.UnchangedIDs) > 0 {
-		if err := s.syncPendingFAQFields(ctx, dstKB, syncPlan.UnchangedIDs); err != nil {
-			handleError(progress, err, "Failed to retry FAQ status sync")
-			return err
-		}
-	}
 
 	totalOperations := len(chunksToAdd) + len(chunksToDelete) + len(chunksToUpdate)
 	progress.Total = totalOperations
