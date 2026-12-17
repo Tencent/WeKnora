@@ -2,6 +2,7 @@ package interfaces
 
 import (
 	"context"
+	"time"
 
 	"github.com/Tencent/WeKnora/internal/types"
 )
@@ -81,6 +82,16 @@ type TaskInspector interface {
 	// replicas. The runtime dashboard uses them to aggregate actual cluster
 	// capacity and busy workers for each configured pool.
 	WorkerServerStats(ctx context.Context) (stats []types.WorkerServerStat, supported bool, err error)
+}
+
+// ScheduledTaskInspector reports work parked in the queue's scheduled state,
+// i.e. deliberately delayed to a future instant rather than backlogged in the
+// pending queue. It is optional: Lite mode executes inline and never
+// schedules.
+type ScheduledTaskInspector interface {
+	// ScheduledKnowledgeWork returns, per knowledge ID referenced by a
+	// scheduled per-knowledge task, the earliest instant its work is due.
+	ScheduledKnowledgeWork(ctx context.Context) (map[string]time.Time, error)
 }
 
 // KnowledgeTaskCleaner signals active workers now and drains queued deliveries

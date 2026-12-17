@@ -4,6 +4,7 @@ import (
 	"io"
 	"log"
 	"os"
+	"sort"
 	"strings"
 	"time"
 
@@ -94,8 +95,38 @@ func LoadExecutionWindowConfig() *ExecutionWindowConfig {
 	for _, queue := range queues {
 		cfg.Queues[queue] = struct{}{}
 	}
-	log.Printf("[ExecutionWindow] deferring queues %v to %s", queues, window)
 	return cfg
+}
+
+// queueNames lists the deferred queues in declaration order, for the startup
+// log line written by NewWindowedTaskEnqueuer.
+func (c *ExecutionWindowConfig) queueNames() []string {
+	ordered := append([]string{}, DefaultExecutionWindowQueues...)
+	ordered = append(ordered, sortedQueueExtras(c.Queues, DefaultExecutionWindowQueues)...)
+	names := make([]string, 0, len(c.Queues))
+	for _, queue := range ordered {
+		if _, ok := c.Queues[queue]; ok {
+			names = append(names, queue)
+		}
+	}
+	return names
+}
+
+// sortedQueueExtras returns the configured queues not present in defaults,
+// sorted for a deterministic startup log line.
+func sortedQueueExtras(queues map[string]struct{}, defaults []string) []string {
+	known := make(map[string]struct{}, len(defaults))
+	for _, queue := range defaults {
+		known[queue] = struct{}{}
+	}
+	var extras []string
+	for queue := range queues {
+		if _, ok := known[queue]; !ok {
+			extras = append(extras, queue)
+		}
+	}
+	sort.Strings(extras)
+	return extras
 }
 
 // WindowedEnqueuer defers tasks of the configured queues to the next opening
@@ -119,6 +150,7 @@ func NewWindowedTaskEnqueuer(inner *asynq.Client, cfg *ExecutionWindowConfig) in
 	if inner == nil || !cfg.Enabled() {
 		return inner
 	}
+	log.Printf("[ExecutionWindow] deferring queues %v to %s", cfg.queueNames(), cfg.Window)
 	return &WindowedEnqueuer{inner: inner, config: cfg, now: time.Now}
 }
 

@@ -263,6 +263,46 @@ func (a *asynqTaskInspector) QueuedKnowledgeIDs(_ context.Context) (map[string]s
 	return out, nil
 }
 
+// ScheduledKnowledgeWork scans the scheduled state of every queue once and
+// returns, per knowledge ID referenced by a scheduled per-knowledge task, the
+// earliest instant the task is due to run. Tasks in the pending queue are
+// backlog, not scheduled work, and are deliberately excluded: the execution
+// window parks its deferred tasks here, so this is how the document view can
+// tell "waiting for the window" from "queued behind a busy worker".
+func (a *asynqTaskInspector) ScheduledKnowledgeWork(_ context.Context) (map[string]time.Time, error) {
+	out := make(map[string]time.Time)
+	if a == nil || a.inspector == nil {
+		return out, nil
+	}
+	for _, queue := range queuesScanned {
+		for page := 1; ; page++ {
+			tasks, err := a.inspector.ListScheduledTasks(queue, asynq.PageSize(listPageSize), asynq.Page(page))
+			if err != nil {
+				if isAsynqQueueNotFound(err) {
+					break
+				}
+				return nil, fmt.Errorf("list scheduled tasks in queue %s: %w", queue, err)
+			}
+			for _, task := range tasks {
+				if _, ok := taskTypesForKnowledgeCancel[task.Type]; !ok {
+					continue
+				}
+				var probe knowledgeIDProbe
+				if json.Unmarshal(task.Payload, &probe) != nil || probe.KnowledgeID == "" || task.NextProcessAt.IsZero() {
+					continue
+				}
+				if prev, ok := out[probe.KnowledgeID]; !ok || task.NextProcessAt.Before(prev) {
+					out[probe.KnowledgeID] = task.NextProcessAt
+				}
+			}
+			if len(tasks) < listPageSize {
+				break
+			}
+		}
+	}
+	return out, nil
+}
+
 // HasQueuedDeleteTasksForKnowledge is the delete-task counterpart of
 // HasQueuedTasksForKnowledge: it matches knowledge:list_delete batch
 // payloads that still cover the knowledge ID. The housekeeping delete

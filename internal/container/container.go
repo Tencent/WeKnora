@@ -533,14 +533,18 @@ func BuildContainer(container *dig.Container) *dig.Container {
 
 	logger.Debugf(ctx, "[Container] Registering task enqueuer...")
 	must(container.Provide(router.NewAsynqController))
+	// Execution window: parsed once for the whole process. The enqueuer uses
+	// it to defer the LLM-heavy queues, and the knowledge handler uses it to
+	// report documents that are waiting for the next opening.
+	must(container.Provide(router.LoadExecutionWindowConfig))
+	must(container.Provide(executionWindowFromConfig))
 	redisAvailable := os.Getenv("REDIS_ADDR") != ""
 	if redisAvailable {
 		must(container.Provide(router.NewAsyncqClient))
-		// Execution window: when WEKNORA_ENRICHMENT_WINDOW is set, tasks of
-		// the LLM-heavy queues are deferred to the window at enqueue time.
-		// The window-aware enqueuer satisfies interfaces.TaskEnqueuer and
-		// forwards Close() to the wrapped client.
-		must(container.Provide(router.LoadExecutionWindowConfig))
+		// When WEKNORA_ENRICHMENT_WINDOW is set, tasks of the configured
+		// queues are deferred to the window at enqueue time. The window-aware
+		// enqueuer satisfies interfaces.TaskEnqueuer and forwards Close() to
+		// the wrapped client.
 		must(container.Provide(router.NewWindowedTaskEnqueuer))
 		must(container.Invoke(registerTaskEnqueuerCleanup))
 		// Dedicated pools guarantee capacity for each stage. The shared pool
@@ -1993,6 +1997,16 @@ func registerDuckDBCleanup(duckDB *sql.DB, cleaner interfaces.ResourceCleaner) {
 	cleaner.RegisterWithName("DuckDB", func() error {
 		return duckDB.Close()
 	})
+}
+
+// executionWindowFromConfig exposes the parsed execution window to handlers.
+// A zero window (feature unconfigured) is returned as a disabled value rather
+// than nil so consumers never have to branch on absence.
+func executionWindowFromConfig(cfg *router.ExecutionWindowConfig) *types.ExecutionWindow {
+	if cfg == nil || cfg.Window == nil {
+		return &types.ExecutionWindow{}
+	}
+	return cfg.Window
 }
 
 func registerTaskEnqueuerCleanup(enqueuer interfaces.TaskEnqueuer, cleaner interfaces.ResourceCleaner) {

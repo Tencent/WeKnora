@@ -65,6 +65,10 @@ type HousekeepingService struct {
 	queuedMu  sync.Mutex
 	queuedIDs map[string]struct{}
 	queuedAt  time.Time
+
+	scheduledMu   sync.Mutex
+	scheduledWork map[string]time.Time
+	scheduledAt   time.Time
 }
 
 // queuedProbeTTL bounds how often QueuedWork and the sweep rescan the queue;
@@ -857,6 +861,31 @@ func (h *HousekeepingService) queuedSnapshot(ctx context.Context) (map[string]st
 	}
 	h.queuedIDs, h.queuedAt = ids, time.Now()
 	return ids, nil
+}
+
+// ScheduledWork reports, per knowledge ID, the instant its work parked in the
+// scheduled queue state is due to run (the execution window defers enrichment
+// tasks this way). Rows absent from the map have no scheduled work. Backends
+// without scheduled-state inspection — Lite mode, or an inspector that does
+// not implement interfaces.ScheduledTaskInspector — answer an empty map.
+// One scan serves every caller for queuedProbeTTL; a failed scan is not
+// cached.
+func (h *HousekeepingService) ScheduledWork(ctx context.Context) (map[string]time.Time, error) {
+	probe, ok := h.inspector.(interfaces.ScheduledTaskInspector)
+	if !ok {
+		return nil, nil
+	}
+	h.scheduledMu.Lock()
+	defer h.scheduledMu.Unlock()
+	if h.scheduledWork != nil && time.Since(h.scheduledAt) < queuedProbeTTL {
+		return h.scheduledWork, nil
+	}
+	work, err := probe.ScheduledKnowledgeWork(ctx)
+	if err != nil {
+		return nil, fmt.Errorf("scheduled work probe: %w", err)
+	}
+	h.scheduledWork, h.scheduledAt = work, time.Now()
+	return work, nil
 }
 
 // rearmWikiTriggers enqueues one wiki ingest trigger per KB whose stale rows
