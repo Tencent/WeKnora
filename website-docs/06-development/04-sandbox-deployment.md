@@ -25,7 +25,7 @@ Docker 后端默认关闭。系统管理员在「系统设置 → 网络安全�
 
 | 配置 | 默认值或要求 |
 | --- | --- |
-| daemon 地址 | 留空时检测 `DOCKER_HOST` 或当前 Docker context；远端使用 `tcp://host:2376` |
+| daemon 地址 | 留空时检测 `DOCKER_HOST` 或当前 Docker context；远端使用 `tcp://host:2376`；app 直接运行在 Windows 上时，本机 daemon 是 `npipe:////./pipe/docker_engine`，只接受本机管道 |
 | TLS 证书目录 | 远端 TCP 必填，app 可读的目录中包含 `ca.pem`、`cert.pem`、`key.pem` |
 | CPU / 内存 / PID | 默认 2 核 / 2 GiB / 512 进程 |
 | 空闲 TTL | 默认 1800 秒 |
