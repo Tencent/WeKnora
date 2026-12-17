@@ -2,14 +2,7 @@ import { createI18n } from 'vue-i18n'
 import { seedEmbedLocaleMessages, syncEmbedSharedLocale } from './index.ts'
 import { pluralRules } from './pluralizationRules.ts'
 
-export const SUPPORTED_LOCALES = [
-  'zh-CN',
-  'zh-TW',
-  'en-US',
-  'ko-KR',
-  'ja-JP',
-  'ru-RU',
-] as const
+export const SUPPORTED_LOCALES = ['zh-CN'] as const
 
 export type EmbedLocale = (typeof SUPPORTED_LOCALES)[number]
 
@@ -19,32 +12,10 @@ type EmbedLocaleModule = { default: Record<string, unknown> }
 
 const EMBED_LOCALE_LOADERS: Record<EmbedLocale, () => Promise<EmbedLocaleModule>> = {
   'zh-CN': () => import('./locales/embed/zh-CN.ts'),
-  'zh-TW': () => import('./locales/embed/zh-TW.ts'),
-  'en-US': () => import('./locales/embed/en-US.ts'),
-  'ko-KR': () => import('./locales/embed/ko-KR.ts'),
-  'ja-JP': () => import('./locales/embed/ja-JP.ts'),
-  'ru-RU': () => import('./locales/embed/ru-RU.ts'),
 }
 
-export function normalizeEmbedLocale(raw?: string | null): EmbedLocale {
-  const value = (raw || '').trim()
-  if ((SUPPORTED_LOCALES as readonly string[]).includes(value)) {
-    return value as EmbedLocale
-  }
-  const lower = value.toLowerCase()
-  if (
-    lower === 'zh-tw' ||
-    lower === 'zh-hk' ||
-    lower === 'zh-mo' ||
-    lower.startsWith('zh-hant')
-  ) {
-    return 'zh-TW'
-  }
-  if (lower.startsWith('zh')) return 'zh-CN'
-  if (lower.startsWith('en')) return 'en-US'
-  if (lower.startsWith('ko')) return 'ko-KR'
-  if (lower.startsWith('ja')) return 'ja-JP'
-  if (lower.startsWith('ru')) return 'ru-RU'
+export function normalizeEmbedLocale(_raw?: string | null): EmbedLocale {
+  // 内嵌页面同样仅提供简体中文。
   return 'zh-CN'
 }
 
@@ -79,7 +50,7 @@ const initialLocale = resolveInitialEmbedLocale()
 const i18n = createI18n({
   legacy: false,
   locale: initialLocale,
-  fallbackLocale: 'en-US',
+  fallbackLocale: 'zh-CN',
   globalInjection: true,
   pluralRules,
   warnHtmlMessage: false,

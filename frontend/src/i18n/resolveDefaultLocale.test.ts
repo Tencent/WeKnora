@@ -1,20 +1,18 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
 
-import { BUILT_IN_DEFAULT, resolveDefaultLocale } from './resolveDefaultLocale.ts'
+import { BUILT_IN_DEFAULT, SUPPORTED_LOCALES, resolveDefaultLocale } from './resolveDefaultLocale.ts'
 
-test('resolveDefaultLocale prefers runtime over build-time default', () => {
-  assert.equal(resolveDefaultLocale('en-US', 'ru-RU'), 'en-US')
+test('only Simplified Chinese is supported', () => {
+  assert.deepEqual([...SUPPORTED_LOCALES], ['zh-CN'])
+  assert.equal(BUILT_IN_DEFAULT, 'zh-CN')
 })
 
-test('resolveDefaultLocale falls back to build-time then built-in default', () => {
-  assert.equal(resolveDefaultLocale('', 'ko-KR'), 'ko-KR')
-  assert.equal(resolveDefaultLocale('', 'ja-JP'), 'ja-JP')
-  assert.equal(resolveDefaultLocale(undefined, undefined), BUILT_IN_DEFAULT)
-})
-
-test('resolveDefaultLocale trims whitespace around supported tags', () => {
-  assert.equal(resolveDefaultLocale(' en-US '), 'en-US')
+test('resolveDefaultLocale ignores runtime and build-time language settings', () => {
+  assert.equal(resolveDefaultLocale('zh-CN', 'zh-CN'), 'zh-CN')
+  assert.equal(resolveDefaultLocale('en-US', 'ru-RU'), 'zh-CN')
+  assert.equal(resolveDefaultLocale('', 'ja-JP'), 'zh-CN')
+  assert.equal(resolveDefaultLocale(undefined, undefined), 'zh-CN')
 })
 
 test('resolveDefaultLocale rejects unknown values', () => {

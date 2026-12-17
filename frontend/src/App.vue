@@ -14,30 +14,16 @@ import { useRoleLabel } from '@/composables/useRoleLabel'
 import { notifyLoginSuccess } from '@/utils/loginNotify'
 import { renderWorkspaceNotifyContent } from '@/utils/workspaceNotifyContent'
 
-// TDesign locale configs
-import enUSConfig from 'tdesign-vue-next/esm/locale/en_US'
+// TDesign 界面仅使用简体中文语言包
 import zhCNConfig from 'tdesign-vue-next/esm/locale/zh_CN'
-import koKRConfig from 'tdesign-vue-next/esm/locale/ko_KR'
-import jaJPConfig from 'tdesign-vue-next/esm/locale/ja_JP'
-import ruRUConfig from 'tdesign-vue-next/esm/locale/ru_RU'
-import zhTWConfig from 'tdesign-vue-next/esm/locale/zh_TW'
 
-const { locale, t, tm } = useI18n()
+const { t, tm } = useI18n()
 const { formatRole, roleIcon } = useRoleLabel()
 const router = useRouter()
 const authStore = useAuthStore()
 const settingsStore = useSettingsStore()
 
-const tdLocaleMap: Record<string, object> = {
-  'en-US': enUSConfig,
-  'zh-CN': zhCNConfig,
-  'zh-TW': zhTWConfig,
-  'ko-KR': koKRConfig,
-  'ja-JP': jaJPConfig,
-  'ru-RU': ruRUConfig,
-}
-
-const tdGlobalConfig = computed(() => tdLocaleMap[locale.value] || enUSConfig)
+const tdGlobalConfig = computed(() => zhCNConfig)
 
 const decodeOIDCResult = (encoded: string) => {
   const normalized = encoded.replace(/-/g, '+').replace(/_/g, '/')

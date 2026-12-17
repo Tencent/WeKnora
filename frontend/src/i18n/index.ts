@@ -4,14 +4,7 @@ import { isEmbedPage } from '../utils/authRefresh.ts'
 import { pluralRules } from './pluralizationRules.ts'
 import { BUILT_IN_DEFAULT, resolveDefaultLocale } from './resolveDefaultLocale.ts'
 
-export const SUPPORTED_MAIN_LOCALES = [
-  'zh-CN',
-  'zh-TW',
-  'en-US',
-  'ru-RU',
-  'ko-KR',
-  'ja-JP',
-] as const
+export const SUPPORTED_MAIN_LOCALES = ['zh-CN'] as const
 
 export type SupportedMainLocale = (typeof SUPPORTED_MAIN_LOCALES)[number]
 
@@ -19,32 +12,10 @@ type LocaleModule = { default: Record<string, unknown> }
 
 const LOCALE_LOADERS: Record<SupportedMainLocale, () => Promise<LocaleModule>> = {
   'zh-CN': () => import('./locales/zh-CN.ts'),
-  'zh-TW': () => import('./locales/zh-TW.ts'),
-  'en-US': () => import('./locales/en-US.ts'),
-  'ru-RU': () => import('./locales/ru-RU.ts'),
-  'ko-KR': () => import('./locales/ko-KR.ts'),
-  'ja-JP': () => import('./locales/ja-JP.ts'),
 }
 
-export function normalizeMainLocale(raw?: string | null): SupportedMainLocale {
-  const trimmed = raw?.trim() ?? ''
-  if ((SUPPORTED_MAIN_LOCALES as readonly string[]).includes(trimmed)) {
-    return trimmed as SupportedMainLocale
-  }
-  const lower = trimmed.toLowerCase()
-  if (
-    lower === 'zh-tw' ||
-    lower === 'zh-hk' ||
-    lower === 'zh-mo' ||
-    lower.startsWith('zh-hant')
-  ) {
-    return 'zh-TW'
-  }
-  if (lower.startsWith('zh')) return 'zh-CN'
-  if (lower.startsWith('en')) return 'en-US'
-  if (lower.startsWith('ru')) return 'ru-RU'
-  if (lower.startsWith('ko')) return 'ko-KR'
-  if (lower.startsWith('ja')) return 'ja-JP'
+export function normalizeMainLocale(_raw?: string | null): SupportedMainLocale {
+  // 仅提供简体中文界面。
   return BUILT_IN_DEFAULT as SupportedMainLocale
 }
 

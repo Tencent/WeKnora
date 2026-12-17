@@ -7,7 +7,7 @@ import { runInNewContext } from 'node:vm'
 import * as vue from 'vue'
 import * as vueI18n from 'vue-i18n'
 import { createI18n } from 'vue-i18n'
-import enUS from '../../../i18n/locales/en-US'
+import zhCN from '../../../i18n/locales/zh-CN'
 import * as files from '../../../utils/files.ts'
 import * as referenceSources from '../../../utils/referenceSources.ts'
 import * as processingStall from '../../../utils/knowledgeProcessingStall.ts'
@@ -138,7 +138,7 @@ function mountView(file: URL, props: Record<string, unknown>) {
     moveSubmitting: false,
     ...props,
   } as any)
-  app.use(createI18n({ legacy: false, locale: 'en-US', messages: { 'en-US': enUS } }))
+  app.use(createI18n({ legacy: false, locale: 'zh-CN', messages: { 'zh-CN': zhCN } }))
   for (const name of [
     't-icon',
     't-checkbox',

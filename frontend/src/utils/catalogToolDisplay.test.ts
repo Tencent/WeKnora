@@ -36,7 +36,8 @@ test('operation titles follow the UI locale for live events, history, and status
     assert.match(getCatalogToolTitle(global.t, { ...event, ...status }), /获取模型列表/)
   }
   global.locale.value = 'en-US'
-  assert.equal(getCatalogToolTitle(global.t, event), 'Run operation：List models')
+  // 仅提供简体中文，切换到其他语言时仍回退为中文文案。
+  assert.equal(getCatalogToolTitle(global.t, event), '执行操作：获取模型列表')
   assert.equal(getOperationLabel(global.t, 'future.unknown'), 'future.unknown')
   assert.equal(getOperationLabel(global.t, ''), '')
   assert.equal(event.arguments.operation, 'model.list')

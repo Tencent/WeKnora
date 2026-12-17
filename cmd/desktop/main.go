@@ -14,6 +14,7 @@ import (
 	"os"
 	"os/signal"
 	"path/filepath"
+	goruntime "runtime"
 	"strconv"
 	"strings"
 	"syscall"
@@ -29,11 +30,13 @@ import (
 
 	"github.com/Tencent/WeKnora/internal/config"
 	"github.com/Tencent/WeKnora/internal/container"
+	"github.com/Tencent/WeKnora/internal/envfile"
 	"github.com/Tencent/WeKnora/internal/handler"
 	"github.com/Tencent/WeKnora/internal/logger"
 	"github.com/Tencent/WeKnora/internal/runtime"
 	"github.com/Tencent/WeKnora/internal/stream"
 	"github.com/Tencent/WeKnora/internal/types/interfaces"
+	_ "github.com/Tencent/WeKnora/internal/wincompat"
 	wailsruntime "github.com/wailsapp/wails/v2/pkg/runtime"
 )
 
@@ -204,6 +207,8 @@ func main() {
 	if err := loadDesktopEnv(configRoot, hasConfigRoot); err != nil {
 		panic(err)
 	}
+	// 桌面版始终是 Lite：补齐 Lite 内置默认配置（SQLite/本地存储/内存流等）。
+	envfile.ApplyLiteDefaults()
 	// wails dev picks up the repo .env, which may ask for Redis streams
 	// without REDIS_ADDR. go-redis then dials localhost:6379 and aborts
 	// startup. Lite has no Redis; keep the in-memory stream manager.
@@ -228,6 +233,10 @@ func main() {
 	// instead of warning about a key the desktop is about to create.
 	if err := ensureDesktopSigningKey(); err != nil {
 		panic(fmt.Sprintf("initialize desktop signing key: %v", err))
+	}
+	// 确保 SYSTEM_AES_KEY / JWT_SECRET 已持久化，重启后已加密数据与登录态仍可用。
+	if err := envfile.EnsureLiteSecrets(); err != nil {
+		panic(fmt.Sprintf("initialize lite secrets: %v", err))
 	}
 	runtime.LogStartupEnv(context.Background())
 	// Refuse to boot on a set-but-invalid SYSTEM_AES_KEY rather than
@@ -438,6 +447,25 @@ func main() {
 }
 
 func configureDesktopStorage(execPath string) {
+	// Windows 桌面版：安装目录（如 Program Files）通常不可写，
+	// 把相对/默认的数据库路径重定向到用户配置目录。
+	if goruntime.GOOS == "windows" {
+		configDir, err := os.UserConfigDir()
+		if err != nil {
+			logger.Warnf(context.Background(), "Failed to resolve user config dir: %v", err)
+			return
+		}
+		dbPath := strings.TrimSpace(os.Getenv("DB_PATH"))
+		if dbPath == "" || !filepath.IsAbs(dbPath) {
+			dbPath = filepath.Join(configDir, "WeKnora Lite", "data", "weknora.db")
+		}
+		if err := os.MkdirAll(filepath.Dir(dbPath), 0o755); err != nil {
+			logger.Warnf(context.Background(), "Failed to create desktop DB directory %s: %v", filepath.Dir(dbPath), err)
+			return
+		}
+		_ = os.Setenv("DB_PATH", dbPath)
+		return
+	}
 	if execPath == "" || !strings.Contains(execPath, ".app/Contents/MacOS") {
 		return
 	}

@@ -2,16 +2,11 @@ import assert from 'node:assert/strict'
 import test from 'node:test'
 import { readFileSync } from 'node:fs'
 
-import enUS from '../../../i18n/locales/en-US.ts'
-import jaJP from '../../../i18n/locales/ja-JP.ts'
-import koKR from '../../../i18n/locales/ko-KR.ts'
-import ruRU from '../../../i18n/locales/ru-RU.ts'
 import zhCN from '../../../i18n/locales/zh-CN.ts'
-import zhTW from '../../../i18n/locales/zh-TW.ts'
 
 const manager = readFileSync(new URL('./FAQEntryManager.vue', import.meta.url), 'utf8')
 const batchBar = readFileSync(new URL('./FAQBatchBar.vue', import.meta.url), 'utf8')
-const locales = [zhCN, zhTW, enUS, koKR, jaJP, ruRU]
+const locales = [zhCN]
 
 test('FAQ 批量操作通过组件事件直接连接，不再依赖全局事件', () => {
   assert.match(manager, /import FAQBatchBar from '\.\/FAQBatchBar\.vue'/)
@@ -44,7 +39,7 @@ test('危险操作需要确认，所有批量请求都防止重复提交', () =>
   assert.match(manager, /finally \{\s*batchStatusAction\.value = null\s*\}/)
 })
 
-test('所有支持的语言都包含 FAQ 批量操作文案', () => {
+test('简体中文语言包包含 FAQ 批量操作文案', () => {
   const requiredKeys = [
     'batchEnable',
     'batchDisable',

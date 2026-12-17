@@ -6,29 +6,6 @@
     </div>
 
     <div class="settings-group">
-      <!-- 语言选择 -->
-      <div class="setting-row">
-        <div class="setting-info">
-          <label>{{ $t('language.language') }}</label>
-          <p class="desc">{{ $t('language.languageDescription') }}</p>
-        </div>
-        <div class="setting-control">
-          <t-select
-            v-model="localLanguage"
-            :placeholder="$t('language.selectLanguage')"
-            @change="handleLanguageChange"
-            style="width: 280px;"
-          >
-            <t-option value="zh-CN" :label="$t('language.zhCN')">{{ $t('language.zhCN') }}</t-option>
-            <t-option value="zh-TW" :label="$t('language.zhTW')">{{ $t('language.zhTW') }}</t-option>
-            <t-option value="en-US" :label="$t('language.enUS')">{{ $t('language.enUS') }}</t-option>
-            <t-option value="ru-RU" :label="$t('language.ruRU')">{{ $t('language.ruRU') }}</t-option>
-            <t-option value="ko-KR" :label="$t('language.koKR')">{{ $t('language.koKR') }}</t-option>
-            <t-option value="ja-JP" :label="$t('language.jaJP')">{{ $t('language.jaJP') }}</t-option>
-          </t-select>
-        </div>
-      </div>
-
       <!-- 主题设置 -->
       <div class="setting-row">
         <div class="setting-info">
@@ -142,10 +119,8 @@
 </template>
 
 <script setup lang="ts">
-import { ref, onMounted, computed, watch } from 'vue'
-import { MessagePlugin } from 'tdesign-vue-next'
+import { ref, computed, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
-import { normalizeMainLocale, setI18nLanguage } from '@/i18n'
 import { useSettingsStore } from '@/stores/settings'
 import { useAuthStore } from '@/stores/auth'
 import { useTheme, type ThemeMode } from '@/composables/useTheme'
@@ -161,7 +136,7 @@ import {
   type FontSizeKey,
 } from '@/composables/useFont'
 
-const { t, locale } = useI18n()
+const { t } = useI18n()
 const settingsStore = useSettingsStore()
 const authStore = useAuthStore()
 const { currentTheme, setTheme } = useTheme()
@@ -175,14 +150,12 @@ const {
 } = useFont()
 
 // 本地状态
-const localLanguage = ref(locale.value || 'zh-CN')
 const localTheme = ref<ThemeMode>(currentTheme.value)
 const localSansFont = ref<FontKey>(currentSans.value)
 const localMonoFont = ref<MonoFontKey>(currentMono.value)
 const localFontSize = ref<FontSizeKey>(currentSize.value)
 
 // Keep the form in sync if preferences change externally (e.g. on user switch).
-watch(locale, (val) => { if (val) localLanguage.value = val })
 watch(currentTheme, (val) => { localTheme.value = val })
 watch(currentSans, (val) => { localSansFont.value = val })
 watch(currentMono, (val) => { localMonoFont.value = val })
@@ -224,37 +197,6 @@ const isAutoCheckUpdateEnabled = computed({
     }
   }
 })
-
-// 初始化加载
-onMounted(async () => {
-  // 从 localStorage 加载语言设置
-  const savedLocale = localStorage.getItem('locale')
-  if (savedLocale) {
-    try {
-      localLanguage.value = await setI18nLanguage(savedLocale)
-    } catch {
-      localLanguage.value = locale.value
-    }
-  } else {
-    localLanguage.value = locale.value
-  }
-})
-
-// 处理语言变化
-const handleLanguageChange = async () => {
-  const requested = normalizeMainLocale(localLanguage.value)
-  try {
-    const applied = await setI18nLanguage(requested)
-    localLanguage.value = applied
-    if (applied === requested) {
-      MessagePlugin.success(t('language.languageSaved'))
-    }
-  } catch (err) {
-    localLanguage.value = locale.value
-    console.error('[WeKnora] Failed to switch language:', err)
-    MessagePlugin.error(t('common.failed'))
-  }
-}
 
 // 处理主题变化
 const handleThemeChange = (val: ThemeMode) => {

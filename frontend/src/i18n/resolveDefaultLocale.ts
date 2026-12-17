@@ -1,18 +1,13 @@
-export const SUPPORTED_LOCALES = ['zh-CN', 'zh-TW', 'en-US', 'ru-RU', 'ko-KR', 'ja-JP'] as const
+export const SUPPORTED_LOCALES = ['zh-CN'] as const
 export type SupportedLocale = (typeof SUPPORTED_LOCALES)[number]
 
 export const BUILT_IN_DEFAULT: SupportedLocale = 'zh-CN'
 
-function isSupportedLocale(value: string): value is SupportedLocale {
-  return (SUPPORTED_LOCALES as readonly string[]).includes(value)
-}
-
 /** Resolve deployment default locale before any user preference is applied. */
 export function resolveDefaultLocale(
-  runtimeLocale?: string | null,
-  buildTimeLocale?: string | null,
+  _runtimeLocale?: string | null,
+  _buildTimeLocale?: string | null,
 ): SupportedLocale {
-  const raw = runtimeLocale || buildTimeLocale || BUILT_IN_DEFAULT
-  const candidate = typeof raw === 'string' ? raw.trim() : BUILT_IN_DEFAULT
-  return isSupportedLocale(candidate) ? candidate : BUILT_IN_DEFAULT
+  // Windows Lite 中文版仅提供简体中文界面，忽略任何其他语言配置。
+  return BUILT_IN_DEFAULT
 }

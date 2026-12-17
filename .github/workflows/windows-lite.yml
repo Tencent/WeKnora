@@ -1,0 +1,111 @@
+name: Windows Lite
+
+on:
+  push:
+    branches: [main, lite-win-cn]
+  pull_request:
+  workflow_dispatch:
+
+concurrency:
+  group: windows-lite-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  GO_VERSION: "1.26"
+  NODE_VERSION: "22"
+
+jobs:
+  package:
+    name: 构建并打包 Windows Lite
+    runs-on: windows-latest
+    env:
+      CGO_ENABLED: "1"
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-go@v5
+        with:
+          go-version: ${{ env.GO_VERSION }}
+          cache: true
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: ${{ env.NODE_VERSION }}
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
+
+      - name: 构建并打包
+        shell: pwsh
+        run: ./scripts/win/package.ps1
+
+      - name: 冒烟验证
+        shell: pwsh
+        run: ./scripts/win/verify.ps1 -SkipBuild
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: WeKnora-lite-windows
+          path: |
+            dist/WeKnora-lite_*.zip
+            dist/WeKnora-lite_*.zip.sha256
+          retention-days: 7
+
+  desktop:
+    name: 构建 Windows 桌面版安装包
+    runs-on: windows-latest
+    env:
+      CGO_ENABLED: "1"
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-go@v5
+        with:
+          go-version: ${{ env.GO_VERSION }}
+          cache: true
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: ${{ env.NODE_VERSION }}
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
+
+      - name: 安装 Wails CLI
+        run: go install github.com/wailsapp/wails/v2/cmd/wails@latest
+
+      - name: 安装 NSIS
+        run: choco install nsis -y --no-progress
+
+      - name: 构建前端与静态资源
+        shell: pwsh
+        run: ./scripts/win/build.ps1
+
+      - name: 构建桌面版安装包
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = "Stop"
+          $version = (Get-Content VERSION -Raw).Trim()
+          $commit = (git rev-parse --short HEAD).Trim()
+          $buildTime = [DateTime]::UtcNow.ToString("yyyy-MM-ddTHH:mm:ssZ")
+          $goVersion = (go env GOVERSION).Trim()
+          $ldflags = "-X github.com/Tencent/WeKnora/internal/handler.Version=$version" +
+            " -X github.com/Tencent/WeKnora/internal/handler.Edition=lite" +
+            " -X github.com/Tencent/WeKnora/internal/handler.CommitID=$commit" +
+            " -X github.com/Tencent/WeKnora/internal/handler.BuildTime=$buildTime" +
+            " -X github.com/Tencent/WeKnora/internal/handler.GoVersion=$goVersion" +
+            " -X google.golang.org/protobuf/reflect/protoregistry.conflictPolicy=warn"
+          $cgoDir = (Resolve-Path "dist/.cgo").Path -replace '\\', '/'
+          $env:CGO_CFLAGS = "-Wno-deprecated-declarations -I$cgoDir"
+          $env:GOLANG_PROTOBUF_REGISTRATION_CONFLICT = "warn"
+          Push-Location cmd/desktop
+          try {
+            wails build -clean -tags "desktop,sqlite_fts5,production" -platform windows/amd64 -nsis -ldflags $ldflags -o "WeKnora Lite"
+            if ($LASTEXITCODE -ne 0) { throw "wails 构建失败" }
+          } finally {
+            Pop-Location
+          }
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: WeKnora-Lite-Desktop-windows-amd64
+          path: cmd/desktop/build/bin/*installer.exe
+          retention-days: 7

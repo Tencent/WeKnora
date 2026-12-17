@@ -19,16 +19,12 @@ import (
 	websitedocs "github.com/Tencent/WeKnora/website-docs"
 )
 
-// Categories are the documentation's sidebar groups, in site order. They
-// mirror the sections list in website-docs/.vitepress/config.mts.
+// Categories 是内置中文手册的章节目录顺序。
 var Categories = []Category{
 	{Dir: "01-getting-started", Label: "快速开始"},
-	{Dir: "02-architecture", Label: "架构"},
 	{Dir: "03-features", Label: "功能模块"},
 	{Dir: "04-api", Label: "API 参考"},
-	{Dir: "05-clients", Label: "客户端"},
 	{Dir: "06-development", Label: "开发指南"},
-	{Dir: "07-releases", Label: "版本发布"},
 }
 
 // Category is one sidebar group.

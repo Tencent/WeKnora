@@ -16,25 +16,14 @@ import embedI18n, {
 import {
   LOCALE_BUNDLES,
   collectLocaleKeys,
-  diffLocaleKeys,
   findAllLocaleMessageCompileErrors,
 } from './localeKeyAudit.ts'
-import embedEnUS from './locales/embed/en-US.ts'
-import embedJaJP from './locales/embed/ja-JP.ts'
-import embedKoKR from './locales/embed/ko-KR.ts'
-import embedRuRU from './locales/embed/ru-RU.ts'
 import embedZhCN from './locales/embed/zh-CN.ts'
-import embedZhTW from './locales/embed/zh-TW.ts'
 
 const I18N_DIR = dirname(fileURLToPath(import.meta.url))
 
 const EMBED_BUNDLES: Record<EmbedLocale, Record<string, unknown>> = {
   'zh-CN': embedZhCN,
-  'zh-TW': embedZhTW,
-  'en-US': embedEnUS,
-  'ko-KR': embedKoKR,
-  'ja-JP': embedJaJP,
-  'ru-RU': embedRuRU,
 }
 
 const EXPECTED_CONVERSATION_TIME_KEYS = [
@@ -73,8 +62,8 @@ const ADMIN_ONLY_EMBED_PUBLISH_KEYS = [
   'webhookUrl',
 ] as const
 
-test('supported embed locales include zh-CN, zh-TW, en-US, ko-KR, ja-JP, ru-RU', () => {
-  assert.deepEqual([...SUPPORTED_LOCALES].sort(), ['en-US', 'ja-JP', 'ko-KR', 'ru-RU', 'zh-CN', 'zh-TW'].sort())
+test('supported embed locales only include zh-CN', () => {
+  assert.deepEqual([...SUPPORTED_LOCALES], ['zh-CN'])
 })
 
 test('embed i18n entry lazily loads slim per-locale bundles without static bundling', () => {
@@ -93,35 +82,22 @@ test('embed i18n entry lazily loads slim per-locale bundles without static bundl
   }
 })
 
-test('embed locale bundles have exact key parity and exclude admin-only embedPublish keys', () => {
-  const referenceKeys = collectLocaleKeys(EMBED_BUNDLES['en-US'])
-  const mismatches: string[] = []
-
-  for (const locale of SUPPORTED_LOCALES) {
-    const keys = collectLocaleKeys(EMBED_BUNDLES[locale])
-    if (locale !== 'en-US') {
-      const { missing, extra } = diffLocaleKeys(referenceKeys, keys)
-      for (const key of missing) mismatches.push(`${locale}: missing ${key}`)
-      for (const key of extra) mismatches.push(`${locale}: extra ${key}`)
-    }
-
-    const embedPublish = EMBED_BUNDLES[locale].embedPublish as Record<string, unknown>
-    for (const adminKey of ADMIN_ONLY_EMBED_PUBLISH_KEYS) {
-      assert.equal(
-        Object.prototype.hasOwnProperty.call(embedPublish, adminKey),
-        false,
-        `${locale} embed bundle must not contain admin-only key embedPublish.${adminKey}`,
-      )
-      // Admin console still keeps these keys in the main locale bundles.
-      assert.equal(
-        typeof (LOCALE_BUNDLES[locale].embedPublish as Record<string, unknown>)[adminKey],
-        'string',
-        `main locale ${locale} must preserve admin key embedPublish.${adminKey}`,
-      )
-    }
+test('embed locale bundles exclude admin-only embedPublish keys', () => {
+  const embedPublish = EMBED_BUNDLES['zh-CN'].embedPublish as Record<string, unknown>
+  for (const adminKey of ADMIN_ONLY_EMBED_PUBLISH_KEYS) {
+    assert.equal(
+      Object.prototype.hasOwnProperty.call(embedPublish, adminKey),
+      false,
+      `zh-CN embed bundle must not contain admin-only key embedPublish.${adminKey}`,
+    )
+    // Admin console still keeps these keys in the main locale bundle.
+    assert.equal(
+      typeof (LOCALE_BUNDLES['zh-CN'].embedPublish as Record<string, unknown>)[adminKey],
+      'string',
+      `main locale zh-CN must preserve admin key embedPublish.${adminKey}`,
+    )
   }
 
-  assert.deepEqual(mismatches, [], mismatches.slice(0, 20).join('\n'))
   assert.deepEqual(
     findAllLocaleMessageCompileErrors(EMBED_BUNDLES),
     [],
@@ -177,7 +153,7 @@ function collectEmbedTransitiveFiles(): string[] {
 test('every static i18n key and TDesign tag/icon used by embed-reachable UI components is defined', () => {
   const srcRoot = resolve(I18N_DIR, '..')
   const embedFiles = collectEmbedTransitiveFiles()
-  const enKeys = collectLocaleKeys(EMBED_BUNDLES['en-US'])
+  const zhKeys = collectLocaleKeys(EMBED_BUNDLES['zh-CN'])
 
   const keyRe = /(?:\$t|i18n\.global\.t|(?<![.\w])t)\(\s*['"]([a-zA-Z0-9_.-]+)['"]/g
   const missingKeys: string[] = []
@@ -187,14 +163,14 @@ test('every static i18n key and TDesign tag/icon used by embed-reachable UI comp
   for (const file of embedFiles) {
     if (file.includes('/i18n/')) continue
     // Admin tenant API module is only pulled transitively for types/auth helpers, not embed UI.
-    if (file.endsWith('/api/tenant/index.ts')) continue
+    if (file.replace(/\\/g, '/').endsWith('/api/tenant/index.ts')) continue
     const text = readFileSync(file, 'utf8')
     keyRe.lastIndex = 0
     let match: RegExpExecArray | null
     while ((match = keyRe.exec(text))) {
       const key = match[1]
       if (!key.includes('.')) continue
-      if (!enKeys.has(key)) {
+      if (!zhKeys.has(key)) {
         missingKeys.push(`${key} (${file.slice(srcRoot.length + 1)})`)
       }
     }
@@ -235,7 +211,7 @@ test('every static i18n key and TDesign tag/icon used by embed-reachable UI comp
   assert.deepEqual(missingIcons, [], `Unregistered static <t-icon> names in embed tree: ${missingIcons.join(', ')}`)
 })
 
-test('every supported embed locale defines conversationTime, referencesDrawer, mermaid, tools and common.close', () => {
+test('zh-CN embed bundle defines conversationTime, referencesDrawer, mermaid, tools and common.close', () => {
   for (const locale of SUPPORTED_LOCALES) {
     const bundle = EMBED_BUNDLES[locale] as {
       chat?: Record<string, unknown>
@@ -272,7 +248,7 @@ test('every supported embed locale defines conversationTime, referencesDrawer, m
   }
 })
 
-test('ko-KR and ru-RU embed bundles ship native translations instead of English fallbacks', () => {
+test('zh-CN embed bundle ships Chinese translations', () => {
   const zhChat = EMBED_BUNDLES['zh-CN'].chat as Record<string, any>
   const zhCommon = EMBED_BUNDLES['zh-CN'].common as Record<string, any>
   assert.equal(zhChat.conversationTime.today, '今天 {time}')
@@ -282,87 +258,26 @@ test('ko-KR and ru-RU embed bundles ship native translations instead of English 
   assert.equal(zhChat.referencesDrawerTitleDocs, '文档来源')
   assert.equal(zhChat.referencesDrawerEmpty, '暂无参考来源')
   assert.equal(zhCommon.close, '关闭')
-
-  const enChat = EMBED_BUNDLES['en-US'].chat as Record<string, any>
-  const enCommon = EMBED_BUNDLES['en-US'].common as Record<string, any>
-  assert.equal(enChat.conversationTime.today, 'Today {time}')
-  assert.equal(enChat.conversationTime.yesterday, 'Yesterday {time}')
-  assert.equal(enChat.conversationTime.thisYear, '{month}/{day} {time}')
-  assert.equal(enChat.conversationTime.otherYear, '{month}/{day}/{year} {time}')
-  assert.equal(enChat.referencesDrawerTitleDocs, 'Document sources')
-  assert.equal(enChat.referencesDrawerEmpty, 'No sources available')
-  assert.equal(enCommon.close, 'Close')
-
-  const jaChat = EMBED_BUNDLES['ja-JP'].chat as Record<string, any>
-  const jaCommon = EMBED_BUNDLES['ja-JP'].common as Record<string, any>
-  assert.equal(jaChat.conversationTime.today, '今日{time}')
-  assert.equal(jaChat.conversationTime.yesterday, '昨日{time}')
-  assert.equal(jaChat.referencesDrawerTitleDocs, 'ドキュメントの出典')
-  assert.equal(jaChat.referencesDrawerEmpty, '出典はありません')
-  assert.equal(jaCommon.close, '閉じる')
-
-  const koChat = EMBED_BUNDLES['ko-KR'].chat as Record<string, any>
-  const koCommon = EMBED_BUNDLES['ko-KR'].common as Record<string, any>
-  assert.equal(koChat.conversationTime.today, '오늘 {time}')
-  assert.equal(koChat.conversationTime.yesterday, '어제 {time}')
-  assert.equal(koChat.conversationTime.thisYear, '{month}월 {day}일 {time}')
-  assert.equal(koChat.conversationTime.otherYear, '{year}년 {month}월 {day}일 {time}')
-  assert.equal(koChat.referencesDrawerTitleDocs, '문서 출처')
-  assert.equal(koChat.referencesDrawerEmpty, '참고 출처가 없습니다')
-  assert.equal(koCommon.close, '닫기')
-  assert.notEqual(koChat.suggestedQuestions, enChat.suggestedQuestions)
-  assert.equal((EMBED_BUNDLES['ko-KR'].embedPublish as Record<string, string>).copyCode, '코드 복사')
-
-  const ruChat = EMBED_BUNDLES['ru-RU'].chat as Record<string, any>
-  const ruCommon = EMBED_BUNDLES['ru-RU'].common as Record<string, any>
-  assert.equal(ruChat.conversationTime.today, 'Сегодня {time}')
-  assert.equal(ruChat.conversationTime.yesterday, 'Вчера {time}')
-  assert.equal(ruChat.conversationTime.thisYear, '{day}.{month} {time}')
-  assert.equal(ruChat.conversationTime.otherYear, '{day}.{month}.{year} {time}')
-  assert.equal(ruChat.referencesDrawerTitleDocs, 'Документы')
-  assert.equal(ruChat.referencesDrawerEmpty, 'Источники отсутствуют')
-  assert.equal(ruCommon.close, 'Закрыть')
-  assert.notEqual(ruChat.suggestedQuestions, enChat.suggestedQuestions)
-  assert.equal((EMBED_BUNDLES['ru-RU'].embedPublish as Record<string, string>).copyCode, 'Копировать код')
 })
 
-test('initEmbedI18n and applyEmbedLocale load only requested slim locale and handle concurrent switches', async () => {
+test('initEmbedI18n and applyEmbedLocale always load zh-CN', async () => {
   await initEmbedI18n()
-  assert.equal(isEmbedLocaleLoaded('ja-JP'), false)
+  assert.equal(isEmbedLocaleLoaded('zh-CN'), true)
 
-  await loadEmbedLocaleMessages('ja-JP')
-  assert.equal(isEmbedLocaleLoaded('ja-JP'), true)
+  const loaded = await loadEmbedLocaleMessages('en-US')
+  assert.equal(loaded, 'zh-CN')
 
-  const [, second] = await Promise.all([
-    applyEmbedLocale('ko-KR'),
-    applyEmbedLocale('ru-RU'),
-  ])
-  assert.equal(second, 'ru-RU')
-  assert.equal(embedI18n.global.locale.value, 'ru-RU')
-  assert.equal(embedI18n.global.t('embedPublish.copyCode'), 'Копировать код')
+  const applied = await applyEmbedLocale('ja-JP')
+  assert.equal(applied, 'zh-CN')
+  assert.equal(embedI18n.global.locale.value, 'zh-CN')
+  assert.equal(embedI18n.global.t('embedPublish.copyCode'), '复制代码')
 })
 
-test('normalizeEmbedLocale maps tags accurately with fallback to zh-CN', () => {
-  assert.equal(normalizeEmbedLocale('zh-CN'), 'zh-CN')
-  assert.equal(normalizeEmbedLocale('zh'), 'zh-CN')
-  assert.equal(normalizeEmbedLocale('ZH-cn'), 'zh-CN')
-  // 繁中變體不得被通用 'zh' 規則吞掉
-  assert.equal(normalizeEmbedLocale('zh-TW'), 'zh-TW')
-  assert.equal(normalizeEmbedLocale('zh-tw'), 'zh-TW')
-  assert.equal(normalizeEmbedLocale('ZH-TW'), 'zh-TW')
-  assert.equal(normalizeEmbedLocale('zh-Hant'), 'zh-TW')
-  assert.equal(normalizeEmbedLocale('zh-Hant-TW'), 'zh-TW')
-  assert.equal(normalizeEmbedLocale('zh-HK'), 'zh-TW')
-  assert.equal(normalizeEmbedLocale('zh-MO'), 'zh-TW')
-  assert.equal(normalizeEmbedLocale('en-US'), 'en-US')
-  assert.equal(normalizeEmbedLocale('en'), 'en-US')
-  assert.equal(normalizeEmbedLocale('EN-gb'), 'en-US')
-  assert.equal(normalizeEmbedLocale('ja-JP'), 'ja-JP')
-  assert.equal(normalizeEmbedLocale('ja'), 'ja-JP')
-  assert.equal(normalizeEmbedLocale('ko-KR'), 'ko-KR')
-  assert.equal(normalizeEmbedLocale('ko'), 'ko-KR')
-  assert.equal(normalizeEmbedLocale('ru-RU'), 'ru-RU')
-  assert.equal(normalizeEmbedLocale('ru'), 'ru-RU')
-  assert.equal(normalizeEmbedLocale('unknown-locale'), 'zh-CN')
-  assert.equal(normalizeEmbedLocale('   '), 'zh-CN')
+test('normalizeEmbedLocale always falls back to zh-CN', () => {
+  for (const value of [
+    'zh-CN', 'zh', 'ZH-cn', 'zh-TW', 'zh-Hant', 'zh-HK', 'zh-MO',
+    'en-US', 'en', 'EN-gb', 'ja-JP', 'ko-KR', 'ru-RU', 'unknown-locale', '   ', undefined, null,
+  ]) {
+    assert.equal(normalizeEmbedLocale(value), 'zh-CN', String(value))
+  }
 })

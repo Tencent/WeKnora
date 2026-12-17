@@ -17,20 +17,11 @@ import { AUDIT_ACTION_LOCALE_DEFAULTS, getAuditActionLocaleDefault } from './aud
 import { LOCALE_DOMAINS, splitLocaleBundleByDomain } from './locales/domains.ts'
 import { writeLocaleBarrelModule, writeLocaleModule } from './localeSerialize.ts'
 
-import enUS from './locales/en-US.ts'
-import jaJP from './locales/ja-JP.ts'
-import koKR from './locales/ko-KR.ts'
-import ruRU from './locales/ru-RU.ts'
 import zhCN from './locales/zh-CN.ts'
-import zhTW from './locales/zh-TW.ts'
 
+// Windows Lite 中文版仅维护简体中文语言包。
 export const LOCALE_BUNDLES = {
-  'en-US': enUS,
   'zh-CN': zhCN,
-  'zh-TW': zhTW,
-  'ko-KR': koKR,
-  'ja-JP': jaJP,
-  'ru-RU': ruRU,
 } as const
 
 export type LocaleName = keyof typeof LOCALE_BUNDLES
@@ -148,7 +139,7 @@ function addPrefix(usage: I18nUsage, prefix: string): void {
 }
 
 function buildI18nLiteralPattern(): RegExp {
-  const namespaces = Object.keys(enUS as Record<string, unknown>)
+  const namespaces = Object.keys(zhCN as Record<string, unknown>)
     .map((name) => name.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'))
     .join('|')
   // Only match object-literal values (e.g. labelKey: 'foo.bar'), not Vue bindings like :name="agent.name".
@@ -218,7 +209,7 @@ function isStaticTranslationKey(key: string): boolean {
   return /^[\w.-]+$/.test(key)
 }
 
-const KNOWN_LOCALE_NAMESPACES = new Set(Object.keys(enUS as Record<string, unknown>))
+const KNOWN_LOCALE_NAMESPACES = new Set(Object.keys(zhCN as Record<string, unknown>))
 const INDIRECT_TERNARY_IN_T_RE = /\$t\(\s*[\s\S]*?\? ['"]([^'"]+)['"]\s*:\s*['"]([^'"]+)['"]/g
 const INDIRECT_VAR_T_RE = /\$t\(([a-zA-Z_][\w]*)\)/g
 
@@ -493,7 +484,7 @@ export function collectLocaleMessages(root: unknown, path = ''): LocaleMessageEn
 /** Compile a locale message with the same vue-i18n rules used at runtime. */
 export function compileLocaleMessage(
   value: string,
-  context: { key: string; locale: string } = { key: 'audit', locale: 'en-US' },
+  context: { key: string; locale: string } = { key: 'audit', locale: 'zh-CN' },
 ): void {
   compile(value, {
     ...LOCALE_MESSAGE_COMPILE_OPTIONS,
@@ -537,7 +528,7 @@ export function findAllLocaleMessageCompileErrors(
 
 type LocaleTree = Record<string, unknown>
 
-const LOCALE_ORDER: LocaleName[] = ['en-US', 'zh-CN', 'zh-TW', 'ko-KR', 'ru-RU', 'ja-JP']
+const LOCALE_ORDER: LocaleName[] = ['zh-CN']
 const LOCALES_DIR = join(dirname(fileURLToPath(import.meta.url)), 'locales')
 
 function getLocaleValueAtPathParts(current: unknown, parts: string[]): unknown {
@@ -675,27 +666,16 @@ export function rebuildPrunedLocales(
   fullBundles: Record<LocaleName, LocaleTree>,
   usage = collectI18nUsageFromSources(),
 ): Record<LocaleName, LocaleTree> {
-  const requiredKeys = collectRequiredLocaleKeys(usage, fullBundles['en-US'])
-  const enFull = structuredClone(fullBundles['en-US'])
-  const enPruned = pruneLocaleTree(enFull, usage)
-  const enTree: LocaleTree =
-    enPruned && typeof enPruned === 'object' && !Array.isArray(enPruned)
-      ? (enPruned as LocaleTree)
+  const requiredKeys = collectRequiredLocaleKeys(usage, fullBundles['zh-CN'])
+  const zhFull = structuredClone(fullBundles['zh-CN'])
+  const zhPruned = pruneLocaleTree(zhFull, usage)
+  const zhTree: LocaleTree =
+    zhPruned && typeof zhPruned === 'object' && !Array.isArray(zhPruned)
+      ? (zhPruned as LocaleTree)
       : {}
-  mergeLocaleKeysFromSource(enTree, fullBundles['en-US'], requiredKeys)
-  const referenceKeys = collectLocaleKeys(enTree)
+  mergeLocaleKeysFromSource(zhTree, fullBundles['zh-CN'], requiredKeys)
 
-  const rebuilt = { 'en-US': enTree } as Record<LocaleName, LocaleTree>
-  for (const localeName of LOCALE_ORDER) {
-    if (localeName === 'en-US') continue
-    rebuilt[localeName] = alignLocaleBundleToReferenceKeys(
-      referenceKeys,
-      fullBundles[localeName],
-      fullBundles['en-US'],
-    )
-  }
-
-  return rebuilt
+  return { 'zh-CN': zhTree } as Record<LocaleName, LocaleTree>
 }
 
 export function writePrunedLocaleFiles(
@@ -796,11 +776,11 @@ export async function regeneratePrunedLocaleFiles(localesDir = LOCALES_DIR): Pro
 }> {
   const usage = collectI18nUsageFromSources()
   const sourceBundles = await loadLocaleBundlesFromDisk(localesDir)
-  const before = collectLocaleKeys(sourceBundles['en-US']).size
+  const before = collectLocaleKeys(sourceBundles['zh-CN']).size
   const rebuilt = rebuildPrunedLocales(sourceBundles, usage)
   writePrunedLocaleFiles(rebuilt, localesDir)
   return {
     before,
-    after: collectLocaleKeys(rebuilt['en-US']).size,
+    after: collectLocaleKeys(rebuilt['zh-CN']).size,
   }
 }

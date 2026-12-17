@@ -6,7 +6,6 @@ import vue from '@vitejs/plugin-vue'
 import { createSSRApp, h, type Component } from 'vue'
 import { renderToString } from 'vue/server-renderer'
 import { createI18n } from 'vue-i18n'
-import en from '../../../i18n/locales/en-US'
 import zh from '../../../i18n/locales/zh-CN'
 
 const REAL_COMPONENTS = [
@@ -40,9 +39,9 @@ before(async () => {
 })
 after(async () => { await server?.close() })
 
-async function render(props: Record<string, unknown>, locale = 'en-US') {
+async function render(props: Record<string, unknown>, locale = 'zh-CN') {
   const app = createSSRApp({ render: () => h(Renderer, props) })
-  app.use(createI18n({ legacy: false, locale, messages: { 'en-US': en, 'zh-CN': zh } }))
+  app.use(createI18n({ legacy: false, locale, messages: { 'zh-CN': zh } }))
   app.component('t-icon', { render: () => h('span') })
   return renderToString(app)
 }
@@ -62,14 +61,14 @@ test('find_operations renders rows instead of raw JSON', async () => {
     }),
   })
   assert.match(html, /knowledge\.get/)
-  assert.match(html, /title="knowledge\.get"[^>]*>Get knowledge details</)
+  assert.match(html, /title="knowledge\.get"[^>]*>获取知识详情</)
   assert.match(html, /Read a knowledge base/)
-  assert.match(html, /Read</)
+  assert.match(html, /只读/)
   assert.match(html, /knowledge_base_id/)
-  assert.match(html, /Required/)
+  assert.match(html, /必填/)
   assert.match(html, /knowledge\.delete/)
-  assert.match(html, /title="knowledge\.delete"[^>]*>Delete knowledge</)
-  assert.match(html, /Destructive/)
+  assert.match(html, /title="knowledge\.delete"[^>]*>删除知识</)
+  assert.match(html, /不可恢复/)
   assert.match(html, /&lt;script&gt;/)
   assert.doesNotMatch(html, /fallback-output|hint|Call find_operations|<script>/)
 })
@@ -84,11 +83,11 @@ test('run_operation renders projected fields and keeps failures out of the raw d
     }),
   })
   assert.match(html, /knowledge\.list/)
-  assert.match(html, /title="knowledge\.list"[^>]*>List knowledge</)
+  assert.match(html, /title="knowledge\.list"[^>]*>获取知识列表</)
   assert.match(html, /员工手册/)
   assert.match(html, /parse_status/)
   assert.match(html, /failed/)
-  assert.match(html, /Result truncated/)
+  assert.match(html, /结果已截断/)
   assert.doesNotMatch(html, /fallback-output/)
 
   const error = await render({ displayType: 'run_operation', success: false, output: 'unknown operation "nope"' })
@@ -141,7 +140,7 @@ test('product docs render pages, sections, and markdown instead of raw JSON', as
   assert.match(read, /安装/)
   assert.match(read, /href="https:\/\/docs\.example\/env"/)
   assert.match(read, /href="https:\/\/docs\.example\/wiki#setup"/)
-  assert.match(read, /Open in docs/)
-  assert.match(read, /The page continues/)
+  assert.match(read, /在文档站打开/)
+  assert.match(read, /正文未读完，可以继续读取/)
   assert.doesNotMatch(read, /fallback-output|"content"/)
 })

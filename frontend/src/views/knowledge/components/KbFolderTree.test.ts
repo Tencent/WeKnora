@@ -7,7 +7,7 @@ import vue from '@vitejs/plugin-vue'
 import { createSSRApp, defineComponent, h, type Component } from 'vue'
 import { renderToString } from 'vue/server-renderer'
 import { createI18n } from 'vue-i18n'
-import en from '../../../i18n/locales/en-US'
+import zh from '../../../i18n/locales/zh-CN'
 
 const tree = readFileSync(new URL('./KbFolderTree.vue', import.meta.url), 'utf8')
 const batchBar = readFileSync(new URL('./DocumentBatchBar.vue', import.meta.url), 'utf8')
@@ -116,7 +116,7 @@ const folderTree = {
 
 async function renderTree(props: Record<string, unknown>): Promise<string> {
   const app = createSSRApp({ render: () => h(KbFolderTree, props) })
-  app.use(createI18n({ legacy: false, locale: 'en-US', messages: { 'en-US': en } }))
+  app.use(createI18n({ legacy: false, locale: 'zh-CN', messages: { 'zh-CN': zh } }))
   // The TDesign widgets are registered globally by the app; empty shells keep
   // the rendered row markup readable here.
   for (const name of ['t-icon', 't-tooltip', 't-popup', 't-skeleton']) {
@@ -142,7 +142,7 @@ test('a folder row shows the recursive document count', async () => {
   assert.doesNotMatch(row, /kb-folder-row__count[^>]*>0</)
   // The tooltip keeps the direct/recursive split visible, so the number is not
   // mistaken for the folder's own contents.
-  assert.match(row, /0 documents in this folder; 5 including subfolders/)
+  assert.match(row, /当前目录 0 个文档，含子目录共 5 个/)
 })
 
 test('the root row shows the knowledge base total, not the root-level count', async () => {

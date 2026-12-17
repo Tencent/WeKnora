@@ -6,7 +6,7 @@ import vue from '@vitejs/plugin-vue'
 import { createSSRApp, h, type Component } from 'vue'
 import { renderToString } from 'vue/server-renderer'
 import { createI18n } from 'vue-i18n'
-import en from '../../../i18n/locales/en-US'
+import zh from '../../../i18n/locales/zh-CN'
 
 let server: ViteDevServer
 let Renderer: Component
@@ -35,7 +35,7 @@ after(async () => { await server?.close() })
 
 async function render(props: Record<string, unknown>) {
   const app = createSSRApp({ render: () => h(Renderer, props) })
-  app.use(createI18n({ legacy: false, locale: 'en-US', messages: { 'en-US': en } }))
+  app.use(createI18n({ legacy: false, locale: 'zh-CN', messages: { 'zh-CN': zh } }))
   app.component('t-icon', { render: () => h('span') })
   app.component('t-popup', { render: () => h('span') })
   return renderToString(app)
@@ -49,8 +49,8 @@ test('discovery renders tool rows instead of raw metadata, including old history
   }) })
   assert.match(html, /get_log/)
   assert.match(html, /Svrlog Mcp Server/)
-  assert.match(html, /Showing 1 of 3/)
-  assert.match(html, /More results available/)
+  assert.match(html, /已显示 1 \/ 3 项/)
+  assert.match(html, /还有更多结果/)
   assert.match(html, /&lt;script&gt;/)
   assert.doesNotMatch(html, /fallback-output|mcpt_old|<script>/)
 })
@@ -62,9 +62,9 @@ test('definition renders parameters and expandable complete schema', async () =>
   }) })
   assert.match(html, /start_time/)
   assert.match(html, /Svrlog Mcp Server/)
-  assert.match(html, /Required/)
+  assert.match(html, /必填/)
   assert.match(html, /<details/)
-  assert.match(html, /Full parameter definition/)
+  assert.match(html, /完整参数定义/)
   assert.doesNotMatch(html, /fallback-output/)
 })
 
@@ -74,7 +74,7 @@ test('proxy validation errors and empty service lists use dedicated views', asyn
   assert.match(error, /arguments must be an object/)
   assert.doesNotMatch(error, /fallback-output/)
   const empty = await render({ displayType: 'mcp_discovery', output: '{"mode":"list_servers","total":0,"has_more":false}' })
-  assert.match(empty, /Showing 0 of 0/)
+  assert.match(empty, /已显示 0 \/ 0 项/)
   assert.doesNotMatch(empty, /fallback-output/)
   const live = await render({
     displayType: 'mcp_discovery',

@@ -28,6 +28,7 @@ import (
 	"net/http"
 	"os"
 	"os/signal"
+	"path/filepath"
 	"time"
 
 	"github.com/gin-gonic/gin"
@@ -41,9 +42,33 @@ import (
 	"github.com/Tencent/WeKnora/internal/router"
 	"github.com/Tencent/WeKnora/internal/runtime"
 	"github.com/Tencent/WeKnora/internal/types/interfaces"
+	_ "github.com/Tencent/WeKnora/internal/wincompat"
 )
 
+// chdirToLiteAssetsDir 在 Lite 版双击启动时把工作目录切到可执行文件所在目录，
+// 使 config/、web/、.env.lite 与 data/ 等相对路径都相对于程序目录解析。
+func chdirToLiteAssetsDir() {
+	if handler.Edition != "lite" {
+		return
+	}
+	exe, err := os.Executable()
+	if err != nil {
+		return
+	}
+	dir := filepath.Dir(exe)
+	if dir == "" {
+		return
+	}
+	for _, rel := range []string{"config/config.yaml", "web/index.html"} {
+		if _, err := os.Stat(filepath.Join(dir, rel)); err == nil {
+			_ = os.Chdir(dir)
+			return
+		}
+	}
+}
+
 func main() {
+	chdirToLiteAssetsDir()
 	// Load dotenv configuration before any container provider reads it.
 	// Explicit ENV_FILE is honored on every build; automatic .env.lite
 	// discovery is scoped to Lite builds (internal/handler.Edition is

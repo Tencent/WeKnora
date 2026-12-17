@@ -8,7 +8,7 @@ import { compileScript, parse } from '@vue/compiler-sfc'
 import ts from 'typescript'
 import * as Vue from 'vue'
 import { createI18n } from 'vue-i18n'
-import english from '../../../i18n/locales/en-US/knowledge'
+import chinese from '../../../i18n/locales/zh-CN/knowledge'
 import Papa from 'papaparse'
 import * as XLSX from 'xlsx'
 
@@ -25,8 +25,8 @@ const compiled = ts.transpileModule(script, {
 function fixture() {
   const i18n = createI18n({
     legacy: false,
-    locale: 'en-US',
-    messages: { 'en-US': english },
+    locale: 'zh-CN',
+    messages: { 'zh-CN': chinese },
   })
   const requests: any[] = []
   const api = new Proxy({}, {
@@ -108,7 +108,7 @@ for (const format of ['json', 'csv', 'xlsx']) {
   }
 }
 
-test('shows an English summary and an error badge when all FAQ entries fail', () => {
+test('shows a Chinese summary and an error badge when all FAQ entries fail', () => {
   const f = fixture()
 
   try {
@@ -125,7 +125,7 @@ test('shows an English summary and an error badge when all FAQ entries fail', ()
     }
     assert.equal(
       f.vm.importResultSummary,
-      'Import Complete · Total Data 50 · Successful 0 · Failed 50',
+      '导入完成 · 导入数据 50 · 成功 0 · 失败 50',
     )
     assert.equal(f.vm.importResultBadge.icon, 'close-circle-filled')
   } finally {

@@ -311,8 +311,9 @@ type GetSystemInfoResponse struct {
 
 // 编译时注入的版本信息
 var (
-	Version   = "unknown"
-	Edition   = "standard"
+	Version = "unknown"
+	// Edition 默认 Lite；如需标准版可在构建时通过 -ldflags 注入 standard。
+	Edition   = "lite"
 	CommitID  = "unknown"
 	BuildTime = "unknown"
 	GoVersion = "unknown"

@@ -27,6 +27,30 @@ import (
 
 const embeddingDims = 8
 
+// copyTestDir 递归复制目录，替代在 Windows 上通常需要管理员权限的符号链接。
+func copyTestDir(t *testing.T, src, dst string) {
+	t.Helper()
+	err := filepath.Walk(src, func(path string, info os.FileInfo, walkErr error) error {
+		if walkErr != nil {
+			return walkErr
+		}
+		rel, err := filepath.Rel(src, path)
+		if err != nil {
+			return err
+		}
+		target := filepath.Join(dst, rel)
+		if info.IsDir() {
+			return os.MkdirAll(target, 0o755)
+		}
+		data, err := os.ReadFile(path)
+		if err != nil {
+			return err
+		}
+		return os.WriteFile(target, data, 0o644)
+	})
+	require.NoError(t, err)
+}
+
 type syncBuffer struct {
 	mu  sync.Mutex
 	buf bytes.Buffer
@@ -55,8 +79,8 @@ func TestLiteEditionEndToEndSmoke(t *testing.T) {
 	llmSrv := startLoopbackOpenAIServer(t)
 
 	workDir := t.TempDir()
-	require.NoError(t, os.Symlink(filepath.Join(repoRoot, "config"), filepath.Join(workDir, "config")))
-	require.NoError(t, os.Symlink(filepath.Join(repoRoot, "migrations"), filepath.Join(workDir, "migrations")))
+	copyTestDir(t, filepath.Join(repoRoot, "config"), filepath.Join(workDir, "config"))
+	copyTestDir(t, filepath.Join(repoRoot, "migrations"), filepath.Join(workDir, "migrations"))
 
 	binPath := filepath.Join(workDir, "WeKnora-lite")
 	if runtime.GOOS == "windows" {
@@ -74,9 +98,14 @@ func TestLiteEditionEndToEndSmoke(t *testing.T) {
 		"./cmd/server",
 	)
 	buildCmd.Dir = repoRoot
+	// 保留外部已配置的 CGO_CFLAGS（例如额外头文件路径），仅补充默认告警抑制。
+	cgoCFlags := strings.TrimSpace(os.Getenv("CGO_CFLAGS"))
+	if cgoCFlags == "" {
+		cgoCFlags = "-Wno-deprecated-declarations"
+	}
 	buildCmd.Env = append(os.Environ(),
 		"CGO_ENABLED=1",
-		"CGO_CFLAGS=-Wno-deprecated-declarations",
+		"CGO_CFLAGS="+cgoCFlags,
 	)
 	buildOut, err := buildCmd.CombinedOutput()
 	require.NoErrorf(t, err, "build WeKnora-lite failed:\n%s", string(buildOut))
@@ -386,6 +415,14 @@ func TestLiteEditionEndToEndSmoke(t *testing.T) {
 	moveAndVerify(kbID, moveDstKBID, "reuse_vectors", moveIDs)
 
 	// 9. Graceful shutdown on SIGTERM must exit cleanly (code 0).
+	// Windows 不支持向子进程发送 SIGTERM，跳过该断言并直接结束子进程。
+	if runtime.GOOS == "windows" {
+		if srvCmd.Process != nil {
+			_ = srvCmd.Process.Kill()
+		}
+		<-done
+		return
+	}
 	require.NoError(t, srvCmd.Process.Signal(syscall.SIGTERM))
 	select {
 	case <-done:

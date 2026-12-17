@@ -5,10 +5,7 @@ import { test } from 'node:test'
 
 import { LOCALE_BUNDLES, collectLocaleKeys, type LocaleName } from './localeKeyAudit.ts'
 
-// The repository-wide audit compares locales against each other: it catches a
-// key present in en-US but missing in ko-KR. It cannot catch a key that is
-// referenced in code and missing from *every* locale, because it starts from
-// the keys that already exist.
+// 仅保留简体中文后，语言包审计仍需防止代码引用了语言包中不存在的键。
 //
 // That gap is not hypothetical — the memory settings shipped a reference to
 // `memoryWorkspaceSettings.instructionsLabel` while it existed in no locale,
