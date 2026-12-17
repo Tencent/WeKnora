@@ -14,7 +14,7 @@ import {
 } from '@/utils/knowledgeTrace'
 import { resolveTimelineHeaderStatus, shouldShowProcessingError } from '@/utils/knowledgeProcessingStatus'
 import { shownStall, stalledMinutes, STALLED_POLL_INTERVAL_MS } from '@/utils/knowledgeProcessingStall'
-import { deferredWindow, DEFERRED_POLL_INTERVAL_MS, type DeferredWindow } from '@/utils/knowledgeProcessingWindow'
+import { deferredStatusLabel, deferredWindow, DEFERRED_POLL_INTERVAL_MS, type DeferredWindow } from '@/utils/knowledgeProcessingWindow'
 import { axisGridStepPct, buildAxisTicks, computeTraceAxis } from '@/utils/traceAxis'
 import type { KnowledgeProcessOverrides } from '@/types/knowledgeProcess'
 
@@ -1286,11 +1286,7 @@ const headerStatus = computed(() => {
 })
 
 const headerStatusText = computed(() => {
-  if (deferred.value) {
-    return deferred.value.window
-      ? t('knowledgeBase.statusDeferredWithWindow', { window: deferred.value.window })
-      : t('knowledgeBase.statusDeferred')
-  }
+  if (deferred.value) return deferredStatusLabel(t, deferred.value)
   const s = headerStatus.value
   return s ? localizedStatus(s) : ''
 })
@@ -1721,9 +1717,7 @@ const processConfigLines = computed<string[]>(() => {
           <div v-if="deferred" class="kp-stall kp-stall-queued" role="status">
             <t-icon name="time" size="16px" class="kp-stall-icon" />
             <div class="kp-stall-body">
-              <div class="kp-stall-title">{{ deferred.window
-                ? t('knowledgeBase.statusDeferredWithWindow', { window: deferred.window })
-                : t('knowledgeBase.statusDeferred') }}</div>
+              <div class="kp-stall-title">{{ deferredStatusLabel(t, deferred) }}</div>
               <div class="kp-stall-hint">{{ t('knowledgeBase.deferredHint', { time: deferred.resume }) }}</div>
             </div>
           </div>

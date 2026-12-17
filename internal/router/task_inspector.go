@@ -55,6 +55,13 @@ type knowledgeIDProbe struct {
 	KnowledgeID string `json:"knowledge_id,omitempty"`
 }
 
+// knowledgeBaseIDProbe covers the KB-scoped wiki task payloads, which carry
+// no knowledge_id: their pending work is resolved per knowledge through the
+// durable task_pending_ops rows instead.
+type knowledgeBaseIDProbe struct {
+	KnowledgeBaseID string `json:"knowledge_base_id,omitempty"`
+}
+
 type runtimeTaskPayloadProbe struct {
 	Attempt         int      `json:"attempt,omitempty"`
 	Refresh         bool     `json:"refresh,omitempty"`
@@ -237,14 +244,7 @@ func (a *asynqTaskInspector) QueuedKnowledgeIDs(_ context.Context) (map[string]s
 	}
 	for _, queue := range queuesScanned {
 		for _, state := range a.cancellableTaskStates() {
-			for page := 1; ; page++ {
-				tasks, err := state.list(queue, asynq.PageSize(listPageSize), asynq.Page(page))
-				if err != nil {
-					if isAsynqQueueNotFound(err) {
-						break
-					}
-					return nil, fmt.Errorf("list %s tasks in queue %s: %w", state.name, queue, err)
-				}
+			if err := a.eachTaskPage(queue, state.name, state.list, func(tasks []*asynq.TaskInfo) {
 				for _, task := range tasks {
 					if _, ok := taskTypesForKnowledgeCancel[task.Type]; !ok {
 						continue
@@ -254,50 +254,71 @@ func (a *asynqTaskInspector) QueuedKnowledgeIDs(_ context.Context) (map[string]s
 						out[probe.KnowledgeID] = struct{}{}
 					}
 				}
-				if len(tasks) < listPageSize {
-					break
-				}
+			}); err != nil {
+				return nil, err
 			}
 		}
 	}
 	return out, nil
 }
 
-// ScheduledKnowledgeWork scans the scheduled state of every queue once and
-// returns, per knowledge ID referenced by a scheduled per-knowledge task, the
-// earliest instant the task is due to run. Tasks in the pending queue are
-// backlog, not scheduled work, and are deliberately excluded: the execution
-// window parks its deferred tasks here, so this is how the document view can
-// tell "waiting for the window" from "queued behind a busy worker".
-func (a *asynqTaskInspector) ScheduledKnowledgeWork(_ context.Context) (map[string]time.Time, error) {
-	out := make(map[string]time.Time)
+// eachTaskPage pages through one state of one queue until a short page comes
+// back, calling visit for every page. A queue asynq does not know yet ends
+// the scan quietly.
+func (a *asynqTaskInspector) eachTaskPage(
+	queue, stateName string,
+	list func(string, ...asynq.ListOption) ([]*asynq.TaskInfo, error),
+	visit func([]*asynq.TaskInfo),
+) error {
+	for page := 1; ; page++ {
+		tasks, err := list(queue, asynq.PageSize(listPageSize), asynq.Page(page))
+		if err != nil {
+			if isAsynqQueueNotFound(err) {
+				return nil
+			}
+			return fmt.Errorf("list %s tasks in queue %s: %w", stateName, queue, err)
+		}
+		visit(tasks)
+		if len(tasks) < listPageSize {
+			return nil
+		}
+	}
+}
+
+// ScheduledWork scans the scheduled state of every queue once and groups the
+// tasks it finds by what they belong to: per-knowledge tasks by knowledge_id,
+// KB-scoped wiki tasks by knowledge_base_id, each with every distinct due
+// instant. Tasks in the pending queue are backlog, not scheduled work, and
+// are deliberately excluded: the execution window parks its deferred tasks
+// here, so this is how the document view can tell "waiting for the window"
+// from "queued behind a busy worker".
+func (a *asynqTaskInspector) ScheduledWork(_ context.Context) (types.ScheduledWork, error) {
+	var out types.ScheduledWork
 	if a == nil || a.inspector == nil {
 		return out, nil
 	}
 	for _, queue := range queuesScanned {
-		for page := 1; ; page++ {
-			tasks, err := a.inspector.ListScheduledTasks(queue, asynq.PageSize(listPageSize), asynq.Page(page))
-			if err != nil {
-				if isAsynqQueueNotFound(err) {
-					break
-				}
-				return nil, fmt.Errorf("list scheduled tasks in queue %s: %w", queue, err)
-			}
+		if err := a.eachTaskPage(queue, "scheduled", a.inspector.ListScheduledTasks, func(tasks []*asynq.TaskInfo) {
 			for _, task := range tasks {
-				if _, ok := taskTypesForKnowledgeCancel[task.Type]; !ok {
+				if task.NextProcessAt.IsZero() {
 					continue
 				}
-				var probe knowledgeIDProbe
-				if json.Unmarshal(task.Payload, &probe) != nil || probe.KnowledgeID == "" || task.NextProcessAt.IsZero() {
+				if _, ok := taskTypesForKnowledgeCancel[task.Type]; ok {
+					var probe knowledgeIDProbe
+					if json.Unmarshal(task.Payload, &probe) == nil {
+						out.AddKnowledge(probe.KnowledgeID, task.NextProcessAt)
+					}
 					continue
 				}
-				if prev, ok := out[probe.KnowledgeID]; !ok || task.NextProcessAt.Before(prev) {
-					out[probe.KnowledgeID] = task.NextProcessAt
+				if task.Type == types.TypeWikiIngest || task.Type == types.TypeWikiFinalize {
+					var probe knowledgeBaseIDProbe
+					if json.Unmarshal(task.Payload, &probe) == nil {
+						out.AddKnowledgeBase(probe.KnowledgeBaseID, task.NextProcessAt)
+					}
 				}
 			}
-			if len(tasks) < listPageSize {
-				break
-			}
+		}); err != nil {
+			return types.ScheduledWork{}, err
 		}
 	}
 	return out, nil

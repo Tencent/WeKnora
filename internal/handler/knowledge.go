@@ -54,10 +54,10 @@ type backlogProbe interface {
 }
 
 // scheduledWorkProbe reports work parked in the scheduled queue state (the
-// configured execution window defers enrichment tasks this way), keyed by
-// knowledge ID with the instant the work is due to resume.
+// configured execution window defers enrichment tasks this way), grouped with
+// every instant the work is due to resume.
 type scheduledWorkProbe interface {
-	ScheduledWork(ctx context.Context) (map[string]time.Time, error)
+	ScheduledWork(ctx context.Context) (types.ScheduledWork, error)
 }
 
 // stallHintAfter is how long an in-flight row may go without progress before
@@ -2436,13 +2436,25 @@ func (h *KnowledgeHandler) attachDeferred(ctx context.Context, knowledges []*typ
 	markDeferredWindowWork(knowledges, h.window, work, now)
 }
 
-// markDeferredWindowWork is the pure core of attachDeferred: a row of the
-// in-flight statuses is deferred when the queue holds a scheduled task for it
-// due exactly at the next window opening.
+// canWaitForWindow reports whether a row's state can legitimately be
+// "waiting for the execution window": a parse still in flight, or a completed
+// document whose summary refresh is still pending (a summary task deferred to
+// the window).
+func canWaitForWindow(k *types.Knowledge) bool {
+	if isParseInFlight(k.ParseStatus) {
+		return true
+	}
+	return k.ParseStatus == types.ParseStatusCompleted &&
+		(k.SummaryStatus == types.SummaryStatusPending || k.SummaryStatus == types.SummaryStatusProcessing)
+}
+
+// markDeferredWindowWork is the pure core of attachDeferred: a row is deferred
+// when the queue holds a scheduled task for it due exactly at the next window
+// opening.
 func markDeferredWindowWork(
 	knowledges []*types.Knowledge,
 	window *types.ExecutionWindow,
-	scheduled map[string]time.Time,
+	scheduled types.ScheduledWork,
 	now time.Time,
 ) {
 	if !window.Enabled() || window.IsOpenAt(now) {
@@ -2451,14 +2463,10 @@ func markDeferredWindowWork(
 	nextOpen := window.NextOpen(now)
 	spec := window.Spec()
 	for _, k := range knowledges {
-		if k == nil || !isParseInFlight(k.ParseStatus) {
+		if k == nil || !canWaitForWindow(k) || !scheduled.KnowledgeDueAt(k.ID, nextOpen) {
 			continue
 		}
-		at, ok := scheduled[k.ID]
-		if !ok || !at.Equal(nextOpen) {
-			continue
-		}
-		until := at
+		until := nextOpen
 		k.DeferredUntil = &until
 		k.ExecutionWindow = spec
 		k.StallState = ""

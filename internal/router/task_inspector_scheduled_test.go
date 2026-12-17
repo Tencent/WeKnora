@@ -11,9 +11,9 @@ import (
 	"github.com/redis/go-redis/v9"
 )
 
-// Scheduled per-knowledge tasks report the earliest due instant per knowledge;
-// pending tasks (backlog) and non-knowledge task types are excluded.
-func TestScheduledKnowledgeWorkReportsDueInstants(t *testing.T) {
+// Scheduled tasks are grouped by knowledge (per-knowledge tasks) and by
+// knowledge base (wiki tasks); pending tasks (backlog) are excluded.
+func TestScheduledWorkGroupsByKnowledgeAndKnowledgeBase(t *testing.T) {
 	server := miniredis.RunT(t)
 	redisClient := redis.NewClient(&redis.Options{Addr: server.Addr()})
 	asynqClient := asynq.NewClientFromRedisClient(redisClient)
@@ -34,42 +34,48 @@ func TestScheduledKnowledgeWorkReportsDueInstants(t *testing.T) {
 			t.Fatalf("schedule %s: %v", taskID, err)
 		}
 	}
-	// Two scheduled tasks for one knowledge: the earliest instant wins.
+	// Two scheduled tasks for one knowledge keep both distinct due instants.
 	scheduleAt(types.TypeQuestionGeneration, `{"knowledge_id":"k-sched"}`, "later", due.Add(10*time.Minute))
 	scheduleAt(types.TypeChunkExtract, `{"knowledge_id":"k-sched"}`, "earlier", due)
 	scheduleAt(types.TypeSummaryGeneration, `{"knowledge_id":"k-other"}`, "other", due.Add(5*time.Minute))
 	// Pending (not scheduled) backlog task must not appear.
 	enqueueTask(t, asynqClient, types.TypeImageMultimodal, `{"knowledge_id":"k-pending"}`, "pending")
-	// Non-knowledge task type is excluded even when scheduled.
+	// KB-scoped wiki triggers are reported per knowledge base, not per knowledge.
 	scheduleAt(types.TypeWikiIngest, `{"knowledge_base_id":"kb-1"}`, "wiki", due)
 
-	work, err := inspector.ScheduledKnowledgeWork(context.Background())
+	work, err := inspector.ScheduledWork(context.Background())
 	if err != nil {
-		t.Fatalf("ScheduledKnowledgeWork: %v", err)
+		t.Fatalf("ScheduledWork: %v", err)
 	}
-	if len(work) != 2 {
-		t.Fatalf("got %d entries, want 2: %v", len(work), work)
+	if len(work.Knowledge) != 2 {
+		t.Fatalf("got %d knowledge entries, want 2: %v", len(work.Knowledge), work.Knowledge)
 	}
-	if got := work["k-sched"]; !got.Equal(due) {
-		t.Fatalf("k-sched due = %s, want %s", got, due)
+	if !work.KnowledgeDueAt("k-sched", due) || !work.KnowledgeDueAt("k-sched", due.Add(10*time.Minute)) {
+		t.Fatalf("k-sched due instants = %v, want %s and %s", work.Knowledge["k-sched"], due, due.Add(10*time.Minute))
 	}
-	if got := work["k-other"]; !got.Equal(due.Add(5 * time.Minute)) {
-		t.Fatalf("k-other due = %s, want %s", got, due.Add(5*time.Minute))
+	if len(work.Knowledge["k-sched"]) != 2 {
+		t.Fatalf("k-sched should keep one entry per distinct instant, got %v", work.Knowledge["k-sched"])
 	}
-	if _, ok := work["k-pending"]; ok {
+	if !work.KnowledgeDueAt("k-other", due.Add(5*time.Minute)) {
+		t.Fatalf("k-other due instants = %v, want %s", work.Knowledge["k-other"], due.Add(5*time.Minute))
+	}
+	if _, ok := work.Knowledge["k-pending"]; ok {
 		t.Fatal("pending backlog task must not be reported as scheduled work")
+	}
+	if got := work.KnowledgeBases["kb-1"]; len(got) != 1 || !got[0].Equal(due) {
+		t.Fatalf("kb-1 wiki due instants = %v, want [%s]", got, due)
 	}
 }
 
 // A Redis failure is an error, not an empty schedule.
-func TestScheduledKnowledgeWorkReportsBackendErrors(t *testing.T) {
+func TestScheduledWorkReportsBackendErrors(t *testing.T) {
 	server := miniredis.RunT(t)
 	redisClient := redis.NewClient(&redis.Options{Addr: server.Addr()})
 	t.Cleanup(func() { _ = redisClient.Close() })
 	inspector := &asynqTaskInspector{inspector: asynq.NewInspectorFromRedisClient(redisClient), redis: redisClient}
 	server.Close()
 
-	if _, err := inspector.ScheduledKnowledgeWork(context.Background()); err == nil {
+	if _, err := inspector.ScheduledWork(context.Background()); err == nil {
 		t.Fatal("expected an error when Redis is down")
 	}
 }

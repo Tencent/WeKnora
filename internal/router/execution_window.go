@@ -98,35 +98,15 @@ func LoadExecutionWindowConfig() *ExecutionWindowConfig {
 	return cfg
 }
 
-// queueNames lists the deferred queues in declaration order, for the startup
-// log line written by NewWindowedTaskEnqueuer.
+// queueNames lists the deferred queues sorted, for the startup log line
+// written by NewWindowedTaskEnqueuer.
 func (c *ExecutionWindowConfig) queueNames() []string {
-	ordered := append([]string{}, DefaultExecutionWindowQueues...)
-	ordered = append(ordered, sortedQueueExtras(c.Queues, DefaultExecutionWindowQueues)...)
 	names := make([]string, 0, len(c.Queues))
-	for _, queue := range ordered {
-		if _, ok := c.Queues[queue]; ok {
-			names = append(names, queue)
-		}
+	for queue := range c.Queues {
+		names = append(names, queue)
 	}
+	sort.Strings(names)
 	return names
-}
-
-// sortedQueueExtras returns the configured queues not present in defaults,
-// sorted for a deterministic startup log line.
-func sortedQueueExtras(queues map[string]struct{}, defaults []string) []string {
-	known := make(map[string]struct{}, len(defaults))
-	for _, queue := range defaults {
-		known[queue] = struct{}{}
-	}
-	var extras []string
-	for queue := range queues {
-		if _, ok := known[queue]; !ok {
-			extras = append(extras, queue)
-		}
-	}
-	sort.Strings(extras)
-	return extras
 }
 
 // WindowedEnqueuer defers tasks of the configured queues to the next opening

@@ -40,17 +40,20 @@ func TestMarkDeferredWindowWork(t *testing.T) {
 		{ID: "processing-deferred", ParseStatus: types.ParseStatusProcessing},
 		{ID: "other-time", ParseStatus: types.ParseStatusFinalizing},
 		{ID: "no-work", ParseStatus: types.ParseStatusFinalizing},
-		{ID: "completed", ParseStatus: types.ParseStatusCompleted},
+		{ID: "summary-refresh", ParseStatus: types.ParseStatusCompleted, SummaryStatus: types.SummaryStatusPending},
+		{ID: "completed", ParseStatus: types.ParseStatusCompleted, SummaryStatus: types.SummaryStatusCompleted},
+		{ID: "failed", ParseStatus: types.ParseStatusFailed},
 		{ID: "cancelled", ParseStatus: types.ParseStatusCancelled},
 		nil,
 	}
-	scheduled := map[string]time.Time{
-		"deferred":            nextOpen,
-		"processing-deferred": nextOpen,
-		"other-time":          nextOpen.Add(-time.Hour),
-		"completed":           nextOpen,
-		"cancelled":           nextOpen,
-	}
+	var scheduled types.ScheduledWork
+	scheduled.AddKnowledge("deferred", nextOpen)
+	scheduled.AddKnowledge("processing-deferred", nextOpen)
+	scheduled.AddKnowledge("other-time", nextOpen.Add(-time.Hour))
+	scheduled.AddKnowledge("summary-refresh", nextOpen)
+	scheduled.AddKnowledge("completed", nextOpen)
+	scheduled.AddKnowledge("failed", nextOpen)
+	scheduled.AddKnowledge("cancelled", nextOpen)
 	for _, k := range rows {
 		if k != nil {
 			k.StallState = types.StallStateQueued
@@ -66,8 +69,10 @@ func TestMarkDeferredWindowWork(t *testing.T) {
 	require.NotNil(t, rows[1].DeferredUntil)
 	assert.Nil(t, rows[2].DeferredUntil)
 	assert.Nil(t, rows[3].DeferredUntil)
-	assert.Nil(t, rows[4].DeferredUntil, "terminal rows are never reported as waiting")
+	require.NotNil(t, rows[4].DeferredUntil, "a completed document refreshing its summary can wait for the window")
 	assert.Nil(t, rows[5].DeferredUntil)
+	assert.Nil(t, rows[6].DeferredUntil, "failed rows are never reported as waiting")
+	assert.Nil(t, rows[7].DeferredUntil, "cancelled rows are never reported as waiting")
 	assert.Equal(t, types.StallStateQueued, rows[2].StallState, "unrelated rows keep their verdict")
 }
 
@@ -79,27 +84,30 @@ func TestMarkDeferredWindowWorkLeavesOpenAndDisabledWindowsAlone(t *testing.T) {
 		return &types.Knowledge{ID: "k", ParseStatus: types.ParseStatusFinalizing, StallState: types.StallStateQueued}
 	}
 
+	var scheduled types.ScheduledWork
+	scheduled.AddKnowledge("k", nextOpen)
+
 	open := []*types.Knowledge{newRow()}
-	markDeferredWindowWork(open, window, map[string]time.Time{"k": nextOpen}, time.Date(2026, 12, 17, 23, 0, 0, 0, loc))
+	markDeferredWindowWork(open, window, scheduled, time.Date(2026, 12, 17, 23, 0, 0, 0, loc))
 	assert.Nil(t, open[0].DeferredUntil)
 	assert.Equal(t, types.StallStateQueued, open[0].StallState)
 
 	disabled := []*types.Knowledge{newRow()}
-	markDeferredWindowWork(disabled, &types.ExecutionWindow{}, map[string]time.Time{"k": nextOpen}, time.Date(2026, 12, 17, 10, 0, 0, 0, loc))
+	markDeferredWindowWork(disabled, &types.ExecutionWindow{}, scheduled, time.Date(2026, 12, 17, 10, 0, 0, 0, loc))
 	assert.Nil(t, disabled[0].DeferredUntil)
 
 	noWindow := []*types.Knowledge{newRow()}
-	markDeferredWindowWork(noWindow, nil, map[string]time.Time{"k": nextOpen}, time.Date(2026, 12, 17, 10, 0, 0, 0, loc))
+	markDeferredWindowWork(noWindow, nil, scheduled, time.Date(2026, 12, 17, 10, 0, 0, 0, loc))
 	assert.Nil(t, noWindow[0].DeferredUntil)
 }
 
 type fakeScheduledProbe struct {
-	work  map[string]time.Time
+	work  types.ScheduledWork
 	err   error
 	calls int
 }
 
-func (f *fakeScheduledProbe) ScheduledWork(context.Context) (map[string]time.Time, error) {
+func (f *fakeScheduledProbe) ScheduledWork(context.Context) (types.ScheduledWork, error) {
 	f.calls++
 	return f.work, f.err
 }
@@ -111,7 +119,9 @@ func TestAttachDeferredProbesOnlyWhileWindowClosed(t *testing.T) {
 	window := mustExecutionWindow(t, "22:00-04:00", "Asia/Shanghai")
 	closedAt := time.Date(2026, 12, 17, 10, 0, 0, 0, loc)
 	nextOpen := time.Date(2026, 12, 17, 22, 0, 0, 0, loc)
-	probe := &fakeScheduledProbe{work: map[string]time.Time{"k": nextOpen}}
+	var work types.ScheduledWork
+	work.AddKnowledge("k", nextOpen)
+	probe := &fakeScheduledProbe{work: work}
 
 	h := &KnowledgeHandler{
 		window:    window,

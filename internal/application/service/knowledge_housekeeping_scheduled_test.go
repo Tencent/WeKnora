@@ -6,38 +6,60 @@ import (
 	"testing"
 	"time"
 
+	"github.com/Tencent/WeKnora/internal/types"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
 
 type scheduledInspector struct {
 	fakeTaskInspector
-	work  map[string]time.Time
+	work  types.ScheduledWork
 	err   error
 	calls int
 }
 
-func (s *scheduledInspector) ScheduledKnowledgeWork(context.Context) (map[string]time.Time, error) {
+func (s *scheduledInspector) ScheduledWork(context.Context) (types.ScheduledWork, error) {
 	s.calls++
 	if s.err != nil {
-		return nil, s.err
+		return types.ScheduledWork{}, s.err
 	}
 	return s.work, nil
 }
 
 func TestHousekeepingScheduledWorkCachesScan(t *testing.T) {
 	due := time.Now().Add(time.Hour).Truncate(time.Second)
-	probe := &scheduledInspector{work: map[string]time.Time{"k": due}}
+	var work types.ScheduledWork
+	work.AddKnowledge("k", due)
+	probe := &scheduledInspector{work: work}
 	svc := newHousekeepingSvcWithInspector(nil, probe)
 
 	first, err := svc.ScheduledWork(context.Background())
 	require.NoError(t, err)
-	assert.Equal(t, due, first["k"])
+	assert.True(t, first.KnowledgeDueAt("k", due))
 
 	second, err := svc.ScheduledWork(context.Background())
 	require.NoError(t, err)
-	assert.Equal(t, due, second["k"])
+	assert.True(t, second.KnowledgeDueAt("k", due))
 	assert.Equal(t, 1, probe.calls, "the second call must reuse the cached snapshot")
+}
+
+// A scheduled KB-scoped wiki trigger belongs to every knowledge row in that
+// KB that still has a pending wiki ingest op.
+func TestHousekeepingScheduledWorkExpandsWikiPendingOps(t *testing.T) {
+	db := setupHousekeepingDB(t)
+	insertWikiPendingOp(t, db, "kb-1", "k-from-wiki")
+	insertWikiPendingOp(t, db, "kb-2", "k-other-kb")
+	due := time.Now().Add(time.Hour).Truncate(time.Second)
+	var work types.ScheduledWork
+	work.AddKnowledge("k-per-knowledge", due)
+	work.AddKnowledgeBase("kb-1", due)
+	svc := newHousekeepingSvcWithInspector(db, &scheduledInspector{work: work})
+
+	got, err := svc.ScheduledWork(context.Background())
+	require.NoError(t, err)
+	assert.True(t, got.KnowledgeDueAt("k-per-knowledge", due))
+	assert.True(t, got.KnowledgeDueAt("k-from-wiki", due))
+	assert.False(t, got.KnowledgeDueAt("k-other-kb", due), "only KBs with a scheduled wiki trigger expand")
 }
 
 func TestHousekeepingScheduledWorkDegradesWithoutScheduledProbe(t *testing.T) {
@@ -45,7 +67,9 @@ func TestHousekeepingScheduledWorkDegradesWithoutScheduledProbe(t *testing.T) {
 
 	work, err := svc.ScheduledWork(context.Background())
 	require.NoError(t, err)
-	assert.Empty(t, work)
+	assert.False(t, work.KnowledgeDueAt("k", time.Now()))
+	assert.Empty(t, work.Knowledge)
+	assert.Empty(t, work.KnowledgeBases)
 }
 
 func TestHousekeepingScheduledWorkPropagatesError(t *testing.T) {

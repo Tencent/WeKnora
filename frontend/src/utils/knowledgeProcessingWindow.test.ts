@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
-import { deferredWindow, formatDeferredResume } from './knowledgeProcessingWindow.ts'
+import { deferredStatusLabel, deferredWindow, formatDeferredResume, type Translate } from './knowledgeProcessingWindow.ts'
 
 const now = new Date(2026, 11, 17, 10, 0, 0) // local time, Dec 17 10:00
 
@@ -22,4 +22,15 @@ test('missing or malformed deferred work is not treated as waiting', () => {
     resume: '22:00',
     window: '',
   })
+})
+
+test('the status label includes the window spec only when present', () => {
+  const calls: Array<[string, Record<string, string | number> | undefined]> = []
+  const t: Translate = (key, params) => {
+    calls.push([key, params])
+    return key
+  }
+  assert.equal(deferredStatusLabel(t, { resume: '22:00', window: '22:00-04:00' }), 'knowledgeBase.statusDeferredWithWindow')
+  assert.equal(deferredStatusLabel(t, { resume: '22:00', window: '' }), 'knowledgeBase.statusDeferred')
+  assert.deepEqual(calls[0], ['knowledgeBase.statusDeferredWithWindow', { window: '22:00-04:00' }])
 })

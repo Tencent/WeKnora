@@ -52,3 +52,13 @@ export function deferredWindow(item: DeferredWindowWork, now: Date = new Date())
     window: (item.execution_window || '').trim(),
   }
 }
+
+export type Translate = (key: string, params?: Record<string, string | number>) => string
+
+// deferredStatusLabel returns the localized "waiting for the execution window"
+// label, including the configured window spec when the server sent it.
+export function deferredStatusLabel(t: Translate, deferred: DeferredWindow): string {
+  return deferred.window
+    ? t('knowledgeBase.statusDeferredWithWindow', { window: deferred.window })
+    : t('knowledgeBase.statusDeferred')
+}

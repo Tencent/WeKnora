@@ -64,6 +64,7 @@ import {
   shouldRefreshWikiStatusAfterKnowledgePoll,
 } from './wikiStatusRefresh';
 import { stalledMinutes, STALLED_POLL_INTERVAL_MS } from '@/utils/knowledgeProcessingStall';
+import type { DeferredWindowWork } from '@/utils/knowledgeProcessingWindow';
 import { listMoveTargets, moveKnowledge, getKnowledgeMoveProgress } from '@/api/knowledge-base';
 import { resolveKnowledgeDownloadFileName } from './knowledgeDownloadFileName';
 import {
@@ -1523,7 +1524,7 @@ watch(() => cardList.value, (newValue) => {
   }
 
 }, { deep: true })
-type KnowledgeCard = {
+type KnowledgeCard = DeferredWindowWork & {
   id: string;
   knowledge_base_id?: string;
   parse_status: string;
@@ -1545,10 +1546,6 @@ type KnowledgeCard = {
   stalled_minutes?: number;
   // Server verdict on a quiet row: 'queued' (backlogged) or 'stalled'.
   stall_state?: string;
-  // Set while enrichment work waits for the configured execution window:
-  // when it resumes, and the window spec it waits for.
-  deferred_until?: string;
-  execution_window?: string;
 };
 // needsStatusPolling decides whether a card row is still "in flight"
 // enough that the doc list should keep refreshing it. Keep in sync with

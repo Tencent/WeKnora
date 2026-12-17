@@ -2000,11 +2000,11 @@ func registerDuckDBCleanup(duckDB *sql.DB, cleaner interfaces.ResourceCleaner) {
 }
 
 // executionWindowFromConfig exposes the parsed execution window to handlers.
-// A zero window (feature unconfigured) is returned as a disabled value rather
-// than nil so consumers never have to branch on absence.
+// nil when the feature is unconfigured; *types.ExecutionWindow treats a nil
+// receiver as disabled, so consumers need no presence check.
 func executionWindowFromConfig(cfg *router.ExecutionWindowConfig) *types.ExecutionWindow {
-	if cfg == nil || cfg.Window == nil {
-		return &types.ExecutionWindow{}
+	if cfg == nil {
+		return nil
 	}
 	return cfg.Window
 }

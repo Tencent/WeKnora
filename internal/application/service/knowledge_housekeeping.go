@@ -67,7 +67,7 @@ type HousekeepingService struct {
 	queuedAt  time.Time
 
 	scheduledMu   sync.Mutex
-	scheduledWork map[string]time.Time
+	scheduledWork types.ScheduledWork
 	scheduledAt   time.Time
 }
 
@@ -863,29 +863,63 @@ func (h *HousekeepingService) queuedSnapshot(ctx context.Context) (map[string]st
 	return ids, nil
 }
 
-// ScheduledWork reports, per knowledge ID, the instant its work parked in the
-// scheduled queue state is due to run (the execution window defers enrichment
-// tasks this way). Rows absent from the map have no scheduled work. Backends
-// without scheduled-state inspection — Lite mode, or an inspector that does
-// not implement interfaces.ScheduledTaskInspector — answer an empty map.
+// ScheduledWork reports the tasks parked in the scheduled queue state — the
+// execution window defers enrichment work this way — grouped per knowledge ID
+// and per knowledge base ID with their distinct due instants. Backends
+// without scheduled-state inspection (Lite mode, or an inspector that does
+// not implement interfaces.ScheduledTaskInspector) answer an empty snapshot.
 // One scan serves every caller for queuedProbeTTL; a failed scan is not
 // cached.
-func (h *HousekeepingService) ScheduledWork(ctx context.Context) (map[string]time.Time, error) {
+func (h *HousekeepingService) ScheduledWork(ctx context.Context) (types.ScheduledWork, error) {
 	probe, ok := h.inspector.(interfaces.ScheduledTaskInspector)
 	if !ok {
-		return nil, nil
+		return types.ScheduledWork{}, nil
 	}
 	h.scheduledMu.Lock()
 	defer h.scheduledMu.Unlock()
-	if h.scheduledWork != nil && time.Since(h.scheduledAt) < queuedProbeTTL {
+	if !h.scheduledAt.IsZero() && time.Since(h.scheduledAt) < queuedProbeTTL {
 		return h.scheduledWork, nil
 	}
-	work, err := probe.ScheduledKnowledgeWork(ctx)
+	work, err := probe.ScheduledWork(ctx)
 	if err != nil {
-		return nil, fmt.Errorf("scheduled work probe: %w", err)
+		return types.ScheduledWork{}, fmt.Errorf("scheduled work probe: %w", err)
 	}
+	h.expandWikiScheduledWork(ctx, &work)
 	h.scheduledWork, h.scheduledAt = work, time.Now()
 	return work, nil
+}
+
+// expandWikiScheduledWork copies a KB-scoped wiki trigger's due instants onto
+// the knowledge rows that still have a pending wiki ingest op. Wiki work is
+// enqueued per knowledge base, but each uploaded document counts that wiki op
+// as its own subtask and stays "finalizing" until it drains, so the rows must
+// appear deferred too while the KB trigger waits for the window.
+func (h *HousekeepingService) expandWikiScheduledWork(ctx context.Context, work *types.ScheduledWork) {
+	if len(work.KnowledgeBases) == 0 || h.db == nil {
+		return
+	}
+	kbIDs := make([]string, 0, len(work.KnowledgeBases))
+	for kbID := range work.KnowledgeBases {
+		kbIDs = append(kbIDs, kbID)
+	}
+	var rows []struct {
+		ScopeID  string `gorm:"column:scope_id"`
+		DedupKey string `gorm:"column:dedup_key"`
+	}
+	if err := h.db.WithContext(ctx).
+		Model(&types.TaskPendingOp{}).
+		Select("scope_id, dedup_key").
+		Where("task_type = ? AND scope = ? AND op = ? AND scope_id IN ?",
+			wikiTaskType, wikiTaskScope, WikiOpIngest, kbIDs).
+		Find(&rows).Error; err != nil {
+		logger.Warnf(ctx, "[Housekeeping] scheduled wiki work mapping failed: %v", err)
+		return
+	}
+	for _, row := range rows {
+		for _, due := range work.KnowledgeBases[row.ScopeID] {
+			work.AddKnowledge(row.DedupKey, due)
+		}
+	}
 }
 
 // rearmWikiTriggers enqueues one wiki ingest trigger per KB whose stale rows

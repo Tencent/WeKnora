@@ -2,7 +2,6 @@ package interfaces
 
 import (
 	"context"
-	"time"
 
 	"github.com/Tencent/WeKnora/internal/types"
 )
@@ -89,9 +88,10 @@ type TaskInspector interface {
 // pending queue. It is optional: Lite mode executes inline and never
 // schedules.
 type ScheduledTaskInspector interface {
-	// ScheduledKnowledgeWork returns, per knowledge ID referenced by a
-	// scheduled per-knowledge task, the earliest instant its work is due.
-	ScheduledKnowledgeWork(ctx context.Context) (map[string]time.Time, error)
+	// ScheduledWork returns the scheduled tasks grouped by knowledge ID
+	// (per-knowledge tasks) and knowledge base ID (KB-scoped wiki tasks),
+	// each with every distinct instant its work is due.
+	ScheduledWork(ctx context.Context) (types.ScheduledWork, error)
 }
 
 // KnowledgeTaskCleaner signals active workers now and drains queued deliveries

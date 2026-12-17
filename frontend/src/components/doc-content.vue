@@ -29,7 +29,7 @@ import DocumentFileIcon from '@/views/knowledge/components/DocumentFileIcon.vue'
 import KnowledgeProcessingTimeline from '@/components/knowledge-processing-timeline.vue';
 import { resolveKnowledgeDownloadFileName } from '@/views/knowledge/knowledgeDownloadFileName';
 import { isKnownPreviewableExt, resolveFilePreviewExt } from '@/utils/filePreview';
-import { deferredWindow, DEFERRED_POLL_INTERVAL_MS } from '@/utils/knowledgeProcessingWindow';
+import { deferredStatusLabel, deferredWindow, DEFERRED_POLL_INTERVAL_MS } from '@/utils/knowledgeProcessingWindow';
 
 const { t } = useI18n();
 const authStore = useAuthStore();
@@ -214,6 +214,8 @@ const showSummarySection = computed(() =>
 // Summary work deferred to the execution window: say so instead of showing a
 // spinner that would never finish before the window opens.
 const detailsDeferred = computed(() => deferredWindow(props.details || {}));
+const detailsDeferredLabel = computed(() =>
+  detailsDeferred.value ? deferredStatusLabel(t, detailsDeferred.value) : '');
 
 // Mermaid 初始化计数器，用于生成唯一ID
 let mermaidRenderCount = 0;
@@ -1786,9 +1788,7 @@ const handleChunkPageChange = (pageInfo: { current: number }) => {
           <div v-else class="summary_loading">
             <template v-if="detailsDeferred">
               <t-icon name="time" size="18px" />
-              <span>{{ detailsDeferred.window
-                ? $t('knowledgeBase.statusDeferredWithWindow', { window: detailsDeferred.window })
-                : $t('knowledgeBase.statusDeferred') }}</span>
+              <span>{{ detailsDeferredLabel }}</span>
             </template>
             <template v-else-if="details.summary_status === 'pending' || details.summary_status === 'processing'">
               <t-loading size="small" />

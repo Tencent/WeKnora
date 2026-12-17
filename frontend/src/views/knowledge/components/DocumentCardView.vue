@@ -9,10 +9,10 @@ import DocumentActionMenu from './DocumentActionMenu.vue';
 import FolderPickerMenu, { type FolderOption } from './FolderPickerMenu.vue';
 import KnowledgeProcessingTimeline from '@/components/knowledge-processing-timeline.vue';
 import { shownStall } from '@/utils/knowledgeProcessingStall';
-import { deferredWindow } from '@/utils/knowledgeProcessingWindow';
+import { deferredStatusLabel, deferredWindow, type DeferredWindowWork } from '@/utils/knowledgeProcessingWindow';
 import type { FolderEntry } from '../folderTree';
 
-interface KnowledgeCard {
+interface KnowledgeCard extends DeferredWindowWork {
   id: string;
   knowledge_base_id?: string;
   parse_status: string;
@@ -32,8 +32,6 @@ interface KnowledgeCard {
   tags?: Array<{ id: string; name: string; color?: string }>;
   stalled_minutes?: number;
   stall_state?: string;
-  deferred_until?: string;
-  execution_window?: string;
   source?: string;
   created_at?: string;
   file_size?: number | string;
@@ -125,13 +123,16 @@ const isTraceMenuVisible = (item: KnowledgeCard): boolean => {
   return props.traceAvailableById[item.id] === true;
 };
 
-const inFlightCardStatusText = (item: KnowledgeCard): string => {
+// deferredStatusText is the "waiting for the execution window" label for a
+// deferred row, or '' when the row is not deferred.
+const deferredStatusText = (item: KnowledgeCard): string => {
   const deferred = deferredWindow(item);
-  if (deferred) {
-    return deferred.window
-      ? t('knowledgeBase.statusDeferredWithWindow', { window: deferred.window })
-      : t('knowledgeBase.statusDeferred');
-  }
+  return deferred ? deferredStatusLabel(t, deferred) : '';
+};
+
+const inFlightCardStatusText = (item: KnowledgeCard): string => {
+  const deferredText = deferredStatusText(item);
+  if (deferredText) return deferredText;
   const stall = shownStall(item.stall_state, item.stalled_minutes);
   if (stall) return t(stall === 'queued' ? 'knowledgeBase.statusQueued' : 'knowledgeBase.statusStalled');
   if (item.parse_status === 'finalizing') {
@@ -604,9 +605,10 @@ const handleAction = (action: 'download' | 'edit' | 'view-trace' | 'reparse' | '
         <div
           v-else-if="item.parse_status === 'completed' && (item.summary_status === 'pending' || item.summary_status === 'processing')"
           class="card-analyze"
+          :class="{ deferred: !!deferredStatusText(item) }"
         >
-          <t-icon name="loading" class="card-analyze-loading"></t-icon>
-          <span class="card-analyze-txt">{{ $t('knowledgeBase.generatingSummary') }}</span>
+          <t-icon :name="deferredStatusText(item) ? 'time' : 'loading'" class="card-analyze-loading"></t-icon>
+          <span class="card-analyze-txt">{{ deferredStatusText(item) || $t('knowledgeBase.generatingSummary') }}</span>
         </div>
         <div v-else-if="item.parse_status === 'cancelled'" class="card-analyze card-cancelled">
           <t-icon name="stop-circle" />

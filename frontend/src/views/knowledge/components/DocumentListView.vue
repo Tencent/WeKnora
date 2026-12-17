@@ -7,7 +7,7 @@ import DocumentFileIcon from './DocumentFileIcon.vue';
 import DocumentActionMenu from './DocumentActionMenu.vue';
 import FolderPickerMenu, { type FolderOption } from './FolderPickerMenu.vue';
 import { shownStall } from '@/utils/knowledgeProcessingStall';
-import { deferredWindow } from '@/utils/knowledgeProcessingWindow';
+import { deferredStatusLabel, deferredWindow, type DeferredWindowWork } from '@/utils/knowledgeProcessingWindow';
 import type { FolderEntry } from '../folderTree';
 
 interface Tag {
@@ -16,7 +16,7 @@ interface Tag {
   color?: string;
 }
 
-interface KnowledgeItem {
+interface KnowledgeItem extends DeferredWindowWork {
   id: string;
   file_name: string;
   original_file_name?: string;
@@ -34,8 +34,6 @@ interface KnowledgeItem {
   isMore?: boolean;
   stalled_minutes?: number;
   stall_state?: string;
-  deferred_until?: string;
-  execution_window?: string;
 }
 
 const props = defineProps<{
@@ -143,9 +141,7 @@ const computeStatus = (item: KnowledgeItem): StatusInfo => {
   const deferred = deferredWindow(item);
   if (deferred) {
     return {
-      label: deferred.window
-        ? t('knowledgeBase.statusDeferredWithWindow', { window: deferred.window })
-        : t('knowledgeBase.statusDeferred'),
+      label: deferredStatusLabel(t, deferred),
       theme: 'default',
       icon: 'time',
       hint: t('knowledgeBase.deferredHint', { time: deferred.resume }),

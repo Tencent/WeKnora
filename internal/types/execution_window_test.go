@@ -41,8 +41,7 @@ func TestExecutionWindowEmptySpecIsDisabled(t *testing.T) {
 	now := time.Date(2026, 12, 17, 12, 0, 0, 0, time.UTC)
 	for name, w := range map[string]*ExecutionWindow{"nil": nilWindow, "parsed-empty": window} {
 		if w.Enabled() {
-			touch := name
-			t.Errorf("%s window: Enabled() = true, want false", touch)
+			t.Errorf("%s window: Enabled() = true, want false", name)
 		}
 		if !w.IsOpenAt(now) {
 			t.Errorf("%s window: IsOpenAt(now) = false, want true", name)
