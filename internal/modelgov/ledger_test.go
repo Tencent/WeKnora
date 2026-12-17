@@ -99,6 +99,12 @@ func testStore(t *testing.T, pg bool) *Service {
 	}
 	t.Cleanup(func() { _ = conn.Close() })
 	require.NoError(t, db.Exec(string(migration)).Error)
+	probe, err := migrations.VersionedFS.ReadFile("versioned/000148_model_circuit_probe.up.sql")
+	if !pg {
+		probe, err = migrations.SQLiteFS.ReadFile("sqlite/000062_model_circuit_probe.up.sql")
+	}
+	require.NoError(t, err)
+	require.NoError(t, db.Exec(string(probe)).Error)
 	return New(db, modelRepo{rows: []*types.Model{
 		{ID: "first", TenantID: 1, Type: types.ModelTypeKnowledgeQA, Status: types.ModelStatusActive},
 		{ID: "second", TenantID: 1, Type: types.ModelTypeKnowledgeQA, Status: types.ModelStatusActive},
@@ -199,6 +205,84 @@ func TestConcurrentReservation(t *testing.T) {
 			b, err := json.Marshal(r)
 			require.NoError(t, err)
 			require.NotContains(t, string(b), "private-key-name")
+		})
+	}
+}
+
+// TestCircuitAdmitsOneProbeAfterCooldown verifies that an expired circuit
+// lets a single probe reach the primary while concurrent calls keep failing
+// over, instead of the whole backlog stampeding a possibly still-broken model.
+func TestCircuitAdmitsOneProbeAfterCooldown(t *testing.T) {
+	for _, pg := range []bool{false, true} {
+		name := "sqlite"
+		if pg {
+			name = "postgres"
+		}
+		t.Run(name, func(t *testing.T) {
+			s := testStore(t, pg)
+			ctx := testContext(t)
+			clock := time.Date(2026, 12, 17, 12, 0, 0, 0, time.UTC)
+			s.now = func() time.Time { return clock }
+			_, err := s.Save(ctx, Policy{TenantID: 1, Routes: []Route{
+				{Primary: "first", Backups: []string{"second"}, Threshold: 1, Cooldown: 30, Timeout: 1},
+			}})
+			require.NoError(t, err)
+			model := target{id: "first", tenant: 1, kind: "chat"}
+
+			// One transient failure trips the breaker for the 30s cooldown.
+			trip, err := s.begin(ctx, model, estimate(40, 20), sequence{})
+			require.NoError(t, err)
+			require.NoError(t, trip.settle(ctx, usage{}, context.DeadlineExceeded))
+			_, err = s.begin(ctx, model, estimate(40, 20), sequence{})
+			require.ErrorIs(t, err, ErrCircuit)
+
+			// burst sends concurrent calls and returns the admitted ones.
+			burst := func(n int) []*ticket {
+				var mu sync.Mutex
+				var admitted []*ticket
+				var wg sync.WaitGroup
+				for range n {
+					wg.Go(func() {
+						a, err := s.begin(ctx, model, estimate(40, 20), sequence{})
+						switch {
+						case err == nil:
+							mu.Lock()
+							admitted = append(admitted, a)
+							mu.Unlock()
+						case !errors.Is(err, ErrCircuit):
+							t.Error(err)
+						}
+					})
+				}
+				wg.Wait()
+				return admitted
+			}
+
+			// After the cooldown only one call probes; the rest keep failing over.
+			clock = clock.Add(31 * time.Second)
+			probes := burst(50)
+			require.Len(t, probes, 1, "only one probe may reach the recovering primary")
+
+			// A failed probe reopens the circuit for another cooldown.
+			require.NoError(t, probes[0].settle(ctx, usage{}, context.DeadlineExceeded))
+			require.Empty(t, burst(10))
+
+			// A crashed probe never settles; its lease lapses and a new probe goes.
+			clock = clock.Add(31 * time.Second)
+			crashed := burst(10)
+			require.Len(t, crashed, 1)
+			require.Empty(t, burst(10))
+			clock = clock.Add(31 * time.Second)
+			probes = burst(10)
+			require.Len(t, probes, 1)
+
+			// A late result from the superseded probe must not close the circuit.
+			require.NoError(t, crashed[0].settle(ctx, usage{}, nil))
+			require.Empty(t, burst(10))
+
+			// A successful probe closes the circuit for everyone.
+			require.NoError(t, probes[0].settle(ctx, usage{}, nil))
+			require.Len(t, burst(10), 10)
 		})
 	}
 }

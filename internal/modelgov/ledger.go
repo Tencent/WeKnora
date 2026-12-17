@@ -102,6 +102,7 @@ type Circuit struct {
 	ModelID  string `json:"model_id" gorm:"primaryKey"`
 	Failures int    `json:"failures"`
 	UntilMS  int64  `json:"until_ms" gorm:"column:until_ms"`
+	ProbeID  string `json:"-" gorm:"column:probe_id"`
 }
 
 // TableName binds Circuit to the shared breaker state.
@@ -164,13 +165,19 @@ func (s *Service) begin(ctx context.Context, t target, reservation usage, seq se
 			a.rate = price
 		}
 		e.reserve(a.rate, reservation)
+		var probe *Circuit
 		if a.route.Threshold > 0 {
 			c, err := circuit(tx, *e)
 			if err != nil {
 				return err
 			}
-			if c.UntilMS > e.StartedMS {
+			switch {
+			case c.UntilMS > e.StartedMS:
 				rejected = ErrCircuit
+			case c.Failures >= a.route.Threshold:
+				// Half-open: the policy row lock serializes admissions, so only
+				// the first caller after the cooldown probes the model.
+				probe = &c
 			}
 		}
 		if rejected == nil {
@@ -179,6 +186,15 @@ func (s *Service) begin(ctx context.Context, t target, reservation usage, seq se
 			case errors.Is(err, ErrBudget), errors.Is(err, ErrUnpriced):
 				rejected = err
 			case err != nil:
+				return err
+			}
+		}
+		if rejected == nil && probe != nil {
+			// Hold the circuit open for one more cooldown as the probe's lease.
+			// If the probing worker dies, the next caller after it probes again.
+			probe.ProbeID = e.ID
+			probe.UntilMS = s.now().Add(time.Duration(a.route.Cooldown) * time.Second).UnixMilli()
+			if err := tx.Save(probe).Error; err != nil {
 				return err
 			}
 		}
@@ -237,19 +253,32 @@ func (a *ticket) settle(ctx context.Context, u usage, callErr error) error {
 		if err := adjust(tx, e, 0, tokens-e.ReservedTokens, micros-e.ReservedMicros); err != nil {
 			return err
 		}
-		if a.route.Threshold == 0 || (callErr != nil && !transient(e.Reason)) {
+		if a.route.Threshold == 0 {
 			return nil
 		}
 		// Serialize breaker updates across workers. Earlier in-flight successes
-		// must not close a circuit opened after those calls were admitted.
+		// must not close a circuit opened after those calls were admitted,
+		// but the admitted half-open probe always decides the circuit.
 		c, err := circuit(tx, e)
-		if err != nil || c.UntilMS > e.StartedMS {
+		if err != nil {
 			return err
 		}
-		if callErr == nil {
+		probing := c.ProbeID != "" && c.ProbeID == e.ID
+		switch {
+		case !probing && c.UntilMS > e.StartedMS:
+			return nil
+		case callErr != nil && !transient(e.Reason):
+			if !probing {
+				return nil
+			}
+			// An inconclusive probe (e.g. cancelled) releases its lease at once.
+			c.ProbeID, c.UntilMS = "", now.UnixMilli()
+			return tx.Save(&c).Error
+		case callErr == nil:
 			return tx.Where("tenant_id = ? AND model_id = ?", e.TenantID, e.ModelID).Delete(&Circuit{}).Error
 		}
 		c.Failures++
+		c.ProbeID = ""
 		if c.Failures >= a.route.Threshold {
 			c.UntilMS = now.Add(time.Duration(a.route.Cooldown) * time.Second).UnixMilli()
 		}
