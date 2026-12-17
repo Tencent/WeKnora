@@ -20,6 +20,60 @@ const (
 	retrievalSourceMixed     = "mixed"
 )
 
+type progressMessages struct {
+	queryUnderstood         string
+	retrievalFound          string
+	retrievalCandidatesOnly string
+	retrievalNothingFound   string
+}
+
+var progressMessagesByLocale = map[string]progressMessages{
+	"zh-CN": {
+		queryUnderstood:         "已完成问题理解",
+		retrievalFound:          "检索到 %d 条相关内容",
+		retrievalCandidatesOnly: "命中 %d 条候选，相关性不足，未用于回答",
+		retrievalNothingFound:   "未检索到相关内容",
+	},
+	"zh-TW": {
+		queryUnderstood:         "已完成問題理解",
+		retrievalFound:          "檢索到 %d 條相關內容",
+		retrievalCandidatesOnly: "命中 %d 條候選，相關性不足，未用於回答",
+		retrievalNothingFound:   "未檢索到相關內容",
+	},
+	"en-US": {
+		queryUnderstood:         "Query understood",
+		retrievalFound:          "Found %d result(s)",
+		retrievalCandidatesOnly: "Matched %d candidate(s), none relevant enough to use",
+		retrievalNothingFound:   "No matching content found",
+	},
+	"ja-JP": {
+		queryUnderstood:         "クエリを理解しました",
+		retrievalFound:          "%d件の結果が見つかりました",
+		retrievalCandidatesOnly: "%d件の候補が見つかりましたが、関連性が不十分なため回答には使用しませんでした",
+		retrievalNothingFound:   "一致するコンテンツが見つかりません",
+	},
+	"ko-KR": {
+		queryUnderstood:         "질문 이해 완료",
+		retrievalFound:          "관련 결과 %d개를 찾았습니다",
+		retrievalCandidatesOnly: "후보 %d개를 찾았지만 관련성이 부족해 답변에 사용하지 않았습니다",
+		retrievalNothingFound:   "일치하는 내용을 찾을 수 없습니다",
+	},
+	"ru-RU": {
+		queryUnderstood:         "Запрос понят",
+		retrievalFound:          "Найдено результатов: %d",
+		retrievalCandidatesOnly: "Найдено кандидатов: %d, ни один не подошёл по релевантности",
+		retrievalNothingFound:   "Совпадения не найдены",
+	},
+}
+
+func progressMessagesForContext(ctx context.Context) progressMessages {
+	locale := types.NormalizeSupportedLocale(types.LanguageFromContextOrDefault(ctx))
+	if messages, ok := progressMessagesByLocale[locale]; ok {
+		return messages
+	}
+	return progressMessagesByLocale["zh-CN"]
+}
+
 // StageProgress tracks an in-flight pipeline progress tool_call.
 type StageProgress struct {
 	toolCallID string
@@ -148,7 +202,7 @@ func EndQueryUnderstandProgress(
 	success := stageErr == nil
 	output := ""
 	if success {
-		output = "已完成问题理解"
+		output = progressMessagesForContext(ctx).queryUnderstood
 	}
 
 	var errMsg string
@@ -212,13 +266,14 @@ func EndRetrievalProgress(
 	success := stageErr == nil || stageErr == ErrSearchNothing
 	output := ""
 	if success {
+		messages := progressMessagesForContext(ctx)
 		switch {
 		case count > 0:
-			output = fmt.Sprintf("检索到 %d 条相关内容", count)
+			output = fmt.Sprintf(messages.retrievalFound, count)
 		case candidateCount > 0:
-			output = fmt.Sprintf("命中 %d 条候选，相关性不足，未用于回答", candidateCount)
+			output = fmt.Sprintf(messages.retrievalCandidatesOnly, candidateCount)
 		default:
-			output = "未检索到相关内容"
+			output = messages.retrievalNothingFound
 		}
 	}
 

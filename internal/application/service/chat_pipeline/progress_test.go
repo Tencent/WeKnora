@@ -135,9 +135,10 @@ func TestRetrievalProgressReportsNoResultsWhenPipelineFellBack(t *testing.T) {
 		},
 	}
 
-	progress := BeginRetrievalProgress(context.Background(), cm)
+	ctx := context.WithValue(context.Background(), types.LanguageContextKey, "zh-CN")
+	progress := BeginRetrievalProgress(ctx, cm)
 	require.NotNil(t, progress)
-	EndRetrievalProgress(context.Background(), cm, progress, time.Now(), ErrSearchNothing)
+	EndRetrievalProgress(ctx, cm, progress, time.Now(), ErrSearchNothing)
 
 	resultData, ok := bus.events[1].Data.(event.AgentToolResultData)
 	require.True(t, ok)
@@ -156,9 +157,10 @@ func TestRetrievalProgressReportsNothingFoundWhenThereWereNoCandidates(t *testin
 		PipelineContext: types.PipelineContext{EventBus: bus},
 	}
 
-	progress := BeginRetrievalProgress(context.Background(), cm)
+	ctx := context.WithValue(context.Background(), types.LanguageContextKey, "zh-CN")
+	progress := BeginRetrievalProgress(ctx, cm)
 	require.NotNil(t, progress)
-	EndRetrievalProgress(context.Background(), cm, progress, time.Now(), ErrSearchNothing)
+	EndRetrievalProgress(ctx, cm, progress, time.Now(), ErrSearchNothing)
 
 	resultData, ok := bus.events[1].Data.(event.AgentToolResultData)
 	require.True(t, ok)
