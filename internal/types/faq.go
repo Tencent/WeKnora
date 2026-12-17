@@ -208,6 +208,16 @@ func (c *Chunk) SetFAQMetadata(meta *FAQChunkMetadata) error {
 // CalculateFAQContentHash 计算 FAQ 内容的 hash 值
 // hash 基于：标准问 + 相似问（排序后）+ 反例（排序后）+ 答案（排序后）
 // 用于快速匹配和去重
+//
+// 四个内容字段经 JSON 序列化后取 SHA-256：JSON 会转义字段内容里的
+// "|"、","、引号等分隔符，杜绝旧版分隔符直接拼接带来的哈希碰撞
+// （内容含半角逗号或竖线时，不同 FAQ 会得到相同 hash，导入去重与同步
+// diff 会把实际改动的答案误判为“未变化”而跳过更新）。
+//
+// 注意：hash 值与旧版实现不兼容。所有读比较路径（append 跳过判定、
+// replace 匹配/删除、克隆同步配对）均用本函数对 metadata 重算后再比较，
+// 不依赖存量 hash 的编码格式；CalculateLegacyFAQContentHash 仅作为旧版
+// 编码的可执行参考保留。
 func CalculateFAQContentHash(meta *FAQChunkMetadata) string {
 	if meta == nil {
 		return ""
@@ -219,20 +229,61 @@ func CalculateFAQContentHash(meta *FAQChunkMetadata) string {
 		return ""
 	}
 
-	// 对数组进行排序（确保相同内容产生相同 hash）
-	similarQuestions := make([]string, len(normalized.SimilarQuestions))
-	copy(similarQuestions, normalized.SimilarQuestions)
-	sort.Strings(similarQuestions)
+	canon := faqHashInput{
+		StandardQuestion:  normalized.StandardQuestion,
+		SimilarQuestions:  sortedCopy(normalized.SimilarQuestions),
+		NegativeQuestions: sortedCopy(normalized.NegativeQuestions),
+		Answers:           sortedCopy(normalized.Answers),
+	}
+	// struct → JSON 的序列化是确定性的（字段顺序固定、字符串内容全转义）。
+	bytes, err := json.Marshal(canon)
+	if err != nil {
+		return ""
+	}
 
-	negativeQuestions := make([]string, len(normalized.NegativeQuestions))
-	copy(negativeQuestions, normalized.NegativeQuestions)
-	sort.Strings(negativeQuestions)
+	// 计算 SHA256 hash
+	hash := sha256.Sum256(bytes)
+	return hex.EncodeToString(hash[:])
+}
 
-	answers := make([]string, len(normalized.Answers))
-	copy(answers, normalized.Answers)
-	sort.Strings(answers)
+// faqHashInput 是 hash 输入的规范化载体，字段顺序即 JSON 序列化顺序。
+// 只含内容四要素；AnswerStrategy / Version / Source 等运营字段与旧版
+// 保持一致，不参与 hash（策略变化由调用方单独比较）。
+type faqHashInput struct {
+	StandardQuestion  string   `json:"standard_question"`
+	SimilarQuestions  []string `json:"similar_questions"`
+	NegativeQuestions []string `json:"negative_questions"`
+	Answers           []string `json:"answers"`
+}
 
-	// 构建用于 hash 的字符串：标准问 + 相似问 + 反例 + 答案
+// sortedCopy 返回排序后的副本，不改动入参切片（确保相同内容产生相同 hash）。
+func sortedCopy(values []string) []string {
+	out := make([]string, len(values))
+	copy(out, values)
+	sort.Strings(out)
+	return out
+}
+
+// CalculateLegacyFAQContentHash 计算旧版 FAQ 内容 hash（分隔符直接拼接）。
+// 旧版实现用 "|" 分隔字段、"," 分隔数组项且不转义，内容含分隔符时会
+// 碰撞：不同内容的 legacy hash 可能相同，因此不能拿一份内容的 legacy
+// hash 去对照另一份内容的存量 hash 判断“未变”。本函数仅作为旧版编码
+// 的可执行参考保留（测试固化旧格式行为 / 数据迁移工具构造旧格式
+// fixture），生产比较路径一律使用 CalculateFAQContentHash。
+func CalculateLegacyFAQContentHash(meta *FAQChunkMetadata) string {
+	if meta == nil {
+		return ""
+	}
+
+	normalized := meta.Normalize()
+	if normalized == nil {
+		return ""
+	}
+
+	similarQuestions := sortedCopy(normalized.SimilarQuestions)
+	negativeQuestions := sortedCopy(normalized.NegativeQuestions)
+	answers := sortedCopy(normalized.Answers)
+
 	var builder strings.Builder
 	builder.WriteString(normalized.StandardQuestion)
 	builder.WriteString("|")
@@ -242,7 +293,6 @@ func CalculateFAQContentHash(meta *FAQChunkMetadata) string {
 	builder.WriteString("|")
 	builder.WriteString(strings.Join(answers, ","))
 
-	// 计算 SHA256 hash
 	hash := sha256.Sum256([]byte(builder.String()))
 	return hex.EncodeToString(hash[:])
 }

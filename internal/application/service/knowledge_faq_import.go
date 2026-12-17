@@ -1085,12 +1085,17 @@ func (s *knowledgeService) calculateAppendOperations(ctx context.Context,
 					Source:            existingMeta.Source,
 				}
 
-				newHash := types.CalculateFAQContentHash(mergedMeta)
 				enabledChanged := entry.IsEnabled != nil && *entry.IsEnabled != existingChunk.IsEnabled
 				recommendedChanged := entry.IsRecommended != nil &&
 					*entry.IsRecommended != existingChunk.Flags.HasFlag(types.ChunkFlagRecommended)
 				answerStrategyChanged := meta.AnswerStrategy != existingMeta.AnswerStrategy
-				if existingChunk.ContentHash == newHash && !enabledChanged && !recommendedChanged && !answerStrategyChanged {
+				// 内容是否变化以当前编码对两侧 metadata 分别重算 hash 判定：
+				// 该查询未加载存量 ContentHash（不能拿它做比较），且旧编码跨内容
+				// 比对本身有碰撞歧义（旧碰撞对的 legacy hash 相同，新内容与存量
+				// 内容不同也可能误判“未变”），不能用新内容的 legacy hash 对照存量
+				// hash 判断未变。
+				if types.CalculateFAQContentHash(existingMeta) == types.CalculateFAQContentHash(mergedMeta) &&
+					!enabledChanged && !recommendedChanged && !answerStrategyChanged {
 					skippedCount++
 					logger.Infof(ctx, "Skipping merge for unchanged FAQ entry: %s", meta.StandardQuestion)
 					continue
@@ -1156,6 +1161,28 @@ func (s *knowledgeService) calculateAppendOperations(ctx context.Context,
 	}
 
 	return newEntries, mergeOps, skippedCount, nil
+}
+
+// faqExistingChunkMatchHash 返回存量 FAQ chunk 在新批次 hash 集合中的命中项。
+// 存量 ContentHash 可能由旧版本以分隔符编码写入：先用当前编码直接比较，
+// 未命中且 metadata 可解析时按当前编码重算该 chunk 的内容再比较，避免
+// hash 算法切换把内容未变的存量 FAQ 误判为需要删除/重建。返回命中的
+// 新批次 hash（与 entriesWithHash 的 hash 同键），未命中返回 false。
+func faqExistingChunkMatchHash(chunk *types.Chunk, newHashSet map[string]bool) (string, bool) {
+	if chunk == nil || chunk.ContentHash == "" {
+		return "", false
+	}
+	if newHashSet[chunk.ContentHash] {
+		return chunk.ContentHash, true
+	}
+	meta, err := chunk.FAQMetadata()
+	if err != nil || meta == nil {
+		return "", false
+	}
+	if h := types.CalculateFAQContentHash(meta); h != "" && newHashSet[h] {
+		return h, true
+	}
+	return "", false
 }
 
 // calculateReplaceOperations 计算Replace模式下需要删除、创建、更新的条目
@@ -1236,24 +1263,19 @@ func (s *knowledgeService) calculateReplaceOperations(ctx context.Context,
 		return nil, nil, 0, fmt.Errorf("failed to list existing chunks: %w", err)
 	}
 
-	// 在内存中过滤出匹配新条目hash的chunks，并构建map
+	// 在内存中过滤出匹配新条目hash的chunks，并构建map（键为新批次 hash）。
+	// 存量 hash 可能是旧版分隔符编码，faqExistingChunkMatchHash 会在当前
+	// 编码未命中时重算其内容再匹配。
 	existingHashMap := make(map[string]*types.Chunk)
-	for _, chunk := range allExistingChunks {
-		if chunk.ContentHash != "" && newHashSet[chunk.ContentHash] {
-			existingHashMap[chunk.ContentHash] = chunk
-		}
-	}
-
-	// 计算需要删除的chunks（数据库中有但新批次中没有的，或hash不匹配的）
+	// 计算需要删除的chunks（数据库中没有hash，或内容不在新批次中的）
 	chunksToDelete := make([]*types.Chunk, 0)
 	for _, chunk := range allExistingChunks {
-		if chunk.ContentHash == "" {
-			// 如果没有hash，需要删除（可能是旧数据）
+		matchHash, matched := faqExistingChunkMatchHash(chunk, newHashSet)
+		if !matched {
 			chunksToDelete = append(chunksToDelete, chunk)
-		} else if !newHashSet[chunk.ContentHash] {
-			// hash不在新条目中，需要删除
-			chunksToDelete = append(chunksToDelete, chunk)
+			continue
 		}
+		existingHashMap[matchHash] = chunk
 	}
 
 	// 批量预加载 tag 信息，避免循环内逐条查询数据库

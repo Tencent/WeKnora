@@ -202,7 +202,7 @@ func (c *Chunk) SetFAQMetadata(meta *FAQChunkMetadata) error {
 
 `NormalizeQuestion` 的处理链（顺序敏感）：去首尾空白 → 移除 URL → 转小写 → 去首尾标点（`？。，；、：！?.,;!:'"` 等）→ **繁体转简体** → **全角转半角** → 智能空格（中文之间去空格，英文 / 数字间保留）。
 
-`CalculateFAQContentHash` = SHA256(归一化标准问 + 排序后相似问 + 排序后反例 + 排序后答案)。`internal/types/faq_test.go` 固化了哈希的关键不变式：大小写 / 标点不敏感、繁简不敏感、全半角不敏感、数组顺序不敏感、写入与读取路径一致。该哈希用于导入去重与克隆同步的条目配对。
+`CalculateFAQContentHash` = SHA256(归一化标准问 + 排序后相似问 + 排序后反例 + 排序后答案 的 JSON 规范编码)。字段内容经 JSON 转义，杜绝旧版 `|`/`,` 直接拼接在内容含分隔符时的哈希碰撞。所有读比较路径（导入去重的 append 跳过判定、replace 匹配/删除、克隆同步配对）都用当前编码对 metadata 重算后再比较，不依赖存量 hash 的编码格式，混格式数据上仍正确配对；旧版编码由 `CalculateLegacyFAQContentHash` 作为可执行参考保留，不参与跨内容比较。`internal/types/faq_test.go` 固化了哈希的关键不变式：大小写 / 标点不敏感、繁简不敏感、全半角不敏感、数组顺序不敏感、写入与读取路径一致、分隔符不碰撞。该哈希用于导入去重与克隆同步的条目配对。
 
 ### 与普通知识（Document）的区别 {#_5-与普通知识-document-的区别}
 

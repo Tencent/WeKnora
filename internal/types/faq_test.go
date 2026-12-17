@@ -1,6 +1,8 @@
 package types
 
 import (
+	"crypto/sha256"
+	"encoding/hex"
 	"testing"
 )
 
@@ -176,5 +178,76 @@ func TestCalculateFAQContentHash_FullWidthHalfWidthInvariant(t *testing.T) {
 	if hashFull != hashHalf {
 		t.Errorf("Hash should be fullwidth/halfwidth invariant:\n  fullwidth: %s\n  halfwidth: %s",
 			hashFull, hashHalf)
+	}
+}
+
+func TestCalculateFAQContentHash_SeparatorCollisionFixed(t *testing.T) {
+	// 半角逗号在答案内曾与“拆成两个答案”碰撞出同一 hash（上游 issue 场景）
+	metaOneAnswer := &FAQChunkMetadata{
+		StandardQuestion: "如何重置设备",
+		Answers:          []string{"先打开设置,然后点击重置"},
+	}
+	metaTwoAnswers := &FAQChunkMetadata{
+		StandardQuestion: "如何重置设备",
+		Answers:          []string{"先打开设置", "然后点击重置"},
+	}
+	if CalculateFAQContentHash(metaOneAnswer) == CalculateFAQContentHash(metaTwoAnswers) {
+		t.Error("a comma inside one answer must not collide with a two-answer FAQ")
+	}
+
+	// 竖线曾让内容“串到”相邻字段：标准问含 "|" 时与相似问列表碰撞
+	metaPipeInStdQ := &FAQChunkMetadata{
+		StandardQuestion: "q|a",
+		Answers:          []string{"b"},
+	}
+	metaPipeInSimilar := &FAQChunkMetadata{
+		StandardQuestion: "q",
+		SimilarQuestions: []string{"a"},
+		Answers:          []string{"b"},
+	}
+	if CalculateFAQContentHash(metaPipeInStdQ) == CalculateFAQContentHash(metaPipeInSimilar) {
+		t.Error("a pipe in the standard question must not collide with a similar-question split")
+	}
+}
+
+func TestCalculateLegacyFAQContentHash_MatchesLegacyConcat(t *testing.T) {
+	// 旧版编码："|" 分隔字段、"," 分隔数组项、不转义、数组排序
+	meta := &FAQChunkMetadata{
+		StandardQuestion:  "标准问",
+		SimilarQuestions:  []string{"b", "a"},
+		NegativeQuestions: []string{"n1"},
+		Answers:           []string{"x", "y"},
+	}
+	sum := sha256.Sum256([]byte("标准问|a,b|n1|x,y"))
+	expected := hex.EncodeToString(sum[:])
+	if got := CalculateLegacyFAQContentHash(meta); got != expected {
+		t.Fatalf("legacy hash mismatch:\n  got:  %s\n  want: %s", got, expected)
+	}
+}
+
+func TestCalculateLegacyFAQContentHash_CollisionPairAmbiguous(t *testing.T) {
+	// 旧版编码的真实碰撞对（上游 issue 场景）：答案 "先打开设置,然后点击重置"
+	// （单个含逗号的答案）与 ["先打开设置", "然后点击重置"]（两个答案）
+	// 的 legacy hash 相同。这正是不能拿一份内容的 legacy hash 去对照另一份
+	// 内容存量 hash 判断“未变”的原因——两个旧碰撞对的 legacy hash 恒相等，
+	// 比较结果无法区分“内容未变”与“内容落入同一碰撞对”。当前编码下
+	// 同一对内容必须得到不同 hash。
+	metaTwoAnswers := &FAQChunkMetadata{
+		StandardQuestion: "如何重置设备",
+		Answers:          []string{"先打开设置", "然后点击重置"},
+	}
+	metaOneAnswer := &FAQChunkMetadata{
+		StandardQuestion: "如何重置设备",
+		Answers:          []string{"先打开设置,然后点击重置"},
+	}
+	legacyTwo := CalculateLegacyFAQContentHash(metaTwoAnswers)
+	legacyOne := CalculateLegacyFAQContentHash(metaOneAnswer)
+	if legacyTwo != legacyOne {
+		t.Fatalf("this pair must collide under the legacy encoding to document the ambiguity:\n  %s\n  %s",
+			legacyTwo, legacyOne)
+	}
+
+	if CalculateFAQContentHash(metaTwoAnswers) == CalculateFAQContentHash(metaOneAnswer) {
+		t.Error("the same pair must not collide under the current JSON encoding")
 	}
 }

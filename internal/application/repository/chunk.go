@@ -866,6 +866,8 @@ func (r *chunkRepository) DeleteUnindexedChunks(
 }
 
 // ListAllFAQChunksByKnowledgeID lists all FAQ chunks for a knowledge ID (only essential fields for efficiency)
+// metadata is loaded as well so legacy-format content hashes can be recomputed
+// during import dedup matching.
 // Uses batch query to handle large datasets
 func (r *chunkRepository) ListAllFAQChunksByKnowledgeID(
 	ctx context.Context,
@@ -879,7 +881,7 @@ func (r *chunkRepository) ListAllFAQChunksByKnowledgeID(
 	for {
 		var batchChunks []*types.Chunk
 		if err := r.db.WithContext(ctx).
-			Select("id, content_hash").
+			Select("id, content_hash, metadata").
 			Where("tenant_id = ? AND knowledge_id = ? AND chunk_type = ?", tenantID, knowledgeID, types.ChunkTypeFAQ).
 			Offset(offset).
 			Limit(batchSize).
@@ -1208,11 +1210,32 @@ func (r *chunkRepository) UpdateChunkFieldsByTagID(
 }
 
 type chunkIDHash struct {
-	ID          string `gorm:"column:id"`
-	ContentHash string `gorm:"column:content_hash"`
+	ID          string     `gorm:"column:id"`
+	ContentHash string     `gorm:"column:content_hash"`
+	Metadata    types.JSON `gorm:"column:metadata"`
 }
 
 const faqChunkDiffBatchSize = 5000
+
+// canonicalizeFAQChunkHashes 把每行的 ContentHash 改写为当前编码下其
+// metadata 内容的 hash（FAQChunkDiff 的配对键）。存量行的 hash 可能由
+// 旧版本以分隔符编码写入，改写后行间配对与写入时的 hash 编码格式无关；
+// metadata 缺失或不可解析的行退回存储的 hash。
+func canonicalizeFAQChunkHashes(rows []chunkIDHash) {
+	for i := range rows {
+		if len(rows[i].Metadata) == 0 {
+			continue
+		}
+		chunk := types.Chunk{Metadata: rows[i].Metadata}
+		meta, err := chunk.FAQMetadata()
+		if err != nil || meta == nil {
+			continue
+		}
+		if h := types.CalculateFAQContentHash(meta); h != "" {
+			rows[i].ContentHash = h
+		}
+	}
+}
 
 // listFAQChunkIDHashesByKB loads id/content_hash pairs for all FAQ chunks in a KB.
 func (r *chunkRepository) listFAQChunkIDHashesByKB(
@@ -1226,7 +1249,7 @@ func (r *chunkRepository) listFAQChunkIDHashesByKB(
 	for {
 		var batch []chunkIDHash
 		query := r.db.WithContext(ctx).Model(&types.Chunk{}).
-			Select("id, content_hash").
+			Select("id, content_hash, metadata").
 			Where("tenant_id = ? AND knowledge_base_id = ? AND chunk_type = ?",
 				tenantID, kbID, types.ChunkTypeFAQ).
 			Order("id ASC").
@@ -1246,6 +1269,8 @@ func (r *chunkRepository) listFAQChunkIDHashesByKB(
 			break
 		}
 	}
+
+	canonicalizeFAQChunkHashes(all)
 	return all, nil
 }
 

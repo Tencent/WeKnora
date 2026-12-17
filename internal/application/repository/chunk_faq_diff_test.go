@@ -2,6 +2,7 @@ package repository
 
 import (
 	"context"
+	"encoding/json"
 	"testing"
 
 	"github.com/Tencent/WeKnora/internal/types"
@@ -114,4 +115,41 @@ func TestFAQChunkDiff_SQLite(t *testing.T) {
 	assert.Len(t, diff.ChunksToAdd, 1)
 	assert.Len(t, diff.ChunksToDelete, 1)
 	assert.Len(t, diff.MatchedPairs, 1)
+}
+
+func TestFAQChunkDiff_SQLite_mixedHashFormats(t *testing.T) {
+	// 同一内容的两侧 chunk，一侧是历史版本写入的分隔符编码 hash，另一侧
+	// 是当前 JSON 规范编码 hash：加载层按当前编码重算后仍应正确配对。
+	db := setupChunkTestDB(t)
+	repo := NewChunkRepository(db)
+	ctx := context.Background()
+
+	meta := &types.FAQChunkMetadata{
+		StandardQuestion: "如何重置设备",
+		Answers:          []string{"先打开设置,然后点击重置"},
+	}
+	metaJSON, err := json.Marshal(meta)
+	require.NoError(t, err)
+	legacyHash := types.CalculateLegacyFAQContentHash(meta)
+	currentHash := types.CalculateFAQContentHash(meta)
+	require.NotEqual(t, legacyHash, currentHash)
+
+	srcKBID := uuid.New().String()
+	dstKBID := uuid.New().String()
+	require.NoError(t, db.Create(&types.Chunk{
+		ID: uuid.New().String(), TenantID: 1, KnowledgeBaseID: srcKBID, KnowledgeID: uuid.New().String(),
+		ChunkType: types.ChunkTypeFAQ, ContentHash: legacyHash, Metadata: types.JSON(metaJSON),
+		Status: int(types.ChunkStatusIndexed),
+	}).Error)
+	require.NoError(t, db.Create(&types.Chunk{
+		ID: uuid.New().String(), TenantID: 1, KnowledgeBaseID: dstKBID, KnowledgeID: uuid.New().String(),
+		ChunkType: types.ChunkTypeFAQ, ContentHash: currentHash, Metadata: types.JSON(metaJSON),
+		Status: int(types.ChunkStatusIndexed),
+	}).Error)
+
+	diff, err := repo.FAQChunkDiff(ctx, 1, srcKBID, 1, dstKBID)
+	require.NoError(t, err)
+	assert.Empty(t, diff.ChunksToAdd)
+	assert.Empty(t, diff.ChunksToDelete)
+	require.Len(t, diff.MatchedPairs, 1)
 }
