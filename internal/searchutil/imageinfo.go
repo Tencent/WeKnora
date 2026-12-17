@@ -13,8 +13,80 @@ import (
 	"github.com/Tencent/WeKnora/internal/types/interfaces"
 )
 
-// MarkdownImageRegex matches Markdown image links: ![alt](url)
-var MarkdownImageRegex = regexp.MustCompile(`!\[([^\]]*)\]\(([^)]+)\)`)
+// NormalizeMarkdownImageTarget maps the raw parenthesized target of a
+// Markdown image (the [markdownImageSpan target range]) to the URL key that
+// image_info entries are indexed by: surrounding whitespace trimmed, an
+// optional `<...>` destination unwrapped, and an optional trailing
+// `"title"` / 'title' / (title) cut.
+//
+// CommonMark also allows a whitespace-separated title (`![alt](url
+// "title")`) and an angle-bracket destination (`![alt](<url>)`), while
+// image_info stores the plain URL. A raw target used directly as a lookup
+// key matches neither form, so a perfectly valid image silently drops out
+// of filtering, pruning and enrichment. Every site that indexes image_info
+// by a raw target must go through here first.
+func NormalizeMarkdownImageTarget(target string) string {
+	target = strings.TrimSpace(target)
+	if target == "" {
+		return ""
+	}
+	if strings.HasPrefix(target, "<") {
+		// Angle-bracket destination: everything up to the first unescaped `>`
+		// is the destination — including whitespace, which is why this must
+		// be resolved before the bare-destination title cut — and an
+		// optional title follows after it.
+		if end := indexUnescaped(target, '>'); end >= 0 {
+			return strings.TrimSpace(target[1:end])
+		}
+		// No closing bracket: not an angle destination after all; fall
+		// through to the bare-destination rules with the capture as-is.
+	}
+	if i := cutMarkdownImageTitle(target); i >= 0 {
+		target = strings.TrimSpace(target[:i])
+	}
+	return target
+}
+
+// indexUnescaped returns the index of the first unescaped b in s, or -1.
+func indexUnescaped(s string, b byte) int {
+	for i := 0; i < len(s); i++ {
+		if s[i] == '\\' && i+1 < len(s) {
+			i++ // escaped byte: part of the destination, never the terminator
+			continue
+		}
+		if s[i] == b {
+			return i
+		}
+	}
+	return -1
+}
+
+// cutMarkdownImageTitle reports the byte offset at which a link title starts
+// in a raw target, or -1 when there is none. CommonMark opens the title
+// with a double quote, a single quote or a parenthesis and separates it from
+// the destination by whitespace (space, tab, newline or carriage return —
+// the separator may span a line break); a bare destination cannot contain
+// unescaped whitespace, so the first non-escaped whitespace run followed by
+// one of those delimiters is the boundary. A whitespace run not followed by
+// a title delimiter is left alone: the target is then treated as the
+// destination itself, exactly as before this normalization existed.
+func cutMarkdownImageTitle(target string) int {
+	for i := 0; i < len(target); i++ {
+		if target[i] == '\\' && i+1 < len(target) {
+			i++ // escaped byte: part of the destination, never a boundary
+			continue
+		}
+		if !isMarkdownImageSpace(target[i]) {
+			continue
+		}
+		rest := strings.TrimLeft(target[i:], " \t\n\r")
+		if rest != "" && (rest[0] == '"' || rest[0] == '\'' || rest[0] == '(') {
+			return i
+		}
+		return -1
+	}
+	return -1
+}
 
 // HTMLImageSrcRegex matches an HTML <img> tag with a quoted src attribute.
 // Documents that rely on surrounding markup for layout embed their screenshots
@@ -472,26 +544,31 @@ func EnrichContentWithImageInfo(content string, imageInfoJSON string) string {
 		}
 	}
 
-	locs := MarkdownImageRegex.FindAllStringSubmatchIndex(content, -1)
+	// Images are located as complete ![...](...) spans: a title containing
+	// ')' is part of the construct, and every replacement must cover the
+	// whole span or the metadata lands inside the title and the Markdown
+	// breaks.
 	processedURLs := make(map[string]bool)
 	var replacements []contentReplacement
 
-	for _, loc := range locs {
-		if len(loc) < 6 || loc[4] < 0 {
-			continue
+	for _, span := range scanMarkdownImageSpans(content) {
+		if span.targetStart >= span.targetEnd {
+			continue // empty destination: not an image construct, leave untouched
 		}
-		imgURL := content[loc[4]:loc[5]]
+		imgURL := NormalizeMarkdownImageTarget(content[span.targetStart:span.targetEnd])
 		processedURLs[imgURL] = true
 
 		imgInfo, found := imageInfoMap[imgURL]
 		var b strings.Builder
 		b.WriteString(fmt.Sprintf("<image url=\"%s\">\n", imgURL))
-		fmt.Fprintf(&b, "<image_original>%s</image_original>\n", content[loc[0]:loc[1]])
+		fmt.Fprintf(&b, "<image_original>%s</image_original>\n", content[span.imageStart:span.imageEnd])
 		if found && imgInfo != nil {
 			b.WriteString(BuildImageInfoXML(imgInfo))
 		}
 		b.WriteString("</image>")
-		replacements = append(replacements, contentReplacement{start: loc[0], end: loc[1], text: b.String()})
+		replacements = append(replacements, contentReplacement{
+			start: span.imageStart, end: span.imageEnd, text: b.String(),
+		})
 	}
 	content = spliceReplacements(content, replacements)
 
@@ -560,20 +637,20 @@ func EnrichContentWithImageInfoForChat(content string, imageInfoJSON string) str
 	}
 	var injections []injection
 
-	// trim is applied to HTML only. An attribute value may be padded, while a
-	// Markdown target is looked up exactly as written so that the keys this
-	// function matches on stay the ones it has always matched on.
-	appendFor := func(locs [][]int, urlGroup int, trim bool) {
+	// Markdown images inject after the COMPLETE ![...](...) construct: a
+	// title may contain ')' and unbalanced quote tracking would otherwise
+	// drop the metadata inside the title. HTML attribute values may be
+	// padded, so the src is trimmed; a Markdown target may carry an
+	// angle-bracket destination or a trailing title, so it goes through
+	// NormalizeMarkdownImageTarget — otherwise a valid CommonMark image like
+	// ![alt](url "title") looks up a key no image_info entry has.
+	appendFor := func(locs [][]int, urlGroup int) {
 		for _, loc := range locs {
 			start, end := loc[2*urlGroup], loc[2*urlGroup+1]
 			if start < 0 {
 				continue
 			}
-			key := content[start:end]
-			if trim {
-				key = strings.TrimSpace(key)
-			}
-			imgInfo, found := imageInfoMap[key]
+			imgInfo, found := imageInfoMap[strings.TrimSpace(content[start:end])]
 			if !found || imgInfo == nil {
 				continue
 			}
@@ -584,8 +661,21 @@ func EnrichContentWithImageInfoForChat(content string, imageInfoJSON string) str
 			injections = append(injections, injection{at: loc[1], text: "\n\n" + metadata})
 		}
 	}
-	appendFor(MarkdownImageRegex.FindAllStringSubmatchIndex(content, -1), 2, false)
-	appendFor(HTMLImageSrcRegex.FindAllStringSubmatchIndex(content, -1), HTMLImageSrcURLGroup, true)
+	for _, span := range scanMarkdownImageSpans(content) {
+		if span.targetStart >= span.targetEnd {
+			continue
+		}
+		imgInfo, found := imageInfoMap[NormalizeMarkdownImageTarget(content[span.targetStart:span.targetEnd])]
+		if !found || imgInfo == nil {
+			continue
+		}
+		metadata := buildImageInfoMarkdownMetadata(imgInfo)
+		if metadata == "" {
+			continue
+		}
+		injections = append(injections, injection{at: span.imageEnd, text: "\n\n" + metadata})
+	}
+	appendFor(HTMLImageSrcRegex.FindAllStringSubmatchIndex(content, -1), HTMLImageSrcURLGroup)
 
 	sort.Slice(injections, func(i, j int) bool { return injections[i].at > injections[j].at })
 	for _, inj := range injections {
@@ -690,22 +780,23 @@ func EnrichContentCaptionOnly(content string, imageInfoJSON string) string {
 		}
 	}
 
-	locs := MarkdownImageRegex.FindAllStringSubmatchIndex(content, -1)
 	processedURLs := make(map[string]bool)
 	var replacements []contentReplacement
 
-	for _, loc := range locs {
-		if len(loc) < 6 || loc[4] < 0 {
-			continue
+	for _, span := range scanMarkdownImageSpans(content) {
+		if span.targetStart >= span.targetEnd {
+			continue // empty destination: not an image construct, leave untouched
 		}
-		imgURL := content[loc[4]:loc[5]]
+		imgURL := NormalizeMarkdownImageTarget(content[span.targetStart:span.targetEnd])
 		processedURLs[imgURL] = true
 
 		imgInfo, found := imageInfoMap[imgURL]
 		if found && imgInfo != nil && imgInfo.Caption != "" {
-			replacement := content[loc[0]:loc[1]] + "\n" +
+			replacement := content[span.imageStart:span.imageEnd] + "\n" +
 				fmt.Sprintf("<image_caption>%s</image_caption>", imgInfo.Caption)
-			replacements = append(replacements, contentReplacement{start: loc[0], end: loc[1], text: replacement})
+			replacements = append(replacements, contentReplacement{
+				start: span.imageStart, end: span.imageEnd, text: replacement,
+			})
 		}
 	}
 	content = spliceReplacements(content, replacements)
@@ -753,15 +844,14 @@ func EnrichContentCaptionAndOCR(content string, imageInfoJSON string) string {
 		}
 	}
 
-	locs := MarkdownImageRegex.FindAllStringSubmatchIndex(content, -1)
 	processedURLs := make(map[string]bool)
 	var replacements []contentReplacement
 
-	for _, loc := range locs {
-		if len(loc) < 6 || loc[4] < 0 {
-			continue
+	for _, span := range scanMarkdownImageSpans(content) {
+		if span.targetStart >= span.targetEnd {
+			continue // empty destination: not an image construct, leave untouched
 		}
-		imgURL := content[loc[4]:loc[5]]
+		imgURL := NormalizeMarkdownImageTarget(content[span.targetStart:span.targetEnd])
 		processedURLs[imgURL] = true
 
 		imgInfo, found := imageInfoMap[imgURL]
@@ -772,8 +862,10 @@ func EnrichContentCaptionAndOCR(content string, imageInfoJSON string) string {
 		if appended == "" {
 			continue
 		}
-		replacement := content[loc[0]:loc[1]] + "\n" + appended
-		replacements = append(replacements, contentReplacement{start: loc[0], end: loc[1], text: replacement})
+		replacement := content[span.imageStart:span.imageEnd] + "\n" + appended
+		replacements = append(replacements, contentReplacement{
+			start: span.imageStart, end: span.imageEnd, text: replacement,
+		})
 	}
 	content = spliceReplacements(content, replacements)
 
