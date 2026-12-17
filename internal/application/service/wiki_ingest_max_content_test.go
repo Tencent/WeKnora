@@ -39,8 +39,10 @@ func newWikiWindowService(t *testing.T, body string) (*wikiIngestService, interf
 	return svc, pageSvc
 }
 
-const wikiWindowHeadSentinel = "HEAD-SECTION-A1"
-const wikiWindowTailSentinel = "TAIL-SECTION-9ZQ"
+const (
+	wikiWindowHeadSentinel = "HEAD-SECTION-A1"
+	wikiWindowTailSentinel = "TAIL-SECTION-9ZQ"
+)
 
 // The KB-configurable window (WikiConfig.IngestMaxContentChars) must drive
 // segmentation: a document longer than the configured window is split into
@@ -117,7 +119,7 @@ func TestWikiMapDefaultWindowKeepsSingleSegmentFastPath(t *testing.T) {
 		"nil WikiConfig must resolve to the hard-coded default window")
 
 	model := &longDocChatModel{
-		handler: func(_ context.Context, purpose, prompt string) (string, error) {
+		handler: func(_ context.Context, purpose, _ string) (string, error) {
 			switch purpose {
 			case "wiki_candidate_slug":
 				return `{"entities": [], "concepts": []}`, nil

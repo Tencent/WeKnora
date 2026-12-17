@@ -39393,7 +39393,7 @@
                     "type": "integer"
                 },
                 "ingest_max_content_chars": {
-                    "description": "IngestMaxContentChars sets the per-call rune window for the wiki LLM\nphases that read whole documents (Pass 0 candidate extraction and\nthe document summary page). 0 falls back to the hard-coded default\n(32768). Longer documents are split into ordered segments and\nprocessed via Map-Reduce with full coverage — nothing is truncated\n— so this knob trades prompt size, latency and cost per document\nagainst the number of LLM calls per ingest. Entity/concept pages\n(built from chunks, with citations) are unaffected.",
+                    "description": "IngestMaxContentChars sets the per-call rune window for the wiki LLM\nphases that read whole documents (Pass 0 candidate extraction and the\ndocument summary page). 0 falls back to the hard-coded default\n(32768). Longer documents are split into ordered segments and\nprocessed via Map-Reduce with full coverage — nothing is truncated —\nso this knob trades prompt size, latency and cost per document\nagainst the number of LLM calls per ingest. Entity/concept pages\n(built from chunks, with citations) are unaffected.",
                     "type": "integer",
                     "maximum": 1000000,
                     "minimum": 1000,
