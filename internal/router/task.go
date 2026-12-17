@@ -55,6 +55,11 @@ type AsynqTaskParams struct {
 	SpanTracker          service.SpanTracker
 	ResourceCleaner      interfaces.ResourceCleaner `optional:"true"`
 	Controller           *AsynqController           `optional:"true"`
+	// TaskEnqueuer is the window-aware enqueuer. The execution-window gate
+	// needs it to re-defer a task that was dequeued outside the window.
+	TaskEnqueuer interfaces.TaskEnqueuer `optional:"true"`
+	// ExecutionWindow is the parsed deployment-level window setting.
+	ExecutionWindow *ExecutionWindowConfig `optional:"true"`
 }
 
 // AsynqController coordinates non-blocking dequeue stop (called immediately on
@@ -363,6 +368,15 @@ func RunAsynqServer(params AsynqTaskParams) (*asynq.ServeMux, error) {
 	// UI signal users actually see.
 	knowledgeFailer := newDeadLetterKnowledgeFailer(params.KnowledgeService, params.SpanTracker)
 	mux.Use(asynqdl.MiddlewareWithCallback(params.DeadLetterRepo, knowledgeFailer))
+
+	// Execution-window gate, installed directly inside the dead-letter
+	// middleware: a deferred-queue task dequeued outside the window is
+	// re-enqueued for the next opening and must not reach the handler chain
+	// (a failed re-enqueue still lands in the dead-letter bookkeeping above).
+	if params.ExecutionWindow.Enabled() && params.TaskEnqueuer != nil {
+		mux.Use(executionWindowGate(params.ExecutionWindow, params.TaskEnqueuer, time.Now))
+	}
+
 	mux.Use(asynqdl.RecoverMiddleware())
 
 	// Mark every asynq worker execution as a background task so the chat

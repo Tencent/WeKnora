@@ -535,7 +535,13 @@ func BuildContainer(container *dig.Container) *dig.Container {
 	must(container.Provide(router.NewAsynqController))
 	redisAvailable := os.Getenv("REDIS_ADDR") != ""
 	if redisAvailable {
-		must(container.Provide(router.NewAsyncqClient, dig.As(new(interfaces.TaskEnqueuer))))
+		must(container.Provide(router.NewAsyncqClient))
+		// Execution window: when WEKNORA_ENRICHMENT_WINDOW is set, tasks of
+		// the LLM-heavy queues are deferred to the window at enqueue time.
+		// The window-aware enqueuer satisfies interfaces.TaskEnqueuer and
+		// forwards Close() to the wrapped client.
+		must(container.Provide(router.LoadExecutionWindowConfig))
+		must(container.Provide(router.NewWindowedTaskEnqueuer))
 		must(container.Invoke(registerTaskEnqueuerCleanup))
 		// Dedicated pools guarantee capacity for each stage. The shared pool
 		// additionally subscribes to core/enrichment queues to provide elastic
