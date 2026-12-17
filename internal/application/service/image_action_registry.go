@@ -4,13 +4,19 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"io"
+	"net"
+	"net/http"
 	"sort"
 	"strings"
+	"syscall"
 	"time"
 
 	"github.com/Tencent/WeKnora/internal/logger"
+	"github.com/Tencent/WeKnora/internal/models/api"
 	"github.com/Tencent/WeKnora/internal/models/vlm"
 	"github.com/Tencent/WeKnora/internal/types"
+	ollamaapi "github.com/ollama/ollama/api"
 )
 
 // imagePipeline is one image pipeline: a function over actions, not a data
@@ -523,7 +529,82 @@ func (r *runContext) predictCaption(ctx context.Context, prompt, purpose string)
 // pipeline offers for it. The image_ocr purpose labels the VLM call in the
 // usage log so it can be told apart from the observation step.
 func (r *runContext) predictOCR(ctx context.Context, prompt string) (string, error) {
-	return r.think(types.WithLLMCallMetadata(ctx, "image_ocr", ""), prompt, r.ocrThinkingKey)
+	ctx = types.WithLLMCallMetadata(ctx, "image_ocr", "")
+	text, err := r.think(ctx, prompt, r.ocrThinkingKey)
+	if err == nil || ctx.Err() != nil || errors.Is(err, context.Canceled) {
+		return text, err
+	}
+
+	// A second VLM call here reuses the prepared image and its OCR settings,
+	// before any chunks are written. Never retry the caption or observation.
+	wait := ocrRetryDelay(err)
+	if wait == 0 || !r.canRetryOCR(ctx) {
+		return text, err
+	}
+	// Leave time to persist the caption and index the result even if the
+	// second request stalls. A short task deadline is not a reason to wait.
+	if deadline, ok := ctx.Deadline(); ok {
+		deadline = deadline.Add(-time.Second)
+		if time.Until(deadline) <= wait {
+			return text, err
+		}
+		var cancel context.CancelFunc
+		ctx, cancel = context.WithDeadline(ctx, deadline)
+		defer cancel()
+	}
+	select {
+	case <-ctx.Done():
+		return "", ctx.Err()
+	case <-time.After(wait):
+	}
+	if err := ctx.Err(); err != nil {
+		return "", err
+	}
+	return r.think(ctx, prompt, r.ocrThinkingKey)
+}
+
+// Spend at most one extra OCR call on the original delivery. A task with
+// no output can still be retried by the queue, but it must not multiply
+// this budget. A failed caption is also left to that existing path.
+func (r *runContext) canRetryOCR(ctx context.Context) bool {
+	if r.imageInfo.Caption == "" && r.out[keyCaptionResult] != resultSkippedDisabled &&
+		r.out[keyObservationCaptionResult] != resultSkippedDisabled {
+		return false
+	}
+	// Reclaiming a crashed worker's slot can reset the queue retry count
+	// without recording a failure. StartImage gives the first claim epoch 1.
+	if r.payload.PendingOpID != 0 && r.payload.ClaimEpoch > 1 {
+		return false
+	}
+	retried, _ := taskRetryState(ctx)
+	return retried == 0 && r.payload.PriorFailures == 0
+}
+
+// Only retry known transient failures. An upstream Retry-After longer
+// than the short inline budget is a reason to skip, not retry early.
+func ocrRetryDelay(err error) time.Duration {
+	const backoff = 250 * time.Millisecond
+	var httpErr *api.HTTPError
+	var ollamaErr ollamaapi.StatusError
+	var wait time.Duration
+	var code int
+	switch {
+	case errors.As(err, &httpErr):
+		code, wait = httpErr.StatusCode, httpErr.RetryAfter()
+	case errors.As(err, &ollamaErr):
+		code = ollamaErr.StatusCode
+	default:
+		var netErr net.Error
+		if errors.Is(err, syscall.ECONNRESET) || errors.Is(err, io.ErrUnexpectedEOF) ||
+			(errors.As(err, &netErr) && netErr.Timeout()) {
+			return backoff
+		}
+		return 0
+	}
+	if wait > 2*time.Second || (code != http.StatusRequestTimeout && (code < 500 || code >= 600)) {
+		return 0
+	}
+	return max(wait, backoff)
 }
 
 // think asks the model with the thinking switch the pipeline wired to this
