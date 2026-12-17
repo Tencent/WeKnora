@@ -132,6 +132,22 @@ MIN_CHART_REGION_CHARS = _env_int("DOCREADER_PDF_MIN_CHART_REGION_CHARS", 18)
 MIN_CHART_REGION_AREA_RATIO = _env_float("DOCREADER_PDF_MIN_CHART_REGION_AREA", 0.015)
 MAX_CHART_REGION_AREA_RATIO = _env_float("DOCREADER_PDF_MAX_CHART_REGION_AREA", 0.42)
 MAX_FIGURE_HEIGHT_RATIO = _env_float("DOCREADER_PDF_MAX_FIGURE_HEIGHT_RATIO", 0.38)
+# Below-caption clips may span most of a databook page (full-page block
+# diagrams). Above-caption clips stay bounded by MAX_FIGURE_HEIGHT_RATIO.
+BELOW_MAX_FIGURE_HEIGHT_RATIO = _env_float("DOCREADER_PDF_BELOW_MAX_FIGURE_HEIGHT_RATIO", 0.75)
+# Fixed page bands excluded from every clip: running headers and footers.
+CONTENT_TOP_MARGIN = _env_float("DOCREADER_PDF_CONTENT_TOP_MARGIN", 0.06)
+CONTENT_BOTTOM_MARGIN = _env_float("DOCREADER_PDF_CONTENT_BOTTOM_MARGIN", 0.05)
+# A whole-page block diagram can cover most of the page; only a region above
+# this is replaced by the content band (instead of being cut down).
+MAX_FIGURE_AREA_RATIO = _env_float("DOCREADER_PDF_MAX_FIGURE_AREA_RATIO", 0.85)
+# Detect figure regions from the PDF's own drawing objects (paths, images) and
+# short label lines instead of guessing from the caption's direction.
+FIGURE_BLOCK_DETECTION = _env_bool("DOCREADER_PDF_FIGURE_BLOCK_DETECTION", True)
+FIGURE_BLOCK_MAX_GAP_RATIO = _env_float("DOCREADER_PDF_FIGURE_BLOCK_MAX_GAP_RATIO", 0.04)
+FIGURE_BLOCK_MAX_CAPTION_GAP_RATIO = _env_float(
+    "DOCREADER_PDF_FIGURE_BLOCK_MAX_CAPTION_GAP_RATIO", 0.2
+)
 
 # --- Force scanned mode ------------------------------------------------------
 # When True, ALL PDF pages are rendered as images and routed through OCR/VLM,
@@ -161,6 +177,8 @@ _CHART_DEBRIS_LINE_RE = re.compile(
 )
 _CHART_LAYER_RE = re.compile(r"^\d+-layer$", re.IGNORECASE)
 _FIGURE_CAPTION_RE = re.compile(r"^Figure\s+\d+\b", re.IGNORECASE)
+# Captions that anchor a picture: figures and tables both describe a region.
+_CAPTION_START_RE = re.compile(r"^(Figure|Table)\s+\d+\b", re.IGNORECASE)
 _FIGURE_CAPTION_SEARCH_RE = re.compile(r"\bFigure\s+(\d+)\b", re.IGNORECASE)
 _ARXIV_LINE_RE = re.compile(r"^arXiv:\s*\S+", re.IGNORECASE)
 _PAGE_NUM_LINE_RE = re.compile(r"^\d{1,3}$")
@@ -407,8 +425,12 @@ def _is_body_paragraph_line(text: str) -> bool:
 def _is_figure_interior_line(text: str) -> bool:
     """Short, non-body line directly above a Figure caption (diagram labels, ticks)."""
     t = text.strip()
-    if not t or _FIGURE_CAPTION_RE.match(t):
+    if not t or _CAPTION_START_RE.match(t):
         return False
+    # Identifiers inside a diagram (SE_0, CLAMP_AC1R, dwc_ddrphy_*) are labels
+    # even when a multi-column row packs many of them together.
+    if "_" in t:
+        return True
     if _ARXIV_LINE_RE.match(t) or _PAGE_NUM_LINE_RE.match(t):
         return True
     if _is_body_paragraph_line(t):
@@ -419,6 +441,12 @@ def _is_figure_interior_line(text: str) -> bool:
     if t.endswith((".", "。", "!", "?", "！")) and len(t) >= 15:
         return False
     if len(t.split()) >= 7:
+        return False
+    # A title-like line with no ticks or numbers is page text, not a diagram
+    # label: on documents whose captions sit above the figure, the lines above
+    # a caption are the chapter heading, and rendering them clips prose into a
+    # fake figure.
+    if not any(ch.isdigit() for ch in t) and len(t.split()) >= 4:
         return False
     if len(t) <= 40:
         return True
@@ -568,18 +596,414 @@ def _group_lines_with_chars(chars: list) -> list:
     return lines
 
 
+_CAPTION_BODY_VERB_RE = re.compile(
+    r"^(Figure|Table)\s+\d+(?:[-.]\d+)*\s+"
+    r"(?:on|in|shows?|represents?|depicts?|illustrates?|describes?|lists?|summari[sz]es?|is|are)\b",
+    re.IGNORECASE,
+)
+
+
 def _line_has_figure_caption(text: str) -> bool:
-    return bool(_FIGURE_CAPTION_SEARCH_RE.search((text or "").strip()))
+    """A caption line: starts with "Figure N"/"Table N" and is short.
+
+    A body sentence that happens to start with "Figure 2-12 on page 78 ..." is
+    page text, not a picture anchor.
+    """
+    t = (text or "").strip()
+    if not t or len(t) > 120 or not _CAPTION_START_RE.match(t):
+        return False
+    if _CAPTION_BODY_VERB_RE.match(t):
+        return False
+    return True
+
+
+def _looks_like_prose_line(text: str) -> bool:
+    """A real sentence, paragraph or section heading: page text, not a label."""
+    t = text.strip()
+    if not t:
+        return False
+    # Numbered section heading ("1.4.2.4 PHY Configuration: ...") always marks
+    # the start of the following text, never part of a figure.
+    if re.match(r"^\d+(?:\.\d+)+\s+\S", t):
+        return True
+    if "_" in t or "(" in t or "[" in t or "=" in t:
+        return False
+    words = t.split()
+    if len(t) >= 60 or len(words) >= 10:
+        return True
+    if t.endswith((".", "。", "!", "?", ";", ":", "；")) and len(t) >= 30:
+        return True
+    fillers = {
+        "the", "of", "and", "with", "from", "that", "this", "for",
+        "are", "is", "to", "in", "on",
+    }
+    if len(words) >= 6 and sum(1 for w in words if w.lower().strip(".,;:") in fillers) >= 2:
+        return True
+    return False
+
+
+def _figure_bbox_ok(bbox, page_w: float, page_h: float) -> bool:
+    """A plausible whole-figure region: not a strip, not the whole page."""
+    if bbox is None:
+        return False
+    x0, y0, x1, y1 = bbox
+    height_ratio = (y1 - y0) / page_h
+    aspect = (x1 - x0) / max(1.0, y1 - y0)
+    return 0.10 <= height_ratio <= 0.75 and aspect <= 6
+
+
+def _choose_figure_bbox(above, below, page_w: float, page_h: float):
+    """Pick the side that carries the figure; both candidates include the caption."""
+    candidates = [b for b in (above, below) if b is not None]
+    if not candidates:
+        return None
+    if len(candidates) == 1:
+        return candidates[0]
+    above_ok = _figure_bbox_ok(above, page_w, page_h)
+    below_ok = _figure_bbox_ok(below, page_w, page_h)
+    if above_ok != below_ok:
+        return above if above_ok else below
+    # Both plausible (or both implausible): take the taller region, since a
+    # caption next to a diagram is usually followed/preceded by the whole figure.
+    return above if (above[3] - above[1]) >= (below[3] - below[1]) else below
+
+
+def _guard_strip_bbox(bbox, page_w: float, page_h: float):
+    """A very wide, very short region is a clipped figure: fall back to the
+    content area so the picture is complete even if it also shows the caption."""
+    if bbox is None:
+        return None
+    x0, y0, x1, y1 = bbox
+    height_ratio = (y1 - y0) / page_h
+    aspect = (x1 - x0) / max(1.0, y1 - y0)
+    if aspect >= 8 and height_ratio < 0.25:
+        return (
+            page_w * 0.02,
+            page_h * CONTENT_BOTTOM_MARGIN,
+            page_w * 0.98,
+            page_h * (1 - CONTENT_TOP_MARGIN),
+        )
+    return bbox
+
+
+def _merge_boxes(boxes: list, gap: float) -> list:
+    """Merge rectangles that touch or sit within ``gap`` of each other."""
+    merged = [list(b) for b in boxes]
+    changed = True
+    while changed:
+        changed = False
+        out: list = []
+        for b in merged:
+            for i, o in enumerate(out):
+                if not (
+                    b[2] + gap < o[0]
+                    or o[2] + gap < b[0]
+                    or b[3] + gap < o[1]
+                    or o[3] + gap < b[1]
+                ):
+                    out[i] = [
+                        min(b[0], o[0]),
+                        min(b[1], o[1]),
+                        max(b[2], o[2]),
+                        max(b[3], o[3]),
+                    ]
+                    changed = True
+                    break
+            else:
+                out.append(b)
+        merged = out
+    return [tuple(b) for b in merged]
+
+
+def _figure_blocks(page, lines: list, page_w: float, page_h: float) -> list:
+    """Diagram regions from the page's own geometry.
+
+    Only path/image objects define a block; short label lines are attached
+    afterwards when they sit right next to geometry (legends). Free-standing
+    short lines (section headings, lead-in sentences) never grow a block.
+    """
+    top = page_h * 0.93
+    bottom = page_h * 0.07
+    geo: list = []
+    try:
+        from pypdfium2 import raw as pdfium_raw
+    except Exception:
+        return []
+    try:
+        objects = page.get_objects()
+    except Exception:
+        objects = []
+    for obj in objects:
+        if obj.type not in (pdfium_raw.FPDF_PAGEOBJ_IMAGE, pdfium_raw.FPDF_PAGEOBJ_PATH):
+            continue
+        try:
+            b = obj.get_bounds()
+        except Exception:
+            continue
+        if not b:
+            continue
+        x0, y0, x1, y1 = b
+        if x1 - x0 <= 0.5 or y1 - y0 <= 0.5:
+            continue
+        cy = (y0 + y1) / 2
+        if cy >= top or cy <= bottom:
+            continue
+        geo.append((x0, y0, x1, y1))
+    if not geo:
+        return []
+
+    blocks = [list(b) for b in _merge_boxes(geo, page_w * FIGURE_BLOCK_MAX_GAP_RATIO)]
+    # Table rows often have geometry only for the header; their following rows
+    # are text. A slightly wider pad lets label rows chain onto the table block
+    # without pulling in body paragraphs (those are filtered above).
+    label_gap = page_w * 0.05
+
+    for ln in lines:
+        t = ln["text"]
+        if _CAPTION_START_RE.match(t.strip()):
+            continue
+        b = ln["bbox"]
+        cy = (b[1] + b[3]) / 2
+        if cy >= top or cy <= bottom:
+            continue
+        lb = tuple(b)
+        # A sentence that overlaps or touches the diagram is diagram text
+        # ("With 2 ENDCELLs ..."), not a body paragraph.
+        prose = _looks_like_prose_line(t) or _is_body_paragraph_line(t)
+        gap = 6.0 if prose else label_gap
+        for i, blk in enumerate(blocks):
+            if not (
+                lb[2] + gap < blk[0]
+                or blk[2] + gap < lb[0]
+                or lb[3] + gap < blk[1]
+                or blk[3] + gap < lb[1]
+            ):
+                blocks[i] = [
+                    min(blk[0], lb[0]),
+                    min(blk[1], lb[1]),
+                    max(blk[2], lb[2]),
+                    max(blk[3], lb[3]),
+                ]
+                break
+
+    return _merge_boxes(blocks, page_w * FIGURE_BLOCK_MAX_GAP_RATIO)
+
+
+def _attach_caption_block(cap_bbox, blocks: list, page_h: float):
+    """The block immediately above or below the caption, with the caption."""
+    best, best_d = None, None
+    for b in blocks:
+        if b[2] - b[0] < 20 or b[3] - b[1] < 20:
+            continue
+        if b[1] <= cap_bbox[3] and b[3] >= cap_bbox[1]:
+            # The caption sits inside (or overlaps) this block: it belongs to
+            # the same picture even when geometry extends past the caption.
+            d = 0
+        else:
+            below = cap_bbox[1] - b[3]
+            above = b[1] - cap_bbox[3]
+            d = below if below >= -4 else above
+        if d < -4 or d > page_h * FIGURE_BLOCK_MAX_CAPTION_GAP_RATIO:
+            continue
+        if best is None or d < best_d:
+            best, best_d = b, d
+    if best is None:
+        return None
+    return (
+        min(best[0], cap_bbox[0]),
+        min(best[1], cap_bbox[1]),
+        max(best[2], cap_bbox[2]),
+        max(best[3], cap_bbox[3]),
+    )
+
+
+def _is_table_row_line(ln) -> bool:
+    """A table row merged into one line: cells separated by wide gaps."""
+    t = (ln.get("text") or "").strip()
+    if not t or len(t) > 120:
+        return False
+    chars = ln.get("chars") or []
+    if len(chars) < 6:
+        return False
+    gaps = 0
+    prev_x1 = None
+    for c in chars:
+        if prev_x1 is not None and c["x0"] - prev_x1 > 12:
+            gaps += 1
+        prev_x1 = c["x1"]
+    return gaps >= 1
+
+
+def _extend_table_rows(lines: list, cap_i: int, bbox, page_w: float, page_h: float):
+    """Grow a table region downwards over its merged row lines.
+
+    Table rows are often drawn only at the header, with the remaining rows
+    arriving as one long text line (several cells glued together). They are
+    not prose, so the normal label merge misses them.
+    """
+    x0, y0, x1, y1 = bbox
+    max_h = page_h * 0.6
+    footer_top = None
+    for ln in lines:
+        b = ln["bbox"]
+        if (b[1] + b[3]) / 2 <= page_h * 0.06:
+            footer_top = b[3] if footer_top is None else max(footer_top, b[3])
+
+    for j in range(cap_i + 1, len(lines)):
+        ln = lines[j]
+        t = ln["text"]
+        b = ln["bbox"]
+        if _line_has_figure_caption(t):
+            break
+        if b[1] >= y0 - 4:
+            # Already inside the caption/table region.
+            continue
+        if y0 - b[3] > page_h * 0.06:
+            break
+        if not _is_table_row_line(ln):
+            # Table cells can read like sentences; they start inside a column,
+            # while a body paragraph starts at the table's left edge.
+            if _looks_like_prose_line(t) and b[0] <= x0 + 20:
+                break
+            if len(t) > 120:
+                break
+        if b[2] < x0 or b[0] > x1:
+            break
+        if footer_top is not None and b[1] <= footer_top + 2:
+            break
+        new_y0 = max(0.0, b[1] - 2)
+        if y1 - new_y0 > max_h:
+            break
+        y0 = new_y0
+    return (x0, y0, x1, y1)
+
+
+def _header_footer_lines(lines: list, page_h: float):
+    """Bottom of the running header and top of the running footer, if any."""
+    header_bottom = None
+    footer_top = None
+    for ln in lines:
+        b = ln["bbox"]
+        cy = (b[1] + b[3]) / 2
+        if cy >= page_h * 0.92:
+            header_bottom = b[1] if header_bottom is None else min(header_bottom, b[1])
+        if cy <= page_h * 0.06:
+            footer_top = b[3] if footer_top is None else max(footer_top, b[3])
+    return header_bottom, footer_top
+
+
+def _figure_bbox_from_page_blocks(page, lines: list, cap_i: int, page_w: float, page_h: float):
+    """Figure region built from the page geometry; ``None`` when there is none."""
+    if not FIGURE_BLOCK_DETECTION:
+        return None
+    try:
+        blocks = _figure_blocks(page, lines, page_w, page_h)
+    except Exception:
+        return None
+    bbox = _attach_caption_block(lines[cap_i]["bbox"], blocks, page_h)
+    if bbox is None:
+        return None
+    if re.match(r"^Table\b", lines[cap_i]["text"].strip(), re.IGNORECASE):
+        bbox = _extend_table_rows(lines, cap_i, bbox, page_w, page_h)
+    x0, y0, x1, y1 = bbox
+    if x1 - x0 < 30 or y1 - y0 < 30:
+        return None
+    margin_x = max(8.0, (x1 - x0) * 0.03)
+    margin_y = max(6.0, (y1 - y0) * 0.03)
+    x0 = max(0.0, x0 - margin_x)
+    x1 = min(page_w, x1 + margin_x)
+    y0 = max(0.0, y0 - margin_y)
+    y1 = min(page_h, y1 + margin_y)
+
+    # Running headers/footers must never appear inside a picture: clamp to the
+    # text lines that live in those bands, with fixed margins as fallback.
+    header_bottom, footer_top = _header_footer_lines(lines, page_h)
+    if header_bottom is not None:
+        y1 = min(y1, header_bottom - 2)
+    else:
+        y1 = min(y1, page_h * (1 - CONTENT_TOP_MARGIN))
+    if footer_top is not None:
+        y0 = max(y0, footer_top + 2)
+    else:
+        y0 = max(y0, page_h * CONTENT_BOTTOM_MARGIN)
+    if y1 - y0 < 30:
+        return None
+    return (x0, y0, x1, y1)
+
+
+def _bbox_below_caption(lines: list, cap_i: int, page_w: float, page_h: float):
+    """Region below a Figure caption line, for captions placed above the figure.
+
+    The caption line itself is part of the region. Returns ``None`` when no
+    diagram line is anchored below the caption.
+    """
+    cap_bbox = lines[cap_i]["bbox"]
+    cap_bottom = cap_bbox[1]
+    cap_top = cap_bbox[3]
+    x0, x1 = cap_bbox[0], cap_bbox[2]
+    fig_h = page_h * BELOW_MAX_FIGURE_HEIGHT_RATIO
+    y_top = cap_top  # the caption is part of the picture
+    y_bottom = cap_bottom
+    grew = False
+    gap_max = fig_h * 0.5
+
+    for j in range(cap_i + 1, len(lines)):
+        t = lines[j]["text"]
+        b = lines[j]["bbox"]
+        if b[3] > y_top + 4:
+            continue
+        if y_bottom - b[3] > gap_max:
+            break
+        if _is_body_paragraph_line(t) and not _is_figure_interior_line(t):
+            break
+        if _looks_like_prose_line(t):
+            break
+        if _line_has_figure_caption(t):
+            # The next figure's caption starts the next picture.
+            break
+        if not t.strip():
+            continue
+        # Below a caption, every other short/structured line is part of the
+        # figure: diagram labels, legends and multi-column label rows arrive
+        # with no punctuation and cannot be told apart from a short heading.
+        x0 = min(x0, b[0])
+        x1 = max(x1, b[2])
+        y_bottom = max(
+            page_h * CONTENT_BOTTOM_MARGIN,
+            min(y_bottom, b[1] - fig_h * 0.05),
+        )
+        grew = True
+
+    if not grew:
+        return None
+
+    min_h = page_h * 0.08
+    if y_top - y_bottom < min_h:
+        y_bottom = max(page_h * CONTENT_BOTTOM_MARGIN, y_top - min_h)
+    margin_x = max(8.0, (x1 - x0) * 0.05)
+    return (
+        max(0.0, x0 - margin_x),
+        y_bottom,
+        min(page_w, x1 + margin_x),
+        y_top,
+    )
 
 
 def _bbox_above_caption(lines: list, cap_i: int, page_w: float, page_h: float):
-    """Region above a Figure caption line (PDF coords, bottom-left origin)."""
+    """Region above a Figure caption line (PDF coords, bottom-left origin).
+
+    The caption line itself is part of the region. Returns ``None`` when no
+    diagram line is anchored above the caption.
+    """
     cap_bbox = lines[cap_i]["bbox"]
+    cap_bottom = cap_bbox[1]
     cap_top = cap_bbox[3]
     x0, x1 = cap_bbox[0], cap_bbox[2]
-    fig_h = page_h * min(MAX_FIGURE_HEIGHT_RATIO, 0.35)
-    y_bottom = cap_top
-    y_top = min(page_h, cap_top + fig_h)
+    fig_h = page_h * MAX_FIGURE_HEIGHT_RATIO
+    y_bottom = cap_bottom  # the caption is part of the picture
+    y_top = cap_top
+    grew = False
+    content_top = page_h * (1 - CONTENT_TOP_MARGIN)
 
     for j in range(cap_i - 1, -1, -1):
         t = lines[j]["text"]
@@ -590,14 +1014,22 @@ def _bbox_above_caption(lines: list, cap_i: int, page_w: float, page_h: float):
             break
         if _is_body_paragraph_line(t) and not _is_figure_interior_line(t):
             break
+        if _looks_like_prose_line(t):
+            break
         if _is_figure_interior_line(t) or _is_chart_debris_line(t) or not t.strip():
             x0 = min(x0, b[0])
             x1 = max(x1, b[2])
-            y_top = max(y_top, min(page_h, b[3] + fig_h * 0.15))
+            y_top = max(y_top, min(content_top, b[3] + fig_h * 0.15))
+            grew = True
+        else:
+            break
+
+    if not grew:
+        return None
 
     min_h = page_h * 0.08
     if y_top - y_bottom < min_h:
-        y_top = min(page_h, y_bottom + min_h)
+        y_top = min(content_top, y_bottom + min_h)
     margin_x = max(8.0, (x1 - x0) * 0.05)
     return (
         max(0.0, x0 - margin_x),
@@ -617,23 +1049,34 @@ def _cap_bbox_height(bbox, page_h: float, cap_y_top: float) -> tuple:
 
 
 def _inject_figure_markdown_before_captions(text: str, clips: list) -> str:
-    """Place ``![...]()`` immediately before each Figure caption line in page text."""
+    """Place ``![...]()`` immediately before its own Figure caption line."""
     if not clips:
         return text
     lines = text.replace("\r\n", "\n").replace("\r", "\n").split("\n")
-    clip_idx = 0
-    for i, ln in enumerate(lines):
-        if clip_idx >= len(clips):
-            break
-        if not _line_has_figure_caption(ln):
+    used: set = set()
+    for ref_path, _b64, _y, cap_line in clips:
+        needle = (cap_line or "").strip()[:40].replace(" ", "")
+        target = None
+        if needle:
+            for i, ln in enumerate(lines):
+                if i in used or not _line_has_figure_caption(ln):
+                    continue
+                if needle in ln.replace(" ", ""):
+                    target = i
+                    break
+        if target is None:
+            for i, ln in enumerate(lines):
+                if i not in used and _line_has_figure_caption(ln):
+                    target = i
+                    break
+        if target is None:
             continue
-        if i > 0 and lines[i - 1].lstrip().startswith("!["):
+        if target > 0 and lines[target - 1].lstrip().startswith("!["):
             continue
-        ref_path = clips[clip_idx][0]
         fname = os.path.basename(ref_path)
         img_md = f"![{fname}]({ref_path})"
-        lines[i] = f"{img_md}\n\n{ln}"
-        clip_idx += 1
+        lines[target] = f"{img_md}\n\n{lines[target]}"
+        used.add(target)
     return "\n".join(lines)
 
 
@@ -662,7 +1105,11 @@ def _extract_vector_figure_clips(
         page_h = page.get_size()[1]
         lines = _merge_orphan_punctuation_lines(_group_lines_with_chars(chars))
         caption_indices = [
-            i for i, ln in enumerate(lines) if _line_has_figure_caption(ln["text"])
+            i
+            for i, ln in enumerate(lines)
+            # A caption starts the line ("Figure 10-13 ..." / "Table 2-17 ...")
+            # and is short; a body sentence that mentions a figure is not.
+            if _line_has_figure_caption(ln["text"])
         ]
         if not caption_indices:
             return []
@@ -674,24 +1121,54 @@ def _extract_vector_figure_clips(
             if m:
                 cap_line = cap_line[m.start() :].split("\n", 1)[0].strip()
 
-            bbox = _bbox_above_caption(lines, cap_i, page_w, page_h)
+            # Geometry first: the page's own drawing objects bound the figure
+            # far more reliably than the caption's neighbours. Fall back to the
+            # text-line heuristic only when the page has no usable block.
+            bbox = _figure_bbox_from_page_blocks(page, lines, cap_i, page_w, page_h)
+            from_blocks = bbox is not None
             if bbox is None:
-                bbox = _chart_region_bbox(chars, page_w, page_h)
+                above = _bbox_above_caption(lines, cap_i, page_w, page_h)
+                below = _bbox_below_caption(lines, cap_i, page_w, page_h)
+                bbox = _choose_figure_bbox(above, below, page_w, page_h)
+                if bbox is not None and bbox[3] - bbox[1] > page_h * 0.5:
+                    # Web-print PDFs have no geometry to bound the figure; keep
+                    # the fallback region anchored at the caption instead of
+                    # letting it swallow the whole page.
+                    cap_top = lines[cap_i]["bbox"][3]
+                    cap_bottom = lines[cap_i]["bbox"][1]
+                    if cap_top >= (bbox[1] + bbox[3]) / 2:
+                        bbox = (bbox[0], bbox[3] - page_h * 0.5, bbox[2], bbox[3])
+                    else:
+                        bbox = (bbox[0], bbox[1], bbox[2], bbox[1] + page_h * 0.5)
             if bbox is None:
                 continue
+            bbox = _guard_strip_bbox(bbox, page_w, page_h)
 
             ratio = _bbox_area_ratio(bbox, page_w, page_h)
-            if ratio > MAX_CHART_REGION_AREA_RATIO:
-                bbox = _cap_bbox_height(bbox, page_h, lines[cap_i]["bbox"][3])
+            if ratio > MAX_FIGURE_AREA_RATIO:
+                # Near-full-page region: keep it whole (content band excludes
+                # header/footer) instead of cutting the figure down.
+                bbox = (
+                    page_w * 0.02,
+                    page_h * CONTENT_BOTTOM_MARGIN,
+                    page_w * 0.98,
+                    page_h * (1 - CONTENT_TOP_MARGIN),
+                )
                 ratio = _bbox_area_ratio(bbox, page_w, page_h)
-                if ratio > MAX_CHART_REGION_AREA_RATIO:
-                    continue
             if ratio < MIN_CHART_REGION_AREA_RATIO:
                 continue
 
-            bbox = _expand_chart_bbox(bbox, page_w, page_h, margin_frac=0.06)
+            # Geometry regions already carry their margins and header/footer
+            # clamps; expanding them again pulls the page header back in.
+            if not from_blocks:
+                bbox = _expand_chart_bbox(bbox, page_w, page_h, margin_frac=0.06)
             jpeg = _render_page_clip_jpeg(page, bbox, scale, quality, max_edge)
-            fname = f"{base_name}_p{page_index + 1}_fig{fig_idx + 1}.jpg"
+            import hashlib
+
+            # Content-hashed name: a re-parse that changes the clip must produce
+            # a new resource path, otherwise the app reuses the stale image.
+            digest = hashlib.md5(jpeg).hexdigest()[:8]
+            fname = f"{base_name}_p{page_index + 1}_fig{fig_idx + 1}_{digest}.jpg"
             ref_path = f"images/{fname}"
             results.append(
                 (
@@ -1926,6 +2403,27 @@ def _decode_embedded_image_pil(obj):
         _close_pdfium_resource(bitmap)
 
 
+def _is_blank_pil(pil) -> bool:
+    """A uniform near-white image: page frame, table rule, or spacer.
+
+    Such objects are common in databooks (invisible cell borders rendered as
+    full-width images). They carry no content to OCR or describe and only add
+    empty cards to the gallery.
+    """
+    try:
+        g = pil.convert("L")
+        g.thumbnail((200, 200))
+        hist = g.histogram()
+        total = sum(hist)
+        if total <= 0:
+            return True
+        mean = sum(i * h for i, h in enumerate(hist)) / total
+        var = sum((i - mean) ** 2 * h for i, h in enumerate(hist)) / total
+        return mean >= 245 and var ** 0.5 <= 6
+    except Exception:
+        return False
+
+
 def _extract_embedded_images(pdf, classes, raw, base_name: str, quality: int) -> dict:
     """Extract filtered embedded figures from native text pages.
 
@@ -1962,6 +2460,8 @@ def _extract_embedded_images(pdf, classes, raw, base_name: str, quality: int) ->
                 except Exception:
                     continue
                 try:
+                    if _is_blank_pil(pil):
+                        continue
                     content_hash = hashlib.md5(pil.tobytes()).hexdigest()
                     candidates.append((i, object_index, top))
                     meta.append(
@@ -1987,6 +2487,7 @@ def _extract_embedded_images(pdf, classes, raw, base_name: str, quality: int) ->
     result: dict = defaultdict(list)
     per_page_count: dict = defaultdict(int)
     max_edge = CONFIG.pdf_render_max_edge
+    caption_cache = None
     for idx in kept_idx:
         # Reopen only selected figures so rejected candidates do not retain pixels.
         page_i, object_index, y_top = candidates[idx]
@@ -2010,13 +2511,64 @@ def _extract_embedded_images(pdf, classes, raw, base_name: str, quality: int) ->
                 )
                 pil.close()
                 pil = resized
+            # If this bitmap is a figure, include its caption line in the
+            # rendered picture so the image carries its own title.
+            merged_payload = None
+            try:
+                if caption_cache is None:
+                    caption_cache = {}
+                if page_i not in caption_cache:
+                    tp2 = page.get_textpage()
+                    chars2, pw2 = _page_chars(tp2, page, raw)
+                    lns2 = _merge_orphan_punctuation_lines(_group_lines_with_chars(chars2))
+                    caption_cache[page_i] = (pw2, page.get_size()[1], lns2)
+                _pw, ph2, lns2 = caption_cache[page_i]
+                obj_bbox = None
+                for index, obj in enumerate(page.get_objects()):
+                    if index == object_index:
+                        obj_bbox = obj.get_bounds()
+                        break
+                if obj_bbox:
+                    best = None
+                    caption_count = 0
+                    for ln in lns2:
+                        if not _line_has_figure_caption(ln["text"]):
+                            continue
+                        caption_count += 1
+                        cb = ln["bbox"]
+                        d = min(abs(cb[1] - obj_bbox[3]), abs(obj_bbox[1] - cb[3]))
+                        if best is None or d < best[0]:
+                            best = (d, cb)
+                    # A page with a single caption has exactly one figure title
+                    # the bitmap can belong to, so a distant bitmap still gets
+                    # that title; multiple captions require proximity.
+                    max_gap = ph2 * 0.8 if caption_count == 1 else ph2 * 0.25
+                    if best and best[0] <= max_gap:
+                        cb = best[1]
+                        bx = (
+                            min(obj_bbox[0], cb[0]),
+                            min(obj_bbox[1], cb[1]),
+                            max(obj_bbox[2], cb[2]),
+                            max(obj_bbox[3], cb[3]),
+                        )
+                        merged_payload = _render_page_clip_jpeg(
+                            page, bx, 2.0, quality, max_edge
+                        )
+            except Exception:
+                merged_payload = None
+
             with io.BytesIO() as buf:
-                pil.save(buf, format="JPEG", quality=quality, optimize=True)
+                if merged_payload is not None:
+                    payload = merged_payload
+                else:
+                    pil.save(buf, format="JPEG", quality=quality, optimize=True)
+                    payload = buf.getvalue()
                 per_page_count[page_i] += 1
-                fname = f"{base_name}_p{page_i+1}_img{per_page_count[page_i]}.jpg"
+                digest = hashlib.md5(payload).hexdigest()[:8]
+                fname = f"{base_name}_p{page_i+1}_img{per_page_count[page_i]}_{digest}.jpg"
                 ref_path = f"images/{fname}"
                 result[page_i].append(
-                    (ref_path, base64.b64encode(buf.getvalue()).decode("utf-8"), y_top)
+                    (ref_path, base64.b64encode(payload).decode("utf-8"), y_top)
                 )
         finally:
             if pil is not None:
