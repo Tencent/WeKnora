@@ -2097,6 +2097,9 @@ func (s *knowledgeService) commitFAQImportBatch(ctx context.Context, doc *types.
 			*doc = next
 			return nil
 		}
+		if !errors.Is(err, repository.ErrKnowledgeTransferConflict) {
+			return err
+		}
 		lastErr = err
 		current, readErr := s.repo.GetKnowledgeByID(ctx, base.TenantID, base.ID)
 		if readErr != nil {
@@ -2107,9 +2110,6 @@ func (s *knowledgeService) commitFAQImportBatch(ctx context.Context, doc *types.
 		}
 		if current.KnowledgeBaseID != base.KnowledgeBaseID || current.Type != types.KnowledgeTypeFAQ {
 			return fmt.Errorf("%w: FAQ import target changed", asynq.SkipRetry)
-		}
-		if current.UpdatedAt.Equal(base.UpdatedAt) && current.ParseStatus == base.ParseStatus {
-			return err
 		}
 		base = *current
 	}

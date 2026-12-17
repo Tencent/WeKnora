@@ -1280,10 +1280,21 @@ func (s *knowledgeService) cancelKnowledgeParse(
 		return nil, werrors.NewNotFoundError("knowledge not found")
 	}
 
-	// Pre-upgrade tasks carry attempt=0 in JSON and are adopted into attempt 1
-	// once processing starts. Reject once a superseding attempt (>= 2) exists.
-	if selectedAttempt != nil && *selectedAttempt != attempt && (*selectedAttempt != 0 || attempt != 1) {
-		return nil, werrors.NewConflictError("解析任务已变更，请刷新后重试")
+	// Pre-upgrade tasks carry attempt=0 in JSON and may be adopted into a
+	// numbered root span stamped with adopted_legacy=true. Reject explicit
+	// versioned parses (including attempt 1) so stale task clicks cannot cancel them.
+	if selectedAttempt != nil && *selectedAttempt != attempt {
+		adopted := false
+		if *selectedAttempt == 0 && attempt > 0 && versioned {
+			var checkErr error
+			adopted, checkErr = store.IsAdoptedLegacyAttempt(ctx, knowledgeID, attempt)
+			if checkErr != nil {
+				return nil, checkErr
+			}
+		}
+		if !adopted {
+			return nil, werrors.NewConflictError("解析任务已变更，请刷新后重试")
+		}
 	}
 
 	// Keep the cutoff from the attempt seen by CancelParse. Looking it up

@@ -127,19 +127,24 @@ func TestCancelLegacyAttemptZeroAndReparseCleanupRouting(t *testing.T) {
 	svc := &knowledgeService{repo: repository.NewKnowledgeRepository(db), taskInspector: cleaner}
 	ctx := types.WithExecutionTenant(context.Background(), 1)
 
-	// A pre-upgrade runtime task carries attempt=0 after AdoptLegacyParse opened attempt 1.
+	// An explicit versioned attempt 1 (without adopted_legacy) must reject stale attempt=0.
 	svc.spanTracker = newAttemptTracker(1)
+	_, err := svc.CancelKnowledgeParseAttempt(ctx, "k-1", 0)
+	require.Error(t, err)
+	require.Zero(t, cleaner.calls)
+
+	// A pre-upgrade task adopted as attempt 2 carries adopted_legacy=true and remains cancellable.
+	require.NoError(t, db.Create(&types.KnowledgeProcessingSpan{
+		KnowledgeID: "k-1", Attempt: 2, SpanID: "span-2", Name: "document.parse",
+		Kind: types.SpanKindRoot, Status: types.SpanStatusRunning,
+		Metadata: types.JSONMap{"adopted_legacy": true},
+	}).Error)
+	svc.spanTracker = newAttemptTracker(2)
 	row, err := svc.CancelKnowledgeParseAttempt(ctx, "k-1", 0)
 	require.NoError(t, err)
 	require.Equal(t, types.ParseStatusCancelled, row.ParseStatus)
 	require.Equal(t, 1, cleaner.calls)
-	require.Equal(t, map[string]int{"k-1": 2}, cleaner.limits)
-
-	// Once a superseding reparse (attempt >= 2) exists, attempt=0 must be rejected.
-	svc.spanTracker = newAttemptTracker(2)
-	_, err = svc.CancelKnowledgeParseAttempt(ctx, "k-1", 0)
-	require.Error(t, err)
-	require.Equal(t, 1, cleaner.calls)
+	require.Equal(t, map[string]int{"k-1": 3}, cleaner.limits)
 
 	// Reparse old-attempt cleanup must route through KnowledgeTaskCleaner, not sync scans.
 	svc.dequeueBeforeAttempt(ctx, 1, "k-1", 3)
