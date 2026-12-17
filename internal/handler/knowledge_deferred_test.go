@@ -142,7 +142,8 @@ func TestAttachDeferredProbesOnlyWhileWindowClosed(t *testing.T) {
 
 	h.now = func() time.Time { return closedAt }
 	probe.err = errors.New("redis down")
-	failed := []*types.Knowledge{{ID: "k", ParseStatus: types.ParseStatusFinalizing, StallState: types.StallStateQueued}}
+	failedRow := &types.Knowledge{ID: "k", ParseStatus: types.ParseStatusFinalizing, StallState: types.StallStateQueued}
+	failed := []*types.Knowledge{failedRow}
 	h.attachDeferred(context.Background(), failed)
 	assert.Nil(t, failed[0].DeferredUntil)
 	assert.Equal(t, types.StallStateQueued, failed[0].StallState)

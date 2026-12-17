@@ -151,14 +151,26 @@ func TestExecutionWindowNextOpen(t *testing.T) {
 			at   time.Time
 			want time.Time
 		}{
-			{"daytime opens tonight", time.Date(2026, 12, 17, 10, 0, 0, 0, loc),
-				time.Date(2026, 12, 17, 22, 0, 0, 0, loc)},
-			{"right after close opens tonight", time.Date(2026, 12, 17, 4, 0, 0, 0, loc),
-				time.Date(2026, 12, 17, 22, 0, 0, 0, loc)},
-			{"already open returns the input", time.Date(2026, 12, 17, 23, 0, 0, 0, loc),
-				time.Date(2026, 12, 17, 23, 0, 0, 0, loc)},
-			{"inside overnight tail returns the input", time.Date(2026, 12, 18, 3, 0, 0, 0, loc),
-				time.Date(2026, 12, 18, 3, 0, 0, 0, loc)},
+			{
+				name: "daytime opens tonight",
+				at:   time.Date(2026, 12, 17, 10, 0, 0, 0, loc),
+				want: time.Date(2026, 12, 17, 22, 0, 0, 0, loc),
+			},
+			{
+				name: "right after close opens tonight",
+				at:   time.Date(2026, 12, 17, 4, 0, 0, 0, loc),
+				want: time.Date(2026, 12, 17, 22, 0, 0, 0, loc),
+			},
+			{
+				name: "already open returns the input",
+				at:   time.Date(2026, 12, 17, 23, 0, 0, 0, loc),
+				want: time.Date(2026, 12, 17, 23, 0, 0, 0, loc),
+			},
+			{
+				name: "inside overnight tail returns the input",
+				at:   time.Date(2026, 12, 18, 3, 0, 0, 0, loc),
+				want: time.Date(2026, 12, 18, 3, 0, 0, 0, loc),
+			},
 		}
 		for _, tc := range cases {
 			if got := window.NextOpen(tc.at); !got.Equal(tc.want) {
@@ -173,13 +185,15 @@ func TestExecutionWindowNextOpen(t *testing.T) {
 		at := time.Date(2026, 12, 17, 5, 0, 0, 0, loc)
 		want := time.Date(2026, 12, 17, 6, 0, 0, 0, loc)
 		if got := window.NextOpen(at); !got.Equal(want) {
-			t.Errorf("NextOpen(%s) = %s, want %s", at.Format(time.RFC3339), got.Format(time.RFC3339), want.Format(time.RFC3339))
+			t.Errorf("NextOpen(%s) = %s, want %s",
+				at.Format(time.RFC3339), got.Format(time.RFC3339), want.Format(time.RFC3339))
 		}
 
 		at = time.Date(2026, 12, 17, 8, 30, 0, 0, loc)
 		want = time.Date(2026, 12, 17, 22, 0, 0, 0, loc)
 		if got := window.NextOpen(at); !got.Equal(want) {
-			t.Errorf("NextOpen(%s) = %s, want %s", at.Format(time.RFC3339), got.Format(time.RFC3339), want.Format(time.RFC3339))
+			t.Errorf("NextOpen(%s) = %s, want %s",
+				at.Format(time.RFC3339), got.Format(time.RFC3339), want.Format(time.RFC3339))
 		}
 	})
 }
