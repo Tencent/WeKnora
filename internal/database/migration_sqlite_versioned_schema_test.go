@@ -199,7 +199,8 @@ func TestSQLiteTagSequenceMigrationUpgradeAndRollback(t *testing.T) {
 
 	driver, err := sqlite3migrate.WithInstance(db, &sqlite3migrate.Config{})
 	require.NoError(t, err)
-	m, err := migrate.NewWithDatabaseInstance("file://"+filepath.Join(repoRoot, "migrations", "sqlite"), "sqlite3", driver)
+	sourceURL := "file://" + filepath.Join(repoRoot, "migrations", "sqlite")
+	m, err := migrate.NewWithDatabaseInstance(sourceURL, "sqlite3", driver)
 	require.NoError(t, err)
 	t.Cleanup(func() { _, _ = m.Close() })
 	require.NoError(t, m.Migrate(previousVersion))
