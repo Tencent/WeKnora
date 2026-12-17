@@ -220,7 +220,8 @@ func TestPreviewChunking_ParentChildMatchesIngestion(t *testing.T) {
 		Separators:   payload.Separators,
 		Strategy:     payload.Strategy,
 	})
-	parentCfg, childCfg := chunker.DeriveParentChildConfigs(base, payload.ParentChunkSize, payload.ChildChunkSize)
+	parentCfg, childCfg := chunker.DeriveParentChildConfigs(
+		base, payload.ParentChunkSize, payload.ChildChunkSize, payload.ChildChunkOverlap)
 	want := chunker.SplitParentChild(text, parentCfg, childCfg)
 
 	data := parsed["data"].(map[string]any)
@@ -289,13 +290,59 @@ func TestPreviewChunking_ParentChildDefaultSizes(t *testing.T) {
 		Separators:   payload.Separators,
 		Strategy:     payload.Strategy,
 	})
-	parentCfg, childCfg := chunker.DeriveParentChildConfigs(base, 0, 0)
+	parentCfg, childCfg := chunker.DeriveParentChildConfigs(base, 0, 0, nil)
 	want := chunker.SplitParentChild(text, parentCfg, childCfg)
 
 	data := parsed["data"].(map[string]any)
 	got := data["chunks"].([]any)
 	if len(got) != len(want.Children) {
 		t.Fatalf("chunk count: got %d want %d", len(got), len(want.Children))
+	}
+}
+
+func TestPreviewChunking_ChildChunkOverlapHonored(t *testing.T) {
+	text := strings.Repeat("## Record\n"+strings.Repeat("A sufficiently long entry body. ", 10)+"\n\n", 12)
+	zero := 0
+	payload := PreviewChunkingPayload{
+		ChunkSize: 300,
+		// Zero parent overlap so parent boundaries can't reintroduce
+		// child-span overlap in document space.
+		ChunkOverlap:      0,
+		Separators:        []string{"\n\n", "\n"},
+		EnableParentChild: true,
+		ParentChunkSize:   300,
+		ChildChunkSize:    100,
+		ChildChunkOverlap: &zero,
+		Strategy:          chunker.StrategyHeading,
+	}
+	w, parsed := postPreview(t, PreviewChunkingRequest{Text: text, ChunkingConfig: payload})
+	if w.Code != http.StatusOK {
+		t.Fatalf("status %d body=%s", w.Code, w.Body.String())
+	}
+
+	// Preview must match what ingestion derives for the same payload.
+	base := chunker.NormalizeSplitterConfig(chunker.SplitterConfig{
+		ChunkSize:    payload.ChunkSize,
+		ChunkOverlap: payload.ChunkOverlap,
+		Separators:   payload.Separators,
+		Strategy:     payload.Strategy,
+	})
+	parentCfg, childCfg := chunker.DeriveParentChildConfigs(
+		base, payload.ParentChunkSize, payload.ChildChunkSize, payload.ChildChunkOverlap)
+	want := chunker.SplitParentChild(text, parentCfg, childCfg)
+
+	data := parsed["data"].(map[string]any)
+	got := data["chunks"].([]any)
+	if len(got) != len(want.Children) {
+		t.Fatalf("chunk count: got %d want %d", len(got), len(want.Children))
+	}
+	for i := 1; i < len(got); i++ {
+		prev := got[i-1].(map[string]any)
+		cur := got[i].(map[string]any)
+		if int(cur["start"].(float64)) < int(prev["end"].(float64)) {
+			t.Fatalf("chunks %d/%d overlap despite zero child overlap: start %v < previous end %v",
+				i-1, i, cur["start"], prev["end"])
+		}
 	}
 }
 

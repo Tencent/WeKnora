@@ -241,12 +241,28 @@ func NormalizeLineEndings(text string) string {
 // and ingestion remain in lockstep as the parent-child defaults evolve.
 // Languages are copied to both levels so parent and child splitters use the same boundary rules.
 // TokenLimit is copied only to children because parents keep the configured context window.
-func DeriveParentChildConfigs(base SplitterConfig, parentSize, childSize int) (parent, child SplitterConfig) {
+//
+// childOverlap nil derives the historical childSize/5 default; an explicit
+// value (including 0) is honored so callers can disable child overlap, and
+// negatives are clamped to 0. Oversized values need no clamping here:
+// ensureDefaults caps child overlap at childSize/2 before splitting. A child
+// config always carries a positive ChunkSize, so defaultChunkSizeAndOverlap
+// keeps an explicit zero overlap instead of substituting DefaultChunkOverlap.
+func DeriveParentChildConfigs(
+	base SplitterConfig, parentSize, childSize int, childOverlap *int,
+) (parent, child SplitterConfig) {
 	if parentSize <= 0 {
 		parentSize = 4096
 	}
 	if childSize <= 0 {
 		childSize = 384
+	}
+	childOverlapSize := childSize / 5
+	if childOverlap != nil {
+		childOverlapSize = *childOverlap
+	}
+	if childOverlapSize < 0 {
+		childOverlapSize = 0
 	}
 	parent = SplitterConfig{
 		ChunkSize:    parentSize,
@@ -257,13 +273,13 @@ func DeriveParentChildConfigs(base SplitterConfig, parentSize, childSize int) (p
 	}
 	child = SplitterConfig{
 		ChunkSize:    childSize,
-		ChunkOverlap: childSize / 5,
+		ChunkOverlap: childOverlapSize,
 		Separators:   base.Separators,
 		Strategy:     base.Strategy,
 		TokenLimit:   base.TokenLimit,
 		Languages:    base.Languages,
 	}
-	return
+	return parent, child
 }
 
 // mergeBreadcrumbs combines the parent and child heading breadcrumbs into a

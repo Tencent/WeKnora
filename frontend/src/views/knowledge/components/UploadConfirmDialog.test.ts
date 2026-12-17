@@ -86,3 +86,20 @@ test('preserves an explicit zero chunk overlap when loading saved settings', () 
   assert.doesNotMatch(dialog, /chunk_overlap \|\| 80/)
   assert.doesNotMatch(editor, /chunk_overlap \|\| 80/)
 })
+
+test('mirrors the parent-child chunking mode in the upload dialog controls', () => {
+  // Single-level chunk size hides while parent-child is on, and the shared
+  // overlap input relabels to parent overlap — same semantics as the KB
+  // chunking settings page.
+  assert.match(dialog, /v-if="!uiState\.chunkingConfig\.enableParentChild" class="setting-row"/)
+  assert.match(dialog, /parentOverlapLabel' : 'knowledgeEditor\.chunking\.overlapLabel/)
+  // Child overlap is a default-checkbox + custom-input control feeding a
+  // per-upload override; the input is disabled while the default is checked.
+  assert.match(dialog, /v-model="childChunkOverlapModel"/)
+  assert.match(dialog, /v-model="childOverlapUseDefaultModel"/)
+  assert.match(dialog, /:disabled="childOverlapUseDefault"/)
+  assert.doesNotMatch(dialog, /childOverlapAutoBadge|childOverlapResetAuto/)
+  assert.match(dialog, /child_chunk_overlap: chunking\.childChunkOverlap/)
+  assert.match(dialog, /childChunkOverlap: kb\.chunking_config\?\.child_chunk_overlap \?\? undefined/)
+  assert.doesNotMatch(dialog, /childChunkOverlap: Math\.floor/)
+})

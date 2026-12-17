@@ -231,6 +231,8 @@ interface Props {
     enableParentChild: boolean
     parentChunkSize: number
     childChunkSize: number
+    /** undefined = auto (backend derives childChunkSize / 5); 0 disables. */
+    childChunkOverlap?: number
     strategy?: string
     tokenLimit?: number
     languages?: string[]
@@ -318,6 +320,9 @@ const runPreview = async () => {
         enable_parent_child: props.config.enableParentChild,
         parent_chunk_size: props.config.parentChunkSize,
         child_chunk_size: props.config.childChunkSize,
+        // undefined drops out of JSON.stringify → backend nil → derived
+        // childSize/5, exactly the ingestion path for an auto config.
+        child_chunk_overlap: props.config.childChunkOverlap,
         strategy: props.config.strategy ?? '',
         token_limit: props.config.tokenLimit ?? 0,
         languages: [...(props.config.languages ?? [])]

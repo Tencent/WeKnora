@@ -233,7 +233,20 @@
                             />
                           </div>
                         </div>
+                        <!-- Mode decision first, mirroring the KB chunking
+                             settings page: with parent-child on, the
+                             single-level chunk size is ignored by the
+                             splitter and the overlap applies to parents. -->
                         <div class="setting-row">
+                          <div class="setting-info">
+                            <label>{{ t('knowledgeEditor.chunking.parentChildLabel') }}</label>
+                            <p class="desc">{{ t('knowledgeEditor.chunking.parentChildDescription') }}</p>
+                          </div>
+                          <div class="setting-control">
+                            <t-switch v-model="uiState.chunkingConfig.enableParentChild" />
+                          </div>
+                        </div>
+                        <div v-if="!uiState.chunkingConfig.enableParentChild" class="setting-row">
                           <div class="setting-info">
                             <label>{{ t('knowledgeEditor.chunking.sizeLabel') }}</label>
                             <p class="desc">{{ t('knowledgeEditor.chunking.sizeDescription') }}</p>
@@ -251,8 +264,8 @@
                         </div>
                         <div class="setting-row">
                           <div class="setting-info">
-                            <label>{{ t('knowledgeEditor.chunking.overlapLabel') }}</label>
-                            <p class="desc">{{ t('knowledgeEditor.chunking.overlapDescription') }}</p>
+                            <label>{{ t(uiState.chunkingConfig.enableParentChild ? 'knowledgeEditor.chunking.parentOverlapLabel' : 'knowledgeEditor.chunking.overlapLabel') }}</label>
+                            <p class="desc">{{ t(uiState.chunkingConfig.enableParentChild ? 'knowledgeEditor.chunking.parentOverlapDescription' : 'knowledgeEditor.chunking.overlapDescription') }}</p>
                           </div>
                           <div class="setting-control">
                             <t-input-number
@@ -322,15 +335,6 @@
                             />
                           </div>
                         </div>
-                        <div class="setting-row">
-                          <div class="setting-info">
-                            <label>{{ t('knowledgeEditor.chunking.parentChildLabel') }}</label>
-                            <p class="desc">{{ t('knowledgeEditor.chunking.parentChildDescription') }}</p>
-                          </div>
-                          <div class="setting-control">
-                            <t-switch v-model="uiState.chunkingConfig.enableParentChild" />
-                          </div>
-                        </div>
                         <div v-if="uiState.chunkingConfig.enableParentChild" class="setting-row">
                           <div class="setting-info">
                             <label>{{ t('knowledgeEditor.chunking.parentChunkSizeLabel') }}</label>
@@ -344,7 +348,27 @@
                             <label>{{ t('knowledgeEditor.chunking.childChunkSizeLabel') }}</label>
                           </div>
                           <div class="setting-control">
-                            <t-input-number v-model="uiState.chunkingConfig.childChunkSize" :min="64" :max="2048" :step="32" theme="normal" :style="{ width: '200px' }" />
+                            <t-input-number v-model="uiState.chunkingConfig.childChunkSize" :min="64" :max="2048" :step="32" theme="normal" :style="{ width: '200px' }" @change="handleChildChunkSizeChange" />
+                          </div>
+                        </div>
+                        <div v-if="uiState.chunkingConfig.enableParentChild" class="setting-row">
+                          <div class="setting-info">
+                            <label>{{ t('knowledgeEditor.chunking.childChunkOverlapLabel') }}</label>
+                            <p class="desc">{{ t('knowledgeEditor.chunking.childChunkOverlapDescription') }}</p>
+                            <t-checkbox v-model="childOverlapUseDefaultModel" class="child-overlap-default">
+                              {{ t('knowledgeEditor.chunking.childOverlapUseDefault') }}
+                            </t-checkbox>
+                          </div>
+                          <div class="setting-control">
+                            <t-input-number
+                              v-model="childChunkOverlapModel"
+                              :min="0"
+                              :max="maxChildChunkOverlap"
+                              :step="1"
+                              :disabled="childOverlapUseDefault"
+                              theme="normal"
+                              :style="{ width: '200px' }"
+                            />
                           </div>
                         </div>
                       </div>
@@ -729,6 +753,8 @@ interface ChunkingUIConfig {
   enableParentChild: boolean
   parentChunkSize: number
   childChunkSize: number
+  /** undefined = auto (backend derives childChunkSize / 5); 0 disables. */
+  childChunkOverlap?: number
   strategy?: string
   tokenLimit?: number
   languages?: string[]
@@ -1224,6 +1250,49 @@ function goToSection(key: ConfigSectionKey) {
   })
 }
 
+// Child overlap default/custom model — same semantics as the KB chunking
+// settings page: the checked "use default" state keeps undefined (backend
+// derives childSize/5 and the display tracks child-size changes); unchecking
+// enables the input with an explicit value (0 allowed).
+function derivedChildOverlap(childSize: number): number {
+  return Math.floor(childSize / 5)
+}
+function maxChildOverlapFor(childSize: number): number {
+  return Math.min(500, Math.floor(childSize / 2))
+}
+const maxChildChunkOverlap = computed(() => maxChildOverlapFor(uiState.value.chunkingConfig.childChunkSize))
+const childOverlapUseDefault = computed(() => uiState.value.chunkingConfig.childChunkOverlap == null)
+const childOverlapUseDefaultModel = computed({
+  get: () => childOverlapUseDefault.value,
+  set: (checked: boolean) => {
+    const cc = uiState.value.chunkingConfig
+    if (checked) {
+      cc.childChunkOverlap = undefined
+    } else if (cc.childChunkOverlap == null) {
+      // Unchecking pins the displayed derived value as the custom start.
+      cc.childChunkOverlap = derivedChildOverlap(cc.childChunkSize)
+    }
+  },
+})
+const childChunkOverlapModel = computed({
+  get: () =>
+    uiState.value.chunkingConfig.childChunkOverlap
+    ?? derivedChildOverlap(uiState.value.chunkingConfig.childChunkSize),
+  set: (value: number | undefined) => {
+    if (value == null) return
+    uiState.value.chunkingConfig.childChunkOverlap = Math.max(
+      0,
+      Math.min(value, maxChildOverlapFor(uiState.value.chunkingConfig.childChunkSize)),
+    )
+  },
+})
+function handleChildChunkSizeChange() {
+  const cc = uiState.value.chunkingConfig
+  if (cc.childChunkOverlap != null) {
+    cc.childChunkOverlap = Math.max(0, Math.min(cc.childChunkOverlap, maxChildOverlapFor(cc.childChunkSize)))
+  }
+}
+
 function createDefaultUIState(): UploadUIState {
   return {
     summaryEnabled: true,
@@ -1235,6 +1304,7 @@ function createDefaultUIState(): UploadUIState {
       enableParentChild: true,
       parentChunkSize: 4096,
       childChunkSize: 384,
+      childChunkOverlap: undefined,
       strategy: 'auto',
       tokenLimit: 0,
       languages: [],
@@ -1276,6 +1346,8 @@ function initFromKbInfo(kb: any) {
       enableParentChild: kb.chunking_config?.enable_parent_child ?? false,
       parentChunkSize: kb.chunking_config?.parent_chunk_size || 4096,
       childChunkSize: kb.chunking_config?.child_chunk_size || 384,
+      // Keep auto (undefined) so the displayed value tracks child size.
+      childChunkOverlap: kb.chunking_config?.child_chunk_overlap ?? undefined,
       strategy: kb.chunking_config?.strategy || 'auto',
       tokenLimit: kb.chunking_config?.token_limit || 0,
       languages: kb.chunking_config?.languages || [],
@@ -1337,6 +1409,9 @@ function buildProcessOverrides(): KnowledgeProcessOverrides {
       enable_parent_child: chunking.enableParentChild,
       parent_chunk_size: chunking.parentChunkSize,
       child_chunk_size: chunking.childChunkSize,
+      // undefined (auto) drops out of the JSON payload → backend nil →
+      // keeps the KB value; explicit values (including 0) override.
+      child_chunk_overlap: chunking.childChunkOverlap,
       strategy: chunking.strategy,
       token_limit: chunking.tokenLimit,
       languages: chunking.languages,
@@ -1419,6 +1494,7 @@ function applyOverridesToState(o?: KnowledgeProcessOverrides | null) {
     if (cc.enable_parent_child != null) s.chunkingConfig.enableParentChild = cc.enable_parent_child
     if (cc.parent_chunk_size != null) s.chunkingConfig.parentChunkSize = cc.parent_chunk_size
     if (cc.child_chunk_size != null) s.chunkingConfig.childChunkSize = cc.child_chunk_size
+    if (cc.child_chunk_overlap != null) s.chunkingConfig.childChunkOverlap = cc.child_chunk_overlap
     if (cc.strategy != null) s.chunkingConfig.strategy = cc.strategy
     if (cc.token_limit != null) s.chunkingConfig.tokenLimit = cc.token_limit
     if (cc.languages) s.chunkingConfig.languages = cc.languages
@@ -2443,6 +2519,13 @@ const handleConfirm = () => {
     gap: 12px;
     justify-content: flex-end;
   }
+}
+
+// The "use default" checkbox sits under the description; while checked the
+// input on the right is disabled but keeps showing the derived value.
+.child-overlap-default {
+  display: flex;
+  margin-top: 8px;
 }
 
 .setting-row-vertical {

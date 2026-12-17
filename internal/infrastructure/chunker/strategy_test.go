@@ -251,7 +251,7 @@ func TestDeriveParentChildConfigs_DefaultSizes(t *testing.T) {
 		Separators:   []string{"\n\n", "\n"},
 		Strategy:     StrategyHeading,
 	}
-	parent, child := DeriveParentChildConfigs(base, 0, 0)
+	parent, child := DeriveParentChildConfigs(base, 0, 0, nil)
 	if parent.ChunkSize != 4096 || child.ChunkSize != 384 {
 		t.Fatalf("default sizes: parent=%d child=%d", parent.ChunkSize, child.ChunkSize)
 	}
@@ -260,6 +260,68 @@ func TestDeriveParentChildConfigs_DefaultSizes(t *testing.T) {
 	}
 	if child.ChunkOverlap != 384/5 {
 		t.Fatalf("child overlap: got %d want %d", child.ChunkOverlap, 384/5)
+	}
+}
+
+func TestDeriveParentChildConfigs_ExplicitChildOverlap(t *testing.T) {
+	base := SplitterConfig{
+		ChunkSize:    DefaultChunkSize,
+		ChunkOverlap: DefaultChunkOverlap,
+		Separators:   []string{"\n\n"},
+		Strategy:     StrategyLegacy,
+	}
+	zero, custom, negative := 0, 120, -30
+
+	if _, child := DeriveParentChildConfigs(base, 0, 384, &zero); child.ChunkOverlap != 0 {
+		t.Fatalf("explicit zero child overlap: got %d want 0", child.ChunkOverlap)
+	}
+	if _, child := DeriveParentChildConfigs(base, 0, 384, &custom); child.ChunkOverlap != custom {
+		t.Fatalf("explicit child overlap: got %d want %d", child.ChunkOverlap, custom)
+	}
+	if _, child := DeriveParentChildConfigs(base, 0, 384, &negative); child.ChunkOverlap != 0 {
+		t.Fatalf("negative child overlap: got %d want 0", child.ChunkOverlap)
+	}
+}
+
+// An explicit zero child overlap must survive the splitter's defaulting pass
+// (ensureDefaults keeps overlap 0 whenever ChunkSize is set) and produce
+// strictly non-overlapping children, while the derived default keeps the
+// historical childSize/5 smoothing band.
+func TestSplitParentChild_ExplicitZeroChildOverlapProducesDisjointChildren(t *testing.T) {
+	base := SplitterConfig{Separators: []string{"\n\n", "\n"}, Strategy: StrategyLegacy}
+	zero := 0
+	// Paragraph-separated text: without any separator match the splitter
+	// keeps the whole document as one unsplittable unit. Paragraphs stay
+	// well under the derived child overlap (256/5 = 51) so computeOverlap
+	// can actually pull trailing units into the next child.
+	text := strings.Repeat("Overlap check body.\n\n", 250)
+
+	parentCfg, zeroChild := DeriveParentChildConfigs(base, 2048, 256, &zero)
+	if zeroChild.ChunkOverlap != 0 {
+		t.Fatalf("derived zero child overlap: got %d want 0", zeroChild.ChunkOverlap)
+	}
+	result := SplitParentChild(text, parentCfg, zeroChild)
+	if len(result.Children) < 2 {
+		t.Fatalf("children: got %d want >= 2", len(result.Children))
+	}
+	for i := 1; i < len(result.Children); i++ {
+		if result.Children[i].Start < result.Children[i-1].End {
+			t.Fatalf("children %d/%d overlap: start %d < previous end %d",
+				i-1, i, result.Children[i].Start, result.Children[i-1].End)
+		}
+	}
+
+	_, autoChild := DeriveParentChildConfigs(base, 2048, 256, nil)
+	autoResult := SplitParentChild(text, parentCfg, autoChild)
+	sawOverlap := false
+	for i := 1; i < len(autoResult.Children); i++ {
+		if autoResult.Children[i].Start < autoResult.Children[i-1].End {
+			sawOverlap = true
+			break
+		}
+	}
+	if !sawOverlap {
+		t.Fatal("derived child overlap should make consecutive children share content")
 	}
 }
 
@@ -278,7 +340,7 @@ func TestDeriveParentChildConfigs_AppliesEmbeddingTokenLimitOnlyToChildren(t *te
 		Languages:    []string{LangChinese},
 	}
 
-	parent, child := DeriveParentChildConfigs(base, parentSize, childSize)
+	parent, child := DeriveParentChildConfigs(base, parentSize, childSize, nil)
 	if parent.TokenLimit != 0 {
 		t.Fatalf("parent token limit: got %d want 0", parent.TokenLimit)
 	}

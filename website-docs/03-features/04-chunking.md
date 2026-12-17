@@ -47,7 +47,8 @@ WeKnora 的分块在 **Go 侧**完成（`internal/infrastructure/chunker` 包）
 | `languages` | []string | 空（自动检测） | 启发式模式的语言提示，如 `["zh"]`、`["en","de"]` |
 | `enable_parent_child` | bool | false | 启用父子（两级）分块，见 [父子分块（Parent-Child / 多粒度）](#_5-父子分块-parent-child-多粒度) |
 | `parent_chunk_size` | int | 4096 | 父块大小（仅父子模式） |
-| `child_chunk_size` | int | 384 | 子块大小（仅父子模式），子块 overlap 固定为 `child_size/5`（约 20%） |
+| `child_chunk_size` | int | 384 | 子块大小（仅父子模式） |
+| `child_chunk_overlap` | *int | nil（自动 = `child_size/5`，约 20%） | 子块重叠（仅父子模式）。指针语义：nil = 自动跟随子块大小的 20%；显式传 0 可关闭子块重叠；超过 `child_size/2` 会被钳制到一半 |
 | `parser_engine_rules` | []ParserEngineRule | 空 | 文件类型 → 解析引擎路由，附带解析器级开关如 `xlsx_first_row_as_header`（属于解析而非分块，但同在此结构） |
 | `table_metadata_instructions` | string | 空 | CSV/Excel 表格摘要生成时的业务指引 |
 
@@ -276,7 +277,7 @@ func (c *Chunk) EmbeddingContent() string {
 `EnableParentChild = true` 时启用两级分块（`chunker.SplitParentChild`，策略感知版；legacy 版为 `SplitTextParentChild`）：
 
 1. 先用 `parentCfg`（默认 4096 字符、复用配置的 overlap、继承 Strategy）切出**父块**；
-2. 每个父块再用 `childCfg`（默认 384 字符、overlap = 子块大小/5、继承 Strategy）切出**子块**；
+2. 每个父块再用 `childCfg`（默认 384 字符、overlap 默认 = 子块大小/5、继承 Strategy）切出**子块**；子块 overlap 可通过 `child_chunk_overlap` 显式配置（含 0，长上下文嵌入模型下 0 重叠可减少向量冗余），未配置时保持 child_size/5 派生值；
 3. 子块 `Seq` 全文档连续，`Start/End` 平移回文档级偏移，`ParentIndex` 指向父块；若某父块只产出一个与自身完全相同的子块，则不存父块（`ParentIndex = -1`），避免冗余。
 
 服务侧落库规则（`knowledge_process.go` `processChunks`）：
@@ -294,7 +295,7 @@ flowchart LR
     end
     T -->|"parentCfg: 4096 chars"| P1["父块 P0<br/>(chunk_type=parent_text)"]
     T --> P2["父块 P1"]
-    P1 -->|"childCfg: 384 chars, overlap 76"| C1["子块 C0<br/>(chunk_type=text, parent_chunk_id=P0)"]
+    P1 -->|"childCfg: 384 chars, overlap 76（默认=子块大小/5，可配 child_chunk_overlap）"| C1["子块 C0<br/>(chunk_type=text, parent_chunk_id=P0)"]
     P1 --> C2["子块 C1"]
     P2 --> C3["子块 C2"]
     C1 -->|"EmbeddingContent = 面包屑+内容"| V["向量/BM25 索引"]
@@ -350,7 +351,7 @@ processDocument
     "separators": ["\n\n", "\n", "。"],
     "strategy": "auto", "token_limit": 0, "languages": ["zh"],
     "enable_parent_child": false,
-    "parent_chunk_size": 4096, "child_chunk_size": 384
+    "parent_chunk_size": 4096, "child_chunk_size": 384, "child_chunk_overlap": null
   }
 }
 ```
