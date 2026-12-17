@@ -81,6 +81,12 @@ type (
 	}
 )
 
+// TokenLimits exposes resolved input-plus-output and completion limits to
+// request planners. Zero means the corresponding limit is unknown.
+func (g *governedChat) TokenLimits() (window, output int) {
+	return g.primary.window, g.primary.maxOutput
+}
+
 // Chat decorates a configured chat client with admission, accounting and ordered failover.
 func (s *Service) Chat(ctx context.Context, tenant uint64, m *types.Model, c chat.Chat, build ChatFactory) chat.Chat {
 	if s == nil {

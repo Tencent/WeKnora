@@ -160,6 +160,10 @@ type chunkBatch struct {
 // The invocation-local table translates model output back to stable chunk IDs
 // before any result reaches application state.
 func splitChunksIntoCitationBatches(chunks []*types.Chunk) []chunkBatch {
+	return wikiCitationBatches(chunks, maxRunesPerCitationBatch)
+}
+
+func wikiCitationBatches(chunks []*types.Chunk, budget int) []chunkBatch {
 	// Only cite text chunks — image/ocr chunks are already merged into the
 	// text content via reconstructEnrichedContent and the LLM doesn't see
 	// them as standalone units.
@@ -205,7 +209,7 @@ func splitChunksIntoCitationBatches(chunks []*types.Chunk) []chunkBatch {
 		// isn't empty, flush first so the oversized chunk is not merged with
 		// already-queued ones. Oversized chunks still go through — they just
 		// get their own batch.
-		if len(current.chunks) > 0 && current.totalRuneLen+runeLen > maxRunesPerCitationBatch {
+		if len(current.chunks) > 0 && current.totalRuneLen+runeLen > budget {
 			flush()
 		}
 
@@ -273,7 +277,24 @@ func (s *wikiIngestService) classifyChunkCitations(
 	lang string,
 	batchCtx *WikiBatchContext,
 ) (map[string][]string, []newSlugFromCitation, int) {
-	batches := splitChunksIntoCitationBatches(chunks)
+	budget := min(maxRunesPerCitationBatch, wikiSegmentBudget(chatModel))
+	if window, _ := wikiModelLimits(chatModel); window > 0 {
+		// A single oversized chunk can span multiple calls. Keep its stable
+		// ID so all fragments still cite the original chunk.
+		var fragments []*types.Chunk
+		for _, chunk := range chunks {
+			if chunk == nil {
+				continue
+			}
+			for _, part := range splitWikiContentSegments(chunk.Content, budget) {
+				fragment := *chunk
+				fragment.Content = part
+				fragments = append(fragments, &fragment)
+			}
+		}
+		chunks = fragments
+	}
+	batches := wikiCitationBatches(chunks, budget)
 	if len(batches) == 0 || strings.TrimSpace(candidatesXML) == "" {
 		return map[string][]string{}, nil, 0
 	}
@@ -288,6 +309,9 @@ func (s *wikiIngestService) classifyChunkCitations(
 	eg.SetLimit(maxCitationBatchConcurrency)
 
 	for bi := range batches {
+		if ectx.Err() != nil {
+			break
+		}
 		batch := batches[bi]
 		batchIdx := bi
 		eg.Go(func() error {

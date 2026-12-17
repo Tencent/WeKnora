@@ -39807,6 +39807,16 @@
                     "description": "Full markdown content",
                     "type": "string"
                 },
+                "contribution_version": {
+                    "description": "Incremented atomically with the affected source sections. Once a hub,\nkeep using source updates even when it shrinks below the threshold.",
+                    "type": "integer"
+                },
+                "contributions": {
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/github_com_Tencent_WeKnora_internal_types.WikiPageContribution"
+                    }
+                },
                 "created_at": {
                     "description": "Creation time",
                     "type": "string"
@@ -39922,6 +39932,20 @@
                 }
             }
         },
+        "github_com_Tencent_WeKnora_internal_types.WikiPageContribution": {
+            "type": "object",
+            "properties": {
+                "content": {
+                    "type": "string"
+                },
+                "knowledge_id": {
+                    "type": "string"
+                },
+                "title": {
+                    "type": "string"
+                }
+            }
+        },
         "github_com_Tencent_WeKnora_internal_types.WikiPageDetail": {
             "type": "object",
             "properties": {
@@ -39949,6 +39973,16 @@
                 "content": {
                     "description": "Full markdown content",
                     "type": "string"
+                },
+                "contribution_version": {
+                    "description": "Incremented atomically with the affected source sections. Once a hub,\nkeep using source updates even when it shrinks below the threshold.",
+                    "type": "integer"
+                },
+                "contributions": {
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/github_com_Tencent_WeKnora_internal_types.WikiPageContribution"
+                    }
                 },
                 "created_at": {
                     "description": "Creation time",

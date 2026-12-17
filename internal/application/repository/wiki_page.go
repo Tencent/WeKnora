@@ -118,6 +118,24 @@ func (r *wikiPageRepository) Create(ctx context.Context, page *types.WikiPage) e
 		if err := tx.Create(page).Error; err != nil {
 			return err
 		}
+		if page.ContributionVersion > 0 {
+			// Renaming creates a new page ID. Copy only from the verified
+			// old incarnation, never from display fields sent by clients.
+			source, ok := types.WikiPageWriteSnapshotFromContext(ctx)
+			if !ok || source.ID == page.ID || source.TenantID != page.TenantID ||
+				source.KnowledgeBaseID != page.KnowledgeBaseID ||
+				source.ContributionVersion != page.ContributionVersion {
+				return ErrWikiPageConflict
+			}
+			if err := checkWikiPageWriteSnapshot(tx, source); err != nil {
+				return err
+			}
+			if err := tx.Exec("INSERT INTO wiki_page_contributions (page_id,knowledge_id,content,chunk_refs) "+
+				"SELECT ?,knowledge_id,content,chunk_refs FROM wiki_page_contributions WHERE page_id=?",
+				page.ID, source.ID).Error; err != nil {
+				return err
+			}
+		}
 		return refreshWikiPageProgressSnapshot(tx, page)
 	})
 	if err != nil {
@@ -249,7 +267,8 @@ func updateWikiPageRow(db *gorm.DB, page *types.WikiPage) error {
 
 	result := db.
 		Model(page).
-		Where("id = ? AND version = ?", page.ID, expectedVersion).
+		Where("id = ? AND version = ? AND contribution_version = ?",
+			page.ID, expectedVersion, page.ContributionVersion).
 		Updates(map[string]interface{}{
 			"title":            page.Title,
 			"content":          page.Content,
@@ -470,28 +489,39 @@ func (r *wikiPageRepository) PublishDraftPage(
 // updateWikiPageMetaRow 保持原有元数据写入语义，同时允许与持久进度共用一个事务。
 func updateWikiPageMetaRow(db *gorm.DB, page *types.WikiPage) error {
 	// 反链由专用原子操作维护，避免这份元数据快照覆盖并发添加的链接。
-	result := db.
-		Model(page).
-		Where("id = ?", page.ID).
-		Updates(map[string]interface{}{
-			"out_links":     page.OutLinks,
-			"aliases":       page.Aliases,
-			"status":        page.Status,
-			"source_refs":   page.SourceRefs,
-			"chunk_refs":    page.ChunkRefs,
-			"page_metadata": page.PageMetadata,
-			"parent_slug":   page.ParentSlug,
-			"folder_id":     page.FolderID,
-			"category_path": page.CategoryPath,
-			"wiki_path":     page.WikiPath,
-			"depth":         page.Depth,
-			"sort_order":    page.SortOrder,
-			"updated_at":    page.UpdatedAt,
-		})
+	fields := map[string]interface{}{
+		"out_links":     page.OutLinks,
+		"aliases":       page.Aliases,
+		"status":        page.Status,
+		"source_refs":   page.SourceRefs,
+		"chunk_refs":    page.ChunkRefs,
+		"page_metadata": page.PageMetadata,
+		"parent_slug":   page.ParentSlug,
+		"folder_id":     page.FolderID,
+		"category_path": page.CategoryPath,
+		"wiki_path":     page.WikiPath,
+		"depth":         page.Depth,
+		"sort_order":    page.SortOrder,
+		"updated_at":    page.UpdatedAt,
+	}
+	expected := page.ContributionVersion
+	commit := types.WikiPageProgressCommitFromContext(db.Statement.Context)
+	if commit != nil && len(commit.Contributions) > 0 {
+		fields["contribution_version"] = page.ContributionVersion
+		expected--
+	}
+	result := db.Model(page).Where("id = ? AND contribution_version = ?", page.ID, expected).Updates(fields)
 	if result.Error != nil {
 		return result.Error
 	}
 	if result.RowsAffected == 0 {
+		var count int64
+		if err := db.Model(&types.WikiPage{}).Where("id=?", page.ID).Count(&count).Error; err != nil {
+			return err
+		}
+		if count > 0 {
+			return ErrWikiPageConflict
+		}
 		return ErrWikiPageNotFound
 	}
 	return nil
@@ -1550,16 +1580,29 @@ func (r *wikiPageRepository) ListRecentForSuggestions(
 
 // Delete soft-deletes a wiki page by knowledge base ID and slug
 func (r *wikiPageRepository) Delete(ctx context.Context, kbID string, slug string) error {
-	result := r.db.WithContext(ctx).
-		Where("knowledge_base_id = ? AND slug = ?", kbID, slug).
-		Delete(&types.WikiPage{})
-	if result.Error != nil {
-		return result.Error
+	remove := func(tx *gorm.DB) error {
+		result := tx.Where("knowledge_base_id = ? AND slug = ?", kbID, slug).Delete(&types.WikiPage{})
+		if result.Error != nil {
+			return result.Error
+		}
+		if result.RowsAffected == 0 {
+			return ErrWikiPageNotFound
+		}
+		return nil
 	}
-	if result.RowsAffected == 0 {
-		return ErrWikiPageNotFound
+	db := r.db.WithContext(ctx)
+	if snapshot, guarded := types.WikiPageWriteSnapshotFromContext(ctx); guarded {
+		if snapshot.KnowledgeBaseID != kbID || snapshot.Slug != slug {
+			return ErrWikiPageConflict
+		}
+		return db.Transaction(func(tx *gorm.DB) error {
+			if err := checkWikiPageWriteSnapshot(tx, snapshot); err != nil {
+				return err
+			}
+			return remove(tx)
+		})
 	}
-	return nil
+	return remove(db)
 }
 
 // DeleteByID soft-deletes a wiki page by ID

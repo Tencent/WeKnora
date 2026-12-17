@@ -123,6 +123,8 @@ func wikiStopReason(err error) string {
 		return "Rewrite still failed quality checks. Original page preserved"
 	case errors.Is(err, errWikiPageRewriteTruncated):
 		return "Rewrite exceeded the model output limit"
+	case errors.Is(err, errWikiModelWindow):
+		return "Wiki request exceeds model context. Check the model context window and output limit"
 	case errors.Is(err, errWikiInputLimit):
 		return "Rewrite exceeds WEKNORA_WIKI_REWRITE_MAX_INPUT_BYTES"
 	case errors.Is(err, errWikiModelStopped):
