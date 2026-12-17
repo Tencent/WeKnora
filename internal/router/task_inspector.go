@@ -47,6 +47,7 @@ func NewAsynqTaskInspector(inspector *asynq.Inspector, redisClient *redis.Client
 // so a single struct covers Document / ImageMultimodal / PostProcess /
 // Question / Summary / Extract / Manual.
 type knowledgeIDProbe struct {
+	Attempt     int    `json:"attempt,omitempty"`
 	KnowledgeID string `json:"knowledge_id,omitempty"`
 }
 
@@ -121,6 +122,21 @@ func (a *asynqTaskInspector) CancelTasksForKnowledge(
 		knowledgeID, deleted, cancelled,
 	)
 	return deleted, cancelled, nil
+}
+
+// CancelTasksBeforeAttempt never removes work queued by a concurrent
+// reparse. Missing attempts are pre-upgrade deliveries.
+func (a *asynqTaskInspector) CancelTasksBeforeAttempt(ctx context.Context, id string, attempt int) {
+	if a == nil || a.inspector == nil || id == "" || attempt <= 0 {
+		return
+	}
+	a.cancelMatchingTasks(ctx, func(taskType string, payload []byte) bool {
+		if _, ok := taskTypesForKnowledgeCancel[taskType]; !ok {
+			return false
+		}
+		var p knowledgeIDProbe
+		return json.Unmarshal(payload, &p) == nil && p.KnowledgeID == id && p.Attempt < attempt
+	})
 }
 
 // CancelTasksForKnowledgeBase removes tasks that still reference a knowledge

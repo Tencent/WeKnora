@@ -408,12 +408,24 @@ func (h *SystemHandler) GetSystemInfo(c *gin.Context) {
 
 func (h *SystemHandler) getDocReaderConnInfo() (addr, transport string) {
 	addr = strings.TrimSpace(os.Getenv("DOCREADER_ADDR"))
+	if reader, ok := h.documentReader.(interface{ Addr() string }); ok {
+		if active := strings.TrimSpace(reader.Addr()); active != "" {
+			addr = active
+		}
+	}
 	transport = strings.TrimSpace(os.Getenv("DOCREADER_TRANSPORT"))
 	if transport == "" {
 		transport = "grpc"
 	}
 	transport = strings.ToLower(transport)
-	return addr, transport
+	lowerAddr := strings.ToLower(addr)
+	switch {
+	case strings.HasPrefix(lowerAddr, "https://"):
+		transport = "https"
+	case strings.HasPrefix(lowerAddr, "http://"):
+		transport = "http"
+	}
+	return docparser.RedactDocReaderAddr(addr), transport
 }
 
 // ListParserEngines returns available document parser engines.
@@ -449,8 +461,9 @@ func (h *SystemHandler) ListParserEngines(c *gin.Context) {
 	c.JSON(200, gin.H{"code": 0, "msg": "success", "data": engines, "docreader_addr": docreaderAddr, "docreader_transport": docreaderTransport, "connected": connected})
 }
 
-// ReconnectDocReader reconnects the document converter to a new (or same) DocReader address.
+// ReconnectDocReader reconnects the process-wide document converter to a new (or same) DocReader address.
 // @Summary      重连文档解析服务
+// @Description  重连进程全局 DocReader 解析服务（仅 SystemAdmin JWT 会话可调用，API Key 拒绝）
 // @Tags         系统
 // @Accept       json
 // @Produce      json
@@ -458,6 +471,12 @@ func (h *SystemHandler) ListParserEngines(c *gin.Context) {
 // @Success      200
 // @Router       /system/docreader/reconnect [post]
 func (h *SystemHandler) ReconnectDocReader(c *gin.Context) {
+	ctx := c.Request.Context()
+	if !types.IsSystemAdminFromContext(ctx) {
+		c.JSON(http.StatusForbidden, gin.H{"error": "Forbidden: system administrator required"})
+		return
+	}
+
 	var req struct {
 		Addr string `json:"addr" binding:"required"`
 	}
@@ -473,7 +492,7 @@ func (h *SystemHandler) ReconnectDocReader(c *gin.Context) {
 
 	// SSRF validation for docreader address
 	if err := secutils.ValidateURLForSSRF(addr); err != nil {
-		logger.Warnf(c.Request.Context(), "SSRF validation failed for docreader addr: %v", err)
+		logger.Warnf(ctx, "SSRF validation failed for docreader addr: %v", err)
 		c.JSON(400, gin.H{"code": 1, "msg": secutils.FormatSSRFError("DocReader 地址", addr, err)})
 		return
 	}
@@ -483,11 +502,19 @@ func (h *SystemHandler) ReconnectDocReader(c *gin.Context) {
 		return
 	}
 
+	prevAddr, _ := h.getDocReaderConnInfo()
 	if err := h.documentReader.Reconnect(addr); err != nil {
-		logger.Errorf(c.Request.Context(), "Failed to reconnect docreader to %s: %v", addr, err)
+		logger.Errorf(ctx, "Failed to reconnect docreader to %s: %v",
+			docparser.RedactDocReaderAddr(addr), err)
 		c.JSON(200, gin.H{"code": 1, "msg": fmt.Sprintf("连接失败: %v", err)})
 		return
 	}
+
+	activeAddr, docreaderTransport := h.getDocReaderConnInfo()
+	if activeAddr == "" {
+		activeAddr = docparser.RedactDocReaderAddr(addr)
+	}
+	h.emitDocReaderReconnectAudit(ctx, c, prevAddr, activeAddr, docreaderTransport)
 
 	var overrides map[string]string
 	if v, exists := c.Get(types.TenantInfoContextKey.String()); exists {
@@ -503,11 +530,51 @@ func (h *SystemHandler) ReconnectDocReader(c *gin.Context) {
 			}
 		}
 	}
-	remoteEngines := h.fetchRemoteEngines(c.Request.Context(), h.documentReader, overrides)
+	remoteEngines := h.fetchRemoteEngines(ctx, h.documentReader, overrides)
 	engines := docparser.ListAllEngines(true, overrides, remoteEngines)
 
-	_, docreaderTransport := h.getDocReaderConnInfo()
-	c.JSON(200, gin.H{"code": 0, "msg": "连接成功", "data": engines, "docreader_addr": addr, "docreader_transport": docreaderTransport, "connected": true})
+	c.JSON(200, gin.H{
+		"code":                0,
+		"msg":                 "连接成功",
+		"data":                engines,
+		"docreader_addr":      activeAddr,
+		"docreader_transport": docreaderTransport,
+		"connected":           true,
+	})
+}
+
+func (h *SystemHandler) emitDocReaderReconnectAudit(
+	ctx context.Context,
+	c *gin.Context,
+	prevAddr, newAddr, transport string,
+) {
+	if h.auditSvc == nil {
+		return
+	}
+	actorID, _ := types.UserIDFromContext(ctx)
+	details, _ := json.Marshal(map[string]any{
+		"key":       "docreader_addr",
+		"old_value": prevAddr,
+		"new_value": newAddr,
+		"transport": transport,
+	})
+	entry := &types.AuditLog{
+		TenantID:    0,
+		ActorUserID: actorID,
+		ActorRole:   systemAuditActorRole(ctx),
+		Action:      types.AuditActionSystemSettingChanged,
+		TargetType:  "docreader",
+		TargetID:    "docreader",
+		Outcome:     types.AuditOutcomeSuccess,
+		Details:     types.JSON(details),
+	}
+	if c != nil && c.Request != nil {
+		if c.Request.URL != nil {
+			entry.RequestPath = c.Request.URL.Path
+		}
+		entry.RequestMethod = c.Request.Method
+	}
+	_ = h.auditSvc.Log(ctx, entry)
 }
 
 // CheckParserEngines runs availability check with the given config overrides (e.g. current form values).

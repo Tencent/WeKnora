@@ -97,7 +97,7 @@ func (s *DataSourceService) CreateDataSource(ctx context.Context, ds *types.Data
 			ds.Config = blob
 		}
 	}
-	if err := s.validateDataSourceConfig(ctx, ds); err != nil {
+	if err := s.validateDataSourceConfig(ctx, ds, ds.Status == types.DataSourceStatusPaused); err != nil {
 		return nil, err
 	}
 
@@ -233,8 +233,20 @@ func (s *DataSourceService) updateDataSource(
 		configActuallyChanged = !reflect.DeepEqual(*mergedCfg, *existingParsedCfg)
 	}
 	hasCreds := mergedCfg != nil && mergedCfg.HasConfiguredCredentials(ds.Type)
-	if hasCreds && (ds.Type != existing.Type || configActuallyChanged) {
-		if err := s.validateDataSourceConfig(ctx, ds); err != nil {
+	// Paused drafts can pass credentials-only validation before a sync scope is selected.
+	connectorType := ds.Type
+	if connectorType == "" {
+		connectorType = existing.Type
+	}
+	activatingDraft := existing.Status == types.DataSourceStatusPaused && ds.Status == types.DataSourceStatusActive &&
+		(connectorType == types.ConnectorTypeDingTalk || connectorType == types.ConnectorTypeWecomDrive)
+	if activatingDraft || hasCreds && (ds.Type != existing.Type || configActuallyChanged) {
+		candidate := *ds
+		candidate.Type = connectorType
+		if len(candidate.Config) == 0 {
+			candidate.Config = existing.Config
+		}
+		if err := s.validateDataSourceConfig(ctx, &candidate, false); err != nil {
 			return nil, err
 		}
 	}
@@ -272,8 +284,7 @@ func (s *DataSourceService) updateDataSource(
 // UpdateDataSourceCredentials replaces the connector credential map. This is
 // a single atomic write; the previous credential set is discarded entirely
 // (callers cannot patch individual keys because half-configured connector
-// auth is meaningless). After persisting, the live connection is validated
-// so the caller learns immediately if the new credentials are wrong.
+// auth is meaningless). Validate the live connection before persisting.
 func (s *DataSourceService) UpdateDataSourceCredentials(
 	ctx context.Context, id string, credentials map[string]interface{},
 ) (*types.DataSource, error) {
@@ -291,28 +302,46 @@ func (s *DataSourceService) UpdateDataSourceCredentials(
 	if parsed == nil {
 		parsed = &types.DataSourceConfig{Type: existing.Type}
 	}
+	updated := *existing
+	botChanged := false
+	if existing.Type == types.ConnectorTypeWecomDrive {
+		oldID, _ := parsed.Credentials["bot_id"].(string)
+		newID, _ := credentials["bot_id"].(string)
+		botChanged = strings.TrimSpace(oldID) != strings.TrimSpace(newID)
+		if botChanged {
+			// The editor saves the new scope in a second request. If that fails,
+			// the new bot must never sync the previous bot's selection.
+			updated.Status = types.DataSourceStatusPaused
+			parsed.ResourceIDs = nil
+			delete(parsed.Settings, "wecom_names")
+		}
+	}
 	parsed.Credentials = credentials
 	parsed.StripNonSecretCredentials(existing.Type)
 	blob, err := parsed.ToJSON()
 	if err != nil {
 		return nil, err
 	}
-	existing.Config = blob
-
-	// Run live validation now that the credentials are in place — surfaces
-	// "wrong token" feedback immediately to the user instead of waiting for
-	// the next scheduled sync.
-	if err := s.validateDataSourceConfig(ctx, existing); err != nil {
+	updated.Config = blob
+	draft := updated.Type == types.ConnectorTypeWecomDrive && updated.Status == types.DataSourceStatusPaused
+	if err := s.validateDataSourceConfig(ctx, &updated, draft); err != nil {
 		return nil, err
 	}
-	if err := s.dsRepo.Update(ctx, existing); err != nil {
+	if err := s.dsRepo.Update(ctx, &updated); err != nil {
 		return nil, err
+	}
+	changedFields := []string{"credentials"}
+	if botChanged {
+		changedFields = append(changedFields, "resource_ids", "status")
+		if s.scheduler != nil {
+			s.scheduler.Remove(id)
+		}
 	}
 	logger.Infof(ctx, "DataSource credentials updated: id=%s", secutils.SanitizeForLog(id))
 	recordKBActivity(ctx, s.audit, existing.TenantID, existing.KnowledgeBaseID, types.AuditActionDataSourceUpdated,
 		"data_source", existing.ID, types.AuditOutcomeSuccess,
-		map[string]any{"name": existing.Name, "type": existing.Type, "changed_fields": []string{"credentials"}})
-	return existing, nil
+		map[string]any{"name": existing.Name, "type": existing.Type, "changed_fields": changedFields})
+	return &updated, nil
 }
 
 // ClearDataSourceCredentials wipes the connector credential map without
@@ -391,6 +420,10 @@ func (s *DataSourceService) ValidateConnection(ctx context.Context, dsID string)
 	if err != nil {
 		return err
 	}
+	if ds.Type == types.ConnectorTypeWecomDrive && ds.Status == types.DataSourceStatusPaused {
+		// A failed check and subsequent recovery must not resume a paused source.
+		return s.validateDataSourceConfig(ctx, ds, true)
+	}
 
 	// Get connector
 	connector, err := s.connectorRegistry.Get(ds.Type)
@@ -406,6 +439,10 @@ func (s *DataSourceService) ValidateConnection(ctx context.Context, dsID string)
 
 	// Validate connection
 	if err := connector.Validate(ctx, config); err != nil {
+		if errors.Is(err, datasource.ErrRateLimited) {
+			// A temporary quota error must not disable scheduled syncs.
+			return err
+		}
 		// Update data source with error
 		ds.Status = types.DataSourceStatusError
 		ds.ErrorMessage = err.Error()
@@ -413,14 +450,53 @@ func (s *DataSourceService) ValidateConnection(ctx context.Context, dsID string)
 		return err
 	}
 
-	// Clear error if it was previously in error state
+	// Clear error if it was previously in error state and re-register its cron
+	// schedule (mirrors the sync-recovery path so peers restore scheduling too).
 	if ds.Status == types.DataSourceStatusError {
 		ds.Status = types.DataSourceStatusActive
 		ds.ErrorMessage = ""
-		_ = s.dsRepo.Update(ctx, ds)
+		if uerr := s.dsRepo.Update(ctx, ds); uerr == nil && s.scheduler != nil {
+			if serr := s.scheduler.AddOrUpdate(ds); serr != nil {
+				logger.Warnf(ctx, "failed to restore cron after connection validation for ds=%s: %v", ds.ID, serr)
+			}
+		}
 	}
 
 	return nil
+}
+
+func (s *DataSourceService) resourceConnector(
+	ctx context.Context, dsID string,
+) (datasource.Connector, *types.DataSourceConfig, error) {
+	ds, err := s.GetDataSource(ctx, dsID)
+	if err != nil {
+		return nil, nil, err
+	}
+	connector, err := s.connectorRegistry.Get(ds.Type)
+	if err != nil {
+		return nil, nil, err
+	}
+	config, err := ds.ParseConfig()
+	if err != nil {
+		return nil, nil, datasource.ErrInvalidConfig
+	}
+	return connector, config, nil
+}
+
+// ListAvailableResourcesPage requests only the specified page, never falling
+// back to an unbounded listing when a caller requested a bounded response.
+func (s *DataSourceService) ListAvailableResourcesPage(
+	ctx context.Context, dsID, parentID, cursor string, pageSize int,
+) ([]types.Resource, string, error) {
+	connector, config, err := s.resourceConnector(ctx, dsID)
+	if err != nil {
+		return nil, "", err
+	}
+	paged, ok := connector.(datasource.PagedResourceConnector)
+	if !ok {
+		return nil, "", datasource.ErrInvalidConfig
+	}
+	return paged.ListResourcesPage(ctx, config, parentID, cursor, pageSize)
 }
 
 // ListAvailableResources lists resources available for sync in the external system.
@@ -429,23 +505,10 @@ func (s *DataSourceService) ValidateConnection(ctx context.Context, dsID string)
 func (s *DataSourceService) ListAvailableResources(
 	ctx context.Context, dsID string, parentID string,
 ) ([]types.Resource, error) {
-	ds, err := s.GetDataSource(ctx, dsID)
+	connector, config, err := s.resourceConnector(ctx, dsID)
 	if err != nil {
 		return nil, err
 	}
-
-	// Get connector
-	connector, err := s.connectorRegistry.Get(ds.Type)
-	if err != nil {
-		return nil, err
-	}
-
-	// Parse configuration
-	config, err := ds.ParseConfig()
-	if err != nil {
-		return nil, datasource.ErrInvalidConfig
-	}
-
 	// List resources
 	resources, err := connector.ListResources(ctx, config, parentID)
 	if err != nil {
@@ -465,21 +528,10 @@ func (s *DataSourceService) ResolveResourceAncestors(
 		return []string{}, nil
 	}
 
-	ds, err := s.GetDataSource(ctx, dsID)
+	connector, config, err := s.resourceConnector(ctx, dsID)
 	if err != nil {
 		return nil, err
 	}
-
-	connector, err := s.connectorRegistry.Get(ds.Type)
-	if err != nil {
-		return nil, err
-	}
-
-	config, err := ds.ParseConfig()
-	if err != nil {
-		return nil, datasource.ErrInvalidConfig
-	}
-
 	ancestors, err := connector.ResolveResourceAncestors(ctx, config, resourceIDs)
 	if err != nil {
 		logger.Errorf(ctx, "failed to resolve resource ancestors: %v", err)
@@ -523,6 +575,7 @@ func (s *DataSourceService) ManualSync(ctx context.Context, dsID string) (*types
 		ForceFull:    false,
 		Initiator:    types.TaskInitiatorFromContext(ctx),
 		Trigger:      "manual",
+		Language:     types.LanguageFromContextOrDefault(ctx),
 	}
 	langfuse.InjectTracing(ctx, payload)
 
@@ -536,12 +589,11 @@ func (s *DataSourceService) ManualSync(ctx context.Context, dsID string) (*types
 		syncLog.Status = types.SyncLogStatusFailed
 		syncLog.FinishedAt = timePtr(time.Now().UTC())
 		syncLog.ErrorMessage = err.Error()
-		_ = s.syncLogRepo.Update(ctx, syncLog)
-		if ds.Status != types.DataSourceStatusPaused {
-			ds.Status = types.DataSourceStatusError
+		cleanupCtx, cancel := context.WithTimeout(context.WithoutCancel(ctx), 5*time.Second)
+		defer cancel()
+		if saveErr := s.syncLogRepo.FinishUnqueuedSync(cleanupCtx, syncLog, ds); saveErr != nil {
+			return nil, errors.Join(err, fmt.Errorf("record sync enqueue failure: %w", saveErr))
 		}
-		ds.ErrorMessage = fmt.Sprintf("Failed to enqueue sync: %v", err)
-		_ = s.dsRepo.Update(ctx, ds)
 		recordKBActivity(ctx, s.audit, ds.TenantID, ds.KnowledgeBaseID, types.AuditActionDataSourceSyncFailed,
 			"data_source", ds.ID, types.AuditOutcomeFailed,
 			map[string]any{"name": ds.Name, "type": ds.Type, "sync_log_id": syncLog.ID, "trigger": "manual"})
@@ -566,7 +618,7 @@ func (s *DataSourceService) PauseDataSource(ctx context.Context, id string) erro
 	}
 
 	ds.Status = types.DataSourceStatusPaused
-	if err := s.dsRepo.Update(ctx, ds); err != nil {
+	if err := s.dsRepo.UpdateStatus(ctx, id, types.DataSourceStatusPaused); err != nil {
 		logger.Errorf(ctx, "failed to pause data source: %v", err)
 		return err
 	}
@@ -589,9 +641,14 @@ func (s *DataSourceService) ResumeDataSource(ctx context.Context, id string) err
 	if err := datasource.ValidateSyncSchedule(ds.SyncSchedule); err != nil {
 		return err
 	}
+	if ds.Type == types.ConnectorTypeWecomDrive && ds.Status == types.DataSourceStatusPaused {
+		if err := s.validateDataSourceConfig(ctx, ds, false); err != nil {
+			return err
+		}
+	}
 
 	ds.Status = types.DataSourceStatusActive
-	if err := s.dsRepo.Update(ctx, ds); err != nil {
+	if err := s.dsRepo.UpdateStatus(ctx, id, types.DataSourceStatusActive); err != nil {
 		logger.Errorf(ctx, "failed to resume data source: %v", err)
 		return err
 	}
@@ -649,6 +706,9 @@ func (s *DataSourceService) ProcessSync(ctx context.Context, task *asynq.Task) e
 		return err
 	}
 	ctx = payload.Initiator.Apply(ctx)
+	if payload.Language != "" {
+		ctx = context.WithValue(ctx, types.LanguageContextKey, payload.Language)
+	}
 	taskID, _ := asynq.GetTaskID(ctx)
 	ctx = withKBActivityTask(ctx, taskID, payload.Trigger)
 
@@ -715,6 +775,15 @@ func (s *DataSourceService) ProcessSync(ctx context.Context, task *asynq.Task) e
 	ctx, err = access.WithKBTaskWrite(ctx, kb, ds.TenantID)
 	if err != nil {
 		return fmt.Errorf("%w: data source KB does not belong to its tenant", asynq.SkipRetry)
+	}
+	if syncLog.Status == types.SyncLogStatusRunning {
+		if syncLog.DataSourceID != ds.ID || syncLog.TenantID != ds.TenantID {
+			return fmt.Errorf("sync log does not belong to data source: %w", asynq.SkipRetry)
+		}
+		ok, err := s.syncLogRepo.TouchRunningSync(ctx, syncLog)
+		if err != nil || !ok {
+			return err
+		}
 	}
 	wasPaused := ds.Status == types.DataSourceStatusPaused
 
@@ -1163,7 +1232,8 @@ func (s *DataSourceService) applyFetchedItem(
 			logger.Warnf(ctx, "item %q (external_id=%s) fetch failed: %s", item.Title, item.ExternalID, errMsg)
 			result.Failed++
 			recordSyncError(result, fetchFailureSyncError(item, errMsg))
-			return item.Metadata["error_reason_code"] == "dingtalk_document_too_large", nil
+			code := item.Metadata["error_reason_code"]
+			return code == "dingtalk_document_too_large" || code == "wecom_drive_file_too_large", nil
 		} else {
 			logger.Infof(ctx, "skipping item %q (external_id=%s): no content or URL", item.Title, item.ExternalID)
 			result.Skipped++
@@ -1321,8 +1391,9 @@ func (s *DataSourceService) clearResyncMarker(ctx context.Context, ds *types.Dat
 		logger.Warnf(ctx, "failed to clear resync_required marker, config re-encode failed: ds=%s err=%v", ds.ID, err)
 		return
 	}
+	beforeConfig := fresh.Config
 	fresh.Config = blob
-	if err := s.dsRepo.Update(ctx, fresh); err != nil {
+	if err := s.dsRepo.PatchSyncSettings(ctx, fresh, beforeConfig, []string{"config"}); err != nil {
 		logger.Warnf(ctx, "failed to clear resync_required marker: ds=%s err=%v", ds.ID, err)
 	}
 }
@@ -1384,9 +1455,14 @@ func (h *streamSyncHandler) Emit(ctx context.Context, item types.FetchedItem) er
 	}
 	if nonBlocking || errors.Is(err, ErrInvalidFileType) {
 		h.nonBlockingFailures++
-		return nil
+		err = nil
 	}
 	if err == nil {
+		// WeCom Drive fingerprints accepted documents. Report even non-blocking
+		// rejections so a failed import stays eligible for the next sync.
+		if h.isolateItemFailures && h.ds.Type == types.ConnectorTypeWecomDrive && h.result.Failed > failedBefore {
+			return datasource.ErrItemIngestFailed
+		}
 		if h.result.Created > createdBefore || h.result.Updated > updatedBefore {
 			h.consecutiveIngestFailures = 0
 		}
@@ -1483,7 +1559,7 @@ func (s *DataSourceService) processSyncStreaming(
 		// resumes the upgraded pass from its checkpoint.
 		forceFull = true
 	}
-	attempt, _ := asynq.GetRetryCount(ctx)
+	attempt, maxRetry := taskRetryState(ctx)
 	startCursor, err := streamStartCursor(ds, forceFull, attempt)
 	if err != nil {
 		logger.Errorf(ctx, "failed to parse sync cursor: %v", err)
@@ -1492,11 +1568,26 @@ func (s *DataSourceService) processSyncStreaming(
 		return err
 	}
 
+	// Throttling can interrupt a full sync before its first checkpoint.
+	// Drive stamps LastSyncTime only after finishing a traversal. Never
+	// resume a full sync from the preceding completed round.
+	if forceFull && ds.Type == types.ConnectorTypeWecomDrive && startCursor != nil &&
+		!startCursor.LastSyncTime.IsZero() && startCursor.LastSyncTime.Before(syncLog.StartedAt) {
+		startCursor = nil
+	}
+
 	isolateItemFailures := false
 	if iso, ok := sc.(datasource.ItemFailureIsolatingConnector); ok && iso.IsolatesItemIngestFailures() {
 		isolateItemFailures = true
 	}
 	result := &types.SyncResult{}
+	if ds.Type == types.ConnectorTypeWecomDrive && attempt > 0 && syncLog.Status == types.SyncLogStatusRunning {
+		// The resumed scan skips accepted fingerprints. Retain their counts,
+		// while letting this attempt re-evaluate failures.
+		result.Created, result.Updated = syncLog.ItemsCreated, syncLog.ItemsUpdated
+		result.Skipped = syncLog.ItemsSkipped
+		result.Total = result.Created + result.Updated + result.Skipped
+	}
 	handler := &streamSyncHandler{
 		svc:                 s,
 		ds:                  ds,
@@ -1530,12 +1621,19 @@ func (s *DataSourceService) processSyncStreaming(
 		abortErrMsg = fmt.Sprintf("Fetch failed: %v", fetchErr)
 	}
 	if fetchErr != nil {
-		// Progress so far is already checkpointed onto ds.LastSyncCursor; leave
-		// it in place so the Asynq retry resumes from there. Persist counts.
+		// Keep the checkpoint and the running log while the queue retries.
+		// The scheduler uses that log to avoid starting an overlapping sync.
+		limited := errors.Is(fetchErr, datasource.ErrRateLimited)
+		if limited && attempt < maxRetry {
+			logger.Warnf(ctx, "data source rate limited, awaiting retry: ds=%s", ds.ID)
+			return fetchErr
+		}
 		logger.Errorf(ctx, "streaming sync failed: %v", fetchErr)
 		resultJSON, _ := result.ToJSON()
+		// A temporary quota error must not take an active source off its schedule.
+		preserveStatus := wasPaused || limited
 		s.updateSyncRunResult(ctx, ds, syncLog, result, resultJSON,
-			types.SyncLogStatusFailed, abortErrMsg, wasPaused)
+			types.SyncLogStatusFailed, abortErrMsg, preserveStatus)
 		return fetchErr
 	}
 
@@ -1647,7 +1745,7 @@ func (s *DataSourceService) updateSyncRunResult(
 	resultJSON types.JSON,
 	status string,
 	errorMessage string,
-	wasPaused bool,
+	preserveStatus bool,
 ) error {
 	syncLog.ItemsTotal = result.Total
 	syncLog.ItemsCreated = result.Created
@@ -1665,14 +1763,12 @@ func (s *DataSourceService) updateSyncRunResult(
 	}
 
 	priorStatus := ds.Status
-	if status == types.SyncLogStatusFailed {
-		if !wasPaused {
+	if !preserveStatus {
+		if status == types.SyncLogStatusFailed {
 			ds.Status = types.DataSourceStatusError
+		} else {
+			ds.Status = types.DataSourceStatusActive
 		}
-	} else if wasPaused {
-		ds.Status = types.DataSourceStatusPaused
-	} else {
-		ds.Status = types.DataSourceStatusActive
 	}
 	ds.ErrorMessage = errorMessage
 	dsResultJSON := resultJSON
@@ -1768,16 +1864,12 @@ func (s *DataSourceService) ValidateCredentials(ctx context.Context, connectorTy
 		Type:        connectorType,
 		Credentials: credentials,
 	}
-	if err := connector.Validate(ctx, config); err != nil {
-		return err
-	}
-
-	return nil
+	return datasource.ValidateCredentials(ctx, connector, config)
 }
 
 // Helper functions
 
-func (s *DataSourceService) validateDataSourceConfig(ctx context.Context, ds *types.DataSource) error {
+func (s *DataSourceService) validateDataSourceConfig(ctx context.Context, ds *types.DataSource, draft bool) error {
 	connector, err := s.connectorRegistry.Get(ds.Type)
 	if err != nil {
 		return err
@@ -1788,6 +1880,9 @@ func (s *DataSourceService) validateDataSourceConfig(ctx context.Context, ds *ty
 		return datasource.ErrInvalidConfig
 	}
 
+	if draft && config != nil && len(config.ResourceIDs) == 0 {
+		return datasource.ValidateCredentials(ctx, connector, config)
+	}
 	return connector.Validate(ctx, config)
 }
 
@@ -1843,6 +1938,18 @@ func (s *DataSourceService) ingestItem(ctx context.Context, ds *types.DataSource
 	}
 	for k, v := range item.Metadata {
 		metadata[k] = v
+	}
+	// Keep durable source links when downloaded content is ingested as a file.
+	// Credentials and temporary download grants must not become citation links.
+	for _, key := range []string{"source_url", "sourceUrl"} {
+		if sourceURL := types.ValidSourceURL(metadata[key]); sourceURL != "" {
+			metadata[key] = sourceURL
+		} else {
+			delete(metadata, key)
+		}
+	}
+	if sourceURL := types.ValidSourceURL(item.URL); sourceURL != "" {
+		metadata["source_url"] = sourceURL
 	}
 
 	// Existing items are replaced through a short DB transaction. Validation and

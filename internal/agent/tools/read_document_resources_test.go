@@ -202,3 +202,49 @@ func TestReadDocumentResourceReferencesAreCompactAndCanonical(t *testing.T) {
 		t.Fatalf("unexpected evidence: %#v", got)
 	}
 }
+
+func TestReadDocumentFAQAnswerPreservesSharedImageEvidence(t *testing.T) {
+	ctx := types.WithCaller(context.Background(), types.Caller{
+		TenantID: 1, UserID: "viewer", Role: types.TenantRoleContributor,
+	})
+	faqMeta, err := json.Marshal(types.FAQChunkMetadata{
+		StandardQuestion: "如何配置共享空间权限？",
+		Answers:          []string{"配置步骤示意图：![权限配置](" + sharedImageEvidenceRef + ")"},
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	doc := &types.Knowledge{
+		ID: "faq-doc-1", TenantID: 2, KnowledgeBaseID: "shared", Title: "FAQ",
+	}
+	// Question-only indexing leaves the image URL only in FAQ metadata Answers.
+	chunk := &types.Chunk{
+		ID: "faq-1", TenantID: 2, KnowledgeID: doc.ID, KnowledgeBaseID: doc.KnowledgeBaseID,
+		ChunkType: types.ChunkTypeFAQ, IsEnabled: true,
+		Content:  "如何配置共享空间权限？",
+		Metadata: faqMeta,
+	}
+	tool := NewReadDocumentTool(
+		&readDocKnowledgeService{docs: map[string]*types.Knowledge{doc.ID: doc}},
+		&readDocChunkService{repo: &readDocChunkRepo{ordered: []*types.Chunk{chunk}}},
+		types.SearchTargets{{
+			Type: types.SearchTargetTypeKnowledgeBase, KnowledgeBaseID: doc.KnowledgeBaseID, TenantID: 2,
+		}},
+	)
+	result, err := tool.Execute(ctx, json.RawMessage(`{"id":"faq-doc-1"}`))
+	if err != nil || !result.Success {
+		t.Fatalf("read_document FAQ failed: %v, %+v", err, result)
+	}
+	steps := SanitizeAgentStepsForStorage([]types.AgentStep{{
+		ToolCalls: []types.ToolCall{{Name: ToolReadDocument, Result: result}},
+	}})
+	msg := roundTripImageEvidenceMessage(t, &types.Message{
+		ID: "msg-faq", Role: "assistant", AgentID: "builtin-smart-reasoning", AgentTenantID: 1,
+		Content: "![权限配置](" + sharedImageEvidenceRef + ")", AgentSteps: steps,
+	})
+	shared := imageEvidenceLookups{allowed: true}
+	auth := access.MessageKBShareAuthorizer{ShareGuard: shared, KBs: shared, Bindings: shared}
+	if _, err := access.AuthorizeMessageFile(ctx, msg, sharedImageEvidenceRef, nil, shared, auth); err != nil {
+		t.Fatalf("FAQ answer image from shared KB must authorize after reload: %v", err)
+	}
+}

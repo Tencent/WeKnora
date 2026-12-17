@@ -2,6 +2,7 @@ package service
 
 import (
 	"context"
+	"fmt"
 	"strconv"
 	"strings"
 
@@ -10,7 +11,21 @@ import (
 	"github.com/Tencent/WeKnora/internal/types"
 )
 
-const xlsxFirstRowAsHeaderOverride = "xlsx_first_row_as_header"
+const (
+	xlsxFirstRowAsHeaderOverride = "xlsx_first_row_as_header"
+	minChunkSize                 = 100
+	maxChunkSize                 = 10000
+)
+
+// ValidateChunkSize enforces the KB API's character range. Zero inherits the
+// KB setting on upload and selects the splitter default on KB creation.
+func ValidateChunkSize(size int) error {
+	if size != 0 && (size < minChunkSize || size > maxChunkSize) {
+		msg := fmt.Sprintf("chunk_size must be between %d and %d", minChunkSize, maxChunkSize)
+		return werrors.NewBadRequestError(msg)
+	}
+	return nil
+}
 
 func applyParserRuleOverrides(
 	overrides map[string]string,
@@ -18,7 +33,7 @@ func applyParserRuleOverrides(
 	fileType string,
 ) {
 	fileType = normalizeParserFileType(fileType)
-	if fileType != "xlsx" && fileType != "xls" {
+	if fileType != "xlsx" && fileType != "xls" && fileType != "et" {
 		return
 	}
 	rule := config.ResolveParserEngineRule(fileType)
@@ -64,7 +79,7 @@ func ResolveProcessConfig(kb *types.KnowledgeBase, overrides *types.KnowledgePro
 	if overrides.ChunkingConfig != nil {
 		eff.ChunkingConfig = mergeChunkingConfig(eff.ChunkingConfig, overrides.ChunkingConfig)
 	}
-	if len(overrides.ParserEngineRules) > 0 {
+	if overrides.ParserEngineRules != nil {
 		eff.ChunkingConfig.ParserEngineRules = overrides.ParserEngineRules
 	}
 	if overrides.EnableMultimodel != nil {
@@ -189,6 +204,9 @@ func resolveFileImportProcessConfig(
 	}
 
 	if processOverrides != nil {
+		if err := validateUploadOptions(processOverrides); err != nil {
+			return eff, err
+		}
 		if err := validateEffectiveProcessOverrides(eff, []string{fileType}); err != nil {
 			return eff, err
 		}
@@ -208,6 +226,9 @@ func ValidateProcessOverrides(
 ) error {
 	if overrides == nil {
 		return nil
+	}
+	if err := validateUploadOptions(overrides); err != nil {
+		return err
 	}
 	return validateEffectiveProcessOverrides(ResolveProcessConfig(kb, overrides), fileTypes)
 }
@@ -265,6 +286,9 @@ func ApplyKnowledgeProcessOverrides(
 	if processOverrides == nil {
 		return eff, nil
 	}
+	if err := validateUploadOptions(processOverrides); err != nil {
+		return eff, err
+	}
 	if err := validateEffectiveProcessOverrides(eff, fileTypes); err != nil {
 		return eff, err
 	}
@@ -315,7 +339,7 @@ func derefExtractConfig(cfg *types.ExtractConfig) types.ExtractConfig {
 	return *cfg
 }
 
-func mergeChunkingConfig(base types.ChunkingConfig, override *types.ChunkingConfig) types.ChunkingConfig {
+func mergeChunkingConfig(base types.ChunkingConfig, override *types.ChunkingConfigOverride) types.ChunkingConfig {
 	if override == nil {
 		return base
 	}
@@ -344,8 +368,8 @@ func mergeChunkingConfig(base types.ChunkingConfig, override *types.ChunkingConf
 	if override.Strategy != "" {
 		result.Strategy = override.Strategy
 	}
-	if override.TokenLimit != 0 {
-		result.TokenLimit = override.TokenLimit
+	if override.TokenLimit != nil {
+		result.TokenLimit = *override.TokenLimit
 	}
 	if len(override.Languages) > 0 {
 		result.Languages = override.Languages
@@ -380,14 +404,50 @@ func mergeExtractConfig(base types.ExtractConfig, override *types.ExtractConfig)
 	return result
 }
 
-// MergeParserEngineOverrides merges upload overrides on top of tenant overrides safely.
-func MergeParserEngineOverrides(tenantOverrides map[string]string, uploadOverrides map[string]string) map[string]string {
-	merged := make(map[string]string)
+// Validate only submitted options so an unrelated override can still inherit
+// an older KB setting. Workers bound legacy sizes when building the splitter.
+func validateUploadOptions(overrides *types.KnowledgeProcessOverrides) error {
+	if overrides.ChunkingConfig != nil {
+		if err := ValidateChunkSize(overrides.ChunkingConfig.ChunkSize); err != nil {
+			return err
+		}
+	}
+	return validateUploadParserOptions(overrides.ParserEngineOverrides)
+}
+
+// Uploads may tune document formatting. Connection details, secrets and any
+// newly introduced parser options stay under workspace control by default.
+func validateUploadParserOptions(options map[string]string) error {
+	for key := range options {
+		switch key {
+		case "pdf_force_scanned", xlsxFirstRowAsHeaderOverride, "xlsx_percent_as_text",
+			"mineru_enable_formula", "mineru_enable_table", "mineru_enable_ocr",
+			"mineru_parse_method", "mineru_language",
+			"mineru_cloud_enable_formula", "mineru_cloud_enable_table", "mineru_cloud_enable_ocr",
+			"mineru_cloud_language",
+			"odl_markdown_with_html", "paddleocr_vl_use_seal_recognition", "paddleocr_vl_use_chart_recognition",
+			"paddleocr_vl_cloud_use_seal_recognition", "paddleocr_vl_cloud_use_chart_recognition":
+		default:
+			return werrors.NewBadRequestError(
+				"Unsupported per-document parser option. Configure connections and credentials in workspace settings.",
+			)
+		}
+	}
+	return nil
+}
+
+// MergeParserEngineOverrides checks again at execution time. Old records,
+// imported metadata and queued retries may predate upload validation.
+func MergeParserEngineOverrides(tenantOverrides, uploadOverrides map[string]string) (map[string]string, error) {
+	if err := validateUploadParserOptions(uploadOverrides); err != nil {
+		return nil, err
+	}
+	merged := make(map[string]string, len(tenantOverrides)+len(uploadOverrides))
 	for k, v := range tenantOverrides {
 		merged[k] = v
 	}
 	for k, v := range uploadOverrides {
 		merged[k] = v
 	}
-	return merged
+	return merged, nil
 }

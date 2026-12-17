@@ -62,101 +62,87 @@ type citationPipelineOutcome struct {
 	NewSlugCount   int
 }
 
-// extractCandidateSlugs runs Pass 0 of the chunk-cited pipeline: it scans the
-// full (reconstructed) document text and returns a lightweight skeleton of
-// every significant entity/concept. Unlike the legacy single-shot extraction,
-// this pass explicitly does NOT ask the LLM to paraphrase full facts per item;
-// those will come from the chunk-citation pass instead.
+// extractCandidateSlugs runs Pass 0 of the chunk-cited pipeline: it scans all
+// segments of the reconstructed document text and returns a lightweight
+// skeleton of every significant entity/concept. Unlike the legacy single-shot
+// extraction, this pass explicitly does NOT ask the LLM to paraphrase full
+// facts per item; those will come from the chunk-citation pass instead.
 //
 // Returns (entities, concepts, slugItems, error). On LLM or parse failure it
-// returns an error; completed segments remain available for the next retry.
+// returns an error — the caller can then fall back to the legacy extractor.
 func (s *wikiIngestService) extractCandidateSlugs(
 	ctx context.Context,
 	chatModel chat.Chat,
 	kbID string,
-	content, lang string,
+	segments []string,
+	lang string,
 	oldPageSlugs map[string]bool,
 	batchCtx *WikiBatchContext,
-	op *WikiPendingOp,
 ) ([]extractedItem, []extractedItem, map[string]extractedItem, error) {
-	var prevSlugsText string
-	if len(oldPageSlugs) > 0 {
-		var sb strings.Builder
-		slugs := make([]string, 0, len(oldPageSlugs))
-		for slug := range oldPageSlugs {
-			slugs = append(slugs, slug)
-		}
-		sort.Strings(slugs)
-		for _, slug := range slugs {
-			if !strings.HasPrefix(slug, "entity/") && !strings.HasPrefix(slug, "concept/") {
-				continue
+	prevSlugsText := formatPreviousSlugs(oldPageSlugs)
+	granularity := types.WikiExtractionStandard
+	extractionInstructions := ""
+	if batchCtx != nil {
+		granularity = batchCtx.ExtractionGranularity.Normalize()
+		extractionInstructions = batchCtx.ExtractionInstructions
+	}
+	granularityGuidance := agent.WikiGranularityGuidance(string(granularity))
+
+	entities, concepts, err := s.extractCombinedAcrossSegments(
+		ctx, segments, oldPageSlugs, false,
+		func(callCtx context.Context, segContent string) (string, error) {
+			raw, callErr := s.generateWithTemplate(callCtx, chatModel, agent.WikiCandidateSlugPrompt, map[string]string{
+				"Content":             segContent,
+				"Language":            lang,
+				"PreviousSlugs":       prevSlugsText,
+				"Granularity":         string(granularity),
+				"GranularityGuidance": granularityGuidance,
+				"CustomInstructions":  extractionInstructions,
+				"InstructionScope":    "wiki_extraction",
+			})
+			if callErr != nil {
+				return "", fmt.Errorf("candidate slug extraction failed: %w", callErr)
 			}
-			fmt.Fprintf(&sb, "- %s\n", slug)
-		}
-		prevSlugsText = sb.String()
-	}
-	if prevSlugsText == "" {
-		prevSlugsText = "(none — this is a new document)"
-	}
-
-	granularity := batchCtx.ExtractionGranularity.Normalize()
-	recipe := map[string]string{
-		"Content": content, "Language": lang, "PreviousSlugs": prevSlugsText,
-		"Granularity": string(granularity), "GranularityGuidance": agent.WikiGranularityGuidance(string(granularity)),
-		"CustomInstructions": batchCtx.ExtractionInstructions, "InstructionScope": "wiki_extraction",
-		"PromptTemplate": agent.WikiCandidateSlugPrompt,
-	}
-	extract := func(
-		ctx context.Context, segment string,
-	) (combinedExtraction, error) {
-		prompt := agent.WikiCandidateSlugPrompt
-		response, callErr := s.generateWithTemplateResult(ctx, chatModel, prompt, map[string]string{
-			"Content": segment, "Language": lang, "PreviousSlugs": recipe["PreviousSlugs"],
-			"Granularity":         string(granularity),
-			"GranularityGuidance": agent.WikiGranularityGuidance(string(granularity)),
-			"CustomInstructions":  batchCtx.ExtractionInstructions, "InstructionScope": "wiki_extraction",
-		})
-
-		if callErr != nil {
-			return combinedExtraction{}, callErr
-		}
-		if isLengthStopFinishReason(response.FinishReason) {
-			return combinedExtraction{}, fmt.Errorf("candidate extraction truncated at output budget")
-		}
-		var result combinedExtraction
-		parseErr := json.Unmarshal([]byte(cleanLLMJSON(response.Content)), &result)
-		if parseErr == nil && (result.Entities == nil || result.Concepts == nil) {
-			parseErr = fmt.Errorf("candidate extraction must return entities and concepts arrays")
-		}
-		return result, parseErr
-	}
-	tenantID, _ := types.TenantIDFromContext(ctx)
-	runner, err := s.resumableWikiExtraction(ctx, chatModel, op, tenantID, recipe, extract)
+			return raw, nil
+		},
+		func(callCtx context.Context, segContent string) (string, error) {
+			raw, callErr := s.generateWithTemplate(
+				callCtx, chatModel, agent.WikiKnowledgeExtractPrompt,
+				map[string]string{
+					"Content":            segContent,
+					"Language":           lang,
+					"PreviousSlugs":      prevSlugsText,
+					"CustomInstructions": extractionInstructions,
+					"InstructionScope":   "wiki_extraction",
+				},
+			)
+			if callErr != nil {
+				return "", fmt.Errorf("segment fallback extraction failed: %w", callErr)
+			}
+			return raw, nil
+		},
+	)
 	if err != nil {
 		return nil, nil, nil, err
 	}
-	result, err := extractWikiSegments(ctx, content, batchCtx.ExtractionParallel, runner)
-	if err != nil {
-		return nil, nil, nil, fmt.Errorf("candidate slug extraction failed: %w", err)
-	}
 
-	result.Entities, result.Concepts = s.deduplicateExtractedBatch(
-		ctx, chatModel, kbID, result.Entities, result.Concepts, batchCtx,
+	entities, concepts = s.deduplicateExtractedBatch(
+		ctx, chatModel, kbID, entities, concepts, batchCtx,
 	)
 
-	slugItems := make(map[string]extractedItem, len(result.Entities)+len(result.Concepts))
-	for _, item := range result.Entities {
+	slugItems := make(map[string]extractedItem, len(entities)+len(concepts))
+	for _, item := range entities {
 		if item.Slug != "" && item.Name != "" {
 			slugItems[item.Slug] = item
 		}
 	}
-	for _, item := range result.Concepts {
+	for _, item := range concepts {
 		if item.Slug != "" && item.Name != "" {
 			slugItems[item.Slug] = item
 		}
 	}
 
-	return result.Entities, result.Concepts, slugItems, nil
+	return entities, concepts, slugItems, nil
 }
 
 // chunkBatch groups chunks that will be sent in a single WikiChunkCitationPrompt call.

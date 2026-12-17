@@ -6,6 +6,7 @@ import (
 	"slices"
 	"strings"
 
+	"github.com/Tencent/WeKnora/internal/config"
 	"github.com/Tencent/WeKnora/internal/logger"
 	"github.com/Tencent/WeKnora/internal/models/api"
 	"github.com/Tencent/WeKnora/internal/types"
@@ -22,6 +23,28 @@ func applyRequestReasoningEffort(override string, thinking **bool, effort *strin
 	enabled := level.Enabled()
 	*thinking = &enabled
 	*effort = string(level)
+}
+
+// summaryConfigFromConfig copies conversation.summary from config.yaml into the
+// per-request summary settings. Knowledge QA and evaluation both start from it,
+// so the sampling options the chat pipeline forwards (top_p, frequency and
+// presence penalty, seed) are no longer dropped.
+func summaryConfigFromConfig(c *config.SummaryConfig) types.SummaryConfig {
+	return types.SummaryConfig{
+		MaxTokens:           c.MaxTokens,
+		RepeatPenalty:       c.RepeatPenalty,
+		TopK:                c.TopK,
+		TopP:                c.TopP,
+		FrequencyPenalty:    c.FrequencyPenalty,
+		PresencePenalty:     c.PresencePenalty,
+		Prompt:              c.Prompt,
+		ContextTemplate:     c.ContextTemplate,
+		NoMatchPrefix:       c.NoMatchPrefix,
+		Temperature:         c.Temperature,
+		Seed:                c.Seed,
+		MaxCompletionTokens: c.MaxCompletionTokens,
+		Thinking:            c.Thinking,
+	}
 }
 
 // ---------------------------------------------------------------------------

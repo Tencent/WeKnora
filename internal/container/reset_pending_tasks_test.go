@@ -18,6 +18,7 @@ import (
 const resetPendingKnowledgeDDL = `
 CREATE TABLE IF NOT EXISTS knowledges (
     profile TEXT,
+    tenant_id INTEGER NOT NULL DEFAULT 0,
     id              VARCHAR(64) PRIMARY KEY,
     parse_status    VARCHAR(32) NOT NULL DEFAULT 'pending',
     summary_status  VARCHAR(32) NOT NULL DEFAULT 'none',
@@ -75,7 +76,8 @@ CREATE TABLE IF NOT EXISTS task_pending_ops (
     payload     TEXT NOT NULL DEFAULT '{}',
     fail_count  INTEGER NOT NULL DEFAULT 0,
     enqueued_at DATETIME DEFAULT CURRENT_TIMESTAMP,
-    claimed_at  DATETIME
+    claimed_at  DATETIME,
+    claim_epoch BIGINT NOT NULL DEFAULT 0
 );
 `
 
@@ -256,10 +258,15 @@ func TestResetPendingTasks_LiteWikiDoesNotHideOtherLostSubtasks(t *testing.T) {
 
 func TestResetPendingTasks_SyncLogStaleRunning(t *testing.T) {
 	db := setupResetPendingDB(t)
-	stale := time.Now().Add(-2 * time.Hour)
+	stale := time.Now().UTC().Add(-2 * time.Hour)
+	fresh := time.Now().UTC().Add(-1 * time.Minute)
 	require.NoError(t, db.Exec(
 		`INSERT INTO sync_logs (id, status, started_at) VALUES (?, ?, ?)`,
 		"sync-1", types.SyncLogStatusRunning, stale,
+	).Error)
+	require.NoError(t, db.Exec(
+		`INSERT INTO sync_logs (id, status, started_at) VALUES (?, ?, ?)`,
+		"sync-fresh", types.SyncLogStatusRunning, fresh,
 	).Error)
 
 	t.Setenv("REDIS_ADDR", "redis:6379")
@@ -272,6 +279,13 @@ func TestResetPendingTasks_SyncLogStaleRunning(t *testing.T) {
 	).Row().Scan(&status, &finishedAt))
 	assert.Equal(t, types.SyncLogStatusFailed, status)
 	require.NotNil(t, finishedAt)
+
+	var freshStatus string
+	require.NoError(t, db.Raw(
+		`SELECT status FROM sync_logs WHERE id = ?`, "sync-fresh",
+	).Row().Scan(&freshStatus))
+	assert.Equal(t, types.SyncLogStatusRunning, freshStatus,
+		"a recently started UTC sync log must not be misclassified as stale in non-UTC timezones")
 }
 
 func TestResetPendingTasks_SyncLogLiteMode(t *testing.T) {
@@ -279,7 +293,7 @@ func TestResetPendingTasks_SyncLogLiteMode(t *testing.T) {
 	os.Unsetenv("REDIS_ADDR")
 	require.NoError(t, db.Exec(
 		`INSERT INTO sync_logs (id, status, started_at) VALUES (?, ?, ?)`,
-		"sync-lite", types.SyncLogStatusRunning, time.Now(),
+		"sync-lite", types.SyncLogStatusRunning, time.Now().UTC(),
 	).Error)
 
 	resetPendingTasks(db)
@@ -376,4 +390,44 @@ func TestRecoverPendingWikiTasks_RecreatesOneTriggerPerLaneAndKB(t *testing.T) {
 	var remaining int64
 	require.NoError(t, db.Model(&types.TaskPendingOp{}).Count(&remaining).Error)
 	assert.Equal(t, int64(4), remaining)
+}
+
+func TestResetPendingTasks_ProtectsOnlyCurrentPostProcessHandoff(t *testing.T) {
+	db := setupResetPendingDB(t)
+	t.Setenv("REDIS_ADDR", "")
+	for _, id := range []string{"current", "stale", "other-tenant"} {
+		require.NoError(
+			t,
+			db.Exec("INSERT INTO knowledges(id,tenant_id,parse_status) VALUES (?,7,'processing')", id).Error,
+		)
+		attempt := 1
+		if id == "stale" {
+			attempt = 2
+		}
+		require.NoError(
+			t,
+			db.Exec(`INSERT INTO knowledge_processing_spans(knowledge_id,attempt,span_id,name,kind,status)
+        VALUES (?,?,'root','knowledge_processing','root','running')`, id, attempt).Error,
+		)
+		tenant := 7
+		if id == "other-tenant" {
+			tenant = 8
+		}
+		require.NoError(
+			t,
+			db.Exec(`INSERT INTO task_pending_ops (tenant_id,task_type,scope,scope_id,op,dedup_key,payload)
+        VALUES (?,?,?,?,'publish','1','{}')`,
+				tenant, types.TypeKnowledgePostProcess, types.TaskScopeKnowledge, id).Error,
+		)
+	}
+	resetPendingTasks(db)
+	var stillRunning []string
+	require.NoError(
+		t,
+		db.Table("knowledges").
+			Where("parse_status = ?", types.ParseStatusProcessing).
+			Pluck("id", &stillRunning).
+			Error,
+	)
+	require.Equal(t, []string{"current"}, stillRunning)
 }

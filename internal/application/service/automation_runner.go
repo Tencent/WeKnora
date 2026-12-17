@@ -93,7 +93,7 @@ func (s *AutomationService) heartbeat(ctx context.Context, runID string, cancel 
 		}
 		res := s.db.WithContext(ctx).Model(&types.AutomationRun{}).
 			Where("id = ? AND status = ? AND owner = ?", runID, types.AutomationRunRunning, s.instance).
-			Update("lease_until", s.now().Add(s.cfg.Lease))
+			Update("lease_until", s.nowUTC().Add(s.cfg.Lease))
 		if res.Error != nil {
 			logger.Warnf(ctx, "Renew automation run %s: %v", runID, res.Error)
 			continue
@@ -116,7 +116,7 @@ func (s *AutomationService) record(ctx context.Context, run *types.AutomationRun
 	ctx = context.WithoutCancel(ctx)
 	run.Answer = clipRunes(out.answer, maxStoredAnswerRunes)
 	updates := map[string]any{
-		"answer": run.Answer, "updated_at": s.now(),
+		"answer": run.Answer, "updated_at": s.nowUTC(),
 		"execution_duration_ms": gorm.Expr("execution_duration_ms + ?", out.elapsed.Milliseconds()),
 	}
 	if out.usage != nil {
@@ -231,6 +231,7 @@ func (s *AutomationService) runOnce(ctx context.Context, run *types.AutomationRu
 		}
 		return failed(err.Error())
 	}
+	ctx = types.WithModelActivity(ctx, types.ModelActivity{Source: "automation", AutomationID: a.ID, TaskID: run.ID})
 	agentConfig, err := s.runnableAssistant(ctx)
 	if err != nil {
 		return runOutcome{status: types.AutomationRunFailed, reason: err.Error(), pause: err.Error()}
@@ -358,7 +359,7 @@ func (s *AutomationService) runSession(
 	if a.SessionMode == types.AutomationSessionPerRun {
 		title += " · " + run.ScheduledAt.In(scheduleLocation(a.Trigger)).Format("2006-01-02 15:04")
 	}
-	now := s.now()
+	now := s.nowUTC()
 	session := &types.Session{
 		ID: uuid.NewString(), TenantID: a.TenantID, UserID: a.OwnerUserID, Kind: types.SessionKindAutomation,
 		Title: clipRunes(title, 200), CreatedAt: now, UpdatedAt: now,
@@ -387,7 +388,7 @@ func (s *AutomationService) runSession(
 func (s *AutomationService) startMessages(
 	ctx context.Context, run *types.AutomationRun, session *types.Session, query string,
 ) (*types.Message, *types.Message, error) {
-	now := s.now()
+	now := s.nowUTC()
 	userMsg, err := s.messages.CreateMessage(ctx, &types.Message{
 		SessionID: session.ID, RequestID: run.ID, Role: "user", Content: query,
 		IsCompleted: true, CreatedAt: now, Channel: types.ChannelWeb,
@@ -451,7 +452,7 @@ func (s *AutomationService) resumeState(ctx context.Context, run *types.Automati
 		return nil, nil, nil, nil, stop, errors.New("the run's message was closed")
 	}
 	answer.RunState = ""
-	answer.UpdatedAt = s.now()
+	answer.UpdatedAt = s.nowUTC()
 	if err := s.messages.UpdateMessage(ctx, answer); err != nil {
 		return nil, nil, nil, nil, stop, err
 	}
@@ -488,13 +489,15 @@ func (s *AutomationService) agentQA(
 			data["resume_tool_call_id"] = req.Resume.Prompt.ToolCallID
 		}
 		if err := s.streams.AppendEvent(ctx, session.ID, answer.ID, interfaces.StreamEvent{
-			ID: "query-" + answer.ID, Type: types.ResponseTypeAgentQuery, Done: true, Timestamp: s.now(), Data: data,
+			ID: "query-" + answer.ID, Type: types.ResponseTypeAgentQuery, Done: true,
+			Timestamp: s.nowUTC(), Data: data,
 		}); err != nil {
 			return failed("could not publish the run: " + err.Error())
 		}
 	}
 	var mu sync.Mutex
 	var runErr error
+	var toolLoopStop types.ToolLoopStopReason
 	var suspended *types.PromptSuspension
 	var usage *types.TokenUsage
 	completed := false
@@ -506,6 +509,7 @@ func (s *AutomationService) agentQA(
 		mu.Lock()
 		defer mu.Unlock()
 		completed = true
+		toolLoopStop = data.ToolLoopStop
 		if u, ok := data.Usage.(*types.TokenUsage); ok {
 			usage = u
 		}
@@ -564,7 +568,7 @@ func (s *AutomationService) agentQA(
 	if answer.IsCompleted {
 		answer.RunState = ""
 	}
-	answer.UpdatedAt = s.now()
+	answer.UpdatedAt = s.nowUTC()
 	if err != nil && answer.Content == "" {
 		answer.Content = err.Error()
 	}
@@ -584,6 +588,9 @@ func (s *AutomationService) agentQA(
 		out.status, out.promptID = types.AutomationRunAwaitingApproval, suspended.PromptID
 	case err != nil:
 		out.status, out.reason = types.AutomationRunFailed, err.Error()
+	case toolLoopStop != "":
+		// A useful summary of partial work does not establish task success.
+		out.status, out.reason = types.AutomationRunFailed, string(toolLoopStop)
 	default:
 		out.status = types.AutomationRunSucceeded
 	}

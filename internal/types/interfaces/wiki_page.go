@@ -14,6 +14,15 @@ type WikiPageService interface {
 	// bidirectional link references, and syncs to chunks for retrieval.
 	CreatePage(ctx context.Context, page *types.WikiPage) (*types.WikiPage, error)
 
+	// GetOrCreatePage creates a new wiki page like CreatePage, or returns
+	// the live page that already owns the slug when a concurrent writer
+	// created it first, with created=false. Only the batch ingest path
+	// uses this: the get-or-create race between the exists snapshot and
+	// the insert would otherwise fail the batch on the unique-key
+	// conflict. Callers must apply their content to the returned page
+	// through UpdatePage; the existing row is never overwritten here.
+	GetOrCreatePage(ctx context.Context, page *types.WikiPage) (*types.WikiPage, bool, error)
+
 	// UpdatePage updates an existing wiki page, re-parses links, and updates
 	// bidirectional references. The `version` field is incremented only when
 	// a user-visible content field (title, content, summary, page_type,
@@ -26,6 +35,10 @@ type WikiPageService interface {
 	// incrementing version or re-parsing links. Use for publish/archive/source
 	// ref changes driven by internal reconciliation.
 	UpdatePageMeta(ctx context.Context, page *types.WikiPage) error
+
+	// PublishDraftPage 仅把指定租户、知识库及页面身份对应的草稿发布，不覆盖元数据或增加版本。
+	// 身份不存在时返回未找到；存活页面已非草稿时直接成功，不重复写入。
+	PublishDraftPage(ctx context.Context, tenantID uint64, kbID, pageID, slug string) error
 
 	// UpdateAutoLinkedContent persists content changes that come from
 	// machine-only link decoration — cross-link injection and dead-link
@@ -255,6 +268,13 @@ type WikiPageRepository interface {
 	// Create inserts a new wiki page record.
 	Create(ctx context.Context, page *types.WikiPage) error
 
+	// GetOrCreate inserts a new wiki page record, or returns the live
+	// page that already owns (knowledge_base_id, slug) when a concurrent
+	// writer created it first. The second return reports whether the row
+	// was inserted. The existing row is returned untouched: callers that
+	// need to apply new content must go through UpdatePage.
+	GetOrCreate(ctx context.Context, page *types.WikiPage) (*types.WikiPage, bool, error)
+
 	// Update rewrites a wiki page record with optimistic locking and
 	// unconditionally increments `version`. Callers are responsible for
 	// deciding whether the edit is user-visible — the service layer uses
@@ -272,6 +292,16 @@ type WikiPageRepository interface {
 
 	// UpdateLinks 仅保存链接重建结果；页面身份、旧链接、正文或版本不匹配时返回冲突。
 	UpdateLinks(ctx context.Context, previous, page *types.WikiPage) error
+
+	// PublishDraftPage 仅把指定租户、知识库及页面身份对应的草稿发布，不覆盖元数据或增加版本。
+	// 身份不存在时返回未找到；存活页面已非草稿时直接成功，不重复写入。
+	PublishDraftPage(ctx context.Context, tenantID uint64, kbID, pageID, slug string) error
+
+	// ReconcileWikiPageProgressInLink 在单目标事务内重检源/目标身份，按当前源出链维护该来源的反链。
+	// 只修改目标的 in_links，保留其他元数据及其他来源；页面已删除或换 ID 时返回未找到。
+	ReconcileWikiPageProgressInLink(
+		ctx context.Context, tenantID uint64, kbID, sourceID, sourceSlug, targetID, targetSlug string,
+	) error
 
 	// UpdateAutoLinkedContent rewrites `content`, `out_links` and
 	// `updated_at` in place while leaving `version` untouched. Intended for

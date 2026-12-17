@@ -213,13 +213,13 @@ type WikiPage struct {
 	// ParentSlug optionally points at the wiki page that should act as this
 	// page's semantic parent in the directory tree. The parent may be empty
 	// when the page is grouped only by FolderID.
-	ParentSlug string `json:"parent_slug,omitempty" gorm:"type:varchar(255);index"`
+	ParentSlug string `json:"parent_slug,omitempty" gorm:"type:varchar(255)"`
 	// FolderID is the single source of truth for where this page sits in the
 	// directory tree — a reference to wiki_folders.id ("" = wiki root). The
 	// CategoryPath / WikiPath / Depth fields below are denormalized caches
 	// recomputed from this folder's chain on every write so list/index/search
 	// queries don't have to join wiki_folders.
-	FolderID string `json:"folder_id,omitempty" gorm:"column:folder_id;type:varchar(36);index;default:''" extensions:"x-agent"`
+	FolderID string `json:"folder_id,omitempty" gorm:"column:folder_id;type:varchar(36);default:''" extensions:"x-agent"`
 	// CategoryPath is the directory breadcrumb that groups this page in the
 	// wiki browser, e.g. ["AI", "LLM 应用", "RAG"]. Derived cache of the
 	// folder chain identified by FolderID.
@@ -257,6 +257,8 @@ type WikiPage struct {
 	// sync from background jobs) leave it untouched so it can be used as a
 	// real "the page was edited" signal.
 	Version int `json:"version" gorm:"default:1" extensions:"x-agent"`
+	// ProgressSnapshot 绑定进度写入前的完整读取状态，不落库、不对外暴露，也不改变版本语义。
+	ProgressSnapshot string `json:"-" gorm:"-"`
 	// LastEditSource records who authored the CURRENT version: pipeline |
 	// agent | user | revert. Empty for legacy rows (treated as pipeline).
 	// When the version is superseded this value travels into the revision
@@ -641,8 +643,16 @@ func (c *WikiConfig) Scan(value interface{}) error {
 	if value == nil {
 		return nil
 	}
-	b, ok := value.([]byte)
-	if !ok {
+	var b []byte
+	switch v := value.(type) {
+	case []byte:
+		b = v
+	case string:
+		b = []byte(v)
+	default:
+		return nil
+	}
+	if len(b) == 0 || string(b) == "null" {
 		return nil
 	}
 	return json.Unmarshal(b, c)
@@ -650,19 +660,18 @@ func (c *WikiConfig) Scan(value interface{}) error {
 
 // WikiPageListRequest represents a request to list wiki pages with filtering
 type WikiPageListRequest struct {
-	// SourceKnowledgeID filters by the source document, not graph proximity.
-	SourceKnowledgeID string      `json:"source_knowledge_id,omitempty"`
-	KnowledgeBaseID   string      `json:"knowledge_base_id"`
-	PageType          string      `json:"page_type,omitempty"`      // filter by type
-	Status            string      `json:"status,omitempty"`         // filter by status
-	Query             string      `json:"query,omitempty"`          // full-text search
-	FolderID          *string     `json:"folder_id,omitempty"`      // exact folder placement ("" = root)
-	CategoryPath      StringArray `json:"category_path,omitempty"`  // exact directory path
-	CategoryDepth     *int        `json:"category_depth,omitempty"` // exact directory depth, including 0 for root
-	Page              int         `json:"page,omitempty"`           // pagination page (1-based)
-	PageSize          int         `json:"page_size,omitempty"`      // pagination size
-	SortBy            string      `json:"sort_by,omitempty"`        // "updated_at", "created_at", "title"
-	SortOrder         string      `json:"sort_order,omitempty"`     // "asc" or "desc"
+	SourceRef       string      `json:"source_ref,omitempty"` // source document ID
+	KnowledgeBaseID string      `json:"knowledge_base_id"`
+	PageType        string      `json:"page_type,omitempty"`      // filter by type
+	Status          string      `json:"status,omitempty"`         // filter by status
+	Query           string      `json:"query,omitempty"`          // full-text search
+	FolderID        *string     `json:"folder_id,omitempty"`      // exact folder placement ("" = root)
+	CategoryPath    StringArray `json:"category_path,omitempty"`  // exact directory path
+	CategoryDepth   *int        `json:"category_depth,omitempty"` // exact directory depth, including 0 for root
+	Page            int         `json:"page,omitempty"`           // pagination page (1-based)
+	PageSize        int         `json:"page_size,omitempty"`      // pagination size
+	SortBy          string      `json:"sort_by,omitempty"`        // "updated_at", "created_at", "title"
+	SortOrder       string      `json:"sort_order,omitempty"`     // "asc" or "desc"
 }
 
 // WikiPageListResponse represents a paginated list of wiki pages
@@ -913,46 +922,4 @@ func (p *WikiPage) BuiltFrom(knowledgeIDs map[string]struct{}) bool {
 		}
 	}
 	return false
-}
-
-// SetPendingRetraction prevents public mirrors from exposing a shared page
-// between removal of a source reference and successful rewriting of its body.
-func (p *WikiPage) SetPendingRetraction(knowledgeID string, pending bool) error {
-	metadata, err := p.PageMetadata.Map()
-	if err != nil {
-		return err
-	}
-	if metadata == nil {
-		metadata = make(map[string]interface{})
-	}
-	var ids []string
-	if raw, ok := metadata["pending_retractions"]; ok {
-		data, err := json.Marshal(raw)
-		if err != nil {
-			return err
-		}
-		if err := json.Unmarshal(data, &ids); err != nil {
-			return err
-		}
-	}
-	out := make([]string, 0, len(ids)+1)
-	for _, id := range ids {
-		if id != knowledgeID {
-			out = append(out, id)
-		}
-	}
-	if pending {
-		out = append(out, knowledgeID)
-	}
-	if len(out) == 0 {
-		delete(metadata, "pending_retractions")
-	} else {
-		metadata["pending_retractions"] = out
-	}
-	data, err := json.Marshal(metadata)
-	if err != nil {
-		return err
-	}
-	p.PageMetadata = JSON(data)
-	return nil
 }
