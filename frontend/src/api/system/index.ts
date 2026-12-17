@@ -1297,3 +1297,35 @@ export function steerConfigSkill(configId: string, skillId: string, payload: {
 }) {
   return post(`/api/v1/sandbox-configs/${configId}/skills/${skillId}/guidance`, payload)
 }
+
+// Workspace-owned PostgreSQL for chunk storage (system admin only).
+// The binding is workspace-level, one-way, and only allowed before the first
+// knowledge base is created: every chunk ID encodes the owning workspace.
+export interface ChunkStoreConfig {
+  addr?: string
+  username?: string
+  password?: string
+  database?: string
+  ssl_mode?: string
+}
+
+export interface ChunkStoreBinding {
+  bound: boolean
+  /** undecided | primary | dedicated. Only undecided can be bound. */
+  mode?: string
+  can_bind?: boolean
+  config?: ChunkStoreConfig
+}
+
+const chunkStorePath = (tenantId: number) => `/api/v1/system/admin/tenants/${tenantId}/chunk-store`
+
+export function getChunkStore(tenantId: number): Promise<{ success: boolean; data: ChunkStoreBinding }> {
+  return get(chunkStorePath(tenantId)) as unknown as Promise<{ success: boolean; data: ChunkStoreBinding }>
+}
+
+export function bindChunkStore(
+  tenantId: number,
+  payload: ChunkStoreConfig,
+): Promise<{ success: boolean; data: ChunkStoreBinding }> {
+  return put(chunkStorePath(tenantId), payload) as unknown as Promise<{ success: boolean; data: ChunkStoreBinding }>
+}

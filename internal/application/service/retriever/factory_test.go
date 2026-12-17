@@ -455,3 +455,109 @@ func TestVerifyBinding(t *testing.T) {
 // ----- helpers -----
 
 func strPtr(s string) *string { return &s }
+
+// ---- factory rule 2: chunk-store-hosted engine ----
+
+type chunkStoreRegistryFake struct {
+	interfaces.RetrieveEngineRegistry
+	chunkSvc      interfaces.RetrieveEngineService
+	chunkOK       bool
+	chunkErr      error
+	calls         []uint64
+	boundSvc      interfaces.RetrieveEngineService
+	defaultEngine interfaces.RetrieveEngineService
+}
+
+func (r *chunkStoreRegistryFake) ChunkStoreEngine(_ context.Context, tenantID uint64) (
+	interfaces.RetrieveEngineService, bool, error,
+) {
+	r.calls = append(r.calls, tenantID)
+	return r.chunkSvc, r.chunkOK, r.chunkErr
+}
+
+func (r *chunkStoreRegistryFake) GetOrLoadByStoreID(
+	_ context.Context, _ uint64, _ string,
+) (interfaces.RetrieveEngineService, error) {
+	return r.boundSvc, nil
+}
+
+func (r *chunkStoreRegistryFake) GetRetrieveEngineService(
+	_ types.RetrieverEngineType,
+) (interfaces.RetrieveEngineService, error) {
+	return r.defaultEngine, nil
+}
+
+func chunkStoreTestRegistry() *chunkStoreRegistryFake {
+	return &chunkStoreRegistryFake{
+		chunkSvc: &fakeEngine{engineType: types.PostgresRetrieverEngineType,
+			support: []types.RetrieverType{types.KeywordsRetrieverType, types.VectorRetrieverType}},
+		boundSvc: &fakeEngine{engineType: types.ElasticsearchRetrieverEngineType,
+			support: []types.RetrieverType{types.KeywordsRetrieverType}},
+		defaultEngine: &fakeEngine{engineType: types.ElasticsearchRetrieverEngineType,
+			support: []types.RetrieverType{types.VectorRetrieverType}},
+	}
+}
+
+func TestFactoryRulePriorityAndOwningTenant(t *testing.T) {
+	reg := chunkStoreTestRegistry()
+	reg.chunkOK = true
+	ownership := &fakeOwnership{owned: map[string]uint64{"store-1": 77}}
+	ctx := newTenantCtx([]types.RetrieverEngineParams{{
+		RetrieverEngineType: types.ElasticsearchRetrieverEngineType,
+		RetrieverType:       types.VectorRetrieverType,
+	}})
+
+	// Rule 1: an explicit binding wins, no chunk-store probe at all.
+	bound, err := CreateRetrieveEngineForKB(ctx, reg, ownership, 77, strPtr("store-1"))
+	require.NoError(t, err)
+	require.Same(t, reg.boundSvc, bound.engineInfos[0].retrieveEngine)
+	require.Empty(t, reg.calls)
+
+	// Rule 2: unbound shared KB routes to the KB's owning tenant (77), not
+	// the request tenant carried in ctx.
+	engine, err := CreateRetrieveEngineForKB(ctx, reg, ownership, 77, nil)
+	require.NoError(t, err)
+	require.Same(t, reg.chunkSvc, engine.engineInfos[0].retrieveEngine)
+	require.Equal(t, []uint64{77}, reg.calls)
+	require.Equal(t, reg.chunkSvc.Support(), engine.engineInfos[0].retrieverType)
+
+	// Rule 3: no dedicated store, tenant default engines.
+	reg.chunkOK = false
+	engine, err = CreateRetrieveEngineForKB(ctx, reg, ownership, 77, nil)
+	require.NoError(t, err)
+	require.Same(t, reg.defaultEngine, engine.engineInfos[0].retrieveEngine)
+}
+
+func TestFactoryOldPayloadUsesChunkStoreEngine(t *testing.T) {
+	reg := chunkStoreTestRegistry()
+	reg.chunkOK = true
+	// Async payloads enqueued before vector_store_id existed have no tenant
+	// info in ctx and pass effectiveEngines explicitly; they go through rule 2.
+	engine, err := CreateRetrieveEngineFromPayload(
+		context.Background(), reg, &fakeOwnership{}, 77, nil, nil)
+	require.NoError(t, err)
+	require.Same(t, reg.chunkSvc, engine.engineInfos[0].retrieveEngine)
+	require.Equal(t, []uint64{77}, reg.calls)
+}
+
+func TestFactoryChunkStoreErrors(t *testing.T) {
+	for _, tc := range []struct {
+		name string
+		err  error
+		want error
+	}{
+		{"missing_index", ErrChunkStoreRetrievalMissing, ErrChunkStoreRetrievalMissing},
+		{"unavailable", errors.New("dial failed"), ErrVectorStoreUnavailable},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			reg := chunkStoreTestRegistry()
+			reg.chunkErr = tc.err
+			_, err := CreateRetrieveEngineForKB(
+				context.Background(), reg, &fakeOwnership{}, 77, nil)
+			require.ErrorIs(t, err, tc.want)
+			_, err = CreateRetrieveEngineFromPayload(
+				context.Background(), reg, &fakeOwnership{}, 77, nil, nil)
+			require.ErrorIs(t, err, tc.want)
+		})
+	}
+}

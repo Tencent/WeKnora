@@ -65,6 +65,8 @@
 
 `DB_DRIVER` 决定业务数据存在哪里，`RETRIEVE_DRIVER` 决定在哪里建立和查询检索索引。托管 PostgreSQL 缺少 `pg_search` 时，可以继续用它存放业务数据，再选用上表中的独立检索引擎。
 
+工作空间还可以绑定独立的分片库，把分片正文与检索索引一起放到自有的 PostgreSQL 实例，知识库元数据仍留在主库。绑定只对新开通、尚未创建任何知识库的工作空间开放，一经绑定不可撤销、不可解绑，也不提供在线迁移；目标实例需预置 `pg_search`（ParadeDB）、`vector`、`uuid-ossp`、`pg_trgm`。入口在「系统设置」的「空间默认值」标签页内，名为「分片存储」，作用于当前工作空间，因此需要在新空间创建后、建立第一个知识库之前完成绑定。本轮不开放把 postgres 作为管理端可配置的 `vector_stores` 类型。
+
 使用[标准 Compose 部署](../01-getting-started/02-installation.md)提供的 Qdrant 服务时，在 `.env` 中加入以下配置。
 
 ```dotenv

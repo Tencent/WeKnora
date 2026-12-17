@@ -2,15 +2,21 @@ package retriever
 
 import (
 	"context"
+	"errors"
 	"fmt"
+	"regexp"
 	"sync"
 	"testing"
 
+	"github.com/DATA-DOG/go-sqlmock"
 	"github.com/Tencent/WeKnora/internal/models/embedding"
 	"github.com/Tencent/WeKnora/internal/types"
 	"github.com/Tencent/WeKnora/internal/types/interfaces"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
+	gormpostgres "gorm.io/driver/postgres"
+	"gorm.io/gorm"
+	"gorm.io/gorm/logger"
 )
 
 // mockEngineService is a minimal mock for testing registry operations.
@@ -234,4 +240,127 @@ func TestRegistry_ImplementsStoreRegistry(t *testing.T) {
 	require.True(t, ok)
 
 	var _ interfaces.StoreRegistry = concreteReg
+}
+
+// ---- chunk-store-hosted engine ----
+
+type fakeDedicatedDB struct {
+	db        *gorm.DB
+	dedicated bool
+	err       error
+	calls     []uint64
+}
+
+func (f *fakeDedicatedDB) Dedicated(_ context.Context, tenantID uint64) (*gorm.DB, bool, error) {
+	f.calls = append(f.calls, tenantID)
+	return f.db, f.dedicated, f.err
+}
+
+func newProbeDB(t *testing.T) (*gorm.DB, sqlmock.Sqlmock) {
+	t.Helper()
+	db, mock, err := sqlmock.New()
+	require.NoError(t, err)
+	t.Cleanup(func() { require.NoError(t, mock.ExpectationsWereMet()); _ = db.Close() })
+	gdb, err := gorm.Open(gormpostgres.New(gormpostgres.Config{Conn: db}), &gorm.Config{
+		DisableAutomaticPing: true,
+		Logger:               logger.Default.LogMode(logger.Silent),
+	})
+	require.NoError(t, err)
+	return gdb, mock
+}
+
+func expectSchemaProbe(mock sqlmock.Sqlmock, present bool) {
+	mock.ExpectQuery(regexp.QuoteMeta("SELECT to_regclass('public.embeddings') IS NOT NULL")).
+		WillReturnRows(sqlmock.NewRows([]string{"present"}).AddRow(present))
+}
+
+func TestChunkStoreEngineNoDedicatedStore(t *testing.T) {
+	reg := NewRetrieveEngineRegistry(nil, nil).(*RetrieveEngineRegistry)
+	svc, ok, err := reg.ChunkStoreEngine(context.Background(), 42)
+	require.NoError(t, err)
+	require.False(t, ok)
+	require.Nil(t, svc)
+
+	db, _ := newProbeDB(t)
+	withDeps := NewRetrieveEngineRegistryWithChunkStore(nil, nil,
+		&fakeDedicatedDB{db: db}, func(*gorm.DB) interfaces.RetrieveEngineService { return &mockEngineService{} },
+	).(*RetrieveEngineRegistry)
+	svc, ok, err = withDeps.ChunkStoreEngine(context.Background(), 42)
+	require.NoError(t, err)
+	require.False(t, ok)
+	require.Nil(t, svc)
+}
+
+func TestChunkStoreEngineRebuildsWhenPoolChanges(t *testing.T) {
+	db1, mock1 := newProbeDB(t)
+	db2, mock2 := newProbeDB(t)
+	expectSchemaProbe(mock1, true)
+	expectSchemaProbe(mock2, true)
+
+	dedicated := &fakeDedicatedDB{db: db1, dedicated: true}
+	built := 0
+	reg := NewRetrieveEngineRegistryWithChunkStore(nil, nil, dedicated,
+		func(*gorm.DB) interfaces.RetrieveEngineService {
+			built++
+			return &mockEngineService{engineType: types.PostgresRetrieverEngineType}
+		}).(*RetrieveEngineRegistry)
+
+	first, ok, err := reg.ChunkStoreEngine(context.Background(), 7)
+	require.NoError(t, err)
+	require.True(t, ok)
+	require.NotNil(t, first)
+	second, ok, err := reg.ChunkStoreEngine(context.Background(), 7)
+	require.NoError(t, err)
+	require.True(t, ok)
+	require.Same(t, first, second, "same pool pointer must reuse the engine")
+	require.Equal(t, 1, built)
+	require.Equal(t, int64(1), reg.ChunkStoreEngineCacheSize())
+
+	// Simulate router eviction: the workspace now resolves to a new pool.
+	dedicated.db = db2
+	third, ok, err := reg.ChunkStoreEngine(context.Background(), 7)
+	require.NoError(t, err)
+	require.True(t, ok)
+	require.NotSame(t, first, third, "a stale pool must never hit the old cache entry")
+	require.Equal(t, 2, built)
+	require.Equal(t, int64(1), reg.ChunkStoreEngineCacheSize(),
+		"the stale entry is replaced, not accumulated")
+	require.Equal(t, []uint64{7, 7, 7}, dedicated.calls)
+}
+
+func TestChunkStoreEngineErrorClassification(t *testing.T) {
+	cases := []struct {
+		name      string
+		present   bool
+		probeErr  error
+		dedicated error
+		want      error
+	}{
+		{"missing_index", false, nil, nil, ErrChunkStoreRetrievalMissing},
+		{"probe_error", false, errors.New("connection reset"), nil, ErrVectorStoreUnavailable},
+		{"dedicated_error", false, nil, errors.New("router failed"), ErrVectorStoreUnavailable},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			db, mock := newProbeDB(t)
+			if tc.dedicated == nil {
+				probe := mock.ExpectQuery(regexp.QuoteMeta("SELECT to_regclass('public.embeddings') IS NOT NULL"))
+				if tc.probeErr != nil {
+					probe.WillReturnError(tc.probeErr)
+				} else {
+					probe.WillReturnRows(sqlmock.NewRows([]string{"present"}).AddRow(tc.present))
+				}
+			}
+			reg := NewRetrieveEngineRegistryWithChunkStore(nil, nil,
+				&fakeDedicatedDB{db: db, dedicated: true, err: tc.dedicated},
+				func(*gorm.DB) interfaces.RetrieveEngineService {
+					t.Fatal("builder must not run on a failed probe")
+					return nil
+				}).(*RetrieveEngineRegistry)
+			_, ok, err := reg.ChunkStoreEngine(context.Background(), 7)
+			require.ErrorIs(t, err, tc.want)
+			require.False(t, ok)
+			require.Zero(t, reg.ChunkStoreEngineCacheSize())
+		})
+	}
 }

@@ -232,6 +232,8 @@
             </div>
           </div>
         </div>
+        <!-- 工作空间级独立库绑定：单向不可撤销，不能像上面的配置项那样自动保存，所以单独成块。 -->
+        <ChunkStoreSettings v-if="activeSettingsSection === 'tenant'" class="settings-group" />
       </section>
       <div class="sr-only" role="status" aria-live="polite">{{ saveAnnouncement }}</div>
     </template>
@@ -250,6 +252,7 @@ import {
   applyDefaultStorageQuotaToAllTenants,
   type SystemSettingItem,
 } from '@/api/system'
+import ChunkStoreSettings from './ChunkStoreSettings.vue'
 import UserManagement from './UserManagement.vue'
 import { useDeploymentCapabilitiesStore } from '@/stores/deploymentCapabilities'
 import { PASSWORD_SPECIAL_CHARS } from '@/utils/passwordPolicy'

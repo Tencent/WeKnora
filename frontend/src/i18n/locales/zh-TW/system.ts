@@ -595,6 +595,24 @@ export default {
           generic: '獲取佇列狀態失敗'
         }
       },
+      chunkStore: {
+        title: '分片儲存',
+        description: '為目前空間綁定獨立的 PostgreSQL 執行個體，存放該空間的分片正文、歷史版本、圖片文字化結果與向量/關鍵詞檢索索引；知識庫中繼資料仍留在主庫。',
+        noTenant: '無法取得目前空間資訊。',
+        statusLabel: '綁定狀態',
+        prerequisites: '需求：主庫為 PostgreSQL；只能在新空間建立第一個知識庫之前設定一次，聊天中的網頁搜尋等會自動建立暫存知識庫並關閉視窗；生效後不可撤銷、不可變更、不可解綁；目標執行個體需支援 pg_search（ParadeDB）、vector、uuid-ossp、pg_trgm。',
+        bound: '已綁定',
+        unbound: '未綁定',
+        addr: '位址',
+        database: '資料庫',
+        username: '使用者名稱',
+        password: '密碼',
+        sslMode: 'SSL 模式',
+        bind: '綁定',
+        loadFailed: '載入分片儲存設定失敗',
+        bindSuccess: '分片儲存綁定成功',
+        bindFailed: '分片儲存綁定失敗',
+      },
       sections: {
         other: {
           title: '其他設定',

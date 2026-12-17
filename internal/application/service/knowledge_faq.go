@@ -12,11 +12,11 @@ import (
 	"time"
 
 	"github.com/Tencent/WeKnora/internal/application/service/retriever"
+	"github.com/Tencent/WeKnora/internal/chunkid"
 	werrors "github.com/Tencent/WeKnora/internal/errors"
 	"github.com/Tencent/WeKnora/internal/logger"
 	"github.com/Tencent/WeKnora/internal/types"
 	secutils "github.com/Tencent/WeKnora/internal/utils"
-	"github.com/google/uuid"
 )
 
 // ListFAQEntries lists FAQ entries under a FAQ knowledge base.
@@ -184,7 +184,7 @@ func (s *knowledgeService) CreateFAQEntry(ctx context.Context,
 	}
 
 	chunk := &types.Chunk{
-		ID:              uuid.New().String(),
+		ID:              chunkid.New(tenantID),
 		TenantID:        tenantID,
 		KnowledgeID:     faqKnowledge.ID,
 		KnowledgeBaseID: kb.ID,

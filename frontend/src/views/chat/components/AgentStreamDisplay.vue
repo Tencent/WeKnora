@@ -1011,6 +1011,9 @@ const formatMCPToolName = (rawName: string): string => {
 };
 
 const UUID_RE = /[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}/gi;
+// Chunk IDs are either legacy UUIDs or workspace-prefixed 36-hex IDs; the
+// lookarounds keep a longer hex run (e.g. a commit hash) from being clipped.
+const ROUTED_CHUNK_ID_RE = /(?<![0-9a-f])[0-9a-f]{36}(?![0-9a-f])/gi;
 const ID_LABEL_RE = /\b(knowledge_base_id|knowledge_id|chunk_id|knowledge_base_ids)\s*[:=]\s*/gi;
 
 const TOOL_NAME_ENTRIES = Object.entries(TOOL_NAME_KEYS);
@@ -1032,6 +1035,7 @@ const sanitizeForDisplay = (text: string): string => {
   });
   result = result.replace(ID_LABEL_RE, '');
   result = result.replace(UUID_RE, '');
+  result = result.replace(ROUTED_CHUNK_ID_RE, '');
   // Remove empty inline code like `` or ` ` while preserving triple-backtick
   // fenced code blocks (```). Without the lookaround the greedy pair match
   // would eat two of the three fence backticks and break code block rendering.

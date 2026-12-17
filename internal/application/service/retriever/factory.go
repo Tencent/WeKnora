@@ -39,6 +39,12 @@ var (
 	// in case the upstream validation layer has a gap. Async workers should
 	// treat this as non-retryable.
 	ErrVectorStoreForbidden = errors.New("vector store access denied")
+
+	// ErrChunkStoreRetrievalMissing means a tenant bound a dedicated chunk
+	// store but that store has no retrieval index (embeddings) table, and the
+	// KB has no explicit vector store binding. This is a configuration error,
+	// not a transient outage: retrying cannot create the schema.
+	ErrChunkStoreRetrievalMissing = errors.New("chunk store retrieval index is missing")
 )
 
 // TenantStoreOwnership abstracts the lookup used by factory functions to
@@ -154,8 +160,22 @@ func CreateRetrieveEngineForKB(
 	// Normalize nil and empty-string pointer to "unbound" so that callers
 	// cannot accidentally route an empty UUID into GetByStoreID.
 	if vectorStoreID == nil || *vectorStoreID == "" {
-		tenantInfo, ok := types.TenantInfoFromContext(ctx)
-		if !ok {
+		// Rule 2: an unbound KB of a tenant with a dedicated chunk store uses
+		// the index hosted in that store. tenantID is the KB's owning tenant,
+		// so shared KBs route to the source tenant's store.
+		svc, ok, err := ResolveChunkStoreEngine(ctx, registry, tenantID)
+		if err != nil {
+			if errors.Is(err, ErrChunkStoreRetrievalMissing) || isContextError(err) {
+				return nil, err
+			}
+			return nil, ErrVectorStoreUnavailable
+		}
+		if ok {
+			return singleEngineComposite(svc), nil
+		}
+		// Rule 3: tenant default (env) engines.
+		tenantInfo, found := types.TenantInfoFromContext(ctx)
+		if !found {
 			return nil, ErrTenantInfoMissing
 		}
 		return NewCompositeRetrieveEngine(registry, tenantInfo.GetEffectiveEngines())
@@ -181,6 +201,18 @@ func CreateRetrieveEngineFromPayload(
 	vectorStoreID *string,
 ) (*CompositeRetrieveEngine, error) {
 	if vectorStoreID == nil || *vectorStoreID == "" {
+		// Old payloads also go through rule 2, so no upgrade-time guard is
+		// needed for tasks enqueued before vectorStoreID was added.
+		svc, ok, err := ResolveChunkStoreEngine(ctx, registry, tenantID)
+		if err != nil {
+			if errors.Is(err, ErrChunkStoreRetrievalMissing) || isContextError(err) {
+				return nil, err
+			}
+			return nil, ErrVectorStoreUnavailable
+		}
+		if ok {
+			return singleEngineComposite(svc), nil
+		}
 		return NewCompositeRetrieveEngine(registry, effectiveEngines)
 	}
 
@@ -251,10 +283,19 @@ func resolveBoundEngine(
 	// store supports. This intentionally overrides the tenant-level
 	// effective-engines filter, because binding a KB to a specific store
 	// is an explicit opt-out of tenant-default routing.
+	return singleEngineComposite(svc), nil
+}
+
+// singleEngineComposite wraps one resolved engine, preserving its Support()
+// based retriever-type matching. Used for both store-bound KBs and the
+// chunk-store-hosted engine; multi-driver env configurations still go
+// through NewCompositeRetrieveEngine, where Composite reads the first
+// Support() match and broadcasts writes.
+func singleEngineComposite(svc interfaces.RetrieveEngineService) *CompositeRetrieveEngine {
 	return &CompositeRetrieveEngine{
 		engineInfos: []*engineInfo{{
 			retrieveEngine: svc,
 			retrieverType:  slices.Clone(svc.Support()),
 		}},
-	}, nil
+	}
 }

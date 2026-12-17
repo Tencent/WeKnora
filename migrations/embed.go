@@ -12,3 +12,10 @@ var VersionedFS embed.FS
 //
 //go:embed sqlite/*.sql
 var SQLiteFS embed.FS
+
+// RetrieverFS embeds the retrieval-index migration SQL files. These use a
+// separate version table (retriever_schema_migrations) so they can run on the
+// same database as the business migrations.
+//
+//go:embed retriever/*.sql
+var RetrieverFS embed.FS

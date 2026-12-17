@@ -5,6 +5,8 @@ import (
 	"database/sql"
 	"errors"
 	"fmt"
+	"io/fs"
+	"net"
 	"net/url"
 	"os"
 	"path/filepath"
@@ -13,7 +15,9 @@ import (
 	"sync"
 	"time"
 
+	"github.com/Tencent/WeKnora/internal/database/workspacedb"
 	"github.com/Tencent/WeKnora/internal/logger"
+	"github.com/Tencent/WeKnora/internal/types"
 	"github.com/Tencent/WeKnora/migrations"
 	"github.com/golang-migrate/migrate/v4"
 	migratedb "github.com/golang-migrate/migrate/v4/database"
@@ -107,6 +111,11 @@ type MigrationOptions struct {
 	// MigrationsDir overrides the embedded migration SQL files with a local
 	// filesystem directory (used by tests exercising partial upgrade paths).
 	MigrationsDir string
+
+	// MigrationFS / MigrationSubdir override the embedded migration source
+	// (used by the retriever-specific migration set).
+	MigrationFS     fs.FS
+	MigrationSubdir string
 }
 
 // ownedMigrateDriver wraps a golang-migrate database.Driver so Close() releases
@@ -269,11 +278,15 @@ func openMigrateInstance(dsn string, opts MigrationOptions) (*migrate.Migrate, *
 		return m, sqliteSQLDB, nil
 	}
 
-	fsys := migrations.VersionedFS
+	fsys := fs.FS(migrations.VersionedFS)
 	subdir := "versioned"
 	if isSQLite {
 		fsys = migrations.SQLiteFS
 		subdir = "sqlite"
+	}
+	if opts.MigrationFS != nil {
+		fsys = opts.MigrationFS
+		subdir = opts.MigrationSubdir
 	}
 	srcDriver, err := iofs.New(fsys, subdir)
 	if err != nil {
@@ -527,4 +540,115 @@ func GetMigrationVersionWithOptions(dsn string, opts MigrationOptions) (uint, bo
 	}
 
 	return version, dirty, nil
+}
+
+// RunChunkStoreMigrations brings a workspace-owned chunk store to the current
+// embedded migration version. It deliberately uses a private migrate instance
+// instead of RunMigrationsWithOptions: the latter records the process-wide
+// cached migration version/error that the system info endpoint reports for the
+// primary database, and a tenant binding operation must not overwrite it.
+// The DSN must carry -c app.skip_embedding=true (see BuildPostgresURL) so the
+// dedicated store is a plain PostgreSQL without pgvector/ParadeDB extensions.
+func RunChunkStoreMigrations(dsn string) error {
+	m, _, err := openMigrateInstance(dsn, MigrationOptions{})
+	if err != nil {
+		return fmt.Errorf("open chunk store migrator: %w", err)
+	}
+	defer func() { _, _ = m.Close() }()
+	if err := m.Up(); err != nil && err != migrate.ErrNoChange {
+		return fmt.Errorf("migrate chunk store: %w", err)
+	}
+	return nil
+}
+
+// ErrWorkspaceStoreRetrievalMissing is returned by PrepareChunkStore when a
+// store that must host the retrieval index (requireRetrieval) lacks the
+// extensions or text search configuration for it.
+var ErrWorkspaceStoreRetrievalMissing = errors.New("workspace store lacks retrieval capabilities")
+
+// PrepareChunkStore is the single entry point for bringing a workspace-owned
+// store to the current schema, both at bind time and at app startup. It
+// probes first, so a store that cannot be used is rejected before any DDL
+// runs, and then applies the business migrations and, when the store can host
+// the retrieval index, the retriever migrations.
+//
+// With requireRetrieval the retrieval index is mandatory: a store that cannot
+// host it is an error. Without it only the retriever migrations are skipped
+// for a store that cannot host them, which lets startup migrate a store whose
+// extensions were installed after binding as soon as they appear.
+func PrepareChunkStore(
+	ctx context.Context, cfg types.ConnectionConfig, requireRetrieval bool,
+) (*workspacedb.Capabilities, error) {
+	caps, err := workspacedb.TestConnection(ctx, cfg)
+	if err != nil {
+		return nil, err
+	}
+	retrievalReady := caps.RetrievalReady()
+	if requireRetrieval && !retrievalReady {
+		return caps, fmt.Errorf("%w: %s", ErrWorkspaceStoreRetrievalMissing,
+			strings.Join(caps.Missing(), ", "))
+	}
+	host, port := cfg.Addr, ""
+	if h, p, splitErr := net.SplitHostPort(cfg.Addr); splitErr == nil {
+		host, port = h, p
+	}
+	sslMode := cfg.SSLMode
+	if sslMode == "" {
+		sslMode = "disable"
+	}
+	// The business schema is applied with app.skip_embedding=true; the
+	// embeddings table and its index come from the retriever set instead.
+	businessDSN := BuildPostgresURL(cfg.Username, cfg.Password, host, port, cfg.Database, sslMode, "true")
+	if err := RunChunkStoreMigrations(businessDSN); err != nil {
+		return caps, err
+	}
+	if !retrievalReady {
+		return caps, nil
+	}
+	retrieverDSN := BuildPostgresURL(cfg.Username, cfg.Password, host, port, cfg.Database, sslMode, "")
+	return caps, RunRetrieverMigrations(retrieverDSN)
+}
+
+// retrieverSchemaMigrationsTable keeps the retriever migration set separate
+// from the business schema_migrations table. A chunk store can therefore run
+// the business migrations with app.skip_embedding=true AND the retriever
+// migrations on the same database without either version table clobbering
+// the other.
+const retrieverSchemaMigrationsTable = "retriever_schema_migrations"
+
+func withRetrieverMigrationsTable(dsn string) (string, error) {
+	purl, err := url.Parse(dsn)
+	if err != nil {
+		return "", fmt.Errorf("parse retriever migrations DSN: %w", err)
+	}
+	if purl.Scheme != "postgres" && purl.Scheme != "postgresql" {
+		return "", fmt.Errorf("retriever migrations require a postgres DSN, got %q", purl.Scheme)
+	}
+	q := purl.Query()
+	q.Set("x-migrations-table", retrieverSchemaMigrationsTable)
+	purl.RawQuery = q.Encode()
+	return purl.String(), nil
+}
+
+// RunRetrieverMigrations brings a database's retrieval index schema (the
+// embeddings table plus its BM25 keyword index) up to date. It uses a private
+// migrate instance and a separate version table, so it never changes the
+// process-wide cached migration state of the primary database.
+func RunRetrieverMigrations(dsn string) error {
+	retrieverDSN, err := withRetrieverMigrationsTable(dsn)
+	if err != nil {
+		return err
+	}
+	m, _, err := openMigrateInstance(retrieverDSN, MigrationOptions{
+		MigrationFS:     migrations.RetrieverFS,
+		MigrationSubdir: "retriever",
+	})
+	if err != nil {
+		return fmt.Errorf("open retriever migrator: %w", err)
+	}
+	defer func() { _, _ = m.Close() }()
+	if err := m.Up(); err != nil && err != migrate.ErrNoChange {
+		return fmt.Errorf("migrate retriever schema: %w", err)
+	}
+	return nil
 }

@@ -16,6 +16,7 @@ import (
 	"github.com/Tencent/WeKnora/internal/application/access"
 	"github.com/Tencent/WeKnora/internal/application/repository"
 	"github.com/Tencent/WeKnora/internal/application/service/retriever"
+	"github.com/Tencent/WeKnora/internal/chunkid"
 	werrors "github.com/Tencent/WeKnora/internal/errors"
 	"github.com/Tencent/WeKnora/internal/logger"
 	"github.com/Tencent/WeKnora/internal/tracing/langfuse"
@@ -398,7 +399,7 @@ func (s *knowledgeService) CloneChunk(ctx context.Context, src, dst *types.Knowl
 		}
 
 		targetChunk := &types.Chunk{
-			ID:              uuid.New().String(),
+			ID:              chunkid.New(dst.TenantID),
 			TenantID:        dst.TenantID,
 			KnowledgeID:     dst.ID,
 			KnowledgeBaseID: dst.KnowledgeBaseID,
@@ -939,7 +940,7 @@ func (s *knowledgeService) cloneFAQKnowledgeBase(
 			}
 
 			newChunk := &types.Chunk{
-				ID:              uuid.New().String(),
+				ID:              chunkid.New(dstKB.TenantID),
 				TenantID:        dstKB.TenantID,
 				KnowledgeID:     dstKnowledge.ID,
 				KnowledgeBaseID: dstKB.ID,

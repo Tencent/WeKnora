@@ -8,6 +8,7 @@ import (
 	"sort"
 
 	"github.com/Tencent/WeKnora/internal/database/dialect"
+	"github.com/Tencent/WeKnora/internal/database/workspacedb"
 	"github.com/Tencent/WeKnora/internal/types"
 	"gorm.io/gorm"
 )
@@ -22,11 +23,19 @@ type WikiRecoveryRepository interface {
 // ErrWikiRecoveryNotReady reports missing or unfinished source artifacts.
 var ErrWikiRecoveryNotReady = errors.New("source document is not ready for Wiki recovery")
 
-type wikiRecoveryRepository struct{ db *gorm.DB }
+type wikiRecoveryRepository struct {
+	db      *gorm.DB
+	chunkDB workspacedb.Router
+}
 
 // NewWikiRecoveryRepository constructs the durable Wiki recovery repository.
 func NewWikiRecoveryRepository(db *gorm.DB) WikiRecoveryRepository {
 	return &wikiRecoveryRepository{db: db}
+}
+
+// NewWikiRecoveryRepositoryWithRouter builds the container instance.
+func NewWikiRecoveryRepositoryWithRouter(db *gorm.DB, r workspacedb.Router) WikiRecoveryRepository {
+	return &wikiRecoveryRepository{db: db, chunkDB: r}
 }
 
 // The archive also contains KB-level asynq failures and retracts. Only a
@@ -143,11 +152,17 @@ func (r *wikiRecoveryRepository) RetryDocuments(
 		if !active {
 			return errors.New("wiki workspace is unavailable")
 		}
+		// Chunk readiness is a read-only precondition; it does not need the
+		// main-DB transaction, and may live in a workspace-owned PG.
+		chunkDB, err := r.chunkDBConn(tx, tenantID)
+		if err != nil {
+			return err
+		}
 		for i, id := range ids {
 			if i > 0 && id == ids[i-1] {
 				continue
 			}
-			added, err := retryWikiDocument(tx, tenantID, kbID, id)
+			added, err := retryWikiDocument(tx, chunkDB, tenantID, kbID, id)
 			if err != nil {
 				return fmt.Errorf("retry Wiki for %s: %w", id, err)
 			}
@@ -163,7 +178,14 @@ func (r *wikiRecoveryRepository) RetryDocuments(
 	return requeued, nil
 }
 
-func retryWikiDocument(tx *gorm.DB, tenantID uint64, kbID, id string) (bool, error) {
+func (r *wikiRecoveryRepository) chunkDBConn(tx *gorm.DB, tenantID uint64) (*gorm.DB, error) {
+	if r.chunkDB == nil {
+		return tx, nil
+	}
+	return r.chunkDB.For(tx.Statement.Context, tenantID)
+}
+
+func retryWikiDocument(tx, chunkDB *gorm.DB, tenantID uint64, kbID, id string) (bool, error) {
 	// Lock the source row before checking its parse state and current attempt.
 	locked := tx.Model(&types.Knowledge{}).
 		Where("tenant_id = ? AND knowledge_base_id = ? AND id = ?", tenantID, kbID, id).
@@ -212,7 +234,7 @@ func retryWikiDocument(tx *gorm.DB, tenantID uint64, kbID, id string) (bool, err
 		return false, errors.New("invalid archived Wiki operation")
 	}
 	var chunks int64
-	if err := tx.Model(&types.Chunk{}).Where(
+	if err := chunkDB.WithContext(tx.Statement.Context).Model(&types.Chunk{}).Where(
 		"tenant_id = ? AND knowledge_base_id = ? AND knowledge_id = ? AND chunk_type IN ? AND content <> ''",
 		tenantID, kbID, id, []types.ChunkType{types.ChunkTypeText, types.ChunkTypeImageOCR},
 	).Count(&chunks).Error; err != nil {
@@ -223,7 +245,7 @@ func retryWikiDocument(tx *gorm.DB, tenantID uint64, kbID, id string) (bool, err
 			ErrWikiRecoveryNotReady)
 	}
 	var unfinished int64
-	if err := tx.Model(&types.Chunk{}).Where(
+	if err := chunkDB.WithContext(tx.Statement.Context).Model(&types.Chunk{}).Where(
 		"tenant_id = ? AND knowledge_id = ? AND index_status <> 'ready'", tenantID, id,
 	).Count(&unfinished).Error; err != nil {
 		return false, err
