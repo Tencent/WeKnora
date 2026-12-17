@@ -79,6 +79,15 @@ func configHasSkillSnapshot(cfg *types.TenantSandboxConfig) bool {
 	return cfg != nil && cfg.SkillImage != nil && strings.TrimSpace(cfg.SkillImage.SnapshotID) != ""
 }
 
+// Cube merges denyOut with the snapshot's list on creation. An explicit
+// IPv4 /0 and the one emitted for default-deny have the same effect.
+func cubeHasDenyAll(cfg *types.TenantSandboxConfig) bool {
+	if cfg == nil || sandbox.SandboxType(cfg.SandboxType) != sandbox.SandboxTypeCube || cfg.Network == nil {
+		return false
+	}
+	return cfg.Network.DenyEgressByDefault || types.DenyOutCoversAllIPv4(cfg.Network.DenyOut)
+}
+
 // skillRetargetWouldChange reports edits that would retarget the environment
 // a skill snapshot is built from: identity, spawn template, Cube DNS, or the
 // desktop/CLI base bit. Flipping DesktopEnabled changes the image generation
@@ -1292,6 +1301,11 @@ func (s *TenantSandboxConfigService) Update(
 	if skillSnapshotBlocksConnectionChange(entity.Config, merged) ||
 		(skillRetargetWouldChange(entity.Config, merged) && s.configHasInFlightSkill(ctx, tenantID, id)) {
 		return nil, ErrSkillSnapshotBlocksTemplateChange
+	}
+	if cubeHasDenyAll(entity.Config) && !cubeHasDenyAll(merged) &&
+		(configHasSkillSnapshot(entity.Config) || s.configHasInFlightSkill(ctx, tenantID, id)) {
+		return nil, apperrors.NewConflictError(
+			"Cube 技能快照可能保留出站拒绝规则 0.0.0.0/0，无法直接移除。请新建沙箱配置，从基础模板重新安装 Skill。")
 	}
 	if !SandboxIdentityChanged(entity.Config, merged) {
 		return s.writeConfig(ctx, entity, in, merged)

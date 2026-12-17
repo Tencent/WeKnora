@@ -1040,6 +1040,62 @@ func TestQueryTemplatesEnsureAndReplaceDoNotShareSingleflight(t *testing.T) {
 	require.Equal(t, int32(1), client.replaceCalls.Load())
 }
 
+func TestUpdateCubeSnapshotDenyAll(t *testing.T) {
+	t.Setenv("SYSTEM_AES_KEY", strings.Repeat("k", 32))
+	deny := &types.SandboxNetworkPolicy{DenyEgressByDefault: true}
+	explicit := &types.SandboxNetworkPolicy{DenyOut: []string{"192.0.2.1/0"}}
+	open := &types.SandboxNetworkPolicy{AllowOut: []string{"192.0.2.10/32"}}
+	snapshot := &types.SkillImageConfig{SnapshotID: "snap-1"}
+
+	for _, tc := range []struct {
+		name         string
+		before, next *types.SandboxNetworkPolicy
+		image        *types.SkillImageConfig
+		installing   bool
+		reject       bool
+	}{
+		{name: "allow public egress", before: deny, next: open, image: snapshot, reject: true},
+		{name: "clear network", before: deny, image: snapshot, reject: true},
+		{name: "remove explicit IPv4 /0", before: explicit, image: snapshot, reject: true},
+		{name: "first install in progress", before: deny, installing: true, reject: true},
+		{name: "no snapshot yet", before: deny},
+		{name: "keep explicit deny-all", before: deny, next: explicit, image: snapshot},
+		{name: "tighten policy", before: open, next: deny, image: snapshot},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			stored := cubeCfg("key-a", "https://203.0.113.10", "https://203.0.113.11", "cube.app")
+			stored.Cube.TemplateID = "tpl-1"
+			stored.Network, stored.SkillImage = tc.before, tc.image
+			repo := &fakeConfigRepo{entity: &types.TenantSandboxConfigEntity{
+				ID: "cfg-a", TenantID: 7, SandboxType: "cube", Config: stored,
+			}}
+			svc := newTestConfigService(t, repo, &stubProviderClient{}, stubAgentRepo{})
+			if tc.installing {
+				svc.skills = &deleteSkillStore{skills: []*types.TenantSkillEntity{{
+					ID: "sk-1", TenantID: 7, SandboxConfigID: "cfg-a", Status: types.SkillStatusInstalling,
+				}}}
+			}
+
+			next := cubeCfg("key-a", "https://203.0.113.10", "https://203.0.113.11", "cube.app")
+			next.Cube.TemplateID = "tpl-1"
+			next.Network = tc.next
+			_, err := svc.Update(context.Background(), 7, "cfg-a", UpdateSandboxConfigInput{Config: next})
+			if tc.reject {
+				var appErr *apperrors.AppError
+				require.ErrorAs(t, err, &appErr)
+				require.Equal(t, http.StatusConflict, appErr.HTTPCode)
+				require.Contains(t, err.Error(), "0.0.0.0/0")
+				require.Nil(t, repo.updated)
+				return
+			}
+			require.NoError(t, err)
+			require.NotNil(t, repo.updated)
+			require.Equal(t, tc.next, repo.updated.Config.Network)
+			require.Equal(t, tc.image, repo.updated.Config.SkillImage)
+		})
+	}
+}
+
 func TestUpdateRefusesDNSChangeWhenSkillSnapshotExists(t *testing.T) {
 	t.Setenv("SYSTEM_AES_KEY", strings.Repeat("k", 32))
 	stored := cubeCfg("key-a", "https://203.0.113.10", "https://203.0.113.11", "cube.app")
@@ -1205,6 +1261,8 @@ func TestUpdateNonIdentityEditSkipsCordon(t *testing.T) {
 func TestUpdateKeepsSkillImageWhenEditorOmitsIt(t *testing.T) {
 	t.Setenv("SYSTEM_AES_KEY", strings.Repeat("k", 32))
 	stored := e2bCfg("key-a", "https://api.e2b.app", "e2b.app", "t1", 300)
+	// Removing default-deny on E2B should still preserve the installed image.
+	stored.Network = &types.SandboxNetworkPolicy{DenyEgressByDefault: true}
 	stored.SkillImage = &types.SkillImageConfig{
 		SnapshotID:       "snap-2",
 		Generation:       2,
@@ -1227,6 +1285,7 @@ func TestUpdateKeepsSkillImageWhenEditorOmitsIt(t *testing.T) {
 
 	require.NoError(t, err)
 	require.NotNil(t, updated.Config.SkillImage)
+	require.Nil(t, updated.Config.Network)
 	require.Equal(t, "snap-2", updated.Config.SkillImage.SnapshotID)
 	require.Equal(t, 2, updated.Config.SkillImage.Generation)
 	require.Equal(t, "base-template", updated.Config.SkillImage.BaseTemplateID)
