@@ -80,9 +80,14 @@ func configHasSkillSnapshot(cfg *types.TenantSandboxConfig) bool {
 }
 
 // skillRetargetWouldChange reports edits that would retarget the environment
-// a skill snapshot is built from: identity, spawn template, Cube DNS, or the
-// desktop/CLI base bit. Flipping DesktopEnabled changes the image generation
-// skills were stacked on, so installed skills must be rebuilt.
+// a skill snapshot is built from: identity, spawn template, Cube DNS, the
+// desktop/CLI base bit, or the resolved network policy. Flipping DesktopEnabled
+// changes the image generation skills were stacked on, so installed skills must
+// be rebuilt. A network edit counts too: install instances boot the snapshot's
+// saved creation parameters, and CubeSandbox merges network config append-only
+// (booleans override, deny/allow lists accumulate), so a saved policy change —
+// for example turning DenyEgressByDefault off — would still leave every new
+// install instance on the old deny-all.
 func skillRetargetWouldChange(stored, merged *types.TenantSandboxConfig) bool {
 	if SandboxIdentityChanged(stored, merged) {
 		return true
@@ -93,7 +98,17 @@ func skillRetargetWouldChange(stored, merged *types.TenantSandboxConfig) bool {
 	if desktopEnabledOf(stored) != desktopEnabledOf(merged) {
 		return true
 	}
-	return !sameStrings(cubeDNSServers(stored), cubeDNSServers(merged))
+	if !sameStrings(cubeDNSServers(stored), cubeDNSServers(merged)) {
+		return true
+	}
+	return !sandbox.SameResolvedNetworkPolicy(networkPolicyOf(stored), networkPolicyOf(merged))
+}
+
+func networkPolicyOf(cfg *types.TenantSandboxConfig) *types.SandboxNetworkPolicy {
+	if cfg == nil {
+		return nil
+	}
+	return cfg.Network
 }
 
 func desktopEnabledOf(cfg *types.TenantSandboxConfig) bool {
@@ -143,8 +158,9 @@ func sameStrings(a, b []string) bool {
 }
 
 // skillSnapshotBlocksConnectionChange reports edits that would retarget the
-// environment a skill snapshot was built from: identity, spawn template, or
-// Cube DNS (which only applies if the template is rebuilt).
+// environment a skill snapshot was built from: identity, spawn template,
+// Cube DNS (which only applies if the template is rebuilt), or the resolved
+// network policy.
 func skillSnapshotBlocksConnectionChange(stored, merged *types.TenantSandboxConfig) bool {
 	return configHasSkillSnapshot(stored) && skillRetargetWouldChange(stored, merged)
 }

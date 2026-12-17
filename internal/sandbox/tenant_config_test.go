@@ -938,3 +938,91 @@ func TestResolveEffectiveConfigRequiresDeploymentOptInForStoredPrivateConfig(t *
 	_, err := ResolveEffectiveConfig(&types.TenantSandboxConfig{AllowPrivateEndpoints: true}, globalTestConfig())
 	require.ErrorIs(t, err, ErrUnsafeOutboundURL)
 }
+
+// SameResolvedNetworkPolicy must judge by what a sandbox actually receives:
+// spellings that resolve identically are no-ops, while any edit that reaches
+// the wire — including the deny switch this file's policy translation
+// materialises — is a change.
+func TestSameResolvedNetworkPolicy(t *testing.T) {
+	cases := []struct {
+		name string
+		a, b *types.SandboxNetworkPolicy
+		want bool
+	}{
+		{
+			name: "both nil",
+			want: true,
+		},
+		{
+			name: "nil vs empty",
+			b:    &types.SandboxNetworkPolicy{},
+			want: true,
+		},
+		{
+			name: "allowPublicInbound never resolves",
+			a:    &types.SandboxNetworkPolicy{AllowPublicInbound: true},
+			b:    &types.SandboxNetworkPolicy{},
+			want: true,
+		},
+		{
+			name: "deny switch flip",
+			a:    &types.SandboxNetworkPolicy{DenyEgressByDefault: true},
+			b:    &types.SandboxNetworkPolicy{},
+			want: false,
+		},
+		{
+			name: "non-canonical /0 spelling is the same deny-all",
+			a:    &types.SandboxNetworkPolicy{DenyEgressByDefault: true},
+			b:    &types.SandboxNetworkPolicy{DenyEgressByDefault: true, DenyOut: []string{"1.2.3.4/0"}},
+			want: true,
+		},
+		{
+			name: "deny list edit",
+			a:    &types.SandboxNetworkPolicy{DenyOut: []string{"10.0.0.0/8"}},
+			b:    &types.SandboxNetworkPolicy{DenyOut: []string{"10.0.0.0/8", "10.1.0.0/16"}},
+			want: false,
+		},
+		{
+			name: "allow list edit",
+			a:    &types.SandboxNetworkPolicy{DenyEgressByDefault: true, AllowOut: []string{"pypi.org"}},
+			b:    &types.SandboxNetworkPolicy{DenyEgressByDefault: true, AllowOut: []string{"npmjs.org"}},
+			want: false,
+		},
+		{
+			name: "cube rule host edit",
+			a:    &types.SandboxNetworkPolicy{CubeRules: []types.CubeEgressRule{{Name: "r", Host: "a.example.com"}}},
+			b:    &types.SandboxNetworkPolicy{CubeRules: []types.CubeEgressRule{{Name: "r", Host: "b.example.com"}}},
+			want: false,
+		},
+		{
+			name: "cube rule deny flip",
+			a:    &types.SandboxNetworkPolicy{CubeRules: []types.CubeEgressRule{{Name: "r", Host: "a.example.com"}}},
+			b: &types.SandboxNetworkPolicy{CubeRules: []types.CubeEgressRule{
+				{Name: "r", Host: "a.example.com", Deny: true},
+			}},
+			want: false,
+		},
+		{
+			name: "cube rule unchanged",
+			a:    &types.SandboxNetworkPolicy{CubeRules: []types.CubeEgressRule{{Name: "r", Host: "a.example.com"}}},
+			b:    &types.SandboxNetworkPolicy{CubeRules: []types.CubeEgressRule{{Name: "r", Host: "a.example.com"}}},
+			want: true,
+		},
+		{
+			name: "e2b header secret rotation",
+			a: &types.SandboxNetworkPolicy{E2BHostRules: []types.E2BHostRule{
+				{Host: "pypi.org", Headers: map[string]string{"Authorization": "one"}},
+			}},
+			b: &types.SandboxNetworkPolicy{E2BHostRules: []types.E2BHostRule{
+				{Host: "pypi.org", Headers: map[string]string{"Authorization": "two"}},
+			}},
+			want: false,
+		},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			require.Equal(t, tc.want, SameResolvedNetworkPolicy(tc.a, tc.b))
+			require.Equal(t, tc.want, SameResolvedNetworkPolicy(tc.b, tc.a))
+		})
+	}
+}

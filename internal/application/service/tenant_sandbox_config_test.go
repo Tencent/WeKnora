@@ -1066,6 +1066,101 @@ func TestUpdateRefusesDNSChangeWhenSkillSnapshotExists(t *testing.T) {
 	require.Nil(t, repo.updated)
 }
 
+// A deny-by-default config whose snapshot already exists must refuse the flip
+// to public egress: install instances boot the snapshot's saved creation
+// parameters and CubeSandbox merges network config append-only, so the saved
+// change would silently leave every new install instance on the old deny-all.
+func TestUpdateRefusesNetworkPolicyChangeWhenSkillSnapshotExists(t *testing.T) {
+	t.Setenv("SYSTEM_AES_KEY", strings.Repeat("k", 32))
+	stored := cubeCfg("key-a", "https://203.0.113.10", "https://203.0.113.11", "cube.app")
+	stored.Cube.TemplateID = "tpl-1"
+	stored.Network = &types.SandboxNetworkPolicy{DenyEgressByDefault: true}
+	stored.SkillImage = &types.SkillImageConfig{SnapshotID: "snap-1"}
+	repo := &fakeConfigRepo{entity: &types.TenantSandboxConfigEntity{
+		ID:          "cfg-a",
+		TenantID:    7,
+		Name:        "prod",
+		SandboxType: "cube",
+		Config:      stored,
+	}}
+	svc := newTestConfigService(t, repo, &stubProviderClient{}, stubAgentRepo{})
+
+	next := cubeCfg("key-a", "https://203.0.113.10", "https://203.0.113.11", "cube.app")
+	next.Cube.TemplateID = "tpl-1"
+	next.Network = &types.SandboxNetworkPolicy{DenyEgressByDefault: false}
+	_, err := svc.Update(context.Background(), 7, "cfg-a", UpdateSandboxConfigInput{
+		Name:   "prod",
+		Config: next,
+	})
+	require.ErrorIs(t, err, ErrSkillSnapshotBlocksTemplateChange)
+	require.Nil(t, repo.updated)
+}
+
+// The same refusal applies while an install is still running: that install is
+// about to mint a snapshot from the current environment, and a policy edit
+// under it would split the environment the snapshot claims to capture.
+func TestUpdateRefusesNetworkPolicyChangeWhileSkillIsInstalling(t *testing.T) {
+	t.Setenv("SYSTEM_AES_KEY", strings.Repeat("k", 32))
+	stored := e2bCfg("key-a", "https://api.e2b.app", "e2b.app", "t1", 300)
+	stored.Network = &types.SandboxNetworkPolicy{DenyEgressByDefault: true}
+	repo := &fakeConfigRepo{entity: &types.TenantSandboxConfigEntity{
+		ID:          "cfg-a",
+		TenantID:    7,
+		Name:        "prod",
+		SandboxType: "e2b",
+		Config:      stored,
+	}}
+	svc := newTestConfigService(t, repo, &stubProviderClient{}, stubAgentRepo{})
+	svc.skills = &deleteSkillStore{skills: []*types.TenantSkillEntity{{
+		ID: "sk-1", TenantID: 7, SandboxConfigID: "cfg-a",
+		Status: types.SkillStatusInstalling,
+	}}}
+
+	next := e2bCfg("key-a", "https://api.e2b.app", "e2b.app", "t1", 300)
+	next.Network = &types.SandboxNetworkPolicy{DenyOut: []string{"203.0.113.0/24"}}
+	_, err := svc.Update(context.Background(), 7, "cfg-a", UpdateSandboxConfigInput{
+		Name:   "prod",
+		Config: next,
+	})
+	require.ErrorIs(t, err, ErrSkillSnapshotBlocksTemplateChange)
+	require.Nil(t, repo.updated)
+}
+
+// An edit that keeps the resolved network policy identical must not be caught
+// by the new guard: spellings that resolve the same (an ignored
+// AllowPublicInbound, a /0 deny entry) are no-ops for the sandbox.
+func TestUpdateAllowsEditWhenNetworkPolicyResolvesSame(t *testing.T) {
+	t.Setenv("SYSTEM_AES_KEY", strings.Repeat("k", 32))
+	stored := e2bCfg("key-a", "https://api.e2b.app", "e2b.app", "t1", 300)
+	stored.Network = &types.SandboxNetworkPolicy{
+		DenyEgressByDefault: true,
+		AllowOut:            []string{"pypi.org"},
+	}
+	stored.SkillImage = &types.SkillImageConfig{SnapshotID: "snap-1"}
+	repo := &fakeConfigRepo{entity: &types.TenantSandboxConfigEntity{
+		ID:          "cfg-a",
+		TenantID:    7,
+		Name:        "prod",
+		SandboxType: "e2b",
+		Config:      stored,
+	}}
+	svc := newTestConfigService(t, repo, &stubProviderClient{}, stubAgentRepo{})
+
+	next := e2bCfg("key-a", "https://api.e2b.app", "e2b.app", "t1", 900)
+	next.Network = &types.SandboxNetworkPolicy{
+		DenyEgressByDefault: true,
+		AllowOut:            []string{"pypi.org"},
+		AllowPublicInbound:  true,
+	}
+	updated, err := svc.Update(context.Background(), 7, "cfg-a", UpdateSandboxConfigInput{
+		Name:   "prod",
+		Config: next,
+	})
+	require.NoError(t, err)
+	require.NotNil(t, updated)
+	require.Equal(t, []string{"get", "write"}, repo.events)
+}
+
 func TestUpdateRefusesPrivateEndpointChangeWhenSkillSnapshotExists(t *testing.T) {
 	t.Setenv("WEKNORA_SANDBOX_ALLOW_PRIVATE_ENDPOINTS", "true")
 	t.Setenv("SYSTEM_AES_KEY", strings.Repeat("k", 32))

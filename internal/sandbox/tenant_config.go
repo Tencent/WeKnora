@@ -22,7 +22,9 @@ package sandbox
 import (
 	"errors"
 	"fmt"
+	"maps"
 	"os"
+	"slices"
 	"strings"
 	"time"
 
@@ -398,6 +400,78 @@ func resolveNetworkPolicy(stored *types.SandboxNetworkPolicy) RemoteNetworkPolic
 		policy.E2BHostRules = append(policy.E2BHostRules, converted)
 	}
 	return policy
+}
+
+// SameResolvedNetworkPolicy reports whether two stored policies resolve to the
+// same provider-facing policy. Skill snapshots boot from the creation
+// parameters captured when they were built, so a config row must keep matching
+// its snapshot's network environment for as long as the snapshot exists — this
+// is the comparison that guards that lockstep (see
+// skillRetargetWouldChange).
+//
+// It compares the resolved form, not the stored fields, so spellings that
+// never reach a sandbox do not read as changes: AllowPublicInbound is dropped
+// at resolve, DenyEgressByDefault matters only through the deny-all entry it
+// materialises, and any IPv4 /0 canonicalises onto 0.0.0.0/0. Everything that
+// does reach the sandbox counts — the egress switch, the canonical deny list,
+// allow entries, L7 rules and injected credentials. Entries are compared in
+// stored order: a reorder is an edit, and providers merge these lists
+// append-only, so the saved order is what new instances actually get.
+func SameResolvedNetworkPolicy(a, b *types.SandboxNetworkPolicy) bool {
+	x := resolveNetworkPolicy(a)
+	y := resolveNetworkPolicy(b)
+	if !sameResolvedBool(x.AllowInternetAccess, y.AllowInternetAccess) ||
+		!sameResolvedBool(x.AllowPublicTraffic, y.AllowPublicTraffic) {
+		return false
+	}
+	if !slices.Equal(x.AllowOut, y.AllowOut) || !slices.Equal(x.DenyOut, y.DenyOut) {
+		return false
+	}
+	if len(x.CubeRules) != len(y.CubeRules) {
+		return false
+	}
+	for i := range x.CubeRules {
+		if !sameResolvedCubeRule(x.CubeRules[i], y.CubeRules[i]) {
+			return false
+		}
+	}
+	if len(x.E2BHostRules) != len(y.E2BHostRules) {
+		return false
+	}
+	for i := range x.E2BHostRules {
+		if x.E2BHostRules[i].Host != y.E2BHostRules[i].Host ||
+			!maps.Equal(x.E2BHostRules[i].Headers, y.E2BHostRules[i].Headers) {
+			return false
+		}
+	}
+	return true
+}
+
+// sameResolvedBool compares resolved switches, which resolveNetworkPolicy
+// always materialises; the nil branch only keeps a hand-built policy honest.
+func sameResolvedBool(a, b *bool) bool {
+	if a == nil || b == nil {
+		return a == b
+	}
+	return *a == *b
+}
+
+func sameResolvedCubeRule(a, b RemoteCubeEgressRule) bool {
+	if a.Name != b.Name || a.Scheme != b.Scheme || a.SNI != b.SNI ||
+		a.Host != b.Host || a.Path != b.Path || a.Allow != b.Allow || a.Audit != b.Audit {
+		return false
+	}
+	if !slices.Equal(a.Methods, b.Methods) || len(a.Inject) != len(b.Inject) {
+		return false
+	}
+	for i := range a.Inject {
+		if a.Inject[i].Header != b.Inject[i].Header ||
+			a.Inject[i].Secret != b.Inject[i].Secret ||
+			a.Inject[i].Format != b.Inject[i].Format {
+			return false
+		}
+	}
+	return true
 }
 
 // applyDockerNetworkPolicy maps docker.network_mode=none onto the resolved
