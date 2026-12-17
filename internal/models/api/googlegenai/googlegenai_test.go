@@ -3,6 +3,7 @@ package googlegenai
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"io"
 	"net/http"
 	"net/http/httptest"
@@ -468,15 +469,32 @@ func TestChatDecodesResponse(t *testing.T) {
 func TestChatErrors(t *testing.T) {
 	t.Setenv("SSRF_WHITELIST", "127.0.0.1")
 	cases := []struct {
-		name string
-		body string
-		want string
+		name       string
+		body       string
+		want       string
+		wantStatus int
+		wantEmpty  bool
 	}{
 		{
 			"error payload", `{"error": {"code": 400, "message": "bad request", "status": "INVALID_ARGUMENT"}}`,
-			"API error: bad request",
+			"API error: bad request", 400, false,
 		},
-		{"blocked prompt", `{"promptFeedback": {"blockReason": "SAFETY"}}`, "blocked: SAFETY"},
+		{
+			"error without message preserves code and status",
+			`{"error": {"code": 500, "status": "INTERNAL"}}`,
+			"API error (code 500): INTERNAL", 500, false,
+		},
+		{
+			"top-level gateway auth error is not ErrEmptyResponse",
+			`{"code": 401, "msg": "invalid api key"}`,
+			"API error (code 401): invalid api key", 401, false,
+		},
+		{"blocked prompt", `{"promptFeedback": {"blockReason": "SAFETY"}}`, "blocked: SAFETY", 0, false},
+		{
+			"empty candidates",
+			`{"candidates": [], "responseId": "resp-1"}`,
+			`no response from API: {"candidates":[],"responseId":"resp-1"}`, 0, true,
+		},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
@@ -488,6 +506,15 @@ func TestChatErrors(t *testing.T) {
 			_, err := client.Chat(context.Background(), []api.Message{{Role: "user", Content: "hi"}}, nil)
 			if err == nil || err.Error() != tc.want {
 				t.Fatalf("err = %v, want %q", err, tc.want)
+			}
+			if errors.Is(err, api.ErrEmptyResponse) != tc.wantEmpty {
+				t.Fatalf("errors.Is(err, ErrEmptyResponse) = %v, want %v", !tc.wantEmpty, tc.wantEmpty)
+			}
+			var gwErr *api.GatewayError
+			if tc.wantStatus > 0 {
+				if !errors.As(err, &gwErr) || gwErr.HTTPStatus != tc.wantStatus {
+					t.Fatalf("GatewayError = %+v, want HTTPStatus %d", gwErr, tc.wantStatus)
+				}
 			}
 		})
 	}

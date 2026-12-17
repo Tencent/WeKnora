@@ -516,10 +516,11 @@ func (s *ImageMultimodalService) processImage(
 		return handleErr
 	}
 
-	if out[keyOCRResult] == "failed" {
-		// Some content exists (a valid caption was persisted) — the failure
-		// is recorded on the .ocr subspan and the outcome, and the image
-		// stays a success at the task level (#4132).
+	if extractionFailed {
+		// Some content exists (e.g. a valid caption when OCR failed, or valid
+		// OCR text when caption/observation failed) — the failure is recorded
+		// on the failed subspan and the outcome, and the image stays a success
+		// at the task level (#4132).
 		out[keyOutcome] = outcomePartialFailure
 	}
 
@@ -730,6 +731,12 @@ func isPermanentVLMFailure(err error) bool {
 		case httpErr.StatusCode >= 400:
 			return true // permanent client error
 		}
+	}
+	var gwErr *api.GatewayError
+	if errors.As(err, &gwErr) && gwErr.HTTPStatus >= 400 && gwErr.HTTPStatus < 500 &&
+		gwErr.HTTPStatus != 408 && gwErr.HTTPStatus != 429 &&
+		!(gwErr.HTTPStatus == 403 && wikiGatewayThrottled(err)) {
+		return true
 	}
 	var transportErr *api.TransportError
 	if errors.As(err, &transportErr) {

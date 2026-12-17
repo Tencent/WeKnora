@@ -6,8 +6,11 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"net/http"
+	"net/http/httptest"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"testing"
 
 	"github.com/Tencent/WeKnora/internal/agent/compaction"
@@ -15,9 +18,11 @@ import (
 	"github.com/Tencent/WeKnora/internal/event"
 	"github.com/Tencent/WeKnora/internal/modelcontext"
 	"github.com/Tencent/WeKnora/internal/models/api"
+	"github.com/Tencent/WeKnora/internal/models/api/openaicompletions"
 	"github.com/Tencent/WeKnora/internal/models/chat"
 	"github.com/Tencent/WeKnora/internal/sandbox"
 	"github.com/Tencent/WeKnora/internal/types"
+	"github.com/Tencent/WeKnora/internal/utils"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
@@ -1254,6 +1259,8 @@ func TestIsTransientErrorClassification(t *testing.T) {
 		{"stream text with status", errors.New("LLM stream error: upstream returned 502"), true},
 		{"stream text with longer number", errors.New("LLM stream error: max_tokens must be <= 5000"), false},
 		{"stream ended early", fmt.Errorf("LLM stream error: %s", types.StreamEndedEarlyError), true},
+		{"empty choices sentinel", fmt.Errorf("%w: %s", api.ErrEmptyResponse, `{"choices":[]}`), true},
+		{"empty choices text", errors.New("LLM call failed: no response from API"), true},
 		{"invalid key", errors.New("LLM stream error: invalid api key"), false},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
@@ -1307,4 +1314,94 @@ func TestRoutedStreamIsNotReplayedAfterOutput(t *testing.T) {
 	_, err := engine.streamLLMToEventBus(t.Context(), nil, nil, nil)
 	require.Error(t, err)
 	require.False(t, isTransientError(err))
+}
+
+func TestCallLLMWithRetryHTTPStreamGatewayErrors(t *testing.T) {
+	utils.SetSSRFWhitelistFromRaw("127.0.0.1")
+	t.Cleanup(utils.ResetSSRFWhitelistForTest)
+
+	newHTTPModel := func(t *testing.T, handler http.HandlerFunc) chat.Chat {
+		t.Helper()
+		srv := httptest.NewServer(handler)
+		t.Cleanup(srv.Close)
+		return openaicompletions.New(openaicompletions.Config{
+			Endpoint: api.Endpoint{BaseURL: srv.URL, Model: "fixture", ModelID: "fixture", Client: srv.Client()},
+			Settings: api.DefaultOpenAICompletions(),
+		})
+	}
+
+	t.Run("retries SSE gateway throttling and recovers", func(t *testing.T) {
+		var calls atomic.Int32
+		model := newHTTPModel(t, func(w http.ResponseWriter, _ *http.Request) {
+			w.Header().Set("Content-Type", "text/event-stream")
+			if calls.Add(1) == 1 {
+				_, _ = io.WriteString(w, "data: {\"code\":429,\"msg\":\"调用频率（qpm）超限\"}\n\n")
+				return
+			}
+			_, _ = io.WriteString(w,
+				"data: {\"choices\":[{\"delta\":{\"content\":\"ok\"},\"finish_reason\":\"stop\"}]}\n\ndata: [DONE]\n\n")
+		})
+		engine := newTestEngine(t, model)
+		msgs := []chat.Message{{Role: "user", Content: "hi"}}
+		resp, err := engine.callLLMWithRetry(context.Background(), &msgs, nil, &types.AgentState{}, "hi", 0, "s-1")
+		require.NoError(t, err)
+		require.Equal(t, "ok", resp.Content)
+		require.EqualValues(t, 2, calls.Load())
+	})
+
+	t.Run("fails fast on SSE and JSON HTTP-200 gateway 401", func(t *testing.T) {
+		for _, tc := range []struct {
+			name        string
+			contentType string
+			body        string
+		}{
+			{"sse 401", "text/event-stream", "data: {\"code\":401,\"msg\":\"invalid api key\"}\n\ndata: [DONE]\n\n"},
+			{"json 401", "application/json", `{"code":401,"msg":"invalid api key"}`},
+		} {
+			t.Run(tc.name, func(t *testing.T) {
+				var calls atomic.Int32
+				model := newHTTPModel(t, func(w http.ResponseWriter, _ *http.Request) {
+					calls.Add(1)
+					w.Header().Set("Content-Type", tc.contentType)
+					_, _ = io.WriteString(w, tc.body)
+				})
+				engine := newTestEngine(t, model)
+				msgs := []chat.Message{{Role: "user", Content: "hi"}}
+				_, err := engine.callLLMWithRetry(context.Background(), &msgs, nil, &types.AgentState{}, "hi", 0, "s-1")
+				require.Error(t, err)
+				require.Contains(t, err.Error(), "401")
+				require.EqualValues(t, 1, calls.Load())
+			})
+		}
+	})
+
+	t.Run("ErrEmptyResponse with overflow substring retries without compacting history", func(t *testing.T) {
+		var calls atomic.Int32
+		model := newHTTPModel(t, func(w http.ResponseWriter, _ *http.Request) {
+			if calls.Add(1) == 1 {
+				w.Header().Set("Content-Type", "application/json")
+				_, _ = io.WriteString(w, `{"choices":[],"note":"exceeds the context window"}`)
+				return
+			}
+			w.Header().Set("Content-Type", "text/event-stream")
+			_, _ = io.WriteString(w,
+				"data: {\"choices\":[{\"delta\":{\"content\":\"ok\"},\"finish_reason\":\"stop\"}]}\n\ndata: [DONE]\n\n")
+		})
+		engine := newTestEngine(t, model)
+		msgs := []chat.Message{
+			{Role: "system", Content: "sys"},
+			{Role: "user", Content: "first"},
+			{Role: "assistant", Content: "reply"},
+			{Role: "user", Content: "keep-intact"},
+		}
+		origLen := len(msgs)
+		resp, err := engine.callLLMWithRetry(
+			context.Background(), &msgs, nil, &types.AgentState{}, "keep-intact", 0, "s-1",
+		)
+		require.NoError(t, err)
+		require.Equal(t, "ok", resp.Content)
+		require.EqualValues(t, 2, calls.Load())
+		require.Len(t, msgs, origLen)
+		require.Equal(t, "keep-intact", msgs[origLen-1].Content)
+	})
 }

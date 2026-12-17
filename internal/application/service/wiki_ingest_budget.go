@@ -9,6 +9,7 @@ import (
 	"strings"
 
 	"github.com/Tencent/WeKnora/internal/application/repository"
+	"github.com/Tencent/WeKnora/internal/models/api"
 	"github.com/Tencent/WeKnora/internal/types"
 )
 
@@ -58,12 +59,14 @@ var wikiAuthStatus = regexp.MustCompile(
 )
 
 func wikiProviderStatus(err error) int {
-	if err == nil {
+	if err == nil || errors.Is(err, api.ErrEmptyResponse) {
 		return 0
 	}
 	var status interface{ StatusCode() int }
 	if errors.As(err, &status) {
-		return status.StatusCode()
+		if code := status.StatusCode(); code != 0 {
+			return code
+		}
 	}
 	match := wikiAuthStatus.FindString(err.Error())
 	if match == "" {
@@ -83,6 +86,13 @@ func wikiGatewayThrottled(err error) bool {
 		}
 	}
 	return false
+}
+
+func wikiRateLimitError(err error) bool {
+	if err == nil || errors.Is(err, api.ErrEmptyResponse) {
+		return false
+	}
+	return isLikelyRateLimitError(err) || wikiGatewayThrottled(err)
 }
 
 func wikiAuthorizationDenied(err error) bool {
@@ -131,8 +141,7 @@ func wikiStopReason(err error) string {
 		if wikiAuthorizationDenied(err) {
 			return "Model authorization failed. Check credentials and permissions"
 		}
-		if isLikelyRateLimitError(err) ||
-			(wikiProviderStatus(err) == http.StatusForbidden && wikiGatewayThrottled(err)) {
+		if wikiRateLimitError(err) {
 			return "Model rate limit persisted after retries"
 		}
 		return "Model request failed. Check provider availability and configuration"

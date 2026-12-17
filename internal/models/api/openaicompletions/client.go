@@ -1,9 +1,11 @@
 package openaicompletions
 
 import (
+	"bufio"
 	"bytes"
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io"
 	"net/http"
@@ -123,6 +125,35 @@ func (c *Client) ChatStream(
 		}
 	}
 
+	var streamBody io.Reader = resp.Body
+	if strings.Contains(strings.ToLower(resp.Header.Get("Content-Type")), "application/json") {
+		br := bufio.NewReader(resp.Body)
+		isJSON, peekErr := peekJSONObjectStart(br)
+		if peekErr != nil {
+			_ = resp.Body.Close()
+			cancel()
+			return nil, fmt.Errorf("create chat completion stream: read response: %w", peekErr)
+		}
+		if isJSON {
+			raw, readErr := api.ReadResponseCapped(br, 0)
+			_ = resp.Body.Close()
+			if readErr != nil {
+				cancel()
+				return nil, fmt.Errorf("create chat completion stream: read response: %w", readErr)
+			}
+			result, parseErr := c.parseResponse(bytes.TrimSpace(raw), opts)
+			cancel()
+			if parseErr != nil {
+				return nil, fmt.Errorf("create chat completion stream: %w", parseErr)
+			}
+			api.LogUsage(ctx, c.cfg.Endpoint.Model, &result.Usage)
+			return singleResponseStream(result), nil
+		}
+		// Mislabeled SSE stream: continue reading live frames from br without
+		// buffering the rest of resp.Body until EOF.
+		streamBody = br
+	}
+
 	ch := make(chan types.StreamResponse)
 	dumper := api.NewStreamPacketDumper(c.cfg.Endpoint.Model, json.RawMessage(data))
 	if dumper != nil {
@@ -135,7 +166,7 @@ func (c *Client) ChatStream(
 		if dumper != nil {
 			defer dumper.Close()
 		}
-		c.processStream(ctx, resp.Body, ch, dumper, opts)
+		c.processStream(ctx, streamBody, ch, dumper, opts)
 	}()
 	return ch, nil
 }
@@ -230,14 +261,128 @@ type rawChoice struct {
 	FinishReason string     `json:"finish_reason,omitempty"`
 }
 
+// peekJSONObjectStart reads only until the first non-whitespace byte without
+// draining the stream, so an SSE response mislabeled as application/json still
+// delivers live frames instead of waiting for EOF.
+func peekJSONObjectStart(br *bufio.Reader) (bool, error) {
+	for {
+		b, err := br.ReadByte()
+		if err != nil {
+			if errors.Is(err, io.EOF) {
+				return false, nil
+			}
+			return false, err
+		}
+		if b == ' ' || b == '\t' || b == '\r' || b == '\n' {
+			continue
+		}
+		if err := br.UnreadByte(); err != nil {
+			return false, err
+		}
+		return b == '{', nil
+	}
+}
+
+func singleResponseStream(res *types.ChatResponse) <-chan types.StreamResponse {
+	ch := make(chan types.StreamResponse, 2)
+	if res.ReasoningContent != "" {
+		ch <- types.StreamResponse{
+			ResponseType: types.ResponseTypeThinking,
+			Content:      res.ReasoningContent,
+		}
+	}
+	var data map[string]any
+	if len(res.ReasoningMetadata) > 0 {
+		data = map[string]any{"reasoning_metadata": res.ReasoningMetadata}
+	}
+	usage := res.Usage
+	ch <- types.StreamResponse{
+		ResponseType: types.ResponseTypeAnswer,
+		Content:      res.Content,
+		ToolCalls:    res.ToolCalls,
+		Data:         data,
+		FinishReason: res.FinishReason,
+		Usage:        &usage,
+		Done:         true,
+	}
+	close(ch)
+	return ch
+}
+
+type rawAPIError struct {
+	Message string
+	Type    string
+	Code    string
+}
+
+func (e *rawAPIError) UnmarshalJSON(data []byte) error {
+	*e = rawAPIError{}
+	data = bytes.TrimSpace(data)
+	if len(data) == 0 || bytes.Equal(data, []byte("null")) || bytes.Equal(data, []byte("false")) {
+		return nil
+	}
+	if bytes.Equal(data, []byte("true")) {
+		e.Message = "true"
+		return nil
+	}
+	if data[0] == '"' {
+		return json.Unmarshal(data, &e.Message)
+	}
+	if data[0] == '{' {
+		var obj map[string]any
+		if err := json.Unmarshal(data, &obj); err != nil {
+			return err
+		}
+		e.Message = firstNonEmpty(
+			api.ExtractErrorText(obj["message"]),
+			api.ExtractErrorText(obj["msg"]),
+			api.ExtractErrorText(obj["detail"]),
+		)
+		e.Type = api.ExtractErrorText(obj["type"])
+		e.Code = api.FormatGatewayCode(obj["code"])
+		return nil
+	}
+	var num float64
+	if err := json.Unmarshal(data, &num); err == nil {
+		code := api.FormatGatewayCode(num)
+		if !api.IsSuccessGatewayCode(code) {
+			e.Code = code
+		}
+		return nil
+	}
+	// Tolerate non-standard error shapes without breaking valid JSON decoding.
+	e.Message = api.FormatResponseSnippet(data)
+	return nil
+}
+
+func (e *rawAPIError) toGatewayError(prefix string) *api.GatewayError {
+	if e == nil {
+		return nil
+	}
+	msg := firstNonEmpty(e.Message, e.Type)
+	if api.IsSuccessGatewayCode(e.Code) && api.IsSuccessGatewayMessage(msg) {
+		return nil
+	}
+	code := e.Code
+	if api.IsSuccessGatewayCode(code) {
+		code = ""
+	}
+	return api.NewGatewayError(prefix, code, msg)
+}
+
+func firstNonEmpty(values ...string) string {
+	for _, v := range values {
+		if s := strings.TrimSpace(v); s != "" {
+			return s
+		}
+	}
+	return ""
+}
+
 type rawEnvelope struct {
 	Choices []rawChoice      `json:"choices"`
 	Usage   *api.OpenAIUsage `json:"usage,omitempty"`
-	Error   *struct {
-		Message string `json:"message"`
-		Type    string `json:"type"`
-		Code    any    `json:"code"`
-	} `json:"error,omitempty"`
+	Error   *rawAPIError     `json:"error,omitempty"`
 }
 
 func (c *Client) reasoningText(m rawMessage) string {
@@ -356,11 +501,17 @@ func (c *Client) parseResponse(raw []byte, opts *api.Options) (*types.ChatRespon
 	if err := json.Unmarshal(raw, &env); err != nil {
 		return nil, fmt.Errorf("decode response: %w", err)
 	}
-	if env.Error != nil && env.Error.Message != "" {
-		return nil, fmt.Errorf("API error: %s", env.Error.Message)
+	if gwErr := env.Error.toGatewayError("API error"); gwErr != nil {
+		return nil, gwErr
 	}
 	if len(env.Choices) == 0 {
-		return nil, fmt.Errorf("no response from API")
+		if gwErr := api.ParseGatewayErrorFromRaw(raw, "API error"); gwErr != nil {
+			return nil, gwErr
+		}
+		if snippet := api.FormatResponseSnippet(raw); snippet != "" {
+			return nil, fmt.Errorf("%w: %s", api.ErrEmptyResponse, snippet)
+		}
+		return nil, api.ErrEmptyResponse
 	}
 	choice := env.Choices[0]
 	content, inlineReasoning := splitThinkTags(choice.Message.Content.Text)
@@ -432,6 +583,8 @@ func (c *Client) processStream(
 	var reasoningDetails []json.RawMessage
 	toolIndexes := &streamToolIndex{}
 	dsml := &dsmlFilter{options: opts}
+	seenChoice := false
+	var lastEmptyData []byte
 
 	// flushDSML releases the held-back content and, when it carried DSML tool
 	// calls, merges them into the delta so they land before the finish chunk.
@@ -487,6 +640,14 @@ func (c *Client) processStream(
 			continue
 		}
 		if event.Done {
+			if !seenChoice {
+				if snippet := api.FormatResponseSnippet(lastEmptyData); snippet != "" {
+					assembler.Fail(ch, fmt.Errorf("%w: %s", api.ErrEmptyResponse, snippet))
+				} else {
+					assembler.Fail(ch, api.ErrEmptyResponse)
+				}
+				return
+			}
 			finish(assembler.End)
 			return
 		}
@@ -509,16 +670,22 @@ func (c *Client) processStream(
 			assembler.Fail(ch, fmt.Errorf("decode stream chunk: %w", err))
 			return
 		}
-		if env.Error != nil && env.Error.Message != "" {
-			assembler.Fail(ch, fmt.Errorf("API stream error: %s", env.Error.Message))
+		if gwErr := env.Error.toGatewayError("API stream error"); gwErr != nil {
+			assembler.Fail(ch, gwErr)
 			return
 		}
 		if env.Usage != nil {
 			assembler.SetUsage(env.Usage.ToTokenUsage(c.cfg.Settings.PromptCacheAccounting))
 		}
 		if len(env.Choices) == 0 {
+			if gwErr := api.ParseGatewayErrorFromRaw(event.Data, "API stream error"); gwErr != nil {
+				assembler.Fail(ch, gwErr)
+				return
+			}
+			lastEmptyData = append(lastEmptyData[:0], event.Data...)
 			continue
 		}
+		seenChoice = true
 		choice := env.Choices[0]
 		delta := api.Delta{
 			Reasoning:    c.reasoningText(choice.Delta),
