@@ -1041,13 +1041,16 @@ const isGraphSectionAvailable = computed(() => {
   return isGraphDatabaseEnabled.value && (props.kbInfo?.indexing_strategy?.graph_enabled || uiState.value.graphEnabled)
 })
 
-// Older KBs can use an inline connection without a registered model ID.
-// Keep the endpoint and credentials out of the document settings.
-function inlineModelName(kb: any): string {
-  const cfg = kb?.vlm_config
+// Older KBs and documents can use an inline connection without a registered
+// model ID. Keep the endpoint and credentials out of new document settings.
+function inlineModelName(kbOrOverrides: any): string {
+  const cfg = kbOrOverrides?.vlm_config
   return cfg?.base_url && cfg.model_name ? cfg.model_name : ''
 }
-const hasVisionModel = computed(() => !!(uiState.value.multimodalConfig.vllmModelId || inlineModelName(props.kbInfo)))
+const savedInlineVisionModel = ref('')
+const hasVisionModel = computed(() => !!(
+  uiState.value.multimodalConfig.vllmModelId || savedInlineVisionModel.value || inlineModelName(props.kbInfo)
+))
 const showMultimodalModelError = computed(() => uiState.value.multimodalConfig.enabled && !hasVisionModel.value)
 
 const showAsrModelError = computed(() => {
@@ -1160,7 +1163,7 @@ function getSectionNavStatus(
         return { status: t('uploadConfirm.statusOff'), statusTone: 'muted' }
       }
       return {
-        status: mm.vllmModelId ? getModelName(mm.vllmModelId) : inlineModelName(props.kbInfo),
+        status: mm.vllmModelId ? getModelName(mm.vllmModelId) : (savedInlineVisionModel.value || inlineModelName(props.kbInfo)),
       }
     }
     case 'asr': {
@@ -1286,6 +1289,7 @@ let resetRequested = false
 
 function initFromKbInfo(kb: any) {
   saved = {}
+  savedInlineVisionModel.value = ''
   resetRequested = false
   uiState.value = kb ? copySettings<UploadUIState>({
     summaryEnabled: true,
@@ -1439,6 +1443,17 @@ function buildProcessOverrides(): KnowledgeProcessOverrides {
     else delete result[key]
   }
 
+  // Switching a document with a legacy inline VLM override to a registered
+  // model (or back to the KB's registered model) drops stale inline endpoint fields.
+  const modelChanged = !sameSetting(current.vlm_config?.model_id, opened.vlm_config?.model_id)
+  if (result.vlm_config && (result.vlm_config.model_id || (modelChanged && current.vlm_config?.model_id))) {
+    const vlm = result.vlm_config as Record<string, unknown>
+    delete vlm.model_name
+    delete vlm.base_url
+    delete vlm.interface_type
+    if (!Object.keys(vlm).length) delete result.vlm_config
+  }
+
   // A parser selection replaces both spellings. An empty list explicitly
   // clears the KB rules, while removing the field restores inheritance.
   if (!sameSetting(current.parser_engine_rules, opened.parser_engine_rules) && result.chunking_config) {
@@ -1495,7 +1510,12 @@ function applyOverridesToState(overrides?: KnowledgeProcessOverrides | null) {
   if (o.image_actions) s.imageActions = mergeImageActions(o.image_actions)
   if (o.vlm_config) {
     if (o.vlm_config.enabled != null) s.multimodalConfig.enabled = o.vlm_config.enabled
-    if (o.vlm_config.model_id != null) s.multimodalConfig.vllmModelId = o.vlm_config.model_id
+    if (o.vlm_config.model_id != null) {
+      s.multimodalConfig.vllmModelId = o.vlm_config.model_id
+    } else if (inlineModelName(o)) {
+      s.multimodalConfig.vllmModelId = ''
+      savedInlineVisionModel.value = inlineModelName(o)
+    }
     if (o.vlm_config.description_language != null) s.multimodalConfig.descriptionLanguage = o.vlm_config.description_language
     if (o.vlm_config.custom_instructions != null) s.multimodalConfig.customInstructions = o.vlm_config.custom_instructions
   }

@@ -245,3 +245,47 @@ test('a configured chunk size keeps an explicit zero overlap', () => {
     assert.deepEqual(asJSON(f.vm.buildProcessOverrides()), {})
   } finally { f.dispose() }
 })
+
+test('document legacy inline VLM allows reparse confirmation and clears stale fields when switching to a registered model', () => {
+  const inlineOverride = {
+    enable_multimodel: true,
+    vlm_config: {
+      enabled: true,
+      model_name: 'legacy-vision',
+      base_url: 'https://legacy.example.com',
+      interface_type: 'openai',
+    },
+  }
+  const f = fixture({ vlm_config: { enabled: false } }, {
+    mode: 'reparse', reparsePreview: { knowledgeId: 'doc', fileName: '图谱.png', fileType: 'png' },
+  })
+  try {
+    f.vm.applyOverridesToState(inlineOverride)
+    assert.equal(f.vm.canConfirm, true)
+    f.vm.uiState.summaryEnabled = false
+    assert.deepEqual(asJSON(f.vm.buildProcessOverrides()), {
+      summary_enabled: false,
+      ...inlineOverride,
+    })
+    f.vm.handleMultimodalVLLMChange('vlm-registered')
+    assert.deepEqual(asJSON(f.vm.buildProcessOverrides()), {
+      summary_enabled: false,
+      enable_multimodel: true,
+      vlm_config: { enabled: true, model_id: 'vlm-registered' },
+    })
+  } finally { f.dispose() }
+
+  // Switching a doc's inline VLM back to the KB's registered model drops stale inline fields.
+  const f2 = fixture({ vlm_config: { enabled: true, model_id: 'kb-vlm' } }, {
+    mode: 'reparse', reparsePreview: { knowledgeId: 'doc', fileName: '图谱.png', fileType: 'png' },
+  })
+  try {
+    f2.vm.applyOverridesToState({
+      vlm_config: { model_name: 'legacy-vision', base_url: 'https://legacy.example.com', interface_type: 'openai' },
+    })
+    assert.equal(f2.vm.uiState.multimodalConfig.vllmModelId, '')
+    assert.equal(f2.vm.canConfirm, true)
+    f2.vm.handleMultimodalVLLMChange('kb-vlm')
+    assert.deepEqual(asJSON(f2.vm.buildProcessOverrides()), {})
+  } finally { f2.dispose() }
+})

@@ -126,6 +126,13 @@ func TestDocumentSettingsRoundTripAndManualPublication(t *testing.T) {
 		settings.Vision.Enabled != nil || settings.Chunking.ChunkOverlap == nil {
 		t.Fatal("lost sparse settings")
 	}
+	if settings.VLMConfig == nil || settings.VLMConfig.ModelID != "vision" ||
+		settings.ChunkingConfig == nil || settings.ChunkingConfig.ChunkOverlap != 0 ||
+		settings.ASRConfig == nil || settings.ASRConfig.Language != "zh" ||
+		settings.QuestionGenerationConfig == nil || settings.QuestionGenerationConfig.QuestionCount != 4 ||
+		settings.ExtractConfig == nil || settings.ExtractConfig.Tags == nil {
+		t.Fatalf("legacy compatibility fields not populated on unmarshal: %#v", settings)
+	}
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		var body struct {
 			Status  string         `json:"status"`

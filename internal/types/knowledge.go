@@ -286,13 +286,19 @@ func (k *Knowledge) CustomMetadataText() string {
 	return strings.Join(lines, "\n")
 }
 
-// GetMetadata returns the metadata as a map[string]string.
+// GetMetadata returns the metadata as a map[string]string, applying the same
+// sanitization as MarshalJSON so inline VLM credentials never leak into search
+// or chat reference payloads.
 func (k *Knowledge) GetMetadata() map[string]string {
 	metadata := make(map[string]string)
-	if len(k.Metadata) == 0 {
+	if k == nil || len(k.Metadata) == 0 {
 		return metadata
 	}
-	metadataMap, err := k.Metadata.Map()
+	view := k.WithDocumentOverrides()
+	if len(view.Metadata) == 0 {
+		return metadata
+	}
+	metadataMap, err := view.Metadata.Map()
 	if err != nil {
 		return nil
 	}
@@ -515,14 +521,14 @@ func (o *KnowledgeProcessOverrides) matchesUploadForm() bool {
 // ProcessOverrides returns document choices for every processing stage, including
 // retries of already queued tasks. The stored snapshot itself stays intact.
 func (k *Knowledge) ProcessOverrides() (*KnowledgeProcessOverrides, error) {
-	o, _, err := k.readProcessOverrides()
+	o, _, _, err := k.readProcessOverrides()
 	return o, err
 }
 
 // QueuedProcessOverrides retains a legacy URL opt-out stored only on the
 // job. A full form is a snapshot, so even legacy tasks inherit KB changes.
 func (k *Knowledge) QueuedProcessOverrides(p *DocumentProcessPayload) (*KnowledgeProcessOverrides, error) {
-	o, legacy, err := k.readProcessOverrides()
+	o, legacy, _, err := k.readProcessOverrides()
 	if err != nil || legacy || p.MultimodalFromDocument || (p.URL == "" && p.FileURL == "") || p.EnableMultimodel {
 		return o, err
 	}
@@ -535,19 +541,19 @@ func (k *Knowledge) QueuedProcessOverrides(p *DocumentProcessPayload) (*Knowledg
 	return o, nil
 }
 
-func (k *Knowledge) readProcessOverrides() (*KnowledgeProcessOverrides, bool, error) {
+func (k *Knowledge) readProcessOverrides() (*KnowledgeProcessOverrides, bool, bool, error) {
 	if k == nil || len(k.Metadata) == 0 {
-		return nil, false, nil
+		return nil, false, false, nil
 	}
 	var metadata struct {
 		Overrides *storedProcessOverrides `json:"process_overrides"`
 	}
 	if err := json.Unmarshal(k.Metadata, &metadata); err != nil || metadata.Overrides == nil {
-		return nil, false, err
+		return nil, false, false, err
 	}
 	o := metadata.Overrides
 	if o.Explicit {
-		return &o.KnowledgeProcessOverrides, false, nil
+		return &o.KnowledgeProcessOverrides, false, true, nil
 	}
 	if !o.matchesUploadForm() {
 		// The old writer always serialized chunk_overlap alongside separators,
@@ -564,17 +570,17 @@ func (k *Knowledge) readProcessOverrides() (*KnowledgeProcessOverrides, bool, er
 			}
 			if json.Unmarshal(k.Metadata, &old) == nil && string(old.Overrides.Chunking.Separators) == "null" {
 				c.ChunkOverlap = nil
-				return &o.KnowledgeProcessOverrides, true, nil
+				return &o.KnowledgeProcessOverrides, true, false, nil
 			}
 		}
-		return &o.KnowledgeProcessOverrides, false, nil
+		return &o.KnowledgeProcessOverrides, false, false, nil
 	}
 	// Summary and parser options (e.g. forced PDF scanning) are document-only.
 	// All other form fields copied KB defaults, including both parser rule lists.
 	return &KnowledgeProcessOverrides{
 		SummaryEnabled:        o.SummaryEnabled,
 		ParserEngineOverrides: o.ParserEngineOverrides,
-	}, true, nil
+	}, true, false, nil
 }
 
 // MarshalJSON covers single documents and lists, including upload responses.
@@ -587,9 +593,9 @@ func (k Knowledge) MarshalJSON() ([]byte, error) {
 // WithDocumentOverrides presents the same choices to the reparse dialog and
 // timeline as the worker sees. Do not rewrite history when serving a GET.
 func (k *Knowledge) WithDocumentOverrides() *Knowledge {
-	o, legacy, err := k.readProcessOverrides()
+	o, legacy, explicit, err := k.readProcessOverrides()
 	hasKey := o != nil && o.VLMConfig != nil && o.VLMConfig.APIKey != ""
-	if err == nil && !legacy && !hasKey {
+	if err == nil && !legacy && !explicit && !hasKey {
 		return k
 	}
 	if hasKey {
@@ -597,7 +603,7 @@ func (k *Knowledge) WithDocumentOverrides() *Knowledge {
 	}
 	// A malformed override cannot safely be returned as raw JSON.
 	view := *k
-	if err := view.replaceProcessOverrides(o); err != nil {
+	if err := view.replaceProcessOverrides(o, false); err != nil {
 		view.Metadata = nil
 	}
 	return &view
@@ -612,15 +618,15 @@ func (k *Knowledge) SetProcessOverrides(o *KnowledgeProcessOverrides) error {
 	// The editor can send back the same legacy model after changing a
 	// different field. Only the identical endpoint may reuse its hidden key.
 	if o == nil || o.VLMConfig == nil {
-		return k.replaceProcessOverrides(o)
+		return k.replaceProcessOverrides(o, true)
 	}
 	v := *o.VLMConfig
 	if v.APIKey != "" || v.ModelID != "" || v.ModelName == "" || v.BaseURL == "" {
-		return k.replaceProcessOverrides(o)
+		return k.replaceProcessOverrides(o, true)
 	}
 	old, err := k.ProcessOverrides()
 	if err != nil || old == nil || old.VLMConfig == nil {
-		return k.replaceProcessOverrides(o)
+		return k.replaceProcessOverrides(o, true)
 	}
 	prev := old.VLMConfig
 	if prev.ModelID == "" && prev.BaseURL == v.BaseURL &&
@@ -630,10 +636,10 @@ func (k *Knowledge) SetProcessOverrides(o *KnowledgeProcessOverrides) error {
 		next.VLMConfig = &v
 		o = &next
 	}
-	return k.replaceProcessOverrides(o)
+	return k.replaceProcessOverrides(o, true)
 }
 
-func (k *Knowledge) replaceProcessOverrides(o *KnowledgeProcessOverrides) error {
+func (k *Knowledge) replaceProcessOverrides(o *KnowledgeProcessOverrides, markExplicit bool) error {
 	var metadata map[string]json.RawMessage
 	if len(k.Metadata) > 0 {
 		if err := json.Unmarshal(k.Metadata, &metadata); err != nil {
@@ -645,7 +651,10 @@ func (k *Knowledge) replaceProcessOverrides(o *KnowledgeProcessOverrides) error 
 	}
 	delete(metadata, metadataKeyProcessOverrides)
 	if o != nil {
-		raw, err := json.Marshal(storedProcessOverrides{KnowledgeProcessOverrides: *o, Explicit: o.matchesUploadForm()})
+		raw, err := json.Marshal(storedProcessOverrides{
+			KnowledgeProcessOverrides: *o,
+			Explicit:                  markExplicit && o.matchesUploadForm(),
+		})
 		if err != nil {
 			return err
 		}

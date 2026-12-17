@@ -210,6 +210,65 @@ func (o KnowledgeProcessOverrides) MarshalJSON() ([]byte, error) {
 	return json.Marshal(plain(o))
 }
 
+// UnmarshalJSON populates both the sparse per-document fields and the legacy
+// KB-shaped struct fields so existing SDK callers keep working on read paths.
+func (o *KnowledgeProcessOverrides) UnmarshalJSON(data []byte) error {
+	type plain KnowledgeProcessOverrides
+	var p plain
+	if err := json.Unmarshal(data, &p); err != nil {
+		return err
+	}
+	*o = KnowledgeProcessOverrides(p)
+	if c := o.Chunking; c != nil {
+		legacy := &ChunkingConfig{
+			ChunkSize: c.ChunkSize, Separators: c.Separators, ParserEngineRules: c.ParserEngineRules,
+			ParentChunkSize: c.ParentChunkSize, ChildChunkSize: c.ChildChunkSize, Strategy: c.Strategy,
+			Languages: c.Languages, TableMetadataInstructions: c.TableMetadataInstructions,
+		}
+		if c.ChunkOverlap != nil {
+			legacy.ChunkOverlap = *c.ChunkOverlap
+		}
+		if c.TokenLimit != nil {
+			legacy.TokenLimit = *c.TokenLimit
+		}
+		if c.EnableParentChild != nil {
+			legacy.EnableParentChild = *c.EnableParentChild
+		}
+		o.ChunkingConfig = legacy
+	}
+	if c := o.Vision; c != nil {
+		legacy := &VLMConfig{ModelID: c.ModelID}
+		if c.Enabled != nil {
+			legacy.Enabled = *c.Enabled
+		}
+		o.VLMConfig = legacy
+	}
+	if c := o.Audio; c != nil {
+		legacy := &ASRConfig{ModelID: c.ModelID, Language: c.Language}
+		if c.Enabled != nil {
+			legacy.Enabled = *c.Enabled
+		}
+		o.ASRConfig = legacy
+	}
+	if c := o.Questions; c != nil {
+		legacy := &QuestionGenerationConfig{QuestionCount: c.QuestionCount}
+		if c.Enabled != nil {
+			legacy.Enabled = *c.Enabled
+		}
+		o.QuestionGenerationConfig = legacy
+	}
+	if c := o.Extraction; c != nil {
+		legacy := &ExtractConfig{
+			Text: c.Text, Tags: c.Tags, Nodes: c.Nodes, Relations: c.Relations,
+		}
+		if c.Enabled != nil {
+			legacy.Enabled = *c.Enabled
+		}
+		o.ExtractConfig = legacy
+	}
+	return nil
+}
+
 // CreateKnowledgeFromFile creates a knowledge entry from a local file path
 // Parameters:
 //   - knowledgeBaseID: The ID of the knowledge base
