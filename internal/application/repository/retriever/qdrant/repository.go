@@ -1,9 +1,11 @@
 package qdrant
 
 import (
+	"cmp"
 	"context"
 	"errors"
 	"fmt"
+	"slices"
 	"strconv"
 	"strings"
 	"unicode/utf8"
@@ -770,7 +772,8 @@ func (q *qdrantRepository) KeywordsRetrieve(ctx context.Context,
 	params types.RetrieveParams,
 ) ([]*types.RetrieveResult, error) {
 	log := logger.GetLogger(ctx)
-	log.Infof("[Qdrant] Performing keywords retrieval with query: %s, topK: %d", params.Query, params.TopK)
+	log.Infof("[Qdrant] Performing keywords retrieval with query: %s, topK: %d, threshold: %.4f",
+		params.Query, params.TopK, params.Threshold)
 
 	// Get all collections that match our base name pattern
 	collections, err := q.client.ListCollections(ctx)
@@ -780,7 +783,6 @@ func (q *qdrantRepository) KeywordsRetrieve(ctx context.Context,
 	}
 
 	var allResults []*types.IndexWithScore
-	limit := uint32(params.TopK)
 	// A batch where every matching collection failed must not be reported as
 	// "no matches": the caller cannot tell a genuine zero-hit search apart from
 	// a search that never ran. Count both sides and fail loudly when the search
@@ -806,6 +808,24 @@ func (q *qdrantRepository) KeywordsRetrieve(ctx context.Context,
 
 		filter := q.getBaseFilter(params)
 
+		// idf needs the size of the retrieved scope: count the points under
+		// the base filter alone (the KB / document scope), before the
+		// text-match conditions below narrow it down to the candidate set.
+		// One filtered Count RPC per collection and no payloads — negligible
+		// next to the full-payload candidate scroll that follows (#7050).
+		exactCount := true
+		totalPoints, err := q.client.Count(ctx, &qdrant.CountPoints{
+			CollectionName: collectionName,
+			Filter:         &qdrant.Filter{Must: filter.Must, MustNot: filter.MustNot},
+			Exact:          &exactCount,
+		})
+		if err != nil {
+			failedCollections++
+			lastFailedErr = err
+			log.Warnf("[Qdrant] Failed to count scoped points in %s: %v", collectionName, err)
+			continue
+		}
+
 		// Build should conditions for each token (OR logic)
 		// This allows matching documents that contain any of the query tokens
 		if len(queryTokens) > 0 {
@@ -821,12 +841,7 @@ func (q *qdrantRepository) KeywordsRetrieve(ctx context.Context,
 
 		log.Debugf("[Qdrant] Searching in collection %s with %d should conditions", collectionName, len(filter.Should))
 
-		scrollResult, err := q.client.Scroll(ctx, &qdrant.ScrollPoints{
-			CollectionName: collectionName,
-			Filter:         filter,
-			Limit:          &limit,
-			WithPayload:    qdrant.NewWithPayload(true),
-		})
+		scrollResult, err := q.scrollKeywordCandidates(ctx, collectionName, filter)
 		if err != nil {
 			failedCollections++
 			lastFailedErr = err
@@ -834,9 +849,16 @@ func (q *qdrantRepository) KeywordsRetrieve(ctx context.Context,
 			continue
 		}
 
-		log.Debugf("[Qdrant] Found %d results in collection %s", len(scrollResult), collectionName)
+		log.Debugf("[Qdrant] Found %d candidate points in collection %s", len(scrollResult), collectionName)
 
-		for _, point := range scrollResult {
+		// Scroll returns matches in point-ID order with no score, so every
+		// candidate is ranked locally with BM25, idf-weighted over this
+		// collection's scoped point count (#7050). Scores keep the raw BM25
+		// scale the other keyword engines emit — corpus-wide idf puts ordinary
+		// hits above 1, so the keyword-only rescale downstream behaves as
+		// designed; RRF consumes the resulting ranks.
+		scores := newKeywordScorer(queryTokens, params.Query, float64(totalPoints)).score(scrollResult)
+		for i, point := range scrollResult {
 			payload := point.Payload
 			embedding := &QdrantVectorEmbeddingWithScore{
 				QdrantVectorEmbedding: QdrantVectorEmbedding{
@@ -848,7 +870,7 @@ func (q *qdrantRepository) KeywordsRetrieve(ctx context.Context,
 					KnowledgeBaseID: payload[fieldKnowledgeBaseID].GetStringValue(),
 					TagID:           payload[fieldTagID].GetStringValue(),
 				},
-				Score: 1.0,
+				Score: scores[i],
 			}
 
 			pointID := point.Id.GetUuid()
@@ -865,6 +887,38 @@ func (q *qdrantRepository) KeywordsRetrieve(ctx context.Context,
 			matchedCollections,
 			lastFailedErr,
 		)
+	}
+
+	// Each collection's pool is ranked by its own BM25 model, so the
+	// combined list is re-sorted before the global TopK cut; otherwise an
+	// earlier collection can crowd out better matches from later collections
+	// (the same rule the Milvus keyword search applies).
+	slices.SortStableFunc(allResults, func(a, b *types.IndexWithScore) int {
+		if a.Score > b.Score {
+			return -1
+		}
+		if a.Score < b.Score {
+			return 1
+		}
+		return cmp.Compare(a.ChunkID, b.ChunkID)
+	})
+
+	// keyword_threshold filters on the relevance score (raw BM25 with
+	// corpus-wide idf, the same min_score semantics the OpenSearch keyword
+	// search applies); it used to be inert because every hit carried the
+	// constant 1.0 (#7050).
+	if params.Threshold > 0 {
+		kept := allResults[:0]
+		for _, r := range allResults {
+			if r.Score >= params.Threshold {
+				kept = append(kept, r)
+			}
+		}
+		if dropped := len(allResults) - len(kept); dropped > 0 {
+			log.Infof("[Qdrant] keyword_threshold %.4f dropped %d of %d keyword hits",
+				params.Threshold, dropped, len(allResults))
+		}
+		allResults = kept
 	}
 
 	// Limit results to topK
