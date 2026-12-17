@@ -17,6 +17,7 @@ import (
 	"net/url"
 	"os"
 	"path/filepath"
+	"reflect"
 	"strconv"
 	"strings"
 	"time"
@@ -117,6 +118,10 @@ type KnowledgeProcessOverrides struct {
 	ImagePipeline       *string             `json:"image_pipeline,omitempty"`
 	ImagePipelineParams json.RawMessage     `json:"image_pipeline_params,omitempty"`
 	ImageActions        json.RawMessage     `json:"image_actions,omitempty"`
+
+	// rawDecoded keeps the decoded payload so MarshalJSON can detect when a
+	// legacy caller edited ChunkingConfig/VLMConfig/... after json.Unmarshal.
+	rawDecoded json.RawMessage
 }
 
 // DocumentASR inherits the KB switch when only language or model changes.
@@ -175,6 +180,29 @@ type DocumentVision struct {
 // call must not start pinning a zero overlap after a server upgrade.
 func (o KnowledgeProcessOverrides) MarshalJSON() ([]byte, error) {
 	type plain KnowledgeProcessOverrides
+	if len(o.rawDecoded) > 0 {
+		var base KnowledgeProcessOverrides
+		if err := base.unmarshalDecoded(o.rawDecoded); err == nil {
+			if reflect.DeepEqual(o.Chunking, base.Chunking) &&
+				!reflect.DeepEqual(o.ChunkingConfig, base.ChunkingConfig) {
+				o.Chunking = nil
+			}
+			if reflect.DeepEqual(o.Vision, base.Vision) && !reflect.DeepEqual(o.VLMConfig, base.VLMConfig) {
+				o.Vision = nil
+			}
+			if reflect.DeepEqual(o.Audio, base.Audio) && !reflect.DeepEqual(o.ASRConfig, base.ASRConfig) {
+				o.Audio = nil
+			}
+			if reflect.DeepEqual(o.Questions, base.Questions) &&
+				!reflect.DeepEqual(o.QuestionGenerationConfig, base.QuestionGenerationConfig) {
+				o.Questions = nil
+			}
+			if reflect.DeepEqual(o.Extraction, base.Extraction) &&
+				!reflect.DeepEqual(o.ExtractConfig, base.ExtractConfig) {
+				o.Extraction = nil
+			}
+		}
+	}
 	chunking := o.Chunking
 	if c := o.ChunkingConfig; chunking == nil && c != nil {
 		chunking = &DocumentChunking{
@@ -213,6 +241,14 @@ func (o KnowledgeProcessOverrides) MarshalJSON() ([]byte, error) {
 // UnmarshalJSON populates both the sparse per-document fields and the legacy
 // KB-shaped struct fields so existing SDK callers keep working on read paths.
 func (o *KnowledgeProcessOverrides) UnmarshalJSON(data []byte) error {
+	if err := o.unmarshalDecoded(data); err != nil {
+		return err
+	}
+	o.rawDecoded = append(json.RawMessage(nil), data...)
+	return nil
+}
+
+func (o *KnowledgeProcessOverrides) unmarshalDecoded(data []byte) error {
 	type plain KnowledgeProcessOverrides
 	var p plain
 	if err := json.Unmarshal(data, &p); err != nil {

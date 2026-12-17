@@ -169,4 +169,23 @@ func TestDocumentSettingsRoundTripAndManualPublication(t *testing.T) {
 	}); err == nil {
 		t.Fatal("silently created a draft")
 	}
+
+	// Legacy SDK callers editing decoded legacy fields must not have edits discarded.
+	var edited KnowledgeProcessOverrides
+	if err := json.Unmarshal([]byte(raw), &edited); err != nil {
+		t.Fatal(err)
+	}
+	edited.VLMConfig.ModelID = "updated-vision"
+	encoded, err := json.Marshal(edited)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var got map[string]any
+	if err := json.Unmarshal(encoded, &got); err != nil {
+		t.Fatal(err)
+	}
+	vlm, _ := got["vlm_config"].(map[string]any)
+	if vlm["model_id"] != "updated-vision" {
+		t.Fatalf("legacy field edit discarded after unmarshal: %s", encoded)
+	}
 }

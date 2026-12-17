@@ -275,6 +275,24 @@ test('document legacy inline VLM allows reparse confirmation and clears stale fi
     })
   } finally { f.dispose() }
 
+  // Explicit empty model_id alongside a valid inline endpoint must also allow confirmation.
+  const fEmpty = fixture({ vlm_config: { enabled: false } }, {
+    mode: 'reparse', reparsePreview: { knowledgeId: 'doc', fileName: '图谱.png', fileType: 'png' },
+  })
+  try {
+    fEmpty.vm.applyOverridesToState({
+      enable_multimodel: true,
+      vlm_config: {
+        enabled: true,
+        model_id: '',
+        model_name: 'legacy-vision',
+        base_url: 'https://legacy.example.com',
+        interface_type: 'openai',
+      },
+    })
+    assert.equal(fEmpty.vm.canConfirm, true)
+  } finally { fEmpty.dispose() }
+
   // Switching a doc's inline VLM back to the KB's registered model drops stale inline fields.
   const f2 = fixture({ vlm_config: { enabled: true, model_id: 'kb-vlm' } }, {
     mode: 'reparse', reparsePreview: { knowledgeId: 'doc', fileName: '图谱.png', fileType: 'png' },

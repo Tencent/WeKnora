@@ -1510,11 +1510,13 @@ function applyOverridesToState(overrides?: KnowledgeProcessOverrides | null) {
   if (o.image_actions) s.imageActions = mergeImageActions(o.image_actions)
   if (o.vlm_config) {
     if (o.vlm_config.enabled != null) s.multimodalConfig.enabled = o.vlm_config.enabled
-    if (o.vlm_config.model_id != null) {
+    if (o.vlm_config.model_id) {
       s.multimodalConfig.vllmModelId = o.vlm_config.model_id
     } else if (inlineModelName(o)) {
       s.multimodalConfig.vllmModelId = ''
       savedInlineVisionModel.value = inlineModelName(o)
+    } else if (o.vlm_config.model_id != null) {
+      s.multimodalConfig.vllmModelId = o.vlm_config.model_id
     }
     if (o.vlm_config.description_language != null) s.multimodalConfig.descriptionLanguage = o.vlm_config.description_language
     if (o.vlm_config.custom_instructions != null) s.multimodalConfig.customInstructions = o.vlm_config.custom_instructions
