@@ -809,9 +809,10 @@ func (s *knowledgeService) UpdateFAQEntryFieldsBatch(ctx context.Context,
 				}
 				if chunk.TagID != newTagID {
 					chunk.TagID = newTagID
-					tagUpdates[chunk.ID] = newTagID
 					needUpdate = true
 				}
+				// A previous attempt may have saved the tag but failed to update the index.
+				tagUpdates[chunk.ID] = newTagID
 			}
 
 			if needUpdate {
@@ -887,18 +888,15 @@ func (s *knowledgeService) UpdateFAQEntryTag(ctx context.Context, kbID string, e
 		resolvedTagID = tag.ID
 	}
 
-	// Check if tag actually changed
-	if chunk.TagID == resolvedTagID {
-		return nil
+	if chunk.TagID != resolvedTagID {
+		chunk.TagID = resolvedTagID
+		chunk.UpdatedAt = time.Now()
+		if err := s.chunkRepo.UpdateChunk(ctx, chunk); err != nil {
+			return err
+		}
 	}
 
-	chunk.TagID = resolvedTagID
-	chunk.UpdatedAt = time.Now()
-	if err := s.chunkRepo.UpdateChunk(ctx, chunk); err != nil {
-		return err
-	}
-
-	// Sync tag update to retriever engines
+	// Retry the index write even if the previous attempt already saved the tag.
 	retrieveEngine, err := retriever.CreateRetrieveEngineForKB(
 		ctx, s.retrieveEngine, s.ownership, tenantID, kb.VectorStoreID)
 	if err != nil {
