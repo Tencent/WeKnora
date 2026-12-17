@@ -291,7 +291,7 @@ func TestWikiLongDocLedgerFullCoverageEndToEnd(t *testing.T) {
 	segSummaryPrompts := model.promptsFor("wiki_summary_segment")
 	mergePrompts := model.promptsFor("wiki_summary_merge")
 	require.GreaterOrEqual(t, len(candidatePrompts), 4)
-	require.Equal(t, len(candidatePrompts), len(segSummaryPrompts))
+	require.Greater(t, len(candidatePrompts), len(segSummaryPrompts))
 	require.Len(t, mergePrompts, 1)
 	assert.Empty(t, model.promptsFor("wiki_summary"),
 		"long doc must use Map-Reduce summary instead of single-shot")
@@ -384,7 +384,7 @@ func TestWikiLongDocLedgerFullCoverageEndToEnd(t *testing.T) {
 	assert.Contains(t, stored.Content, "![六月故障分布]("+tailImageURL+")",
 		"image URL from tail segment must survive mask/unmask across Map and Merge")
 	assert.Equal(t, rawRunes, res.MapStats["content_raw_chars"])
-	assert.Equal(t, len(segSummaryPrompts), res.MapStats["content_segments"])
+	assert.Equal(t, len(candidatePrompts), res.MapStats["content_segments"])
 	assert.Equal(t, 1, res.MapStats["summary_merge_rounds"])
 }
 

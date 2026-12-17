@@ -393,8 +393,9 @@ const (
 // unexported and excluded from JSON so the persisted payload does not
 // duplicate the column.
 type WikiPendingOp struct {
-	Op          string `json:"op"`
-	KnowledgeID string `json:"knowledge_id"`
+	Candidates  *wikiCandidateCheckpoint `json:"wiki_candidates,omitempty"`
+	Op          string                   `json:"op"`
+	KnowledgeID string                   `json:"knowledge_id"`
 	// Ingest fields
 	Language string `json:"language,omitempty"`
 	// Attempt is the parse attempt whose finalizing counter owns this op's

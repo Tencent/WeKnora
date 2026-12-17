@@ -935,3 +935,36 @@ func (r *taskPendingOpsRepository) settleWikiClaim(
 	}
 	return settled, nil
 }
+
+// SaveWikiCandidates updates only the extraction field. Use the same ownership
+// fences as plan creation, including when a worker returns after a new claim.
+func (r *taskPendingOpsRepository) SaveWikiCandidates(
+	ctx context.Context, claim types.WikiProgressClaim, data json.RawMessage,
+) error {
+	return r.db.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
+		if _, err := lockWikiProgressClaims(tx, []types.WikiProgressClaim{claim}, true); err != nil {
+			return err
+		}
+		if _, err := wikiSourceAttemptSnapshot(tx, claim, false); err != nil {
+			return err
+		}
+		var row types.TaskPendingOp
+		if err := tx.Select("payload").First(&row, claim.PendingOpID).Error; err != nil {
+			return err
+		}
+		var payload map[string]json.RawMessage
+		if err := json.Unmarshal(row.Payload, &payload); err != nil {
+			return err
+		}
+		if payload == nil {
+			return errors.New("empty Wiki ingest payload")
+		}
+		payload["wiki_candidates"] = data
+		raw, err := json.Marshal(payload)
+		if err != nil {
+			return err
+		}
+		return tx.Model(&types.TaskPendingOp{}).Where("id = ? AND claim_epoch = ?", claim.PendingOpID, claim.Epoch).
+			Update("payload", json.RawMessage(raw)).Error
+	})
+}

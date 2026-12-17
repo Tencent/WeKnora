@@ -10,6 +10,8 @@ import (
 
 // WikiIngestProgressRepository 是持久队列的可选扩展；旧队列接口与其他任务类型无需改变。
 type WikiIngestProgressRepository interface {
+	// SaveWikiCandidates saves validated extraction results before the page plan exists.
+	SaveWikiCandidates(context.Context, types.WikiProgressClaim, json.RawMessage) error
 	// DrainWikiIngest preserves resumable work before disabling automatic generation.
 	DrainWikiIngest(context.Context, string, time.Time) ([]string, error)
 	// LoadWikiIngestPlan 验证领取代次和归属，再读取冻结计划及页面回执。

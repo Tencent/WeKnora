@@ -1223,3 +1223,19 @@ func TestWikiProgressSettlementRechecksAttemptBeforeReleasingCounter(t *testing.
 		}
 	})
 }
+
+func TestWikiCandidateCheckpointFencesLostClaim(t *testing.T) {
+	forWikiProgressDialects(t, func(t *testing.T, db *gorm.DB) {
+		claim := seedWikiProgressClaim(t, db, "doc")
+		repo := wikiProgressRepo(t, db)
+		ctx := context.Background()
+		data := json.RawMessage(`{"signature":"a","parts":{}}`)
+		require.NoError(t, repo.SaveWikiCandidates(ctx, claim, data))
+		stale := claim
+		stale.Epoch++
+		require.ErrorIs(t, repo.SaveWikiCandidates(ctx, stale, json.RawMessage(`{}`)), types.ErrWikiProgressClaimLost)
+		var row types.TaskPendingOp
+		require.NoError(t, db.First(&row, claim.PendingOpID).Error)
+		require.JSONEq(t, `{"attempt":3,"wiki_candidates":{"signature":"a","parts":{}}}`, string(row.Payload))
+	})
+}
