@@ -93,7 +93,7 @@ func lockCurrentAttempt(tx *gorm.DB, id string, attempt int) (bool, error) {
 }
 
 // withChunkTx wraps the whole publication callback in a chunk-DB transaction
-// when the workspace owns a dedicated chunk store. Applying it to the entire
+// when the workspace owns a dedicated workspace store. Applying it to the entire
 // callback matters: chunk writes and main-DB writes are interleaved (quota,
 // parse status, task handoff), so committing the chunk transaction early would
 // leave orphan rows when a later main-DB statement fails. The chunk transaction
@@ -103,10 +103,10 @@ func lockCurrentAttempt(tx *gorm.DB, id string, attempt int) (bool, error) {
 func (r *knowledgeRepository) withChunkTx(
 	ctx context.Context, tx *gorm.DB, tenantID uint64, apply func(*gorm.DB) error,
 ) error {
-	if r.chunkDB == nil {
+	if r.router == nil {
 		return apply(tx)
 	}
-	db, dedicated, err := r.chunkDB.Dedicated(ctx, tenantID)
+	db, dedicated, err := r.router.Dedicated(ctx, tenantID)
 	if err != nil {
 		return err
 	}

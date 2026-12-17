@@ -46,8 +46,8 @@ var omitFieldsOnUpdate = []string{"DeletedAt", "PendingSubtasksCount"}
 
 // knowledgeRepository implements knowledge base and knowledge repository interface
 type knowledgeRepository struct {
-	db      *gorm.DB
-	chunkDB workspacedb.Router
+	db     *gorm.DB
+	router workspacedb.Router
 }
 
 // NewKnowledgeRepository creates a new knowledge repository
@@ -57,7 +57,7 @@ func NewKnowledgeRepository(db *gorm.DB) interfaces.KnowledgeRepository {
 
 // NewKnowledgeRepositoryWithRouter builds the container instance.
 func NewKnowledgeRepositoryWithRouter(db *gorm.DB, r workspacedb.Router) interfaces.KnowledgeRepository {
-	return &knowledgeRepository{db: db, chunkDB: r}
+	return &knowledgeRepository{db: db, router: r}
 }
 
 func normalizeKnowledgeTimes(knowledge *types.Knowledge) {

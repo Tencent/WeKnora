@@ -40,11 +40,11 @@ var (
 	// treat this as non-retryable.
 	ErrVectorStoreForbidden = errors.New("vector store access denied")
 
-	// ErrChunkStoreRetrievalMissing means a tenant bound a dedicated chunk
+	// ErrWorkspaceStoreIndexMissing means a tenant bound a dedicated workspace
 	// store but that store has no retrieval index (embeddings) table, and the
 	// KB has no explicit vector store binding. This is a configuration error,
 	// not a transient outage: retrying cannot create the schema.
-	ErrChunkStoreRetrievalMissing = errors.New("chunk store retrieval index is missing")
+	ErrWorkspaceStoreIndexMissing = errors.New("workspace store retrieval index is missing")
 )
 
 // TenantStoreOwnership abstracts the lookup used by factory functions to
@@ -160,12 +160,12 @@ func CreateRetrieveEngineForKB(
 	// Normalize nil and empty-string pointer to "unbound" so that callers
 	// cannot accidentally route an empty UUID into GetByStoreID.
 	if vectorStoreID == nil || *vectorStoreID == "" {
-		// Rule 2: an unbound KB of a tenant with a dedicated chunk store uses
+		// Rule 2: an unbound KB of a tenant with a dedicated workspace store uses
 		// the index hosted in that store. tenantID is the KB's owning tenant,
 		// so shared KBs route to the source tenant's store.
-		svc, ok, err := ResolveChunkStoreEngine(ctx, registry, tenantID)
+		svc, ok, err := ResolveWorkspaceStoreEngine(ctx, registry, tenantID)
 		if err != nil {
-			if errors.Is(err, ErrChunkStoreRetrievalMissing) || isContextError(err) {
+			if errors.Is(err, ErrWorkspaceStoreIndexMissing) || isContextError(err) {
 				return nil, err
 			}
 			return nil, ErrVectorStoreUnavailable
@@ -203,9 +203,9 @@ func CreateRetrieveEngineFromPayload(
 	if vectorStoreID == nil || *vectorStoreID == "" {
 		// Old payloads also go through rule 2, so no upgrade-time guard is
 		// needed for tasks enqueued before vectorStoreID was added.
-		svc, ok, err := ResolveChunkStoreEngine(ctx, registry, tenantID)
+		svc, ok, err := ResolveWorkspaceStoreEngine(ctx, registry, tenantID)
 		if err != nil {
-			if errors.Is(err, ErrChunkStoreRetrievalMissing) || isContextError(err) {
+			if errors.Is(err, ErrWorkspaceStoreIndexMissing) || isContextError(err) {
 				return nil, err
 			}
 			return nil, ErrVectorStoreUnavailable
@@ -288,7 +288,7 @@ func resolveBoundEngine(
 
 // singleEngineComposite wraps one resolved engine, preserving its Support()
 // based retriever-type matching. Used for both store-bound KBs and the
-// chunk-store-hosted engine; multi-driver env configurations still go
+// workspace-store-hosted engine; multi-driver env configurations still go
 // through NewCompositeRetrieveEngine, where Composite reads the first
 // Support() match and broadcasts writes.
 func singleEngineComposite(svc interfaces.RetrieveEngineService) *CompositeRetrieveEngine {

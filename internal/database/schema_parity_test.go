@@ -810,7 +810,7 @@ func sortedNestedMapKeys(m map[string]map[string]string) []string {
 // TestRetrieverMigrationsEmbeddingsParity pins the retrieval-only schema to
 // the primary schema. The retriever migration set consolidates 000002/000007/
 // 000112, so adding a column on one side without the other would make
-// chunk-store-hosted engines fail at runtime.
+// workspace-store-hosted engines fail at runtime.
 func TestRetrieverMigrationsEmbeddingsParity(t *testing.T) {
 	pgSchema, err := parsePostgresVersionedSchema(migrations.VersionedFS, "versioned")
 	require.NoError(t, err)

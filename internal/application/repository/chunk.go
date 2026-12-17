@@ -74,7 +74,7 @@ func (r *chunkRepository) connForChunks(ctx context.Context, chunks []*types.Chu
 	return r.conn(ctx, tenantID)
 }
 
-// idGroup is one physical chunk store plus the IDs that belong to it. routed
+// idGroup is one physical workspace store plus the IDs that belong to it. routed
 // reports whether the IDs carry a workspace prefix, which allows the query to
 // also constrain tenant_id as a consistency check.
 type idGroup struct {

@@ -327,7 +327,7 @@ func (s *ChunkExtractService) Handle(ctx context.Context, t *asynq.Task) error {
 		return handleErr
 	}
 	// Capture chunk content shape on output — lets traces answer "WHAT
-	// did the LLM call see?" without joining back to the chunk store.
+	// did the LLM call see?" without joining back to the chunk rows.
 	// Preview is truncated to keep span rows reasonable.
 	if gSpan != nil {
 		graphOut["chunk_chars"] = len([]rune(chunk.Content))

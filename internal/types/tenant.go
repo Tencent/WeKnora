@@ -121,16 +121,17 @@ type Tenant struct {
 	StorageEngineConfig *StorageEngineConfig `yaml:"storage_engine_config" json:"storage_engine_config" gorm:"type:jsonb"`
 	// DefaultStorageBackendID is the workspace default concrete storage instance.
 	DefaultStorageBackendID *string `yaml:"default_storage_backend_id" json:"default_storage_backend_id,omitempty" gorm:"column:default_storage_backend_id;type:varchar(36)"`
-	// ChunkStoreConfig binds an optional workspace-owned PostgreSQL instance for
-	// chunk storage (chunks, chunk_revisions, chunk_images). Addr == "" means
-	// unbound and the app's default DB connection is used. Password/APIKey are
-	// AES-GCM encrypted at rest by ConnectionConfig.Value/Scan, so the raw
-	// config is deliberately excluded from JSON responses.
+	// WorkspaceStoreConfig binds an optional workspace-owned PostgreSQL instance for
+	// the knowledge content plane (chunks, chunk_revisions, chunk_images,
+	// embeddings). Addr == "" means unbound and the app's default DB connection
+	// is used. Password/APIKey are AES-GCM encrypted at rest by
+	// ConnectionConfig.Value/Scan, so the raw config is deliberately excluded
+	// from JSON responses.
 	//
 	// Binding is one-way and only allowed while the workspace has no knowledge
 	// base: chunk IDs encode the owning workspace, so rows can never move
 	// between stores. See internal/chunkid.
-	ChunkStoreConfig ConnectionConfig `yaml:"chunk_store_config" json:"-" gorm:"type:jsonb"`
+	WorkspaceStoreConfig ConnectionConfig `yaml:"workspace_store_config" json:"-" gorm:"type:jsonb"`
 
 	// DataStoreMode is the terminal, one-way decision about where this
 	// workspace's knowledge content is stored. A NULL/undecided workspace has

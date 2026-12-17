@@ -24,8 +24,8 @@ type WikiRecoveryRepository interface {
 var ErrWikiRecoveryNotReady = errors.New("source document is not ready for Wiki recovery")
 
 type wikiRecoveryRepository struct {
-	db      *gorm.DB
-	chunkDB workspacedb.Router
+	db     *gorm.DB
+	router workspacedb.Router
 }
 
 // NewWikiRecoveryRepository constructs the durable Wiki recovery repository.
@@ -35,7 +35,7 @@ func NewWikiRecoveryRepository(db *gorm.DB) WikiRecoveryRepository {
 
 // NewWikiRecoveryRepositoryWithRouter builds the container instance.
 func NewWikiRecoveryRepositoryWithRouter(db *gorm.DB, r workspacedb.Router) WikiRecoveryRepository {
-	return &wikiRecoveryRepository{db: db, chunkDB: r}
+	return &wikiRecoveryRepository{db: db, router: r}
 }
 
 // The archive also contains KB-level asynq failures and retracts. Only a
@@ -179,10 +179,10 @@ func (r *wikiRecoveryRepository) RetryDocuments(
 }
 
 func (r *wikiRecoveryRepository) chunkDBConn(tx *gorm.DB, tenantID uint64) (*gorm.DB, error) {
-	if r.chunkDB == nil {
+	if r.router == nil {
 		return tx, nil
 	}
-	return r.chunkDB.For(tx.Statement.Context, tenantID)
+	return r.router.For(tx.Statement.Context, tenantID)
 }
 
 func retryWikiDocument(tx, chunkDB *gorm.DB, tenantID uint64, kbID, id string) (bool, error) {

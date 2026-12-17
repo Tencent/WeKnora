@@ -11,16 +11,16 @@ import (
 	"github.com/stretchr/testify/require"
 )
 
-// chunkStoreRegistry answers the optional chunk-store resolver; embedding
+// workspaceStoreRegistry answers the optional workspace-store resolver; embedding
 // fakeRegistry keeps it a complete RetrieveEngineRegistry.
-type chunkStoreRegistry struct {
+type workspaceStoreRegistry struct {
 	fakeRegistry
 	svc interfaces.RetrieveEngineService
 	ok  bool
 	err error
 }
 
-func (r *chunkStoreRegistry) ChunkStoreEngine(
+func (r *workspaceStoreRegistry) WorkspaceStoreEngine(
 	context.Context, uint64,
 ) (interfaces.RetrieveEngineService, bool, error) {
 	return r.svc, r.ok, r.err
@@ -29,7 +29,7 @@ func (r *chunkStoreRegistry) ChunkStoreEngine(
 // An unbound KB must be rejected at creation time when its workspace's store
 // cannot host the retrieval index; otherwise every search would fail later,
 // after documents had already been ingested.
-func TestValidateChunkStoreRetrieval(t *testing.T) {
+func TestValidateWorkspaceStoreRetrieval(t *testing.T) {
 	engine := &mockEngineService{}
 	outage := errors.New("connection refused")
 
@@ -38,22 +38,22 @@ func TestValidateChunkStoreRetrieval(t *testing.T) {
 		wantCode apperrors.ErrorCode
 		wantHint string
 	}{
-		"store hosts the index":  {&chunkStoreRegistry{ok: true, svc: engine}, 0, ""},
-		"workspace has no store": {&chunkStoreRegistry{}, 0, ""},
+		"store hosts the index":  {&workspaceStoreRegistry{ok: true, svc: engine}, 0, ""},
+		"workspace has no store": {&workspaceStoreRegistry{}, 0, ""},
 		"registry cannot host":   {&fakeRegistry{}, 0, ""},
 		"store lacks retrieval schema": {
-			&chunkStoreRegistry{err: retriever.ErrChunkStoreRetrievalMissing},
+			&workspaceStoreRegistry{err: retriever.ErrWorkspaceStoreIndexMissing},
 			apperrors.ErrVectorStoreBindingInvalid, "检索索引",
 		},
 		"store unreachable": {
-			&chunkStoreRegistry{err: outage},
+			&workspaceStoreRegistry{err: outage},
 			apperrors.ErrVectorStoreUnavailable, "",
 		},
 	}
 	for name, tc := range cases {
 		t.Run(name, func(t *testing.T) {
 			svc := &knowledgeBaseService{retrieveEngine: tc.registry}
-			err := svc.validateChunkStoreRetrieval(context.Background(), 7)
+			err := svc.validateWorkspaceStoreRetrieval(context.Background(), 7)
 			if tc.wantCode == 0 {
 				require.NoError(t, err)
 				return

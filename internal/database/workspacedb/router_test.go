@@ -21,7 +21,7 @@ func primaryDB(t *testing.T) *gorm.DB {
 	require.NoError(t, err)
 	sqlDB.SetMaxOpenConns(1)
 	require.NoError(t, db.Exec(`CREATE TABLE tenants (
-		id INTEGER PRIMARY KEY, chunk_store_config TEXT, data_store_mode TEXT, deleted_at DATETIME)`).Error)
+		id INTEGER PRIMARY KEY, workspace_store_config TEXT, data_store_mode TEXT, deleted_at DATETIME)`).Error)
 	require.NoError(t, db.Exec(`INSERT INTO tenants (id) VALUES (7), (8)`).Error)
 	return db
 }

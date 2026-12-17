@@ -242,7 +242,7 @@ func TestRegistry_ImplementsStoreRegistry(t *testing.T) {
 	var _ interfaces.StoreRegistry = concreteReg
 }
 
-// ---- chunk-store-hosted engine ----
+// ---- workspace-store-hosted engine ----
 
 type fakeDedicatedDB struct {
 	db        *gorm.DB
@@ -274,24 +274,24 @@ func expectSchemaProbe(mock sqlmock.Sqlmock, present bool) {
 		WillReturnRows(sqlmock.NewRows([]string{"present"}).AddRow(present))
 }
 
-func TestChunkStoreEngineNoDedicatedStore(t *testing.T) {
+func TestWorkspaceStoreEngineNoDedicatedStore(t *testing.T) {
 	reg := NewRetrieveEngineRegistry(nil, nil).(*RetrieveEngineRegistry)
-	svc, ok, err := reg.ChunkStoreEngine(context.Background(), 42)
+	svc, ok, err := reg.WorkspaceStoreEngine(context.Background(), 42)
 	require.NoError(t, err)
 	require.False(t, ok)
 	require.Nil(t, svc)
 
 	db, _ := newProbeDB(t)
-	withDeps := NewRetrieveEngineRegistryWithChunkStore(nil, nil,
+	withDeps := NewRetrieveEngineRegistryWithWorkspaceStore(nil, nil,
 		&fakeDedicatedDB{db: db}, func(*gorm.DB) interfaces.RetrieveEngineService { return &mockEngineService{} },
 	).(*RetrieveEngineRegistry)
-	svc, ok, err = withDeps.ChunkStoreEngine(context.Background(), 42)
+	svc, ok, err = withDeps.WorkspaceStoreEngine(context.Background(), 42)
 	require.NoError(t, err)
 	require.False(t, ok)
 	require.Nil(t, svc)
 }
 
-func TestChunkStoreEngineRebuildsWhenPoolChanges(t *testing.T) {
+func TestWorkspaceStoreEngineRebuildsWhenPoolChanges(t *testing.T) {
 	db1, mock1 := newProbeDB(t)
 	db2, mock2 := newProbeDB(t)
 	expectSchemaProbe(mock1, true)
@@ -299,36 +299,36 @@ func TestChunkStoreEngineRebuildsWhenPoolChanges(t *testing.T) {
 
 	dedicated := &fakeDedicatedDB{db: db1, dedicated: true}
 	built := 0
-	reg := NewRetrieveEngineRegistryWithChunkStore(nil, nil, dedicated,
+	reg := NewRetrieveEngineRegistryWithWorkspaceStore(nil, nil, dedicated,
 		func(*gorm.DB) interfaces.RetrieveEngineService {
 			built++
 			return &mockEngineService{engineType: types.PostgresRetrieverEngineType}
 		}).(*RetrieveEngineRegistry)
 
-	first, ok, err := reg.ChunkStoreEngine(context.Background(), 7)
+	first, ok, err := reg.WorkspaceStoreEngine(context.Background(), 7)
 	require.NoError(t, err)
 	require.True(t, ok)
 	require.NotNil(t, first)
-	second, ok, err := reg.ChunkStoreEngine(context.Background(), 7)
+	second, ok, err := reg.WorkspaceStoreEngine(context.Background(), 7)
 	require.NoError(t, err)
 	require.True(t, ok)
 	require.Same(t, first, second, "same pool pointer must reuse the engine")
 	require.Equal(t, 1, built)
-	require.Equal(t, int64(1), reg.ChunkStoreEngineCacheSize())
+	require.Equal(t, int64(1), reg.WorkspaceStoreEngineCacheSize())
 
 	// Simulate router eviction: the workspace now resolves to a new pool.
 	dedicated.db = db2
-	third, ok, err := reg.ChunkStoreEngine(context.Background(), 7)
+	third, ok, err := reg.WorkspaceStoreEngine(context.Background(), 7)
 	require.NoError(t, err)
 	require.True(t, ok)
 	require.NotSame(t, first, third, "a stale pool must never hit the old cache entry")
 	require.Equal(t, 2, built)
-	require.Equal(t, int64(1), reg.ChunkStoreEngineCacheSize(),
+	require.Equal(t, int64(1), reg.WorkspaceStoreEngineCacheSize(),
 		"the stale entry is replaced, not accumulated")
 	require.Equal(t, []uint64{7, 7, 7}, dedicated.calls)
 }
 
-func TestChunkStoreEngineErrorClassification(t *testing.T) {
+func TestWorkspaceStoreEngineErrorClassification(t *testing.T) {
 	cases := []struct {
 		name      string
 		present   bool
@@ -336,7 +336,7 @@ func TestChunkStoreEngineErrorClassification(t *testing.T) {
 		dedicated error
 		want      error
 	}{
-		{"missing_index", false, nil, nil, ErrChunkStoreRetrievalMissing},
+		{"missing_index", false, nil, nil, ErrWorkspaceStoreIndexMissing},
 		{"probe_error", false, errors.New("connection reset"), nil, ErrVectorStoreUnavailable},
 		{"dedicated_error", false, nil, errors.New("router failed"), ErrVectorStoreUnavailable},
 	}
@@ -351,16 +351,16 @@ func TestChunkStoreEngineErrorClassification(t *testing.T) {
 					probe.WillReturnRows(sqlmock.NewRows([]string{"present"}).AddRow(tc.present))
 				}
 			}
-			reg := NewRetrieveEngineRegistryWithChunkStore(nil, nil,
+			reg := NewRetrieveEngineRegistryWithWorkspaceStore(nil, nil,
 				&fakeDedicatedDB{db: db, dedicated: true, err: tc.dedicated},
 				func(*gorm.DB) interfaces.RetrieveEngineService {
 					t.Fatal("builder must not run on a failed probe")
 					return nil
 				}).(*RetrieveEngineRegistry)
-			_, ok, err := reg.ChunkStoreEngine(context.Background(), 7)
+			_, ok, err := reg.WorkspaceStoreEngine(context.Background(), 7)
 			require.ErrorIs(t, err, tc.want)
 			require.False(t, ok)
-			require.Zero(t, reg.ChunkStoreEngineCacheSize())
+			require.Zero(t, reg.WorkspaceStoreEngineCacheSize())
 		})
 	}
 }

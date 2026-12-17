@@ -26,7 +26,7 @@ func bindTestConfig() types.ConnectionConfig {
 	return types.ConnectionConfig{Addr: "10.0.0.5:5432", Database: "weknora_chunks", Username: "u"}
 }
 
-func bindOnce(t *testing.T, h *ChunkStoreHandler, db *gorm.DB, tenantID uint64, cfg types.ConnectionConfig) error {
+func bindOnce(t *testing.T, h *WorkspaceStoreHandler, db *gorm.DB, tenantID uint64, cfg types.ConnectionConfig) error {
 	t.Helper()
 	return db.Transaction(func(tx *gorm.DB) error {
 		return h.bindLocked(context.Background(), tx, tenantID, cfg)
@@ -42,13 +42,13 @@ func requireStoreError(t *testing.T, err error, code apperrors.ErrorCode) {
 
 func TestBindLockedAllowsOnlyUndecidedWorkspace(t *testing.T) {
 	db := setupBindTestDB(t)
-	h := &ChunkStoreHandler{db: db}
+	h := &WorkspaceStoreHandler{db: db}
 	cfg := bindTestConfig()
 
 	require.NoError(t, bindOnce(t, h, db, 7, cfg))
 	var tenant types.Tenant
 	require.NoError(t, db.First(&tenant, 7).Error)
-	require.Equal(t, cfg.Addr, tenant.ChunkStoreConfig.Addr)
+	require.Equal(t, cfg.Addr, tenant.WorkspaceStoreConfig.Addr)
 	require.NotNil(t, tenant.DataStoreMode)
 	require.Equal(t, types.DataStoreDedicated, *tenant.DataStoreMode)
 
@@ -58,7 +58,7 @@ func TestBindLockedAllowsOnlyUndecidedWorkspace(t *testing.T) {
 
 func TestBindLockedRejectsClosedWindow(t *testing.T) {
 	db := setupBindTestDB(t)
-	h := &ChunkStoreHandler{db: db}
+	h := &WorkspaceStoreHandler{db: db}
 	require.NoError(t, db.Model(&types.Tenant{}).Where("id = ?", 7).
 		Update("data_store_mode", types.DataStorePrimary).Error)
 
@@ -68,7 +68,7 @@ func TestBindLockedRejectsClosedWindow(t *testing.T) {
 
 func TestBindLockedRejectsDuplicateEndpoint(t *testing.T) {
 	db := setupBindTestDB(t)
-	h := &ChunkStoreHandler{db: db}
+	h := &WorkspaceStoreHandler{db: db}
 	cfg := bindTestConfig()
 	require.NoError(t, bindOnce(t, h, db, 7, cfg))
 
@@ -78,7 +78,7 @@ func TestBindLockedRejectsDuplicateEndpoint(t *testing.T) {
 
 func TestBindLockedIgnoresNonDataPlaneTables(t *testing.T) {
 	db := setupBindTestDB(t)
-	h := &ChunkStoreHandler{db: db}
+	h := &WorkspaceStoreHandler{db: db}
 	// Sessions (and every other tenant-scoped table outside the content
 	// plane) stay in the primary DB, so pre-existing rows must not close the
 	// binding window. This is what makes "before the first KB" workable.
@@ -92,7 +92,7 @@ func TestBindLockedIgnoresNonDataPlaneTables(t *testing.T) {
 
 func TestBindLockedRejectsUnknownWorkspace(t *testing.T) {
 	db := setupBindTestDB(t)
-	h := &ChunkStoreHandler{db: db}
+	h := &WorkspaceStoreHandler{db: db}
 	err := bindOnce(t, h, db, 99999, bindTestConfig())
 	require.ErrorContains(t, err, "workspace not found")
 }

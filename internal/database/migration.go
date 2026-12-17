@@ -542,31 +542,31 @@ func GetMigrationVersionWithOptions(dsn string, opts MigrationOptions) (uint, bo
 	return version, dirty, nil
 }
 
-// RunChunkStoreMigrations brings a workspace-owned chunk store to the current
+// RunWorkspaceStoreMigrations brings a workspace-owned store to the current
 // embedded migration version. It deliberately uses a private migrate instance
 // instead of RunMigrationsWithOptions: the latter records the process-wide
 // cached migration version/error that the system info endpoint reports for the
 // primary database, and a tenant binding operation must not overwrite it.
 // The DSN must carry -c app.skip_embedding=true (see BuildPostgresURL) so the
 // dedicated store is a plain PostgreSQL without pgvector/ParadeDB extensions.
-func RunChunkStoreMigrations(dsn string) error {
+func RunWorkspaceStoreMigrations(dsn string) error {
 	m, _, err := openMigrateInstance(dsn, MigrationOptions{})
 	if err != nil {
-		return fmt.Errorf("open chunk store migrator: %w", err)
+		return fmt.Errorf("open workspace store migrator: %w", err)
 	}
 	defer func() { _, _ = m.Close() }()
 	if err := m.Up(); err != nil && err != migrate.ErrNoChange {
-		return fmt.Errorf("migrate chunk store: %w", err)
+		return fmt.Errorf("migrate workspace store: %w", err)
 	}
 	return nil
 }
 
-// ErrWorkspaceStoreRetrievalMissing is returned by PrepareChunkStore when a
+// ErrWorkspaceStoreRetrievalMissing is returned by PrepareWorkspaceStore when a
 // store that must host the retrieval index (requireRetrieval) lacks the
 // extensions or text search configuration for it.
 var ErrWorkspaceStoreRetrievalMissing = errors.New("workspace store lacks retrieval capabilities")
 
-// PrepareChunkStore is the single entry point for bringing a workspace-owned
+// PrepareWorkspaceStore is the single entry point for bringing a workspace-owned
 // store to the current schema, both at bind time and at app startup. It
 // probes first, so a store that cannot be used is rejected before any DDL
 // runs, and then applies the business migrations and, when the store can host
@@ -576,7 +576,7 @@ var ErrWorkspaceStoreRetrievalMissing = errors.New("workspace store lacks retrie
 // host it is an error. Without it only the retriever migrations are skipped
 // for a store that cannot host them, which lets startup migrate a store whose
 // extensions were installed after binding as soon as they appear.
-func PrepareChunkStore(
+func PrepareWorkspaceStore(
 	ctx context.Context, cfg types.ConnectionConfig, requireRetrieval bool,
 ) (*workspacedb.Capabilities, error) {
 	caps, err := workspacedb.TestConnection(ctx, cfg)
@@ -599,7 +599,7 @@ func PrepareChunkStore(
 	// The business schema is applied with app.skip_embedding=true; the
 	// embeddings table and its index come from the retriever set instead.
 	businessDSN := BuildPostgresURL(cfg.Username, cfg.Password, host, port, cfg.Database, sslMode, "true")
-	if err := RunChunkStoreMigrations(businessDSN); err != nil {
+	if err := RunWorkspaceStoreMigrations(businessDSN); err != nil {
 		return caps, err
 	}
 	if !retrievalReady {
@@ -610,7 +610,7 @@ func PrepareChunkStore(
 }
 
 // retrieverSchemaMigrationsTable keeps the retriever migration set separate
-// from the business schema_migrations table. A chunk store can therefore run
+// from the business schema_migrations table. A workspace store can therefore run
 // the business migrations with app.skip_embedding=true AND the retriever
 // migrations on the same database without either version table clobbering
 // the other.

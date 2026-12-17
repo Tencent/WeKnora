@@ -202,10 +202,10 @@ func TestClassifyFactoryError_ForbiddenMapsTo2200(t *testing.T) {
 	}
 }
 
-func TestClassifyFactoryError_ChunkStoreRetrievalMissingMapsTo2200(t *testing.T) {
+func TestClassifyFactoryError_WorkspaceStoreIndexMissingMapsTo2200(t *testing.T) {
 	t.Parallel()
 	err := classifyFactoryError(context.Background(),
-		retriever.ErrChunkStoreRetrievalMissing, 7, "")
+		retriever.ErrWorkspaceStoreIndexMissing, 7, "")
 	app, ok := apperrors.IsAppError(err)
 	require.True(t, ok, "expected AppError, got %T", err)
 	assert.Equal(t, apperrors.ErrVectorStoreBindingInvalid, app.Code)

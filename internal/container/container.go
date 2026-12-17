@@ -823,7 +823,7 @@ func BuildContainer(container *dig.Container) *dig.Container {
 	must(container.Provide(handler.NewWebSearchHandler))
 	must(container.Provide(handler.NewWebSearchProviderHandler))
 	must(container.Provide(handler.NewVectorStoreHandler))
-	must(container.Provide(handler.NewChunkStoreHandler))
+	must(container.Provide(handler.NewWorkspaceStoreHandler))
 	must(container.Provide(handler.NewStorageBackendHandler))
 	must(container.Provide(handler.NewCustomAgentHandler))
 	must(container.Provide(handler.NewUserResourceFavoriteHandler))
@@ -1210,10 +1210,10 @@ func initDatabase(cfg *config.Config) (*gorm.DB, error) {
 			)
 		}
 
-		// Bound chunk stores are migrated lazily at Bind time, so an app
+		// Bound workspace stores are migrated lazily at Bind time, so an app
 		// upgrade would otherwise never bring them to the current schema.
 		if database.IsPostgres(db) {
-			migrateBoundChunkStores(context.Background(), db)
+			migrateBoundWorkspaceStores(context.Background(), db)
 		}
 
 		// Post-migration: resolve __pending_env__ storage provider markers for historical KBs.
@@ -1250,54 +1250,54 @@ func initDatabase(cfg *config.Config) (*gorm.DB, error) {
 }
 
 const (
-	boundChunkStoreMigrationConcurrency = 4
-	boundChunkStoreMigrationTimeout     = 60 * time.Second
+	boundWorkspaceStoreMigrationConcurrency = 4
+	boundWorkspaceStoreMigrationTimeout     = 60 * time.Second
 )
 
-// migrateBoundChunkStores brings every workspace store bound by an earlier
+// migrateBoundWorkspaceStores brings every workspace store bound by an earlier
 // app version up to date on startup, so an upgrade cannot leave a bound store
 // on the old schema. Failures are logged per store and never block startup:
 // the affected workspace's requests fail with an explicit schema error, while
 // every other workspace keeps serving traffic.
-func migrateBoundChunkStores(ctx context.Context, db *gorm.DB) {
+func migrateBoundWorkspaceStores(ctx context.Context, db *gorm.DB) {
 	var bindings []struct {
-		ID               uint64                 `gorm:"column:id"`
-		ChunkStoreConfig types.ConnectionConfig `gorm:"column:chunk_store_config"`
+		ID                   uint64                 `gorm:"column:id"`
+		WorkspaceStoreConfig types.ConnectionConfig `gorm:"column:workspace_store_config"`
 	}
 	if err := db.WithContext(ctx).Model(&types.Tenant{}).
 		Where("data_store_mode = ? AND deleted_at IS NULL", types.DataStoreDedicated).
-		Select("id", "chunk_store_config").Find(&bindings).Error; err != nil {
-		logger.Errorf(ctx, "[chunkstore] list bound stores for startup migration: %v", err)
+		Select("id", "workspace_store_config").Find(&bindings).Error; err != nil {
+		logger.Errorf(ctx, "[workspacestore] list bound stores for startup migration: %v", err)
 		return
 	}
 	if len(bindings) == 0 {
 		return
 	}
 	var wg errgroup.Group
-	wg.SetLimit(boundChunkStoreMigrationConcurrency)
+	wg.SetLimit(boundWorkspaceStoreMigrationConcurrency)
 	for _, binding := range bindings {
-		tenantID, cfg := binding.ID, binding.ChunkStoreConfig
+		tenantID, cfg := binding.ID, binding.WorkspaceStoreConfig
 		wg.Go(func() error {
-			storeCtx, cancel := context.WithTimeout(ctx, boundChunkStoreMigrationTimeout)
+			storeCtx, cancel := context.WithTimeout(ctx, boundWorkspaceStoreMigrationTimeout)
 			defer cancel()
-			return migrateBoundChunkStore(storeCtx, tenantID, cfg)
+			return migrateBoundWorkspaceStore(storeCtx, tenantID, cfg)
 		})
 	}
 	// Errors are already logged per store; startup is intentionally best effort.
 	_ = wg.Wait()
 }
 
-func migrateBoundChunkStore(ctx context.Context, tenantID uint64, cfg types.ConnectionConfig) error {
+func migrateBoundWorkspaceStore(ctx context.Context, tenantID uint64, cfg types.ConnectionConfig) error {
 	// A store that cannot host the retrieval index still gets its business
 	// schema; the retriever migrations follow on a later startup once the DBA
 	// installs the missing extensions, instead of failing DDL every time.
-	caps, err := database.PrepareChunkStore(ctx, cfg, false)
+	caps, err := database.PrepareWorkspaceStore(ctx, cfg, false)
 	if err != nil {
-		logger.Errorf(ctx, "[chunkstore] startup migration for tenant %d failed: %v", tenantID, err)
+		logger.Errorf(ctx, "[workspacestore] startup migration for tenant %d failed: %v", tenantID, err)
 		return err
 	}
 	if !caps.RetrievalReady() {
-		logger.Warnf(ctx, "[chunkstore] tenant %d store lacks retrieval capabilities (%s); "+
+		logger.Warnf(ctx, "[workspacestore] tenant %d store lacks retrieval capabilities (%s); "+
 			"skipping retriever migrations", tenantID, strings.Join(caps.Missing(), ", "))
 	}
 	return nil
@@ -1684,15 +1684,15 @@ func newEnvMilvusClient(ctx context.Context, cfg *milvusclient.ClientConfig) (*m
 func initRetrieveEngineRegistry(
 	db *gorm.DB, cfg *config.Config, auditSvc interfaces.AuditLogService,
 	storeRepo interfaces.VectorStoreRepository, engineFactory interfaces.EngineFactory,
-	chunkRouter workspacedb.Router,
+	storeRouter workspacedb.Router,
 ) (interfaces.RetrieveEngineRegistry, error) {
 	// storeRepo and engineFactory let the registry rebuild a store engine that
 	// is absent from this process, which happens when startup skipped it after
 	// a construction failure or when another instance registered it.
-	// chunkRouter enables rule 2: an unbound KB of a workspace with a dedicated
+	// storeRouter enables rule 2: an unbound KB of a workspace with a dedicated
 	// store uses the retrieval index hosted in that store.
-	registry := retriever.NewRetrieveEngineRegistryWithChunkStore(
-		storeRepo, engineFactory, chunkRouter,
+	registry := retriever.NewRetrieveEngineRegistryWithWorkspaceStore(
+		storeRepo, engineFactory, storeRouter,
 		func(storeDB *gorm.DB) interfaces.RetrieveEngineService {
 			return retriever.NewKVHybridRetrieveEngine(
 				postgresRepo.NewPostgresRetrieveEngineRepository(storeDB),

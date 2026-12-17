@@ -128,8 +128,8 @@ export default {
         tier2: 'ここで保存していない項目は環境変数の値が使われ、環境変数が未設定の場合は組み込みのデフォルト値が使われます。',
         tier3: '項目を環境変数の管理下に戻すには、その行の「リセット」ボタンをクリックしてください。'
       },
-      chunkStore: {
-        title: 'チャンクストア',
+      workspaceStore: {
+        title: 'ワークスペースストレージ',
         description: 'このワークスペースのチャンク本文・改訂履歴・画像テキスト・ベクトル/キーワード検索インデックスを専用 PostgreSQL に格納します。知識ベースのメタデータはプライマリ DB に残ります。',
         noTenant: '現在のワークスペースを特定できません。',
         statusLabel: 'バインド状態',
@@ -142,9 +142,9 @@ export default {
         password: 'パスワード',
         sslMode: 'SSL モード',
         bind: 'バインド',
-        loadFailed: 'チャンクストア設定の読み込みに失敗しました',
-        bindSuccess: 'チャンクストアをバインドしました',
-        bindFailed: 'チャンクストアのバインドに失敗しました',
+        loadFailed: 'ワークスペースストレージ設定の読み込みに失敗しました',
+        bindSuccess: 'ワークスペースストレージをバインドしました',
+        bindFailed: 'ワークスペースストレージのバインドに失敗しました',
       },
       sections: {
         access: {

@@ -1,5 +1,5 @@
 -- Retriever migration 000001: the complete retrieval schema for a
--- retrieval-only database (typically a workspace-owned chunk store):
+-- retrieval-only database (typically a workspace-owned store):
 -- the final embeddings shape plus its BM25 keyword index. Consolidates the
 -- primary database's 000002 / 000007 / 000112 so a fresh store does not need
 -- the whole business migration history. The caller probes capabilities

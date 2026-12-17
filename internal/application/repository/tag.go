@@ -12,8 +12,8 @@ import (
 
 // knowledgeTagRepository is a repository for knowledge tags
 type knowledgeTagRepository struct {
-	db      *gorm.DB
-	chunkDB workspacedb.Router
+	db     *gorm.DB
+	router workspacedb.Router
 }
 
 // NewKnowledgeTagRepository creates a new tag repository.
@@ -23,15 +23,15 @@ func NewKnowledgeTagRepository(db *gorm.DB) interfaces.KnowledgeTagRepository {
 
 // NewKnowledgeTagRepositoryWithRouter builds the container instance.
 func NewKnowledgeTagRepositoryWithRouter(db *gorm.DB, r workspacedb.Router) interfaces.KnowledgeTagRepository {
-	return &knowledgeTagRepository{db: db, chunkDB: r}
+	return &knowledgeTagRepository{db: db, router: r}
 }
 
 // chunkConn resolves the DB that holds this workspace's chunk rows.
 func (r *knowledgeTagRepository) chunkConn(ctx context.Context, tenantID uint64) (*gorm.DB, error) {
-	if r.chunkDB == nil {
+	if r.router == nil {
 		return r.db, nil
 	}
-	return r.chunkDB.For(ctx, tenantID)
+	return r.router.For(ctx, tenantID)
 }
 
 // Create creates a new knowledge tag

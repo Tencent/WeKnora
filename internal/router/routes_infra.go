@@ -377,11 +377,11 @@ func RegisterModelGovernance(r *gin.RouterGroup, h *handler.ModelGovernanceHandl
 	r.GET("/system/admin/model-usage", g.SystemAdmin(), h.Platform)
 }
 
-// RegisterChunkStoreRoutes manages a workspace-owned PostgreSQL instance for
+// RegisterWorkspaceStoreRoutes manages a workspace-owned PostgreSQL instance for
 // chunk storage. Binding is SystemAdmin-only because it opens an outbound
 // connection and runs DDL against an admin-supplied address.
-func RegisterChunkStoreRoutes(r *gin.RouterGroup, h *handler.ChunkStoreHandler, g *rbacGuards) {
-	stores := r.Group("/system/admin/tenants/:id/chunk-store", g.SystemAdmin())
+func RegisterWorkspaceStoreRoutes(r *gin.RouterGroup, h *handler.WorkspaceStoreHandler, g *rbacGuards) {
+	stores := r.Group("/system/admin/tenants/:id/workspace-store", g.SystemAdmin())
 	{
 		stores.GET("", h.Get)
 		stores.PUT("", h.Bind)

@@ -128,8 +128,8 @@ export default {
         tier2: 'Items not saved here fall back to the environment variable, or to the built-in default if no env var is set.',
         tier3: 'To put an item back under environment-variable control, click the "Reset" button on its row.'
       },
-      chunkStore: {
-        title: 'Chunk Storage',
+      workspaceStore: {
+        title: 'Workspace Storage',
         description: 'Bind a dedicated PostgreSQL instance for this workspace to hold chunk content, revisions, image text and vector/keyword retrieval indexes; KB metadata stays in the primary DB.',
         noTenant: 'The current workspace could not be determined.',
         statusLabel: 'Binding status',
@@ -142,9 +142,9 @@ export default {
         password: 'Password',
         sslMode: 'SSL mode',
         bind: 'Bind',
-        loadFailed: 'Failed to load chunk store configuration',
-        bindSuccess: 'Chunk store bound successfully',
-        bindFailed: 'Failed to bind chunk store',
+        loadFailed: 'Failed to load workspace store configuration',
+        bindSuccess: 'Workspace store bound successfully',
+        bindFailed: 'Failed to bind workspace store',
       },
       sections: {
         access: {

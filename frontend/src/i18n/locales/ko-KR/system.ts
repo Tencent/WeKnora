@@ -595,8 +595,8 @@ export default {
           generic: '큐 상태를 불러오지 못했습니다'
         }
       },
-      chunkStore: {
-        title: '청크 스토리지',
+      workspaceStore: {
+        title: '워크스페이스 스토리지',
         description: '이 워크스페이스의 청크 본문, 개정 이력, 이미지 텍스트, 벡터/키워드 검색 인덱스를 전용 PostgreSQL에 저장합니다. 지식 기반 메타데이터는 주 DB에 남습니다.',
         noTenant: '현재 워크스페이스를 확인할 수 없습니다.',
         statusLabel: '바인딩 상태',
@@ -609,9 +609,9 @@ export default {
         password: '비밀번호',
         sslMode: 'SSL 모드',
         bind: '바인딩',
-        loadFailed: '청크 스토어 설정을 불러오지 못했습니다',
-        bindSuccess: '청크 스토어를 바인딩했습니다',
-        bindFailed: '청크 스토어 바인딩에 실패했습니다',
+        loadFailed: '워크스페이스 스토어 설정을 불러오지 못했습니다',
+        bindSuccess: '워크스페이스 스토어를 바인딩했습니다',
+        bindFailed: '워크스페이스 스토어 바인딩에 실패했습니다',
       },
       sections: {
         other: {

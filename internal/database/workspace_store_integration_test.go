@@ -16,14 +16,14 @@ import (
 	"github.com/stretchr/testify/require"
 )
 
-// TestPrepareChunkStoreIntegration runs the real bind-time sequence (probe,
+// TestPrepareWorkspaceStoreIntegration runs the real bind-time sequence (probe,
 // business migrations with app.skip_embedding=true, retriever migrations) on
 // a disposable database. Set WEKNORA_WORKSPACE_STORE_TEST_DSN to an empty
 // database on a ParadeDB instance with pg_search, vector, uuid-ossp and
 // pg_trgm. The test must run on its own in the
-// package (`-run TestPrepareChunkStoreIntegration`): the SSRF whitelist is
+// package (`-run TestPrepareWorkspaceStoreIntegration`): the SSRF whitelist is
 // read once per process, and the probe dials through the SSRF-safe dialer.
-func TestPrepareChunkStoreIntegration(t *testing.T) {
+func TestPrepareWorkspaceStoreIntegration(t *testing.T) {
 	dsn := os.Getenv("WEKNORA_WORKSPACE_STORE_TEST_DSN")
 	if dsn == "" {
 		t.Skip("set WEKNORA_WORKSPACE_STORE_TEST_DSN to a disposable database")
@@ -43,7 +43,7 @@ func TestPrepareChunkStoreIntegration(t *testing.T) {
 	t.Setenv("SSRF_WHITELIST", host)
 
 	ctx := context.Background()
-	caps, err := PrepareChunkStore(ctx, cfg, true)
+	caps, err := PrepareWorkspaceStore(ctx, cfg, true)
 	require.NoError(t, err)
 	require.True(t, caps.RetrievalReady())
 	require.Equal(t, "pg_search", caps.Keyword)
@@ -73,8 +73,8 @@ func TestPrepareChunkStoreIntegration(t *testing.T) {
 
 	// Bind and the startup upgrade both converge without error on a prepared
 	// store, whichever retrieval requirement the caller passes.
-	_, err = PrepareChunkStore(ctx, cfg, false)
+	_, err = PrepareWorkspaceStore(ctx, cfg, false)
 	require.NoError(t, err)
-	_, err = PrepareChunkStore(ctx, cfg, true)
+	_, err = PrepareWorkspaceStore(ctx, cfg, true)
 	require.NoError(t, err)
 }

@@ -200,9 +200,9 @@ func classifyFactoryError(
 	case errors.Is(err, retriever.ErrTenantInfoMissing):
 		return apperrors.NewVectorStoreBindingInvalidError(
 			"tenant information missing in context")
-	case errors.Is(err, retriever.ErrChunkStoreRetrievalMissing):
+	case errors.Is(err, retriever.ErrWorkspaceStoreIndexMissing):
 		return apperrors.NewVectorStoreBindingInvalidError(
-			"该工作区的 chunk 库没有检索索引，请为知识库绑定向量库")
+			"该工作区的独立库没有检索索引，请为知识库绑定向量库")
 	default:
 		return err
 	}

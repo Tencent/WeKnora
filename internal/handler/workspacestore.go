@@ -19,22 +19,22 @@ import (
 	"gorm.io/gorm"
 )
 
-// ChunkStoreHandler binds a workspace-owned PostgreSQL instance for the
+// WorkspaceStoreHandler binds a workspace-owned PostgreSQL instance for the
 // knowledge content plane (chunks, chunk_revisions, chunk_images, embeddings).
 // Binding is a system-admin operation: it creates outbound database
 // connections and runs DDL against an admin-supplied address.
-type ChunkStoreHandler struct {
+type WorkspaceStoreHandler struct {
 	db *gorm.DB
 }
 
-// NewChunkStoreHandler creates the handler.
-func NewChunkStoreHandler(db *gorm.DB) *ChunkStoreHandler {
-	return &ChunkStoreHandler{db: db}
+// NewWorkspaceStoreHandler creates the handler.
+func NewWorkspaceStoreHandler(db *gorm.DB) *WorkspaceStoreHandler {
+	return &WorkspaceStoreHandler{db: db}
 }
 
-// ChunkStoreRequest is the binding payload. Addr is host or host:port; the
+// WorkspaceStoreRequest is the binding payload. Addr is host or host:port; the
 // password is AES-GCM encrypted at rest by ConnectionConfig.Value.
-type ChunkStoreRequest struct {
+type WorkspaceStoreRequest struct {
 	Addr     string `json:"addr" binding:"required"`
 	Username string `json:"username" binding:"required"`
 	Password string `json:"password"`
@@ -46,7 +46,7 @@ type ChunkStoreRequest struct {
 // decision has not been made yet (no knowledge base created, no store bound).
 const UndecidedDataStoreMode = "undecided"
 
-type chunkStoreView struct {
+type workspaceStoreView struct {
 	Bound   bool                   `json:"bound"`
 	Mode    string                 `json:"mode"`
 	CanBind bool                   `json:"can_bind"`
@@ -61,7 +61,7 @@ func dataStoreModeView(tenant *types.Tenant) string {
 }
 
 // Get returns the current binding with sensitive fields masked.
-func (h *ChunkStoreHandler) Get(c *gin.Context) {
+func (h *WorkspaceStoreHandler) Get(c *gin.Context) {
 	tenantID, ok := h.tenantID(c)
 	if !ok {
 		return
@@ -72,11 +72,11 @@ func (h *ChunkStoreHandler) Get(c *gin.Context) {
 		c.Error(apperrors.NewNotFoundError("workspace not found"))
 		return
 	}
-	c.JSON(http.StatusOK, gin.H{"success": true, "data": chunkStoreView{
-		Bound:   tenant.ChunkStoreConfig.Addr != "",
+	c.JSON(http.StatusOK, gin.H{"success": true, "data": workspaceStoreView{
+		Bound:   tenant.WorkspaceStoreConfig.Addr != "",
 		Mode:    dataStoreModeView(&tenant),
 		CanBind: tenant.DataStoreMode == nil,
-		Config:  tenant.ChunkStoreConfig.MaskSensitiveFields(),
+		Config:  tenant.WorkspaceStoreConfig.MaskSensitiveFields(),
 	}})
 }
 
@@ -85,7 +85,7 @@ func (h *ChunkStoreHandler) Get(c *gin.Context) {
 // between stores would invalidate every reference to them. Only a workspace
 // whose data_store_mode is still undecided (never created a knowledge base)
 // can be bound; there is no unbind or reverse migration.
-func (h *ChunkStoreHandler) Bind(c *gin.Context) {
+func (h *WorkspaceStoreHandler) Bind(c *gin.Context) {
 	ctx := c.Request.Context()
 	tenantID, ok := h.tenantID(c)
 	if !ok {
@@ -95,7 +95,7 @@ func (h *ChunkStoreHandler) Bind(c *gin.Context) {
 		c.Error(apperrors.NewBadRequestError("workspace id exceeds the encodable chunk ID range"))
 		return
 	}
-	var req ChunkStoreRequest
+	var req WorkspaceStoreRequest
 	if err := c.ShouldBindJSON(&req); err != nil {
 		c.Error(apperrors.NewBadRequestError(err.Error()))
 		return
@@ -111,7 +111,7 @@ func (h *ChunkStoreHandler) Bind(c *gin.Context) {
 		if errors.Is(err, gorm.ErrRecordNotFound) {
 			c.Error(apperrors.NewNotFoundError("workspace not found"))
 		} else {
-			logger.Errorf(ctx, "[chunkstore] failed to load data-store state for tenant %d: %v", tenantID, err)
+			logger.Errorf(ctx, "[workspacestore] failed to load data-store state for tenant %d: %v", tenantID, err)
 			c.Error(apperrors.NewInternalServerError("failed to load workspace data-store state"))
 		}
 		return
@@ -137,9 +137,9 @@ func (h *ChunkStoreHandler) Bind(c *gin.Context) {
 	// to an external vector store yet.
 	prepareCtx, cancel := context.WithTimeout(ctx, 2*time.Minute)
 	defer cancel()
-	_, err = database.PrepareChunkStore(prepareCtx, cfg, true)
+	_, err = database.PrepareWorkspaceStore(prepareCtx, cfg, true)
 	if err != nil {
-		logger.Warnf(ctx, "[chunkstore] preparation failed for tenant %d: %v", tenantID, err)
+		logger.Warnf(ctx, "[workspacestore] preparation failed for tenant %d: %v", tenantID, err)
 		message := "workspace store preparation failed"
 		if errors.Is(err, database.ErrWorkspaceStoreRetrievalMissing) {
 			message = "workspace store lacks retrieval capabilities"
@@ -157,7 +157,7 @@ func (h *ChunkStoreHandler) Bind(c *gin.Context) {
 	}
 	c.JSON(http.StatusOK, gin.H{
 		"success": true,
-		"data": chunkStoreView{
+		"data": workspaceStoreView{
 			Bound:  true,
 			Mode:   types.DataStoreDedicated,
 			Config: cfg.MaskSensitiveFields(),
@@ -179,7 +179,7 @@ func terminalBindVerdict(mode *string) *apperrors.AppError {
 		"workspace already created a knowledge base; the data-store window is closed")
 }
 
-func (h *ChunkStoreHandler) dataStoreMode(ctx context.Context, tenantID uint64) (*string, error) {
+func (h *WorkspaceStoreHandler) dataStoreMode(ctx context.Context, tenantID uint64) (*string, error) {
 	var tenant types.Tenant
 	if err := h.db.WithContext(ctx).Model(&types.Tenant{}).
 		Select("id, data_store_mode").
@@ -189,7 +189,7 @@ func (h *ChunkStoreHandler) dataStoreMode(ctx context.Context, tenantID uint64) 
 	return tenant.DataStoreMode, nil
 }
 
-func (h *ChunkStoreHandler) tenantID(c *gin.Context) (uint64, bool) {
+func (h *WorkspaceStoreHandler) tenantID(c *gin.Context) (uint64, bool) {
 	id, err := strconv.ParseUint(c.Param("id"), 10, 64)
 	if err != nil || id == 0 {
 		c.Error(apperrors.NewBadRequestError("invalid workspace id"))
@@ -203,7 +203,7 @@ func (h *ChunkStoreHandler) tenantID(c *gin.Context) (uint64, bool) {
 // UPDATE take the same row lock, so exactly one of them can win. No KB/chunk
 // counting is needed: data_store_mode is the authoritative record of whether
 // a knowledge base ever existed, including deleted ones.
-func (h *ChunkStoreHandler) bindLocked(
+func (h *WorkspaceStoreHandler) bindLocked(
 	ctx context.Context, tx *gorm.DB, tenantID uint64, cfg types.ConnectionConfig,
 ) error {
 	var tenant types.Tenant
@@ -224,13 +224,13 @@ func (h *ChunkStoreHandler) bindLocked(
 	// the authoritative serialization for concurrent binds of one workspace.
 	var bound []boundStoreConfig
 	if err := tx.WithContext(ctx).Table("tenants").
-		Select("id, chunk_store_config").
-		Where("id <> ? AND chunk_store_config IS NOT NULL AND deleted_at IS NULL", tenantID).
+		Select("id, workspace_store_config").
+		Where("id <> ? AND workspace_store_config IS NOT NULL AND deleted_at IS NULL", tenantID).
 		Scan(&bound).Error; err != nil {
 		return fmt.Errorf("check existing workspace store bindings: %w", err)
 	}
 	for _, b := range bound {
-		if b.ChunkStoreConfig.Addr == cfg.Addr && b.ChunkStoreConfig.Database == cfg.Database {
+		if b.WorkspaceStoreConfig.Addr == cfg.Addr && b.WorkspaceStoreConfig.Database == cfg.Database {
 			return apperrors.NewWorkspaceStoreError(apperrors.ErrWorkspaceStoreProbeFailed,
 				fmt.Sprintf("workspace store %s is already bound to workspace %d", cfg.GetEndpoint(), b.ID))
 		}
@@ -239,8 +239,8 @@ func (h *ChunkStoreHandler) bindLocked(
 	res := tx.WithContext(ctx).Model(&types.Tenant{}).
 		Where("id = ? AND deleted_at IS NULL AND data_store_mode IS NULL", tenantID).
 		Updates(map[string]any{
-			"chunk_store_config": cfg,
-			"data_store_mode":    types.DataStoreDedicated,
+			"workspace_store_config": cfg,
+			"data_store_mode":        types.DataStoreDedicated,
 		})
 	if res.Error != nil {
 		return fmt.Errorf("bind workspace data store: %w", res.Error)
@@ -253,6 +253,6 @@ func (h *ChunkStoreHandler) bindLocked(
 }
 
 type boundStoreConfig struct {
-	ID               uint64                 `gorm:"column:id"`
-	ChunkStoreConfig types.ConnectionConfig `gorm:"column:chunk_store_config"`
+	ID                   uint64                 `gorm:"column:id"`
+	WorkspaceStoreConfig types.ConnectionConfig `gorm:"column:workspace_store_config"`
 }

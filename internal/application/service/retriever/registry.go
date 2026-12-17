@@ -15,29 +15,29 @@ import (
 	"github.com/Tencent/WeKnora/internal/types/interfaces"
 )
 
-// ChunkStoreEngineResolver is the optional capability of a registry that can
+// WorkspaceStoreEngineResolver is the optional capability of a registry that can
 // host a retrieval engine inside a workspace's dedicated store. It is kept out
 // of interfaces.RetrieveEngineRegistry so the many test doubles and the
 // deployments without dedicated stores need not implement it; use
-// ResolveChunkStoreEngine to query a registry for it.
-type ChunkStoreEngineResolver interface {
-	ChunkStoreEngine(
+// ResolveWorkspaceStoreEngine to query a registry for it.
+type WorkspaceStoreEngineResolver interface {
+	WorkspaceStoreEngine(
 		ctx context.Context, tenantID uint64,
 	) (interfaces.RetrieveEngineService, bool, error)
 }
 
-// ResolveChunkStoreEngine returns the retrieval engine hosted by tenantID's
+// ResolveWorkspaceStoreEngine returns the retrieval engine hosted by tenantID's
 // dedicated store. ok=false means the tenant has no dedicated store (or the
 // registry cannot host engines) and the caller should use the tenant's default
 // engines instead.
-func ResolveChunkStoreEngine(
+func ResolveWorkspaceStoreEngine(
 	ctx context.Context, registry interfaces.RetrieveEngineRegistry, tenantID uint64,
 ) (interfaces.RetrieveEngineService, bool, error) {
-	resolver, ok := registry.(ChunkStoreEngineResolver)
+	resolver, ok := registry.(WorkspaceStoreEngineResolver)
 	if !ok {
 		return nil, false, nil
 	}
-	return resolver.ChunkStoreEngine(ctx, tenantID)
+	return resolver.WorkspaceStoreEngine(ctx, tenantID)
 }
 
 // dedicatedDB is the narrow view of the workspace router the registry needs.
@@ -45,14 +45,14 @@ type dedicatedDB interface {
 	Dedicated(ctx context.Context, tenantID uint64) (*gorm.DB, bool, error)
 }
 
-// ChunkStoreEngineBuilder builds a retrieval engine over a dedicated store's
+// WorkspaceStoreEngineBuilder builds a retrieval engine over a dedicated store's
 // connection pool. The container injects the postgres retriever.
-type ChunkStoreEngineBuilder func(*gorm.DB) interfaces.RetrieveEngineService
+type WorkspaceStoreEngineBuilder func(*gorm.DB) interfaces.RetrieveEngineService
 
-// chunkStoreEngine is one hosted engine bound to the connection pool it was
+// workspaceStoreEngine is one hosted engine bound to the connection pool it was
 // built on. The router may evict an idle pool and open a new one for the same
 // workspace, so an entry is reused only while the pool pointer still matches.
-type chunkStoreEngine struct {
+type workspaceStoreEngine struct {
 	db  *gorm.DB
 	svc interfaces.RetrieveEngineService
 }
@@ -110,15 +110,15 @@ type RetrieveEngineRegistry struct {
 	// it. Production leaves this nil.
 	flightObserver func(shared bool)
 
-	// dedicated and chunkStoreBuilder enable the "chunk-store-hosted engine"
+	// dedicated and workspaceStoreBuilder enable the "workspace-store-hosted engine"
 	// resolution rule: a KB with no bound vector store uses its workspace's
 	// dedicated store for the index too. Both are optional so that tests and
 	// deployments without dedicated stores keep the old behavior.
-	dedicated         dedicatedDB
-	chunkStoreBuilder ChunkStoreEngineBuilder
-	// chunkStoreEngines holds at most one entry per workspace, keyed by
-	// tenantID. See chunkStoreEngine for when an entry is replaced.
-	chunkStoreEngines sync.Map // uint64 -> *chunkStoreEngine
+	dedicated             dedicatedDB
+	workspaceStoreBuilder WorkspaceStoreEngineBuilder
+	// workspaceStoreEngines holds at most one entry per workspace, keyed by
+	// tenantID. See workspaceStoreEngine for when an entry is replaced.
+	workspaceStoreEngines sync.Map // uint64 -> *workspaceStoreEngine
 }
 
 // storeGeneration samples the mutation counter for a store.
@@ -175,54 +175,54 @@ func (r *RetrieveEngineRegistry) markBuildFailed(storeID string) {
 func NewRetrieveEngineRegistry(
 	repo interfaces.VectorStoreRepository, factory interfaces.EngineFactory,
 ) interfaces.RetrieveEngineRegistry {
-	return NewRetrieveEngineRegistryWithChunkStore(repo, factory, nil, nil)
+	return NewRetrieveEngineRegistryWithWorkspaceStore(repo, factory, nil, nil)
 }
 
-// NewRetrieveEngineRegistryWithChunkStore additionally wires the chunk-store
+// NewRetrieveEngineRegistryWithWorkspaceStore additionally wires the workspace-store
 // hosted engine. Passing nil for either dependency disables the new rule.
-func NewRetrieveEngineRegistryWithChunkStore(
+func NewRetrieveEngineRegistryWithWorkspaceStore(
 	repo interfaces.VectorStoreRepository, factory interfaces.EngineFactory,
-	dedicated dedicatedDB, builder ChunkStoreEngineBuilder,
+	dedicated dedicatedDB, builder WorkspaceStoreEngineBuilder,
 ) interfaces.RetrieveEngineRegistry {
 	return &RetrieveEngineRegistry{
-		byEngineType:      make(map[types.RetrieverEngineType]interfaces.RetrieveEngineService),
-		byStoreID:         make(map[string]interfaces.RetrieveEngineService),
-		storeGen:          make(map[string]uint64),
-		failedUntil:       make(map[string]time.Time),
-		repo:              repo,
-		factory:           factory,
-		dedicated:         dedicated,
-		chunkStoreBuilder: builder,
+		byEngineType:          make(map[types.RetrieverEngineType]interfaces.RetrieveEngineService),
+		byStoreID:             make(map[string]interfaces.RetrieveEngineService),
+		storeGen:              make(map[string]uint64),
+		failedUntil:           make(map[string]time.Time),
+		repo:                  repo,
+		factory:               factory,
+		dedicated:             dedicated,
+		workspaceStoreBuilder: builder,
 	}
 }
 
-// ChunkStoreEngine returns the retrieval engine hosted by a workspace's
+// WorkspaceStoreEngine returns the retrieval engine hosted by a workspace's
 // dedicated store. ok=false means the workspace has no dedicated store and the
 // caller should use the tenant's default engines instead.
 //
 // Errors are classified as sentinels: an unreachable store becomes the
 // retryable ErrVectorStoreUnavailable, while a store without the retrieval
-// index is a permanent ErrChunkStoreRetrievalMissing so operators get an
+// index is a permanent ErrWorkspaceStoreIndexMissing so operators get an
 // actionable message instead of silent empty results.
-func (r *RetrieveEngineRegistry) ChunkStoreEngine(
+func (r *RetrieveEngineRegistry) WorkspaceStoreEngine(
 	ctx context.Context, tenantID uint64,
 ) (interfaces.RetrieveEngineService, bool, error) {
-	if r == nil || r.dedicated == nil || r.chunkStoreBuilder == nil {
+	if r == nil || r.dedicated == nil || r.workspaceStoreBuilder == nil {
 		return nil, false, nil
 	}
 	db, ok, err := r.dedicated.Dedicated(ctx, tenantID)
 	if err != nil {
 		logger.ErrorWithFields(ctx, err, map[string]interface{}{
 			"tenant_id": tenantID,
-			"reason":    "resolve dedicated chunk store",
+			"reason":    "resolve dedicated workspace store",
 		})
 		return nil, false, ErrVectorStoreUnavailable
 	}
 	if !ok || db == nil {
 		return nil, false, nil
 	}
-	if cached, hit := r.chunkStoreEngines.Load(tenantID); hit {
-		if entry := cached.(*chunkStoreEngine); entry.db == db {
+	if cached, hit := r.workspaceStoreEngines.Load(tenantID); hit {
+		if entry := cached.(*workspaceStoreEngine); entry.db == db {
 			return entry.svc, true, nil
 		}
 	}
@@ -231,33 +231,33 @@ func (r *RetrieveEngineRegistry) ChunkStoreEngine(
 		Raw("SELECT to_regclass('public.embeddings') IS NOT NULL").Scan(&hasIndex).Error; err != nil {
 		logger.ErrorWithFields(ctx, err, map[string]interface{}{
 			"tenant_id": tenantID,
-			"reason":    "probe dedicated chunk store retrieval schema",
+			"reason":    "probe dedicated workspace store retrieval schema",
 		})
 		return nil, false, ErrVectorStoreUnavailable
 	}
 	if !hasIndex {
-		return nil, false, ErrChunkStoreRetrievalMissing
+		return nil, false, ErrWorkspaceStoreIndexMissing
 	}
-	entry := &chunkStoreEngine{db: db, svc: r.chunkStoreBuilder(db)}
-	actual, loaded := r.chunkStoreEngines.LoadOrStore(tenantID, entry)
+	entry := &workspaceStoreEngine{db: db, svc: r.workspaceStoreBuilder(db)}
+	actual, loaded := r.workspaceStoreEngines.LoadOrStore(tenantID, entry)
 	if loaded {
 		return entry.svc, true, nil
 	}
-	if current := actual.(*chunkStoreEngine); current.db == db {
+	if current := actual.(*workspaceStoreEngine); current.db == db {
 		// A concurrent caller installed an engine for this same pool.
 		return current.svc, true, nil
 	}
 	// The cached entry belongs to an evicted pool: replace it so the cache
 	// never grows beyond one engine per workspace.
-	r.chunkStoreEngines.Store(tenantID, entry)
+	r.workspaceStoreEngines.Store(tenantID, entry)
 	return entry.svc, true, nil
 }
 
-// ChunkStoreEngineCacheSize reports the number of workspaces whose hosted
+// WorkspaceStoreEngineCacheSize reports the number of workspaces whose hosted
 // engine is currently cached.
-func (r *RetrieveEngineRegistry) ChunkStoreEngineCacheSize() int64 {
+func (r *RetrieveEngineRegistry) WorkspaceStoreEngineCacheSize() int64 {
 	var count int64
-	r.chunkStoreEngines.Range(func(_, _ any) bool {
+	r.workspaceStoreEngines.Range(func(_, _ any) bool {
 		count++
 		return true
 	})

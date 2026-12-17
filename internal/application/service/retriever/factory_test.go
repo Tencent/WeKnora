@@ -456,9 +456,9 @@ func TestVerifyBinding(t *testing.T) {
 
 func strPtr(s string) *string { return &s }
 
-// ---- factory rule 2: chunk-store-hosted engine ----
+// ---- factory rule 2: workspace-store-hosted engine ----
 
-type chunkStoreRegistryFake struct {
+type workspaceStoreRegistryFake struct {
 	interfaces.RetrieveEngineRegistry
 	chunkSvc      interfaces.RetrieveEngineService
 	chunkOK       bool
@@ -468,27 +468,27 @@ type chunkStoreRegistryFake struct {
 	defaultEngine interfaces.RetrieveEngineService
 }
 
-func (r *chunkStoreRegistryFake) ChunkStoreEngine(_ context.Context, tenantID uint64) (
+func (r *workspaceStoreRegistryFake) WorkspaceStoreEngine(_ context.Context, tenantID uint64) (
 	interfaces.RetrieveEngineService, bool, error,
 ) {
 	r.calls = append(r.calls, tenantID)
 	return r.chunkSvc, r.chunkOK, r.chunkErr
 }
 
-func (r *chunkStoreRegistryFake) GetOrLoadByStoreID(
+func (r *workspaceStoreRegistryFake) GetOrLoadByStoreID(
 	_ context.Context, _ uint64, _ string,
 ) (interfaces.RetrieveEngineService, error) {
 	return r.boundSvc, nil
 }
 
-func (r *chunkStoreRegistryFake) GetRetrieveEngineService(
+func (r *workspaceStoreRegistryFake) GetRetrieveEngineService(
 	_ types.RetrieverEngineType,
 ) (interfaces.RetrieveEngineService, error) {
 	return r.defaultEngine, nil
 }
 
-func chunkStoreTestRegistry() *chunkStoreRegistryFake {
-	return &chunkStoreRegistryFake{
+func workspaceStoreTestRegistry() *workspaceStoreRegistryFake {
+	return &workspaceStoreRegistryFake{
 		chunkSvc: &fakeEngine{engineType: types.PostgresRetrieverEngineType,
 			support: []types.RetrieverType{types.KeywordsRetrieverType, types.VectorRetrieverType}},
 		boundSvc: &fakeEngine{engineType: types.ElasticsearchRetrieverEngineType,
@@ -499,7 +499,7 @@ func chunkStoreTestRegistry() *chunkStoreRegistryFake {
 }
 
 func TestFactoryRulePriorityAndOwningTenant(t *testing.T) {
-	reg := chunkStoreTestRegistry()
+	reg := workspaceStoreTestRegistry()
 	reg.chunkOK = true
 	ownership := &fakeOwnership{owned: map[string]uint64{"store-1": 77}}
 	ctx := newTenantCtx([]types.RetrieverEngineParams{{
@@ -507,7 +507,7 @@ func TestFactoryRulePriorityAndOwningTenant(t *testing.T) {
 		RetrieverType:       types.VectorRetrieverType,
 	}})
 
-	// Rule 1: an explicit binding wins, no chunk-store probe at all.
+	// Rule 1: an explicit binding wins, no workspace-store probe at all.
 	bound, err := CreateRetrieveEngineForKB(ctx, reg, ownership, 77, strPtr("store-1"))
 	require.NoError(t, err)
 	require.Same(t, reg.boundSvc, bound.engineInfos[0].retrieveEngine)
@@ -528,8 +528,8 @@ func TestFactoryRulePriorityAndOwningTenant(t *testing.T) {
 	require.Same(t, reg.defaultEngine, engine.engineInfos[0].retrieveEngine)
 }
 
-func TestFactoryOldPayloadUsesChunkStoreEngine(t *testing.T) {
-	reg := chunkStoreTestRegistry()
+func TestFactoryOldPayloadUsesWorkspaceStoreEngine(t *testing.T) {
+	reg := workspaceStoreTestRegistry()
 	reg.chunkOK = true
 	// Async payloads enqueued before vector_store_id existed have no tenant
 	// info in ctx and pass effectiveEngines explicitly; they go through rule 2.
@@ -540,17 +540,17 @@ func TestFactoryOldPayloadUsesChunkStoreEngine(t *testing.T) {
 	require.Equal(t, []uint64{77}, reg.calls)
 }
 
-func TestFactoryChunkStoreErrors(t *testing.T) {
+func TestFactoryWorkspaceStoreErrors(t *testing.T) {
 	for _, tc := range []struct {
 		name string
 		err  error
 		want error
 	}{
-		{"missing_index", ErrChunkStoreRetrievalMissing, ErrChunkStoreRetrievalMissing},
+		{"missing_index", ErrWorkspaceStoreIndexMissing, ErrWorkspaceStoreIndexMissing},
 		{"unavailable", errors.New("dial failed"), ErrVectorStoreUnavailable},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			reg := chunkStoreTestRegistry()
+			reg := workspaceStoreTestRegistry()
 			reg.chunkErr = tc.err
 			_, err := CreateRetrieveEngineForKB(
 				context.Background(), reg, &fakeOwnership{}, 77, nil)

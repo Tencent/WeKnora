@@ -23,7 +23,7 @@ import (
 
 const (
 	// MaxStoresEnv bounds the number of cached dedicated connection pools.
-	MaxStoresEnv = "WORKSPACE_DB_MAX_STORES"
+	MaxStoresEnv = "WORKSPACE_STORE_MAX_STORES"
 
 	// DefaultMaxStores bounds connection-pool growth across all workspaces:
 	// each pool keeps its own 20-connection ceiling (openStore). Only
@@ -88,9 +88,9 @@ type Router interface {
 }
 
 type tenantBinding struct {
-	ID               uint64                 `gorm:"column:id"`
-	ChunkStoreConfig types.ConnectionConfig `gorm:"column:chunk_store_config"`
-	DataStoreMode    *string                `gorm:"column:data_store_mode"`
+	ID                   uint64                 `gorm:"column:id"`
+	WorkspaceStoreConfig types.ConnectionConfig `gorm:"column:workspace_store_config"`
+	DataStoreMode        *string                `gorm:"column:data_store_mode"`
 }
 
 // pool is one cached dedicated store. A handle obtained from For stays valid
@@ -151,7 +151,7 @@ func (r *router) For(ctx context.Context, tenantID uint64) (*gorm.DB, error) {
 
 		var binding tenantBinding
 		queryErr := r.main.WithContext(ctx).Model(&types.Tenant{}).
-			Select("id, chunk_store_config, data_store_mode").
+			Select("id, workspace_store_config, data_store_mode").
 			Where("id = ? AND deleted_at IS NULL", tenantID).
 			Take(&binding).Error
 		if queryErr != nil {
@@ -175,16 +175,16 @@ func (r *router) For(ctx context.Context, tenantID uint64) (*gorm.DB, error) {
 		case types.DataStoreDedicated:
 			// Fail loud instead of falling back to the primary DB: a dedicated
 			// workspace's content must never be written there.
-			if binding.ChunkStoreConfig.Addr == "" {
+			if binding.WorkspaceStoreConfig.Addr == "" {
 				return nil, fmt.Errorf(
 					"workspace %d is dedicated but has no store configuration", tenantID)
 			}
-			db, sqlDB, err := OpenConnection(binding.ChunkStoreConfig)
+			db, sqlDB, err := OpenConnection(binding.WorkspaceStoreConfig)
 			if err != nil {
 				return nil, fmt.Errorf("open workspace store for tenant %d: %w", tenantID, err)
 			}
 			if err := r.install(&pool{
-				db: db, sqlDB: sqlDB, tenantID: tenantID, addr: binding.ChunkStoreConfig.Addr,
+				db: db, sqlDB: sqlDB, tenantID: tenantID, addr: binding.WorkspaceStoreConfig.Addr,
 			}); err != nil {
 				// The pool was just opened and is not visible to any caller yet,
 				// so closing it here is safe.

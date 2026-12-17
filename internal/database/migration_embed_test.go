@@ -164,7 +164,7 @@ func TestRunRetrieverMigrationsAgainstParadeDB(t *testing.T) {
 	chunkDSN := BuildPostgresURL("quanjuxiao", os.Getenv("WEKNORA_RETRIEVER_TEST_PG_PASSWORD"),
 		parsed.Hostname(), parsed.Port(), strings.TrimPrefix(parsed.Path, "/"), "disable", "true")
 	if os.Getenv("WEKNORA_RETRIEVER_TEST_PG_PASSWORD") != "" {
-		require.NoError(t, RunChunkStoreMigrations(chunkDSN))
+		require.NoError(t, RunWorkspaceStoreMigrations(chunkDSN))
 		var retrieverVersion, businessVersion uint
 		require.NoError(t, rawDB.QueryRow(
 			"SELECT version FROM retriever_schema_migrations").Scan(&retrieverVersion))
