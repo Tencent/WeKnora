@@ -59,7 +59,9 @@ func defaultSchemaParityExemptions() schemaParityExemptions {
 			"organization_members_pre_plan3": "Historical PostgreSQL rename backup from " +
 				"000045_org_tenant_members; SQLite baseline started with organization_tenant_members",
 		},
-		SQLiteOnlyTables: map[string]string{},
+		SQLiteOnlyTables: map[string]string{
+			"knowledge_tag_seq_ids": "SQLite retains deleted tag sequence IDs without a PostgreSQL sequence",
+		},
 		PostgresOnlyColumns: map[string]map[string]string{
 			"memory_item_embeddings": {
 				"embedding": "PostgreSQL pgvector halfvec column (000095); " +

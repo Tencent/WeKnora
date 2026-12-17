@@ -61,6 +61,7 @@ func setupLikeEscapeTestDB(t *testing.T) *gorm.DB {
 	require.NoError(t, db.Exec(likeEscapeTestDDL).Error)
 	require.NoError(t, db.AutoMigrate(
 		&types.KnowledgeTag{},
+		&types.KnowledgeTagSeqID{},
 		&types.Chunk{},
 		&types.Session{},
 		&types.Tenant{},

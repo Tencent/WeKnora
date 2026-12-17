@@ -20,7 +20,9 @@ func setupChunkTestDB(t *testing.T) *gorm.DB {
 	t.Helper()
 	db, err := gorm.Open(sqlite.Open(":memory:"), &gorm.Config{})
 	require.NoError(t, err)
-	require.NoError(t, db.AutoMigrate(&types.Chunk{}, &types.ChunkRevision{}, &types.KnowledgeTag{}))
+	require.NoError(t, db.AutoMigrate(
+		&types.Chunk{}, &types.ChunkRevision{}, &types.KnowledgeTag{}, &types.KnowledgeTagSeqID{},
+	))
 	return db
 }
 

@@ -174,6 +174,43 @@ func TestSQLiteSandboxAllocationMigrationRollsBack(t *testing.T) {
 	require.True(t, sqliteIndexExists(t, sqlDB, "idx_session_sandbox_assignments_live_machine"))
 }
 
+func TestSQLiteTagSequenceMigrationUpgradeAndRollback(t *testing.T) {
+	repoRoot := sqliteRepoRoot(t)
+	const previousVersion = 61
+	previous := copySQLiteMigrationsThrough(t, repoRoot, previousVersion)
+	dbPath := filepath.Join(t.TempDir(), "tag-upgrade.db")
+	require.NoError(t, RunMigrationsWithOptions("sqlite3://unused", MigrationOptions{
+		SQLiteDBPath: dbPath, MigrationsDir: filepath.Join(previous, "migrations", "sqlite"),
+	}))
+	db := openSQLiteDB(t, dbPath)
+	version, dirty := sqliteMigrationState(t, db)
+	require.Equal(t, previousVersion, version)
+	require.False(t, dirty)
+	_, err := db.Exec(`INSERT INTO knowledge_tags
+        (id, tenant_id, knowledge_base_id, name, seq_id) VALUES ('legacy', 1, 'kb', 'legacy', 900)`)
+	require.NoError(t, err)
+	require.NoError(t, RunMigrationsWithOptions("sqlite3://unused", MigrationOptions{SQLiteDBPath: dbPath}))
+	version, dirty = sqliteMigrationState(t, db)
+	require.Equal(t, latestEmbeddedMigrationVersion(t, migrations.SQLiteFS, "sqlite"), version)
+	require.False(t, dirty)
+	var id int64
+	require.NoError(t, db.QueryRow("SELECT last_seq_id FROM knowledge_tag_seq_ids WHERE id = 1").Scan(&id))
+	require.EqualValues(t, 900, id)
+
+	driver, err := sqlite3migrate.WithInstance(db, &sqlite3migrate.Config{})
+	require.NoError(t, err)
+	m, err := migrate.NewWithDatabaseInstance("file://"+filepath.Join(repoRoot, "migrations", "sqlite"), "sqlite3", driver)
+	require.NoError(t, err)
+	t.Cleanup(func() { _, _ = m.Close() })
+	require.NoError(t, m.Migrate(previousVersion))
+	version, dirty = sqliteMigrationState(t, db)
+	require.Equal(t, previousVersion, version)
+	require.False(t, dirty)
+	require.False(t, sqliteTableExists(t, db, "knowledge_tag_seq_ids"))
+	require.NoError(t, db.QueryRow("SELECT seq_id FROM knowledge_tags WHERE id = 'legacy'").Scan(&id))
+	require.EqualValues(t, 900, id)
+}
+
 func sqliteRepoRoot(t *testing.T) string {
 	t.Helper()
 	repoRoot, err := filepath.Abs(filepath.Join("..", ".."))

@@ -106,7 +106,9 @@ func newFAQWriteFixture(t *testing.T) *faqWriteFixture {
 	t.Helper()
 	db, err := gorm.Open(sqlite.Open("file:"+t.Name()+"?mode=memory&cache=shared"), &gorm.Config{})
 	require.NoError(t, err)
-	require.NoError(t, db.AutoMigrate(&types.Knowledge{}, &types.Chunk{}, &types.KnowledgeTag{}))
+	require.NoError(t, db.AutoMigrate(
+		&types.Knowledge{}, &types.Chunk{}, &types.KnowledgeTag{}, &types.KnowledgeTagSeqID{},
+	))
 	store := "write-store"
 	kb := &types.KnowledgeBase{ID: "kb", TenantID: 7, Type: types.KnowledgeBaseTypeFAQ, VectorStoreID: &store}
 	lookup := &writeKBLookup{kb: kb}
