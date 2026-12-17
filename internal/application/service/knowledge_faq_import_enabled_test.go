@@ -3,6 +3,7 @@ package service
 import (
 	"context"
 	"testing"
+	"time"
 
 	"github.com/Tencent/WeKnora/internal/application/repository"
 	"github.com/Tencent/WeKnora/internal/models/embedding"
@@ -38,7 +39,7 @@ func (e *faqBatchIndexHook) DeleteByChunkIDList(_ context.Context, ids []string,
 }
 
 func TestFAQImportCommitsOnlyToLiveDocument(t *testing.T) {
-	for _, state := range []string{"live", "deleted", "deleting"} {
+	for _, state := range []string{"live", "concurrent_update", "deleted", "deleting"} {
 		t.Run(state, func(t *testing.T) {
 			f := newFAQWriteFixture(t)
 			sqlDB, err := f.db.DB()
@@ -49,6 +50,11 @@ func TestFAQImportCommitsOnlyToLiveDocument(t *testing.T) {
 			f.svc.tenantRepo = repository.NewTenantRepository(f.db)
 			engine := &faqBatchIndexHook{onIndex: func() error {
 				switch state {
+				case "concurrent_update":
+					return f.db.Model(&types.Knowledge{}).Where("id = ?", "faq").Updates(map[string]any{
+						"storage_size": 10,
+						"updated_at":   time.Now().UTC().Add(time.Second).Truncate(time.Microsecond),
+					}).Error
 				case "deleted":
 					return f.db.Where("id = ?", "faq").Delete(&types.Knowledge{}).Error
 				case "deleting":
@@ -74,11 +80,15 @@ func TestFAQImportCommitsOnlyToLiveDocument(t *testing.T) {
 			var tenant types.Tenant
 			require.NoError(t, f.db.First(&tenant, 7).Error)
 			doc, err := f.svc.repo.GetKnowledgeByID(f.ctx, 7, "faq")
-			if state == "live" {
+			if state == "live" || state == "concurrent_update" {
 				require.NoError(t, processErr)
 				require.NoError(t, err)
 				require.Equal(t, int64(27), tenant.StorageUsed)
-				require.Equal(t, tenant.StorageUsed, doc.StorageSize)
+				wantStorage := int64(27)
+				if state == "concurrent_update" {
+					wantStorage = 37
+				}
+				require.Equal(t, wantStorage, doc.StorageSize)
 				require.Empty(t, engine.retired)
 				return
 			}

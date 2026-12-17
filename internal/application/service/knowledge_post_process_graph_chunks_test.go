@@ -242,17 +242,22 @@ func TestKnowledgePostProcessGraphEnqueueSelection(t *testing.T) {
 	for _, tc := range []struct {
 		name, status string
 		failSecond   bool
+		neo4jOff     bool
 	}{
-		{"user cancelled", types.ParseStatusCancelled, false},
-		{"timeout with full handoff", types.ParseStatusFinalizing, false},
-		{"timeout with partial handoff", types.ParseStatusFinalizing, true},
+		{"user cancelled", types.ParseStatusCancelled, false, false},
+		{"timeout with full handoff", types.ParseStatusFinalizing, false, false},
+		{"timeout with partial handoff", types.ParseStatusFinalizing, true, false},
+		{"timeout with NEO4J disabled skip", types.ParseStatusFinalizing, false, true},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
+			if tc.neo4jOff {
+				t.Setenv("NEO4J_ENABLE", "false")
+			}
 			ctx, cancel := context.WithCancel(types.WithTaskRetryMetadata(context.Background(), 3, 3))
 			defer cancel()
 			repo.knowledge.ParseStatus = types.ParseStatusProcessing
 			counter := &graphReleaseCounter{wikiEnqueueFailureKnowledgeRepo: repo}
-			queue := &cancelGraphQueue{failSecond: tc.failSecond, cancel: func() {
+			queue := &cancelGraphQueue{failSecond: tc.failSecond, cancelOnSummary: tc.neo4jOff, cancel: func() {
 				repo.knowledge.ParseStatus = tc.status
 				cancel()
 			}}
@@ -262,6 +267,12 @@ func TestKnowledgePostProcessGraphEnqueueSelection(t *testing.T) {
 				require.ErrorIs(t, err, context.Canceled)
 				require.Equal(t, []string{"ocr-scanned"}, queue.extractChunkIDs)
 				require.Equal(t, 1, counter.released)
+				return
+			}
+			if tc.neo4jOff {
+				require.NoError(t, err, "intentional NEO4J skip must not fail the document on timeout")
+				require.Empty(t, queue.extractChunkIDs)
+				require.Equal(t, 2, counter.released)
 				return
 			}
 			if tc.status == types.ParseStatusCancelled {
@@ -288,8 +299,9 @@ func (r *graphReleaseCounter) FinalizeSubtask(context.Context, string, int) (int
 
 type cancelGraphQueue struct {
 	wikiEnqueueFailureTaskQueue
-	cancel     context.CancelFunc
-	failSecond bool
+	cancel          context.CancelFunc
+	failSecond      bool
+	cancelOnSummary bool
 }
 
 func (q *cancelGraphQueue) Enqueue(task *asynq.Task, opts ...asynq.Option) (*asynq.TaskInfo, error) {
@@ -297,7 +309,7 @@ func (q *cancelGraphQueue) Enqueue(task *asynq.Task, opts ...asynq.Option) (*asy
 		return nil, context.Canceled
 	}
 	info, err := q.wikiEnqueueFailureTaskQueue.Enqueue(task, opts...)
-	if task.Type() == types.TypeChunkExtract {
+	if task.Type() == types.TypeChunkExtract || (q.cancelOnSummary && task.Type() == types.TypeSummaryGeneration) {
 		q.cancel()
 	}
 	return info, err

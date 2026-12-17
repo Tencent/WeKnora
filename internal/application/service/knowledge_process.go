@@ -1044,7 +1044,7 @@ func (s *knowledgeService) reparseKnowledge(
 	}
 
 	if versioned && inFlight && reparseAttempt > 0 {
-		s.dequeueBeforeAttempt(ctx, existing.ID, reparseAttempt)
+		s.dequeueBeforeAttempt(ctx, existing.TenantID, existing.ID, reparseAttempt)
 	}
 
 	if existing.IsManual() {
@@ -1280,17 +1280,19 @@ func (s *knowledgeService) cancelKnowledgeParse(
 		return nil, werrors.NewNotFoundError("knowledge not found")
 	}
 
-	if selectedAttempt != nil && *selectedAttempt != attempt {
+	// Pre-upgrade tasks carry attempt=0 in JSON and are adopted into attempt 1
+	// once processing starts. Reject once a superseding attempt (>= 2) exists.
+	if selectedAttempt != nil && *selectedAttempt != attempt && (*selectedAttempt != 0 || attempt != 1) {
 		return nil, werrors.NewConflictError("解析任务已变更，请刷新后重试")
 	}
 
 	// Keep the cutoff from the attempt seen by CancelParse. Looking it up
 	// again in the background could cancel a newly admitted reparse.
 	cancelTasks := func() {
-		if cleaner, ok := s.taskInspector.(interfaces.KnowledgeTaskCleaner); ok {
+		if versioned {
+			s.dequeueBeforeAttempt(ctx, tenantID, knowledgeID, attempt+1)
+		} else if cleaner, ok := s.taskInspector.(interfaces.KnowledgeTaskCleaner); ok {
 			cleaner.ScheduleKnowledgeCleanup(ctx, tenantID, map[string]int{knowledgeID: attempt + 1})
-		} else if versioned {
-			s.dequeueBeforeAttempt(ctx, knowledgeID, attempt+1)
 		} else {
 			s.dequeueKnowledgeTasks(ctx, knowledgeID)
 		}
@@ -1371,7 +1373,11 @@ func (s *knowledgeService) cancelKnowledgeParse(
 	return existing, nil
 }
 
-func (s *knowledgeService) dequeueBeforeAttempt(ctx context.Context, id string, attempt int) {
+func (s *knowledgeService) dequeueBeforeAttempt(ctx context.Context, tenantID uint64, id string, attempt int) {
+	if cleaner, ok := s.taskInspector.(interfaces.KnowledgeTaskCleaner); ok && tenantID > 0 {
+		cleaner.ScheduleKnowledgeCleanup(ctx, tenantID, map[string]int{id: attempt})
+		return
+	}
 	if inspector, ok := s.taskInspector.(interface {
 		CancelTasksBeforeAttempt(context.Context, string, int)
 	}); ok {

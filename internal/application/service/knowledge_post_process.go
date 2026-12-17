@@ -404,13 +404,21 @@ func (s *KnowledgePostProcessService) Handle(ctx context.Context, task *asynq.Ta
 	}
 
 	// 4. Spawn Summary and Question Tasks
+	enqueueFailed := false
 	enqueuedSummary := false
 	enqueuedQuestionCount := 0
 	if willSpawnSummary {
 		enqueuedSummary = s.enqueueSummaryGenerationTask(ctx, payload, attempt)
 		if !enqueuedSummary {
+			enqueueFailed = true
+			updateCtx := ctx
+			if ctx.Err() != nil {
+				var cancel context.CancelFunc
+				updateCtx, cancel = context.WithTimeout(context.WithoutCancel(ctx), finalizeSubtaskDetachedTimeout)
+				defer cancel()
+			}
 			_ = s.knowledgeRepo.UpdateKnowledgeColumn(
-				ctx, payload.KnowledgeID, "summary_status", types.SummaryStatusFailed,
+				updateCtx, payload.KnowledgeID, "summary_status", types.SummaryStatusFailed,
 			)
 		}
 	}
@@ -434,6 +442,9 @@ func (s *KnowledgePostProcessService) Handle(ctx context.Context, task *asynq.Ta
 		enqueuedQuestionCount = s.enqueueQuestionGenerationTasks(
 			ctx, payload, eff.QuestionGenerationConfig, attempt, questionChunks, stopFanOut,
 		)
+		if enqueuedQuestionCount < questionBatchCount {
+			enqueueFailed = true
+		}
 	}
 
 	// 5. Spawn Graph RAG Tasks — only when graph indexing is enabled in IndexingStrategy
@@ -449,6 +460,7 @@ func (s *KnowledgePostProcessService) Handle(ctx context.Context, task *asynq.Ta
 			ok, err := NewChunkExtractTask(ctx, s.taskEnqueuer, payload.TenantID, chunk.ID, kb.SummaryModelID,
 				payload.KnowledgeID, attempt, i)
 			if err != nil {
+				enqueueFailed = true
 				logger.Errorf(ctx, "[KnowledgePostProcess] Failed to create chunk extract task for %s: %v", chunk.ID, err)
 			}
 			if ok {
@@ -511,6 +523,9 @@ func (s *KnowledgePostProcessService) Handle(ctx context.Context, task *asynq.Ta
 		if wikiSlotOwned {
 			actualOwned++
 		}
+		if willSpawnWiki && !wikiSlotOwned {
+			enqueueFailed = true
+		}
 		if shortfall := plannedOwned - actualOwned; shortfall > 0 {
 			logger.Warnf(ctx,
 				"[KnowledgePostProcess] Releasing %d un-enqueued subtask slot(s) for %s (planned=%d actual=%d)",
@@ -523,8 +538,10 @@ func (s *KnowledgePostProcessService) Handle(ctx context.Context, task *asynq.Ta
 						payload.KnowledgeID, err)
 				}
 			}
-			if err := ctx.Err(); err != nil {
-				return err
+			if enqueueFailed {
+				if err := ctx.Err(); err != nil {
+					return err
+				}
 			}
 		}
 	}

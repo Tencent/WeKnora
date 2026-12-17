@@ -2079,29 +2079,41 @@ const (
 	faqIndexImportBatch
 )
 
+const faqImportBatchCommitAttempts = 3
+
 // BatchIndex can outlive the FAQ document. The same conditional write used
 // by transfers commits the storage delta and the document together, without
 // re-creating a deleted row. The caller owns rollback of this batch's IDs.
 func (s *knowledgeService) commitFAQImportBatch(ctx context.Context, doc *types.Knowledge, size int64) error {
-	next := *doc
-	now := time.Now()
-	next.ProcessedAt = &now
-	next.StorageSize += size
-	if err := s.repo.UpdateKnowledgeForTransfer(ctx, doc, &next); err != nil {
-		current, readErr := s.repo.GetKnowledgeByID(ctx, doc.TenantID, doc.ID)
+	base := *doc
+	var lastErr error
+	for range faqImportBatchCommitAttempts {
+		next := base
+		now := time.Now()
+		next.ProcessedAt = &now
+		next.StorageSize += size
+		err := s.repo.UpdateKnowledgeForTransfer(ctx, &base, &next)
+		if err == nil {
+			*doc = next
+			return nil
+		}
+		lastErr = err
+		current, readErr := s.repo.GetKnowledgeByID(ctx, base.TenantID, base.ID)
 		if readErr != nil {
 			return readErr
 		}
 		if current == nil || current.ParseStatus == types.ParseStatusDeleting {
 			return repository.ErrKnowledgeNotFound
 		}
-		if current.KnowledgeBaseID != doc.KnowledgeBaseID || current.Type != types.KnowledgeTypeFAQ {
+		if current.KnowledgeBaseID != base.KnowledgeBaseID || current.Type != types.KnowledgeTypeFAQ {
 			return fmt.Errorf("%w: FAQ import target changed", asynq.SkipRetry)
 		}
-		return err
+		if current.UpdatedAt.Equal(base.UpdatedAt) && current.ParseStatus == base.ParseStatus {
+			return err
+		}
+		base = *current
 	}
-	*doc = next
-	return nil
+	return lastErr
 }
 
 func (s *knowledgeService) indexFAQChunks(ctx context.Context,
