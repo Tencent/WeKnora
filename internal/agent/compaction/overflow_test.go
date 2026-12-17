@@ -24,6 +24,11 @@ func TestIsOverflowError(t *testing.T) {
 		"This endpoint's maximum context length is 131072 tokens",
 		"The input (300 tokens) is longer than the model's context length (200 tokens).",
 		"the request exceeds the available context size, try increasing it",
+		"input (4097 tokens) is larger than the max context size (4096 tokens). skipping",
+		`API request failed with status 400: {"error":{"type":"exceed_context_size_error","code":400}}`,
+		`API request failed with status 500: ` +
+			`{"error":{"type":"server_error","message":"Context size has been exceeded."}}`,
+		"LLM stream error: API stream error: Context size has been exceeded.",
 		"prompt token count of 5000 exceeds the limit of 4096",
 		"invalid params, context window exceeds limit",
 		"Your request exceeded model token limit: 128000",
@@ -42,6 +47,9 @@ func TestIsOverflowError(t *testing.T) {
 		"Too many requests",
 		"connection reset by peer",
 		"context deadline exceeded",
+		`API request failed with status 500: {"error":{"type":"server_error","message":"Compute error."}}`,
+		"max_tokens is larger than the max context size",
+		"rate limit: Context size has been exceeded.",
 	}
 	for _, msg := range notOverflow {
 		assert.False(t, IsOverflowError(errors.New(msg)), "should not detect overflow: %s", msg)

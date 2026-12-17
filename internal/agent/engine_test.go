@@ -1244,6 +1244,13 @@ func TestIsTransientErrorClassification(t *testing.T) {
 	}{
 		{"rate limited", &api.HTTPError{StatusCode: 429}, true},
 		{"server error", fmt.Errorf("chat: %w", &api.HTTPError{StatusCode: 503}), true},
+		{"compute error", &api.HTTPError{StatusCode: 500, Body: "Compute error."}, true},
+		{"shared context full", &api.HTTPError{StatusCode: 500, Body: "Context size has been exceeded."}, false},
+		{
+			"stream with a status-shaped token count",
+			errors.New("API stream error: input (500 tokens) is larger than the max context size (256 tokens)"),
+			false,
+		},
 		{
 			"bad request mentioning a status",
 			&api.HTTPError{StatusCode: 400, Body: "max_tokens 5000 > 500 timeout"}, false,
@@ -1296,6 +1303,27 @@ func TestWebFetchUnknownReferenceIsAnItemError(t *testing.T) {
 	calls[0].UnresolvedHandles = []string{"res://9999"}
 	result = engine.runToolCall(t.Context(), calls[0], 0, 0, 1, "session", "message")
 	require.Contains(t, result.Result.Error, "unresolved model handles")
+}
+
+func TestRoutedOverflowIsNotReplayed(t *testing.T) {
+	for _, final := range []bool{false, true} {
+		t.Run(fmt.Sprintf("final=%v", final), func(t *testing.T) {
+			model := &mockChat{responses: []mockResponse{{chunks: []types.StreamResponse{
+				{ResponseType: types.ResponseTypeAnswer, Content: "partial answer", NoReplay: true},
+				{ResponseType: types.ResponseTypeError, Content: "Context size has been exceeded.", Done: true},
+			}}}}
+			engine := newTestEngine(t, model, withMaxContextTokens(64000), withMaxCompletionTokens(2048))
+			messages := storedHistoryOverflow()
+			state := &types.AgentState{}
+			var err error
+			if final {
+				err = engine.streamFinalAnswerToEventBus(t.Context(), "task", state, "session", messages)
+			} else {
+				_, err = engine.callLLMWithRetry(t.Context(), &messages, nil, state, "task", 0, "session")
+			}
+			require.ErrorIs(t, err, errRoutedStream)
+		})
+	}
 }
 
 func TestRoutedStreamIsNotReplayedAfterOutput(t *testing.T) {

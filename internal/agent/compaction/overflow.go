@@ -25,7 +25,6 @@ var overflowPatterns = []*regexp.Regexp{
 	regexp.MustCompile(`(?i)exceeds (the )?maximum allowed input length`),         // OpenRouter / Poolside
 	regexp.MustCompile(`(?i)is longer than the model'?s context length`),          // Together AI
 	regexp.MustCompile(`(?i)exceeds the limit of \d+`),                            // GitHub Copilot
-	regexp.MustCompile(`(?i)exceeds the available context size`),                  // llama.cpp
 	regexp.MustCompile(`(?i)greater than the context length`),                     // LM Studio
 	regexp.MustCompile(`(?i)context window exceeds limit`),                        // MiniMax
 	regexp.MustCompile(`(?i)exceeded model token limit`),                          // Kimi
@@ -37,6 +36,13 @@ var overflowPatterns = []*regexp.Regexp{
 	regexp.MustCompile(`(?i)context[_ ]length[_ ]exceeded`),                       // generic
 	regexp.MustCompile(`(?i)too many tokens`),                                     // generic
 	regexp.MustCompile(`(?i)token limit exceeded`),                                // generic
+
+	// llama.cpp rejects oversized inputs with HTTP 400. A shared KV cache
+	// can also fill up during generation, reported as HTTP 500 or SSE.
+	regexp.MustCompile(`(?i)exceeds the available context size`),
+	regexp.MustCompile(`(?i)\binput \(\d+ tokens\) is larger than the max context size\b`),
+	regexp.MustCompile(`(?i)\bexceed_context_size_error\b`),
+	regexp.MustCompile(`(?i)\bcontext size has been exceeded\b`),
 }
 
 // nonOverflowPatterns are errors that mention token counts while meaning
