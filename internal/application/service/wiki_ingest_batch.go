@@ -2505,12 +2505,46 @@ func (s *wikiIngestService) reduceSlugUpdatesOnce(
 			// The frozen candidate already failed the row guard. Reconcile it
 			// with the current snapshot instead of replaying the same write.
 			instructions := ""
+			var titles map[string]string
+			slugSet := make(map[string]struct{}, len(page.OutLinks))
+			var slugList []string
+			addSlug := func(target string) {
+				if target == "" {
+					return
+				}
+				if _, ok := slugSet[target]; !ok {
+					slugSet[target] = struct{}{}
+					slugList = append(slugList, target)
+				}
+			}
+			for _, outSlug := range page.OutLinks {
+				addSlug(outSlug)
+			}
+			for _, outSlug := range wikiOutLinks(body) {
+				addSlug(outSlug)
+			}
 			if batchCtx != nil {
 				instructions = batchCtx.ContentInstructions
+				if len(slugList) > 0 {
+					titles = batchCtx.SlugTitleMany(ctx, slugList)
+				}
 			}
+			slugHandles := newWikiSlugHandles()
+			var relatedSlugs strings.Builder
+			for _, outSlug := range slugList {
+				handle := slugHandles.handle(outSlug)
+				title := titles[outSlug]
+				if title == "" {
+					title = outSlug
+				}
+				fmt.Fprintf(&relatedSlugs, "- %s (%s)\n", handle, title)
+			}
+			existingContent := slugHandles.encodeContent(stripWikiInlineChunkCitations(page.Content), slugSet)
+			newContent := slugHandles.encodeContent(stripWikiInlineChunkCitations(body), slugSet)
 			inputs := map[string]string{
 				"PageSlug": slug, "PageTitle": page.Title, "PageType": types.WikiPageTypeSummary,
-				"ExistingContent": page.Content, "HasAdditions": "1", "NewContent": body,
+				"ExistingContent": existingContent, "HasAdditions": "1", "NewContent": newContent,
+				"AvailableSlugs":     relatedSlugs.String(),
 				"Language":           resolveSlugUpdateLanguage(ctx, updates),
 				"CustomInstructions": instructions, "InstructionScope": "wiki_content",
 			}
@@ -2518,6 +2552,7 @@ func (s *wikiIngestService) reduceSlugUpdatesOnce(
 			if repairErr != nil {
 				return false, affectedType, true, false, repairErr
 			}
+			repaired = slugHandles.decodeContent(repaired)
 			repairedLine, repairedBody := splitSummaryLine(repaired)
 			if strings.TrimSpace(repairedBody) == "" {
 				return false, affectedType, true, false, errWikiRewriteQuality

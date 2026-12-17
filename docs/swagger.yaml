@@ -10842,6 +10842,8 @@ definitions:
         type: string
       knowledge_id:
         type: string
+      title:
+        type: string
     type: object
   github_com_Tencent_WeKnora_internal_types.WikiPageDetail:
     properties:

@@ -84,11 +84,19 @@ func TestWikiMapStepsAndContributionsMigrations(t *testing.T) {
 		} else {
 			require.NoError(t, db.Exec("ALTER TABLE wiki_page_contributions DROP CONSTRAINT block_section").Error)
 		}
+		require.NoError(t, db.Exec("UPDATE knowledges SET title = '', file_name = ? WHERE id = ?",
+			"中文来源文档.pdf", "doc").Error)
 		require.NoError(t, pages.Create(types.WithWikiPageProgressCommit(ctx, &commit), page))
 		saved, err := pages.ListPageContributions(ctx, page)
 		require.NoError(t, err)
 		require.Len(t, saved, 1)
 		require.Equal(t, "强度", saved[0].Content)
+		require.Equal(t, "中文来源文档.pdf", saved[0].Title)
+		require.NoError(t, db.Exec("UPDATE knowledges SET title = ? WHERE id = ?", "中文来源标题", "doc").Error)
+		saved, err = pages.ListPageContributions(ctx, page)
+		require.NoError(t, err)
+		require.Len(t, saved, 1)
+		require.Equal(t, "中文来源标题", saved[0].Title)
 		require.NoError(t, db.Exec("DELETE FROM task_pending_ops WHERE id=?", claim.PendingOpID).Error)
 		source, err := pages.GetBySlug(ctx, "kb", page.Slug)
 		require.NoError(t, err)

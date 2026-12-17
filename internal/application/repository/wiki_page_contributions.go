@@ -90,14 +90,20 @@ func writeWikiContributions(tx *gorm.DB, pageID string, changes []types.WikiPage
 func (r *wikiPageRepository) ListPageContributions(
 	ctx context.Context, page *types.WikiPage,
 ) ([]types.WikiPageContribution, error) {
-	var rows []types.WikiPageContribution
-	err := r.db.WithContext(ctx).Table("wiki_page_contributions AS c").Select("c.knowledge_id,c.content").
+	type contributionRow struct {
+		KnowledgeID string
+		Title       string
+		Content     string
+	}
+	var scanned []contributionRow
+	err := r.db.WithContext(ctx).Table("wiki_page_contributions AS c").
+		Select("c.knowledge_id, COALESCE(NULLIF(k.title, ''), k.file_name, '') AS title, c.content").
 		Joins("JOIN wiki_pages p ON p.id=c.page_id").
 		Joins("JOIN knowledges k ON k.id=c.knowledge_id AND k.tenant_id=p.tenant_id "+
 			"AND k.knowledge_base_id=p.knowledge_base_id AND k.deleted_at IS NULL").
 		Where("p.id=? AND p.tenant_id=? AND p.knowledge_base_id=? AND p.deleted_at IS NULL",
 			page.ID, page.TenantID, page.KnowledgeBaseID).
-		Order("c.knowledge_id ASC").Scan(&rows).Error
+		Order("c.knowledge_id ASC").Scan(&scanned).Error
 	if err != nil {
 		return nil, err
 	}
@@ -105,5 +111,16 @@ func (r *wikiPageRepository) ListPageContributions(
 	for _, ref := range page.SourceRefs {
 		live[types.WikiSourceKnowledgeID(ref)] = true
 	}
-	return slices.DeleteFunc(rows, func(c types.WikiPageContribution) bool { return !live[c.KnowledgeID] }), nil
+	rows := make([]types.WikiPageContribution, 0, len(scanned))
+	for _, row := range scanned {
+		if !live[row.KnowledgeID] {
+			continue
+		}
+		rows = append(rows, types.WikiPageContribution{
+			KnowledgeID: row.KnowledgeID,
+			Title:       row.Title,
+			Content:     row.Content,
+		})
+	}
+	return rows, nil
 }

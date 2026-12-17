@@ -1,6 +1,11 @@
 import assert from 'node:assert/strict'
+import { readFileSync } from 'node:fs'
 import test, { type TestContext } from 'node:test'
-import { nextTick } from 'vue'
+import { createSSRApp, nextTick } from 'vue'
+import * as vue from 'vue'
+import { compileScript, compileTemplate, parse } from '@vue/compiler-sfc'
+import { renderToString } from 'vue/server-renderer'
+import ts from 'typescript'
 import * as markdown from 'marked'
 import * as literalTilde from '../../../utils/markedLiteralTilde.ts'
 import { fixture as vueFixture, flush } from '../../../test-utils/vueFixture.ts'
@@ -335,4 +340,47 @@ test('shared page notes stay outside the editable root and follow the selected p
   } finally {
     f.close()
   }
+})
+
+test('WikiSourceNotes renders server-provided contribution title without resolvedTitles for bare UUID source_refs', async () => {
+  const file = new URL('./WikiSourceNotes.vue', import.meta.url)
+  const { descriptor } = parse(readFileSync(file, 'utf8'), { filename: file.pathname })
+  const script = compileScript(descriptor, { id: 'wiki-source-notes-test' }).content
+  const tpl = compileTemplate({
+    source: descriptor.template!.content,
+    filename: file.pathname,
+    id: 'wiki-source-notes-test',
+    ssr: false,
+  })
+  assert.deepEqual(tpl.errors, [])
+  const scriptExports: any = {}
+  new Function('require', 'exports', ts.transpileModule(script, {
+    compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022 },
+  }).outputText)((id: string) => {
+    if (id === 'vue') return vue
+    throw new Error(`Unexpected import: ${id}`)
+  }, scriptExports)
+  const tplExports: any = {}
+  new Function('require', 'exports', ts.transpileModule(tpl.code, {
+    compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022 },
+  }).outputText)((id: string) => {
+    if (id === 'vue') return vue
+    throw new Error(`Unexpected import: ${id}`)
+  }, tplExports)
+  const Comp = { ...scriptExports.default, render: tplExports.render }
+  const uuid = '11111111-2222-3333-4444-555555555555'
+  const app = createSSRApp(Comp, {
+    page: {
+      ...page('hub'),
+      source_refs: [uuid],
+      contributions: [
+        { knowledge_id: uuid, title: '中文架构指南 <script>x</script>', content: '独立来源内容' },
+      ],
+    },
+  })
+  app.config.globalProperties.$t = (key: string) => key
+  const html = await renderToString(app)
+  assert.ok(html.includes('中文架构指南 &lt;script&gt;x&lt;/script&gt;'), html)
+  assert.ok(!html.includes(uuid), html)
+  assert.ok(html.includes('独立来源内容'), html)
 })

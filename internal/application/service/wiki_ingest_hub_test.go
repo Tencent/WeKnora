@@ -98,9 +98,25 @@ func TestWikiHubSourceReplacementAndRetraction(t *testing.T) {
 		}
 		initial := read()
 		require.Len(t, initial.Contributions, 2)
+		require.Equal(t, "synthetic document", initial.Contributions[0].Title)
 		require.ElementsMatch(t, []string{"chunk-one", "chunk-two"}, initial.ChunkRefs)
+		// Newly created hub pages hold a short root heading plus source notes;
+		// WikiLint / AutoFix must not flag or archive them as empty_content.
+		lintKB := &types.KnowledgeBase{ID: wikiIngestProgressTestKB}
+		lintKB.IndexingStrategy.WikiEnabled = true
+		lintSvc := NewWikiLintService(f.svc.wikiService, markdownLintKBService{kb: lintKB}, nil)
+		report, err := lintSvc.RunLint(ctx, wikiIngestProgressTestKB)
+		require.NoError(t, err)
+		for _, issue := range report.Issues {
+			require.NotEqual(t, LintIssueEmptyContent, issue.Type, "%+v", issue)
+		}
+		fixed, err := lintSvc.AutoFix(ctx, wikiIngestProgressTestKB)
+		require.NoError(t, err)
+		require.Zero(t, fixed)
+		require.Equal(t, initial.Status, read().Status)
+		require.NotEqual(t, types.WikiPageStatusArchived, read().Status)
 		initial.Content += "\n\n手工补充 🧪"
-		_, err := f.svc.wikiService.UpdatePage(ctx, initial)
+		_, err = f.svc.wikiService.UpdatePage(ctx, initial)
 		require.NoError(t, err)
 		run := func(add bool) {
 			svc := newWikiIngestProgressService(t, db)
@@ -155,7 +171,8 @@ func TestWikiSummaryGuardRepairsOnlyFailedPage(t *testing.T) {
 			s, db, store, m, _ := newMeteredWikiBatch(t, nil)
 			task := seedWikiLookupTask(t, s, db, "kb-1", "k-1")
 			slug := "summary/k-1"
-			old := ledger("PMP", "张三", "李四", "王五", "赵六", "钱七")
+			oldTable := ledger("PMP", "张三", "李四", "王五", "赵六", "钱七")
+			old := oldTable + "\n\n关联 [[entity/alpha|Alpha]]"
 			_, err := s.wikiService.CreatePage(t.Context(), &types.WikiPage{
 				TenantID: 7, KnowledgeBaseID: "kb-1", Slug: slug, Title: "old", PageType: types.WikiPageTypeSummary,
 				Content: old, SourceRefs: types.StringArray{"k-1"}, Status: types.WikiPageStatusPublished,
@@ -165,11 +182,14 @@ func TestWikiSummaryGuardRepairsOnlyFailedPage(t *testing.T) {
 			base := newWikiPageRetryModel()
 			m.respond = func(ctx context.Context, purpose, prompt string, _ int) (string, error) {
 				if purpose == "wiki_page_modify" && strings.Contains(prompt, "preserving every existing table row") {
-					if !strings.Contains(prompt, old) || !strings.Contains(prompt, "Alpha and Beta") {
+					if !strings.Contains(prompt, oldTable) || !strings.Contains(prompt, "Alpha and Beta") {
 						return "", errors.New("missing old table or frozen summary")
 					}
+					if !strings.Contains(prompt, "- ref-1 (") || !strings.Contains(prompt, "[[ref-1|Alpha]]") {
+						return "", errors.New("missing encoded wiki link handle in repair prompt")
+					}
 					if repairs.Add(1) == 2 || repair {
-						return "SUMMARY: 修复\n\n" + old + "\n\n新增材料", nil
+						return "SUMMARY: 修复\n\n" + oldTable + "\n\n关联 [[ref-1|Alpha]]\n\n新增材料", nil
 					}
 					return "SUMMARY: 缺失\n\n仍然漏行", nil
 				}
@@ -197,7 +217,9 @@ func TestWikiSummaryGuardRepairsOnlyFailedPage(t *testing.T) {
 					continue
 				}
 				require.Equal(t, "completed", res.Status)
-				require.Contains(t, p.Content, strings.TrimSpace(old))
+				require.Contains(t, p.Content, strings.TrimSpace(oldTable))
+				require.Contains(t, p.Content, "[[entity/alpha|Alpha]]")
+				require.Contains(t, p.OutLinks, "entity/alpha")
 				require.Contains(t, p.Content, "新增材料")
 				break
 			}

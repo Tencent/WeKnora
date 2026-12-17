@@ -27,7 +27,7 @@ export interface WikiPage {
   sort_order?: number;
   source_refs: string[];
   contribution_version?: number;
-  contributions?: { knowledge_id: string; content: string }[];
+  contributions?: { knowledge_id: string; title?: string; content: string }[];
   in_links: string[];
   // Present on page detail responses; list and mutation responses omit it.
   in_link_titles?: Record<string, string>;

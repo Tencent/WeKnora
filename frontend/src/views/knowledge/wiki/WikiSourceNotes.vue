@@ -2,7 +2,7 @@
   <section v-if="page.contributions?.length" class="wiki-source-notes">
     <h3>{{ $t('knowledgeEditor.wikiBrowser.sources') }}</h3>
     <details v-for="note in page.contributions" :key="note.knowledge_id">
-      <summary>{{ titles.get(note.knowledge_id) || note.knowledge_id }}</summary>
+      <summary>{{ note.title || titles.get(note.knowledge_id) || note.knowledge_id }}</summary>
       <p>{{ note.content }}</p>
     </details>
   </section>

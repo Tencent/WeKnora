@@ -191,6 +191,7 @@ func IsValidWikiPageStatus(status string) bool {
 type WikiPageContribution struct {
 	PageID      string      `json:"-" gorm:"primaryKey;type:varchar(36)"`
 	KnowledgeID string      `json:"knowledge_id" gorm:"primaryKey;type:varchar(128)"`
+	Title       string      `json:"title,omitempty" gorm:"-"`
 	Content     string      `json:"content" gorm:"type:text;not null"`
 	ChunkRefs   StringArray `json:"-" gorm:"type:json;not null"`
 	Page        *WikiPage   `json:"-" gorm:"foreignKey:PageID;references:ID;constraint:OnDelete:CASCADE"`

@@ -39940,6 +39940,9 @@
                 },
                 "knowledge_id": {
                     "type": "string"
+                },
+                "title": {
+                    "type": "string"
                 }
             }
         },
