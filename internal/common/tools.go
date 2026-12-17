@@ -299,6 +299,62 @@ func TruncateForLog(content string) string {
 	return truncatePipelineValue(content)
 }
 
+// RepairUnescapedQuotes re-escapes ASCII double quotes that a model emitted
+// inside JSON string values without escaping them (for example
+// {"summary": "通过"参数"模块"} ). Such a quote closes the string early and
+// breaks the JSON mid-value; Go's parser then reports the first UTF-8 byte of
+// the following CJK character ('ä', 'å', 'ç') as the offending character.
+//
+// The repair is a best-effort pass for replies that failed to parse: inside a
+// string, a quote is treated as the closing delimiter only when the next
+// significant byte is a JSON structural character (':', ',', '}', ']' or end
+// of input); every other unescaped quote is re-escaped as content. Input that
+// is already valid JSON is returned unchanged, so the repair can sit in front
+// of any sanitizer. Callers must still unmarshal the result — a structural
+// ASCII character directly inside the quoted term (e.g. an ASCII comma) can
+// make the heuristic pick the wrong split, and the reply stays broken.
+func RepairUnescapedQuotes(s string) string {
+	if json.Valid([]byte(s)) {
+		return s
+	}
+	var b strings.Builder
+	b.Grow(len(s))
+	inString := false
+	escape := false
+	for i := 0; i < len(s); i++ {
+		c := s[i]
+		if !inString {
+			if c == '"' {
+				inString = true
+			}
+			b.WriteByte(c)
+			continue
+		}
+		if escape {
+			escape = false
+			b.WriteByte(c)
+			continue
+		}
+		switch c {
+		case '\\':
+			escape = true
+		case '"':
+			j := i + 1
+			for j < len(s) && (s[j] == ' ' || s[j] == '\t' || s[j] == '\n' || s[j] == '\r') {
+				j++
+			}
+			if j < len(s) && s[j] != ':' && s[j] != ',' && s[j] != '}' && s[j] != ']' {
+				// Stray content quote: the model did not escape it.
+				b.WriteString(`\"`)
+				continue
+			}
+			inString = false
+		}
+		b.WriteByte(c)
+	}
+	return b.String()
+}
+
 // TruncateUTF8Bytes shortens s to at most maxBytes bytes without splitting a
 // multi-byte rune. Plain string slicing cuts UTF-8 in the middle of a rune,
 // which leaves invalid text in error messages that are persisted or returned

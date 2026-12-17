@@ -15,6 +15,7 @@ import (
 	"github.com/Tencent/WeKnora/internal/models/chat"
 	"github.com/Tencent/WeKnora/internal/searchutil"
 	"github.com/Tencent/WeKnora/internal/types"
+	"github.com/Tencent/WeKnora/internal/utils"
 )
 
 // defaultMaxInputChars is the default maximum characters used as input for
@@ -113,9 +114,21 @@ func parseDocumentSummaryOutput(content string) (*documentSummaryResult, error) 
 	}
 	jsonShaped := summaryReplyIsJSONShaped(content)
 	var out documentProfileOutput
-	if err := common.ParseLLMJsonResponse(content, &out); err != nil {
+	parseErr := common.ParseLLMJsonResponse(content, &out)
+	if parseErr != nil && jsonShaped {
+		// A model without response_format support can still emit ASCII
+		// quotes inside string values without escaping them; the quote that
+		// follows the quoted term then breaks the JSON mid-string. One
+		// repair pass is worth trying before the reply is rejected.
+		if repaired := common.RepairUnescapedQuotes(content); repaired != content {
+			if common.ParseLLMJsonResponse(repaired, &out) == nil {
+				parseErr = nil
+			}
+		}
+	}
+	if parseErr != nil {
 		if jsonShaped {
-			return nil, fmt.Errorf("%w: %w", errSummaryOutputNotParsable, err)
+			return nil, fmt.Errorf("%w: %w", errSummaryOutputNotParsable, parseErr)
 		}
 		// Legacy plain text: keep it as the summary with no profile.
 		return &documentSummaryResult{Summary: content}, nil
@@ -390,6 +403,22 @@ func (s *knowledgeService) getSummary(ctx context.Context,
 	)
 	thinking := false
 	modelCtx := types.WithLLMCallMetadata(ctx, "document_summary", "")
+	// Structured output is requested only for the declared strict-JSON
+	// profile contract (template output_format: "json", e.g. the built-in
+	// generate_summary.yaml template): a broken reply then permanently fails
+	// the post-processing step, and OpenAI-compatible providers (vLLM guided
+	// decoding and similar) constrain the reply to valid JSON, which keeps
+	// models that write unescaped ASCII quotes inside Chinese string values
+	// from breaking the object mid-string. A custom summary template answers
+	// in prose on purpose and parseDocumentSummaryOutput keeps that legacy
+	// path working, so its request must stay free-form: providers that
+	// validate response_format would 400 a prompt without "json" in it, and
+	// guided decoding would trap a prose template into JSON-only replies.
+	// Providers without response_format support ignore the option either way.
+	var format json.RawMessage
+	if s.config.Conversation.GenerateSummaryPromptOutputFormat == "json" {
+		format = utils.GenerateSchema[documentProfileOutput]()
+	}
 	summary, err := summaryModel.Chat(modelCtx, []chat.Message{
 		{
 			Role:    "system",
@@ -403,6 +432,7 @@ func (s *knowledgeService) getSummary(ctx context.Context,
 		Temperature: 0.3,
 		MaxTokens:   maxTokens,
 		Thinking:    &thinking,
+		Format:      format,
 	})
 	if err != nil {
 		logger.GetLogger(ctx).WithField("error", err).Errorf("GetSummary failed")

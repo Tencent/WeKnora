@@ -18,6 +18,7 @@ import (
 
 	"github.com/Tencent/WeKnora/internal/agent"
 	apprepo "github.com/Tencent/WeKnora/internal/application/repository"
+	"github.com/Tencent/WeKnora/internal/common"
 	"github.com/Tencent/WeKnora/internal/logger"
 	"github.com/Tencent/WeKnora/internal/models/chat"
 	"github.com/Tencent/WeKnora/internal/searchutil"
@@ -2920,6 +2921,15 @@ func (s *wikiIngestService) generateWithTemplateResult(
 		return wikiTemplateResult{}, err
 	}
 	opts := &chat.ChatOptions{Temperature: 0.3, Thinking: &thinking, MaxTokens: output}
+	// The JSON-contract passes (extraction, candidate slugs, citation
+	// resolution, deduplication, taxonomy planning) permanently fail their
+	// stage when a model writes unescaped ASCII quotes inside a string
+	// value. Requesting structured output makes OpenAI-compatible providers
+	// constrain the reply to valid JSON; providers without response_format
+	// support ignore it and fall back to cleanLLMJSON's repair pass.
+	if wikiPromptExpectsJSON(purpose) {
+		opts.Format = wikiJSONObjectFormat
+	}
 	prefixFingerprint := chat.PromptPrefixFingerprint(messages, opts)
 	warmupKey := ""
 	if promptTpl == agent.WikiPageModifyUserPrompt {
@@ -3170,6 +3180,25 @@ func (s *wikiIngestService) generateWithTemplateResult(
 			return wikiTemplateResult{}, result.Err
 		}
 		return finish(result.Val)
+	}
+}
+
+// wikiJSONObjectFormat pins the JSON-contract wiki passes to structured
+// output. The schema stays deliberately loose: each pass already documents
+// its exact shape in the prompt, and a tight schema could drop fields the
+// pipeline tolerates or force placeholders the model would otherwise omit.
+var wikiJSONObjectFormat = json.RawMessage(`{"type":"object"}`)
+
+// wikiPromptExpectsJSON reports whether the template behind purpose answers
+// with a JSON object. The page-modify, summary and index-intro templates
+// answer with markdown prose and must keep free-form output.
+func wikiPromptExpectsJSON(purpose string) bool {
+	switch purpose {
+	case "wiki_knowledge_extract", "wiki_candidate_slug", "wiki_chunk_citation",
+		"wiki_deduplication", "wiki_taxonomy_plan":
+		return true
+	default:
+		return false
 	}
 }
 
@@ -3896,7 +3925,11 @@ func cleanLLMJSON(s string) string {
 	s = strings.TrimPrefix(s, "```")
 	s = strings.TrimSuffix(s, "```")
 	s = strings.TrimSpace(s)
-	return sanitizeJSONString(s)
+	// Repair the stray quotes before escaping control characters: with the
+	// string boundaries fixed, the control-character pass below sees the
+	// real string spans instead of spans flipped by a stray quote. Both
+	// passes are no-ops on already-valid JSON.
+	return sanitizeJSONString(common.RepairUnescapedQuotes(s))
 }
 
 // sanitizeJSONString sanitizes a string that is intended to be parsed as JSON,
