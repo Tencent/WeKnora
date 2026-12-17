@@ -218,6 +218,30 @@ func TestWindowedEnqueuerHonoursCustomQueueList(t *testing.T) {
 	}
 }
 
+func TestWindowedEnqueuerDefersTaskTypeAt(t *testing.T) {
+	cfg := testExecutionWindowConfig(t, "22:00-04:00", "Asia/Shanghai")
+	enq := &WindowedEnqueuer{inner: &fakeEnqueuer{}, config: cfg}
+	closed := shanghai(t, 12, 17, 10, 0)
+	open := shanghai(t, 12, 17, 23, 0)
+	if !enq.DefersTaskTypeAt(types.TypeChunkExtract, closed) {
+		t.Fatal("closed window must defer a deferred-queue task")
+	}
+	if enq.DefersTaskTypeAt(types.TypeDocumentProcess, closed) {
+		t.Fatal("closed window must not defer a queue outside the deferred set")
+	}
+	if enq.DefersTaskTypeAt(types.TypeChunkExtract, open) {
+		t.Fatal("open window must not defer")
+	}
+	var nilEnqueuer *WindowedEnqueuer
+	if nilEnqueuer.DefersTaskTypeAt(types.TypeChunkExtract, closed) {
+		t.Fatal("a nil enqueuer must not report deferral")
+	}
+	disabled := &WindowedEnqueuer{inner: &fakeEnqueuer{}, config: &ExecutionWindowConfig{}}
+	if disabled.DefersTaskTypeAt(types.TypeChunkExtract, closed) {
+		t.Fatal("a disabled window must not report deferral")
+	}
+}
+
 func TestWindowedEnqueuerCloseForwardsToInner(t *testing.T) {
 	fake := &fakeEnqueuer{}
 	enq := &WindowedEnqueuer{inner: fake, config: &ExecutionWindowConfig{}}

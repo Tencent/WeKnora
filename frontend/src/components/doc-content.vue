@@ -211,11 +211,6 @@ const showSummarySection = computed(() =>
   || Boolean(props.details?.id && canEditContent.value),
 );
 
-// Summary work deferred to the execution window: say so instead of showing a
-// spinner that would never finish before the window opens.
-const detailsDeferred = computed(() => deferredWindow(props.details || {}));
-const detailsDeferredLabel = computed(() =>
-  detailsDeferred.value ? deferredStatusLabel(t, detailsDeferred.value) : '');
 
 // Mermaid 初始化计数器，用于生成唯一ID
 let mermaidRenderCount = 0;
@@ -250,6 +245,16 @@ const applySummaryState = (summaryStatus?: string, description?: string) => {
 
 const isSummaryStatusInFlight = (status?: string) => status === 'pending' || status === 'processing';
 const summaryStatusRefreshing = computed(() => isSummaryStatusInFlight(props.details?.summary_status));
+// Summary work deferred to the execution window: say so instead of showing a
+// spinner that would never finish before the window opens. Only while the
+// summary itself is in flight — a deferred graph/wiki task must not relabel
+// the summary section.
+const detailsDeferred = computed(() => {
+  if (!isSummaryStatusInFlight(props.details?.summary_status)) return null;
+  return deferredWindow(props.details || {});
+});
+const detailsDeferredLabel = computed(() =>
+  detailsDeferred.value ? deferredStatusLabel(t, detailsDeferred.value) : '');
 const canEditSummary = computed(() => canEditContent.value && !summaryStatusRefreshing.value);
 let summaryStatusPollTimer: ReturnType<typeof setTimeout> | null = null;
 let summaryStatusPollGeneration = 0;

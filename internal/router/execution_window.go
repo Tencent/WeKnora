@@ -149,6 +149,16 @@ func (e *WindowedEnqueuer) Enqueue(task *asynq.Task, opts ...asynq.Option) (*asy
 	return e.inner.Enqueue(task, deferred...)
 }
 
+// DefersTaskTypeAt reports whether a task of taskType enqueued at at would be
+// parked in the scheduled state for the next window opening. Recovery paths
+// use it to avoid re-arming work the window deliberately deferred.
+func (e *WindowedEnqueuer) DefersTaskTypeAt(taskType string, at time.Time) bool {
+	if e == nil || e.config == nil || !e.config.Enabled() || !e.config.defersTaskType(taskType) {
+		return false
+	}
+	return !e.config.Window.IsOpenAt(at)
+}
+
 // Close forwards to the wrapped enqueuer so the ResourceCleaner hook still
 // releases the Redis connection on shutdown.
 func (e *WindowedEnqueuer) Close() error {

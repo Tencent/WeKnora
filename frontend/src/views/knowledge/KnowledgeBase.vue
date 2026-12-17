@@ -64,7 +64,7 @@ import {
   shouldRefreshWikiStatusAfterKnowledgePoll,
 } from './wikiStatusRefresh';
 import { stalledMinutes, STALLED_POLL_INTERVAL_MS } from '@/utils/knowledgeProcessingStall';
-import type { DeferredWindowWork } from '@/utils/knowledgeProcessingWindow';
+import { deferredWindow, type DeferredWindowWork } from '@/utils/knowledgeProcessingWindow';
 import { listMoveTargets, moveKnowledge, getKnowledgeMoveProgress } from '@/api/knowledge-base';
 import { resolveKnowledgeDownloadFileName } from './knowledgeDownloadFileName';
 import {
@@ -1557,10 +1557,11 @@ const needsStatusPolling = (item: KnowledgeCard) => {
   return knowledgeNeedsStatusPolling(item);
 };
 
-// Back off once every in-flight row looks stuck: nothing is moving, and a
-// page left open on it should not keep hammering the batch endpoint.
+// Back off once every in-flight row is quiet — stalled, or waiting for the
+// execution window: nothing is moving, and a page left open should not keep
+// hammering the batch endpoint.
 const pollDelayFor = (items: KnowledgeCard[]) =>
-  items.length > 0 && items.every(item => (item.stalled_minutes ?? 0) > 0)
+  items.length > 0 && items.every(item => (item.stalled_minutes ?? 0) > 0 || deferredWindow(item))
     ? STALLED_POLL_INTERVAL_MS
     : STATUS_POLL_INTERVAL_MS;
 

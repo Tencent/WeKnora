@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"testing"
+	"time"
 
 	"github.com/Tencent/WeKnora/internal/application/repository"
 	"github.com/Tencent/WeKnora/internal/application/service/retriever"
@@ -288,6 +289,40 @@ func TestPostProcessHandoffWaitsForDistinctImages(t *testing.T) {
 	require.NoError(t, worker.indexChunks(ctx, b, imageChunks(b), nil, types.JSONMap{}))
 	require.NoError(t, h.db.Model(&types.Chunk{}).Where("chunk_type = ?", types.ChunkTypeImageOCR).Count(&count).Error)
 	require.EqualValues(t, 2, count)
+}
+
+type windowGateStub map[string]bool
+
+func (g windowGateStub) DefersTaskTypeAt(taskType string, _ time.Time) bool { return g[taskType] }
+
+// While the execution window is closed its enqueuer parks due tasks in asynq's
+// scheduled state for hours. Their expired delivery lease is not a lost
+// handoff, so the recovery sweep must not replay them into duplicates.
+func TestRearmPostProcessLeavesWindowParkedWorkAlone(t *testing.T) {
+	h := newReparseE2EHarness(t)
+	ctx := h.writeCtx()
+	doc := &types.Knowledge{
+		ID: uuid.NewString(), TenantID: h.tenant.ID, KnowledgeBaseID: h.kb.ID,
+		Type: "file", FileType: "pdf", FileName: "窗口图片.pdf", ParseStatus: types.ParseStatusProcessing,
+	}
+	require.NoError(t, h.db.Create(doc).Error)
+	_, attempt, err := h.svc.spanTracker.OpenAttempt(ctx, doc.ID, "")
+	require.NoError(t, err)
+	ctx = withAttempt(ctx, attempt)
+	images := []docparser.StoredImage{{ServingURL: "local://one.png"}, {ServingURL: "local://two.png"}}
+	require.NoError(t, h.svc.processChunks(ctx, h.kb, doc,
+		[]types.ParsedChunk{{Content: "![a](local://one.png) ![b](local://two.png)", ParentIndex: -1}},
+		ProcessChunksOptions{EnableMultimodel: true, StoredImages: images}))
+	require.Len(t, h.queue.takeTasks(types.TypeImageMultimodal), 2)
+	require.NoError(t, h.db.Model(&types.TaskPendingOp{}).
+		Where("scope_id = ?", doc.ID).UpdateColumn("claimed_at", nil).Error)
+	recovery := HousekeepingService{db: h.db, task: h.queue, gate: windowGateStub{types.TypeImageMultimodal: true}}
+	recovery.rearmPostProcess(ctx)
+	require.Empty(t, h.queue.takeTasks(types.TypeImageMultimodal),
+		"work parked for the execution window is not a lost handoff")
+	recovery.gate = windowGateStub{}
+	recovery.rearmPostProcess(ctx)
+	require.Len(t, h.queue.takeTasks(types.TypeImageMultimodal), 2)
 }
 
 func TestPostProcessHandoffOldManualProducerCannotSupersedeNewEdit(t *testing.T) {
