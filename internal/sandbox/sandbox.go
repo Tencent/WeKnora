@@ -25,6 +25,10 @@ const (
 	SandboxTypeCube SandboxType = "cube"
 	// SandboxTypeE2B uses E2B's hosted MicroVM sandbox service.
 	SandboxTypeE2B SandboxType = "e2b"
+	// SandboxTypeFloo uses Floo's hosted sandbox service: isolated
+	// code-execution sandboxes created under a Floo app, with the workspace
+	// filesystem persisting while the sandbox is idle.
+	SandboxTypeFloo SandboxType = "floo"
 	// SandboxTypeHost runs commands on the user's own machine under
 	// OS-enforced restrictions (macOS Seatbelt, Windows restricted token).
 	// It is deliberately not named "local": the removed Local backend ran
@@ -41,7 +45,7 @@ const (
 // resolveSandboxForExecution.
 func IsNamedSandboxBackendType(raw string) bool {
 	switch SandboxType(raw) {
-	case SandboxTypeCube, SandboxTypeE2B, SandboxTypeDocker:
+	case SandboxTypeCube, SandboxTypeE2B, SandboxTypeDocker, SandboxTypeFloo:
 		return true
 	default:
 		return false
@@ -447,7 +451,39 @@ type Config struct {
 	// E2BHTTPTimeout bounds ordinary E2B HTTP calls, including response bodies.
 	// Command streams use their execution timeout instead.
 	E2BHTTPTimeout time.Duration
+
+	// FlooAPIURL is the Floo control-plane endpoint. Empty defaults to
+	// https://api.getfloo.com. Only used when Type == SandboxTypeFloo.
+	FlooAPIURL string
+
+	// FlooAPIKey is the Floo API key sent as Authorization: Bearer. Only
+	// used when Type == SandboxTypeFloo.
+	FlooAPIKey string
+
+	// FlooApp is the Floo app sandboxes are created under (the SDK's
+	// App.lookup name). It plays the role a template ID plays for the
+	// E2B/Cube backends.
+	FlooApp string
+
+	// FlooOrgID selects the Floo org when the key can act in more than
+	// one. Empty lets Floo resolve the org from the key.
+	FlooOrgID string
+
+	// FlooSandboxTTL is the Floo-side lifetime hint (passed as timeout
+	// when creating a sandbox).
+	FlooSandboxTTL time.Duration
+
+	// FlooHTTPTimeout bounds each HTTP call to the Floo control plane.
+	// Zero uses the default.
+	FlooHTTPTimeout time.Duration
 }
+
+// Floo sandbox defaults.
+const (
+	DefaultFlooAPIURL       = "https://api.getfloo.com"
+	DefaultFlooHTTPTimeout  = 30 * time.Second
+	DefaultFlooSandboxTTL   = 10 * time.Minute
+)
 
 // DefaultConfig returns a default sandbox configuration.
 //
@@ -474,7 +510,7 @@ func ValidateConfig(config *Config) error {
 	}
 
 	switch config.Type {
-	case SandboxTypeDocker, SandboxTypeCube, SandboxTypeE2B, SandboxTypeHost, SandboxTypeDisabled:
+	case SandboxTypeDocker, SandboxTypeCube, SandboxTypeE2B, SandboxTypeFloo, SandboxTypeHost, SandboxTypeDisabled:
 		// Valid types
 	default:
 		return errors.New("invalid sandbox type")

@@ -298,6 +298,13 @@ func SandboxConfigForResponse(cfg *TenantSandboxConfig, maskSecrets bool) *Tenan
 		}
 		out.E2B = &e2b
 	}
+	if out.Floo != nil {
+		floo := *out.Floo
+		if floo.APIKey != "" {
+			floo.APIKey = RedactedSecretPlaceholder
+		}
+		out.Floo = &floo
+	}
 	// EnvVars values are encrypted at rest and may hold credentials, so they
 	// are masked as a class rather than by name.
 	if len(out.EnvVars) > 0 {
@@ -330,6 +337,7 @@ type sandboxDestinations struct {
 	cubeAPI, cubeProxy, cubeDomain string
 	e2bAPI, e2bProxy, e2bDomain    string
 	dockerHost, dockerTLS          string
+	flooAPI                        string
 	private                        bool
 }
 
@@ -343,6 +351,9 @@ func destinationsOf(c *TenantSandboxConfig) sandboxDestinations {
 	}
 	if v := c.Docker; v != nil {
 		d.dockerHost, d.dockerTLS = v.Host, v.TLSCertPath
+	}
+	if v := c.Floo; v != nil {
+		d.flooAPI = v.APIURL
 	}
 	return d
 }
@@ -388,6 +399,15 @@ func MergeSandboxConfigForUpdate(incoming, existing *TenantSandboxConfig) (*Tena
 		}
 		e2b.APIKey = resolve(e2b.APIKey, prev.APIKey)
 		out.E2B = &e2b
+	}
+	if out.Floo != nil {
+		floo := *out.Floo
+		var prev FlooSandboxConfig
+		if existing != nil && existing.Floo != nil {
+			prev = *existing.Floo
+		}
+		floo.APIKey = resolve(floo.APIKey, prev.APIKey)
+		out.Floo = &floo
 	}
 	// Only keys present in incoming survive: deleting a row in the UI must
 	// actually remove the variable rather than silently restore it.
