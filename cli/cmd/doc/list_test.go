@@ -514,3 +514,25 @@ func TestListFolderScopes(t *testing.T) {
 		assert.Equal(t, folder, *svc.got.filter.FolderPath)
 	}
 }
+
+func TestList_JSON_KeepsInflightActivity(t *testing.T) {
+	out, _ := iostreams.SetForTest(t)
+	activity := time.Date(2026, 11, 29, 12, 34, 56, 123000000, time.UTC)
+	items := []sdk.Knowledge{
+		{ID: "waiting", ParseStatus: "processing", LastActivityAt: &activity, StallState: "queued"},
+		{ID: "done", ParseStatus: "completed"},
+	}
+	svc := &fakeListSvc{items: items, total: 2}
+	opts := &ListOptions{PageSize: 20, Limit: 30}
+	require.NoError(t, runList(context.Background(), opts, &cmdutil.FormatOptions{Mode: cmdutil.FormatJSON}, svc, "kb_xxx"))
+
+	var env struct {
+		Data []map[string]any `json:"data"`
+	}
+	require.NoError(t, json.Unmarshal(out.Bytes(), &env))
+	require.Len(t, env.Data, 2)
+	assert.Equal(t, "queued", env.Data[0]["stall_state"])
+	assert.Equal(t, "2026-11-29T12:34:56.123Z", env.Data[0]["last_activity_at"])
+	assert.NotContains(t, env.Data[1], "stall_state")
+	assert.NotContains(t, env.Data[1], "last_activity_at")
+}
