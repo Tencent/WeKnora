@@ -70,8 +70,8 @@ func TestBuiltinDefaultURLsAcrossModelTypes(t *testing.T) {
 	for _, vendor := range modelruntime.List() {
 		for _, kind := range vendor.ModelTypes {
 			base := vendor.GetDefaultURL(kind)
-			// These connections have no hosted service to prefill.
-			if vendor.ID == "generic" || vendor.ID == "huggingface_tei" {
+			// These connections need an endpoint supplied by the operator.
+			if vendor.ID == "generic" || vendor.ID == "huggingface_tei" || kind == types.ModelTypeDecision {
 				if base != "" {
 					t.Errorf("%s/%s should require an operator URL", vendor.ID, kind)
 				}

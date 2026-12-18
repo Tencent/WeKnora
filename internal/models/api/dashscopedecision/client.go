@@ -11,9 +11,10 @@ import (
 )
 
 const (
-	decisionPath = "/compatible-mode/v1/systemone"
-	intentID     = "intent"
-	choiceType   = "choice"
+	// Path is the System One route on a DashScope workspace.
+	Path       = "/compatible-mode/v1/systemone"
+	intentID   = "intent"
+	choiceType = "choice"
 )
 
 // Client sends decisions to one resolved model endpoint.
@@ -28,8 +29,8 @@ func New(endpoint api.Endpoint) *Client {
 
 // Classification is the selected intent and its provider-reported confidence.
 type Classification struct {
-	Intent     string
-	Confidence float64
+	Intent     string  `json:"intent"`
+	Confidence float64 `json:"confidence"`
 }
 
 type choiceQuestion struct {
@@ -62,7 +63,7 @@ func (c *Client) Classify(ctx context.Context, text, instructions string, intent
 			Confidence *float64 `json:"confidence"`
 		} `json:"answers"`
 	}
-	if err := c.endpoint.PostJSON(ctx, c.endpoint.Resolve(decisionPath), request, &response); err != nil {
+	if err := c.endpoint.PostJSON(ctx, c.endpoint.Resolve(Path), request, &response); err != nil {
 		return Classification{}, fmt.Errorf("request System One decision: %w", err)
 	}
 	if response.Code != "" {

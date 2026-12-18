@@ -275,7 +275,7 @@ const drawerVisible = computed({
   set: value => emit('update:visible', value),
 })
 
-type DebugModelType = ModelConfig['type']
+type DebugModelType = Exclude<ModelConfig['type'], 'Decision'>
 
 const selectedModelType = ref<DebugModelType>('KnowledgeQA')
 const selectedModelId = ref('')

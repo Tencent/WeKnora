@@ -122,6 +122,7 @@ func newAliyunProvider() *Definition {
 			types.ModelTypeEmbedding:   AliyunBaseURL,
 			types.ModelTypeRerank:      AliyunRerankBaseURL,
 			types.ModelTypeVLLM:        AliyunBaseURL,
+			types.ModelTypeDecision:    "", // System One requires an explicit workspace endpoint.
 		},
 		ModelTypes: []types.ModelType{
 			types.ModelTypeKnowledgeQA,
@@ -129,6 +130,7 @@ func newAliyunProvider() *Definition {
 			types.ModelTypeRerank,
 			types.ModelTypeVLLM,
 			types.ModelTypeASR,
+			types.ModelTypeDecision,
 		},
 		RerankAPI: api.RerankDashScope,
 		// Text and multimodal embeddings live under different roots of the

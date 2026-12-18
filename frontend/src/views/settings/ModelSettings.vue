@@ -447,7 +447,10 @@ function convertToLegacyFormat(model: ModelConfig) {
 }
 
 // 平铺 + 过滤
-const allLegacyModels = computed(() => allModels.value.map(convertToLegacyFormat))
+// Decision models are managed through the API until the editor supports them.
+const allLegacyModels = computed(() => allModels.value
+  .filter(model => model.type !== 'Decision')
+  .map(convertToLegacyFormat))
 const filteredModels = computed(() => allLegacyModels.value.filter(model =>
   (activeTypeFilter.value === 'all' || model._modelType === activeTypeFilter.value)
   && matchesResourceQuery({ name: modelDisplayName(model), description: vendorLabel(model) }, modelQuery.value),
