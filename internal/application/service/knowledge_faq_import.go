@@ -1408,9 +1408,16 @@ func (s *knowledgeService) executeFAQImport(ctx context.Context, taskID string, 
 	if err != nil {
 		return fmt.Errorf("failed to get embedding model: %w", err)
 	}
-	faqKnowledge, err := s.ensureFAQKnowledge(ctx, tenantID, kb)
+	// Validation and file download can outlive the original FAQ document.
+	// Never create a new container or apply a replacement to a successor.
+	faqKnowledge, err := s.repo.GetKnowledgeByID(ctx, tenantID, progress.KnowledgeID)
 	if err != nil {
 		return err
+	}
+	if faqKnowledge == nil || faqKnowledge.ParseStatus == types.ParseStatusDeleting ||
+		faqKnowledge.ID != progress.KnowledgeID || faqKnowledge.TenantID != tenantID ||
+		faqKnowledge.KnowledgeBaseID != kbID || faqKnowledge.Type != types.KnowledgeTypeFAQ {
+		return fmt.Errorf("FAQ import target changed: %w", asynq.SkipRetry)
 	}
 
 	// 获取索引模式
@@ -1583,7 +1590,7 @@ func (s *knowledgeService) executeFAQImport(ctx context.Context, taskID string, 
 
 		// 索引chunks
 		indexStartTime := time.Now()
-		if err := s.indexFAQChunks(ctx, kb, faqKnowledge, chunks, embeddingModel, true, false); err != nil {
+		if err := s.indexFAQChunks(ctx, kb, faqKnowledge, chunks, embeddingModel, faqIndexImportBatch); err != nil {
 			s.rollbackUnindexedFAQBatch(ctx, kb, tenantID, chunkIds, embeddingModel)
 			return fmt.Errorf("failed to index chunks: %w", err)
 		}
@@ -2063,10 +2070,56 @@ func (s *knowledgeService) incrementalIndexFAQEntry(
 	return nil
 }
 
+type faqIndexOperation uint8
+
+const (
+	faqIndexClone faqIndexOperation = iota
+	faqIndexUpdate
+	faqIndexNewEntry
+	faqIndexImportBatch
+)
+
+const faqImportBatchCommitAttempts = 3
+
+// BatchIndex can outlive the FAQ document. The same conditional write used
+// by transfers commits the storage delta and the document together, without
+// re-creating a deleted row. The caller owns rollback of this batch's IDs.
+func (s *knowledgeService) commitFAQImportBatch(ctx context.Context, doc *types.Knowledge, size int64) error {
+	base := *doc
+	var lastErr error
+	for range faqImportBatchCommitAttempts {
+		next := base
+		now := time.Now()
+		next.ProcessedAt = &now
+		next.StorageSize += size
+		err := s.repo.UpdateKnowledgeForTransfer(ctx, &base, &next)
+		if err == nil {
+			*doc = next
+			return nil
+		}
+		if !errors.Is(err, repository.ErrKnowledgeTransferConflict) {
+			return err
+		}
+		lastErr = err
+		current, readErr := s.repo.GetKnowledgeByID(ctx, base.TenantID, base.ID)
+		if readErr != nil {
+			return readErr
+		}
+		if current == nil || current.ParseStatus == types.ParseStatusDeleting {
+			return repository.ErrKnowledgeNotFound
+		}
+		if current.KnowledgeBaseID != base.KnowledgeBaseID || current.Type != types.KnowledgeTypeFAQ {
+			return fmt.Errorf("%w: FAQ import target changed", asynq.SkipRetry)
+		}
+		base = *current
+	}
+	return lastErr
+}
+
 func (s *knowledgeService) indexFAQChunks(ctx context.Context,
 	kb *types.KnowledgeBase, knowledge *types.Knowledge,
 	chunks []*types.Chunk, embeddingModel embedding.Embedder,
-	adjustStorage bool, needDelete bool,
+	operation faqIndexOperation,
 ) error {
 	if len(chunks) == 0 {
 		return nil
@@ -2103,7 +2156,7 @@ func (s *knowledgeService) indexFAQChunks(ctx context.Context,
 	)
 
 	var size int64
-	if adjustStorage {
+	if operation == faqIndexNewEntry || operation == faqIndexImportBatch {
 		estimateStartTime := time.Now()
 		size = retrieveEngine.EstimateStorageSize(ctx, embeddingModel, indexInfo)
 		estimateDuration := time.Since(estimateStartTime)
@@ -2115,7 +2168,7 @@ func (s *knowledgeService) indexFAQChunks(ctx context.Context,
 
 	// 删除旧向量
 	var deleteDuration time.Duration
-	if needDelete {
+	if operation == faqIndexUpdate {
 		deleteStartTime := time.Now()
 		if err := retrieveEngine.DeleteByChunkIDList(ctx, chunkIDs, embeddingModel.GetDimensions(), types.KnowledgeTypeFAQ); err != nil {
 			logger.Warnf(ctx, "Delete FAQ vectors failed: %v", err)
@@ -2139,7 +2192,14 @@ func (s *knowledgeService) indexFAQChunks(ctx context.Context,
 	logger.Debugf(ctx, "indexFAQChunks: batch indexed %d index info entries in %v (avg: %v per entry)",
 		len(indexInfo), batchIndexDuration, avgPerEntry)
 
-	if adjustStorage && size > 0 {
+	if operation == faqIndexImportBatch {
+		if err := s.commitFAQImportBatch(ctx, knowledge, size); err != nil {
+			return err
+		}
+		tenantInfo.StorageUsed += size
+		return nil
+	}
+	if size > 0 {
 		adjustStartTime := time.Now()
 		if err := s.tenantRepo.AdjustStorageUsed(ctx, tenantInfo.ID, size); err == nil {
 			tenantInfo.StorageUsed += size
@@ -2285,6 +2345,48 @@ func (s *knowledgeService) recordFAQImportKBActivity(
 		"faq_entry", payload.KnowledgeID, outcome, faqImportActivityDetails(payload, progress, totalEntries))
 }
 
+// The KB grant has already been checked, but a deleted document cannot
+// establish ownership. Only settle an identifiable, still-running import.
+func (s *knowledgeService) settleMissingFAQImport(ctx context.Context, p *types.FAQImportPayload) error {
+	gone := fmt.Errorf("%w: FAQ task document no longer exists", asynq.SkipRetry)
+	if secutils.ValidateTaskID(p.TaskID) != nil || p.KnowledgeID == "" {
+		return gone
+	}
+	running, err := s.getRunningFAQImportInfo(ctx, p.KBID)
+	if err != nil {
+		return err
+	}
+	if running == nil || running.TaskID != p.TaskID || running.InstanceID != p.InstanceID ||
+		(p.InstanceID == "" && (p.EnqueuedAt == 0 || p.EnqueuedAt != running.EnqueuedAt)) {
+		return gone
+	}
+	progress, err := s.GetFAQImportProgress(ctx, p.TaskID)
+	if err != nil {
+		var appErr *werrors.AppError
+		if errors.As(err, &appErr) && appErr.Code == werrors.ErrNotFound {
+			return gone
+		}
+		return err
+	}
+	if progress.TaskID != p.TaskID || progress.KBID != p.KBID || progress.KnowledgeID != p.KnowledgeID {
+		return gone
+	}
+	if progress.Status == types.FAQImportStatusPending || progress.Status == types.FAQImportStatusProcessing {
+		// Lite stores the pointer itself. Publish a copy before releasing the KB.
+		failed := *progress
+		failed.Status, failed.Message, failed.Error = types.FAQImportStatusFailed, "导入失败", "FAQ 文档已删除"
+		if err := s.saveFAQImportProgress(ctx, &failed); err != nil {
+			return err
+		}
+		s.cleanupFAQEntriesFile(ctx, p.EntriesURL)
+	}
+	// A retry after a Redis error here must still be able to unlock the KB.
+	if err := s.clearRunningFAQImportInfoIfMatches(ctx, p.KBID, p.TaskID, p.InstanceID, p.EnqueuedAt); err != nil {
+		return err
+	}
+	return gone
+}
+
 // ProcessFAQImport handles Asynq FAQ import tasks (including dry run mode)
 func (s *knowledgeService) ProcessFAQImport(ctx context.Context, t *asynq.Task) error {
 	var payload types.FAQImportPayload
@@ -2312,13 +2414,16 @@ func (s *knowledgeService) ProcessFAQImport(ctx context.Context, t *asynq.Task) 
 	knowledge, err := s.repo.GetKnowledgeByID(ctx, payload.TenantID, payload.KnowledgeID)
 	if err != nil {
 		if errors.Is(err, repository.ErrKnowledgeNotFound) {
-			return fmt.Errorf("%w: FAQ task document no longer exists", asynq.SkipRetry)
+			return s.settleMissingFAQImport(ctx, &payload)
 		}
 		return err
 	}
 	if knowledge == nil || knowledge.TenantID != payload.TenantID || knowledge.KnowledgeBaseID != payload.KBID ||
 		knowledge.Type != types.KnowledgeTypeFAQ {
 		return fmt.Errorf("%w: FAQ task document does not belong to its KB", asynq.SkipRetry)
+	}
+	if knowledge.ParseStatus == types.ParseStatusDeleting {
+		return s.settleMissingFAQImport(ctx, &payload)
 	}
 
 	// A replay must not start writing progress for another accepted import.
@@ -2553,7 +2658,11 @@ func (s *knowledgeService) ProcessFAQImport(ctx context.Context, t *asynq.Task) 
 	if err := s.executeFAQImport(ctx, payload.TaskID, payload.KBID, faqPayload, payload.TenantID, progress.FailedCount+processedCount, progress); err != nil {
 		logger.Errorf(ctx, "FAQ import task failed: %s, error: %v", payload.TaskID, err)
 		// 最后一次重试或不可重试的永久性错误时，更新状态为失败并清理临时文件
-		isPermanentFailure := errors.Is(err, retriever.ErrPermanentEmbedding)
+		// The FAQ document can disappear after the initial scope check.
+		// Settle the import and release its file and lock on the same path as
+		// other permanent failures, including on the first delivery.
+		isPermanentFailure := errors.Is(err, retriever.ErrPermanentEmbedding) || errors.Is(err, asynq.SkipRetry) ||
+			errors.Is(err, repository.ErrKnowledgeNotFound) || errors.Is(err, repository.ErrKnowledgeBaseNotFound)
 		if isLastRetry || isPermanentFailure {
 			failedProcessed := progress.FailedCount + processedCount
 			if latest, getErr := s.GetFAQImportProgress(ctx, payload.TaskID); getErr == nil &&
@@ -2573,7 +2682,7 @@ func (s *knowledgeService) ProcessFAQImport(ctx context.Context, t *asynq.Task) 
 			)
 			s.cleanupFAQEntriesFile(ctx, payload.EntriesURL)
 		}
-		if isPermanentFailure {
+		if isPermanentFailure && !errors.Is(err, asynq.SkipRetry) {
 			return fmt.Errorf("%w: %w", asynq.SkipRetry, err)
 		}
 		return fmt.Errorf("FAQ import failed: %w", err)
@@ -2804,7 +2913,7 @@ func (s *knowledgeService) executeFAQMergeOperations(
 		}
 
 		// 4. 重建索引。先删旧索引：ES v8、Qdrant 等引擎不会覆盖相同 SourceID。
-		if err := s.indexFAQChunks(ctx, kb, faqKnowledge, mergedChunks, embeddingModel, false, true); err != nil {
+		if err := s.indexFAQChunks(ctx, kb, faqKnowledge, mergedChunks, embeddingModel, faqIndexUpdate); err != nil {
 			return mergedCount, fmt.Errorf("failed to re-index merged chunks: %w", err)
 		}
 

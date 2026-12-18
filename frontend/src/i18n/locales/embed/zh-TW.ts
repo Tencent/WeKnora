@@ -967,6 +967,7 @@ export default {
       "filterEntity": "實體",
       "filterSummary": "摘要",
       "filterSynthesis": "綜合",
+      "sources": "來源文件",
       "version": "v{ver}",
       "viewInGraph": "在圖譜中查看"
     }

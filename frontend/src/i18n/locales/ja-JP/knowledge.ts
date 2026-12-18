@@ -478,7 +478,8 @@ export default {
     titleReparse: '再解析の確認',
     confirmReparse: '確定して再解析',
     reparseSource: '再解析するドキュメント',
-    reparseHint: '前回の解析設定を引き継ぎます。ここで変更できます',
+    reparseHint: '最新のナレッジベース設定に、この文書の個別設定を適用します。',
+    resetToKb: 'ナレッジベース設定に戻す',
     manualCharCount: '{count}文字'
   },
   knowledgeStages: {

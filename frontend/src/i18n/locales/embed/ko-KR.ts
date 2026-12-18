@@ -967,6 +967,7 @@ export default {
       "filterEntity": "엔티티",
       "filterSummary": "요약",
       "filterSynthesis": "종합",
+      "sources": "원본 문서",
       "version": "v{ver}",
       "viewInGraph": "그래프에서 보기"
     }

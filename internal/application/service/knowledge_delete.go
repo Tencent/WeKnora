@@ -323,7 +323,8 @@ func (s *knowledgeService) cleanupWikiReferences(
 		remaining := removeSourceRef(page.SourceRefs, knowledgeID)
 
 		if len(remaining) == 0 {
-			if err := s.wikiService.DeletePage(ctx, kbID, page.Slug); err != nil {
+			deleteCtx := types.WithWikiPageWriteSnapshot(ctx, page)
+			if err := s.wikiService.DeletePage(deleteCtx, kbID, page.Slug); err != nil {
 				logger.Warnf(ctx, "wiki cleanup: failed to delete page %s: %v", page.Slug, err)
 				cleanupErr = errors.Join(cleanupErr, err)
 			} else {
@@ -507,34 +508,10 @@ func (s *knowledgeService) executeKnowledgeDelete(plan *knowledgeDeletePlan, sin
 	knowledgeBases, kbFileServices := plan.kbs, plan.files
 	tenantInfo, _ := types.TenantInfoFromContext(ctx)
 
-	// Mark all as deleting first to prevent async task conflicts.
-	// Remember which entries still had queued / in-flight downstream tasks
-	// so we can dequeue them in one pass after marking.
-	var inFlightIDs []string
-	for _, knowledge := range knowledgeList {
-		prev := knowledge.ParseStatus
-		before := *knowledge
-		knowledge.ParseStatus = types.ParseStatusDeleting
-		if !plan.rowsDeleted {
-			if err := s.repo.UpdateKnowledgeForTransfer(ctx, &before, knowledge); err != nil {
-				logger.GetLogger(ctx).WithField("error", err).WithField("knowledge_id", knowledge.ID).
-					Errorf("DeleteKnowledgeList failed to mark as deleting")
-				return err
-			}
-		}
-		if isInFlightParseStatus(prev) {
-			inFlightIDs = append(inFlightIDs, knowledge.ID)
-		}
+	if err := s.markDeleting(plan); err != nil {
+		return err
 	}
 	logger.Infof(ctx, "Marked %d knowledge entries as deleting", len(knowledgeList))
-
-	// Best-effort dequeue of downstream tasks for in-flight entries.
-	// Workers also check deletion state; this avoids waking them unnecessarily.
-	// The loop is per-knowledge because
-	// the inspector only filters by knowledge_id, not by ID set.
-	for _, kid := range inFlightIDs {
-		s.dequeueKnowledgeTasks(ctx, kid)
-	}
 
 	chunkImageInfos := plan.imageInfo
 	knowledgeToKB := make(map[string]string)

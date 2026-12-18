@@ -1684,6 +1684,22 @@ definitions:
         type: string
         x-agent: asr_model_id
     type: object
+  github_com_Tencent_WeKnora_internal_types.ASRConfigOverride:
+    properties:
+      enabled:
+        description: Enabled turns speech transcription on. Also send asr_model_id.
+        type: boolean
+        x-agent: asr_enabled
+      language:
+        description: Language is an optional hint for transcription, such as zh or
+          en.
+        type: string
+        x-agent: asr_language
+      model_id:
+        description: Model that transcribes audio. model.list returns the ids.
+        type: string
+        x-agent: asr_model_id
+    type: object
   github_com_Tencent_WeKnora_internal_types.AdminCreateUserRequest:
     properties:
       email:
@@ -2972,10 +2988,7 @@ definitions:
       parser_engine_rules:
         description: |-
           ParserEngineRules configures which parser engine to use for each file type.
-          When empty, DefaultParserEngine is used (builtin/simple routing, except
-          types that only a specific engine can parse: ppt/pptx fall back to
-          markitdown). A linked anydoc binding is preferred for every type it
-          converts.
+          An empty list selects the default engine.
         items:
           $ref: '#/definitions/github_com_Tencent_WeKnora_internal_types.ParserEngineRule'
         type: array
@@ -3008,8 +3021,8 @@ definitions:
         x-agent-detail: true
         x-agent-max-bytes: "4000"
       token_limit:
-        description: TokenLimit inherits the knowledge base budget when nil and disables
-          it when zero.
+        description: TokenLimit caps chunk size in approximate tokens. 0 uses ChunkSize
+          as a character count.
         maximum: 100000
         minimum: 0
         type: integer
@@ -3857,6 +3870,43 @@ definitions:
         type: integer
     type: object
   github_com_Tencent_WeKnora_internal_types.ExtractConfig:
+    properties:
+      custom_instructions:
+        description: CustomInstructions adds domain guidance. The graph output format
+          stays fixed.
+        type: string
+        x-agent: extract_instructions
+        x-agent-detail: true
+        x-agent-max-bytes: "4000"
+      enabled:
+        description: Enabled turns graph extraction on. Node and relation types are
+          edited in the knowledge base editor.
+        type: boolean
+        x-agent: extract_enabled
+      nodes:
+        items:
+          $ref: '#/definitions/github_com_Tencent_WeKnora_internal_types.GraphNode'
+        type: array
+      relations:
+        items:
+          $ref: '#/definitions/github_com_Tencent_WeKnora_internal_types.GraphRelation'
+        type: array
+      tags:
+        description: Tags are the entity labels extraction may use.
+        items:
+          type: string
+        type: array
+        x-agent: extract_tags
+        x-agent-maximum: "50"
+      text:
+        description: Text is the extraction prompt. Required when extraction is on
+          and no text is saved yet.
+        type: string
+        x-agent: extract_text
+        x-agent-detail: true
+        x-agent-max-bytes: "8000"
+    type: object
+  github_com_Tencent_WeKnora_internal_types.ExtractConfigOverride:
     properties:
       custom_instructions:
         description: CustomInstructions adds domain guidance. The graph output format
@@ -5719,13 +5769,13 @@ definitions:
   github_com_Tencent_WeKnora_internal_types.KnowledgeProcessOverrides:
     properties:
       asr_config:
-        $ref: '#/definitions/github_com_Tencent_WeKnora_internal_types.ASRConfig'
+        $ref: '#/definitions/github_com_Tencent_WeKnora_internal_types.ASRConfigOverride'
       chunking_config:
         $ref: '#/definitions/github_com_Tencent_WeKnora_internal_types.ChunkingConfigOverride'
       enable_multimodel:
         type: boolean
       extract_config:
-        $ref: '#/definitions/github_com_Tencent_WeKnora_internal_types.ExtractConfig'
+        $ref: '#/definitions/github_com_Tencent_WeKnora_internal_types.ExtractConfigOverride'
       graph_enabled:
         type: boolean
       image_actions:
@@ -5773,12 +5823,12 @@ definitions:
           $ref: '#/definitions/github_com_Tencent_WeKnora_internal_types.ParserEngineRule'
         type: array
       question_generation_config:
-        $ref: '#/definitions/github_com_Tencent_WeKnora_internal_types.QuestionGenerationConfig'
+        $ref: '#/definitions/github_com_Tencent_WeKnora_internal_types.QuestionGenerationConfigOverride'
       summary_enabled:
         description: SummaryEnabled defaults to true when omitted for backward compatibility.
         type: boolean
       vlm_config:
-        $ref: '#/definitions/github_com_Tencent_WeKnora_internal_types.VLMConfig'
+        $ref: '#/definitions/github_com_Tencent_WeKnora_internal_types.VLMConfigOverride'
     type: object
   github_com_Tencent_WeKnora_internal_types.KnowledgeProfile:
     properties:
@@ -7652,6 +7702,33 @@ definitions:
     - IntentSummarize
     - IntentClarification
   github_com_Tencent_WeKnora_internal_types.QuestionGenerationConfig:
+    properties:
+      custom_instructions:
+        description: CustomInstructions describes who the questions are for. The question
+          format stays fixed.
+        type: string
+        x-agent: question_instructions
+        x-agent-detail: true
+        x-agent-max-bytes: "4000"
+      enabled:
+        description: Enabled turns question generation on. Generated questions are
+          indexed beside the chunk.
+        type: boolean
+        x-agent: question_generation_enabled
+      model_id:
+        description: ModelID selects a chat model for questions. Empty inherits the
+          summary model.
+        type: string
+        x-agent: question_model_id
+      question_count:
+        description: QuestionCount is how many questions to write per chunk, from
+          1 to 10.
+        maximum: 10
+        minimum: 1
+        type: integer
+        x-agent: question_count
+    type: object
+  github_com_Tencent_WeKnora_internal_types.QuestionGenerationConfigOverride:
     properties:
       custom_instructions:
         description: CustomInstructions describes who the questions are for. The question
@@ -9981,6 +10058,38 @@ definitions:
           Model Name
         type: string
     type: object
+  github_com_Tencent_WeKnora_internal_types.VLMConfigOverride:
+    properties:
+      api_key:
+        type: string
+      base_url:
+        type: string
+      custom_instructions:
+        description: CustomInstructions adds image-reading guidance. The OCR and Markdown
+          format stay fixed.
+        type: string
+        x-agent: vlm_instructions
+        x-agent-detail: true
+        x-agent-max-bytes: "4000"
+      description_language:
+        description: DescriptionLanguage is the language of generated image captions.
+          Empty follows the document language.
+        type: string
+        x-agent: vlm_language
+      enabled:
+        description: Enabled turns image captions on. Also send vlm_model_id.
+        type: boolean
+        x-agent: vlm_enabled
+      interface_type:
+        type: string
+      model_id:
+        description: Model that writes image captions. model.list returns the ids.
+        type: string
+        x-agent: vlm_model_id
+      model_name:
+        description: Legacy inline connections are replaced as a unit.
+        type: string
+    type: object
   github_com_Tencent_WeKnora_internal_types.VectorStoreFieldInfo:
     properties:
       default: {}
@@ -10713,6 +10822,15 @@ definitions:
       content:
         description: Full markdown content
         type: string
+      contribution_version:
+        description: |-
+          Incremented atomically with the affected source sections. Once a hub,
+          keep using source updates even when it shrinks below the threshold.
+        type: integer
+      contributions:
+        items:
+          $ref: '#/definitions/github_com_Tencent_WeKnora_internal_types.WikiPageContribution'
+        type: array
       created_at:
         description: Creation time
         type: string
@@ -10827,6 +10945,15 @@ definitions:
           category_path, and title. It keeps large directory listings cheap to sort.
         type: string
     type: object
+  github_com_Tencent_WeKnora_internal_types.WikiPageContribution:
+    properties:
+      content:
+        type: string
+      knowledge_id:
+        type: string
+      title:
+        type: string
+    type: object
   github_com_Tencent_WeKnora_internal_types.WikiPageDetail:
     properties:
       aliases:
@@ -10857,6 +10984,15 @@ definitions:
       content:
         description: Full markdown content
         type: string
+      contribution_version:
+        description: |-
+          Incremented atomically with the affected source sections. Once a hub,
+          keep using source updates even when it shrinks below the threshold.
+        type: integer
+      contributions:
+        items:
+          $ref: '#/definitions/github_com_Tencent_WeKnora_internal_types.WikiPageContribution'
+        type: array
       created_at:
         description: Creation time
         type: string
@@ -13598,8 +13734,8 @@ definitions:
       process_config:
         allOf:
         - $ref: '#/definitions/github_com_Tencent_WeKnora_internal_types.KnowledgeProcessOverrides'
-        description: ProcessConfig overrides the processing options stored at upload
-          time.
+        description: ProcessConfig replaces document overrides. An empty object resets
+          to current knowledge base settings.
     type: object
   internal_handler.ResetUserPasswordRequest:
     properties:
@@ -22063,7 +22199,7 @@ paths:
         required: true
         type: string
         x-agent: knowledge_id
-      - description: 可选；不传则沿用上传时的处理配置
+      - description: 默认使用当前知识库配置和文档覆盖项，传 process_config 空对象可重置覆盖项
         in: body
         name: body
         schema:

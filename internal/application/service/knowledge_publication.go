@@ -233,7 +233,12 @@ func (h *HousekeepingService) replayPostProcess(
 		return err
 	}
 	var live int64
+	// A KB is soft-deleted before its documents are cleaned up. A surviving
+	// processing row must not rearm image or publish work for that KB.
+	liveKB := db.Model(&types.KnowledgeBase{}).Select("1").
+		Where("id = ? AND tenant_id = ?", p.KnowledgeBaseID, op.TenantID)
 	err := db.Model(&types.Knowledge{}).
+		Where("EXISTS (?)", liveKB).
 		Where("id = ? AND tenant_id = ? AND knowledge_base_id = ? AND parse_status = ?",
 			op.ScopeID, op.TenantID, p.KnowledgeBaseID, types.ParseStatusProcessing).
 		Where("COALESCE((SELECT MAX(attempt) FROM knowledge_processing_spans WHERE knowledge_id = ?),0) = ?",

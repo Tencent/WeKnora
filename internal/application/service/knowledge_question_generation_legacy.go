@@ -2,11 +2,13 @@ package service
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"sort"
 	"strings"
 	"time"
 
+	"github.com/Tencent/WeKnora/internal/application/repository"
 	"github.com/Tencent/WeKnora/internal/application/service/retriever"
 	"github.com/Tencent/WeKnora/internal/logger"
 	"github.com/Tencent/WeKnora/internal/searchutil"
@@ -56,8 +58,7 @@ func (s *knowledgeService) processQuestionGenerationForKnowledge(
 	superseded := false
 	// Decrement enrichment counter on terminal exit. Keyed on the value
 	// RETURNED to asynq (retErr), not qErr: some branches record a span
-	// failure (qErr != nil) yet `return nil` so asynq won't retry (KB /
-	// knowledge fetch failures); those are terminal and must drain.
+	// failure yet return nil (e.g. deleted parents) and must drain.
 	// Keying on qErr would skip them and strand the row in "finalizing".
 	// When we return an error asynq retries, so we only drain on the
 	// final attempt. Runs AFTER the stats-log defer below — defers
@@ -185,20 +186,28 @@ func (s *knowledgeService) processQuestionGenerationForKnowledge(
 
 	// Get knowledge base
 	kb, err := s.kbService.GetKnowledgeBaseByID(ctx, payload.KnowledgeBaseID)
-	if err != nil {
+	if errors.Is(err, repository.ErrKnowledgeBaseNotFound) {
 		exitStatus = "kb_not_found"
+		return nil
+	}
+	if err != nil {
+		exitStatus = "kb_read_failed"
 		logger.Errorf(ctx, "Failed to get knowledge base: %v", err)
 		qErr = err
-		return nil
+		return err
 	}
 
 	// Get knowledge
 	knowledge, err := s.repo.GetKnowledgeByID(ctx, payload.TenantID, payload.KnowledgeID)
-	if err != nil {
+	if errors.Is(err, repository.ErrKnowledgeNotFound) {
 		exitStatus = "knowledge_not_found"
+		return nil
+	}
+	if err != nil {
+		exitStatus = "knowledge_read_failed"
 		logger.Errorf(ctx, "Failed to get knowledge: %v", err)
 		qErr = err
-		return nil
+		return err
 	}
 	// Short-circuit when the user cancelled parsing or the row is being deleted.
 	if knowledge != nil {
@@ -211,12 +220,25 @@ func (s *knowledgeService) processQuestionGenerationForKnowledge(
 		}
 	}
 
+	processOverrides, _ := knowledge.ProcessOverrides()
+	questionGenCfg := ResolveProcessConfig(kb, processOverrides).QuestionGenerationConfig
+	if !questionGenCfg.Enabled {
+		exitStatus = "question_generation_disabled"
+		s.tracker().SkipSpan(ctx, qSpan, exitStatus)
+		qSpan = nil // The deferred failure handler must not overwrite the skipped result.
+		return nil
+	}
+
 	// Get text chunks for this knowledge
 	chunks, err := s.chunkService.ListChunksByKnowledgeID(ctx, payload.KnowledgeID)
 	if err != nil {
 		exitStatus = "list_chunks_failed"
 		logger.Errorf(ctx, "Failed to get chunks: %v", err)
-		return nil
+		if errors.Is(err, repository.ErrChunkNotFound) || errors.Is(err, repository.ErrKnowledgeNotFound) {
+			return nil
+		}
+		qErr = err
+		return err
 	}
 	totalChunks = len(chunks)
 
@@ -241,8 +263,6 @@ func (s *knowledgeService) processQuestionGenerationForKnowledge(
 	})
 
 	// Initialize chat model
-	processOverrides, _ := knowledge.ProcessOverrides()
-	questionGenCfg := ResolveProcessConfig(kb, processOverrides).QuestionGenerationConfig
 	questionModelID, err := resolveQuestionGenerationModel(ctx, s.modelService, kb, processOverrides)
 	if err != nil {
 		exitStatus = "question_model_invalid"
@@ -281,7 +301,7 @@ func (s *knowledgeService) processQuestionGenerationForKnowledge(
 		return fmt.Errorf("failed to init retrieve engine: %w", err)
 	}
 
-	questionCount := questionGenerationLimit(payload.QuestionCount)
+	questionCount := questionGenerationLimit(questionGenCfg.QuestionCount)
 	customInstructions := questionGenCfg.CustomInstructions
 
 	// Collect image info for all text chunks so question generation can
@@ -331,7 +351,11 @@ func (s *knowledgeService) processQuestionGenerationForKnowledge(
 			continue
 		}
 		latestChunk, latestErr := s.chunkRepo.GetChunkByID(ctx, payload.TenantID, chunk.ID)
-		if latestErr != nil || latestChunk.ContentRevision != generationRevision {
+		if latestErr != nil && !errors.Is(latestErr, repository.ErrChunkNotFound) {
+			exitStatus, qErr = "chunk_read_failed", latestErr
+			return latestErr
+		}
+		if latestChunk == nil || latestErr != nil || latestChunk.ContentRevision != generationRevision {
 			logger.Infof(ctx, "Skipping stale generated questions for chunk %s (revision changed)", chunk.ID)
 			continue
 		}

@@ -321,6 +321,10 @@ type DocumentProcessPayload struct {
 	// retried spans overwrite the previous attempt's row rather than
 	// fan out into a new attempt for every retry.
 	Attempt int `json:"attempt,omitempty"`
+
+	// Legacy URL imports kept a caller's explicit false only on the job.
+	// New jobs persist the choice on the document and can inherit changes.
+	MultimodalFromDocument bool `json:"multimodal_from_document,omitempty"`
 }
 
 // FAQImportPayload represents the FAQ import task payload (including dry run mode)
