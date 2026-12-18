@@ -371,6 +371,11 @@ func RunAsynqServer(params AsynqTaskParams) (*asynq.ServeMux, error) {
 	// downstream handlers (and their model calls) inherit the flag.
 	mux.Use(backgroundTaskMiddleware())
 
+	// Admission release middleware: after each document:process completes,
+	// drains one queued payload from the hold list into asynq. Pass-through
+	// when admission is disabled or in Lite mode.
+	mux.Use(TenantAdmissionReleaseMiddleware())
+
 	// Install Langfuse middleware BEFORE handler registration so every task
 	// type is automatically wrapped. When Langfuse is disabled the middleware
 	// is a pass-through; when enabled it resumes the upstream HTTP trace (if

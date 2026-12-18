@@ -535,7 +535,10 @@ func BuildContainer(container *dig.Container) *dig.Container {
 	must(container.Provide(router.NewAsynqController))
 	redisAvailable := os.Getenv("REDIS_ADDR") != ""
 	if redisAvailable {
-		must(container.Provide(router.NewAsyncqClient, dig.As(new(interfaces.TaskEnqueuer))))
+		// Admission control: replace the plain asynq client with the admission
+		// wiring, which wraps the client in a decorator that gates
+		// document:process tasks per scope (tenant or user).
+		must(router.ProvideTenantAdmissionWiring(container))
 		must(container.Invoke(registerTaskEnqueuerCleanup))
 		// Dedicated pools guarantee capacity for each stage. The shared pool
 		// additionally subscribes to core/enrichment queues to provide elastic
@@ -584,6 +587,10 @@ func BuildContainer(container *dig.Container) *dig.Container {
 	must(container.Invoke(startSessionSecretRetention))
 	must(container.Provide(service.NewHousekeepingService))
 	must(container.Invoke(startHousekeepingService))
+	// Inject the admission hold probe so QueuedWork can see tasks held by
+	// admission (instead of misclassifying them as stalled). In Lite mode the
+	// controller is nil and the probe is safely disabled.
+	must(container.Invoke(registerHeldWorkProbe))
 	logger.Debugf(ctx, "[Container] Knowledge housekeeping runner registered")
 	must(container.Provide(chatpipeline.NewEventManager))
 	must(container.Invoke(chatpipeline.NewPluginSearch))
@@ -856,6 +863,12 @@ func BuildContainer(container *dig.Container) *dig.Container {
 	// persistence succeeded immediately before trigger enqueue failed). Re-arm
 	// them only after the matching handlers are ready.
 	must(container.Invoke(recoverPendingWikiTasks))
+
+	// Recover orphaned admission hold tasks: re-enqueue payloads from
+	// counter==0 scopes at startup, preventing held tasks from silently
+	// expiring after an abnormal exit. Must run after asynq server and wiki
+	// recovery (client + handlers ready).
+	must(container.Invoke(recoverAdmissionHold))
 
 	// BrowserSkill is registered when its manager is constructed, which is
 	// early, so reverse-order cleanup would run it last. Force the manager

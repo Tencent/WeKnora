@@ -65,6 +65,12 @@ type HousekeepingService struct {
 	queuedMu  sync.Mutex
 	queuedIDs map[string]struct{}
 	queuedAt  time.Time
+
+	// heldProbe probes the admission hold store so QueuedWork can distinguish
+	// tasks held by admission (still queued) from truly orphaned tasks (stalled).
+	// nil when admission is off / Lite mode — QueuedWork then behaves exactly as
+	// before. Injected post-construction via SetHeldWorkProbe.
+	heldProbe HeldWorkProbe
 }
 
 // queuedProbeTTL bounds how often QueuedWork and the sweep rescan the queue;
@@ -834,6 +840,17 @@ func (h *HousekeepingService) QueuedWork(ctx context.Context, ids []string) (map
 	}
 	for _, id := range durableIDs {
 		out[id] = true
+	}
+	// Merge knowledge IDs held by admission so parked tasks count as "queued"
+	// instead of being misclassified as stalled by stallVerdicts.
+	// heldProbe is injected by container_admission_probe.go; nil when admission
+	// is off / Lite mode — skipped here, QueuedWork behaves as before.
+	if h.heldProbe != nil {
+		if held, err := h.heldProbe.HeldKnowledgeIDs(ctx); err == nil {
+			for id := range held {
+				out[id] = true
+			}
+		}
 	}
 	return out, nil
 }
