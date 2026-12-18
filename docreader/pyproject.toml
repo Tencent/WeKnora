@@ -8,7 +8,8 @@ dependencies = [
     "beautifulsoup4>=4.14.2",
     "charset-normalizer>=3.4.0",
     "ebooklib>=0.18",
-    "grpcio>=1.78.0",
+    # The POSIX transport read-buffer limit used by the server needs gRPC 1.84.
+    "grpcio>=1.84.0",
     "grpcio-health-checking>=1.78.0",
     "grpcio-tools>=1.78.0",
     "lxml>=6.1.0",
