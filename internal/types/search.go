@@ -46,6 +46,17 @@ type SearchTarget struct {
 	DisableRecallThresholds bool `json:"disable_recall_thresholds,omitempty"`
 }
 
+// IsEmptyDocScope reports whether the target declares a document scope that
+// resolved to no documents: a Knowledge target carrying no KnowledgeIDs (a
+// tag scope whose tag resolution produced no documents, or an explicit
+// selection intersected with a tag scope down to nothing). Such a target is
+// restricted to nothing. Retrieval must not fall back to whole-KB search for
+// it, and scope checks must not derive document grants from its TagIDs or
+// ScopeTagIDs.
+func (t *SearchTarget) IsEmptyDocScope() bool {
+	return t != nil && t.Type == SearchTargetTypeKnowledge && len(t.KnowledgeIDs) == 0
+}
+
 // SearchTargets is a list of search targets, pre-computed at request entry point
 type SearchTargets []*SearchTarget
 

@@ -583,6 +583,19 @@ func (s *sessionService) buildSearchTargets(
 			}
 			tagKnowledgeIDs = uniqueNonEmptyStrings(tagKnowledgeIDs)
 			if len(tagKnowledgeIDs) == 0 {
+				// The tag scope is declared but resolves to no document. Keep
+				// an empty document target so scope derivation sees a
+				// declared-and-restricted selection (nothing in scope) instead
+				// of "no scope information", which would fall back to the
+				// whole knowledge base. searchSingleTarget skips Knowledge
+				// targets without document IDs, so retrieval is unaffected.
+				targets = append(targets, &types.SearchTarget{
+					Type:                    types.SearchTargetTypeKnowledge,
+					KnowledgeBaseID:         kbID,
+					TenantID:                kbTenant,
+					ScopeTagIDs:             append([]string(nil), tagIDs...),
+					DisableRecallThresholds: true,
+				})
 				continue
 			}
 			targets = append(targets, &types.SearchTarget{
@@ -1182,17 +1195,32 @@ func (s *sessionService) renderFallbackPrompt(ctx context.Context, chatManage *t
 	return result, nil
 }
 
-// buildKBDocumentListing returns a concise listing of documents in the knowledge bases
-// associated with the current pipeline. This gives the LLM visibility into KB contents
-// when vector/keyword search returns empty (e.g., broad browse queries).
+// buildKBDocumentListing returns a concise listing of documents in the
+// knowledge bases associated with the current pipeline. This gives the LLM
+// visibility into KB contents when vector/keyword search returns empty (e.g.,
+// broad browse queries).
+//
+// The listing follows the current turn's retrieval scope: with search
+// targets present, only the KBs and documents those targets cover are
+// listed, so a narrowed selection (a single document or a tag-resolved
+// document list) never advertises the other documents of the same base.
+// Without targets there is no scope information and the listing falls back
+// to the whole raw KB selection.
 func (s *sessionService) buildKBDocumentListing(ctx context.Context, chatManage *types.ChatManage) string {
-	// Collect unique KB IDs from search targets
+	scope := chatpipeline.DeriveKnowledgeScope(chatManage.SearchTargets)
+
+	// Collect unique KB IDs from search targets; without them, fall back to
+	// the raw KB list.
 	kbIDs := make(map[string]struct{})
 	for _, t := range chatManage.SearchTargets {
-		kbIDs[t.KnowledgeBaseID] = struct{}{}
+		if t != nil && t.KnowledgeBaseID != "" {
+			kbIDs[t.KnowledgeBaseID] = struct{}{}
+		}
 	}
-	for _, id := range chatManage.KnowledgeBaseIDs {
-		kbIDs[id] = struct{}{}
+	if !scope.Restricted() {
+		for _, id := range chatManage.KnowledgeBaseIDs {
+			kbIDs[id] = struct{}{}
+		}
 	}
 	if len(kbIDs) == 0 {
 		return ""
@@ -1216,6 +1244,9 @@ func (s *sessionService) buildKBDocumentListing(ctx context.Context, chatManage 
 				break
 			}
 			if k.EnableStatus != "enabled" {
+				continue
+			}
+			if !scope.Allows(kbID, k.ID) {
 				continue
 			}
 			title := k.Title

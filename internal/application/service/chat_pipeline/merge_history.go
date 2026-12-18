@@ -10,11 +10,15 @@ import (
 )
 
 // filterHistoryResults retrieves history references and filters them by
-// how much of the current query they cover. Only references whose token
-// overlap with the query reaches a threshold are kept, and their scores are
-// discounted to reflect that they were not directly retrieved for the
-// current query. Results already present in currentResults (by chunk ID)
-// are excluded.
+// the current retrieval scope and by how much of the current query they
+// cover. Only references that fall inside the scope of this turn's search
+// targets (whole knowledge base, explicitly selected documents, or the
+// tag-resolved document list) are eligible, so references carried over from
+// an earlier turn with a wider scope never leak into a narrowed turn. On
+// top of that, only references whose token overlap with the query reaches
+// a threshold are kept, and their scores are discounted to reflect that
+// they were not directly retrieved for the current query. Results already
+// present in currentResults (by chunk ID) are excluded.
 //
 // Overlap is measured against the smaller token set (in practice the query).
 // Jaccard divided by the union, so a query of about 8 terms against a chunk of
@@ -41,6 +45,11 @@ func filterHistoryResults(
 		return nil
 	}
 
+	// Drop references that fall outside the current turn's retrieval scope.
+	// History belongs to whatever scope was active when it was produced; the
+	// scope of this turn decides what may re-enter the evidence.
+	scope := DeriveKnowledgeScope(chatManage.SearchTargets)
+
 	// Build a set of chunk IDs already in current results for fast dedup
 	existingIDs := make(map[string]struct{}, len(currentResults))
 	for _, r := range currentResults {
@@ -58,6 +67,14 @@ func filterHistoryResults(
 	var filtered []*types.SearchResult
 	for _, r := range raw {
 		if _, exists := existingIDs[r.ID]; exists {
+			continue
+		}
+		if !scope.Allows(r.KnowledgeBaseID, r.KnowledgeID) {
+			pipelineInfo(ctx, "Merge", "history_filter_out_of_scope", map[string]interface{}{
+				"chunk_id":          r.ID,
+				"knowledge_id":      r.KnowledgeID,
+				"knowledge_base_id": r.KnowledgeBaseID,
+			})
 			continue
 		}
 		contentTokens := searchutil.TokenizeSimple(r.Content)
