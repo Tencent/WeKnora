@@ -151,7 +151,10 @@ func TestMovePartialFailureResumesAndSkipsCompletedDocuments(t *testing.T) {
 	fault := &transferFaultRepo{KnowledgeRepository: f.repo, failID: "second"}
 	f.svc.repo = fault
 	task := moveTask(t, []string{"doc", "doc", "second"}, "reuse_vectors")
-	require.ErrorContains(t, f.svc.ProcessKnowledgeMove(context.Background(), task), "temporary tag cleanup failure")
+	// The first delivery still has retries left, so the failed document keeps
+	// its claim and a redelivery resumes the same move.
+	retryCtx := types.WithTaskRetryMetadata(context.Background(), 0, 2)
+	require.ErrorContains(t, f.svc.ProcessKnowledgeMove(retryCtx, task), "temporary tag cleanup failure")
 	first, err := f.repo.GetKnowledgeByID(f.ctx, 7, "doc")
 	require.NoError(t, err)
 	require.Equal(t, "other", first.KnowledgeBaseID)
@@ -163,7 +166,7 @@ func TestMovePartialFailureResumesAndSkipsCompletedDocuments(t *testing.T) {
 	require.NoError(t, err)
 	require.Equal(t, "moving", state.Phase)
 	fault.failID = ""
-	require.NoError(t, f.svc.ProcessKnowledgeMove(context.Background(), task))
+	require.NoError(t, f.svc.ProcessKnowledgeMove(retryCtx, task))
 	first, err = f.repo.GetKnowledgeByID(f.ctx, 7, "doc")
 	require.NoError(t, err)
 	require.Equal(t, firstUpdated, first.UpdatedAt, "completed item must not be moved again")
