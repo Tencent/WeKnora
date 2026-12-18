@@ -30,14 +30,9 @@ func (s *knowledgeBaseService) GetQueryEmbedding(ctx context.Context, kbID strin
 		return nil, err
 	}
 
-	currentTenantID := types.MustTenantIDFromContext(ctx)
-	var embeddingModel embedding.Embedder
-
-	if kb.TenantID != currentTenantID {
-		embeddingModel, err = s.modelService.GetEmbeddingModelForTenant(ctx, kb.EmbeddingModelID, kb.TenantID)
-	} else {
-		embeddingModel, err = s.modelService.GetEmbeddingModel(ctx, kb.EmbeddingModelID)
-	}
+	embeddingModel, err := getEmbeddingModelForTenant(
+		ctx, s.modelService, kb.EmbeddingModelID, kb.TenantID,
+	)
 	if err != nil {
 		logger.Errorf(ctx, "GetQueryEmbedding: failed to get embedding model %s: %v", kb.EmbeddingModelID, err)
 		return nil, err
@@ -69,12 +64,9 @@ func (s *knowledgeBaseService) GetQueryImageEmbedding(
 	if err != nil {
 		return nil, err
 	}
-	var embeddingModel embedding.Embedder
-	if kb.TenantID != types.MustTenantIDFromContext(ctx) {
-		embeddingModel, err = s.modelService.GetEmbeddingModelForTenant(ctx, kb.EmbeddingModelID, kb.TenantID)
-	} else {
-		embeddingModel, err = s.modelService.GetEmbeddingModel(ctx, kb.EmbeddingModelID)
-	}
+	embeddingModel, err := getEmbeddingModelForTenant(
+		ctx, s.modelService, kb.EmbeddingModelID, kb.TenantID,
+	)
 	if err != nil {
 		logger.Errorf(ctx, "GetQueryImageEmbedding: failed to get embedding model %s: %v", kb.EmbeddingModelID, err)
 		return nil, err
@@ -633,14 +625,15 @@ func (s *knowledgeBaseService) resolveQueryEmbedding(
 
 	logger.Infof(ctx, "Getting embedding model, model ID: %s", kb.EmbeddingModelID)
 
-	var embeddingModel embedding.Embedder
-	var err error
 	if kb.TenantID != currentTenantID {
-		logger.Infof(ctx, "Cross-tenant knowledge base detected, using source tenant's embedding model. KB tenant: %d, current tenant: %d", kb.TenantID, currentTenantID)
-		embeddingModel, err = s.modelService.GetEmbeddingModelForTenant(ctx, kb.EmbeddingModelID, kb.TenantID)
-	} else {
-		embeddingModel, err = s.modelService.GetEmbeddingModel(ctx, kb.EmbeddingModelID)
+		logger.Infof(ctx,
+			"Cross-tenant knowledge base detected, using source tenant's embedding model. "+
+				"KB tenant: %d, current tenant: %d",
+			kb.TenantID, currentTenantID)
 	}
+	embeddingModel, err := getEmbeddingModelForTenant(
+		ctx, s.modelService, kb.EmbeddingModelID, kb.TenantID,
+	)
 	if err != nil {
 		logger.Errorf(ctx, "Failed to get embedding model, model ID: %s, error: %v", kb.EmbeddingModelID, err)
 		return nil, err

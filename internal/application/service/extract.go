@@ -620,7 +620,9 @@ func (s *DataTableSummaryService) prepareResources(
 	}
 
 	// 获取嵌入模型（用于向量化）
-	embeddingModel, err := s.modelService.GetEmbeddingModel(ctx, payload.EmbeddingModel)
+	embeddingModel, err := getEmbeddingModelForTenant(
+		ctx, s.modelService, payload.EmbeddingModel, payload.TenantID,
+	)
 	if err != nil {
 		logger.Errorf(ctx, "failed to get embedding model: %v", err)
 		return nil, err

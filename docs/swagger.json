@@ -26868,6 +26868,10 @@
                 "name": {
                     "type": "string"
                 },
+                "output_format": {
+                    "description": "OutputFormat declares the reply contract the template content asks for.\n\"json\" means the template instructs the model to answer with a strict\nJSON object, so callers may request structured output (response_format)\nwithout changing what the template produces. Empty means free-form\ntext: structured output must never be forced onto such a template,\nbecause providers that validate response_format would hard-fail the\nrequest or trap the model into JSON-only replies.",
+                    "type": "string"
+                },
                 "user": {
                     "type": "string"
                 }
