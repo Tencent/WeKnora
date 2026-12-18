@@ -4461,6 +4461,65 @@
                 "x-agent-hint": "Pause scheduled syncs. Does not cancel a sync that is already running."
             }
         },
+        "/datasource/{id}/resolve-resources": {
+            "post": {
+                "description": "Resolves user-supplied document URLs or tokens into selectable resources. Supported only by connectors that implement link-based entry (Feishu/Lark).",
+                "consumes": [
+                    "application/json"
+                ],
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "DataSource"
+                ],
+                "summary": "Resolve document links into selectable resources",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "Data source ID",
+                        "name": "id",
+                        "in": "path",
+                        "required": true
+                    },
+                    {
+                        "description": "Document references to resolve",
+                        "name": "request",
+                        "in": "body",
+                        "required": true,
+                        "schema": {
+                            "$ref": "#/definitions/internal_handler.resolveResourcesRequest"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/internal_handler.resolveResourcesResponse"
+                        }
+                    },
+                    "400": {
+                        "description": "Bad Request",
+                        "schema": {
+                            "type": "object",
+                            "additionalProperties": {
+                                "type": "string"
+                            }
+                        }
+                    },
+                    "404": {
+                        "description": "Not Found",
+                        "schema": {
+                            "type": "object",
+                            "additionalProperties": {
+                                "type": "string"
+                            }
+                        }
+                    }
+                }
+            }
+        },
         "/datasource/{id}/resource-ancestors": {
             "post": {
                 "description": "Resolve the ancestor ExternalIDs that must be expanded to reveal the given (possibly deeply nested) resources in a lazily-loaded picker. Used to restore an existing selection when editing a data source.",
@@ -36351,6 +36410,20 @@
                 "RerankOutcomeNoQuery"
             ]
         },
+        "github_com_Tencent_WeKnora_internal_types.ResolvedResource": {
+            "type": "object",
+            "properties": {
+                "error": {
+                    "$ref": "#/definitions/github_com_Tencent_WeKnora_internal_types.ResourceError"
+                },
+                "ref": {
+                    "type": "string"
+                },
+                "resource": {
+                    "$ref": "#/definitions/github_com_Tencent_WeKnora_internal_types.Resource"
+                }
+            }
+        },
         "github_com_Tencent_WeKnora_internal_types.Resource": {
             "type": "object",
             "properties": {
@@ -36423,6 +36496,17 @@
                             }
                         }
                     }
+                }
+            }
+        },
+        "github_com_Tencent_WeKnora_internal_types.ResourceError": {
+            "type": "object",
+            "properties": {
+                "code": {
+                    "type": "string"
+                },
+                "message": {
+                    "type": "string"
                 }
             }
         },
@@ -45457,6 +45541,28 @@
                     "type": "array",
                     "items": {
                         "type": "string"
+                    }
+                }
+            }
+        },
+        "internal_handler.resolveResourcesRequest": {
+            "type": "object",
+            "properties": {
+                "refs": {
+                    "type": "array",
+                    "items": {
+                        "type": "string"
+                    }
+                }
+            }
+        },
+        "internal_handler.resolveResourcesResponse": {
+            "type": "object",
+            "properties": {
+                "items": {
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/github_com_Tencent_WeKnora_internal_types.ResolvedResource"
                     }
                 }
             }

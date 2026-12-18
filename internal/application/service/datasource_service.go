@@ -541,6 +541,42 @@ func (s *DataSourceService) ResolveResourceAncestors(
 	return ancestors, nil
 }
 
+// ResolveResources resolves user-supplied document references (links or raw
+// tokens) into selectable resources. Only connectors implementing
+// datasource.ResourceResolver can do this; others return
+// datasource.ErrResourceResolutionUnsupported.
+func (s *DataSourceService) ResolveResources(
+	ctx context.Context, dsID string, refs []string,
+) ([]types.ResolvedResource, error) {
+	ds, err := s.GetDataSource(ctx, dsID)
+	if err != nil {
+		return nil, err
+	}
+
+	connector, err := s.connectorRegistry.Get(ds.Type)
+	if err != nil {
+		return nil, err
+	}
+
+	resolver, ok := connector.(datasource.ResourceResolver)
+	if !ok {
+		return nil, datasource.ErrResourceResolutionUnsupported
+	}
+
+	config, err := ds.ParseConfig()
+	if err != nil {
+		return nil, datasource.ErrInvalidConfig
+	}
+
+	items, err := resolver.ResolveResources(ctx, config, refs)
+	if err != nil {
+		logger.Errorf(ctx, "failed to resolve resources: %v", err)
+		return nil, err
+	}
+
+	return items, nil
+}
+
 // ManualSync triggers an immediate sync for a data source
 func (s *DataSourceService) ManualSync(ctx context.Context, dsID string) (*types.SyncLog, error) {
 	ds, err := s.GetDataSource(ctx, dsID)

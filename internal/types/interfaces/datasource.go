@@ -67,6 +67,12 @@ type DataSourceService interface {
 	// when editing a data source.
 	ResolveResourceAncestors(ctx context.Context, dsID string, resourceIDs []string) ([]string, error)
 
+	// ResolveResources resolves user-supplied document references (links or
+	// raw tokens) into selectable resources for connectors that support
+	// link-based entry. Returns datasource.ErrResourceResolutionUnsupported
+	// when the connector does not.
+	ResolveResources(ctx context.Context, dsID string, refs []string) ([]types.ResolvedResource, error)
+
 	// ManualSync triggers an immediate sync for a data source
 	ManualSync(ctx context.Context, dsID string) (*types.SyncLog, error)
 

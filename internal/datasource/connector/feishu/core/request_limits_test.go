@@ -71,6 +71,14 @@ func TestFeishuGatesShareAppAndAPIIndependentOfDocument(t *testing.T) {
 		nodes.interval != poll.interval {
 		t.Fatal("wiki list paths must share a paced budget")
 	}
+	getNode := first.requestGate(http.MethodGet, "/open-apis/wiki/v2/spaces/get_node?token=one")
+	if getNode != second.requestGate(http.MethodGet, "/open-apis/wiki/v2/spaces/get_node?token=two") ||
+		getNode.interval != poll.interval {
+		t.Fatal("get_node must be paced with tokens sharing one budget")
+	}
+	if getNode == nodes {
+		t.Fatal("get_node and node listing must keep separate quotas")
+	}
 }
 
 func TestFeishuGatePacesConcurrentClients(t *testing.T) {
@@ -290,7 +298,6 @@ func TestFeishuReactiveCooldownsArePerAPI(t *testing.T) {
 			"/open-apis/bitable/v1/apps/two/tables/t2/records/search",
 		},
 		{"/open-apis/drive/explorer/v2/folder/one/meta", "/open-apis/drive/explorer/v2/folder/two/meta"},
-		{"/open-apis/wiki/v2/spaces/get_node?token=one", "/open-apis/wiki/v2/spaces/get_node?token=two"},
 		{"/open-apis/wiki/v2/spaces?page_token=one", "/open-apis/wiki/v2/spaces?page_token=two"},
 	}
 	seen := make(map[*feishuRequestGate]bool)

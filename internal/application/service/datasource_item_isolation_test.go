@@ -281,8 +281,11 @@ func TestProcessSync_FeishuWikiIsolatesItemFailureAndPreservesDeletionIdentity(t
 
 	// Round 3: tokBad is removed from the wiki -> because its prior cursor
 	// identity was preserved, deletion reconciliation still cleans up the KB row.
+	// Deleting a node also makes get_node answer 131005 (the deletion
+	// confirmation step verifies every candidate before deleting).
 	srv.mu.Lock()
 	srv.children[""] = []core.WikiNode{srv.nodes[tokGood]}
+	srv.deletedTokens[tokBad] = true
 	srv.mu.Unlock()
 	delete(ks.failByExtID, tokBad)
 

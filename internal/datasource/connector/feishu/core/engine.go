@@ -76,6 +76,19 @@ type nodeDirPathOps[N any] interface {
 	DirPath(n N) string
 }
 
+// deleteConfirmer is an optional NodeOps capability. Feishu's node listing is
+// permission-filtered: a node the app can no longer read disappears from the
+// listing while the document still exists. Before reporting such a node
+// deleted, the engine asks the connector to confirm it is really gone, so a
+// revoked permission never turns into a deleted knowledge item.
+type deleteConfirmer[N any] interface {
+	// ConfirmDeleted reports whether token was really deleted in the source
+	// (true), is still present but unlistable (false, nil), or could not be
+	// checked (false, err). A non-nil err keeps the node and reports a
+	// per-item error instead of deleting.
+	ConfirmDeleted(ctx context.Context, client *Client, resourceID, token string) (bool, error)
+}
+
 // CollectHandler is the StreamHandler used by FetchAll / FetchIncremental to
 // gather every Emitted item into a slice instead of streaming. Checkpoint is a
 // no-op: those paths return a single cursor at the end.
@@ -285,21 +298,47 @@ func runSync[N any](
 
 		// Detect deleted nodes (only when the full tree was listed successfully).
 		// A partial listing did not enumerate the whole subtree, so deletion
-		// detection would false-positive.
+		// detection would false-positive. Connectors whose listing is
+		// permission-filtered implement deleteConfirmer so a node that merely
+		// became unreadable is kept rather than treated as deleted.
 		if partial == nil && prevTimes != nil {
 			if prev, ok := prevTimes[resourceID]; ok {
+				confirmer, _ := ops.(deleteConfirmer[N])
 				for tok := range prev {
-					if !currentNodes[tok] {
-						if eerr := h.Emit(ctx, types.FetchedItem{
-							ExternalID:       tok,
-							IsDeleted:        true,
-							ReplacesSubtree:  true,
-							SourceResourceID: resourceID,
-						}); eerr != nil {
-							return nil, eerr
-						}
-						delete(newTimes[resourceID], tok)
+					if currentNodes[tok] {
+						continue
 					}
+					if confirmer != nil {
+						confirmed, cerr := confirmer.ConfirmDeleted(ctx, client, resourceID, tok)
+						if cerr != nil {
+							// Could not tell whether the node is gone: keep its
+							// cursor entry (it stays a candidate next run) and
+							// surface a per-item failure so the round is partial.
+							errItem := types.FetchedItem{
+								ExternalID:       tok,
+								SourceResourceID: resourceID,
+								Metadata:         FeishuErrorItemMeta(cerr, nil),
+							}
+							if eerr := h.Emit(ctx, errItem); eerr != nil {
+								return nil, eerr
+							}
+							continue
+						}
+						if !confirmed {
+							// Still present in the source (permission filtered):
+							// keep the cursor entry and do not emit a deletion.
+							continue
+						}
+					}
+					if eerr := h.Emit(ctx, types.FetchedItem{
+						ExternalID:       tok,
+						IsDeleted:        true,
+						ReplacesSubtree:  true,
+						SourceResourceID: resourceID,
+					}); eerr != nil {
+						return nil, eerr
+					}
+					delete(newTimes[resourceID], tok)
 				}
 			}
 		}

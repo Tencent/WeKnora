@@ -35,7 +35,7 @@ async function fixture({
   detailDataSource = null,
   updateFails = false,
   syncGate,
-}: {
+  resolveResources,}: {
   configured?: boolean
   create?: boolean
   type?: string
@@ -47,7 +47,7 @@ async function fixture({
   detailDataSource?: any
   updateFails?: boolean
   syncGate?: Promise<void>
-} = {}) {
+  resolveResources?: (id: string, refs: string[]) => any[]} = {}) {
   const calls: Array<{ method: string; args: any[] }> = []
   const warnings: string[] = []
   let storedToken = configured ? 'expired-token' : ''
@@ -92,6 +92,18 @@ async function fixture({
       if (loadPage) return loadPage(parentId, cursor, signal)
       return { resources: resources.filter(r => r.parent_id === parentId) }
     },
+    async resolveDataSourceResources(id: string, refs: string[]) {
+      calls.push({ method: 'resolveDataSourceResources', args: [id, [...refs]] })
+      if (resolveResources) return { items: resolveResources(id, refs) }
+      return {
+        items: refs.map((ref, i) => ({
+          ref,
+          resource: {
+            external_id: `space9:node${i}`, name: `文档${i}`, type: 'wiki_node',
+            description: '', url: `https://feishu.cn/wiki/node${i}`, has_children: i === 0,
+          },
+        })),
+      }    },
     async resolveResourceAncestors(id: string, ids: string[]) {
       calls.push({ method: 'resolveResourceAncestors', args: [id, ids] })
       const byId = new Map(resources.map((r: any) => [r.external_id, r]))
@@ -1221,5 +1233,115 @@ test('unavailable Feishu selection refreshes deleted item title when list snapsh
       { external_id: deletedId, label: '文档 A.md' },
     ])
     assert.ok(f.calls.some(c => c.method === 'getDataSource' && c.args[0] === 'ds-feishu-stale'))
+  } finally { f.close() }
+})
+
+test('pasting Feishu document links resolves them into selected root resources', async () => {
+  const f = await fixture({ type: 'feishu', resources: [] })
+  try {
+    f.vm.resolveLinkInput = 'https://acme.feishu.cn/wiki/nodeA\n\nhttps://acme.feishu.cn/docx/nodeB'
+    await f.vm.resolveDocumentLinks()
+    assert.deepEqual(
+      f.calls.find(c => c.method === 'resolveDataSourceResources')?.args,
+      ['source-one', ['https://acme.feishu.cn/wiki/nodeA', 'https://acme.feishu.cn/docx/nodeB']],
+    )
+    assert.deepEqual(
+      [...f.vm.resources].map((r: any) => r.external_id),
+      ['space9:node0', 'space9:node1'],
+    )
+    assert.deepEqual([...f.vm.selectedResourceIds], ['space9:node0', 'space9:node1'])
+    assert.equal(f.vm.resolveLinkInput, '')
+    assert.deepEqual([...f.vm.linkResolveErrors], [])
+  } finally { f.close() }
+})
+
+test('a refused document link reports its reason and leaves other links selected', async () => {
+  const f = await fixture({
+    type: 'feishu',
+    resources: [],
+    resolveResources: (_id, refs) => refs.map((ref, i) => (
+      i === 1
+        ? { ref, error: { code: 'feishu_node_forbidden', message: 'no permission' } }
+        : {
+          ref,
+          resource: {
+            external_id: `space9:node${i}`, name: '文档', type: 'wiki_node',
+            description: '', url: '', has_children: false,
+          },
+        }
+    )),
+  })
+  try {
+    const input = 'https://acme.feishu.cn/wiki/ok https://acme.feishu.cn/wiki/secret'
+    f.vm.resolveLinkInput = input
+    await f.vm.resolveDocumentLinks()
+    assert.deepEqual([...f.vm.selectedResourceIds], ['space9:node0'])
+    assert.deepEqual(JSON.parse(JSON.stringify(f.vm.linkResolveErrors)), [{
+      ref: 'https://acme.feishu.cn/wiki/secret',
+      message: 'datasource.resolveLinks.err_feishu_node_forbidden',
+    }])
+    // Failed input stays in the box so the user can fix or remove it.
+    assert.equal(f.vm.resolveLinkInput, input)
+  } finally { f.close() }
+})
+
+// Opens a new Feishu data source on the picker step (no wiki spaces listed).
+async function feishuFixture(resources: any[] = []) {
+  const f = await fixture({ create: true, type: 'feishu', resources, settings: { parse_mode: 'blocks' } })
+  f.vm.selectType(f.vm.connectorDefs.find((def: any) => def.type === 'feishu'))
+  f.vm.form.config.credentials = { app_id: 'cli_test', app_secret: 'secret-for-tests' }
+  f.vm.testResult = 'success'
+  await f.vm.nextStep()
+  await flush()
+  return f
+}
+
+test('Feishu wiki does not list spaces before an access mode is chosen', async () => {
+  const f = await feishuFixture()
+  try {
+    assert.equal(f.vm.step, 2)
+    assert.equal(f.vm.wikiAccessMode, '')
+    assert.equal(f.calls.some(call => call.method === 'listResources'), false)
+    await f.vm.nextStep()
+    assert.equal(f.vm.step, 2)
+    assert.deepEqual(f.warnings, ['datasource.wikiAccessMode.required'])
+  } finally { f.close() }
+})
+
+test('Feishu wiki lists spaces only after space mode is chosen', async () => {
+  const f = await feishuFixture([{ external_id: 'space-1', name: '研发知识库', type: 'wiki_space', has_children: true }])
+  try {
+    f.vm.setWikiAccessMode('link')
+    await flush()
+    assert.equal(f.calls.some(call => call.method === 'listResources'), false)
+    f.vm.setWikiAccessMode('space')
+    await flush()
+    await flush()
+    assert.equal(f.vm.wikiAccessMode, 'space')
+    assert.ok(f.calls.some(call => call.method === 'listResources'))
+    assert.deepEqual([...f.vm.resources].map((r: any) => r.external_id), ['space-1'])
+  } finally { f.close() }
+})
+
+test('Feishu wiki requires a selected node before the strategy step', async () => {
+  const f = await feishuFixture()
+  try {
+    assert.equal(f.vm.step, 2)
+    f.vm.setWikiAccessMode('link')
+    await f.vm.nextStep()
+    assert.equal(f.vm.step, 2)
+    assert.deepEqual(f.warnings, ['datasource.resolveLinks.selectionRequired'])
+  } finally { f.close() }
+})
+
+test('Feishu wiki resolves a pasted link when pressing next without clicking resolve', async () => {
+  const f = await feishuFixture()
+  try {
+    f.vm.setWikiAccessMode('link')
+    f.vm.resolveLinkInput = 'https://acme.feishu.cn/wiki/nodeA'
+    await f.vm.nextStep()
+    assert.equal(f.vm.step, 3)
+    assert.ok(f.calls.some(call => call.method === 'resolveDataSourceResources'))
+    assert.deepEqual([...f.vm.selectedResourceIds], ['space9:node0'])
   } finally { f.close() }
 })

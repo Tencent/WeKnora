@@ -34,6 +34,10 @@ var (
 	// cursor and continue syncing remaining items and resources.
 	ErrItemIngestFailed = errors.New("item ingest failed")
 
+	// ErrResourceResolutionUnsupported is returned when a connector does not
+	// implement ResourceResolver (link/token-based resource entry).
+	ErrResourceResolutionUnsupported = errors.New("connector does not support resolving document references")
+
 	// Knowledge base errors
 	ErrKnowledgeBaseNotFound = errors.New("knowledge base not found")
 
