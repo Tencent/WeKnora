@@ -35,6 +35,10 @@ test('settings nav writes section, and keeps a system-settings panel only there'
     { section: 'models' },
   )
   assert.deepEqual(
+    buildSettingsRouteQuery('system-global', { section: 'system-global', panel: 'execution' }),
+    { section: 'system-global', panel: 'execution' },
+  )
+  assert.deepEqual(
     buildSettingsRouteQuery('system-global', { section: 'system-global', panel: 'billing' }),
     { section: 'system-global' },
   )

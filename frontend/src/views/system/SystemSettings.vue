@@ -377,7 +377,7 @@ const savedKey = ref<string | null>(null)
 const saveAnnouncement = ref('')
 let savedKeyTimer: ReturnType<typeof setTimeout> | null = null
 
-type SettingsSection = 'users' | 'access' | 'tenant' | 'runtime' | 'security' | 'other'
+type SettingsSection = 'users' | 'access' | 'tenant' | 'runtime' | 'execution' | 'security' | 'other'
 
 // Product-oriented order, rather than the registry's alphabetical key order.
 // Unknown/out-of-band rows remain visible in a conditional "Other" tab so the
@@ -406,6 +406,11 @@ const SETTINGS_SECTION_KEYS: Record<Exclude<SettingsSection, 'other' | 'users'>,
     'asynq.wiki_concurrency',
     'model.max_concurrency',
   ],
+  execution: [
+    'execution_window.schedule',
+    'execution_window.timezone',
+    'execution_window.queues',
+  ],
   security: ['ssrf.whitelist', 'sandbox.docker_enabled'],
 }
 
@@ -421,13 +426,14 @@ const sectionTabs = computed(() => {
     { key: 'users', icon: 'usergroup', label: t('system.globalSettings.userList.rowLabel') },
     { key: 'tenant', icon: 'folder', label: t('system.globalSettings.sections.tenant.title') },
     { key: 'runtime', icon: 'server', label: t('system.globalSettings.sections.runtime.title') },
+    { key: 'execution', icon: 'time', label: t('system.globalSettings.sections.execution.title') },
     { key: 'security', icon: 'secured', label: t('system.globalSettings.sections.security.title') },
   ]
   if (hasUnknownSettings.value) tabs.push({ key: 'other', icon: 'ellipsis', label: t('system.globalSettings.sections.other.title') })
   return tabs
 })
 
-const PANEL_KEYS: readonly SettingsSection[] = ['access', 'users', 'tenant', 'runtime', 'security', 'other']
+const PANEL_KEYS: readonly SettingsSection[] = ['access', 'users', 'tenant', 'runtime', 'execution', 'security', 'other']
 
 function panelFromQuery(): SettingsSection | null {
   const raw = Array.isArray(route.query.panel) ? route.query.panel[0] : route.query.panel

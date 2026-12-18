@@ -129,6 +129,10 @@ export default {
         tier3: '項目を環境変数の管理下に戻すには、その行の「リセット」ボタンをクリックしてください。'
       },
       sections: {
+        execution: {
+          title: '実行ウィンドウ',
+          description: 'LLM 負荷の高いエンリッチメント処理を実行できる毎日の時間帯を設定します。ウィンドウ外の処理は次の開始時刻まで延期され、変更はすぐに反映されます。'
+        },
         access: {
           title: '登録とアクセス',
           description: '登録方法、パスワード要件、ワークスペース作成のルールを管理します。'
@@ -359,6 +363,11 @@ export default {
         }
       },
       keyLabels: {
+        execution_window: {
+          schedule: '実行可能な時間帯',
+          timezone: 'タイムゾーン',
+          queues: '対象キュー'
+        },
         auth: {
           registration_mode: '登録モード',
           default_tenant_mode: 'デフォルトのワークスペース作成方式',
@@ -391,6 +400,11 @@ export default {
         }
       },
       keyDescriptions: {
+        execution_window: {
+          schedule: 'LLM 負荷の高いエンリッチメント処理（要約、マルチモーダル、グラフ、質問生成、Wiki）を実行できる毎日の時間帯を設定します。形式は HH:MM-HH:MM で、日付をまたぐ範囲やカンマ区切りの複数範囲に対応します（例: 22:00-04:00,06:00-08:00）。空欄にするとウィンドウを無効にし、すべてのタスクを即時実行します。解析、チャンク分割、埋め込み、後処理のファンアウトは常に即時実行されます。保存後すぐに反映され、再起動は不要です。',
+          timezone: '実行ウィンドウで使用する IANA タイムゾーン名（例: Asia/Shanghai）。空欄の場合はサーバープロセスのタイムゾーン（現在 Asia/Shanghai）に従います。保存後すぐに反映されます。',
+          queues: '実行ウィンドウの対象とするキューをカンマ区切りで指定します。デフォルトは summary,multimodal,graph,question,wiki で、空欄にするとデフォルトに戻ります。指定可能: default, chat_attachment, postprocess, summary, multimodal, graph, question, sync, low, wiki, memory。保存後すぐに反映されます。'
+        },
         auth: {
           registration_mode: '登録モード。公開登録では誰でもアカウントを作成できます。招待登録には有効な招待リンクが必要です。登録禁止でも既存アカウントは招待を承諾できます。保存後すぐに反映されます。',
           default_tenant_mode: '公開登録後のワークスペース作成方式です。create_personalはオーナー権限のワークスペースを作成し、tenantlessはアカウントのみを作成して、ユーザが招待を承諾するかワークスペースを作成するまで待ちます。新規ユーザにのみ適用されます。',

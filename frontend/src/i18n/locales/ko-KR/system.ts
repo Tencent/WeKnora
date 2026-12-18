@@ -325,6 +325,11 @@ export default {
         }
       },
       keyDescriptions: {
+        execution_window: {
+          schedule: 'LLM 집약적인 보강 작업(요약, 멀티모달, 그래프, 질문 생성, Wiki)이 실행될 수 있는 매일의 시간대를 설정합니다. 형식은 HH:MM-HH:MM이며 자정을 넘는 범위와 쉼표로 구분된 여러 범위를 지원합니다(예: 22:00-04:00,06:00-08:00). 비워 두면 실행 창이 꺼지고 모든 작업이 즉시 실행됩니다. 파싱, 청킹, 임베딩, 후처리 분기는 항상 즉시 실행됩니다. 저장 후 즉시 적용되며 재시작이 필요 없습니다.',
+          timezone: '실행 창에 사용할 IANA 시간대 이름(예: Asia/Shanghai). 비워 두면 서버 프로세스 시간대(현재 Asia/Shanghai)를 따릅니다. 저장 후 즉시 적용됩니다.',
+          queues: '실행 창의 제한을 받는 큐를 쉼표로 구분해 입력합니다. 기본값은 summary,multimodal,graph,question,wiki이며 비워 두면 기본값으로 복원됩니다. 사용 가능: default, chat_attachment, postprocess, summary, multimodal, graph, question, sync, low, wiki, memory. 저장 후 즉시 적용됩니다.'
+        },
         model: {
           max_concurrency: '백그라운드 작업(문서 색인/보강)이 단일 모델에 대해 갖는 기본 동시 호출 상한이며, 모델 ID 기준으로 모든 복제본이 공유합니다. 매 호출마다 실시간으로 읽고 재시작 없이 즉시 적용됩니다. 0 또는 음수는 기본 상한을 해제합니다(각 모델은 모델 관리에서 설정한 자체 상한을 계속 준수함). 백그라운드 작업에만 영향을 주며 대화형 채팅에는 영향을 주지 않습니다.'
         },
@@ -357,6 +362,11 @@ export default {
         }
       },
       keyLabels: {
+        execution_window: {
+          schedule: '허용 실행 시간대',
+          timezone: '시간대',
+          queues: '제한할 큐'
+        },
         model: {
           max_concurrency: '모델 기본 동시 처리 상한'
         },
@@ -596,6 +606,10 @@ export default {
         }
       },
       sections: {
+        execution: {
+          title: '실행 창',
+          description: 'LLM 집약적인 보강 작업을 실행할 수 있는 매일의 시간대를 설정합니다. 창 밖의 작업은 다음 시작 시각까지 지연되며 변경은 즉시 적용됩니다.'
+        },
         other: {
           title: '기타 설정',
           description: '표준 제품 그룹에 포함되지 않은 현재 배포의 설정입니다.'
