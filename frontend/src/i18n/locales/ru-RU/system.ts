@@ -558,6 +558,7 @@ export default {
           title: 'Обзор выполнения',
           active: 'Активные',
           pending: 'В очереди',
+          scheduled: 'Запланировано',
           retry: 'Повтор',
           archived: 'Окончательный сбой'
         },

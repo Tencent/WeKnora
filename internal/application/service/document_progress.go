@@ -9,6 +9,7 @@ import (
 	"unicode/utf8"
 
 	"github.com/Tencent/WeKnora/internal/database/dialect"
+	"github.com/Tencent/WeKnora/internal/logger"
 	"github.com/Tencent/WeKnora/internal/types"
 	"github.com/Tencent/WeKnora/internal/types/interfaces"
 	"gorm.io/gorm"
@@ -16,13 +17,31 @@ import (
 
 // DocumentProgressService joins existing durable state for the system task console.
 type DocumentProgressService struct {
-	db   *gorm.DB
-	task interfaces.TaskEnqueuer
+	db        *gorm.DB
+	task      interfaces.TaskEnqueuer
+	window    *types.ExecutionWindowProvider
+	scheduled scheduledWorkProbe
+	now       func() time.Time
+}
+
+// scheduledWorkProbe reports scheduled queue work; *HousekeepingService
+// implements it with the window expansion for KB-scoped wiki triggers.
+type scheduledWorkProbe interface {
+	ScheduledWork(ctx context.Context) (types.ScheduledWork, error)
 }
 
 // NewDocumentProgressService uses the existing queue and processing tables without a separate progress store.
-func NewDocumentProgressService(db *gorm.DB, task interfaces.TaskEnqueuer) *DocumentProgressService {
-	return &DocumentProgressService{db: db, task: task}
+func NewDocumentProgressService(
+	db *gorm.DB,
+	task interfaces.TaskEnqueuer,
+	window *types.ExecutionWindowProvider,
+	housekeeping *HousekeepingService,
+) *DocumentProgressService {
+	var scheduled scheduledWorkProbe
+	if housekeeping != nil {
+		scheduled = housekeeping
+	}
+	return &DocumentProgressService{db: db, task: task, window: window, scheduled: scheduled}
 }
 
 // DocumentProgressFilter selects documents independently of the live Redis queues.
@@ -66,7 +85,11 @@ type DocumentProgress struct {
 	CanStart          bool                    `json:"can_start"`
 	Stages            []DocumentStageProgress `json:"stages" gorm:"-"`
 	UpdatedAt         time.Time               `json:"updated_at"`
-	wikiEnabled       bool
+	// DeferredUntil/ExecutionWindow mirror the knowledge status API when
+	// pending enrichment work is parked for the deployment's execution window.
+	DeferredUntil   *time.Time `json:"deferred_until,omitempty"`
+	ExecutionWindow string     `json:"execution_window,omitempty"`
+	wikiEnabled     bool
 }
 
 // DocumentProgressResponse is one page of durable document metadata.
@@ -214,7 +237,62 @@ func (s *DocumentProgressService) List(
 		result, err = reader.list(ctx, f, "")
 		return err
 	}, &sql.TxOptions{Isolation: sql.LevelRepeatableRead, ReadOnly: true})
-	return result, err
+	if err != nil || result == nil {
+		return result, err
+	}
+	rows := make([]*DocumentProgress, len(result.Documents))
+	for i := range result.Documents {
+		rows[i] = &result.Documents[i]
+	}
+	s.attachDeferred(ctx, rows)
+	return result, nil
+}
+
+// attachDeferred marks documents whose pending enrichment work is parked in
+// the scheduled queue state for the next execution-window opening. It mirrors
+// the knowledge status payload so the system progress view agrees with the
+// workspace document list.
+func (s *DocumentProgressService) attachDeferred(ctx context.Context, rows []*DocumentProgress) {
+	if len(rows) == 0 || s.window == nil || s.scheduled == nil {
+		return
+	}
+	cfg := s.window.Current(ctx)
+	if !cfg.Enabled() {
+		return
+	}
+	now := time.Now()
+	if s.now != nil {
+		now = s.now()
+	}
+	if cfg.Window.IsOpenAt(now) {
+		return
+	}
+	work, err := s.scheduled.ScheduledWork(ctx)
+	if err != nil {
+		logger.Warnf(ctx, "document progress scheduled work probe failed: %v", err)
+		return
+	}
+	nextOpen := cfg.Window.NextOpen(now)
+	spec := cfg.Window.Spec()
+	for _, row := range rows {
+		if row == nil || !documentCanWaitForWindow(row.ParseStatus) {
+			continue
+		}
+		if !work.KnowledgeDueAt(row.ID, nextOpen) {
+			continue
+		}
+		until := nextOpen
+		row.DeferredUntil = &until
+		row.ExecutionWindow = spec
+	}
+}
+
+func documentCanWaitForWindow(parseStatus string) bool {
+	switch parseStatus {
+	case types.ParseStatusFailed, types.ParseStatusCancelled, types.ParseStatusDeleting:
+		return false
+	}
+	return true
 }
 
 func (s *DocumentProgressService) list(
@@ -367,7 +445,11 @@ func (s *DocumentProgressService) Detail(ctx context.Context, id string) (*Docum
 		result, err = reader.detail(ctx, id)
 		return err
 	}, &sql.TxOptions{Isolation: sql.LevelRepeatableRead, ReadOnly: true})
-	return result, err
+	if err != nil || result == nil {
+		return result, err
+	}
+	s.attachDeferred(ctx, []*DocumentProgress{&result.Document})
+	return result, nil
 }
 
 func (s *DocumentProgressService) detail(ctx context.Context, id string) (*DocumentProgressDetail, error) {

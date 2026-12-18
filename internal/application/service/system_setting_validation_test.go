@@ -78,7 +78,10 @@ func TestValidateExecutionWindowSettings(t *testing.T) {
 	}{
 		{name: "schedule empty disables", key: types.ExecutionWindowScheduleSettingKey, value: ""},
 		{name: "schedule single range", key: types.ExecutionWindowScheduleSettingKey, value: "22:00-04:00"},
-		{name: "schedule multiple ranges", key: types.ExecutionWindowScheduleSettingKey, value: "22:00-04:00,06:00-08:00"},
+		{
+			name: "schedule multiple ranges", key: types.ExecutionWindowScheduleSettingKey,
+			value: "22:00-04:00,06:00-08:00",
+		},
 		{name: "schedule malformed", key: types.ExecutionWindowScheduleSettingKey, value: "22:00", wantErr: true},
 		{name: "schedule bad clock", key: types.ExecutionWindowScheduleSettingKey, value: "25:00-04:00", wantErr: true},
 		{name: "timezone empty", key: types.ExecutionWindowTimezoneSettingKey, value: ""},

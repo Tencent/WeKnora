@@ -234,11 +234,26 @@ function formatSpanDuration(node: SpanNode, includeChildren = false): string {
   return formatDuration(node.duration_ms)
 }
 
+function isDeferredActiveStatus(status: string): boolean {
+  return status === 'running' || status === 'pending' || status === 'processing' || status === 'finalizing'
+}
+
+function isDeferredNode(node: SpanNode): boolean {
+  return Boolean(deferred.value && viewingLatestAttempt.value && isDeferredActiveStatus(node.status))
+}
+
 // A terminal parse can leave a stale running child in the last response.
 // Once polling stops, freeze its displayed elapsed time at that response
 // rather than counting indefinitely without fresh worker evidence.
-function postprocessDisplayNow(): number {
+function displayNow(): number {
+  // Parked work is not advancing: freeze elapsed time at the last fetch so
+  // the timeline does not keep ticking while the row waits for its window.
+  if (deferred.value) return lastFetchedAt.value || nowTick.value
   return shouldPollNow() ? nowTick.value : (lastFetchedAt.value || nowTick.value)
+}
+
+function postprocessDisplayNow(): number {
+  return displayNow()
 }
 
 function isPolling(status?: string): boolean {
@@ -766,7 +781,7 @@ const tEnd = computed<number | null>(() => {
   // AND the postprocess-async case where the top-level status closes
   // but subspans keep ticking. Both conditions are captured by isLive.
   if (isLive.value) {
-    const now = nowTick.value
+    const now = displayNow()
     candidate = candidate === null ? now : Math.max(candidate, now)
   }
   return candidate
@@ -803,8 +818,8 @@ const rulerTicks = computed(() => (showRuler.value ? buildAxisTicks(timeAxis.val
 // while polling so the user can see time advancing even when the running
 // stage's bar grows slowly toward the right edge.
 const nowMarkerPct = computed<number | null>(() => {
-  if (!isLive.value || !t0.value || !axisMaxMs.value) return null
-  const pct = ((nowTick.value - t0.value) / axisMaxMs.value) * 100
+  if (!isLive.value || deferred.value || !t0.value || !axisMaxMs.value) return null
+  const pct = ((displayNow() - t0.value) / axisMaxMs.value) * 100
   return Math.max(0, Math.min(100, pct))
 })
 
@@ -891,7 +906,7 @@ function barStyle(node: SpanNode): Record<string, string> {
   // Without the second clause, postprocess subspans that survived past
   // parse_status='completed' would collapse to zero width.
   const liveBar = isLive.value || node.status === 'running' || node.status === 'pending'
-  const end = nodeEnd(node) ?? (liveBar ? nowTick.value : start)
+  const end = nodeEnd(node) ?? (liveBar ? displayNow() : start)
   const leftPct = ((start - t0.value) / total) * 100
   const widthPct = Math.max(0.4, ((end - start) / total) * 100)
   return {
@@ -959,7 +974,7 @@ function barOffsetMs(node: SpanNode): number {
 function liveElapsedMs(node: SpanNode): number {
   const s = nodeStart(node)
   if (s === null) return 0
-  return Math.max(0, nowTick.value - s)
+  return Math.max(0, displayNow() - s)
 }
 
 function isPlaceholder(node: SpanNode): boolean {
@@ -1076,6 +1091,11 @@ function localizedStatus(status: string): string {
   const key = `knowledgeStages.status.${status}`
   const localized = t(key)
   return localized === key ? status : localized
+}
+
+function nodeStatusLabel(node: SpanNode): string {
+  if (isDeferredNode(node)) return t('knowledgeBase.statusDeferred')
+  return localizedStatus(node.status)
 }
 
 function rowLabel(row: FlatRow): string {
@@ -1285,6 +1305,11 @@ const headerStatus = computed(() => {
   })
 })
 
+const selectedNodeDeferred = computed<boolean>(() => {
+  const row = selectedRow.value
+  return Boolean(row && isDeferredNode(row.node))
+})
+
 const headerStatusText = computed(() => {
   if (deferred.value) return deferredStatusLabel(t, deferred.value)
   const s = headerStatus.value
@@ -1350,6 +1375,12 @@ const stagesStatDisplay = computed(() => {
   const completedCount = stages.value.filter(
     (s) => s.status === 'done' || s.status === 'skipped',
   ).length
+  if (deferred.value) {
+    return {
+      label: t('knowledgeStages.head.stagesDone'),
+      value: `${completedCount}/${total}`,
+    }
+  }
   const inProgress = stages.value.some(
     (s) => s.status === 'running' || s.status === 'failed' || s.status === 'pending',
   )
@@ -1398,7 +1429,7 @@ const headStats = computed<HeadStat[]>(() => {
   out.push({ key: 'stages', label: st.label, value: st.value, mono: true })
 
   const postprocess = postprocessTaskStats.value
-  if (postprocess.total > 0) {
+  if (!deferred.value && postprocess.total > 0) {
     out.push({
       key: 'tasks',
       label: t('knowledgeStages.stat.tasks'),
@@ -1419,15 +1450,24 @@ const headStats = computed<HeadStat[]>(() => {
       mono: true,
     })
   }
-  const lastActivity = parseTime(data.value.last_activity_at)
-  if (lastActivity !== null && isLive.value) {
+  if (deferred.value) {
     out.push({
-      key: 'progress',
-      label: t('knowledgeStages.head.lastProgress'),
-      value: formatRelativeTime(lastActivity),
-      mono: false,
-      note: stalledMin.value > 0,
+      key: 'deferred',
+      label: t('knowledgeBase.statusDeferred'),
+      value: deferred.value.resume,
+      mono: true,
     })
+  } else {
+    const lastActivity = parseTime(data.value.last_activity_at)
+    if (lastActivity !== null && isLive.value) {
+      out.push({
+        key: 'progress',
+        label: t('knowledgeStages.head.lastProgress'),
+        value: formatRelativeTime(lastActivity),
+        mono: false,
+        note: stalledMin.value > 0,
+      })
+    }
   }
   if (lastFetchedAt.value && isLive.value) {
     let updated = formatRelativeTime(lastFetchedAt.value)
@@ -1502,7 +1542,7 @@ function identityFields(row: FlatRow): IdentityField[] {
   const node = row.node as any
   out.push({ key: 'name', label: t('knowledgeStages.detail.name'), value: rowLabel(row), mono: false, copyable: false })
   out.push({ key: 'kind', label: t('knowledgeStages.detail.kind'), value: rowKindLabel(row), mono: true, copyable: false })
-  out.push({ key: 'status', label: t('knowledgeStages.detail.status'), value: localizedStatus(row.node.status), mono: false, copyable: false })
+  out.push({ key: 'status', label: t('knowledgeStages.detail.status'), value: nodeStatusLabel(row.node), mono: false, copyable: false })
   if (row.isStage) {
     const idx = stages.value.findIndex((s) => s.name === row.node.name)
     if (idx >= 0) {
@@ -1609,11 +1649,16 @@ const processConfigLines = computed<string[]>(() => {
          ========================================================= -->
     <template v-if="compact">
       <div class="kp-compact-row">
-        <span v-for="s in stages" :key="s.name" class="kp-dot" :class="['kp-dot-' + s.status]"
-          :title="t(`knowledgeStages.stage.${s.name}`) + ' · ' + t(`knowledgeStages.status.${s.status}`)" />
+        <span v-for="s in stages" :key="s.name" class="kp-dot"
+          :class="['kp-dot-' + s.status, { 'kp-dot-deferred': isDeferredNode(s) }]"
+          :title="t(`knowledgeStages.stage.${s.name}`) + ' · ' + (isDeferredNode(s)
+            ? t('knowledgeBase.statusDeferred') : t(`knowledgeStages.status.${s.status}`))" />
       </div>
       <div class="kp-compact-caption">
-        <template v-if="totalMs > 0">
+        <template v-if="deferred">
+          <span>{{ deferredStatusLabel(t, deferred) }}</span>
+        </template>
+        <template v-else-if="totalMs > 0">
           {{ t('knowledgeStages.totalDuration', { d: formatDuration(totalMs) }) }}
         </template>
         <template v-else>
@@ -1641,7 +1686,7 @@ const processConfigLines = computed<string[]>(() => {
                   class="kp-head-status-tag">
                   {{ headerStatusText }}
                 </t-tag>
-                <span v-if="isLive" class="kp-live-badge" :title="t('knowledgeStages.liveTooltip')">
+                <span v-if="isLive && !deferred" class="kp-live-badge" :title="t('knowledgeStages.liveTooltip')">
                   <span class="kp-live-dot" />
                   <span class="kp-live-text">{{ t('knowledgeStages.live') }}</span>
                 </span>
@@ -1828,7 +1873,10 @@ const processConfigLines = computed<string[]>(() => {
                     </button>
                     <span v-else class="kp-tree-toggle-spacer" />
                     <span class="kp-status-dot"
-                      :class="['kp-dot-' + row.node.status, { 'kp-dot-placeholder': isPlaceholder(row.node) }]" />
+                      :class="['kp-dot-' + row.node.status, {
+                        'kp-dot-placeholder': isPlaceholder(row.node),
+                        'kp-dot-deferred': isDeferredNode(row.node),
+                      }]" />
                     <span class="kp-name-text" :title="rowLabel(row)"
                       :class="{ 'kp-name-root': row.isRoot, 'kp-name-mono': !row.isRoot && !row.isStage }">{{
                         rowLabel(row) }}</span>
@@ -1841,7 +1889,9 @@ const processConfigLines = computed<string[]>(() => {
                     {{ t('knowledgeStages.notRun') }}
                   </template>
                   <template v-else-if="row.node.status === 'running'">
-                    <span class="kp-running-time">{{ formatDuration(liveElapsedMs(row.node)) }}</span>
+                    <span class="kp-running-time" :class="{ 'kp-running-deferred': isDeferredNode(row.node) }">
+                      {{ formatDuration(liveElapsedMs(row.node)) }}
+                    </span>
                   </template>
                   <template v-else>
                     <span :title="postprocessElapsedMs(row.node, postprocessDisplayNow()) !== null
@@ -1860,7 +1910,8 @@ const processConfigLines = computed<string[]>(() => {
                          span's own end (e.g. async postprocess subspans
                          under a closed stage). Renders behind the solid
                          self-bar so both are visible. -->
-                    <div v-if="wrapStyle(row.node)" class="kp-bar-wrap" :class="['kp-bar-wrap-' + row.node.status]"
+                    <div v-if="wrapStyle(row.node)" class="kp-bar-wrap"
+                      :class="['kp-bar-wrap-' + row.node.status, { 'kp-bar-wrap-deferred': isDeferredNode(row.node) }]"
                       :style="wrapStyle(row.node) || {}">
                       <span class="kp-bar-tip">
                         <span class="kp-bar-tip-name">{{ rowLabel(row) }}</span>
@@ -1871,7 +1922,10 @@ const processConfigLines = computed<string[]>(() => {
                       </span>
                     </div>
                     <div class="kp-bar"
-                      :class="['kp-bar-' + row.node.status, { 'kp-bar-running-anim': row.node.status === 'running' }]"
+                      :class="['kp-bar-' + row.node.status, {
+                        'kp-bar-deferred': isDeferredNode(row.node),
+                        'kp-bar-running-anim': row.node.status === 'running' && !isDeferredNode(row.node),
+                      }]"
                       :style="barStyle(row.node)">
                       <span class="kp-bar-tip">
                         <span class="kp-bar-tip-name">{{ rowLabel(row) }}</span>
@@ -1880,7 +1934,7 @@ const processConfigLines = computed<string[]>(() => {
                           ? formatDuration(liveElapsedMs(row.node))
                           : formatSpanDuration(row.node) }}</span>
                         <span class="kp-bar-tip-sep">·</span>
-                        <span>{{ localizedStatus(row.node.status) }}</span>
+                        <span>{{ nodeStatusLabel(row.node) }}</span>
                       </span>
                     </div>
                     <span v-if="barOffsetPct(row.node) !== null && barOffsetMs(row.node) > 0"
@@ -1905,8 +1959,9 @@ const processConfigLines = computed<string[]>(() => {
                 <span class="kp-status-dot kp-detail-dot" :class="['kp-dot-' + selectedRow.node.status]" />
                 <span class="kp-detail-name">{{ rowLabel(selectedRow) }}</span>
                 <span class="kp-detail-kind">{{ rowKindLabel(selectedRow) }}</span>
-                <span class="kp-status-chip" :class="'kp-chip-' + selectedRow.node.status">
-                  {{ localizedStatus(selectedRow.node.status) }}
+                <span class="kp-status-chip"
+                  :class="isDeferredNode(selectedRow.node) ? 'kp-chip-deferred' : 'kp-chip-' + selectedRow.node.status">
+                  {{ nodeStatusLabel(selectedRow.node) }}
                 </span>
               </div>
               <div class="kp-detail-actions">
@@ -1950,7 +2005,10 @@ const processConfigLines = computed<string[]>(() => {
                     <div class="kp-kv-row">
                       <span class="kp-kv-key">{{ t('knowledgeStages.detail.finished') }}</span>
                       <span class="kp-kv-val kp-mono">
-                        <template v-if="selectedRow.node.status === 'running'">
+                        <template v-if="selectedNodeDeferred">
+                          <span class="kp-kv-running">{{ t('knowledgeBase.statusDeferred') }}</span>
+                        </template>
+                        <template v-else-if="selectedRow.node.status === 'running'">
                           <span class="kp-kv-running">{{ t('knowledgeStages.detail.inProgress') }}</span>
                         </template>
                         <template v-else>
@@ -1961,7 +2019,11 @@ const processConfigLines = computed<string[]>(() => {
                     <div class="kp-kv-row">
                       <span class="kp-kv-key">{{ t('knowledgeStages.detail.duration') }}</span>
                       <span class="kp-kv-val kp-mono">
-                        <template v-if="selectedRow.node.status === 'running'">
+                        <template v-if="selectedNodeDeferred">
+                          {{ formatDuration(liveElapsedMs(selectedRow.node)) }}
+                          <span class="kp-kv-tag-live">{{ t('knowledgeBase.statusDeferred') }}</span>
+                        </template>
+                        <template v-else-if="selectedRow.node.status === 'running'">
                           {{ formatDuration(liveElapsedMs(selectedRow.node)) }}
                           <span class="kp-kv-tag-live">{{ t('knowledgeStages.detail.elapsed') }}</span>
                         </template>
@@ -2702,6 +2764,10 @@ const processConfigLines = computed<string[]>(() => {
   font-weight: 600;
 }
 
+.kp-running-deferred {
+  color: var(--td-text-color-secondary);
+}
+
 /* Bar cell */
 .kp-cell-bar {
   position: relative;
@@ -2864,6 +2930,22 @@ const processConfigLines = computed<string[]>(() => {
   }
 }
 
+/* Parked work is not in flight: keep the bar static and neutral so it
+   does not read as an active worker still making progress. */
+.kp-bar-deferred {
+  background-color: var(--td-bg-color-component);
+  background-image: linear-gradient(135deg,
+      var(--td-component-stroke) 25%,
+      transparent 25%,
+      transparent 50%,
+      var(--td-component-stroke) 50%,
+      var(--td-component-stroke) 75%,
+      transparent 75%,
+      transparent);
+  background-size: 14px 14px;
+  animation: none;
+}
+
 /* Wrapping outline bar — shows the full window from this span's start
    to the latest descendant end. Used when async children extend past
    the parent's own finished_at (e.g. postprocess stage closes fast but
@@ -2900,6 +2982,10 @@ const processConfigLines = computed<string[]>(() => {
 
 .kp-bar-wrap-running {
   border-color: rgba(250, 157, 59, 0.5);
+}
+
+.kp-bar-wrap-deferred {
+  border-color: var(--td-component-border);
 }
 
 .kp-bar-wrap-cancelled {
@@ -2976,6 +3062,11 @@ const processConfigLines = computed<string[]>(() => {
 .kp-dot-running {
   background: var(--td-warning-color);
   animation: kpLivePulse 1.4s ease-in-out infinite;
+}
+
+.kp-dot-deferred {
+  background: var(--td-text-color-secondary);
+  animation: none;
 }
 
 .kp-dot-failed {
@@ -3329,6 +3420,11 @@ const processConfigLines = computed<string[]>(() => {
 .kp-chip-running {
   background: var(--td-warning-color-light);
   color: var(--td-warning-color);
+}
+
+.kp-chip-deferred {
+  background: var(--td-bg-color-component);
+  color: var(--td-text-color-secondary);
 }
 
 .kp-chip-failed {

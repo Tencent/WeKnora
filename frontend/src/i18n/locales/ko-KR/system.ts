@@ -558,6 +558,7 @@ export default {
           title: '실행 개요',
           active: '실행 중',
           pending: '대기 중',
+          scheduled: '예약 대기',
           retry: '재시도 중',
           archived: '최종 실패'
         },

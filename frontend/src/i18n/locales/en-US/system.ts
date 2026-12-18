@@ -184,6 +184,7 @@ export default {
           title: 'Runtime overview',
           active: 'Active',
           pending: 'Pending',
+          scheduled: 'Scheduled',
           retry: 'Retrying',
           archived: 'Failed (stopped)'
         },

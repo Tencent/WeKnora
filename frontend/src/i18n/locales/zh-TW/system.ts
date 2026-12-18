@@ -558,6 +558,7 @@ export default {
           title: '運行概覽',
           active: '運行中',
           pending: '排隊中',
+          scheduled: '定時等待',
           retry: '重試中',
           archived: '最終失敗'
         },

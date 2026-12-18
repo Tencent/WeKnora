@@ -26415,6 +26415,13 @@
                 "can_start": {
                     "type": "boolean"
                 },
+                "deferred_until": {
+                    "description": "DeferredUntil/ExecutionWindow mirror the knowledge status API when\npending enrichment work is parked for the deployment's execution window.",
+                    "type": "string"
+                },
+                "execution_window": {
+                    "type": "string"
+                },
                 "failure_count": {
                     "type": "integer"
                 },

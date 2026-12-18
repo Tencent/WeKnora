@@ -184,6 +184,7 @@ export default {
           title: 'ランタイム概要',
           active: '実行中',
           pending: '保留中',
+          scheduled: 'スケジュール待ち',
           retry: '再試行中',
           archived: '失敗（停止）'
         },
