@@ -501,6 +501,16 @@ definitions:
         type: string
       name:
         type: string
+      output_format:
+        description: |-
+          OutputFormat declares the reply contract the template content asks for.
+          "json" means the template instructs the model to answer with a strict
+          JSON object, so callers may request structured output (response_format)
+          without changing what the template produces. Empty means free-form
+          text: structured output must never be forced onto such a template,
+          because providers that validate response_format would hard-fail the
+          request or trap the model into JSON-only replies.
+        type: string
       user:
         type: string
     type: object
