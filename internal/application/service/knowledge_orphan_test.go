@@ -143,6 +143,10 @@ func TestQuestionBatchRetriesTemporaryChunkReadFailure(t *testing.T) {
 	h.svc.modelService = questionTaskModels{h.models, model}
 	h.svc.config = newQuestionBudgetService().config
 	require.NoError(t, h.db.Model(h.kb).UpdateColumn("summary_model_id", model.GetModelID()).Error)
+	// Enrichment is skipped on KBs that did not opt in; this test needs the
+	// batch to reach the chunk read so the transient error can surface.
+	require.NoError(t, h.db.Model(h.kb).UpdateColumn("question_generation_config",
+		&types.QuestionGenerationConfig{Enabled: true, QuestionCount: 2}).Error)
 	task := questionGenerationTask(t, types.QuestionGenerationPayload{
 		TenantID: doc.TenantID, KnowledgeBaseID: h.kb.ID, KnowledgeID: doc.ID, ChunkIDs: []string{"chunk"},
 	})
