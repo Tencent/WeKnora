@@ -524,7 +524,8 @@ func TestList_JSON_KeepsInflightActivity(t *testing.T) {
 	}
 	svc := &fakeListSvc{items: items, total: 2}
 	opts := &ListOptions{PageSize: 20, Limit: 30}
-	require.NoError(t, runList(context.Background(), opts, &cmdutil.FormatOptions{Mode: cmdutil.FormatJSON}, svc, "kb_xxx"))
+	format := &cmdutil.FormatOptions{Mode: cmdutil.FormatJSON}
+	require.NoError(t, runList(context.Background(), opts, format, svc, "kb_xxx"))
 
 	var env struct {
 		Data []map[string]any `json:"data"`
