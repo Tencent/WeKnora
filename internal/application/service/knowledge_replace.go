@@ -263,7 +263,9 @@ func (s *knowledgeService) cleanupRetiredFile(
 	ctx context.Context, old *types.Knowledge, kb *types.KnowledgeBase, path string, retired repository.FileRetirement,
 ) {
 	if len(retired.ChunkIDs) > 0 && old.EmbeddingModelID != "" {
-		model, err := s.modelService.GetEmbeddingModel(ctx, old.EmbeddingModelID)
+		model, err := getEmbeddingModelForTenant(
+			ctx, s.modelService, old.EmbeddingModelID, old.TenantID,
+		)
 		if err == nil {
 			var engine *retriever.CompositeRetrieveEngine
 			engine, err = retriever.CreateRetrieveEngineForKB(
