@@ -31,7 +31,9 @@ func TestFAQImportPreservesRecommendationInStorageAndIndex(t *testing.T) {
 				{StandardQuestion: "not recommended FAQ", Answers: []string{"no"}, TagID: 11, IsRecommended: &no},
 				{StandardQuestion: "default FAQ", Answers: []string{"default"}, TagID: 11},
 			}
-			progress := &types.FAQImportProgress{TaskID: "recommendation-import", KBID: f.kb.ID}
+			progress := &types.FAQImportProgress{
+				TaskID: "recommendation-import", KBID: f.kb.ID, KnowledgeID: "faq",
+			}
 			require.NoError(t, f.svc.executeFAQImport(f.ctx, progress.TaskID, f.kb.ID,
 				&types.FAQBatchUpsertPayload{Mode: mode, Entries: entries}, f.kb.TenantID, 0, progress))
 			var saved []types.Chunk

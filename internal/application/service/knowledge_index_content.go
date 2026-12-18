@@ -32,7 +32,9 @@ func (s *knowledgeService) updateChunkVector(ctx context.Context, kbID string, c
 	if !sourceKB.NeedsEmbeddingModel() {
 		return nil
 	}
-	embeddingModel, err := s.modelService.GetEmbeddingModel(ctx, sourceKB.EmbeddingModelID)
+	embeddingModel, err := getEmbeddingModelForTenant(
+		ctx, s.modelService, sourceKB.EmbeddingModelID, sourceKB.TenantID,
+	)
 	if err != nil {
 		return err
 	}
