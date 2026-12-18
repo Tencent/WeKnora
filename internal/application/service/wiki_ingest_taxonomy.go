@@ -180,7 +180,9 @@ func (s *wikiIngestService) selectRelevantFolders(
 		return capFolders(pool, wikiTaxonomyPromptMaxPaths)
 	}
 
-	embedder, err := s.modelService.GetEmbeddingModel(ctx, kb.EmbeddingModelID)
+	embedder, err := getEmbeddingModelForTenant(
+		ctx, s.modelService, kb.EmbeddingModelID, kb.TenantID,
+	)
 	if err != nil {
 		logger.Warnf(ctx, "wiki ingest: taxonomy plan embed model unavailable, feeding all folders: %v", err)
 		return capFolders(pool, wikiTaxonomyPromptMaxPaths)

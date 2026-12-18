@@ -94,7 +94,9 @@ func (s *knowledgeService) reembedKnowledge(ctx context.Context, knowledgeID str
 		if err != nil {
 			return err
 		}
-		embeddingModel, err := s.modelService.GetEmbeddingModel(ctx, kb.EmbeddingModelID)
+		embeddingModel, err := getEmbeddingModelForTenant(
+			ctx, s.modelService, kb.EmbeddingModelID, kb.TenantID,
+		)
 		if err != nil {
 			return err
 		}

@@ -374,7 +374,9 @@ func (s *knowledgeService) processChunks(ctx context.Context,
 	var embeddingModel embedding.Embedder
 	if kb.NeedsEmbeddingModel() {
 		var err error
-		embeddingModel, err = s.modelService.GetEmbeddingModel(ctx, kb.EmbeddingModelID)
+		embeddingModel, err = getEmbeddingModelForTenant(
+			ctx, s.modelService, kb.EmbeddingModelID, kb.TenantID,
+		)
 		if err != nil {
 			// Terminal for this attempt, and it has to be recorded as such.
 			// A KB that indexes vectors cannot proceed without an embedder;
@@ -790,7 +792,9 @@ func (s *knowledgeService) processChunks(ctx context.Context,
 		previous := embeddingModel
 		if s.modelService != nil && previousEmbeddingModelID != "" &&
 			(previous == nil || previousEmbeddingModelID != kb.EmbeddingModelID) {
-			previous, err = s.modelService.GetEmbeddingModel(ctx, previousEmbeddingModelID)
+			previous, err = getEmbeddingModelForTenant(
+				ctx, s.modelService, previousEmbeddingModelID, kb.TenantID,
+			)
 			if err != nil {
 				logger.Warnf(ctx, "Resolve previous index model: %v", err)
 			}
