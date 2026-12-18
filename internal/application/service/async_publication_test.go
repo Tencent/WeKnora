@@ -293,7 +293,9 @@ func TestPostProcessHandoffWaitsForDistinctImages(t *testing.T) {
 
 type windowGateStub map[string]bool
 
-func (g windowGateStub) DefersTaskTypeAt(taskType string, _ time.Time) bool { return g[taskType] }
+func (g windowGateStub) DefersTaskTypeAt(_ context.Context, taskType string, _ time.Time) bool {
+	return g[taskType]
+}
 
 // While the execution window is closed its enqueuer parks due tasks in asynq's
 // scheduled state for hours. Their expired delivery lease is not a lost

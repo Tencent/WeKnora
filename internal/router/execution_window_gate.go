@@ -21,12 +21,16 @@ import (
 // "finish-current" semantics: only new starts outside the window are
 // prevented.
 func executionWindowGate(
-	cfg *ExecutionWindowConfig,
+	source executionWindowConfigSource,
 	enq interfaces.TaskEnqueuer,
 	now func() time.Time,
 ) asynq.MiddlewareFunc {
 	return func(next asynq.Handler) asynq.Handler {
 		return asynq.HandlerFunc(func(ctx context.Context, t *asynq.Task) error {
+			cfg := &types.ExecutionWindowConfig{}
+			if source != nil {
+				cfg = source.Current(ctx)
+			}
 			deferred, err := deferTaskToWindow(ctx, t, cfg, enq, now())
 			if err != nil {
 				// Let asynq retry normally: the task is still in hand.
@@ -46,11 +50,11 @@ func executionWindowGate(
 func deferTaskToWindow(
 	ctx context.Context,
 	t *asynq.Task,
-	cfg *ExecutionWindowConfig,
+	cfg *types.ExecutionWindowConfig,
 	enq interfaces.TaskEnqueuer,
 	now time.Time,
 ) (bool, error) {
-	if enq == nil || t == nil || !cfg.Enabled() || !cfg.defersTaskType(t.Type()) || cfg.Window.IsOpenAt(now) {
+	if enq == nil || t == nil || !cfg.Enabled() || !cfg.DefersTaskType(t.Type()) || cfg.Window.IsOpenAt(now) {
 		return false, nil
 	}
 	next := asynq.NewTask(t.Type(), t.Payload())

@@ -44,7 +44,7 @@ import (
 // other enqueuers (Lite mode, an unwrapped client) do not, so nothing is
 // deferred there.
 type executionWindowGate interface {
-	DefersTaskTypeAt(taskType string, at time.Time) bool
+	DefersTaskTypeAt(ctx context.Context, taskType string, at time.Time) bool
 }
 
 // HousekeepingService runs background sweeps to recover stuck rows.
@@ -942,8 +942,8 @@ func (h *HousekeepingService) expandWikiScheduledWork(ctx context.Context, work 
 // deferredForWindow reports whether the execution window currently parks
 // tasks of taskType. Re-arming those would duplicate work the window
 // deliberately deferred, so recovery leaves them alone until the window opens.
-func (h *HousekeepingService) deferredForWindow(taskType string, at time.Time) bool {
-	return h.gate != nil && h.gate.DefersTaskTypeAt(taskType, at)
+func (h *HousekeepingService) deferredForWindow(ctx context.Context, taskType string, at time.Time) bool {
+	return h.gate != nil && h.gate.DefersTaskTypeAt(ctx, taskType, at)
 }
 
 // rearmWikiTriggers enqueues one wiki ingest trigger per KB whose stale rows
@@ -960,7 +960,7 @@ func (h *HousekeepingService) rearmWikiTriggers(
 	now := time.Now()
 	// A trigger enqueued while the window is closed is parked in the queue,
 	// not lost; re-arming it would only schedule a duplicate for the opening.
-	if h.deferredForWindow(types.TypeWikiIngest, now) {
+	if h.deferredForWindow(ctx, types.TypeWikiIngest, now) {
 		return
 	}
 	h.kickMu.Lock()
@@ -1003,7 +1003,7 @@ func (h *HousekeepingService) rearmWikiFinalizers(ctx context.Context, threshold
 	}
 	// The trigger's stable task ID coalesces while the window holds it; until
 	// the window opens there is nothing a re-arm could deliver earlier.
-	if h.deferredForWindow(types.TypeWikiFinalize, time.Now()) {
+	if h.deferredForWindow(ctx, types.TypeWikiFinalize, time.Now()) {
 		return
 	}
 	var scopes []struct {

@@ -533,11 +533,13 @@ func BuildContainer(container *dig.Container) *dig.Container {
 
 	logger.Debugf(ctx, "[Container] Registering task enqueuer...")
 	must(container.Provide(router.NewAsynqController))
-	// Execution window: parsed once for the whole process. The enqueuer uses
-	// it to defer the LLM-heavy queues, and the knowledge handler uses it to
-	// report documents that are waiting for the next opening.
-	must(container.Provide(router.LoadExecutionWindowConfig))
-	must(container.Provide(executionWindowFromConfig))
+	// Execution window: resolved live from system_settings (DB > ENV >
+	// default) so changes saved on the system administration page take effect
+	// without a restart. Shared by the enqueuer, the worker gate, housekeeping
+	// recovery and the knowledge status handler.
+	must(container.Provide(func(ss interfaces.SystemSettingService) *types.ExecutionWindowProvider {
+		return types.NewExecutionWindowProvider(ss)
+	}))
 	redisAvailable := os.Getenv("REDIS_ADDR") != ""
 	if redisAvailable {
 		must(container.Provide(router.NewAsyncqClient))
@@ -1997,16 +1999,6 @@ func registerDuckDBCleanup(duckDB *sql.DB, cleaner interfaces.ResourceCleaner) {
 	cleaner.RegisterWithName("DuckDB", func() error {
 		return duckDB.Close()
 	})
-}
-
-// executionWindowFromConfig exposes the parsed execution window to handlers.
-// nil when the feature is unconfigured; *types.ExecutionWindow treats a nil
-// receiver as disabled, so consumers need no presence check.
-func executionWindowFromConfig(cfg *router.ExecutionWindowConfig) *types.ExecutionWindow {
-	if cfg == nil {
-		return nil
-	}
-	return cfg.Window
 }
 
 func registerTaskEnqueuerCleanup(enqueuer interfaces.TaskEnqueuer, cleaner interfaces.ResourceCleaner) {

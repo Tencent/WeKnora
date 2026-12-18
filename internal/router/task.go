@@ -58,8 +58,8 @@ type AsynqTaskParams struct {
 	// TaskEnqueuer is the window-aware enqueuer. The execution-window gate
 	// needs it to re-defer a task that was dequeued outside the window.
 	TaskEnqueuer interfaces.TaskEnqueuer `optional:"true"`
-	// ExecutionWindow is the parsed deployment-level window setting.
-	ExecutionWindow *ExecutionWindowConfig `optional:"true"`
+	// ExecutionWindow resolves the live deployment-level window setting.
+	ExecutionWindow *types.ExecutionWindowProvider `optional:"true"`
 }
 
 // AsynqController coordinates non-blocking dequeue stop (called immediately on
@@ -373,7 +373,7 @@ func RunAsynqServer(params AsynqTaskParams) (*asynq.ServeMux, error) {
 	// middleware: a deferred-queue task dequeued outside the window is
 	// re-enqueued for the next opening and must not reach the handler chain
 	// (a failed re-enqueue still lands in the dead-letter bookkeeping above).
-	if params.ExecutionWindow.Enabled() && params.TaskEnqueuer != nil {
+	if params.ExecutionWindow != nil && params.TaskEnqueuer != nil {
 		mux.Use(executionWindowGate(params.ExecutionWindow, params.TaskEnqueuer, time.Now))
 	}
 

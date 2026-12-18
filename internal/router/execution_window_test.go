@@ -34,20 +34,41 @@ func (f *fakeEnqueuer) Close() error {
 	return nil
 }
 
-func testExecutionWindowConfig(t *testing.T, spec, tz string, queues ...string) *ExecutionWindowConfig {
+func testExecutionWindowConfig(t *testing.T, spec, tz string, queues ...string) *types.ExecutionWindowConfig {
 	t.Helper()
 	window, err := types.ParseExecutionWindow(spec, tz)
 	if err != nil {
 		t.Fatalf("ParseExecutionWindow(%q, %q): %v", spec, tz, err)
 	}
 	if len(queues) == 0 {
-		queues = DefaultExecutionWindowQueues
+		queues = types.DefaultExecutionWindowQueues
 	}
 	set := make(map[string]struct{}, len(queues))
 	for _, queue := range queues {
 		set[queue] = struct{}{}
 	}
-	return &ExecutionWindowConfig{Window: window, Queues: set}
+	return &types.ExecutionWindowConfig{Window: window, Queues: set}
+}
+
+type staticExecutionWindowSource struct {
+	cfg *types.ExecutionWindowConfig
+}
+
+func (s staticExecutionWindowSource) Current(context.Context) *types.ExecutionWindowConfig {
+	return s.cfg
+}
+
+// mutableWindowSettings mimics SystemSettingService's GetString contract for
+// tests that change settings between calls.
+type mutableWindowSettings struct {
+	values map[string]string
+}
+
+func (m mutableWindowSettings) GetString(_ context.Context, key, _ string, def string) string {
+	if value, ok := m.values[key]; ok {
+		return value
+	}
+	return def
 }
 
 func shanghai(t *testing.T, month time.Month, day, hour, minute int) time.Time {
@@ -96,7 +117,7 @@ func TestWindowedEnqueuerDefersDeferredQueueTasksOutsideWindow(t *testing.T) {
 	fake := &fakeEnqueuer{}
 	enq := &WindowedEnqueuer{
 		inner:  fake,
-		config: cfg,
+		source: staticExecutionWindowSource{cfg: cfg},
 		now:    func() time.Time { return shanghai(t, 12, 17, 10, 0) },
 	}
 
@@ -131,7 +152,7 @@ func TestWindowedEnqueuerPassesThroughInsideWindow(t *testing.T) {
 	fake := &fakeEnqueuer{}
 	enq := &WindowedEnqueuer{
 		inner:  fake,
-		config: cfg,
+		source: staticExecutionWindowSource{cfg: cfg},
 		now:    func() time.Time { return shanghai(t, 12, 17, 23, 0) },
 	}
 
@@ -150,7 +171,7 @@ func TestWindowedEnqueuerOverridesEarlierScheduleOutsideWindow(t *testing.T) {
 	now := shanghai(t, 12, 17, 10, 0)
 	enq := &WindowedEnqueuer{
 		inner:  fake,
-		config: cfg,
+		source: staticExecutionWindowSource{cfg: cfg},
 		now:    func() time.Time { return now },
 	}
 
@@ -174,7 +195,7 @@ func TestWindowedEnqueuerLeavesOtherQueuesAlone(t *testing.T) {
 	fake := &fakeEnqueuer{}
 	enq := &WindowedEnqueuer{
 		inner:  fake,
-		config: cfg,
+		source: staticExecutionWindowSource{cfg: cfg},
 		now:    func() time.Time { return shanghai(t, 12, 17, 10, 0) },
 	}
 
@@ -200,7 +221,7 @@ func TestWindowedEnqueuerHonoursCustomQueueList(t *testing.T) {
 	fake := &fakeEnqueuer{}
 	enq := &WindowedEnqueuer{
 		inner:  fake,
-		config: cfg,
+		source: staticExecutionWindowSource{cfg: cfg},
 		now:    func() time.Time { return shanghai(t, 12, 17, 10, 0) },
 	}
 
@@ -220,31 +241,34 @@ func TestWindowedEnqueuerHonoursCustomQueueList(t *testing.T) {
 
 func TestWindowedEnqueuerDefersTaskTypeAt(t *testing.T) {
 	cfg := testExecutionWindowConfig(t, "22:00-04:00", "Asia/Shanghai")
-	enq := &WindowedEnqueuer{inner: &fakeEnqueuer{}, config: cfg}
+	enq := &WindowedEnqueuer{inner: &fakeEnqueuer{}, source: staticExecutionWindowSource{cfg: cfg}}
 	closed := shanghai(t, 12, 17, 10, 0)
 	open := shanghai(t, 12, 17, 23, 0)
-	if !enq.DefersTaskTypeAt(types.TypeChunkExtract, closed) {
+	if !enq.DefersTaskTypeAt(context.Background(), types.TypeChunkExtract, closed) {
 		t.Fatal("closed window must defer a deferred-queue task")
 	}
-	if enq.DefersTaskTypeAt(types.TypeDocumentProcess, closed) {
+	if enq.DefersTaskTypeAt(context.Background(), types.TypeDocumentProcess, closed) {
 		t.Fatal("closed window must not defer a queue outside the deferred set")
 	}
-	if enq.DefersTaskTypeAt(types.TypeChunkExtract, open) {
+	if enq.DefersTaskTypeAt(context.Background(), types.TypeChunkExtract, open) {
 		t.Fatal("open window must not defer")
 	}
 	var nilEnqueuer *WindowedEnqueuer
-	if nilEnqueuer.DefersTaskTypeAt(types.TypeChunkExtract, closed) {
+	if nilEnqueuer.DefersTaskTypeAt(context.Background(), types.TypeChunkExtract, closed) {
 		t.Fatal("a nil enqueuer must not report deferral")
 	}
-	disabled := &WindowedEnqueuer{inner: &fakeEnqueuer{}, config: &ExecutionWindowConfig{}}
-	if disabled.DefersTaskTypeAt(types.TypeChunkExtract, closed) {
+	disabled := &WindowedEnqueuer{
+		inner:  &fakeEnqueuer{},
+		source: staticExecutionWindowSource{cfg: &types.ExecutionWindowConfig{}},
+	}
+	if disabled.DefersTaskTypeAt(context.Background(), types.TypeChunkExtract, closed) {
 		t.Fatal("a disabled window must not report deferral")
 	}
 }
 
 func TestWindowedEnqueuerCloseForwardsToInner(t *testing.T) {
 	fake := &fakeEnqueuer{}
-	enq := &WindowedEnqueuer{inner: fake, config: &ExecutionWindowConfig{}}
+	enq := &WindowedEnqueuer{inner: fake, source: staticExecutionWindowSource{cfg: &types.ExecutionWindowConfig{}}}
 	if err := enq.Close(); err != nil {
 		t.Fatalf("Close returned error: %v", err)
 	}
@@ -323,7 +347,7 @@ func TestExecutionWindowGateMiddleware(t *testing.T) {
 	fake := &fakeEnqueuer{}
 	now := shanghai(t, 12, 17, 10, 0)
 	ran := 0
-	handler := executionWindowGate(cfg, fake, func() time.Time { return now })(
+	handler := executionWindowGate(staticExecutionWindowSource{cfg: cfg}, fake, func() time.Time { return now })(
 		asynq.HandlerFunc(func(context.Context, *asynq.Task) error {
 			ran++
 			return nil
@@ -352,7 +376,7 @@ func TestExecutionWindowGateMiddlewarePropagatesEnqueueFailure(t *testing.T) {
 	cfg := testExecutionWindowConfig(t, "22:00-04:00", "Asia/Shanghai")
 	fake := &fakeEnqueuer{err: errors.New("redis down")}
 	now := shanghai(t, 12, 17, 10, 0)
-	handler := executionWindowGate(cfg, fake, func() time.Time { return now })(
+	handler := executionWindowGate(staticExecutionWindowSource{cfg: cfg}, fake, func() time.Time { return now })(
 		asynq.HandlerFunc(func(context.Context, *asynq.Task) error {
 			t.Fatal("handler must not run when re-deferral failed")
 			return nil
@@ -363,10 +387,10 @@ func TestExecutionWindowGateMiddlewarePropagatesEnqueueFailure(t *testing.T) {
 	}
 }
 
-func TestLoadExecutionWindowConfig(t *testing.T) {
+func TestExecutionWindowProviderEnvironmentFallback(t *testing.T) {
 	t.Run("disabled when unset", func(t *testing.T) {
-		t.Setenv(EnvExecutionWindow, "")
-		cfg := LoadExecutionWindowConfig()
+		t.Setenv(types.EnvExecutionWindow, "")
+		cfg := types.NewExecutionWindowProvider(nil).Current(context.Background())
 		if cfg == nil {
 			t.Fatal("LoadExecutionWindowConfig must never return nil")
 		}
@@ -376,44 +400,119 @@ func TestLoadExecutionWindowConfig(t *testing.T) {
 	})
 
 	t.Run("defaults to the enrichment queues", func(t *testing.T) {
-		t.Setenv(EnvExecutionWindow, "22:00-04:00")
-		t.Setenv(EnvExecutionWindowTZ, "Asia/Shanghai")
-		t.Setenv(EnvExecutionWindowQueues, "")
-		cfg := LoadExecutionWindowConfig()
+		t.Setenv(types.EnvExecutionWindow, "22:00-04:00")
+		t.Setenv(types.EnvExecutionWindowTZ, "Asia/Shanghai")
+		t.Setenv(types.EnvExecutionWindowQueues, "")
+		cfg := types.NewExecutionWindowProvider(nil).Current(context.Background())
 		if !cfg.Enabled() {
 			t.Fatal("valid spec must enable the window")
 		}
-		for _, queue := range DefaultExecutionWindowQueues {
+		for _, queue := range types.DefaultExecutionWindowQueues {
 			if _, ok := cfg.Queues[queue]; !ok {
 				t.Fatalf("default queue %q missing from config", queue)
 			}
 		}
-		if cfg.defersTaskType(types.TypeDocumentProcess) {
+		if cfg.DefersTaskType(types.TypeDocumentProcess) {
 			t.Fatal("document:process must not be deferred by default")
 		}
-		if !cfg.defersTaskType(types.TypeChunkExtract) {
+		if !cfg.DefersTaskType(types.TypeChunkExtract) {
 			t.Fatal("chunk:extract must be deferred by default")
 		}
 	})
 
 	t.Run("custom queue list", func(t *testing.T) {
-		t.Setenv(EnvExecutionWindow, "22:00-04:00")
-		t.Setenv(EnvExecutionWindowTZ, "Asia/Shanghai")
-		t.Setenv(EnvExecutionWindowQueues, " graph , question ")
-		cfg := LoadExecutionWindowConfig()
-		if !cfg.defersTaskType(types.TypeChunkExtract) || !cfg.defersTaskType(types.TypeQuestionGeneration) {
+		t.Setenv(types.EnvExecutionWindow, "22:00-04:00")
+		t.Setenv(types.EnvExecutionWindowTZ, "Asia/Shanghai")
+		t.Setenv(types.EnvExecutionWindowQueues, " graph , question ")
+		cfg := types.NewExecutionWindowProvider(nil).Current(context.Background())
+		if !cfg.DefersTaskType(types.TypeChunkExtract) || !cfg.DefersTaskType(types.TypeQuestionGeneration) {
 			t.Fatal("both configured queues must be deferred")
 		}
-		if cfg.defersTaskType(types.TypeWikiIngest) {
+		if cfg.DefersTaskType(types.TypeWikiIngest) {
 			t.Fatal("wiki must not be deferred when it is not in the configured list")
 		}
 	})
 
 	t.Run("invalid spec degrades to disabled", func(t *testing.T) {
-		t.Setenv(EnvExecutionWindow, "not-a-window")
-		cfg := LoadExecutionWindowConfig()
+		t.Setenv(types.EnvExecutionWindow, "not-a-window")
+		cfg := types.NewExecutionWindowProvider(nil).Current(context.Background())
 		if cfg.Enabled() {
 			t.Fatal("malformed spec must leave the feature disabled")
 		}
 	})
+}
+
+func TestWindowedEnqueuerFollowsRuntimeSettingChanges(t *testing.T) {
+	settings := mutableWindowSettings{values: map[string]string{}}
+	provider := types.NewExecutionWindowProvider(settings)
+	fake := &fakeEnqueuer{}
+	now := shanghai(t, 12, 17, 10, 0)
+	enq := &WindowedEnqueuer{
+		inner:  fake,
+		source: provider,
+		now:    func() time.Time { return now },
+	}
+	task := asynq.NewTask(types.TypeChunkExtract, nil)
+
+	// No setting yet: the window is disabled and the task passes through.
+	if _, err := enq.Enqueue(task); err != nil {
+		t.Fatalf("Enqueue while disabled: %v", err)
+	}
+	if _, ok := processAtOption(fake.calls[len(fake.calls)-1].opts); ok {
+		t.Fatal("disabled window must not defer tasks")
+	}
+
+	// Saving the schedule from the admin UI enables deferral immediately.
+	settings.values[types.ExecutionWindowScheduleSettingKey] = "22:00-04:00"
+	settings.values[types.ExecutionWindowTimezoneSettingKey] = "Asia/Shanghai"
+	if _, err := enq.Enqueue(task); err != nil {
+		t.Fatalf("Enqueue after enabling: %v", err)
+	}
+	at, ok := processAtOption(fake.calls[len(fake.calls)-1].opts)
+	if !ok || !at.Equal(shanghai(t, 12, 17, 22, 0)) {
+		t.Fatalf("ProcessAt = %s (ok=%v), want 22:00", at.Format(time.RFC3339), ok)
+	}
+
+	// Clearing the schedule disables deferral again without a restart.
+	settings.values[types.ExecutionWindowScheduleSettingKey] = ""
+	if _, err := enq.Enqueue(task); err != nil {
+		t.Fatalf("Enqueue after disabling: %v", err)
+	}
+	if _, ok := processAtOption(fake.calls[len(fake.calls)-1].opts); ok {
+		t.Fatal("cleared schedule must stop deferring tasks immediately")
+	}
+}
+
+func TestExecutionWindowGateFollowsRuntimeSettingChanges(t *testing.T) {
+	settings := mutableWindowSettings{values: map[string]string{
+		types.ExecutionWindowScheduleSettingKey: "22:00-04:00",
+		types.ExecutionWindowTimezoneSettingKey: "Asia/Shanghai",
+	}}
+	fake := &fakeEnqueuer{}
+	now := shanghai(t, 12, 17, 10, 0)
+	ran := 0
+	handler := executionWindowGate(
+		types.NewExecutionWindowProvider(settings), fake, func() time.Time { return now },
+	)(asynq.HandlerFunc(func(context.Context, *asynq.Task) error {
+		ran++
+		return nil
+	}))
+	task := asynq.NewTask(types.TypeChunkExtract, nil)
+
+	if err := handler.ProcessTask(context.Background(), task); err != nil {
+		t.Fatalf("ProcessTask: %v", err)
+	}
+	if ran != 0 || len(fake.calls) != 1 {
+		t.Fatalf("closed window must defer the task: ran=%d calls=%d", ran, len(fake.calls))
+	}
+
+	// A runtime update that makes the current time fall inside the window
+	// must be honoured by the gate without rebuilding it.
+	settings.values[types.ExecutionWindowScheduleSettingKey] = "06:00-12:00"
+	if err := handler.ProcessTask(context.Background(), task); err != nil {
+		t.Fatalf("ProcessTask after opening: %v", err)
+	}
+	if ran != 1 || len(fake.calls) != 1 {
+		t.Fatalf("open window must run the task: ran=%d calls=%d", ran, len(fake.calls))
+	}
 }

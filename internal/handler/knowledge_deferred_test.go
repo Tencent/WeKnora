@@ -101,6 +101,14 @@ func TestMarkDeferredWindowWorkLeavesOpenAndDisabledWindowsAlone(t *testing.T) {
 	assert.Nil(t, noWindow[0].DeferredUntil)
 }
 
+type staticHandlerWindowSource struct {
+	cfg *types.ExecutionWindowConfig
+}
+
+func (s staticHandlerWindowSource) Current(context.Context) *types.ExecutionWindowConfig {
+	return s.cfg
+}
+
 type fakeScheduledProbe struct {
 	work  types.ScheduledWork
 	err   error
@@ -124,7 +132,10 @@ func TestAttachDeferredProbesOnlyWhileWindowClosed(t *testing.T) {
 	probe := &fakeScheduledProbe{work: work}
 
 	h := &KnowledgeHandler{
-		window:    window,
+		windows: staticHandlerWindowSource{cfg: &types.ExecutionWindowConfig{
+			Window: window,
+			Queues: map[string]struct{}{types.QueueSummary: {}},
+		}},
 		scheduled: probe,
 		now:       func() time.Time { return closedAt },
 	}

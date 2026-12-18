@@ -208,7 +208,7 @@ func (h *HousekeepingService) rearmPostProcess(ctx context.Context) {
 		// The execution window parks due tasks in asynq's scheduled state for
 		// hours; the expired delivery lease is not a lost handoff then, and
 		// replaying here would enqueue a duplicate every lease interval.
-		if h.deferredForWindow(op.TaskType, now) {
+		if h.deferredForWindow(ctx, op.TaskType, now) {
 			continue
 		}
 		if err := h.replayPostProcess(ctx, op, now, lease); err != nil {

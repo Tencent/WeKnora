@@ -42,9 +42,16 @@ type KnowledgeHandler struct {
 	asynqClient       interfaces.TaskEnqueuer
 	spanRepo          repository.KnowledgeSpanRepository
 	backlog           backlogProbe
-	window            *types.ExecutionWindow
+	windows           executionWindowConfigSource
 	scheduled         scheduledWorkProbe
 	now               func() time.Time
+}
+
+// executionWindowConfigSource resolves the live execution window settings.
+// Production passes *types.ExecutionWindowProvider, so changes saved on the
+// system administration page are reflected on the next request.
+type executionWindowConfigSource interface {
+	Current(ctx context.Context) *types.ExecutionWindowConfig
 }
 
 // backlogProbe tells a backlogged document (work still queued) from a stuck
@@ -108,7 +115,7 @@ func NewKnowledgeHandler(
 	asynqClient interfaces.TaskEnqueuer,
 	spanRepo repository.KnowledgeSpanRepository,
 	housekeeping *service.HousekeepingService,
-	window *types.ExecutionWindow,
+	windowSettings *types.ExecutionWindowProvider,
 ) *KnowledgeHandler {
 	var backlog backlogProbe
 	var scheduled scheduledWorkProbe
@@ -119,7 +126,7 @@ func NewKnowledgeHandler(
 	return &KnowledgeHandler{
 		backlog:           backlog,
 		scheduled:         scheduled,
-		window:            window,
+		windows:           windowSettings,
 		cfg:               cfg,
 		kgService:         kgService,
 		kbService:         kbService,
@@ -2417,15 +2424,30 @@ func (h *KnowledgeHandler) attachLastActivity(ctx context.Context, knowledges []
 // It also drops the backlog stall verdict — waiting for the window is not
 // being backlogged behind a busy worker. Best-effort: when the probe is
 // unavailable or fails the rows keep their normal in-flight state.
+func (h *KnowledgeHandler) currentExecutionWindow(ctx context.Context) *types.ExecutionWindow {
+	if h.windows == nil {
+		return nil
+	}
+	cfg := h.windows.Current(ctx)
+	if cfg == nil {
+		return nil
+	}
+	return cfg.Window
+}
+
 func (h *KnowledgeHandler) attachDeferred(ctx context.Context, knowledges []*types.Knowledge) {
-	if len(knowledges) == 0 || !h.window.Enabled() || h.scheduled == nil {
+	if len(knowledges) == 0 || h.scheduled == nil {
+		return
+	}
+	window := h.currentExecutionWindow(ctx)
+	if !window.Enabled() {
 		return
 	}
 	now := time.Now()
 	if h.now != nil {
 		now = h.now()
 	}
-	if h.window.IsOpenAt(now) {
+	if window.IsOpenAt(now) {
 		return
 	}
 	work, err := h.scheduled.ScheduledWork(ctx)
@@ -2433,7 +2455,7 @@ func (h *KnowledgeHandler) attachDeferred(ctx context.Context, knowledges []*typ
 		logger.Warnf(ctx, "scheduled work probe failed: %v", err)
 		return
 	}
-	markDeferredWindowWork(knowledges, h.window, work, now)
+	markDeferredWindowWork(knowledges, window, work, now)
 }
 
 // canWaitForWindow reports whether a row's state can legitimately be
