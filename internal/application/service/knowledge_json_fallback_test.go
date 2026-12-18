@@ -38,8 +38,11 @@ func TestPostprocessJSONFallback(t *testing.T) {
 		alwaysReject bool
 		want         []bool
 	}{
-		{"unsupported", 400,
-			`{"error":{"param":"response_format","code":"unsupported_parameter"}}`, false, []bool{true, false}},
+		{
+			"unsupported", 400,
+			`{"error":{"param":"response_format","code":"unsupported_parameter"}}`, false,
+			[]bool{true, false},
+		},
 		{"unavailable", 422, "response_format is not supported by this model", false, []bool{true, false}},
 		{"only once", 400, "Unsupported parameter: response_format", true, []bool{true, false}},
 		{"invalid input", 400, "invalid response_format schema", true, []bool{true}},
