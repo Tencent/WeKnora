@@ -84,6 +84,31 @@ func TestMatchesKnowledgePreservesPerKnowledgeAllowList(t *testing.T) {
 	}
 }
 
+func TestCancelTasksBeforeAttemptLeavesConcurrentWinner(t *testing.T) {
+	server := miniredis.RunT(t)
+	client := redis.NewClient(&redis.Options{Addr: server.Addr()})
+	queue := asynq.NewClientFromRedisClient(client)
+	t.Cleanup(func() {
+		_ = queue.Close()
+		_ = client.Close()
+	})
+	a := &asynqTaskInspector{inspector: asynq.NewInspectorFromRedisClient(client), redis: client}
+	for n := 0; n <= 3; n++ {
+		enqueueTask(t, queue, types.TypeDocumentProcess,
+			fmt.Sprintf(`{"knowledge_id":"doc","attempt":%d}`, n), fmt.Sprintf("task-%d", n))
+	}
+	enqueueTask(t, queue, types.TypeDocumentProcess, `{"knowledge_id":"other"}`, "other")
+	a.CancelTasksBeforeAttempt(context.Background(), "doc", 2)
+	pending, err := a.inspector.ListPendingTasks(types.QueueDefault)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(pending) != 3 || !hasTaskID(pending, "task-2") || !hasTaskID(pending, "task-3") ||
+		!hasTaskID(pending, "other") {
+		t.Fatalf("unexpected pending tasks: %v", pending)
+	}
+}
+
 func TestCancelTasksForKnowledgeBaseRescansMutatedPages(t *testing.T) {
 	server := miniredis.RunT(t)
 	redisClient := redis.NewClient(&redis.Options{Addr: server.Addr()})

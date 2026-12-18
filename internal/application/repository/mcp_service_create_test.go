@@ -41,6 +41,38 @@ func TestCreateMCPServicePreservesEnabledState(t *testing.T) {
 	}
 }
 
+func TestMCPServiceStaleEditCannotRestoreRevokedMapping(t *testing.T) {
+	for _, backend := range []string{"sqlite", "postgres"} {
+		t.Run(backend, func(t *testing.T) {
+			_, db := newSessionSecretTestRepo(t, backend)
+			require.NoError(t, db.AutoMigrate(&types.MCPService{}))
+			repo := NewMCPServiceRepository(db)
+			ctx := t.Context()
+			svc := &types.MCPService{
+				TenantID: 7, Name: "test", TransportType: types.MCPTransportSSE,
+				AuthConfig: &types.MCPAuthConfig{DynamicHeaders: []types.MCPDynamicHeader{{
+					Header: "X-Scope", Source: types.MCPDynamicHeaderSourceSessionSecret, Name: "scope",
+				}}},
+			}
+			require.NoError(t, repo.Create(ctx, svc))
+			stale, err := repo.GetByID(ctx, svc.TenantID, svc.ID)
+			require.NoError(t, err)
+			current, err := repo.GetByID(ctx, svc.TenantID, svc.ID)
+			require.NoError(t, err)
+			current.AuthConfig.DynamicHeaders = nil
+			require.NoError(t, repo.Update(ctx, current))
+			stale.Description = "edited against the old row"
+			require.ErrorIs(t, repo.Update(ctx, stale), types.ErrMCPServiceChanged)
+			current.Description = "updated after revocation"
+			require.NoError(t, repo.Update(ctx, current))
+			got, err := repo.GetByID(ctx, svc.TenantID, svc.ID)
+			require.NoError(t, err)
+			require.Equal(t, current.Description, got.Description)
+			require.Empty(t, got.AuthConfig.DynamicHeaders)
+		})
+	}
+}
+
 func TestMCPServiceMoveChecksPersistedCredentials(t *testing.T) {
 	ctx := context.Background()
 	db, err := gorm.Open(sqlite.Open(":memory:"), &gorm.Config{})
@@ -60,6 +92,10 @@ func TestMCPServiceMoveChecksPersistedCredentials(t *testing.T) {
 	svc.URL = &after
 	require.Error(t, repo.Update(ctx, svc))
 	svc.Headers = types.MCPHeaders{}
+	svc.AuthConfig = &types.MCPAuthConfig{DynamicHeaders: []types.MCPDynamicHeader{{
+		Header: "X-Scope", Source: types.MCPDynamicHeaderSourceSessionSecret, Name: "scope",
+	}}}
+	require.Error(t, repo.Update(ctx, svc), "a stale edit must not move a session secret mapping")
 	svc.AuthConfig = &types.MCPAuthConfig{}
 	token := &types.MCPOAuthToken{
 		TenantID: 7, ServiceID: svc.ID, UserID: "user", PrincipalID: "user", PrincipalType: "user",

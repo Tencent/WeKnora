@@ -65,7 +65,7 @@ func (s *wikiIngestService) scheduleFollowUp(
 	if s.redisClient != nil {
 		if counter, ok := s.pendingRepo.(interfaces.TaskPendingOpsClaimableCounter); ok {
 			count, err = counter.ClaimableCount(ctx, wikiTaskType, wikiTaskScope,
-				payload.KnowledgeBaseID, time.Now().Add(-wikiClaimStaleAfter))
+				payload.KnowledgeBaseID, time.Now().Add(-wikiClaimLifetime()))
 			if err != nil {
 				logger.Warnf(ctx, "wiki ingest: claimable count failed: %v", err)
 				return s.scheduleFollowUpRecheck(ctx, payload)
@@ -111,7 +111,7 @@ func (s *wikiIngestService) scheduleFollowUp(
 		opts := []asynq.Option{
 			asynq.Queue(types.QueueWiki),
 			asynq.MaxRetry(wikiIngestMaxRetry),
-			asynq.Timeout(60 * time.Minute),
+			asynq.Timeout(WikiIngestTimeout()),
 			asynq.ProcessIn(delay),
 		}
 		if len(taskIDs) > 0 {
@@ -262,7 +262,13 @@ func (s *wikiIngestService) newWikiBatchContext(
 }
 
 func (s *wikiIngestService) ProcessWikiIngest(ctx context.Context, t *asynq.Task) (retErr error) {
+	ctx = context.WithValue(ctx, wikiSkipSourceNotesKey{}, true)
 	taskStartedAt := time.Now()
+	// Leave room for claim release and terminal accounting before Asynq
+	// revokes the lease. Hold the slot on the parent until cleanup returns.
+	delivery, stopDelivery := context.WithTimeout(ctx, WikiIngestTimeout())
+	defer stopDelivery()
+	ctx = delivery
 	retryCount, _ := asynq.GetRetryCount(ctx)
 	maxRetry, _ := asynq.GetMaxRetry(ctx)
 
@@ -348,6 +354,13 @@ func (s *wikiIngestService) ProcessWikiIngest(ctx context.Context, t *asynq.Task
 		ctx = context.WithValue(ctx, types.LanguageContextKey, payload.Language)
 	}
 
+	// A timed-out publication on the last attempt would otherwise archive
+	// a document with all pages applied as a partial failure.
+	settlementCtx, stopSettlement := wikiSettlementContext(ctx)
+	defer stopSettlement()
+	ctx, stopWork := wikiWorkContext(ctx, 30*time.Second, 10)
+	defer stopWork()
+
 	// A soft-deleted tenant owns no reachable workspace anymore; its KBs and
 	// durable pending ops survive the deletion, so without this guard the
 	// batch would keep issuing model requests (and finalize would rebuild
@@ -429,7 +442,7 @@ func (s *wikiIngestService) ProcessWikiIngest(ctx context.Context, t *asynq.Task
 			return errors.New("wiki manual mode requires unclaimed operation cleanup")
 		}
 		return discarder.DiscardUnclaimed(ctx, wikiTaskType, wikiTaskScope, kb.ID,
-			WikiOpRetract, time.Now().Add(-wikiClaimStaleAfter))
+			WikiOpRetract, time.Now().Add(-wikiClaimLifetime()))
 	}
 
 	var synthesisModelID string
@@ -475,7 +488,7 @@ func (s *wikiIngestService) ProcessWikiIngest(ctx context.Context, t *asynq.Task
 	// rows stay available for whichever running batch frees a slot first.
 	maxInflight := kb.WikiConfig.IngestMaxInflightOrDefault(wikiInflightDefault)
 	loggedMaxInflight = maxInflight
-	releaseSlot, gotSlot := s.reserveInflightSlot(ctx, payload.KnowledgeBaseID, maxInflight)
+	releaseSlot, gotSlot := s.reserveInflightSlot(delivery, payload.KnowledgeBaseID, maxInflight)
 	if !gotSlot {
 		exitStatus = "inflight_cap"
 		logger.Infof(ctx, "wiki ingest: KB %s at in-flight cap (%d), rescheduling", payload.KnowledgeBaseID, maxInflight)
@@ -502,7 +515,7 @@ func (s *wikiIngestService) ProcessWikiIngest(ctx context.Context, t *asynq.Task
 			return errors.New("wiki ingest: selected document claims are unavailable")
 		}
 		rows, err := claimer.ClaimKnowledge(ctx, wikiTaskType, wikiTaskScope, payload.KnowledgeBaseID,
-			payload.KnowledgeID, time.Now().Add(-wikiClaimStaleAfter))
+			payload.KnowledgeID, time.Now().Add(-wikiClaimLifetime()))
 		loadErr = err
 		if err == nil {
 			pendingOps, peekedIDs = s.decodePendingRows(ctx, rows)
@@ -626,11 +639,18 @@ func (s *wikiIngestService) ProcessWikiIngest(ctx context.Context, t *asynq.Task
 	// phase) — both are held when written.
 	rateLimited := false
 
-	eg, mapCtx := errgroup.WithContext(ctx)
+	// A slow extract must leave time to prepare, publish and settle its
+	// completed siblings. Only Map shares this earlier deadline.
+	// Short deliveries need at least as much time for SQL and Reduce as
+	// for extraction. On long deliveries reserve at most ten minutes.
+	mapWork, finishMap := wikiWorkContext(ctx, 10*time.Minute, 2)
+	defer finishMap()
+	eg, mapCtx := errgroup.WithContext(mapWork)
 	eg.SetLimit(mapParallel) // Map phase limit (configurable via WikiConfig)
 
-	for _, op := range pendingOps {
+	for i, op := range pendingOps {
 		op := op
+		waves := (len(pendingOps) - i + mapParallel - 1) / mapParallel
 		eg.Go(func() error {
 			// 计划已落库就复用其规范 slug 和 Map 输出，不重复调用提取模型。
 			if progress != nil && progress.restored(op) {
@@ -677,6 +697,11 @@ func (s *wikiIngestService) ProcessWikiIngest(ctx context.Context, t *asynq.Task
 					livePages, err := s.wikiService.ListPagesBySourceRef(mapCtx, payload.KnowledgeBaseID, op.KnowledgeID)
 					if err != nil {
 						logger.Warnf(mapCtx, "wiki ingest: retract lookup failed for %s: %v", op.KnowledgeID, err)
+						// An incomplete live lookup cannot freeze the delete-time page list.
+						mapMu.Lock()
+						failedOps = append(failedOps, op)
+						mapMu.Unlock()
+						return nil
 					} else {
 						for _, p := range livePages {
 							if p == nil || p.Slug == "" {
@@ -726,8 +751,14 @@ func (s *wikiIngestService) ProcessWikiIngest(ctx context.Context, t *asynq.Task
 
 			logger.Infof(mapCtx, "wiki ingest: processing document '%s' (%s)", op.DocTitle, op.KnowledgeID)
 			docCtx := mapCtx
+			// Reserve a share for documents still waiting on the Map limit.
+			if end, ok := mapCtx.Deadline(); ok && waves > 1 {
+				var cancel context.CancelFunc
+				docCtx, cancel = context.WithTimeout(mapCtx, time.Until(end)/time.Duration(waves))
+				defer cancel()
+			}
 			if progress != nil {
-				docCtx = progress.meter(mapCtx, progress.claims[op.dbID])
+				docCtx = progress.meter(docCtx, progress.claims[op.dbID])
 			}
 			result, updates, err := s.mapOneDocumentRecovered(docCtx, chatModel, payload, op, batchCtx)
 			if err != nil {
@@ -783,6 +814,7 @@ func (s *wikiIngestService) ProcessWikiIngest(ctx context.Context, t *asynq.Task
 		})
 	}
 	_ = eg.Wait()
+	finishMap()
 
 	// Re-read identity claims after every map worker has chosen a slug so
 	// concurrent romanizations of the same title collapse before taxonomy
@@ -803,8 +835,12 @@ func (s *wikiIngestService) ProcessWikiIngest(ctx context.Context, t *asynq.Task
 		taxonomyCtx = progress.meter(ctx, contributors...)
 		progress.stage = "saving the document plan"
 	}
-	batchCtx.PlannedFolderID = s.resolvePlannedFolders(ctx, kb,
-		s.planBatchTaxonomy(taxonomyCtx, chatModel, kb, slugUpdates, lang))
+	// Directory suggestions are optional. Bound them separately so a stalled
+	// planner cannot prevent all completed Map outputs from being committed.
+	taxonomyCtx, stopTaxonomy := wikiPhaseContext(taxonomyCtx, 2*time.Minute, 4)
+	plan := s.planBatchTaxonomy(taxonomyCtx, chatModel, kb, slugUpdates, lang)
+	stopTaxonomy()
+	batchCtx.PlannedFolderID = s.resolvePlannedFolders(ctx, kb, plan)
 
 	// 冻结新计划后合并恢复记录；已保存的成功页只补收尾，不再参与 Reduce。
 	var resumedPages []string
@@ -838,7 +874,7 @@ func (s *wikiIngestService) ProcessWikiIngest(ctx context.Context, t *asynq.Task
 		progress.stage = "page updates or finalization"
 		progress.settlement = newWikiDocumentSettlement(progress, s, payload, docResults, slugUpdates)
 		// 重启后已完成的文档不必等待同批其他文档再次进入 Reduce。
-		if err := progress.settlement.settleReady(ctx); err != nil {
+		if err := progress.settlement.settleReady(settlementCtx); err != nil {
 			settlementErrors = append(settlementErrors, err)
 			logger.Warnf(ctx, "wiki ingest: preserve ready document for task retry: %v", err)
 		}
@@ -891,10 +927,21 @@ func (s *wikiIngestService) ProcessWikiIngest(ctx context.Context, t *asynq.Task
 		}
 	}
 
+	remaining := len(slugUpdates)
 	for slug, updates := range slugUpdates {
 		slug := slug
 		updates := updates
+		waves := (remaining + reduceParallel - 1) / reduceParallel
+		remaining--
 		egReduce.Go(func() error {
+			// A wedged editor must leave an opportunity for queued pages.
+			// Keep settlement outside the model and lock deadline.
+			pageCtx := reduceCtx
+			if waves > 1 {
+				var stopPage context.CancelFunc
+				pageCtx, stopPage = wikiPhaseContext(reduceCtx, wikiSlugLockRenewMax, min(waves, 4))
+				defer stopPage()
+			}
 			var (
 				changed        bool
 				affectedType   string
@@ -929,7 +976,7 @@ func (s *wikiIngestService) ProcessWikiIngest(ctx context.Context, t *asynq.Task
 				// 归并失败统一交给下方分类；不能当成锁失败而丢掉失败记录和恢复机会。
 				return nil
 			}
-			acquired, lockErr := s.withSlugLock(reduceCtx, payload.KnowledgeBaseID, slug, runLocked)
+			acquired, lockErr := s.withSlugLock(pageCtx, payload.KnowledgeBaseID, slug, runLocked)
 			if lockErr != nil {
 				collectUnapplied(updates)
 				// ctx cancelled (batch timeout / shutdown) — stop quietly.
@@ -946,7 +993,7 @@ func (s *wikiIngestService) ProcessWikiIngest(ctx context.Context, t *asynq.Task
 				// done: record their knowledge_ids so the trim phase re-queues
 				// them (via the failed-op retry budget) for a later,
 				// hopefully-uncontended batch instead of deleting their rows.
-				logger.Warnf(reduceCtx, "wiki ingest: slug %s busy > %s, deferring update", slug, wikiSlugLockWait)
+				logger.Warnf(reduceCtx, "wiki ingest: slug %s still busy, deferring update", slug)
 				collectUnapplied(updates)
 				return nil
 			}
@@ -1002,7 +1049,7 @@ func (s *wikiIngestService) ProcessWikiIngest(ctx context.Context, t *asynq.Task
 			}
 			if progress != nil && reduceErr == nil && !additionFailed && !updateDeferred {
 				// 必须等整组贡献及反链返回后再唤醒文档，避免删除其他 worker 尚在读取的计划。
-				if err := progress.settlement.completeSlug(reduceCtx, slug); err != nil {
+				if err := progress.settlement.completeSlug(settlementCtx, slug); err != nil {
 					reduceMu.Lock()
 					settlementErrors = append(settlementErrors, err)
 					reduceMu.Unlock()
@@ -1322,6 +1369,7 @@ func (s *wikiIngestService) ProcessWikiIngest(ctx context.Context, t *asynq.Task
 // enqueueFinalize) so a burst of documents rebuilds the index ONCE instead of
 // once per 5-doc batch.
 func (s *wikiIngestService) ProcessWikiFinalize(ctx context.Context, t *asynq.Task) error {
+	ctx = context.WithValue(ctx, wikiSkipSourceNotesKey{}, true)
 	startedAt := time.Now()
 	var payload WikiIngestPayload
 	if err := json.Unmarshal(t.Payload(), &payload); err != nil {
@@ -1609,6 +1657,10 @@ func (s *wikiIngestService) mapOneDocumentRecovered(
 			result, updates, err = nil, nil, fmt.Errorf("wiki map panicked: %v", r)
 		}
 	}()
+	ctx, err = withWikiMapSteps(ctx)
+	if err != nil {
+		return nil, nil, err
+	}
 	return s.mapOneDocument(ctx, chatModel, payload, op, batchCtx)
 }
 
@@ -1671,16 +1723,12 @@ func (s *wikiIngestService) mapOneDocument(
 		reconstructEnrichedContent(ctx, s.chunkRepo, payload.TenantID, chunks),
 		chunks,
 	)
-	rawRuneCount := len([]rune(content))
-	if len([]rune(content)) > maxContentForWiki {
-		content = string([]rune(content)[:maxContentForWiki])
-	}
-	logger.Infof(ctx, "wiki ingest: doc %s chunks=%d content_len(raw=%d,truncated=%d)", knowledgeID, len(chunks), rawRuneCount, len([]rune(content)))
+	rawRuneCount := utf8.RuneCountInString(content)
 
 	// Refuse to run LLM-based extraction when the document carries no real
 	// text — e.g. a scanned PDF whose pages were converted to images but where
-	// VLM OCR produced nothing usable. Without this guard the LLM would have
-	// only image markup left and would happily fabricate entities/concepts.
+	// VLM OCR produced nothing usable. Checked against the full reconstructed
+	// text so image-heavy opening pages don't mask later textual pages.
 	if !hasSufficientTextContent(content) {
 		logger.Warnf(ctx,
 			"wiki ingest: doc %s has insufficient text content after stripping image markup (raw_len=%d), skipping LLM extraction",
@@ -1689,6 +1737,10 @@ func (s *wikiIngestService) mapOneDocument(
 		s.tracker().SkipSpan(ctx, wikiSpan, "insufficient_text_content")
 		return nil, nil, nil
 	}
+
+	segments := splitWikiContentSegments(content, wikiSegmentBudget(chatModel))
+	logger.Infof(ctx, "wiki ingest: doc %s chunks=%d content_len(raw=%d,segments=%d)",
+		knowledgeID, len(chunks), rawRuneCount, len(segments))
 
 	docTitle := knowledgeID
 	if kn, err := s.knowledgeSvc.GetKnowledgeByIDOnly(ctx, knowledgeID); err == nil && kn != nil && kn.Title != "" {
@@ -1723,23 +1775,33 @@ func (s *wikiIngestService) mapOneDocument(
 	)
 	logger.Infof(ctx, "wiki ingest: pass 0 — extracting candidate slugs for %s", knowledgeID)
 	extractSpan := s.tracker().BeginSubSpan(ctx, wikiSpan, "postprocess.wiki.extract", types.SpanKindSubSpan, types.JSONMap{
-		"content_chars": utf8.RuneCountInString(content),
-		"old_pages":     len(oldPageSlugs),
+		"content_chars":    rawRuneCount,
+		"content_segments": len(segments),
+		"old_pages":        len(oldPageSlugs),
 	})
-	extractedEntities, extractedConcepts, slugItems, err = s.extractCandidateSlugs(ctx, chatModel, payload.KnowledgeBaseID, content, lang, oldPageSlugs, batchCtx)
+	extractedEntities, extractedConcepts, slugItems, err = s.extractCandidateSlugs(
+		ctx, chatModel, payload.KnowledgeBaseID, segments, lang, oldPageSlugs, batchCtx,
+	)
 	if err != nil {
-		if errors.Is(err, errWikiModelStopped) || ctx.Err() != nil {
-			s.tracker().FailSpan(ctx, extractSpan, "EXTRACT_FAILED", err.Error(), err)
-			s.tracker().FailSpan(ctx, wikiSpan, "EXTRACT_FAILED", err.Error(), err)
+		if errors.Is(err, errWikiModelStopped) || errors.Is(err, errWikiModelWindow) ||
+			wikiStepFenced(ctx, err) {
+			cleanup, stop := wikiIngestCleanupContext(ctx)
+			defer stop()
+			s.tracker().FailSpan(cleanup, extractSpan, "EXTRACT_FAILED", err.Error(), err)
+			s.tracker().FailSpan(cleanup, wikiSpan, "EXTRACT_FAILED", err.Error(), err)
 			return nil, nil, err
 		}
 		logger.Warnf(ctx, "wiki ingest: pass 0 failed for %s (%v) — falling back to legacy extractor", knowledgeID, err)
 		pass0Failed = true
-		extractedEntities, extractedConcepts, slugItems, err = s.extractEntitiesAndConceptsNoUpsert(ctx, chatModel, payload.KnowledgeBaseID, content, lang, oldPageSlugs, batchCtx)
+		extractedEntities, extractedConcepts, slugItems, err = s.extractEntitiesAndConceptsNoUpsert(
+			ctx, chatModel, payload.KnowledgeBaseID, segments, lang, oldPageSlugs, batchCtx,
+		)
 		if err != nil {
 			logger.Warnf(ctx, "wiki ingest: legacy fallback also failed for %s: %v", knowledgeID, err)
-			s.tracker().FailSpan(ctx, extractSpan, "EXTRACT_FAILED", err.Error(), err)
-			s.tracker().FailSpan(ctx, wikiSpan, "EXTRACT_FAILED", err.Error(), err)
+			cleanup, stop := wikiIngestCleanupContext(ctx)
+			defer stop()
+			s.tracker().FailSpan(cleanup, extractSpan, "EXTRACT_FAILED", err.Error(), err)
+			s.tracker().FailSpan(cleanup, wikiSpan, "EXTRACT_FAILED", err.Error(), err)
 			return nil, nil, err
 		}
 	}
@@ -1751,11 +1813,13 @@ func (s *wikiIngestService) mapOneDocument(
 		"concepts_preview": previewExtractedItems(extractedConcepts, 8),
 	})
 
-	// Build slug listing for Summary's wiki-link input.
+	// Build a deterministically ordered slug listing for Summary's wiki-link
+	// input so multi-segment summary prompts share a byte-identical prefix.
 	var summaryExtractedPages []string
 	for slug := range slugItems {
 		summaryExtractedPages = append(summaryExtractedPages, slug)
 	}
+	sort.Strings(summaryExtractedPages)
 	// Wiki summary slug is derived from the knowledge ID rather than the
 	// docTitle (which is typically the upload filename). Filename-based slugs
 	// like "summary/mx5280-pdf" expose the filename in cross-link contexts
@@ -1779,19 +1843,21 @@ func (s *wikiIngestService) mapOneDocument(
 	// run them in parallel. Summary handles wiki-link injection; classification
 	// attaches concrete chunk IDs to each candidate slug.
 	var (
-		summaryContent string
-		summaryErr     error
-		citations      map[string][]string
-		newSlugs       []newSlugFromCitation
-		batchCount     int
+		summaryContent     string
+		summaryMergeRounds int
+		summaryErr         error
+		citations          map[string][]string
+		newSlugs           []newSlugFromCitation
+		batchCount         int
 	)
 
 	// Both calls run in parallel goroutines under the same wikiSpan
 	// parent — their subspans will visually overlap in the trace view,
 	// which correctly reflects their wall-clock concurrency.
 	summarySpan := s.tracker().BeginSubSpan(ctx, wikiSpan, "postprocess.wiki.summary", types.SpanKindSubSpan, types.JSONMap{
-		"content_chars":   utf8.RuneCountInString(content),
-		"extracted_slugs": len(summaryExtractedPages),
+		"content_chars":    rawRuneCount,
+		"content_segments": len(segments),
+		"extracted_slugs":  len(summaryExtractedPages),
 	})
 	var classifySpan *Span
 	if !pass0Failed {
@@ -1805,19 +1871,19 @@ func (s *wikiIngestService) mapOneDocument(
 	wg.Add(2)
 	go func() {
 		defer wg.Done()
-		summaryContent, summaryErr = s.generateWithTemplate(ctx, chatModel, agent.WikiSummaryPrompt, map[string]string{
-			"Content":            content,
-			"Language":           lang,
-			"ExtractedSlugs":     slugListing,
-			"CustomInstructions": batchCtx.ContentInstructions,
-			"InstructionScope":   "wiki_content",
-		})
+		summaryContent, summaryMergeRounds, summaryErr = s.generateDocumentSummary(
+			ctx, chatModel, segments, lang, slugListing, batchCtx,
+		)
 		if summaryErr != nil {
-			s.tracker().FailSpan(ctx, summarySpan, "SUMMARY_FAILED", summaryErr.Error(), summaryErr)
+			cleanup, stop := wikiIngestCleanupContext(ctx)
+			defer stop()
+			s.tracker().FailSpan(cleanup, summarySpan, "SUMMARY_FAILED", summaryErr.Error(), summaryErr)
 		} else {
 			sumLine, sumBody := splitSummaryLine(summaryContent)
 			s.tracker().EndSpan(ctx, summarySpan, types.JSONMap{
 				"chars":        utf8.RuneCountInString(summaryContent),
+				"segments":     len(segments),
+				"merge_rounds": summaryMergeRounds,
 				"summary_line": previewText(sumLine, 160),
 				"body_preview": previewText(sumBody, 320),
 			})
@@ -1836,6 +1902,12 @@ func (s *wikiIngestService) mapOneDocument(
 		citations, newSlugs, batchCount = s.classifyChunkCitations(
 			ctx, chatModel, candidatesXML, wikiCitationChunks(chunks), lang, batchCtx,
 		)
+		if err := ctx.Err(); err != nil {
+			cleanup, stop := wikiIngestCleanupContext(ctx)
+			defer stop()
+			s.tracker().FailSpan(cleanup, classifySpan, "CLASSIFY_INTERRUPTED", err.Error(), err)
+			return
+		}
 		s.tracker().EndSpan(ctx, classifySpan, types.JSONMap{
 			"cited_slugs":      len(citations),
 			"new_slugs":        len(newSlugs),
@@ -1845,6 +1917,14 @@ func (s *wikiIngestService) mapOneDocument(
 		})
 	}()
 	wg.Wait()
+	// Citation classification is best effort on provider errors. A cancelled
+	// batch, however, must never freeze a partial set of citations as final.
+	if err := ctx.Err(); err != nil {
+		cleanup, cancel := wikiIngestCleanupContext(ctx)
+		defer cancel()
+		s.tracker().FailSpan(cleanup, wikiSpan, "MAP_INTERRUPTED", err.Error(), err)
+		return nil, nil, err
+	}
 
 	// Merge citations back into the item structs (non-failing; items without
 	// citations simply keep their Description+Details fallback).
@@ -2070,20 +2150,23 @@ func (s *wikiIngestService) mapOneDocument(
 	// "wiki processing for this knowledge" time the user sees in the
 	// trace viewer, not just the LLM extraction slice.
 	mapStats := types.JSONMap{
-		"doc_title":        previewText(docTitle, 120),
-		"chunks":           len(chunks),
-		"candidate_slugs":  len(slugItems),
-		"cited_chunks":     len(citedChunkSet),
-		"uncited_slugs":    uncited,
-		"new_slugs":        len(newSlugs),
-		"updates":          len(updates),
-		"reparse_slugs":    reparseOverlap,
-		"preserved_slugs":  preservedCount,
-		"extracted_pages":  len(extractedPages),
-		"summary_chars":    utf8.RuneCountInString(docSummary),
-		"pass0_fallback":   pass0Failed,
-		"classify_batches": batchCount,
-		"summary_preview":  previewText(docSummaryLine, 160),
+		"doc_title":            previewText(docTitle, 120),
+		"chunks":               len(chunks),
+		"content_raw_chars":    rawRuneCount,
+		"content_segments":     len(segments),
+		"summary_merge_rounds": summaryMergeRounds,
+		"candidate_slugs":      len(slugItems),
+		"cited_chunks":         len(citedChunkSet),
+		"uncited_slugs":        uncited,
+		"new_slugs":            len(newSlugs),
+		"updates":              len(updates),
+		"reparse_slugs":        reparseOverlap,
+		"preserved_slugs":      preservedCount,
+		"extracted_pages":      len(extractedPages),
+		"summary_chars":        utf8.RuneCountInString(docSummary),
+		"pass0_fallback":       pass0Failed,
+		"classify_batches":     batchCount,
+		"summary_preview":      previewText(docSummaryLine, 160),
 	}
 
 	return &docIngestResult{
@@ -2100,46 +2183,39 @@ func (s *wikiIngestService) extractEntitiesAndConceptsNoUpsert(
 	ctx context.Context,
 	chatModel chat.Chat,
 	kbID string,
-	content, lang string,
+	segments []string,
+	lang string,
 	oldPageSlugs map[string]bool,
 	batchCtx *WikiBatchContext,
 ) ([]extractedItem, []extractedItem, map[string]extractedItem, error) {
-	// Only entity/* and concept/* slugs are relevant for LLM slug-continuity —
-	// summary slugs are code-generated from the knowledge ID and never appear
-	// in the extraction output, so including them just wastes tokens and risks
-	// confusing the model.
-	var prevSlugsText string
-	if len(oldPageSlugs) > 0 {
-		var sb strings.Builder
-		for slug := range oldPageSlugs {
-			if !strings.HasPrefix(slug, "entity/") && !strings.HasPrefix(slug, "concept/") {
-				continue
+	prevSlugsText := formatPreviousSlugs(oldPageSlugs)
+	extractionInstructions := ""
+	if batchCtx != nil {
+		extractionInstructions = batchCtx.ExtractionInstructions
+	}
+
+	entities, concepts, err := s.extractCombinedAcrossSegments(
+		ctx, segments, oldPageSlugs, true,
+		func(callCtx context.Context, segContent string) (string, error) {
+			raw, callErr := s.generateWithTemplate(
+				callCtx, chatModel, agent.WikiKnowledgeExtractPrompt,
+				map[string]string{
+					"Content":            segContent,
+					"Language":           lang,
+					"PreviousSlugs":      prevSlugsText,
+					"CustomInstructions": extractionInstructions,
+					"InstructionScope":   "wiki_extraction",
+				},
+			)
+			if callErr != nil {
+				return "", fmt.Errorf("combined extraction failed: %w", callErr)
 			}
-			fmt.Fprintf(&sb, "- %s\n", slug)
-		}
-		prevSlugsText = sb.String()
-	}
-	if prevSlugsText == "" {
-		prevSlugsText = "(none — this is a new document)"
-	}
-
-	extractionJSON, err := s.generateWithTemplate(ctx, chatModel, agent.WikiKnowledgeExtractPrompt, map[string]string{
-		"Content":            content,
-		"Language":           lang,
-		"PreviousSlugs":      prevSlugsText,
-		"CustomInstructions": batchCtx.ExtractionInstructions,
-		"InstructionScope":   "wiki_extraction",
-	})
+			return raw, nil
+		},
+		nil,
+	)
 	if err != nil {
-		return nil, nil, nil, fmt.Errorf("combined extraction failed: %w", err)
-	}
-
-	extractionJSON = cleanLLMJSON(extractionJSON)
-
-	var result combinedExtraction
-	if err := json.Unmarshal([]byte(extractionJSON), &result); err != nil {
-		logger.Warnf(ctx, "wiki ingest: failed to parse combined extraction JSON: %v\nRaw: %s", err, extractionJSON)
-		return nil, nil, nil, fmt.Errorf("parse combined extraction JSON: %w", err)
+		return nil, nil, nil, err
 	}
 
 	// Dedup pre-filter is dispatched against the wiki page repo via
@@ -2147,23 +2223,23 @@ func (s *wikiIngestService) extractEntitiesAndConceptsNoUpsert(
 	// lands the dedup pre-filter degrades to "no dedup" which is the
 	// safe default — the LLM merge call simply doesn't get a candidate
 	// list and the items pass through unchanged.
-	result.Entities, result.Concepts = s.deduplicateExtractedBatch(
-		ctx, chatModel, kbID, result.Entities, result.Concepts, batchCtx,
+	entities, concepts = s.deduplicateExtractedBatch(
+		ctx, chatModel, kbID, entities, concepts, batchCtx,
 	)
 
-	slugItems := make(map[string]extractedItem)
-	for _, item := range result.Entities {
+	slugItems := make(map[string]extractedItem, len(entities)+len(concepts))
+	for _, item := range entities {
 		if item.Slug != "" && item.Name != "" {
 			slugItems[item.Slug] = item
 		}
 	}
-	for _, item := range result.Concepts {
+	for _, item := range concepts {
 		if item.Slug != "" && item.Name != "" {
 			slugItems[item.Slug] = item
 		}
 	}
 
-	return result.Entities, result.Concepts, slugItems, nil
+	return entities, concepts, slugItems, nil
 }
 
 // resolveSlugUpdateLanguage picks the language the editor prompt should write
@@ -2424,8 +2500,70 @@ func (s *wikiIngestService) reduceSlugUpdatesOnce(
 
 	if summaryUpdate != nil {
 		page.Title = summaryUpdate.DocTitle + " - Summary"
-		page.Content = summaryUpdate.SummaryBody
-		page.Summary = summaryUpdate.SummaryLine
+		body, line := summaryUpdate.SummaryBody, summaryUpdate.SummaryLine
+		if correcting, _ := ctx.Value(wikiCorrectionKey{}).(bool); exists && correcting {
+			// The frozen candidate already failed the row guard. Reconcile it
+			// with the current snapshot instead of replaying the same write.
+			instructions := ""
+			var titles map[string]string
+			slugSet := make(map[string]struct{}, len(page.OutLinks))
+			var slugList []string
+			addSlug := func(target string) {
+				if target == "" {
+					return
+				}
+				if _, ok := slugSet[target]; !ok {
+					slugSet[target] = struct{}{}
+					slugList = append(slugList, target)
+				}
+			}
+			for _, outSlug := range page.OutLinks {
+				addSlug(outSlug)
+			}
+			for _, outSlug := range wikiOutLinks(body) {
+				addSlug(outSlug)
+			}
+			if batchCtx != nil {
+				instructions = batchCtx.ContentInstructions
+				if len(slugList) > 0 {
+					titles = batchCtx.SlugTitleMany(ctx, slugList)
+				}
+			}
+			slugHandles := newWikiSlugHandles()
+			var relatedSlugs strings.Builder
+			for _, outSlug := range slugList {
+				handle := slugHandles.handle(outSlug)
+				title := titles[outSlug]
+				if title == "" {
+					title = outSlug
+				}
+				fmt.Fprintf(&relatedSlugs, "- %s (%s)\n", handle, title)
+			}
+			existingContent := slugHandles.encodeContent(stripWikiInlineChunkCitations(page.Content), slugSet)
+			newContent := slugHandles.encodeContent(stripWikiInlineChunkCitations(body), slugSet)
+			inputs := map[string]string{
+				"PageSlug": slug, "PageTitle": page.Title, "PageType": types.WikiPageTypeSummary,
+				"ExistingContent": existingContent, "HasAdditions": "1", "NewContent": newContent,
+				"AvailableSlugs":     relatedSlugs.String(),
+				"Language":           resolveSlugUpdateLanguage(ctx, updates),
+				"CustomInstructions": instructions, "InstructionScope": "wiki_content",
+			}
+			repaired, repairErr := s.generateWithTemplate(ctx, chatModel, agent.WikiPageModifyUserPrompt, inputs)
+			if repairErr != nil {
+				return false, affectedType, true, false, repairErr
+			}
+			repaired = slugHandles.decodeContent(repaired)
+			repairedLine, repairedBody := splitSummaryLine(repaired)
+			if strings.TrimSpace(repairedBody) == "" {
+				return false, affectedType, true, false, errWikiRewriteQuality
+			}
+			body = repairedBody
+			if repairedLine != "" {
+				line = repairedLine
+			}
+		}
+		page.Content = body
+		page.Summary = line
 		page.PageType = types.WikiPageTypeSummary
 		page.SourceRefs = appendUnique(page.SourceRefs, summaryUpdate.SourceRef)
 		// Summary pages don't carry chunk-level citations (they are document-
@@ -2450,6 +2588,18 @@ func (s *wikiIngestService) reduceSlugUpdatesOnce(
 			updateDeferred, err = s.createWikiPageOrUpdate(ctx, ctx, page)
 		}
 		return changed, affectedType, false, updateDeferred, err
+	}
+
+	canWriteSections := types.WikiPageProgressCommitFromContext(ctx) != nil &&
+		(len(additions) > 0 || len(retracts) > 0) &&
+		(page.ContributionVersion > 0 || !exists ||
+			page.PageType == types.WikiPageTypeEntity || page.PageType == types.WikiPageTypeConcept)
+	writeSections := func() (bool, string, bool, bool, error) {
+		writeErr := s.writeWikiSourceSections(ctx, page, exists, updates, retracts, additions, batchCtx)
+		return writeErr == nil, affectedType, len(additions) > 0 && writeErr != nil, false, writeErr
+	}
+	if canWriteSections && wikiNeedsSourceSections(page, additions) {
+		return writeSections()
 	}
 
 	var remainingSourcesContent strings.Builder
@@ -2664,6 +2814,12 @@ func (s *wikiIngestService) reduceSlugUpdatesOnce(
 
 		if ctx.Err() != nil {
 			return false, "", false, false, ctx.Err()
+		}
+
+		// Account for all five rendered inputs, including continuation history.
+		// A context overflow needs a different representation, never a replay.
+		if canWriteSections && wikiRewriteTooLarge(err) {
+			return writeSections()
 		}
 
 		// 持久回执不能把模型失败或空输出当作已完成，否则重启后将永远跳过此页。

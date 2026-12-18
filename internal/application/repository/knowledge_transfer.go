@@ -2,6 +2,7 @@ package repository
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"time"
 
@@ -9,6 +10,9 @@ import (
 	"github.com/Tencent/WeKnora/internal/types"
 	"gorm.io/gorm"
 )
+
+// ErrKnowledgeTransferConflict indicates the CAS row precondition did not match.
+var ErrKnowledgeTransferConflict = errors.New("knowledge changed during transfer")
 
 // UpdateKnowledgeForTransfer is a compare-and-swap checkpoint. Full-row Save
 // could resurrect a deleted document or overwrite a concurrently moved row.
@@ -54,7 +58,7 @@ func (r *knowledgeRepository) UpdateKnowledgeForTransfer(ctx context.Context, be
 			return result.Error
 		}
 		if result.RowsAffected != 1 {
-			return fmt.Errorf("knowledge changed during transfer")
+			return ErrKnowledgeTransferConflict
 		}
 		delta := after.StorageSize - before.StorageSize
 		if delta != 0 {

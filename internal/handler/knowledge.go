@@ -2697,7 +2697,7 @@ func (h *KnowledgeHandler) UpdateManualKnowledge(c *gin.Context) {
 
 // ReparseKnowledgeRequest is the optional body of POST /knowledge/{id}/reparse.
 type ReparseKnowledgeRequest struct {
-	// ProcessConfig overrides the processing options stored at upload time.
+	// ProcessConfig replaces document overrides. An empty object resets to current knowledge base settings.
 	ProcessConfig *types.KnowledgeProcessOverrides `json:"process_config"`
 }
 
@@ -2708,7 +2708,7 @@ type ReparseKnowledgeRequest struct {
 // @Accept       json
 // @Produce      json
 // @Param        id    path  string                   true   "知识ID"  extensions(x-agent=knowledge_id)
-// @Param        body  body  ReparseKnowledgeRequest  false  "可选；不传则沿用上传时的处理配置"
+// @Param        body  body  ReparseKnowledgeRequest  false  "默认使用当前知识库配置和文档覆盖项，传 process_config 空对象可重置覆盖项"
 // @Success      200  {object}  handler.DataMessageResponse{data=types.Knowledge}  "重新解析任务已提交"
 // @Failure      400  {object}  errors.AppError  "请求参数错误"
 // @Failure      403  {object}  errors.AppError  "权限不足"
@@ -2743,8 +2743,7 @@ func (h *KnowledgeHandler) ReparseKnowledge(c *gin.Context) {
 		return
 	}
 
-	// Optional per-reparse parse config override. Empty body keeps the
-	// overrides stored at upload time.
+	// An omitted process_config retains individual document choices.
 	var processOverrides *types.KnowledgeProcessOverrides
 	if c.Request.ContentLength != 0 {
 		var req ReparseKnowledgeRequest
@@ -3584,7 +3583,7 @@ func (h *KnowledgeHandler) BatchReparseKnowledge(c *gin.Context) {
 		return
 	}
 
-	_, kbID, effectiveTenantID, permission, err := h.validateKnowledgeBaseWriteAccessWithKBID(c, req.KBID)
+	kb, kbID, effectiveTenantID, permission, err := h.validateKnowledgeBaseWriteAccessWithKBID(c, req.KBID)
 	if err != nil {
 		c.Error(err)
 		return
@@ -3620,6 +3619,13 @@ func (h *KnowledgeHandler) BatchReparseKnowledge(c *gin.Context) {
 					secutils.SanitizeForLog(k.ID), secutils.SanitizeForLog(kbID))))
 			return
 		}
+	}
+
+	// Reject invalid shared options before enqueue. Each document's worker
+	// still checks its own file-type requirements.
+	if err := service.ValidateProcessOverrides(ctx, kb, req.ProcessConfig, nil); err != nil {
+		_ = c.Error(err)
+		return
 	}
 
 	allowed, err := documentaclnative.CheckBatchIDs(ctx, kbID, ids)

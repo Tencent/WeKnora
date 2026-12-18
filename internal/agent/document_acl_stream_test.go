@@ -73,7 +73,7 @@ func TestAgentStreamDocumentACLRevocationStopsOutput(t *testing.T) {
 			messages := []chat.Message{{Role: "user", Content: "Fixture question"}}
 			var err error
 			if synthesis {
-				err = engine.handleMaxIterations(t.Context(), "Fixture question", state, "fixture-session", messages)
+				err = engine.synthesizeFinalAnswer(t.Context(), "Fixture question", state, "fixture-session", messages)
 			} else {
 				_, err = engine.callLLMWithRetry(
 					t.Context(),

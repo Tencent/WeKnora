@@ -5,6 +5,7 @@ import type { KnowledgeProcessOverrides } from '@/types/knowledgeProcess'
 export type UploadConfirmMode = 'file' | 'url' | 'manual' | 'reparse'
 
 export interface UploadConfirmManualSource {
+  processOverrides?: KnowledgeProcessOverrides | null
   kbId: string
   knowledgeId?: string
   title: string
@@ -20,7 +21,7 @@ export interface UploadConfirmReparseSource {
 }
 
 export interface UploadConfirmResult {
-  processConfig: KnowledgeProcessOverrides
+  processConfig?: KnowledgeProcessOverrides
   canManageDocumentACL?: boolean
   documentACL?: { mode: 'restricted'; subjects: ACLSubject[] }
   mode: UploadConfirmMode
@@ -74,6 +75,8 @@ export const useUploadConfirmStore = defineStore('uploadConfirm', {
 
   actions: {
     open(options: OpenUploadConfirmOptions): Promise<UploadConfirmResult> {
+      // A late document lookup must not replace the visible form and its pending callback.
+      if (this.visible) return Promise.reject(new Error('Upload confirmation already open'))
       return new Promise((resolve, reject) => {
         this.visible = true
         this.mode = options.mode

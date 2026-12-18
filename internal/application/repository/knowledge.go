@@ -182,8 +182,6 @@ func applyKnowledgeListFilter(query *gorm.DB, filter types.KnowledgeListFilter) 
 			"%"+escaped+"%", likeEscapeChar, "%"+escaped+"%", likeEscapeChar,
 		)
 	}
-	// FileType and Source share the same special-case routing onto `type` for
-	// the "manual" / "url" values, so callers can pick either control.
 	applyTypeOrFileType := func(q *gorm.DB, val string) *gorm.DB {
 		switch val {
 		case "":
@@ -197,7 +195,9 @@ func applyKnowledgeListFilter(query *gorm.DB, filter types.KnowledgeListFilter) 
 	query = applyTypeOrFileType(query, filter.FileType)
 	if filter.Source != "" {
 		switch filter.Source {
-		case "manual", "url":
+		case "url":
+			query = query.Where("type IN ?", []string{"url", "file_url"})
+		case "manual":
 			query = query.Where("type = ?", filter.Source)
 		default:
 			query = query.Where("channel = ?", filter.Source)
@@ -791,6 +791,12 @@ func (r *knowledgeRepository) FinalizeSubtask(
 				return nil
 			}
 		}
+		if attempt <= 0 {
+			valid, err := lockDeliveryAttempt(tx, id, attempt)
+			if err != nil || !valid {
+				return err
+			}
+		}
 		var err error
 		promoted, err = finalizeSubtask(tx, id)
 		return err
@@ -870,42 +876,47 @@ func finalizeSubtask(db *gorm.DB, id string) (bool, error) {
 // and post-process starting will NOT get hijacked into finalizing.
 // Returns whether the transition happened.
 func (r *knowledgeRepository) SetFinalizing(
-	ctx context.Context, id string, expectedSubtasks int,
+	ctx context.Context, id string, expectedSubtasks, attempt int,
 ) (bool, error) {
 	if expectedSubtasks < 0 {
 		expectedSubtasks = 0
 	}
 	now := time.Now().UTC()
-	res := r.db.WithContext(ctx).Model(&types.Knowledge{}).
-		Where("id = ? AND parse_status = ?", id, types.ParseStatusProcessing).
-		Updates(map[string]interface{}{
-			"parse_status":           types.ParseStatusFinalizing,
-			"pending_subtasks_count": expectedSubtasks,
-			"error_message":          "",
-			"updated_at":             now,
-		})
-	if res.Error != nil {
-		return false, res.Error
-	}
-	return res.RowsAffected > 0, nil
+	return commitPostProcess(r.db.WithContext(ctx), id, attempt, func(tx *gorm.DB) (bool, error) {
+		res := tx.Model(&types.Knowledge{}).
+			Where("id = ? AND parse_status = ?", id, types.ParseStatusProcessing).
+			Updates(map[string]interface{}{
+				"parse_status":           types.ParseStatusFinalizing,
+				"pending_subtasks_count": expectedSubtasks,
+				"error_message":          "",
+				"updated_at":             now,
+			})
+		return res.RowsAffected > 0, res.Error
+	})
 }
 
 // CompleteProcessingWithoutSubtasks is the zero-enrichment counterpart of
 // SetFinalizing. Keep the state check and completion fields in one write so a
 // concurrent cancel/delete or duplicate delivery cannot be overwritten.
-func (r *knowledgeRepository) CompleteProcessingWithoutSubtasks(ctx context.Context, id string) (bool, error) {
+func (r *knowledgeRepository) CompleteProcessingWithoutSubtasks(
+	ctx context.Context,
+	id string,
+	attempt int,
+) (bool, error) {
 	now := time.Now().UTC()
-	res := r.db.WithContext(ctx).Model(&types.Knowledge{}).
-		Where("id = ? AND parse_status = ?", id, types.ParseStatusProcessing).
-		Updates(map[string]interface{}{
-			"parse_status":           types.ParseStatusCompleted,
-			"summary_status":         types.SummaryStatusNone,
-			"pending_subtasks_count": 0,
-			"error_message":          "",
-			"processed_at":           now,
-			"updated_at":             now,
-		})
-	return res.RowsAffected > 0, res.Error
+	return commitPostProcess(r.db.WithContext(ctx), id, attempt, func(tx *gorm.DB) (bool, error) {
+		res := tx.Model(&types.Knowledge{}).
+			Where("id = ? AND parse_status = ?", id, types.ParseStatusProcessing).
+			Updates(map[string]interface{}{
+				"parse_status":           types.ParseStatusCompleted,
+				"summary_status":         types.SummaryStatusNone,
+				"pending_subtasks_count": 0,
+				"error_message":          "",
+				"processed_at":           now,
+				"updated_at":             now,
+			})
+		return res.RowsAffected > 0, res.Error
+	})
 }
 
 // CountKnowledgeByKnowledgeBaseID counts the number of knowledge items in a knowledge base

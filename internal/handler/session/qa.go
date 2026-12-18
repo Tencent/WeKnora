@@ -809,6 +809,7 @@ func (h *Handler) setupSSEStream(reqCtx *qaRequestContext, generateTitle bool, m
 	// Attachment analysis and title generation run before the QA service.
 	// Give all asynchronous work the same business conversation identity.
 	baseCtx = types.WithSessionID(baseCtx, reqCtx.session.ID)
+	baseCtx = types.WithModelAgent(baseCtx, reqCtx.customAgent)
 
 	// An agent that opted out of long-term memory has to be opted out of the
 	// write path too, not just recall. The two run from different contexts:

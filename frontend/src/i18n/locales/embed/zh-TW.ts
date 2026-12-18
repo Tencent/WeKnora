@@ -957,6 +957,7 @@ export default {
     "channelWeb": "網頁端",
     "channelWechat": "微信",
     "channelWecom": "企業微信",
+    "channelWecomDrive": "企業微信微盤",
     "urlSource": "來源網址"
   },
   "knowledgeEditor": {
@@ -966,6 +967,7 @@ export default {
       "filterEntity": "實體",
       "filterSummary": "摘要",
       "filterSynthesis": "綜合",
+      "sources": "來源文件",
       "version": "v{ver}",
       "viewInGraph": "在圖譜中查看"
     }
@@ -985,6 +987,7 @@ export default {
     "browserAction": "瀏覽器操作",
     "capabilitiesTitle": "智慧代理可以",
     "captureScreenshot": "截取網頁畫面",
+    "checkExtension": "檢查並更新擴充功能",
     "clickPage": "點擊元素",
     "closeTab": "關閉分頁",
     "commandBusy": "上一條瀏覽器操作尚未結束，請等待完成後繼續。",

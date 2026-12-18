@@ -554,6 +554,7 @@ func (r *wikiPageRepository) withWikiPageProgressWrite(
 		return types.ErrWikiProgressClaimLost
 	}
 	originalVersion := page.Version
+	originalContributionVersion := page.ContributionVersion
 	originalSnapshot := page.ProgressSnapshot
 	originalInLinks := page.InLinks
 	err := r.db.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
@@ -592,7 +593,16 @@ func (r *wikiPageRepository) withWikiPageProgressWrite(
 			page.InLinks = append(types.StringArray{}, previous.InLinks...)
 			oldLinks = append(types.StringArray{}, previous.OutLinks...)
 		}
+		if len(commit.Contributions) > 0 {
+			if err := prepareWikiContributions(tx, page, claims, commit.Contributions); err != nil {
+				return err
+			}
+			page.ContributionVersion++
+		}
 		if err := write(tx); err != nil {
+			return err
+		}
+		if err := writeWikiContributions(tx, page.ID, commit.Contributions); err != nil {
 			return err
 		}
 		if err := markWikiPagesApplied(tx, claims, commit.Slug, types.WikiIngestPageProgress{
@@ -605,6 +615,7 @@ func (r *wikiPageRepository) withWikiPageProgressWrite(
 	})
 	if err != nil {
 		page.Version = originalVersion
+		page.ContributionVersion = originalContributionVersion
 		page.ProgressSnapshot = originalSnapshot
 		page.InLinks = originalInLinks
 	}

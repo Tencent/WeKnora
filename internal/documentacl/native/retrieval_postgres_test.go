@@ -94,6 +94,8 @@ func TestAssembledPostgresVectorAndBM25(t *testing.T) {
 		 FROM generate_series(1,1000) n`,
 		`CREATE INDEX idx_embeddings_embedding_3 ` +
 			`ON embeddings USING hnsw ((embedding::halfvec(3)) halfvec_cosine_ops) WHERE dimension=3`,
+		`CREATE TABLE chunks (id text PRIMARY KEY, deleted_at timestamptz)`,
+		`INSERT INTO chunks (id) SELECT chunk_id FROM embeddings`,
 		`ANALYZE embeddings`,
 		`SET LOCAL enable_seqscan=off; SET LOCAL hnsw.max_scan_tuples=1`,
 	} {
@@ -222,6 +224,7 @@ func TestAssembledPostgresVectorAndBM25(t *testing.T) {
 	// cannot enumerate all candidates. Only one inherited document has a vector.
 	if err := tx.Exec(`INSERT INTO knowledges (id,tenant_id,knowledge_base_id)
 		SELECT 'native-inherited-' || n,1,'native-kb' FROM generate_series(1,300) n;
+		INSERT INTO chunks (id) VALUES ('i');
 		INSERT INTO embeddings(source_id,source_type,chunk_id,knowledge_id,knowledge_base_id,` +
 		`content,dimension,embedding,is_enabled)
 		VALUES ('inherited',0,'i','native-inherited-300','native-kb','ubuntu inherited fixture',` +

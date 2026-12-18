@@ -304,7 +304,7 @@ func TestCloseClientForPrincipalKeepsOtherPrincipalsCallsRunning(t *testing.T) {
 
 	callDone := make(chan error, 1)
 	go func() {
-		_, err := bobConn.CallTool(context.Background(), "slow", nil)
+		_, err := bobConn.CallTool(context.Background(), "slow", nil, nil)
 		callDone <- err
 	}()
 	select {
@@ -337,13 +337,13 @@ func TestCachedOAuthConnectionSendsTheCurrentToken(t *testing.T) {
 	live.saveToken(t, bob, "access-bob")
 	bobConn := live.connectAs(t, bob)
 
-	_, err := bobConn.CallTool(context.Background(), "echo", nil)
+	_, err := bobConn.CallTool(context.Background(), "echo", nil, nil)
 	require.NoError(t, err)
 	require.Equal(t, "Bearer access-bob", live.lastCallAuth())
 
 	live.saveToken(t, bob, "access-bob-rotated")
 	require.Same(t, bobConn, live.connectAs(t, bob))
-	_, err = bobConn.CallTool(context.Background(), "echo", nil)
+	_, err = bobConn.CallTool(context.Background(), "echo", nil, nil)
 	require.NoError(t, err)
 	require.Equal(t, "Bearer access-bob-rotated", live.lastCallAuth())
 }

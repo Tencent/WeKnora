@@ -957,6 +957,7 @@ export default {
     "channelWeb": "Web",
     "channelWechat": "WeChat",
     "channelWecom": "WeCom",
+    "channelWecomDrive": "WeCom Drive",
     "urlSource": "Source URL"
   },
   "knowledgeEditor": {
@@ -966,6 +967,7 @@ export default {
       "filterEntity": "Entities",
       "filterSummary": "Summaries",
       "filterSynthesis": "Synthesis",
+      "sources": "Source documents",
       "version": "v{ver}",
       "viewInGraph": "View in Graph"
     }
@@ -985,6 +987,7 @@ export default {
     "browserAction": "Browser action",
     "capabilitiesTitle": "Your agent can",
     "captureScreenshot": "Capture screenshot",
+    "checkExtension": "Check for extension updates",
     "clickPage": "Click element",
     "closeTab": "Close tab",
     "commandBusy": "The previous browser command is still running. Wait before continuing.",

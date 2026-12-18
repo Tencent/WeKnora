@@ -90,7 +90,7 @@ func TestFinalizeSubtaskFencesParseAttempt(t *testing.T) {
 				t.Run(tc.name, func(t *testing.T) {
 					id := seedFinalizerKnowledge(t, db)
 					repo := NewKnowledgeRepository(db)
-					seeded, err := repo.SetFinalizing(context.Background(), id, tc.slots)
+					seeded, err := repo.SetFinalizing(context.Background(), id, tc.slots, 0)
 					require.NoError(t, err)
 					require.True(t, seeded)
 					if tc.latest > 0 {
@@ -153,7 +153,7 @@ func TestFinalizeSubtaskAttemptCheckSerializesWithNewSeedPostgres(t *testing.T) 
 	defer func() { require.NoError(t, sqlWriter.Close()) }()
 	seeded := make(chan error, 1)
 	go func() {
-		ok, err := NewKnowledgeRepository(writer).SetFinalizing(ctx, id, 2)
+		ok, err := NewKnowledgeRepository(writer).SetFinalizing(ctx, id, 2, 0)
 		if err == nil && !ok {
 			err = fmt.Errorf("new parse was not seeded")
 		}
@@ -189,11 +189,13 @@ func TestFinalizeSubtaskAttemptCheckSerializesWithNewSeedPostgres(t *testing.T) 
 }
 
 func TestFinalizeSubtaskAttemptLookupFailureDoesNotRelease(t *testing.T) {
-	db := setupKnowledgeTestDB(t) // No spans table: simulate a failed ownership read.
+	db := setupKnowledgeTestDB(t)
 	id := insertProcessingKnowledge(t, db)
 	repo := NewKnowledgeRepository(db)
-	_, err := repo.SetFinalizing(context.Background(), id, 2)
+	_, err := repo.SetFinalizing(context.Background(), id, 2, 0)
 	require.NoError(t, err)
+	// Simulate an ownership read failure after the slots were allocated.
+	require.NoError(t, db.Migrator().DropTable(&types.KnowledgeProcessingSpan{}))
 	_, _, err = repo.FinalizeSubtask(context.Background(), id, 1)
 	require.Error(t, err)
 	var count int

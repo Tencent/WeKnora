@@ -642,6 +642,26 @@ export default {
       addProject: '프로젝트 추가',
       projectRequired: 'GitLab 프로젝트를 하나 이상 추가하세요'
     },
+    wecomDrive: {
+      botId: 'Bot ID',
+      botSecret: 'Secret',
+      setup: 'WeCom의 업무 공간 → 스마트 봇 → 봇 만들기 → 수동 만들기에서 API 모드와 지속 연결을 선택하고 Bot ID와 Secret을 확인하세요.',
+      authorization: '봇 편집 화면의 사용 가능한 권한 → 승인에서 드라이브 파일과 문서의 검색 및 내용 읽기 권한을 모두 활성화하세요. 조직에 따라 관리자 승인이 필요합니다. 권한이 만료되면 다시 승인하세요.',
+      permissionsGuide: '승인 방법 보기',
+      replaceHint: '봇 인증 정보를 교체하면 동기화할 항목을 다시 선택해야 합니다.',
+      scopeHint: '공간이나 폴더를 선택하면 나중에 추가되는 파일도 동기화됩니다. 이름을 클릭하면 내용을 볼 수 있습니다.',
+      searchPlaceholder: '드라이브 파일 및 온라인 문서 이름으로 검색',
+      rateLimited: '드라이브 요청이 너무 많습니다. 잠시 후 다시 시도해 주세요.',
+      search: '검색',
+      spaces: '드라이브 공간',
+      space: '공간',
+      folder: '폴더',
+      doc: '문서',
+      sheet: '스프레드시트',
+      smartsheet: '스마트 시트',
+      selectionRequired: '동기화할 항목을 하나 이상 선택하세요',
+      syncHint: '동기화 후에는 지식 베이스 권한이 적용됩니다. 드라이브에서 항목을 삭제하거나 권한을 변경해도 동기화된 콘텐츠가 자동으로 삭제되지 않습니다.'
+    },
     nextcloud: {
       baseUrl: 'Nextcloud URL',
       baseUrlHint: 'https://nextcloud.example.com/cloud 같은 설치 주소를 입력하세요. /remote.php/dav는 포함하지 않습니다. 사설 배포는 기존 SSRF_WHITELIST를 설정하세요.',
@@ -818,6 +838,7 @@ export default {
       cloudFolderLimitation: 'Confluence Cloud는 아직 스페이스 최상위 폴더 등 컨테이너 아래의 페이지를 여기에 나열할 수 없습니다. 스페이스 전체를 선택하면 함께 동기화됩니다.'
     },
     connectorDesc: {
+      wecom_drive: '기존 드라이브 공간, 폴더, 파일, 온라인 문서 및 스프레드시트 동기화',
       feishu: '페이슈 위키에서 문서, 스프레드시트, 파일 동기화',
       lark: 'Lark 위키에서 문서, 스프레드시트, 파일 동기화',
       feishu_drive: '페이슈 드라이브 폴더에서 문서, 스프레드시트, 파일 동기화',
@@ -833,6 +854,7 @@ export default {
       seafile: 'Seafile 라이브러리의 폴더와 파일 동기화'
     },
     connector: {
+      wecom_drive: 'WeCom 드라이브',
       feishu: '페이슈 (Feishu)',
       lark: 'Lark (Feishu 글로벌)',
       feishu_drive: '페이슈 드라이브',
@@ -919,6 +941,7 @@ export default {
       invalid_url: 'URL이 유효하지 않거나 보안 정책에 의해 차단되었습니다',
       invalid_json_content: 'JSON 파일 내용이 비어 있거나 형식이 올바르지 않습니다',
       storage_quota_exceeded: '스토리지 할당량을 초과했습니다',
+      wecom_drive_file_too_large: 'WeCom 드라이브 파일이 MAX_FILE_SIZE_MB 제한을 초과합니다.',
       nextcloud_permission_denied: 'Nextcloud 파일 접근이 거부되었습니다. 계정 권한을 확인하세요.',
       nextcloud_not_found: '목록 조회 후 Nextcloud 파일이 사라졌습니다. 다음 동기화에서 재시도합니다.',
       nextcloud_file_too_large: 'Nextcloud 파일이 MAX_FILE_SIZE_MB 제한을 초과합니다.',

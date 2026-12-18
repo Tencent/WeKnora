@@ -54,7 +54,7 @@ func testSSECallAfterIdle(t *testing.T, age time.Duration) {
 	callCtx, stop := context.WithTimeout(ctx, 2*time.Second)
 	defer stop()
 	start := time.Now()
-	result, err := c.CallTool(callCtx, "slow", map[string]interface{}{})
+	result, err := c.CallTool(callCtx, "slow", map[string]interface{}{}, nil)
 	t.Logf("connection_age=%s call_duration=%s executions=%d context_error=%v call_error=%v",
 		time.Since(connectedAt), time.Since(start), executions.Load(), callCtx.Err(), err)
 	require.NoError(t, err, "a 600 ms tool must fit its fresh 2 s call budget regardless of connection age")

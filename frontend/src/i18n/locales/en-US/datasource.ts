@@ -387,6 +387,26 @@ export default {
       addProject: 'Add project',
       projectRequired: 'Add at least one GitLab project'
     },
+    wecomDrive: {
+      botId: 'Bot ID',
+      botSecret: 'Secret',
+      setup: 'In WeCom, open Workbench → Smart Bots → Create bot → Create manually. Select API mode and use a persistent connection to get the Bot ID and Secret.',
+      authorization: 'Edit the bot and go to Available permissions → Authorize. Enable search and read access for both Drive files and documents. Some organizations require admin approval. Renew access when it expires.',
+      permissionsGuide: 'View authorization guide',
+      replaceHint: 'After replacing bot credentials, select what to sync again.',
+      scopeHint: 'Select a space or folder to sync its contents, including future additions. Click its name to browse.',
+      searchPlaceholder: 'Search Drive files and online documents by name',
+      rateLimited: 'WeCom Drive is rate limiting requests. Please try again later.',
+      search: 'Search',
+      spaces: 'Drive spaces',
+      space: 'Space',
+      folder: 'Folder',
+      doc: 'Document',
+      sheet: 'Spreadsheet',
+      smartsheet: 'Smart sheet',
+      selectionRequired: 'Select at least one item to sync',
+      syncHint: 'Knowledge base permissions govern access after sync. Deleting items or changing permissions in WeCom Drive does not automatically remove synced content.'
+    },
     nextcloud: {
       baseUrl: 'Nextcloud URL',
       baseUrlHint: 'Installation URL, for example https://nextcloud.example.com/cloud, without /remote.php/dav. Private deployments must use the existing SSRF_WHITELIST.',
@@ -476,6 +496,7 @@ export default {
       docsFailedSummary: '{n} document(s) failed to sync'
     },
     connector: {
+      wecom_drive: 'WeCom Drive',
       feishu: 'Feishu',
       lark: 'Lark',
       feishu_drive: 'Feishu Drive',
@@ -491,6 +512,7 @@ export default {
       seafile: 'Seafile'
     },
     connectorDesc: {
+      wecom_drive: 'Sync WeCom Drive spaces, folders, files, online documents, and spreadsheets',
       feishu: 'Sync documents, spreadsheets and files from Feishu Wiki',
       lark: 'Sync documents, spreadsheets and files from Lark Wiki (Feishu international)',
       feishu_drive: 'Sync documents, spreadsheets and files from a Feishu Drive folder',
@@ -655,6 +677,7 @@ export default {
       invalid_url: 'Invalid or unsafe URL',
       invalid_json_content: 'Invalid or empty JSON file content',
       storage_quota_exceeded: 'Storage quota exceeded',
+      wecom_drive_file_too_large: 'The WeCom Drive file exceeds MAX_FILE_SIZE_MB.',
       nextcloud_permission_denied: 'Access to the Nextcloud file was denied; check account permissions.',
       nextcloud_not_found: 'The Nextcloud file disappeared after listing; the next sync retries it.',
       nextcloud_file_too_large: 'The Nextcloud file exceeds MAX_FILE_SIZE_MB.',

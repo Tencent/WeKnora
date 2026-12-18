@@ -147,6 +147,8 @@ type AgentQueryData struct {
 
 // AgentCompleteData represents agent completion event data
 type AgentCompleteData struct {
+	// Internal outcome for automation, independent of the visible final answer.
+	ToolLoopStop types.ToolLoopStopReason `json:"-"`
 	// Artifacts contains runtime-delivered child files (types.MessageArtifacts).
 	// Internal only: stream handlers publish sanitized metadata after persistence.
 	Artifacts interface{} `json:"-"`

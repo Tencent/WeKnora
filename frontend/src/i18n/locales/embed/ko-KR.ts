@@ -957,6 +957,7 @@ export default {
     "channelWeb": "웹",
     "channelWechat": "WeChat",
     "channelWecom": "WeCom",
+    "channelWecomDrive": "WeCom 드라이브",
     "urlSource": "원본 URL"
   },
   "knowledgeEditor": {
@@ -966,6 +967,7 @@ export default {
       "filterEntity": "엔티티",
       "filterSummary": "요약",
       "filterSynthesis": "종합",
+      "sources": "원본 문서",
       "version": "v{ver}",
       "viewInGraph": "그래프에서 보기"
     }
@@ -985,6 +987,7 @@ export default {
     "browserAction": "브라우저 작업",
     "capabilitiesTitle": "에이전트가 할 수 있는 작업",
     "captureScreenshot": "스크린샷 캡처",
+    "checkExtension": "확장 프로그램 업데이트 확인",
     "clickPage": "요소 클릭",
     "closeTab": "탭 닫기",
     "commandBusy": "이전 작업이 실행 중입니다. 완료될 때까지 기다려 주세요.",
