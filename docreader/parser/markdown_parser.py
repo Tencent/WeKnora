@@ -35,6 +35,13 @@ _ESCAPE_OR_PIPE = re.compile(r"\\.|\|", re.DOTALL)
 _ALIGNMENT_CELL = re.compile(r"^[:-]+$")
 _CODE_FENCE = re.compile(r" {0,3}(`{3,}|~{3,})(.*)$")
 _BLOCK_QUOTE_MARKER = re.compile(r" {0,3}>[ \t]?")
+# A list marker: the leading indent, the bullet or number, and the spaces after
+# it. Where that run ends is the item's content column, which is what decides
+# whether a deeper line is code or a paragraph inside the item.
+_LIST_MARKER = re.compile(r"^(?P<indent>[ \t]*)(?P<bullet>[-+*]|\d{1,9}[.)])(?P<spaces>[ \t]*)")
+# An ATX heading is a leaf block: unlike a paragraph it leaves nothing open for
+# the next line to continue.
+_ATX_HEADING = re.compile(r"^ {0,3}#{1,6}(?:[ \t]|$)")
 # shortcut: explicit ATX and paragraph-interrupting list markers, use a
 # source-position-aware Markdown parser if broader block handling is needed.
 _INLINE_BLOCK_START = re.compile(
@@ -44,12 +51,52 @@ _INLINE_BLOCK_START = re.compile(
 )
 
 
+def _leading_indent_width(text: str) -> int:
+    """Columns before the first non-space character; a tab advances to 4."""
+    width = 0
+    for ch in text:
+        if ch == " ":
+            width += 1
+        elif ch == "\t":
+            width += 4
+        else:
+            break
+    return width
+
+
+def _list_item_content_indent(text: str) -> Optional[int]:
+    """Content column of a list item line, or None when the line opens no item.
+
+    CommonMark puts the content one to four columns past the marker. More than
+    four spaces are the item's own indented content rather than padding, so only
+    one column counts there.
+    """
+    match = _LIST_MARKER.match(text)
+    if match is None:
+        return None
+    spaces = _leading_indent_width(match.group("spaces"))
+    padding = spaces if 1 <= spaces <= 4 else 1
+    return _leading_indent_width(match.group("indent")) + len(match.group("bullet")) + padding
+
+
 def _transform_outside_fences(content: str, transform: Callable[[str], str]) -> str:
-    """Transform prose while leaving fenced code and its line endings intact."""
+    """Transform prose while leaving code blocks and their line endings intact.
+
+    Both fenced blocks and CommonMark indented code blocks are passed through
+    untouched: the latter hold literal examples too, and rewriting an image
+    inside one stores an attachment the document never had.
+
+    Indented code starts four columns past the enclosing container's content
+    column - zero at the top level, the item's content column inside a list -
+    and only where a paragraph is not open to continue.
+    """
     out: List[str] = []
     pending: List[str] = []
     fence: Optional[str] = None
     fence_depth = 0
+    indented_code = False
+    container_indent = 0
+    paragraph_open = False
 
     def flush_pending() -> None:
         if pending:
@@ -62,7 +109,9 @@ def _transform_outside_fences(content: str, transform: Callable[[str], str]) -> 
         while quote := _BLOCK_QUOTE_MARKER.match(line, prefix_end):
             prefix_end = quote.end()
             quote_depth += 1
-        marker = _CODE_FENCE.fullmatch(line[prefix_end:].removesuffix("\r"))
+        body = line[prefix_end:].removesuffix("\r")
+        marker = _CODE_FENCE.fullmatch(body)
+        blank = not body.strip(" \t")
 
         # An unclosed fence ends when its block quote ends.
         if fence is not None and quote_depth < fence_depth:
@@ -77,13 +126,53 @@ def _transform_outside_fences(content: str, transform: Callable[[str], str]) -> 
                 and not marker[2].strip(" \t")
             ):
                 fence = None
-        elif marker and (marker[1][0] != "`" or "`" not in marker[2]):
+                paragraph_open = False
+            continue
+        if marker and (marker[1][0] != "`" or "`" not in marker[2]):
             flush_pending()
             fence = marker[1]
             fence_depth = quote_depth
             out.append(line)
-        else:
+            paragraph_open = False
+            continue
+
+        indent = _leading_indent_width(body)
+        code_indent = container_indent + 4
+
+        # A blank line inside a block belongs to it; anything indented to the
+        # block's own column continues it.
+        if indented_code and (blank or indent >= code_indent):
+            out.append(line)
+            continue
+        indented_code = False
+
+        if blank:
+            # Closes a paragraph, but a list item stays open across it.
+            paragraph_open = False
             pending.append(line)
+            continue
+
+        if paragraph_open and indent >= code_indent:
+            # An indented code block cannot interrupt a paragraph: this line
+            # continues it, so an image here is a real image.
+            pending.append(line)
+            continue
+
+        if indent >= code_indent:
+            flush_pending()
+            indented_code = True
+            out.append(line)
+            continue
+
+        item_indent = _list_item_content_indent(body)
+        if item_indent is not None:
+            container_indent = item_indent
+            paragraph_open = True
+        else:
+            if indent < container_indent:
+                container_indent = 0  # the item closed; this line is outside it
+            paragraph_open = not _ATX_HEADING.match(body)
+        pending.append(line)
     flush_pending()
     return "\n".join(out)
 
