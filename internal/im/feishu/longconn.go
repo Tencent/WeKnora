@@ -203,18 +203,33 @@ func convertEvent(region Region, botOpenID string, event *larkim.P2MessageReceiv
 		messageID = *msg.MessageId
 	}
 
+	var incoming *im.IncomingMessage
 	switch msgType {
 	case "text":
-		return convertTextEvent(region, msg, openID, chatID, chatType, messageID, botOpenID)
+		incoming = convertTextEvent(region, msg, openID, chatID, chatType, messageID, botOpenID)
 	case "file":
-		return convertFileEvent(region, msg, openID, chatID, chatType, messageID)
+		incoming = convertFileEvent(region, msg, openID, chatID, chatType, messageID)
 	case "image":
-		return convertImageEvent(region, msg, openID, chatID, chatType, messageID)
+		incoming = convertImageEvent(region, msg, openID, chatID, chatType, messageID)
 	case "post":
-		return convertPostEvent(region, msg, openID, chatID, chatType, messageID, botOpenID)
+		incoming = convertPostEvent(region, msg, openID, chatID, chatType, messageID, botOpenID)
 	default:
 		return nil
 	}
+	if incoming != nil {
+		incoming.ThreadID = eventThreadID(msg, messageID)
+	}
+	return incoming
+}
+
+func eventThreadID(msg *larkim.EventMessage, messageID string) string {
+	if msg.RootId != nil && strings.TrimSpace(*msg.RootId) != "" {
+		return *msg.RootId
+	}
+	if msg.ThreadId != nil && strings.TrimSpace(*msg.ThreadId) != "" {
+		return *msg.ThreadId
+	}
+	return messageID
 }
 
 // mentionsBot reports whether a Feishu group event explicitly @-mentions this
