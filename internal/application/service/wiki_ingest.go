@@ -3059,6 +3059,12 @@ func (s *wikiIngestService) generateWithTemplateResult(
 				if callErr == nil {
 					callErr = errors.New("LLM returned nil response")
 				}
+				// Stay inside the existing retry and metering budget. Clearing
+				// Format also prevents another downgrade on later attempts.
+				if len(callOpts.Format) > 0 && attempt < wikiLLMMaxAttempts && responseFormatUnsupported(callErr) {
+					callOpts.Format = nil
+					continue
+				}
 				lastErr = callErr
 
 				if !isTransientLLMError(ctx, callErr) {

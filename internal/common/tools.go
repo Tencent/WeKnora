@@ -305,14 +305,9 @@ func TruncateForLog(content string) string {
 // breaks the JSON mid-value; Go's parser then reports the first UTF-8 byte of
 // the following CJK character ('ä', 'å', 'ç') as the offending character.
 //
-// The repair is a best-effort pass for replies that failed to parse: inside a
-// string, a quote is treated as the closing delimiter only when the next
-// significant byte is a JSON structural character (':', ',', '}', ']' or end
-// of input); every other unescaped quote is re-escaped as content. Input that
-// is already valid JSON is returned unchanged, so the repair can sit in front
-// of any sanitizer. Callers must still unmarshal the result — a structural
-// ASCII character directly inside the quoted term (e.g. an ASCII comma) can
-// make the heuristic pick the wrong split, and the reply stays broken.
+// Only repair string values immediately following an object key. Quotes
+// in keys or array elements are ambiguous: a missing comma between two
+// chunk IDs must never turn them into one ID. Callers still validate JSON.
 func RepairUnescapedQuotes(s string) string {
 	if json.Valid([]byte(s)) {
 		return s
@@ -320,12 +315,18 @@ func RepairUnescapedQuotes(s string) string {
 	var b strings.Builder
 	b.Grow(len(s))
 	inString := false
+	objectValue := false
 	escape := false
 	for i := 0; i < len(s); i++ {
 		c := s[i]
 		if !inString {
 			if c == '"' {
 				inString = true
+				k := i - 1
+				for k >= 0 && (s[k] == ' ' || s[k] == '\n' || s[k] == '\r' || s[k] == '\t') {
+					k--
+				}
+				objectValue = k >= 0 && s[k] == ':'
 			}
 			b.WriteByte(c)
 			continue
@@ -344,6 +345,9 @@ func RepairUnescapedQuotes(s string) string {
 				j++
 			}
 			if j < len(s) && s[j] != ':' && s[j] != ',' && s[j] != '}' && s[j] != ']' {
+				if !objectValue {
+					return s
+				}
 				// Stray content quote: the model did not escape it.
 				b.WriteString(`\"`)
 				continue

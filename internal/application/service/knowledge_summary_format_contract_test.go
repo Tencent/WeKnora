@@ -53,7 +53,7 @@ func newOptionsCaptureSummaryService(
 func callOptionsCaptureSummary(
 	t *testing.T,
 	service *knowledgeService,
-	model *optionsCaptureSummaryChat,
+	model chat.Chat,
 ) (*documentSummaryResult, error) {
 	t.Helper()
 	body := "The leave policy grants twenty days of annual leave to every employee."

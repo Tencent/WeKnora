@@ -12,6 +12,7 @@ import (
 	chatpipeline "github.com/Tencent/WeKnora/internal/application/service/chat_pipeline"
 	"github.com/Tencent/WeKnora/internal/common"
 	"github.com/Tencent/WeKnora/internal/logger"
+	"github.com/Tencent/WeKnora/internal/models/api"
 	"github.com/Tencent/WeKnora/internal/models/chat"
 	"github.com/Tencent/WeKnora/internal/searchutil"
 	"github.com/Tencent/WeKnora/internal/types"
@@ -403,23 +404,12 @@ func (s *knowledgeService) getSummary(ctx context.Context,
 	)
 	thinking := false
 	modelCtx := types.WithLLMCallMetadata(ctx, "document_summary", "")
-	// Structured output is requested only for the declared strict-JSON
-	// profile contract (template output_format: "json", e.g. the built-in
-	// generate_summary.yaml template): a broken reply then permanently fails
-	// the post-processing step, and OpenAI-compatible providers (vLLM guided
-	// decoding and similar) constrain the reply to valid JSON, which keeps
-	// models that write unescaped ASCII quotes inside Chinese string values
-	// from breaking the object mid-string. A custom summary template answers
-	// in prose on purpose and parseDocumentSummaryOutput keeps that legacy
-	// path working, so its request must stay free-form: providers that
-	// validate response_format would 400 a prompt without "json" in it, and
-	// guided decoding would trap a prose template into JSON-only replies.
-	// Providers without response_format support ignore the option either way.
+	// Custom prose templates must not be constrained to JSON.
 	var format json.RawMessage
 	if s.config.Conversation.GenerateSummaryPromptOutputFormat == "json" {
 		format = utils.GenerateSchema[documentProfileOutput]()
 	}
-	summary, err := summaryModel.Chat(modelCtx, []chat.Message{
+	messages := []chat.Message{
 		{
 			Role:    "system",
 			Content: summaryPrompt,
@@ -428,12 +418,22 @@ func (s *knowledgeService) getSummary(ctx context.Context,
 			Role:    "user",
 			Content: contentWithMetadata,
 		},
-	}, &chat.ChatOptions{
+	}
+	opts := chat.ChatOptions{
 		Temperature: 0.3,
 		MaxTokens:   maxTokens,
 		Thinking:    &thinking,
 		Format:      format,
-	})
+	}
+	summary, err := summaryModel.Chat(modelCtx, messages, &opts)
+	if len(format) > 0 && responseFormatUnsupported(err) && modelCtx.Err() == nil {
+		if retryErr := api.BeforeRetry(modelCtx, err); retryErr != nil {
+			return nil, retryErr
+		}
+		fallback := opts
+		fallback.Format = nil
+		summary, err = summaryModel.Chat(modelCtx, messages, &fallback)
+	}
 	if err != nil {
 		logger.GetLogger(ctx).WithField("error", err).Errorf("GetSummary failed")
 		return nil, err
