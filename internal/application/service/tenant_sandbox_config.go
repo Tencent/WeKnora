@@ -142,6 +142,17 @@ func sameStrings(a, b []string) bool {
 	return true
 }
 
+func cubeSkillSnapshotBlocksNetworkChange(stored, merged *types.TenantSandboxConfig) bool {
+	if stored == nil || sandbox.SandboxType(stored.SandboxType) != sandbox.SandboxTypeCube {
+		return false
+	}
+	var nextPolicy *types.SandboxNetworkPolicy
+	if merged != nil {
+		nextPolicy = merged.Network
+	}
+	return sandbox.ResolvedDenyOutRemoved(stored.Network, nextPolicy)
+}
+
 // skillSnapshotBlocksConnectionChange reports edits that would retarget the
 // environment a skill snapshot was built from: identity, spawn template, or
 // Cube DNS (which only applies if the template is rebuilt).
@@ -194,6 +205,19 @@ var ErrNamedSandboxBackendUnsupported = stderrors.New(
 // second config.
 var ErrSkillSnapshotBlocksTemplateChange = stderrors.New(
 	"sandbox connection cannot change while this config has a skill snapshot")
+
+// ErrSkillSnapshotBlocksNetworkChange is returned when a Cube config with a
+// skill snapshot (or an in-flight skill install/remove) tries to remove a
+// resolved DenyOut entry (including the 0.0.0.0/0 rule materialized by
+// DenyEgressByDefault). Cube merges denyOut append-only from the snapshot,
+// so new instances would keep inheriting the removed rule.
+//
+// Conservative trade-off: WeKnora does not record the exact denyOut list at
+// snapshot creation time, so all currently configured resolved DenyOut entries
+// are treated as frozen while a snapshot or in-flight skill change exists
+// (including entries added after the latest snapshot).
+var ErrSkillSnapshotBlocksNetworkChange = stderrors.New(
+	"cube network deny rules cannot be removed while this config has a skill snapshot")
 
 // ErrSkillSnapshotReleaseFailed is returned when deleting a sandbox config
 // cannot destroy every provider snapshot on that config's ledger. Leaving the
@@ -1292,6 +1316,10 @@ func (s *TenantSandboxConfigService) Update(
 	if skillSnapshotBlocksConnectionChange(entity.Config, merged) ||
 		(skillRetargetWouldChange(entity.Config, merged) && s.configHasInFlightSkill(ctx, tenantID, id)) {
 		return nil, ErrSkillSnapshotBlocksTemplateChange
+	}
+	if cubeSkillSnapshotBlocksNetworkChange(entity.Config, merged) &&
+		(configHasSkillSnapshot(entity.Config) || s.configHasInFlightSkill(ctx, tenantID, id)) {
+		return nil, ErrSkillSnapshotBlocksNetworkChange
 	}
 	if !SandboxIdentityChanged(entity.Config, merged) {
 		return s.writeConfig(ctx, entity, in, merged)
