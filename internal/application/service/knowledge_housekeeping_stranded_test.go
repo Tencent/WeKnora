@@ -17,7 +17,7 @@ func insertKnowledgeWithSummary(t *testing.T, db *gorm.DB, id, status, summary s
 	t.Helper()
 	require.NoError(t, db.Exec(
 		`INSERT INTO knowledges (id, parse_status, summary_status, updated_at) VALUES (?, ?, ?, ?)`,
-		id, status, summary, updatedAt,
+		id, status, summary, updatedAt.UTC(),
 	).Error)
 }
 
@@ -101,8 +101,8 @@ func TestHousekeepingFailsRowsHeldByWikiPastHoldLimit(t *testing.T) {
 	svc := newHousekeepingSvcForTest(db)
 	svc.task = queue
 	for id, updatedAt := range map[string]time.Time{
-		"k-expired": time.Now().Add(-wikiHoldLimit - time.Hour),
-		"k-held":    time.Now().Add(-3 * time.Hour),
+		"k-expired": time.Now().UTC().Add(-wikiHoldLimit - time.Hour),
+		"k-held":    time.Now().UTC().Add(-3 * time.Hour),
 	} {
 		kbID := "kb-" + id
 		require.NoError(t, db.Exec(

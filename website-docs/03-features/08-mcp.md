@@ -258,6 +258,54 @@ type MCPService struct {
 
 **密钥加密存储**：`MCPAuthConfig` 实现了 `driver.Valuer` / `sql.Scanner`——写库时若配置了 `SYSTEM_AES_KEY`，`APIKey` 与 `Token` 会先做 AES-256-GCM 加密（带 `enc:v1:` 前缀）；读库时透明解密，解密失败（密钥丢失/轮换）时按「未配置」处理并打日志，绝不把密文当明文使用。
 
+##### 动态请求头（会话密钥） {#mcp-dynamic-headers}
+
+外部系统可以为一个工单或事件签发只对本次对话有效的访问令牌。使用 `auth_config.dynamic_headers` 后，WeKnora 在每次 `tools/call` 请求上直接附加凭据，模型无需从提示词中复制令牌。
+
+```json
+"auth_config": {
+  "auth_type": "bearer",
+  "dynamic_headers": [
+    {"header": "X-Scope-Token", "source": "session_secret", "name": "scope_token", "required": true}
+  ]
+}
+```
+
+| 字段 | 说明 |
+|---|---|
+| `header` | 请求头名称 |
+| `source` | 值的来源，目前只有 `session_secret`：调用方通过[会话密钥接口](../04-api/02-api-chat.md#session-secrets)写入会话的值 |
+| `name` | 会话密钥名称（1–64 个小写字母、数字或下划线） |
+| `required` | 为 `true` 时，会话缺少该密钥则工具调用直接失败：不会请求审批，也不会联系服务器 |
+
+创建（`POST /mcp-services`）或更新（`PUT /mcp-services/{id}`）服务时在 `auth_config` 中传入 `dynamic_headers`。一般更新时，省略字段或传入 `null` 会保留映射，传入列表会整体替换，空列表会清除。管理员可在服务详情中查看映射名称，响应不含凭据值。
+
+**更换服务地址或传输方式会清除所有动态映射**，包括同次更新中提交的映射。请确认新的接收方可信，再单独更新映射。原会话中的密钥仍然保留。
+
+审批只适用于当时的服务地址、传输方式、映射和工具定义。配置变化后，旧审批不能继续使用。若并发编辑返回 HTTP 409，请重新加载服务后再保存。携带会话密钥的请求不跟随重定向，SSE 公告的请求地址也必须与配置地址使用相同的协议、主机和端口。
+
+典型流程：
+
+1. 管理员在 MCP 服务上配置映射。
+2. 外部系统创建会话后调用 `PUT /api/v1/sessions/{id}/secrets/scope_token` 写入令牌。
+3. 外部系统照常调用 `agent-chat`，提示词中不含令牌。
+4. WeKnora 在请求审批前检查必需密钥，在每次实际发送工具请求前重新读取当前值。OAuth 授权、刷新或重连期间如果密钥已删除或过期，必需项缺失会阻止发送，可选项缺失则省略对应的请求头。
+
+保存时的校验：请求头必须是合法的头名称；拒绝保留头（`Authorization`、`X-API-Key`、`Host`、`Content-Type` 等）、`Cookie` 与 `Mcp-` 前缀；拒绝与该服务的固定头（`headers`、`custom_headers`、`api_key_header`）同名（不区分大小写）以及重复映射；内置服务与 stdio 传输不支持。
+
+**安全边界**
+
+- 值只来自通过会话密钥接口显式写入的密钥，从不读取进入 WeKnora 的 HTTP 请求头。
+- 只有会话所在空间中配置了映射的服务会收到对应的密钥；未映射的服务不受任何影响。
+- 会话密钥是调用方自行选择的数据，不是身份声明；MCP 服务器不应把它当作用户身份。
+- 连接仍按服务共享，密钥只附加在单次请求上。使用协议会话（`Mcp-Session-Id`）的服务器会在同一连接上收到不同会话的请求，因此必须逐个请求读取这些头，不能把它们绑定到协议会话上。
+- `tools/list`（包括调用前为读取工具定义所做的列举）从不携带会话密钥，因此工具目录不会因会话而不同。
+- 请只映射到可信的 MCP 服务。服务会收到明文凭据，必须避免记录、转发和回显。WeKnora 不把密钥写入工具参数或审批记录。携带密钥的请求失败时会隐藏上游错误详情，检测到工具结果含密钥原文时会拦截整个结果。此时工具可能已执行，请先确认执行状态。该检查无法识别上游对凭据的任意变换。
+- 委派出的子智能体读取发起委派的会话的密钥（同一空间、同一归属人）；分叉出的新会话不继承。
+- 使用来自其他空间的共享智能体时，它的 MCP 服务属于共享方空间，不会收到会话密钥；即使共享方映射了同名密钥也按未设置处理（`required` 时调用失败）。
+
+Streamable HTTP 与 SSE 两种传输都在每次请求的 POST 上携带这些头。
+
 #### 连接生命周期与 MCPManager {#_1-4-连接生命周期与-mcpmanager}
 
 `internal/mcp/manager.go` 的 `MCPManager` 维护 `map[cacheKey]MCPClient` 连接缓存：
@@ -387,7 +435,7 @@ sequenceDiagram
 - 过期预判带 **30 秒 skew**（`oauthRefreshSkew`）：`ExpiresAt` 在 30 秒内到期即视为需刷新；但**无 refresh_token 的 token 用满真实有效期**，skew 不缩短其寿命。
 - 过期且无 refresh_token → 删除 token 行并返回 `OAuthReauthorizationRequiredError`（需要用户重新授权）。
 - 需要刷新时走 `refreshWithLease`：在 `mcp_oauth_tokens` 行上以 `refresh_lease_id` / `refresh_lease_until` 两列实现**数据库级刷新租约**（默认 45 秒，随 HTTP 超时上浮），`TryAcquireTokenRefreshLease` 用条件 UPDATE 抢占；抢不到的实例每 100ms 轮询，观察到 token 材料已被并发刷新者更新且未临期即直接复用——**多实例部署下同一 refresh_token 只会被消费一次**（refresh token 轮换安全）。
-- 刷新失败分级（`permanentRefreshFailure`）：`invalid_grant` / `invalid_token` / `bad_refresh_token` / `expired_token`（或 HTTP 400）→ 永久失败，删 token 要求重新授权；`invalid_client` / `unauthorized_client`（或 HTTP 401）→ 连同 `mcp_oauth_clients` 的动态注册记录一并删除（下次授权重新注册）；其他（网络抖动等）→ `OAuthRefreshTemporaryError`，**保留 token** 作为运维性失败上抛，不弹新的授权窗。
+- 令牌端点返回 OAuth 错误码时，以错误码判断恢复方式。`invalid_grant`、`invalid_token`、`bad_refresh_token`、`expired_token` 需要重新授权；`invalid_client`、`unauthorized_client` 还会清除动态客户端注册。没有 OAuth 错误码时，令牌端点的 HTTP 400 和 401 分别按上述两种方式处理。临时故障保留令牌和客户端注册，服务恢复后可继续刷新。
 
 `AuthorizationStatus` 把上述状态暴露为三态：`authorized`（当前可用）/ `refreshable`（已过期但有 refresh_token）/ `reauth_required`。
 

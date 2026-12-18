@@ -362,7 +362,7 @@ docker compose up -d    # 新しいイメージでコンテナを再作成
 | <img src="./website-docs/homepage/public/docs/_home/brands/chrome.svg" width="22" height="22" alt=""> | [**Chrome 拡張機能**](https://chromewebstore.google.com/detail/jpemjbopikggjlmikmclgbmkhhopjdgd) | テキスト、画像、ページ全体を選択してワンクリックでナレッジエントリとして保存。コピペやファイルアップロードは不要 |
 | <img src="./docs/images/readme/icons/phone.svg" width="22" height="22" alt=""> | [**WeChat ミニプログラム**](./miniprogram/README.md) | 軽量なモバイルクライアント。API の設定、ナレッジベースの選択、URL のインポート、WeChat からのナレッジ Q&A |
 | <img src="./docs/images/readme/icons/skills.svg" width="22" height="22" alt=""> | [**ClawHub Skill**](https://clawhub.ai/lyingbug/weknora) | ClawHub で公開された WeKnora スキル。REST API でドキュメントのインポート、ハイブリッド検索、ナレッジ管理 |
-| <img src="./website-docs/homepage/public/docs/_home/brands/deepseek-color.svg" width="22" height="22" alt=""> | [**DeepSeek Harness プラグイン**](https://www.npmjs.com/package/@wxg-prc-cpg/dsh-weknora) | `dsh` のコーディングエージェントに 4 つの読み取り専用ツール（検索、ドキュメント読み取り、質問、ナレッジベース一覧）を提供 |
+| <img src="./website-docs/homepage/public/docs/_home/brands/deepseek-color.svg" width="22" height="22" alt=""> | [**DeepSeek Harness プラグイン**](https://www.npmjs.com/package/@wxg-prc-cpg/dsh-weknora) | `dsh` エージェントがナレッジベースの一覧表示、検索、ドキュメントの読み取りを行い、WeKnora のチャットセッションで質問できる |
 | <img src="./docs/images/readme/icons/code.svg" width="22" height="22" alt=""> | [**ウェブ埋め込み Widget**](https://weknora.weixin.qq.com/docs/03-features/13-embed-channel) | エージェントを外部サイトに公開 |
 | <img src="./docs/images/readme/icons/braces.svg" width="22" height="22" alt=""> | [**Go SDK**](https://weknora.weixin.qq.com/docs/05-clients/03-go-sdk) | ナレッジベース・ドキュメント・セッションなどの CRUD と SSE ストリーミング Q&A |
 | <img src="./website-docs/homepage/public/docs/_home/brands/wechat-dialog.png" width="22" height="22" alt=""> | [**WeChat 対話オープンプラットフォーム**](https://chatbot.weixin.qq.com) | WeKnora をベースにしたホスティング型 Q&A。ナレッジをアップロードするだけで WeChat 内に Q&A サービスを公開 |
@@ -416,10 +416,11 @@ make dev-frontend   # フロントエンドを起動（新しいターミナル�
 
 ## 貢献ガイド
 
-[Issue](https://github.com/Tencent/WeKnora/issues) や Pull Request の提出を歓迎します。
+[Issue](https://github.com/Tencent/WeKnora/issues) や Pull Request の提出を歓迎します。PR を作成する前に、[コントリビューションガイド（CONTRIBUTING.md）](./CONTRIBUTING.md)（PR 提出制限、AI エージェント利用規約、ローカルでのセルフレビュー・再テスト要件）をご確認ください。
 
-- **フロー：** Fork → ブランチ作成 → 変更をコミット → PR を作成
+- **フロー：** Fork → ブランチ作成 → 変更をコミット → ローカルレビュー・再テスト → PR を作成
 - **規約：** `gofmt` でコードをフォーマットし、[Conventional Commits](https://www.conventionalcommits.org/) に従う（`feat:` / `fix:` / `docs:` / `test:` / `refactor:`）
+- **ガイドライン：** 詳細は [CONTRIBUTING.md](./CONTRIBUTING.md) を参照してください（24時間あたり最大3件、Open PR 最大20件、メンテナーは対象外。AI エージェントによる一括提出は禁止）
 
 <details>
 <summary><b>変更の検証</b></summary>

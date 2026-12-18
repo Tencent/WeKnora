@@ -6,6 +6,8 @@ import (
 	"encoding/json"
 	"fmt"
 	"io"
+	"regexp"
+	"slices"
 	"strings"
 	"sync"
 
@@ -67,6 +69,36 @@ func (a *Adapter) HandleURLVerification(c *gin.Context) bool {
 	return false
 }
 
+var mattermostID = regexp.MustCompile(`^[a-zA-Z0-9_-]+$`)
+
+func validMattermostID(id string) bool { return mattermostID.MatchString(id) }
+
+// The webhook token authenticates the integration. Verify attachment references
+// against the original post before exercising the bot's file permissions.
+func (a *Adapter) verifyAttachments(ctx context.Context, payload *outgoingPayload, files []string) error {
+	if payload.UserID == "" || payload.ChannelID == "" || a.client == nil {
+		return fmt.Errorf("missing Mattermost attachment identity")
+	}
+	post, err := a.client.getPostMetadata(ctx, payload.PostID)
+	if err != nil {
+		return fmt.Errorf("verify Mattermost attachment post: %w", err)
+	}
+	if post.ChannelID != payload.ChannelID || post.UserID != payload.UserID ||
+		(payload.RootID != "" && payload.RootID != post.RootID) {
+		return fmt.Errorf("mattermost attachment post identity mismatch")
+	}
+	for _, id := range files {
+		if !validMattermostID(id) || !slices.Contains(post.FileIDs, id) {
+			return fmt.Errorf("attachment is not part of the Mattermost post")
+		}
+	}
+	payload.RootID = post.RootID
+	if payload.RootID == "" {
+		payload.RootID = post.ID
+	}
+	return nil
+}
+
 func (a *Adapter) VerifyCallback(c *gin.Context) error {
 	im.LimitWebhookBody(c)
 	bodyBytes, err := io.ReadAll(c.Request.Body)
@@ -105,7 +137,13 @@ func (a *Adapter) ParseCallback(c *gin.Context) (*im.IncomingMessage, error) {
 		return nil, nil
 	}
 
-	if strings.TrimSpace(payload.Text) == "" && len(parseFileIDs(payload.FileIDsRaw)) == 0 {
+	fileIDs := parseFileIDs(payload.FileIDsRaw)
+	if len(fileIDs) > 0 {
+		if err := a.verifyAttachments(c.Request.Context(), payload, fileIDs); err != nil {
+			return nil, err
+		}
+	}
+	if strings.TrimSpace(payload.Text) == "" && len(fileIDs) == 0 {
 		logger.Infof(c.Request.Context(), "[Mattermost] Skip callback: empty text and no file_ids")
 		return nil, nil
 	}
@@ -142,7 +180,6 @@ func (a *Adapter) ParseCallback(c *gin.Context) (*im.IncomingMessage, error) {
 		},
 	}
 
-	fileIDs := parseFileIDs(payload.FileIDsRaw)
 	if len(fileIDs) > 0 {
 		msg.MessageType = im.MessageTypeFile
 		msg.FileKey = fileIDs[0]

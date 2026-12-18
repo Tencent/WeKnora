@@ -92,7 +92,10 @@ func (r *protocolReranker) RerankImages(ctx context.Context, query string, image
 	group.SetLimit(r.concurrency())
 	for i, b := range batches {
 		group.Go(func() error {
-			out, err := r.images.RerankImages(groupCtx, query, images[b.start:b.end])
+			out, err := api.RunBatch(groupCtx, query, nil, b.end-b.start,
+				func(sub context.Context) ([]api.RerankResult, error) {
+					return r.images.RerankImages(sub, query, images[b.start:b.end])
+				})
 			if err != nil {
 				return err
 			}

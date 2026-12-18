@@ -11,6 +11,7 @@ import (
 	"time"
 
 	"github.com/Tencent/WeKnora/internal/logger"
+	"github.com/Tencent/WeKnora/internal/types"
 	"github.com/Tencent/WeKnora/internal/types/interfaces"
 	secutils "github.com/Tencent/WeKnora/internal/utils"
 )
@@ -136,6 +137,11 @@ func (s *localFileService) GetFile(ctx context.Context, filePath string) (io.Rea
 // 路径必须在 baseDir 下，防止路径遍历（如 ../../）
 func (s *localFileService) DeleteFile(ctx context.Context, filePath string) error {
 	logger.Infof(ctx, "Deleting file: %s", filePath)
+
+	inner := trimStorageScope(strings.TrimSpace(filePath))
+	if scheme := types.ParseProviderScheme(inner); scheme != "" && scheme != "local" {
+		return fmt.Errorf("local file service cannot delete %s path", scheme)
+	}
 
 	candidate := s.normalizePathForBase(filePath)
 	resolved, err := secutils.SafePathUnderBase(s.baseDir, candidate)

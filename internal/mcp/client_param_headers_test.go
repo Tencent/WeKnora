@@ -58,7 +58,7 @@ func TestCallToolParamHeadersWithoutConnectionDiscovery(t *testing.T) {
 				beforeLists, _ := peer.counts()
 				for _, value := range []string{"first", "second"} {
 					// Use the saved definition without listing tools on this client.
-					result, err := c.CallTool(ctx, tools[1].Name, map[string]interface{}{"value": value})
+					result, err := c.CallTool(ctx, tools[1].Name, map[string]interface{}{"value": value}, nil)
 					require.NoError(t, err)
 					require.False(t, result.IsError)
 					require.Equal(t, "ok", result.Content[0].Text)
@@ -91,7 +91,7 @@ func TestCallToolParamHeadersDiscoveryFailure(t *testing.T) {
 	peer.mu.Lock()
 	peer.failPage = true
 	peer.mu.Unlock()
-	_, err = c.CallTool(ctx, "echo", map[string]interface{}{"value": "first"})
+	_, err = c.CallTool(ctx, "echo", map[string]interface{}{"value": "first"}, nil)
 	require.ErrorContains(t, err, "directory unavailable")
 	lists, headers := peer.counts()
 	require.Equal(t, 2, lists)
@@ -105,7 +105,7 @@ func TestCallToolParamHeadersDiscoveryFailure(t *testing.T) {
 	peer.mu.Lock()
 	peer.failPage = false
 	peer.mu.Unlock()
-	result, err := c.CallTool(ctx, "echo", map[string]interface{}{"value": "retry"})
+	result, err := c.CallTool(ctx, "echo", map[string]interface{}{"value": "retry"}, nil)
 	require.NoError(t, err)
 	require.False(t, result.IsError)
 	lists, headers = peer.counts()
@@ -130,7 +130,7 @@ func TestCallToolParamHeadersDiscoveryStopsBeforeExecution(t *testing.T) {
 				name = "echo"
 				cancel()
 			}
-			_, err = c.CallTool(ctx, name, map[string]interface{}{"value": "unused"})
+			_, err = c.CallTool(ctx, name, map[string]interface{}{"value": "unused"}, nil)
 			lists, headers := peer.counts()
 			if scenario == "cancelled" {
 				require.ErrorIs(t, err, context.Canceled)

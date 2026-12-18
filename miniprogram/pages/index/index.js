@@ -190,7 +190,7 @@ Page({
   async importURL() {
     this.setData({ importing: true });
     try {
-      await createKnowledgeFromURL(this.data.selectedKnowledgeBaseId, this.data.url.trim(), false);
+      await createKnowledgeFromURL(this.data.selectedKnowledgeBaseId, this.data.url.trim());
       this.setData({ url: "" });
       wx.showToast({ title: t("imported"), icon: "success" });
     } catch (error) {
