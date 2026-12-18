@@ -990,8 +990,11 @@ func TestResolvedDenyOutRemoved(t *testing.T) {
 		{
 			name:   "append allowOut while keeping default deny",
 			before: &types.SandboxNetworkPolicy{DenyEgressByDefault: true, AllowOut: []string{"pypi.org"}},
-			next:   &types.SandboxNetworkPolicy{DenyEgressByDefault: true, AllowOut: []string{"pypi.org", "files.pythonhosted.org"}},
-			want:   false,
+			next: &types.SandboxNetworkPolicy{
+				DenyEgressByDefault: true,
+				AllowOut:            []string{"pypi.org", "files.pythonhosted.org"},
+			},
+			want: false,
 		},
 		{
 			name:   "case-insensitive domain match in denyOut",
