@@ -1342,12 +1342,11 @@ func (s *TenantSandboxConfigService) Update(
 // snapshots on its ledger cannot be destroyed. Agent references are permanent
 // state and are surfaced as warnings by callers, not blockers.
 //
-// force covers a skill snapshot that could not be destroyed. It does not
-// cover an inventory we could not list: an unreachable provider is not the
-// same as an empty one, and dropping the user-machine registry would make
-// directory cleanup treat those machines as already gone. Sandboxes we can
-// actually see, including user machines, still have to be dealt with through
-// their sessions.
+// force covers an inventory the provider cannot be reached to list, and a
+// skill snapshot that could not be destroyed. A failed host would otherwise
+// make its config permanently undeletable. force never covers sandboxes we can
+// actually see: those, including user machines, still have to be dealt with
+// through their sessions.
 func (s *TenantSandboxConfigService) Delete(
 	ctx context.Context, tenantID uint64, id string, force bool,
 ) error {
@@ -1397,7 +1396,12 @@ func (s *TenantSandboxConfigService) Delete(
 	}
 	summaries, listErr := s.listSandboxes(ctx, entity.Config, tenantID, id)
 	if listErr != nil {
-		return fail(fmt.Errorf("%w: %v", ErrSandboxInventoryUnverifiable, listErr))
+		if !force {
+			return fail(fmt.Errorf("%w: %v", ErrSandboxInventoryUnverifiable, listErr))
+		}
+		logger.Warnf(ctx,
+			"[sandbox] force-deleting config %s without verifying sandbox inventory: %v",
+			id, listErr)
 	}
 	if len(summaries) > 0 {
 		inv := s.inventoryFromSummaries(ctx, tenantID, id, summaries)
