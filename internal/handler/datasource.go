@@ -472,6 +472,80 @@ type resolveAncestorsRequest struct {
 	ResourceIDs []string `json:"resource_ids"`
 }
 
+// maxResolveResourceRefs caps one resolve-resources request. get_node is paced
+// on the shared Feishu request budget (~80/min by default), so a much larger
+// batch would exceed the 120s client timeout; the frontend chunks larger
+// pastes past this limit.
+const maxResolveResourceRefs = 20
+
+// resolveResourcesRequest is the body for ResolveResources.
+type resolveResourcesRequest struct {
+	Refs []string `json:"refs"`
+}
+
+// resolveResourcesResponse is the response of ResolveResources. Each item
+// carries either a resolved resource or the error for that reference.
+type resolveResourcesResponse struct {
+	Items []types.ResolvedResource `json:"items"`
+}
+
+// ResolveResources godoc
+// @Summary Resolve document links into selectable resources
+// @Description Resolves user-supplied document URLs or tokens into selectable resources. Supported only by connectors that implement link-based entry (Feishu/Lark).
+// @Tags DataSource
+// @Accept json
+// @Produce json
+// @Param id path string true "Data source ID"
+// @Param request body resolveResourcesRequest true "Document references to resolve"
+// @Success 200 {object} resolveResourcesResponse
+// @Failure 400 {object} map[string]string
+// @Failure 404 {object} map[string]string
+// @Router /datasource/{id}/resolve-resources [post]
+func (h *DataSourceHandler) ResolveResources(c *gin.Context) {
+	ctx := c.Request.Context()
+	tenantID := h.getTenantID(c)
+	if tenantID == 0 {
+		c.JSON(http.StatusUnauthorized, gin.H{"error": "unauthorized"})
+		return
+	}
+
+	id := c.Param("id")
+	if _, status, msg := h.getOwnedDataSource(ctx, tenantID, id); status != http.StatusOK {
+		c.JSON(status, gin.H{"error": msg})
+		return
+	}
+
+	var req resolveResourcesRequest
+	if err := c.ShouldBindJSON(&req); err != nil {
+		c.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})
+		return
+	}
+	if len(req.Refs) == 0 {
+		c.JSON(http.StatusBadRequest, gin.H{"error": "refs is required"})
+		return
+	}
+	if len(req.Refs) > maxResolveResourceRefs {
+		c.JSON(http.StatusBadRequest, gin.H{
+			"error": "too many refs in one request; send at most 20 at a time",
+		})
+		return
+	}
+
+	items, err := h.service.ResolveResources(ctx, id, req.Refs)
+	if err != nil {
+		if errors.Is(err, datasource.ErrResourceResolutionUnsupported) {
+			c.JSON(http.StatusBadRequest, gin.H{"error": "this connector does not support resolving document links"})
+			return
+		}
+		c.JSON(http.StatusBadRequest, gin.H{"error": "could not resolve document links; check the saved data source connection"})
+		return
+	}
+	if items == nil {
+		items = make([]types.ResolvedResource, 0)
+	}
+	c.JSON(http.StatusOK, resolveResourcesResponse{Items: items})
+}
+
 // ManualSync godoc
 // @Summary 同步数据源
 // @Description Trigger an immediate sync for a data source

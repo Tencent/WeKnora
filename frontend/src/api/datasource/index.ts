@@ -158,6 +158,20 @@ export function resolveResourceAncestors(id: string, resourceIds: string[]) {
   return post(`/api/v1/datasource/${id}/resource-ancestors`, { resource_ids: resourceIds }, { timeout: 120000 })
 }
 
+export interface ResolvedResourceItem {
+  ref: string
+  resource?: Resource
+  error?: { code: string; message: string }
+}
+
+// resolveDataSourceResources resolves user-supplied document links or tokens
+// into selectable resources. Supported by connectors with link-based entry
+// (Feishu/Lark wiki nodes the app was granted as a document collaborator).
+// At most 20 refs per request; callers chunk larger pastes.
+export function resolveDataSourceResources(id: string, refs: string[]) {
+  return post(`/api/v1/datasource/${id}/resolve-resources`, { refs }, { timeout: 120000 })
+}
+
 export function triggerSync(id: string) {
   return post(`/api/v1/datasource/${id}/sync`, {})
 }

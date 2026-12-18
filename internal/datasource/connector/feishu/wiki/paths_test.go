@@ -86,7 +86,7 @@ func newFakeWikiTree(t *testing.T, top []core.WikiNode, children map[string][]co
 				}
 			}
 		}
-		writeJSON(w, core.WikiNodeInfoResponse{ApiResponse: core.ApiResponse{Code: 1663, Msg: "node not found"}})
+		writeJSON(w, core.WikiNodeInfoResponse{ApiResponse: core.ApiResponse{Code: 131005, Msg: "node not found"}})
 	})
 	// Drive download for "file" type nodes.
 	mux.HandleFunc("/open-apis/drive/v1/files/", func(w http.ResponseWriter, r *http.Request) {

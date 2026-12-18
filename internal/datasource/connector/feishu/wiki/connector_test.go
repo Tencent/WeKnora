@@ -67,6 +67,25 @@ func fakeFeishu(nodes []core.WikiNode) (*httptest.Server, *core.Config) {
 		})
 	})
 
+	// --- get_node: serves the same nodes; unknown token = 131005 not found ---
+	nodeByToken := make(map[string]core.WikiNode, len(nodes))
+	for _, n := range nodes {
+		nodeByToken[n.NodeToken] = n
+	}
+	mux.HandleFunc("/open-apis/wiki/v2/spaces/get_node", func(w http.ResponseWriter, r *http.Request) {
+		node, ok := nodeByToken[r.URL.Query().Get("token")]
+		if !ok {
+			writeJSON(w, core.WikiNodeInfoResponse{
+				ApiResponse: core.ApiResponse{Code: 131005, Msg: "node not found"},
+			})
+			return
+		}
+		writeJSON(w, core.WikiNodeInfoResponse{
+			ApiResponse: core.ApiResponse{Code: 0},
+			Data:        core.WikiNodeInfoData{Node: node},
+		})
+	})
+
 	// --- export task: create ---
 	mux.HandleFunc("/open-apis/drive/v1/export_tasks", func(w http.ResponseWriter, r *http.Request) {
 		if r.Method == http.MethodPost {
@@ -202,7 +221,7 @@ func fakeFeishuHierarchy(topNodes []core.WikiNode, childNodes map[string][]core.
 		node, ok := nodeByToken[nodeToken]
 		if !ok {
 			writeJSON(w, core.WikiNodeInfoResponse{
-				ApiResponse: core.ApiResponse{Code: 1663, Msg: "node not found"},
+				ApiResponse: core.ApiResponse{Code: 131005, Msg: "node not found"},
 			})
 			return
 		}
