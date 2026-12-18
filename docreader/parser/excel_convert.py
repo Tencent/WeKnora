@@ -67,7 +67,15 @@ def convert_excel_to_xlsx_bytes(content: bytes, suffix: str = ".xlsx") -> bytes 
     max_attempts = 3
     for attempt in range(1, max_attempts + 1):
         with tempfile.TemporaryDirectory() as temp_dir, tempfile.TemporaryDirectory() as profile_dir:
-            src = os.path.join(temp_dir, f"source{suffix}")
+            # LibreOffice writes the converted file under the input's basename
+            # into --outdir. Converting source.xlsx to xlsx with both in the
+            # same directory would overwrite its own input and fail
+            # (SfxBaseModel::impl_store "Please verify input parameters"),
+            # so the input lives in a nested directory and the output name
+            # (source.xlsx in temp_dir) never collides.
+            input_dir = os.path.join(temp_dir, "input")
+            os.makedirs(input_dir, exist_ok=True)
+            src = os.path.join(input_dir, f"source{suffix}")
             with open(src, "wb") as handle:
                 handle.write(content)
 
