@@ -3,10 +3,13 @@ package service
 import (
 	"context"
 	"encoding/json"
+	"net/http"
+	"strings"
 	"testing"
 
 	"github.com/Tencent/WeKnora/internal/application/access"
 	"github.com/Tencent/WeKnora/internal/application/repository"
+	werrors "github.com/Tencent/WeKnora/internal/errors"
 	"github.com/Tencent/WeKnora/internal/types"
 	"github.com/Tencent/WeKnora/internal/types/interfaces"
 	"github.com/hibiken/asynq"
@@ -388,6 +391,47 @@ func TestFAQImportWorkerRejectsMismatchedScopeBeforeSideEffects(t *testing.T) {
 			)
 			require.ErrorIs(t, err, asynq.SkipRetry)
 			require.Zero(t, f.chunks.writes)
+		})
+	}
+}
+
+func TestTagUpdateRejectsDuplicateNameWithoutChangingFields(t *testing.T) {
+	for _, name := range []string{"next", "  next  "} {
+		t.Run(name, func(t *testing.T) {
+			f := newFAQWriteFixture(t)
+			// AutoMigrate omits the unique index defined by the SQL migrations.
+			require.NoError(t, f.db.Exec(`CREATE UNIQUE INDEX idx_knowledge_tags_kb_name
+				ON knowledge_tags(tenant_id, knowledge_base_id, name)`).Error)
+			color, order := "#123456", 42
+
+			updated, err := f.tags.UpdateTag(f.ctx, "tag", &name, &color, &order)
+
+			require.Nil(t, updated)
+			var appErr *werrors.AppError
+			require.ErrorAs(t, err, &appErr)
+			require.Equal(t, http.StatusConflict, appErr.HTTPCode)
+			after, err := f.svc.tagRepo.GetByID(f.ctx, 7, "tag")
+			require.NoError(t, err)
+			require.Equal(t, "tag", after.Name)
+			require.Empty(t, after.Color)
+			require.Zero(t, after.SortOrder)
+		})
+	}
+}
+
+func TestTagUpdateAllowsUnchangedNameAndNameFromAnotherKB(t *testing.T) {
+	for _, name := range []string{"  tag  ", "foreign"} {
+		t.Run(name, func(t *testing.T) {
+			f := newFAQWriteFixture(t)
+			require.NoError(t, f.db.Exec(`CREATE UNIQUE INDEX idx_knowledge_tags_kb_name
+				ON knowledge_tags(tenant_id, knowledge_base_id, name)`).Error)
+			color := "#123456"
+
+			updated, err := f.tags.UpdateTag(f.ctx, "tag", &name, &color, nil)
+
+			require.NoError(t, err)
+			require.Equal(t, strings.TrimSpace(name), updated.Name)
+			require.Equal(t, color, updated.Color)
 		})
 	}
 }
