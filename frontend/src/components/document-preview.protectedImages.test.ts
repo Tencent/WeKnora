@@ -515,6 +515,7 @@ test('AgentStreamDisplay wiki drawer uses KB-scoped proxy, re-hydrates on reopen
     sanitizeMarkdownHTML: (html: string) => protectProviderImageSrcInHTML(html),
     hydrateProtectedFileImages,
     protectedFileAccess: computed(() => ({ mode: 'message', sessionId: 'sess-1', messageId: 'msg-1' })),
+    props: {},
     MessagePlugin: { warning() {} },
     console,
     getWikiPage: (kbId: string) => kbId === SHARED_KB_A ? reqA.promise : reqB.promise,

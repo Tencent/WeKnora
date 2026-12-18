@@ -4,7 +4,7 @@ import { get, post, put, del } from "../../utils/request";
 // "foo/bar baz?") so the URL is safe while preserving the "/" separators
 // between segments. Using encodeURIComponent on the whole slug would also
 // escape the "/" and break hierarchical routing on the backend.
-function encodeSlugPath(slug: string): string {
+export function encodeSlugPath(slug: string): string {
   return slug.split("/").map(encodeURIComponent).join("/");
 }
 
