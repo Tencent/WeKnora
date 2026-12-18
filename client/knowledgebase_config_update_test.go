@@ -47,7 +47,8 @@ func TestImageProcessingConfigRoundTrip(t *testing.T) {
 		t.Fatal(err)
 	}
 	img := kb.ImageProcessingConfig
-	if img.ModelID != "vlm-1" || !img.ImageAttrsEnabled || img.ImagePipelineID != "smartocr" || !img.ImageVectorEnabled {
+	if img.ModelID != "vlm-1" || !img.ImageAttrsEnabled ||
+		img.ImagePipelineID != "smartocr" || !img.ImageVectorEnabled {
 		t.Fatalf("image config fields dropped: %+v", img)
 	}
 	if img.ImageActions == nil || len(img.ImageActions.OCR.On) != 1 ||
