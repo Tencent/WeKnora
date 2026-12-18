@@ -170,6 +170,13 @@ func TestRegisterToolsCombinesOnlyResolvedTargets(t *testing.T) {
 	}
 	ids := agentKnowledgeBaseIDsForEngine(cfg)
 	snapshot := loadAgentKnowledgeBaseSnapshot(t.Context(), svc.knowledgeBaseService, ids)
+	// Capabilities alone must not enable derived tools when ACL checks are unavailable.
+	denied := tools.NewToolRegistry()
+	require.NoError(t, svc.registerTools(t.Context(), denied, cfg, nil, nil, "s", snapshot))
+	require.NotContains(t, denied.ListTools(), tools.ToolQueryKnowledgeGraph)
+	require.NotContains(t, denied.ListTools(), tools.ToolWikiReadPage)
+
+	svc.derivedChecker = toolSurfaceDerivedChecker{}
 	registry := tools.NewToolRegistry()
 	require.NoError(t, svc.registerTools(t.Context(), registry, cfg, nil, nil, "s", snapshot))
 	require.ElementsMatch(t, []string{

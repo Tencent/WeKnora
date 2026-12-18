@@ -383,6 +383,19 @@ func (s *knowledgeBaseService) GetKnowledgeBasesByIDsOnly(ctx context.Context, i
 	return kbs, nil
 }
 
+// ErrDocumentCount hides ACL and database details from API responses.
+var ErrDocumentCount = errors.New("文档数量查询失败，请稍后重试")
+
+func fillReadableCount(ctx context.Context, repo interfaces.KnowledgeRepository, tenantID uint64, kb *types.KnowledgeBase) error {
+	count, err := repo.CountReadableKnowledgeByKnowledgeBaseID(ctx, tenantID, kb.ID)
+	if err != nil {
+		logger.Errorf(ctx, "Document count for KB %s failed: %v", kb.ID, err)
+		return ErrDocumentCount
+	}
+	kb.KnowledgeCount = count
+	return nil
+}
+
 // ListKnowledgeBases returns all knowledge bases for a tenant
 func (s *knowledgeBaseService) ListKnowledgeBases(ctx context.Context) ([]*types.KnowledgeBase, error) {
 	tenantID := types.MustTenantIDFromContext(ctx)
@@ -406,11 +419,8 @@ func (s *knowledgeBaseService) ListKnowledgeBases(ctx context.Context) ([]*types
 		// Get knowledge count
 		switch kb.Type {
 		case types.KnowledgeBaseTypeDocument:
-			knowledgeCount, err := s.kgRepo.CountKnowledgeByKnowledgeBaseID(ctx, tenantID, kb.ID)
-			if err != nil {
-				logger.Warnf(ctx, "Failed to get knowledge count for knowledge base %s: %v", kb.ID, err)
-			} else {
-				kb.KnowledgeCount = knowledgeCount
+			if err := fillReadableCount(ctx, s.kgRepo, tenantID, kb); err != nil {
+				return nil, err
 			}
 		case types.KnowledgeBaseTypeFAQ:
 			// Get chunk count
@@ -460,8 +470,8 @@ func (s *knowledgeBaseService) ListKnowledgeBasesByTenantID(ctx context.Context,
 		kb.EnsureDefaults()
 		switch kb.Type {
 		case types.KnowledgeBaseTypeDocument:
-			if cnt, err := s.kgRepo.CountKnowledgeByKnowledgeBaseID(ctx, tenantID, kb.ID); err == nil {
-				kb.KnowledgeCount = cnt
+			if err := fillReadableCount(ctx, s.kgRepo, tenantID, kb); err != nil {
+				return nil, err
 			}
 		case types.KnowledgeBaseTypeFAQ:
 			if cnt, err := s.chunkRepo.CountChunksByKnowledgeBaseID(ctx, tenantID, kb.ID); err == nil {
@@ -494,8 +504,8 @@ func (s *knowledgeBaseService) FillKnowledgeBaseCounts(ctx context.Context, kb *
 	kb.EnsureDefaults()
 	switch kb.Type {
 	case types.KnowledgeBaseTypeDocument:
-		if cnt, err := s.kgRepo.CountKnowledgeByKnowledgeBaseID(ctx, tenantID, kb.ID); err == nil {
-			kb.KnowledgeCount = cnt
+		if err := fillReadableCount(ctx, s.kgRepo, tenantID, kb); err != nil {
+			return err
 		}
 	case types.KnowledgeBaseTypeFAQ:
 		if cnt, err := s.chunkRepo.CountChunksByKnowledgeBaseID(ctx, tenantID, kb.ID); err == nil {

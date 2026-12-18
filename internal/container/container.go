@@ -163,6 +163,12 @@ func BuildContainer(container *dig.Container) *dig.Container {
 	must(container.Provide(initACLManagement))
 	must(container.Provide(initACLDocumentFileAccess))
 	must(container.Provide(initACLRetrievalAccess))
+	must(container.Provide(func(db *gorm.DB, access *documentaclnative.RetrievalAccess) service.DocumentListingScope {
+		if documentaclstore.IsNativeSQLite(db) {
+			return nil
+		}
+		return access.Scope
+	}))
 
 	// External service clients
 	logger.Debugf(ctx, "[Container] Registering external service clients...")
@@ -187,7 +193,7 @@ func BuildContainer(container *dig.Container) *dig.Container {
 	must(container.Provide(repository.NewTenantInvitationRepository))
 	must(container.Provide(repository.NewAuditLogRepository))
 	must(container.Provide(repository.NewKnowledgeBaseRepository))
-	must(container.Provide(repository.NewKnowledgeRepository))
+	must(container.Provide(repository.NewKnowledgeRepositoryWithACL))
 	must(container.Provide(repository.NewKnowledgeSpanRepository))
 	must(container.Provide(repository.NewChunkRepository))
 	must(container.Provide(repository.NewKnowledgeTagRepository))

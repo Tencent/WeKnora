@@ -9,6 +9,9 @@ import (
 
 	"github.com/Tencent/WeKnora/internal/common"
 	documentaclnative "github.com/Tencent/WeKnora/internal/documentacl/native"
+	documentaclprincipal "github.com/Tencent/WeKnora/internal/documentacl/principal"
+	documentaclservice "github.com/Tencent/WeKnora/internal/documentacl/service"
+	documentaclstore "github.com/Tencent/WeKnora/internal/documentacl/store"
 	"github.com/Tencent/WeKnora/internal/types"
 	"github.com/Tencent/WeKnora/internal/types/interfaces"
 	"gorm.io/gorm"
@@ -48,9 +51,15 @@ func escapeLikeKeyword(keyword string) string {
 // the column here means Save can never touch it.
 var omitFieldsOnUpdate = []string{"DeletedAt", "PendingSubtasksCount"}
 
+// NewKnowledgeRepositoryWithACL binds external API identities for document counts.
+func NewKnowledgeRepositoryWithACL(db *gorm.DB, binding documentaclprincipal.NamespaceBinding) interfaces.KnowledgeRepository {
+	return &knowledgeRepository{db: db, binding: binding}
+}
+
 // knowledgeRepository implements knowledge base and knowledge repository interface
 type knowledgeRepository struct {
-	db *gorm.DB
+	binding documentaclprincipal.NamespaceBinding
+	db      *gorm.DB
 }
 
 // NewKnowledgeRepository creates a new knowledge repository
@@ -917,6 +926,28 @@ func (r *knowledgeRepository) CompleteProcessingWithoutSubtasks(
 			})
 		return res.RowsAffected > 0, res.Error
 	})
+}
+
+// CountReadableKnowledgeByKnowledgeBaseID applies document policy after the
+// caller's native KB grant. Metadata reads do not require the retrieve capability.
+func (r *knowledgeRepository) CountReadableKnowledgeByKnowledgeBaseID(ctx context.Context, tenantID uint64, kbID string) (int64, error) {
+	if documentaclstore.IsNativeSQLite(r.db) {
+		return r.CountKnowledgeByKnowledgeBaseID(ctx, tenantID, kbID)
+	}
+	caller, err := documentaclnative.ResolveContext(ctx, r.binding)
+	if err != nil {
+		return 0, err
+	}
+	scope, err := documentaclservice.New(documentaclstore.New(r.db), time.Now).BuildScope(ctx, documentaclservice.ScopeRequest{
+		TenantID: int64(tenantID), KnowledgeBaseID: kbID, NativeAllowed: true, Principal: caller.Principal,
+	})
+	if err != nil || len(scope.KnowledgeIDs) == 0 {
+		return 0, err
+	}
+	var count int64
+	query := r.db.WithContext(ctx).Model(&types.Knowledge{}).Where("tenant_id = ? AND knowledge_base_id = ?", tenantID, kbID)
+	err = applyKnowledgeListFilter(query, types.KnowledgeListFilter{ACLScoped: true, ACLKnowledgeIDs: scope.KnowledgeIDs}).Count(&count).Error
+	return count, err
 }
 
 // CountKnowledgeByKnowledgeBaseID counts the number of knowledge items in a knowledge base

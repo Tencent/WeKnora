@@ -1316,7 +1316,13 @@ func (h *OrganizationHandler) ListOrgShares(c *gin.Context) {
 			resp.KnowledgeBaseName = s.KnowledgeBase.Name
 			resp.KnowledgeBaseType = s.KnowledgeBase.Type
 			// Get knowledge count for document type
-			if count, err := h.knowledgeRepo.CountKnowledgeByKnowledgeBaseID(ctx, s.SourceTenantID, s.KnowledgeBaseID); err == nil {
+			if s.KnowledgeBase.Type == types.KnowledgeBaseTypeDocument {
+				count, err := h.knowledgeRepo.CountReadableKnowledgeByKnowledgeBaseID(ctx, s.SourceTenantID, s.KnowledgeBaseID)
+				if err != nil {
+					logger.Errorf(ctx, "Failed to count shared documents: %v", err)
+					c.Error(apperrors.NewInternalServerError(service.ErrDocumentCount.Error()))
+					return
+				}
 				resp.KnowledgeCount = count
 			}
 			// Get chunk count for FAQ type
@@ -1359,6 +1365,10 @@ func (h *OrganizationHandler) ListSharedKnowledgeBases(c *gin.Context) {
 	sharedKBs, err := h.shareService.ListSharedKnowledgeBases(ctx, tenantID, callerTenantRole)
 	if err != nil {
 		logger.Errorf(ctx, "Failed to list shared knowledge bases: %v", err)
+		if errors.Is(err, service.ErrDocumentCount) {
+			c.Error(apperrors.NewInternalServerError(err.Error()))
+			return
+		}
 		c.Error(apperrors.NewInternalServerError("Failed to list shared knowledge bases"))
 		return
 	}
@@ -1643,6 +1653,9 @@ func (h *OrganizationHandler) listSpaceKnowledgeBasesInOrganization(ctx context.
 		case "all":
 			kbs, err := h.kbService.ListKnowledgeBasesByTenantID(ctx, agent.TenantID)
 			if err != nil {
+				if errors.Is(err, service.ErrDocumentCount) {
+					return nil, err
+				}
 				logger.Warnf(ctx, "ListKnowledgeBasesByTenantID for agent %s: %v", agent.ID, err)
 				continue
 			}
@@ -1679,9 +1692,12 @@ func (h *OrganizationHandler) listSpaceKnowledgeBasesInOrganization(ctx context.
 
 			switch kb.Type {
 			case types.KnowledgeBaseTypeDocument:
-				if count, err := h.knowledgeRepo.CountKnowledgeByKnowledgeBaseID(ctx, sourceTenantID, kb.ID); err == nil {
-					kb.KnowledgeCount = count
+				count, err := h.knowledgeRepo.CountReadableKnowledgeByKnowledgeBaseID(ctx, sourceTenantID, kb.ID)
+				if err != nil {
+					logger.Errorf(ctx, "Failed to count shared documents: %v", err)
+					return nil, service.ErrDocumentCount
 				}
+				kb.KnowledgeCount = count
 			case types.KnowledgeBaseTypeFAQ:
 				if count, err := h.chunkRepo.CountChunksByKnowledgeBaseID(ctx, sourceTenantID, kb.ID); err == nil {
 					kb.ChunkCount = count
@@ -1736,6 +1752,10 @@ func (h *OrganizationHandler) ListOrganizationSharedKnowledgeBases(c *gin.Contex
 			return
 		}
 		logger.Errorf(ctx, "Failed to list organization shared knowledge bases: %v", err)
+		if errors.Is(err, service.ErrDocumentCount) {
+			c.Error(apperrors.NewInternalServerError(err.Error()))
+			return
+		}
 		c.Error(apperrors.NewInternalServerError("Failed to list shared knowledge bases"))
 		return
 	}

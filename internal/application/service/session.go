@@ -138,11 +138,15 @@ func generateEventID(suffix string) string {
 	return fmt.Sprintf("%s-%s", uuid.New().String()[:8], suffix)
 }
 
+// DocumentListingScope resolves titles for the fallback prompt. Only native SQLite omits the resolver.
+type DocumentListingScope func(context.Context, string) ([]string, error)
+
 // sessionService implements the SessionService interface for managing conversation sessions.
 // History for multi-turn conversations is rebuilt from the messages table on demand
 // (see service.LoadAgentHistory and chat_pipeline history loading) — there is no
 // separate cross-turn cache layer.
 type sessionService struct {
+	documentScope         DocumentListingScope
 	cfg                   *config.Config                         // Application configuration
 	sessionRepo           interfaces.SessionRepository           // Repository for session data
 	messageRepo           interfaces.MessageRepository           // Repository for message data
@@ -210,6 +214,7 @@ func NewSessionService(cfg *config.Config,
 	tenantSkillRepo repository.TenantSkillRepository,
 	busyGate *SessionBusyGate,
 	backgroundWork *BackgroundWork,
+	documentScope DocumentListingScope,
 ) interfaces.SessionService {
 	return &sessionService{
 		cfg:                   cfg,
@@ -238,6 +243,7 @@ func NewSessionService(cfg *config.Config,
 		tenantSkillRepo:       tenantSkillRepo,
 		busyGate:              busyGate,
 		background:            backgroundWork,
+		documentScope:         documentScope,
 	}
 }
 

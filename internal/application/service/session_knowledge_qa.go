@@ -1228,7 +1228,25 @@ func (s *sessionService) buildKBDocumentListing(ctx context.Context, chatManage 
 			logger.Warnf(ctx, "buildKBDocumentListing: failed to list knowledge for KB %s: %v", kbID, err)
 			continue
 		}
+		var allowed map[string]struct{}
+		if s.documentScope != nil {
+			ids, err := s.documentScope(ctx, kbID)
+			if err != nil {
+				logger.Warnf(ctx, "Skipping fallback document listing for KB %s: %v", kbID, err)
+				continue
+			}
+			allowed = make(map[string]struct{}, len(ids))
+			for _, id := range ids {
+				allowed[id] = struct{}{}
+			}
+		}
 		for _, k := range knowledges {
+			if k == nil {
+				continue
+			}
+			if _, ok := allowed[k.ID]; allowed != nil && !ok {
+				continue
+			}
 			if total >= maxDocuments {
 				break
 			}
