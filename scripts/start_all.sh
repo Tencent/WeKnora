@@ -282,6 +282,59 @@ stop_ollama() {
     return 0
 }
 
+# docreader-auth-init 服务在镜像内直接执行 /app/docreader/init_token.py
+# （由 DocReader 认证改造引入，晚于 v0.9.1 等旧发行版）。若本地/远端镜像早于该改造，
+# init 容器会因找不到该文件而退出，整个 start-all 随之失败。这里在启动前探测镜像，
+# 提前给出明确诊断，并自动改用当前源码构建一套与 compose 匹配的镜像兜底。
+docreader_image_ref() {
+    echo "wechatopenai/weknora-docreader:${WEKNORA_VERSION:-latest}"
+}
+
+# 0 = 镜像兼容；1 = 镜像缺少 auth-init 所需文件；2 = 无法探测（不阻断，交由启动流程暴露）
+probe_docreader_image_compat() {
+    local image
+    image=$(docreader_image_ref)
+    if ! docker image inspect "$image" &> /dev/null; then
+        return 2
+    fi
+    local rc=0
+    docker run --rm --network none --entrypoint /bin/sh "$image" \
+        -c "test -f /app/docreader/init_token.py" &> /dev/null || rc=$?
+    if [ "$rc" -eq 0 ] || [ "$rc" -eq 1 ]; then
+        return "$rc"
+    fi
+    # 125/126/127 等：无法在该环境执行探测（架构不匹配、无 /bin/sh 等）
+    return 2
+}
+
+# 校验已拉取的 docreader 镜像是否满足 compose 中 docreader-auth-init 的要求；
+# 不满足时改用当前源码构建 app/frontend/docreader，保证镜像与 compose 一致。
+ensure_docreader_image_compat() {
+    probe_docreader_image_compat
+    local probe_rc=$?
+    case "$probe_rc" in
+        0) return 0 ;;
+        2)
+            log_warning "无法探测 docreader 镜像兼容性，继续按原流程启动"
+            return 0
+            ;;
+    esac
+    local image
+    image=$(docreader_image_ref)
+    log_error "docreader 镜像与当前 compose 配置不兼容：${image} 中缺少 /app/docreader/init_token.py"
+    log_error "该文件由 DocReader 认证改造引入，早于它的发行版镜像（如 Docker Hub 上尚未重新构建的 latest）没有此文件，docreader-auth-init 容器会启动失败并拖垮整个 start-all"
+    log_info "正在改用当前源码构建与 compose 匹配的镜像（app frontend docreader）..."
+    if PLATFORM=$PLATFORM "$DOCKER_COMPOSE_BIN" $DOCKER_COMPOSE_SUBCMD build app frontend docreader; then
+        log_success "已从当前源码构建匹配镜像（在上游发布新镜像前，每次启动会用缓存构建结果覆盖拉取的旧镜像）"
+        return 0
+    fi
+    log_error "本地构建失败。可选择："
+    log_error "  1) 排查构建失败原因后重试；"
+    log_error "  2) 改用与手头镜像匹配的发行版源码启动（git checkout <发行版 tag>，如 v0.9.1）；"
+    log_error "  3) 等待上游发布包含 DocReader 认证改造的新镜像后重试。"
+    return 1
+}
+
 # 检查Docker是否已安装
 check_docker() {
     log_info "检查Docker环境..."
@@ -381,13 +434,23 @@ start_docker() {
     log_info "启动核心服务容器..."
 	# 统一通过已检测到的 Compose 命令启动
 	if [ "$NO_PULL" = true ]; then
-		# 不拉取镜像，使用本地镜像
+		# 不拉取镜像，使用本地镜像（--build 从源码构建，必与 compose 匹配）
 		log_info "跳过镜像拉取，使用本地镜像..."
 		PLATFORM=$PLATFORM "$DOCKER_COMPOSE_BIN" $DOCKER_COMPOSE_SUBCMD up --build -d
 	else
 		# 拉取最新镜像
 		log_info "拉取最新镜像..."
-		PLATFORM=$PLATFORM "$DOCKER_COMPOSE_BIN" $DOCKER_COMPOSE_SUBCMD up --pull always -d
+		if PLATFORM=$PLATFORM "$DOCKER_COMPOSE_BIN" $DOCKER_COMPOSE_SUBCMD pull; then
+			# 镜像已是最新；启动前校验 docreader 镜像与 compose 中 auth-init 的兼容性，
+			# 不兼容时 ensure_docreader_image_compat 改用源码构建兜底
+			if ! ensure_docreader_image_compat; then
+				return 1
+			fi
+			PLATFORM=$PLATFORM "$DOCKER_COMPOSE_BIN" $DOCKER_COMPOSE_SUBCMD up -d
+		else
+			# 拉取失败（如网络不可达）时保持原有行为，由 up 自行拉取
+			PLATFORM=$PLATFORM "$DOCKER_COMPOSE_BIN" $DOCKER_COMPOSE_SUBCMD up --pull always -d
+		fi
 	fi
     if [ $? -ne 0 ]; then
         log_error "Docker容器启动失败"
