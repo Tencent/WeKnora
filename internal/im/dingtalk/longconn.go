@@ -2,9 +2,10 @@ package dingtalk
 
 import (
 	"context"
+	"encoding/json"
 
-	"github.com/open-dingtalk/dingtalk-stream-sdk-go/chatbot"
 	dtsdk "github.com/open-dingtalk/dingtalk-stream-sdk-go/client"
+	"github.com/open-dingtalk/dingtalk-stream-sdk-go/payload"
 
 	"github.com/Tencent/WeKnora/internal/im"
 	"github.com/Tencent/WeKnora/internal/logger"
@@ -37,7 +38,7 @@ func NewLongConnClient(clientID, clientSecret string, handler MessageHandler) *L
 		streamClient: cli,
 	}
 
-	cli.RegisterChatBotCallbackRouter(c.onChatBotMessage)
+	cli.RegisterCallbackRouter(payload.BotMessageCallbackTopic, c.onChatBotFrame)
 
 	return c
 }
@@ -57,12 +58,25 @@ func (c *LongConnClient) Close() {
 	c.streamClient.Close()
 }
 
-func (c *LongConnClient) onChatBotMessage(ctx context.Context, data *chatbot.BotCallbackDataModel) ([]byte, error) {
-	incoming := streamToIncoming(data, c.clientID)
+// onChatBotFrame decodes the raw callback frame instead of the SDK's typed
+// model. The SDK model drops text.repliedMsg, which carries the quoted message
+// a user replied to, so raw JSON is the only way to surface quote context.
+func (c *LongConnClient) onChatBotFrame(
+	ctx context.Context,
+	df *payload.DataFrame,
+) (*payload.DataFrameResponse, error) {
+	var msg callbackMessage
+	if err := json.Unmarshal([]byte(df.Data), &msg); err != nil {
+		return nil, err
+	}
+	if msg.RobotCode == "" {
+		msg.RobotCode = c.clientID
+	}
 
+	incoming := parseCallbackMessage(&msg)
 	if err := c.handler(ctx, incoming); err != nil {
 		logger.Errorf(ctx, "[DingTalk] Handle message error: %v", err)
 	}
 
-	return nil, nil
+	return payload.NewSuccessDataFrameResponse(), nil
 }
