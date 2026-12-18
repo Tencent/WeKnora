@@ -2,13 +2,13 @@ package repository
 
 import (
 	"context"
-	"encoding/json"
 	"errors"
 	"fmt"
 	"strings"
 	"time"
 
 	"github.com/Tencent/WeKnora/internal/common"
+	"github.com/Tencent/WeKnora/internal/database/dialect"
 	"github.com/Tencent/WeKnora/internal/types"
 	"github.com/Tencent/WeKnora/internal/types/interfaces"
 	"gorm.io/gorm"
@@ -67,16 +67,17 @@ func (r *chunkRepository) CreateChunks(ctx context.Context, chunks []*types.Chun
 		}
 	}
 
-	// GORM substitutes default:true for a zero bool even with Select("*").
-	// A non-nil pointer makes both true and false explicit on insert, while
+	// GORM substitutes defaults for false and zero flags even with Select("*").
+	// Non-nil pointers preserve the caller's explicit values on insert, while
 	// embedding the original chunk keeps generated seq_ids and timestamps on it.
 	type chunkInsert struct {
 		*types.Chunk
 		IsEnabled *bool
+		Flags     *types.ChunkFlags
 	}
 	rows := make([]chunkInsert, len(chunks))
 	for i, chunk := range chunks {
-		rows[i] = chunkInsert{Chunk: chunk, IsEnabled: &chunk.IsEnabled}
+		rows[i] = chunkInsert{Chunk: chunk, IsEnabled: &chunk.IsEnabled, Flags: &chunk.Flags}
 	}
 
 	return r.db.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
@@ -84,7 +85,7 @@ func (r *chunkRepository) CreateChunks(ctx context.Context, chunks []*types.Chun
 		// pre-assigned from MAX(seq_id). Doing it inside the write transaction
 		// keeps the read and the insert on the same connection.
 		// PostgreSQL uses a DB sequence — skip to avoid duplicate key races.
-		if tx.Name() == "sqlite" {
+		if dialect.IsSQLite(tx) {
 			if err := types.AssignChunkSeqIDs(tx, chunks); err != nil {
 				return fmt.Errorf("failed to assign chunk seq_ids: %w", err)
 			}
@@ -131,6 +132,25 @@ func (r *chunkRepository) GetChunkBySeqID(ctx context.Context, tenantID uint64, 
 	return &chunk, nil
 }
 
+// PublishedChunkIDs checks remote search candidates without reading the
+// (potentially large) chunk bodies. GORM excludes soft-deleted chunks.
+func (r *chunkRepository) PublishedChunkIDs(
+	ctx context.Context, tenantID uint64, kbIDs, ids []string,
+) (map[string]bool, error) {
+	var live []string
+	if err := r.db.WithContext(ctx).Model(&types.Chunk{}).
+		Where("tenant_id = ? AND knowledge_base_id IN ? AND id IN ?", tenantID, kbIDs, ids).
+		Where("is_enabled = ? AND COALESCE(index_status, '') NOT IN ?", true, []string{"processing", "failed"}).
+		Pluck("id", &live).Error; err != nil {
+		return nil, err
+	}
+	result := make(map[string]bool, len(live))
+	for _, id := range live {
+		result[id] = true
+	}
+	return result, nil
+}
+
 // ListChunksByID retrieves multiple chunks by their IDs
 func (r *chunkRepository) ListChunksByID(
 	ctx context.Context, tenantID uint64, ids []string,
@@ -151,6 +171,21 @@ func (r *chunkRepository) ListChunksByIDOnly(ctx context.Context, ids []string) 
 	}
 	var chunks []*types.Chunk
 	if err := r.db.WithContext(ctx).Where("id IN ?", ids).Find(&chunks).Error; err != nil {
+		return nil, err
+	}
+	return chunks, nil
+}
+
+// ListChunkEvidenceByIDOnly validates graph references without loading content.
+// Find retains Chunk's default soft-delete scope; the caller checks KB access.
+func (r *chunkRepository) ListChunkEvidenceByIDOnly(ctx context.Context, ids []string) ([]*types.Chunk, error) {
+	if len(ids) == 0 {
+		return nil, nil
+	}
+	var chunks []*types.Chunk
+	if err := r.db.WithContext(ctx).
+		Select("id, knowledge_base_id, knowledge_id, is_enabled").
+		Where("id IN ?", ids).Find(&chunks).Error; err != nil {
 		return nil, err
 	}
 	return chunks, nil
@@ -243,8 +278,8 @@ func (r *chunkRepository) ListPagedChunksByKnowledgeID(
 			}
 
 			// FAQ type: search based on searchField
-			// 根据数据库类型使用不同的 JSON 查询语法
-			isPostgres := db.Dialector.Name() == "postgres"
+			// Use PostgreSQL JSONB operators or SQLite JSON functions.
+			isPostgres := dialect.IsPostgres(db)
 
 			switch searchField {
 			case "standard_question":
@@ -252,8 +287,6 @@ func (r *chunkRepository) ListPagedChunksByKnowledgeID(
 				if isPostgres {
 					db = db.Where("metadata->>'standard_question' ILIKE ? ESCAPE ?", like, likeEscapeChar)
 				} else {
-					// MySQL: metadata->>'$.standard_question' (MySQL 5.7.13+)
-					// 也可以用 JSON_UNQUOTE(JSON_EXTRACT(metadata, '$.standard_question'))
 					db = db.Where("metadata->>'$.standard_question' LIKE ? ESCAPE ?", like, likeEscapeChar)
 				}
 			case "similar_questions":
@@ -277,7 +310,7 @@ func (r *chunkRepository) ListPagedChunksByKnowledgeID(
 					db = db.Where("(content ILIKE ? ESCAPE ? OR metadata::text ILIKE ? ESCAPE ?)",
 						like, likeEscapeChar, like, likeEscapeChar)
 				} else {
-					db = db.Where("(content LIKE ? ESCAPE ? OR CAST(metadata AS CHAR) LIKE ? ESCAPE ?)",
+					db = db.Where("(content LIKE ? ESCAPE ? OR CAST(metadata AS TEXT) LIKE ? ESCAPE ?)",
 						like, likeEscapeChar, like, likeEscapeChar)
 				}
 			}
@@ -298,16 +331,19 @@ func (r *chunkRepository) ListPagedChunksByKnowledgeID(
 	// Determine sort order based on knowledge type
 	var orderClause string
 	if knowledgeType == types.KnowledgeTypeFAQ {
-		// FAQ: sort by updated_at
-		orderClause = "updated_at DESC"
+		// FAQ: sort by updated_at, then ID to keep pagination stable when
+		// bulk imports give multiple entries the same timestamp.
+		orderClause = "updated_at DESC, id DESC"
 		if sortOrder == "asc" {
-			orderClause = "updated_at ASC"
+			orderClause = "updated_at ASC, id ASC"
 		}
 	} else {
-		// Document: sort by chunk_index
-		orderClause = "chunk_index ASC"
+		// Document: sort by chunk_index, then ID. FAQ entries read through this
+		// branch all have chunk_index 0, so without the ID their pages can
+		// repeat and omit entries.
+		orderClause = "chunk_index ASC, id ASC"
 		if sortOrder == "desc" {
-			orderClause = "chunk_index DESC"
+			orderClause = "chunk_index DESC, id DESC"
 		}
 	}
 
@@ -422,19 +458,30 @@ func (r *chunkRepository) SaveChunkRevision(
 	ctx context.Context, chunk *types.Chunk, revision *types.ChunkRevision, expectedRevision int,
 ) error {
 	return r.db.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
+		imageText := chunk.ChunkType == types.ChunkTypeImageOCR || chunk.ChunkType == types.ChunkTypeImageCaption
+		if imageText {
+			if err := syncEditedImageCopies(tx, chunk, expectedRevision); err != nil {
+				return err
+			}
+		}
+		fields := map[string]interface{}{
+			"content":          common.CleanInvalidUTF8(chunk.Content),
+			"source_content":   common.CleanInvalidUTF8(chunk.SourceContent),
+			"source_locators":  chunk.SourceLocators,
+			"content_revision": chunk.ContentRevision,
+			"is_enabled":       chunk.IsEnabled,
+			"metadata":         chunk.Metadata,
+			"index_status":     chunk.IndexStatus,
+			"last_editor_id":   chunk.LastEditorID,
+			"updated_at":       chunk.UpdatedAt,
+		}
+		if imageText {
+			fields["image_info"] = chunk.ImageInfo
+			fields["content_hash"] = chunk.ContentHash
+		}
 		result := tx.Model(&types.Chunk{}).
 			Where("id = ? AND tenant_id = ? AND content_revision = ?", chunk.ID, chunk.TenantID, expectedRevision).
-			Updates(map[string]interface{}{
-				"content":          common.CleanInvalidUTF8(chunk.Content),
-				"source_content":   common.CleanInvalidUTF8(chunk.SourceContent),
-				"source_locators":  chunk.SourceLocators,
-				"content_revision": chunk.ContentRevision,
-				"is_enabled":       chunk.IsEnabled,
-				"metadata":         chunk.Metadata,
-				"index_status":     chunk.IndexStatus,
-				"last_editor_id":   chunk.LastEditorID,
-				"updated_at":       chunk.UpdatedAt,
-			})
+			Updates(fields)
 		if result.Error != nil {
 			return result.Error
 		}
@@ -517,7 +564,7 @@ func (r *chunkRepository) UpdateChunks(ctx context.Context, chunks []*types.Chun
 			batch := chunks[start:end]
 
 			var err error
-			if tx.Name() == "postgres" {
+			if dialect.IsPostgres(tx) {
 				err = updateChunksPostgres(tx, batch)
 			} else {
 				err = updateChunksRowByRow(tx, batch)
@@ -601,7 +648,7 @@ func (r *chunkRepository) UpdateChunkFieldsByIDs(
 		updates[column] = value
 	}
 	if _, ok := updates["updated_at"]; !ok {
-		updates["updated_at"] = time.Now()
+		updates["updated_at"] = time.Now().UTC()
 	}
 
 	return r.db.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
@@ -645,11 +692,68 @@ func (r *chunkRepository) DeleteChunks(ctx context.Context, tenantID uint64, ids
 	return nil
 }
 
-// DeleteChunksByKnowledgeID deletes all chunks for a knowledge ID
+// DeleteChunksByKnowledgeID soft-deletes all active chunks for a knowledge ID.
+// The rows remain available for recovery until a later successful replacement
+// proves that a newer chunk with the same document position is now active.
 func (r *chunkRepository) DeleteChunksByKnowledgeID(ctx context.Context, tenantID uint64, knowledgeID string) error {
 	return r.db.WithContext(ctx).Where(
 		"tenant_id = ? AND knowledge_id = ?", tenantID, knowledgeID,
 	).Delete(&types.Chunk{}).Error
+}
+
+// PurgeSupersededChunksByKnowledgeID permanently removes only soft-deleted
+// chunks that have an active replacement from a later parse at the same
+// document position and chunk type. This intentionally does not purge an
+// arbitrary soft-deleted row: a user-deleted chunk, or a row from a failed or
+// cancelled replacement, remains recoverable until a successful replacement
+// supersedes it.
+//
+// The revision snapshots belong to the obsolete chunk ID and are removed in
+// the same transaction. SQLite's chunk_images projection is maintained by its
+// existing DELETE trigger; other stores have already removed their indexes
+// before this method is called.
+func (r *chunkRepository) PurgeSupersededChunksByKnowledgeID(
+	ctx context.Context, tenantID uint64, knowledgeID string,
+) (int64, error) {
+	var chunkIDs []string
+	var purged int64
+
+	err := r.db.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
+		// A replacement must have been created after the previous row was
+		// soft-deleted. Comparing against deleted_at avoids treating a manual
+		// delete as superseded merely because an older live chunk has the same
+		// index. COALESCE keeps legacy NULL chunk_type rows comparable.
+		if err := tx.Unscoped().Model(&types.Chunk{}).Where(
+			`chunks.tenant_id = ? AND chunks.knowledge_id = ?
+				AND chunks.deleted_at IS NOT NULL
+				AND EXISTS (
+					SELECT 1 FROM chunks AS replacement
+					WHERE replacement.tenant_id = chunks.tenant_id
+						AND replacement.knowledge_id = chunks.knowledge_id
+						AND replacement.deleted_at IS NULL
+						AND replacement.chunk_index = chunks.chunk_index
+						AND COALESCE(replacement.chunk_type, '') = COALESCE(chunks.chunk_type, '')
+						AND replacement.created_at >= chunks.deleted_at
+				)`,
+			tenantID, knowledgeID,
+		).Pluck("chunks.id", &chunkIDs).Error; err != nil {
+			return err
+		}
+		if len(chunkIDs) == 0 {
+			return nil
+		}
+
+		if err := tx.Where("chunk_id IN ?", chunkIDs).Delete(&types.ChunkRevision{}).Error; err != nil {
+			return err
+		}
+		result := tx.Unscoped().Where("id IN ?", chunkIDs).Delete(&types.Chunk{})
+		if result.Error != nil {
+			return result.Error
+		}
+		purged = result.RowsAffected
+		return nil
+	})
+	return purged, err
 }
 
 // ListImageInfoByKnowledgeIDs returns non-empty image_info values for the given knowledge IDs.
@@ -873,28 +977,14 @@ func (r *chunkRepository) FindFAQChunkWithDuplicateQuestion(
 			},
 			excludeChunkID)
 
-	switch r.db.Name() {
-	case "mysql":
-		// MySQL 5.7+: JSON_EXTRACT for standard_question, JSON_CONTAINS for similar_questions
-		parts := []string{
-			"JSON_UNQUOTE(JSON_EXTRACT(metadata, '$.standard_question')) IN ?",
-		}
-		args := []interface{}{questions}
-		for _, q := range questions {
-			parts = append(parts,
-				"JSON_CONTAINS(metadata, ?, '$.similar_questions')")
-			jsonVal, _ := json.Marshal(q)
-			args = append(args, string(jsonVal))
-		}
-		db = db.Where(strings.Join(parts, " OR "), args...)
-	case "postgres":
+	if dialect.IsPostgres(r.db) {
 		db = db.Where(
 			"(metadata->>'standard_question' IN ? OR EXISTS ("+
 				"SELECT 1 FROM jsonb_array_elements_text("+
 				"COALESCE(metadata->'similar_questions', '[]'::jsonb)) elem "+
 				"WHERE elem.value IN ?))",
 			questions, questions)
-	default: // sqlite
+	} else {
 		db = db.Where(
 			"(json_extract(metadata, '$.standard_question') IN ? OR EXISTS ("+
 				"SELECT 1 FROM json_each("+
@@ -1021,7 +1111,7 @@ func (r *chunkRepository) UpdateChunkFlagsBatch(
 	}
 
 	nowFunc := "NOW()"
-	if r.db.Dialector.Name() == "sqlite" {
+	if dialect.IsSQLite(r.db) {
 		nowFunc = "datetime('now')"
 	}
 	sql := fmt.Sprintf(`
@@ -1075,7 +1165,7 @@ func (r *chunkRepository) UpdateChunkFieldsByTagID(
 
 	// Build update query
 	updates := map[string]interface{}{
-		"updated_at": time.Now(),
+		"updated_at": time.Now().UTC(),
 	}
 
 	if isEnabled != nil {
@@ -1322,13 +1412,8 @@ func (r *chunkRepository) ListRecommendedFAQChunks(
 	}
 	query = query.Where("("+strings.Join(scopeClauses, " OR ")+")", scopeArgs...)
 
-	orderClause := "RANDOM()"
-	if r.db.Dialector.Name() == "mysql" {
-		orderClause = "RAND()"
-	}
-
 	if err := query.
-		Order(orderClause).
+		Order("RANDOM()").
 		Limit(limit).
 		Find(&chunks).Error; err != nil {
 		return nil, err
@@ -1368,33 +1453,22 @@ func (r *chunkRepository) ListRecentDocumentChunksWithQuestions(
 		baseQuery = baseQuery.Where("knowledge_base_id IN ?", kbIDs)
 	}
 
-	orderClause := "RANDOM()"
-	if r.db.Dialector.Name() == "mysql" {
-		orderClause = "RAND()"
-	}
-
 	// Query chunks that have non-empty generated_questions in metadata
-	switch r.db.Name() {
-	case "postgres":
+	if dialect.IsPostgres(r.db) {
 		if err := baseQuery.
-			Where("metadata IS NOT NULL AND metadata::text != '{}' AND jsonb_array_length(COALESCE(metadata->'generated_questions', '[]'::jsonb)) > 0").
-			Order(orderClause).
+			Where(
+				"metadata IS NOT NULL AND metadata::text != '{}' AND " +
+					"jsonb_array_length(COALESCE(metadata->'generated_questions', '[]'::jsonb)) > 0",
+			).
+			Order("RANDOM()").
 			Limit(limit).
 			Find(&chunks).Error; err != nil {
 			return nil, err
 		}
-	case "mysql":
-		if err := baseQuery.
-			Where("metadata IS NOT NULL AND JSON_LENGTH(JSON_EXTRACT(metadata, '$.generated_questions')) > 0").
-			Order(orderClause).
-			Limit(limit).
-			Find(&chunks).Error; err != nil {
-			return nil, err
-		}
-	default: // sqlite
+	} else {
 		if err := baseQuery.
 			Where("metadata IS NOT NULL AND json_array_length(json_extract(metadata, '$.generated_questions')) > 0").
-			Order(orderClause).
+			Order("RANDOM()").
 			Limit(limit).
 			Find(&chunks).Error; err != nil {
 			return nil, err

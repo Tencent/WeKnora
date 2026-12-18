@@ -1,6 +1,7 @@
 package automation
 
 import (
+	"encoding/json"
 	"errors"
 	"strings"
 	"testing"
@@ -67,6 +68,37 @@ func TestOnceFiresOnce(t *testing.T) {
 		require.Nil(t, s.Next(at))
 		require.Len(t, s.Upcoming(from, 3), 1)
 	}
+}
+
+func TestUpcomingOncePreviewJSON(t *testing.T) {
+	s, err := Parse(types.AutomationTrigger{Type: types.AutomationTriggerOnce, At: "2026-10-20T15:00:00+08:00"})
+	require.NoError(t, err)
+	at := time.Date(2026, 10, 20, 7, 0, 0, 0, time.UTC)
+
+	upcoming, err := json.Marshal(s.Upcoming(at.Add(-time.Second), 3))
+	require.NoError(t, err)
+	require.JSONEq(t, `["2026-10-20T07:00:00Z"]`, string(upcoming))
+
+	expired, err := json.Marshal(s.Upcoming(at.Add(time.Second), 3))
+	require.NoError(t, err)
+	require.JSONEq(t, `[]`, string(expired))
+}
+
+// Normalizing a once trigger must not move the planned instant: the At
+// written back re-parses to the same moment, fractional seconds included.
+func TestOnceNormalizationPreservesInstant(t *testing.T) {
+	at := time.Date(2026, 10, 20, 7, 1, 0, 794*int(time.Millisecond), time.UTC)
+	s, err := Parse(types.AutomationTrigger{Type: types.AutomationTriggerOnce, At: at.Format(time.RFC3339Nano)})
+	require.NoError(t, err)
+
+	normalized, err := time.Parse(time.RFC3339Nano, s.Trigger().At)
+	require.NoError(t, err)
+	require.Equal(t, at, normalized)
+
+	roundTrip, err := Parse(s.Trigger())
+	require.NoError(t, err)
+	from := time.Date(2026, 10, 19, 0, 0, 0, 0, time.UTC)
+	require.Equal(t, *s.Next(from), *roundTrip.Next(from))
 }
 
 func TestCheckInterval(t *testing.T) {

@@ -42,15 +42,19 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"os"
 	"path"
+	"path/filepath"
 	"strconv"
 	"strings"
 	"sync"
 	"time"
+	"unicode/utf8"
 
 	"github.com/moby/moby/api/pkg/stdcopy"
 	"github.com/moby/moby/api/types/container"
 	"github.com/moby/moby/client"
+	"golang.org/x/sync/semaphore"
 )
 
 // dockerActivityMarker is touched by every exec and read by the idle sweeper.
@@ -82,10 +86,6 @@ var dockerSandboxEntrypoint = []string{
 type DockerRemoteClient struct {
 	api      dockerEngineAPI
 	settings dockerRuntimeSettings
-
-	// sweeper reclaims idle containers. Nil disables idle reclamation, which
-	// is only appropriate for the connectivity-check client.
-	sweeper *dockerIdleSweeper
 }
 
 // dockerRuntimeSettings is the per-config slice of Config the adapter reads.
@@ -112,24 +112,14 @@ func NewDockerRemoteClient(cfg *Config) (*DockerRemoteClient, error) {
 	if err != nil {
 		return nil, err
 	}
-	return newDockerRemoteClientWithAPI(withDockerRPCTimeout(api, settings.HTTPTimeout), settings), nil
-}
-
-// NewDockerRemoteClientForCheck builds a client for the connectivity check.
-//
-// It differs from the resolved client in one way: no idle sweeping. A probe
-// runs against a config an admin is still editing, and a half-finished config
-// must never delete containers a working config owns.
-func NewDockerRemoteClientForCheck(cfg *Config) (*DockerRemoteClient, error) {
-	settings, err := dockerSettingsFromConfig(cfg)
-	if err != nil {
-		return nil, err
+	settings.Endpoint.Host = api.DaemonHost()
+	// Match local socket aliases for admission and legacy TTL selection.
+	// The actual dialer and its connection pool keep the configured address.
+	if socket, ok := strings.CutPrefix(settings.Endpoint.Host, "unix://"); ok {
+		if resolved, err := filepath.EvalSymlinks(socket); err == nil {
+			settings.Endpoint.Host = "unix://" + resolved
+		}
 	}
-	api, err := sharedDockerEngineClients.get(settings.Endpoint)
-	if err != nil {
-		return nil, err
-	}
-	settings.IdleTTL = 0
 	return newDockerRemoteClientWithAPI(withDockerRPCTimeout(api, settings.HTTPTimeout), settings), nil
 }
 
@@ -139,11 +129,7 @@ func newDockerRemoteClientWithAPI(
 	api dockerEngineAPI,
 	settings dockerRuntimeSettings,
 ) *DockerRemoteClient {
-	adapter := &DockerRemoteClient{api: api, settings: settings}
-	if settings.IdleTTL > 0 {
-		adapter.sweeper = newDockerIdleSweeper(adapter, settings.IdleTTL)
-	}
-	return adapter
+	return &DockerRemoteClient{api: api, settings: settings}
 }
 
 // dockerSettingsFromConfig projects Config, applying the built-in defaults for
@@ -268,7 +254,7 @@ func (c *DockerRemoteClient) Create(
 
 	labels := dockerContainerLabels(req.Metadata)
 	labels[dockerIdleTTLLabel] = strconv.Itoa(int(c.effectiveIdleTTL(req.Timeout).Seconds()))
-	created, err := c.api.ContainerCreate(ctx, client.ContainerCreateOptions{
+	created, err := c.createWithinCapacity(ctx, client.ContainerCreateOptions{
 		Image: image,
 		Config: &container.Config{
 			// The entrypoint has to create and chmod the activity marker under
@@ -308,8 +294,50 @@ func (c *DockerRemoteClient) Create(
 		c.removeQuietly(ctx, created.ID)
 		return nil, err
 	}
-	c.sweepInBackground(ctx)
 	return &dockerSandboxHandle{id: created.ID, metadata: dockerSandboxMetadata(labels)}, nil
+}
+
+const (
+	dockerMaxContainersEnv     = "WEKNORA_SANDBOX_DOCKER_MAX_CONTAINERS"
+	defaultDockerMaxContainers = 16
+)
+
+// Serialize the count and create calls across adapters in this process.
+// Separate credentials for the same daemon address share the admission gate.
+var dockerCreateGates sync.Map // map[string]*semaphore.Weighted
+
+func (c *DockerRemoteClient) createWithinCapacity(
+	ctx context.Context, opts client.ContainerCreateOptions,
+) (client.ContainerCreateResult, error) {
+	limit, err := strconv.Atoi(strings.TrimSpace(os.Getenv(dockerMaxContainersEnv)))
+	if err != nil || limit <= 0 {
+		limit = defaultDockerMaxContainers
+	}
+	key := c.settings.Endpoint.Host
+	gate, _ := dockerCreateGates.LoadOrStore(key, semaphore.NewWeighted(1))
+	slot := gate.(*semaphore.Weighted)
+	if err := slot.Acquire(ctx, 1); err != nil {
+		return client.ContainerCreateResult{}, err
+	}
+	defer slot.Release(1)
+
+	listed, err := c.api.ContainerList(ctx, client.ContainerListOptions{
+		All:     true,
+		Limit:   limit,
+		Filters: client.Filters{}.Add("label", dockerManagedLabel+"=true"),
+	})
+	if err != nil {
+		return client.ContainerCreateResult{}, fmt.Errorf("count managed containers: %w", err)
+	}
+	if len(listed.Items) >= limit {
+		return client.ContainerCreateResult{}, &RemoteError{
+			Kind:     RemoteErrorKindCapacity,
+			Provider: SandboxTypeDocker,
+			Op:       "Create",
+			Message:  fmt.Sprintf("managed container limit (%d) reached", limit),
+		}
+	}
+	return c.api.ContainerCreate(ctx, opts)
 }
 
 // effectiveIdleTTL resolves how long this sandbox may sit unused.
@@ -411,7 +439,6 @@ func (c *DockerRemoteClient) Connect(
 			return nil, err
 		}
 	}
-	c.sweepInBackground(ctx)
 
 	var labels map[string]string
 	if inspected.Container.Config != nil {
@@ -703,6 +730,13 @@ func (c *DockerRemoteClient) Exec(
 		return nil, dockerError("Exec", err)
 	}
 
+	// KeepAlive runs a short no-op exec, which never enters this branch.
+	// Canceling execCtx on every return also stops the heartbeat.
+	if timeout > dockerExecIdleGrace {
+		startTerminalTTLRefresh(execCtx, nil, dockerExecIdleGrace, func(ctx context.Context) error {
+			return c.KeepAlive(ctx, handle, dockerExecIdleGrace)
+		})
+	}
 	start := time.Now()
 	stdout, stderr, err := c.streamExec(execCtx, created.ID, req.Stdin, req.OnOutput)
 	if err != nil {
@@ -823,17 +857,20 @@ func dockerExecCommand(req RemoteExecRequest, timeout time.Duration) []string {
 	if seconds == "0" {
 		seconds = "1"
 	}
-	touch := "touch " + dockerActivityMarker + " 2>/dev/null || true; "
+	// Start the idle interval at completion, even on a non-zero exit. The
+	// shell must stay around to run its EXIT trap and preserve timeout's status.
+	const touch = "touch " + dockerActivityMarker + " 2>/dev/null || true"
+	wrapper := touch + "; trap '" + touch + "' EXIT; timeout -s KILL " + seconds
 	if req.Shell {
 		return []string{
 			"/bin/sh", "-c",
-			touch + `exec timeout -s KILL ` + seconds + ` /bin/bash --noprofile --norc -c "$1"`,
+			wrapper + ` /bin/bash --noprofile --norc -c "$1"`,
 			"weknora-exec", req.Command,
 		}
 	}
 	argv := []string{
 		"/bin/sh", "-c",
-		touch + `exec timeout -s KILL ` + seconds + ` "$@"`,
+		wrapper + ` "$@"`,
 		"weknora-exec", req.Command,
 	}
 	return append(argv, req.Args...)
@@ -858,9 +895,13 @@ func dockerExecUser(user string) string {
 	return DefaultSandboxExecUser
 }
 
-// dockerExecWasKilled reports whether an exit code means the wrapper killed
-// the process. 137 is SIGKILL (timeout -s KILL), 124 is timeout(1) reporting
-// that it had to intervene.
+// dockerExecWasKilled reports whether an exit code means the process died to
+// a KILL-class signal: 137 is SIGKILL (which the in-container `timeout -s
+// KILL` wrapper sends, but so does an OOM kill), 124 is timeout(1) reporting
+// that it had to intervene. It is a fact about the process, not a verdict on
+// the cause — and it says nothing about the container: a re-inspect that
+// confirms the container is gone classifies ahead of it in
+// dockerFileOpFailure.
 func dockerExecWasKilled(exitCode int) bool {
 	return exitCode == 137 || exitCode == 124
 }
@@ -909,7 +950,7 @@ func (c *DockerRemoteClient) WriteFile(
 		return dockerError("WriteFile", err)
 	}
 	if result.ExitCode != 0 {
-		return c.dockerFileOpFailed(ctx, id, "WriteFile", clean, result.Stderr, result.ExitCode)
+		return c.dockerFileOpFailure(ctx, id, "WriteFile", clean, result, RemoteErrorKindInvalidRequest)
 	}
 	return nil
 }
@@ -944,7 +985,7 @@ func (c *DockerRemoteClient) ReadFile(
 		return nil, dockerError("ReadFile", err)
 	}
 	if result.ExitCode != 0 {
-		return nil, c.dockerFileOpFailed(ctx, id, "ReadFile", clean, result.Stderr, result.ExitCode)
+		return nil, c.dockerFileOpFailure(ctx, id, "ReadFile", clean, result, RemoteErrorKindInvalidRequest)
 	}
 	return []byte(result.Stdout), nil
 }
@@ -988,7 +1029,7 @@ func (c *DockerRemoteClient) Stat(
 		return nil, dockerError("Stat", err)
 	}
 	if result.ExitCode != 0 {
-		return nil, c.dockerFileOpFailed(ctx, id, "Stat", clean, result.Stderr, result.ExitCode)
+		return nil, c.dockerFileOpFailure(ctx, id, "Stat", clean, result, RemoteErrorKindInvalidRequest)
 	}
 	entries := parseDockerFindOutput(result.Stdout)
 	if len(entries) == 0 {
@@ -1007,23 +1048,26 @@ func (c *DockerRemoteClient) Stat(
 	}, nil
 }
 
-// dockerFileOpError classifies a failed filesystem helper. A missing path is
-// NotFound so callers can treat it as "nothing there"; everything else,
-// permission denials included, is an invalid request carrying the tool's own
-// complaint rather than a synthesised one.
-// dockerFileOpFailed classifies a filesystem op's non-zero exec exit. The
-// message carries the exit code — with an empty stderr it used to be the
-// only missing clue (issue #3942). When the exec raced the idle sweeper's
-// delete (ensureRunning's inspect passes, the sweep removes the container,
-// the exec dies mid-flight), the failure surfaces as exit != 0 with an
-// empty stderr; the re-inspect reclassifies it as NotFound so
-// CanReplaceRemoteBinding lets the rebinding self-heal take over — making
-// the sweeper's "deleting needs no coordination with the binding store"
-// premise hold for this window too (issue #3942, mechanism A).
-func (c *DockerRemoteClient) dockerFileOpFailed(
-	ctx context.Context, id, op, clean, stderr string, exitCode int,
+// dockerFileOpFailure classifies a filesystem op whose exec ran but exited
+// non-zero. The full result goes in so every filesystem op shares one fixed
+// classification order:
+//
+//  1. the tool's own missing-path complaint → NotFound;
+//  2. a re-inspect confirming the container is gone → NotFound, so the
+//     rebinding self-heal CanReplaceRemoteBinding unlocks — the exec raced
+//     the idle sweeper's delete (issue #3942, mechanism A);
+//  3. a killed exit (137 = SIGKILL, 124 = timeout(1) reporting) → Timeout
+//     (retryable, binding preserved): a killed op means the sandbox
+//     filesystem stalled, not that the caller asked for something invalid
+//     (issue #3910);
+//  4. anything else → fallbackKind, carrying the exit code and the tool's
+//     own complaint. ListDir passes Internal to keep its historical
+//     classification; the other ops pass InvalidRequest.
+func (c *DockerRemoteClient) dockerFileOpFailure(
+	ctx context.Context, id, op, clean string,
+	result *RemoteExecResult, fallbackKind RemoteErrorKind,
 ) error {
-	if strings.Contains(stderr, "No such file or directory") {
+	if strings.Contains(result.Stderr, "No such file or directory") {
 		return &RemoteError{
 			Kind:     RemoteErrorKindNotFound,
 			Provider: SandboxTypeDocker,
@@ -1031,30 +1075,102 @@ func (c *DockerRemoteClient) dockerFileOpFailed(
 			Message:  clean + " does not exist",
 		}
 	}
-	if c.containerVanished(ctx, id, op) {
+	if c.containerVanished(ctx, id, op) || execRuntimeGone(result) {
 		return &RemoteError{
 			Kind:     RemoteErrorKindNotFound,
 			Provider: SandboxTypeDocker,
 			Op:       op,
 			Message: fmt.Sprintf("%s %s: exit=%d: container vanished mid-op (likely idle sweep)",
-				op, clean, exitCode),
+				op, clean, result.ExitCode),
 		}
 	}
+	if result.Killed {
+		return dockerKilledOpFailure(op, clean, result)
+	}
+	detail := fmt.Sprintf("%s %s", op, clean)
+	if line := firstNonEmptyLine(result.Stderr); line != "" {
+		detail += fmt.Sprintf(": exit=%d: %s", result.ExitCode, line)
+	} else if line := firstNonEmptyLine(result.Stdout); line != "" {
+		detail += fmt.Sprintf(": exit=%d, stdout: %s", result.ExitCode, line)
+	} else {
+		// A tool that died without writing to stderr used to leave a
+		// dangling colon; say so and keep the exit code attributable.
+		detail += fmt.Sprintf(" (exit=%d, no stderr)", result.ExitCode)
+	}
 	return &RemoteError{
-		Kind:     RemoteErrorKindInvalidRequest,
+		Kind:     fallbackKind,
 		Provider: SandboxTypeDocker,
 		Op:       op,
-		Message:  fmt.Sprintf("%s %s: exit=%d: %s", op, clean, exitCode, firstNonEmptyLine(stderr)),
+		Message:  detail,
 	}
 }
 
-// containerVanished reports whether the Engine confirms the container is
-// gone (404). A transport or daemon error returns false — only a confirmed
-// disappearance may reclassify, keeping unknown errors on the safe side of
-// CanReplaceRemoteBinding's allow-list.
+// dockerKilledOpFailure builds the Timeout error for a killed filesystem op.
+//
+// The exit code only says the process died to a KILL-class signal — 137 is
+// SIGKILL (which the in-container `timeout -s KILL` wrapper sends, but OOM
+// and other kills do too) and 124 is timeout(1) reporting that it
+// intervened — so the message reports the facts (exit code, elapsed, output)
+// and names the configured budget without asserting it as the cause: an
+// elapsed close to the budget is a clue, not a verdict.
+func dockerKilledOpFailure(op, clean string, result *RemoteExecResult) error {
+	detail := fmt.Sprintf(
+		"%s %s: killed after %s, exit=%d (filesystem-op exec budget %s; "+
+			"a near-budget elapsed points at the timeout wrapper, but the exit code alone cannot prove the cause)",
+		op, clean, result.Duration.Round(time.Millisecond), result.ExitCode, dockerFilesystemOpTimeout,
+	)
+	if line := firstNonEmptyLine(result.Stderr); line != "" {
+		detail += ", stderr: " + line
+	} else if line := firstNonEmptyLine(result.Stdout); line != "" {
+		detail += ", stdout: " + line
+	} else {
+		detail += ", no output"
+	}
+	return &RemoteError{
+		Kind:     RemoteErrorKindTimeout,
+		Provider: SandboxTypeDocker,
+		Op:       op,
+		Message:  detail,
+	}
+}
+
+// containerVanished reports whether the Engine confirms the container can no
+// longer run this filesystem op. A 404 means the idle sweep already removed
+// it. exited, dead, and removing mean the sweep stopped it and has not
+// finished deleting it yet: exec then dies with a non-zero status while
+// inspect still succeeds, which used to stay InvalidRequest and block the
+// rebind (#4336). A transport or daemon error returns false — only a
+// confirmed disappearance may reclassify, keeping unknown errors on the safe
+// side of CanReplaceRemoteBinding's allow-list. paused and created stay
+// put so a container that can be resumed is not replaced.
 func (c *DockerRemoteClient) containerVanished(ctx context.Context, id, op string) bool {
-	_, err := c.api.ContainerInspect(ctx, id, client.ContainerInspectOptions{})
-	return err != nil && IsRemoteNotFound(dockerError(op, err))
+	inspected, err := c.api.ContainerInspect(ctx, id, client.ContainerInspectOptions{})
+	if err != nil {
+		return IsRemoteNotFound(dockerError(op, err))
+	}
+	state := inspected.Container.State
+	if state == nil {
+		return false
+	}
+	switch strings.ToLower(strings.TrimSpace(string(state.Status))) {
+	case "exited", "dead", "removing":
+		return true
+	default:
+		return false
+	}
+}
+
+// execRuntimeGone reports an exec that never reached the command because the
+// container runtime could not start it. Docker still inspects the container
+// as present, so the status check above does not fire, and the failure is
+// otherwise InvalidRequest (#4905).
+func execRuntimeGone(result *RemoteExecResult) bool {
+	if result == nil {
+		return false
+	}
+	text := strings.ToLower(result.Stdout + "\n" + result.Stderr)
+	return strings.Contains(text, "oci runtime exec failed") ||
+		strings.Contains(text, "no such container")
 }
 
 // MakeDir creates a directory (and its parents) inside the sandbox.
@@ -1085,7 +1201,7 @@ func (c *DockerRemoteClient) makeDir(ctx context.Context, id, dir, op string) er
 		return dockerError(op, err)
 	}
 	if result.ExitCode != 0 {
-		return c.dockerFileOpFailed(ctx, id, op, dir, result.Stderr, result.ExitCode)
+		return c.dockerFileOpFailure(ctx, id, op, dir, result, RemoteErrorKindInvalidRequest)
 	}
 	return nil
 }
@@ -1117,7 +1233,7 @@ func (c *DockerRemoteClient) Remove(
 		return dockerError("Remove", err)
 	}
 	if result.ExitCode != 0 {
-		return c.dockerFileOpFailed(ctx, id, "Remove", clean, result.Stderr, result.ExitCode)
+		return c.dockerFileOpFailure(ctx, id, "Remove", clean, result, RemoteErrorKindInvalidRequest)
 	}
 	return nil
 }
@@ -1153,29 +1269,10 @@ func (c *DockerRemoteClient) ListDir(
 		return nil, dockerError("ListDir", err)
 	}
 	if result.ExitCode != 0 {
-		if strings.Contains(result.Stderr, "No such file or directory") {
-			return nil, &RemoteError{
-				Kind:     RemoteErrorKindNotFound,
-				Provider: SandboxTypeDocker,
-				Op:       "ListDir",
-				Message:  clean + " does not exist",
-			}
-		}
-		if c.containerVanished(ctx, id, "ListDir") {
-			return nil, &RemoteError{
-				Kind:     RemoteErrorKindNotFound,
-				Provider: SandboxTypeDocker,
-				Op:       "ListDir",
-				Message: fmt.Sprintf("ListDir %s: exit=%d: container vanished mid-op (likely idle sweep)",
-					clean, result.ExitCode),
-			}
-		}
-		return nil, &RemoteError{
-			Kind:     RemoteErrorKindInternal,
-			Provider: SandboxTypeDocker,
-			Op:       "ListDir",
-			Message:  fmt.Sprintf("find %s: %s", clean, firstNonEmptyLine(result.Stderr)),
-		}
+		// The shared classifier keeps ListDir's historical Internal
+		// classification for genuine find failures; killed ops still map
+		// to Timeout like every other filesystem op.
+		return nil, c.dockerFileOpFailure(ctx, id, "ListDir", clean, result, RemoteErrorKindInternal)
 	}
 	return parseDockerFindOutput(result.Stdout), nil
 }
@@ -1255,15 +1352,6 @@ func (c *DockerRemoteClient) ensureImage(ctx context.Context, image string) erro
 	return nil
 }
 
-// sweepInBackground triggers a rate-limited idle sweep without adding latency
-// to the request that happened to trigger it.
-func (c *DockerRemoteClient) sweepInBackground(ctx context.Context) {
-	if c.sweeper == nil {
-		return
-	}
-	c.sweeper.trigger(ctx)
-}
-
 // dockerHandleID validates a handle belongs to this backend.
 func dockerHandleID(op string, handle RemoteSandboxHandle) (string, error) {
 	if handle == nil {
@@ -1334,12 +1422,18 @@ func dockerEnvSlice(env map[string]string) []string {
 }
 
 // firstNonEmptyLine trims a command's stderr down to something a user-facing
-// error can carry.
+// error can carry. The byte cap keeps one runaway line out of the error, and
+// the trailing partial rune (if the cap lands inside a multi-byte character)
+// is dropped so the surfaced message stays valid UTF-8.
 func firstNonEmptyLine(output string) string {
 	for _, line := range strings.Split(output, "\n") {
 		if trimmed := strings.TrimSpace(line); trimmed != "" {
 			if len(trimmed) > 200 {
-				return trimmed[:200] + "…"
+				cut := trimmed[:200]
+				for len(cut) > 0 && !utf8.ValidString(cut) {
+					cut = cut[:len(cut)-1]
+				}
+				return cut + "…"
 			}
 			return trimmed
 		}

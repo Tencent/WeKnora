@@ -31,10 +31,16 @@ func (r *parentChildKnowledgeRepo) UpdateKnowledge(
 type parentChildChunkService struct {
 	interfaces.ChunkRepository
 	created []*types.Chunk
+	purges  int
 }
 
 func (s *parentChildChunkService) DeleteChunksByKnowledgeID(context.Context, uint64, string) error {
 	return nil
+}
+
+func (s *parentChildChunkService) PurgeSupersededChunksByKnowledgeID(context.Context, uint64, string) (int64, error) {
+	s.purges++
+	return 0, nil
 }
 
 func (s *parentChildChunkService) CreateChunks(_ context.Context, chunks []*types.Chunk) error {
@@ -82,6 +88,10 @@ func (e *parentChildRetrieveEngine) EngineType() types.RetrieverEngineType {
 
 func (e *parentChildRetrieveEngine) Support() []types.RetrieverType {
 	return []types.RetrieverType{types.VectorRetrieverType}
+}
+
+func (e *parentChildRetrieveEngine) DeleteByChunkIDList(context.Context, []string, int, string) error {
+	return nil
 }
 
 func (e *parentChildRetrieveEngine) DeleteByKnowledgeIDList(
@@ -191,6 +201,8 @@ func TestProcessChunksIndexesEveryTextChild(t *testing.T) {
 		}
 	}
 	require.Len(t, textChunkIDs, 2)
+	require.Equal(t, 1, chunkService.purges,
+		"successful processing must reclaim superseded history only after indexing")
 
 	indexedSourceIDs := make([]string, 0, len(retrieveEngine.indexed))
 	for _, info := range retrieveEngine.indexed {

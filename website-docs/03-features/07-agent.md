@@ -25,6 +25,12 @@
 
 配置决定智能体可访问的资料与工具，实际调用仍受当前用户或渠道的权限约束。
 
+## 助手、协作与执行权限
+
+v0.9.0 新增内置 [WeKnora 助手](26-weknora-assistant.md)，可查阅产品文档并在授权范围内处理知识库、配置和管理任务。需要重复执行的工作可创建[自动化](27-automations.md)。
+
+智能推理任务支持[多智能体协作](26-weknora-assistant.md#collaboration)，分别处理子任务并汇总结果。读取、写入和破坏性操作受[执行权限与审批](28-agent-permissions.md)控制；资源权限不会因为协作或授权而扩大。
+
 ## 创建与使用智能体
 
 1. 在「智能体」页新建智能体，选择快速问答或智能推理模式。
@@ -97,6 +103,7 @@ smart-reasoning 下还可选**类型预设**（`Config.AgentType`，定义在 `c
 | 基础 | `system_prompt` / `system_prompt_id` | 直接正文优先；自定义 Agent 的模板引用由 `ResolveCustomAgentPrompts` 在请求时解析 |
 | 基础 | `context_template` / `context_template_id` | 普通模式下检索片段的拼装模板 |
 | 模型 | `model_id`、`rerank_model_id`、`temperature`、`max_completion_tokens`、`thinking`、`reasoning_effort`、`citation_enabled` | temperature<0 → 0.7；max_completion_tokens=0 使用运行时默认：quick-answer 2048、smart-reasoning 4096、绑定沙箱的 smart-reasoning 24576；绑定沙箱时显式值低于 8192 按 8192 执行；`reasoning_effort` 取 `off`/`auto`/`minimal`/`low`/`medium`/`high`/`xhigh`/`max`，设置后优先于 `thinking`（`thinking: true` 等同 `auto`），模型不支持的档位在调用时自动就近调整；两者都未设时不开启思考；单次对话可用请求字段 `reasoning_effort` 临时覆盖；citation 未设时视为 true |
+| Agent | `access_level` | 普通智能体的执行权限：read_only / confirm / auto_write，未配置时默认 auto_write；助手另受空间上限约束 |
 | Agent | `max_iterations` | 默认 10，负数表示不限轮数（服务层上限 100） |
 | Agent | `llm_call_timeout` | 单次模型流式调用允许连续无输出的秒数，0 用默认 120s；总时长由模型传输层控制 |
 | Agent | `allowed_tools` | 工具白名单；未设置/null 回退 DefaultAllowedTools，显式 `[]` 不选内置工具 |
@@ -305,7 +312,7 @@ flowchart TB
 #### 主循环：executeLoop 与 runReActIteration {#_2-2-主循环-executeloop-与-runreactiteration}
 
 ```go
-for state.CurrentRound < e.config.MaxIterations {
+for e.withinIterationBudget(state.CurrentRound) || e.allowSteerOverrun {
     // ctx 取消检查 → 若已有工具结果则抢救性合成最终答案
     outcome, iterErr := e.runReActIteration(...)
     switch outcome {
@@ -314,8 +321,8 @@ for state.CurrentRound < e.config.MaxIterations {
     case iterOutcomeNext:     state.CurrentRound++
     }
 }
-if !state.IsComplete && ctx.Err() == nil {
-    e.handleMaxIterations(ctx, query, state, sessionID) // 兜底合成最终答案
+if !state.IsComplete && ctx.Err() == nil && state.Suspended == nil {
+    e.synthesizeFinalAnswer(ctx, query, state, sessionID, messages) // 兜底合成最终答案
 }
 ```
 
@@ -336,7 +343,7 @@ if !state.IsComplete && ctx.Err() == nil {
 
 - `finish_reason == "content_filter"` 且无工具调用 → 终止，答案为被过滤的内容或固定的道歉话术；
 - 自然停止（`isNaturalStopFinishReason`：`stop` / `end_turn` / `stop_sequence`）且无工具调用 → **Agent 结束**，纯文本回复即最终答案（**没有专门的 final_answer 工具**；历史数据中遗留的 `final_answer` 工具调用会在重放时被 `filterNonTerminalToolCalls` 过滤掉）；
-- 自然停止但内容为空 → 追加一条 nudge 用户消息 `"Please provide your complete answer now as plain text."` 重试，最多 `maxEmptyResponseRetries = 2` 次（返回 `iterOutcomeContinue`，不消耗轮次）；重试期间不发出终态答案事件，重试耗尽才以固定 fallback 文案作为唯一的最终答案；
+- 自然停止但内容为空 → 通过一次性运行时提示重试，最多 `maxEmptyResponseRetries = 2` 次（返回 `iterOutcomeContinue`，不消耗轮次）；重试期间不发出终态答案事件，重试耗尽才以固定 fallback 文案作为唯一的最终答案；
 - 因输出上限截断（`finish_reason` 为 `length` / `max_tokens` / `max_output_tokens`）且有正文、无工具调用 → 交付截断前的正文并结束本轮，答案事件与 `AgentStep` 带 `truncated` 标记；截断时没有正文（只有思考内容）则按空回复重试；连续 `maxConsecutiveLengthRounds = 3` 轮截断（通常截在工具调用参数里）时停止，没有正文则返回固定提示，建议缩小问题或调大 `max_completion_tokens`；
 - 即将自然停止时若有用户追加的 `inject` 消息，本轮回复作为中间回答保留，智能体读取追加内容后继续；此时已到迭代上限也允许多跑一轮（`maxSteerOverruns = 1`）。
 
@@ -349,7 +356,16 @@ if !state.IsComplete && ctx.Err() == nil {
 - 单个工具执行超时 `defaultToolExecTimeout = 60s`；`shell_exec` 为 `shellExecToolTimeout = 10m5s`（略长于命令自身 600s 上限，以便返回结构化超时结果），`web_fetch` 为共享页面预算加 5s（默认 3m5s，`WEKNORA_WEB_FETCH_TIMEOUT`），`local_browser` 的人工接管步骤使用单独的等待时长；`ToolExecContext` 中额外携带不带该超时的 `ApprovalCtx`，供 MCP 人工审批/OAuth 等合法长等待使用；
 - 发射 `EventAgentToolCall`（含中文 display name 的 hint，如 `搜索网页("...")`）、`EventAgentToolResult`、`EventAgentTool` 事件。工具执行失败同样以 `tool_result` 发给客户端（`success: false` 与 `error`），不再作为 `error` 事件，智能体会根据错误继续处理。
 
-**④ Observe（观察）**：`appendToolResults`（`internal/agent/observe.go`）按 OpenAI 协议把本轮追加进消息数组：一条带 `tool_calls` 的 assistant 消息 + 每个结果一条 `role:"tool"` 消息（内容经 `modelContext.ModelToolResultForTool` 别名化）。随后 `state.CurrentRound++` 进入下一轮。
+**④ Observe（观察）**：`appendToolResults`（`internal/agent/observe.go`）按 OpenAI 协议把本轮追加进消息数组：一条带 `tool_calls` 的 assistant 消息 + 每个结果一条 `role:"tool"` 消息（内容经 `modelContext.ModelToolResultForTool` 别名化）。引擎根据整轮结果判断是否继续。一次回复内的多个调用只计一轮。
+
+即使 `max_iterations=-1`，引擎也会检查工具调用是否持续重复。它只保留最近 64 次调用的摘要和上一轮的整体摘要。失败按工具名和参数识别，请求 ID 等错误详情变化不影响计数。成功还会比较返回给模型的证据，包括图片和文件，忽略 Shell 执行耗时。
+
+- 连续 3 轮调用和结果相同，下一次模型请求会收到一次运行时提示。连续 6 轮相同就停止调用工具。
+- 交替调用或调整顺序时，只有整轮都在重复之前的结果才累计。连续 4 个这样的轮次后提示，达到 8 个就停止。两种检测在同一段重复期间只提示一次。
+- 整轮只查询正在进行的复制、移动、解析、同步、模型下载或技能安装任务时，连续 12 轮没有进度变化才提示，达到 24 轮后停止。已结束的任务和明确停滞的解析仍按普通调用处理。
+- 新参数、新结果、用户追加指令、协作消息和后台通知都会让模型重新判断。等待附件解析、运行中的子任务或浏览器交还控制权时会重置计数。参数错误的等待仍然计入失败。
+
+普通会话停止调用工具后，引擎用已有证据生成答复，说明还缺哪些信息。自动化任务保留答复和用量，并将强制结束的运行记为 `failed`。模型收到提示后自行完成的任务沿用原有完成状态。
 
 #### 终止条件汇总与最大迭代 {#_2-3-终止条件汇总与最大迭代}
 
@@ -363,7 +379,8 @@ if !state.IsComplete && ctx.Err() == nil {
 | 卡死检测 | 连续 2 轮相同内容且无工具调用 | 重复的内容本身 |
 | 用户取消 / 超时 | ctx.Done()；若已有工具结果则抢救合成 | 合成答案或保留部分步骤 |
 | LLM 不可恢复失败 | 重试耗尽；有工具结果 → 降级合成，否则报错 | 合成答案 / 错误事件 |
-| 达到最大迭代 | `CurrentRound == MaxIterations`（`max_iterations` 为负数时不限轮数） | `handleMaxIterations` → `streamFinalAnswerToEventBus` 合成 |
+| 工具调用持续重复 | 连续 6 轮相同，或连续 8 轮都没有新结果。仅查询进行中的任务时允许连续 24 轮无变化 | 禁用工具，用现有证据合成答复。已委派任务的协作运行按失败路径退出 |
+| 达到最大迭代 | `CurrentRound == MaxIterations`（`max_iterations` 为负数时不限轮数） | `synthesizeFinalAnswer` → `streamFinalAnswerToEventBus` 合成 |
 
 最大迭代次数的多层默认值：
 
@@ -371,15 +388,15 @@ if !state.IsComplete && ctx.Err() == nil {
 - `CustomAgent.EnsureDefaults`：未配置时为 10（`internal/types/custom_agent.go`）;
 - 内置 Agent：智能推理 50、数据分析师 30、Wiki 问答/修订 30（`config/builtin_agents.yaml`）。
 
-达到上限后 `handleMaxIterations` 通过 `internal/agent/finalize.go` 沿用当前消息列表，保留原消息角色、图片和工具调用配对，并追加收尾请求生成最终答案；这次调用不提供工具，设置 `tool_choice=none` 并关闭 thinking。
+达到上限或工具调用持续重复后，`internal/agent/finalize.go` 中的 `synthesizeFinalAnswer` 沿用当前消息列表，保留原消息角色、图片和工具调用配对，并追加收尾请求生成最终答案。这次调用不提供工具，设置 `tool_choice=none` 并关闭 thinking。
 
 #### ReAct 循环流程图 {#_2-4-react-循环流程图}
 
 ```mermaid
 flowchart TD
     START(["Execute 入口"]) --> INIT["构建 system prompt + 历史消息 + 工具定义"]
-    INIT --> CHECK{"CurrentRound < MaxIterations？"}
-    CHECK -- "否" --> MAXED["handleMaxIterations：<br/>用工具结果合成最终答案"]
+    INIT --> CHECK{"还有迭代预算或可追加一轮？"}
+    CHECK -- "否" --> MAXED["synthesizeFinalAnswer<br/>禁用工具，合成最终答案"]
     MAXED --> DONE(["EventAgentComplete"])
     CHECK -- "是" --> CANCEL{"ctx 已取消？"}
     CANCEL -- "是，且已有工具结果" --> SALVAGE["抢救合成最终答案"] --> DONE
@@ -393,11 +410,14 @@ flowchart TD
     ANALYZE -- "自然停止且内容非空" --> FINAL["纯文本回复 = 最终答案"] --> DONE
     ANALYZE -- "输出上限截断且有正文" --> FINAL
     ANALYZE -- "自然停止但内容为空" --> EMPTY{"空回复重试 <= 2？"}
-    EMPTY -- "是" --> NUDGE["追加 nudge 用户消息<br/>（iterOutcomeContinue，不消耗轮次）"] --> THINK
+    EMPTY -- "是" --> NUDGE["发送运行时提示<br/>（iterOutcomeContinue，不消耗轮次）"] --> THINK
     EMPTY -- "否" --> FALLBACK["固定 fallback 文案"] --> DONE
     ANALYZE -- "有工具调用" --> ACT["Act：执行工具调用<br/>（可并行，单工具 60s 超时）"]
     ACT --> OBSERVE["Observe：assistant+tool 消息入上下文，<br/>必要时注入图片输出要求"]
-    OBSERVE --> NEXT["CurrentRound++"] --> CHECK
+    OBSERVE --> LOOP{"工具重复达到停止阈值<br/>且没有新输入？"}
+    LOOP -- "否" --> NEXT["CurrentRound++"] --> CHECK
+    LOOP -- "是，普通会话" --> MAXED
+    LOOP -- "是，已有委派任务" --> FAILED["报告协作失败"] --> DONE
 ```
 
 ### 内置工具全解 {#_3-内置工具全解}
@@ -417,7 +437,7 @@ flowchart TD
 | `database_query` | `sql`\*（仅 SELECT） | 只读查询白名单表（`knowledge_bases`/`knowledges`/`chunks`），自动注入 tenant_id 过滤与 `deleted_at IS NULL`；SQL 参数在 UI/Langfuse 中脱敏 |
 | `data_schema` | `knowledge_id`\*（`dN`） | 读取 CSV/Excel 文件的 `table_summary` + `table_column` 类型分块，返回列信息与行数；并告知模型该文档在 `data_analysis` 中固定以表名 `dataset` 访问 |
 | `data_analysis` | `knowledge_id`\*、`sql`\* | 把 CSV/Excel 载入 DuckDB 后执行 SQL。文档由 `knowledge_id` 选定，SQL 中固定以表名 `dataset` 引用它（每次查询在独立连接上建临时视图映射到物理表，模型永远不需要在 SQL 里写文档 ID）；多 Sheet Excel 合并为一张表并暴露 `__sheet_name` 列；自动纠正列名大小写/空格差异；会话结束 Cleanup 时 DROP 所建表 |
-| `web_search` | `query`\*，可选 `count`（不超过配置上限，最多 20）、`country`（两位国家码或 `ALL`）、`freshness`（`pd`/`pw`/`pm`/`py`，Brave 另支持日期区间）、`content` | 联网搜索，直接返回提供商的标题、摘要和 `wN` 页面短 ID；按任务需要选择知识库或联网检索，Agent 搜索不再自动进行 RAG 压缩；`country`/`freshness` 仅 Brave 与 Serply 支持，其他提供商传入时报错；`content=true` 在 15 秒内并行抓取前 3 条结果、各取 5000 字符正文摘录 |
+| `web_search` | `query`\*，可选 `count`（不超过配置上限，最多 20）、`country`（两位国家码或 `ALL`）、`freshness`（`pd`/`pw`/`pm`/`py`，Brave 另支持日期区间）、`content` | 联网搜索，直接返回提供商的标题、摘要和 `wN` 页面短 ID；按任务需要选择知识库或联网检索，Agent 搜索不再自动进行 RAG 压缩；`country`/`freshness` 仅出现在 Brave、Serply 与 SearchApi 的 schema 中；`content=true` 在 15 秒内并行抓取前 3 条结果、各取 5000 字符正文摘录（DeepSeek 经其 Fetch API 读取） |
 | `web_fetch` | `items[]`\*（每项 `url`\*=`wN` 或 HTTP(S) URL，可选 `offset`、`limit`；`limit` 按字符计，默认且最多 8000，多项共享输出预算） | 并发抓取最多 8 个网页（SSRF 安全客户端 + DNS pinning，必要时 chromedp 渲染），直接返回 Markdown 或支持的文本正文；单页预算默认 3 分钟（`WEKNORA_WEB_FETCH_TIMEOUT`，HTTP 与 chromedp 共用）。按字符分页，使用 `next_offset` 续读；完整正文保存在 `full_output_path`（`web://` 地址，仅同一会话可读），可用 `read_file` 跨轮按行读取；逐 URL 返回 `success`/`failed`/`skipped` 状态与可重试错误码（如快照已过期的 `snapshot_expired`），部分失败不影响其它页面 |
 | `read_file` | `path`\*、`offset`（从 1 开始的行号）、`limit`（默认 2000 行）、`max_bytes`（上限 64 KiB，网页快照 50 KiB）；网页可带 `line_offset` | 读取工作区文本、skill:// 资源、web:// 网页快照及 attachment:// 会话附件，按结果续读；附件支持按需阅读、等待后台解析及指定图片读取，见[会话体验](18-chat-experience.md#使用临时附件提问) |
 | `shell_exec` | `command`\*；可选 `skill_name`、`work_dir`、`timeout_sec`、`stdin`（≤ 64 KiB）、`max_output_bytes`（默认 16 KiB，上限 64 KiB）、`max_stderr_bytes`（默认 8 KiB，上限 16 KiB）、`env` | 在当前会话沙箱运行命令，默认工作目录 `/workspace`；指定技能时解析技能目录和变量 |
@@ -428,11 +448,11 @@ flowchart TD
 | `search_conversations` | `query`\*、`limit`（默认 5，上限 8） | 检索当前调用者的历史对话；范围由调用者身份决定，不接受范围参数 |
 | `wiki_search` | `query`\*（大小写不敏感的 POSIX 正则，如 `stardust\|skyvault`；不是合法正则的文本如 `C++` 按字面匹配）、`regex`（`false` 强制字面匹配，`true` 要求合法正则）、`knowledge_base_ids[]`（`bN`）、`limit`（每个 KB 默认 10，上限 50）；旧参数 `queries[]`、`knowledge_base_id` 仍接受 | 在 Wiki 页面（标题/slug/别名/摘要/内容）上搜索，返回带 `bN` 标记的页面 slug 与摘要；之前已返回过的页面仍列出，但省略摘要；作用域限定到文档或标签时先多取（`limit` 的 5 倍，最多 100）再按来源过滤，保留前 `limit` 条，全部被过滤时以 `filtered_out_of_scope` 说明 |
 | `wiki_read_page` | `slugs[]`\* | 按 slug 读取 Wiki 页面全文、元数据、出入链（链接附摘要，已见的省略）；知识库按 slug 自动路由；`index` slug 返回按类型分组的目录概览（每类 top 20） |
-| `wiki_write_page` | `slug`\*、`title`\*、`summary`\*、`content`\*、`page_type`\*、`aliases[]`、`source_refs[]` | 新建或整页覆盖 Wiki 页面；写入前规范化并校验 slug；自动处理出链 |
-| `wiki_replace_text` | `slug`\*、`old_text`\*、`new_text`\*、`source_refs[]` | 精确文本替换，适合小修订 |
-| `wiki_rename_page` | `slug`\*、`new_slug`\* | 重命名 slug 并级联更新所有引用它的页面链接 |
-| `wiki_delete_page` | `slug`\* | 删除页面并自动清理其他页面上的入链，防止死链 |
-| `wiki_flag_issue` | `slug`\*、`issue_type`\*（mixed_entities/contradictory_facts/out_of_date/other）、`description`\*、`suspected_knowledge_ids[]` | 标记页面事实错误/实体混淆等问题，记录 issue 供人工或自动维护 |
+| `wiki_write_page` | `slug`\*、`title`\*、`summary`\*、`content`\*、`page_type`\*、`aliases[]`、`source_refs[]`、`knowledge_base_id` | 新建或整页覆盖 Wiki 页面；写入前规范化并校验 slug；自动处理出链 |
+| `wiki_replace_text` | `slug`\*、`old_text`\*、`new_text`\*、`source_refs[]`、`knowledge_base_id` | 精确文本替换，适合小修订 |
+| `wiki_rename_page` | `slug`\*、`new_slug`\*、`knowledge_base_id` | 重命名 slug 并级联更新所有引用它的页面链接 |
+| `wiki_delete_page` | `slug`\*、`knowledge_base_id` | 删除页面并自动清理其他页面上的入链，防止死链 |
+| `wiki_flag_issue` | `slug`\*、`issue_type`\*（mixed_entities/contradictory_facts/out_of_date/other）、`description`\*、`suspected_knowledge_ids[]`、`knowledge_base_id` | 标记页面事实错误/实体混淆等问题，记录 issue 供人工或自动维护 |
 | `wiki_read_issue` | `issue_id` / `slug` | 查看某条 issue 详情或列出某页面的 pending issue |
 | `wiki_update_issue` | `issue_id`\*、`status`\*（resolved/ignored/pending） | 更新 issue 状态 |
 | `discover_mcp_tools` / `call_mcp_tool` | 发现：`mode`\*（`list_servers`/`list_tools`/`describe`/`search`）、`server_id`、`tool_name`、`query`、`cursor`、`limit`（1–50）、`refresh`；调用：`tool_ref`\*、`arguments`\* | 查询目录、读取完整定义并按需调用，见 [MCP 工具目录](08-mcp.md#mcp-tool-directory) |
@@ -484,7 +504,8 @@ var ToolCapabilityRequirements = map[string]ToolRequirement{
 能力枚举为 `vector` / `keyword` / `wiki` / `graph` / `faq`。由此派生：
 
 - `DeriveKBFilterForAgent(agentMode, allowedTools)`：Agent 编辑器/`@` 菜单里可选 KB 的过滤谓词；`quick-answer` 模式隐式要求 `vector|keyword`；
-- `KBSatisfiesToolRequirements`：后端最后防线——绕过前端的客户端也无法把不兼容 KB 塞给工具；
+- `KBSatisfiesToolRequirements` 判断单个知识库能否为所选工具提供能力。文档阅读工具仅在没有其他主要工具提出能力要求时参与候选库筛选。
+- `ToolRequirement.SatisfiedBy` 在注册时逐个检查工具。当前检索范围必须满足 `AllOf` 中的每一项，且在 `AnyOf` 非空时至少满足其中一项。
 - `ToolsConsumeFiles`：决定聊天输入框是否展示 `@file` 列表。
 
 **运行时启停逻辑**（`agent_service.go` 的 `registerTools`）：
@@ -492,7 +513,7 @@ var ToolCapabilityRequirements = map[string]ToolRequirement{
 1. 起点是 `config.AllowedTools`（用户可编辑的白名单，preset 只做初始填充），经 `EffectiveAllowedTools` 解析：未设置/null 回退 `DefaultAllowedTools()`，显式空数组不回退；旧工具名自动映射；共享智能体的只读调用、或作用域内没有可写 Wiki 库时，移除 Wiki 写工具（`wiki_write_page`、`wiki_replace_text`、`wiki_rename_page`、`wiki_delete_page`、`wiki_flag_issue`、`wiki_update_issue`）；
 2. 若本轮**没有任何知识检索 scope**（Pure Agent 模式），过滤掉全部 KB/Wiki/数据工具；若同时未开 Web 搜索，连 `todo_write` 也一并去掉；
 3. 按运行时开关注入：开启联网搜索时追加 `web_search` + `web_fetch`，记忆可用时追加 `search_memory`（白名单里写了也会先剔除）；
-4. **硬安全网**：扫描 `SearchTargets` 中各 KB 的真实能力——没有 wiki KB 就丢弃全部 wiki 工具；没有 vector/keyword KB 就丢弃 `search_knowledge`、`query_knowledge_graph`、`database_query`，此时若也没有 wiki KB 还会丢弃 `read_document`、`list_documents`；没有启用图谱的 KB 就丢弃 `query_knowledge_graph`（防止配置陈旧：先勾了 wiki 工具、后换成非 wiki KB）；
+4. 从本轮 `SearchTargets` 中成功解析的知识库汇总能力，按工具目录中的声明筛选工具。仅启用图谱的库可使用 `query_knowledge_graph`。`search_knowledge`、`database_query`、`data_analysis` 和 `data_schema` 需要向量或关键词索引。仅启用 Wiki 的库仍支持 `read_document` 和 `list_documents`。工具执行时仍须遵守具体的知识库、文档和标签范围。
 5. 去重后逐个实例化并注册；MCP 工具按 `MCPSelectionMode`（all/selected/none）另行注册；沙箱 shell/文件工具按会话能力注册（有 `shell_exec` 时不再注册 `list_sandbox_files`），`read_file` 再叠加技能、网页和会话附件数据源（附件读取不要求沙箱）；`local_browser` 与技能安装器的文件工具走各自的注册条件；旧技能工具名仅作兼容识别，不再注册。
 
 ### 记忆与上下文压缩 {#_4-记忆与上下文压缩}
@@ -596,27 +617,16 @@ sequenceDiagram
 
 ### 工具审批机制（Human-in-the-Loop） {#_6-工具审批机制-human-in-the-loop}
 
-MCP 工具审批由 `internal/agent/approval/gate.go` 实现。
+v0.9.0 统一了工具执行权限、审批提示与有范围的授权。`internal/agent/policy` 按 read、probe、write、destructive 风险判断允许、拒绝或询问；审批不再只适用于 MCP 工具。
 
-**审批范围**：审批门（`approval.MCPApproval`）**只接入 MCP 工具**——`MCPTool.Execute`（`internal/agent/tools/mcp_tool.go`）在真正调用 MCP 服务前询问 `gate.NeedsApproval(tenantID, serviceID, toolName)`；内置工具不走审批。哪些 MCP 工具需要审批由 `Checker`（DB 中的 `MCPToolApprovalService`，经 `approval.Adapter` 适配）按租户+服务+工具名判定。
+- **权限来源**：助手使用会话请求的 `assistant_access`，受空间助手上限限制；普通智能体使用自身配置的 `access_level`。
+- **持久化提示**：`agent_prompts` 保存人工问题与审批，`agent_run_suspensions` 保存可恢复的挂起状态。前端通过 `POST /api/v1/agent/prompts/:prompt_id` 答复，并验证调用者身份和任务归属。
+- **MCP 策略**：服务中的工具风险和逐次审批配置继续参与判断。标记为始终审批的操作不会被普通授权跳过；OAuth 授权仍是独立的交互步骤。
+- **授权范围**：`agent_grants` 区分会话授权与自动化授权，绑定相应的操作和资源，支持失效与撤销。授权不会替代角色和资源鉴权。
+- **等待与恢复**：审批等待不应消耗批准后的实际执行预算。刷新页面后可以继续处理持久化提示；执行中断且结果不确定时，不能自动重放外部写入。
+- **Lite 本机操作**：删除和扩大本机沙箱访问范围使用专门的审批卡片，显示命令、路径和影响；缺少审批通道时拒绝相关操作。
 
-**Fail-close 默认**：`NeedsApproval` 的检查器出错时默认**要求审批**（对 HITL 特性更安全）；可用环境变量 `WEKNORA_AGENT_TOOL_APPROVAL_FAIL_OPEN=true` 恢复旧的放行行为。
-
-**审批流程**（`RequestAndWait`）：
-
-1. 生成 `pendingID`（UUID），把 waiter 挂入内存 map；
-2. 通过 EventBus 发射 `EventToolApprovalRequired`（携带服务名、MCP 工具名、参数 JSON、超时秒数、tool_call_id 等），前端弹出审批卡片；
-3. 阻塞等待三者之一：用户 `Resolve`、超时（默认 **10 分钟**，`cfg.Agent.ToolApprovalTimeoutSeconds` 可配）、请求 ctx 取消；结果统一以 `EventToolApprovalResolved` 通知 UI；
-4. `Decision` 支持 `Approved`、`Reason`，以及 `ModifiedArgs`——用户可在批准时**修改工具参数**，MCPTool 会用修改后的参数重新解析执行；
-5. 拒绝/超时/取消都会作为工具失败结果返回给 LLM（而非中断整个 Agent）。
-
-**长等待与超时的配合**：普通工具执行有 60s 超时，但审批可能等更久。引擎在 `ToolExecContext.ApprovalCtx` 中传入**不含** per-tool 超时的轮级 ctx 供审批等待使用；批准后 MCPTool 再从 `ApprovalCtx` 派生一个全新的执行超时窗口，避免审批耗尽预算导致刚批准就超时。
-
-**跨实例支持**：waiter 存在发起等待的实例内存里；配置 Redis 后，`Resolve` 在本地未命中时通过 Pub/Sub 频道 `weknora:mcp_approval:resolve`（可加 `WEKNORA_REDIS_NAMESPACE` 后缀隔离多部署）广播到所有副本，由持有 waiter 的实例投递，并经带 nonce 的 per-pending 回复频道回 ack，使 HTTP 层能准确区分 `ok` / `not_found` / `tenant_mismatch` / `user_mismatch` / `already_resolved`。无 Redis 时退化为单进程语义（需要粘性会话）。
-
-**授权校验**：`Resolve` 时校验 tenant 匹配；waiter 注册了 `userID` 时调用者必须携带相同的非空 userID（空视为不匹配，fail-close），防止旁人替会话主人批准。
-
-**会话内 OAuth**：同一个 Gate 还提供 `RequestOAuthAndWait`——当 MCP 传输层返回"需要授权"错误时（而非查审批表），发射 `EventMCPOAuthRequired` 让用户在对话内完成 OAuth，等待上限取 Agent 配置的 `MCPAuthWaitTimeout`（`internal/agent/tools/mcp_oauth.go`），授权成功后自动重试工具调用。
+使用说明见[执行权限与审批](28-agent-permissions.md)，自动化的超时和通知规则见[自动化](27-automations.md)。旧 `tool-approvals` 接口与部分 Gate 兼容路径仍保留，不应据此把全部审批状态理解为只存在进程内存中的 MCP 等待。
 
 ### Agent 模式与普通 RAG 问答模式 {#_9-agent-模式与普通-rag-问答模式}
 

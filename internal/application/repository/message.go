@@ -8,6 +8,7 @@ import (
 
 	"gorm.io/gorm"
 
+	"github.com/Tencent/WeKnora/internal/database/dialect"
 	"github.com/Tencent/WeKnora/internal/types"
 	"github.com/Tencent/WeKnora/internal/types/interfaces"
 )
@@ -28,6 +29,10 @@ func NewMessageRepository(db *gorm.DB) interfaces.MessageRepository {
 func (r *messageRepository) CreateMessage(
 	ctx context.Context, message *types.Message,
 ) (*types.Message, error) {
+	if message != nil {
+		message.CreatedAt = normalizeTimeUTC(message.CreatedAt)
+		message.UpdatedAt = normalizeTimeUTC(message.UpdatedAt)
+	}
 	err := r.db.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
 		if err := tx.Create(message).Error; err != nil {
 			return err
@@ -106,6 +111,20 @@ func (r *messageRepository) GetRecentMessagesBySession(
 	return messages, nil
 }
 
+// GetRecentUserMessages returns the newest limit user messages, oldest first.
+func (r *messageRepository) GetRecentUserMessages(
+	ctx context.Context, sessionID string, limit int,
+) ([]*types.Message, error) {
+	var messages []*types.Message
+	if err := r.db.WithContext(ctx).
+		Where("session_id = ? AND role = ?", sessionID, "user").
+		Order("created_at DESC").Limit(limit).Find(&messages).Error; err != nil {
+		return nil, err
+	}
+	slices.Reverse(messages)
+	return messages, nil
+}
+
 // SessionHasIncompleteAssistant reports whether any assistant message in the
 // session is still generating. Rewind uses this instead of paging oldest
 // messages, so a late incomplete turn is not hidden behind a 1000-row window.
@@ -133,7 +152,7 @@ func (r *messageRepository) GetMessagesBySessionBeforeTime(
 ) ([]*types.Message, error) {
 	var messages []*types.Message
 	if err := r.db.WithContext(ctx).Where(
-		"session_id = ? AND created_at < ?", sessionID, beforeTime,
+		"session_id = ? AND created_at < ?", sessionID, beforeTime.UTC(),
 	).Order("created_at DESC").Limit(limit).Find(&messages).Error; err != nil {
 		return nil, err
 	}
@@ -162,7 +181,7 @@ func (r *messageRepository) ListMessagesBySessionAfterTime(
 	var messages []*types.Message
 	query := r.db.WithContext(ctx).Where("session_id = ?", sessionID)
 	if !afterTime.IsZero() {
-		query = query.Where("created_at > ?", afterTime)
+		query = query.Where("created_at > ?", afterTime.UTC())
 	}
 	if err := query.Order("created_at ASC").Limit(limit).Find(&messages).Error; err != nil {
 		return nil, err
@@ -178,7 +197,8 @@ func (r *messageRepository) ListMessagesBySessionAfterCursor(ctx context.Context
 	var messages []*types.Message
 	query := r.db.WithContext(ctx).Where("session_id = ?", sessionID)
 	if !cursor.At.IsZero() || cursor.ID != "" {
-		query = query.Where("created_at > ? OR (created_at = ? AND id > ?)", cursor.At, cursor.At, cursor.ID)
+		cursorAt := normalizeTimeUTC(cursor.At)
+		query = query.Where("created_at > ? OR (created_at = ? AND id > ?)", cursorAt, cursorAt, cursor.ID)
 	}
 	if err := query.Order("created_at ASC, id ASC").Limit(limit).Find(&messages).Error; err != nil {
 		return nil, err
@@ -196,15 +216,36 @@ func (r *messageRepository) ListMessagesBySessionAfterCursor(ctx context.Context
 func (r *messageRepository) ListMessagesBySessionBeforeCursor(
 	ctx context.Context, sessionID string, before time.Time, beforeID string, limit int,
 ) ([]*types.Message, error) {
-	var messages []*types.Message
-	query := r.db.WithContext(ctx).Where("session_id = ?", sessionID)
-	if !before.IsZero() || beforeID != "" {
-		query = query.Where("created_at < ? OR (created_at = ? AND id < ?)", before, before, beforeID)
-	}
-	if err := query.Order("created_at DESC, id DESC").Limit(limit).Find(&messages).Error; err != nil {
+	messages, err := r.listMessagesBySessionBeforeCursor(ctx, sessionID, before, beforeID, limit)
+	if err != nil {
 		return nil, err
 	}
 	if err := attachArtifacts(ctx, r.db, messages...); err != nil {
+		return nil, err
+	}
+	return messages, nil
+}
+
+// ListMessagesBySessionBeforeCursorForLLM is the history-loader variant. It
+// deliberately skips Message.Artifacts: agent history replay never reads them,
+// and a long conversation would otherwise issue an artifact lookup for every
+// page just to discard the result before building the prompt.
+func (r *messageRepository) ListMessagesBySessionBeforeCursorForLLM(
+	ctx context.Context, sessionID string, before time.Time, beforeID string, limit int,
+) ([]*types.Message, error) {
+	return r.listMessagesBySessionBeforeCursor(ctx, sessionID, before, beforeID, limit)
+}
+
+func (r *messageRepository) listMessagesBySessionBeforeCursor(
+	ctx context.Context, sessionID string, before time.Time, beforeID string, limit int,
+) ([]*types.Message, error) {
+	var messages []*types.Message
+	query := r.db.WithContext(ctx).Where("session_id = ?", sessionID)
+	if !before.IsZero() || beforeID != "" {
+		beforeUTC := normalizeTimeUTC(before)
+		query = query.Where("created_at < ? OR (created_at = ? AND id < ?)", beforeUTC, beforeUTC, beforeID)
+	}
+	if err := query.Order("created_at DESC, id DESC").Limit(limit).Find(&messages).Error; err != nil {
 		return nil, err
 	}
 	return messages, nil
@@ -221,9 +262,10 @@ func (r *messageRepository) ListMessagesBySessionUpTo(
 	ctx context.Context, sessionID string, boundary time.Time, boundaryID string,
 ) ([]*types.Message, error) {
 	var messages []*types.Message
+	boundaryUTC := normalizeTimeUTC(boundary)
 	if err := r.db.WithContext(ctx).
 		Where("session_id = ?", sessionID).
-		Where("created_at < ? OR (created_at = ? AND id < ?)", boundary, boundary, boundaryID).
+		Where("created_at < ? OR (created_at = ? AND id < ?)", boundaryUTC, boundaryUTC, boundaryID).
 		Order("created_at ASC, id ASC").
 		Find(&messages).Error; err != nil {
 		return nil, err
@@ -246,11 +288,12 @@ func (r *messageRepository) ListAssistantCheckpointsUpTo(
 	ctx context.Context, sessionID string, boundary time.Time, boundaryID string,
 ) ([]*types.Message, error) {
 	var messages []*types.Message
+	boundaryUTC := normalizeTimeUTC(boundary)
 	if err := r.db.WithContext(ctx).
 		Model(&types.Message{}).
 		Select("id", "session_id", "role", "created_at", "sandbox_checkpoint").
 		Where("session_id = ? AND role = ?", sessionID, "assistant").
-		Where("created_at < ? OR (created_at = ? AND id < ?)", boundary, boundary, boundaryID).
+		Where("created_at < ? OR (created_at = ? AND id < ?)", boundaryUTC, boundaryUTC, boundaryID).
 		Order("created_at ASC, id ASC").
 		Find(&messages).Error; err != nil {
 		return nil, err
@@ -264,7 +307,7 @@ func (r *messageRepository) UpdateMessage(ctx context.Context, message *types.Me
 	return r.db.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
 		if err := tx.Model(&types.Message{}).Where(
 			"id = ? AND session_id = ?", message.ID, message.SessionID,
-		).Updates(message).Error; err != nil {
+		).Omit("context_checkpoint").Updates(message).Error; err != nil {
 			return err
 		}
 		// Updates skips zero values; written on its own so a resumed or
@@ -300,17 +343,21 @@ func (r *messageRepository) DeleteMessagesFrom(
 		condition = "created_at > ? OR (created_at = ? AND id >= ?)"
 	}
 
+	boundaryUTC := normalizeTimeUTC(boundary)
 	var deleted []*types.Message
 	err := r.db.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
 		scope := func() *gorm.DB {
 			return tx.Where("session_id = ?", sessionID).
-				Where(condition, boundary, boundary, boundaryID)
+				Where(condition, boundaryUTC, boundaryUTC, boundaryID)
 		}
 		if err := scope().Order("created_at ASC, id ASC").Find(&deleted).Error; err != nil {
 			return err
 		}
 		if len(deleted) == 0 {
 			return nil
+		}
+		if err := invalidateDependentCheckpoints(tx, deleted[0]); err != nil {
+			return err
 		}
 		return scope().Delete(&types.Message{}).Error
 	})
@@ -372,12 +419,12 @@ func (r *messageRepository) SearchMessagesByKeyword(
 		limit = 20
 	}
 
-	// ILIKE is Postgres-only; SQLite (Lite build) and MySQL lack the keyword,
+	// ILIKE is Postgres-only; SQLite (Lite build) lacks the keyword,
 	// so mirror the session-list search with LOWER() on both sides. ESCAPE ?
 	// pairs with escapeLikeKeyword: SQLite has no default LIKE escape
 	// character, so without it \% and \_ would never match a literal wildcard.
 	contentLikeExpr := "LOWER(messages.content) LIKE LOWER(?) ESCAPE ?"
-	if r.db.Name() == "postgres" {
+	if dialect.IsPostgres(r.db) {
 		contentLikeExpr = "messages.content ILIKE ? ESCAPE ?"
 	}
 

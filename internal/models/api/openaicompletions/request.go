@@ -112,8 +112,11 @@ func (c *Client) convertMessages(messages []api.Message) []wireMessage {
 		case len(msg.Images) > 0 && msg.Role == "user":
 			parts := make([]wirePart, 0, len(msg.Images)+1)
 			for _, img := range msg.Images {
+				// detail stays unset: omitempty drops it from the wire, OpenAI
+				// defaults to "auto" server-side, and strict OpenAI-compatible
+				// endpoints reject the explicit value (#3451).
 				parts = append(parts, wirePart{Type: "image_url", ImageURL: &wireImageURL{
-					URL: api.ResolveImageURLForLLM(img), Detail: "auto",
+					URL: api.ResolveImageURLForLLM(img),
 				}})
 			}
 			parts = append(parts, wirePart{Type: "text", Text: msg.Content})
@@ -198,6 +201,10 @@ const metadataReasoningDetails = "reasoning_details"
 // the encoded JSON is alphabetical, which keeps golden tests stable.
 func (c *Client) buildBody(messages []api.Message, opts *api.Options, stream bool) (map[string]any, error) {
 	s := c.cfg.Settings
+	if opts != nil && opts.RequireImageInput && !s.SupportsMultiContent {
+		return nil, &api.RejectedError{Reason: fmt.Sprintf(
+			"model %q cannot receive required images with supports_multi_content=false", c.cfg.Endpoint.Model)}
+	}
 	wireMessages := c.convertMessages(messages)
 	if opts != nil && opts.RuntimeNotice != "" {
 		wireMessages = append(
@@ -254,11 +261,7 @@ func (c *Client) buildBody(messages []api.Message, opts *api.Options, stream boo
 	}
 	c.applyThinking(body, opts, stream)
 
-	for k, v := range s.ExtraBody {
-		if _, exists := body[k]; !exists {
-			body[k] = v
-		}
-	}
+	api.MergeExtraBody(body, s.ExtraBody, opts != nil && opts.Isolated)
 	// These names are mutually exclusive, including when extra_body supplies
 	// one or both. Keep the protocol's configured field; an explicit caller
 	// budget already takes precedence over extra_body above.
@@ -279,11 +282,12 @@ func (c *Client) applySampling(body map[string]any, opts *api.Options) {
 	if !s.SupportsTemperature {
 		return
 	}
-	if s.FixedTemperature != nil {
+	if opts.Isolated {
+		body["temperature"] = 0.0
+	} else if s.FixedTemperature != nil {
 		body["temperature"] = *s.FixedTemperature
 		return
-	}
-	if opts.Temperature > 0 {
+	} else if opts.Temperature > 0 {
 		body["temperature"] = opts.Temperature
 	}
 	if opts.TopP > 0 {

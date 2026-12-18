@@ -200,7 +200,9 @@ type FunctionCall struct {
 
 // ChatResponse chat response
 type ChatResponse struct {
-	Content string `json:"content"`
+	// ReplayModelKey identifies the backup that issued opaque provider state.
+	ReplayModelKey string `json:"-" swaggerignore:"true"`
+	Content        string `json:"content"`
 	// ReasoningContent 是支持思考链的模型（DeepSeek thinking、小米 MiMo、vLLM reasoning 等）
 	// 在本轮输出的推理内容。需要在后续多轮请求中原样回传给那些严格校验的供应商。
 	ReasoningContent string `json:"reasoning_content,omitempty"`
@@ -339,6 +341,11 @@ const FinishReasonIncomplete = "incomplete"
 const StreamEndedEarlyError = "the model's response ended before it finished (connection interrupted)"
 
 type StreamResponse struct {
+	// ReplayModelKey identifies the backup that issued opaque provider state.
+	ReplayModelKey string `json:"-" swaggerignore:"true"`
+	// Internal transport information for routing and agent retry decisions.
+	StreamCause         error                  `json:"-" swaggerignore:"true"`
+	NoReplay            bool                   `json:"-" swaggerignore:"true"`
 	ID                  string                 `json:"id"`
 	ResponseType        ResponseType           `json:"response_type"`
 	Content             string                 `json:"content"`

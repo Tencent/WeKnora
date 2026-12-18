@@ -70,6 +70,7 @@ func AllKBSelectionModes() []KBSelectionMode {
 
 // AgentConfig represents the configuration for an agent.
 // Field names and JSON tags mirror internal/types.CustomAgentConfig.
+// An empty ReasoningEffort retains the legacy Thinking boolean semantics.
 type AgentConfig struct {
 	AgentMode                   string                    `json:"agent_mode"`
 	AgentType                   string                    `json:"agent_type,omitempty"`
@@ -82,6 +83,7 @@ type AgentConfig struct {
 	Temperature                 float64                   `json:"temperature"`
 	MaxCompletionTokens         int                       `json:"max_completion_tokens"`
 	Thinking                    *bool                     `json:"thinking"`
+	ReasoningEffort             string                    `json:"reasoning_effort,omitempty"`
 	CitationEnabled             *bool                     `json:"citation_enabled"`
 	MaxIterations               int                       `json:"max_iterations"` // -1 = unlimited
 	LLMCallTimeout              int                       `json:"llm_call_timeout,omitempty"`
@@ -125,6 +127,18 @@ type AgentConfig struct {
 	FallbackResponse            string                    `json:"fallback_response"`
 	FallbackPrompt              string                    `json:"fallback_prompt"`
 	QuestionSuggestions         *QuestionSuggestionConfig `json:"question_suggestions,omitempty"`
+
+	// An update replaces the whole stored config, so a field missing here is
+	// reset by any fetch-then-update through the SDK.
+	MCPAuthWaitTimeout            int                `json:"mcp_auth_wait_timeout,omitempty"`
+	AccessLevel                   string             `json:"access_level,omitempty"`
+	SandboxConfigID               string             `json:"sandbox_config_id,omitempty"`
+	ChatParserEngineRules         []ParserEngineRule `json:"chat_parser_engine_rules,omitempty"`
+	AttachmentImageUnderstanding  bool               `json:"attachment_image_understanding"`
+	AttachmentOCRMaxPages         int                `json:"attachment_ocr_max_pages,omitempty"`
+	AttachmentParseWaitTimeoutSec int                `json:"attachment_parse_wait_timeout_sec,omitempty"`
+	MemoryEnabled                 *bool              `json:"memory_enabled,omitempty"`
+	IntentPrompts                 map[string]string  `json:"intent_prompts,omitempty"`
 }
 
 type QuestionSuggestionConfig struct {

@@ -16,7 +16,10 @@ import (
 	"net/http"
 	"net/url"
 	"os"
+	"path/filepath"
+	"reflect"
 	"strconv"
+	"strings"
 	"time"
 )
 
@@ -26,6 +29,7 @@ type Knowledge struct {
 	TenantID         uint64          `json:"tenant_id"`
 	KnowledgeBaseID  string          `json:"knowledge_base_id"`
 	TagID            string          `json:"tag_id"`
+	Tags             []Tag           `json:"tags"`
 	Type             string          `json:"type"`
 	Title            string          `json:"title"`
 	Description      string          `json:"description"`
@@ -43,6 +47,7 @@ type Knowledge struct {
 	FilePath         string          `json:"file_path"`
 	StorageSize      int64           `json:"storage_size"`
 	Metadata         json.RawMessage `json:"metadata"` // Extensible metadata for storing machine information, paths, etc.
+	CustomMetadata   json.RawMessage `json:"custom_metadata"`
 	CreatedAt        time.Time       `json:"created_at"`
 	UpdatedAt        time.Time       `json:"updated_at"`
 	ProcessedAt      *time.Time      `json:"processed_at"`
@@ -87,14 +92,217 @@ var ErrDuplicateURL = errors.New("URL already exists")
 // KnowledgeProcessOverrides stores per-upload parse config overrides sent as process_config.
 // When nil, the server uses the knowledge base defaults only.
 type KnowledgeProcessOverrides struct {
-	ParserEngineRules        []ParserEngineRule        `json:"parser_engine_rules,omitempty"`
-	ChunkingConfig           *ChunkingConfig           `json:"chunking_config,omitempty"`
+	ParserEngineOverrides map[string]string `json:"parser_engine_overrides,omitempty"`
+	SummaryEnabled        *bool             `json:"summary_enabled,omitempty"`
+
+	// ParserEngineRules inherits when nil and resets to the server's
+	// type-level defaults when explicitly empty.
+	ParserEngineRules        []ParserEngineRule        `json:"parser_engine_rules,omitzero"`
+	ChunkingConfig           *ChunkingConfig           `json:"-"`
 	EnableMultimodel         *bool                     `json:"enable_multimodel,omitempty"`
-	VLMConfig                *VLMConfig                `json:"vlm_config,omitempty"`
-	ASRConfig                *ASRConfig                `json:"asr_config,omitempty"`
-	QuestionGenerationConfig *QuestionGenerationConfig `json:"question_generation_config,omitempty"`
+	VLMConfig                *VLMConfig                `json:"-"`
+	ASRConfig                *ASRConfig                `json:"-"`
+	QuestionGenerationConfig *QuestionGenerationConfig `json:"-"`
 	GraphEnabled             *bool                     `json:"graph_enabled,omitempty"`
-	ExtractConfig            *ExtractConfig            `json:"extract_config,omitempty"`
+	ExtractConfig            *ExtractConfig            `json:"-"`
+
+	// Prefer these per-document fields to the complete KB configuration
+	// above when specifying only part of a section. They take precedence.
+	Chunking            *DocumentChunking   `json:"chunking_config,omitempty"`
+	Vision              *DocumentVision     `json:"vlm_config,omitempty"`
+	Audio               *DocumentASR        `json:"asr_config,omitempty"`
+	Questions           *DocumentQuestions  `json:"question_generation_config,omitempty"`
+	Extraction          *DocumentExtraction `json:"extract_config,omitempty"`
+	ImageVectorEnabled  *bool               `json:"image_vector_enabled,omitempty"`
+	ImageAttrsEnabled   *bool               `json:"image_attrs_enabled,omitempty"`
+	ImagePipeline       *string             `json:"image_pipeline,omitempty"`
+	ImagePipelineParams json.RawMessage     `json:"image_pipeline_params,omitempty"`
+	ImageActions        json.RawMessage     `json:"image_actions,omitempty"`
+
+	// rawDecoded keeps the decoded payload so MarshalJSON can detect when a
+	// legacy caller edited ChunkingConfig/VLMConfig/... after json.Unmarshal.
+	rawDecoded json.RawMessage
+}
+
+// DocumentASR inherits the KB switch when only language or model changes.
+type DocumentASR struct {
+	Enabled  *bool  `json:"enabled,omitempty"`
+	ModelID  string `json:"model_id,omitempty"`
+	Language string `json:"language,omitempty"`
+}
+
+// DocumentQuestions customizes question generation for one document.
+type DocumentQuestions struct {
+	Enabled            *bool  `json:"enabled,omitempty"`
+	ModelID            string `json:"model_id,omitempty"`
+	QuestionCount      int    `json:"question_count,omitempty"`
+	CustomInstructions string `json:"custom_instructions,omitempty"`
+}
+
+// DocumentExtraction customizes graph extraction for one document.
+type DocumentExtraction struct {
+	Enabled            *bool            `json:"enabled,omitempty"`
+	Text               string           `json:"text,omitempty"`
+	Tags               []string         `json:"tags,omitzero"`
+	Nodes              []*GraphNode     `json:"nodes,omitzero"`
+	Relations          []*GraphRelation `json:"relations,omitzero"`
+	CustomInstructions string           `json:"custom_instructions,omitempty"`
+}
+
+// DocumentChunking distinguishes an explicit zero or false from inheritance.
+type DocumentChunking struct {
+	ChunkSize                 int                `json:"chunk_size,omitempty"`
+	ChunkOverlap              *int               `json:"chunk_overlap,omitempty"`
+	Separators                []string           `json:"separators,omitzero"`
+	ParserEngineRules         []ParserEngineRule `json:"parser_engine_rules,omitzero"`
+	EnableParentChild         *bool              `json:"enable_parent_child,omitempty"`
+	ParentChunkSize           int                `json:"parent_chunk_size,omitempty"`
+	ChildChunkSize            int                `json:"child_chunk_size,omitempty"`
+	Strategy                  string             `json:"strategy,omitempty"`
+	TokenLimit                *int               `json:"token_limit,omitempty"`
+	Languages                 []string           `json:"languages,omitzero"`
+	TableMetadataInstructions string             `json:"table_metadata_instructions,omitempty"`
+}
+
+// DocumentVision selects a model without implicitly changing the KB switch.
+type DocumentVision struct {
+	ModelName           string `json:"model_name,omitempty"`
+	BaseURL             string `json:"base_url,omitempty"`
+	InterfaceType       string `json:"interface_type,omitempty"`
+	Enabled             *bool  `json:"enabled,omitempty"`
+	ModelID             string `json:"model_id,omitempty"`
+	DescriptionLanguage string `json:"description_language,omitempty"`
+	CustomInstructions  string `json:"custom_instructions,omitempty"`
+}
+
+// MarshalJSON keeps the old Go fields source-compatible. The original
+// chunking contract inherited the KB overlap when zero, so a chunk-size-only
+// call must not start pinning a zero overlap after a server upgrade.
+func (o KnowledgeProcessOverrides) MarshalJSON() ([]byte, error) {
+	type plain KnowledgeProcessOverrides
+	if len(o.rawDecoded) > 0 {
+		var base KnowledgeProcessOverrides
+		if err := base.unmarshalDecoded(o.rawDecoded); err == nil {
+			if reflect.DeepEqual(o.Chunking, base.Chunking) &&
+				!reflect.DeepEqual(o.ChunkingConfig, base.ChunkingConfig) {
+				o.Chunking = nil
+			}
+			if reflect.DeepEqual(o.Vision, base.Vision) && !reflect.DeepEqual(o.VLMConfig, base.VLMConfig) {
+				o.Vision = nil
+			}
+			if reflect.DeepEqual(o.Audio, base.Audio) && !reflect.DeepEqual(o.ASRConfig, base.ASRConfig) {
+				o.Audio = nil
+			}
+			if reflect.DeepEqual(o.Questions, base.Questions) &&
+				!reflect.DeepEqual(o.QuestionGenerationConfig, base.QuestionGenerationConfig) {
+				o.Questions = nil
+			}
+			if reflect.DeepEqual(o.Extraction, base.Extraction) &&
+				!reflect.DeepEqual(o.ExtractConfig, base.ExtractConfig) {
+				o.Extraction = nil
+			}
+		}
+	}
+	chunking := o.Chunking
+	if c := o.ChunkingConfig; chunking == nil && c != nil {
+		chunking = &DocumentChunking{
+			ChunkSize: c.ChunkSize, Separators: c.Separators, ParserEngineRules: c.ParserEngineRules,
+			ParentChunkSize: c.ParentChunkSize, ChildChunkSize: c.ChildChunkSize, Strategy: c.Strategy,
+			Languages: c.Languages, TableMetadataInstructions: c.TableMetadataInstructions,
+		}
+		if c.ChunkOverlap != 0 {
+			chunking.ChunkOverlap = &c.ChunkOverlap
+		}
+		if c.TokenLimit != 0 {
+			chunking.TokenLimit = &c.TokenLimit
+		}
+		if c.EnableParentChild {
+			chunking.EnableParentChild = &c.EnableParentChild
+		}
+	}
+	o.Chunking = chunking
+	if c := o.VLMConfig; o.Vision == nil && c != nil {
+		o.Vision = &DocumentVision{ModelID: c.ModelID, Enabled: &c.Enabled}
+	}
+	if c := o.ASRConfig; o.Audio == nil && c != nil {
+		o.Audio = &DocumentASR{Enabled: &c.Enabled, ModelID: c.ModelID, Language: c.Language}
+	}
+	if c := o.QuestionGenerationConfig; o.Questions == nil && c != nil {
+		o.Questions = &DocumentQuestions{Enabled: &c.Enabled, QuestionCount: c.QuestionCount}
+	}
+	if c := o.ExtractConfig; o.Extraction == nil && c != nil {
+		o.Extraction = &DocumentExtraction{
+			Enabled: &c.Enabled, Text: c.Text, Tags: c.Tags, Nodes: c.Nodes, Relations: c.Relations,
+		}
+	}
+	return json.Marshal(plain(o))
+}
+
+// UnmarshalJSON populates both the sparse per-document fields and the legacy
+// KB-shaped struct fields so existing SDK callers keep working on read paths.
+func (o *KnowledgeProcessOverrides) UnmarshalJSON(data []byte) error {
+	if err := o.unmarshalDecoded(data); err != nil {
+		return err
+	}
+	o.rawDecoded = append(json.RawMessage(nil), data...)
+	return nil
+}
+
+func (o *KnowledgeProcessOverrides) unmarshalDecoded(data []byte) error {
+	type plain KnowledgeProcessOverrides
+	var p plain
+	if err := json.Unmarshal(data, &p); err != nil {
+		return err
+	}
+	*o = KnowledgeProcessOverrides(p)
+	if c := o.Chunking; c != nil {
+		legacy := &ChunkingConfig{
+			ChunkSize: c.ChunkSize, Separators: c.Separators, ParserEngineRules: c.ParserEngineRules,
+			ParentChunkSize: c.ParentChunkSize, ChildChunkSize: c.ChildChunkSize, Strategy: c.Strategy,
+			Languages: c.Languages, TableMetadataInstructions: c.TableMetadataInstructions,
+		}
+		if c.ChunkOverlap != nil {
+			legacy.ChunkOverlap = *c.ChunkOverlap
+		}
+		if c.TokenLimit != nil {
+			legacy.TokenLimit = *c.TokenLimit
+		}
+		if c.EnableParentChild != nil {
+			legacy.EnableParentChild = *c.EnableParentChild
+		}
+		o.ChunkingConfig = legacy
+	}
+	if c := o.Vision; c != nil {
+		legacy := &VLMConfig{ModelID: c.ModelID}
+		if c.Enabled != nil {
+			legacy.Enabled = *c.Enabled
+		}
+		o.VLMConfig = legacy
+	}
+	if c := o.Audio; c != nil {
+		legacy := &ASRConfig{ModelID: c.ModelID, Language: c.Language}
+		if c.Enabled != nil {
+			legacy.Enabled = *c.Enabled
+		}
+		o.ASRConfig = legacy
+	}
+	if c := o.Questions; c != nil {
+		legacy := &QuestionGenerationConfig{QuestionCount: c.QuestionCount}
+		if c.Enabled != nil {
+			legacy.Enabled = *c.Enabled
+		}
+		o.QuestionGenerationConfig = legacy
+	}
+	if c := o.Extraction; c != nil {
+		legacy := &ExtractConfig{
+			Text: c.Text, Tags: c.Tags, Nodes: c.Nodes, Relations: c.Relations,
+		}
+		if c.Enabled != nil {
+			legacy.Enabled = *c.Enabled
+		}
+		o.ExtractConfig = legacy
+	}
+	return nil
 }
 
 // CreateKnowledgeFromFile creates a knowledge entry from a local file path
@@ -204,7 +412,7 @@ func (c *Client) CreateKnowledgeFromFile(ctx context.Context,
 	// Parse the response
 	var response KnowledgeResponse
 	if resp.StatusCode == http.StatusConflict {
-		if err := json.NewDecoder(resp.Body).Decode(&response); err != nil {
+		if err := decodeResponseBody(resp.Body, &response); err != nil {
 			return nil, fmt.Errorf("failed to parse response: %w", err)
 		}
 		return &response.Data, ErrDuplicateFile
@@ -218,6 +426,8 @@ func (c *Client) CreateKnowledgeFromFile(ctx context.Context,
 // When FileName or FileType is provided (or the URL path has a known file extension such as .pdf/.docx/.doc/.txt/.md),
 // the server automatically switches to file-download mode instead of web-page crawling.
 type CreateKnowledgeFromURLRequest struct {
+	TagIDs []string `json:"tag_ids,omitempty"`
+
 	// URL is the target URL (required)
 	URL string `json:"url"`
 	// FileName is the optional file name; used to hint file-download mode when URL has no extension
@@ -247,15 +457,19 @@ func (c *Client) CreateKnowledgeFromURL(
 	path := fmt.Sprintf("/api/v1/knowledge-bases/%s/knowledge/url", knowledgeBaseID)
 
 	reqBody := req
+	if len(reqBody.TagIDs) == 0 && req.TagID != "" {
+		reqBody.TagIDs = []string{req.TagID}
+	}
 
 	resp, err := c.doRequest(ctx, http.MethodPost, path, reqBody, nil)
 	if err != nil {
 		return nil, err
 	}
+	defer func() { _ = resp.Body.Close() }()
 
 	var response KnowledgeResponse
 	if resp.StatusCode == http.StatusConflict {
-		if err := json.NewDecoder(resp.Body).Decode(&response); err != nil {
+		if err := decodeResponseBody(resp.Body, &response); err != nil {
 			return nil, fmt.Errorf("failed to parse response: %w", err)
 		}
 		return &response.Data, ErrDuplicateURL
@@ -322,6 +536,8 @@ func (c *Client) ListKnowledge(ctx context.Context,
 // string means the knowledge base root. Omit FolderPath entirely for a flat
 // listing across every folder.
 type KnowledgeListFilter struct {
+	// TagIDs matches any listed tag. When empty, TagID selects a single tag.
+	TagIDs      []string
 	TagID       string
 	Keyword     string
 	FileType    string
@@ -347,8 +563,11 @@ func (c *Client) ListKnowledgeWithFilter(ctx context.Context,
 	queryParams := url.Values{}
 	queryParams.Add("page", strconv.Itoa(page))
 	queryParams.Add("page_size", strconv.Itoa(pageSize))
-	if filter.TagID != "" {
-		queryParams.Add("tag_id", filter.TagID)
+	if len(filter.TagIDs) > 0 {
+		queryParams.Set("tag_ids", strings.Join(filter.TagIDs, ","))
+	} else if filter.TagID != "" {
+		queryParams.Set("tag_ids", filter.TagID)
+		queryParams.Set("tag_id", filter.TagID) // Older servers accept the singular filter.
 	}
 	if filter.Keyword != "" {
 		queryParams.Add("keyword", filter.Keyword)
@@ -363,10 +582,10 @@ func (c *Client) ListKnowledgeWithFilter(ctx context.Context,
 		queryParams.Add("source", filter.Source)
 	}
 	if !filter.StartTime.IsZero() {
-		queryParams.Add("start_time", filter.StartTime.Format(time.RFC3339))
+		queryParams.Add("start_time", filter.StartTime.Format(time.RFC3339Nano))
 	}
 	if !filter.EndTime.IsZero() {
-		queryParams.Add("end_time", filter.EndTime.Format(time.RFC3339))
+		queryParams.Add("end_time", filter.EndTime.Format(time.RFC3339Nano))
 	}
 	if filter.FolderPath != nil {
 		queryParams.Add("folder_path", *filter.FolderPath)
@@ -506,8 +725,8 @@ func (c *Client) DeleteKnowledge(ctx context.Context, knowledgeID string) error 
 }
 
 // DownloadKnowledgeFile downloads a knowledge file to the specified local path.
-// On any error after the file is opened, the partial file is removed so a
-// failed download doesn't leave a corrupt artifact at destPath.
+// The destination is replaced only after the download completes successfully.
+// Failed downloads preserve an existing file and remove temporary data.
 //
 // Callers wanting more control (stream to stdout, validate filename before
 // touching disk) should use OpenKnowledgeFile and io.Copy directly.
@@ -518,22 +737,14 @@ func (c *Client) DownloadKnowledgeFile(ctx context.Context, knowledgeID string, 
 	}
 	defer body.Close()
 
-	out, err := os.Create(destPath)
-	if err != nil {
-		return fmt.Errorf("failed to create file: %w", err)
-	}
-	if _, err := io.Copy(out, body); err != nil {
-		_ = out.Close()
-		_ = os.Remove(destPath)
-		return fmt.Errorf("failed to copy response body: %w", err)
-	}
-	return out.Close()
+	return saveDownloadedFile(body, destPath)
 }
 
 // OpenKnowledgeFile starts a download for the given knowledge entry and
 // returns the server-suggested filename (parsed from Content-Disposition;
 // empty when the server didn't send one) and a streaming reader for the
-// body. Callers MUST Close the returned reader.
+// body. Callers MUST Close the returned reader. The default ordinary-request
+// timeout does not cut off the transfer; WithTimeout and context deadlines apply.
 //
 // Used by `weknora doc download` so the CLI can inspect the filename
 // before opening the destination file — avoids streaming the full body
@@ -541,12 +752,12 @@ func (c *Client) DownloadKnowledgeFile(ctx context.Context, knowledgeID string, 
 // (overwrite without --force, missing --out for unnamed downloads, etc.).
 func (c *Client) OpenKnowledgeFile(ctx context.Context, knowledgeID string) (string, io.ReadCloser, error) {
 	path := fmt.Sprintf("/api/v1/knowledge/%s/download", knowledgeID)
-	resp, err := c.doRequest(ctx, http.MethodGet, path, nil, nil)
+	resp, err := c.doRequestStream(ctx, http.MethodGet, path, nil, nil)
 	if err != nil {
 		return "", nil, err
 	}
 	if resp.StatusCode < 200 || resp.StatusCode >= 300 {
-		body, _ := io.ReadAll(resp.Body)
+		body := readErrorBody(resp.Body)
 		_ = resp.Body.Close()
 		return "", nil, newAPIError(resp.StatusCode, body)
 	}
@@ -560,8 +771,8 @@ type BatchDownloadKnowledgeRequest struct {
 }
 
 // DownloadKnowledgeFiles downloads a ZIP of original files for the given
-// knowledge IDs to destPath. On any error after the file is opened, the
-// partial file is removed.
+// knowledge IDs to destPath. Failed downloads preserve an existing file and
+// remove temporary data.
 func (c *Client) DownloadKnowledgeFiles(ctx context.Context, knowledgeBaseID string, ids []string, destPath string) error {
 	_, body, err := c.OpenKnowledgeFilesArchive(ctx, knowledgeBaseID, ids)
 	if err != nil {
@@ -569,16 +780,7 @@ func (c *Client) DownloadKnowledgeFiles(ctx context.Context, knowledgeBaseID str
 	}
 	defer body.Close()
 
-	out, err := os.Create(destPath)
-	if err != nil {
-		return fmt.Errorf("failed to create file: %w", err)
-	}
-	if _, err := io.Copy(out, body); err != nil {
-		_ = out.Close()
-		_ = os.Remove(destPath)
-		return fmt.Errorf("failed to copy response body: %w", err)
-	}
-	return out.Close()
+	return saveDownloadedFile(body, destPath)
 }
 
 // OpenKnowledgeFilesArchive starts a batch download and returns the
@@ -592,7 +794,7 @@ func (c *Client) OpenKnowledgeFilesArchive(ctx context.Context, knowledgeBaseID 
 		return "", nil, err
 	}
 	if resp.StatusCode < 200 || resp.StatusCode >= 300 {
-		body, _ := io.ReadAll(resp.Body)
+		body := readErrorBody(resp.Body)
 		_ = resp.Body.Close()
 		return "", nil, newAPIError(resp.StatusCode, body)
 	}
@@ -651,12 +853,24 @@ func (c *Client) UpdateKnowledge(ctx context.Context, knowledge *Knowledge) erro
 //	}
 //	fmt.Printf("Knowledge reparse task submitted, status: %s\n", knowledge.ParseStatus)
 func (c *Client) ReparseKnowledge(ctx context.Context, knowledgeID string) (*Knowledge, error) {
+	return c.ReparseKnowledgeWithConfig(ctx, knowledgeID, nil)
+}
+
+// ReparseKnowledgeWithConfig retains document choices when config is nil.
+// Pass &KnowledgeProcessOverrides{} to reset them or specify the desired set.
+func (c *Client) ReparseKnowledgeWithConfig(
+	ctx context.Context, knowledgeID string, config *KnowledgeProcessOverrides,
+) (*Knowledge, error) {
 	if knowledgeID == "" {
 		return nil, fmt.Errorf("knowledge ID cannot be empty")
 	}
 
 	path := fmt.Sprintf("/api/v1/knowledge/%s/reparse", knowledgeID)
-	resp, err := c.doRequest(ctx, http.MethodPost, path, nil, nil)
+	var body any
+	if config != nil {
+		body = map[string]any{"process_config": config}
+	}
+	resp, err := c.doRequest(ctx, http.MethodPost, path, body, nil)
 	if err != nil {
 		return nil, err
 	}
@@ -846,16 +1060,24 @@ func (c *Client) UpdateImageInfo(ctx context.Context,
 
 // CreateManualKnowledgeRequest contains the parameters for creating a manual Markdown knowledge entry.
 type CreateManualKnowledgeRequest struct {
-	Title   string `json:"title"`
-	Content string `json:"content"`
-	TagID   string `json:"tag_id,omitempty"`
-	Channel string `json:"channel,omitempty"`
+	// Status defaults to draft. Processing settings require "publish".
+	Status        string                     `json:"status,omitempty"`
+	ProcessConfig *KnowledgeProcessOverrides `json:"process_config,omitempty"`
+	// TagIDs replaces TagID when nonempty. TagID remains supported for single-tag callers.
+	TagIDs  []string `json:"tag_ids,omitempty"`
+	Title   string   `json:"title"`
+	Content string   `json:"content"`
+	TagID   string   `json:"tag_id,omitempty"`
+	Channel string   `json:"channel,omitempty"`
 }
 
 // UpdateManualKnowledgeRequest contains the parameters for updating a manual Markdown knowledge entry.
 type UpdateManualKnowledgeRequest struct {
-	Title   string `json:"title,omitempty"`
-	Content string `json:"content,omitempty"`
+	// Status defaults to draft. Processing settings require "publish".
+	Status        string                     `json:"status,omitempty"`
+	ProcessConfig *KnowledgeProcessOverrides `json:"process_config,omitempty"`
+	Title         string                     `json:"title,omitempty"`
+	Content       string                     `json:"content,omitempty"`
 }
 
 // BatchUpdateKnowledgeTagsRequest sets tags on documents.
@@ -869,9 +1091,36 @@ type BatchUpdateKnowledgeTagsRequest struct {
 	TagIDs []string `json:"tag_ids"`
 }
 
+// MarshalJSON translates legacy single-tag updates to the server's tag arrays.
+func (r BatchUpdateKnowledgeTagsRequest) MarshalJSON() ([]byte, error) {
+	type requestAlias BatchUpdateKnowledgeTagsRequest
+	updates := make(map[string][]string, len(r.Updates))
+	for id, tag := range r.Updates {
+		updates[id] = []string{}
+		if tag != nil {
+			updates[id] = []string{*tag}
+		}
+	}
+	return json.Marshal(struct {
+		requestAlias
+		Updates map[string][]string `json:"updates,omitempty"`
+	}{requestAlias: requestAlias(r), Updates: updates})
+}
+
 // CreateManualKnowledge creates a knowledge entry from manual Markdown content.
 func (c *Client) CreateManualKnowledge(ctx context.Context, knowledgeBaseID string, request *CreateManualKnowledgeRequest) (*Knowledge, error) {
+	if request != nil && request.ProcessConfig != nil &&
+		!strings.EqualFold(strings.TrimSpace(request.Status), "publish") {
+		return nil, errors.New("manual document processing settings require status publish")
+	}
 	path := fmt.Sprintf("/api/v1/knowledge-bases/%s/knowledge/manual", knowledgeBaseID)
+	if request != nil {
+		body := *request
+		if len(body.TagIDs) == 0 && body.TagID != "" {
+			body.TagIDs = []string{body.TagID}
+		}
+		request = &body
+	}
 	resp, err := c.doRequest(ctx, http.MethodPost, path, request, nil)
 	if err != nil {
 		return nil, err
@@ -887,6 +1136,10 @@ func (c *Client) CreateManualKnowledge(ctx context.Context, knowledgeBaseID stri
 
 // UpdateManualKnowledge updates a manual Markdown knowledge entry.
 func (c *Client) UpdateManualKnowledge(ctx context.Context, knowledgeID string, request *UpdateManualKnowledgeRequest) (*Knowledge, error) {
+	if request != nil && request.ProcessConfig != nil &&
+		!strings.EqualFold(strings.TrimSpace(request.Status), "publish") {
+		return nil, errors.New("manual document processing settings require status publish")
+	}
 	path := fmt.Sprintf("/api/v1/knowledge/manual/%s", knowledgeID)
 	resp, err := c.doRequest(ctx, http.MethodPut, path, request, nil)
 	if err != nil {
@@ -917,9 +1170,7 @@ func (c *Client) FilterKnowledge(ctx context.Context, keyword string, offset, li
 	queryParams.Set("offset", strconv.Itoa(offset))
 	queryParams.Set("limit", strconv.Itoa(limit))
 	if len(fileTypes) > 0 {
-		for _, ft := range fileTypes {
-			queryParams.Add("file_types", ft)
-		}
+		queryParams.Set("file_types", strings.Join(fileTypes, ","))
 	}
 	if agentID != "" {
 		queryParams.Set("agent_id", agentID)
@@ -974,6 +1225,12 @@ func (c *Client) MoveKnowledge(ctx context.Context, req *MoveKnowledgeRequest) (
 
 // KnowledgeMoveProgress represents the progress of a knowledge move task
 type KnowledgeMoveProgress struct {
+	SourceKBID string `json:"source_kb_id,omitempty"`
+	TargetKBID string `json:"target_kb_id,omitempty"`
+	Failed     int    `json:"failed"`
+	CreatedAt  int64  `json:"created_at,omitempty"`
+	UpdatedAt  int64  `json:"updated_at,omitempty"`
+
 	TaskID    string `json:"task_id"`
 	Status    string `json:"status"`
 	Progress  int    `json:"progress"`
@@ -1023,4 +1280,65 @@ func (c *Client) BatchUpdateKnowledgeTags(ctx context.Context, updates map[strin
 	}
 
 	return parseResponse(resp, &batchResponse)
+}
+
+// saveDownloadedFile replaces destPath only after a complete copy and close.
+func saveDownloadedFile(body io.Reader, destPath string) error {
+	destination, err := resolveDownloadPath(destPath)
+	if err != nil {
+		return fmt.Errorf("failed to resolve destination: %w", err)
+	}
+	out, err := os.CreateTemp(filepath.Dir(destination), "."+filepath.Base(destination)+"-*.part")
+	if err != nil {
+		return fmt.Errorf("failed to create file: %w", err)
+	}
+	tempPath := out.Name()
+	defer func() { _ = os.Remove(tempPath) }()
+	if info, statErr := os.Stat(destPath); statErr == nil {
+		if err := out.Chmod(info.Mode().Perm()); err != nil {
+			_ = out.Close()
+			return fmt.Errorf("failed to preserve file permissions: %w", err)
+		}
+	}
+	if _, err := io.Copy(out, body); err != nil {
+		_ = out.Close()
+		return fmt.Errorf("failed to copy response body: %w", err)
+	}
+	if err := out.Close(); err != nil {
+		return err
+	}
+	return os.Rename(tempPath, destination)
+}
+
+// resolveDownloadPath follows destination links, including links to a new file.
+func resolveDownloadPath(path string) (string, error) {
+	resolved, err := filepath.EvalSymlinks(path)
+	if err == nil {
+		return resolved, nil
+	}
+	if !errors.Is(err, os.ErrNotExist) {
+		return "", err
+	}
+	parent, err := filepath.EvalSymlinks(filepath.Dir(path))
+	if err != nil {
+		return "", err
+	}
+	info, err := os.Lstat(path)
+	if errors.Is(err, os.ErrNotExist) {
+		return filepath.Join(parent, filepath.Base(path)), nil
+	}
+	if err != nil {
+		return "", err
+	}
+	if info.Mode()&os.ModeSymlink == 0 {
+		return filepath.Join(parent, filepath.Base(path)), nil
+	}
+	target, err := os.Readlink(path)
+	if err != nil {
+		return "", err
+	}
+	if !filepath.IsAbs(target) {
+		target = filepath.Join(parent, target)
+	}
+	return resolveDownloadPath(target)
 }

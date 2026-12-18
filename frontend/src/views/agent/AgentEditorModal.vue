@@ -202,18 +202,30 @@
                 <t-textarea ref="promptTextareaRef" v-model="formData.config.system_prompt"
                   :placeholder="systemPromptPlaceholder" :autosize="{ minRows: 10, maxRows: 25 }"
                   @input="handlePromptInput" class="system-prompt-textarea" />
-                <PromptTemplateSelector type="agentSystemPrompt" position="corner"
-                  :hasKnowledgeBase="hasKnowledgeBase" @select="handleSystemPromptTemplateSelect"
-                  @reset-default="handleAgentSystemPromptResetDefault" />
+                <div class="textarea-actions">
+                  <AssistantActionButton class="prompt-assistant-action"
+                    :label="$t(formData.config.system_prompt?.trim() ? 'assistant.actions.refinePrompt' : 'assistant.actions.writePrompt')"
+                    :query="$t(formData.config.system_prompt?.trim() ? 'assistant.prompts.refinePrompt' : 'assistant.prompts.writePrompt')"
+                    :selection="{ field: $t('agent.editor.systemPrompt'), text: formData.config.system_prompt || '' }" />
+                  <PromptTemplateSelector type="agentSystemPrompt" position="inline"
+                    :hasKnowledgeBase="hasKnowledgeBase" @select="handleSystemPromptTemplateSelect"
+                    @reset-default="handleAgentSystemPromptResetDefault" />
+                </div>
               </div>
               <!-- 普通模式：单个提示词 -->
               <div v-else class="textarea-with-template">
                 <t-textarea ref="promptTextareaRef" v-model="formData.config.system_prompt"
                   :placeholder="systemPromptPlaceholder" :autosize="{ minRows: 10, maxRows: 25 }"
                   @input="handlePromptInput" class="system-prompt-textarea" />
-                <PromptTemplateSelector type="systemPrompt" position="corner"
-                  :hasKnowledgeBase="hasKnowledgeBase" @select="handleSystemPromptTemplateSelect"
-                  @reset-default="handleSystemPromptTemplateSelect" />
+                <div class="textarea-actions">
+                  <AssistantActionButton class="prompt-assistant-action"
+                    :label="$t(formData.config.system_prompt?.trim() ? 'assistant.actions.refinePrompt' : 'assistant.actions.writePrompt')"
+                    :query="$t(formData.config.system_prompt?.trim() ? 'assistant.prompts.refinePrompt' : 'assistant.prompts.writePrompt')"
+                    :selection="{ field: $t('agent.editor.systemPrompt'), text: formData.config.system_prompt || '' }" />
+                  <PromptTemplateSelector type="systemPrompt" position="inline"
+                    :hasKnowledgeBase="hasKnowledgeBase" @select="handleSystemPromptTemplateSelect"
+                    @reset-default="handleSystemPromptTemplateSelect" />
+                </div>
               </div>
               <!-- 占位符提示下拉框 -->
               <Teleport to="body">
@@ -259,9 +271,11 @@
                 <t-textarea ref="contextTemplateTextareaRef" v-model="formData.config.context_template"
                   :placeholder="contextTemplatePlaceholder" :autosize="{ minRows: 8, maxRows: 20 }"
                   @input="handleContextTemplateInput" class="system-prompt-textarea" />
-                <PromptTemplateSelector type="contextTemplate" position="corner"
-                  :hasKnowledgeBase="hasKnowledgeBase" @select="handleContextTemplateSelect"
-                  @reset-default="handleContextTemplateSelect" />
+                <div class="textarea-actions textarea-actions--right">
+                  <PromptTemplateSelector type="contextTemplate" position="inline"
+                    :hasKnowledgeBase="hasKnowledgeBase" @select="handleContextTemplateSelect"
+                    @reset-default="handleContextTemplateSelect" />
+                </div>
               </div>
               <!-- 上下文模板占位符提示下拉框 -->
               <Teleport to="body">
@@ -332,8 +346,10 @@
                       :disabled="props.readOnly || !selectedIntent"
                       :placeholder="currentIntentTemplate?.content || $t('agentEditor.intentPrompts.promptPlaceholder')"
                       @input="handleIntentPromptInput" />
-                    <PromptTemplateSelector type="intentPrompt" position="corner" :intent-id="selectedIntent"
-                      :show-template-picker="false" @reset-default="resetCurrentIntentPrompt" />
+                    <div class="textarea-actions textarea-actions--right">
+                      <PromptTemplateSelector type="intentPrompt" position="inline" :intent-id="selectedIntent"
+                        :show-template-picker="false" @reset-default="resetCurrentIntentPrompt" />
+                    </div>
                   </div>
 
                   <Teleport to="body">
@@ -383,8 +399,10 @@
                   <t-textarea ref="rewriteSystemTextareaRef" v-model="formData.config.rewrite_prompt_system"
                     :placeholder="defaultRewritePromptSystem || $t('agent.editor.rewritePromptSystemPlaceholder')"
                     :autosize="{ minRows: 4, maxRows: 10 }" @input="handleRewriteSystemInput" />
-                  <PromptTemplateSelector type="rewrite" position="corner" @select="handleRewriteTemplateSelect"
-                    @reset-default="handleRewriteTemplateSelect" />
+                  <div class="textarea-actions textarea-actions--right">
+                    <PromptTemplateSelector type="rewrite" position="inline" @select="handleRewriteTemplateSelect"
+                      @reset-default="handleRewriteTemplateSelect" />
+                  </div>
                 </div>
                 <Teleport to="body">
                   <div v-if="rewriteSystemPopup.show && filteredRewriteSystemPlaceholders.length > 0"
@@ -428,8 +446,10 @@
                   <t-textarea ref="rewriteUserTextareaRef" v-model="formData.config.rewrite_prompt_user"
                     :placeholder="defaultRewritePromptUser || $t('agent.editor.rewritePromptUserPlaceholder')"
                     :autosize="{ minRows: 4, maxRows: 10 }" @input="handleRewriteUserInput" />
-                  <PromptTemplateSelector type="rewrite" position="corner" @select="handleRewriteTemplateSelect"
-                    @reset-default="handleRewriteTemplateSelect" />
+                  <div class="textarea-actions textarea-actions--right">
+                    <PromptTemplateSelector type="rewrite" position="inline" @select="handleRewriteTemplateSelect"
+                      @reset-default="handleRewriteTemplateSelect" />
+                  </div>
                 </div>
                 <Teleport to="body">
                   <div v-if="rewriteUserPopup.show && filteredRewriteUserPlaceholders.length > 0"
@@ -479,9 +499,11 @@
                   <t-textarea v-model="formData.config.fallback_response"
                     :placeholder="defaultFallbackResponse || $t('agent.editor.fallbackResponsePlaceholder')"
                     :autosize="{ minRows: 2, maxRows: 6 }" />
-                  <PromptTemplateSelector type="fallback" position="corner" fallbackMode="fixed"
-                    @select="handleFallbackResponseTemplateSelect"
-                    @reset-default="handleFallbackResponseTemplateSelect" />
+                  <div class="textarea-actions textarea-actions--right">
+                    <PromptTemplateSelector type="fallback" position="inline" fallbackMode="fixed"
+                      @select="handleFallbackResponseTemplateSelect"
+                      @reset-default="handleFallbackResponseTemplateSelect" />
+                  </div>
                 </div>
               </div>
             </div>
@@ -508,9 +530,11 @@
                   <t-textarea ref="fallbackPromptTextareaRef" v-model="formData.config.fallback_prompt"
                     :placeholder="defaultFallbackPrompt || $t('agent.editor.fallbackPromptPlaceholder')"
                     :autosize="{ minRows: 4, maxRows: 10 }" @input="handleFallbackPromptInput" />
-                  <PromptTemplateSelector type="fallback" position="corner" fallbackMode="model"
-                    @select="handleFallbackPromptTemplateSelect"
-                    @reset-default="handleFallbackPromptTemplateSelect" />
+                  <div class="textarea-actions textarea-actions--right">
+                    <PromptTemplateSelector type="fallback" position="inline" fallbackMode="model"
+                      @select="handleFallbackPromptTemplateSelect"
+                      @reset-default="handleFallbackPromptTemplateSelect" />
+                  </div>
                 </div>
                 <Teleport to="body">
                   <div v-if="fallbackPromptPopup.show && filteredFallbackPlaceholders.length > 0"
@@ -653,7 +677,7 @@
               </label>
               <p class="desc">
                 {{ $t('agent.editor.rerankModelDesc') }}
-                <template v-if="!needsRerankModel">
+                <template v-if="!isAgentMode && !needsRerankModel">
                   <br />
                   <span class="hint">{{ $t('agent.editor.rerankModelOptionalHint') }}</span>
                 </template>
@@ -1879,6 +1903,7 @@ import { MessagePlugin } from 'tdesign-vue-next';
 import { useModalShell } from '@/composables/useModalShell'
 import { useAssistantPageContext } from '@/composables/useAssistantPageContext'
 import SettingsModalShell from '@/components/SettingsModalShell.vue'
+import AssistantActionButton from '@/components/assistant/AssistantActionButton.vue'
 import {
   createAgent,
   updateAgent,
@@ -1952,7 +1977,7 @@ import {
 
 // File extensions offered in the agent-level chat attachment parsing policy.
 const CHAT_PARSER_EXTENSIONS = [
-  'pdf', 'doc', 'docx', 'xls', 'xlsx', 'ppt', 'pptx', 'epub', 'mhtml',
+  'pdf', 'doc', 'docx', 'wps', 'xls', 'xlsx', 'et', 'ppt', 'pptx', 'dps', 'epub', 'mhtml',
   'txt', 'md', 'markdown', 'csv', 'json', 'xml', 'html', 'yaml', 'yml', 'log',
   'jpg', 'jpeg', 'png', 'gif', 'bmp', 'tiff', 'webp',
 ];
@@ -3025,11 +3050,19 @@ const applyDefaultModelsIfEmpty = () => {
   if (props.mode !== 'create' || !formData.value) return
   const chatModelId = selectInitialModelId(allModels.value, 'KnowledgeQA')
   const rerankModelId = selectInitialModelId(allModels.value, 'Rerank')
+  const vlmModelId = selectInitialModelId(allModels.value, 'VLLM')
+  const asrModelId = selectInitialModelId(allModels.value, 'ASR')
   if (!formData.value.config.model_id && chatModelId) {
     formData.value.config.model_id = chatModelId
   }
   if (!formData.value.config.rerank_model_id && rerankModelId) {
     formData.value.config.rerank_model_id = rerankModelId
+  }
+  if (!formData.value.config.vlm_model_id && vlmModelId) {
+    formData.value.config.vlm_model_id = vlmModelId
+  }
+  if (!formData.value.config.asr_model_id && asrModelId) {
+    formData.value.config.asr_model_id = asrModelId
   }
 }
 
@@ -3577,8 +3610,13 @@ const contextTemplatePlaceholder = computed(() => {
   return t('agent.editor.contextTemplatePlaceholder');
 });
 
-// 是否需要配置 ReRank 模型（仅当关联的知识库中有 RAG 类型时需要）
 const needsRerankModel = computed(() => {
+  if (isAgentMode.value) {
+    return agentRequiresRerankModel({
+      kb_selection_mode: kbSelectionMode.value,
+      allowed_tools: allowedToolsToSave(),
+    });
+  }
   if (!hasKnowledgeBase.value) return false;
   const mode = kbSelectionMode.value;
   if (mode === 'all') {
@@ -3820,10 +3858,9 @@ const initMcpSelectionMode = () => {
     // 有指定 MCP 服务
     mcpSelectionMode.value = 'selected';
   } else {
-    // Legacy configs with no mode run with every enabled MCP service for the
-    // owner (registerMCPTools treats "" as "all"). Show that actual runtime
-    // behaviour so the editor matches what the agent can call.
-    mcpSelectionMode.value = 'all';
+    // Empty modes disable MCP at runtime. Reflect that state instead of showing
+    // services the agent cannot call until the config is explicitly saved.
+    mcpSelectionMode.value = 'none';
   }
 };
 
@@ -6388,10 +6425,41 @@ const handleSave = async () => {
   }
 }
 
-// textarea 与模板选择器容器
+// textarea 与模板选择器容器：按钮全部放在输入框下方操作栏，不再悬浮侵入输入框空间，
+// 避免内容较长时操作按钮（无背景色）与输入文本重叠。
 .textarea-with-template {
-  position: relative;
   width: 100%;
+
+  .textarea-actions {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    min-height: 32px;
+    margin-top: 4px;
+    padding: 2px 0;
+
+    &--right {
+      justify-content: flex-end;
+    }
+  }
+
+  .prompt-assistant-action {
+    flex-shrink: 0;
+  }
+
+  :deep(.prompt-template-selector) {
+    flex-shrink: 0;
+    max-width: 100%;
+    margin-inline-start: auto;
+  }
+
+  // 停靠侧栏占用较多空间时，模板组内的按钮也需要换行。
+  :deep(.template-btn-group) {
+    flex-wrap: wrap;
+    justify-content: flex-end;
+  }
 }
 
 .intent-prompts-editor {

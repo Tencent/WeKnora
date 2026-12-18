@@ -40,21 +40,20 @@ type Chunk struct {
 	LastEditorID string `json:"last_editor_id"`
 
 	// Flags holds boolean chunk states (see ChunkFlagRecommended).
-	Flags ChunkFlags `json:"flags"`
-
-	StartAt                int    `json:"start_at"`                 // Starting position in original text
-	EndAt                  int    `json:"end_at"`                   // Ending position in original text
-	PreChunkID             string `json:"pre_chunk_id"`             // Previous chunk ID
-	NextChunkID            string `json:"next_chunk_id"`            // Next chunk ID
-	ChunkType              string `json:"chunk_type"`               // Chunk type (text, image_ocr, etc.)
-	ParentChunkID          string `json:"parent_chunk_id"`          // Parent chunk ID
-	RelationChunks         any    `json:"relation_chunks"`          // Relation chunk IDs
-	IndirectRelationChunks any    `json:"indirect_relation_chunks"` // Indirect relation chunk IDs
-	Metadata               any    `json:"metadata"`                 // Metadata for the chunk
-	ContentHash            string `json:"content_hash"`             // Content hash for quick matching
-	ImageInfo              string `json:"image_info"`               // Image information
-	CreatedAt              string `json:"created_at"`               // Creation time
-	UpdatedAt              string `json:"updated_at"`               // Last update time
+	Flags                  ChunkFlags `json:"flags"`
+	StartAt                int        `json:"start_at"`                 // Starting position in original text
+	EndAt                  int        `json:"end_at"`                   // Ending position in original text
+	PreChunkID             string     `json:"pre_chunk_id"`             // Previous chunk ID
+	NextChunkID            string     `json:"next_chunk_id"`            // Next chunk ID
+	ChunkType              string     `json:"chunk_type"`               // Chunk type (text, image_ocr, etc.)
+	ParentChunkID          string     `json:"parent_chunk_id"`          // Parent chunk ID
+	RelationChunks         any        `json:"relation_chunks"`          // Relation chunk IDs
+	IndirectRelationChunks any        `json:"indirect_relation_chunks"` // Indirect relation chunk IDs
+	Metadata               any        `json:"metadata"`                 // Metadata for the chunk
+	ContentHash            string     `json:"content_hash"`             // Content hash for quick matching
+	ImageInfo              string     `json:"image_info"`               // Image information
+	CreatedAt              string     `json:"created_at"`               // Creation time
+	UpdatedAt              string     `json:"updated_at"`               // Last update time
 }
 
 // ChunkFlags is a bitmask of boolean chunk states, mirroring

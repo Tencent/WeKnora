@@ -69,6 +69,11 @@ class DocReaderConfig:
     odl_hybrid_mode: str
     odl_hybrid_fallback: bool
     odl_markdown_with_html: bool
+    odl_max_images: int
+    odl_max_image_mb: int
+    odl_max_total_image_mb: int
+    odl_repeat_image_threshold: int
+    odl_max_content_chars: int
     html_main_content: bool
     pdf_render_max_workers: int
     pdf_render_parallelism: int
@@ -83,6 +88,7 @@ class DocReaderConfig:
     preprocess_memory_mb: int
     preprocess_max_pixels: int
     preprocess_max_edge: int
+    preprocess_probe_edge: int
 
     # Proxy
     external_http_proxy: str
@@ -90,6 +96,12 @@ class DocReaderConfig:
 
     # Temp image output directory (shared with Go app via volume, local mode fallback)
     image_output_dir: str
+
+    @property
+    def grpc_max_message_size_bytes(self) -> int:
+        # Same bounded envelope allowance as the app's HTTP upload and gRPC
+        # client. The configured file limit still applies to raw file bytes.
+        return self.grpc_max_file_size_mb + (1 << 20)
 
 
 def load_config() -> DocReaderConfig:
@@ -114,6 +126,20 @@ def load_config() -> DocReaderConfig:
     odl_hybrid_fallback = _get_bool(["DOCREADER_ODL_HYBRID_FALLBACK"], False)
     odl_markdown_with_html = _get_bool(
         ["DOCREADER_ODL_MARKDOWN_WITH_HTML"], False
+    )
+    # OpenDataLoader image/content safety caps (#7012). Layout extraction can
+    # emit tens of thousands of tiny elements and per-page watermarks; we only
+    # inspect referenced images, drop tiny icons and high-frequency repeats,
+    # deduplicate identical payloads, and stream kept images under these caps.
+    # 0 disables repeat-dropping / content truncation respectively.
+    odl_max_images = _positive_int("DOCREADER_ODL_MAX_IMAGES", 500)
+    odl_max_image_mb = _positive_int("DOCREADER_ODL_MAX_IMAGE_MB", 10)
+    odl_max_total_image_mb = _positive_int("DOCREADER_ODL_MAX_TOTAL_IMAGE_MB", 100)
+    odl_repeat_image_threshold = max(
+        0, _get_int(["DOCREADER_ODL_REPEAT_IMAGE_THRESHOLD"], 10)
+    )
+    odl_max_content_chars = max(
+        0, _get_int(["DOCREADER_ODL_MAX_CONTENT_CHARS"], 0)
     )
     # Index only the main content of an uploaded HTML file, the way the URL
     # import path already does (trafilatura with a full-page fallback). It is
@@ -163,6 +189,11 @@ def load_config() -> DocReaderConfig:
         odl_hybrid_mode=odl_hybrid_mode,
         odl_hybrid_fallback=odl_hybrid_fallback,
         odl_markdown_with_html=odl_markdown_with_html,
+        odl_max_images=odl_max_images,
+        odl_max_image_mb=odl_max_image_mb,
+        odl_max_total_image_mb=odl_max_total_image_mb,
+        odl_repeat_image_threshold=odl_repeat_image_threshold,
+        odl_max_content_chars=odl_max_content_chars,
         html_main_content=html_main_content,
         pdf_render_max_workers=pdf_render_max_workers,
         pdf_render_parallelism=pdf_render_parallelism,
@@ -175,6 +206,7 @@ def load_config() -> DocReaderConfig:
         preprocess_memory_mb=_positive_int("DOCREADER_PREPROCESS_MEMORY_MB", 2048),
         preprocess_max_pixels=_positive_int("DOCREADER_PREPROCESS_MAX_PIXELS", 16_000_000),
         preprocess_max_edge=_positive_int("DOCREADER_PREPROCESS_MAX_EDGE", 2000),
+        preprocess_probe_edge=_positive_int("DOCREADER_PREPROCESS_PROBE_EDGE", 2000),
         external_http_proxy=external_http_proxy,
         external_https_proxy=external_https_proxy,
         image_output_dir=image_output_dir,
@@ -188,7 +220,7 @@ def dump_config(mask_secrets: bool = True) -> Dict[str, Any]:
     cfg = CONFIG
     d: Dict[str, Any] = {
         "DOCREADER_GRPC_MAX_WORKERS": cfg.grpc_max_workers,
-        "DOCREADER_GRPC_MAX_FILE_SIZE_MB": cfg.grpc_max_file_size_mb,
+        "DOCREADER_GRPC_MAX_FILE_SIZE_MB": cfg.grpc_max_file_size_mb // (1024 * 1024),
         "DOCREADER_GRPC_PORT": cfg.grpc_port,
         "DOCREADER_DOCX_MAX_PAGES": cfg.docx_max_pages,
         "DOCREADER_MARKITDOWN_MAX_WORKERS": cfg.markitdown_max_workers,
@@ -198,6 +230,11 @@ def dump_config(mask_secrets: bool = True) -> Dict[str, Any]:
         "DOCREADER_ODL_HYBRID_MODE": cfg.odl_hybrid_mode,
         "DOCREADER_ODL_HYBRID_FALLBACK": cfg.odl_hybrid_fallback,
         "DOCREADER_ODL_MARKDOWN_WITH_HTML": cfg.odl_markdown_with_html,
+        "DOCREADER_ODL_MAX_IMAGES": cfg.odl_max_images,
+        "DOCREADER_ODL_MAX_IMAGE_MB": cfg.odl_max_image_mb,
+        "DOCREADER_ODL_MAX_TOTAL_IMAGE_MB": cfg.odl_max_total_image_mb,
+        "DOCREADER_ODL_REPEAT_IMAGE_THRESHOLD": cfg.odl_repeat_image_threshold,
+        "DOCREADER_ODL_MAX_CONTENT_CHARS": cfg.odl_max_content_chars,
         "DOCREADER_HTML_MAIN_CONTENT": cfg.html_main_content,
         "DOCREADER_PDF_RENDER_MAX_WORKERS": cfg.pdf_render_max_workers,
         "DOCREADER_PDF_RENDER_PARALLELISM": cfg.pdf_render_parallelism,
@@ -210,6 +247,7 @@ def dump_config(mask_secrets: bool = True) -> Dict[str, Any]:
         "DOCREADER_PREPROCESS_MEMORY_MB": cfg.preprocess_memory_mb,
         "DOCREADER_PREPROCESS_MAX_PIXELS": cfg.preprocess_max_pixels,
         "DOCREADER_PREPROCESS_MAX_EDGE": cfg.preprocess_max_edge,
+        "DOCREADER_PREPROCESS_PROBE_EDGE": cfg.preprocess_probe_edge,
         "DOCREADER_EXTERNAL_HTTP_PROXY": cfg.external_http_proxy,
         "DOCREADER_EXTERNAL_HTTPS_PROXY": cfg.external_https_proxy,
         "DOCREADER_IMAGE_OUTPUT_DIR": cfg.image_output_dir,

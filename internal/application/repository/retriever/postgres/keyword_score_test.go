@@ -25,7 +25,11 @@ func newKeywordTestRepository(t *testing.T) (*pgRepository, sqlmock.Sqlmock) {
 		Logger:               logger.Default.LogMode(logger.Silent),
 	})
 	require.NoError(t, err)
-	return NewPostgresRetrieveEngineRepository(gdb).(*pgRepository), mock
+	repo := NewPostgresRetrieveEngineRepository(gdb).(*pgRepository)
+	// These tests isolate score-function detection; HNSW scheduling has its
+	// own tests and must not add asynchronous SQL to this mock connection.
+	repo.autoIndex = false
+	return repo, mock
 }
 
 // Exercise the actual query path for both backends, including scope filters,
@@ -43,7 +47,7 @@ func TestKeywordsRetrieveScoreFunctionCompatibility(t *testing.T) {
 				TagIDs: []string{"tag-test"},
 			}
 			query := `SELECT ` + regexp.QuoteMeta(scoreFunction) + `\(id\) as score,.*` +
-				`FROM "embeddings" WHERE "knowledge_base_id" = \$1.*` +
+				`FROM "embeddings" WHERE .*FROM chunks live .*live.deleted_at IS NULL.*"knowledge_base_id" = \$1.*` +
 				`"knowledge_id" = \$2.*"tag_id" = \$3.*` +
 				`content \|\|\| \$4.*is_enabled IS NULL OR is_enabled = \$5.*` +
 				`ORDER BY "score" DESC LIMIT \$6`

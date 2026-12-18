@@ -5,6 +5,7 @@ import (
 	"errors"
 	"time"
 
+	"github.com/Tencent/WeKnora/internal/database/dialect"
 	"github.com/Tencent/WeKnora/internal/types"
 	"github.com/Tencent/WeKnora/internal/types/interfaces"
 	"gorm.io/gorm"
@@ -61,7 +62,7 @@ func (r *organizationRepository) GetByInviteCode(ctx context.Context, inviteCode
 		}
 		return nil, err
 	}
-	if org.InviteCodeExpiresAt != nil && org.InviteCodeExpiresAt.Before(time.Now()) {
+	if org.InviteCodeExpiresAt != nil && org.InviteCodeExpiresAt.Before(time.Now().UTC()) {
 		return nil, ErrInviteCodeExpired
 	}
 	return &org, nil
@@ -91,9 +92,21 @@ func (r *organizationRepository) ListSearchable(ctx context.Context, query strin
 	var orgs []*types.Organization
 	q := r.db.WithContext(ctx).Where("searchable = ?", true)
 	if query != "" {
-		pattern := "%" + query + "%"
+		pattern := "%" + escapeLikeKeyword(query) + "%"
 		// 支持按名称、描述或空间 ID 搜索，便于区分同名空间
-		q = q.Where("name ILIKE ? OR description ILIKE ? OR id::text ILIKE ?", pattern, pattern, pattern)
+		if dialect.IsSQLite(r.db) {
+			q = q.Where(
+				"LOWER(name) LIKE LOWER(?) ESCAPE ? OR "+
+					"LOWER(description) LIKE LOWER(?) ESCAPE ? OR "+
+					"LOWER(CAST(id AS TEXT)) LIKE LOWER(?) ESCAPE ?",
+				pattern, likeEscapeChar, pattern, likeEscapeChar, pattern, likeEscapeChar,
+			)
+		} else {
+			q = q.Where(
+				"name ILIKE ? ESCAPE ? OR description ILIKE ? ESCAPE ? OR id::text ILIKE ? ESCAPE ?",
+				pattern, likeEscapeChar, pattern, likeEscapeChar, pattern, likeEscapeChar,
+			)
+		}
 	}
 	err := q.Order("created_at DESC").Limit(limit).Find(&orgs).Error
 	if err != nil {
@@ -127,7 +140,7 @@ func (r *organizationRepository) AddTenantMember(
 		// with the organization row locked, so concurrent joins cannot all
 		// pass the count. SQLite has no row locks; it serializes writers,
 		// and a stale read fails to upgrade to a write instead.
-		if memberLimit > 0 && tx.Name() != "sqlite" {
+		if memberLimit > 0 && !dialect.IsSQLite(tx) {
 			var org types.Organization
 			if err := tx.Clauses(clause.Locking{Strength: "UPDATE"}).Select("id").
 				Where("id = ?", member.OrganizationID).First(&org).Error; err != nil {
@@ -256,7 +269,13 @@ func (r *organizationRepository) CountTenantMembers(ctx context.Context, orgID s
 }
 
 // UpdateInviteCode updates the invite code and optional expiry for an organization (expiresAt nil = never expire)
-func (r *organizationRepository) UpdateInviteCode(ctx context.Context, orgID string, inviteCode string, expiresAt *time.Time) error {
+func (r *organizationRepository) UpdateInviteCode(
+	ctx context.Context, orgID string, inviteCode string, expiresAt *time.Time,
+) error {
+	if expiresAt != nil {
+		t := expiresAt.UTC()
+		expiresAt = &t
+	}
 	updates := map[string]interface{}{"invite_code": inviteCode, "invite_code_expires_at": expiresAt}
 	return r.db.WithContext(ctx).
 		Model(&types.Organization{}).
@@ -357,13 +376,17 @@ func (r *organizationRepository) CountJoinRequests(ctx context.Context, orgID st
 
 // UpdateJoinRequestStatus updates the status of a join request
 func (r *organizationRepository) UpdateJoinRequestStatus(ctx context.Context, id string, status types.JoinRequestStatus, reviewedBy string, reviewMessage string) error {
+	reviewedAt := gorm.Expr("NOW()")
+	if dialect.IsSQLite(r.db) {
+		reviewedAt = gorm.Expr("CURRENT_TIMESTAMP")
+	}
 	return r.db.WithContext(ctx).
 		Model(&types.OrganizationJoinRequest{}).
 		Where("id = ?", id).
 		Updates(map[string]interface{}{
 			"status":         status,
 			"reviewed_by":    reviewedBy,
-			"reviewed_at":    gorm.Expr("NOW()"),
+			"reviewed_at":    reviewedAt,
 			"review_message": reviewMessage,
 		}).Error
 }
