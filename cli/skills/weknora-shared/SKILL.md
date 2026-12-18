@@ -48,9 +48,10 @@ weknora auth status          # verify: who am I, which tenant
 
 `--kb` accepts a **name or a UUID** (resolved server-side). Resolution order:
 `--kb` flag → `WEKNORA_KB_ID` env → directory link (`weknora link --kb X` binds
-the cwd) → error. Read/create commands that operate "inside a project" inherit
-the link; **`search *` and destructive `--all` operations always require an
-explicit `--kb`** (so an agent never silently hits the wrong corpus).
+the cwd) → error. Read/create commands that operate "inside a project",
+including `chat`, `search chunks`, and `search docs`, use this order;
+**`doc delete --all` always requires an explicit `--kb`**. Pass `--kb` when the
+user names a KB, so an inherited env value or link does not select another one.
 
 **A KB must have an embedding model bound to be searchable.** A freshly created
 KB is `retrieval_ready:false` — uploaded docs stay unindexed and `search`/`chat`

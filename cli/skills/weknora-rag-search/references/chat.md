@@ -12,7 +12,8 @@ weknora chat "<query>" --kb <name-or-id> [--session <id>]
 weknora session ask "<query>" --agent <agent-id> [--session <id>]
 ```
 
-- `--kb` (chat) is required name-or-id. `--agent` (session ask) is required.
+- `--kb` (chat) is a name or id; if omitted, `WEKNORA_KB_ID`, then the directory
+  link, is used. `--agent` (session ask) is required.
 - `--session <id>` continues an existing conversation; omit to start a new one.
 - `--format json` returns one `{ok,data:{events:[...]}}` envelope; `--format
   text` streams the same projection as readable text; `--format ndjson` emits
