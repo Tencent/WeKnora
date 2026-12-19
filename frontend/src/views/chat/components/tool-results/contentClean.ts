@@ -3,11 +3,29 @@
  * markdown footnote reference markers (e.g. `^(\[4\])`, `[^4]`, `[4]`) and
  * stray backslash escapes. Keeps human-readable prose intact.
  */
+const FRONT_MATTER_RE = /^\uFEFF?\s*---[ \t]*\r?\n([\s\S]*?)\r?\n---[ \t]*(?:\r?\n|$)\s*/;
+const YAML_KEY_LINE_RE = /^[\w.-]+[ \t]*:/;
+/** A blank line, a `key: value` pair, a `- item`, or an indented continuation. */
+const YAML_LINE_RE = /^(?:\s*|[\w.-]+[ \t]*:.*|[ \t]*-[ \t].*|[ \t]+\S.*)$/;
+
+/**
+ * Whether the text between two `---` lines is YAML front matter. A chunk can
+ * also start with a Markdown horizontal rule and contain another one, and the
+ * section between them is content.
+ */
+function isYamlBlock(body: string): boolean {
+  const lines = body.split(/\r?\n/);
+  return (
+    lines.some((line) => YAML_KEY_LINE_RE.test(line)) &&
+    lines.every((line) => YAML_LINE_RE.test(line))
+  );
+}
+
 function stripNoise(text: string): string {
   let s = text || '';
 
   // Leading YAML frontmatter block: --- ... ---
-  s = s.replace(/^\uFEFF?\s*---[\s\S]*?\n---\s*/, '');
+  s = s.replace(FRONT_MATTER_RE, (block, body: string) => (isYamlBlock(body) ? '' : block));
 
   // Inline frontmatter leftovers dragged into a single-line snippet
   s = s.replace(
@@ -15,8 +33,9 @@ function stripNoise(text: string): string {
     ' ',
   );
 
-  // Footnote / citation markers: ^(\[4\]) / ^[4] / [^4] / [4]
-  s = s.replace(/\^?\(?\s*\\?\[\s*\^?\d+\s*\\?\]\s*\)?/g, '');
+  // Footnote / citation markers: ^(\[4\]) / ^[4] / [^4] / [4]. A bracket that a
+  // number follows directly is the year of a document number (财税[2016]36号).
+  s = s.replace(/\^?\(?\s*\\?\[\s*\^?\d+\s*\\?\](?!\d|第\s*\d)\s*\)?/g, '');
 
   // Unescape common markdown backslash escapes
   s = s.replace(/\\([\\[\]()*_#`~\-+.!>])/g, '$1');
