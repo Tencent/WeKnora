@@ -10390,6 +10390,7 @@ definitions:
     - google
     - duckduckgo
     - tavily
+    - context
     - ollama
     - baidu
     - searxng
@@ -10408,6 +10409,7 @@ definitions:
     - WebSearchProviderTypeGoogle
     - WebSearchProviderTypeDuckDuckGo
     - WebSearchProviderTypeTavily
+    - WebSearchProviderTypeContext
     - WebSearchProviderTypeOllama
     - WebSearchProviderTypeBaidu
     - WebSearchProviderTypeSearxng
