@@ -103,12 +103,21 @@ Server-side ingestion knobs:
 				if err != nil {
 					return err
 				}
+				req := opts.request()
+				args := map[string]any{"url": req.URL, "kb": kbID, "channel": req.Channel}
+				for key, value := range map[string]string{
+					"name": req.FileName, "title": req.Title, "file_type": req.FileType, "tag_id": req.TagID,
+				} {
+					if value != "" {
+						args[key] = value
+					}
+				}
+				if req.EnableMultimodel != nil {
+					args["enable_multimodel"] = *req.EnableMultimodel
+				}
 				if handled, err := cmdutil.HandleDryRun(c, true, cmdutil.DryRunPlan{
 					Action: "doc.fetch",
-					Args: map[string]any{
-						"url": opts.URL,
-						"kb":  kbID,
-					},
+					Args:   args,
 				}); handled {
 					return err
 				}
@@ -145,9 +154,8 @@ Server-side ingestion knobs:
 	return cmd
 }
 
-// runFetch ingests a remote URL via SDK CreateKnowledgeFromURL.
-func runFetch(ctx context.Context, opts *FetchOptions, fopts *cmdutil.FormatOptions, svc FetchService, kbID string) error {
-	req := sdk.CreateKnowledgeFromURLRequest{
+func (opts *FetchOptions) request() sdk.CreateKnowledgeFromURLRequest {
+	return sdk.CreateKnowledgeFromURLRequest{
 		URL:              opts.URL,
 		FileName:         opts.Name,
 		FileType:         opts.FileType,
@@ -156,7 +164,13 @@ func runFetch(ctx context.Context, opts *FetchOptions, fopts *cmdutil.FormatOpti
 		TagID:            opts.TagID,
 		Channel:          cmp.Or(opts.Channel, uploadChannel),
 	}
-	k, err := svc.CreateKnowledgeFromURL(ctx, kbID, req)
+}
+
+// runFetch ingests a remote URL via SDK CreateKnowledgeFromURL.
+func runFetch(
+	ctx context.Context, opts *FetchOptions, fopts *cmdutil.FormatOptions, svc FetchService, kbID string,
+) error {
+	k, err := svc.CreateKnowledgeFromURL(ctx, kbID, opts.request())
 	if err != nil {
 		if errors.Is(err, sdk.ErrDuplicateURL) {
 			return existingDocumentError(err, k, "URL already ingested into this knowledge base")
