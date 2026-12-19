@@ -125,8 +125,10 @@ type rbacGuards struct {
 	// Per-KB-ownership lookups for knowledge / chunk / wiki page routes
 	// (PR 5, #1303). They walk the URL param back to KB.CreatorID so a
 	// Contributor who owns the KB can edit/delete its sub-resources
-	// (documents, chunks, wiki pages); a Contributor who merely belongs
-	// to the tenant gets 403 unless they're also Admin+.
+	// (documents, chunks, wiki pages). Since #4338 the content routes
+	// use the *OrContributor guards, so any Contributor in the tenant
+	// may edit content; only the KB management routes still require
+	// creator-or-Admin+ for a non-creator.
 	knowledgeKBCreator   middleware.CreatorLookup
 	chunkKBCreator       middleware.CreatorLookup
 	chunkKBCreatorFromID middleware.CreatorLookup // chunk routes that address chunks by :id (no knowledge id in URL)
@@ -443,11 +445,27 @@ func (g *rbacGuards) SystemAdmin() gin.HandlerFunc {
 // that bypasses the ownership check; Contributors ALWAYS pass when they
 // own the resource.
 
-// OwnedKBOrAdmin: KB mutations (update/delete/pin/copy). The original
+// OwnedKBOrAdmin: KB management mutations (update/delete). The original
 // creator may proceed; otherwise Admin+ is required. Contributors who
-// did not create the KB get 403 (when enforcement is on).
+// did not create the KB get 403 (when enforcement is on). Content
+// mutations on the same KB (documents, chunks, FAQ, tags, wiki) use
+// OwnedKBOrContributor instead: a space member with the edit role
+// (Contributor+) may edit any KB in the space, matching what an
+// org-shared editor can already do via the share grant (#4338).
 func (g *rbacGuards) OwnedKBOrAdmin() gin.HandlerFunc {
 	return middleware.RequireOwnershipOrRole(types.TenantRoleAdmin, g.kbCreator, g.cfg)
+}
+
+// OwnedKBOrContributor: KB content mutations addressed by KB :id
+// (upload, reparse, folder rename, FAQ, tags). Any Contributor+ in the
+// KB's own tenant may proceed, whether or not they created the KB —
+// the space edit role applies to every KB in the space (#4338). A
+// tenant Viewer still gets 403, including for KBs they created
+// (access.CreatorRoleFloor). Cross-tenant shared KBs pass through
+// here (creator lookup misses) and are decided downstream by the
+// KBAccessWrite share grant, exactly as before.
+func (g *rbacGuards) OwnedKBOrContributor() gin.HandlerFunc {
+	return middleware.RequireOwnershipOrRole(types.TenantRoleContributor, g.kbCreator, g.cfg)
 }
 
 // OwnedKBOrAdminFromKbIDParam is the same matrix as OwnedKBOrAdmin but
@@ -466,40 +484,47 @@ func (g *rbacGuards) OwnedAgentOrAdmin() gin.HandlerFunc {
 	return middleware.RequireOwnershipOrRole(types.TenantRoleAdmin, g.agentCreator, g.cfg)
 }
 
-// OwnedKnowledgeKBOrAdmin: per-knowledge mutations (update / delete /
-// reparse / image edit) — the URL :id is a knowledge id, the lookup
-// walks it back to the owning KB's CreatorID. Same "creator OR Admin+"
-// rule as OwnedKBOrAdmin, just one chain hop deeper. PR 5 (#1303).
-func (g *rbacGuards) OwnedKnowledgeKBOrAdmin() gin.HandlerFunc {
-	return middleware.RequireOwnershipOrRole(types.TenantRoleAdmin, g.knowledgeKBCreator, g.cfg)
+// OwnedKnowledgeKBOrContributor: per-knowledge content mutations
+// (update / delete / reparse / image edit) — the URL :id is a knowledge
+// id, the lookup walks it back to the owning KB's CreatorID. Same
+// "creator OR Contributor+" rule as OwnedKBOrContributor, one chain hop
+// deeper. PR 5 (#1303) originally gated these at "creator OR Admin+";
+// #4338 relaxes content routes to Contributor+ so a space member with
+// the edit role can edit any KB in the space, matching what an
+// org-shared editor can already do via the share grant.
+func (g *rbacGuards) OwnedKnowledgeKBOrContributor() gin.HandlerFunc {
+	return middleware.RequireOwnershipOrRole(types.TenantRoleContributor, g.knowledgeKBCreator, g.cfg)
 }
 
-// OwnedChunkKBOrAdmin: chunk mutations addressed via :knowledge_id.
-// Reuses the same chain helper as OwnedKnowledgeKBOrAdmin so a
-// Contributor with KB ownership can manage all chunks under any of
-// their documents. For chunk routes addressed via :id (no knowledge
-// id in the URL — only chunks.DELETE("/by-id/:id/questions") today),
-// see OwnedChunkKBOrAdminFromChunkID below: same matrix, walks one
+// OwnedChunkKBOrContributor: chunk content mutations addressed via
+// :knowledge_id. Reuses the same chain helper as
+// OwnedKnowledgeKBOrContributor so a Contributor with KB ownership can
+// manage all chunks under any of their documents — and, since #4338,
+// so can any Contributor in the KB's tenant. For chunk routes
+// addressed via :id (no knowledge id in the URL — only
+// chunks.DELETE("/by-id/:id/questions") today), see
+// OwnedChunkKBOrContributorFromChunkID below: same matrix, walks one
 // extra hop (chunk_id -> knowledge_id) before reusing this chain.
-func (g *rbacGuards) OwnedChunkKBOrAdmin() gin.HandlerFunc {
-	return middleware.RequireOwnershipOrRole(types.TenantRoleAdmin, g.chunkKBCreator, g.cfg)
+func (g *rbacGuards) OwnedChunkKBOrContributor() gin.HandlerFunc {
+	return middleware.RequireOwnershipOrRole(types.TenantRoleContributor, g.chunkKBCreator, g.cfg)
 }
 
-// OwnedChunkKBOrAdminFromChunkID: chunk mutations addressed via :id
-// (the chunk's own id, no knowledge id in the URL). Used by
-// chunks.DELETE("/by-id/:id/questions"). Same OwnedKBOrAdmin matrix
-// as the rest of the chunk routes — earlier this endpoint stayed at
-// flat Contributor because the chunk-id -> knowledge-id -> kb chain
-// wasn't wired; that's now plumbed through KBCreatorLookupFromChunkIDParam.
-func (g *rbacGuards) OwnedChunkKBOrAdminFromChunkID() gin.HandlerFunc {
-	return middleware.RequireOwnershipOrRole(types.TenantRoleAdmin, g.chunkKBCreatorFromID, g.cfg)
+// OwnedChunkKBOrContributorFromChunkID: chunk content mutations
+// addressed via :id (the chunk's own id, no knowledge id in the URL).
+// Used by chunks.DELETE("/by-id/:id/questions"). Same matrix as the
+// rest of the chunk routes — earlier this endpoint stayed at flat
+// Contributor because the chunk-id -> knowledge-id -> kb chain wasn't
+// wired; that's now plumbed through KBCreatorLookupFromChunkIDParam.
+func (g *rbacGuards) OwnedChunkKBOrContributorFromChunkID() gin.HandlerFunc {
+	return middleware.RequireOwnershipOrRole(types.TenantRoleContributor, g.chunkKBCreatorFromID, g.cfg)
 }
 
-// OwnedWikiKBOrAdmin: wiki page CRUD and maintenance ops. Wiki routes
-// use :kb_id directly so the lookup is a single hop into the KB
-// service — no knowledge chain. Same matrix as OwnedKBOrAdmin.
-func (g *rbacGuards) OwnedWikiKBOrAdmin() gin.HandlerFunc {
-	return middleware.RequireOwnershipOrRole(types.TenantRoleAdmin, g.wikiKBCreator, g.cfg)
+// OwnedWikiKBOrContributor: wiki page CRUD and maintenance ops. Wiki
+// routes use :kb_id directly so the lookup is a single hop into the KB
+// service — no knowledge chain. Same "creator OR Contributor+" rule as
+// OwnedKBOrContributor (#4338).
+func (g *rbacGuards) OwnedWikiKBOrContributor() gin.HandlerFunc {
+	return middleware.RequireOwnershipOrRole(types.TenantRoleContributor, g.wikiKBCreator, g.cfg)
 }
 
 // Tenant-access guards. Distinct from the role guards above: these

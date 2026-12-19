@@ -303,12 +303,13 @@ flowchart LR
 
 | 守卫 | 解析路径 | 适用路由 |
 | --- | --- | --- |
-| `OwnedKBOrAdmin` | `:id` → KB.CreatorID | KB 更新 / 删除 / pin / 上传知识 / 标签 CRUD |
+| `OwnedKBOrAdmin` | `:id` → KB.CreatorID | KB 更新 / 删除（管理操作，仍要求创建者或 Admin+） |
 | `OwnedKBOrAdminFromKbIDParam` | `:kbId` → KB.CreatorID | `/initialization/*` KB 配置路由 |
 | `OwnedAgentOrAdmin` | `:id` → Agent.CreatorID（内置 Agent creator 为空，仅 Admin+ 可改） | Agent 变更 |
-| `OwnedKnowledgeKBOrAdmin` | knowledge `:id` → 所属 KB.CreatorID | 知识更新 / 删除 / 重解析 / 图片编辑 |
-| `OwnedChunkKBOrAdmin` / `...FromChunkID` | `:knowledge_id` 或 chunk `:id` → KB.CreatorID | chunk 变更 |
-| `OwnedWikiKBOrAdmin` | `:kb_id` → KB.CreatorID | Wiki 页面 CRUD |
+| `OwnedKBOrContributor` | `:id` → KB.CreatorID | KB 内容：上传知识 / 文件夹重命名 / FAQ / 标签 CRUD（#4338） |
+| `OwnedKnowledgeKBOrContributor` | knowledge `:id` → 所属 KB.CreatorID | 知识更新 / 删除 / 重解析 / 图片编辑（#4338） |
+| `OwnedChunkKBOrContributor` / `...FromChunkID` | `:knowledge_id` 或 chunk `:id` → KB.CreatorID | chunk 变更（#4338） |
+| `OwnedWikiKBOrContributor` | `:kb_id` → KB.CreatorID | Wiki 页面 CRUD（#4338） |
 
 子资源必须继承父 KB 的门禁（注释明确点名曾修复过 FAQ/Tag、agent share、KB share 接错轴的 bug）。
 

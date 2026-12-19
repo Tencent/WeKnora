@@ -219,7 +219,7 @@ migration `000061_wiki_page_hierarchy.up.sql` 引入独立的 `wiki_folders` 表
 
 `KBAccessRead` 覆盖：KB 所有者、组织共享、以及通过共享 Agent 获得的访问。
 
-#### 写接口（OwnedWikiKBOrAdmin + KBAccessWrite）
+#### 写接口（OwnedWikiKBOrContributor + KBAccessWrite）
 
 | 方法 | 路径 | 说明 |
 | --- | --- | --- |
