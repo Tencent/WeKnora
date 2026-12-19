@@ -78,7 +78,8 @@ Precedence when both a config file and hot-path flags are supplied:
 
 --from <id> copies an existing agent (SDK CopyAgent) then applies any
 hot-path overrides via UpdateAgent. --attach-kb on --from REPLACES the copied
-agent's KB list (not merge) — matches surgical-flag semantics.
+agent's KB list (not merge) — matches surgical-flag semantics. Use either
+--from or --config-file to choose the base configuration.
 
 AI agents: writes a new resource server-side. Failure surfaces as a
 typed code on stderr: input.invalid_argument (bad flags, bad file, or
@@ -107,6 +108,10 @@ func NewCmdCreate(f *cmdutil.Factory) *cobra.Command {
 			opts.Name = args[0]
 			if opts.Model == "" {
 				return cmdutil.NewFlagError(fmt.Errorf(`required flag(s) "model" not set`))
+			}
+			if opts.From != "" && configFile != "" {
+				return cmdutil.NewError(cmdutil.CodeInputInvalidArgument,
+					"--from cannot be combined with --config-file")
 			}
 			opts.flags.agentModeSet = cmd.Flags().Changed("agent-mode")
 			opts.flags.systemPromptSet = cmd.Flags().Changed("system-prompt") || cmd.Flags().Changed("system-prompt-file")

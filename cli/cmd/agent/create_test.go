@@ -80,6 +80,16 @@ func TestCreate_MissingModel_FlagError(t *testing.T) {
 	assert.Contains(t, err.Error(), `required flag(s) "model" not set`)
 }
 
+func TestCreate_FromAndConfigFileRejectsConflictingSources(t *testing.T) {
+	cmd := NewCmdCreate(nil)
+	cmd.SetArgs([]string{"Test", "--model", "model-x", "--from", "ag_source", "--config-file", "missing.yaml"})
+	cmd.SilenceUsage = true
+	cmd.SilenceErrors = true
+
+	err := cmd.Execute()
+	require.ErrorContains(t, err, "--from cannot be combined with --config-file")
+}
+
 func TestCreate_ConfigFile_FlagsOverrideFile(t *testing.T) {
 	_, _ = iostreams.SetForTest(t)
 	svc := &fakeCreateSvc{createResp: &sdk.Agent{ID: "ag_new"}}
