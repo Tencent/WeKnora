@@ -644,7 +644,9 @@ type chunkListOutput struct {
 // chunkListDefaultLimit + chunkListMaxLimit mirror the schema's default+max.
 // MCP schema deliberately exposes only `limit`, not the CLI's full
 // --limit/--page/--page-size triple: LLM agents typically need a single
-// bounded fetch, not pagination workflows. Above 1000, fall back to the CLI.
+// bounded fetch, not pagination workflows. The handler walks server pages
+// itself, because the server caps a page below chunkListMaxLimit. Above
+// 1000, fall back to the CLI.
 const (
 	chunkListDefaultLimit = 50
 	chunkListMaxLimit     = 1000
@@ -677,17 +679,30 @@ func addChunkList(server *mcpsdk.Server, svc chunkListService) {
 		if limit > chunkListMaxLimit {
 			return toolErrorResult(cmdutil.NewError(cmdutil.CodeInputInvalidArgument, fmt.Sprintf("limit must be in 1..%d", chunkListMaxLimit))), nil, nil
 		}
-		chunks, total, err := svc.ListKnowledgeChunks(ctx, in.DocID, 1, limit)
-		if err != nil {
-			return toolErrorResult(cmdutil.WrapHTTP(err, "list knowledge chunks")), nil, nil
+		// The server may return fewer chunks per page than requested, so
+		// keep asking for the next page until `limit` or `total` is reached.
+		// The page size stays the same on every request so that page offsets
+		// line up whatever the server's cap is.
+		chunks := []sdk.Chunk{}
+		var total int64
+		for page := 1; ; page++ {
+			batch, pageTotal, err := svc.ListKnowledgeChunks(ctx, in.DocID, page, limit)
+			if err != nil {
+				return toolErrorResult(cmdutil.WrapHTTP(err, "list knowledge chunks")), nil, nil
+			}
+			total = pageTotal
+			chunks = append(chunks, batch...)
+			if len(batch) == 0 || len(chunks) >= limit || int64(len(chunks)) >= total {
+				break
+			}
 		}
-		if chunks == nil {
-			chunks = []sdk.Chunk{}
+		if len(chunks) > limit {
+			chunks = chunks[:limit]
 		}
 		return successResult(chunkListOutput{
 			Chunks:           chunks,
 			Total:            total,
-			TruncatedAtLimit: total > int64(limit),
+			TruncatedAtLimit: total > int64(len(chunks)),
 		}), nil, nil
 	})
 }
