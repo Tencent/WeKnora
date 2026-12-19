@@ -223,6 +223,38 @@ func TestNormalizeHTMLTables_CodeFenceTableLeftAlone(t *testing.T) {
 	}
 }
 
+func TestNormalizeHTMLTables_PreservesLiteralTablesInFences(t *testing.T) {
+	const literal = `<table><tr><td>Example only</td></tr></table>`
+	const outside = `<table><tr><th>Name</th></tr><tr><td>Real data</td></tr></table>`
+	for _, tc := range []struct{ name, fenced string }{
+		{"shorter marker", "````markdown\n```\n" + literal + "\n````\n"},
+		{"mixed markers", "~~~html\n```\n" + literal + "\n~~~~\n"},
+		{"inline marker", "```html\na code line containing ``` markers\n" + literal + "\n```\n"},
+		{"quoted fence", "> ~~~html\n> ```\n> " + literal + "\n> ~~~\n"},
+		{"list fence", "- Example\n\n  ````html\n  ```\n  " + literal + "\n  ````\n"},
+		{"unclosed table example", "```html\n<table><tr>\n```\n"},
+		{"info string", "```html " + literal + "\n```\n"},
+		{"standalone inline code", "```example```\n"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			got := NormalizeHTMLTables(tc.fenced + "\n" + outside)
+			if !strings.HasPrefix(got, tc.fenced+"\n") {
+				t.Fatalf("fenced example changed:\n%s", got)
+			}
+			tail := strings.TrimPrefix(got, tc.fenced+"\n")
+			if !markdownTableSeparatorPattern.MatchString(tail) || !strings.Contains(tail, "Real data") {
+				t.Fatalf("real table after the fence was not converted:\n%s", tail)
+			}
+		})
+	}
+	t.Run("unclosed fence through EOF", func(t *testing.T) {
+		input := "```html\n" + literal
+		if got := NormalizeHTMLTables(input); got != input {
+			t.Fatalf("unclosed fenced example changed:\n%s", got)
+		}
+	})
+}
+
 func TestNormalizeHTMLTables_SpanTableIdempotent(t *testing.T) {
 	input := `<table><tr><td colspan="6">汇总</td></tr><tr><td colspan="6">备注</td></tr></table>`
 	once := NormalizeHTMLTables(input)
