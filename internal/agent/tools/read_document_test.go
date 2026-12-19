@@ -767,3 +767,57 @@ func TestReadDocumentQueryBudgetsFAQAnswersAcrossScanPages(t *testing.T) {
 			matched, want, offsets, readDocumentScanPageSize)
 	}
 }
+
+// question_only indexing keeps FAQ answers in metadata, out of Chunk.Content.
+// A query scan that only matches content plus the standard question misses the
+// answers even though the page read renders them; the scan must match the
+// metadata answers too (upstream issue: answer-only, mixed and regex queries
+// all returned match_count=0 while {"id":"doc-1"} showed the answers).
+func TestReadDocumentQueryMatchesFAQAnswersInQuestionOnlyMode(t *testing.T) {
+	tool, repo := newReadDocumentFixture(1)
+	faq := repo.ordered[0]
+	faq.ChunkType = types.ChunkTypeFAQ
+	faq.Content = "Q: When do we ship?\n"
+	if err := faq.SetFAQMetadata(&types.FAQChunkMetadata{
+		StandardQuestion: "When do we ship?",
+		Answers:          []string{"Every weekday.", "Express cutoff is 16:30."},
+	}); err != nil {
+		t.Fatal(err)
+	}
+
+	// The page read renders both answers from metadata.
+	page, err := tool.Execute(context.Background(), json.RawMessage(`{"id":"doc-1"}`))
+	if err != nil || !page.Success {
+		t.Fatalf("page res=%+v err=%v", page, err)
+	}
+	for _, answer := range []string{"Every weekday.", "Express cutoff is 16:30."} {
+		if !strings.Contains(page.Output, "<answer>"+answer+"</answer>") {
+			t.Fatalf("page output missing answer %q: %s", answer, page.Output)
+		}
+	}
+
+	render := func(res *types.ToolResult) string {
+		return modelcontext.NewRegistry(true).ModelToolResultForTool(ToolReadDocument, res)
+	}
+	cases := []string{
+		`{"id":"doc-1","query":"16:30"}`,
+		`{"id":"chunk-0","query":"ship EXPRESS"}`,
+		`{"id":"doc-1","query":"cutoff is [0-9]+:30","regex":true}`,
+	}
+	for _, args := range cases {
+		res, err := tool.Execute(context.Background(), json.RawMessage(args))
+		if err != nil || !res.Success {
+			t.Fatalf("%s: res=%+v err=%v", args, res, err)
+		}
+		if res.Data["match_count"] != 1 {
+			t.Fatalf("%s: match_count = %v, want 1 (data=%+v)", args, res.Data["match_count"], res.Data)
+		}
+		ids, _ := res.Data["chunk_ids"].([]string)
+		if len(ids) != 1 || ids[0] != "chunk-0" {
+			t.Fatalf("%s: matched %v, want [chunk-0]", args, ids)
+		}
+		if out := render(res); !strings.Contains(out, "16:30") {
+			t.Fatalf("%s: model output missing the cutoff answer: %s", args, out)
+		}
+	}
+}
