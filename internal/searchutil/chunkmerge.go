@@ -197,8 +197,12 @@ func MergeTextChunks(chunks []*types.Chunk, gapSep string) string {
 		return ""
 	}
 
-	sorted := make([]*types.Chunk, len(chunks))
-	copy(sorted, chunks)
+	sorted := make([]*types.Chunk, 0, len(chunks))
+	for _, c := range chunks {
+		if c != nil && c.Content != "" {
+			sorted = append(sorted, c)
+		}
+	}
 	sort.SliceStable(sorted, func(i, j int) bool {
 		if sorted[i].StartAt == sorted[j].StartAt {
 			return sorted[i].ChunkIndex < sorted[j].ChunkIndex
@@ -209,9 +213,6 @@ func MergeTextChunks(chunks []*types.Chunk, gapSep string) string {
 	merged := ""
 	mergedEnd := -1
 	for _, c := range sorted {
-		if c == nil || c.Content == "" {
-			continue
-		}
 		if merged == "" {
 			merged = c.Content
 			if c.EndAt > 0 {

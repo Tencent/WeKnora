@@ -152,6 +152,7 @@ func TestMergeTextChunks_OrdersFiltersAndStitches(t *testing.T) {
 
 func TestMergeTextChunks_GapSeparator(t *testing.T) {
 	chunks := []*types.Chunk{
+		nil,
 		{Content: "first", ChunkType: types.ChunkTypeText, StartAt: 0, EndAt: 5, ChunkIndex: 0},
 		{Content: "second", ChunkType: types.ChunkTypeText, StartAt: 100, EndAt: 106, ChunkIndex: 1},
 	}
