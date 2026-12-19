@@ -128,7 +128,11 @@ function referenceLine(reference: SessionExportReference): string {
 
   const source = reference.metadata?.url || reference.knowledge_source || ''
   const safeTitle = markdownListText(title)
-  return isHttpUrl(source) ? `- [${safeTitle}](${source})` : `- ${safeTitle}`
+  if (!isHttpUrl(source)) return `- ${safeTitle}`
+  // Angle-bracket destinations preserve URL parentheses; encode characters
+  // that cannot appear literally inside that Markdown destination.
+  const destination = source.replace(/[\s<>\\]/g, value => encodeURIComponent(value))
+  return `- [${safeTitle}](<${destination}>)`
 }
 
 export function buildSessionMarkdown(options: {
