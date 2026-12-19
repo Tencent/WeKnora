@@ -122,6 +122,7 @@ func TestBuildRequestBodyGolden(t *testing.T) {
 				"parameters": map[string]any{
 					"type": "object", "properties": map[string]any{"city": map[string]any{"type": "string"}},
 				},
+				"strict": false,
 			},
 		},
 		"tool_choice":      "auto",
