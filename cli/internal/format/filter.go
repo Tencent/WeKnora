@@ -27,7 +27,7 @@ func filterArrayItems(arrayRaw json.RawMessage, fields []string) (json.RawMessag
 		}
 		items[i] = filtered
 	}
-	return json.Marshal(items)
+	return marshalJSON(items)
 }
 
 // filterObjectKeys produces a new object containing only the listed keys
@@ -43,7 +43,7 @@ func filterObjectKeys(objRaw json.RawMessage, fields []string) (json.RawMessage,
 			dst[k] = v
 		}
 	}
-	return json.Marshal(dst)
+	return marshalJSON(dst)
 }
 
 // JQError marks a failure attributable to the user-supplied --jq expression
@@ -58,7 +58,8 @@ func (e *JQError) Unwrap() error { return e.Err }
 
 // writeJQ evaluates expr against raw and writes each result line by line to w.
 // String results render without quotes (so `--jq '.name'` yields shell-friendly
-// bare strings); non-string results use encoding/json.
+// bare strings); non-string results are encoded like WriteJSON, without
+// HTML escaping, so `&`, `<` and `>` print as they do without --jq.
 //
 // Expression-attributable failures (parse / eval) are wrapped in *JQError so
 // the caller can map them to a typed input.invalid_argument code. A failure to
@@ -89,11 +90,11 @@ func writeJQ(w io.Writer, raw []byte, expr string) error {
 			}
 			continue
 		}
-		out, err := json.Marshal(v)
+		out, err := marshalJSON(v)
 		if err != nil {
 			return err
 		}
-		if _, err := w.Write(append(out, '\n')); err != nil {
+		if _, err := w.Write(out); err != nil {
 			return err
 		}
 	}
