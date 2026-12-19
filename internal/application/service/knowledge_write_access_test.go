@@ -3,10 +3,13 @@ package service
 import (
 	"context"
 	"encoding/json"
+	"net/http"
 	"testing"
 
 	"github.com/Tencent/WeKnora/internal/application/access"
 	"github.com/Tencent/WeKnora/internal/application/repository"
+	werrors "github.com/Tencent/WeKnora/internal/errors"
+	"github.com/Tencent/WeKnora/internal/models/embedding"
 	"github.com/Tencent/WeKnora/internal/types"
 	"github.com/Tencent/WeKnora/internal/types/interfaces"
 	"github.com/hibiken/asynq"
@@ -42,6 +45,11 @@ func (s *writeChunkSpy) UpdateChunkFieldsByTagID(
 	return s.ChunkRepository.UpdateChunkFieldsByTagID(ctx, tenant, kb, tag, enabled, set, clearFlags, next, exclude)
 }
 
+func (s *writeChunkSpy) UpdateChunk(ctx context.Context, chunk *types.Chunk) error {
+	s.writes++
+	return s.ChunkRepository.UpdateChunk(ctx, chunk)
+}
+
 func (s *writeChunkSpy) UpdateChunks(ctx context.Context, chunks []*types.Chunk) error {
 	s.writes++
 	return s.ChunkRepository.UpdateChunks(ctx, chunks)
@@ -71,6 +79,9 @@ type writeIndexSpy struct {
 	interfaces.RetrieveEngineService
 	enabled map[string]bool
 	tags    map[string]string
+	calls   int
+	deleted []string
+	indexed []*types.IndexInfo
 }
 
 func (*writeIndexSpy) EngineType() types.RetrieverEngineType {
@@ -82,12 +93,28 @@ func (*writeIndexSpy) Support() []types.RetrieverType {
 }
 
 func (s *writeIndexSpy) BatchUpdateChunkEnabledStatus(_ context.Context, values map[string]bool) error {
+	s.calls++
 	s.enabled = values
 	return nil
 }
 
 func (s *writeIndexSpy) BatchUpdateChunkTagID(_ context.Context, values map[string]string) error {
+	s.calls++
 	s.tags = values
+	return nil
+}
+
+func (s *writeIndexSpy) BatchIndex(
+	_ context.Context, _ embedding.Embedder, info []*types.IndexInfo, _ []types.RetrieverType,
+) error {
+	s.calls++
+	s.indexed = append(s.indexed, info...)
+	return nil
+}
+
+func (s *writeIndexSpy) DeleteByChunkIDList(_ context.Context, ids []string, _ int, _ string) error {
+	s.calls++
+	s.deleted = append(s.deleted, ids...)
 	return nil
 }
 
@@ -260,6 +287,95 @@ func TestFAQAndTagWritesRejectUnscopedServiceCalls(t *testing.T) {
 	tag, err := f.tags.CreateTag(f.ctx, "kb", "created", "", 0)
 	require.NoError(t, err)
 	require.Equal(t, uint64(7), tag.TenantID)
+}
+
+func TestFAQUpdateEntryTagScope(t *testing.T) {
+	for _, tc := range []struct {
+		name      string
+		tagID     int64
+		forbidden bool
+	}{
+		{name: "foreign KB tag", tagID: 22, forbidden: true},
+		{name: "same KB tag", tagID: 12},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			f := newFAQWriteFixture(t)
+			sqlDB, err := f.db.DB()
+			require.NoError(t, err)
+			t.Cleanup(func() { _ = sqlDB.Close() })
+			// Use real persistence and duplicate checks, with stubbed embedding/index operations.
+			f.svc.chunkService = &faqBindingChunkService{repo: f.chunks}
+			f.svc.modelService = imageEditModels{embedding: &imageEditEmbedding{}}
+			f.kb.FAQConfig = &types.FAQConfig{
+				IndexMode:         types.FAQIndexModeQuestionAnswer,
+				QuestionIndexMode: types.FAQQuestionIndexModeCombined,
+			}
+
+			before, err := f.chunks.GetChunkByID(f.ctx, 7, "one")
+			require.NoError(t, err)
+			original := &types.FAQChunkMetadata{
+				StandardQuestion: "Original question?",
+				Answers:          []string{"Original answer."},
+				Version:          3,
+			}
+			require.NoError(t, before.SetFAQMetadata(original))
+			before.Content = buildFAQChunkContent(original, f.kb.FAQConfig.IndexMode)
+			require.NoError(t, f.chunks.ChunkRepository.UpdateChunk(f.ctx, before))
+			before, err = f.chunks.GetChunkByID(f.ctx, 7, "one")
+			require.NoError(t, err)
+
+			no, yes := false, true
+			payload := &types.FAQEntryPayload{
+				StandardQuestion: "Updated question?",
+				Answers:          []string{"Updated answer."},
+				TagID:            tc.tagID,
+				IsEnabled:        &no,
+				IsRecommended:    &yes,
+			}
+			entry, updateErr := f.svc.UpdateFAQEntry(f.ctx, "kb", 1, payload)
+			after, err := f.chunks.GetChunkByID(f.ctx, 7, "one")
+			require.NoError(t, err)
+			if tc.forbidden {
+				var appErr *werrors.AppError
+				require.ErrorAs(t, updateErr, &appErr)
+				require.Equal(t, werrors.ErrForbidden, appErr.Code)
+				require.Equal(t, http.StatusForbidden, appErr.HTTPCode)
+				require.Equal(t, "标签不属于当前知识库", appErr.Message)
+				require.Nil(t, entry)
+				require.Zero(t, f.chunks.writes)
+				require.Equal(t, before, after, "rejection must preserve content, metadata, tag, flags and timestamps")
+				require.Zero(t, f.index.calls)
+				return
+			}
+
+			require.NoError(t, updateErr)
+			require.NotNil(t, entry)
+			require.Equal(t, int64(12), entry.TagID)
+			require.Equal(t, "next", entry.TagName)
+			require.Equal(t, payload.StandardQuestion, entry.StandardQuestion)
+			require.Equal(t, payload.Answers, entry.Answers)
+			require.False(t, entry.IsEnabled)
+			require.True(t, entry.IsRecommended)
+			require.Equal(t, 1, f.chunks.writes)
+			require.Equal(t, "next", after.TagID)
+			require.False(t, after.IsEnabled)
+			require.True(t, after.Flags.HasFlag(types.ChunkFlagRecommended))
+			meta, err := after.FAQMetadata()
+			require.NoError(t, err)
+			require.NotNil(t, meta)
+			require.Equal(t, payload.StandardQuestion, meta.StandardQuestion)
+			require.Equal(t, payload.Answers, meta.Answers)
+			require.Equal(t, original.Version+1, meta.Version)
+			require.Equal(t, buildFAQChunkContent(meta, f.kb.FAQConfig.IndexMode), after.Content)
+			require.Equal(t, 2, f.index.calls)
+			require.Equal(t, []string{"one"}, f.index.deleted)
+			require.Len(t, f.index.indexed, 1)
+			require.Equal(t, "one", f.index.indexed[0].ChunkID)
+			require.Equal(t, "next", f.index.indexed[0].TagID)
+			require.False(t, f.index.indexed[0].IsEnabled)
+			require.True(t, f.index.indexed[0].IsRecommended)
+		})
+	}
 }
 
 func TestFAQBatchPreflightRejectsBeforeAnyWrite(t *testing.T) {
