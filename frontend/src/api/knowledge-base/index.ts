@@ -707,6 +707,12 @@ export function updateKnowledgeMetadata(knowledgeId: string, customMetadata: Rec
   return put(`/api/v1/knowledge/${knowledgeId}`, { custom_metadata: customMetadata });
 }
 
+// Rename a document. The backend keeps the original file extension and
+// updates file_name as well, so the document list shows the new name.
+export function renameKnowledgeDocument(knowledgeId: string, title: string) {
+  return put(`/api/v1/knowledge/${knowledgeId}`, { title });
+}
+
 export function updateKnowledgeSummary(knowledgeId: string, description: string) {
   return put(`/api/v1/knowledge/${knowledgeId}`, { description });
 }
