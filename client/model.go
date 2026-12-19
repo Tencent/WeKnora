@@ -85,8 +85,14 @@ type Model struct {
 	Description string          `json:"description"`
 	Parameters  ModelParameters `json:"parameters"`
 	IsDefault   bool            `json:"is_default"`
-	CreatedAt   string          `json:"created_at"`
-	UpdatedAt   string          `json:"updated_at"`
+	// DefaultFor lists workspace default purposes (model types or "Utility").
+	DefaultFor []string `json:"default_for,omitempty"`
+	// IsBuiltin identifies models provided by the system administrator.
+	IsBuiltin bool `json:"is_builtin"`
+	// Status is active, downloading, or download_failed.
+	Status    string `json:"status"`
+	CreatedAt string `json:"created_at"`
+	UpdatedAt string `json:"updated_at"`
 }
 
 // CreateModelRequest model creation request
