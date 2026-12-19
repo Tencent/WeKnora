@@ -612,6 +612,27 @@ curl -X PUT $BASE/api/v1/knowledge/k-1 -H "Authorization: Bearer $TOKEN" \
 curl -X POST $BASE/api/v1/knowledge/k-1/regenerate-summary -H "Authorization: Bearer $TOKEN"
 ```
 
+### POST /api/v1/knowledge/manual/:id/images
+
+上传图片并归属于已保存的手工文档。权限与修改该文档相同；知识库和文件型文档不能代替手工文档 ID。
+
+使用 `multipart/form-data` 的 `file` 字段上传 PNG、JPEG 或 GIF，最大 10 MiB、4000 万像素。成功返回短资源引用，正文不会包含图片的 Base64 数据：
+
+```json
+{"success":true,"data":{"url":"resource://<handle>"}}
+```
+
+```bash
+curl -X POST "$BASE/api/v1/knowledge/manual/k-1/images" \
+  -H "Authorization: Bearer $TOKEN" -F 'file=@./screenshot.png'
+```
+
+将引用写入 `![截图](resource://<handle>)`，再调用下方接口保存正文。在线编辑器可在保存草稿后使用“插入 → 上传图片”，也支持直接粘贴截图或拖入文件。
+
+![手工文档中上传图片并插入引用](/screenshots/manual-editor-images.png)
+
+图片随文档保留；移除正文引用或取消编辑不会立即删除图片，删除文档时按资源归属清理。此入口提供图片存储与插入，不单独触发 OCR 或图片描述任务。
+
 ### PUT /api/v1/knowledge/manual/:id
 
 用途：整篇替换手工录入的 Markdown。只适用于手工知识；上传文件不能用这个接口改正文。`content` 是完整正文，空内容会被拒绝。`status` 为 `draft`（不进入检索）或 `publish`（建立索引）；不传 `status` 时按草稿保存。权限同上。
