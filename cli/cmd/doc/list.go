@@ -95,6 +95,9 @@ backend storage order is not guaranteed and varies between deployments.`,
 			if err := validateListOpts(opts); err != nil {
 				return err
 			}
+			if _, _, err := parseListDates(opts); err != nil {
+				return err
+			}
 			kbID, err := f.ResolveKB(c)
 			if err != nil {
 				return err
@@ -154,8 +157,30 @@ func validateListOpts(opts *ListOptions) error {
 	return nil
 }
 
+func parseListDates(opts *ListOptions) (start, end time.Time, err error) {
+	startTime, err := cmdutil.ParseTimeFlag("--start-time", opts.StartTime)
+	if err != nil {
+		return start, end, err
+	}
+	endTime, err := cmdutil.ParseTimeFlag("--end-time", opts.EndTime)
+	if err != nil {
+		return start, end, err
+	}
+	if startTime != nil {
+		start = *startTime
+	}
+	if endTime != nil {
+		end = *endTime
+	}
+	return start, end, nil
+}
+
 func runList(ctx context.Context, opts *ListOptions, fopts *cmdutil.FormatOptions, svc ListService, kbID string) error {
 	if err := validateListOpts(opts); err != nil {
+		return err
+	}
+	start, end, err := parseListDates(opts)
+	if err != nil {
 		return err
 	}
 	filter := sdk.KnowledgeListFilter{
@@ -165,20 +190,8 @@ func runList(ctx context.Context, opts *ListOptions, fopts *cmdutil.FormatOption
 		FileType:    opts.FileType,
 		Source:      opts.Source,
 		TagID:       opts.TagID,
-	}
-	start, err := cmdutil.ParseTimeFlag("--start-time", opts.StartTime)
-	if err != nil {
-		return err
-	}
-	if start != nil {
-		filter.StartTime = *start
-	}
-	end, err := cmdutil.ParseTimeFlag("--end-time", opts.EndTime)
-	if err != nil {
-		return err
-	}
-	if end != nil {
-		filter.EndTime = *end
+		StartTime:   start,
+		EndTime:     end,
 	}
 
 	// Pagination is always 1-indexed internally. --all-pages walks; the
