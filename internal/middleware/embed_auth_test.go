@@ -92,17 +92,19 @@ func (f *fakeEmbedChannelService) LookupEnabledChannel(
 }
 
 func (f *fakeEmbedChannelService) IssueSessionToken(
-	ctx context.Context, channelID string,
+	_ context.Context, _, _ string,
 ) (string, int, error) {
 	return "ems_testtoken", 1800, nil
 }
 
-func (f *fakeEmbedChannelService) ResolveSessionToken(ctx context.Context, token string) (string, error) {
+func (f *fakeEmbedChannelService) ResolveSessionToken(
+	_ context.Context, token string,
+) (*types.EmbedSessionGrant, error) {
 	channelID, ok := f.sessions[token]
 	if !ok {
-		return "", service.ErrEmbedTokenInvalid
+		return nil, service.ErrEmbedTokenInvalid
 	}
-	return channelID, nil
+	return &types.EmbedSessionGrant{ChannelID: channelID}, nil
 }
 
 func (f *fakeEmbedChannelService) PublicConfig(
@@ -127,6 +129,16 @@ func (f *fakeEmbedChannelService) IssuePreviewSession(
 	ctx context.Context, tenantID uint64, channelID string,
 ) (string, int, error) {
 	return "", 0, nil
+}
+
+func (f *fakeEmbedChannelService) EmbedFileScope(
+	context.Context, *types.EmbedChannel,
+) types.EmbedFileScope {
+	return types.EmbedFileScope{}
+}
+
+func (f *fakeEmbedChannelService) EmbedMCPServiceAllowed(context.Context, *types.EmbedChannel, string) (bool, error) {
+	return true, nil
 }
 
 func (f *fakeEmbedChannelService) EmbedDisplayTitle(ctx context.Context, ch *types.EmbedChannel) string {

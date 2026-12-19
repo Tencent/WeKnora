@@ -70,10 +70,6 @@ const (
 	// rounds are the clearest stuck loop there is.
 	maxRepeatedResponseRounds = 2
 
-	// maxConsecutiveFailedToolCalls is the number of identical failed tool
-	// calls allowed before the model is asked to switch tools or strategies.
-	maxConsecutiveFailedToolCalls = 3
-
 	// maxConsecutiveLengthRounds is how many rounds in a row may be cut off at
 	// the completion-token cap before the loop gives up. A truncated answer
 	// already ends the turn (analyzeResponse Case 2), so reaching this limit
@@ -81,6 +77,26 @@ const (
 	// model is told to re-issue the call, writes an even longer one, and hits
 	// the cap again. Without this the turn burns its whole round budget.
 	maxConsecutiveLengthRounds = 3
+
+	// repeatedToolRoundNoticeAt is how many tool rounds in a row may issue the
+	// same calls and get back the same results before the model is told so.
+	// Success does not mean progress: a query that keeps matching nothing
+	// succeeds every time. Comparing results as well as arguments leaves
+	// polling alone, since a poll whose result changes is making progress.
+	repeatedToolRoundNoticeAt = 3
+	// maxRepeatedToolRounds is where the turn is stopped if the model keeps
+	// repeating after the notice. Unlimited iterations otherwise never end it.
+	maxRepeatedToolRounds = 6
+
+	// Alternating or reordered calls are weaker evidence. Count only rounds
+	// with no new results, after the initial observations of each call.
+	cyclicToolRoundNoticeAt = 4
+	maxCyclicToolRounds     = 8
+
+	// Dedicated progress reads can return an unchanged queued/running state
+	// for longer. They return immediately, so a stuck job still needs a bound.
+	pendingPollNoticeAt  = 12
+	maxPendingPollRounds = 24
 )
 
 // truncatedAnswerFallback is delivered when every attempt at this turn was cut
@@ -101,6 +117,16 @@ const emptyResponseRetryNotice = "<runtime_event>\n" +
 	" previous model response contained no usable answer or tool calls. Continue the " +
 	"existing task from the current state. Tools and waiting remain available; " +
 	"provide a final response when the task is ready to conclude.\"}\n</runtime_event>"
+
+// One transient hint covers both failed retries and successful cycles.
+const repeatedToolRoundNotice = "<runtime_event>\n" +
+	`{"source":"runtime","type":"repeated_tool_calls","message":"Recent tool calls keep failing or returning ` +
+	`unchanged results. Do not repeat them with the same arguments. Try a different approach or answer from ` +
+	`the available evidence, explaining what remains unverified."}` + "\n</runtime_event>"
+
+// Used only if tool-free synthesis itself fails.
+const repeatedToolRoundsStoppedAnswer = "I stopped because repeated tool calls made no progress. " +
+	"I could not produce a final answer from the available results."
 
 func toolExecutionTimeout(toolName string, arguments ...string) time.Duration {
 	if toolName == "local_browser" && len(arguments) > 0 {
@@ -145,9 +171,11 @@ var transientErrorMarkers = []string{
 // "max_tokens 5000" or a request id with 429 inside it does not read as one.
 var transientStatusPattern = regexp.MustCompile(`\b(408|429|500|502|503|504|529)\b`)
 
+var errRoutedStream = errors.New("model route finished")
+
 // isTransientError checks whether an error is likely transient and worth retrying.
 func isTransientError(err error) bool {
-	if err == nil || errors.Is(err, context.Canceled) {
+	if err == nil || errors.Is(err, context.Canceled) || errors.Is(err, errRoutedStream) {
 		return false
 	}
 	// Typed errors decide on their own: a 400 whose body happens to mention

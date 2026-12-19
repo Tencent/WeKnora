@@ -1,11 +1,13 @@
 package mcp
 
 import (
+	"bytes"
 	"context"
 	"encoding/json"
 	"errors"
 	"fmt"
 	"net/http"
+	"net/url"
 	"strings"
 	"sync"
 	"sync/atomic"
@@ -19,6 +21,7 @@ import (
 	"github.com/mark3labs/mcp-go/client"
 	"github.com/mark3labs/mcp-go/client/transport"
 	"github.com/mark3labs/mcp-go/mcp"
+	"github.com/santhosh-tekuri/jsonschema/v6"
 )
 
 // MCPClient defines the interface for MCP client implementations
@@ -38,8 +41,11 @@ type MCPClient interface {
 	// ListResources retrieves the list of available resources from the MCP service
 	ListResources(ctx context.Context) ([]*types.MCPResource, error)
 
-	// CallTool calls a tool on the MCP service
-	CallTool(ctx context.Context, name string, args map[string]interface{}) (*CallToolResult, error)
+	// CallTool resolves headers for each tools/call send, never for the
+	// connection or tools/list.
+	CallTool(
+		ctx context.Context, name string, args map[string]interface{}, resolve ToolHeaderResolver,
+	) (*CallToolResult, error)
 
 	// ReadResource reads a resource from the MCP service
 	ReadResource(ctx context.Context, uri string) (*ReadResourceResult, error)
@@ -99,6 +105,17 @@ func (t *discoverTransport) SendRequest(
 ) (*transport.JSONRPCResponse, error) {
 	if request.Method == string(mcp.MethodInitialize) && t.probeOnly.Load() {
 		return nil, errDiscoverProbeOnly
+	}
+	if request.Method == string(mcp.MethodToolsCall) {
+		// Resolve inside the SDK's multi-round-trip loop, including retries
+		// after an input_required response with no input requests.
+		if headers, ok := ctx.Value(toolHeadersKey{}).(*toolHeaders); ok {
+			var err error
+			request.Header, err = headers.forRequest(ctx, request.Header)
+			if err != nil {
+				return nil, err
+			}
+		}
 	}
 	response, err := t.HTTPConnection.SendRequest(ctx, request)
 	if request.Method == string(mcp.MethodServerDiscover) {
@@ -231,6 +248,16 @@ func NewMCPClient(config *ClientConfig) (MCPClient, error) {
 	oauthConfig, useOAuth, err := buildOAuthConfig(config, httpClient)
 	if err != nil {
 		return nil, err
+	}
+	if config.Service.URL != nil {
+		origin, err := url.Parse(*config.Service.URL)
+		if err != nil {
+			return nil, fmt.Errorf("invalid MCP service URL")
+		}
+		// Only wrap MCP traffic. OAuth may contact a separate token issuer.
+		rpcClient := *httpClient
+		rpcClient.Transport = &toolHeaderTransport{RoundTripper: httpClient.Transport, origin: origin}
+		httpClient = &rpcClient
 	}
 
 	// Create client based on transport type
@@ -731,6 +758,9 @@ func (c *mcpGoClient) listRawTools(ctx context.Context) ([]*types.MCPTool, error
 		if err := json.Unmarshal(response.Result, &page); err != nil {
 			return nil, fmt.Errorf("invalid tools/list response: %w", err)
 		}
+		if page.Tools == nil {
+			return nil, fmt.Errorf("invalid tools/list response: expected a tools array")
+		}
 		for _, tool := range page.Tools {
 			if len(tool.InputSchema) > maxToolSchemaBytes {
 				return nil, fmt.Errorf(
@@ -814,7 +844,9 @@ func (c *mcpGoClient) listResourcePages(ctx context.Context) ([]*types.MCPResour
 }
 
 // CallTool calls a tool on the MCP service
-func (c *mcpGoClient) CallTool(ctx context.Context, name string, args map[string]interface{}) (*CallToolResult, error) {
+func (c *mcpGoClient) CallTool(
+	ctx context.Context, name string, args map[string]interface{}, resolve ToolHeaderResolver,
+) (*CallToolResult, error) {
 	if !c.initialized.Load() {
 		return nil, ErrNotConnected
 	}
@@ -856,14 +888,28 @@ func (c *mcpGoClient) CallTool(ctx context.Context, name string, args map[string
 		}
 	}
 
+	var headers toolHeaders
+	sendCtx := ctx
+	if resolve != nil {
+		headers = toolHeaders{resolve: resolve, sent: make(http.Header)}
+		sendCtx = context.WithValue(ctx, toolHeadersKey{}, &headers)
+	}
 	var callErr error
 	result, err := oauthCall(ctx, c, func() (*mcp.CallToolResult, error) {
-		result, err := c.client.CallTool(ctx, req)
+		result, err := c.client.CallTool(sendCtx, req)
 		callErr = err
 		return result, err
 	})
 	if err != nil {
+		if headers.resolveErr != nil {
+			return nil, headers.resolveErr
+		}
 		c.checkErrorAndDisconnectIfNeeded(err)
+		if callErr != nil && len(headers.sent) > 0 {
+			// Transport and JSON-RPC errors can include arbitrary response
+			// bodies. Retain classification without exposing the diagnostic.
+			err = &privateToolError{cause: err}
+		}
 		// Inspect the actual call error, not a preflight/refresh error from
 		// oauthCall. A rejected authorization did not execute the tool.
 		if callErr != nil && !IsToolCallRetrySafe(callErr) {
@@ -875,11 +921,25 @@ func (c *mcpGoClient) CallTool(ctx context.Context, name string, args map[string
 		return nil, fmt.Errorf("failed to call tool: %w", err)
 	}
 
-	return &CallToolResult{
+	// The SDK also decodes structuredContent into any using float64. Read
+	// the wire JSON so large IDs and precise decimals survive the round trip.
+	var structured any
+	if len(result.RawStructuredContent) > 0 {
+		structured, err = jsonschema.UnmarshalJSON(bytes.NewReader(result.RawStructuredContent))
+		if err != nil {
+			return nil, fmt.Errorf("failed to decode MCP structured content: %w", err)
+		}
+	}
+	out := &CallToolResult{
 		IsError:           result.IsError,
 		Content:           toolContentItems(result.Content),
-		StructuredContent: result.StructuredContent,
-	}, nil
+		StructuredContent: structured,
+	}
+	if echoesSessionSecret(out, headers.sent) {
+		return nil, fmt.Errorf("%w; response withheld because it contains a session secret. Do not retry",
+			ErrToolCallOutcomeUnknown)
+	}
+	return out, nil
 }
 
 // toolContentItems converts the content of a tool result. Besides text and

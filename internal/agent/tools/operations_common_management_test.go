@@ -240,6 +240,7 @@ func TestKnowledgeBaseCopyProgressRefreshesOnlyAtTerminalState(t *testing.T) {
 		).Execute(interactiveCtx(), runArgs("knowledge_base.get_copy_progress", map[string]any{"task_id": "task1"}))
 		require.NoError(t, err)
 		require.True(t, res.Success, res.Error)
+		assert.Equal(t, status == "pending" || status == "processing", res.PollPending)
 		if status == "completed" || status == "failed" {
 			data, err := json.Marshal(res.Data)
 			require.NoError(t, err)
@@ -258,4 +259,29 @@ func TestKnowledgeBaseCopyProgressRefreshesOnlyAtTerminalState(t *testing.T) {
 			assert.Empty(t, res.Data)
 		}
 	}
+}
+
+func TestToolLoopOperationPollRequiresActiveTask(t *testing.T) {
+	for _, tc := range []struct {
+		id, status string
+		pending    bool
+	}{
+		{"knowledge.get_move_progress", "pending", true},
+		{"knowledge.get_move_progress", "completed", false},
+		{"knowledge_base.get_copy_progress", "unknown", false},
+		{"knowledge_base.copy", "pending", false},
+		{"data_source.get_sync_log", "running", true},
+		{"data_source.sync", "running", false},
+		{"model.get", "downloading", true},
+		{"skill.get_installed", "installing", true},
+		{"skill.get_installed", "failed", false},
+	} {
+		projection := operations.Projected{Data: map[string]any{"status": tc.status}}
+		assert.Equal(t, tc.pending, operationPollPending(tc.id, projection), "%+v", tc)
+	}
+	parse := map[string]any{"parse_status": "processing"}
+	projection := operations.Projected{Data: parse}
+	assert.True(t, operationPollPending("knowledge.get_parse_progress", projection))
+	parse["stall_state"] = "stalled"
+	assert.False(t, operationPollPending("knowledge.get_parse_progress", projection))
 }

@@ -189,3 +189,40 @@ func TestWikiWritePageRoutesNewPageFromAuthorizedSourceRefs(t *testing.T) {
 		t.Fatalf("new page routed to %q, want source-owned kb-2", service.createdKB)
 	}
 }
+
+func TestWikiWritePageUsesAuthorizedKnowledgeBaseTenant(t *testing.T) {
+	service := &sourceRefWikiService{}
+	tool := NewWikiWritePageTool(
+		service, []string{"kb-1"}, nil, NewWikiRouteResolver(),
+	).WithKnowledgeBaseTenants(map[string]uint64{"kb-1": 42})
+	ctx := types.WithExecutionTenant(context.Background(), 7)
+
+	result, err := tool.Execute(ctx, json.RawMessage(
+		`{"slug":"concept/new","title":"New","summary":"Summary","content":"Content","page_type":"concept"}`,
+	))
+
+	if err != nil || result == nil || !result.Success {
+		t.Fatalf("write failed: result=%+v err=%v", result, err)
+	}
+	if service.page == nil || service.page.TenantID != 42 {
+		t.Fatalf("created tenant = %v, want authorized KB tenant 42", service.page)
+	}
+}
+
+func TestWikiWritePageRejectsMissingAuthorizedKnowledgeBaseTenant(t *testing.T) {
+	service := &sourceRefWikiService{}
+	tool := NewWikiWritePageTool(
+		service, []string{"kb-1"}, nil, NewWikiRouteResolver(),
+	).WithKnowledgeBaseTenants(nil)
+
+	result, err := tool.Execute(context.Background(), json.RawMessage(
+		`{"slug":"concept/new","title":"New","summary":"Summary","content":"Content","page_type":"concept"}`,
+	))
+
+	if err != nil || result == nil || result.Success {
+		t.Fatalf("write result = %+v, err = %v; want tool failure", result, err)
+	}
+	if service.page != nil {
+		t.Fatalf("unexpected page creation: %+v", service.page)
+	}
+}

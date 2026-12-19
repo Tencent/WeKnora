@@ -30,7 +30,9 @@ func (*budgetKnowledgeBaseService) GetKnowledgeBaseByIDOnly(
 	_ context.Context, id string,
 ) (*types.KnowledgeBase, error) {
 	return &types.KnowledgeBase{
-		ID: id, ExtractConfig: &types.ExtractConfig{Enabled: true, Nodes: []*types.GraphNode{{Name: "Company"}}},
+		ID:               id,
+		IndexingStrategy: types.IndexingStrategy{GraphEnabled: true},
+		ExtractConfig:    &types.ExtractConfig{Enabled: true, Nodes: []*types.GraphNode{{Name: "Company"}}},
 	}, nil
 }
 

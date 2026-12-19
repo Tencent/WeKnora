@@ -536,7 +536,7 @@ func TestClientBoundsDocumentDownloads(t *testing.T) {
 					"resourceUrls":["http://` + r.Host + `/oss/object"]}}`))
 			default:
 				objectFetches++
-				w.Header().Set("Content-Length", strconv.Itoa(4096))
+				w.Header().Set("Content-Length", strconv.Itoa(18<<20))
 				w.WriteHeader(http.StatusOK)
 			}
 		}))
@@ -545,12 +545,13 @@ func TestClientBoundsDocumentDownloads(t *testing.T) {
 		c := testClient(server)
 		c.token = "cached"
 		c.tokenExpiry = time.Now().Add(time.Hour)
-		c.downloadLimit = 1024
+		c.downloadLimit = (16 << 20) + (1 << 19)
 		data, err := c.downloadDocument(context.Background(), "doc")
 		if err == nil || !errors.Is(err, errDocumentTooLarge) ||
-			!strings.Contains(err.Error(), "1024 bytes") {
+			!strings.Contains(err.Error(), "17301504 bytes") {
 			t.Fatalf("downloadDocument() = %q, %v; want a size refusal", data, err)
 		}
+		assertDownloadLimitMetadata(t, err, "17301504", "16.5")
 		if downloadQueries != 1 || objectFetches != 1 {
 			t.Fatalf("over-sized download retried: signature queries = %d, object fetches = %d",
 				downloadQueries, objectFetches)
@@ -585,11 +586,12 @@ func TestClientBoundsDocumentDownloads(t *testing.T) {
 		c.token = "cached"
 		c.tokenExpiry = time.Now().Add(time.Hour)
 		c.downloadLimit = 1024
-		if _, err := c.downloadDocument(context.Background(), "doc"); err == nil ||
-			!errors.Is(err, errDocumentTooLarge) ||
+		_, err := c.downloadDocument(context.Background(), "doc")
+		if err == nil || !errors.Is(err, errDocumentTooLarge) ||
 			!strings.Contains(err.Error(), "1024 bytes") {
 			t.Fatalf("downloadDocument() error = %v, want a size refusal", err)
 		}
+		assertDownloadLimitMetadata(t, err, "1024", "0.0009765625")
 		// A body with no Content-Length is only measurable while it is read, so
 		// before the sentinel existed every attempt paid for a fresh signature
 		// and another over-sized read before failing. The size is a property of
@@ -600,6 +602,16 @@ func TestClientBoundsDocumentDownloads(t *testing.T) {
 				downloadQueries, objectFetches)
 		}
 	})
+}
+
+func assertDownloadLimitMetadata(t *testing.T, err error, bytes, mib string) {
+	t.Helper()
+	item := failedDocument("resource", "workspace", node{ID: "doc"}, err)
+	if item.Metadata["error_reason_limit_bytes"] != bytes ||
+		item.Metadata["error_reason_code_value"] != mib ||
+		!strings.Contains(item.Metadata["error_reason"], mib+" MiB") {
+		t.Fatalf("failure metadata = %#v, want limit %s bytes (%s MiB)", item.Metadata, bytes, mib)
+	}
 }
 
 // A read failure that is not a size refusal stays retryable: the transfer is

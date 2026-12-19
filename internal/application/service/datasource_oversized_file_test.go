@@ -67,10 +67,11 @@ func TestProcessSyncOversizedFilesKeepSchedule(t *testing.T) {
 				h.ds.LastSyncCursor, _ = oldCursor.ToJSON()
 				c := itemFailureConnector{
 					items: []types.FetchedItem{{Title: "large.pptx", Metadata: map[string]string{
-						"error":                   "document exceeds the download limit",
-						"error_reason_code":       "dingtalk_document_too_large",
-						"error_reason_code_value": "64",
-						"error_reason":            "DingTalk file exceeds the WeKnora sync download limit of 64 MiB",
+						"error":                    "document exceeds the download limit",
+						"error_reason_code":        "dingtalk_document_too_large",
+						"error_reason_code_value":  "16.5",
+						"error_reason_limit_bytes": "17301504",
+						"error_reason":             "DingTalk file exceeds the WeKnora sync download limit of 16.5 MiB",
 					}}},
 					cursor: &types.SyncCursor{ConnectorCursor: map[string]interface{}{
 						"revision": "healthy-advanced-failed-retained",
@@ -161,8 +162,9 @@ func TestProcessSyncOversizedFilesKeepSchedule(t *testing.T) {
 					return
 				}
 				require.Equal(t, "dingtalk_document_too_large", result.Errors[0].Code)
-				require.Equal(t, "64", result.Errors[0].Params["code"])
-				require.Contains(t, result.Errors[0].Message, "64 MiB")
+				require.Equal(t, "16.5", result.Errors[0].Params["code"])
+				require.Equal(t, "17301504", result.Errors[0].Params["limit_bytes"])
+				require.Contains(t, result.Errors[0].Message, "16.5 MiB")
 				require.JSONEq(t, string(mustCursorJSON(t, c.cursor)), string(h.ds.LastSyncCursor))
 				if scenario == "many-oversized" {
 					require.Equal(t, maxSyncResultErrors+1, result.Failed)

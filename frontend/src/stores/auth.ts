@@ -14,12 +14,14 @@ import { useEditorResourcesStore } from '@/stores/editorResources'
 import { useOrganizationStore } from '@/stores/organization'
 import { createSequencedRefresh } from '@/stores/sequencedRefresh'
 import { invalidateAuthRefresh } from '@/utils/authRefresh'
+import { clearProtectedFileCache } from '@/utils/security'
 
 /** 登出时丢弃 Pinia 内的空间级资源缓存，避免 SPA 重登复用上一账号数据。 */
 function clearSessionResourceCaches() {
   useChatResourcesStore().invalidate()
   useEditorResourcesStore().invalidate()
   useOrganizationStore().clearState()
+  clearProtectedFileCache()
 }
 
 // Per-user UI preferences are namespaced by user id in localStorage.
@@ -241,6 +243,7 @@ export const useAuthStore = defineStore('auth', () => {
   // tenant — backend 403s or "model not found". Called from setSelectedTenant
   // only on an actual tenant change, so logout / init paths are not touched.
   const clearTenantScopedClientState = () => {
+    clearProtectedFileCache()
     try {
       // The last-chat-model key is user-namespaced via preferenceStorage,
       // but model ids are still tenant-scoped, so a tenant change voids the

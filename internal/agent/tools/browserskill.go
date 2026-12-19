@@ -126,7 +126,16 @@ func (t *BrowserSkillTool) Execute(ctx context.Context, args json.RawMessage) (*
 		t.failed.Store(true)
 		return browserToolFailure(method, err), nil
 	}
-	return t.interpretResult(method, result), nil
+	reply := t.interpretResult(method, result)
+	if method == "cooperate" && params["action"] == "wait" && reply.Success {
+		// Only the extension's explicit hand-back receipt signifies a live
+		// wait. Never infer it from page content, a status read or a missing field.
+		var receipt struct {
+			Ready *bool `json:"ready"`
+		}
+		reply.WaitPending = json.Unmarshal(result, &receipt) == nil && receipt.Ready != nil && !*receipt.Ready
+	}
+	return reply, nil
 }
 
 // Cleanup reclaims successful temporary tasks; unfinished work retains its pages.

@@ -29,7 +29,9 @@ func TestMCPMetadataRefreshInvalidatesLiveHeaderSchemas(t *testing.T) {
 	t.Cleanup(utils.ResetSSRFWhitelistForTest)
 	db, err := gorm.Open(sqlite.Open(":memory:"), &gorm.Config{})
 	require.NoError(t, err)
-	require.NoError(t, db.AutoMigrate(&types.MCPService{}, &types.MCPMetadata{}))
+	require.NoError(t, db.AutoMigrate(
+		&types.MCPService{}, &types.MCPMetadata{}, &types.MCPOAuthClient{}, &types.MCPOAuthToken{},
+	))
 	repo := repository.NewMCPServiceRepository(db)
 	manager := mcp.NewMCPManager(nil)
 	t.Cleanup(manager.Shutdown)
@@ -85,7 +87,7 @@ func TestMCPMetadataRefreshInvalidatesLiveHeaderSchemas(t *testing.T) {
 	}
 	call := func(value string) {
 		t.Helper()
-		result, err := live.CallTool(ctx, "lookup", map[string]interface{}{"place": value})
+		result, err := live.CallTool(ctx, "lookup", map[string]interface{}{"place": value}, nil)
 		require.NoError(t, err)
 		require.False(t, result.IsError)
 	}
@@ -117,7 +119,9 @@ func TestMCPMetadataRefreshAndOfflineEditing(t *testing.T) {
 	t.Cleanup(utils.ResetSSRFWhitelistForTest)
 	db, err := gorm.Open(sqlite.Open(":memory:"), &gorm.Config{})
 	require.NoError(t, err)
-	require.NoError(t, db.AutoMigrate(&types.MCPService{}, &types.MCPMetadata{}))
+	require.NoError(t, db.AutoMigrate(
+		&types.MCPService{}, &types.MCPMetadata{}, &types.MCPOAuthClient{}, &types.MCPOAuthToken{},
+	))
 	repo := repository.NewMCPServiceRepository(db)
 	manager := mcp.NewMCPManager(nil)
 	t.Cleanup(manager.Shutdown)
@@ -170,6 +174,17 @@ func TestMCPMetadataRefreshAndOfflineEditing(t *testing.T) {
 	got, err := metadata.GetMCPMetadata(ctx, 1, "svc")
 	require.NoError(t, err)
 	require.Equal(t, saved.Tools, got.Tools, "failed refresh must retain the persisted snapshot")
+	require.False(t, got.Stale)
+	// The original service had no auth_config. Its first mapping must not
+	// require a fresh directory, especially while the server is offline.
+	require.NoError(t, svc.UpdateMCPService(ctx, &types.MCPService{
+		ID: "svc", TenantID: 1,
+		AuthConfig: &types.MCPAuthConfig{DynamicHeaders: []types.MCPDynamicHeader{{
+			Header: "X-Scope", Source: types.MCPDynamicHeaderSourceSessionSecret, Name: "scope",
+		}}},
+	}, nil))
+	got, err = metadata.GetMCPMetadata(ctx, 1, "svc")
+	require.NoError(t, err)
 	require.False(t, got.Stale)
 	require.NoError(
 		t,

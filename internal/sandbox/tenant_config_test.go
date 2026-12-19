@@ -343,6 +343,7 @@ func TestResolveEffectiveConfigRejectsIncompleteCube(t *testing.T) {
 }
 
 func TestResolveEffectiveConfigCopiesCubeDNSServers(t *testing.T) {
+	t.Setenv("WEKNORA_SANDBOX_ALLOW_PRIVATE_ENDPOINTS", "true")
 	got, err := ResolveEffectiveConfig(&types.TenantSandboxConfig{
 		SandboxType:           "cube",
 		AllowPrivateEndpoints: true,
@@ -359,6 +360,7 @@ func TestResolveEffectiveConfigCopiesCubeDNSServers(t *testing.T) {
 }
 
 func TestResolveEffectiveConfigRejectsInvalidCubeDNS(t *testing.T) {
+	t.Setenv("WEKNORA_SANDBOX_ALLOW_PRIVATE_ENDPOINTS", "true")
 	_, err := ResolveEffectiveConfig(&types.TenantSandboxConfig{
 		SandboxType:           "cube",
 		AllowPrivateEndpoints: true,
@@ -542,6 +544,7 @@ func TestResolveEffectiveConfigKeepsDockerBridgeEgressOpen(t *testing.T) {
 }
 
 func TestResolveEffectiveConfigRejectsPlaintextDockerTCP(t *testing.T) {
+	t.Setenv("WEKNORA_SANDBOX_ALLOW_PRIVATE_ENDPOINTS", "true")
 	_, err := ResolveEffectiveConfig(&types.TenantSandboxConfig{
 		SandboxType:           "docker",
 		AllowPrivateEndpoints: true,
@@ -558,6 +561,7 @@ func TestResolveEffectiveConfigRejectsPlaintextDockerTCP(t *testing.T) {
 // resolved value is what gets dialled — so validating only the stored string
 // would accept a config that cannot work and say so only at the first sandbox.
 func TestResolveEffectiveConfigRejectsResolvedPlaintextDockerTCP(t *testing.T) {
+	t.Setenv("WEKNORA_SANDBOX_ALLOW_PRIVATE_ENDPOINTS", "true")
 	t.Setenv("DOCKER_HOST", "tcp://10.0.0.5:2375")
 
 	_, err := ResolveEffectiveConfig(&types.TenantSandboxConfig{
@@ -927,4 +931,81 @@ func TestParseSandboxTypeAcceptsHost(t *testing.T) {
 // host carries no endpoint or credential, so a bare config is complete.
 func TestHostConfigNeedsNoProviderFields(t *testing.T) {
 	require.Empty(t, MissingRequiredFields(&Config{Type: SandboxTypeHost}))
+}
+
+func TestResolveEffectiveConfigRequiresDeploymentOptInForStoredPrivateConfig(t *testing.T) {
+	t.Setenv("WEKNORA_SANDBOX_ALLOW_PRIVATE_ENDPOINTS", "")
+	_, err := ResolveEffectiveConfig(&types.TenantSandboxConfig{AllowPrivateEndpoints: true}, globalTestConfig())
+	require.ErrorIs(t, err, ErrUnsafeOutboundURL)
+}
+
+func TestResolvedDenyOutRemoved(t *testing.T) {
+	cases := []struct {
+		name         string
+		before, next *types.SandboxNetworkPolicy
+		want         bool
+	}{
+		{
+			name:   "disable default deny",
+			before: &types.SandboxNetworkPolicy{DenyEgressByDefault: true},
+			next:   &types.SandboxNetworkPolicy{DenyEgressByDefault: false},
+			want:   true,
+		},
+		{
+			name:   "clear default deny to nil",
+			before: &types.SandboxNetworkPolicy{DenyEgressByDefault: true},
+			next:   nil,
+			want:   true,
+		},
+		{
+			name:   "remove explicit non-canonical IPv4 /0",
+			before: &types.SandboxNetworkPolicy{DenyOut: []string{"192.0.2.1/0"}},
+			next:   &types.SandboxNetworkPolicy{},
+			want:   true,
+		},
+		{
+			name:   "keep equivalent deny-all when switching default-deny to explicit /0",
+			before: &types.SandboxNetworkPolicy{DenyEgressByDefault: true},
+			next:   &types.SandboxNetworkPolicy{DenyOut: []string{"192.0.2.1/0"}},
+			want:   false,
+		},
+		{
+			name:   "remove specific CIDR deny rule",
+			before: &types.SandboxNetworkPolicy{DenyOut: []string{"10.0.0.0/8", "evil.example.com"}},
+			next:   &types.SandboxNetworkPolicy{DenyOut: []string{"10.0.0.0/8"}},
+			want:   true,
+		},
+		{
+			name:   "tighten policy by enabling default deny",
+			before: nil,
+			next:   &types.SandboxNetworkPolicy{DenyEgressByDefault: true},
+			want:   false,
+		},
+		{
+			name:   "tighten policy by adding denyOut entry",
+			before: &types.SandboxNetworkPolicy{DenyOut: []string{"10.0.0.0/8"}},
+			next:   &types.SandboxNetworkPolicy{DenyOut: []string{"10.0.0.0/8", "172.16.0.0/12"}},
+			want:   false,
+		},
+		{
+			name:   "append allowOut while keeping default deny",
+			before: &types.SandboxNetworkPolicy{DenyEgressByDefault: true, AllowOut: []string{"pypi.org"}},
+			next: &types.SandboxNetworkPolicy{
+				DenyEgressByDefault: true,
+				AllowOut:            []string{"pypi.org", "files.pythonhosted.org"},
+			},
+			want: false,
+		},
+		{
+			name:   "case-insensitive domain match in denyOut",
+			before: &types.SandboxNetworkPolicy{DenyOut: []string{"Evil.Example.COM"}},
+			next:   &types.SandboxNetworkPolicy{DenyOut: []string{"evil.example.com"}},
+			want:   false,
+		},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			require.Equal(t, tc.want, ResolvedDenyOutRemoved(tc.before, tc.next))
+		})
+	}
 }

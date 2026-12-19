@@ -2,6 +2,7 @@ package types
 
 import (
 	"context"
+	"crypto/sha256"
 	"database/sql/driver"
 	"encoding/json"
 	"strings"
@@ -389,6 +390,12 @@ type Cleanable interface {
 
 // ToolResult represents the result of a tool execution
 type ToolResult struct {
+	// ShellOutputDigest excludes timing and transient IDs from otherwise identical shell output.
+	ShellOutputDigest *[sha256.Size]byte `json:"-"`
+	// WaitPending means a blocking wait elapsed while external work was still pending.
+	WaitPending bool `json:"-"`
+	// PollPending is a nonblocking status check. Repeated polls still need a limit.
+	PollPending bool `json:"-"`
 	// OutputFiles holds sandbox references for this live result only. History
 	// uses the final answer's persistent resource references instead.
 	// A non-nil empty slice means output inspection found no eligible changes;
@@ -481,8 +488,10 @@ type BackgroundInjection struct {
 
 // AgentStep represents one iteration of the ReAct loop
 type AgentStep struct {
-	Iteration int    `json:"iteration"` // Iteration number (0-indexed)
-	Thought   string `json:"thought"`   // LLM's reasoning/thinking (Think phase)
+	// ReplayModelKey binds signed assistant state to the backup model and endpoint.
+	ReplayModelKey string `json:"replay_model_key,omitempty"`
+	Iteration      int    `json:"iteration"` // Iteration number (0-indexed)
+	Thought        string `json:"thought"`   // LLM's reasoning/thinking (Think phase)
 	// Progress is user-facing commentary from a non-terminal round. Thought stays intact for model replay.
 	Progress        string `json:"progress,omitempty"`
 	ProgressEventID string `json:"progress_event_id,omitempty"`
@@ -576,8 +585,19 @@ func (s *AgentStep) GetObservations() []string {
 	return observations
 }
 
+// ToolLoopStopReason is set only when the engine forcibly ends tool use.
+// An ordinary answer after a warning, or a spent iteration budget, leaves it empty.
+type ToolLoopStopReason string
+
+// Tool loop stops distinguish repeated errors from unchanged successful or mixed results.
+const (
+	ToolLoopRepeatedFailures ToolLoopStopReason = "repeated tool failures"
+	ToolLoopNoProgress       ToolLoopStopReason = "repeated tool calls without progress"
+)
+
 // AgentState tracks the execution state of an agent across iterations
 type AgentState struct {
+	ToolLoopStop         ToolLoopStopReason    `json:"-"`
 	PendingSteerMessages []string              `json:"-"`
 	PendingBackground    []BackgroundInjection `json:"-"`
 	CurrentRound         int                   `json:"current_round"`  // Current round number
