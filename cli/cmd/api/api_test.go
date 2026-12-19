@@ -719,3 +719,26 @@ func TestFieldBodyPreservesUnsignedID(t *testing.T) {
 		t.Errorf("unexpected request: %s", body)
 	}
 }
+
+func TestAPI_PaginatePreservesRetryAfterOnLaterPage(t *testing.T) {
+	out, _ := iostreams.SetForTest(t)
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Content-Type", "application/json")
+		if r.URL.Query().Get("page") == "1" {
+			_, _ = io.WriteString(w, `{"data":[{"id":"one"}],"page":1,"page_size":1,"total":2}`)
+			return
+		}
+		w.Header().Set("Retry-After", "17")
+		w.WriteHeader(http.StatusTooManyRequests)
+		_, _ = io.WriteString(w, `{"message":"wait before retrying"}`)
+	}))
+	defer srv.Close()
+
+	err := runAPIPaginated(context.Background(), &Options{}, &cmdutil.FormatOptions{Mode: cmdutil.FormatJSON},
+		sdk.NewClient(srv.URL), "/api/v1/items?page_size=1")
+	var typed *cmdutil.Error
+	require.ErrorAs(t, err, &typed)
+	assert.Equal(t, cmdutil.ClassifyHTTPStatus(http.StatusTooManyRequests), typed.Code)
+	assert.Equal(t, 17, typed.RetryAfterSeconds)
+	assert.Empty(t, out.String())
+}
