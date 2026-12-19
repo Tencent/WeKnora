@@ -130,3 +130,40 @@ func TestJSONFeedPlainTextIncremental(t *testing.T) {
 		require.Empty(t, items, "unchanged plain text should not be imported again")
 	}
 }
+
+func TestJSONFeedFormatChangeIncremental(t *testing.T) {
+	const body = "<p>Use <strong>bold</strong>.</p>"
+	var useHTML atomic.Bool
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		contentKey := "content_text"
+		if useHTML.Load() {
+			contentKey = "content_html"
+		}
+		w.Header().Set("Content-Type", "application/feed+json")
+		_ = json.NewEncoder(w).Encode(map[string]any{
+			"version": "https://jsonfeed.org/version/1.1", "title": "Examples",
+			"items": []map[string]string{{"id": "stable-id", "title": "Example", contentKey: body}},
+		})
+	}))
+	defer server.Close()
+
+	connector := NewConnector()
+	ctx := context.Background()
+	cfg := makeConfig(server.URL, "")
+	var cursor *types.SyncCursor
+	for _, html := range []bool{false, true, false} {
+		useHTML.Store(html)
+		items, next, err := connector.FetchIncremental(ctx, cfg, cursor)
+		require.NoError(t, err)
+		require.Len(t, items, 1, "a change to content format must be processed")
+		want := body
+		if html {
+			want = "Use bold."
+		}
+		require.Equal(t, want, renderedFeedText(t, items[0].Content))
+
+		items, cursor, err = connector.FetchIncremental(ctx, cfg, next)
+		require.NoError(t, err)
+		require.Empty(t, items, "identical format and body should be skipped")
+	}
+}

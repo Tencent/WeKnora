@@ -184,12 +184,12 @@ func TestConfig_ParseHeaders(t *testing.T) {
 
 func TestFeedSignalFingerprint(t *testing.T) {
 	item := &gofeed.Item{GUID: "g1", Link: "https://example.com/a", Title: "t"}
-	sig1 := feedSignalFingerprint(item, "body")
-	sig2 := feedSignalFingerprint(item, "body")
+	sig1 := feedSignalFingerprint(item, "body", false)
+	sig2 := feedSignalFingerprint(item, "body", false)
 	if sig1 == "" || sig1 != sig2 {
 		t.Fatalf("feed signal unstable: %q vs %q", sig1, sig2)
 	}
-	sig3 := feedSignalFingerprint(item, "changed")
+	sig3 := feedSignalFingerprint(item, "changed", false)
 	if sig1 == sig3 {
 		t.Fatal("expected different signal when feed content changes")
 	}

@@ -246,7 +246,7 @@ func (c *Connector) walk(
 			}
 
 			feedContent := firstNonEmpty(item.Content, item.Description)
-			feedSig := feedSignalFingerprint(item, feedContent)
+			feedSig := feedSignalFingerprint(item, feedContent, feed.FeedType == "json")
 
 			if incremental && prevItems != nil {
 				prevFP := prevItems[itemID]
