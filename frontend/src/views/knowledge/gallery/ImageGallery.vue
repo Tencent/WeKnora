@@ -552,8 +552,10 @@ function onSearchNow() {
 // ---------------------------------------------------------------------------
 const viewerOpen = ref(false)
 const viewerIndex = ref(0)
+let viewerGeneration = 0
 
 function openViewer(index: number) {
+  viewerGeneration++
   viewerIndex.value = index
   viewerOpen.value = true
 }
@@ -574,8 +576,10 @@ function closeViewer() {
 /** At the loaded edge, append the next batch and keep the viewer continuous. */
 async function onViewerLoadMore() {
   const token = listToken
+  const generation = viewerGeneration
   const nextIndex = items.value.length
-  if (await loadMore() && token === listToken && viewerOpen.value && items.value.length > nextIndex) {
+  if (await loadMore() && token === listToken && generation === viewerGeneration &&
+      viewerOpen.value && items.value.length > nextIndex) {
     viewerIndex.value = nextIndex
   }
 }
