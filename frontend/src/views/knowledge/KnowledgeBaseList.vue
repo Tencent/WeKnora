@@ -735,6 +735,7 @@ import ResourceOriginBadge from '@/components/ResourceOriginBadge.vue'
 import { shouldShowResourceOriginBadge } from '@/utils/card-list-badge'
 import { permissionCanManageKB } from '@/utils/kbPermission'
 import ContextualGuide from '@/components/ContextualGuide.vue'
+import { useResourceSortPreference } from '../../composables/useResourceSortPreference'
 import ResourceSortControl from '@/components/ResourceSortControl.vue'
 import { isContextualGuideDone, markContextualGuideDone } from '@/config/contextualGuides'
 import { useTenantModelReadiness } from '@/composables/useTenantModelReadiness'
@@ -742,10 +743,8 @@ import { useI18n } from 'vue-i18n'
 import { useListUrlState } from '@/composables/useListUrlState'
 import { useResourcePins } from '@/composables/useResourcePins'
 import {
-  DEFAULT_RESOURCE_SORT,
   sortResourcesWithinGroups,
   type ResourceSortAccessors,
-  type ResourceSortValue,
 } from '@/utils/resourceSorting'
 
 const router = useRouter()
@@ -756,7 +755,7 @@ const { loaded: modelsReadyLoaded, isReadyForDocumentKb } = useTenantModelReadin
 const orgStore = useOrganizationStore()
 const chatResources = useChatResourcesStore()
 const { t } = useI18n()
-const selectedResourceSort = ref<ResourceSortValue>(DEFAULT_RESOURCE_SORT)
+const selectedResourceSort = useResourceSortPreference(authStore, 'kb')
 
 // 左侧空间选择：默认根据当前角色决定。
 // Viewer 在该空间里通常 0 KB owned，"我的"会显示空状态、又把共享 KB 藏起来，
