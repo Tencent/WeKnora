@@ -14342,6 +14342,11 @@ definitions:
         description: 启用或停用该服务
         type: boolean
         x-agent: true
+      expected_updated_at:
+        description: |-
+          The updated_at the client last read. When set, the update fails with 409
+          if the service has changed since, instead of overwriting that change.
+        type: string
       headers:
         additionalProperties:
           type: string

@@ -21,6 +21,7 @@ function fixture(generate: () => Promise<string> = async () => 'Query logs by mo
   const warnings: string[] = []
   const successes: string[] = []
   const errors: string[] = []
+  const serviceUpdates: Array<Record<string, any>> = []
   const timers = new Map<number, () => Promise<void>>()
   const popups: Array<{ closed: boolean; close: () => void }> = []
   let nextTimer = 0
@@ -68,10 +69,16 @@ function fixture(generate: () => Promise<string> = async () => 'Query logs by mo
     parentNode: () => null, nextSibling: () => null,
   })
   const instance = ref<any>()
-  const app = renderer.createApp({ render: () => h(component, { ...props, ref: instance }) })
+  const app = renderer.createApp({
+    render: () => h(component, {
+      ...props,
+      onServiceUpdated: (svc: unknown) => serviceUpdates.push(plain(svc)),
+      ref: instance,
+    }),
+  })
   app.mount({})
   let mounted = true
-  return { vm: instance.value, props, updates, warnings, successes, errors, timers, popups, close: () => { if (mounted) { mounted = false; app.unmount() } } }
+  return { vm: instance.value, props, updates, warnings, successes, errors, serviceUpdates, timers, popups, close: () => { if (mounted) { mounted = false; app.unmount() } } }
 }
 
 function deferred<T>() {
@@ -402,4 +409,353 @@ test('revoking OAuth invalidates an old poll and ignores a revoke response for a
     assert.equal(f.vm.oauthTokenState, 'authorized')
     assert.deepEqual(f.successes, [])
   } finally { f.close() }
+})
+
+const plain = (value: unknown) => JSON.parse(JSON.stringify(value))
+const storedMappings = [
+  { header: 'X-Scope-Token', source: 'session_secret', name: 'scope_token', required: true },
+  { header: 'X-Tenant', source: 'session_secret', name: 'tenant' },
+]
+
+async function dynamicFixture(authConfig: Record<string, unknown> = { auth_type: '', dynamic_headers: storedMappings }, extra: Record<string, unknown> = {}) {
+  const f = fixture()
+  f.props.service = { ...f.props.service, id: 'two', auth_config: authConfig, ...extra } as any
+  await nextTick()
+  f.vm.formRef = { validate: async () => true }
+  return f
+}
+
+const sentDynamicHeaders = (f: ReturnType<typeof fixture>) => {
+  const auth = f.updates.at(-1)?.data.auth_config as Record<string, unknown>
+  return 'dynamic_headers' in auth ? plain(auth.dynamic_headers) : undefined
+}
+
+// Follows the server's update rules: an omitted list keeps the stored one, a
+// list replaces it, a move clears it, and a stale version is refused.
+function fakeServer(mappings: Array<Record<string, unknown>> = storedMappings, url = 'https://example.com/mcp') {
+  let version = 1
+  const stamp = () => `2026-01-01T00:00:${String(version).padStart(2, '0')}Z`
+  const stored: any = {
+    id: 'two', name: 'Logs', transport_type: 'sse', url,
+    auth_config: { auth_type: '', dynamic_headers: plain(mappings) }, updated_at: stamp(),
+  }
+  const sent: Array<Record<string, any>> = []
+  const read = () => plain(stored)
+  async function update(_id: string, data: Record<string, any>) {
+    sent.push(plain(data))
+    const { auth_config: auth = {}, expected_updated_at: expected, ...rest } = data
+    if (expected && expected !== stored.updated_at) {
+      throw { status: 409, message: 'MCP service changed, reload it before saving' }
+    }
+    const moved = (rest.url !== undefined && rest.url !== stored.url) ||
+      (rest.transport_type !== undefined && rest.transport_type !== stored.transport_type)
+    const kept = moved ? [] : (auth.dynamic_headers ?? stored.auth_config.dynamic_headers)
+    version++
+    Object.assign(stored, rest, { auth_config: { ...stored.auth_config, ...auth, dynamic_headers: kept }, updated_at: stamp() })
+    return read()
+  }
+  // Another editor saving on top of the current version.
+  const other = async (data: Record<string, any>) => {
+    await update('two', { ...data, expected_updated_at: stored.updated_at })
+    sent.pop()
+  }
+  // Credential writes go through their own endpoint but still bump the version.
+  const putMCPCredentials = async () => { version++; stored.updated_at = stamp(); return { fields: {} } }
+  return {
+    read, sent, update, other, stored, putMCPCredentials,
+    getMCPService: async () => read(),
+    mappings: () => plain(stored.auth_config.dynamic_headers),
+  }
+}
+
+async function openEditor(server: ReturnType<typeof fakeServer>) {
+  const f = fixture(undefined, 0, {
+    updateMCPService: server.update, getMCPService: server.getMCPService, putMCPCredentials: server.putMCPCredentials,
+  })
+  f.props.service = server.read()
+  await nextTick()
+  f.vm.formRef = { validate: async () => true }
+  return f
+}
+
+test('a save that leaves the mappings untouched does not send them', async () => {
+  const server = fakeServer()
+  const f = await openEditor(server)
+  try {
+    f.vm.formData.name = 'Renamed'
+    assert.notEqual(await f.vm.saveConnection(), null)
+    assert.equal('dynamic_headers' in server.sent[0].auth_config, false)
+    assert.equal('expected_updated_at' in server.sent[0], false)
+    assert.deepEqual(plain(f.vm.formData.dynamic_headers), [
+      { header: 'X-Scope-Token', source: 'session_secret', name: 'scope_token', required: true },
+      { header: 'X-Tenant', source: 'session_secret', name: 'tenant', required: false },
+    ])
+  } finally { f.close() }
+})
+
+test('removing every dynamic header sends an empty list once, tied to the loaded version', async () => {
+  const server = fakeServer()
+  const f = await openEditor(server)
+  try {
+    f.vm.removeDynamicHeader(1)
+    f.vm.removeDynamicHeader(0)
+    await f.vm.saveConnection()
+    assert.deepEqual(server.sent[0].auth_config.dynamic_headers, [])
+    assert.equal(server.sent[0].expected_updated_at, '2026-01-01T00:00:01Z')
+    await f.vm.saveConnection()
+    assert.equal('dynamic_headers' in server.sent[1].auth_config, false, 'nothing left to clear after the save')
+  } finally { f.close() }
+})
+
+test('mappings added in this drawer can be cleared again before it closes', async () => {
+  const server = fakeServer([])
+  const f = await openEditor(server)
+  try {
+    f.vm.addDynamicHeader()
+    Object.assign(f.vm.formData.dynamic_headers[0], { header: ' X-Scope-Token ', name: ' scope_token ' })
+    await f.vm.saveConnection()
+    assert.deepEqual(server.mappings(), [{ header: 'X-Scope-Token', source: 'session_secret', name: 'scope_token', required: false }])
+    f.vm.removeDynamicHeader(0)
+    await f.vm.saveConnection()
+    assert.equal(server.sent[1].expected_updated_at, '2026-01-01T00:00:02Z', 'the base moves with each save')
+    assert.deepEqual(server.mappings(), [])
+  } finally { f.close() }
+})
+
+test('an editor opened before another save neither restores nor overwrites its mappings', async () => {
+  const server = fakeServer()
+  const [first, second, third] = [await openEditor(server), await openEditor(server), await openEditor(server)]
+  try {
+    second.vm.removeDynamicHeader(1)
+    second.vm.removeDynamicHeader(0)
+    assert.notEqual(await second.vm.saveConnection(), null)
+
+    first.vm.formData.name = 'Renamed'
+    assert.notEqual(await first.vm.saveConnection(), null)
+    assert.deepEqual(server.mappings(), [], 'an unrelated save keeps the removal')
+    assert.deepEqual(plain(first.vm.formData.dynamic_headers), [], 'and shows it')
+
+    third.vm.formData.dynamic_headers[0].required = false
+    assert.equal(await third.vm.saveConnection(), null)
+    assert.deepEqual(third.warnings, ['mcpServiceDialog.toasts.conflict'])
+    assert.deepEqual(third.errors, [])
+    assert.deepEqual(server.mappings(), [], 'an edit of the old list is refused')
+    assert.deepEqual(plain(third.vm.formData.dynamic_headers), [], 'the drawer reloads what the server holds')
+    third.vm.addDynamicHeader()
+    Object.assign(third.vm.formData.dynamic_headers[0], { header: 'X-Tenant', name: 'tenant' })
+    assert.notEqual(await third.vm.saveConnection(), null, 'and its next edit goes through')
+    assert.equal(server.mappings()[0].header, 'X-Tenant')
+  } finally { first.close(); second.close(); third.close() }
+})
+
+test('an editor opened before another editor moved the service does not move it back', async () => {
+  const server = fakeServer([])
+  const stale = await openEditor(server)
+  try {
+    await server.other({ url: 'https://moved.example.com/mcp', transport_type: 'http-streamable' })
+    await server.other({ auth_config: { dynamic_headers: storedMappings } })
+    stale.vm.formData.name = 'Renamed'
+    assert.notEqual(await stale.vm.saveConnection(), null)
+    assert.equal('url' in server.sent[0] || 'transport_type' in server.sent[0], false)
+    assert.equal(server.stored.url, 'https://moved.example.com/mcp')
+    assert.equal(server.mappings().length, 2, 'the mappings added after the move survive')
+    assert.equal(stale.vm.formData.url, 'https://moved.example.com/mcp', 'untouched URL follows the saved service')
+    assert.equal(stale.vm.formData.transport_type, 'http-streamable', 'untouched transport follows the saved service')
+    assert.equal(stale.vm.endpointChanged, false)
+
+    stale.vm.formData.name = 'Renamed again'
+    assert.notEqual(await stale.vm.saveConnection(), null)
+    assert.equal('url' in server.sent[1] || 'transport_type' in server.sent[1], false)
+    assert.equal(server.stored.url, 'https://moved.example.com/mcp')
+    assert.equal(server.mappings().length, 2, 'a second save in the same drawer does not roll back the move')
+  } finally { stale.close() }
+})
+
+test('a 409 conflict after another editor moved the service reloads untouched endpoint before retry', async () => {
+  const server = fakeServer()
+  const stale = await openEditor(server)
+  try {
+    await server.other({ url: 'https://moved.example.com/mcp', transport_type: 'http-streamable' })
+    await server.other({ auth_config: { dynamic_headers: [{ header: 'X-New', source: 'session_secret', name: 'new_secret' }] } })
+    stale.vm.formData.dynamic_headers[0].required = false
+    assert.equal(await stale.vm.saveConnection(), null)
+    assert.deepEqual(stale.warnings, ['mcpServiceDialog.toasts.conflict'])
+    assert.equal(stale.vm.formData.url, 'https://moved.example.com/mcp')
+    assert.equal(stale.vm.formData.transport_type, 'http-streamable')
+    assert.equal(stale.vm.endpointChanged, false)
+    assert.equal(stale.serviceUpdates.at(-1)?.updated_at, server.stored.updated_at)
+
+    stale.vm.addDynamicHeader()
+    Object.assign(stale.vm.formData.dynamic_headers[1], { header: 'X-Extra', name: 'extra' })
+    assert.notEqual(await stale.vm.saveConnection(), null)
+    assert.equal('url' in server.sent[1] || 'transport_type' in server.sent[1], false)
+    assert.equal(server.stored.url, 'https://moved.example.com/mcp')
+    assert.deepEqual(server.mappings().map((m: any) => m.header), ['X-New', 'X-Extra'])
+  } finally { stale.close() }
+})
+
+test('moving the service from a stale drawer is refused like a stale mapping edit', async () => {
+  const server = fakeServer([])
+  const stale = await openEditor(server)
+  try {
+    await server.other({ auth_config: { dynamic_headers: storedMappings } })
+    stale.vm.formData.url = 'https://other.example.com/mcp'
+    assert.equal(await stale.vm.saveConnection(), null)
+    assert.equal(server.sent[0].expected_updated_at, '2026-01-01T00:00:01Z')
+    assert.equal(server.mappings().length, 2)
+    assert.deepEqual(stale.warnings, ['mcpServiceDialog.toasts.conflict'])
+    assert.equal(stale.vm.formData.url, 'https://other.example.com/mcp', 'an edited URL stays intact after conflict reload')
+    assert.equal(stale.vm.dynamicHeadersClearedOnMove, true)
+  } finally { stale.close() }
+})
+
+test('a stored URL with stray spaces is not treated as a move', async () => {
+  const server = fakeServer(storedMappings, 'https://example.com/mcp ')
+  const f = await openEditor(server)
+  try {
+    assert.equal(f.vm.endpointChanged, false)
+    await f.vm.saveConnection()
+    assert.equal('url' in server.sent[0], false)
+    assert.equal(server.mappings().length, 2)
+  } finally { f.close() }
+})
+
+test('a credential saved in the drawer does not make its next mapping edit conflict', async () => {
+  const server = fakeServer()
+  const f = await openEditor(server)
+  try {
+    await f.vm.credentialApi.save({ api_key: 'k' })
+    assert.equal(f.serviceUpdates.at(-1)?.updated_at, server.stored.updated_at, 'parent list gets the fresh version')
+    f.vm.removeDynamicHeader(1)
+    assert.notEqual(await f.vm.saveConnection(), null)
+    assert.equal(server.mappings().length, 1)
+  } finally { f.close() }
+})
+
+test('a late credential refresh or conflict reload cannot overwrite a switched service', async () => {
+  const pending = deferred<any>()
+  const server = fakeServer([])
+  const f = fixture(undefined, 0, {
+    updateMCPService: server.update,
+    putMCPCredentials: server.putMCPCredentials,
+    getMCPService: () => pending.promise,
+  })
+  try {
+    f.props.service = server.read()
+    await nextTick()
+    f.vm.formRef = { validate: async () => true }
+
+    const savingCred = f.vm.credentialApi.save({ api_key: 'k' })
+    f.props.service = {
+      id: 'three', name: 'Other', transport_type: 'sse', url: 'https://example.com/mcp',
+      auth_config: { auth_type: '', dynamic_headers: [] }, updated_at: '2026-01-01T00:00:99Z',
+    } as any
+    await nextTick()
+    pending.resolve({ ...server.read(), updated_at: '2026-01-01T00:00:02Z' })
+    await savingCred
+
+    assert.equal(f.vm.loaded.updatedAt, '2026-01-01T00:00:99Z')
+    assert.equal(f.serviceUpdates.at(-1)?.id, 'two')
+  } finally { f.close() }
+})
+
+test('a credential save does not hide a mapping change made by someone else', async () => {
+  const server = fakeServer()
+  const f = await openEditor(server)
+  try {
+    await server.other({ auth_config: { dynamic_headers: [] } })
+    await f.vm.credentialApi.save({ api_key: 'k' })
+    f.vm.removeDynamicHeader(1)
+    assert.equal(await f.vm.saveConnection(), null)
+    assert.deepEqual(f.warnings, ['mcpServiceDialog.toasts.conflict'])
+    assert.deepEqual(server.mappings(), [])
+  } finally { f.close() }
+})
+
+test('a service returned without dynamic headers never sends the field', async () => {
+  const f = await dynamicFixture({ auth_type: 'api_key', api_key_header: 'X-Key' })
+  try {
+    assert.equal('dynamic_headers' in f.vm.buildPayload(false).auth_config, false)
+    assert.equal('dynamic_headers' in f.vm.buildPayload(true).auth_config, false)
+    f.vm.addDynamicHeader()
+    await f.vm.saveConnection()
+    assert.equal(sentDynamicHeaders(f), undefined, 'a blank row is not a mapping')
+  } finally { f.close() }
+})
+
+test('built-in services hide dynamic headers and never send them', async () => {
+  const f = await dynamicFixture(undefined, { is_builtin: true })
+  try {
+    assert.equal(f.vm.showDynamicHeaders, false)
+    assert.equal('dynamic_headers' in f.vm.buildPayload(false).auth_config, false)
+  } finally { f.close() }
+})
+
+test('invalid dynamic headers are reported before anything is saved', async () => {
+  const cases: Array<[Array<Record<string, unknown>>, string]> = [
+    [[{ header: 'X-Scope-Token', name: '' }], 'incomplete'],
+    [[{ header: 'X Scope', name: 'scope' }], 'invalidHeader'],
+    [[{ header: 'X-Scope', name: 'Scope-Token' }], 'invalidSecretName'],
+    [[{ header: 'X-Scope', name: 'a' }, { header: 'x-scope', name: 'b' }], 'duplicate'],
+    [Array.from({ length: 17 }, (_, i) => ({ header: `X-H${i}`, name: `s${i}` })), 'tooMany'],
+  ]
+  for (const [rows, error] of cases) {
+    const f = await dynamicFixture({ auth_type: '' })
+    try {
+      f.vm.formData.dynamic_headers = rows.map(row => ({ source: 'session_secret', required: false, ...row }))
+      assert.equal(await f.vm.saveConnection(), null, error)
+      assert.equal(f.updates.length, 0, error)
+      assert.deepEqual(f.warnings, [`mcpServiceDialog.dynamicHeaders.errors.${error}`])
+    } finally { f.close() }
+  }
+})
+
+test('moving the endpoint warns that mappings are cleared and shows what the server kept', async () => {
+  const server = fakeServer()
+  const f = await openEditor(server)
+  try {
+    assert.equal(f.vm.dynamicHeadersClearedOnMove, false)
+    f.vm.formData.url = 'https://other.example.com/mcp'
+    assert.equal(f.vm.dynamicHeadersClearedOnMove, true)
+    assert.notEqual(await f.vm.saveConnection(), null)
+    assert.deepEqual(plain(f.vm.formData.dynamic_headers), [], 'rows follow the saved service')
+  } finally { f.close() }
+})
+
+test('the URL is trimmed once for the move warning and the save', async () => {
+  const server = fakeServer()
+  const f = await openEditor(server)
+  try {
+    f.vm.formData.url = ' https://example.com/mcp '
+    assert.equal(f.vm.endpointChanged, false)
+    f.vm.formData.url = 'https://other.example.com/mcp '
+    assert.equal(f.vm.dynamicHeadersClearedOnMove, true)
+    await f.vm.saveConnection()
+    assert.equal(server.sent[0].url, 'https://other.example.com/mcp')
+  } finally { f.close() }
+})
+
+test('a mapping the server rejects is named and marked on its row', async () => {
+  const cases: Array<[string, string, string]> = [
+    ['invalid dynamic_headers: header "Authorization" is reserved', 'reserved', 'Authorization'],
+    ['invalid dynamic_headers: header "X-Static" is already set by this service\'s static headers', 'staticConflict', 'X-Static'],
+    ['invalid dynamic_headers: not supported for stdio transport', 'rejected', ''],
+  ]
+  for (const [message, key, header] of cases) {
+    const f = fixture(undefined, 0, { updateMCPService: async () => { throw { status: 400, message } } })
+    try {
+      f.props.service = { ...f.props.service, id: 'two', auth_config: { auth_type: '' } } as any
+      await nextTick()
+      f.vm.formRef = { validate: async () => true }
+      f.vm.addDynamicHeader()
+      Object.assign(f.vm.formData.dynamic_headers[0], { header: header ? ` ${header.toLowerCase()} ` : 'X-Other', name: 'scope_token' })
+      await nextTick()
+      assert.equal(await f.vm.saveConnection(), null)
+      assert.deepEqual(f.warnings, [`mcpServiceDialog.dynamicHeaders.errors.${key}`], key)
+      assert.equal(f.vm.isRejectedRow(f.vm.formData.dynamic_headers[0]), header !== '', key)
+      f.vm.formData.dynamic_headers[0].name = 'other'
+      await nextTick()
+      assert.equal(f.vm.dynamicHeaderRejection, null, 'an edit clears the mark')
+    } finally { f.close() }
+  }
 })
