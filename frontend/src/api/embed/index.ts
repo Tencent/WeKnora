@@ -1,5 +1,16 @@
 import { get, post, put, del } from '@/utils/request'
 import { resolveEmbedBaseUrl } from '@/utils/embedBaseUrl'
+import type { WikiPage } from '@/api/wiki'
+
+// encodeSlugPath encodes each segment of a hierarchical wiki slug (e.g.
+// "foo/bar baz?") so the URL is safe while preserving the "/" separators
+// between segments. Using encodeURIComponent on the whole slug would also
+// escape the "/" and break hierarchical routing on the backend. Mirrors
+// the helper in @/api/wiki; kept local so the embed bundle gains no
+// dependency on the admin wiki API module.
+function encodeSlugPath(slug: string): string {
+  return slug.split("/").map(encodeURIComponent).join("/")
+}
 
 export interface EmbedChannel {
   id: string
@@ -227,6 +238,22 @@ export interface EmbedMessageSuggestionSet {
   status: 'generating' | 'ready' | 'suppressed' | 'failed'
   allow_regenerate: boolean
   questions: EmbedMessageSuggestionItem[]
+}
+
+// Wiki pages cited inside agent answers. Embed visitors hold no admin login
+// (no Bearer token), so the admin /knowledgebase/:kb_id/wiki/pages/:slug route
+// always 401s for them; this channel-scoped read travels with the Embed
+// session token instead.
+export async function getEmbedWikiPage(
+  channelId: string,
+  token: string,
+  kbId: string,
+  slug: string,
+) {
+  return get<{ success: boolean; data: WikiPage }>(
+    `/api/v1/embed/${channelId}/knowledgebase/${kbId}/wiki/pages/${encodeSlugPath(slug)}`,
+    { headers: { Authorization: `Embed ${token}` } },
+  )
 }
 
 export async function getEmbedChunkById(channelId: string, token: string, chunkId: string) {

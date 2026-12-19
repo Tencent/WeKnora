@@ -42,6 +42,10 @@ type EmbedChannelService interface {
 	EmbedMCPServiceAllowed(ctx context.Context, ch *types.EmbedChannel, serviceID string) (bool, error)
 	SuggestedQuestions(ctx context.Context, ch *types.EmbedChannel, limit int) ([]types.SuggestedQuestion, error)
 	EmbedChunk(ctx context.Context, ch *types.EmbedChannel, chunkID string) (*types.Chunk, error)
+	// EmbedWikiPage serves one wiki page to an embed visitor. The page's KB
+	// must be within the channel's scope and the page must belong to the
+	// channel's tenant, mirroring EmbedChunk's checks.
+	EmbedWikiPage(ctx context.Context, ch *types.EmbedChannel, kbID, slug string) (*types.WikiPage, error)
 	EmbedDisplayTitle(ctx context.Context, ch *types.EmbedChannel) string
 	GetOwnedChannel(ctx context.Context, tenantID uint64, id string) (*types.EmbedChannel, error)
 }
