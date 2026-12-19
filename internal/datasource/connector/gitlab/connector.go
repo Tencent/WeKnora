@@ -138,6 +138,8 @@ type cursor struct {
 	// though no commit changed. Absent for cursors written before this
 	// field existed; those are treated as unknown scope.
 	Paths map[string][]string `json:"paths"`
+	// Refs records the effective ref, including the project default when unset.
+	Refs map[string]string `json:"refs,omitempty"`
 }
 
 // addedPaths returns the roots of current that were not covered by the
@@ -148,6 +150,9 @@ type cursor struct {
 // items upsert by ExternalID, they do not duplicate.
 func addedPaths(prev []string, recorded bool, current []string) []string {
 	if !recorded {
+		if len(current) == 0 {
+			return []string{""}
+		}
 		return current
 	}
 	if len(prev) == 0 {
@@ -210,6 +215,7 @@ func (c *Connector) FetchIncremental(
 	next := cursor{
 		Projects: map[string]string{},
 		Paths:    map[string][]string{},
+		Refs:     map[string]string{},
 	}
 	for _, s := range cfg.Projects {
 		p, err := c.client.project(ctx, s.ProjectID)
@@ -225,7 +231,8 @@ func (c *Connector) FetchIncremental(
 			return nil, nil, err
 		}
 		previous := prev.Projects[s.ProjectID]
-		if previous == "" {
+		oldRef, refRecorded := prev.Refs[s.ProjectID]
+		if previous == "" || refRecorded && oldRef != ref {
 			files, err := c.files(ctx, s.ProjectID, ref, s.Paths)
 			if err != nil {
 				return nil, nil, err
@@ -239,7 +246,7 @@ func (c *Connector) FetchIncremental(
 			}
 		} else {
 			prevPaths, recorded := prev.Paths[s.ProjectID]
-			added := addedPaths(prevPaths, recorded, s.Paths)
+			added := addedPaths(prevPaths, recorded && refRecorded, s.Paths)
 			if previous != head {
 				diff, err := c.compareChanges(ctx, s.ProjectID, previous, head)
 				if err != nil {
@@ -281,6 +288,7 @@ func (c *Connector) FetchIncremental(
 		}
 		next.Projects[s.ProjectID] = head
 		next.Paths[s.ProjectID] = s.Paths
+		next.Refs[s.ProjectID] = ref
 	}
 	return out, gitLabCursor(next), nil
 }
@@ -312,6 +320,7 @@ func (c *Connector) FetchStream(
 	next := cursor{
 		Projects: make(map[string]string, len(cfg.Projects)),
 		Paths:    make(map[string][]string, len(cfg.Projects)),
+		Refs:     make(map[string]string, len(cfg.Projects)),
 	}
 	for projectID, commit := range prev.Projects {
 		next.Projects[projectID] = commit
@@ -320,6 +329,9 @@ func (c *Connector) FetchStream(
 		next.Paths[projectID] = paths
 	}
 
+	for projectID, ref := range prev.Refs {
+		next.Refs[projectID] = ref
+	}
 	for _, selection := range cfg.Projects {
 		project, err := c.client.project(ctx, selection.ProjectID)
 		if err != nil {
@@ -335,11 +347,12 @@ func (c *Connector) FetchStream(
 		}
 
 		previous := prev.Projects[selection.ProjectID]
-		if previous == "" {
+		oldRef, refRecorded := prev.Refs[selection.ProjectID]
+		if previous == "" || refRecorded && oldRef != ref {
 			err = c.streamFiles(ctx, project, ref, selection.Paths, h)
 		} else {
 			prevPaths, recorded := prev.Paths[selection.ProjectID]
-			added := addedPaths(prevPaths, recorded, selection.Paths)
+			added := addedPaths(prevPaths, recorded && refRecorded, selection.Paths)
 			if previous != head {
 				err = c.streamChanges(ctx, project, ref, previous, head, selection.Paths, added, h)
 			}
@@ -353,6 +366,7 @@ func (c *Connector) FetchStream(
 
 		next.Projects[selection.ProjectID] = head
 		next.Paths[selection.ProjectID] = selection.Paths
+		next.Refs[selection.ProjectID] = ref
 		checkpoint := gitLabCursor(next)
 		if err := h.Checkpoint(ctx, checkpoint); err != nil {
 			return nil, err
@@ -368,6 +382,7 @@ func gitLabCursor(value cursor) *types.SyncCursor {
 		ConnectorCursor: map[string]interface{}{
 			"projects": value.Projects,
 			"paths":    value.Paths,
+			"refs":     value.Refs,
 			"raw":      string(raw),
 		},
 	}
