@@ -69,7 +69,8 @@ func renderBlock(b *strings.Builder, block notionBlock, depth int, attachments *
 
 	case "bulleted_list_item":
 		rt := extractRichText(block.RawContent)
-		b.WriteString(indent + "- " + renderRichText(rt) + "\n")
+		text := strings.ReplaceAll(renderRichText(rt), "\n", "\n"+indent+"  ")
+		b.WriteString(indent + "- " + text + "\n")
 		if len(block.Children) > 0 {
 			renderBlocks(b, block.Children, depth+1, attachments)
 		}
@@ -81,7 +82,9 @@ func renderBlock(b *strings.Builder, block notionBlock, depth int, attachments *
 		for j := index - 1; j >= 0 && siblings[j].Type == "numbered_list_item"; j-- {
 			num++
 		}
-		b.WriteString(fmt.Sprintf("%s%d. %s\n", indent, num, renderRichText(rt)))
+		prefix := fmt.Sprintf("%s%d. ", indent, num)
+		text := strings.ReplaceAll(renderRichText(rt), "\n", "\n"+strings.Repeat(" ", len(prefix)))
+		b.WriteString(prefix + text + "\n")
 		if len(block.Children) > 0 {
 			renderBlocks(b, block.Children, depth+1, attachments)
 		}
@@ -93,7 +96,8 @@ func renderBlock(b *strings.Builder, block notionBlock, depth int, attachments *
 		if checked {
 			checkbox = "[x]"
 		}
-		b.WriteString(fmt.Sprintf("%s- %s %s\n", indent, checkbox, renderRichText(rt)))
+		text := strings.ReplaceAll(renderRichText(rt), "\n", "\n"+indent+"  ")
+		fmt.Fprintf(b, "%s- %s %s\n", indent, checkbox, text)
 		if len(block.Children) > 0 {
 			renderBlocks(b, block.Children, depth+1, attachments)
 		}
