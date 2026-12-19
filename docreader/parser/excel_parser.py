@@ -21,6 +21,7 @@ from docreader.parser.excel_convert import (
     normalize_excel_bytes,
 )
 from docreader.parser.xlsx_merge import fill_merged_cells_xlsx
+from docreader.parser.xlsx_formula import materialize_formula_results_xlsx
 from docreader.parser.xlsx_repair import (
     repair_xlsx_bytes,
     sanitize_xlsx_styles,
@@ -246,6 +247,12 @@ def _prepare_xlsx_bytes(data: bytes, percent_as_text: bool | None = None) -> byt
     readable = strip_unreadable_ranges_xlsx(data)
     if readable is not None:
         data = readable
+    recalculated = materialize_formula_results_xlsx(data)
+    if recalculated is not None:
+        # Before fill_merged_cells_xlsx: that step rewrites the workbook from
+        # cached values only, which would erase formulas that have no result
+        # yet; recalculation first gives them real values to rewrite from.
+        data = recalculated
     try:
         return fill_merged_cells_xlsx(data, percent_as_text=percent_as_text)
     except TypeError:
