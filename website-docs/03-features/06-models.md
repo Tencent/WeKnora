@@ -325,6 +325,7 @@ WeMM 的模板已经包含所需特殊 token，保留 vLLM 的 `add_special_toke
 | OpenRouter | `openrouter` | ✓ | ✓ | ✓ | ✓ | ✓ |
 | LiteLLM | `litellm` | ✓ | ✓ | ✓ | ✓ | ✓ |
 | Requesty | `requesty` | ✓ | ✓ | | ✓ | ✓ |
+| WorldRouter | `worldrouter` | ✓ | | | | |
 | Runcrate | `runcrate` | ✓ | ✓ | | ✓ | |
 | Jina | `jina` | | ✓ | ✓ | | |
 | NVIDIA | `nvidia` | ✓ | ✓ | ✓ | ✓ | |
@@ -388,6 +389,13 @@ Runcrate 是提供 OpenAI 兼容推理 API 的 GPU 云，默认地址为 `https:
 
 思考强度通过 `reasoning_effort` 发送，关闭思考时发送 `none`；GLM-5.3、GLM-5.3 Flash、
 Qwen3.8 Flash 和 gpt-oss 120B 的思考无法关闭，目录中不提供「关闭」档位。
+
+### WorldRouter
+
+WorldRouter 提供 OpenAI 兼容的对话 API。添加对话模型时，选择 WorldRouter，
+在 [WorldRouter 控制台](https://www.worldrouter.ai/dashboard/api-keys) 创建并填写 API Key。
+默认地址为 `https://inference-api.worldrouter.ai/v1`，模型 ID 如
+`claude-sonnet-5-5` 或 `deepseek-v4-flash`。
 
 ## 设置空间默认模型 {#workspace-defaults}
 
