@@ -45,6 +45,8 @@ func TestCodeBlockKeepsEmbeddedMarkdownFences(t *testing.T) {
 		"```markdown\n# literal heading\n```",
 		"````\n# literal heading\n````",
 		"before\n```\n# literal heading\nafter",
+		"value = \"\"\"first\n\n\nlast\"\"\"",
+		"first\n\n\n\nlast",
 	} {
 		t.Run(code, func(t *testing.T) {
 			block := makeBlock(t, "code", map[string]interface{}{
