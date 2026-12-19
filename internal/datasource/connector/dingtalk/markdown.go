@@ -346,6 +346,7 @@ func writeListItem(builder *strings.Builder, indent string, marker string, text 
 	continuation := strings.Repeat(" ", len(indent)+len(marker))
 	for _, line := range lines[1:] {
 		if line = strings.TrimRight(line, " \t"); line == "" {
+			builder.WriteByte('\n')
 			continue
 		}
 		builder.WriteString(continuation)
