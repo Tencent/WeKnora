@@ -147,7 +147,7 @@
           <div v-if="!loading && !searchFailures.length && !hasAnyResults && hasSearched" class="cmdk__empty">
             <p>{{ t('commandPalette.empty.noResults') }}</p>
             <div class="cmdk__empty-actions">
-              <t-button theme="primary" variant="outline" size="small" @click="askAi">
+              <t-button v-if="chatEnabled" theme="primary" variant="outline" size="small" @click="askAi">
                 <template #icon><t-icon name="chat" size="14px" /></template>
                 {{ t('commandPalette.empty.askAi') }}
               </t-button>
@@ -166,7 +166,7 @@
         <span class="cmdk__hotkey"><kbd>↵</kbd> {{ t('commandPalette.hotkey.enter') }}</span>
         <span class="cmdk__hotkey"><kbd>⌘</kbd><kbd>1</kbd>-<kbd>9</kbd> {{ t('commandPalette.hotkey.cmdNumber')
           }}</span>
-        <span class="cmdk__hotkey"><kbd>⌘</kbd><kbd>↵</kbd> {{ t('commandPalette.hotkey.cmdEnter') }}</span>
+        <span v-if="chatEnabled" class="cmdk__hotkey"><kbd>⌘</kbd><kbd>↵</kbd> {{ t('commandPalette.hotkey.cmdEnter') }}</span>
         <span class="cmdk__hotkey"><kbd>Esc</kbd> {{ t('commandPalette.hotkey.esc') }}</span>
       </div>
     </div>
@@ -205,6 +205,7 @@ const router = useRouter()
 const commandPaletteStore = useCommandPaletteStore()
 const authStore = useAuthStore()
 const deploymentCapabilities = useDeploymentCapabilitiesStore()
+const chatEnabled = computed(() => deploymentCapabilities.isSupported('chat'))
 const { open, initialQuery, recentQueries } = storeToRefs(commandPaletteStore)
 const { startChat } = useStartChat()
 
@@ -227,6 +228,7 @@ const {
 } = useCmdkSearch({
   enabled: () => open.value,
   lockedKbIds: () => (activeKbScope.value ? [activeKbScope.value.id] : []),
+  chatEnabled: () => chatEnabled.value,
   agentsEnabled: () => deploymentCapabilities.isSupported('agents'),
 })
 
@@ -285,6 +287,7 @@ const allCommands = computed(() => {
     close: () => commandPaletteStore.closePalette(),
   })
   return cmds.filter((command) => {
+    if (['new-chat', 'open-assistant', 'open-product-tour'].includes(command.id)) return chatEnabled.value
     if (command.id === 'open-agents') {
       return deploymentCapabilities.isSupported('agents')
     }
@@ -364,7 +367,7 @@ const flatItems = computed<FlatItem[]>(() => {
         out.push({
           key: `chunk:${item.chunk.id}`,
           group: g,
-          run: (ev) => (ev?.cmd ? cmdEnterChunk(item) : openChunk(item)),
+          run: (ev) => (ev?.cmd && chatEnabled.value ? cmdEnterChunk(item) : openChunk(item)),
         })
       })
     } else if (g === 'messages') {

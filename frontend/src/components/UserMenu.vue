@@ -25,7 +25,7 @@
           </template>
         </div>
     </div>
-    <GlobalInvitationBell v-if="!uiStore.sidebarCollapsed" v-slot="{ count, open }">
+    <GlobalInvitationBell v-if="!uiStore.sidebarCollapsed" :activity-enabled="deploymentCapabilities.isSupported('chat')" v-slot="{ count, open }">
       <t-tooltip :content="t('notifications.title')" placement="top">
         <button type="button" class="user-notify" :class="{ 'is-open': open }"
           :aria-label="t('notifications.title')" @click.stop>
@@ -36,7 +36,7 @@
       </t-tooltip>
     </GlobalInvitationBell>
     </div>
-    <GlobalInvitationBell v-if="uiStore.sidebarCollapsed" v-slot="{ count, open }">
+    <GlobalInvitationBell v-if="uiStore.sidebarCollapsed" :activity-enabled="deploymentCapabilities.isSupported('chat')" v-slot="{ count, open }">
       <t-tooltip :content="t('notifications.title')" placement="right">
         <button type="button" class="user-notify" :class="{ 'is-open': open }"
           :aria-label="t('notifications.title')" @click.stop>
@@ -223,6 +223,7 @@ import { MessagePlugin } from 'tdesign-vue-next'
 import { logout as logoutApi } from '@/api/auth'
 import { useI18n } from 'vue-i18n'
 import CreateTenantDialog from '@/components/CreateTenantDialog.vue'
+import { useDeploymentCapabilitiesStore } from '@/stores/deploymentCapabilities'
 import GlobalInvitationBell from '@/components/GlobalInvitationBell.vue'
 import {
   navigateAfterTenantSwitch,
@@ -238,6 +239,7 @@ import { docsUrl } from '@/utils/docsUrl'
 const { t } = useI18n()
 
 const router = useRouter()
+const deploymentCapabilities = useDeploymentCapabilitiesStore()
 const uiStore = useUIStore()
 const authStore = useAuthStore()
 const { formatRole, roleIcon } = useRoleLabel()
