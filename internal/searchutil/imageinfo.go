@@ -4,7 +4,9 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"maps"
 	"regexp"
+	"slices"
 	"sort"
 	"strings"
 
@@ -346,35 +348,42 @@ func imageInfoSortKey(info types.ImageInfo) string {
 	return info.OriginalURL
 }
 
-// MergeImageInfoJSON combines per-chunk image_info JSON strings (from
-// CollectImageInfoByChunkIDs) into a single JSON array, deduplicating by URL.
+// MergeImageInfoJSON combines per-chunk image_info into one JSON array. For
+// each URL, keep the first non-empty OCR text and caption in chunk ID order.
 func MergeImageInfoJSON(perChunk map[string]string) string {
 	if len(perChunk) == 0 {
 		return ""
 	}
-	seen := make(map[string]bool)
+	indexByURL := make(map[string]int)
 	var all []types.ImageInfo
-	for _, raw := range perChunk {
+	for _, chunkID := range slices.Sorted(maps.Keys(perChunk)) {
 		var infos []types.ImageInfo
-		if err := json.Unmarshal([]byte(raw), &infos); err != nil {
+		if err := json.Unmarshal([]byte(perChunk[chunkID]), &infos); err != nil {
 			continue
 		}
 		for _, info := range infos {
-			key := info.URL
+			key := imageInfoSortKey(info)
 			if key == "" {
-				key = info.OriginalURL
+				continue
 			}
-			if key != "" && !seen[key] {
-				seen[key] = true
-				all = append(all, info)
+			if index, exists := indexByURL[key]; exists {
+				image := &all[index]
+				if image.OCRText == "" {
+					image.OCRText = info.OCRText
+				}
+				if image.Caption == "" {
+					image.Caption = info.Caption
+				}
+				continue
 			}
+			indexByURL[key] = len(all)
+			all = append(all, info)
 		}
 	}
 	if len(all) == 0 {
 		return ""
 	}
-	// perChunk is a map, so append order is random; sort so the merged JSON
-	// is byte-identical for the same set of images on every call.
+	// Keep the output array ordered by URL.
 	sort.Slice(all, func(i, j int) bool {
 		return imageInfoSortKey(all[i]) < imageInfoSortKey(all[j])
 	})

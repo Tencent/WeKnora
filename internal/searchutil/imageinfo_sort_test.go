@@ -50,3 +50,27 @@ func TestCollectImageInfoByChunkIDs_MergedOrderIsDeterministic(t *testing.T) {
 		}
 	}
 }
+
+// Duplicate URLs can have complementary evidence from different text chunks.
+func TestMergeImageInfoJSONPreservesRepeatedImageEvidence(t *testing.T) {
+	perChunk := map[string]string{
+		"chunk-a": imageInfoJSON(t, types.ImageInfo{
+			URL: "image.png", OCRText: "Serial number 42",
+		}),
+		"chunk-b": imageInfoJSON(t, types.ImageInfo{
+			URL: "image.png", Caption: "A device label",
+		}),
+		"chunk-c": imageInfoJSON(t, types.ImageInfo{
+			URL: "image.png", Caption: "Another description of the label",
+		}),
+	}
+	want := imageInfoJSON(t, types.ImageInfo{
+		URL: "image.png", OCRText: "Serial number 42", Caption: "A device label",
+	})
+
+	for i := 0; i < 50; i++ {
+		if got := MergeImageInfoJSON(perChunk); got != want {
+			t.Fatalf("call %d: got %s, want %s", i, got, want)
+		}
+	}
+}
