@@ -1823,11 +1823,10 @@ func (s *Service) HandleMessage(ctx context.Context, msg *IncomingMessage, chann
 	}
 	// Unrecognised slash-word: show help hint instead of sending to QA.
 	if LooksLikeCommand(msg.Content) {
-		_ = adapter.SendReply(ctx, msg, &ReplyMessage{
+		return adapter.SendReply(ctx, msg, &ReplyMessage{
 			Content: "未知指令，发送 `/help` 查看所有可用指令。",
 			IsFinal: true,
 		})
-		return nil
 	}
 
 	// 4. Get the WeKnora session
@@ -2205,20 +2204,24 @@ func (s *Service) handleCommand(
 
 	// Send the command reply, respecting the configured output mode.
 	sent := false
+	var streamErr error
 	if channel.OutputMode != "full" {
 		if streamer, ok := adapter.(StreamSender); ok {
-			if err := s.sendStreamReply(ctx, msg, streamer, result.Content); err != nil {
-				logger.Warnf(ctx, "[IM] Stream reply for command /%s failed, falling back: %v", cmd.Name(), err)
+			streamErr = s.sendStreamReply(ctx, msg, streamer, result.Content)
+			if streamErr != nil {
+				logger.Warnf(ctx, "[IM] Stream reply for command /%s failed, falling back: %v", cmd.Name(), streamErr)
 			} else {
 				sent = true
 			}
 		}
 	}
 	if !sent {
-		_ = adapter.SendReply(ctx, msg, &ReplyMessage{
+		if err := adapter.SendReply(ctx, msg, &ReplyMessage{
 			Content: result.Content,
 			IsFinal: true,
-		})
+		}); err != nil {
+			return fmt.Errorf("send /%s reply: %w", cmd.Name(), errors.Join(streamErr, err))
+		}
 	}
 
 	logger.Infof(ctx, "[IM] Command /%s executed: channel=%s user=%s action=%d",
