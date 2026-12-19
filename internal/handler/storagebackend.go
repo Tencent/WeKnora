@@ -2,6 +2,7 @@ package handler
 
 import (
 	"errors"
+	"io"
 	"net/http"
 
 	apperrors "github.com/Tencent/WeKnora/internal/errors"
@@ -37,6 +38,10 @@ type storageBackendRequest struct {
 	Provider string                     `json:"provider" binding:"required"`
 	Config   types.StorageBackendConfig `json:"config"`
 	Status   string                     `json:"status,omitempty"`
+}
+
+type storageBackendConnectionTestRequest struct {
+	Config *types.StorageBackendConfig `json:"config,omitempty"`
 }
 
 func storageTenantID(c *gin.Context) uint64 { return c.GetUint64(types.TenantIDContextKey.String()) }
@@ -232,17 +237,27 @@ func (h *StorageBackendHandler) TestRaw(c *gin.Context) {
 
 // TestByID godoc
 // @Summary      Test storage backend by ID
-// @Description  Test connectivity of an existing saved storage backend using its stored credentials. Returns success=false with a sanitized error message on failure (the HTTP status stays 200).
+// @Description  Test a saved backend, optionally using unsaved config with masked credentials preserved.
+// @Description  The storage destination cannot change and nothing is persisted.
+// @Description  Connection failures return success=false with a sanitized error.
 // @Tags         StorageBackend
+// @Accept       json
 // @Produce      json
 // @Param        id   path      string  true  "Storage backend ID"
+// @Param        request body storageBackendConnectionTestRequest false "Optional edited configuration"
 // @Success      200  {object}  handler.SuccessErrorResponse   "Connectivity test result (success, error)"
+// @Failure      400  {object}  apperrors.AppError          "Invalid config or changed storage destination"
 // @Failure      401  {object}  map[string]interface{}   "Unauthorized"
 // @Failure      404  {object}  apperrors.AppError          "Storage backend not found"
 // @Security     Bearer
 // @Security     ApiKeyAuth
 // @Router       /storage-backends/{id}/test [post]
 func (h *StorageBackendHandler) TestByID(c *gin.Context) {
+	var req storageBackendConnectionTestRequest
+	if err := c.ShouldBindJSON(&req); err != nil && !errors.Is(err, io.EOF) {
+		_ = c.Error(apperrors.NewBadRequestError(err.Error()))
+		return
+	}
 	backend, err := h.repo.GetByID(c.Request.Context(), storageTenantID(c), c.Param("id"))
 	if err != nil {
 		c.Error(err)
@@ -251,6 +266,15 @@ func (h *StorageBackendHandler) TestByID(c *gin.Context) {
 	if backend == nil {
 		c.Error(apperrors.NewNotFoundError("storage backend not found"))
 		return
+	}
+	if req.Config != nil {
+		if req.Config.LocationKey(backend.Provider) != backend.Config.LocationKey(backend.Provider) {
+			_ = c.Error(apperrors.NewBadRequestError("storage destination cannot change during a connection test"))
+			return
+		}
+		candidate := *backend
+		candidate.Config = req.Config.MergeSecrets(backend.Config)
+		backend = &candidate
 	}
 	if err := h.service.Test(c.Request.Context(), backend); err != nil {
 		c.JSON(http.StatusOK, gin.H{"success": false, "error": storageTestErrorMessage(err)})
