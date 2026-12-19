@@ -387,6 +387,47 @@ func TestCopyServiceResumesReservedTargetAndRequiresTransferGrant(t *testing.T) 
 	require.ErrorIs(t, err, access.ErrForbidden)
 }
 
+// A copy that creates its destination must index and process documents the
+// way the source does. The settings below used to be left out, so the copy
+// came up with the default strategy and every feature switched off.
+func TestCopyServiceCarriesIndexingStrategyAndFeatureSettings(t *testing.T) {
+	repo := newFakeKBRepo()
+	source := &types.KnowledgeBase{
+		ID: "src", TenantID: 1, Type: types.KnowledgeBaseTypeDocument,
+		IndexingStrategy: types.IndexingStrategy{KeywordEnabled: true, WikiEnabled: true, GraphEnabled: true},
+		ASRConfig:        types.ASRConfig{Enabled: true, ModelID: "asr-1", Language: "zh"},
+		ExtractConfig: &types.ExtractConfig{
+			Enabled: true, Text: "extract entities", Tags: []string{"product"},
+			Nodes: []*types.GraphNode{{Name: "Product"}},
+		},
+		WikiConfig:               &types.WikiConfig{SynthesisModelID: "wiki-llm", MaxPagesPerIngest: 12},
+		QuestionGenerationConfig: &types.QuestionGenerationConfig{Enabled: true, QuestionCount: 5},
+		AutoTagConfig:            &types.AutoTagConfig{Enabled: true, MaxTags: 3},
+	}
+	repo.rows["src"] = source
+	svc := newPR3KBService(repo, &fakeRegistry{}, &fakeOwnership{})
+	ctx, err := access.WithKBTransferTask(
+		context.Background(),
+		source,
+		&types.KnowledgeBase{ID: "copy", TenantID: 1},
+		1,
+		access.KBTransferClone,
+		"task",
+		true,
+	)
+	require.NoError(t, err)
+
+	_, target, err := svc.CopyKnowledgeBase(ctx, "src", "copy")
+	require.NoError(t, err)
+	require.Equal(t, source.IndexingStrategy, target.IndexingStrategy)
+	require.Equal(t, source.ASRConfig, target.ASRConfig)
+	require.Equal(t, source.ExtractConfig, target.ExtractConfig)
+	require.Equal(t, source.WikiConfig, target.WikiConfig)
+	require.Equal(t, source.QuestionGenerationConfig, target.QuestionGenerationConfig)
+	require.Equal(t, source.AutoTagConfig, target.AutoTagConfig)
+	require.NotSame(t, source.ExtractConfig, target.ExtractConfig, "the copy must own its settings")
+}
+
 func TestProcessingCannotEnterClaimedMoveBeforeKBBindingChanges(t *testing.T) {
 	f := transferFixture(t, access.KBTransferMove)
 	row, err := f.repo.GetKnowledgeByID(f.ctx, 7, "doc")
