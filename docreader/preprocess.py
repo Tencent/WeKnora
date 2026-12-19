@@ -4,11 +4,12 @@ The gRPC handler never runs native OCR itself. A busy pool declines immediately,
 and an expired/cancelled request kills its worker before returning the slot.
 """
 
+import hmac
 import json
 import logging
 import os
-from pathlib import Path
 import queue
+import secrets
 import select
 import socket
 import struct
@@ -17,6 +18,7 @@ import sys
 import threading
 import time
 from dataclasses import asdict, dataclass
+from pathlib import Path
 
 from docreader.proto.docreader_pb2 import PreprocessImageResponse
 
@@ -104,19 +106,97 @@ class _Channel:
         return bytes(data)
 
 
+def _connect_channel(target):
+    if target.startswith("tcp:"):
+        _, port, token = target.split(":")
+        deadline = time.monotonic() + 10
+        while True:
+            try:
+                raw = socket.create_connection(("127.0.0.1", int(port)), timeout=1)
+                raw.sendall(f"{token} {os.getpid()}\n".encode("ascii"))
+                raw.settimeout(10)
+                acknowledgement = b""
+                while not acknowledgement.endswith(b"\n") and len(acknowledgement) < 32:
+                    part = raw.recv(32 - len(acknowledgement))
+                    if not part:
+                        break
+                    acknowledgement += part
+                if acknowledgement != b"ok\n":
+                    raise OSError("Preprocessing worker handshake was rejected")
+                raw.settimeout(None)
+                return _Channel(raw)
+            except OSError:
+                if time.monotonic() >= deadline:
+                    raise
+                time.sleep(POLL_SECONDS)
+    return _Channel(socket.socket(fileno=int(target)))
+
+
 class _Worker:
-    def __init__(self, process, connection):
+    def __init__(self, process, connection, supervised_pid=None):
         self.process = process
         self.connection = connection
+        self.supervised_pid = process.pid if supervised_pid is None else supervised_pid
         self.ready = False
         self.lock = threading.Lock()
 
     def stop(self):
         with self.lock:
-            if self.process.poll() is None:
+            if os.name == "nt" and self.supervised_pid != self.process.pid:
+                _terminate_windows_process(self.supervised_pid)
+            elif self.process.poll() is None:
                 self.process.kill()
-            self.process.wait(timeout=2)
+            if self.process.poll() is None:
+                self.process.wait(timeout=2)
             self.connection.close()
+
+
+def _windows_process_handle(pid, access):
+    import ctypes
+    from ctypes import wintypes
+
+    kernel32 = ctypes.WinDLL("kernel32", use_last_error=True)
+    kernel32.OpenProcess.argtypes = (wintypes.DWORD, wintypes.BOOL, wintypes.DWORD)
+    kernel32.OpenProcess.restype = wintypes.HANDLE
+    kernel32.CloseHandle.argtypes = (wintypes.HANDLE,)
+    kernel32.CloseHandle.restype = wintypes.BOOL
+    kernel32.GetExitCodeProcess.argtypes = (
+        wintypes.HANDLE,
+        ctypes.POINTER(wintypes.DWORD),
+    )
+    kernel32.GetExitCodeProcess.restype = wintypes.BOOL
+    kernel32.TerminateProcess.argtypes = (wintypes.HANDLE, wintypes.UINT)
+    kernel32.TerminateProcess.restype = wintypes.BOOL
+    kernel32.WaitForSingleObject.argtypes = (wintypes.HANDLE, wintypes.DWORD)
+    kernel32.WaitForSingleObject.restype = wintypes.DWORD
+    return kernel32, kernel32.OpenProcess(access, False, pid)
+
+
+def _windows_process_alive(pid):
+    import ctypes
+    from ctypes import wintypes
+
+    kernel32, handle = _windows_process_handle(pid, 0x00100000 | 0x1000)
+    if not handle:
+        return False
+    try:
+        exit_code = wintypes.DWORD()
+        if not kernel32.GetExitCodeProcess(handle, ctypes.byref(exit_code)):
+            return False
+        return exit_code.value == 259
+    finally:
+        kernel32.CloseHandle(handle)
+
+
+def _terminate_windows_process(pid):
+    kernel32, handle = _windows_process_handle(pid, 0x00100000 | 0x0001)
+    if not handle:
+        return
+    try:
+        kernel32.TerminateProcess(handle, 1)
+        kernel32.WaitForSingleObject(handle, 2000)
+    finally:
+        kernel32.CloseHandle(handle)
 
 
 def _resident_bytes(pid):
@@ -131,6 +211,48 @@ def _resident_bytes(pid):
             capture_output=True, text=True, timeout=0.5, check=True,
         )
         return int(result.stdout.strip()) * 1024
+    if os.name == "nt":
+        import ctypes
+        from ctypes import wintypes
+
+        class ProcessMemoryCounters(ctypes.Structure):
+            _fields_ = [
+                ("cb", wintypes.DWORD),
+                ("PageFaultCount", wintypes.DWORD),
+                ("PeakWorkingSetSize", ctypes.c_size_t),
+                ("WorkingSetSize", ctypes.c_size_t),
+                ("QuotaPeakPagedPoolUsage", ctypes.c_size_t),
+                ("QuotaPagedPoolUsage", ctypes.c_size_t),
+                ("QuotaPeakNonPagedPoolUsage", ctypes.c_size_t),
+                ("QuotaNonPagedPoolUsage", ctypes.c_size_t),
+                ("PagefileUsage", ctypes.c_size_t),
+                ("PeakPagefileUsage", ctypes.c_size_t),
+            ]
+
+        kernel32 = ctypes.WinDLL("kernel32", use_last_error=True)
+        psapi = ctypes.WinDLL("psapi", use_last_error=True)
+        kernel32.OpenProcess.argtypes = (wintypes.DWORD, wintypes.BOOL, wintypes.DWORD)
+        kernel32.OpenProcess.restype = wintypes.HANDLE
+        kernel32.CloseHandle.argtypes = (wintypes.HANDLE,)
+        kernel32.CloseHandle.restype = wintypes.BOOL
+        psapi.GetProcessMemoryInfo.argtypes = (
+            wintypes.HANDLE,
+            ctypes.POINTER(ProcessMemoryCounters),
+            wintypes.DWORD,
+        )
+        psapi.GetProcessMemoryInfo.restype = wintypes.BOOL
+
+        handle = kernel32.OpenProcess(0x1000 | 0x0010, False, pid)
+        if not handle:
+            raise ctypes.WinError(ctypes.get_last_error())
+        try:
+            counters = ProcessMemoryCounters()
+            counters.cb = ctypes.sizeof(counters)
+            if not psapi.GetProcessMemoryInfo(handle, ctypes.byref(counters), counters.cb):
+                raise ctypes.WinError(ctypes.get_last_error())
+            return int(counters.WorkingSetSize)
+        finally:
+            kernel32.CloseHandle(handle)
     raise OSError("Preprocessing memory supervision requires Linux or macOS")
 
 
@@ -146,6 +268,9 @@ class PreprocessRunner:
         self._workers = set()
 
     def _start_worker(self):
+        if os.name == "nt":
+            return self._start_worker_over_tcp()
+
         parent, child = socket.socketpair()
         env = os.environ.copy()
         # Set before Python imports numerical libraries in the child, without
@@ -173,6 +298,80 @@ class PreprocessRunner:
         finally:
             child.close()
 
+    def _start_worker_over_tcp(self):
+        listener = socket.socket(socket.AF_INET, socket.SOCK_STREAM)
+        listener.bind(("127.0.0.1", 0))
+        listener.listen(1)
+        listener.settimeout(POLL_SECONDS)
+        port = listener.getsockname()[1]
+        token = secrets.token_hex(32)
+        env = os.environ.copy()
+        for name in (
+            "OMP_NUM_THREADS",
+            "OPENBLAS_NUM_THREADS",
+            "MKL_NUM_THREADS",
+            "VECLIB_MAXIMUM_THREADS",
+            "NUMEXPR_NUM_THREADS",
+        ):
+            env[name] = str(self.limits.threads)
+        env["DOCREADER_PREPROCESS_THREADS"] = str(self.limits.threads)
+        process = None
+        try:
+            with self._lock:
+                if self._closed.is_set():
+                    raise _Stopped("cancelled")
+                process = subprocess.Popen(
+                    [
+                        sys.executable,
+                        "-m",
+                        self._worker_module,
+                        f"tcp:{port}:{token}",
+                        json.dumps(asdict(self.limits)),
+                        str(os.getpid()),
+                    ],
+                    env=env,
+                    cwd=Path(__file__).resolve().parent.parent,
+                )
+                deadline = time.monotonic() + self.limits.timeout_seconds
+                while True:
+                    if time.monotonic() >= deadline:
+                        raise TimeoutError("Preprocessing worker did not connect")
+                    try:
+                        connection, _ = listener.accept()
+                    except TimeoutError:
+                        continue
+                    connection.settimeout(1)
+                    try:
+                        greeting = bytearray()
+                        while b"\n" not in greeting and len(greeting) < 128:
+                            part = connection.recv(128 - len(greeting))
+                            if not part:
+                                break
+                            greeting.extend(part)
+                    except TimeoutError:
+                        greeting = bytearray()
+                    connection.settimeout(None)
+                    fields = greeting.rstrip(b"\r\n").decode("ascii", "replace").split()
+                    if len(fields) == 2 and hmac.compare_digest(fields[0], token):
+                        # Do not let the ready frame coalesce with the
+                        # authentication greeting in the same TCP read.
+                        connection.sendall(b"ok\n")
+                        worker = _Worker(
+                            process,
+                            _Channel(connection),
+                            supervised_pid=int(fields[1]),
+                        )
+                        self._workers.add(worker)
+                        return worker
+                    connection.close()
+        except BaseException:
+            if process is not None:
+                process.kill()
+                process.wait(timeout=2)
+            raise
+        finally:
+            listener.close()
+
     def _discard(self, worker):
         if worker is None:
             return True
@@ -195,10 +394,14 @@ class PreprocessRunner:
             raise _Stopped("cancelled")
 
     def _check_worker(self, worker):
-        if worker.process.poll() is not None:
+        if os.name == "nt":
+            alive = _windows_process_alive(worker.supervised_pid)
+        else:
+            alive = worker.process.poll() is None
+        if not alive:
             raise _Stopped("worker_failed")
         try:
-            rss = _resident_bytes(worker.process.pid)
+            rss = _resident_bytes(worker.supervised_pid)
         except (OSError, ValueError, subprocess.SubprocessError):
             # Fail closed if the worker cannot be supervised. A process that
             # exited between poll() and reading RSS is handled the same way.
@@ -245,6 +448,7 @@ class PreprocessRunner:
                 worker.ready = True
             worker.connection.send_bytes(image, check=check)
             response = PreprocessImageResponse.FromString(worker.connection.recv_bytes(check=check))
+            self._check_worker(worker)
             reusable = response.status not in ("memory_limit", "failed")
             return response
         except _Stopped as exc:

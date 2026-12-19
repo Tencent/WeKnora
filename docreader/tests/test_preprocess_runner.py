@@ -1,13 +1,13 @@
 import io
 import json
 import os
-from pathlib import Path
-import tempfile
 import sys
+import tempfile
 import threading
 import time
 import unittest
 from concurrent.futures import ThreadPoolExecutor
+from pathlib import Path
 from unittest.mock import patch
 
 import grpc
@@ -16,7 +16,8 @@ from PIL import Image
 
 from docreader.preprocess import MAX_IMAGE_BYTES, PreprocessLimits, PreprocessRunner
 from docreader.preprocess_worker import process_image
-from docreader.proto import docreader_pb2 as pb, docreader_pb2_grpc as rpc
+from docreader.proto import docreader_pb2 as pb
+from docreader.proto import docreader_pb2_grpc as rpc
 
 
 class RequestContext:
@@ -42,10 +43,34 @@ def wait_for(predicate, timeout=5):
 
 
 def process_gone(pid):
+    if os.name == "nt":
+        import ctypes
+        from ctypes import wintypes
+
+        kernel32 = ctypes.WinDLL("kernel32", use_last_error=True)
+        kernel32.OpenProcess.argtypes = (wintypes.DWORD, wintypes.BOOL, wintypes.DWORD)
+        kernel32.OpenProcess.restype = wintypes.HANDLE
+        kernel32.GetExitCodeProcess.argtypes = (
+            wintypes.HANDLE,
+            ctypes.POINTER(wintypes.DWORD),
+        )
+        kernel32.GetExitCodeProcess.restype = wintypes.BOOL
+        kernel32.CloseHandle.argtypes = (wintypes.HANDLE,)
+        kernel32.CloseHandle.restype = wintypes.BOOL
+        handle = kernel32.OpenProcess(0x00100000 | 0x1000, False, pid)
+        if not handle:
+            return True
+        try:
+            exit_code = wintypes.DWORD()
+            if not kernel32.GetExitCodeProcess(handle, ctypes.byref(exit_code)):
+                return True
+            return exit_code.value != 259
+        finally:
+            kernel32.CloseHandle(handle)
     try:
         os.kill(pid, 0)
         return False
-    except ProcessLookupError:
+    except OSError:
         return True
 
 
