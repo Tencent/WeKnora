@@ -38,8 +38,11 @@ func requireAgentToolListsUpgraded(t *testing.T, db *sql.DB, query string) {
 		require.NoError(t, json.Unmarshal([]byte(agentToolListRows[id]), &want), id)
 		require.JSONEq(t, string(want.AllowedTools), string(got.AllowedTools), "%s must be left as it is", id)
 	}
+	// Migration 35 freezes the defaults that existed when it was written.
+	// Later defaults must not silently grant tools to explicit lists.
+	legacyDefaults := []string{"search_knowledge", "read_document", "list_documents", "search_conversations"}
 	want := map[string][]string{
-		"reasoning-empty":   tools.DefaultAllowedTools(),
+		"reasoning-empty":   legacyDefaults,
 		"reasoning-null":    nil,
 		"reasoning-missing": nil,
 		"reasoning-picked":  {"thinking"},
@@ -55,6 +58,9 @@ func requireAgentToolListsUpgraded(t *testing.T, db *sql.DB, query string) {
 		require.Equal(t, expected, config.AllowedTools, id)
 		// The default tools still apply to the agents that never set a list.
 		before := tools.EffectiveAllowedTools(decodeAllowedTools(t, agentToolListRows[id]))
+		if id == "reasoning-empty" {
+			before = legacyDefaults
+		}
 		require.ElementsMatch(t, before, tools.EffectiveAllowedTools(config.AllowedTools),
 			"%s must keep its effective tools", id)
 	}
@@ -77,10 +83,14 @@ func decodeAllowedTools(t *testing.T, raw string) []string {
 
 func TestSQLiteMigrationsKeepAgentToolsWhenAnEmptyListMeansNone(t *testing.T) {
 	repoRoot := sqliteRepoRoot(t)
-	chdirAndRestore(t, copySQLiteMigrationsThrough(t, repoRoot, 34))
+	legacyRoot := copySQLiteMigrationsThrough(t, repoRoot, 34)
 	dbPath := filepath.Join(t.TempDir(), "upgrade-agent-tools.db")
 	opts := MigrationOptions{SQLiteDBPath: dbPath}
-	require.NoError(t, RunMigrationsWithOptions("sqlite3://unused", opts))
+	legacyOpts := MigrationOptions{
+		SQLiteDBPath:  dbPath,
+		MigrationsDir: filepath.Join(legacyRoot, "migrations", "sqlite"),
+	}
+	require.NoError(t, RunMigrationsWithOptions("sqlite3://unused", legacyOpts))
 	db := openSQLiteDB(t, dbPath)
 	for id, config := range agentToolListRows {
 		_, err := db.Exec(`INSERT INTO custom_agents (id, name, tenant_id, config) VALUES (?, ?, 1, ?)`,
@@ -88,7 +98,6 @@ func TestSQLiteMigrationsKeepAgentToolsWhenAnEmptyListMeansNone(t *testing.T) {
 		require.NoError(t, err)
 	}
 
-	chdirAndRestore(t, repoRoot)
 	require.NoError(t, RunMigrationsWithOptions("sqlite3://unused", opts))
 	requireAgentToolListsUpgraded(t, db, `SELECT config FROM custom_agents WHERE id = ?`)
 }

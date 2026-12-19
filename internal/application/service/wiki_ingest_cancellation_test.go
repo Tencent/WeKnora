@@ -163,6 +163,12 @@ func (wikiLookupEmptyChunks) ListChunksByKnowledgeID(context.Context, uint64, st
 	return nil, nil
 }
 
+func (wikiLookupEmptyChunks) ListChunksByKnowledgeIDAndTypes(
+	context.Context, uint64, string, []types.ChunkType,
+) ([]*types.Chunk, error) {
+	return nil, nil
+}
+
 func newWikiLookupRecoveryService(t *testing.T, kbID string, rdb *redis.Client) (*wikiIngestService, *gorm.DB) {
 	t.Helper()
 	db, err := gorm.Open(sqlite.Open(":memory:"), &gorm.Config{})
@@ -173,7 +179,7 @@ func newWikiLookupRecoveryService(t *testing.T, kbID string, rdb *redis.Client) 
 	t.Cleanup(func() { _ = sqlDB.Close() })
 	require.NoError(t, db.Exec(knowledgeTestDDL).Error)
 	require.NoError(t, db.Exec("ALTER TABLE knowledges ADD COLUMN processed_at DATETIME").Error)
-	require.NoError(t, db.AutoMigrate(&types.TaskPendingOp{}))
+	require.NoError(t, db.AutoMigrate(&types.TaskPendingOp{}, &types.KnowledgeProcessingSpan{}))
 	require.NoError(t, db.Exec("CREATE TABLE tenants (id INTEGER PRIMARY KEY, deleted_at DATETIME)").Error)
 	require.NoError(t, db.Exec("INSERT INTO tenants (id) VALUES (7)").Error)
 	repo := apprepo.NewKnowledgeRepository(db)

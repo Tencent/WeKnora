@@ -3,6 +3,7 @@ package chatpipeline
 import (
 	"context"
 	"fmt"
+	"strings"
 
 	"github.com/Tencent/WeKnora/internal/reranking"
 	"github.com/Tencent/WeKnora/internal/tracing/langfuse"
@@ -64,6 +65,18 @@ func (p *PluginRerank) OnEvent(ctx context.Context,
 		})
 		return next()
 	}
+	// A pure-image query carries no text to rerank with. Calling the model
+	// with an empty query only earns a vendor rejection — recorded as
+	// model_error with the vendor's complaint in the diagnostics — before the
+	// retrieval order is returned anyway. The candidates and their image
+	// content stand on their own.
+	if strings.TrimSpace(chatManage.RewriteQuery) == "" {
+		diag.Outcome = types.RerankOutcomeNoQuery
+		pipelineWarn(ctx, "Rerank", "skip", map[string]interface{}{
+			"reason": "empty_query",
+		})
+		return next()
+	}
 	if chatManage.RerankModelID == "" {
 		diag.Outcome = types.RerankOutcomeNoModel
 		pipelineWarn(ctx, "Rerank", "skip", map[string]interface{}{
@@ -104,6 +117,7 @@ func (p *PluginRerank) OnEvent(ctx context.Context,
 	ctx = rerankCtx
 
 	logRerankInputScoreSample(ctx, chatManage.SearchResult)
+	p.skipDisabledGeneratedQuestions(ctx, chatManage.SearchResult)
 
 	opts := reranking.Options{
 		Threshold:        chatManage.RerankThreshold,
@@ -220,6 +234,26 @@ func buildRerankSpanOutput(res *reranking.Result, chatManage *types.ChatManage) 
 		out["model_scores_truncated"] = len(modelScores) - 50
 	}
 	return out
+}
+
+// skipDisabledGeneratedQuestions applies the live question-generation switch
+// to passages that were added after hybrid search, such as graph hits.
+func (p *PluginRerank) skipDisabledGeneratedQuestions(ctx context.Context, results []*types.SearchResult) {
+	if p.kbService == nil || len(results) == 0 {
+		return
+	}
+	ids := types.SearchResultKnowledgeBaseIDs(results)
+	if len(ids) == 0 {
+		return
+	}
+	kbs, err := p.kbService.GetKnowledgeBasesByIDsOnly(ctx, ids)
+	if err != nil {
+		pipelineWarn(ctx, "Rerank", "question_generation_lookup", map[string]interface{}{
+			"error": err.Error(),
+		})
+		return
+	}
+	types.ApplySkipGeneratedQuestions(results, types.QuestionGenerationOffIDs(kbs))
 }
 
 func logRerankInputScoreSample(ctx context.Context, results []*types.SearchResult) {

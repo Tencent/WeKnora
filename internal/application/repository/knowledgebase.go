@@ -132,7 +132,7 @@ func (r *knowledgeBaseRepository) SetUserKBPin(
 		TenantID: tenantID,
 		UserID:   userID,
 		KBID:     kbID,
-		PinnedAt: time.Now(),
+		PinnedAt: time.Now().UTC(),
 	}
 	if err := r.db.WithContext(ctx).
 		Where("tenant_id = ? AND user_id = ? AND kb_id = ?", tenantID, userID, kbID).
@@ -189,7 +189,7 @@ func (r *knowledgeBaseRepository) UpdateKnowledgeBaseGeneratedProfile(
 		Where("id = ?", id).
 		Updates(map[string]interface{}{
 			"generated_profile": value,
-			"updated_at":        time.Now(),
+			"updated_at":        time.Now().UTC(),
 		}).Error
 }
 
@@ -251,6 +251,7 @@ func (r *knowledgeBaseRepository) ListModelUsages(
 		Select(
 			"id", "name", "embedding_model_id", "summary_model_id",
 			"image_processing_config", "vlm_config", "asr_config", "wiki_config", "auto_tag_config",
+			"question_generation_config",
 		).
 		Where("tenant_id = ?", tenantID)
 	query = scopeKnowledgeBasesByModelID(query, modelID)

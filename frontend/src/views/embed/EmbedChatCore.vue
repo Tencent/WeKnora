@@ -52,7 +52,7 @@
           />
           <div v-if="session.role === 'user'" class="message-row">
             <EmbedUserMessage
-              :content="String(session.content || '')"
+              :content="stripHostContextFromQuery(String(session.content || ''))"
               :mentioned_items="asUnknownArray(session.mentioned_items)"
               :images="asEmbedImages(session.images)"
               :attachments="asEmbedAttachments(session.attachments)"
@@ -100,13 +100,21 @@
     </transition>
 
     <div class="embed-chat__input">
+      <PendingPromptDock
+        embedded-mode
+        :embed-channel-id="channelId"
+        :embed-token="token"
+        :embed-session-id="sessionId"
+        :embed-session-sig="sessionSig"
+        :embed-visitor-id="visitorId"
+      />
       <EmbedInputField
         :isReplying="isReplying"
         :show-web-search-toggle="showWebSearchToggle"
         v-model:web-search-enabled="webSearchEnabled"
         :show-file-upload-toggle="showFileUploadToggle"
         @send-msg="onSendMsg"
-        @stop-generation="handleStopGeneration"
+        @stop-generation="onStopGeneration"
       />
     </div>
     <ChatReferencesDrawer embedded-mode />
@@ -118,9 +126,9 @@ import { computed, onMounted, onUnmounted, ref, toRef, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import {
   ensureEmbedMessageSuggestions,
+  getEmbedMessageList,
   getEmbedMessageSuggestions,
   getEmbedSuggestedQuestions,
-  onEmbedHostOpenWithQuery,
   recordEmbedMessageSuggestionEvent,
   type SuggestedQuestion,
 } from '@/api/embed'
@@ -128,11 +136,16 @@ import EmbedInputField from '@/components/EmbedInputField.vue'
 import EmbedBotMessage from '@/views/embed/EmbedBotMessage.vue'
 import EmbedUserMessage from '@/views/embed/EmbedUserMessage.vue'
 import ChatReferencesDrawer from '@/components/ChatReferencesDrawer.vue'
+import PendingPromptDock from '@/views/chat/components/PendingPromptDock.vue'
+import { providePromptDock } from '@/composables/usePromptDock'
 import { provideChatReferencesDrawer } from '@/composables/useChatReferencesDrawer'
 import { useEmbedChatSession } from '@/composables/useEmbedChatSession'
+import type { PendingHostQuery } from '@/composables/useEmbedBridge'
+import { isAwaitingInput } from '@/composables/useChatStreamHandler'
 import FollowUpSuggestions from '@/components/chat/FollowUpSuggestions.vue'
 import MessageTimestamp from '@/components/chat/MessageTimestamp.vue'
 import { shouldShowConversationTimestamp } from '@/utils/messageTimestamp'
+import { stripHostContextFromQuery } from '@/utils/embedContext'
 import type { MessageSuggestionItem, MessageSuggestionSet } from '@/api/message-suggestion'
 
 provideChatReferencesDrawer()
@@ -156,11 +169,14 @@ const props = defineProps<{
   agentImageUploadEnabled?: boolean
   useSessionHeaderTitle?: boolean
   hostContext?: Record<string, unknown>
+  pendingQuery?: PendingHostQuery | null
 }>()
 
 const emit = defineEmits<{
   (e: 'session-title', title: string): void
   (e: 'messages-state', hasMessages: boolean): void
+  (e: 'consume-pending-query'): void
+  (e: 'clear-pending-queries'): void
 }>()
 
 const { t } = useI18n()
@@ -179,6 +195,7 @@ const loadFollowUpSuggestions = async (
   const messageId = String(message.id || message.assistant_message_id || '')
   const targetSessionId = props.sessionId
   if (!props.showSuggestedQuestions || !messageId || !targetSessionId || message.suggestionsDismissed) return
+  if (isAwaitingInput(message)) return
   message.suggestionLoading = true
   try {
     let response = ensure
@@ -271,6 +288,7 @@ const {
   scrollToBottom,
   onClickScrollToBottom,
   sendMsg,
+  reloadHistory,
   handleStopGeneration,
   setSuggestionAttribution,
 } = useEmbedChatSession({
@@ -278,7 +296,7 @@ const {
   sessionSig: sessionSigRef,
   visitorId: visitorIdRef,
   channelId: props.channelId,
-  token: props.token,
+  token: toRef(props, 'token'),
   agentId: props.agentId,
   kbIds: props.kbIds,
   allowWebSearch: props.allowWebSearch,
@@ -286,13 +304,12 @@ const {
   hostContext: hostContextRef,
   onMessagesChange: (has) => emit('messages-state', has),
   onSessionTitle: (title) => {
-    if (props.useSessionHeaderTitle) {
-      emit('session-title', title)
-    }
+    emit('session-title', title)
   },
   onTurnComplete: (message) => { void loadFollowUpSuggestions(message, true) },
   onMessagesLoaded: loadPersistedFollowUps,
 })
+providePromptDock(messagesList)
 
 const welcomeText = computed(() => props.welcomeMessage?.trim() || '')
 const hasWelcomeText = computed(() => welcomeText.value.length > 0)
@@ -330,11 +347,17 @@ const fetchSuggestedQuestions = async () => {
   }
 }
 
-const onSendMsg = (query: string, imageFiles: File[] = [], attachmentFiles: File[] = []) => {
+const onSendMsg = (
+  query: string,
+  imageFiles: File[] = [],
+  attachmentFiles: File[] = [],
+  onPrepared?: () => void,
+) => {
   void sendMsg(query, {
     webSearchEnabled: webSearchEnabled.value,
     imageFiles,
     attachmentFiles,
+    onPrepared,
   })
 }
 
@@ -375,18 +398,69 @@ const dismissFollowUps = (message: Record<string, unknown>, set: MessageSuggesti
   recordFollowUpEvent(set, 'dismiss')
 }
 
-let removeOpenQueryListener: (() => void) | null = null
+const onStopGeneration = () => {
+  emit('clear-pending-queries')
+  handleStopGeneration()
+}
+
+const isMounted = ref(false)
+const hasAwaitingInput = computed(() =>
+  messagesList.some((msg) => msg.role === 'assistant' && isAwaitingInput(msg)),
+)
+let awaitingRecheckFor: PendingHostQuery | null = null
+
+const recheckAwaitingInputStatus = async (pending: PendingHostQuery) => {
+  const awaitingMsg = messagesList.find((msg) => msg.role === 'assistant' && isAwaitingInput(msg))
+  const awaitingId = String(awaitingMsg?.id || '')
+  const targetSessionId = props.sessionId
+  if (!awaitingId || !targetSessionId) return
+  try {
+    const res = await getEmbedMessageList(
+      props.channelId, props.token, targetSessionId, 20, undefined, props.sessionSig,
+    )
+    if (props.sessionId !== targetSessionId || props.pendingQuery !== pending) return
+    const batch = res?.data as Record<string, unknown>[] | undefined
+    const latest = batch?.find((m) => String(m?.id || '') === awaitingId)
+    if (latest && !isAwaitingInput(latest)) {
+      reloadHistory()
+    }
+  } catch {
+    // Keep protecting the awaiting turn on transient errors.
+  }
+}
+
+watch(
+  () => [
+    props.pendingQuery,
+    isMounted.value,
+    historyLoading.value,
+    isReplying.value,
+    hasAwaitingInput.value,
+  ] as const,
+  ([pending, mounted, loadingHistory, replying, awaitingInput]) => {
+    if (!mounted || loadingHistory || replying || !pending) return
+    if (awaitingInput) {
+      if (awaitingRecheckFor !== pending) {
+        awaitingRecheckFor = pending
+        void recheckAwaitingInputStatus(pending)
+      }
+      return
+    }
+    awaitingRecheckFor = null
+    const text = (pending.query || '').trim()
+    emit('consume-pending-query')
+    if (!text) return
+    void sendMsg(text, {
+      webSearchEnabled: webSearchEnabled.value,
+      hostContextOverride: pending.context,
+    })
+  },
+  { flush: 'post' },
+)
 
 onMounted(() => {
+  isMounted.value = true
   fetchSuggestedQuestions()
-  removeOpenQueryListener = onEmbedHostOpenWithQuery((query) => {
-    if (isReplying.value) return
-    void sendMsg(query, { webSearchEnabled: webSearchEnabled.value })
-  })
-})
-
-onUnmounted(() => {
-  removeOpenQueryListener?.()
 })
 
 watch(
@@ -548,6 +622,10 @@ watch(
   flex-shrink: 0;
   padding: 8px 16px 16px;
   box-sizing: border-box;
+}
+
+.embed-chat__input :deep(.prompt-dock) {
+  max-width: 800px;
 }
 
 .msg-skeleton-list {

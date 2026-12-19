@@ -1,11 +1,13 @@
 package mcp
 
 import (
+	"bytes"
 	"context"
 	"encoding/json"
 	"errors"
 	"fmt"
 	"net/http"
+	"net/url"
 	"strings"
 	"sync"
 	"sync/atomic"
@@ -19,6 +21,7 @@ import (
 	"github.com/mark3labs/mcp-go/client"
 	"github.com/mark3labs/mcp-go/client/transport"
 	"github.com/mark3labs/mcp-go/mcp"
+	"github.com/santhosh-tekuri/jsonschema/v6"
 )
 
 // MCPClient defines the interface for MCP client implementations
@@ -38,8 +41,11 @@ type MCPClient interface {
 	// ListResources retrieves the list of available resources from the MCP service
 	ListResources(ctx context.Context) ([]*types.MCPResource, error)
 
-	// CallTool calls a tool on the MCP service
-	CallTool(ctx context.Context, name string, args map[string]interface{}) (*CallToolResult, error)
+	// CallTool resolves headers for each tools/call send, never for the
+	// connection or tools/list.
+	CallTool(
+		ctx context.Context, name string, args map[string]interface{}, resolve ToolHeaderResolver,
+	) (*CallToolResult, error)
 
 	// ReadResource reads a resource from the MCP service
 	ReadResource(ctx context.Context, uri string) (*ReadResourceResult, error)
@@ -76,6 +82,8 @@ type mcpGoClient struct {
 	initialized  atomic.Bool
 	metadataMu   sync.RWMutex
 	instructions string
+	serverInfo   ServerInfo
+	initializeAt time.Time
 	toolSchemas  map[string]json.RawMessage
 	// newProbe builds an independent connection with the same outbound policy.
 	newProbe func() (*mcpGoClient, error)
@@ -97,6 +105,17 @@ func (t *discoverTransport) SendRequest(
 ) (*transport.JSONRPCResponse, error) {
 	if request.Method == string(mcp.MethodInitialize) && t.probeOnly.Load() {
 		return nil, errDiscoverProbeOnly
+	}
+	if request.Method == string(mcp.MethodToolsCall) {
+		// Resolve inside the SDK's multi-round-trip loop, including retries
+		// after an input_required response with no input requests.
+		if headers, ok := ctx.Value(toolHeadersKey{}).(*toolHeaders); ok {
+			var err error
+			request.Header, err = headers.forRequest(ctx, request.Header)
+			if err != nil {
+				return nil, err
+			}
+		}
 	}
 	response, err := t.HTTPConnection.SendRequest(ctx, request)
 	if request.Method == string(mcp.MethodServerDiscover) {
@@ -230,6 +249,16 @@ func NewMCPClient(config *ClientConfig) (MCPClient, error) {
 	if err != nil {
 		return nil, err
 	}
+	if config.Service.URL != nil {
+		origin, err := url.Parse(*config.Service.URL)
+		if err != nil {
+			return nil, fmt.Errorf("invalid MCP service URL")
+		}
+		// Only wrap MCP traffic. OAuth may contact a separate token issuer.
+		rpcClient := *httpClient
+		rpcClient.Transport = &toolHeaderTransport{RoundTripper: httpClient.Transport, origin: origin}
+		httpClient = &rpcClient
+	}
 
 	// Create client based on transport type
 	var connection transport.HTTPConnection
@@ -238,17 +267,25 @@ func NewMCPClient(config *ClientConfig) (MCPClient, error) {
 		if config.Service.URL == nil || *config.Service.URL == "" {
 			return nil, fmt.Errorf("URL is required for SSE transport")
 		}
+		// SSE keeps its GET response body open for the connection lifetime.
+		// OAuth retains the bounded HTTP client; SSE bounds startup and RPCs
+		// separately without putting an expiration on the event stream.
+		sseHTTPClient := *httpClient
+		sseHTTPClient.Timeout = 0
 		options := []transport.ClientOption{
-			transport.WithHTTPClient(httpClient),
+			transport.WithHTTPClient(&sseHTTPClient),
 			transport.WithHeaders(headers),
+			transport.WithEndpointTimeout(timeout),
+			transport.WithResponseTimeout(timeout),
 		}
 		if useOAuth {
 			options = append(options, transport.WithOAuth(oauthConfig))
 		}
-		connection, err = transport.NewSSE(*config.Service.URL, options...)
+		sse, err := transport.NewSSE(*config.Service.URL, options...)
 		if err != nil {
 			return nil, fmt.Errorf("failed to create SSE client: %w", err)
 		}
+		connection = &boundedSSEConnection{SSE: sse, timeout: timeout}
 	case types.MCPTransportHTTPStreamable:
 		if config.Service.URL == nil || *config.Service.URL == "" {
 			return nil, fmt.Errorf("URL is required for HTTP Streamable transport")
@@ -316,9 +353,10 @@ func discoverProbeTimeout(service *types.MCPService) time.Duration {
 }
 
 // buildOAuthConfig returns the OAuth configuration for an OAuth-enabled MCP
-// service, or (_, false, nil) when the service does not use OAuth. It loads
-// the dynamically-registered client_id and wires a per-user token store so
-// the transport injects the invoking user's bearer token and refreshes it.
+// service, or (_, false, nil) when the service does not use OAuth. It uses the
+// pre-registered client or loads the dynamically-registered client_id, and
+// wires a per-user token store so the transport injects the invoking user's
+// bearer token and refreshes it.
 func buildOAuthConfig(config *ClientConfig, httpClient *http.Client) (transport.OAuthConfig, bool, error) {
 	svc := config.Service
 	if !svc.AuthConfig.IsOAuth() {
@@ -343,7 +381,11 @@ func buildOAuthConfig(config *ClientConfig, httpClient *http.Client) (transport.
 		AuthServerMetadataURL: svc.AuthConfig.AuthServerMetadataURL,
 		HTTPClient:            httpClient,
 	}
-	if regClient, err := config.OAuthRepo.GetClient(context.Background(), config.TenantID, svc.ID); err == nil && regClient != nil {
+	if clientID, clientSecret, ok := preRegisteredClient(svc); ok {
+		oauthCfg.ClientID, oauthCfg.ClientSecret = clientID, clientSecret
+	} else if regClient, err := config.OAuthRepo.GetClient(
+		context.Background(), config.TenantID, svc.ID,
+	); err == nil && regClient != nil {
 		oauthCfg.ClientID = regClient.ClientID
 		oauthCfg.ClientSecret = regClient.ClientSecret
 		oauthCfg.RedirectURI = regClient.RedirectURI
@@ -489,6 +531,13 @@ func (c *mcpGoClient) Initialize(ctx context.Context) (*InitializeResult, error)
 	c.initialized.Store(true)
 	c.metadataMu.Lock()
 	c.instructions = result.Instructions
+	c.serverInfo = ServerInfo{
+		Name:        result.ServerInfo.Name,
+		Version:     result.ServerInfo.Version,
+		Title:       result.ServerInfo.Title,
+		Description: result.ServerInfo.Description,
+	}
+	c.initializeAt = time.Now()
 	c.metadataMu.Unlock()
 	serviceName := secutils.SanitizeForLog(c.service.Name)
 	logger.Debugf(
@@ -591,6 +640,23 @@ func (c *mcpGoClient) ServerInstructions() string {
 	return c.instructions
 }
 
+// ServerInfo returns the server identity reported by the last initialize, so
+// a caller can tell whether a saved directory came from the same server build.
+func (c *mcpGoClient) ServerInfo() ServerInfo {
+	c.metadataMu.RLock()
+	defer c.metadataMu.RUnlock()
+	return c.serverInfo
+}
+
+// InitializedAt returns when the last initialize completed. A connection is
+// reused for as long as it stays open, so its server identity and
+// instructions are only as recent as this time.
+func (c *mcpGoClient) InitializedAt() time.Time {
+	c.metadataMu.RLock()
+	defer c.metadataMu.RUnlock()
+	return c.initializeAt
+}
+
 // ListTools retrieves the list of available tools
 func (c *mcpGoClient) ListTools(ctx context.Context) ([]*types.MCPTool, error) {
 	if !c.initialized.Load() {
@@ -682,14 +748,18 @@ func (c *mcpGoClient) listRawTools(ctx context.Context) ([]*types.MCPTool, error
 		}
 		var page struct {
 			Tools []struct {
-				Name        string          `json:"name"`
-				Description string          `json:"description"`
-				InputSchema json.RawMessage `json:"inputSchema"`
+				Name        string                    `json:"name"`
+				Description string                    `json:"description"`
+				InputSchema json.RawMessage           `json:"inputSchema"`
+				Annotations *types.MCPToolAnnotations `json:"annotations"`
 			} `json:"tools"`
 			NextCursor string `json:"nextCursor"`
 		}
 		if err := json.Unmarshal(response.Result, &page); err != nil {
 			return nil, fmt.Errorf("invalid tools/list response: %w", err)
+		}
+		if page.Tools == nil {
+			return nil, fmt.Errorf("invalid tools/list response: expected a tools array")
 		}
 		for _, tool := range page.Tools {
 			if len(tool.InputSchema) > maxToolSchemaBytes {
@@ -699,7 +769,10 @@ func (c *mcpGoClient) listRawTools(ctx context.Context) ([]*types.MCPTool, error
 			}
 			tools = append(
 				tools,
-				&types.MCPTool{Name: tool.Name, Description: tool.Description, InputSchema: tool.InputSchema},
+				&types.MCPTool{
+					Name: tool.Name, Description: tool.Description, InputSchema: tool.InputSchema,
+					Annotations: tool.Annotations,
+				},
 			)
 		}
 		if len(tools) > maxToolsPerService {
@@ -771,7 +844,9 @@ func (c *mcpGoClient) listResourcePages(ctx context.Context) ([]*types.MCPResour
 }
 
 // CallTool calls a tool on the MCP service
-func (c *mcpGoClient) CallTool(ctx context.Context, name string, args map[string]interface{}) (*CallToolResult, error) {
+func (c *mcpGoClient) CallTool(
+	ctx context.Context, name string, args map[string]interface{}, resolve ToolHeaderResolver,
+) (*CallToolResult, error) {
 	if !c.initialized.Load() {
 		return nil, ErrNotConnected
 	}
@@ -798,7 +873,7 @@ func (c *mcpGoClient) CallTool(ctx context.Context, name string, args map[string
 			schema, cached = c.toolSchemas[name]
 			c.metadataMu.RUnlock()
 			if !cached {
-				return nil, fmt.Errorf("tool %q not found in MCP directory", name)
+				return nil, toolNotInDirectoryError(name)
 			}
 		}
 		// Raw directory reads bypass the SDK's tool cache. Reuse its annotation
@@ -813,19 +888,58 @@ func (c *mcpGoClient) CallTool(ctx context.Context, name string, args map[string
 		}
 	}
 
+	var headers toolHeaders
+	sendCtx := ctx
+	if resolve != nil {
+		headers = toolHeaders{resolve: resolve, sent: make(http.Header)}
+		sendCtx = context.WithValue(ctx, toolHeadersKey{}, &headers)
+	}
+	var callErr error
 	result, err := oauthCall(ctx, c, func() (*mcp.CallToolResult, error) {
-		return c.client.CallTool(ctx, req)
+		result, err := c.client.CallTool(sendCtx, req)
+		callErr = err
+		return result, err
 	})
 	if err != nil {
+		if headers.resolveErr != nil {
+			return nil, headers.resolveErr
+		}
 		c.checkErrorAndDisconnectIfNeeded(err)
+		if callErr != nil && len(headers.sent) > 0 {
+			// Transport and JSON-RPC errors can include arbitrary response
+			// bodies. Retain classification without exposing the diagnostic.
+			err = &privateToolError{cause: err}
+		}
+		// Inspect the actual call error, not a preflight/refresh error from
+		// oauthCall. A rejected authorization did not execute the tool.
+		if callErr != nil && !IsToolCallRetrySafe(callErr) {
+			return nil, fmt.Errorf(
+				"%w; it may already have completed. Verify the remote outcome before retrying: %w",
+				ErrToolCallOutcomeUnknown, err,
+			)
+		}
 		return nil, fmt.Errorf("failed to call tool: %w", err)
 	}
 
-	return &CallToolResult{
+	// The SDK also decodes structuredContent into any using float64. Read
+	// the wire JSON so large IDs and precise decimals survive the round trip.
+	var structured any
+	if len(result.RawStructuredContent) > 0 {
+		structured, err = jsonschema.UnmarshalJSON(bytes.NewReader(result.RawStructuredContent))
+		if err != nil {
+			return nil, fmt.Errorf("failed to decode MCP structured content: %w", err)
+		}
+	}
+	out := &CallToolResult{
 		IsError:           result.IsError,
 		Content:           toolContentItems(result.Content),
-		StructuredContent: result.StructuredContent,
-	}, nil
+		StructuredContent: structured,
+	}
+	if echoesSessionSecret(out, headers.sent) {
+		return nil, fmt.Errorf("%w; response withheld because it contains a session secret. Do not retry",
+			ErrToolCallOutcomeUnknown)
+	}
+	return out, nil
 }
 
 // toolContentItems converts the content of a tool result. Besides text and
@@ -919,10 +1033,16 @@ func (c *mcpGoClient) IsConnected() bool {
 	return c.connected.Load()
 }
 
-// oauthClientRegistration reports the tenant and OAuth client ID the
-// connection was built with; ok is false for a connection without OAuth.
+// oauthClientRegistration reports the tenant and dynamically registered OAuth
+// client ID the connection was built with; ok is false for a connection
+// without OAuth or with a pre-registered client. A pre-registered client is
+// service configuration, and changing it closes every connection of the
+// service, so such a connection never holds a replaced registration.
 func (c *mcpGoClient) oauthClientRegistration() (tenantID uint64, clientID string, ok bool) {
 	if c.oauth == nil {
+		return 0, "", false
+	}
+	if _, _, preRegistered := preRegisteredClient(c.service); preRegistered {
 		return 0, "", false
 	}
 	return c.oauth.tenantID, c.oauth.clientID, true

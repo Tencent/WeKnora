@@ -2,7 +2,9 @@ package retriever
 
 import (
 	"context"
+	"errors"
 	"fmt"
+	"net/http"
 	"regexp"
 	"slices"
 	"strings"
@@ -10,10 +12,12 @@ import (
 	"unicode/utf8"
 
 	"github.com/Tencent/WeKnora/internal/logger"
+	"github.com/Tencent/WeKnora/internal/models/api"
 	"github.com/Tencent/WeKnora/internal/models/embedding"
 	"github.com/Tencent/WeKnora/internal/models/utils"
 	"github.com/Tencent/WeKnora/internal/types"
 	"github.com/Tencent/WeKnora/internal/types/interfaces"
+	ollamaapi "github.com/ollama/ollama/api"
 	"golang.org/x/sync/errgroup"
 )
 
@@ -73,8 +77,17 @@ func (v *KeywordsVectorHybridRetrieveEngineService) Index(ctx context.Context,
 	params := make(map[string]any)
 	embeddingMap := make(map[string][]float32)
 	if slices.Contains(retrieverTypes, types.VectorRetrieverType) {
-		embedding, err := embedder.Embed(ctx, sanitizeForEmbedding(ctx, indexInfo.Content))
+		embeddingInput := sanitizeForEmbedding(ctx, indexInfo.Content)
+		if strings.TrimSpace(embeddingInput) == "" {
+			logger.Warnf(ctx, "skipping blank embedding input, source_id=%s chunk_id=%s",
+				indexInfo.SourceID, indexInfo.ChunkID)
+			return nil
+		}
+		embedding, err := embedder.Embed(ctx, embeddingInput)
 		if err != nil {
+			if isPermanentEmbeddingError(err) {
+				return fmt.Errorf("%w: %w", ErrPermanentEmbedding, err)
+			}
 			return err
 		}
 		embeddingMap[indexInfo.SourceID] = embedding
@@ -93,28 +106,63 @@ func (v *KeywordsVectorHybridRetrieveEngineService) BatchIndex(ctx context.Conte
 	}
 
 	if slices.Contains(retrieverTypes, types.VectorRetrieverType) {
-		var contentList []string
-		for _, indexInfo := range indexInfoList {
-			contentList = append(contentList, sanitizeForEmbedding(ctx, indexInfo.Content))
-		}
-		embeddings, err := batchEmbedWithBackoff(ctx, embedder, contentList)
-		if err != nil {
-			return err
+		const (
+			batchSize      = 40
+			maxConcurrency = 5
+			windowSize     = batchSize * maxConcurrency
+		)
+		// Image indexing supplies vectors in the original row order. Validate
+		// the full list before any writes, then give each window its own view;
+		// the same precomputed embedder may be shared by multiple engines.
+		precomputed, isPrecomputed := embedder.(*precomputedEmbedder)
+		if isPrecomputed {
+			if _, err := precomputed.take(len(indexInfoList)); err != nil {
+				return err
+			}
+		} else {
+			// A blank chunk would make the embedding provider reject the whole
+			// batch or return fewer vectors. Dropping them keeps the vector
+			// list aligned with indexInfoList; precomputed image vectors skip
+			// the filter because their rows are already paired with vectors.
+			indexInfoList = filterEmbeddable(ctx, indexInfoList)
+			if len(indexInfoList) == 0 {
+				return nil
+			}
 		}
 
-		batchSize := 40
-		chunks := utils.ChunkSlice(indexInfoList, batchSize)
-
-		// Use concurrent batch saving for better performance
-		// Limit concurrency to avoid overwhelming the backend
-		const maxConcurrency = 5
-		if len(chunks) <= maxConcurrency {
-			// For small number of batches, use simple concurrency
-			return v.concurrentBatchSave(ctx, chunks, embeddings, batchSize)
+		// Bound both embedding inputs and returned vectors, not just DB write
+		// concurrency. Finish saving a window before embedding the next one so
+		// text indexing does not retain every generated vector at once.
+		for start := 0; start < len(indexInfoList); start += windowSize {
+			if err := ctx.Err(); err != nil {
+				return err
+			}
+			end := min(start+windowSize, len(indexInfoList))
+			window := indexInfoList[start:end]
+			contentList := make([]string, len(window))
+			for i, indexInfo := range window {
+				contentList[i] = sanitizeForEmbedding(ctx, indexInfo.Content)
+			}
+			windowEmbedder := embedder
+			if isPrecomputed {
+				windowEmbedder = &precomputedEmbedder{
+					Embedder: precomputed.Embedder,
+					vectors:  precomputed.vectors[start:end],
+				}
+			}
+			embeddings, err := batchEmbedWithBackoff(ctx, windowEmbedder, contentList)
+			if err != nil {
+				return err
+			}
+			if len(embeddings) != len(window) {
+				return fmt.Errorf("embedding model returned %d embeddings for %d inputs", len(embeddings), len(window))
+			}
+			chunks := utils.ChunkSlice(window, batchSize)
+			if err := v.concurrentBatchSave(ctx, chunks, embeddings, batchSize); err != nil {
+				return err
+			}
 		}
-
-		// For large number of batches, use bounded concurrency
-		return v.boundedConcurrentBatchSave(ctx, chunks, embeddings, batchSize, maxConcurrency)
+		return nil
 	}
 
 	// For non-vector retrieval, use concurrent batch saving as well
@@ -124,6 +172,58 @@ func (v *KeywordsVectorHybridRetrieveEngineService) BatchIndex(ctx context.Conte
 		return v.concurrentBatchSaveNoEmbedding(ctx, chunks)
 	}
 	return v.boundedConcurrentBatchSaveNoEmbedding(ctx, chunks, maxConcurrency)
+}
+
+// filterEmbeddable drops chunks whose content is blank, because embedding
+// providers reject empty inputs or return fewer vectors for them, and one
+// blank chunk would fail the whole batch with an opaque write error. Blank
+// means whitespace-only text; a chunk that carried only an inline image
+// scrubs down to the "[image]" placeholder and is still embedded as text.
+func filterEmbeddable(ctx context.Context, indexInfoList []*types.IndexInfo) []*types.IndexInfo {
+	kept := make([]*types.IndexInfo, 0, len(indexInfoList))
+	for _, indexInfo := range indexInfoList {
+		if strings.TrimSpace(sanitizeForEmbedding(ctx, indexInfo.Content)) == "" {
+			logger.Debugf(ctx, "skipping blank embedding input, source_id=%s chunk_id=%s",
+				indexInfo.SourceID, indexInfo.ChunkID)
+			continue
+		}
+		kept = append(kept, indexInfo)
+	}
+	if dropped := len(indexInfoList) - len(kept); dropped > 0 {
+		logger.Warnf(ctx, "skipped %d/%d blank embedding inputs before batch embed", dropped, len(indexInfoList))
+	}
+	return kept
+}
+
+// ErrPermanentEmbedding indicates that the embedding provider rejected the
+// request with a non-retryable client error (HTTP 4xx other than 408/429).
+var ErrPermanentEmbedding = errors.New("embedding request failed permanently")
+
+func embeddingHTTPStatus(err error) (int, bool) {
+	var httpErr *api.HTTPError
+	if errors.As(err, &httpErr) && httpErr != nil {
+		return httpErr.StatusCode, true
+	}
+	var ollamaStatus ollamaapi.StatusError
+	if errors.As(err, &ollamaStatus) {
+		return ollamaStatus.StatusCode, true
+	}
+	var ollamaAuth ollamaapi.AuthorizationError
+	if errors.As(err, &ollamaAuth) {
+		return ollamaAuth.StatusCode, true
+	}
+	return 0, false
+}
+
+func isPermanentEmbeddingError(err error) bool {
+	statusCode, ok := embeddingHTTPStatus(err)
+	if !ok {
+		return false
+	}
+	return statusCode >= http.StatusBadRequest &&
+		statusCode < http.StatusInternalServerError &&
+		statusCode != http.StatusRequestTimeout &&
+		statusCode != http.StatusTooManyRequests
 }
 
 // batchEmbedWithBackoff calls BatchEmbedWithPool with exponential backoff on
@@ -139,6 +239,9 @@ func batchEmbedWithBackoff(ctx context.Context, embedder embedding.Embedder, con
 		embeddings, err = embedder.BatchEmbedWithPool(ctx, embedder, contentList)
 		if err == nil {
 			return embeddings, nil
+		}
+		if isPermanentEmbeddingError(err) {
+			return nil, fmt.Errorf("%w: %w", ErrPermanentEmbedding, err)
 		}
 		logger.Errorf(ctx, "BatchEmbedWithPool attempt %d/%d failed: %v", attempt+1, embedRetryAttempts, err)
 		if attempt+1 < embedRetryAttempts {
@@ -185,38 +288,6 @@ func (v *KeywordsVectorHybridRetrieveEngineService) concurrentBatchSave(
 	g, ctx := errgroup.WithContext(ctx)
 	for i, indexChunk := range chunks {
 		g.Go(func() error {
-			params := make(map[string]any)
-			embeddingMap := make(map[string][]float32)
-			for j, indexInfo := range indexChunk {
-				embeddingMap[indexInfo.SourceID] = embeddings[i*batchSize+j]
-			}
-			params["embedding"] = embeddingMap
-			return v.indexRepository.BatchSave(ctx, indexChunk, params)
-		})
-	}
-	return g.Wait()
-}
-
-// boundedConcurrentBatchSave saves batches with bounded concurrency using semaphore pattern
-func (v *KeywordsVectorHybridRetrieveEngineService) boundedConcurrentBatchSave(
-	ctx context.Context,
-	chunks [][]*types.IndexInfo,
-	embeddings [][]float32,
-	batchSize int,
-	maxConcurrency int,
-) error {
-	g, ctx := errgroup.WithContext(ctx)
-	sem := make(chan struct{}, maxConcurrency)
-
-	for i, indexChunk := range chunks {
-		g.Go(func() error {
-			select {
-			case sem <- struct{}{}:
-				defer func() { <-sem }()
-			case <-ctx.Done():
-				return ctx.Err()
-			}
-
 			params := make(map[string]any)
 			embeddingMap := make(map[string][]float32)
 			for j, indexInfo := range indexChunk {

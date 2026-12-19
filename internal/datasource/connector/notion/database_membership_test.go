@@ -24,6 +24,7 @@ func databaseMembershipCursor(recordIDs ...string) *types.SyncCursor {
 }
 
 func TestFetchIncrementalRebuildsUnchangedDatabaseWhenMembershipChanges(t *testing.T) {
+	allowNotionTestServer(t)
 	server := newWindowQueryServer(t, windowQueryFake{
 		searchResults: []interface{}{truncationDataSourceRow()},
 		rows:          createdTimeRows("r1"),
@@ -54,6 +55,7 @@ func TestFetchIncrementalRebuildsUnchangedDatabaseWhenMembershipChanges(t *testi
 }
 
 func TestFetchIncrementalDeletesAggregateForCompleteEmptyDatabase(t *testing.T) {
+	allowNotionTestServer(t)
 	server := newWindowQueryServer(t, windowQueryFake{
 		searchResults: []interface{}{truncationDataSourceRow()},
 	})
@@ -75,6 +77,7 @@ func TestFetchIncrementalDeletesAggregateForCompleteEmptyDatabase(t *testing.T) 
 }
 
 func TestFetchIncrementalDatabaseQueryFailureDoesNotAdvanceCursor(t *testing.T) {
+	allowNotionTestServer(t)
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Content-Type", "application/json")
 		switch {

@@ -3,6 +3,7 @@ package mcp
 import (
 	"context"
 	"fmt"
+	"net/http"
 	"net/url"
 	"os"
 	"strings"
@@ -59,24 +60,43 @@ func (m *OAuthManager) newHandler(
 	if err := ValidateServiceOutboundURLs(service); err != nil {
 		return nil, err
 	}
-	httpCfg := secutils.DefaultSSRFSafeHTTPClientConfig()
-	httpCfg.SameOriginRedirectsOnly = true
-	httpCfg.Timeout = 30 * time.Second
 	cfg := transport.OAuthConfig{
 		RedirectURI:           redirectURI,
 		Scopes:                service.AuthConfig.Scopes,
 		TokenStore:            newDBTokenStore(m.repo, tenantID, principal, service.ID),
 		PKCEEnabled:           true,
 		AuthServerMetadataURL: service.AuthConfig.AuthServerMetadataURL,
-		HTTPClient:            secutils.NewSSRFSafeHTTPClient(httpCfg),
+		HTTPClient:            newOAuthHTTPClient(),
 	}
-	if existing, err := m.repo.GetClient(ctx, tenantID, service.ID); err == nil && existing != nil {
+	if clientID, clientSecret, ok := preRegisteredClient(service); ok {
+		cfg.ClientID, cfg.ClientSecret = clientID, clientSecret
+	} else if existing, err := m.repo.GetClient(ctx, tenantID, service.ID); err == nil && existing != nil {
 		cfg.ClientID = existing.ClientID
 		cfg.ClientSecret = existing.ClientSecret
 	}
 	h := transport.NewOAuthHandler(cfg)
 	h.SetBaseURL(*service.URL)
 	return h, nil
+}
+
+// newOAuthHTTPClient builds the client for every request sent to an
+// authorization server: addresses are checked against SSRF rules when dialing
+// and only same-origin redirects are followed.
+func newOAuthHTTPClient() *http.Client {
+	httpCfg := secutils.DefaultSSRFSafeHTTPClientConfig()
+	httpCfg.SameOriginRedirectsOnly = true
+	httpCfg.Timeout = 30 * time.Second
+	return secutils.NewSSRFSafeHTTPClient(httpCfg)
+}
+
+// preRegisteredClient returns the OAuth client an administrator registered
+// with the authorization server in advance and set on the service. It takes
+// the place of dynamic client registration.
+func preRegisteredClient(service *types.MCPService) (clientID, clientSecret string, ok bool) {
+	if service == nil || service.AuthConfig == nil || service.AuthConfig.ClientID == "" {
+		return "", "", false
+	}
+	return service.AuthConfig.ClientID, service.AuthConfig.ClientSecret, true
 }
 
 // StartAuthorization performs discovery + (one-time) dynamic client
@@ -102,15 +122,39 @@ func (m *OAuthManager) StartAuthorization(
 	if err != nil {
 		return "", "", err
 	}
+	// Defense in depth: every caller reaches the registration through here, so
+	// the redirect is re-checked against this deployment before it can be
+	// persisted. Callers still validate first so they can answer with a 400.
+	redirectURI, err = ValidateRedirectURI(redirectURI, RedirectContext{Validated: true})
+	if err != nil {
+		return "", "", err
+	}
 
 	h, err := m.newHandler(ctx, service, tenantID, principal, redirectURI)
 	if err != nil {
 		return "", "", err
 	}
 
-	// Register a client dynamically if we don't have one yet for this service.
+	// Register a client dynamically if the service has no pre-registered client
+	// and we don't have one yet. A stored registration is shared by every user
+	// of the service, so its redirect_uri must describe a callback this server
+	// still owns. When it does not — a registration made before redirect_uri
+	// validation existed, or one poisoned by another caller — it is replaced
+	// instead of reused, or the next authorization would send other users'
+	// codes to that address.
 	existing, _ := m.repo.GetClient(ctx, tenantID, service.ID)
-	if existing == nil {
+	if existing != nil && !registrationRedirectOwned(existing.RedirectURI) {
+		logger.GetLogger(ctx).Warnf(
+			"MCP OAuth client registration replaced: service=%s stored_redirect_uri=%q request_redirect_uri=%q",
+			service.ID, secutils.SanitizeForLog(existing.RedirectURI),
+			secutils.SanitizeForLog(redirectURI),
+		)
+		if err := m.repo.DeleteClient(ctx, tenantID, service.ID); err != nil {
+			return "", "", fmt.Errorf("failed to replace stale OAuth client registration: %w", err)
+		}
+		existing = nil
+	}
+	if _, _, preRegistered := preRegisteredClient(service); !preRegistered && existing == nil {
 		if err := h.RegisterClient(ctx, clientRegistrationName); err != nil {
 			return "", "", fmt.Errorf("dynamic client registration failed: %w", err)
 		}

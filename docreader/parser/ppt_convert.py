@@ -4,11 +4,12 @@ from __future__ import annotations
 
 import logging
 import os
-import subprocess
 import tempfile
 import time
 from pathlib import Path
+
 from docreader.parser.excel_convert import find_soffice
+from docreader.parser.office_process import SandboxExecutor
 
 logger = logging.getLogger(__name__)
 
@@ -25,17 +26,19 @@ def is_zip_openxml(content: bytes) -> bool:
 
 
 def needs_ppt_to_pptx_conversion(content: bytes, file_type: str | None) -> bool:
-    """True when content is legacy .ppt (OLE), not modern .pptx (ZIP)."""
+    """True when content is legacy .ppt / Kingsoft .dps (OLE), not modern .pptx (ZIP)."""
     ext = (file_type or "").lstrip(".").lower()
-    if ext == "pptx" or is_zip_openxml(content):
+    if is_zip_openxml(content):
         return False
-    if ext == "ppt" or is_ole_compound(content):
-        return is_ole_compound(content) or ext == "ppt"
+    if ext in ("ppt", "dps") or is_ole_compound(content):
+        return is_ole_compound(content) or ext in ("ppt", "dps")
     return False
 
 
 def convert_ppt_to_pptx_bytes(content: bytes, suffix: str = ".ppt") -> bytes | None:
     """Convert legacy PowerPoint bytes to PPTX using LibreOffice, if available."""
+    if suffix not in (".ppt", ".dps") or not is_ole_compound(content):
+        return None
     soffice = find_soffice()
     if not soffice:
         return None
@@ -59,13 +62,13 @@ def convert_ppt_to_pptx_bytes(content: bytes, suffix: str = ".ppt") -> bytes | N
                 src,
             ]
             try:
-                result = subprocess.run(cmd, capture_output=True, timeout=120)
-            except (OSError, subprocess.TimeoutExpired) as exc:
+                _, stderr, returncode = SandboxExecutor(default_timeout=120).execute_in_sandbox(cmd)
+            except (OSError, RuntimeError) as exc:
                 logger.warning("LibreOffice PPT convert failed to start: %s", exc)
                 return None
 
-            if result.returncode != 0:
-                stderr = result.stderr.decode("utf-8", errors="ignore")
+            if returncode != 0:
+                stderr = stderr.decode("utf-8", errors="ignore")
                 logger.warning(
                     "LibreOffice PPT convert failed (attempt %s/%s): %s",
                     attempt,
@@ -79,8 +82,10 @@ def convert_ppt_to_pptx_bytes(content: bytes, suffix: str = ".ppt") -> bytes | N
 
             for name in os.listdir(temp_dir):
                 if name.endswith(".pptx"):
+                    from docreader.parser.archive_limits import read_converted
+
                     with open(os.path.join(temp_dir, name), "rb") as handle:
-                        converted = handle.read()
+                        converted = read_converted(handle)
                     logger.info(
                         "Converted presentation via LibreOffice (%s -> pptx, %d bytes)",
                         suffix,
@@ -104,13 +109,15 @@ def normalize_ppt_bytes(content: bytes, file_type: str | None) -> tuple[bytes, s
         dotted = f".{ext}" if ext else ".pptx"
         return content, dotted
 
-    suffix = ".ppt" if ext in ("", "ppt") else f".{ext}"
-    converted = convert_ppt_to_pptx_bytes(content, suffix=suffix)
+    # Conversion is only reached for legacy content (or a declared .ppt/.dps).
+    # A mislabeled .pptx input must not share the converter's output filename.
+    legacy_suffix = ".dps" if ext == "dps" else ".ppt"
+    converted = convert_ppt_to_pptx_bytes(content, suffix=legacy_suffix)
     if converted:
         return converted, ".pptx"
 
     raise ValueError(
-        "Legacy PowerPoint (.ppt) is not supported by MarkItDown directly; "
+        "Legacy PowerPoint (.ppt/.dps) is not supported by MarkItDown directly; "
         "LibreOffice is required to convert it to .pptx. Install LibreOffice "
         "(soffice) in the docreader environment or upload .pptx instead."
     )

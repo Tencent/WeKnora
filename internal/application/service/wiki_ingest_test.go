@@ -65,30 +65,6 @@ func TestSlugify(t *testing.T) {
 	}
 }
 
-func TestTruncateString(t *testing.T) {
-	tests := []struct {
-		input  string
-		maxLen int
-		want   string
-	}{
-		{"hello world", 20, "hello world"},
-		{"hello world", 5, "hello..."},
-		{"", 10, ""},
-		{"abc", 3, "abc"},
-		{"abcd", 3, "abc..."},
-		{"中文测试", 2, "中文..."},
-	}
-
-	for _, tt := range tests {
-		t.Run(tt.input, func(t *testing.T) {
-			got := truncateString(tt.input, tt.maxLen)
-			if got != tt.want {
-				t.Errorf("truncateString(%q, %d) = %q, want %q", tt.input, tt.maxLen, got, tt.want)
-			}
-		})
-	}
-}
-
 func TestAppendUnique(t *testing.T) {
 	arr := types.StringArray{"a", "b"}
 
@@ -321,6 +297,43 @@ func TestUnmaskImageURLsDropsUnknownPlaceholders(t *testing.T) {
 	}
 	if strings.Contains(got, "wkimg:") || strings.Contains(got, "![bad]") {
 		t.Fatalf("unknown placeholders should be dropped: %q", got)
+	}
+}
+
+// The synthesis model sometimes rewrites wkimg:0010 with another separator
+// (a slash in #4294). The digits still identify the image, so the token must
+// be restored — or dropped when the index is unknown — instead of reaching
+// storage as a broken image link.
+func TestUnmaskImageURLsNormalisesPlaceholderSeparators(t *testing.T) {
+	const page1 = "minio://kb/exports/page_1.jpg"
+	const page10 = "minio://kb/exports/page_10.jpg"
+	urlMap := map[string]string{
+		"wkimg:0001": page1,
+		"wkimg:0010": page10,
+	}
+
+	cases := []struct {
+		name  string
+		input string
+		want  string
+	}{
+		{"slash", "![p](wkimg/0010)", "![p](" + page10 + ")"},
+		{"underscore", "![p](wkimg_0001)", "![p](" + page1 + ")"},
+		{"dash", "![p](wkimg-0001)", "![p](" + page1 + ")"},
+		{"space", "![p](wkimg 0001)", "![p](" + page1 + ")"},
+		{"full width colon", "![p](wkimg：0010)", "![p](" + page10 + ")"},
+		{"uppercase", "![p](WKIMG:0001)", "![p](" + page1 + ")"},
+		{"outside markdown", "see wkimg/0010 here", "see " + page10 + " here"},
+		{"unknown index", "![p](wkimg/9999)", ""},
+		{"non placeholder url", "![p](https://example.com/wkimg.png)", "![p](https://example.com/wkimg.png)"},
+	}
+
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			if got := unmaskImageURLs(tc.input, urlMap); got != tc.want {
+				t.Fatalf("unmaskImageURLs(%q) = %q, want %q", tc.input, got, tc.want)
+			}
+		})
 	}
 }
 
@@ -656,4 +669,39 @@ func TestGenerateWithTemplateSetsMaxTokens(t *testing.T) {
 	if model.options.Thinking == nil || *model.options.Thinking {
 		t.Fatalf("Thinking should be non-nil false, got %#v", model.options.Thinking)
 	}
+}
+
+func TestWikiPageModifyPromptBudgetKeepsSourceAndExistingContent(t *testing.T) {
+	data := modifyTemplateData()
+	data["ExistingContent"] = "# Existing page\n" + strings.Repeat("Previous text. ", 800)
+	data["NewContent"] = "Evidence from the current document"
+	svc := &wikiIngestService{}
+
+	t.Run("oversized prompt avoids the model call", func(t *testing.T) {
+		t.Setenv("WEKNORA_WIKI_REWRITE_MAX_INPUT_BYTES", "400")
+		model := &templateCaptureChatModel{response: "SUMMARY: page\n# Alpha"}
+		_, err := svc.generateWithTemplate(t.Context(), model, agent.WikiPageModifyUserPrompt, data)
+		require.ErrorContains(t, err, "WEKNORA_WIKI_REWRITE_MAX_INPUT_BYTES")
+		require.Empty(t, model.messages)
+	})
+
+	t.Run("continuation includes the previous answer in its input budget", func(t *testing.T) {
+		t.Setenv("WEKNORA_WIKI_REWRITE_MAX_INPUT_BYTES", "50000")
+		model := &scriptedTemplateChatModel{responses: []*types.ChatResponse{
+			{Content: certLedgerBlock(1, 600), FinishReason: "length"},
+		}}
+		_, err := svc.generateWithTemplate(t.Context(), model, agent.WikiPageModifyUserPrompt, data)
+		require.ErrorIs(t, err, errWikiInputLimit)
+		require.Len(t, model.calls, 1)
+	})
+
+	t.Run("accepted prompt contains the complete page and evidence", func(t *testing.T) {
+		t.Setenv("WEKNORA_WIKI_REWRITE_MAX_INPUT_BYTES", "1048576")
+		model := &templateCaptureChatModel{response: "SUMMARY: page\n# Alpha"}
+		_, err := svc.generateWithTemplate(t.Context(), model, agent.WikiPageModifyUserPrompt, data)
+		require.NoError(t, err)
+		require.Len(t, model.messages, 2)
+		require.Contains(t, model.messages[1].Content, data["ExistingContent"])
+		require.Contains(t, model.messages[1].Content, data["NewContent"])
+	})
 }

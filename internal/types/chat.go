@@ -200,7 +200,9 @@ type FunctionCall struct {
 
 // ChatResponse chat response
 type ChatResponse struct {
-	Content string `json:"content"`
+	// ReplayModelKey identifies the backup that issued opaque provider state.
+	ReplayModelKey string `json:"-" swaggerignore:"true"`
+	Content        string `json:"content"`
 	// ReasoningContent 是支持思考链的模型（DeepSeek thinking、小米 MiMo、vLLM reasoning 等）
 	// 在本轮输出的推理内容。需要在后续多轮请求中原样回传给那些严格校验的供应商。
 	ReasoningContent string `json:"reasoning_content,omitempty"`
@@ -238,6 +240,8 @@ const (
 	ResponseTypeReferences ResponseType = "references"
 	// Thinking response type (for agent thought process)
 	ResponseTypeThinking ResponseType = "thinking"
+	// ResponseTypeProgress carries a user-visible intermediate update.
+	ResponseTypeProgress ResponseType = "progress"
 	// Tool call response type (for agent tool invocations)
 	ResponseTypeToolCall ResponseType = "tool_call"
 	// Tool result response type (for agent tool results)
@@ -246,6 +250,15 @@ const (
 	ResponseTypeInstallOutput ResponseType = "install_output"
 	// ResponseTypeCommandOutput updates the pending tool card without completing it.
 	ResponseTypeCommandOutput ResponseType = "command_output"
+	// ResponseTypeWorkStarted is a background work event of shared design §7.
+	// Features emit it through service.BackgroundEventEmitter, which picks the stream.
+	ResponseTypeWorkStarted ResponseType = "work_started"
+	// ResponseTypeWorkEvent is a background work event of shared design §7.
+	// Features emit it through service.BackgroundEventEmitter, which picks the stream.
+	ResponseTypeWorkEvent ResponseType = "work_event"
+	// ResponseTypeWorkFinished is a background work event of shared design §7.
+	// Features emit it through service.BackgroundEventEmitter, which picks the stream.
+	ResponseTypeWorkFinished ResponseType = "work_finished"
 	// Error response type
 	ResponseTypeError ResponseType = "error"
 	// Reflection response type (for agent reflection)
@@ -261,10 +274,22 @@ const (
 	// The UI shows a toolbar placeholder until ResponseTypeComplete carries
 	// the file list.
 	ResponseTypeArtifactsPending ResponseType = "artifacts_pending"
+	// ResponseTypeRunSuspended precedes complete when the run ended waiting
+	// on a user prompt; the message stays incomplete until it is answered.
+	ResponseTypeRunSuspended ResponseType = "run_suspended"
+	// ResponseTypeRunResumed opens the stream of a suspended run resumed
+	// after its prompt was answered. Steps saved before the suspension are
+	// not replayed; the client keeps the ones it already shows.
+	ResponseTypeRunResumed ResponseType = "run_resumed"
 	// ToolApprovalRequired: MCP tool marked dangerous — UI must collect user approval before execution continues
 	ResponseTypeToolApprovalRequired ResponseType = "tool_approval_required"
 	// ToolApprovalResolved: user approved/rejected (or timeout); informational for UI replay
 	ResponseTypeToolApprovalResolved ResponseType = "tool_approval_resolved"
+	// ResponseTypeAgentPromptRequired indicates that the agent asks the user something (ask_user);
+	// data carries the prompt kind and its request JSON.
+	ResponseTypeAgentPromptRequired ResponseType = "agent_prompt_required"
+	// ResponseTypeAgentPromptResolved indicates an answered, declined, timed out or canceled prompt.
+	ResponseTypeAgentPromptResolved ResponseType = "agent_prompt_resolved"
 	// MCPOAuthRequired: an OAuth-enabled MCP service was invoked but the user
 	// has not authorized it — UI must surface an "Authorize" prompt and the
 	// agent pauses until authorization completes (or the wait times out).
@@ -316,6 +341,11 @@ const FinishReasonIncomplete = "incomplete"
 const StreamEndedEarlyError = "the model's response ended before it finished (connection interrupted)"
 
 type StreamResponse struct {
+	// ReplayModelKey identifies the backup that issued opaque provider state.
+	ReplayModelKey string `json:"-" swaggerignore:"true"`
+	// Internal transport information for routing and agent retry decisions.
+	StreamCause         error                  `json:"-" swaggerignore:"true"`
+	NoReplay            bool                   `json:"-" swaggerignore:"true"`
 	ID                  string                 `json:"id"`
 	ResponseType        ResponseType           `json:"response_type"`
 	Content             string                 `json:"content"`

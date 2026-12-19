@@ -4,6 +4,9 @@
       <ArtifactFileIcon :file-name="displayName" />
       <div class="reference-source__meta-main">
         <h4 class="reference-source__title" :title="displayTitle">{{ displayTitle }}</h4>
+        <p v-if="kbName" class="reference-source__kb" :title="kbName">
+          <t-icon name="folder" size="14px" />{{ kbName }}
+        </p>
         <p v-if="statusText" class="reference-source__status" :class="`is-${status}`">{{ statusText }}</p>
       </div>
       <div ref="toolbarSlot" class="reference-source__toolbar" />
@@ -36,8 +39,9 @@
       v-else-if="mode === 'file'"
       class="reference-source__preview"
       :knowledge-id="target.knowledgeId"
-      :file-type="meta.fileType"
-      :file-name="meta.fileName"
+      :knowledge-base-id="meta.knowledgeBaseId || target.knowledgeBaseId"
+      :file-type="isManual ? 'md' : meta.fileType"
+      :file-name="meta.fileName || displayName"
       :active="active"
       source-mode
       fill-height
@@ -66,6 +70,7 @@ import { useRouter } from 'vue-router'
 import DocumentPreview from '@/components/document-preview.vue'
 import ArtifactFileIcon from '@/views/chat/components/ArtifactFileIcon.vue'
 import { getChunkByIdOnly, getKnowledgeDetails } from '@/api/knowledge-base/index'
+import { useChatResourcesStore } from '@/stores/chatResources'
 import { isKnownPreviewableFile } from '@/utils/filePreview'
 import type { ReferenceSourceTarget } from '@/utils/referenceSources'
 import {
@@ -93,6 +98,10 @@ const emit = defineEmits<{
 
 const { t } = useI18n()
 const router = useRouter()
+const chatResources = useChatResourcesStore()
+// Provenance of the cited document: multi-KB (and cross-tenant shared) answers
+// need the source knowledge base visible, not only the document title.
+const kbName = ref('')
 
 type Mode = 'loading' | 'file' | 'web' | 'none'
 type Status = 'idle' | 'locating' | 'found' | 'page' | 'block' | 'ambiguous' | 'stale' | 'missing' | 'partial'
@@ -110,13 +119,24 @@ const edited = ref(false)
 const imageDigest = ref<string>()
 const imageContext = ref<SourceLocateRequest['imageContext']>()
 let locateToken = 0
-const meta = reactive({ fileName: '', fileType: '', knowledgeSource: '', knowledgeType: '', title: '' })
+const meta = reactive({
+  fileName: '',
+  fileType: '',
+  knowledgeBaseId: '',
+  knowledgeSource: '',
+  knowledgeType: '',
+  title: '',
+})
 let loadVersion = 0
 /** The knowledge whose file the preview currently shows. */
 let shownKnowledgeId = ''
 
 const displayName = computed(() => meta.fileName || props.target.fileName || props.target.title || '')
 const displayTitle = computed(() => props.target.title || meta.title || displayName.value)
+// The preview endpoint streams manual metadata.content as Markdown, even
+// though these entries have file_type="manual" and no physical file path.
+const isManual = computed(() => meta.knowledgeSource === 'manual' ||
+  (meta.knowledgeType || meta.fileType).toLowerCase() === 'manual')
 
 const documentHref = computed(() => {
   if (!props.target.knowledgeBaseId) return ''
@@ -161,10 +181,21 @@ function isWebUrl(value: string) {
 async function loadMeta(version: number) {
   meta.fileName = props.target.fileName || ''
   meta.fileType = ''
+  meta.knowledgeBaseId = props.target.knowledgeBaseId || ''
   meta.knowledgeSource = props.target.knowledgeSource || ''
   meta.knowledgeType = ''
   meta.title = props.target.title || ''
   sourceHash.value = ''
+  kbName.value = ''
+  // Non-blocking: the shared keyed cache dedupes concurrent lookups and the
+  // same endpoint already serves the KB page this panel's "open document"
+  // button links to, so the user's read access is established either way.
+  if (props.target.knowledgeBaseId) {
+    chatResources
+      .fetchKnowledgeBaseById(props.target.knowledgeBaseId)
+      .then(kb => { if (version === loadVersion) kbName.value = kb?.name || '' })
+      .catch(() => {})
+  }
   try {
     const res: any = await getKnowledgeDetails(props.target.knowledgeId)
     if (version !== loadVersion) return
@@ -172,6 +203,7 @@ async function loadMeta(version: number) {
     sourceHash.value = data.file_hash || ''
     meta.fileName = meta.fileName || data.file_name || ''
     meta.fileType = data.file_type || ''
+    meta.knowledgeBaseId = meta.knowledgeBaseId || data.knowledge_base_id || ''
     meta.knowledgeSource = meta.knowledgeSource || data.source || ''
     meta.knowledgeType = data.type || ''
     meta.title = meta.title || data.title || ''
@@ -217,7 +249,13 @@ async function loadChunk(version: number) {
         const digest = info[0].sha256
         if (typeof digest === 'string' && /^[a-f0-9]{64}$/.test(digest)) imageDigest.value = digest
         else {
-          const request = buildProtectedFileRequest(info[0].url || '', resolveProtectedFileAccess({ mode: 'knowledgeBase', kbId: props.target.knowledgeBaseId || '' }))
+          const request = buildProtectedFileRequest(
+            info[0].url || '',
+            resolveProtectedFileAccess({
+              mode: 'knowledgeBase',
+              kbId: props.target.knowledgeBaseId || current.knowledge_base_id || meta.knowledgeBaseId || '',
+            }),
+          )
           if (request) {
             try {
               const response = await fetch(request.url, { headers: request.headers, credentials: 'include' })
@@ -266,7 +304,8 @@ async function loadChunk(version: number) {
 
 function resolveMode(): Mode {
   const type = (meta.knowledgeType || meta.fileType || '').toLowerCase()
-  if (meta.knowledgeSource === 'manual' || type === 'manual' || type === 'faq' || props.target.chunkType === 'faq') return 'none'
+  if (type === 'faq' || props.target.chunkType === 'faq') return 'none'
+  if (isManual.value) return 'file'
   if (meta.fileName && isKnownPreviewableFile(meta.fileName, meta.fileType)) return 'file'
   if (isWebUrl(meta.knowledgeSource)) return 'web'
   return 'none'
@@ -367,6 +406,24 @@ watch(
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
+}
+
+.reference-source__kb {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  margin: 2px 0 0;
+  font-size: var(--app-text-sm);
+  line-height: 1.4;
+  color: var(--td-text-color-secondary);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+
+  .t-icon {
+    flex-shrink: 0;
+    color: var(--td-text-color-placeholder);
+  }
 }
 
 .reference-source__status {

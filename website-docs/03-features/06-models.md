@@ -57,6 +57,23 @@
 
 模型目录决定对话模型能否思考以及可选的思考强度（关闭、自动、极低、低、中、高、极高、最大中的一部分）。智能体或对话中选择的强度不被模型支持时，会调整到最接近的可用等级。
 
+### Ollama 向量模型驻留
+
+本地 Ollama 向量模型可在模型配置的 `parameters.extra_config` 中设置可选的 `keep_alive`：
+
+```json
+{
+  "keep_alive": "30m"
+}
+```
+
+该字段由模型 API 配置，只有本地向量模型请求会发送；它不是远程模型的 compat JSON。只合并需要修改的键，不要覆盖其他模型参数。
+
+- 留空或不设置时不发送 `keep_alive`，保持 Ollama 服务端默认策略。
+- 支持非负 Go duration（如 `30m`、`1h`）、`0`（请求后卸载）和 `-1`（无限驻留，不推荐）。其他负值和无效格式会在创建向量模型客户端时返回错误。
+- 驻留会持续占用内存，且不能保证模型在资源压力下不被卸载。按实际机器资源选择时长。
+- 它只控制请求后的驻留时间，不消除首次冷加载，也不改变记忆召回的 2 秒查询预算。需要预热时，使用较长的独立预算在业务请求前调用 Ollama；Ollama 重启或模型被卸载后可能需要再次预热。
+
 ### 协议兼容覆盖 compat JSON
 
 同样是「OpenAI 兼容」接口，各家对请求字段的要求并不一致：有的只认 `max_tokens`，有的用不同字段开关思考，推理模型可能拒绝 `temperature`。内置厂商和已收录模型的这些差异已写在模型目录里，通常不需要填写这一项。该选项位于远程模型（WeKnora 云服务除外）的「高级选项 → 高级」中，以下情况才需要手动覆盖：
@@ -89,11 +106,51 @@
 | 需要附带厂商私有参数，如阿里云联网搜索 | `{"extra_body": {"enable_search": true}}` |
 | 多轮对话回传思考内容时报错 | `{"replay_reasoning_content": false}` |
 | 自建向量服务一次请求只接受 16 条 | `{"max_batch_size": 16}` |
-| vLLM 部署的多模态向量模型（VLM2Vec、GME 等） | 打开「图片输入」即可，自定义厂商默认按 vLLM 的 `messages` 格式发图片；模板需要指令时加 `{"image_prompt": "Represent the given image."}`；文本也必须经过对话模板才和图片同空间时加 `{"text_as_messages": true}` |
+| vLLM 部署的多模态向量模型（VLM2Vec、GME 等） | 打开「图片输入」即可。未填 `image_format` 和 `image_field` 时，OpenAI 兼容协议按 vLLM 的 `messages` 格式发图片。模板需要指令时加 `{"image_prompt": "Represent the given image."}`；文本也必须经过对话模板才和图片同空间时加 `{"text_as_messages": true}` |
 | vLLM 部署的 Qwen3-VL-Embedding | 无需填写：自定义厂商下模型名含 `qwen3-vl-embedding` 时已内置图片输入与 `{"text_as_messages": true, "extra_body": {"add_special_tokens": true}}`。文本走普通 `input` 会绕过对话模板，与图片不在同一空间；不加 `add_special_tokens` 时末尾缺少模型取向量用的 `<\|endoftext\|>`，与[模型卡](https://huggingface.co/Qwen/Qwen3-VL-Embedding-8B)结果不符。已用该模型建立的索引需重建向量 |
 | SGLang 部署的多模态向量模型 | 打开「图片输入」，并填 `{"image_format": "object", "image_field": "image"}` |
 | 向量或重排服务响应慢，需要更长的超时 | `{"request_timeout_seconds": 120}` |
 | 自建重排服务返回的是未归一化分数（logit） | `{"score_scale": "logit"}` |
+
+#### WeMM-Embedding
+
+自定义厂商（`generic`）的向量模型列表已内置以下预设，选择后会自动识别图片输入和原生向量维度：
+
+| 模型名称 | 原生维度 |
+| --- | --- |
+| `tencent/WeMM-Embedding-2B` | 2048 |
+| `tencent/WeMM-Embedding-4B` | 2560 |
+| `tencent/WeMM-Embedding-9B` | 4096 |
+
+可选择官方 vLLM 部署，或使用本仓库的 [Transformers 部署脚本](../06-development/06-wemm-transformers.md)在 CUDA、MPS 或 CPU 上提供同一 Embedding 接口。MPS 是可选计算设备，服务也可以部署在独立服务器上。
+
+按[官方部署说明](https://github.com/Tencent/WeMM-Embedding#serving)使用 vLLM `0.27.0`，并加载模型目录中的 `embedding_chat_template.jinja`。例如部署 2B，并通过 `--served-model-name` 让服务名称与预设一致：
+
+```bash
+MODEL_PATH=/path/to/WeMM-Embedding-2B
+vllm serve "$MODEL_PATH" \
+  --runner pooling \
+  --chat-template "$MODEL_PATH/embedding_chat_template.jinja" \
+  --served-model-name tencent/WeMM-Embedding-2B
+```
+
+4B、9B 分别替换模型路径与服务名称。在 WeKnora 中选择「自定义」厂商，Base URL 填写服务的 `http://主机:端口/v1`，选择对应向量模型，初次接入保持「自定义输出维度」关闭。若服务没有设置 `--served-model-name`，模型名称须填写服务实际返回的本地路径；短名称 `WeMM-Embedding-2B` 及以 `/WeMM-Embedding-2B` 结尾的路径也能识别预设，4B、9B 同理。任意自定义别名需要另行配置模型能力和协议覆盖。
+
+预设让文本和图片都通过 `messages` 进入模型模板，由模板追加取向量所需的 `<embedding>` 标记；启用 `batch_messages`，将同一批内的独立 conversations 合并请求，每条仍返回各自的向量。图片批量调用最多每批 5 张，超出自动拆分；这是 WeKnora 选择的批量大小，与现有 Qwen3-VL-Embedding 预设一致，不代表模型或 vLLM 的官方上限，可用 `max_image_batch_size` 按服务承载能力调整。当前知识库图片索引任务仍逐张调用，不会因该配置自动合并多个任务。不发送历史默认的 `truncate_prompt_tokens: 511`；超出服务上下文上限时由服务报错，不会静默截断。无需额外填写兼容 JSON 或图片提示词。若此前用普通文本 `input` 为该模型建立过索引，需要重建向量。
+
+WeMM 的模板已经包含所需特殊 token，保留 vLLM 的 `add_special_tokens: false`、`add_generation_prompt: false` 默认行为，不要照搬 Qwen3-VL-Embedding 预设的 `add_special_tokens: true`。vLLM 的 Embedding 默认使用末尾 token 并做 L2 归一化，无需额外发送 `normalize` 或关闭 `use_activation`。
+
+需要降维时，开启「自定义输出维度」并选择模型配置中的合法维度，WeKnora 会给文本和图片请求发送相同的 `dimensions`；vLLM 会先截取对应维度，再归一化：
+
+| 模型 | 可选维度 |
+| --- | --- |
+| 2B | 64、128、256、512、1024、2048 |
+| 4B | 64、128、256、512、1024、2560 |
+| 9B | 64、128、256、512、1024、2048、4096 |
+
+这些值来自[官方模型配置与说明](https://github.com/Tencent/WeMM-Embedding#model-zoo)，vLLM 会拒绝列表之外的维度。更换输出维度后需重建已有向量索引。超时、并发与图片大小限制保持现有默认值，按实际服务性能调整。
+
+知识库还需开启图片向量索引才能直接检索图片内容。当前预设接入文本和图片；视频、任意图文交错输入及扫描 PDF 整页向量化不在当前业务链路的支持范围内。
 
 #### 字段参考
 
@@ -195,8 +252,8 @@
 | `accepts_truncate_prompt_tokens` | bool | false | 服务是否支持 vLLM 的 `truncate_prompt_tokens` |
 | `request_timeout_seconds` | int | 60 | 单次请求超时（秒） |
 | `extra_body` | object | 空 | 附加到每次请求的字段 |
-| `image_field` | string | 空 | 仅 `openai-embeddings`：`input` 里承载图片的对象键名（Jina、SGLang 为 `image`）。留空且 `image_format` 不是 `messages` 时表示该端点不收图片 |
-| `image_format` | string | 空（自定义厂商为 `messages`） | 仅 `openai-embeddings`：图片的发送方式。`object` 把 `{image_field: 图片}` 放进 `input`；`messages` 把图片作为一轮对话放进 `messages`（vLLM 的多模态向量接口），每张图一个请求。留空时有 `image_field` 即按 `object` 处理 |
+| `image_field` | string | 空 | 仅 `openai-embeddings`：`input` 里承载图片的对象键名（Jina、SGLang 为 `image`）。模型未声明图片输入、留空、且 `image_format` 不是 `messages` 时，端点不收图片 |
+| `image_format` | string | 空 | 仅 `openai-embeddings`：图片的发送方式。`object` 把 `{image_field: 图片}` 放进 `input`；`messages` 把图片作为一轮对话放进 `messages`（vLLM 的多模态向量接口）。模型声明了图片输入、本字段和 `image_field` 都留空时，按 `messages` 发送。只填了 `image_field` 时按 `object` 处理。写成 `object` 却没有 `image_field` 时仍不发图片 |
 | `image_prompt` | string | 空 | 仅 `messages` 格式：随图片一起发送的文字，部分模型的对话模板需要（如 VLM2Vec 的 `Represent the given image.`） |
 | `text_as_messages` | bool | false | 仅 `openai-embeddings`：文本也按 `messages` 格式发送，每条一个请求。适用于必须经过对话模板、文本和图片才在同一向量空间的模型（自定义厂商下的 Qwen3-VL-Embedding 已内置）；已有索引的模型改动后需要重建向量 |
 | `max_image_batch_size` | int | 1 | 单次请求的最大图片数，超出自动分批 |
@@ -241,7 +298,7 @@
 
 ## 内置厂商
 
-内置 29 个厂商，另可通过 Ollama 接入本地模型。各厂商支持的模型类型如下（✓ 表示支持）：
+内置 31 个厂商，另可通过 Ollama 接入本地模型。各厂商支持的模型类型如下（✓ 表示支持）：
 
 | 厂商 | ID | 对话 | 向量 | 重排 | 视觉 | 语音 |
 | --- | --- | :-: | :-: | :-: | :-: | :-: |
@@ -268,6 +325,7 @@
 | OpenRouter | `openrouter` | ✓ | ✓ | ✓ | ✓ | ✓ |
 | LiteLLM | `litellm` | ✓ | ✓ | ✓ | ✓ | ✓ |
 | Requesty | `requesty` | ✓ | ✓ | | ✓ | ✓ |
+| Runcrate | `runcrate` | ✓ | ✓ | | ✓ | |
 | Jina | `jina` | | ✓ | ✓ | | |
 | NVIDIA | `nvidia` | ✓ | ✓ | ✓ | ✓ | |
 | Novita AI | `novita` | ✓ | ✓ | ✓ | ✓ | |
@@ -305,6 +363,50 @@
 [Cohere API 建议](https://docs.cohere.com/v2/reference/rerank)，将超过 1000 篇的候选集
 拆成多个请求；1000 是采用的推荐批次大小。省略 `top_n` 以获取全部候选的分数，
 超长文档沿用服务端默认截断行为。本接入仅提供 Cohere 文本重排。
+
+### Runcrate
+
+Runcrate 是提供 OpenAI 兼容推理 API 的 GPU 云，默认地址为 `https://api.runcrate.ai/v1`，
+对话、向量和视觉模型共用该地址，模型 ID 带厂商前缀（如 `deepseek-ai/DeepSeek-V4.1-Flash`）。
+使用 GitHub 账号即可免费使用开源模型，API Key 在
+[Runcrate 控制台](https://www.runcrate.ai/dashboard/api-keys?utm_source=WeKnora&utm_medium=directory&utm_campaign=gpu_pricing)创建。
+
+通过 `POST /api/v1/models` 创建向量模型时，请求体示例：
+
+```json
+{
+  "name": "Qwen/Qwen3-Embedding-8B",
+  "type": "Embedding",
+  "source": "remote",
+  "parameters": {
+    "provider": "runcrate",
+    "base_url": "https://api.runcrate.ai/v1",
+    "api_key": "your-runcrate-api-key"
+  }
+}
+```
+
+思考强度通过 `reasoning_effort` 发送，关闭思考时发送 `none`；GLM-5.3、GLM-5.3 Flash、
+Qwen3.8 Flash 和 gpt-oss 120B 的思考无法关闭，目录中不提供「关闭」档位。
+
+## 设置空间默认模型 {#workspace-defaults}
+
+在「设置 → 默认设置」为当前空间选择常用模型，减少创建资源或运行任务时的重复选择。空间成员可以查看，管理员及所有者可以修改；每次选择后自动保存，页面会显示当前生效的模型及其来源。
+
+| 设置项 | 用途 |
+| --- | --- |
+| 对话模型 | 未明确指定模型时，用于问答与生成 |
+| 辅助任务模型 | 用于会话标题、MCP 使用说明、记忆提取等短文本生成；留空时跟随对话默认模型 |
+| 向量模型 | 用于需要默认向量模型的配置与任务 |
+| 重排模型 | 用于需要默认重排模型的检索与评估 |
+| 视觉模型 | 可选择视觉模型，或支持视觉输入的对话模型 |
+| 语音模型 | 用于需要默认语音识别模型的任务 |
+
+已在智能体、知识库或任务中明确选择的模型优先使用。未指定时，按空间默认、部署默认、第一个可用模型的顺序选择；空间默认模型被删除或停用时也按此顺序回退。清空一项可以恢复默认回退行为。没有可用模型时，需要先在「设置 → 模型」添加并启用对应模型。
+
+更改空间默认设置不会批量替换已有资源的模型配置，也不会自动重建向量索引。若要更换已有知识库的向量模型，仍需按知识库流程重建索引。
+
+同一页面还可选择默认联网搜索服务，前提是部署支持联网搜索且已配置服务。它沿用搜索服务的默认标记，连接地址和凭据仍在[网络搜索设置](11-web-search.md)中维护。接口与完整字段见[空间默认设置 API](../04-api/02-api-tenant.md#default-settings)。
 
 ## 查看引用与调整配置
 
@@ -376,7 +478,7 @@ const (
 | Azure OpenAI | `api_version` | 全部 | 留空走 `/openai/v1` 数据面；填写版本号（如 `2025-04-01-preview`）则走旧的 `/openai/deployments/{部署名}` 路径 |
 | 腾讯云 LKEAP | SecretKey（必填，按密钥加密保存）、`region`（默认 `ap-guangzhou`） | 重排 | 重排接口使用 TC3 签名，API Key 一栏填 SecretId |
 | 火山引擎 | SecretKey（必填，按密钥加密保存）、`region`（默认 `cn-beijing`）、`instruction` | 重排 | 重排接口使用 AK/SK 签名，API Key 一栏填 Access Key ID；`instruction` 默认为控制台原文 |
-| 自定义、GPUStack、LiteLLM | `score_scale` | 重排 | 「Rerank 分数标度」：`probability`（0~1 相关度，BGE 一类）或 `logit`（无界分数，Qwen3-Reranker 一类，会换算到 0~1 后再与重排阈值比较）。按端点后实际部署的模型选择 |
+| 自定义、GPUStack、LiteLLM | `score_scale` | 重排 | 「Rerank 分数标度」：端点已返回归一化的 0~1 相关度时选 `probability`；端点返回原始 logit 时选 `logit`（应用 sigmoid 后再与重排阈值比较）。按服务端输出约定选择，不能仅凭模型族判断 |
 | 自定义、GPUStack | `truncate_prompt_tokens` | 重排 | vLLM 扩展参数，默认不发送；只在后端因文档过长报错时填写 |
 
 #### 管理 API（`internal/router/routes_infra.go`）
@@ -471,6 +573,8 @@ builtin_models:
 | `model_overrides` | 按 ID 修补已有条目（如 `context_window`、`max_output_tokens`） |
 | `icon` | 内联 `<svg …>` 字符串，或相对于叠加文件所在目录的 `.svg` 路径；不接受绝对路径、不能越出该目录、不超过 256 KB（图标会以 data URI 下发给所有能打开模型页的人） |
 
+同一个模型有多个协议入口时，目录条目的 `compat` 作用于其主协议。`alternate_compat` 按协议名称指定其他入口的兼容参数。例如，MiniMax-M4 的 OpenAI Chat 入口使用 `reasoning_effort`，`/anthropic` 入口使用 `output_config.effort`。两者均支持 `low`、`medium`、`high`、`xhigh`、`max`。选择自动时沿用厂商默认的 `max`。单个模型行显式保存的 `spec.compat` 优先于当前入口的目录参数。
+
 叠加在启动时整体校验后生效：出现未知键、非法鉴权方式或无法解析的模型条目时，整份叠加都不生效，启动日志输出 `Load models catalog overlay failed`，服务继续使用内置目录。目前不监听文件变更，修改后需重启服务。运行时不会从外部拉取模型数据，字段名、思考格式这类行为事实由人维护。
 
 叠加只改变厂商定义和模型目录；每个模型仍单独保存自己的 URL、API Key、额外字段和 `spec`，不会修改已有模型的 ID 或引用关系。
@@ -516,7 +620,7 @@ builtin_models:
 
 | 层 | 位置 | 职责 |
 |----|------|------|
-| 协议层 | `internal/models/api/<protocol>` | 一个 wire 协议一个包。对话：`openaicompletions`、`openairesponses`、`anthropicmessages`、`googlegenai`；重排：`cohererank`、`dashscoperank`、`nimrerank`、`tencentlkeap`、`volcengineknowledge`；向量：`openaiembeddings`、`dashscopeembeddings`、`arkembeddings`、`googleembeddings`；语音：`openaitranscriptions`、`openaichataudio`。各自持有请求/响应结构与解析，不依赖厂商定义或模型目录 |
+| 协议层 | `internal/models/api/<protocol>` | 一个 wire 协议一个包。对话：`openaicompletions`、`openairesponses`、`anthropicmessages`、`googlegenai`；重排：`cohererank`、`dashscoperank`、`nimrerank`、`tencentlkeap`、`volcengineknowledge`、`teirank`、`pineconerank`；向量：`openaiembeddings`、`dashscopeembeddings`、`arkembeddings`、`googleembeddings`；语音：`openaitranscriptions`、`openaichataudio`。各自持有请求/响应结构与解析，不依赖厂商定义或模型目录 |
 | 厂商层 | `internal/models/providers/<id>.go` | 一个厂商一份定义，声明支持的模型类型、各类型默认地址、鉴权方式、额外字段、协议兼容默认值与特殊端点钩子；图标放 `providers/assets/`，在 `builtin.go` 的 `Builtins()` 显式列出 |
 | 目录层 | `internal/models/catalog` | 加载生成的模型目录 `catalog/data/models.generated.json`，按类型和模型名查询条目；不含厂商行为 |
 | 运行时 | `internal/models/runtime` | 组合厂商定义与目录、应用部署叠加（`overlay.go`），合并单个模型配置、选择协议、组装认证和端点，隔离旧字段推断 |
@@ -628,3 +732,47 @@ return wrapChatConcurrency(c, config.MaxConcurrency, err)
 仓库根目录的 `rerank_server_demo.py` 是一个**自托管 Rerank 服务的最小参考实现**：FastAPI + HuggingFace `AutoModelForSequenceClassification`，暴露 `POST /rerank`，请求体 `{query, documents}`，返回 `{"results": [{index, document: {text}, score}]}`。
 
 示例服务返回 `score` 字段，可用于验证客户端兼容性。`cohererank` 协议（`internal/models/api/cohererank`）优先读取 `relevance_score`，缺失时读取 `score`；`document` 同时接受字符串和 `{text}` 对象。遵循此协议的私有重排服务可通过 `generic` provider 接入。
+
+### 自建重排端点的分数标度
+
+[vLLM 的 Qwen3-Reranker 官方配方](https://github.com/vllm-project/vllm/blob/main/examples/pooling/score/qwen3_reranker_online.py)使用 `classifier_from_token: ["no", "yes"]` 和 `is_original_qwen3_reranker: true`。这类端点的相关度已归一化，应选择 `score_scale=probability`，不要再次做 sigmoid。例如 0.9996 的概率误选 `logit` 后会变为约 0.731，影响阈值和与检索分数的融合。
+
+GPUStack 的默认值仍为 `logit`，依据其[重排 API 文档](https://docs.gpustack.ai/2.0/user-guide/rerank-api/)中 `bge-reranker-v2-m3` 返回负数及大于 1 的示例；这不代表所有 BGE 或 Qwen3 部署都输出 logit。如果该端点已经输出概率，请在模型配置中显式选择 `probability`。同样的规则适用于自定义和 LiteLLM 端点。原始 logit 也可能恰好落在 0~1，不能只看单次响应的取值范围自动判断。
+
+本修正不自动修改已保存的 `score_scale`，也不改变提供商默认值。受影响的既有模型需检查服务端输出并手动调整分数标度；不会因此新增模型调用或自动重建向量。
+
+## 模型用量与治理
+
+空间管理员和所有者可以打开「设置 → 模型 → 模型用量与治理」。升级后自动开始记录用量，不追溯历史。预算限制和故障切换默认关闭。平台管理员在「各空间模型用量」中查看按空间和币种汇总的趋势，该页面不返回个人明细。
+
+<Screenshot
+  src="/screenshots/settings-model-governance.png"
+  caption="按模型查看用量，示例中的智能体已触发月度预算预警"
+  hint="页面使用演示数据。橙色进度条表示用量达到预警比例。" />
+
+### 从一笔异常开销查到调用来源
+
+1. 在「用量概览」选择最近 7、30 或 90 天，先按业务来源查看对话、知识入库、Wiki 或定时任务的开销。选择一个模型后，可以再按知识库、智能体、任务、调用者、渠道或 API 密钥编号分组。空白项表示本次调用没有该标识。
+2. 查看最近的尝试。同一调用编号下，主模型、备用模型与传输重试分别记录。被拦截的请求未发给供应商，不消耗调用次数。每次实际尝试都消耗次数，包括失败与取消。
+3. 根据分组中的原始 ID 设置对应预算。例如要约束重复执行的自动化，选择「定时任务」并填入自动化 ID。单次运行的任务 ID 只能限定该次运行。
+
+记录覆盖通过模型服务调用的对话、向量、重排、视觉和语音转写模型。向量与重排按供应商限制拆批后逐批计量。旧版 vLLM 的逐条 messages 模式下，每条文本或图片请求单独检查额度并计费。配置保存前的连接探测不经过模型服务。账本只保留归属标识、模型、时间、用量、价格快照和状态等元数据，不保存提示词、回答、音频、图片、凭据或错误原文。使用内置模型时费用归实际执行空间。跨空间共享请求标为 `shared`，不向资源所在空间披露借用方的用户、渠道和会话信息。
+
+### 设置单价与预算
+
+先核对目录单价。在「模型单价」中可以覆盖输入、输出和缓存每百万 Token 的价格，也可单独填写每次调用的固定费用。语音转写按时长记录，费用支持按次配置。缓存费率留零时沿用输入价。覆盖项仅影响之后的请求。美元与人民币独立统计，系统不做汇率换算。没有单价时费用显示为横线。
+
+在「预算」添加规则，选择范围、日或月、指标和预警比例。保存后，本周期已发生的调用也计入进度。达到预警线时概览显示提示。开启超限拦截后，任何适用规则额度不足都会阻止下一次调用。调高额度并保存后立即重新判断。对不同币种的费用需要分别设限。启用费用拦截后，无法定价的匹配调用也会被拦截。Token 额度不适用于语音时长。
+
+- 周期按 UTC 自然日或自然月计算，跨期调用归入开始时间所在周期。
+- 发起请求前，系统在数据库事务中预留次数、估算输入量和输出上限。对话和视觉请求按协议实际发送的输出上限预留，包括 Anthropic 协议额外增加的思考额度。协议未指定上限时，对话使用目录上限，仍未知时按 4096 个 Token 预留。预留不足时可调低单次输出上限。
+- 结算优先使用供应商上报数据，缺失时根据可见文本和图片数量估算。实际消耗可能高于预留值，费用仅供内部预估，最终金额以供应商账单为准。
+- 超时、取消或中断后若无法确定用量，账本将其标记为未知并保守保留额度。进程异常退出可能留下预留中的记录。两者均会影响当前周期可用额度，因而预算进度可能高于已知用量。管理员可核对供应商账单后调整额度。
+
+### 配置对话模型故障切换
+
+在「故障切换」选择主模型，按顺序添加最多五个本空间可用的对话模型。建议先检查备用服务能否处理相同的数据、工具和上下文。系统会跳过已停用、已删除或已知无法处理图片与上下文长度的候选项。每次切换都按实际模型的单价和预算重新判断。
+
+主模型限流、服务端故障、网络中断或超时时，系统按顺序尝试备用模型。连续故障达到阈值后，冷却期内直接跳过该模型。流式超时只覆盖首帧之前，已经输出内容、思考或工具事件后不会重放。主动取消、凭据错误、预算不足、跨空间共享、模型调试、隔离评测和携带供应商专有推理签名的请求不会自动切换。向量、重排、视觉和语音模型保持原有选择。
+
+当备用模型返回带有签名的推理或工具调用时，后续携带该状态的请求会继续使用原签发模型。系统会重新检查当前路由、模型状态与可用预算。如果该模型已被移出备用列表或不可用，请开启新会话。隔离评测保留用量计量和预算限制。

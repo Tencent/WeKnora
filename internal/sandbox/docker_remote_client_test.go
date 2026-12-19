@@ -42,7 +42,7 @@ type fakeDockerEngine struct {
 	inspectErr  error
 	inspectHook func(id string) (container.InspectResponse, error)
 	list        []container.Summary
-	listFilters []client.Filters
+	listOptions []client.ContainerListOptions
 	listErr     error
 
 	// startLeavesState skips the default "start → running" inspect update so
@@ -203,7 +203,7 @@ func (f *fakeDockerEngine) ContainerInspect(
 func (f *fakeDockerEngine) ContainerList(
 	_ context.Context, options client.ContainerListOptions,
 ) (client.ContainerListResult, error) {
-	f.listFilters = append(f.listFilters, options.Filters)
+	f.listOptions = append(f.listOptions, options)
 	if f.listErr != nil {
 		return client.ContainerListResult{}, f.listErr
 	}
@@ -525,8 +525,7 @@ func newTestDockerClient(t *testing.T, engine *fakeDockerEngine) *DockerRemoteCl
 		DockerImage: "weknora/sandbox:test",
 	})
 	require.NoError(t, err)
-	// Idle sweeping is disabled: it would race the assertions with a
-	// background goroutine deleting the very containers under test.
+	// Keep terminal activity refresh opt-in for tests using this fake.
 	settings.IdleTTL = 0
 	return newDockerRemoteClientWithAPI(engine, settings)
 }
@@ -600,6 +599,46 @@ func TestDockerClientCreatePullsMissingImage(t *testing.T) {
 	})
 	require.NoError(t, err)
 	require.Equal(t, []string{"weknora/sandbox:test"}, engine.pulled)
+}
+
+func TestDockerClientCreateEnforcesContainerLimitForSkillImages(t *testing.T) {
+	t.Setenv("WEKNORA_SANDBOX_DOCKER_MAX_CONTAINERS", "2")
+	engine := newFakeDockerEngine()
+	const skillImage = "weknora-skill/example"
+	engine.imagePresent[skillImage] = true
+	engine.list = []container.Summary{
+		{ID: "running", State: "running", Labels: map[string]string{dockerManagedLabel: "true"}},
+		{ID: "stopped", State: "exited", Labels: map[string]string{dockerManagedLabel: "true"}},
+	}
+	docker := newTestDockerClient(t, engine)
+	request := RemoteCreateRequest{
+		TemplateID: skillImage,
+		Timeout:    RemoteTimeoutPolicy{Mode: RemoteTimeoutExplicit, Value: 30 * time.Minute},
+	}
+
+	_, err := docker.Create(t.Context(), request)
+	require.Equal(t, RemoteErrorKindCapacity, remoteKind(err),
+		"creation at the managed-container limit should return a capacity error")
+	require.Empty(t, engine.created)
+
+	require.Len(t, engine.listOptions, 1)
+	opts := engine.listOptions[0]
+	require.True(t, opts.All)
+	require.Equal(t, 2, opts.Limit)
+	require.Contains(t, opts.Filters["label"], dockerManagedLabel+"=true")
+
+	engine.listErr = context.DeadlineExceeded
+	_, err = docker.Create(t.Context(), request)
+	require.ErrorIs(t, err, context.DeadlineExceeded)
+	require.Empty(t, engine.created, "do not create when the count is unknown")
+
+	engine.listErr = nil
+	engine.list = engine.list[:1]
+	_, err = docker.Create(t.Context(), request)
+	require.NoError(t, err)
+	require.Len(t, engine.created, 1)
+	require.Equal(t, skillImage, engine.created[0].Image)
+	require.Equal(t, "1800", engine.created[0].Config.Labels[dockerIdleTTLLabel])
 }
 
 // A container that cannot start is a leak waiting to happen: nothing binds it,
@@ -787,9 +826,9 @@ func TestDockerClientListFiltersByOwnershipAndMetadata(t *testing.T) {
 	})
 	require.NoError(t, err)
 	require.Len(t, all, 2, "the daemon does the metadata filtering; the fake does not")
-	require.Len(t, engine.listFilters, 1)
-	require.Contains(t, engine.listFilters[0]["label"], dockerManagedLabel+"=true")
-	require.Contains(t, engine.listFilters[0]["label"], remoteMetadataSessionID+"=s1")
+	require.Len(t, engine.listOptions, 1)
+	require.Contains(t, engine.listOptions[0].Filters["label"], dockerManagedLabel+"=true")
+	require.Contains(t, engine.listOptions[0].Filters["label"], remoteMetadataSessionID+"=s1")
 
 	running, err := docker.List(context.Background(), RemoteListFilter{
 		States: []RemoteSandboxState{RemoteStateRunning},
@@ -1329,11 +1368,72 @@ func TestDockerExecObservesBothOutputStreamsWithoutChangingResult(t *testing.T) 
 	require.Equal(t, result.Stderr, observed["stderr"])
 }
 
-// The idle sweeper can delete a container between ensureRunning's inspect
-// gate and the exec's completion (#3942 mechanism A): the exec dies with a
-// non-zero exit and an empty stderr. The filesystem ops must reclassify
-// that collision as NotFound so CanReplaceRemoteBinding lets the rebinding
-// self-heal run instead of surfacing InvalidRequest to the user.
+// A filesystem op killed by the in-container `timeout -s KILL` wrapper (issue
+// #3910) leaves no stderr: it must classify as Timeout with the evidence in
+// the message, not as invalid_request with a dangling colon.
+func TestDockerFileOpKilledByTimeoutClassifiesAsTimeout(t *testing.T) {
+	engine := newFakeDockerEngine()
+	engine.execExit = 137
+	engine.execStderr = ""
+	// The container must survive the re-inspect: a confirmed-missing
+	// container classifies ahead of the killed exit code.
+	engine.inspect["c"] = container.InspectResponse{
+		ID:    "c",
+		State: &container.State{Status: "running"},
+	}
+	docker := newTestDockerClient(t, engine)
+
+	err := docker.MakeDir(context.Background(), testHandle("c"), "/workspace/input/94088e061da2")
+	require.Error(t, err)
+	require.True(t, IsRemoteTimeout(err), "killed op must be Timeout: %q", err.Error())
+	require.False(t, IsRemoteInvalidRequest(err), "killed op is not the caller's fault")
+	require.Contains(t, err.Error(), "killed after")
+	require.Contains(t, err.Error(), "exit=137")
+	require.Contains(t, err.Error(), "no output")
+	// The budget is evidence, not a verdict: the message must present it as
+	// a configured budget instead of asserting the wrapper fired.
+	require.Contains(t, err.Error(), "filesystem-op exec budget")
+	require.NotContains(t, err.Error(), "filesystem-op timeout)", "must not assert the cause of the kill")
+	require.NotRegexp(t, `: $`, err.Error(), "no dangling colon: %q", err.Error())
+}
+
+// A genuine tool failure keeps its stderr complaint, and a failure with no
+// stderr at least carries the exit code instead of ending in a bare colon.
+func TestDockerFileOpExitErrorsCarryEvidence(t *testing.T) {
+	denied := newFakeDockerEngine()
+	denied.execExit = 1
+	denied.execStderr = "mkdir: /workspace/input: Permission denied"
+	denied.inspect["c"] = container.InspectResponse{
+		ID:    "c",
+		State: &container.State{Status: "running"},
+	}
+	docker := newTestDockerClient(t, denied)
+
+	err := docker.MakeDir(context.Background(), testHandle("c"), "/workspace/input/x")
+	require.Error(t, err)
+	require.True(t, IsRemoteInvalidRequest(err))
+	require.Contains(t, err.Error(), "Permission denied")
+
+	silent := newFakeDockerEngine()
+	silent.execExit = 1
+	silent.execStderr = ""
+	silent.inspect["c"] = container.InspectResponse{
+		ID:    "c",
+		State: &container.State{Status: "running"},
+	}
+	docker = newTestDockerClient(t, silent)
+
+	err = docker.MakeDir(context.Background(), testHandle("c"), "/workspace/input/x")
+	require.Error(t, err)
+	require.True(t, IsRemoteInvalidRequest(err))
+	require.Contains(t, err.Error(), "(exit=1, no stderr)",
+		"silent failure must say so instead of a dangling colon: %q", err.Error())
+}
+
+// A filesystem op that raced the idle sweeper's delete (#3942 mechanism A)
+// surfaces as a non-zero exit with an empty stderr; the re-inspect confirms
+// the container is gone and reclassifies the failure as NotFound so the
+// rebinding self-heal CanReplaceRemoteBinding unlocks.
 func TestFileOpAgainstVanishedContainerRebinds(t *testing.T) {
 	engine := newFakeDockerEngine()
 	engine.execExit = 1
@@ -1347,6 +1447,67 @@ func TestFileOpAgainstVanishedContainerRebinds(t *testing.T) {
 		"a vanished container must be replaceable")
 	require.Contains(t, err.Error(), "exit=1",
 		"the exit code must survive in the message (#3942 diagnostic gap)")
+}
+
+// The idle sweep stops a container before it deletes it (#4336). Inspect
+// still finds the container, so a 404-only check leaves the exec's exit 128
+// as InvalidRequest and the session binding cannot be replaced.
+func TestFileOpAgainstStoppedContainerRebinds(t *testing.T) {
+	for _, status := range []string{"exited", "dead", "removing"} {
+		t.Run(status, func(t *testing.T) {
+			engine := newFakeDockerEngine()
+			engine.execExit = 128
+			engine.execStderr = ""
+			engine.inspect["stopped-1"] = container.InspectResponse{
+				ID:    "stopped-1",
+				State: &container.State{Status: container.ContainerState(status)},
+			}
+			docker := newTestDockerClient(t, engine)
+			err := docker.MakeDir(context.Background(), testHandle("stopped-1"), "/workspace/input/b528f57f52be")
+			require.True(t, IsRemoteNotFound(err), "got %+v", err)
+			require.True(t, CanReplaceRemoteBinding(err), "got %+v", err)
+			require.Contains(t, err.Error(), "vanished")
+		})
+	}
+}
+
+// The idle sweep can leave a container that inspect still reports while
+// exec dies before the command starts (#4905).
+func TestFileOpOCIRuntimeFailureRebinds(t *testing.T) {
+	engine := newFakeDockerEngine()
+	engine.execExit = 128
+	engine.execStderr = ""
+	engine.execStdout = "OCI runtime exec failed: exec failed: unable to start"
+	engine.inspect["stopped-1"] = container.InspectResponse{
+		ID:    "stopped-1",
+		State: &container.State{Status: "running"},
+	}
+	docker := newTestDockerClient(t, engine)
+	err := docker.MakeDir(context.Background(), testHandle("stopped-1"), "/workspace/input/e22906334b22")
+	require.True(t, IsRemoteNotFound(err), "got %+v", err)
+	require.True(t, CanReplaceRemoteBinding(err), "got %+v", err)
+	require.Contains(t, err.Error(), "vanished")
+}
+
+// A non-zero exec in a container that is still running, or only paused, is
+// the command's own failure. Rebinding would throw away a sandbox that can
+// still be used.
+func TestFileOpOnLiveContainerKeepsBinding(t *testing.T) {
+	for _, status := range []string{"running", "paused", "created"} {
+		t.Run(status, func(t *testing.T) {
+			engine := newFakeDockerEngine()
+			engine.execExit = 128
+			engine.execStderr = ""
+			engine.inspect["container-1"] = container.InspectResponse{
+				ID:    "container-1",
+				State: &container.State{Status: container.ContainerState(status)},
+			}
+			docker := newTestDockerClient(t, engine)
+			err := docker.MakeDir(context.Background(), testHandle("container-1"), "/data/out")
+			require.True(t, IsRemoteInvalidRequest(err), "got %+v", err)
+			require.False(t, CanReplaceRemoteBinding(err))
+		})
+	}
 }
 
 // A genuine command failure with the container still alive keeps the
@@ -1364,4 +1525,64 @@ func TestFileOpGenuineFailureKeepsBinding(t *testing.T) {
 	err := docker.MakeDir(context.Background(), testHandle("container-1"), "/data/out")
 	require.True(t, IsRemoteInvalidRequest(err), "got %+v", err)
 	require.False(t, CanReplaceRemoteBinding(err))
+}
+
+// The classification order is fixed: a killed exit code does not outrank a
+// re-inspect that confirms the container is gone. exit=137 with the container
+// vanished is NotFound (so the rebinding self-heal can take over), not
+// Timeout — for MakeDir and ListDir alike.
+func TestDockerFileOpKilledWithVanishedContainerIsNotFound(t *testing.T) {
+	engine := newFakeDockerEngine()
+	engine.execExit = 137
+	engine.execStderr = ""
+	docker := newTestDockerClient(t, engine)
+
+	err := docker.MakeDir(context.Background(), testHandle("swept-away"), "/workspace/input/x")
+	require.Error(t, err)
+	require.True(t, IsRemoteNotFound(err), "got %+v", err)
+	require.False(t, IsRemoteTimeout(err),
+		"a confirmed-missing container classifies ahead of the killed exit: %q", err.Error())
+	require.True(t, CanReplaceRemoteBinding(err))
+
+	_, err = docker.ListDir(context.Background(), testHandle("swept-away"), "/workspace/input")
+	require.Error(t, err)
+	require.True(t, IsRemoteNotFound(err), "got %+v", err)
+	require.False(t, IsRemoteTimeout(err),
+		"ListDir must follow the same order: %q", err.Error())
+	require.True(t, CanReplaceRemoteBinding(err))
+}
+
+// A killed ListDir with the container still alive maps to Timeout like every
+// other filesystem op, while a genuine find failure keeps ListDir's
+// historical Internal classification.
+func TestDockerListDirKilledIsTimeoutButGenuineFailureStaysInternal(t *testing.T) {
+	killed := newFakeDockerEngine()
+	killed.execExit = 137
+	killed.execStderr = ""
+	killed.inspect["c"] = container.InspectResponse{
+		ID:    "c",
+		State: &container.State{Status: "running"},
+	}
+	docker := newTestDockerClient(t, killed)
+
+	_, err := docker.ListDir(context.Background(), testHandle("c"), "/workspace/output")
+	require.Error(t, err)
+	require.True(t, IsRemoteTimeout(err), "got %+v", err)
+	require.False(t, CanReplaceRemoteBinding(err), "the container is alive: the binding must stay")
+
+	genuine := newFakeDockerEngine()
+	genuine.execExit = 2
+	genuine.execStderr = "find: unrecognized option"
+	genuine.inspect["c"] = container.InspectResponse{
+		ID:    "c",
+		State: &container.State{Status: "running"},
+	}
+	docker = newTestDockerClient(t, genuine)
+
+	_, err = docker.ListDir(context.Background(), testHandle("c"), "/workspace/output")
+	require.Error(t, err)
+	var remote *RemoteError
+	require.True(t, errors.As(err, &remote), "got %+v", err)
+	require.Equal(t, RemoteErrorKindInternal, remote.Kind,
+		"ListDir's genuine failures keep their historical classification: %q", err.Error())
 }

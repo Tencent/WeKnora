@@ -88,6 +88,8 @@ type oauthWaiter interface {
 
 // getOrCreateMCPClientWithOAuthRetry connects to an MCP service and, when OAuth
 // authorization is required, pauses for the in-conversation prompt before retrying once.
+// Use the returned context for the operation too: the original tool deadline
+// can expire while the user is authorizing. The caller must defer cancel.
 func getOrCreateMCPClientWithOAuthRetry(
 	ctx context.Context,
 	mcpManager *mcp.MCPManager,
@@ -95,20 +97,16 @@ func getOrCreateMCPClientWithOAuthRetry(
 	gate approval.MCPApproval,
 	oauthSess *MCPOAuthSession,
 	mcpToolName, toolCallID string,
-) (mcp.MCPClient, error) {
+) (mcp.MCPClient, context.Context, context.CancelFunc, error) {
 	client, err := mcpManager.GetOrCreateClient(ctx, service)
-	if err == nil {
-		return client, nil
-	}
-	if oauthSess == nil {
-		return nil, err
+	if err == nil || oauthSess == nil {
+		return client, ctx, func() {}, err
 	}
 
 	retryCtx, cancel, ok := waitForMCPOAuthAuthorization(ctx, gate, oauthSess, service, mcpToolName, toolCallID, err)
 	if !ok {
-		return nil, err
+		return nil, ctx, cancel, err
 	}
-	defer cancel()
 
 	// The callback that completed the authorization may have been handled by
 	// another replica, so this one recycles its own connections: this user's,
@@ -118,7 +116,8 @@ func getOrCreateMCPClientWithOAuthRetry(
 	_ = mcpManager.CloseClientsAfterAuthorization(
 		retryCtx, tenantID, service.ID, types.MCPOAuthPrincipalFromContext(retryCtx),
 	)
-	return mcpManager.GetOrCreateClient(retryCtx, service)
+	client, err = mcpManager.GetOrCreateClient(retryCtx, service)
+	return client, retryCtx, cancel, err
 }
 
 func waitForMCPOAuthAuthorization(
@@ -165,7 +164,9 @@ func waitForMCPOAuthAuthorization(
 	}
 
 	decision, waitErr := ow.RequestOAuthAndWait(waitCtx, approval.OAuthPendingRequest{
-		TenantID:           tenantID,
+		// The user answers from their own workspace, which differs from
+		// tenantID (the agent's) when the agent is shared.
+		TenantID:           types.CallerFromContext(ctx).TenantID,
 		UserID:             userID,
 		SessionID:          sess.SessionID,
 		AssistantMessageID: sess.AssistantMessageID,
@@ -232,6 +233,9 @@ func emitMCPOAuthRequiredNotice(
 // oauthAwareConnectError turns a low-level MCP connect/call error into a
 // message the agent (and ultimately the user) can act on.
 func oauthAwareConnectError(service *types.MCPService, err error) string {
+	if errors.Is(err, mcp.ErrToolCallOutcomeUnknown) {
+		return fmt.Sprintf("MCP tool call failed: %v", err)
+	}
 	if service.AuthConfig.IsOAuth() && isAuthorizationRequired(err) {
 		return fmt.Sprintf(
 			"MCP service %q requires OAuth authorization. Please open the service settings "+

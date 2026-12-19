@@ -85,6 +85,10 @@ func (h *IMHandler) CreateIMChannel(c *gin.Context) {
 		c.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})
 		return
 	}
+	if err := im.ValidateCredentialsJSON(req.Credentials); err != nil {
+		c.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})
+		return
+	}
 
 	channel := &im.IMChannel{
 		TenantID:    tenantID,
@@ -95,7 +99,7 @@ func (h *IMHandler) CreateIMChannel(c *gin.Context) {
 		OutputMode:  req.OutputMode,
 		Locale:      locale,
 		SessionMode: req.SessionMode,
-		Credentials: req.Credentials,
+		Credentials: im.Credentials(req.Credentials),
 		Enabled:     true,
 	}
 	// The route guard passes an agent it cannot find in this workspace; both
@@ -127,8 +131,8 @@ func (h *IMHandler) CreateIMChannel(c *gin.Context) {
 			channel.OutputMode = "stream"
 		}
 	}
-	if channel.Credentials == nil {
-		channel.Credentials = types.JSON("{}")
+	if im.IsEmptyOrNullCredentials(channel.Credentials) {
+		channel.Credentials = im.Credentials("{}")
 	}
 
 	if err := h.imService.CreateChannel(channel); err != nil {
@@ -141,7 +145,7 @@ func (h *IMHandler) CreateIMChannel(c *gin.Context) {
 		return
 	}
 
-	c.JSON(http.StatusOK, gin.H{"data": channel})
+	c.JSON(http.StatusOK, gin.H{"data": im.SummarizeIMChannel(*channel)})
 }
 
 // ListIMChannels lists all IM channels for an agent.
@@ -196,7 +200,7 @@ func (h *IMHandler) ListAllIMChannels(c *gin.Context) {
 // @Produce      json
 // @Param        id       path      string                  true  "渠道 ID"
 // @Param        request  body      map[string]interface{}  true  "更新字段（含 locale）"
-// @Success      200      {object}  map[string]interface{}  "更新后的渠道"
+// @Success      200      {object}  handler.UpdateIMChannelResponse  "更新后的渠道"
 // @Failure      400      {object}  map[string]interface{}  "请求参数错误"
 // @Failure      404      {object}  map[string]interface{}  "渠道不存在"
 // @Security     Bearer
@@ -237,6 +241,7 @@ func (h *IMHandler) UpdateIMChannel(c *gin.Context) {
 		return
 	}
 
+	originalMode := channel.Mode
 	if req.Name != nil {
 		channel.Name = *req.Name
 	}
@@ -264,8 +269,16 @@ func (h *IMHandler) UpdateIMChannel(c *gin.Context) {
 			return
 		}
 	}
+	credentialsUpdated := false
 	if req.Credentials != nil {
-		channel.Credentials = req.Credentials
+		if err := im.ValidateCredentialsJSON(req.Credentials); err != nil {
+			c.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})
+			return
+		}
+		if !im.IsEmptyCredentialsObject(req.Credentials) {
+			channel.Credentials = im.Credentials(req.Credentials)
+			credentialsUpdated = true
+		}
 	}
 	if req.Enabled != nil {
 		channel.Enabled = *req.Enabled
@@ -281,17 +294,27 @@ func (h *IMHandler) UpdateIMChannel(c *gin.Context) {
 		}
 	}
 
-	if err := h.imService.UpdateChannel(channel); err != nil {
-		logger.Errorf(c.Request.Context(), "[IM] Update channel failed: %v", err)
-		if strings.HasPrefix(err.Error(), "duplicate_bot:") {
-			c.JSON(http.StatusConflict, gin.H{"error": strings.TrimPrefix(err.Error(), "duplicate_bot: ")})
+	var updateErr error
+	if credentialsUpdated {
+		updateErr = h.imService.UpdateChannel(channel)
+	} else {
+		updateErr = h.imService.UpdateChannelMetadata(channel, channel.Mode != originalMode)
+	}
+	if updateErr != nil {
+		logger.Errorf(c.Request.Context(), "[IM] Update channel failed: %v", updateErr)
+		if errors.Is(updateErr, gorm.ErrRecordNotFound) {
+			c.JSON(http.StatusNotFound, gin.H{"error": "channel not found"})
+			return
+		}
+		if strings.HasPrefix(updateErr.Error(), "duplicate_bot:") {
+			c.JSON(http.StatusConflict, gin.H{"error": strings.TrimPrefix(updateErr.Error(), "duplicate_bot: ")})
 			return
 		}
 		c.JSON(http.StatusInternalServerError, gin.H{"error": "failed to update channel"})
 		return
 	}
 
-	c.JSON(http.StatusOK, gin.H{"data": channel})
+	c.JSON(http.StatusOK, gin.H{"data": im.SummarizeIMChannel(*channel)})
 }
 
 func normalizeIMLocale(locale string) (string, error) {
@@ -313,7 +336,7 @@ func normalizeIMLocale(locale string) (string, error) {
 // @Tags         IM 渠道
 // @Produce      json
 // @Param        id   path      string                  true  "渠道 ID"
-// @Success      200  {object}  map[string]interface{}  "success: true"
+// @Success      200  {object}  handler.SuccessResponse  "success: true"
 // @Failure      400  {object}  map[string]interface{}  "请求参数错误"
 // @Failure      404  {object}  map[string]interface{}  "渠道不存在"
 // @Security     Bearer
@@ -348,7 +371,7 @@ func (h *IMHandler) DeleteIMChannel(c *gin.Context) {
 // @Tags         IM 渠道
 // @Produce      json
 // @Param        id   path      string                  true  "渠道 ID"
-// @Success      200  {object}  map[string]interface{}  "更新后的渠道"
+// @Success      200  {object}  handler.UpdateIMChannelResponse  "更新后的渠道"
 // @Failure      400  {object}  map[string]interface{}  "请求参数错误"
 // @Failure      404  {object}  map[string]interface{}  "渠道不存在"
 // @Security     Bearer
@@ -369,11 +392,15 @@ func (h *IMHandler) ToggleIMChannel(c *gin.Context) {
 
 	channel, err := h.imService.ToggleChannel(channelID, tenantID)
 	if err != nil {
+		if errors.Is(err, gorm.ErrRecordNotFound) {
+			c.JSON(http.StatusNotFound, gin.H{"error": "channel not found"})
+			return
+		}
 		c.JSON(http.StatusInternalServerError, gin.H{"error": "failed to toggle channel"})
 		return
 	}
 
-	c.JSON(http.StatusOK, gin.H{"data": channel})
+	c.JSON(http.StatusOK, gin.H{"data": im.SummarizeIMChannel(*channel)})
 }
 
 func writeIMCallbackACK(c *gin.Context, platform string) {

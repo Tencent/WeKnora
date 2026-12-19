@@ -13,16 +13,38 @@ import (
 	"github.com/Tencent/WeKnora/internal/types"
 )
 
-// ErrTruncatedCompletion means the model exhausted its output budget.
+// ErrTruncatedCompletion means the model exhausted its output budget
+// (finish_reason=length). Callers can errors.Is it to tell a truncated answer
+// apart from a genuinely empty one.
 var ErrTruncatedCompletion = errors.New("VLM completion truncated")
 
 // VLM defines the interface for Vision Language Model operations.
 type VLM interface {
 	// Predict sends one or more images with a text prompt to the VLM and returns the generated text.
 	Predict(ctx context.Context, imgBytes [][]byte, prompt string) (string, error)
+	// PredictWithOptions sends the same request with per-call tunings that the
+	// client-level config cannot express. Implementations must honour it; the
+	// decorators below pass it through untouched.
+	PredictWithOptions(ctx context.Context, imgBytes [][]byte, prompt string, opts *PredictOptions) (string, error)
 
 	GetModelName() string
 	GetModelID() string
+}
+
+// PredictOptions tunes a single image request. Every field is optional and nil
+// means "whatever this client was built with", which is what keeps the model
+// row, the knowledge base and the per-action switch from overriding each other
+// by accident: an unset field never writes anything.
+type PredictOptions struct {
+	// Thinking pins the thinking switch for this call. Leaving a reasoning model
+	// on costs a vision call more than it returns it: the completion budget goes
+	// to reasoning, and at the vision default temperature the answer can come
+	// back empty after the model has already listed the answer in its reasoning.
+	// An OCR caller cannot tell that apart from an image with no text, so the
+	// switch is per-action rather than per-model.
+	Thinking *bool
+	// RejectTruncated requires a complete reply from adapters that can return partial text.
+	RejectTruncated bool
 }
 
 // Config holds the configuration needed to create a VLM instance.
@@ -108,10 +130,13 @@ func NewVLM(config *Config, ollamaService *ollama.OllamaService) (VLM, error) {
 	return wrapVLMConcurrency(v, config.MaxConcurrency, err)
 }
 
-func newVLM(config *Config, ollamaService *ollama.OllamaService) (VLM, error) {
-	ifType := strings.ToLower(config.InterfaceType)
+// UsesOllama reports whether the VLM uses the server-configured Ollama client.
+func UsesOllama(source types.ModelSource, interfaceType string) bool {
+	return strings.ToLower(interfaceType) == "ollama" || source == types.ModelSourceLocal
+}
 
-	if ifType == "ollama" || config.Source == types.ModelSourceLocal {
+func newVLM(config *Config, ollamaService *ollama.OllamaService) (VLM, error) {
+	if UsesOllama(config.Source, config.InterfaceType) {
 		return NewOllamaVLM(config, ollamaService)
 	}
 

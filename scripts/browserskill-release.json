@@ -1,11 +1,11 @@
 {
-  "version": "0.3.1",
+  "version": "0.6.0",
   "extension": {
-    "version": "0.3.1",
-    "source_commit": "da6bf4eed2dd7256567e152df8c903c87f6598c3"
+    "version": "0.6.0",
+    "source_commit": "84e3a245ad27e0482ec2763d623ac6e0fd885f92"
   },
   "daemon": {
-    "source_commit": "da6bf4eed2dd7256567e152df8c903c87f6598c3",
+    "source_commit": "84e3a245ad27e0482ec2763d623ac6e0fd885f92",
     "build": "cargo build --locked --release -p bsk"
   }
 }

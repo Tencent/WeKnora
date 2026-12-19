@@ -111,7 +111,7 @@ func userContent(msg api.Message) any {
 					parts = append(parts, inputPart{
 						Type:     "input_image",
 						ImageURL: api.ResolveImageURLForLLM(part.ImageURL.URL),
-						Detail:   orDefault(part.ImageURL.Detail, "auto"),
+						Detail:   part.ImageURL.Detail,
 					})
 				}
 			}
@@ -123,7 +123,6 @@ func userContent(msg api.Message) any {
 			parts = append(parts, inputPart{
 				Type:     "input_image",
 				ImageURL: api.ResolveImageURLForLLM(img),
-				Detail:   "auto",
 			})
 		}
 		parts = append(parts, inputPart{Type: "input_text", Text: msg.Content})
@@ -206,12 +205,23 @@ func appendToLastUserText(items []any, suffix string) bool {
 	return false
 }
 
+// OutputLimit applies the Responses minimum only when the wire field is supported.
+func (c *Client) OutputLimit(opts *api.Options) int {
+	if budget := opts.CompletionBudget(); budget > 0 && c.cfg.Settings.SupportsMaxOutputTokens {
+		return max(budget, minMaxOutputTokens)
+	}
+	return 0
+}
+
 // buildBody assembles the request body. It returns a map so vendor-specific
 // top-level fields can be added without a struct per vendor; key order in
 // the encoded JSON is alphabetical, which keeps golden tests stable.
 func (c *Client) buildBody(messages []api.Message, opts *api.Options, stream bool) (map[string]any, error) {
 	s := c.cfg.Settings
 	instructions, input := c.convertMessages(messages)
+	if opts != nil && opts.RuntimeNotice != "" {
+		input = append(input, inputMessage{Type: "message", Role: "developer", Content: opts.RuntimeNotice})
+	}
 	body := map[string]any{
 		"model": c.cfg.Endpoint.Model,
 		"input": input,
@@ -228,8 +238,8 @@ func (c *Client) buildBody(messages []api.Message, opts *api.Options, stream boo
 
 	if opts != nil {
 		c.applySampling(body, opts)
-		if budget := opts.CompletionBudget(); budget > 0 && s.SupportsMaxOutputTokens {
-			body["max_output_tokens"] = max(budget, minMaxOutputTokens)
+		if budget := c.OutputLimit(opts); budget > 0 {
+			body["max_output_tokens"] = budget
 		}
 		c.applyTools(body, opts)
 		if len(opts.Format) > 0 {
@@ -251,11 +261,7 @@ func (c *Client) buildBody(messages []api.Message, opts *api.Options, stream boo
 	}
 	c.applyReasoning(body, opts)
 
-	for k, v := range s.ExtraBody {
-		if _, exists := body[k]; !exists {
-			body[k] = v
-		}
-	}
+	api.MergeExtraBody(body, s.ExtraBody, opts != nil && opts.Isolated)
 	return body, nil
 }
 
@@ -265,7 +271,9 @@ func (c *Client) applySampling(body map[string]any, opts *api.Options) {
 	if !c.cfg.Settings.SupportsTemperature || c.cfg.Reasoning {
 		return
 	}
-	if opts.Temperature > 0 {
+	if opts.Isolated {
+		body["temperature"] = 0.0
+	} else if opts.Temperature > 0 {
 		body["temperature"] = opts.Temperature
 	}
 	if opts.TopP > 0 {

@@ -21,6 +21,20 @@ func TestConnectorRegistryIncludesDingTalk(t *testing.T) {
 	}
 }
 
+func TestConnectorRegistryIncludesWecomDrive(t *testing.T) {
+	registry, err := initConnectorRegistry()
+	if err != nil {
+		t.Fatal(err)
+	}
+	connector, err := registry.Get(types.ConnectorTypeWecomDrive)
+	if err != nil {
+		t.Fatalf("WeCom Drive connector is not registered: %v", err)
+	}
+	if stream, ok := connector.(datasource.ItemFailureIsolatingConnector); !ok || !stream.IsolatesItemIngestFailures() {
+		t.Fatal("WeCom Drive must retry rejected items independently")
+	}
+}
+
 func TestConnectorRegistryIncludesSeafile(t *testing.T) {
 	registry, err := initConnectorRegistry()
 	if err != nil {
@@ -35,5 +49,19 @@ func TestConnectorRegistryIncludesSeafile(t *testing.T) {
 	}
 	if _, ok := connector.(datasource.FullStreamingConnector); !ok {
 		t.Fatal("Seafile connector must implement datasource.FullStreamingConnector")
+	}
+}
+
+func TestConnectorRegistryIncludesNextcloud(t *testing.T) {
+	registry, err := initConnectorRegistry()
+	if err != nil {
+		t.Fatal(err)
+	}
+	connector, err := registry.Get(types.ConnectorTypeNextcloud)
+	if err != nil {
+		t.Fatalf("Nextcloud connector is not registered: %v", err)
+	}
+	if _, ok := connector.(datasource.FullStreamingConnector); !ok {
+		t.Fatal("Nextcloud must support resumable full sync with deletion reconciliation")
 	}
 }

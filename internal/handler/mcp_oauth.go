@@ -4,10 +4,12 @@ import (
 	"context"
 	stderrors "errors"
 	"net/http"
+	"net/url"
 	"strings"
 	"time"
 
 	"github.com/Tencent/WeKnora/internal/agent/approval"
+	"github.com/Tencent/WeKnora/internal/config"
 	"github.com/Tencent/WeKnora/internal/errors"
 	"github.com/Tencent/WeKnora/internal/logger"
 	"github.com/Tencent/WeKnora/internal/mcp"
@@ -30,6 +32,8 @@ type MCPOAuthHandler struct {
 	mcpManager *mcp.MCPManager
 	svc        interfaces.MCPServiceService
 	gate       *approval.Gate
+	// cfg supplies the SPA origin for subpath-aware redirect defaults.
+	cfg *config.Config
 }
 
 // NewMCPOAuthHandler constructs the handler.
@@ -38,8 +42,31 @@ func NewMCPOAuthHandler(
 	mcpManager *mcp.MCPManager,
 	svc interfaces.MCPServiceService,
 	gate *approval.Gate,
+	cfg *config.Config,
 ) *MCPOAuthHandler {
-	return &MCPOAuthHandler{oauth: oauth, mcpManager: mcpManager, svc: svc, gate: gate}
+	return &MCPOAuthHandler{oauth: oauth, mcpManager: mcpManager, svc: svc, gate: gate, cfg: cfg}
+}
+
+// mcpFrontendRedirectDefault derives the default post-authorization popup
+// target from the SPA base: "/<subpath>/" under subpath deployments, "/"
+// otherwise. Kept application-relative so it passes validateFrontendRedirect
+// without APP_EXTERNAL_URL.
+func mcpFrontendRedirectDefault(cfg *config.Config) string {
+	base := frontendBaseURLFor(cfg)
+	if base == "" {
+		return "/"
+	}
+	if u, err := url.Parse(base); err == nil && u.Host != "" {
+		if p := u.EscapedPath(); p != "" && p != "/" {
+			return strings.TrimRight(p, "/") + "/"
+		}
+		return "/"
+	}
+	// Path-only value (no scheme/host) normalizes to "/<subpath>/".
+	if strings.HasPrefix(base, "/") {
+		return strings.TrimRight(base, "/") + "/"
+	}
+	return "/"
 }
 
 func mcpOAuthPrincipalsFromContext(ctx *gin.Context) (tokenPrincipal types.Principal, gateUserID string) {
@@ -57,7 +84,8 @@ type mcpOAuthAuthorizeRequest struct {
 	// authorization server (e.g. https://host/api/v1/mcp-services/oauth/callback).
 	RedirectURI string `json:"redirect_uri"`
 	// FrontendRedirect is where the callback bounces the browser when done
-	// (e.g. the MCP settings page). Optional; defaults to "/".
+	// (e.g. the MCP settings page). Optional; defaults to the SPA base
+	// ("/" without a subpath).
 	FrontendRedirect string `json:"frontend_redirect"`
 }
 
@@ -90,13 +118,20 @@ func (h *MCPOAuthHandler) AuthorizeURL(c *gin.Context) {
 		c.Error(errors.NewBadRequestError(err.Error()))
 		return
 	}
-	req.RedirectURI = strings.TrimSpace(req.RedirectURI)
-	if req.RedirectURI == "" {
-		c.Error(errors.NewValidationError("redirect_uri is required"))
+	// The redirect is registered with the authorization server and stored for
+	// every later user of this service, so it may only name this deployment's
+	// own callback. The client picks the value; the server decides whether it
+	// is admissible.
+	redirectURI, err := mcp.ValidateRedirectURI(req.RedirectURI, mcp.RedirectContext{
+		Origin: strings.TrimSpace(c.GetHeader("Origin")),
+	})
+	if err != nil {
+		_ = c.Error(errors.NewValidationError(err.Error()))
 		return
 	}
+	req.RedirectURI = redirectURI
 	if req.FrontendRedirect == "" {
-		req.FrontendRedirect = "/"
+		req.FrontendRedirect = mcpFrontendRedirectDefault(h.cfg)
 	}
 
 	service, err := h.svc.GetMCPServiceByID(ctx, tenantID, serviceID)
@@ -126,6 +161,107 @@ func (h *MCPOAuthHandler) AuthorizeURL(c *gin.Context) {
 	}})
 }
 
+// mcpOAuthAssertionMaxBytes caps the assertion request body. Signed JWT
+// assertions are a few kilobytes at most.
+const mcpOAuthAssertionMaxBytes = 16 << 10
+
+type mcpOAuthAssertionRequest struct {
+	// Assertion is the signed JWT presented to the authorization server with
+	// the JWT bearer grant, for example an ID-JAG issued for the current user.
+	Assertion string `json:"assertion"`
+}
+
+// AssertionGrant obtains the current user's token with the JWT bearer grant
+// (RFC 7523) instead of the browser authorization code flow. It is for
+// applications that run WeKnora behind their own sign-in and call it for
+// their users, where no browser can follow an authorization redirect. The
+// grant uses the OAuth client already registered for the service, and the
+// token is stored exactly like one obtained through the callback.
+//
+// AssertionGrant godoc
+// @Summary      使用断言获取 MCP OAuth 令牌
+// @Description  以 JWT Bearer 授权（RFC 7523）提交调用方签发的断言（如 ID-JAG），为当前用户获取并保存令牌，
+// @Description  无需浏览器跳转。使用该服务已注册的 OAuth 客户端
+// @Tags         MCP服务
+// @Accept       json
+// @Produce      json
+// @Param        id       path      string                  true  "MCP 服务 ID"
+// @Param        request  body      map[string]interface{}  true  "{assertion: string}"
+// @Success      200      {object}  handler.DataResponse{data=mcp.OAuthAuthorizationStatus}  "与 oauth/status 相同"
+// @Failure      400      {object}  errors.AppError         "断言无效或被授权服务器拒绝"
+// @Failure      404      {object}  errors.AppError
+// @Security     Bearer
+// @Router       /mcp-services/{id}/oauth/assertion [post]
+func (h *MCPOAuthHandler) AssertionGrant(c *gin.Context) {
+	ctx := c.Request.Context()
+	serviceID := c.Param("id")
+	tenantID := c.GetUint64(types.TenantIDContextKey.String())
+	principal, _ := mcpOAuthPrincipalsFromContext(c)
+	if tenantID == 0 || !principal.Valid() {
+		_ = c.Error(errors.NewUnauthorizedError("authentication required"))
+		return
+	}
+
+	limitJSONBody(c, mcpOAuthAssertionMaxBytes)
+	var req mcpOAuthAssertionRequest
+	if err := c.ShouldBindJSON(&req); err != nil {
+		if isRequestBodyTooLarge(err) {
+			_ = c.Error(errors.NewBadRequestError("request body is too large"))
+			return
+		}
+		_ = c.Error(errors.NewBadRequestError("invalid request body"))
+		return
+	}
+	req.Assertion = strings.TrimSpace(req.Assertion)
+	if req.Assertion == "" {
+		_ = c.Error(errors.NewValidationError("assertion is required"))
+		return
+	}
+
+	service, err := h.svc.GetMCPServiceByID(ctx, tenantID, serviceID)
+	if err != nil || service == nil {
+		_ = c.Error(errors.NewNotFoundError("MCP service not found"))
+		return
+	}
+	if !service.AuthConfig.IsOAuth() {
+		_ = c.Error(errors.NewValidationError("MCP service is not configured to use OAuth"))
+		return
+	}
+
+	err = h.oauth.AuthorizeWithAssertion(ctx, service, tenantID, principal, req.Assertion)
+	if err != nil {
+		var rejected *mcp.OAuthGrantRejectedError
+		switch {
+		case stderrors.Is(err, mcp.ErrOAuthClientNotRegistered):
+			_ = c.Error(errors.NewValidationError(err.Error()))
+		case stderrors.As(err, &rejected):
+			logger.Warnf(ctx, "MCP OAuth assertion rejected: service=%s status=%d code=%s",
+				secutils.SanitizeForLog(serviceID), rejected.StatusCode, secutils.SanitizeForLog(rejected.Code))
+			_ = c.Error(errors.NewBadRequestError(rejected.Error()))
+		default:
+			logger.ErrorWithFields(ctx, err, map[string]interface{}{
+				"service_id": secutils.SanitizeForLog(serviceID),
+			})
+			_ = c.Error(errors.NewInternalServerError("failed to obtain token with assertion: " + err.Error()))
+		}
+		return
+	}
+	// Recycle connections the same way the callback does, so the user's next
+	// call reconnects with the new token.
+	if h.mcpManager != nil {
+		cleanupCtx, cancel := context.WithTimeout(context.WithoutCancel(ctx), oauthConnectionCleanupTimeout)
+		_ = h.mcpManager.CloseClientsAfterAuthorization(cleanupCtx, tenantID, serviceID, principal)
+		cancel()
+	}
+
+	status, err := h.oauth.AuthorizationStatus(ctx, tenantID, principal, serviceID)
+	if err != nil {
+		_ = c.Error(errors.NewInternalServerError("failed to query authorization status: " + err.Error()))
+		return
+	}
+	c.JSON(http.StatusOK, gin.H{"success": true, "data": status})
+}
+
 // Callback receives the authorization-server redirect. It is registered as a
 // public (no-bearer) route; the opaque single-use `state` parameter
 // authenticates the request. On completion it redirects the browser back to
@@ -139,14 +275,14 @@ func (h *MCPOAuthHandler) AuthorizeURL(c *gin.Context) {
 // @Param        state  query  string  false  "状态参数"
 // @Param        error  query  string  false  "授权错误码"
 // @Success      302
-// @Router       /mcp-services/oauth/callback [get]
+// @Router       /mcp-oauth/callback [get]
 func (h *MCPOAuthHandler) Callback(c *gin.Context) {
 	ctx := c.Request.Context()
 	state := strings.TrimSpace(c.Query("state"))
 	code := strings.TrimSpace(c.Query("code"))
 	providerErr := strings.TrimSpace(c.Query("error"))
 
-	const fallbackRedirect = "/"
+	fallbackRedirect := mcpFrontendRedirectDefault(h.cfg)
 
 	if providerErr != "" {
 		c.Redirect(http.StatusFound, fallbackRedirect+"#mcp_oauth_error="+urlQueryEscape(providerErr))
@@ -286,7 +422,7 @@ type resolveMCPOAuthBody struct {
 // @Produce      json
 // @Param        pending_id  path  string                  true  "待授权 ID"
 // @Param        request     body  map[string]interface{}  true  "{service_id: string}"
-// @Success      200         {object}  map[string]interface{}
+// @Success      200         {object}  handler.SuccessResponse
 // @Failure      400         {object}  errors.AppError
 // @Failure      409         {object}  errors.AppError  "用户尚未完成授权"
 // @Security     Bearer
@@ -323,7 +459,7 @@ func (h *MCPOAuthHandler) ResolveMCPOAuth(c *gin.Context) {
 
 	switch decision {
 	case "cancel", "reject", "skip":
-		if err := h.gate.Resolve(tenantID, gateUserID, pendingID, approval.Decision{
+		if err := h.resolveOAuthPrompt(c, tenantID, gateUserID, pendingID, approval.Decision{
 			Approved: false,
 			Reason:   "user canceled",
 		}); err != nil {
@@ -365,7 +501,7 @@ func (h *MCPOAuthHandler) ResolveMCPOAuth(c *gin.Context) {
 		return
 	}
 
-	if err := h.gate.Resolve(tenantID, gateUserID, pendingID, approval.Decision{Approved: true}); err != nil {
+	if err := h.resolveOAuthPrompt(c, tenantID, gateUserID, pendingID, approval.Decision{Approved: true}); err != nil {
 		switch {
 		case stderrors.Is(err, approval.ErrPendingNotFound):
 			c.Error(errors.NewNotFoundError("pending authorization not found or already completed"))
@@ -395,7 +531,7 @@ func (h *MCPOAuthHandler) ResolveMCPOAuth(c *gin.Context) {
 // @Tags         MCP服务
 // @Produce      json
 // @Param        pending_id  path  string  true  "待授权 ID"
-// @Success      200         {object}  map[string]interface{}
+// @Success      200         {object}  handler.SuccessResponse
 // @Failure      404         {object}  errors.AppError
 // @Security     Bearer
 // @Router       /agent/mcp-oauth-resolutions/{pending_id}/cancel [post]
@@ -413,7 +549,7 @@ func (h *MCPOAuthHandler) CancelMCPOAuth(c *gin.Context) {
 		return
 	}
 
-	if err := h.gate.Resolve(tenantID, gateUserID, pendingID, approval.Decision{
+	if err := h.resolveOAuthPrompt(c, tenantID, gateUserID, pendingID, approval.Decision{
 		Approved: false,
 		Reason:   "user canceled",
 	}); err != nil {
@@ -435,4 +571,19 @@ func (h *MCPOAuthHandler) CancelMCPOAuth(c *gin.Context) {
 		return
 	}
 	c.JSON(http.StatusOK, gin.H{"success": true})
+}
+
+// resolveOAuthPrompt records a decision on an in-conversation OAuth prompt.
+// The embed routes carry session_id, which pins the prompt to that session.
+func (h *MCPOAuthHandler) resolveOAuthPrompt(
+	c *gin.Context, tenantID uint64, userID, pendingID string, d approval.Decision,
+) error {
+	return h.gate.Resolve(c.Request.Context(), approval.ResolveRequest{
+		TenantID:  tenantID,
+		UserID:    userID,
+		SessionID: c.Param("session_id"),
+		Kind:      types.AgentPromptKindMCPOAuth,
+		PendingID: pendingID,
+		Decision:  d,
+	})
 }

@@ -113,7 +113,7 @@ class TestPptxMediaAssociation(unittest.TestCase):
         data = rewrite_archive(deck([RED, BLUE]), corrupt_first=True)
         # A missing converter is a supported deployment condition. The bad
         # PNG still exercises Pillow's actual decode failure.
-        with patch.object(pptx_media, "_find_convert", return_value=None):
+        with patch.object(pptx_media, "_rasterize_vector", side_effect=AssertionError):
             markdown, images = fallback(data)
         self.assertEqual(image_colors(markdown, images), [None, BLUE])
 
@@ -277,7 +277,7 @@ class TestPptxMediaBrokenPictureRelationships(unittest.TestCase):
 
 
 class TestPptxMediaRealFallback(unittest.TestCase):
-    @unittest.skipUnless(shutil.which("convert"), "ImageMagick is not installed")
+    @unittest.skipUnless(shutil.which("rsvg-convert"), "librsvg is not installed")
     def test_svg_fallback_preserves_picture_order(self):
         # SVG is valid Office media, but Pillow cannot identify it. That makes
         # pinned MarkItDown 0.1.3 naturally enter the actual fallback path.
@@ -311,6 +311,65 @@ class TestPptxMediaRealFallback(unittest.TestCase):
         with self.assertLogs("docreader.parser.markitdown_parser", level="WARNING"):
             document = MarkitdownParser(file_type="pptx").parse(output.getvalue())
         self.assertEqual(image_colors(document.content, document.images), [RED, BLUE])
+
+
+class TestPptxRasterTransparency(unittest.TestCase):
+    def test_unknown_and_mislabeled_media_never_reach_native_converter(self):
+        with patch.object(pptx_media.SandboxExecutor, "execute_in_sandbox", side_effect=AssertionError):
+            for ext in (".bin", ".wmf", ".png", ".emf", ".ps"):
+                self.assertIsNone(pptx_media.rasterize_media_bytes("image" + ext, b"plain text"))
+
+    def assert_png_pixels_preserved(self, image, image_format="PNG"):
+        source = io.BytesIO()
+        image.save(source, format=image_format)
+        raw = source.getvalue()
+        with Image.open(io.BytesIO(raw)) as original:
+            expected = original.convert("RGBA").tobytes()
+            size = original.size
+        suffix = ".jpg" if image_format == "JPEG" else ".png"
+        with patch.object(
+            pptx_media, "_rasterize_vector", side_effect=AssertionError
+        ):
+            result = pptx_media.rasterize_media_bytes("picture" + suffix, raw)
+        self.assertIsNotNone(result)
+        with Image.open(io.BytesIO(result)) as converted:
+            self.assertEqual(converted.format, "PNG")
+            self.assertEqual(converted.size, size)
+            self.assertEqual(converted.convert("RGBA").tobytes(), expected)
+
+    def test_rgba_alpha_is_preserved(self):
+        image = Image.new("RGBA", (3, 1))
+        image.putdata([(255, 0, 0, 0), (0, 255, 0, 96), (0, 0, 255, 255)])
+        self.assert_png_pixels_preserved(image)
+
+    def test_grayscale_alpha_is_preserved(self):
+        image = Image.new("LA", (3, 1))
+        image.putdata([(10, 0), (90, 96), (230, 255)])
+        self.assert_png_pixels_preserved(image)
+
+    def palette_image(self):
+        image = Image.new("P", (3, 1))
+        image.putpalette([30, 50, 70, 90, 110, 130, 150, 170, 190] + [0] * 759)
+        image.putdata([0, 1, 2])
+        return image
+
+    def test_palette_alpha_table_is_preserved(self):
+        image = self.palette_image()
+        image.info["transparency"] = bytes([0, 96, 255])
+        self.assert_png_pixels_preserved(image)
+
+    def test_palette_transparent_index_is_preserved(self):
+        image = self.palette_image()
+        image.info["transparency"] = 1
+        self.assert_png_pixels_preserved(image)
+
+    def test_rgb_control_is_unchanged(self):
+        self.assert_png_pixels_preserved(Image.new("RGB", (3, 1), (20, 40, 60)))
+
+    def test_cmyk_jpeg_still_converts_to_rgb(self):
+        self.assert_png_pixels_preserved(
+            Image.new("CMYK", (3, 1), (0, 255, 255, 0)), image_format="JPEG"
+        )
 
 
 if __name__ == "__main__":

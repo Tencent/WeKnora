@@ -3,6 +3,7 @@ package types
 import (
 	"time"
 
+	"github.com/Tencent/WeKnora/internal/database/dialect"
 	"gorm.io/gorm"
 )
 
@@ -11,15 +12,15 @@ import (
 // Knowledge (documents) and FAQ Chunks.
 type KnowledgeTag struct {
 	// Unique identifier of the tag (UUID)
-	ID string `json:"id"                gorm:"type:varchar(36);primaryKey"`
+	ID string `json:"id"                gorm:"type:varchar(36);primaryKey" extensions:"x-agent=tag_id"`
 	// SeqID is an auto-increment integer ID for external API usage
-	SeqID int64 `json:"seq_id"            gorm:"type:bigint;uniqueIndex;autoIncrement"`
+	SeqID int64 `json:"seq_id"            gorm:"type:bigint;uniqueIndex;autoIncrement" extensions:"x-agent=tag_seq_id"`
 	// Workspace ID
 	TenantID uint64 `json:"tenant_id"`
 	// Knowledge base ID that this tag belongs to
 	KnowledgeBaseID string `json:"knowledge_base_id" gorm:"type:varchar(36);index"`
 	// Tag name, unique within the same knowledge base
-	Name string `json:"name"              gorm:"type:varchar(128);not null"`
+	Name string `json:"name"              gorm:"type:varchar(128);not null" extensions:"x-agent"`
 	// Optional display color
 	Color string `json:"color"             gorm:"type:varchar(32)"`
 	// Sort order within the same knowledge base
@@ -32,10 +33,10 @@ type KnowledgeTag struct {
 
 // BeforeCreate ensures SeqID is populated for databases that don't support
 // autoIncrement on non-primary-key columns (e.g. SQLite).
-// On PostgreSQL/MySQL the DB sequence handles this, so we skip to avoid
+// On PostgreSQL the DB sequence handles this, so we skip to avoid
 // duplicate key races under concurrent inserts.
 func (t *KnowledgeTag) BeforeCreate(tx *gorm.DB) error {
-	if tx.Dialector.Name() != "sqlite" {
+	if !dialect.IsSQLite(tx) {
 		return nil
 	}
 	if t.SeqID == 0 {
@@ -55,7 +56,7 @@ func (t *KnowledgeTag) BeforeCreate(tx *gorm.DB) error {
 // KnowledgeTagWithStats represents tag information along with usage statistics.
 type KnowledgeTagWithStats struct {
 	KnowledgeTag
-	KnowledgeCount int64 `json:"knowledge_count"`
+	KnowledgeCount int64 `json:"knowledge_count" extensions:"x-agent"`
 	ChunkCount     int64 `json:"chunk_count"`
 }
 

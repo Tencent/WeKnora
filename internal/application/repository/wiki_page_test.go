@@ -9,6 +9,7 @@ import (
 
 	"github.com/Tencent/WeKnora/internal/types"
 	"github.com/google/uuid"
+	"github.com/jackc/pgx/v5/pgconn"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 	"gorm.io/driver/sqlite"
@@ -43,6 +44,7 @@ CREATE TABLE IF NOT EXISTS wiki_pages (
     page_metadata     TEXT DEFAULT '{}',
     aliases           TEXT DEFAULT '[]',
     version           INTEGER NOT NULL DEFAULT 1,
+    contribution_version BIGINT NOT NULL DEFAULT 0,
     last_edit_source  VARCHAR(16) NOT NULL DEFAULT '',
     last_editor_id    VARCHAR(64) NOT NULL DEFAULT '',
     created_at        DATETIME DEFAULT CURRENT_TIMESTAMP,
@@ -177,7 +179,7 @@ func TestList_WikiPathSortReturnsCategorizedPagesFirst(t *testing.T) {
 		makeWikiPage("kb-a", "entity/001-root", types.WikiPageTypeEntity, types.WikiPageStatusPublished),
 	}
 	for _, p := range pages {
-		require.NoError(t, repo.Create(ctx, p))
+		require.NoError(t, db.Create(p).Error)
 	}
 
 	got, total, err := repo.List(ctx, &types.WikiPageListRequest{
@@ -213,7 +215,7 @@ func TestList_CategoryPathFilterMatchesOnSQLite(t *testing.T) {
 		makeWikiPage("kb-c", "entity/root", entity, published),
 	}
 	for _, p := range pages {
-		require.NoError(t, repo.Create(ctx, p))
+		require.NoError(t, db.Create(p).Error)
 	}
 
 	depth := 1
@@ -241,6 +243,81 @@ func TestList_CategoryPathFilterMatchesOnSQLite(t *testing.T) {
 	assert.Equal(t, int64(1), total)
 	require.Len(t, got, 1)
 	assert.Equal(t, "entity/in-people", got[0].Slug)
+}
+
+func assertWikiListKeywordSearch(t *testing.T, db *gorm.DB) {
+	t.Helper()
+	repo := NewWikiPageRepository(db)
+	ctx := context.Background()
+
+	const kbID = "kb-search"
+	makePage := func(kb, slug, title, content string, aliases ...string) *types.WikiPage {
+		page := makeWikiPage(kb, slug, types.WikiPageTypeEntity, types.WikiPageStatusPublished)
+		page.Title = title
+		page.Content = content
+		if len(aliases) > 0 {
+			page.Aliases = types.StringArray(aliases)
+		}
+		return page
+	}
+
+	nullAliasPage := makePage(kbID, "entity/null-alias", "空别名标题", "包含独立密钥词组")
+	for _, page := range []*types.WikiPage{
+		makePage(kbID, "entity/zh-title", "数据安全管理系统设计文档", "普通正文"),
+		makePage(kbID, "entity/zh-content", "架构概述", "本文阐述合规审计与数据治理方案"),
+		makePage(kbID, "entity/zh-alias", "规范条目", "普通正文", "安全别名规范"),
+		makePage(kbID, "entity/en-title", "Wiki Search Guide", ""),
+		makePage(kbID, "entity/en-content", "Content page", "The important phrase is stored in CONTENT."),
+		makePage(kbID, "entity/en-alias", "Alias page", "", "LegacyAlias"),
+		makePage(kbID, "entity/multi-term-en", "Backup", "Use encryption at rest"),
+		makePage(kbID, "entity/multi-term-en-decoy", "Backup only", "Plain storage without crypto"),
+		makePage(kbID, "entity/multi-term-zh", "数据安全架构", "包含权限分层与密钥轮换机制"),
+		makePage(kbID, "entity/wildcard", `Usage is 100%_done\path`, ""),
+		makePage(kbID, "entity/wildcard-decoy", `Usage is 100XYdone\path`, ""),
+		nullAliasPage,
+		makePage("other-kb", "entity/other-kb", "数据安全管理系统设计文档", "本文阐述合规审计与数据治理方案", "安全别名规范"),
+	} {
+		require.NoError(t, db.Create(page).Error)
+	}
+	require.NoError(t, db.Exec("UPDATE wiki_pages SET aliases = NULL WHERE id = ?", nullAliasPage.ID).Error)
+
+	for _, tc := range []struct {
+		query string
+		slug  string
+	}{
+		{query: "数据安全管理系统", slug: "entity/zh-title"},
+		{query: "  数据安全管理系统  ", slug: "entity/zh-title"},
+		{query: "合规审计", slug: "entity/zh-content"},
+		{query: "安全别名", slug: "entity/zh-alias"},
+		{query: "search guide", slug: "entity/en-title"},
+		{query: "important phrase", slug: "entity/en-content"},
+		{query: "legacyalias", slug: "entity/en-alias"},
+		{query: "backup encryption", slug: "entity/multi-term-en"},
+		{query: "数据安全 密钥轮换", slug: "entity/multi-term-zh"},
+		{query: `100%_done\path`, slug: "entity/wildcard"},
+		{query: "独立密钥词组", slug: "entity/null-alias"},
+	} {
+		t.Run(tc.slug+"/"+tc.query, func(t *testing.T) {
+			pages, total, err := repo.List(ctx, &types.WikiPageListRequest{
+				KnowledgeBaseID: kbID,
+				Query:           tc.query,
+				Page:            1,
+				PageSize:        10,
+			})
+			require.NoError(t, err)
+			assert.Equal(t, int64(1), total, tc.query)
+			require.Len(t, pages, 1, tc.query)
+			assert.Equal(t, tc.slug, pages[0].Slug, tc.query)
+		})
+	}
+}
+
+func TestList_QuerySearchesSQLiteTextFieldsAndEscapesWildcards(t *testing.T) {
+	assertWikiListKeywordSearch(t, setupWikiPagesTestDB(t))
+}
+
+func TestList_QuerySearchesPostgresTextFieldsAndEscapesWildcards(t *testing.T) {
+	assertWikiListKeywordSearch(t, setupWikiSnapshotPostgresDB(t))
 }
 
 // TestFolderTree_CRUDAndChildListing exercises the wiki_folders repository:
@@ -287,7 +364,7 @@ func TestFolderTree_CRUDAndChildListing(t *testing.T) {
 	pArch := makeCategorizedWikiPage("kb-f", "entity/a3", types.WikiPageTypeEntity, types.WikiPageStatusArchived, "AI")
 	pArch.FolderID = "f-ai"
 	for _, p := range []*types.WikiPage{pAI, pLLM, pArch} {
-		require.NoError(t, repo.Create(ctx, p))
+		require.NoError(t, db.Create(p).Error)
 	}
 
 	aiCount, err := repo.CountPagesInFolder(ctx, "kb-f", "f-ai")
@@ -333,7 +410,7 @@ func TestListByTypeLight_ProjectsNarrowColumnsAndExcludesArchived(t *testing.T) 
 		makeWikiPage("kb-other", "entity/leaked", types.WikiPageTypeEntity, types.WikiPageStatusPublished),
 	}
 	for _, p := range pages {
-		require.NoError(t, repo.Create(ctx, p))
+		require.NoError(t, db.Create(p).Error)
 	}
 
 	entries, total, err := repo.ListByTypeLight(ctx, "kb-a", types.WikiPageTypeEntity, 50, 0)
@@ -361,7 +438,8 @@ func TestListByTypeLight_Pagination(t *testing.T) {
 	ctx := context.Background()
 
 	for _, s := range []string{"entity/a", "entity/b", "entity/c", "entity/d", "entity/e"} {
-		require.NoError(t, repo.Create(ctx, makeWikiPage("kb-a", s, types.WikiPageTypeEntity, types.WikiPageStatusPublished)))
+		page := makeWikiPage("kb-a", s, types.WikiPageTypeEntity, types.WikiPageStatusPublished)
+		require.NoError(t, db.Create(page).Error)
 	}
 
 	page1, total1, err := repo.ListByTypeLight(ctx, "kb-a", types.WikiPageTypeEntity, 2, 0)
@@ -424,7 +502,7 @@ func TestListPagesCursorExcludesArchivedPages(t *testing.T) {
 	}
 	pages[3].KnowledgeBaseID = "kb-other"
 	for _, p := range pages {
-		require.NoError(t, repo.Create(ctx, p))
+		require.NoError(t, db.Create(p).Error)
 	}
 
 	first, next, err := repo.ListPagesCursor(ctx, "kb-lint", "", 1)
@@ -458,7 +536,8 @@ func TestListByTypeLight_ClampsLimit(t *testing.T) {
 		// Use a stable, zero-padded suffix so title ordering is
 		// deterministic for the cap assertion below.
 		slug += string(rune('a'+(i/26)%26)) + string(rune('a'+i%26))
-		require.NoError(t, repo.Create(ctx, makeWikiPage("kb-cap", slug, types.WikiPageTypeEntity, types.WikiPageStatusPublished)))
+		page := makeWikiPage("kb-cap", slug, types.WikiPageTypeEntity, types.WikiPageStatusPublished)
+		require.NoError(t, db.Create(page).Error)
 	}
 
 	// limit=0 falls back to the default of 50.
@@ -487,12 +566,48 @@ func TestCountOrphans_SQLiteCountsEmptyInLinks(t *testing.T) {
 	otherKB.InLinks = types.StringArray{}
 
 	for _, p := range []*types.WikiPage{orphan, linked, indexPage, otherKB} {
-		require.NoError(t, repo.Create(ctx, p))
+		require.NoError(t, db.Create(p).Error)
 	}
 
 	got, err := repo.CountOrphans(ctx, "kb-orphans")
 	require.NoError(t, err)
 	assert.Equal(t, int64(1), got)
+}
+
+func TestCountOrphans_CountsJSONNullInLinks(t *testing.T) {
+	for _, backend := range []string{"sqlite", "postgres"} {
+		t.Run(backend, func(t *testing.T) {
+			var db *gorm.DB
+			if backend == "postgres" {
+				db = setupWikiSnapshotPostgresDB(t)
+			} else {
+				db = setupWikiPagesTestDB(t)
+			}
+			repo := NewWikiPageRepository(db)
+			ctx := context.Background()
+
+			const kbID = "kb-null-links"
+			entity, published := types.WikiPageTypeEntity, types.WikiPageStatusPublished
+			nullLinks := makeWikiPage(kbID, "entity/null", entity, published)
+			emptyLinks := makeWikiPage(kbID, "entity/empty", entity, published)
+			emptyLinks.InLinks = types.StringArray{}
+			linked := makeWikiPage(kbID, "entity/linked", entity, published)
+			linked.InLinks = types.StringArray{"entity/null"}
+			for _, p := range []*types.WikiPage{nullLinks, emptyLinks, linked} {
+				require.NoError(t, db.Create(p).Error)
+			}
+
+			var stored string
+			require.NoError(t, db.Raw(
+				"SELECT CAST(in_links AS TEXT) FROM wiki_pages WHERE id = ?", nullLinks.ID,
+			).Scan(&stored).Error)
+			require.Equal(t, "null", stored)
+
+			got, err := repo.CountOrphans(ctx, kbID)
+			require.NoError(t, err)
+			assert.Equal(t, int64(2), got)
+		})
+	}
 }
 
 func TestWikiStatsQueriesExcludeArchivedPages(t *testing.T) {
@@ -511,7 +626,7 @@ func TestWikiStatsQueriesExcludeArchivedPages(t *testing.T) {
 	otherKB := makeWikiPage("kb-other", "entity/other", types.WikiPageTypeEntity, types.WikiPageStatusPublished)
 
 	for _, p := range []*types.WikiPage{live, archived, indexPage, otherKB} {
-		require.NoError(t, repo.Create(ctx, p))
+		require.NoError(t, db.Create(p).Error)
 	}
 
 	counts, err := repo.CountByType(ctx, "kb-stats")
@@ -564,7 +679,7 @@ func TestUpdateWithRevisionRollsBackSnapshotOnVersionConflict(t *testing.T) {
 	ctx := context.Background()
 
 	page := makeWikiPage("kb-tx", "concept/tx", types.WikiPageTypeConcept, types.WikiPageStatusPublished)
-	require.NoError(t, repo.Create(ctx, page))
+	require.NoError(t, db.Create(page).Error)
 
 	// Simulate a writer working from a stale read: it expects v1 while the
 	// row has already moved on.
@@ -588,7 +703,7 @@ func TestUpdateWithRevisionIgnoresDuplicateSnapshot(t *testing.T) {
 	ctx := context.Background()
 
 	page := makeWikiPage("kb-dup", "concept/dup", types.WikiPageTypeConcept, types.WikiPageStatusPublished)
-	require.NoError(t, repo.Create(ctx, page))
+	require.NoError(t, db.Create(page).Error)
 	require.NoError(t, repo.UpdateWithRevision(ctx, page, makeWikiRevision(page, 1, types.WikiEditSourceUser)))
 	require.Equal(t, 2, page.Version)
 
@@ -605,7 +720,7 @@ func TestPruneRevisionsKeepsHumanEditsUntilHardCap(t *testing.T) {
 	ctx := context.Background()
 
 	page := makeWikiPage("kb-prune", "concept/prune", types.WikiPageTypeConcept, types.WikiPageStatusPublished)
-	require.NoError(t, repo.Create(ctx, page))
+	require.NoError(t, db.Create(page).Error)
 
 	// v1 is a human edit buried under a long tail of pipeline rewrites.
 	require.NoError(t, db.Create(makeWikiRevision(page, 1, types.WikiEditSourceUser)).Error)
@@ -647,8 +762,8 @@ func TestDeleteRevisionsByPageOnlyTouchesThatPage(t *testing.T) {
 
 	victim := makeWikiPage("kb-del", "concept/victim", types.WikiPageTypeConcept, types.WikiPageStatusPublished)
 	bystander := makeWikiPage("kb-del", "concept/bystander", types.WikiPageTypeConcept, types.WikiPageStatusPublished)
-	require.NoError(t, repo.Create(ctx, victim))
-	require.NoError(t, repo.Create(ctx, bystander))
+	require.NoError(t, db.Create(victim).Error)
+	require.NoError(t, db.Create(bystander).Error)
 	require.NoError(t, db.Create(makeWikiRevision(victim, 1, types.WikiEditSourceUser)).Error)
 	require.NoError(t, db.Create(makeWikiRevision(bystander, 1, types.WikiEditSourceUser)).Error)
 
@@ -673,7 +788,7 @@ func TestDeleteByKnowledgeBaseIDScopesSoftAndHardDeletes(t *testing.T) {
 	)
 	otherTenant.TenantID = 2
 	for _, p := range []*types.WikiPage{victim, otherKB, otherTenant} {
-		require.NoError(t, repo.Create(ctx, p))
+		require.NoError(t, db.Create(p).Error)
 	}
 	require.NoError(t, db.Create(makeWikiRevision(victim, 1, types.WikiEditSourceUser)).Error)
 	require.NoError(t, db.Create(makeWikiRevision(otherKB, 1, types.WikiEditSourceUser)).Error)
@@ -806,7 +921,7 @@ func TestSearchAcross_RanksTitleAboveContentAndStaysInRequestedKBs(t *testing.T)
 	outside.Title = "王新"
 
 	for _, p := range []*types.WikiPage{titleHit, contentHit, archived, outside} {
-		require.NoError(t, repo.Create(ctx, p))
+		require.NoError(t, db.Create(p).Error)
 	}
 
 	pages, err := repo.SearchAcross(ctx, []string{"kb-a", "kb-b"}, "王新", 10)
@@ -825,8 +940,8 @@ func TestSearch_UsesSharedAcrossQueryForSingleKB(t *testing.T) {
 	hit.Title = "部署"
 	miss := makeWikiPage("kb-b", "concept/deploy-other", types.WikiPageTypeConcept, types.WikiPageStatusPublished)
 	miss.Title = "部署"
-	require.NoError(t, repo.Create(ctx, hit))
-	require.NoError(t, repo.Create(ctx, miss))
+	require.NoError(t, db.Create(hit).Error)
+	require.NoError(t, db.Create(miss).Error)
 
 	pages, err := repo.Search(ctx, "kb-a", "部署", 10)
 	require.NoError(t, err)
@@ -843,7 +958,7 @@ func TestSearchAcross_ClampsLimit(t *testing.T) {
 		p := makeWikiPage("kb-a", "entity/p"+strconv.Itoa(i), types.WikiPageTypeEntity, types.WikiPageStatusPublished)
 		p.Title = "match-term"
 		p.UpdatedAt = time.Now().Add(time.Duration(i) * time.Minute)
-		require.NoError(t, repo.Create(ctx, p))
+		require.NoError(t, db.Create(p).Error)
 	}
 
 	pages, err := repo.SearchAcross(ctx, []string{"kb-a"}, "match-term", 2)
@@ -853,6 +968,68 @@ func TestSearchAcross_ClampsLimit(t *testing.T) {
 	empty, err := repo.SearchAcross(ctx, nil, "match-term", 10)
 	require.NoError(t, err)
 	assert.Empty(t, empty)
+}
+
+func TestFindSimilarPagesSQLiteRanksAndFiltersCandidates(t *testing.T) {
+	db := setupWikiPagesTestDB(t)
+	repo := NewWikiPageRepository(db)
+	ctx := context.Background()
+
+	exact := makeWikiPage("kb-a", "entity/acme-corporation", types.WikiPageTypeEntity, types.WikiPageStatusPublished)
+	exact.Title = "Acme Corporation"
+	partial := makeWikiPage("kb-a", "concept/acme-corp", types.WikiPageTypeConcept, types.WikiPageStatusPublished)
+	partial.Title = "Acme Corp"
+	unrelated := makeWikiPage("kb-a", "entity/other", types.WikiPageTypeEntity, types.WikiPageStatusPublished)
+	unrelated.Title = "Different Company"
+	archived := makeWikiPage("kb-a", "entity/acme-archived", types.WikiPageTypeEntity, types.WikiPageStatusArchived)
+	archived.Title = "Acme Corporation"
+	wrongType := makeWikiPage("kb-a", "summary/acme", "summary", types.WikiPageStatusPublished)
+	wrongType.Title = "Acme Corporation"
+	otherKB := makeWikiPage("kb-b", "entity/acme-other", types.WikiPageTypeEntity, types.WikiPageStatusPublished)
+	otherKB.Title = "Acme Corporation"
+	for _, page := range []*types.WikiPage{exact, partial, unrelated, archived, wrongType, otherKB} {
+		require.NoError(t, db.Create(page).Error)
+	}
+
+	pages, err := repo.FindSimilarPages(ctx, "kb-a", "Acme Corporation", nil, 1)
+	require.NoError(t, err)
+	require.Len(t, pages, 1)
+	assert.Equal(t, exact.Slug, pages[0].Slug)
+
+	pages, err = repo.FindSimilarPages(ctx, "kb-a", "Acme Corporation", nil, 10)
+	require.NoError(t, err)
+	require.Len(t, pages, 2)
+	assert.Equal(t, []string{exact.Slug, partial.Slug}, []string{pages[0].Slug, pages[1].Slug})
+
+	pages, err = repo.FindSimilarPages(ctx, "kb-a", "zzzz", nil, 10)
+	require.NoError(t, err)
+	assert.Empty(t, pages)
+}
+
+func TestFindSimilarPagesSQLiteOrdersEqualScoresBySlug(t *testing.T) {
+	db := setupWikiPagesTestDB(t)
+	repo := NewWikiPageRepository(db)
+	ctx := context.Background()
+
+	zulu := makeWikiPage("kb-a", "entity/zulu", types.WikiPageTypeEntity, types.WikiPageStatusPublished)
+	zulu.Title = "Acme"
+	alpha := makeWikiPage("kb-a", "entity/alpha", types.WikiPageTypeEntity, types.WikiPageStatusPublished)
+	alpha.Title = "Acme"
+	require.NoError(t, db.Create(zulu).Error)
+	require.NoError(t, db.Create(alpha).Error)
+
+	pages, err := repo.FindSimilarPages(ctx, "kb-a", "Acme", nil, 10)
+	require.NoError(t, err)
+	require.Len(t, pages, 2)
+	assert.Equal(t, []string{alpha.Slug, zulu.Slug}, []string{pages[0].Slug, pages[1].Slug})
+}
+
+func TestWikiTitleTrigramsAndJaccard(t *testing.T) {
+	assert.Empty(t, wikiTitleTrigrams("  \t"))
+	assert.Equal(t, 1.0, wikiTrigramJaccard(wikiTitleTrigrams("Acme"), wikiTitleTrigrams("Acme")))
+	assert.Equal(t, 1.0, wikiTrigramJaccard(wikiTitleTrigrams("ACME"), wikiTitleTrigrams("acme")))
+	assert.Zero(t, wikiTrigramJaccard(wikiTitleTrigrams("Acme"), wikiTitleTrigrams("Different")))
+	assert.Greater(t, wikiTrigramJaccard(wikiTitleTrigrams("Acme Corporation"), wikiTitleTrigrams("Acme Corp")), 0.0)
 }
 
 func TestSearchAcross_SQLiteLikeEscapesWildcards(t *testing.T) {
@@ -869,7 +1046,7 @@ func TestSearchAcross_SQLiteLikeEscapesWildcards(t *testing.T) {
 	plain := makeWikiPage("kb-a", "entity/plain", types.WikiPageTypeEntity, types.WikiPageStatusPublished)
 	plain.Title = "axb"
 	for _, p := range []*types.WikiPage{literalPct, other, literalUnderscore, plain} {
-		require.NoError(t, repo.Create(ctx, p))
+		require.NoError(t, db.Create(p).Error)
 	}
 
 	pages, err := repo.SearchAcross(ctx, []string{"kb-a"}, "%", 10)
@@ -886,4 +1063,366 @@ func TestSearchAcross_SQLiteLikeEscapesWildcards(t *testing.T) {
 	require.NoError(t, err)
 	require.Len(t, pages, 1)
 	assert.Equal(t, literalUnderscore.ID, pages[0].ID)
+}
+
+func TestWikiTitleTrigramsWordBoundaries(t *testing.T) {
+	for _, tt := range []struct{ name, left, right string }{
+		{"punctuation", "a-b", "a b"},
+		{"word order", "a b", "b a"},
+		{"repeated whitespace", "a\t  b", "a b"},
+		{"unicode words", "甲-乙", "甲 乙"},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			assert.Equal(t, wikiTitleTrigrams(tt.left), wikiTitleTrigrams(tt.right))
+			assert.Equal(t, 1.0, wikiTrigramJaccard(wikiTitleTrigrams(tt.left), wikiTitleTrigrams(tt.right)))
+		})
+	}
+	assert.Empty(t, wikiTitleTrigrams("--- !!!"))
+	assert.Equal(t, map[string]struct{}{
+		"  f": {}, " fo": {}, "foo": {}, "oo ": {},
+		"  b": {}, " ba": {}, "bar": {}, "ar ": {},
+	}, wikiTitleTrigrams("foo|bar"))
+}
+
+func TestFindSimilarPagesSQLitePunctuationVariants(t *testing.T) {
+	db := setupWikiPagesTestDB(t)
+	repo := NewWikiPageRepository(db)
+	page := makeWikiPage("kb-a", "entity/a-b", types.WikiPageTypeEntity, types.WikiPageStatusPublished)
+	page.Title = "A-B"
+	require.NoError(t, db.Create(page).Error)
+
+	pages, err := repo.FindSimilarPages(context.Background(), "kb-a", "A B", nil, 10)
+	require.NoError(t, err)
+	require.Len(t, pages, 1)
+	assert.Equal(t, page.Slug, pages[0].Slug)
+}
+
+func TestCreateWikiPageRequiresActiveKnowledgeBase(t *testing.T) {
+	db := setupWikiPagesTestDB(t)
+	require.NoError(t, db.Exec(knowledgeBasesTestDDL).Error)
+	kb := makeKB(nil)
+	require.NoError(t, db.Create(kb).Error)
+	ctx := context.Background()
+	wiki := NewWikiPageRepository(db)
+	wrongTenant := makeWikiPage(kb.ID, "entity/wrong-owner", types.WikiPageTypeEntity, types.WikiPageStatusPublished)
+	wrongTenant.TenantID = kb.TenantID + 1
+	require.ErrorIs(t, wiki.Create(ctx, wrongTenant), ErrKnowledgeBaseNotFound)
+
+	page := makeWikiPage(kb.ID, "entity/before-delete", types.WikiPageTypeEntity, types.WikiPageStatusPublished)
+	require.NoError(t, wiki.Create(ctx, page))
+
+	require.NoError(t, NewKnowledgeBaseRepository(db).DeleteKnowledgeBase(ctx, kb.ID))
+	require.NoError(t, wiki.DeleteByKnowledgeBaseID(ctx, kb.TenantID, kb.ID))
+	late := makeWikiPage(kb.ID, "entity/late", types.WikiPageTypeEntity, types.WikiPageStatusPublished)
+	require.ErrorIs(t, wiki.Create(ctx, late), ErrKnowledgeBaseNotFound)
+
+	var rows int64
+	require.NoError(t, db.Model(&types.WikiPage{}).Where("knowledge_base_id = ?", kb.ID).Count(&rows).Error)
+	require.Zero(t, rows)
+}
+
+func TestCreateWikiPageWaitsForKnowledgeBaseDeletionPostgres(t *testing.T) {
+	db := setupWikiSnapshotPostgresDB(t)
+	require.NoError(t, db.AutoMigrate(&types.KnowledgeBase{}))
+	kb := makeKB(nil)
+	require.NoError(t, db.Create(kb).Error)
+	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+	defer cancel()
+	deleting := db.WithContext(ctx).Begin()
+	require.NoError(t, deleting.Error)
+	defer deleting.Rollback()
+	require.NoError(t, NewKnowledgeBaseRepository(deleting).DeleteKnowledgeBase(ctx, kb.ID))
+
+	late := makeWikiPage(kb.ID, "entity/late", types.WikiPageTypeEntity, types.WikiPageStatusPublished)
+	err := db.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
+		if err := tx.Exec("SET LOCAL lock_timeout = '100ms'").Error; err != nil {
+			return err
+		}
+		return NewWikiPageRepository(tx).Create(ctx, late)
+	})
+	var lockError *pgconn.PgError
+	require.ErrorAs(t, err, &lockError)
+	require.Equal(t, "55P03", lockError.Code)
+
+	require.NoError(t, deleting.Commit().Error)
+	require.ErrorIs(t, NewWikiPageRepository(db).Create(ctx, late), ErrKnowledgeBaseNotFound)
+}
+
+// TestWikiPageRepositoryGetOrCreate covers the idempotent insert behind
+// Tencent/WeKnora#5656: two ingest batches can both decide a slug is
+// missing from the pre-reduce snapshot and then collide on the unique
+// index idx_wiki_pages_kb_slug. The loser must get the winner's row
+// back instead of a 23505 that every retry replays.
+func TestWikiPageRepositoryGetOrCreate(t *testing.T) {
+	db := setupWikiPagesTestDB(t)
+	require.NoError(t, db.AutoMigrate(&types.KnowledgeBase{}))
+	require.NoError(t, db.Exec(`
+		CREATE UNIQUE INDEX idx_wiki_pages_kb_slug
+		ON wiki_pages (knowledge_base_id, slug)
+		WHERE deleted_at IS NULL
+	`).Error)
+
+	ctx := context.Background()
+	repo := NewWikiPageRepository(db)
+
+	kbA := makeKB(nil)
+	kbB := makeKB(nil)
+	require.NoError(t, db.Create(kbA).Error)
+	require.NoError(t, db.Create(kbB).Error)
+
+	// First writer wins and is reported as created.
+	first := makeWikiPage(kbA.ID, "entity/acme", types.WikiPageTypeEntity, types.WikiPageStatusPublished)
+	got, created, err := repo.GetOrCreate(ctx, first)
+	require.NoError(t, err)
+	require.True(t, created)
+	require.Equal(t, first.ID, got.ID)
+
+	// Second writer with the same slug loses the race: no error, the
+	// winner's row comes back untouched.
+	loser := makeWikiPage(kbA.ID, "entity/acme", types.WikiPageTypeEntity, types.WikiPageStatusPublished)
+	loser.Content = "loser content must not overwrite the winner"
+	got, created, err = repo.GetOrCreate(ctx, loser)
+	require.NoError(t, err)
+	require.False(t, created)
+	require.Equal(t, first.ID, got.ID)
+	require.Equal(t, "body of entity/acme", got.Content)
+
+	// The strict Create still rejects the duplicate, so interactive
+	// page creation keeps failing loudly instead of silently no-opping.
+	duplicate := makeWikiPage(kbA.ID, "entity/acme", types.WikiPageTypeEntity, types.WikiPageStatusPublished)
+	require.Error(t, repo.Create(ctx, duplicate))
+
+	// Same slug in another knowledge base is a different page.
+	otherKB := makeWikiPage(kbB.ID, "entity/acme", types.WikiPageTypeEntity, types.WikiPageStatusPublished)
+	got, created, err = repo.GetOrCreate(ctx, otherKB)
+	require.NoError(t, err)
+	require.True(t, created)
+	require.Equal(t, otherKB.ID, got.ID)
+
+	// A soft-deleted row does not block a fresh insert under the same
+	// slug: the partial index only covers live rows.
+	require.NoError(t, db.Delete(&types.WikiPage{}, "id = ?", first.ID).Error)
+	revival := makeWikiPage(kbA.ID, "entity/acme", types.WikiPageTypeEntity, types.WikiPageStatusPublished)
+	got, created, err = repo.GetOrCreate(ctx, revival)
+	require.NoError(t, err)
+	require.True(t, created)
+	require.Equal(t, revival.ID, got.ID)
+
+	// A page for a missing knowledge base is still refused.
+	ghost := makeWikiPage("kb-does-not-exist", "entity/ghost", types.WikiPageTypeEntity, types.WikiPageStatusPublished)
+	_, _, err = repo.GetOrCreate(ctx, ghost)
+	require.ErrorIs(t, err, ErrKnowledgeBaseNotFound)
+}
+
+func TestListBySourceRefAndSlugs_MatchesBareAndTitledRefs(t *testing.T) {
+	for _, backend := range []string{"sqlite", "postgres"} {
+		t.Run(backend, func(t *testing.T) {
+			var db *gorm.DB
+			if backend == "postgres" {
+				db = setupWikiSnapshotPostgresDB(t)
+			} else {
+				db = setupWikiPagesTestDB(t)
+			}
+			repo := NewWikiPageRepository(db)
+			ctx := context.Background()
+
+			const (
+				kbID      = "kb-source-refs"
+				targetKID = "doc_1%a"
+			)
+
+			bare := makeWikiPage(kbID, "entity/bare", types.WikiPageTypeEntity, types.WikiPageStatusPublished)
+			bare.SourceRefs = types.StringArray{targetKID}
+
+			titled := makeWikiPage(kbID, "entity/titled", types.WikiPageTypeEntity, types.WikiPageStatusPublished)
+			titled.SourceRefs = types.StringArray{
+				"doc-other|Other",
+				targetKID + "|中文标题 | With Pipe",
+			}
+
+			decoyWildcard := makeWikiPage(
+				kbID, "entity/decoy-wildcard", types.WikiPageTypeEntity, types.WikiPageStatusPublished,
+			)
+			decoyWildcard.SourceRefs = types.StringArray{"docX100a|Decoy"}
+
+			decoyPrefix := makeWikiPage(
+				kbID, "entity/decoy-prefix", types.WikiPageTypeEntity, types.WikiPageStatusPublished,
+			)
+			decoyPrefix.SourceRefs = types.StringArray{targetKID + "-extra|Prefix Decoy"}
+
+			decoyCase := makeWikiPage(
+				kbID, "entity/decoy-case", types.WikiPageTypeEntity, types.WikiPageStatusPublished,
+			)
+			decoyCase.SourceRefs = types.StringArray{strings.ToUpper(targetKID) + "|Case Decoy"}
+
+			decoyTitle := makeWikiPage(
+				kbID, "entity/decoy-title", types.WikiPageTypeEntity, types.WikiPageStatusPublished,
+			)
+			decoyTitle.SourceRefs = types.StringArray{"doc-unrelated|Mentions " + targetKID + "|fake"}
+
+			jsonNull := makeWikiPage(kbID, "entity/json-null", types.WikiPageTypeEntity, types.WikiPageStatusPublished)
+			emptyRefs := makeWikiPage(kbID, "entity/empty", types.WikiPageTypeEntity, types.WikiPageStatusPublished)
+			emptyRefs.SourceRefs = types.StringArray{}
+
+			sqlNull := makeWikiPage(kbID, "entity/sql-null", types.WikiPageTypeEntity, types.WikiPageStatusPublished)
+
+			deleted := makeWikiPage(kbID, "entity/deleted", types.WikiPageTypeEntity, types.WikiPageStatusPublished)
+			deleted.SourceRefs = types.StringArray{targetKID + "|Deleted"}
+
+			otherKB := makeWikiPage(
+				"kb-other", "entity/other-kb", types.WikiPageTypeEntity, types.WikiPageStatusPublished,
+			)
+			otherKB.SourceRefs = types.StringArray{targetKID + "|Other KB"}
+
+			for _, p := range []*types.WikiPage{
+				bare, titled, decoyWildcard, decoyPrefix, decoyCase, decoyTitle,
+				jsonNull, emptyRefs, sqlNull, deleted, otherKB,
+			} {
+				require.NoError(t, db.Create(p).Error)
+			}
+			require.NoError(t, db.Exec("UPDATE wiki_pages SET source_refs = NULL WHERE id = ?", sqlNull.ID).Error)
+			require.NoError(t, db.Delete(deleted).Error)
+
+			wantSlugs := []string{bare.Slug, titled.Slug}
+			if backend == "sqlite" {
+				// Seed rows covering padded refs, SQLite TEXT storage class,
+				// non-array JSON, and corrupted JSON so json_each() stays resilient.
+				padded := makeWikiPage(
+					kbID, "entity/padded", types.WikiPageTypeEntity, types.WikiPageStatusPublished,
+				)
+				padded.SourceRefs = types.StringArray{" " + targetKID + " |Padded Title"}
+				textRow := makeWikiPage(
+					kbID, "entity/text-stored", types.WikiPageTypeEntity, types.WikiPageStatusPublished,
+				)
+				nonArray := makeWikiPage(
+					kbID, "entity/non-array", types.WikiPageTypeEntity, types.WikiPageStatusPublished,
+				)
+				malformed := makeWikiPage(
+					kbID, "entity/malformed", types.WikiPageTypeEntity, types.WikiPageStatusPublished,
+				)
+				for _, p := range []*types.WikiPage{padded, textRow, nonArray, malformed} {
+					require.NoError(t, db.Create(p).Error)
+				}
+				require.NoError(t, db.Exec(
+					"UPDATE wiki_pages SET source_refs = ? WHERE id = ?",
+					`["`+targetKID+`|Stored As Text"]`, textRow.ID,
+				).Error)
+				require.NoError(t, db.Exec(
+					"UPDATE wiki_pages SET source_refs = ? WHERE id = ?",
+					`{"unexpected":"object"}`, nonArray.ID,
+				).Error)
+				require.NoError(t, db.Exec(
+					"UPDATE wiki_pages SET source_refs = ? WHERE id = ?",
+					`not-valid-json`, malformed.ID,
+				).Error)
+				wantSlugs = append(wantSlugs, padded.Slug, textRow.Slug)
+			}
+
+			pages, err := repo.ListBySourceRef(ctx, kbID, targetKID)
+			require.NoError(t, err)
+			gotPageSlugs := make([]string, 0, len(pages))
+			for _, p := range pages {
+				gotPageSlugs = append(gotPageSlugs, p.Slug)
+				assert.NotEmpty(t, p.SourceRefs, "scanned source_refs must survive for %s", p.Slug)
+			}
+			assert.ElementsMatch(t, wantSlugs, gotPageSlugs)
+
+			slugs, err := repo.ListSlugsBySourceRef(ctx, kbID, targetKID)
+			require.NoError(t, err)
+			assert.ElementsMatch(t, wantSlugs, slugs)
+
+			// Empty or absent knowledge IDs return empty without error.
+			emptyPages, err := repo.ListBySourceRef(ctx, kbID, "")
+			require.NoError(t, err)
+			assert.Empty(t, emptyPages)
+
+			emptySlugs, err := repo.ListSlugsBySourceRef(ctx, kbID, "")
+			require.NoError(t, err)
+			assert.Empty(t, emptySlugs)
+
+			missingPages, err := repo.ListBySourceRef(ctx, kbID, "doc-does-not-exist")
+			require.NoError(t, err)
+			assert.Empty(t, missingPages)
+		})
+	}
+}
+
+func TestListSummariesByKnowledgeIDs_MatchesBareAndTitledRefs(t *testing.T) {
+	for _, backend := range []string{"sqlite", "postgres"} {
+		t.Run(backend, func(t *testing.T) {
+			var db *gorm.DB
+			if backend == "postgres" {
+				db = setupWikiSnapshotPostgresDB(t)
+			} else {
+				db = setupWikiPagesTestDB(t)
+			}
+			repo := NewWikiPageRepository(db)
+			ctx := context.Background()
+
+			const kbID = "kb-summary-refs"
+
+			sumBare := makeWikiPage(kbID, "summary/doc-1", types.WikiPageTypeSummary, types.WikiPageStatusPublished)
+			sumBare.Content = "summary content 1"
+			sumBare.SourceRefs = types.StringArray{"doc-1"}
+
+			sumTitled := makeWikiPage(kbID, "summary/doc-2", types.WikiPageTypeSummary, types.WikiPageStatusPublished)
+			sumTitled.Content = "summary content 2"
+			sumTitled.SourceRefs = types.StringArray{"doc-2|Second Doc | v2", "doc-3|Third Doc"}
+
+			sumArchived := makeWikiPage(
+				kbID, "summary/archived", types.WikiPageTypeSummary, types.WikiPageStatusArchived,
+			)
+			sumArchived.Content = "archived content"
+			sumArchived.SourceRefs = types.StringArray{"doc-archived|Archived"}
+
+			entitySame := makeWikiPage(kbID, "entity/doc-1", types.WikiPageTypeEntity, types.WikiPageStatusPublished)
+			entitySame.Content = "entity content must not be returned"
+			entitySame.SourceRefs = types.StringArray{"doc-1|Doc One"}
+
+			sumNull := makeWikiPage(kbID, "summary/null", types.WikiPageTypeSummary, types.WikiPageStatusPublished)
+			sumSQLNull := makeWikiPage(
+				kbID, "summary/sql-null", types.WikiPageTypeSummary, types.WikiPageStatusPublished,
+			)
+
+			otherKB := makeWikiPage(
+				"kb-other", "summary/other-kb", types.WikiPageTypeSummary, types.WikiPageStatusPublished,
+			)
+			otherKB.Content = "other kb content"
+			otherKB.SourceRefs = types.StringArray{"doc-other-kb|Other KB"}
+
+			for _, p := range []*types.WikiPage{
+				sumBare, sumTitled, sumArchived, entitySame, sumNull, sumSQLNull, otherKB,
+			} {
+				require.NoError(t, db.Create(p).Error)
+			}
+			require.NoError(t, db.Exec("UPDATE wiki_pages SET source_refs = NULL WHERE id = ?", sumSQLNull.ID).Error)
+
+			// Multi-ID lookup exercises the IN ? branch on SQLite and OR clauses on PostgreSQL.
+			got, err := repo.ListSummariesByKnowledgeIDs(
+				ctx, kbID,
+				[]string{"", "doc-1", "doc-2", "doc-1", "doc-archived", "doc-other-kb", "doc-missing"},
+			)
+			require.NoError(t, err)
+			assert.Equal(t, map[string]string{
+				"doc-1": "summary content 1",
+				"doc-2": "summary content 2",
+			}, got)
+
+			// Single-ID lookup exercises the = ? branch on SQLite.
+			single, err := repo.ListSummariesByKnowledgeIDs(ctx, kbID, []string{"doc-3"})
+			require.NoError(t, err)
+			assert.Equal(t, map[string]string{
+				"doc-3": "summary content 2",
+			}, single)
+
+			// Empty / blank inputs short-circuit cleanly.
+			none, err := repo.ListSummariesByKnowledgeIDs(ctx, kbID, nil)
+			require.NoError(t, err)
+			assert.Nil(t, none)
+
+			blank, err := repo.ListSummariesByKnowledgeIDs(ctx, kbID, []string{""})
+			require.NoError(t, err)
+			assert.Nil(t, blank)
+		})
+	}
 }

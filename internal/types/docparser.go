@@ -2,6 +2,11 @@ package types
 
 import "strings"
 
+// MaxInlineDocumentImages is the number of Markdown data-URI images the parser
+// stores in one pass. Producers must use a file export when a document exceeds
+// this budget, rather than leave unprocessed base64 in searchable content.
+const MaxInlineDocumentImages = 30
+
 // ReadRequest is the unified transport-agnostic request for document reading.
 // Set FileContent for file mode, URL for URL mode.
 type ReadRequest struct {
@@ -37,6 +42,9 @@ type ImageRef struct {
 	MimeType    string
 	StorageKey  string
 	ImageData   []byte // inline image bytes (universal fallback for cross-machine deployments)
+	// SourceLocators preserve positions known by the parser independently of
+	// searchable text, including drawings on pages with no text blocks.
+	SourceLocators SourceLocators
 	// IsOriginal marks references that point to the originally uploaded file
 	// itself (e.g. when the user uploads a standalone image). Such references
 	// must not be dropped by the icon/size filter — otherwise a small image
@@ -46,11 +54,11 @@ type ImageRef struct {
 
 // ParserEngineInfo describes a registered parser engine.
 type ParserEngineInfo struct {
-	Name              string
-	Description       string
-	FileTypes         []string
-	Available         bool
-	UnavailableReason string
+	Name              string   `json:"Name" extensions:"x-agent=engine"`
+	Description       string   `json:"Description" extensions:"x-agent=description"`
+	FileTypes         []string `json:"FileTypes" extensions:"x-agent=file_types"`
+	Available         bool     `json:"Available" extensions:"x-agent=available"`
+	UnavailableReason string   `json:"UnavailableReason" extensions:"x-agent=unavailable_reason"`
 }
 
 // --- Internal types used by chunking pipeline ---

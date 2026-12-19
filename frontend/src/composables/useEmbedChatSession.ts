@@ -3,8 +3,8 @@ import {
   reactive,
   watch,
   nextTick,
-  onMounted,
   onUnmounted,
+  provide,
   type Ref,
 } from 'vue'
 import { useStream } from '@/api/chat/streame'
@@ -16,10 +16,12 @@ import {
   stopEmbedSession,
 } from '@/api/embed'
 import { embedToast } from '@/utils/embedToast'
-import { buildQueryWithHostContext } from '@/utils/embedContext'
+import { buildQueryWithHostContext, stripHostContextFromQuery } from '@/utils/embedContext'
 import { fileToDataURI } from '@/utils/embedFile'
+import { historyHasMoreAfterAttempt } from '@/utils/historyPagination'
 import { useI18n } from 'vue-i18n'
-import { useChatStreamHandler } from '@/composables/useChatStreamHandler'
+import { useChatStreamHandler, isPromptCard, type ChatMessage } from '@/composables/useChatStreamHandler'
+import { resumeSuspendedRunKey } from '@/utils/suspendedRun'
 import { useStickyBottomOnResize } from '@/composables/useStickyBottomOnResize'
 
 export function useEmbedChatSession(options: {
@@ -27,7 +29,7 @@ export function useEmbedChatSession(options: {
   sessionSig: Ref<string>
   visitorId: Ref<string>
   channelId: string
-  token: string
+  token: Ref<string>
   agentId: string
   kbIds: string[]
   allowWebSearch?: boolean
@@ -35,8 +37,8 @@ export function useEmbedChatSession(options: {
   hostContext?: Ref<Record<string, unknown>>
   onMessagesChange?: (has: boolean) => void
   onSessionTitle?: (title: string) => void
-  onTurnComplete?: (message: Record<string, unknown>) => void
-  onMessagesLoaded?: (messages: Record<string, unknown>[]) => void
+  onTurnComplete?: (message: ChatMessage) => void
+  onMessagesLoaded?: (messages: ChatMessage[]) => void
 }) {
   const { t } = useI18n()
   const { onChunk, error, startStream, stopStream } = useStream()
@@ -45,7 +47,7 @@ export function useEmbedChatSession(options: {
     !!(options.agentId && options.agentId !== 'builtin-quick-answer')
 
   const limit = ref(20)
-  const messagesList = reactive<Record<string, unknown>[]>([])
+  const messagesList = reactive<ChatMessage[]>([])
   watch(
     () => messagesList.length,
     (len) => options.onMessagesChange?.(len > 0),
@@ -76,7 +78,7 @@ export function useEmbedChatSession(options: {
     if (index <= 0) return ''
     const previous = messagesList[index - 1]
     if (previous && previous.role === 'user') {
-      return String(previous.content || '')
+      return stripHostContextFromQuery(String(previous.content || ''))
     }
     return ''
   }
@@ -110,7 +112,7 @@ export function useEmbedChatSession(options: {
     postEmbedMessageReceived(options.channelId, options.sessionId.value, content)
     relayEmbedWebhookEvent(
       options.channelId,
-      options.token,
+      options.token.value,
       options.sessionId.value,
       options.sessionSig.value,
       { type: 'message_received', content },
@@ -123,6 +125,7 @@ export function useEmbedChatSession(options: {
     handleMsgList,
     processStreamChunk,
     prepareForNewOutgoingMessage,
+    prepareResumedMessage,
     markInFlightAssistantStopped,
   } = useChatStreamHandler({
     messagesList,
@@ -191,34 +194,48 @@ export function useEmbedChatSession(options: {
 
     getEmbedMessageList(
       options.channelId,
-      options.token,
+      options.token.value,
       data.session_id,
       data.limit,
       data.created_at || undefined,
       options.sessionSig.value,
     )
       .then(async (res) => {
-        const batch = res?.data as Record<string, unknown>[] | undefined
+        const batch = res?.data as ChatMessage[] | undefined
         if (!batch?.length) {
           // No (more) server history. Crucially this also covers the initial
           // load of a brand-new session: leaving hasMoreHistory true here would
           // let a later scroll-to-top re-fetch with an empty cursor (= "latest"),
           // pulling back the just-sent messages and duplicating them.
-          hasMoreHistory.value = false
+          hasMoreHistory.value = historyHasMoreAfterAttempt(hasMoreHistory.value, {
+            status: 'loaded',
+            itemCount: 0,
+            pageSize: limit.value,
+            cursorAdvanced: false,
+          })
           return
         }
         const nextCursor = String(batch[0].created_at)
-        if (isScrollType && created_at.value && nextCursor === created_at.value) {
-          hasMoreHistory.value = false
+        const cursorAdvanced = !(isScrollType && created_at.value && nextCursor === created_at.value)
+        hasMoreHistory.value = historyHasMoreAfterAttempt(hasMoreHistory.value, {
+          status: 'loaded',
+          itemCount: batch.length,
+          pageSize: limit.value,
+          cursorAdvanced,
+        })
+        if (!cursorAdvanced) {
           return
         }
-        if (batch.length < limit.value) hasMoreHistory.value = false
         created_at.value = nextCursor
         await handleMsgList(batch, isScrollType, scrollHeight)
       })
       .catch((err) => {
         console.error('Failed to load messages:', err)
-        if (isScrollType) hasMoreHistory.value = false
+        if (isScrollType) {
+          hasMoreHistory.value = historyHasMoreAfterAttempt(hasMoreHistory.value, {
+            status: 'failed',
+          })
+        }
       })
       .finally(() => {
         historyLoading.value = false
@@ -233,7 +250,7 @@ export function useEmbedChatSession(options: {
     if (messageId) {
       stopEmbedSession(
         options.channelId,
-        options.token,
+        options.token.value,
         options.sessionId.value,
         messageId,
         options.sessionSig.value,
@@ -245,11 +262,20 @@ export function useEmbedChatSession(options: {
 
   const sendMsg = async (
     value: string,
-    opts: { webSearchEnabled?: boolean; imageFiles?: File[]; attachmentFiles?: File[] } = {},
+    opts: {
+      webSearchEnabled?: boolean
+      imageFiles?: File[]
+      attachmentFiles?: File[]
+      hostContextOverride?: Record<string, unknown>
+      onPrepared?: () => void
+    } = {},
   ) => {
     stopStream()
     prepareForNewOutgoingMessage()
-    const outboundQuery = buildQueryWithHostContext(value, options.hostContext?.value)
+    const outboundQuery = buildQueryWithHostContext(
+      value,
+      opts.hostContextOverride ?? options.hostContext?.value,
+    )
     const visitorWebSearchEnabled = opts.webSearchEnabled ?? false
     const imageFiles = (options.allowFileUpload ? opts.imageFiles : undefined) || []
     const attachmentFiles = (options.allowFileUpload ? opts.attachmentFiles : undefined) || []
@@ -288,10 +314,11 @@ export function useEmbedChatSession(options: {
       channel: 'embed',
       created_at: new Date().toISOString(),
     })
+    opts.onPrepared?.()
     postEmbedMessageSent(options.channelId, options.sessionId.value, value)
     relayEmbedWebhookEvent(
       options.channelId,
-      options.token,
+      options.token.value,
       options.sessionId.value,
       options.sessionSig.value,
       { type: 'message_sent', query: value },
@@ -322,11 +349,49 @@ export function useEmbedChatSession(options: {
       suggestion_attribution: suggestionAttribution || undefined,
       method: 'POST',
       url: endpoint,
-      embed_token: options.token,
+      embed_token: options.token.value,
       embed_session_sig: options.sessionSig.value,
       embed_visitor_id: options.visitorId.value,
     })
   }
+
+  // Embed has no stream to re-attach to, so a resumed run is followed by
+  // polling history until its message settles, then reloading it.
+  let resumePoll: ReturnType<typeof setTimeout> | null = null
+  const stopResumePoll = () => {
+    if (resumePoll) clearTimeout(resumePoll)
+    resumePoll = null
+  }
+  const followResumedRun = (pendingId: string) => {
+    const sid = options.sessionId.value
+    const message = messagesList.find((m) => m.role === 'assistant' && (m.agentEventStream || []).some(
+      (e) => isPromptCard(e) && e.pending_id === pendingId,
+    ))
+    const messageId = String(message?.id || '')
+    if (!message || !sid || !messageId || isReplying.value) return
+    prepareResumedMessage(message, pendingId)
+    isReplying.value = true
+    stopResumePoll()
+    const deadline = Date.now() + 30 * 60 * 1000
+    const poll = async () => {
+      if (options.sessionId.value !== sid) return
+      try {
+        const res = await getEmbedMessageList(
+          options.channelId, options.token.value, sid, limit.value, undefined, options.sessionSig.value,
+        )
+        const latest = (res?.data as Record<string, unknown>[] | undefined)?.find((m) => m.id === messageId)
+        if (!latest || latest.is_completed || latest.run_state === 'awaiting_input' || Date.now() > deadline) {
+          resetAndLoad(sid)
+          return
+        }
+      } catch (err) {
+        console.error('Failed to poll resumed run:', err)
+      }
+      resumePoll = setTimeout(poll, 2000)
+    }
+    resumePoll = setTimeout(poll, 1000)
+  }
+  provide(resumeSuspendedRunKey, followResumedRun)
 
   watch(error, (newError) => {
     if (newError) {
@@ -339,7 +404,7 @@ export function useEmbedChatSession(options: {
 
   onChunk((data) => {
     if (data.response_type === 'session_title') {
-      const title = String(data.content || (data.data as { title?: string })?.title || '').trim()
+      const title = String(data.content || data.data?.title || '').trim()
       if (title) {
         options.onSessionTitle?.(title)
       }
@@ -349,6 +414,7 @@ export function useEmbedChatSession(options: {
   })
 
   const resetAndLoad = (sid: string) => {
+    stopResumePoll()
     messagesList.splice(0)
     historyLoading.value = true
     historyLoadingMore.value = false
@@ -373,12 +439,8 @@ export function useEmbedChatSession(options: {
     { immediate: true },
   )
 
-  onMounted(() => {
-    loading.value = false
-    isReplying.value = false
-  })
-
   onUnmounted(() => {
+    stopResumePoll()
     stopStream()
     fullContent.value = ''
   })
@@ -398,6 +460,7 @@ export function useEmbedChatSession(options: {
     scrollToBottom,
     onClickScrollToBottom,
     sendMsg,
+    reloadHistory: () => resetAndLoad(options.sessionId.value),
     handleStopGeneration,
     setSuggestionAttribution: (suggestionSetId: string, questionId: string) => {
       pendingSuggestionAttribution = { suggestion_set_id: suggestionSetId, question_id: questionId }

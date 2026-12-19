@@ -2,9 +2,11 @@ package vlm
 
 import (
 	"context"
+	"errors"
 	"fmt"
 
 	"github.com/Tencent/WeKnora/internal/logger"
+	"github.com/Tencent/WeKnora/internal/models/api"
 	"github.com/Tencent/WeKnora/internal/models/utils/ollama"
 	ollamaapi "github.com/ollama/ollama/api"
 )
@@ -30,6 +32,14 @@ func NewOllamaVLM(config *Config, ollamaService *ollama.OllamaService) (*OllamaV
 
 // Predict sends an image with a text prompt to the Ollama vision model.
 func (v *OllamaVLM) Predict(ctx context.Context, imgBytesList [][]byte, prompt string) (string, error) {
+	return v.PredictWithOptions(ctx, imgBytesList, prompt, nil)
+}
+
+// PredictWithOptions carries the thinking preference in Ollama's top-level
+// Think field; sampling parameters remain in Options.
+func (v *OllamaVLM) PredictWithOptions(
+	ctx context.Context, imgBytesList [][]byte, prompt string, opts *PredictOptions,
+) (string, error) {
 	streamFlag := false
 	var images []ollamaapi.ImageData
 	for _, imgBytes := range imgBytesList {
@@ -50,6 +60,9 @@ func (v *OllamaVLM) Predict(ctx context.Context, imgBytesList [][]byte, prompt s
 		Stream:  &streamFlag,
 		Options: map[string]interface{}{"temperature": 0.1},
 	}
+	if opts != nil && opts.Thinking != nil {
+		chatReq.Think = &ollamaapi.ThinkValue{Value: *opts.Thinking}
+	}
 
 	totalImageSize := 0
 	for _, img := range imgBytesList {
@@ -57,13 +70,23 @@ func (v *OllamaVLM) Predict(ctx context.Context, imgBytesList [][]byte, prompt s
 	}
 	logger.Infof(ctx, "[VLM] Calling Ollama API, model=%s, numImages=%d, totalImageSize=%d", v.modelName, len(images), totalImageSize)
 
-	var result string
+	var result, doneReason string
 	err := v.ollamaService.Chat(ctx, chatReq, func(resp ollamaapi.ChatResponse) error {
 		result = resp.Message.Content
+		doneReason = resp.DoneReason
 		return nil
 	})
 	if err != nil {
+		var status ollamaapi.StatusError
+		if errors.As(err, &status) {
+			err = &api.HTTPError{StatusCode: status.StatusCode, Body: status.ErrorMessage}
+		}
 		return "", fmt.Errorf("Ollama VLM request: %w", err)
+	}
+	if doneReason == "length" {
+		// Same contract as RemoteAPIVLM: a cut-off answer is incomplete and must
+		// not be indexed as successful OCR or caption text.
+		return "", fmt.Errorf("%w (done_reason=length)", ErrTruncatedCompletion)
 	}
 
 	logger.Infof(ctx, "[VLM] Ollama response received, len=%d", len(result))
