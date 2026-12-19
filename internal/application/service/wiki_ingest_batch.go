@@ -2601,7 +2601,8 @@ func (s *wikiIngestService) reduceSlugUpdatesOnce(
 		customPlacement = true
 		if !exists {
 			if *add.CustomFolderID == "" {
-				return false, "", false, false, fmt.Errorf("wiki ingest: configured taxonomy folder unavailable for %q", slug)
+				folderErr := fmt.Errorf("wiki ingest: configured taxonomy folder unavailable for %q", slug)
+				return false, "", false, false, folderErr
 			}
 			page.FolderID = *add.CustomFolderID
 		}

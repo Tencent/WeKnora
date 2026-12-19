@@ -351,7 +351,8 @@ func (b *wikiProgressBatch) prepareDocument(
 				if u.KnowledgeID == op.KnowledgeID {
 					// Do not freeze a transient directory creation failure for every retry.
 					if u.CustomFolderID != nil && *u.CustomFolderID == "" {
-						return nil, nil, nil, fmt.Errorf("wiki ingest: configured taxonomy folder unavailable for %q", slug)
+						folderErr := fmt.Errorf("wiki ingest: configured taxonomy folder unavailable for %q", slug)
+						return nil, nil, nil, folderErr
 					}
 					plan.Updates = append(plan.Updates, u)
 					included = true
