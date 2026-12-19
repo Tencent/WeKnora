@@ -6,6 +6,7 @@ import (
 	"math/rand"
 	"strings"
 	"time"
+	"unicode/utf8"
 
 	"github.com/Tencent/WeKnora/internal/agent/tools"
 	"github.com/Tencent/WeKnora/internal/application/access"
@@ -471,6 +472,25 @@ func (s *customAgentService) DeleteAgent(ctx context.Context, id string) error {
 	return nil
 }
 
+func agentCopyName(name, locale string) string {
+	if i := strings.IndexAny(locale, "-_"); i >= 0 {
+		locale = locale[:i]
+	}
+	suffix := " (副本)"
+	switch strings.ToLower(locale) {
+	case "en":
+		suffix = " (Copy)"
+	case "ja":
+		suffix = " (コピー)"
+	case "ko":
+		suffix = " (사본)"
+	case "ru":
+		suffix = " (копия)"
+	}
+	// Leave room for the full suffix in custom_agents.name (VARCHAR(255)).
+	return truncateRunes(name, 255-utf8.RuneCountInString(suffix)) + suffix
+}
+
 // CopyAgent creates a copy of an existing agent
 func (s *customAgentService) CopyAgent(ctx context.Context, id string) (*types.CustomAgent, error) {
 	if id == "" {
@@ -493,7 +513,7 @@ func (s *customAgentService) CopyAgent(ctx context.Context, id string) (*types.C
 	// Create a new agent with copied data
 	newAgent := &types.CustomAgent{
 		ID:          uuid.New().String(),
-		Name:        sourceAgent.Name + " (副本)",
+		Name:        agentCopyName(sourceAgent.Name, types.LanguageFromContextOrDefault(ctx)),
 		Description: sourceAgent.Description,
 		Avatar:      sourceAgent.Avatar,
 		IsBuiltin:   false, // Copied agents are never built-in
