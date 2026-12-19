@@ -6418,6 +6418,19 @@
         "context_window": 8192,
         "source": "https://api.runcrate.ai/v1/models"
       }
+    ],
+    "hopscotch": [
+      {
+        "id": "z-ai/glm-5.3",
+        "name": "GLM-5.3",
+        "reasoning": true,
+        "input": [
+          "text"
+        ],
+        "context_window": 1000000,
+        "max_output_tokens": 128000,
+        "source": "https://api.hopscotchlabs.ai/v1/models"
+      }
     ]
   }
 }

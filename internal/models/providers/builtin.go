@@ -13,6 +13,7 @@ func Builtins() []*Definition {
 		newGeminiProvider(),
 		newGenericProvider(),
 		newGpustackProvider(),
+		newHopscotchProvider(),
 		newHuggingFaceTEIProvider(),
 		newHunyuanProvider(),
 		newJinaProvider(),
