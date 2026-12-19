@@ -50,3 +50,34 @@ func TestCollectImageInfoByChunkIDs_MergedOrderIsDeterministic(t *testing.T) {
 		}
 	}
 }
+
+// The same image URL can appear in several chunks, each carrying a different
+// piece of evidence. The merged record must keep both, and a conflict must
+// resolve the same way on every call.
+func TestMergeImageInfoJSON_CombinesRepeatedURL(t *testing.T) {
+	perChunk := map[string]string{
+		"c1": imageInfoJSON(t, types.ImageInfo{URL: "a.png", OCRText: "ocr text"}),
+		"c2": imageInfoJSON(t, types.ImageInfo{URL: "a.png", Caption: "a caption"}),
+	}
+	want := imageInfoJSON(t, types.ImageInfo{URL: "a.png", Caption: "a caption", OCRText: "ocr text"})
+
+	for i := 0; i < 50; i++ {
+		if got := MergeImageInfoJSON(perChunk); got != want {
+			t.Fatalf("call %d: got %s, want %s", i, got, want)
+		}
+	}
+}
+
+func TestMergeImageInfoJSON_ConflictingValuesAreStable(t *testing.T) {
+	perChunk := map[string]string{
+		"c2": imageInfoJSON(t, types.ImageInfo{URL: "a.png", Caption: "second", OCRText: "ocr two"}),
+		"c1": imageInfoJSON(t, types.ImageInfo{URL: "a.png", Caption: "first"}),
+	}
+	want := imageInfoJSON(t, types.ImageInfo{URL: "a.png", Caption: "first", OCRText: "ocr two"})
+
+	for i := 0; i < 50; i++ {
+		if got := MergeImageInfoJSON(perChunk); got != want {
+			t.Fatalf("call %d: got %s, want %s", i, got, want)
+		}
+	}
+}
