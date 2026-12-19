@@ -130,8 +130,16 @@ var protectedPatterns = []*regexp.Regexp{
 	regexp.MustCompile(`\[[^\]\n]{1,200}\]\([^)\n]{1,500}\)`),
 	regexp.MustCompile("(?m)[ ]*(?:\\|[^|\\n]*)+\\|[\\r\\n]+\\s*(?:\\|\\s*:?-{3,}:?\\s*)+\\|[\\r\\n]+"), // Table header+separator
 	regexp.MustCompile("(?m)[ ]*(?:\\|[^|\\n]*)+\\|[\\r\\n]+"),                                          // Table rows
-	regexp.MustCompile("(?s)```(?:\\w+)?[\\r\\n].*?```"),                                                // Fenced code blocks
-	regexp.MustCompile("`[^`\\r\\n]+`"),                                                                 // Markdown inline code
+	// HTML table opener + header row (<thead> block or a first <tr> of <th>
+	// cells). Kept atomic so the header tracker sees the opener and the
+	// header row in one unit, like the Markdown header+separator span above;
+	// data rows still split normally (see #4272). The trailing line break
+	// stays inside the span: without it the break arrives as its own unit
+	// and the tracker's blank-line rule would end the header at once.
+	regexp.MustCompile(`(?s)<table\b[^>]*>\s*(?:<thead\b[^>]*>.*?</thead>|` +
+		`<tr\b[^>]*>(?:\s*<th\b[^>]*>.*?</th>)+\s*</tr>)[\r\n]*`),
+	regexp.MustCompile("(?s)```(?:\\w+)?[\\r\\n].*?```"), // Fenced code blocks
+	regexp.MustCompile("`[^`\\r\\n]+`"),                  // Markdown inline code
 }
 
 type span struct {

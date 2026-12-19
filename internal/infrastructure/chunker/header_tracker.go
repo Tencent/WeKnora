@@ -22,7 +22,8 @@ type headerTrackerHook struct {
 }
 
 // defaultHeaderHooks returns header tracking hooks matching the Python defaults
-// in docreader/splitter/header_hook.py.
+// in docreader/splitter/header_hook.py, plus the HTML table hook below (see
+// #4272: the Python defaults only cover Markdown pipe tables).
 var defaultHeaderHooks = []headerTrackerHook{
 	{
 		// Markdown table: header row + separator row (e.g. "| A | B |\n| --- | --- |\n")
@@ -30,6 +31,20 @@ var defaultHeaderHooks = []headerTrackerHook{
 		// Empty/whitespace line or a line that doesn't start with | or whitespace
 		endPattern: regexp.MustCompile(`(?si)^\s*$|^\s*[^|\s].*$`),
 		priority:   15,
+	},
+	{
+		// HTML table: <table> plus its header row, either a <thead> block or a
+		// first <tr> whose cells are all <th>. The match keeps the <table>
+		// opener so later chunks still render as a table instead of bare rows.
+		// A table whose first row has no <th> has no header to track.
+		startPattern: regexp.MustCompile(`(?si)^\s*<table\b[^>]*>\s*(?:<thead\b[^>]*>.*?</thead>|` +
+			`<tr\b[^>]*>(?:\s*<th\b[^>]*>.*?</th>)+\s*</tr>)`),
+		// The closing </table>, a blank line, or prose that does not start
+		// with a tag. A lone line break must NOT end the header: rows arrive
+		// as "<tr>...</tr>" and "\n" units, and the Markdown hook's blank
+		// rule would end the header on the first break (see #4272).
+		endPattern: regexp.MustCompile(`(?si)</table>|\n\s*\n|^\s*[^<\s]`),
+		priority:   14,
 	},
 }
 
