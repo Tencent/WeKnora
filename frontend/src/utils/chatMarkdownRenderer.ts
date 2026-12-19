@@ -65,20 +65,60 @@ export function preprocessMathDelimiters(rawText: string): string {
     .replace(/\\\(([\s\S]*?)\\\)/g, '$$$1$$')
 }
 
+// Probe only the destination with an empty label. Marked handles balanced
+// parentheses and escaped title delimiters without re-lexing the answer.
+const imageTokenizer = new marked.Lexer({ gfm: true }).options.tokenizer
+
+function isIncompleteImageTarget(target: string): boolean {
+  if (!target.startsWith('(')) return false
+  // Neither a folded title nor an unfinished <URL> needs to be parseable
+  // before the first possible closing parenthesis arrives.
+  if (!target.includes(')')) return true
+  const candidate = `![]${target})`
+  if (imageTokenizer?.link(candidate)?.raw === candidate) return true
+
+  // With a partial title, Marked can stop early at a ')' inside the URL.
+  // Only accept a match that consumes the entire candidate.
+  const opener = /\s(["'(])/.exec(target)?.[1]
+  if (!opener) return false
+  // A neutral character after a trailing backslash keeps the synthetic
+  // closer from becoming an escaped character in the title.
+  const withTitle = `![]${target}x${opener === '(' ? ')' : opener})`
+  return imageTokenizer?.link(withTitle)?.raw === withTitle
+}
+
+// Inspect one inline label only. Brackets inside escapes or code spans don't
+// close the label, and a nested [v2] isn't the start of the destination.
+function isIncompleteImage(src: string): boolean {
+  let depth = 0
+  let ticks = 0
+  for (const match of src.matchAll(/\\[^\r\n]|`+|[\[\]\r\n]/g)) {
+    const marker = match[0]
+    if (marker === '\n' || marker === '\r') return false
+    if (marker.startsWith('`')) {
+      if (!ticks) ticks = marker.length
+      else if (ticks === marker.length) ticks = 0
+    }
+    if (ticks) continue
+    if (marker === '[') {
+      if (depth && src[match.index - 1] === '!') return false
+      depth++
+    }
+    if (marker === ']' && --depth === 0) {
+      return isIncompleteImageTarget(src.slice(match.index + 1))
+    }
+  }
+  return true
+}
+
+/** Hide an unfinished alt text or destination at the end of inline prose. */
 export function replaceIncompleteImageWithPlaceholder(content: string): string {
   if (!content) return ''
 
   const lastImgStart = content.lastIndexOf('![')
   if (lastImgStart < 0) return content
 
-  const tail = content.slice(lastImgStart)
-  const hasImageOpen = tail.startsWith('![')
-  const hasBracketClose = tail.includes(']')
-  const hasParenOpen = tail.includes('(')
-  const hasParenClose = tail.includes(')')
-  if (!hasImageOpen) return content
-
-  if (!hasBracketClose || (hasParenOpen && !hasParenClose)) {
+  if (isIncompleteImage(content.slice(lastImgStart))) {
     return content.slice(0, lastImgStart) + STREAMING_IMAGE_PLACEHOLDER
   }
 
@@ -283,7 +323,8 @@ export function closeDanglingStreamingEmphasis(text: string): string {
   // Preserve the delimiter width when provisionally closing an inline span.
   const open = masked.match(/`+/)
   if (open && !masked.slice(open.index! + open[0].length).trim()) return text
-  const inlineCloser = open?.[0] ?? ''
+  // The first tick of a two-tick closer can arrive in its own frame.
+  const inlineCloser = open?.[0] === '``' && /(?<!`)`$/.test(text) ? '`' : open?.[0] ?? ''
   if (open)
     masked = masked.slice(0, open.index) + masked.slice(open.index).replace(/[^\n]/g, '\u0000')
 
@@ -312,6 +353,9 @@ export function closeDanglingStreamingEmphasis(text: string): string {
   if (needStrike) closers += '~~'
 
   if (!closers) return working
+  // Keep trailing whitespace inside a provisional code span. Moving its
+  // closer before the space can join a literal tick into a three-tick run.
+  if (inlineCloser) return working + closers
 
   // A closing emphasis delimiter must not be preceded by whitespace (CommonMark
   // flanking rule), so insert the closers before any trailing whitespace. Bold
@@ -364,11 +408,26 @@ const chatEmphasis: MarkedExtension = {
   },
 }
 
+// Only a prose image opener reaches this rule. Marked consumes escapes,
+// code spans and whole code blocks without tokenizing their contents.
+const incompleteImage: MarkedExtension = {
+  extensions: [{
+    name: 'incompleteImage',
+    level: 'inline',
+    tokenizer(src) {
+      if (!src.startsWith('![') || this.lexer.state.inRawBlock || this.lexer.state.inLink) return
+      if (!isIncompleteImage(src)) return
+      return { type: 'html', raw: src, text: STREAMING_IMAGE_PLACEHOLDER }
+    },
+  }],
+}
+
 const chatMarked = new Marked(
   { breaks: true, gfm: true },
   literalSingleTildeExtension,
   markedKatex({ throwOnError: false, nonStandard: true }),
   chatEmphasis,
+  incompleteImage,
 )
 
 /**
@@ -516,8 +575,7 @@ export function renderChatMarkdown(rawMarkdown: unknown, options: RenderChatMark
   // marked would split the destination on. Collapse each reference into a
   // single token before parsing.
   const artifactSafe = normalizeSandboxArtifactRefs(normalizedImageMarkdown)
-  const imageSafe = replaceIncompleteImageWithPlaceholder(artifactSafe)
-  const mathSafe = preprocessMathDelimiters(imageSafe)
+  const mathSafe = preprocessMathDelimiters(artifactSafe)
   const restoredTags = restoreCitationTags(mathSafe, tags)
   const inlineTags = joinCitationTagsToPreviousLine(restoredTags)
   // Run the list-marker guard again after emphasis balancing: closing/hiding a
@@ -532,13 +590,26 @@ export function renderChatMarkdown(rawMarkdown: unknown, options: RenderChatMark
     : balancedInline
   // Convert <kb>/<web>/wiki tags to HTML placeholders before escapeMarkdown so
   // agent sanitizers (e.g. UUID stripping) cannot damage chunk_id attributes.
-  const { content: markdownWithPlaceholders, htmlSnippets } =
+  const { content: markdownWithPlaceholders, htmlSnippets, rawSnippets } =
     extractCitationHtmlPlaceholders(preparedMarkdown, options.knowledgeReferences)
   const escapedMarkdown = options.escapeMarkdown(markdownWithPlaceholders)
   const html = chatMarked.parse(escapedMarkdown, {
     renderer: options.renderer,
     breaks: true,
     async: false,
+    // Restore literal Markdown before the code renderer highlights or escapes
+    // it. Only placeholders in prose should become citation HTML afterwards.
+    walkTokens: rawSnippets.length ? (token) => {
+      if (token.type === 'code' || token.type === 'codespan') {
+        token.text = restoreCitationHtmlPlaceholders(token.text, rawSnippets)
+        token.raw = restoreCitationHtmlPlaceholders(token.raw, rawSnippets)
+        if (token.type === 'code' && token.lang) {
+          token.lang = restoreCitationHtmlPlaceholders(token.lang, rawSnippets)
+        }
+      }
+      // Marked concatenates callback results. Avoid accumulating a value per token.
+      return []
+    } : undefined,
   }) as string
   const restoredHtml = restoreCitationHtmlPlaceholders(html, htmlSnippets)
   const citationHtml = options.collapseStandaloneCitations === false
