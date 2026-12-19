@@ -21,6 +21,7 @@ import {
   resolveCitationChunkId,
   stripIncompleteCitationTag,
 } from './citationMarkdown.ts'
+import { safeMarkdownToHTML } from './security.ts'
 
 const SAMPLE_DOC = 'example-report.docx'
 const SAMPLE_CHUNK_A = '00000001-0000-4000-8000-000000000001'
@@ -654,6 +655,38 @@ test('renderChatMarkdown actually applies escapeMarkdown to the parsed source', 
   assert.doesNotMatch(html, /search_knowledge/)
   assert.doesNotMatch(html, /knowledge_id/)
   assert.doesNotMatch(html, /11111111-2222-4333-8444-555555555555/)
+})
+
+test('renderChatMarkdown keeps code samples intact when escapeMarkdown is safeMarkdownToHTML', () => {
+  const renderer = createChatMarkdownRenderer()
+  // botmsg.vue / SkillFilesPanel.vue / EmbedBotMessage.vue all wire
+  // escapeMarkdown to safeMarkdownToHTML. The hook strips dangerous tags from
+  // prose, but a code block showing an embed snippet is escaped text, not an
+  // attack surface — stripping it silently empties the example.
+  const html = renderChatMarkdown(
+    [
+      '嵌入视频：',
+      '',
+      '```html',
+      '<iframe width="560" src="https://www.youtube.com/embed/abc" allowfullscreen></iframe>',
+      '```',
+      '',
+      '行内 `<script src="app.js"></script>` 也一样。',
+      '',
+      '正文里的裸标签仍要剥掉：<script>alert("xss")</script>完。',
+    ].join('\n'),
+    {
+      renderer,
+      escapeMarkdown: safeMarkdownToHTML,
+      sanitizeHtml: (value) => value,
+      streaming: false,
+    },
+  )
+
+  assert.match(html, /&lt;iframe width=&quot;560&quot;/)
+  assert.match(html, /<code[^>]*>[\s\S]*youtube\.com\/embed\/abc/)
+  assert.match(html, /&lt;script src=&quot;app\.js&quot;&gt;/)
+  assert.doesNotMatch(html, /<script>alert/)
 })
 
 test('renderChatMarkdown resolves indexed chunk_id when knowledge references are provided', () => {

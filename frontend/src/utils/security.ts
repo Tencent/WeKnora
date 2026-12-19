@@ -355,24 +355,39 @@ export function isValidURL(url: string): boolean {
   }
 }
 
+// 围栏代码块/行内代码里的 <script>、<iframe> 等只是示例文本：marked 会把代码
+// 内容转义成纯文本输出，最终 HTML 再由 DOMPurify 兜底，所以代码段不是攻击面；
+// 对代码段做剥离会静默损坏回答与文档中的代码示例。代码段的切分形态与
+// chatMarkdownRenderer 的 COMPLETE_MARKDOWN_CODE_RE 一致；流式期间未闭合的
+// 围栏按 CommonMark 语义一直延续到文末，同样视为代码。
+const MARKDOWN_CODE_SEGMENT_RE = /(```[\s\S]*?(?:```|$)|~~~[\s\S]*?(?:~~~|$)|`[^`\n]*`)/g;
+
+const DANGEROUS_TAG_PATTERNS = [
+  /<script\b[^<]*(?:(?!<\/script>)<[^<]*)*<\/script>/gi,
+  /<iframe\b[^<]*(?:(?!<\/iframe>)<[^<]*)*<\/iframe>/gi,
+  /<object\b[^<]*(?:(?!<\/object>)<[^<]*)*<\/object>/gi,
+  /<embed\b[^<]*(?:(?!<\/embed>)<[^<]*)*<\/embed>/gi,
+];
+
 /**
  * 安全地处理 Markdown 内容
  * @param markdown Markdown 文本
- * @returns 安全的 HTML 字符串
+ * @returns 剥离危险标签后的 Markdown 文本
  */
 export function safeMarkdownToHTML(markdown: string): string {
   if (!markdown || typeof markdown !== 'string') {
     return '';
   }
-  
-  // 首先转义可能的 HTML 标签
-  const escapedMarkdown = markdown
-    .replace(/<script\b[^<]*(?:(?!<\/script>)<[^<]*)*<\/script>/gi, '')
-    .replace(/<iframe\b[^<]*(?:(?!<\/iframe>)<[^<]*)*<\/iframe>/gi, '')
-    .replace(/<object\b[^<]*(?:(?!<\/object>)<[^<]*)*<\/object>/gi, '')
-    .replace(/<embed\b[^<]*(?:(?!<\/embed>)<[^<]*)*<\/embed>/gi, '');
-  
-  return escapedMarkdown;
+
+  // 只在代码段之外的正文里剥离危险标签，代码示例原样保留。
+  const parts = markdown.split(MARKDOWN_CODE_SEGMENT_RE);
+  for (let i = 0; i < parts.length; i += 2) {
+    for (const pattern of DANGEROUS_TAG_PATTERNS) {
+      parts[i] = parts[i].replace(pattern, '');
+    }
+  }
+
+  return parts.join('');
 }
 
 /**
