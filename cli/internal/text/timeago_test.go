@@ -14,6 +14,7 @@ func TestFuzzyAgo(t *testing.T) {
 		t    time.Time
 		want string
 	}{
+		{"missing timestamp", time.Time{}, "-"},
 		{"5 minutes ago", now.Add(-5 * time.Minute), "about 5 minutes ago"},
 		{"59 minutes ago", now.Add(-(59*time.Minute + 31*time.Second)), "about 59 minutes ago"},
 		{"1 hour ago", now.Add(-1 * time.Hour), "about 1 hour ago"},
