@@ -56,6 +56,25 @@ func TestRunList_BeforeParsedAsRFC3339(t *testing.T) {
 	assert.Equal(t, 2026, svc.gotBefore.Year())
 }
 
+func TestMessageList_RejectsInvalidCursorBeforeClient(t *testing.T) {
+	iostreams.SetForTest(t)
+	f := &cmdutil.Factory{
+		Client: func() (*sdk.Client, error) {
+			t.Fatal("invalid cursor reached the client")
+			return nil, nil
+		},
+	}
+	cmd := NewCmdList(f)
+	cmd.SilenceErrors = true
+	cmd.SilenceUsage = true
+	cmd.SetArgs([]string{"--session", "session_example", "--before", "yesterday"})
+
+	var cliErr *cmdutil.Error
+	require.ErrorAs(t, cmd.Execute(), &cliErr)
+	assert.Equal(t, cmdutil.CodeInputInvalidArgument, cliErr.Code)
+	assert.Contains(t, cliErr.Message, "--before")
+}
+
 func TestRunList_BadBeforeIsInvalidArgument(t *testing.T) {
 	_, _ = iostreams.SetForTest(t)
 	err := runList(context.Background(), &ListOptions{SessionID: "s1", Limit: 20, Before: "yesterday"}, jsonOpts(), &fakeListSvc{})
@@ -120,7 +139,7 @@ func TestRunList_NoHasMoreEvenWhenLimitFilled(t *testing.T) {
 
 func TestMessageLimitsMatchServer(t *testing.T) {
 	for _, limit := range []int{200, 201} {
-		listErr := validateListOpts(&ListOptions{Limit: limit})
+		_, listErr := validateListOpts(&ListOptions{Limit: limit})
 		searchErr := validateSearchOpts(&SearchOptions{Query: "return", Limit: limit})
 		if (listErr != nil) != (limit > 200) || (searchErr != nil) != (limit > 200) {
 			t.Errorf("limit %d: %v, %v", limit, listErr, searchErr)
