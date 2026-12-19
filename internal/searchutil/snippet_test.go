@@ -16,6 +16,11 @@ func TestExtractSnippet_AroundHit(t *testing.T) {
 	assert.Less(t, len([]rune(got)), 250)
 }
 
+func TestExtractSnippet_NormalizesLineEndings(t *testing.T) {
+	assert.Equal(t, "... Introduction target details next ...",
+		ExtractSnippet("Introduction\r\ntarget\tdetails\rnext", "target"))
+}
+
 func TestExtractSnippet_InvalidRegex(t *testing.T) {
 	assert.Empty(t, ExtractSnippet("hello world", "("))
 }
