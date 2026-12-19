@@ -192,6 +192,36 @@ func TestCreateKnowledgeFromFilePersistsStoredFilePathOnCreate(t *testing.T) {
 	require.Equal(t, 1, task.calls)
 }
 
+func TestCreateKnowledgeFromFilePersistsBothMetadataFieldsOnCreate(t *testing.T) {
+	t.Parallel()
+
+	repo := &createKnowledgeFileRepoStub{}
+	task := &createKnowledgeTaskEnqueuerStub{}
+	svc := &knowledgeService{
+		repo:      repo,
+		kbService: &createKnowledgeFileKBServiceStub{kb: &types.KnowledgeBase{ID: "kb-1"}},
+		fileSvc:   &createKnowledgeFileServiceStub{},
+		task:      task,
+	}
+	metadata := map[string]string{"source_id": "9007199254740993"}
+	custom := types.JSON(`{"category":"guide","public":true,"revision":3,"note":null}`)
+
+	created, err := svc.CreateKnowledgeFromFileWithCustomMetadata(
+		newCreateKnowledgeFileContext(), "kb-1",
+		newMultipartFileHeader(t, "guide.md", "# Guide\n\nExample body."),
+		metadata, custom, nil, "", nil, types.ChannelAPI, nil,
+	)
+
+	require.NoError(t, err)
+	require.Equal(t, 1, repo.createCalls)
+	require.NotNil(t, repo.createdKnowledge)
+	require.Equal(t, "md", repo.createdKnowledge.FileType)
+	require.JSONEq(t, `{"source_id":"9007199254740993"}`, string(repo.createdKnowledge.Metadata))
+	require.JSONEq(t, string(custom), string(repo.createdKnowledge.CustomMetadata))
+	require.JSONEq(t, string(custom), string(created.CustomMetadata))
+	require.Equal(t, 1, task.calls)
+}
+
 // Datasource sync deletes the previous knowledge for an external_id before
 // calling CreateKnowledgeFromFile. Early JSON rejection here would leave a
 // gap (old gone, nothing created). Malformed .json must still create a row
