@@ -11,7 +11,7 @@ weknora search chunks "<query>" --kb <name-or-id> [flags]
 
 | Flag | Default | Meaning |
 |---|---|---|
-| `--kb` | (required) | KB name or UUID |
+| `--kb` | `WEKNORA_KB_ID`, then directory link | KB name or UUID; exit 1 if none resolves |
 | `--limit`, `-L` | 8 | max chunks returned (1..1000); 8 is tuned for an LLM context window |
 | `--vector-threshold` | 0 (off) | min vector similarity, per-channel pre-fusion |
 | `--keyword-threshold` | 0 (off) | min keyword score, per-channel pre-fusion |
