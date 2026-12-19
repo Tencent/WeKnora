@@ -142,7 +142,7 @@ func TestParseParams(t *testing.T) {
 	typed, err := parseParams([]string{"supports_vision=true", "n=42", "name=plain"})
 	require.NoError(t, err)
 	assert.Equal(t, true, typed["supports_vision"])
-	assert.Equal(t, float64(42), typed["n"])
+	assert.Equal(t, json.Number("42"), typed["n"])
 	assert.Equal(t, "plain", typed["name"])
 
 	_, err = parseParams([]string{"noequals"})
@@ -237,4 +237,15 @@ func TestModelCreate_RejectsProviderNameAsSource(t *testing.T) {
 	var ce *cmdutil.Error
 	require.ErrorAs(t, err, &ce)
 	assert.Equal(t, cmdutil.CodeInputInvalidArgument, ce.Code)
+}
+
+func TestParseParamsPreservesJSONNumbers(t *testing.T) {
+	params, err := parseParams([]string{
+		`extra_config={"seed":9007199254740993}`,
+		"invalid=42 trailing",
+	})
+	require.NoError(t, err)
+	got, err := json.Marshal(params)
+	require.NoError(t, err)
+	assert.Equal(t, `{"extra_config":{"seed":9007199254740993},"invalid":"42 trailing"}`, string(got))
 }

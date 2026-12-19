@@ -211,7 +211,9 @@ func parseParams(kvs []string) (map[string]any, error) {
 			return nil, cmdutil.NewFlagError(fmt.Errorf("invalid --param %q: expected key=value", kv))
 		}
 		var parsed any
-		if json.Unmarshal([]byte(v), &parsed) == nil {
+		decoder := json.NewDecoder(strings.NewReader(v))
+		decoder.UseNumber()
+		if json.Valid([]byte(v)) && decoder.Decode(&parsed) == nil {
 			out[k] = parsed // true/false, numbers, JSON objects/arrays
 		} else {
 			out[k] = v // plain string (the common case)
