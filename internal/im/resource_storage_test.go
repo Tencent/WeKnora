@@ -238,6 +238,41 @@ func TestIMResourceStoragePreservesShortLinksAndRejectsUnavailableInstances(t *t
 	require.Contains(t, out, "x-oss-signature=")
 }
 
+func TestIMResourceStorageConfiguresShortLinkExpiry(t *testing.T) {
+	f := newIMResourceStorageFixture(t)
+	s, _, _, _ := newFullOutputHarness(f.answer)
+	f.wire(s)
+	ctx := f.context()
+	const prefix = "https://weknora.example/r/"
+	t.Setenv("APP_EXTERNAL_URL", "https://weknora.example")
+	t.Setenv("SYSTEM_SIGNING_KEY", "")
+	t.Setenv("SYSTEM_AES_KEY", "")
+	t.Setenv("WEKNORA_RESOURCE_GRANT_TTL", "")
+	image := strings.SplitN(f.answer, "\n", 2)[0]
+	issue := func() string {
+		out := cleanIMContent(ctx, image, s.newOutboundFileServiceResolver(f.tenant, nil, nil))
+		require.Contains(t, out, prefix)
+		return strings.TrimSuffix(strings.SplitN(out, prefix, 2)[1], ")")
+	}
+	oldToken := issue()
+	var oldGrant types.ResourceAccessGrant
+	require.NoError(t, f.db.First(&oldGrant).Error)
+	require.WithinDuration(t, time.Now().Add(2*time.Hour), oldGrant.ExpiresAt, time.Minute)
+
+	t.Setenv("WEKNORA_RESOURCE_GRANT_TTL", "168h")
+	newToken := issue()
+	var newGrant types.ResourceAccessGrant
+	require.NoError(t, f.db.Where("id <> ?", oldGrant.ID).First(&newGrant).Error)
+	require.WithinDuration(t, time.Now().Add(168*time.Hour), newGrant.ExpiresAt, time.Minute)
+	var oldGrantAfter types.ResourceAccessGrant
+	require.NoError(t, f.db.First(&oldGrantAfter, "id = ?", oldGrant.ID).Error)
+	require.Equal(t, oldGrant.ExpiresAt, oldGrantAfter.ExpiresAt)
+	_, err := f.catalog.ResolveAccessGrant(ctx, oldToken)
+	require.NoError(t, err)
+	_, err = f.catalog.ResolveAccessGrant(ctx, newToken)
+	require.NoError(t, err)
+}
+
 type resourceStreamingSession struct {
 	interfaces.SessionService
 	answer  string
