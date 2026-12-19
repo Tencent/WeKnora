@@ -85,6 +85,7 @@ The two input modes (positional file / --recursive directory walk) are
 mutually exclusive - pass exactly one. Use --recursive --glob to upload a
 directory tree (see Examples); subdirectories are preserved as knowledge-base
 folders, so a nested file lands at its path relative to the walked directory.
+The root directory can be a symlink. Symlinks inside the directory are skipped.
 To ingest a remote URL use "weknora doc fetch";
 to create an entry from inline text use "weknora doc create".
 
