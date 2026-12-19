@@ -197,7 +197,11 @@ func (t *WebFetchTool) completeStore(ctx context.Context, rawURL, path string, f
 				}
 			} else if _, ok := flight.err.(*webfetch.FetchError); ok {
 				code, retryable, _ := webfetch.ErrorDetails(flight.err)
-				if !retryable && code != webfetch.ErrorSnapshotExpired {
+				if code == webfetch.ErrorSnapshotExpired {
+					// Let an offset-zero retry fetch a fresh page. Continuations
+					// without a saved path still fail instead of mixing snapshots.
+					delete(t.saved, rawURL)
+				} else if !retryable {
 					if len(t.failureOrder) >= 128 {
 						delete(t.failures, t.failureOrder[0])
 						t.failureOrder = t.failureOrder[1:]

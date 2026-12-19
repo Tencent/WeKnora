@@ -441,7 +441,7 @@ func TestWebFetchRestoresExactSnapshotAfterEviction(t *testing.T) {
 	store := &memoryWebPages{pages: map[string]string{}}
 	fetcher := newStubWebContentFetcher(map[string]string{}, nil)
 	tool := NewWebFetchTool(fetcher).WithPageSource(store)
-	for i := 0; i < 10; i++ {
+	for i := 0; i < webPageCacheLimit+2; i++ {
 		u := fmt.Sprintf("https://example.com/%d", i)
 		fetcher.contents[u] = "原始快照abcdef"
 		result, err := tool.Execute(t.Context(), webFetchArgs(WebFetchItem{URL: u, Limit: 4}))
@@ -456,16 +456,26 @@ func TestWebFetchRestoresExactSnapshotAfterEviction(t *testing.T) {
 	require.Equal(t, "abcdef", result.Data["results"].([]map[string]interface{})[0]["raw_content"])
 	require.Equal(t, 1, fetcher.callCount[u])
 	require.Len(t, tool.pages, webPageCacheLimit)
-	// A missing stored snapshot must never silently redownload a changed page.
-	tool.mu.Lock()
-	delete(tool.pages, u)
-	tool.mu.Unlock()
-	store.pages = map[string]string{}
-	result, err = tool.Execute(t.Context(), webFetchArgs(WebFetchItem{URL: u, Offset: 4}))
+
+	// The second page was also evicted. Losing its saved copy must not
+	// silently splice a fresh download into a continuation.
+	const expiredURL = "https://example.com/1"
+	fetcher.contents[expiredURL] = "网页已经发生变化"
+	clear(store.pages)
+	for range 2 {
+		result, err := tool.Execute(t.Context(), webFetchArgs(WebFetchItem{URL: expiredURL, Offset: 4}))
+		require.NoError(t, err)
+		require.False(t, result.Success)
+		require.Contains(t, result.Output, "snapshot_expired")
+	}
+	require.Equal(t, 1, fetcher.callCount[expiredURL])
+
+	// Follow the recovery instruction in snapshot_expired.
+	result, err = tool.Execute(t.Context(), webFetchArgs(WebFetchItem{URL: expiredURL, Offset: 0}))
 	require.NoError(t, err)
-	require.False(t, result.Success)
-	require.Contains(t, result.Output, "snapshot_expired")
-	require.Equal(t, 1, fetcher.callCount[u])
+	require.True(t, result.Success, result.Output)
+	require.Equal(t, "网页已经发生变化", result.Data["results"].([]map[string]interface{})[0]["raw_content"])
+	require.Equal(t, 2, fetcher.callCount[expiredURL])
 }
 
 func TestWebFetchPermanentFailureIsNotDownloadedAgain(t *testing.T) {
