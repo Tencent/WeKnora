@@ -574,7 +574,7 @@ func appendMCPStructuredContent(output string, content []mcp.ContentItem, struct
 			return output, nil
 		}
 	}
-	// The legacy extractor substitutes a success placeholder for empty content.
+	// The extractors substitute a placeholder for empty content.
 	// Structured-only results have real output, so omit that placeholder.
 	if len(content) == 0 {
 		output = ""
@@ -720,7 +720,7 @@ func extractContentText(content []mcp.ContentItem) string {
 	}
 
 	if len(textParts) == 0 {
-		return "Tool executed successfully (no text output)"
+		return "Tool execution failed (no text output)"
 	}
 
 	return strings.Join(textParts, "\n")
