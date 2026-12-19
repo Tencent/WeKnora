@@ -159,7 +159,7 @@ func TestResolveAndStoreFiltersCompactMetafilesByDimensions(t *testing.T) {
 			if !tc.keep {
 				require.Empty(t, images)
 				require.Empty(t, storage.saved)
-				require.Equal(t, result.MarkdownContent, markdown)
+				require.Empty(t, markdown)
 				return
 			}
 			require.Len(t, images, 1)
@@ -171,6 +171,78 @@ func TestResolveAndStoreFiltersCompactMetafilesByDimensions(t *testing.T) {
 			require.True(t, isIconImage(diagram[:len(diagram)-6]))
 		})
 	}
+}
+
+func TestResolveAndStoreRemovesFilteredIconReferences(t *testing.T) {
+	icon := createTestPNG(32, 32)
+	photo := createTestPNG(200, 150)
+	require.True(t, isIconImage(icon))
+	require.False(t, isIconImage(photo))
+
+	for _, tc := range []struct {
+		name        string
+		markdown    string
+		imageSyntax string
+	}{
+		{
+			name: "markdown",
+			markdown: "before\n\n![](imgs/img_in_image_box_72_101_103_120.jpg)\n\n" +
+				"![](images/photo.png)\n\nafter",
+			imageSyntax: "![",
+		},
+		{
+			name: "relative-html",
+			markdown: `before <img src="imgs/img_in_image_box_72_101_103_120.jpg" alt="icon">` +
+				` <img src="images/photo.png" alt="photo"> after`,
+			imageSyntax: "<img",
+		},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			const iconRef = "imgs/img_in_image_box_72_101_103_120.jpg"
+			result := &types.ReadResult{
+				MarkdownContent: tc.markdown,
+				ImageRefs: []types.ImageRef{
+					{Filename: "icon.jpg", OriginalRef: iconRef, MimeType: "image/png", ImageData: icon},
+					{Filename: "photo.png", OriginalRef: "images/photo.png", MimeType: "image/png", ImageData: photo},
+				},
+			}
+			storage := &captureSaveBytes{}
+			markdown, images, err := NewImageResolver().ResolveAndStore(t.Context(), result, storage, 1)
+			require.NoError(t, err)
+			require.Len(t, images, 1)
+			require.Len(t, storage.saved, 1)
+			require.NotContains(t, markdown, iconRef)
+			require.NotContains(t, markdown, "imgs/img_in_image_box_72_101_103_120.jpg")
+			require.Contains(t, markdown, images[0].ServingURL)
+			require.NotContains(t, markdown, "images/photo.png")
+			require.Equal(t, 1, strings.Count(strings.ToLower(markdown), tc.imageSyntax))
+			require.Contains(t, markdown, "before")
+			require.Contains(t, markdown, "after")
+		})
+	}
+}
+
+func TestResolveAndStoreKeepsOriginalIconReference(t *testing.T) {
+	icon := createTestPNG(32, 32)
+	require.True(t, isIconImage(icon))
+	result := &types.ReadResult{
+		MarkdownContent: `![](images/upload.png)`,
+		ImageRefs: []types.ImageRef{
+			{
+				Filename:    "upload.png",
+				OriginalRef: "images/upload.png",
+				MimeType:    "image/png",
+				ImageData:   icon,
+				IsOriginal:  true,
+			},
+		},
+	}
+	storage := &captureSaveBytes{}
+	markdown, images, err := NewImageResolver().ResolveAndStore(t.Context(), result, storage, 1)
+	require.NoError(t, err)
+	require.Len(t, images, 1)
+	require.Len(t, storage.saved, 1)
+	require.Contains(t, markdown, images[0].ServingURL)
 }
 
 func TestResolveDataURIImages(t *testing.T) {
