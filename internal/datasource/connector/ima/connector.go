@@ -396,10 +396,15 @@ func listAllKBFiles(
 			if err != nil {
 				return nil, nil, err
 			}
-			for _, raw := range resp.KnowledgeList {
+			for i, raw := range resp.KnowledgeList {
 				var ki knowledgeInfo
-				if err := json.Unmarshal(raw, &ki); err != nil || ki.MediaID == "" {
-					continue // unrecognized shape, skip defensively
+				// Skipping an unreadable file or folder would turn a partial
+				// listing into deletions when compared with the previous cursor.
+				if err := json.Unmarshal(raw, &ki); err != nil {
+					return nil, nil, fmt.Errorf("get_knowledge_list: page %d, item %d: %w", page, i+1, err)
+				}
+				if ki.MediaID == "" {
+					return nil, nil, fmt.Errorf("get_knowledge_list: missing media_id on page %d, item %d", page, i+1)
 				}
 				if ki.MediaType == mediaTypeFolder {
 					// List entries identify folders by media_type. Their full

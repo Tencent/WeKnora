@@ -156,6 +156,17 @@ func TestFetchIncremental_DoesNotDeleteFromIncompleteListing(t *testing.T) {
 	require.ErrorContains(t, err, "missing next_cursor")
 
 	fake.paging["get_knowledge_list"] = fakePaging{isEnd: true}
+	// A final page is still incomplete if a listed document has lost its ID.
+	incomplete := original
+	incomplete.MediaID = ""
+	fake.setKB("kb-1", []fakeFile{incomplete})
+	items, next, err = connector.FetchIncremental(ctx, cfg, previous)
+	require.Empty(t, items, "an unreadable item must not produce a deletion")
+	require.Nil(t, next)
+	require.ErrorContains(t, err, "missing media_id")
+
+	// A complete empty listing still proves the document was removed.
+	fake.setKB("kb-1", nil)
 	items, _, err = connector.FetchIncremental(ctx, cfg, previous)
 	require.NoError(t, err)
 	require.Len(t, items, 1)
