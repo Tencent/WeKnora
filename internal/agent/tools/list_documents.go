@@ -171,9 +171,19 @@ func (t *ListDocumentsTool) Execute(ctx context.Context, args json.RawMessage) (
 	}
 	output := b.String()
 	if len(filtered) == 0 {
-		if keyword != "" {
+		switch {
+		case keyword != "" && total == 0:
 			output = fmt.Sprintf("No documents matching %q in knowledge base %s.", keyword, kbID)
-		} else if total == 0 {
+		case keyword != "":
+			// The keyword matched documents, but the requested page lies past
+			// the last page that holds matches; point the model back to the
+			// matching pages instead of claiming the search found nothing.
+			lastPage := (total + int64(pageSize) - 1) / int64(pageSize)
+			output = fmt.Sprintf(
+				"Page %d is empty: all %d matches for %q in knowledge base %s are on earlier pages "+
+					"(page_size=%d, last page %d); repeat the request with page between 1 and %d.",
+				page, total, keyword, kbID, pageSize, lastPage, lastPage)
+		case total == 0:
 			output = fmt.Sprintf("Knowledge base %s has no documents.", kbID)
 		}
 	}
