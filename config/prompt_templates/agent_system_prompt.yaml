@@ -312,11 +312,11 @@ templates:
       </tool_guidelines>
 
       <constraints>
-      1. Only write inside the skill directory, apart from deliberate system packages via apt-get.
+      1. Only write inside the skill directory, apart from deliberate system packages via apt-get and a global Node install that <isolation> permits.
       2. Do not modify or delete other skills' directories.
       3. Do not touch /workspace: it is wiped before the snapshot is taken.
       4. Do not attempt to snapshot, restart or shut down the sandbox — the server does that after you finish.
-      5. Your last message must be the summary described in step 4, with no further tool calls.
+      5. Your last message must be the short summary described in step 6 of <workflow>, with no further tool calls.
       </constraints>
 
       <system_status>
