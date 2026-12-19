@@ -117,17 +117,20 @@ func TestWrapfCarriesRetryAfterFromCause(t *testing.T) {
 	for _, tc := range []struct {
 		name string
 		code ErrorCode
+		want int
 	}{
-		{"classified code", CodeServerRateLimited},
-		{"overridden code", CodeSessionCreateFailed},
+		{"retryable code", CodeServerRateLimited, 42},
+		{"unknown retryability", CodeServerError, 42},
+		{"overridden non-retryable code", CodeSessionCreateFailed, 0},
+		{"overridden credential error", CodeAuthBadCredential, 0},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			err := Wrapf(tc.code, cause, "list knowledge bases")
 			if err.Code != tc.code {
 				t.Errorf("Code = %v, want %v", err.Code, tc.code)
 			}
-			if err.RetryAfterSeconds != 42 {
-				t.Errorf("RetryAfterSeconds = %d, want 42", err.RetryAfterSeconds)
+			if err.RetryAfterSeconds != tc.want {
+				t.Errorf("RetryAfterSeconds = %d, want %d", err.RetryAfterSeconds, tc.want)
 			}
 		})
 	}

@@ -262,11 +262,12 @@ func NewError(code ErrorCode, message string) *Error {
 	return &Error{Code: code, Message: message}
 }
 
-// Wrapf preserves response backoff even when the caller overrides the error code.
+// Wrapf keeps the response's backoff hint unless the final code is non-retryable.
 func Wrapf(code ErrorCode, cause error, format string, args ...any) *Error {
 	e := &Error{Code: code, Message: fmt.Sprintf(format, args...), Cause: cause}
 	var apiErr *sdk.APIError
-	if errors.As(cause, &apiErr) && apiErr.RetryAfterSeconds > 0 {
+	if retryable := retryableForCode(code); (retryable == nil || *retryable) &&
+		errors.As(cause, &apiErr) && apiErr.RetryAfterSeconds > 0 {
 		e.RetryAfterSeconds = apiErr.RetryAfterSeconds
 	}
 	return e
