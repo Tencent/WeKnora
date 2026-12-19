@@ -1,6 +1,7 @@
 package confluence
 
 import (
+	"bytes"
 	"io"
 	"strings"
 
@@ -35,6 +36,7 @@ func markTaskItems(content string) (string, func(string) string) {
 
 	var out strings.Builder
 	var taskLists []bool // one entry per open <ul>/<ol>: is it a task list?
+	pending := ""
 	marked := false
 	tokenizer := html.NewTokenizer(strings.NewReader(content))
 	for {
@@ -43,13 +45,38 @@ func markTaskItems(content string) (string, func(string) string) {
 			if tokenizer.Err() != io.EOF {
 				return content, identity
 			}
+			out.WriteString(pending)
 			break
 		}
-		out.Write(tokenizer.Raw())
-		if tokenType != html.StartTagToken && tokenType != html.EndTagToken {
+		raw := tokenizer.Raw()
+		isTag := tokenType == html.StartTagToken || tokenType == html.EndTagToken
+		var token html.Token
+		if pending == "" {
+			out.Write(raw)
+			if isTag {
+				token = tokenizer.Token()
+			}
+		} else if tokenType == html.CommentToken || tokenType == html.TextToken && len(bytes.TrimSpace(raw)) == 0 {
+			out.Write(raw)
+			continue
+		} else {
+			original := string(raw)
+			if isTag {
+				token = tokenizer.Token()
+			}
+			// Keep a paragraph-wrapped task label on the marker's line.
+			if tokenType == html.StartTagToken && token.Data == "p" {
+				out.WriteString(original)
+				out.WriteString(pending)
+			} else {
+				out.WriteString(pending)
+				out.WriteString(original)
+			}
+			pending = ""
+		}
+		if !isTag {
 			continue
 		}
-		token := tokenizer.Token()
 		switch token.Data {
 		case "ul", "ol":
 			if tokenType == html.StartTagToken {
@@ -60,9 +87,9 @@ func markTaskItems(content string) (string, func(string) string) {
 		case "li":
 			if tokenType == html.StartTagToken && len(taskLists) > 0 && taskLists[len(taskLists)-1] {
 				if hasClass(token, "checked") {
-					out.WriteString(done + " ")
+					pending = done + " "
 				} else {
-					out.WriteString(todo + " ")
+					pending = todo + " "
 				}
 				marked = true
 			}
