@@ -64,6 +64,7 @@ import {
   shouldRefreshWikiStatusAfterKnowledgePoll,
 } from './wikiStatusRefresh';
 import { stalledMinutes, STALLED_POLL_INTERVAL_MS } from '@/utils/knowledgeProcessingStall';
+import { deferredWindow, type DeferredWindowWork } from '@/utils/knowledgeProcessingWindow';
 import { listMoveTargets, moveKnowledge, getKnowledgeMoveProgress } from '@/api/knowledge-base';
 import { resolveKnowledgeDownloadFileName } from './knowledgeDownloadFileName';
 import {
@@ -1523,7 +1524,7 @@ watch(() => cardList.value, (newValue) => {
   }
 
 }, { deep: true })
-type KnowledgeCard = {
+type KnowledgeCard = DeferredWindowWork & {
   id: string;
   knowledge_base_id?: string;
   parse_status: string;
@@ -1556,10 +1557,11 @@ const needsStatusPolling = (item: KnowledgeCard) => {
   return knowledgeNeedsStatusPolling(item);
 };
 
-// Back off once every in-flight row looks stuck: nothing is moving, and a
-// page left open on it should not keep hammering the batch endpoint.
+// Back off once every in-flight row is quiet — stalled, or waiting for the
+// execution window: nothing is moving, and a page left open should not keep
+// hammering the batch endpoint.
 const pollDelayFor = (items: KnowledgeCard[]) =>
-  items.length > 0 && items.every(item => (item.stalled_minutes ?? 0) > 0)
+  items.length > 0 && items.every(item => (item.stalled_minutes ?? 0) > 0 || deferredWindow(item))
     ? STALLED_POLL_INTERVAL_MS
     : STATUS_POLL_INTERVAL_MS;
 
@@ -1622,6 +1624,8 @@ const updateStatus = (analyzeList: KnowledgeCard[], delay = STATUS_POLL_INTERVAL
           card.last_activity_at = item.last_activity_at;
           card.stall_state = item.stall_state;
           card.stalled_minutes = stalledMinutes({ parse_status: parseStatus, last_activity_at: item.last_activity_at });
+          card.deferred_until = item.deferred_until;
+          card.execution_window = item.execution_window;
 
           if (card.parse_status !== parseStatus ||
             card.summary_status !== item.summary_status ||

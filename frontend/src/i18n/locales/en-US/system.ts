@@ -129,6 +129,10 @@ export default {
         tier3: 'To put an item back under environment-variable control, click the "Reset" button on its row.'
       },
       sections: {
+        execution: {
+          title: 'Execution window',
+          description: 'Configure the daily ranges in which LLM-heavy enrichment tasks may start. Work outside the window is deferred to the next opening; changes take effect immediately.'
+        },
         access: {
           title: 'Registration & access',
           description: 'Manage registration, password requirements, and workspace-creation rules.'
@@ -180,6 +184,7 @@ export default {
           title: 'Runtime overview',
           active: 'Active',
           pending: 'Pending',
+          scheduled: 'Scheduled',
           retry: 'Retrying',
           archived: 'Failed (stopped)'
         },
@@ -359,6 +364,11 @@ export default {
         }
       },
       keyLabels: {
+        execution_window: {
+          schedule: 'Allowed execution windows',
+          timezone: 'Time zone',
+          queues: 'Deferred queues'
+        },
         auth: {
           registration_mode: 'Registration mode',
           default_tenant_mode: 'Default workspace provisioning',
@@ -391,6 +401,11 @@ export default {
         }
       },
       keyDescriptions: {
+        execution_window: {
+          schedule: 'Daily time ranges in which LLM-heavy enrichment tasks (summary, multimodal, graph, question generation, wiki) may start. Format HH:MM-HH:MM; overnight ranges and multiple comma-separated ranges are supported, e.g. 22:00-04:00,06:00-08:00. Leave empty to disable the window so tasks run immediately. Parsing, chunking, embedding, and post-processing fan-out always run immediately. Takes effect on the next task without a restart.',
+          timezone: 'IANA time zone for the execution window, e.g. Asia/Shanghai. Leave empty to follow the server process time zone (currently Asia/Shanghai). Takes effect immediately.',
+          queues: 'Comma-separated queues constrained by the execution window. Default: summary,multimodal,graph,question,wiki; leave empty to restore the default. Available queues: default, chat_attachment, postprocess, summary, multimodal, graph, question, sync, low, wiki, memory. Takes effect immediately.'
+        },
         auth: {
           registration_mode: 'Registration mode. Open registration allows anyone to create an account; invitation registration requires a valid invitation link; disabled registration prevents account creation while existing accounts can still accept invitations. Changes take effect immediately.',
           default_tenant_mode: 'Workspace provisioning after public registration. create_personal creates an Owner workspace; tenantless creates only the account until the user accepts an invitation or creates a workspace. Applies to new users only.',

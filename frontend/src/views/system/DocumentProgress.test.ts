@@ -169,3 +169,27 @@ test('batch start disables on empty results and reflects active search scope saf
   vm.applySearch()
   assert.equal(vm.batchConfirmContent, 'documentProgress.confirmBatchScoped')
 })
+
+test('documents parked for the execution window say so instead of queued/processing', async t => {
+  const f = fixture(t)
+  const { vm } = f.component(new URL('./DocumentProgress.vue', import.meta.url), dependencies({
+    listDocumentProgress: async () => ({
+      data: {
+        documents: [{
+          id: 'doc', parse_status: 'completed', ingestion_status: 'ready', attempt: 1,
+          wiki_status: 'queued', wiki_pending: 1, wiki_retries: 0, failure_count: 0,
+          can_start: true, stages: [],
+          deferred_until: '2026-12-18T14:00:00Z', execution_window: '22:00-04:00',
+        }],
+        total: 1, page: 1, page_size: 25,
+      },
+    }),
+  }))
+  await flush()
+  const row = vm.documents[0]
+  assert.equal(vm.progressStatusLabel(row, 'queued'), 'knowledgeBase.statusDeferredWithWindow')
+  assert.equal(vm.progressStatusLabel(row, 'ready'), 'documentProgress.states.ready')
+  assert.equal(vm.progressStatusTone(row, 'queued'), 'waiting')
+  assert.equal(vm.progressStatusTone(row, 'ready'), 'success')
+  assert.equal(vm.deferredLabelFor(row), 'knowledgeBase.statusDeferredWithWindow')
+})

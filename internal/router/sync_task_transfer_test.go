@@ -92,7 +92,7 @@ func newLiteTransferHarness(t *testing.T) *liteTransferHarness {
 		cfg, kbService, kgService, nil, nil, syncExec, nil, nil, localFiles, nil, nil,
 	)
 	kgHandler := handler.NewKnowledgeHandler(
-		cfg, kgService, kbService, nil, nil, chunkSvc, nil, nil, syncExec, nil, nil,
+		cfg, kgService, kbService, nil, nil, chunkSvc, nil, nil, syncExec, nil, nil, nil,
 	)
 
 	r := gin.New()

@@ -101,6 +101,10 @@
             <span class="rq-metric-label">{{ t('system.globalSettings.runtime.summary.pending') }}</span>
             <strong class="rq-metric-value">{{ totalPending }}</strong>
           </div>
+          <div class="rq-metric" :class="{ 'rq-metric--warning': totalScheduled > 0 }">
+            <span class="rq-metric-label">{{ t('system.globalSettings.runtime.summary.scheduled') }}</span>
+            <strong class="rq-metric-value">{{ totalScheduled }}</strong>
+          </div>
           <div class="rq-metric" :class="{ 'rq-metric--warning': totalRetry > 0 }">
             <span class="rq-metric-label">{{ t('system.globalSettings.runtime.summary.retry') }}</span>
             <strong class="rq-metric-value">{{ totalRetry }}</strong>
@@ -637,6 +641,7 @@ function modelState(row: ModelRuntimeStat): { label: string; tone: string } {
 
 const totalActive = computed(() => queues.value.reduce((s, q) => s + q.active, 0))
 const totalPending = computed(() => queues.value.reduce((s, q) => s + q.pending, 0))
+const totalScheduled = computed(() => queues.value.reduce((s, q) => s + q.scheduled, 0))
 const totalRetry = computed(() => queues.value.reduce((s, q) => s + q.retry, 0))
 const totalArchived = computed(() => queues.value.reduce((s, q) => s + q.archived, 0))
 const taskQueueLabel = computed(() => taskQueue.value ? queueLabel(taskQueue.value.name) : '')

@@ -25,7 +25,7 @@ export function isIntegrationSection(section: string): boolean {
   return (INTEGRATION_TABS as readonly string[]).includes(raw)
 }
 
-const SYSTEM_SETTINGS_PANELS = new Set(['access', 'users', 'tenant', 'runtime', 'security', 'other'])
+const SYSTEM_SETTINGS_PANELS = new Set(['access', 'users', 'tenant', 'runtime', 'execution', 'security', 'other'])
 
 function isBareIntegrationTab(section: string): section is IntegrationTab {
   return (INTEGRATION_TABS as readonly string[]).includes(section)

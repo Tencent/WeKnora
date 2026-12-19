@@ -223,3 +223,17 @@ test('sparse document choices show zero and false without inventing an inherited
     'knowledgeEditor.advanced.questionGeneration.label · uploadConfirm.statusOn',
   ])
 })
+
+test('deferred timeline reports parked spans as waiting instead of running', async t => {
+  const f = await fixture(); t.after(f.dispose)
+  const parked = spans('A') as any
+  parked.data.deferred_until = '2026-12-18T14:00:00Z'
+  parked.data.execution_window = '22:00-04:00'
+  parked.data.trace.children = [{ name: 'postprocess', kind: 'stage', status: 'running' }]
+  f.requests[0]!.resolve(parked); await flush()
+  assert.equal(f.state.deferred.window, '22:00-04:00')
+  assert.equal(f.state.isDeferredNode({ status: 'running' }), true)
+  assert.equal(f.state.nodeStatusLabel({ status: 'running' }), 'knowledgeBase.statusDeferred')
+  assert.equal(f.state.nodeStatusLabel({ status: 'done' }), 'done')
+  assert.equal(f.state.stagesStatDisplay.label, 'knowledgeStages.head.stagesDone')
+})
