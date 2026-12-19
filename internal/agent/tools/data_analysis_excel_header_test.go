@@ -145,6 +145,28 @@ func TestLoadFromExcel_PreambleLayoutsEndToEnd(t *testing.T) {
 			wantRowCount: 2,
 		},
 		{
+			name: "blank separator inside data does not truncate following rows",
+			build: func(wb *excelize.File) {
+				require.NoError(t, wb.SetCellValue("Sheet1", "A1", "2026 年度销售统计"))
+				require.NoError(t, wb.MergeCell("Sheet1", "A1", "C1"))
+				rows := [][]any{
+					{"月份", "地区", "销售额"},
+					{"1月", "华东", 100},
+					{}, // Blank separator row inside the data region.
+					{"2月", "华南", 200},
+				}
+				for r, row := range rows {
+					for c, val := range row {
+						cell, err := excelize.CoordinatesToCellName(c+1, r+2)
+						require.NoError(t, err)
+						require.NoError(t, wb.SetCellValue("Sheet1", cell, val))
+					}
+				}
+			},
+			wantCols:     []string{"月份", "地区", "销售额", excelSheetNameColumn},
+			wantRowCount: 2,
+		},
+		{
 			name: "title plus two-corner metadata row",
 			build: func(wb *excelize.File) {
 				require.NoError(t, wb.SetCellValue("Sheet1", "A1", "2026 年度销售统计"))
@@ -458,6 +480,16 @@ func TestBuildExcelCreateTableSQLWithRanges(t *testing.T) {
 	require.Contains(t, mixed,
 		"read_xlsx('/tmp/a.xlsx', sheet = 'Target', header=true, all_varchar=true)")
 	require.NotContains(t, mixed, "sheet = 'Target', range")
+
+	// A bounded range can scan past blank separator rows without emitting the
+	// million trailing NULL rows of an open-ended range. Drop only all-NULL rows.
+	bounded := buildExcelCreateTableSQLWithRanges(
+		"tbl", "/tmp/a.xlsx", []string{"Sales"}, map[string]string{"Sales": "A2:D5"},
+	)
+	require.Contains(t, bounded,
+		"read_xlsx('/tmp/a.xlsx', sheet = 'Sales', range = 'A2:D5', header=true, all_varchar=true)")
+	require.Contains(t, bounded, "WHERE list_count([*COLUMNS(*)]) > 0")
+	require.NotContains(t, bounded, "stop_at_empty=true")
 }
 
 func TestDataAnalysisExecute_ConsistencyWarnings(t *testing.T) {

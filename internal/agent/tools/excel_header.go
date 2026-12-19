@@ -44,10 +44,10 @@ type excelMergeRange struct {
 }
 
 type excelTailBounds struct {
-	hasRows     bool
-	firstRowNum int
-	minCol      int
-	maxCol      int
+	hasRows    bool
+	lastRowNum int
+	minCol     int
+	maxCol     int
 }
 
 // xmlExcelRichText decodes both <si> (sharedStrings) and <is> (inlineStr),
@@ -367,8 +367,9 @@ func scanExcelSheetSample(ctx context.Context, r io.Reader, maxRows int) ([]exce
 }
 
 // scanExcelSheetMergesAndTail streams a candidate preamble worksheet once to
-// collect merge cells intersecting the sampled top rows and column bounds of
-// any contiguous data rows continuing past lastSampleRow.
+// collect merge cells intersecting the sampled top rows and the bounds of the
+// table rows continuing past lastSampleRow, including rows after blank
+// separators while excluding a narrow footer or a wider stacked table.
 func scanExcelSheetMergesAndTail(
 	ctx context.Context, r io.Reader, lastSampleRow int, blankShared map[int]bool,
 ) ([]excelMergeRange, excelTailBounds, error) {
@@ -379,8 +380,8 @@ func scanExcelSheetMergesAndTail(
 	inSheetData := false
 	inMergeCells := false
 	prevRow := 0
-	lastContiguousRow := lastSampleRow
-	tailDone := false
+	lastAcceptedRow := lastSampleRow
+	tailClosed := false
 
 	for {
 		if err := ctx.Err(); err != nil {
@@ -410,7 +411,7 @@ func scanExcelSheetMergesAndTail(
 				if !inSheetData {
 					continue
 				}
-				if tailDone {
+				if tailClosed {
 					if err := decoder.Skip(); err != nil {
 						return nil, excelTailBounds{}, err
 					}
@@ -424,13 +425,6 @@ func scanExcelSheetMergesAndTail(
 				}
 				prevRow = rowNum
 				if rowNum <= lastSampleRow {
-					if err := decoder.Skip(); err != nil {
-						return nil, excelTailBounds{}, err
-					}
-					continue
-				}
-				if rowNum != lastContiguousRow+1 {
-					tailDone = true
 					if err := decoder.Skip(); err != nil {
 						return nil, excelTailBounds{}, err
 					}
@@ -455,16 +449,31 @@ func scanExcelSheetMergesAndTail(
 					}
 				}
 				if rMin == 0 {
-					tailDone = true
 					continue
 				}
+				// A blank separator can occur inside a real table. Resume after a
+				// gap only when the next row still looks tabular; this keeps a
+				// one-cell footer note after a blank row out of the data range.
+				if rowNum != lastAcceptedRow+1 {
+					if len(probe.cells) < 2 {
+						continue
+					}
+					if tail.hasRows && (rMin < tail.minCol || rMax > tail.maxCol) {
+						tailClosed = true
+						continue
+					}
+				}
 				if !tail.hasRows {
-					tail = excelTailBounds{hasRows: true, firstRowNum: probe.rowNum, minCol: rMin, maxCol: rMax}
+					tail = excelTailBounds{
+						hasRows: true, lastRowNum: probe.rowNum,
+						minCol: rMin, maxCol: rMax,
+					}
 				} else {
+					tail.lastRowNum = probe.rowNum
 					tail.minCol = min(tail.minCol, rMin)
 					tail.maxCol = max(tail.maxCol, rMax)
 				}
-				lastContiguousRow = probe.rowNum
+				lastAcceptedRow = probe.rowNum
 			}
 		case xml.EndElement:
 			switch v.Name.Local {
@@ -551,13 +560,13 @@ func detectExcelHeaderRange(
 
 	minCol, maxCol := headerMinCol, headerMaxCol
 	prevRowNum := headerRow.rowNum
-	contiguousToEnd := true
+	lastDataRow := headerRow.rowNum
 	for i := headerIdx + 1; i < len(rows); i++ {
-		if rows[i].rowNum != prevRowNum+1 {
-			contiguousToEnd = false
-			break
-		}
 		rMin, rMax := rowColBounds(rows[i])
+		if rows[i].rowNum != prevRowNum+1 &&
+			(len(rows[i].cells) < 2 || rMin < headerMinCol || rMax > headerMaxCol) {
+			continue
+		}
 		if rMin > 0 && rMin < minCol {
 			minCol = rMin
 		}
@@ -565,14 +574,16 @@ func detectExcelHeaderRange(
 			maxCol = rMax
 		}
 		prevRowNum = rows[i].rowNum
+		lastDataRow = rows[i].rowNum
 	}
-	if contiguousToEnd && tail.hasRows && tail.firstRowNum == prevRowNum+1 {
+	if tail.hasRows {
 		if tail.minCol > 0 && tail.minCol < minCol {
 			minCol = tail.minCol
 		}
 		if tail.maxCol > maxCol {
 			maxCol = tail.maxCol
 		}
+		lastDataRow = max(lastDataRow, tail.lastRowNum)
 	}
 
 	if maxCol-minCol+1 > excelMaxRangeColumns {
@@ -587,7 +598,7 @@ func detectExcelHeaderRange(
 	if err1 != nil || err2 != nil {
 		return ""
 	}
-	return fmt.Sprintf("%s%d:%s", startColName, headerRow.rowNum, endColName)
+	return fmt.Sprintf("%s%d:%s%d", startColName, headerRow.rowNum, endColName, lastDataRow)
 }
 
 func findExcelHeaderRowIndex(rows []excelProbeRow, merges []excelMergeRange) int {
