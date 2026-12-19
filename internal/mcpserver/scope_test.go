@@ -3,6 +3,7 @@ package mcpserver
 import (
 	"context"
 	"errors"
+	"slices"
 	"strings"
 	"testing"
 
@@ -93,7 +94,7 @@ func TestSelectKnowledgeBasesMatchesIDOrName(t *testing.T) {
 
 	all, err := srv.selectKnowledgeBases(ctx, ep, nil)
 	if err != nil || len(all) != 2 {
-		t.Fatalf("unrestricted endpoint must see its workspace only: %v %v", knowledgeBaseIDs(all), err)
+		t.Fatalf("expected only owned bases without shares: %v %v", knowledgeBaseIDs(all), err)
 	}
 	picked, err := srv.selectKnowledgeBases(ctx, ep, []string{"product docs", "kb-2", "kb-2"})
 	if err != nil {
@@ -110,7 +111,63 @@ func TestSelectKnowledgeBasesMatchesIDOrName(t *testing.T) {
 
 type stubKBShareService struct {
 	interfaces.KBShareService
+	listed []*types.SharedKnowledgeBaseInfo
 	shared map[string]types.OrgMemberRole // kb id -> permission granted to any caller
+}
+
+func (s *stubKBShareService) ListSharedKnowledgeBases(
+	_ context.Context, tenantID uint64, role types.TenantRole,
+) ([]*types.SharedKnowledgeBaseInfo, error) {
+	if tenantID != 1 || role != types.TenantRoleViewer {
+		return nil, errors.New("unexpected share lookup caller")
+	}
+	return s.listed, nil
+}
+
+func TestUnrestrictedEndpointIncludesCurrentShares(t *testing.T) {
+	own := &types.KnowledgeBase{ID: "own", TenantID: 1, Name: "Local"}
+	shared := &types.KnowledgeBase{ID: "shared", TenantID: 2, Name: "Team Docs"}
+	srv := newScopeTestServer(own, shared)
+	shares := &stubKBShareService{
+		listed: []*types.SharedKnowledgeBaseInfo{{KnowledgeBase: shared}, {KnowledgeBase: shared}},
+		shared: map[string]types.OrgMemberRole{shared.ID: types.OrgRoleViewer},
+	}
+	srv.kbShareService = shares
+	ep := &types.MCPEndpoint{ID: "ep", TenantID: 1}
+	ctx := mcpCallContext(1, ep)
+	agent := &types.CustomAgent{}
+	for _, tc := range []struct {
+		selectors []string
+		want      []string
+	}{
+		{nil, []string{own.ID, shared.ID}},
+		{[]string{"team docs"}, []string{shared.ID}},
+		{[]string{shared.ID}, []string{shared.ID}},
+	} {
+		kbs, err := srv.selectKnowledgeBases(ctx, ep, tc.selectors)
+		if err != nil || !slices.Equal(knowledgeBaseIDs(kbs), tc.want) {
+			t.Fatalf("search %v: got %v, %v", tc.selectors, knowledgeBaseIDs(kbs), err)
+		}
+		ids, err := srv.resolveAskKnowledgeBases(ctx, ep, agent, tc.selectors)
+		if err != nil || !slices.Equal(ids, tc.want) {
+			t.Fatalf("ask %v: got %v, %v", tc.selectors, ids, err)
+		}
+	}
+
+	restricted := &types.MCPEndpoint{ID: "restricted", TenantID: 1, KnowledgeBaseIDs: types.StringArray{own.ID}}
+	if _, err := srv.selectKnowledgeBases(mcpCallContext(1, restricted), restricted, []string{shared.ID}); err == nil {
+		t.Fatal("a workspace share must not expand an explicit allowlist")
+	}
+
+	// A listing can go stale between discovery and authorization.
+	delete(shares.shared, shared.ID)
+	kbs, err := srv.selectKnowledgeBases(ctx, ep, nil)
+	if err != nil || !slices.Equal(knowledgeBaseIDs(kbs), []string{own.ID}) {
+		t.Fatalf("after revocation: got %v, %v", knowledgeBaseIDs(kbs), err)
+	}
+	if _, err := srv.resolveAskKnowledgeBases(ctx, ep, agent, []string{shared.Name}); err == nil {
+		t.Fatal("ask must reject a revoked share")
+	}
 }
 
 func (s *stubKBShareService) CheckTenantKBPermission(
