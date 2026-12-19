@@ -206,7 +206,7 @@
               <span class="form-desc form-desc--inline">{{ t('settings.storageBackend.useSslDesc') }}</span>
             </div>
           </div>
-          <div v-if="form.provider === 's3'" class="form-item">
+          <div v-if="['s3', 'us3'].includes(form.provider)" class="form-item">
             <div class="vision-toggle">
               <t-switch v-model="form.config.force_path_style" />
               <span class="form-desc form-desc--inline">{{ t('settings.storageBackend.forcePathStyleDesc') }}</span>
@@ -264,7 +264,9 @@ const loading = ref(false), saving = ref(false), testing = ref(false), visible =
 const backends = ref<StorageBackend[]>([]), providers = ref<string[]>([]), defaultID = ref('')
 const editing = ref<StorageBackend | null>(null)
 const rawTestResult = ref<'ok' | 'error' | null>(null)
-const blankConfig = (): StorageBackendConfig => ({ mode: 'remote', endpoint: '', region: '', access_key_id: '', secret_access_key: '', bucket_name: '', path_prefix: '', use_ssl: true })
+// US3 supports both addressing styles; default to path-style because HTTPS is
+// only natively available per-region in virtual-hosted style.
+const blankConfig = (provider?: string): StorageBackendConfig => ({ mode: 'remote', endpoint: '', region: '', access_key_id: '', secret_access_key: '', bucket_name: '', path_prefix: '', use_ssl: true, force_path_style: provider === 'us3' })
 const form = reactive<{ name: string; provider: string; config: StorageBackendConfig }>({ name: '', provider: 'local', config: blankConfig() })
 const needsEndpoint = computed(() => !['local', 'cos'].includes(form.provider) && !(form.provider === 'minio' && form.config.mode === 'docker'))
 const needsRegion = computed(() => !['local', 'minio'].includes(form.provider))
@@ -332,9 +334,9 @@ async function load() {
     backends.value = list.data || []; defaultID.value = list.default_storage_backend_id || ''; providers.value = types.data || []
   } finally { loading.value = false }
 }
-function resetConfig() { form.config = blankConfig(); rawTestResult.value = null }
-function openCreate() { editing.value = null; form.name = ''; form.provider = providers.value[0] || 'local'; form.config = blankConfig(); rawTestResult.value = null; visible.value = true }
-function openEdit(backend: StorageBackend) { editing.value = backend; form.name = backend.name; form.provider = backend.provider; form.config = { ...blankConfig(), ...backend.config }; rawTestResult.value = null; visible.value = true }
+function resetConfig() { form.config = blankConfig(form.provider); rawTestResult.value = null }
+function openCreate() { editing.value = null; form.name = ''; form.provider = providers.value[0] || 'local'; form.config = blankConfig(form.provider); rawTestResult.value = null; visible.value = true }
+function openEdit(backend: StorageBackend) { editing.value = backend; form.name = backend.name; form.provider = backend.provider; form.config = { ...blankConfig(backend.provider), ...backend.config }; rawTestResult.value = null; visible.value = true }
 async function testRaw() {
   testing.value = true
   rawTestResult.value = null

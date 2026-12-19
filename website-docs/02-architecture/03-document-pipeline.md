@@ -183,6 +183,7 @@ type FileService interface {
 | `tos` | `tos://` | `file/tos.go` | 火山引擎 TOS | 同上，支持临时桶 |
 | `obs` | `obs://` | `file/obs.go` | 华为云 OBS | `Endpoint/Region/AccessKey/SecretKey/BucketName/UseSSL` |
 | `ks3` | `ks3://` | `file/ks3.go` | 金山云 KS3 | `Endpoint/Region/AccessKey/SecretKey/BucketName` |
+| `us3` | `us3://` | `file/us3.go` | UCloud US3（S3 协议兼容） | `Endpoint/Region/AccessKey/SecretKey/BucketName/VirtualHostedStyle`；endpoint 可留空，按 region 生成 `https://s3-<region>.ufileos.com` |
 | `dummy` | `dummy://` | `file/dummy.go` | 测试用空实现 | 无 |
 
 ### 对象 Key 组织规则 {#_3-3-对象-key-组织规则}

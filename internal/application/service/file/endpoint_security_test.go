@@ -30,6 +30,10 @@ func TestStorageClientsRejectUnsafeEndpointAtConstruction(t *testing.T) {
 			_, err := newKS3Client(endpoint, "region", "ak", "sk")
 			return err
 		},
+		"us3": func() error {
+			_, err := newS3ClientWithScheme(endpoint, "ak", "sk", "bucket", "cn-bj", "", true, us3Scheme)
+			return err
+		},
 	}
 	for name, run := range tests {
 		t.Run(name, func(t *testing.T) {
