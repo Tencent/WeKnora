@@ -130,6 +130,7 @@ type (
 // Only its server snapshots mutate; the executable registry stays fixed.
 // No credential-bearing service object is serialized to the model.
 type MCPCatalog struct {
+	exposure       mcpExposureMode
 	tenantID       uint64
 	principal      string
 	oauthPrincipal string
@@ -159,7 +160,7 @@ type mcpCatalogServer struct {
 type mcpServerSummary struct {
 	ServerID          string `json:"server_id"`
 	Name              string `json:"name"`
-	Status            string `json:"status"`
+	Status            string `json:"status,omitempty"`
 	Instructions      string `json:"instructions,omitempty"`
 	UsageInstructions string `json:"usage_instructions,omitempty"`
 }
@@ -495,16 +496,13 @@ func mcpJSONResult(value any) (*types.ToolResult, error) {
 // MCPDiscoverTool exposes the authorized directory and exact tool definitions.
 type MCPDiscoverTool struct {
 	BaseTool
-	catalog          *MCPCatalog
-	directExposure   bool
-	advertiseSources bool
+	catalog *MCPCatalog
 }
 
-// Description advertises source-level guidance alongside direct tools, just
-// as Codex's namespace/source descriptions accompany model-visible definitions.
-// Specific tool descriptions and schemas live in their own function entries.
+// Description uses the registration-time preview in proxy-only mode so that
+// background loads cannot change the model's tool definitions.
 func (t *MCPDiscoverTool) Description() string {
-	if !t.advertiseSources {
+	if !t.catalog.exposure.publishesFunctions() {
 		return t.BaseTool.Description()
 	}
 	ids := make([]string, 0, len(t.catalog.servers))
@@ -513,7 +511,7 @@ func (t *MCPDiscoverTool) Description() string {
 	}
 	sort.Strings(ids)
 	var b strings.Builder
-	if t.directExposure {
+	if t.catalog.exposure == mcpDirect {
 		b.WriteString("Available MCP functions are provided directly in the tool list; call them using " +
 			"their schemas. Use this directory to inspect services or recover tools when a server " +
 			"is still loading, needs authentication, or failed to connect. Absence from the " +
@@ -575,7 +573,7 @@ type MCPCallTool struct {
 // current function list. Execution still revalidates scope, schema and policy.
 func (t *MCPCallTool) Parameters() json.RawMessage {
 	var refs []string
-	if t.registry != nil && t.registry.mcpPrepared {
+	if t.registry != nil && t.catalog.exposure.publishesFunctions() {
 		for _, registered := range t.registry.tools {
 			if tool, ok := registered.(*MCPRegisteredTool); ok {
 				refs = append(refs, tool.ref)
@@ -614,7 +612,6 @@ func installMCPCatalog(registry *ToolRegistry, c *MCPCatalog) {
 				ServerID:          id,
 				Name:              service.Name,
 				UsageInstructions: shortMCPDescription(service.EffectiveUsageInstructions()),
-				Status:            "not_loaded",
 			},
 		)
 		if utf8.RuneCountInString(preview)+utf8.RuneCount(row) > 2000 {
@@ -763,7 +760,7 @@ func (t *MCPDiscoverTool) Execute(ctx context.Context, raw json.RawMessage) (*ty
 						Name:       tool.mcpTool.Name, Description: tool.mcpTool.Description,
 					},
 					FunctionName: func() string {
-						if t.advertiseSources {
+						if t.catalog.exposure.publishesFunctions() {
 							return mcpRegisteredName(tool)
 						}
 						return ""
