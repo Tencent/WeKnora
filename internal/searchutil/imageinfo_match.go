@@ -34,11 +34,16 @@ func SliceContentByDocumentRange(content string, contentStartAt, rangeStart, ran
 // covering both Markdown image links and HTML <img> tags with a quoted src.
 func ImageURLsInContent(content string) map[string]bool {
 	urls := make(map[string]bool)
-	for _, match := range MarkdownImageRegex.FindAllStringSubmatch(content, -1) {
-		if len(match) < 3 || match[2] == "" {
+	for _, span := range scanMarkdownImageSpans(content) {
+		if span.targetStart >= span.targetEnd {
 			continue
 		}
-		urls[match[2]] = true
+		// The raw target may carry a title or angle brackets; image_info is
+		// keyed by the plain URL, so the key goes through the same
+		// normalization every other image_info lookup uses.
+		if url := NormalizeMarkdownImageTarget(content[span.targetStart:span.targetEnd]); url != "" {
+			urls[url] = true
+		}
 	}
 	// Screenshots embedded as HTML count as present in the content too.
 	// Collecting only Markdown links would make the image_info filters treat an
@@ -119,14 +124,21 @@ func PruneMarkdownImagesByImageInfo(content, imageInfoJSON string) string {
 			}
 		}
 	}
-	filtered := MarkdownImageRegex.ReplaceAllStringFunc(content, func(image string) string {
-		match := MarkdownImageRegex.FindStringSubmatch(image)
-		if len(match) >= 3 && allowed[match[2]] {
-			return image
+	var b strings.Builder
+	b.Grow(len(content))
+	last := 0
+	for _, span := range scanMarkdownImageSpans(content) {
+		if span.targetStart >= span.targetEnd {
+			continue // empty destination: not an image construct, never pruned
 		}
-		return ""
-	})
-	return collapseBlankLines(filtered)
+		imgURL := NormalizeMarkdownImageTarget(content[span.targetStart:span.targetEnd])
+		if !allowed[imgURL] {
+			b.WriteString(content[last:span.imageStart])
+			last = span.imageEnd
+		}
+	}
+	b.WriteString(content[last:])
+	return collapseBlankLines(b.String())
 }
 
 // FilterImageInfoByMatchRange keeps image_info entries whose image reference
@@ -178,25 +190,25 @@ func PruneMarkdownImagesOutsideRange(
 	content string,
 	contentStartAt, matchStart, matchEnd int,
 ) string {
-	locs := MarkdownImageRegex.FindAllStringIndex(content, -1)
-	if len(locs) == 0 {
+	spans := scanMarkdownImageSpans(content)
+	if len(spans) == 0 {
 		return content
 	}
 	var b strings.Builder
 	last := 0
-	for _, loc := range locs {
-		if loc[0] < last || loc[1] > len(content) {
-			continue
+	for _, span := range spans {
+		if span.targetStart >= span.targetEnd || span.imageStart < last || span.imageEnd > len(content) {
+			continue // empty destination: not an image construct, never pruned
 		}
-		docStart := contentStartAt + utf8.RuneCountInString(content[:loc[0]])
-		docEnd := contentStartAt + utf8.RuneCountInString(content[:loc[1]])
+		docStart := contentStartAt + utf8.RuneCountInString(content[:span.imageStart])
+		docEnd := contentStartAt + utf8.RuneCountInString(content[:span.imageEnd])
 		inRange := docStart < matchEnd && docEnd > matchStart
 		if inRange {
-			b.WriteString(content[last:loc[1]])
+			b.WriteString(content[last:span.imageEnd])
 		} else {
-			b.WriteString(content[last:loc[0]])
+			b.WriteString(content[last:span.imageStart])
 		}
-		last = loc[1]
+		last = span.imageEnd
 	}
 	b.WriteString(content[last:])
 	return collapseBlankLines(b.String())
