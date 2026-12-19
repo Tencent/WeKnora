@@ -159,6 +159,59 @@ test('by-name matches stay inside the scope the call asked for', async () => {
   assert.deepEqual(value.documents, [], 'a document in kb-ops must not surface in a kb-product search')
 })
 
+test('by-name matches satisfy both knowledge base and document restrictions', async t => {
+  const cases = [
+    {
+      name: 'explicit knowledge base excludes the requested document',
+      config: {},
+      scope: { knowledge_base_ids: ['kb-product'], knowledge_ids: ['doc-release-checklist'] },
+      expected: [],
+    },
+    {
+      name: 'configured knowledge base excludes the requested document',
+      config: { knowledgeBaseIds: ['kb-product'] },
+      scope: { knowledge_ids: ['doc-release-checklist'] },
+      expected: [],
+    },
+    {
+      name: 'a document inside both restrictions remains visible',
+      config: { knowledgeBaseIds: ['kb-product'] },
+      scope: { knowledge_base_ids: ['kb-ops'], knowledge_ids: ['doc-release-checklist'] },
+      expected: ['doc-release-checklist'],
+    },
+    {
+      name: 'a document-only search does not require a knowledge base restriction',
+      config: {},
+      scope: { knowledge_ids: ['doc-release-checklist'] },
+      expected: ['doc-release-checklist'],
+    },
+    {
+      name: 'the knowledge base alone does not admit an unrequested document',
+      config: {},
+      scope: { knowledge_base_ids: ['kb-ops'], knowledge_ids: ['doc-deployment'] },
+      expected: [],
+    },
+  ]
+  for (const scenario of cases) {
+    await t.test(scenario.name, async () => {
+      const { byName, mock } = await toolset(scenario.config)
+      const { value, text } = await call(byName.get('weknora_search'), {
+        query: '灰度发布检查单',
+        ...scenario.scope,
+      })
+      assert.equal(value.count, 0, 'the fixture must exercise the by-name fallback')
+      assert.deepEqual(value.documents.map(document => document.knowledge_id), scenario.expected)
+      assert.equal(text.includes('knowledge_id: doc-release-checklist'), scenario.expected.length > 0)
+      const retrieval = mock.requests.find(request => request.path === '/api/v1/knowledge-search')
+      assert.deepEqual(retrieval.body.knowledge_ids, scenario.scope.knowledge_ids)
+      assert.deepEqual(
+        retrieval.body.knowledge_base_ids,
+        scenario.scope.knowledge_base_ids ?? scenario.config.knowledgeBaseIds,
+      )
+    })
+  }
+})
+
 test('a passage hit is not repeated in the by-name section', async () => {
   const { byName } = await toolset({ knowledgeBaseIds: ['kb-product', 'kb-ops'] })
   const { value } = await call(byName.get('weknora_search'), { query: 'WeKnora 检索流程' })
