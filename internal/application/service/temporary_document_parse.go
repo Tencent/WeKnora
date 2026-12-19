@@ -153,7 +153,10 @@ func (s *temporaryDocumentService) Process(ctx context.Context, task *asynq.Task
 func (s *temporaryDocumentService) parse(
 	ctx context.Context, document *types.TemporaryDocument,
 ) (string, []types.TemporaryDocumentImage, map[string]string, error) {
-	file, err := s.fileService.GetFile(ctx, document.ResourceRef)
+	// The reference may live on a workspace storage instance (content-
+	// deduplicated uploads, legacy rows), so resolve before reading.
+	refService := s.resolveFileServiceForRef(ctx, document.TenantID, document.ResourceRef)
+	file, err := refService.GetFile(ctx, document.ResourceRef)
 	if err != nil {
 		return "", nil, nil, fmt.Errorf("open source file: %w", err)
 	}
@@ -229,7 +232,7 @@ func (s *temporaryDocumentService) parse(
 	images := make([]types.TemporaryDocumentImage, 0)
 	if s.imageResolver != nil {
 		updated, stored, resolveErr := s.imageResolver.ResolveAndStore(
-			ctx, result, s.fileService, document.TenantID,
+			ctx, result, s.resolveTenantDefaultFileService(ctx, document.TenantID), document.TenantID,
 		)
 		if resolveErr != nil {
 			logger.Warnf(ctx, "temporary document image resolution failed: %v", resolveErr)

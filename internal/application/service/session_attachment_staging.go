@@ -13,6 +13,7 @@ import (
 	"github.com/Tencent/WeKnora/internal/application/repository"
 	"github.com/Tencent/WeKnora/internal/sandbox"
 	"github.com/Tencent/WeKnora/internal/types"
+	"github.com/Tencent/WeKnora/internal/types/interfaces"
 	secutils "github.com/Tencent/WeKnora/internal/utils"
 )
 
@@ -167,7 +168,7 @@ func (s *agentService) stageSessionAttachments(
 
 		entry, present := existing[remotePath]
 		if !reuseExisting || !present || attachment.FileSize <= 0 || entry.Size != attachment.FileSize {
-			content, readErr := s.readAttachmentContent(ctx, attachment, maxBytes)
+			content, readErr := s.readAttachmentContent(ctx, tenantID, attachment, maxBytes)
 			if readErr != nil {
 				return nil, readErr
 			}
@@ -188,7 +189,7 @@ func (s *agentService) stageSessionAttachments(
 				// rebound it onto a fresh container: everything staged
 				// before this attachment lived in the old one.
 				if restoreErr := s.reestablishStagedInputs(
-					ctx, store, sessionID, layout.InputDir, inputs, maxBytes,
+					ctx, tenantID, store, sessionID, layout.InputDir, inputs, maxBytes,
 				); restoreErr != nil {
 					return nil, restoreErr
 				}
@@ -284,14 +285,37 @@ type stagedInput struct {
 	size       int64
 }
 
+// resolveFileServiceForRef resolves an attachment reference to the storage
+// instance that physically holds its bytes. It is the agentService entry into
+// the same shared resolution the temporary-document service uses for chat
+// attachments: catalog-bound resource:// refs resolve to their owning
+// backend, storage://-scoped and provider-scheme paths to the named instance,
+// and anything unresolvable stays on (or fails against) the process-global
+// service instead of silently aliasing to another backend.
+func (s *agentService) resolveFileServiceForRef(
+	ctx context.Context, tenantID uint64, ref string,
+) interfaces.FileService {
+	return resolveStorageRefFileService(ctx, storageRefResolution{
+		fileService:     s.fileService,
+		storageResolver: s.storageResolver,
+		resourceCatalog: s.resourceCatalog,
+		tenantService:   s.tenantService,
+	}, tenantID, ref)
+}
+
 // readAttachmentContent reads one attachment from durable storage, bounded by
-// the sandbox staging limit.
+// the sandbox staging limit. The bytes are served by the storage instance the
+// attachment's reference resolves to — the same workspace-backend resolution
+// the temporary-document service applies to chat attachments — not by the
+// process-global file service: uploads land on the workspace's configured
+// backend, and content-deduplicated or legacy references may live elsewhere.
 func (s *agentService) readAttachmentContent(
 	ctx context.Context,
+	tenantID uint64,
 	attachment types.MessageAttachment,
 	maxBytes int64,
 ) ([]byte, error) {
-	reader, getErr := s.fileService.GetFile(ctx, attachment.URL)
+	reader, getErr := s.resolveFileServiceForRef(ctx, tenantID, attachment.URL).GetFile(ctx, attachment.URL)
 	if getErr != nil {
 		return nil, fmt.Errorf("open attachment %q: %w", attachment.FileName, getErr)
 	}
@@ -322,6 +346,7 @@ func (s *agentService) readAttachmentContent(
 // until a full pass lands without a rebind (or the pass budget runs out).
 func (s *agentService) reestablishStagedInputs(
 	ctx context.Context,
+	tenantID uint64,
 	store sandbox.SessionFileStore,
 	sessionID, inputDir string,
 	inputs []stagedInput,
@@ -344,7 +369,7 @@ func (s *agentService) reestablishStagedInputs(
 			content := input.content
 			if content == nil {
 				var readErr error
-				content, readErr = s.readAttachmentContent(ctx, types.MessageAttachment{
+				content, readErr = s.readAttachmentContent(ctx, tenantID, types.MessageAttachment{
 					URL:      input.url,
 					FileName: input.name,
 				}, maxBytes)

@@ -157,7 +157,7 @@ func TestTemporaryDocumentKeepsResourceWhenReleaseFails(t *testing.T) {
 			ResourceCatalog: catalog, releaseErr: errors.New("database unavailable"),
 		},
 	}
-	require.Error(t, svc.releaseResource(ctx, "document", ref))
+	require.Error(t, svc.releaseResource(ctx, 7, "document", ref))
 	file, err := fs.GetFile(ctx, ref)
 	require.NoError(t, err)
 	require.NoError(t, file.Close())
