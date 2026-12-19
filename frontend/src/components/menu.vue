@@ -1706,7 +1706,9 @@ const resizeSidebar = (delta: number, keyboard: boolean) => {
 
         &.session-chat-row .session-list-row {
             height: 34px;
-            padding-right: 4px;
+            // Leave a visible gap beside the 8px sidebar resize handle. The
+            // handle's larger hotspot is handled by SessionSidebarRow z-index.
+            padding-right: 12px;
             border-radius: var(--app-radius-sm);
             transition: background var(--app-motion-fast) ease, color var(--app-motion-fast) ease;
         }

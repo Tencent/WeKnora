@@ -270,6 +270,9 @@ const confirmDangerAction = (): void => {
 
 .session-row-menu-wrap {
   position: relative;
+  // The sidebar resize handle uses z-index:10 and a 52px-wide pointer hotspot.
+  // Keep this small interactive target clickable instead of starting a resize.
+  z-index: 20;
   flex: 0 0 0;
   width: 0;
   min-width: 0;
