@@ -104,6 +104,45 @@ func TestFAQImportDoesNotRetryDeletedTenant(t *testing.T) {
 	require.Zero(t, f.chunks.writes)
 }
 
+func TestFAQImportTargetGoneBeforeDelivery(t *testing.T) {
+	for _, lite := range []bool{false, true} {
+		t.Run(fmt.Sprintf("lite=%t", lite), func(t *testing.T) {
+			f := newFAQAdmissionFixture(t)
+			if lite {
+				f.svc.redisClient = nil
+			}
+			f.svc.fileSvc = &faqEntryLoadFiles{}
+			accepted := f.enqueue(t, "reused", 1)
+			var p types.FAQImportPayload
+			require.NoError(t, json.Unmarshal(accepted.Payload(), &p))
+			p.Entries, p.EntriesURL = nil, filepath.Join(t.TempDir(), "entries.json")
+			require.NoError(t, os.WriteFile(p.EntriesURL, []byte("[]"), 0o600))
+			require.NoError(t, f.db.Where("id = ?", p.KnowledgeID).Delete(&types.Knowledge{}).Error)
+			run := func(payload types.FAQImportPayload) {
+				err := f.svc.ProcessFAQImport(f.ctx, asynq.NewTask(types.TypeFAQImport, mustWriteJSON(t, payload)))
+				require.ErrorIs(t, err, asynq.SkipRetry)
+			}
+			stale := p
+			stale.InstanceID = "previous"
+			run(stale)
+			require.FileExists(t, p.EntriesURL)
+			lock, err := f.svc.getRunningFAQImportInfo(f.ctx, p.KBID)
+			require.NoError(t, err)
+			require.NotNil(t, lock)
+			require.Equal(t, p.InstanceID, lock.InstanceID)
+			run(p)
+			progress, err := f.svc.GetFAQImportProgress(f.ctx, p.TaskID)
+			require.NoError(t, err)
+			require.Equal(t, types.FAQImportStatusFailed, progress.Status)
+			lock, err = f.svc.getRunningFAQImportInfo(f.ctx, p.KBID)
+			require.NoError(t, err)
+			require.Nil(t, lock)
+			require.NoFileExists(t, p.EntriesURL)
+			require.Zero(t, f.chunks.writes)
+		})
+	}
+}
+
 type countingErrorEmbedder struct {
 	parentChildEmbedder
 	err   error
@@ -151,11 +190,32 @@ type faqImportEmbedRunResult struct {
 	retiredIDs    []string
 }
 
-func runFAQImportEmbeddingAttempt(
-	t *testing.T, mode string, embedErr error, entries []types.FAQEntryPayload,
+type disappearingFAQRepo struct {
+	interfaces.KnowledgeRepository
+	remove func() error
+}
+
+func (r *disappearingFAQRepo) GetKnowledgeByID(
+	ctx context.Context, tenant uint64, id string,
+) (*types.Knowledge, error) {
+	row, err := r.KnowledgeRepository.GetKnowledgeByID(ctx, tenant, id)
+	if err == nil && r.remove != nil {
+		err = r.remove()
+		r.remove = nil
+	}
+	return row, err
+}
+
+func runFAQImportAttempt(
+	t *testing.T, mode string, embedErr error, entries []types.FAQEntryPayload, disappear bool,
 ) faqImportEmbedRunResult {
 	t.Helper()
 	f := newFAQWriteFixture(t)
+	if disappear {
+		f.svc.repo = &disappearingFAQRepo{KnowledgeRepository: f.svc.repo, remove: func() error {
+			return f.db.Where("id = ?", "faq").Delete(&types.Knowledge{}).Error
+		}}
+	}
 	sqlDB, err := f.db.DB()
 	require.NoError(t, err)
 	t.Cleanup(func() { require.NoError(t, sqlDB.Close()) })
@@ -229,6 +289,11 @@ func runFAQImportEmbeddingAttempt(
 	require.NoError(t, err)
 	lock, err := f.svc.getRunningFAQImportInfo(f.ctx, payload.KBID)
 	require.NoError(t, err)
+	if disappear {
+		var active int64
+		require.NoError(t, f.db.Model(&types.Knowledge{}).Where("knowledge_base_id = ?", "kb").Count(&active).Error)
+		require.Zero(t, active, "the import must not recreate a deleted FAQ container")
+	}
 	var remaining int64
 	require.NoError(t, f.db.Model(&types.Chunk{}).Where("knowledge_id = ?", "faq").Count(&remaining).Error)
 	return faqImportEmbedRunResult{
@@ -264,7 +329,7 @@ func TestFAQImportPermanentEmbeddingErrorSkipsRetryAndFinalizes(t *testing.T) {
 	for _, tc := range tests {
 		t.Run(tc.name, func(t *testing.T) {
 			httpFailure := &api.HTTPError{StatusCode: tc.statusCode, Body: tc.body}
-			res := runFAQImportEmbeddingAttempt(t, types.FAQBatchModeAppend, httpFailure, entries)
+			res := runFAQImportAttempt(t, types.FAQBatchModeAppend, httpFailure, entries, false)
 
 			require.ErrorIs(t, res.err, asynq.SkipRetry)
 			require.ErrorIs(t, res.err, retriever.ErrPermanentEmbedding)
@@ -294,7 +359,7 @@ func TestFAQImportTransientEmbeddingErrorRetriesWithoutFinalizing(t *testing.T) 
 	for _, statusCode := range []int{http.StatusTooManyRequests, http.StatusServiceUnavailable} {
 		t.Run(fmt.Sprintf("http_%d", statusCode), func(t *testing.T) {
 			httpFailure := &api.HTTPError{StatusCode: statusCode, Body: "temporary outage"}
-			res := runFAQImportEmbeddingAttempt(t, types.FAQBatchModeAppend, httpFailure, entries)
+			res := runFAQImportAttempt(t, types.FAQBatchModeAppend, httpFailure, entries, false)
 
 			require.Error(t, res.err)
 			require.NotErrorIs(t, res.err, asynq.SkipRetry)
@@ -309,4 +374,15 @@ func TestFAQImportTransientEmbeddingErrorRetriesWithoutFinalizing(t *testing.T) 
 			require.NoError(t, statErr, "staged entries file must remain for upcoming retries")
 		})
 	}
+}
+
+func TestFAQReplaceDocumentGoneSettlesImport(t *testing.T) {
+	entries := []types.FAQEntryPayload{{StandardQuestion: "Question?", Answers: []string{"Answer"}, TagID: 11}}
+	res := runFAQImportAttempt(t, types.FAQBatchModeReplace, nil, entries, true)
+	require.ErrorIs(t, res.err, repository.ErrKnowledgeNotFound)
+	require.ErrorIs(t, res.err, asynq.SkipRetry)
+	require.Equal(t, types.FAQImportStatusFailed, res.progress.Status)
+	require.Nil(t, res.lock)
+	require.NoFileExists(t, res.entriesPath)
+	require.Zero(t, res.calls)
 }

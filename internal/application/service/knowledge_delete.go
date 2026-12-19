@@ -323,7 +323,8 @@ func (s *knowledgeService) cleanupWikiReferences(
 		remaining := removeSourceRef(page.SourceRefs, knowledgeID)
 
 		if len(remaining) == 0 {
-			if err := s.wikiService.DeletePage(ctx, kbID, page.Slug); err != nil {
+			deleteCtx := types.WithWikiPageWriteSnapshot(ctx, page)
+			if err := s.wikiService.DeletePage(deleteCtx, kbID, page.Slug); err != nil {
 				logger.Warnf(ctx, "wiki cleanup: failed to delete page %s: %v", page.Slug, err)
 				cleanupErr = errors.Join(cleanupErr, err)
 			} else {
@@ -445,6 +446,7 @@ func removeChunkRefs(refs types.StringArray, removed map[string]bool) types.Stri
 }
 
 type knowledgeVectorDeleteGroup struct {
+	TenantID         uint64
 	VectorStoreID    string
 	EmbeddingModelID string
 	Type             string
@@ -456,6 +458,7 @@ func buildKnowledgeVectorDeleteGroups(
 	knowledgeBases map[string]*types.KnowledgeBase,
 ) []knowledgeVectorDeleteGroup {
 	type groupKey struct {
+		TenantID         uint64
 		VectorStoreID    string
 		EmbeddingModelID string
 		Type             string
@@ -467,10 +470,17 @@ func buildKnowledgeVectorDeleteGroups(
 			continue
 		}
 		var vectorStoreID string
-		if kb := knowledgeBases[knowledge.KnowledgeBaseID]; kb != nil && kb.VectorStoreID != nil {
-			vectorStoreID = strings.TrimSpace(*kb.VectorStoreID)
+		ownerTenantID := knowledge.TenantID
+		if kb := knowledgeBases[knowledge.KnowledgeBaseID]; kb != nil {
+			if kb.VectorStoreID != nil {
+				vectorStoreID = strings.TrimSpace(*kb.VectorStoreID)
+			}
+			if kb.TenantID != 0 {
+				ownerTenantID = kb.TenantID
+			}
 		}
 		key := groupKey{
+			TenantID:         ownerTenantID,
 			VectorStoreID:    vectorStoreID,
 			EmbeddingModelID: knowledge.EmbeddingModelID,
 			Type:             knowledge.Type,
@@ -481,6 +491,7 @@ func buildKnowledgeVectorDeleteGroups(
 	groups := make([]knowledgeVectorDeleteGroup, 0, len(grouped))
 	for key, knowledgeIDs := range grouped {
 		groups = append(groups, knowledgeVectorDeleteGroup{
+			TenantID:         key.TenantID,
 			VectorStoreID:    key.VectorStoreID,
 			EmbeddingModelID: key.EmbeddingModelID,
 			Type:             key.Type,
@@ -507,34 +518,10 @@ func (s *knowledgeService) executeKnowledgeDelete(plan *knowledgeDeletePlan, sin
 	knowledgeBases, kbFileServices := plan.kbs, plan.files
 	tenantInfo, _ := types.TenantInfoFromContext(ctx)
 
-	// Mark all as deleting first to prevent async task conflicts.
-	// Remember which entries still had queued / in-flight downstream tasks
-	// so we can dequeue them in one pass after marking.
-	var inFlightIDs []string
-	for _, knowledge := range knowledgeList {
-		prev := knowledge.ParseStatus
-		before := *knowledge
-		knowledge.ParseStatus = types.ParseStatusDeleting
-		if !plan.rowsDeleted {
-			if err := s.repo.UpdateKnowledgeForTransfer(ctx, &before, knowledge); err != nil {
-				logger.GetLogger(ctx).WithField("error", err).WithField("knowledge_id", knowledge.ID).
-					Errorf("DeleteKnowledgeList failed to mark as deleting")
-				return err
-			}
-		}
-		if isInFlightParseStatus(prev) {
-			inFlightIDs = append(inFlightIDs, knowledge.ID)
-		}
+	if err := s.markDeleting(plan); err != nil {
+		return err
 	}
 	logger.Infof(ctx, "Marked %d knowledge entries as deleting", len(knowledgeList))
-
-	// Best-effort dequeue of downstream tasks for in-flight entries.
-	// Workers also check deletion state; this avoids waking them unnecessarily.
-	// The loop is per-knowledge because
-	// the inspector only filters by knowledge_id, not by ID set.
-	for _, kid := range inFlightIDs {
-		s.dequeueKnowledgeTasks(ctx, kid)
-	}
 
 	chunkImageInfos := plan.imageInfo
 	knowledgeToKB := make(map[string]string)
@@ -582,7 +569,9 @@ func (s *knowledgeService) executeKnowledgeDelete(plan *knowledgeDeletePlan, sin
 				logger.GetLogger(ctx).WithField("error", err).Errorf("DeleteKnowledge delete knowledge embedding failed")
 				return err
 			}
-			embeddingModel, err := s.modelService.GetEmbeddingModel(ctx, group.EmbeddingModelID)
+			embeddingModel, err := getEmbeddingModelForTenant(
+				ctx, s.modelService, group.EmbeddingModelID, group.TenantID,
+			)
 			if err != nil {
 				logger.GetLogger(ctx).WithField("error", err).Errorf("DeleteKnowledge get embedding model failed")
 				return err
@@ -762,7 +751,9 @@ func (s *knowledgeService) cleanupKnowledgeResources(ctx context.Context, knowle
 			logger.GetLogger(ctx).WithField("error", err).Error("Failed to init retrieve engine during cleanup")
 			cleanupErr = errors.Join(cleanupErr, err)
 		} else {
-			embeddingModel, modelErr := s.modelService.GetEmbeddingModel(ctx, knowledge.EmbeddingModelID)
+			embeddingModel, modelErr := getEmbeddingModelForTenant(
+				ctx, s.modelService, knowledge.EmbeddingModelID, knowledge.TenantID,
+			)
 			if modelErr != nil {
 				logger.GetLogger(ctx).WithField("error", modelErr).Error("Failed to get embedding model during cleanup")
 				cleanupErr = errors.Join(cleanupErr, modelErr)

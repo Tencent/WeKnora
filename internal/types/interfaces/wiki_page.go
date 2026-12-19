@@ -265,6 +265,8 @@ type WikiPageService interface {
 
 // WikiPageRepository defines the wiki page data persistence interface.
 type WikiPageRepository interface {
+	ListPageContributions(context.Context, *types.WikiPage) ([]types.WikiPageContribution, error)
+
 	// Create inserts a new wiki page record.
 	Create(ctx context.Context, page *types.WikiPage) error
 

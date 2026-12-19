@@ -531,8 +531,16 @@ func (s *DataTableSummaryService) Handle(ctx context.Context, t *asynq.Task) err
 		return err
 	}
 
+	if knowledge != nil && knowledge.ID == payload.KnowledgeID && knowledge.TenantID == payload.TenantID &&
+		(knowledge.ParseStatus == types.ParseStatusCancelled || knowledge.ParseStatus == types.ParseStatusDeleting) {
+		return nil
+	}
+
 	// 2. 准备所有必需的资源（知识、模型、引擎等）
 	resources, err := s.prepareResources(ctx, payload, knowledge)
+	if errors.Is(err, repository.ErrKnowledgeBaseNotFound) {
+		return nil
+	}
 	if err != nil {
 		return err
 	}
@@ -612,7 +620,9 @@ func (s *DataTableSummaryService) prepareResources(
 	}
 
 	// 获取嵌入模型（用于向量化）
-	embeddingModel, err := s.modelService.GetEmbeddingModel(ctx, payload.EmbeddingModel)
+	embeddingModel, err := getEmbeddingModelForTenant(
+		ctx, s.modelService, payload.EmbeddingModel, payload.TenantID,
+	)
 	if err != nil {
 		logger.Errorf(ctx, "failed to get embedding model: %v", err)
 		return nil, err

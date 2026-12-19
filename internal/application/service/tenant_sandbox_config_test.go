@@ -1066,6 +1066,151 @@ func TestUpdateRefusesDNSChangeWhenSkillSnapshotExists(t *testing.T) {
 	require.Nil(t, repo.updated)
 }
 
+func TestUpdateCubeSnapshotDenyOutGuard(t *testing.T) {
+	t.Setenv("SYSTEM_AES_KEY", strings.Repeat("k", 32))
+	denyDefault := &types.SandboxNetworkPolicy{DenyEgressByDefault: true}
+	denyExplicitAll := &types.SandboxNetworkPolicy{DenyOut: []string{"192.0.2.1/0"}}
+	denySpecific := &types.SandboxNetworkPolicy{DenyOut: []string{"10.0.0.0/8"}}
+	allowOpen := &types.SandboxNetworkPolicy{DenyEgressByDefault: false}
+	denyWithAllow := &types.SandboxNetworkPolicy{
+		DenyEgressByDefault: true,
+		AllowOut:            []string{"pypi.org"},
+	}
+	denyWithMoreAllow := &types.SandboxNetworkPolicy{
+		DenyEgressByDefault: true,
+		AllowOut:            []string{"pypi.org", "files.pythonhosted.org"},
+	}
+	snapshot := &types.SkillImageConfig{SnapshotID: "snap-1"}
+
+	for _, tc := range []struct {
+		name         string
+		backend      string
+		before, next *types.SandboxNetworkPolicy
+		image        *types.SkillImageConfig
+		installing   bool
+		wantErr      error
+	}{
+		{
+			name:    "cube snapshot blocks turning off default deny",
+			backend: "cube",
+			before:  denyDefault,
+			next:    allowOpen,
+			image:   snapshot,
+			wantErr: ErrSkillSnapshotBlocksNetworkChange,
+		},
+		{
+			name:    "cube snapshot blocks clearing network policy",
+			backend: "cube",
+			before:  denyDefault,
+			next:    nil,
+			image:   snapshot,
+			wantErr: ErrSkillSnapshotBlocksNetworkChange,
+		},
+		{
+			name:    "cube snapshot blocks removing explicit IPv4 /0",
+			backend: "cube",
+			before:  denyExplicitAll,
+			next:    nil,
+			image:   snapshot,
+			wantErr: ErrSkillSnapshotBlocksNetworkChange,
+		},
+		{
+			name:    "cube snapshot blocks removing specific CIDR deny rule",
+			backend: "cube",
+			before:  denySpecific,
+			next:    nil,
+			image:   snapshot,
+			wantErr: ErrSkillSnapshotBlocksNetworkChange,
+		},
+		{
+			name:       "cube in-flight install blocks removing default deny",
+			backend:    "cube",
+			before:     denyDefault,
+			next:       allowOpen,
+			installing: true,
+			wantErr:    ErrSkillSnapshotBlocksNetworkChange,
+		},
+		{
+			name:    "cube without snapshot allows removing default deny",
+			backend: "cube",
+			before:  denyDefault,
+			next:    allowOpen,
+		},
+		{
+			name:    "cube snapshot allows keeping equivalent explicit /0 deny-all",
+			backend: "cube",
+			before:  denyDefault,
+			next:    denyExplicitAll,
+			image:   snapshot,
+		},
+		{
+			name:    "cube snapshot allows appending allowOut while keeping default deny",
+			backend: "cube",
+			before:  denyWithAllow,
+			next:    denyWithMoreAllow,
+			image:   snapshot,
+		},
+		{
+			name:    "cube snapshot allows tightening policy",
+			backend: "cube",
+			before:  allowOpen,
+			next:    denyDefault,
+			image:   snapshot,
+		},
+		{
+			name:    "e2b snapshot allows removing default deny",
+			backend: "e2b",
+			before:  denyDefault,
+			next:    allowOpen,
+			image:   snapshot,
+		},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			var stored, next *types.TenantSandboxConfig
+			if tc.backend == "e2b" {
+				stored = e2bCfg("key-a", "https://api.e2b.app", "e2b.app", "t1", 300)
+				next = e2bCfg("key-a", "https://api.e2b.app", "e2b.app", "t1", 300)
+			} else {
+				stored = cubeCfg("key-a", "https://203.0.113.10", "https://203.0.113.11", "cube.app")
+				stored.Cube.TemplateID = "tpl-1"
+				next = cubeCfg("key-a", "https://203.0.113.10", "https://203.0.113.11", "cube.app")
+				next.Cube.TemplateID = "tpl-1"
+			}
+			stored.Network = tc.before
+			stored.SkillImage = tc.image
+			next.Network = tc.next
+
+			repo := &fakeConfigRepo{entity: &types.TenantSandboxConfigEntity{
+				ID:          "cfg-a",
+				TenantID:    7,
+				Name:        "prod",
+				SandboxType: tc.backend,
+				Config:      stored,
+			}}
+			svc := newTestConfigService(t, repo, &stubProviderClient{}, stubAgentRepo{})
+			if tc.installing {
+				svc.skills = &deleteSkillStore{skills: []*types.TenantSkillEntity{{
+					ID: "sk-1", TenantID: 7, SandboxConfigID: "cfg-a",
+					Status: types.SkillStatusInstalling,
+				}}}
+			}
+
+			_, err := svc.Update(context.Background(), 7, "cfg-a", UpdateSandboxConfigInput{
+				Name:   "prod",
+				Config: next,
+			})
+			if tc.wantErr != nil {
+				require.ErrorIs(t, err, tc.wantErr)
+				require.Nil(t, repo.updated)
+				return
+			}
+			require.NoError(t, err)
+			require.NotNil(t, repo.updated)
+			require.Equal(t, tc.next, repo.updated.Config.Network)
+		})
+	}
+}
+
 func TestUpdateRefusesPrivateEndpointChangeWhenSkillSnapshotExists(t *testing.T) {
 	t.Setenv("WEKNORA_SANDBOX_ALLOW_PRIVATE_ENDPOINTS", "true")
 	t.Setenv("SYSTEM_AES_KEY", strings.Repeat("k", 32))
@@ -1350,10 +1495,10 @@ func TestDeleteRefusesWhenInventoryUnverifiable(t *testing.T) {
 	require.False(t, repo.deleted)
 }
 
-// An inventory failure does not mean the provider has no sandboxes. force
-// does not delete the config or its user-machine registry in that case:
-// cleanup treats a missing registry row as a machine that is already gone.
-func TestDeleteForceKeepsTheConfigWhenInventoryIsUnverifiable(t *testing.T) {
+// An unreachable provider is exactly the case force delete exists for: the
+// failed host may be gone for good, so the admin must be able to remove its
+// config and user-machine registry instead of leaving the card stuck forever.
+func TestDeleteForceDeletesWhenInventoryIsUnverifiable(t *testing.T) {
 	repo := &fakeConfigRepo{entity: &types.TenantSandboxConfigEntity{
 		ID: "cfg-a", TenantID: 7, Name: "prod", SandboxType: "e2b",
 		Config: e2bCfg("key-a", "https://api.e2b.app", "e2b.app", "t1", 300),
@@ -1366,9 +1511,10 @@ func TestDeleteForceKeepsTheConfigWhenInventoryIsUnverifiable(t *testing.T) {
 	}
 
 	err := svc.Delete(context.Background(), 7, "cfg-a", true)
-	require.ErrorIs(t, err, ErrSandboxInventoryUnverifiable)
-	require.False(t, repo.deleted)
-	require.Zero(t, alloc.calls)
+	require.NoError(t, err)
+	require.True(t, repo.deleted)
+	require.Equal(t, 1, alloc.calls)
+	require.Equal(t, []string{"get", "cordon", "delete", "uncordon"}, repo.events)
 }
 
 // force covers "cannot verify", never "verified live". Letting it through here

@@ -732,6 +732,7 @@ func (s *wikiIngestService) generateDocumentSummary(
 	if len(segments) == 0 {
 		return "", 0, errors.New("generate summary: empty document segments")
 	}
+	budget := wikiSegmentBudget(chatModel)
 	contentInstructions := ""
 	if batchCtx != nil {
 		contentInstructions = batchCtx.ContentInstructions
@@ -760,22 +761,22 @@ func (s *wikiIngestService) generateDocumentSummary(
 	}
 
 	// Hierarchically condense intermediate summaries only when their combined
-	// size exceeds maxContentForWiki (ultra-long documents with many segments).
+	// size exceeds budget (ultra-long documents with many segments).
 	reduceRounds := 0
 	for reduceRounds < maxSummaryReduceRounds {
 		formatted := formatSummarySegments(parts)
-		if utf8.RuneCountInString(formatted) <= maxContentForWiki {
+		if utf8.RuneCountInString(formatted) <= budget {
 			break
 		}
 		// If individual parts are each > half the window so neighbors cannot
 		// pack together without pre-truncating tails, ask the model to condense
 		// those oversized parts first so tail facts survive into merge.
-		if anyPartExceedsHalfBudget(parts, maxContentForWiki) && reduceRounds == 0 {
+		if anyPartExceedsHalfBudget(parts, budget) && reduceRounds == 0 {
 			logger.Infof(ctx,
 				"wiki ingest: condensing oversized segment summaries before grouping (%d parts)",
 				len(parts))
 			parts, err = s.condenseOversizedSummaryParts(
-				ctx, chatModel, parts, maxContentForWiki/2-segmentWrapperOverhead,
+				ctx, chatModel, parts, budget/2-segmentWrapperOverhead,
 				lang, slugListing, contentInstructions,
 			)
 			if err != nil {
@@ -784,7 +785,7 @@ func (s *wikiIngestService) generateDocumentSummary(
 			reduceRounds++
 			continue
 		}
-		groups := groupSummaryPartsForReduce(parts, maxContentForWiki)
+		groups := groupSummaryPartsForReduce(parts, budget)
 		if len(groups) <= 1 {
 			break
 		}
@@ -804,7 +805,7 @@ func (s *wikiIngestService) generateDocumentSummary(
 		reduceRounds++
 	}
 
-	mergedInput := formatSummarySegmentsBounded(parts, maxContentForWiki)
+	mergedInput := formatSummarySegmentsBounded(parts, budget)
 	finalRes, err := s.generateWithTemplateResult(ctx, chatModel, agent.WikiSummaryMergePrompt, map[string]string{
 		"SegmentSummaries":   mergedInput,
 		"TotalParts":         strconv.Itoa(len(parts)),
@@ -869,7 +870,8 @@ func (s *wikiIngestService) condenseOversizedSummaryParts(
 			}
 			// If a single part itself exceeds maxContentForWiki, recursively
 			// split and condense it rather than slicing off its tail.
-			subSegs := splitWikiContentSegments(body, maxContentForWiki)
+			budget := wikiSegmentBudget(chatModel)
+			subSegs := splitWikiContentSegments(body, budget)
 			if len(subSegs) > 1 {
 				subParts, err := s.summarizeDocumentSegments(
 					ectx, chatModel, subSegs, lang, slugListing, contentInstructions,
@@ -877,7 +879,7 @@ func (s *wikiIngestService) condenseOversizedSummaryParts(
 				if err != nil {
 					return err
 				}
-				body = formatSummarySegmentsBounded(subParts, maxContentForWiki)
+				body = formatSummarySegmentsBounded(subParts, budget)
 			}
 			res, err := s.generateWithTemplateResult(ectx, chatModel, agent.WikiSummarySegmentPrompt, map[string]string{
 				"Content":            body,

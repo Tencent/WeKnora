@@ -238,6 +238,7 @@ export default {
       desktopTemplateTag: 'Desktop',
       replaceDesktopTemplateConfirm: 'Rebuild the WeKnora desktop template with the current settings, including DNS. The previous spawnable desktop template is not deleted until the replacement is ready. The CLI template is left untouched.',
       templateLockedBySkills: 'This sandbox already has skills. The skill environment is bound to the current snapshot, so the runtime template cannot be changed or rebuilt. Create a new sandbox and install skills from the new template.',
+      networkLockedBySkills: 'This Cube sandbox already has skills and its snapshot may retain prior outbound deny rules. Because the snapshot-time rule list is not recorded separately, all current outbound deny entries on this config (including 0.0.0.0/0) are frozen and cannot be removed directly. Create a new sandbox from a clean base template and reinstall skills.',
       templateLockedByInFlight: 'A skill is still installing or being removed. The runtime template cannot be changed or rebuilt until that finishes.',
       templateUnnamed: 'Unnamed template',
       templateFieldImage: 'Image',
