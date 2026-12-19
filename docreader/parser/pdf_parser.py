@@ -205,6 +205,19 @@ def _classify_page(image_area_ratio: float, text_len: int) -> str:
     return "text"
 
 
+def _image_page_bounds(image) -> tuple:
+    form = image.container
+    if form is None:
+        return image.get_bounds()
+    # A PDF image occupies the unit square. Its own matrix maps into the
+    # enclosing form; walk outward before taking axis-aligned page bounds.
+    matrix = image.get_matrix()
+    while form is not None:
+        matrix = matrix.multiply(form.get_matrix())
+        form = form.container
+    return matrix.on_rect(0, 0, 1, 1)
+
+
 def _page_image_area_ratio(page, raw) -> float:
     """Return the fraction of the page area covered by image objects.
 
@@ -220,7 +233,7 @@ def _page_image_area_ratio(page, raw) -> float:
     for obj in page.get_objects():
         try:
             if obj.type == raw.FPDF_PAGEOBJ_IMAGE:
-                left, bottom, right, top = obj.get_bounds()
+                left, bottom, right, top = _image_page_bounds(obj)
                 image_area += abs((right - left) * (top - bottom))
         except Exception:
             continue
@@ -1951,7 +1964,7 @@ def _extract_embedded_images(pdf, classes, raw, base_name: str, quality: int) ->
                 if obj.type != raw.FPDF_PAGEOBJ_IMAGE:
                     continue
                 try:
-                    left, bottom, right, top = obj.get_bounds()
+                    left, bottom, right, top = _image_page_bounds(obj)
                 except Exception:
                     continue
                 area_ratio = abs((right - left) * (top - bottom)) / page_area
