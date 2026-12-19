@@ -239,6 +239,8 @@ type APIError struct {
 	StatusCode int    // HTTP status (401, 404, 409, 429, 500, …)
 	Body       string // raw response body
 	Code       int    // server's structured error code ({"code":N}); 0 when absent/non-JSON
+	// RetryAfterSeconds is the remaining server-requested delay, or zero when unusable.
+	RetryAfterSeconds int
 }
 
 func (e *APIError) Error() string {
@@ -264,10 +266,34 @@ const (
 	ServerErrValidation         = 1010
 )
 
-// newAPIError builds an *APIError from a non-2xx response's status and raw body,
-// extracting the server's structured {"code":N} when the body is JSON.
-func newAPIError(status int, body []byte) *APIError {
-	return &APIError{StatusCode: status, Body: string(body), Code: extractServerCode(body)}
+// newAPIError retains structured errors and transport-level retry hints.
+func newAPIError(resp *http.Response, body []byte) *APIError {
+	return &APIError{
+		StatusCode:        resp.StatusCode,
+		Body:              string(body),
+		Code:              extractServerCode(body),
+		RetryAfterSeconds: parseRetryAfterSeconds(resp.Header.Get("Retry-After"), time.Now()),
+	}
+}
+
+func parseRetryAfterSeconds(value string, now time.Time) int {
+	value = strings.TrimSpace(value)
+	if value == "" {
+		return 0
+	}
+	if seconds, err := strconv.Atoi(value); err == nil {
+		if seconds <= 0 {
+			return 0
+		}
+		return seconds
+	}
+	if deadline, err := http.ParseTime(value); err == nil {
+		if wait := deadline.Sub(now); wait > 0 {
+			// Round up: a partial second still means "not before".
+			return 1 + int((wait-1)/time.Second)
+		}
+	}
+	return 0
 }
 
 // maxErrorBodyBytes caps how much of a failed response body the SDK reads.
@@ -367,7 +393,7 @@ func parseResponse(resp *http.Response, target interface{}) error {
 	defer resp.Body.Close()
 
 	if resp.StatusCode < 200 || resp.StatusCode >= 300 {
-		return newAPIError(resp.StatusCode, readErrorBody(resp.Body))
+		return newAPIError(resp, readErrorBody(resp.Body))
 	}
 
 	if target == nil {
