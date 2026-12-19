@@ -43,6 +43,10 @@ type AgentStep struct {
 type Message struct {
 	Usage *TokenUsage `json:"usage,omitempty"`
 
+	// RunState refines an incomplete message. "awaiting_input" means the agent
+	// is paused on a human prompt. An empty value carries no extra state.
+	RunState string `json:"run_state,omitempty"`
+
 	ID                  string          `json:"id"`
 	SessionID           string          `json:"session_id"`
 	RequestID           string          `json:"request_id"`
