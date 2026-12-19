@@ -85,7 +85,7 @@ test('parent and child follow policy respects upward intent, queued output, coll
 test('scrollbar and keyboard history navigation pause without requiring a wheel', async () => {
   const chat = mountViewport()
   try {
-    chat.listeners.get('pointerdown')!({} as Event)
+    chat.listeners.get('pointerdown')!({ target: chat.element } as unknown as Event)
     chat.scroll(500)
     assert.equal(chat.reading.value, true)
     chat.follow.scrollToBottom(true)
@@ -98,5 +98,15 @@ test('scrollbar and keyboard history navigation pause without requiring a wheel'
     chat.follow.scrollToBottom()
     await nextTick()
     assert.equal(chat.reading.value, true)
+  } finally { chat.app.unmount() }
+})
+
+test('a message control click followed by collapse does not pause live scrolling', () => {
+  const chat = mountViewport()
+  try {
+    chat.listeners.get('pointerdown')!({ target: chat.element.firstElementChild } as unknown as Event)
+    chat.element.scrollHeight = 1250
+    chat.scroll(650)
+    assert.equal(chat.reading.value, false, 'the browser clamped scrollTop after a layout change')
   } finally { chat.app.unmount() }
 })
