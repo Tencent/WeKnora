@@ -89,6 +89,7 @@ type Result struct {
 // Services groups the narrow interfaces doctor needs. Implemented by
 // realServices (production) and fakeServices (tests).
 type Services interface {
+	VersionHost() string
 	PingBaseURL(ctx context.Context) error
 	GetCurrentUser(ctx context.Context) (*sdk.CurrentUserResponse, error)
 	GetSystemInfo(ctx context.Context) (*sdk.SystemInfo, error)
@@ -309,8 +310,9 @@ func fillCredentialStorageCheck(c *Check) {
 // write is best-effort. Returns fromCache so the caller can render the
 // "cached" presentation hint without a brittle ProbedAt heuristic.
 func loadOrProbeServerInfo(ctx context.Context, opts *Options, svc Services) (info *compat.Info, fromCache bool, err error) {
-	if !opts.NoCache {
-		if cached, fresh, _ := compat.LoadCache(); fresh && cached != nil {
+	host := svc.VersionHost()
+	if host != "" && !opts.NoCache {
+		if cached, fresh, _ := compat.LoadCache(host); fresh && cached != nil {
 			return cached, true, nil
 		}
 	}
@@ -318,7 +320,9 @@ func loadOrProbeServerInfo(ctx context.Context, opts *Options, svc Services) (in
 	if err != nil {
 		return nil, false, err
 	}
-	_ = compat.SaveCache(probed)
+	if host != "" {
+		_ = compat.SaveCache(host, probed)
+	}
 	return probed, false, nil
 }
 
@@ -398,22 +402,13 @@ func buildServices(f *cmdutil.Factory) (Services, error) {
 	if err != nil {
 		return nil, err
 	}
-	return &realServices{f: f, host: resolveDoctorHost(cfg)}, nil
+	versionHost := resolveVersionHost(cfg)
+	return &realServices{f: f, host: resolveDoctorHost(versionHost), versionHost: versionHost}, nil
 }
 
-// resolveDoctorHost picks the host base_url_reachable probes. Tiers 2 and 3
-// mirror the client builder (buildClientFromEnv) so doctor probes the host the
-// real commands actually connect to; tier 1 is a doctor-local test/dev knob:
-//
-//  1. WEKNORA_BASE_URL — doctor-only probe override (used by tests); NOT read
-//     by the client builder, so setting it points doctor at a host no real
-//     command uses. Kept for test/dev harnesses; leave unset in normal use.
-//  2. WEKNORA_HOST — when stateless env credentials (WEKNORA_TOKEN /
-//     WEKNORA_API_KEY) are in effect, i.e. the headless agent path. Without
-//     this, `WEKNORA_API_KEY=… WEKNORA_HOST=… weknora doctor` falsely reported
-//     "no host configured" and exited 1 while every other command worked.
-//  3. active profile host — the configured default.
-func resolveDoctorHost(cfg *config.Config) string {
+// resolveVersionHost mirrors the client's host precedence: a configured
+// profile unless stateless credentials identify a WEKNORA_HOST.
+func resolveVersionHost(cfg *config.Config) string {
 	host := ""
 	if ctx, ok := cfg.Profiles[cfg.CurrentProfile]; ok {
 		host = ctx.Host
@@ -426,16 +421,24 @@ func resolveDoctorHost(cfg *config.Config) string {
 			host = v
 		}
 	}
-	if v := os.Getenv("WEKNORA_BASE_URL"); v != "" {
-		host = v
-	}
 	return host
 }
 
-type realServices struct {
-	f    *cmdutil.Factory
-	host string
+// WEKNORA_BASE_URL overrides only the health probe, not the SDK target.
+func resolveDoctorHost(versionHost string) string {
+	if v := os.Getenv("WEKNORA_BASE_URL"); v != "" {
+		return v
+	}
+	return versionHost
 }
+
+type realServices struct {
+	f           *cmdutil.Factory
+	host        string
+	versionHost string
+}
+
+func (s *realServices) VersionHost() string { return s.versionHost }
 
 // pingTimeout caps the HEAD /health probe so a wedged TCP connection
 // can't hang doctor indefinitely.

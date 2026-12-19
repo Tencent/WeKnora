@@ -3,6 +3,9 @@ package doctor
 import (
 	"context"
 	"errors"
+	"fmt"
+	"net/http"
+	"net/http/httptest"
 	"strings"
 	"sync/atomic"
 	"testing"
@@ -31,6 +34,8 @@ func withCredStoreFactory(t *testing.T, fn func() (secrets.Store, error)) {
 	t.Cleanup(func() { credStoreFactory = saved })
 }
 
+const testVersionHost = "https://test-weknora.example"
+
 type fakeServices struct {
 	systemInfo     *sdk.SystemInfo
 	systemErr      error
@@ -47,6 +52,8 @@ func (f *fakeServices) GetSystemInfo(ctx context.Context) (*sdk.SystemInfo, erro
 func (f *fakeServices) GetCurrentUser(ctx context.Context) (*sdk.CurrentUserResponse, error) {
 	return f.userResp, f.userErr
 }
+func (f *fakeServices) VersionHost() string { return testVersionHost }
+
 func (f *fakeServices) PingBaseURL(ctx context.Context) error { return f.pingErr }
 
 func goodUserResp() *sdk.CurrentUserResponse {
@@ -154,7 +161,8 @@ func TestDoctor_CacheHit_SkipsProbe(t *testing.T) {
 	t.Setenv("XDG_CACHE_HOME", t.TempDir())
 	_, _ = iostreams.SetForTest(t)
 	// Pre-populate fresh cache
-	if err := compat.SaveCache(&compat.Info{ServerVersion: "1.0.0", ProbedAt: time.Now()}); err != nil {
+	cached := &compat.Info{ServerVersion: "1.0.0", ProbedAt: time.Now()}
+	if err := compat.SaveCache(testVersionHost, cached); err != nil {
 		t.Fatalf("seed cache: %v", err)
 	}
 	svc := &fakeServices{userResp: goodUserResp()}
@@ -221,7 +229,8 @@ func TestDoctor_NoCache_BypassesCache(t *testing.T) {
 	t.Setenv("XDG_CACHE_HOME", t.TempDir())
 	_, _ = iostreams.SetForTest(t)
 	// Pre-populate fresh cache; --no-cache should ignore it
-	if err := compat.SaveCache(&compat.Info{ServerVersion: "9.9.9", ProbedAt: time.Now()}); err != nil {
+	cached := &compat.Info{ServerVersion: "9.9.9", ProbedAt: time.Now()}
+	if err := compat.SaveCache(testVersionHost, cached); err != nil {
 		t.Fatalf("seed cache: %v", err)
 	}
 	svc := &fakeServices{
@@ -526,7 +535,7 @@ func TestResolveDoctorHost_EnvCredentials(t *testing.T) {
 		t.Setenv("WEKNORA_API_KEY", "sk-test")
 		t.Setenv("WEKNORA_HOST", "https://env-host:8080")
 		t.Setenv("WEKNORA_BASE_URL", "")
-		if got := resolveDoctorHost(cfg); got != "https://env-host:8080" {
+		if got := resolveDoctorHost(resolveVersionHost(cfg)); got != "https://env-host:8080" {
 			t.Errorf("want env host, got %q", got)
 		}
 	})
@@ -535,7 +544,7 @@ func TestResolveDoctorHost_EnvCredentials(t *testing.T) {
 		t.Setenv("WEKNORA_API_KEY", "sk-test")
 		t.Setenv("WEKNORA_HOST", "")
 		t.Setenv("WEKNORA_BASE_URL", "")
-		if got := resolveDoctorHost(cfg); got != "https://profile-host" {
+		if got := resolveDoctorHost(resolveVersionHost(cfg)); got != "https://profile-host" {
 			t.Errorf("want profile host, got %q", got)
 		}
 	})
@@ -545,7 +554,7 @@ func TestResolveDoctorHost_EnvCredentials(t *testing.T) {
 		t.Setenv("WEKNORA_API_KEY", "")
 		t.Setenv("WEKNORA_HOST", "https://should-be-ignored")
 		t.Setenv("WEKNORA_BASE_URL", "")
-		if got := resolveDoctorHost(cfg); got != "https://profile-host" {
+		if got := resolveDoctorHost(resolveVersionHost(cfg)); got != "https://profile-host" {
 			t.Errorf("want profile host, got %q", got)
 		}
 	})
@@ -554,8 +563,49 @@ func TestResolveDoctorHost_EnvCredentials(t *testing.T) {
 		t.Setenv("WEKNORA_API_KEY", "sk-test")
 		t.Setenv("WEKNORA_HOST", "https://env-host")
 		t.Setenv("WEKNORA_BASE_URL", "https://base-url-override")
-		if got := resolveDoctorHost(cfg); got != "https://base-url-override" {
+		if got := resolveDoctorHost(resolveVersionHost(cfg)); got != "https://base-url-override" {
 			t.Errorf("want base-url override, got %q", got)
 		}
 	})
+}
+
+func TestDoctor_VersionCacheUsesActualServer(t *testing.T) {
+	t.Setenv("XDG_CONFIG_HOME", t.TempDir())
+	t.Setenv("XDG_CACHE_HOME", t.TempDir())
+	t.Setenv("WEKNORA_API_KEY", "fixture-key")
+	t.Setenv("WEKNORA_TOKEN", "")
+	t.Setenv("WEKNORA_BASE_URL", "")
+
+	serverA := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		_, _ = fmt.Fprint(w, `{"success":true,"data":{"version":"1.0.0","build_time":"first"}}`)
+	}))
+	defer serverA.Close()
+	serverB := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		_, _ = fmt.Fprint(w, `{"success":true,"data":{"version":"2.0.0","build_time":"second"}}`)
+	}))
+	defer serverB.Close()
+
+	for _, v := range []struct {
+		host, version string
+		cached        bool
+	}{
+		{serverA.URL, "1.0.0", false},
+		{serverB.URL, "2.0.0", false},
+		{serverA.URL, "1.0.0", true},
+		{serverB.URL, "2.0.0", true},
+	} {
+		t.Setenv("WEKNORA_HOST", v.host)
+		svc, err := buildServices(cmdutil.New())
+		if err != nil {
+			t.Fatal(err)
+		}
+		got, cached, err := loadOrProbeServerInfo(context.Background(), &Options{}, svc)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if got.ServerVersion != v.version || v.cached != cached {
+			t.Fatalf("version lookup for %s = (%s, %t), want (%s, %t)", v.host,
+				got.ServerVersion, cached, v.version, v.cached)
+		}
+	}
 }
