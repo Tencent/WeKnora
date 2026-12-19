@@ -130,6 +130,33 @@ func TestSanitizeGeneratedTitle(t *testing.T) {
 			raw:  "A | B 测试方案对比",
 			want: "A | B 测试方案对比",
 		},
+		{
+			name:          "bare number answer falls back to the user query",
+			raw:           "42",
+			query:         "What is 6 multiplied by 7?",
+			want:          "What is 6 multiplied…",
+			wantFromQuery: true,
+		},
+		{
+			name:          "bare equation answer falls back to the user query",
+			raw:           "6 × 7 = 42",
+			query:         "What is 6 multiplied by 7?",
+			want:          "What is 6 multiplied…",
+			wantFromQuery: true,
+		},
+		{
+			name:          "yes-no answer falls back to the user query",
+			raw:           "Yes, they were both American.",
+			query:         "Were they both American?",
+			want:          "Were they both Ameri…",
+			wantFromQuery: true,
+		},
+		{
+			name:  "topic starting with No but no comma is kept",
+			raw:   "No smoking policy",
+			query: "What is the smoking policy?",
+			want:  "No smoking policy",
+		},
 	}
 
 	for _, tt := range tests {
