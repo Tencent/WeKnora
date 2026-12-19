@@ -24,6 +24,11 @@ const DefaultReserveTokens = 16384
 // re-trigger.
 const DefaultKeepRecentTokens = 20000
 
+const (
+	minSummaryBudget    = 1024
+	minTurnPrefixBudget = 512
+)
+
 // Settings configures when compaction runs and how much it keeps.
 type Settings struct {
 	// Enabled turns automatic compaction on. Disabled still allows an
@@ -116,13 +121,15 @@ func (s Settings) ShouldCompact(contextTokens int) bool {
 // slowly reclaims the room compaction just freed.
 func (s Settings) summaryBudget() int {
 	budget := s.ReserveTokens * 4 / 5
-	if s.MaxSummaryTokens > 0 && s.MaxSummaryTokens < budget {
-		budget = s.MaxSummaryTokens
-	}
 	if s.KeepRecentTokens > 0 && s.KeepRecentTokens < budget {
 		budget = s.KeepRecentTokens
 	}
-	return max(budget, 1024)
+	budget = max(budget, minSummaryBudget)
+	// The preferred minimum must still fit the model's output limit.
+	if s.MaxSummaryTokens > 0 {
+		budget = min(budget, s.MaxSummaryTokens)
+	}
+	return budget
 }
 
 // summarizerInputBudget is how much transcript one summarization request can
@@ -157,5 +164,6 @@ const summarizerPromptSlack = 256
 // turnPrefixBudget is the smaller cap for summarizing the discarded prefix of
 // a split turn: it only has to explain the retained suffix, not the session.
 func (s Settings) turnPrefixBudget() int {
-	return max(s.summaryBudget()/2, 512)
+	budget := s.summaryBudget()
+	return min(max(budget/2, minTurnPrefixBudget), budget)
 }
