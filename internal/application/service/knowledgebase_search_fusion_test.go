@@ -90,6 +90,26 @@ func TestFuseOrDeduplicate_KeywordOnlyRescalesUnboundedBM25(t *testing.T) {
 	require.Less(t, 0.3*got[1].Score, 0.3*got[0].Score)
 }
 
+// The Qdrant keyword engine stopped stamping hits at 1.0 (#7050): its local
+// BM25 idf-weights over the scoped corpus, so ordinary hits sit above 1 and
+// the keyword-only path must rescale them. Scores that only peek past 1.0 —
+// where the old pool-local idf left every hit — must not pass through raw to
+// compositeScore's base term or MMR's relevance term.
+func TestFuseOrDeduplicate_KeywordOnlyRescalesCorpusScaleBM25(t *testing.T) {
+	t.Parallel()
+
+	got := fuseOrDeduplicate(context.Background(), nil, [][]*types.IndexWithScore{{
+		{ChunkID: "strong", Score: 1.48},
+		{ChunkID: "mid", Score: 1.24},
+		{ChunkID: "weak", Score: 0.47},
+	}}, nil)
+
+	require.Len(t, got, 3)
+	require.InDelta(t, 1.0, got[0].Score, 1e-9)
+	require.InDelta(t, 1.24/1.48, got[1].Score, 1e-9)
+	require.InDelta(t, 0.47/1.48, got[2].Score, 1e-9)
+}
+
 func TestFuseOrDeduplicate_KeywordOnlyLeavesUnitIntervalScores(t *testing.T) {
 	t.Parallel()
 

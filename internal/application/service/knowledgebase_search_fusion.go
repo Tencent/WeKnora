@@ -119,7 +119,7 @@ func deduplicateByScore(results []*types.IndexWithScore) []*types.IndexWithScore
 // diversity-only ordering.
 //
 // Scores already in [0, 1] are left unchanged so engines that stamp
-// keyword hits at 1.0 (Qdrant, Doris) and already-normalized vector
+// keyword hits at 1.0 (Doris) and already-normalized vector
 // scores keep their current magnitude. Relative order is preserved
 // either way. Retrieve/Langfuse sampling happens before fusion, so
 // raw BM25 remains visible in the retrieve span.

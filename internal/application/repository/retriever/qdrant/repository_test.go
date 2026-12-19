@@ -583,17 +583,32 @@ func TestDeleteTreatsStaleCacheMissingCollectionAsNoOp(t *testing.T) {
 // overloaded Qdrant does.
 var errKeywordScroll = errors.New("qdrant scroll unavailable")
 
+// errKeywordCount makes the scoped-point Count RPC fail.
+var errKeywordCount = errors.New("qdrant count unavailable")
+
+// defaultKeywordCorpusCount is the scoped point count the fake Qdrant reports
+// when a test does not care about the idf corpus. Tests that pin
+// threshold-scale behavior set their own corpus through the count callback.
+const defaultKeywordCorpusCount = 512
+
 type keywordsTestHarness struct {
 	repo    *qdrantRepository
 	scrolls []string
+	// count, when set, answers the scoped-point Count RPC for the collection
+	// named in the request; an error from it fails that collection the same
+	// way a Scroll failure does. When nil the harness answers with
+	// defaultKeywordCorpusCount.
+	count func(*qdrant.CountPoints) (uint64, error)
 }
 
 // newKeywordsTestHarness wires KeywordsRetrieve to a fake Qdrant server. The
 // collection list and the per-collection Scroll outcome are the only inputs the
 // search loop has, so both are controlled here instead of stubbing the
-// repository.
+// repository. The scroll callback receives the full request so tests can
+// answer paged scrolls (Offset / Limit) and set the returned
+// NextPageOffset instead of only serving the first page.
 func newKeywordsTestHarness(t *testing.T, collections []string,
-	scroll func(collectionName string) ([]*qdrant.RetrievedPoint, error),
+	scroll func(*qdrant.ScrollPoints) ([]*qdrant.RetrievedPoint, *qdrant.PointId, error),
 ) *keywordsTestHarness {
 	t.Helper()
 	harness := &keywordsTestHarness{}
@@ -608,14 +623,28 @@ func newKeywordsTestHarness(t *testing.T, collections []string,
 				response.Collections = append(response.Collections, &qdrant.CollectionDescription{Name: name})
 			}
 			return nil
+		case *qdrant.CountPoints:
+			count := uint64(defaultKeywordCorpusCount)
+			if harness.count != nil {
+				var err error
+				count, err = harness.count(request)
+				if err != nil {
+					return err
+				}
+			}
+			response := reply.(*qdrant.CountResponse)
+			response.Result = &qdrant.CountResult{Count: count}
+			return nil
 		case *qdrant.ScrollPoints:
 			name := request.GetCollectionName()
 			harness.scrolls = append(harness.scrolls, name)
-			points, err := scroll(name)
+			points, nextPageOffset, err := scroll(request)
 			if err != nil {
 				return err
 			}
-			reply.(*qdrant.ScrollResponse).Result = points
+			response := reply.(*qdrant.ScrollResponse)
+			response.Result = points
+			response.NextPageOffset = nextPageOffset
 			return nil
 		default:
 			return fmt.Errorf("unexpected RPC %s", method)
@@ -664,8 +693,8 @@ func TestKeywordsRetrieveFailsWhenEveryMatchedCollectionFails(t *testing.T) {
 	logs := captureLogs(t)
 	harness := newKeywordsTestHarness(t,
 		[]string{"vectors_1024", "vectors_1536", "other_2048"},
-		func(string) ([]*qdrant.RetrievedPoint, error) {
-			return nil, errKeywordScroll
+		func(*qdrant.ScrollPoints) ([]*qdrant.RetrievedPoint, *qdrant.PointId, error) {
+			return nil, nil, errKeywordScroll
 		},
 	)
 
@@ -695,11 +724,11 @@ func TestKeywordsRetrieveFailsWhenEveryMatchedCollectionFails(t *testing.T) {
 func TestKeywordsRetrieveKeepsResultsWhenOnlySomeCollectionsFail(t *testing.T) {
 	logs := captureLogs(t)
 	harness := newKeywordsTestHarness(t, []string{"vectors_1024", "vectors_1536"},
-		func(name string) ([]*qdrant.RetrievedPoint, error) {
-			if name == "vectors_1024" {
-				return nil, errKeywordScroll
+		func(request *qdrant.ScrollPoints) ([]*qdrant.RetrievedPoint, *qdrant.PointId, error) {
+			if request.GetCollectionName() == "vectors_1024" {
+				return nil, nil, errKeywordScroll
 			}
-			return []*qdrant.RetrievedPoint{keywordHitPoint("chunk-1", "invoice total 42")}, nil
+			return []*qdrant.RetrievedPoint{keywordHitPoint("chunk-1", "invoice total 42")}, nil, nil
 		},
 	)
 
@@ -739,8 +768,8 @@ func TestKeywordsRetrieveKeepsResultsWhenOnlySomeCollectionsFail(t *testing.T) {
 func TestKeywordsRetrieveReportsNoMatchesWhenNothingFailed(t *testing.T) {
 	logs := captureLogs(t)
 	harness := newKeywordsTestHarness(t, []string{"vectors_1024"},
-		func(string) ([]*qdrant.RetrievedPoint, error) {
-			return nil, nil
+		func(*qdrant.ScrollPoints) ([]*qdrant.RetrievedPoint, *qdrant.PointId, error) {
+			return nil, nil, nil
 		},
 	)
 
@@ -764,11 +793,11 @@ func TestKeywordsRetrieveReportsNoMatchesWhenNothingFailed(t *testing.T) {
 func TestKeywordsRetrieveMarksPartialFailureWhenNothingHit(t *testing.T) {
 	logs := captureLogs(t)
 	harness := newKeywordsTestHarness(t, []string{"vectors_1024", "vectors_1536"},
-		func(name string) ([]*qdrant.RetrievedPoint, error) {
-			if name == "vectors_1024" {
-				return nil, errKeywordScroll
+		func(request *qdrant.ScrollPoints) ([]*qdrant.RetrievedPoint, *qdrant.PointId, error) {
+			if request.GetCollectionName() == "vectors_1024" {
+				return nil, nil, errKeywordScroll
 			}
-			return nil, nil
+			return nil, nil, nil
 		},
 	)
 
@@ -792,8 +821,8 @@ func TestKeywordsRetrieveMarksPartialFailureWhenNothingHit(t *testing.T) {
 func TestKeywordsRetrieveWarnsWhenNoCollectionMatchesBaseName(t *testing.T) {
 	logs := captureLogs(t)
 	harness := newKeywordsTestHarness(t, []string{"other_1024"},
-		func(string) ([]*qdrant.RetrievedPoint, error) {
-			return nil, nil
+		func(*qdrant.ScrollPoints) ([]*qdrant.RetrievedPoint, *qdrant.PointId, error) {
+			return nil, nil, nil
 		},
 	)
 
