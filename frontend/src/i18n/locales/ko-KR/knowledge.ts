@@ -1390,6 +1390,7 @@ export default {
     reparseSource: '재파싱할 문서',
     reparseHint: '현재 지식 베이스 설정에 이 문서의 개별 설정을 적용합니다.',
     resetToKb: '지식 베이스 설정으로 재설정',
+    generateWiki: '이번 재파싱에서 Wiki 생성',
     manualCharCount: '{count}자',
     pdfForceScanned: {
       label: '스캔 PDF로 파싱',

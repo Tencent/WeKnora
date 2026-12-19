@@ -21,7 +21,7 @@ import (
 type reparseRouteKnowledge struct {
 	interfaces.KnowledgeService
 	singleIDs []string
-	overrides *types.KnowledgeProcessOverrides
+	options   *types.ReparseKnowledgeOptions
 }
 
 func (*reparseRouteKnowledge) GetOwningKBCreatorID(context.Context, string) (string, error) {
@@ -48,10 +48,10 @@ func (s *reparseRouteKnowledge) GetKnowledgeBatch(
 }
 
 func (s *reparseRouteKnowledge) ReparseKnowledge(
-	ctx context.Context, id string, overrides *types.KnowledgeProcessOverrides,
+	ctx context.Context, id string, options *types.ReparseKnowledgeOptions,
 ) (*types.Knowledge, error) {
 	s.singleIDs = append(s.singleIDs, id)
-	s.overrides = overrides
+	s.options = options
 	return s.GetKnowledgeByIDOnly(ctx, id)
 }
 
@@ -76,15 +76,25 @@ func TestKnowledgeReparseRoutes(t *testing.T) {
 		role             types.TenantRole
 		status           int
 		batch, override  bool
+		skipWiki         bool
 	}{
 		{name: "scoped_single", path: "/knowledge-bases/kb/knowledge/doc/reparse", status: 200},
 		{
 			name:     "scoped_single_overrides",
 			path:     "/knowledge-bases/kb/knowledge/doc/reparse",
-			body:     `{"process_config":{"summary_enabled":false}}`,
+			body:     `{"process_config":{"summary_enabled":false},"skip_wiki":true}`,
 			status:   200,
 			override: true,
+			skipWiki: true,
 		},
+		{
+			name:     "canonical_skip_only",
+			path:     "/knowledge/doc/reparse",
+			body:     `{"skip_wiki":true}`,
+			status:   200,
+			skipWiki: true,
+		},
+		{name: "invalid_skip", path: "/knowledge/doc/reparse", body: `{"skip_wiki":"true"}`, status: 400},
 		{
 			name:     "scoped_batch",
 			path:     "/knowledge-bases/kb/knowledge/batch-reparse",
@@ -184,10 +194,13 @@ func TestKnowledgeReparseRoutes(t *testing.T) {
 			} else {
 				require.Equal(t, []string{"doc"}, kg.singleIDs)
 				require.Empty(t, queue.tasks)
+				require.Equal(t, tc.skipWiki, kg.options != nil && kg.options.SkipWiki)
 				if tc.override {
-					require.NotNil(t, kg.overrides)
-					require.NotNil(t, kg.overrides.SummaryEnabled)
-					require.False(t, *kg.overrides.SummaryEnabled)
+					require.NotNil(t, kg.options.ProcessConfig)
+					require.NotNil(t, kg.options.ProcessConfig.SummaryEnabled)
+					require.False(t, *kg.options.ProcessConfig.SummaryEnabled)
+				} else if kg.options != nil {
+					require.Nil(t, kg.options.ProcessConfig)
 				}
 			}
 		})

@@ -96,7 +96,8 @@ func TestReparseKnowledgeRejectedLeavesPreviousRunUntouched(t *testing.T) {
 				}
 			}
 
-			_, err := h.svc.ReparseKnowledge(h.ctx, h.original.ID, test.overrides)
+			opts := &types.ReparseKnowledgeOptions{ProcessConfig: test.overrides}
+			_, err := h.svc.ReparseKnowledge(h.ctx, h.original.ID, opts)
 
 			require.ErrorContains(t, err, test.wantErr)
 			assert.Empty(t, h.events, "no dequeue, no new attempt, no wiki scrub")

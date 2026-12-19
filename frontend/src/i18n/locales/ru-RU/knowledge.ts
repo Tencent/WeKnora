@@ -1390,6 +1390,7 @@ export default {
     reparseSource: 'Документ для повторной обработки',
     reparseHint: 'Используются текущие настройки базы знаний с учётом настроек документа.',
     resetToKb: 'Вернуть настройки базы знаний',
+    generateWiki: 'Создать Wiki при этой обработке',
     manualCharCount: '{count} символов',
     pdfForceScanned: {
       label: 'Разбор PDF как сканированного документа',

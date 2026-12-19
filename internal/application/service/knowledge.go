@@ -179,6 +179,19 @@ func (s *knowledgeService) tracker() SpanTracker {
 // can locate the right attempt without threading it through signatures.
 type attemptCtxKey struct{}
 
+// Keep the one-off reparse choice local to the worker. Each queue handoff
+// serializes it again, including the multimodal fallback to post-processing.
+type skipWikiCtxKey struct{}
+
+func withSkipWiki(ctx context.Context, skip bool) context.Context {
+	return context.WithValue(ctx, skipWikiCtxKey{}, skip)
+}
+
+func skipWikiFromCtx(ctx context.Context) bool {
+	skip, _ := ctx.Value(skipWikiCtxKey{}).(bool)
+	return skip
+}
+
 // withAttempt returns a child ctx tagged with the given attempt number.
 // Pass through every call site that may invoke the tracker.
 func withAttempt(ctx context.Context, attempt int) context.Context {

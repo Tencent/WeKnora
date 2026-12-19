@@ -883,14 +883,13 @@ func summaryTaskWillRetry(ctx context.Context) bool {
 	return ok && retried < maxRetry
 }
 
-// ReparseKnowledge deletes existing document content and re-parses the knowledge asynchronously.
-// This method reuses the logic from UpdateManualKnowledge for resource cleanup and async parsing.
+// ReparseKnowledge asynchronously rebuilds the document with the requested options.
 func (s *knowledgeService) ReparseKnowledge(
 	ctx context.Context,
 	knowledgeID string,
-	processOverrides *types.KnowledgeProcessOverrides,
+	options *types.ReparseKnowledgeOptions,
 ) (*types.Knowledge, error) {
-	return s.reparseKnowledge(ctx, knowledgeID, processOverrides, "")
+	return s.reparseKnowledge(ctx, knowledgeID, options, "")
 }
 
 // A nonempty replacementPath identifies the file installed by the caller,
@@ -898,7 +897,7 @@ func (s *knowledgeService) ReparseKnowledge(
 func (s *knowledgeService) reparseKnowledge(
 	ctx context.Context,
 	knowledgeID string,
-	processOverrides *types.KnowledgeProcessOverrides,
+	options *types.ReparseKnowledgeOptions,
 	replacementPath string,
 ) (*types.Knowledge, error) {
 	logger.Info(ctx, "Start re-parsing knowledge")
@@ -919,6 +918,10 @@ func (s *knowledgeService) reparseKnowledge(
 
 	// Validate before opening a new attempt. SQL commits the overrides
 	// with the attempt after checking the current manual revision.
+	if options == nil {
+		options = &types.ReparseKnowledgeOptions{}
+	}
+	processOverrides := options.ProcessConfig
 	requestedOverrides := processOverrides
 	if processOverrides != nil {
 		if err := ValidateProcessOverrides(ctx, kb, processOverrides, reparseFileTypes(existing)); err != nil {
@@ -1061,6 +1064,7 @@ func (s *knowledgeService) reparseKnowledge(
 	}
 
 	if existing.IsManual() {
+		ctx = withSkipWiki(ctx, options.SkipWiki)
 		if _, err := s.enqueueManualProcessing(ctx, existing, manualContent, true); err != nil {
 			return existing, werrors.NewInternalServerError("Failed to submit processing task")
 		}
@@ -1089,6 +1093,7 @@ func (s *knowledgeService) reparseKnowledge(
 			FilePath:                 existing.FilePath,
 			FileName:                 existing.FileName,
 			FileType:                 getFileType(existing.FileName),
+			SkipWiki:                 options.SkipWiki,
 			EnableMultimodel:         enableMultimodel,
 			EnableQuestionGeneration: enableQuestionGeneration,
 			QuestionCount:            questionCount,
@@ -1141,6 +1146,7 @@ func (s *knowledgeService) reparseKnowledge(
 			MultimodalFromDocument:   true,
 			FileName:                 existing.FileName,
 			FileType:                 existing.FileType,
+			SkipWiki:                 options.SkipWiki,
 			EnableMultimodel:         enableMultimodel,
 			EnableQuestionGeneration: enableQuestionGeneration,
 			QuestionCount:            questionCount,
@@ -1191,6 +1197,7 @@ func (s *knowledgeService) reparseKnowledge(
 			KnowledgeBaseID:          existing.KnowledgeBaseID,
 			URL:                      existing.Source,
 			MultimodalFromDocument:   true,
+			SkipWiki:                 options.SkipWiki,
 			EnableMultimodel:         enableMultimodel,
 			EnableQuestionGeneration: enableQuestionGeneration,
 			QuestionCount:            questionCount,
@@ -1503,6 +1510,7 @@ func (s *knowledgeService) ProcessManualUpdate(ctx context.Context, t *asynq.Tas
 		return nil
 	}
 	ctx = withAttempt(ctx, payload.Attempt)
+	ctx = withSkipWiki(ctx, payload.SkipWiki)
 	if knowledge.ParseStatus == types.ParseStatusCompleted || knowledge.ParseStatus == types.ParseStatusFinalizing {
 		logger.Infof(ctx, "ProcessManualUpdate: already completed, skipping: %s", payload.KnowledgeID)
 		return nil
@@ -1624,6 +1632,7 @@ func (s *knowledgeService) ProcessDocument(ctx context.Context, t *asynq.Task) e
 	}
 
 	ctx = withAttempt(ctx, payload.Attempt)
+	ctx = withSkipWiki(ctx, payload.SkipWiki)
 	if knowledge.ParseStatus == types.ParseStatusFinalizing {
 		return nil
 	}
@@ -2488,7 +2497,7 @@ func (s *knowledgeService) ProcessKnowledgeListReparse(ctx context.Context, t *a
 	ctx = context.WithValue(ctx, types.TenantInfoContextKey, tenant)
 
 	outcome, err := runKnowledgeListReparseSubmissions(ids, func(id string) error {
-		_, err := s.ReparseKnowledge(ctx, id, payload.ProcessConfig)
+		_, err := s.ReparseKnowledge(ctx, id, &types.ReparseKnowledgeOptions{ProcessConfig: payload.ProcessConfig})
 		return err
 	})
 	logger.Infof(ctx, "Knowledge list reparse task finished: %d submitted, %d failed",

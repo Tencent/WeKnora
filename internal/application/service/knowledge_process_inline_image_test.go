@@ -548,8 +548,9 @@ func TestProcessDocumentInlineImageTasksCompleteKnowledge(t *testing.T) {
 	}))
 	kb := &types.KnowledgeBase{
 		ID: knowledge.KnowledgeBaseID, TenantID: knowledge.TenantID,
-		Type:      types.KnowledgeBaseTypeDocument,
-		VLMConfig: types.VLMConfig{Enabled: true, ModelID: "inline-lifecycle-vlm"},
+		Type:             types.KnowledgeBaseTypeDocument,
+		VLMConfig:        types.VLMConfig{Enabled: true, ModelID: "inline-lifecycle-vlm"},
+		IndexingStrategy: types.IndexingStrategy{WikiEnabled: true},
 	}
 	repo := &inlineLifecycleKnowledgeRepo{embedFailureKnowledgeRepo: embedFailureKnowledgeRepo{knowledge: knowledge}}
 	kbService := &inlineLifecycleKBService{kb: kb}
@@ -574,6 +575,7 @@ func TestProcessDocumentInlineImageTasksCompleteKnowledge(t *testing.T) {
 		TenantID: 1, KnowledgeID: knowledgeID, KnowledgeBaseID: kb.ID,
 		FilePath: "input.md", FileName: "input.md", FileType: "md", Attempt: 1,
 		EnableMultimodel: true,
+		SkipWiki:         true,
 	}
 
 	require.NoError(t, processService.ProcessDocument(context.Background(), asynq.NewTask(
@@ -613,6 +615,7 @@ func TestProcessDocumentInlineImageTasksCompleteKnowledge(t *testing.T) {
 	for _, task := range queue.imageTasks {
 		var payload types.ImageMultimodalPayload
 		require.NoError(t, json.Unmarshal(task.Payload(), &payload))
+		require.True(t, payload.SkipWiki)
 		ownerByURL[payload.ImageURL] = payload.ChunkID
 		if payload.ChunkID != "" {
 			ownedImages++
