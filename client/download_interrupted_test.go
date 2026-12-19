@@ -6,6 +6,7 @@ import (
 	"net/http/httptest"
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 )
 
@@ -130,7 +131,8 @@ func TestDownloadSuccessfulReplacement(t *testing.T) {
 		}
 		t.Run(name, func(t *testing.T) {
 			dir := t.TempDir()
-			dest := filepath.Join(dir, "saved.bin")
+			// A valid destination near the component limit must still be replaceable.
+			dest := filepath.Join(dir, strings.Repeat("a", 246)+".bin")
 			if err := os.WriteFile(dest, []byte("old"), 0o640); err != nil {
 				t.Fatal(err)
 			}
