@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"net/http"
 	"net/http/httptest"
+	"strings"
 	"testing"
 
 	"github.com/Tencent/WeKnora/internal/models/utils/ollama"
@@ -13,7 +14,7 @@ import (
 	"github.com/stretchr/testify/require"
 )
 
-func TestOllamaToolCallIDsSurviveAgentRounds(t *testing.T) {
+func TestOllamaToolCallsAndThinkingSurviveAgentRounds(t *testing.T) {
 	requests := make(chan ollamaapi.ChatRequest, 2)
 	ids := []string{"call_first", "call_second"}
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
@@ -33,6 +34,7 @@ func TestOllamaToolCallIDsSurviveAgentRounds(t *testing.T) {
 				id = ids[1]
 			}
 			requests <- req
+			_, _ = fmt.Fprintln(w, `{"message":{"role":"assistant","thinking":"Need a lookup."},"done":false}`)
 			_, _ = fmt.Fprintf(w, `{"message":{"role":"assistant","tool_calls":[`+
 				`{"id":%q,"function":{"index":0,"name":"lookup","arguments":{}}}]},"done":false}`+"\n", id)
 			_, _ = fmt.Fprintln(w, `{"message":{"role":"assistant"},"done":true,"done_reason":"stop"}`)
@@ -52,8 +54,12 @@ func TestOllamaToolCallIDsSurviveAgentRounds(t *testing.T) {
 		stream, err := c.ChatStream(t.Context(), messages, &ChatOptions{})
 		require.NoError(t, err)
 		var toolCalls []types.LLMToolCall
+		var thinking strings.Builder
 		for frame := range stream {
 			require.NotEqual(t, types.ResponseTypeError, frame.ResponseType, "%+v", frame)
+			if frame.ResponseType == types.ResponseTypeThinking {
+				thinking.WriteString(frame.Content)
+			}
 			if len(frame.ToolCalls) > 0 {
 				toolCalls = frame.ToolCalls
 			}
@@ -62,7 +68,7 @@ func TestOllamaToolCallIDsSurviveAgentRounds(t *testing.T) {
 		call := toolCalls[0]
 		got = append(got, call.ID)
 		messages = append(messages,
-			Message{Role: "assistant", ToolCalls: []ToolCall{
+			Message{Role: "assistant", ReasoningContent: thinking.String(), ToolCalls: []ToolCall{
 				{ID: call.ID, Type: call.Type, Function: FunctionCall{
 					Name: call.Function.Name, Arguments: call.Function.Arguments,
 				}},
@@ -74,6 +80,8 @@ func TestOllamaToolCallIDsSurviveAgentRounds(t *testing.T) {
 	<-requests
 	second := <-requests
 	require.Len(t, second.Messages, 3)
+	require.Equal(t, "Need a lookup.", second.Messages[1].Thinking)
+	require.Empty(t, second.Messages[1].Content)
 	require.Equal(t, ids[0], second.Messages[1].ToolCalls[0].ID)
 	require.Equal(t, ids[0], second.Messages[2].ToolCallID)
 	require.Equal(t, "lookup", second.Messages[2].ToolName)
