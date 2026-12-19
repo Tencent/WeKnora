@@ -527,6 +527,47 @@ func TestResidentBlockSurvivesCacheLoss(t *testing.T) {
 		"an empty block cache must not silently drop the user's memories")
 }
 
+func TestRecallDoesNotRestoreExpiredResidentBlock(t *testing.T) {
+	svc, db, tenantRepo := newMemoryHarness(t)
+	ctx := enabledCtx(t, tenantRepo, 1, "alice")
+	until := time.Now().UTC().Add(time.Hour)
+	item, err := svc.Remember(ctx, types.MemoryItem{
+		Kind: types.MemoryKindPreference, Content: "Use the sprint template for updates", ExpiresAt: &until,
+	})
+	require.NoError(t, err)
+	subject, err := svc.repo.GetSubject(ctx, scopeFor(t, ctx))
+	require.NoError(t, err)
+	require.NotNil(t, subject)
+	require.Contains(t, subject.BlockText, item.Content)
+
+	// Let the last resident item expire between writes, without rebuilding the cache.
+	require.NoError(t, db.Model(item).UpdateColumn("expires_at", time.Now().UTC().Add(-time.Hour)).Error)
+	search := svc.SearchMemory(ctx, "sprint template", 1)
+	require.True(t, search.Available)
+	require.False(t, search.ReadFailed)
+	require.Empty(t, search.Items)
+
+	recall := svc.Recall(ctx, "sprint template")
+	require.Empty(t, recall.Items)
+	require.Empty(t, recall.Prompt)
+}
+
+func TestRecallUsesCachedBlockWhenResidentReadFails(t *testing.T) {
+	svc, db, tenantRepo := newMemoryHarness(t)
+	ctx := enabledCtx(t, tenantRepo, 1, "alice")
+	item, err := svc.Remember(ctx, types.MemoryItem{
+		Kind: types.MemoryKindPreference, Content: "Use bullet points",
+	})
+	require.NoError(t, err)
+
+	// Keep the subject readable while the items table is unavailable.
+	require.NoError(t, db.Migrator().RenameTable(&types.MemoryItem{}, "unavailable_items"))
+	t.Cleanup(func() {
+		require.NoError(t, db.Migrator().RenameTable("unavailable_items", &types.MemoryItem{}))
+	})
+	require.Contains(t, svc.Recall(ctx, "Any updates?").Prompt, item.Content)
+}
+
 // An interest is a standing property of the person, so it has to be present
 // whatever they ask. The case that forced this: "what am I focused on" shares
 // no words with "小微SDK设备接入", so query matching can never reach it, and
