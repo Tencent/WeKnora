@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
-import { execFileSync } from 'node:child_process'
+import { spawnSync } from 'node:child_process'
 import { readFileSync } from 'node:fs'
 import { fileURLToPath } from 'node:url'
 
@@ -84,13 +84,19 @@ test('a non-reattachable (Docker) terminal never redials silently after ready', 
   assert.match(terminal, /chat\.sandbox\.stopped/)
 })
 
-test('interactive bash defines Debian-style ls aliases', () => {
-  const out = execFileSync('bash', [
+test('interactive bash defines Debian-style ls aliases', (t) => {
+  const { error, status, stdout: out, stderr } = spawnSync('bash', [
     '--norc',
     '--noprofile',
     '-ic',
     `. '${promptPath}'; alias ll; alias la; alias l; alias ls; alias grep`,
   ], { encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] })
+  if (error?.code === 'ENOENT') {
+    t.skip('Bash is required for this shell test')
+    return
+  }
+  assert.ifError(error)
+  assert.equal(status, 0, stderr)
   assert.match(out, /alias ll='ls -alF'/)
   assert.match(out, /alias la='ls -A'/)
   assert.match(out, /alias l='ls -CF'/)
