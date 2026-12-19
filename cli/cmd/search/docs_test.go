@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"strings"
 	"testing"
 	"time"
 
@@ -54,6 +55,19 @@ func TestDocsSearch_Substring(t *testing.T) {
 	assert.Contains(t, got, "d1")
 	assert.Contains(t, got, "d3")
 	assert.NotContains(t, got, "d2")
+}
+
+func TestDocsSearch_TextKeepsMultilineDocumentTitlesOnOneRow(t *testing.T) {
+	out, _ := iostreams.SetForTest(t)
+	svc := &fakeDocsSearchSvc{
+		pages: map[int][]sdk.Knowledge{1: {{ID: "doc1", Title: "Weekly\n\tforecast"}}},
+		total: 1,
+	}
+	opts := &DocsSearchOptions{Query: "weekly", KBID: "kb1", Limit: 20, PageSize: docsPageSize}
+	format := &cmdutil.FormatOptions{Mode: cmdutil.FormatText}
+	require.NoError(t, runDocsSearch(t.Context(), opts, format, svc))
+	assert.Contains(t, out.String(), "Weekly  forecast")
+	assert.Equal(t, 2, strings.Count(out.String(), "\n"))
 }
 
 func TestDocsSearch_MatchesFileName(t *testing.T) {

@@ -242,7 +242,7 @@ func runList(ctx context.Context, opts *ListOptions, fopts *cmdutil.FormatOption
 	fmt.Fprintln(tw, "ID\tNAME\tSTATUS\tSIZE\tUPDATED")
 	now := time.Now()
 	for _, k := range items {
-		name := text.Truncate(40, text.KnowledgeDisplayName(k.FileName, k.Title, k.ID))
+		name := text.OneLine(40, text.KnowledgeDisplayName(k.FileName, k.Title, k.ID))
 		if k.FolderPath != "" {
 			name = k.FolderPath + "/" + name
 		}
