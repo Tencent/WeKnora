@@ -336,6 +336,79 @@ func rebuildIndexMode(c *gin.Context) (string, error) {
 	}
 }
 
+// getFileType mirrors the service package's file-type derivation so the
+// upload pre-check scopes deduplication exactly as the upload path does.
+// A dotless name yields "unknown", matching how the upload stores it.
+func getFileType(filename string) string {
+	ext := strings.Split(filename, ".")
+	if len(ext) < 2 {
+		return "unknown"
+	}
+	return ext[len(ext)-1]
+}
+
+// CheckKnowledgeFileExists answers whether a file of the given MD5 hash is
+// already present in the knowledge base, before any upload bytes are sent.
+// It is the client-side pre-check counterpart of the repeat check inside
+// CreateKnowledgeFromFile: both call CheckKnowledgeExists with the same
+// "file" params, so the pre-check answer never contradicts the upload result.
+//
+// CheckKnowledgeFileExists godoc
+// @Summary      检查知识库中是否已存在相同文件（上传前预检）
+// @Description  通过文件MD5哈希判断该文件是否已存在于知识库，用于上传前去重
+// @Tags         知识管理
+// @Produce      json
+// @Param        id         path      string  true  "知识库ID"
+// @Param        file_hash  query     string  true  "文件MD5哈希"
+// @Param        file_name  query     string  true  "文件名"
+// @Success      200        {object}  handler.DataResponse{data=object}  "data: {exists, knowledge_id}"
+// @Security     Bearer
+// @Security     ApiKeyAuth
+// @Router       /knowledge-bases/{id}/knowledge/file/check [get]
+func (h *KnowledgeHandler) CheckKnowledgeFileExists(c *gin.Context) {
+	ctx := c.Request.Context()
+
+	fileHash := strings.TrimSpace(c.Query("file_hash"))
+	fileName := strings.TrimSpace(c.Query("file_name"))
+	if fileHash == "" || fileName == "" {
+		_ = c.Error(errors.NewBadRequestError("file_hash and file_name are required"))
+		return
+	}
+
+	_, kbID, effectiveTenantID, _, err := h.validateKnowledgeBaseAccess(c)
+	if err != nil {
+		_ = c.Error(err)
+		return
+	}
+
+	exists, existing, err := h.kgService.CheckKnowledgeExists(
+		ctx, effectiveTenantID, kbID,
+		&types.KnowledgeCheckParams{
+			Type:     "file",
+			FileName: fileName,
+			FileType: getFileType(fileName),
+			FileHash: fileHash,
+		},
+	)
+	if err != nil {
+		logger.ErrorWithFields(ctx, err, nil)
+		_ = c.Error(errors.NewInternalServerError(err.Error()))
+		return
+	}
+
+	knowledgeID := ""
+	if existing != nil {
+		knowledgeID = existing.ID
+	}
+	c.JSON(http.StatusOK, gin.H{
+		"success": true,
+		"data": gin.H{
+			"exists":       exists,
+			"knowledge_id": knowledgeID,
+		},
+	})
+}
+
 // CreateKnowledgeFromFile godoc
 // @Summary      从文件创建知识
 // @Description  上传文件并创建知识条目
