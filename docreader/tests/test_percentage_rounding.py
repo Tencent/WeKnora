@@ -1,4 +1,5 @@
 """Percentage display rounding through the actual XLSX import path."""
+import csv
 import io
 import unittest
 from unittest.mock import patch
@@ -28,9 +29,15 @@ class PercentageRoundingTests(unittest.TestCase):
                 output = io.BytesIO()
                 wb.save(output)
                 doc = ExcelParser(xlsx_percent_as_text=True).parse(output.getvalue())
-                self.assertIn(f"B: {expected}\n", doc.content)
+                self.assertEqual(
+                    list(csv.reader(io.StringIO(doc.content, newline=""))),
+                    [["A: rate", f"B: {expected}"]],
+                )
                 raw = ExcelParser(xlsx_percent_as_text=False).parse(output.getvalue())
-                self.assertIn(f"B: {value}\n", raw.content)
+                self.assertEqual(
+                    list(csv.reader(io.StringIO(raw.content, newline=""))),
+                    [["A: rate", f"B: {value}"]],
+                )
 
     def test_row_hint_uses_same_rounding(self):
         wb = openpyxl.Workbook()
