@@ -52,6 +52,7 @@
           v-if="sourceTarget"
           class="chat-references-panel__source"
           :target="sourceTarget"
+          :query="query"
           :active="visible"
           @unavailable="onSourceUnavailable"
         />
@@ -133,12 +134,8 @@
                         @click.stop
                         @keydown.stop
                       >{{ t('knowledgeBase.urlSource') }}</a>
-                      <p v-if="item.snippet && !expandedKeys.has(item.key)" class="reference-item__snippet">
-                        {{ formatReferenceSnippet(item.snippet) }}
-                      </p>
-                      <div v-if="expandedKeys.has(item.key)" class="reference-item__content">
-                        {{ formatReferenceSnippet(item.content) }}
-                      </div>
+                      <p v-if="item.snippet && !expandedKeys.has(item.key)" class="reference-item__snippet" v-html="highlightedSnippet(item.snippet)" />
+                      <div v-if="expandedKeys.has(item.key)" class="reference-item__content" v-html="highlightedSnippet(item.content)" />
                     </div>
                   </div>
                 </template>
@@ -161,12 +158,8 @@
 
                   <h5 v-if="shouldShowItemTitle(item)" class="reference-item__title">{{ item.title }}</h5>
 
-                  <p v-if="item.kind !== 'tool' && item.snippet && !expandedKeys.has(item.key)" class="reference-item__snippet">
-                    {{ formatReferenceSnippet(item.snippet) }}
-                  </p>
-                  <div v-if="item.kind === 'tool' && item.content" class="reference-item__content">
-                    {{ formatReferenceSnippet(item.content) }}
-                  </div>
+                  <p v-if="item.kind !== 'tool' && item.snippet && !expandedKeys.has(item.key)" class="reference-item__snippet" v-html="highlightedSnippet(item.snippet)" />
+                  <div v-if="item.kind === 'tool' && item.content" class="reference-item__content" v-html="highlightedSnippet(item.content)" />
                 </template>
               </component>
             </article>
@@ -193,9 +186,11 @@ import { REFERENCES_PANEL_WIDTH, useChatReferencesDrawer } from '@/composables/u
 import ArtifactFileIcon from '@/views/chat/components/ArtifactFileIcon.vue'
 import ChatReferenceSourceView from '@/components/ChatReferenceSourceView.vue'
 import PanelResizeHandle from '@/components/PanelResizeHandle.vue'
+import { highlightText } from '@/components/GlobalCommandPalette/useHighlight'
 import {
   buildReferenceSections,
   formatReferenceSnippet,
+  normalizeHighlightQuery,
   resolveReferenceHighlightKey,
   type ReferenceListItem,
 } from '@/utils/referenceSources'
@@ -218,6 +213,13 @@ const panelEntered = ref(false)
 const visible = computed(() => drawer?.visible.value ?? false)
 const references = computed(() => drawer?.references.value ?? [])
 const highlight = computed(() => drawer?.highlight.value ?? null)
+// The question's keywords, highlighted in the chunk snippets below (issue
+// #1004). Empty when the drawer was opened without a question, which keeps
+// the plain-text rendering exactly as before.
+const query = computed(() => drawer?.query.value ?? '')
+const highlightQuery = computed(() => normalizeHighlightQuery(query.value))
+const highlightedSnippet = (text: string | undefined) =>
+  highlightText(formatReferenceSnippet(text), highlightQuery.value)
 // The embed has no access to original files, so it always lists sources.
 const sourceTarget = computed(() => (props.embeddedMode ? null : drawer?.source.value ?? null))
 
@@ -768,6 +770,15 @@ watch(visible, (open) => {
   word-break: break-word;
   max-height: 360px;
   overflow-y: auto;
+}
+
+.reference-item__snippet :deep(.search-highlight),
+.reference-item__content :deep(.search-highlight) {
+  background: rgba(255, 213, 0, 0.35);
+  color: inherit;
+  padding: 0 1px;
+  border-radius: var(--app-radius-xs);
+  font-weight: 500;
 }
 
 .references-panel-enter-active {
