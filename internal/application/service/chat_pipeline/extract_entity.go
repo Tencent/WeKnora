@@ -391,8 +391,23 @@ func (f *Formater) formatExtraction(nodes []*types.GraphNode, relations []*types
 }
 
 func (f *Formater) parseOutput(ctx context.Context, text string) ([]map[string]interface{}, error) {
-	if text == "" {
+	if strings.TrimSpace(text) == "" {
 		return nil, errors.New("empty or invalid input string")
+	}
+	// Distinguish "the model answered in prose" (e.g. it declined to extract a
+	// table-of-contents chunk with a Chinese "抱歉…" refusal) from "the model
+	// produced JSON that is malformed/truncated". A refusal contains no JSON
+	// structure at all; retrying the exact same input can never succeed, so
+	// callers treat it as a terminal skip instead of a retriable failure (issue
+	// #3600). Check the whole response, not just the extracted fence: a prose
+	// fence followed by a JSON one is a parse problem, not a refusal.
+	//
+	// Classify before calling extractContent: a refusal wrapped in an empty
+	// fenced block makes extractContent return "", which used to be mistaken
+	// for a transient empty response and replayed against the same input
+	// (issue #6884). A genuinely empty or blank answer stays retriable.
+	if f.formatType == FormatTypeJSON && !strings.ContainsAny(text, "{[") {
+		return nil, fmt.Errorf("%w: %s", ErrModelDeclined, previewDeclinedText(text))
 	}
 	content := f.extractContent(ctx, text)
 	// logger.Debugf(ctx, "Extracted content: %s", content)
@@ -406,17 +421,6 @@ func (f *Formater) parseOutput(ctx context.Context, text string) ([]map[string]i
 		err = json.Unmarshal([]byte(content), &parsed)
 	}
 	if err != nil {
-		// Distinguish "the model answered in prose" (e.g. it declined to
-		// extract a table-of-contents chunk with a Chinese "抱歉…" refusal)
-		// from "the model produced JSON that is malformed/truncated". A
-		// refusal contains no JSON structure at all; retrying the exact
-		// same input can never succeed, so callers treat it as a terminal
-		// skip instead of a retriable failure (issue #3600). Check the whole
-		// response, not just the extracted fence: a prose fence followed by a
-		// JSON one is a parse problem, not a refusal.
-		if !strings.ContainsAny(text, "{[") {
-			return nil, fmt.Errorf("%w: %s", ErrModelDeclined, previewDeclinedText(content))
-		}
 		return nil, fmt.Errorf("failed to parse %s content: %s", strings.ToUpper(string(f.formatType)), err.Error())
 	}
 	if parsed == nil {
