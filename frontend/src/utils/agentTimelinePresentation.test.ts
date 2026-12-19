@@ -110,3 +110,25 @@ test('earlier steps fold behind recent and attention-demanding rows', async () =
   assert.deepEqual(earlierStepKeys(rows(6, ['k1'])), ['k0', 'k2'])
   assert.deepEqual(earlierStepKeys([...rows(6), { key: 'answer', step: false, sticky: false }]), ['k0', 'k1', 'k2'])
 })
+
+test('visible progress from different iterations keeps separate summaries', async () => {
+  const { groupProgressUpdates } = await import('./agentTimelinePresentation')
+  const { collaborationTimeline } = await import('./collaborationDisplay')
+  const first = { type: 'progress', event_id: 'p1', content: 'Checking documents', iteration: 1 }
+  const second = { type: 'progress', event_id: 'p2', content: 'Summarizing results', iteration: 2 }
+  const events = [first, { type: 'tool_call', tool_name: 'wait_agent', success: true }, second]
+  assert.deepEqual(groupProgressUpdates(collaborationTimeline(events, undefined)), [first, second])
+})
+
+test('progress without an iteration preserves the known iteration of its group', async () => {
+  const { groupProgressUpdates } = await import('./agentTimelinePresentation')
+  const first = { type: 'progress', event_id: 'p1', content: 'Checking documents', iteration: 1 }
+  const legacy = { type: 'progress', event_id: 'p2', content: 'Reading documents' }
+  const second = { type: 'progress', event_id: 'p3', content: 'Summarizing results', iteration: 2 }
+  const grouped = groupProgressUpdates([first, legacy, second])
+
+  assert.equal(grouped.length, 2)
+  assert.equal(grouped[0].iteration, 1)
+  assert.deepEqual(grouped[0].progress_history, [first.content])
+  assert.equal(grouped[1], second)
+})
