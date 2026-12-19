@@ -11037,7 +11037,7 @@
         },
         "/knowledge/{id}/preview": {
             "get": {
-                "description": "返回知识条目关联的原始文件，Content-Type 根据文件类型设置，用于浏览器内嵌预览",
+                "description": "返回用于浏览器预览的知识文件，TXT 内容统一为 UTF-8，Content-Type 根据文件类型设置",
                 "consumes": [
                     "application/json"
                 ],
@@ -11107,7 +11107,7 @@
                         "required": true
                     },
                     {
-                        "description": "可选；不传则沿用上传时的处理配置",
+                        "description": "默认使用当前知识库配置和文档覆盖项，传 process_config 空对象可重置覆盖项",
                         "name": "body",
                         "in": "body",
                         "schema": {
@@ -15527,6 +15527,188 @@
                     },
                     {
                         "ApiKeyAuth": []
+                    }
+                ]
+            }
+        },
+        "/model-governance/policy": {
+            "get": {
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "Model governance"
+                ],
+                "summary": "Read workspace model budgets, prices and failover routes",
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "allOf": [
+                                {
+                                    "$ref": "#/definitions/internal_handler.DataResponse"
+                                },
+                                {
+                                    "type": "object",
+                                    "properties": {
+                                        "data": {
+                                            "$ref": "#/definitions/github_com_Tencent_WeKnora_internal_modelgov.Policy"
+                                        }
+                                    }
+                                }
+                            ]
+                        }
+                    },
+                    "403": {
+                        "description": "Forbidden",
+                        "schema": {
+                            "$ref": "#/definitions/github_com_Tencent_WeKnora_internal_errors.AppError"
+                        }
+                    }
+                },
+                "security": [
+                    {
+                        "Bearer": []
+                    }
+                ]
+            },
+            "put": {
+                "consumes": [
+                    "application/json"
+                ],
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "Model governance"
+                ],
+                "summary": "Replace workspace model policies at the supplied revision",
+                "parameters": [
+                    {
+                        "description": "Current tenant, revision and full policy",
+                        "name": "policy",
+                        "in": "body",
+                        "required": true,
+                        "schema": {
+                            "$ref": "#/definitions/github_com_Tencent_WeKnora_internal_modelgov.Policy"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "allOf": [
+                                {
+                                    "$ref": "#/definitions/internal_handler.DataResponse"
+                                },
+                                {
+                                    "type": "object",
+                                    "properties": {
+                                        "data": {
+                                            "$ref": "#/definitions/github_com_Tencent_WeKnora_internal_modelgov.Policy"
+                                        }
+                                    }
+                                }
+                            ]
+                        }
+                    },
+                    "400": {
+                        "description": "Bad Request",
+                        "schema": {
+                            "$ref": "#/definitions/github_com_Tencent_WeKnora_internal_errors.AppError"
+                        }
+                    },
+                    "403": {
+                        "description": "Forbidden",
+                        "schema": {
+                            "$ref": "#/definitions/github_com_Tencent_WeKnora_internal_errors.AppError"
+                        }
+                    },
+                    "409": {
+                        "description": "Conflict",
+                        "schema": {
+                            "$ref": "#/definitions/github_com_Tencent_WeKnora_internal_errors.AppError"
+                        }
+                    }
+                },
+                "security": [
+                    {
+                        "Bearer": []
+                    }
+                ]
+            }
+        },
+        "/model-governance/usage": {
+            "get": {
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "Model governance"
+                ],
+                "summary": "Workspace model usage, budget alerts and recent attempts",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "UTC date, inclusive",
+                        "name": "from",
+                        "in": "query"
+                    },
+                    {
+                        "type": "string",
+                        "description": "UTC date, exclusive",
+                        "name": "until",
+                        "in": "query"
+                    },
+                    {
+                        "type": "string",
+                        "description": "Group by model, kind, purpose, source, principal, agent, channel, task or kb",
+                        "name": "group",
+                        "in": "query"
+                    },
+                    {
+                        "type": "string",
+                        "description": "Model ID",
+                        "name": "model",
+                        "in": "query"
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "allOf": [
+                                {
+                                    "$ref": "#/definitions/internal_handler.DataResponse"
+                                },
+                                {
+                                    "type": "object",
+                                    "properties": {
+                                        "data": {
+                                            "$ref": "#/definitions/github_com_Tencent_WeKnora_internal_modelgov.Report"
+                                        }
+                                    }
+                                }
+                            ]
+                        }
+                    },
+                    "400": {
+                        "description": "Bad Request",
+                        "schema": {
+                            "$ref": "#/definitions/github_com_Tencent_WeKnora_internal_errors.AppError"
+                        }
+                    },
+                    "403": {
+                        "description": "Forbidden",
+                        "schema": {
+                            "$ref": "#/definitions/github_com_Tencent_WeKnora_internal_errors.AppError"
+                        }
+                    }
+                },
+                "security": [
+                    {
+                        "Bearer": []
                     }
                 ]
             }
@@ -21927,6 +22109,68 @@
                 ]
             }
         },
+        "/system/admin/model-usage": {
+            "get": {
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "Model governance"
+                ],
+                "summary": "Cross-workspace model totals without individual activity",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "UTC date, inclusive",
+                        "name": "from",
+                        "in": "query"
+                    },
+                    {
+                        "type": "string",
+                        "description": "UTC date, exclusive",
+                        "name": "until",
+                        "in": "query"
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "allOf": [
+                                {
+                                    "$ref": "#/definitions/internal_handler.DataResponse"
+                                },
+                                {
+                                    "type": "object",
+                                    "properties": {
+                                        "data": {
+                                            "$ref": "#/definitions/github_com_Tencent_WeKnora_internal_modelgov.Report"
+                                        }
+                                    }
+                                }
+                            ]
+                        }
+                    },
+                    "400": {
+                        "description": "Bad Request",
+                        "schema": {
+                            "$ref": "#/definitions/github_com_Tencent_WeKnora_internal_errors.AppError"
+                        }
+                    },
+                    "403": {
+                        "description": "Forbidden",
+                        "schema": {
+                            "$ref": "#/definitions/github_com_Tencent_WeKnora_internal_errors.AppError"
+                        }
+                    }
+                },
+                "security": [
+                    {
+                        "Bearer": []
+                    }
+                ]
+            }
+        },
         "/system/admin/promote": {
             "post": {
                 "description": "Grant system administrator privileges to a user (SystemAdmin only).\nIdempotent: re-promoting an existing system admin returns 200 with no DB write.\nIdentify the user by email (preferred for human operators) or user_id (UUID, for API clients).",
@@ -26624,6 +26868,10 @@
                 "name": {
                     "type": "string"
                 },
+                "output_format": {
+                    "description": "OutputFormat declares the reply contract the template content asks for.\n\"json\" means the template instructs the model to answer with a strict\nJSON object, so callers may request structured output (response_format)\nwithout changing what the template produces. Empty means free-form\ntext: structured output must never be forced onto such a template,\nbecause providers that validate response_format would hard-fail the\nrequest or trap the model into JSON-only replies.",
+                    "type": "string"
+                },
                 "user": {
                     "type": "string"
                 }
@@ -27529,6 +27777,369 @@
                 }
             }
         },
+        "github_com_Tencent_WeKnora_internal_modelgov.Balance": {
+            "type": "object",
+            "properties": {
+                "alert": {
+                    "type": "boolean"
+                },
+                "block": {
+                    "type": "boolean"
+                },
+                "limit": {
+                    "type": "integer"
+                },
+                "metric": {
+                    "type": "string"
+                },
+                "period": {
+                    "type": "string"
+                },
+                "scope": {
+                    "type": "string"
+                },
+                "target": {
+                    "type": "string"
+                },
+                "used": {
+                    "type": "integer"
+                },
+                "warn_percent": {
+                    "type": "integer"
+                }
+            }
+        },
+        "github_com_Tencent_WeKnora_internal_modelgov.Budget": {
+            "type": "object",
+            "properties": {
+                "block": {
+                    "type": "boolean"
+                },
+                "limit": {
+                    "type": "integer"
+                },
+                "metric": {
+                    "type": "string"
+                },
+                "period": {
+                    "type": "string"
+                },
+                "scope": {
+                    "type": "string"
+                },
+                "target": {
+                    "type": "string"
+                },
+                "warn_percent": {
+                    "type": "integer"
+                }
+            }
+        },
+        "github_com_Tencent_WeKnora_internal_modelgov.Circuit": {
+            "type": "object",
+            "properties": {
+                "failures": {
+                    "type": "integer"
+                },
+                "model_id": {
+                    "type": "string"
+                },
+                "until_ms": {
+                    "type": "integer"
+                }
+            }
+        },
+        "github_com_Tencent_WeKnora_internal_modelgov.Event": {
+            "type": "object",
+            "properties": {
+                "agent_id": {
+                    "type": "string"
+                },
+                "api_key_id": {
+                    "type": "string"
+                },
+                "attempt": {
+                    "type": "integer"
+                },
+                "audio_ms": {
+                    "type": "integer"
+                },
+                "automation_id": {
+                    "type": "string"
+                },
+                "cache_read": {
+                    "type": "integer"
+                },
+                "cache_write": {
+                    "type": "integer"
+                },
+                "call_id": {
+                    "type": "string"
+                },
+                "channel_id": {
+                    "type": "string"
+                },
+                "cost_micros": {
+                    "type": "integer"
+                },
+                "currency": {
+                    "type": "string"
+                },
+                "data_source_id": {
+                    "type": "string"
+                },
+                "day": {
+                    "type": "string"
+                },
+                "document_id": {
+                    "type": "string"
+                },
+                "duration_ms": {
+                    "type": "integer"
+                },
+                "id": {
+                    "type": "string"
+                },
+                "input_tokens": {
+                    "type": "integer"
+                },
+                "kb_id": {
+                    "type": "string"
+                },
+                "kind": {
+                    "type": "string"
+                },
+                "model_id": {
+                    "type": "string"
+                },
+                "model_name": {
+                    "type": "string"
+                },
+                "output_tokens": {
+                    "type": "integer"
+                },
+                "primary_id": {
+                    "type": "string"
+                },
+                "principal": {
+                    "type": "string"
+                },
+                "provider": {
+                    "type": "string"
+                },
+                "purpose": {
+                    "type": "string"
+                },
+                "quality": {
+                    "type": "string"
+                },
+                "reason": {
+                    "type": "string"
+                },
+                "reserved_micros": {
+                    "type": "integer"
+                },
+                "reserved_tokens": {
+                    "type": "integer"
+                },
+                "session_id": {
+                    "type": "string"
+                },
+                "source": {
+                    "type": "string"
+                },
+                "started_ms": {
+                    "type": "integer"
+                },
+                "status": {
+                    "type": "string"
+                },
+                "task_id": {
+                    "type": "string"
+                },
+                "tenant_id": {
+                    "type": "integer"
+                },
+                "total_tokens": {
+                    "type": "integer"
+                },
+                "trigger_reason": {
+                    "type": "string"
+                }
+            }
+        },
+        "github_com_Tencent_WeKnora_internal_modelgov.Policy": {
+            "type": "object",
+            "properties": {
+                "budgets": {
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/github_com_Tencent_WeKnora_internal_modelgov.Budget"
+                    }
+                },
+                "prices": {
+                    "type": "object",
+                    "additionalProperties": {
+                        "$ref": "#/definitions/github_com_Tencent_WeKnora_internal_modelgov.Price"
+                    }
+                },
+                "revision": {
+                    "type": "integer"
+                },
+                "routes": {
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/github_com_Tencent_WeKnora_internal_modelgov.Route"
+                    }
+                },
+                "tenant_id": {
+                    "type": "integer"
+                }
+            }
+        },
+        "github_com_Tencent_WeKnora_internal_modelgov.Price": {
+            "type": "object",
+            "properties": {
+                "cache_read": {
+                    "type": "number"
+                },
+                "cache_write": {
+                    "type": "number"
+                },
+                "currency": {
+                    "type": "string"
+                },
+                "input": {
+                    "type": "number"
+                },
+                "output": {
+                    "type": "number"
+                },
+                "per_call": {
+                    "type": "number"
+                }
+            }
+        },
+        "github_com_Tencent_WeKnora_internal_modelgov.Report": {
+            "type": "object",
+            "properties": {
+                "balances": {
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/github_com_Tencent_WeKnora_internal_modelgov.Balance"
+                    }
+                },
+                "circuits": {
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/github_com_Tencent_WeKnora_internal_modelgov.Circuit"
+                    }
+                },
+                "daily": {
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/github_com_Tencent_WeKnora_internal_modelgov.Totals"
+                    }
+                },
+                "from": {
+                    "type": "string"
+                },
+                "groups": {
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/github_com_Tencent_WeKnora_internal_modelgov.Totals"
+                    }
+                },
+                "recent": {
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/github_com_Tencent_WeKnora_internal_modelgov.Event"
+                    }
+                },
+                "tenant_id": {
+                    "type": "integer"
+                },
+                "until": {
+                    "type": "string"
+                }
+            }
+        },
+        "github_com_Tencent_WeKnora_internal_modelgov.Route": {
+            "type": "object",
+            "properties": {
+                "backups": {
+                    "type": "array",
+                    "items": {
+                        "type": "string"
+                    }
+                },
+                "cooldown": {
+                    "type": "integer"
+                },
+                "primary": {
+                    "type": "string"
+                },
+                "threshold": {
+                    "type": "integer"
+                },
+                "timeout": {
+                    "type": "integer"
+                }
+            }
+        },
+        "github_com_Tencent_WeKnora_internal_modelgov.Totals": {
+            "type": "object",
+            "properties": {
+                "audio_ms": {
+                    "type": "integer"
+                },
+                "blocked": {
+                    "type": "integer"
+                },
+                "cache_read": {
+                    "type": "integer"
+                },
+                "cache_write": {
+                    "type": "integer"
+                },
+                "calls": {
+                    "type": "integer"
+                },
+                "cost_micros": {
+                    "type": "integer"
+                },
+                "currency": {
+                    "type": "string"
+                },
+                "estimated": {
+                    "type": "integer"
+                },
+                "failed": {
+                    "type": "integer"
+                },
+                "fallbacks": {
+                    "type": "integer"
+                },
+                "input_tokens": {
+                    "type": "integer"
+                },
+                "key": {
+                    "type": "string"
+                },
+                "output_tokens": {
+                    "type": "integer"
+                },
+                "pending": {
+                    "type": "integer"
+                },
+                "total_tokens": {
+                    "type": "integer"
+                },
+                "unknown": {
+                    "type": "integer"
+                }
+            }
+        },
         "github_com_Tencent_WeKnora_internal_models.ModelCost": {
             "type": "object",
             "properties": {
@@ -27934,6 +28545,26 @@
                 }
             }
         },
+        "github_com_Tencent_WeKnora_internal_types.ASRConfigOverride": {
+            "type": "object",
+            "properties": {
+                "enabled": {
+                    "description": "Enabled turns speech transcription on. Also send asr_model_id.",
+                    "type": "boolean",
+                    "x-agent": "asr_enabled"
+                },
+                "language": {
+                    "description": "Language is an optional hint for transcription, such as zh or en.",
+                    "type": "string",
+                    "x-agent": "asr_language"
+                },
+                "model_id": {
+                    "description": "Model that transcribes audio. model.list returns the ids.",
+                    "type": "string",
+                    "x-agent": "asr_model_id"
+                }
+            }
+        },
         "github_com_Tencent_WeKnora_internal_types.AdminCreateUserRequest": {
             "type": "object",
             "required": [
@@ -28002,6 +28633,10 @@
                 },
                 "reasoning_signature": {
                     "description": "ReasoningSignature / ReasoningMetadata are the provider artifacts that\nmust accompany ReasoningContent on replay (Anthropic signatures,\nOpenAI Responses encrypted reasoning items).",
+                    "type": "string"
+                },
+                "replay_model_key": {
+                    "description": "ReplayModelKey binds signed assistant state to the backup model and endpoint.",
                     "type": "string"
                 },
                 "thought": {
@@ -29493,7 +30128,7 @@
                     "x-agent": true
                 },
                 "parser_engine_rules": {
-                    "description": "ParserEngineRules configures which parser engine to use for each file type.\nWhen empty, DefaultParserEngine is used (builtin/simple routing, except\ntypes that only a specific engine can parse: ppt/pptx fall back to\nmarkitdown). A linked anydoc binding is preferred for every type it\nconverts.",
+                    "description": "ParserEngineRules configures which parser engine to use for each file type.\nAn empty list selects the default engine.",
                     "type": "array",
                     "items": {
                         "$ref": "#/definitions/github_com_Tencent_WeKnora_internal_types.ParserEngineRule"
@@ -29530,7 +30165,7 @@
                     "x-agent-max-bytes": "4000"
                 },
                 "token_limit": {
-                    "description": "TokenLimit inherits the knowledge base budget when nil and disables it when zero.",
+                    "description": "TokenLimit caps chunk size in approximate tokens. 0 uses ChunkSize as a character count.",
                     "type": "integer",
                     "maximum": 100000,
                     "minimum": 0,
@@ -30465,6 +31100,51 @@
             }
         },
         "github_com_Tencent_WeKnora_internal_types.ExtractConfig": {
+            "type": "object",
+            "properties": {
+                "custom_instructions": {
+                    "description": "CustomInstructions adds domain guidance. The graph output format stays fixed.",
+                    "type": "string",
+                    "x-agent": "extract_instructions",
+                    "x-agent-detail": true,
+                    "x-agent-max-bytes": "4000"
+                },
+                "enabled": {
+                    "description": "Enabled turns graph extraction on. Node and relation types are edited in the knowledge base editor.",
+                    "type": "boolean",
+                    "x-agent": "extract_enabled"
+                },
+                "nodes": {
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/github_com_Tencent_WeKnora_internal_types.GraphNode"
+                    }
+                },
+                "relations": {
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/github_com_Tencent_WeKnora_internal_types.GraphRelation"
+                    }
+                },
+                "tags": {
+                    "description": "Tags are the entity labels extraction may use.",
+                    "type": "array",
+                    "items": {
+                        "type": "string"
+                    },
+                    "x-agent": "extract_tags",
+                    "x-agent-maximum": "50"
+                },
+                "text": {
+                    "description": "Text is the extraction prompt. Required when extraction is on and no text is saved yet.",
+                    "type": "string",
+                    "x-agent": "extract_text",
+                    "x-agent-detail": true,
+                    "x-agent-max-bytes": "8000"
+                }
+            }
+        },
+        "github_com_Tencent_WeKnora_internal_types.ExtractConfigOverride": {
             "type": "object",
             "properties": {
                 "custom_instructions": {
@@ -32895,7 +33575,7 @@
             "type": "object",
             "properties": {
                 "asr_config": {
-                    "$ref": "#/definitions/github_com_Tencent_WeKnora_internal_types.ASRConfig"
+                    "$ref": "#/definitions/github_com_Tencent_WeKnora_internal_types.ASRConfigOverride"
                 },
                 "chunking_config": {
                     "$ref": "#/definitions/github_com_Tencent_WeKnora_internal_types.ChunkingConfigOverride"
@@ -32904,7 +33584,7 @@
                     "type": "boolean"
                 },
                 "extract_config": {
-                    "$ref": "#/definitions/github_com_Tencent_WeKnora_internal_types.ExtractConfig"
+                    "$ref": "#/definitions/github_com_Tencent_WeKnora_internal_types.ExtractConfigOverride"
                 },
                 "graph_enabled": {
                     "type": "boolean"
@@ -32952,14 +33632,14 @@
                     }
                 },
                 "question_generation_config": {
-                    "$ref": "#/definitions/github_com_Tencent_WeKnora_internal_types.QuestionGenerationConfig"
+                    "$ref": "#/definitions/github_com_Tencent_WeKnora_internal_types.QuestionGenerationConfigOverride"
                 },
                 "summary_enabled": {
                     "description": "SummaryEnabled defaults to true when omitted for backward compatibility.",
                     "type": "boolean"
                 },
                 "vlm_config": {
-                    "$ref": "#/definitions/github_com_Tencent_WeKnora_internal_types.VLMConfig"
+                    "$ref": "#/definitions/github_com_Tencent_WeKnora_internal_types.VLMConfigOverride"
                 }
             }
         },
@@ -35370,6 +36050,35 @@
             ]
         },
         "github_com_Tencent_WeKnora_internal_types.QuestionGenerationConfig": {
+            "type": "object",
+            "properties": {
+                "custom_instructions": {
+                    "description": "CustomInstructions describes who the questions are for. The question format stays fixed.",
+                    "type": "string",
+                    "x-agent": "question_instructions",
+                    "x-agent-detail": true,
+                    "x-agent-max-bytes": "4000"
+                },
+                "enabled": {
+                    "description": "Enabled turns question generation on. Generated questions are indexed beside the chunk.",
+                    "type": "boolean",
+                    "x-agent": "question_generation_enabled"
+                },
+                "model_id": {
+                    "description": "ModelID selects a chat model for questions. Empty inherits the summary model.",
+                    "type": "string",
+                    "x-agent": "question_model_id"
+                },
+                "question_count": {
+                    "description": "QuestionCount is how many questions to write per chunk, from 1 to 10.",
+                    "type": "integer",
+                    "maximum": 10,
+                    "minimum": 1,
+                    "x-agent": "question_count"
+                }
+            }
+        },
+        "github_com_Tencent_WeKnora_internal_types.QuestionGenerationConfigOverride": {
             "type": "object",
             "properties": {
                 "custom_instructions": {
@@ -38263,6 +38972,46 @@
                 }
             }
         },
+        "github_com_Tencent_WeKnora_internal_types.VLMConfigOverride": {
+            "type": "object",
+            "properties": {
+                "api_key": {
+                    "type": "string"
+                },
+                "base_url": {
+                    "type": "string"
+                },
+                "custom_instructions": {
+                    "description": "CustomInstructions adds image-reading guidance. The OCR and Markdown format stay fixed.",
+                    "type": "string",
+                    "x-agent": "vlm_instructions",
+                    "x-agent-detail": true,
+                    "x-agent-max-bytes": "4000"
+                },
+                "description_language": {
+                    "description": "DescriptionLanguage is the language of generated image captions. Empty follows the document language.",
+                    "type": "string",
+                    "x-agent": "vlm_language"
+                },
+                "enabled": {
+                    "description": "Enabled turns image captions on. Also send vlm_model_id.",
+                    "type": "boolean",
+                    "x-agent": "vlm_enabled"
+                },
+                "interface_type": {
+                    "type": "string"
+                },
+                "model_id": {
+                    "description": "Model that writes image captions. model.list returns the ids.",
+                    "type": "string",
+                    "x-agent": "vlm_model_id"
+                },
+                "model_name": {
+                    "description": "Legacy inline connections are replaced as a unit.",
+                    "type": "string"
+                }
+            }
+        },
         "github_com_Tencent_WeKnora_internal_types.VectorStoreFieldInfo": {
             "type": "object",
             "properties": {
@@ -39196,6 +39945,16 @@
                     "description": "Full markdown content",
                     "type": "string"
                 },
+                "contribution_version": {
+                    "description": "Incremented atomically with the affected source sections. Once a hub,\nkeep using source updates even when it shrinks below the threshold.",
+                    "type": "integer"
+                },
+                "contributions": {
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/github_com_Tencent_WeKnora_internal_types.WikiPageContribution"
+                    }
+                },
                 "created_at": {
                     "description": "Creation time",
                     "type": "string"
@@ -39311,6 +40070,20 @@
                 }
             }
         },
+        "github_com_Tencent_WeKnora_internal_types.WikiPageContribution": {
+            "type": "object",
+            "properties": {
+                "content": {
+                    "type": "string"
+                },
+                "knowledge_id": {
+                    "type": "string"
+                },
+                "title": {
+                    "type": "string"
+                }
+            }
+        },
         "github_com_Tencent_WeKnora_internal_types.WikiPageDetail": {
             "type": "object",
             "properties": {
@@ -39338,6 +40111,16 @@
                 "content": {
                     "description": "Full markdown content",
                     "type": "string"
+                },
+                "contribution_version": {
+                    "description": "Incremented atomically with the affected source sections. Once a hub,\nkeep using source updates even when it shrinks below the threshold.",
+                    "type": "integer"
+                },
+                "contributions": {
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/github_com_Tencent_WeKnora_internal_types.WikiPageContribution"
+                    }
                 },
                 "created_at": {
                     "description": "Creation time",
@@ -43068,7 +43851,7 @@
             "type": "object",
             "properties": {
                 "process_config": {
-                    "description": "ProcessConfig overrides the processing options stored at upload time.",
+                    "description": "ProcessConfig replaces document overrides. An empty object resets to current knowledge base settings.",
                     "allOf": [
                         {
                             "$ref": "#/definitions/github_com_Tencent_WeKnora_internal_types.KnowledgeProcessOverrides"

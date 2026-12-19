@@ -300,6 +300,7 @@ func (a *StreamAssembler) Fail(ch chan<- types.StreamResponse, err error) {
 	a.Finish(ch)
 	a.emit(ch, types.StreamResponse{
 		ResponseType: types.ResponseTypeError,
+		StreamCause:  err,
 		Content:      err.Error(),
 		Done:         true,
 		ToolCalls:    a.OrderedToolCalls(),

@@ -967,6 +967,7 @@ export default {
       "filterEntity": "实体",
       "filterSummary": "摘要",
       "filterSynthesis": "综合",
+      "sources": "来源文档",
       "version": "v{ver}",
       "viewInGraph": "在图谱中查看"
     }

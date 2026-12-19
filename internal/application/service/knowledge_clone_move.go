@@ -472,7 +472,9 @@ func (s *knowledgeService) CloneChunk(ctx context.Context, src, dst *types.Knowl
 	if err != nil {
 		return err
 	}
-	embeddingModel, err := s.modelService.GetEmbeddingModel(ctx, dst.EmbeddingModelID)
+	embeddingModel, err := getEmbeddingModelForTenant(
+		ctx, s.modelService, dst.EmbeddingModelID, dst.TenantID,
+	)
 	if err != nil {
 		return err
 	}
@@ -815,7 +817,9 @@ func (s *knowledgeService) cloneFAQKnowledgeBase(
 	}
 
 	// Get embedding model
-	embeddingModel, err := s.modelService.GetEmbeddingModel(ctx, dstKB.EmbeddingModelID)
+	embeddingModel, err := getEmbeddingModelForTenant(
+		ctx, s.modelService, dstKB.EmbeddingModelID, dstKB.TenantID,
+	)
 	if err != nil {
 		logger.Errorf(ctx, "Failed to get embedding model: %v", err)
 		handleError(progress, err, "Failed to get embedding model")
@@ -969,7 +973,7 @@ func (s *knowledgeService) cloneFAQKnowledgeBase(
 
 		// Index in vector store using existing method
 		// This will index standard question + similar questions based on FAQConfig
-		if err := s.indexFAQChunks(ctx, dstKB, dstKnowledge, newChunks, embeddingModel, false, false); err != nil {
+		if err := s.indexFAQChunks(ctx, dstKB, dstKnowledge, newChunks, embeddingModel, faqIndexClone); err != nil {
 			logger.Errorf(ctx, "Failed to index FAQ chunks: %v", err)
 			handleError(progress, err, "Failed to index FAQ entries")
 			return err
@@ -1558,7 +1562,9 @@ func (s *knowledgeService) moveKnowledgeReuseVectors(
 		if err != nil {
 			return err
 		}
-		model, err := s.modelService.GetEmbeddingModel(ctx, knowledge.EmbeddingModelID)
+		model, err := getEmbeddingModelForTenant(
+			ctx, s.modelService, knowledge.EmbeddingModelID, knowledge.TenantID,
+		)
 		if err != nil {
 			return err
 		}

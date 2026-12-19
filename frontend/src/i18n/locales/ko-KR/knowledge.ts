@@ -1388,7 +1388,8 @@ export default {
     titleReparse: '재파싱 확인',
     confirmReparse: '확인 후 재파싱',
     reparseSource: '재파싱할 문서',
-    reparseHint: '이전 파싱 설정을 사용하며 여기서 조정할 수 있습니다',
+    reparseHint: '현재 지식 베이스 설정에 이 문서의 개별 설정을 적용합니다.',
+    resetToKb: '지식 베이스 설정으로 재설정',
     generateWiki: '이번 재파싱에서 Wiki 생성',
     manualCharCount: '{count}자',
     pdfForceScanned: {

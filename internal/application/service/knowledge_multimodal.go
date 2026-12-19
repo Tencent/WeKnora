@@ -274,6 +274,9 @@ func (s *knowledgeService) enqueueImageMultimodalTasks(
 	}
 	enqueued := 0
 	for _, op := range ops {
+		if ctx.Err() != nil {
+			break // Release slots without an owner below.
+		}
 		task := asynq.NewTask(types.TypeImageMultimodal, op.Payload,
 			asynq.Queue(types.QueueMultimodal), asynq.MaxRetry(3), asynq.Timeout(30*time.Minute))
 		if _, err := s.task.Enqueue(task); err != nil {

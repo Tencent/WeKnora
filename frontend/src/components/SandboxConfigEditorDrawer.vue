@@ -73,6 +73,8 @@
       </t-alert>
       <t-alert v-else-if="conflict.code === 'skill_snapshot_blocks_template'" theme="warning"
         :message="$t('settings.sandbox.templateLockedBySkills')" />
+      <t-alert v-else-if="conflict.code === 'skill_snapshot_blocks_network'" theme="warning"
+        :message="$t('settings.sandbox.networkLockedBySkills')" />
       <t-alert v-else theme="warning" :message="$t('settings.sandbox.unverifiableBlocked')">
         <template #description>
           <p>{{ $t('settings.sandbox.unverifiableSaveHint') }}</p>

@@ -181,15 +181,14 @@ func (c *Client) planThinking(opts *api.Options) thinkingPlan {
 	return plan
 }
 
-// BuildRequestBody is the golden-test entry point.
-func (c *Client) BuildRequestBody(messages []api.Message, opts *api.Options, stream bool) (map[string]any, error) {
-	s := c.cfg.Settings
-	body := map[string]any{"model": c.cfg.Endpoint.Model}
-	if stream {
-		body["stream"] = true
-	}
-	plan := c.planThinking(opts)
+// OutputLimit returns the max_tokens sent to the provider, including
+// any extra room required by an explicit thinking budget.
+func (c *Client) OutputLimit(opts *api.Options) int {
+	return c.outputLimit(opts, c.planThinking(opts))
+}
 
+func (c *Client) outputLimit(opts *api.Options, plan thinkingPlan) int {
+	s := c.cfg.Settings
 	maxTokens := opts.CompletionBudget()
 	if maxTokens <= 0 {
 		maxTokens = s.DefaultMaxTokens
@@ -202,7 +201,19 @@ func (c *Client) BuildRequestBody(messages []api.Message, opts *api.Options, str
 		// budget on top of the thinking budget.
 		maxTokens = plan.budget + max(maxTokens, 1024)
 	}
-	body["max_tokens"] = maxTokens
+	return maxTokens
+}
+
+// BuildRequestBody is the golden-test entry point.
+func (c *Client) BuildRequestBody(messages []api.Message, opts *api.Options, stream bool) (map[string]any, error) {
+	s := c.cfg.Settings
+	body := map[string]any{"model": c.cfg.Endpoint.Model}
+	if stream {
+		body["stream"] = true
+	}
+	plan := c.planThinking(opts)
+
+	body["max_tokens"] = c.outputLimit(opts, plan)
 
 	if opts != nil {
 		acceptsTemperature := s.SupportsTemperature && (!plan.enabled || s.TemperatureWithThinking)

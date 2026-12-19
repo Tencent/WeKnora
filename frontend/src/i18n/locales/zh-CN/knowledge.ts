@@ -1388,7 +1388,8 @@ export default {
     titleReparse: '重新解析确认',
     confirmReparse: '确认并重新解析',
     reparseSource: '待重新解析文档',
-    reparseHint: '将沿用上次解析的配置，可在此调整',
+    reparseHint: '默认跟随知识库当前设置，保留此文档的单独设置。',
+    resetToKb: '恢复为知识库设置',
     generateWiki: '本次生成 Wiki',
     manualCharCount: '{count} 个字符',
     pdfForceScanned: {

@@ -170,7 +170,8 @@ func (s *knowledgeService) createKnowledgeFromFile(ctx context.Context,
 		folderPath = types.NormalizeKnowledgeFolderPath(safeFolderPath)
 	}
 
-	eff, err := resolveFileImportProcessConfig(ctx, kb, getFileType(safeFilename), processOverrides, enableMultimodel)
+	processOverrides = withMultimodalFlag(processOverrides, enableMultimodel)
+	eff, err := resolveFileImportProcessConfig(ctx, kb, getFileType(safeFilename), processOverrides)
 	if err != nil {
 		return nil, err
 	}
@@ -466,6 +467,7 @@ func (s *knowledgeService) createKnowledgeFromURL(ctx context.Context,
 		KnowledgeID:              knowledge.ID,
 		KnowledgeBaseID:          kbID,
 		URL:                      url,
+		MultimodalFromDocument:   true,
 		EnableMultimodel:         enableMultimodelValue,
 		EnableQuestionGeneration: enableQuestionGeneration,
 		QuestionCount:            questionCount,
@@ -668,7 +670,8 @@ func (s *knowledgeService) createKnowledgeFromFileURLWithReplacement(
 		knowledge.Title = displayName
 	}
 
-	eff, err := resolveFileImportProcessConfig(ctx, kb, fileType, processOverrides, enableMultimodel)
+	processOverrides = withMultimodalFlag(processOverrides, enableMultimodel)
+	eff, err := resolveFileImportProcessConfig(ctx, kb, fileType, processOverrides)
 	if err != nil {
 		return nil, err
 	}
@@ -703,6 +706,7 @@ func (s *knowledgeService) createKnowledgeFromFileURLWithReplacement(
 		KnowledgeID:              knowledge.ID,
 		KnowledgeBaseID:          kbID,
 		FileURL:                  fileURL,
+		MultimodalFromDocument:   true,
 		FileName:                 fileName,
 		FileType:                 fileType,
 		EnableMultimodel:         enableMultimodelValue,
