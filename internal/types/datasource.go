@@ -308,6 +308,24 @@ type Resource struct {
 	Metadata map[string]interface{} `json:"metadata,omitempty"`
 }
 
+// ResourceError describes why one user-supplied document reference could not
+// be resolved into a selectable resource. Code is a stable identifier the
+// frontend localises; Message is a plain fallback for clients without i18n.
+type ResourceError struct {
+	Code    string `json:"code"`
+	Message string `json:"message"`
+}
+
+// ResolvedResource is the outcome of resolving one user-supplied reference (a
+// document URL or raw token) into a selectable resource. Exactly one of
+// Resource and Error is set; Ref echoes the input so a partially resolved
+// batch can report per-reference results.
+type ResolvedResource struct {
+	Ref      string         `json:"ref"`
+	Resource *Resource      `json:"resource,omitempty"`
+	Error    *ResourceError `json:"error,omitempty"`
+}
+
 // FetchedItem represents a single document/content item fetched from external source
 type FetchedItem struct {
 	// RetryOnFailure requires streaming ingestion to reject recorded failures

@@ -12,6 +12,8 @@ import {
   listResources,
   listResourcePage,
   resolveResourceAncestors,
+  resolveDataSourceResources,
+  type ResolvedResourceItem,
   deleteDataSource,
   putDataSourceCredentials,
   deleteDataSourceCredentials,
@@ -282,6 +284,33 @@ const driveFolderToken = ref('')
 const driveFolderTokenError = ref('')
 const driveRootLoaded = ref(false)
 const isDriveConnector = (type: string) => type === 'feishu_drive' || type === 'lark_drive'
+// Feishu/Lark wiki connectors accept document links: any node authorised to
+// the app directly (as a document collaborator) can be synced without adding
+// the app to the node's wiki space. See 节点授权接入设计.
+const isWikiConnector = (type: string) => type === 'feishu' || type === 'lark'
+const MAX_RESOLVE_REFS_PER_REQUEST = 20
+// Feishu/Lark wiki sources can be reached in two ways:
+//   - link:  paste a wiki node link after granting the app access to that
+//            document as a collaborator (no wiki space membership required)
+//   - space: browse the wiki spaces the app has joined and pick nodes
+// The user picks one first so the picker never opens by listing spaces (which
+// would immediately show a "no wiki space" warning for link-only setups).
+type WikiAccessMode = 'link' | 'space'
+const wikiAccessMode = ref<WikiAccessMode | ''>('')
+// Whether the initial space listing has run in this drawer session. Link-mode
+// never triggers it on its own; space-mode does once.
+const resourcesLoadedOnce = ref(false)
+const resolveLinkInput = ref('')
+const resolvingLinks = ref(false)
+const linkResolveErrors = ref<{ ref: string; message: string }[]>([])
+
+function setWikiAccessMode(mode: WikiAccessMode) {
+  if (wikiAccessMode.value === mode) return
+  wikiAccessMode.value = mode
+  if (mode === 'space' && !resourcesLoadedOnce.value && !loadingResources.value) {
+    void loadResources()
+  }
+}
 const isGitLabConnector = (type: string) => type === 'gitlab'
 // Feishu/Lark wiki + Drive connectors share the docx parse-mode setting.
 const isFeishuFamilyConnector = (type: string) =>
@@ -476,6 +505,51 @@ function classifyDriveLoadError(e: any): string {
     return t('datasource.drive.loadNotFoundHint')
   }
   return raw || t('datasource.resourceLoadFailed')
+}
+
+// resolveDocumentLinks parses pasted Feishu/Lark document links (or tokens)
+// into selectable root resources and selects them. This is how a node
+// authorised to the app directly (as a document collaborator) is reached
+// without the app being a member of its wiki space. Refs are sent in chunks of
+// at most 20 because get_node is paced on the shared Feishu request budget.
+async function resolveDocumentLinks() {
+  const refs = resolveLinkInput.value.split(/\s+/).map(s => s.trim()).filter(Boolean)
+  if (refs.length === 0 || resolvingLinks.value) return
+  const dsId = await ensureTempDataSource()
+  if (!dsId) return
+  resolvingLinks.value = true
+  const errors: { ref: string; message: string }[] = []
+  try {
+    for (let i = 0; i < refs.length; i += MAX_RESOLVE_REFS_PER_REQUEST) {
+      const chunk = refs.slice(i, i + MAX_RESOLVE_REFS_PER_REQUEST)
+      const res: any = await resolveDataSourceResources(dsId, chunk)
+      const items: ResolvedResourceItem[] = res?.items || res?.data?.items || []
+      for (const item of items) {
+        if (item?.resource) {
+          const r = item.resource
+          if (!resources.value.some(x => x.external_id === r.external_id)) {
+            resources.value = [...resources.value, r]
+          }
+          const cover = new Set(selectedResourceIds.value)
+          checkResource(r.external_id, cover)
+          selectedResourceIds.value = [...cover]
+        } else if (item?.error) {
+          errors.push({ ref: item.ref || '', message: localizeResolveError(item.error) })
+        }
+      }
+    }
+    if (errors.length === 0) resolveLinkInput.value = ''
+  } catch (e: any) {
+    MessagePlugin.error(e?.message || e?.error || t('datasource.resolveLinks.failed'))
+  } finally {
+    resolvingLinks.value = false
+    linkResolveErrors.value = errors
+  }
+}
+
+function localizeResolveError(err: { code?: string; message?: string }): string {
+  const fallback = err?.message || t('datasource.resolveLinks.err_feishu_resolve_failed')
+  return err?.code ? t(`datasource.resolveLinks.err_${err.code}`, fallback) : fallback
 }
 
 // Shared children/parent indexes — used by tree rendering and selection logic
@@ -1028,6 +1102,8 @@ watch(visible, (v) => {
   loadedChildrenIds.value = new Set()
   loadingChildrenIds.value = new Set()
   treeFullyLoaded.value = false
+  wikiAccessMode.value = ''
+  resourcesLoadedOnce.value = false
   unavailableResourceIds.value = []
   refreshedSyncDeletedItems.value = []
   wecomBeforeReplace = undefined
@@ -1345,7 +1421,20 @@ async function loadResources() {
     if (!dsId) return
 
     const res = await listResources(dsId)
-    resources.value = res?.data || res || []
+    const fetchedResources: Resource[] = res?.data || res || []
+    if (isWikiConnector(form.value.type)) {
+      // Keep roots parsed from pasted links when the space listing (re)loads,
+      // so switching from 链接方式 to 空间方式 never drops a fresh selection
+      // that the server does not know about yet.
+      const fetchedIds = new Set(fetchedResources.map(r => r.external_id))
+      const linkRoots = resources.value.filter(
+        r => !r.parent_id && r.type !== 'wiki_space' && !fetchedIds.has(r.external_id),
+      )
+      resources.value = [...fetchedResources, ...linkRoots]
+    } else {
+      resources.value = fetchedResources
+    }
+    resourcesLoadedOnce.value = true
     // Any parent that already arrived with children (connectors returning the
     // full tree, e.g. Notion) needs no further lazy fetch.
     const parentsWithChildren = new Set<string>()
@@ -1604,6 +1693,31 @@ async function nextStep() {
     MessagePlugin.warning(t('datasource.seafile.selectionRequired'))
     return
   }
+  if (step.value === 2 && isWikiConnector(form.value.type)) {
+    if (!wikiAccessMode.value) {
+      MessagePlugin.warning(t('datasource.wikiAccessMode.required'))
+      return
+    }
+    // A Feishu/Lark wiki sync always needs at least one root id (space or
+    // node); submitting with none only fails later at sync time with a
+    // backend error. If the user pasted a link and pressed Next without
+    // clicking "Parse and add", parse it now instead of rejecting.
+    if (
+      wikiAccessMode.value === 'link' &&
+      selectedResourceIds.value.length === 0 &&
+      resolveLinkInput.value.trim()
+    ) {
+      await resolveDocumentLinks()
+    }
+    if (selectedResourceIds.value.length === 0) {
+      MessagePlugin.warning(t(
+        wikiAccessMode.value === 'link'
+          ? 'datasource.resolveLinks.selectionRequired'
+          : 'datasource.wikiAccessMode.spaceSelectionRequired',
+      ))
+      return
+    }
+  }
   if (step.value === 2 && form.value.type === 'nextcloud' && selectedResourceIds.value.length === 0) {
     MessagePlugin.warning(t('datasource.nextcloud.selectionRequired'))
     return
@@ -1628,6 +1742,22 @@ async function nextStep() {
     if (form.value.type === 'wecom_drive') {
       void loadWecom()
       return
+    }
+    if (isWikiConnector(form.value.type)) {
+      // Do not list wiki spaces before the user picks an access mode: an app
+      // that only holds document-collaborator grants would otherwise land on
+      // a "no wiki space" warning right away.
+      if (isEdit.value) {
+        if (!resourcesLoadedOnce.value && !loadingResources.value) {
+          void loadResources().then(() => {
+            if (!wikiAccessMode.value && resourcesLoadedOnce.value) {
+              wikiAccessMode.value = resources.value.some(r => r.type === 'wiki_space') ? 'space' : 'link'
+            }
+          })
+        }
+      } else if (wikiAccessMode.value === 'space' && !resourcesLoadedOnce.value) {
+        void loadResources()
+      }      return
     }
     loadResources()
   }
@@ -2382,7 +2512,58 @@ const drawerConfirmText = computed(() => {
       </template>
       <template v-else>
       <h4 class="setting-drawer__section-title">{{ t('datasource.step.resources') }}</h4>
-      <p class="ds-resource-hint">{{ t('datasource.resourceHint') }}</p>
+      <p
+        v-if="!isWikiConnector(form.type) || wikiAccessMode"
+        class="ds-resource-hint"
+      >
+        {{ isWikiConnector(form.type)
+          ? t(wikiAccessMode === 'link'
+            ? 'datasource.wikiAccessMode.resourceHintLink'
+            : 'datasource.wikiAccessMode.resourceHintSpace')
+          : t('datasource.resourceHint') }}
+      </p>
+
+      <!-- Feishu/Lark wiki access mode chooser: link-first vs space-first.
+           Picking one only then reveals (and, for space mode, loads) the
+           matching entry so a link-only app is not greeted with a "not a
+           member of any wiki space" warning on arrival. -->
+      <div v-if="isWikiConnector(form.type)" class="wiki-access-mode">
+        <p class="wiki-access-mode__label">{{ t('datasource.wikiAccessMode.label') }}</p>
+        <div
+          class="wiki-access-mode__options"
+          role="radiogroup"
+          :aria-label="t('datasource.wikiAccessMode.label')"
+        >
+          <button
+            type="button"
+            class="wiki-access-mode__card"
+            :class="{ 'is-active': wikiAccessMode === 'link' }"
+            role="radio"
+            :aria-checked="wikiAccessMode === 'link'"
+            @click="setWikiAccessMode('link')"
+          >
+            <span class="wiki-access-mode__card-title">
+              <t-icon name="link" size="16px" />
+              {{ t('datasource.wikiAccessMode.linkTitle') }}
+            </span>
+            <span class="wiki-access-mode__card-desc">{{ t('datasource.wikiAccessMode.linkDesc') }}</span>
+          </button>
+          <button
+            type="button"
+            class="wiki-access-mode__card"
+            :class="{ 'is-active': wikiAccessMode === 'space' }"
+            role="radio"
+            :aria-checked="wikiAccessMode === 'space'"
+            @click="setWikiAccessMode('space')"
+          >
+            <span class="wiki-access-mode__card-title">
+              <t-icon name="root-list" size="16px" />
+              {{ t('datasource.wikiAccessMode.spaceTitle') }}
+            </span>
+            <span class="wiki-access-mode__card-desc">{{ t('datasource.wikiAccessMode.spaceDesc') }}</span>
+          </button>
+        </div>
+      </div>
 
       <!-- Drive (云盘) root input: shown alongside the tree (not as a switch).
            The user supplies a folder_token (or a Drive folder URL) and clicks
@@ -2409,6 +2590,49 @@ const drawerConfirmText = computed(() => {
             {{ t('datasource.drive.load') }}
           </t-button>
         </div>
+      </div>
+
+      <!-- Feishu/Lark wiki document-link entry: sync a document authorised to
+           the app directly (as a document collaborator) and its sub-documents,
+           without the app joining the wiki space. -->
+      <div
+        v-if="isWikiConnector(form.type) && wikiAccessMode === 'link'"
+        class="resolve-links-input"
+      >
+        <label class="resolve-links-input__label">
+          {{ t('datasource.resolveLinks.label') }}
+          <t-tooltip :content="t('datasource.resolveLinks.hint')" placement="top">
+            <t-icon name="help-circle" class="drive-folder-input__help" />
+          </t-tooltip>
+        </label>
+        <div class="resolve-links-input__row">
+          <t-textarea
+            v-model="resolveLinkInput"
+            :placeholder="t('datasource.resolveLinks.placeholder')"
+            :autosize="{ minRows: 2, maxRows: 4 }"
+            :disabled="resolvingLinks"
+            @keydown.ctrl.enter="resolveDocumentLinks"
+          />
+          <t-button
+            theme="primary"
+            :loading="resolvingLinks"
+            :disabled="!resolveLinkInput.trim()"
+            @click="resolveDocumentLinks"
+          >
+            {{ t('datasource.resolveLinks.add') }}
+          </t-button>
+        </div>
+        <ul v-if="linkResolveErrors.length" class="resolve-links-input__errors">
+          <li v-for="(err, idx) in linkResolveErrors" :key="`${err.ref}:${idx}`">
+            <code>{{ err.ref }}</code> {{ err.message }}
+          </li>
+        </ul>
+        <p
+          v-if="resources.length === 0 && unavailableResources.length === 0 && !loadingResources"
+          class="resolve-links-input__hint"
+        >
+          {{ t('datasource.resolveLinks.emptyHint') }}
+        </p>
       </div>
 
       <!-- Drive placeholder before the first load: the tree cannot render until
@@ -2564,9 +2788,12 @@ const drawerConfirmText = computed(() => {
           </template>
         </div>
       </div>
-      <div v-else class="ds-resource-empty">
+      <div
+        v-else-if="!isWikiConnector(form.type) || wikiAccessMode === 'space'"
+        class="ds-resource-empty"
+      >
         <t-icon name="info-circle" size="32px" style="color: var(--td-warning-color); margin-bottom: 8px;" />
-        <p class="ds-empty-title">{{ t('datasource.noResources') }}</p>
+        <p class="ds-empty-title">{{ t(`datasource.noResources_${form.type}`, t('datasource.noResources')) }}</p>
         <p class="ds-empty-desc">{{ t(`datasource.noResourcesDesc_${form.type}`, t('datasource.noResourcesDesc')) }}</p>
         <div class="ds-guide-steps">
           <div class="ds-guide-step">
@@ -3252,6 +3479,116 @@ const drawerConfirmText = computed(() => {
 .wecom-selected__row {
   padding: 4px 8px;
 }
+
+/* Feishu/Lark wiki access-mode chooser (link vs space). */
+.wiki-access-mode {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.wiki-access-mode__label {
+  margin: 0;
+  font-size: var(--app-text-sm);
+  color: var(--td-text-color-placeholder);
+}
+
+.wiki-access-mode__options {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(180px, 1fr));
+  gap: 8px;
+}
+
+.wiki-access-mode__card {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 4px;
+  padding: 10px 12px;
+  border: 1px solid var(--td-border-level-1-color);
+  border-radius: var(--app-radius-sm);
+  background: var(--td-bg-color-container);
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+  transition: border-color var(--app-motion-fast) ease, background var(--app-motion-fast) ease, box-shadow var(--app-motion-fast) ease;
+}
+
+.wiki-access-mode__card:hover {
+  border-color: var(--td-brand-color);
+}
+
+.wiki-access-mode__card:focus-visible {
+  outline: 2px solid var(--td-brand-color);
+  outline-offset: 1px;
+}
+
+.wiki-access-mode__card.is-active {
+  border-color: var(--td-brand-color);
+  background: var(--td-brand-color-light);
+  box-shadow: 0 0 0 1px var(--td-brand-color) inset;
+}
+
+.wiki-access-mode__card-title {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: var(--app-text-md);
+  font-weight: 500;
+  color: var(--td-text-color-primary);
+}
+
+.wiki-access-mode__card.is-active .wiki-access-mode__card-title {
+  color: var(--td-brand-color);
+}
+
+.wiki-access-mode__card-desc {
+  font-size: var(--app-text-sm);
+  line-height: 1.45;
+  color: var(--td-text-color-secondary);
+}
+
+/* Feishu/Lark wiki document-link input - paste authorised document links. */
+.resolve-links-input {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 12px;
+  border: 1px solid var(--td-border-level-1-color);
+  border-radius: var(--app-radius-sm);
+  background: var(--td-bg-color-container);
+}
+
+.resolve-links-input__label {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  font-size: var(--app-text-md);
+  font-weight: 500;
+  color: var(--td-text-color-primary);
+}
+
+.resolve-links-input__row {
+  display: flex;
+  gap: 8px;
+  align-items: flex-start;
+}
+
+.resolve-links-input__errors {
+  margin: 0;
+  padding-left: 18px;
+  font-size: var(--app-text-sm);
+  color: var(--td-error-color);
+}
+
+.resolve-links-input__errors code {
+  word-break: break-all;
+}
+
+.resolve-links-input__hint {
+  margin: 0;
+  font-size: var(--app-text-sm);
+  color: var(--td-text-color-placeholder);}
 
 /* Drive (云盘) root folder_token input - shown before the lazy-load tree. */
 .drive-folder-input {

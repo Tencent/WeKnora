@@ -87,7 +87,9 @@ func (c *Connector) ListResources(
 		}
 
 		resources := make([]types.Resource, 0, len(spaces))
+		accessible := make(map[string]bool, len(spaces))
 		for _, space := range spaces {
+			accessible[space.SpaceID] = true
 			resources = append(resources, types.Resource{
 				ExternalID:  space.SpaceID,
 				Name:        space.Name,
@@ -101,6 +103,7 @@ func (c *Connector) ListResources(
 				},
 			})
 		}
+		resources = append(resources, c.implicitRootResources(ctx, client, config, accessible)...)
 		return resources, nil
 	}
 
@@ -116,6 +119,142 @@ func (c *Connector) ListResources(
 		resources = append(resources, c.wikiNodeToResource(spaceID, node))
 	}
 	return resources, nil
+}
+
+// implicitRootResources resolves selected wiki nodes whose space is not in the
+// accessible space list into top-level resources. The app may have been
+// granted such a node directly (as a cloud document collaborator) without
+// being a member of its wiki space, so the space listing never shows it;
+// emitting the selection as a root keeps it visible and toggleable when the
+// picker is reopened, without persisting a second source of truth.
+func (c *Connector) implicitRootResources(
+	ctx context.Context, client *core.Client, config *types.DataSourceConfig, accessible map[string]bool,
+) []types.Resource {
+	if config == nil || len(config.ResourceIDs) == 0 {
+		return nil
+	}
+	out := make([]types.Resource, 0)
+	seen := make(map[string]bool)
+	for _, rid := range config.ResourceIDs {
+		spaceID, nodeToken := parseWikiResourceID(rid)
+		if spaceID == "" || nodeToken == "" || accessible[spaceID] || seen[rid] {
+			continue
+		}
+		seen[rid] = true
+		node, err := client.GetWikiNode(ctx, spaceID, nodeToken)
+		if err != nil {
+			logger.Warnf(ctx, "[Feishu] implicit root %s could not be resolved: %v", rid, err)
+			continue
+		}
+		res := c.wikiNodeToResource(spaceID, node)
+		res.ParentID = ""
+		out = append(out, res)
+	}
+	return out
+}
+
+// ResolveResources turns user-supplied document links or tokens into
+// selectable resources. It is the entry for nodes authorised to the app
+// directly (added as a cloud document collaborator) without the app being a
+// member of the node's wiki space: get_node only needs node read permission
+// and node listing only needs parent-node read permission, so the selected
+// node and its readable descendants both sync through the existing engine.
+func (c *Connector) ResolveResources(
+	ctx context.Context, config *types.DataSourceConfig, refs []string,
+) ([]types.ResolvedResource, error) {
+	feishuConfig, err := core.ParseFeishuConfig(config, c.region)
+	if err != nil {
+		return nil, err
+	}
+	client := core.NewClient(feishuConfig)
+
+	results := make([]types.ResolvedResource, 0, len(refs))
+	seen := make(map[string]bool)
+	var spaces []core.WikiSpace
+	spacesLoaded := false
+
+	fail := func(ref string, cause error) {
+		code, msg := core.FeishuResolveFailure(cause)
+		results = append(results, types.ResolvedResource{
+			Ref:   ref,
+			Error: &types.ResourceError{Code: code, Message: msg},
+		})
+	}
+
+	for _, raw := range refs {
+		ref := strings.TrimSpace(raw)
+		if ref == "" {
+			continue
+		}
+		parsed, perr := core.ParseFeishuDocRef(ref)
+		if perr != nil {
+			fail(ref, perr)
+			continue
+		}
+
+		if parsed.IsSpace {
+			if !spacesLoaded {
+				var serr error
+				spaces, serr = client.ListWikiSpaces(ctx)
+				spacesLoaded = true
+				if serr != nil {
+					fail(ref, serr)
+					continue
+				}
+			}
+			var found *core.WikiSpace
+			for i := range spaces {
+				if spaces[i].SpaceID == parsed.Token {
+					found = &spaces[i]
+					break
+				}
+			}
+			if found == nil {
+				fail(ref, fmt.Errorf("wiki space %s permission denied for this app", parsed.Token))
+				continue
+			}
+			if seen[found.SpaceID] {
+				continue
+			}
+			seen[found.SpaceID] = true
+			res := types.Resource{
+				ExternalID:  found.SpaceID,
+				Name:        found.Name,
+				Type:        "wiki_space",
+				Description: found.Description,
+				URL:         c.region.WikiURL(found.SpaceID),
+				HasChildren: true,
+				Metadata: map[string]interface{}{
+					"visibility": found.Visibility,
+					"space_id":   found.SpaceID,
+				},
+			}
+			results = append(results, types.ResolvedResource{Ref: ref, Resource: &res})
+			continue
+		}
+
+		node, gerr := client.GetWikiNodeByToken(ctx, parsed.Token, parsed.ObjType)
+		if gerr != nil {
+			fail(ref, gerr)
+			continue
+		}
+		if node.SpaceID == "" || node.NodeToken == "" {
+			fail(ref, fmt.Errorf("feishu returned an incomplete node for %s", parsed.Token))
+			continue
+		}
+
+		// A resolved document is a root in the picker: it may not be reachable
+		// through any enumerable space, so it must not hang off one.
+		res := c.wikiNodeToResource(node.SpaceID, node)
+		res.ParentID = ""
+		if seen[res.ExternalID] {
+			continue
+		}
+		seen[res.ExternalID] = true
+		results = append(results, types.ResolvedResource{Ref: ref, Resource: &res})
+	}
+
+	return results, nil
 }
 
 // ResolveResourceAncestors returns the resource IDs of every parent that has to
@@ -333,7 +472,21 @@ func (o *wikiOps) List(ctx context.Context, client *core.Client, resourceID stri
 	if err == nil {
 		nodes = filterShortcutSubtrees(nodes)
 	}
-	o.prepareDirPaths(nodes, o.spaceDirPrefix(ctx, client, spaceID))
+	prefix := o.spaceDirPrefix(ctx, client, spaceID)
+	if prefix == "" && nodeToken != "" {
+		// The app may not be able to enumerate the space at all (node-level
+		// authorisation only). Use the selected root node's own title as the
+		// top-level KB folder, mirroring the Drive connector's root folder name.
+		for _, n := range nodes {
+			if n.NodeToken == nodeToken {
+				if n.Title != "" {
+					prefix = core.SanitizeFileName(n.Title)
+				}
+				break
+			}
+		}
+	}
+	o.prepareDirPaths(nodes, prefix)
 	if err != nil {
 		return nodes, err, nil
 	}
@@ -390,6 +543,38 @@ func (o *wikiOps) Fetch(
 	// directory path so ingestion derives the KB folder_path from it.
 	qualifyItemFileNames(items, o.dirPaths[n.NodeToken])
 	return items, nil
+}
+
+// ConfirmDeleted asks Feishu whether a node missing from the listing is really
+// gone. The node listing is permission-filtered: a node the app lost read
+// access to (or that was moved out of the synced subtree) disappears from the
+// listing while the document still exists, so absence alone must not delete
+// its knowledge.
+func (o *wikiOps) ConfirmDeleted(
+	ctx context.Context, client *core.Client, resourceID string, token string,
+) (bool, error) {
+	spaceID, _ := parseWikiResourceID(resourceID)
+	node, err := client.GetWikiNode(ctx, spaceID, token)
+	if err == nil && node.NodeToken != "" {
+		logger.Infof(ctx,
+			"[Feishu] node %s (%s) is no longer listed but still exists; keeping it",
+			token, resourceID)
+		return false, nil
+	}
+	if errors.Is(err, datasource.ErrResourceNotFound) {
+		return true, nil
+	}
+	if core.IsFeishuPermissionDenied(err) {
+		logger.Infof(ctx,
+			"[Feishu] node %s (%s) is no longer listed and no longer readable; keeping it",
+			token, resourceID)
+		return false, nil
+	}
+	if err == nil {
+		// Empty node payload: treat as still present rather than deleting.
+		return false, nil
+	}
+	return false, err
 }
 
 func (o *wikiOps) ListFailureItems(resourceID string, partial error) []types.FetchedItem {

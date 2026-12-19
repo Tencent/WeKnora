@@ -72,6 +72,23 @@ func ValidateCredentials(ctx context.Context, connector Connector, config *types
 	return connector.Validate(ctx, config)
 }
 
+// ResourceResolver is an optional connector capability: turning user-supplied
+// document references (links or raw tokens) into selectable resources. It lets
+// a connector accept entry points that cannot be reached by enumerating the
+// source — e.g. a Feishu wiki node the app was added to as a document
+// collaborator without being a member of the node's space.
+//
+// Connectors that do not implement it keep their existing listing flow.
+type ResourceResolver interface {
+	// ResolveResources resolves each reference independently. A reference that
+	// cannot be resolved is reported in its own ResolvedResource.Error; the
+	// returned error is reserved for failures that make the whole call
+	// unusable (invalid credentials or configuration).
+	ResolveResources(
+		ctx context.Context, config *types.DataSourceConfig, refs []string,
+	) ([]types.ResolvedResource, error)
+}
+
 // StreamHandler receives items and progress checkpoints emitted during a
 // streaming fetch. The service implements it to ingest each item as it arrives
 // (bounding memory to one item instead of the whole wiki) and to persist the

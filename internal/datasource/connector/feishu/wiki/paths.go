@@ -113,6 +113,13 @@ func buildWikiDirPaths(nodes []core.WikiNode, spacePrefix string) map[string]str
 			ancestors[i], ancestors[j] = ancestors[j], ancestors[i]
 		}
 		if spacePrefix != "" {
+			// A link-rooted sync uses the selected root node's own title as the
+			// top-level folder, while that same title is also the first ancestor
+			// segment for its children. Drop the duplicate so the children land
+			// directly under the root folder instead of "<title>/<title>".
+			if len(ancestors) > 0 && ancestors[0] == spacePrefix {
+				ancestors = ancestors[1:]
+			}
 			ancestors = append([]string{spacePrefix}, ancestors...)
 		}
 		paths[n.NodeToken] = strings.Join(ancestors, "/")

@@ -27,6 +27,14 @@ func TestStreamingFetch_FeishuUpgradeKeepsDeletionBaseline(t *testing.T) {
 			})
 			return
 		}
+		if r.URL.Path == "/open-apis/wiki/v2/spaces/get_node" {
+			// The previously synced node "gone" no longer exists: Feishu
+			// answers get_node with 131005, which confirms the deletion.
+			_ = json.NewEncoder(w).Encode(map[string]interface{}{
+				"code": 131005, "msg": "node not found",
+			})
+			return
+		}
 		_ = json.NewEncoder(w).Encode(map[string]interface{}{
 			"code": 0, "data": map[string]interface{}{"items": []interface{}{}, "has_more": false},
 		})

@@ -7959,6 +7959,15 @@ definitions:
     - RerankOutcomeDisabled
     - RerankOutcomeNoCandidates
     - RerankOutcomeNoQuery
+  github_com_Tencent_WeKnora_internal_types.ResolvedResource:
+    properties:
+      error:
+        $ref: '#/definitions/github_com_Tencent_WeKnora_internal_types.ResourceError'
+      ref:
+        type: string
+      resource:
+        $ref: '#/definitions/github_com_Tencent_WeKnora_internal_types.Resource'
+    type: object
   github_com_Tencent_WeKnora_internal_types.Resource:
     properties:
       description:
@@ -8012,6 +8021,13 @@ definitions:
               type: integer
             type: object
         type: object
+    type: object
+  github_com_Tencent_WeKnora_internal_types.ResourceError:
+    properties:
+      code:
+        type: string
+      message:
+        type: string
     type: object
   github_com_Tencent_WeKnora_internal_types.RetrievalConfig:
     properties:
@@ -14863,6 +14879,20 @@ definitions:
           type: string
         type: array
     type: object
+  internal_handler.resolveResourcesRequest:
+    properties:
+      refs:
+        items:
+          type: string
+        type: array
+    type: object
+  internal_handler.resolveResourcesResponse:
+    properties:
+      items:
+        items:
+          $ref: '#/definitions/github_com_Tencent_WeKnora_internal_types.ResolvedResource'
+        type: array
+    type: object
   internal_handler.sandboxConfigRequest:
     properties:
       config:
@@ -18291,6 +18321,46 @@ paths:
         target: data_source.get
       x-agent-hint: Pause scheduled syncs. Does not cancel a sync that is already
         running.
+  /datasource/{id}/resolve-resources:
+    post:
+      consumes:
+      - application/json
+      description: Resolves user-supplied document URLs or tokens into selectable
+        resources. Supported only by connectors that implement link-based entry (Feishu/Lark).
+      parameters:
+      - description: Data source ID
+        in: path
+        name: id
+        required: true
+        type: string
+      - description: Document references to resolve
+        in: body
+        name: request
+        required: true
+        schema:
+          $ref: '#/definitions/internal_handler.resolveResourcesRequest'
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/internal_handler.resolveResourcesResponse'
+        "400":
+          description: Bad Request
+          schema:
+            additionalProperties:
+              type: string
+            type: object
+        "404":
+          description: Not Found
+          schema:
+            additionalProperties:
+              type: string
+            type: object
+      summary: Resolve document links into selectable resources
+      tags:
+      - DataSource
   /datasource/{id}/resource-ancestors:
     post:
       consumes:
