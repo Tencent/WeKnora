@@ -34,8 +34,9 @@ func TestSearchMessagesByKeywordMatchesOnSQLite(t *testing.T) {
 		Content:   "How do I reset the DEVICE password?",
 	}).Error)
 
-	results, err := repo.SearchMessagesByKeyword(
-		context.Background(), 7, "web_user:alice", "device", nil, 10)
+	results, err := repo.SearchMessagesByKeyword(context.Background(), 7, types.MessageSearchParams{
+		OwnerID: "web_user:alice", Query: "device", Limit: 10,
+	})
 	require.NoError(t, err)
 	require.Len(t, results, 1)
 	require.Equal(t, session.ID, results[0].SessionID)
@@ -61,8 +62,9 @@ func TestSearchMessagesByKeywordTreatsWildcardsLiterally(t *testing.T) {
 	// A keyword containing % must match the literal character, not act as a
 	// LIKE wildcard. escapeLikeKeyword emits \%, which only works when the
 	// query declares ESCAPE '\' — SQLite has no default escape character.
-	results, err := repo.SearchMessagesByKeyword(
-		context.Background(), 7, "web_user:alice", "100%", nil, 10)
+	results, err := repo.SearchMessagesByKeyword(context.Background(), 7, types.MessageSearchParams{
+		OwnerID: "web_user:alice", Query: "100%", Limit: 10,
+	})
 	require.NoError(t, err)
 	require.Len(t, results, 1)
 	require.Contains(t, results[0].Content, "100%")
