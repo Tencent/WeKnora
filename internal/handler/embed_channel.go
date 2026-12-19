@@ -598,6 +598,27 @@ func (h *EmbedChannelHandler) EmbedLoadMessages(c *gin.Context) {
 	h.messageHandler.LoadMessages(c)
 }
 
+// EmbedListMessageArtifacts exposes the artifacts of one assistant message to
+// a signed embed session. The delegated handler still enforces the session
+// owner; ensureEmbedSession has installed the visitor principal it checks.
+func (h *EmbedChannelHandler) EmbedListMessageArtifacts(c *gin.Context) {
+	if err := h.ensureEmbedSession(c); err != nil {
+		return
+	}
+	h.sessionHandler.ListMessageArtifacts(c)
+}
+
+// EmbedDownloadMessageArtifact streams a generated file to a signed embed
+// session. Embed visitors have no WeKnora Bearer token, so the ordinary
+// session download route is unreachable from the widget; the bytes are
+// addressed by the same message artifact index.
+func (h *EmbedChannelHandler) EmbedDownloadMessageArtifact(c *gin.Context) {
+	if err := h.ensureEmbedSession(c); err != nil {
+		return
+	}
+	h.sessionHandler.DownloadMessageArtifact(c)
+}
+
 func (h *EmbedChannelHandler) EmbedStopSession(c *gin.Context) {
 	if err := h.ensureEmbedSession(c); err != nil {
 		return
