@@ -40,12 +40,13 @@
                 <h3 class="service-card__title" :title="service.name">{{ service.name }}</h3>
                 <span v-if="service.is_builtin" class="service-card__builtin">{{ $t('mcpSettings.builtin') }}</span>
                 <div v-if="authStore.hasRole('admin')" class="service-card__actions">
-                  <button type="button" class="service-card__icon-btn" :title="$t('common.edit')"
-                    :aria-label="`${service.name} · ${$t('common.edit')}`" @click="handleEdit(service)">
+                  <button type="button" class="service-card__icon-btn" :disabled="isServiceBusy(service.id)"
+                    :title="$t('common.edit')" :aria-label="`${service.name} · ${$t('common.edit')}`"
+                    @click="handleEdit(service)">
                     <t-icon name="edit" size="14px" />
                   </button>
                   <button v-if="!service.is_builtin" type="button" class="service-card__icon-btn service-card__icon-btn--danger"
-                    :disabled="togglingIds.has(service.id)" :title="$t('common.delete')"
+                    :disabled="isServiceBusy(service.id)" :title="$t('common.delete')"
                     :aria-label="`${service.name} · ${$t('common.delete')}`" @click="handleDelete(service)">
                     <t-icon name="delete" size="14px" />
                   </button>
@@ -56,7 +57,7 @@
               </p>
               <div v-else class="service-card__empty-usage">
                 <button v-if="authStore.hasRole('admin') && !service.is_builtin" type="button"
-                  class="service-card__add-usage" @click="handleEdit(service, 1)">
+                  class="service-card__add-usage" :disabled="isServiceBusy(service.id)" @click="handleEdit(service, 1)">
                   <t-icon name="add" size="14px" />
                   {{ $t('mcpSettings.addUsageInstructions') }}
                 </button>
@@ -66,6 +67,7 @@
                 <div class="service-card__metadata">
                   <component :is="authStore.hasRole('admin') ? 'button' : 'span'" class="service-card__tools"
                     :type="authStore.hasRole('admin') ? 'button' : undefined"
+                    :disabled="authStore.hasRole('admin') ? isServiceBusy(service.id) : undefined"
                     :class="{ 'is-stale': service.catalog?.stale, 'is-missing': !service.catalog }"
                     :title="$t('mcpMetadata.toolsAndUsage')"
                     @click="authStore.hasRole('admin') && handleEdit(service, 1)">
@@ -84,7 +86,7 @@
                   :role="authStore.hasRole('admin') && !service.is_builtin ? 'switch' : undefined"
                   :aria-checked="authStore.hasRole('admin') && !service.is_builtin ? service.enabled : undefined"
                   :aria-label="`${service.name} · ${$t('mcpServiceDialog.enableService')}`"
-                  :disabled="togglingIds.has(service.id)"
+                  :disabled="isServiceBusy(service.id)"
                   :title="!service.is_builtin && authStore.hasRole('admin') ? $t(service.enabled ? 'common.off' : 'common.on') : undefined"
                   @click="handleToggleEnabled(service)">
                   <t-loading v-if="togglingIds.has(service.id)" size="12px" />
@@ -122,7 +124,7 @@
 </template>
 
 <script setup lang="ts">
-import { computed, ref, onMounted, watch } from 'vue'
+import { computed, ref, onMounted, onUnmounted, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { MessagePlugin } from 'tdesign-vue-next'
 import { AddIcon } from 'tdesign-icons-vue-next'
@@ -156,6 +158,12 @@ const dialogMode = ref<'add' | 'edit'>('add')
 const currentService = ref<MCPService | null>(null)
 const dialogInitialStep = ref<0 | 1>(0)
 const togglingIds = ref(new Set<string>())
+const deletingIds = ref(new Set<string>())
+const isServiceBusy = (id?: string) => Boolean(id && (togglingIds.value.has(id) || deletingIds.value.has(id)))
+let isUnmounted = false
+let servicesRequestSeq = 0
+let dialogSessionSeq = 0
+
 const serviceUsage = (service: MCPService) => service.usage_instructions?.trim() || service.description?.trim() || ''
 const query = ref('')
 const filteredServices = computed(() => services.value.filter((service) =>
@@ -172,20 +180,27 @@ useAssistantPageContext(() => {
 
 // Load MCP services
 const loadServices = async () => {
+  if (isUnmounted) return
+  const seq = ++servicesRequestSeq
   loading.value = true
   try {
-    services.value = await listMCPServices()
+    const list = await listMCPServices()
+    if (isUnmounted || seq !== servicesRequestSeq) return
+    services.value = list
+    loading.value = false
     emit('count', services.value.length)
+    openRequestedService()
   } catch (error) {
+    if (isUnmounted || seq !== servicesRequestSeq) return
+    loading.value = false
     MessagePlugin.error(t('mcpSettings.toasts.loadFailed'))
     console.error('Failed to load MCP services:', error)
-  } finally {
-    loading.value = false
   }
 }
 
 // Handle add button click
 const handleAdd = () => {
+  dialogSessionSeq++
   currentService.value = null
   dialogMode.value = 'add'
   dialogInitialStep.value = 0
@@ -194,7 +209,8 @@ const handleAdd = () => {
 
 // Explicit buttons keep selecting card text separate from editing a service.
 const handleEdit = (service: MCPService, initialStep: 0 | 1 = 0) => {
-  if (!authStore.hasRole('admin')) return
+  if (!authStore.hasRole('admin') || isServiceBusy(service.id)) return
+  dialogSessionSeq++
   currentService.value = { ...service }
   dialogMode.value = 'edit'
   dialogInitialStep.value = initialStep
@@ -203,8 +219,9 @@ const handleEdit = (service: MCPService, initialStep: 0 | 1 = 0) => {
 
 // Handle dialog success (edit-mode update): close + refresh.
 const handleDialogSuccess = () => {
+  dialogSessionSeq++
   dialogVisible.value = false
-  loadServices()
+  void loadServices()
 }
 
 // Handle first create: keep the drawer open and flip it to edit mode bound to
@@ -213,22 +230,32 @@ const handleDialogSuccess = () => {
 // refreshed in the background; we prefer the freshly-fetched record so the
 // edit form sees server-side fields (e.g. credential metadata).
 const handleDialogCreated = async (created: MCPService) => {
-  await loadServices()
-  const full = services.value.find((s) => s.id === created.id) || created
-  currentService.value = { ...full }
+  const sessionSeq = ++dialogSessionSeq
+  currentService.value = { ...created }
   dialogMode.value = 'edit'
+  await loadServices()
+  if (isUnmounted || sessionSeq !== dialogSessionSeq) return
+  const full = services.value.find((s) => s.id === created.id)
+  if (full) currentService.value = { ...full }
 }
 
 // Commit the visible state only after saving; reject duplicate toggles while pending.
 const handleToggleEnabled = async (service: MCPService) => {
-  if (!authStore.hasRole('admin') || service.is_builtin || !service.id || togglingIds.value.has(service.id)) return
+  if (!authStore.hasRole('admin') || service.is_builtin || !service.id || isServiceBusy(service.id) || isUnmounted) return
   const enabled = !service.enabled
   togglingIds.value.add(service.id)
   try {
     await updateMCPService(service.id, { enabled })
+    if (isUnmounted) return
     service.enabled = enabled
     MessagePlugin.success(enabled ? t('mcpSettings.toasts.enabled') : t('mcpSettings.toasts.disabled'))
+    if (loading.value) {
+      void loadServices()
+    } else {
+      servicesRequestSeq++
+    }
   } catch (error) {
+    if (isUnmounted) return
     MessagePlugin.error(t('mcpSettings.toasts.updateStateFailed'))
     console.error('Failed to update MCP service:', error)
   } finally {
@@ -238,18 +265,29 @@ const handleToggleEnabled = async (service: MCPService) => {
 
 // Handle delete button click
 const handleDelete = (service: MCPService) => {
-  if (!authStore.hasRole('admin') || service.is_builtin || !service.id || togglingIds.value.has(service.id)) return
+  if (!authStore.hasRole('admin') || service.is_builtin || !service.id || isServiceBusy(service.id) || isUnmounted) return
 
   confirmDelete({
     body: t('mcpSettings.deleteConfirmBody', { name: service.name || t('mcpSettings.unnamed') }),
     onConfirm: async () => {
+      if (isUnmounted || isServiceBusy(service.id)) return
+      deletingIds.value.add(service.id)
       try {
         await deleteMCPService(service.id)
+        if (isUnmounted) return
+        if (dialogVisible.value && currentService.value?.id === service.id) {
+          dialogSessionSeq++
+          dialogVisible.value = false
+          currentService.value = null
+        }
         MessagePlugin.success(t('mcpSettings.toasts.deleted'))
-        loadServices()
+        void loadServices()
       } catch (error) {
+        if (isUnmounted) return
         MessagePlugin.error(t('mcpSettings.toasts.deleteFailed'))
         console.error('Failed to delete MCP service:', error)
+      } finally {
+        deletingIds.value.delete(service.id)
       }
     }
   })
@@ -273,7 +311,7 @@ const getTransportTypeLabel = (transportType: string) => {
 // filled in; the user enters any key or signs in, and saves.
 const openRequestedService = () => {
   const id = typeof route.query.service_id === 'string' ? route.query.service_id : ''
-  if (!id || loading.value) return
+  if (!id || loading.value || isUnmounted) return
   const service = services.value.find((s) => s.id === id)
   const { service_id: _id, ...rest } = route.query
   void router.replace({ path: route.path, query: rest })
@@ -282,7 +320,8 @@ const openRequestedService = () => {
 }
 
 const openServiceDraft = (draft: AssistantMcpServiceDraft) => {
-  if (!authStore.hasRole('admin')) return
+  if (!authStore.hasRole('admin') || isUnmounted) return
+  dialogSessionSeq++
   currentService.value = {
     id: '',
     name: draft.name,
@@ -301,15 +340,22 @@ const openServiceDraft = (draft: AssistantMcpServiceDraft) => {
   dialogVisible.value = true
 }
 
+watch(dialogVisible, (visible) => {
+  if (!visible) dialogSessionSeq++
+})
 watch(() => assistant.pageDraft, () => {
   const draft = assistant.takePageDraft('mcp_service')
   if (draft) openServiceDraft(draft)
 }, { immediate: true })
 watch(() => route.query.service_id, openRequestedService)
 
-onMounted(async () => {
-  await loadServices()
-  openRequestedService()
+onMounted(() => {
+  void loadServices()
+})
+onUnmounted(() => {
+  isUnmounted = true
+  servicesRequestSeq++
+  dialogSessionSeq++
 })
 useAssistantDataChange(() => { void loadServices() }, { areas: ['mcp_service'] })
 
