@@ -9,6 +9,41 @@ import (
 	"github.com/yuin/goldmark"
 )
 
+func TestBlocksToMarkdown_CalloutLineBreaks(t *testing.T) {
+	for _, icon := range []string{"", "💡"} {
+		prefix := ""
+		if icon != "" {
+			prefix = icon + " "
+		}
+		for _, tc := range []struct{ text, html string }{
+			{"First", "<p>" + prefix + "First</p>\n"},
+			{"First\nSecond", "<p>" + prefix + "First\nSecond</p>\n"},
+			{"First\n\nSecond", "<p>" + prefix + "First</p>\n<p>Second</p>\n"},
+			{"First\n# Heading", "<p>" + prefix + "First</p>\n<h1>Heading</h1>\n"},
+			{"First\r\n\r\nSecond", "<p>" + prefix + "First</p>\n<p>Second</p>\n"},
+		} {
+			t.Run(icon+tc.text, func(t *testing.T) {
+				callout := makeBlock(t, "callout", map[string]interface{}{
+					"icon":      map[string]string{"type": "emoji", "emoji": icon},
+					"rich_text": []notionRichText{{Type: "text", PlainText: tc.text}},
+				})
+				after := makeBlock(t, "paragraph", map[string]interface{}{
+					"rich_text": []notionRichText{{Type: "text", PlainText: "After"}},
+				})
+				md, attachments := BlocksToMarkdown([]notionBlock{callout, after})
+				var rendered bytes.Buffer
+				if err := goldmark.Convert([]byte(md), &rendered); err != nil {
+					t.Fatal(err)
+				}
+				want := "<blockquote>\n" + tc.html + "</blockquote>\n<p>After</p>\n"
+				if rendered.String() != want || len(attachments) != 0 {
+					t.Fatalf("rendered = %q, want %q; attachments = %v", rendered.String(), want, attachments)
+				}
+			})
+		}
+	}
+}
+
 func TestBlocksToMarkdownPreservesURLWithUnpairedParenthesis(t *testing.T) {
 	const target = "https://example.com/reports/(draft.pdf"
 	external := map[string]interface{}{

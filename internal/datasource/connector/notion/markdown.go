@@ -133,7 +133,7 @@ func renderBlock(b *strings.Builder, block notionBlock, depth int, attachments *
 		if icon != "" {
 			prefix = icon + " "
 		}
-		b.WriteString("> " + prefix + renderRichText(rt) + "\n\n")
+		b.WriteString("> " + prefix + strings.ReplaceAll(renderRichText(rt), "\n", "\n> ") + "\n\n")
 		if len(block.Children) > 0 {
 			renderBlocks(b, block.Children, depth, attachments)
 		}
