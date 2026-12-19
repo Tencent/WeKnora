@@ -1284,7 +1284,26 @@ const searchKeyword = ref('')
 const downloading = ref(false)
 const downloadProgress = ref(0)
 const currentDownloadModel = ref('')
-let downloadInterval: any = null
+let downloadTimer: ReturnType<typeof setTimeout> | null = null
+let downloadRevision = 0
+let ollamaModelsRevision = 0
+let downloadDisposed = false
+
+// Stop observing the old task; its backend download is allowed to finish.
+const resetDownload = () => {
+  downloadRevision++
+  if (downloadTimer !== null) clearTimeout(downloadTimer)
+  downloadTimer = null
+  downloading.value = false
+  downloadProgress.value = 0
+  currentDownloadModel.value = ''
+}
+
+const resetOllamaContext = () => {
+  resetDownload()
+  ollamaModelsRevision++
+  loadingOllamaModels.value = false
+}
 
 // Ollama 服务状态
 const ollamaServiceStatus = ref<boolean | null>(null)
@@ -1761,21 +1780,31 @@ const handleModelFilter = (filterWords: string) => {
 }
 
 // 加载 Ollama 模型列表
-const loadOllamaModels = async () => {
+const refreshOllamaModelList = async (ownsDownload?: () => boolean) => {
   // 只在选择 local 来源时加载
   if (formData.value.source !== 'local') return
 
+  const revision = ++ollamaModelsRevision
+  const draft = formData.value
+  const type = activeModelType.value
+  const isCurrent = () => !downloadDisposed && props.visible && formData.value === draft
+    && draft.source === 'local' && activeModelType.value === type
+    && revision === ollamaModelsRevision
   loadingOllamaModels.value = true
   try {
     const models = await listOllamaModels()
-    ollamaModelList.value = models
+    if (isCurrent() && (!ownsDownload || ownsDownload())) ollamaModelList.value = models
   } catch (error) {
+    if (!isCurrent() || (ownsDownload && !ownsDownload())) return
     console.error(t('model.editor.loadModelListFailed'), error)
     MessagePlugin.error(t('model.editor.loadModelListFailed'))
   } finally {
-    loadingOllamaModels.value = false
+    if (isCurrent()) loadingOllamaModels.value = false
   }
 }
+
+// Focus/refresh lists belong to the open form, not to an individual download.
+const loadOllamaModels = () => refreshOllamaModelList()
 
 // 刷新模型列表
 const refreshOllamaModels = async () => {
@@ -2121,6 +2150,9 @@ watch(() => formData.value.modelName, async (newValue, oldValue) => {
     return
   }
 
+  // Choosing an installed model must supersede any automatic download selection.
+  if (downloading.value) resetDownload()
+
   // 如果是 embedding 模型且选择的是 Ollama 本地模型，且模型名称发生了实际变化
   if (activeModelType.value === 'embedding' &&
     formData.value.source === 'local' &&
@@ -2133,63 +2165,80 @@ watch(() => formData.value.modelName, async (newValue, oldValue) => {
 
 // 开始下载模型
 const startDownload = async (modelName: string) => {
+  if (!props.visible || downloadDisposed || formData.value.source !== 'local') return
+  if (downloading.value && currentDownloadModel.value === modelName) return
+  resetDownload()
+  const revision = downloadRevision
+  const draft = formData.value
+  const type = activeModelType.value
+  const isCurrent = () => !downloadDisposed && props.visible && revision === downloadRevision
+    && formData.value === draft && draft.source === 'local' && draft.modelName === ''
+    && activeModelType.value === type
   downloading.value = true
-  downloadProgress.value = 0
   currentDownloadModel.value = modelName
 
-  try {
-    // 启动下载
-    const result = await downloadOllamaModel(modelName)
-    const taskId = result.taskId
+  const complete = async () => {
+    await refreshOllamaModelList(isCurrent)
+    if (!isCurrent()) return
+    resetDownload()
+    draft.modelName = modelName
+    MessagePlugin.success(t('model.editor.downloadCompleted', { name: modelName }))
+  }
 
+  try {
+    const result = await downloadOllamaModel(modelName)
+    if (!isCurrent()) return
+    if (result.status === 'completed') {
+      await complete()
+      return
+    }
+    if ((result.status !== 'pending' && result.status !== 'downloading') || !result.taskId?.trim()) {
+      throw new Error('Ollama did not return an active download task')
+    }
+    const taskId = result.taskId
     MessagePlugin.success(t('model.editor.downloadStarted', { name: modelName }))
 
-    // 轮询下载进度
-    downloadInterval = setInterval(async () => {
+    // Schedule only after the previous request finishes so slow polls cannot overlap.
+    const schedulePoll = () => {
+      if (isCurrent()) downloadTimer = setTimeout(poll, 1000)
+    }
+    const poll = async () => {
+      if (!isCurrent()) return
+      downloadTimer = null
       try {
         const progress = await getDownloadProgress(taskId)
+        if (!isCurrent()) return
         downloadProgress.value = progress.progress
-
         if (progress.status === 'completed') {
-          // 下载完成
-          clearInterval(downloadInterval)
-          downloadInterval = null
-          downloading.value = false
-
-          MessagePlugin.success(t('model.editor.downloadCompleted', { name: modelName }))
-
-          // 刷新模型列表
-          await loadOllamaModels()
-
-          // 自动选中新下载的模型
-          formData.value.modelName = modelName
-
-          // 重置状态
-          downloadProgress.value = 0
-          currentDownloadModel.value = ''
-
-        } else if (progress.status === 'failed') {
-          // 下载失败
-          clearInterval(downloadInterval)
-          downloadInterval = null
-          downloading.value = false
+          await complete()
+          return
+        }
+        if (progress.status === 'failed') {
+          resetDownload()
           MessagePlugin.error(progress.message || t('model.editor.downloadFailed', { name: modelName }))
-          downloadProgress.value = 0
-          currentDownloadModel.value = ''
+          return
         }
       } catch (error) {
+        if (!isCurrent()) return
         console.error('获取下载进度失败:', error)
       }
-    }, 1000) // 每秒查询一次
-
+      schedulePoll()
+    }
+    schedulePoll()
   } catch (error: any) {
-    downloading.value = false
-    downloadProgress.value = 0
-    currentDownloadModel.value = ''
+    if (!isCurrent()) return
+    resetDownload()
     console.error('Download start failed:', error)
     MessagePlugin.error(t('model.editor.downloadStartFailed'))
   }
 }
+
+// Each visible form owns its download observation, independently of backend work.
+watch(
+  () => [props.visible, formData.value, formData.value.source, activeModelType.value],
+  resetOllamaContext,
+  { flush: 'sync' },
+)
 
 // 组件卸载时清理定时器
 onUnmounted(() => {
@@ -2200,9 +2249,8 @@ onUnmounted(() => {
     resolveTimer = null
   }
   resolveRevision++
-  if (downloadInterval) {
-    clearInterval(downloadInterval)
-  }
+  downloadDisposed = true
+  resetOllamaContext()
 })
 
 // 监听来源变化，清理所有状态
@@ -2217,15 +2265,7 @@ watch(() => formData.value.source, () => {
   dimensionSuccess.value = false
   dimensionMessage.value = ''
 
-  // 清理下载状态
   searchKeyword.value = ''
-  if (downloadInterval) {
-    clearInterval(downloadInterval)
-    downloadInterval = null
-  }
-  downloading.value = false
-  downloadProgress.value = 0
-  currentDownloadModel.value = ''
 })
 
 // 监听模型名称变化，清理维度检测状态
