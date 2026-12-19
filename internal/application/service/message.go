@@ -641,8 +641,9 @@ func (s *messageService) SearchMessages(ctx context.Context, params *types.Messa
 
 	// Step 1: Keyword search (dialect-aware LIKE in the repository)
 	if params.Mode == types.MessageSearchModeKeyword || params.Mode == types.MessageSearchModeHybrid {
-		keywordResults, err = s.messageRepo.SearchMessagesByKeyword(
-			ctx, tenantID, params.OwnerID, params.Query, params.SessionIDs, params.Limit*3)
+		candidates := *params
+		candidates.Limit *= 3
+		keywordResults, err = s.messageRepo.SearchMessagesByKeyword(ctx, tenantID, candidates)
 		if err != nil {
 			logger.Errorf(ctx, "Keyword search failed: %v", err)
 			return nil, err
@@ -790,6 +791,9 @@ func (s *messageService) vectorSearchViaKB(ctx context.Context, params *types.Me
 
 	var results []*types.MessageSearchResultItem
 	for _, msg := range messages {
+		if params.ExcludeSessionID != "" && msg.SessionID == params.ExcludeSessionID {
+			continue
+		}
 		if len(sessionFilter) > 0 && !sessionFilter[msg.SessionID] {
 			continue
 		}
