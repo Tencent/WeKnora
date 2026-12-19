@@ -17,6 +17,7 @@ func TestFuzzyAgoStr(t *testing.T) {
 		{"empty renders dash", "", "-"},
 		{"valid RFC3339 5m ago", now.Add(-5 * time.Minute).Format(time.RFC3339), "about 5 minutes ago"},
 		{"valid RFC3339 2d ago", now.Add(-2 * 24 * time.Hour).Format(time.RFC3339), "about 2 days ago"},
+		{"far future saturates at years", "2500-01-01T00:00:00Z", "about 292 years from now"},
 		{"unparseable returned verbatim", "not-a-date", "not-a-date"},
 		{"wrong format returned verbatim", "2026-05-15 12:00:00", "2026-05-15 12:00:00"},
 	}
