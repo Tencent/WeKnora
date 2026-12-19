@@ -339,9 +339,18 @@ func (p *Pagination) GetPageSize() int {
 	return p.PageSize
 }
 
-// Offset gets the offset for database query
+// Offset gets the offset for database query.
+//
+// A page number large enough to overflow the multiplication yields the largest
+// addressable offset instead of a negative one, so an out-of-range page returns
+// an empty result rather than an invalid OFFSET.
 func (p *Pagination) Offset() int {
-	return (p.GetPage() - 1) * p.GetPageSize()
+	page, pageSize := p.GetPage(), p.GetPageSize()
+	maxInt := int(^uint(0) >> 1)
+	if page-1 > maxInt/pageSize {
+		return maxInt
+	}
+	return (page - 1) * pageSize
 }
 
 // Limit gets the limit for database query
