@@ -239,8 +239,8 @@ func newDockerEngineClient(endpoint dockerEndpoint) (*client.Client, error) {
 }
 
 // dockerHostNeedsDialGuard reports whether host is a network endpoint whose
-// dials must pass the outbound policy. Unix sockets are local to the WeKnora
-// process and carry no address to check.
+// dials must pass the outbound policy. Unix sockets and local named pipes are
+// local to the WeKnora process and carry no address to check.
 func dockerHostNeedsDialGuard(host string) bool {
 	scheme, _, found := strings.Cut(strings.TrimSpace(host), "://")
 	if !found {
@@ -254,12 +254,19 @@ func dockerHostNeedsDialGuard(host string) bool {
 	}
 }
 
+// localPipePrefix is how a named pipe served by this machine is written after
+// the scheme. The moby client hands everything past npipe:// to the pipe
+// dialer unchanged, so this is the text that is dialled.
+const localPipePrefix = "//./pipe/"
+
 // ValidateDockerHost checks a daemon endpoint before it is stored or dialled.
 //
 // A TCP endpoint gets the same outbound treatment as any other workspace-
 // supplied URL: a daemon socket accepts container creation, so an admin who
 // can point it anywhere can make WeKnora talk to an arbitrary internal
 // service. Unix sockets are local by definition and only have to be absolute.
+// A Windows named pipe is a daemon on this machine only in its local form, so
+// that is the only form accepted.
 func ValidateDockerHost(host string, allowPrivate bool) error {
 	trimmed := strings.TrimSpace(host)
 	if trimmed == "" {
@@ -268,12 +275,26 @@ func ValidateDockerHost(host string, allowPrivate bool) error {
 	scheme, address, found := strings.Cut(trimmed, "://")
 	if !found {
 		return fmt.Errorf(
-			"sandbox: docker host %q must include a scheme (unix:// or tcp://)", host)
+			"sandbox: docker host %q must include a scheme (unix://, npipe:// or tcp://)", host)
 	}
 	switch strings.ToLower(scheme) {
 	case "unix":
 		if !strings.HasPrefix(address, "/") {
 			return fmt.Errorf("sandbox: docker unix socket path %q must be absolute", address)
+		}
+		return nil
+	case "npipe":
+		// A pipe name can name another computer as readily as this one, and
+		// the daemon behind it creates containers as readily as one behind
+		// tcp://. The client dials everything past the scheme unchanged, so
+		// only a name under this machine's own pipe directory gets through.
+		// A pipe name has no separators in it: what follows is one name, not
+		// a path that merely starts out local.
+		name, ok := strings.CutPrefix(strings.ToLower(address), localPipePrefix)
+		if !ok || name == "" || strings.ContainsAny(name, `/\`) {
+			return fmt.Errorf(
+				"sandbox: docker host %q must name a pipe on this machine, as npipe:////./pipe/<name>; "+
+					"a pipe served by another computer is a remote daemon", host)
 		}
 		return nil
 	case "tcp", "http", "https":
@@ -290,7 +311,8 @@ func ValidateDockerHost(host string, allowPrivate bool) error {
 // ValidateDockerRemoteTLS requires client certificates for a TCP daemon.
 // A remote Engine API that accepts container creation is a root shell on
 // that host; plaintext tcp://2375 is not an acceptable way to reach it.
-// Unix sockets are local to the WeKnora process and do not use TLS.
+// Unix sockets and local named pipes are local to the WeKnora process and do
+// not use TLS.
 func ValidateDockerRemoteTLS(host, tlsCertPath string) error {
 	trimmed := strings.TrimSpace(host)
 	if trimmed == "" {
