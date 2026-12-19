@@ -45,6 +45,20 @@ func TestValidateProviderParametersExa(t *testing.T) {
 	}
 }
 
+func TestValidateProviderParametersDesearch(t *testing.T) {
+	const provider = types.WebSearchProviderTypeDesearch
+	if !isValidProviderType(provider) {
+		t.Fatal("Desearch provider type is not accepted")
+	}
+	valid := types.WebSearchProviderParameters{APIKey: "<DESEARCH_API_KEY>"}
+	if err := validateProviderParameters(provider, valid); err != nil {
+		t.Fatalf("valid Desearch parameters rejected: %v", err)
+	}
+	if err := validateProviderParameters(provider, types.WebSearchProviderParameters{APIKey: "  "}); err == nil {
+		t.Fatal("blank Desearch API key was accepted")
+	}
+}
+
 func TestValidateProviderParametersMetaso(t *testing.T) {
 	valid := types.WebSearchProviderParameters{
 		APIKey:      "mk-test",
