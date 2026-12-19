@@ -31,6 +31,7 @@ import (
 	"fmt"
 	"sort"
 	"strings"
+	"sync"
 	"time"
 
 	"github.com/google/uuid"
@@ -355,6 +356,12 @@ type TenantSandboxConfigService struct {
 	// build shows up in the provider's catalog, and a double-click on refresh
 	// is fast enough to slip in before that.
 	ensureTemplate singleflight.Group
+
+	// ensure attempts remember the template each automatic ensure produced so
+	// a terminally failed build is not silently retried by the next catalog
+	// poll. See ensureAttempts.
+	ensureStandardAttempts ensureAttempts
+	ensureDesktopAttempts  ensureAttempts
 
 	allocations        interfaces.SandboxAllocationRepository
 	admission          admission.Registry
@@ -745,13 +752,17 @@ func (s *TenantSandboxConfigService) Get(
 func (s *TenantSandboxConfigService) QueryTemplates(
 	ctx context.Context, tenantID uint64, in SandboxTemplateQueryInput,
 ) (*SandboxTemplateCatalog, error) {
-	if in.ReplaceStandard && strings.TrimSpace(in.ConfigID) == "" {
+	// A rebuild needs the connection to rebuild from: either the stored row
+	// (config_id) or the unsaved payload the wizard is holding (config). An
+	// unsaved config has no row yet, which must not dead-end the first-time
+	// setup now that a failed build needs the explicit replace action.
+	if in.ReplaceStandard && in.Config == nil && strings.TrimSpace(in.ConfigID) == "" {
 		return nil, apperrors.NewBadRequestError(
-			"config_id is required to rebuild the standard template")
+			"config_id or config is required to rebuild the standard template")
 	}
-	if in.ReplaceDesktop && strings.TrimSpace(in.ConfigID) == "" {
+	if in.ReplaceDesktop && in.Config == nil && strings.TrimSpace(in.ConfigID) == "" {
 		return nil, apperrors.NewBadRequestError(
-			"config_id is required to rebuild the desktop template")
+			"config_id or config is required to rebuild the desktop template")
 	}
 	var existing *types.TenantSandboxConfig
 	if strings.TrimSpace(in.ConfigID) != "" {
@@ -841,10 +852,24 @@ func (s *TenantSandboxConfigService) QueryTemplates(
 	if err != nil {
 		return nil, err
 	}
+	identityKey := ensureTemplateKey(tenantID, sandbox.IdentityOf(merged))
 	result := &SandboxTemplateCatalog{Templates: deduplicateSandboxTemplates(templates)}
+	if merged.SandboxType != string(sandbox.SandboxTypeDocker) {
+		// Resolve remembered attempts whose build reached ready before the
+		// guards run: a remembered template that can now spawn a sandbox is
+		// ours even when the provider never re-classified it, so the card
+		// gets our flag, the memory clears, and pickStandardTemplate below
+		// can adopt it. Leaving it unannotated would strand a healthy build
+		// behind a suppressed create offer.
+		s.ensureStandardAttempts.resolveReadyAttempt(identityKey, result.Templates, markStandard)
+		s.ensureDesktopAttempts.resolveReadyAttempt(identityKey, result.Templates, markDesktop)
+	}
 	usable := pickStandardTemplate(result.Templates)
 	if usable != nil {
 		result.StandardTemplateID = usable.ID
+		// The cluster spawns without our help again, so the next terminal
+		// failure gets one automatic recovery attempt (see ensureAttempts).
+		s.ensureStandardAttempts.clear(identityKey)
 	}
 	oldStandardIDs := standardTemplateIDs(result.Templates)
 	// Missing first-party templates are filled from the published Hub images
@@ -852,7 +877,22 @@ func (s *TenantSandboxConfigService) QueryTemplates(
 	// template already exists, so a catalog refresh cannot apply a new DNS or
 	// image spec — replace_standard / replace_desktop remains the explicit
 	// rebuild.
-	wantStandard := in.ReplaceStandard || (in.EnsureStandard && usable == nil)
+	//
+	// A terminally failed build must not re-enter the build flow on ensure
+	// either: the wizard attaches ensure_standard to every status poll, so an
+	// automatic rebuild here would submit a fresh build task each polling
+	// cycle (issue #7028). The failed card is reported as-is instead;
+	// rebuilding it is the explicit replace_standard action. Docker is exempt:
+	// its template is an image pull whose replace action is this same call, so
+	// suppression would buy no loop protection while breaking pull retries.
+	autoEnsure := in.EnsureStandard && usable == nil
+	if autoEnsure && merged.SandboxType != string(sandbox.SandboxTypeDocker) {
+		if hasFailedStandardTemplate(result.Templates) ||
+			s.ensureStandardAttempts.blocksAutoEnsure(identityKey, result.Templates, standardClassified) {
+			autoEnsure = false
+		}
+	}
+	wantStandard := in.ReplaceStandard || autoEnsure
 	if wantStandard {
 		op := "ensure"
 		if in.ReplaceStandard {
@@ -872,6 +912,12 @@ func (s *TenantSandboxConfigService) QueryTemplates(
 		if !ok || standard == nil {
 			return nil, fmt.Errorf("sandbox: provider %q returned no standard template", effective.Type)
 		}
+		// Remember the attempt: while its template is missing, building or
+		// failed, no later ensure — from a wizard entry, a reload or anything
+		// else — may start another one automatically. An empty ID is itself a
+		// failure (the provider rejected the build before assigning one).
+		recordedPending := !sandbox.IsTemplateReady(standard.Status)
+		s.ensureStandardAttempts.record(identityKey, standard.ID, recordedPending, standard.Error)
 		result.Templates = deduplicateSandboxTemplates(append(result.Templates, *standard))
 		if sandbox.IsTemplateReady(standard.Status) {
 			result.Provisioned = true
@@ -895,12 +941,29 @@ func (s *TenantSandboxConfigService) QueryTemplates(
 			}
 		}
 	}
+	if merged.SandboxType != string(sandbox.SandboxTypeDocker) {
+		// Whatever the query decided above, a remembered failure must be
+		// visible: it is the only card the wizard can hang the explicit
+		// rebuild on.
+		result.Templates = s.ensureStandardAttempts.surfaceFailedAttempt(
+			identityKey, result.Templates, sandbox.StandardTemplateName, standardClassified, markStandard)
+	}
 	usableDesktop := pickDesktopTemplate(result.Templates)
 	if usableDesktop != nil {
 		result.DesktopTemplateID = usableDesktop.ID
+		s.ensureDesktopAttempts.clear(identityKey)
 	}
 	oldDesktopIDs := desktopTemplateIDs(result.Templates)
-	wantDesktop := in.ReplaceDesktop || (in.EnsureDesktop && usableDesktop == nil)
+	// Same poll-loop guard as the standard template above: a failed desktop
+	// build waits for the explicit replace_desktop action.
+	autoEnsureDesktop := in.EnsureDesktop && usableDesktop == nil
+	if autoEnsureDesktop && merged.SandboxType != string(sandbox.SandboxTypeDocker) {
+		if hasFailedDesktopTemplate(result.Templates) ||
+			s.ensureDesktopAttempts.blocksAutoEnsure(identityKey, result.Templates, desktopClassified) {
+			autoEnsureDesktop = false
+		}
+	}
+	wantDesktop := in.ReplaceDesktop || autoEnsureDesktop
 	if wantDesktop {
 		desktopCatalog, ok := any(client).(sandbox.RemoteDesktopTemplateCatalog)
 		if !ok {
@@ -933,6 +996,10 @@ func (s *TenantSandboxConfigService) QueryTemplates(
 					logger.Warnf(ctx, "[sandbox] ensure desktop template: provider %q returned no desktop template",
 						effective.Type)
 				} else {
+					// Same reasoning as the standard side: an empty ID is a
+					// failure to remember, not a clear.
+					desktopPending := !sandbox.IsTemplateReady(desktop.Status)
+					s.ensureDesktopAttempts.record(identityKey, desktop.ID, desktopPending, desktop.Error)
 					result.Templates = deduplicateSandboxTemplates(append(result.Templates, *desktop))
 					if sandbox.IsTemplateReady(desktop.Status) {
 						result.Provisioned = true
@@ -959,6 +1026,10 @@ func (s *TenantSandboxConfigService) QueryTemplates(
 				}
 			}
 		}
+	}
+	if merged.SandboxType != string(sandbox.SandboxTypeDocker) {
+		result.Templates = s.ensureDesktopAttempts.surfaceFailedAttempt(
+			identityKey, result.Templates, sandbox.DesktopTemplateName, desktopClassified, markDesktop)
 	}
 	sort.SliceStable(result.Templates, func(i, j int) bool {
 		if result.Templates[i].Standard != result.Templates[j].Standard {
@@ -1185,6 +1256,207 @@ func pickDesktopTemplate(items []sandbox.RemoteTemplate) *sandbox.RemoteTemplate
 	}
 	return best
 }
+
+// hasFailedStandardTemplate reports whether the catalog already shows a
+// first-party CLI template whose build terminally failed. Such a build only
+// gets better through an explicit rebuild, never by re-running ensure on the
+// next catalog refresh.
+func hasFailedStandardTemplate(items []sandbox.RemoteTemplate) bool {
+	for i := range items {
+		if items[i].Standard && sandbox.IsTemplateBuildFailed(items[i].Status) {
+			return true
+		}
+	}
+	return false
+}
+
+// hasFailedDesktopTemplate is hasFailedStandardTemplate for the desktop
+// sibling.
+func hasFailedDesktopTemplate(items []sandbox.RemoteTemplate) bool {
+	for i := range items {
+		if items[i].Desktop && sandbox.IsTemplateBuildFailed(items[i].Status) {
+			return true
+		}
+	}
+	return false
+}
+
+// ensureAttempt is the remembered outcome of one automatic ensure. An empty
+// ID means the attempt failed before the provider assigned a template ID (the
+// build was rejected outright), so there is no catalog entry to watch.
+type ensureAttempt struct {
+	id      string
+	pending bool   // not yet resolved into a usable template
+	errMsg  string // provider error, kept for the surfaced failed card
+}
+
+// ensureAttempts remembers, per tenant+cluster identity, the template the
+// last automatic ensure produced. A build that later shows up terminally
+// failed — or is still building — must not be silently rebuilt: the settings
+// wizard attaches ensure_standard to wizard entry and its buttons, so an
+// automatic retry here submits a fresh build task each query (issue #7028).
+// The wizard reports the failed card instead, and rebuilding stays the
+// explicit replace action. The memory is in-process on purpose: it bounds
+// what this process does, and a restart merely allows one recovery attempt
+// per cluster.
+type ensureAttempts struct {
+	mu    sync.Mutex
+	byKey map[string]ensureAttempt
+}
+
+// record stores the template ID the last ensure produced, pending until it
+// resolves into a usable template. An empty ID is a failure in its own
+// right — the provider rejected the build before assigning an ID — and is
+// remembered as such, never treated as a clear. The provider error travels
+// with the attempt so later queries can still show why it failed.
+func (a *ensureAttempts) record(key, id string, pending bool, errMsg string) {
+	a.mu.Lock()
+	defer a.mu.Unlock()
+	if a.byKey == nil {
+		a.byKey = make(map[string]ensureAttempt)
+	}
+	a.byKey[key] = ensureAttempt{id: id, pending: pending, errMsg: errMsg}
+}
+
+// clear forgets the remembered attempt so a healthy cluster regains one
+// automatic recovery attempt. Only the usable-template branch calls this;
+// a failed attempt is remembered, not cleared.
+func (a *ensureAttempts) clear(key string) {
+	a.mu.Lock()
+	defer a.mu.Unlock()
+	delete(a.byKey, key)
+}
+
+// blocksAutoEnsure reports whether the remembered attempt forbids another
+// automatic ensure right now. Attempts that reached ready are resolved
+// upstream (resolveReadyAttempt) before this runs, so a remembered template
+// listed in the catalog is always one that cannot yet spawn a sandbox: still
+// building (a retry would race it with a second build) or terminally failed
+// (only the explicit replace may rebuild) — or unclassified despite that,
+// which the memory covers because the catalog guard cannot. An attempt that
+// failed before an ID was assigned has nothing in the catalog to watch. A
+// remembered attempt that resolved and then left the catalog allows one
+// fresh automatic attempt, which keeps the memory from wedging a cluster
+// permanently.
+func (a *ensureAttempts) blocksAutoEnsure(
+	key string,
+	items []sandbox.RemoteTemplate,
+	classified func(*sandbox.RemoteTemplate) bool,
+) bool {
+	a.mu.Lock()
+	att, ok := a.byKey[key]
+	a.mu.Unlock()
+	if !ok {
+		return false
+	}
+	if att.id == "" {
+		// The attempt never produced a catalog entry, so it cannot resolve
+		// by itself; only a usable template or an explicit rebuild may lift
+		// the block.
+		return true
+	}
+	for i := range items {
+		if items[i].ID != att.id {
+			continue
+		}
+		if !classified(&items[i]) || sandbox.IsTemplateBuildFailed(items[i].Status) {
+			return true
+		}
+		return false
+	}
+	return att.pending
+}
+
+// resolveReadyAttempt adopts a remembered attempt whose build succeeded. A
+// ready template matching the remembered ID is ours regardless of whether
+// the provider re-classified it — early failures can recover into builds
+// whose name or image never lands — so the card gets this kind's flag and
+// the memory clears: pickStandardTemplate can then select the template, and
+// a later loss of it gets one fresh automatic attempt. Builds still in
+// progress keep their suppression (see blocksAutoEnsure).
+func (a *ensureAttempts) resolveReadyAttempt(
+	key string,
+	items []sandbox.RemoteTemplate,
+	mark func(*sandbox.RemoteTemplate),
+) {
+	a.mu.Lock()
+	att, ok := a.byKey[key]
+	a.mu.Unlock()
+	if !ok || att.id == "" {
+		return
+	}
+	for i := range items {
+		if items[i].ID != att.id {
+			continue
+		}
+		if sandbox.IsTemplateReady(items[i].Status) {
+			mark(&items[i])
+			a.clear(key)
+		}
+		return
+	}
+}
+
+// surfaceFailedAttempt makes a remembered unresolved attempt visible and
+// rebuildable in the catalog response. A failed entry matching the remembered
+// ID gains this kind's flag: early failures usually leave the card
+// unclassified, which hid the rebuild button behind a suppressed create and
+// wedged the wizard. An attempt that failed before an ID was assigned gains a
+// synthesized failed card, because the provider has nothing to list for it.
+func (a *ensureAttempts) surfaceFailedAttempt(
+	key string,
+	items []sandbox.RemoteTemplate,
+	name string,
+	classified func(*sandbox.RemoteTemplate) bool,
+	mark func(*sandbox.RemoteTemplate),
+) []sandbox.RemoteTemplate {
+	a.mu.Lock()
+	att, ok := a.byKey[key]
+	a.mu.Unlock()
+	if !ok {
+		return items
+	}
+	if att.id != "" {
+		for i := range items {
+			if items[i].ID != att.id {
+				continue
+			}
+			if sandbox.IsTemplateBuildFailed(items[i].Status) {
+				mark(&items[i])
+			}
+			return items
+		}
+		return items
+	}
+	// No-ID attempt: the ensure call may have appended the failed card in
+	// this same response; synthesize one only when nothing represents it.
+	for i := range items {
+		if items[i].ID == "" && sandbox.IsTemplateBuildFailed(items[i].Status) && classified(&items[i]) {
+			return items
+		}
+	}
+	card := sandbox.RemoteTemplate{
+		Name:   name,
+		Status: "failed",
+		Error:  att.errMsg,
+	}
+	if card.Error == "" {
+		card.Error = "previous build attempt failed before the template was created"
+	}
+	mark(&card)
+	return append(items, card)
+}
+
+// standardClassified / desktopClassified tell the ensureAttempts guards which
+// catalog entries this kind's memory may match; markStandard / markDesktop
+// stamp that kind onto a failed entry so the wizard shows its rebuild action.
+func standardClassified(item *sandbox.RemoteTemplate) bool { return item.Standard }
+
+func desktopClassified(item *sandbox.RemoteTemplate) bool { return item.Desktop }
+
+func markStandard(item *sandbox.RemoteTemplate) { item.Standard = true }
+
+func markDesktop(item *sandbox.RemoteTemplate) { item.Desktop = true }
 
 // ensureTemplateKey names one cluster as seen by one tenant. The identity
 // carries an API key, so it is hashed rather than formatted: this string is

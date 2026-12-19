@@ -1477,7 +1477,11 @@ async function loadTemplates(opts: {
     const res = await querySandboxTemplates({
       config: collectPayload(),
       config_id: effectiveRecord.value?.id,
-      ensure_standard: opts.ensureStandard || (ensureFirstParty && !opts.replaceStandard && !opts.replaceDesktop && !opts.ensureDesktop),
+      // Status polls stay observational: ensure_standard on a poll would
+      // start a fresh build every cycle once the current one terminally
+      // fails (upstream issue #7028). Only explicit loads — wizard entry,
+      // the create/replace buttons — may provision.
+      ensure_standard: opts.ensureStandard || (!opts.silent && ensureFirstParty && !opts.replaceStandard && !opts.replaceDesktop && !opts.ensureDesktop),
       ensure_desktop: Boolean(opts.ensureDesktop),
       replace_standard: opts.replaceStandard,
       replace_desktop: opts.replaceDesktop,
@@ -1541,11 +1545,24 @@ function provisionedTemplateMessage(opts: {
   return t('settings.sandbox.standardTemplateProvisioning')
 }
 
+// After a failure the backend keeps the automatic ensure suppressed (upstream
+// issue #7028), so re-sending ensure_standard would silently do nothing. When
+// a failed card of this kind is on the list — including the synthesized card
+// for a build that failed before the provider assigned an ID — the create
+// button rebuilds (replace) instead of asking for a suppressed ensure.
+function failedTemplateOf(kind: 'standard' | 'desktop'): SandboxTemplate | undefined {
+  return templates.value.find((item) => (
+    (kind === 'standard' ? item.standard : item.desktop) && isTemplateFailed(item)
+  ))
+}
+
 function createStandardTemplate() {
+  if (failedTemplateOf('standard')) return loadTemplates({ replaceStandard: true })
   return loadTemplates({ ensureStandard: true })
 }
 
 function createDesktopTemplate() {
+  if (failedTemplateOf('desktop')) return loadTemplates({ replaceDesktop: true })
   return loadTemplates({ ensureDesktop: true })
 }
 

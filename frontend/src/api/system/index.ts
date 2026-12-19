@@ -1022,12 +1022,22 @@ export function releaseUserSandbox(configId: string, digest: string) {
 /**
  * Fetch templates using the connection currently entered in the drawer.
  * `ensure_standard` starts a provider-side CLI build when that WeKnora
- * template is missing. `ensure_desktop` does the same for the XFCE image, but
- * the settings UI only sends it when the admin clicks Create — listing must
- * not provision a desktop template as a side effect. `replace_standard` /
- * `replace_desktop` rebuild the matching template so a new spec (DNS, image)
- * can take effect; they require `config_id`. The returned building item can
- * be polled through the same endpoint.
+ * template is missing and the last attempt is not unresolved — still
+ * building, terminally failed, or failed before the provider assigned an ID.
+ * An unresolved attempt is only rebuilt by the explicit `replace_standard`,
+ * so status polls must not send `ensure_standard` at all — a poll that did
+ * would start a fresh build every cycle. `ensure_desktop` does the same for
+ * the XFCE image, but the settings UI only sends it when the admin clicks
+ * Create — listing must not provision a desktop template as a side effect.
+ * `replace_standard` / `replace_desktop` rebuild the matching template so a
+ * new spec (DNS, image) can take effect; they require `config_id` or the
+ * unsaved `config`. The returned building item can be polled through the
+ * same endpoint. A remembered failed attempt comes back stamped as ours —
+ * or as a synthesized failed card when the provider never assigned an ID —
+ * so the failure stays visible and rebuildable. A remembered attempt whose
+ * build reached ready is adopted as ours too, even when the provider never
+ * re-classified it, so a healthy build is never stranded behind a suppressed
+ * create offer.
  */
 export function querySandboxTemplates(payload: {
   config: SandboxConfig
