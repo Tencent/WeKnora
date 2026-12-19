@@ -6,6 +6,7 @@ import (
 	"sort"
 	"strings"
 	"text/tabwriter"
+	"unicode/utf8"
 
 	"github.com/spf13/cobra"
 
@@ -83,7 +84,8 @@ content, use ` + "`weknora search chunks`" + `.`,
 		UsedFor:       "Find knowledge bases by name or description (client-side case-insensitive substring match). Results come with meta.count; use --limit to cap. For searching content inside a KB, use 'search chunks' instead.",
 		RequiredFlags: []string{"<query> (positional)"},
 		Examples:      []string{`weknora search kb "engineering" --format json`},
-		Output:   "envelope.data is an array of KnowledgeBase objects with id, name, knowledge_count; meta.count is the returned count; meta.has_more=true if more matched than --limit",
+		Output: "envelope.data is an array of KnowledgeBase objects with id, name, knowledge_count; " +
+			"meta.count is the returned count; meta.has_more=true if more matched than --limit",
 	})
 	return cmd
 }
@@ -131,8 +133,10 @@ func filterKBs(items []sdk.KnowledgeBase, q string) []sdk.KnowledgeBase {
 		}
 	}
 	sort.Slice(out, func(i, j int) bool {
-		if len(out[i].Name) != len(out[j].Name) {
-			return len(out[i].Name) < len(out[j].Name)
+		iLength := utf8.RuneCountInString(out[i].Name)
+		jLength := utf8.RuneCountInString(out[j].Name)
+		if iLength != jLength {
+			return iLength < jLength
 		}
 		return out[i].Name < out[j].Name
 	})
