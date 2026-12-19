@@ -73,6 +73,25 @@ type Chat interface {
 	GetModelID() string
 }
 
+// OutputLimit resolves protocol-specific output caps through the same
+// client used for dispatch. Zero means the provider chooses its default.
+func OutputLimit(c Chat, opts *ChatOptions) int {
+	for {
+		switch v := c.(type) {
+		case *concurrencyChat:
+			c = v.inner
+		case *langfuseChat:
+			c = v.inner
+		case *debugChat:
+			c = v.inner
+		case interface{ OutputLimit(*ChatOptions) int }:
+			return v.OutputLimit(opts)
+		default:
+			return opts.CompletionBudget()
+		}
+	}
+}
+
 // ChatConfig is the operator-facing configuration of one chat model.
 type ChatConfig struct {
 	Source    types.ModelSource

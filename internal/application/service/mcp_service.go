@@ -48,6 +48,9 @@ func (s *mcpServiceService) CreateMCPService(ctx context.Context, service *types
 	if err := mcp.ValidateServiceOutboundURLs(service); err != nil {
 		return err
 	}
+	if err := types.ValidateMCPDynamicHeaders(service); err != nil {
+		return err
+	}
 
 	// Set default advanced config if not provided
 	if service.AdvancedConfig == nil {
@@ -204,6 +207,11 @@ func (s *mcpServiceService) UpdateMCPService(
 		if service.AuthConfig.CustomHeaders != nil {
 			existing.AuthConfig.CustomHeaders = service.AuthConfig.CustomHeaders
 		}
+		// Same rule as CustomHeaders: nil keeps the mapping, so a client that
+		// rebuilds auth_config without this field does not erase it.
+		if service.AuthConfig.DynamicHeaders != nil {
+			existing.AuthConfig.DynamicHeaders = service.AuthConfig.DynamicHeaders
+		}
 		// Only overwrite OAuth config when explicitly provided, so a partial
 		// PUT that carries only custom_headers does not wipe an existing
 		// auth_type / scopes. (Empty/absent is treated as "no change".)
@@ -264,15 +272,18 @@ func (s *mcpServiceService) UpdateMCPService(
 			existing.AuthConfig.APIKey = ""
 			existing.AuthConfig.Token = ""
 			existing.AuthConfig.CustomHeaders = nil
+			// Mappings authorize the old destination to receive credentials.
+			// Require a separate edit to opt the new destination in.
+			existing.AuthConfig.DynamicHeaders = nil
 		}
 	}
 
-	// Update timestamp
 	if err := mcp.ValidateServiceOutboundURLs(existing); err != nil {
 		return err
 	}
-	existing.UpdatedAt = time.Now()
-
+	if err := types.ValidateMCPDynamicHeaders(existing); err != nil {
+		return err
+	}
 	if err := s.mcpServiceRepo.Update(ctx, existing); err != nil {
 		logger.GetLogger(ctx).Errorf("Failed to update MCP service: %v", err)
 		return fmt.Errorf("failed to update MCP service: %w", err)
@@ -533,7 +544,6 @@ func (s *mcpServiceService) UpdateMCPCredentials(
 		return existing, nil
 	}
 
-	existing.UpdatedAt = time.Now()
 	if err := s.mcpServiceRepo.Update(ctx, existing); err != nil {
 		return nil, fmt.Errorf("failed to update MCP service: %w", err)
 	}
@@ -590,7 +600,6 @@ func (s *mcpServiceService) ClearMCPCredential(
 		return nil
 	}
 
-	existing.UpdatedAt = time.Now()
 	if err := s.mcpServiceRepo.Update(ctx, existing); err != nil {
 		return fmt.Errorf("failed to update MCP service: %w", err)
 	}

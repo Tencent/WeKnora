@@ -49,13 +49,13 @@ func TestProcessOverrides_ValidateImagePipelineBeforePersistence(t *testing.T) {
 	id := types.ImagePipelineDefault
 	for _, enabled := range []bool{false, true} {
 		for _, caption := range []bool{false, true} {
-			kb := &types.KnowledgeBase{}
+			kb := &types.KnowledgeBase{VLMConfig: types.VLMConfig{ModelID: "vision"}}
 			overrides := &types.KnowledgeProcessOverrides{
 				EnableMultimodel: &enabled, ImagePipelineID: &id,
 				ImagePipelineParams: map[string]any{manualCaptionKey: caption, manualOCRKey: false},
 			}
 			knowledge := &types.Knowledge{}
-			_, uploadErr := resolveFileImportProcessConfig(context.Background(), kb, "pdf", overrides, nil)
+			_, uploadErr := resolveFileImportProcessConfig(context.Background(), kb, "pdf", overrides)
 			_, reparseErr := ApplyKnowledgeProcessOverrides(
 				context.Background(), kb, knowledge, overrides, []string{"pdf"}, nil)
 			validationErr := ValidateProcessOverrides(context.Background(), kb, overrides, []string{"pdf"})
@@ -85,7 +85,8 @@ func TestProcessOverrides_ValidateLegacyMultimodalFlag(t *testing.T) {
 		ImagePipelineParams: map[string]any{manualCaptionKey: false, manualOCRKey: false},
 	}
 	enabled := true
-	_, err := resolveFileImportProcessConfig(context.Background(), &types.KnowledgeBase{}, "pdf", overrides, &enabled)
+	_, err := resolveFileImportProcessConfig(context.Background(), &types.KnowledgeBase{}, "pdf",
+		withMultimodalFlag(overrides, &enabled))
 	require.ErrorContains(t, err, "noActionEnabled")
 	_, err = ApplyKnowledgeProcessOverrides(
 		context.Background(), &types.KnowledgeBase{}, &types.Knowledge{}, overrides, []string{"pdf"}, &enabled)

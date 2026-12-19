@@ -8,10 +8,12 @@ import (
 	"fmt"
 	"io"
 	"net/http"
+	"regexp"
 	"strconv"
 	"strings"
 	"sync"
 	"time"
+	"unicode"
 	"unicode/utf16"
 
 	"github.com/gin-gonic/gin"
@@ -81,9 +83,11 @@ type telegramUpdate struct {
 type telegramMsg struct {
 	MessageID       int             `json:"message_id"`
 	MessageThreadID int             `json:"message_thread_id"`
+	IsTopicMessage  bool            `json:"is_topic_message"`
 	From            *telegramUser   `json:"from"`
 	Chat            telegramChat    `json:"chat"`
 	Text            string          `json:"text"`
+	Caption         string          `json:"caption"`
 	Document        *telegramDoc    `json:"document"`
 	Photo           []telegramPhoto `json:"photo"`
 }
@@ -159,9 +163,19 @@ func parseTelegramMessage(msg *telegramMsg) *im.IncomingMessage {
 		}
 	}
 
+	// message_thread_id names a forum topic only when is_topic_message is set.
+	// A reply in a group without topics carries the id of its reply chain
+	// there, and sending to that id fails with "message thread not found".
 	threadID := ""
-	if msg.MessageThreadID != 0 {
+	if msg.IsTopicMessage && msg.MessageThreadID != 0 {
 		threadID = fmt.Sprintf("%d", msg.MessageThreadID)
+	}
+
+	// A photo or document has no text; what the user wrote with it is the
+	// caption.
+	text := msg.Text
+	if text == "" {
+		text = msg.Caption
 	}
 
 	incoming := &im.IncomingMessage{
@@ -173,17 +187,11 @@ func parseTelegramMessage(msg *telegramMsg) *im.IncomingMessage {
 		MessageID:   fmt.Sprintf("%d", msg.MessageID),
 		ThreadID:    threadID,
 		MessageType: im.MessageTypeText,
-		Content:     msg.Text,
+		Content:     text,
 	}
 
-	// For group messages, strip bot mention prefix (e.g., "/command@botname text" -> "text")
 	if chatType == im.ChatTypeGroup {
-		content := strings.TrimSpace(msg.Text)
-		// Remove @bot mentions
-		if idx := strings.Index(content, " "); idx > 0 && strings.Contains(content[:idx], "@") {
-			content = strings.TrimSpace(content[idx+1:])
-		}
-		incoming.Content = content
+		incoming.Content = stripGroupAddressing(text)
 	}
 
 	// Handle document
@@ -204,6 +212,28 @@ func parseTelegramMessage(msg *telegramMsg) *im.IncomingMessage {
 	}
 
 	return incoming
+}
+
+// addressedCommandRe matches a bot command with the bot's name attached, the
+// form Telegram clients send in a group: "/command@botname".
+var addressedCommandRe = regexp.MustCompile(`^(/[A-Za-z0-9_]+)@[A-Za-z0-9_]+$`)
+
+// stripGroupAddressing removes the way a group message addresses the bot and
+// keeps what was said to it: "@botname question" becomes "question" and
+// "/command@botname args" becomes "/command args".
+func stripGroupAddressing(text string) string {
+	content := strings.TrimSpace(text)
+	first, rest := content, ""
+	if idx := strings.IndexFunc(content, unicode.IsSpace); idx > 0 {
+		first, rest = content[:idx], strings.TrimSpace(content[idx:])
+	}
+	if m := addressedCommandRe.FindStringSubmatch(first); m != nil {
+		return strings.TrimSpace(m[1] + " " + rest)
+	}
+	if rest != "" && strings.Contains(first, "@") {
+		return rest
+	}
+	return content
 }
 
 // resolveChatID returns ChatID if set, otherwise falls back to UserID (for direct messages).

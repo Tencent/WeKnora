@@ -10,6 +10,7 @@ import (
 
 	apperrors "github.com/Tencent/WeKnora/internal/errors"
 	"github.com/Tencent/WeKnora/internal/logger"
+	"github.com/Tencent/WeKnora/internal/modelgov"
 	"github.com/Tencent/WeKnora/internal/models/asr"
 	"github.com/Tencent/WeKnora/internal/models/chat"
 	"github.com/Tencent/WeKnora/internal/models/embedding"
@@ -27,6 +28,7 @@ var ErrModelNotFound = errors.New("model not found")
 
 // modelService implements the model service interface
 type modelService struct {
+	governance    *modelgov.Service
 	repo          interfaces.ModelRepository
 	kbRepo        interfaces.KnowledgeBaseRepository
 	agentRepo     interfaces.CustomAgentRepository
@@ -36,7 +38,7 @@ type modelService struct {
 }
 
 // NewModelService creates a new model service instance
-func NewModelService(repo interfaces.ModelRepository,
+func NewModelService(governance *modelgov.Service, repo interfaces.ModelRepository,
 	kbRepo interfaces.KnowledgeBaseRepository,
 	agentRepo interfaces.CustomAgentRepository,
 	ollamaService *ollama.OllamaService,
@@ -44,6 +46,7 @@ func NewModelService(repo interfaces.ModelRepository,
 	tenantService interfaces.TenantService,
 ) interfaces.ModelService {
 	return &modelService{
+		governance:    governance,
 		repo:          repo,
 		kbRepo:        kbRepo,
 		agentRepo:     agentRepo,
@@ -633,7 +636,7 @@ func (s *modelService) GetEmbeddingModel(ctx context.Context, modelId string) (e
 	}
 
 	logger.Info(ctx, "Embedding model initialized successfully")
-	return embedder, nil
+	return s.governance.Embedding(types.MustTenantIDFromContext(ctx), model, embedder), nil
 }
 
 // GetEmbeddingModelForTenant retrieves and initializes an embedding model for a specific tenant
@@ -668,7 +671,8 @@ func (s *modelService) GetEmbeddingModelForTenant(ctx context.Context, modelId s
 
 	logger.Infof(ctx, "Getting cross-tenant embedding model: %s, source: %s, tenant: %d", model.Name, model.Source, tenantID)
 
-	appID, appSecret := s.resolveWeKnoraCloudCredentials(ctx, &model.Parameters)
+	ownerCtx := types.WithExecutionTenant(ctx, tenantID)
+	appID, appSecret := s.resolveWeKnoraCloudCredentials(ownerCtx, &model.Parameters)
 
 	embedder, err := embedding.NewEmbedder(embedding.ConfigFromModel(model, appID, appSecret), s.pooler, s.ollamaService)
 	if err != nil {
@@ -681,7 +685,7 @@ func (s *modelService) GetEmbeddingModelForTenant(ctx context.Context, modelId s
 	}
 
 	logger.Info(ctx, "Cross-tenant embedding model initialized successfully")
-	return embedder, nil
+	return s.governance.Embedding(tenantID, model, embedder), nil
 }
 
 // GetRerankModel retrieves and initializes a reranking model instance
@@ -710,7 +714,7 @@ func (s *modelService) GetRerankModel(ctx context.Context, modelId string) (rera
 	}
 
 	logger.Info(ctx, "Rerank model initialized successfully")
-	return reranker, nil
+	return s.governance.Rerank(types.MustTenantIDFromContext(ctx), model, reranker), nil
 }
 
 // GetChatModel retrieves and initializes a chat model instance
@@ -741,8 +745,15 @@ func (s *modelService) GetChatModel(ctx context.Context, modelId string) (chat.C
 
 	logger.Infof(ctx, "Getting chat model: %s, source: %s", model.Name, model.Source)
 
-	appID, appSecret := s.resolveWeKnoraCloudCredentials(ctx, &model.Parameters)
+	chatModel, err := s.rawChat(ctx, model)
+	if err != nil {
+		return nil, err
+	}
+	return s.governance.Chat(ctx, tenantID, model, chatModel, s.rawChat), nil
+}
 
+func (s *modelService) rawChat(ctx context.Context, model *types.Model) (chat.Chat, error) {
+	appID, appSecret := s.resolveWeKnoraCloudCredentials(ctx, &model.Parameters)
 	chatModel, err := chat.NewChat(chat.ConfigFromModel(model, appID, appSecret), s.ollamaService)
 	if err != nil {
 		logger.ErrorWithFields(ctx, err, map[string]interface{}{
@@ -789,7 +800,7 @@ func (s *modelService) GetVLMModel(ctx context.Context, modelId string) (vlm.VLM
 		return nil, err
 	}
 
-	return vlmModel, nil
+	return s.governance.Vision(tenantID, model, vlmModel), nil
 }
 
 // GetASRModel retrieves and initializes an automatic speech recognition model instance.
@@ -824,7 +835,7 @@ func (s *modelService) GetASRModel(ctx context.Context, modelId string) (asr.ASR
 		return nil, err
 	}
 
-	return sttModel, nil
+	return s.governance.Speech(tenantID, model, sttModel), nil
 }
 
 func formatModelInUseMessage(kbCount, agentCount int64, memory bool) string {
