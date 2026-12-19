@@ -391,6 +391,25 @@ type UpdateAPIPrincipalConfigRequest struct {
 	SignedTokenHeaderName string           `json:"signed_token_header_name,omitempty"`
 	RequireDirectHeader   bool             `json:"require_direct_header,omitempty"`
 	HMACSecret            string           `json:"hmac_secret,omitempty"`
+	// ClearHMACSecret explicitly clears the stored secret. Empty HMACSecret
+	// alone preserves it for compatibility. Cannot be combined with HMACSecret;
+	// the server rejects clearing while signed_token mode is enabled.
+	ClearHMACSecret bool `json:"-"`
+}
+
+// MarshalJSON preserves the distinction between an omitted and an empty secret.
+func (r UpdateAPIPrincipalConfigRequest) MarshalJSON() ([]byte, error) {
+	type alias UpdateAPIPrincipalConfigRequest
+	if !r.ClearHMACSecret {
+		return json.Marshal(alias(r))
+	}
+	if r.HMACSecret != "" {
+		return nil, fmt.Errorf("ClearHMACSecret cannot be combined with HMACSecret")
+	}
+	return json.Marshal(struct {
+		alias
+		HMACSecret string `json:"hmac_secret"`
+	}{alias: alias(r)})
 }
 
 // CreateAPIPrincipalTestTokenRequest signs a short-lived JWT for API integration testing.
