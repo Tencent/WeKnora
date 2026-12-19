@@ -196,26 +196,31 @@ func (s *agentKnowledgeBaseSnapshot) resolve(
 
 // agentService implements agent-related business logic
 type agentService struct {
-	browserSkill          *browserskill.Manager
-	userRepo              interfaces.UserRepository
-	graphRepo             interfaces.RetrieveGraphRepository
-	cfg                   *config.Config
-	modelService          interfaces.ModelService
-	mcpServiceService     interfaces.MCPServiceService
-	mcpManager            *mcp.MCPManager
-	eventBus              *event.EventBus
-	db                    *gorm.DB
-	webSearchService      interfaces.WebSearchService
-	knowledgeBaseService  interfaces.KnowledgeBaseService
-	knowledgeService      interfaces.KnowledgeService
-	fileService           interfaces.FileService
-	chunkService          interfaces.ChunkService
-	duckdb                *sql.DB
-	wikiPageService       interfaces.WikiPageService
-	tenantService         interfaces.TenantService
-	messageService        interfaces.MessageService
-	memoryService         interfaces.MemoryService
-	storageResolver       interfaces.StorageBackendResolver
+	browserSkill         *browserskill.Manager
+	userRepo             interfaces.UserRepository
+	graphRepo            interfaces.RetrieveGraphRepository
+	cfg                  *config.Config
+	modelService         interfaces.ModelService
+	mcpServiceService    interfaces.MCPServiceService
+	mcpManager           *mcp.MCPManager
+	eventBus             *event.EventBus
+	db                   *gorm.DB
+	webSearchService     interfaces.WebSearchService
+	knowledgeBaseService interfaces.KnowledgeBaseService
+	knowledgeService     interfaces.KnowledgeService
+	fileService          interfaces.FileService
+	chunkService         interfaces.ChunkService
+	duckdb               *sql.DB
+	wikiPageService      interfaces.WikiPageService
+	tenantService        interfaces.TenantService
+	messageService       interfaces.MessageService
+	memoryService        interfaces.MemoryService
+	storageResolver      interfaces.StorageBackendResolver
+	// resourceCatalog resolves resource:// attachment references to their
+	// owning storage instance so sandbox staging reads the workspace backend
+	// instead of the process-global file service. It feeds the shared
+	// storage-ref resolution contract of temporaryDocumentService.
+	resourceCatalog       interfaces.ResourceCatalog
 	toolApprovalGate      approval.MCPApproval
 	customAgentService    interfaces.CustomAgentService
 	operationDispatcher   operations.Dispatcher
@@ -269,6 +274,7 @@ func NewAgentService(
 	messageService interfaces.MessageService,
 	memoryService interfaces.MemoryService,
 	storageResolver interfaces.StorageBackendResolver,
+	resourceCatalog interfaces.ResourceCatalog,
 	toolApprovalGate approval.MCPApproval,
 	sandboxMgr sandbox.Manager,
 	sandboxResolver sandbox.TenantSandboxResolver,
@@ -308,6 +314,7 @@ func NewAgentService(
 		messageService:       messageService,
 		memoryService:        memoryService,
 		storageResolver:      storageResolver,
+		resourceCatalog:      resourceCatalog,
 		toolApprovalGate:     toolApprovalGate,
 		sandboxMgr:           sandboxMgr,
 		sandboxResolver:      sandboxResolver,

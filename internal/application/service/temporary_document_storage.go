@@ -33,20 +33,38 @@ import (
 //     and fail loudly instead of pretending the global driver can serve the
 //     bytes when a concrete location exists but cannot be resolved.
 
-// storageTenant returns the tenant used for storage resolution. The resolver
+// storageRefResolution carries the collaborators a service needs to resolve a
+// stored reference to the FileService instance that physically holds its
+// bytes. temporaryDocumentService and agentService both hold this set; the
+// sandbox staging reader (agentService) reuses the chat-attachment resolution
+// contract through it so both surfaces resolve references identically.
+type storageRefResolution struct {
+	fileService     interfaces.FileService
+	storageResolver interfaces.StorageBackendResolver
+	resourceCatalog interfaces.ResourceCatalog
+	tenantService   interfaces.TenantService
+}
+
+// storageResolutionTenant returns the tenant used for storage resolution. The resolver
 // re-hydrates persisted storage config from the workspace row, so a bare
 // Tenant{ID} is a valid last resort for tenants a stale cache no longer has.
-func (s *temporaryDocumentService) storageTenant(ctx context.Context, tenantID uint64) *types.Tenant {
+func storageResolutionTenant(
+	ctx context.Context, tenantService interfaces.TenantService, tenantID uint64,
+) *types.Tenant {
 	if ctxTenant, ok := ctx.Value(types.TenantInfoContextKey).(*types.Tenant); ok && ctxTenant != nil &&
 		ctxTenant.ID == tenantID {
 		return ctxTenant
 	}
-	if s.tenantService != nil && tenantID != 0 {
-		if tenant, err := s.tenantService.GetTenantByID(ctx, tenantID); err == nil && tenant != nil {
+	if tenantService != nil && tenantID != 0 {
+		if tenant, err := tenantService.GetTenantByID(ctx, tenantID); err == nil && tenant != nil {
 			return tenant
 		}
 	}
 	return &types.Tenant{ID: tenantID}
+}
+
+func (s *temporaryDocumentService) storageTenant(ctx context.Context, tenantID uint64) *types.Tenant {
+	return storageResolutionTenant(ctx, s.tenantService, tenantID)
 }
 
 // resolveTenantDefaultFileService returns the FileService new attachment bytes
@@ -71,6 +89,16 @@ func (s *temporaryDocumentService) resolveTenantDefaultFileService(
 	return svc
 }
 
+// refResolution is this service's view of the shared resolution collaborators.
+func (s *temporaryDocumentService) refResolution() storageRefResolution {
+	return storageRefResolution{
+		fileService:     s.fileService,
+		storageResolver: s.storageResolver,
+		resourceCatalog: s.resourceCatalog,
+		tenantService:   s.tenantService,
+	}
+}
+
 // resolveFileServiceForRef returns the FileService that can physically access
 // ref. Catalog-registered attachments resolve to their owning backend — an
 // attachment may share a content-deduplicated resource that lives on another
@@ -79,16 +107,27 @@ func (s *temporaryDocumentService) resolveTenantDefaultFileService(
 func (s *temporaryDocumentService) resolveFileServiceForRef(
 	ctx context.Context, tenantID uint64, ref string,
 ) interfaces.FileService {
-	if s.storageResolver == nil {
-		return s.fileService
+	return resolveStorageRefFileService(ctx, s.refResolution(), tenantID, ref)
+}
+
+// resolveStorageRefFileService is the shared read-side resolver behind
+// resolveFileServiceForRef. It carries the same contract whether the caller is
+// the chat-attachment service or the sandbox staging reader: a concrete
+// location is always served by its owning instance, and one that cannot be
+// resolved fails loudly instead of aliasing onto the global driver.
+func resolveStorageRefFileService(
+	ctx context.Context, deps storageRefResolution, tenantID uint64, ref string,
+) interfaces.FileService {
+	if deps.storageResolver == nil {
+		return deps.fileService
 	}
-	if _, ok := types.ParseResourcePath(ref); ok && s.resourceCatalog != nil {
-		resource, err := s.resolveAttachmentResource(ctx, ref)
+	if _, ok := types.ParseResourcePath(ref); ok && deps.resourceCatalog != nil {
+		resource, err := resolveStorageRefResource(ctx, deps.resourceCatalog, ref)
 		if err != nil {
 			return errorFileService{err: fmt.Errorf("resolve attachment resource %s: %w", ref, err)}
 		}
 		if resource == nil {
-			return s.fileService
+			return deps.fileService
 		}
 		if resource.TenantID != 0 && tenantID != 0 && resource.TenantID != tenantID {
 			logger.Warnf(ctx, "[chat-attachment] blocked cross-tenant resource access: resource=%s"+
@@ -106,63 +145,68 @@ func (s *temporaryDocumentService) resolveFileServiceForRef(
 			}
 		}
 		if backendID != "" {
-			svc, _, resolveErr := s.resolveRefBackend(ctx, s.storageTenant(ctx, resource.TenantID), backendID, provider)
+			svc, _, resolveErr := resolveStorageRefBackend(
+				ctx, deps, storageResolutionTenant(ctx, deps.tenantService, resource.TenantID), backendID, provider,
+			)
 			if resolveErr != nil {
 				return errorFileService{err: resolveErr}
 			}
 			return svc
 		}
 		if provider != "" {
-			if svc := s.resolveRefProvider(ctx, s.storageTenant(ctx, resource.TenantID), provider); svc != nil {
+			if svc := resolveStorageRefProvider(
+				ctx, deps, storageResolutionTenant(ctx, deps.tenantService, resource.TenantID), provider,
+			); svc != nil {
 				return svc
 			}
 			return errorFileService{err: fmt.Errorf(
 				"no storage backend available for attachment resource %s (provider=%s)", ref, provider,
 			)}
 		}
-		return s.fileService
+		return deps.fileService
 	}
 	if backendID, inner, ok := types.ParseStorageBackendPath(ref); ok {
-		svc, _, err := s.resolveRefBackend(
-			ctx, s.storageTenant(ctx, tenantID), backendID, types.ParseProviderScheme(inner),
-		)
+		tenant := storageResolutionTenant(ctx, deps.tenantService, tenantID)
+		svc, _, err := resolveStorageRefBackend(ctx, deps, tenant, backendID, types.ParseProviderScheme(inner))
 		if err != nil {
 			return errorFileService{err: err}
 		}
 		return svc
 	}
 	if provider := types.InferStorageFromFilePath(ref); provider != "" && tenantID != 0 {
-		if svc := s.resolveRefProvider(ctx, s.storageTenant(ctx, tenantID), provider); svc != nil {
+		if svc := resolveStorageRefProvider(
+			ctx, deps, storageResolutionTenant(ctx, deps.tenantService, tenantID), provider,
+		); svc != nil {
 			return svc
 		}
 		return errorFileService{err: fmt.Errorf(
 			"no storage backend available for attachment file %s (provider=%s)", ref, provider,
 		)}
 	}
-	return s.fileService
+	return deps.fileService
 }
 
-// resolveAttachmentResource reads the catalog row behind a resource:// handle,
+// resolveStorageRefResource reads the catalog row behind a resource:// handle,
 // preferring the binding resolver so unscoped legacy resources get backfilled
 // to a concrete instance where their physical location identifies one.
-func (s *temporaryDocumentService) resolveAttachmentResource(
-	ctx context.Context, ref string,
+func resolveStorageRefResource(
+	ctx context.Context, catalog interfaces.ResourceCatalog, ref string,
 ) (*types.StoredResource, error) {
-	if binder, ok := s.resourceCatalog.(interfaces.ResourceStorageBindingResolver); ok {
+	if binder, ok := catalog.(interfaces.ResourceStorageBindingResolver); ok {
 		return binder.ResolveStorageBinding(ctx, ref)
 	}
-	return s.resourceCatalog.Resolve(ctx, ref)
+	return catalog.Resolve(ctx, ref)
 }
 
-// resolveRefBackend resolves an explicit backend-scoped FileService. An
+// resolveStorageRefBackend resolves an explicit backend-scoped FileService. An
 // explicit backend has no silent fallback: serving the bytes from another
 // instance would corrupt the attachment lifecycle (reads succeed against
 // missing files, deletes hit the wrong bucket).
-func (s *temporaryDocumentService) resolveRefBackend(
-	ctx context.Context, tenant *types.Tenant, backendID, provider string,
+func resolveStorageRefBackend(
+	ctx context.Context, deps storageRefResolution, tenant *types.Tenant, backendID, provider string,
 ) (interfaces.FileService, string, error) {
 	baseDir := strings.TrimSpace(os.Getenv("LOCAL_STORAGE_BASE_DIR"))
-	svc, resolvedProvider, err := s.storageResolver.ResolveFileService(ctx, tenant, backendID, provider, baseDir)
+	svc, resolvedProvider, err := deps.storageResolver.ResolveFileService(ctx, tenant, backendID, provider, baseDir)
 	if err != nil {
 		return nil, resolvedProvider, fmt.Errorf("resolve storage backend %s: %w", backendID, err)
 	}
@@ -172,18 +216,18 @@ func (s *temporaryDocumentService) resolveRefBackend(
 	return svc, resolvedProvider, nil
 }
 
-// resolveRefProvider resolves a legacy unscoped resource by provider: the
+// resolveStorageRefProvider resolves a legacy unscoped resource by provider: the
 // provider alias first, then the workspace's own storage config, then the
 // global backend when it matches. Returns nil when no instance can serve
 // the provider so the caller decides whether to fail loudly.
-func (s *temporaryDocumentService) resolveRefProvider(
-	ctx context.Context, tenant *types.Tenant, provider string,
+func resolveStorageRefProvider(
+	ctx context.Context, deps storageRefResolution, tenant *types.Tenant, provider string,
 ) interfaces.FileService {
 	if tenant == nil {
 		return nil
 	}
 	baseDir := strings.TrimSpace(os.Getenv("LOCAL_STORAGE_BASE_DIR"))
-	resolved, resolvedProvider, err := s.storageResolver.ResolveFileService(ctx, tenant, "", provider, baseDir)
+	resolved, resolvedProvider, err := deps.storageResolver.ResolveFileService(ctx, tenant, "", provider, baseDir)
 	if err == nil && resolved != nil &&
 		(resolvedProvider == "" || strings.EqualFold(strings.TrimSpace(resolvedProvider), provider)) {
 		return resolved
@@ -191,11 +235,11 @@ func (s *temporaryDocumentService) resolveRefProvider(
 	if tenantHasProviderConfig(tenant.StorageEngineConfig, provider) {
 		inner, _, cfgErr := filesvc.NewFileServiceFromStorageConfig(provider, tenant.StorageEngineConfig, baseDir)
 		if cfgErr == nil && inner != nil {
-			return filesvc.NewResourceCatalogFileService(inner, s.resourceCatalog)
+			return filesvc.NewResourceCatalogFileService(inner, deps.resourceCatalog)
 		}
 	}
 	if globalStorageProviderMatches(provider) {
-		return s.fileService
+		return deps.fileService
 	}
 	return nil
 }

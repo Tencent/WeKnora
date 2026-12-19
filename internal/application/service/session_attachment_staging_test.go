@@ -9,8 +9,10 @@ import (
 	"testing"
 	"time"
 
+	"github.com/Tencent/WeKnora/internal/application/repository"
 	"github.com/Tencent/WeKnora/internal/sandbox"
 	"github.com/Tencent/WeKnora/internal/types"
+	"github.com/Tencent/WeKnora/internal/types/interfaces"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 	"gorm.io/driver/sqlite"
@@ -878,4 +880,142 @@ func TestStageSessionAttachmentsRebindRestoresSidecarsAndLaterInputs(t *testing.
 			}
 		})
 	}
+}
+
+// workspaceUploadStack wires the chat-attachment service against a workspace
+// default storage backend (backend-1, its own local root) while the staging
+// service under test only gets the process-global file service, so a staging
+// read that skips reference resolution cannot reach the bytes.
+type workspaceUploadStack struct {
+	db          *gorm.DB
+	catalog     interfaces.ResourceCatalog
+	globalFS    interfaces.FileService
+	workspaceFS interfaces.FileService
+	resolver    *stubStorageResolver
+	docService  *temporaryDocumentService
+}
+
+func newWorkspaceUploadStack(t *testing.T) *workspaceUploadStack {
+	t.Helper()
+	catalog, globalFS, workspaceFS := newWorkspaceBackendStack(t)
+	stack := &workspaceUploadStack{
+		db:          stagingTempDocDB(t),
+		catalog:     catalog,
+		globalFS:    globalFS,
+		workspaceFS: workspaceFS,
+		resolver:    &stubStorageResolver{svc: workspaceFS, provider: "minio"},
+	}
+	stack.docService = &temporaryDocumentService{
+		repo:            repository.NewTemporaryDocumentRepository(stack.db),
+		fileService:     globalFS,
+		storageResolver: stack.resolver,
+		resourceCatalog: catalog,
+		taskEnqueuer:    &createKnowledgeTaskEnqueuerStub{},
+	}
+	return stack
+}
+
+func (w *workspaceUploadStack) upload(
+	t *testing.T, fileName, mimeType, content string,
+) *types.TemporaryDocument {
+	t.Helper()
+	document, err := w.docService.Create(
+		context.Background(), 7, "session-1", fileName, mimeType,
+		int64(len(content)), strings.NewReader(content), types.TemporaryDocumentCreateOptions{},
+	)
+	require.NoError(t, err)
+	return document
+}
+
+// Regression (Tencent/WeKnora#6947 maintainer review): chat attachments are
+// written to the workspace's configured backend, but the Agent sandbox's
+// initial staging read still went through the process-wide file service, so
+// staging a workspace-backend upload opened a bogus path instead of the
+// stored bytes. Initial staging must resolve the reference through the same
+// workspace-storage resolution the temporary-document service applies.
+func TestStageSessionAttachmentsReadsWorkspaceBackendUpload(t *testing.T) {
+	const content = "workspace attachment bytes"
+	stack := newWorkspaceUploadStack(t)
+	document := stack.upload(t, "report.pdf", "application/pdf", content)
+
+	_, err := stack.globalFS.GetFile(context.Background(), document.ResourceRef)
+	require.Error(t, err, "the upload must live on the workspace backend, not the global one")
+	file, err := stack.workspaceFS.GetFile(context.Background(), document.ResourceRef)
+	require.NoError(t, err, "the workspace backend must serve the uploaded bytes")
+	_ = file.Close()
+
+	manager := &stagingSandboxManager{sandboxType: sandbox.SandboxTypeCube}
+	service := &agentService{
+		db:              stack.db,
+		sandboxMgr:      manager,
+		fileService:     stack.globalFS,
+		storageResolver: stack.resolver,
+		resourceCatalog: stack.catalog,
+		sandboxResolver: stubSandboxResolver{mgr: manager},
+	}
+	ctx := context.WithValue(context.Background(), types.TenantIDContextKey, uint64(7))
+
+	staged, err := service.stageSessionAttachments(
+		ctx, "session-1", "cfg-remote", 7,
+		types.MessageAttachments{{
+			ID: document.ID, FileName: "report.pdf", FileType: ".pdf", FileSize: int64(len(content)),
+		}},
+		sandbox.RemoteWorkspaceLayout(),
+	)
+
+	require.NoError(t, err)
+	require.Len(t, staged, 1)
+	require.Equal(t, []byte(content), manager.files[staged[0].Path],
+		"staging must read the bytes from the workspace backend the upload landed on")
+	require.Equal(t, "backend-1", stack.resolver.lastBackendID,
+		"the staging read must resolve the upload's owning backend, not fall back to the global service")
+}
+
+// Same workspace-backend scenario after a sandbox rebind: the recovery pass
+// re-reads originals from durable storage, and that re-read must also resolve
+// the owning backend instead of the process-global service.
+func TestStageSessionAttachmentsRebindRereadsWorkspaceBackendUpload(t *testing.T) {
+	const (
+		reportContent = "workspace report bytes"
+		notesContent  = "plain notes bytes"
+	)
+	stack := newWorkspaceUploadStack(t)
+	report := stack.upload(t, "report.pdf", "application/pdf", reportContent)
+	notes := stack.upload(t, "notes.txt", "text/plain", notesContent)
+
+	layout := sandbox.RemoteWorkspaceLayout()
+	remoteReport, err := sandboxAttachmentPath(types.MessageAttachment{
+		URL: report.ResourceRef, FileName: "report.pdf",
+	}, layout.InputDir)
+	require.NoError(t, err)
+	remoteNotes, err := sandboxAttachmentPath(types.MessageAttachment{
+		URL: notes.ResourceRef, FileName: "notes.txt",
+	}, layout.InputDir)
+	require.NoError(t, err)
+
+	store := &rebindingInputStore{slowPath: remoteNotes}
+	service := &agentService{
+		db:              stack.db,
+		sandboxMgr:      store,
+		fileService:     stack.globalFS,
+		storageResolver: stack.resolver,
+		resourceCatalog: stack.catalog,
+		sandboxResolver: stubSandboxResolver{mgr: store},
+	}
+	ctx := context.WithValue(context.Background(), types.TenantIDContextKey, uint64(7))
+
+	staged, err := service.stageSessionAttachments(
+		ctx, "session-1", "cfg-remote", 7,
+		types.MessageAttachments{
+			{ID: report.ID, FileName: "report.pdf", FileType: ".pdf", FileSize: int64(len(reportContent))},
+			{ID: notes.ID, FileName: "notes.txt", FileType: ".txt", FileSize: int64(len(notesContent))},
+		},
+		layout,
+	)
+
+	require.NoError(t, err)
+	require.Len(t, staged, 2)
+	require.Equal(t, []byte(reportContent), store.files[remoteReport],
+		"the recovery pass must re-read the original from its owning workspace backend after the rebind")
+	require.Equal(t, []byte(notesContent), store.files[remoteNotes])
 }
