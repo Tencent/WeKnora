@@ -23,7 +23,7 @@ var docListFields = []string{
 	"source", "channel", "parse_status", "summary_status", "enable_status",
 	"embedding_model_id", "file_name", "file_type", "file_size", "file_hash",
 	"folder_path", "file_path", "storage_size",
-	"created_at", "updated_at", "processed_at", "error_message",
+	"created_at", "updated_at", "processed_at", "last_activity_at", "stall_state", "error_message",
 }
 
 type ListOptions struct {
