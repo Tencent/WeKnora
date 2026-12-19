@@ -122,6 +122,28 @@ test('ensureRagPipelineHistoryStream keeps existing pipeline events', () => {
   assert.equal(item.agentEventStream[0].tool_call_id, 'live-1')
 })
 
+
+test('keeps the actual legacy retrieval step when restoring a chat', () => {
+  const existing = {
+    type: 'tool_call',
+    tool_name: 'search_knowledge',
+    tool_call_id: 'legacy-search',
+    pending: false,
+  }
+  const stream = [existing]
+  const item = {
+    is_completed: true,
+    content: 'answer',
+    knowledge_references: [{ knowledge_id: 'doc-1' }],
+    agentEventStream: stream,
+  }
+
+  ensureRagPipelineHistoryStream(item)
+
+  assert.equal(RAG_TIMELINE_TOOL_NAMES.has(existing.tool_name), true)
+  assert.strictEqual(item.agentEventStream, stream)
+})
+
 test('RAG_TIMELINE_TOOL_NAMES includes attachment prep tools', () => {
   assert.equal(RAG_TIMELINE_TOOL_NAMES.has('attachment_parsing'), true)
   assert.equal(RAG_TIMELINE_TOOL_NAMES.has('image_analysis'), true)
