@@ -41,6 +41,30 @@ func TestPrepareMessagesWithModelContextUsesChunkCentricContext(t *testing.T) {
 	)
 }
 
+// A document's user-authored custom metadata is loaded onto the search result
+// but must also reach the reference rows the model actually reads; dropping it
+// here makes metadata-dependent questions unanswerable.
+func TestPrepareMessagesWithModelContextIncludesKnowledgeCustomMetadata(t *testing.T) {
+	manage := &types.ChatManage{
+		PipelineRequest: types.PipelineRequest{
+			Query:         "which region is this policy for",
+			SummaryConfig: types.SummaryConfig{Prompt: "system"},
+		},
+		PipelineState: types.PipelineState{
+			UserContent: "question",
+			MergeResult: []*types.SearchResult{{
+				ID: "chunk-1", KnowledgeID: "doc-1", KnowledgeBaseID: "kb-1",
+				KnowledgeTitle:          "Policy",
+				Content:                 "coverage details",
+				KnowledgeCustomMetadata: "region: Shanghai & Suzhou",
+			}},
+		},
+	}
+
+	messages, _ := prepareMessagesWithModelContext(context.Background(), manage)
+	require.Contains(t, messages[1].Content, "<metadata>region: Shanghai &amp; Suzhou</metadata>")
+}
+
 func TestPrepareMessagesWithModelContextReplacesSystemPromptContextAndHistoryCitations(t *testing.T) {
 	rendered := `<context id="1">first content</context>`
 	manage := &types.ChatManage{
