@@ -259,6 +259,15 @@ func (a *Adapter) StartStream(ctx context.Context, incoming *im.IncomingMessage)
 }
 
 func (a *Adapter) UpdateStreamContent(ctx context.Context, incoming *im.IncomingMessage, streamID string, fullContent string) error {
+	err := a.updateStreamContent(ctx, streamID, fullContent)
+	if err != nil {
+		logger.Warnf(ctx, "[Slack] Failed to update stream content: %v", err)
+	}
+	// Intermediate edits are best-effort; the final edit reports its error.
+	return nil
+}
+
+func (a *Adapter) updateStreamContent(ctx context.Context, streamID string, fullContent string) error {
 	if fullContent == "" {
 		return nil
 	}
@@ -278,14 +287,12 @@ func (a *Adapter) UpdateStreamContent(ctx context.Context, incoming *im.Incoming
 	state.mu.Unlock()
 
 	_, _, _, err := a.api.UpdateMessageContext(ctx, channel, ts, slack.MsgOptionText(fullContent, false))
-	if err != nil {
-		logger.Warnf(ctx, "[Slack] Failed to update stream content: %v", err)
-	}
-	return nil
+	return err
 }
 
 func (a *Adapter) FinalizeStream(ctx context.Context, incoming *im.IncomingMessage, streamID string, finalContent string) error {
-	return a.UpdateStreamContent(ctx, incoming, streamID, finalContent)
+	// Return the edit error so the IM service can fall back to a plain reply.
+	return a.updateStreamContent(ctx, streamID, finalContent)
 }
 
 func (a *Adapter) SendStreamChunk(ctx context.Context, incoming *im.IncomingMessage, streamID string, content string) error {
