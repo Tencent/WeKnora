@@ -2,12 +2,15 @@ package handler
 
 import (
 	"context"
+	"encoding/json"
 	"net/http"
 	"net/http/httptest"
+	"strings"
 	"testing"
 
 	"github.com/Tencent/WeKnora/internal/types"
 	"github.com/Tencent/WeKnora/internal/utils"
+	"github.com/gin-gonic/gin"
 	"github.com/stretchr/testify/require"
 )
 
@@ -89,4 +92,48 @@ func TestCheckChatModelConnectionReportsGeminiInvalidKey(t *testing.T) {
 	require.Contains(t, gotPath, ":generateContent", "probe should use the native Gemini API")
 	require.False(t, available, "message: %s", message)
 	require.Contains(t, message, "认证失败")
+}
+
+// A model row can carry its credential only as a custom request header (the
+// UI allows this and leaves APIKey empty). The connection-test endpoint must
+// parse customHeaders, carry them through buildTestModel into the same
+// Endpoint helper used by production traffic, and send them to the gateway.
+func TestCheckRemoteModelSendsCustomAuthorizationHeader(t *testing.T) {
+	const token = "Bearer gateway-token"
+	var gotAuth string
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		gotAuth = r.Header.Get("Authorization")
+		w.Header().Set("Content-Type", "application/json")
+		if gotAuth != token {
+			w.WriteHeader(http.StatusUnauthorized)
+			_, _ = w.Write([]byte(`{"error":{"code":"invalid_api_key","message":"API Key not provided"}}`))
+			return
+		}
+		_, _ = w.Write([]byte(`{"choices":[{"index":0,"message":{"role":"assistant","content":"ok"},` +
+			`"finish_reason":"stop"}]}`))
+	}))
+	t.Cleanup(srv.Close)
+	utils.SetSSRFWhitelistFromRaw("127.0.0.1")
+	t.Cleanup(func() { utils.SetSSRFWhitelistFromRaw("") })
+
+	gin.SetMode(gin.TestMode)
+	recorder := httptest.NewRecorder()
+	c, _ := gin.CreateTestContext(recorder)
+	body := `{"modelName":"gpt-5.6-luna","baseUrl":"` + srv.URL + `","customHeaders":{"Authorization":"` + token + `"}}`
+	c.Request = httptest.NewRequest(http.MethodPost, "/api/v1/initialization/remote/check", strings.NewReader(body))
+	c.Request.Header.Set("Content-Type", "application/json")
+	ctx := context.WithValue(c.Request.Context(), types.TenantInfoContextKey, &types.Tenant{ID: 1})
+	c.Request = c.Request.WithContext(ctx)
+
+	(&InitializationHandler{}).CheckRemoteModel(c)
+
+	require.Empty(t, c.Errors)
+	require.Equal(t, token, gotAuth, "custom Authorization header was not sent")
+	var response struct {
+		Data struct {
+			Available bool `json:"available"`
+		} `json:"data"`
+	}
+	require.NoError(t, json.Unmarshal(recorder.Body.Bytes(), &response))
+	require.True(t, response.Data.Available, "body: %s", recorder.Body.String())
 }

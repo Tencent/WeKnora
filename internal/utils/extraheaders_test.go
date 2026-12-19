@@ -45,3 +45,25 @@ func TestApplyCustomHeaders_NilSafe(t *testing.T) {
 		t.Fatalf("unexpected headers added: %+v", req.Header)
 	}
 }
+
+// A model can authenticate only through a configured custom header, with the
+// API Key field left empty. The header is then not set by the auth flow and
+// must be allowed to fill the gap; a header already stamped by auth still wins.
+func TestApplyCustomHeaders_FillsCredentialHeadersWhenUnset(t *testing.T) {
+	req, _ := http.NewRequest("GET", "https://example.com", nil)
+	ApplyCustomHeaders(req, map[string]string{
+		"Authorization": "Bearer gateway-token",
+		"x-api-key":     "gateway-key",
+		"Content-Type":  "text/plain",
+	})
+
+	if got := req.Header.Get("Authorization"); got != "Bearer gateway-token" {
+		t.Fatalf("authorization not injected: %q", got)
+	}
+	if got := req.Header.Get("x-api-key"); got != "gateway-key" {
+		t.Fatalf("x-api-key not injected: %q", got)
+	}
+	if got := req.Header.Get("Content-Type"); got != "" {
+		t.Fatalf("content-type should stay reserved: %q", got)
+	}
+}
