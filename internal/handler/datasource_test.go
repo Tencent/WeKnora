@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"net/http"
 	"net/http/httptest"
+	"strings"
 	"testing"
 
 	"github.com/Tencent/WeKnora/internal/datasource"
@@ -333,4 +334,42 @@ func TestDataSourceResourcePages(t *testing.T) {
 		}
 	}
 	require.Equal(t, 4, calls)
+}
+
+func TestDataSource_GetAvailableConnectors_SharePointDefaultOn(t *testing.T) {
+	t.Setenv("SYSTEM_AES_KEY", strings.Repeat("a", 32))
+
+	h := NewDataSourceHandler(&stubDataSourceService{}, &stubKBServiceForDS{})
+	gin.SetMode(gin.TestMode)
+	r := gin.New()
+	r.Use(func(c *gin.Context) {
+		if tenantID, ok := c.Request.Context().Value(types.TenantIDContextKey).(uint64); ok {
+			c.Set(types.TenantIDContextKey.String(), tenantID)
+		}
+		c.Next()
+	})
+	r.GET("/datasource/types", h.GetAvailableConnectors)
+
+	w := httptest.NewRecorder()
+	req := httptest.NewRequest(http.MethodGet, "/datasource/types", nil)
+	req = withDSCtx(req, 10000)
+	r.ServeHTTP(w, req)
+
+	if w.Code != http.StatusOK {
+		t.Fatalf("expected 200, got %d body=%s", w.Code, w.Body.String())
+	}
+	if !strings.Contains(w.Body.String(), `"type":"sharepoint"`) {
+		t.Fatalf("expected sharepoint connector by default, got %s", w.Body.String())
+	}
+
+	// Explicitly disabling the connector also hides it from discovery.
+	t.Setenv("SHAREPOINT_ENABLED", "false")
+	t.Setenv("SHAREPOINT_TENANT_ALLOWLIST", "42")
+	w = httptest.NewRecorder()
+	req = httptest.NewRequest(http.MethodGet, "/datasource/types", nil)
+	req = withDSCtx(req, 10000)
+	r.ServeHTTP(w, req)
+	if strings.Contains(w.Body.String(), `"type":"sharepoint"`) {
+		t.Fatalf("expected sharepoint hidden, got %s", w.Body.String())
+	}
 }

@@ -2,8 +2,12 @@ package datasource
 
 import (
 	"context"
+	"os"
+	"strconv"
+	"strings"
 
 	"github.com/Tencent/WeKnora/internal/types"
+	"github.com/Tencent/WeKnora/internal/utils"
 )
 
 // Connector is the interface that all external data source connectors must implement.
@@ -59,6 +63,13 @@ type PagedResourceConnector interface {
 	ListResourcesPage(
 		ctx context.Context, config *types.DataSourceConfig, parentID, cursor string, pageSize int,
 	) ([]types.Resource, string, error)
+}
+
+// ResourcePreviewConnector is an optional interface implemented by connectors
+// that can sample a candidate selection and filter rules without importing files.
+type ResourcePreviewConnector interface {
+	Connector
+	Preview(ctx context.Context, config *types.DataSourceConfig) (types.ResourcePreview, error)
 }
 
 // ValidateCredentials uses a discovery-only check when the connector offers one.
@@ -308,9 +319,17 @@ var ConnectorMetadataRegistry = map[string]ConnectorMetadata{
 		AuthType:     "oauth2",
 		Capabilities: []string{"incremental"},
 	},
+	types.ConnectorTypeSharePoint: {
+		Type:         types.ConnectorTypeSharePoint,
+		Name:         "SharePoint",
+		Description:  "Sync SharePoint Online documents",
+		AuthType:     "oauth2",
+		Priority:     6,
+		Capabilities: []string{"incremental", "hierarchical"},
+	},
 	types.ConnectorTypeOneDrive: {
 		Type:         types.ConnectorTypeOneDrive,
-		Name:         "OneDrive / SharePoint",
+		Name:         "OneDrive",
 		Description:  "Sync documents and files from Microsoft OneDrive",
 		Priority:     6,
 		AuthType:     "oauth2",
@@ -410,4 +429,27 @@ func ListAvailableConnectors() []ConnectorMetadata {
 	}
 
 	return metadata
+}
+
+// SharePointEnabled gates discovery, authorization and worker access.
+// A configured allowlist never falls back to unrestricted access.
+func SharePointEnabled(tenant uint64) bool {
+	if tenant == 0 || utils.GetAESKey() == nil {
+		return false
+	}
+	switch strings.ToLower(strings.TrimSpace(os.Getenv("SHAREPOINT_ENABLED"))) {
+	case "", "true", "1", "on", "yes":
+	default:
+		return false
+	}
+	list := strings.TrimSpace(os.Getenv("SHAREPOINT_TENANT_ALLOWLIST"))
+	if list == "" {
+		return true
+	}
+	for _, entry := range strings.Split(list, ",") {
+		if strings.TrimSpace(entry) == strconv.FormatUint(tenant, 10) {
+			return true
+		}
+	}
+	return false
 }

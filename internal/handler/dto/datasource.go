@@ -5,6 +5,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/Tencent/WeKnora/internal/datasource"
 	"github.com/Tencent/WeKnora/internal/types"
 )
 
@@ -47,6 +48,7 @@ type DataSourceResponse struct {
 // DataSourceConfigDTO is types.DataSourceConfig with the Credentials map
 // removed by construction. Type, ResourceIDs and Settings remain visible.
 type DataSourceConfigDTO struct {
+	AuthMode    string                 `json:"auth_mode,omitempty"`
 	Type        string                 `json:"type"`
 	ResourceIDs []string               `json:"resource_ids,omitempty" extensions:"x-agent"`
 	Settings    map[string]interface{} `json:"settings,omitempty"`
@@ -68,6 +70,21 @@ func NewDataSourceResponse(ds *types.DataSource) *DataSourceResponse {
 		}
 		enrichRSSFeedURLsInSettings(ds.Type, parsed, cfgDTO)
 		configured = parsed.HasConfiguredCredentials(ds.Type)
+		if ds.Type == types.ConnectorTypeSharePoint {
+			if parsed.Credentials["auth_mode"] == "delegated" {
+				cfgDTO.AuthMode = "delegated"
+			}
+			for k, v := range datasource.SharePointSettingsMirror(parsed.Credentials) {
+				if cfgDTO.Settings == nil {
+					cfgDTO.Settings = map[string]any{}
+				}
+				cfgDTO.Settings[k] = v
+			}
+		}
+	}
+	cursor := ds.LastSyncCursor
+	if ds.Type == types.ConnectorTypeSharePoint {
+		cursor = nil
 	}
 	return &DataSourceResponse{
 		ID:                   ds.ID,
@@ -82,7 +99,7 @@ func NewDataSourceResponse(ds *types.DataSource) *DataSourceResponse {
 		ConflictStrategy:     ds.ConflictStrategy,
 		SyncDeletions:        ds.SyncDeletions,
 		LastSyncAt:           ds.LastSyncAt,
-		LastSyncCursor:       json.RawMessage(ds.LastSyncCursor),
+		LastSyncCursor:       json.RawMessage(cursor),
 		LastSyncResult:       json.RawMessage(ds.LastSyncResult),
 		ErrorMessage:         ds.ErrorMessage,
 		SyncLogRetentionDays: ds.SyncLogRetentionDays,

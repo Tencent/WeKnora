@@ -5,6 +5,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/Tencent/WeKnora/internal/datasource"
 	"github.com/Tencent/WeKnora/internal/types"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
@@ -200,4 +201,30 @@ func TestSyncLogRepositoryUpdateResultClearsErrorMessage(t *testing.T) {
 	assert.Zero(t, stored.ItemsFailed)
 	assert.Equal(t, result.ToString(), stored.Result.ToString())
 	require.NotNil(t, stored.FinishedAt)
+}
+
+func TestSharePointTryStartSync(t *testing.T) {
+	db := setupDataSourceRepoTestDB(t)
+	sqlDB, err := db.DB()
+	require.NoError(t, err)
+	sqlDB.SetMaxOpenConns(1)
+	t.Cleanup(func() { _ = sqlDB.Close() })
+	ctx := context.Background()
+	ds := &types.DataSource{ID: "sp", TenantID: 1, Type: types.ConnectorTypeSharePoint}
+	require.NoError(t, NewDataSourceRepository(db).Create(ctx, ds))
+	logs := NewSyncLogRepository(db)
+	results := make(chan error, 2)
+	for range 2 {
+		go func() {
+			results <- logs.TryStartSync(ctx, &types.SyncLog{
+				DataSourceID: ds.ID, TenantID: 1, Status: types.SyncLogStatusRunning, StartedAt: time.Now(),
+			})
+		}()
+	}
+	first, second := <-results, <-results
+	if second == nil {
+		first, second = second, first
+	}
+	require.NoError(t, first)
+	require.ErrorIs(t, second, datasource.ErrSyncRunning)
 }

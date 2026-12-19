@@ -1525,6 +1525,7 @@ export default {
     channelConfluence: 'Confluence',
     channelYuque: '語雀',
     channelGitLab: 'GitLab',
+    channelSharePoint: 'SharePoint',
     channelNextcloud: 'Nextcloud',
     channelWecomDrive: '企業微信微盤',
     channelSeafile: 'Seafile',

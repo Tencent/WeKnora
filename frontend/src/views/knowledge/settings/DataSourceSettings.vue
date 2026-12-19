@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { ref, computed, watch, onMounted, onBeforeUnmount } from 'vue'
+import { ref, computed, watch, onMounted, onBeforeUnmount, nextTick } from 'vue'
 import { MessagePlugin } from 'tdesign-vue-next'
 import { useI18n } from 'vue-i18n'
 import { useConnectorLabel } from '@/composables/useConnectorLabel'
@@ -16,7 +16,7 @@ import DataSourceEditorDialog from './DataSourceEditorDialog.vue'
 import DataSourceSyncLogs from './DataSourceSyncLogs.vue'
 import DataSourceTypeIcon from './DataSourceTypeIcon.vue'
 import { useAuthStore } from '@/stores/auth'
-import { useAssistantDataChange } from '@/utils/assistantDataChange'
+import { useAssistantDataChange, emitAssistantDataChange } from '@/utils/assistantDataChange'
 
 const props = defineProps<{ kbId: string }>()
 const emit = defineEmits<{ (e: 'count', value: number): void }>()
@@ -32,10 +32,12 @@ const dataSources = ref<DataSource[]>([])
 const loading = ref(false)
 const editorVisible = ref(false)
 const editingDs = ref<DataSource | null>(null)
+const createPrefill = ref<{ type: string; siteUrl?: string } | null>(null)
 const logsVisible = ref(false)
 const logsDsId = ref('')
 const logsDsName = ref('')
 const pollTimer = ref<number | null>(null)
+const syncingDsIds = new Set<string>()
 
 function stopPolling() {
   if (pollTimer.value !== null) {
@@ -63,6 +65,21 @@ async function loadList(silent = false) {
     emit('count', dataSources.value.length)
 
     const hasRunningSync = dataSources.value.some(ds => ds.latest_sync_log?.status === 'running')
+    // A finished sync may have imported/replaced knowledge rows: notify the
+    // knowledge list so it reloads without a page refresh.
+    const nowRunning = new Set(dataSources.value
+      .filter(ds => ds.latest_sync_log?.status === 'running')
+      .map(ds => ds.id))
+    const anyFinished = [...syncingDsIds].some(id => !nowRunning.has(id))
+    syncingDsIds.clear()
+    nowRunning.forEach(id => syncingDsIds.add(id))
+    if (anyFinished) {
+      emitAssistantDataChange({
+        operation: 'knowledge.datasource_sync',
+        area: 'knowledge',
+        ids: { knowledge_base_id: [props.kbId] },
+      })
+    }
     if (hasRunningSync) {
       schedulePolling()
     } else {
@@ -76,8 +93,18 @@ async function loadList(silent = false) {
 }
 
 function openCreate() {
+  createPrefill.value = null
   editingDs.value = null
   editorVisible.value = true
+}
+
+// "Change site" on a saved SharePoint source opens a fresh create flow
+// prefilled with the current site URL (the site is immutable on a saved source).
+function onCreateNew(payload: { type: string; siteUrl?: string }) {
+  editingDs.value = null
+  createPrefill.value = payload
+  editorVisible.value = false
+  void nextTick(() => { editorVisible.value = true })
 }
 
 function openEdit(ds: DataSource) {
@@ -343,6 +370,8 @@ onBeforeUnmount(stopPolling)
       v-model:visible="editorVisible"
       :kb-id="kbId"
       :data-source="editingDs"
+      :prefill="createPrefill"
+      @create-new="onCreateNew"
       @refresh="loadList(true)"
       @saved="onEditorSaved"
     />

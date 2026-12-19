@@ -22,12 +22,24 @@ var (
 	// Configuration errors
 	ErrInvalidConfig      = errors.New("invalid configuration")
 	ErrInvalidCredentials = errors.New("invalid credentials")
+	// ErrReauthorize means automatic retries cannot restore authorization and the user must reconnect.
+	ErrReauthorize = errors.New("authorization expired or revoked, reconnect the SharePoint data source")
+	// ErrPermissionDenied indicates the source system authenticated the request
+	// but denied access to the resource (e.g. missing application permission).
+	ErrPermissionDenied = errors.New("permission denied by source system")
 
 	// Sync errors
+	ErrSyncRunning      = errors.New("data source sync already running")
 	ErrSyncFailed       = errors.New("sync operation failed")
 	ErrSyncCanceled     = errors.New("sync operation was canceled")
 	ErrFetchFailed      = errors.New("failed to fetch items from source")
 	ErrResourceNotFound = errors.New("resource not found in source system")
+	// ErrItemSkipped prevents a skipped conflict from being acknowledged as imported.
+	ErrItemSkipped = errors.New("item skipped by conflict strategy")
+
+	// ErrSharePointItemOwned identifies a skipped file already imported by this source.
+	ErrSharePointItemOwned = errors.New("SharePoint file already imported by this source")
+
 	// ErrItemIngestFailed is returned by StreamHandler.Emit when one item failed
 	// to ingest while the stream can still process other items. Connectors that
 	// implement ItemFailureIsolatingConnector keep the item unadvanced in their

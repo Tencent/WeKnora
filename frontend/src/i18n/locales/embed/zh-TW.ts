@@ -950,6 +950,7 @@ export default {
     "channelIm": "IM 通路",
     "channelIma": "騰訊 IMA",
     "channelLabel": "來源通路",
+    "channelSharePoint": "SharePoint",
     "channelNextcloud": "Nextcloud",
     "channelSeafile": "Seafile",
     "channelSlack": "Slack",

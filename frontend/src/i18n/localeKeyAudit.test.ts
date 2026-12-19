@@ -339,6 +339,13 @@ test('WeCom Drive setup, resource types and source labels survive locale pruning
 
 test('Nextcloud configuration, picker and sync errors are localized and survive pruning', () => {
   const keys = [
+    'connector.sharepoint', 'connectorDesc.sharepoint', 'sharepoint.site', 'sharepoint.tenant', 'sharepoint.app',
+    'sharepoint.siteHint', 'sharepoint.oneDriveSiteHint', 'sharepoint.selectionRequired',
+    'syncError.sharepoint_file_too_large', 'syncError.sharepoint_invalid_file', 'syncError.sharepoint_download_failed',
+    'sharepoint.extensions', 'sharepoint.includeOnly', 'sharepoint.exclude', 'sharepoint.chooseLegacyFilter',
+    'sharepoint.syncDeletions', 'sharepoint.deletionHint', 'sharepoint.deletionUnavailable',
+    'sharepoint.secret', 'sharepoint.hint', 'sharepoint.oauthMethod', 'sharepoint.oauthApp',
+    'sharepoint.oauthUser', 'sharepoint.oauthConnect', 'sharepoint.oauthFailed', 'noResourcesDesc_sharepoint', ...[1, 2, 3].map(step => `guideStep${step}_sharepoint`),
     'connector.nextcloud', 'connectorDesc.nextcloud', 'nextcloud.baseUrl', 'nextcloud.baseUrlHint',
     'nextcloud.username', 'nextcloud.appPassword', 'nextcloud.appPasswordHint', 'nextcloud.selectionRequired',
     'nextcloud.includeExtensions', 'nextcloud.excludeExtensions', 'nextcloud.extensionsHint',
@@ -346,6 +353,7 @@ test('Nextcloud configuration, picker and sync errors are localized and survive 
     ...['permission_denied', 'not_found', 'file_too_large', 'empty_file', 'source_changed',
       'invalid_response', 'ssrf_blocked', 'fetch_failed'].map(code => `syncError.nextcloud_${code}`),
   ].map(key => `datasource.${key}`)
+  keys.push('knowledgeBase.channelSharePoint')
   keys.push('knowledgeBase.channelNextcloud')
   for (const key of keys) {
     assert.ok(referencedKeys.has(key), `pruning would remove ${key}`)
