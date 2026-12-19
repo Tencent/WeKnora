@@ -51,14 +51,30 @@ func (s *knowledgeService) ProcessKnowledgeListReembed(ctx context.Context, t *a
 	ctx = context.WithValue(ctx, types.TenantInfoContextKey, tenant)
 
 	failures := make([]error, 0)
+	permanent := false
 	for _, id := range ids {
 		if err := s.reembedKnowledge(ctx, id); err != nil {
 			failures = append(failures, fmt.Errorf("knowledge %s: %w", secutils.SanitizeForLog(id), err))
+			if errors.Is(err, retriever.ErrPermanentEmbedding) {
+				// The embedding provider rejected the request with a
+				// non-retryable client error, so every remaining knowledge
+				// in this task would fail the same way. Stop here and drop
+				// the task instead of replaying the whole list against a
+				// model that cannot answer, mirroring the FAQ import and
+				// document indexing handling of permanent embedding errors.
+				permanent = true
+				break
+			}
 		}
 	}
 	logger.Infof(ctx, "Knowledge list re-embed task finished: %d knowledge, %d failed", len(ids), len(failures))
-	// Re-embedding is idempotent, so a failed task is left for asynq to retry
-	// as a whole instead of being marked non-retryable.
+	// Re-embedding is idempotent, so a transiently failed task is left for
+	// asynq to retry as a whole instead of being marked non-retryable. A
+	// permanent embedding failure stops the retries: replaying cannot
+	// succeed until the model configuration changes.
+	if permanent {
+		return fmt.Errorf("%w: %w", asynq.SkipRetry, errors.Join(failures...))
+	}
 	return errors.Join(failures...)
 }
 
