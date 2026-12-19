@@ -402,6 +402,22 @@ function sniffFromMagic(bytes: Uint8Array): FilePreviewSniff | null {
   return null
 }
 
+function utf16BomEncoding(bytes: Uint8Array): 'utf-16le' | 'utf-16be' | undefined {
+  if (bytes[0] === 0xfe && bytes[1] === 0xff) return 'utf-16be'
+  if (bytes[0] === 0xff && bytes[1] === 0xfe) {
+    // FF FE 00 00 is a UTF-32LE BOM, which TextDecoder cannot decode.
+    if (bytes[2] !== 0 || bytes[3] !== 0) return 'utf-16le'
+  }
+}
+
+/** Read UTF-8 text, or UTF-16 text when a byte-order mark identifies it. */
+export async function readPreviewText(blob: Blob): Promise<string> {
+  const prefix = new Uint8Array(await blob.slice(0, 4).arrayBuffer())
+  const encoding = utf16BomEncoding(prefix)
+  if (!encoding) return blob.text()
+  return new TextDecoder(encoding).decode(await blob.arrayBuffer())
+}
+
 /**
  * Infer a preview kind from a byte prefix. Used when the filename has no
  * known extension, or when callers want a second opinion on unlabeled
@@ -415,6 +431,7 @@ export function sniffPreview(bytes: Uint8Array): FilePreviewSniff {
   if (magic) return magic
 
   const sample = bytes.subarray(0, Math.min(bytes.length, SNIFF_BYTES))
+  if (utf16BomEncoding(sample)) return { kind: 'text', ext: DEFAULT_EXT_BY_KIND.text }
   if (sample.includes(0)) {
     return { kind: 'unsupported', ext: '' }
   }

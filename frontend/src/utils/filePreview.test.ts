@@ -11,6 +11,7 @@ import {
   resolvePreviewKind,
   shouldPrettyPrintJson,
   sniffPreview,
+  readPreviewText,
 } from './filePreview.ts'
 
 test('resolveFilePreviewExt prefers explicit type and strips a leading dot', () => {
@@ -183,4 +184,15 @@ test('recognizes named build files with no extension', () => {
     assert.equal(getHighlightLang(ext), name.toLowerCase())
   }
   assert.equal(resolveFilePreviewExt('notes'), '')
+})
+
+test('preview recognizes and decodes BOM-marked UTF-16 text', async () => {
+  const littleEndian = Uint8Array.of(0xff, 0xfe, 0x41, 0x00, 0x2d, 0x4e)
+  const bigEndian = Uint8Array.of(0xfe, 0xff, 0x00, 0x41, 0x4e, 0x2d)
+  for (const bytes of [littleEndian, bigEndian]) {
+    assert.deepEqual(sniffPreview(bytes), { kind: 'text', ext: 'txt' })
+    assert.equal(await readPreviewText(new Blob([bytes])), 'A\u4e2d')
+  }
+  assert.equal(await readPreviewText(new Blob(['A\u4e2d'])), 'A\u4e2d')
+  assert.equal(sniffPreview(Uint8Array.of(0xff, 0xfe, 0, 0, 0x41, 0, 0, 0)).kind, 'unsupported')
 })
