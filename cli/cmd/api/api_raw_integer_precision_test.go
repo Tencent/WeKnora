@@ -2,6 +2,7 @@ package api
 
 import (
 	"context"
+	"encoding/json"
 	"net/http"
 	"strings"
 	"testing"
@@ -51,4 +52,26 @@ func TestApi_DryRunPlanPreservesLargeIntegers(t *testing.T) {
 	got := out.String()
 	assert.Contains(t, got, "9007199254740993", "plan.body must echo the body verbatim, got %s", got)
 	assert.NotContains(t, got, "9007199254740992", "plan.body was rounded through float64, got %s", got)
+}
+
+func TestAPIRawPreservesNonJSONBodyWithJSONPrefix(t *testing.T) {
+	for _, response := range []string{
+		"{\"step\":1}\n{\"step\":2}\n",
+		"{\"step\":1}\nupstream notice\n",
+	} {
+		t.Run(response, func(t *testing.T) {
+			out, _ := iostreams.SetForTest(t)
+			sdk, closeServer := newTestClient(t, func(w http.ResponseWriter, _ *http.Request) {
+				_, _ = w.Write([]byte(response))
+			})
+			defer closeServer()
+			require.NoError(t, runAPISingle(context.Background(), &Options{},
+				&cmdutil.FormatOptions{Mode: cmdutil.FormatJSON}, sdk, http.MethodGet, "/api/v1/example"))
+			var envelope struct {
+				Data string
+			}
+			require.NoError(t, json.Unmarshal(out.Bytes(), &envelope))
+			require.Equal(t, response, envelope.Data)
+		})
+	}
 }
