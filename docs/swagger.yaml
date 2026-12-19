@@ -10401,6 +10401,7 @@ definitions:
     - serply
     - deepseek
     - searchapi
+    - tapline
     type: string
     x-enum-varnames:
     - WebSearchProviderTypeBrave
@@ -10419,6 +10420,7 @@ definitions:
     - WebSearchProviderTypeSerply
     - WebSearchProviderTypeDeepSeek
     - WebSearchProviderTypeSearchAPI
+    - WebSearchProviderTypeTapline
   github_com_Tencent_WeKnora_internal_types.WebSearchProviderTypeInfo:
     properties:
       clients:
