@@ -36,6 +36,7 @@ class NavigationStatusTest(unittest.TestCase):
         )
         # A goto response represents Playwright's first non-redirect response.
         page = SimpleNamespace(
+            url=TEST_URL,
             goto=AsyncMock(
                 return_value=None if none else SimpleNamespace(status=status),
                 side_effect=navigation_error,
