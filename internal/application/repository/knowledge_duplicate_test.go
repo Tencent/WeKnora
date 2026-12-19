@@ -62,6 +62,65 @@ func TestCheckKnowledgeExists_FileHashIsScopedByFileType(t *testing.T) {
 	})
 }
 
+func TestCheckKnowledgeExists_FileURLDeduplicates(t *testing.T) {
+	db := setupKnowledgeTestDB(t)
+	repo := NewKnowledgeRepository(db)
+	ctx := context.Background()
+	const (
+		tenantID = uint64(1)
+		kbID     = "kb-file-url"
+		source   = "https://example.com/sample.html"
+	)
+	fileHash := "hash-of-sample-html"
+	require.NoError(t, db.Exec(`
+		INSERT INTO knowledges (id, tenant_id, knowledge_base_id, type, title, file_name, file_type, file_hash, source, parse_status)
+		VALUES (?, ?, ?, 'file_url', 'sample', 'sample.html', 'html', ?, ?, 'completed')
+	`, uuid.NewString(), tenantID, kbID, fileHash, source).Error)
+
+	// A pure webpage import lives in the same KB but has a different type, so
+	// it must not mask a real file_url duplicate.
+	require.NoError(t, db.Exec(`
+		INSERT INTO knowledges (id, tenant_id, knowledge_base_id, type, title, file_name, file_type, file_hash, source, parse_status)
+		VALUES (?, ?, ?, 'url', 'sample', 'sample.html', 'html', 'url-hash', ?, 'completed')
+	`, uuid.NewString(), tenantID, kbID, source).Error)
+
+	for _, tc := range []struct {
+		name   string
+		params *types.KnowledgeCheckParams
+	}{
+		{
+			name:   "same URL and hash is a duplicate",
+			params: &types.KnowledgeCheckParams{Type: "file_url", URL: source, FileHash: fileHash},
+		},
+		{
+			name:   "same hash alone is a duplicate",
+			params: &types.KnowledgeCheckParams{Type: "file_url", FileHash: fileHash},
+		},
+		{
+			name:   "same source alone is a duplicate",
+			params: &types.KnowledgeCheckParams{Type: "file_url", URL: source},
+		},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			exists, knowledge, err := repo.CheckKnowledgeExists(ctx, tenantID, kbID, tc.params)
+			require.NoError(t, err)
+			assert.True(t, exists)
+			require.NotNil(t, knowledge)
+			assert.Equal(t, "file_url", knowledge.Type)
+			assert.Equal(t, source, knowledge.Source)
+		})
+	}
+
+	t.Run("another file URL is not a duplicate", func(t *testing.T) {
+		exists, knowledge, err := repo.CheckKnowledgeExists(ctx, tenantID, kbID, &types.KnowledgeCheckParams{
+			Type: "file_url", URL: "https://example.com/other.html", FileHash: "other-hash",
+		})
+		require.NoError(t, err)
+		assert.False(t, exists)
+		assert.Nil(t, knowledge)
+	})
+}
+
 func TestCheckKnowledgeExists_FileSourceIdentity(t *testing.T) {
 	db := setupKnowledgeTestDB(t)
 	repo := NewKnowledgeRepository(db)
