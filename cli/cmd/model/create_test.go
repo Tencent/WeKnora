@@ -238,3 +238,25 @@ func TestModelCreate_RejectsProviderNameAsSource(t *testing.T) {
 	require.ErrorAs(t, err, &ce)
 	assert.Equal(t, cmdutil.CodeInputInvalidArgument, ce.Code)
 }
+
+func TestModelCreateDimensionValidation(t *testing.T) {
+	for _, tc := range []struct {
+		name, modelType, dimension, message string
+	}{
+		{"negative", "Embedding", "-768", "--dimension must be positive"},
+		{"zero", "Embedding", "0", "--dimension must be positive"},
+		{"non embedding", "chat", "768", "--dimension applies only to embedding models"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			iostreams.SetForTest(t)
+			root := withRootHarnessModel(NewCmdCreate(modelDryRunFactory(t)),
+				"m", "--type", tc.modelType, "--source", "local", "--dimension", tc.dimension,
+				"--dry-run", "--format", "json")
+			err := root.Execute()
+			var invalid *cmdutil.Error
+			require.ErrorAs(t, err, &invalid)
+			assert.Equal(t, cmdutil.CodeInputInvalidArgument, invalid.Code)
+			assert.Contains(t, invalid.Message, tc.message)
+		})
+	}
+}
