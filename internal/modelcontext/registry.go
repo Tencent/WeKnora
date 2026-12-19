@@ -12,6 +12,8 @@ package modelcontext
 
 import (
 	"encoding/json"
+	"errors"
+	"io"
 	"reflect"
 	"sort"
 	"strings"
@@ -146,10 +148,29 @@ func (r *Registry) DecodeToolCalls(toolCalls []types.LLMToolCall) {
 	}
 }
 
+// decodeJSONUseNumber parses one complete JSON value while retaining exact
+// number literals as json.Number instead of rounding them through float64.
+func decodeJSONUseNumber(raw string) (interface{}, error) {
+	dec := json.NewDecoder(strings.NewReader(raw))
+	dec.UseNumber()
+	var value interface{}
+	if err := dec.Decode(&value); err != nil {
+		return nil, err
+	}
+	var trailing interface{}
+	if err := dec.Decode(&trailing); err != io.EOF {
+		if err == nil {
+			return nil, errors.New("trailing JSON content")
+		}
+		return nil, err
+	}
+	return value, nil
+}
+
 func jsonEquivalent(left, right string) bool {
-	var leftValue interface{}
-	var rightValue interface{}
-	if json.Unmarshal([]byte(left), &leftValue) != nil || json.Unmarshal([]byte(right), &rightValue) != nil {
+	leftValue, leftErr := decodeJSONUseNumber(left)
+	rightValue, rightErr := decodeJSONUseNumber(right)
+	if leftErr != nil || rightErr != nil {
 		return left == right
 	}
 	return reflect.DeepEqual(leftValue, rightValue)

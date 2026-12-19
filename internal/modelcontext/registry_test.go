@@ -803,3 +803,104 @@ func TestWebFetchReferencesStayBoundToSuppliedPages(t *testing.T) {
 	require.NotContains(t, failed, `id="url://2"`)
 	require.Equal(t, "url://2", registry.RegisterWeb("https://example.com/two", "Second"))
 }
+
+func TestRegistryPreservesJSONNumberPrecision(t *testing.T) {
+	registry := NewRegistry(true)
+	registry.EncodeTools(mcpTestDefinitions())
+	kbHandle := registry.RegisterKnowledgeBase("kb-real")
+
+	// Register an MCP tool ref and a Wiki issue handle so every re-marshaling
+	// path (decodeJSONWithPolicy, rewriteJSONStringValues, jsonEquivalent) runs.
+	registry.ModelToolResultForTool("discover_mcp_tools", &types.ToolResult{
+		Success: true,
+		Output:  `{"server_id":"` + mcpTestServer + `","tool_ref":"` + mcpTestRef + `"}`,
+	})
+	issueOutput := registry.ModelToolResultForTool("wiki_read_issue", &types.ToolResult{
+		Success: true,
+		Output: `{"id":"issue-real","knowledge_base_id":"kb-real",` +
+			`"order_id":9007199254740993,"snowflake_id":1902345678901234567,` +
+			`"min_int64":-9223372036854775808,"amount":0.12345678901234567890}`,
+	})
+	require.Contains(t, issueOutput, `"id":"i1"`)
+	require.Contains(t, issueOutput, `"order_id":9007199254740993`)
+	require.Contains(t, issueOutput, `"snowflake_id":1902345678901234567`)
+	require.Contains(t, issueOutput, `"min_int64":-9223372036854775808`)
+	require.Contains(t, issueOutput, `"amount":0.12345678901234567890`)
+
+	calls := []types.LLMToolCall{
+		{Function: types.FunctionCall{
+			Name: "call_mcp_tool",
+			Arguments: `{"tool_ref":"mt1","arguments":{"order_id":9007199254740993,` +
+				`"snowflake_id":1902345678901234567,"min_int64":-9223372036854775808,` +
+				`"amount":0.12345678901234567890}}`,
+		}},
+		{Function: types.FunctionCall{
+			Name: "call_mcp_tool",
+			Arguments: `{"tool_ref":"mt1","arguments":` +
+				`"{\"order_id\":9007199254740993,\"snowflake_id\":1902345678901234567}"}`,
+		}},
+		{Function: types.FunctionCall{
+			Name:      "mcp_orders_get",
+			Arguments: `{"order_id":9007199254740993,"snowflake_id":1902345678901234567}`,
+		}},
+		{Function: types.FunctionCall{
+			Name: "wiki_update_issue",
+			Arguments: `{"issue_id":"i1","status":"resolved",` +
+				`"revision":9007199254740993,"score":0.12345678901234567890}`,
+		}},
+		{Function: types.FunctionCall{
+			Name: "wiki_flag_issue",
+			Arguments: `{"knowledge_base_id":"` + kbHandle + `","slug":"entity/example",` +
+				`"revision":1902345678901234567}`,
+		}},
+	}
+	registry.DecodeToolCalls(calls)
+
+	require.Contains(t, calls[0].Function.Arguments, `"tool_ref":"`+mcpTestRef+`"`)
+	require.Contains(t, calls[0].Function.Arguments, `"order_id":9007199254740993`)
+	require.Contains(t, calls[0].Function.Arguments, `"snowflake_id":1902345678901234567`)
+	require.Contains(t, calls[0].Function.Arguments, `"min_int64":-9223372036854775808`)
+	require.Contains(t, calls[0].Function.Arguments, `"amount":0.12345678901234567890`)
+	require.Equal(t, ArgumentResolutionResolved, calls[0].ArgumentResolution)
+
+	require.Contains(t, calls[1].Function.Arguments, `"order_id":9007199254740993`)
+	require.Contains(t, calls[1].Function.Arguments, `"snowflake_id":1902345678901234567`)
+	require.Equal(t, ArgumentResolutionResolved, calls[1].ArgumentResolution)
+
+	require.Contains(t, calls[2].Function.Arguments, `"order_id":9007199254740993`)
+	require.Contains(t, calls[2].Function.Arguments, `"snowflake_id":1902345678901234567`)
+	require.Equal(t, ArgumentResolutionUnchanged, calls[2].ArgumentResolution)
+
+	require.Contains(t, calls[3].Function.Arguments, `"issue_id":"issue-real"`)
+	require.Contains(t, calls[3].Function.Arguments, `"revision":9007199254740993`)
+	require.Contains(t, calls[3].Function.Arguments, `"score":0.12345678901234567890`)
+	require.Equal(t, ArgumentResolutionResolved, calls[3].ArgumentResolution)
+
+	require.Contains(t, calls[4].Function.Arguments, `"knowledge_base_id":"kb-real"`)
+	require.Contains(t, calls[4].Function.Arguments, `"revision":1902345678901234567`)
+	require.Equal(t, ArgumentResolutionResolved, calls[4].ArgumentResolution)
+
+	// Replayed assistant tool calls must keep exact number literals too.
+	replayed := registry.EncodeMessages([]chat.Message{{
+		Role: "assistant",
+		ToolCalls: []chat.ToolCall{
+			{Function: chat.FunctionCall{
+				Name:      "call_mcp_tool",
+				Arguments: `{"tool_ref":"` + mcpTestRef + `","arguments":{"order_id":9007199254740993}}`,
+			}},
+			{Function: chat.FunctionCall{
+				Name:      "wiki_update_issue",
+				Arguments: `{"knowledge_base_id":"kb-real","issue_id":"issue-real","revision":1902345678901234567}`,
+			}},
+		},
+	}})
+	require.Contains(t, replayed[0].ToolCalls[0].Function.Arguments, `"tool_ref":"mt1"`)
+	require.Contains(t, replayed[0].ToolCalls[0].Function.Arguments, `"order_id":9007199254740993`)
+	require.Contains(t, replayed[0].ToolCalls[1].Function.Arguments, `"issue_id":"i1"`)
+	require.Contains(t, replayed[0].ToolCalls[1].Function.Arguments, `"revision":1902345678901234567`)
+
+	// jsonEquivalent must distinguish numbers that collide as float64 and reject trailing tokens.
+	require.False(t, jsonEquivalent(`{"id":9007199254740993}`, `{"id":9007199254740992}`))
+	require.True(t, jsonEquivalent(`{ "a": 1, "id": 9007199254740993 }`, `{"id":9007199254740993,"a":1}`))
+	require.False(t, jsonEquivalent(`{"id":1} {}`, `{"id":1}`))
+}
