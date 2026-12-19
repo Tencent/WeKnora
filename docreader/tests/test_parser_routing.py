@@ -95,12 +95,21 @@ class ParserRoutingTest(unittest.TestCase):
             detect_effective_file_type(".DOCX", b"PK\x03\x04ooxml-payload"),
         )
 
+    def test_ooxml_zip_payload_named_wps_uses_docx_parser(self):
+        self.assertEqual(
+            "docx",
+            detect_effective_file_type(".WPS", b"PK\x03\x04ooxml-payload"),
+        )
+        self.assertEqual("wps", detect_effective_file_type("wps", OLE_MAGIC))
+
     def test_unrelated_ole_type_is_not_reclassified(self):
         self.assertEqual("xls", detect_effective_file_type("xls", OLE_MAGIC))
+        self.assertEqual("et", detect_effective_file_type("et", OLE_MAGIC))
 
     def test_empty_engine_routes_pptx_to_markitdown(self):
         self.assertIs(registry.get_parser_class("", "pptx"), MarkitdownParser)
         self.assertIs(registry.get_parser_class("", "ppt"), MarkitdownParser)
+        self.assertIs(registry.get_parser_class("", "dps"), MarkitdownParser)
         self.assertIs(registry.get_parser_class("", ".PPTX"), MarkitdownParser)
 
     def test_builtin_engine_still_parses_pptx(self):

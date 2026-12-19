@@ -124,6 +124,11 @@ test("URL import helper posts the selected URL payload", async () => {
     url: "https://github.com/Tencent/WeKnora",
     enable_multimodel: true
   });
+
+  await createKnowledgeFromURL("kb-1", "https://example.com");
+  assert.deepEqual(capturedRequest.data, { url: "https://example.com" });
+  await createKnowledgeFromURL("kb-1", "https://example.com", false);
+  assert.equal(capturedRequest.data.enable_multimodel, false);
 });
 
 test("chat helper includes selected knowledge base ids", async () => {

@@ -9,6 +9,7 @@ import (
 	"time"
 
 	filesvc "github.com/Tencent/WeKnora/internal/application/service/file"
+	"github.com/Tencent/WeKnora/internal/database/dialect"
 	apperrors "github.com/Tencent/WeKnora/internal/errors"
 	"github.com/Tencent/WeKnora/internal/types"
 	"github.com/Tencent/WeKnora/internal/types/interfaces"
@@ -59,7 +60,8 @@ func (s *StorageBackendService) Create(ctx context.Context, backend *types.Stora
 	if err := s.Test(ctx, backend); err != nil {
 		return apperrors.NewBadRequestError("storage connection test failed").WithDetails(secutils.SanitizeStorageConnectivityError(err))
 	}
-	backend.CreatedAt, backend.UpdatedAt = time.Now(), time.Now()
+	now := time.Now().UTC()
+	backend.CreatedAt, backend.UpdatedAt = now, now
 	if err := s.repo.Create(ctx, backend); err != nil {
 		if strings.Contains(strings.ToLower(err.Error()), "unique") {
 			return apperrors.NewConflictError("a storage backend with this name already exists")
@@ -123,7 +125,7 @@ func (s *StorageBackendService) Update(ctx context.Context, incoming *types.Stor
 	if err := s.Test(ctx, incoming); err != nil {
 		return apperrors.NewBadRequestError("storage connection test failed").WithDetails(secutils.SanitizeStorageConnectivityError(err))
 	}
-	incoming.UpdatedAt = time.Now()
+	incoming.UpdatedAt = time.Now().UTC()
 	return s.repo.Update(ctx, incoming)
 }
 
@@ -131,7 +133,7 @@ func (s *StorageBackendService) Delete(ctx context.Context, tenantID uint64, id 
 	return s.db.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
 		var backend types.StorageBackend
 		query := tx.Where("tenant_id = ? AND id = ?", tenantID, id)
-		if tx.Dialector.Name() == "postgres" {
+		if dialect.IsPostgres(tx) {
 			query = query.Clauses(clause.Locking{Strength: "UPDATE"})
 		}
 		if err := query.First(&backend).Error; err != nil {
@@ -177,7 +179,7 @@ func (s *StorageBackendService) SetDefault(ctx context.Context, tenantID uint64,
 	return s.db.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
 		var backend types.StorageBackend
 		query := tx.Where("tenant_id = ? AND id = ?", tenantID, id)
-		if tx.Dialector.Name() == "postgres" {
+		if dialect.IsPostgres(tx) {
 			query = query.Clauses(clause.Locking{Strength: "UPDATE"})
 		}
 		if err := query.First(&backend).Error; err != nil {

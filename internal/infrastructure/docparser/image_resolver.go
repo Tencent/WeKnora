@@ -57,13 +57,49 @@ const (
 func isIconImage(data []byte) bool {
 	cfg, _, err := image.DecodeConfig(bytes.NewReader(data))
 	if err != nil {
-		// Cannot decode dimensions — fall back to size-only heuristic.
-		return len(data) < minImageBytes
+		// Compact metafiles can describe a full-size diagram in a few records.
+		return len(data) < minImageBytes && !hasLargeMetafileBounds(data)
 	}
 	if cfg.Width < minImageDimension && cfg.Height < minImageDimension {
 		return true
 	}
 	return false
+}
+
+// hasLargeMetafileBounds reads only the header, without rendering the image.
+func hasLargeMetafileBounds(data []byte) bool {
+	order := binary.LittleEndian
+	switch {
+	case len(data) >= 88 && order.Uint32(data) == 1 && order.Uint32(data[40:]) == 0x464d4520:
+		// EMR_HEADER bounds are inclusive. Check the declared record and file sizes.
+		headerSize := order.Uint32(data[4:])
+		if headerSize < 88 || headerSize > uint32(len(data)) || order.Uint32(data[48:]) != uint32(len(data)) {
+			return false
+		}
+		width := int64(int32(order.Uint32(data[16:]))) - int64(int32(order.Uint32(data[8:]))) + 1
+		height := int64(int32(order.Uint32(data[20:]))) - int64(int32(order.Uint32(data[12:]))) + 1
+		return width > 0 && height > 0 && max(width, height) >= minImageDimension
+	case len(data) >= 46 && order.Uint32(data) == 0x9ac6cdd7 && order.Uint16(data[24:]) == 9:
+		// The standard WMF length excludes the 22-byte placeable header and is stored in WORDs.
+		wmfBytes := len(data) - 22
+		if wmfBytes%2 != 0 || order.Uint32(data[28:]) != uint32(wmfBytes/2) {
+			return false
+		}
+		// The placeable WMF header expresses bounds in logical units per inch.
+		var checksum uint16
+		for i := 0; i < 20; i += 2 {
+			checksum ^= order.Uint16(data[i:])
+		}
+		unitsPerInch := int(order.Uint16(data[14:]))
+		if checksum != order.Uint16(data[20:]) || unitsPerInch == 0 {
+			return false
+		}
+		width := int(int16(order.Uint16(data[10:]))) - int(int16(order.Uint16(data[6:])))
+		height := int(int16(order.Uint16(data[12:]))) - int(int16(order.Uint16(data[8:])))
+		return width > 0 && height > 0 && max(width, height)*96 >= minImageDimension*unitsPerInch
+	default:
+		return false
+	}
 }
 
 // StoredImage describes an image that has been saved to storage.
@@ -154,7 +190,7 @@ func (r *ImageResolver) ResolveAndStore(
 	markdown = md4
 
 	if len(result.ImageRefs) == 0 {
-		return markdown, sortImagesByPosition(markdown, images), nil
+		return markdown, SortImagesByPosition(markdown, images), nil
 	}
 
 	// Build a map of original_ref -> image ref for fast lookup
@@ -165,10 +201,9 @@ func (r *ImageResolver) ResolveAndStore(
 	savedRefs := make(map[string]StoredImage)
 
 	matches := scanMarkdownImageTargets(markdown)
+	var rewrites []inlineRewrite
 
-	// Process in reverse order to preserve positions when replacing
-	for i := len(matches) - 1; i >= 0; i-- {
-		match := matches[i]
+	for _, match := range matches {
 		rawTarget := markdown[match.TargetStart:match.TargetEnd]
 		refPath, pathStart, pathEnd, ok := splitMarkdownImageTarget(rawTarget, refMap)
 		if !ok {
@@ -188,24 +223,27 @@ func (r *ImageResolver) ResolveAndStore(
 		}
 		images = appendStoredImage(images, stored)
 
-		// Replace in markdown
-		absolutePathStart := match.TargetStart + pathStart
-		absolutePathEnd := match.TargetStart + pathEnd
-		markdown = markdown[:absolutePathStart] + stored.ServingURL + markdown[absolutePathEnd:]
+		rewrites = append(rewrites, inlineRewrite{
+			start: match.TargetStart + pathStart,
+			end:   match.TargetStart + pathEnd,
+			value: stored.ServingURL,
+		})
 	}
+	markdown = applyInlineRewrites(markdown, rewrites)
 
 	md5, imgRelativeHTML, _ := r.ResolveRelativeHTMLImages(ctx, markdown, fileSvc, tenantID, refMap, savedRefs)
 	markdown = md5
-	images = append(images, imgRelativeHTML...)
+	for _, img := range imgRelativeHTML {
+		images = appendStoredImage(images, img)
+	}
 
-	return markdown, sortImagesByPosition(markdown, images), nil
+	return markdown, SortImagesByPosition(markdown, images), nil
 }
 
-// sortImagesByPosition orders images by where they first appear in markdown,
-// since each resolution pass collects its own kind and references are
-// rewritten back to front. Callers number images by this order. Images not
-// found in markdown keep their relative order at the end.
-func sortImagesByPosition(markdown string, images []StoredImage) []StoredImage {
+// SortImagesByPosition 按最终 Markdown 中首次出现的位置原地稳定排序。
+// 各来源会分批、倒序收集图片；合并后调用可让任务序号保持文档顺序。
+// 未出现在 Markdown 中的图片保留相对顺序并排在末尾。
+func SortImagesByPosition(markdown string, images []StoredImage) []StoredImage {
 	position := func(image StoredImage) int {
 		if i := strings.Index(markdown, image.ServingURL); image.ServingURL != "" && i >= 0 {
 			return i
@@ -255,9 +293,10 @@ func (r *ImageResolver) saveReferencedImage(
 	if ref.Filename != "" {
 		if cached, ok := savedRefs["__filename__:"+ref.Filename]; ok {
 			stored := StoredImage{
-				OriginalRef: refPath,
-				ServingURL:  cached.ServingURL,
-				MimeType:    cached.MimeType,
+				OriginalRef:    refPath,
+				ServingURL:     cached.ServingURL,
+				MimeType:       cached.MimeType,
+				SourceLocators: ref.SourceLocators,
 			}
 			savedRefs[refPath] = stored
 			return stored, true
@@ -280,10 +319,11 @@ func (r *ImageResolver) saveReferencedImage(
 	}
 
 	stored := StoredImage{
-		OriginalRef: refPath,
-		ServingURL:  servingURL,
-		MimeType:    ref.MimeType,
-		NewlyStored: true,
+		OriginalRef:    refPath,
+		ServingURL:     servingURL,
+		MimeType:       ref.MimeType,
+		NewlyStored:    true,
+		SourceLocators: ref.SourceLocators,
 	}
 	savedRefs[refPath] = stored
 	if ref.Filename != "" {
@@ -606,8 +646,8 @@ func (r *ImageResolver) ResolveRelativeHTMLImages(
 		return markdown, nil, nil
 	}
 
-	for i := len(matches) - 1; i >= 0; i-- {
-		m := matches[i]
+	var rewrites []inlineRewrite
+	for _, m := range matches {
 		src := strings.TrimSpace(markdown[m[4]:m[5]])
 		if src == "" || strings.HasPrefix(src, "http://") || strings.HasPrefix(src, "https://") ||
 			isProviderScheme(src) || strings.HasPrefix(strings.ToLower(src), "data:image/") {
@@ -619,10 +659,14 @@ func (r *ImageResolver) ResolveRelativeHTMLImages(
 			continue
 		}
 		images = appendStoredImage(images, stored)
-		markdown = markdown[:m[4]] + stored.ServingURL + markdown[m[5]:]
+		rewrites = append(rewrites, inlineRewrite{
+			start: m[4],
+			end:   m[5],
+			value: stored.ServingURL,
+		})
 	}
 
-	return markdown, images, nil
+	return applyInlineRewrites(markdown, rewrites), images, nil
 }
 
 // ---------------------------------------------------------------------------
@@ -1784,8 +1828,8 @@ func (s *remotePassStats) report(syntax string) {
 // resolveRemoteImagePass rewrites every remote http(s) reference matched by
 // spec.Pattern, replacing the span of its URL capture group with the URL the
 // image will be served from: the storage URL, or the normalized original for a
-// whitelisted host. Matches are walked in reverse so the spans still to be
-// processed stay valid after each replacement.
+// whitelisted host. Matches are walked in document order and applied in one
+// pass via applyInlineRewrites to avoid quadratic string copying.
 func resolveRemoteImagePass(
 	ctx context.Context,
 	markdown string,
@@ -1800,12 +1844,12 @@ func resolveRemoteImagePass(
 	}
 
 	var (
-		images []StoredImage
-		stats  remotePassStats
+		images   []StoredImage
+		rewrites []inlineRewrite
+		stats    remotePassStats
 	)
 
-	for i := len(matches) - 1; i >= 0; i-- {
-		m := matches[i]
+	for _, m := range matches {
 		start, end := m[2*spec.URLGroup], m[2*spec.URLGroup+1]
 		if start < 0 {
 			continue
@@ -1852,11 +1896,15 @@ func resolveRemoteImagePass(
 			ServingURL:  servingURL,
 			MimeType:    res.MimeType,
 		})
-		markdown = markdown[:start] + servingURL + markdown[end:]
+		rewrites = append(rewrites, inlineRewrite{
+			start: start,
+			end:   end,
+			value: servingURL,
+		})
 	}
 
 	stats.report(spec.Syntax)
-	return markdown, images
+	return applyInlineRewrites(markdown, rewrites), images
 }
 
 // htmlAttrSrc normalizes an HTML src attribute value into the URL to request.

@@ -66,6 +66,9 @@ func (s *wikiIngestService) planBatchTaxonomy(
 
 	result := make(map[string][]string, len(items))
 	for start := 0; start < len(items); start += wikiTaxonomyPlanChunkSize {
+		if ctx.Err() != nil {
+			break
+		}
 		end := start + wikiTaxonomyPlanChunkSize
 		if end > len(items) {
 			end = len(items)
@@ -122,6 +125,12 @@ func (s *wikiIngestService) planCustomTaxonomy(
 	result := make(map[string][]string, len(items))
 	for start := 0; start < len(items); start += wikiTaxonomyPlanChunkSize {
 		chunk := items[start:min(start+wikiTaxonomyPlanChunkSize, len(items))]
+		if ctx.Err() != nil {
+			for _, item := range items[start:] {
+				result[item.slug] = fallback
+			}
+			break
+		}
 		raw, err := s.generateWithTemplate(ctx, chatModel, agent.WikiCustomTaxonomyPlanPrompt, map[string]string{
 			"Categories": string(categoryJSON),
 			"Items":      formatTaxonomyItems(chunk),
@@ -138,6 +147,17 @@ func (s *wikiIngestService) planCustomTaxonomy(
 		}
 	}
 	return result
+}
+
+func freezeCustomTaxonomy(updates map[string][]SlugUpdate, folders map[string]string) {
+	for slug, group := range updates {
+		id := folders[slug]
+		for i := range group {
+			if group[i].Type == types.WikiPageTypeEntity || group[i].Type == types.WikiPageTypeConcept {
+				group[i].CustomFolderID = &id
+			}
+		}
+	}
 }
 
 // resolvePlannedFolders reifies the planner's per-slug paths into real
@@ -216,7 +236,9 @@ func (s *wikiIngestService) selectRelevantFolders(
 		return capFolders(pool, wikiTaxonomyPromptMaxPaths)
 	}
 
-	embedder, err := s.modelService.GetEmbeddingModel(ctx, kb.EmbeddingModelID)
+	embedder, err := getEmbeddingModelForTenant(
+		ctx, s.modelService, kb.EmbeddingModelID, kb.TenantID,
+	)
 	if err != nil {
 		logger.Warnf(ctx, "wiki ingest: taxonomy plan embed model unavailable, feeding all folders: %v", err)
 		return capFolders(pool, wikiTaxonomyPromptMaxPaths)

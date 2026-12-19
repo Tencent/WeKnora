@@ -14,7 +14,8 @@ import * as hostApproval from '../views/chat/components/hostApproval.ts'
 import { useProtectedImageRecovery } from './useProtectedImageRecovery.ts'
 import { clearProtectedFileFailureCache, hydrateProtectedFileImages } from '../utils/security.ts'
 import { setDefaultProtectedFileAccess } from '../utils/protectedFileAccess.ts'
-import type { useChatStreamHandler as StreamHandler } from './useChatStreamHandler.ts'
+import type { useChatStreamHandler as StreamHandler, ChatStreamChunk } from './useChatStreamHandler.ts'
+import type { StreamResponseType } from '../api/chat/streamTypes.ts'
 
 // Load the entire production SSE handler, not a sliced switch branch. Only
 // useI18n needs a setup-context stub; every state transition/helper is real.
@@ -95,11 +96,11 @@ function setup(t: TestContext, mode: 'ordinary' | 'quick-timeline' | 'agent') {
     } as Response
   }
   const answer = `![host image](${source})`
-  const send = (response_type: string, content = '', done = false, data: Record<string, unknown> = {}) => {
-    handler.processStreamChunk({ id: 'request', response_type, content, done, data })
+  const send = (response_type: StreamResponseType, content = '', done = false, data: Record<string, unknown> = {}) => {
+    handler.processStreamChunk({ id: 'request', response_type, content, done, data } as ChatStreamChunk)
   }
   return {
-    message, loading, isReplying, currentAssistantMessageId, replies, turns, errors, img, requests, answer, send, revealed,
+    message, messagesList, loading, isReplying, currentAssistantMessageId, replies, turns, errors, img, requests, answer, send, revealed,
     persist: () => { persisted = true },
     render: () => hydrateProtectedFileImages(root, access()),
     flush: async () => {
@@ -109,6 +110,29 @@ function setup(t: TestContext, mode: 'ordinary' | 'quick-timeline' | 'agent') {
     },
   }
 }
+
+test('a continuation created during replay renders each answer chunk before completion', async t => {
+  const h = setup(t, 'agent')
+  h.send('agent_query')
+  h.send('user_message_injected', '', false, { steer_id: 'steer', content: 'Please continue' })
+  const continuation = h.messagesList[2]
+  assert.equal(continuation.role, 'assistant')
+
+  const rendered: string[] = []
+  const stop = vue.watchEffect(() => {
+    const text = continuation.agentEventStream[0]?.content
+    if (text) rendered.push(text)
+  })
+  t.after(stop)
+
+  h.send('answer', 'First', false, { event_id: 'answer' })
+  await vue.nextTick()
+  assert.deepEqual(rendered, ['First'])
+  h.send('answer', ' chunk', false, { event_id: 'answer' })
+  await vue.nextTick()
+  assert.deepEqual(rendered, ['First', 'First chunk'])
+  assert.equal(continuation.is_completed, false)
+})
 
 for (const mode of ['ordinary', 'quick-timeline', 'agent'] as const) {
   test(`${mode}: answer.done → persistence → complete retries the image exactly once`, async t => {

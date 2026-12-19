@@ -774,14 +774,11 @@ const { scope: spaceSelection, creator: creatorFilter, query: keyword } = useLis
 })
 
 // Per-user favorites + recents (localStorage-backed). isFavorite & touchRecent
-// are wired into card render and click handlers below.
+// are wired into card render and click handlers below. The tab counts live
+// next to the resolved lists below so they count the same entries the lists
+// render — raw pin entries survive a deleted KB or a revoked share and would
+// inflate the count above a shorter list (Tencent/WeKnora#5278).
 const pins = useResourcePins()
-const kbFavoritesCount = computed(
-  () => pins.favorites.value.filter((e) => e.type === 'kb').length
-)
-const kbRecentsCount = computed(
-  () => pins.recents.value.filter((e) => e.type === 'kb').length
-)
 
 interface KB {
   id: string;
@@ -973,6 +970,13 @@ const recentsList = computed(() => {
     .filter((x): x is NonNullable<typeof x> => x !== null)
 })
 
+// Tab counts are the lengths of the resolved lists above, not the raw pin
+// entries: a pin whose KB was deleted (or whose share was revoked) stays in
+// storage until its next mutation, and counting it directly showed e.g.
+// 「最近 4」 above a list of 1 (Tencent/WeKnora#5278).
+const kbFavoritesCount = computed(() => favoritesList.value.length)
+const kbRecentsCount = computed(() => recentsList.value.length)
+
 // 可编辑权限：editor / admin。viewer 进入「仅查看」组。
 // 用 share-level permission（不是空间角色）做判断——跨空间拿到 viewer 的，
 // 即便我在本空间是 owner 也确实改不动那个 KB；反过来跨空间拿到 editor 的，
@@ -1150,30 +1154,43 @@ const fetchList = (force = false) => {
   })
 }
 
+let spaceKbsRequestSeq = 0
+
 // 选中空间时请求该空间内全部知识库（含我共享的）
 watch(spaceSelection, (val) => {
+  const requestSeq = ++spaceKbsRequestSeq
   // Stale URL guard: an older "协作" view used scope=shared; that view
   // was removed, so normalize back to "all" instead of letting the
   // value fall through to the per-space fetch branch (which would 404
   // on the string "shared").
   if (val === 'shared') {
+    spaceKbsList.value = []
+    spaceKbsLoading.value = false
     spaceSelection.value = 'all'
     return
   }
   if (val === 'all' || val === 'mine' || val === 'favorites' || val === 'recents' || !val) {
     spaceKbsList.value = []
+    spaceKbsLoading.value = false
     return
   }
+  spaceKbsList.value = []
   spaceKbsLoading.value = true
   listOrganizationSharedKnowledgeBases(val).then((res) => {
+    if (requestSeq !== spaceKbsRequestSeq) return
     if (res.success && res.data) {
       spaceKbsList.value = res.data
       spaceCountByOrg.value = { ...spaceCountByOrg.value, [val]: res.data.length }
     } else {
       spaceKbsList.value = []
     }
+  }).catch(() => {
+    if (requestSeq !== spaceKbsRequestSeq) return
+    spaceKbsList.value = []
   }).finally(() => {
-    spaceKbsLoading.value = false
+    if (requestSeq === spaceKbsRequestSeq) {
+      spaceKbsLoading.value = false
+    }
   })
 }, { immediate: true })
 
@@ -1213,6 +1230,7 @@ onMounted(() => {
 })
 
 onUnmounted(() => {
+  spaceKbsRequestSeq++
   window.removeEventListener('knowledgeFileUploaded', handleUploadFinishedEvent as EventListener)
 
   if (uploadRefreshTimer) {

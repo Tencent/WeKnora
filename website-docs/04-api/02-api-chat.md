@@ -229,6 +229,35 @@ curl -X POST $BASE/api/v1/sessions/s-1/steer -H "Authorization: Bearer $TOKEN" \
   -H 'Content-Type: application/json' -d '{"query":"只看 2024 年的数据","delivery":"inject"}'
 ```
 
+### 会话密钥（session secrets） {#session-secrets}
+
+会话密钥是调用方写入会话的只写值，适合由外部系统为单次对话签发的短期凭据。配置 [MCP 动态请求头](../03-features/08-mcp.md#mcp-dynamic-headers) 后，WeKnora 会将密钥作为工具调用的请求头发送给指定服务。仅应选择不会回显凭据的可信服务。
+
+只有会话归属人可调用以下接口。访问他人会话或没有归属人的历史会话返回 404。服务器未配置有效的 `SYSTEM_AES_KEY` 时，三个接口均返回 503。
+
+| 方法 | 路径 | 用途 |
+| --- | --- | --- |
+| PUT | `/api/v1/sessions/:id/secrets/:name` | 创建或替换一个密钥 |
+| GET | `/api/v1/sessions/:id/secrets` | 列出未过期且可解密的密钥名称与时间，不含值 |
+| DELETE | `/api/v1/sessions/:id/secrets/:name` | 删除一个密钥，不存在时返回 404 |
+
+`:name` 为 1–64 个小写字母、数字或下划线。PUT 请求体：
+
+| 字段 | 类型 | 必填 | 说明 |
+| --- | --- | --- | --- |
+| `secret` | string | 是 | 密钥值，最长 8 KiB，不能包含换行等控制字符 |
+| `expires_at` | string | 否 | 过期时间（RFC 3339），须晚于当前时间。过期后按未设置处理 |
+
+PUT 成功时返回 200 和 `{"success":true,"data":{"configured":true,"updated_at":"...","expires_at":"..."}}`。GET 返回的 `data` 按名称索引相同结构。密钥使用 AES-256-GCM 加密保存，请求体不写入访问日志。若更换 `SYSTEM_AES_KEY` 后无法解密旧值，列表和工具调用均视为未设置，请重新写入。密钥过期、会话失去归属、会话或空间删除后，密钥立即失效，后台每小时清理一次。
+
+由智能体委派出的子智能体读取发起委派的会话的密钥；分叉（fork）出的新会话不继承，需要时由调用方重新写入。
+
+```bash
+curl -X PUT $BASE/api/v1/sessions/s-1/secrets/scope_token -H "Authorization: Bearer $TOKEN" \
+  -H 'Content-Type: application/json' -d '{"secret":"eyJhbGciOi...","expires_at":"2026-12-31T00:00:00Z"}'
+curl $BASE/api/v1/sessions/s-1/secrets -H "Authorization: Bearer $TOKEN"
+```
+
 ### POST /api/v1/sessions/:session_id/pin 与 DELETE /api/v1/sessions/:id/pin
 
 用途：置顶 / 取消置顶会话。无请求体。Handler: `internal/handler/session/handler.go`
@@ -442,7 +471,8 @@ curl -N -X POST $BASE/api/v1/agent-chat/s-1 -H "Authorization: Bearer $TOKEN" \
 
 | 字段 | 类型 | 必填 | 说明 |
 | --- | --- | --- | --- |
-| `query` | string | 是（`binding:"required"`） | 查询 |
+| `query` | string | 与 `query_image` 至少提供一个 | 只传文字时执行文本检索。与图片同传时用于关键词召回及重排 |
+| `query_image` | string | 与 `query` 至少提供一个 | Base64 或 data URI，支持 PNG、JPEG、WebP、GIF，解码后最多 8 MiB。图片用于向量召回，目标知识库需要兼容的多模态嵌入模型及已索引的图片 |
 | `knowledge_base_id` | string | 否 | 单 KB（兼容旧版） |
 | `knowledge_base_ids` | []string | 否 | 多 KB |
 | `knowledge_ids` | []string | 否 | 指定文件，与 `knowledge_base_id(s)` 取并集（见下方说明） |
@@ -500,10 +530,27 @@ curl -X POST $BASE/api/v1/messages/search -H "Authorization: Bearer $TOKEN" \
 
 用途：聊天历史索引统计。权限：Viewer+；API key `message_history`/full。
 
-响应：200 `{"success":true,"data":{indexed_message_count,knowledge_base_size,last_indexed_at,...}}`
+响应：200 `{"success":true,"data":{enabled,embedding_model_id,knowledge_base_id,knowledge_base_name,indexed_message_count,has_indexed_messages}}`。
+
+`embedding_model_id`、`knowledge_base_id`、`knowledge_base_name` 为空时省略。关闭消息索引不会删除已有索引，统计仍包含保留的条目（包括清理未完成的条目）；统计失败不会作为“索引为空”处理。
 
 ```bash
 curl $BASE/api/v1/messages/chat-history-stats -H "Authorization: Bearer $TOKEN"
+```
+
+### POST /api/v1/messages/chat-history-index/clear
+
+用途：清空**当前空间所有成员**的历史消息检索索引。权限：Admin+；API Key 需要 `manage_tenant_settings` 或 full-access。`message_history` 或 `chat` 能力不授予此权限。无请求参数，不能指定其他空间或知识库。
+
+先暂停该空间的自动消息索引，再同步删除历史索引的知识条目、分块和检索向量。不会删除原始消息或会话，也不影响普通知识库。操作不可撤销；关键词历史搜索仍可使用保留的消息内容。
+
+成功返回 200，`data` 与统计接口结构一致：`enabled=false`、`indexed_message_count=0`、`has_indexed_messages=false`，不再包含旧 `knowledge_base_id`。此时可更换 Embedding 模型并重新启用索引；重新启用会创建新索引，仅后续对话被自动索引，不会自动重建旧消息的索引。
+
+如果暂停已保存而后续清理失败，索引保持暂停，旧知识库绑定保留以便重试。请重新获取配置和统计，再重试此接口；不要把超时或失败响应当作清理完成。仍有索引时，即使已关闭索引，配置接口也会拒绝更换模型（409）。接口同步执行，服务端超时为 5 分钟；反向代理和客户端也需要允许相应的等待时间。重复调用不会删除原始消息。
+
+```bash
+curl -X POST $BASE/api/v1/messages/chat-history-index/clear \
+  -H "Authorization: Bearer $TOKEN"
 ```
 
 ### GET /api/v1/messages/:session_id/load

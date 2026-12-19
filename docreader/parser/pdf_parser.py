@@ -25,6 +25,7 @@ import os
 import re
 import statistics
 import threading
+from decimal import Decimal, ROUND_CEILING
 from typing import Iterator
 
 from docreader.config import CONFIG
@@ -740,15 +741,17 @@ def _point_in_boxes(x: float, y: float, boxes: list) -> bool:
     return False
 
 
-def _page_chars(
-    textpage, page, raw, loose: bool = False, *, return_filter_info: bool = False
-) -> tuple:
+def _page_chars(textpage, page, raw, *, return_filter_info: bool = False) -> tuple:
     """Return ``(chars, page_width)`` with hidden/off-page glyphs filtered.
 
     Working at the glyph level (instead of pdfium rect segments) keeps mixed
     CJK + Latin/number lines in their true left-to-right order, which the
-    rect-level ``get_text_bounded`` API scrambles. ``loose`` boxes span the
-    font's ascent to descent, so every glyph of a line shares one height.
+    rect-level ``get_text_bounded`` API scrambles. Each glyph keeps its tight
+    horizontal extent (the ink box, used for bounding and filtering) and the
+    horizontal extent of the loose box (the advance box, used for word-gap
+    inference), while its vertical extent comes from the loose box, which
+    spans the font's ascent to descent, so every glyph of a line shares one
+    height and lines do not split by letter shape.
 
     When ``return_filter_info`` is true, a third value reports whether any
     source glyph was intentionally filtered as hidden or off-page. Callers
@@ -762,6 +765,10 @@ def _page_chars(
     # rotated dimensions and would discard valid text on cropped/rotated pages.
     try:
         crop_left, crop_bottom, crop_right, crop_top = page.get_cropbox()
+        # Some converters write reversed corners. Compare glyphs against the
+        # normalized bounds, as PageGeometry does for source locators.
+        crop_left, crop_right = min(crop_left, crop_right), max(crop_left, crop_right)
+        crop_bottom, crop_top = min(crop_bottom, crop_top), max(crop_bottom, crop_top)
     except Exception:
         width, height = page.get_size()
         crop_left, crop_bottom, crop_right, crop_top = 0, 0, width, height
@@ -773,12 +780,13 @@ def _page_chars(
     filtered_count = 0
     for i in range(n):
         try:
+            left, _, right, _ = textpage.get_charbox(i)
             try:
-                left, bottom, right, top = textpage.get_charbox(i, loose=loose)
+                adv_left, bottom, adv_right, top = textpage.get_charbox(i, loose=True)
             except TypeError:
                 # Keep compatibility with the small PDFium test doubles and
                 # older pypdfium2 releases that do not expose ``loose``.
-                left, bottom, right, top = textpage.get_charbox(i)
+                adv_left, bottom, adv_right, top = textpage.get_charbox(i)
         except Exception:
             source_count += 1
             continue
@@ -788,6 +796,7 @@ def _page_chars(
         source_count += 1
         x0, x1 = (left, right) if left <= right else (right, left)
         y0, y1 = (bottom, top) if bottom <= top else (top, bottom)
+        ax0, ax1 = (adv_left, adv_right) if adv_left <= adv_right else (adv_right, adv_left)
         if FILTER_HIDDEN_TEXT:
             if x1 < crop_left or x0 > crop_right or y1 < crop_bottom or y0 > crop_top:
                 filtered_count += 1
@@ -795,7 +804,11 @@ def _page_chars(
             if invisible and _point_in_boxes((x0 + x1) / 2, (y0 + y1) / 2, invisible):
                 filtered_count += 1
                 continue  # covered by an invisible text object
-        chars.append({"x0": x0, "y0": y0, "x1": x1, "y1": y1, "ch": ch, "i": i})
+        chars.append({
+            "x0": x0, "y0": y0, "x1": x1, "y1": y1,
+            "ax0": ax0, "ax1": ax1,
+            "ch": ch, "i": i,
+        })
     if return_filter_info:
         return chars, width, filtered_count > 0
     return chars, width
@@ -1059,11 +1072,28 @@ def _merge_orphan_punctuation_lines(lines: list) -> list:
     return merged
 
 
+def _advance_extent(glyph: dict) -> tuple:
+    """Return the glyph's advance box, falling back to its ink box.
+
+    Word gaps must be measured on the advance box. Ink is narrower than the
+    advance for narrow glyphs ('I', 'l', 'i', '1', ':'), so measuring ink
+    leaves a phantom gap before the next glyph — enough to split "report ID"
+    into "report I D" once the gap passes the threshold. Advance boxes tile a
+    line exactly, so an intra-word gap is 0 and only a real space is positive.
+    Callers that build glyphs without an advance box keep the ink measurement.
+    """
+    return glyph.get("ax0", glyph["x0"]), glyph.get("ax1", glyph["x1"])
+
+
 def _join_line_glyphs(ln_sorted: list) -> str:
     """Join a visual line's glyphs, inferring word spaces from horizontal gaps."""
     if not ln_sorted:
         return ""
-    widths = [c["x1"] - c["x0"] for c in ln_sorted if c["x1"] > c["x0"]]
+    widths = [
+        right - left
+        for left, right in (_advance_extent(c) for c in ln_sorted)
+        if right > left
+    ]
     med_w = statistics.median(widths) if widths else 1.0
     gap_threshold = med_w * WORD_GAP_WIDTH_RATIO
 
@@ -1078,7 +1108,8 @@ def _join_line_glyphs(ln_sorted: list) -> str:
             if not ch.isspace() or (parts and not parts[-1].endswith(" ")):
                 parts.append(ch)
             continue
-        gap = cur["x0"] - prev["x1"]
+        prev_right = _advance_extent(prev)[1]
+        gap = _advance_extent(cur)[0] - prev_right
         # PDF producers frequently position digits with a small kerning gap,
         # especially in right-aligned table cells.  Treating that gap as a
         # word boundary turns ``124`` into ``1 24``.  Keep the normal gap
@@ -1416,9 +1447,7 @@ def _page_line_boxes(page, raw) -> list:
     textpage = None
     try:
         textpage = page.get_textpage()
-        # Tight glyph boxes put "a" and "d" at different heights, which splits
-        # one line of text into fragments by letter shape.
-        chars, width = _page_chars(textpage, page, raw, loose=True)
+        chars, width = _page_chars(textpage, page, raw)
         if not chars:
             return []
         heights = [c["y1"] - c["y0"] for c in chars if c["y1"] - c["y0"] > 0]
@@ -1824,7 +1853,12 @@ def _select_embedded_images(
     for m in meta:
         hash_pages[m["hash"]].add(m["page"])
 
-    repeat_threshold = max(2, int(num_text_pages * repeat_frac)) if num_text_pages else 2
+    # A fraction is a minimum share: rounding down would classify an image
+    # as repeated even when it appears on fewer pages than configured.
+    repeat_threshold = (
+        max(2, int((Decimal(str(repeat_frac)) * num_text_pages).to_integral_value(rounding=ROUND_CEILING)))
+        if num_text_pages else 2
+    )
     banned = {h for h, pages in hash_pages.items() if len(pages) >= repeat_threshold}
 
     kept: list = []
@@ -2040,6 +2074,10 @@ class PDFScannedParser(BaseParser):
     performs OCR on the extracted page images.
     """
 
+    def __init__(self, *args, max_pages: int = 0, **kwargs):
+        self._max_pages = max(0, int(max_pages or 0))
+        super().__init__(*args, **kwargs)
+
     def parse_into_text(self, content: bytes) -> Document:
         import pypdfium2 as pdfium
 
@@ -2061,13 +2099,26 @@ class PDFScannedParser(BaseParser):
                 pdf = pdfium.PdfDocument(content)
                 try:
                     page_count = len(pdf)
+                    rendered_count = (
+                        min(page_count, self._max_pages)
+                        if self._max_pages > 0
+                        else page_count
+                    )
+                    if rendered_count < page_count:
+                        logger.warning(
+                            "PDFScannedParser: capping %s from %d to %d page(s) (max_pages=%d)",
+                            self.file_name,
+                            page_count,
+                            rendered_count,
+                            self._max_pages,
+                        )
                     scale = max(1, CONFIG.pdf_render_dpi) / 72
                     quality = _normalize_image_quality(CONFIG.pdf_jpeg_quality)
 
                     rendered = _render_scanned_pages(
                         pdf,
                         content,
-                        list(range(page_count)),
+                        list(range(rendered_count)),
                         scale,
                         quality,
                         CONFIG.pdf_render_max_edge,
@@ -2078,7 +2129,7 @@ class PDFScannedParser(BaseParser):
             source_blocks = []
             offset = 0
             images.update(_encode_rendered_page_images(rendered, base_name))
-            for i in range(page_count):
+            for i in range(rendered_count):
                 page_filename = f"{base_name}_page_{i+1}.jpg"
                 ref_path = f"images/{page_filename}"
                 line = f"![{page_filename}]({ref_path})"
@@ -2120,10 +2171,22 @@ class PDFScannedParser(BaseParser):
             finally:
                 _close_pdfium_resource(pdf)
 
+        rendered_count = (
+            min(page_count, self._max_pages) if self._max_pages > 0 else page_count
+        )
+        if rendered_count < page_count:
+            logger.warning(
+                "PDFScannedParser: capping %s from %d to %d page(s) (max_pages=%d)",
+                self.file_name,
+                page_count,
+                rendered_count,
+                self._max_pages,
+            )
+
         markdown_lines = []
         source_blocks = []
         offset = 0
-        for index in range(page_count):
+        for index in range(rendered_count):
             page_filename = f"{base_name}_page_{index + 1}.jpg"
             ref_path = f"images/{page_filename}"
             line = f"![{page_filename}]({ref_path})"
@@ -2144,13 +2207,13 @@ class PDFScannedParser(BaseParser):
             metadata={"image_source_type": "scanned_pdf", "page_count": page_count},
             source_blocks=source_blocks,
         )
-        image_count = page_count
-        if page_count == 0:
+        image_count = rendered_count
+        if rendered_count == 0:
             return ParsedDocumentStream(document=document, image_count=0)
 
         scale = max(1, CONFIG.pdf_render_dpi) / 72
         quality = _normalize_image_quality(CONFIG.pdf_jpeg_quality)
-        indices = list(range(page_count))
+        indices = list(range(rendered_count))
 
         pdf_path = _write_pdf_temp_file(content)
         return ParsedDocumentStream(

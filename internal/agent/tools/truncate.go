@@ -55,3 +55,21 @@ func TruncateToolOutput(output string, maxChars int) string {
 	}
 	return string(runes[:headSize]) + marker + string(runes[len(runes)-tailSize:])
 }
+
+// truncatedOutputKeptRanges returns the half-open rune intervals [start, end)
+// of output preserved by TruncateToolOutput(output, maxChars).
+func truncatedOutputKeptRanges(runeCount, maxChars int) [][2]int {
+	if maxChars <= 0 || runeCount <= maxChars {
+		return [][2]int{{0, runeCount}}
+	}
+	usable := maxChars - truncationMarkerReserve
+	if usable <= 0 {
+		return [][2]int{{0, maxChars}}
+	}
+	headSize := int(float64(usable) * headRatio)
+	tailSize := max(usable-headSize, 0)
+	if tailSize == 0 {
+		return [][2]int{{0, headSize}}
+	}
+	return [][2]int{{0, headSize}, {runeCount - tailSize, runeCount}}
+}

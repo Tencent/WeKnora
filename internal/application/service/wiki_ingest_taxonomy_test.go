@@ -51,7 +51,6 @@ func TestReduceCustomTaxonomyPlacesNewPagesAndKeepsExistingPlacement(t *testing.
 	ctx := t.Context()
 	kb := &types.KnowledgeBase{ID: "kb-row-guard", TenantID: 1}
 	batch := service.newWikiBatchContext(kb.ID, nil)
-	batch.CustomTaxonomy = true
 	batch.PlannedFolderID = service.resolvePlannedFolders(ctx, kb, map[string][]string{
 		"entity/alpha": {"升级 (OS)"},
 		"entity/beta":  {"升级 (OS)"},
@@ -62,6 +61,7 @@ func TestReduceCustomTaxonomyPlacesNewPagesAndKeepsExistingPlacement(t *testing.
 	beta := append([]SlugUpdate(nil), alpha...)
 	beta[0].Slug = "entity/beta"
 	beta[0].Item.Name = "Beta"
+	freezeCustomTaxonomy(map[string][]SlugUpdate{"entity/alpha": alpha, "entity/beta": beta}, batch.PlannedFolderID)
 	_, _, _, _, err := service.reduceSlugUpdates(ctx, model, kb.ID, "entity/alpha", alpha, kb.TenantID, batch, nil)
 	require.NoError(t, err)
 	_, _, _, _, err = service.reduceSlugUpdates(ctx, model, kb.ID, "entity/beta", beta, kb.TenantID, batch, nil)
@@ -74,6 +74,28 @@ func TestReduceCustomTaxonomyPlacesNewPagesAndKeepsExistingPlacement(t *testing.
 	require.NoError(t, err)
 	require.Equal(t, batch.PlannedFolderID["entity/beta"], created.FolderID)
 	require.Equal(t, types.StringArray{"升级 (OS)"}, created.CategoryPath)
+}
+
+func TestWikiCustomTaxonomySourceSections(t *testing.T) {
+	t.Setenv("WEKNORA_WIKI_HUB_MAX_SOURCES", "1")
+	svc, db, _, _, _ := newMeteredWikiBatch(t, nil)
+	kb := svc.kbService.(*wikiLookupKBService).kb
+	kb.WikiConfig.Taxonomy = &types.WikiTaxonomyConfig{
+		Categories: []types.WikiTaxonomyCategory{{Name: "升级"}, {Name: "未分类"}},
+		Fallback:   "未分类",
+	}
+	// Leave Alpha at the root and let the batch create Beta from scratch.
+	require.NoError(t, db.Unscoped().Where("slug = ?", "entity/beta").Delete(&types.WikiPage{}).Error)
+	task := seedWikiLookupTask(t, svc, db, kb.ID, "k-1")
+	require.NoError(t, svc.ProcessWikiIngest(t.Context(), task))
+	alpha, err := svc.wikiService.GetPageBySlug(t.Context(), kb.ID, "entity/alpha")
+	require.NoError(t, err)
+	require.Empty(t, alpha.FolderID)
+	beta, err := svc.wikiService.GetPageBySlug(t.Context(), kb.ID, "entity/beta")
+	require.NoError(t, err)
+	require.Len(t, beta.Contributions, 1)
+	require.NotEmpty(t, beta.FolderID)
+	require.Equal(t, types.StringArray{"未分类"}, beta.CategoryPath)
 }
 
 func TestFormatExistingTaxonomyForPrompt(t *testing.T) {

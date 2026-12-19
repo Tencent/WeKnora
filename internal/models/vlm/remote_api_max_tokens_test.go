@@ -30,8 +30,8 @@ func TestVLMMaxTokensReadsEnv(t *testing.T) {
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
 			t.Setenv("VLM_MAX_TOKENS", tc.env)
-			if got := vlmMaxTokens(); got != tc.want {
-				t.Errorf("vlmMaxTokens() = %d, want %d", got, tc.want)
+			if got := MaxTokens(); got != tc.want {
+				t.Errorf("MaxTokens() = %d, want %d", got, tc.want)
 			}
 		})
 	}

@@ -14,7 +14,7 @@ func TestWikiTaxonomyConfigValidation(t *testing.T) {
 		{"blank name", WikiTaxonomyConfig{Categories: []WikiTaxonomyCategory{{Name: "  "}}}},
 		{"nested name", WikiTaxonomyConfig{Categories: []WikiTaxonomyCategory{{Name: "Product／Versions"}}}},
 		{"duplicate name", WikiTaxonomyConfig{Categories: []WikiTaxonomyCategory{{Name: "OS"}, {Name: " os "}}}},
-		{"duplicate default fallback", WikiTaxonomyConfig{Categories: []WikiTaxonomyCategory{{Name: "uncategorized"}}}},
+
 		{"long description", WikiTaxonomyConfig{
 			Categories: []WikiTaxonomyCategory{{Name: "OS", Description: strings.Repeat("字", 241)}},
 		}},
@@ -27,8 +27,12 @@ func TestWikiTaxonomyConfigValidation(t *testing.T) {
 			}
 		})
 	}
+	defaultFolder := WikiTaxonomyConfig{Categories: []WikiTaxonomyCategory{{Name: "uncategorized"}}}
+	if defaultFolder.Validate() != nil || defaultFolder.FallbackName() != "uncategorized" {
+		t.Fatal("default fallback should reuse the configured category spelling")
+	}
 	config := WikiTaxonomyConfig{
-		Categories: []WikiTaxonomyCategory{{Name: " 升级 (OS) "}, {Name: "概念"}},
+		Categories: []WikiTaxonomyCategory{{Name: " 升级 (OS) "}, {Name: "概念"}, {Name: "未分类"}},
 		Fallback:   " 未分类 ",
 	}
 	if err := config.Validate(); err != nil {
@@ -170,6 +174,15 @@ func TestStringArrayValueScan(t *testing.T) {
 
 	if len(restored) != 3 || restored[0] != "a" || restored[1] != "b" || restored[2] != "c" {
 		t.Errorf("StringArray round-trip failed: got %v", restored)
+	}
+
+	var restoredFromString StringArray
+	if err := restoredFromString.Scan(string(b)); err != nil {
+		t.Fatalf("StringArray.Scan(string) error: %v", err)
+	}
+	if len(restoredFromString) != 3 || restoredFromString[0] != "a" ||
+		restoredFromString[1] != "b" || restoredFromString[2] != "c" {
+		t.Errorf("StringArray string scan failed: got %v", restoredFromString)
 	}
 }
 

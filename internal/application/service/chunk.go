@@ -237,6 +237,11 @@ func (s *chunkService) ListImagesByKnowledgeBaseID(
 		if err := json.Unmarshal([]byte(row.AttrsJSON), &attrs); err != nil || attrs == nil {
 			attrs = map[string]any{}
 		}
+		// 统一返回数据库校验后的页码，使旧图回退与卡片展示、排序完全一致。
+		delete(attrs, types.ImageSourcePageAttr)
+		if row.SourcePage != nil {
+			attrs[types.ImageSourcePageAttr] = *row.SourcePage
+		}
 		assets = append(assets, types.ImageAsset{
 			ID:          row.ChunkID + "#" + strconv.Itoa(row.ImageIndex),
 			ChunkID:     row.ChunkID,
@@ -823,7 +828,9 @@ func (s *chunkService) syncChunkIndex(ctx context.Context, chunk *types.Chunk) e
 	if !kb.NeedsEmbeddingModel() {
 		return nil
 	}
-	embedder, err := s.modelService.GetEmbeddingModel(ctx, kb.EmbeddingModelID)
+	embedder, err := getEmbeddingModelForTenant(
+		ctx, s.modelService, kb.EmbeddingModelID, kb.TenantID,
+	)
 	if err != nil {
 		return err
 	}
@@ -992,7 +999,9 @@ func (s *chunkService) DeleteGeneratedQuestion(ctx context.Context, chunkID stri
 		return fmt.Errorf("failed to create retrieve engine: %w", err)
 	}
 
-	embeddingModel, err := s.modelService.GetEmbeddingModel(ctx, kb.EmbeddingModelID)
+	embeddingModel, err := getEmbeddingModelForTenant(
+		ctx, s.modelService, kb.EmbeddingModelID, kb.TenantID,
+	)
 	if err != nil {
 		logger.ErrorWithFields(ctx, err, map[string]interface{}{
 			"embedding_model_id": kb.EmbeddingModelID,

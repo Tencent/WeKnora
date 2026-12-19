@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"slices"
 	"strings"
 	"sync"
 	"time"
@@ -172,6 +173,10 @@ func (t *WorkWaitTool) Execute(ctx context.Context, raw json.RawMessage) (*types
 	if waitSec > 0 {
 		fresh := t.unwaited(ids)
 		if len(fresh) > 0 {
+			if mode == "any" {
+				// An older job can also satisfy this call's completion condition.
+				fresh = ids
+			}
 			var err error
 			timedOut, interrupted, err = t.poll(ctx, fresh, mode, time.Duration(waitSec)*time.Second)
 			if err != nil {
@@ -491,7 +496,27 @@ func renderWork(results []interfaces.WorkResult, note string, timedOut, interrup
 	if err != nil {
 		return workError("encode work results: " + err.Error())
 	}
-	return &types.ToolResult{Success: true, Output: string(raw), Data: map[string]interface{}{"work": view}}
+	result := &types.ToolResult{Success: true, Output: string(raw), Data: map[string]interface{}{"work": view}}
+	// work_wait only blocks once for a running ID. On subsequent reads its
+	// elapsed time alone must not make the same status look like progress.
+	// Keep work IDs, state, output offsets and the unmodified model reply.
+	var stable []workItemView
+	for i, item := range results {
+		payload := shellJobResultMap(item)
+		if payload["display_type"] != "shell_exec" {
+			continue
+		}
+		if stable == nil {
+			stable = slices.Clone(view.Items)
+		}
+		delete(payload, "duration_ms")
+		stable[i].Result = payload
+	}
+	if stable != nil {
+		view.Items = stable
+		result.ShellOutputDigest = shellResultDigest(view)
+	}
+	return result
 }
 
 func workError(msg string) *types.ToolResult {
