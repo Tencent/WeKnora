@@ -81,7 +81,7 @@ func embedFilesEngine(
 			},
 		})
 		c.Request = c.Request.WithContext(ctx)
-		newEmbedFileServeHandler(embedSvc, nil, nil, catalog)(c)
+		newEmbedFileServeHandler(embedSvc, nil, nil, nil, catalog)(c)
 	})
 	return engine
 }

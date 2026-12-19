@@ -12,6 +12,7 @@ import (
 	"time"
 
 	"github.com/Tencent/WeKnora/internal/application/repository"
+	documentaclnative "github.com/Tencent/WeKnora/internal/documentacl/native"
 	werrors "github.com/Tencent/WeKnora/internal/errors"
 	"github.com/Tencent/WeKnora/internal/infrastructure/chunker"
 	"github.com/Tencent/WeKnora/internal/infrastructure/docparser"
@@ -125,6 +126,9 @@ func (s *knowledgeService) createKnowledgeFromFile(ctx context.Context,
 		return nil, err
 	}
 	if exists {
+		if existingKnowledge == nil || !documentaclnative.CanReuseUpload(ctx, kbID, existingKnowledge.ID) {
+			return nil, werrors.NewConflictError("file cannot be reused")
+		}
 		logger.Infof(ctx, "File already exists: %s", fileName)
 		// Update creation time for existing knowledge
 		if err := s.repo.UpdateKnowledgeColumn(ctx, existingKnowledge.ID, "created_at", time.Now()); err != nil {
@@ -404,6 +408,9 @@ func (s *knowledgeService) createKnowledgeFromURL(ctx context.Context,
 		return nil, err
 	}
 	if exists {
+		if existingKnowledge == nil || !documentaclnative.CanReuseUpload(ctx, kbID, existingKnowledge.ID) {
+			return nil, werrors.NewConflictError("URL cannot be reused")
+		}
 		logger.Infof(ctx, "URL already exists: %s", url)
 		// Update creation time for existing knowledge
 		return s.touchDuplicateURL(ctx, existingKnowledge)
@@ -637,6 +644,9 @@ func (s *knowledgeService) createKnowledgeFromFileURLWithReplacement(
 		return nil, err
 	}
 	if exists {
+		if existingKnowledge == nil || !documentaclnative.CanReuseUpload(ctx, kbID, existingKnowledge.ID) {
+			return nil, werrors.NewConflictError("URL cannot be reused")
+		}
 		logger.Infof(ctx, "File URL already exists: %s", fileURL)
 		return s.touchDuplicateURL(ctx, existingKnowledge)
 	}

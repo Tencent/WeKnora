@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"regexp"
+	"slices"
 	"sort"
 	"strings"
 	"time"
@@ -76,6 +77,20 @@ func LoadAgentHistory(
 	tokenBudget int,
 	retainRetrievalHistory bool,
 ) ([]chat.Message, float64, error) {
+	return loadAgentHistory(ctx, messageRepo, sessionID, tokenBudget, retainRetrievalHistory, nil)
+}
+
+// agentHistoryAuthorization keeps a record of which historical turns were
+// allowed and carries the sources of the turns actually selected for replay.
+type agentHistoryAuthorization struct {
+	allowed func(*types.MessageDocumentProvenance) bool
+	sources []types.ToolDocumentSource
+}
+
+func loadAgentHistory(
+	ctx context.Context, messageRepo interfaces.MessageRepository, sessionID string,
+	tokenBudget int, retainRetrievalHistory bool, auth *agentHistoryAuthorization,
+) ([]chat.Message, float64, error) {
 	if tokenBudget <= 0 {
 		return []chat.Message{}, 0, nil
 	}
@@ -85,7 +100,13 @@ func LoadAgentHistory(
 	}
 
 	checkpoint := loadContextCheckpoint(ctx, messageRepo, sessionID)
+	// Legacy summaries lack evidence about the document inputs they covered.
+	if auth != nil && checkpoint != nil && !checkpoint.ContextCheckpoint.DocumentFree {
+		checkpoint = nil
+	}
 	out := []chat.Message{}
+	excluded := make(map[string]bool)
+	proofs := make(map[string]*types.MessageDocumentProvenance)
 	if checkpoint != nil {
 		out = append(out, compaction.SummaryMessage(checkpoint.ContextCheckpoint.Summary))
 	}
@@ -122,10 +143,29 @@ func LoadAgentHistory(
 			replay.budget = tokenBudget - used
 		}
 		for _, msg := range page {
+			if auth != nil {
+				switch msg.Role {
+				case "assistant":
+					proof := msg.ExecutionContext.DocumentProvenance
+					if !auth.allowed(proof) {
+						excluded[msg.RequestID] = true
+					} else {
+						proofs[msg.ID] = proof
+					}
+				case "user":
+					if len(msg.Attachments) != 0 || len(msg.Images) != 0 {
+						excluded[msg.RequestID] = true
+					}
+				}
+			}
 			rows = append(rows, replay.track(msg))
 		}
 		reachedStart = len(page) < agentHistoryPageSize
-		turns, dropped = replay.newestWithin(turnsAfterCheckpoint(completeHistoryTurns(rows, reachedStart), checkpoint))
+		complete := turnsAfterCheckpoint(completeHistoryTurns(rows, reachedStart), checkpoint)
+		complete = slices.DeleteFunc(complete, func(turn *agentHistoryTurn) bool {
+			return excluded[turn.assistant.RequestID]
+		})
+		turns, dropped = replay.newestWithin(complete)
 		if reachedStart || dropped {
 			break
 		}
@@ -137,6 +177,13 @@ func LoadAgentHistory(
 	}
 
 	for _, t := range turns {
+		if auth != nil {
+			proof := proofs[t.assistant.ID]
+			if !auth.allowed(proof) {
+				continue
+			}
+			auth.sources = append(auth.sources, proof.Sources...)
+		}
 		out = append(out, replay.messages(t)...)
 		used += replay.tokens[t.assistant.ID]
 	}
@@ -401,13 +448,15 @@ func turnsAfterCheckpoint(turns []*agentHistoryTurn, checkpoint *types.Message) 
 // messageCheckpointSink persists the engine's compaction checkpoints onto the
 // session's assistant messages, where LoadAgentHistory reads them back.
 type messageCheckpointSink struct {
-	repo      interfaces.MessageRepository
-	sessionID string
+	repo         interfaces.MessageRepository
+	sessionID    string
+	documentFree bool
 }
 
 func (s messageCheckpointSink) SaveContextCheckpoint(
 	ctx context.Context, turnMessageID string, checkpoint *types.ContextCheckpoint,
 ) error {
+	checkpoint.DocumentFree = s.documentFree
 	return s.repo.UpdateMessageContextCheckpoint(ctx, s.sessionID, turnMessageID, checkpoint)
 }
 

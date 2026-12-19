@@ -80,6 +80,7 @@ function loadView(file: URL, extraDependencies: Record<string, unknown> = {}): a
     './DocumentActionMenu.vue': noopComponent,
     './FolderPickerMenu.vue': noopComponent,
     '@/components/knowledge-processing-timeline.vue': noopComponent,
+    '@/extensions/document-acl/DocumentACLControl.vue': noopComponent,
     ...extraDependencies,
   })
   componentCache.set(key, module.default)

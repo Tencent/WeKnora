@@ -12,6 +12,7 @@ import (
 	"github.com/gin-gonic/gin"
 	"gorm.io/gorm"
 
+	documentaclnative "github.com/Tencent/WeKnora/internal/documentacl/native"
 	"github.com/Tencent/WeKnora/internal/errors"
 	"github.com/Tencent/WeKnora/internal/logger"
 	"github.com/Tencent/WeKnora/internal/storageurl"
@@ -49,7 +50,8 @@ func clampMessagesPageSize(limit int) int {
 // MessageHandler handles HTTP requests related to messages within chat sessions
 // It provides endpoints for loading and managing message history
 type MessageHandler struct {
-	MessageService interfaces.MessageService // Service that implements message business logic
+	historyDocumentAccess documentaclnative.ContentChecker
+	MessageService        interfaces.MessageService // Service that implements message business logic
 	// FileService and StorageResolver back the optional `resource_urls=public`
 	// mode, which returns loadable HTTP URLs instead of internal
 	// `resource://` handles. Both may be nil, in which case only the default
@@ -71,16 +73,18 @@ type MessageHandler struct {
 //
 // Returns a pointer to a new MessageHandler
 func NewMessageHandler(
+	documentAccess *documentaclnative.ContentAccess,
 	messageService interfaces.MessageService,
 	fileService interfaces.FileService,
 	storageResolver interfaces.StorageBackendResolver,
 	prompts interfaces.AgentPromptRepository,
 ) *MessageHandler {
 	return &MessageHandler{
-		MessageService:  messageService,
-		FileService:     fileService,
-		StorageResolver: storageResolver,
-		Prompts:         prompts,
+		historyDocumentAccess: documentAccess,
+		MessageService:        messageService,
+		FileService:           fileService,
+		StorageResolver:       storageResolver,
+		Prompts:               prompts,
 	}
 }
 
@@ -237,6 +241,7 @@ func (h *MessageHandler) LoadMessages(c *gin.Context) {
 			sessionID, len(messages),
 		)
 		h.attachPendingPrompts(ctx, sessionID, messages)
+		messages = h.filterHistoryDocuments(ctx, messages)
 		c.JSON(http.StatusOK, gin.H{
 			"success": true,
 			"data":    rewriter.RewriteMessagesResponse(ctx, messages),
@@ -278,6 +283,7 @@ func (h *MessageHandler) LoadMessages(c *gin.Context) {
 		sessionID, len(messages),
 	)
 	h.attachPendingPrompts(ctx, sessionID, messages)
+	messages = h.filterHistoryDocuments(ctx, messages)
 	c.JSON(http.StatusOK, gin.H{
 		"success": true,
 		"data":    rewriter.RewriteMessagesResponse(ctx, messages),

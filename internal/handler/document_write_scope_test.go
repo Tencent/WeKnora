@@ -9,6 +9,7 @@ import (
 	"testing"
 
 	"github.com/Tencent/WeKnora/internal/application/access"
+	documentaclnative "github.com/Tencent/WeKnora/internal/documentacl/native"
 	"github.com/Tencent/WeKnora/internal/middleware"
 	"github.com/Tencent/WeKnora/internal/types"
 	"github.com/Tencent/WeKnora/internal/types/interfaces"
@@ -71,7 +72,11 @@ func TestDocumentTagBodyRouteIssuesWriteGrant(t *testing.T) {
 				}},
 			}
 			r := documentHandlerRouter()
-			r.PUT("/tags", h.UpdateKnowledgeTagBatch)
+			r.PUT(
+				"/tags",
+				documentaclnative.NewDocumentGuard(nil, nil, aclHandlerTestAuthorization{}).BatchContext(),
+				h.UpdateKnowledgeTagBatch,
+			)
 			req := httptest.NewRequest(http.MethodPut, "/tags", strings.NewReader(body))
 			req.Header.Set("Content-Type", "application/json")
 			w := httptest.NewRecorder()

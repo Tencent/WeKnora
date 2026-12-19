@@ -89,7 +89,10 @@ func (s *knowledgeBaseService) processSearchResultsAtRevisions(
 	allChunks = nil
 	for _, candidate := range candidates {
 		chunk := candidateMap[candidate.ChunkID]
-		if !s.isSearchableChunk(chunk) || chunkMap[candidate.ChunkID] != nil {
+		knowledge := knowledgeMap[candidate.KnowledgeID]
+		if !s.isSearchableChunk(chunk) || chunkMap[candidate.ChunkID] != nil ||
+			!chunkBelongsToKnowledge(chunk, knowledge) ||
+			(candidate.KnowledgeBaseID != "" && candidate.KnowledgeBaseID != knowledge.KnowledgeBaseID) {
 			continue
 		}
 		// A rerank score describes the scored revision. A changed chunk must
@@ -98,7 +101,7 @@ func (s *knowledgeBaseService) processSearchResultsAtRevisions(
 			continue
 		}
 		selected = append(selected, candidate)
-		selectedKnowledge[candidate.KnowledgeID] = knowledgeMap[candidate.KnowledgeID]
+		selectedKnowledge[knowledge.ID] = knowledge
 		chunkMap[chunk.ID] = chunk
 		allChunks = append(allChunks, chunk)
 		if len(selected) == primaryLimit {
@@ -115,6 +118,9 @@ func (s *knowledgeBaseService) processSearchResultsAtRevisions(
 			if err != nil {
 				logger.Warnf(ctx, "Failed to fetch some additional chunks: %v", err)
 			} else {
+				additionalChunks = slices.DeleteFunc(additionalChunks, func(chunk *types.Chunk) bool {
+					return !chunkBelongsToKnowledge(chunk, selectedKnowledge[chunk.KnowledgeID])
+				})
 				for _, chunk := range additionalChunks {
 					chunkMap[chunk.ID] = chunk
 				}
@@ -130,7 +136,9 @@ func (s *knowledgeBaseService) processSearchResultsAtRevisions(
 							logger.Warnf(ctx, "Failed to fetch second-level parent chunks: %v", err)
 						} else {
 							for _, chunk := range parentChunks {
-								chunkMap[chunk.ID] = chunk
+								if chunkBelongsToKnowledge(chunk, selectedKnowledge[chunk.KnowledgeID]) {
+									chunkMap[chunk.ID] = chunk
+								}
 							}
 						}
 					}
@@ -149,6 +157,11 @@ func (s *knowledgeBaseService) processSearchResultsAtRevisions(
 
 	logger.Infof(ctx, "Search results processed, total: %d", len(searchResults))
 	return searchResults, nil
+}
+
+func chunkBelongsToKnowledge(chunk *types.Chunk, knowledge *types.Knowledge) bool {
+	return knowledge != nil && chunk.KnowledgeID == knowledge.ID &&
+		chunk.KnowledgeBaseID == knowledge.KnowledgeBaseID && chunk.TenantID == knowledge.TenantID
 }
 
 // chunkIndex holds pre-computed lookup structures for processing search results.

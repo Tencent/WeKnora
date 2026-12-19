@@ -455,6 +455,13 @@ func (s *knowledgeService) resolveFileServiceForPath(
 	return s.newPathFileServiceResolver(ctx, kb, nil)(filePath)
 }
 
+func (s *knowledgeService) resolveFileResource(ctx context.Context, reference string) (*types.StoredResource, error) {
+	if binder, ok := s.resourceCatalog.(interfaces.ResourceStorageBindingResolver); ok && s.storageResolver != nil {
+		return binder.ResolveStorageBinding(ctx, reference)
+	}
+	return s.resourceCatalog.Resolve(ctx, reference)
+}
+
 // newPathFileServiceResolver returns a per-operation cached path resolver.
 // Caching by (tenantID, backendID, provider) avoids constructing new cloud SDK
 // clients (and HeadBucket/BucketExists RPCs) on every image/file in a loop,
@@ -464,6 +471,15 @@ func (s *knowledgeService) newPathFileServiceResolver(
 	ctx context.Context,
 	kb *types.KnowledgeBase,
 	fallback interfaces.FileService,
+) func(filePath string) interfaces.FileService {
+	return s.newPathFileServiceResolverWithResource(ctx, kb, fallback, nil)
+}
+
+func (s *knowledgeService) newPathFileServiceResolverWithResource(
+	ctx context.Context,
+	kb *types.KnowledgeBase,
+	fallback interfaces.FileService,
+	resolvedResource *types.StoredResource,
 ) func(filePath string) interfaces.FileService {
 	baseDir := strings.TrimSpace(os.Getenv("LOCAL_STORAGE_BASE_DIR"))
 	kbBackend := ""
@@ -536,10 +552,10 @@ func (s *knowledgeService) newPathFileServiceResolver(
 				resource *types.StoredResource
 				err      error
 			)
-			if binder, ok := s.resourceCatalog.(interfaces.ResourceStorageBindingResolver); ok {
-				resource, err = binder.ResolveStorageBinding(ctx, filePath)
+			if resolvedResource != nil {
+				resource = resolvedResource
 			} else {
-				resource, err = s.resourceCatalog.Resolve(ctx, filePath)
+				resource, err = s.resolveFileResource(ctx, filePath)
 			}
 			if err != nil {
 				logger.Warnf(ctx,

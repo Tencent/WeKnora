@@ -4,6 +4,11 @@ import (
 	"context"
 	"encoding/json"
 	"strings"
+	"time"
+
+	documentaclnative "github.com/Tencent/WeKnora/internal/documentacl/native"
+	documentaclservice "github.com/Tencent/WeKnora/internal/documentacl/service"
+	documentaclstore "github.com/Tencent/WeKnora/internal/documentacl/store"
 
 	"github.com/Tencent/WeKnora/internal/agent/tools"
 	"github.com/Tencent/WeKnora/internal/types"
@@ -65,7 +70,40 @@ func (s *Server) wikiScopeFromRequest(
 	if len(kbs) == 0 {
 		return nil, errNoWikiInScope
 	}
+	if err := checkMCPWikiDerived(ctx, kbs, s.wikiDerivedChecker()); err != nil {
+		return nil, err
+	}
 	return kbs, nil
+}
+
+func (s *Server) wikiDerivedChecker() documentaclnative.DerivedChecker {
+	if s == nil || s.db == nil || s.kbService == nil {
+		return nil
+	}
+	return documentaclnative.NewDerivedKnowledgeBaseCheck(
+		s.kbService,
+		documentaclservice.New(documentaclstore.New(s.db), time.Now),
+	)
+}
+
+func checkMCPWikiDerived(
+	ctx context.Context,
+	kbs []*types.KnowledgeBase,
+	checker documentaclnative.DerivedChecker,
+) error {
+	if checker == nil || len(kbs) == 0 {
+		return documentaclnative.ErrDerivedContentUnavailable
+	}
+	for _, kb := range kbs {
+		if kb == nil || kb.ID == "" {
+			return documentaclnative.ErrDerivedContentUnavailable
+		}
+		allowed, err := checker.CheckDerived(ctx, kb.ID)
+		if err != nil || !allowed {
+			return documentaclnative.ErrDerivedContentUnavailable
+		}
+	}
+	return nil
 }
 
 var errNoWikiInScope = &toolError{"none of the selected knowledge bases has a wiki; call list_knowledge_bases and " +
@@ -126,7 +164,8 @@ func (s *Server) handleWikiSearch(ctx context.Context, req mcp.CallToolRequest) 
 		callArgs["regex"] = v
 	}
 	args, _ := json.Marshal(callArgs)
-	res, execErr := tool.Execute(ctx, args)
+	res, execErr := documentaclnative.NewDerivedTool(tool, knowledgeBaseIDs(kbs), s.wikiDerivedChecker()).
+		Execute(ctx, args)
 	return toolResultFromAgentTool(withOutputInData(res), execErr), nil
 }
 
@@ -151,7 +190,8 @@ func (s *Server) handleWikiReadPage(ctx context.Context, req mcp.CallToolRequest
 		s.wikiService, s.knowledgeService, wikiScopesFor(kbs), tools.NewWikiRouteResolver(),
 	)
 	args, _ := json.Marshal(map[string]any{"slug": strings.TrimSpace(slug)})
-	res, execErr := tool.Execute(ctx, args)
+	res, execErr := documentaclnative.NewDerivedTool(tool, knowledgeBaseIDs(kbs), s.wikiDerivedChecker()).
+		Execute(ctx, args)
 	return toolResultFromAgentTool(withOutputInData(res), execErr), nil
 }
 
@@ -178,6 +218,9 @@ func (s *Server) handleWikiIndex(ctx context.Context, req mcp.CallToolRequest) (
 	view, err := s.wikiService.GetIndexView(ctx, kbs[0].ID, nil, limit, "")
 	if err != nil {
 		return mcp.NewToolResultErrorFromErr("failed to load wiki index", err), nil
+	}
+	if err := checkMCPWikiDerived(ctx, kbs, s.wikiDerivedChecker()); err != nil {
+		return mcp.NewToolResultError(err.Error()), nil
 	}
 	return jsonResult(map[string]any{
 		"knowledge_base_id": kbs[0].ID,

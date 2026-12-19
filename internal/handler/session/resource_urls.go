@@ -6,7 +6,9 @@ import (
 	stderrors "errors"
 	"strings"
 
+	agenttools "github.com/Tencent/WeKnora/internal/agent/tools"
 	"github.com/Tencent/WeKnora/internal/errors"
+	"github.com/Tencent/WeKnora/internal/event"
 	"github.com/Tencent/WeKnora/internal/logger"
 	"github.com/Tencent/WeKnora/internal/storageurl"
 	"github.com/Tencent/WeKnora/internal/types"
@@ -134,6 +136,42 @@ func buildStreamResponseFor(
 	return response
 }
 
+// emitAuthorizedStreamEvent enforces document access at delivery, including
+// when replaying a tool result that was authorized before it entered Redis.
+func (h *Handler) emitAuthorizedStreamEvent(
+	ctx context.Context, c *gin.Context, evt interfaces.StreamEvent,
+	requestID string, rewriter *storageurl.StreamRewriter,
+) {
+	if evt.Type == types.ResponseTypeToolResult && !h.toolStreamResultAllowed(ctx, evt) {
+		evt.Content = event.DocumentAccessChangedMessage
+		evt.Data = map[string]interface{}{
+			"tool_call_id": evt.Data["tool_call_id"],
+			"tool_name":    evt.Data["tool_name"],
+			"success":      false,
+			"error":        evt.Content,
+			"error_code":   event.ErrorCodeDocumentAccessChanged,
+		}
+	}
+	emitStreamEvent(ctx, c, evt, requestID, rewriter)
+}
+
+func (h *Handler) toolStreamResultAllowed(ctx context.Context, evt interfaces.StreamEvent) bool {
+	if evt.DocumentSources == nil {
+		toolName, _ := evt.Data["tool_name"].(string)
+		return !agenttools.IsNativeDocumentResultTool(toolName)
+	}
+	for _, source := range evt.DocumentSources {
+		if h.toolDocumentAccess == nil || source.KnowledgeBaseID == "" || source.KnowledgeID == "" {
+			return false
+		}
+		allowed, err := h.toolDocumentAccess(ctx, source.KnowledgeBaseID, source.KnowledgeID)
+		if err != nil || !allowed {
+			return false
+		}
+	}
+	return true
+}
+
 // emitStreamEvent writes one SSE payload. Content still sitting in the holdback
 // buffer is released first when evt terminates the stream, because clients treat
 // the completion marker as the end of the message.
@@ -145,7 +183,9 @@ func emitStreamEvent(
 	rewriter *storageurl.StreamRewriter,
 ) {
 	response := buildStreamResponseFor(ctx, evt, requestID, rewriter)
-	if terminalResponseTypes[evt.Type] {
+	if evt.Type == types.ResponseTypeError && evt.Data["error_code"] == event.ErrorCodeDocumentAccessChanged {
+		rewriter.DiscardAll()
+	} else if terminalResponseTypes[evt.Type] {
 		flushHeldStreamContent(ctx, c, requestID, rewriter)
 	}
 	c.SSEvent("message", response)

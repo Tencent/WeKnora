@@ -193,6 +193,15 @@ type historyClearMessageRepo struct {
 	linked []string
 }
 
+func (r *historyClearMessageRepo) GetMessage(_ context.Context, sessionID, id string) (*types.Message, error) {
+	return &types.Message{
+		ID: id, SessionID: sessionID, Content: "answer", Role: "assistant", IsCompleted: true,
+		ExecutionContext: types.MessageExecutionContext{DocumentProvenance: &types.MessageDocumentProvenance{
+			Version: types.MessageDocumentSourceVersion, Sources: []types.ToolDocumentSource{},
+		}},
+	}, nil
+}
+
 func (r *historyClearMessageRepo) UpdateMessageKnowledgeID(_ context.Context, _, id string) error {
 	r.linked = append(r.linked, id)
 	return nil

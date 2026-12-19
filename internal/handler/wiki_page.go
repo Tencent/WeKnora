@@ -10,6 +10,7 @@ import (
 
 	"github.com/Tencent/WeKnora/internal/application/repository"
 	"github.com/Tencent/WeKnora/internal/application/service"
+	documentaclnative "github.com/Tencent/WeKnora/internal/documentacl/native"
 	"github.com/Tencent/WeKnora/internal/errors"
 	"github.com/Tencent/WeKnora/internal/logger"
 	"github.com/Tencent/WeKnora/internal/searchutil"
@@ -1178,6 +1179,18 @@ func (h *WikiPageHandler) SearchPagesAcross(c *gin.Context) {
 	if err := types.AuthorizeTenantAPIKeyKnowledgeTargets(ctx, kbIDs, nil); err != nil {
 		_ = c.Error(err)
 		return
+	}
+
+	for _, kbID := range kbIDs {
+		allowed, err := documentaclnative.CheckKnowledgeBaseTransfer(c.Request.Context(), kbID)
+		if err != nil {
+			_ = c.Error(errors.NewServiceUnavailableError("cannot verify document ACL for wiki search"))
+			return
+		}
+		if !allowed {
+			_ = c.Error(errors.NewForbiddenError("wiki unavailable for restricted knowledge base"))
+			return
+		}
 	}
 
 	logger.Infof(ctx, "Wiki search request, knowledge base IDs: %v, query: %s",

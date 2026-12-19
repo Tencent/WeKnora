@@ -6,6 +6,7 @@ import (
 	"strings"
 
 	"github.com/Tencent/WeKnora/internal/config"
+	documentaclnative "github.com/Tencent/WeKnora/internal/documentacl/native"
 	"github.com/Tencent/WeKnora/internal/handler"
 	"github.com/Tencent/WeKnora/internal/middleware"
 	"github.com/Tencent/WeKnora/internal/types"
@@ -112,7 +113,9 @@ import (
 // window. When the flag flips to true, the same code paths start
 // rejecting unauthorised callers.
 type rbacGuards struct {
-	cfg *config.Config
+	documentACL     *documentaclnative.DocumentGuard
+	documentListACL *documentaclnative.ListGuard
+	cfg             *config.Config
 
 	// Lookup closures resolve a request's :id into the resource's creator
 	// user ID. Captured up front so the handler-level methods don't have
@@ -188,6 +191,67 @@ func newRBACGuards(
 	g.kbShareService = kbShareService
 	g.agentShareService = agentShareService
 	return g
+}
+
+// ACL route guards fail closed when the extension cannot be constructed.
+func (g *rbacGuards) ACLKnowledge(param string) gin.HandlerFunc {
+	return func(c *gin.Context) {
+		if g.documentACL == nil {
+			c.AbortWithStatusJSON(http.StatusServiceUnavailable, gin.H{"error": "document ACL unavailable"})
+			return
+		}
+		g.documentACL.Knowledge(param)(c)
+	}
+}
+
+func (g *rbacGuards) ACLChunk(param string) gin.HandlerFunc {
+	return func(c *gin.Context) {
+		if g.documentACL == nil {
+			c.AbortWithStatusJSON(http.StatusServiceUnavailable, gin.H{"error": "document ACL unavailable"})
+			return
+		}
+		g.documentACL.Chunk(param)(c)
+	}
+}
+
+func (g *rbacGuards) ACLChunkUnderKnowledge(chunkParam, knowledgeParam string) gin.HandlerFunc {
+	return func(c *gin.Context) {
+		if g.documentACL == nil {
+			c.AbortWithStatusJSON(http.StatusServiceUnavailable, gin.H{"error": "document ACL unavailable"})
+			return
+		}
+		g.documentACL.ChunkUnderKnowledge(chunkParam, knowledgeParam)(c)
+	}
+}
+
+func (g *rbacGuards) ACLBatch() gin.HandlerFunc {
+	return func(c *gin.Context) {
+		if g.documentACL == nil {
+			c.AbortWithStatusJSON(http.StatusServiceUnavailable, gin.H{"error": "document ACL unavailable"})
+			return
+		}
+		g.documentACL.BatchContext()(c)
+	}
+}
+
+func (g *rbacGuards) ACLKBSafe(param string) gin.HandlerFunc {
+	return func(c *gin.Context) {
+		if g.documentACL == nil {
+			c.AbortWithStatusJSON(http.StatusServiceUnavailable, gin.H{"error": "document ACL unavailable"})
+			return
+		}
+		g.documentACL.UnrestrictedKnowledgeBase(param)(c)
+	}
+}
+
+func (g *rbacGuards) ACLList(param string) gin.HandlerFunc {
+	return func(c *gin.Context) {
+		if g.documentListACL == nil {
+			c.AbortWithStatusJSON(http.StatusServiceUnavailable, gin.H{"error": "document ACL unavailable"})
+			return
+		}
+		g.documentListACL.KnowledgeBase(param)(c)
+	}
 }
 
 // Role-only guards — pure RequireRole convenience wrappers, named after

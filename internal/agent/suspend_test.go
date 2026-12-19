@@ -17,12 +17,12 @@ const suspendingToolName = "mcp_svc_danger"
 func TestCollaborationOnlySuspensionKeepsPromptsInProcess(t *testing.T) {
 	engine := newTestEngine(t, &mockChat{})
 	engine.EnableSuspension(json.RawMessage(`{}`))
-	require.NotNil(t, engine.snapshotFunc(0, suspendingToolName))
+	require.NotNil(t, engine.snapshotFunc(t.Context(), 0, suspendingToolName))
 
 	engine.RestrictSuspensionToCollaboration()
-	require.Nil(t, engine.snapshotFunc(0, suspendingToolName))
-	require.Nil(t, engine.snapshotFunc(0, "ask_user"))
-	require.NotNil(t, engine.snapshotFunc(0, "wait_agent"))
+	require.Nil(t, engine.snapshotFunc(t.Context(), 0, suspendingToolName))
+	require.Nil(t, engine.snapshotFunc(t.Context(), 0, "ask_user"))
+	require.NotNil(t, engine.snapshotFunc(t.Context(), 0, "wait_agent"))
 }
 
 // suspendingTool stands in for an approval-gated MCP tool whose approval

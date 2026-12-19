@@ -8,6 +8,7 @@ import (
 	"time"
 
 	"github.com/Tencent/WeKnora/internal/config"
+	documentaclnative "github.com/Tencent/WeKnora/internal/documentacl/native"
 	"github.com/Tencent/WeKnora/internal/logger"
 	"github.com/Tencent/WeKnora/internal/tracing/langfuse"
 	"github.com/Tencent/WeKnora/internal/types"
@@ -47,6 +48,7 @@ type Service struct {
 	modelService interfaces.ModelService
 	enqueuer     interfaces.TaskEnqueuer
 	config       *config.Config
+	documentACL  documentaclnative.ContentChecker
 }
 
 // NewMemoryService builds the long-term memory service.
@@ -58,7 +60,20 @@ func NewMemoryService(
 	enqueuer interfaces.TaskEnqueuer,
 	cfg *config.Config,
 ) interfaces.MemoryService {
-	return &Service{
+	return NewMemoryServiceWithDocumentACL(repo, tenantRepo, messageRepo, modelService, enqueuer, cfg, nil)
+}
+
+// NewMemoryServiceWithDocumentACL wires document permission checks into source-backed memory retrieval.
+func NewMemoryServiceWithDocumentACL(
+	repo interfaces.MemoryRepository,
+	tenantRepo interfaces.TenantRepository,
+	messageRepo interfaces.MessageRepository,
+	modelService interfaces.ModelService,
+	enqueuer interfaces.TaskEnqueuer,
+	cfg *config.Config,
+	documentACL *documentaclnative.ContentAccess,
+) interfaces.MemoryService {
+	svc := &Service{
 		repo:         repo,
 		tenantRepo:   tenantRepo,
 		messageRepo:  messageRepo,
@@ -66,6 +81,10 @@ func NewMemoryService(
 		enqueuer:     enqueuer,
 		config:       cfg,
 	}
+	if documentACL != nil && documentaclnative.HistorySourcesRequired(documentACL) {
+		svc.documentACL = documentACL
+	}
+	return svc
 }
 
 // workspaceConfig loads the workspace memory switch. A missing tenant or an
@@ -646,19 +665,70 @@ func (s *Service) ListDocuments(
 	if err != nil {
 		return nil, 0, err
 	}
-	rows, total, err := s.repo.ListFamiliarDocs(
-		ctx, scope, types.MemoryDocAffinityMinHits, limit, offset,
-	)
-	if err != nil {
+	if s.documentACL == nil {
+		rows, total, err := s.repo.ListFamiliarDocs(ctx, scope, types.MemoryDocAffinityMinHits, limit, offset)
+		if err != nil {
+			return nil, 0, err
+		}
+		views := make([]*types.MemoryDocView, 0, len(rows))
+		for _, row := range rows {
+			if view := types.MemoryDocViewFromAffinity(row); view != nil {
+				views = append(views, view)
+			}
+		}
+		return views, total, nil
+	}
+	if limit <= 0 {
+		limit = 50
+	}
+	offset = max(offset, 0)
+	views := make([]*types.MemoryDocView, 0, limit)
+	var visible int64
+	if err := s.visitFamiliarDocuments(ctx, scope, 0, func(row *types.MemoryDocAffinity) bool {
+		if visible >= int64(offset) && len(views) < limit {
+			views = append(views, types.MemoryDocViewFromAffinity(row))
+		}
+		visible++
+		return true
+	}); err != nil {
 		return nil, 0, err
 	}
-	views := make([]*types.MemoryDocView, 0, len(rows))
-	for _, row := range rows {
-		if view := types.MemoryDocViewFromAffinity(row); view != nil {
-			views = append(views, view)
+	return views, visible, nil
+}
+
+// visitFamiliarDocuments walks ranked candidates until the caller has enough
+// authorized records. A revoked high-ranked row does not use a visible slot.
+func (s *Service) visitFamiliarDocuments(
+	ctx context.Context, scope interfaces.MemoryScope, nativeLimit int, visit func(*types.MemoryDocAffinity) bool,
+) error {
+	if s.documentACL == nil {
+		rows, err := s.repo.TopDocAffinity(ctx, scope, nativeLimit)
+		if err != nil {
+			return err
+		}
+		for _, row := range rows {
+			if row != nil && row.Hits >= types.MemoryDocAffinityMinHits && !visit(row) {
+				break
+			}
+		}
+		return nil
+	}
+	const batchSize = 100
+	for scanned := 0; ; {
+		rows, total, err := s.repo.ListFamiliarDocs(ctx, scope, types.MemoryDocAffinityMinHits, batchSize, scanned)
+		if err != nil {
+			return err
+		}
+		for _, row := range rows {
+			if s.documentAffinityAllowed(ctx, row) && !visit(row) {
+				return nil
+			}
+		}
+		scanned += len(rows)
+		if len(rows) < batchSize || int64(scanned) >= total {
+			return nil
 		}
 	}
-	return views, total, nil
 }
 
 // DeleteDocument stops using one document as a personal retrieval signal.
@@ -675,7 +745,7 @@ func (s *Service) DeleteDocument(ctx context.Context, id string) error {
 	if err != nil {
 		return err
 	}
-	if row == nil {
+	if !s.documentAffinityAllowed(ctx, row) {
 		return ErrItemNotFound
 	}
 	return s.repo.DeleteDocAffinity(ctx, scope, id)
@@ -687,17 +757,17 @@ func (s *Service) FamiliarKnowledgeIDs(ctx context.Context) []string {
 	if err != nil {
 		return nil
 	}
-	rows, err := s.repo.TopDocAffinity(ctx, scope, 200)
-	if err != nil {
-		logger.Warnf(ctx, "memory: load familiar documents failed: %v", err)
-		return nil
-	}
-	ids := make([]string, 0, len(rows))
-	for _, row := range rows {
-		if row == nil || row.KnowledgeID == "" || row.Hits < types.MemoryDocAffinityMinHits {
-			continue
+	const limit = 200
+	ids := make([]string, 0, limit)
+	if err := s.visitFamiliarDocuments(ctx, scope, limit, func(row *types.MemoryDocAffinity) bool {
+		if row.KnowledgeID == "" {
+			return true
 		}
 		ids = append(ids, row.KnowledgeID)
+		return len(ids) < limit
+	}); err != nil {
+		logger.Warnf(ctx, "memory: load familiar documents failed: %v", err)
+		return nil
 	}
 	return ids
 }
@@ -1061,13 +1131,14 @@ func (s *Service) RetrievalContextFor(ctx context.Context) interfaces.RetrievalC
 		background = append(background, line)
 	}
 
-	documents := s.topDocumentTitles(condCtx, scope)
+	documents, sources := s.topDocumentTitles(condCtx, scope)
 
 	retrievalCtx := interfaces.RetrievalContext{
-		Background: strings.Join(background, "；"),
-		Interests:  interests,
-		Documents:  documents,
-		Items:      used,
+		Background:      strings.Join(background, "；"),
+		Interests:       interests,
+		Documents:       documents,
+		DocumentSources: sources,
+		Items:           used,
 	}
 	logger.Infof(condCtx,
 		"memory: retrieval context subject=%s interests=%d documents=%d items=%d",
@@ -1083,24 +1154,50 @@ func (s *Service) RetrievalContextFor(ctx context.Context) interfaces.RetrievalC
 // topDocumentTitles gives the rewriter the vocabulary this person's answers
 // usually come from. Titles are used rather than ids because the rewriter's job
 // is to produce better search text, not to address documents.
-func (s *Service) topDocumentTitles(ctx context.Context, scope interfaces.MemoryScope) []string {
-	rows, err := s.repo.TopDocAffinity(ctx, scope, 5)
-	if err != nil {
-		logger.Warnf(ctx, "memory: load document affinity failed: %v", err)
-		return nil
-	}
-	titles := make([]string, 0, len(rows))
-	for _, row := range rows {
-		if row == nil || strings.TrimSpace(row.Title) == "" {
-			continue
-		}
-		// One sighting is not a habit.
-		if row.Hits < types.MemoryDocAffinityMinHits {
-			continue
+func (s *Service) topDocumentTitles(
+	ctx context.Context,
+	scope interfaces.MemoryScope,
+) ([]string, []types.ToolDocumentSource) {
+	const limit = 5
+	titles := make([]string, 0, limit)
+	sources := make([]types.ToolDocumentSource, 0, limit)
+	if err := s.visitFamiliarDocuments(ctx, scope, limit, func(row *types.MemoryDocAffinity) bool {
+		if strings.TrimSpace(row.Title) == "" {
+			return true
 		}
 		titles = append(titles, row.Title)
+		if s.documentACL != nil {
+			sources = append(
+				sources,
+				types.ToolDocumentSource{KnowledgeBaseID: row.KnowledgeBaseID, KnowledgeID: row.KnowledgeID},
+			)
+		}
+		return len(titles) < limit
+	}); err != nil {
+		logger.Warnf(ctx, "memory: load document affinity titles failed: %v", err)
+		return nil, nil
 	}
-	return titles
+	return titles, sources
+}
+
+func (s *Service) documentAffinityAllowed(ctx context.Context, row *types.MemoryDocAffinity) bool {
+	if row == nil {
+		return false
+	}
+	if s.documentACL == nil {
+		return true
+	}
+	if row.KnowledgeBaseID == "" || row.KnowledgeID == "" {
+		return false
+	}
+	allowed, err := s.documentACL.Check(ctx, row.KnowledgeBaseID, row.KnowledgeID)
+	return err == nil && allowed
+}
+
+type documentAffinitySourceReader interface {
+	DocAffinityWithSources(
+		ctx context.Context, scope interfaces.MemoryScope, knowledgeIDs []string,
+	) ([]*types.MemoryDocAffinity, error)
 }
 
 // DocumentAffinity scores documents by how much this person has relied on them.
@@ -1109,10 +1206,28 @@ func (s *Service) DocumentAffinity(ctx context.Context, knowledgeIDs []string) m
 	if !ok || !cfg.RetrievalConditioningEnabled() || len(knowledgeIDs) == 0 {
 		return nil
 	}
-	affinity, err := s.repo.DocAffinity(ctx, scope, knowledgeIDs)
+	if s.documentACL == nil {
+		affinity, err := s.repo.DocAffinity(ctx, scope, knowledgeIDs)
+		if err != nil {
+			logger.Warnf(ctx, "memory: read document affinity failed: %v", err)
+			return nil
+		}
+		return affinity
+	}
+	reader, ok := s.repo.(documentAffinitySourceReader)
+	if !ok {
+		return nil
+	}
+	rows, err := reader.DocAffinityWithSources(ctx, scope, knowledgeIDs)
 	if err != nil {
 		logger.Warnf(ctx, "memory: read document affinity failed: %v", err)
 		return nil
+	}
+	affinity := make(map[string]int)
+	for _, row := range rows {
+		if s.documentAffinityAllowed(ctx, row) {
+			affinity[row.KnowledgeID] = row.Hits
+		}
 	}
 	return affinity
 }
@@ -1135,7 +1250,16 @@ func (s *Service) RecordAnswerSources(ctx context.Context, refs []types.MemoryDo
 		logger.Warnf(ctx, "memory: ensure subject for affinity failed: %v", err)
 		return
 	}
-	if err := s.repo.BumpDocAffinity(ctx, scope, refs); err != nil {
+	authorized := make([]types.MemoryDocAffinity, 0, len(refs))
+	for i := range refs {
+		if s.documentAffinityAllowed(ctx, &refs[i]) {
+			authorized = append(authorized, refs[i])
+		}
+	}
+	if len(authorized) == 0 {
+		return
+	}
+	if err := s.repo.BumpDocAffinity(ctx, scope, authorized); err != nil {
 		logger.Warnf(ctx, "memory: record answer sources failed: %v", err)
 	}
 }

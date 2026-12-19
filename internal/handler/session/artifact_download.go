@@ -214,6 +214,19 @@ func (h *Handler) DownloadMessageArtifact(c *gin.Context) {
 		_ = c.Error(errors.NewNotFoundError("artifact not accessible"))
 		return
 	}
+	if h.documentFiles == nil {
+		c.Status(http.StatusServiceUnavailable)
+		return
+	}
+	allowed, err := h.documentFiles.CheckTenantFile(ctx, file.OwnerTenantID, file.Path)
+	if err != nil {
+		c.Status(http.StatusServiceUnavailable)
+		return
+	}
+	if !allowed {
+		c.Status(http.StatusForbidden)
+		return
+	}
 	fileService, ctx, ok := h.resolveArtifactFileService(
 		ctx, file.OwnerTenantID, file.Path, file.StorageBackendID, "artifact download",
 	)

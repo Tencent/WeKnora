@@ -74,3 +74,33 @@ func TestSaveChunkRevisionIsAtomicAndOptimistic(t *testing.T) {
 	require.Equal(t, int64(1), count)
 	require.False(t, errors.Is(gorm.ErrRecordNotFound, ErrChunkRevisionConflict))
 }
+
+func TestChunkRevisionsUseStoredChunkOwnership(t *testing.T) {
+	db := setupChunkTestDB(t)
+	repo := NewChunkRepository(db)
+	ctx := context.Background()
+	chunk := makeChunk("kb", "document", types.ChunkTypeText)
+	require.NoError(t, repo.CreateChunks(ctx, []*types.Chunk{chunk}))
+	valid := types.ChunkRevision{
+		ID: "valid", TenantID: chunk.TenantID, KnowledgeID: chunk.KnowledgeID,
+		KnowledgeBaseID: "previous-kb", ChunkID: chunk.ID,
+	}
+	foreign := valid
+	foreign.ID, foreign.Revision, foreign.KnowledgeID = "foreign", 1, "other-document"
+	require.NoError(t, db.Create(&[]types.ChunkRevision{valid, foreign}).Error)
+
+	rows, err := repo.ListChunkRevisions(ctx, chunk.TenantID, chunk.ID)
+	require.NoError(t, err)
+	require.Len(t, rows, 1)
+	require.Equal(t, valid.ID, rows[0].ID)
+	row, err := repo.GetChunkRevision(ctx, chunk.TenantID, chunk.ID, valid.Revision)
+	require.NoError(t, err)
+	require.Equal(t, valid.ID, row.ID)
+	_, err = repo.GetChunkRevision(ctx, chunk.TenantID, chunk.ID, foreign.Revision)
+	require.ErrorIs(t, err, gorm.ErrRecordNotFound)
+
+	require.NoError(t, db.Delete(chunk).Error)
+	rows, err = repo.ListChunkRevisions(ctx, chunk.TenantID, chunk.ID)
+	require.NoError(t, err)
+	require.Empty(t, rows)
+}

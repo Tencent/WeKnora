@@ -8,6 +8,7 @@ import (
 	"unicode"
 
 	"github.com/Tencent/WeKnora/internal/agent/tools"
+	documentaclnative "github.com/Tencent/WeKnora/internal/documentacl/native"
 	"github.com/Tencent/WeKnora/internal/types"
 	"github.com/mark3labs/mcp-go/mcp"
 )
@@ -335,8 +336,8 @@ func (s *Server) handleListDocuments(ctx context.Context, req mcp.CallToolReques
 	if pageSize > maxListPageSize {
 		pageSize = maxListPageSize
 	}
-	result, err := s.knowledgeService.ListPagedKnowledgeByKnowledgeBaseID(
-		ctx, kb.ID,
+	result, err := documentaclnative.ListPage(
+		ctx, s.documentListACL(), s.knowledgeService, kb.ID,
 		&types.Pagination{Page: page, PageSize: pageSize},
 		types.KnowledgeListFilter{Keyword: strings.TrimSpace(req.GetString("keyword", ""))},
 	)
@@ -371,6 +372,10 @@ func (s *Server) handleReadDocument(ctx context.Context, req mcp.CallToolRequest
 	if err != nil {
 		return mcp.NewToolResultError(err.Error()), nil
 	}
+	aclCtx := ctx
+	if err := s.checkDocumentACL(aclCtx, kb.ID, k.ID); err != nil {
+		return mcp.NewToolResultError("document unavailable"), nil
+	}
 	ctx, err = s.scopedKBContext(ctx, kb, types.OrgRoleViewer)
 	if err != nil {
 		return mcp.NewToolResultError(err.Error()), nil
@@ -401,6 +406,9 @@ func (s *Server) handleReadDocument(ctx context.Context, req mcp.CallToolRequest
 	res, execErr := tool.Execute(ctx, args)
 	if execErr != nil || res == nil || !res.Success {
 		return toolResultFromAgentTool(res, execErr), nil
+	}
+	if err := s.checkDocumentACL(aclCtx, kb.ID, k.ID); err != nil {
+		return mcp.NewToolResultError("document unavailable"), nil
 	}
 	if res.Data == nil {
 		res.Data = map[string]interface{}{}

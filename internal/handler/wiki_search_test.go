@@ -8,6 +8,7 @@ import (
 	"strings"
 	"testing"
 
+	documentaclnative "github.com/Tencent/WeKnora/internal/documentacl/native"
 	"github.com/Tencent/WeKnora/internal/errors"
 	"github.com/Tencent/WeKnora/internal/middleware"
 	"github.com/Tencent/WeKnora/internal/types"
@@ -52,8 +53,8 @@ func wikiSearchEngine(t *testing.T, h *WikiPageHandler, scope *types.TenantAPIKe
 		}
 		c.Request = c.Request.WithContext(ctx)
 		c.Set(types.TenantIDContextKey.String(), uint64(1))
-		h.SearchPagesAcross(c)
-	})
+		c.Next()
+	}, documentaclnative.NewDocumentGuard(nil, nil, aclHandlerTestAuthorization{}).BatchContext(), h.SearchPagesAcross)
 	return r
 }
 

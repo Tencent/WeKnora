@@ -317,3 +317,25 @@ test('list refresh throttle: mid-batch at most once per interval, one final refr
   clock.runAll()
   assert.equal(emitted.length, 3)
 })
+
+test('restricted uploads preserve visible progress and treat omitted status as accepted', async () => {
+  const { calls, queue, batch, byName, statusRows } = setup()
+  queue.add({ ...batch(), documentACL: { mode: 'restricted', subjects: [{ type: 'user', id: 'uploader' }] } },
+    [{ file: file('readable.txt', 100) }])
+  queue.add({ ...batch(), documentACL: { mode: 'restricted', subjects: [] } },
+    [{ file: file('private.txt', 200) }])
+  calls[0].resolve({ success: true, data: { id: 'readable-id', parse_status: 'pending' } })
+  calls[1].resolve({ success: true, data: { id: 'private-id', parse_status: 'pending' } })
+  await flush()
+
+  statusRows.set('kb1', [{ id: 'readable-id', parse_status: 'processing' }])
+  await queue.pollNow()
+  assert.equal(byName('readable.txt').parseStatus, 'processing')
+  assert.equal(byName('private.txt').parseStatus, 'pending')
+
+  statusRows.set('kb1', [{ id: 'readable-id', parse_status: 'completed' }])
+  await queue.pollNow()
+  await queue.pollNow()
+  assert.equal(byName('readable.txt').parseStatus, 'completed')
+  assert.equal(byName('private.txt').parseStatus, 'acl-uploaded')
+})

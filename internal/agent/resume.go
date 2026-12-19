@@ -69,6 +69,10 @@ func (e *AgentEngine) Resume(
 	}
 	systemPrompt := e.buildSystemPrompt(ctx)
 	e.beginTurn(snap.Query, snap.ImageURLs, state)
+	e.answerSourcesKnown = e.answerSourcesKnown && snap.AnswerSourcesKnown && snap.DocumentSources != nil
+	if err := e.restoreDocumentSources(ctx, snap); err != nil {
+		return nil, err
+	}
 	if err := e.restoreCollaborationDeliveries(ctx, snap); err != nil {
 		return nil, err
 	}
@@ -148,11 +152,7 @@ func (e *AgentEngine) Resume(
 			ID:        generateEventID("error"),
 			Type:      event.EventError,
 			SessionID: sessionID,
-			Data: event.ErrorData{
-				Error:     err.Error(),
-				Stage:     "agent_execution",
-				SessionID: sessionID,
-			},
+			Data:      agentExecutionError(sessionID, err),
 		}); emitErr != nil {
 			logger.Warnf(ctx, "[Agent] Failed to emit resumed execution error: %v", emitErr)
 		}
@@ -206,9 +206,9 @@ func (e *AgentEngine) finishPendingRound(
 		if s := suspensionOf(toolCall); s != nil {
 			return step, s
 		}
+		toolCall = e.emitToolOutcome(ctx, toolCall, iteration, sessionID)
 		e.recordCall(i, toolCall)
 		step.ToolCalls = append(step.ToolCalls, toolCall)
-		e.emitToolOutcome(ctx, toolCall, iteration, sessionID)
 	}
 	return step, nil
 }

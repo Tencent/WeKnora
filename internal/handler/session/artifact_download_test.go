@@ -133,7 +133,16 @@ func (f *fakeArtifactFileService) DeleteFile(_ context.Context, _ string) error 
 // Router builder
 // -----------------------------------------------------------------------------
 
+type allowArtifactDocumentFiles struct{}
+
+func (allowArtifactDocumentFiles) CheckTenantFile(context.Context, uint64, string) (bool, error) {
+	return true, nil
+}
+
 func newArtifactTestRouter(h *Handler) *gin.Engine {
+	if h.documentFiles == nil {
+		h.documentFiles = allowArtifactDocumentFiles{}
+	}
 	gin.SetMode(gin.TestMode)
 	r := gin.New()
 	r.Use(middleware.ErrorHandler(), func(c *gin.Context) {

@@ -17,15 +17,15 @@ import (
 // storage is replaced, so these tests cover the contract external clients see.
 type mcpReadChunkRepo struct {
 	interfaces.ChunkRepository
+	kbID   string
 	chunks []*types.Chunk
 }
 
-func (r *mcpReadChunkRepo) ListPagedChunksByKnowledgeID(
-	_ context.Context, tenantID uint64, knowledgeID string, page *types.Pagination, _ []types.ChunkType,
-	_ []string, _ string, _ string, _ string, _ string, _ *bool,
+func (r *mcpReadChunkRepo) ListReadableDocumentChunks(
+	_ context.Context, tenantID uint64, kbID, knowledgeID string, page *types.Pagination, _ []types.ChunkType,
 ) ([]*types.Chunk, int64, error) {
-	if tenantID != 1 || knowledgeID != "doc-1" {
-		return nil, 0, fmt.Errorf("unexpected document scope: %d/%s", tenantID, knowledgeID)
+	if tenantID != 1 || kbID != r.kbID || knowledgeID != "doc-1" {
+		return nil, 0, fmt.Errorf("unexpected document scope: %d/%s/%s", tenantID, kbID, knowledgeID)
 	}
 	start := min((page.Page-1)*page.PageSize, len(r.chunks))
 	end := min(start+page.PageSize, len(r.chunks))
@@ -43,11 +43,15 @@ type mcpReadChunkService struct {
 
 func (s *mcpReadChunkService) GetRepository() interfaces.ChunkRepository { return s.repo }
 
+type mcpReadAllowedACL struct{}
+
+func (mcpReadAllowedACL) Check(context.Context, string, string) (bool, error) { return true, nil }
+
 func newMCPReadDocumentEngine(t *testing.T, contents []string) *gin.Engine {
 	t.Helper()
 	kb := &types.KnowledgeBase{ID: "kb-1", TenantID: 1}
 	doc := &types.Knowledge{ID: "doc-1", TenantID: 1, KnowledgeBaseID: kb.ID, Title: "Contract fixture"}
-	repo := &mcpReadChunkRepo{}
+	repo := &mcpReadChunkRepo{kbID: kb.ID}
 	for i, content := range contents {
 		repo.chunks = append(repo.chunks, &types.Chunk{
 			ID: fmt.Sprintf("chunk-%d", i), TenantID: 1, KnowledgeID: doc.ID, KnowledgeBaseID: kb.ID,
@@ -60,6 +64,7 @@ func newMCPReadDocumentEngine(t *testing.T, contents []string) *gin.Engine {
 		&stubKnowledgeService{docs: map[string]*types.Knowledge{doc.ID: doc}},
 		&mcpReadChunkService{repo: repo}, nil, nil, nil, nil, nil, nil, nil, nil, nil, nil, nil, nil, nil,
 	)
+	srv.documentACL = mcpReadAllowedACL{}
 	ep := &types.MCPEndpoint{
 		ID: "ep-1", TenantID: 1, Enabled: true, KnowledgeBaseIDs: types.StringArray{kb.ID},
 		Tools: types.StringArray{types.MCPEndpointToolReadDocument},

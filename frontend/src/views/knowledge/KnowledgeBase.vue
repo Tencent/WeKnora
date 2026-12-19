@@ -45,6 +45,7 @@ import { isBatchDownloadableKnowledge } from './knowledgeDownloadFileName';
 import { waitForKnowledgeDeletion } from '@/utils/knowledgeDeletion';
 import { knowledgeSpansPayloadHasTrace } from '@/utils/knowledgeTrace';
 import FAQEntryManager from './components/FAQEntryManager.vue';
+import DocumentACLManager from '@/extensions/document-acl/DocumentACLManager.vue';
 import DocumentListView from './components/DocumentListView.vue';
 import DocumentCardView from './components/DocumentCardView.vue';
 import DocumentBatchBar from './components/DocumentBatchBar.vue';
@@ -974,6 +975,17 @@ const getPageSize = () => {
   pageSize = Math.max(35, itemsInView);
 }
 getPageSize()
+
+const aclManager = ref<InstanceType<typeof DocumentACLManager> | null>(null);
+const refreshAfterACLChange = () => {
+  void loadTags(kbId.value, true);
+  clearSelection();
+  resetPage();
+  cardList.value = [];
+  total.value = 0;
+  void loadKnowledgeFiles(kbId.value);
+  void loadFolderTree(kbId.value);
+};
 
 const loadKnowledgeFiles = (kbIdValue: string): Promise<void> => {
   if (!kbIdValue) return Promise.resolve();
@@ -1907,6 +1919,8 @@ const enqueueUploads = (
   files: File[],
   options: {
     processConfig?: KnowledgeProcessOverrides;
+    canManageDocumentACL?: boolean;
+    documentACL?: UploadConfirmResult['documentACL'];
     tagIds?: string[];
     /** Destination folder confirmed in the upload dialog; '' is the root. */
     targetFolder?: string;
@@ -1921,6 +1935,8 @@ const enqueueUploads = (
     targetFolder,
     tagIds: options.tagIds,
     processConfig: options.processConfig,
+    canManageDocumentACL: options.canManageDocumentACL,
+    documentACL: options.documentACL,
     uploads: files.map(file => ({ file, fileName: buildUploadFileName(file, targetFolder) })),
   });
 };
@@ -1930,6 +1946,7 @@ const executeUrlImport = async (
   url: string,
   processConfig?: KnowledgeProcessOverrides,
   tagIds?: string[],
+  documentACL?: UploadConfirmResult['documentACL'],
 ) => {
   if (!targetKbId) {
     MessagePlugin.error(t('error.missingKbId'));
@@ -1942,6 +1959,7 @@ const executeUrlImport = async (
       url,
       tag_ids: tagIdsToUpload,
       process_config: processConfig,
+      document_acl: documentACL,
     });
     window.dispatchEvent(new CustomEvent('knowledgeFileUploaded', {
       detail: { kbId: targetKbId },
@@ -1983,6 +2001,8 @@ const handleUploadConfirmResult = async (result: UploadConfirmResult) => {
   if (files.length > 0) {
     enqueueUploads(files, {
       processConfig,
+      canManageDocumentACL: result.canManageDocumentACL,
+      documentACL: result.documentACL,
       tagIds,
       targetFolder: result.targetFolder || ROOT_FOLDER_PATH,
     });
@@ -1990,7 +2010,7 @@ const handleUploadConfirmResult = async (result: UploadConfirmResult) => {
 
   const targetKbId = kbId.value;
   for (const url of urls) {
-    await executeUrlImport(targetKbId, url, processConfig, tagIds);
+    await executeUrlImport(targetKbId, url, processConfig, tagIds, result.documentACL);
   }
 };
 
@@ -2764,6 +2784,8 @@ const handleKBEditorSuccess = (kbIdValue: string) => {
                       </button>
                     </t-tooltip>
                   </div>
+                  <DocumentACLManager v-if="canEdit && kbId" ref="aclManager" :kb-id="kbId"
+                    :items="cardList" @saved="refreshAfterACLChange" />
                   <div v-if="canEdit" class="doc-filter-actions">
                     <KbUploadSourceDropdown ref="uploadSourceRef" :accept-file-types="acceptFileTypes"
                       :supported-file-types="[...supportedFileTypes]" include-manual trigger-icon="add" :trigger-label="t('knowledgeBase.addDocument')"
@@ -2804,7 +2826,7 @@ const handleKBEditorSuccess = (kbIdValue: string) => {
                   </div>
                 </div>
                 <template v-else-if="(cardList.length || visibleSubFolders.length) && viewMode === 'grid'">
-                  <DocumentCardView :kb-id="kbId"
+                  <DocumentCardView @open-acl="aclManager?.open($event)" :kb-id="kbId"
                     :items="cardList"
                     :folder-options="folderOptions"
                     :sub-folders="visibleSubFolders"
@@ -2835,7 +2857,7 @@ const handleKBEditorSuccess = (kbIdValue: string) => {
                   />
                 </template>
                 <template v-else-if="(cardList.length || visibleSubFolders.length) && viewMode === 'list'">
-                  <DocumentListView :kb-id="kbId" :items="cardList" :folder-options="folderOptions"
+                  <DocumentListView @open-acl="aclManager?.open($event)" :kb-id="kbId" :items="cardList" :folder-options="folderOptions"
                     :sub-folders="visibleSubFolders"
                     :selected-ids="selectedIds"
                     :can-edit="canEdit" :can-download="canDownloadKnowledge" :can-mutate-knowledge="canMutateKnowledge"
@@ -2884,6 +2906,10 @@ const handleKBEditorSuccess = (kbIdValue: string) => {
                   @batch-tag="handleBatchTag" @download="handleBatchDownload" @select-loaded="toggleSelectAll(true)"
                   @move-to-folder="(path: string) => moveKnowledgeIntoFolder(Array.from(selectedIds), path)">
                   <template #assistant>
+                    <t-button v-if="selectedIds.size && aclManager?.canBatch(selectedIds)" size="small" variant="outline"
+                      :disabled="batchDeleting || batchReparsing || batchTagging || batchDownloading" @click="aclManager?.openBatch(selectedIds)">
+                      <template #icon><t-icon name="lock-on" size="14px" /></template>{{ aclManager?.batchLabel }}
+                    </t-button>
                     <AssistantActionsButton v-if="selectedIds.size" :label="$t('assistant.actions.processSelected')"
                       :actions="selectedDocumentAssistantActions"
                       :disabled="batchDeleting || batchReparsing || batchTagging || batchDownloading" />

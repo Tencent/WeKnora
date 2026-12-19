@@ -1,3 +1,4 @@
+import type { ACLSubject } from '@/extensions/document-acl/model'
 import { defineStore } from 'pinia'
 import type { KnowledgeProcessOverrides } from '@/types/knowledgeProcess'
 
@@ -21,6 +22,8 @@ export interface UploadConfirmReparseSource {
 
 export interface UploadConfirmResult {
   processConfig?: KnowledgeProcessOverrides
+  canManageDocumentACL?: boolean
+  documentACL?: { mode: 'restricted'; subjects: ACLSubject[] }
   mode: UploadConfirmMode
   tagIds?: string[]
   files?: File[]

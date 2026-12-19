@@ -8,6 +8,7 @@ import (
 	"strings"
 
 	"github.com/Tencent/WeKnora/internal/config"
+	documentaclnative "github.com/Tencent/WeKnora/internal/documentacl/native"
 	"github.com/Tencent/WeKnora/internal/models/chat"
 	"github.com/Tencent/WeKnora/internal/types"
 	"github.com/Tencent/WeKnora/internal/types/interfaces"
@@ -17,6 +18,7 @@ import (
 // It uses conversation history and an LLM to optimise the user's original query
 // and determine the downstream pipeline behaviour.
 type PluginQueryUnderstand struct {
+	documentACL    modelDocumentChecker
 	modelService   interfaces.ModelService
 	messageService interfaces.MessageService
 	memoryService  interfaces.MemoryService
@@ -39,6 +41,7 @@ func NewPluginQueryUnderstand(eventManager *EventManager,
 	config *config.Config,
 ) *PluginQueryUnderstand {
 	res := &PluginQueryUnderstand{
+		documentACL:    eventManager.documentACL,
 		modelService:   modelService,
 		messageService: messageService,
 		memoryService:  memoryService,
@@ -121,6 +124,9 @@ func (p *PluginQueryUnderstand) OnEvent(ctx context.Context,
 	// --- Call model ---
 	thinking := false
 	modelCtx := types.WithLLMCallMetadata(ctx, "query_rewrite", "")
+	if err := checkInputDocuments(ctx, chatManage, p.documentACL); err != nil {
+		return ErrModelCall.WithError(err)
+	}
 	response, err := rewriteModel.Chat(modelCtx, []chat.Message{
 		{Role: "system", Content: systemContent},
 		userMsg,
@@ -137,12 +143,19 @@ func (p *PluginQueryUnderstand) OnEvent(ctx context.Context,
 		return next()
 	}
 
+	if err := checkInputDocuments(ctx, chatManage, p.documentACL); err != nil {
+		return ErrModelCall.WithError(err)
+	}
+
 	// --- Parse structured output ---
 	p.parseOutput(chatManage, response.Content)
 
-	// Persist image description asynchronously — this DB write does not affect
-	// the current pipeline result, so it can run in the background.
-	if chatManage.ImageDescription != "" && chatManage.UserMessageID != "" {
+	// User-message captions have no authorization record. When document ACL
+	// applies, keep captions with protected or unknown inputs in this turn.
+	if chatManage.ImageDescription != "" && chatManage.UserMessageID != "" &&
+		(!documentaclnative.HistorySourcesRequired(p.documentACL) ||
+			(len(chatManage.Attachments) == 0 && len(chatManage.MemoryDocumentSources) == 0 &&
+				!hasDocumentBackedHistory(historyList))) {
 		go p.updateUserMessageImageCaption(context.WithoutCancel(ctx), chatManage)
 	}
 
@@ -216,6 +229,7 @@ func (p *PluginQueryUnderstand) loadHistory(ctx context.Context, chatManage *typ
 		return nil
 	}
 
+	historyList = filterAuthorizedHistory(ctx, historyList, p.documentACL)
 	chatManage.History = historyList
 	chatManage.HistoryLoaded = true
 
@@ -344,9 +358,16 @@ func (p *PluginQueryUnderstand) memoryBackground(ctx context.Context, chatManage
 		return ""
 	}
 	memCtx := p.memoryService.RetrievalContextFor(ctx)
+	if !documentaclnative.HistorySourcesRequired(p.documentACL) {
+		memCtx.DocumentSources = nil
+	} else if len(memCtx.Documents) != len(memCtx.DocumentSources) {
+		memCtx.Documents = nil
+		memCtx.DocumentSources = nil
+	}
 	if memCtx.Empty() {
 		return ""
 	}
+	chatManage.MemoryDocumentSources = memCtx.DocumentSources
 
 	var b strings.Builder
 	b.WriteString("\n\n<asker_background note=\"背景仅用于消解指代和补全检索词，不要当作问题的一部分\">")
