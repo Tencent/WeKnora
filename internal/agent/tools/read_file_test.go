@@ -33,7 +33,9 @@ func TestReadFileCombinesSourcesWithoutGrantingHostAccess(t *testing.T) {
 	require.NoError(t, os.WriteFile(filepath.Join(dir, "guide.txt"), []byte("bundled guide\n"), 0644))
 	outside := filepath.Join(t.TempDir(), "private.txt")
 	require.NoError(t, os.WriteFile(outside, []byte("host secret"), 0644))
-	require.NoError(t, os.Symlink(outside, filepath.Join(dir, "link.txt")))
+	if err := os.Symlink(outside, filepath.Join(dir, "link.txt")); err != nil {
+		t.Skipf("symlinks are not available: %v", err)
+	}
 	source := &fakeSandboxFileSource{stat: &sandbox.RemoteStatEntry{Type: sandbox.RemoteEntryFile, Size: 10}, data: []byte("workspace\n")}
 	reader := NewReadFileTool(source).WithSkills(mgr, false)
 	registry := NewToolRegistry()

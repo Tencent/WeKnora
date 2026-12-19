@@ -174,6 +174,11 @@ func TestSQLiteSandboxAllocationMigrationRollsBack(t *testing.T) {
 	require.True(t, sqliteIndexExists(t, sqlDB, "idx_session_sandbox_assignments_live_machine"))
 }
 
+// fileSourceURL builds a file:// URL that both Linux and Windows accept.
+func fileSourceURL(path string) string {
+	return "file://" + filepath.ToSlash(path)
+}
+
 func sqliteRepoRoot(t *testing.T) string {
 	t.Helper()
 	repoRoot, err := filepath.Abs(filepath.Join("..", ".."))

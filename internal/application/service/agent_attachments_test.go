@@ -162,7 +162,7 @@ func TestSentAttachmentRemainsReadableAfterExpiryAndFork(t *testing.T) {
 	require.NoError(t, db.Create(fork).Error)
 	document := sessionDocument("retained", ".pdf", types.TemporaryDocumentStatusReady, 50000, "complete retained body")
 	document.SessionID = parent.ID
-	document.ExpiresAt = time.Now().Add(-time.Hour)
+	document.ExpiresAt = time.Now().UTC().Add(-time.Hour)
 	document.ImageRefs = types.JSON(`[{"url":"/files/retained-chart.png"}]`)
 	require.NoError(t, db.Create(document).Error)
 	unused := sessionDocument("unused", ".pdf", types.TemporaryDocumentStatusReady, 50000, "unused body")
