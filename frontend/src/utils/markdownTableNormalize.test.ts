@@ -58,3 +58,16 @@ test('table repair skips fenced examples and resumes after the closing fence', (
   assert.equal(normalizeSpuriousTablePrefixes(example + '\n' + table),
     example + '\n| Name | Size |\n| --- | --- |\n| Demo | 3 |');
 });
+
+for (const indent of ['    ', '\t']) {
+  test(`table repair preserves code with indent ${JSON.stringify(indent)}`, () => {
+    const source = ['| | |', '| --- | --- |', '| Name | Size |', '| Demo | 3 |']
+      .map((line) => indent + line)
+      .join('\n');
+    const table = '| Name | Size |\n| Demo | 3 |';
+    assert.equal(
+      normalizeSpuriousTablePrefixes(`${source}\n\n${table}`),
+      `${source}\n\n| Name | Size |\n| --- | --- |\n| Demo | 3 |`,
+    );
+  });
+}
