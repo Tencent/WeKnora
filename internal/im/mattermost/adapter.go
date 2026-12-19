@@ -10,6 +10,7 @@ import (
 	"slices"
 	"strings"
 	"sync"
+	"unicode"
 
 	"github.com/gin-gonic/gin"
 
@@ -57,6 +58,7 @@ type outgoingPayload struct {
 	ChannelID  string          `json:"channel_id"`
 	PostID     string          `json:"post_id"`
 	Text       string          `json:"text"`
+	Trigger    string          `json:"trigger_word"`
 	RootID     string          `json:"root_id"`
 	FileIDsRaw json.RawMessage `json:"file_ids"`
 }
@@ -171,7 +173,7 @@ func (a *Adapter) ParseCallback(c *gin.Context) (*im.IncomingMessage, error) {
 		UserName:  payload.UserName,
 		ChatID:    payload.ChannelID,
 		ChatType:  im.ChatTypeGroup,
-		Content:   strings.TrimSpace(payload.Text),
+		Content:   questionText(payload.Text, payload.Trigger),
 		MessageID: payload.PostID,
 		ThreadID:  threadRoot,
 		Extra: map[string]string{
@@ -191,6 +193,27 @@ func (a *Adapter) ParseCallback(c *gin.Context) (*im.IncomingMessage, error) {
 	}
 
 	return msg, nil
+}
+
+// questionText is the post without the trigger word that fired the webhook.
+// Mattermost matches a trigger against the first word of a post and sends the
+// post whole, so "@weknora /stop" has to be read as "/stop". The word is
+// removed only when it is the trigger itself: with "starts with" matching the
+// trigger is just the beginning of the user's own first word.
+func questionText(text, triggerWord string) string {
+	content := strings.TrimSpace(text)
+	trigger := strings.TrimSpace(triggerWord)
+	if trigger == "" {
+		return content
+	}
+	first, rest := content, ""
+	if idx := strings.IndexFunc(content, unicode.IsSpace); idx > 0 {
+		first, rest = content[:idx], strings.TrimSpace(content[idx:])
+	}
+	if !strings.EqualFold(first, trigger) || rest == "" {
+		return content
+	}
+	return rest
 }
 
 func parseOutgoingBody(contentType string, body []byte) (*outgoingPayload, error) {
@@ -217,6 +240,7 @@ func parseOutgoingBody(contentType string, body []byte) (*outgoingPayload, error
 			ChannelID: values.Get("channel_id"),
 			PostID:    values.Get("post_id"),
 			Text:      values.Get("text"),
+			Trigger:   values.Get("trigger_word"),
 			RootID:    values.Get("root_id"),
 		}
 		if f := values.Get("file_ids"); f != "" {
