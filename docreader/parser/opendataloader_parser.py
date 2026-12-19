@@ -732,10 +732,11 @@ class OpenDataLoaderParser(BaseParser):
         if not ok:
             raise RuntimeError(msg)
 
-        safe_name = os.path.basename(self.file_name) or "document.pdf"
-        if not safe_name.lower().endswith(".pdf"):
-            safe_name = f"{os.path.splitext(safe_name)[0] or 'document'}.pdf"
-        pdf_stem = os.path.splitext(safe_name)[0]
+        # The temp copy lives in its own directory, so it does not need the upload's
+        # name. Long titles (CJK names are 3 bytes per character) would exceed the
+        # 255-byte filename limit and fail with "File name too long" (errno 36).
+        safe_name = "document.pdf"
+        pdf_stem = "document"
 
         max_workers = CONFIG.odl_max_workers
         # Hold the worker slot until the raw ODL work directory (which may hold
