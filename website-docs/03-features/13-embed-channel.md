@@ -49,7 +49,7 @@ publish token 只保存在业务后端，页面通过 `data-token-endpoint` 指�
 
 换取接口必须先验证业务侧 Session/JWT 的有效性和访客访问权；仅判断 Cookie 或 Authorization 头是否存在不构成身份验证。服务端调用 exchange 时须手动发送与渠道白名单一致的业务宿主 `Origin`，例如 `Origin: https://shop.example.com`；不要把 WeKnora 的管理 Token 暴露给访客。
 
-其余可选属性：`data-base-url`（默认从 script src 推导）、`data-width` / `data-height`（面板尺寸，默认 400×600）、`data-sandbox`（iframe sandbox 策略；跨域嵌入时自动加 `allow-scripts allow-forms allow-popups allow-modals allow-same-origin`）。
+其余可选属性：`data-base-url`（默认从 script src 推导）、`data-width` / `data-height`（面板尺寸，默认 400×600）、`data-icon`（关闭态 launcher 图标，支持内联 SVG 或图片 URL）、`data-sandbox`（iframe sandbox 策略；跨域嵌入时自动加 `allow-scripts allow-forms allow-popups allow-modals allow-same-origin`）。
 
 ### 方式三：编程式 API
 
@@ -62,15 +62,19 @@ publish token 只保存在业务后端，页面通过 `data-token-endpoint` 指�
     position: 'bottom-right',
     primaryColor: '#07C05F',
     title: 'AI Assistant',
+    icon: 'https://your-site.example.com/brand-chat.svg', // 也可传内联 <svg>...</svg>
     baseUrl: 'https://your-weknora.example.com',
   });
   WeKnora.setContext({ userId: 'u_123', page: location.pathname }); // 上下文随每次提问注入
   WeKnora.setLocale('en-US');
   WeKnora.openWithQuery('如何重置密码？');   // 打开面板并自动发送提问
   WeKnora.on('ready', () => console.log('widget ready'));
+  WeKnora.on('error', (event) => console.error('widget error', event)); // 如令牌换取失败
   // 其他：WeKnora.open() / close() / toggle() / destroy() / off(event, fn)
 </script>
 ```
+
+`icon` 仅替换关闭态图标；打开态仍使用 SDK 的关闭符号，未传时保持默认的 💬。安全模式下挂件会自动续签令牌并把新令牌交给已打开的 iframe；如果 `tokenEndpoint` 请求失败，会通过 `error` 事件上报（`type: "token"`），宿主可据此展示错误状态。
 
 ### 直接 iframe 接入
 
