@@ -224,6 +224,14 @@ func TestLegacyWireParity(t *testing.T) {
 			want:    map[string]any{"max_tokens": float64(100), "max_completion_tokens": nil},
 		},
 		{
+			name: "rapidmlx uses max_tokens and chat_template_kwargs", provider: "rapidmlx", model: "local-chat",
+			opts: &api.Options{MaxTokens: 100, Thinking: ptrBool(false)},
+			want: map[string]any{
+				"max_tokens": float64(100), "max_completion_tokens": nil,
+				"chat_template_kwargs": map[string]any{"enable_thinking": false},
+			},
+		},
+		{
 			name: "lkeap keeps max_tokens", provider: "lkeap", model: "deepseek-r1-0528",
 			opts: &api.Options{MaxTokens: 100},
 			want: map[string]any{"max_tokens": float64(100), "max_completion_tokens": nil},

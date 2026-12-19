@@ -253,6 +253,13 @@ func TestEmbeddingWireFormatPerVendor(t *testing.T) {
 			}),
 		},
 		{
+			name: "rapidmlx sends encoding and dimensions and omits truncation", provider: "rapidmlx",
+			model: "local-embedding", base: "/v1", override: true, truncate: 256,
+			wantPath: "/v1/embeddings", wantAuth: [2]string{"Authorization", "Bearer k"},
+			wantBody: openAIBody("local-embedding", three,
+				map[string]any{"encoding_format": "float", "dimensions": float64(256)}),
+		},
+		{
 			name: "zhipu documents no encoding_format", provider: "zhipu",
 			model: "embedding-3", base: "/api/paas/v4", override: true, truncate: 300,
 			wantPath: "/api/paas/v4/embeddings", wantAuth: [2]string{"Authorization", "Bearer k"},
