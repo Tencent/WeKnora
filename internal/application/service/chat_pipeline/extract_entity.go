@@ -470,6 +470,7 @@ func (f *Formater) ParseGraph(ctx context.Context, text string) (*types.GraphDat
 	var relations []*types.GraphRelation
 
 	for _, group := range matchData {
+		group = f.normalizeGraphGroup(group)
 		switch {
 		case group[f.nodePrefix] != nil:
 			attributes := make([]string, 0)
@@ -500,6 +501,81 @@ func (f *Formater) ParseGraph(ctx context.Context, text string) (*types.GraphDat
 	}
 	f.rebuildGraph(ctx, graph)
 	return graph, nil
+}
+
+// normalizeGraphGroup maps the graph schemas LLMs commonly emit onto the
+// canonical keys ParseGraph understands (Tencent/WeKnora#2256). Before this,
+// only `entity` / `entity1` / `entity2` / `relation` were recognised and
+// every other valid schema hit "Unsupported graph group" and was silently
+// dropped — the chunk task still reported done, so the loss was invisible.
+//
+// Aliases (canonical wins when both are present):
+//   - source: subject, head_entity, head, source
+//   - target: object, tail_entity, tail, target
+//   - type: predicate, relation_type, relationship_type, type
+//   - node attributes: attributes, attrs (besides entity_attributes)
+//
+// Endpoints may also be nested objects — {"head": {"text": "Alice",
+// "type": "person", "attrs": [...]}} — whose text (or name) is the node.
+func (f *Formater) normalizeGraphGroup(group map[string]interface{}) map[string]interface{} {
+	if group == nil {
+		return group
+	}
+	out := make(map[string]interface{}, len(group))
+	for k, v := range group {
+		out[k] = v
+	}
+	// Flatten nested endpoint objects on the canonical keys first.
+	for _, key := range []string{f.relationSource, f.relationTarget} {
+		if text, ok := graphEndpointText(out[key]); ok {
+			out[key] = text
+		}
+	}
+	fill := func(dst string, aliases ...string) {
+		if out[dst] != nil {
+			return
+		}
+		for _, alias := range aliases {
+			v, ok := out[alias]
+			if !ok || v == nil {
+				continue
+			}
+			if text, isObject := graphEndpointText(v); isObject {
+				out[dst] = text
+			} else {
+				out[dst] = v
+			}
+			return
+		}
+	}
+	fill(f.relationSource, "subject", "head_entity", "head", "source")
+	fill(f.relationTarget, "object", "tail_entity", "tail", "target")
+	fill(f.relationPrefix, "predicate", "relation_type", "relationship_type", "type")
+	if out[f.nodePrefix+f.attributeSuffix] == nil {
+		for _, alias := range []string{"attributes", "attrs"} {
+			if v, ok := out[alias]; ok && v != nil {
+				out[f.nodePrefix+f.attributeSuffix] = v
+				break
+			}
+		}
+	}
+	return out
+}
+
+// graphEndpointText reads the display text out of a nested endpoint object
+// such as {"text": "Alice", "type": "person"}. It reports false for anything
+// that is not such an object, so scalar values pass through unchanged.
+func graphEndpointText(v interface{}) (string, bool) {
+	m, ok := v.(map[string]interface{})
+	if !ok {
+		return "", false
+	}
+	for _, key := range []string{"text", "name"} {
+		if s, ok := m[key].(string); ok && s != "" {
+			return s, true
+		}
+	}
+	return "", false
 }
 
 func (f *Formater) rebuildGraph(ctx context.Context, graph *types.GraphData) {
