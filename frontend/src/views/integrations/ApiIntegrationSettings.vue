@@ -270,6 +270,7 @@
                     v-if="secretInput.trim()"
                     size="small"
                     variant="text"
+                    :aria-label="showHMACSecret ? $t('integrations.api.hideHmacSecret') : $t('integrations.api.showHmacSecret')"
                     @click="showHMACSecret = !showHMACSecret"
                   >
                     <t-icon :name="showHMACSecret ? 'browse-off' : 'browse'" />

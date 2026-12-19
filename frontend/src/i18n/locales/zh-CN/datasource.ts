@@ -419,6 +419,8 @@ export default {
       hmacSecretDesc: '与 WeKnora 保存的同一份密钥；仅用于后端签发 JWT，不要作为请求头发送。',
       secretConfigured: '已配置密钥（不可回看）；输入新值可轮换',
       secretSavedCopyHint: '密钥已保存，请立即复制到后端配置。离开本页后将无法再次查看。',
+      showHmacSecret: '显示 HMAC 密钥',
+      hideHmacSecret: '隐藏 HMAC 密钥',
       generateSecret: '生成密钥',
       hmacSecretResetConfirmTitle: '确认重置 HMAC 密钥？',
       hmacSecretResetConfirmBody: '重置后，旧的 HMAC 密钥会立即失效，所有使用旧密钥签发 JWT 的后端服务必须更换为新密钥才可继续通过签名 Token 调用。此操作不可撤销。',
