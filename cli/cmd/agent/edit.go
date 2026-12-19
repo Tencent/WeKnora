@@ -125,7 +125,7 @@ func NewCmdEdit(f *cmdutil.Factory) *cobra.Command {
 
 			// --temperature is bounded 0.0..2.0. Reject out-of-range
 			// early with a typed input.invalid_argument.
-			if opts.flags.temperatureSet && (opts.Temperature < 0.0 || opts.Temperature > 2.0) {
+			if opts.flags.temperatureSet && !(opts.Temperature >= 0.0 && opts.Temperature <= 2.0) {
 				return cmdutil.NewError(cmdutil.CodeInputInvalidArgument,
 					fmt.Sprintf("--temperature must be in 0.0..2.0, got %g", opts.Temperature))
 			}
