@@ -57,3 +57,27 @@ func TestConfigFromModel_RespectsExplicitInterface(t *testing.T) {
 		t.Errorf("expected explicit interface to win, got %q", got)
 	}
 }
+
+func TestConfigFromModel_UsesPersistedVLMRequestBudget(t *testing.T) {
+	params := types.ModelParameters{
+		ExtraConfig: map[string]string{"vlm_requests_per_minute": " 60 ", "temperature": "0.2"},
+	}
+	stored, err := params.Value()
+	if err != nil {
+		t.Fatal(err)
+	}
+	var row types.Model
+	if err := row.Parameters.Scan(stored); err != nil {
+		t.Fatal(err)
+	}
+	cfg := ConfigFromModel(&row, "", "")
+	if cfg.RequestsPerMinute != 60 {
+		t.Errorf("RequestsPerMinute = %d, want 60", cfg.RequestsPerMinute)
+	}
+	if _, exists := cfg.Extra["vlm_requests_per_minute"]; exists {
+		t.Error("client-side request budget passed to provider configuration")
+	}
+	if cfg.Extra["temperature"] != "0.2" || row.Parameters.ExtraConfig["vlm_requests_per_minute"] != " 60 " {
+		t.Error("mapping the request budget changed unrelated settings or the model row")
+	}
+}
