@@ -1434,8 +1434,10 @@ func (s *agentService) registerTools(
 	// rather than truncating in place, so the argument passed above can never
 	// be overwritten through a shared backing array.
 	scopedWikiKBIDs := make([]string, 0, len(wikiScopes))
-	for _, scope := range wikiScopes {
-		scopedWikiKBIDs = append(scopedWikiKBIDs, scope.KnowledgeBaseID)
+	for i := range wikiScopes {
+		id := wikiScopes[i].KnowledgeBaseID
+		wikiScopes[i].SemanticSearch = snapshot.byID[id].IsWikiSemanticSearchEnabled()
+		scopedWikiKBIDs = append(scopedWikiKBIDs, id)
 	}
 	wikiKBIDs = scopedWikiKBIDs
 	scopeCaps.Wiki = len(wikiKBIDs) > 0
