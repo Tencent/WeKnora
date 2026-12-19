@@ -184,6 +184,18 @@ func respondSkillSnapshotBlocksTemplate(c *gin.Context) {
 	})
 }
 
+func respondSkillSnapshotBlocksNetwork(c *gin.Context) {
+	c.JSON(http.StatusConflict, gin.H{
+		"success": false,
+		"error": gin.H{
+			"code": "skill_snapshot_blocks_network",
+			"message": "该 Cube 配置已安装 Skill，快照可能保留原有出站拒绝规则；" +
+				"由于系统未记录快照当时的规则列表，当前配置上的所有出站拒绝条目（含 0.0.0.0/0）均已冻结、无法直接移除。" +
+				"请新建沙箱配置并从基础模板重新安装 Skill。",
+		},
+	})
+}
+
 func respondSandboxConfigCordoned(c *gin.Context) {
 	c.JSON(http.StatusLocked, gin.H{
 		"success": false,
@@ -215,6 +227,10 @@ func respondSandboxConfigRefusal(c *gin.Context, err error) bool {
 	}
 	if stderrors.Is(err, service.ErrSkillSnapshotBlocksTemplateChange) {
 		respondSkillSnapshotBlocksTemplate(c)
+		return true
+	}
+	if stderrors.Is(err, service.ErrSkillSnapshotBlocksNetworkChange) {
+		respondSkillSnapshotBlocksNetwork(c)
 		return true
 	}
 	if stderrors.Is(err, repository.ErrSandboxConfigCordoned) ||

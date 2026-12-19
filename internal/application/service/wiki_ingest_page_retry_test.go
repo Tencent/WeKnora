@@ -79,12 +79,14 @@ func (m *wikiPageRetryModel) Chat(
 		content = `{"assignments":[]}`
 	case "wiki_deduplication":
 		content = `{"decisions":[]}`
+	case "wiki_index_intro":
+		content = "Updated introduction."
 	case "wiki_page_modify":
 		content = wikiPageRetryAnswer(prompt)
 	default:
 		return nil, fmt.Errorf("测试未预期的模型用途: %s", purpose)
 	}
-	return &types.ChatResponse{Content: content}, nil
+	return &types.ChatResponse{Content: content, Usage: types.TokenUsage{PromptTokens: 7, CompletionTokens: 3}}, nil
 }
 
 func (*wikiPageRetryModel) ChatStream(

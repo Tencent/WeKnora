@@ -6,9 +6,11 @@ import (
 	"errors"
 	"fmt"
 	"sort"
+	"sync"
 	"time"
 
 	"github.com/Tencent/WeKnora/internal/application/access"
+	"github.com/Tencent/WeKnora/internal/application/repository"
 	"github.com/Tencent/WeKnora/internal/infrastructure/docparser"
 	"github.com/Tencent/WeKnora/internal/logger"
 	"github.com/Tencent/WeKnora/internal/tracing/langfuse"
@@ -95,6 +97,9 @@ func (s *KnowledgePostProcessService) Handle(ctx context.Context, task *asynq.Ta
 
 	// 1. Fetch Knowledge and KB
 	knowledge, err := s.knowledgeRepo.GetKnowledgeByIDOnly(ctx, payload.KnowledgeID)
+	if errors.Is(err, repository.ErrKnowledgeNotFound) {
+		return nil
+	}
 	if err != nil {
 		return fmt.Errorf("get knowledge %s: %w", payload.KnowledgeID, err)
 	}
@@ -109,8 +114,15 @@ func (s *KnowledgePostProcessService) Handle(ctx context.Context, task *asynq.Ta
 		payload.KnowledgeID); err != nil {
 		return err
 	}
+	// An aborted attempt must not reopen spans or start another fan-out.
+	if knowledge.ParseStatus == types.ParseStatusCancelled || knowledge.ParseStatus == types.ParseStatusDeleting {
+		return nil
+	}
 	kb, err := s.kbService.GetKnowledgeBaseByIDOnly(ctx, payload.KnowledgeBaseID)
-	if err != nil || kb == nil {
+	if errors.Is(err, repository.ErrKnowledgeBaseNotFound) || (err == nil && kb == nil) {
+		return nil
+	}
+	if err != nil {
 		return fmt.Errorf("get knowledge base %s: %w", payload.KnowledgeBaseID, err)
 	}
 
@@ -127,6 +139,12 @@ func (s *KnowledgePostProcessService) Handle(ctx context.Context, task *asynq.Ta
 	attempt := payload.Attempt
 	if attempt <= 0 {
 		attempt = s.tracker().LatestAttempt(ctx, payload.KnowledgeID)
+		if store, ok := s.knowledgeRepo.(repository.KnowledgeIndexStore); ok && attempt > 0 {
+			allowed, err := store.AllowLegacyPostProcess(ctx, payload.KnowledgeID, attempt)
+			if err != nil || !allowed {
+				return err
+			}
+		}
 	} else if attemptSuperseded(ctx, s.tracker(), payload.KnowledgeID, attempt) {
 		// A reparse started after this run. Entering finalizing here would
 		// seed the counter for subtasks that all drop themselves as
@@ -148,24 +166,6 @@ func (s *KnowledgePostProcessService) Handle(ctx context.Context, task *asynq.Ta
 	s.finishRunningMultimodalStage(ctx, payload.KnowledgeID, attempt)
 
 	postSpan := s.tracker().BeginStage(ctx, payload.KnowledgeID, attempt, types.StagePostProcess, nil)
-
-	// Skip post-processing entirely when the knowledge has been cancelled
-	// by the user or marked for deletion. We must NOT enqueue summary /
-	// question / graph / wiki child tasks for an aborted knowledge. We
-	// MUST also close postSpan before returning, otherwise it stays in
-	// running state forever and the trace viewer shows an orange bar
-	// long after the user cancelled (the AbortAttempt sweep ran before
-	// we opened postSpan, so the sweep didn't catch this row).
-	switch knowledge.ParseStatus {
-	case types.ParseStatusCancelled, types.ParseStatusDeleting:
-		logger.Infof(ctx,
-			"[KnowledgePostProcess] Knowledge %s aborted (%s), skipping post-processing.",
-			payload.KnowledgeID, knowledge.ParseStatus,
-		)
-		s.tracker().SkipSpan(ctx, postSpan,
-			"knowledge "+knowledge.ParseStatus+" before postprocess started")
-		return nil
-	}
 
 	processOverrides, _ := knowledge.ProcessOverrides()
 	eff := ResolveProcessConfig(kb, processOverrides)
@@ -301,7 +301,7 @@ func (s *KnowledgePostProcessService) Handle(ctx context.Context, task *asynq.Ta
 			}, "", "")
 		return nil
 	case expectedSubtasks == 0:
-		completed, err := s.knowledgeRepo.CompleteProcessingWithoutSubtasks(ctx, payload.KnowledgeID)
+		completed, err := s.knowledgeRepo.CompleteProcessingWithoutSubtasks(ctx, payload.KnowledgeID, attempt)
 		if err != nil {
 			s.tracker().FailSpanRetryable(ctx, postSpan, "COMPLETION_FAILED", err.Error(), err)
 			return fmt.Errorf("complete knowledge without enrichment: %w", err)
@@ -329,11 +329,11 @@ func (s *KnowledgePostProcessService) Handle(ctx context.Context, task *asynq.Ta
 				return buildErr
 			}
 			promoted, err = seeder.SeedKnowledgeFinalizingWithPendingOp(
-				ctx, payload.KnowledgeID, expectedSubtasks, pendingOp,
+				ctx, payload.KnowledgeID, expectedSubtasks, attempt, pendingOp,
 			)
 			wikiSlotOwned = promoted
 		} else {
-			promoted, err = s.knowledgeRepo.SetFinalizing(ctx, payload.KnowledgeID, expectedSubtasks)
+			promoted, err = s.knowledgeRepo.SetFinalizing(ctx, payload.KnowledgeID, expectedSubtasks, attempt)
 		}
 		if err != nil {
 			// Acking here would read as "no longer processing" below and
@@ -377,6 +377,25 @@ func (s *KnowledgePostProcessService) Handle(ctx context.Context, task *asynq.Ta
 		}
 	}
 
+	// Asynq also cancels contexts on timeout or shutdown. Only an aborted
+	// or superseded run can abandon its seeded slots. For a live run, finish
+	// the handoff: a redelivery in finalizing will not fan out again.
+	aborted := sync.OnceValue(func() bool {
+		check, cancel := context.WithTimeout(context.WithoutCancel(ctx), finalizeSubtaskDetachedTimeout)
+		defer cancel()
+		row, err := s.knowledgeRepo.GetKnowledgeByIDOnly(check, payload.KnowledgeID)
+		if err != nil {
+			return errors.Is(err, repository.ErrKnowledgeNotFound)
+		}
+		return row == nil || row.ParseStatus == types.ParseStatusCancelled ||
+			row.ParseStatus == types.ParseStatusDeleting ||
+			attemptSuperseded(check, s.tracker(), payload.KnowledgeID, attempt)
+	})
+	stopFanOut := func() bool { return ctx.Err() != nil && aborted() }
+	if stopFanOut() {
+		return nil
+	}
+
 	// Queue best-effort automatic tagging only after the processing row has
 	// successfully handed off to finalizing or completed. This avoids model calls from a
 	// duplicate post-process delivery that observes an already terminal row.
@@ -385,13 +404,21 @@ func (s *KnowledgePostProcessService) Handle(ctx context.Context, task *asynq.Ta
 	}
 
 	// 4. Spawn Summary and Question Tasks
+	enqueueFailed := false
 	enqueuedSummary := false
 	enqueuedQuestionCount := 0
 	if willSpawnSummary {
 		enqueuedSummary = s.enqueueSummaryGenerationTask(ctx, payload, attempt)
 		if !enqueuedSummary {
+			enqueueFailed = true
+			updateCtx := ctx
+			if ctx.Err() != nil {
+				var cancel context.CancelFunc
+				updateCtx, cancel = context.WithTimeout(context.WithoutCancel(ctx), finalizeSubtaskDetachedTimeout)
+				defer cancel()
+			}
 			_ = s.knowledgeRepo.UpdateKnowledgeColumn(
-				ctx, payload.KnowledgeID, "summary_status", types.SummaryStatusFailed,
+				updateCtx, payload.KnowledgeID, "summary_status", types.SummaryStatusFailed,
 			)
 		}
 	}
@@ -413,8 +440,11 @@ func (s *KnowledgePostProcessService) Handle(ctx context.Context, task *asynq.Ta
 			})
 		}
 		enqueuedQuestionCount = s.enqueueQuestionGenerationTasks(
-			ctx, payload, eff.QuestionGenerationConfig, attempt, questionChunks,
+			ctx, payload, eff.QuestionGenerationConfig, attempt, questionChunks, stopFanOut,
 		)
+		if enqueuedQuestionCount < questionBatchCount {
+			enqueueFailed = true
+		}
 	}
 
 	// 5. Spawn Graph RAG Tasks — only when graph indexing is enabled in IndexingStrategy
@@ -424,15 +454,23 @@ func (s *KnowledgePostProcessService) Handle(ctx context.Context, task *asynq.Ta
 			"[KnowledgePostProcess] Spawning Graph RAG extract tasks for %d text/OCR chunks (of %d text-like)",
 			len(graphChunks), len(textChunks))
 		for i, chunk := range graphChunks {
+			if stopFanOut() {
+				return nil
+			}
 			ok, err := NewChunkExtractTask(ctx, s.taskEnqueuer, payload.TenantID, chunk.ID, kb.SummaryModelID,
 				payload.KnowledgeID, attempt, i)
 			if err != nil {
+				enqueueFailed = true
 				logger.Errorf(ctx, "[KnowledgePostProcess] Failed to create chunk extract task for %s: %v", chunk.ID, err)
 			}
 			if ok {
 				enqueuedGraphCount++
 			}
 		}
+	}
+
+	if stopFanOut() {
+		return nil
 	}
 
 	// 6. Schedule the Wiki trigger. The durable per-knowledge op already owns
@@ -485,6 +523,9 @@ func (s *KnowledgePostProcessService) Handle(ctx context.Context, task *asynq.Ta
 		if wikiSlotOwned {
 			actualOwned++
 		}
+		if willSpawnWiki && !wikiSlotOwned {
+			enqueueFailed = true
+		}
 		if shortfall := plannedOwned - actualOwned; shortfall > 0 {
 			logger.Warnf(ctx,
 				"[KnowledgePostProcess] Releasing %d un-enqueued subtask slot(s) for %s (planned=%d actual=%d)",
@@ -497,7 +538,21 @@ func (s *KnowledgePostProcessService) Handle(ctx context.Context, task *asynq.Ta
 						payload.KnowledgeID, err)
 				}
 			}
+			if enqueueFailed {
+				if err := ctx.Err(); err != nil {
+					return err
+				}
+			}
 		}
+	}
+
+	// Once every counted slot has an owner, a worker timeout alone must
+	// not send this delivery to dead letter and fail the live document.
+	// Bound the remaining bookkeeping and still report a failed Wiki trigger.
+	if ctx.Err() != nil {
+		var cancel context.CancelFunc
+		ctx, cancel = context.WithTimeout(context.WithoutCancel(ctx), finalizeSubtaskDetachedTimeout)
+		defer cancel()
 	}
 
 	postOutput := types.JSONMap{
@@ -626,6 +681,7 @@ func (s *KnowledgePostProcessService) enqueueQuestionGenerationTasks(
 	qg types.QuestionGenerationConfig,
 	attempt int,
 	questionChunks []*types.Chunk,
+	stopFanOut func() bool,
 ) int {
 	if s.taskEnqueuer == nil || len(questionChunks) == 0 {
 		return 0
@@ -646,6 +702,9 @@ func (s *KnowledgePostProcessService) enqueueQuestionGenerationTasks(
 	enqueued := 0
 	batchIndex := 0
 	for start := 0; start < total; start += questionGenChunkBatchSize {
+		if stopFanOut() {
+			break
+		}
 		end := start + questionGenChunkBatchSize
 		if end > total {
 			end = total

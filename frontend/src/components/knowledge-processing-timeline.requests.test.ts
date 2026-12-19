@@ -208,3 +208,18 @@ test('current errors are reported but failure counters reset when switching docu
   f.requests[1]!.resolve(spans('B')); await flush()
   assert.equal(f.events.at(-1), true)
 })
+
+test('sparse document choices show zero and false without inventing an inherited question count', async t => {
+  const f = await fixture(); t.after(f.dispose)
+  f.details[0]!.resolve({ success: true, data: { metadata: { process_overrides: {
+    chunking_config: { chunk_overlap: 0 },
+    enable_multimodel: false, vlm_config: { enabled: true },
+    question_generation_config: { enabled: true },
+  } } } })
+  await flush()
+  assert.deepEqual(Array.from(f.state.processConfigLines), [
+    'knowledgeEditor.chunking.overlapLabel · 0',
+    'knowledgeEditor.sidebar.multimodal · uploadConfirm.statusOff',
+    'knowledgeEditor.advanced.questionGeneration.label · uploadConfirm.statusOn',
+  ])
+})

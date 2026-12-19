@@ -1297,3 +1297,14 @@ func TestWebFetchUnknownReferenceIsAnItemError(t *testing.T) {
 	result = engine.runToolCall(t.Context(), calls[0], 0, 0, 1, "session", "message")
 	require.Contains(t, result.Result.Error, "unresolved model handles")
 }
+
+func TestRoutedStreamIsNotReplayedAfterOutput(t *testing.T) {
+	model := &mockChat{responses: []mockResponse{{chunks: []types.StreamResponse{
+		{ResponseType: types.ResponseTypeThinking, Content: "visible", NoReplay: true},
+		{ResponseType: types.ResponseTypeError, Content: types.StreamEndedEarlyError, Done: true},
+	}}}}
+	engine := newTestEngine(t, model)
+	_, err := engine.streamLLMToEventBus(t.Context(), nil, nil, nil)
+	require.Error(t, err)
+	require.False(t, isTransientError(err))
+}
