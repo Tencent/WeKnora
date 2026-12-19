@@ -599,7 +599,7 @@ verbs so the verb itself communicates cost:
 
 - `status <id>` — single HTTP, returns reachable + cheap fields.
 - `check  <id>` — 1 + N HTTP, adds derived state that needs follow-up
-  calls (e.g., aggregating `failed_count` via doc-list page-walk,
+  calls (e.g., reading the filtered document total for `failed_count`,
   probing every KB in an agent's scope).
 
 Current pairs: `kb status` / `kb check`, `agent status` / `agent check`.
