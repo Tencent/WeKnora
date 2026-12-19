@@ -74,11 +74,17 @@ func (defaultPipeline) Fields() []types.ImageFieldDef {
 			Default:       true,
 			DecidesAction: true,
 		},
+		// Image-text cross-reference is a standing switch rather than a folded
+		// one: it changes what the caption says about the figure, which is the
+		// reason most knowledge bases enable it. Its window size is an advanced
+		// tunable next to the thinking switches.
+		types.ImageContextEnabledField,
 		// The thinking switches are action-level fields, declared once by the
 		// actions themselves and carried in here by reference — the value each
 		// one reads is this pipeline's own, stored under its slot.
 		captionThinkingField,
 		ocrThinkingField,
+		types.ImageContextCharsField,
 		{
 			Key:   captionFieldKeyNoteActions,
 			Type:  types.ImageFieldTypeNote,

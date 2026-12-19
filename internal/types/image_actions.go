@@ -118,6 +118,47 @@ func ActionField(id ImageActionID, param string) (ImageFieldDef, bool) {
 	return ImageFieldDef{}, false
 }
 
+// Image-text cross-reference (图文互注) settings. Unlike an action's tunable,
+// these are pipeline-private: the surrounding text is gathered before the
+// pipeline starts, so every pipeline that offers the switch reads the same
+// bare keys from its own slot.
+const (
+	// ImageContextEnabledKey turns on feeding the document title and the text
+	// around an image into the caption prompt.
+	ImageContextEnabledKey = "context_enabled"
+	// ImageContextCharsKey is the size of the surrounding-text window, in runes.
+	ImageContextCharsKey = "context_chars"
+	// ImageContextDefaultChars is the window the feature shipped with: roughly
+	// 220 runes before the image and 100 after it.
+	ImageContextDefaultChars = "320"
+)
+
+// ImageContextEnabledField and ImageContextCharsField are the declarations a
+// pipeline carries into its panel. They live next to the keys so the control a
+// panel renders and the value a run reads cannot drift apart.
+var (
+	ImageContextEnabledField = ImageFieldDef{
+		Key:   ImageContextEnabledKey,
+		Type:  ImageFieldTypeBool,
+		Label: "Image-text cross-reference",
+		Description: "Feed the document title and the text around each image to the caption " +
+			"model, so a caption names the section, organization, year or figure it belongs " +
+			"to. Only affects captions; OCR is unchanged.",
+		Default: false,
+	}
+	ImageContextCharsField = ImageFieldDef{
+		Key:   ImageContextCharsKey,
+		Type:  ImageFieldTypeEnum,
+		Group: ImageFieldGroupAdvanced,
+		Label: "Surrounding text length",
+		Description: "How many characters of surrounding text to include, about two thirds " +
+			"before the image and one third after it. Used only when image-text " +
+			"cross-reference is on.",
+		Default: ImageContextDefaultChars,
+		Options: []string{"120", "320", "640", "1200"},
+	}
+)
+
 // ImageFieldDef is one tunable of an action as the settings panel sees it. Its
 // json tags are snake_case to match the rest of the image API, including the
 // enclosing ImagePipelineSpec.

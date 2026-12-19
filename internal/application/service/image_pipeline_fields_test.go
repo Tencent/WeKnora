@@ -60,3 +60,48 @@ func TestFieldDeclarationOrder(t *testing.T) {
 		}
 	}
 }
+
+// TestImageContextFieldsAreOffered pins the knowledge-base side of the
+// image-text cross-reference feature: both shipped pipelines expose the switch,
+// it is off unless a knowledge base turns it on, and the window is a preset
+// rather than free text.
+func TestImageContextFieldsAreOffered(t *testing.T) {
+	for _, id := range []types.ImagePipelineID{types.ImagePipelineDefault, types.ImagePipelineSmartOCR} {
+		pipeline := resolveImagePipeline(id, false)
+		if pipeline == nil {
+			t.Fatalf("pipeline %q is not registered", id)
+		}
+		fields := make(map[string]types.ImageFieldDef)
+		for _, field := range pipeline.Fields() {
+			fields[field.Key] = field
+		}
+		enabled, ok := fields[types.ImageContextEnabledKey]
+		if !ok {
+			t.Fatalf("pipeline %s does not offer %q", id, types.ImageContextEnabledKey)
+		}
+		if enabled.Type != types.ImageFieldTypeBool || enabled.Default != false {
+			t.Fatalf("pipeline %s: %q = %v/%v, want an off-by-default switch",
+				id, enabled.Key, enabled.Type, enabled.Default)
+		}
+		window, ok := fields[types.ImageContextCharsKey]
+		if !ok {
+			t.Fatalf("pipeline %s does not offer %q", id, types.ImageContextCharsKey)
+		}
+		if window.Type != types.ImageFieldTypeEnum || window.Default != types.ImageContextDefaultChars {
+			t.Fatalf("pipeline %s: %q = %v/%v, want the %s preset",
+				id, window.Key, window.Type, window.Default, types.ImageContextDefaultChars)
+		}
+		for _, option := range []string{"120", "320", "640", "1200"} {
+			found := false
+			for _, declared := range window.Options {
+				if declared == option {
+					found = true
+					break
+				}
+			}
+			if !found {
+				t.Fatalf("pipeline %s: window option %q is missing", id, option)
+			}
+		}
+	}
+}
