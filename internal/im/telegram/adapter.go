@@ -217,6 +217,7 @@ func parseTelegramMessage(msg *telegramMsg) *im.IncomingMessage {
 // addressedCommandRe matches a bot command with the bot's name attached, the
 // form Telegram clients send in a group: "/command@botname".
 var addressedCommandRe = regexp.MustCompile(`^(/[A-Za-z0-9_]+)@[A-Za-z0-9_]+$`)
+var addressedMentionRe = regexp.MustCompile(`^@[A-Za-z0-9_]+$`)
 
 // stripGroupAddressing removes the way a group message addresses the bot and
 // keeps what was said to it: "@botname question" becomes "question" and
@@ -230,7 +231,7 @@ func stripGroupAddressing(text string) string {
 	if m := addressedCommandRe.FindStringSubmatch(first); m != nil {
 		return strings.TrimSpace(m[1] + " " + rest)
 	}
-	if rest != "" && strings.Contains(first, "@") {
+	if rest != "" && addressedMentionRe.MatchString(first) {
 		return rest
 	}
 	return content
