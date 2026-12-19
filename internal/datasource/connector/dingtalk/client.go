@@ -337,11 +337,14 @@ func (c *client) doJSON(
 			continue
 		}
 
-		if isTransient(resp.StatusCode) {
-			apiErr := c.redactAPIError(decodeAPIError(resp.StatusCode, responseBody))
+		decoded := decodeAPIError(resp.StatusCode, responseBody)
+		apiErr := c.redactAPIError(decoded)
+		rateLimited := isRateLimited(resp.StatusCode, decoded)
+
+		if isTransient(resp.StatusCode) || rateLimited {
 			if retryAttempt+1 < maxAttempts {
 				delay := retryDelay(retryAttempt)
-				if resp.StatusCode == http.StatusTooManyRequests {
+				if resp.StatusCode == http.StatusTooManyRequests || rateLimited {
 					delay = parseRetryAfter(resp.Header.Get("Retry-After"), delay)
 				}
 				retryAttempt++
@@ -350,11 +353,13 @@ func (c *client) doJSON(
 				}
 				continue
 			}
+			if rateLimited {
+				return fmt.Errorf("%w: %w", datasource.ErrRateLimited, apiErr)
+			}
 			return apiErr
 		}
 
 		if resp.StatusCode < http.StatusOK || resp.StatusCode >= http.StatusMultipleChoices {
-			apiErr := c.redactAPIError(decodeAPIError(resp.StatusCode, responseBody))
 			if resp.StatusCode == http.StatusUnauthorized || resp.StatusCode == http.StatusForbidden {
 				return fmt.Errorf("%w: %w", datasource.ErrInvalidCredentials, apiErr)
 			}
@@ -744,6 +749,21 @@ func readBody(body io.Reader) ([]byte, error) {
 
 func isTransient(status int) bool {
 	return status == http.StatusTooManyRequests || status >= http.StatusInternalServerError
+}
+
+// isRateLimited reports whether a reply throttled the caller instead of
+// refusing it. DingTalk answers a QPS limit with HTTP 403 and a
+// Forbidden.AccessDenied.QpsLimit* code, which the credential branch in doJSON
+// would otherwise report as invalid credentials and never retry.
+func isRateLimited(status int, err error) bool {
+	if status != http.StatusForbidden {
+		return false
+	}
+	var api *apiError
+	if !errors.As(err, &api) {
+		return false
+	}
+	return strings.Contains(strings.ToLower(api.code), "qpslimit")
 }
 
 func retryDelay(attempt int) time.Duration {
