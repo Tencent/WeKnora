@@ -252,6 +252,10 @@ func (s *Store) Read(ctx context.Context, scope Scope) (*Group, error) {
 // rejecting every later mutation, including the cancellation that would end it.
 // The caller's mutation is discarded and ErrHistoryLimit is returned.
 func (s *Store) Change(ctx context.Context, scope Scope, fn func(*Group) error) error {
+	return s.change(ctx, scope, true, fn)
+}
+
+func (s *Store) change(ctx context.Context, scope Scope, touchUpdatedAt bool, fn func(*Group) error) error {
 	forceClose := false
 	for attempt := 0; attempt < 60; attempt++ {
 		row, g, err := s.read(ctx, scope)
@@ -288,6 +292,10 @@ func (s *Store) Change(ctx context.Context, scope Scope, fn func(*Group) error) 
 					}
 					return nil
 				}
+				updatedAt := row.UpdatedAt
+				if touchUpdatedAt {
+					updatedAt = time.Now().UTC()
+				}
 				q := s.db.WithContext(ctx).
 					Model(&Record{}).
 					Where("id = ? AND version = ?", row.ID, row.Version).
@@ -295,7 +303,7 @@ func (s *Store) Change(ctx context.Context, scope Scope, fn func(*Group) error) 
 						"data":       string(b),
 						"status":     g.Status,
 						"version":    row.Version + 1,
-						"updated_at": time.Now().UTC(),
+						"updated_at": updatedAt,
 					})
 				err = q.Error
 				if err == nil && q.RowsAffected == 1 {

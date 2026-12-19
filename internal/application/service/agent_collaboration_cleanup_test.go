@@ -2,6 +2,8 @@ package service
 
 import (
 	"context"
+	"encoding/json"
+	"fmt"
 	"strings"
 	"testing"
 	"time"
@@ -90,5 +92,36 @@ func TestPruneBoundsTerminalCollaborationStorage(t *testing.T) {
 	g, err := s.Runtime.Store.Read(ctx, delegated)
 	require.NoError(t, err)
 	require.Equal(t, "succeeded", g.StatusView().Tasks[0].Status, "history cards survive compaction")
+	require.Less(t, len(g.Events[0].Content), 1000)
+}
+
+func TestPruneCompactsRecordsBeyondTheFirstBatch(t *testing.T) {
+	s, _, _, ctx := collaborationService(t)
+	createCleanupSession(t, s.db, "parent", "")
+	delegated := createCleanupGroup(t, s, "parent", "target", "completed",
+		[]*collaboration.Member{childMember("child")})
+	now := time.Now().UTC()
+	require.NoError(t, s.db.Model(&collaboration.Record{}).Where("id = ?", delegated.ID).
+		Update("updated_at", now.Add(-2*collaborationRetention)).Error)
+
+	// Keep a full batch of older records whose bulky history was already compacted.
+	older := make([]collaboration.Record, 500)
+	for i := range older {
+		scope := delegated
+		scope.ID = fmt.Sprintf("earlier-%03d", i)
+		data, err := json.Marshal(collaboration.Group{
+			Scope: scope, Status: "completed", Members: []*collaboration.Member{childMember("older-child")},
+		})
+		require.NoError(t, err)
+		older[i] = collaboration.Record{
+			ID: scope.ID, TenantID: scope.TenantID, UserID: scope.UserID, SessionID: scope.SessionID,
+			Status: "completed", Version: 1, Data: string(data), UpdatedAt: now.Add(-3 * collaborationRetention),
+		}
+	}
+	require.NoError(t, s.db.CreateInBatches(&older, 100).Error)
+
+	require.NoError(t, s.prune(ctx))
+	g, err := s.Runtime.Store.Read(ctx, delegated)
+	require.NoError(t, err)
 	require.Less(t, len(g.Events[0].Content), 1000)
 }
