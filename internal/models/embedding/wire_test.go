@@ -351,6 +351,24 @@ func TestEmbeddingWireFormatPerVendor(t *testing.T) {
 			wantBody: openAIBody("tao-8k", []string{"a"}, map[string]any{"encoding_format": "float"}),
 		},
 		{
+			name:     "assetfeed embeds documents with its asymmetric task and 64-item cap",
+			provider: "assetfeed", model: "assetfeed/assetfeed-embed-v1", base: "/api/v1/models",
+			texts: texts(65), override: true, wantRequests: 2,
+			wantPath: "/api/v1/models/embeddings", wantAuth: [2]string{"Authorization", "Bearer k"},
+			wantBody: openAIBody("assetfeed/assetfeed-embed-v1", texts(64), map[string]any{
+				"encoding_format": "float", "dimensions": float64(256), "input_type": "document",
+			}),
+		},
+		{
+			name:     "assetfeed embeds a search query with the query task",
+			provider: "assetfeed", model: "assetfeed/assetfeed-embed-v1", base: "/api/v1/models",
+			texts: []string{"q"}, query: true, override: true,
+			wantPath: "/api/v1/models/embeddings", wantAuth: [2]string{"Authorization", "Bearer k"},
+			wantBody: openAIBody("assetfeed/assetfeed-embed-v1", []string{"q"}, map[string]any{
+				"encoding_format": "float", "dimensions": float64(256), "input_type": "query",
+			}),
+		},
+		{
 			name: "aliyun text models use the compatible endpoint", provider: "aliyun",
 			model: "text-embedding-v4", base: "/compatible-mode/v1", override: true,
 			texts: texts(12), wantRequests: 2,
